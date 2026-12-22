@@ -670,7 +670,7 @@ export async function gorevOnayla(db: Db, kullanici: Kullanici, gorevId: number,
   const bitiren = (await sorgular.sonBitirenler(db, [gorevId])).get(gorevId)?.kisiId ?? null;
   if (bitiren !== null) {
     await bildirimGonder(db, {
-      tur: 'projeler.gorev-onaylandi', baslik: 'Proje görevin onaylandı', metin: mevcut.ad, yol: '/proje-gorevlerim',
+      tur: 'projeler.gorev-onaylandi', kayitNo: null, baslik: 'Proje görevin onaylandı', metin: mevcut.ad, yol: '/proje-gorevlerim',
       kaynakKimlik: `gorev-${String(gorevId)}`, kisiler: [bitiren], haric: k.kisiId,
     });
   }
@@ -707,7 +707,7 @@ export async function gorevGeriCevir(db: Db, kullanici: Kullanici, gorevId: numb
   if (yazan !== null && yazan !== k.kisiId) {
     const proje = await projesi(db, mevcut.proje_id);
     await bildirimGonder(db, {
-      tur: 'projeler.gorev-geri-cevrildi', baslik: 'Proje görevi geri çevrildi', metin: proje?.kod ?? null, yol: `/proje-gorevlerim/${String(gorevId)}`,
+      tur: 'projeler.gorev-geri-cevrildi', kayitNo: null, baslik: 'Proje görevi geri çevrildi', metin: proje?.kod ?? null, yol: `/proje-gorevlerim/${String(gorevId)}`,
       kaynakKimlik: String(gorevId), kisiler: [yazan], yalnizKisiler: true, haric: k.kisiId,
     });
   }
@@ -934,7 +934,7 @@ export async function atamaBildir(
   if (alicilar.length === 0) return;
   const proje = await projesi(db, projeId);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-atandi', baslik: 'Sana proje görevi var', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Sana proje görevi var', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
     kaynakKimlik: atamaKaynagi(gorevId !== null ? { gorevId } : { projeId: projeId ?? 0 }), kisiler: alicilar, yalnizKisiler: true, haric, alanlar: olayAlanlari('projeler.gorev-atandi', { proje: proje?.kod ?? null }),
   });
 }
@@ -949,7 +949,7 @@ async function kontrolBildir(db: Db, g: GorevSatiri, bitiren: number): Promise<v
   if (alicilar.length === 0) return;
   const proje = await projesi(db, g.proje_id);
   await bildirimGonder(db, {
-    tur: 'projeler.gorev-kontrol-bekliyor', baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
+    tur: 'projeler.gorev-kontrol-bekliyor', kayitNo: null, baslik: 'Proje görevi kontrolünü bekliyor', metin: proje?.kod ?? null, yol: '/proje-gorevlerim',
     kaynakKimlik: String(g.id), kisiler: alicilar, yalnizKisiler: true, haric: bitiren, alanlar: olayAlanlari('projeler.gorev-kontrol-bekliyor', { proje: proje?.kod ?? null }),
   });
 }

@@ -1873,9 +1873,9 @@ describe('A1 Üretim Terminali telefonda tek zil (4637)', () => {
   }, 40000);
 });
 
-// 4637 D5c (F2, Arayüz D3 notu): telefonda Düzelt sayım kartının içinde, tüplerden önce; alttaki eylem çubuğunun arkasında kalmaz.
+// 4637 D5c, 4698: telefonda sayım alanında önce tüpler (Teslim al, Teslim et), sonra Düzelt, en sonda etiket satırı.
 describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
-  it('telefonda Düzelt grubu sayım alanında tüplerden önce; sayacın altında ayrıca çizilmez', async () => {
+  it('telefonda Teslim al ve Teslim et sayaçtan hemen sonra, Düzelt grubu onların altında; sayacın altında ayrıca çizilmez', async () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
     try {
@@ -1885,7 +1885,7 @@ describe('A1 Üretim Terminali telefonda Düzelt (4637 D5c)', () => {
       const grup = await waitFor(() => { const e = document.querySelector<HTMLElement>('.tc-sp-alan > .tc-ay1-tuslar[data-grup]'); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
       expect(within(grup).getByRole('button', { name: /Toplu giriş/ })).toBeTruthy();
       const tup = await waitFor(() => { const e = document.querySelector('.tc-sp-alan .tc-sp-tupler'); expect(e).not.toBeNull(); return e; }, { timeout: 10000 });
-      expect(grup.compareDocumentPosition(tup!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(tup!.compareDocumentPosition(grup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(document.querySelector('.tc-ay1-sayac > .tc-ay1-tuslar')).toBeNull();
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');

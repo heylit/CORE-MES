@@ -300,7 +300,7 @@ async function olayAc(db: Db, simdi: number, b: Bulgu, h: EksikHukum): Promise<v
   const ek = h.nedenler.length > 0 ? ` · ${h.nedenler.map((n) => NEDEN_ADI[n]).join(', ')}`
     : h.planaGore ? ' (plana göre)' : h.kalanAdet === null ? '' : ` · ${h.kalanAdet} adet kaldı`;
   await bildirimGonder(db, {
-    tur: BILDIRIM_TURU[b.tur], baslik: `${OLAY_ADI[b.tur]}${konu}`, metin: `${h.deger} ${BIRIM[b.tur]}${ek}`, yol: '/arkon/anomali', kaynakKimlik: bildirimKimligi(id),
+    tur: BILDIRIM_TURU[b.tur], kayitNo: b.emirNo, baslik: `${OLAY_ADI[b.tur]}${konu}`, metin: `${h.deger} ${BIRIM[b.tur]}${ek}`, yol: '/arkon/anomali', kaynakKimlik: bildirimKimligi(id),
   });
   await s.eksikIsBildirildi(db, id, iso(simdi));
 }

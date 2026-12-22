@@ -29,9 +29,9 @@ const CEVAP: IstasyonSepetleriCevabi = {
   edilen: [],
 };
 
-function ac() {
+function ac(once?: 'gelen' | 'cikan') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><IstasyonSepetleri istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><IstasyonSepetleri istasyonId={2} uretimEmriId={30} {...(once ? { once } : {})} /></BildirimSaglayici></QueryClientProvider>);
 }
 
 describe('iki sepet (745)', () => {
@@ -86,7 +86,74 @@ describe('iki sepet (745)', () => {
     });
     ac();
     expect(await screen.findByText('Önceki istasyondan bekleyen parça yok.')).toBeTruthy();
-    expect(screen.getByText('Bu istasyonda bu emrin parçası yok.')).toBeTruthy();
+    expect(screen.getByText('Teslim edilecek parça yok. Sayılan iyi parça burada çıkar.')).toBeTruthy();
+  });
+});
+
+describe('4698: Teslim et görünür ve yalnız burada üretileni sayar', () => {
+  // Teslim alınmış, işlenmemiş girdi de istasyonun sepetindedir (köken teslim); çıkan sayılmaz.
+  const GIRDI = { ...SATIR, partiId: 5, statuId: 6, miktar: '8.000', koken: 'teslim' as const, sonraki: null, sonrakiYok: 'rota-disi' as const };
+  const kur = (cikan: IstasyonSepetiSatiri[]) => sunucuKur(OPERATOR, {
+    'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan }), 'GET /stok/statuler': () => json(200, { statuler: [] }),
+    'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, { isler: [] }),
+  });
+  it('Teslim et ile açılınca çıkan başta, Teslim al ile gelen başta', async () => {
+    for (const [once, sira] of [['cikan', ['Çıkan sepet', 'Gelen sepet']], ['gelen', ['Gelen sepet', 'Çıkan sepet']], [undefined, ['Gelen sepet', 'Çıkan sepet']]] as const) {
+      kur([SATIR]);
+      ac(once);
+      await screen.findByRole('region', { name: 'Çıkan sepet' });
+      expect(screen.getAllByRole('region', { name: /sepet$/ }).map((r) => r.getAttribute('aria-label')), String(once)).toEqual(sira);
+      cleanup();
+    }
+  });
+  it('yalnız teslim alınmış girdi varken: çıkan boştur, girdi Gelen altında Elde bölümünde nedeniyle durur, düğme yok', async () => {
+    kur([GIRDI]);
+    ac('cikan');
+    const cikan = await screen.findByRole('region', { name: 'Çıkan sepet' });
+    expect(within(cikan).getByText('Teslim edilecek parça yok. Sayılan iyi parça burada çıkar.')).toBeTruthy();
+    expect(within(cikan).queryAllByRole('listitem')).toHaveLength(0);
+    const gelen = within(screen.getByRole('region', { name: 'Gelen sepet' }));
+    expect(gelen.getByRole('heading', { name: /^Elde\W*1$/ })).toBeTruthy();
+    expect(within(gelen.getByRole('list', { name: 'Elde' })).getByText('Teslim alındı; burada işlenince teslim edilir.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
+    expect(within(cikan).getByRole('heading', { name: 'Çıkan' })).toBeTruthy();
+  });
+  it('hepsi yoldaki girdide "burada işlenince" notu yazmaz: elde işlenecek adet kalmamıştır', async () => {
+    kur([{ ...GIRDI, miktar: '0.000', yolda: '8.000' }]);
+    ac('cikan');
+    const elde = within(await screen.findByRole('list', { name: 'Elde' }));
+    expect(elde.getByText(/8 yolda/)).toBeTruthy();
+    expect(elde.queryByText('Teslim alındı; burada işlenince teslim edilir.')).toBeNull();
+  });
+  it('rozet altındaki kart sayısıyla aynıdır: üretilen Çıkan altında, girdi Elde altında', async () => {
+    kur([SATIR, GIRDI]);
+    ac('cikan');
+    const cikan = within(await screen.findByRole('region', { name: 'Çıkan sepet' }));
+    expect(cikan.getByRole('heading', { name: /^Çıkan\W*1$/ })).toBeTruthy();
+    expect(within(cikan.getByRole('list', { name: 'Çıkan' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Elde' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Etiket bas ve teslim et' })).toHaveLength(1);
+  });
+  it('girdi Bekliyor adedine ve etiketli paya girmez; üretilen girer', () => {
+    const cikan = [{ ...SATIR, etiketlenen: '1.000' }, { ...GIRDI, etiketlenen: '3.000' }];
+    expect(sepetAdetleri({ ...CEVAP, cikan }, [], 30, 'YM-1')).toMatchObject({ cikanAdet: 2, etiketliAdet: 1 });
+  });
+  it('teslimHazir ancak düğmesi olan satır varken: aynı istasyon, fason, girdi ve sıfır miktar hazır değildir; son adım hazırdır', async () => {
+    function Hazir() {
+      const s = useIstasyonSepetiSayilari(2, 30);
+      return <p>{s === null ? 'yok' : `${s.teslimHazir ? 'hazır' : 'hazır değil'} ${String(s.cikan)}`}</p>;
+    }
+    const bos = { ...SATIR, sonraki: null };
+    for (const [satirlar, beklenen] of [
+      [[SATIR], 'hazır 1'], [[{ ...bos, sonrakiYok: 'son-adim' as const }], 'hazır 1'], [[GIRDI, SATIR], 'hazır 1'], [[], 'hazır değil 0'], [[GIRDI], 'hazır değil 0'],
+      [[{ ...GIRDI, sonraki: SATIR.sonraki, sonrakiYok: null }], 'hazır değil 0'],
+      [[{ ...bos, sonrakiYok: 'ayni-istasyon' as const }], 'hazır değil 1'], [[{ ...bos, sonrakiYok: 'fason' as const }], 'hazır değil 1'], [[{ ...SATIR, miktar: '0.000' }], 'hazır değil 1'],
+    ] as const) {
+      kur([...satirlar]);
+      render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Hazir /></QueryClientProvider>);
+      expect(await screen.findByText(beklenen), JSON.stringify(satirlar)).toBeTruthy();
+      cleanup();
+    }
   });
 });
 
@@ -162,7 +229,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
   it('çıkan boşsa gönderim düğmesi yok (reddedilen)', async () => {
     sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, { ...CEVAP, cikan: [] }), 'GET /stok/statuler': () => json(200, { statuler: [] }) });
     tek();
-    expect(await screen.findByText('Bu istasyonda bu emrin parçası yok.')).toBeTruthy();
+    expect(await screen.findByText('Teslim edilecek parça yok. Sayılan iyi parça burada çıkar.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Etiket bas ve teslim et' })).toBeNull();
   });
 });

@@ -2,6 +2,8 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import {
   KADEME_ADLARI, KADEME_KAYNAK_ANAHTARLARI, kademeTuru, kaynakKademeleri, type KademeBirimi, type KademeSayaci,
 } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
+import { EPOSTA_AKISLARI, type EpostaOlaySablonu } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
+import { tekSatir, type EpostaKalemleri } from './eposta-ayrinti.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kuralAlanlari, type KuralDegerleri, type KuralKosulu } from '#paylasilan/sozlesme/bildirim-kural.ts';
 import {
@@ -173,6 +175,21 @@ export const VARSAYILAN_SABLONLAR: Record<EpostaKonusu, EpostaSablonIcerigi> = {
   },
 };
 
+// BIL-61 (4686): olaya özel şablon. Metin, tablo, simge, şerit ve düğme olayın; logo, üst bant, alt bilgi ve alt satır konunun şablonundandır.
+export function olaySablonu(o: EpostaOlaySablonu, konu: EpostaSablonIcerigi): EpostaSablonIcerigi {
+  return {
+    ...konu, simge: o.simge, serit: o.serit, konuKalibi: '[CORE MES] {olay} · {kayit_no}', baslikKalibi: null, govde: o.govde, tabloAlanlari: [...o.tabloAlanlari],
+    dugmeYazisi: o.dugmeYazisi, duzen: { ...konu.duzen, tabloAdlari: { ...o.alanAdlari, ...konu.duzen.tabloAdlari } },
+  };
+}
+export const olayAkisi = (o: EpostaOlaySablonu | undefined): EpostaGirdisi['akis'] =>
+  (o?.akis ? { adimlar: EPOSTA_AKISLARI[o.akis[0]], yer: o.akis[1], olumsuz: o.olumsuz === true, bitti: o.serit === 'yesil' } : null);
+
+// BIL-62 (4686): e-postanın metni sırayla alıcı grubunun şablonundan, olaya atanan yönetici şablonundan, olayın kendi şablonundan, konunun
+// şablonundan gelir. Silinmiş yönetici şablonu (undefined) bir alt katmana düşer.
+export const sablonSec = (k: { ozel: EpostaSablonIcerigi | undefined; olay: EpostaOlaySablonu | undefined; konu: EpostaSablonIcerigi }): EpostaSablonIcerigi =>
+  k.ozel ?? (k.olay === undefined ? k.konu : olaySablonu(k.olay, k.konu));
+
 // BIL-60 (3448, ADR 0015 md 6 eki): toplantı alanları yalnız `toplantilar.` türlerinde e-postaya girer; başka tür verse de yazılmaz.
 type ToplantiEki = { baslik: string; zamanAraligi: string; yer: string | null; duzenleyen: string };
 export function toplantiAlanlari(tur: string, ek: ToplantiEki | undefined): {
@@ -181,6 +198,8 @@ export function toplantiAlanlari(tur: string, ek: ToplantiEki | undefined): {
   if (ek === undefined || !tur.startsWith('toplantilar.')) return { kayitBasligi: null, zamanAraligi: null, yer: null, duzenleyen: null };
   return { kayitBasligi: ek.baslik.slice(0, 200), zamanAraligi: ek.zamanAraligi.slice(0, 120), yer: ek.yer?.slice(0, 120) ?? null, duzenleyen: ek.duzenleyen.slice(0, 120) };
 }
+// 4686: özet ve denemede olay ayrıntısı yoktur.
+export const BOS_AYRINTI_DEGERLERI = { miktar: null, son_tarih: null, oncelik: null, islem_yapan: null, firma: null, bagli_kayit: null, sonuc: null } as const;
 export const BOS_TOPLANTI_DEGERLERI = { kayit_basligi: null, zaman_araligi: null, yer: null, duzenleyen: null } as const;
 
 // BIL-55 (3435-2 a): kayıtlı şablon satırı; boş sütun (göçten önceki satır ya da boş bırakılan alan) konunun varsayılanıdır.
@@ -263,6 +282,10 @@ export interface EpostaGirdisi {
   kademe?: EpostaKademesi | null | undefined;
   // Yükseltme cümlesi: "2 gün içinde kapanmazsa ... de alır" ya da "yükseltildi".
   yukseltme?: string | null | undefined;
+  // Kaydın akıştaki yeri (4686): geçen adım yeşil, bulunulan koyu, olumsuz sonuç kırmızı.
+  akis?: { adimlar: readonly string[]; yer: number; olumsuz: boolean; bitti?: boolean } | null | undefined;
+  // Olayın kalemleri: ilk sütun malzeme (kod ve ad); sınırı aşan kalem sayıyla yazılır, tamamı kayıttadır.
+  kalemler?: EpostaKalemleri | null | undefined;
 }
 
 // 3431 a: kaynak türden kademe basamağı; kademeli uyarı türü değilse null.
@@ -286,6 +309,9 @@ export function konuEtiketi(g: Pick<EpostaGirdisi, 'onem' | 'onay' | 'kademe'>):
   return parca.length === 0 ? null : `[${parca.join(' · ')}]`;
 }
 
+const akisRengi = (a: NonNullable<EpostaGirdisi['akis']>): string => (a.olumsuz ? '#c62f45' : a.bitti ? '#1f7a4a' : '#1c1a14');
+const kalemAdi = (k: EpostaKalemleri['satirlar'][number]): string[] => [k.kod, k.ad].filter((x): x is string => x !== undefined);
+
 // BIL-43: e-postanın konusu, düz metni ve HTML'i. Tablo yalnız seçili ve değeri olan alanlardan kurulur; HTML'de her değer kaçışlanır.
 // 3431 a: ortak üst bilgi (gönderen adı, önem), kademe göstergesi, yükseltme cümlesi, onay düğmeleri. Düğmeler yalnız uygulamadaki
 // kaydı açar; adres onay vermez (iletilen e-posta yetki taşımaz).
@@ -293,7 +319,8 @@ export function epostaKur(g: EpostaGirdisi): EpostaGovdesi {
   const etiket = konuEtiketi(g);
   const duzen = g.sablon.duzen ?? EPOSTA_VARSAYILAN_DUZEN;
   const sablonKonusu = sablonDoldur(g.sablon.konuKalibi, g.degerler).replace(/\s*·\s*$/, '').trim() || g.baslik;
-  const konu = etiket === null ? sablonKonusu : `${etiket} ${sablonKonusu}`;
+  // Konu başlık satırıdır: değerden gelen satır sonu ek başlık açmasın.
+  const konu = tekSatir(etiket === null ? sablonKonusu : `${etiket} ${sablonKonusu}`);
   const govde = sablonDoldur(g.sablon.govde, g.degerler).trim();
   const satirlar = g.sablon.tabloAlanlari.flatMap((a) => {
     const d = g.degerler[a];
@@ -310,12 +337,14 @@ export function epostaKur(g: EpostaGirdisi): EpostaGovdesi {
   const altSatir = (duzen.altSatir ? sablonDoldur(duzen.altSatir, g.degerler) : [g.degerler.kayit_no, g.degerler.tarih].filter((x) => x !== null && x !== '').join(' · ')).trim();
   const kademeMetni = g.kademe ? `Kademe ${String(g.kademe.no)} / ${String(g.kademe.toplam)}: ${g.kademe.ad}` : null;
   const altlar = [
-    `Bu e-posta ${ad === 'CORE MES' ? 'CORE MES' : `CORE MES tarafından ${ad} adına`} gönderildi.`,
+    `Bu e-posta CORE MES tarafından ${ad === 'CORE MES' ? '' : `${ad} adına `}gönderildi.`,
     ...(onay !== null ? ['Düğmeler CORE MES\'te bu kaydı açar; onay girişle ve kendi yetkinle verilir. Bu e-postayı iletmek kimseye onay yetkisi vermez.'] : []),
     altBilgi,
   ];
+  const fazla = g.kalemler ? g.kalemler.toplam - g.kalemler.satirlar.length : 0;
   const metin = [
     govde, '', ...[kademeMetni, g.yukseltme ?? null].filter((x): x is string => x !== null && x !== ''), ...satirlar.map(([a, d]) => `${a}: ${d}`),
+    ...(g.kalemler ? ['', ...g.kalemler.satirlar.map((x) => `- ${[...kalemAdi(x), ...x.hucreler].join(' | ')}`), ...(fazla > 0 ? [`ve ${String(fazla)} kalem daha`] : [])] : []),
     ...(baglanti === null ? [] : onay !== null
       ? ['', `Onayla: ${onayEylemiYolu(baglanti, 'onayla')}`, ...(onay.reddet ? [`Reddet: ${onayEylemiYolu(baglanti, 'reddet')}`] : []), `Kaydı aç: ${baglanti}`]
       : ['', `${dugmeYazisi}: ${baglanti}`]),
@@ -336,6 +365,17 @@ export function epostaKur(g: EpostaGirdisi): EpostaGovdesi {
   const kademeCubugu = g.kademe ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:4px 0 2px"><tr>${
     Array.from({ length: g.kademe.toplam }, (_, i) => `<td style="height:6px;padding:0 2px"><div style="height:6px;border-radius:3px;background:${i < (g.kademe?.no ?? 0) ? r.serit : '#e3dfd6'}"></div></td>`).join('')
   }</tr></table><div style="font-size:12px;color:#6d685d;margin-bottom:8px">${kacis(kademeMetni ?? '')}</div>` : '';
+  // Adım adları tek satırdadır: yedi ad 360 genişlikte yan yana sığmaz, e-posta istemcisi dar ekran kuralını her zaman uygulamaz.
+  const akis = g.akis ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed"><tr>${
+    g.akis.adimlar.map((_, i) => `<td style="padding:0 2px"><div style="height:5px;border-radius:3px;background:${i < g.akis!.yer ? '#1f7a4a' : i > g.akis!.yer ? '#e3dfd6' : akisRengi(g.akis!)};font-size:0;line-height:0">&nbsp;</div></td>`).join('')
+  }</tr></table><div style="font-size:12px;color:#6d685d;margin:4px 2px 14px"><b style="color:${akisRengi(g.akis)}">${String(g.akis.yer + 1)}/${String(g.akis.adimlar.length)} ${kacis(g.akis.adimlar[g.akis.yer] ?? '')}</b>${
+    g.akis.olumsuz || g.akis.adimlar[g.akis.yer + 1] === undefined ? '' : ` · sonra ${kacis(g.akis.adimlar[g.akis.yer + 1]!)}`}</div>` : '';
+  const hucre = (etiket: 'th' | 'td', x: string, sagda: boolean) => `<${etiket} align="${sagda ? 'right' : 'left'}" style="padding:7px 10px;border-bottom:1px solid #eeeeee;font-size:13px;vertical-align:top;${
+    etiket === 'th' ? 'background:#f3f1ec;color:#6d685d;font-weight:normal' : 'color:#1c1a14'}">${x}</${etiket}>`;
+  const kalemTablosu = g.kalemler ? `<table cellpadding="0" cellspacing="0" style="border:1px solid #e3dfd6;border-collapse:collapse;margin:12px 0;width:100%"><tr>${
+    g.kalemler.basliklar.map((x, i) => hucre('th', kacis(x), i > 0)).join('')}</tr>${
+    g.kalemler.satirlar.map((x) => `<tr>${hucre('td', kalemAdi(x).map(kacis).join('<br>'), false)}${x.hucreler.map((y) => hucre('td', kacis(y), true)).join('')}</tr>`).join('')
+  }${fazla > 0 ? `<tr><td colspan="${String(g.kalemler.basliklar.length)}" style="padding:7px 10px;font-size:13px;color:#6d685d">ve ${String(fazla)} kalem daha</td></tr>` : ''}</table>` : '';
   const yukseltme = g.yukseltme ? `<div style="font-size:12.5px;color:#6d685d;margin:0 0 10px">${kacis(g.yukseltme)}</div>` : '';
   const paragraflar = govde.split(/\n{2,}/).map((p) => `<p style="margin:0 0 10px">${kacis(p).replace(/\n/g, '<br>')}</p>`).join('');
   const ust = `<tr><td style="padding:10px 22px;background:#1c1a14;border-radius:6px 6px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%"><tr>`
@@ -346,7 +386,7 @@ export function epostaKur(g: EpostaGirdisi): EpostaGovdesi {
     + `${ust}${serit === null ? '' : `<tr><td style="height:6px;background:${serit}"></td></tr>`}<tr><td style="padding:20px 22px">`
     + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:14px"><tr>${simge}<td style="vertical-align:middle"><div style="font-size:18px;font-weight:bold">${kacis(baslik)}</div>`
     + `<div style="font-size:12px;color:#6d685d">${kacis(altSatir)}</div></td></tr></table>`
-    + `${kademeCubugu}${yukseltme}${paragraflar}${tablo}${dugme}</td></tr><tr><td style="padding:12px 22px;background:#f3f1ec;color:#6d685d;font-size:12.5px;border-radius:0 0 6px 6px">${altlar.map(kacis).join('<br>')}</td></tr></table></body></html>`;
+    + `${akis}${kademeCubugu}${yukseltme}${paragraflar}${tablo}${kalemTablosu}${dugme}</td></tr><tr><td style="padding:12px 22px;background:#f3f1ec;color:#6d685d;font-size:12.5px;border-radius:0 0 6px 6px">${altlar.map(kacis).join('<br>')}</td></tr></table></body></html>`;
   return { konu, metin, html };
 }
 
@@ -397,6 +437,11 @@ export const kisiEpostaAlir = (turAcik: boolean, islemler: readonly string[]): b
 // BIL-47: tekrar ve kademe kaynak bildirim açıkken sürer: görev ve hatırlatma yapılana, bilgi okunana dek; arşivlenen kapanmıştır.
 export const bildirimAcikMi = (b: { sinif: BildirimSinifi; okundu: string | null; arsivlendi: string | null; yapildi: string | null }): boolean =>
   b.arsivlendi === null && (b.sinif === 'bilgi' ? b.okundu === null : b.yapildi === null);
+
+// BIL-63 (4686): kaynağı kapanmış satır gönderilmez. Görev ve hatırlatmada ilk e-posta da düşer (yapılmış iş için "seni bekliyor" gitmez);
+// bilgide yalnız tekrar düşer, uygulamada okunmuş haberin ilk e-postası gider.
+export const kaynakGondermeyeUygun = (q: { tekrarNo: number; kaynak: Parameters<typeof bildirimAcikMi>[0] | null }): boolean =>
+  q.kaynak === null || bildirimAcikMi(q.kaynak) || (q.tekrarNo === 0 && q.kaynak.sinif === 'bilgi');
 
 // BIL-48: geçici hatada en çok 3 deneme; aralık 5, 15 dakika. Kalıcı hata ya da son deneme deftere "gönderilemedi" yazılır.
 export const EPOSTA_DENEME_EN_COK = 3;

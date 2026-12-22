@@ -46,6 +46,7 @@ const SONUC_TONU: Record<EpostaSonucu, RozetTonu> = { gonderildi: 'tamam', gonde
 const YER_TUTUCU_ADI: Record<EpostaYerTutucusu, string> = {
   alici_adi: 'Alıcı adı', olay: 'Olay', kayit_no: 'Kayıt no', tarih: 'Tarih', gecikme_gunu: 'Gecikme günü', istasyon: 'İstasyon', kayit_baglantisi: 'Kayıt bağlantısı',
   onem: 'Önem', kademe: 'Kademe', kayit_basligi: 'Kayıt başlığı (toplantı)', zaman_araligi: 'Zaman (toplantı)', yer: 'Yer (toplantı)', duzenleyen: 'Düzenleyen (toplantı)',
+  miktar: 'Miktar', son_tarih: 'İstenen tarih', oncelik: 'Öncelik', islem_yapan: 'İşlemi yapan', firma: 'Firma', bagli_kayit: 'Bağlı kayıt', sonuc: 'Sonuç',
 };
 // E-posta simgeleri ortak simge setinin adlarıdır; ekranda aynı çizim görünür.
 const SIMGE: Record<EpostaSimgesi, SimgeAdi> = {
@@ -149,7 +150,7 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
         </div>
       </Kart>
       {gonderimAyarlari({
-        // Açmak kuyruğu hemen gönderir; dış servise geçmek içeriği firma dışına çıkarır: ikisi de önce onay ister.
+        // Açmak kuyruğu hemen gönderir; dış servise geçmek ve ayrıntıyı oradan göndermek içeriği firma dışına çıkarır: üçü de önce onay ister.
         onayMetni: (anahtar, deger) => {
           if (anahtar === 'bildirim.eposta' && deger === true) {
             return hazir
@@ -158,6 +159,9 @@ function Sunucu({ gonderimAyarlari }: { gonderimAyarlari: (ek: AyarListesiEki) =
           }
           if (anahtar === 'bildirim.eposta-kipi' && deger === 'dis-servis' && d.kip !== 'dis-servis') {
             return `E-postalar bundan sonra ${EPOSTA_KIP_ADLARI['dis-servis']} üzerinden, firma dışındaki sunucudan gidecek.${d.ayarAcik ? ` Gönderim açık; kuyruktaki ${String(d.kuyrukta)} e-posta da bu yoldan gider.` : ''}`;
+          }
+          if (anahtar === 'bildirim.eposta-dis-ayrinti' && deger === true) {
+            return 'E-postalar dış posta servisinden giderken tedarikçi, müşteri ve malzeme adları firma dışındaki sunucudan geçecek.';
           }
           return null;
         },
@@ -176,6 +180,7 @@ function ornekDegerler(olay: string): EpostaDegerleri {
     alici_adi: 'Deneme Kişi', olay, kayit_no: 'ORN-0042', tarih: `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)} ${t.slice(11, 16)}`,
     gecikme_gunu: '2', istasyon: 'ORN-TZG-01', kayit_baglantisi: 'Kayda git', onem: 'Uyarı', kademe: '3 / 5: Gecikti',
     kayit_basligi: 'ORN-Haftalık termin toplantısı', zaman_araligi: '21.11.2026 09:30-10:15', yer: 'ORN-Toplantı odası 1', duzenleyen: 'ORN-Planlama Sorumlusu',
+    miktar: '3 kalem', son_tarih: '30.11.2026', oncelik: 'Normal', islem_yapan: 'Deneme Kişi', firma: 'ORN-Firma', bagli_kayit: 'ORN-0041', sonuc: 'Kabul',
   };
 }
 
@@ -225,8 +230,8 @@ export function EpostaSablonlari() {
       )}
     >
       <p className="tc-ayar-aciklama">
-        Gövdeye yalnız listedeki alanlar girer; müşteri, tedarikçi, fiyat ve parça no yazılmaz. Olaya şablon Olaylar sekmesinde seçilir; seçilmeyen olay
-        konusunun sistem şablonunu kullanır.
+        Gövdeye yalnız listedeki alanlar girer. Fiyat hiçbir e-postaya yazılmaz; firma adı yalnız uygulamada görebilen kişiye gider. Olaya şablon
+        Olaylar sekmesinde seçilir; seçilmeyen olay kendi şablonunu, yoksa konusunun sistem şablonunu kullanır.
       </p>
       <div className="tc-eposta-sablonlar">
         <ul className="tc-eposta-sablon-listesi" aria-label="Şablonlar">

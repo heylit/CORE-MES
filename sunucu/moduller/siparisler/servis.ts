@@ -233,7 +233,7 @@ export async function siparisEkle(
   // Ayrı "onaya gönder" durumu yok: taslak açılınca onay bekler; tekliften dönüşüm de buradan geçer.
   const sonuc = await siparisAyrintisi(db, id);
   if (!bildirimsiz) await bildirimGonder(db, {
-    tur: 'siparisler.onay-bekliyor', baslik: `Onay bekleyen sipariş: ${no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id,
+    tur: 'siparisler.onay-bekliyor', kayitNo: no, baslik: `Onay bekleyen sipariş: ${no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id,
     alanlar: kuralAlanlari(sonuc),
   });
   return sonuc;
@@ -382,11 +382,11 @@ export async function durumDegistir(
   const acan = komut === 'onayla' || komut === 'iptal' ? await sorgular.siparisiAcan(db, id) : null;
   if (acan !== null) await bildirimGonder(db, {
     tur: komut === 'onayla' ? 'siparisler.siparis-onaylandi' : 'siparisler.siparis-iptal-edildi',
-    baslik: `${komut === 'onayla' ? 'Onaylanan' : 'İptal edilen'} sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), kisiler: [acan], haric: kullanici.id,
+    kayitNo: sonuc.no, baslik: `${komut === 'onayla' ? 'Onaylanan' : 'İptal edilen'} sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), kisiler: [acan], haric: kullanici.id,
   });
   // 3478 Risk N1: onayı geri alınan sipariş yeniden onay bekler; iş onaylayanlara yeniden düşer.
   if (komut === 'geri-al') await bildirimGonder(db, {
-    tur: 'siparisler.onay-bekliyor', baslik: `Onay bekleyen sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: kuralAlanlari(sonuc),
+    tur: 'siparisler.onay-bekliyor', kayitNo: sonuc.no, baslik: `Onay bekleyen sipariş: ${sonuc.no}`, yol: `/siparisler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: kuralAlanlari(sonuc),
   });
   return sonuc;
 }

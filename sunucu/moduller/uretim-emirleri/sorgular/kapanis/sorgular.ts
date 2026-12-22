@@ -126,6 +126,15 @@ export async function acikKaliteAdimiMi(db: Db, isEmriId: number): Promise<boole
   ))!.var;
 }
 
+// 4694: emirlerin kararı bekleyen kalite adımları (hatalı kaydı başına bir adım; adım kaydın hedef emrindedir).
+export async function acikKaliteAdimlari(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    'SELECT kalite_is_emri_id AS id FROM uretim_emirleri_hatali_kaydi WHERE hedef_emir_id = ANY($1::int[]) AND karar IS NULL AND iptal_zamani IS NULL', [emirIdleri],
+  );
+  return new Set(satirlar.map((x) => x.id));
+}
+
 export function reworkAdimiKaydi(db: Db, isEmriId: number): Promise<{ id: number; karar: 'rework' | 'hurda' | 'red' | null } | null> {
   return db.tek('SELECT id, karar FROM uretim_emirleri_hatali_kaydi WHERE rework_is_emri_id = $1 AND iptal_zamani IS NULL', [isEmriId]);
 }

@@ -156,6 +156,60 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
   const sip = (t: Talep, a: string) => t.karar!.siparisler.find((x) => x.teklifId === a)!;
   const fiyat = (t: Talep, a: string, k: string) => t.teklifler.find((x) => x.id === a)!.fiyatlar.find((f) => f.kalemId === k)?.birimFiyat;
 
+  // Ayrıntının tamamı kıyaslanır: tutar, fiyat, gerekçe ya da talep başlığı eklenirse kırılır.
+  test('SAT-EP-1 (4686): talep, teklif, sipariş ve değişiklik onayı e-postaya kendi adı, tedarikçisi ve kalemleriyle girer; fiyat ve gerekçe girmez', async () => {
+    const kuyruk = async (talepId: string) => ortam!.sahip.sorgu<{ baslik: string; kayitNo: string; ayrinti: Record<string, unknown> }>(
+      `SELECT DISTINCT ON (q.ayrinti->>'varyant') q.baslik, q.kayit_no AS "kayitNo", q.ayrinti FROM bildirim_eposta_kuyrugu q
+         JOIN bildirim_kaydi b ON b.id = q.bildirim_id WHERE b.tekil_anahtar LIKE 'satin-alma.talep-onay-bekliyor:' || $1 || '%'`, [talepId]);
+    const kalemler = (...m: string[]) => ({
+      basliklar: ['Malzeme', 'Miktar'], toplam: m.length,
+      satirlar: m.map((x, i) => ({ kod: 'HM-SPS-00001', ad: ['ORN-MIL-20', 'ORN-PUL-8'][i], hucreler: [x] })),
+    });
+    const ortak = { sonTarih: '2026-12-30', oncelik: 'Normal' };
+    const onceki = { ...process.env };
+    Object.assign(process.env, { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' });
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yoneticiId]);
+    try {
+      const { t, k1, a } = await siparisli();
+      const teklifte = { varyant: 'teklif', firma: 'ORN Tedarik A', bagliKayit: '2 teklif', islemYapan: 'Deneme satinalma', ...ortak, kalemler: kalemler('10 adet', '4 adet') };
+      assert.deepEqual(await kuyruk(t.id), [{ baslik: 'Tedarikçi teklifi alındı, onay bekliyor', kayitNo: t.no, ayrinti: teklifte }]);
+
+      tamam(await degistir(c.sa, t, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '12.5' } : x), {}, 'ORN gizli gerekçe'));
+      assert.deepEqual((await kuyruk(t.id)).find((x) => x.ayrinti.varyant === 'siparis-degisikligi'), {
+        baslik: 'Sipariş değişikliği onay bekliyor', kayitNo: t.no,
+        ayrinti: { ...teklifte, varyant: 'siparis-degisikligi', bagliKayit: sip(t, a).no, kalemler: kalemler('12,5 adet', '4 adet') },
+      });
+
+      // Değişiklikte iptal edilen satır duran kalem gibi görünmez.
+      const z = await siparisli();
+      tamam(await degistir(c.sa, z.t, z.a, (x) => (x.kalemId === z.k1 ? { ...x, miktar: '15' } : { ...x, iptal: true })));
+      assert.deepEqual((await kuyruk(z.t.id)).find((x) => x.ayrinti.varyant === 'siparis-degisikligi')?.ayrinti.kalemler, kalemler('15 adet'));
+
+      const y = await onayli();
+      tamam(await siparisVer(c.sa, y.t, [baslik(y.b)], [pay(y.k1, y.b, '10', '12'), pay(y.k2, y.b, '4', '5')], 'ORN gizli gerekçe'));
+      const { bagliKayit: _, ...bagsiz } = teklifte;
+      assert.deepEqual((await kuyruk(y.t.id)).find((x) => x.ayrinti.varyant === 'siparis'), {
+        baslik: 'Satın alma siparişi onay bekliyor', kayitNo: y.t.no, ayrinti: { ...bagsiz, varyant: 'siparis', firma: 'ORN Tedarik B' },
+      });
+
+      await ortam!.sahip.sorgu("UPDATE ayar SET deger = 'true' WHERE anahtar = 'satin-alma.talep-onayi'");
+      const acilan = tamam<Talep>(await istek(c.talep, 'POST', '/satin-alma-talepleri/ac', {
+        ...govde(y.t), id: randomUUID(), durum: 'taslak', kalemler: [kalem('ORN-MIL-20', '10')], teklifIstekleri: [], teklifler: [], karar: null, onaylar: [], senaryolar: [],
+        hareketler: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: 'Talep açıldı' }],
+      }));
+      assert.deepEqual(await kuyruk(acilan.id), [{
+        baslik: 'Satın alma talebi açıldı, onay bekliyor', kayitNo: acilan.no,
+        ayrinti: { varyant: 'talep', islemYapan: 'Deneme talep', ...ortak, kalemler: kalemler('10 adet') },
+      }]);
+    } finally {
+      for (const d of ['TMIV2_POSTA_SUNUCUSU', 'TMIV2_POSTA_ALAN_ADI', 'TMIV2_POSTA_GONDEREN', 'TMIV2_POSTA_GUVENLIK']) {
+        if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d];
+      }
+      await ortam!.sahip.sorgu("UPDATE ayar SET deger = 'false' WHERE anahtar = 'satin-alma.talep-onayi'");
+      await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+    }
+  });
+
   test('SAT-3574-2a S1: fiyat düşürme, termin ve not onaysız uygulanır; sipariş R1 olur, geçmişe izli yazılır', async () => {
     const { t, k1, k2, a } = await siparisli();
     const r = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k2 ? { ...x, birimFiyat: '4', beklenenTeslim: '2026-12-11', notlar: 'ORN kutu' } : x), { tedarikciNotu: 'ORN teyit' }));

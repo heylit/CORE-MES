@@ -118,8 +118,8 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
     })),
     ...hatali.kayitlar.map((k): BugunSatiri => ({
       anahtar: `hatali:${String(k.id)}`, oncelik: 1, kategori: 'hatali', altTur: null, baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
-      ayrinti: [k.hurdaNedeni.ad, `Makine ${hataliMakine(k)}`, k.aciklama].filter(Boolean).join(' · '),
-      kayit: k.uretimEmri.emirNo, parca: k.uretimEmri.parcaNo, lot: null, miktar: `${String(k.adet)} adet`, kisi: k.kisi.ad ?? `#${String(k.kisi.id)}`,
+      ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${hataliMakine(k)}`, k.aciklama].filter(Boolean).join(' · '),
+      kayit: k.uretimEmri.emirNo, parca: k.uretimEmri.parcaNo, lot: k.lot?.karantina ?? null, miktar: `${String(k.adet)} adet`, kisi: k.kisi.ad ?? `#${String(k.kisi.id)}`,
       tarih: hataliSaat(k.zaman), gun: gunFarki(k.zaman), gunEtiketi: null, islem: hatali.islem(k),
     })),
     ...(giris.data?.kayitlar ?? []).map((x): BugunSatiri => ({

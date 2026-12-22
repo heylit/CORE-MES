@@ -163,7 +163,7 @@ async function alarmiDuyur(db: Db, id: number, b: Bulgu): Promise<void> {
   if (duyuru === null) return;
   const kisiAdi = b.kisiId === null ? null : (await kisiAdlari(db, [b.kisiId])).get(b.kisiId) ?? null;
   const metin = alarmDuyuruMetni(b, kisiAdi);
-  await bildirimGonder(db, { tur: duyuru.tur, baslik: SINYAL_TANIMLARI[b.sinyal].baslik, metin, yol: '/guvenlik/alarmlar', kaynakKimlik: String(id) });
+  await bildirimGonder(db, { tur: duyuru.tur, kayitNo: null, baslik: SINYAL_TANIMLARI[b.sinyal].baslik, metin, yol: '/guvenlik/alarmlar', kaynakKimlik: String(id) });
   if (duyuru.olay) olayaYaz(`CORE guvenlik alarmi: ${metin}`);
 }
 
@@ -214,7 +214,7 @@ async function kisiEngelleriniYaz(
     const istek = { cerez: () => null };
     for (const o of await acikOturumlar(db, istek)) if (o.kisiId === a.kisiId) await oturumuKapat(db, o.id, istek);
     const metin = kisiEngelDuyuruMetni(a, (await kisiAdlari(db, [a.kisiId])).get(a.kisiId) ?? null);
-    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: YETKI_REDDI_ENGEL_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
+    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: YETKI_REDDI_ENGEL_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
     olayaYaz(`CORE guvenlik engeli: ${YETKI_REDDI_ENGEL_BASLIGI}: ${metin}`);
   }
   return adaylar.length;
@@ -236,7 +236,7 @@ async function cihazEngelleriniYaz(db: Db, bulgular: readonly Bulgu[], vpn: read
     const { id } = await s.engelEkle(db, { ...a, kisiId: null });
     if (a.kip !== 'engelle') continue;
     const metin = engelDuyuruMetni(a);
-    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: ENGEL_BASLIKLARI[a.kural], metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
+    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: ENGEL_BASLIKLARI[a.kural], metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
     olayaYaz(`CORE guvenlik engeli: ${ENGEL_BASLIKLARI[a.kural]}: ${metin}`);
   }
   return adaylar.length;
@@ -255,7 +255,7 @@ async function istekSiniriAsimlariniYaz(db: Db): Promise<number> {
     if (a.kip !== 'engelle') continue;
     const kisiAdi = a.kisiId === null ? null : (await kisiAdlari(db, [a.kisiId])).get(a.kisiId) ?? null;
     const metin = istekSiniriDuyuruMetni({ ip, sayi: a.sayi }, kisiAdi);
-    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: ISTEK_SINIRI_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
+    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: ISTEK_SINIRI_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
     olayaYaz(`CORE guvenlik engeli: ${ISTEK_SINIRI_BASLIGI}: ${metin}`);
   }
   return asimlar.length;
@@ -328,7 +328,7 @@ async function topluIslemAsimlariniYaz(db: Db, asimlar: readonly TopluIslemAsimi
     const { id } = await s.engelEkle(db, { kural: 'toplu-islem', kip: a.kip, kapsam: 'islem', ip: null, kisiId: a.kisiId, sayi: a.sayi, sureSn });
     if (a.kip !== 'engelle') continue;
     const metin = topluIslemDuyuruMetni(a, (await kisiAdlari(db, [a.kisiId])).get(a.kisiId) ?? null);
-    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', baslik: TOPLU_ISLEM_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
+    await bildirimGonder(db, { tur: 'guvenlik.kritik-alarm', kayitNo: null, baslik: TOPLU_ISLEM_BASLIGI, metin, yol: '/guvenlik/oturumlar', kaynakKimlik: `engel-${String(id)}` });
     olayaYaz(`CORE guvenlik engeli: ${TOPLU_ISLEM_BASLIGI}: ${metin}`);
   }
   return asimlar.length;

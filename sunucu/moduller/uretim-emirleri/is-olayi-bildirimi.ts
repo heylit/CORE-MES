@@ -23,7 +23,7 @@ adimBittiDinle(async (db, olay) => {
   const istasyon = istasyonId === null ? null : (await istasyonAdlari(db, [istasyonId])).get(istasyonId) ?? null;
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.adim-tamamlandi',
-    baslik: `${emir.emirNo}: op ${biten.opNo} bitti, sıra op ${sonraki.opNo}`,
+    kayitNo: emir.emirNo, baslik: `${emir.emirNo}: op ${biten.opNo} bitti, sıra op ${sonraki.opNo}`,
     metin: `${emir.parcaAd} (${emir.parcaNo}), ${biten.saglamAdet ?? 0} sağlam. Sıradaki adım: ${sonraki.ad}${istasyon === null ? '' : `, ${istasyon}`}.`,
     kisiler: istasyonId === null ? [] : (await istasyondakiKisiler(db, istasyonId)).map((k) => k.kisiId),
     haric: olay.kisiId, kaynakKimlik: `is-emri:${biten.id}`, yol: '/uretim-terminali',
@@ -38,7 +38,7 @@ emirBittiDinle(async (db, olay) => {
   const proje = emir.projeId === null ? null : await projeNo(db, emir.projeId);
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.emir-tamamlandi',
-    baslik: `${emir.emirNo} tamamlandı: ${emir.parcaAd}`,
+    kayitNo: emir.emirNo, baslik: `${emir.emirNo} tamamlandı: ${emir.parcaAd}`,
     metin: `${olay.saglamAdet} / ${emir.adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
     haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: '/uretim-emirleri',
     alanlar: { malzeme_kodu: emir.parcaNo, proje },
@@ -63,7 +63,7 @@ fasonHareketiDinle(async (db, olay) => {
   if (muayene === undefined || muayene.durum === 'tamam' || emir === null) return;
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.kaynakta-muayene-bekliyor',
-    baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
+    kayitNo: emir.emirNo, baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
     metin: `${String(h.adet)} adet firmaya gitti; muayene raporu yüklenip onaylanır.`,
     haric: olay.kisiId, kaynakKimlik: kaynaktaMuayeneKaynagi(muayene.id),
   });
@@ -85,7 +85,7 @@ fasonGidisiDuzeltildiDinle(async (db, olay) => {
   if (muayene === undefined || muayene.durum === 'tamam' || emir === null) return;
   await bildirimGonder(db, {
     tur: 'uretim-emirleri.kaynakta-muayene-bekliyor',
-    baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
+    kayitNo: emir.emirNo, baslik: `Kaynağında muayene: ${emir.emirNo} · OP ${String(fason.opNo)}`.slice(0, 200),
     metin: 'Parça gitmedi: gidiş düzeltildi, firmada bu adımın parçası yok.',
     haric: olay.kisiId, kaynakKimlik: kaynaktaMuayeneKaynagi(muayene.id),
   });

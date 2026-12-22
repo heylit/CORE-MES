@@ -85,6 +85,16 @@ describe('4569 terminal etiket satırı', () => {
     expect(istekler.some((i) => i.yontem === 'POST' && i.yol.startsWith('/stok/'))).toBe(false);
   });
 
+  it('4698: teslim alınmış, işlenmemiş girdi Basılacak listesinde ve sayılarda yoktur', async () => {
+    kur(OPERATOR, sepetler([satir({ etiketlenen: '10.000' }), satir({ malzemeId: 902, kod: 'ORN-GIRDI-1', ad: 'ORN girdi', partiId: 6, koken: 'teslim', miktar: '8.000' })], null));
+    const d = await satirDugmesi();
+    await waitFor(() => expect(d.getAttribute('aria-label')).toBe('Etiketler: 10 / 40 etiketli, 30 basılacak'));
+    fireEvent.click(d);
+    const basilacak = within(within(await screen.findByRole('dialog', { name: 'Etiketler' })).getByRole('region', { name: 'Basılacak' }));
+    expect(basilacak.getAllByRole('listitem')).toHaveLength(1);
+    expect(basilacak.queryByText(/ORN girdi/)).toBeNull();
+  });
+
   it('pencere yetkisiz: ileti var, Yeniden bas yok, sepet kartının bas düğmesi kapalı; boş listeler kendi metniyle', async () => {
     kur(SALT_OKUR, sepetler([satir({ etiketlenen: '0' })], null), { 'GET /stok/teslim-kutusu/istasyon-etiketleri': () => json(200, { etiketler: [] }) });
     fireEvent.click(await satirDugmesi());

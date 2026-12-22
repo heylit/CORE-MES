@@ -1,7 +1,7 @@
 # ADR 0015 — Bildirimlerin kurum içi posta sunucusundan e-postayla gönderilmesi
 
 Durum: kabul (kullanıcı kararları 223 a, 19.10.2026; 274 a, 20.10.2026); dış posta servisi eki 3397-4 a (17.11.2026); satın alma belgesi
-eki 4425 a (13.12.2026). Kodu
+eki 4425 a (13.12.2026); olay ayrıntısı eki 4686 a (22.12.2026). Kodu
 `bildirim/posta.ts` (3397). Kurgu belgesi depo dışındadır.
 
 ## Bağlam
@@ -83,6 +83,24 @@ ya da satışta (`satin-alma.yaz`, `siparisler.yaz`) yazan kişiye açılır, ya
 fiyat görme (`siparisler.fiyat-oku`) ister, arşivdeki teklif gönderilmez. CC kuralı, ekler, defter ve varsayılan kapalılık aynen.
 
 Bedeli: teklif ve fiyatları firma dışına, yalnız pencerede yazılan müşteri adresine çıkar; sınır yetki, onay penceresi ve defterdir.
+
+## Ek 5: olay e-postasında kayıt ayrıntısı (4686 a; 22.12.2026)
+
+Bildirim e-postası olayın kendi şablonuyla gider ve kaydın ayrıntısını taşır. Kullanıcı kararı 4686 a: firma ve kalemler e-postada, fiyat
+yalnız uygulamada. "Gövde yalnız gereken alanlar" kuralı (ek 1 madde 4) aşağıdaki kapalı listeyle belirlenir.
+
+1. **Alan listesi kapalıdır:** firma, bağlı kayıt no, tarih, öncelik, işlemi yapan, sonuç ve en çok 10 kalem (malzeme kodu, adı ve en çok
+   üç kısa sütun: miktar, tarih, lot, kalite gibi); fazlası sayıyla yazılır. Fiyat, tutar, not ve gerekçe alanı yoktur; listede olmayan
+   alan reddedilir (`eposta-ayrinti.ts`).
+2. **Firma yalnız onu uygulamada görebilen alıcıya yazılır.** Yetki gönderim anında okunur: kuyrukta beklerken yetkisi kalkan alıcıya, üst
+   kademeye ve günlük özete aynı süzgeç uygulanır.
+3. **Dış posta servisi kipinde firma ve kalemler varsayılan olarak gitmez,** yalnız kalem sayısı yazılır. Yönetici
+   `bildirim.eposta-dis-ayrinti` ayarını onay penceresiyle açarsa gider. Kurum içi sunucu ve yerel aktarıcıda her zaman yazılır.
+4. **Ayrıntı saklanmaz:** kuyruk satırıyla silinir, gönderilemeden bekleyende 7 gün sonra silinir; gönderim defterine yazılmaz.
+5. Madde 4 aynen: bildirim e-postası yalnız şirket alan adlarına gider; müşteriye ve tedarikçiye olay e-postası yoktur.
+
+Bedeli: ayar açılırsa firma ve malzeme adları firmanın dış posta servisinden geçer; giden e-postanın içeriği sonradan geri alınamaz. Geri
+alma: ayar kapatılır, bekleyen satırlar da ayrıntısız gider.
 
 ## Kırmızı çizgi metni
 

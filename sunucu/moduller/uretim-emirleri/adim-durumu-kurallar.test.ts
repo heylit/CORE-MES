@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { elleStatuGovdesi, type HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   BEKLETME_DURUMU, BEKLETME_VAR, BEKLETME_YOK, EMIR_BEKLEMEDE, GEREKCE_GEREK, ONAY_GEREKSIZ, acikElleStatu, bekletmeBaslatmaIhlali, bekletmeIhlali,
-  bekletmeKaldirmaIhlali, acikOnaylar, adimSistemStatusu, hazirlikOnayiReddi, onayGecerliMi, oncekiBekleniyor,
+  bekletmeKaldirmaIhlali, acikOnaylar, adimSistemStatusu, hazirlikOnayiReddi, onayGecerliMi, oncekiBekleniyor, KALITE_KARARI_BEKLENIYOR,
 } from './kurallar.ts';
 import type { AdimStatuGirdisi, HazirlikHali } from './kurallar.ts';
 
@@ -71,6 +71,9 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', durum: 'calisiyor', calisma: 'durakli' })).statu, 'duraklatildi');
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', fasonda: true })).statu, 'fasonda');
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', durum: 'tamam' })).statu, 'bitti');
+    // 4694: kararı bekleyen kalite adımı hazırlık eksiğini ya da "Başlayabilir"i göstermez; kapanınca bitti.
+    assert.deepEqual(adimSistemStatusu(g({ kaliteKarari: true }, [['cnc', 'eksik']])), { statu: 'beklemede', nedenler: [KALITE_KARARI_BEKLENIYOR] });
+    assert.equal(adimSistemStatusu(g({ kaliteKarari: true, durum: 'tamam' })).statu, 'bitti');
     assert.equal(adimSistemStatusu(g({ bekletme: null })).statu, 'baslayabilir');
   });
 

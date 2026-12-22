@@ -821,7 +821,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (hedefIstasyonId !== null) {
       const fiil = alici === null ? 'bırakıldı' : 'elden teslim edildi';
       await bildirimGonder(db, {
-        tur: 'stok.birakildi', baslik: `${t.no}: malzeme ${fiil}`, metin: `${t.miktar} ${fiil} (${t.no}). Yanlışsa vardiya sonuna kadar itiraz edin: Okut > Teslim et.`,
+        tur: 'stok.birakildi', kayitNo: t.no, baslik: `${t.no}: malzeme ${fiil}`, metin: `${t.miktar} ${fiil} (${t.no}). Yanlışsa vardiya sonuna kadar itiraz edin: Okut > Teslim et.`,
         kisiler: (await istasyondakiKisiler(db, hedefIstasyonId)).map((x) => x.kisiId), haric: k.id, kaynakKimlik: t.no,
       });
     }
@@ -862,7 +862,7 @@ export async function teslimYoldaBildir(db: Db, gonderenKisiId: number, teslimId
   if (t === null || t.durum !== 'yolda') return;
   const o = await malzemeOzeti(db, t.malzemeId);
   await bildirimGonder(db, {
-    tur: 'stok.teslim-yolda', baslik: `${t.no}: ${malzemeAdi(o)} yolda`.slice(0, 200),
+    tur: 'stok.teslim-yolda', kayitNo: t.no, baslik: `${t.no}: ${malzemeAdi(o)} yolda`.slice(0, 200),
     metin: `${miktarMetni(t.miktar, o)} yolda (${t.no}). Teslim kutusundan alın ya da gerekçeyle reddedin.`,
     kisiler: await yoldaAlicilari(db, t), haric: gonderenKisiId, kaynakKimlik: t.no,
   });
@@ -972,7 +972,7 @@ export async function teslimAl(db: Db, k: Kullanici, id: number, g: TeslimAlGovd
   const o = await malzemeOzeti(db, t.malzemeId);
   const alan = (await kisiAdlari(db, [k.id])).get(k.id) ?? null;
   await bildirimGonder(db, {
-    tur: 'stok.teslim-alindi', baslik: `${t.no}: ${malzemeAdi(o)} teslim alındı`.slice(0, 200),
+    tur: 'stok.teslim-alindi', kayitNo: t.no, baslik: `${t.no}: ${malzemeAdi(o)} teslim alındı`.slice(0, 200),
     metin: `${miktarMetni(alinan, o)} alındı${binde(alinan) === binde(t.miktar) ? '' : ` (gönderilen ${bindenMetin(binde(t.miktar))})`}${alan ? `, alan ${alan}` : ''}.${fazla === null ? '' : ` Fazla ${fazla} gönderilen yerden düşüldü.`}`,
     kisiler: [t.gonderenKisiId], haric: k.id, kaynakKimlik: t.no,
   });
@@ -1044,7 +1044,7 @@ export async function teslimReddet(db: Db, k: Kullanici, id: number, g: TeslimRe
   await yoldaGoreviniKapat(db, t);
   const o = await malzemeOzeti(db, t.malzemeId);
   await bildirimGonder(db, {
-    tur: 'stok.teslim-reddedildi', baslik: `${t.no}: ${malzemeAdi(o)} reddedildi`.slice(0, 200),
+    tur: 'stok.teslim-reddedildi', kayitNo: t.no, baslik: `${t.no}: ${malzemeAdi(o)} reddedildi`.slice(0, 200),
     metin: `${miktarMetni(t.miktar, o)} alınmadı, malzeme kaynakta kalır. Neden: ${g.neden}`,
     kisiler: [t.gonderenKisiId], haric: k.id, kaynakKimlik: t.no,
   });

@@ -219,6 +219,7 @@ describe('3478-3 bildirim kuralları (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('UPDATE bildirim_kurali SET eposta = true, telefon = true');
       await gonder('M-1', 'k10b');
       assert.deepEqual(await o().sahip.sorgu('SELECT kisi_id, baslik FROM bildirim_eposta_kuyrugu'), [{ kisi_id: b, baslik: 'M-1 durdu' }]);
+      assert.deepEqual(await o().sahip.sorgu('SELECT ayrinti FROM bildirim_eposta_kuyrugu'), [{ ayrinti: { varyant: 'kural' } }], '4686: kural e-postası olayın şablonunu almaz');
       assert.deepEqual((await o().sahip.sorgu<{ kisi_id: number }>('SELECT kisi_id FROM bildirim_push_kuyruk')).map((x) => x.kisi_id), [b]);
     } finally {
       for (const k of Object.keys(process.env)) if (!(k in eski)) delete process.env[k];

@@ -143,11 +143,12 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
   const haller = await emirlerinHazirliklari(db, new Map([...adimlar].map(([id, l]) => [id, l.map((i) => i.id)])));
   const tedarik = await adimTedarikleri(db, adimlar);
   const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.filter((e) => ACIK.has(e.durum)).map((e) => e.id))).map((b) => [b.uretimEmriId, b.neden]));
+  const kalite = await s.acikKaliteAdimlari(db, idler);
   const simdi = Date.now();
-  return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, bekletme: bekletmeler.get(id) ?? null, simdi })]));
+  return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, kalite, bekletme: bekletmeler.get(id) ?? null, simdi })]));
 }
-function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, bekletme, simdi }:
-Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; simdi: number }): SistemHesabi {
+function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, kalite, bekletme, simdi }:
+Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; kalite: ReadonlySet<number>; simdi: number }): SistemHesabi {
   const suren = (i: s.IsEmriSatiri): number | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(isEmirleri, i) : null;
     return b === null || b.an <= simdi ? null : b.an;
@@ -157,7 +158,7 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
     hal: new Map<HazirlikMaddesi, HazirlikHali>([...(haller.get(i.id) ?? [])].map(([m, h]) => [m, h.hal])),
     oncekiBekleniyor: oncekiBekleniyor({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null }, isEmirleri),
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
-    bekletme, beklemeBitisi: suren(i),
+    bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id),
   })]));
   return { isEmirleri, calisma, haller, tedarik, bekletme, sistem };
 }

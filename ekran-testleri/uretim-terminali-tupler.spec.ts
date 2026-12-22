@@ -74,7 +74,7 @@ async function yaziTasmasi(page: Page): Promise<string[]> {
     const hatalar: string[] = [];
     for (const kutu of document.querySelectorAll<HTMLElement>('.tc-sp, .tc-sp-tup')) {
       const k = kutu.getBoundingClientRect();
-      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-etiket, .tc-sp-sayi, .tc-sp-hedef, .tc-sp-yuzde, .tc-sp-yan, .tc-sp-tup-ad, .tc-sp-tup-lejant > span, b, small')) {
+      for (const y of kutu.querySelectorAll<HTMLElement>('.tc-sp-etiket, .tc-sp-sayi, .tc-sp-hedef, .tc-sp-yuzde, .tc-sp-yan, .tc-sp-tup-ad, .tc-sp-tup-eylem, .tc-sp-tup-lejant > span, b, small')) {
         const r = y.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         if (r.left < k.left - 1 || r.right > k.right + 1 || r.top < k.top - 1 || r.bottom > k.bottom + 1 || y.scrollWidth > y.clientWidth + 1) hatalar.push(y.textContent ?? '');
@@ -112,6 +112,9 @@ async function olc(page: Page, malzemeli = true): Promise<void> {
   await expect(et).toBeVisible();
   await expect(al).toContainText('Giren');
   await expect(et).toContainText('Çıkan');
+  // 4698: eylemin adı her düzende yazar.
+  await expect(al.getByText('Teslim al', { exact: true })).toBeVisible();
+  await expect(et.getByText('Teslim et', { exact: true })).toBeVisible();
   const panel = await terminal.locator('.tc-sp').first().boundingBox();
   expect(panel).not.toBeNull();
   const tupler = await terminal.locator('.tc-sp-tup').evaluateAll(

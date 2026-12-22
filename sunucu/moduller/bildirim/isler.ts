@@ -1,7 +1,7 @@
 import { isBekliyor, isTanimi } from '#cekirdek/zamanlayici.ts';
 import { belgeEpostaTuru } from './belge-eposta/gonderim.ts';
 import { hesapAcamayanlariTemizle } from './belge-eposta/servis.ts';
-import { epostaTuru } from './eposta.ts';
+import { epostaTuru, eskiAyrintilariSil } from './eposta.ts';
 import { kademeleriIlerlet } from './kademe.ts';
 import { olayIzleriniTemizle } from './kural.ts';
 import { ortamPushAyari, pushTuru } from './push.ts';
@@ -16,6 +16,8 @@ export const isler = [
   isTanimi({ ad: 'bildirim-olay-izi-temizle', aralikMs: 60 * 60_000, calis: async (db) => { await olayIzleriniTemizle(db); } }),
   // Belge e-postası (4425): İK'da pasife alınan ya da satın alma yazma işlemi kalkan kişinin şifreli posta parolası silinir.
   isTanimi({ ad: 'bildirim-posta-hesabi-temizle', aralikMs: 60 * 60_000, calis: async (db) => { await hesapAcamayanlariTemizle(db); } }),
+  // 4686 (ADR 0015 ek 5): gönderilemeyen e-postanın firması ve kalemleri kuyrukta süresiz durmaz.
+  isTanimi({ ad: 'bildirim-eposta-ayrinti-temizle', aralikMs: 24 * 60 * 60_000, calis: async (db) => { await eskiAyrintilariSil(db); } }),
   isTanimi({ ad: 'bildirim-yayin-dagit', aralikMs: 60_000, calis: async (db) => { await zamaniGelenleriDagit(db); } }),
   isTanimi({
     ad: 'bildirim-push-gonder', aralikMs: 15_000,

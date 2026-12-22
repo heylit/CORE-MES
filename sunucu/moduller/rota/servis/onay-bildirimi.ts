@@ -16,7 +16,7 @@ async function metin(db: Db, r: RevizyonSatiri): Promise<string> {
 
 export async function onayBekliyorBildir(db: Db, r: RevizyonSatiri, gonderenId: number): Promise<void> {
   await bildirimGonder(db, {
-    tur: BEKLIYOR, baslik: 'Onay bekleyen rota revizyonu', metin: await metin(db, r), yol: YOL, kaynakKimlik: String(r.id), haric: gonderenId,
+    tur: BEKLIYOR, kayitNo: null, baslik: 'Onay bekleyen rota revizyonu', metin: await metin(db, r), yol: YOL, kaynakKimlik: String(r.id), haric: gonderenId,
   });
 }
 
@@ -26,7 +26,7 @@ export async function onaySonucuBildir(db: Db, r: RevizyonSatiri, sonuc: 'onayla
   if (r.gonderenKisiId === null || r.gonderenKisiId === kararVeren) return;
   await bildirimGonder(db, {
     tur: sonuc === 'onaylandi' ? 'rota.revizyon-onaylandi' : 'rota.revizyon-geri-gonderildi',
-    baslik: sonuc === 'onaylandi' ? 'Rota revizyonun onaylandı' : 'Rota revizyonun geri gönderildi', metin: await metin(db, r), yol: YOL,
+    kayitNo: null, baslik: sonuc === 'onaylandi' ? 'Rota revizyonun onaylandı' : 'Rota revizyonun geri gönderildi', metin: await metin(db, r), yol: YOL,
     // Her gönderim turu kendi sonucunu yazar: okunmamış eski sonuç yenisini yutmasın.
     kaynakKimlik: `${String(r.id)}:${sonuc}:${r.gonderme ?? ''}`, kisiler: [r.gonderenKisiId], haric: kararVeren,
   });

@@ -45,7 +45,7 @@ describe('4549/4659 liste satırının altında iş emirleri', () => {
   it('4626: her iş emri satırı sağlam, hurda, hatalı, bekleyen, başlama, bitiş ve süreyi yazar; değeri olmayan hücre çizgidir', async () => {
     const veri = { emir: { ...ayrinti.emir, isEmirleri: [
       { ...ayrinti.emir.isEmirleri[0]!, baslama: '2026-10-06T08:00:00+00:00', bitis: null, ayarSuresiDk: '30.00', birimSureDk: '4.50', eksik: 3, kararBekliyor: 2,
-        sayim: { saglam: 6, hurda: 1, red: 0, hatali: 2 } },
+        sayim: { saglam: 6, hurda: 1, red: 0, hatali: 3, kalitede: 2 } },
       { ...ayrinti.emir.isEmirleri[1]!, sayim: null },
     ] } };
     sunucuKur(OKUYUCU, {
@@ -59,7 +59,7 @@ describe('4549/4659 liste satırının altında iş emirleri', () => {
     // "+" içeren başlık seçicide sorun çıkarır; hücre başlığıyla aranır.
     const hucre = (r: HTMLElement | undefined, b: string) => [...(r?.querySelectorAll('td') ?? [])].find((t) => t.dataset['baslik'] === b)?.textContent;
     const basliklar = ['Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Süre (ayar + adet)'];
-    expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '2', '3', '30 dk + 4,5 dk/adet']);
+    expect(basliklar.map((b) => hucre(ilk, b))).toEqual(['6+2 karar', '1', '32 kalitede', '3', '30 dk + 4,5 dk/adet']);
     expect(hucre(ilk, 'Üretim başlangıcı')).not.toBe('—');
     expect(hucre(ilk, 'Üretim bitişi')).toBe('—');
     expect(basliklar.map((b) => hucre(ikinci, b))).toEqual(['—', '—', '—', '—', '—']);

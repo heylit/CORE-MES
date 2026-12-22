@@ -15,14 +15,18 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { bildirimGonder } from './disari.ts';
-import { epostaTuru, type EpostaTuruSonucu } from './eposta.ts';
+import { bildirimGonder, bildirimKapat } from './disari.ts';
+import { epostaTuru, eskiAyrintilariSil, type EpostaTuruSonucu } from './eposta.ts';
+import type { EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
+import { soketAc } from './posta.ts';
 import { butunOlaylariVeEskiKademeleriAc } from './olay-anahtari.ts';
 
 const PAROLA = 'dogru-parola-1';
 const ONAY: BildirimTuru = 'satin-alma.talep-onay-bekliyor';
 // Kayda bağlı tür (alan işlemi yok): yalnız adıyla verilen kişi alır; e-posta varsayılanı kapalı, testte açılır.
 const TUR: BildirimTuru = 'satin-alma.talep-onaylandi';
+// Satın alma ve kaliteyi okumayan rol: e-postada firma adını görmez.
+const FIRMASIZ_ROL = 'orn_firmasiz';
 const ACIL: BildirimTuru = 'istasyonlar.makine-durdu';
 interface Cevap<T = unknown> { durum: number; govde: T }
 
@@ -51,7 +55,8 @@ function sahteSunucu(): Promise<{ sunucu: Server; kapi: number }> {
         const satir = tampon.slice(0, i);
         tampon = tampon.slice(i + 2);
         const k = satir.slice(0, 4).toUpperCase();
-        if (k === 'EHLO') s.write('250-deneme\r\n250 8BITMIME\r\n');
+        if (k === 'EHLO') s.write('250-deneme\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n');
+        else if (k === 'AUTH') s.write('235 tamam\r\n');
         else if (k === 'MAIL') s.write('250 tamam\r\n');
         else if (k === 'RCPT') { alici = /<(.*)>/.exec(satir)?.[1] ?? ''; s.write(`${posta.rcpt}\r\n`); }
         else if (k === 'DATA') { veriKipi = true; s.write('354 basla\r\n'); }
@@ -85,6 +90,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
   const cerezler = new Map<string, string>();
   const kisiler = new Map<string, number>();
   let sayac = 0;
+  let yerelHat = { sunucu: '127.0.0.1', kapi: 0, guvenlik: 'yok' as const };
   const uyarilar: string[] = [];
   const gunluk: Gunluk = { uyar: (m) => { uyarilar.push(m); }, hata: () => undefined };
 
@@ -147,9 +153,9 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
       yukseltRolIdleri: t.yukseltRolIdleri, yukseltKisiIdleri: t.yukseltKisiIdleri, surum: t.surum, ...g,
     });
   }
-  const gonder = (tur: BildirimTuru, alicilar: string[], ek: { kayitNo?: string } = {}): Promise<number> => o().vt.tx((db) => bildirimGonder(db, {
-    tur, baslik: `Olay: ${ek.kayitNo ?? `ORN-TLP-${String(++sayac).padStart(4, '0')}`}`, metin: 'Gizli serbest metin', kaynakKimlik: `k${String(++sayac)}`,
-    yol: tur === ACIL ? '/istasyonlar' : tur === ONAY ? '/satin-alma/onaylar' : '/taleplerim', kisiler: alicilar.map(kim), yalnizKisiler: tur !== TUR,
+  const gonder = (tur: BildirimTuru, alicilar: string[], ek: { kayitNo?: string; ayrinti?: EpostaAyrintiGirdisi; kaynak?: string; adiyla?: true } = {}): Promise<number> => o().vt.tx((db) => bildirimGonder(db, {
+    tur, kayitNo: ek.kayitNo ?? `ORN-TLP-${String(++sayac).padStart(4, '0')}`, baslik: 'Olay: Gizli serbest başlık', ...(ek.ayrinti === undefined ? {} : { eposta: { ayrinti: ek.ayrinti } }), metin: 'Gizli serbest metin', kaynakKimlik: ek.kaynak ?? `k${String(++sayac)}`,
+    yol: tur === ACIL ? '/istasyonlar' : tur === ONAY ? '/satin-alma/onaylar' : '/taleplerim', kisiler: alicilar.map(kim), yalnizKisiler: tur !== TUR && ek.adiyla !== true,
   }));
   const tur = async (): Promise<EpostaTuruSonucu> => {
     const r = await epostaTuru(o().vt, gunluk);
@@ -171,6 +177,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
   before(async () => {
     const f = await sahteSunucu();
     sunucu = f.sunucu;
+    yerelHat = { ...yerelHat, kapi: f.kapi };
     Object.assign(process.env, {
       TMIV2_POSTA_SUNUCUSU: `127.0.0.1:${String(f.kapi)}`, TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok',
     });
@@ -187,6 +194,8 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     await kisiEkle('disari', 'mudur', 'disari@baska.com');
     await kisiEkle('kalite', 'kalite', 'kalite@ornek.local');
     await kisiEkle('operator', 'operator', 'operator@ornek.local');
+    await ortam.sahip.sorgu("WITH r AS (INSERT INTO rol (kod, ad) VALUES ($1, 'ORN Firmasız') RETURNING id) INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.oku' FROM r", [FIRMASIZ_ROL]);
+    await kisiEkle('firmasiz', FIRMASIZ_ROL, 'firmasiz@ornek.local');
     // Varsayılan kip dış servis (3397-4 a); test kurum içi sahte sunucuyla koşar.
     await ayar('bildirim.eposta-kipi', 'kurum-ici');
     // Sessiz saat yok (başlangıç = bitiş); sessiz saat testi kendisi açar.
@@ -391,7 +400,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     posta.iletiler.length = 0;
     const kademeli = kademeTuru(KADEME_KAYNAK_ANAHTARLARI[0], 3);
     assert.equal((await tetikle(kademeli, { eposta: true })).durum, 200);
-    await o().vt.tx((db) => bildirimGonder(db, { tur: kademeli, baslik: 'Olay: ORN-KAD-0001', metin: 'Gizli', kaynakKimlik: 'kad1', yol: BILDIRIM_TURLERI[kademeli].yol, kisiler: [kim('mudur')], yalnizKisiler: true }));
+    await o().vt.tx((db) => bildirimGonder(db, { tur: kademeli, kayitNo: 'ORN-KAD-0001', baslik: 'Olay: ORN-KAD-0001', metin: 'Gizli', kaynakKimlik: 'kad1', yol: BILDIRIM_TURLERI[kademeli].yol, kisiler: [kim('mudur')], yalnizKisiler: true }));
     await tur();
     const kademeMetni = metinParcasi(posta.iletiler[0]?.veri ?? '');
     assert.match(kademeMetni, /Kademe 3 \/ 5: Gecikti/);
@@ -399,6 +408,131 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     assert.match(kademeMetni, /Kayda git: /);
     assert.match(konuBasligi(posta.iletiler[0]?.veri ?? ''), /Kademe 3\/5\]/);
     await ayar('bildirim.eposta-uygulama-adresi', '');
+  });
+
+  // 4686
+  const TEDARIKCI = 'ORN-Tedarik A';
+  const ayrinti: EpostaAyrintiGirdisi = {
+    varyant: 'teklif', firma: TEDARIKCI, sonTarih: '2026-12-30', oncelik: 'Acil', islemYapan: 'Deneme Yönetici',
+    kalemler: { basliklar: ['Malzeme', 'Miktar'], satirlar: [{ kod: 'ORN-M-1', ad: 'ORN Mil', hucreler: ['12 adet'] }] },
+  };
+  const iletiler = () => new Map(posta.iletiler.map((i) => [i.alici, { konu: konuBasligi(i.veri), metin: metinParcasi(i.veri) }]));
+
+  test('BIL-61, BIL-65: olay şablonu varyantla seçilir; firma yalnız onu görebilen alıcıda; yetki gönderim anında okunur; satır gidince ayrıntı kalmaz', async () => {
+    await ayar('bildirim.eposta', true);
+    await gonder(ONAY, ['mudur', 'firmasiz'], { kayitNo: 'ORN-TLP-0100', ayrinti, adiyla: true });
+    await tur();
+    const l = iletiler();
+    for (const alici of ['mudur@ornek.local', 'firmasiz@ornek.local']) {
+      assert.match(l.get(alici)?.konu ?? '', /Tedarikçi teklifi alındı, onay bekliyor · ORN-TLP-0100$/);
+      assert.match(l.get(alici)?.metin ?? '', /ORN-M-1 \| ORN Mil \| 12 adet/);
+      assert.match(l.get(alici)?.metin ?? '', /İhtiyaç tarihi: 30\.12\.2026/);
+    }
+    assert.match(l.get('mudur@ornek.local')?.metin ?? '', new RegExp(`Tedarikçi: ${TEDARIKCI}`));
+    assert.doesNotMatch(l.get('firmasiz@ornek.local')?.metin ?? '', new RegExp(TEDARIKCI));
+    assert.deepEqual(await kuyruk(), []);
+
+    // Kuyruktayken yetkisini yitiren kişi.
+    posta.iletiler.length = 0;
+    await gonder(ONAY, ['mudur'], { ayrinti });
+    const [mudur, firmasiz] = [await rolNo('mudur'), await rolNo(FIRMASIZ_ROL)];
+    await o().vt.tx(async (db) => { await rolAta(db, kim('yonetici'), kim('mudur'), firmasiz); await rolAl(db, kim('yonetici'), kim('mudur'), mudur); });
+    try {
+      await tur();
+      assert.match(iletiler().get('mudur@ornek.local')?.metin ?? '', /ORN Mil/);
+      assert.doesNotMatch(iletiler().get('mudur@ornek.local')?.metin ?? '', new RegExp(TEDARIKCI));
+    } finally {
+      await o().vt.tx(async (db) => { await rolAta(db, kim('yonetici'), kim('mudur'), mudur); await rolAl(db, kim('yonetici'), kim('mudur'), firmasiz); });
+    }
+  });
+
+  test('BIL-65: üst kademe satırı ayrıntıyı taşır ve o alıcının yetkisiyle süzülür', async () => {
+    await ayar('bildirim.eposta', true);
+    assert.equal((await tetikle(ONAY, { eposta: true, yukseltGun: 2, yukseltRolIdleri: [await rolNo(FIRMASIZ_ROL)] })).durum, 200);
+    await gonder(ONAY, ['mudur'], { kayitNo: 'ORN-TLP-0101', ayrinti });
+    await tur();
+    await zamaniGelsin();
+    await tur();
+    const ust = iletiler().get('firmasiz@ornek.local');
+    assert.match(ust?.konu ?? '', /Tedarikçi teklifi alındı, onay bekliyor · ORN-TLP-0101$/);
+    assert.match(ust?.metin ?? '', /ORN Mil/);
+    assert.doesNotMatch(ust?.metin ?? '', new RegExp(TEDARIKCI));
+    assert.equal((await tetikle(ONAY, { yukseltGun: null, yukseltRolIdleri: [] })).durum, 200);
+  });
+
+  test('BIL-65: günlük özetin satırları da alıcının yetkisiyle süzülür', async () => {
+    await ayar('bildirim.eposta', true);
+    await gonder(ONAY, ['mudur', 'firmasiz'], { kayitNo: 'ORN-TLP-0103', ayrinti, adiyla: true });
+    await o().sahip.sorgu('UPDATE bildirim_eposta_kuyrugu SET ozet = true');
+    await zamaniGelsin();
+    await tur();
+    const l = iletiler();
+    assert.match(l.get('mudur@ornek.local')?.metin ?? '', new RegExp(`onay bekliyor · ORN-TLP-0103 · ${TEDARIKCI} · ORN Mil 12 adet`));
+    assert.match(l.get('firmasiz@ornek.local')?.metin ?? '', /onay bekliyor · ORN-TLP-0103 · ORN Mil 12 adet/);
+    assert.deepEqual(await kuyruk(), []);
+  });
+
+  test('BIL-65: dış posta servisinde firma ve kalem adı gitmez, kalem sayısı gider; yönetici açınca gider (varsayılan kapalı)', async () => {
+    await ayar('bildirim.eposta', true);
+    const ortamOnce = { ...process.env };
+    Object.assign(process.env, { TMIV2_POSTA_DIS_SUNUCUSU: 'smtp.ornek-servis.com:465', TMIV2_POSTA_KULLANICI: 'mes@ornek.local', TMIV2_POSTA_PAROLA: 'deneme-parola' });
+    delete process.env['TMIV2_POSTA_GUVENLIK'];
+    await ayar('bildirim.eposta-kipi', 'dis-servis');
+    // Bağlantı sahte sunucuya açılır: dış adrese hiç çıkılmaz.
+    const disTur = async () => {
+      posta.iletiler.length = 0;
+      await gonder(ONAY, ['mudur'], { ayrinti });
+      assert.deepEqual(await epostaTuru(o().vt, gunluk, (a) => { assert.equal(a.dis, true); return soketAc({ ...a, ...yerelHat }); }), { gonderilen: 1, hata: 0, atlanan: 0, ertelenen: 0 });
+      return iletiler().get('mudur@ornek.local')?.metin ?? '';
+    };
+    try {
+      const kapali = await disTur();
+      assert.doesNotMatch(kapali, /ORN-Tedarik|ORN Mil|ORN-M-1/);
+      assert.match(kapali, /Miktar: 1 kalem/);
+      assert.match(kapali, /İhtiyaç tarihi: 30\.12\.2026/);
+      await ayar('bildirim.eposta-dis-ayrinti', true);
+      const acik = await disTur();
+      assert.match(acik, /Tedarikçi: ORN-Tedarik A/);
+      assert.match(acik, /ORN-M-1 \| ORN Mil \| 12 adet/);
+      assert.doesNotMatch(acik, /Miktar: 1 kalem/);
+    } finally {
+      for (const d of ['TMIV2_POSTA_DIS_SUNUCUSU', 'TMIV2_POSTA_KULLANICI', 'TMIV2_POSTA_PAROLA', 'TMIV2_POSTA_GUVENLIK']) {
+        if (ortamOnce[d] === undefined) delete process.env[d]; else process.env[d] = ortamOnce[d];
+      }
+      await ayar('bildirim.eposta-dis-ayrinti', false);
+      await ayar('bildirim.eposta-kipi', 'kurum-ici');
+    }
+  });
+
+  test('BIL-63: karar verilmiş görevin henüz gitmemiş ilk e-postası düşer; okunmuş haberin ilk e-postası gider', async () => {
+    await ayar('bildirim.eposta', true);
+    await gonder(ONAY, ['mudur'], { kaynak: 'kapanan-is' });
+    await o().vt.tx((db) => bildirimKapat(db, { tur: ONAY, kaynakKimlik: 'kapanan-is' }));
+    await gonder(TUR, ['mudur'], { kayitNo: 'ORN-TLP-0102' });
+    await o().sahip.sorgu("UPDATE bildirim_kaydi SET okundu = now() WHERE tur = $1 AND okundu IS NULL", [TUR]);
+    await tur();
+    assert.deepEqual(posta.iletiler.map((i) => konuBasligi(i.veri)), ['[CORE MES] Satın alma talebin onaylandı · ORN-TLP-0102']);
+    assert.deepEqual(await kuyruk(), []);
+  });
+
+  test('BIL-64: gönderilmeden bekleyen satırın firması ve kalemleri 7 gün sonra silinir, satır ve varyantı kalır; yeni satıra dokunulmaz', async () => {
+    await ayar('bildirim.eposta', false);
+    await gonder(ONAY, ['mudur'], { ayrinti });
+    await gonder(ONAY, ['firmasiz'], { ayrinti, adiyla: true });
+    await o().sahip.sorgu("UPDATE bildirim_eposta_kuyrugu SET olay_zamani = now() - interval '8 days' WHERE kisi_id = $1", [kim('mudur')]);
+    await eskiAyrintilariSil(o().vt);
+    const r = await o().sahip.sorgu<{ kisiId: number; a: Record<string, unknown> }>('SELECT kisi_id AS "kisiId", ayrinti AS a FROM bildirim_eposta_kuyrugu');
+    const alanlar = new Map(r.map((x) => [x.kisiId, Object.keys(x.a).sort()]));
+    assert.deepEqual(alanlar.get(kim('mudur')), ['islemYapan', 'oncelik', 'sonTarih', 'varyant']);
+    assert.deepEqual(alanlar.get(kim('firmasiz')), ['firma', 'islemYapan', 'kalemler', 'oncelik', 'sonTarih', 'varyant']);
+    await ayar('bildirim.eposta', true);
+  });
+
+  test('BIL-64: kuyruk nesne olmayan ve 16 KB üstü ayrıntıyı kabul etmez', async () => {
+    await gonder(TUR, ['mudur']);
+    for (const kotu of ['[]', JSON.stringify({ x: 'y'.repeat(17_000) })]) {
+      await assert.rejects(o().sahip.sorgu('UPDATE bildirim_eposta_kuyrugu SET ayrinti = $1::jsonb', [kotu]), /bildirim_eposta_kuyrugu_ayrinti/);
+    }
   });
 
   test('sessiz saatte acil olmayan bekler, acil gider', async () => {
@@ -612,7 +746,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
       process.env['TMIV2_POSTA_SUNUCUSU'] = adres;
     }
     const ayni = () => o().vt.tx((db) => bildirimGonder(db, {
-      tur: TUR, baslik: 'Olay: ORN-TLP-0900', metin: 'Gizli serbest metin', kaynakKimlik: 'yinelenen-olay', yol: '/taleplerim', kisiler: [kim('mudur')], yalnizKisiler: false,
+      tur: TUR, kayitNo: 'ORN-TLP-0900', baslik: 'Olay: ORN-TLP-0900', metin: 'Gizli serbest metin', kaynakKimlik: 'yinelenen-olay', yol: '/taleplerim', kisiler: [kim('mudur')], yalnizKisiler: false,
     }));
     await ayni();
     await ayni();

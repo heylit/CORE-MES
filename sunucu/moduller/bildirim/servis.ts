@@ -27,6 +27,8 @@ const BULUNAMADI = 'Bildirim bulunamadı.';
 interface BildirimOlayiTemeli {
   tur: BildirimTuru;
   baslik: string;
+  // Kaydın belge numarası; e-postanın konusuna, tablosuna ve defterine girer. Numarası olmayan olay null verir (malzeme adı, kişi adı yazılmaz).
+  kayitNo: string | null;
   metin?: string | null;
   // Bildirime basınca açılacak uygulama içi adres.
   yol?: `/${string}` | null;
@@ -109,14 +111,14 @@ export async function bildirimGonder(db: Db, olay: BildirimOlayi): Promise<numbe
     yazilan.push({ kisiId, ...y, yeni: y.yeni || kendidenDonen.has(kisiId) });
   }
   if (yazim !== 'tam') return alicilar.length;
-  await epostaKuyrugaAl(db, { tur: olay.tur, baslik, yol: olay.yol ?? null, eposta: olay.eposta, epostaYok: olay.epostaYok }, yazilan, islemler);
+  await epostaKuyrugaAl(db, { tur: olay.tur, baslik, kayitNo: olay.kayitNo, yol: olay.yol ?? null, eposta: olay.eposta, epostaYok: olay.epostaYok }, yazilan, islemler);
   if (alicilar.length > 0 && await pushTuruAcik(db, olay.tur)) await s.pushKuyrugaIsaretle(db, alicilar);
   if (kuralliTurMu(olay.tur)) {
     const kural = await kurallariUygula(db, {
       tur: olay.tur, baslik, yol: olay.yol ?? null, kaynakKimlik: olay.kaynakKimlik, haric: olay.haric, degerler: kuralDegerleri,
     }, new Set(alicilar), hedefler);
     for (const k of kural.filter((x) => x.eposta)) {
-      await kuralEpostasiKuyrugaAl(db, { tur: olay.tur, baslik: k.baslik, yol: olay.yol ?? null, eposta: olay.eposta, sablonId: k.epostaSablonId }, [k], islemler);
+      await kuralEpostasiKuyrugaAl(db, { tur: olay.tur, baslik: k.baslik, kayitNo: olay.kayitNo, yol: olay.yol ?? null, eposta: olay.eposta, sablonId: k.epostaSablonId }, [k], islemler);
     }
     const telefon = kural.filter((x) => x.telefon && x.yeni).map((x) => x.kisiId);
     if (telefon.length > 0 && ortamPushAyari() !== null) await s.pushKuyrugaIsaretle(db, telefon);
@@ -309,7 +311,7 @@ export async function ekipCagrisiBildir(db: Db, c: EkipCagrisi): Promise<number>
   const kisiler = await rollerdekiKisiler(db, await s.cagriEkibiRolleri(db, c.ekip));
   if (kisiler.length === 0) return 0;
   return bildirimGonder(db, {
-    tur: 'arkon.ekip-cagrisi', baslik: `${CAGRI_EKIP_ADLARI[c.ekip]} çağrısı: ${c.yer}`, metin: c.not ?? null, yol: null,
+    tur: 'arkon.ekip-cagrisi', kayitNo: null, baslik: `${CAGRI_EKIP_ADLARI[c.ekip]} çağrısı: ${c.yer}`, metin: c.not ?? null, yol: null, eposta: { istasyon: c.yer },
     kaynakKimlik: c.cagriKimligi, kisiler, haric: c.haric ?? null,
   });
 }

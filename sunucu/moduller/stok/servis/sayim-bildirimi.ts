@@ -25,7 +25,7 @@ export function sayimOnayBekliyorBildir(db: Db, sayan: number, gunluk?: Gunluk):
     const n = await sorgular.kisininBekleyenSayimFarkiSayisi(db, sayan);
     if (n === 0) return;
     await bildirimGonder(db, {
-      tur: BEKLIYOR, baslik: 'Onay bekleyen sayım farkı', metin: `${String(n)} fark onay bekliyor`, yol: YOL, kaynakKimlik: kaynak(sayan), haric: sayan,
+      tur: BEKLIYOR, kayitNo: null, baslik: 'Onay bekleyen sayım farkı', metin: `${String(n)} fark onay bekliyor`, yol: YOL, kaynakKimlik: kaynak(sayan), haric: sayan,
     });
   });
 }
@@ -42,7 +42,7 @@ export function sayimSonucuBildir(
       if (sayan === kararVeren) continue;
       await bildirimGonder(db, {
         tur: sonuc === 'onaylandi' ? 'stok.sayim-farki-onaylandi' : 'stok.sayim-farki-reddedildi',
-        baslik: sonuc === 'onaylandi' ? 'Sayım farkın onaylandı' : 'Sayım farkın reddedildi', metin: `${String(idler.length)} fark`, yol: YOL,
+        kayitNo: null, baslik: sonuc === 'onaylandi' ? 'Sayım farkın onaylandı' : 'Sayım farkın reddedildi', metin: `${String(idler.length)} fark`, yol: YOL,
         // Bir fark bir kez karara bağlanır: kararın en küçük fark kimliği o kararı tekil tanır.
         kaynakKimlik: `${kaynak(sayan)}:${sonuc}:${String(Math.min(...idler))}`, kisiler: [sayan], haric: kararVeren,
       });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type * as Baglanti from '../../baglanti.ts';
 
-type Sayi = { gelen: number; cikan: number; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
+type Sayi = { gelen: number; cikan: number; teslimHazir?: boolean; gelenAdet?: number | null; cikanAdet?: number | null; edilenAdet?: number | null };
 type Yetme = { adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null };
 type Girdi = { malzemeId: number; kod: string | null; ad: string | null; birim: string | null; birAdet: string };
 type AdimSayi = { elde: number | null; eksik: number | null; gelecek: number | null; edildi: number | null; bekliyor: number | null; girdi?: Girdi | null };
@@ -14,11 +14,11 @@ vi.mock('../../baglanti.ts', async (asil) => ({
   useAdimMalzemeSayilari: (...a: unknown[]) => { durum.adimCagri.push(a); return durum.adim; },
   adimMalzemesiniIste: (i: unknown) => { durum.iste.push(i); },
   useIstasyonSepetleri: () => ({ data: durum.sepet ?? undefined }),
-  IstasyonSepetleri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>sepetler {istasyonId} {uretimEmriId}</p>,
+  IstasyonSepetleri: ({ istasyonId, uretimEmriId, once }: { istasyonId: number; uretimEmriId: number; once?: string }) => <p data-once={once}>sepetler {istasyonId} {uretimEmriId}</p>,
   CikanSepet: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>cikan {istasyonId} {uretimEmriId}</p>,
   EtiketSatiri: ({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) => <p>etiket {istasyonId} {uretimEmriId}</p>,
 }));
-const { AdimMalzemeIste, AdimTupu, BekleyenMalzeme, BitenSepet, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
+const { AdimMalzemeIste, AdimTupu, BekleyenMalzeme, BitenSepet, SayacEtiketi, SayacTupleri, Sepetler } = await import('./Sepetler.tsx');
 
 afterEach(() => { cleanup(); durum.istasyonId = 7; durum.sayi = { gelen: 2, cikan: 1 }; durum.yetme = null; durum.sepet = null; durum.adim = undefined; durum.adimCagri = []; });
 
@@ -60,6 +60,30 @@ describe('4564 a: sayacın iki tüpü (Giren, Çıkan)', () => {
     expect(screen.getByText('etiket 7 42'), '4569: tüplerin altında etiket satırı').toBeTruthy();
     fireEvent.click(giren);
     expect(screen.getByText('sepetler 7 42')).toBeTruthy();
+  });
+  it('4698: tüpte Teslim al ve Teslim et yazar; parça varken dolu, yokken sönük ama açılır; pencere eylemin adıyla ve sepetiyle açılır', () => {
+    durum.sayi = { gelen: 0, cikan: 1, teslimHazir: true, gelenAdet: 0, cikanAdet: 11, edilenAdet: 0 };
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" hedef={10} />);
+    const al = screen.getByText('Teslim al'), et = screen.getByText('Teslim et');
+    expect([al.dataset['hazir'], et.dataset['hazir']]).toEqual([undefined, 'true']);
+    fireEvent.click(et);
+    expect(within(screen.getByRole('dialog', { name: 'Teslim et' })).getByText('sepetler 7 42').dataset['once']).toBe('cikan');
+    cleanup();
+    durum.sayi = { gelen: 1, cikan: 1, teslimHazir: false, gelenAdet: 8, cikanAdet: 11, edilenAdet: 0 };
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu="ORN-PRC" hedef={10} />);
+    expect([screen.getByText('Teslim al').dataset['hazir'], screen.getByText('Teslim et').dataset['hazir']]).toEqual(['true', undefined]);
+    fireEvent.click(screen.getByText('Teslim al'));
+    expect(within(screen.getByRole('dialog', { name: 'Teslim al' })).getByText('sepetler 7 42').dataset['once']).toBe('gelen');
+  });
+  it('4698: darda etiket satırı tüplerden ayrı durur', () => {
+    render(<SayacTupleri istasyon="IST-1" emirId={42} urunKodu={null} hedef={400} etiketli={false} />);
+    expect(screen.queryByText('etiket 7 42')).toBeNull();
+    cleanup();
+    render(<SayacEtiketi istasyon="IST-1" emirId={42} urunKodu={null} />);
+    expect(screen.getByText('etiket 7 42')).toBeTruthy();
+    cleanup();
+    render(<SayacEtiketi istasyon="IST-1" emirId={null} urunKodu={null} />);
+    expect(screen.queryByText(/etiket/)).toBeNull();
   });
   it('dolgu hedef ölçeğindedir, parçalar art arda ve tüpü aşmaz', () => {
     durum.sayi = { gelen: 1, cikan: 1, gelenAdet: 300, cikanAdet: 40, edilenAdet: 80 };
@@ -104,7 +128,13 @@ describe('4637 F (D4): bekleyen malzeme', () => {
     expect(satirlar).toEqual([['Gelen', 'ORN-L1', 'ORN-PRC-1', '6', 'ORN Testere', 'Teslim al'], ['Çıkan', '—', 'ORN-PRC-1', '4', 'OP 30 · ORN Freze', 'Teslim et']]);
     expect(within(bolum).getByRole('button', { name: /Bekleyen malzeme.*Gelen 1 · Çıkan 1/ })).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Teslim et' }));
-    expect(screen.getByText('sepetler 7 42')).toBeTruthy();
+    expect(screen.getByText('sepetler 7 42').dataset['once'], '4698: Teslim et çıkanı başta açar').toBe('cikan');
+  });
+  it('4698: teslim alınıp burada bekleyen girdi çıkan satırı değildir', () => {
+    durum.sepet = { ...SEPET, cikan: [satir({ miktar: '8.000', koken: 'teslim' })] };
+    render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);
+    expect(screen.getByRole('button', { name: /Bekleyen malzeme.*Gelen 1 · Çıkan 0/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Teslim et' })).toBeNull();
   });
   it('yoldaki gelen de satırdır (Nereden "Yolda"); özet gelen ve çıkan satırlarını ayrı sayar', () => {
     durum.sepet = { ...SEPET, gelen: { ...SEPET.gelen, yolda: [{ id: 5, no: 'T-ORN-5', malzemeId: 8, malzemeAd: 'ORN gövde', miktar: '3.000' }] } };

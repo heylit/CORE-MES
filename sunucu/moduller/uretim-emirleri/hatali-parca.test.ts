@@ -11,7 +11,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { adimliEmirCevabi, hataliCevabi, hataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { AdimliEmirAyrintisi, HataliCevabi, ReworkAdimiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimDurumuCevabi, AdimliEmirAyrintisi, HataliCevabi, ReworkAdimiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ELLE_GECIS_KURALLARI, GECIS_DEFTERI_KURALLARI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -28,6 +28,7 @@ import { emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
   ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  KALITE_KARARI_BEKLENIYOR,
 } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -208,9 +209,14 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.deepEqual((await adimlari(id)).map((x) => [x.id === ie2, x.durum]), [[false, 'tamam'], [true, 'calisiyor'], [false, 'bekliyor']], 'ana partinin adımı sürer');
     // 1188: hatalı giriş adımın sayacındadır; kola ayrılan adet adıma girenden düştüğü için eksik iki kez düşmez (10 - 2 kola - 3 sağlam).
     assert.equal((await ayrinti(id)).isEmirleri.find((i) => i.id === ie2)?.eksik, 5);
+    const sayimi = async () => (await ayrinti(id)).isEmirleri.find((i) => i.id === ie2)?.sayim;
+    assert.deepEqual(await sayimi(), { saglam: 3, hurda: 0, red: 0, hatali: 2, kalitede: 2 }, '4694: kararı bekleyen hatalı ayrı sayılır');
     const izleme = await tx((db) => acikEmir(db, id));
     assert.deepEqual(izleme?.acikAdimlar?.map((x) => [x.isEmriId, x.hataliAdet]), [[ie2, 2]]);
 
+    const statusu = async () => (await istek<AdimDurumuCevabi>('planlama_proje', 'GET', `/adimli-emirler/${h.hedefEmir.id}/adim-durumu`)).govde.adimlar.find((x) => x.isEmriId === kalite.id);
+    const bekleyen = await statusu();
+    assert.deepEqual([bekleyen?.sistemStatusu, bekleyen?.nedenler], ['beklemede', [KALITE_KARARI_BEKLENIYOR]], '4694: kararı bekleyen kalite adımı "Başlayabilir" görünmez');
     await red(tx((db) => emirBaslat(db, op(), h.hedefEmir.id)), HATALI_KALITE_ADIMI);
     const ilkSurum = (await ayrinti(h.hedefEmir.id)).surum;
     await red(tx((db) => reworkAdimiYaz(db, kim('planlama_proje'), h.hedefEmir.id, rw.id, rework(ilkSurum, a.makine))), REWORK_KARARSIZ);
@@ -222,6 +228,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await red(tx((db) => hataliKarariVer(db, op(), h.kayitId, { karar: 'rework', not: null, ncrKimlik: null })), 'Bu işlem için yetkiniz yok.');
     const karar = await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'rework', not: 'sökülüp yeniden işlenir', ncrKimlik: 'ncr-1' }));
     assert.deepEqual([karar.kayit.karar, karar.kayit.kararKisi?.id, karar.kayit.ncrKimlik], ['rework', yoneticiId, 'ncr-1']);
+    assert.equal((await statusu())?.sistemStatusu, 'bitti');
+    assert.deepEqual(await sayimi(), { saglam: 3, hurda: 0, red: 0, hatali: 2, kalitede: 0 }, '4694: karardan sonra kalitede bekleyen yok, hatalı toplamı kalır');
     assert.deepEqual((await adimlari(h.hedefEmir.id)).map((x) => [x.op, x.durum, x.saglam]), [[15, 'tamam', 2], [16, 'bekliyor', null], [20, 'bekliyor', null]]);
     await red(tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null })), HATALI_KARAR_VERILMIS);
 
