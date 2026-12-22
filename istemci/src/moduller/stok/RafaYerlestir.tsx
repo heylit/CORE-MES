@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { HareketCevabi, RafaYerlestirCevabi, RafaYerlestirGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, Pencere, Rozet } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
-import { useKonumSecenekleri } from './MalKabul.tsx';
+import { KonumSecici, type KonumSecimi } from './KonumSecici.tsx';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 
 // Sunucunun rafa yerleştirmede reddettiği hedef türleri (stok kurallar.ts RAFA_HEDEF_TURLERI dışı): kalıcı depo yeri olmayanlar.
@@ -20,19 +20,19 @@ const KALITE: Record<RafaYerlestirCevabi['kaliteDurumu'], { etiket: string; ton:
 // 4592 (kart a, madde 5): kabul alanındaki lotun bakiye satırı rafa taşınır. Göz önerisi (DEP-34) seçili gelir; kalite durumu
 // korunur (şartlı lot rafta da şartlı), miktar kabul alanındakini aşamaz. Depo işleri satırı ve konum ayrıntısı aynı pencereyi açar.
 export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; kapat: () => void }) {
-  const konumlar = useKonumSecenekleri(RAFA_DISI_KONUMLAR);
   const b = useQuery({ queryKey: anahtarlar.ayrinti('rafa-yerlestir', bakiyeId), queryFn: () => api.get<RafaYerlestirCevabi>(`/stok/rafa-yerlestir/${bakiyeId}`) });
-  const [hedef, setHedef] = useState('');
+  // undefined: depocu alana dokunmadı, öneri geçerli; null: öneriyi sildi ve henüz seçmedi.
+  const [secilen, setSecilen] = useState<KonumSecimi | null | undefined>(undefined);
   const [miktar, setMiktar] = useState<string | null>(null);
-  useEffect(() => { if (b.data?.oneri && !hedef) setHedef(String(b.data.oneri.konumId)); }, [b.data, hedef]);
   const { komut, onayPenceresi } = useStokKomutu((g: RafaYerlestirGovdesi) => korumaliPost<HareketCevabi>('/stok/rafa-yerlestir', g), 'Rafa yerleştirildi.', kapat);
   const d = b.data;
+  const hedef = secilen !== undefined ? secilen : d?.oneri ? { id: d.oneri.konumId, etiket: d.oneri.kod } : null;
   const girilen = miktar ?? (d ? miktarMetni(d.miktar).replace(/\./g, '') : '');
   const baslik = d ? `Rafa yerleştir: ${d.malzemeAd ?? `Kart ${d.malzemeId}`}` : 'Rafa yerleştir';
   return (
     <Pencere acik kapat={kapat} baslik={baslik} tur="yan"
       alt={<Dugme tur="birincil" simge="pallet" disabled={!d || d.engel !== null || !hedef} yukleniyor={komut.isPending}
-        onClick={() => komut.mutate({ bakiyeId, hedefKonumId: Number(hedef), miktar: miktarGirdisi(girilen) })}>Yerleştir</Dugme>}>
+        onClick={() => { if (hedef) komut.mutate({ bakiyeId, hedefKonumId: hedef.id, miktar: miktarGirdisi(girilen) }); }}>Yerleştir</Dugme>}>
       {b.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(b.error)} yenile={() => void b.refetch()} />
         : !d ? <DurumKutusu durum="yukleniyor" />
         : (
@@ -45,7 +45,7 @@ export function RafaYerlestirPenceresi({ bakiyeId, kapat }: { bakiyeId: number; 
             </dl>
             {d.engel !== null ? <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{d.engel}</p> : <>
               <p className="tc-stok-bilgi">{d.oneri ? <>Önerilen göz: <strong className="tc-stok-mono">{d.oneri.kod}</strong> (malzemenin bulunduğu göz, yoksa kolay kattaki boş göz)</> : 'Göz önerisi için veri yetersiz; gözü elle seç.'}</p>
-              <Secim etiket="Hedef göz" value={hedef} onChange={(e) => setHedef(e.target.value)} secenekler={konumlar} bosSecenek="Seçin" />
+              <div className="tc-stok-pencere-secici"><KonumSecici etiket="Hedef göz" deger={hedef} degistir={setSecilen} zorunlu disarida={RAFA_DISI_KONUMLAR} /></div>
               <Girdi etiket="Miktar" inputMode="decimal" value={girilen} onChange={(e) => setMiktar(e.target.value)} />
             </>}
           </div>

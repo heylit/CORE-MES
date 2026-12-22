@@ -11,12 +11,12 @@ import { AYRINTI, bildirimYoluKur, bildirimYoluOku, go, registerUIHooks, siparis
 import { awardOrders } from "./calc.ts";
 import { COMMITTED } from "./constants.ts";
 import type { PurchaseRequest } from "./tipler.ts";
-import { onAfterRender, render } from "./views.ts";
+import { onAfterRender, render, siparisSayfasiVerisi } from "./views.ts";
 import { SIPARIS_PENCERESI, siparisVerAc, siparisVerilecekMi } from "./siparis-penceresi.ts";
 import { setBasamakYazar, setOnayKisileri, setRoller } from "./memory.ts";
 import { setFiyatKilidi } from "./util.ts";
 import { belgeEpostasiKur, belgePenceresiKur, type BelgeEpostasiAcilisi, type BelgePenceresiAcilisi } from "./belge-epostasi-kopru.ts";
-import { talepOnayiAdresi } from "../talep/eylem-adresi.ts";
+import { eylemAdresi, talepOnayiAdresi } from "../talep/eylem-adresi.ts";
 import { api } from "../../../ortak/veri/api.ts";
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI, type OnayEylemi } from "#paylasilan/sozlesme/eposta-sabitleri.ts";
 
@@ -44,8 +44,10 @@ const ISKELET = `<div class="app">
 </div>`;
 
 export type MerkezSayfasi = Page;
+/** Talebin sayfasına (talep/TalepSayfasi.tsx) gömülen merkez: ekranı çizilmez, yalnız o talebin verisi, işlemleri ve pencereleri kullanılır. */
+export interface GomuluTalep { talepId: string; /** Talep sayfasında kalınacak kayıt kalmadı (silindi). */ bitti: () => void }
 // git: adresi değiştirir; yerine true ise tarayıcı geçmişine yeni kayıt eklemez.
-export interface BaglamaSecenegi { rol: Role; sayfa: MerkezSayfasi; yol: string; git: (yol: string, yerine?: boolean) => void; onaylayabilir?: boolean; yazar?: boolean; basamakYazar?: boolean; fiyatGorur?: boolean; bildirim?: BildirimYolu; belgeEpostasi?: (a: BelgeEpostasiAcilisi) => void; belgePenceresi?: (a: BelgePenceresiAcilisi) => void }
+export interface BaglamaSecenegi { gomulu?: GomuluTalep; rol: Role; sayfa: MerkezSayfasi; yol: string; git: (yol: string, yerine?: boolean) => void; onaylayabilir?: boolean; yazar?: boolean; basamakYazar?: boolean; fiyatGorur?: boolean; bildirim?: BildirimYolu; belgeEpostasi?: (a: BelgeEpostasiAcilisi) => void; belgePenceresi?: (a: BelgePenceresiAcilisi) => void }
 
 // Prototip sayfası → ikinci menü yolu. Ayrıntı sayfası ait olduğu listenin yolundadır; talep ayrıntısı geldiği yolda kalır.
 const YOLLAR: Partial<Record<Page, string>> = {
@@ -109,26 +111,34 @@ function kancalariKur(): void {
   // (Ctrl K'nın bölümlü adresi) geçmişe yeni kayıt eklemeden düzeltilir.
   onAfterRender(() => {
     if (!etkin) return;
+    if (etkin.gomulu) { gomuluAdresi(etkin, etkin.gomulu); return; }
     const b = bekleyenSiparis;
     if (b !== null && S.ready && (S.requests[b.talep] || S.ver !== b.ver)) {
       bekleyenSiparis = null;
-      queueMicrotask(() => { if (!siparisPenceresiAc(b.talep)) go("request", b.talep, "order"); });
+      queueMicrotask(() => { if (!siparisPenceresiAc(b.talep)) adrestenGit(b.talep, "order"); });
     }
     // 4467 D4: talep, veri gelmeden açıldıysa (adres, yer imi) veri gelince aşamasının sayfasına yönlenir.
     if (V.page !== "request" || V.id !== adrestenYonlenen) adrestenYonlenen = null;
+    // Adresteki sipariş artık yoksa (karar geri alındı) talebin sayfasına düşer.
+    const acikTalep = V.page === "request" && V.id ? S.requests[V.id] : undefined;
+    if (acikTalep && V.siparis && etkin.rol === "buyer" && siparisSayfasiVerisi(acikTalep, V.siparis) === null) {
+      queueMicrotask(() => { adrestenGit(acikTalep.id, "items"); });
+      return;
+    }
     // Bir kez: pencere yönünde sayfa değişmez, ikinci çizimde pencere yeniden açılmasın.
     if (V.page === "request" && V.id && V.id !== adrestenYonlenen && !V.siparis && S.requests[V.id]
       && ((etkin.rol === "buyer" && gidilecekYon(S.requests[V.id]!, V.tab) !== null) || talepOnayiYonu(S.requests[V.id]!))) {
       const id = V.id, tab = V.tab;
       adrestenYonlenen = id;
-      queueMicrotask(() => { if (V.page === "request" && V.id === id && !V.siparis) go("request", id, tab); });
+      queueMicrotask(() => { if (V.page === "request" && V.id === id && !V.siparis) adrestenGit(id, tab); });
       return;
     }
     const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol, V.siparis);
     const simdi = simdikiAdres();
     if (y === null || y === simdi) return;
     const oncekiTalep = new URLSearchParams(window.location.search).get("talep");
-    const ayniTalep = V.page === "request" && oncekiTalep === V.id;
+    // Sipariş penceresi adresten açıldıysa adres listeninkine döner; geri tuşu pencereyi yeniden açmaz.
+    const ayniTalep = (V.page === "request" && oncekiTalep === V.id) || (oncekiTalep !== null && SIPARIS_PENCERESI.talepId === oncekiTalep);
     // Talepten talebe geçişte geri tuşu önceki talebe değil listeye dönmeli: "Taleplere dön" yazıyor.
     if (V.page === "request" && !ayniTalep) icerdenAcilan = oncekiTalep === null ? V.id : null;
     etkin.git(y, ayniTalep);
@@ -164,12 +174,16 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   document.body.append(pencereKoku);
   // Adreste talep varsa ayrıntı açılır (yenileme, geri ve ileri tuşu); yoksa içeriden gelinen ayrıntı (aynı madde yolunda) korunur,
   // değilse maddenin ekranı açılır.
-  const adrestekiTalep = new URLSearchParams(window.location.search).get("talep");
+  const adrestekiAcilis = secenek.gomulu ? null : acilisOku(new URLSearchParams(window.location.search));
+  const adrestekiTalep = adrestekiAcilis?.talep ?? null;
   const eylem = adrestekiTalep ? adrestekiOnayEylemi(window.location.search) : null;
   if (odakZamanlayici !== null) clearTimeout(odakZamanlayici);
   odakZamanlayici = eylem === null ? null : eylemeOdaklan(eylem, ODAK_DENEME);
   // 4467 D4b: e-postadaki onay eylemi talebin onayına gider (aynı talep açık olsa da): satın almacıda teklif toplamaya yönlenir.
-  if (adrestekiTalep) { if (V.page !== "request" || V.id !== adrestekiTalep || eylem !== null) { V.page = "request"; V.id = adrestekiTalep; V.tab = eylem === null ? null : "approval"; } }
+  // Bölüm de adresten okunur: talep ilk çizimde bölümüne göre yönlenir (bölümsüz yönlenseydi taslak talebin "Teklif al" adresi talebin
+  // sayfasına düşerdi).
+  if (secenek.gomulu) { V.page = "request"; V.id = secenek.gomulu.talepId; V.tab = null; V.siparis = null; }
+  else if (adrestekiAcilis) { if (V.page !== "request" || V.id !== adrestekiTalep || eylem !== null || adrestekiAcilis.bolum !== null) { V.page = "request"; V.id = adrestekiTalep; V.siparis = adrestekiAcilis.siparis ?? null; V.tab = eylem === null ? adrestekiAcilis.bolum : "approval"; } }
   // 4421, 4436: Onaylar tablosu ve onayın ayrıntısı (?talep=) aynı yoldadır; biri ötekine geçince sayfa onunkine geçer.
   else if (sayfaYolu(V.page, secenek.rol) !== secenek.yol || (V.page === "approvals") !== (secenek.sayfa === "approvals")) { V.page = secenek.sayfa; V.id = null; V.tab = null; }
   setRole(secenek.rol);
@@ -201,9 +215,9 @@ export function merkeziBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => 
   };
 }
 
-// Ctrl K sonucu (1237) ekranı adresle açar: talep ayrıntısı (bölümüyle). Yeni talep merkezde açılmaz, Taleplerim'dedir (2405 a).
+// Ctrl K sonucu (1237) ekranı adresle açar: talebin adımı (bölümüyle). Yeni talep merkezde açılmaz, Taleplerim'dedir (2405 a).
 export interface MerkezAcilisi { talep: string; bolum: string | null; /** 4453: tek siparişin sayfası (teklif kimliği). */ siparis?: string | null }
-export const ACILIS_BOLUMLERI = ["items", "rfq", "quotes", "compare", "approval", "order", "delivery"] as const;
+export const ACILIS_BOLUMLERI = ["rfq", "quotes", "compare", "approval", "order", "delivery"] as const;
 
 export function acilisOku(adres: URLSearchParams): MerkezAcilisi | null {
   const talep = adres.get("talep");
@@ -217,10 +231,10 @@ export function acilisOku(adres: URLSearchParams): MerkezAcilisi | null {
 let bekleyenSiparis: { talep: string; ver: number } | null = null;
 const TALEPLER_YOLU = "/satin-alma/talepler";
 let adrestenYonlenen: string | null = null;
-/* 4467 D4 (kullanıcı 05:10Z "adım adım olan bu eski tasarımdı bunu kaldır", S1 a): satın almacının ayrı talep sayfası yoktur. Talebe gidiş
-   talebin aşamasının sayfasına yönlenir: teklif, karar ve onay Teklifler'deki teklif toplamada; onaylı ve siparişi verilmemiş karar
-   bulunulan sayfada sipariş penceresinde; verilmiş sipariş siparişin sayfasında; kalemler, geçmiş ve öteki hâller Talepler'deki talebin
-   sade sayfasında (başlık ve işlemler menüsü, kalemler, geçmiş). Teklif toplama sayfası talebi kendisi çizer (yönlenmez). Veri gelmeden talep bilinmez: o zaman yönlenmez. */
+/* 4467 D4, 4681: merkezin kendi talep sayfası yoktur. Talebe gidiş talebin aşamasının sayfasına yönlenir: teklif, karar ve onay
+   Teklifler'deki teklif toplamada; onaylı ve siparişi verilmemiş karar Siparişler'de sipariş penceresinde; verilmiş sipariş siparişin
+   sayfasında; kalemler, geçmiş ve öteki hâller herkesin gördüğü talep sayfasında (talep/TalepSayfasi.tsx). Teklif toplama sayfası
+   talebi kendisi çizer (yönlenmez). Veri gelmeden talep bilinmez: o zaman yönlenmez. */
 export function talepYonu(r: PurchaseRequest, tab: string | null, toplamada: boolean): "toplama" | "pencere" | "siparis" | "talep" | null {
   if (toplamada) return null;
   if (tab === "items" || tab === "log" || tab === "lessons" || r.status === "cancelled") return "talep";
@@ -234,9 +248,21 @@ const talepOnayiYonu = (r: PurchaseRequest): boolean => r.status === "reqApprova
 /** Talep bulunulan sayfada kalmayıp başka yere gidecek mi (yönlendirme ile aynı koşullar; veri gelince yönlendirmede döngü olmasın). */
 function gidilecekYon(r: PurchaseRequest, tab: string | null): ReturnType<typeof talepYonu> {
   const yon = talepYonu(r, tab, teklifToplamaMi());
-  if (yon === "talep" && MERKEZ_YOLU.yol === TALEPLER_YOLU) return null;
-  if (yon === "siparis" && !awardOrders(r)[0]) return null;
+  if (yon === "siparis" && !awardOrders(r)[0]) return "talep";
   return yon;
+}
+// Adresten (yer imi, bildirim, eski bağlantı) gelen yönlendirme geçmişteki adresin yerine yazılır; yoksa geri tuşu yönlenen adrese döner.
+let adresten = false;
+function adrestenGit(id: string, tab: string | null): void {
+  adresten = true;
+  try { go("request", id, tab); } finally { adresten = false; }
+}
+/** Gömülü merkezde (talebin sayfası) adres sayfanındır: yalnız başka bir ekrana gidilince o ekranın adresi açılır. */
+function gomuluAdresi(secenek: BaglamaSecenegi, gomulu: GomuluTalep): void {
+  if (V.page === "request" && V.id === gomulu.talepId && !V.siparis) return;
+  if (V.page === "requests") { gomulu.bitti(); return; }
+  const y = hedefAdres(V.page, V.id, secenek.rol, secenek.yol, V.siparis);
+  if (y !== null && y !== simdikiAdres()) secenek.git(y);
 }
 function talepYonlendir(id: string, tab: string | null): boolean {
   if (!etkin) return false;
@@ -248,11 +274,11 @@ function talepYonlendir(id: string, tab: string | null): boolean {
   const yon = gidilecekYon(r, tab);
   const q = encodeURIComponent(id);
   if (yon === null) return false;
+  if (yon === "talep" && etkin.gomulu?.talepId === id) return true;
   if (yon === "siparis") { siparisAc(id, awardOrders(r)[0]!.qid); return true; }
-  if (yon === "pencere") { siparisVerAc(id); return true; }
+  if (yon === "pencere") return siparisPenceresiAc(id);
   if (yon === "talep") {
-    // Talebin sade sayfası (başlık, işlemler menüsü, kalemler, geçmiş) Talepler'dedir; oradaysa yerinde açılır (gidilecekYon).
-    etkin.git(`${TALEPLER_YOLU}?talep=${q}&bolum=items`);
+    etkin.git(`${TALEPLER_YOLU}?talep=${q}`, adresten);
     return true;
   }
   // E-postadaki Onayla ve Reddet (3431 a) teklif toplamadaki onay bölümüne taşınır.
@@ -262,8 +288,14 @@ function talepYonlendir(id: string, tab: string | null): boolean {
 }
 function siparisPenceresiAc(talepId: string): boolean {
   const r = S.requests[talepId];
-  if (!r || !siparisVerilecekMi(r)) return false;
+  if (!etkin || !r || !siparisVerilecekMi(r)) return false;
+  // Pencerenin arkasında liste durur: Talepler'de merkezin listesi yoktur, pencere Siparişler'de açılır.
+  if (MERKEZ_YOLU.yol === TALEPLER_YOLU) { etkin.git(eylemAdresi(r, "siparis"), true); return true; }
+  const listeye = V.page === "request" && !teklifToplamaMi();
+  if (listeye) { V.page = etkin.sayfa; V.id = null; V.tab = null; }
   if (SIPARIS_PENCERESI.talepId !== r.id) siparisVerAc(r.id);
+  // Kayıtsız firmada sipariş penceresi açılmaz (firma bağlama penceresi açılır); arkadaki liste yine çizilir.
+  if (listeye && SIPARIS_PENCERESI.talepId !== r.id) render();
   return true;
 }
 export function merkezAc(acilis: MerkezAcilisi): void {
@@ -275,7 +307,7 @@ export function merkezAc(acilis: MerkezAcilisi): void {
   // Veri hazır ama talep yoksa talep sayfası kendisi yükler (bulunamadı dahil).
   if (acilis.bolum === "order" && !S.ready) { bekleyenSiparis = { talep: acilis.talep, ver: S.ver }; return; }
   if (acilis.bolum === "order" && siparisPenceresiAc(acilis.talep)) return;
-  go("request", acilis.talep, acilis.bolum);
+  adrestenGit(acilis.talep, acilis.bolum);
 }
 
 // Adres değişti (tarayıcının geri ya da ileri tuşu): adreste talep yoksa açık ayrıntı kapanır, maddenin ekranına dönülür.

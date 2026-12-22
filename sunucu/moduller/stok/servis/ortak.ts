@@ -119,6 +119,10 @@ export async function aktifKonum(db: Db, id: number, alan: string) {
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
   return k;
 }
+// 4684: konuma açık iş bağlanmadan önce; aynı anda pasife alınan konuma teslim, sayım farkı ya da toplama hedefi yazılmaz.
+export async function konumAcikKilitle(db: Db, id: number): Promise<void> {
+  if (!(await sorgular.konumAcikKilitle(db, id))) throw gecersiz('Konum pasif; stok yazılamaz.');
+}
 export async function varsayilanKonum(db: Db, kod: 'URETIM'): Promise<number> {
   const k = await sorgular.konumKoduyla(db, kod);
   if (!k) throw new Error(`Sabit konum yok: ${kod}`);
@@ -208,6 +212,7 @@ type TeslimYenisi = Omit<Parameters<typeof sorgular.teslimAc>[1], 'isEmriId'> & 
 // etiketin açık payı düşer. Satır anahtarı etiket basımındaki kilitle kilitlenir (Risk D1 not 2): eşzamanlı iki teslim ya da basımla
 // teslim aynı payı iki kez saymaz. Emirsiz teslimin etiketli payı yoktur (etiket emre bağlıdır).
 export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null> {
+  await konumAcikKilitle(db, t.hedefKonumId);
   const id = await sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId, t.statuId) });
   if (id === null || t.uretimEmriId === null) return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };

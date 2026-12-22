@@ -28,6 +28,7 @@ import { MalKabulYapilanlar } from './MalKabulYapilanlar.tsx';
 import { SiparisBagiBekleyenler, useSiparisBagiBekleyenSayisi } from './SiparisBagiBekleyenler.tsx';
 
 type MalKabulSekmesi = 'kabul' | 'yapilanlar' | 'bekleyen';
+import { KonumSecici, konumEtiketi } from './KonumSecici.tsx';
 import { useMalKabulTaslagi } from './MalKabulTaslagi.tsx';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
@@ -140,8 +141,9 @@ export function fasonOnerilenAdet(x: { gonderilen: number; donen: number; hurda:
 }
 
 // 1205: fason dönüşü yalnız karantinaya girer; GKK kararına kadar karar bekliyor durur.
+const karantinaSorgusu = { queryKey: anahtarlar.liste('karantina-konumlari', {}), queryFn: () => api.get<KonumlarCevabi>('/stok/konumlar?tur=karantina&sayfaBoyu=200') };
 function KarantinaKonumu({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>) => void }) {
-  const k = useQuery({ queryKey: anahtarlar.liste('karantina-konumlari', {}), queryFn: () => api.get<KonumlarCevabi>('/stok/konumlar?tur=karantina&sayfaBoyu=200') });
+  const k = useQuery(karantinaSorgusu);
   return (
     <Secim etiket="Karantina konumu" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} bosSecenek="İlk karantina konumu"
       ipucu="Parça GKK kararına kadar karantinada karar bekliyor durur."
@@ -405,7 +407,34 @@ function SiparisliMalzeme({ s, id, ad, kod }: { s: Satir; id: number; ad: string
 
 const ayrintiDolu = (s: Satir): boolean => s.ambalajTur !== '' || [s.tedarikciPartiNo, s.dokumNo, s.sertifikaNo, s.sonKullanma, s.sertifikaAdi].some((x) => x !== '');
 
-function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = false }: { s: Satir; no: number; konumlar: { deger: string; baslik: string }[]; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string; hataVar?: boolean }) {
+// 4682: konum yazarak aranır; boşsa kalem mal kabul alanına girer. GKK'ya giden kalem yalnız karantinaya girer (sunucu rafı reddeder):
+// raf sorulmaz, birden çok karantina konumu varsa yalnız onlardan seçilir; kalem sonradan GKK'ya dönerse önceden seçilen raf düşer.
+// Seçilen konum alanın altında da yazar: telefonda dar alan uzun kodun sonunu keser.
+function KalemKonumu({ s, degistir, gkk, oneri }: { s: Satir; degistir: (d: Partial<Satir>) => void; gkk: boolean; oneri: { konumId: number; kod: string } | null }) {
+  const id = Number(s.konumId);
+  const secili = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`), enabled: id > 0 });
+  const karantina = useQuery({ ...karantinaSorgusu, enabled: gkk });
+  const karantinalar = karantina.data?.satirlar;
+  const rafKaldi = gkk && s.konumId !== '' && karantinalar !== undefined && !karantinalar.some((k) => String(k.id) === s.konumId);
+  useEffect(() => { if (rafKaldi) degistir({ konumId: '' }); }, [rafKaldi]);
+  if (gkk) {
+    if ((karantinalar?.length ?? 0) > 1) return <KarantinaKonumu s={s} degistir={degistir} />;
+    return <Girdi etiket="Konum" readOnly value="Karantina" {...(karantinalar?.[0] ? { ipucu: karantinalar[0].kod } : {})} />;
+  }
+  const etiket = secili.data ? konumEtiketi(secili.data.konum) : oneri?.konumId === id ? oneri.kod : `Konum ${s.konumId}`;
+  return (
+    <>
+      <KonumSecici etiket="Konum" deger={id > 0 ? { id, etiket } : null} degistir={(k) => degistir({ konumId: k === null ? '' : String(k.id) })}
+        disarida={MAL_KABUL_DISI_KONUMLAR} yerTutucu="Kabul alanı" ipucu={id > 0 ? `Seçili: ${etiket}` : 'Raf için kod ya da ad yazın.'} />
+      {oneri && s.konumId !== String(oneri.konumId) && (
+        <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.kod}</strong>
+          <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.konumId) })}>Uygula</button></span>
+      )}
+    </>
+  );
+}
+
+function SatirGirdisi({ s, no, degistir, sil, belgeTuru, hataVar = false }: { s: Satir; no: number; degistir: (d: Partial<Satir>) => void; sil?: () => void; belgeTuru?: string; hataVar?: boolean }) {
   const o = useMalzemeOzeti(s.kart);
   // 4579 b: ambalaj, parti ve sertifika açılır bölümdedir; doluysa, kart SKT takipliyse (tarih zorunlu) ya da kabul reddedildiyse açık gelir.
   // Bir kez açılan kapanmaz: prop yeniden false olunca tarayıcının açık bölümü React'ça kapatılmasın.
@@ -428,6 +457,7 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
   }, [ayar.data, id]);
   // 4601: siparişe bağlı düz malzeme kalemi (hizmet, sevk değil) sade satırdır.
   const sade = s.siparisSatirId !== '' && s.hizmetKarti === '' && s.sevkKalemiId === '';
+  const gkk = gkkGiderMi(belgeTuru, o.data?.ozet.gkk, s);
   return (
     <fieldset className={`tc-stok-satir${sade ? ' tc-stok-mk-sade' : ''}`}>
       <legend className={sade ? 'tc-gizli-etiket' : undefined}>{`Kalem ${String(no)}`}</legend>
@@ -466,11 +496,7 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
           onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })}
           {...(s.ambalajTur !== '' ? { ipucu: 'Ambalajdan hesaplanır; değiştirilebilir.' } : {})} />
         <div className="tc-stok-mk-konum">
-          <Secim etiket="Konum" value={s.konumId} onChange={(e) => degistir({ konumId: e.target.value })} secenekler={konumlar} bosSecenek="Mal kabul alanı" />
-          {oneri.data && (oneri.data.oneri ? (
-            <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>
-              {s.konumId !== String(oneri.data.oneri.konumId) && <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.data!.oneri!.konumId) })}>Uygula</button>}</span>
-          ) : null)}
+          <KalemKonumu s={s} degistir={degistir} gkk={gkk} oneri={oneri.data?.oneri ?? null} />
         </div>
         {sade && sil && <span className="tc-stok-mk-sil"><Dugme simge="trash" aria-label={`Kalem ${String(no)}: kaldır`} title="Kalemi kaldır" onClick={sil} /></span>}
       </div>
@@ -486,8 +512,8 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil, belgeTuru, hataVar = fal
         <PartiAlanlari s={s} tur={tur} degistir={degistir} />
       </AcilirBolum>
       <SigmaBilgisi s={s} />
-      {gkkGiderMi(belgeTuru, o.data?.ozet.gkk, s) && (
-        <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir.</p>
+      {gkk && (
+        <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <span><strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir. Onaylanınca rafa yerleştirilir{oneri.data?.oneri ? <> (şu anki öneri <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>)</> : null} ya da doğrudan üretime verilir.</span></p>
       )}
       </>}
     </fieldset>
@@ -550,11 +576,10 @@ function AyniIrsaliye({ irsaliye }: { irsaliye: string }) {
 
 // 4601: yeni kabulde kalemler siparişten gelir; satır listesi boş kalabilir, her kalem kaldırılabilir, "Kalem ekle" yalnız siparişsiz türde.
 export function SatirListesi({ satirlar, setSatirlar, belgeTuru, hataVar = false, ekle = true, bosOlabilir = false }: { satirlar: Satir[]; setSatirlar: (f: (s: Satir[]) => Satir[]) => void; belgeTuru?: string; hataVar?: boolean; ekle?: boolean; bosOlabilir?: boolean }) {
-  const konumlar = useKonumSecenekleri(MAL_KABUL_DISI_KONUMLAR);
   return (
     <>
       {satirlar.map((s, i) => (
-        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} konumlar={konumlar} hataVar={hataVar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
+        <SatirGirdisi key={s.anahtar} s={s} no={i + 1} hataVar={hataVar} {...(belgeTuru === undefined ? {} : { belgeTuru })}
           degistir={(d) => setSatirlar((l) => l.map((x) => (x.anahtar === s.anahtar ? { ...x, ...d } : x)))}
           {...(satirlar.length > 1 || bosOlabilir ? { sil: () => setSatirlar((l) => l.filter((x) => x.anahtar !== s.anahtar)) } : {})} />
       ))}

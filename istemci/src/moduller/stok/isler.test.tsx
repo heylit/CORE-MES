@@ -230,11 +230,11 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
       durum: 'Şartlı', ton: 'uyari', eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: 21 }] });
     const bilgi = { bakiyeId: 21, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: 'kg', lotNo: 'ORN-LOT-1', konumId: 1, konumKod: 'KABUL', kaliteDurumu: 'sartli', miktar: '8', oneri: { konumId: 12, kod: 'ORN-A-01' }, engel: null };
     const konumlar = { satirlar: [
-      { id: 12, kod: 'ORN-A-01', ad: null, tur: 'raf_gozu' }, { id: 13, kod: 'ORN-KABUL2', ad: null, tur: 'kabul' }, { id: 14, kod: 'ORN-FASON', ad: null, tur: 'fason' },
-    ], toplam: 3 };
+      { id: 12, kod: 'ORN-A-01', ad: null, tur: 'raf_gozu' }, { id: 15, kod: 'ORN-A-02', ad: null, tur: 'raf_gozu' }, { id: 13, kod: 'ORN-KABUL2', ad: null, tur: 'kabul' }, { id: 14, kod: 'ORN-FASON', ad: null, tur: 'fason' },
+    ], toplam: 4 };
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
-      'GET /stok/rafa-yerlestir/21': () => json(200, bilgi), 'GET /stok/konumlar?sayfaBoyu=200': () => json(200, konumlar),
+      'GET /stok/rafa-yerlestir/21': () => json(200, bilgi), 'GET /stok/konumlar?metin=ORN&sayfaBoyu=200': () => json(200, konumlar),
       'POST /stok/rafa-yerlestir': () => json(200, { hareketIdler: [77], onayliEksi: false }),
     });
     ac('/stok');
@@ -242,17 +242,22 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     fireEvent.click(within(tablo()).getByRole('button', { name: 'Rafa yerleştir' }));
     const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
     expect(await within(pencere).findByText('Şartlı; rafta da şartlı kalır')).toBeTruthy();
-    const goz = within(pencere).getByLabelText('Hedef göz') as HTMLSelectElement;
-    await waitFor(() => expect(goz.value).toBe('12'));
-    // Kalıcı depo yeri olmayan hedef (kabul, fason) seçenekte yok.
-    expect(Array.from(goz.options, (o) => o.textContent)).toEqual(['Seçin', 'ORN-A-01']);
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Yerleştir' }));
-    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ bakiyeId: 21, hedefKonumId: 12, miktar: '8' }));
+    const goz = within(pencere).getByRole('combobox', { name: /^Hedef göz/ }) as HTMLInputElement;
+    await waitFor(() => expect(goz.value).toBe('ORN-A-01'));
+    const yerlestir = within(pencere).getByRole('button', { name: 'Yerleştir' }) as HTMLButtonElement;
+    // 4682: yazınca öneri düşer, seçilene kadar Yerleştir kapalı; kalıcı depo yeri olmayan hedef (kabul, fason) önerilmez.
+    fireEvent.change(goz, { target: { value: 'ORN' } });
+    expect(yerlestir.disabled).toBe(true);
+    await waitFor(() => expect(within(pencere).getAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).toEqual(['ORN-A-01', 'ORN-A-02']));
+    fireEvent.click(within(pencere).getAllByRole('option')[1]!);
+    expect(goz.value).toBe('ORN-A-02');
+    fireEvent.click(yerlestir);
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ bakiyeId: 21, hedefKonumId: 15, miktar: '8' }));
   });
   it('4592: karar bekleyen lotta pencere nedeni yazar, Yerleştir kapalı', async () => {
     const RAFA = isSatiri({ anahtar: 'rafa:22', tur: 'mal_kabul', no: 'ORN-LOT-2', ozet: 'Rafa yerleştir', eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: 22 }] });
     sunucuKur(DEPOCU, {
-      'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/konumlar?sayfaBoyu=200': () => json(200, { satirlar: [], toplam: 0 }),
+      'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
       'GET /stok/rafa-yerlestir/22': () => json(200, { bakiyeId: 22, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: null, lotNo: 'ORN-LOT-2', konumId: 1, konumKod: 'KABUL',
         kaliteDurumu: 'karar_bekliyor', miktar: '2', oneri: null, engel: 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.' }),
     });

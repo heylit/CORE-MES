@@ -582,6 +582,81 @@ describe('Mal kabul', () => {
     }
   });
 
+  const KONUM_902 = (id: number, kod: string, tur: string, ad: string | null = null) => ({ id, kod, tur, ad, satirSayisi: 0, aktif: true, yer: null });
+  const kalemKur = (gkk: boolean, karantinalar: unknown[] = [KONUM_902(50, 'ORN-KRN-1', 'karantina')]) => sunucuKur(DEPOCU, {
+    'GET /stok/konumlar': () => json(200, { satirlar: karantinalar, toplam: karantinalar.length }),
+    'GET /stok/konumlar?metin=r-7&sayfaBoyu=200': () => json(200, { satirlar: [KONUM_902(60, 'ORN-R-70', 'raf_gozu'), KONUM_902(61, 'R-7', 'raf_gozu', 'Üst raf'), KONUM_902(62, 'R-7-HURDA', 'hurda')], toplam: 3 }),
+    'GET /stok/konumlar/61': () => json(200, { konum: KONUM_902(61, 'R-7', 'raf_gozu', 'Üst raf'), raf: null, bakiyeler: [], haritaYeri: null, zemin: null }),
+    'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
+    'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk } } satisfies MalzemeOzetiCevabi),
+    'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } }),
+    'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: { konumId: 3, kod: 'A-02-01' } }),
+    'POST /stok/mal-kabul': () => json(200, { belge: { id: 1, no: 'MK-000001', tur: 'diger', irsaliyeNo: null, zaman: '2026-10-07T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] }),
+  });
+  const kalemAc = async (): Promise<void> => {
+    ac('/stok/mal-kabul');
+    await digerSec();
+    fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+    fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
+  };
+  const kabulSatiri = (istekler: { yontem: string; yol: string; govde?: unknown }[]) =>
+    (istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')?.govde as { satirlar: Record<string, unknown>[] } | undefined)?.satirlar[0];
+
+  it('4682: konum yazılarak aranır; tam kod önde, hurda önerilmez, seçilen raf gövdeye yazılır', async () => {
+    const istekler = kalemKur(false);
+    await kalemAc();
+    const konum = screen.getByLabelText('Konum') as HTMLInputElement;
+    expect(konum.placeholder).toBe('Kabul alanı');
+    fireEvent.change(konum, { target: { value: 'LOC:r-7' } });
+    const liste = await screen.findByRole('listbox', { name: 'Konum için bulunanlar' });
+    await waitFor(() => expect(within(liste).getAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).toEqual(['R-7 · Üst raf', 'ORN-R-70']));
+    fireEvent.keyDown(konum, { key: 'Enter' });
+    await waitFor(() => expect(konum.value).toBe('R-7 · Üst raf'));
+    expect(screen.getByText('Seçili: R-7 · Üst raf')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ malzemeId: 901, konumId: 61 }));
+  });
+
+  it('4682: seçilmeden bırakılan konum yazısı silinir, Enter göndermez; kalem mal kabul alanına girer', async () => {
+    const istekler = kalemKur(false);
+    await kalemAc();
+    const konum = screen.getByLabelText('Konum') as HTMLInputElement;
+    fireEvent.change(konum, { target: { value: 'r-7' } });
+    expect(fireEvent.keyDown(konum, { key: 'Enter' })).toBe(false);
+    fireEvent.blur(konum);
+    expect(konum.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
+  });
+
+  it("4682: GKK'ya giden kalemde raf sorulmaz, karantina yazar; önce seçilen raf düşer, öneri yalnız bilgidir", async () => {
+    const istekler = kalemKur(true);
+    ac('/stok/mal-kabul');
+    fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'iade' } });
+    fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
+    fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Uygula' }));
+    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('A-02-01'));
+    await digerSec();
+    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('Karantina'));
+    expect(await screen.findByText('ORN-KRN-1')).toBeTruthy();
+    expect((screen.getByLabelText('Konum') as HTMLInputElement).readOnly).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Uygula' })).toBeNull();
+    expect(document.querySelector('[data-gkk-gider]')?.textContent).toContain('şu anki öneri A-02-01');
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
+  });
+
+  it("4682: birden çok karantina konumunda GKK'lı kalem yalnız onlardan seçer", async () => {
+    kalemKur(true, [KONUM_902(50, 'ORN-KRN-1', 'karantina'), KONUM_902(51, 'ORN-KRN-2', 'karantina')]);
+    await kalemAc();
+    const k = await screen.findByLabelText('Karantina konumu') as HTMLSelectElement;
+    expect(Array.from(k.options, (o) => o.textContent)).toEqual(['İlk karantina konumu', 'ORN-KRN-1', 'ORN-KRN-2']);
+    expect(screen.queryByLabelText('Konum')).toBeNull();
+  });
+
   // 4477: not yalnız stok satırında; hizmet (fason gönderim) ve fason dönüşü satırı GKK'ya gitmez.
   it('gkkGiderMi: GKK kartlı satın alma ve diğer stok satırında var; hizmet ve fason dönüşü satırında, iadede ve GKK\'sız kartta yok', () => {
     const stok = { hizmetKarti: '', fasonIsEmriId: '' };
@@ -1020,7 +1095,7 @@ describe('Mal kabul', () => {
     const b = (id: number, malzemeId: number, partiId: number, etiket: string, miktar: string) => ({ ...BAKIYE, id, malzemeId, konumId: 77, konumKod: 'FSN-01', partiId, partiEtiketi: etiket, miktar });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar': () => json(200, { satirlar: [konum], toplam: 1, sayfa: 1, sayfaBoyu: 200 } satisfies KonumlarCevabi),
-      'GET /stok/konumlar/77': () => json(200, { konum, raf: null, bakiyeler: [b(1, 905, 7, 'FP-1', '10.000'), b(2, 905, 8, 'FP-2', '4.000'), b(3, 906, 9, 'FP-3', '1.000')], haritaYeri: null, zemin: null } satisfies KonumAyrintiCevabi),
+      'GET /stok/konumlar/77': () => json(200, { konum, raf: null, bakiyeler: [b(1, 905, 7, 'FP-1', '10.000'), b(2, 905, 8, 'FP-2', '4.000'), b(3, 906, 9, 'FP-3', '1.000')], haritaYeri: null, zemin: null, pasif: null } satisfies KonumAyrintiCevabi),
       'GET /stok/mal-kabuller': () => json(200, bosListe satisfies MalKabullerCevabi),
       'GET /stok/acik-siparis-satirlari': () => json(200, acik),
       'GET /stok/malzemeler/903/ozet': () => json(200, ozet(903, 'hizmet', 'Deneme kaplama hizmeti')),
@@ -1652,7 +1727,7 @@ describe('Lot etiketi ve LOT okutma (#1060)', () => {
 describe('Konum türü (#1304)', () => {
   const konum = (o: Partial<KonumAyrintiCevabi['konum']>): KonumAyrintiCevabi => ({
     konum: { id: 31, kod: 'HRD-01', tur: 'depo_zemini', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 3, ...o },
-    raf: null, bakiyeler: [], haritaYeri: null, zemin: null,
+    raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif: null,
   });
   it('DEP-62: elle açılan konumun türü hurdaya çevrilir ve gövdeye yazılır', async () => {
     const istekler = sunucuKur(MUDUR, { 'GET /stok/konumlar/31': () => json(200, konum({})), 'POST /stok/konumlar/31/duzenle': () => json(200, { konum: konum({ tur: 'hurda' }).konum }) });
@@ -1721,7 +1796,7 @@ describe('Zemin ızgarası (#1304)', () => {
     const konum = { id: 41, kod: 'ALAN-9', tur: 'hurda', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 2, haritaGozId: null, haritaAlanId: 9, surum: 1 } as const;
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.etiket-merkezi'] }, {
       ...yollar,
-      'GET /stok/konumlar/41': () => json(200, { konum, raf: null, bakiyeler: [{ ...BAKIYE, id: 1, konumId: 41, konumKod: 'ALAN-9', miktar: '4.000' }, { ...BAKIYE, id: 2, malzemeAd: 'Deneme mil', konumId: 41, konumKod: 'ALAN-9', miktar: '1.500' }], haritaYeri: 'Hurda kasası', zemin: null } satisfies KonumAyrintiCevabi),
+      'GET /stok/konumlar/41': () => json(200, { konum, raf: null, bakiyeler: [{ ...BAKIYE, id: 1, konumId: 41, konumKod: 'ALAN-9', miktar: '4.000' }, { ...BAKIYE, id: 2, malzemeAd: 'Deneme mil', konumId: 41, konumKod: 'ALAN-9', miktar: '1.500' }], haritaYeri: 'Hurda kasası', zemin: null, pasif: null } satisfies KonumAyrintiCevabi),
     });
     ac('/stok/depo?bolum=zemin');
     fireEvent.click(await screen.findByRole('button', { name: /Kare B2/ }));

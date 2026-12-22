@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
-import { topluDoldurmaPlani } from './TopluPencereler.tsx';
+import { TopluGonderPenceresi, topluDoldurmaPlani } from './TopluPencereler.tsx';
 import type { Pkg } from './tipler.ts';
+import type { Plant } from '../cekirdek/tipler.ts';
 import { GONDERME_MADDELERI } from '#paylasilan/sozlesme/gonderme-kurallari.ts';
 
 // 3362: Üretim Hazırlık takip tablosundan toplu terminale gönderme ve benzer paketten doldurma, yazmaya kadar.
@@ -80,6 +81,61 @@ describe('3362-1 toplu terminale gönder', () => {
     await new Promise((r) => { setTimeout(r, 300); });
     expect(yazim(istekler, a.id)).toEqual([]);
   }, 40000);
+});
+
+describe('4691 onayın toplu işaretlenmesi', () => {
+  const planDisi = (isEmriId: number, opNo: number) => ({ tmi: { emirId: 7, isEmriId, opNo, plan: { canli: false, sira: null, eslesiyor: false } } }) as Partial<Pkg>;
+  const ikiNedenli = (n: number) => Array.from({ length: n }, (_, i) => paket(`tmi-ie-H${String(i)}`, 'ORN-UE-H', (i + 1) * 10, 80 + i, { plan: [], ...planDisi(80 + i, (i + 1) * 10) }));
+  const ac = (paketler: Pkg[]) => {
+    const gonder = vi.fn();
+    render(<TopluGonderPenceresi paketler={paketler} tesis={TESIS as unknown as Plant} kurallar={{ approval: false }} ilerleme={null} kapat={() => undefined} gonder={gonder} durdur={() => undefined} />);
+    const p = screen.getByRole('dialog');
+    return { p, gonder, kutu: (ad: string | RegExp) => within(p).getByRole<HTMLInputElement>('checkbox', { name: ad }) };
+  };
+
+  it('neden bir kez yazılır, hiçbir kutu işaretli gelmez; "Hepsini işaretle" bütün işleri gönderilir yapar, ikinci basış geri alır', () => {
+    const { p, gonder, kutu } = ac(ikiNedenli(7));
+    const uyari = within(p).getByRole('region', { name: 'Onayınız gerekiyor' });
+    expect(within(uyari).getAllByRole<HTMLInputElement>('checkbox', { hidden: true }).filter((x) => x.checked)).toEqual([]);
+    expect(within(uyari).getAllByText('Kontrol planı olmayan iş yalnız onaylanırsa gider; onay kayda geçer.')).toHaveLength(1);
+    expect(kutu(/^Kontrol planı yok · 7 iş/)).toBeTruthy();
+    expect(kutu(/^Canlı planda değil · 7 iş/)).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Gönderilecek iş yok' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(kutu('Hepsini işaretle'));
+    expect(p.textContent).toContain('7 iş terminale');
+    fireEvent.click(kutu('Hepsini işaretle'));
+    expect(p.textContent).toContain('0 iş terminale');
+    fireEvent.click(kutu('Hepsini işaretle'));
+    fireEvent.click(within(p).getByRole('button', { name: '7 işi gönder' }));
+    expect((gonder.mock.calls[0]![0] as Pkg[]).map((x) => x.id)).toHaveLength(7);
+    // Onay paket ve uyarı başına geçer: 7 iş x 2 neden.
+    expect((gonder.mock.calls[0]![1] as Set<string>).size).toBe(14);
+  });
+
+  it('tek nedenin işaretlenmesi öteki nedeni onaylamaz; tek tek çıkarılan iş gitmez, üst kutular yarım görünür', () => {
+    const { p, gonder, kutu } = ac(ikiNedenli(3));
+    fireEvent.click(kutu(/^Kontrol planı yok/));
+    expect(p.textContent).toContain('0 iş terminale');
+    expect(kutu('Hepsini işaretle').indeterminate).toBe(true);
+    fireEvent.click(kutu(/^Canlı planda değil/));
+    expect(p.textContent).toContain('3 iş terminale');
+    const planKumesi = kutu(/^Kontrol planı yok/).closest('div')!;
+    fireEvent.click(within(planKumesi).getByText('İşleri tek tek seç'));
+    fireEvent.click(within(planKumesi).getByRole('checkbox', { name: 'ORN-UE-H · Op 20' }));
+    expect(kutu(/^Kontrol planı yok/)).toMatchObject({ checked: false, indeterminate: true });
+    expect(planKumesi.textContent).toContain('2 / 3 işaretli');
+    expect(kutu(/^Canlı planda değil/)).toMatchObject({ checked: true, indeterminate: false });
+    fireEvent.click(within(p).getByRole('button', { name: '2 işi gönder' }));
+    expect((gonder.mock.calls[0]![0] as Pkg[]).map((x) => x.op)).toEqual(['Op 10', 'Op 30']);
+  });
+
+  it('gönderilemez iş toplu kutuya girmez; tek neden ve tek iş varken ek kutu ve açılır liste çıkmaz', () => {
+    const { p, kutu } = ac([...ikiNedenli(1).map((x) => ({ ...x, ...planDisi(90, 10), plan: PLAN as unknown as Pkg['plan'] })), paket('tmi-ie-H9', 'ORN-UE-H', 90, 99, { plan: [], machine: '' })]);
+    expect(within(p).getAllByRole('checkbox', { hidden: true })).toHaveLength(1);
+    expect(within(p).queryByText('İşleri tek tek seç')).toBeNull();
+    fireEvent.click(kutu(/^Canlı planda değil · ORN-UE-H · Op 10/));
+    expect(p.textContent).toContain('1 iş terminale');
+  });
 });
 
 describe('4471 toplu gönderim Üretim kuralları satırıyla', () => {

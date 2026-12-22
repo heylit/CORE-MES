@@ -18,6 +18,10 @@
 .tc-tablo-kap[data-kaydir] .tc-tablo-ac ~ .tc-tablo-sabit-sol { left: var(--dokunma); }
 .tc-tablo-kap[data-kaydir] .tc-tablo-sec ~ .tc-tablo-ac ~ .tc-tablo-sabit-sol { left: calc(var(--dokunma) * 2); }
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-ac { z-index: 3; }
+/* 4678: satırın üstündeki tam genişlik içerik (araya ekleme yeri) yana kayarken görünür kalır; kart kipinde kartın üstünde düz durur. */
+.tc-tablo tr.tc-tablo-once > td { padding: var(--b-1) var(--b-3); background: var(--panel2); white-space: normal; }
+.tc-tablo-kap[data-kaydir] .tc-tablo tr.tc-tablo-once > td { background: var(--panel2); white-space: normal; }
+.tc-tablo-kap[data-kaydir] .tc-tablo tr.tc-tablo-once > td > * { position: sticky; left: var(--b-3); max-inline-size: calc(100cqi - var(--b-3) * 2); }
 @media (max-width: 767px) {
   .tc-tablo-kap[data-kaydir] .tc-tablo td.tc-tablo-ac { position: static; }
   .tc-tablo-kap[data-kaydir] .tc-tablo thead th.tc-tablo-ac { left: auto; z-index: 2; }
@@ -36,3 +40,6 @@
 }
 [data-kip="kart"] .tc-tablo tr.tc-tablo-ayrinti > td { display: block; min-height: 0; padding: 0; background: none; text-align: left; }
 [data-kip="kart"] .tc-tablo tr.tc-tablo-ayrinti > td::before { content: none; }
+[data-kip="kart"] .tc-tablo tr.tc-tablo-once { display: block; padding: 0; border: 0; background: none; }
+[data-kip="kart"] .tc-tablo tr.tc-tablo-once > td { display: block; min-height: 0; padding: 0; background: none; text-align: left; }
+[data-kip="kart"] .tc-tablo tr.tc-tablo-once > td::before { content: none; }

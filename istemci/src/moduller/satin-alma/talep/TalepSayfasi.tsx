@@ -11,14 +11,19 @@ import { useYetkiVarMi } from '../fiyat-yetkisi.ts';
 import { talepEylemi } from './eylem-adresi.ts';
 import { kalemNerede, miktarMetni } from './nerede.ts';
 import { ADIMLAR, ADIM_SIRASI, DURUM, SURE, anahtarlar, cagri, gunYaz } from './ortak.ts';
+import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { TalepCizimleri } from './Cizimler.tsx';
 import { SartliAlternatifler } from './SartliAlternatifler.tsx';
 import { Beklenen, Noktalar } from './KalemHucreleri.tsx';
 import { KALEM_BAG_SUTUNLARI, KALEM_EK_SUTUNLARI, KARSILIK_SUTUNU, KartAyrintisi, type Duzenleme } from './KalemSutunlari.tsx';
 import { SATIN_ALMA_OKUR, TalepDurumu, kalemOzeti } from './TalepListesi.tsx';
+import { Merkez } from '../ekran/Merkez.tsx';
+import { OncekiAlimlar } from './OncekiAlimlar.tsx';
+import { SatinAlmaBantlari, satinAlmaMenusu, useSatinAlmaTalebi } from './SatinAlmaIslemleri.tsx';
+import { alternatifSiniriSutunu, satinAlmaKalemleri } from './satin-alma-kalemi.tsx';
 import { ONAY_KARARI_YERI, TalepOnayKarari, TalepOnayiBandi } from './TalepOnayiBandi.tsx';
 
-type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'gecmis';
+type Bolum = 'kalemler' | 'teklifler' | 'siparisler' | 'onceki' | 'gecmis';
 type Kalem = Talebim['kalemler'][number];
 type Firma = NonNullable<Surec['teklifler']>['firmalar'][number];
 type SiparisSatiri = Surec['siparisler'][number]['satirlar'][number] & { siparis: Surec['siparisler'][number] };
@@ -60,7 +65,7 @@ function adimBilgisi(t: Talebim, s: Surec | undefined): (string | null)[] {
   ];
 }
 
-function Kalemler({ t }: { t: Talebim }) {
+function Kalemler({ t, r, satinAlma, cizimEkler }: { t: Talebim; r: PurchaseRequest | null; satinAlma: boolean; cizimEkler: boolean }) {
   const sutunlar: Sutun<Kalem>[] = [
     { anahtar: 'kalem', baslik: 'Kalem', kes: true, kartta: true, hucre: (k) => k.ad },
     // Bugünkü kalem tablosunun bilgisi (işlenen malzeme, fason adım, karşılık, emir, kabul, not, alternatif): bütün kalemlerde boşsa gizli.
@@ -73,17 +78,18 @@ function Kalemler({ t }: { t: Talebim }) {
     { anahtar: 'nerede', baslik: 'Nerede', kirilmaz: true, kartta: true, kartTamSatir: true, hucre: (k) => <Noktalar n={kalemNerede(t, k)} /> },
     { anahtar: 'beklenen', baslik: 'Beklenen geliş', kirilmaz: true, kartta: true, hucre: (k) => <Beklenen n={kalemNerede(t, k)} /> },
     ...KALEM_EK_SUTUNLARI,
+    ...(r ? [alternatifSiniriSutunu(r)] : []),
   ];
   const sartlilar = t.benim ? t.kalemler.filter((k) => (k.sartliAlternatifler ?? []).length > 0) : [];
   return (
     <div className="sa-ts-bolum sa-ts-kalemler">
-      <Tablo etiket={`${t.no} kalemleri`} kip="kayit" sutunlar={sutunlar} satirlar={t.kalemler} satirAnahtari={(k) => k.id ?? k.ad}
+      <Tablo etiket={`${t.no} kalemleri`} kip="kayit" sutunlar={sutunlar} satirlar={satinAlmaKalemleri(t.kalemler, r)} satirAnahtari={(k) => k.id ?? k.ad}
         ayrinti={(k) => (k.malzeme ? <KartAyrintisi m={k.malzeme} ad={k.ad} /> : null)} />
-      {/* Kendi talebinde bugünkü ayrıntı aynen: şartlı alternatif onayı ve çizimler (başkasının talebinde yok; çizim 3442-2). */}
+      {/* Kendi talebinde bugünkü ayrıntı aynen: şartlı alternatif onayı ve çizimler (başkasının talebinde yok; çizim 3442-2). Satın alma çizimi her talepte görür. */}
       {sartlilar.map((k) => (
         <div key={k.id ?? k.ad} className="sa-talep-sartli-kalem"><span className="sa-talep-not">{k.ad}</span><SartliAlternatifler talepId={t.id} kalem={k} /></div>
       ))}
-      {t.benim && <div className="sa-talep-cizim-blok"><TalepCizimleri talepId={t.id} yazabilir={t.duzenlenebilir === true} /></div>}
+      {(t.benim || satinAlma) && <div className="sa-talep-cizim-blok"><TalepCizimleri talepId={t.id} yazabilir={cizimEkler} gorunum={satinAlma ? 'satin-alma' : 'talep'} /></div>}
     </div>
   );
 }
@@ -154,13 +160,16 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
     { anahtar: 'kalemler', baslik: 'Kalemler', simge: 'list', sayi: t.kalemler.length },
     { anahtar: 'teklifler', baslik: 'Teklifler', simge: 'tag', ...(t.teklifOzeti ? { sayi: t.teklifOzeti.soruldu } : {}) },
     { anahtar: 'siparisler', baslik: 'Siparişler', simge: 'cart', ...(siparisNolari.length ? { sayi: siparisNolari.length } : {}) },
+    ...(satinAlma ? [{ anahtar: 'onceki' as const, baslik: 'Önceki alımlar', simge: 'lira' as const }] : []),
     { anahtar: 'gecmis', baslik: 'Geçmiş', simge: 'clock', ...(s ? { sayi: s.gecmis.length } : {}) },
   ];
   const islemler = useOturum().data?.islemler ?? [];
+  const yazar = islemler.includes('satin-alma.yaz');
   const git = useNavigate();
+  const { r, hazir } = useSatinAlmaTalebi(t, satinAlma);
   // 4507 (madde 6): satın almayı yazan taslak talebi açınca işleme alınır; kimin sayılacağını sunucu belirler, ilk kayıt kalır.
   const istemci = useQueryClient();
-  const incelenecek = t.durum === 'taslak' && t.inceleme != null && t.inceleme.zaman === null && islemler.includes('satin-alma.yaz');
+  const incelenecek = t.durum === 'taslak' && t.inceleme != null && t.inceleme.zaman === null && yazar;
   useEffect(() => {
     if (!incelenecek) return;
     void cagri.post('/satin-alma-talepleri/:id/incele', { parametre: { id: t.id }, ...SURE })
@@ -174,15 +183,21 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
   const kararBandi = kararVerir ? <TalepOnayKarari t={t} hazir={surec.isSuccess} bitti={geri} /> : null;
   // 4417: adımın iş tuşu birincildir; kendi talebinde Düzenle ya da Güncelleme talebi ikinci sırada. 4469 (kullanıcı 14.12): ikinciler
   // sayfanın altında değil başlıkta, birincilin yanında durur.
+  const kendiDuzenler = t.benim === true && t.duzenlenebilir === true;
+  const islemMenusu = r === null ? [] : satinAlmaMenusu(r, yazar, kendiDuzenler);
+  // Notu yalnız sahibi ve satın alma görür (başkasının talebinde sunucu göndermez, merkezin kaydından gelir).
+  const not = t.benim || satinAlma ? t.aciklama || r?.notes || null : null;
   const eylemler = [
     ...(is ? [{ etiket: is.etiket, simge: is.simge, yap: () => { void git(is.adres); } }] : []),
-    ...(t.benim && t.duzenlenebilir ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
+    ...(!is && satinAlma && siparisNolari.length > 0 ? [{ etiket: 'Siparişi aç', simge: 'cart' as const, yap: () => { void git(adres(t, 'order')); } }] : []),
+    ...(kendiDuzenler ? [{ etiket: 'Düzenle', simge: 'edit' as const, yap: () => duzenle(t, 'duzenle') }] : []),
     ...(t.benim && t.guncellenebilir ? [{ etiket: 'Güncelleme talebi aç', simge: 'layers' as const, yap: () => duzenle(t, 'guncelle') }] : []),
   ];
   return (
     <div className="sa-ts">
       <SayfaBasligi baslik={`${t.no} · ${t.baslik}`} geri={{ etiket: geriEtiketi, yap: geri }}
         alt={<TalepDurumu t={t} />}
+        eylemler={islemMenusu}
         {...(eylemler[0] ? { birincil: eylemler[0] } : {})}
         {...(eylemler.length > 1 ? { ek: eylemler.slice(1).map((e) => <Dugme key={e.etiket} simge={e.simge} onClick={e.yap}>{e.etiket}</Dugme>) } : {})} />
       <div className="sa-ts-bilgi">
@@ -195,6 +210,7 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
         // 4507: emirli talepte proje emirden gelir; etiket kaynağını söyler (değer tek satırda kalsın).
         ...(t.proje ? [[t.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="p" title={t.proje.ad}>{t.proje.kod} · {t.proje.ad}</span>] as const] : []),
         ['Kategori', t.kategori ?? null],
+        ...(not ? [['Talep notu', not] as const] : []),
         ...(t.durum === 'taslak' && t.inceleme ? [['İşleme alan', t.inceleme.inceleyenAdi
           ? `${t.inceleme.inceleyenAdi} · ${tarihSaatMetni(t.inceleme.zaman)}` : <span key="i" className="sa-talep-not">Henüz açılmadı</span>] as const] : []),
       ]} />
@@ -211,17 +227,20 @@ export function TalepSayfasi({ t, geri, duzenle, geriEtiketi = 'Taleplere dön' 
           {t.guncellemeGrubu.filter((x) => x.id !== t.id).map((x) => `${x.no}${x.kok ? ' (ilk talep)' : ''} ${DURUM[x.durum].metin.toLocaleLowerCase('tr-TR')}`).join(', ')}
         </p>
       )}
+      {r !== null && <SatinAlmaBantlari r={r} yazar={yazar} />}
       {sira === null
-        ? <p className="sa-talep-not"><Rozet ton="pasif">İptal</Rozet> Talep iptal edildi.</p>
+        ? r === null && <p className="sa-talep-not"><Rozet ton="pasif">İptal</Rozet> Talep iptal edildi.</p>
         : <AsamaSeridi etiket={`${t.no} adımları`} asamalar={t.durum === 'talep_onayda' ? ONAY_BEKLEYEN_ADIMLAR : ADIMLAR} sira={sira} bilgi={adimBilgisi(t, s)} />}
       <Sekmeler etiket={`${t.no} bölümleri`} sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
-      {bolum === 'kalemler' && <Kalemler t={t} />}
-      {bolum !== 'kalemler' && (surec.isPending ? <DurumKutusu durum="yukleniyor" />
+      {bolum === 'kalemler' && <Kalemler t={t} r={r} satinAlma={satinAlma} cizimEkler={t.duzenlenebilir === true || (yazar && t.durum !== 'iptal')} />}
+      {bolum === 'onceki' && <OncekiAlimlar r={r} hazir={hazir} yazar={yazar} />}
+      {bolum !== 'kalemler' && bolum !== 'onceki' && (surec.isPending ? <DurumKutusu durum="yukleniyor" />
         : surec.isError || !s ? <DurumKutusu durum="hata" mesaj="Talebin süreci okunamadı." yenile={() => void surec.refetch()} />
           : bolum === 'teklifler' ? <Teklifler t={t} s={s} satinAlma={satinAlma} />
             : bolum === 'siparisler' ? <Siparisler t={t} s={s} satinAlma={satinAlma} />
               : <Gecmis t={t} s={s} />)}
       {ONAY_KARARI_YERI === 'alt' && kararBandi}
+      {satinAlma && <Merkez rol="buyer" sayfa="requests" yol="/satin-alma/talepler" gomulu={{ talepId: t.id, bitti: geri }} />}
     </div>
   );
 }

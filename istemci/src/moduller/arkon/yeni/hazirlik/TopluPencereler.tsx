@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
 import {
   KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
-  kopyaAcikMi, silinecekler, uyariAnahtari, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
+  kopyaAcikMi, silinecekler, UYARI_ADLARI, uyariAnahtari, uyariKumeleri, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
 import { GEREKCE_SINIRI, type GondermeEtkileri } from './kurallar.ts';
 import { cizimBekliyor, cizimOnizlemesi } from './malzeme-cizimi.ts';
@@ -27,7 +27,57 @@ const GRUPLAR: readonly Grup[] = [
 
 export interface GonderimIlerlemesi { n: number; toplam: number; metin: string }
 
-// Uyarısı olan paket "Onayınız gerekiyor" grubunda her uyarısı ayrı kutuyla durur (Risk K1); işaretlenince sayılar canlı değişir.
+// Birden çok işi birlikte işaretleyen kutu: bir kısmı işaretliyse yarım görünür, basınca kalanı da işaretler.
+function TopluKutu({ anahtarlar, onaylar, isaretle, sayili = false, children }: {
+  anahtarlar: readonly string[]; onaylar: ReadonlySet<string>; isaretle: (l: readonly string[], on: boolean) => void; sayili?: boolean; children: ReactNode;
+}) {
+  const n = anahtarlar.filter((k) => onaylar.has(k)).length;
+  return (
+    <label className="tc-ay2-toplu-kutu tc-ay2-toplu-coklu">
+      <input
+        type="checkbox" checked={n === anahtarlar.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < anahtarlar.length; }}
+        onChange={(o) => isaretle(anahtarlar, o.target.checked)}
+      />
+      <span>{children}</span>
+      {sayili && n > 0 && n < anahtarlar.length ? <span className="tc-ay2-soluk tc-ay2-toplu-kismi" aria-hidden="true">{n} / {anahtarlar.length} işaretli</span> : null}
+    </label>
+  );
+}
+
+interface GonderimSatiri { p: Pkg; h: GonderimHali }
+const uyariSatiri = ({ p, h }: GonderimSatiri) => `${paketAdi(p)}${cizimNotu(p)}${h.tur === 'kalite' ? ' · onaylanırsa kaliteye gider' : ''}`;
+function UyariKumeleri({ l, onaylar, isaretle }: { l: readonly GonderimSatiri[]; onaylar: ReadonlySet<string>; isaretle: (l: readonly string[], on: boolean) => void }) {
+  const kumeler = uyariKumeleri(l);
+  return (
+    <>
+      {kumeler.length > 1 ? (
+        <TopluKutu anahtarlar={kumeler.flatMap((k) => k.satirlar.map((x) => x.anahtar))} onaylar={onaylar} isaretle={isaretle}><b>Hepsini işaretle</b></TopluKutu>
+      ) : null}
+      {kumeler.map(({ tur, neden, satirlar }) => {
+        const tek = satirlar.length === 1 ? satirlar[0]! : null;
+        return (
+          <div key={`${tur}:${neden}`} className="tc-ay2-toplu-kume">
+            <TopluKutu anahtarlar={satirlar.map((x) => x.anahtar)} onaylar={onaylar} isaretle={isaretle} sayili>
+              <b>{UYARI_ADLARI[tur]}</b> · {tek ? uyariSatiri(tek.satir) : `${String(satirlar.length)} iş`}
+              <small>{neden}</small>
+            </TopluKutu>
+            {tek ? null : (
+              <details>
+                <summary><Simge ad="chev-right" boyut="k" />İşleri tek tek seç</summary>
+                {satirlar.map(({ anahtar, satir }) => (
+                  <TopluKutu key={anahtar} anahtarlar={[anahtar]} onaylar={onaylar} isaretle={isaretle}>{uyariSatiri(satir)}</TopluKutu>
+                ))}
+              </details>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+// Uyarısı olan paket "Onayınız gerekiyor" grubundadır. Aynı neden bir kez, bütün işleri için tek kutuyla sorulur; açılınca iş iş çıkarılır.
+// Hiçbir kutu işaretli gelmez ve onay paket ile uyarı başına tutulur (Risk K1); işaretlenince sayılar canlı değişir.
 export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, ilerleme, kapat, gonder, durdur }: {
   paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval'>; etkiler?: GondermeEtkileri; ilerleme: GonderimIlerlemesi | null;
   kapat: () => void; gonder: (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => void; durdur: () => void;
@@ -37,7 +87,8 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
   const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(cizimOnizlemesi(p), tesis, kurallar, etkiler) })), [paketler, tesis, kurallar, etkiler]);
   const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
   const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
-  const isaretle = (k: string, on: boolean) => onaylarYaz((o) => { const y = new Set(o); if (on) y.add(k); else y.delete(k); return y; });
+  const hepsiniIsaretle = (l: readonly string[], on: boolean) => onaylarYaz((o) => { const y = new Set(o); for (const k of l) if (on) y.add(k); else y.delete(k); return y; });
+  const isaretle = (k: string, on: boolean) => hepsiniIsaretle([k], on);
   const gerekceYaz = (id: string, g: string) => gerekcelerYaz((o) => new Map(o).set(id, g));
   const kapan = () => { onaylarYaz(new Set()); gerekcelerYaz(new Map()); kapat(); };
   const toplam = sayilar.terminal + sayilar.kalite;
@@ -93,7 +144,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                         return (
                           <label key={uk}>
                             <input type="checkbox" checked={onaylar.has(uk)} onChange={(o) => isaretle(uk, o.target.checked)} />
-                            <span><b>{u.tur === 'planYok' ? 'Kontrol planı yok' : u.tur === 'kmBagsiz' ? 'Kalite Merkezi\'ne bağlı değil' : 'Canlı planda değil'}</b><small>{u.neden}</small></span>
+                            <span><b>{UYARI_ADLARI[u.tur]}</b><small>{u.neden}</small></span>
                           </label>
                         );
                       })}
@@ -101,18 +152,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, etkiler = {}, 
                   );
                 })
               ) : g.anahtar === 'uyari' ? (
-                l.flatMap(({ p, h }) => (h.tur === 'terminal' || h.tur === 'kalite' ? h.uyarilar : []).map((u) => {
-                  const k = uyariAnahtari(p.id, u.tur);
-                  return (
-                    <label key={k} className="tc-ay2-toplu-kutu">
-                      <input type="checkbox" checked={onaylar.has(k)} onChange={(o) => isaretle(k, o.target.checked)} />
-                      <span>
-                        <b>{u.tur === 'planYok' ? 'Kontrol planı yok' : u.tur === 'kmBagsiz' ? 'Kalite Merkezi\'ne bağlı değil' : 'Canlı planda değil'}</b> · {paketAdi(p)}{cizimNotu(p)}{h.tur === 'kalite' ? ' · onaylanırsa kaliteye gider' : ''}
-                        <small>{u.neden}</small>
-                      </span>
-                    </label>
-                  );
-                }))
+                <UyariKumeleri l={l} onaylar={onaylar} isaretle={hepsiniIsaretle} />
               ) : (
                 <ul>
                   {l.map(({ p, h }) => (

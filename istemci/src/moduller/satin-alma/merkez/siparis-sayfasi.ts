@@ -1,5 +1,5 @@
 /* 4453 (kullanıcı 13.12 17:37 ve 18:09): Siparişler listesinden açılan siparişin kendi sayfası, talep sayfası (talep/TalepSayfasi.tsx)
-   düzeninde: başlık ve durum, iki sütun bilgi, aşama şeridi ve sekmeler başlıktadır (ekran/TalepAyrinti.tsx); bu dosya seçili sekmenin
+   düzeninde: başlık ve durum, iki sütun bilgi, aşama şeridi ve sekmeler başlıktadır (ekran/SiparisSayfasi.tsx); bu dosya seçili sekmenin
    gövdesini çizer. Kurallar, uçlar ve yetki aynıdır; parçalar views.ts'te üretilir. Mal kabul ve irsaliye Stok'ta, fatura Finans'ta,
    kalite (GKK) Kalite'de girilir; burada yalnız okunur ve bağlantı verilir. */
 import { esc } from "./util.ts";

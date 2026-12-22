@@ -74,6 +74,26 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     expect(kayitlar()[1]!.govde).toMatchObject({ surum: 4, govde: { irsaliye: 'ORN-IRS-22' } });
   }, 15000);
 
+  it("4682: GKK'lı taslak satırında seçilmiş karantina konumu, karantina listesi geç gelse de korunur", async () => {
+    let listeyiVer = (): void => {};
+    const gecikenListe = new Promise<void>((r) => { listeyiVer = r; });
+    const krn = (id: number, kod: string) => ({ id, kod, ad: null, tur: 'karantina', satirSayisi: 0 });
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': async () => { await gecikenListe; return json(200, { satirlar: [krn(50, 'ORN-KRN-1'), krn(51, 'ORN-KRN-2')], toplam: 2 }); },
+      'GET /stok/mal-kabuller': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies MalKabullerCevabi),
+      'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { ...TASLAK.taslak!, govde: { ...TASLAK.taslak!.govde, satirlar: [{ ...SATIR, kart: '901', konumId: '51' }] } } }),
+      'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk: true } }),
+      'POST /stok/mal-kabul': () => json(200, BELGE),
+    });
+    ac('/stok/mal-kabul');
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));
+    await screen.findByText("GKK'ya gider:");
+    listeyiVer();
+    await waitFor(() => expect((screen.getByLabelText('Karantina konumu') as HTMLSelectElement).value).toBe('51'));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')?.govde).toMatchObject({ satirlar: [{ malzemeId: 901, konumId: 51 }] }));
+  });
+
   it('kutuya dokunmadan yeni form yazılırsa taslak ezilmez ve teslimde silinmez', async () => {
     const istekler = kur(TASLAK);
     ac('/stok/mal-kabul');

@@ -81,8 +81,10 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
   const secilen = acik.data?.satirlar.find((x) => String(x.id) === siparis);
   const d = secilen ? { ...secilen, stokBirimi: secilen.stokBirimi ?? null, donusum: secilen.donusum ?? null } : null;
   const sec = (v: string) => { setSiparis(v); setSiparisMiktari(''); };
+  // 4682: GKK isteyen kart yalnız karantinaya girer; raf gönderilirse sunucu kabulü reddeder.
+  const hedefKonum = malzeme.gkk ? null : konumId;
   return (
-    <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); if (secildi) { const g = kabulGovdesi(giris(), konumId); kilitli(() => komut.mutateAsync(g)); } }}>
+    <form className="tc-stok-form" onSubmit={(e) => { e.preventDefault(); if (secildi) { const g = kabulGovdesi(giris(), hedefKonum); kilitli(() => komut.mutateAsync(g)); } }}>
       <SiparisSecimi malzemeId={malzeme.id} secim={siparis} sec={sec} />
       <div className="tc-stok-ambalajlar" role="group" aria-label="Ambalaj">
         <button type="button" className="tc-stok-ambalaj" aria-pressed={ambalaj === 'oto'} onClick={() => setAmbalaj('oto')}><AmbalajIkonu tur="oto" /><strong>Otomatik</strong><span>Malzemenin kayıtlı ambalajı</span></button>
@@ -97,10 +99,11 @@ export function HizliMalKabul({ malzeme, konumId, bekleyenAc, bitti, siparisSati
         {malzeme.tur !== 'demirbas' && <Girdi etiket="Tedarikçi parti no" value={parti} onChange={(e) => setParti(e.target.value)} {...(lotluMu(malzeme.tur) ? { ipucu: LOT_IPUCU } : {})} />}
       </div>
       <div className="tc-stok-eylem">
-        <Dugme tur="birincil" type="submit" yukleniyor={komut.isPending} disabled={!secildi}>{konumId ? 'Aktif konuma teslim al' : 'Mal kabul alanına teslim al'}</Dugme>
-        {!konumId && <Dugme tur="ikincil" simge="scan" disabled={!miktar || !secildi} onClick={() => bekleyenAc(giris())}>Rafı okut</Dugme>}
+        <Dugme tur="birincil" type="submit" yukleniyor={komut.isPending} disabled={!secildi}>{malzeme.gkk ? 'Karantinaya teslim al' : konumId ? 'Aktif konuma teslim al' : 'Mal kabul alanına teslim al'}</Dugme>
+        {!konumId && !malzeme.gkk && <Dugme tur="ikincil" simge="scan" disabled={!miktar || !secildi} onClick={() => bekleyenAc(giris())}>Rafı okut</Dugme>}
         <Link to="/stok/mal-kabul"><Dugme>Ayrıntılı mal kabul</Dugme></Link>
       </div>
+      {malzeme.gkk && <p className="tc-stok-bilgi"><strong>GKK'ya gider:</strong> kalite kararına kadar karantinada bekler; onaylanınca rafa yerleştirilir ya da doğrudan üretime verilir.</p>}
       {onayPenceresi}
     </form>
   );

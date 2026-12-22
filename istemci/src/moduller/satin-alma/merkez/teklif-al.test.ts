@@ -2,11 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { acilisOku, merkezAc } from './bagla.ts';
 import { jobs } from './roles.ts';
-import { nextStep } from './views.ts';
-import type { PurchaseRequest } from './tipler.ts';
 
 // Saat sabit (4155): tarih, "bugün" ve "x dakika önce" beklentileri gece yarısı, ay ya da yıl başında kaymaz. Yalnız Date sahtedir.
 const SABIT_AN = Date.parse('2026-03-04T10:00:00+03:00');
@@ -32,27 +30,18 @@ const T1 = talep('00000000-0000-4000-8000-000000000201', 'ST-2026-011', 'taslak'
 const T2 = talep('00000000-0000-4000-8000-000000000301', 'ST-2026-012', 'teklif_isteniyor', { teklifIstekleri: [{ firmaId: 41, gonderim: '2026-11-18', sonTarih: '2026-11-21' }] });
 const T3 = talep('00000000-0000-4000-8000-000000000401', 'ST-2026-013', 'iptal');
 
-const pr = (r: Partial<PurchaseRequest>): PurchaseRequest => ({
-  id: 'p1', no: 'ST-2026-001', title: 'ORN', department: '', requester: '', needDate: '', notes: '', priority: 'normal',
-  items: [{ id: 'k1', name: 'ORN- Kalem', spec: '', qty: 1, unit: 'adet' }], quotes: [], rfqs: [], log: [], createdAt: 0, status: 'draft', ...r,
-} as PurchaseRequest);
-
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; });
 
 describe('3467 Teklif al girişleri', () => {
   it('adresteki ?bolum=rfq tanınır', () => {
     expect(acilisOku(new URLSearchParams('talep=x&bolum=rfq'))).toEqual({ talep: 'x', bolum: 'rfq' });
   });
-  it('cevabı beklenen talepte Hatırlat Teklif al adımına gider', () => {
-    const n = nextStep(pr({ status: 'rfq', rfqs: [{ supplierId: '41', sentAt: '2026-11-18', dueDate: '2026-11-21' }] }));
-    expect(n.b.find((b) => b[1] === 'Hatırlat')?.[3]).toBe('rfq');
-  });
 });
 
 // 4442: Teklif al paneli kalktı; tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde, e-posta taslağı firmanın E-posta düğmesinde,
 // form firmanın Form düğmesinde (teklif tablosu). Aralık dışı gün kutusu ve formdan Geri ile seçim koruma yok (pencere tek adımdır).
 describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
-  it('Tedarikçi ekle Teklif adımını ve pencereyi açar; e-posta kenar durumları, +2/+3 gün, formda logo, taslak talebe özgü', async () => {
+  it('Tedarikçi ekle pencereyi açar; e-posta kenar durumları, +2/+3 gün, formda logo, taslak talebe özgü', async () => {
     const acilis: AcilisCevabi = {
       kullanici: { id: 7, ad: 'ORN- Alıcı' }, talepler: [T1, T2, T3], tedarikciler: [POSTALI, POSTASIZ], firmaKartlari: [], katalog: [],
       ayarlar: {
@@ -82,14 +71,10 @@ describe('3467 Teklif al ekranı (4442 teklif tablosunda)', () => {
     expect(jobs().draft?.find((j) => j.r.id === T1.id)?.tab).toBe('rfq');
 
     talebiAc(T1.id);
-    const bolum = () => kok.querySelector('#main .sa-adim-govde')?.getAttribute('data-sec');
-    // 3696: talep hangi girişten açılırsa açılsın Kalemler adımıyla başlar. 4467 D4b: sade talep sayfası; başlığın ana düğmesi
-    // "Tedarikçi ekle" teklif toplama sayfasını ve pencereyi açar.
-    await vi.waitFor(() => expect(bolum()).toBe('items'));
-    await vi.waitFor(() => expect(kok.querySelector('#sa-ekran .tc-sbaslik .tc-dugme-birincil')).not.toBeNull());
-    const ana = kok.querySelector<HTMLButtonElement>('#sa-ekran .tc-sbaslik .tc-dugme-birincil')!;
-    expect(ana.textContent).toContain('Tedarikçi ekle');
-    bas(ana);
+    // 4467 D4b: teklif adımı teklif toplama sayfasındadır.
+    sekme(kok, 'rfq')!.click();
+    await vi.waitFor(() => expect(dugmesi(kok, 'Tedarikçi ekle')).not.toBeNull());
+    bas(dugmesi(kok, 'Tedarikçi ekle')!);
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
     await vi.waitFor(() => expect(pencere()?.textContent).toContain('Tedarikçi ekle'));
 

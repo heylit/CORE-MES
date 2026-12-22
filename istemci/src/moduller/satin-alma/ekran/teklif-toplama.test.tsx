@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -22,7 +22,7 @@ import { awardTotals, evaluate } from '../merkez/calc.ts';
 import * as docs from '../merkez/docs.ts';
 import { DosyaHatasi } from '../../belge-merkezi/disari.ts';
 import type * as BelgeMerkezi from '../../belge-merkezi/disari.ts';
-import { TeklifToplama, TeklifToplamaGovdesi, tabloOturumu, teklifleriGir } from './TeklifToplama.tsx';
+import { TeklifToplama, TeklifToplamaGovdesi, tabloOturumu } from './TeklifToplama.tsx';
 
 // 4418 D4: teklif toplama sayfası; ana düğme aşamaya göre, eylemler merkezin bugünkü işlemlerini açar.
 const yetki = vi.hoisted(() => ({ yazar: true }));
@@ -1034,14 +1034,6 @@ describe('TeklifToplama tedarikçi düğmeleri ve görünümler (4451)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' }), { target: { value: '11' } });
     fireEvent.click(screen.getByRole('button', { name: 'Teklifi kaydet' }));
     expect(ileti).toHaveBeenLastCalledWith('ORN Bir teklifi güncellendi.');
-  });
-
-  it('Test bakışı 8: "Elimde teklifler var" teklifi girilmemiş ilk tedarikçinin girişini açar', () => {
-    kur3(uc());
-    ciz();
-    act(() => { teklifleriGir(); });
-    expect(screen.getByRole('textbox', { name: 'ORN-K1: ORN Üç birim fiyat' })).toBeTruthy();
-    expect(screen.queryByRole('textbox', { name: 'ORN-K1: ORN Bir birim fiyat' })).toBeNull();
   });
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SayfaBasligi, Sekmeler, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
@@ -8,6 +8,7 @@ import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } fro
 import { useOnTalepYoksay } from './OnTalepler.tsx';
 import { TalepListesi } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
+import { useSilinenTalepler } from './silinen-talep.ts';
 import { useTalepFormu } from './TalepFormu.tsx';
 import { HEPSI, SURE, anahtarlar, cagri } from './ortak.ts';
 import './talep.css';
@@ -67,7 +68,10 @@ export function TaleplerimSayfasi() {
     void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) });
     void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satin-alma-talebi'] });
   }, [istemci]);
-  const liste = talepler.data?.talepler ?? [];
+  const talepleriTazele = useCallback(() => istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi }), [istemci]);
+  const silinenler = useSilinenTalepler(talepleriTazele);
+  const okunan = talepler.data?.talepler;
+  const liste = useMemo(() => (okunan ?? []).filter((t) => !silinenler.has(t.id)), [okunan, silinenler]);
   // 4419 S3: Logo senkronu şeridindeki "son alınanlar" bağlantısı (?talepNo=) o talebi adresle açar (satın almada merkezin ayrıntısı).
   // Talepler yüklenince bulunur; bilinmeyen numara adresi değiştirmez.
   const istenenNo = adres.get('talepNo');
@@ -76,10 +80,17 @@ export function TaleplerimSayfasi() {
     if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep }, { replace: true });
   }, [hedefTalep, adresYaz]);
   const acik = secili === null ? null : liste.find((t) => t.id === secili) ?? null;
+  // Bağlantısıyla gelinen talep silinmiş ya da listenin sınırından eski olabilir; sessizce listede kalınmaz.
+  const bulunamadi = secili !== null && acik === null && talepler.isSuccess && !talepler.isFetching && !silinenler.has(secili);
+  useEffect(() => {
+    if (!bulunamadi) return;
+    seciliYaz(null);
+    bildir('hata', 'Talep listede bulunamadı; silinmiş ya da eski olabilir.');
+  }, [bulunamadi, bildir]);
   if (acik) {
     return (
       <div className="sa-talep">
-        <TalepSayfasi t={acik} duzenle={form.duzenle} geriEtiketi={donus === 'onaylar' ? 'Onaylara dön' : 'Taleplere dön'}
+        <TalepSayfasi key={acik.id} t={acik} duzenle={form.duzenle} geriEtiketi={donus === 'onaylar' ? 'Onaylara dön' : 'Taleplere dön'}
           geri={() => { seciliYaz(null); if (donus === 'onaylar') void git('/satin-alma/onaylar'); }} />
         {form.pencere}
       </div>

@@ -158,12 +158,6 @@
 /* 3798: Siparişler satırı açılınca kalem alt tablosu. */
 .sa-ekran-ayrinti { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); padding-block: var(--b-2); min-width: 0; }
 
-/* 2414 a: birleşik talep şeridi; dar ekranda Ayır alt satıra iner */
-.sa-ekran-birlesik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; padding: var(--b-2) var(--b-3);
-  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
-.sa-ekran-birlesik > .sa-ekran-govde { flex: 1 1 var(--ikinci-sutun); min-width: 0; }
-.sa-ekran-birlesik small { overflow-wrap: anywhere; }
-
 /* 4317 D3: 1023 ve altında Talepler tablosunda Talep ile Sıradaki iş ilk ekrandadır. Talep sütunu dar kalır, adı "…" yerine satır kırar
    (ad ilk bilgidir); talep no, birim ve kalem sayısı da kesilmez, boşluktan alt satıra iner (tek satırda kalem sayısı "…" oluyordu).
    Telefonda ortak sınır (yarım menü) zaten bu genişliktir. */
@@ -172,13 +166,8 @@
   .sa-ekran .tc-tablo-kes .sa-ekran-govde > b { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
   .sa-ekran .tc-tablo-kes .sa-ekran-govde > small { white-space: normal; text-overflow: clip; }
 }
-/* 4438 b: talep tek sayfa başlığı: tek satır kısa bilgi (no, durum, uyarı, tarih, termin, talep eden, teklif, tutar). */
+/* 4438 b, 4453: sipariş sayfasının başlığında tek satır kısa bilgi. */
 .sa-tek-bilgi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-4); font-size: var(--yazi-s); color: var(--muted); }
-.sa-tek-no { font-family: var(--font-mono); color: var(--ink); }
-.sa-tek-gec { color: var(--uyari-ink); font-weight: 600; }
-/* 4438 b: talep tek sayfasında başlık ile ilk bölüm arasında yalnız bölümler arası boşluk kalır (Arayüz ön bakışı: boş bant). */
-.sa-kok #sa-ekran:has(> .sa-ekran-tek-sayfa) { padding-bottom: var(--b-3); }
-.sa-kok .sa-ekran-tek-sayfa, .sa-kok .sa-ekran-tek-sayfa > .tc-sbaslik { padding-bottom: 0; margin-bottom: 0; }
 /* 4453: sipariş sayfasının başlığındaki talep numarası talebe götürür. */
 .sa-sp-talep { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
 /* 4465: Teklifler'de açılan talebin firma satırları ana sütunlarda; firma adı tek satır (tam adı ipucunda), form düğmesi yanında. */

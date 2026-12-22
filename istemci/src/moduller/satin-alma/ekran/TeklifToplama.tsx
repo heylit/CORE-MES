@@ -60,18 +60,6 @@ function ProformaHucresi({ talepId, teklifId }: { talepId: string; teklifId: str
   );
 }
 
-// Talep sayfasının "Şimdi yapılacak: Tedarikçi ekle" düğmesi tablonun tedarikçi ekleme penceresini açar; tablo henüz çizilmemişse
-// (başka adım açık) istek bekler ve Teklif adımı açılınca pencere açılır.
-let tedarikciEkleAcici: (() => void) | null = null;
-// Bekleyen istek kısa ömürlüdür: adım açılmadıysa (kalemsiz talep) sonraki bir açılışta pencere kendiliğinden açılmasın.
-const BEKLEME_MS = 2000;
-let ekleBekliyor = 0;
-export function tedarikciEkle(): boolean { if (!tedarikciEkleAcici) { ekleBekliyor = Date.now(); return false; } tedarikciEkleAcici(); return true; }
-// "Elimde teklifler var": tedarikçisi olan talepte teklifi henüz girilmemiş ilk tedarikçinin girişi, olmayanda önce tedarikçi ekleme.
-let girisAcici: (() => boolean) | null = null;
-let girisBekliyor = 0;
-export function teklifleriGir(): boolean { if (!girisAcici) { girisBekliyor = Date.now(); return false; } return girisAcici(); }
-
 // 4451: "Diğer ayrıntılar" açık mı ve hangi görünüm seçili, oturum boyunca (sayfa ve talep değişse de) kalır.
 type Gorunum = 'yan' | 'kalem';
 // 4510: karşılaştırma para birimi de oturum boyunca kalır; varsayılan TL (önceki "≈ TL" satırı).
@@ -125,11 +113,6 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
   const [ekSurumu, ekYenile] = useReducer((n: number) => n + 1, 0);
   const proformaKutusu = useRef<HTMLInputElement>(null);
   const proformaHedef = useRef<{ firmaId: string; teklifId: string } | null>(null);
-  useEffect(() => {
-    tedarikciEkleAcici = () => { ekleYaz(true); };
-    if (Date.now() - ekleBekliyor < BEKLEME_MS) { ekleBekliyor = 0; ekleYaz(true); }
-    return () => { tedarikciEkleAcici = null; };
-  }, []);
   const bugun = todayStr();
   const satir = teklifSatiri(r, bugun, !kilit, (id) => S.suppliers[id]?.name ?? FIRMA_KARTLARI.find((f) => f.id === id)?.ad);
   const kayitliFirmalar = satir?.firmalar ?? [];
@@ -167,15 +150,6 @@ export function TeklifToplamaGovdesi({ r, baslikli = false, seritsiz = false }: 
     if (!var_) yeniKayitsizYaz({ anahtar, ad: kayitsizAdi });
     giris.ac(anahtar, kayitsizAdi);
   };
-  useEffect(() => {
-    girisAcici = () => {
-      const f = firmalar.find((x) => !teklifi(x.firmaId)) ?? firmalar[0];
-      if (f && girisAcilir) giris.ac(f.firmaId); else ekleYaz(true);
-      return true;
-    };
-    if (Date.now() - girisBekliyor < BEKLEME_MS) { girisBekliyor = 0; girisAcici(); }
-    return () => { girisAcici = null; };
-  });
   const secimAcik = yazar && !iptal && asama <= 3 && teklifVar && !giris.acik;
   const parcali = secimAcik && parcaliSecilir(r);
   const seciliTeklifMi = (teklifId: string) => !!r.award && (r.award.quoteId === teklifId || Object.values(r.award.splits ?? {}).includes(teklifId));

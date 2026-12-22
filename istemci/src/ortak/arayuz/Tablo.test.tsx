@@ -517,3 +517,30 @@ describe('4284 telefonda süzgeç penceresi (T10)', () => {
     expect(screen.queryByRole('button', { name: /^Süzgeç/ })).toBeNull();
   });
 });
+
+describe('4678 açık satırı ekran tutar, satırın üstünde içerik', () => {
+  it('açık satır verilen kümeden çizilir, ok anahtarı ekrana bildirir; tablo kendisi açmaz', () => {
+    const degistir = vi.fn();
+    const ciz = (acik: string[]) => (
+      <Tablo etiket="Gider" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+        ayrinti={(s) => <p>Ayrıntı {s.ad}</p>} acikSatir={{ acik: new Set(acik), degistir }} />
+    );
+    const { rerender } = render(ciz(['2']));
+    expect(screen.getByText('Ayrıntı Elektrik')).toBeTruthy();
+    expect(screen.queryByText('Ayrıntı Kira')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Aç: Kira' }));
+    expect(degistir).toHaveBeenCalledWith('1');
+    expect(screen.queryByText('Ayrıntı Kira'), 'ekran kümeyi değiştirmeden açılmaz').toBeNull();
+    rerender(ciz(['1']));
+    expect(screen.getByText('Ayrıntı Kira')).toBeTruthy();
+    expect(screen.queryByText('Ayrıntı Elektrik')).toBeNull();
+  });
+
+  it('satirOncesi içeriği satırın hemen üstünde tam genişliktedir; null dönen satırda çizilmez', () => {
+    const { container } = render(<Tablo etiket="Gider" sutunlar={SUTUNLAR} satirlar={SATIRLAR} satirAnahtari={(s) => s.no}
+      satirOncesi={(s) => (s.no === 2 ? <button type="button">Buraya ekle</button> : null)} />);
+    const satirlar = [...container.querySelectorAll('tbody tr')];
+    expect(satirlar.map((tr) => tr.getAttribute('data-satir') ?? tr.className)).toEqual(['1', 'tc-tablo-once', '2']);
+    expect(satirlar[1]?.querySelector('td')?.colSpan).toBe(SUTUNLAR.length);
+  });
+});

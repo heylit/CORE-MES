@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import type { AlternatifZarfi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { KalemZarflariCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AlternatifOzeti } from '../ekran/AlternatifOzeti.tsx';
-import { alternatifOzeti, alternatifOzetleriniDoldur, zarfDeposunuBosalt, zarfIste, type ZarfDurumu } from './alternatif-ozeti.ts';
+import { alternatifOzeti, zarfDeposunuBosalt, zarfIste, type ZarfDurumu } from './alternatif-ozeti.ts';
 
 // 3572-0: satın alma ilk tablosu ve talep ayrıntısı kalem başına talep edenin alternatif sınırını tek satırda gösterir.
 const ZARF: AlternatifZarfi = {
@@ -88,16 +88,5 @@ describe('kalem zarflarının okunması', () => {
     expect(await zarfIste(T1, Date.now())).toBe(false);
     expect(await zarfIste(T1, Date.now() + 31_000)).toBe(true);
     expect(istekler).toHaveLength(2);
-  });
-
-  it('talep ayrıntısındaki yer tutucular doldurulur', async () => {
-    const kok = document.createElement('div');
-    kok.innerHTML = `<span data-sa-alt-ozet="${K1}" data-sa-alt-talep="${T1}">Alternatif: –</span><span data-sa-alt-ozet="${K2}" data-sa-alt-talep="${T1}">Alternatif: –</span>`;
-    alternatifOzetleriniDoldur(kok);
-    await vi.waitFor(() => { expect(kok.textContent).toBe('Alternatif: kartın sınırı; şartlı: var, talep edenin onayı gerekir'); });
-    expect(kok.querySelectorAll('[data-sa-alt-ozet]')).toHaveLength(1);
-    alternatifOzetleriniDoldur(kok);
-    await act(async () => { await Promise.resolve(); });
-    expect(istekler).toHaveLength(1);
   });
 });

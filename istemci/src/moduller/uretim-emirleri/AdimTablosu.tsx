@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Menu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import type { HazirlikMaddesi, IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { Dugme, DurumKutusu, Menu, Rozet, Simge, Tablo, useIzgaraListesi, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ADIM_DURUMU_YAZ, STATU } from './adim-durumu.ts';
@@ -9,17 +9,19 @@ import {
   OBEK, OBEKLER, ACIK, elleDegeri, erisilebilirAd, gecerliStatu, maddeGorunumu as cipGorunumu, type Adim, type Obek,
 } from './adim-tablosu.ts';
 import { AdimAcilimi } from './AdimAcilimi.tsx';
-import { useAdimSatirEki } from './AdimSatiri.tsx';
+import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi } from './HazirlikProjesi.tsx';
-import { SmartesAdimRozeti, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
+import { bekleyenHucresi, hurdaHucresi, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
+import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
+import { SmartesAdimRozeti, SMARTES_DURUM_ADI, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
 import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
 import './uretim-emirleri.css';
 import './adim-tablosu.css';
 
-// Adımlar ve hazırlık, tek tablo (3581): her adım tek satır (OP, adım, makine · istasyon, başlangıç, durum, hazırlık, SmartES, sabit yuvalar);
-// ayrıntı satırın hemen altında açılır. Emir sayfası (Reçete ve Rota'nın adım listesiyle) ve Adım Durumu sayfası aynı bileşeni çizer:
+// Adımlar ve hazırlık, tek tablo (3581): her adım tek satır, ayrıntı satırın hemen altında açılır. 4678: ortak tablodur (sütun genişliği, sırası,
+// gizleme, sıralama, sütun süzgeci, CSV); hazırlıktan sonra iş emrinin değerleri (planlanan, seçilen, sayılar, süre, başlama ve bitiş) gelir. Emir sayfası (Reçete ve Rota'nın adım listesiyle) ve Adım Durumu sayfası aynı bileşeni çizer:
 // satırları ilki verir (alt emir, ek adım, plan saati onda), ikincisi vermezse adım durumundan türer.
 export interface TabloSatiri {
   opNo: number;
@@ -45,7 +47,11 @@ export interface EklemeYuvasi { acik: number | null; ac: (yer: number) => void; 
 // ustKayit (4282): partilere dağıtılmış ana emir; adımları partilerde yürür, satırlar hazırlık ve durum yerine "Partilerde" yazar.
 export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean }) => ReactNode;
 
-const SUTUN = 8;
+// Tablonun satırı düz veridir (ortak tablo değişen satırı içeriğinden bulur); çizilecek parçalar (ad, düğmeler) op numarasıyla ayrıca okunur.
+interface AdimSatiri { opNo: number; adMetni: string; yer: string | null; baslangic: string | null; a: Adim | null; is: AdimSatirBilgisi['isEmri']; sm: AdimSatirBilgisi['smartes'] }
+const IZGARA = 'uretim-emri-adimlari';
+const statuAl = (s: AdimSatiri) => (s.a === null ? null : gecerliStatu(s.a));
+const SIRA_DEGERLERI: Readonly<Record<string, (s: AdimSatiri) => number | null>> = { op: (s) => s.opNo };
 const kisaZaman = (iso: string): string => new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false }: {
@@ -68,7 +74,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
   const emirAcik = v !== undefined && ACIK.has(v.durum);
   const muafVerir = islemler.includes('uretim-emirleri.hazirlik-muaf') && emirAcik;
   const dagitir = islemler.includes('projeler.hazirlik-dagit') && emirAcik;
-  const sutun = eki.adimliOkur ? SUTUN : SUTUN - 1;
+  const telefon = useTelefon();
   const okunuyor = eki.durumOkur && eki.durum.isPending;
   const hata = eki.durumOkur && eki.durum.isError;
 
@@ -93,8 +99,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
   const adimBul = (opNo: number): Adim | null => adimlar.find((x) => x.opNo === opNo) ?? null;
   const sayac = (o: Obek) => adimlar.filter((a) => OBEK[gecerliStatu(a)] === o).length;
   const gorunen = filtre === null ? satirlar : satirlar.filter((s) => { const a = adimBul(s.opNo); return a !== null && OBEK[gecerliStatu(a)] === filtre; });
-  const eklemeAcik = ekleme !== undefined && (kip || ekleme.acik !== null) && filtre === null;
   const eklenebilir = ekleme !== undefined && satirlar.some((s) => s.ekle !== null);
+  const ekler = new Map(satirlar.map((s) => [s.opNo, s]));
   const acimId = (opNo: number) => `${kimlik}-acilim-${String(opNo)}`;
   // Panel açılınca görünür olsun ve odak oraya geçsin (dar ekranda panel satırın altında kalır).
   const odakIste = useRef<number | null>(null);
@@ -104,10 +110,10 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     const kok = document.getElementById(`${kimlik}-acilim-${String(op)}`); const bolge = kok?.querySelector<HTMLElement>('[role="region"]');
     bolge?.scrollIntoView?.({ block: 'nearest' }); bolge?.focus({ preventScroll: true });
   }, [acik, kimlik]);
+  // Çip satırı o maddeye odaklı açar, aynı çip kapatır; satırın oku açık satırı hangi maddede olursa olsun kapatır.
   const ac = (opNo: number, madde: HazirlikMaddesi | null) => acikYaz((o) => {
-    if (!(o.has(opNo) && o.get(opNo) === madde)) odakIste.current = opNo;
     const y = new Map(o);
-    if (y.has(opNo) && y.get(opNo) === madde) y.delete(opNo); else y.set(opNo, madde);
+    if (y.has(opNo) && (madde === null || y.get(opNo) === madde)) y.delete(opNo); else { odakIste.current = opNo; y.set(opNo, madde); }
     return y;
   });
   const genel = v === undefined ? [] : v.hazirlik.maddeler.filter((m) => !m.isEmriDuzeyi && mg.acik(m.madde) && ['tamam', 'eksik', 'muaf'].includes(m.durum));
@@ -147,113 +153,141 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     );
   };
 
-  const satirCiz = (s: TabloSatiri, i: number) => {
-    const a = adimBul(s.opNo);
-    const bilgi = eki.satir(s.opNo);
-    // Üretim yerini değiştirme emrin ana yerinde (Reçete ve Rota köprüsü) açılır (3003 a); Adım Durumu sayfasında ve köprüsüz emir sayfasında yoktur.
-    // Üst kayıt üretmez: adımının yeri ya da fasonu partilerde değişir.
-    const menu = dis === undefined || ustKayit ? [] : bilgi.menu;
-    const acikMi = !ustKayit && a !== null && acik.has(s.opNo);
-    const statu = a === null ? null : gecerliStatu(a);
-    const sm = bilgi.smartes;
-    const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek' || sm.durum === 'guncelleme-bekliyor');
-    const ekleYeri = s.ekle;
+  const adHucresi = (s: AdimSatiri): ReactNode => {
+    const k = ekler.get(s.opNo);
     return (
-      <Fragment key={`${String(i)}-${String(s.opNo)}`}>
-        {eklemeAcik && ekleme && ekleYeri !== null && ekleme.acik !== ekleYeri.yer && (
-          <tr className="tc-at-ekle">
-            <td colSpan={sutun}>
-              <Dugme className="tc-at-ekle-dugme" simge="plus" aria-label={`Buraya ekle: ${ekleYeri.baslik}`} onClick={() => ekleme.ac(ekleYeri.yer)}>Buraya ekle · {ekleYeri.baslik}</Dugme>
-            </td>
-          </tr>
-        )}
-        {ekleme && ekleYeri !== null && ekleme.acik === ekleYeri.yer && <tr className="tc-at-ekle-panel"><td colSpan={sutun}>{ekleme.panel}</td></tr>}
-        <tr className="tc-at-satir" data-obek={statu === null ? undefined : OBEK[statu]} data-acik={acikMi || undefined}>
-          <th scope="row" className="tc-at-op"><span className="tc-emir-kod">{s.opNo}</span></th>
-          <td className="tc-at-adim">
-            <span className="tc-at-adim-ad">{s.ad}</span>
-            {/* 4298: köprünün satırı rotadan gelir; dış kontrol adımının türü emrin adımından okunur. */}
-            {dis !== undefined && bilgi.isEmri !== null && <OtomatikKontrolRozeti adim={bilgi.isEmri} />}
-            {(s.yer !== null || s.baslangic !== null) && <small className="tc-at-adim-alt">{[s.yer, s.baslangic].filter((x) => x !== null).join(' · ')}</small>}
-            {(s.fason || a?.fason === true) && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
-            {s.ekEtiketi !== null && <Rozet ton="bilgi" gorunum="cizgi">{s.ekEtiketi}</Rozet>}
-          </td>
-          <td className="tc-at-yer">{s.yer ?? '–'}</td>
-          <td className="tc-at-bas">{s.baslangic ?? '–'}</td>
-          <td className="tc-at-durum">
-            {ustKayit ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" boyut="k" />Partilerde</Rozet> : a !== null && statu !== null ? (
-              <>
-                <Rozet ton={STATU[statu].ton}><Simge ad={STATU[statu].simge} boyut="k" />{STATU[statu].ad}</Rozet>
-                {a.elle !== null && <b className="tc-at-elle-e" role="img" aria-label={`Elle yazıldı: ${a.elle.kisiAdi ?? 'kişi'}`} title={`Elle: ${a.elle.kisiAdi ?? 'kişi'}`}>E</b>}
-                {smartesDar && sm?.durum != null && <span className="tc-at-smartes-dar"><Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet></span>}
-              </>
-            ) : s.yedek}
-            {bilgi.isEmri !== null && (fasonMu(bilgi.isEmri) || bilgi.isEmri.kontrolDisi === true) && (
-              <small className="tc-at-alt">{yerMetni(bilgi.isEmri)}{bilgi.isEmri.kontrolDisi === true && bilgi.isEmri.terminGun !== null ? ` · bekleme ${String(bilgi.isEmri.terminGun)} gün` : ''}</small>
-            )}
-            {/* 4477: GKK'ya dönen fasonda karar bekleyen ve karar özeti. */}
-            {bilgi.isEmri?.karantinaGkk === true && (bilgi.isEmri.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={bilgi.isEmri.id} />}
-            {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
-            {bilgi.isEmri?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {bilgi.isEmri.kararBekliyor}</small> : null}
-            {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi; adım bitmeden başlatma terminal kuralıyla sorulur. */}
-            {bilgi.isEmri?.beklemeBitisi ? <Rozet ton="bilgi" gorunum="cizgi"><Simge ad="clock" boyut="k" />{`Bekleme bitişi ${zamanMetni(bilgi.isEmri.beklemeBitisi)}`}</Rozet> : null}
-            {(bilgi.isEmri?.eksikAltParcalar ?? []).map((p) => (
-              <Rozet key={p.ad} ton="uyari">{`Alt parça bekleniyor: ${p.ad} ${p.malzeme.kod ?? p.malzeme.ad}`}</Rozet>
-            ))}
-          </td>
-          <td className="tc-at-hazirlik">
-            {ustKayit ? <span className="tc-at-hz-bitti">Hazırlık partilerde</span> : a !== null ? matris(a, s.opNo, statu)
-              : okunuyor ? <span className="tc-at-bekle" aria-busy="true" role="status">Okunuyor…</span>
-                : hata ? <span className="tc-at-bekle">Okunamadı</span> : '–'}
-          </td>
-          {eki.adimliOkur && <td className="tc-at-smartes"><SmartesAdimRozeti adim={sm} hata={eki.smartes.hata} /></td>}
-          <td className="tc-at-yuva">
-            <span className="tc-at-yuvalar">
-              <span className="tc-at-yuva-kaldir">{s.kaldir}</span>
-              <span className="tc-at-yuva-menu">{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>
-              <span className="tc-at-yuva-ac">
-                {a !== null && !ustKayit && (
-                  <Dugme simge={acikMi ? 'down' : 'chev-right'} aria-expanded={acikMi} aria-controls={acimId(s.opNo)}
-                    aria-label={`OP ${String(s.opNo)} ${s.adMetni} ayrıntısı`} onClick={() => ac(s.opNo, null)} />
-                )}
-              </span>
-            </span>
-          </td>
-        </tr>
-        {acikMi && a !== null && v !== undefined && (
-          <tr className="tc-at-acilim" id={acimId(s.opNo)}>
-            <td colSpan={sutun}>
-              <div role="region" tabIndex={-1} aria-label={`OP ${String(s.opNo)} ${s.adMetni} ayrıntısı`}>
-                <AdimAcilimi emirId={emirId} v={v} adim={a} bilgi={bilgi} yer={s.yer} baslangic={s.baslangic} ek={s.alt} odak={acik.get(s.opNo) ?? null}
-                  yazilir={yazilir} muafVerir={muafVerir} islemler={islemler} mg={mg} smartesOkunamadi={eki.smartes.hata} />
-              </div>
-            </td>
-          </tr>
-        )}
-      </Fragment>
+      <>
+        <span className="tc-at-adim-ad">{k?.ad}</span>
+        {/* 4298: köprünün satırı rotadan gelir; dış kontrol adımının türü emrin adımından okunur. */}
+        {dis !== undefined && s.is !== null && <OtomatikKontrolRozeti adim={s.is} />}
+        {(k?.fason === true || s.a?.fason === true) && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
+        {k?.ekEtiketi != null && <Rozet ton="bilgi" gorunum="cizgi">{k.ekEtiketi}</Rozet>}
+      </>
     );
   };
+  const durumHucresi = ({ opNo, a, is, sm }: AdimSatiri): ReactNode => {
+    const statu = a === null ? null : gecerliStatu(a);
+    const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek' || sm.durum === 'guncelleme-bekliyor');
+    return (
+      <span className="tc-at-durum">
+        {ustKayit ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" boyut="k" />Partilerde</Rozet> : a !== null && statu !== null ? (
+          <span className="tc-at-durum-bas">
+            <Rozet ton={STATU[statu].ton}><Simge ad={STATU[statu].simge} boyut="k" />{STATU[statu].ad}</Rozet>
+            {a.elle !== null && <b className="tc-at-elle-e" role="img" aria-label={`Elle yazıldı: ${a.elle.kisiAdi ?? 'kişi'}`} title={`Elle: ${a.elle.kisiAdi ?? 'kişi'}`}>E</b>}
+            {/* Telefon kartında SmartES satırı yoktur; yalnız sorunlu gönderim durumun yanında söylenir. */}
+            {telefon && smartesDar && sm?.durum != null && <Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet>}
+          </span>
+        ) : ekler.get(opNo)?.yedek}
+        {is !== null && (fasonMu(is) || is.kontrolDisi === true) && (
+          <small className="tc-at-alt">{yerMetni(is)}{is.kontrolDisi === true && is.terminGun !== null ? ` · bekleme ${String(is.terminGun)} gün` : ''}</small>
+        )}
+        {/* 4477: GKK'ya dönen fasonda karar bekleyen ve karar özeti. */}
+        {is?.karantinaGkk === true && (is.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={is.id} />}
+        {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
+        {is?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {is.kararBekliyor}</small> : null}
+        {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi; adım bitmeden başlatma terminal kuralıyla sorulur. */}
+        {is?.beklemeBitisi ? <Rozet ton="bilgi" gorunum="cizgi"><Simge ad="clock" boyut="k" />{`Bekleme bitişi ${zamanMetni(is.beklemeBitisi)}`}</Rozet> : null}
+        {(is?.eksikAltParcalar ?? []).map((p) => (
+          <Rozet key={p.ad} ton="uyari">{`Alt parça bekleniyor: ${p.ad} ${p.malzeme.kod ?? p.malzeme.ad}`}</Rozet>
+        ))}
+      </span>
+    );
+  };
+  const hazirlikHucresi = (s: AdimSatiri): ReactNode => (ustKayit ? <span className="tc-at-hz-bitti">Hazırlık partilerde</span> : s.a !== null ? matris(s.a, s.opNo, statuAl(s))
+    : okunuyor ? <span className="tc-at-bekle" aria-busy="true" role="status">Okunuyor…</span>
+      : hata ? <span className="tc-at-bekle">Okunamadı</span> : null);
+  // Üretim yerini değiştirme emrin ana yerinde (Reçete ve Rota köprüsü) açılır (3003 a); Adım Durumu sayfasında ve köprüsüz emir sayfasında yoktur.
+  // Üst kayıt üretmez: adımının yeri ya da fasonu partilerde değişir.
+  const menuAl = (opNo: number) => (dis === undefined || ustKayit ? [] : eki.satir(opNo).menu);
+  const islemVar = satirlar.some((s) => s.kaldir != null || menuAl(s.opNo).length > 0);
+  // İş emrinin değerleri emri okuyana görünür; üst kayıt üretmez, sayısı partilerdedir.
+  const ayrintili = eki.adimliOkur && !ustKayit;
+  const isSutunu = (anahtar: string, baslik: string, hucre: (i: IsEmri) => ReactNode, csv: (i: IsEmri) => string | number | null, ek: Partial<Sutun<AdimSatiri>> = {}): Sutun<AdimSatiri> => ({
+    anahtar, baslik, sirala: true, ...ek, hucre: (s) => (s.is === null ? null : hucre(s.is)), csv: (s) => (s.is === null ? null : csv(s.is)),
+  });
+  const SAYI = { hizala: 'sag', mono: true, kirilmaz: true } as const;
+  const zamanSutunu = (anahtar: 'baslama' | 'bitis', baslik: string) => isSutunu(anahtar, baslik, (i) => (i[anahtar] === null ? null : zamanMetni(i[anahtar])), (i) => i[anahtar], {
+    kirilmaz: true, suzgecMetni: (s) => (s.is?.[anahtar] == null ? null : zamanMetni(s.is[anahtar])),
+  });
+  const degerler: Sutun<AdimSatiri>[] = ayrintili ? [
+    isSutunu('planlanan', 'Planlanan makine / kişi', planlananHucresi, (i) => (i.planPaylari !== undefined ? i.planPaylari.map((p) => `${p.kaynak.ad}: ${String(p.adet)}`).join(', ') : i.planlanan?.ad ?? null)),
+    isSutunu('secilen', 'Seçilen makine / kişi', (i) => secilenHucresi(i), kaynakMetni),
+    isSutunu('saglam', 'Sağlam', saglamHucresi, adimSaglami, SAYI),
+    isSutunu('hurda', 'Hurda', hurdaHucresi, adimHurdasi, SAYI),
+    isSutunu('hatali', 'Hatalı', adimHatalisi, adimHatalisi, SAYI),
+    isSutunu('bekleyen', 'Bekleyen', bekleyenHucresi, adimBekleyeni, SAYI),
+    isSutunu('sure', 'Süre (ayar + adet)', sureOzeti, sureOzeti, { kirilmaz: true, sirala: false }),
+    zamanSutunu('baslama', 'Üretim başlangıcı'),
+    zamanSutunu('bitis', 'Üretim bitişi'),
+  ] : [];
+  const sutunlar: Sutun<AdimSatiri>[] = [
+    // Telefonda kartın başlığı OP ve adım adıdır; geniş tabloda ad kendi sütunundadır.
+    { anahtar: 'op', baslik: 'OP', sabit: 'sol', kirilmaz: !telefon, sirala: true, csv: (s) => `OP ${String(s.opNo)}`,
+      hucre: (s) => (telefon ? <span className="tc-at-adim"><span className="tc-emir-kod">{s.opNo}</span>{adHucresi(s)}</span> : <span className="tc-emir-kod">{s.opNo}</span>) },
+    { anahtar: 'adim', baslik: 'Adım', kartta: false, sirala: true, csv: (s) => s.adMetni, hucre: (s) => <span className="tc-at-adim">{adHucresi(s)}</span> },
+    // Durum ve hazırlık adımın ana bilgisidir: 1280 genişlikte ilk ekranda kaydırmadan okunsun diye yerden önce gelir.
+    { anahtar: 'durum', baslik: 'Durum', sirala: true, csv: (s) => { const x = statuAl(s); return ustKayit ? 'Partilerde' : x === null ? null : STATU[x].ad; }, hucre: durumHucresi },
+    { anahtar: 'hazirlik', baslik: 'Hazırlık', kartta: true, kartTamSatir: true, csv: false, hucre: hazirlikHucresi },
+    { anahtar: 'yer', baslik: 'Makine · istasyon', kartta: true, kartTamSatir: true, kirilmaz: !telefon, sirala: true, csv: (s) => s.yer, hucre: (s) => s.yer },
+    { anahtar: 'baslangic', baslik: 'Başlangıç', kartta: true, kirilmaz: true, csv: (s) => s.baslangic, hucre: (s) => s.baslangic },
+    ...(eki.adimliOkur ? [{ anahtar: 'smartes', baslik: 'SmartES', csv: (s: AdimSatiri) => (s.sm?.durum == null ? null : SMARTES_DURUM_ADI[s.sm.durum]),
+      hucre: (s: AdimSatiri) => (s.sm === null || eki.smartes.hata ? null : <SmartesAdimRozeti adim={s.sm} hata={false} />) }] : []),
+    ...degerler,
+    ...(islemVar ? [{ anahtar: 'islem', baslik: '', sabit: 'sag' as const, eylem: true, csv: false as const, hucre: (s: AdimSatiri) => {
+      const menu = menuAl(s.opNo);
+      const kaldir = ekler.get(s.opNo)?.kaldir;
+      // Boş hücre çizgi yazmasın diye satırda işlem yoksa da kap çizilir.
+      return <span className="tc-at-yuvalar">{kaldir}{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>;
+    } }] : []),
+  ];
+  const izgara = useIzgaraListesi<AdimSatiri>({
+    anahtar: IZGARA, sutunlar, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
+    satirlar: gorunen.map((s) => { const b = eki.satir(s.opNo); return { opNo: s.opNo, adMetni: s.adMetni, yer: s.yer, baslangic: s.baslangic, a: adimBul(s.opNo), is: b.isEmri, sm: b.smartes }; }),
+  });
+  // Araya ekleme yeri komşu adımla anlamlıdır: süzülmüş ya da başka sırada tabloda çizilmez, kipi açmak süzgeci ve sırayı kaldırır.
+  const eklemeAcik = ekleme !== undefined && (kip || ekleme.acik !== null) && filtre === null && izgara.siralama === null && !izgara.suzuluyor;
+  const kipDegistir = () => {
+    if (!kip) { filtreYaz(null); izgara.siralamaDegistir(null); izgara.suzgeciTemizle(); }
+    kipYaz(!kip);
+  };
+  const ekleYeri = (s: AdimSatiri): ReactNode => {
+    const e = ekler.get(s.opNo)?.ekle ?? null;
+    if (!ekleme || e === null) return null;
+    if (ekleme.acik === e.yer) return <div className="tc-at-ekle-panel">{ekleme.panel}</div>;
+    return eklemeAcik ? <div><Dugme className="tc-at-ekle-dugme" simge="plus" aria-label={`Buraya ekle: ${e.baslik}`} onClick={() => ekleme.ac(e.yer)}>Buraya ekle · {e.baslik}</Dugme></div> : null;
+  };
+  const acilim = (s: AdimSatiri): ReactNode => (ustKayit || s.a === null || v === undefined ? null : (
+    <div className="tc-at-acilim" id={acimId(s.opNo)}>
+      <div role="region" tabIndex={-1} aria-label={`OP ${String(s.opNo)} ${s.adMetni} ayrıntısı`}>
+        {/* Kart kısa kalsın diye iş emrinin değerleri telefonda kartta değil burada okunur. */}
+        {telefon && s.is !== null && degerler.length > 0 && (
+          <section className="tc-at-kutu tc-at-degerler" aria-label={`OP ${String(s.opNo)} iş emri`}>
+            <div className="tc-at-kutu-bas"><h4><Simge ad="list" boyut="k" />İş emri</h4></div>
+            <dl className="tc-at-bilgi">{degerler.map((d) => <Fragment key={d.anahtar}><dt>{d.baslik}</dt><dd>{d.hucre(s) ?? '—'}</dd></Fragment>)}</dl>
+          </section>
+        )}
+        <AdimAcilimi emirId={emirId} v={v} adim={s.a} bilgi={eki.satir(s.opNo)} yer={s.yer} baslangic={s.baslangic} ek={ekler.get(s.opNo)?.alt} odak={acik.get(s.opNo) ?? null}
+          yazilir={yazilir} muafVerir={muafVerir} islemler={islemler} mg={mg} smartesOkunamadi={eki.smartes.hata} />
+      </div>
+    </div>
+  ));
+  const sayaclar = v !== undefined && !ustKayit && (
+    <ul className="tc-at-sayaclar" aria-label="Adım özeti">
+      {OBEKLER.filter((o) => sayac(o.obek) > 0 || filtre === o.obek).map((o) => (
+        <li key={o.obek}>
+          <button type="button" className="tc-at-sayac" aria-pressed={filtre === o.obek} disabled={sayac(o.obek) === 0 && filtre !== o.obek}
+            onClick={() => filtreYaz(filtre === o.obek ? null : o.obek)}>
+            <Rozet ton={sayac(o.obek) === 0 ? 'pasif' : o.ton} gorunum={o.cizgi ? 'cizgi' : 'dolu'}><Simge ad={o.simge} boyut="k" />{o.ad}</Rozet><b>{sayac(o.obek)}</b>
+          </button>
+        </li>
+      ))}
+      {filtre !== null && <li><Dugme simge="x" onClick={() => filtreYaz(null)}>Süzgeci kaldır</Dugme></li>}
+    </ul>
+  );
 
   return (
     <section className="tc-at" aria-label="Adımlar ve hazırlık">
       {hata && <DurumKutusu durum="hata" mesaj="Adım durumu alınamadı." yenile={eki.durum.refetch} />}
-      {v !== undefined && !ustKayit && (
-        <div className="tc-at-ust">
-          <ul className="tc-at-sayaclar" aria-label="Adım özeti">
-            {OBEKLER.filter((o) => sayac(o.obek) > 0 || filtre === o.obek).map((o) => (
-              <li key={o.obek}>
-                <button type="button" className="tc-at-sayac" aria-pressed={filtre === o.obek} disabled={sayac(o.obek) === 0 && filtre !== o.obek}
-                  onClick={() => filtreYaz(filtre === o.obek ? null : o.obek)}>
-                  <Rozet ton={sayac(o.obek) === 0 ? 'pasif' : o.ton} gorunum={o.cizgi ? 'cizgi' : 'dolu'}><Simge ad={o.simge} boyut="k" />{o.ad}</Rozet><b>{sayac(o.obek)}</b>
-                </button>
-              </li>
-            ))}
-            {filtre !== null && <li><Dugme simge="x" onClick={() => filtreYaz(null)}>Süzgeci kaldır</Dugme></li>}
-          </ul>
-          {eklenebilir && <Dugme simge={kip ? 'check' : 'plus'} aria-pressed={kip} onClick={() => kipYaz(!kip)}>{kip ? 'Eklemeyi bitir' : 'Adım ekle'}</Dugme>}
-        </div>
-      )}
-      {v === undefined && eklenebilir && <div className="tc-at-ust"><Dugme simge={kip ? 'check' : 'plus'} aria-pressed={kip} onClick={() => kipYaz(!kip)}>{kip ? 'Eklemeyi bitir' : 'Adım ekle'}</Dugme></div>}
       {v !== undefined && !ustKayit && (genel.length > 0 || dagitir) && (
         <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
           <b>Emir geneli</b>
@@ -270,25 +304,21 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
         </div>
       )}
       {dis === undefined && okunuyor && <DurumKutusu durum="yukleniyor" />}
-      {satirlar.length === 0 && !okunuyor ? <DurumKutusu durum="bos" mesaj="Bu emrin adımı yok." /> : (
-        gorunen.length === 0 && satirlar.length > 0
-          ? <p className="tc-emir-not">Bu süzgece uyan adım yok.</p>
-          : (
-            <>
-            <div className="tc-at-kap">
-              <table className="tc-at-tablo">
-                <caption className="tc-gizli-etiket">Adımlar ve hazırlık</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">OP</th><th scope="col">Adım</th><th scope="col" className="tc-at-yer">Makine · istasyon</th><th scope="col" className="tc-at-bas">Başlangıç</th>
-                    <th scope="col">Durum</th><th scope="col">Hazırlık</th>{eki.adimliOkur && <th scope="col" className="tc-at-smartes">SmartES</th>}<th scope="col"><span className="tc-gizli-etiket">İşlemler</span></th>
-                  </tr>
-                </thead>
-                <tbody>{gorunen.map(satirCiz)}</tbody>
-              </table>
-            </div>
-            </>
-          )
+      {satirlar.length === 0 ? !okunuyor && <DurumKutusu durum="bos" mesaj="Bu emrin adımı yok." /> : (
+        <Tablo<AdimSatiri>
+          etiket="Adımlar ve hazırlık" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.opNo}
+          serit={(s) => { const x = statuAl(s); return x === null || ustKayit ? null : STATU[x].ton; }}
+          satirTuru={(s) => { const x = statuAl(s); return x === null ? undefined : OBEK[x]; }}
+          ayrinti={acilim} satirOncesi={ekleYeri}
+          acikSatir={{ acik: new Set([...acik.keys()].map(String)), degistir: (k) => ac(Number(k), null) }}
+          bosMesaj="Bu süzgece uyan adım yok."
+          bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
+          siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
+          arac={{
+            sol: sayaclar || undefined,
+            sag: eklenebilir ? <Dugme simge={kip ? 'check' : 'plus'} aria-pressed={kip} onClick={kipDegistir}>{kip ? 'Eklemeyi bitir' : 'Adım ekle'}</Dugme> : undefined,
+            gorunum: izgara.gorunum, csv: { ad: v === undefined ? 'is-emirleri' : `is-emirleri-${v.emirNo}` },
+          }} />
       )}
       {eki.pencere}
     </section>

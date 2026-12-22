@@ -7,7 +7,7 @@ import type { Pkg, Result } from './tipler.ts';
 
 // 3362-1: takip tablosundan toplu terminale gönderme. Her paket tek paketteki "Terminale gönder" kapılarından aynı sırayla geçer
 // (Hazirlik.tsx yayinla): eksik durdurur, kontrol planı yok uyarısı onay ister (1307 b), kalite onayı gereken iş kaliteye gider,
-// canlı planda olmayan iş onay ister (#1257). Toplu pencere uyarıyı paket başına ayrı kutuyla sorar (Risk K1).
+// canlı planda olmayan iş onay ister (#1257). Toplu pencere uyarıları nedene göre toplar; onay yine paket ve uyarı başına tutulur (Risk K1).
 
 // Gönderilebilir: taslak ya da terminalde olup değişikliği gönderilmemiş, işi bitmemiş paket. Malzeme çizimi olmadan terminale gitmiş
 // paket de yeniden gönderilebilir: gönderim çizimi ekler (4526; dosyasız gitmiş paketler açılmadan toplu düzelir).
@@ -52,6 +52,26 @@ export const gerekceIster = (h: GonderimHali): boolean => h.tur === 'terminal' &
 
 // Uyarı kutusunun anahtarı paket ve uyarı türüdür: aynı paketin iki uyarısı ayrı onaylanır.
 export const uyariAnahtari = (id: string, tur: GonderimUyariTuru): string => `${id}:${tur}`;
+// Toplu pencere aynı nedeni bir kez sorar. Nedeni farklı olan uyarı (planda hiç yok, taslakta, başka kaynakta) ayrı kümede kalır:
+// tek kutu farklı bir durumu fark ettirmeden onaylatmaz.
+export const UYARI_ADLARI: Readonly<Record<GonderimUyariTuru, string>> = {
+  planYok: 'Kontrol planı yok', kmBagsiz: 'Kalite Merkezi\'ne bağlı değil', planDisi: 'Canlı planda değil',
+};
+const UYARI_SIRASI = Object.keys(UYARI_ADLARI) as GonderimUyariTuru[];
+export interface UyariKumesi<S> { tur: GonderimUyariTuru; neden: string; satirlar: { anahtar: string; satir: S }[] }
+export function uyariKumeleri<S extends { p: Pick<Pkg, 'id'>; h: GonderimHali }>(l: readonly S[]): UyariKumesi<S>[] {
+  const kumeler = new Map<string, UyariKumesi<S>>();
+  for (const satir of l) {
+    if (satir.h.tur !== 'terminal' && satir.h.tur !== 'kalite') continue;
+    for (const { tur, neden } of satir.h.uyarilar) {
+      const k = `${tur}:${neden}`;
+      const kume = kumeler.get(k) ?? { tur, neden, satirlar: [] };
+      kume.satirlar.push({ anahtar: uyariAnahtari(satir.p.id, tur), satir });
+      kumeler.set(k, kume);
+    }
+  }
+  return [...kumeler.values()].sort((a, b) => UYARI_SIRASI.indexOf(a.tur) - UYARI_SIRASI.indexOf(b.tur));
+}
 // Paket ancak bütün uyarıları işaretliyse gider; kaliteye gidecek iş hiçbir kutuyla doğrudan terminale geçmez (Risk K1).
 export function gidecekMi(id: string, h: GonderimHali, onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string> = new Map()): boolean {
   if (h.tur !== 'terminal' && h.tur !== 'kalite') return false;
