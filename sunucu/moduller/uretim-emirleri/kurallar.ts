@@ -2431,6 +2431,18 @@ export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): str
 export interface AdimSayimi { saglam: number; kararBekliyor: number; hurda: number; hataliEmirde: number }
 export const adimTuketimi = (s: AdimSayimi | undefined): number => (s === undefined ? 0 : s.saglam + s.kararBekliyor + s.hurda + s.hataliEmirde);
 
+// 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
+// adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
+// kesin: giren artık artmaz (öncüller bitti ya da ilk adımın teslimi hedefi karşılıyor); aşan her sayım sorulur, değilse iş başına bir kez.
+export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean }
+export const GIREN_BILINMIYOR: GirenSiniri = { giren: null, sayilan: 0, kesin: false };
+export function girenSiniri(g: { giren: number | null; ilkAdim: boolean; kesin: boolean }, sayim: (AdimSayimi & { hatali: number }) | undefined): GirenSiniri {
+  const kolda = sayim === undefined ? 0 : sayim.hatali - sayim.hataliEmirde;
+  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin };
+}
+export const girenAsimi = (g: GirenSiniri): { giren: number; sayilan: number } | null =>
+  (g.giren !== null && g.sayilan > g.giren ? { giren: g.giren, sayilan: g.sayilan } : null);
+
 export interface EksikAdimi extends ParalelAdim, AdimSayimi {
   saglamAdet: number | null;
 }

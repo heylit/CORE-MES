@@ -337,6 +337,10 @@ export function adimSayaclariGetir(db: Db, isEmriIdleri: readonly number[]): Pro
   );
 }
 
+// 4695 D5: adımda verilen andan önce sayım yazılmış mı.
+export const andanOnceSayimVarMi = async (db: Db, isEmriId: number, an: string): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>('SELECT EXISTS (SELECT 1 FROM uretim_sayimi WHERE is_emri_id = $1 AND zaman < $2::timestamptz) AS var', [isEmriId, an]))?.var === true;
+
 // Adımın son olayı (ayar hariç): adımın çalışma hâli buradan türer. İş emirsiz eski emirde adım null'dır.
 export function adimSonOlayi(db: Db, emirId: number, isEmriId: number | null): Promise<OlaySatiri | null> {
   return db.tek<OlaySatiri>(

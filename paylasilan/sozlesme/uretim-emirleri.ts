@@ -412,6 +412,9 @@ export const emirCevabi = z.object({ emir: emirSemasi });
 // 4695: bitişi geri alma; uyarı, sonraki adım bitmişse söylenir.
 export const bitisiGeriAlCevabi = z.object({ emir: emirSemasi, uyari: z.string().nullable() });
 export type BitisiGeriAlCevabi = z.output<typeof bitisiGeriAlCevabi>;
+// 4695 D5: terminalin sayımdan önce okuduğu sınır. giren bilinmiyorsa null (soru sorulmaz); kesin değilse giren daha artabilir.
+export const girenSiniriCevabi = z.object({ giren: z.number().int().nullable(), sayilan: z.number().int(), kesin: z.boolean() });
+export type GirenSiniriCevabi = z.output<typeof girenSiniriCevabi>;
 export const adimCevabi = z.object({ emir: emirSemasi, adimlar: z.array(adimSemasi) });
 // Ana sayfa sayıları. Sayım sıfır olabilir, gerçektir. null: planlanacak ve açık için kişinin iş emirli listeyi okuma yetkisi
 // yok; bugün için kişinin bugün sağlam sayımı yok (sıfır uydurulmaz). Gün tesis günüdür.
@@ -996,6 +999,9 @@ export const isEmriSemasi = z.object({
   }).nullable(),
   // Önceki adıma göre işlenmemiş (artı) ya da önceki adımda eksi kalan (eksi) adet; anlamı acikAdimSemasi.eksik ile aynı. İsteğe bağlı: sunucu her zaman yazar.
   eksik: z.number().int().nullable().optional(),
+  // 4695 D5: adımın sayılanı (sağlam, karar bekleyen, hurda, hatalı) adıma gireni aşıyorsa ikisi; aşmıyorsa ya da giren bilinmiyorsa null.
+  // İlk adımda giren, emre teslim alınan hammaddedir. Sayımdan hesaplanır, düzeltilince kalkar. İsteğe bağlı: sunucu her zaman yazar.
+  girenAsimi: z.object({ giren: z.number().int(), sayilan: z.number().int() }).nullable().optional(),
   // Emirde üretim yerinin son değişimi (kim, ne zaman, hangi yere); hiç değişmediyse null. İsteğe bağlı: sunucu her zaman yazar.
   uretimYeriDegisimi: z.object({ yer: z.enum(URETIM_YERLERI), kisi: adliKayit, zaman: zamanSemasi }).nullable().optional(),
   // İlk parça kararı beklenen sağlam sayım (327 a, 744 a); sağlama girmez, ayrı gösterilir. İsteğe bağlı: sunucu her zaman yazar.
@@ -2113,6 +2119,8 @@ export const alismaKisiKartiCevabi = z.object({ yazildi: z.literal(true) });
 export const terminalGecisGovdesi = z.object({
   isEmriId: KIMLIK, kural: z.enum(ISTEMCI_GECIS_KURALLARI), eylem: z.enum(['baslat', 'sayim', 'bitir']), gerekce: kuralGecisiGerekcesi,
   ayrinti: z.string().max(1000),
+  // 4695 D5: adıma gireni aşan sayım; hedef satırı Durdurur iken de gerekçeyle geçer.
+  girenAsimi: z.boolean().optional(),
 }).strict();
 export type TerminalGecisGovdesi = z.input<typeof terminalGecisGovdesi>;
 // Geçilen kurallar listesi (4271-1 "Alışma kipinde geçilenler"in genişi): bütün kipler, kural ve kişiyle; yeni kayıt önce gelir.

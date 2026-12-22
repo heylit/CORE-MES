@@ -91,7 +91,7 @@ export function hataliLotSecimi(h: unknown): HataliLotSecimi['lotlar'] | null {
 }
 
 export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk }: {
-  // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş adet (neden son seçilendir).
+  // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş adet ve not (neden son seçilendir).
   lotlar?: HataliLotSecimi['lotlar'] | null; ilk?: HataliGirdisi | undefined; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
 }) {
   const son = yerel.oku<string>('lastScrap');
@@ -99,7 +99,7 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
   const bos = hurdaNedeniYokIletisi(L);
   const [kod, kodYaz] = useState<string | null>(() => (L.some((r) => r.code === son) ? son : null));
   const [adetMetni, adetYaz] = useState(String(ilk?.adet ?? 1));
-  const [not, notYaz] = useState('');
+  const [not, notYaz] = useState(ilk?.aciklama ?? '');
   const [lotId, lotYaz] = useState<number | null>(null);
   // Neden listesi uzun: lot sorusu altında, ekran dışında kalıyordu.
   const lotSorusu = useRef<HTMLDivElement>(null);

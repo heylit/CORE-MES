@@ -276,6 +276,8 @@ export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAc
 // geri alınabilir. Yetki denetlemez.
 export const smartesFasonOnuDurumu = (db: Db, g: Parameters<typeof servis.smartesFasonOnuDurumu>[1]) => servis.smartesFasonOnuDurumu(db, g);
 export const smartesFasonOnuYaz = (db: Db, g: Parameters<typeof servis.smartesFasonOnuYaz>[1]) => servis.smartesFasonOnuYaz(db, g);
+// 4695 D5: emrin ilk adımına giren parça (net teslim alınan hammadde); uretim-emirleri çözücüsü, kablolama bağlar. Yalnız okur.
+export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<typeof servis.ilkAdimGireni> => servis.ilkAdimGireni(db, g);
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
 // 4620 D7a: kartsız sayımın lotu (tek aday kendiliğinden; operatörde birden çok aday 400); uretim-emirleri çözücüsü, kablolama bağlar.
 export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);

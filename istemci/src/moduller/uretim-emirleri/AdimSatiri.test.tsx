@@ -88,6 +88,17 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(within(await screen.findByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).queryByText('Bitmiş adımda gürültü')).toBeNull();
   });
 
+  it('4695 D5: girenden fazla sayılan adımda uyarı yazar, ötekilerde yoktur', async () => {
+    const asan = { ...ADIMLI, isEmirleri: ADIMLI.isEmirleri.map((i) => ({ ...i, girenAsimi: i.opNo === 30 ? { giren: 11, sayilan: 13 } : null })) };
+    sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: asan }) });
+    ac(ekran, '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    // Adımın yanında ve Bekleyen sütununda; öteki satırlarda yok.
+    const uyarilar = await within(tablo).findAllByText('Giren 11, sayılan 13');
+    expect(uyarilar).toHaveLength(2);
+    expect(new Set(uyarilar.map((u) => u.closest('tr')?.dataset['satir']))).toEqual(new Set(['30']));
+  }, 30000);
+
   it('1787c ve K21 a: karar bekleyen sayım ve eksik alt parça adımın yanında; fason adım yeriyle', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');

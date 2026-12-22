@@ -138,7 +138,8 @@ const ISTEMCI_AYARI = {
 } as const satisfies Record<TerminalGecisGovdesi['kural'], TerminalEtkiAyari>;
 export const GEREKCE_ISTENMIYOR = 'Bu kural artık gerekçe istemiyor; terminal yenileniyor.';
 export async function terminalGecisYaz(db: Db, kisiId: number, emirId: number, g: TerminalGecisGovdesi): Promise<{ yazildi: true }> {
-  if (etkiDegeri(await sistemAyariOku(db, ISTEMCI_AYARI[g.kural])) !== 'sor') throw cakisma(GEREKCE_ISTENMIYOR);
+  const etki = etkiDegeri(await sistemAyariOku(db, ISTEMCI_AYARI[g.kural]));
+  if (etki !== 'sor' && !(etki === 'durdur' && g.kural === 'hedef-asimi' && g.girenAsimi === true)) throw cakisma(GEREKCE_ISTENMIYOR);
   if ((await emirBul(db, emirId)) === null) throw bulunamadi(EMIR_YOK);
   if ((await isEmriBul(db, g.isEmriId))?.uretimEmriId !== emirId) throw bulunamadi(IS_EMRI_YOK);
   await kuralGecisiEkle(db, {

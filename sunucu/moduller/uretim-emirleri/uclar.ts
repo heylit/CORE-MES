@@ -1,7 +1,7 @@
 import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import {
-  ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
+  ADIMLI_OKUMA_ISLEMLERI, adimCevabi, bitisiGeriAlCevabi, girenSiniriCevabi, bekletGovdesi, adimNotuGovdesi, talimatAtlamaGovdesi, talimatAtlamaCevabi, adimParametresi, adimTamamlaGovdesi, emirAyrintiCevabi, emirCevabi,
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, adimAdaylariGovdesi, isEmriDuzenleGovdesi, emirDuzenleGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, fasonFirmalariSorgusu, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, kismiFasonGovdesi, kismiFasonCevabi, fasonGidisDuzeltCevabi, fasonGidisDuzeltGovdesi, fasonGidisDuzeltParametresi, siradakiFasonCevabi,
@@ -1355,6 +1355,15 @@ const adimKomutUclari = [
     parametre: isEmriParametresi,
     cevap: bitisiGeriAlCevabi,
     isle: ({ db, kullanici, parametre }) => bitisiGeriAl(db, kullanici.id, parametre.id, parametre.isEmriId),
+  }),
+  // 4695 D5: adıma giren ve sayılan; terminal aşan sayımı bununla sorar.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/giren-siniri',
+    yetki: KATILIM_OKUMA,
+    parametre: isEmriParametresi,
+    cevap: girenSiniriCevabi,
+    isle: ({ db, parametre }) => isEmri.adimGirenSiniri(db, parametre.id, parametre.isEmriId),
   }),
   uc({
     yontem: 'POST',
