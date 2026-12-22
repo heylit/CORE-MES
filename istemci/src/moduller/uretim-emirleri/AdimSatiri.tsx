@@ -8,7 +8,7 @@ import { STATU, adimDurumuUcu } from './adim-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from './gorunum.ts';
 import { useSmartesRozetleri, type SmartesAdimBilgisi, type SmartesEmirBilgisi } from './SmartesRozeti.tsx';
-import { YerPenceresi, degisimEngeli, fasonMu } from './UretimYerleri.tsx';
+import { YerPenceresi, degisimEngeli, fasonMu, kismiFasonBilgisi } from './UretimYerleri.tsx';
 
 // Emrin adım verisinin tek okuyucusu (3039, 3581): adım tablosu, emir sayfasının özet kutusu ve başlık rozeti aynı sorguları paylaşır.
 // Statüyü sunucu türetir (Adım Durumu); satırın sağındaki bilgi artık tabloda durur, burada yalnız satıra özel menü, iç/fason penceresi
@@ -71,7 +71,7 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
     return { ad: g.ad, ton: g.ton, kisi: a.elle?.kisiAdi ?? null };
   };
   const pencere = secili && adimli.data
-    ? <YerPenceresi emirId={emirId} surum={adimli.data.emir.surum} adim={secili} kapat={() => { seciliYaz(null); }} />
+    ? <YerPenceresi emirId={emirId} surum={adimli.data.emir.surum} adim={secili} kapat={() => { seciliYaz(null); }} kismi={kismiFasonBilgisi(adimli.data.emir, secili)} />
     : null;
   return {
     satir, statu, pencere, smartes: { gorunur: adimliOkur, bilgi: smartesEmri, hata: smartes.hata }, durumOkur, adimliOkur,

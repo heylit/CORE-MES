@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AdimliEmirCevabi, IsEmri, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, AdimliEmirCevabi, IsEmri, KismiFasonCevabi, KismiFasonGovdesi, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { FASON_TURU_ADLARI, donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts';
 import type { KmFasonGkkOzetiCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -148,18 +149,35 @@ function Adimlar({ emirId, yazar, izleme }: { emirId: number; yazar: boolean; iz
           ))}
           <Tablo etiket="Operasyon adımları" sutunlar={sutunlar} satirlar={d.data.emir.isEmirleri} satirAnahtari={(a) => a.id} bosMesaj="Adım yok" />
           {yazar && <p className="tc-emir-not">Değişiklik yalnız bu emri etkiler; rota aynı kalır. Başlamış adım değiştirilemez.</p>}
-          {secili && <YerPenceresi emirId={emirId} surum={d.data.emir.surum} adim={secili} kapat={() => seciliYaz(null)} />}
+          {secili && <YerPenceresi emirId={emirId} surum={d.data.emir.surum} adim={secili} kapat={() => seciliYaz(null)} kismi={kismiFasonBilgisi(d.data.emir, secili)} />}
         </>
       )}
     </section>
   );
 }
 
-export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; surum: number; adim: IsEmri; kapat: () => void }) {
+// 4669: iç adımın bir kısmı fasona: emrin adedi ve adımdan sonraki adım (kol orada ana emre katılır); son adımda yoktur.
+export function kismiFasonBilgisi(emir: Pick<AdimliEmirAyrintisi, 'adet' | 'isEmirleri'>, adim: Pick<IsEmri, 'sira'>): { adet: number; katilimOpNo: number } | null {
+  const sonraki = emir.isEmirleri.filter((i) => i.sira > adim.sira).sort((a, b) => a.sira - b.sira)[0];
+  return sonraki === undefined ? null : { adet: emir.adet, katilimOpNo: sonraki.opNo };
+}
+// Sunucu kuralı: bölme ve fason birlikte ya da plan canlıya alma.
+export const kismiFasonYetkisi = (islemler: readonly string[]): boolean =>
+  islemler.includes('plan.canliya-al') || (islemler.includes('uretim-emirleri.bol-birlestir') && islemler.includes('uretim-emirleri.fason'));
+
+export function YerPenceresi({ emirId, surum, adim, kapat, kismi = null }: {
+  emirId: number; surum: number; adim: IsEmri; kapat: () => void; kismi?: { adet: number; katilimOpNo: number } | null;
+}) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const fasonda = fasonMu(adim);
   const [yer, yerYaz] = useState<UretimYeri>(fasonda ? 'fason' : 'ic');
+  const kismiYetkili = !fasonda && kismiFasonYetkisi((useOturum().data?.islemler ?? []) as readonly string[]);
+  const kismiAcik = kismiYetkili && kismi !== null;
+  const [ne, neYaz] = useState<'tamami' | 'kismi'>('tamami');
+  const [kismiAdet, kismiAdetYaz] = useState('');
+  const kAdet = Number(kismiAdet);
+  const bolunur = kismiAcik && yer === 'fason' && ne === 'kismi';
   // 4668: aramada işaretsiz tedarikçi de seçilir; "Fason olarak işaretle ve kullan" onayıyla firma aynı işlemde işaretlenir.
   const [firma, firmaYaz] = useState<FasonFirmaSecimi | null>(adim.kaynak?.tur === 'fason' ? { id: String(adim.kaynak.id), ad: '', fason: true, isaretle: false } : null);
   const [termin, terminYaz] = useState(adim.terminGun === null ? '' : String(adim.terminGun));
@@ -168,16 +186,26 @@ export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; s
   // Termin isteğe bağlı: boşsa plan süreyi geçmiş teslimattan ya da varsayılandan alır.
   const terminli = termin.trim() !== '';
   const firmaTamam = firma !== null && (firma.fason || firma.isaretle);
-  const gecerli = yer === 'ic' || (firmaTamam && (!terminli || (Number.isInteger(gun) && gun >= 1 && gun <= 365)));
+  const adetTamam = !bolunur || (Number.isInteger(kAdet) && kAdet >= 1 && kismi !== null && kAdet < kismi.adet);
+  // Kısmi fasonun yeniden gönderimi aynı kimlikle gider: ağ kopunca ikinci kol açılmaz.
+  const [kimlik] = useState(yeniIstekKimligi);
+  const gecerli = yer === 'ic' || (firmaTamam && adetTamam && (!terminli || (Number.isInteger(gun) && gun >= 1 && gun <= 365)));
   const yaz = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      if (bolunur) {
+        const g: KismiFasonGovdesi = { adet: kAdet, firmaId: Number(firma!.id), terminGun: terminli ? gun : null, surum, ...(firma!.fason ? {} : { fasonIsaretle: true }) };
+        await tekrarKorumaliGonder((d) => api.post<KismiFasonCevabi>(`/adimli-emirler/${emirId}/is-emirleri/${adim.id}/kismi-fason`, g, d), { istekKimligi: kimlik });
+        return;
+      }
       const govde: UretimYeriGovdesi = yer === 'ic'
         ? { opNo: adim.opNo, yer, firmaId: null, terminGun: null, surum }
         : { opNo: adim.opNo, yer, firmaId: Number(firma!.id), terminGun: terminli ? gun : null, surum, ...(firma!.fason ? {} : { fasonIsaretle: true }) };
-      return api.post<AdimliEmirCevabi>(`/adimli-emirler/${emirId}/uretim-yeri`, govde);
+      await api.post<AdimliEmirCevabi>(`/adimli-emirler/${emirId}/uretim-yeri`, govde);
     },
     onSuccess: async () => {
-      bildir('tamam', `OP ${adim.opNo} ${yer === 'ic' ? 'iç üretime' : 'fasona'} alındı.`);
+      bildir('tamam', bolunur
+        ? `OP ${adim.opNo}: ${String(kAdet)} adet kol olarak fasona ayrıldı; OP ${String(kismi!.katilimOpNo)} adımında ana emre katılır.`
+        : `OP ${adim.opNo} ${yer === 'ic' ? 'iç üretime' : 'fasona'} alındı.`);
       kapat();
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
     },
@@ -198,6 +226,17 @@ export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; s
             {firmalar.isError && <p className="tc-emir-hata">{hataIletisi(firmalar.error, 'Fason firmalar okunamadı.')}</p>}
             {firmalar.data && firmalar.data.firmalar.length === 0 && (
               <p className="tc-emir-not">Fason işaretli firma yok. Tedarikçiyi aramada bulup "Fason olarak işaretle ve kullan" ile seçin.</p>
+            )}
+            {kismiAcik && (
+              <Secim etiket="Ne kadarı" value={ne} onChange={(o) => neYaz(o.target.value === 'kismi' ? 'kismi' : 'tamami')}
+                secenekler={[{ deger: 'tamami', baslik: 'Tamamı fasonda' }, { deger: 'kismi', baslik: 'Bir kısmı fasonda' }]} />
+            )}
+            {bolunur && (
+              <Girdi etiket="Fasona gidecek adet" inputMode="numeric" value={kismiAdet} onChange={(o) => kismiAdetYaz(o.target.value)}
+                ipucu={`Emir ${String(kismi!.adet)} adet. Fasona giden kısım kol emri olarak ayrılır, OP ${String(kismi!.katilimOpNo)} adımında ana emre katılır; kalanı içeride yapılır.`} />
+            )}
+            {kismiYetkili && kismi === null && (
+              <p className="tc-emir-not">Son adımın bir kısmı fasona ayrılamaz. Emri Böl ile partilere ayırın, sonra partinin adımını fasona alın.</p>
             )}
             <FasonFirmaSecici etiket="Fason firma" gorunurEtiket secim={firma} sec={firmaYaz} />
             <Girdi etiket="Termin (gün)" inputMode="numeric" value={termin} onChange={(o) => terminYaz(o.target.value)}
