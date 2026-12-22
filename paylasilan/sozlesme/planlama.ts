@@ -212,11 +212,13 @@ export const satinAlmaEkiCevabi = z.object({
     satir: z.number().int().optional(), tedarikci: z.string().nullable().optional(),
   })).nullable(),
   tedarikTerminleri: z.array(z.object({ kod: kimlikMetni, termin: tarihSemasi.nullable(), surum: z.number().int(), aciklama: z.string() })).nullable(),
-  // 1280 a, 1329: ham malzemenin fiyatı Satın Alma'dandır; plan kendi kg listesini tutmaz. `alisFiyati` teslim edilmiş siparişlerin TL ağırlıklı
+  // 1280 a, 1329, 4675: ham malzemenin fiyatı Finans'tan, yoksa Satın Alma'dandır; plan kendi kg listesini tutmaz. `alisFiyati` teslim edilmiş siparişlerin TL ağırlıklı
   // ortalama birim fiyatı (malzemenin biriminde), `kg` Satın Alma'da geçerli son kg fiyatı ve tarihi (yalnız başvuru; alış yoksa tahmini birim
   // fiyat olur). Hesaplanamayan null. Yalnız maliyeti görene (finans.maliyet-oku) dolar, göremeyene null; alan eski sürümde yoktu.
   malzemeFiyatlari: z.array(z.object({
     kod: kimlikMetni,
+    // 4675: Finans'ta girilen birim maliyet (TL); varsa alış ortalamasının ve kg fiyatının yerine geçer. Alan eski sürümde yoktu.
+    finansFiyati: z.number().nonnegative().nullable().optional(),
     alisFiyati: z.number().nonnegative().nullable(),
     teslimSayisi: z.number().int().nonnegative(),
     kg: z.object({

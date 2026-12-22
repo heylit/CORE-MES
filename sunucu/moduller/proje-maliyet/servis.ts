@@ -14,7 +14,7 @@ import type { BirimMaliyeti } from '../finans/disari.ts';
 import { canliSira, karRiskiOraniGun } from '../plan/disari.ts';
 import { projeGetir } from '../projeler/disari.ts';
 import { malzemeMaliyetBilgileri, malzemeOzetleri } from '../malzemeler/disari.ts';
-import { isEmriFasonTutarlari, malzemeKgFiyatlari, siparisBirimFiyatlari, stokBirimiBasinaKg } from '../satin-alma/disari.ts';
+import { isEmriFasonTutarlari, malzemeBirimFiyatlari, siparisBirimFiyatlari, stokBirimiBasinaKg } from '../satin-alma/disari.ts';
 import { emirSarfSonAlisTutarlari } from '../stok/disari.ts';
 import { siparisAyrintisi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { bitenIsEmirleri, emirlerinIsEmriIdleri, emirlerinMalzemeIhtiyaci, emirlerinProjeleri, isEmriPlanBilgileri, isEmriSureleri, projeninIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
@@ -97,7 +97,7 @@ async function maliyetKayitlari(
 type ProjeIsi = Awaited<ReturnType<typeof projeninIsEmirleri>>[number];
 
 // PM-25, PM-27: üretim emri başına malzeme kaydı (iş emrine bağlı değil; bitince üretim emriyle dondurulur, 4116). Plan reçeteden (emrin brüt ihtiyacı), gerçek stoktan
-// emre verilen net sarftan; plan kg fiyatından, gerçek bağlı siparişin fiyatından teslimine kadar (PM-51, PM-53), fazlası çıkış anındaki son alıştan (PM-52), eksi talaş. Bileşen projedeki başka emrin ürünüyse iç yarımamuldür;
+// emre verilen net sarftan; plan malzemenin geçerli birim fiyatından (4675), gerçek bağlı siparişin fiyatından teslimine kadar (PM-51, PM-53), fazlası çıkış anındaki son alıştan (PM-52), eksi talaş. Bileşen projedeki başka emrin ürünüyse iç yarımamuldür;
 // maliyeti kendi emrinde olduğu için burada sayılmaz. Gerçek talaşın parça adedi PM-31.
 // 3384-c a: fiyatı bilinmeyen bileşen `fiyatsiz`a malzeme başına brüt miktarla yazılır (plan bileşeni varsa onun miktarı, yoksa gerçek sarf).
 async function malzemeKayitlari(
@@ -153,7 +153,7 @@ async function malzemeKayitlari(
   return sonuc;
 }
 
-// Emirlerin malzeme fiyatlaması için ortak okuma: brüt ihtiyaç, emrin ürünü, bileşenlerin kg fiyatı ve ağırlığı. Bileşen, verilen emirlerden
+// Emirlerin malzeme fiyatlaması için ortak okuma: brüt ihtiyaç, emrin ürünü, bileşenlerin birim fiyatı (4675: Finans, yoksa kg fiyatı) ve ağırlığı. Bileşen, verilen emirlerden
 // birinin ürünüyse iç yarımamuldür ve sayılmaz (maliyeti kendi emrindedir).
 async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: readonly number[] = []) {
   const ihtiyaclar = await emirlerinMalzemeIhtiyaci(db, [...emirIdleri]);
@@ -165,7 +165,7 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
   const icUrunler = new Set([...urunler.values()].flatMap((u) => (u?.malzemeNo == null ? [] : [u.malzemeNo])));
   const nolar = [...new Set([...icUrunler, ...[...ihtiyaclar.values()].flatMap((l) => (l ?? []).map((b) => b.malzemeNo)), ...ekNolar])];
   const bilgiler = await malzemeMaliyetBilgileri(db, nolar);
-  const fiyatlar = await malzemeKgFiyatlari(db, nolar);
+  const fiyatlar = await malzemeBirimFiyatlari(db, nolar);
   const sayi = (m: string | null | undefined): number | null => (m === null || m === undefined ? null : Number(m));
   const bilesenler = (satirlar: readonly { malzemeNo: number; miktar: number }[]): MalzemeBileseni[] =>
     satirlar.filter((b) => !icUrunler.has(b.malzemeNo)).map((b) => {
@@ -173,7 +173,7 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
       const fiyat = fiyatlar.get(b.malzemeNo);
       return {
         malzemeNo: b.malzemeNo, brut: b.miktar, tryBirimFiyati: sayi(fiyat?.tryBirimFiyati), hammadde: (bilgi?.kaliteKodu ?? null) !== null,
-        kgBasina: stokBirimiBasinaKg(bilgi?.stokBirimi ?? null, bilgi?.birimKg ?? null), tryTalasKgFiyati: sayi(fiyat?.tryTalasKgFiyati),
+        kgBasina: stokBirimiBasinaKg(bilgi?.stokBirimi ?? null, bilgi?.birimKg ?? null), tryTalasKgFiyati: sayi(fiyat?.kg?.tryTalasKgFiyati),
       };
     });
   const netKg = (emirId: number): number | null => {
@@ -187,7 +187,7 @@ async function malzemeHazirla(db: Db, emirIdleri: readonly number[], ekNolar: re
   return { urunler, bilesenler, netKg, planBilesenleri };
 }
 
-// Plan motoru (227 a) emrin planlanan malzeme maliyetini kâr katkısından düşer: PM-25 kuralıyla, bugünün kg fiyatıyla, TRY. Fiyatı eksik
+// Plan motoru (227 a) emrin planlanan malzeme maliyetini kâr katkısından düşer: PM-25 kuralıyla, bugünün birim fiyatıyla, TRY. Fiyatı eksik
 // bileşen ya da ihtiyacı okunamayan emir null; bulunmayan emir haritada yoktur. Verilen emirlerden birinin ürünü olan bileşen sayılmaz.
 // Yetki denetlemez.
 export async function uretimEmriMalzemeMaliyetleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, number | null>> {

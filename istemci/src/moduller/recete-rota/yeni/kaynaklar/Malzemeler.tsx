@@ -17,7 +17,7 @@ import { SahibindeDuzenle } from './parcalar.tsx';
 type Malzeme = NonNullable<RrDurumu['items']>[number];
 
 export const MALZEMELER_ACIKLAMASI = 'Kalemler Malzeme Kataloğu kartlarından okunur; kod, ad, birim ve kategori orada değişir. Stok miktarı salt '
-  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
+  + 'okunurdur. Birim maliyet Finans > Malzeme maliyetleri\'nde yazılır, yazılmamışsa Satın Alma kg fiyatından gelir: rotası olan yarı mamul ve mamullerin malzeme maliyeti adımlara giren malzemelerden toplanır.';
 
 export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
   const { durum } = veri;
@@ -50,7 +50,7 @@ export function Malzemeler({ veri, yetki, git }: EkranOzellikleri) {
       </div>
       {durum.maliyet !== null && (
         <p className="tc-rr2-not">
-          Birim maliyet Finans &gt; Malzeme maliyetleri&apos;nde yazılır.{finansAcar && <> <SahibindeDuzenle sahip="maliyet" /></>}
+          Birim maliyet Finans &gt; Malzeme maliyetleri&apos;nde yazılır; yazılmamışsa Satın Alma kg fiyatı kullanılır.{finansAcar && <> <SahibindeDuzenle sahip="maliyet" /></>}
         </p>
       )}
       <div className="tc-rr2-cipler" role="group" aria-label="Tür">
@@ -118,7 +118,8 @@ function KartTablosu({ baslik, kartlar, durum, yetki, semadaAc }: {
     if (maliyet === null) return <span title="Birim maliyetleri görme yetkin yok">{YOK}</span>;
     // Finans > Malzeme maliyetleri ile aynı yazım (karar 2464: ₺, en çok dört ondalık).
     if (!k) return 'Girilmedi';
-    return `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
+    const tutar = `${Number(k.birimMaliyet).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${k.paraBirimi === 'TRY' ? '₺' : k.paraBirimi}`;
+    return k.kaynak === 'satin-alma' ? <>{tutar} <small>Satın Alma kg fiyatından</small></> : tutar;
   };
 
   if (kartlar.length === 0) return <DurumKutusu durum="bos" mesaj="Bu süzgeçle kart yok." />;

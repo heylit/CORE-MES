@@ -444,7 +444,7 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await vt().tx((db) => uretimEmriMalzemeMaliyetleri(db, []))).size, 0);
   });
 
-  test('2891-1: metre stoklu hammaddede kg fiyatından birim fiyat yok, emrin malzeme maliyeti bilinmez (null); adet stoklu kartta kg fiyatı x parça ağırlığı', async () => {
+  test('2891-1, 4675: metre stoklu hammaddede kg fiyatından birim fiyat yok, emrin malzeme maliyeti bilinmez (null); adet stoklu kartta kg fiyatı x parça ağırlığı', async () => {
     // Kart fikstürü (mamulAc gibi doğrudan): hammadde, kalite + form, stok birimi ve parça ağırlığı.
     const kart = async (birim: string): Promise<number> => {
       const kimlik = `pm-dnm-${(sayac += 1)}`;
@@ -456,15 +456,29 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
       ))!.no;
     };
     await ortam!.sahip.sorgu("INSERT INTO satin_alma_kg_fiyati (kalite_kodu, form, kg_fiyati, para_birimi, gecerlilik, kisi_id) VALUES ('DENEME-PMO', 'cubuk', 50, 'TRY', current_date, $1)", [yoneticiId]);
-    const emirMaliyeti = async (malzemeNo: number): Promise<number | null | undefined> => {
+    const emirMaliyeti = async (malzemeNo: number, urunNetKg: number | null = null): Promise<number | null | undefined> => {
       const { isEmriId } = await isEmriAc(null, { adet: 1 });
-      const emir = (await vt().tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+      const { id: emir, urun } = (await vt().tek<{ id: number; urun: number }>(
+        'SELECT e.id, e.malzeme_no AS urun FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = $1', [isEmriId]))!;
+      if (urunNetKg !== null) await ortam!.sahip.sorgu('UPDATE malzeme_katalog_karti SET net_agirlik_kg = $2 WHERE no = $1', [urun, urunNetKg]);
       await ortam!.sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 2, 0)', [isEmriId, malzemeNo]);
       return (await vt().tx((db) => uretimEmriMalzemeMaliyetleri(db, [emir]))).get(emir);
     };
     // Tek adetlik emir, 2 birim bileşen: 2 x (50 TL/kg x 2 kg) = 200; ürünün net ağırlığı yok, talaş düşülmez.
-    assert.equal(await emirMaliyeti(await kart('adet')), 200);
-    assert.equal(await emirMaliyeti(await kart('m')), null);
+    const adetli = await kart('adet');
+    const metreli = await kart('m');
+    assert.equal(await emirMaliyeti(adetli), 200);
+    assert.equal(await emirMaliyeti(metreli), null);
+    // 4675: Finans'ta girilen birim maliyet kg fiyatının yerine geçer; kg fiyatından birim fiyatı çıkmayan kartın da fiyatı olur.
+    for (const [no, tutar] of [[adetli, '30'], [metreli, '7.5']] as const) {
+      await ortam!.sahip.sorgu('INSERT INTO finans_malzeme_maliyet (malzeme_no, birim_maliyet, guncelleyen_id) VALUES ($1, $2, $3)', [no, tutar, yoneticiId]);
+    }
+    assert.equal(await emirMaliyeti(adetli), 60);
+    assert.equal(await emirMaliyeti(metreli), 15);
+    // Talaş değeri iki fiyat kaynağında da kg talaş fiyatından: kütük 4 kg, net 1 kg, 3 kg x 10 = 30 düşülür.
+    await ortam!.sahip.sorgu("INSERT INTO satin_alma_kg_fiyati (kalite_kodu, form, kg_fiyati, talas_kg_fiyati, para_birimi, gecerlilik, kisi_id) VALUES ('DENEME-PMO', 'cubuk', 50, 10, 'TRY', current_date, $1)", [yoneticiId]);
+    assert.equal(await emirMaliyeti(await kart('adet'), 1), 170);
+    assert.equal(await emirMaliyeti(adetli, 1), 30);
   });
 
   test('2891-1 (Test N1): gerçekleşen malzemede metre stoklu hammaddenin talaşı bilinmez ve bildirilir; adet stoklu kartta talaş hesaplanır', async () => {

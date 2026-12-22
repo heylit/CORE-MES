@@ -42,7 +42,7 @@ export { tedarikIhtiyaclariniYaz, tedarikTerminleri } from './servis.ts';
 export { planIhtiyaclariniYaz } from './servis.ts';
 export type { TedarikTermini } from '#paylasilan/sozlesme/satin-alma.ts';
 // SAT-77: malzemenin uygulanan kg fiyatı ve stok biriminin birim fiyatı (TRY karşılığıyla); fiyatı ya da birim ağırlığı olmayan değer null. Yetki denetlemez.
-export { degerlemeKgFiyatlari, malKabulFiyatlari, malzemeKgFiyatlari, type DegerlemeKgFiyati } from './servis.ts';
+export { degerlemeKgFiyatlari, malKabulFiyatlari, malzemeBirimFiyatlari, malzemeKgFiyatlari, type DegerlemeKgFiyati } from './servis.ts';
 export type { MalzemeKgFiyati } from './servis.ts';
 // 2891-1: stok biriminin bir birimi kaç kg (kg 1; uzunluk ve alan stoklu kartta null; öteki birimde parça ağırlığı). Saf.
 export { stokBirimiBasinaKg } from './kurallar.ts';
