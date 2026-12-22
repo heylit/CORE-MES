@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { topluGirisHatasi, topluGirisSayilari } from '../../../../arkon/web/src/data/toplu-giris.ts';
+import { topluGirisBuyukMu, topluGirisHatasi, topluGirisSayilari } from '../../../../arkon/web/src/data/toplu-giris.ts';
 
 // Kart #1046: operatör bir seferde N sağlam ve N hurda girer; olağan sayım olarak yazılır.
 describe('Arkon terminali toplu giriş', () => {
@@ -24,5 +24,23 @@ describe('Arkon terminali toplu giriş', () => {
     expect(topluGirisSayilari(' 7 ', '3')).toEqual({ saglam: 7, hurda: 3 });
     expect(Number.isInteger(topluGirisSayilari('1,5', '0').saglam)).toBe(false);
     expect(Number.isInteger(topluGirisSayilari('a', '0').saglam)).toBe(false);
+  });
+
+  it('4675: büyük giriş yalnız hedefi 20 adetten ve yüzde 10undan çok aşan girişte', () => {
+    const buyuk = (giris: number, hedef: number, sayilan = 0) => topluGirisBuyukMu({ saglam: giris, hurda: 0 }, { hedef, sayilan });
+    expect(buyuk(5000, 20)).toBe(true);
+    expect(buyuk(40, 20)).toBe(false);
+    expect(buyuk(41, 20)).toBe(true);
+    expect(buyuk(1100, 1000)).toBe(false);
+    expect(buyuk(1101, 1000)).toBe(true);
+    // Hatalı adet de sayılır.
+    expect(topluGirisBuyukMu({ saglam: 0, hurda: 500 }, { hedef: 20, sayilan: 0 })).toBe(true);
+    // Hedef önceden aşılmışsa olağan küçük giriş sorulmaz.
+    expect(buyuk(5, 20, 300)).toBe(false);
+    expect(buyuk(21, 20, 300)).toBe(true);
+    // Hedefsiz iş: sayaca göre.
+    expect(buyuk(20, 0)).toBe(false);
+    expect(buyuk(21, 0)).toBe(true);
+    expect(buyuk(50, 0, 1000)).toBe(false);
   });
 });

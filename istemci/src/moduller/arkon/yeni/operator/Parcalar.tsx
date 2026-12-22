@@ -503,9 +503,11 @@ export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }
 const TOPLU_EN_COK_HANE = 6;
 /* ── toplu giriş: sağlam ve hurda adedi bir seferde; hurda varsa nedeni seçilir; ekranda hep açıktır ── */
 // 1044 a: TMI işinde ikinci alan "Hatalı"dır (parça kaliteye ayrılır, hurdayı kalite yazar); öteki işte "Hurda".
-export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda' }: {
+export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda', uyari }: {
   kalan: number | null; kapali: boolean; kaydet: (g: { saglam: number; hurda: number; neden: string | null }) => boolean; nedenler: readonly ScrapReason[];
   hurdaEtiketi?: 'Hurda' | 'Hatalı';
+  // Metin dönerse ilk Kaydet yalnız uyarıyı gösterir; aynı sayılarla ikinci Kaydet yazar (sayaç düzeltme penceresi gibi).
+  uyari?: (g: { saglam: number; hurda: number }) => string | null;
 }) {
   const [sg, sgYaz] = useState('');
   const [hr, hrYaz] = useState('');
@@ -523,7 +525,16 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const hurdali = n.hurda > 0;
   // Dar ekranda neden listesi kaydırma alanının altında kalmasın.
   useEffect(() => { if (hurdali) nedenRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [hurdali]);
-  const kaydi = () => { if (hata || kapali) return; if (!kaydet(g)) return; if (g.neden) yerel.yaz('lastScrap', g.neden); sgYaz(''); hrYaz(''); };
+  const girilen = `${String(n.saglam)}/${String(n.hurda)}`;
+  const [sorulan, sorulanYaz] = useState<string | null>(null);
+  const soru = sorulan === girilen && !hata ? uyari?.(n) ?? null : null;
+  const kaydi = () => {
+    if (hata || kapali) return;
+    if (sorulan !== girilen && (uyari?.(n) ?? null) !== null) { sorulanYaz(girilen); return; }
+    if (!kaydet(g)) return; 
+    if (g.neden) yerel.yaz('lastScrap', g.neden);
+    sgYaz(''); hrYaz(''); sorulanYaz(null);
+  };
   const alan = (l: string, v: string, yaz: (s: string) => void, tur: 'iyi' | 'hurda') => (
     <label className="tc-ay1-toplu-alan" data-tur={tur}>
       <span className="tc-ay1-ust-yazi">{l}</span>
@@ -559,8 +570,9 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
         </div>
       ) : null}
       {hata && !bos ? <small className="tc-ay1-hata">{hata}</small> : null}
+      {soru === null ? null : <p role="alert" className="tc-ay1-plan-farki"><Simge ad="alert" />{soru}</p>}
       {/* 4637 D5 Arayüz: Kaydet tuş takımının (ve nedenin) altında tam genişlik; başparmak sırayla iner. */}
-      <div className="tc-ay1-toplu-kaydet"><Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>Kaydet</Dugme></div>
+      <div className="tc-ay1-toplu-kaydet"><Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>{soru === null ? 'Kaydet' : 'Doğru, kaydet'}</Dugme></div>
     </div>
   );
 }

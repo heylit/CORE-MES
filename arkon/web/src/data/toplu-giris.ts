@@ -15,3 +15,13 @@ export function topluGirisHatasi(g: TopluGiris, kalanSaglam: number): string | n
   if (g.saglam > Math.max(0, kalanSaglam)) return `Sağlam adet kalan ${Math.max(0, kalanSaglam)} adedi aşamaz.`;
   return null;
 }
+
+// Yanlış yazılmış adet (20 yerine 5000) kayda sessizce girmesin: hedefi eşikten çok aşan girişte ekran bir kez sorar. Sayım engellenmez.
+// Hedef daha önce aşılmışsa aşan bölümün yalnız bu girişten geleni sayılır; hedefsiz işte ölçü şimdiki sayaçtır.
+export const BUYUK_GIRIS_ADEDI = 20;
+export const BUYUK_GIRIS_ORANI = 0.1;
+export function topluGirisBuyukMu(g: Pick<TopluGiris, 'saglam' | 'hurda'>, is: { hedef: number; sayilan: number }): boolean {
+  const giris = g.saglam + g.hurda;
+  if (is.hedef <= 0) return giris > Math.max(BUYUK_GIRIS_ADEDI, is.sayilan * BUYUK_GIRIS_ORANI);
+  return Math.min(giris, is.sayilan + giris - is.hedef) > Math.max(BUYUK_GIRIS_ADEDI, is.hedef * BUYUK_GIRIS_ORANI);
+}

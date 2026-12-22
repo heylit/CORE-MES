@@ -38,6 +38,7 @@ import {
 import type { AdimPaylariCevabi, HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
+import { topluGirisBuyukMu } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -80,7 +81,7 @@ import {
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
-  isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
+  acilisIsSirasi, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimGorevi, bildirimSatiriVarMi, numuneBildirimi, pencereBildirimleri,
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
@@ -238,6 +239,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return { ...x, hazirlik: h === null ? undefined : { x: h.x, y: h.y } };
   }), [islerHam, ohz.hali]);
   const [ai, aiYaz] = useState(0);
+  // Liste ilk dolduğunda ekrandaki iş çizimden önce seçilir: kuyruğun ilk işi bir an bile etkin iş olmaz, onun adına kayıt yazılmaz.
+  const [ilkIsSecildi, ilkIsSecildiYaz] = useState(pv);
+  if (!ilkIsSecildi && islerHam.length > 0) {
+    ilkIsSecildiYaz(true);
+    const son = yerel.oku<{ no?: string; anahtar?: string }>(`lastState:${MACHINE}`);
+    aiYaz(acilisIsSirasi(islerHam, siraAnahtari, son?.anahtar ?? son?.no ?? null, cihazMakinesi));
+  }
   const aiRef = useRef(0);
   aiRef.current = ai;
   const o: Is = isler[ai] || isler[0] || bosIs(ist);
@@ -1878,6 +1886,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   );
   const toplu = eylemVar('toplu') ? (
     <TopluGiris key={siraAnahtari(o)} kalan={hedefKipi === 'gec' ? null : o.target - o.good} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}
+      uyari={(g) => (topluGirisBuyukMu(g, { hedef: o.target, sayilan: o.good + o.scrap }) ? `Büyük giriş: ${sayi(g.saglam + g.hurda)} adet${o.target > 0 ? `, işin hedefi ${sayi(o.target)}` : ''}. Doğruysa yeniden kaydedin.` : null)}
       kaydet={(g) => { const tamam = topluKaydet(g); if (tamam) ovYaz(null); return tamam; }} />
   ) : null;
   const kaliteGorunumu = kaliteIstasyonu && !pv ? (
