@@ -14,16 +14,16 @@ import * as sorgular from './sorgular.ts';
 // basılır. GET hiçbir şey yazmaz (Ortak Dosyalar'a yazım GKK ve karar komutlarındadır). Fiyat yoktur: girdi fiyatsız GKK cevabıdır.
 
 const LOGO = /^data:image\/(png|jpeg);base64,(.+)$/;
-async function logo(db: Db): Promise<BelgeLogosu | null> {
+export async function formLogosu(db: Db): Promise<BelgeLogosu | null> {
   const m = LOGO.exec((await kurumLogosuOku(db)).logo ?? '');
   return m ? { tur: m[1] === 'png' ? 'png' : 'jpg', veri: Buffer.from(m[2] ?? '', 'base64') } : null;
 }
 const metin = (v: unknown): string => (typeof v === 'string' ? v : '');
-async function bant(db: Db): Promise<FormBandi> {
+export async function formBandi(db: Db, form: 'gkk-formu' | 'hatali-formu'): Promise<FormBandi> {
   const oku = async (a: Parameters<typeof sistemAyariOku>[1]) => metin(await sistemAyariOku(db, a));
   return {
-    dokNo: await oku('kalite-merkezi.gkk-formu-dok-no'), revNo: await oku('kalite-merkezi.gkk-formu-rev-no'), revTarihi: await oku('kalite-merkezi.gkk-formu-rev-tarihi'),
-    gizlilik: await oku('kalite-merkezi.gkk-formu-gizlilik'), uyari: await oku('kalite-merkezi.gkk-formu-uyari'),
+    dokNo: await oku(`kalite-merkezi.${form}-dok-no`), revNo: await oku(`kalite-merkezi.${form}-rev-no`), revTarihi: await oku(`kalite-merkezi.${form}-rev-tarihi`),
+    gizlilik: await oku(`kalite-merkezi.${form}-gizlilik`), uyari: await oku(`kalite-merkezi.${form}-uyari`),
   };
 }
 
@@ -59,7 +59,7 @@ export const gkkFormuDosyaAdi = (k: { gkkNo: string | null; malKabulNo: string }
   bos || k.gkkNo === null ? `GKK-bos-${k.malKabulNo}.pdf` : `${k.gkkNo}.pdf`;
 
 export async function gkkFormuPdf(db: Db, c: KmGirisCevabi, bos: boolean): Promise<Buffer> {
-  const kagit = gkkFormuKagidi(await gkkFormuGirdisi(db, c, bos), await bant(db), await logo(db));
+  const kagit = gkkFormuKagidi(await gkkFormuGirdisi(db, c, bos), await formBandi(db, 'gkk-formu'), await formLogosu(db));
   return Buffer.from(await satinAlmaFormPdf(kagit, await formYaziTipleri()));
 }
 

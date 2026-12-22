@@ -227,6 +227,14 @@ export async function sablonKayitlari(db: Db): Promise<Record<string, unknown>[]
   return satirlar.map((r) => r.govde);
 }
 
+// Kayda bağlı fotoğraf ve belgelerin adı (4694: inceleme formunun PDF'inde sayılır), eklenme sırasıyla.
+export async function bagliBelgeAdlari(db: Db, koleksiyon: string, kimlik: string): Promise<string[]> {
+  const satirlar = await db.sorgu<{ ad: string }>(
+    `SELECT govde->>'ad' AS ad FROM kalite_merkezi_belge
+      WHERE koleksiyon = 'belge' AND govde->'bagli'->>'col' = $1 AND govde->'bagli'->>'id' = $2 AND btrim(govde->>'ad') <> '' ORDER BY govde->>'tarih', kimlik`, [koleksiyon, kimlik]);
+  return satirlar.map((r) => r.ad);
+}
+
 // Koleksiyonda bu numarayı taşıyan dolu kayıt var mı (ortak sayaç dolu numarayı atlar).
 export async function noVarMi(db: Db, koleksiyon: string, no: string): Promise<boolean> {
   const satir = await db.tek<{ var: boolean }>(

@@ -16,7 +16,7 @@ import { siradakiNo, yeniKimlik } from '../veri.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import {
-  CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, incelemeBos, incelemeGovdesi, kararEtkisi,
+  CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, incelemeBos, incelemeGovdesi, kararEtkisi,
   kararSecenekleri, makineMetni, olcumSatirlari, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
@@ -161,6 +161,12 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
           <b className={lotNo === null ? undefined : 'tc-km-gkk-mono'}>{lotNo ?? 'Lot numarası yok'}</b>
         </div>
         <div className="tc-km-gkk-kimlik">
+          <a
+            className="tc-dugme tc-dugme-ikincil tc-dugme-normal tc-km-gkk-etiket-dugme" href={hataliPdfAdresi(k.id)} target="_blank" rel="noopener"
+            title={acik ? 'Kaydedilmiş inceleme basılır; karar kutusu elle doldurulur' : undefined}
+          >
+            <Simge ad="file" />{acik ? 'Formu yazdır' : 'İnceleme formu (PDF)'}
+          </a>
           {sira !== null && sira.toplam > 1 && (
             <Dugme tur="ikincil" simge="chev-right" disabled={sira.sonraki === null} onClick={() => { if (sira.sonraki) ayril(sira.sonraki); }}>Sıradaki ({sira.no}/{sira.toplam})</Dugme>
           )}

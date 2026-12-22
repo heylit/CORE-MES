@@ -16,6 +16,8 @@ export const KOK_NEDEN_ADI: Record<HataliKokNedeni, string> = {
   takim: 'Takım', tezgah: 'Tezgah', program: 'Program', baglama: 'Bağlama', malzeme: 'Malzeme', operasyon: 'Operasyon hatası', olcum: 'Ölçüm hatası',
   belirlenemedi: 'Belirlenemedi',
 };
+export const hataliPdfAdresi = (id: number): string => `/api/kalite-merkezi/hatali/${String(id)}/pdf`;
+
 export const CIDDIYETLER: readonly Ciddiyet[] = ['Kritik', 'Majör', 'Minör'];
 const KARAR_SECENEKLERI: { deger: HataliKarari; baslik: string; alt: string; simge: SimgeAdi }[] = [
   { deger: 'rework', baslik: 'Rework', alt: 'Yeniden işlenir', simge: 'wrench' },
