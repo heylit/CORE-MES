@@ -180,6 +180,27 @@ export function makineSayimAnlariGetir(
   );
 }
 
+export interface IstasyonSayimAniSatiri {
+  istasyonId: number;
+  zaman: string;
+  tur: 'saglam' | 'hurda' | 'red';
+  hurdaNedeniId: number | null;
+  parcaAd: string;
+  adet: number;
+}
+
+// Sayımın girildiği istasyonda an an net adet: makinesiz istasyonun ve makineye bağlanamayan sayımın adedi de gelir.
+export function istasyonSayimAnlariGetir(db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string): Promise<IstasyonSayimAniSatiri[]> {
+  return db.sorgu<IstasyonSayimAniSatiri>(
+    `SELECT s.istasyon_id AS "istasyonId", ${ISO('s.zaman')} AS zaman, s.tur, s.hurda_nedeni_id AS "hurdaNedeniId", e.parca_ad AS "parcaAd", sum(s.adet)::int AS adet
+       FROM ${CANLI_SAYIM} s JOIN uretim_emri e ON e.id = s.emir_id
+      WHERE s.istasyon_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
+      GROUP BY s.istasyon_id, s.zaman, s.tur, s.hurda_nedeni_id, e.parca_ad
+      ORDER BY s.istasyon_id, s.zaman`,
+    [[...istasyonIdleri], baslangic, bitis],
+  );
+}
+
 export function sonGirisleriGetir(db: Db, kirilim: SayimKirilimi, idler: readonly number[]): Promise<{ id: number; zaman: string }[]> {
   const { kimlik, kaynak } = KIRILIM[kirilim];
   return db.sorgu(
