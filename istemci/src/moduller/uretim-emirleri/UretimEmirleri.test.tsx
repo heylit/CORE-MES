@@ -268,17 +268,20 @@ describe('EmirAyrintisi', () => {
     expect(rotasiz.queryByText(/^Rota \(/)).toBeNull();
   });
 
-  it('4702: Emir bilgileri müşteri termini ile emrin teslimini ayrı adla yazar; siparişsiz emirde müşteri termini çizgidir', async () => {
+  it('4702: Emir bilgileri planlanan bitişi, sipariş terminini ve emrin teslimini ayrı adla yazar; plan yoksa tarih türetilmez', async () => {
     const oku = async (ek: Partial<IzlemeEmri>) => {
       sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...BASLAMIS, ...ek } as Emir) });
       ac(ekran, '/uretim-emirleri/2');
       const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
-      const sonuc = ['Müşteri termini', 'Emrin teslimi'].map((ad) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent);
+      const sonuc = ['Planlanan bitiş', 'Sipariş termini', 'Emrin teslimi'].map((ad) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent);
       cleanup();
       return sonuc;
     };
-    expect(await oku({ termin: '2027-01-20', musteriTermini: '2027-02-10' })).toEqual(['10.02.2027', '20.01.2027']);
-    expect(await oku({ termin: '2027-01-20', musteriTermini: null })).toEqual(['—', '20.01.2027']);
+    const bitis = '2027-01-18T14:00:00+00:00';
+    expect(await oku({ termin: '2027-01-20', musteriTermini: '2027-02-10', planBitis: bitis }))
+      .toEqual([new Date(bitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), '10.02.2027', '20.01.2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null })).toEqual(['Planda yok', '—', '20.01.2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, iptal: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20.01.2027']);
   });
 
   it('4484: boş yollar: yürürlükte revizyon yok, kartın çizimi yok, parça seçilmemiş; Durum yalnız ikisi bilinince; geçerli olan kartın varsayılanı', async () => {

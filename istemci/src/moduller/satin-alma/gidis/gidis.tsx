@@ -12,25 +12,13 @@ export function GidisGecikti() {
 
 const gunYaz = (t: string) => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
 
-// Satır sayısı sabittir: gidiş bilinmiyorsa nedeni yazılır, satır kaybolmaz. Kalın yalnız rozettedir.
-export function GidisSatiri({ gidis, kaynak, gerekenTarih, terminGun }: {
-  gidis: string | null | undefined; kaynak: 'plan' | 'hesap' | null | undefined; gerekenTarih: string | null; terminGun: number | null;
-}) {
-  if (gidis == null) {
-    const neden = gerekenTarih === null ? 'emir teslim günü yok' : terminGun === null ? 'firma süresi yok' : 'plan yok';
-    return <span>Gidiş: bilinmiyor ({neden})</span>;
-  }
+// Satır sayısı sabittir: adım planda değilse bu yazılır, satır kaybolmaz.
+export function GidisSatiri({ gidis }: { gidis: string | null | undefined }) {
+  if (gidis == null) return <span>Gidiş: planda yok</span>;
   return (
     <span className="sa-gidis">
-      <span>Gidiş: {gunYaz(gidis)} ({kaynak === 'hesap' ? 'en geç, yaklaşık' : 'plan'})</span>
-      {(kaynak === 'hesap' || gidisGeciktiMi(gidis, false)) && (
-        <span className="sa-gidis-rozetler">
-          {kaynak === 'hesap' && (
-            <span title="Plana girmemiş adım. Yaklaşık gidiş = emir teslim günü − firma süresi (takvim günü); iş günü, tesis takvimi ve önceki iç adımların süresi hesaba girmez. Plana girince plan başlangıcı gösterilir."><Rozet ton="uyari" gorunum="cizgi">plan yok</Rozet></span>
-          )}
-          {gidisGeciktiMi(gidis, false) && <GidisGecikti />}
-        </span>
-      )}
+      <span>Gidiş: {gunYaz(gidis)} (plan)</span>
+      {gidisGeciktiMi(gidis, false) && <GidisGecikti />}
     </span>
   );
 }

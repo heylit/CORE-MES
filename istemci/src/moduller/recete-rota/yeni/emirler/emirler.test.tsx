@@ -1022,7 +1022,8 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
     expect(await screen.findByText('Gidilen adres: /taleplerim?bolum=yeni')).toBeTruthy();
     expect(screen.getByText(`Taslak emri ${String(ornekDurum().emirler!.orders[0]!.kayitNo)}`)).toBeTruthy();
-    expect(screen.getByText(new RegExp(`^Taslak HM-0001 100 \\d{4}-\\d{2}-\\d{2} ${ornekDurum().emirler!.orders[0]!.no}$`))).toBeTruthy();
+    // 4702: plan bilgisi yokken gereken gün boştur; emrin teslimi ya da bugün yazılmaz.
+    expect(screen.getByText(`Taslak HM-0001 100 ${ornekDurum().emirler!.orders[0]!.no}`)).toBeTruthy();
   });
 
   // 3599: açık talebi ya da siparişi olan eksik kalem için banner bilgidir; düğme yalnız kapsanmayan kalem varken kalır.

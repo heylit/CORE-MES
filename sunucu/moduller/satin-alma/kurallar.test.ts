@@ -471,13 +471,14 @@ test('SAT-77: stok tutarı miktar x TL birim fiyat toplamıdır, kuruşa yuvarla
   assert.deepEqual(stokTutari([]), { tutar: null, fiyatsizKalem: 0 });
 });
 
-test('898 a, 3918 b: fason ön talep bağlı ve yoksayılmış adımı almaz, siparişsiz gönderilmişi alır; en erken teslim üstte, tarihsiz sonda', () => {
+test('898 a, 3918 b: fason ön talep bağlı ve yoksayılmış adımı almaz, siparişsiz gönderilmişi alır; planda en erken dönecek üstte, planda olmayan sonda', () => {
   const f = (isEmriId: number, teslim: string | null, gonderilen: number | null = null) => ({
     isEmriId, uretimEmriId: 1, emirNo: `E${isEmriId}`, urun: null, opNo: 10, adim: null, firmaId: 1, adet: 5, malzemeNo: null, terminGun: 3, teslim,
     kontrolTuru: 'gkk' as const, sonrakiFason: false, sonrakiFirmaId: null, ilkGidis: null, termin: null, ilkDonus: null, sonDonus: null, gonderilen, donen: null, hurda: null, donusler: [],
   });
-  const l = fasonOnTalepAdaylari([f(1, null), f(2, '2026-11-05'), f(3, '2026-11-01'), f(4, '2026-10-30'), f(5, '2026-10-29'), f(6, '2026-10-28', 2)], new Set([4]), new Set([5]));
-  assert.deepEqual(l.map((x) => x.isEmriId), [6, 3, 2, 1]);
+  const l = fasonOnTalepAdaylari([f(1, null), f(2, '2026-11-05'), f(3, '2026-11-01'), f(4, '2026-10-30'), f(5, '2026-10-29'), f(6, '2026-10-28', 2)], new Set([4]), new Set([5]),
+    new Map([[1, { gidis: '2026-11-08', donus: '2026-11-12' }], [2, { gidis: '2026-11-02', donus: '2026-11-04' }]]));
+  assert.deepEqual(l.map((x) => x.isEmriId), [2, 1, 6, 3]);
 });
 
 test('898 a: uygulanan parça ve fason adım yalnız hizmette; fason adım açık, bağsız, tekil ve seçilen emrin olmalı', () => {

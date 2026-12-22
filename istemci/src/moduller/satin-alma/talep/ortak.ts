@@ -108,7 +108,7 @@ export function musteriTerminiUyarisi(musteriTermini: string, ihtiyac: string | 
   return gun < 0 ? null : gun === 0 ? 'ihtiyaç tarihi aynı gün, üretime süre kalmaz' : `ihtiyaç tarihi ${String(gun)} gün sonra`;
 }
 export const musteriTerminiMetni = (musteriTermini: string, ihtiyac: string | null): string =>
-  [`Müşteri termini ${gunYaz(musteriTermini) ?? ''}`, musteriTerminiUyarisi(musteriTermini, ihtiyac)].filter((x) => x !== null).join('; ');
+  [`Sipariş termini ${gunYaz(musteriTermini) ?? ''}`, musteriTerminiUyarisi(musteriTermini, ihtiyac)].filter((x) => x !== null).join('; ');
 // Talebin en yakın müşteri termini; kalemler ayrı emirlere bağlı olabilir.
 export const talepMusteriTermini = (t: Pick<Talebim, 'kalemler'>): string | null =>
   t.kalemler.flatMap((k) => (k.musteriTermini === undefined ? [] : [k.musteriTermini])).sort()[0] ?? null;
