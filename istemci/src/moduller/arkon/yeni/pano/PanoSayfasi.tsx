@@ -8,7 +8,7 @@ import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { anlikVardiyasi, cagrilariTopla, panoOzeti, type PanoVerisi, type Renk } from './kurallar.ts';
 import { DikkatPaneli } from './DikkatPaneli.tsx';
 import { IstasyonTablosu } from './IstasyonTablosu.tsx';
-import { IsMerkeziSuzgeci, SayfaCercevesi, useTesisSecimi } from './ortak.tsx';
+import { IsMerkeziSuzgeci, SayfaCercevesi, useTesisSecimi, useTvModu } from './ortak.tsx';
 
 // Fabrika panosu (pano-planlama.ts BoardApp): bütün istasyonlar canlı, vardiya OEE'si, açık çağrı ve arıza, yaklaşan planlı duruş; TV modu.
 // 3885 B: üstte özet şeridi, solda iş merkezine göre gruplu istasyon tablosu (veri ızgarası), sağda "Dikkat isteyenler" paneli.
@@ -16,7 +16,7 @@ import { IsMerkeziSuzgeci, SayfaCercevesi, useTesisSecimi } from './ortak.tsx';
 export function PanoSayfasi() {
   const { depo, ayarlar } = useArkon();
   const [wc, wcYaz, ortakTesis] = useTesisSecimi('boardWc');
-  const [tv, tvYaz] = useState(false);
+  const [tv, tvDegistir] = useTvModu();
   const [d, dYaz] = useState<PanoVerisi | null>(null);
   const simdi = useSimdi(5000);
 
@@ -43,31 +43,6 @@ export function PanoSayfasi() {
     const t = setInterval(() => { void yukle(); }, 20000);
     return () => { birak1(); birak2(); s.birak(); clearInterval(t); };
   }, [depo, yukle]);
-
-  // TV modunda yalnız pano ekranı kaplar: kabuk (yan menü, üst bant), Arkon'un gezinmesi ve çağrı bandı panonun altında
-  // kalır, yazılar büyür (eski html.tv). Tam ekran belgeye istenir ki gövdeye açılan bildirimler de görünsün; tarayıcı izin
-  // vermezse katman yine ekranı kaplar. Tarayıcının kendi çıkışı (Escape, F11) TV modunu da kapatır.
-  useEffect(() => {
-    document.documentElement.classList.toggle('tc-ay-tv', tv);
-    return () => document.documentElement.classList.remove('tc-ay-tv');
-  }, [tv]);
-  useEffect(() => {
-    if (!tv) return undefined;
-    const degisti = () => { if (!document.fullscreenElement) tvYaz(false); };
-    const tus = (o: KeyboardEvent) => { if (o.key === 'Escape' && !document.fullscreenElement) tvYaz(false); };
-    document.addEventListener('fullscreenchange', degisti);
-    window.addEventListener('keydown', tus);
-    return () => { document.removeEventListener('fullscreenchange', degisti); window.removeEventListener('keydown', tus); };
-  }, [tv]);
-  useEffect(() => () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }, []);
-
-  const tvDegistir = () => {
-    const ac = !tv;
-    tvYaz(ac);
-    const kok = document.documentElement;
-    if (ac && typeof kok.requestFullscreen === 'function' && !document.fullscreenElement) void kok.requestFullscreen().catch(() => undefined);
-    else if (!ac && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  };
 
   const o = d ? panoOzeti(d, simdi, ayarlar, wc) : null;
   const ek = <Dugme simge="expand" onClick={tvDegistir}>{tv ? 'TV modundan çık' : 'TV modu'}</Dugme>;

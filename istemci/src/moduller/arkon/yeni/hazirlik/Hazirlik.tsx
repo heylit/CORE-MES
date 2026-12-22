@@ -50,8 +50,9 @@ import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, uyarilacakMaddeler, depoDoldurma,
   IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
   olcumYontemi, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
-  beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, topluGeriCekilebilir, type TakipSuzgeci,
+  beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, type TakipSuzgeci,
 } from './kurallar.ts';
+import { geriCekMetni, paketleriGeriCek } from './geri-cek.ts';
 import { HazirlikListesi } from '../operator/HazirlikListesi.tsx';
 import { EkHazirlikMaddeleri } from './EkHazirlikMaddeleri.tsx';
 import { paketHazirligi, paketIsEmriId, useHazirlikOzeti } from './HazirlikTakibi.tsx';
@@ -59,7 +60,8 @@ import { TalimatVeAdimlar, talimatSayisi, useTalimatOkuma } from './TalimatSekme
 import { NumuneSekmesi } from './NumuneSekmesi.tsx';
 import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
-import { GeriCekPenceresi, TakipTablosu } from './TakipTablosu.tsx';
+import { GeriCekPenceresi } from './GeriCekPenceresi.tsx';
+import { TakipTablosu } from './TakipTablosu.tsx';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
 import {
   GONDER_PARAMETRESI, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, gonderParametresiOku, icerikDolu, isinGonderilecekleri, topluGonderilebilir, varsayilanKopya,
@@ -574,24 +576,13 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   };
   // Tek paket (Yayınla sekmesi) ve takip tablosu (tek satır ya da seçilenler) aynı yazmayı yapar; yetkiyi sunucu da denetler.
   // Toplu çekme tek tek bugünkü yazmadır; sunucunun sonradan reddettiği kayıt KAYIT_REDDI_OLAYI ile ayrıca bildirilir.
-  // Paket ve sonuç yazmadan hemen önce yeniden okunur: pencere açıkken başlayan iş toplu çekmede atlanır, eski kopya yazılmaz.
   const geriCekListe = async (l: readonly Pkg[], toplu: boolean) => {
     if (!yayinlar) { yetkisiz(); return; }
     await bekleyeniYaz();
-    let n = 0, hata = 0, atlanan = 0;
-    for (const x of l.filter(geriCekilebilir)) {
-      const taze = ((await depo.DB.get('pkgs', x.id).catch(() => undefined)) as Pkg | undefined) ?? x;
-      const r = (await depo.DB.get('results', x.id).catch(() => undefined)) as Result | undefined;
-      if (!geriCekilebilir(taze) || (toplu && !topluGeriCekilebilir(taze, r))) { atlanan++; continue; }
-      const g: Pkg = { ...(seciliRef.current && seciliRef.current.id === x.id ? seciliRef.current : taze), status: 'draft', dirty: true };
-      try { await depo.DB.put('pkgs', g); } catch { hata++; continue; }
-      depo.Bus.send({ type: 'pkg-removed', id: g.id }); n++;
-      seciliYaz((c) => (c && c.id === g.id ? g : c));
-    }
+    const sonuc = await paketleriGeriCek(depo, l, toplu, (id) => (seciliRef.current?.id === id ? seciliRef.current : null));
+    seciliYaz((c) => sonuc.cekilen.find((x) => x.id === c?.id) ?? c);
     await yenile();
-    const metin = l.length === 1 && n === 1 ? 'Operatörden geri çekildi' : `${String(n)} iş geri çekildi`;
-    const ek = (atlanan ? ` · ${String(atlanan)} iş bu arada başladığı için atlandı` : '') + (hata ? ` · ${String(hata)} iş çekilemedi, sayfayı yenileyip tekrar dene` : '');
-    soyle(metin + ek, hata ? 'stop' : 'hold');
+    soyle(geriCekMetni(l.length, sonuc), sonuc.hata ? 'stop' : 'hold');
   };
   // 3362-1: seçilenler sırayla tek paketteki yazmayla gider. Her paket yazmadan hemen önce yeniden okunur; bu arada değişen, başlayan
   // ya da hâli değişen (yeni uyarı) paket atlanır. Uyarı onayı paket ve uyarı başınadır (Risk K1).

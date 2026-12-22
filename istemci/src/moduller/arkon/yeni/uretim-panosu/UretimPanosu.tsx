@@ -1,16 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { DurumKutusu, FiltreCipleri, Menu, Simge, Tablo, useIzgaraListesi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Dugme, DurumKutusu, FiltreCipleri, Menu, Simge, Tablo, useIzgaraListesi, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { istasyonBul } from '../cekirdek/tesis.ts';
-import { useTesisSecimi, useYerelSecim } from '../pano/ortak.tsx';
+import { useTesisSecimi, useTvModu, useYerelSecim } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
-import { BAKISLAR, baslikSatiri, dallar, kutudaMi, kutuGorunumleri, satirlar as satirlariKur, tesiseGore, type Bakis, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
+import { BAKISLAR, baslikSatiri, dallar, kutudaMi, kutuGorunumleri, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
+import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, useGeriCek } from './pencereler.tsx';
 import { KUME_ADI, kumeler, kumeSutunlari, seritTonu, sutunlariKur, type Kume } from './sutunlar.tsx';
-import { useDar, useUretimPanosu } from './veri.ts';
+import { URETIM_PANOSU, useDar, useUretimPanosu, useYarininHedefi } from './veri.ts';
 import './uretim-panosu.css';
 
-// 4714: Üretim'in tek tablosu. Üstte yedi kutu, altta makine (ya da emir, kişi) ve altında işleri. Ekran yalnız okur ve gösterir.
+// 4714: Üretim'in tek tablosu. Üstte yedi kutu, altta makine (ya da emir, kişi) ve altında işleri. Satıra basınca ayrıntısı ve işlemleri
+// pencerede açılır; satırdaki düğme sıradaki adımdır.
+const GUNLER = [{ deger: 'bugun', baslik: 'Bugün' }, { deger: 'yarin', baslik: 'Yarın' }] as const;
 const BAKIS: Readonly<Record<Bakis, { baslik: string; simge: SimgeAdi }>> = { makine: { baslik: 'Makine', simge: 'cube' }, emir: { baslik: 'Emir', simge: 'layers' }, kisi: { baslik: 'Kişi', simge: 'user' } };
 
 // Seçim adreste durur (bağlantı aynı görünümü açar) ve bu cihazda hatırlanır. Art arda iki seçimde ikincisi, adres daha çizilmeden
@@ -46,12 +51,21 @@ function Kutular({ l, secili, sec }: { l: readonly KutuGorunumu[]; secili: Kutu 
 }
 
 export function UretimPanosu() {
-  const { ayarlar } = useArkon();
+  const { ayarlar, acilabilir, saltOkunur, yetkiVar } = useArkon();
+  const gezin = useNavigate();
+  const onbellek = useQueryClient();
   const veri = useUretimPanosu();
+  const [gun, gunYaz] = useState<Gun>('bugun');
+  const [tv, tvDegistir] = useTvModu();
+  const yarin = useYarininHedefi(gun === 'yarin', veri.data?.tarih ?? tesisGunu(Date.now()));
   const simdi = useSimdi(30_000);
   const [wc] = useTesisSecimi('uretimWc');
   const { bakis, kume: istenenKume, yaz } = useGorunum();
-  const cevap = useMemo(() => (veri.data === undefined ? null : tesiseGore(veri.data, wc === '' ? null : (kod) => istasyonBul(ayarlar.tesis, kod).wc === wc)), [veri.data, wc, ayarlar.tesis]);
+  const cevap = useMemo(() => {
+    if (veri.data === undefined) return null;
+    const c = gun === 'yarin' ? yarinaCevir(veri.data, yarin.data?.kaynaklar ?? []) : veri.data;
+    return tesiseGore(c, wc === '' ? null : (kod) => istasyonBul(ayarlar.tesis, kod).wc === wc);
+  }, [veri.data, gun, yarin.data, wc, ayarlar.tesis]);
   const acikKumeler = useMemo(() => (cevap === null ? [] : kumeler(cevap)), [cevap]);
   const kume = acikKumeler.includes(istenenKume) ? istenenKume : 'ozet';
   const [kutu, kutuYaz] = useState<Kutu | null>(null);
@@ -61,9 +75,22 @@ export function UretimPanosu() {
   const duz = useMemo((): Satir[] => {
     if (cevap === null) return [];
     const l = satirlariKur(cevap, dallar(cevap, bakis));
-    return kutu === null ? l : l.filter(kutudaMi(cevap, kutu));
-  }, [cevap, bakis, kutu]);
-  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi)), [cevap, bakis, simdi]);
+    return kutu === null ? l : l.filter(kutudaMi(cevap, kutu, gun));
+  }, [cevap, bakis, kutu, gun]);
+  // Pencere satırı kimliğiyle tutar: açıkken gelen yeni okuma pencereyi de tazeler, kalkan satırın penceresi kapanır.
+  const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | null>(null);
+  const tazele = useCallback(() => { void onbellek.invalidateQueries({ queryKey: URETIM_PANOSU }); }, [onbellek]);
+  const geriCek = useGeriCek(tazele);
+  const gonderir = yetkiVar('pkg.publish') && !saltOkunur;
+  const yetki = useMemo(() => ({ hazirlik: acilabilir('hazirlik') && !saltOkunur, gonder: gonderir, bakim: yetkiVar('maint.work') && !saltOkunur }), [acilabilir, gonderir, yetkiVar, saltOkunur]);
+  const yap = useRef<(e: Eylem, s: Satir) => void>(() => undefined);
+  yap.current = (e, s) => {
+    if (e === 'ariza' || e === 'bakim') pencereYaz({ tur: 'satir', anahtar: s.anahtar });
+    else if (s.is === null) return;
+    else if (e === 'geri-cek') geriCek.sor(s.is.isEmriId);
+    else void gezin(e === 'gonder' ? gonderAdresi(s.is.isEmriId) : hazirlikAdresi(s.is.isEmriId));
+  };
+  const tum = useMemo(() => (cevap === null ? [] : sutunlariKur(cevap, bakis, simdi, gun, { yetki, yap: (e, s) => yap.current(e, s) })), [cevap, bakis, simdi, gun, yetki]);
   const sutunlar = useMemo(() => {
     const l = kumeSutunlari(tum, kume);
     // Özet kutularla süzülür; sütun süzgeci ve sıralama öbür kümelerdedir, özet böylece yana kaymadan sığar.
@@ -90,36 +117,61 @@ export function UretimPanosu() {
   const secimler: MenuOgesi[] = [
     ...BAKISLAR.map((b): MenuOgesi => ({ anahtar: b, baslik: `Satırlar: ${BAKIS[b].baslik}`, ...(b === bakis ? { simge: 'check' } : {}), sec: () => yaz('satirlar', b) })),
     ...acikKumeler.map((k): MenuOgesi => ({ anahtar: `k-${k}`, baslik: `Sütunlar: ${KUME_ADI[k]}`, ...(k === kume ? { simge: 'check' } : {}), sec: () => yaz('sutunlar', k) })),
+    ...(dar && cevap.hedef !== null ? GUNLER.map((g): MenuOgesi => ({ anahtar: g.deger, baslik: `Hedef: ${g.baslik}`, ...(g.deger === gun ? { simge: 'check' } : {}), sec: () => gunYaz(g.deger) })) : []),
   ];
+  const duruslar = yetkiVar('down.edit') || acilabilir('planlama');
   // Telefonda iki seçim tek düğmededir: ilk kart ekranın üst yarısında başlar.
   const araclar = dar
-    ? <div className="tc-up-secim"><Menu etiket="Satırlar ve sütunlar" simge="grid" metin={`${BAKIS[bakis].baslik} · ${KUME_ADI[kume]}`} ogeler={secimler} /></div>
+    ? <div className="tc-up-secim"><Menu etiket="Satırlar ve sütunlar" simge="grid" metin={`${BAKIS[bakis].baslik} · ${KUME_ADI[kume]}${gun === 'yarin' ? ' · Yarın' : ''}`} ogeler={secimler} /></div>
     : (
       <div className="tc-up-arac">
         <FiltreCipleri<Bakis> etiket="Satırlar" secili={bakis} sec={(b) => yaz('satirlar', b)} secenekler={BAKISLAR.map((b) => ({ deger: b, ...BAKIS[b] }))} />
         <label className="tc-up-kume"><span>Sütunlar</span>
           <select className="tc-alan-kutu" value={kume} onChange={(o) => yaz('sutunlar', o.target.value)}>{acikKumeler.map((k) => <option key={k} value={k}>{KUME_ADI[k]}</option>)}</select>
         </label>
+        {cevap.hedef === null ? null : <FiltreCipleri<Gun> etiket="Hedef günü" secili={gun} sec={gunYaz} secenekler={GUNLER} />}
       </div>
     );
+  const acKapa = (k: string) => degisenYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; });
+  const hepsi = pencere === null || pencere.tur === 'bakim' ? [] : satirlariKur(cevap, dallar(cevap, bakis));
+  const secilen = pencere?.tur === 'is' ? hepsi.find((s) => s.is?.isEmriId === pencere.isEmriId) : pencere?.tur === 'satir' ? hepsi.find((s) => s.anahtar === pencere.anahtar) ?? dalSatiri(hepsi, pencere.anahtar) : undefined;
+  const kapat = () => pencereYaz(null);
   return (
-    <section className="tc-up" aria-label="Üretim tablosu">
-      {/* Görünen başlık sekmenin adıdır; sayfa adı ekran okuyucu için başlık olarak kalır. */}
-      <h2 className="tc-gizli-etiket">Üretim tablosu</h2>
-      <Kutular l={kutuGorunumleri(cevap)} secili={kutu} sec={kutuYaz} />
-      {veri.isError ? <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Son okuma başarısız; {new Date(cevap.an).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} hâli gösteriliyor.</p> : null}
-      <Tablo<Satir>
-        etiket="Üretim" kip="kayit" sutunlar={sutunlar} satirlar={ustler} satirAnahtari={(s) => s.anahtar} {...(kume === 'ozet' ? {} : { izgara: izgara.izgara })}
-        satirTuru={(s) => (s.is === null ? 'ust' : 'is')} altSatirlar={(s) => altlar.get(s.anahtar) ?? null}
-        acikSatir={{ acik, degistir: (k) => degisenYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; }) }}
-        serit={seritTonu} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
-        arac={{ sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar } }}
-        bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
-      />
-      {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir; Pano sekmesi yalnız süren vardiyayı saydığı için oradaki sayı farklı olabilir.</p>}
-    </section>
+    <div className="tc-ay-tv-kap" data-tv={tv || undefined}>
+      <section className="tc-up" aria-label="Üretim tablosu">
+        {/* Görünen başlık sekmenin adıdır; sayfa adı ekran okuyucu için başlık olarak kalır. */}
+        <h2 className="tc-gizli-etiket">Üretim tablosu</h2>
+        <Kutular l={kutuGorunumleri(cevap, gun)} secili={kutu} sec={kutuYaz} />
+        {veri.isError ? <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Son okuma başarısız; {new Date(cevap.an).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} hâli gösteriliyor.</p> : null}
+        {gun === 'yarin' ? <p className="tc-up-not" role="status"><Simge ad={yarin.isError ? 'alert' : 'clock'} boyut="k" />{yarin.isError ? 'Yarının hedefi okunamadı.' : yarin.data === undefined ? 'Yarının hedefi okunuyor.' : 'Hedef yarının planındandır; durum, sıra ve hazırlık şu anı gösterir.'}</p> : null}
+        <Tablo<Satir>
+          etiket="Üretim" kip="kayit" sutunlar={sutunlar} satirlar={ustler} satirAnahtari={(s) => s.anahtar} {...(kume === 'ozet' ? {} : { izgara: izgara.izgara })}
+          satirTuru={(s) => (s.is === null ? 'ust' : 'is')} altSatirlar={(s) => altlar.get(s.anahtar) ?? null}
+          satirSec={(s) => { if (s.is === null && s.ust.makine === null) acKapa(s.anahtar); else pencereYaz({ tur: 'satir', anahtar: s.anahtar }); }}
+          acikSatir={{ acik, degistir: acKapa }}
+          serit={seritTonu} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
+          arac={{
+            sol: araclar, ...(izgara.arama ? { arama: izgara.arama } : {}), gorunum: izgara.gorunum, csv: { ad: 'uretim-tablosu', satirlar: izgara.satirlar },
+            sag: tv ? <Dugme simge="expand" onClick={tvDegistir}>TV modundan çık</Dugme> : (
+              <>
+                {cevap.bakim !== null || duruslar ? <Dugme simge="wrench" aria-label="Bakım ve planlı duruşlar" title="Bakım ve planlı duruşlar" onClick={() => pencereYaz({ tur: 'bakim' })} /> : null}
+                {dar ? null : <Dugme simge="expand" aria-label="TV modu" title="TV modu" onClick={tvDegistir} />}
+              </>
+            ),
+          }}
+          bosMesaj={kutu === null && !izgara.suzuluyor ? 'Makine ya da açık iş yok.' : 'Seçime uyan iş yok.'}
+        />
+        {cevap.makine === null ? null : <p className="tc-up-not"><Simge ad="clock" boyut="k" />OEE bugünün bütün vardiyalarından, OEE sayfasıyla aynı hesapla gelir; Pano sekmesi yalnız süren vardiyayı saydığı için oradaki sayı farklı olabilir.</p>}
+      </section>
+      {secilen === undefined ? null : secilen.is === null
+        ? <MakinePenceresi c={cevap} s={secilen} simdi={simdi} kapat={kapat} isAc={(isEmriId) => pencereYaz({ tur: 'is', isEmriId })} />
+        : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={secilen.is.durum === 'bekliyor' && secilen.hazirlik?.paket === 'published' && gonderir ? () => geriCek.sor(secilen.is!.isEmriId) : null} />}
+      {pencere?.tur === 'bakim' ? <BakimPenceresi bakim={cevap.bakim !== null} durus={duruslar} kapat={kapat} /> : null}
+      {geriCek.pencere}
+    </div>
   );
 }
+const dalSatiri = (l: readonly Satir[], anahtar: string): Satir | undefined => { const u = l.find((s) => s.ust.anahtar === anahtar)?.ust; return u === undefined ? undefined : baslikSatiri(u); };
 
 // Ekranda metin olan sütunların sıra değeri.
 const SIRA: Readonly<Record<string, (s: Satir) => string | number | null>> = {

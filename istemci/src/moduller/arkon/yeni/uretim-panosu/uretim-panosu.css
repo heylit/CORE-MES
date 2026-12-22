@@ -50,3 +50,25 @@
 .tc-up [data-kip='kart'] .tc-up-cubuklu { min-inline-size: calc(var(--b-6) * 1.4); justify-items: end; }
 .tc-up-cubuklu .tc-ilerleme { inline-size: 100%; }
 .tc-up-not { display: flex; align-items: start; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-up-ayrinti { display: grid; gap: var(--b-5); min-width: 0; }
+.tc-up-ayrinti > section { display: grid; gap: var(--b-3); min-width: 0; }
+.tc-up-ayrinti h3 { margin: 0; font-size: var(--yazi-m); }
+.tc-up-ayrinti dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 4), 1fr)); gap: var(--b-3); margin: 0; }
+.tc-up-ayrinti dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-up-ayrinti dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.tc-up-maddeler, .tc-up-sira { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-up-maddeler li, .tc-up-sira li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-3); padding-block: var(--b-2); border-block-end: 1px solid var(--edge); }
+.tc-up-maddeler li > span:last-child { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); }
+.tc-up-sira button { flex: 1; min-width: 0; min-block-size: var(--b-6); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.tc-up-sira button:hover { color: var(--hazard-ink); }
+.tc-up-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-up-dugmeler:empty { display: none; }
+/* TV modunda sayılar uzaktan okunur. */
+html.tc-ay-tv .tc-up-ozet b { font-size: var(--yazi-2xl); }
+.tc-up-maddeler a { text-decoration: underline; }
+/* Özet 1280 genişlikte yana kaymasın: işlem sütunu dar kalır, uzun uyarı alt satıra iner; araç satırında arama küçülür. */
+@media (min-width: 768px) {
+  .tc-up .tc-up-eylem { padding-inline: var(--b-3); }
+  .tc-up-dikkat { display: block; max-inline-size: calc(var(--b-6) * 3.6); white-space: normal; }
+  .tc-up .tc-tablo-arac > .tc-tablo-arama { flex: 1 1 calc(var(--b-6) * 4); inline-size: auto; min-inline-size: 0; }
+}

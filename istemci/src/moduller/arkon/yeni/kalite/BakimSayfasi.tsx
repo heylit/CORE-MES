@@ -37,14 +37,17 @@ export function BakimSayfasi() {
 }
 
 type ArizaTaslagi = Ariza & { isNew?: boolean };
+// Tek makine: Üretim tablosunun makine penceresi (4714) aynı kayıtları yalnız o makineyle açar. İstasyona yazılmış (makinesiz) arıza,
+// istasyonun her makinesinde görünür.
+export interface TekMakine { kod: string; istasyon: string }
 
-function Arizalar({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void; soyle: Soyle }) {
+export function Arizalar({ liste, yenile, soyle, makine }: { liste: Maint[]; yenile: () => void; soyle: Soyle; makine?: TekMakine }) {
   const { depo, ayarlar, kisi, yetkiVar, saltOkunur } = useArkon();
   const [ed, edYaz] = useState<ArizaTaslagi | null>(null);
   const [gun, gunYaz] = useState(30);
   const simdi = useSimdi(30000);
   const duzenle = yetkiVar('maint.work') && !saltOkunur;
-  const arizalar = liste.filter(arizaMi).sort((a, b) => b.openedAt - a.openedAt);
+  const arizalar = liste.filter(arizaMi).filter((m) => makine === undefined || (m.mc ? m.mc === makine.kod : m.st === makine.istasyon)).sort((a, b) => b.openedAt - a.openedAt);
   const acik = arizalar.filter((m) => m.status !== 'done');
   const kapanan = arizalar.filter((m) => m.status === 'done' && (m.closedAt ?? 0) > simdi - gun * GUN);
   const ilkMakine = (st: string) => istasyonBul(ayarlar.tesis, st).mcs[0]?.id ?? '';
@@ -58,8 +61,8 @@ function Arizalar({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void
     soyle(`Arıza kaydı: ${ileti}`);
   };
   const yeni = (): ArizaTaslagi => {
-    const st = istasyonListesi(ayarlar.tesis)[0]?.id ?? '';
-    return { id: `ar-${Date.now()}`, isNew: true, type: 'ariza', st, mc: ilkMakine(st), title: '', openedAt: Date.now(), openedBy: kisi?.name ?? '', status: 'open' };
+    const st = makine?.istasyon ?? istasyonListesi(ayarlar.tesis)[0]?.id ?? '';
+    return { id: `ar-${Date.now()}`, isNew: true, type: 'ariza', st, mc: makine?.kod ?? ilkMakine(st), title: '', openedAt: Date.now(), openedBy: kisi?.name ?? '', status: 'open' };
   };
   const F = <K extends keyof ArizaTaslagi>(k: K, v: ArizaTaslagi[K]) => edYaz((e) => (e ? { ...e, [k]: v } : e));
 
@@ -74,8 +77,8 @@ function Arizalar({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void
       <div className="tc-ay3-alanlar">
         {e.isNew ? (
           <>
-            <label className="tc-alan"><span className="tc-alan-etiket">İstasyon</span><IstasyonSecimi deger={e.st} degistir={(v) => edYaz({ ...e, st: v, mc: ilkMakine(v) })} /></label>
-            <Secim etiket="Makine" value={e.mc || ''} onChange={(o) => F('mc', o.target.value)}
+            {makine === undefined ? <label className="tc-alan"><span className="tc-alan-etiket">İstasyon</span><IstasyonSecimi deger={e.st} degistir={(v) => edYaz({ ...e, st: v, mc: ilkMakine(v) })} /></label> : null}
+            <Secim etiket="Makine" value={e.mc || ''} disabled={makine !== undefined} onChange={(o) => F('mc', o.target.value)}
               secenekler={[{ deger: '', baslik: '—' }, ...istasyonBul(ayarlar.tesis, e.st).mcs.map((m) => ({ deger: m.id, baslik: `${m.id} · ${m.name}` }))]} />
             <Girdi etiket="Arıza" value={e.title} onChange={(o) => F('title', o.target.value)} placeholder="örn. Hidrolik kaçak, ayna basıncı düşük" />
           </>
@@ -126,7 +129,7 @@ function Arizalar({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void
   return (
     <div className="tc-ay3-sayfa">
       <div className="tc-ay3-arac">
-        <span className="tc-ay3-ust">Bakım çağrısı üstlenilince arıza kaydı kendiliğinden açılır. Kapatırken sebep ve yapılan işlem girilir; MTTR / MTBF bunlardan hesaplanır.</span>
+        {makine === undefined ? <span className="tc-ay3-ust">Bakım çağrısı üstlenilince arıza kaydı kendiliğinden açılır. Kapatırken sebep ve yapılan işlem girilir; MTTR / MTBF bunlardan hesaplanır.</span> : null}
         <span className="tc-ay3-bosluk" />
         {duzenle && <Dugme tur="birincil" simge="plus" onClick={() => edYaz(yeni())}>Arıza kaydı aç</Dugme>}
       </div>
@@ -145,7 +148,7 @@ function Arizalar({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void
 type PlanTaslagi = BakimPlani & { isNew?: boolean };
 interface DurusTaslagi { p: BakimPlani; from: number; min: number }
 
-function PeriyodikBakim({ liste, yenile, soyle }: { liste: Maint[]; yenile: () => void; soyle: Soyle }) {
+export function PeriyodikBakim({ liste, yenile, soyle, makine }: { liste: Maint[]; yenile: () => void; soyle: Soyle; makine?: TekMakine }) {
   const { depo, ayarlar, ayarlariYenile, kisi, yetkiVar, saltOkunur } = useArkon();
   const yetkili = useYetkiDenetimi();
   const [ed, edYaz] = useState<PlanTaslagi | null>(null);
@@ -155,9 +158,9 @@ function PeriyodikBakim({ liste, yenile, soyle }: { liste: Maint[]; yenile: () =
   const duzenle = yetkiVar('maint.plan') && !saltOkunur;
   const yapar = yetkiVar('maint.work') && !saltOkunur;
   const durusEkler = yetkiVar('down.edit') && !saltOkunur;
-  const planlar = liste.filter(planMi).sort((a, b) => planVadesi(a) - planVadesi(b));
-  const gecmis = liste.filter((m): m is YapilanBakim => m.type === 'pm').sort((a, b) => b.at - a.at);
-  const makineler = ayarlar.tesis.mcs.filter(aktif);
+  const planlar = liste.filter(planMi).filter((m) => makine === undefined || m.mc === makine.kod).sort((a, b) => planVadesi(a) - planVadesi(b));
+  const gecmis = liste.filter((m): m is YapilanBakim => m.type === 'pm' && (makine === undefined || m.mc === makine.kod)).sort((a, b) => b.at - a.at);
+  const makineler = ayarlar.tesis.mcs.filter((m) => aktif(m) && (makine === undefined || m.id === makine.kod));
   const F = <K extends keyof PlanTaslagi>(k: K, v: PlanTaslagi[K]) => edYaz((e) => (e ? { ...e, [k]: v } : e));
 
   const planKaydet = async () => {
@@ -207,7 +210,7 @@ function PeriyodikBakim({ liste, yenile, soyle }: { liste: Maint[]; yenile: () =
   return (
     <div className="tc-ay3-sayfa">
       <div className="tc-ay3-arac">
-        <span className="tc-ay3-ust">Makine başına periyodik bakımlar. Yaklaşan bakım için planlı duruş eklenince OEE ve iş planı buna göre ayarlanır.</span>
+        {makine === undefined ? <span className="tc-ay3-ust">Makine başına periyodik bakımlar. Yaklaşan bakım için planlı duruş eklenince OEE ve iş planı buna göre ayarlanır.</span> : null}
         <span className="tc-ay3-bosluk" />
         {duzenle && (
           <Dugme tur="birincil" simge="plus" onClick={() => edYaz({ id: `pl-${yeniKimlik()}`, isNew: true, type: 'plan', mc: makineler[0]?.id ?? '', title: '', everyDays: 30, durMin: 60, lastAt: Date.now() })}>
