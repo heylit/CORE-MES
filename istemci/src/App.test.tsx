@@ -1,7 +1,7 @@
 import { lazy } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import { VERI_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { SAYFALAR, SAYFA_ISLEMLERI, menudeGorunur } from '#paylasilan/sayfalar.ts';
@@ -259,6 +259,24 @@ describe('App modul rotalari', () => {
     await ac({ ...OPERATOR, roller: ['operator'], islemler: [...OPERATOR.islemler, 'sayfa.uretim-terminali'] }, '/');
     expect(await screen.findByRole('region', { name: 'Bugün dikkat' })).toBeTruthy();
     expect(screen.queryByText('Sayfa bulunamadı')).toBeNull();
+  });
+
+  it('4692: ekrandan acilan rol alt gezinmede ve ust seritte kopyalandigi yerlesik rolun gorunumunu alir; gorunumu yoksa almaz', async () => {
+    const altYollar = () => within(screen.getByRole('navigation', { name: 'Alt gezinme' })).getAllByRole('link').map((b) => b.getAttribute('href'));
+    // Rolle sınırlı kur ve faiz şeridi çizilince özetini ister.
+    const seritIstedi = () => vi.mocked(fetch).mock.calls.some(([adres]) => adres === '/api/finans/oran-ozeti');
+    const asistan: Kullanici = { ...HER_SAYFA, roller: ['ozel_asistan_40'] };
+    await ac({ ...asistan, gorunumRolleri: ['satin_alma'] }, '/');
+    const kopya = altYollar();
+    expect(kopya).toContain('/satin-alma');
+    await waitFor(() => expect(seritIstedi()).toBe(true));
+    cleanup();
+    await ac({ ...HER_SAYFA, roller: ['satin_alma'] }, '/');
+    expect(kopya).toEqual(altYollar());
+    cleanup();
+    await ac(asistan, '/');
+    expect(altYollar()).not.toContain('/satin-alma');
+    expect(seritIstedi()).toBe(false);
   });
 
   it('modulun rota verdigi sayfada yer tutucunun yerine modulun ekrani gelir', async () => {

@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { etkinGorunum } from '#paylasilan/rol-gorunumleri.ts';
+import { etkinGorunum, gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
 import { SAYFALAR, sayfaGorunurMu, yolKapaliMi } from '#paylasilan/sayfalar.ts';
 import { EkranAcilisIzleyici } from './ortak/veri/EkranAcilisIzleyici.tsx';
 import { AcilisGosterisi, AnaSayfa, BildirimSaglayici, BildirimSayfaIzleyici, DurumKutusu, HataSiniri, Kabuk, Karsilama, Kart, useBildirim } from './ortak/arayuz/index.ts';
@@ -106,7 +106,8 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
   // Kapalı sayfanın işlemi pano için düşer: o sayfanın kartları ana sayfadan da kalkar. Rotalar durur; kabuk "kapalı" yazar.
   const kapaliIslemler = new Set(SAYFALAR.filter((s) => yolKapaliMi(s.yol, kapali)).map((s) => s.islem as string));
   // Rolün varsayılan görünümü (1390 a): menü, ana sayfa kartları ve rolle sınırlı şerit; yetki değişmez.
-  const rolGorunumu = etkinGorunum(kullanici.roller);
+  const gorunumRolleri = gorunumRolKodlari(kullanici);
+  const rolGorunumu = etkinGorunum(gorunumRolleri);
   const panoIslemleri = kapaliIslemler.size === 0 ? kullanici.islemler : kullanici.islemler.filter((i) => !kapaliIslemler.has(i));
   return (
     <BrowserRouter>
@@ -122,7 +123,7 @@ function Icerik({ rotalar, kartlar }: { rotalar: readonly ModulRotasi[]; kartlar
         logo={logo.data?.logo ?? null}
         anaSayfa={acilis ?? '/'}
         ustEylemler={ustEylemler}
-        ustSeritler={rolSeritleri(ustSeritler, kullanici.roller)}
+        ustSeritler={rolSeritleri(ustSeritler, gorunumRolleri)}
         hizliIsler={hizliIsler}
         komutlar={komutlar}
         kisiId={kullanici.id}
