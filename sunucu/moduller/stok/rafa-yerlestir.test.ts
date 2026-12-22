@@ -101,6 +101,9 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     assert.ok(!g.satirlar.some((s) => s.anahtar === 'pano:kabulde'));
     // 4643: kartta kalite ve ölçü yazmıyorsa null (uydurulmaz); lotun kalite durumu satırda.
     assert.deepEqual(rafa.map((s) => [s.kalite, s.olcu, s.lotKalite]).sort(), [[null, null, 'sartli'], [null, null, 'serbest']]);
+    // 4690: malzeme kartının kodu (Depo işleri aramasında aranır).
+    const kod = (await o().vt.tek<{ kod: string }>('SELECT stok_kodu AS kod FROM malzeme_katalog_karti WHERE no = $1', [kart]))!.kod;
+    assert.deepEqual(rafa.map((s) => s.malzemeKod), [kod, kod]);
     // İş kutusu "rafa yerleşecek" sayısı yalnız kullanılabilir kabul bakiyesini sayar (malzeme başına).
     assert.equal((await o().vt.tx((db) => servis.isKutusu(db, depocu.islemler, depocu.id))).kabuldeBekleyen, 1);
     // Okuma yetkisi olmayan eylemi görmez: operatörün Depo işleri okuması yok.

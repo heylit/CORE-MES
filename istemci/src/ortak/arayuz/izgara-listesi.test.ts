@@ -70,6 +70,17 @@ describe('4284 kanca: değer listesi ve tablo araması', () => {
     expect(result.current.suzuluyor).toBe(false);
   });
 
+  it('4690: arama, sütun süzgeci ve değer listesi Türkçe harf ve büyük-küçük harf ayırmaz', () => {
+    const l = [{ id: 1, ad: 'ORN ALUMINYUM LEVHA' }, { id: 2, ad: 'ORN Çelik Işıl mil' }, { id: 3, ad: 'ORN PİRİNÇ' }];
+    const s: Sutun<(typeof l)[number]>[] = [{ anahtar: 'ad', baslik: 'Malzeme', hucre: (r) => r.ad }];
+    const { result } = renderHook(() => useIzgaraListesi({ anahtar: 't-4690', sutunlar: s, satirlar: l, arama: {} }));
+    const ara = (d: string) => { act(() => { result.current.arama?.degistir(d); }); return result.current.satirlar.map((r) => r.id); };
+    const suz = (d: string) => { act(() => { result.current.izgara.suzgec?.degistir('ad', d); }); return result.current.satirlar.map((r) => r.id); };
+    expect([ara('aluminyum'), ara('celik isil'), ara('ÇELİK IŞIL'), ara('pirinc'), ara('PIRINC')]).toEqual([[1], [2], [2], [3], [3]]);
+    ara('');
+    expect([suz('aluminyum'), suz('CELIK'), suz('pirinc')]).toEqual([[1], [2], [3]]);
+  });
+
   it('arama yalnız CSV\'ye giren başlıklı sütunlarda; değer listesi ve arama modül açmadan yok (T11)', () => {
     const { result } = renderHook(() => useIzgaraListesi({ anahtar: 't-4284-a', sutunlar, satirlar, arama: {} }));
     expect(result.current.arama?.etiket).toBe('Tabloda ara');

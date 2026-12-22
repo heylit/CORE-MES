@@ -9,7 +9,7 @@ import {
   teslimIsi, toplamaIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
-import { malzemeAdlari, malzemeOzellikleri } from '../../malzemeler/disari.ts';
+import { malzemeAdlari, malzemeOzellikleri, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
@@ -25,7 +25,7 @@ import { toplamaListesi } from './toplama.ts';
 const OKUMA_SINIRI = 200;
 // 4615: satırın projesini bulduran bağ (proje, emir ya da mal kabul satırı); istemciye gitmez, `isler` projeyi yazıp siler.
 // 4638: emir ve adımın OP'si de buradan; fason eşleşmesi (iş emri, gidiş mi) satırlar birleşince silinir.
-// 4643: malzemeId satırın kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
+// 4643, 4690: malzemeId satırın kodunu, kalitesini ve ölçüsünü malzeme kartından bulmak içindir, istemciye gitmez.
 interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null }
 type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
 type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
@@ -90,16 +90,20 @@ async function projeleriYaz(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): P
     return sade.map((s, i) => ({ ...s, proje: null, emir: emirler[i] ?? null, ...ozellikler[i]! }));
   }
 }
-// 4643: satırın malzeme kalitesi ve ölçüsü tek seferde. Okunamazsa boş gelir (iş listesi düşmez); kartta yazmayan değer uydurulmaz.
-async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ kalite: string | null; olcu: string | null }[]> {
+// 4643, 4690: satırın malzeme kodu, kalitesi ve ölçüsü tek seferde. Okunamazsa boş gelir (iş listesi düşmez); kartta yazmayan değer uydurulmaz.
+async function malzemeOzellikleriOku(db: Db, l: readonly KaynakIsi[], gunluk?: Gunluk): Promise<{ malzemeKod: string | null; kalite: string | null; olcu: string | null }[]> {
   const idler = [...new Set(l.flatMap((s) => (s.malzemeId == null ? [] : [s.malzemeId])))];
-  const bos = l.map(() => ({ kalite: null, olcu: null }));
+  const bos = l.map(() => ({ malzemeKod: null, kalite: null, olcu: null }));
   if (idler.length === 0) return bos;
   try {
     const o = await malzemeOzellikleri(db, idler);
-    return l.map((s) => { const x = s.malzemeId == null ? undefined : o.get(s.malzemeId); return { kalite: x?.kalite ?? null, olcu: x?.olcu ?? null }; });
+    const ozet = await malzemeOzetleri(db, idler);
+    return l.map((s) => {
+      const x = s.malzemeId == null ? undefined : o.get(s.malzemeId);
+      return { malzemeKod: s.malzemeId == null ? null : ozet.get(s.malzemeId)?.kod ?? null, kalite: x?.kalite ?? null, olcu: x?.olcu ?? null };
+    });
   } catch (hata) {
-    gunluk?.uyar('stok işleri: malzeme kalitesi okunamadı', hata);
+    gunluk?.uyar('stok işleri: malzeme bilgisi okunamadı', hata);
     return bos;
   }
 }

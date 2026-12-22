@@ -2438,6 +2438,8 @@ export const islerCevabi = z.object({
     // ya da kartta yazmayan işte null.
     kalite: z.string().nullable().optional(),
     olcu: z.string().nullable().optional(),
+    // 4690: malzeme kartının kodu (fason satırında işlenen malzemeninki); malzemesiz işte null.
+    malzemeKod: z.string().nullable().optional(),
     // 4643 b: işin lotunun kalite durumu (serbest, şartlı, karar bekliyor = karantina, red); lotu belli olmayan işte null.
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
     // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.

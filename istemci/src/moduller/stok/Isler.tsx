@@ -278,6 +278,8 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       csv: (s) => (s.lotKalite == null ? null : LOT_KALITESI[s.lotKalite].ad),
       hucre: (s) => (s.lotKalite == null ? null : <span title={LOT_KALITESI[s.lotKalite].ipucu}><Rozet ton={LOT_KALITESI[s.lotKalite].ton} gorunum="cizgi">{LOT_KALITESI[s.lotKalite].ad}</Rozet></span>) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: miktarMetni, hucre: miktarMetni },
+    // 4690: depocu etiketteki kodla da arar; ad ve kod birlikte okunsun diye miktarın yanında, ilk ekrandaki sütunları itmez.
+    { anahtar: 'malzemeKod', baslik: 'Malzeme kodu', mono: true, kirilmaz: true, sirala: true, kartta: true, bossaGizle: true, csv: (s) => s.malzemeKod ?? null, hucre: (s) => s.malzemeKod ?? null },
     // Malzeme, kalite, ölçü ve miktardan sonra: 1280'de bunlar ilk ekranda kalsın, 768'de İş ve Durum görünsün (aramada ikisi de bulunur).
     // 4638/4643: işin üretim emri (emir satırında da) ve adımın iş emri numarası (emir no-OP); ipucunda ürün. Emirsiz işte boş,
     // listede emirli iş yoksa sütunlar çizilmez.
@@ -296,7 +298,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
     { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag', csv: false, hucre: eylemDugmeleri },
   ];
   const izgara = useIzgaraListesi<IsSatiri>({ anahtar: 'stok-depo-isleri', sutunlar, satirlar, degerListesi: true, siraDegeri: SIRA_DEGERI,
-    arama: { yerTutucu: 'No, emir, iş emri, malzeme, proje, konum, açıklama' } });
+    arama: { yerTutucu: 'No, emir, iş emri, malzeme adı ya da kodu, proje, konum' } });
   const okunamadi = c.okunamayanlar.length > 0 && (
     <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => TUR[t].ad).join(', ')}. Diğer işler aşağıda.</p>
   );

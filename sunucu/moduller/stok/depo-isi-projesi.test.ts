@@ -273,8 +273,11 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.match(f.islenen ?? '', /^ASA-DNM-\S+ · Deneme hammadde \d+$/);
     assert.equal(f.malzeme, 'Deneme ısıl işlem');
     assert.deepEqual([f.kalite, f.olcu], ['S235 deneme', 'Ø40×1000 mm']);
+    // 4690: kod işlenen malzemenin kartındandır (hizmet kartının değil); kartsız satırda null.
+    assert.equal(f.malzemeKod, f.islenen!.split(' · ')[0]);
     const d = c.satirlar.find((x) => x.anahtar === `siparis:${duz}`)!;
     assert.equal(d.islenen ?? null, null);
+    assert.equal(d.malzemeKod, null);
   });
 
   // Risk (D1 bakışı): iki gidiş + bir dönüş ve bir gidiş + iki dönüşte birleşme yok; her kalem kendi satırı, anahtar tekil, sayılar tutarlı.
