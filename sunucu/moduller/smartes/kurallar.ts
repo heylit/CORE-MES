@@ -1860,6 +1860,8 @@ export const ONAY_ILETILERI = {
   eksiFire: 'SmartES’te azalan hurda ya da hatalı parça CORE’da kendiliğinden geri alınmaz; kaydı reddedin, sayım düzeltme yetkisi olan kişi üretim emrinde eksi sayımla düzeltir.',
   fireTuruDegisti: 'Bu firenin eşlemesi siz listeyi açtıktan sonra değişti; listeyi yenileyip türü kontrol edin.',
   sayimYazilmadi: 'CORE sayımı yazmadı.',
+  // 4677: kapanmış SmartES emrine sonradan gelen adet kaybolmaz; bu nedenle listede kalır.
+  emirKapandi: 'Emir CORE’da kapandı; adet yazılmadı.',
 } as const;
 
 /* ---------------- Doğrudan sayım (4277) ---------------- */
@@ -2344,6 +2346,7 @@ export const AKTIVITE_DURUMLARI: Readonly<Record<number, 'uretim' | 'hazirlik' |
 export const HAREKET_ILETILERI = {
   kapsamDisi: 'Satır artık aktarılmıyor: iş emri CORE’un değil ya da makine terminale alınmış.',
   bilinmeyen: 'CORE hareketi yazmadı.',
+  emirKapandi: 'Emir CORE’da kapandı; hareket yazılmadı.',
   topluKisiEslemesi: 'Kullanıcı eşlemesi toplu onaylanmaz; her kişi ayrı seçilir.',
   // 4623 B7: çalışmanın sahibi CORE'a önce kaydedendir; terminal önce başlattıysa SmartES hareketi yazılmaz.
   ikiYerde: 'İki yerde başlatıldı: çalışmayı terminal başlattı; SmartES hareketi yazılmadı.',
@@ -2436,6 +2439,7 @@ export function yeniHareketler(iz: readonly HareketIzi[], k: IsEmriDurumuKaydi, 
 
 // Varsayılan kapalı; açıkken SmartES'teki her iş emri satırı smartes_is_emri'ye yazılır (SmartES'e yalnız okuma).
 export const AYNA_AYARI = 'smartes.is-emri-senkronu';
+export const AYNA_BOS_TAM_OKUMA = 'Tam okuma SmartES’ten hiç iş emri görmedi; satırlar silinmiş sayılmadı.';
 export const AYNA_ARALIGI_MS = 5 * 60_000;
 // Silinen satır ancak tam okumada görülür: tam okuma günde bir.
 export const AYNA_TAM_ARALIGI_MS = 24 * 60 * 60_000;
@@ -2737,3 +2741,49 @@ export function aynaStokAdi(ham: TabloSatiri, stok: string | null): string | nul
   if (bilgi === undefined || kod === undefined || kod === '' || !bilgi.startsWith(`${kod} - `)) return null;
   return bilgi.slice(kod.length + 3).trim() || null;
 }
+
+/* ---------------- 4677: SmartES'te kapanan emrin CORE kapanışı ---------------- */
+
+export interface KapanisSatiri {
+  smartesId: number; pasif: boolean; bitti: boolean; silindi: boolean; uretilen: number | null; tabanYazildi: boolean; gecmisBitti: boolean;
+}
+export interface KapanisAdimi { smartesId: number | null; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; sayimVar: boolean }
+export type KapanisDayanagi = 'pasif' | 'bitti' | 'silindi';
+
+// Satırın kapalı sayılma nedeni; "silindi" en zayıfıdır (yokluktan çıkar), başka neden varsa ona dayanılmaz.
+export const kapanisDayanagi = (s: Pick<KapanisSatiri, 'pasif' | 'bitti' | 'silindi'>): KapanisDayanagi | null =>
+  (s.pasif ? 'pasif' : s.bitti ? 'bitti' : s.silindi ? 'silindi' : null);
+
+// satirlar: adımlara bağlı satırların iş emri numarasındaki bütün satırlar (sonradan eklenmiş bağsız satır dahil). Bağlı satırı aynada hiç
+// olmayan emir bilinmiyordur, kapalı sayılmaz.
+export function satirlarKapaliMi(bagli: readonly number[], satirlar: readonly KapanisSatiri[]): boolean {
+  const gorulen = new Set(satirlar.map((x) => x.smartesId));
+  return bagli.length > 0 && bagli.every((id) => gorulen.has(id)) && satirlar.every((x) => kapanisDayanagi(x) !== null);
+}
+
+// Kendiliğinden kapanışın kararı. Yazılmamış kayıt (sayım, fire, hareket, taban, geçmiş okuma ya da SmartES'te üretilip CORE'da hiç
+// sayılmamış adım) varken beklenir. SmartES'te olmayan adımı (4607 a) süren, başlamış emir canlıdır: kişi "Durdur ve arşive al" ile kapatır.
+export type KapanisKarari = { tur: 'bekle' } | { tur: 'iptal' | 'arsiv'; dayanak: KapanisDayanagi[] };
+export function emirKapanisKarari(g: {
+  adimlar: readonly KapanisAdimi[]; satirlar: readonly KapanisSatiri[]; izVar: boolean; bekleyenSayim: number; bekleyenHareket: number;
+}): KapanisKarari {
+  const bagli = new Map(g.adimlar.flatMap((a) => (a.smartesId === null ? [] : [[a.smartesId, a] as const])));
+  if (!satirlarKapaliMi([...bagli.keys()], g.satirlar) || g.bekleyenSayim > 0 || g.bekleyenHareket > 0) return { tur: 'bekle' };
+  if (g.satirlar.some((x) => {
+    const adim = bagli.get(x.smartesId);
+    return adim === undefined ? (x.uretilen ?? 0) > 0 : !x.tabanYazildi || !x.gecmisBitti || ((x.uretilen ?? 0) > 0 && !adim.sayimVar);
+  })) return { tur: 'bekle' };
+  const dayanak = [...new Set(g.satirlar.map(kapanisDayanagi))].filter((d) => d !== null).sort();
+  if (!g.izVar && g.adimlar.every((a) => a.durum === 'bekliyor')) return { tur: 'iptal', dayanak };
+  if (g.adimlar.some((a) => a.smartesId === null && (a.durum === 'bekliyor' || a.durum === 'calisiyor'))) return { tur: 'bekle' };
+  return { tur: 'arsiv', dayanak };
+}
+
+// Toplu yokluk şüpheli okumadır (servis hata vermeden eksik liste dönmüş olabilir) ve iptal geri alınmaz: yalnız "silindi"ye dayanan
+// kapanış turda bu sayıyı aşarsa hiçbiri yapılmaz.
+export const SILINDI_KAPANIS_SINIRI = 5;
+export const KAPANIS_TUR_SINIRI = 20;
+export const silindiyeDayananlar = <T extends { dayanak: readonly KapanisDayanagi[] }>(l: readonly T[]): T[] => l.filter((x) => x.dayanak.includes('silindi'));
+export const cokSilinenIletisi = (n: number): string =>
+  `${String(n)} emrin SmartES satırları listede görünmüyor; toplu kapanış yapılmadı. SmartES'i denetleyin, doğruysa emirleri CORE'da iptal edin ya da arşive alın.`;
+export const KAPANIS_KISISIZ = "SmartES'te kapanan emirler CORE'da kapanmadı: iş emri aynası ayarını son değiştiren kişinin üretim emri iptal yetkisi yok.";

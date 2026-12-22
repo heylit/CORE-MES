@@ -52,7 +52,8 @@ import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu,
 import { ustDonusBaglariniDenetle } from './birlestirme-baglari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
-import { smartesEmriEngeli } from './smartes-kaynagi.ts';
+import { smartesEmriEngeli, smartesYazariyla } from './smartes-kaynagi.ts';
+import { smartesKapanisEngeli } from './smartes-kapanis.ts';
 import { TAKVIM_DAGITIMI_TUTMADI, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_YABANCI, dagitilmamisTakvim, rotaBekliyorIhlali, takvimBagiIhlali, takvimVarsayilani } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
@@ -1030,14 +1031,28 @@ export async function planaAl(db: Db, kullanici: Kullanici, id: number, surum?: 
 export async function adimliIptal(db: Db, kullanici: Kullanici, id: number, surum?: number): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.iptal', 'plan.canliya-al']);
   await ustuOnceKilitle(db, id);
-  const e = await kilitliUstEmir(db, id);
+  const e = await s.ustEmirBul(db, id, true);
+  if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   surumDenetle(e, surum);
+  const engel = await smartesKapanisEngeli(db, e, true);
+  if (engel !== null) throw cakisma(engel);
   const baslamis = (await s.isEmirleriGetir(db, [id])).some((i) => i.durum !== 'bekliyor');
   const acikKol = (await s.altPartilerGetir(db, [id])).some((k) => k.ustEmirId === id && acikEmirIhlali(k.durum, false) === null);
   const ihlal = adimliIptalIhlali(e.durum, e.arsiv, baslamis, acikKol);
   if (ihlal !== null) throw cakisma(ihlal);
-  await s.ustIptalYaz(db, id, e.surum);
-  await emirIptalBildir(db, { uretimEmriId: id, kisiId });
+  const yaz = async (): Promise<void> => {
+    await s.ustIptalYaz(db, id, e.surum);
+    await emirIptalBildir(db, { uretimEmriId: id, kisiId });
+  };
+  if (e.acilisKaynagi === 'smartes') {
+    // 4677: açılış tabanı adımı başlatmadan sayım yazar; sayımı olan emir iptalde de arşive düşer (kapanışı açılır, sayılanlar kalır).
+    await smartesYazariyla(db, async () => {
+      await yaz();
+      if (await s.uretimIziVarMi(db, id)) await s.kapanisAc(db, id);
+    });
+  } else {
+    await yaz();
+  }
   await ustKaydiKapat(db, id);
 }
 
