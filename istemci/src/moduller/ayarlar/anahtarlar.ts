@@ -1,5 +1,6 @@
 export const anahtarlar = {
   liste: ['ayarlar', 'liste'] as const,
+  kisiSecenekleri: ['ayarlar', 'kisi-secenekleri'] as const,
   numaraSayaclari: ['ayarlar', 'numara-sayaclari'] as const,
   katalogKodSiralari: ['ayarlar', 'katalog-kod-siralari'] as const,
   saglikAyrinti: ['ayarlar', 'saglik-ayrinti'] as const,

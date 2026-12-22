@@ -12,10 +12,11 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, ONAY_ILETILERI, sayimYazilamamaTuru, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
-import { sahteSmartesAc } from './sahte-smartes.ts';
+import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, listeKayitlari, ONAY_ILETILERI, sayimYazilamamaTuru, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
+import { listeYaz } from './sorgular.ts';
+import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc, tamamlayanAlanlari } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, sayimYazilamamaNedeni, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { adetOnaylari, gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, sayimYazilamamaNedeni, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -193,10 +194,13 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
   }
   const gun = (saat: number) => new Date(simdi + saat * 3_600_000).toISOString().slice(0, 19);
   const satir = (k: Kurulum, id: number, ok: number, ek: Record<string, string> = {}) =>
-    ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: k.no, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: gun(-0.5), USER_CODE: 'ORN-OP1', ...ek });
+    ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: k.no, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: gun(-0.5), ...acanAlanlari('ORN-OP1'), ...ek });
+  // SmartES kullanıcı listesi (UsersList) aynası: satırlardaki numaraların kodları.
+  const kullanicilariYaz = () => vt().tx((db) => listeYaz(db, 'kullanici', listeKayitlari('kullanici', sahteKullaniciListesi()).kayitlar, new Date(simdi)));
   const oku = async (satirlar: Record<string, string>[]) => {
     sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
     simdi += 5 * 60_000;
+    await kullanicilariYaz();
     assert.equal((await okumaTuru(vt(), 'is-emri-durumu', turOrtami())).tur, 'okundu');
   };
   const sayimlar = (k: Kurulum) => vt().sorgu<{ adet: number; kaynak: string | null; kisi_id: number; zaman: Date }>(
@@ -266,7 +270,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
   test('4277 D2 k7: kişi eşlenmemiş ya da pasifse yazılmaz, bekler; eşleme gelince hemen yazılır', async () => {
     const k = await kur();
     await baslat(k);
-    await oku([satir(k, 9321, 4, { USER_CODE: 'ORN-OP2' })]);
+    await oku([satir(k, 9321, 4, { ...acanAlanlari('ORN-OP2') })]);
     assert.equal(await toplam(k), 0);
     assert.deepEqual((await kuyruk(9321)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']]);
     assert.deepEqual((await gorunum('yazilamayan')).filter((x) => x.smartesId === 9321).length, 1);
@@ -274,7 +278,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     const pasif = await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme Pasif', kullaniciAdi: 'sdu-pasif', parola: PAROLA }));
     await sahip().sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [pasif]);
     await sahip().sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('kullanici', $1, 'ORN-OP2', $2)", [pasif, yoneticiId]);
-    await oku([satir(k, 9321, 4, { USER_CODE: 'ORN-OP2' })]);
+    await oku([satir(k, 9321, 4, { ...acanAlanlari('ORN-OP2') })]);
     assert.equal(await toplam(k), 0, 'pasif kişi adına yazılmaz');
     await sahip().sorgu("DELETE FROM smartes_esleme WHERE tur = 'kullanici' AND smartes_kod = 'ORN-OP2'");
     const ikinci = await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme Operator 2', kullaniciAdi: 'sdu-operator2', parola: PAROLA }));
@@ -319,7 +323,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal((await kuyruk(9341))[0]?.durum, 'bekliyor');
     assert.deepEqual((await gorunum('bekliyor')).filter((x) => x.smartesId === 9341).map((x) => x.id), [eski!.id]);
     // Onayla'ya dönüş: kişi eşlemesi bekleyen doğrudan satır kendiliğinden yazılmaz, onay listesine düşer ve onaylanır.
-    await oku([satir(k, 9342, 3, { USER_CODE: 'ORN-YOK' })]);
+    await oku([satir(k, 9342, 3, { ...acanAlanlari('ORN-YOK') })]);
     await ayar('smartes.sayim-yazimi', 'onayla');
     const [bekleyen] = await kuyruk(9342);
     assert.deepEqual(await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true })), { yazilan: 0, bekleyen: 0, hatali: 0 });
@@ -421,7 +425,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM smartes_adet_onayi WHERE smartes_id > 800000 AND deneme_sayisi > 1"))!.n, DOGRUDAN_SINIRI.tekrar);
     await sahip().sorgu("UPDATE smartes_adet_onayi SET durum = 'reddedildi', hata = NULL, karar_veren_kisi_id = $1, karar_zamani = now(), red_nedeni = 'Temizlik' WHERE smartes_id > 800000", [yoneticiId]);
 
-    sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([satir(k, 9362, 4, { USER_CODE: 'ORN-YOK' })]));
+    sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([satir(k, 9362, 4, { ...acanAlanlari('ORN-YOK') })]));
     simdi += 5 * 60_000;
     await okumaTuru(vt(), 'is-emri-durumu', turOrtami());
     await sahip().sorgu("UPDATE smartes_adet_onayi SET smartes_kullanici = 'ORN-OP1' WHERE smartes_id = 9362");
@@ -529,14 +533,14 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     // Z1: aynı iş emri no'su başka makinede, başka kullanıcıyla, daha büyük kimlikle (makine süzgeci kalkarsa o seçilir).
     const k1 = await kur();
     await baslat(k1);
-    await oku([satir(k1, 9431, 0), satir(k1, 9432, 0, { MACHINE_CODE: 'ORN-YABANCI', USER_CODE: 'ORN-OP4' })]);
+    await oku([satir(k1, 9431, 0), satir(k1, 9432, 0, { MACHINE_CODE: 'ORN-YABANCI', ...acanAlanlari('ORN-OP4') })]);
     await fireOku([fireSatiri(k1, 9531, 'ORN Kisi D3', 1)]);
     assert.deepEqual((await hurdalar(k1)).map((x) => [x.adet, x.kisi_id]), [[1, operatorId]], 'fire\'in makinesinin satırı');
     assert.equal((await fireKuyrugu(9531))[0]?.kisi_kaynagi, '9431');
     // Z2: aynı iş emri ve makinede iki durum satırı; sonra okunan (küçük kimlikli) satırın kişisi.
     const k2 = await kur();
     await baslat(k2);
-    await oku([satir(k2, 9442, 0, { USER_CODE: 'ORN-OP4' })]);
+    await oku([satir(k2, 9442, 0, { ...acanAlanlari('ORN-OP4') })]);
     await oku([satir(k2, 9441, 0)]);
     await fireOku([fireSatiri(k2, 9541, 'ORN Kisi D3', 1)]);
     assert.deepEqual((await hurdalar(k2)).map((x) => [x.adet, x.kisi_id]), [[1, operatorId]], 'en son okunan durum satırı');
@@ -545,7 +549,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     await kisiEkle('sdu-pasif5', 'ORN-OP5', false);
     const k3 = await kur();
     await baslat(k3);
-    await oku([satir(k3, 9451, 0, { USER_CODE: 'ORN-OP5' })]);
+    await oku([satir(k3, 9451, 0, { ...acanAlanlari('ORN-OP5') })]);
     await fireOku([fireSatiri(k3, 9551, 'ORN Kisi D3', 2)]);
     assert.equal((await hurdalar(k3)).length, 0, 'pasif kişi adına fire yazılmaz');
     assert.deepEqual((await fireKuyrugu(9551)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']]);
@@ -623,5 +627,223 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     } finally {
       await ayar('smartes.sayim-yazimi', 'dogrudan');
     }
+  });
+
+  /* ---------------- 4676: SmartES kullanıcısı (LOG_USER) ve yedek kişi ---------------- */
+
+  const izler = (smartesId: number) => vt().sorgu<{ durum: string; bekleme: string | null; kod: string | null; ad: string | null; yedek: boolean; elle: boolean; kisi: number | null }>(
+    `SELECT durum, bekleme, smartes_kullanici AS kod, smartes_kullanici_adi AS ad, yedek_kisi AS yedek, elle_giris AS elle, karar_veren_kisi_id AS kisi
+       FROM smartes_adet_onayi WHERE smartes_id = $1 ORDER BY id`, [smartesId]);
+  const hareketler4676 = (smartesId: number) => vt().sorgu<{ tur: string; durum: string; kisi: number | null; ad: string | null; yedek: boolean; adim: number | null }>(
+    `SELECT tur, durum, kisi_id AS kisi, smartes_kullanici_adi AS ad, yedek_kisi AS yedek, is_emri_id AS adim FROM smartes_hareket WHERE smartes_id = $1 ORDER BY sira`, [smartesId]);
+  const yedekAyari = (kisiId: number | null, c = yonetici) => istek('POST', '/ayarlar/smartes.eslenmemis-kisi/degistir', { deger: kisiId }, c);
+  async function yedekle<T>(is: (yedekId: number) => Promise<T>): Promise<T> {
+    const yedekId = await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yedek', kullaniciAdi: `sdu-yedek${String((sayac += 1))}`, parola: PAROLA }));
+    assert.equal((await yedekAyari(yedekId)).statusCode, 200);
+    try {
+      return await is(yedekId);
+    } finally {
+      assert.equal((await yedekAyari(null)).statusCode, 200);
+    }
+  }
+  const AKTIF = { ACTIVITY: '1' };
+  const BITTI = { ACTIVITY: '1', ISDONE: 'true' };
+
+  test('4676 kabul 1, 2: LOG_USER numarası UsersList koduyla kişiye çevrilir; eşli kişi yoksa bekler ve listede SmartES adı görünür', async () => {
+    const k = await kur();
+    await baslat(k);
+    assert.match(satir(k, 1, 1)['LOG_USER'] ?? '', /^\d+$/, 'satırda kod değil numara gelir');
+    await oku([satir(k, 9601, 6, acanAlanlari('ORN-OP1', 'ORN Usta Bir'))]);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[6, operatorId]]);
+    assert.deepEqual(await izler(9601), [{ durum: 'yazildi', bekleme: null, kod: 'ORN-OP1', ad: 'ORN Usta Bir', yedek: false, elle: false, kisi: operatorId }]);
+    await oku([satir(k, 9602, 2, acanAlanlari('ORN-ESSIZ', 'ORN Usta Yok'))]);
+    assert.deepEqual((await izler(9602)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']]);
+    const liste = (await istek('GET', '/smartes/adet-onaylari?gorunum=yazilamayan')).json() as { satirlar: { smartesId: number; smartesKullanici: string | null }[] };
+    assert.equal(liste.satirlar.find((x) => x.smartesId === 9602)?.smartesKullanici, 'ORN Usta Yok');
+    assert.equal(await toplam(k), 6);
+    // UsersList'te olmayan numara da kişisizdir; numara görünür.
+    await oku([satir(k, 9603, 1, { LOG_USER: '999999', LOG_USER_NAME: '' })]);
+    assert.deepEqual((await izler(9603)).map((x) => [x.bekleme, x.kod, x.ad]), [['kisi-eslenmedi', null, 'Kullanıcı no 999999']]);
+  });
+
+  test('4676 kabul 3: tamamlayan (LOG_COMPLETED_USER) açandan farklıysa sayım ve hareket tamamlayanındır', async () => {
+    const tamamlayan = await kisiEkle('sdu-tamam', 'ORN-TAMAM');
+    const k = await kur();
+    await oku([satir(k, 9611, 4, { ...BITTI, END_DATETIME: gun(-0.1), ...acanAlanlari('ORN-OP1'), ...tamamlayanAlanlari('ORN-TAMAM') })]);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[4, tamamlayan]]);
+    assert.equal((await hareketler4676(9611))[0]?.kisi, tamamlayan);
+  });
+
+  test('4676: 200 karakterden uzun SmartES adı kaydı durdurmaz; sayım ve hareket yazılır, ad 200 karaktere kısalır', async () => {
+    const k = await kur();
+    const uzun = 'O'.repeat(201);
+    await oku([satir(k, 9615, 4, { ...BITTI, END_DATETIME: gun(-0.1), ...acanAlanlari('ORN-OP1'), ...tamamlayanAlanlari('ORN-OP1', uzun) })]);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[4, operatorId]]);
+    assert.deepEqual((await izler(9615)).map((x) => [x.durum, x.ad]), [['yazildi', uzun.slice(0, 200)]]);
+    // Adımın ilk parçası karar beklediği için "bitir" bekler; adı yine kısalmış yazılır.
+    assert.deepEqual((await hareketler4676(9615)).map((x) => [x.tur, x.durum, x.ad]), [['baslat', 'yazildi', uzun.slice(0, 200)], ['bitir', 'hata', uzun.slice(0, 200)]]);
+    const bitir = await vt().tek<{ hata: string }>("SELECT hata FROM smartes_hareket WHERE smartes_id = 9615 AND tur = 'bitir'");
+    assert.match(bitir?.hata ?? '', /ilk parça kararı bekliyor/);
+  });
+
+  test('4676 kabul 4, 5: kart öncesi satır (kullanıcı kodu boş) ham satırdan yorumlanır, ilk turda eşli kişiyle bir kez yazılır; başla, sayım aynı turda', async () => {
+    const k = await kur();
+    const ham = satir(k, 9621, 7, { ...AKTIF, ...acanAlanlari('ORN-OP1', 'ORN Usta Bir') });
+    await kullanicilariYaz();
+    // Kart öncesi okuma: kullanıcı alanı tanınmadığı için kod ve ad boş; sayım iki gündür, hareket baştan beri bekler, son deneme bir dakika önce.
+    const eski = new Date(simdi - 48 * 3_600_000);
+    await sahip().sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, saglam, baslangic, ham, ilk_okuma, son_okuma)
+       VALUES (9621, $1, $2, 7, $3, $4, $5, $5)`, [k.no, k.makineKodu, `${ham['START_DATETIME'] ?? ''}Z`, JSON.stringify(ham), eski]);
+    await sahip().sorgu(
+      `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, bekleme, deneme_zamani, deneme_sayisi)
+       VALUES (9621, 'saglam', 7, false, $1, true, 'bekliyor', 'kisi-eslenmedi', $2, 500)`, [eski, new Date(simdi + 4 * 60_000)]);
+    await sahip().sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma) VALUES (9621, 1, 'baslat', $1, 'kisi-bekliyor', $1)", [`${ham['START_DATETIME'] ?? ''}Z`]);
+    await oku([]);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[7, operatorId]]);
+    assert.deepEqual((await izler(9621)).map((x) => [x.durum, x.kod, x.ad, x.yedek]), [['yazildi', 'ORN-OP1', 'ORN Usta Bir', false]]);
+    assert.deepEqual(await hareketler4676(9621), [{ tur: 'baslat', durum: 'yazildi', kisi: operatorId, ad: 'ORN Usta Bir', yedek: false, adim: k.adimId }]);
+    // Aynı turda iki deneme ve sonraki okuma ikinci kez yazmaz (Risk k4).
+    const iki = await Promise.all([1, 2].map(() => vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }))));
+    assert.equal(iki.reduce((t, x) => t + x.yazilan, 0), 0);
+    await oku([ham]);
+    assert.equal(await toplam(k), 7);
+  });
+
+  test('4676 kabul 4: adım zaten çalışırken (yazılacak hareket yok) kart öncesi satır saatlik beklemeye girmeden ilk turda yazılır; adı okunmuş satır bekler', async () => {
+    const k = await kur();
+    await baslat(k);
+    await kullanicilariYaz();
+    const eski = new Date(simdi - 48 * 3_600_000);
+    const eskiSatir = async (id: number, ad: string | null) => {
+      const ham = satir(k, id, 4, { ...AKTIF, ...acanAlanlari('ORN-OP1', 'ORN Usta Bir') });
+      await sahip().sorgu(
+        `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, saglam, baslangic, ham, ilk_okuma, son_okuma)
+         VALUES ($1, $2, $3, 4, $4, $5, $6, $6)`, [id, k.no, k.makineKodu, `${ham['START_DATETIME'] ?? ''}Z`, JSON.stringify(ham), eski]);
+      await sahip().sorgu(
+        `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, bekleme, deneme_zamani, deneme_sayisi, smartes_kullanici_adi)
+         VALUES ($1, 'saglam', 4, false, $2, true, 'bekliyor', 'kisi-eslenmedi', $3, 500, $4)`, [id, eski, new Date(simdi - 60_000), ad]);
+    };
+    await eskiSatir(9625, null);
+    await eskiSatir(9626, 'ORN Usta Bir');
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi)));
+    assert.deepEqual([(await izler(9625)).map((x) => x.durum), (await izler(9626)).map((x) => x.durum)], [['yazildi'], ['bekliyor']]);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[4, operatorId]]);
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+    assert.equal(await toplam(k), 8, '"Yeniden dene" beklemeden yazar');
+  });
+
+  test('4676 Risk k4: bekleyen eski satırı aynı anda iki tur yazmaya kalkarsa tek sayım oluşur; yazılmış satırın kişisi eşleme değişince değişmez', async () => {
+    const k = await kur();
+    await baslat(k);
+    await oku([satir(k, 9631, 5, acanAlanlari('ORN-IKI', 'ORN Usta Iki'))]);
+    await sahip().sorgu('UPDATE smartes_adet_onayi SET smartes_kullanici = NULL, smartes_kullanici_adi = NULL WHERE smartes_id = 9631');
+    const ilk = await kisiEkle('sdu-iki', 'ORN-IKI');
+    const iki = await Promise.all([1, 2].map(() => vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }))));
+    assert.equal(iki.reduce((t, x) => t + x.yazilan, 0), 1);
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[5, ilk]]);
+    await sahip().sorgu("DELETE FROM smartes_esleme WHERE tur = 'kullanici' AND smartes_kod = 'ORN-IKI'");
+    await kisiEkle('sdu-iki-b', 'ORN-IKI');
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+    assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[5, ilk]]);
+  });
+
+  test('4676 kabul 7: ayardaki kişi varken eşlenmemiş, alansız ve pasif kişili satır onunla yazılır, ad kayıtta kalır; sonradan eşleme yazılmışı değiştirmez', async () => {
+    await kisiEkle('sdu-pasif7', 'ORN-PASIF7', false);
+    const k = await kur();
+    const eslesmeyen = satir(k, 9641, 3, { ...AKTIF, ...acanAlanlari('ORN-YEDEKLI', 'ORN Usta Yedi') });
+    await oku([eslesmeyen]);
+    assert.equal(await toplam(k), 0, 'ayar boşken bekler');
+    assert.deepEqual((await hareketler4676(9641)).map((x) => x.durum), ['kisi-bekliyor']);
+    await yedekle(async (yedekId) => {
+      await oku([eslesmeyen]);
+      assert.deepEqual((await sayimlar(k)).map((x) => [x.adet, x.kisi_id]), [[3, yedekId]]);
+      assert.deepEqual(await izler(9641), [{ durum: 'yazildi', bekleme: null, kod: 'ORN-YEDEKLI', ad: 'ORN Usta Yedi', yedek: true, elle: false, kisi: yedekId }]);
+      assert.deepEqual(await hareketler4676(9641), [{ tur: 'baslat', durum: 'yazildi', kisi: yedekId, ad: 'ORN Usta Yedi', yedek: true, adim: k.adimId }]);
+      // Satırda kullanıcı hiç yok ve eşli kişi pasif: ikisi de ayardaki kişiyle.
+      await oku([satir(k, 9642, 1, { LOG_USER: '0', LOG_USER_NAME: '' }), satir(k, 9643, 2, acanAlanlari('ORN-PASIF7'))]);
+      assert.deepEqual((await izler(9642)).map((x) => [x.durum, x.kod, x.ad, x.yedek]), [['yazildi', null, null, true]]);
+      assert.deepEqual((await izler(9643)).map((x) => [x.durum, x.kod, x.yedek, x.kisi]), [['yazildi', 'ORN-PASIF7', true, yedekId]]);
+      // Eşli etkin kişi ayardan önce gelir.
+      await oku([satir(k, 9644, 1)]);
+      assert.deepEqual((await izler(9644)).map((x) => [x.yedek, x.kisi]), [[false, operatorId]]);
+      const once = await sayimlar(k);
+      await kisiEkle('sdu-yedekli', 'ORN-YEDEKLI');
+      await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+      assert.deepEqual(await sayimlar(k), once, 'yazılmış kayıt değişmez');
+    });
+    await oku([satir(k, 9645, 1, acanAlanlari('ORN-YINE-YOK'))]);
+    assert.deepEqual((await izler(9645)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']], 'ayar boşalınca yeniden bekler');
+  });
+
+  test('4676 kabul 7: ayardaki kişi sonradan pasifleşirse yazılmaz; fire de ayardaki kişiyle, hatalı parça SmartES adıyla yazılır', async () => {
+    await ayar('smartes.kalite-ambar-okumasi', true);
+    await fireEsle('ORN Kirik Yedek', 'hurda');
+    await fireEsle('ORN Rework Yedek', 'hatali');
+    await yedekle(async (yedekId) => {
+      const k = await kur();
+      await baslat(k);
+      await oku([satir(k, 9651, 10, acanAlanlari('ORN-FIRECI', 'ORN Usta Fire'))]);
+      await fireOku([fireSatiri(k, 9751, 'ORN Kirik Yedek', 2), fireSatiri(k, 9752, 'ORN Rework Yedek', 1)]);
+      assert.deepEqual((await hurdalar(k)).map((x) => [x.adet, x.kisi_id]), [[2, yedekId]]);
+      assert.deepEqual(await sahip().sorgu('SELECT aciklama FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [k.emirId]), [{ aciklama: 'SmartES kullanıcısı: ORN Usta Fire (kişi bulunamadı)' }]);
+      await sahip().sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [yedekId]);
+      await oku([satir(k, 9652, 1, acanAlanlari('ORN-FIRECI', 'ORN Usta Fire'))]);
+      assert.deepEqual((await izler(9652)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']]);
+    });
+  });
+
+  test('4676 kabul 8 (Risk k5): ayarı yalnız ayar yetkisi olan değiştirir; pasif ya da olmayan kişi reddedilir ve yazma geri alınır', async () => {
+    const deger = async () => ((await istek('GET', '/ayarlar')).json() as { ayarlar: { anahtar: string; deger: unknown }[] }).ayarlar.find((x) => x.anahtar === 'smartes.eslenmemis-kisi')?.deger;
+    const smartesci = (await rolluKisi('sdu-smartesci', ['sayfa.smartes', 'smartes.esleme-yaz', 'smartes.adet-onayla'])).cerez;
+    assert.equal((await yedekAyari(operatorId, smartesci)).statusCode, 403);
+    assert.equal(await deger(), null);
+    assert.equal((await yedekAyari(operatorId)).statusCode, 200);
+    assert.equal(await deger(), operatorId);
+    const pasif = await kisiEkle('sdu-pasif8', 'ORN-PASIF8', false);
+    for (const kotu of [pasif, 2_000_000_000]) {
+      const r = await yedekAyari(kotu);
+      assert.equal(r.statusCode, 400, r.body);
+      assert.match(r.body, /Etkin bir kişi seçin/);
+      assert.equal(await deger(), operatorId, 'reddedilen değer kalmaz');
+    }
+    assert.equal((await yedekAyari(null)).statusCode, 200);
+    assert.equal(await deger(), null);
+  });
+
+  test('4676 Risk k1: beklerken elle sayım girilmişse beklemiş sayım yine yazılır, "elle girişle çakışabilir" listesine düşer; elle girişi olmayan düşmez', async () => {
+    const cakisan = async () => (await vt().tx((db) => adetOnaylari(db, { gorunum: 'cakisan', sayfa: 1, sayfaBoyu: 200 }, new Date(simdi)))).satirlar.map((x) => x.smartesId);
+    const k = await kur();
+    const temiz = await kur();
+    await baslat(k);
+    await baslat(temiz);
+    await oku([satir(k, 9661, 10, acanAlanlari('ORN-GEC')), satir(temiz, 9662, 4, acanAlanlari('ORN-GEC'))]);
+    await sahip().sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, zaman, is_emri_id, kaynak)
+       SELECT $1, $2, istasyon_id, 'saglam', 10, $3, id, 'elle' FROM uretim_emirleri_is_emri WHERE id = $4`, [k.emirId, yoneticiId, new Date(simdi + 60_000), k.adimId]);
+    simdi += 10 * 60_000;
+    await kisiEkle('sdu-gec', 'ORN-GEC');
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+    assert.equal(await toplam(k), 20, 'ikisi de yazılır');
+    assert.deepEqual([(await izler(9661))[0]?.elle, (await izler(9662))[0]?.elle], [true, false]);
+    assert.deepEqual(await cakisan(), [9661]);
+    // Okunduğu turda yazılan yeni fark beklememiştir; listeye düşmez.
+    await oku([satir(k, 9661, 12, acanAlanlari('ORN-GEC'))]);
+    assert.deepEqual((await izler(9661)).map((x) => [x.durum, x.elle]), [['yazildi', true], ['yazildi', false]]);
+    simdi += 31 * 86_400_000;
+    assert.deepEqual(await cakisan(), [], '30 günden eski çakışma listede kalmaz');
+    simdi -= 31 * 86_400_000;
+  });
+
+  test('4676 göç kısıtları: yedek kişi ve elle giriş işareti yalnız yazılmış satırda; ad 200 karakteri geçmez', async () => {
+    const ret = (sql: string, p: unknown[], kisit: string) => assert.rejects(sahip().sorgu(sql, p), (h: { constraint?: string }) => h.constraint === kisit, kisit);
+    const onay = (alan: string) => `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, ${alan}) VALUES (9601, 'saglam', 1, false, now(), true, $1)`;
+    await ret(onay('yedek_kisi'), [true], 'smartes_adet_onayi_yedek_kisi');
+    await ret(onay('elle_giris'), [true], 'smartes_adet_onayi_elle_giris');
+    await ret(onay('smartes_kullanici_adi'), ['x'.repeat(201)], 'smartes_adet_onayi_smartes_kullanici_adi');
+    const hareket = (alan: string) => `INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, ${alan}) VALUES (9601, 90, 'baslat', now(), 'bekliyor', now(), $1)`;
+    await ret(hareket('yedek_kisi'), [true], 'smartes_hareket_yedek_kisi');
+    await ret(hareket('is_emri_id'), [0], 'smartes_hareket_is_emri_id');
+    await ret(hareket('smartes_kullanici_adi'), ['x'.repeat(201)], 'smartes_hareket_smartes_kullanici_adi');
   });
 });

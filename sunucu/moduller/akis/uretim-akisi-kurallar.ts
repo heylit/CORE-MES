@@ -43,6 +43,8 @@ export interface AkisKaynagi {
   saatsiz?: boolean;
   // 4401 D1: nötrlenmiş sayım satırının (son düzeltmesi adedi 0'a indirdi) düzeltme nedeni.
   notrNedeni?: string | null;
+  // 4676: SmartES kullanıcısının CORE kişisi bulunamadığı için ayardaki kişiyle yazılan kaydın notu.
+  yedekKisiNotu?: string | null;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
   ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
@@ -143,7 +145,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
   const notr = k.notrNedeni != null && (tur === 'saglam' || tur === 'hurda');
-  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null]
+  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, k.yedekKisiNotu ?? null, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null]
     .filter((x): x is string => x !== null && x !== '');
   return {
     ...ortak,

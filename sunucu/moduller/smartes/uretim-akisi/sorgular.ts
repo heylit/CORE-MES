@@ -34,7 +34,7 @@ const KIMLIK = "h.smartes_id::text || ':' || lpad(h.sira::text, 10, '0')";
 export function uretimAkisiHareketleri(db: Db, p: UretimAkisiPenceresi): Promise<SmartesAkisSatiri[]> {
   return db.sorgu<SmartesAkisSatiri>(
     `SELECT h.smartes_id::float8 AS "smartesId", h.sira, h.tur, h.durum, h.durus_eslenmemis AS "durusEslenmemis",
-            h.aktivite_adi AS "aktiviteAdi", h.smartes_kullanici AS "smartesKullanici", h.kisi_id AS "kisiId",
+            h.aktivite_adi AS "aktiviteAdi", coalesce(h.smartes_kullanici_adi, h.smartes_kullanici) AS "smartesKullanici", h.kisi_id AS "kisiId",
             g.is_emri_id AS "isEmriId", d.is_emri_no AS "isEmriNo", d.makine_kodu AS "makineKodu", ${zamanMetni('h.an')} AS zaman,
             ${AKIS_IMLEC_ANI('h.an')} AS "imlecAni", ${KIMLIK} AS "imlecId"
        FROM smartes_hareket h
@@ -66,7 +66,7 @@ const SAYIM_KIMLIGI = "lpad(o.id::text, 12, '0')";
 
 export function uretimAkisiSayimlari(db: Db, p: UretimAkisiPenceresi): Promise<SmartesSayimAkisSatiri[]> {
   return db.sorgu<SmartesSayimAkisSatiri>(
-    `SELECT o.id::int AS id, o.tur, o.adet, o.durum, o.bekleme, o.hata, o.smartes_kullanici AS "smartesKullanici",
+    `SELECT o.id::int AS id, o.tur, o.adet, o.durum, o.bekleme, o.hata, coalesce(o.smartes_kullanici_adi, o.smartes_kullanici) AS "smartesKullanici",
             coalesce(r.neden, r.neden_kodu) AS "fireAdi", g.is_emri_id AS "isEmriId", coalesce(d.makine_kodu, r.makine_kodu) AS "makineKodu",
             ${zamanMetni(SAYIM_ANI)} AS zaman, ${AKIS_IMLEC_ANI(SAYIM_ANI)} AS "imlecAni", ${SAYIM_KIMLIGI} AS "imlecId"
        FROM smartes_adet_onayi o
@@ -77,5 +77,28 @@ export function uretimAkisiSayimlari(db: Db, p: UretimAkisiPenceresi): Promise<S
       WHERE o.dogrudan AND (o.durum = 'hata' OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
         AND ${AKIS_KOLU(SAYIM_ANI, SAYIM_KIMLIGI)}`,
     akisParametreleri(p),
+  );
+}
+
+// 4676: ayardaki yedek kişiyle yazılmış sayımların SmartES kullanıcı adı (onay kimliği -> ad; adı gelmeyen kullanıcı null). Yazılan sayım
+// akışta Üretim satırıdır ve onay kimliğini kaynak kimliği olarak taşır.
+export async function yedekliSayimlar(db: Db, onayKimlikleri: readonly number[]): Promise<Map<number, string | null>> {
+  if (onayKimlikleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; ad: string | null }>(
+    `SELECT id::int AS id, coalesce(smartes_kullanici_adi, smartes_kullanici) AS ad FROM smartes_adet_onayi
+      WHERE yedek_kisi AND id = ANY($1::int[])`, [onayKimlikleri]);
+  return new Map(r.map((x) => [x.id, x.ad]));
+}
+
+// 4676: yedek kişiyle yazılmış hareketler. CORE defteri hareketin SmartES kimliğini taşımaz; akış satırı iş emri, tür ve anla bulunur (aynı
+// adımda aynı türden iki hareket aynı anda olamaz).
+export interface YedekliHareket { isEmriId: number; tur: string; an: Date; ad: string | null }
+export function yedekliHareketler(db: Db, isEmriIdleri: readonly number[], anlar: readonly string[]): Promise<YedekliHareket[]> {
+  if (isEmriIdleri.length === 0 || anlar.length === 0) return Promise.resolve([]);
+  return db.sorgu<YedekliHareket>(
+    `SELECT h.is_emri_id AS "isEmriId", h.tur, h.an, coalesce(h.smartes_kullanici_adi, h.smartes_kullanici) AS ad
+       FROM smartes_hareket h
+      WHERE h.yedek_kisi AND h.an = ANY($2::timestamptz[]) AND h.is_emri_id = ANY($1::int[])`,
+    [isEmriIdleri, anlar],
   );
 }

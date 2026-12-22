@@ -18,10 +18,10 @@ import { emirBaslat, emirBitir, emirSayim, SMARTES_CALISIYOR, smartesAcilisDevri
 import { smartesAcilisDevri, teslimEtiketleri } from '../stok/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { sahteSmartesAc } from './sahte-smartes.ts';
+import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc } from './sahte-smartes.ts';
 import { smartesTarihi } from './soap.ts';
-import { bilgiKodu } from './kurallar.ts';
-import { operasyonKoduSql } from './sorgular.ts';
+import { bilgiKodu, listeKayitlari } from './kurallar.ts';
+import { listeYaz, operasyonKoduSql } from './sorgular.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { acikIsTuru, adimSmartesCalismalari, hareketleriYaz, isEmriDurumlari, makineninEmirsizIsi, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
@@ -112,8 +112,11 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     smartesHareketi(db, operatorId, k.emirId, k.adimlar[i]!, { tur: 'baslat', an: new Date(simdi - 3_600_000).toISOString() }, 1));
   const gun = (saat: number) => new Date(simdi + saat * 3_600_000).toISOString().slice(0, 19);
   const satir = (k: Kurulum, id: number, ok: number, ek: Record<string, string> = {}) =>
-    ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: k.nolar[0]!, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: gun(-0.5), USER_CODE: 'ORN-OP1', ...ek });
+    ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: k.nolar[0]!, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: gun(-0.5), ...acanAlanlari('ORN-OP1'), ...ek });
+  // SmartES kullanıcı listesi (UsersList) aynası: satırlardaki numaraların kodları.
+  const kullanicilariYaz = () => vt().tx((db) => listeYaz(db, 'kullanici', listeKayitlari('kullanici', sahteKullaniciListesi()).kayitlar, new Date(simdi)));
   const oku = async (satirlar: Record<string, string>[]) => {
+    await kullanicilariYaz();
     sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
     simdi += 5 * 60_000;
     assert.equal((await okumaTuru(vt(), 'is-emri-durumu', turOrtami())).tur, 'okundu');
@@ -206,6 +209,8 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const SAAT = 3_600_000;
     const acilis = Date.parse(ACILIS);
     const gecmisKur = async (uretilen: number, taban: number) => {
+      acanAlanlari('ORN-OP1');
+      await kullanicilariYaz();
       const k = await kur(['ORNOP10']);
       await sahip().sorgu('UPDATE smartes_is_emri SET taban_uretilen = $2, taban_yazilan = $2, uretilen = $3 WHERE adim_id = $1', [k.adimlar[0], taban, uretilen]);
       await baslat(k);
@@ -213,7 +218,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       return k;
     };
     const kayit = (k: Kurulum, id: number, saat: number, ok: number, no = k.nolar[0]!) =>
-      ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: no, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: smartesTarihi(new Date(acilis + saat * SAAT)), USER_CODE: 'ORN-OP1' });
+      ({ WORKORDER_STATUS_ID: String(id), WORKORDER_NO: no, MACHINE_CODE: k.makineKodu, OK: String(ok), START_DATETIME: smartesTarihi(new Date(acilis + saat * SAAT)), ...acanAlanlari('ORN-OP1') });
     // Sahte servis süzgeci uygular: iş emri no'su boşsa (olağan okuma) kayıt yok; doluysa penceredeki başlangıçlar.
     const servis = (kayitlar: Record<string, string>[], hata: { kalan: number } = { kalan: 0 }) => {
       sahte.isleyiciler.set('WorkOrdersStatusList', (p) => {
@@ -516,6 +521,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const URETIMDE = { ACTIVITY: '1' };
     const iz = () => sahip().tek<{ son_sonuc: string; son_hata: string | null }>("SELECT son_sonuc, son_hata FROM smartes_akis_izi WHERE akis = 'acik-is'");
     const acikOku = async (satirlar: Record<string, string>[], o: TurOrtami = turOrtami()) => {
+      await kullanicilariYaz();
       sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
       simdi += 60_000;
       return acikIsTuru(vt(), o);
@@ -597,8 +603,9 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       const ilk = satir(k, 46247, 2, { START_DATETIME: gun(-0.6), END_DATETIME: gun(-0.5) });
       const ikinci = satir(k, 46248, 3, { START_DATETIME: gun(-0.4), END_DATETIME: gun(-0.3) });
       await oku([ikinci, ilk]);
-      // Bitiş bu okumada adet onayını bekler (4277); önemli olan ilk çalışmanın hareketlerinin ize düşmesidir.
-      assert.deepEqual(await hareketler(46247), ['baslat:yazildi', 'bitir:bekliyor']);
+      // Adım başlayınca iki çalışmanın sayımı aynı turda, bitişten önce yazılır (4676); bitiş ilk parça kararını bekler.
+      assert.deepEqual(await hareketler(46247), ['baslat:yazildi', 'bitir:hata']);
+      assert.match((await sahip().tek<{ hata: string }>("SELECT hata FROM smartes_hareket WHERE smartes_id = 46247 AND tur = 'bitir'"))!.hata, /^5 parça ilk parça kararı bekliyor/);
       // İkinci satır da atlanmaz: hareketleri ize düşer (adım tek yaşamlıdır; ikinci başlatmanın sonucu bugünkü kuraldır, 4623 dışı).
       assert.equal((await hareketler(46248)).length, 2);
     });
@@ -637,7 +644,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
 
     test('B4 (Risk k5): kişi eşlemesi beklerken terminal aynı işi açtıysa eşleme sonrası geriye tarihli SmartES hareketi yazılmaz', async () => {
       const k = await ikisiKur();
-      await acikOku([satir(k, 46244, 1, { ...URETIMDE, USER_CODE: 'ORN-OP9' })]);
+      await acikOku([satir(k, 46244, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP9') })]);
       assert.deepEqual(await hareketler(46244), ['baslat:kisi-bekliyor']);
       await terminaldenBaslat(k);
       await ata('kullanici', yoneticiId, 'ORN-OP9');
@@ -675,7 +682,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     const kisiBekleyen = async (id: number) => {
       const k = await ikisiKur();
       const c = await coreEmriKur(k, `ORN-CB${String(id)}`);
-      await acikOku([{ ...satir(k, id, 1, { ...URETIMDE, USER_CODE: `ORN-OP${String(id)}` }), WORKORDER_NO: c.no }]);
+      await acikOku([{ ...satir(k, id, 1, { ...URETIMDE, ...acanAlanlari(`ORN-OP${String(id)}`) }), WORKORDER_NO: c.no }]);
       assert.deepEqual(await hareketler(id), ['baslat:kisi-bekliyor']);
       return c;
     };
@@ -715,7 +722,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
         const k = await kur(['ORNOP10', 'ORNOP20']);
         await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi' WHERE id = $1", [k.istasyonId]);
         const c = await coreEmriKur(k, 'ORN-CB46256');
-        await acikOku([{ ...satir(k, 46256, 1, { ...URETIMDE, USER_CODE: 'ORN-OP46256', MACHINE_CODE: k.makineKodlari[1]! }), WORKORDER_NO: c.no }]);
+        await acikOku([{ ...satir(k, 46256, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP46256'), MACHINE_CODE: k.makineKodlari[1]! }), WORKORDER_NO: c.no }]);
         assert.deepEqual(await hareketler(46256), ['baslat:kisi-bekliyor']);
         await terminalBaslat(c);
         assert.equal(await coreDurumu(c), 'calisiyor');
@@ -778,8 +785,8 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       const c = await coreEmriKur(k, 'ORN-CB46258');
       // Yeni başlayan satırın kimliği küçük: okuma sırası (smartes_id) eskisini sona koyar, seçim sıraya dayanamaz.
       await acikOku([
-        { ...satir(k, 46258, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-YENI', START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
-        { ...satir(k, 46259, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-ESKI', START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46258, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP-YENI'), START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46259, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP-ESKI'), START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
       ]);
       const oku = (sonra: number) => vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + sonra)));
       assert.equal((await oku(30_000)).get(c.adim)?.kullanici, 'ORN-OP-YENI');
@@ -792,8 +799,8 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
       const k = await ikisiKur();
       const c = await coreEmriKur(k, 'ORN-CB46266');
       await acikOku([
-        { ...satir(k, 46266, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-ESKI', START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
-        { ...satir(k, 46267, 1, { ...URETIMDE, USER_CODE: 'ORN-OP-YENI', START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46266, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP-ESKI'), START_DATETIME: gun(-0.5) }), WORKORDER_NO: c.no },
+        { ...satir(k, 46267, 1, { ...URETIMDE, ...acanAlanlari('ORN-OP-YENI'), START_DATETIME: gun(-0.2) }), WORKORDER_NO: c.no },
       ]);
       const calismalar = await vt().tx((db) => adimSmartesCalismalari(db, [c.adim], new Date(simdi + 30_000)));
       assert.equal(calismalar.get(c.adim)?.kullanici, 'ORN-OP-YENI');
