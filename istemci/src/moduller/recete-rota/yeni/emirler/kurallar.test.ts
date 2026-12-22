@@ -228,6 +228,21 @@ describe('plan sırası', () => {
   it('acil emir normalden önce gelir; taslak emir plana girmez', () => {
     expect(planSirasi(durum([emir('1'), emir('2', { priority: 1 }), emir('3', { status: 'taslak' })])).map((o) => o.id)).toEqual(['2', '1']);
   });
+
+  it('4675 plan sırası: başlamış emir önce; ortak önekli kimlik ve sıfır ilerleme başlamış sayılmaz; geçmiş emir sayısından bağımsız kez taranır', () => {
+    let tarama = 0;
+    const sayan = <T extends object>(x: T): T => new Proxy(x, { ownKeys: (h) => { tarama += 1; return Reflect.ownKeys(h); } });
+    const d = (orders: Emir[]) => {
+      const taban = durum(orders);
+      return { ...taban, emirler: { ...taban.emirler!, opStatus: sayan({ '10|root|1': 'tamam' as const }), opProg: sayan({ '2|root|1': 3, '100|root|1': 0 }) } };
+    };
+    const ilk = [emir('1', { priority: 1 }), emir('10', { priority: 4 }), emir('100', { priority: 2 }), emir('2')];
+    expect(planSirasi(d(ilk)).map((o) => o.id)).toEqual(['2', '10', '1', '100']);
+    const az = tarama;
+    tarama = 0;
+    planSirasi(d(Array.from({ length: 200 }, (_, i) => emir(String(i + 1)))));
+    expect(tarama).toBe(az);
+  });
 });
 
 describe('bölme', () => {

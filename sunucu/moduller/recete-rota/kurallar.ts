@@ -1241,12 +1241,12 @@ export function adimRetCarpanlari(adimlar: readonly (Pick<IhtiyacAdimi, 'rejectP
 const dalliMi = (adimlar: readonly IhtiyacAdimi[]): boolean => adimlar.some((a) => (a.dal ?? null) !== null || (a.birlesen?.length ?? 0) > 0);
 
 export function ihtiyacPlanSirasi(e: NonNullable<IhtiyacDurumu['emirler']>): IhtiyacEmri[] {
-  const baslamis = (o: IhtiyacEmri): boolean => {
-    const onek = `${o.id}|`;
-    return Object.keys(e.opStatus).some((k) => k.startsWith(onek)) || Object.entries(e.opProg).some(([k, v]) => k.startsWith(onek) && v > IHTIYAC_EPS);
-  };
+  // opStatus ve opProg biten emirlerin adımlarını da taşır ve geçmişle büyür: bir kez taranır, sıralama içinde taranmaz.
+  const emirKimligi = (anahtar: string): string => anahtar.slice(0, anahtar.indexOf('|'));
+  const baslamis = new Set(Object.keys(e.opStatus).map(emirKimligi));
+  for (const [k, v] of Object.entries(e.opProg)) if (v > IHTIYAC_EPS) baslamis.add(emirKimligi(k));
   return e.orders.filter(plandaMi).sort((a, b) =>
-    Number(baslamis(b)) - Number(baslamis(a)) || a.priority - b.priority || String(a.due).localeCompare(String(b.due)) || a.created - b.created);
+    Number(baslamis.has(b.id)) - Number(baslamis.has(a.id)) || a.priority - b.priority || String(a.due).localeCompare(String(b.due)) || a.created - b.created);
 }
 
 // Ara adım havuzu: statünün kaynak adımı `<ürün no>-o<OP>`; ürünü yazmayan eski biçim sayılmaz. Statünün stoğu hangi kartta görünürse toplanır.

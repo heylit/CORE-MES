@@ -240,17 +240,17 @@ export function rotaFarki(d: Durum, o: Emir): RotaFarki | null {
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Malzeme ihtiyacı sunucudadır (GET /recete-rota/malzeme-ihtiyaci; 461 b kuralı orada, B-2484-3). Ekran yalnız plan sırasını kullanır.
-const baslamis = (o: Emir, opStatus: Record<string, unknown>, opProg: Record<string, number>): boolean => {
-  const onek = `${o.id}|`;
-  return Object.keys(opStatus).some((k) => k.startsWith(onek)) || Object.entries(opProg).some(([k, v]) => k.startsWith(onek) && v > EPS);
-};
-
 // Plan sırası: başlamış emir önce, sonra öncelik, teslim ve açılış. Liste yalnız plana giren emirlerdir.
+// opStatus ve opProg biten emirlerin adımlarını da taşır ve geçmişle büyür: bir kez taranır, sıralama içinde taranmaz (sunucudaki
+// ihtiyacPlanSirasi ile aynı).
 export function planSirasi(d: Durum): Emir[] {
   const e = d.emirler;
   if (!e) return [];
+  const emirKimligi = (anahtar: string): string => anahtar.slice(0, anahtar.indexOf('|'));
+  const baslamis = new Set(Object.keys(e.opStatus).map(emirKimligi));
+  for (const [k, v] of Object.entries(e.opProg)) if (v > EPS) baslamis.add(emirKimligi(k));
   return e.orders.filter(plandaMi).sort((a, b) =>
-    Number(baslamis(b, e.opStatus, e.opProg)) - Number(baslamis(a, e.opStatus, e.opProg))
+    Number(baslamis.has(b.id)) - Number(baslamis.has(a.id))
     || a.priority - b.priority || String(a.due).localeCompare(String(b.due)) || a.created - b.created);
 }
 
