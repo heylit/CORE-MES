@@ -2,12 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
-import type { LogoMalzemeAramaCevabi, LogoMalzemeAramaDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoHizmetAramaCevabi, LogoMalzemeAramaCevabi, LogoMalzemeAramaDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
+import { ornekKayit } from '../ornek-veri.ts';
+import type { KatalogKarti } from '../tipler.ts';
 import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
 import { LOGO_GECIS_ANAHTARI } from '../../LogoMalzemeGecisi.tsx';
 import { LOGO_GELEN_ANAHTARI } from '../../LogodanGelenler.tsx';
@@ -39,6 +41,7 @@ const json = (kod: number, govde: unknown) => new Response(JSON.stringify(govde)
 interface Kurulum {
   durum?: LogoMalzemeAramaDurumuCevabi;
   arama?: LogoMalzemeAramaCevabi | (() => Promise<Response>);
+  hizmet?: LogoHizmetAramaCevabi | (() => Response | Promise<Response>);
 }
 function sunucuKur(k: Kurulum = {}) {
   const istekler: { yontem: string; yol: string; govde: unknown }[] = [];
@@ -52,6 +55,7 @@ function sunucuKur(k: Kurulum = {}) {
       if (typeof k.arama === 'function') return k.arama();
       return json(200, k.arama ?? { durum: 'tamam', ileti: null, kartlar: SATIRLAR.map((s) => ({ logoKayitNo: s.logoKayitNo, kod: s.kod, ad: s.ad })) });
     }
+    if (yol.startsWith('/logo/hizmet-ara?')) return typeof k.hizmet === 'function' ? k.hizmet() : json(200, k.hizmet ?? { durum: 'tamam', ileti: null, kartlar: [] });
     if (yol === '/logo-gecisi/malzeme-ekle') return json(200, { eklenen: 5 });
     if (yol.startsWith('/malzeme-logo-gecisi?')) return json(200, LISTE(SATIRLAR));
     if (yol === '/malzeme-logo-durumu') {
@@ -66,14 +70,16 @@ function sunucuKur(k: Kurulum = {}) {
 }
 
 const acilan: string[] = [];
-function Deneme({ yazabilir = true, ilk = 'mil' }: { yazabilir?: boolean; ilk?: string }) {
+function Deneme({ yazabilir = true, ilk = 'mil', kartlar = [], katalogdaVar = false }: { yazabilir?: boolean; ilk?: string; kartlar?: readonly KatalogKarti[]; katalogdaVar?: boolean }) {
   const [metin, metinYaz] = useState(ilk);
-  const l = useKatalogLogoAramasi({ metin, yazabilir, kartAc: (k) => acilan.push(k) });
+  const l = useKatalogLogoAramasi({ metin, yazabilir, kartlar, kartAc: (k) => acilan.push(k), katalogdaVar });
+  const adres = useLocation();
   return (
     <div>
       <input aria-label="Katalogda ara" value={metin} onChange={(o) => metinYaz(o.target.value)} />
       {l.dugme}
       {l.serit}
+      <output data-testid="adres">{adres.pathname + adres.search}</output>
     </div>
   );
 }
@@ -242,5 +248,98 @@ describe('Katalogda Logo araması (3319 a)', () => {
     fireEvent.click(dugme());
     expect(await screen.findByText(/İlk 20 kart/)).toBeTruthy();
     expect(screen.getByText('Daha çok sonuç olabilir; aramayı daraltın.')).toBeTruthy();
+  });
+});
+
+// 4701: Logo'nun hizmet kartları malzemeden ayrı aranır, aynı listede "Hizmet" olarak durur.
+describe('Katalogda Logo hizmet kartları (4701)', () => {
+  const HIZMETLER: LogoHizmetAramaCevabi = {
+    durum: 'tamam', ileti: null,
+    kartlar: [
+      { logoKayitNo: 40, kod: 'ORN-LGH-1', ad: 'ORN kaplama', coreda: false },
+      { logoKayitNo: 91, kod: 'ORN-LGH-2', ad: 'ORN taşıma', coreda: false },
+      { logoKayitNo: 92, kod: 'ORN-LGH-3', ad: null, coreda: true },
+    ],
+  };
+  const BOS: LogoMalzemeAramaCevabi = { durum: 'tamam', ileti: null, kartlar: [] };
+  const kart = (kimlik: string, tur: string, eskiKod: string): KatalogKarti => {
+    const kayit = ornekKayit(kimlik, `KOD-${kimlik}`, 'ORN', tur as 'hizmet');
+    return { kimlik, no: 1, kayit: { ...kayit, com: { ...(kayit['com'] as object), eskiKod } } } as unknown as KatalogKarti;
+  };
+  const hizmetIstekleri = (l: { yol: string }[]) => l.filter((i) => i.yol.startsWith('/logo/hizmet-ara?')).map((i) => i.yol);
+  const ara = async () => { await waitFor(() => expect((dugme() as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(dugme()); };
+
+  it("Logo'da malzeme yokken hizmet kartları listelenir; CORE'da olan açılır, olmayan dolu hizmet kartı açar", async () => {
+    const istekler = sunucuKur({ arama: BOS, hizmet: HIZMETLER });
+    ac(<Deneme kartlar={[kart('m1', 'hammadde', 'ORN-LGH-1'), kart('h2', 'hizmet', 'orn-lgh-2')]} />);
+    await ara();
+    const serit = await screen.findByRole('region', { name: "Logo'da bulunanlar" });
+    expect(await within(serit).findByText(/^3 hizmet kartı · "mil" için$/)).toBeTruthy();
+    expect(hizmetIstekleri(istekler)).toEqual(['/logo/hizmet-ara?q=mil']);
+    expect(within(satir('ORN-LGH-1')).getByText('Hizmet')).toBeTruthy();
+    expect(within(satir('ORN-LGH-1')).getByText("CORE'da yok"), 'aynı kodlu malzeme kartı hizmetin karşılığı değildir').toBeTruthy();
+    expect(within(satir('ORN-LGH-2')).getByText("CORE'da: KOD-h2"), 'Logo kodu kartın ERP kodunda').toBeTruthy();
+    fireEvent.click(within(satir('ORN-LGH-2')).getByRole('button', { name: 'Kartı aç' }));
+    expect(acilan).toEqual(['h2']);
+    expect(within(satir('ORN-LGH-3')).getByText("CORE'da")).toBeTruthy();
+    expect(within(satir('ORN-LGH-3')).queryByRole('button')).toBeNull();
+    fireEvent.click(within(satir('ORN-LGH-1')).getByRole('button', { name: 'ORN-LGH-1 için hizmet kartı aç' }));
+    expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni?tur=hizmet&ad=ORN+kaplama&logoKodu=ORN-LGH-1');
+  });
+
+  it('malzeme ve hizmet aynı listede, sayıları ayrı yazar', async () => {
+    sunucuKur({ hizmet: HIZMETLER });
+    ac();
+    await ara();
+    expect(await screen.findByText(/^5 malzeme, 3 hizmet kartı · /)).toBeTruthy();
+    expect(await screen.findByText('ORN-LG-1040')).toBeTruthy();
+    expect(screen.getByText('ORN-LGH-1')).toBeTruthy();
+    expect(screen.getByText("Logo'da 5 malzeme, 3 hizmet kartı bulundu.").getAttribute('aria-live')).toBe('polite');
+  });
+
+  it('katalogda kart varken tek satır hizmetleri de sayar', async () => {
+    sunucuKur({ arama: BOS, hizmet: HIZMETLER });
+    ac(<Deneme katalogdaVar />);
+    await ara();
+    fireEvent.click(await screen.findByRole('button', { name: "Logo'da bulunanları göster (3)" }));
+    expect(await screen.findByText('ORN-LGH-1')).toBeTruthy();
+  });
+
+  it('hizmet aramasını beklerken "bulunamadı" denmez; hata notta yazar ve yeniden aranır', async () => {
+    let birak: (r: Response) => void = () => {};
+    let sira = 0;
+    const istekler = sunucuKur({ arama: BOS, hizmet: () => { sira += 1; return sira === 1 ? new Promise<Response>((c) => { birak = c; }) : json(200, HIZMETLER); } });
+    ac();
+    await ara();
+    expect(await screen.findByText('Logo hizmet kartlarında aranıyor…')).toBeTruthy();
+    expect(screen.queryByText("Logo'da da bulunamadı")).toBeNull();
+    await act(async () => { birak(json(200, { durum: 'hata', ileti: 'ORN', kartlar: [] })); await Promise.resolve(); });
+    expect(await screen.findByText(/Logo hizmet kartları aranamadı/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hizmetlerde yeniden ara' }));
+    expect(await screen.findByText('ORN-LGH-1')).toBeTruthy();
+    expect(hizmetIstekleri(istekler)).toHaveLength(2);
+  });
+
+  it.each([['kapalı', () => json(200, { durum: 'kapali', ileti: null, kartlar: [] })], ['yetkisiz', () => json(403, { kod: 'YETKI', mesaj: 'yok' })]])('hizmet araması %s ise not çıkmaz', async (_ad, hizmet) => {
+    sunucuKur({ arama: BOS, hizmet });
+    ac();
+    await ara();
+    expect(await screen.findByText("Logo'da da bulunamadı")).toBeTruthy();
+    expect(screen.queryByText(/hizmet kartları aranamadı/)).toBeNull();
+  });
+
+  it('malzeme araması hata verirse hizmet için de istek gitmez', async () => {
+    const istekler = sunucuKur({ arama: { durum: 'hata', ileti: 'ORN hata', kartlar: [] }, hizmet: HIZMETLER });
+    ac();
+    await ara();
+    await screen.findByRole('alert');
+    expect(hizmetIstekleri(istekler)).toEqual([]);
+  });
+
+  it('20 hizmet dönerse daraltma notu çıkar', async () => {
+    sunucuKur({ arama: BOS, hizmet: { durum: 'tamam', ileti: null, kartlar: Array.from({ length: 20 }, (_, i) => ({ logoKayitNo: i, kod: `ORN-Y-${String(i)}`, ad: null, coreda: false })) } });
+    ac();
+    await ara();
+    expect(await screen.findByText('Daha çok sonuç olabilir; aramayı daraltın.')).toBeTruthy();
   });
 });

@@ -30,7 +30,9 @@ export function GenelBaslangic() {
   const katSec = (k: string) => {
     const y: Taslak = { ...d, g: { ...d.g } };
     if (d.g.kat !== k) {
-      y.g = { kat: k };
+      // Hizmetin adı ve yönü gruptan bağımsızdır; önden dolu gelen ya da yazılmış değer grup seçilince silinmez.
+      const { ad, yon } = d.g;
+      y.g = { kat: k, ...(d.tur === 'hizmet' ? { ...(ad ? { ad } : {}), ...(yon ? { yon } : {}) } : {}) };
       const c = S.DB_KAT[k];
       if (d.tur === 'demirbas' && c) {
         Object.assign(y.g, {
@@ -51,6 +53,7 @@ export function GenelBaslangic() {
       {kat ? (
         <>
           <h4 className="tc-my-bas">{kat.baslik}</h4>
+          {d.tur === 'hizmet' && !d.g.kat && Boolean(d.g.ad) && <Yardim>"{String(d.g.ad)}" kartı için hizmet grubunu seçin; adı ve yönü sonraki adımda dolu gelir.</Yardim>}
           <div className="tc-my-kartlar">
             {girdiler<Kategori>(kat.l).filter(([k, c]) => !c.gizli || k === d.g.kat).map(([k, c]) => (
               <button key={k} type="button" className="tc-my-kart tc-my-kart-kat" data-tur={d.tur} aria-pressed={d.g.kat === k} onClick={() => { katSec(k); }}>

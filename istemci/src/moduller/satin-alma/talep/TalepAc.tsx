@@ -13,6 +13,7 @@ import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Ci
 import { AlternatifKartlari, useVarsayilanIsaretler } from './AlternatifKartlari.tsx';
 import { KabulSinirlari, useKabulZarfi } from './KabulSinirlari.tsx';
 import { LogoHizmetBolumu } from './LogoHizmetBolumu.tsx';
+import { hizmetKartiYolu, kartAcildiDinle } from './kart-istegi.ts';
 import { KART_SAYFASI, SURE, adettenKg, anahtarlar, cagri, kartKarsiligi, karsilikYaz, musteriTerminiMetni, parcaKg } from './ortak.ts';
 import { TeslimiBol, TeslimleriTopla, type BolunenSatir } from './TeslimAraclari.tsx';
 import { bolunmusKalemler, teslimGrubu, toplamaPlani, type Birlesme, type TopluDuzen } from './teslim.ts';
@@ -43,13 +44,15 @@ interface KalemTaslagi {
   musteriTermini: string | null;
   // 4680: gelen malzeme kalemin emrine ayrılsın mı; emirsiz kalemde etkisizdir ve gönderilmez.
   emreRezerve: boolean;
+  // Bu kalem için açılan ve onay bekleyen hizmet kartının kodu; aynı kalem için ikinci kart istenmesin diye tutulur, gönderilmez.
+  acilanKart: string | null;
   // 3485 a: düzenlenen kalemin kartı (bölünen kopyası yeni kalem olarak bu kartla gider); yeni kalemde kart alanındadır.
   malzemeNo: number | null;
 }
 const TUR_ADI: Record<TalepTuru, string> = { malzeme: 'Malzeme', hizmet: 'Hizmet', fason: 'Fason' };
 const bosKalem = (v: { termin: string; emirId: string; emirNo?: string | null } = { termin: '', emirId: '' }): KalemTaslagi => ({
   anahtar: yeniIstekKimligi(), kart: null, serbest: false, ad: '', birim: '', miktar: '', aciklama: '', uygulanan: null, isEmriId: null, kaynak: null, satisSatiriId: null, mevcut: null, adet: '', parcaKg: null, kabul: null, zarfNo: null, kabulHatali: false, alternatifKartlari: null, alternatifOnceki: [], alternatifYenile: [],
-  termin: v.termin, emirId: v.emirId, emirNo: v.emirNo ?? null, foy: [], malzemeNo: null, emreRezerve: true, musteriTermini: null,
+  termin: v.termin, emirId: v.emirId, emirNo: v.emirNo ?? null, foy: [], malzemeNo: null, emreRezerve: true, musteriTermini: null, acilanKart: null,
 });
 const mevcutKalem = (x: Talebim['kalemler'][number]): KalemTaslagi => ({
   ...bosKalem(), ad: x.ad, birim: x.birim, miktar: (x.miktar ?? '').replace('.', ','), aciklama: x.aciklama ?? '',
@@ -124,14 +127,16 @@ const CINS_ADI: Readonly<Record<string, string>> = {
   hammadde: 'Hammadde', yarimamul: 'Yarı mamul', mamul: 'Mamul', sarf: 'Sarf', demirbas: 'Demirbaş', hizmet: 'Hizmet', ticari_mal: 'Ticari mal',
 };
 
-function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
+function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda, hizmet }: {
   tur: TalepTuru; sec: (k: KartSecenegi) => void; serbesteGec?: (ad?: string) => void; etiket?: string; ipucu?: string; tabloda?: string;
+  hizmet?: { ad: string; birim: string; kategori: string; kalem: string };
 }) {
   const [metin, metinYaz] = useState('');
   const [ara, araYaz] = useState('');
   const [acik, acikYaz] = useState(false);
   const [etkin, etkinYaz] = useState(0);
   const istemci = useQueryClient();
+  const kartYolu = hizmet === undefined ? KART_SAYFASI.yol : hizmetKartiYolu({ ...hizmet, ad: metin.trim() || hizmet.ad });
   // 4533 a: Logo'dan alınan kart onay bekler ama kaleme seçilir (talep onayı ve satın alma adımı kartın onayını bekler). CORE stok kodu
   // Logo kodundan farklı olabilir: aynı kod yoksa tek onay bekleyen kart seçilir; bulunamazsa kalem Logo adıyla kart bekler (4463).
   const logo = useMalzemeLogoSecimi({
@@ -224,14 +229,14 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
             )))}
       {/* 4463: CORE'da yoksa ya da azsa Logo'da da bakılır (kart B); malzeme yazabilen Logo kartını CORE'a alır, kart taslak açılır. */}
       {acik && ara.length >= 3 && (tur === 'hizmet' ? (
-        <LogoHizmetBolumu metin={ara} kartIsteYolu={KART_SAYFASI.yol}
+        <LogoHizmetBolumu metin={ara} kartIsteYolu={(h) => hizmetKartiYolu({ ...hizmet, ad: h.ad ?? h.kod, logoKodu: h.kod })}
           coredakiniSec={(h) => { kapat(); coredakiniSec(h.kod, h.ad ?? h.kod); }}
           adiylaYaz={(a) => { kapat(); serbesteGec?.(a); }} />
       ) : logo.bolum(ara))}
       {acik && tabloda !== undefined && serbesteGec && (
         <p className="sa-talep-liste-alt" onMouseDown={(o) => o.preventDefault()}>
           Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { kapat(); serbesteGec(); }}>Adıyla yazın</button> (kalem kart bekler)
-          {' · '}<a href={KART_SAYFASI.yol} target="_blank" rel="noopener">Kart iste</a>
+          {' · '}<a className="sa-talep-bag" href={kartYolu} target="_blank" rel="noopener">Kart iste</a>
         </p>
       )}
     </div>
@@ -257,7 +262,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda }: {
       {serbesteGec ? (
         <p className="sa-talep-not">
           Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { serbesteGec(); }}>Adıyla yazın</button>; talep ilerler, kalem kart bekler.
-          Yeni kart <a href={KART_SAYFASI.yol} target="_blank" rel="noopener">{KART_SAYFASI.baslik}</a> sayfasında istenir; yeni sekmede açılır, bu form açık kalır.
+          Yeni kart <a href={kartYolu} target="_blank" rel="noopener">{KART_SAYFASI.baslik}</a> sayfasında istenir; yeni sekmede açılır, bu form açık kalır.
         </p>
       ) : ipucu && <p className="sa-talep-not">{ipucu}</p>}
     </div>
@@ -350,7 +355,7 @@ function SecilenMalzeme({ tur, k }: { tur: TalepTuru; k: KalemTaslagi }) {
 // teslimi bölme satırın altında açılan ayrıntıdadır: satır alta uzamaz.
 export interface KalemHatasi { malzeme?: string; miktar?: string }
 interface KalemOrtak {
-  tur: TalepTuru; sira: number; k: KalemTaslagi;
+  tur: TalepTuru; kategori: string; sira: number; k: KalemTaslagi;
   emirSecenekleri: readonly { deger: string; baslik: string; no: string; parca: string; musteriTermini: string | null }[];
   emirDegisir: boolean; degistir: (d: Partial<KalemTaslagi>) => void; hata: KalemHatasi;
   ustTermin: { gun: string; musteri: string | null };
@@ -363,7 +368,8 @@ const kalemAdi = (k: KalemTaslagi): string => k.mevcut?.id ?? k.anahtar;
 const adetVar = (k: KalemTaslagi): boolean => (k.kart !== null ? parcaKg(k.kart) : k.parcaKg) !== null;
 const agirliksizKg = (k: KalemTaslagi): boolean => k.kart !== null && parcaKg(k.kart) === null && k.kart.hammadde === true && (k.kart.birim ?? '').trim().toLocaleLowerCase('tr-TR') === 'kg';
 
-function MalzemeHucresi({ tur, sira, k, degistir, hata }: KalemOrtak) {
+function MalzemeHucresi({ tur, kategori, sira, k, degistir, hata }: KalemOrtak) {
+  const hizmet = tur === 'hizmet' ? { ad: k.ad, birim: k.birim, kategori, kalem: k.anahtar } : undefined;
   const zarf = zarfKarti(tur, k);
   const alternatifDegistir = useCallback((l: number[]) => degistir({ alternatifKartlari: l }), [degistir]);
   useVarsayilanIsaretler(zarf, k.mevcut === null, k.alternatifKartlari, alternatifDegistir, k.emirId === '' ? null : Number(k.emirId));
@@ -382,13 +388,15 @@ function MalzemeHucresi({ tur, sira, k, degistir, hata }: KalemOrtak) {
           <Dugme simge="search" aria-label={`Kalem ${String(sira)}: karttan seç`} title="Karttan seç" onClick={() => degistir({ serbest: false })} />
         </span>
       ) : (
-        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} sec={(kart) => degistir({ kart })} serbesteGec={(ad) => degistir(ad === undefined ? { serbest: true } : { serbest: true, ad })} />
+        <KartArama tur={tur} tabloda={`Kalem ${String(sira)}`} {...(hizmet === undefined ? {} : { hizmet })} sec={(kart) => degistir({ kart })} serbesteGec={(ad) => degistir(ad === undefined ? { serbest: true } : { serbest: true, ad })} />
       )}
       {hata.malzeme !== undefined && <span className="sa-talep-alan-hata">{hata.malzeme}</span>}
       {k.kaynak && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">{k.isEmriId !== null ? 'Fason adım' : k.satisSatiriId !== null ? 'Satış siparişi' : 'Plan ihtiyacı'}</Rozet> {k.kaynak}</span>}
       {/* 4533 a: Logo'dan alınan kart onaylanınca talep onayı ve satın alma ilerler. */}
       {k.mevcut === null && k.kart?.onayBekliyor === true && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
       {k.serbest && k.kart === null && k.mevcut === null && <span className="sa-talep-kaynak"><Rozet ton="uyari">kart bekliyor</Rozet>
+        {hizmet !== undefined && (k.acilanKart !== null ? <span className="sa-talep-not"><span className="sa-talep-no">{k.acilanKart}</span> onay bekliyor</span>
+          : <a className="sa-talep-bag" href={hizmetKartiYolu(hizmet)} target="_blank" rel="noopener">Kart iste</a>)}
         {/* 3984: kartsız fason kalemi teklif ve onaydan sonra siparişte reddedilir; kart birimi adetten farklı olabilir, sonradan bağlanamaz. */}
         {k.isEmriId !== null && <span className="sa-talep-not">Siparişe gitmesi için hizmet kartını şimdi seçin.</span>}</span>}
     </div>
@@ -616,6 +624,23 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     onError: (h) => hataYaz(h instanceof ApiHatasi && h.sunucuIletisi ? h.sunucuIletisi : 'Talep gönderilemedi; yeniden deneyin.'),
   });
   const degistir = (anahtar: string, d: Partial<KalemTaslagi>) => kalemlerYaz((l) => l.map((k) => (k.anahtar === anahtar ? { ...k, ...d } : k)));
+  // Yeni sekmede açılan hizmet kartı, istendiği kaleme işlenir. Onay bekleyen kart seçilemez: kalem kartın adı ve birimiyle kart bekler.
+  const kalemlerRef = useRef(kalemler);
+  kalemlerRef.current = kalemler;
+  useEffect(() => kartAcildiDinle((a) => {
+    const bekleyen = () => kalemlerRef.current.some((k) => k.anahtar === a.kalem && k.kart === null && k.mevcut === null);
+    const isle = (kart: KartSecenegi | undefined) => {
+      if (!bekleyen()) return;
+      const yeni = kart === undefined ? { serbest: true, ad: a.ad, birim: a.birim, acilanKart: a.kod } : { kart };
+      kalemlerYaz((l) => l.map((k) => (k.anahtar === a.kalem ? { ...k, ...yeni } : k)));
+      bildir('tamam', kart === undefined ? `${a.kod} açıldı, onay bekliyor; talebi gönderebilirsiniz.` : `${a.kod} kaleme seçildi.`);
+    };
+    if (!bekleyen()) return;
+    void istemci.fetchQuery({
+      queryKey: anahtarlar.kartlar('hizmet', a.kod), staleTime: 0,
+      queryFn: () => cagri.get('/satin-alma-malzeme-secenekleri', { sorgu: { ara: a.kod, tur: 'hizmet' }, ...SURE }),
+    }).then((c) => { isle(c.malzemeler.find((x) => x.kod === a.kod)); }).catch(() => { isle(undefined); });
+  }), [istemci, bildir]);
   // 3485 a: Teslimleri topla ve Teslimi böl. Kopya ve birleşen kalem yayılımla kurulur: sonradan eklenen kalem alanları da taşınır.
   const [bolunen, bolunenYaz] = useState<string | null>(null);
   const topluKalemler = kalemler.map((k) => ({ anahtar: k.anahtar, grup: teslimGrubu(tur, k), termin: k.termin, miktar: miktarSayisi(k.miktar) }));
@@ -698,7 +723,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
   const kalemOrtak = (k: KalemTaslagi, i: number): KalemOrtak => {
     const h = denendi ? (kalemHatalari.get(k.anahtar) ?? {}) : {};
     return {
-      tur, sira: i + 1, k, emirSecenekleri, emirDegisir: duzenlenen === null, degistir: (d) => degistir(k.anahtar, d),
+      tur, kategori, sira: i + 1, k, emirSecenekleri, emirDegisir: duzenlenen === null, degistir: (d) => degistir(k.anahtar, d),
       ustTermin: { gun: tarih, musteri: emirTermini },
       hata: { ...(h.malzeme === undefined ? {} : { malzeme: buyukHarf(h.malzeme) }), ...(h.miktar === undefined ? {} : { miktar: buyukHarf(h.miktar) }) },
     };
