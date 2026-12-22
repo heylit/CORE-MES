@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, eszamanliEkle, initdbArgumanlari, VT_ESZAMANLI, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yakalanmamisOzetleri, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -360,4 +360,16 @@ test('yakalanmamisOzetleri: vitest "Errors N error" özeti; sıfır ya da test s
   assert.deepEqual(yakalanmamisOzetleri(cikti), ['Errors 1 error']);
   assert.deepEqual(yakalanmamisOzetleri(' Test Files  1 passed (1)\n      Tests  2 passed (2)\n'), []);
   assert.deepEqual(yakalanmamisOzetleri('     Errors  3 errors\n'), ['Errors 3 errors']);
+});
+
+test('node testine eşzamanlılık eklenir; komutun kendi değeri ve test olmayan komut değişmez (4671)', () => {
+  assert.deepEqual(eszamanliEkle(['node', '--import', 'x', '--test', 'a.test.ts']), ['node', '--import', 'x', '--test', `--test-concurrency=${String(VT_ESZAMANLI)}`, 'a.test.ts']);
+  assert.deepEqual(eszamanliEkle(['node', '--test', '--test-concurrency=2', 'a']), ['node', '--test', '--test-concurrency=2', 'a']);
+  assert.deepEqual(eszamanliEkle(['vitest', 'run']), ['vitest', 'run']);
+});
+
+test('deneme ortamı şablon kurucusunu verir; dışarıdaki TMIV2_ değeri sızmaz (4671)', () => {
+  const o = denemeOrtami(5432, { TMIV2_TEST_SABLON_KULLANICI: 'yazarin', PATH: '/bin' });
+  assert.equal(o['TMIV2_TEST_SABLON_KULLANICI'], 'tmiv2_test_kurucu');
+  assert.equal(o['TMIV2_TEST_SABLON_PAROLA'], 'tmiv2-kurucu');
 });

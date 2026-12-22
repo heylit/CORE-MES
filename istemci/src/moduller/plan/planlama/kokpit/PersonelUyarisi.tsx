@@ -25,7 +25,7 @@ export function PersonelUyarisi({ c, taslak, kilitli, bildir, satir = false }: {
     // Tek yüzey: "Personel kısıtı kapalı · Aç"; ayrıntı ipucunda, kısayol bağlantı görünümlü (çip içinde ikinci çerçeve yok).
     return (
       <span className="tc-pyq-personel-cip" data-personel-uyari="" role="note" title={`${PERSONEL_UYARISI} Kapalı: ${u.adlar.join(', ')}.`}>
-        <Simge ad="alert" boyut="k" /><b>Personel kısıtı kapalı</b>
+        <Simge ad="alert" boyut="k" /><b>Personel<span className="tc-pyq-personel-uzun"> kısıtı</span> kapalı</b>
         {taslak !== null && (
           <button type="button" className="tc-pyq-personel-ac" aria-label={u.kapali.length > 1 ? 'Kısıtları aç' : 'Kısıtı aç'} disabled={kilitli || taslak.mesgul} onClick={() => { void ac(); }}>Aç</button>
         )}

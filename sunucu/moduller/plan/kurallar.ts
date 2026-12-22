@@ -306,6 +306,44 @@ export function calismaBitisi(takvim: Takvim, bas: number, sure: number): number
 export const kesisimDk = (takvim: Takvim, a: number, z: number): number =>
   takvim === null ? z - a : takvim.reduce((t, x) => t + Math.max(0, Math.min(x.bitis, z) - Math.max(x.baslangic, a)), 0);
 
+// 4672 (karar 21.12 madde 2 a): onaylı plan yalnız canlıya almada değişir; okuma anında gerçeğe göre tahmin. Zamanlar şimdiye göre dakika
+// (0 şimdi). Planlanan başlangıcı geçmiş ama çalışmayan adım (başlamamış ya da duraklamış) şimdiden sonraki ilk çalışma anına itilir, net
+// çalışma süresi aynı kalır; aynı emrin sonraki adımı (sıra) öncülün tahmini bitişinden önce başlayamaz. Çalışan adımın yeri zaten
+// gerçektendir (calisanAraligi), kaydırılmaz ama ardılını iter. Bölünmüş adım parçalarıyla durur (tahmin yok). Kaynakta çakışma çözülmez:
+// bu motor değil, plandan ne kadar geride olunduğunun ölçüsüdür. Saklanan plan değişmez.
+export interface TahminIsi { isEmriId: number; uretimEmriId: number; sira: number; calisiyor: boolean; bolunmus: boolean; baslangic: number; bitis: number; takvim: Takvim }
+export function gercegeGoreTahmin(isler: readonly TahminIsi[]): { yerler: Map<number, { baslangic: number; bitis: number }>; gerideDk: number; baslamayan: number } {
+  const yerler = new Map<number, { baslangic: number; bitis: number }>();
+  let gerideDk = 0;
+  let baslamayan = 0;
+  const emirler = new Map<number, TahminIsi[]>();
+  for (const i of isler) emirler.set(i.uretimEmriId, [...(emirler.get(i.uretimEmriId) ?? []), i]);
+  for (const l of emirler.values()) {
+    let onceki = Number.NEGATIVE_INFINITY;
+    let oncekiSira: number | null = null;
+    let sirada = Number.NEGATIVE_INFINITY;
+    for (const i of [...l].sort((a, b) => a.sira - b.sira)) {
+      // Aynı sıradaki paralel adımlar birbirini değil, önceki sıranın en geç bitişini bekler.
+      if (oncekiSira !== null && i.sira !== oncekiSira) { onceki = Math.max(onceki, sirada); sirada = Number.NEGATIVE_INFINITY; }
+      oncekiSira = i.sira;
+      let yer = { baslangic: i.baslangic, bitis: i.bitis };
+      const enErken = Math.max(i.calisiyor ? Number.NEGATIVE_INFINITY : 0, onceki);
+      if (!i.calisiyor && !i.bolunmus && i.baslangic < enErken) {
+        if (i.baslangic < 0) baslamayan++;
+        const bas = calismaBasi(i.takvim, enErken) ?? enErken;
+        // Takvim şimdiden (bugünden) okunur; ondan önceki geçmiş bilinmez, duvar saatiyle sayılır (uydurma sıfır olmasın).
+        const takvimBasi = i.takvim?.[0]?.baslangic ?? Number.NEGATIVE_INFINITY;
+        const net = kesisimDk(i.takvim, Math.max(i.baslangic, takvimBasi), i.bitis) + Math.max(0, Math.min(i.bitis, takvimBasi) - i.baslangic);
+        yer = { baslangic: bas, bitis: calismaBitisi(i.takvim, bas, net) ?? bas + (i.bitis - i.baslangic) };
+      }
+      gerideDk = Math.max(gerideDk, yer.bitis - i.bitis);
+      yerler.set(i.isEmriId, yer);
+      sirada = Math.max(sirada, yer.bitis);
+    }
+  }
+  return { yerler, gerideDk, baslamayan };
+}
+
 // 481 a: teslime kalan bolluk eski Reçete ve Rota motorundaki gibi vardiya kapasitesi günüyle sayılır (recete-rota-motoru.html anKesri,
 // R.slack): an, o gün BAŞLAYAN vardiyaların net dakikasının dolan payıyla gün kesrine çevrilir. Önceki günün gece yarısını geçen vardiyası
 // bitmeden gelen an o güne düşer. gunler: gün numarasının (tesis günü) o gün başlayan çalışma aralıkları; null takvimsiz kaynaktır, kesir
