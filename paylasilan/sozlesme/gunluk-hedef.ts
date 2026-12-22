@@ -7,6 +7,8 @@ export const gunlukHedefSorgusu = z.object({ tarih: tarihSemasi.optional() });
 
 export const IS_HEDEFI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam'] as const;
 const adet = z.number().int().nonnegative();
+// Yapılan nettir: önceki günün sayımı ertesi gün geri alınırsa o gün eksiye düşebilir.
+const netAdet = z.number().int();
 export const isHedefiSemasi = z.object({
   isEmriId: z.number().int().positive(),
   emirNo: z.string(),
@@ -21,7 +23,7 @@ export const isHedefiSemasi = z.object({
   baslama: zamanSemasi.nullable(),
   planlanan: adet.nullable(),
   kesin: adet.nullable(),
-  yapilan: adet,
+  yapilan: netAdet,
   planDisi: z.boolean(),
   // Hedef verilemiyorsa nedeni ("Çevrim süresi yok", "Vardiya dışında hedef verilmez").
   neden: z.string().nullable(),
@@ -39,7 +41,7 @@ export const kaynakHedefiSemasi = z.object({
   vardiyaDk: z.number().nonnegative().nullable(),
   planlanan: adet.nullable(),
   kesin: adet.nullable(),
-  yapilan: adet,
+  yapilan: netAdet,
   // Yalnız bugün ve başlamış işte: yapılan - şimdiye kadar beklenen.
   planaGore: z.number().int().nullable(),
   doluluk: z.number().nonnegative().nullable(),

@@ -438,13 +438,13 @@ export function isEmriPlanBilgileriGetir(db: Db, isEmriIdleri: readonly number[]
 
 // 4640: günlük hedefin adım bilgisi tek sorguda: emir no, parça, OP, durum, başlama, süreler, çevrimde parça, emrin adedi ve kaynağı.
 export interface HedefAdimiSatiri {
-  id: number; emirNo: string; parcaNo: string | null; parcaAd: string | null; opNo: number; ad: string;
+  id: number; emirId: number; emirNo: string; parcaNo: string | null; parcaAd: string | null; opNo: number; ad: string;
   durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal'; baslama: string | null; ayarSureDk: string | null; birimSureDk: string | null;
   cevrimdeParca: number; adet: number; makineId: number | null; kisiId: number | null;
 }
 export function hedefAdimlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<HedefAdimiSatiri[]> {
   return db.sorgu(
-    `SELECT i.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", i.op_no AS "opNo", i.ad, i.durum,
+    `SELECT i.id, e.id AS "emirId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", i.op_no AS "opNo", i.ad, i.durum,
             ${ISO('i.baslama')} AS baslama, i.ayar_suresi_dk::text AS "ayarSureDk", i.birim_sure_dk::text AS "birimSureDk",
             i.cevrimde_parca AS "cevrimdeParca", e.adet, i.makine_id AS "makineId", i.kisi_id AS "kisiId"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id

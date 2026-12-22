@@ -6,12 +6,14 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { gunlukHedefCevabi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import type { GunlukHedefCevabi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import { haftalikHedefSemasi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { gunlukHedefKaydet, gunlukHedefleri } from './gunluk-hedef.ts';
+import { haftalikHedef } from './haftalik-hedef.ts';
 
 const PAROLA = 'dogru-parola-1';
 // Saate bağlı olmasın: sabit, geçmiş bir gün; plan yeri o günün 09:00-11:00'ı (tesis saati).
@@ -321,6 +323,76 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().sorgu('DELETE FROM arkon_gunluk_hedef WHERE tarih = $1', [GUN]));
     await assert.rejects(vt().sorgu('DELETE FROM arkon_gunluk_hedef_gunu WHERE tarih = $1', [GUN]));
     assert.equal(await satirSayisi(), once);
+  });
+
+  // 4712: haftalık raporun hedefi aynı kayıttan. 2026-W15: Pazartesi 2026-04-06; vardiya yalnız Salı, Çarşamba görüntüsü elle yazılır.
+  test('haftalık hedef: günler Günlük hedef ile aynı sayı; ertesi güne kalan bir kez; plan dışı ve deneme işi; kayıtsız gün; bugünden sonrası yok', async () => {
+    const [SALI, CARSAMBA, PERSEMBE] = ['2026-04-07', '2026-04-08', '2026-04-09'] as const;
+    const aralik = { baslangic: '2026-04-06', bitis: '2026-04-12' };
+    const yer = (isEmriId: number, makineId: number | null, kisiId: number | null) => sahip().sorgu(
+      `INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6)`,
+      [isEmriId, makineId, kisiId, saat('08:00', SALI), saat('17:00', SALI), yoneticiId]);
+    const m1 = await makineKur(true);
+    const m2 = await makineKur(true);
+    const kisi = await yeniKisi();
+    const tekBasina = await yeniKisi();
+    await sahip().sorgu("INSERT INTO makine_kisi (makine_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2026-03-01', 100)", [m1.id, kisi]);
+    const planli = await emirKur(m1.id, { adet: 110, plan: null });
+    await yer(planli.isEmriId, m1.id, null);
+    await sayim(planli.emirId, planli.isEmriId, 'saglam', 10, saat('10:00', '2026-04-03'));
+    await vt().tx((db) => gunlukHedefKaydet(db, Date.parse(saat('07:00', SALI))));
+    await baslat(planli.emirId, m1.id, saat('08:00', SALI));
+    await sayim(planli.emirId, planli.isEmriId, 'saglam', 30, saat('10:00', SALI));
+    await sayim(planli.emirId, planli.isEmriId, 'hurda', 4, saat('11:00', SALI));
+    // Plan sonradan kalkar: kayıt kalır.
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [planli.isEmriId]);
+    // Çarşamba: kalan 70 yeniden planda; m2'de plan dışı iş, bir de yalnız kişiye verilmiş iş.
+    const kisininIsi = await emirKur(m2.id, { adet: 25, plan: null });
+    await sahip().sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, kisi_id = $2 WHERE id = $1', [kisininIsi.isEmriId, tekBasina]);
+    const disi = await emirKur(m2.id, { adet: 20, plan: null });
+    const deneme = await emirKur(m2.id, { adet: 20, plan: null });
+    for (const [tur, id, isEmriId, hedef] of [['makine', m1.id, planli.isEmriId, 70], ['makine', m2.id, deneme.isEmriId, 15], ['kisi', tekBasina, kisininIsi.isEmriId, 25]] as const) {
+      await sahip().sorgu("INSERT INTO arkon_gunluk_hedef (tarih, kaynak_tur, kaynak_id, is_emri_id, tur, hedef) VALUES ($1, $2, $3, $4, 'planlanan', $5)", [CARSAMBA, tur, id, isEmriId, hedef]);
+    }
+    await sahip().sorgu('INSERT INTO arkon_gunluk_hedef_gunu (tarih) VALUES ($1)', [CARSAMBA]);
+    await sayim(planli.emirId, planli.isEmriId, 'saglam', 60, saat('10:00', CARSAMBA));
+    await baslat(disi.emirId, m2.id, saat('10:00', CARSAMBA));
+    await sayim(disi.emirId, disi.isEmriId, 'saglam', 12, saat('11:00', CARSAMBA));
+
+    // Perşembe önceki günün sayımından 5 geri alınır; o günün görüntüsü yoktur. An Cuma 18:00.
+    const istasyonId = (await sahip().tek<{ istasyon_id: number }>('SELECT istasyon_id FROM makine WHERE id = $1', [m1.id]))!.istasyon_id;
+    await sahip().sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id) VALUES ($1, $2, $3, 'saglam', -5, true, $4::timestamptz, $5)`,
+      [planli.emirId, yoneticiId, istasyonId, saat('09:00', PERSEMBE), planli.isEmriId]);
+    const an = Date.parse(saat('18:00', '2026-04-10'));
+    const denemeli = await vt().tx((db) => haftalikHedef(db, aralik, an));
+    assert.equal(denemeli.gunler[2]?.hedef, 110, 'işaretlenmeden önce deneme işi de hedefte');
+    await sahip().sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme.emirId), yoneticiId]);
+    const r = await vt().tx((db) => haftalikHedef(db, aralik, an));
+    assert.equal(haftalikHedefSemasi.safeParse(r).success, true);
+    // Önceki testlerin açık kalan işleri de haftaya girer; bu testin kaynakları denetlenir.
+    const satir = (tur: 'makine' | 'kisi', id: number) => r.kaynaklar.find((k) => k.tur === tur && k.id === id)!;
+    const hucreler = (tur: 'makine' | 'kisi', id: number) => satir(tur, id).gunler.map((c) => [c.hedef, c.yapilan, c.hedefsiz]);
+    assert.deepEqual(r.gunler.map((g) => g.hal), ['kayit-yok', 'kayit', 'kayit', 'kayit-yok', 'kayit-yok', 'gelecek', 'gelecek']);
+    assert.deepEqual(hucreler('makine', m1.id), [[null, 0, 0], [100, 30, 0], [70, 60, 0], [null, 0, -5], [null, 0, 0], [null, 0, 0], [null, 0, 0]]);
+    // Hafta başında 100 kalmıştı: hedef 100 + 70 düz toplam değil.
+    assert.deepEqual([satir('makine', m1.id).hedef, satir('makine', m1.id).devreden, satir('makine', m1.id).yapilan], [100, 70, 90]);
+    assert.deepEqual(hucreler('makine', m2.id)[2], [null, 0, 12]);
+    assert.deepEqual(satir('kisi', kisi).gunler, satir('makine', m1.id).gunler);
+    assert.deepEqual(hucreler('kisi', tekBasina)[2], [25, 0, 0]);
+    assert.deepEqual(r.eksikler.map((x) => [x.isEmriId, x.emirId, x.hedef, x.yapilan]).sort(), [[planli.isEmriId, planli.emirId, 100, 85], [kisininIsi.isEmriId, kisininIsi.emirId, 25, 0]].sort());
+
+    for (const [i, tarih] of [[1, SALI], [2, CARSAMBA], [3, PERSEMBE]] as const) {
+      const g = await vt().tx((db) => gunlukHedefleri(db, { tarih }, an));
+      assert.equal(gunlukHedefCevabi.safeParse(g).success, true, `${tarih} cevabı sözleşmeye uyar`);
+      for (const [tur, id] of [['makine', m1.id], ['kisi', kisi], ['kisi', tekBasina]] as const) {
+        const s = g.kaynaklar.find((k) => k.tur === tur && k.id === id);
+        const c = satir(tur, id).gunler[i]!;
+        assert.deepEqual([c.hedef, c.yapilan + c.hedefsiz], [s?.planlanan ?? null, s?.yapilan ?? 0], `${tarih} ${tur} ${String(id)}: rapor ile Günlük hedef aynı`);
+      }
+    }
+    const once = await vt().tx((db) => haftalikHedef(db, { baslangic: '2026-01-05', bitis: '2026-01-11' }, an));
+    assert.deepEqual([once.hedef, once.gunler.every((g) => g.hal === 'kayit-yok'), once.ilkKayit !== null && once.ilkKayit > '2026-01-11'], [null, true, true]);
   });
 
   test('reddedilen: Pano yetkisi olmayan 403; oturumsuz 401; geçersiz tarih 400', async () => {

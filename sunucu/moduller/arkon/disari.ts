@@ -120,3 +120,6 @@ export async function operatorHazirliklari(db: Db, isler: readonly { isEmriId: n
     return [i.isEmriId, { x: liste.filter((m) => isaretli.has(m.id)).length, y: liste.length }];
   }));
 }
+
+// 4712: haftalık raporun üretim hedefi (Günlük hedef kaydından); uretim-emirleri'ne kablolamayla bağlanır. Yetkiyi çağıran denetler.
+export { haftalikHedef } from './haftalik-hedef.ts';
