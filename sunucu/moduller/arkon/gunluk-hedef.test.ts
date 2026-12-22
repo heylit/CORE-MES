@@ -231,6 +231,43 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
     assert.deepEqual(k.isler.map((x) => [x.isEmriId, x.planlanan]), [[planli.isEmriId, 96]], 'kişi satırında makinenin işi aynı sayıyla');
   });
 
+  // 4712 D0: bölünmüş iş iki makinede görünür; yapılan sayımın makinesine gider, toplamda bir kez sayılır (canlı ve kayıtlı gün).
+  test('iki makineye bölünmüş iş: planlanan parçasıyla, yapılan ve kesin toplamda bir kez', async () => {
+    const GUN = '2026-03-24';
+    const m1 = await makineKur(true);
+    const m2 = await makineKur(true);
+    const is = await emirKur(m1.id, { adet: 80, plan: null });
+    await sahip().sorgu(
+      `INSERT INTO plan_yerlesimi (is_emri_id, makine_id, kisi_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, NULL, $3::timestamptz, $4::timestamptz, $5)`,
+      [is.isEmriId, m1.id, saat('08:00', GUN), saat('17:00', GUN), yoneticiId],
+    );
+    for (const [no, m] of [[1, m1.id], [2, m2.id]] as const) {
+      await sahip().sorgu(
+        `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES ($1, $2, 40, $3, $4::timestamptz, $5::timestamptz)`,
+        [is.isEmriId, no, m, saat('08:00', GUN), saat('17:00', GUN)],
+      );
+    }
+    await vt().tx(async (db) => emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, is.emirId, [m1.id], saat('08:00', GUN)));
+    await sayim(is.emirId, is.isEmriId, 'saglam', 35, saat('10:00', GUN));
+    // 11:00'de iş makine 2'ye geçer; sonraki sayım oraya yazılır.
+    await sahip().sorgu('UPDATE uretim_emirleri_makine_kullanimi SET bitis = $2::timestamptz, kapatan_id = $3 WHERE is_emri_id = $1 AND bitis IS NULL', [is.isEmriId, saat('11:00', GUN), yoneticiId]);
+    await sahip().sorgu(
+      `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+       SELECT $1, $2, m.istasyon_id, m.id, $5, $4::timestamptz FROM makine m WHERE m.id = $3`,
+      [is.emirId, is.isEmriId, m2.id, saat('11:00', GUN), yoneticiId],
+    );
+    await sayim(is.emirId, is.isEmriId, 'saglam', 25, saat('12:00', GUN));
+    const an = Date.parse(saat('16:00', GUN));
+    const canli = await vt().tx((db) => gunlukHedefleri(db, { tarih: GUN }, an));
+    const ikisi = (r: GunlukHedefCevabi) => [m1.id, m2.id].map((id) => { const k = makineSatiri(r, id)!; return [k.planlanan, k.kesin, k.yapilan]; });
+    assert.deepEqual(ikisi(canli), [[40, 40, 35], [40, 40, 25]]);
+    await vt().tx((db) => gunlukHedefKaydet(db, an));
+    const kayitli = await vt().tx((db) => gunlukHedefleri(db, { tarih: GUN }, an + 86_400_000));
+    assert.equal(kayitli.hesap, 'kayit');
+    assert.deepEqual(ikisi(kayitli).map(([p, , y]) => [p, y]), [[40, 35], [40, 25]]);
+    assert.equal(ikisi(kayitli).reduce((t, [, k]) => t + (k ?? 0), 0), 80);
+  });
+
   // 4640 D5 (Risk koşulları): gün başı görüntüsü bir kez, kesin ilk değer, okuma yazmaz, tablo yalnız eklenir.
   test('geçmiş gün kayıttan: plan taşınsa da gün başı sayısı ve iş bir kez; kesin ilk değer; okuma yazmaz; güncelleme ve silme yok', async () => {
     const GUN = '2026-03-17';

@@ -9,7 +9,8 @@ export type SayimKirilimi = 'istasyon' | 'kisi' | 'makine' | 'is_emri';
 // aynı anda açıksa sayım yalnız kendi işleminin makinesine düşer; iki taraftan biri iş emirsizse (eski satır) eşleşme emir üzerinden
 // kalır. Aynı işlem aynı anda n makinede sürüyorsa sayım tam sayı olarak eşit paylaştırılır, artan küçük kimlikli makineden başlayarak
 // birer verilir: her sayımın makine payları toplamı girilen adede eşittir (#26).
-const MAKINE_SAYIMI = `(SELECT p.id, p.emir_id, p.is_emri_id, p.kisi_id, p.istasyon_id, p.zaman, p.tur, p.makine_id,
+// `kosul` sayım satırının (s) süzgecidir: pay penceresinin içinde uygulanır, bütün sayımlar taranmaz.
+const makineSayimi = (kosul: string): string => `(SELECT p.id, p.emir_id, p.is_emri_id, p.kisi_id, p.istasyon_id, p.zaman, p.tur, p.makine_id,
          trunc(p.adet::numeric / p.n)::int
            + CASE WHEN p.r <= abs(p.adet - trunc(p.adet::numeric / p.n)::int * p.n) THEN sign(p.adet)::int ELSE 0 END AS adet
     FROM (SELECT s.id, s.emir_id, s.is_emri_id, s.kisi_id, s.istasyon_id, s.zaman, s.tur, s.adet, m.makine_id,
@@ -22,7 +23,9 @@ const MAKINE_SAYIMI = `(SELECT p.id, p.emir_id, p.is_emri_id, p.kisi_id, p.istas
                   CROSS JOIN LATERAL (SELECT CASE WHEN k.bitis IS NULL OR k.bitis >= s.zaman THEN 'infinity'::timestamptz ELSE k.bitis END AS etkin) e
                  WHERE k.emir_id = s.emir_id AND (k.is_emri_id = s.is_emri_id OR k.is_emri_id IS NULL OR s.is_emri_id IS NULL)
                    AND k.makine_id IS NOT NULL AND k.baslama <= s.zaman) a
-               WHERE a.etkin = a.en) m ON true) p) s`;
+               WHERE a.etkin = a.en) m ON true
+           WHERE ${kosul}) p) s`;
+const MAKINE_SAYIMI = makineSayimi('true');
 
 const KIRILIM: Record<SayimKirilimi, { kimlik: string; kaynak: string }> = {
   istasyon: { kimlik: 's.istasyon_id', kaynak: `${CANLI_SAYIM} s` },
@@ -64,6 +67,21 @@ export function gunlukAralikAdetleriGetir(
       WHERE ${kimlik} = ANY($1::int[]) AND s.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]
       GROUP BY g.gun, ${kimlik}`,
     [[...idler], [...sinirlar]],
+  );
+}
+
+// İş emrinin sağlam adedi, gün aralığı ve makine başına (makine payı MAKINE_SAYIMI kuralıyla). Makineye bağlanamayan sayım gelmez.
+export function isEmriMakineAdetleriGetir(
+  db: Db, isEmriIdleri: readonly number[], sinirlar: readonly string[],
+): Promise<{ gun: number; isEmriId: number; makineId: number; saglam: number }[]> {
+  const pencere = 's.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]';
+  return db.sorgu(
+    `WITH g AS (${ARALIKLAR})
+     SELECT g.gun, s.is_emri_id AS "isEmriId", s.makine_id AS "makineId", sum(s.adet)::int AS saglam
+       FROM ${makineSayimi(`s.tur = 'saglam' AND s.is_emri_id = ANY($1::int[]) AND ${pencere}`)} JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
+      GROUP BY 1, 2, 3
+      ORDER BY 1, 2, 3`,
+    [[...isEmriIdleri], [...sinirlar]],
   );
 }
 

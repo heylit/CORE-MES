@@ -4,7 +4,7 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { aktifMakineler, istasyonKisiAtamalari, istasyonlar, makineKisiAtamalari } from '../istasyonlar/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { canliYerlerAraligi } from '../plan/disari.ts';
-import { aralikAdetleri, hedefAdimlari, makineIsAraliklari } from '../uretim-emirleri/disari.ts';
+import { aralikAdetleri, hedefAdimlari, isEmriMakineAdetleri, makineIsAraliklari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, takvimAnahtari } from '../vardiya/disari.ts';
 import { gunlukHedefler, kaynakAnahtari, kayitlariUret, kayittanSatirlar, type Adim, type GunlukHedefGirdisi, type GunlukHedefKaydi, type KaynakBilgisi } from './gunluk-hedef-kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -45,6 +45,7 @@ async function hesapla(db: Db, tarih: string, simdi: number, ekIsler: readonly n
   const adimSatirlari = await hedefAdimlari(db, isIdleri);
   const onceki = await aralikAdetleri(db, 'is_emri', isIdleri, '-infinity', new Date(gunBasi).toISOString());
   const gun = await aralikAdetleri(db, 'is_emri', isIdleri, new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString());
+  const [makineGun] = await isEmriMakineAdetleri(db, isIdleri, [new Date(gunBasi).toISOString(), new Date(gunSonu).toISOString()]);
   const adimlar = new Map<number, Adim>([...adimSatirlari].map(([id, a]) => [id, {
     emirNo: a.emirNo, parcaNo: a.parcaNo, parcaAd: a.parcaAd, opNo: a.opNo, opAd: a.ad, durum: a.durum, baslama: a.baslama === null ? null : ms(a.baslama),
     ayarDk: sayi(a.ayarSureDk), birimDk: sayi(a.birimSureDk), cevrimdeParca: a.cevrimdeParca, adet: a.adet,
@@ -61,7 +62,8 @@ async function hesapla(db: Db, tarih: string, simdi: number, ekIsler: readonly n
   const g: GunlukHedefGirdisi = {
     tarih, gunBasi, gunSonu, an: simdi, makineler, kisiler, takvimler,
     planYerleri: yerler.map((y) => ({ isEmriId: y.isEmriId, kaynak: y.kaynak, baslangic: ms(y.baslangic), bitis: ms(y.bitis), adet: y.adet })),
-    adimlar, oncekiIyi: new Map([...onceki].map(([id, a]) => [id, a.saglam])), gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])), kisiMakineleri,
+    adimlar, oncekiIyi: new Map([...onceki].map(([id, a]) => [id, a.saglam])), gunIyi: new Map([...gun].map(([id, a]) => [id, a.saglam])),
+    makineIyi: makineGun ?? new Map(), kisiMakineleri,
   };
   return { g, satirlar: gunlukHedefler(g) };
 }
@@ -84,8 +86,8 @@ export async function gunlukHedefKaydet(db: Db, simdi: number = Date.now()): Pro
   const tarih = tesisGunu(simdi);
   await sorgular.gunlukHedefKilidi(db, tarih);
   const gunAlindi = await sorgular.gunlukHedefGunuVarMi(db, tarih);
-  const { g, satirlar } = await hesapla(db, tarih, simdi, []);
-  const kayitlar = kayitlariUret(g, satirlar);
+  const { g } = await hesapla(db, tarih, simdi, []);
+  const kayitlar = kayitlariUret(g);
   const yazilacak: GunlukHedefKaydi[] = kayitlar.filter((k) => k.tur === 'kesin' || !gunAlindi);
   await sorgular.gunlukHedefleriYaz(db, tarih, yazilacak);
   if (!gunAlindi) await sorgular.gunlukHedefGunuYaz(db, tarih);

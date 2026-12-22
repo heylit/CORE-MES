@@ -19,7 +19,7 @@ const girdi = (o: Partial<GunlukHedefGirdisi> = {}): GunlukHedefGirdisi => ({
   takvimler: new Map([[kaynakAnahtari({ tur: 'makine', id: 1 }), VARDIYA], [kaynakAnahtari({ tur: 'makine', id: 2 }), null], [kaynakAnahtari({ tur: 'kisi', id: 7 }), VARDIYA]]),
   planYerleri: [{ isEmriId: 11, kaynak: { tur: 'makine', id: 1 }, baslangic: s('08:00'), bitis: s('20:00'), adet: null }],
   adimlar: new Map([[11, adim()]]),
-  oncekiIyi: new Map(), gunIyi: new Map(), kisiMakineleri: new Map(),
+  oncekiIyi: new Map(), gunIyi: new Map(), makineIyi: new Map(), kisiMakineleri: new Map(),
   ...o,
 });
 const makine = (r: ReturnType<typeof gunlukHedefler>, id: number) => r.find((k) => k.tur === 'makine' && k.id === id)!;
@@ -132,7 +132,7 @@ describe('günlük hedef satırları (4640)', () => {
 describe('günlük hedef kaydı (4640 D5)', () => {
   test('planlanan plan yerinin kaynağına, kesin başlayan işe tek satır', () => {
     const g = girdi({ adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00') })]]) });
-    const k = kayitlariUret(g, gunlukHedefler(g));
+    const k = kayitlariUret(g);
     assert.deepEqual(k.map((x) => [x.tur, x.kaynakTur, x.kaynakId, x.isEmriId, x.hedef]), [['planlanan', 'makine', 1, 11, 96], ['kesin', 'makine', 1, 11, 84]]);
   });
 
@@ -141,16 +141,16 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     const adimlar = new Map([[11, adim({ durum: 'calisiyor', baslama: s('09:00'), kaynak: { tur: 'makine', id: 2 } })]]);
     const takvimsiz = girdi({ planYerleri: yer, adimlar });
     assert.equal(makine(gunlukHedefler(takvimsiz), 2).isler[0]?.neden, NEDEN.takvimYok);
-    assert.deepEqual(kayitlariUret(takvimsiz, gunlukHedefler(takvimsiz)).filter((x) => x.tur === 'kesin'), []);
+    assert.deepEqual(kayitlariUret(takvimsiz).filter((x) => x.tur === 'kesin'), []);
     const takvimli = girdi({ planYerleri: yer, adimlar, takvimler: new Map([[kaynakAnahtari({ tur: 'makine', id: 2 }), VARDIYA]]) });
-    const kesin = kayitlariUret(takvimli, gunlukHedefler(takvimli)).filter((x) => x.tur === 'kesin');
+    const kesin = kayitlariUret(takvimli).filter((x) => x.tur === 'kesin');
     assert.deepEqual(kesin.map((x) => [x.kaynakId, x.isEmriId, x.neden]), [[2, 11, null]]);
     assert.ok(kesin[0]!.hedef !== null && kesin[0]!.hedef > 0);
   });
 
   test('kişi satırındaki makine işi ayrıca yazılmaz', () => {
     const g = girdi({ kisiMakineleri: new Map([[7, [1]]]) });
-    assert.equal(kayitlariUret(g, gunlukHedefler(g)).length, 1);
+    assert.equal(kayitlariUret(g).length, 1);
   });
 
   test('geçmiş gün: kayıttaki sayı canlı hesabın yerine geçer; iş başka kaynağa taşınsa da toplamda bir kez', () => {
@@ -172,5 +172,63 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     assert.equal(makine(r, 1).kesin, null);
     assert.equal(makine(r, 1).planaGore, null);
     assert.equal(makine(r, 1).isler[0]?.neden, NEDEN.kayitYok);
+  });
+});
+
+// 80 adetlik iş, 60 yapılmış; hiçbir görünümde toplam 80 kesini ve 60 yapılanı aşmaz.
+describe('birden çok yerde görünen iş toplamda bir kez sayılır (4712 D0)', () => {
+  const M = (id: number) => ({ tur: 'makine' as const, id });
+  const IKI_VARDIYA = new Map([[kaynakAnahtari(M(1)), VARDIYA], [kaynakAnahtari(M(2)), VARDIYA], [kaynakAnahtari({ tur: 'kisi', id: 7 }), VARDIYA]]);
+  const kur = (o: Partial<GunlukHedefGirdisi>) => girdi({
+    takvimler: IKI_VARDIYA, adimlar: new Map([[11, adim({ durum: 'calisiyor', baslama: s('08:00'), ayarDk: 0, adet: 80 })]]),
+    gunIyi: new Map([[11, 60]]), an: s('16:00'), kisiMakineleri: new Map([[7, [1, 2]]]), ...o,
+  });
+  const toplam = (g: GunlukHedefGirdisi, tur: 'makine' | 'kisi') => {
+    const l = gunlukHedefler(g).filter((k) => k.tur === tur);
+    const t = (f: (k: (typeof l)[number]) => number | null) => l.reduce((a, k) => a + (f(k) ?? 0), 0);
+    return [t((k) => k.planlanan), t((k) => k.kesin), t((k) => k.yapilan)];
+  };
+  const iki = [{ isEmriId: 11, kaynak: M(1), baslangic: s('08:00'), bitis: s('12:00'), adet: 40 }, { isEmriId: 11, kaynak: M(2), baslangic: s('08:00'), bitis: s('12:00'), adet: 40 }];
+
+  test('iki makineye bölünmüş iş: yapılan sayımın makinesine, kesin kendi parçasıyla', () => {
+    const g = kur({ planYerleri: iki, makineIyi: new Map([[11, new Map([[1, 35], [2, 25]])]]) });
+    const r = gunlukHedefler(g);
+    assert.deepEqual([1, 2].map((id) => [makine(r, id).yapilan, makine(r, id).kesin]), [[35, 40], [25, 40]]);
+    assert.deepEqual(toplam(g, 'makine'), [80, 80, 60]);
+    assert.deepEqual(toplam(g, 'kisi'), [80, 80, 60]);
+    assert.deepEqual(kayitlariUret(g).filter((k) => k.tur === 'kesin').map((k) => [k.kaynakId, k.hedef]), [[1, 80]]);
+  });
+
+  test('parçaların toplamı emrin kalanını aşarsa kesin toplamı emrin kalanıdır', () => {
+    const g = kur({ planYerleri: iki, oncekiIyi: new Map([[11, 30]]), gunIyi: new Map() });
+    assert.equal(toplam(g, 'makine')[1], 50);
+  });
+
+  test('aynı makinede iki parça tek satırdır', () => {
+    const g = kur({ planYerleri: [iki[0]!, { ...iki[1]!, kaynak: M(1), baslangic: s('13:00'), bitis: s('17:00') }], makineIyi: new Map([[11, new Map([[1, 60]])]]) });
+    const m = makine(gunlukHedefler(g), 1);
+    assert.deepEqual(m.isler.map((i) => [i.planlanan, i.kesin, i.yapilan]), [[80, 80, 60]]);
+    assert.deepEqual([m.isler[0]?.planBaslangic, m.isler[0]?.planBitis], [new Date(s('08:00')).toISOString(), new Date(s('17:00')).toISOString()]);
+  });
+
+  test('plandakinden başka makinede çalışan iş: plan bir yerde, kesin ve yapılan çalıştığı yerde', () => {
+    const g = kur({ planYerleri: [{ ...iki[0]!, kaynak: M(2), adet: null, bitis: s('17:00') }], makineIyi: new Map([[11, new Map([[1, 60]])]]) });
+    const r = gunlukHedefler(g);
+    assert.deepEqual([makine(r, 2).planlanan, makine(r, 2).kesin, makine(r, 2).yapilan], [80, null, 0]);
+    assert.deepEqual([makine(r, 1).planlanan, makine(r, 1).kesin, makine(r, 1).yapilan], [null, 80, 60]);
+  });
+
+  test('makinesi bilinmeyen adet işin çalıştığı makineye yazılır; eksiye düşen pay bölünmez', () => {
+    assert.equal(makine(gunlukHedefler(kur({ planYerleri: iki, makineIyi: new Map([[11, new Map([[2, 25]])]]) })), 1).yapilan, 35);
+    const eksi = kur({ planYerleri: iki, makineIyi: new Map([[11, new Map([[1, 65], [2, -5]])]]) });
+    assert.deepEqual([1, 2].map((id) => makine(gunlukHedefler(eksi), id).yapilan), [60, 0]);
+  });
+
+  test('geçmiş gün: iki makineye bölünmüş işin yapılanı kişi ve makine toplamında bir kez', () => {
+    const g = kur({ planYerleri: iki, makineIyi: new Map([[11, new Map([[1, 35], [2, 25]])]]) });
+    const r = kayittanSatirlar(g, gunlukHedefler(g), kayitlariUret(g), true);
+    const yapilan = (tur: string) => r.filter((k) => k.tur === tur).map((k) => k.yapilan);
+    assert.deepEqual([yapilan('makine'), yapilan('kisi')], [[35, 25], [60]]);
+    assert.equal(r.filter((k) => k.tur === 'makine').reduce((t, k) => t + (k.kesin ?? 0), 0), 80);
   });
 });

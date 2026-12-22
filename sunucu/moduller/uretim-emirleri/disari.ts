@@ -22,7 +22,7 @@ import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBag
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -381,6 +381,21 @@ export async function gunlukAralikAdetleri(
   const tekil = [...new Set(idler)];
   if (tekil.length === 0 || gunler.length === 0) return gunler;
   for (const r of await gunlukAralikAdetleriGetir(db, kirilim, tekil, sinirlar)) gunler[r.gun]?.set(r.id, { saglam: r.saglam, hurda: r.hurda });
+  return gunler;
+}
+
+// İş emrinin sağlam adedinin makine payları, gün aralığı başına (sınırlar gunlukAralikAdetleri ile aynı): aralık -> iş emri -> makine ->
+// adet. Payların toplamı iş emrinin adedini aşmaz; makineye bağlanamayan sayım paylarda yoktur.
+export async function isEmriMakineAdetleri(
+  db: Db, isEmriIdleri: readonly number[], sinirlar: readonly string[],
+): Promise<Map<number, Map<number, number>>[]> {
+  const gunler = Array.from({ length: Math.max(sinirlar.length - 1, 0) }, () => new Map<number, Map<number, number>>());
+  const tekil = [...new Set(isEmriIdleri)];
+  if (tekil.length === 0 || gunler.length === 0) return gunler;
+  for (const r of await isEmriMakineAdetleriGetir(db, tekil, sinirlar)) {
+    const g = gunler[r.gun];
+    if (g !== undefined) g.set(r.isEmriId, (g.get(r.isEmriId) ?? new Map<number, number>()).set(r.makineId, r.saglam));
+  }
   return gunler;
 }
 
