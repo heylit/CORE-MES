@@ -15,7 +15,7 @@ type Satir = AdetOnaylariCevabi['satirlar'][number];
 const satir = (ek: Partial<Satir>): Satir => ({
   id: 1, smartesId: 11, tur: 'saglam', adet: 40, duzeltme: false, durum: 'bekliyor', dogrudan: false, bekleme: null, hata: null, olusma: AN,
   isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, smartesSaglam: 40, makineSaglam: 40,
-  istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, ...ek,
+  istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, smartesKullanici: 'ORN Usta', ...ek,
 });
 const BEKLEYEN: AdetOnaylariCevabi = { satirlar: [
   satir({}),
@@ -29,7 +29,7 @@ const BOS: AdetOnaylariCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yol: string; yontem: string; govde: unknown }
 
-function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazilamayan: AdetOnaylariCevabi = BOS) {
+function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazilamayan: AdetOnaylariCevabi = BOS, cakisan: AdetOnaylariCevabi = BOS) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -39,6 +39,7 @@ function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazil
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=bekliyor')) return json(200, bekleyen);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=karar')) return json(200, KARARLAR);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=yazilamayan')) return json(200, yazilamayan);
+    if (yol.startsWith('/smartes/adet-onaylari?gorunum=cakisan')) return json(200, cakisan);
     if (yol === '/smartes/adet-onaylari/yeniden-dene') return json(200, { yazilan: 1, bekleyen: 0, hatali: 1 } satisfies SayimYenidenDeneCevabi);
     if (yol === '/smartes/adet-onaylari/onayla') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
     if (yol === '/smartes/adet-onaylari/reddet') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
@@ -126,6 +127,26 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     await waitFor(() => { expect(yazilamayanOkuma()).toBeGreaterThan(once); }, { timeout: 2000 });
     fireEvent.click(within(tablo).getByRole('button', { name: 'ORN-UE-6 · Op 20 5 sağlam kaydını reddet' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('4676: yazılamayan satırda SmartES kullanıcısının adı görünür; elle girişle çakışan sayım kendi kartında, yoksa kart yok', async () => {
+    const yazilamayan = { satirlar: [
+      satir({ id: 7, adet: 3, dogrudan: true, bekleme: 'kisi-eslenmedi', smartesKullanici: 'ORN Usta Yok' }),
+      satir({ id: 8, adet: 1, dogrudan: true, bekleme: 'kisi-eslenmedi', emirNo: 'ORN-UE-8', smartesKullanici: null }),
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    const cakisan = { ...BOS, satirlar: [satir({ id: 21, adet: 10, dogrudan: true, durum: 'yazildi', kararZamani: AN, emirNo: 'ORN-UE-21', smartesKullanici: 'ORN Usta Geç' })], toplam: 1 } as AdetOnaylariCevabi;
+    ac(ONAYCI, BEKLEYEN, yazilamayan, cakisan);
+    const tablo = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect(within(tablo).getByRole('columnheader', { name: 'SmartES kullanıcısı' })).toBeTruthy();
+    expect(within(tablo).getByText('ORN Usta Yok')).toBeTruthy();
+    const kart = await screen.findByRole('table', { name: 'Elle girişle çakışabilecek SmartES sayımları' });
+    expect(within(kart).getByText('ORN-UE-21 · Op 20')).toBeTruthy();
+    expect(within(kart).getByText('10 sağlam')).toBeTruthy();
+    expect(within(kart).getByText('ORN Usta Geç')).toBeTruthy();
+    cleanup();
+    ac(ONAYCI, BEKLEYEN, yazilamayan);
+    await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect(screen.queryByText('Elle girişle çakışabilecek sayımlar')).toBeNull();
   });
 
   it('4277: yetkisiz kişi yazılamayanları görür, Yeniden dene pasif ve nedeni yazılı; Onayla kipinde boşsa kart yok', async () => {

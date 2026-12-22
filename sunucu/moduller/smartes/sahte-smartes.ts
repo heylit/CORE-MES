@@ -261,3 +261,16 @@ export async function sahteSmartesAc(): Promise<SahteSmartes> {
   };
   return sahte;
 }
+
+// Durum satırının kullanıcı alanları canlı satırdaki gibidir: kod gelmez, açanın ve tamamlayanın UsersList ID'si ile adı gelir. Numara koddan
+// verilir; `sahteKullaniciListesi` aynı numaralarla UsersList satırlarını döner.
+const kullaniciNolari = new Map<string, number>();
+export function sahteKullaniciNo(kod: string): string {
+  const no = kullaniciNolari.get(kod) ?? 12 + kullaniciNolari.size;
+  kullaniciNolari.set(kod, no);
+  return String(no);
+}
+export const acanAlanlari = (kod: string, ad = kod) => ({ LOG_USER: sahteKullaniciNo(kod), LOG_USER_NAME: ad });
+export const tamamlayanAlanlari = (kod: string, ad = kod) => ({ LOG_COMPLETED_USER: sahteKullaniciNo(kod), LOG_COMPLETED_USER_NAME: ad });
+export const sahteKullaniciListesi = (): TabloSatiri[] => [...kullaniciNolari].map(([kod, no]) => (
+  { ID: String(no), NAME: `${kod} ad`, USERNAME: kod, EMAIL: '', ISADMIN: 'false', ISPASSIVE: 'false' }));

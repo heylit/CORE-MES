@@ -508,7 +508,8 @@ export const SMARTES_ONAY_TURLERI = ['saglam', 'red', 'hurda', 'sayim-duzeltme',
 export type SmartesOnayTuru = (typeof SMARTES_ONAY_TURLERI)[number];
 
 // 4277: bekliyor kişi kararı isteyenler (kipe göre), yazilamayan doğrudan kipte CORE'un reddettiği ya da kişi eşlemesi bekleyen adetler.
-export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan'] as const;
+// 4676: cakisan, beklerken aynı adıma elle ya da terminalden sayım girilmiş ve son 30 günde yazılmış adetler.
+export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'cakisan'] as const;
 export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor') });
 export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
 
@@ -540,6 +541,8 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   kararZamani: zamanSemasi.nullable(),
   redNedeni: z.string().nullable(),
   fireAdi: z.string().nullable(),
+  // 4676: SmartES kullanıcısının adı (gelmediyse kodu ya da numarası); satırda kullanıcı yoksa null.
+  smartesKullanici: z.string().nullable(),
 })).extend({
   // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
   kip: z.enum(['dogrudan', 'onayla']),

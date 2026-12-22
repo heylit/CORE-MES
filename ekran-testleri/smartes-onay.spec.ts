@@ -9,7 +9,7 @@ const AN = '2026-12-08T08:00:00.000Z';
 const satir = (ek: Record<string, unknown>) => ({
   id: 1, smartesId: 11, tur: 'saglam', adet: 40, duzeltme: false, durum: 'bekliyor', dogrudan: true, bekleme: null, hata: null, olusma: AN,
   isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, smartesSaglam: 40, makineSaglam: 40,
-  istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, ...ek,
+  istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, smartesKullanici: 'ORN Usta', ...ek,
 });
 const liste = (satirlar: unknown[]) => ({ satirlar, toplam: satirlar.length, sayfa: 1, kip: 'dogrudan' });
 const BEKLEYEN = liste([
@@ -23,6 +23,8 @@ const YAZILAMAYAN = liste([
   satir({ id: 8, tur: 'hatali', adet: 1, durum: 'hata', hata: 'Emrin kapanışı tamamlandı; kayıtları değişmez. Müdür gerekçeyle geri açabilir.', emirNo: 'ORN-UE-8' }),
 ]);
 
+const CAKISAN = liste([satir({ id: 21, adet: 10, durum: 'yazildi', emirNo: 'ORN-UE-21', kararZamani: AN, smartesKullanici: 'ORN Usta Geç' })]);
+
 const resim = (page: Page, ad: string) => page.screenshot({ path: test.info().outputPath(`${ad}-${test.info().project.name}.png`), fullPage: true });
 
 test('Doğrudan kip: açıklama kipe göre, bekleme nedenleri, yazılamayan sayımlar kartı ve Yeniden dene; yana taşmaz', async ({ page, ag, ac }) => {
@@ -30,6 +32,7 @@ test('Doğrudan kip: açıklama kipe göre, bekleme nedenleri, yazılamayan say�
   await page.route(/\/api\/smartes\/adet-onaylari\?gorunum=bekliyor/, (r) => { void r.fulfill({ json: BEKLEYEN }); });
   await page.route(/\/api\/smartes\/adet-onaylari\?gorunum=yazilamayan/, (r) => { void r.fulfill({ json: YAZILAMAYAN }); });
   await page.route(/\/api\/smartes\/adet-onaylari\?gorunum=karar/, (r) => { void r.fulfill({ json: liste([]) }); });
+  await page.route(/\/api\/smartes\/adet-onaylari\?gorunum=cakisan/, (r) => { void r.fulfill({ json: CAKISAN }); });
   await page.route(/\/api\/smartes\/adet-onaylari\/yeniden-dene/, (r) => { yeniden += 1; void r.fulfill({ json: { yazilan: 1, bekleyen: 1, hatali: 1 } }); });
   await ac('/smartes/onay-bekleyenler');
   await expect(page.getByText(/SmartES sayımları onaysız, okunduğu turda/)).toBeVisible();
@@ -38,6 +41,8 @@ test('Doğrudan kip: açıklama kipe göre, bekleme nedenleri, yazılamayan say�
   const tablo = page.getByRole('table', { name: 'Yazılamayan SmartES sayımları' });
   await expect(tablo.getByText('Bu adım çalışmıyor; önce başlatın.')).toBeVisible();
   await expect(tablo.getByText(/SmartES kullanıcısı CORE kişisine eşlenmedi/)).toBeVisible();
+  await expect(tablo.getByText('ORN Usta').first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Elle girişle çakışabilecek SmartES sayımları' }).getByText('ORN Usta Geç')).toBeVisible();
   await resim(page, 'onay-dogrudan');
   const tasma = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(tasma, 'sayfa yana taşmaz').toBeLessThanOrEqual(1);

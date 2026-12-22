@@ -238,6 +238,15 @@ export async function anAl(db: Db): Promise<string> {
   return satir.an;
 }
 
+// İlk parça kararı bekleyen adet de sağlam girişidir. Kaynağı boş satır (kalite kararının çevirdiği) kişinin girişi değildir.
+export async function elleSayimVar(db: Db, isEmriId: number, tur: 'saglam' | 'hurda', an: Date): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM uretim_sayimi WHERE is_emri_id = $1 AND adet > 0 AND zaman >= $3 AND kaynak IN ('terminal', 'elle', 'gecmis')
+        AND tur = ANY(CASE $2 WHEN 'saglam' THEN ARRAY['saglam', 'karar_bekliyor'] ELSE ARRAY['hurda'] END)) AS var`,
+    [isEmriId, tur, an]);
+  return r?.var ?? false;
+}
+
 // Emrin bugüne kadarki en geç zaman damgası (kayıt, olay, sayım, makine, katılım, iş emri); çevrimdışı kayıt bundan önceye yazılmaz.
 export async function emrinSonAni(db: Db, emirId: number): Promise<string | null> {
   const satir = await db.tek<{ an: string | null }>(

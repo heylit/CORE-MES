@@ -18,7 +18,7 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
-import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku } from './sorgular.ts';
+import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
@@ -144,6 +144,8 @@ export const smartesSayimi = (
 )));
 // 4277: emrin en geç kayıt anı; SmartES doğrudan sayımı bundan önceye yazılamayacağı için anını buna yaslar. Emir yoksa ya da kaydı yoksa null.
 export const emrinSonAni = (db: Db, emirId: number): Promise<string | null> => emrinSonAniOku(db, emirId);
+// 4676: adıma verilen andan sonra terminalden, elle ya da geçmiş girişle artı adet yazılmış mı (SmartES'in beklemiş sayımıyla çakışabilir).
+export const elleSayimVar = (db: Db, isEmriId: number, tur: 'saglam' | 'hurda', an: Date): Promise<boolean> => elleSayimVarOku(db, isEmriId, tur, an);
 // 4277 D4: SmartES doğrudan sayımı yazılamayınca akış nedeni türüyle gösterir (ham ileti akışa çıkmaz); tür bu iletilerden tanınır.
 export { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL } from './kurallar.ts';
 // 4391: üst kayda iş yaratan bağ kuran modül (satın alma talebi, stok elle rezervi) aynı iletiyle 409 verir.

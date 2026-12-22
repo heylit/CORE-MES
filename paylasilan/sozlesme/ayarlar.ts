@@ -93,6 +93,7 @@ export const ayarSemasi = z
       enAz: z.number().finite(),
       enCok: z.number().finite(),
       ondalik: z.number().int().min(0).max(SAYI_ONDALIK_EN_COK),
+      bicim: z.literal('kisi').optional(),
     }),
     z.object({
       ...ayarOrtak, tur: z.literal('metin'), deger: z.string().nullable(), enUzun: z.number().int().positive(),

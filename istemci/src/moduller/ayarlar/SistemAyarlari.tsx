@@ -5,6 +5,7 @@ import { agAraligiHatasi } from '#paylasilan/ag-araligi.ts';
 import { tarihAraligiHatasi } from '#paylasilan/tarih-araligi.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { Ayar, AyarDegistirGovdesi, AyarlarCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
+import type { KisiSecenekleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { AcKapa, Dugme, DurumKutusu, Girdi, Kart, MerkezBaglantisi, OnayPenceresi, Rozet, Secim, Sekmeler, Simge, useBildirim, type Sekme } from '../../ortak/arayuz/index.ts';
 import { KarsilamaOnizleme } from '../../ortak/arayuz/Karsilama.tsx';
 import { ayarEkranlari, gorunenAyarEkranlari, type AyarEkrani } from '../../ortak/rota/ayar-ekranlari.ts';
@@ -199,6 +200,38 @@ function SecimSatiri({ ayar, mesgul, degistir }: { ayar: SecimAyari; mesgul: boo
   );
 }
 
+// Değeri kişi numarası olan ayar: etkin kişilerden adıyla seçilir, seçilen hemen kaydedilir; "Seçilmedi" ayarı boşaltır. Kayıtlı kişi
+// etkin değilse satır bunu söyler, yerine sessizce başka değer gösterilmez.
+function KisiSatiri({ ayar, mesgul, degistir }: { ayar: SayiAyari; mesgul: boolean; degistir: (deger: number | null) => void }) {
+  const kisiler = useQuery({ queryKey: anahtarlar.kisiSecenekleri, queryFn: () => api.get<KisiSecenekleriCevabi>('/kisi-secenekleri') });
+  const secili = kisiler.data?.kisiler.find((k) => k.id === ayar.deger);
+  const secilemez = kisiler.data !== undefined && ayar.deger !== null && secili?.aktif !== true;
+  return (
+    <li className="tc-ayar">
+      <div className="tc-ayar-metin">
+        <p className="tc-ayar-baslik">{ayar.baslik}</p>
+        <p className="tc-ayar-aciklama">{ayar.aciklama}</p>
+        <GecersizIsareti ayar={ayar} />
+      </div>
+      <div className="tc-ayar-sayi">
+        <Secim
+          etiket={ayar.baslik}
+          value={ayar.deger === null ? '' : String(ayar.deger)}
+          bosSecenek="Seçilmedi"
+          secenekler={[
+            ...(ayar.deger !== null && secili?.aktif !== true
+              ? [{ deger: String(ayar.deger), baslik: secili !== undefined ? `${secili.ad} (pasif)` : kisiler.isPending ? 'Yükleniyor' : `Kişi no ${String(ayar.deger)}` }] : []),
+            ...(kisiler.data?.kisiler ?? []).filter((k) => k.aktif).map((k) => ({ deger: String(k.id), baslik: k.ad })),
+          ]}
+          onChange={(olay) => { degistir(olay.target.value === '' ? null : Number(olay.target.value)); }}
+          hata={kisiler.isError ? hataIletisi(kisiler.error, 'Kişiler alınamadı.') : secilemez ? 'Seçili kişi etkin değil; başka kişi seçin.' : undefined}
+          disabled={mesgul || kisiler.data === undefined}
+        />
+      </div>
+    </li>
+  );
+}
+
 function SaltOkunurSatir({ ayar, ekran }: { ayar: Ayar; ekran: string }) {
   const deger = ayar.tur === 'secim' ? ayar.secenekler.find((s) => s.deger === ayar.deger)?.etiket ?? ayar.deger : ayar.deger;
   return (
@@ -217,6 +250,7 @@ function AyarSatiri({ ayar, mesgul, degistir }: { ayar: Ayar; mesgul: boolean; d
   const aciklamaKimligi = useId();
   // Başka kayıtlarla birlikte değişen ayar (raf kodlama) burada yalnız okunur; değiştirdiği ekran adıyla gösterilir.
   if (ayar.degistirenEkran !== undefined) return <SaltOkunurSatir ayar={ayar} ekran={ayar.degistirenEkran} />;
+  if (ayar.tur === 'sayi' && ayar.bicim === 'kisi') return <KisiSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
   if (ayar.tur === 'sayi') return <SayiSatiri ayar={ayar} mesgul={mesgul} degistir={degistir} />;
   // Numara kalıpları kendi sekmesinde, sayaçlarıyla birlikte çizilir (NumaraKurallari).
   if (ayar.tur === 'numara') return null;

@@ -12,7 +12,7 @@ import type { PostaHesaplariCevabi } from '#paylasilan/sozlesme/bildirim-belge-e
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { AyarEkrani } from '../../ortak/rota/ayar-ekranlari.ts';
 import { anahtarlar as ortakAnahtarlar } from '../../ortak/veri/anahtarlar.ts';
-import { EpostaSayfasi, SistemAyarlari, ayarKategorisi, onizlemeAniCoz, sayiCoz } from './SistemAyarlari.tsx';
+import { BaglantiAyarlari, EpostaSayfasi, SistemAyarlari, ayarKategorisi, onizlemeAniCoz, sayiCoz } from './SistemAyarlari.tsx';
 import { numaraOnizlemesi, siradakiNumara } from './NumaraKurallari.tsx';
 
 // Sunucunun gerçek cevap biçimi; başlık ve açıklama deneme metnidir.
@@ -321,6 +321,52 @@ describe('Sistem Ayarları', () => {
       expect(sayiCoz('0,25')).toEqual({ deger: 0.25 });
       expect(sayiCoz('-1.5')).toEqual({ deger: -1.5 });
       for (const kotu of ['1,2,3', '1e3', 'abc', '1.', ',5', '0x10']) expect('hata' in sayiCoz(kotu)).toBe(true);
+    });
+  });
+
+  describe('kişi ayarı (4676)', () => {
+    const KISI: Ayar = { anahtar: 'smartes.eslenmemis-kisi', baslik: 'Deneme kişi ayarı', aciklama: 'A', tur: 'sayi', bicim: 'kisi', deger: null, enAz: 1, enCok: 1000, ondalik: 0 };
+    const KISILER = { kisiler: [{ id: 5, ad: 'Deneme Etkin', aktif: true }, { id: 6, ad: 'Deneme Pasif', aktif: false }] };
+    const kutu = async () => {
+      const k = await screen.findByRole('combobox', { name: KISI.baslik }) as HTMLSelectElement;
+      await waitFor(() => { expect(k.disabled).toBe(false); });
+      return k;
+    };
+    const secenekler = (k: HTMLSelectElement) => [...k.options].map((o) => o.textContent);
+
+    it('yalnız etkin kişi seçilir ve hemen kaydedilir; "Seçilmedi" ayarı boşaltır; sunucunun reddi bildirilir', async () => {
+      let red = false;
+      const istekler = sunucuKur({
+        liste: () => json(200, { ayarlar: [KISI] } satisfies AyarlarCevabi), ek: { '/kisi-secenekleri': KISILER },
+        yazma: (_yol, govde) => (red ? json(400, { kod: 'DOGRULAMA', mesaj: 'Etkin bir kişi seçin.', alan: 'deger' } satisfies HataGovdesi)
+          : json(200, { ...KISI, deger: govde.deger as number | null } satisfies Ayar)),
+      });
+      ac(undefined, undefined, null, <BaglantiAyarlari sistem="smartes" />);
+      expect((await kutu()).value).toBe('');
+      expect(secenekler(await kutu())).toEqual(['Seçilmedi', 'Deneme Etkin']);
+      expect(screen.queryByRole('textbox', { name: KISI.baslik }), 'numara elle yazılmaz').toBeNull();
+      fireEvent.change(await kutu(), { target: { value: '5' } });
+      await waitFor(async () => { expect((await kutu()).value).toBe('5'); });
+      fireEvent.change(await kutu(), { target: { value: '' } });
+      await waitFor(async () => { expect((await kutu()).value).toBe(''); });
+      red = true;
+      fireEvent.change(await kutu(), { target: { value: '5' } });
+      expect(await screen.findByText('Etkin bir kişi seçin.')).toBeTruthy();
+      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ deger: 5, beklenen: null }, { deger: null, beklenen: 5 }, { deger: 5, beklenen: null }]);
+    });
+
+    it('seçili kişi pasifse adıyla görünür ve uyarır; kişiler alınamazsa ileti çıkar, kayıtlı değer boş gösterilmez', async () => {
+      const liste = () => json(200, { ayarlar: [{ ...KISI, deger: 6 }] } satisfies AyarlarCevabi);
+      sunucuKur({ liste, ek: { '/kisi-secenekleri': KISILER } });
+      ac(undefined, undefined, null, <BaglantiAyarlari sistem="smartes" />);
+      expect(secenekler(await kutu())).toEqual(['Seçilmedi', 'Deneme Pasif (pasif)', 'Deneme Etkin']);
+      expect(screen.getByText('Seçili kişi etkin değil; başka kişi seçin.')).toBeTruthy();
+      cleanup();
+      sunucuKur({ liste });
+      ac(undefined, undefined, null, <BaglantiAyarlari sistem="smartes" />);
+      expect(await screen.findByText('Adres bulunamadı.')).toBeTruthy();
+      const k = screen.getByRole('combobox', { name: KISI.baslik }) as HTMLSelectElement;
+      expect([k.disabled, k.value]).toEqual([true, '6']);
     });
   });
 });

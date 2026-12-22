@@ -14,13 +14,14 @@ import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { kapananEmirleriKapat, kapanacakEmirler } from './emir-kapanisi.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import {
-  AYNA_BOS_TAM_OKUMA, HAREKET_ILETILERI, KAPANIS_KISISIZ, KAPANIS_TUR_SINIRI, ONAY_ILETILERI, SILINDI_KAPANIS_SINIRI, cokSilinenIletisi, emirKapanisKarari, satirlarKapaliMi,
+  AYNA_BOS_TAM_OKUMA, HAREKET_ILETILERI, KAPANIS_KISISIZ, KAPANIS_TUR_SINIRI, ONAY_ILETILERI, SILINDI_KAPANIS_SINIRI, cokSilinenIletisi, emirKapanisKarari, listeKayitlari, satirlarKapaliMi,
   type KapanisAdimi, type KapanisSatiri,
 } from './kurallar.ts';
-import { sahteSmartesAc } from './sahte-smartes.ts';
+import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
 import { aynaTuru, hareketleriYaz, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
+import { listeYaz } from './sorgular.ts';
 
 // 4677: SmartES'te kapanan (pasif, bitmiş, silinmiş) emrin CORE kapanışı ve İptal düğmesinin kapısı. Veriler uydurmadır (ORN-).
 const D2 = "Önce SmartES'te iş emrini pasife alın ya da silin; sonraki okumada CORE'da kapanır.";
@@ -141,9 +142,11 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     smartesHareketi(db, operatorId, k.emirId, k.adimlar[i]!, { tur: 'baslat', an: new Date(simdi - 3_600_000).toISOString() }, 1));
   const kayit = (k: Kurulum, ok: number, ek: Record<string, string> = {}) => ({
     WORKORDER_STATUS_ID: String(kayitId += 1), WORKORDER_NO: k.no, OPERATION_CODE: 'ORNOP10', MACHINE_CODE: k.makineKodu, OK: String(ok),
-    START_DATETIME: new Date(simdi - 1_800_000).toISOString().slice(0, 19), USER_CODE: 'ORN-OP1', ...ek,
+    START_DATETIME: new Date(simdi - 1_800_000).toISOString().slice(0, 19), ...acanAlanlari('ORN-OP1'), ...ek,
   });
   const oku = async (satirlar: Record<string, string>[] = []) => {
+    // SmartES kullanıcı listesinin aynası: satırlardaki kullanıcı numaralarının kodları.
+    await vt().tx((db) => listeYaz(db, 'kullanici', listeKayitlari('kullanici', sahteKullaniciListesi()).kayitlar, new Date(simdi)));
     sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo(satirlar));
     simdi += 5 * 60_000;
     return okumaTuru(vt(), 'is-emri-durumu', turOrtami());
@@ -268,7 +271,7 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
   test('yazılmamış sayım kapanışı bekletir, düğme nedenini söyler; reddedilince kapanır', async () => {
     const k = await kur();
     await baslat(k);
-    await oku([kayit(k, 3, { USER_CODE: 'ORN-TANINMAYAN' })]);
+    await oku([kayit(k, 3, { ...acanAlanlari('ORN-TANINMAYAN') })]);
     await isaretle(k, 'pasif');
     await oku();
     assert.equal((await emir(k)).durum, 'basladi');
@@ -284,7 +287,7 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
   test('yazılmamış hareket kendiliğinden kapanışı bekletir, düğmeyi durdurmaz; kapanınca nedeniyle kapanır, yeniden denenmez, stok yazmaz', async () => {
     const k = await kur();
     await baslat(k);
-    await oku([kayit(k, 0, { USER_CODE: 'ORN-TANINMAYAN', ACTIVITY: '1' })]);
+    await oku([kayit(k, 0, { ...acanAlanlari('ORN-TANINMAYAN'), ACTIVITY: '1' })]);
     assert.ok((await hareketi(k)).some((x) => x.durum === 'kisi-bekliyor'), JSON.stringify(await hareketi(k)));
     await isaretle(k, 'pasif');
     await oku();
@@ -408,7 +411,7 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
       tx: async (is) => {
         const r = await vt().tx(is);
         if ((islem += 1) === 1) {
-          await oku([kayit(sayimli, 3, { USER_CODE: 'ORN-TANINMAYAN' }), kayit(hareketli, 0, { USER_CODE: 'ORN-TANINMAYAN', ACTIVITY: '1' })]);
+          await oku([kayit(sayimli, 3, { ...acanAlanlari('ORN-TANINMAYAN') }), kayit(hareketli, 0, { ...acanAlanlari('ORN-TANINMAYAN'), ACTIVITY: '1' })]);
         }
         return r;
       },

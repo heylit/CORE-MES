@@ -19,6 +19,7 @@ import {
   isEmriMetodu, IS_EMRI_METODU, IS_EMRI_PROJE_METODU, kodParametreleri, tanimParametreleri, TANIM_LISTE_METOTLARI, TANIM_LISTE_PARAMETRELERI, TANIM_TUR_AYARLARI,
   smartesOperasyonKodu, korunanKod, turIciNumaralar, rotaSmartesKodlari, operasyonKoduKur, operasyonListesiKodlari, operasyonOnekleri, parametreAdlariniUydur, aktarimPlani,
   aramadaVar, eksikKumesi, eksikSuzgeci, acikEmirlerMetni,
+  beklemisSayimMi, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi,
 } from './kurallar.ts';
 import type { GidecekIsEmri } from './kurallar.ts';
 import { BOS_DEGER } from './soap.ts';
@@ -788,8 +789,8 @@ describe('3760: SmartES ACTIVITY satırından CORE hareketleri', () => {
     [...onceki, ...h.map((x, i) => ({ sira: onceki.length + i + 1, ...x }))];
 
   test('ACTIVITY, adı ve kullanıcısı satırdan okunur; değer anlamı tek tablodan', () => {
-    const k = satir({ ACTIVITY: '3', ACTIVITY_NAME: 'ORN Arıza', USER_CODE: 'ORN-U1' });
-    assert.deepEqual([k.aktivite, k.aktiviteAdi, k.kullanici], [3, 'ORN Arıza', 'ORN-U1']);
+    const k = satir({ ACTIVITY: '3', ACTIVITY_NAME: 'ORN Arıza', LOG_USER: '12', LOG_USER_NAME: 'ORN Usta' });
+    assert.deepEqual([k.aktivite, k.aktiviteAdi, k.kullanici], [3, 'ORN Arıza', { id: 12, ad: 'ORN Usta' }]);
     assert.deepEqual([1, 2, 3, 9].map((a) => hedefDurum({ aktivite: a, bitti: null, bitis: null })), ['calisiyor', 'hazirlik', 'durdu', null]);
     assert.equal(hedefDurum({ aktivite: 1, bitti: true, bitis: null }), 'bitti');
   });
@@ -1146,5 +1147,47 @@ describe('4549 D5 makineKoduAlani', () => {
     assert.equal(aramadaVar('orn  mil', ['ORN MIL']), true);
     assert.equal(aramadaVar('ORN-X', [null, undefined, 'ORN-Y']), false);
     assert.equal(aramadaVar('  ', [null]), true);
+  });
+});
+
+describe('4676: SmartES kullanıcısı ve kaydın kişisi', () => {
+  const satir = (g: Record<string, string>) => isEmriDurumuOku({ WORKORDER_STATUS_ID: '1', ...g })!.kullanici;
+
+  test('kullanıcı tamamlayan, yoksa açandır; 0 ve boş numara yoktur; ad seçilen kullanıcınındır', () => {
+    assert.deepEqual(satir({ LOG_USER: '12', LOG_USER_NAME: 'ORN Bir' }), { id: 12, ad: 'ORN Bir' });
+    assert.deepEqual(satir({ LOG_USER: '12', LOG_USER_NAME: 'ORN Bir', LOG_COMPLETED_USER: '13', LOG_COMPLETED_USER_NAME: 'ORN İki' }), { id: 13, ad: 'ORN İki' });
+    assert.deepEqual(satir({ LOG_USER: '12', LOG_USER_NAME: 'ORN Bir', LOG_COMPLETED_USER: '13' }), { id: 13, ad: null }, 'açanın adı tamamlayana yazılmaz');
+    for (const bos of ['', '0']) assert.deepEqual(satir({ LOG_USER: '12', LOG_USER_NAME: 'ORN Bir', LOG_COMPLETED_USER: bos }), { id: 12, ad: 'ORN Bir' }, bos);
+    assert.deepEqual(satir({}), { id: null, ad: null });
+    assert.equal(satir({ LOG_USER: '12', LOG_USER_NAME: 'x'.repeat(300) }).ad?.length, 200);
+  });
+
+  test('numara listedeki koda çevrilir; listede olmayan ya da iki koda çıkan numara çevrilmez, adı yine görünür', () => {
+    const l = (smartesId: number, kod: string, varMi = true, ad: string | null = null) => ({ smartesId, kod, ad, var: varMi });
+    const liste = [l(12, 'ORN-A', true, 'ORN Usta A'), l(13, 'ORN-ESKI', false), l(13, 'ORN-YENI'), l(14, 'ORN-B'), l(14, 'ORN-C'), l(15, 'ORN-D', false)];
+    assert.deepEqual(kullaniciCoz({ id: 12, ad: null }, liste), { kod: 'ORN-A', ad: 'ORN Usta A' });
+    assert.deepEqual(kullaniciCoz({ id: 12, ad: 'ORN Satır' }, liste), { kod: 'ORN-A', ad: 'ORN Satır' });
+    assert.equal(kullaniciCoz({ id: 13, ad: null }, liste).kod, 'ORN-YENI', 'listede duran satır geçerlidir');
+    assert.deepEqual(kullaniciCoz({ id: 14, ad: null }, liste), { kod: null, ad: 'Kullanıcı no 14' });
+    assert.equal(kullaniciCoz({ id: 15, ad: null }, liste).kod, 'ORN-D', 'listeden çıkmış kullanıcının eski kaydı');
+    assert.deepEqual(kullaniciCoz({ id: 99, ad: 'ORN Satır' }, liste), { kod: null, ad: 'ORN Satır' });
+    assert.deepEqual(kullaniciCoz({ id: null, ad: null }, liste), { kod: null, ad: null });
+  });
+
+  test('kişi: eşli etkin kişi, yoksa ayardaki etkin kişi, o da yoksa bekler; hareket ayar boşken eşli pasif kişiyle yazılır', () => {
+    const etkin = new Set([1, 2]);
+    assert.deepEqual(yazimKisisi(1, etkin, 2), { kisiId: 1, yedek: false });
+    for (const eslenen of [null, 9]) assert.deepEqual(yazimKisisi(eslenen, etkin, 2), { kisiId: 2, yedek: true });
+    for (const yedek of [null, 8]) assert.equal(yazimKisisi(9, etkin, yedek), null, 'ayar boş ya da ayardaki kişi pasif');
+    assert.deepEqual(yazimKisisi(9, etkin, null, true), { kisiId: 9, yedek: false });
+    assert.deepEqual(yazimKisisi(9, etkin, 2, true), { kisiId: 2, yedek: true });
+    assert.equal(yazimKisisi(null, etkin, null, true), null);
+  });
+
+  test('yedek kişi notu ve beklemiş sayım sınırı', () => {
+    assert.equal(smartesYedekKisiNotu('ORN Usta'), 'SmartES kullanıcısı: ORN Usta (kişi bulunamadı)');
+    assert.equal(smartesYedekKisiNotu(null), 'SmartES kullanıcısı yok');
+    const t = new Date('2026-12-01T08:00:00Z');
+    assert.deepEqual([60_000, 60_001].map((ms) => beklemisSayimMi(t, new Date(t.getTime() + ms))), [false, true]);
   });
 });

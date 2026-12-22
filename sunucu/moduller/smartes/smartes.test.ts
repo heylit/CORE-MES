@@ -1745,7 +1745,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await hepsiSmartes();
     const kayit = (smartesId: number, isEmriNo: string, saglam: number | null, baslangic: Date | null = new Date(simdi)): IsEmriDurumuKaydi => ({
       smartesId, isEmriNo, erpId: null, istasyonKodu: null, operasyonKodu: null, makineKodu: null, stokNo: null, saglam, red: 1, makineSaglam: null,
-      makineRed: null, baslangic, bitis: null, bitti: null, erpSaglam: null, erpRed: null, aktivite: null, aktiviteAdi: null, aktiviteBaslangic: null, kullanici: null, ham: {},
+      makineRed: null, baslangic, bitis: null, bitti: null, erpSaglam: null, erpRed: null, aktivite: null, aktiviteAdi: null, aktiviteBaslangic: null, kullanici: { id: null, ad: null }, ham: {},
     });
     const yaz = async (k: IsEmriDurumuKaydi, g: Date | null = gecerlilik) => vt().tx(async (db) => {
       await db.sorgu(
@@ -1815,7 +1815,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await hepsiSmartes();
     const kayit = (smartesId: number, istasyonKodu: string): IsEmriDurumuKaydi => ({
       smartesId, isEmriNo: 'ORN-IE-ESLESMEZ', erpId: null, istasyonKodu, operasyonKodu: null, makineKodu: null, stokNo: null, saglam: 6, red: null, makineSaglam: null,
-      makineRed: null, baslangic: new Date(simdi), bitis: null, bitti: null, erpSaglam: null, erpRed: null, aktivite: null, aktiviteAdi: null, aktiviteBaslangic: null, kullanici: null, ham: {},
+      makineRed: null, baslangic: new Date(simdi), bitis: null, bitti: null, erpSaglam: null, erpRed: null, aktivite: null, aktiviteAdi: null, aktiviteBaslangic: null, kullanici: { id: null, ad: null }, ham: {},
     });
     const dene = (k: IsEmriDurumuKaydi) => vt().tx(async (db) => {
       await db.sorgu(
@@ -2138,7 +2138,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const satir = (smartesId: number, isEmriNo: string, g: Partial<IsEmriDurumuKaydi>): IsEmriDurumuKaydi => ({
       smartesId, isEmriNo, erpId: null, istasyonKodu: null, operasyonKodu: null, makineKodu, stokNo: null, saglam: null, red: null, makineSaglam: null,
       makineRed: null, baslangic: t(0), bitis: null, bitti: null, erpSaglam: null, erpRed: null, aktivite: null, aktiviteAdi: null, aktiviteBaslangic: null,
-      kullanici: 'ORN-U1', ham: {}, ...g,
+      kullanici: { id: 71, ad: 'ORN Usta' }, ham: {}, ...g,
     });
     const oku = (k: IsEmriDurumuKaydi) => vt().tx(async (db) => {
       await db.sorgu(
@@ -2155,6 +2155,9 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const emirDurumu = async () => (await vt().tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [ilk]))!.durum;
     const ilkNo = await no(ilk);
 
+    // Satır kullanıcı numarası taşır (LOG_USER); eşleme kodu SmartES kullanıcı listesinden.
+    await vt().sorgu(`INSERT INTO smartes_liste_kaydi (tur, anahtar, smartes_id, kod, ad, var, ham, ilk_gorulme, son_gorulme)
+      VALUES ('kullanici', 'kod:ORN-U1', 71, 'ORN-U1', 'ORN Usta', true, '{}', now(), now())`);
     // Hazırlık: kişi eşlenmemiş, hareket bekler; CORE'a bir şey yazılmaz.
     assert.equal(await oku(satir(9760, ilkNo, { aktivite: 2 })), 1);
     assert.deepEqual((await iz()).map((h) => [h.tur, h.durum]), [['ayar', 'kisi-bekliyor']]);

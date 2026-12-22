@@ -41,6 +41,13 @@ test('4401 D1: nötrlenen sağlam ve hurda satırı eski adediyle Geri alındı,
   assert.equal(akisSatiri(kaynak({ notrNedeni: null }), ILETILER).sonuc, 'yazildi');
 });
 
+test('4676: yedek kişiyle yazılan SmartES kaydının notu nedende, öteki nedenlerle birlikte; not yoksa neden değişmez', () => {
+  const not = 'SmartES kullanıcısı: ORN Usta (kişi bulunamadı)';
+  assert.equal(akisSatiri(kaynak({ kaynak: 'smartes', yedekKisiNotu: not }), ILETILER).neden, not);
+  assert.equal(akisSatiri(kaynak({ tur: 'hurda', nedenAdi: 'Ölçü dışı', yedekKisiNotu: not }), ILETILER).neden, `Ölçü dışı · ${not}`);
+  assert.equal(akisSatiri(kaynak({ yedekKisiNotu: null }), ILETILER).neden, null);
+});
+
 test('ret satırı Reddedildi; komut adı ve aşaması yoldan, sahiplik reddi sahibiyle (4219 D4)', () => {
   const ret = (neden: string, yol = '/adimli-emirler/:id/adim-durumu/terminal', modul = 'uretim-emirleri') =>
     akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { kod: 'CAKISMA', neden, modul, yol } }), ILETILER);

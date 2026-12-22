@@ -23,7 +23,7 @@ import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri, uretimAkisiSayimlari } from '../smartes/disari.ts';
 import { ADIM_ACIK_DEGIL } from '../uretim-emirleri/disari.ts';
 import {
-  emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari,
+  emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, smartesHareketi, smartesSayimi, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari,
   uretimAkisiKuralGecisleri, uretimEmriAc,
 } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
@@ -799,6 +799,37 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.deepEqual([so[0]!.emir?.id, so[0]!.adim?.id, so[0]!.makine?.id], [id, isEmriId, makineId]);
     // SmartES sayfasını açamayan (cam) satırı görmez.
     assert.equal((await akis('cam', `?ara=${encodeURIComponent(no)}`)).satirlar.filter((y) => y.id.startsWith('so')).length, 0);
+  });
+  test('UA-4676: yedek kişiyle yazılan SmartES sayımı ve hareketi SmartES kullanıcısını nedende söyler; eşli kişiyle yazılan söylemez; akışı okuyan herkes görür', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    const smartesId = 970_000 + isEmriId;
+    const an = (await o().sahip.tek<{ an: Date }>("SELECT now() - interval '20 minutes' AS an"))!.an.toISOString();
+    await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, ham, ilk_okuma, son_okuma) VALUES ($1, 'ORN-SY', '{}', now(), now())", [smartesId]);
+    await o().vt.tx((db) => smartesHareketi(db, kisi, id, isEmriId, { tur: 'baslat', an }, smartesId));
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, kisi_id, olusma, yazilma, smartes_kullanici_adi, yedek_kisi, is_emri_id)
+       VALUES ($1, 1, 'baslat', $2, 'yazildi', $3, now(), now(), 'ORN Usta', true, $4)`, [smartesId, an, kisi, isEmriId]);
+    const onay = async (adet: number, ad: string | null, yedek: boolean) => {
+      const oid = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, karar_veren_kisi_id, karar_zamani, smartes_kullanici_adi, yedek_kisi)
+         VALUES ($1, 'saglam', $2, false, now(), true, 'yazildi', $3, now(), $4, $5) RETURNING id::int AS id`, [smartesId, adet, kisi, ad, yedek]))!.id;
+      await o().vt.tx((db) => smartesSayimi(db, kisi, id, { tur: 'saglam', adet }, { onayKimligi: oid, isEmriId }));
+    };
+    // İlk parça kararı bekleyen sayım akışa kararla gelir; not karar satırında da durur.
+    await onay(2, 'ORN Usta', true);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, kisi, id, 'onay', isEmriId));
+    await onay(3, null, true);
+    await onay(1, 'ORN Eşli', false);
+    const satirlar = (c: UretimAkisiCevabi) => c.satirlar.filter((x) => /^[ks]\d/.test(x.id)).map((x) => [x.islem, x.saglam, x.neden]);
+    const beklenen = [
+      ['Sağlam sayım', 1, null], ['Sağlam sayım', 3, 'SmartES kullanıcısı yok'], ['Kalite onayı', 2, 'SmartES kullanıcısı: ORN Usta (kişi bulunamadı)'],
+      ['Başlatıldı', null, 'SmartES kullanıcısı: ORN Usta (kişi bulunamadı)'],
+    ];
+    assert.deepEqual(satirlar(await akis('planlama_proje', `?ara=${encodeURIComponent(no)}`)), beklenen);
+    // SmartES sayfasını açamayan (cam) da görür: üreten yedek kişi göründüğü için kimin saydığı söylenir.
+    assert.deepEqual(satirlar(await akis('cam', `?ara=${encodeURIComponent(no)}`)), beklenen);
   });
   test('UA-4277b: iki iş emrine gönderilmiş SmartES no\'sunda emir ve adım boş; adımsız satırda istasyon makineden', async () => {
     const bir = await tekAdimliEmir();
