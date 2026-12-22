@@ -41,6 +41,13 @@ test('4401 D1: nötrlenen sağlam ve hurda satırı eski adediyle Geri alındı,
   assert.equal(akisSatiri(kaynak({ notrNedeni: null }), ILETILER).sonuc, 'yazildi');
 });
 
+test('4695: geri alınan bitişin çalışma satırı Geri alındı, neden "Bitiş geri alındı"; adet kalır, başka türde işaret yok sayılır', () => {
+  const s = akisSatiri(kaynak({ tur: 'bitir', baslangic: '2026-12-01T08:00:00.000Z', bitisGeriAlindi: true }), ILETILER);
+  assert.deepEqual([s.sonuc, s.saglam, s.neden], ['geri_alindi', 5, 'Bitiş geri alındı']);
+  assert.equal(akisSatiri(kaynak({ tur: 'bitir', bitisGeriAlindi: false }), ILETILER).sonuc, 'yazildi');
+  assert.equal(akisSatiri(kaynak({ tur: 'saglam', bitisGeriAlindi: true }), ILETILER).sonuc, 'yazildi');
+});
+
 test('4676: yedek kişiyle yazılan SmartES kaydının notu nedende, öteki nedenlerle birlikte; not yoksa neden değişmez', () => {
   const not = 'SmartES kullanıcısı: ORN Usta (kişi bulunamadı)';
   assert.equal(akisSatiri(kaynak({ kaynak: 'smartes', yedekKisiNotu: not }), ILETILER).neden, not);

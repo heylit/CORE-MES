@@ -2297,6 +2297,81 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(acma.durum, 403, JSON.stringify(acma.govde));
   });
 
+  // 4695 D2: eksik bitirilen iş CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; devam ve kalan sayım aynı işe yazılır.
+  const sonucBelgesi = async (kimlik: string) =>
+    (await istek<{ belge: { govde: Record<string, unknown> } | null }>(operator, 'GET', `/arkon/belgeler/results/${kimlik}`)).govde.belge?.govde ?? null;
+  const sonucYaz = async (kimlik: string, govde: Record<string, unknown>): Promise<void> => {
+    const c = await istek(operator, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, { taban: null, govde: { id: kimlik, ...govde }, kaynak: 'y1' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  };
+  const geriAl = async (cerez: string, emirId: number, isEmriId: number) => {
+    const c = await app.inject({
+      method: 'POST', url: `/api/adimli-emirler/${emirId}/is-emirleri/${isEmriId}/bitisi-geri-al`, headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+    });
+    return { durum: c.statusCode, govde: c.json<{ emir?: { durum: string }; uyari?: string | null; mesaj?: string }>() };
+  };
+
+  test('4695 bitişi geri alma: sonuç belgesi duraklar, olay düşer; devam ve kalan sayım aynı işe yazılır, ikinci bitiş toplamı bir kez taşır', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const k = ieKimligi(ie1!);
+    await yayinla(k);
+    const yaz = async (tur: 'events' | 'counts', ek: Record<string, unknown>) => {
+      const s = { cid: cid(), pkgId: k, machine: r.ilk, ...ek };
+      assert.equal((await ekle(operator, tur, s)).durum, 200);
+      assert.equal((await yansima(s.cid))?.sonuc, 'yazildi', JSON.stringify(await yansima(s.cid)));
+    };
+    await yaz('events', { state: 'running' });
+    await yaz('counts', { kind: 'good', delta: 8 });
+    await yaz('events', { state: 'done' });
+    await sonucYaz(k, { state: 'done', good: 8, scrap: 0, no: 'ORN-1' });
+    assert.equal((await geriAl(yetkisiz, r.emirId, ie1!)).durum, 403, 'terminal.uret yetkisi olmayan');
+    assert.equal((await sonucBelgesi(k))?.['state'], 'done');
+
+    const c = await geriAl(operator, r.emirId, ie1!);
+    assert.deepEqual([c.durum, c.govde.emir?.durum, c.govde.uyari], [200, 'basladi', null], JSON.stringify(c.govde));
+    const { geriAlma, ...sonuc } = (await sonucBelgesi(k))!;
+    assert.deepEqual(sonuc, { id: k, state: 'paused', good: 8, scrap: 0, no: 'ORN-1' });
+    assert.equal(typeof geriAlma, 'number', 'açık terminaller geri almayı bu işaretten görür');
+    const olay = await vt().sorgu<{ state: string; reason: string }>(
+      "SELECT govde->>'state' AS state, govde->>'reason' AS reason FROM arkon_kayit WHERE tur = 'events' AND paket_id = $1 ORDER BY id DESC LIMIT 1", [k]);
+    assert.deepEqual(olay, [{ state: 'paused', reason: 'Bitiş geri alındı' }]);
+    const ikinci = await geriAl(operator, r.emirId, ie1!);
+    assert.equal(ikinci.durum, 409, JSON.stringify(ikinci.govde));
+
+    await yaz('events', { state: 'running' });
+    await yaz('counts', { kind: 'good', delta: 12 });
+    await yaz('events', { state: 'done' });
+    assert.deepEqual(await ortam!.sahip.tek('SELECT durum, saglam_adet AS saglam FROM uretim_emirleri_is_emri WHERE id = $1', [ie1]), { durum: 'tamam', saglam: 20 });
+  });
+
+  test('4695 bölünmüş iş: yalnız adedi eksik parçanın sonucu açılır, tamamlayan parça bitmiş kalır', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    const m1 = (await makinesi(ie1!)).id, m2 = (await makinesi(ie2!)).id;
+    await ortam!.sahip.sorgu(
+      `WITH p AS (INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES
+       ($1, 1, 12, $2, now() + interval '10 minutes', now() + interval '30 minutes'), ($1, 2, 8, $3, now() + interval '12 minutes', now() + interval '25 minutes'))
+       UPDATE plan_yerlesimi SET baslangic = now() + interval '10 minutes', bitis = now() + interval '30 minutes' WHERE is_emri_id = $1`,
+      [ie1, m1, m2]);
+    const p1 = `${ieKimligi(ie1!)}-p1`, p2 = `${ieKimligi(ie1!)}-p2`;
+    await yayinla(p1, p2);
+    const yaz = async (k: string, tur: 'events' | 'counts', ek: Record<string, unknown>) =>
+      assert.equal((await ekle(operator, tur, { cid: cid(), pkgId: k, machine: k === p1 ? r.ilk : r.ikinci, ...ek })).durum, 200);
+    await yaz(p1, 'events', { state: 'running' });
+    await yaz(p2, 'events', { state: 'running' });
+    await yaz(p1, 'counts', { kind: 'good', delta: 9 });
+    await yaz(p2, 'counts', { kind: 'good', delta: 8 });
+    await yaz(p2, 'events', { state: 'done' });
+    await yaz(p1, 'events', { state: 'done' });
+    await sonucYaz(p1, { state: 'done', good: 9 });
+    await sonucYaz(p2, { state: 'done', good: 8 });
+    assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [ie1]))?.d, 'tamam');
+    const c = await geriAl(operator, r.emirId, ie1!);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([(await sonucBelgesi(p1))?.['state'], (await sonucBelgesi(p2))?.['state']], ['paused', 'done']);
+  });
+
   // Test2 3820 B1: bölünmüş işin kişiye yerleşmiş parçasının paketinde de kişi adı (Hazırlık "Kişi" sütunu parça planından okur).
   test('elle bölünmüş iş: kişiye yerleşmiş parçanın plan kaynağında kişi adı', async () => {
     const r = await rotaliEmirKur();

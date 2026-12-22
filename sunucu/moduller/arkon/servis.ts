@@ -61,6 +61,7 @@ import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../v
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
   ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
+  GERI_ALMA_NEDENI, yenidenAcilanSonuc,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
@@ -1077,6 +1078,26 @@ export async function isEmirleriPaketIletisiGonder(db: Db, olay: { uretimEmriId:
   for (const { isEmriId, istasyonId } of adimlar) {
     if (istasyonId !== null && !kodlar.has(istasyonId)) kodlar.set(istasyonId, (await istasyonGetir(db, istasyonId))?.kod ?? null);
     await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(isEmriPaketKimligi(isEmriId), [istasyonId === null ? null : kodlar.get(istasyonId)]));
+  }
+}
+
+// 4695: yeniden açılan adımın terminal sonuç belgesi açılır (kilitli okuma, yeni sürüm) ve olay defterine tek satır düşer. Bölünmüş işte
+// yalnız kendi adedini tamamlamamış parça açılır; tamamlayan parça bitmiş kalır.
+export async function adimYenidenAcildiSonucunuAc(db: Db, olay: { isEmriId: number; kisiId: number }): Promise<void> {
+  const simdi = Date.now();
+  const parcalar = parcaOkuyucu(db);
+  for (const b of await sorgular.paketSonuclariKilitle(db, [isEmriPaketKimligi(olay.isEmriId)])) {
+    const acik = yenidenAcilanSonuc(b.govde, simdi);
+    if (acik === null) continue;
+    if (paketParcasi(b.kimlik)?.no != null) {
+      const parca = await parcalar.bilgi(b.kimlik);
+      if (parca !== null && await sorgular.parcaSaglami(db, b.kimlik, null) >= parca.adet) continue;
+    }
+    await sorgular.belgeYaz(db, 'results', b.kimlik, acik, yeniSurum(b.surum, simdi), olay.kisiId);
+    await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, { type: '$db', store: 'results', id: b.kimlik });
+    const satir = { cid: `geri-al-${b.kimlik}-${simdi}`, at: simdi, orderNo: acik['no'] ?? null, pkgId: b.kimlik, state: 'paused', reason: GERI_ALMA_NEDENI, planned: null };
+    const sutunlar = kayitSutunlari(satir, simdi);
+    if (sutunlar !== null) await sorgular.kayitEkle(db, 'events', sutunlar, satir, olay.kisiId, { istasyonId: null, isMerkeziId: null });
   }
 }
 

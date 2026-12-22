@@ -52,6 +52,20 @@ function kur(kipler: Record<string, string> | null, target: number, talimat: unk
   return { istekler, atlama, gecisler };
 }
 
+// 4695 D2: bitişi geri alma ucu; ret verilirse 409 döner.
+function geriAlUcu(ret: string | null = null): string[] {
+  const gelen: string[] = [];
+  const once = globalThis.fetch;
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    const a = String(adres);
+    if (!a.endsWith('/bitisi-geri-al')) return once(adres, istek);
+    gelen.push(a.replace(/^.*\/adimli-emirler/, ''));
+    return ret === null ? new Response(JSON.stringify({ emir: { id: 79 }, uyari: null }), { status: 200 })
+      : new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: ret }), { status: 409 });
+  });
+  return gelen;
+}
+
 const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
 async function baslat(istekler: Istek[]): Promise<void> {
   expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
@@ -115,6 +129,50 @@ describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
     await baslat(istekler);
     await bitir();
     expect(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+});
+
+describe('4695 D2 eksik bitirilen işe devam', () => {
+  const eksikBitir = async (istekler: Istek[]) => {
+    await baslat(istekler);
+    await bitir();
+    await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 });
+    await waitFor(() => { expect(olaylar(istekler).at(-1)?.state).toBe('done'); }, { timeout: 10000 });
+  };
+
+  it('bitiş özetindeki "Devam et" bitişi CORE\'da geri alır ve işi sürdürür; duraklama kaydı terminalden gitmez', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20);
+    const gelen = geriAlUcu();
+    await eksikBitir(istekler);
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et · 20 adet eksik' }));
+    await waitFor(() => { expect(olaylar(istekler).map((e) => e.state)).toEqual(['running', 'done', 'running']); }, { timeout: 10000 });
+    expect(gelen).toEqual(['/79/is-emirleri/790/bitisi-geri-al']);
+    expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
+    fireEvent.click(arti());
+    await sayildi(1);
+  }, 40000);
+
+  it('özet kapatılınca "Devam et" tuş sütununda kalır; CORE reddederse iş bitmiş kalır ve neden yazar', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20);
+    const gelen = geriAlUcu('Üretim emri tamamlandı; adım yeniden açılmaz.');
+    await eksikBitir(istekler);
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }, { timeout: 10000 }));
+    expect(await screen.findByText(/adım yeniden açılmaz/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(gelen).toHaveLength(1);
+    expect(olaylar(istekler).map((e) => e.state)).toEqual(['running', 'done']);
+    expect(grup().getByRole('button', { name: /Sıradaki İş/ })).toBeTruthy();
+  }, 40000);
+
+  it('adedi tamam işte "Devam et" yoktur', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 1);
+    await baslat(istekler);
+    fireEvent.click(arti());
+    await sayildi(1);
+    const b = await screen.findByRole('button', { name: HEDEF_DOLDU }, { timeout: 10000 });
+    fireEvent.click(b); fireEvent.click(b);
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Devam et/ })).toBeNull();
   }, 40000);
 });
 

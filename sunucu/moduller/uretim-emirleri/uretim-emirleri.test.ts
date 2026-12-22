@@ -876,7 +876,8 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
       await assert.rejects(baglanti.sorgu(sil, [emir.id]), /yalnız ekleme/, `DELETE (${kim})`);
     }
     await assert.rejects(vt().sorgu('TRUNCATE uretim_kaydi'), izinYok, 'TRUNCATE (uygulama)');
-    await assert.rejects(sahip().sorgu('TRUNCATE uretim_kaydi'), /yalnız ekleme/, 'TRUNCATE (sahip)');
+    // Bitişi geri alma izi bu tabloya bağlıdır: CASCADE'siz istek tetikleyiciye varmadan yabancı anahtarda durur.
+    await assert.rejects(sahip().sorgu('TRUNCATE uretim_kaydi CASCADE'), /yalnız ekleme/, 'TRUNCATE (sahip)');
     assert.equal(await kayitSayisi(emir.id), 2);
     assert.deepEqual(
       (await vt().sorgu<{ saglam_adet: number | null }>('SELECT saglam_adet FROM uretim_kaydi WHERE emir_id = $1 ORDER BY id', [emir.id])).map((s) => s.saglam_adet),
