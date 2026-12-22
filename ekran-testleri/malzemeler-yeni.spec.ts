@@ -164,7 +164,8 @@ test.describe('M2 katalog', () => {
     await tasmaz(page);
   });
 
-  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Onay, Kalite, Form, Ölçü;
+  // 4520 a: tercihi olmayan kullanıcı düz listeyi görür (grup başlığı yok); görünen sütunlar Kod, Ad, Stok, Onay, Kalite, Ölçü
+  // (telefonda kartta ilk dördü; 4715);
   // kod hücresinde seçim kutusu ve tek tür rozeti, renk şeridi yok; tablo 1280'de yatay kaymadan sığar.
   test('sade tablo: düz liste, altı sütun, kod hücresinde seçim kutusu ve tek rozet (4520 a)', async ({ page, ac }) => {
     await ac('/malzemeler');
@@ -172,12 +173,13 @@ test.describe('M2 katalog', () => {
     await expect(tablo.locator('tbody tr[data-satir]').first()).toBeVisible();
     await expect(tablo.locator('tbody tr.tc-tablo-grup')).toHaveCount(0);
     const olcu = await tablo.evaluate((el) => ({
-      basliklar: [...el.querySelectorAll<HTMLElement>('thead tr:first-child th[data-sutun]')].map((th) => th.dataset['sutun']),
+      sutunlar: [...el.querySelector('tbody tr[data-satir]')!.querySelectorAll<HTMLElement>('td[data-sutun]')].filter((td) => getComputedStyle(td).display !== 'none').map((td) => td.dataset['sutun']),
       serit: el.querySelectorAll('.tc-mk-serit').length,
       rozet: [...el.querySelectorAll('tbody tr[data-satir] td[data-sutun="malzeme"]')].every((td) => td.querySelectorAll('.tc-tk-kod').length === 1),
       kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
     }));
-    expect(olcu.basliklar).toEqual(['malzeme', 'ad', 'onay', 'kalite', 'form', 'olcu']);
+    const telefon = (page.viewportSize()?.width ?? 0) < 768;
+    expect(olcu.sutunlar).toEqual(['malzeme', 'ad', 'stok', 'onay', ...(telefon ? [] : ['kalite', 'olcu'])]);
     expect(olcu.serit).toBe(0);
     expect(olcu.rozet).toBe(true);
     expect(olcu.kutu).toBe(true);
@@ -202,17 +204,13 @@ test.describe('M2 katalog', () => {
     expect(tasan, 'panelden taşan araç').toEqual([]);
   });
 
-  // 4520 a: 277 px'te Sütunlar listesi, malzeme sayfası Düzenle düğmesi ve yeni malzeme alt çubuğu (kaydet; Geri, Özete geç, İleri) ekrandan taşmaz.
-  test('dar ekranda sihirbaz alt çubuğu ve Sütunlar listesi ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+  // 4520 a: 277 px'te malzeme sayfası Düzenle düğmesi ve yeni malzeme alt çubuğu (kaydet; Geri, Özete geç, İleri) ekrandan taşmaz.
+  test('dar ekranda sihirbaz alt çubuğu ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
     await page.setViewportSize({ width: 277, height: 600 });
     await ac('/malzemeler');
     await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
-    await page.locator('.tc-mk-sutunlar > summary').click();
-    const liste = await page.locator('.tc-mk-sutunlar > fieldset').boundingBox();
-    expect(liste!.x, 'Sütunlar listesi solda taşmaz').toBeGreaterThanOrEqual(0);
-    expect(liste!.x + liste!.width, 'Sütunlar listesi sağda taşmaz').toBeLessThanOrEqual(277);
-    await page.locator('.tc-mk-sutunlar > summary').click();
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
     await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
     await expect(page).toHaveURL(/\/malzemeler\/kart\//);
     const duzenle = await page.getByRole('button', { name: 'Düzenle' }).boundingBox();
@@ -420,13 +418,14 @@ for (const hesap of HESAPLAR) {
 test.describe('1937 hiza', () => {
   // 3881 b: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir; menü üç öğeyi de taşır.
   // 4350: alt yazı yoktur; kalite, sınıf, form, ölçü, ağırlık, birim ve tedarikçi kendi sütununda tek parça değerdir.
-  test('katalog: dışa aktarma tek menüde; her bilgi kendi hücresinde tek parça, alt yazı yok', async ({ page, ac }) => {
+  test('katalog: dışa aktarma tek menüde; her bilgi kendi hücresinde tek parça, alt yazı yok', async ({ page, ac }, bilgi) => {
     // 4520 a: sınıf, ağırlık, birim ve tedarikçi varsayılan gizli; kayıtlı sütun tercihiyle açılır.
     await page.addInitScript(() => { localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik'])); });
     await ac('/malzemeler');
     await page.getByRole('button', { name: 'Dışa aktar' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Excel: şablon, dışa ve içe aktar', 'CSV dışa aktar', 'JSON dışa aktar']);
     await page.keyboard.press('Escape');
+    if (bilgi.project.name === 'g360') return; // telefonda liste karttır; sütun hücreleri yoktur (4715)
     await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
     const satir = page.locator('.tc-mk-ana tbody tr[data-satir]').first();
     const olcu = await satir.evaluate((tr) => ['kalite', 'sinif', 'form', 'olcu', 'agirlik', 'birim', 'tedarikci']

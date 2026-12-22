@@ -34,3 +34,8 @@
   .tc-ms-genel:has(> .tc-ms-genel-cizim:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(16rem, 24rem); }
   .tc-ms-genel-cizim { position: sticky; top: var(--b-3); }
 }
+/* 4715: kartın sık bakılan bilgileri her sekmenin üstünde. */
+.tc-ms-serit { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); margin: 0; overflow: hidden; border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
+.tc-ms-serit > div { min-width: 0; padding: var(--b-2) var(--b-4); box-shadow: calc(-1 * var(--cizgi-ince)) calc(-1 * var(--cizgi-ince)) 0 var(--edge); }
+.tc-ms-serit dt { font-size: var(--yazi-xs); color: var(--muted); }
+.tc-ms-serit dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }

@@ -71,6 +71,6 @@ const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 // 4350: katalogda varsayılan gizli sütunlar; "Sütun düzenini sıfırla" bunlara döner.
 // 4520 a: varsayılan görünen Kod, Malzeme adı, Onay, Kalite, Form, Ölçü; 1280'de menü açıkken yatay kaymadan sığar.
 export const VARSAYILAN_GIZLI: readonly string[] = [
-  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile',
+  'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form',
 ];
 export const useGizliSutunlar = () => useKalici<string[]>(ANAHTAR.sutunlar, metinListesiMi, [...VARSAYILAN_GIZLI]);

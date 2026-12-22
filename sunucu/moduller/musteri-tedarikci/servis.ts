@@ -20,7 +20,7 @@ import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/zaman.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { LOGO_CARI_SONUC_SINIRI, firmaKimligi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import { HARITA_FIRMA_SINIRI, LOGO_CARI_SONUC_SINIRI, firmaKimligi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type {
   LogoCariAramaCevabi, LogoCariCevabi, LogoCariGeriAlCevabi, LogoCariKartlariCevabi, LogoCariListeCevabi, LogoCariSatiri, LogoCariSonIslemCevabi,
   LogoCariTopluCevabi, LogoCariTopluSonucu, logoCariListeSorgusu, logoCariTopluGovdesi, LogodanFirmaAlGovdesi, LogoyaBaglaGovdesi,
@@ -28,7 +28,7 @@ import type {
 import { LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { randomUUID } from 'node:crypto';
 import type {
-  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaSatiri, FirmaTuru, MusteriSinifi, firmaListeSorgusu,
+  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaSatiri, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
   firmaSecimSorgusu, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi, SiniflandirmaYazimi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
@@ -413,6 +413,17 @@ export async function firmaKonumlari(db: Db, idler: number[]): Promise<Map<numbe
     sonuc.get(a.firmaId)?.push({ adresId: a.id, tur: a.tur, ad: a.ad, adres: a.adres, enlem: a.enlem, boylam: a.boylam });
   }
   return sonuc;
+}
+
+// 4707: Türkiye haritasının firmaları; uç aktifleri, stok yalnız dışarıda işi olanları (kimlikle, pasif dahil) okur.
+export async function firmaHaritasi(db: Db): Promise<FirmaHaritasiCevabi> {
+  const l = await sorgular.haritaFirmalari(db, null, HARITA_FIRMA_SINIRI);
+  return { firmalar: l.map(({ toplam: _, ...f }) => f), toplam: l[0]?.toplam ?? 0 };
+}
+export async function haritaFirmalari(db: Db, idler: readonly number[]): Promise<Map<number, HaritaFirmasi>> {
+  const tekil = [...new Set(idler)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await sorgular.haritaFirmalari(db, tekil, tekil.length)).map(({ toplam: _, ...f }) => [f.id, f]));
 }
 
 // Plan bedelinin müşteri sınıfı (265 a): tek sorgu; boş dizide sorgu yok; olmayan kimlik haritada yok, sınıfsız firma null.

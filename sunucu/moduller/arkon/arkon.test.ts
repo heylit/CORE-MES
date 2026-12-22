@@ -270,10 +270,12 @@ describe('arkon (gerçek PostgreSQL)', () => {
   });
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
-    const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && u.yol !== '/arkon/gunluk-hedefler');
+    const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && u.yol !== '/arkon/gunluk-hedefler' && u.yol !== '/arkon/uretim-panosu');
     assert.equal(okuma.length, 26);
     // Günlük hedef (4640) Üretim > Pano sekmesinin kapısıyla okunur; ayrıntı gunluk-hedef.test.ts.
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/gunluk-hedefler')?.yetki, { biri: ['arkon.planlama', 'arkon.hazirlik', 'arkon.kalite', 'arkon.amir', 'arkon.bakim', 'arkon.yonetici'] });
+    // Üretim panosu (4714) aynı kapıyla okunur; bölümlerin kapısı uretim-panosu.test.ts.
+    assert.deepEqual(uclar.find((u) => u.yol === '/arkon/uretim-panosu')?.yetki, uclar.find((u) => u.yol === '/arkon/gunluk-hedefler')?.yetki);
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
@@ -1062,9 +1064,9 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('her uç: oturumsuz 401, Arkon rolü olmayan oturumlu kişi 403 ve hiçbir şey yazılmaz; rolü olan geçer', async () => {
     // Anomali uçları (/arkon/anomaliler, /arkon/anomali-istatistik) Arkon rolüne değil hazırlık, planlama ya da yönetici işlemine bağlıdır
-    // (operatör rolü okuyamaz): ayrı sınanır (anomali-akis.test.ts). Eksik işler (/arkon/eksik-isler, 2421 c) de öyledir (eksik-is-akis.test.ts); Günlük hedef (/arkon/gunluk-hedefler, 4640) gunluk-hedef.test.ts.
+    // (operatör rolü okuyamaz): ayrı sınanır (anomali-akis.test.ts). Eksik işler (/arkon/eksik-isler, 2421 c) de öyledir (eksik-is-akis.test.ts); Günlük hedef (/arkon/gunluk-hedefler, 4640) gunluk-hedef.test.ts; Üretim panosu (4714) uretim-panosu.test.ts.
     // İş emrine özel hazırlık maddesi (2227-1 b) de işleme bağlıdır: hazirlik-maddesi.test.ts. Operatör hazırlığı işareti (4272) terminal.uret ister: operator-hazirligi.test.ts.
-    assert.equal(UCLAR.length, uclar.filter((u) => !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/') && u.yol !== '/arkon/gunluk-hedefler').length, 'tablo modülün bütün uçlarını kapsamalı');
+    assert.equal(UCLAR.length, uclar.filter((u) => !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/') && u.yol !== '/arkon/gunluk-hedefler' && u.yol !== '/arkon/uretim-panosu').length, 'tablo modülün bütün uçlarını kapsamalı');
     const say = async (): Promise<number[]> => {
       const s = await vt().tek<{ b: number; k: number; p: number; i: number }>(
         `SELECT (SELECT count(*)::int FROM arkon_belge) AS b, (SELECT count(*)::int FROM arkon_kayit) AS k,

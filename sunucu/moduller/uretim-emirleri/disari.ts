@@ -220,6 +220,8 @@ export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
 // 4705: operatörün iş panosunun adım okuması (sayaç, çalışma hâli, öncül, başlatılabilirlik) ve hazırlık maddeleri; toplu, yetki denetlemez.
 export { takipAdimlari, takipHazirliklari, type TakipAdimOkumasi, type TakipHazirligi } from './takip-okumasi.ts';
+// Emirlerin iş emirlerinin hazırlık maddeleri, hâlleriyle; sorgu sayısı emir sayısıyla büyümez. Yetki denetlemez, çağıran denetler (4714).
+export { emirlerinHazirliklari } from './hazirlik.ts';
 // Emir düzeyinde karar bekleyen ve redde kalan adet; sayımı olmayan emir sıfırla gelir.
 export const kararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> =>
   servis.kararSayaclari(db, idler);
@@ -638,11 +640,15 @@ export async function isEmriPlanBilgileri(db: Db, isEmriIdleri: readonly number[
 
 // 4640: günlük hedefin adım bilgisi (Arkon Günlük hedef); bitmiş ve iptal adım dahil. Olmayan kimlik haritada yoktur; boş girdi sorgu atmaz.
 export type { HedefAdimiSatiri as HedefAdimi };
+export type { HedefAdimiSatiri } from './sorgular.ts';
 export async function hedefAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, HedefAdimiSatiri>> {
   const tekil = [...new Set(isEmriIdleri)];
   if (tekil.length === 0) return new Map();
   return new Map((await hedefAdimlariGetir(db, tekil)).map((r) => [r.id, r]));
 }
+
+// 4712: haftalık raporun üretim hedefini arkon verir (yön kablolamadan); deneme emirlerini raporun kuralı ayıklar.
+export { haftalikHedefCozucusuKaydet as haftalikHedefCozucusu, denemeEmirleri, type HaftalikHedefCozucusu } from './haftalik-rapor/hedef.ts';
 
 /* ---------------- iş emirli üretim emri (kart #262; ADR 0006: plan > rota > uretim-emirleri) ---------------- */
 
@@ -1043,7 +1049,7 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-export { hataliAdimToplamlari, hataliKarariVer, hataliKaydi, hataliKayitlari } from './hatali-parca.ts';
+export { hataliAdimToplamlari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKaydi, hataliKayitlari } from './hatali-parca.ts';
 
 // Takvim (891): planlı başlangıcı ya da teslimi aralıktaki emirler; yetkiyi çağıran denetler (sayfa.uretim-emirleri).
 export const takvimKayitlari = isEmri.takvimKayitlari;

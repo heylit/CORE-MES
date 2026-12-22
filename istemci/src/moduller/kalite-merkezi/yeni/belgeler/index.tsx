@@ -41,7 +41,7 @@ function BagliKayit({ veri, b }: { veri: KmVerisi; b: BelgeKaydi }) {
     <>
       {KOL_AD[g.col as KmKoleksiyonu] ?? g.col} {(canli && izNo(canli)) || g.no || ''}
       {g.parcaNo && <span className="tc-km-soluk"> {g.parcaNo}</span>}
-      {!canli && g.col !== 'parca' && <span className="tc-km4-kotu"> (kayıt yok)</span>}
+      {!canli && g.col !== 'parca' && g.col !== 'hatali' && <span className="tc-km4-kotu"> (kayıt yok)</span>}
     </>
   );
 }

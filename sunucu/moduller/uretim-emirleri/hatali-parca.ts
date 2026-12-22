@@ -17,7 +17,7 @@ import {
 } from './is-emri-servis.ts';
 import type { EklenenAdim } from './is-emri-servis.ts';
 import {
-  ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_KAYIT_YOK,
+  ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_INCELEME_KARARLI, HATALI_KAYIT_YOK,
   HATALI_IPTAL_EDILMIS, HATALI_IPTAL_KALITEDEN, HATALI_IPTAL_SURESI_DK, hataliIptalIhlali, HATALI_NEDEN_YOK, HATALI_OP_YERI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
   hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
@@ -51,7 +51,8 @@ type LotOzeti = { id: number; lotNo: string };
 // kaynak: -K'nin ayrıldığı lot (hatalı parçanın lotu); hurda kararında hammadde ondan düşer.
 export type KarantinaKarariCozucusu = (db: Db, g: KarantinaKarariIstegi) => Promise<{ karantina: LotOzeti | null; lot: LotOzeti | null; kaynak: LotOzeti | null; uyari: string | null }>;
 // 4620 D8: hatalı kaydı başına lot numaraları (stok); bağlanmamışsa özet lot alanını boş verir (uydurmaz).
-export type HataliLotlariCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, { karantina: string | null; dogan: string | null }>>;
+export interface HataliLotlari { karantina: string | null; dogan: string | null; kaynak: string | null }
+export type HataliLotlariCozucusu = (db: Db, idler: readonly number[]) => Promise<Map<number, HataliLotlari>>;
 let hataliLotlariCozucusu: HataliLotlariCozucusu | null = null;
 export function hataliLotlariCozucusuKaydet(c: HataliLotlariCozucusu | null): void { hataliLotlariCozucusu = c; }
 // 4637 D6: hatalı kaydı iptalinde -K lotu iptal olur (stok yazılmaz, kaynağa adet dönmez: -K doğarken düşmemişti; Risk D6 koşul 2).
@@ -290,7 +291,7 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
   const kisiler = await kisiAdlari(db, [...new Set(satirlar.flatMap((r) => (r.kararKisiId === null ? [r.kisiId] : [r.kisiId, r.kararKisiId])))]);
   const makineIdleri = new Set(satirlar.flatMap((r) => (r.makineId === null ? [] : [r.makineId])));
   const makine = new Map(makineIdleri.size === 0 ? [] : (await makineler(db, { pasiflerDahil: true })).filter((m) => makineIdleri.has(m.id)).map((m) => [m.id, m]));
-  const lotlar = hataliLotlariCozucusu === null ? new Map<number, { karantina: string | null; dogan: string | null }>() : await hataliLotlariCozucusu(db, satirlar.map((r) => r.id));
+  const lotlar = hataliLotlariCozucusu === null ? new Map<number, HataliLotlari>() : await hataliLotlariCozucusu(db, satirlar.map((r) => r.id));
   return satirlar.map((r) => {
     const neden = nedenler.get(r.hurdaNedeniId);
     return {
@@ -302,18 +303,37 @@ async function ozetle(db: Db, satirlar: readonly HataliKaydiSatiri[]): Promise<H
       kararKisi: r.kararKisiId === null ? null : { id: r.kararKisiId, ad: kisiler.get(r.kararKisiId) ?? null },
       kararZamani: r.kararZamani, kararNotu: r.kararNotu, ncrKimlik: r.ncrKimlik,
       arsivde: hataliArsivdeMi({ durum: r.hedefDurum, arsiv: r.hedefArsiv }, { durum: r.kokDurum, arsiv: r.kokArsiv }, r.kokKapanisVar),
-      lot: lotlar.get(r.id) ?? { karantina: null, dogan: null },
+      lot: lotlar.get(r.id) ?? { karantina: null, dogan: null, kaynak: null },
     };
   });
 }
 
-export async function hataliKayitlari(db: Db, secim: { acik: boolean; emirId: number | null }): Promise<HataliKaydiOzeti[]> {
+export async function hataliKayitlari(db: Db, secim: { acik: boolean; emirId: number | null; kararli?: boolean }): Promise<HataliKaydiOzeti[]> {
   return ozetle(db, await s.hataliKayitlariGetir(db, secim));
 }
 
 export async function hataliKaydi(db: Db, id: number): Promise<HataliKaydiOzeti | null> {
   const satir = await s.hataliKaydiBul(db, id);
   return satir === null ? null : (await ozetle(db, [satir]))[0] ?? null;
+}
+
+// 4694: kalitenin inceleme formunun okuduğu: kayıt özeti, parçanın malzeme kartı (ölçüler için) ve benzer hatalar. İptal edilen kayıt yoktur.
+export interface HataliIncelemeKaydi { kayit: HataliKaydiOzeti; malzemeNo: number | null; benzer: { parcaOperasyon: s.BenzerHata; makineNeden: s.BenzerHata | null } }
+export async function hataliIncelemeKaydi(db: Db, id: number): Promise<HataliIncelemeKaydi> {
+  const satir = await s.hataliKaydiBul(db, id);
+  if (satir === null || satir.iptalZamani !== null) throw bulunamadi(HATALI_KAYIT_YOK);
+  const benzer = await s.hataliBenzerleriGetir(db, id);
+  return {
+    kayit: (await ozetle(db, [satir]))[0]!, malzemeNo: (await s.ustEmirBul(db, satir.uretimEmriId))?.malzemeNo ?? null,
+    benzer: { parcaOperasyon: benzer.parcaOperasyon, makineNeden: satir.makineId === null ? null : benzer.makineNeden },
+  };
+}
+
+// 4694: inceleme yalnız kararsız kayda yazılır; satır işlem bitene kadar paylaşımlı kilitlidir (karar araya giremez).
+export async function hataliIncelemeyeKilitle(db: Db, id: number): Promise<void> {
+  const durum = await s.hataliKaydiDurumuKilitle(db, id);
+  if (durum === null || durum.iptal) throw bulunamadi(HATALI_KAYIT_YOK);
+  if (durum.kararli) throw cakisma(HATALI_INCELEME_KARARLI);
 }
 
 // Emir başına adımların hatalı adet toplamı (emirId -> isEmriId -> adet), hataliKayitlari'nın emir listesiyle aynı sonuç: kaydı liste

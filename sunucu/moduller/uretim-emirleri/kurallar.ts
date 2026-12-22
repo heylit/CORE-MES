@@ -2416,6 +2416,7 @@ export function hataliDurduMu(
 export const HATALI_EMIR_DURDU = 'Emir durdu: bütün parça hurda ya da red oldu. Planlama yeniden başlatır ya da kapatır.';
 export const HATALI_KALITE_ADIMI = 'Bu adım kalite kararıyla kapanır; kararı Kalite Merkezi\'nde verin.';
 export const HATALI_KAYIT_YOK = 'Hatalı parça kaydı bulunamadı.';
+export const HATALI_INCELEME_KARARLI = 'Bu kaydın kararı verilmiş; inceleme yazılamaz. Formu yenileyin.';
 export const HATALI_KARAR_VERILMIS = 'Bu hatalı parçanın kalite kararı verilmiş.';
 export const HATALI_KALITE_BASLAMIS = 'Kalite adımı başka yoldan başlamış ya da kalkmış; karar yazılamaz.';
 

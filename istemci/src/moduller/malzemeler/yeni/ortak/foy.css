@@ -13,7 +13,9 @@
 .tc-foy-agirlik b { font-variant-numeric: tabular-nums; }
 .tc-foy-bolum { display: grid; grid-template-columns: subgrid; min-width: 0; }
 .tc-foy-bolum > * { grid-column: 1 / -1; }
-.tc-foy-bolum h4 { margin: 0 0 var(--b-2); font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: var(--harf-aralik-02); }
+.tc-foy-bolum-bas { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); margin-block-end: var(--b-2); }
+.tc-foy-kalem { display: grid; place-items: center; flex: none; min-inline-size: var(--dokunma); min-block-size: var(--dokunma); margin-block: calc(-1 * var(--b-3)); border: 0; border-radius: var(--yari-1); background: none; color: var(--hazard-ink); cursor: pointer; }
+.tc-foy-bolum h4 { margin: 0; font-size: var(--yazi-s); color: var(--muted); text-transform: uppercase; letter-spacing: var(--harf-aralik-02); }
 .tc-foy-bolum dl { display: grid; grid-template-columns: subgrid; gap: var(--b-1) var(--b-4); margin: 0; }
 .tc-foy-satir { display: contents; }
 .tc-foy-satir dt { color: var(--muted); }

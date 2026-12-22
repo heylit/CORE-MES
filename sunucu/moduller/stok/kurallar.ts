@@ -7,6 +7,7 @@ import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { IS_TURLERI, type YapilanGorunumu, type YapilanIs, type AcikSiparisSatiri, type DefterFarki, type DepoSevkSatiri, type IsEylemiAnahtari, type IslerCevabi, type IsKutusuCevabi, type IsSatiri, type IsTuru, type LotSirasi, type MalzemeIstegi, type SayimFarki as SayimFarkiSatiri, type Teslim, type ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
+import type { DisFirmaIsi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 
 // ---- Miktar: numeric(14,3) metni binde tam sayıya çevrilir; ondalık hata payı olmaz ------------------------------
@@ -3156,4 +3157,52 @@ export function konumlariTopla(l: readonly { yer: string; adet: number }[]): { y
   const m = new Map<string, number>();
   for (const k of l) m.set(k.yer, (m.get(k.yer) ?? 0) + k.adet);
   return [...m].filter(([, adet]) => adet !== 0).map(([yer, adet]) => ({ yer, adet }));
+}
+
+// ---- 4707: Türkiye haritasında dışarıda işi olan firmalar ----
+
+export interface DisStok { firmaId: number; yer: 'yolda' | 'fason'; malzemeId: number; miktar: string; uretimEmriId: number | null; netler: readonly { uretimEmriId: number; net: string }[] }
+export interface DisAdim { uretimEmriId: number; firmaId: number | null; opNo: number; adim: string | null; gonderilen: number | null; donen: number | null; hurda: number | null; termin: string | null; gecikme: number | null }
+export interface DisGidis { uretimEmriId: number; firmaId: number | null; malzemeNo: number | null; opNo: number; gidecek: number }
+export type DisIs = Omit<DisFirmaIsi, 'malzeme' | 'birim' | 'emirNo'> & { malzemeId: number | null };
+
+// Firma başına iş satırları. Miktar yalnız bakiyedir: tedarikçi partisindeki parça emirlerin netine bölünür, artan emirsiz yazılır,
+// firmanın toplamı stoktaki toplamla aynı kalır. Adım ve termin üretimden yalnız etiket olarak eklenir.
+export function disFirmaIsleri(g: {
+  stok: readonly DisStok[]; adimlar: readonly DisAdim[]; gidisler: readonly DisGidis[];
+  sevkGunu: (uretimEmriId: number, firmaId: number) => string | null; tedarikci: (firmaId: number) => boolean;
+}): Map<number, DisIs[]> {
+  const miktarlar = new Map<string, { firmaId: number; yer: 'yolda' | 'fason'; malzemeId: number; uretimEmriId: number | null; miktar: bigint }>();
+  for (const s of g.stok) {
+    const m = binde(s.miktar);
+    const paylar = s.uretimEmriId === null
+      ? emirlereBol(m, s.netler.map((n) => ({ uretimEmriId: n.uretimEmriId, net: binde(n.net) }))) : [{ uretimEmriId: s.uretimEmriId, miktar: m }];
+    for (const p of paylar) {
+      const anahtar = `${s.firmaId}:${s.yer}:${s.malzemeId}:${String(p.uretimEmriId)}`;
+      const onceki = miktarlar.get(anahtar);
+      miktarlar.set(anahtar, { firmaId: s.firmaId, yer: s.yer, malzemeId: s.malzemeId, uretimEmriId: p.uretimEmriId, miktar: (onceki?.miktar ?? 0n) + p.miktar });
+    }
+  }
+  const sonuc = new Map<number, DisIs[]>();
+  const ekle = (firmaId: number, is: DisIs): void => { sonuc.set(firmaId, [...sonuc.get(firmaId) ?? [], is]); };
+  for (const m of miktarlar.values()) {
+    const acik = g.adimlar.filter((a) => a.firmaId === m.firmaId && a.uretimEmriId === m.uretimEmriId && (a.gonderilen ?? 0) > (a.donen ?? 0) + (a.hurda ?? 0));
+    const fason = m.yer === 'fason' || acik.length > 0 || g.tedarikci(m.firmaId);
+    const tek = acik.length === 1 ? acik[0]! : null;
+    ekle(m.firmaId, {
+      yer: m.yer === 'fason' ? 'firmada' : 'yolda', tur: fason ? 'fason' : 'sevkiyat', malzemeId: m.malzemeId, miktar: bindenMetin(m.miktar),
+      uretimEmriId: m.uretimEmriId, opNo: tek?.opNo ?? null, adim: tek?.adim ?? null,
+      tarih: fason ? acik.flatMap((a) => (a.termin === null ? [] : [a.termin])).sort()[0] ?? null : m.uretimEmriId === null ? null : g.sevkGunu(m.uretimEmriId, m.firmaId),
+      gecikme: Math.max(0, ...acik.map((a) => a.gecikme ?? 0)) || null,
+    });
+  }
+  // Gidecek parça henüz bizdedir: bakiyeye katılmaz, dönüş günü ve gecikmesi yoktur.
+  for (const d of g.gidisler) {
+    if (d.firmaId === null || d.gidecek <= 0) continue;
+    ekle(d.firmaId, {
+      yer: 'gidecek', tur: 'fason', malzemeId: d.malzemeNo, miktar: String(d.gidecek), uretimEmriId: d.uretimEmriId, opNo: d.opNo,
+      adim: g.adimlar.find((a) => a.uretimEmriId === d.uretimEmriId && a.opNo === d.opNo)?.adim ?? null, tarih: null, gecikme: null,
+    });
+  }
+  return sonuc;
 }

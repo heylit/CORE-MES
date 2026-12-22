@@ -37,7 +37,7 @@ import { kisiAdlari, kisiBayrakliMi, kisileriListele, kisilerinIslemleri, kisile
 import { malzemeAra, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, emrinRefakatKartlari, istasyonLotKarari, uretimGirdiUyarisi } from '../stok/disari.ts';
 import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
-import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonOperasyonKimlikleri } from '../rota/disari.ts';
+import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
 import { izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
@@ -1390,14 +1390,11 @@ async function rotaAnahtarlari(
   // 3250 b: açık emir numarasını korur, revizyon yeniden dizilmiş olabilir. Anahtarın OP'si iş emrinin operasyonunun o revizyondaki
   // numarasıdır (ilk parça seçimi, etkin süre bu numarayla okunur); kimliksiz ya da revizyonda bulunmayan adımda emirdeki numara kalır.
   const kimlikler = await isEmriOperasyonKimlikleri(db, isEmirleri.map((i) => i.id));
-  const revizyonNumaralari = new Map<number, Map<number, number>>();
-  for (const [id, a] of anahtarlar) {
-    const k = kimlikler.get(id) ?? null;
-    if (k === null || a.revizyonId === null) continue;
-    if (!revizyonNumaralari.has(a.revizyonId)) {
-      revizyonNumaralari.set(a.revizyonId, new Map([...await revizyonOperasyonKimlikleri(db, a.revizyonId)].map(([no, op]) => [op, no])));
-    }
-    const no = revizyonNumaralari.get(a.revizyonId)!.get(k);
+  const kimlikli = [...anahtarlar].flatMap(([id, a]) => { const k = kimlikler.get(id) ?? null; return k === null || a.revizyonId === null ? [] : [{ id, a, k, revizyonId: a.revizyonId }]; });
+  const revizyonNumaralari = new Map([...await revizyonlarinOperasyonKimlikleri(db, kimlikli.map((x) => x.revizyonId))]
+    .map(([revizyonId, nolar]) => [revizyonId, new Map([...nolar].map(([no, op]) => [op, no]))]));
+  for (const { id, a, k, revizyonId } of kimlikli) {
+    const no = revizyonNumaralari.get(revizyonId)?.get(k);
     if (no !== undefined) anahtarlar.set(id, { ...a, opNo: no });
   }
   return anahtarlar;
@@ -1424,6 +1421,18 @@ async function adimIlkParcaSecimi(db: Db, onbellek: OkumaOnbellegi, isEmriId: nu
   return ilkParcaSecimiCoz(plan, secimler.get(`${revizyonId}:${rota.opNo}`));
 }
 
+// Aynı kural, birçok iş emri için tek turda (üretim panosu, 4714): ilk parça onayı isteyen iş emirleri.
+export async function ilkParcaIsteyenler(
+  db: Db, isler: readonly { id: number; malzemeNo: number; opNo: number; kaynakRotaRevizyonId: number | null; istasyonTipi: Parameters<typeof ilkParcaGereksinimi>[1] }[],
+): Promise<Set<number>> {
+  const anahtarlar = await rotaAnahtarlari(db, isler);
+  const planlar = await ilkParcaPlanlari(db, isler.map((i) => i.malzemeNo));
+  const secimler = await adimIlkParcaSecimleri(db, [...new Set([...anahtarlar.values()].flatMap((a) => (a.revizyonId === null ? [] : [a.revizyonId])))]);
+  return new Set(isler.filter((i) => {
+    const rota = anahtarlar.get(i.id);
+    return ilkParcaGereksinimi(ilkParcaSecimiCoz(planlar.get(i.malzemeNo)?.get(i.opNo), rota === undefined ? undefined : ilkParcaSecimiOku(secimler, rota)), i.istasyonTipi) === 'gerekli';
+  }).map((i) => i.id));
+}
 async function adimIlkParcaGereksinimi(db: Db, onbellek: OkumaOnbellegi, isEmriId: number, istasyonId: number | null) {
   const istasyon = istasyonId === null ? null : await onbellek.oku(`istasyon:${istasyonId}`, () => istasyonGetir(db, istasyonId));
   return ilkParcaGereksinimi(await adimIlkParcaSecimi(db, onbellek, isEmriId), istasyon?.tip ?? null);

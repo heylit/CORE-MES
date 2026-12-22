@@ -15,7 +15,8 @@ import type { MalzemeYetkisi } from './yetki.ts';
 export const YENI_KOK = '/malzemeler';
 
 // `revizyon`: yeni revizyonun kopyalanacağı kart (ailenin yürürlükteki kartı); `ana`: kaydedilince altına bağlanacağı ana kart (3438 a).
-export interface YeniKartSecenegi { kart?: string; kopya?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
+// `bolum`: düzenlenecek kart bu adımda açılır (kart sayfasındaki bölüm kalemi).
+export interface YeniKartSecenegi { kart?: string; bolum?: string; kopya?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
 export type DisSayfa = 'operasyon-tipleri' | 'rota-sablonlari' | 'urun-rotalari';
 
 export interface Gezinti {

@@ -44,6 +44,7 @@ import {
   uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
+import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
@@ -87,6 +88,8 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: ({ db, kullanici, gunluk }) => s.isler(db, kullanici, s.IS_OKUYUCULARI, gunluk) }),
   // 4655: Üretim emri işleri (açık emirler, adımları, malzeme, konum, sevk). Eylemleri Depo işleriyle aynı uçlardır.
   uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri', yetki: OKUMA, cevap: uretimEmriIsleriCevabi, isle: ({ db, kullanici, gunluk }) => s.uretimEmriIsleri(db, kullanici, gunluk) }),
+  // 4707: Türkiye haritasında dışarıda işi olan firmalar; koordinat ve termin kendi okuma yetkisiyle dolar.
+  uc({ yontem: 'GET', yol: '/stok/dis-firmalar', yetki: OKUMA, cevap: disFirmalarCevabi, isle: ({ db, kullanici }) => s.disFirmalar(db, kullanici) }),
   uc({ yontem: 'GET', yol: '/stok/konumlar', yetki: OKUMA, sorgu: konumlarSorgusu, cevap: konumlarCevabi, isle: ({ db, sorgu }) => s.konumListesi(db, sorgu) }),
   // 3582: alternatif kartların stok miktarı; yeni işlem yok, stok okuma kümesi.
   uc({ yontem: 'GET', yol: '/stok/malzeme-miktarlari', yetki: OKUMA, sorgu: malzemeMiktarlariSorgusu, cevap: malzemeMiktarlariCevabi, isle: ({ db, sorgu }) => s.malzemeMiktarlari(db, sorgu.idler) }),

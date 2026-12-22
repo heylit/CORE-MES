@@ -1,7 +1,7 @@
 import { uc } from '#cekirdek/uc.ts';
 import {
   adresEkleGovdesi, adresGuncelleGovdesi, adresKaldirGovdesi, adresParametresi, firmaAyrintiCevabi, firmaCevabi, firmaEkleGovdesi,
-  firmaGuncelleGovdesi, firmaListeSorgusu, firmaListesiCevabi, firmaSecimCevabi, firmaSecimSorgusu, hizmetPuaniGovdesi, karneCevabi, degerlendirmeCevabi, karneAgirlikCevabi, karneAgirlikGovdesi,
+  firmaGuncelleGovdesi, firmaHaritasiCevabi, firmaListeSorgusu, firmaListesiCevabi, firmaSecimCevabi, firmaSecimSorgusu, hizmetPuaniGovdesi, karneCevabi, degerlendirmeCevabi, karneAgirlikCevabi, karneAgirlikGovdesi,
   kimlikParametresi, logoCariAramaCevabi, logoCariAramaSorgusu, logoCariCevabi, logoCariSorgusu, logoCariTopluCevabi, logoCariTopluGovdesi, logoCariGeriAlCevabi, logoCariGeriAlGovdesi, logoCariKartlariCevabi, logoCariKartlariSorgusu,
   logoCariListeCevabi, logoCariListeSorgusu, logoCariSonIslemCevabi, logodanFirmaAlGovdesi, logoyaBaglaGovdesi, firmaLogoCrmSecGovdesi,
   yillikKarneGovdesi, siniflandirmaCevabi, siniflandirmaKaydetGovdesi, siniflandirmaSecenekleriCevabi,
@@ -26,6 +26,14 @@ export const uclar = [
     sorgu: firmaSecimSorgusu,
     cevap: firmaSecimCevabi,
     isle: async ({ db, sorgu }) => ({ firmalar: await servis.firmaSecimi(db, sorgu) }),
+  }),
+  // 4707: Fabrika Haritası'nın Türkiye görünümü.
+  uc({
+    yontem: 'GET',
+    yol: '/musteri-tedarikci/harita',
+    yetki: 'musteri-tedarikci.oku',
+    cevap: firmaHaritasiCevabi,
+    isle: ({ db }) => servis.firmaHaritasi(db),
   }),
   uc({
     yontem: 'GET',

@@ -30,6 +30,20 @@ export function hizmetOnDolgu(a: Acilis, i: HizmetKartiIstegi): void {
   if (i.logoKodu !== null) d.com.eskiKod = i.logoKodu;
 }
 
+// Kart sayfasındaki föy bölümünün sihirbaz adımı; düzenlenecek alanı olmayan bölümde null (eşdeğerler kaliteden, stok özeti stoktan gelir).
+const HAMMADDE_BOLUMU: Readonly<Record<string, number>> = {
+  Tanım: 1, 'Form ve ölçüler': 2, 'Durum ve işlem': 3, 'Teknik özellikler': 4, 'Ek özellikler': 4, Ticari: 5, 'Kod ve açıklamalar': 6,
+};
+export function bolumAdimi(x: KatalogKarti['kayit'], baslik: string, b: KuralBaglami): number | null {
+  if (!K.isGen(x, b)) return HAMMADDE_BOLUMU[baslik] ?? null;
+  const adimlar = K.turAdimlari(x, b);
+  if (baslik === 'Kod ve açıklamalar') return adimlar.length;
+  const i = adimlar.findIndex((a) => a.ad === baslik || (baslik === 'Ticari' && a.ad.startsWith('Ticari')));
+  if (i >= 0) return i + 1;
+  // Tanım adımı olmayan türde (sarf, demirbaş, hizmet) bu bölüm yalnız türü ve kategoriyi yazar; ikisi ilk adımdadır.
+  return baslik === 'Tanım' ? 0 : null;
+}
+
 // Katalogdaki "Düzenle": bekleyen değişiklik talebi varsa talebin yeni hâli açılır; son adımdan başlanır.
 export function duzenlemeTaslagi(kart: KatalogKarti, b: KuralBaglami): Acilis {
   const x = kart.kayit;

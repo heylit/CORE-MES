@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import {
-  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta,
+  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta, hedefOrani, suruyorMu,
 } from './kurallar.ts';
 
 // 4318: hafta sınırları. An hep dışarıdan verilir.
@@ -26,9 +26,13 @@ describe('haftalık rapor kuralları (4318)', () => {
     assert.equal(gecenHafta(pazartesi - 30 * 60_000).hafta, '2026-W48', 'Pazar 23:30 hâlâ önceki hafta');
   });
 
-  test('gezinme: geçen haftadan ileri gidilmez; yıl dönümünde önceki hafta önceki yılın', () => {
+  test('gezinme: bu haftaya kadar, gelecek haftaya gidilmez; yıl dönümünde önceki hafta önceki yılın', () => {
     const an = tesisGunBasi('2026-12-09');
-    assert.deepEqual(komsuHaftalar(gununHaftasi('2026-12-02'), an), { onceki: '2026-W48', sonraki: null });
+    assert.deepEqual(komsuHaftalar(gununHaftasi('2026-12-02'), an), { onceki: '2026-W48', sonraki: '2026-W50' });
+    assert.deepEqual(komsuHaftalar(gununHaftasi('2026-12-09'), an), { onceki: '2026-W49', sonraki: null });
+    assert.deepEqual(['2026-12-02', '2026-12-09'].map((g) => suruyorMu(gununHaftasi(g), an)), [false, true]);
+    assert.equal(suruyorMu(gununHaftasi('2026-12-09'), tesisGunBasi('2026-12-14') - 1), true, 'Pazar gecesi sürüyor');
+    assert.equal(suruyorMu(gununHaftasi('2026-12-09'), tesisGunBasi('2026-12-14')), false);
     assert.deepEqual(komsuHaftalar(gununHaftasi('2026-11-25'), an), { onceki: '2026-W47', sonraki: '2026-W49' });
     assert.equal(komsuHaftalar(gununHaftasi('2026-01-01'), an).onceki, '2025-W52');
   });
@@ -72,6 +76,8 @@ describe('haftalık rapor kuralları (4318)', () => {
   test('bildirim metni: sayılar; boş haftada sıfır değil "yok"; oran yoksa yazılmaz', () => {
     assert.deepEqual(raporBildirimi('2030-W02', { tamamlanan: 14, zamaninda: 0.714, bitenAdim: 63 }),
       { baslik: 'Haftalık üretim raporu: 2030-W02', metin: '14 emir tamamlandı, %71 termininde, 63 adım bitti.' });
+    assert.equal(raporBildirimi('2030-W02', { tamamlanan: 14, zamaninda: null, bitenAdim: 63 }, hedefOrani({ hedef: 200, yapilan: 195 })).metin, '14 emir tamamlandı, 63 adım bitti, üretim hedefine ulaşma %98.');
+    assert.deepEqual([hedefOrani({ hedef: null, yapilan: 5 }), hedefOrani({ hedef: 0, yapilan: 5 })], [null, null], 'hedefi olmayan hafta %0 ya da %100 değil');
     assert.equal(raporBildirimi('2030-W02', { tamamlanan: 2, zamaninda: null, bitenAdim: 5 }).metin, '2 emir tamamlandı, 5 adım bitti.');
     assert.equal(raporBildirimi('2030-W02', { tamamlanan: 0, zamaninda: null, bitenAdim: 0 }).metin, 'Tamamlanan emir yok, 0 adım bitti.');
   });

@@ -57,6 +57,7 @@ export {
   geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
+export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type EmirSatirNeti, type PartiEmirNeti, emirlerinSatirNetleri, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
 export {
@@ -126,5 +127,5 @@ export { type UretimLotuStokHam, emirlerinAcikLotlari, uretimLotlariStogu, ureti
 export { emrinLotAdedi, lotKalanAdetleri, numaraDevirAdedi, partininUretimLotNo, sahipsizAdayLotlar, stokluKapananLotlar } from './sorgular/uretim-lotu/sorgular.ts';
 export { lotEmirleri, lotUstleri, partiLotlari, tuketimSoyuGeriAl, tuketimSoyuYaz } from './sorgular/uretim-lotu/sorgular.ts';
 export { sepetLotuTasi } from './sorgular/toplama/sorgular.ts';
-export { hataliKayitLotlari, istasyonLotKartlari, type IstasyonLotKarti } from './sorgular/uretim-lotu/sorgular.ts';
+export { hataliKayitLotlari, hataliSaglamLotu, istasyonLotKartlari, type IstasyonLotKarti } from './sorgular/uretim-lotu/sorgular.ts';
 export { SMARTES_DEVRI, elleStatuNeti, fasonOnuGirisiVarMi, gidislerinTasidigi } from './sorgular/smartes-devri/sorgular.ts';

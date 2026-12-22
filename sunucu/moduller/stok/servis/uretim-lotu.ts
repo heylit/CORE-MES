@@ -798,8 +798,13 @@ export async function lotKartiYenidenBas(db: Db, id: number): Promise<RefakatPar
   }
   return refakatPartisiKarti(db, id);
 }
-export async function hataliKayitLotlari(db: Db, kayitIdler: readonly number[]): Promise<Map<number, { karantina: string | null; dogan: string | null }>> {
-  return new Map((await sorgular.hataliKayitLotlari(db, kayitIdler)).map((r) => [r.kayitId, { karantina: r.karantina, dogan: r.dogan }]));
+export async function hataliKayitLotlari(db: Db, kayitIdler: readonly number[]): Promise<Map<number, { karantina: string | null; dogan: string | null; kaynak: string | null }>> {
+  return new Map((await sorgular.hataliKayitLotlari(db, kayitIdler)).map((r) => [r.kayitId, { karantina: r.karantina, dogan: r.dogan, kaynak: r.kaynak }]));
+}
+// 4694: hatalı ayrılınca kalan sağlamların bugünkü lotu ve adedi (kalitenin inceleme formu).
+export async function hataliSaglamLotu(db: Db, kayitId: number): Promise<{ lotNo: string; adet: number | null } | null> {
+  const lot = await sorgular.hataliSaglamLotu(db, kayitId);
+  return lot === null ? null : { lotNo: lot.lotNo, adet: (await sorgular.lotKalanAdetleri(db, [lot.id])).get(lot.id) ?? null };
 }
 
 

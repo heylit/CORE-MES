@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { AnomaliOlaylariCevabi } from '#paylasilan/sozlesme/arkon.ts';
+import type { GunlukHedefCevabi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import type { OeeCevabi } from '#paylasilan/sozlesme/oee.ts';
+import { uretimPanosuCevabi, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { uygulamaSecenekleri } from '../../uygulama-secenekleri.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { emirBaslat, emirDurdur, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import * as sorgular from './sorgular.ts';
+import { uretimPanosu } from './uretim-panosu.ts';
+
+const PAROLA = 'dogru-parola-1';
+const BOLUMLER = ['makine', 'hedef', 'sapma', 'hazirlik', 'bakim'] as const;
+interface Yer { istasyonId: number; konumId: number; kod: string; makineId: number; makineKodu: string }
+interface Emir { id: number; isEmriId: number }
+
+// 4714: Üretim'in tek panosu. Sayılar bugünkü uçlarla aynıdır; yetkisi olmayan bölüm null gelir ve hiçbir sayıya iz bırakmaz.
+describe('üretim panosu (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yonetici: Kullanici;
+  let cerez = '';
+  let [projeId, tipId, merkez, digerMerkez, plansizNeden, planliNeden] = [0, 0, 0, 0, 0, 0];
+  let sira = 0;
+  const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+  const ekle = async (sql: string, deger: unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, deger))!.id;
+  const tx = <T>(f: (db: Db) => Promise<T>): Promise<T> => o().vt.tx(f);
+
+  async function giris(kullaniciAdi: string): Promise<string> {
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(g.statusCode, 200, g.body);
+    return String(g.headers['set-cookie']).split(';')[0]!;
+  }
+  async function kisiKur(kullaniciAdi: string, islemler: readonly string[]): Promise<{ kisi: Kullanici; cerez: string }> {
+    const yoneticiRolu = await ekle("SELECT id FROM rol WHERE kod = 'yonetici'");
+    const rol = await ekle('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`gecici_${kullaniciAdi}`]);
+    await o().sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) SELECT $1, unnest($2::text[])', [rol, islemler]);
+    const kisi = await tx(async (db) => {
+      const id = await yoneticiOlustur(db, { ad: `ORN ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      await rolAta(db, yonetici.id, id, rol);
+      await rolAl(db, yonetici.id, id, yoneticiRolu);
+      return (await kullaniciYukle(db, id))!;
+    });
+    return { kisi, cerez: await giris(kullaniciAdi) };
+  }
+  async function yerKur(isMerkeziId = merkez): Promise<Yer> {
+    const kod = `UPN${String((sira += 1))}`;
+    const istasyonId = await ekle("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif, tip) VALUES ($1, $2, $3, true, 'talasli') RETURNING id", [kod, `ORN ${kod}`, isMerkeziId]);
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)', [yonetici.id, istasyonId]);
+    const konumId = await ekle(`INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT id, 'IST-' || $1::int, 'istasyon', 'ORN istasyon', $1::int FROM stok_depo WHERE kod = 'ANA' RETURNING id`, [istasyonId]);
+    return { istasyonId, konumId, kod, makineKodu: `${kod}-M`, makineId: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`${kod}-M`, 'ORN tezgah', istasyonId]) };
+  }
+  async function kart(tur: 'hammadde' | 'mamul'): Promise<number> {
+    const kimlik = `upn-${String((sira += 1))}`;
+    return ekle(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $2, 'UPN-', $3, 'aktif', $4, $5, $5) RETURNING no AS id`,
+      [kimlik, tur, sira, JSON.stringify({ id: kimlik, com: { ad: `ORN ${kimlik}`, birim: 'adet' } }), yonetici.id]);
+  }
+  // OP 10 adet başına bir hammadde ister; rota yürürlüktedir (ilk parça ve malzeme okuması gerçek rotadan geçsin).
+  async function emirAc(yer: Yer, adet = 10): Promise<Emir> {
+    const [urun, hammadde] = [await kart('mamul'), await kart('hammadde')];
+    const revizyon = await ekle("INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, acan_kisi_id) VALUES ($1, 'mamul', 'A', $2) RETURNING id", [urun, yonetici.id]);
+    await o().sahip.sorgu('INSERT INTO rota_op_numarasi (malzeme_id, op_no, ilk_revizyon_id) VALUES ($1, 10, $2)', [urun, revizyon]);
+    const adim = await ekle('INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad) VALUES ($1, $2, 10, 1, $3, $4) RETURNING id', [revizyon, urun, tipId, 'Freze']);
+    await o().sahip.sorgu('INSERT INTO rota_bileseni (adim_id, malzeme_id, miktar) VALUES ($1, $2, 1)', [adim, hammadde]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, '100', now())", [hammadde, yer.konumId]);
+    await o().sahip.sorgu("UPDATE rota_revizyonu SET durum = 'onay_bekliyor', gonderen_kisi_id = $2, gonderme = now() WHERE id = $1", [revizyon, yonetici.id]);
+    await o().sahip.sorgu("UPDATE rota_revizyonu SET durum = 'onayli', onaylayan_kisi_id = $2, onaylama = now(), dort_gozsuz_onay = true WHERE id = $1", [revizyon, yonetici.id]);
+    await o().sahip.sorgu("UPDATE rota_revizyonu SET durum = 'yururlukte', yururluge_alan_kisi_id = $2, yururluge_alma = now() WHERE id = $1", [revizyon, yonetici.id]);
+    const c = await tx((db) => uretimEmriAc(db, yonetici, {
+      malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: revizyon, projeId,
+      isEmirleri: [{
+        sira: 1, opNo: 10, ad: 'Freze', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: yer.makineId }, ayarSuresiDk: '10', birimSureDk: '1', terminGun: null,
+        bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hammadde, miktar: '1' }],
+      }],
+    }));
+    return { id: c.uretimEmriId, isEmriId: c.isEmriIdleri[0]! };
+  }
+  const baslat = (e: Emir, y: Yer) => tx((db) => emirBaslat(db, yonetici, e.id, [y.makineId], undefined, e.isEmriId));
+  const cagir = (k: string | null, yol: string) => app.inject({ method: 'GET', url: `/api${yol}`, headers: k === null ? {} : { cookie: k } });
+  async function oku<T>(yol: string, k = cerez): Promise<T> {
+    const c = await cagir(k, yol);
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json<T>();
+  }
+  const pano = async (k = cerez): Promise<UretimPanosuCevabi> => uretimPanosuCevabi.parse(await oku('/arkon/uretim-panosu', k));
+  const durumu = (p: UretimPanosuCevabi, y: Yer) => p.makine!.durumlar.find((d) => d.makineId === y.makineId)!;
+  const satiri = (p: UretimPanosuCevabi, y: Yer) => p.makineler.find((m) => m.id === y.makineId)!;
+  const olayAc = (e: Emir, y: Yer, dakika: number) => tx((db) => sorgular.anomaliOlayiAc(db, {
+    tur: 'sure-asimi', isEmriId: e.isEmriId, uretimEmriId: e.id, emirNo: 'ORN', opNo: 10, istasyonId: y.istasyonId, kaynakTur: 'makine', kaynakId: y.makineId, kayitId: null, planSurumu: null,
+    planAni: null, tabanAni: null, tabanDakika: null, gercekAni: null, dakika, kokOlayId: null, acilis: new Date().toISOString(), kapanis: null, // saat-serbest: açık olayın anı sonucu etkilemez
+  }));
+  const belgeYaz = (kimlik: string, govde: object) => tx((db) => sorgular.belgeYaz(db, 'maint', kimlik, { id: kimlik, ...govde }, 1, yonetici.id));
+  const cagriAc = async (y: Yer) => {
+    const cid = randomUUID();
+    const c = await app.inject({
+      method: 'POST', url: '/api/arkon/kayitlar/calls/ekle', headers: { cookie: cerez, 'istek-kimligi': randomUUID() },
+      payload: { satirlar: [{ cid, at: Date.now(), callId: cid, team: 'kalite', phase: 'open', machine: y.kod, note: 'ORN not' }], kaynak: 'upn' },
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    return cid;
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('arkon_uretim_panosu');
+    const { vt, ayar, sahip } = ortam;
+    yonetici = (await vt.tx(async (db) => kullaniciYukle(db, await yoneticiOlustur(db, { ad: 'ORN yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }))))!;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('UPN-', 0)");
+    projeId = await ekle("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.UPN', 'ORN proje', $1) RETURNING id", [yonetici.id]);
+    tipId = await ekle("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UPN', 'ORN tip', 'TAL') RETURNING id");
+    merkez = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('UPNM', 'ORN merkez') RETURNING id");
+    digerMerkez = await ekle("INSERT INTO is_merkezi (kod, ad) VALUES ('UPND', 'ORN diğer') RETURNING id");
+    plansizNeden = await ekle("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('UPN-D', 'ORN takım bekliyor', 'plansiz', 901) RETURNING id");
+    planliNeden = await ekle("INSERT INTO durus_nedeni (kod, ad, kategori, sira) VALUES ('UPN-P', 'ORN mola', 'planli', 902) RETURNING id");
+    app = await uygulamaKur(uygulamaSecenekleri(vt, ayar));
+    cerez = await giris('yonetici');
+  });
+  after(async () => { await app?.close(); await ortam?.kaldir(); });
+
+  test('oturumsuz 401; Pano işlemi olmayan (operatör, yalnız kuyruk) 403', async () => {
+    assert.equal((await cagir(null, '/arkon/uretim-panosu')).statusCode, 401);
+    const { cerez: k } = await kisiKur('operator', ['arkon.operator', 'sayfa.kuyruk', 'sayfa.arkon', 'sayfa.uretim-terminali', 'terminal.uret']);
+    assert.equal((await cagir(k, '/arkon/uretim-panosu')).statusCode, 403);
+  });
+
+  test('altı rol: yalnız bugünkü ekranlarının bölümü dolu; kapalı bölüm özete ve dikkate iz bırakmaz', async () => {
+    const y = await yerKur();
+    const e = await emirAc(y);
+    await olayAc(e, y, 25);
+    await belgeYaz('upn-rol-plan', { type: 'plan', mc: y.makineKodu, title: 'ORN yağlama', everyDays: 1 });
+    const beklenen: Readonly<Record<string, readonly (typeof BOLUMLER)[number][]>> = {
+      'arkon.planlama': ['bakim'], 'arkon.hazirlik': ['bakim'], 'arkon.kalite': ['sapma', 'hazirlik', 'bakim'], 'arkon.amir': ['hazirlik'], 'arkon.bakim': ['sapma', 'hazirlik'], 'arkon.yonetici': [],
+    };
+    const dikkat = new Map<string, [string | null, string | null]>();
+    for (const [islem, kapali] of Object.entries(beklenen)) {
+      const p = await pano((await kisiKur(islem.replace('arkon.', 'rol_'), [islem, 'sayfa.arkon'])).cerez);
+      assert.deepEqual(BOLUMLER.filter((b) => p[b] === null), kapali, islem);
+      assert.deepEqual(BOLUMLER.filter((b) => p.ozet[b] === null), kapali, `${islem} özet`);
+      dikkat.set(islem, [satiri(p, y).dikkat, p.isler.find((i) => i.isEmriId === e.isEmriId)!.dikkat]);
+    }
+    assert.deepEqual(dikkat.get('arkon.yonetici'), ['sapma', 'sapma']);
+    assert.deepEqual(dikkat.get('arkon.bakim'), ['bakim', null]);
+    assert.deepEqual(dikkat.get('arkon.kalite'), [null, null], 'göremediği sapma ve bakımın izi yok');
+  });
+
+  test('makine durumu, sırası ve çağrısı işin gerçek hâlini izler', async () => {
+    const [a, b, c] = [await yerKur(), await yerKur(), await yerKur()];
+    const [sonraki, calisan, duran, molada] = [await emirAc(a), await emirAc(a), await emirAc(b), await emirAc(c)];
+    await baslat(calisan, a);
+    await tx((db) => emirSayim(db, yonetici, calisan.id, { tur: 'saglam', adet: 3 }, { isEmriId: calisan.isEmriId, ilkParca: 'gerekmez' }));
+    await baslat(duran, b);
+    await tx((db) => emirDurdur(db, yonetici, duran.id, plansizNeden, undefined, duran.isEmriId));
+    await baslat(molada, c);
+    await tx((db) => emirDurdur(db, yonetici, molada.id, planliNeden, undefined, molada.isEmriId));
+    const cagri = await cagriAc(b);
+    const p = await pano();
+    assert.deepEqual([durumu(p, a), durumu(p, b), durumu(p, c)].map((d) => [d.durum, d.isEmriId, d.neden]), [
+      ['calisiyor', calisan.isEmriId, null], ['durdu', duran.isEmriId, 'ORN takım bekliyor'], ['planli-durus', molada.isEmriId, 'ORN mola'],
+    ]);
+    assert.ok(durumu(p, a).beri !== null && durumu(p, b).beri !== null);
+    assert.deepEqual(satiri(p, a).isler, [calisan.isEmriId, sonraki.isEmriId], 'çalışan iş önce');
+    const is = p.isler.find((i) => i.isEmriId === calisan.isEmriId)!;
+    assert.deepEqual([is.durum, is.adet, is.biten, is.makineler], ['calisiyor', 10, 3, [a.makineId]]);
+    assert.deepEqual(p.makine!.cagrilar.filter((x) => x.id === cagri).map((x) => [x.ekip, x.istasyonId, x.makineId, x.not]), [['kalite', b.istasyonId, b.makineId, 'ORN not']]);
+    assert.equal(satiri(p, b).dikkat, 'cagri');
+    const say = (d: string): number => p.makine!.durumlar.filter((x) => x.durum === d).length;
+    assert.deepEqual([p.ozet.makine!.calisiyor, p.ozet.makine!.plansizDurus, p.ozet.makine!.planliDurus], [say('calisiyor'), say('durdu'), say('planli-durus')]);
+  });
+
+  test('sayılar bugünkü uçlarla aynı: günlük hedef, sapma olayları, OEE', async () => {
+    const y = await yerKur();
+    const e = await emirAc(y);
+    await baslat(e, y);
+    await tx((db) => emirSayim(db, yonetici, e.id, { tur: 'saglam', adet: 4 }, { isEmriId: e.isEmriId, ilkParca: 'gerekmez' }));
+    await olayAc(e, y, 70);
+    const p = await pano();
+    // Kesin hedef ve plana göre fark okuma anına bağlıdır; iki okuma arasında dakika değişebilir.
+    const sabit = (l: GunlukHedefCevabi['kaynaklar']) => l.map((k) => [k.tur, k.id, k.planlanan, k.yapilan, k.vardiya, k.isler.map((i) => [i.isEmriId, i.planlanan, i.yapilan])]);
+    assert.deepEqual(sabit(p.hedef!.kaynaklar), sabit((await oku<GunlukHedefCevabi>('/arkon/gunluk-hedefler')).kaynaklar));
+    assert.equal(p.hedef!.kaynaklar.find((k) => k.tur === 'makine' && k.id === y.makineId)!.yapilan, 4);
+    const olaylar = (await oku<AnomaliOlaylariCevabi>('/arkon/anomali-olaylari')).olaylar.filter((x) => x.kapanis === null);
+    assert.deepEqual(p.sapma!.olaylar, olaylar);
+    assert.deepEqual(p.sapma!.isler.find((x) => x.isEmriId === e.isEmriId), { isEmriId: e.isEmriId, tur: 'sure-asimi', dakika: 70, olay: 1 });
+    const bugun = p.tarih;
+    // Vardiya dışında oranlar null'dur; dolu değerlerin eşitliğini oee.test.ts sabit saatle ölçer.
+    const oee = (await oku<OeeCevabi>(`/oee?baslangic=${bugun}&bitis=${bugun}`)).makineler;
+    assert.deepEqual(p.makine!.oee.makineler.map((m) => [m.makineId, m.kalite]), oee.map((m) => [m.id, m.kalite]));
+  });
+
+  test('OEE: OEE sayfasını görmeyen Pano rolü yalnız dört oranı alır', async () => {
+    const { cerez: k } = await kisiKur('oeesiz', ['arkon.kalite', 'sayfa.arkon']);
+    const ham = await oku<UretimPanosuCevabi>('/arkon/uretim-panosu', k);
+    assert.equal((await cagir(k, `/oee?baslangic=${ham.tarih}&bitis=${ham.tarih}`)).statusCode, 403);
+    assert.ok(ham.makine!.oee.makineler.length > 0);
+    for (const m of ham.makine!.oee.makineler) assert.deepEqual(Object.keys(m).sort(), ['kalite', 'kullanilabilirlik', 'makineId', 'oee', 'performans']);
+    assert.deepEqual(Object.keys(ham.makine!.oee.tesis).sort(), ['kalite', 'kullanilabilirlik', 'oee', 'performans']);
+  });
+
+  test('hazırlık: maddeler, paket ve ilk parça; paketi olmayan iş null', async () => {
+    const y = await yerKur();
+    const [e, paketsiz] = [await emirAc(y), await emirAc(y)];
+    await tx((db) => sorgular.belgeYaz(db, 'pkgs', `tmi-ie-${String(e.isEmriId)}`, { id: `tmi-ie-${String(e.isEmriId)}`, status: 'published', plan: [{ id: 1 }] }, 1, yonetici.id));
+    const p = await pano();
+    const [h, bos] = [e, paketsiz].map((x) => p.hazirlik!.isler.find((i) => i.isEmriId === x.isEmriId)!);
+    assert.deepEqual([h!.paket, h!.kontrolPlani, h!.ilkParca], ['published', 'bagsiz', null]);
+    assert.deepEqual([bos!.paket, bos!.kontrolPlani], [null, null]);
+    assert.ok(h!.maddeler.length > 0);
+    assert.equal(h!.gerekli, h!.maddeler.filter((m) => m.hal !== 'gerekmez' && m.hal !== 'muaf').length);
+    assert.equal(p.ozet.hazirlik!.eksikIs, p.hazirlik!.isler.filter((i) => i.maddeler.some((m) => m.hal === 'eksik')).length);
+  });
+
+  test('arıza ve bakım planı; kapsam dışı iş merkezinin makinesi, işi, hedefi, çağrısı, olayı ve arızası gelmez', async () => {
+    const [ic, dis] = [await yerKur(), await yerKur(digerMerkez)];
+    const [icEmir, disEmir] = [await emirAc(ic), await emirAc(dis)];
+    await olayAc(disEmir, dis, 90);
+    const disCagri = await cagriAc(dis);
+    await belgeYaz('upn-ic', { type: 'ariza', status: 'open', st: ic.kod, title: 'ORN basınç', openedAt: Date.now() - 60_000 });
+    await belgeYaz('upn-dis', { type: 'ariza', status: 'open', st: dis.kod, title: 'ORN dış', openedAt: Date.now() });
+    const hepsi = await pano();
+    assert.deepEqual(hepsi.bakim!.arizalar.filter((a) => a.id.startsWith('upn-')).map((a) => [a.id, a.makineId]), [['upn-ic', ic.makineId], ['upn-dis', dis.makineId]]);
+    assert.ok(hepsi.isler.some((i) => i.isEmriId === disEmir.isEmriId));
+    // Kapsamı olmayan kişide dış makinenin OEE satırı vardır; aşağıdaki yokluk denetimi boş kalmasın.
+    assert.ok(hepsi.makine!.oee.makineler.some((m) => m.makineId === dis.makineId));
+    const { kisi, cerez: k } = await kisiKur('kisitli', ['arkon.yonetici', 'sayfa.arkon']);
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisi.id, merkez]);
+    const p = await pano(k);
+    assert.ok(p.isler.some((i) => i.isEmriId === icEmir.isEmriId));
+    assert.equal(p.makineler.some((m) => m.id === dis.makineId), false);
+    assert.equal(p.isler.some((i) => i.isEmriId === disEmir.isEmriId), false);
+    assert.equal(p.hedef!.kaynaklar.some((x) => x.tur === 'makine' && x.id === dis.makineId), false);
+    assert.equal(p.makine!.durumlar.some((d) => d.makineId === dis.makineId) || p.makine!.oee.makineler.some((m) => m.makineId === dis.makineId), false);
+    assert.equal(p.makine!.cagrilar.some((x) => x.id === disCagri), false);
+    assert.equal(p.sapma!.olaylar.some((x) => x.isEmriId === disEmir.isEmriId), false);
+    assert.equal(p.hazirlik!.isler.some((x) => x.isEmriId === disEmir.isEmriId), false);
+    assert.equal(p.bakim!.arizalar.some((a) => a.id === 'upn-dis'), false);
+    assert.equal(p.ozet.makine!.toplam, p.makineler.length);
+  });
+
+  test('OEE yalnız panodaki makinelerin: bugün çalışmış pasif makinenin OEE satırı gelir, panoda görünmez', async () => {
+    const y = await yerKur();
+    await baslat(await emirAc(y), y);
+    await o().sahip.sorgu('UPDATE makine SET aktif = false WHERE id = $1', [y.makineId]);
+    const p = await pano();
+    const oee = (await oku<OeeCevabi>(`/oee?baslangic=${p.tarih}&bitis=${p.tarih}`)).makineler;
+    assert.ok(oee.some((m) => m.id === y.makineId), 'OEE pasif makineyi izi olduğu için listeler');
+    assert.equal(p.makineler.some((m) => m.id === y.makineId), false);
+    assert.equal(p.makine!.oee.makineler.some((m) => m.makineId === y.makineId), false);
+  });
+
+  test('sorgu sayısı makine ve emir sayısıyla büyümez; okuma işleminde çalışır', async () => {
+    const say = (): Promise<[number, number]> => o().vt.okumaTx(async (db) => {
+      let n = 0;
+      const sayan = new Proxy(db, {
+        get: (h, ad, alici) => {
+          const d = Reflect.get(h, ad, alici) as unknown;
+          if (typeof d !== 'function') return d;
+          return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+        },
+      });
+      return [(await uretimPanosu(sayan, yonetici)).makineler.length, n];
+    });
+    const ilk = await yerKur();
+    await emirAc(ilk);
+    const [makineOnce, once] = await say();
+    for (let i = 0; i < 9; i += 1) await emirAc(await yerKur());
+    const [makineSonra, sonra] = await say();
+    assert.equal(makineSonra, makineOnce + 9);
+    assert.equal(sonra, once, `${String(once)} -> ${String(sonra)} sorgu`);
+  });
+});

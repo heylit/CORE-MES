@@ -12,6 +12,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsMalzemeleriCevabi, IsSatiri, SiparisBagiBekleyenlerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { sayimGovdesi, type KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -19,7 +20,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirNolari, dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, disFirmalar, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
@@ -242,6 +243,83 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     // Açık emrin firmadaki parçası eksik sayılmaz.
     const kutu = await istek<{ fasondaEksik: number }>('depo', 'GET', '/stok/is-kutusu');
     assert.equal(kutu.govde.fasondaEksik, 0);
+  });
+
+  const disIsler = async (kim: string, firmaId: number) => {
+    const c = await istek<DisFirmalarCevabi>(kim, 'GET', '/stok/dis-firmalar');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.firmalar.find((x) => x.firmaId === firmaId)?.isler ?? [];
+  };
+
+  test('4707: haritadaki dış iş stok bakiyesini izler (gidecek, yolda, firmada, geri); termin ve gecikme yalnız satın alma okuyana', async () => {
+    const f = await fasonFirmaKur(true);
+    const e = await fasonluEmir(f.firmaId);
+    const ozet = async () => (await disIsler('depo', f.firmaId)).map((i) => [i.yer, i.tur, Number(i.miktar), i.uretimEmriId, i.opNo, i.adim, i.birim]);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.id]))!.no;
+    assert.deepEqual(await ozet(), [['gidecek', 'fason', 9, e.id, 20, 'Adım 2', 'adet']], 'gitmeyen parça firmada sayılmaz');
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 6 })).durum, 200);
+    const [yolda, gidecek] = await ozet();
+    assert.deepEqual([yolda?.slice(0, 5), gidecek?.slice(0, 5)], [['yolda', 'fason', 6, e.id, 20], ['gidecek', 'fason', 3, e.id, 20]]);
+    const isId = (await o().sahip.tek<{ id: number }>("SELECT is_id AS id FROM sevkiyat_bekleyen WHERE kaynak = 'fason' AND uretim_emri_id = $1 AND is_id IS NOT NULL", [e.id]))!.id;
+    const bugun = (await o().sahip.tek<{ g: string }>("SELECT to_char(current_date, 'YYYY-MM-DD') AS g"))!.g;
+    assert.equal((await durum(isId, 'tamamlandi', bugun)).durum, 200);
+    assert.deepEqual((await ozet())[0]?.slice(0, 3), ['firmada', 'fason', 6]);
+    assert.equal((await durum(isId, 'havuzda', bugun)).durum, 200);
+    assert.deepEqual((await ozet())[0]?.slice(0, 3), ['yolda', 'fason', 6], 'geri alınan teslim yola döner');
+
+    // Gidiş 40 gün önceye çekilir: 5 günlük terminle 35 gün geç. Hareketler değişmez, tetik yalnız bu yazmada kapatılır.
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_fason_hareketi SET zaman = zaman - interval '40 days' WHERE is_emri_id = $1", [e.fasonIsEmriId]);
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_fason_hareketi ENABLE TRIGGER USER');
+    const depo = (await disIsler('depo', f.firmaId)).find((i) => i.yer === 'yolda');
+    assert.deepEqual([depo?.emirNo, depo?.tarih, depo?.gecikme], [emirNo, null, null], 'satin-alma.oku yoksa termin ve gecikme gelmez');
+    const termin = (await o().sahip.tek<{ t: string }>("SELECT to_char(current_date - 35, 'YYYY-MM-DD') AS t"))!.t;
+    const alimci = (await disIsler('satinalma', f.firmaId)).find((i) => i.yer === 'yolda');
+    assert.deepEqual([alimci?.tarih, alimci?.gecikme], [termin, 35]);
+  });
+
+  test('4707: aynı tedarikçi partisinde firmadan çıkan emrin payı kapanır, kalan parça içeride olan emrindir', async () => {
+    const f = await fasonFirmaKur(false);
+    const [a, b] = [await fasonluEmir(f.firmaId), await fasonluEmir(f.firmaId)];
+    const id = async (sql: string, p: unknown[]): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+    const konum = await id("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, $1, 'fason', $2 FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`FSN-${String(f.firmaId)}`, f.firmaId]);
+    const disari = await id("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'depo_zemini' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`DZ-4707-${String(f.firmaId)}`]);
+    const parti = await id("INSERT INTO stok_parti (malzeme_id, tedarikci_parti_no, acan_kisi_id, lot_no) VALUES ($1, 'ORN-4707', $2, 'ORN-4707') RETURNING id", [urunNo, yoneticiId]);
+    const tasi = (kaynak: number, hedef: number, miktar: number, emirId: number) => o().sahip.sorgu(
+      `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_kalite_durumu, hedef_kalite_durumu)
+         VALUES ('transfer', $1, $2, $3, $4, $5, $6, $7, 'kisi', 'serbest', 'serbest') RETURNING id),
+       s AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $5) RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, s.id FROM h, s`, [urunNo, kaynak, hedef, miktar, yoneticiId, emirId, parti]);
+    await tasi(disari, konum, 5, a.id);
+    await tasi(konum, disari, 5, a.id);
+    await tasi(disari, konum, 4, b.id);
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 4.5, now())', [urunNo, konum, parti]);
+    assert.deepEqual((await disIsler('depo', f.firmaId)).filter((i) => i.yer === 'firmada').map((i) => [i.uretimEmriId, i.miktar]), [[b.id, '4'], [null, '0.5']]);
+  });
+
+  test('4707: dış iş okumasının sorgu sayısı fasona gönderilen emir ve firma sayısıyla artmaz', async () => {
+    const say = (): Promise<[number, number]> => o().vt.tx(async (db) => {
+      let n = 0;
+      const sayan = new Proxy(db, {
+        get: (h, ad, al) => {
+          const d = Reflect.get(h, ad, al) as unknown;
+          if (typeof d !== 'function') return d;
+          return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+        },
+      });
+      return [(await disFirmalar(sayan, kullanici('depo'))).firmalar.length, n];
+    });
+    const gonder = async () => {
+      const f = await fasonFirmaKur(true);
+      const e = await fasonluEmir(f.firmaId);
+      assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 6 })).durum, 200);
+    };
+    await gonder();
+    const [oncekiFirma, oncekiSorgu] = await say();
+    for (let i = 0; i < 3; i += 1) await gonder();
+    const [firma, sorgu] = await say();
+    assert.equal(firma, oncekiFirma + 3);
+    assert.equal(sorgu, oncekiSorgu);
   });
 
   test('noktasız firmaya gönderim de Yolda konumuna geçer; istasyonda parça bulunmasa da gönderim reddedilmez', async () => {
@@ -1168,6 +1246,9 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const yolda = await yer(`YLD-${String(f.firmaId)}`);
       assert.deepEqual([await hmBakiye(k1, s10), await hmBakiye(yolda, s10)], [0, 10], 'yarı parça statüsüyle Yolda');
       assert.match(await fasonMaddesi(), /^eksik \| firmada: SF-DNM-\d+ 10$/, '3982: tedarikçi partisindeki yarı parça firmada');
+
+      assert.deepEqual((await disIsler('depo', f.firmaId)).filter((i) => i.yer !== 'gidecek').map((i) => [i.yer, i.tur, Number(i.miktar), i.uretimEmriId, i.opNo, i.malzeme]),
+        [['yolda', 'fason', 10, id, 20, 'Deneme çubuk']], '4707: tedarikçi partisindeki yarı parçanın emri hareketlerinden bulunur, miktar bakiye kadardır');
 
       const krn = await karantina();
       const sip = await hizmetSiparisi(f.firmaId);

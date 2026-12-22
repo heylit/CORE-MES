@@ -20,7 +20,7 @@ export const komutlar: readonly Komut[] = [
     sozcukler: ['aql', 'numune'], simge: 'scan', yol: '/kalite-merkezi/lot-kabul?yeni=1', islem: 'kalite-merkezi.yaz',
   },
   {
-    anahtar: 'kalite-hatali-karar', sira: 50, baslik: 'Hatalı parça kararı ver', aciklama: 'Karar bekleyen hatalı parçalar Bugün görünümündedir.',
-    sozcukler: ['hatalı', 'rework', 'hurda'], simge: 'clipboard-check', yol: '/kalite-merkezi', islem: 'kalite-merkezi.onayla',
+    anahtar: 'kalite-hatali-karar', sira: 50, baslik: 'Hatalı parça kararı ver', aciklama: 'Karar bekleyen hatalı parçaların listesini açar.',
+    sozcukler: ['hatalı', 'rework', 'hurda'], simge: 'clipboard-check', yol: '/kalite-merkezi/hatali-parcalar', islem: 'kalite-merkezi.onayla',
   },
 ];

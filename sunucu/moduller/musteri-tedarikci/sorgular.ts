@@ -6,7 +6,7 @@ import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
 import type { KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type {
   Adres, AdresKimligi, EllePuanTuru, FaaliyetTuru, Firma, FirmaKimligi, FirmaSatiri, FirmaTuru, KarneAgirliklari, KarneBilesenSatiri, KarneOlayKaynagi,
-  KarneSinifi, LotKarari, MusteriSinifi,
+  HaritaFirmasi, KarneSinifi, LotKarari, MusteriSinifi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 
 // 3473: Logo'ya bağlanırken bırakılan son kod; kartta "Eski kod" olarak görünür.
@@ -276,6 +276,19 @@ export function firmalarinAdresleri(db: Db, firmaIdler: number[]): Promise<Adres
   return db.sorgu<Adres>(
     `SELECT ${ADRES} FROM musteri_tedarikci_adres WHERE firma_id = ANY($1::int[])
       ORDER BY firma_id, array_position(ARRAY['fatura', 'teslim', 'sube'], tur), lower(ad), id`, [firmaIdler]);
+}
+
+// 4707: harita kaydı, tek sorgu. Kimlik verilirse pasif firma da döner (elinde işi kalan firma haritadan kaybolmaz), verilmezse aktifler.
+export function haritaFirmalari(db: Db, idler: number[] | null, sinir: number): Promise<(HaritaFirmasi & { toplam: number })[]> {
+  return db.sorgu<HaritaFirmasi & { toplam: number }>(
+    `SELECT f.id, f.ad, f.tur, f.fason, NULLIF(btrim(f.il), '') AS il, NULLIF(btrim(f.ilce), '') AS ilce, f.ulke_kodu <> 'TR' AS "yurtDisi",
+            COALESCE(f.enlem, a.enlem)::float8 AS enlem, COALESCE(f.boylam, a.boylam)::float8 AS boylam, (count(*) OVER ())::int AS toplam
+       FROM musteri_tedarikci_firma f
+       LEFT JOIN LATERAL (
+         SELECT x.enlem, x.boylam FROM musteri_tedarikci_adres x WHERE f.enlem IS NULL AND x.firma_id = f.id AND x.enlem IS NOT NULL
+          ORDER BY array_position(ARRAY['fatura', 'teslim', 'sube'], x.tur), lower(x.ad), x.id LIMIT 1) a ON true
+      WHERE CASE WHEN $1::int[] IS NULL THEN f.aktif ELSE f.id = ANY($1::int[]) END
+      ORDER BY lower(f.ad), f.id LIMIT $2`, [idler, sinir]);
 }
 
 export async function adresSayisi(db: Db, firmaId: number): Promise<number> {

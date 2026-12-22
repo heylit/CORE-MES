@@ -13,11 +13,13 @@ import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import { isTakibiCevabi, isTakibiSorgusu } from '#paylasilan/sozlesme/is-takibi.ts';
+import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
 import { isTakibi } from './is-takibi.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
+import { uretimPanosu } from './uretim-panosu.ts';
 import { goruntuSorgusu } from './pdf-goruntu/kurallar.ts';
 import { pdfGoruntusu } from './pdf-goruntu/servis.ts';
 
@@ -368,6 +370,14 @@ export const uclar = [
     sorgu: gunlukHedefSorgusu,
     cevap: gunlukHedefCevabi,
     isle: ({ db, sorgu }) => gunlukHedefleri(db, sorgu),
+  }),
+  // Üretim'in tek panosu (4714): kapı Pano'nunkidir; sapma, hazırlık ve bakım bölümleri serviste kendi işlemleriyle açılır, yoksa null.
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/uretim-panosu',
+    yetki: GUNLUK_HEDEF_OKUMA,
+    cevap: uretimPanosuCevabi,
+    isle: ({ db, kullanici }) => uretimPanosu(db, kullanici),
   }),
   // Operatör Özetim (kart #1295): Arkon operatörü kendini, amiri kendi iş merkezindekileri görür; rol ve kapsam serviste.
   uc({

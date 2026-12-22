@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { KilitliDeger, YETKI_ADI } from '../../../../ortak/arayuz/KilitliDeger.tsx';
 import { Rozet } from '../../../../ortak/arayuz/Rozet.tsx';
+import { Simge } from '../../../../ortak/arayuz/Simge.tsx';
 import type { FoyKgFiyati, FoyVerisi } from '../kurallar/index.ts';
 import { kgFiyatiEkle, kgFiyatiSatirlari } from '../kurallar/index.ts';
 import './foy.css';
@@ -10,9 +11,10 @@ import './foy.css';
 // kgFiyatiKilitli: kg fiyatını görmeyen rolde föyün altında kilit çizilir (3401-1 a).
 // 4520 a: malzeme sayfası föyü sekmelere böler. suz: gösterilecek bölümler (başlığa göre); basliksiz: kod ve ad sayfa başlığında
 // olduğu için föy başı çizilmez; agirlik false: ağırlık satırı başka sekmededir.
-export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basliksiz = false, agirlik = true }: {
+// duzenle: bölümü düzenlemeye açan eylem; null dönen bölümde (eşdeğerler gibi kaliteden gelen bilgi) kalem çizilmez.
+export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basliksiz = false, agirlik = true, duzenle }: {
   veri: FoyVerisi; kgFiyati?: FoyKgFiyati | null; kunye?: ReactNode; kgFiyatiKilitli?: boolean;
-  suz?: (baslik: string) => boolean; basliksiz?: boolean; agirlik?: boolean;
+  suz?: (baslik: string) => boolean; basliksiz?: boolean; agirlik?: boolean; duzenle?: ((baslik: string) => (() => void) | null) | undefined;
 }) {
   if (veri.bos) return <p className="tc-foy-bos">Föy, seçimlerini yaptıkça burada oluşur.</p>;
   const tam = kgFiyati === undefined ? veri : kgFiyatiEkle(veri, kgFiyatiSatirlari(veri, kgFiyati));
@@ -34,9 +36,16 @@ export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basli
           ))}
         </div>
       )}
-      {v.bolumler.map((b, i) => (
+      {v.bolumler.map((b, i) => {
+        const ac = b.baslik ? duzenle?.(b.baslik) ?? null : null;
+        return (
         <section key={`${b.baslik}-${String(i)}`} className="tc-foy-bolum" aria-label={b.baslik || undefined}>
-          {b.baslik && <h4>{b.baslik}</h4>}
+          {b.baslik && (
+            <div className="tc-foy-bolum-bas">
+              <h4>{b.baslik}</h4>
+              {ac && <button type="button" className="tc-foy-kalem" aria-label={`${b.baslik} bölümünü değiştir`} title="Bu bölümü değiştir" onClick={ac}><Simge ad="edit" boyut="k" /></button>}
+            </div>
+          )}
           <dl>
             {b.satirlar.map((s, j) => (
               <div key={`${s.ad}-${String(j)}`} className="tc-foy-satir">
@@ -47,7 +56,8 @@ export function Foy({ veri, kgFiyati, kunye, kgFiyatiKilitli = false, suz, basli
           </dl>
           {b.not && <p className="tc-foy-not">{b.not}</p>}
         </section>
-      ))}
+        );
+      })}
       {kgFiyatiKilitli && v.tur === 'hammadde' && (
         <section className="tc-foy-bolum" aria-label="Fiyat">
           <dl><div className="tc-foy-satir"><dt>Birim fiyat</dt><dd><KilitliDeger yetki={YETKI_ADI.satinAlmaFiyati} /></dd></div></dl>

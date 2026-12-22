@@ -46,6 +46,15 @@ export function isEmriPaketDurumlari(db: Db, isEmriIdler: readonly number[]): Pr
   );
 }
 
+// Bölünmemiş işin kayıtlı paketi: durumu ve kontrol planı. Kaydı olmayan iş emri gelmez.
+export function isEmriPaketPlanlari(db: Db, isEmriIdler: readonly number[]): Promise<{ isEmriId: number; durum: string | null; plan: unknown }[]> {
+  return db.sorgu(
+    `SELECT substring(kimlik from '^tmi-ie-([0-9]+)$')::int AS "isEmriId", govde->>'status' AS durum, govde->'plan' AS plan
+       FROM arkon_belge WHERE depo = 'pkgs' AND kimlik = ANY($1::text[])`,
+    [isEmriIdler.map((id) => `tmi-ie-${String(id)}`)],
+  );
+}
+
 export function belge(db: Db, depo: ArkonDeposu, kimlik: string): Promise<BelgeSatiri | null> {
   return db.tek<BelgeSatiri>(`SELECT ${BELGE} FROM arkon_belge WHERE depo = $1 AND kimlik = $2`, [depo, kimlik]);
 }
@@ -975,4 +984,21 @@ export function gunlukHedefKayitlari(db: Db, tarih: string): Promise<GunlukHedef
        FROM arkon_gunluk_hedef WHERE tarih = $1::date ORDER BY id`,
     [tarih],
   );
+}
+
+// 4712: haftalık rapor. Aralıktaki gün başı görüntüleri tek okumada; görüntüsü alınmış günler ve ilk kayıt günü ayrıca.
+export function gunlukHedefAraligi(db: Db, baslangic: string, bitis: string): Promise<(GunlukHedefKaydi & { tarih: string })[]> {
+  return db.sorgu<GunlukHedefKaydi & { tarih: string }>(
+    `SELECT tarih::text AS tarih, kaynak_tur AS "kaynakTur", kaynak_id AS "kaynakId", is_emri_id AS "isEmriId", tur, hedef, neden
+       FROM arkon_gunluk_hedef WHERE tarih BETWEEN $1::date AND $2::date ORDER BY tarih, id`,
+    [baslangic, bitis],
+  );
+}
+
+export async function gunlukHedefGunleri(db: Db, baslangic: string, bitis: string): Promise<{ ilk: string | null; gunler: string[] }> {
+  const r = await db.tek<{ ilk: string | null; gunler: string[] | null }>(
+    `SELECT min(tarih)::text AS ilk, array_agg(tarih::text ORDER BY tarih) FILTER (WHERE tarih BETWEEN $1::date AND $2::date) AS gunler FROM arkon_gunluk_hedef_gunu`,
+    [baslangic, bitis],
+  );
+  return { ilk: r?.ilk ?? null, gunler: r?.gunler ?? [] };
 }

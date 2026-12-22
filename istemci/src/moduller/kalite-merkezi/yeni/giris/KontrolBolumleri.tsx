@@ -127,15 +127,16 @@ export function KartBolumu({ a, parca }: { a: KmGirisAyrintisi; parca: boolean }
 // sonuc null: 4645'ten önceki kayıt sonucu saklamadı; uydurulmaz, çizgi görünür.
 export interface OlcumSatiri { anahtar: string; ad: string; istenen: string; alt: string; ust: string; olculen: string; sonuc: MaddeSonucu | null; kart: boolean }
 export const olcumSonucu = (o: OlcumSatiri): MaddeSonucu | null => olcumSinirSonucu(o) ?? o.sonuc;
-interface Olcumler { satirlar: readonly OlcumSatiri[]; yaz: (s: OlcumSatiri[]) => void; ekle: () => void; kilitli: boolean; sinir: number }
-export function OlcumTablosu({ satirlar, yaz, ekle, kilitli, sinir }: Olcumler) {
+interface Olcumler { satirlar: readonly OlcumSatiri[]; yaz: (s: OlcumSatiri[]) => void; ekle: () => void; kilitli: boolean; sinir: number; yazi?: { hazir: string; bos: string } }
+const KART_YAZISI = { hazir: 'Kart ölçüsü', bos: 'Kartta ölçü yazılı değil.' };
+export function OlcumTablosu({ satirlar, yaz, ekle, kilitli, sinir, yazi = KART_YAZISI }: Olcumler) {
   const degistir = (anahtar: string, d: Partial<OlcumSatiri>) => { yaz(satirlar.map((x) => (x.anahtar === anahtar ? { ...x, ...d } : x))); };
   const degil = satirlar.filter((o) => olcumSonucu(o) === 'uygun_degil').length;
   if (kilitli && satirlar.length === 0) return <p className="tc-km-gkk-soluk">Ölçüm girilmedi.</p>;
   return (
     <div className="tc-km-gkk-olcum">
       {satirlar.length === 0
-        ? <p className="tc-km-gkk-soluk">Kartta ölçü yazılı değil. Ölçülecek karakteristiği ekleyin.</p>
+        ? <p className="tc-km-gkk-soluk">{yazi.bos} Ölçülecek karakteristiği ekleyin.</p>
         : (
           <div className="tc-km-gkk-olcum-tablo" role="table" aria-label="Ölçümler">
             <div className="tc-km-gkk-olcum-satir tc-km-gkk-olcum-baslik" role="row">
@@ -151,7 +152,7 @@ export function OlcumTablosu({ satirlar, yaz, ekle, kilitli, sinir }: Olcumler) 
                 <div key={o.anahtar} className={`tc-km-gkk-olcum-satir${olcumSonucu(o) === 'uygun_degil' ? ' tc-km-gkk-olcum-dis' : ''}`} role="row">
                   <span role="cell" className="tc-km-gkk-olcum-ad">
                     {o.kart || kilitli
-                      ? <span className="tc-km-gkk-hucre"><b>{o.ad}</b>{o.kart && !kilitli && <small>Kart ölçüsü</small>}</span>
+                      ? <span className="tc-km-gkk-hucre"><b>{o.ad}</b>{o.kart && !kilitli && <small>{yazi.hazir}</small>}</span>
                       : <input className="tc-alan-kutu" aria-label={`Satır ${String(i + 1)} karakteristik`} maxLength={40} value={o.ad} onChange={(e) => { degistir(o.anahtar, { ad: e.target.value }); }} />}
                   </span>
                   <OlcumHucresi baslik="İstenen" deger={o.istenen} kilitli={kilitli || o.kart} etiket={`${ad} istenen`} en={40} yaz={(d) => { degistir(o.anahtar, { istenen: d }); }} />

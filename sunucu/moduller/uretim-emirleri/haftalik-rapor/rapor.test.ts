@@ -9,10 +9,12 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { GECIKME_NEDENI_ADLARI } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import type { HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import { haftalikHedef } from '../../arkon/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRapor } from './rapor.ts';
 
 // 4318: haftalık rapor ucu. Yetki yönetici ya da planlama; hafta adresle, verilmezse geçen hafta. Veriler uydurmadır.
@@ -42,6 +44,8 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
   }
   const oku = (cerez: string, sorgu = '') => app.inject({ method: 'GET', url: `/api/uretim-emirleri/haftalik-rapor${sorgu}`, headers: { cookie: cerez } });
 
+  const okuyan = (...islemler: Islem[]): Kullanici => ({ id: yoneticiId, ad: 'Deneme', islemler });
+
   before(async () => {
     ortam = await testVeritabaniKur('haftalik_rapor');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
@@ -66,12 +70,34 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     assert.equal((await oku(cerez, '?hafta=2026-49')).statusCode, 400);
   });
 
-  test('hafta verilmezse geçen hafta; sonraki hafta geçen haftadan ileri gitmez (an dışarıdan)', async () => {
+  test('hafta verilmezse geçen hafta; bu hafta açılır, gelecek hafta açılmaz (an dışarıdan)', async () => {
     const an = new Date(tesisGunBasi('2026-12-09') + 10 * 3_600_000);
     const g = await vt().vt.tx((db) => haftalikRapor(db, {}, an));
-    assert.deepEqual([g.hafta, g.sonraki], ['2026-W49', null]);
+    assert.deepEqual([g.hafta, g.sonraki, g.suruyor], ['2026-W49', '2026-W50', false]);
+    const bu = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2026-W50' }, an, okuyan('arkon.yonetici')));
+    assert.deepEqual([bu.sonraki, bu.suruyor, bu.oncekiOzet], [null, true, null], 'yarım hafta tam haftayla kıyaslanmaz');
+    assert.deepEqual(bu.hedef?.gunler.map((x) => x.hal), ['kayit-yok', 'kayit-yok', 'kayit-yok', 'gelecek', 'gelecek', 'gelecek', 'gelecek']);
     const h = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2026-W48' }, an));
     assert.equal(h.sonraki, '2026-W49');
+  });
+
+  test('üretim hedefi yalnız Günlük hedef\'i okuyabilene gelir; planlama tek başına bölümü görmez', async () => {
+    const yonetici = (await oku(await kisi('depo', 'arkon.yonetici'), '?hafta=2026-W49')).json<HaftalikRaporCevabi>();
+    assert.deepEqual([yonetici.hedef?.hedef, yonetici.hedef?.ilkKayit, yonetici.hedef?.gunler.length], [null, null, 7], 'kaydı olmayan hafta sıfır değil null');
+    assert.equal(yonetici.oncekiOzet?.hafta, '2026-W48');
+    const planlama = (await oku(await kisi('sevkiyat', 'uretim-emirleri.plana-al'), '?hafta=2026-W49')).json<HaftalikRaporCevabi>();
+    assert.equal(planlama.hedef, null);
+    // Önceki haftada hedef varken de: fark satırı yetkiyi dolanmaz.
+    const an = new Date(tesisGunBasi('2026-12-09'));
+    haftalikHedefCozucusuKaydet(() => Promise.resolve({ ilkKayit: null, hedef: 200, yapilan: 190, hedefsiz: 0, devreden: 0, gunler: [], kaynaklar: [], eksikler: [] }));
+    try {
+      const gorulen = async (k: Kullanici) => { const r = await vt().vt.tx((db) => haftalikRapor(db, {}, an, k)); return [r.hedef?.hedef ?? null, r.oncekiOzet?.hedef, r.oncekiOzet?.yapilan]; };
+      assert.deepEqual(await gorulen(okuyan('arkon.yonetici')), [200, 200, 190]);
+      assert.deepEqual(await gorulen(okuyan('uretim-emirleri.plana-al')), [null, null, null]);
+    } finally {
+      haftalikHedefCozucusuKaydet(haftalikHedef);
+    }
+    assert.equal((await vt().vt.tx((db) => haftalikRapor(db, {}, an))).hedef, null, 'okuyan yoksa bölüm yok');
   });
 
   // 2030-W02: Pazartesi 2030-01-07 ... Pazar 2030-01-13 (tesis saati). Gelecek hafta 2030-01-14 ... 2030-01-20.
@@ -155,6 +181,8 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     ], 'üst kayıt yerine partisi; partinin partisi ayrı sayılmaz; Pazar 23:30 bu hafta, Pazartesi 00:30 sonraki hafta; termin+1 01:00 geç');
     assert.deepEqual(r.tamamlananlar.map((e) => [e.saglam, e.hurda]), [[5, 0], [9, 1], [20, 4], [7, 0]], 'partinin partisinin hurdası partinin satırına');
     assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: 7, bitenAdim: 5, geciken: null, nedensiz: null });
+    const w3 = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W03' }, t('2030-01-28', 9), okuyan('arkon.yonetici')));
+    assert.deepEqual(w3.oncekiOzet, { hafta: '2030-W02', tamamlanan: 4, zamaninda: 2 / 3, saglam: 41, hurda: 7, geciken: 0, hedef: null, yapilan: null }, 'önceki hafta aynı sayılarla');
     assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
     assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 3, null, false], ['HR-11/1', '2030-01-16', 1, null, false]]);
   });
@@ -187,11 +215,11 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     const bos = (await oku(await kisi('hr_bos', 'arkon.yonetici'), '?hafta=2030-W05')).json<HaftalikRaporCevabi>();
     assert.deepEqual([bos.ozet.geciken, bos.ozet.nedensiz, bos.gecikenGruplari, bos.gecikenler], [0, 0, [], []], 'kaynağı okuyamayana sayı da satır da yok');
 
-    const okuyan = { id: yoneticiId, ad: 'Deneme', islemler: ['kalibrasyon.oku'] as Islem[] } satisfies Kullanici;
-    const gecen = await vt().vt.tx((db) => haftalikRapor(db, {}, t('2030-02-05'), okuyan));
+    const kalOkuyan = okuyan('kalibrasyon.oku');
+    const gecen = await vt().vt.tx((db) => haftalikRapor(db, {}, t('2030-02-05'), kalOkuyan));
     assert.equal(gecen.hafta, '2030-W05');
     assert.deepEqual(gecen.gecikenler.map((g) => g.gecikmeGun), [4, null], 'geçen haftanın raporunda bugünkü gecikme günü takipten');
-    const eski = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W05' }, t('2030-02-12'), okuyan));
+    const eski = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W05' }, t('2030-02-12'), kalOkuyan));
     assert.deepEqual(eski.gecikenler.map((g) => g.gecikmeGun), [null, null], 'daha eski haftada bugünkü değer gösterilmez');
     const bildirim = await vt().vt.tx((db) => haftalikRapor(db, {}, t('2030-02-05')));
     assert.deepEqual([bildirim.ozet.geciken, bildirim.gecikenler], [null, []], 'okuyan yoksa (bildirim metni) gecikme bölümü boş');

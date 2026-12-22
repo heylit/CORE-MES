@@ -19,7 +19,8 @@ type AcikIs = Pick<Awaited<ReturnType<typeof planlanacakIsEmirleri>>[number], 'i
 
 const yerOf = (tur: 'makine' | 'kisi', id: number): IsYeri => (tur === 'makine' ? { makineler: [id], kisiler: [] } : { makineler: [], kisiler: [id] });
 
-async function isYerleri(db: Db, isler: readonly AcikIs[]): Promise<Map<number, IsYeri>> {
+// Fiilen çalışan makine, yoksa sahada verilen yer, yoksa canlı plan, yoksa iş emrinin kaynağı. Üretim panosu (4714) da aynı yeri gösterir.
+export async function isYerleri(db: Db, isler: readonly Pick<AcikIs, 'id' | 'kaynak' | 'fiiliMakineId'>[]): Promise<Map<number, IsYeri>> {
   const idler = isler.map((i) => i.id);
   const plan = await canliKaynaklar(db, idler);
   const saha = new Map((await sorgular.sahaAtamalari(db, idler)).filter((s) => s.parcaNo === 0).map((s) => [s.isEmriId, yerOf(s.tur, s.id)]));

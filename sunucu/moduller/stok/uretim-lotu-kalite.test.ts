@@ -21,7 +21,7 @@ import { adimStatusuCozucusuKaydet, karantinaAdetFarki, reworkPayiYok } from './
 import { kilitlenmedeYinele } from '#cekirdek/kilitlenme.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { BIRLESMIS_LOT, numaraDegismedi, reworkAyriSurer } from './uretim-lotu-kurallar.ts';
-import { emirBirlestiYansit, emirIptalYansit, etiketRefakatVerilisleri, hataliKayitLotlari, hurdaSayimiYansit, refakatPartisi } from './disari.ts';
+import { emirBirlestiYansit, emirIptalYansit, etiketRefakatVerilisleri, hataliKayitLotlari, hataliSaglamLotu, hurdaSayimiYansit, refakatPartisi } from './disari.ts';
 
 // 4620 D7c: kalite kararıyla giren parça lota yazılır (KURGU T1, madde 5, 7 a; Risk D7c koşul 1-4): rework -W'ye, hurda -H'ye, kabul -K'ye.
 const PAROLA = 'dogru-parola-1';
@@ -541,7 +541,8 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const c = await istek<HataliListe>('yonetici', 'GET', `/hatali-parcalar?emirId=${emir}`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.ok(hataliListeCevabi.safeParse(c.govde).success);
-    return c.govde.kayitlar.find((k) => k.id === kayit)?.lot;
+    const lot = c.govde.kayitlar.find((k) => k.id === kayit)?.lot;
+    return lot && { karantina: lot.karantina, dogan: lot.dogan };
   };
 
   test('D8 Kalite listesi: -H lot no, reworkten sonra doğan -W; ikinci karar reddinde tek kalır; bağ yoksa iki alan null (Risk D8 koşul 3)', async () => {
@@ -562,6 +563,30 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
       hataliLotlariCozucusuKaydet(hataliKayitLotlari);
     }
     assert.deepEqual(await kaliteLotu(y.h.kayit, y.e), { karantina: `${y.eski.lotNo}-H`, dogan: null }, 'bağ geri gelince dolu');
+  });
+
+  test('4694 inceleme formu: hatalının ayrıldığı lot ve kalan sağlamların bugünkü lotu ile adedi; ikinci hatalıda zincir izlenir; lotsuz kayıtta null', async () => {
+    const x = await koldaHatali();
+    const oku = (kayit: number) => o().vt.tx(async (db) => ({ kaynak: (await hataliKayitLotlari(db, [kayit])).get(kayit)?.kaynak, saglam: await hataliSaglamLotu(db, kayit) }));
+    const ilk = await oku(x.h.kayit);
+    assert.equal(ilk.kaynak, x.eski.lotNo);
+    assert.equal(ilk.saglam?.lotNo, `${x.eski.lotNo}-A`);
+    const dogum = (await o().vt.tek<{ adet: number; hatali: number }>(
+      'SELECT u.adet, k.adet AS hatali FROM stok_refakat_partisi k JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = k.id JOIN stok_refakat_partisi u ON u.id = s.ust_refakat_partisi_id WHERE k.hatali_kaydi_id = $1',
+      [x.h.kayit]))!;
+    assert.equal(ilk.saglam?.adet, dogum.adet - dogum.hatali, 'hatalı düşülmüş adet');
+    const soy = await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE lot_no = $1', [ilk.saglam!.lotNo]);
+    const cocuk = await o().vt.tx(async (db) => {
+      const { id } = (await db.tek<{ id: number }>(
+        `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet, lot_no, kok_refakat_partisi_id, ek)
+         SELECT uretim_emri_id, (SELECT max(sira) + 1 FROM stok_refakat_partisi WHERE uretim_emri_id = u.uretim_emri_id), malzeme_id, parti_id, acan_kisi_id, adet, $2, kok_refakat_partisi_id, 'B'
+           FROM stok_refakat_partisi u WHERE id = $1 RETURNING id`, [soy!.id, `${x.eski.lotNo}-B`]))!;
+      await db.sorgu("INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) SELECT $1, $2, 'birlesme', 1, acan_kisi_id FROM stok_refakat_partisi WHERE id = $1", [soy!.id, id]);
+      return id;
+    });
+    assert.ok(cocuk > 0);
+    assert.equal((await oku(x.h.kayit)).saglam?.lotNo, `${x.eski.lotNo}-B`, 'numara yine değişince bugünkü lot');
+    assert.deepEqual(await oku(2147483647), { kaynak: undefined, saglam: null });
   });
 
   test('D8 Kalite listesi: lotsuz (eski akış) kaydında iki alan null; lot numaraları kayıt sayısından bağımsız tek sorguyla gelir', async () => {

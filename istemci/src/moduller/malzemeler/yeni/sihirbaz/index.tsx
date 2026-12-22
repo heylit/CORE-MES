@@ -121,9 +121,10 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
       if (a.ileti) bildir(a.ileti);
     }
     oncekiKart.current = kart;
-    if (uygulanan.length > 0) {
+    // `bolum` yalnız açılışta geçerlidir: adreste kalırsa sayfa yenilenince kişi sonradan geçtiği adımdan geri atılır.
+    if (uygulanan.length > 0 || arama.has('bolum')) {
       const yeni = new URLSearchParams(arama);
-      uygulanan.forEach((k) => { yeni.delete(k); });
+      [...uygulanan, 'bolum'].forEach((k) => { yeni.delete(k); });
       aramaYaz(yeni, { replace: true });
     }
   }, [arama, konum, konumDurumu, aramaYaz, bildir, kartlar, sablonlar, b, yenisiniKur]);
@@ -342,8 +343,11 @@ function acilisTaslagi(
   const kart = bul(arama.get('kart'));
   if (kart) {
     // Aynı kartın yarım düzenlemesi sürüyorsa o açılır (sayfa yenilendi); yoksa kayıtlı kart.
-    if (yarim && yarim.taslak.id === kart.kimlik) return { ...yarim, ileti: null };
-    return duzenlemeTaslagi(kart, b);
+    const a = yarim && yarim.taslak.id === kart.kimlik ? { ...yarim, ileti: null } : duzenlemeTaslagi(kart, b);
+    const bolum = Number.parseInt(arama.get('bolum') ?? '', 10);
+    // Hammaddede ileri adım önceki seçimlerle çizilir; öteki türlerde eksik zorunlu alan başka bölümü düzenlemeye engel değildir.
+    const acilir = bolum >= 0 && bolum < adimlariKur(a.taslak, b).length && (K.isGen(a.taslak, b) || K.canGo(a.taslak, bolum, b));
+    return acilir ? { ...a, adim: bolum } : a;
   }
   const revizyon = bul(arama.get('revizyon'));
   const ana = bul(arama.get('ana'));
