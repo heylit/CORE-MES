@@ -942,8 +942,8 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
 
 describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
   // 3337-2 a: CORE işi refakat kartıyla başlar; talimat sorusundan sonra kart sorulur.
-  const kartlaBaslat = () => {
-    const k = screen.getByRole('dialog', { name: 'Malzeme kartını okut' });
+  const kartlaBaslat = async () => {
+    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
     fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
     fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   };
@@ -973,7 +973,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     expect(within(p).getByRole('listitem').textContent).toBe('ORN aparatı bağla');
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
     fireEvent.click(within(p).getByRole('button', { name: 'Yine de başlat' }));
-    kartlaBaslat();
+    await kartlaBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     // Sapma kartı a: atlanan madde CORE'da adımın geçmişine yazılır.
     await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
@@ -1004,7 +1004,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
-    kartlaBaslat();
+    await kartlaBaslat();
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
     // Bitir basılı tutulur; yardımcı teknolojinin iki tıklaması aynı yoldan tetikler.
@@ -1028,7 +1028,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    kartlaBaslat();
+    await kartlaBaslat();
     const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
     fireEvent.click(bitir);
     fireEvent.click(bitir);
@@ -1044,7 +1044,7 @@ describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
     expect(await acilirDugme(/^Talimatlar/)).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    kartlaBaslat();
+    await kartlaBaslat();
     await waitFor(() => { expect(grup().getByRole('button', { name: /Bitir/ })).toBeTruthy(); }, { timeout: 10000 });
     const hurda = () => screen.getAllByRole('button', { name: /^(Hatalı|Hurda \+1)/ })[0]!;
     fireEvent.pointerDown(window);
@@ -2090,8 +2090,8 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     arkonAc('/uretim-terminali');
     return istekler;
   };
-  const kartlaBaslat = () => {
-    const k = screen.getByRole('dialog', { name: 'Malzeme kartını okut' });
+  const kartlaBaslat = async () => {
+    const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
     fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
     fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   };
@@ -2101,7 +2101,7 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     await waitFor(() => { expect(grup().getByRole('button', { name: /Başlat/ })).toBeTruthy(); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
-    kartlaBaslat();
+    await kartlaBaslat();
     return grup;
   };
 

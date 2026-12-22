@@ -75,6 +75,8 @@ export type EtiketTeslimi =
   | { tur: 'ileti'; metin: string; alindi: boolean };
 export interface TerminalKartOkutmasi {
   yetkili: boolean;
+  // Kişinin kapsamındaki yoldaki teslimler; içerik değişmedikçe aynı nesnedir, teslim alınınca değişir. Okunmadıysa null.
+  gelenler: readonly Teslim[] | null;
   isGirdileri: { uretimEmriId: number; opNo: number; malzemeIdler: number[] }[] | null;
   // null: kod bir refakat kartı değil (eski kart, lot, bilinmeyen).
   kartiAl: (kod: string) => Promise<KartTeslimi | null>;
@@ -158,7 +160,7 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
     if (c.tur === 'malzeme') return c.refakat ? { etiket: c.refakat.etiket, uretimEmriId: c.refakat.uretimEmriId } : null;
     return c.tur !== 'teslim' || c.teslim.uretimEmriId === null ? null : { etiket: c.teslim.no, uretimEmriId: c.teslim.uretimEmriId };
   };
-  return { yetkili, isGirdileri, kartiAl, etiketiAl, etiketinEmri, teslimdenKart };
+  return { yetkili, gelenler: kutu.data?.gelenler ?? null, isGirdileri, kartiAl, etiketiAl, etiketinEmri, teslimdenKart };
 }
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';

@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
+
+// 4721: aynı istasyona iki cihaz bağlıyken öteki cihazın başlatması ve sayımı bu ekrana gelir; bu ekran onları ikinci kez kaydetmez.
+// Paket ve kişi adları uydurmadır.
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
+
+const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1', kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'stok.istek'] } };
+const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
+const ID = 'tmi-ie-72';
+const KART = { id: 4, uretimEmriId: 72, etiket: 'UE-DENEME-72-P4', lotNo: 'LT-4', malzemeKod: null, malzemeAd: null, birim: null, verilen: '10', istasyondaSatirVar: true, sayilan: null, sinir: null };
+const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, hedef: { konumId: 1, kod: 'IST-1', ad: null, istasyonId: 4 } };
+type Satir = { state?: string; delta?: number; kind?: string };
+
+function kur() {
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null };
+  const paket = () => ({
+    id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
+    target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
+    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 72, oncullu: true, saglam: h.saglam },
+  });
+  const belgeler = {
+    get pkgs() { return [{ kimlik: ID, surum: h.surum, govde: paket() }]; },
+    get results() { return h.sonuc === null ? [] : [{ kimlik: ID, surum: h.surum, govde: h.sonuc }]; },
+    kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+  };
+  const istekler = sunucuKur(ISTASYONLU, {
+    belgeler,
+    kayitEkle: (tur, satirlar) => {
+      if (tur === 'counts') { h.saglam += (satirlar as Satir[]).reduce((t, s) => t + (s.kind === 'good' ? s.delta ?? 0 : 0), 0); h.surum++; }
+      return { eklenen: satirlar.length };
+    },
+  });
+  const asil = globalThis.fetch;
+  const cevap = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+    if (yol === '/arkon/iletiler' && (istek?.method ?? 'GET') === 'GET') return cevap({ son: h.surum, iletiler: h.iletiler.splice(0) });
+    if (yol === '/arkon/refakat-kartlari') { istekler.push({ yontem: 'GET', yol, govde: null }); return h.kartlar === null ? new Response('{"mesaj":"Okunamadı"}', { status: 500 }) : cevap({ kartlar: h.kartlar }); }
+    if (yol === '/stok/teslim-kutusu') return cevap({ gelenler: h.gelenler, gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
+    if (yol === '/stok/teslim-kutusu/kod-coz') return cevap({ tur: 'malzeme', malzeme: { id: 1, kod: null, ad: null, birim: 'adet' }, parti: null, yerler: [], refakat: { id: 4, qr: 'RP:4', etiket: 'UE-DENEME-72-P4', uretimEmriId: 72 }, gelenler: h.gelenler, kartSatirlari: [] });
+    if (yol === '/stok/teslimler/70/teslim-al') { istekler.push({ yontem: 'POST', yol, govde: null }); h.gelenler = []; h.kartlar = [KART]; return cevap({ teslim: TESLIM }); }
+    if (yol === '/uretim-emirleri/terminal-kurallari') {
+      const satir = (anahtar: string) => ({ ayar: { anahtar, tur: 'secim', deger: 'durdur', baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null });
+      return cevap({ ayarlar: [satir('uretim-emirleri.onceki-teslim-gecisi'), satir('uretim-emirleri.terminal-kartsiz-baslatma')], maddeler: [], yazabilir: false });
+    }
+    if (yol === `/arkon/belgeler/results/${ID}` && h.sonucBeklet !== null) await h.sonucBeklet;
+    if (yol === `/arkon/belgeler/results/${ID}/yaz`) { h.sonuc = (JSON.parse(String(istek?.body)) as { govde: Record<string, unknown> }).govde; h.surum++; }
+    return asil(adres, istek);
+  });
+  // Öteki cihaz: sunucunun verisi değişir, bu cihaza bildirimi gelir.
+  const oteki = (ek: { saglam?: number; sonuc?: Record<string, unknown> }) => {
+    h.surum++;
+    if (ek.saglam !== undefined) { h.saglam = ek.saglam; h.iletiler.push({ type: '$log', kind: 'counts', machines: ['IST-1'] }); }
+    if (ek.sonuc) { h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running', ...ek.sonuc }; h.iletiler.push({ type: '$db', store: 'results', id: ID }); }
+  };
+  return { h, istekler, oteki };
+}
+
+const satirlar = (l: Istek[], tur: string) => l.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`).flatMap((i) => (i.govde as { satirlar: Satir[] }).satirlar);
+const yazilanSonuclar = (l: Istek[]) => l.filter((i) => i.yol === `/arkon/belgeler/results/${ID}/yaz`);
+const sayi = () => document.querySelector('.tc-sp-sayi')?.textContent;
+const durum = () => within(screen.getByRole('group', { name: 'İş durumu' }));
+const bekle = (ms: number) => act(() => new Promise<void>((r) => { setTimeout(r, ms); }));
+const ARA = { timeout: 10000 };
+const arti = () => fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
+
+async function ac(istekler: Istek[]): Promise<void> {
+  arkonAc('/uretim-terminali');
+  expect(await screen.findByRole('heading', { name: /UE-DENEME-72/ }, ARA)).toBeTruthy();
+  await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/refakat-kartlari')).toBe(true); }, ARA);
+  await bekle(300);
+}
+
+describe('4721 aynı istasyonda iki cihaz', () => {
+  it('öteki cihaz başlatıp sayınca ekran durumu ve sayıyı alır; bu cihaz kayıt ve sonuç yazmaz', async () => {
+    const { istekler, oteki } = kur();
+    await ac(istekler);
+    expect(durum().getByRole('button', { name: /Başlat/ })).toBeTruthy();
+    oteki({ saglam: 1, sonuc: { state: 'running', good: 1 } });
+    await waitFor(() => { expect(sayi()).toBe('1'); }, ARA);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+    await bekle(2000);
+    expect(satirlar(istekler, 'events')).toEqual([]);
+    expect(satirlar(istekler, 'counts')).toEqual([]);
+    expect(yazilanSonuclar(istekler)).toEqual([]);
+  }, 40000);
+
+  it('iki cihaz birlikte sayınca ekran sunucudaki toplamı gösterir; sonraki sayım bir adettir, Geri al yalnız onu düşer', async () => {
+    const { h, istekler, oteki } = kur();
+    await ac(istekler);
+    oteki({ sonuc: { state: 'running' } });
+    await waitFor(() => { expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy(); }, ARA);
+    arti();
+    await waitFor(() => { expect(satirlar(istekler, 'counts')).toHaveLength(1); }, ARA);
+    // Öteki cihaz aynı anda iki adet saydı; sonuç belgesi kendi sayısını taşır, toplam sunucudadır.
+    oteki({ saglam: h.saglam + 2, sonuc: { state: 'running', good: 2 } });
+    await waitFor(() => { expect(sayi()).toBe('3'); }, ARA);
+    arti();
+    await waitFor(() => { expect(sayi()).toBe('4'); });
+    oteki({ saglam: h.saglam + 1 });
+    await waitFor(() => { expect(sayi()).toBe('5'); }, ARA);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Geri al' })[0]!);
+    await waitFor(() => { expect(sayi()).toBe('4'); });
+    await waitFor(() => { expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1, 1, -1]); }, ARA);
+    expect(h.saglam).toBe(4);
+  }, 40000);
+
+  it('okuma sürerken bu cihazda sayılan parça ekrandan silinmez', async () => {
+    const { h, istekler, oteki } = kur();
+    await ac(istekler);
+    oteki({ saglam: 1, sonuc: { state: 'running', good: 1 } });
+    await waitFor(() => { expect(sayi()).toBe('1'); }, ARA);
+    let birak = () => undefined as void;
+    h.sonucBeklet = new Promise<void>((r) => { birak = r; });
+    const once = istekler.length;
+    oteki({ saglam: 2, sonuc: { state: 'running', good: 2 } });
+    await waitFor(() => { expect(istekler.slice(once).some((i) => i.yol === `/arkon/belgeler/pkgs/${ID}`)).toBe(true); }, ARA);
+    arti();
+    await waitFor(() => { expect(sayi()).toBe('2'); });
+    h.sonucBeklet = null;
+    birak();
+    await bekle(300);
+    expect(sayi()).toBe('2');
+    await waitFor(() => { expect(sayi()).toBe('3'); }, ARA);
+    expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1]);
+  }, 40000);
+});
+
+describe('4721 teslim alınan malzeme', () => {
+  const PENCERE = 'Malzeme kartını okut';
+  const baslat = async () => {
+    await waitFor(() => { expect((durum().getByRole('button', { name: /Başlat/ }) as HTMLButtonElement).disabled).toBe(false); }, ARA);
+    fireEvent.click(durum().getByRole('button', { name: /Başlat/ }));
+  };
+
+  it('liste okunduktan sonra (başka cihazda da) alınan malzemeyle iş sorulmadan başlar', async () => {
+    const { h, istekler } = kur();
+    await ac(istekler);
+    h.kartlar = [KART];
+    await baslat();
+    await waitFor(() => { expect(satirlar(istekler, 'events')[0]).toMatchObject({ state: 'running', refakatPartisiId: 4 }); }, ARA);
+    expect(screen.queryByRole('dialog', { name: PENCERE })).toBeNull();
+  }, 40000);
+
+  it.each([['malzeme gerçekten yoksa', []], ['kart listesi okunamazsa', null]])('%s pencere yine açılır, iş başlamaz', async (_ad, liste) => {
+    const { h, istekler } = kur();
+    await ac(istekler);
+    h.kartlar = liste;
+    await baslat();
+    expect(await screen.findByRole('dialog', { name: PENCERE }, ARA)).toBeTruthy();
+    expect(satirlar(istekler, 'events')).toEqual([]);
+  }, 40000);
+
+  it('teslim alınınca kart listesi dakikası beklenmeden yeniden okunur', async () => {
+    const { h, istekler } = kur();
+    h.gelenler = [TESLIM];
+    await ac(istekler);
+    await bekle(1200);
+    for (const c of ['R', 'P', ':', '4', 'Enter']) fireEvent.keyDown(document.body, { key: c });
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/stok/teslimler/70/teslim-al')).toBe(true); }, ARA);
+    const alindi = istekler.findIndex((i) => i.yol === '/stok/teslimler/70/teslim-al');
+    await waitFor(() => { expect(istekler.slice(alindi).filter((i) => i.yol === '/arkon/refakat-kartlari')).toHaveLength(1); }, ARA);
+  }, 40000);
+});

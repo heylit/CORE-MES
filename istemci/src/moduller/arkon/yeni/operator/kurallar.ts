@@ -48,7 +48,7 @@ export type SekmeKarari = 'baslangic' | 'sifirla' | 'koru';
 export const sekmeKarari = (onceki: { bos: boolean } | null): SekmeKarari => (onceki === null ? 'baslangic' : onceki.bos ? 'koru' : 'sifirla');
 
 export const geriAlmaAni = (r: Result): number | null => (typeof r['geriAlma'] === 'number' ? r['geriAlma'] : null);
-const sonucAlanlari = (r: Result) => ({
+export const sonucAlanlari = (r: Result) => ({
   state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
   acks: r.acks || {}, toolsAt: r.toolsAt || {}, sr: r.sr || {}, kart: (r['kart'] as number | null | undefined) ?? null,
   geriAlma: geriAlmaAni(r),
