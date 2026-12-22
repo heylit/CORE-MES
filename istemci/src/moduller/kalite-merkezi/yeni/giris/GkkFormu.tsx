@@ -9,7 +9,7 @@ import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { YOK, zamanKisa } from '../bicim.ts';
-import { siradakiNo, yeniKimlik } from '../veri.ts';
+import { yeniKimlik } from '../veri.ts';
 import { GIRIS_ANAHTARI } from '../bugun/GirisKarari.tsx';
 import type { Sablon } from '../tipler.ts';
 import { LotEtiketiDugmesi } from './LotEtiketiDugmesi.tsx';
@@ -50,7 +50,6 @@ const bindenMetin = (b: number): string => String(b / 1000);
 
 interface Ozellikler {
   id: number;
-  ncrler: readonly { no?: unknown }[];
   // Formlar'daki şablon kayıtları (tpl); GKK şablonu bunlardan ve standart dört şablondan seçilir.
   sablonlar: readonly Sablon[];
   kapat: () => void;
@@ -76,7 +75,7 @@ function AcilirFormBolumu({ no, baslik, aciklama, ilkAcik, children }: { no: num
 // varsayılanı, kayıttan önce başkası seçilebilir); kayıt şablonun o anki halini saklar. Sonuç (Kabul,
 // Kısmi kabul, Şartlı kabul, Ret) miktar ve hatalının kararı olarak tek istekte yazılır; karar sonraya bırakılırsa hatalı Karar
 // bekleyen'e düşer. Numara kayıtta verilir. Kapanan kayıt aynı formda salt okunur açılır. Başkası önce yazdıysa (409) form yenilenir.
-export function GkkFormu({ id, ncrler, sablonlar, kapat }: Ozellikler) {
+export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const anahtar = girisKaydiAnahtari(id);
@@ -132,7 +131,7 @@ export function GkkFormu({ id, ncrler, sablonlar, kapat }: Ozellikler) {
   const kararVer = useMutation({
     mutationFn: (g: KmGirisKararGovdesi) => gonder(`/kalite-merkezi/giris/${String(id)}/karar`, g),
     onSuccess: (c, g) => {
-      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${kararSonucu(g.karar, c.kayit.siparisNo)}, ${g.ncrNo} açıldı`);
+      bildir('tamam', `${c.kayit.gkkNo ?? c.kayit.malKabulNo}: ${miktarMetni(c.kayit.hataliMiktar)} hatalı ${kararSonucu(g.karar, c.kayit.siparisNo)}, ${c.kayit.ncrNo ?? 'NCR'} açıldı`);
       cevapla(c);
     },
     onError: (h) => { hata(h, 'Karar verilemedi.'); },
@@ -231,7 +230,7 @@ export function GkkFormu({ id, ncrler, sablonlar, kapat }: Ozellikler) {
   const gkkGonder = () => {
     if (sonuc === null) return;
     const kararGovdesi: KmGirisKararGovdesi | null = kararli
-      ? { karar: sonuc === 'sartli' ? 'sartli_kabul' : 'red', ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), ncrNo: siradakiNo(ncrler, 'NCR') }
+      ? { karar: sonuc === 'sartli' ? 'sartli_kabul' : 'red', ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr') }
       : null;
     gkk.mutate({ kabul: bindenMetin(kabulB), hatali: bindenMetin(hataliB), not: gkkNotu.trim() || null, kontrol: sablon ? kontrolGovdesi(sablon) : null, karar: kararGovdesi });
   };
@@ -239,7 +238,7 @@ export function GkkFormu({ id, ncrler, sablonlar, kapat }: Ozellikler) {
     if (karar === '') { kararEksikYaz(true); return; }
     const n = gerekce.trim() || null;
     if (karar === 'sartli_kabul' && n === null) { bildir('hata', 'Şartlı kabulde şart yazılır.'); return; }
-    kararVer.mutate({ karar, ciddiyet, not: n, ncrKimlik: yeniKimlik('ncr'), ncrNo: siradakiNo(ncrler, 'NCR') });
+    kararVer.mutate({ karar, ciddiyet, not: n, ncrKimlik: yeniKimlik('ncr') });
   };
   const ozet = sonuc === null ? '' : sonuc === 'kabul'
     ? `${lotMiktari} ${birim} kabul`

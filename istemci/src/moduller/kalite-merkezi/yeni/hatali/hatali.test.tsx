@@ -55,9 +55,9 @@ function ac(k: TestKullanicisi = MUHENDIS, o: Secenek = {}) {
       formlar.set(Number(m[1]), yeni);
       return json(200, yeni);
     }
-    const yeni = { ...f, ncrNo: String(govde.ncrNo), kayit: { ...f.kayit, karar: govde.karar as KmHataliSatiri['karar'], ncrKimlik: String(govde.ncrKimlik), kararZamani: '2026-03-04T07:00:00.000Z', kararKisi: { id: 1, ad: 'Deneme Kişi' } } };
+    const yeni = { ...f, ncrNo: 'NCR-2026-0007', kayit: { ...f.kayit, karar: govde.karar as KmHataliSatiri['karar'], ncrKimlik: String(govde.ncrKimlik), kararZamani: '2026-03-04T07:00:00.000Z', kararKisi: { id: 1, ad: 'Deneme Kişi' } } };
     formlar.set(Number(m[1]), yeni);
-    return json(200, { kayit: yeni.kayit, uyari: null });
+    return json(200, { kayit: yeni.kayit, uyari: null, ncrNo: yeni.ncrNo });
   });
   return { ...s, ...ekler };
 }
@@ -164,7 +164,7 @@ describe('Hatalı parça inceleme formu', () => {
     expect((screen.getByRole('button', { name: 'Kararı yaz' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('karar NCR sıradaki numarayla, tekrar korumalı ve kaydedilmemiş incelemeyle gider; form salt okunur açılır', async () => {
+  it('karar NCR numarasını sunucudan alır, tekrar korumalı ve kaydedilmemiş incelemeyle gider; form salt okunur açılır', async () => {
     const s = ac(MUHENDIS, { kayitlar: { ncr: [{ no: 'NCR-2026-0004' }] } });
     await formuAc();
     sec('Kök neden', 'takim');
@@ -174,12 +174,15 @@ describe('Hatalı parça inceleme formu', () => {
     sec('Gerekçe', 'Kurtarılamaz');
     await kararYaz();
     await waitFor(() => { expect(yazma(s, '/hatali/5/karar')).toBeTruthy(); });
-    expect(yazma(s, '/hatali/5/karar')).toMatchObject({ karar: 'hurda', ciddiyet: 'Majör', not: 'Kurtarılamaz', ncrNo: 'NCR-2026-0005', inceleme: { beklenenSira: 0, kokNeden: 'takim', bulgu: null, olcumler: [] } });
+    expect(yazma(s, '/hatali/5/karar')).toMatchObject({ karar: 'hurda', ciddiyet: 'Majör', not: 'Kurtarılamaz', inceleme: { beklenenSira: 0, kokNeden: 'takim', bulgu: null, olcumler: [] } });
     expect(String(yazma(s, '/hatali/5/karar')?.ncrKimlik)).toMatch(/^ncr-/);
+    // Ekrandaki liste 0004'te kalmış olabilir; numara yalnız sunucudan gelir ve bildirimde o yazar.
+    expect(yazma(s, '/hatali/5/karar')).not.toHaveProperty('ncrNo');
+    expect(await screen.findByText(/NCR-2026-0007 açıldı/)).toBeTruthy();
     const cagri = s.fetch.mock.calls.find(([x]) => String(x).endsWith('/hatali/5/karar'));
     expect(new Headers((cagri?.[1] as RequestInit | undefined)?.headers).get('istek-kimligi')).toMatch(/^[0-9a-f-]{36}$/);
     await waitFor(() => { expect(screen.queryByRole('button', { name: 'Kararı yaz' })).toBeNull(); });
-    expect(screen.getByRole('button', { name: 'NCR-2026-0005' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'NCR-2026-0007' })).toBeTruthy();
     expect(screen.queryByLabelText('Bulgu')).toBeNull();
   });
 

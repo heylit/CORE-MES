@@ -39,10 +39,10 @@ function ac(k: TestKullanicisi, gorunum: string, kayitlar: Kayit[], ek: TestKayi
     if (yol === '/kalite-merkezi/giris/11/gkk') {
       s.yazmalar.push({ yol, govde: JSON.parse(String(istek?.body)) });
       if (secenek.cakisma) { tek.set(11, { ...GKK, durum: 'kapandi', kabulMiktar: '10.000', hataliMiktar: '0.000' }); return json(409, { mesaj: 'Bu lotun giriş kontrolü verilmiş.' }); }
-      const g = JSON.parse(String(istek?.body)) as { kabul: string; hatali: string; karar: { karar: Kayit['karar']; ncrNo: string } | null };
+      const g = JSON.parse(String(istek?.body)) as { kabul: string; hatali: string; karar: { karar: Kayit['karar'] } | null };
       const yeni: Kayit = {
         ...(secenek.tek ?? GKK), gkkNo: 'GKK-2026-0002', durum: g.karar ? 'kapandi' : Number(g.hatali) > 0 ? 'karar_bekliyor' : 'kapandi', kabulMiktar: g.kabul, hataliMiktar: g.hatali,
-        gkkKisiAd: 'Deneme Kişi', gkkZaman: '2026-10-30T09:30:00.000Z', karar: g.karar?.karar ?? null, ncrNo: g.karar?.ncrNo ?? null,
+        gkkKisiAd: 'Deneme Kişi', gkkZaman: '2026-10-30T09:30:00.000Z', karar: g.karar?.karar ?? null, ncrNo: g.karar ? 'NCR-X' : null,
       };
       tek.set(11, yeni);
       return json(200, { kayit: yeni, ayrinti });
@@ -359,7 +359,8 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kararı yaz' }));
     await waitFor(() => { expect(s.yazmalar.some((y) => y.yol === '/kalite-merkezi/giris/12/karar')).toBe(true); });
     expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/12/karar')?.govde)
-      .toMatchObject({ karar: 'red', ciddiyet: 'Majör', not: 'Ölçü dışı', ncrNo: `NCR-${String(new Date().getFullYear())}-0005` });
+      .toMatchObject({ karar: 'red', ciddiyet: 'Majör', not: 'Ölçü dışı' });
+    expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/giris/12/karar')?.govde).not.toHaveProperty('ncrNo');
     expect(await screen.findByRole('heading', { name: 'Kalite kararı' })).toBeTruthy();
   });
 
