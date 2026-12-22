@@ -124,3 +124,63 @@ test('4704: çalışan adımın durumu ve süresi büyük yazıda da adım kutus
   await expect(kutu.getByText(/Çalışıyor/)).toBeVisible();
   expect(await kutu.evaluate((k) => { const sag = k.getBoundingClientRect().right; return [...k.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > sag).map((e) => e.textContent); })).toEqual([]);
 });
+
+// Etiket basmaya giden düğmeler: Etiket Merkezi önde açılır, Okut ve üstündeki refakat kartı penceresi arkada kalmaz.
+test.describe('Okut penceresinden Etiket Merkezi', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  const merkezOnde = async (page: Page) => {
+    await expect(page).toHaveURL(/\/etiket-merkezi/);
+    // Etiket Merkezi seçilen kaydı kendi "Bas" penceresinde açar; açık tek pencere odur ve ekranın ortasında o durur.
+    const bas = page.getByRole('dialog', { name: /^Bas · 1 kayıt/ });
+    await expect(bas).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    expect(await bas.evaluate((e) => e.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)))).toBe(true);
+  };
+
+  test('4704: refakat kartı penceresinden basmaya gidince iki pencere de kapanır', async ({ page, ac }) => {
+    await page.route('**/api/stok/refakat-partileri/912/kart', (r) => r.fulfill({ json: { refakat: KART, kart: {
+      emirId: 4704, qr: 'UE:4704', emirNo: KART.emirNo, urun: { kod: 'ORN-PRC-0025', ad: 'ORN Flanş gövdesi' }, revizyon: 'A', adet: 60, teslim: null, parti: { ustEmirNo: null, bolunmeSira: null }, adimlar: [],
+    } } }));
+    await page.route('**/api/stok/refakat-partileri/912/iz', (r) => r.fulfill({ json: { refakat: KART, ustler: [], altlar: [], birlesenler: [], ayniLot: [], ciktilar: [], sevkler: [] } }));
+    await ac('/');
+    const { kart } = await kartiOkut(page, cevap(TEK));
+    await kart.getByText('Kart, lot ve diğer işlemler').click();
+    await kart.getByRole('button', { name: 'Refakat kartı', exact: true }).click();
+    await page.getByRole('dialog', { name: /^Refakat kartı/ }).getByRole('button', { name: /Etiket Merkezi/ }).click();
+    await merkezOnde(page);
+  });
+
+  test('4704: açılış sayımında kaydedilen paleti basmaya gidince Okut penceresi kapanır', async ({ page, ac }) => {
+    const oturum = { id: 943470, yer: 'Raf ORNA', durum: 'acik' };
+    const cevapla = (yol: string, json: unknown) => page.route((u) => u.pathname === `/api/stok/${yol}`, (r) => r.fulfill({ json }));
+    await cevapla('acilis-yerleri', { yerler: [{ tur: 'raf', id: 4, haritaRafi: true, kod: 'ORNA', ad: null, depoId: 1, depoKod: 'ORN-D', gozSayisi: 1, acikSayimId: null }] });
+    await cevapla('acilis-sayimlari', { oturum, satirlar: [], baskiKipi: 'hemen' });
+    await cevapla('acilis-sayimlari/943470', { oturum, satirlar: [], baskiKipi: 'hemen' });
+    await cevapla('acilis-sayimlari/943470/konumlar', { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORNA1', ad: null, satirSayisi: 0 }] });
+    await cevapla('acilis-sayimlari/943470/satirlar', { oturum, satir: { id: 11, konumId: 5, konumKod: 'ORNA1', lotNo: 'LT-000011', paletNo: 1, durum: 'yazildi', basildi: false } });
+    await cevapla('acilis-kartlari', { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] });
+    await page.route((u) => u.pathname === '/api/stok/kod-coz', (r) => {
+      const kod = new URL(r.request().url()).searchParams.get('kod');
+      return r.fulfill({ json: kod === 'ORNA1' ? { tur: 'konum', konum: { id: 5, kod }, bakiyeler: [] }
+        : kod === 'ORN-0001' ? { tur: 'malzeme', ozet: { id: 7, kod, ad: 'ORN mil', birim: 'kg' }, toplam: '0', bakiyeler: [], kesit: null } : { tur: 'bilinmiyor', kod: kod ?? '' } });
+    });
+    await ac('/');
+    await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+    const panel = page.getByRole('dialog', { name: 'Okut' });
+    await panel.getByRole('button', { name: /^Mod: / }).click();
+    await panel.getByRole('radio', { name: /^Açılış say/ }).click();
+    const okut = async (kod: string, sonra: RegExp) => {
+      const alan = panel.getByRole('textbox', { name: /Kod/ }).first();
+      await alan.fill(kod);
+      await alan.press('Enter');
+      await expect(panel.getByText(sonra).first()).toBeVisible();
+    };
+    await okut('ORNA', /sayımı başladı/);
+    await okut('ORNA1', /Malzemeyi okutun/);
+    await okut('ORN-0001', /ORN mil/);
+    await panel.getByLabel('Miktar (kg)').fill('5');
+    await panel.getByRole('button', { name: 'Kaydet ve bas' }).click();
+    await panel.getByRole('button', { name: "Etiket Merkezi'nde bas" }).click();
+    await merkezOnde(page);
+  });
+});

@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useInRouterContext, useNavigate } from 'react-router-dom';
+import { useInRouterContext } from 'react-router-dom';
 import type { AcilanKart, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { useIslem } from './ortak.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 
 // 4404 (kart a ve 15:18Z notu): "Etiket bas ve teslim et" teslimi açar ve açılan teslimin malzeme etiketini bu cihazın varsayılan
 // yazıcısına basar (4348 A3 kalıbı: baskı Etiket Merkezi'nin ucundan geçer, yetki ve defter orada). Teslim parti parti bölündüyse her
@@ -27,7 +28,7 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
   // 4706: üretim lotunun ilk çıkışında kâğıt lotun malzeme kartıdır; teslim etiketi ayrıca basılmaz.
   const kartBasimi = useDogrudanBasim('malzeme-karti', { sessiz: true });
   const { bildir } = useBildirim();
-  const git = useInRouterContext() ? useNavigate() : null;
+  const git = useInRouterContext() ? usePaneldenGit() : null;
   const merkez = useIslem('sayfa.etiket-merkezi');
   return (teslimler, { on = '', son = '', hata = false } = {}) => {
     const metin = (govde: string) => [on, govde, son].filter((m) => m !== '').join(' ');
@@ -66,7 +67,7 @@ export function useTeslimEtiketi(): (teslimler: readonly Teslim[], ileti?: Tesli
     const ne = kartBasilacak.length === 0 ? null : `malzeme kartı (${tekil(kartBasilacak.map((k) => k.lotNo))}) Basılacaklar'da`;
     bildir(hata ? 'hata' : 'uyari', metin(`${ad} · ${nolar}; ${ne ?? (bekler ? BEKLIYOR : 'etiket basılamadı')} (${eksikNedeni(basim.eksik)}).`),
       bekler && merkez && git !== null
-        ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(basilacaklarAdresi(basilacak.map((t) => t.id), kartBasilacak.map((k) => k.id))); } } }
+        ? { eylem: { etiket: 'Etiketlere git', yap: () => git(basilacaklarAdresi(basilacak.map((t) => t.id), kartBasilacak.map((k) => k.id))) } }
         : undefined);
   };
 }
@@ -83,7 +84,7 @@ export const malzemeKartiAdresi = (idler: readonly number[]): string => `/etiket
 export function useMalzemeKartiBasimi(): (kartlar: readonly AcilanKart[] | undefined, on: string) => void {
   const basim = useDogrudanBasim('malzeme-karti', { sessiz: true });
   const { bildir } = useBildirim();
-  const git = useInRouterContext() ? useNavigate() : null;
+  const git = useInRouterContext() ? usePaneldenGit() : null;
   const merkez = useIslem('sayfa.etiket-merkezi');
   return (kartlar, on) => {
     const lotlar = (kartlar ?? []).filter((k) => k.uretimLotu === true);
@@ -95,7 +96,7 @@ export function useMalzemeKartiBasimi(): (kartlar: readonly AcilanKart[] | undef
       return;
     }
     bildir('uyari', `${on} Malzeme kartı (${nolar}) Basılacaklar'da (${eksikNedeni(basim.eksik)}).`,
-      merkez && git !== null ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(malzemeKartiAdresi(lotlar.map((k) => k.id))); } } } : undefined);
+      merkez && git !== null ? { eylem: { etiket: 'Etiketlere git', yap: () => git(malzemeKartiAdresi(lotlar.map((k) => k.id))) } } : undefined);
   };
 }
 

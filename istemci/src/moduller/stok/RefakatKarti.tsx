@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import type {
   RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
@@ -11,6 +10,7 @@ import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './stok.css';
 
@@ -129,7 +129,7 @@ export function KartIslemleri({ id, sec, kapaliEmir }: { id: number; sec: (id: n
   const iptal = useStokKomutu((g: { surum: number }) => api.post<RefakatPartisiCevabi>(`/stok/refakat-partileri/${id}/iptal-et`, g), 'Refakat kartı iptal edildi.');
   const merkez = useIslem('sayfa.etiket-merkezi');
   const depocu = useIslem('stok.transfer');
-  const yonlendir = useNavigate();
+  const git = usePaneldenGit();
   if (kapaliEmir === undefined && q.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (kapaliEmir === undefined && q.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(q.error)} yenile={() => void q.refetch()} />;
   const r = kapaliEmir?.refakat ?? q.data!.refakat;
@@ -140,7 +140,7 @@ export function KartIslemleri({ id, sec, kapaliEmir }: { id: number; sec: (id: n
     <div className="tc-refakat-islemler">
       <div className="tc-refakat-dugmeler">
         {merkez && acik && r.partiId !== null && (
-          <Dugme tur="birincil" simge="printer" disabled={kapaliEmir !== undefined} {...(kapaliEmir === undefined ? {} : { 'aria-describedby': `kapali-emir-${String(id)}` })} onClick={() => { void yonlendir(`/etiket-merkezi?tur=refakat-partisi&id=${String(id)}`); }}>Etiket Merkezi&apos;nde bas</Dugme>
+          <Dugme tur="birincil" simge="printer" disabled={kapaliEmir !== undefined} {...(kapaliEmir === undefined ? {} : { 'aria-describedby': `kapali-emir-${String(id)}` })} onClick={() => git(`/etiket-merkezi?tur=refakat-partisi&id=${String(id)}`)}>Etiket Merkezi&apos;nde bas</Dugme>
         )}
         {kapaliEmir !== undefined && <KapaliEmirNedeni id={id} durum={kapaliEmir.durum} />}
         {depocu && acik && kapaliEmir === undefined && r.partiId === null && <Dugme simge="tag" aria-expanded={form === 'lot'} onClick={() => ac('lot')}>Lota bağla</Dugme>}
@@ -169,12 +169,12 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
   const r = kapali?.refakat ?? q.data?.refakat;
   const merkez = useIslem('sayfa.etiket-merkezi');
   const depocu = useIslem('stok.transfer');
-  const yonlendir = useNavigate();
+  const git = usePaneldenGit();
   return (
     <Pencere acik kapat={kapat} baslik={r ? `Refakat kartı ${r.etiket}` : 'Refakat kartı'} tur="yan"
       alt={<>
         {merkez && r?.durum === 'acik' && r.partiId !== null && (
-          <Dugme tur="birincil" simge="printer" disabled={kapali !== undefined} {...(kapali === undefined ? {} : { 'aria-describedby': `kapali-emir-${String(id)}` })} onClick={() => { void yonlendir(`/etiket-merkezi?tur=refakat-partisi&id=${String(id)}`); }}>Etiket Merkezi&apos;nde bas</Dugme>
+          <Dugme tur="birincil" simge="printer" disabled={kapali !== undefined} {...(kapali === undefined ? {} : { 'aria-describedby': `kapali-emir-${String(id)}` })} onClick={() => git(`/etiket-merkezi?tur=refakat-partisi&id=${String(id)}`)}>Etiket Merkezi&apos;nde bas</Dugme>
         )}
         {r && r.durum === 'acik' && Number(r.verilen) === 0 && (
           <KapaliEmirIptali kapali={kapali} pending={iptal.komut.isPending} iptal={() => iptal.komut.mutate({ surum: r.surum })} />

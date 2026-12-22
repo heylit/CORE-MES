@@ -1,13 +1,17 @@
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { json, sec, secimDegeri, secimDugmesiBekle, secimMetinleri, sunucuKur } from './test-ortak.tsx';
 import { CikanSepet, IstasyonSepetleri } from './disari.ts';
-import { basilanTeslimleriSifirla } from './teslim-etiketi.tsx';
+import { useIslem } from './ortak.tsx';
+import { OkutPenceresiniKapat } from './panelden-git.ts';
+import { basilanTeslimleriSifirla, useMalzemeKartiBasimi } from './teslim-etiketi.tsx';
 
 // 4404 (kart a, 15:18Z): "Etiket bas ve teslim et" teslimi açar ve teslimin malzeme etiketini bu cihazın varsayılan yazıcısına bir kez
 // basar; yazıcı ya da izin yoksa teslim yine açılır, etiket Basılacaklar'da bekler. Adet bölünebilir, teslim yeri değiştirilebilir.
@@ -34,7 +38,7 @@ const KUTU: TeslimKutusuCevabi = {
 };
 const yazicisiVar = () => cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Freze yazıcısı', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' });
 
-function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { teslim: TESLIM })) {
+function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { teslim: TESLIM }), sar: (icerik: ReactElement) => ReactElement = (i) => i) {
   const istekler = sunucuKur(kullanici, {
     'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, SEPET),
     'GET /stok/teslim-kutusu': () => json(200, KUTU),
@@ -43,9 +47,10 @@ function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { tesl
     [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
   });
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><CikanSepet istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici>{sar(<CikanSepet istasyonId={2} uretimEmriId={30} />)}</BildirimSaglayici></QueryClientProvider>);
   return istekler;
 }
+const MERKEZLI: Kullanici = { ...OPERATOR, islemler: [...OPERATOR.islemler, 'sayfa.etiket-merkezi'] };
 // Teslim yeri seçenekleri oturum okunduktan sonra gelir (stok.istek); basma izni de oturumdan okunur.
 const dugme = async () => {
   await secimDugmesiBekle('Teslim yeri');
@@ -55,6 +60,43 @@ const dugme = async () => {
 const basimlar = (istekler: ReturnType<typeof ac>) => istekler.filter((i) => `${i.yontem} ${i.yol}` === BAS);
 
 describe('4404 Etiket bas ve teslim et', () => {
+  it('yazıcısız cihazda bildirimdeki "Etiketlere git" Etiket Merkezi\'ni açar ve içinde durduğu Okut penceresini kapatır', async () => {
+    const kapat = vi.fn();
+    ac(MERKEZLI, undefined, (icerik) => (
+      <OkutPenceresiniKapat.Provider value={kapat}><MemoryRouter><Routes>
+        <Route path="/" element={icerik} /><Route path="/etiket-merkezi" element={<p>Etiket Merkezi açıldı</p>} />
+      </Routes></MemoryRouter></OkutPenceresiniKapat.Provider>
+    ));
+    fireEvent.click(await dugme());
+    const git = await screen.findByRole('button', { name: 'Etiketlere git' });
+    expect(kapat).not.toHaveBeenCalled();
+    fireEvent.click(git);
+    expect(await screen.findByText('Etiket Merkezi açıldı')).toBeTruthy();
+    expect(kapat).toHaveBeenCalledTimes(1);
+  });
+
+  it('hazırlık bitince basılacak malzeme kartının "Etiketlere git" düğmesi de Okut penceresini kapatır', async () => {
+    const kapat = vi.fn();
+    sunucuKur(MERKEZLI, {});
+    const Bitir = () => {
+      const bas = useMalzemeKartiBasimi();
+      // İzin oturumdan okunur; okunana kadar bildirimde düğme çıkmaz.
+      if (!useIslem('sayfa.etiket-merkezi')) return null;
+      return <button type="button" onClick={() => bas([{ id: 80, etiket: 'UL-2600001', uretimLotu: true }] as Parameters<typeof bas>[0], 'Hazırlık bitti.')}>bitir</button>;
+    };
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici>
+        <OkutPenceresiniKapat.Provider value={kapat}><MemoryRouter><Routes>
+          <Route path="/" element={<Bitir />} /><Route path="/etiket-merkezi" element={<p>Etiket Merkezi açıldı</p>} />
+        </Routes></MemoryRouter></OkutPenceresiniKapat.Provider>
+      </BildirimSaglayici></QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'bitir' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Etiketlere git' }));
+    expect(await screen.findByText('Etiket Merkezi açıldı')).toBeTruthy();
+    expect(kapat).toHaveBeenCalledTimes(1);
+  });
+
   it('tek dokunuş teslimi açar ve teslimin etiketini bu cihazın yazıcısına bir kez basar; bildirim kısa', async () => {
     yazicisiVar();
     const istekler = ac(BASAN);
