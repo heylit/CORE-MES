@@ -77,6 +77,7 @@ export {
   FirmaLogoCariEylemleri, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaLogoCariEylemOzellikleri, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
 } from './firma-logo-yuvasi.tsx';
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
+export { OneriliGirdi } from './OneriliGirdi.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';
 export { LOGO_DURUM_ADI, LOGO_DURUM_TONU, LogoRozeti, LogoRozetHucresi, useLogoRozetleri, type LogoRozetBilgisi } from './LogoRozeti.tsx';
 export { AyrintiliRozet, type AyrintiliRozetOzellikleri } from './AyrintiliRozet.tsx';

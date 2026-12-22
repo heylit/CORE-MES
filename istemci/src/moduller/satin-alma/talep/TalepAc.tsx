@@ -6,6 +6,7 @@ import {
   CokSatir, Dugme, FormEylemleri, FormHucre, FormIzgara, Girdi, KalemTablosu, Rozet, Secim, ZorunluNotu, useAcilirKonum, useBildirim, useMalzemeLogoSecimi, type FormHatasi,
 } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import { OneriliGirdi } from '../../../ortak/arayuz/OneriliGirdi.tsx';
 import { BELIRSIZ_MIKTAR, belirsizMiktarVar, miktarGirdisi } from '../../../ortak/veri/miktar.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { CizimSecici, TalepCizimleri, cizimBagla, type SecilenCizim } from './Cizimler.tsx';
@@ -698,9 +699,9 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
               <Girdi etiket="İstenen tarih" type="date" value={tarih} onChange={(e) => varsayilanTermin(e.target.value)} title="Kalemlere dolar; kalemde değiştirilebilir." />
             </FormHucre>
             <FormHucre genislik={duzenlenen === null ? 'kisa' : 'yarim'}>
-              <Girdi etiket="Kategori" list="sa-talep-kategorileri" value={kategori} maxLength={60} onChange={(e) => kategoriYaz(e.target.value)}
-                placeholder="Seçin ya da yazın" ipucu="Listede yoksa yeni ad yazılabilir." />
-              <datalist id="sa-talep-kategorileri">{(kategoriler.data?.kategoriler ?? []).map((k) => <option key={k} value={k} />)}</datalist>
+              <OneriliGirdi etiket="Kategori" deger={kategori} yaz={kategoriYaz} oneriler={kategoriler.data?.kategoriler ?? []} maxLength={60}
+                placeholder="Seçin ya da yazın" ipucu="Listede yoksa yeni ad yazılabilir."
+                {...(kategoriler.isPending ? { bosMetin: 'Kategoriler okunuyor' } : kategoriler.isError ? { bosMetin: 'Kategoriler okunamadı; ad yazabilirsiniz.' } : {})} />
             </FormHucre>
             {duzenlenen === null && (
               <FormHucre genislik="kisa">

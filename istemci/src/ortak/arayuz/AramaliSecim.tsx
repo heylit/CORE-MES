@@ -15,7 +15,7 @@ export interface AramaliSecenek {
 const EN_COK_SATIR = 150;
 
 // Kodlar ASCII büyük harfle yazılır ("EKIP"); Türkçe küçültme onu "ekıp" yapar ve "ekip" araması bulamaz. Bu yüzden ı ile i eş sayılır.
-const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
+export const kucuk = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 
 // Seçenekleri ekranda hazır olan, yazdıkça süzen seçici: düz açılır liste uzunken kaydırarak aranıyordu. Seçenekler sunucuda
 // aranacaksa `KayitSecici` kullanılır. Görünüm onunla aynıdır. Ok tuşları gezer, Enter seçer, Escape kapatır; seçim değişmezse `sec` çağrılmaz.

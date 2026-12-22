@@ -16,7 +16,7 @@ interface Baglanti {
 }
 
 // Etiket, ipucu ve hata tek yerde bağlanır: ekran okuyucu hatayı alanla birlikte okur.
-function Alan({ etiket, ipucu, hata, zorunlu, children }: AlanOzellikleri & {
+export function Alan({ etiket, ipucu, hata, zorunlu, children }: AlanOzellikleri & {
   zorunlu?: boolean;
   children: (baglanti: Baglanti) => ReactNode;
 }) {

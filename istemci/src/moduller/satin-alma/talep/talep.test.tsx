@@ -176,8 +176,11 @@ describe('Ana sayfadan talep (#375)', () => {
     const cagrilar = sunucuKur();
     sar(<TalepAc />);
     const alan = screen.getByLabelText('Kategori') as HTMLInputElement;
-    const liste = document.getElementById(alan.getAttribute('list')!)!;
-    await waitFor(() => expect([...liste.querySelectorAll('option')].map((o) => o.getAttribute('value'))).toEqual(['Malzeme', 'Hizmet', 'Takımhane']));
+    fireEvent.click(alan);
+    const liste = screen.getByRole('listbox', { name: 'Kategori' });
+    await waitFor(() => expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual(['Malzeme', 'Hizmet', 'Takımhane']));
+    fireEvent.click(within(liste).getByRole('option', { name: 'Takımhane' }));
+    expect(alan.value).toBe('Takımhane');
     fireEvent.change(alan, { target: { value: '  ORN Kalıphane ' } });
     adiylaYaz();
     fireEvent.change(screen.getByLabelText(/Kalem adı/), { target: { value: 'Deneme serbest' } });
