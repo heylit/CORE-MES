@@ -49,7 +49,7 @@ Eksiye düşüm onayı (1387 a, kart #1414): `eksiOnay: true` taşıyan yazma u�
 |---|---|---|---|---|
 | `POST /stok/konumlar` | `stok.konum-yaz` | kod tekil (kısıt); tür `kabul`, `depo_zemini`, `fason` (DEP-58) | DEP-09/13, DEP-58 (fason kutusu) | YOK |
 | `POST /stok/konumlar/:id/duzenle` | `stok.konum-yaz` | sürüm (`surumluGuncelle`) | YOK | YOK |
-| `POST /stok/konumlar/:id/pasif-yap` | `stok.konum-yaz` | sürüm; stoklu konum pasife alınamaz (bileşik yabancı anahtar, DEP-13) | DEP-09/13 | DEP-09/13 (stoklu konum 409) |
+| `POST /stok/konumlar/:id/pasif-yap` | `stok.konum-yaz` | sürüm; stoklu konum pasife alınamaz (bileşik yabancı anahtar, DEP-13); haritaya bağlı, sabit, raf gözü ve istasyon konumu kapanmaz, konuma açık iş varken kapanmaz, son açık karantina yalnız `uyariOnay` ile (STK-4684) | DEP-09/13, `konum-pasif.test.ts` | DEP-09/13 (stoklu konum 409), `konum-pasif.test.ts` |
 | `POST /stok/raflar` | `stok.raf-yaz` | kod biçimi, ölçü, kat aralığı (kısıtlar) | DEP-14/12/13 | yetki (K3): depo 403 |
 | `POST /stok/raflar/:id/duzenle` | `stok.raf-yaz` | sürüm (DEP-29); göz kimliği korunur | DEP-14/12/13 | DEP-29 (eski sürüm 409) |
 | `POST /stok/raflar/:id/pasif-yap` | `stok.raf-yaz` | sürüm; stoklu göz kapatılamaz | DEP-14/12/13 | DEP-14/12/13 (409) |

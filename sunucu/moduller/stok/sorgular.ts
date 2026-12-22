@@ -2,7 +2,7 @@
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
   type DepoSatiri, type KonumSatiri, type RafSatiri, type BakiyeHam, type HareketHam, type PartiHam, type MalKabulHam, depolar, depoKimligi, depoVarMi,
-  konumBul, konumKoduyla, type KonumSuzgeci, KONUM_SIRALAMASI, konumSay, konumlar, konumAc, konumGuncelle, konumPasifYap, konumSayildi, haritaDepolari,
+  konumBul, konumKoduyla, type KonumSuzgeci, KONUM_SIRALAMASI, konumSay, konumlar, konumAc, konumGuncelle, konumPasifYap, konumAcikIsleri, baskaKarantinaVarMi, konumAcikKilitle, konumSayildi, haritaDepolari,
   depoAktifligi, depoAmbari, depoAmbariYaz, ambariDegisecekBakiye, depoAmbarFisiSayisi, haritaDeposuAc, haritaKonumlari, kabulAlaninaBagla, kabulBaginiCoz, zeminKonumlari, kareKonumlari, kareKonumuBul, kareKonumuAc, kareKonumuAktif, kareMerkeziYaz, haritaBagSayilari, haritasizKonumlar, gozStoklari,
   tumKonumKodlari, konumKodTekliginiErtele, haritaKonumuYenidenBagla, rafKodGecisiVarMi, rafKodGecisiYaz, rafKodGecisi, rafKodGecisiDegisenleri, rafKodGecisiBasildi, type RafKodGecisiSatiri, haritaKonumuAc, haritaKonumuGuncelle, haritaKonumuTuru, haritaKonumlariniKapat, type KonumKodu, kodDurumlari, konumVarMi, rafBul,
   type RafSuzgeci, RAF_SIRALAMASI, rafSay, raflar, type RafAlanlari, rafAc, rafGuncelle, rafPasifYap, rafVarMi, gozKodlariniYenile, gozleriYaz,

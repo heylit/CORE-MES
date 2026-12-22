@@ -12,7 +12,7 @@ const bakiye: BakiyeSatiri = {
 };
 const KONUM: KonumAyrintiCevabi = {
   konum: { id: 41, kod: 'A-01-1', tur: 'raf_gozu', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 1, haritaGozId: null, haritaAlanId: null, surum: 3 },
-  raf: null, bakiyeler: [bakiye], haritaYeri: null, zemin: null,
+  raf: null, bakiyeler: [bakiye], haritaYeri: null, zemin: null, pasif: null,
 };
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',

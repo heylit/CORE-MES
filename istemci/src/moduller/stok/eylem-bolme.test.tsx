@@ -50,7 +50,7 @@ const bekle = () => new Promise((r) => setTimeout(r, 50));
 const esleyen = (e: Islem): boolean => e !== 'stok.malzeme-ayari';
 const konumCevabi = {
   konum: { id: 41, kod: 'FSN-02', tur: 'fason', ad: null, depoId: 1, depoKod: 'ANA', rafId: null, bolmeNo: null, katNo: null, sonSayim: null, aktif: true, satirSayisi: 0, haritaGozId: null, haritaAlanId: null, surum: 5 },
-  raf: null, bakiyeler: [], haritaYeri: null, zemin: null,
+  raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif: { engel: null, uyari: null },
 };
 const malzemeCevabi = {
   satir: { malzemeId: 901, ad: 'Deneme sac', stokKodu: 'HM-001', tur: 'hammadde', birim: 'kg', toplam: '3', serbest: '3', statude: '0', rezerve: '0', kritikSeviye: null, durum: 'tanimsiz', konumSayisi: 0, konumlar: [], kategoriAdi: null, kartDurumu: null, varsayilanKonum: null, sonHareket: null },

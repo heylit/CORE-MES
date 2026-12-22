@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { BakiyeSatiri, ElleKonumTuru, HareketlerCevabi, Konum, KonumAyrintiCevabi, KonumDuzenleGovdesi, KonumPasifGovdesi, SayimCevabi, SayimGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Sekmeler, Tablo, useBildirim, type Sekme, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -33,13 +33,14 @@ function TurPenceresi({ konum, kapat }: { konum: Konum & { tur: ElleKonumTuru };
   );
 }
 
-// 139 a: haritaya bağlı olmayan elle konum burada pasife alınır (raf ve gözü Fabrika Haritası'ndan kalkar). Ekrandan geri açılmaz; onay istenir.
-function PasifePencere({ konum, kapat }: { konum: Konum; kapat: () => void }) {
-  const { komut } = useStokKomutu((g: { surum: number }) => api.post(`/stok/konumlar/${konum.id}/pasif-yap`, g), 'Konum pasife alındı.', kapat);
+// 139 a, 4684: hangi konumun kapanacağını, engelini ve uyarısını sunucu söyler (raf ve gözü Fabrika Haritası'ndan kalkar).
+function PasifePencere({ konum, uyari, kapat }: { konum: Konum; uyari: string | null; kapat: () => void }) {
+  const { komut } = useStokKomutu((g: KonumPasifGovdesi) => api.post(`/stok/konumlar/${konum.id}/pasif-yap`, g), 'Konum pasife alındı.', kapat);
   return (
     <OnayPenceresi acik tehlikeli baslik={`${konum.kod} pasife alınsın mı?`} onayMetni="Pasife al" yukleniyor={komut.isPending}
-      onayla={() => komut.mutate({ surum: konum.surum })} vazgec={kapat}>
-      <p>Pasif konuma mal kabul, transfer ve yerleştirme yapılamaz. Bu ekrandan yeniden açılmaz.</p>
+      onayla={() => komut.mutate({ surum: konum.surum, ...(uyari === null ? {} : { uyariOnay: true }) })} vazgec={kapat}>
+      {uyari !== null && <p className="tc-stok-uyari-yazi">{uyari}</p>}
+      <p>Pasif konuma mal kabul, transfer ve yerleştirme yapılamaz. Konum ekrandan yeniden açılamaz.</p>
     </OnayPenceresi>
   );
 }
@@ -101,6 +102,7 @@ export function KonumAyrinti() {
   if (k.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (k.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(k.error)} yenile={() => void k.refetch()} />;
   const { konum, bakiyeler, haritaYeri, zemin } = k.data;
+  const pasif = tanimlar ? k.data.pasif : null;
   const sutunlar: Sutun<BakiyeSatiri>[] = [
     { anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', kes: true, hucre: (b) => <Link to={`/stok/malzemeler/${b.malzemeId}`}>{b.malzemeAd ?? `Kart ${b.malzemeId}`}</Link>, csv: (b) => b.malzemeAd ?? `Kart ${b.malzemeId}` },
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => b.partiEtiketi ?? 'Parti bilinmiyor' },
@@ -120,7 +122,8 @@ export function KonumAyrinti() {
   return (
     <section className="tc-stok">
       <SayfaBasi baslik={konum.kod} alt={`${KONUM_ETIKETI[konum.tur]}${konum.ad ? ` · ${konum.ad}` : ''} · ${konum.depoKod} · son sayım ${zamanMetni(konum.sonSayim)} · ${haritaYeri ? `haritada ${haritaYeri}` : 'haritada yok'}${zemin ? ` · zemin ${zemin}` : ''}`}
-        sag={<>{!konum.aktif && <Rozet ton="pasif">Pasif</Rozet>}{tanimlar && elleTurMu(konum) && <Dugme simge="tool" onClick={() => setTurAc(true)}>Türü değiştir</Dugme>}{tanimlar && konum.aktif && elleTurMu(konum) && <Dugme simge="x" onClick={() => setPasifAc(true)}>Pasife al</Dugme>}<EtiketMerkeziDugmesi tur="konum" simge="scan" idler={[konum.id]}>Etiket</EtiketMerkeziDugmesi><GecmisDugmesi kayitlar={[{ tablo: 'stok_konum', anahtar: { id: konum.id } }]} />{konum.rafId !== null && <Link to={`/stok/raflar/${konum.rafId}`}><Dugme simge="grid">Raf matrisi</Dugme></Link>}{haritaYeri !== null && <Link to="/atolye"><Dugme simge="layers">Haritada gör</Dugme></Link>}</>} />
+        sag={<>{!konum.aktif && <Rozet ton="pasif">Pasif</Rozet>}{tanimlar && elleTurMu(konum) && <Dugme simge="tool" onClick={() => setTurAc(true)}>Türü değiştir</Dugme>}{pasif !== null && <Dugme simge="x" disabled={pasif.engel !== null} aria-describedby={pasif.engel === null ? undefined : 'konum-pasif-engeli'} onClick={() => setPasifAc(true)}>Pasife al</Dugme>}<EtiketMerkeziDugmesi tur="konum" simge="scan" idler={[konum.id]}>Etiket</EtiketMerkeziDugmesi><GecmisDugmesi kayitlar={[{ tablo: 'stok_konum', anahtar: { id: konum.id } }]} />{konum.rafId !== null && <Link to={`/stok/raflar/${konum.rafId}`}><Dugme simge="grid">Raf matrisi</Dugme></Link>}{haritaYeri !== null && <Link to="/atolye"><Dugme simge="layers">Haritada gör</Dugme></Link>}</>} />
+      {pasif !== null && pasif.engel !== null && <p id="konum-pasif-engeli" className="tc-stok-not">Pasife alınamaz: {pasif.engel}</p>}
       <div className="tc-stok-bolum-sar">
       <Sekmeler etiket={`${konum.kod} bölümleri`} secili={bolum} sec={bolumSec} sekmeler={[
         { anahtar: 'malzemeler' as const, baslik: 'Malzemeler', sayi: new Set(bakiyeler.map((b) => b.malzemeId)).size },
@@ -136,7 +139,7 @@ export function KonumAyrinti() {
       </Kart>}
       </div>
       {turAc && elleTurMu(konum) && <TurPenceresi konum={konum} kapat={() => setTurAc(false)} />}
-      {pasifAc && <PasifePencere konum={konum} kapat={() => setPasifAc(false)} />}
+      {pasifAc && pasif !== null && <PasifePencere konum={konum} uyari={pasif.uyari} kapat={() => setPasifAc(false)} />}
       {yerlestir !== null && <RafaYerlestirPenceresi bakiyeId={yerlestir} kapat={() => setYerlestir(null)} />}
     </section>
   );

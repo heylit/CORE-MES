@@ -17,7 +17,7 @@ import {
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
-import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
@@ -359,6 +359,7 @@ export async function sayimYap(db: Db, kisiId: number, g: SayimKomutu, gunluk?: 
           const o = await malzemeOzeti(db, malzemeId);
           if (o && !stoklanirMi(o.tur)) throw dogrulama(`${o.ad ?? o.kod}: hizmet stoklanmaz; hizmetten çıkan malzeme kendi kartıyla girer.`, 'malzemeId');
         }
+        await konumAcikKilitle(db, konumId);
         const id = await sorgular.sayimFarkiEkle(db, { konumId, malzemeId, partiId, sistemMiktar: bindenMetin(binde(sistem)), sayilanMiktar: bindenMetin(binde(s.sayilanMiktar)), sayanKisiId: kisiId });
         if (id === null) throw cakisma('Bu gözde bu malzemenin onay bekleyen sayım farkı var; önce o karara bağlanır.', { malzemeId, partiId });
         onayaGiden += 1;

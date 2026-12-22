@@ -23,7 +23,7 @@ async function malKabulBesle(page: Page, yol: 'adet-hasar' | 'aktarim', ek: Reco
     const p = u.pathname.replace('/api', '');
     if (r.request().method() !== 'GET') return r.continue();
     if (p === '/stok/konumlar') return r.fulfill(cevap({ satirlar: [KUTU], toplam: 1, sayfa: 1, sayfaBoyu: 200 }));
-    if (p === '/stok/konumlar/77') return r.fulfill(cevap({ konum: KUTU, raf: null, bakiyeler: [], haritaYeri: null, zemin: null }));
+    if (p === '/stok/konumlar/77') return r.fulfill(cevap({ konum: KUTU, raf: null, bakiyeler: [], haritaYeri: null, zemin: null, pasif: null }));
     if (p === '/stok/fason-isleri') return r.fulfill(cevap({ isler: [is] }));
     if (p === '/stok/acik-siparis-satirlari') return r.fulfill(cevap(acik));
     if (p === '/stok/malzemeler/903/ozet') return r.fulfill(cevap(ozet(903, 'hizmet', 'Deneme kaplama hizmeti')));
