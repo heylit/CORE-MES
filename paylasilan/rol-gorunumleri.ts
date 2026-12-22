@@ -225,6 +225,10 @@ export interface EtkinGorunum {
 
 export const TAM_GORUNUM: EtkinGorunum = { sayfalar: null, sayfaSirasi: [], kartlar: null, kaynaklar: null };
 
+// Görünüm seçilirken okunan kodlar (4692): ekrandan açılan rolün kendi kodu burada listede yoktur, kopyalandığı yerleşik rolün kodu gelir.
+export const gorunumRolKodlari = (kullanici: { roller?: readonly string[] | undefined; gorunumRolleri?: readonly string[] | undefined }): readonly string[] | undefined =>
+  kullanici.gorunumRolleri ?? kullanici.roller;
+
 // Birden çok rol: listeler birleşir. Rol bilgisi yoksa (eski oturum, akıllı saat belirteci) ya da rollerden biri listesizse tam görünüm.
 export function etkinGorunum(roller: readonly string[] | undefined): EtkinGorunum {
   if (roller === undefined || roller.length === 0) return TAM_GORUNUM;

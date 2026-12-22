@@ -34,6 +34,7 @@ type RaciFaaliyetGirdisi = { surec: RaciSureci; ad: string; aciklama?: string | 
 type RaciKaydetGirdisi = { isMerkeziId?: number | null | undefined; istasyonId?: number | null | undefined; degisiklikler: { faaliyetId: number; rolId: number; harf: 'R' | 'A' | 'C' | 'I' | '-' | null }[] };
 
 const SON_ROL_KISITI = 'kisi_giris_rol_ister';
+const KISI_ROLU_ROL_BAGI = 'kisi_rolu_rol_id_fkey';
 
 // Kullanıcı bulunmasa da aynı maliyette bir doğrulama koşar: cevap süresi kullanıcı adının varlığını ele vermez.
 let sahteOzet: Promise<string> | undefined;
@@ -84,6 +85,7 @@ export async function kullaniciYukle(db: Db, kisiId: number, oturumAcildi: strin
     id: kayit.id, ad: kayit.ad, islemler: vekalet.length === 0 ? kendi : islemleriBirlestir(false, [...kendi, ...vekalet]),
     acilisSayfasi: kayit.acilis_sayfasi,
     roller: kayit.roller,
+    ...(kayit.gorunum_rolleri.join() === kayit.roller.join() ? {} : { gorunumRolleri: kayit.gorunum_rolleri }),
     ...(vekalet.length === 0 ? {} : { vekaletIslemleri: vekalet }),
     ...(kayit.sinirli_bitis === null ? {} : { sinirli: { bitis: kayit.sinirli_bitis, taahhut: kayit.taahhut } }),
   };
@@ -135,7 +137,10 @@ export async function rolleriGetir(db: Db, bayrakGorur: boolean): Promise<RolOze
 
 // Rol başına girişte verilenle aynı işlem kümesi (islemleriBirlestir): bayraklı rol bütün kayıtlı işlemleri, kayıtsız satır hiçbir şeyi vermez.
 export async function rolIslemleriGetir(db: Db, bayrakGorur: boolean): Promise<RolIslemleriCevabi> {
-  const roller = (await rolIslemSatirlari(db)).map((r) => ({ ...rolOzeti(r, bayrakGorur), islemler: islemleriBirlestir(r.yonetici, r.islemler) }));
+  const roller = (await rolIslemSatirlari(db)).map((r) => ({
+    ...rolOzeti(r, bayrakGorur), islemler: islemleriBirlestir(r.yonetici, r.islemler),
+    yerlesik: r.yerlesik, acilisSayfasi: r.acilis_sayfasi, baslangicRolId: r.baslangic_rol_id, surum: r.surum,
+  }));
   return { islemler: [...ISLEMLER], roller };
 }
 
@@ -215,6 +220,16 @@ function reddet(ret: Ret): never {
   throw ret.tur === 'yetki' ? yetkiYok(ret.ileti) : gecersiz(ret.ileti);
 }
 
+// Rol okunduktan sonra başkası onu silmiş olabilir: bağ satırı yabancı anahtara düşer, kişi rolün artık olmadığını okur.
+async function roluBagla(db: Db, kisiId: number, rolId: number): Promise<boolean> {
+  try {
+    return await rolEkle(db, kisiId, rolId);
+  } catch (hata) {
+    if (kisitIhlali(hata)?.iz.kisit === KISI_ROLU_ROL_BAGI) throw bulunamadi(ILETILER.rolBulunamadi);
+    throw hata;
+  }
+}
+
 async function kisiVeRol(db: Db, kisiId: number, rolId: number): Promise<RolSatiri> {
   if (!(await kisiVarMi(db, kisiId))) throw bulunamadi(ILETILER.kisiYok);
   const rol = await rolBul(db, rolId);
@@ -230,7 +245,7 @@ export async function rolAta(db: Db, aktorId: number, kisiId: number, rolId: num
   })
     ?? sinirliRolReddi({ rolBayrakli: rol.yonetici, hedefSinirli: await hedefSinirliMi(db, kisiId) });
   if (ret !== null) reddet(ret);
-  if (!(await rolEkle(db, kisiId, rolId))) throw cakisma(ILETILER.zatenVar);
+  if (!(await roluBagla(db, kisiId, rolId))) throw cakisma(ILETILER.zatenVar);
   return kisiyiGetir(db, kisiId);
 }
 
@@ -549,7 +564,7 @@ export async function hesapAc(
     throw hata;
   }
   // Rol, hesapla aynı transaction'da yazılır: rolsüz giriş hesabı kalıcı olamaz (ertelenmiş kısıt commit'te denetler).
-  await rolEkle(db, kisiId, girdi.rolId);
+  await roluBagla(db, kisiId, girdi.rolId);
   const geciciPin = yol === 'gecici-pin' ? await geciciPinYaz(db, kisiId) : null;
   return { kisi: await kisiyiGetir(db, kisiId, bayrakGorur), geciciPin };
 }
@@ -587,7 +602,7 @@ export async function ikHesabiAc(db: Db, kisiId: number, rolId: number): Promise
     if (kisitIhlali(hata)?.hata.kod === 'CAKISMA') throw cakisma(ILETILER.kullaniciAdiVar);
     throw hata;
   }
-  await rolEkle(db, kisiId, rolId);
+  await roluBagla(db, kisiId, rolId);
   return { kullaniciAdi, pin: await geciciPinYaz(db, kisiId) };
 }
 

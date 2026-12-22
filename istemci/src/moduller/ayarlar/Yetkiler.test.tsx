@@ -11,8 +11,8 @@ import { Yetkiler, grupla } from './Yetkiler.tsx';
 const MATRIS = {
   islemler: ['stok.giris', 'stok.cikis', 'sayfa.stok', 'kisiler.yaz', 'sayfa.personel'],
   roller: [
-    { id: 1, ad: 'Depo', yonetici: null, islemler: ['stok.giris', 'sayfa.stok'] },
-    { id: 2, ad: 'Yönetici', yonetici: true, islemler: ['stok.giris', 'stok.cikis', 'sayfa.stok', 'kisiler.yaz', 'sayfa.personel'] },
+    { id: 1, ad: 'Depo', yonetici: null, islemler: ['stok.giris', 'sayfa.stok'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 2, ad: 'Yönetici', yonetici: true, islemler: ['stok.giris', 'stok.cikis', 'sayfa.stok', 'kisiler.yaz', 'sayfa.personel'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
   ],
 } satisfies RolIslemleriCevabi;
 

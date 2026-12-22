@@ -36,3 +36,5 @@ export { bildirimYazildiMi } from './gonderim.ts';
 export { belgeEpostasiHazirligi, belgeEpostasiKuyrugaAl, belgeGonderimGecmisi, belgeTaslagiKur } from './belge-eposta/gonderim.ts';
 export { belgeSablonuIcerigi } from './belge-eposta/servis.ts';
 export type { BelgeGonderimIstegi } from './belge-eposta/gonderim.ts';
+// Rolü alıcı seçen bildirim kuralı sayısı (4692): ekrandan rol silme sorar. Yetki denetlemez; yalnız sayı döner.
+export { roluSecenKuralSayisi } from './sorgular/kural/sorgular.ts';

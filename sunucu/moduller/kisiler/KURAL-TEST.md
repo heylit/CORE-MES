@@ -92,3 +92,14 @@ Mutasyon (DOĞRULANDI, yerelde): bayrak çözümü kalkınca 2, aktif süzmesi k
 | KIS-V7 onay bazında vekalet (4456 a): seçilen her onay bir satır, hepsi ya da hiçbiri; onay boş değil, tekrarsız, devredilebilir (bugün `VEKALET_ISLEMLERI`), değilse 400; veren her onayı kendisi taşır (zincir 403); vekil her onayın okuma işlemini taşır (400); çakışma onay başına (409); rol yöneticisi herkes adına, `satin-alma.ayar` yalnız satın alma satırında tanımlar, görür ve iptal eder; kısıt aday listesiyle aynı | `vekalet/kurallar.ts` `islemReddi`, `devredebildikleri`, `tanimYetkisiReddi`, `iptalYetkisiVar`, `gorurMu`; kısıt `kisi_vekaleti_islem` | `vekalet/kurallar.test.ts` `KIS-V7`, `KIS-V4 (4456)`, `KIS-V4/V6 (4456)` (saf); `vekalet.test.ts` `KIS-V7 (4456) ...`, `KIS-V4/V6 (4456) ...` |
 
 Mutasyon KS-11 (DOĞRULANDI, yerelde `node --test islem-kisiti.test.ts`): `yetkiKaydiBul` ya da `kisiIslemSatirlari` kısıt koşulu silinince 3, `kisiRolIslemSatirlari` koşulu silinince 2, `kisitReddi`'nden bayraklı kişi, devredilmez, bayraklı aktör ya da rolde yok satırı silinince 1'er test kırmızı.
+
+## Rolü ekrandan açma (4692)
+
+| Kural | İzinli test | Reddedilen test |
+|---|---|---|
+| KS-12 Yalnız bayraklı kişi rol açar, düzenler, siler; açılan rol yerleşik ve bayraklı olmaz, bayraklı rol kopyalanmaz | ozel-rol/ozel-rol.test.ts "kopya: ..."; ozel-rol/kurallar.test.ts | "yetki: rol yöneten ama bayraksız kişi 403, ...", "yönetici bayrağı ekrandan verilemez: ..." |
+| KS-12 Kopya yalnız kayıtlı işlemleri ve kaynağın yerleşik görünümünü alır; sonra iki rol bağımsızdır; görünüm yetki vermez | "kopya: ...", "kopyanın kopyası ..." | "kayıttan kalkmış işlem kopyalanmaz", "görünüm kodu yetkiye girmez: ..." |
+| KS-12 Ad bütün rollerde tekildir (büyük-küçük ve Türkçe harf, boşluk farkı sayılmaz); kod addan türer, silinen rolün kodu geri gelmez | "kopya: ...", "silme: kullanılmayan özel rol ..." | "ad tekildir: ...", "aynı adla aynı anda gelen iki komuttan biri açar, ..." |
+| KS-12 Yerleşik rol düzenlenmez, silinmez; kullanılan özel rol silinmez, yerleri yazılır; hiçbir kayıt sessizce gitmez | "silme: kullanılmayan özel rol ..." | "silme: kişiye atanmış rol 409, ...", "silme: rolü seçen ayar ...", "rolü gösteren hiçbir yabancı anahtar ...", "atama ile silme aynı anda: ..." |
+
+Mutasyon KS-12 (DOĞRULANDI, yerelde `node --test ozel-rol.test.ts kurallar.test.ts`): bayraksız aktör, yönetici kopyası, yerleşik ret, ad okuması, koddaki numara, görünüm kopyası, kayıtlı işlem süzgeci, sayfa denetimi, denetim özeti, anahtarsız yer sayacı, strict gövde, atama yarışının 404'ü, istek kimliği ve RACI anahtarının CASCADE'e dönmesi; 14 bozmanın her birinde en az 1 test kırmızı.
