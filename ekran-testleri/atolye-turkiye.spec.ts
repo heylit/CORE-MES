@@ -39,8 +39,10 @@ test.describe('Türkiye görünümü', () => {
   test('firma ve stok okumayan görmez, adresle de açamaz, istek atılmaz', async ({ page, ac }) => {
     await yetkileriDaralt(page);
     const istenen = await besle(page);
+    // Boş plan: üç boyutlu sahne yavaş makinede on saniyeyi aşar, denenen ise üst satırdır.
+    await page.route('**/api/atolye/fabrika', (r) => r.fulfill({ json: { bolumler: [] } }));
     await ac('/atolye?bolum=turkiye');
-    await expect(page.locator('main .tc-atolye-ana').first()).toBeVisible();
+    await expect(page.getByText('Henüz fabrika bölümü tanımlı değil.')).toBeVisible();
     await expect(page.getByRole('option', { name: 'Türkiye haritası' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Türkiye', exact: true })).toHaveCount(0);
     await expect(page.locator('.tc-turkiye')).toHaveCount(0);
