@@ -9,7 +9,6 @@ import type { Role } from '../cekirdek/tipler.ts';
 import { SEKMEDEKI_SAYFA, SEKMELI_SAYFALAR, sayfaAdresi, sekmeAcikMi } from '../sayfalar.ts';
 import { ornekCevap, ornekIs } from '../takip/test-ortak.ts';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
-import { depoModulu } from '../veri/depo.ts';
 import { HAZIRLIK_BOLUMLERI, RAPOR_BOLUMLERI, URETIM_BOLUMLERI } from './Merkezler.tsx';
 
 // 4487: Üretim Hazırlık dört sayfa; eski sayfalar Hazırlık, Üretim ve Raporlar'ın sekmesi. Sekme eski menü maddesinin TMI işlem
@@ -31,7 +30,9 @@ describe('Eski adresler (T2)', () => {
     expect(tasinanAdres('/arkon/planlama', '', '')).toBe('/arkon/uretim?bolum=kuyruk');
     expect(tasinanAdres('/kuyruk', '', '')).toBe('/arkon/uretim?bolum=kuyruk');
     expect(tasinanAdres('/arkon/bakim', '', '')).toBe('/arkon/uretim?bolum=bakim');
-    expect(tasinanAdres('/arkon/kalite', '', '')).toBe('/arkon/hazirlik?bolum=kalite');
+    // 4713: Kalite onayı sayfası kalktı, sekmesi yoktur; adresi Hazırlık'a gider.
+    expect(tasinanAdres('/arkon/kalite', '', '')).toBe('/arkon/hazirlik');
+    expect(tasinanAdres('/arkon/kalite', '?emir=5', '#x')).toBe('/arkon/hazirlik?emir=5#x');
     expect(tasinanAdres('/arkon/tmi-yansimalari', '', '')).toBe('/arkon/raporlar?bolum=aktarim');
     // Bildirimdeki Üretim Anomalisi adresi günü taşır (anomali-zaman-akis.test.ts).
     expect(tasinanAdres('/arkon/anomali', '?gun=2026-11-09', '#x')).toBe('/arkon/uretim?gun=2026-11-09&bolum=sapmalar#x');
@@ -67,9 +68,9 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     expect(acikSekmeler('uretim', 'operator', ['sayfa.arkon', 'arkon.operator'])).toEqual([]);
   });
 
-  it('Hazırlık: kalite rolü yalnız Kalite onayı sekmesini, hazırlık rolü yalnız İşler\'i görür; amir hiçbirini', () => {
-    expect(acikSekmeler('hazirlik', 'admin', ['sayfa.arkon', 'arkon.yonetici'])).toEqual(['hazirlik-isler', 'kalite']);
-    expect(acikSekmeler('hazirlik', 'quality', ['sayfa.arkon', 'arkon.kalite'])).toEqual(['kalite']);
+  it('Hazırlık: yalnız İşler vardır, yönetici ve hazırlık görür; kalite ve amir hiçbirini', () => {
+    expect(acikSekmeler('hazirlik', 'admin', ['sayfa.arkon', 'arkon.yonetici'])).toEqual(['hazirlik-isler']);
+    expect(acikSekmeler('hazirlik', 'quality', ['sayfa.arkon', 'arkon.kalite'])).toEqual([]);
     expect(acikSekmeler('hazirlik', 'prep', ['sayfa.arkon', 'arkon.hazirlik'])).toEqual(['hazirlik-isler']);
     expect(acikSekmeler('hazirlik', 'lead', ['sayfa.arkon', 'arkon.amir'])).toEqual([]);
   });
@@ -118,14 +119,17 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Günlük hedef', 'Kuyruk', 'Sapmalar']);
   }, 20000);
 
-  it('kalite rolü Hazırlık\'ı yalnız Kalite onayı görünümüyle açar; İşler sekmesi yok', async () => {
+  it('4713: kalite rolü eski onay adresleriyle Hazırlık\'a giremez, kendi giriş sayfasına (Üretim > Pano) düşer', async () => {
     const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
-    sunucuKur(KALITECI);
-    arkonAc('/arkon/hazirlik');
-    const b = await bolum('Hazırlık');
-    expect(await sekmesi(b)).toBe('kalite');
-    expect(within(b).queryByRole('tablist')).toBeNull();
-  }, 20000);
+    for (const eski of ['/arkon/kalite', '/arkon/hazirlik?bolum=kalite', '/arkon/hazirlik']) {
+      sunucuKur(KALITECI);
+      arkonAc(eski);
+      expect(await sekmesi(await bolum('Üretim'))).toBe('pano');
+      cleanup();
+      vi.unstubAllGlobals();
+      window.localStorage.clear();
+    }
+  }, 40000);
 });
 
 // İki iş merkezli tesis: tesis çipleri ancak iki iş merkezinde çizilir.
@@ -236,46 +240,20 @@ describe('Raporlar ve Hazırlık ortak şeridi (T22)', () => {
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
   }, 30000);
 
-  it('T22: Hazırlık > Kalite onayı eski bantsız açılır, saat yok; İşler sekmesi bugünkü gibi (bant ve ortak saat yok)', async () => {
-    sunucuKur(YONETICI, { belgeler: tesisli });
-    arkonAc('/arkon/hazirlik?bolum=kalite');
-    const b = await bolum('Hazırlık');
-    expect(await sekmesi(b)).toBe('kalite');
-    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
-    expect(b.querySelector('.tc-ay-bant')).toBeNull();
-    expect(b.querySelector('.tc-ay-saat')).toBeNull();
-    await sekmeyeGec(b, /İşler/, 'isler');
-    await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
-    expect(b.querySelector('.tc-ay-bant')).toBeNull();
-    expect(b.querySelector('.tc-ay-saat')).toBeNull();
-  }, 30000);
-
-  it('T22: Hazırlık şeridindeki bağlantı göstergesi bağlıyken yok, kopukken Kalite onayında bir kez; İşler sekmesinde şeritte hiç yok', async () => {
-    sunucuKur(YONETICI, { belgeler: tesisli });
-    // Sayfa açıldıktan sonra ileti yoklaması 503 alır: depo bağlantıyı kopuk sayar (yoklama 2 sn arayla).
-    const asil = globalThis.fetch;
-    let kopuk = false;
-    vi.stubGlobal('fetch', (a: string, o?: RequestInit) => (kopuk && String(a).includes('/arkon/iletiler')
-      ? Promise.resolve(new Response(JSON.stringify({ hata: { kod: 'KAPALI', mesaj: 'Kapalı' } }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
-      : asil(a, o)));
-    arkonAc('/arkon/hazirlik?bolum=kalite');
-    const b = await bolum('Hazırlık');
-    expect(await sekmesi(b)).toBe('kalite');
-    await waitFor(() => { expect(b.querySelector('.tc-ay3-sayfa[data-ortak-serit]')).not.toBeNull(); }, { timeout: 10000 });
-    const gostergeler = () => b.querySelectorAll('.tc-ay-baglanti');
-    expect(gostergeler()).toHaveLength(0);
-    kopuk = true;
-    await waitFor(() => { expect(gostergeler()).toHaveLength(1); }, { timeout: 10000 });
-    expect(gostergeler()[0]!.closest('.tc-uh-merkez-saat')).not.toBeNull();
-    expect(gostergeler()[0]!.textContent).toContain('Kopuk');
-    await sekmeyeGec(b, /İşler/, 'isler');
-    await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
-    // İşler'in açılış okumaları depoyu yeniden bağlı sayar; gösterge yokluğu ancak depo yeniden kopukken anlamlıdır.
-    const depo = await depoModulu();
-    await waitFor(() => { expect(depo.status().online).toBe(false); }, { timeout: 20000 });
-    expect(b.querySelector('.tc-uh-merkez-saat .tc-ay-baglanti')).toBeNull();
-    kopuk = false;
-    await sekmeyeGec(b, /Kalite onayı/, 'kalite');
-    await waitFor(() => { expect(gostergeler()).toHaveLength(0); }, { timeout: 15000 });
-  }, 60000);
+  it('T22, 4713: Hazırlık tek bölümdür: eski onay adresleri İşler\'i açar, sekme şeridi, bant ve ortak saat yok', async () => {
+    for (const eski of ['/arkon/hazirlik?bolum=kalite', '/arkon/kalite']) {
+      sunucuKur(YONETICI, { belgeler: tesisli });
+      arkonAc(eski);
+      const b = await bolum('Hazırlık');
+      expect(await sekmesi(b)).toBe('isler');
+      await within(b).findByRole('group', { name: 'İş durumu' }, { timeout: 10000 });
+      expect(within(b).queryByRole('tab', { name: /Kalite onayı/ })).toBeNull();
+      expect(b.querySelector('.tc-uh-merkez-sekmeler')).toBeNull();
+      expect(b.querySelector('.tc-ay-bant')).toBeNull();
+      expect(b.querySelector('.tc-ay-saat')).toBeNull();
+      cleanup();
+      vi.unstubAllGlobals();
+      window.localStorage.clear();
+    }
+  }, 40000);
 });

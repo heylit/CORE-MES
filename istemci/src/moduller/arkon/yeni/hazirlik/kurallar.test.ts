@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, durduranlar, durdurulanMaddeler, eksikleGonderildi, gonderilemezMetni, type GondermeEtkileri, uyarilacakMaddeler, uyariylaGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
   IS_DURUMLARI_SIRASI, TAKIP_SUZGECLERI, isHali, suzgeceUyar,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
@@ -223,18 +223,6 @@ describe('4471 gönderirken eksik bilgi (Üretim kuralları satırı)', () => {
   });
 });
 
-describe('4214 onay sayısı iletisi', () => {
-  it('onay iletisi ve paket kaydı (sunucu ya da çevrim dışı birleşme) sayar; başka depo ve tür saymaz', () => {
-    expect(onaySayisiIletisi({ type: 'pkg-approval-req' })).toBe(true);
-    expect(onaySayisiIletisi({ type: 'pkg-approved' })).toBe(true);
-    expect(onaySayisiIletisi({ type: '$db', store: 'pkgs' })).toBe(true);
-    expect(onaySayisiIletisi({ type: '$merged', store: 'pkgs' })).toBe(true);
-    expect(onaySayisiIletisi({ type: '$merged', store: 'results' })).toBe(false);
-    expect(onaySayisiIletisi({ type: '$db', store: 'results' })).toBe(false);
-    expect(onaySayisiIletisi({ type: 'pkg', store: 'pkgs' })).toBe(false);
-  });
-});
-
 describe('4214 ortak çizim kaydı', () => {
   const iv = HAZIR_ISLEYICI_SURUMU;
   it('kayıt nesne olmalı; resim gerekiyorsa D olmalı', () => {
@@ -262,7 +250,7 @@ describe('4487 iş durumu ve açıklama', () => {
   const m = (madde: string, hal: string, uyarir = false) => ({ madde, hal, uyarir });
   const YAYIN = m('yayin', 'eksik');
 
-  it('her satır tek duruma düşer; sıra: biten, paketsiz, terminalde, kalite, eksik, uyarılı, hazır', () => {
+  it('her satır tek duruma düşer; sıra: biten, paketsiz, terminalde, eksik, uyarılı, hazır', () => {
     const durum = (s: ReturnType<typeof satir>, h: Parameters<typeof isHali>[1]) => isHali(s, h, ad).durum;
     const tamam = [m('nc', 'tamam'), YAYIN];
     expect(durum(satir(pk(), 'done', true), tamam)).toBe('biten');
@@ -273,8 +261,10 @@ describe('4487 iş durumu ve açıklama', () => {
     expect(durum(satir(pk({ status: 'published' }), 'production'), null)).toBe('terminalde');
     // Terminalde bekleyen iş durduran maddesi eksikse başlatılamaz: Eksik'tir.
     expect(durum(satir(pk({ status: 'published' }), 'published'), [m('nc', 'eksik')])).toBe('eksik');
-    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' } }), 'review'), [m('nc', 'eksik')])).toBe('kalite');
-    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' }, approval: { ok: true, at: 6, by: 'ORN' } })), tamam)).toBe('hazir');
+    // 4713: eskiden onaya gönderilmiş ya da geri gönderilmiş paket durumunu yalnız hazırlığından alır.
+    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' } })), [m('nc', 'eksik')])).toBe('eksik');
+    expect(durum(satir(pk({ apReq: { at: 5, by: 'ORN' } })), tamam)).toBe('hazir');
+    expect(durum(satir(pk({ approval: { ok: false, at: 6, by: 'ORN' } })), tamam)).toBe('hazir');
     expect(durum(satir(pk()), [m('nc', 'eksik'), m('talimat', 'eksik', true), YAYIN])).toBe('eksik');
     expect(durum(satir(pk()), [m('nc', 'tamam'), m('talimat', 'eksik', true), YAYIN])).toBe('uyarili');
     // "Terminale gönderildi" gönderimin kendisidir: taslağı Eksik yapmaz.
@@ -284,14 +274,14 @@ describe('4487 iş durumu ve açıklama', () => {
   it('çip sayıları: her durum çipindeki satırlar toplamı satır sayısıdır; Tümü bitmemiş satırlardır', () => {
     const satirlar: [ReturnType<typeof satir>, Parameters<typeof isHali>[1]][] = [
       [satir(null), null], [satir(pk()), [m('nc', 'eksik')]], [satir(pk()), [m('talimat', 'eksik', true)]], [satir(pk()), [m('nc', 'tamam')]],
-      [satir(pk({ status: 'published' }), 'published'), null], [satir(pk(), 'done', true), null], [satir(pk({ apReq: { at: 1, by: 'ORN' } }), 'review'), null],
+      [satir(pk({ status: 'published' }), 'published'), null], [satir(pk(), 'done', true), null],
     ];
     const durumlar = satirlar.map(([s, h]) => isHali(s, h, ad).durum);
     const say = (k: (typeof TAKIP_SUZGECLERI)[number][0]) => durumlar.filter((d) => suzgeceUyar(k, d)).length;
     expect(IS_DURUMLARI_SIRASI.reduce((a, d) => a + say(d), 0)).toBe(satirlar.length);
     expect(say('tumu')).toBe(satirlar.length - 1);
-    expect(IS_DURUMLARI_SIRASI.map(say)).toEqual([1, 1, 1, 1, 1, 1, 1]);
-    expect(TAKIP_SUZGECLERI.map(([k]) => k)).toEqual(['tumu', 'hazirlanacak', 'eksik', 'uyarili', 'kalite', 'hazir', 'terminalde', 'biten', 'kmBagsiz', 'uyariyla']);
+    expect(IS_DURUMLARI_SIRASI.map(say)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(TAKIP_SUZGECLERI.map(([k]) => k)).toEqual(['tumu', 'hazirlanacak', 'eksik', 'uyarili', 'hazir', 'terminalde', 'biten', 'kmBagsiz', 'uyariyla']);
   });
 
   it('Test H10: Plan bağsız ve Uyarıyla gönderildi ek süzgeçleri biten işi göstermez; bitmemiş her durumu gösterir', () => {
@@ -307,7 +297,6 @@ describe('4487 iş durumu ve açıklama', () => {
       .toBe('Eksik: NC programı, Ölçü aleti ve 2 madde daha.');
     expect(ac(satir(pk()), [m('talimat', 'eksik', true), YAYIN])).toBe('Uyarı: Hazırlık talimatı; iş başlar.');
     expect(ac(satir(pk()), [m('nc', 'tamam'), YAYIN])).toBe('Hazırlık tamam; terminale gönderilebilir.');
-    expect(ac(satir(pk({ apReq: { at: 1, by: 'ORN' } }), 'review'), null)).toBe('Kalite onayı bekliyor; onaylanınca gönderilir.');
     expect(ac(satir(null), null)).toBe('İş paketi açılmadı.');
     expect(ac(satir(pk({ status: 'published', dirty: true }), 'published'), null)).toBe('Değişiklik var; terminale gönderilmedi.');
     expect(ac(satir(pk({ status: 'published' }), 'published'), null)).toBe('Terminalde; operatör başlatmadı.');

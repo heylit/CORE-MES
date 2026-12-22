@@ -10,7 +10,7 @@ export type Perm =
   | 'page.op' | 'page.board' | 'page.plan' | 'page.prep' | 'page.quality' | 'page.maint' | 'page.report' | 'page.draw'
   | 'prod.run' | 'prod.fix' | 'prod.station' | 'prod.ack' | 'logi.req' | 'logi.handle'
   | 'plan.edit' | 'down.edit'
-  | 'pkg.edit' | 'pkg.publish' | 'pkg.del' | 'pkg.approve'
+  | 'pkg.edit' | 'pkg.publish' | 'pkg.del'
   | 'q.meas' | 'q.decide' | 'q.report' | 'gauge.edit'
   | 'maint.work' | 'maint.plan'
   | 'adm.users' | 'adm.plant' | 'adm.shifts' | 'adm.backup' | 'adm.demo' | 'adm.reasons' | 'adm.audit';
@@ -33,7 +33,7 @@ export interface Plant { wcs: WorkCenter[]; sts: Station[]; mcs: Machine[] }
 export interface ShiftBreak { at: string; min: number }
 /** days: vardiyanın açık olduğu hafta günleri (1 pazartesi, 7 pazar); yoksa her gün açık sayılır */
 export interface Shift { name: string; start: string; end: string; breaks: ShiftBreak[]; days?: number[] }
-export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; approval: boolean; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean }
+export interface Policy { shiftLogout: boolean; idleLock: number; callEsc: number; autoCall: boolean; scrapAsk: boolean; /** değişiklikte ara onay sor (Terminal kural 1/5) */ fpRestart?: boolean }
 export type CallTeam = 'bakim' | 'kalite' | 'malzeme' | 'amir' | 'ayarci';
 /** duruş nedeni · cat: 'u' plansız (OEE kaybı) · 'p' planlı (planlı süreden düşülür) */
 export interface Reason { code: string; l: string; i?: string; cat: 'u' | 'p'; team?: CallTeam; after?: number; active?: boolean; c?: string }
@@ -52,17 +52,16 @@ export interface PlanItem {
 }
 export interface Step { id: string; t: string; d?: string; r?: number; on?: number; [k: string]: unknown }
 export interface SampleRule { when: 'first' | 'every' | 'time' | 'shift' | 'last'; n?: number; who: ('q' | 'op')[]; items: 'all' | 'crit' | number[]; gate?: boolean }
-export interface Approval { ok: boolean; by: string; at: Ms; note?: string; version?: number }
 /** 4212: eksikle gönderim: aşılan maddeler ve gerekçe; an (`eksikleAt`) sunucuda damgalanır */
 export interface EksikleGonderim { m: string[]; g: string }
-export interface PublishHistory { v: number; rev: string; at: Ms; by: string; ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms; /** 4471: Uyarır satırıyla aşılan eksik madde adları; sunucu yazar */ uyari?: { m: string[] } }
+export interface PublishHistory { v: number; rev: string; at: Ms; by: string; /** eski gönderimde kalite onayını veren */ ap?: string | null; st?: Id; planYok?: boolean; planYokAt?: Ms; eksikle?: EksikleGonderim; eksikleAt?: Ms; /** 4471: Uyarır satırıyla aşılan eksik madde adları; sunucu yazar */ uyari?: { m: string[] } }
 export interface Pkg {
   id: Id; no: string; opType: OpType; st: Record<string, any>; partNo: string; part: string; /** emrin projesinin adı (CORE yazar; projesizde ve Arkon paketinde boş) */ proje?: string; rev: string; op: string;
   /** istasyon kodu (eski adıyla "machine") */ machine: Id; /** belirli makine */ mc?: Id;
   target: number; cycle: number; due: string; priority: 'normal' | 'urgent'; material: string; note: string;
   files: PkgFile[]; primary: string | null; plan: PlanItem[]; steps: Step[]; rules?: any; samp?: SampleRule[]; readCfg?: any; derived?: any;
   status: PkgStatus; version: number; dirty: boolean; createdAt: Ms; updatedAt: Ms; publishedAt?: Ms; by: string;
-  seq?: number; approval?: Approval | null; apReq?: { at: Ms; by: string; version?: number } | null; history?: PublishHistory[];
+  seq?: number; history?: PublishHistory[];
   /** CORE emrinden gelen pakette ürünün malzeme kartı numarası; adımsız eski emirde null */ malzemeNo?: number | null;
   /** ayar süresi (dk); rotalı CORE emrinin iş emri paketinde rotadan */ setup?: number | null;
   /** rotalı CORE emrinin iş emri paketinde bağ (sunucu yazar) */ tmi?: { emirId: number; isEmriId: number; opNo: number; /** adımın operasyon tipi kodu (GKK, GM, KMM...): kalite alt görünümü (2011 a) */ opTipi?: string; /** emrin bitmemiş fason adımı var mı (sunucu yazar; yoksa false, eski pakette alan yok): depo mal kabul adımı fason dönüşü mü ara stok mu (3703) */ fasonDonusu?: boolean; /** kol adımı: rework, tamir ya da ek (rota adımında yok) */ tur?: string; ekAciklama?: string; plan?: { canli: boolean; sira: number | null; eslesiyor: boolean; kaynak?: { tur: 'makine' | 'kisi'; id: number; ad?: string } | null } };

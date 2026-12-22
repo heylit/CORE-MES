@@ -45,7 +45,7 @@ export const PERMS: { g: string; k: Perm; l: string }[] = [
   { g: 'Ekranlar', k: 'page.op', l: 'Operatör ekranı' }, { g: 'Ekranlar', k: 'page.board', l: 'Fabrika panosu' }, { g: 'Ekranlar', k: 'page.plan', l: 'Plan Kuyruğu' }, { g: 'Ekranlar', k: 'page.prep', l: 'Üretim Terminali Hazırlık' }, { g: 'Ekranlar', k: 'page.quality', l: 'Kalite istasyonu' }, { g: 'Ekranlar', k: 'page.maint', l: 'Bakım' }, { g: 'Ekranlar', k: 'page.report', l: 'Raporlar' }, { g: 'Ekranlar', k: 'page.draw', l: 'Çizim stüdyosu' },
   { g: 'Üretim', k: 'prod.run', l: 'Üretimi başlat / durdur, parça say' }, { g: 'Üretim', k: 'prod.fix', l: 'Sayım düzeltme (−1, sayı gir)' }, { g: 'Üretim', k: 'prod.station', l: 'Tabletin istasyonunu değiştir' }, { g: 'Üretim', k: 'prod.ack', l: 'Çağrıları üstlen' }, { g: 'Üretim', k: 'logi.req', l: 'Malzeme iste, teslim et / al' }, { g: 'Üretim', k: 'logi.handle', l: 'Malzeme taleplerini karşıla (depo)' },
   { g: 'Planlama', k: 'plan.edit', l: 'İş emri sırası, istasyon ataması, içe aktarma' }, { g: 'Planlama', k: 'down.edit', l: 'Planlı duruş takvimi' },
-  { g: 'Hazırlık', k: 'pkg.edit', l: 'Paket oluştur / düzenle' }, { g: 'Hazırlık', k: 'pkg.publish', l: 'Paketi istasyona yayınla / geri çek' }, { g: 'Hazırlık', k: 'pkg.del', l: 'Paket sil' }, { g: 'Hazırlık', k: 'pkg.approve', l: 'Paketi onayla (yayın onayı)' },
+  { g: 'Hazırlık', k: 'pkg.edit', l: 'Paket oluştur / düzenle' }, { g: 'Hazırlık', k: 'pkg.publish', l: 'Paketi istasyona yayınla / geri çek' }, { g: 'Hazırlık', k: 'pkg.del', l: 'Paket sil' },
   { g: 'Kalite', k: 'q.meas', l: 'Kalite ölçümü gir (elle / CMM)' }, { g: 'Kalite', k: 'q.decide', l: 'Numune onay / red kararı' }, { g: 'Kalite', k: 'q.report', l: 'SPC ve ölçüm raporu' }, { g: 'Kalite', k: 'gauge.edit', l: 'Ölçü aletleri ve kalibrasyon' },
   { g: 'Bakım', k: 'maint.work', l: 'Arıza kaydı aç / kapat' }, { g: 'Bakım', k: 'maint.plan', l: 'Periyodik bakım planı' },
   { g: 'Yönetim', k: 'adm.users', l: 'Kullanıcılar ve PIN' }, { g: 'Yönetim', k: 'adm.plant', l: 'Tesis yapısı (iş merkezi, istasyon, makine)' }, { g: 'Yönetim', k: 'adm.shifts', l: 'Vardiyalar ve molalar' }, { g: 'Yönetim', k: 'adm.backup', l: 'Yedekleme ve geri yükleme' }, { g: 'Yönetim', k: 'adm.demo', l: 'Tanıtım verileri' }, { g: 'Yönetim', k: 'adm.reasons', l: 'Duruş / hurda nedenleri, çalışma kuralları' }, { g: 'Yönetim', k: 'adm.audit', l: 'Değişiklik günlüğü' }
@@ -54,7 +54,7 @@ export const PERM_L = Object.fromEntries(PERMS.map(p => [p.k, p.l]));
 export const PERMS0: PermMatrix = {
   plan: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'prod.station', 'q.report', 'adm.shifts', 'plan.edit', 'down.edit', 'logi.handle'],
   prep: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'pkg.del', 'prod.station', 'q.report'],
-  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
+  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'gauge.edit'],
   lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
   maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
   operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req']
@@ -78,7 +78,7 @@ export const userInWc = (u, wc) => !u || u.role === 'admin' || !(u.wcs && u.wcs.
 export let denyT = 0;
 /** Yetki yoksa uyarı verip false döner */
 /* ── Çalışma kuralları (kv 'policy') ── */
-export const POLICY0: Policy = { shiftLogout: true, idleLock: 30, callEsc: 5, approval: false, autoCall: true, scrapAsk: true, fpRestart: true };
+export const POLICY0: Policy = { shiftLogout: true, idleLock: 30, callEsc: 5, autoCall: true, scrapAsk: true, fpRestart: true };
 export let POLICY: Policy = POLICY0;
 /* ── Planlı duruş takvimi ('downs' deposu) ──
    { id, title, reason (planlı neden kodu), scope: 'all' | 'wc' | 'st', target, from, to (ms), rep: 'none' | 'daily' | 'weekly', days: [0-6], until, note } */

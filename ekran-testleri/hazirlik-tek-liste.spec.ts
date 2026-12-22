@@ -140,25 +140,22 @@ test.describe('3606-2 Hazırlık tek liste', () => {
   });
 });
 
-// 4487 D2: satırdaki tek düğme yetkiye bağlıdır. Kalite onayı bekleyen işte Onayla yalnız pkg.approve ile; planlamacıda (plan rolü:
-// pkg.edit ve pkg.publish var, pkg.approve yok) aynı satır Aç'tır ve kalite onayına gitmez.
-test.describe('4487 Hazırlık satır düğmesi yetkisiz', () => {
+// 4713: iş paketinde kalite onayı yoktur; eskiden onaya gönderilmiş iş planlamacıda da durumunu ve düğmesini yalnız hazırlığından alır.
+test.describe('4713 eskiden onaya gönderilmiş iş', () => {
   test.use({ hesap: 'ornek.planlama' });
-  test('kalite onayı bekleyen işte planlamacı Onayla görmez, Aç görür; Kalite onayı çipi sayılıdır', async ({ page, ag, ac }) => {
-    const onayli = (i: number) => (i === 1 ? { ...paket(i), apReq: { at: 3, by: 'ORN-Hazırlık', version: 1 } } : paket(i));
-    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: onayli(i) })) } }));
+  test('onay kaydı olan ve olmayan iş aynı durumu ve düğmeyi gösterir; Kalite onayı çipi ve Onayla yok', async ({ page, ag, ac }) => {
+    const eskiOnayli = (i: number) => (i === 1 ? { ...paket(i), apReq: { at: 3, by: 'ORN-Hazırlık', version: 1 } } : paket(i));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: eskiOnayli(i) })) } }));
     await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', (r) => r.fulfill({ json: { kayit: null, engel: null, bitis: null } }));
     await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
     await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
     await ac('/arkon/hazirlik');
     const liste = page.getByRole('table', { name: 'Hazırlık listesi' });
     await expect(liste).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('button', { name: /^Kalite onayı/ })).toContainText('1');
+    await expect(page.getByRole('button', { name: /Kalite onayı|Onayla/ })).toHaveCount(0);
     const satir = liste.locator('tr', { has: page.getByRole('button', { name: /^Op 20 · Frezeleme/ }) });
-    await expect(satir.locator('td[data-sutun="durum"]')).toHaveText('Kalite onayı');
-    const islem = satir.locator('td[data-sutun="islem"]');
-    await expect(islem.getByRole('button', { name: /Aç/ })).toBeVisible();
-    await expect(islem.getByRole('button', { name: /kalite onayına git|Onayla/ })).toHaveCount(0);
+    await expect(satir.locator('td[data-sutun="durum"]')).not.toHaveText(/onay/i);
+    await expect(satir.locator('td[data-sutun="islem"]').getByRole('button')).toHaveCount(1);
     expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
   });
 });

@@ -4,10 +4,10 @@ import { CALLS, Fragment, I, REASONS, fmt, html, isPlannedReason, reasonOf, scra
 import { nedenAdi, nedenToplamlariniBirlestir, paretoSatirlari } from '../data/durus-nedeni';
 import { LS } from './yukleyici';
 import { gunAraliklari } from '../data/vardiya-gunu';
-import { DOWNS, ME, PLANT, POLICY, SHIFTS, act_, allowed, audit, can, machineOf, mcOf, oeeCalc, setDOWNS, shiftWindows, stationList } from './ortak-ayarlar';
-import { PreviewOv, VardiyaTanimsiz, pctS } from './operator-parcalar';
+import { DOWNS, ME, PLANT, SHIFTS, act_, allowed, audit, can, machineOf, mcOf, oeeCalc, setDOWNS, shiftWindows, stationList } from './ortak-ayarlar';
+import { VardiyaTanimsiz, pctS } from './operator-parcalar';
 import { OPTYPES, StationSelect, opOf } from './istasyonlar';
-import { Bus, apPending, uidg } from './hazirlik';
+import { Bus, uidg } from './hazirlik';
 import { DAYS, PageShell, Segs, WcFilter, callsFrom, csvDownload, delDoc, dmy, dmyhm, mins, minsL, putDoc, toLocalInput, useDocs, useToast } from './pano-planlama';
 
 /* ══ Bakım (#bakim): arıza kayıtları, periyodik bakım, makine güvenilirliği (MTBF / MTTR) ══ */
@@ -188,30 +188,6 @@ export function ReportBody({ R, D }) {
   </div>`;
 }
 
-/* ══ Kalite › Onaylar (paket yayın onayı) ══ */
-export function ApprovalView({ pkgs, say }) {
-  const [note, setNote] = useState<Record<string, any>>({}), [pv, setPv] = useState(null);
-  const list = Object.values<any>(pkgs || {}).filter(apPending).sort((a, b) => a.apReq.at - b.apReq.at);
-  const recent = Object.values<any>(pkgs || {}).filter(p => p.approval && Date.now() - p.approval.at < 7 * 864e5).sort((a, b) => b.approval.at - a.approval.at).slice(0, 12);
-  const decide = async (p, ok) => {
-    if (!allowed('pkg.approve', say)) return;
-    if (!ok && !(note[p.id] || '').trim()) { say('Geri gönderme nedeni yaz', 'alert', 'var(--stop)'); return; }
-    const cur = (await AKStore.DB.get('pkgs', p.id)) || p;
-    const n = Object.assign({}, cur, { approval: { ok, by: ME(), at: Math.max(Date.now(), (cur.updatedAt || 0) + 1), note: note[p.id] || '', version: (cur.version || 0) + 1 } });
-    await AKStore.DB.put('pkgs', n); Bus.send({ type: 'pkg-approved', id: p.id, ok, note: note[p.id] || '' });
-    audit('paket', ok ? 'kalitece onaylandı' : 'geri gönderildi', p.no, 'Rev ' + p.rev + (note[p.id] ? ' · ' + note[p.id] : '')); say(ok ? p.no + ' onaylandı' : p.no + ' geri gönderildi', ok ? 'check' : 'x', ok ? 'var(--run)' : 'var(--stop)');
-  };
-  return html`<div className="mw">
-    <div className="plantop"><span className="over">Hazırlıkta “Kaliteye onaya gönder” denilen paketler. Onaylanan paket hazırlıkta yayınlanabilir; onaydan sonra değişirse yeniden onay ister.</span></div>
-    ${list.length ? list.map(p => html`<div key=${p.id} className="glass frow">
-      <div className="frh"><span className="pic"><${I} n=${(OPTYPES[opOf(p)] || OPTYPES.cnc).i} s=${18} /></span><div><b>${p.no} · ${p.part}</b><small>Rev ${p.rev} · v${(p.version || 0) + 1} · ${p.machine} · ${p.op}</small></div><span className="chip" style=${{ '--c': 'var(--hold)' }}><i></i>${minsL(Date.now() - p.apReq.at)} bekliyor</span></div>
-      <small className="muted">Gönderen ${p.apReq.by} · ${dmyhm(p.apReq.at)} · ${(p.plan || []).length} kontrol noktası · ${(p.files || []).length} dosya · ${(p.steps || []).length} adım${(p.samp || []).length ? ' · ' + p.samp.length + ' numune kuralı' : ''}${p.approval && p.approval.ok === false ? ' · önceki geri gönderme: ' + p.approval.note : ''}</small>
-      <div className="aprow"><input value=${note[p.id] || ''} onChange=${e => setNote(Object.assign({}, note, { [p.id]: e.target.value }))} placeholder="Not (geri gönderirken zorunlu)" /><button className="btn" onClick=${() => setPv(p.id)}><${I} n="eye" s=${16} />Operatör gözüyle</button><button className="btn" style=${{ color: 'var(--stop)' }} onClick=${() => decide(p, false)}><${I} n="x" s=${16} />Geri gönder</button><button className="btn pri" onClick=${() => decide(p, true)}><${I} n="check" s=${16} />Onayla</button></div>
-    </div>`) : html`<div className="glass empty" style=${{ padding: 26 }}><${I} n="check" s=${32} /><b>Onay bekleyen paket yok</b><small className="muted">Yayın onayı Ayarlar › Üretim › Çalışma kurallarından açılır${POLICY.approval ? ' (şu an açık)' : ' (şu an kapalı)'}.</small></div>`}
-    ${recent.length ? html`<details className="phist glass" style=${{ padding: 12 }}><summary>Son 7 gün kararları · ${recent.length}</summary>${recent.map(p => html`<div key=${p.id} className="phrow"><b style=${{ color: p.approval.ok ? 'var(--run)' : 'var(--stop)' }}>${p.approval.ok ? 'Onay' : 'Geri'}</b><span>${p.no}</span><span>${dmyhm(p.approval.at)}</span><span>${p.approval.by}${p.approval.note ? ' · ' + p.approval.note : ''}</span></div>`)}</details>` : null}
-    ${pv ? html`<${PreviewOv} id=${pv} onClose=${() => setPv(null)} />` : null}
-  </div>`;
-}
 
 /* ══ Kalite › Ölçü aletleri ve kalibrasyon ══ */
 export let GAUGES: Gauge[] = [];

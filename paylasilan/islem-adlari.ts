@@ -6,7 +6,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'arkon.yonetici': 'Üretim yönetimi',
   'arkon.planlama': 'Üretim planlama',
   'arkon.hazirlik': 'Hazırlık işleri',
-  'arkon.kalite': 'Kalite onayı',
+  'arkon.kalite': 'Numune ve ölçüm kararı',
   'arkon.bakim': 'Bakım işleri',
   'arkon.amir': 'Amir işlemleri',
   'arkon.operator': 'Operatör işlemleri',

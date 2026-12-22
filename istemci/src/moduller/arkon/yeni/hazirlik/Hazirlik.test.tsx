@@ -108,24 +108,19 @@ describe('A2 Hazırlık ekranı', () => {
     expect(satir?.textContent).toMatch(/Terminalde/);
   }, 40000);
 
-  it('4244 E1 (Test 1): kaliteye onaya gönderim de paket listesi okumasını beklemez', async () => {
+  it('4713: eski onay ayarı açık, paket eskiden geri gönderilmiş olsa da "Terminale gönder" doğrudan gönderir', async () => {
     const P = kopya('tmi-ue-34', 'IE-DENEME-34');
+    Object.assign(P, { apReq: { at: 1, by: 'ORN' }, approval: { ok: false, at: 2, by: 'ORN', note: 'ORN not' } });
     const istekler = sunucuKur(YONETICI, sunucu([{ kimlik: 'policy', surum: 1, govde: { v: { approval: true } } }], P));
     arkonAc('/arkon/hazirlik');
     const d = await ekran();
-    let tut = false;
-    const asil = globalThis.fetch;
-    vi.stubGlobal('fetch', vi.fn((adres: string, ayar?: RequestInit) => {
-      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
-      if (tut && (ayar?.method ?? 'GET') === 'GET' && yol === '/arkon/belgeler/pkgs') return new Promise<Response>(() => {});
-      return asil(adres, ayar);
-    }));
     fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
-    const gonder = await within(d).findByRole('button', { name: 'Kaliteye onaya gönder' });
-    tut = true;
+    const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
+    expect(within(d).queryByText(/Kalite onayı|Onay bekleniyor|geri gönderildi/)).toBeNull();
     fireEvent.click(gonder);
-    expect(await screen.findByText(/Kaliteye onaya gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
-    await waitFor(() => { expect(ileti(istekler, 'pkg-approval')).toBe(true); }, { timeout: 10000 });
+    expect(await screen.findByText(/IE-DENEME-34 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(paketYazimi(istekler, P.id).some((p) => p.status === 'published' && p.version === 1)).toBe(true); }, { timeout: 10000 });
+    expect(ileti(istekler, 'pkg-approval')).toBe(false);
   }, 40000);
 
   it('4244 E1 (Arayüz notu): yayından önce başlayıp geç dönen eski liste okuması yerinde güncellemeyi ezmez', async () => {

@@ -352,7 +352,7 @@ describe('sessiz kayıp: reddedilen yazma CORE bildirimiyle söylenir', () => {
 
   it('bagla: çerçevenin yazması reddedilince bildirim çağrılır, başarılı yazmada çağrılmaz', async () => {
     const { istemci } = istemciKur({
-      'POST /arkon/belgeler/pkgs/red/yaz': new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'Paket kalite onayı olmadan yayınlanamaz.' }),
+      'POST /arkon/belgeler/pkgs/red/yaz': new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'Bu iş bitti: sayı ve durum değişmez.' }),
       'POST /arkon/belgeler/pkgs/iyi/yaz': { sonuc: 'yazildi', surum: 2 },
     });
     const bildirimler: string[] = [];
@@ -361,7 +361,7 @@ describe('sessiz kayıp: reddedilen yazma CORE bildirimiyle söylenir', () => {
     bagla(pencere, { istemci, reddedildi: (ileti) => bildirimler.push(ileti) });
     const adres = (kimlik: string) => `${window.location.origin}${SANAL_SUNUCU}/api/doc/pkgs/${kimlik}?c=x`;
     expect((await pencere.fetch(adres('red'), { method: 'PUT', body: '{}' })).status).toBe(403);
-    expect(bildirimler).toEqual(['Belge kaydedilmedi (pkgs): Paket kalite onayı olmadan yayınlanamaz.']);
+    expect(bildirimler).toEqual(['Belge kaydedilmedi (pkgs): Bu iş bitti: sayı ve durum değişmez.']);
     expect((await pencere.fetch(adres('iyi'), { method: 'PUT', body: '{}' })).status).toBe(200);
     expect(bildirimler).toHaveLength(1);
   });

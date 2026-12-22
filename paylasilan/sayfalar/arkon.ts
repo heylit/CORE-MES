@@ -32,7 +32,7 @@ export const ARKON_IKINCI_MENU = {
   // Madde, sekmelerinden birini gören role görünür; sekme yine kendi Arkon sayfa yetkisiyle açılır.
   gruplar: [
     { maddeler: [
-      { anahtar: 'hazirlik', baslik: 'Hazırlık', yol: '/arkon/hazirlik', simge: 'layers', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.kalite', 'arkon.yonetici'] },
+      { anahtar: 'hazirlik', baslik: 'Hazırlık', yol: '/arkon/hazirlik', simge: 'layers', islem: 'arkon.hazirlik', veya: ['arkon.planlama', 'arkon.yonetici'] },
       { anahtar: 'uretim', baslik: 'Üretim', yol: '/arkon/uretim', simge: 'grid', islem: 'arkon.planlama', veya: [...PANO_ROLLERI, 'sayfa.kuyruk'] },
       { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/arkon/raporlar', simge: 'chart', islem: 'arkon.planlama', veya: [...PANO_ROLLERI, 'arkon.yansima-oku'] },
       { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/arkon/ayarlar', simge: 'gear', islem: 'sayfa.arkon' },

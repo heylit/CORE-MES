@@ -14,7 +14,7 @@ export { KOK, SEKMEDEKI_SAYFA, sayfaAdresi } from './adresler.ts';
 import { KOK } from './adresler.ts';
 
 export type ArkonSayfasi =
-  | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'kalite' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar' | 'uretim';
+  | 'operator' | 'onizle' | 'pano' | 'planlama' | 'kuyruk' | 'hazirlik' | 'anomali' | 'cizim' | 'bakim' | 'raporlar' | 'ayarlar' | 'uretim';
 
 export interface ArkonEkranOzellikleri {
   sayfa: ArkonSayfasi;
@@ -48,14 +48,13 @@ export interface SayfaTanimi {
 export const SAYFALAR = {
   operator: { ekran: parca(operator, 'Operator'), baslik: 'Üretim Terminali', simge: 'gauge', islem: 'sayfa.uretim-terminali', ayri: true },
   onizle: { ekran: parca(operator, 'Onizleme'), ust: 'hazirlik' },
-  // 4487: Pano, Plan Kuyruğu, Anomali ve Bakım Üretim'in, Kalite onayları Hazırlık'ın sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
+  // 4487: Pano, Plan Kuyruğu, Anomali ve Bakım Üretim'in sekmesidir (SEKMEDEKI_SAYFA). Kayıt kalır:
   // sayfa yetkisi ve açılabilirlik bu anahtarlarla sorulur.
   pano: { ust: 'uretim' },
   planlama: { ust: 'uretim' },
   kuyruk: { ekran: parca(pano, 'Kuyruk'), baslik: 'Kuyruk', simge: 'layers', islem: 'sayfa.kuyruk', ayri: true },
   hazirlik: { ekran: parca(merkez, 'HazirlikMerkezi') },
   anomali: { ust: 'uretim' },
-  kalite: { ust: 'hazirlik' },
   // Menüde yoktur; Ayarlar'daki "PDF ve 3B okuma" kartından açılır, sekmesi Ayarlar'dır.
   cizim: { ekran: parca(cizim, 'Cizim'), ust: 'ayarlar' },
   bakim: { ust: 'uretim' },

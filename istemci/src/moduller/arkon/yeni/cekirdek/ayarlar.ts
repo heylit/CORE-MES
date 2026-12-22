@@ -62,7 +62,11 @@ export async function ayarlariOku(kaynak: AyarKaynagi, onceki: ArkonAyarlari = I
   // Tanıtım tesisi yeni ekrana girmez (208 a): kayıtlı tesis yoksa boştur.
   uygula(pl, (v) => { const t = v as Partial<Plant> | null; a.tesis = t && t.sts ? { ...BOS_TESIS, ...t } as Plant : BOS_TESIS; });
   uygula(pm, (v) => { a.yetkiler = yetkiMatrisi(v as Parameters<typeof yetkiMatrisi>[0]); });
-  uygula(po, (v) => { a.kurallar = { ...VARSAYILAN_KURALLAR, ...(v as Partial<Policy> | null ?? {}) }; });
+  uygula(po, (v) => {
+    // Kalkan onay ayarı (`approval`) eski kayıtta durabilir: okunmaz, kurallar kaydedilince kayıttan da düşer.
+    const { approval: _kalkan, ...kayitli } = (v ?? {}) as Partial<Policy> & { approval?: unknown };
+    a.kurallar = { ...VARSAYILAN_KURALLAR, ...kayitli };
+  });
   uygula(rs, (v) => {
     a.durusNedenleri = nedenKaynagi(sunucu, v as Reason[] | null, YERLESIK_DURUS_NEDENLERI).map((x) => ({ ...x, durum: nedenDurumu(x) }));
   });

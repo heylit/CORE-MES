@@ -8,7 +8,7 @@ import { DOWNS, ME, PLANT, act_, allowed, audit, can, currentShift, downNext, do
 import { VardiyaTanimsiz, pctS } from './operator-parcalar';
 import { anlikPencereler } from '../data/vardiya-gunu';
 import { OPTYPES, StationSelect, opOf } from './istasyonlar';
-import { Bus, PSTAT, PlanChip, apPending, uidg } from './hazirlik';
+import { Bus, PSTAT, PlanChip, uidg } from './hazirlik';
 import { Brand, useTheme } from './baslat';
 import { kalanAdet } from '../data/sayac-halkasi';
 
@@ -175,7 +175,7 @@ export function schedule(st, items, from) {
 export function PlanApp() {
   const [say, toastEl] = useToast();
   const [tab, setTab] = useState(LS.get('planTab') || 'orders');
-  const [pk, reloadPk] = useDocs('pkgs', ['pkg', 'pkg-removed', 'pkg-approval', 'pkg-approved', 'progress']);
+  const [pk, reloadPk] = useDocs('pkgs', ['pkg', 'pkg-removed', 'progress']);
   const [rs, reloadRs] = useDocs('results', ['progress', 'result']);
   const setT = k => { setTab(k); LS.set('planTab', k); };
   return html`<${PageShell} icon="list" title="Plan Kuyruğu" color="var(--hazard-ink)" extra=${html`<${Segs} v=${tab} onChange=${setT} opts=${[['orders', 'İş emirleri'], ['downs', 'Planlı duruşlar', DOWNS.filter(x => x.active !== false).length || null]]} />`} mainClass="planmain">
@@ -186,7 +186,7 @@ export function PlanApp() {
 // CORE ana menüsündeki Kuyruk sayfası: planın salt okunur görünümü; sıra ve istasyon yalnız Plan Kuyruğu'nda değişir.
 export function KuyrukApp() {
   const [say, toastEl] = useToast();
-  const [pk, reloadPk] = useDocs('pkgs', ['pkg', 'pkg-removed', 'pkg-approval', 'pkg-approved', 'progress']);
+  const [pk, reloadPk] = useDocs('pkgs', ['pkg', 'pkg-removed', 'progress']);
   const [rs, reloadRs] = useDocs('results', ['progress', 'result']);
   return html`<${PageShell} icon="list" title="Plan Kuyruğu" color="var(--hazard-ink)" extra=${html`<span className="chip" style=${{ '--c': 'var(--idle)' }}><i></i>Salt okunur</span>`} mainClass="planmain">
     <${OrdersBoard} pk=${pk} rs=${rs} say=${say} salt=${true} reload=${() => { reloadPk(); reloadRs(); }} />
@@ -254,7 +254,7 @@ export function OrdersBoard({ pk, rs, say, reload, salt = false }) {
     const i = L.findIndex(x => x.id === p.id), j = i + dir; if (j < 0 || j >= L.length) return; moveTo(p, st, dir < 0 ? L[j].id : (L[j + 1] || {}).id); };
   const card = (p, st, sc) => {
     const r = R[p.id], good = (r && r.good) || 0, prog = p.target ? Math.min(1, good / p.target) : 0, due = parseDue(p.due, p.createdAt), late = due && sc && sc.end && sc.end > due, running = r && r.state === 'running';
-    const stt = PSTAT[done(p) ? 'done' : r && r.state && r.state !== 'queued' && p.status !== 'draft' ? 'production' : apPending(p) ? 'review' : p.status] || PSTAT.draft;
+    const stt = PSTAT[done(p) ? 'done' : r && r.state && r.state !== 'queued' && p.status !== 'draft' ? 'production' : p.status] || PSTAT.draft;
     return html`<div key=${p.id} className=${'pcard ' + (drag === p.id ? 'drag ' : '') + (over === p.id ? 'over ' : '') + (late ? 'late' : '')} draggable=${edit} onDragStart=${e => { setDrag(p.id); e.dataTransfer.setData('text/plain', p.id); }} onDragEnd=${() => { setDrag(null); setOver(null); }} onDragOver=${e => { if (drag) { e.preventDefault(); setOver(p.id); } }} onDrop=${e => { e.preventDefault(); e.stopPropagation(); const x = pk.find(q => q.id === e.dataTransfer.getData('text/plain')); setOver(null); if (x && x.id !== p.id) moveTo(x, st, p.id); }}>
       <div className="pch"><span className="mono">${p.no}</span>${p.priority === 'urgent' ? html`<span className="tag urgent">Acil</span>` : null}<span className="chip" style=${{ '--c': stt.c }}><i></i>${running ? 'Çalışıyor' : stt.l}</span><${PlanChip} p=${p} /></div>
       <b>${p.part || 'Adsız parça'}</b><small className="muted">${p.op || ''} · Rev ${p.rev}</small>
