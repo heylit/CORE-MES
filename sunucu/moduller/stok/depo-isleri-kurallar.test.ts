@@ -57,6 +57,10 @@ test('4592 T-D6-1: rafa yerleştir satırı lot, malzeme, miktar, kabul alanı, 
   assert.equal(s.aciklama, 'ORN-GKK-1: 8 kabul, 2 hatalı.');
   // 4600: kabuldeki lotun etiketi satırda; lotsuz bakiyede etiket yok.
   assert.deepEqual(s.etiket, { partiId: 31, no: 'ORN-LOT-1' });
+  // 4682 b: mal kabulde seçilen hedef raf önerinin yerine yazar ve kaynağı söylenir.
+  const hedefli = rafaYerlestirIsi(lot, gkk, null, 'ORN-H-09');
+  assert.deepEqual([hedefli.nereye, hedefli.aciklama], ['ORN-H-09', 'ORN-GKK-1: 8 kabul, 2 hatalı. Hedef raf mal kabulde seçildi.']);
+  assert.equal(rafaYerlestirIsi(lot, gkk, 'ORN-A-02', 'ORN-H-09').nereye, 'ORN-H-09');
   // Şartlı lot: uyarı tonu, rafta da şartlı kalacağı yazar; öneri yoksa göz uydurulmaz.
   const sartli = rafaYerlestirIsi({ ...lot, kaliteDurumu: 'sartli' }, { ...gkk, hataliMiktar: '0', karar: 'sartli_kabul' }, null);
   assert.deepEqual([sartli.durum, sartli.ton, sartli.nereye], ['Şartlı', 'uyari', null]);

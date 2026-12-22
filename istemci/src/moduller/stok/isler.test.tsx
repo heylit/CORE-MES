@@ -228,7 +228,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
   it('4592: lotun "Rafa yerleştir" satırı pencereyi açar; göz önerisi seçili, kalite yazılı; Yerleştir bakiye satırıyla komutu yollar', async () => {
     const RAFA = isSatiri({ anahtar: 'rafa:21', tur: 'mal_kabul', no: 'ORN-LOT-1', ozet: 'Rafa yerleştir', malzeme: 'ORN Çubuk', miktar: '8', birim: 'kg', nereden: 'KABUL', nereye: 'ORN-A-01',
       durum: 'Şartlı', ton: 'uyari', eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: 21 }] });
-    const bilgi = { bakiyeId: 21, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: 'kg', lotNo: 'ORN-LOT-1', konumId: 1, konumKod: 'KABUL', kaliteDurumu: 'sartli', miktar: '8', oneri: { konumId: 12, kod: 'ORN-A-01' }, engel: null };
+    const bilgi = { bakiyeId: 21, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: 'kg', lotNo: 'ORN-LOT-1', konumId: 1, konumKod: 'KABUL', kaliteDurumu: 'sartli', miktar: '8', oneri: { konumId: 12, kod: 'ORN-A-01' }, hedef: null, engel: null };
     const konumlar = { satirlar: [
       { id: 12, kod: 'ORN-A-01', ad: null, tur: 'raf_gozu' }, { id: 15, kod: 'ORN-A-02', ad: null, tur: 'raf_gozu' }, { id: 13, kod: 'ORN-KABUL2', ad: null, tur: 'kabul' }, { id: 14, kod: 'ORN-FASON', ad: null, tur: 'fason' },
     ], toplam: 4 };
@@ -259,7 +259,7 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     sunucuKur(DEPOCU, {
       'GET /stok/isler': () => json(200, islerCevabi([RAFA])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
       'GET /stok/rafa-yerlestir/22': () => json(200, { bakiyeId: 22, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: null, lotNo: 'ORN-LOT-2', konumId: 1, konumKod: 'KABUL',
-        kaliteDurumu: 'karar_bekliyor', miktar: '2', oneri: null, engel: 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.' }),
+        kaliteDurumu: 'karar_bekliyor', miktar: '2', oneri: null, hedef: null, engel: 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.' }),
     });
     ac('/stok?pencere=rafa&bakiye=22');
     const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
@@ -267,6 +267,26 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(within(pencere).getByText('Karar bekliyor')).toBeTruthy();
     expect(within(pencere).queryByText('Serbest')).toBeNull();
     expect((within(pencere).getByRole('button', { name: 'Yerleştir' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  // 4682 b: mal kabulde seçilen hedef raf önerinin yerine seçili gelir; depocu değiştirebilir. Kullanılamıyorsa öneriye dönülür.
+  it.each([
+    ['uygun', { uygun: true, baskaMalzemeVar: false, farkliHedefVar: false }, 'ORN-H-09', 19, [/hedef raf: ORN-H-09\. Başka göz de seçebilirsiniz/], [/Önerilen göz/, /başka malzeme var/, /iki mal kabulde/, /artık kullanılamıyor/]],
+    ['uyarılı', { uygun: true, baskaMalzemeVar: true, farkliHedefVar: true }, 'ORN-H-09', 19, [/ORN-H-09 gözünde başka malzeme var/, /Bu lot iki mal kabulde farklı hedefle geldi/], [/Önerilen göz/]],
+    ['uygun değil', { uygun: false, baskaMalzemeVar: true, farkliHedefVar: true }, 'ORN-A-01', 12, [/ORN-H-09 artık kullanılamıyor/, /Önerilen göz: ORN-A-01/], [/hedef raf: ORN-H-09/, /başka malzeme var/]],
+  ] as const)('4682 b: hedef raf %s', async (_ad, durum, goz, id, gorunen, gorunmeyen) => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/isler': () => json(200, islerCevabi([])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'GET /stok/rafa-yerlestir/21': () => json(200, { bakiyeId: 21, malzemeId: 3, malzemeAd: 'ORN Çubuk', birim: 'kg', lotNo: 'ORN-LOT-1', konumId: 1, konumKod: 'KABUL', kaliteDurumu: 'serbest', miktar: '8',
+        oneri: { konumId: 12, kod: 'ORN-A-01' }, hedef: { konumId: 19, kod: 'ORN-H-09', ...durum }, engel: null }),
+      'POST /stok/rafa-yerlestir': () => json(200, { hareketIdler: [77], onayliEksi: false }),
+    });
+    ac('/stok?pencere=rafa&bakiye=21');
+    const pencere = await screen.findByRole('dialog', { name: 'Rafa yerleştir: ORN Çubuk' });
+    await waitFor(() => expect((within(pencere).getByRole('combobox', { name: /^Hedef göz/ }) as HTMLInputElement).value).toBe(goz));
+    for (const m of gorunen) expect(pencere.textContent).toMatch(m);
+    for (const m of gorunmeyen) expect(pencere.textContent).not.toMatch(m);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Yerleştir' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ bakiyeId: 21, hedefKonumId: id, miktar: '8' }));
   });
   it('yazma komutları stok anahtarlarını tazeler: iş listesi o anahtarın altındadır', () => {
     expect(anahtarlar.liste('isler', {}).slice(0, 1)).toEqual([...anahtarlar.hepsi]);

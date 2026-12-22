@@ -8,7 +8,7 @@ import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu 
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
-import type { MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
+import type { KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
 
 // ---- Malzeme gözüyle stok ----------------------------------------------------------------------------------------------------
 // serbest: statüsüz bakiye (kritik seviye ona göre); statülü miktar üretimdeki yarı parçadır, kullanılabilir stok sayılmaz.
@@ -141,13 +141,25 @@ export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabul
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const malKabulSatiriYaz = async (db: Db, s: {
   malKabulId: number; sira: number; malzemeId: number; miktar: string; partiId: number | null; konumId: number | null; hareketId: number | null; siparisSatirId: number | null;
-  fasonCikisHareketId: number | null; fasonIsEmriId?: number | null;
+  fasonCikisHareketId: number | null; fasonIsEmriId?: number | null; hedefKonumId?: number | null;
 }): Promise<number> =>
   (await db.tek<{ id: number }>(
-    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id, fason_is_emri_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null],
+    `INSERT INTO stok_mal_kabul_satiri (mal_kabul_id, sira, malzeme_id, sayilan_miktar, parti_id, konum_id, hareket_id, siparis_satir_id, fason_cikis_hareket_id, fason_is_emri_id, hedef_konum_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+    [s.malKabulId, s.sira, s.malzemeId, s.miktar, s.partiId, s.konumId, s.hareketId, s.siparisSatirId, s.fasonCikisHareketId, s.fasonIsEmriId ?? null, s.hedefKonumId ?? null],
   ))!.id;
+// 4682 b: lotların mal kabulde seçilen hedef rafı. Lot birden çok kabulde geldiyse düzeltilmemiş son satır geçerlidir (GKK özeti de son
+// satırdan okunur); o satırda hedef yoksa lotun hedefi yoktur.
+export interface LotHedefiHam { partiId: number; konumId: number; kod: string; aktif: boolean; tur: KonumTuru; baskaMalzemeVar: boolean; farkliHedefVar: boolean }
+export const lotHedefleri = (db: Db, partiIdler: readonly number[]): Promise<LotHedefiHam[]> => partiIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `WITH satir AS (
+     SELECT s.id, s.parti_id, s.malzeme_id, s.hedef_konum_id, row_number() OVER (PARTITION BY s.parti_id ORDER BY s.id DESC) AS sira
+       FROM stok_mal_kabul_satiri s
+      WHERE s.parti_id = ANY($1::bigint[]) AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = s.mal_kabul_id))
+   SELECT s.parti_id AS "partiId", k.id AS "konumId", k.kod, k.aktif, k.tur,
+          EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.konum_id = k.id AND b.malzeme_id <> s.malzeme_id AND b.miktar > 0) AS "baskaMalzemeVar",
+          EXISTS (SELECT 1 FROM satir x WHERE x.parti_id = s.parti_id AND x.hedef_konum_id <> s.hedef_konum_id) AS "farkliHedefVar"
+     FROM satir s JOIN stok_konum k ON k.id = s.hedef_konum_id WHERE s.sira = 1`, [[...new Set(partiIdler)]]);
 // 4615: mal kabul satırının sipariş satırı; hareketle (giriş hareketi) ya da kabul satırıyla aranır. Siparişsiz satır gelmez.
 export interface SiparisBagiHam { kabulSatirId: number; hareketId: number | null; siparisSatirId: number }
 export const kabulSiparisBaglari = (db: Db, hareketIdler: readonly number[], kabulSatirIdler: readonly number[]): Promise<SiparisBagiHam[]> =>
@@ -159,17 +171,17 @@ export const kabulSiparisBaglari = (db: Db, hareketIdler: readonly number[], kab
   );
 export interface MalKabulSatirHam {
   id: number; siparisSatirId: number | null; sira: number; malzemeId: number; sayilanMiktar: string; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;
-  konumId: number | null; konumKod: string | null; hareketId: number | null; emirAdimi: boolean; gkk: boolean;
+  konumId: number | null; konumKod: string | null; hareketId: number | null; emirAdimi: boolean; gkk: boolean; hedefKonumId: number | null; hedefKonumKod: string | null;
   fasonCikisHareketId: number | null; fasonMalzemeId: number | null; fasonMiktar: string | null; fasonKonumId: number | null; fasonKonumKod: string | null; logoDurumu: 'irsaliye_bekleniyor' | 'eslesti' | 'fark_var'; logoIrsaliyeSatirNo: number | null; logoIrsaliyeMiktari: string | null;
 }
 export const malKabulSatirlari = (db: Db, id: number): Promise<MalKabulSatirHam[]> => db.sorgu(
   `SELECT s.id, s.siparis_satir_id AS "siparisSatirId", s.sira, s.malzeme_id AS "malzemeId", s.sayilan_miktar AS "sayilanMiktar", s.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo",
      p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", s.konum_id AS "konumId", k.kod AS "konumKod", s.hareket_id AS "hareketId",
-     EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.giris_kaynagi IS DISTINCT FROM 'mal_kabul') AS "emirAdimi", ${GKK_SATIRI} AS gkk,
+     EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.giris_kaynagi IS DISTINCT FROM 'mal_kabul') AS "emirAdimi", ${GKK_SATIRI} AS gkk, s.hedef_konum_id AS "hedefKonumId", hk.kod AS "hedefKonumKod",
      s.fason_cikis_hareket_id AS "fasonCikisHareketId", f.malzeme_id AS "fasonMalzemeId", f.miktar::text AS "fasonMiktar", f.kaynak_konum_id AS "fasonKonumId", fk.kod AS "fasonKonumKod",
      s.logo_durumu AS "logoDurumu", s.logo_irsaliye_satir_no AS "logoIrsaliyeSatirNo", s.logo_irsaliye_miktari AS "logoIrsaliyeMiktari"
    FROM stok_mal_kabul_satiri s LEFT JOIN stok_konum k ON k.id = s.konum_id LEFT JOIN stok_parti p ON p.id = s.parti_id
-     LEFT JOIN stok_hareketi f ON f.id = s.fason_cikis_hareket_id LEFT JOIN stok_konum fk ON fk.id = f.kaynak_konum_id
+     LEFT JOIN stok_hareketi f ON f.id = s.fason_cikis_hareket_id LEFT JOIN stok_konum fk ON fk.id = f.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = s.hedef_konum_id
    WHERE s.mal_kabul_id = $1 ORDER BY s.sira`, [id]);
 export interface MalKabulSuzgeci { asil?: boolean | undefined; tur?: string | undefined; logoDurumu?: string | undefined; baslangic?: string | undefined; bitis?: string | undefined; metin?: string | undefined }
 const malKabulSuzgeci = (s: MalKabulSuzgeci) => ({

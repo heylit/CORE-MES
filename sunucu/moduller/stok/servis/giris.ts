@@ -18,7 +18,7 @@ import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinPro
 import {
   binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
-  rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru,
+  rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
 } from '../kurallar.ts';
 import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -75,6 +75,7 @@ async function malKabulSatirlariniYaz(
       const malzemeEngeli = siparisMalzemeEngeli(malzemeId, ss.malzemeNo);
       if (malzemeEngeli) throw dogrulama(malzemeEngeli, `${alan}.siparisSatirId`);
     }
+    if (s.hedefKonumId !== undefined && satirTuru.tur !== 'stok') throw dogrulama(HEDEF_RAF_YALNIZ_GKK, `${alan}.hedefKonumId`);
     const miktar = bindenMetin(binde(s.miktar));
     if (satirTuru.tur === 'hizmet') {
       if (s.sertifika) throw dogrulama(SERTIFIKA_PARTISIZ, `${alan}.sertifika`);
@@ -122,6 +123,7 @@ async function malKabulSatirlariniYaz(
     const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
     const gkkEngeli = gkk ? gkkGirisKonumuEngeli(konum.tur) : malKabulKonumuEngeli(konum.tur);
     if (gkkEngeli) throw dogrulama(gkkEngeli, `${alan}.konumId`);
+    const hedefKonumId = await hedefRafiDenetle(db, s.hedefKonumId, gkk, `${alan}.hedefKonumId`);
     const kalite: KaliteDurumu = gkk ? 'karar_bekliyor' : 'serbest';
     let parti: number | null = partiId ?? null;
     // 2099-3 b: SKT takipli kartın satırı tarihle gelir ve lot açar (tarih lota yazılır).
@@ -158,7 +160,7 @@ async function malKabulSatirlariniYaz(
         ambalaj: a ? { tur: a.tur, olcu: a.olcu, uzunluk: a.ozelOlcu?.uzunlukCm ?? null, genislik: a.ozelOlcu?.genislikCm ?? null, yukseklik: a.ozelOlcu?.yukseklikCm ?? null, adet: a.adet ?? null } : null,
       });
       const fasonCikisHareketId = fason ? await fasonCikisiYaz(db, kisiId, fason, eksiOnay) : null;
-      const satirId = await sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar, partiId: parti, konumId, hareketId: id, siparisSatirId, fasonCikisHareketId });
+      const satirId = await sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar, partiId: parti, konumId, hareketId: id, siparisSatirId, fasonCikisHareketId, hedefKonumId });
       return { id, satirId, fasonCikisHareketId };
     });
     if (s.sertifika && parti !== null) {
@@ -174,6 +176,14 @@ async function malKabulSatirlariniYaz(
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
   }
   return idler;
+}
+// 4682 b: hedef raf yalnız GKK'ya giden kalemde seçilir (öbürünün yeri Konum alanıdır) ve rafa yerleştirmenin kabul edeceği bir yer olmalıdır.
+async function hedefRafiDenetle(db: Db, hedef: MalKabulKomutu['satirlar'][number]['hedefKonumId'], gkk: boolean, alan: string): Promise<number | null> {
+  if (hedef === undefined) return null;
+  if (!gkk) throw dogrulama(HEDEF_RAF_YALNIZ_GKK, alan);
+  const konum = await aktifKonum(db, Number(hedef), alan);
+  if (!rafaHedefOlurMu(konum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, alan);
+  return Number(hedef);
 }
 // Fasona giden yarı mamul: fason konumunda durur (oraya taşımayla gider); dönüşte o konumdan düşülür.
 interface FasonGideni { malzemeId: number; konumId: number; partiId: number | null; secim: string | null; miktar: string }
@@ -407,6 +417,7 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
       partiEtiketi: x.partiId === null ? null : partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: x.partiEmirId }, emirNoDe(nolar, x.partiEmirId)),
       partiBelgeleri: x.partiId === null ? [] : belgeler.get(x.partiId) ?? [],
       logoDurumu: x.logoDurumu, logoIrsaliyeSatirNo: x.logoIrsaliyeSatirNo, logoIrsaliyeMiktari: x.logoIrsaliyeMiktari, gkk: x.gkk,
+      hedefKonum: x.hedefKonumId === null || x.hedefKonumKod === null ? null : { konumId: x.hedefKonumId, kod: x.hedefKonumKod },
     })),
   };
 }

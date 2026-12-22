@@ -24,7 +24,7 @@ const SUTUNLAR: Sutun<Satiri>[] = [
   { anahtar: 'miktar', baslik: 'Sayılan', hizala: 'sag', hucre: (s) => miktarMetni(s.sayilanMiktar) },
   { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (s) => (s.hareketId === null ? '—' : s.partiEtiketi ?? 'Parti bilinmiyor') },
   { anahtar: 'belgeler', baslik: 'Belgeler', hucre: (s) => (s.partiId === null || s.partiBelgeleri.length === 0 ? null : <PartiBelgeleri partiId={s.partiId} belgeler={s.partiBelgeleri} />) },
-  { anahtar: 'konum', baslik: 'Konum', mono: true, hucre: (s) => s.konumKod ?? 'Hizmet: stoğa girmez' },
+  { anahtar: 'konum', baslik: 'Konum', mono: true, hucre: (s) => (s.konumKod === null ? 'Hizmet: stoğa girmez' : s.hedefKonum ? `${s.konumKod}, hedef ${s.hedefKonum.kod}` : s.konumKod) },
   { anahtar: 'fason', baslik: 'Fasondan dönüş', kes: true, hucre: (s) => (s.fason ? `Giden ${s.fason.malzemeAd ?? `Kart ${s.fason.malzemeId}`} × ${miktarMetni(s.fason.miktar)} (${s.fason.konumKod})` : null) },
   { anahtar: 'logo', baslik: 'Logo irsaliyesi', hucre: (s) => <Rozet ton={LOGO_ETIKETI[s.logoDurumu].ton}>{LOGO_ETIKETI[s.logoDurumu].etiket}</Rozet> },
   { anahtar: 'irsaliyede', baslik: 'İrsaliyede', hizala: 'sag', hucre: (s) => (s.logoIrsaliyeMiktari === null ? null : miktarMetni(s.logoIrsaliyeMiktari)) },
@@ -90,6 +90,7 @@ export function MalKabulAyrinti() {
   const duzeltAc = () => {
     if (!b.data) return;
     setSatirlar(b.data.satirlar.map((s) => ({ ...bosSatir(), kart: String(s.malzemeId), miktar: miktarMetni(s.sayilanMiktar).replace(/\./g, ''),
+      ...(s.hedefKonum === null ? {} : { hedefKonumId: String(s.hedefKonum.konumId) }),
       ...(s.siparisSatirId === null ? {} : { siparisSatirId: String(s.siparisSatirId), siparisEtiketi: `Sipariş satırı ${s.siparisSatirId}` }),
       ...(s.hareketId === null ? { hizmetKarti: String(s.malzemeId), donus: 'hizmet' as const } : {}),
       ...(s.fason ? { hizmetKarti: s.fason.hizmetMalzemeId === null ? '' : String(s.fason.hizmetMalzemeId), donus: 'fason' as const, gidenKart: String(s.fason.malzemeId), fasonKonumId: String(s.fason.konumId), gidenMiktar: miktarMetni(s.fason.miktar).replace(/\./g, '') } : {}) })));

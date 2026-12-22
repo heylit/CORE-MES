@@ -644,6 +644,8 @@ const malKabulSatirGirdisi = z.object({
   malzemeId: kimlik,
   miktar: miktarSemasi,
   konumId: kimlik.optional(),
+  // 4682 b: giriş kalite kontrolüne giden kalemin onaydan sonra konacağı raf; yalnız bilgidir, malzeme kendiliğinden taşınmaz.
+  hedefKonumId: kimlik.optional(),
   partiId: buyukKimlik.optional(),
   parti: partiGirdisi.nullable().optional(),
   ambalaj: ambalajGirdisi.nullable().optional(),
@@ -800,6 +802,8 @@ export const malKabulSatiri = z.object({
   logoIrsaliyeMiktari: ondalikMetinSemasi.nullable(),
   // 1246: kartı GKK isteyen satın alma satırı karantinaya karar bekliyor girer; kararı giriş kontrolü verir.
   gkk: z.boolean(),
+  // 4682 b: onaydan sonra konacağı raf (yalnız GKK satırında seçilebilir).
+  hedefKonum: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
 });
 // Başlangıç stoğu belgesinde dosya adı ve tabloda yapılan düzeltmeler (3129); öbür türlerde null.
 export const malKabulAyrintiCevabi = z.object({ belge: malKabulOzeti, satirlar: z.array(malKabulSatiri), baslangic: z.lazy(() => baslangicBilgisi).nullable().optional() });
@@ -920,6 +924,9 @@ export const rafaYerlestirCevabi = z.object({
   bakiyeId: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), birim: z.string().nullable(),
   lotNo: z.string().nullable(), konumId: z.number().int(), konumKod: z.string(), kaliteDurumu: z.enum(KALITE_DURUMLARI), miktar: ondalikMetinSemasi,
   oneri: z.object({ konumId: z.number().int(), kod: z.string() }).nullable(),
+  // 4682 b: mal kabulde seçilen hedef raf; `uygun` değilse (kapalı ya da türü değişmiş) öneriye dönülür. Diğer iki alan yalnız bilgidir:
+  // rafta başka malzeme var, aynı lot iki kabulde farklı hedefle gelmiş (en yenisi geçerlidir).
+  hedef: z.object({ konumId: z.number().int(), kod: z.string(), uygun: z.boolean(), baskaMalzemeVar: z.boolean(), farkliHedefVar: z.boolean() }).nullable(),
   // Rafa yerleştirilemiyorsa nedeni (kabul alanında değil, kalite kararı bekliyor, red); pencere düğmeyi kapatır.
   engel: z.string().nullable(),
 });
