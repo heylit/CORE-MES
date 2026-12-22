@@ -17,4 +17,7 @@
 @media (max-width: 767px) {
   .tc-tk-ic > .tc-sbaslik > .tc-sbaslik-eylem { flex-basis: 100%; }
   .tc-tk-ic .tc-tk-ana { flex: 1 1 100%; order: 9; }
+  /* Kart kodu, adı ve "Kart yok" rozeti dar hücrede kesilmez, alt satıra iner. */
+  .tc-tk-kart, .tc-tk-kart-ad { flex-wrap: wrap; white-space: normal; }
+  [data-kip="kart"] .tc-tk-kart, [data-kip="kart"] .tc-tk-kart-ad { justify-content: flex-end; }
 }

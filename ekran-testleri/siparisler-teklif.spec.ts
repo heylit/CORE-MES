@@ -41,6 +41,32 @@ test('Teklif termin ve fiyat (4457): fiyat, termin ve koşullar elle; "Planda de
   expect(ag.yazmalar).toEqual([]);
 });
 
+test('4687: kartı seçilmiş kalemde satırda malzeme arama yok; sürüm verilmiş teklifte kart menüden değişir', async ({ page, ag, ac }) => {
+  const t = await teklifAc(page);
+  await ac(`/siparisler/teklifler/${String(t.id)}`);
+  const kalemler = page.getByRole('table', { name: 'Teklif kalemleri' });
+  await expect(kalemler.getByText(t.tanim)).toBeVisible();
+  await expect(page.getByRole('button', { name: /için malzeme (seç|değiştir)$/ })).toHaveCount(0);
+  const surum = (await (await page.request.get(`${ADRES}/api/siparisler/teklifler/${String(t.id)}`)).json() as { surum: number }).surum;
+  const c = await page.request.post(`${ADRES}/api/siparisler/teklifler/${String(t.id)}/surum-ver`, {
+    headers: { 'istek-kimligi': randomUUID() }, data: { surum, fiyatlar: [{ satirId: t.satirId, birimFiyat: '11' }], iskontoOrani: '0', kdvOrani: '20', teslimGun: 14 },
+  });
+  expect(c.status(), await c.text()).toBe(200);
+  await page.reload();
+  await expect(kalemler.getByText(t.tanim)).toBeVisible();
+  await expect(page.getByRole('button', { name: /için malzeme (seç|değiştir)$/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /: diğer işlemler$/ }).click();
+  await page.getByRole('menuitem', { name: 'Malzeme kartını değiştir' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Malzeme kartını değiştir' });
+  await expect(pencere.getByText(t.tanim)).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  await pencere.getByRole('button', { name: `${t.tanim} için malzeme değiştir` }).click();
+  await expect(page.getByRole('dialog', { name: 'Malzeme kartı seç' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar).toEqual([]);
+});
+
 test('Yeni teklif (3301, 3829, 4423, 4457): Teklifler sayfasında tek form; fiyat ve koşullar aynı formda, alt çubuk taşmadan çizilir', async ({ page, ag, ac }) => {
   await ac('/siparisler/teklifler');
   await page.getByRole('button', { name: 'Yeni teklif' }).click();

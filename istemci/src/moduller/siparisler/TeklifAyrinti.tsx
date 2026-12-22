@@ -27,7 +27,7 @@ import './siparisler.css';
 import './teklif-ic.css';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
-type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula' | 'proje';
+type Dialog = 'kabul' | 'kabul-geri' | 'iskonto' | 'termin' | 'revizyon' | 'red' | 'siparis' | 'sil' | 'arsiv' | 'uygula' | 'proje' | 'kart';
 
 // 3419 a: fiyatı verilmiş, siparişe dönmemiş teklif arşivlenir; fiyatı verilmemiş teklif silinir.
 const ARSIVLENIR: readonly TeklifDurumu[] = ['onay-bekliyor', 'verildi', 'revizyon', 'red'];
@@ -155,7 +155,9 @@ export function TeklifAyrinti() {
   const kabulEdilecek = kabulSonrasi ? kabulBekleyen : son;
   // Sipariş kabul edilen sürümün fiyatlarında değilse "Siparişe uygula" açılır (siparişi değiştirmek siparisler.onayla yetkisidir).
   const uygulanir = !arsivde && t.durum === 'siparis' && t.siparisId !== null && t.kabulSurumu !== null && t.siparisteSurumNo !== t.kabulSurumu && onaylayabilir && fiyatGorur;
-  const kartDegisir = !arsivde && t.durum !== 'red' && t.durum !== 'siparis';
+  const kartDegisir = yazabilir && !arsivde && t.durum !== 'red' && t.durum !== 'siparis';
+  // 4687: kartı seçilmiş kalemde satırda arama durmaz. Kart, sürüm verilmeden "Düzenle"de, verildikten sonra bu listeden değişir.
+  const kartlilar = kartDegisir && t.durum !== 'yeni' ? t.satirlar.filter((s) => s.malzemeNo !== null) : [];
   // Asıl denetim sunucudadır; düğme yalnız açana ve sipariş onay yetkilisine çizilir.
   const silinir = yazabilir && t.durum === 'yeni' && t.surumler.length === 0 && (t.olusturanId === kisiId || onaylayabilir);
   const arsivlenir = yazabilir && !arsivde && ARSIVLENIR.includes(t.durum);
@@ -178,8 +180,8 @@ export function TeklifAyrinti() {
               {s.aciklamalar.length > 0 && <span className="tc-sp-soluk">{s.aciklamalar.join(' · ')}</span>}
             </span>
           )}
-          {yazabilir && kartDegisir && (
-            <Dugme simge="search" aria-label={`${s.tanim} için malzeme ${s.malzemeNo === null ? 'seç' : 'değiştir'}`} onClick={() => kartSatiriYaz(s)} />
+          {kartDegisir && s.malzemeNo === null && (
+            <Dugme simge="search" aria-label={`${s.tanim} için malzeme seç`} onClick={() => kartSatiriYaz(s)} />
           )}
         </span>
       ),
@@ -223,6 +225,7 @@ export function TeklifAyrinti() {
     }] : []),
     ...(yazabilir && !arsivde && t.durum === 'yeni' ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void gezin(`/siparisler/teklifler/${t.id}/duzenle`); } }] : []),
     ...(yazabilir && !arsivde && t.durum === 'verildi' ? [{ anahtar: 'revizyon', baslik: 'Revizyon iste', simge: 'rotate' as const, sec: () => dialogYaz('revizyon') }] : []),
+    ...(kartlilar.length > 0 ? [{ anahtar: 'kart', baslik: 'Malzeme kartını değiştir', simge: 'edit' as const, sec: () => dialogYaz('kart') }] : []),
     ...(projeDegisir ? [{ anahtar: 'proje', baslik: 'Projeyi değiştir', simge: 'target' as const, sec: () => dialogYaz('proje') }] : []),
     ...(arsivlenir ? [{ anahtar: 'arsiv', baslik: 'Arşivle', simge: 'box' as const, sec: () => dialogYaz('arsiv') }] : []),
     ...(silinir ? [{ anahtar: 'sil', baslik: 'Teklifi sil', simge: 'trash' as const, ton: 'tehlike' as const, sec: () => dialogYaz('sil') }] : []),
@@ -607,6 +610,21 @@ export function TeklifAyrinti() {
 
       {dialog === 'proje' && <TeklifProjesiPenceresi teklif={t} acik kapat={kapat} />}
       {gosterilen && fiyatGorur && <TeklifFormuPenceresi acik={formAcik} kapat={() => formAcikYaz(false)} teklif={t} surum={gosterilen} />}
+
+      <Pencere acik={dialog === 'kart'} kapat={kapat} baslik="Malzeme kartını değiştir" alt={<Dugme onClick={kapat}>Vazgeç</Dugme>}>
+        <div className="tc-sp-yigin">
+          <p className="tc-sp-ipucu">Yalnız kalemin kartı değişir; tanım, miktar ve verilmiş fiyat aynı kalır.</p>
+          {logoda && <p className="tc-sp-bildirim" role="note">Bu teklif Logo'ya gitti. Logo'daki teklifin malzemesi değişmez; gerekirse Logo'da düzeltin.</p>}
+          <ul className="tc-sp-surumler" aria-label="Kartı olan kalemler">
+            {kartlilar.map((s) => (
+              <li key={s.id}>
+                <span><strong>{s.tanim}</strong> <span className="tc-sp-soluk">{[s.malzemeKodu ?? `Kart ${String(s.malzemeNo)}`, s.malzemeAdi].filter(Boolean).join(' · ')}</span></span>
+                <Dugme simge="search" aria-label={`${s.tanim} için malzeme değiştir`} onClick={() => { kapat(); kartSatiriYaz(s); }}>Değiştir</Dugme>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Pencere>
 
       <MalzemeSecici
         acik={kartSatiri !== null}

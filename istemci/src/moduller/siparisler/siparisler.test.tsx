@@ -2326,6 +2326,72 @@ describe('Teklifler', () => {
     expect(within(satir).getByText('Deneme aciklama 1')).toBeTruthy();
   });
 
+  const KARTLI_SATIR = { ...TEKLIF_SATIR, malzemeNo: 31, malzemeKodu: 'DNM-001', malzemeAdi: 'Deneme Braket' };
+  const kartDugmeleri = () => screen.queryAllByRole('button', { name: /için malzeme (seç|değiştir)$/ }).map((x) => x.getAttribute('aria-label'));
+
+  it('4687: kartı seçilmiş kalemde satırda malzeme arama yok, kartsız kalemde var', async () => {
+    const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, satirlar: [KARTLI_SATIR, { ...TEKLIF_SATIR, id: 12, sira: 2, tanim: 'Deneme Pul' }] });
+    ac('/siparisler/teklifler/21');
+    await screen.findByText('DNM-001');
+    await oturumCozuldu(istekler);
+    expect(kartDugmeleri()).toEqual(['Deneme Pul için malzeme seç']);
+  });
+
+  it('4687: sürüm verilmiş teklifte kart "Diğer işlemler" menüsünden değişir', async () => {
+    const teklif = { ...TEKLIF_VERILDI, satirlar: [KARTLI_SATIR] } satisfies TeklifAyrintisi;
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, teklif);
+      if (yontem === 'POST' && yol === '/siparisler/teklifler/21/satirlar/11/kart-bagla') return json(200, teklif);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/21');
+    await screen.findByText('DNM-001');
+    await oturumCozuldu(istekler);
+    expect(await teklifMenuOgeleri(true)).toContain('Malzeme kartını değiştir');
+    fireEvent.click(screen.getByRole('button', { name: /: diğer işlemler$/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Malzeme kartını değiştir' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını değiştir' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Deneme Mil 20mm için malzeme değiştir' }));
+    const secici = await screen.findByRole('dialog', { name: 'Malzeme kartı seç' });
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını değiştir' })).toBeNull();
+    fireEvent.click(await within(secici).findByText('Deneme Braket'));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/satirlar/11/kart-bagla', govde: { surum: 4, malzemeNo: 31 } });
+  });
+
+  it.each([['logoda', true], ['sirada', false]] as const)('4687: Logo durumu "%s" olan teklifte kart penceresinin Logo notu: %s', async (durum, notVar) => {
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => {
+      if (yontem === 'GET' && yol === '/siparisler/teklifler/21') return json(200, { ...TEKLIF_VERILDI, satirlar: [KARTLI_SATIR] });
+      if (yontem === 'GET' && yol.startsWith('/logo/belge-durumlari?')) return json(200, { durumlar: [{ id: 21, durum, kayitNo: null, neden: null, elle: false }] } satisfies LogoRozetCevabi);
+      return undefined;
+    });
+    ac('/siparisler/teklifler/21');
+    await screen.findByText('DNM-001');
+    await oturumCozuldu(istekler);
+    fireEvent.click(await screen.findByRole('button', { name: /: diğer işlemler$/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Malzeme kartını değiştir' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını değiştir' });
+    if (notVar) expect(await within(pencere).findByText(/Logo'daki teklifin malzemesi değişmez/)).toBeTruthy();
+    else expect(within(pencere).queryByRole('note')).toBeNull();
+  });
+
+  it.each([
+    ['fiyatı verilmemiş teklif ("Düzenle" açık)', FIYATCI, { ...TEKLIF_YENI, satirlar: [KARTLI_SATIR] }],
+    ['kartlı kalemi olmayan teklif', FIYATCI, TEKLIF_VERILDI],
+    ['reddedilmiş teklif', FIYATCI, { ...TEKLIF_VERILDI, durum: 'red' as const, satirlar: [KARTLI_SATIR] }],
+    ['siparişe dönmüş teklif', FIYATCI, { ...TEKLIF_VERILDI, durum: 'siparis' as const, kabulSurumu: 1, siparisId: 5, siparisteSurumNo: 1, satirlar: [KARTLI_SATIR] }],
+    ['yazma yetkisi olmayan', FIYAT_OKUYUCU, { ...TEKLIF_VERILDI, satirlar: [KARTLI_SATIR] }],
+  ])('4687: menüde "Malzeme kartını değiştir" yok: %s', async (_ad, kisi, teklif) => {
+    const istekler = teklifKur(kisi, teklif);
+    ac('/siparisler/teklifler/21');
+    await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' });
+    await oturumCozuldu(istekler);
+    const menu = screen.queryByRole('button', { name: /diğer işlemler/i });
+    if (menu !== null) fireEvent.click(menu);
+    expect(screen.queryByRole('menuitem', { name: 'Malzeme kartını değiştir' })).toBeNull();
+    if (teklif.durum === 'yeni') expect(screen.getByRole('menuitem', { name: 'Düzenle' })).toBeTruthy();
+  });
+
   it('yeni teklif talebi: firma kimlikle, kartsız satır tanımla gider; istek kimliği taşır', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/teklifler/ekle' ? json(200, TEKLIF_YENI) : undefined));
     ac('/siparisler/teklifler/yeni');
