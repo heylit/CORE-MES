@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari } from './kurallar.ts';
+import { adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle } from './kurallar.ts';
 
 // 4549 D3: iş emrinin aynı istasyondaki aday makineleri pakette `tmi.adayMakineleri`dir; terminal (makineninIsiMi) bununla süzer.
 describe('arkon aday makineleri alanı (4549 D3, saf)', () => {
@@ -16,5 +16,16 @@ describe('arkon aday makineleri alanı (4549 D3, saf)', () => {
     assert.deepEqual(ayniIstasyonAdayKodlari([2, 3, 9], makineler, 10, 'ORN-M1'), ['ORN-M2']);
     assert.deepEqual(ayniIstasyonAdayKodlari([1, 2], makineler, 10, 'ORN-M1'), ['ORN-M2']);
     assert.deepEqual(ayniIstasyonAdayKodlari([2], makineler, null, 'ORN-M1'), []);
+  });
+
+  test('4693: çalışılan makineler alanı; saha ataması ya da plana dönüş yalnız açık çalışmayı bırakır, bilinmeyen makine düşer', () => {
+    const makineler = new Map([[1, { kod: 'ORN-M1' }], [2, { kod: 'ORN-M2' }]]);
+    const kapali = [{ makineId: 1, acik: false }, { makineId: 2, acik: false }, { makineId: 9, acik: false }];
+    assert.deepEqual(calisilanMakineKodlari(kapali, makineler, false), ['ORN-M1', 'ORN-M2']);
+    assert.deepEqual(calisilanMakineKodlari(kapali, makineler, true), []);
+    assert.deepEqual(calisilanMakineKodlari([{ makineId: 2, acik: true }], makineler, true), ['ORN-M2']);
+    const govde = { id: 'tmi-1', mc: 'ORN-M1', tmi: { isEmriId: 1 } };
+    assert.deepEqual(calisilanMakinelerAlaniniEkle(govde, ['ORN-M2']), { ...govde, tmi: { isEmriId: 1, calisilanMakineler: ['ORN-M2'] } });
+    assert.equal(calisilanMakinelerAlaniniEkle(govde, []), govde);
   });
 });

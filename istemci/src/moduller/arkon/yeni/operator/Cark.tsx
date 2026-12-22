@@ -145,23 +145,6 @@ export function IsOnizKarti({ is, siradaki, ekranda = false, makine = null, yer 
   );
 }
 
-export interface CarkMakinesi { id: string; ad?: string | undefined; secili: boolean; plan: boolean; kilit: string | null }
-
-export function MakineKarti({ makine }: { makine: CarkMakinesi }) {
-  const durum = makine.kilit ? 'durdu' : makine.secili ? 'calisiyor' : 'sirada';
-  return (
-    <article className="tc-ay1-tcark-kart" data-durum={durum}>
-      <span className="tc-ay1-tcark-etiketler">
-        <span className="tc-ay1-cip" data-durum={durum}>{makine.kilit ? <Simge ad="lock" boyut="k" /> : <i aria-hidden="true" />}{makine.kilit ? 'Kilitli' : makine.secili ? 'Seçili' : 'Seçilebilir'}</span>
-        {makine.plan ? <span className="tc-ay1-etiket">Plan</span> : null}
-      </span>
-      <b className="tc-ay1-mono">{makine.id}</b>
-      <span className="tc-ay1-tcark-ad">{makine.ad || makine.id}</span>
-      {makine.kilit ? <small>{makine.kilit}</small> : null}
-    </article>
-  );
-}
-
 // İş şeridinin eylemi: ekrandaki işte bilgi, başka işte önizleme notu, dönüş ve açık geçiş düğmesi.
 export function IsEylemi({ ekranda, don, gec }: { ekranda: boolean; don: () => void; gec: (() => void) | null }) {
   if (ekranda) return <span className="tc-ay1-tcark-not"><i className="tc-ay1-tcark-nokta" aria-hidden="true" />Ekranda · sayaç ve eylemler bu işe yazılır</span>;
@@ -172,23 +155,6 @@ export function IsEylemi({ ekranda, don, gec }: { ekranda: boolean; don: () => v
         <Dugme onClick={don}>Ekrandakine dön</Dugme>
         {gec ? <Dugme tur="birincil" simge="next" onClick={gec}>Bu işe geç</Dugme> : null}
       </span>
-    </>
-  );
-}
-
-// Makine şeridinin eylemi: seçim kuralı makine seçicininkidir (çalışan işte değişmez, ayrılmış makine seçilemez).
-export function MakineEylemi({ makine, engel, ozet, degistir }: { makine: CarkMakinesi; engel: string | null; ozet: string; degistir: () => void }) {
-  if (makine.kilit) return <span className="tc-ay1-tcark-not"><Simge ad="lock" boyut="k" />{makine.kilit}</span>;
-  return (
-    <>
-      <span className="tc-ay1-tcark-not">{engel ?? ozet}</span>
-      {engel ? null : (
-        <span className="tc-ay1-tcark-dugmeler">
-          <Dugme tur={makine.secili ? 'ikincil' : 'birincil'} simge={makine.secili ? 'x' : 'check'} aria-pressed={makine.secili} onClick={degistir}>
-            {makine.secili ? 'Seçimden çıkar' : 'Bu makinede çalış'}
-          </Dugme>
-        </span>
-      )}
     </>
   );
 }

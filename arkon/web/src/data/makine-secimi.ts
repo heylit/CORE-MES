@@ -1,17 +1,19 @@
-/* Makine seçimi (kart #1148). Makineli istasyonda CORE kilidi makinededir: işi hangi makinelerde çalıştıracağını operatör seçer, seçmezse işe atanmış
-   makine kullanılır (sunucu karar verir; ekran seçilmemişliği `mcs` göndermeyerek söyler). Tek makineli istasyonda seçim yoktur. Seçim yalnız
+/* Makine seçimi (kart #1148, 4693). Makineli istasyonda CORE kilidi makinededir: işi hangi makinede çalıştıracağını operatör seçer. Bir iş tek
+   makineye yazılır: iki makinede açılan işin sayımı hiçbir makineye yazılamıyordu. Seçmezse işe atanmış makine kullanılır (sunucu karar verir; ekran seçilmemişliği `mcs` göndermeyerek söyler). Tek makineli istasyonda seçim yoktur. Seçim yalnız
    çalışmaya geçiş kaydına girer: çalışan işte makine değişmez (başka makineye geçmek önce durdurmak ister). */
 export interface SecilebilirMakine { id: string; name?: string }
-
-export const AZAMI_MAKINE_SECIMI = 20;
 
 export const makineSecimiGorunur = (makineler: readonly SecilebilirMakine[], durum: string | undefined): boolean =>
   makineler.length >= 2 && durum !== 'running';
 
-export function secimiDegistir(secili: readonly string[], id: string): string[] {
-  if (secili.includes(id)) return secili.filter((x) => x !== id);
-  return secili.length >= AZAMI_MAKINE_SECIMI ? [...secili] : [...secili, id];
-}
+// Yeni makine eskisinin yerine geçer; seçili makineye yeniden dokunmak seçimi bırakır.
+export const secimiDegistir = (secili: readonly string[], id: string): string[] => (secili.includes(id) ? [] : [id]);
+
+// İşin sunucuda açık, yoksa son kapanan çalışmasının makineleri (paketin `tmi.calisilanMakineler` alanı). 4693 öncesinde açılmış işte birden çok olabilir.
+export const calisilanMakineler = (p: { tmi?: object | null } | null | undefined): string[] => {
+  const v = (p?.tmi as { calisilanMakineler?: unknown } | null | undefined)?.calisilanMakineler;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : [];
+};
 
 // 2046 a: seçici kişinin çalışabildiği makineleri gösterir (sunucunun `makineler` listesi). Liste yoksa (yönetici, eski sunucu) süzülmez;
 // son söz başlatma komutundadır.
@@ -41,8 +43,10 @@ export const kayittakiMakineler = (secili: readonly string[], makineler: readonl
   return durum === 'running' && gecerli.length > 0 ? gecerli : undefined;
 };
 
-export function secimOzeti(secili: readonly string[], atanan: string | null | undefined): string {
-  if (secili.length > 0) return `${secili.length} makine seçili`;
+export function secimOzeti(secili: readonly string[], atanan: string | null | undefined, calisilan: readonly string[] = []): string {
+  if (secili.length > 0) return `İş ${secili[0]} makinesine yazılır`;
+  if (calisilan.length === 1) return `Seçilmezse son çalıştığı ${calisilan[0]} makinesinde sürer`;
+  if (calisilan.length > 1) return `Son olarak ${calisilan.join(' ve ')} makinelerinde çalıştı; birini seçin`;
   return atanan ? `Seçilmezse ${atanan} makinesinde başlar` : 'Seçilmezse işe atanmış makinede başlar';
 }
 

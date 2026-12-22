@@ -110,6 +110,13 @@ export const MAKINE_SECILEMEZ = 'Seçilen makine bu istasyonda değil ya da çal
 // 2055 a: makinesi olan istasyonda iş makinesiz başlamaz. Seçim ve plan ataması yoksa tek çalışır makine kendiliğinden alınır;
 // birden çok çalışır makinede seçim istenir. İnsanlı istasyon (kapasite kaynağı insan) ve çalışır makinesi olmayan istasyon muaftır.
 export const MAKINE_SECILMELI = 'Bu istasyonda iş makinesiz başlatılamaz; çalışacağınız makineyi seçin.';
+// 4693: bir iş terminalde tek makineye yazılır. Birden çok makinede durmuş iş (eski çoklu seçim) atanmış makinesi aralarındaysa orada sürer;
+// değilse hangisinde süreceğini operatör seçer.
+export const devamMakinesi = (son: readonly number[], atanan: number | null): readonly number[] | 'secilmeli' => {
+  if (son.length <= 1) return son;
+  return atanan !== null && son.includes(atanan) ? [atanan] : 'secilmeli';
+};
+export const DEVAM_MAKINESI_SECILMELI = 'Bu iş son olarak birden çok makinede çalıştı; hangisinde süreceğini seçin.';
 export const kendiligindenMakine = (insanli: boolean, calisir: readonly number[]): number[] | 'secilmeli' => {
   if (insanli || calisir.length === 0) return [];
   return calisir.length === 1 ? [...calisir] : 'secilmeli';

@@ -15,12 +15,12 @@ import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { baslatmaDenetle, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
+import { baslatmaDenetle, emirBaslat, emirDevam, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
 import { belgeSil, belgeYaz, belgeler } from './servis.ts';
-import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
+import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -3434,14 +3434,12 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual(await acikKullanimlar(diger), []);
     assert.deepEqual((await olayEkle(operator, olay(diger, 'running', { mcs: [m1.kod] }))).govde.reddedilen, []);
     assert.deepEqual((await acikKullanimlar(diger)).map((k) => k.makine_id), [m1.id]);
-    // Çoklu seçim: bir kişi birden çok makinede tutar.
+    // Reddedilenler. 4693: birden çok makine.
     await olayEkle(operator, olay(diger, 'paused'));
     await olayEkle(operator, olay(emir, 'paused'));
     const cok = await olayEkle(operator, olay(emir, 'running', { mcs: [m1.kod, m2.kod] }));
-    assert.deepEqual(cok.govde.reddedilen, []);
-    assert.deepEqual((await acikKullanimlar(emir)).map((k) => k.makine_id).sort(), [m1.id, m2.id].sort());
-    // Reddedilenler.
-    await olayEkle(operator, olay(emir, 'paused'));
+    assert.equal(cok.govde.reddedilen[0]?.ileti, TEK_MAKINE);
+    assert.deepEqual(await acikKullanimlar(emir), []);
     const yok = await olayEkle(operator, olay(emir, 'running', { mcs: ['YOK-MAKINE'] }));
     assert.match(yok.govde.reddedilen[0]?.ileti ?? '', /Makine CORE'da yok ya da pasif: YOK-MAKINE/);
     await yeniIstasyon();
@@ -3456,6 +3454,67 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const y = await yansima(String(bicimsiz['cid']));
     assert.equal(y?.sonuc, 'eslenemedi');
     assert.match(y?.neden ?? '', /Makine seçimi geçersiz/);
+  });
+
+  // Risk 4693 K1: eski ekranın kuyruğunda çoklu başlatmanın ardından gelen sayımlar kaybolmaz; doğru makineyle başlatınca o makineye yazılır.
+  test('4693: çoklu başlatma reddedilir; ardından gelen sayımlar bekler, tek makineyle başlatınca o makineye yazılır', async () => {
+    const r = await rotaliEmirKur();
+    istasyonId = r.ilkId;
+    const baska = await makineEkle('Torna öteki');
+    const [ie1] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!));
+    const basla = (mcs: string[]) => olayEkle(operator, ieOlay(ie1!, 'running', { machine: r.ilk, mcs }));
+    const say = async (adet: number) => { const s = { cid: cid(), pkgId: ieKimligi(ie1!), kind: 'good', delta: adet, machine: r.ilk }; assert.equal((await ekle(operator, 'counts', s)).durum, 200); return s.cid; };
+    assert.equal((await basla([r.makineKodlari[0]!, baska.kod])).govde.reddedilen[0]?.ileti, TEK_MAKINE);
+    for (const c of [await say(2), await say(3)]) assert.equal((await yansima(c))?.sonuc, 'bekliyor');
+    assert.deepEqual((await basla([baska.kod])).govde.reddedilen, []);
+    await say(1);
+    const yazilan = await vt().sorgu<{ makine_id: number | null; adet: number }>('SELECT makine_id, sum(adet)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 GROUP BY makine_id', [r.emirId]);
+    assert.deepEqual(yazilan, [{ makine_id: baska.id, adet: 6 }]);
+  });
+
+  // Risk 4693 K2, K3: terminal dışı kanal (SmartES, elle) bir işi birden çok makinede açabilir; terminal öyle bir işi tek makinede sürdürür.
+  test('4693: iki makinede açık iş durunca ikisi de kapanır; terminal seçimsiz sürdürmez, seçilen tek makinede sürer; öteki kanal ikisinde sürdürür', async () => {
+    await yeniIstasyon();
+    const m1 = await makineEkle('Torna 1');
+    const m2 = await makineEkle('Torna 2');
+    const emir = await emirAc();
+    const kisi = await vt().tx((db) => kullaniciYukle(db, operatorId));
+    const acik = async () => (await acikKullanimlar(emir)).map((k) => k.makine_id);
+    await vt().tx((db) => emirBaslat(db, kisi!, emir, [m1.id, m2.id]));
+    assert.deepEqual(await acik(), [m1.id, m2.id]);
+    await olayEkle(operator, olay(emir, 'paused'));
+    assert.deepEqual(await acik(), [], 'iki makinenin de çalışması kapanır');
+    await vt().tx((db) => emirDevam(db, kisi!, emir));
+    assert.deepEqual(await acik(), [m1.id, m2.id], 'terminal dışı kanal etkilenmez');
+    await olayEkle(operator, olay(emir, 'paused'));
+    assert.match((await olayEkle(operator, olay(emir, 'running'))).govde.reddedilen[0]?.ileti ?? '', /birden çok makinede çalıştı; hangisinde süreceğini seçin/);
+    assert.deepEqual(await acik(), []);
+    assert.deepEqual((await olayEkle(operator, olay(emir, 'running', { mcs: [m1.kod] }))).govde.reddedilen, []);
+    assert.deepEqual(await acik(), [m1.id]);
+    await olayEkle(operator, olay(emir, 'paused'));
+    assert.deepEqual((await olayEkle(operator, olay(emir, 'running'))).govde.reddedilen, []);
+    assert.deepEqual(await acik(), [m1.id], 'tek makinede durmuş iş seçimsiz orada sürer');
+  });
+
+  test('4693: paket işin gerçekten çalıştığı makineyi taşır (planın makinesi değil); durunca son makine kalır, plana dönen işte alan düşer', async () => {
+    const r = await rotaliEmirKur();
+    istasyonId = r.ilkId;
+    const baska = await makineEkle('Torna öteki');
+    const [ie1] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!));
+    const alan = async () => {
+      const g = (await paketler()).get(ieKimligi(ie1!))!.govde as { mc?: string; tmi?: { calisilanMakineler?: string[] } };
+      return [g.mc, g.tmi?.calisilanMakineler];
+    };
+    assert.deepEqual(await alan(), [r.makineKodlari[0], undefined]);
+    const basla = await olayEkle(operator, ieOlay(ie1!, 'running', { machine: r.ilk, mcs: [baska.kod] }));
+    assert.deepEqual(basla.govde.reddedilen, []);
+    assert.deepEqual(await alan(), [r.makineKodlari[0], [baska.kod]]);
+    await olayEkle(operator, ieOlay(ie1!, 'paused', { machine: r.ilk }));
+    assert.deepEqual(await alan(), [r.makineKodlari[0], [baska.kod]]);
+    await vt().sorgu("INSERT INTO arkon_saha_atamasi (is_emri_id, parca_no, olay, kisi_id) VALUES ($1, 0, 'plana-don', $2)", [ie1, yoneticiId]);
+    assert.deepEqual(await alan(), [r.makineKodlari[0], undefined]);
   });
 
   test('dolu makine: başlatma reddedilir ve cevap kimin hangi işi başlattığını verir; aynı işin aynı makinede yeniden başlatılması devralınamaz', async () => {

@@ -305,6 +305,20 @@ export async function sonKapananMakineler(db: Db, emirId: number, isEmriId: numb
   return satirlar.map((s) => s.makineId);
 }
 
+// Adımların açık, yoksa son kapanan çalışmasının makineleri (sonKapananMakineler ile aynı tanım, toplu okuma); makinesiz çalışma satır vermez.
+export interface CalisilanMakine { isEmriId: number; makineId: number; acik: boolean }
+export function calisilanMakineleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<CalisilanMakine[]> {
+  return db.sorgu<CalisilanMakine>(
+    `SELECT DISTINCT k.is_emri_id AS "isEmriId", k.makine_id AS "makineId", k.bitis IS NULL AS acik
+       FROM uretim_emirleri_makine_kullanimi k
+       JOIN (SELECT is_emri_id, max(COALESCE(bitis, 'infinity')) AS son FROM uretim_emirleri_makine_kullanimi
+              WHERE is_emri_id = ANY($1::int[]) GROUP BY is_emri_id) s
+         ON s.is_emri_id = k.is_emri_id AND COALESCE(k.bitis, 'infinity') = s.son
+      WHERE k.makine_id IS NOT NULL ORDER BY 1, 2`,
+    [[...isEmriIdleri]],
+  );
+}
+
 export interface KatilimSatiri {
   id: number;
   kisiId: number;

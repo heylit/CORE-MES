@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AZAMI_MAKINE_SECIMI, ayrimAciklamasi, baslatmaMakineReddi, calisabildigiMakineler, varsayilanSecim, ayrimEtiketi, kayittakiMakineler, kilitsizSecim, makineAyrimi, makineSecimiGorunur, secimOzeti, secimiDegistir, seciliMakineler,
+  ayrimAciklamasi, calisilanMakineler, baslatmaMakineReddi, calisabildigiMakineler, varsayilanSecim, ayrimEtiketi, kayittakiMakineler, kilitsizSecim, makineAyrimi, makineSecimiGorunur, secimOzeti, secimiDegistir, seciliMakineler,
 } from '../../../../arkon/web/src/data/makine-secimi.ts';
 
 const M = [{ id: 'M1', name: 'Torna 1' }, { id: 'M2', name: 'Torna 2' }, { id: 'M3' }];
@@ -41,12 +41,15 @@ describe('terminal makine seçimi', () => {
     expect(kayittakiMakineler(varsayilanSecim(M, [M[1]!], []), [M[1]!], 'running')).toEqual(['M2']);
   });
 
-  it('dokunuş seçer ve bırakır; en çok 20 makine', () => {
+  it('4693: bir iş tek makineye yazılır; yeni makine eskisinin yerine geçer, seçiliye dokunmak bırakır', () => {
     expect(secimiDegistir([], 'M1')).toEqual(['M1']);
-    expect(secimiDegistir(['M1'], 'M2')).toEqual(['M1', 'M2']);
-    expect(secimiDegistir(['M1', 'M2'], 'M1')).toEqual(['M2']);
-    const dolu = Array.from({ length: AZAMI_MAKINE_SECIMI }, (_, i) => `K${i}`);
-    expect(secimiDegistir(dolu, 'YENI')).toEqual(dolu);
+    expect(secimiDegistir(['M1'], 'M2')).toEqual(['M2']);
+    expect(secimiDegistir(['M2'], 'M2')).toEqual([]);
+  });
+
+  it('4693: çalışılan makineler paketten okunur; bozuk ya da eksik alan boş listedir', () => {
+    expect(calisilanMakineler({ tmi: { calisilanMakineler: ['M1', '', 3, 'M2'] } })).toEqual(['M1', 'M2']);
+    for (const p of [null, undefined, {}, { tmi: null }, { tmi: {} }, { tmi: { calisilanMakineler: 'M1' } }]) expect(calisilanMakineler(p)).toEqual([]);
   });
 
   it('kayıtta seçim yalnız çalışmaya geçişte ve istasyonun makineleriyle gider; seçim yoksa alan yoktur', () => {
@@ -59,7 +62,9 @@ describe('terminal makine seçimi', () => {
   });
 
   it('özet seçileni ya da varsayılanı söyler', () => {
-    expect(secimOzeti(['M1', 'M2'], 'M3')).toBe('2 makine seçili');
+    expect(secimOzeti(['M1'], 'M3', ['M2'])).toBe('İş M1 makinesine yazılır');
+    expect(secimOzeti([], null, ['M2'])).toBe('Seçilmezse son çalıştığı M2 makinesinde sürer');
+    expect(secimOzeti([], null, ['M1', 'M2'])).toBe('Son olarak M1 ve M2 makinelerinde çalıştı; birini seçin');
     expect(secimOzeti([], 'M3')).toBe('Seçilmezse M3 makinesinde başlar');
     expect(secimOzeti([], null)).toBe('Seçilmezse işe atanmış makinede başlar');
   });

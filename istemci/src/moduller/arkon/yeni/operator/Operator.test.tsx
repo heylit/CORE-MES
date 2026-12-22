@@ -304,13 +304,13 @@ describe('A1 Üretim Terminali', () => {
     const makineler = async () => { fireEvent.click(await screen.findByTitle('Makine · dokununca seçilir', undefined, { timeout: 10000 })); return screen.findByRole('dialog', { name: 'İstasyon ve makine' }); };
     await ekran();
     let p = await makineler();
-    fireEvent.click(within(p).getAllByRole('button', { name: 'Bu makinede çalış' })[0]!);
-    expect(within(p).getAllByText('1 makine seçili').length).toBeGreaterThan(0);
+    fireEvent.click(within(p).getByRole('radio', { name: /MK-1/ }));
+    expect(within(p).getAllByText('İş MK-1 makinesine yazılır').length).toBeGreaterThan(0);
     fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
     await baskaIseGec();
     p = await makineler();
-    await waitFor(() => { expect(within(p).queryByText('1 makine seçili')).toBeNull(); });
-    expect(within(p).getAllByRole('button', { name: 'Bu makinede çalış' }).length).toBe(2);
+    await waitFor(() => { expect(within(p).queryByText('İş MK-1 makinesine yazılır')).toBeNull(); });
+    expect(within(p).getAllByRole('radio', { checked: false }).length).toBe(2);
     fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
@@ -354,7 +354,7 @@ describe('A1 Üretim Terminali', () => {
 
   // 2001 b: istasyonu belli olmayan operatörde üst şerit listedeki ilk istasyonu seçilmiş gibi göstermiyordu; seçici "atanmış istasyon
   // yok" derken üstte başka istasyon yazıyordu.
-  // 3392 a: cihaz makineye bağlıysa operatör makine seçmez; plan başka makinedeyse başlatmada tek dokunuşluk onay, iş cihazın makinesine yazılır.
+  // 3392 a, 4693: cihaz makineye bağlıysa o makine hazır seçilidir; plan başka makinedeyse başlatmada tek dokunuşluk onay, iş cihazın makinesine yazılır.
   // 4214 D2c (karar 06.12 11:08Z "a"): makineye bağlı cihazda başka makinenin sıradaki işi gizlidir; makinesi boş ve kendi makinesinin işi görünür.
   it('4214 D2c: makineye bağlı cihaz başka makinenin sıradaki işini göstermez', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
@@ -375,7 +375,7 @@ describe('A1 Üretim Terminali', () => {
   }, 40000);
 
   // 3392 a, D2c sonrası: paketin makinesi boş ama canlı planın makinesi başka (sunucu ayrımı) ise iş görünür ve başlatmada plan farkı sorulur.
-  it('3392 a: makineye bağlı cihazda seçim yok; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+  it('3392 a, 4693: makineye bağlı cihazda cihazın makinesi hazır seçili; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
     const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: '', tmi: { emirId: 77 } };
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
@@ -387,7 +387,7 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     await ekran();
     expect(await screen.findByText('Makine · bu cihaz', undefined, { timeout: 10000 })).toBeTruthy();
-    expect(screen.queryByTitle('Makine · dokununca seçilir')).toBeNull();
+    expect(screen.getByTitle('Makine · dokununca seçilir').textContent).toMatch(/MK-2/);
     expect(screen.queryByTitle('İstasyon · dokununca değişir')).toBeNull();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));

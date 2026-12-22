@@ -1969,6 +1969,9 @@ export function makineSecimi(mcs: unknown): readonly string[] | null {
   return new Set(mcs).size === mcs.length ? mcs : null;
 }
 
+// 4693: bir iş tek makineye yazılır. Eski ekranın çevrimdışı kuyruğundan birden çok makineyle gelen başlatma görünür biçimde reddedilir.
+export const TEK_MAKINE = 'Bir iş aynı anda tek makineye yazılır; makineyi seçip yeniden başlatın.';
+
 function baslatmaKomutu(secim: readonly string[], satir: Readonly<Record<string, unknown>>): YansimaKomutu {
   const kuralGecisi = kayittakiKuralGecisi(satir);
   return { komut: 'basla-ya-da-devam', makineKodlari: secim, kart: baslatmaKaydiKarti(satir), ...(kuralGecisi === null ? {} : { kuralGecisi }) };
@@ -3520,6 +3523,19 @@ export function adayMakineleriAlaniniEkle(govde: Record<string, unknown>, kodlar
   if (kodlar.length === 0) return govde;
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, adayMakineleri: [...kodlar] } };
+}
+
+// 4693: işin açık, yoksa son çalıştığı makineler `tmi.calisilanMakineler`dir; terminal seçim yokken planın makinesini değil bunu yazar.
+// Çalışmayan işte saha ataması ya da "Plana dön" varsa iş son makinesinde sürmez (emirDevam): alan yazılmaz.
+export function calisilanMakineKodlari(
+  satirlar: readonly { makineId: number; acik: boolean }[], makineler: ReadonlyMap<number, { kod: string }>, yeriDegisti: boolean,
+): string[] {
+  return satirlar.flatMap((x) => { const m = makineler.get(x.makineId); return m !== undefined && (x.acik || !yeriDegisti) ? [m.kod] : []; });
+}
+export function calisilanMakinelerAlaniniEkle(govde: Record<string, unknown>, kodlar: readonly string[]): Record<string, unknown> {
+  if (kodlar.length === 0) return govde;
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  return { ...govde, tmi: { ...tmi, calisilanMakineler: [...kodlar] } };
 }
 
 // 3173: sayımı SmartES'ten gelen istasyondaki işin paketi `tmi.sayimKaynagi: 'smartes'` taşır; terminal sayım tuşlarını kapatır ve nedenini
