@@ -1083,7 +1083,7 @@ export const malzemeSecenekleriCevabi = z.object({
     hammadde: z.boolean().optional(),
     // 3442-2: kartın föyündeki ayrıntılar (kalite, form, ölçü, standart...); seçilince talep formunda açık görünür.
     ayrinti: z.array(z.object({ ad: z.string(), deger: z.string() })).optional(),
-    // 4533 a: Logo'dan alınmış, onay bekleyen kart; kaleme girer, talep onayı kartın onayını bekler.
+    // 4533 a, 4701 a: onay bekleyen kart (Logo'dan alınan ya da yeni hizmet kartı); kaleme girer, talep onayı kartın onayını bekler.
     onayBekliyor: z.boolean().optional(),
     // 4540 (5): malzeme cinsi (CORE kart türü).
     tur: z.string().optional(),

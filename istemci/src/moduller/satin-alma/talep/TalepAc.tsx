@@ -259,12 +259,7 @@ function KartArama({ tur, sec, serbesteGec, etiket, ipucu, tabloda, hizmet }: {
       </div>
       {acik && createPortal(listeKutusu, document.body)}
       {logo.pencere}
-      {serbesteGec ? (
-        <p className="sa-talep-not">
-          Listede yok mu? <button type="button" className="sa-talep-bag" onClick={() => { serbesteGec(); }}>Adıyla yazın</button>; talep ilerler, kalem kart bekler.
-          Yeni kart <a href={kartYolu} target="_blank" rel="noopener">{KART_SAYFASI.baslik}</a> sayfasında istenir; yeni sekmede açılır, bu form açık kalır.
-        </p>
-      ) : ipucu && <p className="sa-talep-not">{ipucu}</p>}
+      {ipucu && <p className="sa-talep-not">{ipucu}</p>}
     </div>
   );
 }
@@ -395,7 +390,7 @@ function MalzemeHucresi({ tur, kategori, sira, k, degistir, hata }: KalemOrtak) 
       {/* 4533 a: Logo'dan alınan kart onaylanınca talep onayı ve satın alma ilerler. */}
       {k.mevcut === null && k.kart?.onayBekliyor === true && <span className="sa-talep-kaynak"><Rozet ton="uyari" gorunum="cizgi">Kart onay bekliyor</Rozet></span>}
       {k.serbest && k.kart === null && k.mevcut === null && <span className="sa-talep-kaynak"><Rozet ton="uyari">kart bekliyor</Rozet>
-        {hizmet !== undefined && (k.acilanKart !== null ? <span className="sa-talep-not"><span className="sa-talep-no">{k.acilanKart}</span> onay bekliyor</span>
+        {hizmet !== undefined && (k.acilanKart !== null ? <span className="sa-talep-not"><span className="sa-talep-no">{k.acilanKart}</span> açıldı</span>
           : <a className="sa-talep-bag" href={hizmetKartiYolu(hizmet)} target="_blank" rel="noopener">Kart iste</a>)}
         {/* 3984: kartsız fason kalemi teklif ve onaydan sonra siparişte reddedilir; kart birimi adetten farklı olabilir, sonradan bağlanamaz. */}
         {k.isEmriId !== null && <span className="sa-talep-not">Siparişe gitmesi için hizmet kartını şimdi seçin.</span>}</span>}
@@ -633,7 +628,8 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
       if (!bekleyen()) return;
       const yeni = kart === undefined ? { serbest: true, ad: a.ad, birim: a.birim, acilanKart: a.kod } : { kart };
       kalemlerYaz((l) => l.map((k) => (k.anahtar === a.kalem ? { ...k, ...yeni } : k)));
-      bildir('tamam', kart === undefined ? `${a.kod} açıldı, onay bekliyor; talebi gönderebilirsiniz.` : `${a.kod} kaleme seçildi.`);
+      bildir('tamam', kart === undefined ? `${a.kod} açıldı ama henüz seçilemiyor; kalem adıyla kaldı, talebi gönderebilirsiniz.`
+        : `${a.kod} kaleme seçildi${kart.onayBekliyor === true ? '; talebin onayı kartın onayını bekler' : ''}.`);
     };
     if (!bekleyen()) return;
     void istemci.fetchQuery({

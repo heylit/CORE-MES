@@ -118,19 +118,45 @@ describe('açılan kart kaleme işlenir', () => {
     expect(screen.queryByText('kart bekliyor')).toBeNull();
   });
 
-  it.each([['onay bekleyen kart', [] as Kartlar], ['okunamayan liste', null]])('%s: kalem kartın adı ve birimiyle kart bekler', async (_ad, liste) => {
+  it('onaydaki kart da kaleme seçilir; satırda ve bildirimde onay beklediği yazar', async () => {
+    ac();
+    adiylaYaz('ORN kaplama', 'saat');
+    hizmetler = [{ ...HIZMET, onayBekliyor: true }];
+    await duyur({ kalem: kalem(), kod: HIZMET.kod, ad: 'ORN kaplama', birim: 'saat' });
+    expect(await screen.findByText('HZ-ORN-00011 kaleme seçildi; talebin onayı kartın onayını bekler.')).toBeTruthy();
+    expect(screen.getByText('Kart onay bekliyor')).toBeTruthy();
+    expect(screen.queryByText('kart bekliyor')).toBeNull();
+    expect(screen.queryByLabelText(/Kalem adı/)).toBeNull();
+  });
+
+  it.each([['onaya gönderilmemiş kart', [] as Kartlar], ['okunamayan liste', null]])('%s: kalem kartın adı ve birimiyle kart bekler', async (_ad, liste) => {
     ac();
     fireEvent.change(aramaKutusu(), { target: { value: 'ORN' } });
     const k = kalem();
     hizmetler = liste;
     await duyur({ kalem: k, kod: 'HZ-ORN-00020', ad: 'ORN taşıma', birim: 'sefer' });
-    expect(await screen.findByText(/HZ-ORN-00020 açıldı, onay bekliyor/)).toBeTruthy();
+    expect(await screen.findByText(/HZ-ORN-00020 açıldı ama henüz seçilemiyor/)).toBeTruthy();
     expect((screen.getByLabelText(/Kalem adı/) as HTMLInputElement).value).toBe('ORN taşıma');
     expect((screen.getByLabelText(/^Birim/) as HTMLInputElement).value).toBe('sefer');
     expect(screen.getByText('kart bekliyor')).toBeTruthy();
     // Aynı kalem için ikinci kart istenmez: bağlantının yerinde açılan kart yazar.
-    expect(screen.getByText('HZ-ORN-00020').parentElement?.textContent).toBe('HZ-ORN-00020 onay bekliyor');
+    expect(screen.getByText('HZ-ORN-00020').parentElement?.textContent).toBe('HZ-ORN-00020 açıldı');
     expect(screen.queryByRole('link', { name: 'Kart iste' })).toBeNull();
+  });
+
+  it('liste okunurken kaleme başka kart seçildiyse geç gelen cevap onu değiştirmez', async () => {
+    ac();
+    adiylaYaz('ORN kaplama', 'saat');
+    const k = kalem();
+    const asil = globalThis.fetch;
+    let birak: (r: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn((adres: string) => (adres.includes('ara=HZ-ORN-00099') ? new Promise<Response>((r) => { birak = r; }) : asil(adres))));
+    await duyur({ kalem: k, kod: 'HZ-ORN-00099', ad: 'ORN geç', birim: 'ay' });
+    hizmetler = [HIZMET];
+    await duyur({ kalem: k, kod: HIZMET.kod, ad: 'ORN kaplama', birim: 'saat' });
+    await screen.findByText('HZ-ORN-00011 kaleme seçildi.');
+    await act(async () => { birak(json(200, { malzemeler: [{ ...HIZMET, no: 99, kod: 'HZ-ORN-00099', ad: 'ORN geç' }] })); await new Promise((c) => { setTimeout(c, 50); }); });
+    expect(screen.queryByText(/HZ-ORN-00099/)).toBeNull();
   });
 
   it('başka kalemin kartı ya da kartı seçilmiş kalem değişmez', async () => {

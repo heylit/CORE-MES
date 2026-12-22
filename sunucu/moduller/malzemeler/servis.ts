@@ -235,6 +235,22 @@ export async function logoTaslakKartAra(db: Db, g: { metin: string; turler: read
   return s.logoTaslakKartAra(db, { metin, turler: g.turler, gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: g.sinir });
 }
 
+// 4701 a: satın alma talebindeki kartın onay durumu. Haritada olmayan kart en az bir kez onaylanmıştır (ya da silinmiştir). "bekliyor" kaleme
+// seçilir (Logo taslağı, onaya gönderilmiş hizmet kartı); "taslak" seçilmez. Arama yalnız seçilebilenleri döner (deneme kart gizli).
+export type OnaysizKartDurumu = 'bekliyor' | 'reddedildi' | 'taslak';
+export async function onaysizKartDurumlari(db: Db, nolar: readonly number[]): Promise<Map<number, OnaysizKartDurumu>> {
+  const benzersiz = [...new Set(nolar)];
+  if (benzersiz.length === 0) return new Map();
+  return new Map((await s.onaysizKartlar(db, benzersiz)).map((k) => [k.no, k.durum]));
+}
+export async function onayBekleyenKartAra(
+  db: Db, g: { metin: string; turler: readonly KatalogTuru[]; hizmetYonu?: HizmetYonu | undefined; sinir: number },
+): Promise<KatalogMalzemeOzeti[]> {
+  const metin = g.metin.trim();
+  if (metin === '') return [];
+  return s.onayBekleyenKartAra(db, { metin, turler: g.turler, hizmetYonu: g.hizmetYonu ?? null, gizli: await denemeIsaretliKimlikler(db, 'malzeme'), sinir: g.sinir });
+}
+
 // Ortak seçici (kart #1319): aktif kart onaylanmış ve kullanımdaki karttır; taslak, onayda, pasif ve iptal yalnız istenirse gelir.
 export async function malzemeSecimAra(
   db: Db, g: { q: string; tur?: KatalogTuru | undefined; pasifler: boolean; sayfa: number },
