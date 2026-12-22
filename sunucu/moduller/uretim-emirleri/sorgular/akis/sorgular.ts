@@ -357,6 +357,7 @@ export interface AdimDurumSatiri {
   istasyonId: number | null;
   makineId: number | null;
   fasonFirmaId: number | null;
+  fasonFirmasiz: boolean;
   durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal';
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz';
   devirAdedi: number | null;
@@ -378,7 +379,7 @@ export function adimDurumlariGetir(db: Db, emirIdleri: readonly number[]): Promi
   if (emirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<AdimDurumSatiri>(
     `SELECT i.id, i.uretim_emri_id AS "emirId", i.sira, i.op_no AS "opNo", i.ad, i.istasyon_id AS "istasyonId", i.makine_id AS "makineId",
-            i.fason_firma_id AS "fasonFirmaId", i.durum, i.bagimlilik, i.devir_adedi AS "devirAdedi", i.saglam_adet AS "saglamAdet",
+            i.fason_firma_id AS "fasonFirmaId", i.fason_firmasiz AS "fasonFirmasiz", i.durum, i.bagimlilik, i.devir_adedi AS "devirAdedi", i.saglam_adet AS "saglamAdet",
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda, COALESCE(s.kb, 0)::int AS "kararBekliyor",
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde",
             (SELECT o.olay FROM uretim_olayi o WHERE o.is_emri_id = i.id AND o.olay <> 'ayar' ORDER BY o.id DESC LIMIT 1) AS "sonOlay",

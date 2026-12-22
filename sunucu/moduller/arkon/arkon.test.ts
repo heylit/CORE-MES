@@ -271,7 +271,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
     const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && u.yol !== '/arkon/gunluk-hedefler');
-    assert.equal(okuma.length, 25);
+    assert.equal(okuma.length, 26);
     // Günlük hedef (4640) Üretim > Pano sekmesinin kapısıyla okunur; ayrıntı gunluk-hedef.test.ts.
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/gunluk-hedefler')?.yetki, { biri: ['arkon.planlama', 'arkon.hazirlik', 'arkon.kalite', 'arkon.amir', 'arkon.bakim', 'arkon.yonetici'] });
     // Son olayları Fabrika Haritası da okur (#1122).
@@ -982,6 +982,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'GET', yol: '/arkon/ben' },
     { yontem: 'GET', yol: '/arkon/gonderme-kurallari' },
     { yontem: 'GET', yol: '/arkon/eksik-islerim' },
+    { yontem: 'GET', yol: '/arkon/is-takibi' },
     { yontem: 'GET', yol: '/arkon/kisiler' },
     { yontem: 'GET', yol: '/arkon/malzemeler' },
     { yontem: 'GET', yol: '/arkon/belgeler/results' },
