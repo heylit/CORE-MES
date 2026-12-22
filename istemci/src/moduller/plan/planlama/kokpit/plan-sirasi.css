@@ -239,5 +239,12 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 /* 4662 D2: kanbanda sürüklenen kart soluk; bırakma yeri kartın üst ya da alt kenarında çizgi (emir tablosuyla aynı ton). */
 .tc-pyq-psb-kart[draggable="true"] { cursor: grab; }
 .tc-pyq-psb-kart[data-tutulan] { opacity: var(--saydam-55); }
-.tc-pyq-psb-kart[data-birak="once"] { box-shadow: 0 calc(var(--cizgi-kalin) * -2) 0 var(--run); }
-.tc-pyq-psb-kart[data-birak="sonra"] { box-shadow: 0 calc(var(--cizgi-kalin) * 2) 0 var(--run); }
+/* Bırakma yeri kartlar arasındaki boşlukta ayrı bir çizgi (kartın durum gölgesini ezmez). */
+.tc-pyq-psb-kart[data-birak] { position: relative; }
+.tc-pyq-psb-kart[data-birak]::before { content: ""; position: absolute; inset-inline: 0; height: var(--cizgi-kalin); border-radius: var(--cizgi-kalin); background: var(--run); pointer-events: none; }
+.tc-pyq-psb-kart[data-birak="once"]::before { top: calc(var(--b-1) * -1 - var(--cizgi-kalin) / 2); }
+.tc-pyq-psb-kart[data-birak="sonra"]::before { bottom: calc(var(--b-1) * -1 - var(--cizgi-kalin) / 2); }
+/* 4662 D3: istasyon işinin Taşı menüsü (telefonda sürükleme yerine). */
+.tc-pyq-psb-tasi { min-height: var(--dokunma); width: auto; max-width: min(100%, calc(var(--dokunma) * 2.5)); padding: 0 var(--b-2); border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); }
+/* Geniş ekranda farelinin kanban kartı sürüklenir; Taşı menüsü yalnız dokunmatik ve dar ekranda kartı büyütür (tabloda hep var). */
+@media (pointer: fine) and (min-width: 768px) { .tc-pyq-psb-tasi-yer { display: none; } }
