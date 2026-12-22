@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { depoModulu } from '../veri/depo.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4697 D2: önceki adımın parçası bu istasyonda teslim alınmamışken Başlat, ayar Uyarıyla geç ya da Direkt geç ise etiket sormaz; uyarıyı
 // sunucu döndürür. Paket ve kişi adları uydurmadır.
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
 type Kip = 'durdur' | 'uyar' | 'direkt';
 const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1' };
@@ -20,9 +21,9 @@ const paket = (oncullu: boolean) => ({
   plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
   status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 42, ...(oncullu ? { oncullu: true } : {}) },
 });
-const kart = (id: number) => ({
+const kart = (id: number, istasyondaSatirVar = true) => ({
   id, uretimEmriId: 42, etiket: `UE-DENEME-42-P${String(id)}`, lotNo: `LT-${String(id)}`, malzemeKod: null, malzemeAd: null, birim: null, verilen: '10',
-  istasyondaSatirVar: true, sayilan: null, sinir: null,
+  istasyondaSatirVar, sayilan: null, sinir: null,
 });
 type Olay = { cid: string; state?: string };
 const baslatmalar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle')
@@ -93,6 +94,28 @@ describe('4697 teslim alınmamış parçayla başlatma (Üretim Terminali)', () 
     const istekler = kur({ kip: () => 'direkt', kartlar: () => [kart(4)] });
     await baslat(istekler);
     await waitFor(() => { expect(baslatmalar(istekler)[0]).toMatchObject({ refakatPartisiId: 4 }); }, { timeout: 10000 });
+  }, 40000);
+
+  // Ayarın asıl hâli: parça önceki istasyonda; sunucu kartı `istasyondaSatirVar: false` ile döndürür.
+  it('kart başka istasyondaysa iş ona bağlanmadan, kartsız başlar', async () => {
+    const istekler = kur({ kip: () => 'uyar', kartlar: () => [kart(4, false)] });
+    await baslat(istekler);
+    await waitFor(() => { expect(baslatmalar(istekler)).toHaveLength(1); }, { timeout: 10000 });
+    expect(baslatmalar(istekler)[0]).not.toHaveProperty('refakatPartisiId');
+    expect(pencere()).toBeNull();
+  }, 40000);
+
+  it.each(['bağlantı ekran açıkken kesildi', 'terminal yerel kipte'])('çevrimdışı terminal (%s): ayar geçse de etiket penceresi açılır, başlatma gitmez', async (hal) => {
+    const istekler = kur({ kip: () => 'direkt' });
+    await ekraniAc(istekler);
+    if (hal === 'terminal yerel kipte') {
+      const depo = await depoModulu();
+      const durum = depo.status();
+      vi.spyOn(depo, 'status').mockReturnValue({ ...durum, mode: 'local' });
+    } else vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+    await baslat(istekler);
+    expect(await screen.findByRole('dialog', { name: PENCERE }, { timeout: 10000 })).toBeTruthy();
+    expect(baslatmalar(istekler)).toEqual([]);
   }, 40000);
 
   it('istasyondaki tek malzeme biliniyorsa liste yeniden okunamasa da iş onun kaydıyla başlar', async () => {
