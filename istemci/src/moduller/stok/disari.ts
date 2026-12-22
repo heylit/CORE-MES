@@ -1,4 +1,5 @@
 // Başka modül ekranlarının ithal edebildiği tek dosya.
+import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BaslatmaKartiCevabi, IsMalzemeleriCevabi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
@@ -18,6 +19,11 @@ export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
 export { durumMetni, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
+// Terminalin sayımı ve bitirmesi stoğu sunucuda değiştirir: sepet, girdi ve etiket sayıları, bir stok komutundan sonraki gibi yeniden okunur.
+export function useTerminalStokunuYenile(): () => void {
+  const istemci = useQueryClient();
+  return useCallback(() => { void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU }); }, [istemci]);
+}
 // 4653: terminal açık istasyonunu Okut paneline bildirir (panel bulunduğum istasyonu önce bundan alır).
 export { useTerminalIstasyonu } from './teslim-yeri.ts';
 // 4646 D2: terminal rotasındaki adımdan Malzeme iste; Malzeme · Teslim paneli Malzeme iste bölümünde, girdi ve teslim yeri seçili açılır.
