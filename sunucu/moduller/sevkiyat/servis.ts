@@ -552,7 +552,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
   if (h === null || h.yon !== 'gidis' || h.adet <= 0) return;
   // Depo çıkışının yazdığı gidiş: kalem zaten var (Tüm işlerden bırakıldı, tetiklendi); yalnız hareketi bağlanır.
   if (olay.sevkKalemiId !== null) {
-    await sorgu.fasonHareketiBagla(db, olay.sevkKalemiId, h.id);
+    await sorgu.fasonHareketiBagla(db, olay.sevkKalemiId, h.id, h.adet, olay.kisiId);
     return;
   }
   // 4315: gidiş Dış operasyonlardan yazıldı; satın almanın alımla açtığı gidiş kalemi kalkar (ikinci gidiş doğmaz), alım beklemez.

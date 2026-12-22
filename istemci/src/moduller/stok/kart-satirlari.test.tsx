@@ -67,6 +67,14 @@ describe('Kart satırları (kart #155, Soru 128, 133)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 901, miktar: '5', kaynakKonumId: 31, partiId: 40, refakatPartisiId: 12 }));
   });
 
+  it('4703: depodaki satır kartın kalanıyla, istasyondaki satır kendi miktarıyla önerilir', () => {
+    sunucuKur(OPERATOR, { 'GET /stok/teslim-kutusu': () => json(200, KUTU) });
+    const raf = satir({ konumId: 40, konumKod: 'A-01-01', konumAd: null, konumTur: 'raf_gozu', istasyonId: null, miktar: '40', yolda: '0', alinabilir: '40' });
+    ciz(<KartSatirlari r={KART} satirlar={[raf, satir({})]} kalan={{ ihtiyac: '10', kalan: '4' }} />);
+    const onerilen = (sira: number) => { fireEvent.click(screen.getAllByRole('button', { name: 'Seç' })[sira]!); return (screen.getByLabelText('Miktar') as HTMLInputElement).value; };
+    expect([onerilen(0), onerilen(1)]).toEqual(['4', '5']);
+  });
+
   it('İş emrini aç Üretim Terminali\'ni emir ve kartla açar; iptal kartta yok', () => {
     sunucuKur(OPERATOR, {});
     ciz(<IsEmriniAc r={KART} />);
@@ -104,6 +112,13 @@ describe('Sepetim (Soru 133)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ satirlar: [{ satirId: 3 }] }));
   });
 
+  it('4703: kartın kalanından fazlası satırda yazar, Teslim et açık kalır', async () => {
+    sunucuKur(OPERATOR, { 'GET /stok/sepet': () => json(200, { satirlar: [{ ...SATIR, miktar: '40', mevcut: '40', kartKalani: { ihtiyac: '10', kalan: '10' } }] }) });
+    ciz(<DepoSepeti />);
+    expect(await screen.findByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Teslim et' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('4595 a: depocunun kartsız lotlu satırı uyarısız durur; dönüştürme ve toplu kart açma yok, Teslim et kartı sunucuda açar', async () => {
     const istekler = sunucuKur({ ...OPERATOR, islemler: ['stok.istek', 'stok.transfer'] }, {
       'GET /stok/sepet': () => json(200, { satirlar: [SATIR, { ...SATIR, id: 4, refakat: null }, { ...SATIR, id: 5, refakat: null, partiId: 41 }] }),
@@ -118,6 +133,18 @@ describe('Sepetim (Soru 133)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/gonder')?.govde).toMatchObject({ satirlar: [{ satirId: 3 }, { satirId: 4 }, { satirId: 5 }] }));
     expect(await screen.findByText(/Lot emrin reçetesinde yok\. Refakat kaydı UE-000001-P2/)).toBeTruthy();
     expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(false);
+  });
+
+  it('4703: lot etiketinin bir kısmı kartla yoldaysa sonuç kartı söyler; değilse satır yok', async () => {
+    sunucuKur(OPERATOR, {});
+    const cevap = { tur: 'malzeme' as const, malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'adet' }, parti: { id: 40, etiket: 'LT-000040' },
+      yerler: [{ konumId: 40, kod: 'KABUL', ad: null, tur: 'kabul' as const, istasyonId: null, partiId: 40, partiEtiketi: 'LT-000040', statuId: null, miktar: '30' }] };
+    ciz(<OkutmaSonucu okunan={{ kod: 'LOT:LT-000040', cevap: { ...cevap, kartliYolda: [{ etiket: 'UE-000001-P1', teslimNo: 'TS-000004', miktar: '4' }] } }} sec={() => {}} kapat={() => {}} />);
+    expect((await screen.findByText(/size yolda/)).textContent).toBe('4 adet UE-000001-P1 kartıyla size yolda. Onu kartı okutarak teslim alın.');
+    cleanup();
+    ciz(<OkutmaSonucu okunan={{ kod: 'LOT:LT-000040', cevap }} sec={() => {}} kapat={() => {}} />);
+    await screen.findByText('LT-000040');
+    expect(screen.queryByText(/size yolda/)).toBeNull();
   });
 
   it('Lot izi okutulan kartın lotunun izini açar; stok okuması olmayan görmez', async () => {

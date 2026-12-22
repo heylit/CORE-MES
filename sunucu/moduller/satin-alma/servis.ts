@@ -30,7 +30,7 @@ import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetl
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, logoTaslakKartAra, logoTaslakKartDurumlari, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
+import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 import {
@@ -52,7 +52,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
   ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
-  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, logoTaslakKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
+  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
@@ -583,11 +583,11 @@ async function kalemKartlariniDenetle(db: Db, kalemler: readonly KalemOzu[], esk
   const baglar = await s.katalogMalzemeNolari(db, idler);
   const nolar = baglar.flatMap((x) => (x.no === null ? [] : [x.no]));
   const kartlar = await malzemeOzetleri(db, nolar);
-  const taslaklar = await logoTaslakKartDurumlari(db, nolar);
+  const taslaklar = await onaysizKartDurumlari(db, nolar);
   const kartBirimi = new Map<string, string>();
   for (const b of baglar) {
     const kart = b.no === null ? undefined : kartlar.get(b.no);
-    const red = kart === undefined || !yeniBaglar.has(b.id) ? null : logoTaslakKartReddi(kart, taslaklar.get(b.no!), satinAlinabilirKartReddi);
+    const red = kart === undefined || !yeniBaglar.has(b.id) ? null : onaysizKartReddi(kart, taslaklar.get(b.no!), satinAlinabilirKartReddi);
     if (red !== null) throw dogrulama(red, 'kalemler');
     kartBirimi.set(b.id, kart?.birim ?? '');
   }
@@ -634,14 +634,14 @@ async function talepOnayiniBildir(db: Db, k: Kullanici, t: BildirilenTalep): Pro
   });
 }
 
-// 4533 a: kalemlerinden birinin kartı Logo'dan alınıp onay bekliyorsa (ya da onayda reddedildiyse) talep onayı, satın alma adımı
+// 4533 a, 4701 a: kalemlerinden birinin kartı hiç onaylanmadıysa (onay bekliyor, geri çekildi ya da reddedildi) talep onayı, satın alma adımı
 // (teklif isteği, teklif, karar), sipariş ve birleştirme durur. Gerekçe (Durdur): kart reddedilirse teklif ve sipariş geçersiz karta bağlanır.
 // Sipariş önerisi onayı ve parçalı onaya gönderme talep kaydından (talepKaydet) geçer; kapı orada tutar, ayrıca denetlenmez.
 async function kartBeklemesiniDenetle(db: Db, kalemler: readonly { katalogId: string | null }[]): Promise<void> {
   const idler = [...new Set(kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId])))];
   if (idler.length === 0) return;
   const nolar = (await s.katalogMalzemeNolari(db, idler)).flatMap((x) => (x.no === null ? [] : [x.no]));
-  const taslaklar = await logoTaslakKartDurumlari(db, nolar);
+  const taslaklar = await onaysizKartDurumlari(db, nolar);
   if (taslaklar.size === 0) return;
   const kartlar = await malzemeOzetleri(db, [...taslaklar.keys()]);
   const kod = (no: number) => kartlar.get(no)?.kod ?? String(no);
@@ -885,9 +885,9 @@ async function talebimKalemleri(
   });
   const nolar = [...new Set(gelen.flatMap((x) => (x.id !== null || x.malzemeNo === null ? [] : [x.malzemeNo])))];
   const kartlar = await malzemeOzetleri(db, nolar);
-  const taslaklar = await logoTaslakKartDurumlari(db, nolar);
+  const taslaklar = await onaysizKartDurumlari(db, nolar);
   for (const no of nolar) {
-    const red = logoTaslakKartReddi(kartlar.get(no), taslaklar.get(no), satinAlinabilirKartReddi);
+    const red = onaysizKartReddi(kartlar.get(no), taslaklar.get(no), satinAlinabilirKartReddi);
     if (red !== null) throw dogrulama(red, 'kalemler');
   }
   if (nolar.length > 0) await s.katalogEklemeKilidi(db);
@@ -1661,9 +1661,9 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
   }
   const nolar = [...new Set(g.kalemler.flatMap((x) => (x.malzemeNo === null ? [] : [x.malzemeNo])))];
   const kartlar = await malzemeOzetleri(db, nolar);
-  const taslaklar = await logoTaslakKartDurumlari(db, nolar);
+  const taslaklar = g.tur === 'fason' ? new Map<number, OnaysizKartDurumu>() : await onaysizKartDurumlari(db, nolar);
   for (const no of nolar) {
-    const red = logoTaslakKartReddi(kartlar.get(no), taslaklar.get(no), (x) => talepKartiReddi(x, g.tur));
+    const red = onaysizKartReddi(kartlar.get(no), taslaklar.get(no), (x) => talepKartiReddi(x, g.tur));
     if (red !== null) throw dogrulama(red, 'kalemler');
   }
   if (nolar.length > 0) await s.katalogEklemeKilidi(db);
@@ -3121,8 +3121,9 @@ export async function malzemeSecenekleri(db: Db, ara: string, tur: TalepTuru = '
   const aktifler = (await malzemeAra(db, {
     metin: ara === '' ? null : ara, turler: izin.turler, ...(izin.hizmetYonu ? { hizmetYonu: izin.hizmetYonu } : {}), sayfa: 1, sayfaBoyu: FIRMA_SECENEK_SINIRI, yalnizAktif: true,
   })).satirlar;
-  // 4533 a: Logo'dan alınıp onay bekleyen kart da seçilir (talep onayı kart onayını bekler); hizmet kartı Logo'dan alınmaz.
-  const bekleyenler = izin.hizmetYonu ? [] : await logoTaslakKartAra(db, { metin: ara, turler: izin.turler, sinir: FIRMA_SECENEK_SINIRI });
+  // 4533 a, 4701 a: Logo'dan alınıp onay bekleyen kart ve onaydaki hizmet kartı da seçilir (talep onayı kart onayını bekler). Fason talebi
+  // aynı anda dış işlem emri açar; parça onaysız hizmetle firmaya gidebileceği için orada aranmaz.
+  const bekleyenler = tur === 'fason' ? [] : await onayBekleyenKartAra(db, { metin: ara, turler: izin.turler, hizmetYonu: izin.hizmetYonu, sinir: FIRMA_SECENEK_SINIRI });
   const onayBekleyen = new Set(bekleyenler.map((m) => m.id));
   const bulunan = [...aktifler, ...bekleyenler.filter((m) => !aktifler.some((x) => x.id === m.id))];
   const baglar = new Map((await s.katalogBaglari(db, bulunan.map((m) => m.id))).map((b) => [b.no, b.id]));
@@ -3152,8 +3153,8 @@ export async function katalogKaydet(db: Db, k: Kullanici, g: KatalogKaydetYazimi
   if (!yetkili) throw yetkiYok();
   const kart = (await malzemeOzetleri(db, [g.malzemeNo])).get(g.malzemeNo);
   const ayniKart = g.surum !== null && (await s.katalogMalzemeNosu(db, g.id)) === g.malzemeNo;
-  const taslak = (await logoTaslakKartDurumlari(db, [g.malzemeNo])).get(g.malzemeNo);
-  const red = ayniKart && kart !== undefined ? null : logoTaslakKartReddi(kart, taslak, (x) => katalogKartiReddi(x) ?? satinAlinabilirKartReddi(x));
+  const taslak = (await onaysizKartDurumlari(db, [g.malzemeNo])).get(g.malzemeNo);
+  const red = ayniKart && kart !== undefined ? null : onaysizKartReddi(kart, taslak, (x) => katalogKartiReddi(x) ?? satinAlinabilirKartReddi(x));
   if (red !== null) throw dogrulama(red, 'malzemeNo');
   const yazim = { ...g, kategori: kartKopyasi(kart!).kategori };
   if (g.surum === null) {

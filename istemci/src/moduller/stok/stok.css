@@ -72,6 +72,7 @@
 .tc-stok-cubuk-zemin { fill: var(--panel2); }
 .tc-stok-cubuk-dolu { fill: var(--ink); }
 .tc-stok-uyari-yazi { color: var(--hold); }
+.tc-stok-kart-fazlasi, .tc-stok-birakma-sec .tc-stok-kart-fazlasi { display: block; color: var(--hold); }
 .tc-stok-buyuk-miktar { font-size: var(--yazi-xl); }
 .tc-stok-arac { max-inline-size: 32rem; }
 .tc-stok-etiketler { display: flex; flex-wrap: wrap; gap: var(--b-1); }

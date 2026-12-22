@@ -6,23 +6,25 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { OnTalepleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
-import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IsMalzemeleriCevabi, SiparisBagiBekleyenlerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsMalzemeleriCevabi, IsSatiri, SiparisBagiBekleyenlerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi, type KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { dieAc, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { dieAc, emirBaslat, emirBitir, emirSayim, fasonGonderimleri, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_GONDERIMI } from './sorgular.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, FASON_DONUS_YETKI_DISI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL } from './kurallar.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
+import { alimYansit } from '../sevkiyat/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
@@ -899,6 +901,225 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), 0);
   });
 
+  // 4699: önceki adım ürettikçe "Fasona gönder" satırı iki listede aynı adetle; kısmi gidişler, gidenin dönüş beklentisi, iki kişi ve geri alma.
+  const surenEmir = async (firmaId: number | null, baslamadan?: (e: { id: number; fasonIsEmriId: number }) => Promise<void>) => {
+    const m1 = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+      projeId: denemeProjeId, malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+      isEmirleri: [adim(1, { tur: 'makine', id: m1 }), ...[2, 3].map((n) => (firmaId === null
+        ? { ...adim(n, null), fasonFirmasiz: true, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 } : adim(n, { tur: 'fason', id: firmaId })))],
+    }));
+    await baslamadan?.({ id, fasonIsEmriId: isEmriIdleri[1]! });
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    let ilk = true;
+    // Ara adımın sayımı girdisiz rotada stok yazmaz; parça istasyona üretim girişiyle konur (fasonluEmir ile aynı).
+    const uret = async (adet: number): Promise<void> => {
+      assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet })).durum, 200);
+      if (ilk) { await ilkParcaOnay(id); ilk = false; }
+      const konum = (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [m1]))!.id;
+      await o().vt.tx((db) => uretimGirisi(db, yoneticiId, { uretimEmriId: id, malzemeId: urunNo, miktar: String(adet), konumId: konum }));
+    };
+    return { id, fasonIsEmriId: isEmriIdleri[1]!, sonraki: isEmriIdleri[2]!, uret };
+  };
+  const depoSatirlari = async (emirId: number) => (await istek<IslerCevabi>('depo', 'GET', '/stok/isler')).govde.satirlar.filter((s) => s.emir?.id === emirId && s.tur === 'fason');
+  const emirOp = async (emirId: number, opNo = 20) => (await istek<UretimEmriIsleriCevabi>('depo', 'GET', '/stok/uretim-emri-isleri')).govde.satirlar.find((s) => s.emirId === emirId)!.operasyonlar.find((x) => x.opNo === opNo)!;
+  const ozet = (l: readonly IsSatiri[]) => l.map((s) => [s.durum, s.miktar, s.eylemler.map((e) => e.anahtar)]);
+  const birakFirma = (anahtar: string) => istek<{ kalemIdleri: number[]; mesaj?: string }>('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [anahtar], tasima: 'firma' });
+  const cikisYap = (kalemId: number, adet?: number) => istek<{ mesaj?: string }>('depo', 'POST', `/stok/depo-sevk/${String(kalemId)}/cikis`, adet === undefined ? undefined : { adet });
+  const gidenler = async (isEmriId: number) => (await o().sahip.sorgu<{ adet: number }>("SELECT adet FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis' ORDER BY id", [isEmriId])).map((h) => h.adet);
+  const beklenenDonus = async (isEmriId: number) => Number((await o().sahip.tek<{ n: string }>(
+    "SELECT COALESCE(sum(adet), 0)::text AS n FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaynak = 'fason-donus' AND kaldirildi IS NULL", [isEmriId]))!.n);
+
+  test('4699: üretildiği kadar "Fasona gönder" iki listede aynı; 5 git + 5 git, dönüş beklenen ve kabul 10, sonraki adım girişi 10', async () => {
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const firma = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [f.firmaId]))!.ad;
+    assert.deepEqual(await depoSatirlari(e.id), [], 'üretilmemiş, siparişsiz adım iş değildir');
+    await e.uret(5);
+    const [siparissiz] = await depoSatirlari(e.id);
+    assert.deepEqual([siparissiz?.nereye, siparissiz?.aciklama, siparissiz?.miktar, siparissiz?.birak], [firma, 'Sipariş yok', '5', `fason:${String(e.fasonIsEmriId)}`]);
+    assert.deepEqual((await emirOp(e.id)).siparisler, []);
+
+    const sip = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [sip.siparisSatirId, e.fasonIsEmriId]);
+    await o().sahip.sorgu("UPDATE satin_alma_siparis p SET no = $2 FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND p.talep_id = s.talep_id", [sip.siparisSatirId, `ORN-4699-${String(e.id)}`]);
+    await o().sahip.sorgu("UPDATE satin_alma_teklif t SET tedarikci_adi = 'ORN Fasoncu' FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND t.id = s.teklif_id", [sip.siparisSatirId]);
+    const l = await depoSatirlari(e.id);
+    assert.deepEqual(ozet(l), [['Gidecek', '5', ['fasona-gonder']]], 'gidiş ve dönüş tek satır; parça gitmeden Kabul et yok');
+    assert.equal(l[0]!.no, `ORN-4699-${String(e.id)}`);
+    const op = await emirOp(e.id);
+    assert.deepEqual([op.durumMetni, op.siparisler], ['Gidecek 5', [{ no: `ORN-4699-${String(e.id)}`, firma: 'ORN Fasoncu', miktar: '10', birim: 'adet' }]]);
+    assert.deepEqual(op.isler.map((s) => [s.anahtar, s.miktar, s.birak]), l.map((s) => [s.anahtar, s.miktar, s.birak]), 'iki liste aynı satır');
+
+    const b1 = await birakFirma(l[0]!.birak!);
+    assert.equal(b1.durum, 200, JSON.stringify(b1.govde));
+    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '5', ['sevk-et']]], 'bırakılınca tek satır, son çıkış');
+    assert.equal((await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).durum, 409, 'aynı parça ikinci kez bırakılmaz');
+    // Ekranda 5 görünürken 2 parça daha üretilir: çıkış görülen 5'i yazar, kalan 2 sonraki gidiştir.
+    await e.uret(2);
+    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '7', ['sevk-et']]]);
+    const fazla = await cikisYap(b1.govde.kalemIdleri[0]!, 8);
+    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [409, 'Gidecek adet değişti: ekranda 8, şimdi 7. Listeyi yenileyin.']);
+    assert.deepEqual(await gidenler(e.fasonIsEmriId), [], 'reddedilen çıkış hiçbir şey yazmaz');
+    const c1 = await cikisYap(b1.govde.kalemIdleri[0]!, 5);
+    assert.equal(c1.durum, 200, JSON.stringify(c1.govde));
+    assert.deepEqual([await gidenler(e.fasonIsEmriId), await beklenenDonus(e.fasonIsEmriId)], [[5], 5]);
+    assert.equal(await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), 5);
+    assert.deepEqual(ozet(await depoSatirlari(e.id)), [['Gidecek', '2', ['fasona-gonder', 'kabul-et']]], 'kalan gider, firmadaki aynı satırdan kabul edilir');
+    assert.equal((await emirOp(e.id)).durumMetni, 'Fasonda 5 · Gidecek 2');
+
+    // K1: kalan 3 de üretilir; ikinci gidiş 5. Adet verilmezse o an gidecek adet yazılır.
+    await e.uret(3);
+    const bitir = await terminal(e.id, 'bitir', {});
+    assert.equal(bitir.durum, 200, JSON.stringify(bitir.govde));
+    const b2 = await birakFirma((await depoSatirlari(e.id))[0]!.birak!);
+    assert.equal(b2.durum, 200, JSON.stringify(b2.govde));
+    assert.equal((await cikisYap(b2.govde.kalemIdleri[0]!)).durum, 200);
+    assert.deepEqual([await gidenler(e.fasonIsEmriId), await beklenenDonus(e.fasonIsEmriId)], [[5, 5], 10], 'beklenen dönüş giden toplamı');
+    assert.deepEqual(ozet(await depoSatirlari(e.id)).map((x) => x[2]), [['kabul-et']], 'gidecek kalmadı, dönüş satırı');
+    await karantina();
+    const donusler = await o().sahip.sorgu<{ id: number }>("SELECT id FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaynak = 'fason-donus' ORDER BY id", [e.fasonIsEmriId]);
+    for (const d of donusler) {
+      const k = await fasonKabulu(sip.siparisSatirId, urunNo, 5, e.fasonIsEmriId, d.id);
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+    }
+    const karar = await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(e.fasonIsEmriId)}/karar`, { serbest: 10 });
+    assert.equal(karar.durum, 200, JSON.stringify(karar.govde));
+    const tamamla = await fason(e.id, e.fasonIsEmriId, 'fason-tamamla', {});
+    assert.equal(tamamla.durum, 200, JSON.stringify(tamamla.govde));
+    const giren = await o().vt.okumaTx((db) => fasonGonderimleri(db, [{ isEmriId: e.sonraki, uretimEmriId: e.id, adet: 10 }]));
+    assert.equal(giren.get(e.sonraki)?.gonderilebilir, 10, 'sonraki adıma giren');
+  });
+
+  test('4699: iki kişi aynı anda gönderir ya da bırakırsa biri 409 alır, parça bir kez gider; geri alınan çıkışın dönüşü kabul edilemez', async () => {
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    // Adımın kilidi dışarıdan tutulur: iki bırakma da kilitte bekler (kilitsiz bırakma burada beklemeden biterdi), sonra yalnız biri açar.
+    const birakis = await Promise.all(await o().vt.tx(async (db) => {
+      await islemKilidiAl(db, 'sevkiyat-fason-adimi', e.fasonIsEmriId);
+      const ikisi = [birakFirma(`fason:${String(e.fasonIsEmriId)}`), birakFirma(`fason:${String(e.fasonIsEmriId)}`)];
+      const bekleyen = async () => (await o().vt.tek<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype = 'advisory' AND pg_backend_pid() <> pid AND $1 = ANY(pg_blocking_pids(pid))",
+        [(await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid]))!.n;
+      const son = Date.now() + 15_000;
+      while (Date.now() < son && await bekleyen() < 2) await new Promise((r) => { setTimeout(r, 10); });
+      assert.equal(await bekleyen(), 2, 'iki bırakma da adımın kilidinde');
+      return ikisi;
+    }));
+    assert.deepEqual(birakis.map((c) => c.durum).sort(), [200, 409], JSON.stringify(birakis.map((c) => c.govde)));
+    const kalem = birakis.find((c) => c.durum === 200)!.govde.kalemIdleri[0]!;
+    // Bırakıldıktan sonra bir parça daha üretilir: giden ve beklenen dönüş 6 olur.
+    await e.uret(1);
+    const cikislar = await Promise.all([cikisYap(kalem, 6), cikisYap(kalem, 6)]);
+    assert.deepEqual(cikislar.map((c) => c.durum).sort(), [200, 409], JSON.stringify(cikislar.map((c) => c.govde)));
+    assert.deepEqual([await gidenler(e.fasonIsEmriId), await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), await beklenenDonus(e.fasonIsEmriId)], [[6], 6, 6]);
+
+    // K4: çıkış geri alınınca parça yeniden depoda çıkış bekler, dönüşü hazır değildir; dönüşü kabul edilmiş çıkış geri alınmaz.
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    const donus = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE gidis_bekleyen_id = $1', [kalem]))!.id;
+    const geri = await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`);
+    assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
+    assert.equal((await emirOp(e.id)).durumMetni, 'Gidecek 6');
+    assert.deepEqual((await depoSatirlari(e.id)).map((s) => [s.aciklama, s.eylemler.map((x) => x.anahtar)]), [['Sipariş yok', ['sevk-et']]], 'son çıkış bekleyen satır siparişi yazar');
+    // Gidiş 4'e düzeltilince beklenen dönüş de 4 olur; düzeltilen iki parça yeniden gidecektir.
+    const hareket = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis'", [e.fasonIsEmriId]))!.id;
+    const duzelt = await fason(e.id, e.fasonIsEmriId, `fason-gidis/${String(hareket)}/duzelt`, { dogruAdet: 4, gerekce: 'Fazla yazıldı' });
+    assert.equal(duzelt.durum, 200, JSON.stringify(duzelt.govde));
+    assert.equal(await beklenenDonus(e.fasonIsEmriId), 4);
+    const sip = await hizmetSiparisi(f.firmaId);
+    await karantina();
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, donus)).durum, 409, 'gitmemiş parçanın dönüşü kabul edilmez');
+    assert.equal((await cikisYap(kalem)).durum, 200);
+    assert.equal((await gidenler(e.fasonIsEmriId)).filter((x) => x > 0).length, 1, 'yeniden çıkış ikinci gidiş yazmaz');
+    assert.equal(await bakiye('k.kod', `FSN-${String(f.firmaId)}`, e.id), 4);
+    assert.equal((await fasonKabulu(sip.siparisSatirId, urunNo, 4, e.fasonIsEmriId, donus)).durum, 200);
+    assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`)).durum, 409, 'dönüşü kabul edilmiş çıkış geri alınmaz');
+  });
+
+  // 4699: siparişle açılan gidiş kalemi üretimden önce emir adediyle durur; satır o kalemi gösterir ve onun anahtarıyla bırakılır.
+  test('4699: siparişin açtığı gidiş: firma alırsa son çıkış, biz götürürsek araç bekler, bırakılmamışsa kalemin anahtarıyla bırakılır; iki liste aynı', async () => {
+    const siparisli = async (tasima: 'biz' | 'firma') => {
+      const f = await fasonFirmaKur(false);
+      const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+      const no = `ORN-SG-${String(siparisSatirId)}`;
+      const { talepId } = (await o().sahip.tek<{ talepId: string }>(
+        'UPDATE satin_alma_siparis p SET no = $2 FROM satin_alma_siparis_satiri s WHERE s.id = $1 AND p.talep_id = s.talep_id RETURNING p.talep_id AS "talepId"', [siparisSatirId, no]))!;
+      const e = await surenEmir(f.firmaId, async ({ id, fasonIsEmriId }) => {
+        await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [siparisSatirId, fasonIsEmriId]);
+        await o().vt.tx((db) => alimYansit(db, { talepId, talepNo: 'ORN-T', kisiId: yoneticiId,
+          alimlar: [{ firmaId: f.firmaId, istenenTarih: '2099-01-01', tasima, siparisSatiriId: siparisSatirId, isEmriId: fasonIsEmriId, uretimEmriId: id, malzemeNo: null, adet: '10' }] }));
+      });
+      const kalem = (await o().sahip.tek<{ id: number; adet: string }>("SELECT id, adet::text AS adet FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND kaynak = 'fason'", [e.fasonIsEmriId]))!;
+      assert.equal(Number(kalem.adet), 10, 'kalem emir adediyle açılır');
+      await e.uret(5);
+      return { ...e, no, talepId, kalemId: kalem.id };
+    };
+    const satirlar = async (emirId: number) => {
+      const l = (await depoSatirlari(emirId)).map((s) => [s.no, s.durum, s.miktar, s.birak ?? null, s.eylemler.map((x) => x.anahtar)]);
+      assert.deepEqual((await emirOp(emirId)).isler.map((s) => [s.no, s.durum, s.miktar, s.birak ?? null, s.eylemler.map((x) => x.anahtar)]), l, 'iki liste aynı satır');
+      return l;
+    };
+    const firma = await siparisli('firma');
+    assert.deepEqual(await satirlar(firma.id), [[firma.no, 'Gidecek', '5', null, ['sevk-et']]]);
+    assert.equal((await cikisYap(firma.kalemId, 5)).durum, 200);
+    assert.deepEqual(await gidenler(firma.fasonIsEmriId), [5]);
+
+    const biz = await siparisli('biz');
+    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Sevk bekliyor', '5', null, []]]);
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET serbest_zamani = NULL, tasima = NULL WHERE id = $1', [biz.kalemId]);
+    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Gidecek', '5', `kalem:${String(biz.kalemId)}`, ['fasona-gonder']]]);
+    assert.deepEqual((await birakFirma(`kalem:${String(biz.kalemId)}`)).govde.kalemIdleri, [biz.kalemId], 'var olan kalem bırakılır, ikincisi açılmaz');
+    assert.deepEqual(await satirlar(biz.id), [[biz.no, 'Gidecek', '5', null, ['sevk-et']]]);
+
+    // İptal edilen, başka talebe birleşen ya da Logo'da kapanan sipariş satırda sipariş gibi yazılmaz.
+    const siparisNolari = async () => (await emirOp(biz.id)).siparisler!.map((x) => x.no);
+    assert.deepEqual(await siparisNolari(), [biz.no]);
+    for (const [boz, duzelt] of [
+      ["UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", "UPDATE satin_alma_talep SET durum = 'siparis_verildi', iptal_nedeni = '' WHERE id = $1"],
+      ['UPDATE satin_alma_talep SET birlesen_talep_id = (SELECT id FROM satin_alma_talep WHERE id <> $1 ORDER BY id LIMIT 1) WHERE id = $1', 'UPDATE satin_alma_talep SET birlesen_talep_id = NULL WHERE id = $1'],
+      ["UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-1', logo_kapatma_durumu = 'gonderildi' WHERE talep_id = $1", 'UPDATE satin_alma_siparis SET logo_kapatma_durumu = NULL WHERE talep_id = $1'],
+    ] as const) {
+      await o().sahip.sorgu(boz, [biz.talepId]);
+      assert.deepEqual(await siparisNolari(), [], boz);
+      await o().sahip.sorgu(duzelt, [biz.talepId]);
+    }
+    assert.deepEqual(await siparisNolari(), [biz.no]);
+  });
+
+  test('4699: firması seçilmemiş fason adımı üretilen adetle görünür, bırakma düğmesi yoktur', async () => {
+    const e = await surenEmir(null);
+    await e.uret(5);
+    const l = await depoSatirlari(e.id);
+    assert.deepEqual(l.map((s) => [s.durum, s.miktar, s.nereye, s.birak ?? null, s.eylemler]), [['Firma seçilmedi', '5', null, null, []]]);
+    assert.deepEqual((await emirOp(e.id)).isler.map((s) => [s.anahtar, s.durum, s.miktar]), l.map((s) => [s.anahtar, s.durum, s.miktar]));
+  });
+
+  // K4: dönüşü kısmen kabul edilmiş, depoda kapanmış ya da işe alınmış gidişin düzeltilmesi o dönüşün adedine dokunmaz.
+  test('4699: gidiş düzeltilince kabulü başlamış, kapanmış ya da işe alınmış dönüş kalemi değişmez', async () => {
+    const f = await fasonFirmaKur(true);
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    const isId = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_isi (tarih, istenen_tarih, tur, alis_noktasi_id, agirlik_kilogram, palet_sayisi) VALUES (current_date, current_date, 'alim', $1, 0, 1) RETURNING id", [f.noktaId]))!.id;
+    for (const [ad, sutunlar, deger, beklenen] of [
+      ['dokunulmamış', 'kabul_adet = $2', null, 4],
+      ['kabulü başlamış', 'kabul_adet = $2', 1, 6],
+      ['kapanmış', 'depo_zamani = now(), depo_kisi_id = $2', yoneticiId, 6],
+      ['işe alınmış', 'is_id = $2', isId, 6],
+    ] as const) {
+      const e = await surenEmir(f.firmaId);
+      await e.uret(6);
+      const kalem = (await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).govde.kalemIdleri[0]!;
+      assert.equal((await cikisYap(kalem, 6)).durum, 200);
+      assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${String(kalem)}/geri-al`)).durum, 200);
+      await o().sahip.sorgu(`UPDATE sevkiyat_bekleyen SET ${sutunlar} WHERE gidis_bekleyen_id = $1`, [kalem, deger]);
+      const hareket = (await o().sahip.tek<{ id: number }>("SELECT id FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'gidis'", [e.fasonIsEmriId]))!.id;
+      const duzelt = await fason(e.id, e.fasonIsEmriId, `fason-gidis/${String(hareket)}/duzelt`, { dogruAdet: 4, gerekce: 'Fazla yazıldı' });
+      assert.equal(duzelt.durum, 200, JSON.stringify(duzelt.govde));
+      assert.equal(await beklenenDonus(e.fasonIsEmriId), beklenen, ad);
+    }
+  });
+
   // Kart #1289: girdili emirde fasona giden, önceki adımın statüsündeki HM'dir. Dönüş yalnız mal kabulle girer (karar 15.10 B): dönüş
   // kaydı emre yazılır, parça firmadan karantinaya gelir ve fason adımının statüsüne karar bekliyor çevrilir (1205).
   test('girdili emir: statülü HM firmaya gider, dönüşte fason adımının statüsüyle karantinaya karar bekliyor girer; sonraki adım karantinaya dokunmaz', async () => {
@@ -1232,6 +1453,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye('k.tur', 'karantina', e.id), 0, 'karantinaya girmez');
     const hareket = await o().sahip.tek<{ adet: number; hurda: number }>("SELECT adet, hurda_adet AS hurda FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'donus'", [e.fasonIsEmriId]);
     assert.deepEqual(hareket, { adet: 4, hurda: 1 });
+    // 4699: 6 gitti, 4 döndü, 1 firmada hurda: firmada 1 kalır; önceki adımın 9 sağlamından 3'ü gidecektir.
+    assert.equal((await emirOp(e.id)).durumMetni, 'Fasonda 1 · Gidecek 3');
   });
 
   test('3809 kaynağında muayene: gidiş kaliteye görev açar; adetsiz ve gönderileni aşan onay reddedilir; onay görevi kapatır, red dönüşü sınırlar', async () => {

@@ -3,16 +3,16 @@ import type { Dilim, SiralamaIstegi } from '#cekirdek/liste.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { KonumTuru, MalzemeIstegiDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { HAREKET_BAGLARI, HAREKET_SECIMI } from '../ortak/sorgular.ts';
 import type { HareketHam } from '../depo/sorgular.ts';
 
 // ---- Sepet ve fiş ----------------------------------------------------------------------------------------------------------
 export interface SepetHam {
-  id: number; malzemeId: number; kaynakKonumId: number | null; kaynakKonumKod: string | null; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; miktar: string; eklenme: string;
+  id: number; malzemeId: number; kaynakKonumId: number | null; kaynakKonumKod: string | null; kaynakKonumTur: KonumTuru | null; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; miktar: string; eklenme: string;
   refakatPartisiId: number | null; hedefKonumId: number | null; hedefKonumKod: string | null; hedefKonumAd: string | null; hedefIstasyonId: number | null; istekId: number | null;
 }
-const SEPET_SECIMI = `SELECT s.id, s.malzeme_id AS "malzemeId", s.kaynak_konum_id AS "kaynakKonumId", k.kod AS "kaynakKonumKod", s.parti_id AS "partiId",
+const SEPET_SECIMI = `SELECT s.id, s.malzeme_id AS "malzemeId", s.kaynak_konum_id AS "kaynakKonumId", k.kod AS "kaynakKonumKod", k.tur AS "kaynakKonumTur", s.parti_id AS "partiId",
   p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", s.miktar, ${zamanMetni('s.eklenme')} AS eklenme,
   s.refakat_partisi_id AS "refakatPartisiId", s.hedef_konum_id AS "hedefKonumId", hk.kod AS "hedefKonumKod", hk.ad AS "hedefKonumAd", hk.istasyon_id AS "hedefIstasyonId", s.istek_id AS "istekId"
   FROM stok_sepet_satiri s LEFT JOIN stok_konum k ON k.id = s.kaynak_konum_id LEFT JOIN stok_parti p ON p.id = s.parti_id LEFT JOIN stok_konum hk ON hk.id = s.hedef_konum_id`;

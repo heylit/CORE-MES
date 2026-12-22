@@ -200,7 +200,11 @@ describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek P
       aciklama: 'ORN', durum: 'Bekliyor', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'sevk-et', kayitId: 9101 }], etiket: null,
       ...{ emirId: emir.id, opNo: 10, isEmriId: emir.adim, fasonGidisi: true },
     }];
-    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, sevk }));
+    // 4699: ilk adımı fason olan emir, kalemi açılmadan "Fasona gönder" satırıdır (önünde üretecek adım yok, emir adedi gider).
+    const once = (await o().vt.tx((db) => servis.isler(db, depocu))).satirlar.filter((x) => x.emir?.id === emir.id);
+    assert.deepEqual(once.map((x) => [x.anahtar, x.miktar, x.eylemler.map((y) => y.anahtar)]), [[`fasona:${emir.adim}`, '2', ['fasona-gonder']]]);
+    // Uydurma sevk satırının kalemi veritabanında yok; o adımın gidecek satırı bu yüzden boş verilir (gerçekte kalem ikisini ayırır).
+    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, sevk, fasona: () => Promise.resolve([]) }));
     assert.ok(!c.satirlar.some((x) => x.anahtar === `emir:${emir.id}`), 'emir satırı yok');
     const f = c.satirlar.filter((x) => x.emir?.id === emir.id);
     assert.equal(f.length, 1, c.satirlar.map((x) => x.anahtar).join(', '));

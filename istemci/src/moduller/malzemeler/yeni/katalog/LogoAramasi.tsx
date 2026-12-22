@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LogoDurumuCevabi, LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { LogoMalzemeAramaCevabi, LogoMalzemeAramaDurumuCevabi, LogoMalzemeEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
@@ -11,12 +12,16 @@ import { LOGO_GECIS_ANAHTARI, logoTurMetni, TekAlmaPenceresi, type Satir } from 
 import { LOGO_GELEN_ANAHTARI } from '../../LogodanGelenler.tsx';
 import { MALZEMELER_YENI } from '../veri.ts';
 import { LOGO_OTOMATIK_BEKLEME_MS } from '../../logo-secim.ts';
+import { hizmetKartiYolu } from '../../../satin-alma/disari.ts';
+import type { KatalogKarti } from '../tipler.ts';
+import { logoHizmetininKarti, useLogoHizmetleri, type LogoHizmeti } from './logo-hizmet.ts';
 import './katalog.css';
 
 // 4463 (kart B): katalogda yazılan metin Logo'da da kendiliğinden aranır (yazma bitince); düğme yeniden aramak içindir. Yardımcı tek lisanslı,
 // cevap 60 sn'ye kadar: sunucu önbellek, kuyruk ve kişi sınırı tutar, aşımda "meşgul" döner. Bulunan kartlar
 // okunmuş kopyaya yazılır ve Logo geçişindeki satırla (tür, birim seti, CORE karşılığı) listenin üstündeki şeritte gösterilir.
-// Alma ve bağlama Logo geçişindeki tek kart işlemleridir; Logo'ya yazılmaz.
+// Alma ve bağlama Logo geçişindeki tek kart işlemleridir; Logo'ya yazılmaz. Malzeme cevabından sonra Logo'nun hizmet kartları da aranır ve
+// aynı listede "Hizmet" olarak durur; hizmet kartı Logo'dan alınmaz, bilgileri dolu yeni kart açılır.
 
 // Sunucudaki sınırlarla aynı (paylasilan/sozlesme/logo.ts LOGO_MALZEME_ARAMA_EN_AZ ve _SONUCU); istemci zod taşıyan dosyayı değer olarak ithal etmez.
 const LOGO_MALZEME_ARAMA_EN_AZ = 3;
@@ -35,12 +40,13 @@ const KOD_CAKISMASI_ACIKLAMASI = "Bu kod CORE'da başka bir Logo kaydına bağl�
 
 // 4654: `katalogdaVar` verilirse (katalog sayfası) katalogda eşleşen kart varken şerit tek satır gelir, liste aşağı itilmez;
 // yoksa açık gelir. Yeni malzeme ilk adımı bunu vermez, şerit bugünkü gibi açık durur.
-export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }: {
-  metin: string; yazabilir: boolean; kartAc: (kimlik: string) => void; katalogdaVar?: boolean;
+export function useKatalogLogoAramasi({ metin, yazabilir, kartlar, kartAc, katalogdaVar }: {
+  metin: string; yazabilir: boolean; kartlar: readonly KatalogKarti[]; kartAc: (kimlik: string) => void; katalogdaVar?: boolean;
 }): {
   dugme: ReactNode; serit: ReactNode; neden: string | null;
 } {
   const istemci = useQueryClient();
+  const yonlendir = useNavigate();
   const { bildir } = useBildirim();
   const [sonuc, sonucYaz] = useState<Sonuc | null>(null);
   // null: kendiliğinden (katalogda kart varsa kapalı); true/false: kişinin "Gizle" ya da "Göster" seçimi.
@@ -88,6 +94,10 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
     onError: (e, q) => { bitti(); sonucYaz({ tur: 'hata', metin: q, ileti: hataIletisi(e, 'Logo\'da aranamadı') }); },
   });
   const bekliyor = ara.isPending || ekle.isPending;
+  const hizmet = useLogoHizmetleri(!bekliyor && (sonuc?.tur === 'bulundu' || sonuc?.tur === 'yok') ? sonuc.metin : null);
+  const bulunan = kayitlar.length + hizmet.kartlar.length;
+  const sayi = hizmet.kartlar.length === 0 ? `${kayitlar.length} kart` : [kayitlar.length > 0 ? `${kayitlar.length} malzeme` : null, `${hizmet.kartlar.length} hizmet kartı`].filter(Boolean).join(', ');
+  const dolu = (sonuc?.tur === 'bulundu' && sonuc.dolu) || hizmet.kartlar.length >= LOGO_MALZEME_ARAMA_SONUCU;
   useEffect(() => {
     if (baslangic === null) return undefined;
     const z = setInterval(() => gecenYaz(Math.floor((Date.now() - baslangic) / 1000)), 1000);
@@ -180,6 +190,25 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
     };
   };
 
+  const hizmetSatiri = (h: LogoHizmeti): ReactNode => {
+    const kart = logoHizmetininKarti(kartlar, h.kod);
+    return (
+      <li key={`hizmet-${h.logoKayitNo}`} className="tc-mk-logo-satir">
+        <span className="tc-mk-logo-kod">{h.kod}<small>Logo kodu</small></span>
+        <span>{h.ad ?? '—'}</span>
+        <span>—<small>Birim seti</small></span>
+        <span>Hizmet</span>
+        <span>{kart ? <Rozet ton="tamam">CORE'da: {kart.kayit.com.kod}</Rozet> : h.coreda ? <Rozet ton="tamam">CORE'da</Rozet> : <Rozet ton="uyari">CORE'da yok</Rozet>}</span>
+        <span>
+          {kart ? <Dugme simge="next" onClick={() => kartAc(kart.kimlik)}>Kartı aç</Dugme>
+            : !h.coreda && <Dugme simge="plus" aria-label={`${h.kod} için hizmet kartı aç`} onClick={() => void yonlendir(hizmetKartiYolu({ ad: h.ad ?? h.kod, logoKodu: h.kod }))}>Hizmet kartı aç</Dugme>}
+        </span>
+      </li>
+    );
+  };
+  const hizmetNotu = hizmet.not === 'araniyor' ? <p className="tc-mk-logo-not">Logo hizmet kartlarında aranıyor…</p>
+    : hizmet.not === 'hata' ? <p className="tc-mk-logo-not">Logo hizmet kartları aranamadı. <Dugme simge="rotate" onClick={hizmet.tekrar}>Hizmetlerde yeniden ara</Dugme></p> : null;
+
   let govde: ReactNode = null;
   if (bekliyor) {
     govde = (
@@ -201,23 +230,28 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
         <p className="tc-mk-logo-not">Sürerse Sistem ve Güvenlik &gt; Bağlantı izleme'de Logo yardımcısını deneyin.</p>
       </>
     );
-  } else if (sonuc?.tur === 'yok') {
-    govde = (
+  } else if (sonuc?.tur === 'yok' && bulunan === 0) {
+    govde = hizmetNotu !== null ? (
+      <>
+        <div className="tc-mk-logo-bas"><strong>Logo'da malzeme kartı yok</strong><span className="tc-mk-logo-not">"{sonuc.metin}" için</span><Dugme onClick={() => sonucYaz(null)}>Gizle</Dugme></div>
+        {hizmetNotu}
+      </>
+    ) : (
       <>
         <div className="tc-mk-logo-bas"><strong>Logo'da da bulunamadı</strong><Rozet ton="pasif">0 kart</Rozet><Dugme onClick={() => sonucYaz(null)}>Gizle</Dugme></div>
         <p className="tc-mk-logo-not">{sonuc.ileti}</p>
       </>
     );
-  } else if (sonuc?.tur === 'bulundu') {
+  } else if (sonuc?.tur === 'bulundu' || sonuc?.tur === 'yok') {
     const liste = satirlar.data?.kartlar ?? [];
     govde = (
       <>
         <div className="tc-mk-logo-bas">
           <strong>Logo'da bulunanlar</strong>
-          <span className="tc-mk-logo-not">{sonuc.dolu ? 'İlk 20 kart' : `${sonuc.kayitlar.length} kart`} · "{sonuc.metin}" için, {zamanMetni(sonuc.zaman.toISOString())}</span>
+          <span className="tc-mk-logo-not">{dolu && hizmet.kartlar.length === 0 ? 'İlk 20 kart' : sayi} · "{sonuc.metin}" için{sonuc.tur === 'bulundu' && `, ${zamanMetni(sonuc.zaman.toISOString())}`}</span>
           <Dugme onClick={() => gizliYaz(true)}>Gizle</Dugme>
         </div>
-        {sonuc.dolu && <p className="tc-mk-logo-not">Daha çok sonuç olabilir; aramayı daraltın.</p>}
+        {dolu && <p className="tc-mk-logo-not">Daha çok sonuç olabilir; aramayı daraltın.</p>}
         {satirlar.isError && <p className="tc-mk-logo-not" role="alert">{hataIletisi(satirlar.error, 'Bulunan kartlar okunamadı')}</p>}
         <ul className="tc-mk-logo-liste">
           {liste.map((k) => {
@@ -234,7 +268,9 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
               </li>
             );
           })}
+          {hizmet.kartlar.map(hizmetSatiri)}
         </ul>
+        {hizmetNotu}
       </>
     );
   }
@@ -244,15 +280,15 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
   let tekSatir: ReactNode = null;
   if (bekliyor && katalogdaVar === true && gizli !== false) {
     tekSatir = <><span>Logo'da aranıyor… <span aria-hidden="true">{sureMetni(gecen)}</span></span></>;
-  } else if (!bekliyor && sonuc?.tur === 'bulundu' && kapali) {
+  } else if (!bekliyor && sonuc !== null && bulunan > 0 && kapali) {
     tekSatir = (
       <>
-        <span>Logo'da {sonuc.dolu ? 'en az ' : ''}{sonuc.kayitlar.length} kart bulundu <span className="tc-mk-logo-not">· "{sonuc.metin}" için</span></span>
-        <Dugme aria-label={`Logo'da bulunanları göster (${sonuc.kayitlar.length})`} onClick={() => gizliYaz(false)}>Göster</Dugme>
+        <span>Logo'da {dolu ? 'en az ' : ''}{sayi} bulundu <span className="tc-mk-logo-not">· "{sonuc.metin}" için</span></span>
+        <Dugme aria-label={`Logo'da bulunanları göster (${bulunan})`} onClick={() => gizliYaz(false)}>Göster</Dugme>
       </>
     );
   } else if (!bekliyor && sonuc?.tur === 'yok' && kapali) {
-    tekSatir = <span className="tc-mk-logo-not">Logo'da "{sonuc.metin}" için kart yok.</span>;
+    tekSatir = hizmetNotu ?? <span className="tc-mk-logo-not">Logo'da "{sonuc.metin}" için kart yok.</span>;
   } else if (!bekliyor && sonuc?.tur === 'hata' && katalogdaVar === true && gizli !== false) {
     tekSatir = (
       <>
@@ -266,7 +302,7 @@ export function useKatalogLogoAramasi({ metin, yazabilir, kartAc, katalogdaVar }
   const serit = (
     <>
       <div className="tc-mk-logo-durum" aria-live="polite">
-        {bekliyor ? 'Logo\'da aranıyor.' : sonuc?.tur === 'bulundu' ? `Logo'da ${sonuc.kayitlar.length} kart bulundu.` : sonuc?.tur === 'yok' ? 'Logo\'da da bulunamadı.' : ''}
+        {bekliyor ? 'Logo\'da aranıyor.' : bulunan > 0 ? `Logo'da ${sayi} bulundu.` : sonuc?.tur === 'yok' && hizmet.not === null ? 'Logo\'da da bulunamadı.' : ''}
       </div>
       {govde !== null && (tekSatir !== null
         ? <div className="tc-mk-logo-serit tc-mk-logo-tek" aria-busy={bekliyor}>{tekSatir}</div>

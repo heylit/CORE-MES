@@ -13,7 +13,7 @@ import {
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
-  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi,
+  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir,
 } from './kurallar.ts';
 
 describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
@@ -1513,5 +1513,36 @@ describe('4494 D2: kartın lotu emrin tek mal kabul lotu', () => {
     assert.equal(kartLotuSec([{ id: 7, uretimEmriId: null }, { id: 8, uretimEmriId: null }]), null);
     assert.equal(kartLotuSec([{ id: 7, uretimEmriId: 3 }]), null);
     assert.equal(kartLotuSec([]), null);
+  });
+});
+
+describe('4703: numarasız kartın payı ve kalanı', () => {
+  const pay = (serbest: bigint, ...netler: [boolean, bigint][]) => kartPayi(serbest, netler.map(([kendi, net]) => ({ kendi, net })));
+  test('pay: kendi neti; sahipsiz miktar her karta, başka emrin artısı hiçbirine; serbesti ve sıfırı aşmaz', () => {
+    assert.equal(pay(20n, [true, 10n], [false, 10n]), 10n);
+    assert.equal(pay(10n, [false, 10n]), 0n);
+    assert.equal(pay(25n, [true, 10n], [false, 10n]), 15n);
+    assert.equal(pay(8n, [true, -2n], [false, 10n]), 0n);
+    assert.equal(pay(8n, [true, 10n], [false, -2n]), 8n);
+    assert.equal(pay(10n, [true, 1n], [false, 10n], [false, -3n]), 1n, 'bir emrin eksiği ötekinin payını sahipsiz göstermez');
+    assert.equal(pay(-3n, [true, 5n]), 0n);
+  });
+  test('paylı satır: üretim yeri ya da statülü; depodaki statüsüz satır serbest stoktur', () => {
+    assert.deepEqual(['istasyon', 'ara_alan', 'yolda', 'fason', 'uretim_cikisi'].map((t) => kartPayliSatir(t, null)), [true, true, true, true, true]);
+    assert.deepEqual(['raf_gozu', 'kabul', 'depo_zemini'].map((t) => kartPayliSatir(t, null)), [false, false, false]);
+    assert.equal(kartPayliSatir('raf_gozu', 5), true);
+  });
+  test('kalan: kart, emir ve ağaç kalanının en azı; kart ihtiyacı üç haneye yukarı; adetsiz kartta emrin kalanı', () => {
+    const bos = { ihtiyac: 10_000n, verilen: 0n };
+    assert.deepEqual(kartKalani({ adet: 5, emirAdet: 10, karta: 1_000n, emir: bos, agac: bos }), { ihtiyac: 5_000n, kalan: 4_000n });
+    assert.deepEqual(kartKalani({ adet: 5, emirAdet: 10, karta: 0n, emir: { ihtiyac: 10_000n, verilen: 8_000n }, agac: bos }), { ihtiyac: 5_000n, kalan: 2_000n });
+    assert.deepEqual(kartKalani({ adet: 5, emirAdet: 10, karta: 0n, emir: bos, agac: { ihtiyac: 20_000n, verilen: 25_000n } }), { ihtiyac: 5_000n, kalan: 0n });
+    assert.equal(kartKalani({ adet: 1, emirAdet: 3, karta: 0n, emir: { ihtiyac: 1_000n, verilen: 0n }, agac: bos }).ihtiyac, 334n);
+    assert.deepEqual(kartKalani({ adet: null, emirAdet: 10, karta: 9_000n, emir: { ihtiyac: 10_000n, verilen: 3_000n }, agac: bos }), { ihtiyac: 10_000n, kalan: 7_000n });
+  });
+  test('fazla notu yalnız kalanı aşınca; engel başka emri söyler', () => {
+    assert.equal(kartFazlaNotu(10_000n, 10_000n), null);
+    assert.match(kartFazlaNotu(10_000n, 40_000n)!, /^kartın kalanından 30(\.000)? fazla/);
+    assert.match(kartPayiEngeli('UE-000001-P1', 0n), /malzemesi yok; buradaki başka emrin/);
   });
 });

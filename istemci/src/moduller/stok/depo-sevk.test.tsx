@@ -45,6 +45,7 @@ describe('Depo sevk', () => {
     expect(within(cikacak).getByRole('columnheader', { name: 'Kalem' }).classList.contains('tc-tablo-sabit-sol')).toBe(true);
     fireEvent.click(within(cikacak).getByRole('button', { name: 'Çıkışı yap' }));
     await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/depo-sevk/31/cikis')).toBe(true));
+    expect(istekler.find((i) => i.yol === '/stok/depo-sevk/31/cikis')!.govde).toEqual({ adet: 40 });
     expect(await screen.findByText('Eldeki kadar çıktı; 2 adet eksik.')).toBeTruthy();
 
     const girecek = screen.getByRole('table', { name: 'Kabul bekleyen' });

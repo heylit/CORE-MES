@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, konumlariTopla, type EmirYoluAdimGirdisi } from './kurallar.ts';
+import { emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonAdimMetni, konumlariTopla, type EmirYoluAdimGirdisi } from './kurallar.ts';
 
 // 4655 T1: Üretim emri işleri saf kuralları (operasyon durumu, sevk durumu, emir aşaması, adetlerin yeri).
 const adim = (x: Partial<EmirYoluAdimGirdisi>): EmirYoluAdimGirdisi => ({ durum: 'bekliyor', fason: false, gonderilen: 0, donenSaglam: 0, donenHurda: 0, gidecek: false, ...x });
@@ -22,6 +22,14 @@ describe('4655 T1: emir yolu kuralları', () => {
     assert.equal(f({ gonderilen: 3, donenSaglam: 3, gidecek: true }), 'Gidecek');
     assert.equal(f({ gonderilen: 3, donenSaglam: 1, gidecek: true }), 'Fasonda', 'dönmeyen parça önce');
     assert.equal(f({ durum: 'tamam' }), 'Döndü');
+  });
+  test('4699: fason adımında adetler yazar; depodan çıkmamış gidiş gidecektir; adet yoksa durumun kendisi', () => {
+    assert.equal(fasonAdimMetni('Gidecek', { fasonda: 0, gidecek: 5, cikacak: 0 }), 'Gidecek 5');
+    assert.equal(fasonAdimMetni('Fasonda', { fasonda: 5, gidecek: 3, cikacak: 0 }), 'Fasonda 5 · Gidecek 3');
+    assert.equal(fasonAdimMetni('Fasonda', { fasonda: 0, gidecek: 1, cikacak: 4 }), 'Gidecek 5');
+    assert.equal(fasonAdimMetni('Bekliyor', { fasonda: 0, gidecek: 0, cikacak: 0 }), 'Bekliyor');
+    assert.equal(fasonAdimMetni('Döndü', undefined), 'Döndü');
+    assert.equal(emirYoluAsamasi({ malzeme: null, adimlar: [{ fason: true, durum: 'Gidecek', durumMetni: 'Gidecek 5', ton: 'bilgi' }], sevk: null }).metin, 'Fason: Gidecek 5');
   });
   test('sevk durumu: listede yok -> null, kaldırıldı -> null, işsiz ya da iş iptal -> Sevk bekliyor, işin durumu', () => {
     assert.equal(emirSevkDurumu(undefined), null);

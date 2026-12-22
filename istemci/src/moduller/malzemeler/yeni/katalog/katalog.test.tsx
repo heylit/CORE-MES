@@ -975,6 +975,7 @@ describe('4654 Katalog: Logo\'da kendiliğinden arama', () => {
     'GET /logo-gecisi/malzeme-arama-durumu': () => json(200, { acik: true, neden: null }),
     'GET /logo-gecisi/malzeme-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: LOGO_KARTLARI.slice(0, 5) }),
     'POST /logo-gecisi/malzeme-ekle': () => json(200, { eklenen: 5 }),
+    'GET /logo/hizmet-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: [] }),
     'GET /malzeme-logo-gecisi': () => json(200, {
       baglanti: true, okuma: { acik: false, suruyor: false, okunan: 5, sonTamam: null },
       sayilar: { toplam: 5, stoklu: 0, yeni: 5, bagsiz: 0, bagli: 0, kodCakismasi: 0, kullanimDisi: 0, kullanilan: null, kararBekleyen: 0 },
@@ -1045,6 +1046,20 @@ describe('4654 Katalog: Logo\'da kendiliğinden arama', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     await waitFor(() => expect(aramalar(istekler)).toEqual(['/logo-gecisi/malzeme-ara?q=C45', '/logo-gecisi/malzeme-ara?q=C45']));
     expect(await kartiAc('HM-MET-C45-0001')).toBeTruthy();
+  });
+
+  test('CORE hizmet kartı katalog aramasında bulunur; katalogdaki kartın Logo karşılığı açılır (4701)', async () => {
+    const h = ornekKayit('h1', 'HZ-ORN-00001', 'ORN kaplama', 'hizmet');
+    kur(YAZAN, { ...kartlar(satir('h1', 1, { ...h, com: { ...(h['com'] as object), eskiKod: 'ORN-LGH-1' } })), ...logoYollari({
+      'GET /logo-gecisi/malzeme-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: [] }),
+      'GET /logo/hizmet-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 7, kod: 'ORN-LGH-1', ad: 'ORN kaplama', coreda: false }] }),
+    }) });
+    yeniEkranAc(KOK);
+    await screen.findByText('HZ-ORN-00001');
+    yaz('kaplama');
+    fireEvent.click(await screen.findByRole('button', { name: "Logo'da bulunanları göster (1)" }, { timeout: 2500 }));
+    expect(screen.getByText('HZ-ORN-00001'), 'listede kalır').toBeTruthy();
+    expect(await screen.findByText("CORE'da: HZ-ORN-00001")).toBeTruthy();
   });
 
   test('metin silinip aynı metin yeniden yazılınca Logo\'da yeniden aranır', async () => {

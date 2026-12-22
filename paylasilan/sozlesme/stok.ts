@@ -757,6 +757,9 @@ export const depoSevkSatiri = z.object({
 export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
+// 4699: fason gidişinde ekranda görülen adet; verilmezse o an gidecek adet yazılır. Öteki kalemlerde okunmaz.
+export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional() }).strict().optional();
+export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
 export const depoCikisCevabi = z.object({ kalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 export type DepoCikisCevabi = z.output<typeof depoCikisCevabi>;
@@ -1126,6 +1129,9 @@ export type HareketlerListesi = z.output<typeof hareketlerSorgusu>;
 
 // ---- Sepet, teslim ve fiş (DEP-40, DEP-41, DEP-54) ------------------------------------------------------------------------
 // Sepet kişinindir. Kaynak konumu boş satır teslimde en eski girişten alınır; `mevcut` o kaynakta ya da depoda kullanılabilir miktardır.
+// 4703: numarasız refakat kartının depodan verilecek kalanı; ihtiyacı bilinmeyen (reçetesiz emir, ikame) kartta alan gelmez.
+export const kartKalani = z.object({ ihtiyac: ondalikMetinSemasi, kalan: ondalikMetinSemasi });
+export type KartKalani = z.output<typeof kartKalani>;
 export const sepetSatiri = z.object({
   id: z.number().int(),
   malzemeId: z.number().int(),
@@ -1142,6 +1148,8 @@ export const sepetSatiri = z.object({
   refakat: z.object({ id: z.number().int(), etiket: z.string() }).nullable().optional(),
   hedef: z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), istasyonId: z.number().int().nullable() }).nullable().optional(),
   istekId: z.number().int().nullable().optional(),
+  // 4703: yalnız kartla depodan alınan satırda; sepetteki miktar kalanı aşınca ekran uyarır, Teslim et geçer.
+  kartKalani: kartKalani.optional(),
 });
 export type SepetSatiri = z.output<typeof sepetSatiri>;
 export const sepetCevabi = z.object({ satirlar: z.array(sepetSatiri) });
@@ -1746,6 +1754,10 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     gelenler: z.array(teslim).optional(),
     // Kartın satırları (Soru 128): kart okutulunca gelir; okutma yetkisi olan herkes görür (stok okuması gerekmez).
     kartSatirlari: z.array(refakatKartSatiri).optional(),
+    // 4703: depodaki serbest satırdan kartla verilecek kalan; `yerler` satırın serbest miktarını taşımayı sürdürür.
+    kartKalani: kartKalani.optional(),
+    // 4703: lot etiketi okutuldu; lotun bu miktarı refakat kartıyla okutana yolda, kartla teslim alınır. Etiket: kart kapandıysa null.
+    kartliYolda: z.array(z.object({ etiket: z.string().nullable(), teslimNo: z.string(), miktar: ondalikMetinSemasi })).optional(),
     // Tek kart (614 1a): refakat kartında okutmanın ana eylemi; gelen teslim varsa al, malzeme okutanın istasyonundaysa işi aç
     // (o istasyonda adım başlamışsa işe git, 3744), yoksa teslim et.
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),
@@ -2449,7 +2461,7 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
 export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
-export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver'] as const;
+export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];
 export const IS_TONLARI = ['bilgi', 'uyari', 'hata', 'tamam', 'pasif'] as const;
 export const islerCevabi = z.object({
@@ -2478,6 +2490,8 @@ export const islerCevabi = z.object({
     lotKalite: z.enum(KALITE_DURUMLARI).nullable().optional(),
     // 4661 D3: fason (hizmet) satırında işlenen malzemenin kodu ve adı (Mal kabul'deki "İşlenen malzeme" ile aynı kaynak); öbür işte null.
     islenen: z.string().nullable().optional(),
+    // 4699: 'fasona-gonder' eyleminin sevkiyata bırakma anahtarı (serbest-birak); bırakılacak parçası olmayan işte null.
+    birak: z.string().nullable().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
@@ -2655,17 +2669,20 @@ export const emirYoluSatiri = z.object({
   operasyonlar: z.array(z.object({
     isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), fason: z.boolean(), yer: z.string().nullable(),
     durum: z.string(), ton: emirYoluTonu,
+    // 4699: fason adımında durumun adetli hâli ("Fasonda 5 · Gidecek 3"); öbür adımda durumla aynı.
+    durumMetni: z.string(),
+    // 4699: fason adımının verilmiş siparişleri; öbür adımda ve sipariş okunamazsa null, sipariş yoksa boş dizi.
+    siparisler: z.array(z.object({ no: z.string().nullable(), firma: z.string().nullable(), miktar: ondalikMetinSemasi.nullable(), birim: z.string().nullable() })).nullable(),
     hazir: z.number().int().nullable(), hurda: z.number().int().nullable(),
     konumlar: z.array(emirYoluKonumu),
     malzeme: z.string().nullable(),
     // D2: adımın Depo işlerindeki satırları (fason gidişi ve dönüşü); eylemleri ve kaydı Depo işleriyle aynıdır, yetkiye göre süzülür.
     isler: islerCevabi.shape.satirlar,
-    // D4: depo bu fason gidişini sevkiyatı beklemeden bırakabilir: serbest bırakma komutunun anahtarı; yalnız stok.transfer olana, hazırsa.
-    birak: z.string().nullable(),
   })),
   // D2: emrin adıma bağlı olmayan depo işleri (ürün sevki); yetkiye göre süzülür.
   isler: islerCevabi.shape.satirlar,
-  // D4: ürün kalemini sevkiyata bırakma anahtarı (bkz. operasyon birak).
+  // D4: depo ürün kalemini sevkiyatı beklemeden bırakabilir: serbest bırakma komutunun anahtarı; yalnız stok.transfer olana, hazırsa.
+  // Fason gidişi adımın işindedir (4699, 'fasona-gonder').
   birak: z.string().nullable(),
 });
 export type EmirYoluSatiri = z.output<typeof emirYoluSatiri>;

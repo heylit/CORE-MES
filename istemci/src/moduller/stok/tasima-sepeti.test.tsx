@@ -75,6 +75,26 @@ describe('Taşıma sepeti bırakma (1338 a)', () => {
   });
 });
 
+describe('4703: kartın kalanından fazlası', () => {
+  const kartli: SepetSatiri = { ...satir(1, '40.000'), refakat: { id: 12, etiket: 'UE-000001-P1' }, kartKalani: { ihtiyac: '10', kalan: '10' } };
+  it('bırakmada uyarır ve göndermeyi durdurmaz; miktar kalana inince uyarı kalkar', async () => {
+    const { istekler } = ciz(OPERATOR, ISTASYON, [kartli], { 'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 1, teslimNo: 'TS-000009' }], kalanlar: [] }) });
+    expect(screen.getByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '10' } });
+    expect(screen.queryByText(/fazla gidiyor/)).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: /Miktar/ }), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: '1 kalemi bırak' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sepet/gonder')?.govde).toMatchObject({ satirlar: [{ satirId: 1, miktar: '12' }] }));
+  });
+  it('sepet bölmesinde kalemin altında görünür', () => {
+    sunucuKur(DEPOCU, {});
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><SepetBolmesi satirlar={[kartli, satir(2, '1.000')]} acik degistir={() => {}} birakmaYeri={() => {}} /></BildirimSaglayici></QueryClientProvider>);
+    expect(within(satiri('Deneme 1')).getByText('Kartta kalan 10; 30 fazla gidiyor.')).toBeTruthy();
+    expect(within(satiri('Deneme 2')).queryByText(/fazla gidiyor/)).toBeNull();
+  });
+});
+
 describe('Sepetim bölmesi (3921-6)', () => {
   it('istekten hedefle sepete atılan kalem hedefini gösterir; hedefsiz kalem göstermez', () => {
     sunucuKur(DEPOCU, {});

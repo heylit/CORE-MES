@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { YAZAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // 4520 a: yeni malzeme ilk adımında tek kutu katalogda ve Logo'da birlikte arar; sonuç iki grupta: "Katalogda" ve "Logo'da".
@@ -73,6 +74,25 @@ describe('4520 a: ilk adımda katalog ve Logo birlikte', () => {
     expect(await within(await grup("Logo'da")).findByText("Logo'da aramak için en az 3 karakter yaz.")).toBeTruthy();
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(istekler.some((i) => i.yol.startsWith('/logo-gecisi/malzeme-ara?'))).toBe(false);
+  });
+
+  // 4701: karşılığı olan hizmet burada da "Kartı aç" verir; yoksa aynı hizmete ikinci kart açılır.
+  test("CORE'da kartı olan Logo hizmetinde yeni kart açma düğmesi yok, olmayanda var", async () => {
+    const kart = { kimlik: 'orn-hz-1', no: 901, kayit: ornekKayit('orn-hz-1', 'ORN-LGH-1', 'ORN kaplama', 'hizmet'), surum: 1 };
+    sunucuKur(YAZAN, {
+      ...logoYollari({ arama: () => json(200, { durum: 'tamam', ileti: null, kartlar: [] }) }),
+      'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, kart], toplam: ORNEK_KARTLAR.satirlar.length + 1 }),
+      'GET /logo/hizmet-ara': () => json(200, { durum: 'tamam', ileti: null, kartlar: [
+        { logoKayitNo: 1, kod: 'ORN-LGH-1', ad: 'ORN kaplama', coreda: true }, { logoKayitNo: 2, kod: 'ORN-LGH-2', ad: 'ORN taşıma', coreda: false },
+      ] }),
+    });
+    yeniEkranAc('/malzemeler/yeni');
+    fireEvent.change(await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" }), { target: { value: 'ORN' } });
+    const logo = within(await grup("Logo'da"));
+    expect(await logo.findByRole('button', { name: 'ORN-LGH-2 için hizmet kartı aç' }, { timeout: 4000 })).toBeTruthy();
+    expect(logo.queryByRole('button', { name: 'ORN-LGH-1 için hizmet kartı aç' })).toBeNull();
+    expect(logo.getByText("CORE'da: ORN-LGH-1")).toBeTruthy();
+    expect(logo.getAllByRole('button', { name: 'Kartı aç' })).toHaveLength(1);
   });
 
   test('tür ve aile kartları tek satır: açıklama ipucunda', async () => {

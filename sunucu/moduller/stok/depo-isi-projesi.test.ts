@@ -105,10 +105,11 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
 
   test('mal kabul aramasında ve Depo işleri satırında proje: emirsiz talepte talebin projesi, emirli talepte emrin projesi, projesizde null', async () => {
     const [p1, p2] = [await proje('ORN.4615A', 'Deneme Proje Talep'), await proje('ORN.4615B', 'Deneme Proje Emir')];
+    const fasonAdim = await fasonIsi(await emir(p2));
     const id = {
       talep: await siparisSatiri({ kalem: 'Deneme sac', tedarikci: 'Deneme Celik', talepProjesi: p1 }),
       emir: await siparisSatiri({ kalem: 'Deneme mil', tedarikci: 'Deneme Celik', talepEmri: await emir(p2) }),
-      fason: await siparisSatiri({ kalem: 'Deneme kaplama', tedarikci: 'Deneme Fasoncu', isEmri: await fasonIsi(await emir(p2)) }),
+      fason: await siparisSatiri({ kalem: 'Deneme kaplama', tedarikci: 'Deneme Fasoncu', isEmri: fasonAdim }),
       bos: await siparisSatiri({ kalem: 'Deneme eldiven', tedarikci: 'Deneme Sarf' }),
     };
     const arama = (await al('depo', '/api/stok/acik-siparis-satirlari', acikSiparisSatirlariCevabi)).satirlar;
@@ -117,10 +118,10 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.deepEqual(proj(id.emir), [p2, 'Deneme Proje Emir']);
     assert.deepEqual(proj(id.bos), [null, null]);
     const isler = (await al('depo', '/api/stok/isler', islerCevabi)).satirlar;
-    const isProjesi = (x: number) => { const r = isler.find((y) => y.anahtar === `siparis:${x}`); assert.ok(r, String(x)); return r.proje; };
+    const isProjesi = (x: number, anahtar = `siparis:${x}`) => { const r = isler.find((y) => y.anahtar === anahtar); assert.ok(r, String(x)); return r.proje; };
     assert.deepEqual(isProjesi(id.talep), { id: p1, kod: 'ORN.4615A', ad: 'Deneme Proje Talep' });
     assert.deepEqual(isProjesi(id.emir), { id: p2, kod: 'ORN.4615B', ad: 'Deneme Proje Emir' });
-    assert.deepEqual(isProjesi(id.fason), { id: p2, kod: 'ORN.4615B', ad: 'Deneme Proje Emir' }, 'fason dönüşünde iş emrinin emrinin projesi');
+    assert.deepEqual(isProjesi(id.fason, `fason:${fasonAdim}`), { id: p2, kod: 'ORN.4615B', ad: 'Deneme Proje Emir' }, 'fason gidiş ve dönüşünün tek satırında iş emrinin emrinin projesi (4699)');
     assert.equal(isProjesi(id.bos), null);
     for (const s of isler) assert.ok(!('projeId' in s) && !('emirId' in s) && !('kabulSatirId' in s), 'iç bağ alanları istemciye gitmez');
   });
@@ -220,7 +221,8 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     const sevk = (await s.tek<{ id: number }>(
       "INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, serbest_zamani, tasima) VALUES ('urun', 'gidis', $1, 2, now(), 'firma') RETURNING id", [e]))!.id;
     const talepli = await siparisSatiri({ kalem: 'Deneme çubuk', tedarikci: 'Deneme Celik', talepEmri: e });
-    const fasonlu = await siparisSatiri({ kalem: 'Deneme kaplama', tedarikci: 'Deneme Fasoncu', isEmri: await fasonIsi(e) });
+    const fasonAdim = await fasonIsi(e);
+    const fasonlu = await siparisSatiri({ kalem: 'Deneme kaplama', tedarikci: 'Deneme Fasoncu', isEmri: fasonAdim });
     const bos = await siparisSatiri({ kalem: 'Deneme eldiven', tedarikci: 'Deneme Sarf' });
     const no = await emirNo(e);
     const urunAdi = (await s.tek<{ ad: string }>("SELECT kayit->'com'->>'ad' AS ad FROM malzeme_katalog_karti WHERE no = $1", [urun]))!.ad;
@@ -229,7 +231,10 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     const isler = islerCevabi.parse(c.json()).satirlar;
     const bul = (anahtar: string): IsSatiri => { const r = isler.find((y) => y.anahtar === anahtar); assert.ok(r, `${anahtar} yok`); return r; };
     const beklenen = { id: e, no, urun: urunAdi, opNo: null };
-    for (const a of [`istek:${istek}`, `teslim:${teslim}`, `sevk:${sevk}`, `siparis:${talepli}`, `siparis:${fasonlu}`]) assert.deepEqual(bul(a).emir, beklenen, a);
+    for (const a of [`istek:${istek}`, `teslim:${teslim}`, `sevk:${sevk}`, `siparis:${talepli}`]) assert.deepEqual(bul(a).emir, beklenen, a);
+    // 4699: parça gitmemiş adımın dönüşü gidişiyle tek satırdır; adımın OP'si gidişten gelir.
+    assert.deepEqual(bul(`fason:${fasonAdim}`).emir, { ...beklenen, opNo: 10 });
+    assert.ok(!isler.some((x) => x.anahtar === `siparis:${fasonlu}`), 'dönüş ayrıca gelmez');
     assert.equal(bul(`istek:${istekBos}`).emir, null);
     assert.equal(bul(`siparis:${bos}`).emir, null);
     for (const x of isler) assert.ok(!('opNo' in x) && !('isEmriId' in x) && !('fasonGidisi' in x), 'iç bağ alanları istemciye gitmez');
@@ -248,7 +253,8 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
       aciklama: 'ORN', durum: 'Bekliyor', ton: 'bilgi', zaman: null, eylemler: [{ anahtar: 'sevk-et', kayitId: 9055 }], etiket: null,
       ...{ emirId: e, opNo: 10, isEmriId: is, fasonGidisi: true },
     }];
-    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, sevk: sevkOku }));
+    // Uydurma sevk satırının kalemi veritabanında yok: aynı adım gidecek işini de açmasın diye o kaynak boş verilir (gerçekte kalem ikisini ayırır).
+    const c = await o().vt.tx((db) => servis.isler(db, depocu, { ...servis.IS_OKUYUCULARI, sevk: sevkOku, fasona: () => Promise.resolve([]) }));
     const f = c.satirlar.filter((x) => x.anahtar === `fason:${is}`);
     assert.equal(f.length, 1, c.satirlar.map((x) => x.anahtar).join(', '));
     assert.ok(!c.satirlar.some((x) => x.anahtar === `siparis:${donus}` || x.anahtar === 'sevk:9055'), 'gidiş ve dönüş ayrıca gelmez');
@@ -258,7 +264,7 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     assert.equal(c.sayilar.fason, c.satirlar.filter((x) => x.tur === 'fason').length, 'fason kartında bir kez sayılır');
   });
 
-  test('4661 D3: fason (hizmet) dönüş satırı işlenen malzemenin kodunu ve adını, kalite ve ölçüsünü taşır; hizmetsiz satırda null', async () => {
+  test('4661 D3: fason (hizmet) satırı işlenen malzemenin kodunu ve adını, kalite ve ölçüsünü taşır; hizmetsiz satırda null', async () => {
     const e = await emir(null);
     const is = await fasonIsi(e);
     const hizmet = await kart('hizmet');
@@ -269,7 +275,8 @@ describe('4615: depo işlerinde ve yapılanlarda proje (gerçek PostgreSQL)', ()
     const g = await app.inject({ method: 'GET', url: '/api/oturum', headers: { cookie: cerezler.get('depo') ?? '' } });
     const depocu = (g.json() as { kullanici: Kullanici }).kullanici;
     const c = await o().vt.tx((db) => servis.isler(db, depocu));
-    const f = c.satirlar.find((x) => x.anahtar === `siparis:${donus}`)!;
+    assert.ok(!c.satirlar.some((x) => x.anahtar === `siparis:${donus}`), '4699: gidiş ve dönüş tek satır');
+    const f = c.satirlar.find((x) => x.anahtar === `fason:${is}`)!;
     assert.match(f.islenen ?? '', /^ASA-DNM-\S+ · Deneme hammadde \d+$/);
     assert.equal(f.malzeme, 'Deneme ısıl işlem');
     assert.deepEqual([f.kalite, f.olcu], ['S235 deneme', 'Ø40×1000 mm']);

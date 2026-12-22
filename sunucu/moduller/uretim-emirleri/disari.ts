@@ -22,7 +22,7 @@ import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBag
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -295,6 +295,34 @@ export async function ustKayitPartileri(db: Db, idler: readonly number[]): Promi
   return sonuc;
 }
 
+// 4703: stok, bölünmüş emirde üste ve kollara verilen malzemeyi birlikte sayar. Emrin aynı ürünü üreten bölünme ağacı (kökten bütün kollar,
+// kendisi dahil); kendisi üretmeyenler (üst kayıt, iptal, üste birleşmiş kol) `uretir: false`. Yetki denetlemez.
+export async function bolunmeAgaclari(db: Db, idler: readonly number[]): Promise<Map<number, { id: number; uretir: boolean }[]>> {
+  const bilinen = new Map<number, { malzemeNo: number | null; ustEmirId: number | null; ustKayit: boolean; iptal: boolean }>();
+  const oku = async (ids: readonly number[]): Promise<void> => {
+    const eksik = [...new Set(ids)].filter((id) => !bilinen.has(id));
+    if (eksik.length === 0) return;
+    for (const e of await ustEmirlerBul(db, eksik)) bilinen.set(e.id, { malzemeNo: e.malzemeNo, ustEmirId: e.ustEmirId, ustKayit: e.ustKayit, iptal: e.durum === 'iptal' });
+  };
+  const ustu = (id: number): number | null => {
+    const e = bilinen.get(id);
+    return e === undefined || e.ustEmirId === null || (bilinen.has(e.ustEmirId) && bilinen.get(e.ustEmirId)!.malzemeNo !== e.malzemeNo) ? null : e.ustEmirId;
+  };
+  await oku(idler);
+  for (let ustler = [...idler]; ustler.length > 0;) {
+    const okunacak = ustler.flatMap((id) => ustu(id) ?? []).filter((id) => !bilinen.has(id));
+    await oku(okunacak);
+    ustler = okunacak;
+  }
+  const kok = (id: number): number => { let k = id; for (let u = ustu(k); u !== null; u = ustu(k)) k = u; return k; };
+  const kokler = [...new Set(idler.map(kok))];
+  await oku((await ustPartileriGetir(db, kokler)).map((x) => x.id));
+  const birlesmis = new Set([...(await emirlerinBirlesmisKollari(db, [...bilinen.keys()])).values()].flat());
+  const agaclar = new Map(kokler.map((k) => [k, [] as { id: number; uretir: boolean }[]]));
+  for (const [id, e] of bilinen) agaclar.get(kok(id))?.push({ id, uretir: !e.ustKayit && !e.iptal && !birlesmis.has(id) });
+  return new Map(idler.map((id) => [id, agaclar.get(kok(id)) ?? []]));
+}
+
 // Değişiklik yönetimi konfigürasyonu (3827): parçanın son kök emirleri ve emre sabitlenen revizyonlar; yetki denetlemez, çağıran korur.
 export type { KonfigurasyonEmriSatiri } from './sorgular.ts';
 export const malzemeninSonEmirleri = (db: Db, malzemeNo: number, sinir: number): ReturnType<typeof malzemeninSonEmirleriGetir> =>
@@ -381,6 +409,21 @@ export async function gunlukAralikAdetleri(
   const tekil = [...new Set(idler)];
   if (tekil.length === 0 || gunler.length === 0) return gunler;
   for (const r of await gunlukAralikAdetleriGetir(db, kirilim, tekil, sinirlar)) gunler[r.gun]?.set(r.id, { saglam: r.saglam, hurda: r.hurda });
+  return gunler;
+}
+
+// İş emrinin sağlam adedinin makine payları, gün aralığı başına (sınırlar gunlukAralikAdetleri ile aynı): aralık -> iş emri -> makine ->
+// adet. Payların toplamı iş emrinin adedini aşmaz; makineye bağlanamayan sayım paylarda yoktur.
+export async function isEmriMakineAdetleri(
+  db: Db, isEmriIdleri: readonly number[], sinirlar: readonly string[],
+): Promise<Map<number, Map<number, number>>[]> {
+  const gunler = Array.from({ length: Math.max(sinirlar.length - 1, 0) }, () => new Map<number, Map<number, number>>());
+  const tekil = [...new Set(isEmriIdleri)];
+  if (tekil.length === 0 || gunler.length === 0) return gunler;
+  for (const r of await isEmriMakineAdetleriGetir(db, tekil, sinirlar)) {
+    const g = gunler[r.gun];
+    if (g !== undefined) g.set(r.isEmriId, (g.get(r.isEmriId) ?? new Map<number, number>()).set(r.makineId, r.saglam));
+  }
   return gunler;
 }
 
@@ -780,8 +823,8 @@ export {
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;
-// 3703: adımın öncülü bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü, adım düzeyinde); yetki denetlemez.
-export const fasonDonusuAdimlari = isEmri.fasonDonusuAdimlari;
+// 3703, 4697: adımın öncülü var mı ve bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü ve etiket penceresi); yetki denetlemez.
+export const adimOnculBilgileri = isEmri.adimOnculBilgileri;
 // 2874-1 a: fason siparişi verilince tedarikçi firmasız fason adıma yazılır; yetki denetlemez, çağıran (satın alma sipariş yazması) korur.
 export const fasonFirmasiniSiparistenYaz = isEmri.fasonFirmasiniSiparistenYaz;
 export type { FasonIsEmri } from './is-emri-servis.ts';

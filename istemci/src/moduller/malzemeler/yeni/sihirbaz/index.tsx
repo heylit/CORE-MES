@@ -19,7 +19,8 @@ import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
-import { baslangicTaslagi, duzenlemeTaslagi, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
+import { hizmetKartiIstegi, kartAcildiDuyur } from '../../../satin-alma/disari.ts';
+import { baslangicTaslagi, duzenlemeTaslagi, hizmetOnDolgu, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
@@ -204,6 +205,15 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useEffect(() => {
     if (secim.sonKod && rotaDonusu !== null) void yonlendir(donusAdresi(rotaDonusu, secim.sonKod));
   }, [secim.sonKod, rotaDonusu, yonlendir]);
+  // Talepten istenen hizmet kartı bir kez duyurulur: aynı sekmede sonra açılan başka kart o kaleme gitmez.
+  const talepKalemi = arama.get('kalem');
+  const duyurulan = useRef<string | null>(null);
+  useEffect(() => {
+    if (!secim.sonKod || talepKalemi === null || duyurulan.current === talepKalemi || d.tur !== 'hizmet') return;
+    duyurulan.current = talepKalemi;
+    kartAcildiDuyur({ kalem: talepKalemi, kod: secim.sonKod, ad: K.finalAd(d, b), birim: K.finalBirim(d, b) });
+    bildir(`${secim.sonKod} talep formundaki kaleme gönderildi; talebe kendi sekmesinden devam edin.`, 'tamam');
+  }, [secim.sonKod, talepKalemi, d, b, bildir]);
   const ortak = alternatif?.ortak !== undefined;
   // 4629: malzemenin alternatifi sihirbazda değil, Alternatifler sekmesindeki tek ekran formdadır; eski adres oraya gider.
   const altKimlik = arama.get('alternatif');
@@ -356,6 +366,7 @@ function acilisTaslagi(
   if (tur !== null) {
     const a = baslangicTaslagi(b, tur);
     ymOnDolgu(a.taslak, arama);
+    hizmetOnDolgu(a, hizmetKartiIstegi(arama));
     return a;
   }
   // Düzenlenecek kart listede yoksa (iptal edildi ya da kimlik yanlış) yarım taslak kullanılmaz; boş kart açılır.

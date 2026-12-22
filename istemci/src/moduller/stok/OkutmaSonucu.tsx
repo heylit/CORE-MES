@@ -6,7 +6,7 @@ import { Dugme, Rozet, Tablo } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { VARSAYILAN_TAZELIK_MS } from '../../ortak/veri/sorgu-istemcisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
+import { birimliMiktar, KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
 import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { KartRotasi } from './KartRotasi.tsx';
 import { RefakatAcPenceresi, RefakatKartPenceresi, refakatLotSatiri, refakatMalzemeSatiri } from './RefakatKarti.tsx';
@@ -215,6 +215,11 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
             {stokCevabi.bakiyeler[0] && <span>· {stokCevabi.bakiyeler.map((b) => b.konumKod).slice(0, 2).join(', ')}{stokCevabi.bakiyeler.length > 2 ? ` +${stokCevabi.bakiyeler.length - 2}` : ''}</span>}
           </p>
         )}
+        {malzeme?.kartliYolda && (
+          <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">
+            {malzeme.kartliYolda.map((y) => `${birimliMiktar(y.miktar, malzeme.malzeme.birim)} ${y.etiket ?? y.teslimNo} kartıyla size yolda`).join('; ')}. Onu kartı okutarak teslim alın.
+          </p>
+        )}
         {refakat && refakat.durum !== 'iptal' && (
           <KartMalzemeAkisi r={refakat} satirlar={kart.satirlar} salt={salt} gelenVar={kart.gelenler.length > 0}
             gelenEylemi={lotSecenekleri ? null : <KartlaGelenler key={okunan.kod} gelenler={kart.gelenler} refakat={refakat} />} bekleyenEylemi={<KartRotasi r={refakat} />} />
@@ -230,7 +235,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
         {refakat && <p className="tc-stok-not">{refakatLotSatiri(refakat)} · {refakatMalzemeSatiri(refakat)}{refakat.durum === 'iptal' ? ' · kart iptal' : ''}</p>}
         {!salt && (!refakat || refakat.durum === 'iptal') && malzeme?.gelenler && malzeme.gelenler.length > 0 && <KartlaGelenler key={okunan.kod} gelenler={malzeme.gelenler} refakat={refakat} />}
         {!salt && refakat && !lotSecenekleri && (anaEylem === 'isi-ac' || anaEylem === 'ise-git') && <div className="tc-stok-eylem"><IsEmriniAc r={refakat} basladi={anaEylem === 'ise-git'} /></div>}
-        {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} />}
+        {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} kalan={malzeme.kartKalani} />}
         {stokCevabi ? <StokAyrintisi c={stokCevabi} /> : malzeme && malzeme.yerler.length > 0 && (
           <ul className="tc-stok-satirlar" aria-label="Alabileceğin yerler">
             {malzeme.yerler.map((y) => <li key={`${y.konumId}-${y.partiId ?? 0}-${y.statuId ?? 0}`}><span>{y.ad ?? y.kod}</span><strong>{miktarMetni(y.miktar)}</strong></li>)}

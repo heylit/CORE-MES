@@ -44,6 +44,9 @@ interface KaliteEslesmesi { i: number; n: number; h: HizliAday[] }
 interface SecenekEslesmesi { v: string; uz: number; i: number[] }
 
 export function _hn(x: string): string { return (_asc(x).toLowerCase().replace(/[^a-z0-9]/g, '')); }
+// "çubuk", "lama", "sac" gibi form adı mı (FORM_KELIME)? Form adı kalite sayılmaz: "304 çubuk" karbon elyaf çubuk değildir.
+const formKelimesi = (w: string): boolean => { const ww = tlc(w).replace(/[^a-zçğıöşü-]/g, ''); return ww !== '' && FORM_KELIME.some(([, re]) => new RegExp('^(' + re + ')$').test(ww)); };
+const wNr = (w: string): boolean => /^\d\.\d{4}$/.test(w);
 export function _hzIndeks(): HizliIndeks {
     if (_hzIx && _hzIxSurum === _hzSurum)
         return _hzIx;
@@ -64,7 +67,7 @@ export function _hzIndeks(): HizliIndeks {
                 const v = { fam: fk, cls: ck, kod: g.kod };
                 ekle(g.kod, v);
                 ekle(g.ad, v);
-                String(g.ad).split(/[()\/,]/).forEach(p => ekle(p, v));
+                String(g.ad).split(/[()\/,]/).filter(p => !formKelimesi(p)).forEach(p => ekle(p, v));
                 Object.entries(g.eq || {}).forEach(([ek, ev]) => { String(ev).split(/[\/,;]/).forEach(p => { if (p.includes('≈'))
                     return; ekle(p, v); if (/AISI|SAE/.test(ek))
                     ekle('aisi' + p, v); }); });
@@ -89,10 +92,11 @@ export function metinAyristir(metin: unknown): HizliAyristirma {
         return r;
     let t = tlc(r.metin).replace(/(\d),(\d)/g, '$1.$2').replace(/(\d)\s*[x×*]\s*(?=[ø⌀]?\d)/g, '$1x').replace(/[⌀]/g, 'ø').replace(/\bçap\b/g, 'ø').replace(/\bmm\b/g, ' ');
     t = t.replace(/ø\s*/g, 'ø');
-    const tok = t.split(/[\s;]+/).filter(Boolean);
+    const ix = _hzIndeks();
+    // "6082-T6", "C45+N": bütünü kalite değil, ayraçtan öncesi kaliteyse durum ayrı sözcüktür.
+    const tok = t.split(/[\s;]+/).filter(Boolean).flatMap(w => { const m = w.match(/^([^+-]+)[+-](.+)$/); return m && !ix.has(_hn(w)) && ix.has(_hn(m[1]!)) ? [m[1]!, m[2]!] : [w]; });
     const kul: boolean[] = new Array<boolean>(tok.length).fill(false);
     // kalite: en uzun n-gram
-    const ix = _hzIndeks();
     let en: KaliteEslesmesi | null = null;
     const sayisal = (w: string) => /^ø?\d+(\.\d+)?(x\d+(\.\d+)?)*$/.test(w);
     for (let n = 3; n >= 1 && !en; n--)
@@ -100,7 +104,7 @@ export function metinAyristir(metin: unknown): HizliAyristirma {
             if (kul.slice(i, i + n).some(Boolean))
                 continue;
             const pp = tok.slice(i, i + n);
-            if (pp.every(sayisal))
+            if (pp.every(sayisal) || (n === 1 && formKelimesi(pp[0]!)))
                 continue;
             const h = ix.get(_hn(pp.join('')));
             if (h && h.length) {
@@ -108,15 +112,26 @@ export function metinAyristir(metin: unknown): HizliAyristirma {
                 break;
             }
         }
-    if (!en)
-        for (let i = 0; i < tok.length && !en; i++) {
+    // Yalnız sözcükten oluşan takma ad ("nitrasyon", "gerilimi giderilmiş") ondan önce yazılan sayısal kaliteyi (6082) ya da
+    // yeri ne olursa olsun W.Nr'yi (1.7225) ezmez; kalitenin kendi kodu (PEEK, POM-C) ezer.
+    const zayif = (e: KaliteEslesmesi) => { const k = _hn(tok.slice(e.i, e.i + e.n).join('')); return !/\d/.test(k) && !e.h.some(x => _hn(x.kod) === k); };
+    if (!en || zayif(en))
+        for (let i = 0; i < tok.length; i++) {
             const w = tok[i]!;
             if (!/^\d+(\.\d+)?$/.test(w) || (!w.includes('.') && w.length < 3))
                 continue;
             const h = ix.get(_hn(w));
-            if (h && h.length)
+            if (h && h.length && (!en || i < en.i || wNr(w))) {
                 en = { i, n: 1, h };
+                break;
+            }
         }
+    // Form adıyla aynı kodlu kalite (kordiyerit KORD) ancak tek başına yazılınca kalitedir.
+    if (!en && tok.length === 1) {
+        const h = ix.get(_hn(tok[0]!));
+        if (h && h.length)
+            en = { i: 0, n: 1, h };
+    }
     if (en) {
         for (let k = en.i; k < en.i + en.n; k++)
             kul[k] = true;
@@ -136,6 +151,13 @@ export function metinAyristir(metin: unknown): HizliAyristirma {
     }
     else if (r.form && /^(profil|çubuk|cubuk)$/.test(ww))
         kul[i] = true; });
+    // "kare" ve "yuvarlak" sıfat da olur: "kare profil" ve "kare boru" kutu profil, "yuvarlak boru" borudur.
+    const kare = tok.includes('kare');
+    const adlar = tok.filter(w => w !== 'kare' && w !== 'yuvarlak').map(w => FORM_KELIME.find(([, re]) => new RegExp('^(' + re + ')$').test(w))?.[0]).filter(f => f !== undefined);
+    if (kare && adlar.some(f => f === 'boru' || f === 'kutu'))
+        r.form = 'kutu';
+    else if (!kare && adlar.length && tok.includes('yuvarlak'))
+        r.form = adlar[0]!;
     // sayılar
     const sayilar: number[] = [];
     let cap = false;
@@ -153,6 +175,9 @@ export function metinAyristir(metin: unknown): HizliAyristirma {
     if (r.form && FORMS[r.form]) {
         const dims = FORMS[r.form]!.dims.map(x => x[0]);
         let ss = [...sayilar];
+        // Karede tek kenar yazılır ("kare 50", "kare 50x3000", "kare profil 40x2"); ikinci kenar ilkinin aynıdır.
+        if (kare && (ss.length === 1 || (ss.length > 1 && (r.form === 'kutu' ? ss[1]! < ss[0]! / 3 : r.form === 'lama' && ss[1]! >= ss[0]! * 10))))
+            ss = [ss[0]!, ...ss];
         if (r.form === 'lama' && ss.length >= 2 && ss[1]! > ss[0]!) {
             [ss[0], ss[1]] = [ss[1]!, ss[0]!];
         }

@@ -180,6 +180,13 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 4703: partinin her satırında emirlerin neti (yoldaki teslimi düşülmüş) ve oradan yola çıkardığı, satırın anahtarıyla.
+export interface PartiEmirNeti { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; uretimEmriId: number; net: string; yolda: string }
+export const partininEmirNetleri = (db: Db, malzemeId: number, partiId: number): Promise<PartiEmirNeti[]> =>
+  db.sorgu(
+    `SELECT a.konum AS "konumId", a.statu AS "statuId", a.kalite AS "kaliteDurumu", a.emir AS "uretimEmriId", sum(a.m)::text AS net,
+            COALESCE(-sum(a.m) FILTER (WHERE a.id IS NULL), 0)::text AS yolda
+       FROM (${EMIRLI_AKIS_SQL}) a WHERE a.parti = $2 GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[malzemeId], partiId]);
 // Bu konumda emrin partisinde önceki statülerden hedef statüye net dönüşüm (geri dönüşler düşülmüş); düzeltme önce bunları geri çevirir.
 export const netStatuDonusumleri = (db: Db, konumId: number, malzemeId: number, emirler: number | readonly number[], hedefStatuId: number | null): Promise<{ partiId: number; oncekiStatuId: number | null; miktar: string }[]> =>
   db.sorgu(
