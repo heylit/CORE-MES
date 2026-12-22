@@ -24,7 +24,7 @@ const TEKLIF = {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function ciz(islemler: string[], surum = SURUM2, onceki: typeof SURUM1 | null = SURUM1) {
+function ciz(islemler: string[], surum = SURUM2, onceki: typeof SURUM1 | null = SURUM1, teklif: TeklifAyrintiCevabi = TEKLIF) {
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     istekler.push(adres.replace('/api', ''));
@@ -33,7 +33,7 @@ function ciz(islemler: string[], surum = SURUM2, onceki: typeof SURUM1 | null = 
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <TeklifSurumFarki teklif={TEKLIF} surum={surum} onceki={onceki} />
+      <TeklifSurumFarki teklif={teklif} surum={surum} onceki={onceki} />
     </QueryClientProvider>,
   );
   return istekler;
@@ -105,5 +105,38 @@ describe('Teklif sürüm geçmişinde fark (3635)', () => {
     expect(screen.getByText('KDV oranı')).toBeTruthy();
     expect(screen.getByText('%20')).toBeTruthy();
     expect(screen.queryByText(/Genel toplam|Toplam \(KDV hariç\)/)).toBeNull();
+  });
+
+  // 4687: sürüm 2'nin kalemleri ayrı satırlardır; sürüm 1'inkiler `eskiSatirlar`da gelir.
+  const KALEM = TEKLIF.satirlar[0]!;
+  const KUMELI = {
+    ...TEKLIF, satirlar: [{ ...KALEM, id: 21, miktar: '300.000' }, { ...KALEM, id: 22, sira: 2, tanim: 'ORN-Pul', miktar: '4.000' }],
+    eskiSatirlar: [KALEM, { ...KALEM, id: 12, sira: 2, tanim: 'ORN-Burc', miktar: '6.000' }],
+  } satisfies TeklifAyrintiCevabi;
+  const fiyat = (satirId: number, f: string, tutar: string) => ({ satirId, birimFiyat: f, iskontoluFiyat: f, tutar, birimFiyati: null });
+  const K1 = { ...SURUM1, fiyatlar: [fiyat(11, '120.0000', '24000.00'), fiyat(12, '50.0000', '300.00')] };
+  const K2 = { ...SURUM1, surumNo: 2, fiyatlar: [fiyat(21, '120.0000', '36000.00'), fiyat(22, '30.0000', '120.00')] };
+
+  it('T37: eklenen ve çıkan kalem fiyatıyla, miktarı değişen kalem eski ve yeni miktarıyla yazılır; fiyatı görmeyende yalnız miktar', async () => {
+    for (const [islemler, pul, burc] of [[['siparisler.oku', 'siparisler.fiyat-oku'], '4 adet × 30,00 TRY', '6 adet × 50,00 TRY'], [['siparisler.oku'], '4 adet', '6 adet']] as const) {
+      const gizle = (s: typeof K1) => (islemler.length === 2 ? s : { ...s, fiyatlar: s.fiyatlar.map((f) => ({ ...f, birimFiyat: null, iskontoluFiyat: null, tutar: null })) }) as typeof K1;
+      ciz([...islemler], gizle(K2), gizle(K1), KUMELI);
+      expect(await screen.findByText('3 kalem değişti')).toBeTruthy();
+      if (islemler.length === 2) await waitFor(() => expect(screen.queryByText('İskonto')).toBeNull());
+      fireEvent.click(screen.getByRole('button', { name: 'Sürüm 1 ile farkı göster' }));
+      const satirlar = within(await screen.findByRole('region', { name: 'Kalemler' })).getAllByRole('listitem').map((x) => x.textContent);
+      expect(satirlar).toEqual(['ORN-Mil 40200 adet → 300 adet', `ORN-PulEklendi ${pul}`, `ORN-BurcÇıkarıldı ${burc}`]);
+      cleanup();
+    }
+  });
+
+  it('T38: eski sürümün föyü kendi kalemlerini ve tutarını yazar', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ kullanici: { id: 7, ad: 'ORN-Kullanici', islemler: ['siparisler.oku'] } }), { status: 200 })));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TeklifSurumu teklif={KUMELI} surum={K1} kabul={false} />
+      </QueryClientProvider>,
+    );
+    expect(within(screen.getByRole('table')).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringMatching(/ORN-Mil 40.*200 adet/), expect.stringMatching(/ORN-Burc.*6 adet/)]);
   });
 });

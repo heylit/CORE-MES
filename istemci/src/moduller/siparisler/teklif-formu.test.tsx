@@ -264,6 +264,18 @@ describe('Teklif formu penceresi', () => {
     expect((within(pencere).getByRole('button', { name: 'PDF indir' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('4687 T38: kalemleri sonradan değişmiş teklifte eski sürümün formu kendi kalemleri ve tutarıyla basılır', async () => {
+    sunucuKur(YONETICI);
+    const kalem = TEKLIF.satirlar[0]!;
+    const teklif = { ...TEKLIF, sonSurumNo: 2, satirlar: [{ ...kalem, id: 21, miktar: '75.000' }, { ...kalem, id: 22, sira: 2, tanim: 'Deneme yeni kalem', miktar: '3.000' }], eskiSatirlar: [kalem] };
+    sar(<TeklifFormuPenceresi acik kapat={() => undefined} teklif={teklif} surum={SURUM} />);
+    const onizleme = await screen.findByRole('document', { name: ONIZLEME });
+    await waitFor(() => expect(within(onizleme).getByText('Deneme Mil 20mm')).toBeTruthy());
+    expect(within(onizleme).getByText('40')).toBeTruthy();
+    expect(within(onizleme).getAllByText('360,00').length).toBeGreaterThan(0);
+    for (const yeni of ['75', 'Deneme yeni kalem']) expect(within(onizleme).queryByText(yeni)).toBeNull();
+  });
+
   it('3461: sürümün KDV oranıyla açılır; pencerede değiştirilen oran yalnız sorguya gider ve sürümden ayrıldığı uyarılır', async () => {
     const istekler = sunucuKur(YONETICI);
     const surum = { ...SURUM, kdvOrani: '10.00', kdvTutari: '36.00', genelToplam: '396.00' };

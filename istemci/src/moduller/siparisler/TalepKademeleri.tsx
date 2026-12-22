@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifDuzenleVerisi, TeklifEkleGovdesi, TeklifProjeSecenegi, TeklifProjeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, FormBolumu, FormHucre, FormIzgara, Girdi, KalemTablosu, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { satisBirimiKisa } from './satis-birimi.ts';
+import { girilenFiyat, satisBirimiKisa } from './satis-birimi.ts';
+import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, paraMetni, sayiGirdisi } from './gorunum.ts';
@@ -14,7 +15,7 @@ import { KalemTanimi } from './KalemTanimi.tsx';
 import { secilenKartMetni, type SecilenKart } from './MalzemeSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
 import { odemeSecimi, type OdemeListeleri } from './odeme-kosulu.ts';
-import { KosulAlanlari, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
+import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
 import { eskiyseYenile, useKorumaliGonderim, yazmaIletisi } from './yazma.ts';
 
 interface SatirDegeri {
@@ -55,12 +56,14 @@ const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim
 const VARSAYILAN_KDV = '20';
 
 function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListeleri | undefined): Degerler {
-  const kosul: KosulDegerleri = {
+  const son = t?.surumler.at(-1);
+  const kosul: KosulDegerleri = t !== null && son !== undefined && odemeListeleri !== undefined ? sonSurumKosullari(t, odemeListeleri) : {
     iskontoOrani: '0', kdvOrani: VARSAYILAN_KDV, teslimGun: '', terminTarihi: '', gecerlilik: '', musteriNotu: '',
     odeme: odemeSecimi(null, odemeListeleri ?? { cesitler: [], yontemler: [] }),
   };
   if (t === null) return { firma: null, baslik: '', paraBirimi: 'TRY', istenenTarih: '', aciklama: '', proje: '', projeAdi: '', satirlar: [bosSatir()], ...kosul };
   const baslikProjesi = t.proje?.id ?? null;
+  const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, girilenFiyat(f)]));
   return {
     ...kosul,
     firma: { id: t.firmaId, ad: t.firmaAd ?? `Firma ${t.firmaId}` },
@@ -78,7 +81,7 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null, odemeListeleri: OdemeListele
       birim: s.malzemeNo === null ? (s.birim ?? '') : '',
       yerlilik: s.yerlilikOrani === null ? '' : girdiMetni(s.yerlilikOrani),
       siparisBirimiId: s.siparisBirimi?.id ?? null,
-      birimFiyat: '',
+      birimFiyat: fiyatGirdisi(fiyat.get(s.id)),
       proje: s.proje === null || s.proje === undefined || s.proje.id === baslikProjesi ? '' : String(s.proje.id),
     })),
   };
@@ -144,7 +147,9 @@ const yerlilikGecerli = (v: string): boolean => /^(100(\.0{1,2})?|\d{1,2}(\.\d{1
 // Kartın oranı geçerliyse kalem oranı gönderilmez (sunucu kartınkini yazar).
 const karttanOran = (s: SatirDegeri): boolean => s.kart !== null && s.kart.yerlilikOrani !== null;
 
-const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
+const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma'
+  : alan.startsWith('kosullar.') ? kosulAlaniEsle(alan.slice('kosullar.'.length))
+    : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
 const kalemAdi = (yol: string): string | null => { const i = /^satirlar\.(\d+)\./.exec(yol)?.[1]; return i === undefined ? null : `Kalem ${String(Number(i) + 1)}`; };
 
 function govdeKur(d: Degerler) {
@@ -172,6 +177,35 @@ const kalemTutari = (s: SatirDegeri): number | null => {
   const f = Number(sayiGirdisi(s.birimFiyat)); const m = Number(sayiGirdisi(s.miktar));
   return s.birimFiyat.trim() === '' || s.miktar.trim() === '' || !Number.isFinite(f) || !Number.isFinite(m) ? null : f * m;
 };
+
+// 4687: düzenlemede son sürüme göre değişenler; sayılar değer olarak karşılaştırılır (40 ile 40,0 aynıdır).
+const BILGI_ALANLARI = ['tanim', 'birim', 'yerlilik', 'siparisBirimiId'] as const;
+const KOSUL_SAYILARI = ['iskontoOrani', 'kdvOrani', 'teslimGun'] as const;
+const KOSUL_METINLERI = ['terminTarihi', 'gecerlilik', 'musteriNotu'] as const;
+const ayniDeger = (a: string, b: string): boolean => {
+  const [x, y] = [sayiGirdisi(a), sayiGirdisi(b)];
+  return x === y || (x !== '' && y !== '' && Number(x) === Number(y));
+};
+function degisenler(ilk: Degerler, d: Degerler): string[] {
+  const once = new Map(ilk.satirlar.map((s) => [s.anahtar, s]));
+  const kalan = new Set(d.satirlar.map((s) => s.anahtar));
+  const say = (farkli: (e: SatirDegeri, y: SatirDegeri) => boolean): number =>
+    d.satirlar.filter((y) => { const e = once.get(y.anahtar); return e !== undefined && farkli(e, y); }).length;
+  const kosul = KOSUL_SAYILARI.some((a) => !ayniDeger(ilk[a], d[a])) || KOSUL_METINLERI.some((a) => ilk[a].trim() !== d[a].trim()) || JSON.stringify(ilk.odeme) !== JSON.stringify(d.odeme);
+  const sayilar: [number, string][] = [
+    [d.satirlar.filter((s) => !once.has(s.anahtar)).length, 'kalem eklendi'],
+    [ilk.satirlar.filter((s) => !kalan.has(s.anahtar)).length, 'kalem çıkarıldı'],
+    [say((e, y) => !ayniDeger(e.miktar, y.miktar)), 'kalemde miktar değişti'],
+    [say((e, y) => !ayniDeger(e.birimFiyat, y.birimFiyat)), 'kalemde fiyat değişti'],
+    [say((e, y) => (e.kart?.no ?? null) !== (y.kart?.no ?? null) || e.proje !== y.proje || BILGI_ALANLARI.some((a) => e[a] !== y[a])), 'kalemde bilgi değişti'],
+  ];
+  return [
+    ...sayilar.flatMap(([n, m]) => (n === 0 ? [] : [`${String(n)} ${m}`])),
+    ...(kosul ? ['koşullar değişti'] : []),
+    ...(ilk.istenenTarih !== d.istenenTarih ? ['istenen tarih değişti'] : []),
+    ...(ilk.aciklama.trim() !== d.aciklama.trim() ? ['açıklama değişti'] : []),
+  ];
+}
 
 // Kaydın sonucu: açılan ya da güncellenen teklif; tek formda sürüm de verildiyse sürümlü hali. Sürüm sunucuda düşerse teklif açık kalır
 // (aynı talep ikinci kez açılmasın diye form yeniden gönderilmez), neden bildirilir.
@@ -213,16 +247,28 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   const { varsayilan: varsayilanFirmaKodu, kodlar: firmaKodlari } = useFirmaKodlari();
   const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
   const firmaKodu = teklif === null ? (secilenFirmaKodu ?? varsayilanFirmaKodu) : teklif.firmaKodu;
-  const fiyatli = teklif === null && fiyatVerir && odemeListeleri !== undefined;
+  // 4687: verilmiş teklif aynı tek formda düzenlenir; kaydedince yeni sürüm olur.
+  const verilmis = teklif !== null && teklif.surumler.length > 0;
+  const fiyatli = (teklif === null || verilmis) && fiyatVerir && odemeListeleri !== undefined;
   const [ilk] = useState(() => ilkDegerler(teklif, odemeListeleri));
 
   const form = useForm<Degerler, TalepSonucu>({
     ilk,
     dogrula: (d) => dogrula(d, fiyatli, odemeListeleri),
     alanEsle,
-    hataIletisi: 'Teklif talebi kaydedilemedi.',
+    hataIletisi: verilmis ? 'Yeni sürüm verilemedi.' : 'Teklif talebi kaydedilemedi.',
     kaydet: async (d) => {
       const govde = govdeKur(d);
+      if (verilmis && acilisSurumu !== null) {
+        // Düzenleme ucunda plan taslağı alanı yoktur; tanınmayan alanla istek reddedilir.
+        const { planTaslagi: _yok, ...kosullar } = kosulGovdesi(d, odemeListeleri ?? { cesitler: [], yontemler: [] });
+        const verilen = await ekle<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/duzenle`, {
+          surum: acilisSurumu, istenenTarih: govde.istenenTarih, aciklama: govde.aciklama,
+          satirlar: govde.satirlar.map((s, i) => ({ ...s, birimFiyat: sayiGirdisi(d.satirlar[i]?.birimFiyat ?? '') })),
+          kosullar,
+        } satisfies TeklifDuzenleVerisi);
+        return { teklif: verilen, surum: 'verildi' };
+      }
       if (teklif !== null && acilisSurumu !== null) {
         return { teklif: await api.post<TeklifAyrintiCevabi>(`/siparisler/teklifler/${String(teklif.id)}/guncelle`, { ...govde, surum: acilisSurumu }), surum: 'yok' };
       }
@@ -246,7 +292,8 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
       istemci.setQueryData(anahtarlar.teklif(cevap.id), cevap);
       void istemci.invalidateQueries({ queryKey: anahtarlar.teklifListeleri });
       void istemci.invalidateQueries({ queryKey: anahtarlar.teklifProjeleri });
-      if (teklif !== null) bildir('tamam', 'Teklif talebi güncellendi.');
+      if (verilmis) bildir('tamam', `Sürüm ${String(cevap.sonSurumNo ?? '')} ${cevap.durum === 'onay-bekliyor' ? 'onay bekliyor' : 'verildi'}.`);
+      else if (teklif !== null) bildir('tamam', 'Teklif talebi güncellendi.');
       else if (sonuc.surum === 'verildi') bildir('tamam', cevap.durum === 'onay-bekliyor' ? `Teklif ${cevap.no} açıldı; sürüm 1 onay bekliyor.` : `Teklif ${cevap.no} açıldı, sürüm 1 verildi.`);
       else if (sonuc.surum === 'yok') bildir('tamam', fiyatli ? `Teklif ${cevap.no} açıldı; fiyatsız kalem olduğu için sürüm verilmedi.` : 'Teklif talebi açıldı.');
       else bildir('hata', `Teklif ${cevap.no} açıldı ama sürüm verilemedi: ${sonuc.surum.hata}`);
@@ -277,34 +324,45 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
   // Kart değişince kalemin birimi de değişir; seçili satış birimi yeni birime uymayabilir, yeniden seçilir.
   const kartSec = (i: number, kart: SecilenKart) => satirDegistir(i, { kart, tanim: kart.ad, siparisBirimiId: null });
   // Yeni teklif yoğun çizilir: girilecekler 1280 genişlikte tek ekranda.
-  const yogun = teklif === null;
-  const birincil = teklif !== null ? 'Talebi kaydet' : fiyatli ? 'Teklifi kaydet' : 'Talebi aç';
+  const yogun = teklif === null || verilmis;
+  const birincil = verilmis ? `Sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olarak ver` : teklif !== null ? 'Talebi kaydet' : fiyatli ? 'Teklifi kaydet' : 'Talebi aç';
   const fiyatsiz = fiyatli ? fiyatsizSayisi(d) : 0;
   const tutarlar = d.satirlar.map(kalemTutari);
   const toplam = tutarlar.some((t) => t === null) ? null : tutarlar.reduce<number>((a, t) => a + (t ?? 0), 0);
   const iskonto = Number(sayiGirdisi(d.iskontoOrani) || '0');
   const net = toplam === null || !Number.isFinite(iskonto) ? null : toplam * (1 - iskonto / 100);
   const pb = d.paraBirimi.trim().toUpperCase();
+  const degisen = verilmis ? degisenler(ilk, d) : [];
+  const sonNo = String(teklif?.sonSurumNo ?? '');
+  const degisenMetni = degisen.length === 0 ? `Sürüm ${sonNo} ile aynı.` : `${degisen.join(', ')}. Sürüm ${sonNo} kalemleri ve tutarıyla aynen kalır.`;
+  // Fark penceresi KDV dahil toplamı yazar; düzenlemede çubuktaki tutarın hangisi olduğu okunmazsa iki sayı çelişiyor görünür.
+  const kdvEki = verilmis ? ', KDV hariç' : '';
 
   return (
     <form ref={kok} className={yogun ? 'tc-sp-form tc-sp-form-yogun' : 'tc-sp-form'} onSubmit={form.gonder} noValidate aria-label={fiyatli ? 'Teklif' : 'Talep'}>
       <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
         <FormBolumu baslik="Müşteri ve konu">
           <FormIzgara>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} /></FormHucre>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} /></FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Müşteri" readOnly value={d.firma?.ad ?? ''} /> : <MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}</FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Konu" readOnly value={d.baslik} /> : <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />}</FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
-            <FormHucre genislik="kisa"><Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} /></FormHucre>
+            <FormHucre genislik="kisa">{verilmis ? <Girdi etiket="Para birimi" readOnly value={d.paraBirimi} /> : <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />}</FormHucre>
             {firmaKodlari.length > 0 && <FormHucre genislik="kisa"><FirmaKoduSecimi deger={firmaKodu} degistir={firmaKoduYaz} kilitli={teklif !== null} {...(teklif === null ? {} : { ipucu: kayitliKodIpucu('Teklif', teklif.no, teklif.firmaKodu) })} /></FormHucre>}
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>
-              <Secim
-                etiket="Proje" bosSecenek={teklif?.proje === null || teklif?.proje === undefined ? 'Yeni proje (kod otomatik)' : 'Yeni proje aç (kod otomatik)'}
-                secenekler={projeler} disabled={d.firma === null}
-                ipucu={d.firma === null ? 'Önce müşteri seçin.' : 'Teklif ve siparişi aynı projede tutulur.'}
-                {...form.alan('proje')}
-              />
-            </FormHucre>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Proje adı" autoComplete="off" placeholder={d.proje === '' ? 'Boşsa konu yazılır' : 'Boşsa ad değişmez'} {...form.alan('projeAdi')} /></FormHucre>
+            {verilmis ? (
+              <FormHucre genislik="orta"><Girdi etiket="Proje" readOnly value={teklif.proje === null || teklif.proje === undefined ? '—' : projeMetni(teklif.proje)} ipucu={`Teklifte "Projeyi değiştir"den değişir.`} /></FormHucre>
+            ) : (
+              <>
+                <FormHucre genislik={yogun ? 'orta' : 'yarim'}>
+                  <Secim
+                    etiket="Proje" bosSecenek={teklif?.proje === null || teklif?.proje === undefined ? 'Yeni proje (kod otomatik)' : 'Yeni proje aç (kod otomatik)'}
+                    secenekler={projeler} disabled={d.firma === null}
+                    ipucu={d.firma === null ? 'Önce müşteri seçin.' : 'Teklif ve siparişi aynı projede tutulur.'}
+                    {...form.alan('proje')}
+                  />
+                </FormHucre>
+                <FormHucre genislik={yogun ? 'orta' : 'yarim'}><Girdi etiket="Proje adı" autoComplete="off" placeholder={d.proje === '' ? 'Boşsa konu yazılır' : 'Boşsa ad değişmez'} {...form.alan('projeAdi')} /></FormHucre>
+              </>
+            )}
             <FormHucre genislik="tam"><CokSatir etiket="Açıklama" rows={yogun ? 1 : 2} placeholder="Teknik resim revizyonu, malzeme, kaplama, teslim yeri" {...form.alan('aciklama')} /></FormHucre>
           </FormIzgara>
         </FormBolumu>
@@ -424,25 +482,26 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
         <section id="teklif-kosullar" className="tc-sp-bolum" aria-label="Koşullar">
           <FormBolumu baslik="Koşullar">
             <div className="tc-sp-izgara tc-sp-kosullar">
-              <KosulAlanlari form={form} kdvOranlari={[]} istenenTarih={d.istenenTarih === '' ? null : d.istenenTarih} odemeListeleri={odemeListeleri} />
+              <KosulAlanlari form={form} kdvOranlari={teklif?.kdvSecenekleri.oranlar ?? []} istenenTarih={d.istenenTarih === '' ? null : d.istenenTarih} odemeListeleri={odemeListeleri} />
             </div>
           </FormBolumu>
         </section>
       )}
 
-      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}${fiyatli ? ' tc-sp-cubuk-iki' : ''}`}>
+      <div className={`tc-sp-kademe-cubuk${altindaFiyat ? ' tc-sp-cubuk-yerinde' : ''}${fiyatli ? ' tc-sp-cubuk-iki' : ''}${verilmis ? ' tc-sp-cubuk-duzenle' : ''}`}>
         <GonderimHatasi form={form} etiket={kalemAdi} />
-        {kirli && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
-        {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{`${String(fiyatsiz)} kalem fiyatsız: yalnız talep açılır.`}</p>}
+        {verilmis && <p className="tc-sp-ipucu tc-sp-degisen" role="status" title={degisenMetni}>{degisenMetni}</p>}
+        {kirli && !verilmis && <p className="tc-sp-ipucu" role="status">Talepte kaydedilmemiş değişiklik var; sürüm kayıtlı talep üstüne verilir.</p>}
+        {fiyatsiz > 0 && <p className="tc-sp-ipucu" role="status">{verilmis ? `${String(fiyatsiz)} kalemin birim fiyatı yok; fiyat girilince sürüm verilir.` : `${String(fiyatsiz)} kalem fiyatsız: yalnız talep açılır.`}</p>}
         <div className="tc-sp-alt-cubuk">
           {fiyatli && (
             <dl className="tc-sp-cubuk-tutar" aria-label="Tutar">
-              <div className="tc-sp-cubuk-ek"><dt>Teklif tutarı</dt><dd>{toplam === null ? '—' : paraMetni(toplam.toFixed(2), pb)}</dd></div>
-              <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')})`}</dt><dd>{net === null ? '—' : paraMetni(net.toFixed(2), pb)}</dd></div>
+              <div className="tc-sp-cubuk-ek"><dt>{`Teklif tutarı${kdvEki}`}</dt><dd>{toplam === null ? '—' : paraMetni(toplam.toFixed(2), pb)}</dd></div>
+              <div><dt>{`İskontolu (%${miktarMetni(sayiGirdisi(d.iskontoOrani) || '0')}${kdvEki})`}</dt><dd>{net === null ? '—' : paraMetni(net.toFixed(2), pb)}</dd></div>
             </dl>
           )}
           {vazgec !== undefined && <Dugme onClick={vazgec} disabled={form.gonderiliyor}>Vazgeç</Dugme>}
-          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge="check" yukleniyor={form.gonderiliyor}>{birincil}</Dugme>
+          <Dugme tur={altindaFiyat ? 'ikincil' : 'birincil'} type="submit" simge="check" yukleniyor={form.gonderiliyor} disabled={verilmis && fiyatsiz > 0}>{birincil}</Dugme>
         </div>
       </div>
     </form>
