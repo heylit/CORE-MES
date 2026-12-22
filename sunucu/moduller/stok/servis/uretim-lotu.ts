@@ -576,7 +576,7 @@ async function birlesmeDurumu(db: Db, idler: readonly number[]): Promise<Birlesm
       hazirlikta: hedef !== null && stok.some((s) => s.satirlar.some((b) => b.miktar > 0n && b.konumId === hedef)),
     });
   }
-  return { lotlar, adetler: new Map(ham.map((h) => [h.id, h.adet])), partiler, rework: await reworkKatilimi(db, lotlar) };
+  return { lotlar, adetler: await sorgular.lotKalanAdetleri(db, ham.map((h) => h.id)), partiler, rework: await reworkKatilimi(db, lotlar) };
 }
 // D7c2b: seçimde -W varsa ana emre katılmış kollar ve lotların son adımları (elleBirlestir'de kök ve lot kilitlerinden sonra okunur).
 // -W'nin son adımı yalnız kendi sağlam sayımıdır: üstünden (-K, ana lot) devralınmaz; hatalı parça o adımı yeniden yapmadan ana lotla
@@ -725,7 +725,7 @@ async function devirLotu(db: Db, lotId: number): Promise<{ ham: BirlesecekLot; l
   const durum = (await emirDurumlari(db, [h.uretimEmriId])).get(h.uretimEmriId);
   const ham: BirlesecekLot = { ...h, yoldaki, stok, hazirlikta: false };
   return {
-    ham, adet: h.adet, partiler,
+    ham, adet: (await sorgular.lotKalanAdetleri(db, [h.id])).get(h.id) ?? null, partiler,
     lot: {
       lotNo: h.lotNo, durum: h.durum, birlesti: h.birlesti, kaliteKarari: h.kaliteKarari, yoldaki, rezerveli, stok,
       emirAcik: durum === undefined ? null : ACIK_DURUMLAR.includes(durum), urunMalzemeNo: emir?.malzemeNo ?? null,

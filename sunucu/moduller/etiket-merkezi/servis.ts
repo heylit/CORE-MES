@@ -14,7 +14,7 @@ import { bolumAdlari, gozler, raflar } from '../atolye/disari.ts';
 import { malzemeOzellikleri, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
-import { acilisEtiketleri, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
+import { acilisEtiketleri, emirLotAkisinda, etiketKaliteDegisimleri, etiketMalKabulleri, etiketRefakatVerilisleri, etiketTeslimleri, etiketUretimEtiketleri, teslimEtiketleri, uretimEtiketleri, istasyonKonumlari, konumAdlari, lotEtiketleri, malzemeEtiketleri, refakatPartisi, type MalzemeEtiketi } from '../stok/disari.ts';
 import { koliKalemleri } from '../sevkiyat/disari.ts';
 import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { yaziciAgiOku } from './ag.ts';
@@ -262,7 +262,7 @@ async function kaynaktanOku(db: Db, k: KayitSecimi, anahtar: string): Promise<Ma
     // Başlık parçanın emri ve işlemidir; deftere hatalı kaydın kimliği yazılır.
     for (const id of k.idler) {
       const h = await hataliKaydi(db, id);
-      if (h) sonuc.set(id, [{ id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: hataliParcaDegerleri(h, new Date()) }]);
+      if (h) sonuc.set(id, [{ id, baslik: `${h.uretimEmri.emirNo} OP ${h.isEmri.opNo}`, degerler: hataliParcaDegerleri(h, new Date(), await emirLotAkisinda(db, h.uretimEmri.id)) }]);
     }
     return sonuc;
   }

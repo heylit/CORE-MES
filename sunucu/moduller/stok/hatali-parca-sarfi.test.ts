@@ -150,7 +150,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     }
   }
   // Emir 10 adet; ilk adımın girdisi 1 HM/adet; istasyona emre 12 HM teslim edilir. statulu: statüsü olan op numaraları.
-  async function hazirla(g: { adim: number; statulu?: number[] }) {
+  async function hazirla(g: { adim: number; statulu?: number[]; stok?: string; teslim?: string }) {
     const mm = await kart('mamul');
     const hm = await kart('hammadde');
     const statu = new Map<number, number>();
@@ -162,13 +162,13 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     adimStatusuCozucusuKaydet(async (_db, x) => (x.malzemeNo === mm ? statu.get(x.opNo) ?? null : null));
     const a = await istasyon();
     const e = await emirAc(mm, hm, a.makine, g.adim);
-    await malKabul(hm, '20');
+    await malKabul(hm, g.stok ?? '20');
     const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: hm, miktar: '12', statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e, kartOnayi: true, kaynakKimligi: randomUUID(),
+      malzemeId: hm, miktar: g.teslim ?? '12', statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e, kartOnayi: true, kaynakKimligi: randomUUID(),
     });
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
-    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: '12' })).durum, 200);
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: g.teslim ?? '12' })).durum, 200);
     return { mm, hm, a, e, statu };
   }
   type Kurulum = Awaited<ReturnType<typeof hazirla>>;
@@ -256,6 +256,29 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.altEmirId;
   };
+
+  // 4694: emre ayrılı hammaddede hatalı parçanın payı kaydıyla kola geçer. Adıma girenden fazla sayım onu yiyemez: fark lotsuz eksiye düşer,
+  // lotta hatalı parçanın hammaddesi kalır. Fazlası geri alınınca eksi kapanır, lot değişmez.
+  test('4694 girenden fazla sayım, hatalı parçaya ayrılan hammaddeyi lottan düşmez; sayım düzeltilince lotsuz eksi kapanır', async () => {
+    const x = await hazirla({ adim: 2, statulu: [10], stok: '11', teslim: '11' });
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 11)', [x.hm, x.e]);
+    const kalan = async () => (await o().vt.sorgu<{ lotlu: boolean; m: string }>(
+      `SELECT parti_id IS NOT NULL AS lotlu, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL
+        GROUP BY 1 HAVING sum(miktar) <> 0 ORDER BY 1 DESC`, [x.hm])).map((r) => [r.lotlu ? 'lot' : 'lotsuz', r.m]);
+    await baslat(x.e);
+    const h = await hatali(x.e, 2);
+    assert.deepEqual((await ayrilan(x, [x.e, h.kol])).map((r) => [r.e, r.m]), [[x.e, '9.000'], [h.kol, '2.000']]);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 9 })).durum, 200);
+    assert.deepEqual(await kalan(), [['lot', '2.000']], 'ön koşul: girenin hepsi sayıldı ya da hatalıda');
+    const fazla = await terminal(x.e, { tur: 'saglam', adet: 3 });
+    assert.equal(fazla.durum, 200, String(fazla.mesaj));
+    assert.match(fazla.uyari ?? '', /istasyonda 3 eksik; eksiye düştü, stok düzeltecek\./);
+    assert.deepEqual(await kalan(), [['lot', '2.000'], ['lotsuz', '-3.000']]);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: -1 }, false)).durum, 200);
+    assert.deepEqual(await kalan(), [['lot', '2.000'], ['lotsuz', '-2.000']]);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: -2 }, false)).durum, 200);
+    assert.deepEqual(await kalan(), [['lot', '2.000']]);
+  });
 
   test('D2 ortadan açılan kol (OP20\'de hatalı, OP10 ve OP20 statülü): hatalı parçanın OP10 parçası bölmede kola geçer, kopya OP20 onu çevirir; hayali parça kalmaz', async () => {
     const x = await hazirla({ adim: 3, statulu: [10, 20] });

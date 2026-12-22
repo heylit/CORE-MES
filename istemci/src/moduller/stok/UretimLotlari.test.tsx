@@ -6,10 +6,11 @@ import type {
   UretimLotlariCevabi, UretimLotuBirlesmeCevabi, UretimLotuBirlestirCevabi, UretimLotuBolCevabi, UretimLotuBolmeCevabi, UretimLotuSatiri, UretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
 import { DEPOCU, OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 import { UretimLotlari } from './UretimLotlari.tsx';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const LOT: UretimLotuSatiri = {
   id: 7, lotNo: 'UL-2600123', kokLotNo: null, uretimEmriId: 120, emirNo: 'UE-000120', malzemeId: 901, malzemeAd: 'ORN-FLANS-001 Deneme flans',
@@ -84,6 +85,39 @@ describe('Üretim lotları: elle bölme (4620 D5b)', () => {
     expect(giden).toEqual([{ miktar: '3' }]);
     expect(screen.getByRole('button', { name: 'UL-2600123-B kartı' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'UL-2600123 kartı' })).toBeTruthy();
+  });
+  // 4694: bölmenin iki kartı teslim etiketiyle aynı yoldan çıkar.
+  const BAS = 'POST /etiket-merkezi/sablonlar/refakat-100x150/bas';
+  const BASAN: typeof DEPOCU = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'etiket-merkezi.bas'] };
+  const bol = async (kim: typeof DEPOCU, basim: () => Response = () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null })) => {
+    const baskilar: unknown[] = [];
+    goster({ akisAcik: true, lotlar: [LOT], sinirda: false }, kim, {
+      'GET /stok/uretim-lotlari/7/bolme': () => json(200, BOLME), 'POST /stok/uretim-lotlari/7/bol': () => json(200, BOLUNDU),
+      [BAS]: (g) => { baskilar.push(g); return basim(); },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'UL-2600123 lotunu böl' }));
+    fireEvent.change(await screen.findByLabelText('Ayrılacak miktar'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Böl' }));
+    await screen.findByText('UL-2600123-B doğdu (3); UL-2600123 yerinde 7 kaldı.');
+    return baskilar;
+  };
+  const yazicisiVar = () => cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat 100x150' });
+  it('bölününce yeni lotun ve kalan lotun kartı bu cihazın yazıcısına bir kez gider', async () => {
+    yazicisiVar();
+    const baskilar = await bol(BASAN);
+    expect(await screen.findByText('İki kart basıldı: Depo yazıcısı.')).toBeTruthy();
+    expect(baskilar).toEqual([{ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [9, 7] } }]);
+  });
+  it('yazıcı hata verirse, seçili değilse ya da basma izni yoksa kartlar Basılacaklar’da; lot yine bölünür', async () => {
+    yazicisiVar();
+    await bol(BASAN, () => json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Kâğıt yok.' }));
+    expect(await screen.findByText("Kartlar basılamadı; Basılacaklar'da bekliyor.")).toBeTruthy();
+    cleanup(); localStorage.clear();
+    expect(await bol(BASAN)).toEqual([]);
+    expect(await screen.findByText("İki kart Basılacaklar'da (bu cihazda yazıcı seçili değil).")).toBeTruthy();
+    cleanup(); yazicisiVar();
+    expect(await bol(DEPOCU)).toEqual([]);
+    expect(await screen.findByText("İki kart Basılacaklar'da (basma izni yok).")).toBeTruthy();
   });
   it('bölünemeyen lotta neden yazılır, Böl kapalı; depo işlemi olmayana Böl yok', async () => {
     goster({ akisAcik: true, lotlar: [LOT], sinirda: false }, DEPOCU, {

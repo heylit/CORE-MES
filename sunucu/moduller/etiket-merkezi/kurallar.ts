@@ -638,7 +638,9 @@ const anYazisi = (an: string): string => { const [gun = '', saat = ''] = tesisSa
 const HATALI_KARAR_KODU: Record<NonNullable<HataliKaydiOzeti['karar']> | 'bekliyor', string> = {
   bekliyor: 'BEKLIYOR', rework: 'REWORK', hurda: 'HURDA', red: 'RED', kabul: 'KABUL', sartli_kabul: 'SARTLI',
 };
-export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date): AlanDegerleri {
+// 4694: hatalı parça kendi lotuyla (-K, karardan sonra -W ya da -H) basılır. Lot akışındaki emirde lotu ayrılmamış kayıt bunu açıkça yazar;
+// lot akışına girmemiş emirde satır basılmaz.
+export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date, lotAkisinda = false): AlanDegerleri {
   const kol = h.hedefEmir.id === h.uretimEmri.id ? null : `kol ${h.hedefEmir.emirNo}`;
   return {
     qr: ozetKod(`${KOD_ONEKI['uretim-emri']}:${h.hedefEmir.id}`, {
@@ -648,6 +650,7 @@ export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date): AlanDege
     emirNo: birlestir([h.uretimEmri.emirNo, kol]),
     parca: birlestir([h.uretimEmri.parcaNo, h.uretimEmri.parcaAd]),
     islem: `OP ${h.isEmri.opNo} ${h.isEmri.ad}`,
+    lot: h.lot?.dogan ?? h.lot?.karantina ?? (lotAkisinda ? 'Lot ayrılmadı' : null),
     adetNeden: birlestir([`${h.adet} adet`, h.hurdaNedeni.ad]),
     ayiran: birlestir([h.kisi.ad && `Ayıran ${h.kisi.ad}`, anYazisi(h.zaman)]),
     karar: h.karar === null ? null : birlestir([

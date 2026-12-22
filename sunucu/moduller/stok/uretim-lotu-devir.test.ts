@@ -289,6 +289,17 @@ describe('stok: sahipsiz lotu emre bağlama (gerçek PostgreSQL)', () => {
     assert.deepEqual([soy.birlestigi?.lotNo, soy.satirlar.map((s) => s.tur)], [r.yeni.lotNo, ['devir']]);
   });
 
+  // 4694: 2'si bölünmüş lotta 4 kalır; bağlanan lotun kartı ve hedefin ayrımından düşen pay kalan adettir, doğum adedi (6) değil.
+  test('4694 bölünmüş lot bağlanınca kalan adediyle doğar, hedefin hammadde ayrımından kalan kadar düşer', async () => {
+    const x = await kurulum();
+    const b = await istek<Hata>('depo', 'POST', `/stok/uretim-lotlari/${String(x.ul.id)}/bol`, { miktar: '2', malzemeId: x.hm });
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const c = await bagla(x.ul.id, x.b);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await o().vt.tek<{ a: number }>('SELECT adet AS a FROM stok_refakat_partisi WHERE id = $1', [c.govde.yeni.id]))!.a, 4);
+    assert.deepEqual(await rezerve(x.b), [{ m: x.hm, s: null, r: '6.000' }, { m: x.hm, s: x.statu.get(20)!, r: '4.000' }]);
+  });
+
   test('T2 bitmiş emrin lotu ve OP10\'da kalan lot (iki adımlı): 200; sonOp 10, hedef taslak/planlı açık', async () => {
     const x = await kurulum({ durum: 'bitti', sonOp: 10 });
     const c = await bagla(x.ul.id, x.b);

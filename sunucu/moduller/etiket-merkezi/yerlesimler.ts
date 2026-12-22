@@ -41,7 +41,7 @@ const OZETLER: Readonly<Record<string, Ozet>> = {
   },
   'hatali-parca-100x50': {
     ad: 'HATALI PARÇA', simge: 'siyah:hatali', ana: 'durum', yerlesimler: ['tam', 'buyuk', 'baslik', 'yalniz'],
-    satirlar: [['EMİR', 'emirNo'], ['PARÇA', 'parca'], ['İŞLEM', 'islem'], ['ADET · NEDEN', 'adetNeden']],
+    satirlar: [['EMİR', 'emirNo'], ['PARÇA', 'parca'], ['İŞLEM', 'islem'], ['LOT', 'lot'], ['ADET · NEDEN', 'adetNeden']],
   },
   'sevk-koli-100x75': {
     ad: 'SEVK KOLİSİ', simge: 'siyah:koli', ana: 'musteri', yerlesimler: ['tam', 'buyuk', 'baslik'],

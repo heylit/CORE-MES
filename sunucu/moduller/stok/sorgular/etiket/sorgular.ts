@@ -44,10 +44,16 @@ export interface EtiketRefakatVerilisi {
 
 // Depodan emre lot verilişi (2223-2 a): depo lotu emre ayırınca refakat partisi doğar ve kartı basılır. Lotsuz açılan kart lota
 // bağlanınca basılabilir olur; olay zamanı bağlanma anıdır. Üretim lotu (4620) lotsuz kaynakla da doğduğu an basılır. İptal ve başka karta birleşen kart sayılmaz.
+// 4694: lottan parça ayrılınca (bölme, -K) ya da ayrılan -K geri dönünce (kabul, iptal) kâğıttaki adet eskir; olay zamanı o ana kayar, kart yeniden basılacaklara düşer.
 export const etiketRefakatVerilisleri = (db: Db, baslangic: string): Promise<EtiketRefakatVerilisi[]> => db.sorgu(
   `SELECT r.id AS "refakatPartisiId", r.uretim_emri_id AS "uretimEmriId", r.sira, p.lot_no AS "lotNo", r.lot_no AS "uretimLotNo", r.malzeme_id AS "malzemeId",
-          ${zamanMetni('coalesce(r.lota_baglanma_zamani, r.kayit_zamani)')} AS verilis
+          ${zamanMetni('o.zaman')} AS verilis
      FROM stok_refakat_partisi r LEFT JOIN stok_parti p ON p.id = r.parti_id
+     CROSS JOIN LATERAL (
+       SELECT greatest(coalesce(r.lota_baglanma_zamani, r.kayit_zamani), max(s.zaman),
+                max(CASE WHEN c.kalite_karari IN ('kabul', 'sartli_kabul') THEN c.kalite_karari_zamani END), max(c.iptal_zamani) FILTER (WHERE s.tur = 'karantina')) AS zaman
+         FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
+        WHERE s.ust_refakat_partisi_id = r.id AND s.tur IN ('bolme', 'karantina')) o
     WHERE r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL AND (p.id IS NOT NULL OR r.lot_no IS NOT NULL)
-      AND coalesce(r.lota_baglanma_zamani, r.kayit_zamani) >= $1::timestamptz
-    ORDER BY coalesce(r.lota_baglanma_zamani, r.kayit_zamani) DESC, r.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
+      AND o.zaman >= $1::timestamptz
+    ORDER BY o.zaman DESC, r.id DESC LIMIT ${String(EN_COK)}`, [baslangic]);
