@@ -6,7 +6,7 @@ import { Kabuk } from '../../../ortak/arayuz/Kabuk.tsx';
 import { IKINCI_MENU_TANIMLARI } from '../../../ortak/rota/ikinci-menu.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { ornekKayit } from './ornek-veri.ts';
-import { KAPISIZ, OKUYAN, YAZAN, YONETICI, sunucuKur, yeniEkranAc } from './test-ortak.tsx';
+import { KAPISIZ, OKUYAN, YAZAN, YONETICI, bolumAc, sunucuKur, yeniEkranAc } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -125,12 +125,13 @@ describe('4520 şablonsuz katalog', () => {
     expect(screen.queryByRole('button', { name: 'Şablonlar' })).toBeNull();
   });
 
-  test('özet adımında "Şablon olarak kaydet" yok', async () => {
+  test('özet bölümünde "Şablon olarak kaydet" yok', async () => {
     const { onay: _onay, ...kayit } = ornekKayit('yarim', '', '');
     localStorage.setItem('tmi-malzemeler-yarim-taslak', JSON.stringify({ d: { ...kayit, id: undefined }, adim: 2 }));
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet ve kayıt/ }));
+    await screen.findByRole('group', { name: 'Kart bölümleri' });
+    bolumAc(/Özet ve kayıt/);
     expect(await screen.findByRole('heading', { name: /Özet ve kayıt/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Şablon olarak kaydet' })).toBeNull();
     localStorage.clear();

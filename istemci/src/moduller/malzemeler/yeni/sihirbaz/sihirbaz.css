@@ -221,7 +221,7 @@
 .tc-my-esler:empty { display: none; }
 .tc-my-kalite-ozel { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
 .tc-my-kalite-ozel > .tc-my-kalite-std { grid-area: auto; }
-@container (width >= 44rem) {
+@container (width >= 50rem) {
   .tc-my-kalite { grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) minmax(0, 12rem) minmax(0, 14rem); grid-template-areas: "ad es std deger"; min-block-size: var(--dokunma); }
   .tc-my-kalite > :is(.tc-my-esler, .tc-my-kalite-std, .tc-my-kalite-deger) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tc-my-esler:empty { display: block; }

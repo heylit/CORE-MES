@@ -25,6 +25,8 @@ export interface EkranSecimi {
 }
 
 export interface Sihirbaz extends EkranOzellikleri {
+  // 4715: tek sayfada benzer kart uyarısı ve uyum notları kart özetindedir; özet bölümü yinelemez.
+  tekSayfa: boolean;
   taslak: SihirbazTaslagi;
   adim: number;
   b: KuralBaglami;

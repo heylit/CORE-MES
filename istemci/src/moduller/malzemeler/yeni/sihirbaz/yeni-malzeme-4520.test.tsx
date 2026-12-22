@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { LogoGecisCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { YAZAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
+import { bolumAc, YAZAN, json, sunucuKur, yeniEkranAc, type Yanit } from '../test-ortak.tsx';
 
 // 4520 a: yeni malzeme ilk adımında tek kutu katalogda ve Logo'da birlikte arar; sonuç iki grupta: "Katalogda" ve "Logo'da".
 // Logo kapalıysa nedeni yazar; Logo gecikirken katalog sonucu önce gelir; Logo hatası akışı durdurmaz.
@@ -128,7 +128,7 @@ describe('4520 a: form adımı iki sütun', () => {
     sunucuKur(YAZAN, logoYollari());
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
     await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Form, ölçü, tolerans/ }));
+    bolumAc(/Form, ölçü, tolerans/);
     const sag = await screen.findByRole('complementary', { name: 'Kesit ve ağırlık' });
     expect(sag.querySelector('.tc-my-canli')).not.toBeNull();
     expect(within(sag).queryByLabelText('Tolerans')).toBeNull();
@@ -142,7 +142,7 @@ describe('4520 a: kondisyon açılır bölümleri', () => {
     sunucuKur(YAZAN, logoYollari());
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
     await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    bolumAc(/Kondisyon, üretim, yüzey/);
     const bolumler = await Promise.all(['Kondisyon', 'Üretim ve iç yapı', 'Yüzey ve kaplama'].map((ad) => screen.findByRole('region', { name: ad })));
     const durumlar = bolumler.map((b) => {
       const d = b.querySelector('details')!;
@@ -167,7 +167,7 @@ describe('4520 a: özet föy ve çizim', () => {
     sunucuKur(YAZAN, logoYollari());
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
     await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet ve kayıt/ }));
+    bolumAc(/Özet ve kayıt/);
     const cizim = await screen.findByRole('complementary', { name: 'Kesit çizimi' });
     expect(cizim.querySelector('.tc-om-blok')).not.toBeNull();
     const izgara = cizim.parentElement!;

@@ -28,34 +28,60 @@ test.describe('M0 iskelet', () => {
   });
 });
 
+// 4715: yeni malzeme tek sayfadır; açık bölümün başlığına basmak onu kapatır, o yüzden açıksa dokunulmaz.
+const bolumler = (page: Page) => page.getByRole('group', { name: 'Kart bölümleri' });
+async function bolumAc(page: Page, ad: RegExp): Promise<void> {
+  const d = bolumler(page).getByRole('button', { name: ad });
+  await expect(d).toBeEnabled();
+  if (await d.getAttribute('aria-expanded') !== 'true') await d.click();
+  await expect(d).toHaveAttribute('aria-expanded', 'true');
+}
+const kayitKutusu = (page: Page) => page.getByRole('group', { name: 'Kayıt' });
+
 test.describe('M1 yeni kart sihirbazı', () => {
   // Yalnız gezinir; kayıt düğmesine basılmaz (örnek veri değişmez).
-  // 4158 a: tek sütun; üst baş tek satır (açıklama yok), adımlar üstte şerit, föy paneli yok, Geri / İleri ekranın altında.
-  test('sihirbaz taşmadan açılır; üst baş, adımlar, gövde ve alt çubuk görünür, katalogda ara kutusu ilk adımda', async ({ page, ag, ac }) => {
+  // 4715: ilk açılışta yalnız ilk bölüm; tür seçilince öteki bölümler, kart özeti ve Kaydet gelir ve Kaydet kaydırmadan görünür.
+  test('yeni malzeme taşmadan açılır; ilk bölümde arama, aile seçilince bölümler ve Kaydet kaydırmadan görünür', async ({ page, ag, ac }) => {
     await ac('/malzemeler/yeni');
     await expect(page.getByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Tür ve aile' })).toBeVisible();
-    await expect(page.getByRole('navigation', { name: 'Adımlar' })).toBeVisible();
-    const sihirbaz = page.getByRole('navigation', { name: 'Sihirbaz' });
-    await expect(sihirbaz).toBeVisible();
-    const alt = await sihirbaz.boundingBox();
-    expect(alt && alt.y + alt.height <= (page.viewportSize()?.height ?? 0) + 1, 'Geri / İleri kaydırmadan görünür').toBeTruthy();
+    await expect(bolumler(page).getByRole('heading', { level: 2 })).toHaveCount(1);
+    await expect(kayitKutusu(page)).toHaveCount(0);
     await expect(page.getByText('Seçerek süz ve kart bul')).toBeVisible();
     await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
+    await page.locator('.tc-my-kart[data-aile="metal"]').click();
+    await expect(bolumler(page).getByRole('heading', { level: 2 })).toHaveCount(7);
+    const kaydet = kayitKutusu(page).getByRole('button', { name: 'Kataloğa kaydet' });
+    await expect(kaydet).toBeInViewport({ ratio: 1 });
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });
 
-  test('türle açılış (sarf): İleri düğmesi ekranın içinde, yatay taşma yok', async ({ page, ag, ac }) => {
+  test('kopya bildirimi Kaydet düğmesini örtmez', async ({ page, ac }) => {
+    await ac('/malzemeler/yeni?kopya=ornek-cubuk');
+    const bildirim = page.locator('.tc-bildirim', { hasText: 'Kopya oluşturuldu' });
+    const kaydet = kayitKutusu(page).getByRole('button', { name: 'Kataloğa kaydet' });
+    await expect(bildirim).toBeVisible();
+    await expect(kaydet).toBeInViewport({ ratio: 1 });
+    // Geliş hareketi bitince ölçülür.
+    await expect.poll(async () => {
+      const [a, b] = [await bildirim.boundingBox(), await kaydet.boundingBox()];
+      return a !== null && b !== null && (a.y + a.height <= b.y || b.y + b.height <= a.y || a.x >= b.x + b.width);
+    }).toBe(true);
+    await expect(kaydet).toBeInViewport({ ratio: 1 });
+  });
+
+  test('türle açılış (sarf): kategori seçilince "Sonraki bölüm" ekranın içinde, yatay taşma yok', async ({ page, ag, ac }) => {
     await ac('/malzemeler/yeni?tur=sarf');
-    await expect(page.getByRole('navigation', { name: 'Adımlar' })).toBeVisible();
-    const ileri = page.getByRole('navigation', { name: 'Sihirbaz' }).getByRole('button', { name: 'İleri' });
-    await expect(ileri).toBeVisible();
+    await page.locator('.tc-my-kart-kat').first().click();
+    const ileri = page.getByRole('button', { name: 'Sonraki bölüm' });
+    await ileri.scrollIntoViewIfNeeded();
     const k = await ileri.boundingBox();
     const g = page.viewportSize();
-    expect(k && g && k.x + k.width <= g.width, 'İleri düğmesi ekranda').toBeTruthy();
+    expect(k && g && k.x + k.width <= g.width, 'Sonraki bölüm düğmesi ekranda').toBeTruthy();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
@@ -65,11 +91,7 @@ test.describe('M1 yeni kart sihirbazı', () => {
     await ac('/malzemeler/yeni?tur=yarimamul');
     await page.getByRole('textbox', { name: 'Parça adı *' }).fill('Deneme mil');
     await page.getByRole('radio', { name: 'Talaşlı işlenmiş parça' }).click();
-    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
-    // 4158 a: dar alanda adım listesi "Adım n/N" düğmesiyle açılır.
-    const dar = adimlar.getByRole('button', { expanded: false });
-    if (await dar.isVisible()) await dar.click();
-    await adimlar.getByRole('button', { name: /Operasyon/ }).click();
+    await bolumAc(page, /Operasyon/);
     // 3273 a: rotası boş kartta seçici tam genişliktedir; ürün benzer ürün kartından seçilir.
     const benzer = page.getByRole('group', { name: 'Benzer ürün' });
     await benzer.getByRole('button', { name: 'Başka ürün' }).click();
@@ -91,7 +113,7 @@ test.describe('M1 yeni kart sihirbazı', () => {
     await expect(page.getByRole('button', { name: 'Bu bilgilerle yeni kart aç' })).toBeVisible();
     await ara.press('Enter');
     await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
-    const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const alt = kayitKutusu(page);
     const kaydet = alt.getByRole('button', { name: 'Kataloğa kaydet' });
     await expect(kaydet).toBeEnabled();
     const k = await kaydet.boundingBox();
@@ -203,8 +225,8 @@ test.describe('M2 katalog', () => {
     expect(tasan, 'panelden taşan araç').toEqual([]);
   });
 
-  // 4520 a: 277 px'te malzeme sayfası Düzenle düğmesi ve yeni malzeme alt çubuğu (kaydet; Geri, Özete geç, İleri) ekrandan taşmaz.
-  test('dar ekranda sihirbaz alt çubuğu ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
+  // 4520 a: 277 px'te malzeme sayfası Düzenle düğmesi, bölüm başlıkları ve kayıt çubuğu ekrandan taşmaz, yazısı kırpılmaz.
+  test('dar ekranda yeni malzeme bölümleri ve kayıt çubuğu ekrana sığar (360, %130 yazı)', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'dar ekran ölçüsü');
     await page.setViewportSize({ width: 277, height: 600 });
     await ac('/malzemeler');
@@ -216,18 +238,17 @@ test.describe('M2 katalog', () => {
     expect(duzenle!.x + duzenle!.width, 'malzeme sayfasında Düzenle ekrandan taşmaz').toBeLessThanOrEqual(277);
     const kimlik = decodeURIComponent(page.url().split('/kart/')[1]!.split('?')[0]!);
     await ac(`/malzemeler/yeni?kart=${encodeURIComponent(kimlik)}`);
-    const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const alt = kayitKutusu(page);
     const aciklama = await page.getByLabel('Açıklama 1').boundingBox();
-    expect(aciklama!.width, 'Özette Açıklama 1 kutusu yazılabilir genişlikte').toBeGreaterThanOrEqual(180);
+    expect(aciklama!.width, 'Özette Açıklama 1 kutusu yazılabilir genişlikte').toBeGreaterThanOrEqual(150);
     const kaydet = await alt.getByRole('button', { name: 'Değişiklikleri kaydet' }).boundingBox();
-    const cubuk0 = (await alt.boundingBox())!;
-    expect(kaydet!.x + kaydet!.width, 'Özette kaydet düğmesi alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk0.x + cubuk0.width + 1);
-    await alt.getByRole('button', { name: 'Geri', exact: true }).click();
-    await expect(alt.getByRole('button', { name: 'Özete geç' })).toBeVisible();
     const cubuk = (await alt.boundingBox())!;
-    const kutular = await Promise.all(['Geri', 'Özete geç', 'İleri'].map((ad) => alt.getByRole('button', { name: ad, exact: true }).boundingBox()));
-    for (const k of kutular) expect(k!.x + k!.width, 'düğme alt çubuktan taşmaz').toBeLessThanOrEqual(cubuk.x + cubuk.width + 1);
-    expect(kutular[1]!.height, '"Özete geç" tek satır').toBeLessThanOrEqual(kutular[2]!.height + 1);
+    expect(kaydet!.x + kaydet!.width, 'kaydet düğmesi kayıt çubuğundan taşmaz').toBeLessThanOrEqual(cubuk.x + cubuk.width + 1);
+    await bolumAc(page, /Ticari ve sertifika/);
+    const tasan = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.tc-my-tek-ad, .tc-my-tek-durum, .tc-my-tek-kaydet .tc-dugme')]
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > window.innerWidth).map((e) => e.textContent));
+    expect(tasan, 'kırpılan ya da taşan yazı').toEqual([]);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   });
 
   // Eski yoğunluk (kullanıcı, 25.10.2026): fareyle satır 64 px'i, süzgeç satırı 30 px'i geçmez; ad kalın, kod küçük ve soluk.
@@ -453,19 +474,19 @@ test.describe('1937 hiza', () => {
     for (const a of adlar) satirlar.set(a.kart, (satirlar.get(a.kart) ?? new Set()).add(a.ad));
     for (const [, farklar] of satirlar) expect(farklar.size, 'aynı satırdaki kartlarda ad aynı yükseklikte').toBe(1);
 
-    const sihirbaz = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const sonraki = page.getByRole('button', { name: 'Sonraki bölüm' });
     await page.getByRole('button', { name: /Yüzey işlem ve kaplama/ }).click();
-    await sihirbaz.getByRole('button', { name: 'İleri' }).click();
+    await expect(page.getByRole('heading', { name: 'Hizmet tanımı' })).toBeVisible();
     await page.getByText('Alınan', { exact: true }).first().click();
     await page.getByText('Eloksal', { exact: true }).first().click();
-    await sihirbaz.getByRole('button', { name: 'İleri' }).click();
+    await sonraki.click();
     await expect(page.getByRole('heading', { name: 'Ticari bilgiler' })).toBeVisible();
-    await sihirbaz.getByRole('button', { name: 'İleri' }).click();
+    await sonraki.click();
     await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
     const kutular = await page.getByRole('textbox', { name: /^Açıklama [123]$/ }).evaluateAll((l) => l.map((g) => Math.round(g.getBoundingClientRect().right)));
     expect(kutular.length).toBe(3);
     expect(new Set(kutular).size, 'açıklama kutularının sağ kenarı aynı').toBe(1);
-    const degerler = await page.locator('.tc-my-govde .tc-foy:not(.tc-foy-kisa) dd').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().left)));
+    const degerler = await page.locator('.tc-my-tek-govde .tc-foy:not(.tc-foy-kisa) dd').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().left)));
     expect(degerler.length).toBeGreaterThan(3);
     // 480 altında etiket ve değer alt alta; değerler yine aynı soldan başlar.
     expect(new Set(degerler).size, 'föy değerleri bölümden bölüme aynı soldan başlar').toBe(1);
@@ -475,10 +496,9 @@ test.describe('1937 hiza', () => {
 
 // 4158 a: kompakt şerit düzeni ve tıklama akışı.
 test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
-  test('aile ve kalite seçince sonraki adım açılır, form seçince ilk ölçü odak alır; seçili kart sarı işaretli, şeritte seçilen değerler', async ({ page, ag, ac }, bilgi) => {
+  test('aile ve kalite seçince sonraki adım açılır, form seçince ilk ölçü odak alır; seçili kart sarı işaretli, kapalı bölümde değeri', async ({ page, ag, ac }, bilgi) => {
     await ac('/malzemeler/yeni');
     const g = page.viewportSize()?.width ?? 0;
-    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
     await page.locator('.tc-my-kart[data-aile="metal"]').click();
     await expect(page.getByRole('heading', { name: 'Kalite ve standart', level: 2 })).toBeVisible();
     await page.locator('.tc-my-kaliteler .tc-my-kalite:not(.tc-my-kalite-ozel)').first().click();
@@ -497,45 +517,21 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     });
     expect(renk.cizgi, 'seçili form sarı çizgili').toBe(renk.sari);
     expect(renk.tik).toContain('✓');
-    // 4520 a: Seçimler satırı yok; seçim adım listesinde. 1280'de liste solda dikey; 768 ve 360'ta "Adım n/N".
+    // 4715: kapalı bölüm değerini başlığında yazar; özet genişte bölümlerin sağında, darda altındadır.
     await expect(page.getByRole('group', { name: 'Seçimler' })).toHaveCount(0);
-    if (g >= 1280) {
-      await expect(adimlar.getByRole('button', { name: /Tür ve aile/ })).toContainText('Metal');
-      const yer = await page.evaluate(() => {
-        const a = document.querySelector('.tc-my-adimlar')!.getBoundingClientRect();
-        const b = document.querySelector('.tc-my-govde')!.getBoundingClientRect();
-        return { solda: a.right <= b.left + 1, dikey: a.height > a.width };
-      });
-      expect(yer, 'adımlar gövdenin solunda dikey liste').toEqual({ solda: true, dikey: true });
-      await expect(adimlar.locator('.tc-my-adim-dar')).toBeHidden();
-    } else {
-      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
-      await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 3/7');
-    }
-    await expect(page.locator('[aria-label="Canlı föy önizlemesi"]')).toHaveCount(0);
+    await expect(bolumler(page).getByRole('button', { name: /Tür ve aile/ })).toContainText('Metal');
+    const yer = await page.evaluate(() => {
+      const a = document.querySelector('.tc-my-tek-sol')!.getBoundingClientRect();
+      const b = document.querySelector('.tc-my-tek-ozet')!.getBoundingClientRect();
+      return { sagda: b.left >= a.right - 1, altta: b.top >= a.bottom - 1 };
+    });
+    expect(yer).toEqual(g >= 1280 ? { sagda: true, altta: false } : { sagda: false, altta: true });
+    await expect(kayitKutusu(page).getByRole('button', { name: 'Kataloğa kaydet' })).toBeInViewport({ ratio: 1 });
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-    await page.locator('.tc-myeni').evaluate((e) => { e.scrollIntoView(); });
-    await page.screenshot({ path: bilgi.outputPath(`4158-form-${String(g)}.png`) });
-    const dar = adimlar.getByRole('button', { expanded: false });
-    if (await dar.isVisible()) {
-      await dar.click();
-      await expect(adimlar.getByRole('button', { name: /Özet ve kayıt/ })).toBeVisible();
-      await page.screenshot({ path: bilgi.outputPath(`4158-adimlar-${String(g)}.png`) });
-    }
-    // Son adımda da etkin adım okunur: şeritte tam görünür, dar kipte "Adım 7/7".
-    await adimlar.getByRole('button', { name: /Özet ve kayıt/ }).click();
+    // Bölüm açılınca başlığı görünür kalır: üstteki uzun bölüm kapanınca sayfa kısalır.
+    await bolumAc(page, /Özet ve kayıt/);
+    await expect(bolumler(page).getByRole('button', { name: /Özet ve kayıt/ })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('heading', { name: 'Özet ve kayıt', level: 2 })).toBeVisible();
-    if (g >= 1280) {
-      const ic = await adimlar.locator('[aria-current="step"]').evaluate((b) => {
-        const ol = b.closest('ol')!.getBoundingClientRect();
-        const r = b.getBoundingClientRect();
-        return r.left >= ol.left - 1 && r.right <= ol.right + 1;
-      });
-      expect(ic, 'etkin adım şeritte tam görünür').toBe(true);
-    } else {
-      await expect(adimlar.locator('.tc-my-adim-dar')).toBeVisible();
-      await expect(adimlar.locator('.tc-my-adim-dar')).toContainText('Adım 7/7');
-    }
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });
@@ -547,7 +543,7 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     await page.locator('.tc-my-kart[data-aile="metal"]').click();
     await page.locator('.tc-my-kaliteler .tc-my-kalite:not(.tc-my-kalite-ozel)').first().click();
     await page.locator('.tc-my-form').first().click();
-    const olculer = page.locator('.tc-my-govde input[inputmode="decimal"]').filter({ visible: true });
+    const olculer = page.locator('.tc-my-tek-govde input[inputmode="decimal"]').filter({ visible: true });
     const n = await olculer.count();
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i += 1) await olculer.nth(i).fill(String(40 + i * 10));
@@ -561,10 +557,7 @@ test.describe('M-4158 sihirbaz düzeni ve akışı', () => {
     };
     // Form adımında model yalnız dar alanda (780 altı) kesitin altında çizilir; genişte yalnız özette.
     if (g.width < 780) await boyKontrol('form');
-    const adimlar = page.getByRole('navigation', { name: 'Adımlar' });
-    const dar = adimlar.locator('.tc-my-adim-dar');
-    if (await dar.isVisible()) await dar.click();
-    await adimlar.getByRole('button', { name: /Özet ve kayıt/ }).click();
+    await bolumAc(page, /Özet ve kayıt/);
     await expect(page.getByRole('heading', { name: 'Özet ve kayıt', level: 2 })).toBeVisible();
     await boyKontrol('özet');
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);

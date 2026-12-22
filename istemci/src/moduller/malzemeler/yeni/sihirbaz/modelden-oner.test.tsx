@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { YAZAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { bolumAc, YAZAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -65,7 +65,7 @@ describe('3243 a: hammadde kartında 3B modelden öneri', () => {
     expect(await within(serit).findByRole('status')).toHaveProperty('textContent', expect.stringContaining('MM-ORN-00001 Rev B, pay 2,5 mm') as string);
     expect(screen.getAllByDisplayValue('55').length).toBeGreaterThan(0);
     // Kaynak, kartın ek özelliklerinde bir satırdır.
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Teknik özellikler/ }));
+    bolumAc(/Teknik özellikler/);
     expect(await screen.findByDisplayValue('MM-ORN-00001 Rev B, pay 2,5 mm')).toBeTruthy();
     expect(screen.getByDisplayValue('Kaynak model')).toBeTruthy();
   });
