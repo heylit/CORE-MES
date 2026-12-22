@@ -248,3 +248,8 @@ button.tc-pyq-psb-kart:focus-visible { outline: var(--cizgi) solid var(--ink); o
 .tc-pyq-psb-tasi { min-height: var(--dokunma); width: auto; max-width: min(100%, calc(var(--dokunma) * 2.5)); padding: 0 var(--b-2); border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); }
 /* Geniş ekranda farelinin kanban kartı sürüklenir; Taşı menüsü yalnız dokunmatik ve dar ekranda kartı büyütür (tabloda hep var). */
 @media (pointer: fine) and (min-width: 768px) { .tc-pyq-psb-tasi-yer { display: none; } }
+/* 4662 D4: bitiş ve gecikme rozeti yan yana, dar sütunda alt alta. */
+.tc-pyq-psb-bitis { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+/* İstasyon grup başlığı: ad ile tezgâh sayısı arasında boşluk (is-gorunumu.css bu bakışta yüklenmeyebilir). */
+.tc-pyq-psb-tablo .tc-pyq-ig-grup-bas { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); }
+.tc-pyq-psb-tablo .tc-pyq-ig-grup-bas small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }

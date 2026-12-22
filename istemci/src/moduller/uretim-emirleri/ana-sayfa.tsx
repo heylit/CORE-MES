@@ -12,9 +12,9 @@ const DURUS_SINIRI = 6;
 
 function GunlukUretim() {
   const s = useQuery({ queryKey: ['uretim-emirleri', 'panel', 'gunluk-uretim'], queryFn: () => api.get<GunlukUretimCevabi>('/uretim-emirleri/gunluk-uretim') });
-  const noktalar = s.data?.gunler.map((g) => ({ etiket: gunAdi(g.gun), birinci: g.saglam, ikinci: g.hurda }));
+  const noktalar = s.data?.gunler.map((g) => ({ etiket: gunAdi(g.gun), birinci: g.biten, ikinci: g.hurda }));
   return (
-    <IkiSeriKarti baslik="Günlük sağlam ve hurda adet" simge="gauge" seriAdlari={['Sağlam', 'Hurda']} birim="adet" noktalar={noktalar}
+    <IkiSeriKarti baslik="Günlük biten sağlam parça ve hurda" simge="gauge" seriAdlari={['Biten sağlam', 'Hurda']} birim="adet" noktalar={noktalar}
       altMetin="Son 30 gün" bosMetin="Bu dönemde üretim kaydı yok" hata={s.isError} />
   );
 }

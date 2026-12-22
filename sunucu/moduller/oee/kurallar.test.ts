@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  aralikBirlestir, aralikFarki, aralikKesisimi, donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler,
+  aralikBirlestir, aralikFarki, aralikKesisimi, donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler,
   penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla, vardiyaIleAyir,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
@@ -41,16 +41,30 @@ describe('oee kuralları', () => {
     assert.equal(bos.performans, null);
   });
 
-  test('OE-10: standart süre çalışmadan büyükse ya da çalışma yokken sayım varsa veri eksik: performans, OEE ve TEEP hesaplanmaz', () => {
-    // Kayıttaki E3 (bugüne kadar performans 56,76 çıkıyordu) ve E4 (çalışma 0 iken OEE %1,3).
-    const e3 = olcuHesapla(ham({ planliDk: 21210, takvimDk: 49337.6, calismaDk: 7.4, standartDk: 420, saglam: 90, hurda: 0 }));
-    assert.deepEqual([e3.veriEksik, e3.kullanilabilirlik, e3.performans, e3.oee, e3.teep, e3.kalite], [true, 0.0003, null, null, null, 1]);
+  test('OE-10: çalışma kaydı yokken sayım varsa veri eksik: performans, OEE ve TEEP hesaplanmaz; üretimsiz makine eksik değildir', () => {
     const e4 = olcuHesapla(ham({ planliDk: 2250, calismaDk: 0, standartDk: 30, saglam: 20, hurda: 0 }));
-    assert.deepEqual([e4.veriEksik, e4.kullanilabilirlik, e4.performans, e4.oee], [true, 0, null, null]);
-    // Karşı örnekler: çalışma standarda eşit ya da büyükse hesaplanır; üretimsiz makine eksik değildir (OEE gerçek sıfır).
-    assert.deepEqual([olcuHesapla(ham({ calismaDk: 360 })).veriEksik, olcuHesapla(ham({ calismaDk: 360 })).performans], [false, 1.0204]);
+    assert.deepEqual([e4.veriEksik, e4.kullanilabilirlik, e4.performans, e4.oee, e4.teep], [true, 0, null, null, null]);
+    assert.equal(olcuHesapla(ham({ calismaDk: 360 })).veriEksik, false);
     const bos = olcuHesapla(ham({ calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0 }));
     assert.deepEqual([bos.veriEksik, bos.oee], [false, 0]);
+  });
+
+  test('OE-10b (4675): hızı %100\'ü aşan makine toplamda kalır, uyarı alır ve hızı %100 sayılır; sınırda sıçrama olmaz', () => {
+    // 100 parça, hepsi sağlam, çalışma 400 dk: standart 396 hız %99, 404 hız %101.
+    const m = (standartDk: number) => ham({ planliDk: 500, takvimDk: 1000, calismaDk: 400, standartDk, saglam: 100, hurda: 0, red: 0 });
+    const tesis = (standartDk: number) => olcuHesapla(topla(ortalamayaGirenler([ham({ planliDk: 500, calismaDk: 400, standartDk: 200 }), m(standartDk)])));
+    assert.deepEqual([396, 400, 404, 800].map((d) => tesis(d).oee), [0.596, 0.6, 0.6, 0.6]);
+    assert.equal(tesis(404).planliDk, 1000, 'makinenin planlı süresi toplamda kalır');
+    const [doksanDokuz, yuz, yuzBir] = [makineOlcusu(m(396)), makineOlcusu(m(400)), makineOlcusu(m(404))];
+    assert.deepEqual([doksanDokuz, yuz, yuzBir].map((o) => o.standartAsildi), [false, false, true]);
+    // Makine satırı: performans ve standart süre kayıttaki gibi, OEE ve TEEP toplama giren değer (400 / 500 ve 400 / 1000).
+    assert.deepEqual([yuzBir.veriEksik, yuzBir.performans, yuzBir.standartDk, yuzBir.oee, yuzBir.teep], [false, 1.01, 404, 0.8, 0.4]);
+    assert.equal(doksanDokuz.oee, 0.792);
+    // Kalite kaybı hıza sayılmaz: 90 sağlam 10 hurda, çalışma 400 -> tam hız 360 dk.
+    const hurdali = makineOlcusu(ham({ planliDk: 500, calismaDk: 400, standartDk: 380, saglam: 90, hurda: 10, red: 0 }));
+    assert.deepEqual([hurdali.standartAsildi, hurdali.oee], [true, 0.72]);
+    // Verisi eksik makine bu uyarıyı almaz.
+    assert.equal(makineOlcusu(ham({ calismaDk: 0 })).standartAsildi, false);
   });
 
   test('OE-10: çalışma planlı süreden uzunsa planlı süre eksiktir: kullanılabilirlik %100\'ü aşmaz, veri eksik; eşitse %100', () => {
@@ -64,7 +78,7 @@ describe('oee kuralları', () => {
 
   test('OE-10: verisi eksik makine üst düzey toplama girmez; hepsi eksikse üst düzey bilinmez', () => {
     const iyi = ham({ planliDk: 450, calismaDk: 420, standartDk: 360 });
-    const eksik = ham({ planliDk: 450, calismaDk: 7.4, standartDk: 420 });
+    const eksik = ham({ planliDk: 450, calismaDk: 0, standartDk: 420 });
     const t = olcuHesapla(topla(ortalamayaGirenler([iyi, eksik])));
     assert.deepEqual([t.veriEksik, t.oee, t.planliDk], [false, 0.8, 450]);
     assert.equal(olcuHesapla(topla(ortalamayaGirenler([eksik]))).oee, null);

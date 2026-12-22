@@ -2225,7 +2225,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist) })]);
     assert.equal((await asama()).planda, a0.planda + 1);
     const gBugun = await bugun();
-    const once = (await gunluk()).find((g) => g.gun === gBugun) ?? { saglam: 0, hurda: 0 };
+    const once = (await gunluk()).find((g) => g.gun === gBugun) ?? { biten: 0, hurda: 0 };
 
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
     let a = await asama();
@@ -2244,7 +2244,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await asama()).buHaftaBiten, a0.buHaftaBiten + 1);
 
     const sonra = (await gunluk()).find((g) => g.gun === gBugun);
-    assert.equal(sonra?.saglam, once.saglam + 4);
+    assert.equal(sonra?.biten, once.biten + 4);
     // Pencerenin dışında kalan eski sayım ve duruş: 10 gün önce, 30 dakikalık duruş.
     const hurdaNedeni = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('PN-H1', 'Panel hurdası', 961) RETURNING id"))!.id;
     await o().sahip.sorgu(

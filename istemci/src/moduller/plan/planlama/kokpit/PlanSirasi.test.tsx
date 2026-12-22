@@ -714,3 +714,59 @@ describe('PlanSirasi 4662 D3 taşınmayan işler', () => {
     expect(tutamakVar('ORN-UE-C1')).toBe(true);
   });
 });
+
+// 4662 D4: İstasyonlar tablosu operasyon başına satır, kullanıcının örnek tablosundaki sütunlarla (Kokpit verisinde olanlar).
+describe('PlanSirasi 4662 D4 istasyon tablosu sütunları', () => {
+  it('sütunlar sırasıyla; stok kodu ve proje emir bilgisinden; işlem tipi ve süre; bitiş terminden sonraysa gecikme rozeti', () => {
+    const bilgi: EmirBilgisi = { tur: null, anaEmir: null, kod: 'ORN-STK-1', ad: 'ORN Mil', siparisAdedi: null, proje: { kod: 'ORN-PRJ-1', ad: 'Deneme projesi' } };
+    const gecKart = KARTLAR.map((k) => ({ ...k, emirler: k.emirler.map((e) => (e.id === 'A1' ? { ...e, termin: 22 } : e)) }));
+    kur({ bakis: 'istasyon', kip: 'tablo', kartlar: gecKart, bilgiler: new Map([['A1', bilgi]]) });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: istasyonlar' });
+    const basliklar = [...tablo.querySelectorAll('thead th')].map((th) => th.textContent.trim()).filter(Boolean);
+    expect(basliklar).toEqual(['Kuyruk', 'Sipariş', 'Proje', 'Stok kodu', 'Op.', 'Operasyon', 'Üretim emri', 'Adet', 'İşlem tipi', 'İş merkezi / Firma', 'Makine / kişi', 'İşlem süresi', 'Termin', 'Başlangıç', 'Bitiş', 'Durum']);
+    const a1 = tablo.querySelector<HTMLElement>('tr[data-satir="A1.10"]')!;
+    expect(a1.textContent).toContain('ORN-STK-1');
+    expect(a1.textContent).toContain('ORN-PRJ-1');
+    expect(a1.textContent).toContain('Dahili');
+    expect(a1.textContent).toContain('ORN-Torna');
+    expect(within(a1).getByTitle(/Terminden .* sonra/).textContent).toMatch(/geç$/);
+    expect(within(tablo.querySelector<HTMLElement>('tr[data-satir="C1.10"]')!).queryByTitle(/Terminden/)).toBeNull();
+  });
+
+  // Test 1. tur: fason satırı, boş sütunların gizlenmesi, gecikme sınırı.
+  const hucre = (tablo: HTMLElement, satir: string, baslik: string): string => {
+    const i = [...tablo.querySelectorAll('thead th')].findIndex((th) => th.textContent.trim() === baslik);
+    return tablo.querySelector(`tr[data-satir="${satir}"]`)!.querySelectorAll('td')[i]!.textContent.trim();
+  };
+
+  it('fason işte İşlem tipi Fason, İş merkezi / Firma firmanın adı, Makine / kişi boş', () => {
+    const tezgahlar = [...TEZGAHLAR, { id: 'F1', kod: 'ORN-Kaplama', ad: 'ORN Kaplama Firmasi', fason: true, grup: 'gf', grupAdi: 'ORN-Fason grubu' }];
+    const isler = { ...ISLER, 'B1.10': { ...isi('B1.10', 16), m: 'F1', fason: true } };
+    kur({ bakis: 'istasyon', kip: 'tablo', m: { isler, tezgahlar, acik: {}, simdi: 8 } });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: istasyonlar' });
+    expect(hucre(tablo, 'B1.10', 'İşlem tipi')).toBe('Fason');
+    expect(hucre(tablo, 'B1.10', 'İş merkezi / Firma')).toMatch(/^ORN[- ]Kaplama/);
+    expect(hucre(tablo, 'B1.10', 'İş merkezi / Firma')).not.toContain('Fason grubu');
+    expect(hucre(tablo, 'B1.10', 'Makine / kişi')).not.toMatch(/ORN/);
+    expect(hucre(tablo, 'C1.10', 'İşlem tipi')).toBe('Dahili');
+    expect(hucre(tablo, 'C1.10', 'İş merkezi / Firma')).toBe('ORN-Torna');
+    expect(hucre(tablo, 'C1.10', 'Makine / kişi')).not.toBe('');
+  });
+
+  it('siparişsiz ve projesiz veride Sipariş ve Proje sütunları yok', () => {
+    kur({ bakis: 'istasyon', kip: 'tablo', kartlar: KARTLAR.map((k) => ({ ...k, siparis: null })) });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: istasyonlar' });
+    const basliklar = [...tablo.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    expect(basliklar).not.toContain('Sipariş');
+    expect(basliklar).not.toContain('Proje');
+    expect(basliklar).toContain('Stok kodu');
+  });
+
+  it('bitiş tam terminde gecikme rozeti yok', () => {
+    // C1: S 8, C 12; termin 12.
+    const kartlar = KARTLAR.map((k) => ({ ...k, emirler: k.emirler.map((e) => (e.id === 'C1' ? { ...e, termin: 12 } : e)) }));
+    kur({ bakis: 'istasyon', kip: 'tablo', kartlar });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: istasyonlar' });
+    expect(within(tablo.querySelector<HTMLElement>('tr[data-satir="C1.10"]')!).queryByTitle(/Terminden/)).toBeNull();
+  });
+});

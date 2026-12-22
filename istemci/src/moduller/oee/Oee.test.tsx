@@ -19,8 +19,8 @@ const cevap = (maliyetGorunur: boolean): OeeCevabi => ({
   isMerkezleri: [{ id: 1, kod: 'IM-A', ad: 'Deneme merkez', ...olcu() }],
   istasyonlar: [{ id: 2, kod: 'IS-A', ad: 'Deneme istasyon', isMerkeziId: 1, ...olcu({ suresizSaglam: 4 }) }],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.5 }) },
-    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
+    { id: 3, kod: 'M-1', ad: 'Deneme makine 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.5 }) },
+    { id: 4, kod: 'M-2', ad: 'Deneme makine 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ planliDk: null, oee: null, kisiPayi: null }) },
   ],
 });
 
@@ -67,8 +67,8 @@ describe('OEE ekranı', () => {
     donemiUnut();
     const c = cevap(true);
     c.makineler[0] = { ...c.makineler[0]!, kaynak: 'tezgah' };
-    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90 };
-    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0 });
+    c.makineler[1] = { ...c.makineler[1]!, kaynak: 'karma', veriBosluguDk: 90, standartAsildi: false };
+    c.makineler.push({ ...c.makineler[1]!, id: 5, kod: 'M-3', ad: 'Deneme makine 3', kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false });
     vi.unstubAllGlobals();
     sunucuKur(() => json(200, c));
     cizdir(<Oee />);
@@ -113,6 +113,20 @@ describe('OEE ekranı', () => {
     // Grup başlığı (iş merkezi) toplama girmeyen makine sayısını yazar.
     const merkez = within(screen.getByRole('table', { name: 'Makineler' })).getByText('IM-A Deneme merkez', { selector: '.tc-oee-grup b' }).closest('tr')!;
     expect(within(merkez).getByText('Veri eksik: 1')).toBeTruthy();
+  });
+
+  it('standart süresini aşan makine değeriyle görünür, adının altında "Standart süre yanlış" yazar; özet sayısını söyler', async () => {
+    const c = cevap(true);
+    c.makineler[0] = { ...c.makineler[0]!, performans: 1.4, standartAsildi: true };
+    sunucuKur(() => json(200, c));
+    cizdir(<Oee />);
+    const tablo = await screen.findByRole('table', { name: 'Makineler' });
+    const satir = within(tablo).getByText('M-1').closest('tr')!;
+    expect(within(satir).getAllByText('Standart süre yanlış')).toHaveLength(1);
+    expect(within(satir).getByText('%140').getAttribute('data-ton')).toBe('kontrol');
+    expect(within(satir).queryByText('Veri eksik')).toBeNull();
+    expect(within(tablo).getAllByText('Standart süre yanlış')).toHaveLength(1);
+    expect(screen.getByText('1 makinede standart süre yanlış')).toBeTruthy();
   });
 
   it('red adedi rozetle, vardiya dışı çalışma ayrı kartta ve sütunda görünür; vardiya dışı yoksa kart çıkmaz', async () => {

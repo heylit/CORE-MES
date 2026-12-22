@@ -20,6 +20,12 @@ export const akisParametreleri = (p: { bas: string | null; bit: string | null; i
 // OEE, kişi ve gün toplamları onu saymaz. Adet akışı (adıma giren, sayaç, ilerleme) bu süzgeci kullanmaz, geçmiş adet orada gerçektir.
 export const CANLI_SAYIM = "(SELECT * FROM uretim_sayimi WHERE kaynak IS DISTINCT FROM 'gecmis')";
 
+// Emrin çıkış adımı: sırası en büyük adım; parça burada biter. Üst emre katılan kolun çıkışı yoktur, parçası üstte biter. Adımsız emirde
+// (iş emri kimliği boş) bütün sayım çıkıştır.
+export const CIKIS_ADIMI = (emir: string, isEmri: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri sonra WHERE sonra.uretim_emri_id = ${emir}
+    AND (${isEmri} IS NULL OR sonra.sira > (SELECT bu.sira FROM uretim_emirleri_is_emri bu WHERE bu.id = ${isEmri})))
+  AND (SELECT ce.birlesme_op_no IS NULL FROM uretim_emri ce WHERE ce.id = ${emir}))`;
+
 // Terminalin işlediği iş emri: çalışan, yoksa sıradaki bekleyen, hepsi bittiyse son biten. İş emirsiz emirde boştur;
 // sayaç, olay ve kontrol listesi bu iş emri kapsamında okunur ve yazılır (iş emirsiz emirde kapsam boş iş emridir).
 // 3494-3 a: kaldırılan liste maddesi (son olayı 'kaldir'; kaldırma geri alınmaz) listede, terminalde ve matriste yoktur.

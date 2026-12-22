@@ -8,7 +8,7 @@ import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamala
 import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
-  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
+  donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
 import type { Aralik, GunlukIscilik, HamOlcu, OeeKaynagi, TezgahDilimleri } from './kurallar.ts';
@@ -146,6 +146,6 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       .map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, ...olcu(makineIdleriNerede((x) => x.isMerkeziId === m.id)) }))),
     istasyonlar: sirala(istasyonListesi.filter((i) => makineler.some((x) => x.istasyonId === i.id))
       .map((i) => ({ id: i.id, kod: i.kod, ad: i.ad, isMerkeziId: i.isMerkeziId, ...olcu(makineIdleriNerede((x) => x.istasyonId === i.id)) }))),
-    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(olcuHesapla(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)! }))),
+    makineler: sirala(makineler.map((m) => ({ ...m, ...gizle(makineOlcusu(hamlar.get(m.id)!)), ...kaynaklar.get(m.id)! }))),
   };
 }

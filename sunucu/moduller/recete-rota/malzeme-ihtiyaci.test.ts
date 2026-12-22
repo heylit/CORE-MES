@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { araStokHavuzuKur, emirMalzemeIhtiyaclari, type IhtiyacGirdisi } from './kurallar.ts';
+import { araStokHavuzuKur, emirMalzemeIhtiyaclari, ihtiyacPlanSirasi, type IhtiyacGirdisi } from './kurallar.ts';
 
 // 2486-8 (461 b): emir malzeme ihtiyacının saf kuralı. Kimlikler sunucunun biçimindedir: adım `<ürün>-o<OP>`.
 type Girdi = IhtiyacGirdisi['durum'];
@@ -163,5 +163,24 @@ describe('emir malzeme ihtiyacı (2486-8, 461 b)', () => {
       { kopyalar: new Map([[100, [{ malzemeNo: 3, opNo: 10, brut: '10' }]]]) },
     ));
     assert.deepEqual([satir(r, 100, 2)?.brut, satir(r, 100, 5)?.brut], [10, 20]);
+  });
+
+  test('plan sırası: başlamış emir önce gelir; kimliği ortak önekli emir ve ilerlemesi sıfır olan başlamış sayılmaz (4675)', () => {
+    const orders = [emir(1, 1, 5, { priority: 1 }), emir(10, 1, 5, { priority: 4 }), emir(100, 1, 5, { priority: 2 }), emir(2, 1, 5, { priority: 3, status: 'uretimde' })];
+    const sira = ihtiyacPlanSirasi({ orders, opStatus: { '10|1-o10': 'tamam' }, opProg: { '2|1-o10': 3, '100|1-o10': 0 } });
+    assert.deepEqual(sira.map((o) => o.kayitNo), [2, 10, 1, 100]);
+  });
+
+  test('plan sırası geçmişi emir sayısından bağımsız kez tarar: biten adımlar her karşılaştırmada yeniden okunmaz (4675)', () => {
+    const tarama = (emirSayisi: number): number => {
+      let n = 0;
+      const sayan = <T extends object>(x: T): T => new Proxy(x, { ownKeys: (h) => { n += 1; return Reflect.ownKeys(h); } });
+      const gecmis = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`${String(9000 + i)}|1-o10`, 'tamam' as const]));
+      ihtiyacPlanSirasi({
+        orders: Array.from({ length: emirSayisi }, (_, i) => emir(i + 1, 1, 5, { priority: 1 + (i % 4) })), opStatus: sayan(gecmis), opProg: sayan({ '3|1-o10': 2 }),
+      });
+      return n;
+    };
+    assert.equal(tarama(200), tarama(2));
   });
 });

@@ -603,13 +603,29 @@ export function satirlarinGelirAdetleri(db: Db, satirIdleri: readonly number[]):
     [[...new Set(satirIdleri)]]);
 }
 
+// Biten emrin kapanış sağlamı. Ne sayımı ne bitmiş adımı olan eski emirde 0 ölçülmüş değildir; bilinmez (null) döner.
+const KAPANIS_SAGLAMI = (e: string) => `CASE WHEN ${e}.durum = 'bitti' AND (${e}.saglam_adet > 0 OR EXISTS (SELECT 1 FROM uretim_sayimi s WHERE s.emir_id = ${e}.id)
+         OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ${e}.id AND i.durum = 'tamam')) THEN ${e}.saglam_adet END`;
+
 // 4370 (Risk k2): gelir payı emir başına dağıtılır; küme satirlarinGelirAdetleri ile aynıdır.
 export function satirlarinGelirEmirleri(
   db: Db, satirIdleri: readonly number[],
-): Promise<{ satirId: number; emirId: number; durum: string; adet: string; baslama: string | null; bitis: string | null }[]> {
+): Promise<{ satirId: number; emirId: number; durum: string; adet: string; saglam: number | null; baslama: string | null; bitis: string | null }[]> {
   return db.sorgu(
-    `SELECT siparis_satiri_id AS "satirId", id AS "emirId", durum, adet::text AS adet, baslama::text AS baslama, bitis::text AS bitis FROM uretim_emri
-      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' AND emir_turu NOT IN ('telafi', 'rework') ORDER BY siparis_satiri_id, id`,
+    `SELECT e.siparis_satiri_id AS "satirId", e.id AS "emirId", e.durum, e.adet::text AS adet, ${KAPANIS_SAGLAMI('e')} AS saglam,
+            e.baslama::text AS baslama, e.bitis::text AS bitis FROM uretim_emri e
+      WHERE e.siparis_satiri_id = ANY($1::int[]) AND e.durum <> 'iptal' AND e.emir_turu NOT IN ('telafi', 'rework') ORDER BY e.siparis_satiri_id, e.id`,
+    [[...new Set(satirIdleri)]]);
+}
+
+// Kaynak emri satıra bağlı telafiler: kaynağın eksiğini kapatır, kendi başına gelir payı almaz.
+export function satirlarinGelirTelafileri(
+  db: Db, satirIdleri: readonly number[],
+): Promise<{ satirId: number; kaynakEmirId: number; durum: string; adet: string; saglam: number | null }[]> {
+  return db.sorgu(
+    `SELECT k.siparis_satiri_id AS "satirId", k.id AS "kaynakEmirId", t.durum, t.adet::text AS adet, ${KAPANIS_SAGLAMI('t')} AS saglam
+       FROM uretim_emri k JOIN uretim_emri t ON t.telafi_kaynak_emir_id = k.id
+      WHERE k.siparis_satiri_id = ANY($1::int[]) AND t.durum <> 'iptal' ORDER BY t.id`,
     [[...new Set(satirIdleri)]]);
 }
 

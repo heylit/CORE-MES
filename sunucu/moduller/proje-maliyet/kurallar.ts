@@ -300,17 +300,43 @@ export function kalemGelirPaylari(miktar: number, emirler: readonly KalemEmri[])
   }
   return sonuc;
 }
+// Biten emrin adedi kapanış sağlamıdır (emir adedini aşmaz); hurdaya giden parça satılmaz. Telafi, biten emirlerin eksiğini kapatır: önce
+// kaynağınınkini, artanı kalemin öteki biten emirlerininkini (kimlik sırasıyla). Telafi açıkken adediyle, bitince sağlamıyla sayılır ve ayrıca pay
+// almaz. Açık emir ve sağlamı bilinmeyen eski emir (saglam null) adediyle girer.
+export interface UretimEmri extends KalemEmri { saglam?: number | null }
+export interface KalemTelafisi { kaynakEmirId: number; durum: string; adet: number; saglam: number | null }
+const beklenenAdet = (e: { durum: string; adet: number; saglam?: number | null }): number =>
+  (e.durum === 'bitti' && typeof e.saglam === 'number' ? Math.min(e.adet, e.saglam) : e.adet);
+export function telafiliAdetler(emirler: readonly UretimEmri[], telafiler: readonly KalemTelafisi[]): Map<number, number> {
+  const sonuc = new Map(emirler.map((e) => [e.emirId, beklenenAdet(e)]));
+  for (const t of telafiler) {
+    let kalan = beklenenAdet(t);
+    for (const e of [...emirler].sort((a, b) => Number(b.emirId === t.kaynakEmirId) - Number(a.emirId === t.kaynakEmirId) || a.emirId - b.emirId)) {
+      const simdiki = sonuc.get(e.emirId) ?? 0;
+      const ek = Math.min(kalan, e.adet - simdiki);
+      sonuc.set(e.emirId, simdiki + ek);
+      kalan -= ek;
+    }
+  }
+  return sonuc;
+}
+// Kalemin emirleri, emir kimliğiyle: adet (üretilen ya da üretilecek) ve gelire giren pay.
+export function kalemGelirleri(miktar: number, emirler: readonly UretimEmri[], telafiler: readonly KalemTelafisi[]): Map<number, { adet: number; pay: number }> {
+  const adetler = telafiliAdetler(emirler, telafiler);
+  const adet = (id: number): number => adetler.get(id) ?? 0;
+  return new Map([...kalemGelirPaylari(miktar, emirler.map((e) => ({ ...e, adet: adet(e.emirId) })))].map(([id, pay]) => [id, { adet: adet(id), pay }]));
+}
 export function gelirAdedi(p: Pick<GelirPayi, 'adet' | 'kalemPayi'>): number {
   return p.kalemPayi ?? p.adet;
 }
-// Projenin kalemden fazla adedi: kendi emirlerinin adedi eksi gelire giren adedi; iptal sipariş ve fazlasız durumda null (sıfır yazılmaz).
+// Projenin kalemden fazla adedi: kendi emirlerinin adedi (bitende sağlam) eksi gelire giren adedi; iptal sipariş ve fazlasız durumda null (sıfır yazılmaz).
 export function kalemdenFazlaAdet(paylar: readonly Pick<GelirPayi, 'adet' | 'kalemPayi' | 'iptal'>[]): number | null {
   const f = paylar.reduce((t, p) => (p.iptal ? t : t + p.adet - gelirAdedi(p)), 0);
   const yuvarlak = Math.round(f * 1000) / 1000;
   return yuvarlak > 0 ? yuvarlak : null;
 }
 
-// PM-36 (226 a, 225, 1398 a; PM-36a ile adet kalemle sınırlı): proje geliri = emir adedi x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
+// PM-36 (226 a, 225, 1398 a; PM-36a ile adet kalemle sınırlı): proje geliri = emir adedi (bitende kapanış sağlamı) x bağlı sipariş satırının birim fiyatı; siparişin faturalanan oranı fatura kuruyla,
 // kalanı bugünün kuruyla TRY'ye çevrilir. Bugünün kuru bütün tutara uygulanırsa TL değer kaybettikçe döviz satışlı projenin katkısı
 // kendiliğinden artardı. Aynı siparişin projeleri yalnız kendi emirlerinin payını alır (#9). İptal siparişin satırı gelir değildir (#38).
 // Satıra bağlı emir yoksa, bir payın fiyatı ya da kuru bilinmiyorsa gelir de kur farkı da bilinmez.

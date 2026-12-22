@@ -2063,6 +2063,26 @@ export function adetOnculleri<T extends { id?: number; sira: number }>(
   return onceki === undefined ? [] : [onceki];
 }
 
+// 4669: kısmi fasonda kolun ana emre katıldığı adım: bu adımdan çıkan bütün yolların geçtiği ilk adım. Düz rotada sıradaki adımdır.
+// Dallı rotada sıradaki adım başka dalın olabilir (o dala kol hiç girmez) ya da adım çatallanır (kol iki dalı da taşır, dallar
+// birleşince katılır); yoksa birleşen adım öncüllerinden birini eksik görür (Risk D1 notu). Sıra topolojiktir: adayı geçen bir bağ
+// kalmadığında aday bütün yolları keser. Bulunmazsa (son adım ya da kimseye adet vermeyen dal sonu) undefined.
+export function kismiFasonBirlesmesi<T extends { id: number; sira: number; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], adim: { id: number; sira: number },
+): T | undefined {
+  const sonrakiler = adimlar.filter((a) => a.sira > adim.sira).sort((a, b) => a.sira - b.sira);
+  const ulasilan = new Set([adim.id]);
+  for (const aday of sonrakiler) {
+    if (!adetOnculleri(adimlar, aday).some((o) => ulasilan.has(o.id))) continue;
+    const gecen = sonrakiler.some((x) => x.sira > aday.sira && adetOnculleri(adimlar, x).some((o) => ulasilan.has(o.id)));
+    // Kolun taşıdığı her adım adayda ya da öncesinde bir adıma adet vermeli; vermeyen dal sonu katılmadan biter.
+    const biten = [...ulasilan].some((u) => !sonrakiler.some((x) => x.sira <= aday.sira && adetOnculleri(adimlar, x).some((o) => o.id === u)));
+    if (!gecen) return biten ? undefined : aday;
+    ulasilan.add(aday.id);
+  }
+  return undefined;
+}
+
 // 4298: fasonun ardındaki dış kontrol adımı: tek adet öncülü bu fason olan kontrolDisi adım (Risk r1 başka biçimi kayda almaz).
 export function disKontrolArdili<T extends { id: number; sira: number; kontrolDisi?: boolean; onculler?: readonly { id: number }[] | null }>(
   adimlar: readonly T[], fason: { id: number },

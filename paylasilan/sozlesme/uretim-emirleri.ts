@@ -432,8 +432,9 @@ export const AZAMI_PANEL_GUNU = 366;
 export const panelSorgusu = (varsayilan: number) => z.object({
   gun: z.coerce.number<number>().int().min(1).max(AZAMI_PANEL_GUNU).prefault(varsayilan),
 });
+// biten: emrin son adımından geçen sağlam parça; islenen: her adımın sağlamı (aynı parça her operasyonda sayılır).
 export const gunlukUretimCevabi = z.object({
-  gunler: z.array(z.object({ gun: tarihSemasi, saglam: z.number().int(), hurda: z.number().int() })),
+  gunler: z.array(z.object({ gun: tarihSemasi, biten: z.number().int(), islenen: z.number().int(), hurda: z.number().int() })),
 });
 // Duruş süresi, başlangıcı pencere içinde kalan durdurmalardan; süren duruş şimdiye kadar sayılır.
 export const durusDagilimiCevabi = z.object({
@@ -986,6 +987,9 @@ export const isEmriSemasi = z.object({
   // Çok katmanlı emirde alt parçanın adımı (1476): dal adı ("K1"), alt parça ve kendi rotasındaki op no; kök adımında ya da tek
   // katmanlı emirde null. İsteğe bağlı: sunucu her zaman yazar.
   dal: z.object({ ad: z.string(), malzeme: kodluKayit, kaynakOpNo: z.number().int() }).nullable().optional(),
+  // 4669: bu adımın bir kısmı fasona ayrılırsa kolun ana emre katıldığı adım (adımdan adet alan ilk adım; dallı rotada sıradaki adım
+  // olmayabilir). Son adımda null. İsteğe bağlı: sunucu her zaman yazar.
+  kismiKatilimOpNo: z.number().int().nullable().optional(),
   // K21 a: adım alt parça bitmeden de başlar (626 a); bu adıma giren ve son adımı bitmemiş alt parça dalları uyarı olarak gösterilir.
   // Bitmiş adımda boştur. İsteğe bağlı: sunucu her zaman yazar.
   eksikAltParcalar: z.array(z.object({ ad: z.string(), malzeme: kodluKayit })).optional(),

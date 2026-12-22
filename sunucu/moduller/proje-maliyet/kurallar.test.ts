@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   defteriUygula, dondurulacaklar, eksikKalemler, isEmriKaydi, gecikmeCezasi, gecikmeGunu, gercekBilesenFiyatlari, gercekCiftTutarlari, bilesenTutariBilinmiyor, gostergeler, haftaBasi, haftalikBirikim, iscilikTutari, kalemKirilimi, karRiski,
-  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
+  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, kalemGelirleri, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
 } from './kurallar.ts';
 import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
@@ -204,6 +204,36 @@ describe('proje-maliyet kuralları', () => {
     assert.equal(gelirAdedi({ adet: 1200, kalemPayi: null }), 1200);
     assert.equal(kalemdenFazlaAdet([pay(1200, 1000, { iptal: true })]), null);
     assert.equal(kalemdenFazlaAdet([]), null);
+  });
+
+  test('PM-36b (4675): biten emir gelire kapanış sağlamıyla girer; telafi eksiği kapatır ve ayrıca pay almaz; fazla, sağlam adetten ölçülür', () => {
+    const e = (emirId: number, durum: string, adet: number, saglam: number | null = null) => ({ emirId, durum, adet, saglam });
+    const t = (kaynakEmirId: number, durum: string, adet: number, saglam: number | null = null) => ({ kaynakEmirId, durum, adet, saglam });
+    const paylar = (miktar: number, emirler: ReturnType<typeof e>[], telafiler: ReturnType<typeof t>[] = []) =>
+      [...kalemGelirleri(miktar, emirler, telafiler)].map(([id, g]) => [id, g.adet, g.pay]);
+    // 100 siparişin 97'si sağlam: gelir 97 x 250; eksik 3 "fazla" görünmez.
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97)]), [[1, 97, 97]]);
+    const pay = (adet: number, kalemPayi: number): GelirPayi => ({ adet, kalemPayi, birimFiyat: 250, kur: 1, iptal: false, fatura: null });
+    assert.equal(projeGeliri([pay(97, 97)]).gelir, 24250);
+    assert.equal(kalemdenFazlaAdet([pay(97, 97)]), null);
+    // Hiç sağlamı olmayan: bilinen sıfır. Kaydı olmayan eski emir (null) ve açık emir adediyle.
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 0)]), [[1, 0, 0]]);
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100)]), [[1, 100, 100]]);
+    assert.deepEqual(paylar(100, [e(1, 'basladi', 100, 5)]), [[1, 100, 100]]);
+    // Emir adedinden çok sağlam geliri emir adedinin üstüne çıkarmaz.
+    assert.deepEqual(paylar(200, [e(1, 'bitti', 100, 105)]), [[1, 100, 100]]);
+    // Boşalan adet sıradaki emre geçer.
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97), e(2, 'taslak', 100)]), [[1, 97, 97], [2, 100, 3]]);
+    // Telafi: açıkken adediyle, bitince sağlamıyla; kaynağı aşmaz, taslağa ikinci kez yer açmaz (Risk K1).
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97)], [t(1, 'planli', 3)]), [[1, 100, 100]]);
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97)], [t(1, 'bitti', 3, 2)]), [[1, 99, 99]]);
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97)], [t(1, 'bitti', 5, 5)]), [[1, 100, 100]]);
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 100, 97), e(2, 'taslak', 100)], [t(1, 'planli', 3)]), [[1, 100, 100], [2, 100, 0]]);
+    // Kaynak açıkken telafi eklenmez. Artan telafi kalemin öteki biten emrinin (partinin) eksiğine gider.
+    assert.deepEqual(paylar(100, [e(1, 'basladi', 100)], [t(1, 'planli', 3)]), [[1, 100, 100]]);
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 50, 48), e(2, 'bitti', 50, 49)], [t(2, 'bitti', 3, 3)]), [[1, 50, 50], [2, 50, 50]]);
+    // İki biten emir de eksikken telafi önce kendi kaynağını doldurur, kimliği küçük olanı değil.
+    assert.deepEqual(paylar(100, [e(1, 'bitti', 50, 48), e(2, 'bitti', 50, 49)], [t(2, 'bitti', 1, 1)]), [[1, 48, 48], [2, 50, 50]]);
   });
 
   test('PM-39 (1398 a): faturalanan oran sipariş tutarına oranla; iade düşülür, oran 1\'i geçmez; tutar bilinmezse bilinmez', () => {

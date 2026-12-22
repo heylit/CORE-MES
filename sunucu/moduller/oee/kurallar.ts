@@ -136,13 +136,19 @@ export function donemIsciligi(gunler: readonly GunlukIscilik[]): { kisiPayi: num
 const bolum = (pay: number, payda: number | null): number | null => (payda === null || !(payda > 0) ? null : pay / payda);
 const yuvarla = (x: number | null, basamak: number): number | null => (x === null ? null : Math.round(x * 10 ** basamak) / 10 ** basamak);
 
-// OE-10 (kullanıcı kararı "Veri eksik"): sağlamın standart süresi makinenin çalışma süresinden büyükse sayım çalışma kaydıyla
-// açıklanamaz (çalışma kaydı yok ya da az, birim süre yanlış); performans sınırsız büyür. Bu kayıtta performans, OEE ve TEEP hesaplanmaz.
+// OE-10 (kullanıcı kararı, 4675): sayımı olup çalışma kaydı hiç olmayan makinede performans, OEE ve TEEP hesaplanmaz, üst toplama girmez.
 // Üretimsiz makine (standart 0) eksik sayılmaz: OEE'si gerçek sıfırdır. Çalışma planlı süreden uzunsa kullanılabilirlik %100'ü aşardı;
 // bu kayıtta kullanılabilirlik de hesaplanmaz. Çalışma takvimle kesiştiğinden (OE-16) bu kol takvim tutarsızlığına karşı korumadır.
 const planliSureEksikMi = (h: Pick<HamOlcu, 'planliDk' | 'calismaDk'>): boolean => h.planliDk !== null && h.calismaDk > h.planliDk;
 export const veriEksikMi = (h: Pick<HamOlcu, 'planliDk' | 'calismaDk' | 'standartDk'>): boolean =>
-  (h.standartDk > 0 && h.calismaDk < h.standartDk) || planliSureEksikMi(h);
+  (h.standartDk > 0 && !(h.calismaDk > 0)) || planliSureEksikMi(h);
+
+// OE-10b (kullanıcı kararı, 4675): hızı (performansı) %100'ü aşan makine toplamda kalır ve "Standart süre yanlış" uyarısı alır. Tesis yanlış
+// süreyle şişmesin diye standart süresi, hızı %100 yapan değere (çalışma x kalite) kadar sayılır: %99'dan %101'e geçişte sıçrama olmaz.
+type HizGirdisi = Pick<HamOlcu, 'planliDk' | 'calismaDk' | 'standartDk' | 'saglam' | 'hurda' | 'red'>;
+const tamHizDk = (h: HizGirdisi): number => h.calismaDk * (bolum(h.saglam, h.saglam + h.hurda + h.red) ?? 1);
+export const standartAsildiMi = (h: HizGirdisi): boolean => !veriEksikMi(h) && h.standartDk > tamHizDk(h) * (1 + 1e-9);
+const hiziSinirla = (h: HamOlcu): HamOlcu => (standartAsildiMi(h) ? { ...h, standartDk: tamHizDk(h) } : h);
 
 // OE-02: OEE = sağlam standart süre / planlı süre; kullanılabilirlik = çalışma / planlı; kalite = sağlam / (sağlam + hurda + red) (OE-15);
 // performans = OEE / (kullanılabilirlik x kalite). TEEP aynı payın takvim süresine oranıdır (OE-03). Payda yoksa ya da sıfırsa null.
@@ -183,13 +189,19 @@ export function olcuHesapla(h: HamOlcu): OeeOlcusu {
   };
 }
 
+// Makine satırı: performans ve standart süre kayıttaki gibi (yanlışlık görünsün), OEE ve TEEP toplama giren sınırlı değerdir.
+export function makineOlcusu(h: HamOlcu): OeeOlcusu & { standartAsildi: boolean } {
+  const { oee, teep } = olcuHesapla(hiziSinirla(h));
+  return { ...olcuHesapla(h), oee, teep, standartAsildi: standartAsildiMi(h) };
+}
+
 const toplaBilinen = (degerler: readonly (number | null)[]): number | null =>
   (degerler.some((d) => d === null) ? null : degerler.reduce<number>((t, d) => t + (d ?? 0), 0));
 
 // OE-04: üst düzey (istasyon, iş merkezi, tesis) makinelerin ham değerlerinin toplamıdır, oranların ortalaması değil.
 // Bir makinenin planlı süresi ya da maliyeti bilinmiyorsa üst düzeyde de bilinmez: eksik toplam doğru gibi gösterilmez.
-// Verisi eksik makine (OE-10) üst düzeye hiç girmez; toplam yalnız geçerli kayıtlardır.
-export const ortalamayaGirenler = (hamlar: readonly HamOlcu[]): HamOlcu[] => hamlar.filter((h) => !veriEksikMi(h));
+// Verisi eksik makine (OE-10) üst düzeye hiç girmez; standart süresi aşan makine (OE-10b) sınırlı süresiyle girer.
+export const ortalamayaGirenler = (hamlar: readonly HamOlcu[]): HamOlcu[] => hamlar.filter((h) => !veriEksikMi(h)).map(hiziSinirla);
 export function topla(hamlar: readonly HamOlcu[]): HamOlcu {
   const sayi = (f: (h: HamOlcu) => number) => hamlar.reduce((t, h) => t + f(h), 0);
   const paylar = hamlar.map((h) => h.kisiPayi).filter((p): p is number => p !== null);

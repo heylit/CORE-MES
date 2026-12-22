@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import type { MaliyetKaydi } from './kurallar.ts';
-import { bitenleriDondur, FIYAT_ISLEMI, projeMaliyeti, tabanAl } from './servis.ts';
+import { bitenleriDondur, emirlerinGelirAdetleri, FIYAT_ISLEMI, projeMaliyeti, tabanAl } from './servis.ts';
 import { isler } from './isler.ts';
 import { isEmriTahminiMaliyetleri, uretimEmriMalzemeMaliyetleri } from './disari.ts';
 import { defterOku, defterYaz } from './sorgular.ts';
@@ -678,6 +678,40 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     // İptal emir kaleme sayılmaz: B'nin emri iptal, A 6 kalem içinde.
     await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), bitis = NULL, saglam_adet = NULL WHERE id = $1", [bEmri]);
     assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [1500, null]);
+  });
+
+  test('PM-36b (4675): 100 adetlik emir 97 sağlamla bitince gelir 97 adettir; telafi eksiği kapatır; plan aynı payı okur; kaydı olmayan eski emir adediyle girer', async () => {
+    const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4675', tur: 'musteri' }))).firma.id;
+    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: await mamulAc(), miktar: '100', birimFiyat: '250', termin: null, aciklama: null }],
+    }));
+    const sp = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
+    const satirId = sp.satirlar[0]!.id;
+    const p = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4675', ad: 'Eksik biten' }));
+    const sh = ortam!.sahip;
+    const emri = async (isEmriId: number) => (await sh.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const gelir = async () => {
+      const c = await vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), p.id, SIMDI));
+      return [c.gelir, c.fazlaAdet];
+    };
+    const bitir = (id: number, saglam: number) => sh.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = $2 WHERE id = $1", [id, saglam]);
+    const ilk = await isEmriAc(p.id, { adet: 100, siparisSatiriId: satirId });
+    const emir = await emri(ilk.isEmriId);
+    await bitir(emir, 0);
+    assert.deepEqual(await gelir(), [25000, null], 'ne sayımı ne bitmiş adımı var: sıfır ölçülmüş değildir');
+    await sh.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [ilk.isEmriId]);
+    assert.deepEqual(await gelir(), [0, null]);
+    await bitir(emir, 97);
+    assert.deepEqual(await gelir(), [24250, null]);
+    assert.equal((await vt().tx((db) => emirlerinGelirAdetleri(db, [satirId]))).get(emir), 97);
+    const telafi = await emri((await isEmriAc(p.id, { adet: 3, siparisSatiriId: satirId })).isEmriId);
+    await sh.sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $2 WHERE id = $1", [telafi, emir]);
+    assert.deepEqual(await gelir(), [25000, null]);
+    await bitir(telafi, 2);
+    assert.deepEqual(await gelir(), [24750, null]);
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [telafi]);
+    assert.deepEqual(await gelir(), [24250, null]);
   });
 
   test('PM-36a (4370, Test danışması): onayın açtığı taslak dururken yanına elle emir açılırsa proje geliri kalem tutarında kalır, fazla taslak kadar görünür', async () => {

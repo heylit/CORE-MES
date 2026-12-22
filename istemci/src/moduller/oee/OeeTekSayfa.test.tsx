@@ -29,10 +29,10 @@ const cevap = (): OeeCevabi => ({
     { id: 6, kod: 'IS-B', ad: 'Freze hattı', isMerkeziId: 5, ...olcu({ oee: 0.9 }) },
   ],
   makineler: [
-    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
-    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.9 }) },
-    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ oee: 0.7 }) },
-    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
+    { id: 3, kod: 'M-1', ad: 'Torna 1', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.5, kullanilabilirlik: 0.55 }) },
+    { id: 4, kod: 'M-2', ad: 'Torna 2', istasyonId: 2, isMerkeziId: 1, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.9 }) },
+    { id: 7, kod: 'M-3', ad: 'Freze 1', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ oee: 0.7 }) },
+    { id: 8, kod: 'M-4', ad: 'Freze 2', istasyonId: 6, isMerkeziId: 5, aktif: true, kaynak: 'terminal', veriBosluguDk: 0, standartAsildi: false, ...olcu({ veriEksik: true, oee: null, performans: null, teep: null }) },
   ],
 });
 
@@ -126,14 +126,15 @@ describe('OEE tek sayfa (4084)', () => {
     expect(screen.getByRole('tab', { name: 'İstasyon' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('%120 üstü performans "Veriyi kontrol et" diye işaretlenir, altı işaretlenmez', async () => {
+  it('standart süresini aşan makinenin performansı değeriyle ve uyarıyla görünür; aşmayan işaretlenmez', async () => {
     const c = cevap();
-    c.makineler[1] = { ...c.makineler[1]!, performans: 1.25 };
-    c.makineler[2] = { ...c.makineler[2]!, performans: 1.15 };
+    c.makineler[1] = { ...c.makineler[1]!, performans: 1.05, standartAsildi: true };
+    c.makineler[2] = { ...c.makineler[2]!, performans: 1 };
     ciz(c);
     const tablo = await screen.findByRole('table', { name: 'Makineler' });
-    expect(within(within(tablo).getByText('M-2').closest('tr')!).getByTitle('Veriyi kontrol et').textContent).toBe('%125');
-    expect(within(within(tablo).getByText('M-3').closest('tr')!).queryByTitle('Veriyi kontrol et')).toBeNull();
+    const satir = (kod: string) => within(within(tablo).getByText(kod).closest('tr')!);
+    expect(satir('M-2').getByText('%105').getAttribute('title')).toMatch(/^Performans %100'ü aşıyor/);
+    expect(satir('M-3').getByText('%100').getAttribute('data-ton')).toBe('iyi');
   });
 
   it('makine sıralaması en zayıftan başlar; verisi eksik makine sıralamaya girmez ve sayısı yazılır', async () => {
