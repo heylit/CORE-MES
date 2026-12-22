@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import type { KartKalani, KartlaAlGovdesi, RefakatKartSatiri, RefakatPartisi, SepetCevabi, SepetEkleGovdesi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Girdi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
@@ -9,6 +8,7 @@ import { birimliMiktar, KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './goru
 import { kartinKaynakMiktari } from './okut-akisi.ts';
 import { hataMetni, KaliteRozeti, korumaliPost, useStokKomutu } from './ortak.tsx';
 import { StatuGosterimi } from './ara-stok.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
 const satirAnahtari = (x: RefakatKartSatiri): string => `${x.konumId}:${x.partiId}:${x.statuId ?? 0}:${x.kaliteDurumu}`;
@@ -17,10 +17,10 @@ const yerMetni = (x: RefakatKartSatiri): string => `${x.konumAd ?? x.konumKod} �
 // Üretim Terminali kartın işini kişinin istasyonunda açar (Soru 134); iş orada değilse terminal sıradaki adımın istasyonunu söyler.
 // 3744: adım başlamışsa düğme işi yeniden açmaz gibi görünmez; "İşe geç" terminalde çalışan işi gösterir.
 export function IsEmriniAc({ r, basladi = false }: { r: RefakatPartisi; basladi?: boolean }) {
-  const yonlendir = useNavigate();
+  const git = usePaneldenGit();
   if (r.durum !== 'acik') return null;
   return (
-    <Dugme tur="birincil" simge={basladi ? 'next' : 'play'} onClick={() => { void yonlendir(`/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`); }}>
+    <Dugme tur="birincil" simge={basladi ? 'next' : 'play'} onClick={() => git(`/uretim-terminali?emir=${String(r.uretimEmriId)}&kart=${String(r.id)}`)}>
       {basladi ? 'İşe geç' : 'İş emrini aç'}
     </Dugme>
   );

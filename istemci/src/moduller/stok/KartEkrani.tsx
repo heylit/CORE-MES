@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import type { IsMalzemeleriCevabi, OkutCozCevabi, TeslimAlGovdesi, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { AcilirBolum, Dugme, Rozet, Secim, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
@@ -13,6 +12,7 @@ import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, 
 import { useKartGonder } from './kart-gonder.ts';
 import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
+import { usePaneldenGit } from './panelden-git.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, useOncekiCek } from './sepet-satirlari.tsx';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './kart-ekrani.css';
@@ -38,7 +38,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
     ? c.teslim.partiId === null || c.teslim.statuId === null ? null : new Set([c.teslim.partiId])
     : refakat?.partiId == null ? null : new Set([refakat.partiId, ...kartSatirlari.map((x) => x.partiId), ...c.yerler.flatMap((y) => y.partiId ?? [])]);
 
-  const git = useNavigate();
+  const git = usePaneldenGit();
   const istemci = useQueryClient();
   const uretir = useIslem('terminal.uret');
   const zinciriOkur = [useStokOkur(), useIslem('stok.istek')].some(Boolean);
@@ -67,7 +67,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
     burada: c.tur === 'teslim' ? c.eylem !== 'teslim-al' : kartSatirlari.some((x) => x.istasyonId === istasyonId && Number(x.miktar) > Number(x.yolda)),
   });
 
-  const isiAc = (a: KartAdimi) => { void git(terminalAdresi(emir.uretimEmriId, a.isEmriId, refakat?.id ?? null)); };
+  const isiAc = (a: KartAdimi) => git(terminalAdresi(emir.uretimEmriId, a.isEmriId, refakat?.id ?? null));
   // Birden çok teslim sırayla alınır; onay isteyende durur, onaylanınca kalanından sürer. İş yalnız hepsi alınınca açılır.
   const alinanlar = useRef(new Set<number>());
   const acilacak = useRef<KartAdimi | null>(null);

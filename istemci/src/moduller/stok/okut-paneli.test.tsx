@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { DEPOCU, acEkran, json, sunucuKur, type Istek } from './test-ortak.tsx';
+import { DEPOCU, acEkran, json, ornekTeslim, sunucuKur, type Istek } from './test-ortak.tsx';
 import { HizliMalKabul } from './HizliMalKabul.tsx';
 import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { rotalar } from './rotalar.tsx';
@@ -72,6 +72,7 @@ function ciz(kullanici: Kullanici, yollar: Record<string, Isleyici>, kutu: Tesli
         <Dugme />
         <Routes>
           <Route path="/stok/okut" element={<OkutYonlendir />} />
+          <Route path="/uretim-terminali" element={<p>Terminal açıldı</p>} />
           <Route path="/stok/okutarak-sayim" element={<SayimAdresi />} />
           <Route path="*" element={<p>Sayfa</p>} />
         </Routes>
@@ -313,6 +314,41 @@ describe('4704: operatörün kart ekranı panelde', () => {
     expect(await within(panel).findByRole('region', { name: 'Okutma sonucu' })).toBeTruthy();
     expect(within(panel).queryByRole('button', { name: 'Yeni okut' })).toBeNull();
     expect(within(panel).getAllByLabelText(/^Kod/).length).toBeGreaterThan(0);
+  });
+});
+
+// İşi açan her düğme terminale giderken Okut penceresini de kapatır; açık kalırsa terminal arkada kalır ve düğme çalışmamış görünür.
+describe('Okut penceresi: işi açan düğme pencereyi kapatır', () => {
+  const uretici: Kullanici = { ...OPERATOR, islemler: ['stok.istek', 'terminal.uret'] };
+  const yer = (id: number, ad: string) => ({ konumId: 40 + id, kod: `IST-${String(id)}`, ad, istasyonId: id });
+  const yoldaki = ornekTeslim({ id: 501, no: 'TS-000501', malzemeId: 901, miktar: '5', uretimEmriId: 1, partiId: 4, kaynak: yer(1, 'Torna 1'), hedef: yer(2, 'Freze 2'), surum: 1 });
+  const refakat = {
+    id: 1, qr: 'RP:1', etiket: 'UE-000001-P1', uretimEmriId: 1, emirNo: 'UE-000001', sira: 1, malzemeId: 901, malzemeKod: 'SR-001', malzemeAd: 'Eldiven', birim: 'adet',
+    partiId: 4, lotNo: 'LT-000123', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, verilen: '5', adet: 5, durum: 'acik' as const, surum: 1, kayitZamani: '2026-10-22T10:00:00+03:00', lotaBaglanmaZamani: null,
+    ust: null, birlestigi: null, birlesmeZamani: null,
+  };
+  const kart = (ek: Partial<Extract<OkutCozCevabi, { tur: 'malzeme' }>>) => PANEL_MLZ('hammadde', { refakat, gelenler: [], kartSatirlari: [], ...ek });
+  const kartEmri: NonNullable<Extract<OkutCozCevabi, { tur: 'malzeme' }>['kartEmri']> = {
+    uretimEmriId: 1, parcaNo: 'ORN-1', parcaAd: 'Örnek mil', revizyon: null, adet: 5, durum: 'planli', kartAdedi: 5, hedefAdimlar: [10], engel: null,
+    adimlar: [{ isEmriId: 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, baslatilabilir: true, calisma: null }],
+  };
+  const etiket = (eylem: 'teslim-al' | 'isi-ac'): OkutCozCevabi => ({ tur: 'teslim', kod: 'TS:501', teslim: yoldaki, eylem, guncel: null, adim: { opNo: 10, isEmriId: 10 } });
+  const secenek = { acik: true, metin: 'Terminalde açılır' };
+  it.each<[string, OkutCozCevabi, RegExp]>([
+    ['kart ekranı', kart({ anaEylem: 'isi-ac', kartEmri }), /OP 10 · Frezeleme işini aç/],
+    ['kart ekranı, önce teslim alarak', kart({ anaEylem: 'teslim-al', gelenler: [yoldaki], kartEmri }), /OP 10 · Frezeleme işini aç/],
+    ['eski kart sonucu', kart({ anaEylem: 'isi-ac' }), /^İş emrini aç$/],
+    ['eski kart sonucu, önce teslim alarak', kart({ anaEylem: 'teslim-al', gelenler: [yoldaki] }), /^Al ve işi aç$/],
+    ['üretim lotu seçenekleri', kart({ anaEylem: 'isi-ac', lotSecenekleri: { isEmri: secenek, teslimEt: secenek, teslimAl: { acik: false, metin: 'Yolda teslim yok' }, onerilen: 'is-emri' } }), /^İş emri/],
+    ['malzeme etiketi', etiket('isi-ac'), /^İşi aç/],
+    ['malzeme etiketi, önce teslim alarak', etiket('teslim-al'), /^Teslim al ve işi aç/],
+  ])('%s', async (_ad, cevap, dugme) => {
+    ciz(uretici, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ K: cevap }), 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...yoldaki, durum: 'teslim' } }) });
+    const panel = await panelAc();
+    await okut(panel, 'K');
+    fireEvent.click(await within(panel).findByRole('button', { name: dugme }));
+    expect(await screen.findByText('Terminal açıldı')).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
   });
 });
 

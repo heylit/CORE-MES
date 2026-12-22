@@ -77,6 +77,19 @@ for (const buyuk of [false, true]) {
   });
 }
 
+// Okut penceresi kabuktadır: iş açılınca kapanmazsa terminal arkasında kalır ve düğme çalışmamış görünür.
+for (const sayfa of ['/', '/uretim-terminali']) {
+  test(`4704: iş açılınca Okut penceresi kapanır, terminal önde kalır (${sayfa} sayfasından)`, async ({ page, ac }) => {
+    await ac(sayfa);
+    const { panel, kart } = await kartiOkut(page, cevap(TEK));
+    await kart.getByRole('button', { name: /OP 20 · Frezeleme işini aç/ }).click();
+    await expect(page).toHaveURL(/\/uretim-terminali/);
+    await expect(panel).toHaveCount(0);
+    // Ekranın ortasında pencere ya da perdesi değil, sayfanın kendisi vardır.
+    expect(await page.evaluate(() => Boolean(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('main')))).toBe(true);
+  });
+}
+
 test('4704: açılabilen iki adımda iki düğme de ilk bakışta; ikincisi terminale ikinci adımı götürür', async ({ page, ac }) => {
   await ac('/');
   const { kart } = await kartiOkut(page, cevap(IKI));
