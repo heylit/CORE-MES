@@ -34,7 +34,7 @@ test('adedi değiştir: pencere taşmaz, kayıt emir sayfasında ve kayıt defte
   await ana.getByRole('button', { name: /işlemleri$/ }).first().click();
   await page.getByRole('menuitem', { name: 'Adedi değiştir' }).click();
   const pencere = page.getByRole('dialog', { name: /adedini değiştir$/ });
-  await expect(pencere.getByLabel(/^Bugünkü adet/)).toHaveValue('40');
+  await expect(pencere.getByRole('group', { name: 'Bugünkü adet' })).toHaveText('40');
   await pencere.getByLabel(/^Yeni adet/).fill('25');
   await pencere.getByLabel(/^Neden/).fill('ORN deneme');
   await expect(pencere.getByRole('table', { name: 'Hammadde ihtiyacı' }).or(pencere.getByText('Malzeme ihtiyacı yok.'))).toBeVisible();
@@ -50,7 +50,7 @@ test('adedi değiştir: pencere taşmaz, kayıt emir sayfasında ve kayıt defte
   await expect(pencere).toHaveCount(0);
 
   await ac(`/uretim-emirleri/${String(id)}?sekme=kayitlar`);
-  await expect(ana.getByText(/25 adet/).first()).toBeVisible();
+  await expect(ana.locator('.tc-emir-serit > div').filter({ hasText: 'Adet' }).locator('dd')).toHaveText('25');
   const defter = ana.getByRole('table', { name: 'Kayıt defteri' });
   await expect(defter.getByText('Adet değişti')).toBeVisible();
   await expect(defter.getByText('40 → 25')).toBeVisible();

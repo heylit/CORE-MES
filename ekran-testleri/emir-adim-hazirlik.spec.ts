@@ -66,7 +66,8 @@ test('telefonda dört özet 2x2; ek adımın düğmeleri adın üstüne binmez',
   const [grup, sonDurum] = await Promise.all([page.locator('.tc-emir-ozetler').boundingBox(), page.locator('.tc-am-sd-kutu').boundingBox()]);
   if (sonDurum !== null) {
     expect(sonDurum.y, 'Son durum özetlerin altında').toBeGreaterThan(ustler[3] ?? 0);
-    expect(Math.abs(sonDurum.width - (grup?.width ?? 0)), 'Son durum satırın tamamı').toBeLessThan(2);
+    // İki yandaki ince kenarlık kutunundur.
+    expect(Math.abs(sonDurum.width - (grup?.width ?? 0)), 'Son durum satırın tamamı').toBeLessThanOrEqual(2);
   }
   const kaldir = page.getByRole('button', { name: /^OP \d+ ek adımını kaldır$/ }).first();
   await kaldir.scrollIntoViewIfNeeded();

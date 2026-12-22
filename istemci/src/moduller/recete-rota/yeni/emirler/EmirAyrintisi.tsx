@@ -845,7 +845,7 @@ export function useEmirIslemi() {
 type ParcaOzellikleri = Omit<Ozellikler, 'kapat'>;
 
 // Başlıktaki işlemler: duruma göre tek ana düğme (taslakta "Plana al", üretimi bitince "Kapanış onayları") ve "İşlemler" menüsü.
-export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirAc, ekOgeler = [] }: ParcaOzellikleri & { ekOgeler?: readonly MenuOgesi[] }) {
+export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirAc, ekOgeler = [], baglantilar = [] }: ParcaOzellikleri & { ekOgeler?: readonly MenuOgesi[]; baglantilar?: readonly MenuOgesi[] }) {
   const yonlen = useNavigate();
   const isl = useEmirIslemi();
   const [iptal, setIptal] = useState(false);
@@ -869,7 +869,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
     }))(adetMenuNedeni(o, (d.emirler?.orders ?? []).some((x) => x.parentId === o.id && acikMi(x))))] : []),
     ...(ana && acik && yetki.emirDuzenle ? [{ anahtar: 'tur', baslik: 'Emir türünü değiştir', simge: 'tag' as const, sec: () => { isl.ac('tur'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { isl.ac('katil'); } }] : []),
-    { anahtar: 'akis', baslik: 'Rotayı akışta aç', simge: 'route' as const, sec: () => { git('schema', o.itemId); } },
+    ...baglantilar,
     ...(plandaMi(o) ? [{ anahtar: 'kanban', baslik: 'Kanbanda göster', simge: 'grid' as const, sec: () => { void yonlen(KANBAN_YOLU); } }] : []),
     ...(ana ? [{ anahtar: 'ana', baslik: `Ana emir ${ana.no}`, simge: 'back' as const, sec: () => { emirAc(ana.id); } }] : []),
     ...(ana && acik && yetki.emirBol ? [{

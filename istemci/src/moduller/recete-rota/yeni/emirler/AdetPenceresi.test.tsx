@@ -54,9 +54,9 @@ describe('4474 adedi değiştir', () => {
 
   it('bugünkü adet salt okunur; adet ve neden yokken Kaydet kapalı; sonuç ihtiyaç, serbest kalan ve uyarıyı gösterir', async () => {
     const { pencere } = await ac(ONIZLEME);
-    const bugun = within(pencere).getByLabelText(/^Bugünkü adet/) as HTMLInputElement;
-    expect(bugun.readOnly).toBe(true);
-    expect(bugun.value).toBe('10');
+    const bugun = within(pencere).getByRole('group', { name: 'Bugünkü adet' });
+    expect(bugun.textContent).toBe('10');
+    expect(within(bugun).queryByRole('spinbutton')).toBeNull();
     expect(kaydetDugmesi(pencere).disabled).toBe(true);
     fireEvent.change(within(pencere).getByLabelText(/^Yeni adet/), { target: { value: '4' } });
     await within(pencere).findByText('Fazla ayrılan 12 ORN-HAM-1 serbest kalır.');

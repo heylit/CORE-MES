@@ -26,6 +26,7 @@ import { Iplik } from './Iplik.tsx';
 import { SonDurumOzeti } from './SonDurum.tsx';
 import { BeklemeSeridi, BekletPenceresi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
+import { BilgiSeridi } from './BilgiSeridi.tsx';
 import { EmirBilgileri } from './EmirBilgileri.tsx';
 import { EmirDuzenle } from './EmirDuzenle.tsx';
 import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
@@ -34,9 +35,10 @@ import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
 import { TelafiBagi, TelafiPenceresi, useTelafiOgesi } from './Telafi.tsx';
-import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, bitenUrun, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
+import './emir-sayfasi.css';
 
 type Emir = EmirAyrintiCevabi['emir'];
 
@@ -60,14 +62,15 @@ const defterSatirlari = (v: EmirAyrintiCevabi): DefterSatiri[] => {
     .map((s, i) => ({ s, i })).sort((a, b) => Date.parse(defterZamani(a.s)) - Date.parse(defterZamani(b.s)) || a.i - b.i).map((x) => x.s);
 };
 
-// Emir sayfası (3039): üstte kimlik, yaşam döngüsü ve dört özet; altta sekmeler. Her bilgi tek yerde durur: adımlar yalnız "Adımlar"
+// Emir sayfası (3039, 4710): üstte kimlik, bilgi şeridi, yaşam döngüsü ve ilerleme; altta uyarılar ve sekmeler. Her bilgi tek yerde durur: adımlar yalnız "Adımlar"
 // sekmesindedir. Emri değiştiren parçalar (işlemler, adım listesi, malzeme) üstteki modülden parametre olarak gelir (ADR 0006); verilmezse
 // sayfa salt okunurdur ve adımlar emrin kendi ilerlemesinden çizilir.
 export interface EmirParcalari {
   // Parçaların ortak kaynağı (sayfa başına tek köprü) bütün sayfayı sarar.
   sar: (icerik: ReactNode) => ReactNode;
-  // ekOgeler: bu modülün kendi işlemleri (3050 a "Beklet"); sahibin "İşlemler" menüsüne girer, tek menü kalır.
-  islemler: (emirId: number, ekOgeler: readonly MenuOgesi[]) => ReactNode;
+  // ekOgeler: bu modülün kendi işlemleri (3050 a "Beklet"), baglantilar: emri başka ekranda açan maddeler. İkisi de sahibin "İşlemler"
+  // menüsüne girer, tek menü kalır.
+  islemler: (emirId: number, ekOgeler: readonly MenuOgesi[], baglantilar: readonly MenuOgesi[]) => ReactNode;
   // Adım tablosunu (statü, hazırlık, ayrıntı) bu modül çizer (3581); üstteki modül kendi adım satırlarıyla `tablo`yu çağırır.
   adimlar: (emirId: number, tablo: AdimTablosuYuvasi) => ReactNode;
   malzeme: (emirId: number) => ReactNode;
@@ -75,8 +78,8 @@ export interface EmirParcalari {
   yenile?: () => void;
 }
 
-type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar' | 'gecmis';
-const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar', 'gecmis'];
+type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar' | 'gecmis' | 'bilgi';
+const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar', 'gecmis', 'bilgi'];
 
 // Yaşam döngüsü: emir bu sırayla ilerler; iptal yan yoldur. "Kapanış onayı" üretimi biten emrin kalite ve müdür onayıdır (1082 a).
 type AsamaAdi = 'taslak' | 'planli' | 'uretimde' | 'bitti' | 'kapanis' | 'kapandi';
@@ -117,7 +120,7 @@ function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }
     <>
     {/* Telefonda şerit kaymaz: yalnız geçerli aşama ve sırası yazılır. */}
     <p className="tc-emir-yasam-kisa" aria-hidden="true">
-      {iptal ? 'İptal' : gecerli ? `${simdi >= ASAMALAR.length ? 'Kapandı' : gecerli.baslik}${bekleme ? ' · Beklemede' : ''} · ${String(Math.min(simdi + 1, ASAMALAR.length))}/${String(ASAMALAR.length)}` : ''}
+      {iptal ? 'İptal' : gecerli ? `${simdi >= ASAMALAR.length ? 'Kapandı' : gecerli.baslik}${bekleme ? ' · Beklemede' : ''} · Aşama ${String(Math.min(simdi + 1, ASAMALAR.length))}/${String(ASAMALAR.length)}` : ''}
     </p>
     <ol ref={serit} className="tc-emir-yasam" aria-label="Emrin yaşam döngüsü">
       {ASAMALAR.map((a, i) => {
@@ -167,8 +170,8 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
   sonDurum: { gorur: boolean; yazar: boolean };
 }) {
   const canli = emir.canli ?? null;
-  const saglam = saglamSayisi(emir);
   const il = veri.ilerleme ?? null;
+  const urun = bitenUrun(emir, il);
   const biten = il ? il.adimlar.filter((a) => a.durum === 'tamam').length : null;
   const adim = suAnkiAdim(il);
   const son = veri.kayitlar.reduce<UretimKaydi | null>((s, k) => (s === null || k.zaman > s.zaman ? k : s), null);
@@ -195,14 +198,15 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
     <div className="tc-emir-ozetler" role="group" aria-label="Emrin özeti">
       {ust ? (
         <>
-          <Ozet baslik="Partiler" simge="layers" deger={partiMetni(veri.partiOzeti)} alt="Sağlam sayımı partilerde" />
+          <Ozet baslik="Biten ürün" simge="layers" deger="Partilerde" alt="Sağlam sayımı partilerde" />
           <Ozet baslik="Rota ilerlemesi" simge="route" deger="Partilerde" alt="Adımlar partilerde yürür" />
         </>
       ) : (
         <>
-          <Ozet baslik="Sağlam / emir adedi" simge="check" deger={`${saglam === null ? '—' : String(saglam)} / ${String(emir.adet)}`}
-            cubuk={saglam === null || emir.adet === 0 ? null : Math.min(100, Math.floor((saglam / emir.adet) * 100))}
-            alt={canli ? `Hurda ${String(canli.hurda)}` : null} />
+          <Ozet baslik="Biten ürün" simge="check" deger={`${urun.adet === null ? '—' : String(urun.adet)} / ${String(emir.adet)}`}
+            cubuk={urun.adet === null || emir.adet === 0 ? null : Math.min(100, Math.floor((urun.adet / emir.adet) * 100))}
+            alt={[urun.opNo === null ? null : `OP ${String(urun.opNo)} çıkışı`, canli ? `Hurda ${String(canli.hurda)}` : null,
+              veri.kolHurdasi != null ? `Kollardaki hurda ${String(veri.kolHurdasi)}` : null].filter(Boolean).join(' · ') || null} />
           <Ozet baslik="Rota ilerlemesi" simge="route" deger={il ? `%${String(il.rota)}` : '—'} cubuk={il?.rota ?? null}
             alt={il && biten !== null ? `${String(biten)} / ${String(il.adimlar.length)} adım bitti` : 'İş emri yok'} />
         </>
@@ -281,54 +285,56 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
     if (!iplikAcik) setIplikAcik(true);
     setOynatma((n) => n + 1);
   };
-  const gorunumler: MenuOgesi[] = [
+  const baglantilar: MenuOgesi[] = [
     // 4287: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını açar.
     ...(receteRotaGorur ? [{ anahtar: 'rr', baslik: 'Rotasını gör', simge: 'route' as const, sec: () => { void yonlendir(malzemeNo === null ? '/recete-rota/schema' : `/recete-rota/schema?urun=${String(malzemeNo)}`); } }] : []),
     ...(emir && akisGorur ? [{ anahtar: 'akis', baslik: "Akış Süresi'nde aç", simge: 'gantt' as const, sec: () => { void yonlendir(`/akis/${String(emirId)}`); } }] : []),
   ];
   const sekmeler = [
-    { anahtar: 'adimlar', baslik: 'Adımlar ve hazırlık', simge: 'route' },
+    { anahtar: 'adimlar', baslik: 'İş emirleri', simge: 'route' },
     { anahtar: 'malzeme', baslik: 'Malzeme', simge: 'box' },
     ...(fislerGorur ? [{ anahtar: 'fisler', baslik: 'Fişler', simge: 'file' } as const] : []),
     { anahtar: 'stok', baslik: 'Stok ve kapanış', simge: 'pallet' },
     { anahtar: 'kayitlar', baslik: 'Kayıtlar', simge: 'list' },
     { anahtar: 'gecmis', baslik: 'Parça geçmişi', simge: 'clock' },
+    { anahtar: 'bilgi', baslik: 'Emir bilgileri', simge: 'file' },
   ] as const;
 
   return (
     <>
-    {/* Geri ve başka ekranlara bağlantılar başlığın üstünde: başlıkta yalnız durumun ana işi ve "İşlemler" kalır. */}
     <nav className="tc-emir-yol" aria-label="Emrin bağlantıları">
       <Dugme simge="chev-left" onClick={() => { void yonlendir('/uretim-emirleri'); }}>Üretim emirleri</Dugme>
-      {gorunumler.length > 0 && <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={gorunumler} />}
     </nav>
-    <Kart
-      baslik={emir ? emir.emirNo : 'Üretim emri'}
-      baslikEki={emir && <><Rozet ton={durum.ton}>{durum.etiket}</Rozet>{bekleme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{emir.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}{satirEki.smartes.gorunur && <> <SmartesEmirBasligi bilgi={satirEki.smartes.bilgi} hata={satirEki.smartes.hata} /></>}</>}
-      sag={emir && (parcalar || emirDuzenler) ? (
-        <div className="tc-emir-ust tc-emir-ust-sag">
-          {emirDuzenler && <Dugme simge="edit" disabled={adimliEmir === undefined} onClick={() => { setDuzenleAcik(true); }}>Düzenle</Dugme>}
-          {parcalar?.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi])}
-        </div>
-      ) : undefined}
-    >
+    <Kart baslik={emir ? undefined : 'Üretim emri'}>
       {ayrinti.isPending && <DurumKutusu durum="yukleniyor" />}
       {ayrinti.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(ayrinti.error, 'Emir alınamadı.')} yenile={() => { void ayrinti.refetch(); }} />}
       {emir && ayrinti.data && (
         <>
-          <div className="tc-emir-kimlik">
+          <header className="tc-emir-bas">
             {malzemeNo !== null && <KucukResimKutusu resim={resim.get(malzemeNo)} ad={emir.parcaAd} boy="orta" />}
-            <div className="tc-emir-kimlik-metin">
-              <span className="tc-emir-kimlik-parca">
+            <div className="tc-emir-bas-metin">
+              <div className="tc-emir-bas-no">
+                <h2>{emir.emirNo}</h2>
+                <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
+                {bekleme && <Rozet ton="uyari">Beklemede</Rozet>}
+                {emir.rotaBekliyor === true && <Rozet ton="uyari">Rota bekliyor</Rozet>}
+                {satirEki.smartes.gorunur && <SmartesEmirBasligi bilgi={satirEki.smartes.bilgi} hata={satirEki.smartes.hata} />}
+              </div>
+              <span className="tc-emir-bas-parca">
                 <b>{emir.parcaNo}</b> {emir.parcaAd}
                 {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(emir.parcaRevizyonu)}</span></>}
+                {emir.ustKayit === true && <small>Üst kayıt, partilerde üretilir</small>}
               </span>
-              <small>
-                {emir.ustKayit === true ? `${partiMetni(ayrinti.data.partiOzeti)} · Üst kayıt, partilerde üretilir` : `${String(emir.adet)} adet · ${emir.istasyon?.ad ?? 'İstasyon atanmamış'}`} · Açan {emir.acan.ad}
-                {ayrinti.data.kolHurdasi != null && ` · Kollardaki hurda ${String(ayrinti.data.kolHurdasi)}`}
-              </small>
             </div>
-          </div>
+            <div className="tc-emir-ust tc-emir-ust-sag">
+              {emirDuzenler && <Dugme simge="edit" disabled={adimliEmir === undefined} onClick={() => { setDuzenleAcik(true); }}>Düzenle</Dugme>}
+              {parcalar ? parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi], baglantilar)
+                : baglantilar.length > 0 && <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} />}
+            </div>
+          </header>
+          <BilgiSeridi emir={emir} adimli={adimliEmir} oncelikGorur={satirEki.adimliOkur && malzemeNo !== null} partiler={emir.ustKayit === true ? partiMetni(ayrinti.data.partiOzeti) : null} />
+          <YasamSeridi emir={emir} bekleme={bekleme} />
+          <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
           <TeslimBagi emirId={emir.id} />
           <BeslemeBagi emirId={emir.id} />
           <TelafiBagi emir={emir} />
@@ -341,17 +347,14 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
               parcaRevizyonu={emir.parcaRevizyonu} secimGerekli={emir.parcaRevizyonuSecimGerekli === true}
             />
           )}
-          <YasamSeridi emir={emir} bekleme={bekleme} />
-          <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
-          <EmirBilgileri emir={emir} />
+          {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
+          {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
+          <TelafiPenceresi emir={emir} />
+          {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}
           {duzenleAcik && adimliEmir && (
             <EmirDuzenle emir={adimliEmir} kunye={emir} kapat={() => { setDuzenleAcik(false); }} degisti={parcalar?.yenile} adetDegistir={parcalar ? adetDegistir : undefined} />
           )}
-          <TelafiPenceresi emir={emir} />
-          {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
-          {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
-          {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}
 
           <Sekmeler etiket="Emrin bölümleri" sekmeler={sekmeler} secili={sekme} sec={sekmeSec} />
           <div className="tc-emir-sekme" role="tabpanel" aria-label={sekmeler.find((s) => s.anahtar === sekme)?.baslik}>
@@ -385,6 +388,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 {!parcalar && emir.malzemeNo == null && <p className="tc-emir-not">Bu emrin malzeme kartı yok.</p>}
               </>
             )}
+            {sekme === 'bilgi' && <EmirBilgileri emir={emir} />}
             {sekme === 'fisler' && fislerGorur && <EmirFisleri emirId={emir.id} emirNo={emir.emirNo} mrpGorur={mrpGorur} />}
             {sekme === 'stok' && (
               <>

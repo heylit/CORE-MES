@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { AdetOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, Girdi, Pencere, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import { KilitliAlan } from '../../../uretim-emirleri/disari.ts';
 import { sayi } from '../bicim.ts';
 import { RR_ANAHTARI, RrHatasi } from '../veri.ts';
 import type { useEmirKomutu } from './komut.ts';
@@ -71,7 +72,7 @@ export function AdetPenceresi({ emir: o, acik, kapat, komut }: {
   const form = (
     <div className="tc-rr3-adet-form">
       <div className="tc-rr3-adet-ikili">
-        <Girdi etiket="Bugünkü adet" value={sayi(o.qty)} readOnly />
+        <KilitliAlan etiket="Bugünkü adet" deger={sayi(o.qty)} />
         <Girdi etiket="Yeni adet" inputMode="numeric" required value={yeniMetin} onChange={(e) => { setYeniMetin(e.target.value); }} hata={adetHatasi} data-ilk-odak />
       </div>
       <CokSatir etiket="Neden" required rows={2} maxLength={500} value={neden} onChange={(e) => { setNeden(e.target.value); }}

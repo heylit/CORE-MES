@@ -7,7 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KayitlarCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
-import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { BildirimSaglayici, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import { ReceteRotaYeni, RrSaglayici } from './ReceteRotaYeni.tsx';
 import { SEKMELER, sekmeAdresi } from './sekmeler.ts';
 import { UretimEmirleri as EmirListesi } from './emirler/UretimEmirleri.tsx';
@@ -196,11 +196,11 @@ export function yeniEmirAc(ilkUrun: string | null = null, kapat: () => void = ()
   ));
 }
 
-export function emirSayfasiAc(kayitNo = 61, arama = '') {
+export function emirSayfasiAc(kayitNo = 61, arama = '', baglantilar?: readonly MenuOgesi[]) {
   return ueSar(`/uretim-emirleri/${String(kayitNo)}${arama}`, (
     <EmirAlani>
       <section aria-label="Emir sayfası">
-        <EmirParcasi kayitNo={kayitNo} parca="islemler" />
+        <EmirParcasi kayitNo={kayitNo} parca="islemler" baglantilar={baglantilar} />
         <EmirParcasi kayitNo={kayitNo} parca="adimlar" />
         <EmirParcasi kayitNo={kayitNo} parca="malzeme" />
       </section>
