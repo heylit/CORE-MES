@@ -383,6 +383,24 @@ export function logoTaslakKartAra(
     [icindeDeseni(g.metin), no, g.turler, false, null, [...g.gizli], g.sinir]);
 }
 
+// 4701 a: satın alma talebine bağlanan, hiç aktif olmamış kartlar. Logo taslağı ve onaya gönderilmiş hizmet kartı kaleme seçilir; öteki taslak
+// seçilmez ama kaleme bağlıyken (onaydan geri çekildi, türü değişti) talep yine onayını bekler.
+const ONAYDAKI_HIZMET = `k.tur = 'hizmet' AND NOT k.aktif_oldu AND k.onay_durumu = 'onayda'`;
+export function onaysizKartlar(db: Db, nolar: readonly number[]): Promise<{ no: number; durum: 'bekliyor' | 'reddedildi' | 'taslak' }[]> {
+  return db.sorgu(
+    `SELECT k.no, CASE WHEN k.logo_kayit_no IS NULL AND k.tur <> 'hizmet' THEN 'taslak' WHEN ${REDDEDILDI} THEN 'reddedildi'
+                       WHEN (${LOGO_TASLAGI}) OR (${ONAYDAKI_HIZMET}) THEN 'bekliyor' ELSE 'taslak' END AS durum
+       FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[]) AND NOT k.aktif_oldu AND k.onay_durumu IN ('taslak', 'onayda')`, [[...nolar]]);
+}
+export function onayBekleyenKartAra(
+  db: Db, g: { metin: string; turler: readonly string[]; hizmetYonu: string | null; gizli: readonly number[]; sinir: number },
+): Promise<KatalogMalzemeOzeti[]> {
+  const no = /^\d{1,9}$/.test(g.metin) ? Number(g.metin) : null;
+  return db.sorgu<KatalogMalzemeOzeti>(
+    `SELECT ${OZET_SECIMI} WHERE ${ARAMA_KOSULU} AND ((${LOGO_TASLAGI}) OR (${ONAYDAKI_HIZMET})) AND NOT ${REDDEDILDI} ORDER BY k.stok_kodu, k.no LIMIT $7`,
+    [icindeDeseni(g.metin), no, g.turler, false, g.hizmetYonu, [...g.gizli], g.sinir]);
+}
+
 // Genel arama (1233 sözleşmesi): seçicilerle aynı koşul (trigram indeksi), sıra tam kod, kart no, koddan başlayan, yeniden eskiye.
 // Desenler çağırandan kaçırılmış gelir. Taslak ve onaydaki kart da döner; iptal dönmez.
 export function katalogKayitAra(

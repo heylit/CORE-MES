@@ -190,8 +190,8 @@ export const ILETILER = {
   kartYok: `Malzeme kartı bulunamadı; yeni kart "${MALZEMELER_SAYFALARI[0].baslik}" sayfasında açılır.`,
   kartAktifDegil: 'Kataloğa yalnız aktif malzeme kartı bağlanır.',
   kartBirimsiz: 'Malzeme kartının birimi yok; önce kartta birimi girin.',
-  // 4533 a: Logo'dan alınıp onay bekleyen kart kaleme girer; kart onaylanana kadar talep onayı ve satın alma adımı bekler.
-  kartOnayBekliyor: (kodlar: readonly string[]): string => `Kart onay bekliyor (Logo'dan alındı): ${kodlar.join(', ')}. Kart onaylanınca devam edilir.`,
+  // 4533 a, 4701 a: Logo'dan alınan ya da yeni açılan hizmet kartı onay beklerken kaleme girer; kart onaylanana kadar talep onayı ve satın alma adımı bekler.
+  kartOnayBekliyor: (kodlar: readonly string[]): string => `Kart onay bekliyor: ${kodlar.join(', ')}. Kart onaylanınca devam edilir.`,
   kartReddedildi: (kod: string): string => `${kod} kartı onayda reddedildi; kalemi başka kartla değiştirin.`,
   kurYok: (paraBirimi: string, tarih: string): string => `Finansta ${tarih} için ${paraBirimi} kuru yok; teklife o günün kurunu girin.`,
   firmaYok: 'Firma bulunamadı.',
@@ -963,11 +963,10 @@ export function talepKartiReddi(
   if (!(izin.turler as readonly string[]).includes(kart.tur)) return ILETILER.kartTuruTalepteYok;
   return izin.hizmetYonu === undefined || kart.hizmetYonu === izin.hizmetYonu ? null : ILETILER.kartTuruTalepteYok;
 }
-// 4533 a: Logo'dan alınmış, hiç aktif olmamış ve reddedilmemiş kart ("bekliyor") aktif gibi denetlenir (tür, birim yine aranır);
-// onayda reddedilen kart girmez. Logo'dan alınmamış taslak kart bugünkü gibi girmez.
-export type LogoTaslakDurumu = 'bekliyor' | 'reddedildi';
-export function logoTaslakKartReddi<K extends { kod: string; onayDurumu: string }>(
-  kart: K | undefined, durum: LogoTaslakDurumu | undefined, red: (k: K | undefined) => string | null,
+// 4533 a, 4701 a: onay bekleyen kart ("bekliyor": Logo taslağı ya da onaydaki hizmet kartı) aktif gibi denetlenir (tür, birim yine aranır);
+// onayda reddedilen ve onaya gönderilmemiş taslak kart girmez.
+export function onaysizKartReddi<K extends { kod: string; onayDurumu: string }>(
+  kart: K | undefined, durum: 'bekliyor' | 'reddedildi' | 'taslak' | undefined, red: (k: K | undefined) => string | null,
 ): string | null {
   if (kart !== undefined && durum === 'reddedildi') return ILETILER.kartReddedildi(kart.kod);
   return red(kart !== undefined && durum === 'bekliyor' ? { ...kart, onayDurumu: 'aktif' } : kart);

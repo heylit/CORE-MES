@@ -16,6 +16,8 @@ export { malzemeKesiti } from './servis.ts';
 export { aktifMalzemelerSinirli, malzemeOzetleri, malzemeAra, malzemeYerlilikOranlari, olcuBirimleri, satisBirimleri } from './servis.ts';
 // 4515 (2 a): Logo'dan alınmış onay bekleyen kartlar (satış kalemine uyarıyla girer) ve aramaları. Yetki denetlemez.
 export { logoTaslakKartAra, logoTaslakKartDurumlari } from './servis.ts';
+// 4701 a: satın alma talebine giren onaysız kartlar (Logo taslağı ve onaydaki hizmet kartı) ve aramaları. Yetki denetlemez.
+export { onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu } from './servis.ts';
 // Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler.
 export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [malzemeAramaKaynagi];
 // 1247 d: satın alma kabulünde giriş kalite kontrolü isteyen kartlar.
