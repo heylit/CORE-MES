@@ -470,7 +470,7 @@ function durumDugmeleriHam(durum: string): DurumDugmesi[] {
   ];
   return [{ key: 'n', eylem: 'next', simge: 'next', etiket: 'Sıradaki İş', ton: 'hazard', ana: true }];
 }
-// 4637 F2 a: geri alınabilir son işlemin iletisi tuş sütununda bu kadar durur (Bildirimler satırındaki kendi süresindedir).
+// 4637 F2 a: geri alınabilir son işlemin iletisi tuş sütununda bu kadar durur (listedeki kendi süresindedir).
 export const GERI_AL_TUS_MS = 5000;
 // 3583 Y4: eylem satırı sabit üç yuvadır (Başlat ya da Durdur · Durdur ya da Hazırlık · Bitir). Durumun düğmesi olmayan yuva yerinde
 // pasif kalır; yuva yer değiştirmez, çünkü düğme sayısı durumla oynayınca operatörün parmağı yanlış düğmeye düşüyordu.
@@ -769,10 +769,10 @@ export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | nu
   return !d.onizleme && d.rol === 'operator' && !UZAK_MODSUZ_TURLER.has(d.istasyonTuru);
 }
 
-// Numune kalitedeyken iş sürer; durum üstteki Bildirimler satırında da yazar (yalnız etkin kartta kalınca gözden kaçıyordu). Bekleme
+// Numune kalitedeyken iş sürer; durum bildirimlerde de yazar (yalnız etkin kartta kalınca gözden kaçıyordu). Bekleme
 // süresi kartta akar; bildirim metni sabit ve kısadır ki satır her saniye değişmesin, telefonda kesilmesin (kartın başlığıyla aynı).
 // 4051: eylemsiz bilgi görevi (numune kalitede, ilk parça kararı bekliyor, ilk parçayı say) bir bildirimdir; "Şimdi" yuvasında değil
-// üstteki Bildirimler satırında görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
+// bildirimlerde görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
 export const bildirimGorevi = (g: { quiet?: boolean; act?: unknown; key?: string } | null | undefined): boolean =>
   !!g && g.quiet === true && !g.act && typeof g.key === 'string';
 // 4240 D5: İş ayrıntısı Bildirimler sekmesinin satırları. Planlı duruş ve vardiya notu kendi bandında (geç ve kapat eylemleriyle) yazar,
@@ -785,13 +785,31 @@ export function pencereBildirimleri<T extends { anahtar: string }>(liste: readon
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;
 
-// 4485: terminalin iletileri Bildirimler satırındadır: genişte üst panel; darda üretim görünümünün uyarı şeridi (760 boy altında şerit
-// çizilmez) ya da Bildirimler sekmesinin tablosu. Satırın olmadığı görünümde (önizleme, depo işi, uzak mod, darda başka sekme, alçak
-// telefon) ileti köşede yüzer.
-export function bildirimSatiriVarMi(g: { onizleme: boolean; dar: boolean; depo: boolean; uzak: boolean; gorunum: string; alcak: boolean }): boolean {
-  if (g.onizleme || g.depo || g.uzak) return false;
-  return !g.dar || g.gorunum === 'bild' || (g.gorunum === 'prod' && !g.alcak);
+// 4696: terminalin bildirimleri yerleşimi itmeyen yüzen penceresindedir (YuzenBildirimler). Pencerenin çizilmediği görünümde (önizleme,
+// depo işi, uzak mod) işlem iletisi kabuğun köşesinde yüzer.
+export function yuzenBildirimVarMi(g: { onizleme: boolean; depo: boolean; uzak: boolean }): boolean {
+  return !g.onizleme && !g.depo && !g.uzak;
 }
+export const YUZEN_BILDIRIM_MS = 8000;
+interface YuzenAday { anahtar: string; ton: string; eylem?: { etiket: string }; kapat?: () => void; acilir?: boolean }
+// Kimlikte metin yoktur: içindeki sayı değişen uyarı (bekleyen işlem, kalan süre) kapatıldıktan sonra yeniden açılmaz; tonu ağırlaşınca açılır.
+export const yuzenKimligi = (is: string, u: YuzenAday): string => `${is}|${u.anahtar}|${u.ton}`;
+const GERI_AL = 'Geri al';
+// Bilgi (numune sırası gibi) yalnız sayıda ve listededir. geriAlTusta: Geri al tuş sütununda yazıyorsa aynı ileti ayrıca açılmaz.
+export function yuzenler<T extends YuzenAday>(liste: readonly T[], g: { is: string; kapatilan: ReadonlySet<string>; geriAlTusta: boolean }): T[] {
+  return liste.filter((u) => (u.kapat ? !(g.geriAlTusta && u.eylem?.etiket === GERI_AL) : u.ton !== 'sirada' || u.acilir === true) && !g.kapatilan.has(yuzenKimligi(g.is, u)));
+}
+// Süresi pencerede sayılan bildirim: engel kapatılana kadar durur, işlem iletisinin süresi kendi kaydındadır.
+export const yuzenSureliMi = (u: YuzenAday): boolean => !u.kapat && u.ton !== 'durdu';
+// Geri al yalnız son işlemde geçerlidir: art arda sayımda öncekilerin iletisi listeyi ve sayıyı şişirmez. Liste en yenisi öndedir.
+export function gecerliIletiler<T extends YuzenAday>(iletiler: readonly T[]): T[] {
+  const son = iletiler.findIndex((u) => u.eylem?.etiket === GERI_AL);
+  return iletiler.filter((u, i) => u.eylem?.etiket !== GERI_AL || i === son);
+}
+// Rıhtımdaki sayı: genişte "Geri al" tuş sütunundadır, listede durur ama sayılmaz; yoksa sayı her basışta yanıp söner.
+export const bildirimAdedi = (liste: readonly YuzenAday[]): number => liste.filter((u) => u.eylem?.etiket !== GERI_AL).length;
+// Sayı rozeti dar bir dairedir; üç hane sığmaz.
+export const rozetYazisi = (n: number): string => (n > 99 ? '99+' : String(n));
 
 // 4637 (08:28Z kararı): vardiya hedefi yeni alan değildir; terminal iş başlayınca kalan vardiyadan ve çevrimden hesaplar. Hesap Üretim >
 // Günlük hedef ile aynı ortak işlevdir (paylasilan/uretim-hedefi.ts); çevrim dönüşümü yalnız cevrimSuresiSn'de. Paketin cycle'ı parça

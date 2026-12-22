@@ -1,8 +1,8 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4623 B3: Terminal + SmartES istasyonunda işin SmartES çalışması Bildirimler satırında (darda uyarı şeridinde) yazar. SmartES başlattıysa
-// Başlat kapalıdır; kişi eşlemesi bekleyen işte açıktır ve satır önce "Kişi eşlemesi bekliyor"u söyler (dar şeritte kesilmesin).
+// 4623 B3: Terminal + SmartES istasyonunda işin SmartES çalışması yüzen bildirimde yazar (4696). SmartES başlattıysa
+// Başlat kapalıdır; kişi eşlemesi bekleyen işte açıktır ve ileti önce "Kişi eşlemesi bekliyor"u söyler (dar kartta kesilmesin).
 // Paketler tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = (id: number, no: string, op: string, seq: number, tmi: Record<string, unknown>) => ({
   id: `ekran-smartes-${String(id)}`, no, opType: 'cnc', st: {}, partNo: 'ORN-PRC-2', part: 'ORN flanş', rev: 'A', op, machine: 'ORN-TORNA-1', mc: 'ORN-CNC-02',
@@ -25,7 +25,7 @@ async function kur(page: Page, tmi: Record<string, unknown>): Promise<void> {
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [] } }));
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
 }
-const satir = (page: Page, dar: boolean) => (dar ? page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])') : page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim').first());
+const satir = (page: Page) => page.locator('.tc-ay1-yuzen-kart').first();
 const darMi = (ad: string) => ad === 'g360' || ad === 'g768';
 
 test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
@@ -34,7 +34,7 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
   test('SmartES başlattı: satır saat ve kullanıcıyı yazar, Başlat kapalı', async ({ page, ac }, bilgi) => {
     await kur(page, { uretimKaynagi: 'smartes', smartesCalisma: calisma({}) });
     await ac('/uretim-terminali');
-    await expect(satir(page, darMi(bilgi.project.name))).toContainText('SmartES’te başladı · 10:42 · ORN-OP1', { timeout: 15_000 });
+    await expect(satir(page)).toContainText('SmartES’te başladı · 10:42 · ORN-OP1', { timeout: 15_000 });
     // Genişte düğme kapalı; darda tek tuş yerine "Üretim SmartES’ten" bilgisi durur, Başlat yoktur.
     if (darMi(bilgi.project.name)) {
       await expect(page.getByText('Üretim SmartES’ten').first()).toBeVisible();
@@ -47,10 +47,10 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
   test('kişi eşlemesi bekliyor: Başlat açık, satır kişi eşlemesi ve eski bilgiyle başlar, metin görünür kalır', async ({ page, ac }, bilgi) => {
     await kur(page, { smartesCalisma: calisma({ basladi: false, kisiBekliyor: true, eski: true, kullanici: 'ORN-OP9' }) });
     await ac('/uretim-terminali');
-    const s = satir(page, darMi(bilgi.project.name));
+    const s = satir(page);
     await expect(s).toContainText('Kişi eşlemesi bekliyor · bilgi eski · SmartES’te çalışıyor', { timeout: 15_000 });
     await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeEnabled();
-    // Darda şerit iki satıra kayar: metin yatayda kesilmez.
+    // Darda metin satıra kayar, yatayda kesilmez.
     if (darMi(bilgi.project.name)) expect(await s.locator('span').first().evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   });
 
@@ -63,8 +63,9 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
     } }));
     await ac('/uretim-terminali');
     const dar = darMi(bilgi.project.name);
-    const kap = dar ? page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])') : page.locator('.tc-ay1-bp-bildirimler');
-    await expect(kap).toContainText('SmartES’te ORN-IE-91 çalışıyor · CORE’da emri yok · 10:50', { timeout: 15_000 });
-    if (!dar) await expect(kap).toContainText('Kişi eşlemesi bekliyor');
+    await expect(satir(page)).toContainText('SmartES’te ORN-IE-91 çalışıyor · CORE’da emri yok · 10:50', { timeout: 15_000 });
+    // Telefonda tek kart yüzer; ikincisi listededir.
+    if (dar) await expect(page.getByRole('button', { name: '+1 bildirim daha' })).toBeVisible();
+    else await expect(page.locator('.tc-ay1-yuzen')).toContainText('Kişi eşlemesi bekliyor');
   });
 });

@@ -59,7 +59,7 @@ export function TezgahSeridi({ makineKodu, isEmriId = null, iyiYaz, iyiDus, duze
   // Terminalin bu işteki yerel sayısı (iyi + hurda); geri alınınca düşer.
   yerelAdet?: number | null;
   durusSorusu?: DurusSorusu;
-  // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş; terminal Bildirimler satırında gösterir (şerit tek satır kalır).
+  // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş; terminal bildirimlerinde gösterir (şerit tek satır kalır).
   emirsizBildir?: (e: SmartesEmirsiz | null) => void;
 }) {
   const q = useQuery({

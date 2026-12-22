@@ -1,9 +1,8 @@
 import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4152: genişte sayacın çevresindeki uyarılar (numune planı "İlk parça · Sırası gelmedi", talimat eksiği, bekleyen ya da reddedilen
-// işlem) üstteki Bildirimler satırındadır; sol üretim sütunu uyarı gelip gidince uzamaz, kaydırma açılmaz. Satır simgeleri sayı gösterir.
-// 4637 F: Sıradaki işler ve Rota satırı yok (iş kartında işaret); Bildirimler satırı yalnız bildirim varken çizilir.
+// 4696: bildirim yerleşimi itmez. Uyarı ve ret, sol alanın altında (telefonda üstte) yüzen karttadır; sayı rıhtımdaki Bildirim
+// düğmesindedir, tamamı onun açtığı listededir. Bildirim gelip gidince tuşlar, sayaç ve rıhtım yerinden oynamaz (4152: sol sütun kaymaz).
 // Paket, adımlar ve talimatlar tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = {
   id: 'ekran-bildirim-99300', no: 'UE-ORN-BLD', opType: 'cnc', st: {}, partNo: 'ORN-PRC-2', part: 'ORN flanş', rev: 'A', op: 'Op 30 · Freze (CNC)',
@@ -38,13 +37,27 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { gelen: { bekleyen: [], yolda: [] }, cikan: [], edilen: [] } }));
 }
 
-const bildirimler = (page: Page) => page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? ''));
+const kartlar = (page: Page) => page.locator('.tc-ay1-yuzen-kart').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? ''));
+const rihtim = (page: Page) => page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Bildirim/ });
+// Kartın üstüne gelmemesi ve yerinden oynatmaması gereken parçalar: bütün tuşlar, sayaç, rıhtım ya da telefonun alt çubuğu.
+const YERINDE = '.tc-ay1-f-sag button, .tc-ay1-sayac, .tc-sp-alan, .tc-ay1-simdi, .tc-ay1-bp, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button, .tc-ay1-c-durum, .tc-ay1-tuslar button';
+const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter((e) => !e.closest('.tc-ay1-geri-al')).map((e) => {
+  const r = e.getBoundingClientRect();
+  return `${(e.getAttribute('aria-label') ?? e.className).slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
+}));
+const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart').evaluateAll((l) => l.flatMap((k) => {
+  const a = k.getBoundingClientRect();
+  return [...document.querySelectorAll('.tc-ay1-f-sag button, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button')].filter((t) => {
+    const b = t.getBoundingClientRect();
+    return b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  }).map((t) => t.textContent ?? '');
+}));
 
-test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () => {
+test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
   test.use({ hesap: 'ornek.operator1' });
 
   for (const [en, boy, buyuk] of [[1280, 800, false], [1366, 768, false], [1280, 720, false], [1366, 657, false], [1280, 800, true], [1366, 768, true]] as const) {
-    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: numune planı ve talimat eksiği üstte, sol sütun kaydırmasız`, async ({ page, ac }, bilgi) => {
+    test(`${String(en)}x${String(boy)}${buyuk ? ' %130 yazı' : ''}: talimat eksiği kartta, numune planı sayıda; sol sütun kaydırmasız`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) {
@@ -52,22 +65,15 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
       }
       await kur(page);
       await ac('/uretim-terminali');
-      await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toEqual(expect.arrayContaining(['İlk parça · Sırası gelmedi', '1 zorunlu madde eksik']));
+      await expect.poll(() => kartlar(page), { timeout: 15_000 }).toEqual(['1 zorunlu madde eksik']);
+      expect(await tusUstunde(page), 'kart tuşun üstünde').toEqual([]);
       const sahne = page.locator('.tc-ay1-sahne');
       await expect(sahne.locator('.tc-ay1-numune-serit, .tc-ay1-tl-not, .tc-bk-cip')).toHaveCount(0);
-      // Rozet: Bildirimler satırındaki sayı. 4637 F: Sıradaki işler ve Rota satırı yok; iş kartında işaret (sıradaki iş sayısı, biten/toplam adım).
-      await expect(page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-sayi')).toHaveText(/^\d+$/);
+      // Sayı bilgiyi de kapsar (numune planı). 4637 F: Sıradaki işler ve Rota satırı yok; iş kartında işaret (sıradaki iş sayısı, biten/toplam adım).
+      await expect(rihtim(page).locator('em')).toHaveText('2');
       await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Sıradaki işler/ }).locator('em')).toHaveText('3');
       await expect(page.locator('.tc-ay1-isaret', { hasText: /^Rota 2\/4/ })).toBeVisible();
-      // Rozet satırın adına binmez; ad kesilmez.
-      const binen = await page.locator('.tc-ay1-bp-bas').evaluateAll((l) => l.flatMap((bas) => {
-        const r = bas.querySelector('.tc-ay1-bp-sayi')?.getBoundingClientRect(), ad = bas.querySelector('b');
-        if (!r || !ad) return [];
-        const a = ad.getBoundingClientRect();
-        return r.right > a.left + 1 || ad.scrollWidth > ad.clientWidth + 1 ? [ad.textContent ?? ''] : [];
-      }));
-      expect(binen, 'rozet ada biniyor ya da ad kesiliyor').toEqual([]);
       // E: büyük durum şeridi yok.
       await expect(page.locator('.tc-ay1-ds')).toHaveCount(0);
       // Satır kuralı: panelde yatay kayma yok.
@@ -81,14 +87,13 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     });
   }
 
-  // 4240 D5: Bildirimler başlığı İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tabloda, kendi yeri olan "Aç" ile.
+  // 4240 D5: rıhtımdaki Bildirim İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tabloda, kendi yeri olan "Aç" ile.
   test('uyarılar penceresinde bildirimler görünür', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'Bildirimler satırı geniş düzendedir; telefon ve tablet düzeni değişmedi');
+    test.skip(bilgi.project.name !== 'g1280', 'rıhtım geniş düzendedir');
     await kur(page);
     await ac('/uretim-terminali');
-    await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toContain('İlk parça · Sırası gelmedi');
-    // 4637 F: Bildirimler satırının başlığı ya da rıhtımdaki Bildirim aynı pencereyi açar.
-    await page.getByRole('navigation', { name: 'Açılır sekmeler' }).getByRole('button', { name: /^Bildirim/ }).click();
+    await expect(rihtim(page).locator('em')).toHaveText('2', { timeout: 15_000 });
+    await rihtim(page).click();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
     const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
@@ -117,26 +122,78 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
   });
 });
 
-// 4485: genişte terminalin iletileri (işlem iletisi, Geri al, ret, uyarı) sayım alanının üstünde yüzmez; üstteki Bildirimler satırının
-// önünde durur, kapatılınca satırdaki uyarılar görünür. Pencere açıkken gelen ileti pencere kapanınca satırda okunur.
-test.describe('iletiler Bildirimler satırında (4485)', () => {
+// 4696: bildirim gelince, kapanınca ve Geri al çıkınca hiçbir tuş yerinden oynamaz; kart hiçbir tuşun üstüne gelmez.
+test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
   test.use({ hesap: 'ornek.operator1' });
-
-  test('Başlat penceresinin iletisi satırda, köşede bildirim yok; kapatınca satır uyarıya döner', async ({ page, ac }, bilgi) => {
-    test.skip(bilgi.project.name !== 'g1280', 'geniş düzen');
+  const RET = 'ORN hedef aşılıyor; adedi düzeltip yeniden girin.';
+  const calisan = async (page: Page, reddet: boolean): Promise<void> => {
     await kur(page);
+    // Ayrı kimlik: işin durumu sunucuya yazılır, öteki testlerin bekleyen işine karışmasın. Numune planı yok, talimat tamam: açılışta kart çıkmaz.
+    const id = `ekran-yuzen-${String(Date.now())}-${String(test.info().workerIndex)}`;
+    await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1, govde: { ...paket, id, plan: [] } }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1,
+      govde: { id, no: paket.no, state: 'running', good: 4, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }) : r.fulfill({ json: { surum: 2 } })));
+    await page.route('**/api/arkon/kayitlar/counts/ekle', async (r) => {
+      const satirlar = ((r.request().postDataJSON() as { satirlar?: { cid: string }[] } | null)?.satirlar ?? []);
+      await r.fulfill({ json: reddet ? { eklenen: 0, reddedilen: satirlar.map((x) => ({ cid: x.cid, ileti: RET })) } : { eklenen: satirlar.length } });
+    });
+  };
+  const goruntu = async (page: Page, ad: string): Promise<void> => {
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/${ad}.png` });
+  };
+
+  for (const [en, boy, buyuk] of [[0, 0, false], [0, 0, true], [1024, 768, false], [1451, 850, false], [1920, 1080, false]] as const) {
+    const ad = `${en ? `${String(en)}x${String(boy)}` : 'proje boyu'}${buyuk ? ' %130 yazı' : ''}`;
+    test(`${ad}: reddedilen sayımın kartı tuşları oynatmaz, kapatılana kadar durur`, async ({ page, ac }, bilgi) => {
+      test.skip(en !== 0 && bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
+      if (en) await page.setViewportSize({ width: en, height: boy });
+      if (buyuk) await yazi130(page);
+      await calisan(page, true);
+      await ac('/uretim-terminali');
+      const arti = page.getByRole('button', { name: /İyi \+1/ }).first();
+      await expect(arti).toBeEnabled({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      const once = await yerler(page);
+      expect(once.length).toBeGreaterThan(5);
+      await arti.click();
+      const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: RET });
+      await expect(kart).toBeVisible();
+      expect(await yerler(page), 'bildirim gelince').toEqual(once);
+      expect(await tusUstunde(page), 'kart tuşun üstünde').toEqual([]);
+      const tasan = await kart.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > document.documentElement.clientWidth || r.bottom > window.innerHeight; });
+      expect(tasan, 'kart ekrandan taşıyor').toBe(false);
+      await expect(page.locator('.tc-bildirimler .tc-bildirim')).toHaveCount(0);
+      await goruntu(page, `yuzen-${bilgi.project.name}-${String(en)}${buyuk ? '-130' : ''}`);
+      await page.waitForTimeout(8_500);
+      await expect(kart, 'engel kendiliğinden kapanmaz').toBeVisible();
+      await kart.getByRole('button', { name: 'Bildirimi kapat' }).click();
+      await expect(kart).toHaveCount(0);
+      expect(await yerler(page), 'kapatılınca').toEqual(once);
+    });
+  }
+
+  test('Geri al çıkınca ve kalkınca tuşlar yerinde; Geri al hiçbir tuşa binmez', async ({ page, ac }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g1280', 'Geri al tuş sütununda yalnız geniş düzendedir');
+    await calisan(page, false);
     await ac('/uretim-terminali');
-    await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toEqual(expect.arrayContaining(['1 zorunlu madde eksik']));
-    await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
-    await page.keyboard.press('Escape');
-    const ileti = page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-ileti[data-yer="bu"]');
-    await expect(ileti).toContainText('zorunlu talimat');
-    await expect(page.locator('.tc-bildirimler .tc-bildirim')).toHaveCount(0);
-    // Satır boyu ileti gelince değişmez; ileti sayım alanına binmez.
-    const satir = await page.locator('.tc-ay1-bp-bildirimler').boundingBox();
-    const sahne = await page.locator('.tc-ay1-sahne').boundingBox();
-    expect(satir && sahne && satir.y + satir.height <= sahne.y).toBe(true);
-    await ileti.getByRole('button', { name: 'Bildirimi kapat' }).click();
-    await expect(page.locator('.tc-ay1-bp-bildirimler .tc-ay1-bp-oge[data-yer="bu"]')).toHaveAttribute('aria-label', '1 zorunlu madde eksik');
+    const arti = page.getByRole('button', { name: /İyi \+1/ }).first();
+    await expect(arti).toBeEnabled({ timeout: 15_000 });
+    await page.waitForTimeout(500);
+    const once = await yerler(page);
+    await arti.click();
+    const geriAl = page.locator('.tc-ay1-f-sag .tc-ay1-geri-al');
+    await expect(geriAl).toBeVisible();
+    expect(await yerler(page)).toEqual(once);
+    await expect(rihtim(page).locator('em'), 'kendi sayımı bildirim sayılmaz').toHaveCount(0);
+    const binen = await geriAl.evaluate((g) => {
+      const a = g.getBoundingClientRect();
+      return [...document.querySelectorAll('.tc-ay1-f-sag button')].filter((t) => !g.contains(t)).filter((t) => { const b = t.getBoundingClientRect(); return a.top < b.bottom - 1 && b.top < a.bottom - 1; }).map((t) => t.textContent);
+    });
+    expect(binen).toEqual([]);
+    await goruntu(page, 'geri-al-1280');
+    await expect(geriAl).toHaveCount(0, { timeout: 8_000 });
+    expect(await yerler(page)).toEqual(once);
   });
 });

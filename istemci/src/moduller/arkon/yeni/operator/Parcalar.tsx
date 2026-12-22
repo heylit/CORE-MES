@@ -186,7 +186,7 @@ export function NumuneSeridi({ girdi }: { girdi: SeritGirdisi }) {
   );
 }
 
-// 4152: genişte numune planı üstteki Bildirimler satırında kural başına bir bildirimdir ("İlk parça · Sırası gelmedi").
+// 4152: numune planı kural başına bir bildirimdir ("İlk parça · Sırası gelmedi").
 const SERIT_TONU: Readonly<Record<SeritDurumu, TerminalUyarisi['ton']>> = {
   kalitede: 'sirada', zamani: 'ayar', red: 'durdu', tamam: 'sirada', siradaki: 'sirada', bekliyor: 'sirada',
 };
@@ -490,7 +490,7 @@ export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simg
     </div>
   );
 }
-// 4637 F2 a: son sayımın Geri al'ı tuş sütununda, İyi +1'in altında (Bildirimler satırındakiyle aynı eylem).
+// 4637 F2 a: son sayımın Geri al'ı tuş sütununda, Düzelt başlığının yerinde (bildirimdekiyle aynı eylem).
 export function GeriAlIletisi({ metin, yap }: { metin: string; yap: () => void }) {
   return (
     <p className="tc-ay1-geri-al" role="status">
@@ -636,40 +636,10 @@ export interface TerminalUyarisi {
   anahtar: string; simge: SimgeAdi; metin: string; ton: 'durdu' | 'durakli' | 'ayar' | 'sirada' | 'calisiyor';
   // Uyarının kendi açtığı yer (ör. hazırlık listesi); yoksa Bilgiler penceresi açılır.
   ac?: () => void; aria?: string;
-  // 4485: işlem iletisi (eski yüzen bildirim) satırda kendi düğmesini (Geri al) ve kapatmasını taşır.
+  // 4485: işlem iletisi kendi düğmesini (Geri al) ve kapatmasını taşır.
   eylem?: { etiket: string; yap: () => void }; kapat?: () => void;
-}
-// 4485: işlem iletisinin Geri al ve kapat düğmeleri; satırın kendi düğmesinin yanında durur (iç içe düğme olmaz).
-export function IletiDugmeleri({ u }: { u: TerminalUyarisi }) {
-  return (
-    <>
-      {u.eylem ? <button type="button" className="tc-ay1-ileti-eylem" onClick={() => { u.kapat?.(); u.eylem?.yap(); }}>{u.eylem.etiket}</button> : null}
-      {u.kapat ? <button type="button" className="tc-ay1-ileti-kapat" onClick={u.kapat} aria-label="Bildirimi kapat" title="Kapat"><Simge ad="x" boyut="k" /></button> : null}
-    </>
-  );
-}
-// Sayacın üstünde tek satır: en öncelikli uyarı ve kalanların sayısı. Sıra çağıranın verdiği sıradır (Kurgu Ek 2 Soru 3).
-export function UyariSeridi({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; ac: () => void }) {
-  const u = uyarilar[0];
-  // 3583: uyarı yokken de bölge yerinde durur (görünmez, yer tutar); sayaç uyarının gelip gitmesiyle oynamaz.
-  if (!u) return <div className="tc-ay1-uyari-seridi" data-bos="" aria-hidden="true" />;
-  // 4485: en öndeki işlem iletisiyse şerit kendisi düğme olmaz; metin, Geri al ve kapat yan yana (iç içe düğme yok).
-  if (u.kapat) {
-    return (
-      <div className="tc-ay1-uyari-seridi" data-ileti="" data-durum={u.ton} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
-        <button type="button" className="tc-ay1-bp-ileti-metin" onClick={u.ac ?? ac} title={uyarilar.map((x) => x.metin).join('\n')}>
-          <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}
-        </button>
-        <IletiDugmeleri u={u} />
-      </div>
-    );
-  }
-  return (
-    <button type="button" className="tc-ay1-uyari-seridi" data-durum={u.ton} onClick={u.ac ?? ac} title={uyarilar.map((x) => x.metin).join('\n')}
-      aria-label={[u.aria ?? u.metin, uyarilar.length > 1 ? `${String(uyarilar.length - 1)} uyarı daha` : null].filter(Boolean).join(' · ')}>
-      <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}<i className="tc-ay1-uyari-ok" aria-hidden="true"><Simge ad="chev-right" boyut="k" /></i>
-    </button>
-  );
+  // 4696: tonu bilgi olsa da yüzen pencerede açılır (tuşların neden kapalı olduğunu söyleyen ileti gibi).
+  acilir?: boolean;
 }
 export function BilgiCipi({ n, ac }: { n: number; ac: () => void }) {
   return (

@@ -152,7 +152,7 @@ test.describe('A1 Operatör', () => {
     const paket = (i: number) => ({
       id: `ekran-cark-${String(i)}`, no: `IE-CARK-${String(i)}`, opType: 'cnc', st: {}, partNo: `EK-${String(i)}`, part: `Çark deneme ${String(i)}`, rev: 'A', op: 'Op 10',
       machine: 'ORN-TORNA-1', target: 25, cycle: 30, due: '2026-10-28', priority: 'urgent', material: '', note: '', files: [], primary: null,
-      // Ölçü planı numune şeridini getirir; binme o şeritte görünüyordu (4152: genişte şerit üstteki Bildirimler satırındadır).
+      // Ölçü planı numune şeridini getirir; binme o şeritte görünüyordu (4152: numune planı bildirimlerdedir).
       plan: [{ id: 1, nom: '20', tol: '0.1', min: 19.9, max: 20.1, tool: 'Kumpas', freq: 'Her 100 parça' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
       status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
     });

@@ -7,15 +7,16 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { ADIM_STATUSU } from '../../../uretim-emirleri/disari.ts';
 import { KucukResimKutusu, useKucukResimler } from '../../../belge-merkezi/disari.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
-import { IletiDugmeleri, IsAlanlari, type IsAlaniDugmeleri, type TerminalUyarisi } from './Parcalar.tsx';
+import { rozetYazisi } from './kurallar.ts';
+import { IsAlanlari, type IsAlaniDugmeleri } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import './bilgi-paneli.css';
 
-// 3883 A3 (kullanıcı onayı 29.11): terminalin üstü tek panel, dört satır: Bildirimler, Sıradaki işler, Rota, Proje bilgileri. Her satırda
+// 3883 A3 (kullanıcı onayı 29.11): terminalin üstü tek panel, üç satır: Sıradaki işler, Rota, Proje bilgileri. Her satırda
 // yalnız ekrandaki öğe ortada durur; komşuları fareyle üstüne gelince (dokunmatikte satıra dokununca) iki yanda açılır. Oklar yalnız o
-// satırı kaydırır. Bildirimin, işin ya da adımın kendi eylemi değişmez: bildirime dokunmak onu açar, işe dokunmak önizler, rotaya dokunmak
-// adımları açar.
+// satırı kaydırır: işe dokunmak önizler, rotaya dokunmak adımları açar. Bildirim burada satır açmaz (4696): panelin boyu bildirimle
+// değişmez, bildirimler YuzenBildirimler'dedir.
 type Yon = -1 | 1;
 
 function Gezinme({ i, n, git, ad, sayac = true }: { i: number; n: number; git: (y: Yon) => void; ad: string; sayac?: boolean }) {
@@ -30,14 +31,14 @@ function Gezinme({ i, n, git, ad, sayac = true }: { i: number; n: number; git: (
 }
 
 // Satır: başlık, ortada öğeler, sağda gezinme. Dokunmatik dokunuş satırı açar ya da kapatır (fare üstüne gelmesi CSS'tedir).
-// 4152: satırın simgesi öğe sayısını rozetle gösterir (Bildirimler, Sıradaki işler, Rota); sayı yoksa ya da sıfırsa rozet çizilmez.
+// 4152: satırın simgesi öğe sayısını rozetle gösterir (Sıradaki işler, Rota); sayı yoksa ya da sıfırsa rozet çizilmez.
 function Satir({ ad, etiket = ad, simge, sayi, sayiEtiketi, sinif, gezinme, alt, bos = false, basAc, basEtiketi, children }: {
   ad: string; etiket?: string; simge: SimgeAdi; sayi?: number; sayiEtiketi?: string; sinif?: string; gezinme: ReactNode; alt?: ReactNode; bos?: boolean;
   basAc?: () => void; basEtiketi?: string; children: ReactNode;
 }) {
   const [acik, acikYaz] = useState(false);
   const dokun = (e: PointerEvent<HTMLElement>) => { if (e.pointerType === 'touch' && e.target === e.currentTarget) acikYaz((x) => !x); };
-  const bas = <><span className="tc-ay1-bp-simge"><Simge ad={simge} boyut="k" />{sayi ? <em className="tc-ay1-bp-sayi" aria-label={`${String(sayi)} ${sayiEtiketi ?? ''}`.trim()}>{sayi > 99 ? '99+' : sayi}</em> : null}</span><b>{ad}</b>{alt ? <span className="tc-ay1-bp-alt">{alt}</span> : null}</>;
+  const bas = <><span className="tc-ay1-bp-simge"><Simge ad={simge} boyut="k" />{sayi ? <em className="tc-ay1-bp-sayi" aria-label={`${String(sayi)} ${sayiEtiketi ?? ''}`.trim()}>{rozetYazisi(sayi)}</em> : null}</span><b>{ad}</b>{alt ? <span className="tc-ay1-bp-alt">{alt}</span> : null}</>;
   return (
     <section className={['tc-ay1-bp-satir', sinif].filter(Boolean).join(' ')} data-acik={acik || undefined} data-bos={bos || undefined} aria-label={etiket} onPointerUp={dokun}>
       {basAc
@@ -46,42 +47,6 @@ function Satir({ ad, etiket = ad, simge, sayi, sayiEtiketi, sinif, gezinme, alt,
       <div className="tc-ay1-bp-orta" onPointerUp={dokun}>{children}</div>
       {gezinme}
     </section>
-  );
-}
-
-// Ortadaki öğe ve iki yanındaki birer komşu; komşu yoksa yeri boş kalır, ortadaki kaymaz.
-function uclu<T>(l: readonly T[], i: number): [T | null, T | null, T | null] {
-  return [l[i - 1] ?? null, l[i] ?? null, l[i + 1] ?? null];
-}
-
-function Bildirimler({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; ac: () => void }) {
-  const [i, iYaz] = useState(0);
-  const n = uyarilar.length;
-  const k = Math.min(i, Math.max(0, n - 1));
-  // 4485: yeni işlem iletisi en öndedir; gelince satır ona döner, operatör okumak için gezinmez.
-  const ilk = uyarilar[0]?.kapat ? uyarilar[0].anahtar : null;
-  useEffect(() => { if (ilk !== null) iYaz(0); }, [ilk]);
-  const oge = (u: TerminalUyarisi | null, yer: 'yan' | 'bu', anahtar: string) => {
-    if (u === null) return <span key={anahtar} className="tc-ay1-bp-oge" data-yer={yer} data-bos="" aria-hidden="true" />;
-    if (yer === 'bu' && (u.eylem || u.kapat)) {
-      return (
-        <span key={anahtar} className="tc-ay1-bp-oge tc-ay1-bp-bildirim tc-ay1-bp-ileti" data-ileti="" data-yer={yer} data-durum={u.ton} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
-          <button type="button" className="tc-ay1-bp-ileti-metin" onClick={u.ac ?? ac} title={u.metin}><Simge ad={u.simge} boyut="k" /><span>{u.metin}</span></button>
-          <IletiDugmeleri u={u} />
-        </span>
-      );
-    }
-    return (
-      <button key={anahtar} type="button" className="tc-ay1-bp-oge tc-ay1-bp-bildirim" data-ileti={u.kapat ? '' : undefined} data-yer={yer} data-durum={u.ton} onClick={u.ac ?? ac} title={u.metin} aria-label={u.aria ?? u.metin}>
-        <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
-      </button>
-    );
-  };
-  const [once, bu, sonra] = uclu(uyarilar, k);
-  return (
-    <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · bildirim tablosunu aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>
-      {n === 0 ? <p className="tc-ay1-soluk tc-ay1-bp-yok">Bildirim yok</p> : <>{oge(once, 'yan', 'o')}{oge(bu, 'bu', 'b')}{oge(sonra, 'yan', 's')}</>}
-    </Satir>
   );
 }
 
@@ -241,10 +206,9 @@ function Proje({ is, ac, dugmeler = null }: { is: Is; ac: (() => void) | null; d
   );
 }
 
-export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is, sade = false }: {
+export function BilgiPaneli({ isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is, sade = false }: {
   // 4637: sade panelde Sıradaki işler ve Rota satırı yoktur; ikisi Proje bilgileri şeridindeki düğmelerden İş ayrıntısında açılır.
   sade?: boolean;
-  uyarilar: readonly TerminalUyarisi[]; bilgiAc: () => void;
   // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini İşler sekmesinde açar.
   isleriAc?: (() => void) | null;
   // 4240 D2: Proje bilgileri başlığı aynı pencereyi Aktif iş sekmesinde açar.
@@ -264,8 +228,6 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null
   const seciliEkranda = odak === ekranda || emirKimligi(x ?? undefined) === emirKimligi(ekrandaki);
   return (
     <section className="tc-ay1-bp" aria-label="Aktif iş emri" data-bos={is.empty || undefined}>
-      {/* 4637 F: sade panelde Bildirimler satırı yalnız bildirim varken çizilir; hepsi rıhtımdaki Bildirim'den açılır. */}
-      {sade && !uyarilar.length ? null : <Bildirimler uyarilar={uyarilar} ac={bilgiAc} />}
       {sade ? null : <>
       <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} ac={isleriAc} />
       <Rota x={x} v={rotasi(emirKimligi(x ?? undefined)) ?? (emirKimligi(x ?? undefined) === null ? null : undefined)} hata={seciliEkranda && rota.hata}

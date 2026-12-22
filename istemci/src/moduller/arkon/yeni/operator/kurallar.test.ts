@@ -10,7 +10,7 @@ import {
   mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
-import { bildirimSatiriVarMi, vardiyaHedefi, vardiyaHedefiMetni } from './kurallar.ts';
+import { bildirimAdedi, gecerliIletiler, rozetYazisi, vardiyaHedefi, vardiyaHedefiMetni, yuzenBildirimVarMi, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 
 // Operatör ekranının yeni yazılan saf hesapları. Değerler uydurmadır.
 
@@ -373,7 +373,7 @@ describe('3718 a: numune yolu ve okutma', () => {
   });
 });
 
-describe('Numune kalitede bildirimi (Bildirimler satırı)', () => {
+describe('Numune kalitede bildirimi', () => {
   it('numune kalitedeyken ölçü sayısıyla yazar; numune yokken bildirim yok', () => {
     expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: [1, 2, 3, 4] })).toBe('Numune kalitede · 4 ölçü');
     expect(numuneBildirimi({ pendingReq: { id: 1 }, pendingItems: null })).toBe('Numune kalitede · 0 ölçü');
@@ -381,7 +381,7 @@ describe('Numune kalitede bildirimi (Bildirimler satırı)', () => {
   });
 });
 
-describe('4051: bilgi görevi üstteki Bildirimler satırında', () => {
+describe('4051: bilgi görevi bildirimlerde', () => {
   it('eylemsiz ve anahtarlı sessiz görev bildirimdir; eylemli görev ve boş istasyon Şimdi yuvasında kalır', () => {
     expect(bildirimGorevi({ quiet: true, act: null, key: 'pend' })).toBe(true);
     expect(bildirimGorevi({ quiet: true, act: null, key: 'kbt' })).toBe(true);
@@ -441,27 +441,48 @@ describe('telefon sekmeleri', () => {
   });
 });
 
-// 4485: ileti satırı olan görünümde satırda, olmayanda köşede.
-describe('bildirimSatiriVarMi (4485)', () => {
-  const g = { onizleme: false, dar: false, depo: false, uzak: false, gorunum: 'prod', alcak: false };
-  it('genişte her sekmede satır vardır; önizleme, depo işi ve uzak modda yoktur', () => {
-    expect(bildirimSatiriVarMi(g)).toBe(true);
-    expect(bildirimSatiriVarMi({ ...g, gorunum: 'draw' })).toBe(true);
-    expect(bildirimSatiriVarMi({ ...g, alcak: true })).toBe(true);
-    expect(bildirimSatiriVarMi({ ...g, onizleme: true })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...g, depo: true })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...g, uzak: true })).toBe(false);
+// 4696: yerleşimi itmeyen yüzen bildirimler.
+describe('yüzen bildirimler (4696)', () => {
+  const HIC: ReadonlySet<string> = new Set();
+  const g = { is: 'IE-1', kapatilan: HIC, geriAlTusta: true };
+  const adlar = (l: readonly { anahtar: string }[]) => l.map((u) => u.anahtar);
+  const geriAl = (anahtar: string) => ({ anahtar, ton: 'calisiyor', eylem: { etiket: 'Geri al' }, kapat: () => undefined });
+  it('pencere önizleme, depo işi ve uzak modda çizilmez', () => {
+    const b = { onizleme: false, depo: false, uzak: false };
+    expect(yuzenBildirimVarMi(b)).toBe(true);
+    for (const x of ['onizleme', 'depo', 'uzak'] as const) expect(yuzenBildirimVarMi({ ...b, [x]: true }), x).toBe(false);
   });
-  it('darda yalnız üretim görünümünde (alçak değilse) ve Bildirimler sekmesinde vardır', () => {
-    const d = { ...g, dar: true };
-    expect(bildirimSatiriVarMi(d)).toBe(true);
-    expect(bildirimSatiriVarMi({ ...d, alcak: true })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...d, gorunum: 'bild' })).toBe(true);
-    expect(bildirimSatiriVarMi({ ...d, gorunum: 'bild', alcak: true })).toBe(true);
-    expect(bildirimSatiriVarMi({ ...d, gorunum: 'draw' })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...d, gorunum: 'queue' })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...d, depo: true })).toBe(false);
-    expect(bildirimSatiriVarMi({ ...d, uzak: true })).toBe(false);
+  it('engel ve uyarı açılır; bilgi yalnız sayıda ve listede kalır, açılması istenen bilgi açılır', () => {
+    const l = [{ anahtar: 'engel', ton: 'durdu' }, { anahtar: 'uyari', ton: 'ayar' }, { anahtar: 'numune', ton: 'sirada' }, { anahtar: 'smartes', ton: 'sirada', acilir: true }];
+    expect(adlar(yuzenler(l, g))).toEqual(['engel', 'uyari', 'smartes']);
+  });
+  it('işlem iletisi açılır; Geri al tuş sütununda yazıyorsa aynı ileti ayrıca açılmaz', () => {
+    const l = [geriAl('ileti:1'), { anahtar: 'ileti:2', ton: 'sirada', kapat: () => undefined }];
+    expect(adlar(yuzenler(l, g))).toEqual(['ileti:2']);
+    expect(adlar(yuzenler(l, { ...g, geriAlTusta: false }))).toEqual(['ileti:1', 'ileti:2']);
+  });
+  it('kapatılan aynı işte açılmaz; başka işte ya da tonu ağırlaşınca açılır', () => {
+    const uyari = { anahtar: 'hz', ton: 'durakli' };
+    const kapatilan = new Set([yuzenKimligi('IE-1', uyari)]);
+    expect(yuzenler([uyari], { ...g, kapatilan })).toEqual([]);
+    expect(adlar(yuzenler([uyari], { ...g, is: 'IE-2', kapatilan }))).toEqual(['hz']);
+    expect(adlar(yuzenler([{ ...uyari, ton: 'durdu' }], { ...g, kapatilan }))).toEqual(['hz']);
+  });
+  it('engel kendiliğinden kapanmaz; uyarı kapanır; işlem iletisinin süresi kendi kaydındadır', () => {
+    expect(yuzenSureliMi({ anahtar: 'a', ton: 'durdu' })).toBe(false);
+    expect(yuzenSureliMi({ anahtar: 'a', ton: 'ayar' })).toBe(true);
+    expect(yuzenSureliMi({ anahtar: 'a', ton: 'ayar', kapat: () => undefined })).toBe(false);
+  });
+  it('art arda sayımda yalnız en yeni Geri al iletisi sayılır; ötekiler durur', () => {
+    const l = [geriAl('ileti:3'), { anahtar: 'ret', ton: 'durdu', kapat: () => undefined }, geriAl('ileti:2'), geriAl('ileti:1')];
+    expect(adlar(gecerliIletiler(l))).toEqual(['ileti:3', 'ret']);
+  });
+  it('Geri al iletisi bildirim sayısını değiştirmez; ret ve uyarı sayılır', () => {
+    expect(bildirimAdedi([geriAl('ileti:1')])).toBe(0);
+    expect(bildirimAdedi([geriAl('ileti:2'), { anahtar: 'ret', ton: 'durdu', kapat: () => undefined }, { anahtar: 'not', ton: 'ayar' }])).toBe(2);
+  });
+  it('rozet 99\'a kadar sayıyı, sonrasında "99+" yazar', () => {
+    expect([1, 99, 100, 120].map(rozetYazisi)).toEqual(['1', '99', '99+', '99+']);
   });
 });
 
