@@ -153,7 +153,7 @@ export function useMalKabulTaslagi<S>(form: TaslakFormu<S>, bos: boolean, gonder
   const temizle = () => {
     const p = ucus.current;
     nesil.current += 1;
-    surum.current = null; sahip.current = false; yazilan.current = null; dokundu.current = false; setDurum({ tur: 'yok' });
+    surum.current = null; sahip.current = false; yazilan.current = null; setDurum({ tur: 'yok' });
     void (async () => {
       // Teslimle yarışan kayıt teslimden sonra yazıldıysa o sürümle silinir; sonradan başka cihazda değişen taslağa dokunulmaz.
       const c = p ? await p : null;
