@@ -200,16 +200,31 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 3596: gerçekleşen iş olayları (varsayılan kapalı, 3478-2 a). Mal kabul belge başına bir kez satın almaya; yapan kendisi almaz.
   'stok.mal-kabul-yapildi': {
-    baslik: 'Mal kabul yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'Mal kabul yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz'], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
   },
   // 3596: GKK isteyen lot karantinaya karar bekliyor girdi. Görevdir: giriş kontrolü verilince ya da mal kabul düzeltilince stok kapatır.
   'stok.gkk-bekliyor': {
-    baslik: 'Giriş kontrolü bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    baslik: 'Mal kabul yapıldı, GKK bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
     varsayilan: { mesaj: false, eposta: false },
   },
   // 3809: fason dönüşü karantinaya karar bekliyor girdi. Görevdir: Kalite Merkezi adımın bütün adedini kararlayınca stok kapatır.
   'stok.fason-gkk-bekliyor': {
     baslik: 'Fason dönüşü GKK bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: giriş kontrolünün sonucu. Hatalı lot anında, kabul belgenin son lotu bitince, kalite kararı verilince; talebi açan kişi kayıttan
+  // eklenir, kontrolü yapan almaz.
+  'kalite-merkezi.gkk-yapildi': {
+    baslik: 'GKK yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz', 'stok.transfer'], yol: '/stok', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: giriş kontrolünde hatalı miktar çıktı. Görevdir: kalite kararı verilince kapanır.
+  'kalite-merkezi.gkk-karar-bekliyor': {
+    baslik: 'GKK hatalı, kalite kararı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['kalite-merkezi.onayla'], yol: '/kalite-merkezi/giris-kontrolu',
+    varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: fason adımının karar bekleyen dönüşü kalmadı.
+  'kalite-merkezi.fason-gkk-yapildi': {
+    baslik: 'Fason dönüşünün GKK\'sı yapıldı', onem: 'bilgi', alanIslemler: ['satin-alma.yaz', 'uretim-emirleri.plana-al'], yol: '/stok/uretim-emri-isleri',
     varsayilan: { mesaj: false, eposta: false },
   },
   // 3596: adım bitti; alıcı sıradaki adımın istasyonuna bugün atanmış kişilerdir (kayda bağlı, alan işlemi yok) ve Bildirim yönetimi'nde

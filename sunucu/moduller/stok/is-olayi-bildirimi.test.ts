@@ -164,4 +164,69 @@ describe('stok: gerçekleşen iş olayları bildirimi (gerçek PostgreSQL)', () 
     assert.equal(l.length, 1, 'eski görev kapandı, yenisi açıldı');
     assert.match(l[0]!.metin ?? '', new RegExp(`^5 adet karantinada, ${d.govde.belge.no}`));
   });
+
+  // 4686: e-posta kuyruğu. Posta adresi ve olayın e-postası açılır; gönderim koşmaz, kuyruk satırı okunur.
+  interface Mail { kisiId: number | null; kaynak: string; kayitNo: string; baslik: string; yol: string | null; ayrinti: { kalemler?: { satirlar: { ad: string; hucreler: string[] }[] } } & Record<string, unknown> }
+  const mailler = (tur: string): Promise<Mail[]> => o().sahip.sorgu<Mail>(
+    `SELECT q.kisi_id AS "kisiId", b.tekil_anahtar AS kaynak, q.kayit_no AS "kayitNo", q.baslik, q.yol, q.ayrinti FROM bildirim_eposta_kuyrugu q JOIN bildirim_kaydi b ON b.id = q.bildirim_id
+      WHERE q.tur = $1 AND b.id > $2 ORDER BY q.kademe, q.kisi_id, q.id`, [tur, taban]);
+  const postaAcik = async (is: () => Promise<void>): Promise<void> => {
+    const onceki = { ...process.env };
+    const POSTA = { TMIV2_POSTA_SUNUCUSU: '127.0.0.1:1', TMIV2_POSTA_ALAN_ADI: 'ornek.local', TMIV2_POSTA_GONDEREN: 'mes@ornek.local', TMIV2_POSTA_GUVENLIK: 'yok' };
+    Object.assign(process.env, POSTA);
+    await o().sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('bildirim.eposta-kipi', '\"kurum-ici\"', $1)", [yonetici]);
+    await o().sahip.sorgu(`INSERT INTO bildirim_eposta_tetikleyici (tur, eposta, zaman, tekrar_gun, tekrar_en_cok, yukselt_gun, degistiren_kisi_id)
+      VALUES ('stok.mal-kabul-yapildi', true, 'hemen', NULL, NULL, NULL, $1), ('stok.gkk-bekliyor', true, 'hemen', 1, 3, 2, $1)`, [yonetici]);
+    try { await is(); } finally {
+      for (const d of Object.keys(POSTA)) { if (onceki[d] === undefined) delete process.env[d]; else process.env[d] = onceki[d]; }
+      await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'bildirim.eposta-kipi'");
+      await o().sahip.sorgu("DELETE FROM bildirim_eposta_tetikleyici WHERE tur LIKE 'stok.%'");
+    }
+  };
+  const gkkVer = async (malzemeId: number, kabul: string): Promise<void> => {
+    const c = await istek('kalite', 'POST', `/kalite-merkezi/giris/${await gkkSatiri(malzemeId)}/gkk`, { kabul, hatali: '0' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+  };
+
+  test('DEP-EP-1 (4686): çok lotlu mal kabulün e-postası belge başına tek; lot bitince kalan lota geçer, son lotta düşer', async () => postaAcik(async () => {
+    await tabanAl();
+    const [a, b, c, d] = [await kart(true), await kart(true), await kart(true), await kart(false)];
+    const satirlari = await Promise.all([[a, '4'], [b, '2.5'], [c, '1'], [d, '7']].map(async ([m, miktar]) => ({ malzemeId: m, miktar, siparisSatirId: await siparisSatiri(Number(m)) })));
+    const r = await istek<MalKabulCevabi>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: satirlari });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const { no, id } = r.govde.belge;
+    const ids = [await gkkSatiri(a), await gkkSatiri(b), await gkkSatiri(c)];
+    const kaynak = (i: number) => `stok.gkk-bekliyor:mal-kabul-satiri:${String(ids[i])}`;
+    const lotlar = (m: Mail) => m.ayrinti.kalemler?.satirlar.map((x) => x.hucreler[0]);
+
+    const mal = (await mailler('stok.mal-kabul-yapildi')).filter((x) => x.kisiId === kisiler.get('satin_alma'));
+    assert.deepEqual(mal.map((x) => [x.kayitNo, x.baslik, x.yol, x.ayrinti.firma, x.ayrinti.islemYapan]), [[no, 'Mal kabul yapıldı', `/stok/mal-kabul/${String(id)}`, 'ORN-Tedarikci', 'ORN depo']]);
+    assert.deepEqual(mal[0]!.ayrinti.kalemler?.satirlar.map((x) => x.hucreler), [['4 adet', '10 adet', 'Bekliyor'], ['2,5 adet', '10 adet', 'Bekliyor'], ['1 adet', '10 adet', 'Bekliyor'], ['7 adet', '10 adet', 'Gerekmez']]);
+
+    assert.equal((await satirlar('stok.gkk-bekliyor')).filter((x) => x.kisiId === kisiler.get('kalite')).length, 3, 'görev lot başınadır');
+    const ilk = await mailler('stok.gkk-bekliyor');
+    const kaliteninki = ilk.filter((x) => x.kisiId === kisiler.get('kalite'));
+    assert.deepEqual(kaliteninki.map((x) => [x.kaynak, x.kayitNo, x.baslik, x.yol, lotlar(x)]), [[kaynak(0), no, 'Mal kabul yapıldı, GKK bekliyor', '/kalite-merkezi/giris-kontrolu', ['4 adet', '2,5 adet', '1 adet']]]);
+    assert.equal(ilk.filter((x) => x.kisiId === null).length, 1, 'üst kademe satırı da tektir');
+
+    await gkkVer(a, '4');
+    for (const x of (await mailler('stok.gkk-bekliyor')).filter((y) => y.kisiId === null || y.kisiId === kisiler.get('kalite'))) assert.deepEqual([x.kaynak, lotlar(x)], [kaynak(1), ['2,5 adet', '1 adet']]);
+    await gkkVer(c, '1');
+    for (const x of await mailler('stok.gkk-bekliyor')) assert.deepEqual([x.kaynak, lotlar(x)], [kaynak(1), ['2,5 adet']], 'e-postanın bağlı olmadığı lot bitince de içerik kalanı gösterir');
+    await gkkVer(b, '2.5');
+    assert.equal((await satirlar('stok.gkk-bekliyor')).filter((x) => x.yapildi === null).length, 0, 'son lotta e-postanın bağlı olduğu görev de kapanır (BIL-63: gönderim düşer)');
+  }));
+
+  test('DEP-EP-1 (4686): düzeltilen belgenin e-postası kapanan göreve bağlı kalır, yeni belge kendi numarasıyla tek e-posta açar', async () => postaAcik(async () => {
+    await tabanAl();
+    const k = await kart(true);
+    const ss = await siparisSatiri(k);
+    const mk = await malKabul(k, ss, '4');
+    const d = await istek<MalKabulCevabi>('depo', 'POST', `/stok/mal-kabuller/${mk.belge.id}/duzelt`, { satirlar: [{ malzemeId: k, miktar: '5', siparisSatirId: ss }] });
+    assert.equal(d.durum, 200, JSON.stringify(d.govde));
+    const acikMailler = await o().sahip.sorgu<{ no: string }>(
+      `SELECT q.kayit_no AS no FROM bildirim_eposta_kuyrugu q JOIN bildirim_kaydi b ON b.id = q.bildirim_id
+        WHERE q.tur = 'stok.gkk-bekliyor' AND q.kisi_id = $1 AND b.id > $2 AND b.yapildi IS NULL`, [kisiler.get('kalite'), taban]);
+    assert.deepEqual(acikMailler, [{ no: d.govde.belge.no }]);
+  }));
 });

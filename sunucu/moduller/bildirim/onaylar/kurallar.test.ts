@@ -7,7 +7,7 @@ import { bugunGorurMu, kendiGonderdiDurumu, kendiSatiriAlirMi, KENDI_ONAYI, ONAY
 const BEKLENEN = [
   'satin-alma.talep-onay-bekliyor', 'malzemeler.kart-onay-bekliyor', 'malzemeler.degisiklik-talebi-bekliyor', 'siparisler.onay-bekliyor',
   'siparisler.iskonto-onay-bekliyor',
-  'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor',
+  'siparisler.termin-onay-bekliyor', 'ik.izin-onay-bekliyor', 'stok.gkk-bekliyor', 'stok.fason-gkk-bekliyor', 'kalite-merkezi.gkk-karar-bekliyor',
   'uretim-emirleri.kaynakta-muayene-bekliyor', 'projeler.gorev-kontrol-bekliyor',
   'plan.taslak-onay-bekliyor', 'rota.revizyon-onay-bekliyor', 'formlar.kayit-onay-bekliyor', 'finans.onay-bekliyor', 'stok.sayim-farki-onay-bekliyor',
 ];
