@@ -1191,26 +1191,33 @@ export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: numbe
 }
 
 // 4481 D2: partisinin emri olmayan statülü stok (satın alma partisi aynı partide statü değiştirerek ilerler) emre yalnız rezervle bağlıdır.
-// Rezerv konumsuzdur (malzeme, statü, emir): her emrin kalan rezervi malzeme ve statünün emirsiz satırlarına bütün konumlarda bir kez dağıtılır
-// (satırlar verilen sırayla, en eski giriş önce; emirler küçük kimlikten). Bir satıra düşen paylar satırın miktarını, bir emrin payları
-// rezervini aşmaz; aynı rezerv iki konumda iki kez görünmez (Risk U1). Döner: satır kimliği -> emir payları (binde).
+// Rezerv konumsuzdur (malzeme, statü, emir): her emrin kalan rezervi malzeme ve statünün emirsiz satırlarına bütün konumlarda bir kez dağıtılır.
+// 4700: her emir önce kendi ürettiği parçanın durduğu satırdan alır (`kendi`: satır ve emir başına net). Yetmezse rezervin kalanı öteki
+// satırlardan karşılanır; kapanmış emrin artığı bir emrin kendi parçasının yerine geçmez. İki geçişte de satırlar verilen sırayla (en eski
+// giriş önce), emirler küçük kimliktendir. Bir satıra düşen paylar satırın miktarını, bir emrin payları rezervini aşmaz; aynı rezerv iki
+// konumda iki kez görünmez (Risk U1). Döner: satır kimliği -> emir payları (binde).
+export interface EmirPayi { uretimEmriId: number; miktar: bigint }
 export function emirsizStatuPaylari(
-  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly { uretimEmriId: number; miktar: bigint }[],
-): Map<number, { uretimEmriId: number; miktar: bigint }[]> {
-  const sonuc = new Map<number, { uretimEmriId: number; miktar: bigint }[]>();
-  const kalan = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
-  for (const r of [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
-    let pay = r.miktar;
-    for (const [i, x] of satirlar.entries()) {
-      if (pay <= 0n) break;
-      const al = kalan[i]! < pay ? kalan[i]! : pay;
-      if (al <= 0n) continue;
-      kalan[i] = kalan[i]! - al;
-      pay -= al;
-      sonuc.set(x.id, [...(sonuc.get(x.id) ?? []), { uretimEmriId: r.uretimEmriId, miktar: al }]);
+  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly EmirPayi[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
+): Map<number, EmirPayi[]> {
+  const satirKalani = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
+  const emirler = [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => ({ id: r.uretimEmriId, kalan: r.miktar }));
+  const paylar = satirlar.map(() => new Map<number, bigint>());
+  const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }) => bigint): void => {
+    for (const e of emirler) {
+      for (const [i, x] of satirlar.entries()) {
+        const al = [istenen(x.id, e), satirKalani[i]!, e.kalan].reduce((a, b) => (b < a ? b : a));
+        if (al <= 0n) continue;
+        satirKalani[i] = satirKalani[i]! - al;
+        e.kalan -= al;
+        paylar[i]!.set(e.id, (paylar[i]!.get(e.id) ?? 0n) + al);
+      }
     }
-  }
-  return sonuc;
+  };
+  dagit((satirId, e) => kendi.get(satirId)?.find((k) => k.uretimEmriId === e.id)?.miktar ?? 0n);
+  dagit((_, e) => e.kalan);
+  return new Map(satirlar.flatMap((x, i) => (paylar[i]!.size === 0 ? []
+    : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
 }
 
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------

@@ -1448,6 +1448,32 @@ describe('emirsizStatuPaylari (4481 D2)', () => {
     assert.deepEqual(p([[1, 5]], []), []);
     assert.deepEqual(p([[1, 0]], [[8, 3]]), []);
   });
+  // 4700: emir önce kendi ürettiği satırdan alır; her durumda satırın toplamı miktarını, emrin toplamı rezervini aşmaz.
+  const k = (satirlar: [number, number][], rezervler: [number, number][], kendi: [satir: number, emir: number, miktar: number][]) => {
+    const m = new Map<number, { uretimEmriId: number; miktar: bigint }[]>();
+    for (const [s, e, x] of kendi) m.set(s, [...(m.get(s) ?? []), { uretimEmriId: e, miktar: BigInt(x) }]);
+    const c = [...emirsizStatuPaylari(satirlar.map(([id, x]) => ({ id, miktar: BigInt(x) })), rezervler.map(([e, x]) => ({ uretimEmriId: e, miktar: BigInt(x) })), m)]
+      .map(([id, x]): [number, [number, number][]] => [id, x.map((y) => [y.uretimEmriId, Number(y.miktar)])]);
+    const topla = (x: [number, number][]) => x.reduce((t, y) => t + y[1], 0);
+    for (const [id, x] of c) assert.ok(topla(x) <= satirlar.find((s) => s[0] === id)![1], 'satır aşılmaz');
+    for (const [e, r] of rezervler) assert.ok(topla(c.flatMap(([, x]) => x.filter((y) => y[0] === e))) <= r, 'rezerv aşılmaz');
+    assert.equal(topla(c.flatMap(([, x]) => x)), Math.min(topla(satirlar), topla(rezervler)), 'dağıtılan toplam, kendi parçası olsa da olmasa da aynı');
+    return c;
+  };
+  test('eski giriş başka emrin artığıysa pay emrin kendi satırından; yetmezse kalanı artıktan', () => {
+    assert.deepEqual(k([[1, 5], [2, 8]], [[9, 8]], [[2, 9, 8]]), [[2, [[9, 8]]]]);
+    assert.deepEqual(k([[1, 5], [2, 8]], [[9, 10]], [[2, 9, 8]]), [[1, [[9, 2]]], [2, [[9, 8]]]]);
+    assert.deepEqual(k([[1, 5], [2, 8]], [[9, 6]], [[2, 9, 8]]), [[2, [[9, 6]]]], 'pay rezervle sınırlı');
+  });
+  test('küçük kimlikli emir öteki emrin satırını almaz; aynı satırda her emir kendi netini alır', () => {
+    assert.deepEqual(k([[1, 8], [2, 5]], [[7, 5], [9, 8]], [[1, 9, 8], [2, 7, 5]]), [[1, [[9, 8]]], [2, [[7, 5]]]]);
+    assert.deepEqual(k([[1, 8]], [[7, 8], [9, 3]], [[1, 7, 5], [1, 9, 3]]), [[1, [[7, 5], [9, 3]]]]);
+    assert.deepEqual(k([[1, 9]], [[7, 8], [9, 3]], [[1, 7, 5], [1, 9, 3]]), [[1, [[7, 6], [9, 3]]]], 'iki geçişin payı tek satırda birleşir');
+  });
+  test('netler satırdan çoksa küçük kimlik önce; eksi net pay vermez', () => {
+    assert.deepEqual(k([[1, 6]], [[7, 5], [9, 3]], [[1, 7, 5], [1, 9, 3]]), [[1, [[7, 5], [9, 1]]]]);
+    assert.deepEqual(k([[1, 4], [2, 4]], [[9, 4]], [[1, 9, -2], [2, 9, 4]]), [[2, [[9, 4]]]]);
+  });
 });
 
 describe('4492: sayım düzeltmesinde açık eksi önce kapanır', () => {
