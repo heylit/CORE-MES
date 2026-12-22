@@ -153,6 +153,19 @@ const SOY: UretimLotuSoyuCevabi = {
 };
 
 describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
+  it('birleşen lotun adedi bilinmiyorsa ileti miktarı yazar', async () => {
+    goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, MERKEZLI, {
+      'GET /stok/uretim-lotlari/birlestirme': () => json(200, { ...BIRLESME, adet: null }),
+      'POST /stok/uretim-lotlari/birlestir': () => json(200, { ...BIRLESTI, yeni: { ...BIRLESTI.yeni, adet: null } }),
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: UL-2600123' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: UL-2600123-A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri birleştir' }));
+    await screen.findByText(/^UL-2600123-B olur: 10 kg/);
+    fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
+    expect(await screen.findByText(/^UL-2600123-B doğdu \(10 kg\); /)).toBeTruthy();
+  });
+
   it('depocu lotları seçip birleştirir; pencere yeni numarayı ve toplamı önizler; kayıttan sonra yeni kart', async () => {
     const giden: unknown[] = [];
     goster({ akisAcik: true, lotlar: [LOT, LOT_A], sinirda: false }, MERKEZLI, {
@@ -166,7 +179,7 @@ describe('Üretim lotları: elle birleştirme ve soy (4620 D6)', () => {
     const lotlar = within(screen.getByRole('table', { name: 'Birleşecek lotlar' }));
     expect(lotlar.getByText('UL-2600123-A')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Birleştir' }));
-    expect(await screen.findByText('UL-2600123-B doğdu; UL-2600123, UL-2600123-A birleşti. Eski kartların yerine yeni kartı takın.')).toBeTruthy();
+    expect(await screen.findByText('UL-2600123-B doğdu (10 adet); UL-2600123, UL-2600123-A birleşti. Eski kartların yerine yeni kartı takın.')).toBeTruthy();
     expect(screen.getByText("Kart Basılacaklar'da (basma izni yok).")).toBeTruthy();
     expect(giden).toEqual([{ lotIdler: [7, 8] }]);
     expect(screen.getByRole('button', { name: 'UL-2600123-B kartı' })).toBeTruthy();

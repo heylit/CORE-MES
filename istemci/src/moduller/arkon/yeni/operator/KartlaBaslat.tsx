@@ -103,7 +103,7 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
       {buradakiler.length > 1 ? (
         <div role="group" aria-label="Bu istasyondaki lotlar" className="tc-ay1-kayit-secimi">
           <p>{is}: bu istasyonda {buradakiler[0]!.malzemeAd ?? buradakiler[0]!.malzemeKod ?? 'aynı malzemeden'} için birden çok lot var. Çalıştığınız lotu seçin ya da malzeme kartını okutun.</p>
-          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat{k.adet == null ? '' : ` · ${String(k.adet)} adet`}</span></Dugme>)}
+          {buradakiler.map((k) => <Dugme key={k.id} simge="play" onClick={() => kartla(k.id)}><span><span className="tc-ay1-kesilmez">{k.etiket}</span> ile başlat{k.adet == null ? null : <> · <span className="tc-ay1-kesilmez">{k.adet} adet</span></>}</span></Dugme>)}
         </div>
       ) : (
         <>

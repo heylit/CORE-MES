@@ -56,7 +56,7 @@ export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyo
 export const etiketinYerelKarti = <K extends { uretimEmriId?: number; etiket?: string; lotNo?: string | null; istasyondaSatirVar?: boolean }>(
   t: { emirId: number | null; lotNo: string | null }, kartlar: readonly K[],
 ): K | null => (t.emirId === null ? null : uretimEtiketiKarti({ emirId: t.emirId, lotNo: t.lotNo }, kartlar));
-export const BAGLANTISIZ_TESLIM = 'bağlantı yok, teslim alma yapılmadı';
+export const BAGLANTISIZ_TESLIM = 'okutulduğunda bağlantı yoktu, teslim alınmadı';
 export const KART_DEGIL_ILETISI = 'Malzeme kartı ya da etiketi değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
 export const TESLIM_YETKISIZ_ILETISI = 'Teslim almaya yetkiniz yok; işi açmak için malzeme kartını okutun';
 export const KART_YOK_ILETISI = 'Bu kart bu istasyondaki işlerin kartı değil';

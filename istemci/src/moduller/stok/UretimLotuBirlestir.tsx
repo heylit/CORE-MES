@@ -26,12 +26,13 @@ export const birlesmeOzeti = (v: Pick<UretimLotuBirlesmeCevabi, 'miktar' | 'biri
 export function UretimLotuBirlestirPenceresi({ lotIdler, kapat, birlesti }: { lotIdler: readonly number[]; kapat: () => void; birlesti?: () => void }) {
   const idler = lotIdler.join(',');
   const q = useQuery({ queryKey: [...anahtarlar.hepsi, 'uretim-lotu-birlesme', idler], queryFn: () => api.get<UretimLotuBirlesmeCevabi>(`/stok/uretim-lotlari/birlestirme?idler=${idler}`) });
-  const [sonuc, setSonuc] = useState<UretimLotuBirlestirCevabi | null>(null);
+  const [sonuc, setSonuc] = useState<(UretimLotuBirlestirCevabi & { toplam: string }) | null>(null);
   const git = useNavigate();
   const merkez = useIslem('sayfa.etiket-merkezi');
   const kart = useKartDurumu();
   const birlestir = useStokKomutu((g: UretimLotuBirlestirGovdesi) => korumaliPost<UretimLotuBirlestirCevabi>('/stok/uretim-lotlari/birlestir', g).then((c) => {
-    setSonuc(c);
+    // Adet kg gibi birimde bilinmeyebilir; o zaman birleşen miktar yazılır. Kayıttan sonra ön izleme yeniden okunur, toplam şimdi saklanır.
+    setSonuc({ ...c, toplam: c.yeni.adet === null ? `${miktarMetni(v!.miktar)}${v!.birim === null ? '' : ` ${v!.birim}`}` : `${String(c.yeni.adet)} adet` });
     birlesti?.();
     kart.bas([c.yeni.id]);
     return c;
@@ -48,7 +49,7 @@ export function UretimLotuBirlestirPenceresi({ lotIdler, kapat, birlesti }: { lo
       )}>
       {v === undefined ? <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} /> : sonuc ? (
         <div className="tc-ulot-bol">
-          <p role="status">{`${sonuc.yeni.lotNo} doğdu; ${sonuc.birlesenler.join(', ')} birleşti. Eski kartların yerine yeni kartı takın.`}</p>
+          <p role="status">{`${sonuc.yeni.lotNo} doğdu (${sonuc.toplam}); ${sonuc.birlesenler.join(', ')} birleşti. Eski kartların yerine yeni kartı takın.`}</p>
           <p role="status">{kart.metin('Kart')}</p>
           {merkez && (
             <div className="tc-ulot-bol-kartlar">

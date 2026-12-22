@@ -1624,7 +1624,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: {}, cozDurumu: 'yok', kartlar: [elde(4, 'UL-2600004'), elde(5, 'UL-2600005')] });
     await hazir(istekler);
     okut('CM1/TS:70/UE:8/LOT:UL-2600005');
-    expect(await screen.findByText(/^İş emri açıldı: UE-DENEME-8 · UL-2600005 · bağlantı yok, teslim alma yapılmadı/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/^İş emri açıldı: UE-DENEME-8 · UL-2600005 · okutulduğunda bağlantı yoktu, teslim alınmadı/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.some((i) => i.yol.endsWith('/teslim-al'))).toBe(false);
   }, 40000);
 
