@@ -4,18 +4,20 @@ import type { Maint, Pkg, Result } from '../../../../../../arkon/shared/model.ts
 import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { Dugme, Pencere, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { tarihMetni, tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
 import { GeriCekPenceresi } from '../hazirlik/GeriCekPenceresi.tsx';
 import { calisiyorMu, geriCekilebilir } from '../hazirlik/kurallar.ts';
 import { geriCekMetni, paketleriGeriCek } from '../hazirlik/geri-cek.ts';
 import { GONDER_PARAMETRESI } from '../hazirlik/toplu.ts';
 import { Arizalar, PeriyodikBakim } from '../kalite/BakimSayfasi.tsx';
+import { EksikSatiri } from '../pano/EksikIs.tsx';
+import { OlaySatiri } from '../pano/OlaySatiri.tsx';
 import { PlanliDuruslar } from '../pano/PlanliDuruslar.tsx';
 import { Secmeli, useSoyle } from '../pano/ortak.tsx';
 import { sayfaAdresi } from '../adresler.ts';
 import { useArkon, useBelgeler } from '../veri/baglam.ts';
-import { gecenSure, isPaketiMi, makineBilgisi, sapmaMetni, yuzde, type Satir } from './kurallar.ts';
+import { gecenSure, isPaketiMi, makineBilgisi, yuzde, type Satir } from './kurallar.ts';
 import { DURUM, HAL, Hal, PAKET, durumu, ekipAdi, gunSaat, makineAdlari, satirAdi } from './sutunlar.tsx';
 
 // 4714: satırın penceresi. Tabloda sığmayan ayrıntı ve o makinenin ya da işin işlemleri buradadır; kayıtlar Bakım sayfasınınkidir.
@@ -42,6 +44,26 @@ function BakimKayitlari({ makine }: { makine: { kod: string; istasyon: string } 
       <Bolum baslik="Arızalar"><Arizalar liste={liste} yenile={yenile} soyle={soyle} makine={makine} /></Bolum>
       <Bolum baslik="Periyodik bakım"><PeriyodikBakim liste={liste} yenile={yenile} soyle={soyle} makine={makine} /></Bolum>
     </>
+  );
+}
+
+type Sapma = NonNullable<UretimPanosuCevabi['sapma']>;
+function Olaylar({ sapma, isEmriId }: { sapma: Sapma; isEmriId?: number }) {
+  const kalan = <T extends { isEmriId: number | null }>(l: readonly T[]) => (isEmriId === undefined ? l : l.filter((o) => o.isEmriId === isEmriId));
+  return <div>{kalan(sapma.eksikIsler).map((o) => <EksikSatiri key={`e${String(o.id)}`} o={o} />)}{kalan(sapma.olaylar).map((o) => <OlaySatiri key={`o${String(o.id)}`} o={o} />)}</div>;
+}
+// İşe bağlı olmayan olay (güncel olmayan plan, geciken emir, kayıtsız istasyon) tabloda satır bulamaz; hepsi burada görünür.
+export function SapmaPenceresi({ sapma, kapat }: { sapma: Sapma; kapat: () => void }) {
+  const bolumler = [
+    { baslik: 'Eksik işler', adet: sapma.eksikIsler.length, bos: 'Plan gerisi, kayıtsız gün, yarım ya da geciken iş yok.', l: { olaylar: [], eksikIsler: sapma.eksikIsler } },
+    { baslik: 'Zaman', adet: sapma.olaylar.length, bos: 'Geç giriş, girdi gecikmesi ya da teslim riski yok.', l: { olaylar: sapma.olaylar, eksikIsler: [] } },
+  ];
+  return (
+    <Pencere acik kapat={kapat} tur="yan" baslik="Açık sapmalar">
+      <div className="tc-up-ayrinti">
+        {bolumler.map((b) => <Bolum key={b.baslik} baslik={`${b.baslik} (${String(b.adet)})`}>{b.adet === 0 ? <p className="tc-up-not">{b.bos}</p> : <Olaylar sapma={{ isler: [], ...b.l }} />}</Bolum>)}
+      </div>
+    </Pencere>
   );
 }
 
@@ -81,7 +103,6 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
   const islemler = useOturum().data?.islemler ?? [];
   const i = s.is!;
   const h = s.hazirlik;
-  const olaylar = c.sapma === null ? [] : [...c.sapma.olaylar, ...c.sapma.eksikIsler].filter((o) => o.isEmriId === i.isEmriId);
   const maddeler = h?.maddeler.filter((m) => m.hal !== 'gerekmez') ?? [];
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik={`${satirAdi(s)} · ${i.opAd}`}>
@@ -89,11 +110,11 @@ export function IsPenceresi({ c, s, kapat, geriCek }: { c: UretimPanosuCevabi; s
         <Bolum baslik="İş">
           <Alanlar l={[
             ['Durum', durumRozeti(s)], ['Bekleme nedeni', i.bekleme], ['Parça', i.parcaAd], ['Parça no', i.parcaNo], ['Makine', makineAdlari(c, s) ?? `${i.istasyon}, makinesi belli değil`], ['Operatör', i.kisiler.map((k) => k.ad).join(', ')],
-            ['Başlar', gunSaat(i.baslar)], ['Biter', gunSaat(i.biter)], ['Termin', i.termin === null ? null : i.gecikecek ? <Hal ton="stop" simge="clock">{tarihMetni(i.termin)}, plan bitişi sonra</Hal> : tarihMetni(i.termin)],
+            ['Başlar', i.baslar === null ? null : tarihSaatMetni(i.baslar)], ['Biter', i.biter === null ? null : tarihSaatMetni(i.biter)], ['Termin', i.termin === null ? null : i.gecikecek ? <Hal ton="stop" simge="clock">{tarihMetni(i.termin)}, plan bitişi sonra</Hal> : tarihMetni(i.termin)],
             ['Biten / adet', `${String(i.biten)} / ${String(i.adet)}`], ['Hatalı', i.hatali], ['Yapılan / hedef', hedefMetni(s)],
-            ['Sapma', s.sapma === null ? null : <Hal ton="stop">{sapmaMetni(s.sapma)}{olaylar.length > 1 ? `, ${String(olaylar.length)} olay` : ''}</Hal>],
           ]} />
         </Bolum>
+        {s.sapma === null || c.sapma === null ? null : <Bolum baslik="Açık sapmalar"><Olaylar sapma={c.sapma} isEmriId={i.isEmriId} /></Bolum>}
         {h === null ? null : (
           <Bolum baslik="Hazırlık">
             <Alanlar l={[['Paket', h.paket === null ? 'Yok' : PAKET[h.paket]], ['Kontrol planı', h.kontrolPlani === null ? null : h.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil']]} />
