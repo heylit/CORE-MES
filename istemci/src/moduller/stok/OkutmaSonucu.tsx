@@ -230,7 +230,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
         {refakat && <p className="tc-stok-not">{refakatLotSatiri(refakat)} · {refakatMalzemeSatiri(refakat)}{refakat.durum === 'iptal' ? ' · kart iptal' : ''}</p>}
         {!salt && (!refakat || refakat.durum === 'iptal') && malzeme?.gelenler && malzeme.gelenler.length > 0 && <KartlaGelenler key={okunan.kod} gelenler={malzeme.gelenler} refakat={refakat} />}
         {!salt && refakat && !lotSecenekleri && (anaEylem === 'isi-ac' || anaEylem === 'ise-git') && <div className="tc-stok-eylem"><IsEmriniAc r={refakat} basladi={anaEylem === 'ise-git'} /></div>}
-        {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} />}
+        {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} kalan={malzeme.kartKalani} />}
         {stokCevabi ? <StokAyrintisi c={stokCevabi} /> : malzeme && malzeme.yerler.length > 0 && (
           <ul className="tc-stok-satirlar" aria-label="Alabileceğin yerler">
             {malzeme.yerler.map((y) => <li key={`${y.konumId}-${y.partiId ?? 0}-${y.statuId ?? 0}`}><span>{y.ad ?? y.kod}</span><strong>{miktarMetni(y.miktar)}</strong></li>)}

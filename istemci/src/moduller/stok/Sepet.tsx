@@ -14,6 +14,8 @@ import { AkisSeridi, type AkisAdimi } from './Hazirlik.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
 import { SepeteEklePenceresi } from './SepeteEkle.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
+import { kartFazlalari } from './okut-akisi.ts';
+import { KartFazlasi } from './TasimaSepeti.tsx';
 import './stok.css';
 import { paneliAc } from './panel-olayi.ts';
 
@@ -78,6 +80,7 @@ export function DepoSepeti() {
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
   const gonder = useStokKomutu((g: SepetTeslimEtGovdesi) => korumaliPost<SepetTeslimEtCevabi>('/stok/sepet/gonder', g).then((c) => { setSonuc(c); setKimlik(yeniIstekKimligi()); kartiSoyle(c.acilanKartlar); return c; }), 'Teslim edildi; satırlar yolda.');
   const satirlar = s.data?.satirlar ?? [];
+  const fazlalar = kartFazlalari(satirlar);
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => void s.refetch()} />;
   return (
@@ -94,6 +97,7 @@ export function DepoSepeti() {
                 <span className="tc-stok-mono">{x.kaynakKonumKod ?? 'En eski giriş'}{x.partiEtiketi ? ` · ${x.partiEtiketi}` : ''}{x.refakat ? ` · kart ${x.refakat.etiket}` : ''}</span>
                 <span>{x.hedef ? `Hedef: ${x.hedef.ad ?? x.hedef.kod}` : 'Hedef yok; Teslim et bu satırı göndermez'}</span>
                 {Number(x.miktar) > Number(x.mevcut) && <Rozet ton="hata">Yetersiz stok</Rozet>}
+                <KartFazlasi s={x} fazlalar={fazlalar} />
               </div>
               <div className="tc-stok-eylem">
                 <Dugme tur="ikincil" simge="trash" onClick={() => sil.komut.mutate({ id: x.id })}>Kaldır</Dugme>

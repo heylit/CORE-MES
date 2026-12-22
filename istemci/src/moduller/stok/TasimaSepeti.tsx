@@ -6,7 +6,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
-import { birakmaHedefi, ELDEN_NOTU, kisiHedefiMi, sepetTasinir, type OkutHedefi } from './okut-akisi.ts';
+import { birakmaHedefi, ELDEN_NOTU, kartFazlalari, kisiHedefiMi, sepetTasinir, type OkutHedefi } from './okut-akisi.ts';
 import { okutarakSec } from './birakma-secimi.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
@@ -47,6 +47,7 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
   useEffect(() => { if (ilk === null && gelen !== undefined) setIlk(enBuyuk); }, [ilk, gelen, enBuyuk]);
   const yeniId = ilk !== null && enBuyuk > ilk ? enBuyuk : null;
   const sayi = satirlar.length;
+  const fazlalar = kartFazlalari(satirlar);
   return (
     <section className="tc-stok-sepet-bolme" aria-label="Sepetim" {...(acik ? { 'data-acik': '' } : {})} {...(sayi === 0 ? { 'data-bos': '' } : {})}>
       <div className="tc-stok-sepet-bolme-bas">
@@ -65,7 +66,8 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
               <li key={s.id} {...(s.id === yeniId ? { 'data-yeni': '' } : {})}>
                 <span><strong>{satirAdi(s)}</strong> <span className="tc-stok-mono">{kaynakMetni(s)}</span>
                   {s.hedef && <Rozet ton="bilgi" gorunum="cizgi">→ {s.hedef.ad ?? s.hedef.kod}</Rozet>}
-                  {s.id === yeniId && <Rozet ton="tamam">Az önce eklendi</Rozet>}</span>
+                  {s.id === yeniId && <Rozet ton="tamam">Az önce eklendi</Rozet>}
+                  <KartFazlasi s={s} fazlalar={fazlalar} /></span>
                 <strong>{miktarMetni(s.miktar)}</strong>
                 <Dugme simge="x" aria-label={`${satirAdi(s)} sepetten çıkar`} yukleniyor={cikar.komut.isPending && cikar.komut.variables?.id === s.id}
                   onClick={() => cikar.komut.mutate({ id: s.id })} />
@@ -77,6 +79,12 @@ export function SepetBolmesi({ satirlar: gelen, acik, degistir, birakmaYeri }: {
       </div>
     </section>
   );
+}
+
+// 4703: kartın kalanından fazlası geçer, ama görünür.
+export function KartFazlasi({ s, fazlalar }: { s: SepetSatiri; fazlalar: ReadonlyMap<number, string> }) {
+  const metin = s.refakat && s.kartKalani ? fazlalar.get(s.refakat.id) : undefined;
+  return metin === undefined ? null : <span className="tc-stok-not tc-stok-kart-fazlasi">{metin}</span>;
 }
 
 // Sepet simgesi ve kalem sayısı (3339 a): bölme başlığında ve üst çubukta aynı işaret.
@@ -108,6 +116,7 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
   const [reddedilen, setReddedilen] = useState<string[]>([]);
   const ayar = (id: number, d: Partial<Secim>) => setSecim((x) => ({ ...x, [id]: { ...(x[id] ?? { secili: false, miktar: '' }), ...d } }));
   const secilen = satirlar.filter((s) => secim[s.id]?.secili && (secim[s.id]?.miktar.trim() ?? '') !== '');
+  const fazlalar = kartFazlalari(secilen.map((s) => ({ ...s, miktar: miktarGirdisi(secim[s.id]!.miktar) })));
   const birak = useMutation({
     mutationFn: async () => {
       const teslim: SepetTeslimEtGovdesi['satirlar'] = [];
@@ -194,7 +203,8 @@ export function Birakma({ hedef, satirlar, bitti, vazgec, okutma = null, gonder 
               <label className="tc-stok-birakma-sec">
                 <input type="checkbox" checked={x.secili} onChange={(o) => ayar(s.id, { secili: o.target.checked })} />
                 <span><strong>{satirAdi(s)}</strong><span className="tc-stok-mono">{kaynakMetni(s)} · sepette {miktarMetni(s.miktar)}</span>
-                  {parcali && <span className="tc-stok-not">Parçalı: kalan sepette kalır</span>}</span>
+                  {parcali && <span className="tc-stok-not">Parçalı: kalan sepette kalır</span>}
+                  {x.secili && <KartFazlasi s={s} fazlalar={fazlalar} />}</span>
               </label>
               <Girdi etiket="Miktar" inputMode="decimal" value={x.miktar} disabled={!x.secili} onChange={(o) => ayar(s.id, { miktar: o.target.value })} />
             </li>

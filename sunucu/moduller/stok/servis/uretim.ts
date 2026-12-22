@@ -30,13 +30,14 @@ import {
   istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   kalanAdimAdedi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
-  rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli,
+  rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
 } from '../kurallar.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, type BolunenLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
+import { kartKalanlari, kartPayiniDenetle, numarasizLotluKart } from './kart-payi.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
@@ -749,6 +750,12 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (fazla) aciklama = (aciklama === null ? fazla : `${aciklama} · ${fazla}`).slice(0, 200);
     uretimEmriId ??= istek.uretimEmriId;
   }
+  // 4703: karttan fazlası geçer (#1413), teslimin kaydında görünür. Yalnız depodaki serbest satırda: üretim yerindeki malzeme zaten verilmiştir.
+  if (refakat !== null && numarasizLotluKart(refakat) && !kartPayliSatir((await sorgular.konumBul(db, kaynak))!.tur, statuId)) {
+    const kalan = (await kartKalanlari(db, [refakat])).get(refakat.id);
+    const fazla = kalan === undefined ? null : kartFazlaNotu(kalan.kalan, binde(g.miktar));
+    if (fazla !== null) aciklama = (aciklama === null ? fazla : `${aciklama} · ${fazla}`).slice(0, 200);
+  }
   // 4475: seçilen adım kayda yazılır (etiket OP'yi buradan okur); adım bu emrin, yer adımın istasyonu olmalı.
   let isEmriId: number | undefined;
   if (g.isEmriId != null) {
@@ -775,6 +782,10 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     lot: partiId === null ? null : await sorgular.partiBul(db, partiId),
   }) : null;
   if (kartKarari?.zorunlu === true && (kartAcilmaz || kartKarari.tur === null)) throw dogrulama(KARTSIZ_TESLIM, 'uretimEmriId');
+  // 4703: kilitten önceki okuma doğru kartı söyler (rezerve reddi "müdür kaldırır" derdi); kesin denetim kilitler alındıktan sonradır.
+  const kartPayiDenetimi = refakat !== null && numarasizLotluKart(refakat)
+    ? () => kartPayiniDenetle(db, refakat, { konumId: kaynak, statuId, kaliteDurumu: kalite }, binde(g.miktar)) : null;
+  await kartPayiDenetimi?.();
   let acilan = null as AcilanKart | null;
   let bolunen = null as BolunenLot | null;
   const id = await korumali(async () => {
@@ -782,6 +793,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
     if (uretimEmriId !== null && kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar));
+    await kartPayiDenetimi?.();
     // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
     if (lotGonderimi === 'bolme') {
       bolunen = await lotuBol(db, k.id, refakat!, { malzemeId, partiId: lotPartisi!, konumId: kaynak, statuId, kalite, miktar: binde(g.miktar) });

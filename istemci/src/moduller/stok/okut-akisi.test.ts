@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OkutCozCevabi, OkutYeri } from '#paylasilan/sozlesme/stok.ts';
-import { EMIR_ETIKETI_ILETISI, OKUT_BASI, birakmaHedefi, okutulanHedef, okutuldu, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepetliOkutuldu, sepetTasinir, teslimGovdesi, type OkutKaynagi } from './okut-akisi.ts';
+import { EMIR_ETIKETI_ILETISI, OKUT_BASI, birakmaHedefi, kartFazlalari, okutulanHedef, okutuldu, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepetliOkutuldu, sepetTasinir, teslimGovdesi, type OkutKaynagi } from './okut-akisi.ts';
 
 const yer = (konumId: number, tur: OkutYeri['tur'], istasyonId: number | null = null): OkutYeri => ({ konumId, kod: `K${konumId}`, ad: null, tur, istasyonId });
 const malzeme = (yerler: OkutYeri[]): OkutCozCevabi => ({
@@ -16,6 +16,29 @@ describe('QR okut akışı', () => {
     expect(okutuldu(OKUT_BASI, malzeme([yer(1, 'istasyon', 3)])).adim).toBe('nereye');
     expect(okutuldu(OKUT_BASI, malzeme([yer(1, 'istasyon', 3), yer(2, 'kabul')])).adim).toBe('kaynak-sec');
     expect(okutuldu(OKUT_BASI, malzeme([]))).toEqual({ adim: 'ne', ileti: 'Deneme sac: alabileceğin bir yerde serbest stok yok.' });
+  });
+
+  it('4703: numarasız kart depodan kartın kalanı kadar alır; istasyondaki ve statülü satır serbest miktarıyla gelir', () => {
+    const kartli = (y: OkutYeri, serbest: string, kalan: string, statuId: number | null = null): OkutCozCevabi => {
+      const c = malzeme([y]);
+      return c.tur !== 'malzeme' ? c : { ...c, yerler: c.yerler.map((x) => ({ ...x, partiId: 40, partiEtiketi: 'LT-000040', statuId, miktar: serbest })), kartKalani: { ihtiyac: '10', kalan } };
+    };
+    const miktari = (c: OkutCozCevabi) => { const d = okutuldu(OKUT_BASI, c); return d.adim === 'nereye' ? d.kaynak.miktar : d.adim === 'kaynak-sec' ? [d.secenekler[0]!.miktar, d.ileti] : d; };
+    expect(miktari(kartli(yer(6, 'raf_gozu'), '40', '10'))).toBe('10');
+    expect(miktari(kartli(yer(6, 'raf_gozu'), '3', '10'))).toBe('3');
+    expect(miktari(kartli(yer(9, 'istasyon', 3), '40', '10'))).toBe('40');
+    expect(miktari(kartli(yer(6, 'raf_gozu'), '40', '10', 5))).toBe('40');
+    // Kalan yok: sepete kendiliğinden atılmaz, okutan gözü seçerse ihtiyaç kadar gelir.
+    const verilmis = kartli(yer(6, 'raf_gozu'), '40', '0');
+    expect(miktari(verilmis)).toEqual(['10', 'Kartın malzemesi verilmiş (ihtiyaç 10). Yine de vermek için gözü seçin.']);
+    expect(sepetliOkutuldu(OKUT_BASI, verilmis, false)).toMatchObject({ tur: 'akis', durum: { adim: 'kaynak-sec' } });
+    expect(sepetliOkutuldu(OKUT_BASI, kartli(yer(6, 'raf_gozu'), '40', '10'), false)).toMatchObject({ tur: 'sepete-at', kaynak: { miktar: '10' } });
+  });
+
+  it('4703: kart fazlası aynı kartın satırlarını birlikte sayar; kalanı bilinmeyen ya da kartsız satır uyarı vermez', () => {
+    const s = (kart: number | null, miktar: string, kalan?: string) => ({ miktar, refakat: kart === null ? null : { id: kart, etiket: `UE-${kart}-P1` }, ...(kalan === undefined ? {} : { kartKalani: { ihtiyac: '10', kalan } }) });
+    expect([...kartFazlalari([s(1, '10', '10'), s(2, '40.5', '10'), s(3, '40'), s(null, '40')])]).toEqual([[2, 'Kartta kalan 10; 30,5 fazla gidiyor.']]);
+    expect(kartFazlalari([s(1, '6', '10'), s(1, '6', '10')]).get(1)).toBe('Kartta kalan 10; 2 fazla gidiyor.');
   });
 
   it('alınamayan yer ilk okutmada kaynak olmaz; bilinmeyen kod söylenir', () => {
