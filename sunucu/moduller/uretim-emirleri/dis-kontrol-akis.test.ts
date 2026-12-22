@@ -10,7 +10,7 @@ import { adimDurumu } from './adim-durumu.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  adimliAyrinti, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
+  adimliAyrinti, isEmirleriniYenile, planlanacakIsEmirleri, istasyondaParcaOkuyucusuKaydet, adimOnculBilgileri, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
 } from './is-emri-servis.ts';
 import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
 import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
@@ -130,7 +130,7 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     const baglam = await tx((db) => fasonGkkBaglamlari(db, [{ uretimEmriId: e.id, opNo: 20 }]));
     assert.equal([...baglam.values()][0]?.gkkAdimId, gkkId);
     // Terminal mal kabul: dış kontrol atlanır, parça fasondan ardıldaki adıma döner.
-    assert.deepEqual([...await tx((db) => fasonDonusuAdimlari(db, [{ id: sonId, uretimEmriId: e.id }, { id: gkkId, uretimEmriId: e.id }]))], [sonId, gkkId]);
+    assert.deepEqual([...(await tx((db) => adimOnculBilgileri(db, [{ id: sonId, uretimEmriId: e.id }, { id: gkkId, uretimEmriId: e.id }]))).fasonDonusu], [sonId, gkkId]);
     await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, fasonId, 10, 0));
     const ilk = await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, fasonId, { saglamToplam: 6, bekleyen: 4 }));
     assert.deepEqual([ilk, await durum(gkkId)], [{ adimId: gkkId, kapandi: false }, 'calisiyor']);

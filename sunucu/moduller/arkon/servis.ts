@@ -51,7 +51,7 @@ import {
   calismaDevral, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
-  elleDurdurmaNedeni, fasonDonusuAdimlari, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
+  elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
   elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, adimlarinCalisilanMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
@@ -356,7 +356,7 @@ async function isEmriTaslaklari(
   const kayitliGovde = new Map(kayitli.map((b) => [b.kimlik, b.govde]));
   const girdiler: IsEmriPaketGirdisi[] = [];
   // Makinesiz iş emrinin istasyonu iş emri başına okunmaz: hepsi tek toplu okumayla.
-  const fasonDonusuAdimlariKumesi = await fasonDonusuAdimlari(db, isEmirleri);
+  const oncul = await adimOnculBilgileri(db, isEmirleri);
   // 3991: yayını elle onaylı iş emri (2893-2 b) taslak paketiyle de operatöre düşer; elle onaylar tek okumadır.
   const elleOnaylar = await elleOnayliMaddeler(db, isEmirleri.map((ie) => ie.id));
   // 4471: gönderirken eksik bilgi maddesinin iş emri türündeki "gerekli mi" değeri pakete sunucudan yazılır (tmi.gonderme).
@@ -383,7 +383,8 @@ async function isEmriTaslaklari(
       plan: sahaliPlan(revizyonId === null ? null : planlar.get(ie.id) ?? { ...PLANSIZ, zorunlu, ...(taslakta.has(ie.id) ? { taslakta: true as const } : {}) }, saha), ekAciklama: ie.ekAciklama ?? null,
       yer: saha ? { tur: saha.tur, id: saha.id } : ie.kaynak ? { tur: ie.kaynak.tur, id: ie.kaynak.id } : null,
       rotaEksik: revizyonId === null || rota.revizyonId === null ? null : rotaEksik.get(rota.revizyonId) ?? null,
-      fasonDonusu: fasonDonusuAdimlariKumesi.has(ie.id),
+      fasonDonusu: oncul.fasonDonusu.has(ie.id),
+      oncullu: oncul.oncullu.has(ie.id),
       yayinElle: elleOnaylar.get(ie.id)?.has('yayin') === true,
       gonderme: gondermeler.get(ie.id) ?? {},
       opTipi: ie.operasyonTipiId === undefined ? null : tipler.get(ie.operasyonTipiId)?.kod ?? null,

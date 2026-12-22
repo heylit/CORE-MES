@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import type { TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CokSatir, Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import { istasyondakiKartlar, kartDoldu, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
+import { oncekiTeslimGecerMi } from '../../../uretim-emirleri/disari.ts';
 import { terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { YetkiliCagir } from './YetkiliCagir.tsx';
 
@@ -17,6 +19,12 @@ type Kart = Pick<RefakatKarti, 'id' | 'etiket'> & Partial<Pick<RefakatKarti, 'ur
 // 4595 a: emrin, malzemesi bu istasyonda teslim alınmış (bakiyesi burada) ve sınırı dolmamış kayıtları; okutmasız başlatma bunlarla olur.
 export const buradakiKartlar = (kartlar: readonly RefakatKarti[], emirId: number | null): RefakatKarti[] =>
   istasyondakiKartlar(kartlar, emirId).filter((k) => !kartDoldu(k));
+
+// 4697 D2: önceki adımın parçası bu istasyonda teslim alınmamışken etiket sorulmadan başlar mı. Yalnız öncülü olan adımda (`tmi.oncullu`) ve
+// ayar Uyarıyla geç ya da Direkt geç ise. Uyarıyı ve izi sunucu yazar.
+export function teslimsizBaslar(pkg: { tmi?: object | null } | null | undefined, kural: TerminalKurallariCevabi | undefined): boolean {
+  return (pkg?.tmi as { oncullu?: unknown } | null | undefined)?.oncullu === true && oncekiTeslimGecerMi(kural);
+}
 
 // Okutulan karekod (RP:<id>), ekrandaki etiket (UE-000120-P1) ya da çıplak kart numarası; çözülemezse null.
 export function kartGirdisiCoz(ham: string, kartlar: readonly Kart[]): number | null {

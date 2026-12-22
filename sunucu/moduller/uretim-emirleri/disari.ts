@@ -780,8 +780,8 @@ export {
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.
 export const fasonIsEmirleri = isEmri.fasonIsEmirleri;
-// 3703: adımın öncülü bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü, adım düzeyinde); yetki denetlemez.
-export const fasonDonusuAdimlari = isEmri.fasonDonusuAdimlari;
+// 3703, 4697: adımın öncülü var mı ve bitmemiş fason adımı mı (Arkon terminalinin mal kabul adımı türü ve etiket penceresi); yetki denetlemez.
+export const adimOnculBilgileri = isEmri.adimOnculBilgileri;
 // 2874-1 a: fason siparişi verilince tedarikçi firmasız fason adıma yazılır; yetki denetlemez, çağıran (satın alma sipariş yazması) korur.
 export const fasonFirmasiniSiparistenYaz = isEmri.fasonFirmasiniSiparistenYaz;
 export type { FasonIsEmri } from './is-emri-servis.ts';

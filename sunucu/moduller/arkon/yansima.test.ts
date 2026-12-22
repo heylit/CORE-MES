@@ -2898,6 +2898,8 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const r = await rotaliEmirKur({ girdi: true });
     const [ie1, ie2] = await isEmriIdleri(r.emirId);
     await yayinla(ieKimligi(ie1!), ieKimligi(ie2!));
+    const paketListesi = await paketler();
+    assert.deepEqual([ie1, ie2].map((x) => tmiAlani(paketListesi.get(ieKimligi(x!))?.govde)['oncullu']), [undefined, true], 'terminal öncülü olan adımı paketten bilir');
     const kaydet = async (kimlik: string, tur: 'events' | 'counts', satir: { cid: string }) => {
       const c = await ekle(kimlik, tur, satir) as Cevap<{ eklenen: number; reddedilen: { cid: string; ileti: string }[]; uyarilar?: { cid: string; ileti: string }[] }>;
       assert.equal(c.durum, 200, JSON.stringify(c.govde));

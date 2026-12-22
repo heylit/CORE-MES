@@ -25,6 +25,12 @@ export function kartsizSorarakMi(c: TerminalKurallariCevabi | undefined): boolea
   return c?.ayarlar.find((x) => x.ayar.anahtar === KARTSIZ_BASLATMA_AYARI)?.ayar.deger === 'sor';
 }
 
+// 4697 D2: "Önceki adımın parçası teslim alınmadı" satırı Durdur değil mi. Okunamazsa Durdur.
+export function oncekiTeslimGecerMi(c: TerminalKurallariCevabi | undefined): boolean {
+  const d = c?.ayarlar.find((x) => x.ayar.anahtar === ONCEKI_TESLIM_AYARI)?.ayar.deger;
+  return d === 'uyar' || d === 'direkt';
+}
+
 // 4213-2: kipli sunucu engellerinin kipi. Okunamazsa Durdur: terminal engeli bugünkü gibi önceden gösterir, son söz sunucunun.
 export const MAKINE_AYRIMI_AYARI = 'uretim-emirleri.terminal-makine-ayrimi' satisfies TerminalKuraliAyari;
 // 4693 D2: emirde seçili olmayan makinede başlatma. Sunucu denetler; terminal yalnız aynı şeyi iki kez sormamak için okur.

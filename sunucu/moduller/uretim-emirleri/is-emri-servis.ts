@@ -3294,10 +3294,12 @@ export interface FasonHareketiOzeti {
   zaman: string;
 }
 
+// 4697 D2: `oncullu`, sunucunun teslimsiz başlatmayı geçirebileceği (öncülü olan) adımlardır; terminal etiket penceresini buna göre açar.
 // 3703: terminal mal kabul adımı fason dönüşü mü ara stok mu bilsin diye, adım düzeyinde: adımın öncülü (otomatik GKK atlanarak) bitmemiş bir fason
 // adımsa o adım fason dönüşüdür; aynı emirde başka yerde açık fason adım olması yetmez. Dönen küme fason dönüşü adımların iş emri kimlikleridir. Okuma; yetki denetlemez.
-export async function fasonDonusuAdimlari(db: Db, isler: readonly { id: number; uretimEmriId: number }[]): Promise<Set<number>> {
-  if (isler.length === 0) return new Set();
+export async function adimOnculBilgileri(db: Db, isler: readonly { id: number; uretimEmriId: number }[]): Promise<{ fasonDonusu: Set<number>; oncullu: Set<number> }> {
+  const oncullu = new Set<number>();
+  if (isler.length === 0) return { fasonDonusu: new Set(), oncullu };
   const hepsi = await s.isEmirleriGetir(db, [...new Set(isler.map((x) => x.uretimEmriId))]);
   const sonuc = new Set<number>();
   for (const { id } of isler) {
@@ -3311,9 +3313,10 @@ export async function fasonDonusuAdimlari(db: Db, isler: readonly { id: number; 
       // 4298: rotadaki dış kontrol adımı (GKK ya da muayene) da atlanır: parça fasondan onun ardındaki adıma döner.
       return otomatikGkkMi(o.adim) || o.adim.kontrolDisi ? fasonOncul(o.adim) : fasonMu(o.adim) && o.adim.durum !== 'tamam';
     });
+    if (adimOnculleri(emrin, adim).length > 0) oncullu.add(id);
     if (fasonOncul(adim)) sonuc.add(id);
   }
-  return sonuc;
+  return { fasonDonusu: sonuc, oncullu };
 }
 
 export type FasonIsEmri = s.FasonIsEmri;
