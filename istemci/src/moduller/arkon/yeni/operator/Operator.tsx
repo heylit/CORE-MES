@@ -126,6 +126,7 @@ import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, adimCizgisiKimligi, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
 import { okutulanKoduCoz, useIsGirdileri, useTerminalIstasyonu, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
+import { useHataliEtiketi } from './hatali-etiketi.ts';
 import { KartSecimi } from './KartSecimi.tsx';
 import { buradakiKartlar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat, teslimsizBaslar } from './KartlaBaslat.tsx';
 import { BekleyenMalzeme, BitenSepet, SayacEtiketi, SayacTupleri, Sepetler } from './Sepetler.tsx';
@@ -1556,6 +1557,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     ovYaz('scrap');
   };
   // Hatalı kaydı tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, ikinci kol açılmaz. Ret metni TMI'nindir.
+  const hataliEtiketi = useHataliEtiketi();
   const hataliGonder = (g: HataliGirdisi) => {
     const istek = hataliIstegi(o.pkg, g);
     if (istek === null || hataliGidiyor) return;
@@ -1569,9 +1571,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         shiftRef.current.hatali += g.adet;
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
-        // 4620 D5c: yeni akışta hatalı parça -K lotuyla ayrılır; kartı depoda Üretim lotları sayfasından basılır.
-        const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} kartı basılsın` : '';
-        say(`Hatalı · ${sayi(g.adet)} adet kaliteye ayrıldı${yer}${lot} · karar kalitede${c.uyari ? ` · ${c.uyari}` : ''}`, 'alert', 'hold',
+        say(`Hatalı · ${sayi(g.adet)} adet kaliteye ayrıldı${hataliEtiketi(c)}${yer} · karar kalitede${c.uyari ? ` · ${c.uyari}` : ''}`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
       }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop'); })
       .finally(() => { hataliGidiyorYaz(false); });

@@ -87,7 +87,7 @@ export function numaraDegismezNedeni(d: NumaraDurumu): string | null {
   return d.eksi ? 'lotun eksiye düşmüş stoğu var' : null;
 }
 export const numaraDegismedi = (lotNo: string, neden: string): string => `${lotNo} numarası değişmedi: ${neden}.`;
-export const numaraDegisti = (eski: string, yeni: string): string => `Sağlam parçaların lotu artık ${yeni}; ${eski} kartı kapandı, yeni kart basılsın.`;
+export const numaraDegisti = (eski: string, yeni: string): string => `Sağlam parçaların lotu artık ${yeni}; ${eski} kartı kapandı.`;
 
 // ---- Hazırlıkta doğum (D2, madde 11a) -------------------------------------------------------------------------------------------
 // Biten hazırlık listesinde her lotlu isteğin karşılanan miktarı, aynı malzemenin toplanan adımlarına sırayla dağıtılır; her (adım, emir)

@@ -169,6 +169,9 @@ export const numaraDevirAdedi = async (db: Db, ustId: number): Promise<number | 
        LEFT JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = r.id AND s.tur = 'bolme'
        LEFT JOIN stok_refakat_partisi c ON c.id = s.alt_refakat_partisi_id
       WHERE r.id = $1 GROUP BY r.id`, [ustId]))?.adet ?? null;
+// 4694: partinin bağlı olduğu üretim lotunun numarası; lot akışı dışındaki partide null.
+export const partininUretimLotNo = async (db: Db, partiId: number): Promise<string | null> =>
+  (await db.tek<{ no: string | null }>('SELECT r.lot_no AS no FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.id = $1', [partiId]))?.no ?? null;
 // 4694 b: emrin kapanmış (birleşmiş) lotlarından stoğu kalanlar ve aynı emirdeki bugünkü lotları: geri alınan sarf hareketin partisine,
 // numarası değişmiş lota döner; oradan bugünkü lota taşınır.
 export const stokluKapananLotlar = async (db: Db, uretimEmriId: number): Promise<number[]> =>

@@ -34,7 +34,7 @@ export interface KarantinaIstegi {
   uretimEmriId: number; ustEmirId: number | null; isEmriId: number; istasyonId: number; kisiId: number; adet: number;
   refakatPartisiId: number | null; adimKartlari: number[]; hataliKaydiId: number;
 }
-export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; uyari: string | null }>;
+export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; saglam: { id: number; lotNo: string } | null; uyari: string | null }>;
 let karantinaCozucusu: KarantinaCozucusu | null = null;
 export function karantinaCozucusuKaydet(c: KarantinaCozucusu | null): void { karantinaCozucusu = c; }
 // 4620 D5d: kalite kararı -K lotunu kapatır (hurda -H, rework -W doğar). Kalite sayımından önce aynı işlemde; reddederse karar da geri alınır.
@@ -167,14 +167,14 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
     uretimEmriId: emirId, isEmriId: adim.id, hedefEmirId, kaliteIsEmriId: kaliteId, reworkIsEmriId: reworkId, tekrarIsEmriId: tekrarId ?? null,
     hurdaNedeniId: neden.id, adet: g.adet, aciklama: g.aciklama, kisiId, makineId, an: await s.anAl(db),
   });
-  const karantina = karantinaCozucusu === null ? { lot: null, uyari: null } : await karantinaCozucusu(db, {
+  const karantina = karantinaCozucusu === null ? { lot: null, saglam: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
     adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId,
   });
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return {
     kayitId, hedefEmir: { id: hedefEmirId, emirNo: hedef?.emirNo ?? e.emirNo }, kolAcildi: yol === 'kol',
-    uyari: [uyari, karantina.uyari].filter((u) => u !== null).join(' ') || null, karantinaLotu: karantina.lot,
+    uyari: [uyari, karantina.uyari].filter((u) => u !== null).join(' ') || null, karantinaLotu: karantina.lot, saglamLotu: karantina.saglam,
   };
 }
 

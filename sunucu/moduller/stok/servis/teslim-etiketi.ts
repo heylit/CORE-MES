@@ -58,7 +58,8 @@ export async function teslimEtiketleri(db: Db, idler: readonly number[]): Promis
 }
 
 async function teslimLotu(db: Db, t: Pick<sorgular.TeslimHam, 'partiId' | 'uretimEmriId'>): Promise<string | null> {
-  if (t.partiId !== null) return (await sorgular.partiLotEtiketi(db, t.partiId))?.lotNo ?? null;
+  // 4694: üretim lotunun işlenmiş parçası kendi LT parti numarasıyla durur; etikette lotun numarası yazılır (bölünen lotta yeni numara).
+  if (t.partiId !== null) return await sorgular.partininUretimLotNo(db, t.partiId) ?? (await sorgular.partiLotEtiketi(db, t.partiId))?.lotNo ?? null;
   if (t.uretimEmriId === null) return null;
   const acik = (await sorgular.emrinRefakatPartileri(db, t.uretimEmriId)).filter((r) => r.durum === 'acik' && r.lotNo !== null);
   return acik.length === 1 ? acik[0]!.lotNo : null;

@@ -771,7 +771,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
 
   // ---- 4694 b (Risk D7 K1-K4): hatalı ayrılınca kalan sağlamların numarası değişir -------------------------------------------------
   const hataliYaz = async (e: number, ul: number, adet: number) => {
-    const c = await istek<{ kayitId: number; uyari: string | null; karantinaLotu: { id: number; lotNo: string } | null } & Hata>(
+    const c = await istek<{ kayitId: number; uyari: string | null; karantinaLotu: { id: number; lotNo: string } | null; saglamLotu: { id: number; lotNo: string } | null } & Hata>(
       'operator', 'POST', `/uretim-emirleri/${e}/hatali`, { hurdaNedeniKodu: 'ULK-HN', adet, refakatPartisiId: ul });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde;
@@ -803,6 +803,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const h = await hataliYaz(x.e, x.ul.id, 1);
     assert.match(h.uyari ?? '', new RegExp(`lotu artık ${x.ul.lotNo}-A; ${x.ul.lotNo} kartı kapandı`));
     const a = await lotKimligi(`${x.ul.lotNo}-A`);
+    assert.deepEqual(h.saglamLotu, { id: a, lotNo: `${x.ul.lotNo}-A` }, 'terminal yeni kartı bu cevaptan basar');
     assert.deepEqual(await lotSatirlari(a), once.satirlar, 'bütün satırlar aynen');
     assert.deepEqual(await lotSatirlari(x.ul.id), []);
     assert.equal((await rezerveler(x.hm)).reduce((t, r) => t + Number(r.m), 0), once.rezerve, 'emre ayrılan toplam değişmez');

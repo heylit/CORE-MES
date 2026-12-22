@@ -76,6 +76,19 @@ describe('4404 teslim etiketi değerleri (gerçek PostgreSQL)', () => {
     assert.equal(await lotu(await teslim({})), null);
   });
 
+  test('4694: üretim lotunun işlenmiş parçası kendi parti numarasıyla durur; etikette lotun numarası yazar, eski (numarasız) kartta parti numarası kalır', async () => {
+    const e = await emir();
+    const islenmis = async (lot: string, uretimLotNo: string | null): Promise<number> => {
+      sira += 1;
+      const kart = await id(
+        `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [e, sira, malzeme, await parti(`${lot}-HM`), kisi, uretimLotNo]);
+      return id('INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no, refakat_partisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4, $5) RETURNING id', [malzeme, kisi, lot, kart, e]);
+    };
+    assert.equal(await lotu(await teslim({ emir: e, partiId: await islenmis('ORN-LT-20', 'ORN-UL-20-A') })), 'ORN-UL-20-A');
+    assert.equal(await lotu(await teslim({ emir: e, partiId: await islenmis('ORN-LT-21', null) })), 'ORN-LT-21');
+  });
+
   test('değerler teslim kaydından; rota okunamayınca adım no boş, olmayan kimlik sonuçta yok', async () => {
     const t = await teslim({ emir: await emir() });
     const [e, ...kalan] = await o().vt.tx((db) => teslimEtiketleri(db, [t, t, 2147000000]));
