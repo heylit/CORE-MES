@@ -7,6 +7,7 @@ import { sayfaGorunur } from '../cekirdek/yetki.ts';
 import { VARSAYILAN_YETKILER } from '../cekirdek/sabitler.ts';
 import type { Role } from '../cekirdek/tipler.ts';
 import { SEKMEDEKI_SAYFA, SEKMELI_SAYFALAR, sayfaAdresi, sekmeAcikMi } from '../sayfalar.ts';
+import { ornekCevap, ornekIs } from '../takip/test-ortak.ts';
 import { arkonAc, sunucuKur, YONETICI, type Deneme } from '../test-ortak.tsx';
 import { depoModulu } from '../veri/depo.ts';
 import { HAZIRLIK_BOLUMLERI, RAPOR_BOLUMLERI, URETIM_BOLUMLERI } from './Merkezler.tsx';
@@ -61,7 +62,7 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     expect(acikSekmeler('uretim', 'maint', ['sayfa.arkon', 'arkon.bakim'])).toEqual(['pano', 'bakim']);
     expect(acikSekmeler('uretim', 'quality', ['sayfa.arkon', 'arkon.kalite'])).toEqual(['pano']);
     expect(acikSekmeler('uretim', 'prep', ['sayfa.arkon', 'arkon.hazirlik'])).toEqual(['pano', 'planlama', 'anomali']);
-    // Kuyruk yetkisiyle gören operatör Plan Kuyruğu'nu salt okunur görür, başka sekme yok (4082).
+    // Kuyruk yetkisiyle gören operatör iş panosunu görür (4705), başka sekme yok (4082).
     expect(acikSekmeler('uretim', 'operator', ['sayfa.kuyruk'])).toEqual(['planlama']);
     expect(acikSekmeler('uretim', 'operator', ['sayfa.arkon', 'arkon.operator'])).toEqual([]);
   });
@@ -168,9 +169,9 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
   }, 30000);
 
   // Pano'yu gören Günlük hedef'i de görür (4640); tek sekmeli kişi yalnız Kuyruk yetkisiyle girendir.
-  it('T18 tek sekme: yalnız Kuyruk\'u gören kişide sekme şeridi yok, ortak şerit (saat, bağlantı, tesis) yine bir kez', async () => {
+  it('T18 tek sekme: yalnız Kuyruk\'u gören kişide sekme şeridi yok, ortak şerit (saat, bağlantı) yine bir kez', async () => {
     const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 12, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
-    sunucuKur(KUYRUKCU, { belgeler: tesisli });
+    sunucuKur(KUYRUKCU, { belgeler: tesisli, uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1 })]) } });
     arkonAc('/arkon/uretim');
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('kuyruk');
@@ -178,7 +179,9 @@ describe('Üretim ortak şeridi (T18, T19)', () => {
     await waitFor(() => { expect(b.querySelectorAll('.tc-ay-saat')).toHaveLength(1); }, { timeout: 10000 });
     expect(b.querySelector('.tc-ay-saat')?.closest('.tc-uh-merkez-saat')).not.toBeNull();
     expect(within(b).getAllByRole('status', { name: /Sunucuya bağlı/ })).toHaveLength(1);
-    expect(await within(b).findAllByRole('group', { name: 'İş merkezi' }, { timeout: 10000 })).toHaveLength(1);
+    // Operatörün panosunda iş merkezi çipi yok (4705): kapsamı "İşlerim / İstasyon / Tümü" seçer.
+    expect(await within(b).findByRole('button', { name: 'İşlerim 1' }, { timeout: 10000 })).toBeTruthy();
+    expect(within(b).queryByRole('group', { name: 'İş merkezi' })).toBeNull();
     expect(b.querySelector('.tc-ay-bant')).toBeNull();
   }, 30000);
 

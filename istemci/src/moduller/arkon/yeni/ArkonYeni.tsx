@@ -294,7 +294,7 @@ function AcikEkran({
   if (baglam === null) return <DurumKutusu durum="yukleniyor" />;
 
   // Madde hem TMI menüsünde (işlemle) hem Arkon'un sayfa yetkisinde görünür olmalı.
-  // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da görür, salt okunur (4082).
+  // Plan Kuyruğu'nu Kuyruk yetkisiyle gören Arkon sayfa yetkisi olmadan da açar, iş panosunu görür (4082, 4705).
   const gecerli = arkonIslemleri(islemler);
   const gorunur = (m: SekmeMaddesi): boolean => maddeGorunurMu(m, gecerli) && sekmeliGorunur(m.anahtar, islemler, baglam.sayfaGorunur);
   const sekmeler = maddeler.filter(gorunur);
