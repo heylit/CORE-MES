@@ -166,6 +166,20 @@ describe('4631 operasyon şeridi ve temel satır', () => {
     expect(k.govde?.adimlar.map((x) => x.opNo)).toEqual([10, 20, null, 30]);
   }, 30000);
 
+  it('sürükleme iptal edilirse (hatta bırakılmazsa) liste yeniden görünür ve açık kalır, rota değişmez', async () => {
+    kur();
+    const bolge = await ac();
+    const l = listeAc(bolge);
+    const satir = within(l).getByRole('button', { name: /Tornalama/ });
+    const dataTransfer = { setData: () => undefined, getData: () => '', effectAllowed: 'copy', dropEffect: 'none' };
+    fireEvent.dragStart(satir, { dataTransfer });
+    await waitFor(() => { expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(true); }, BEKLE);
+    fireEvent.dragEnd(satir, { dataTransfer });
+    expect(screen.getByRole('dialog', { name: 'Adım ekle' })).toBe(l);
+    expect(l.classList.contains('tc-rr1-ekle-suruk')).toBe(false);
+    expect(within(hat(bolge)).getAllByRole('button', { name: /Tornalama$/ })).toHaveLength(3);
+  }, 30000);
+
   it('liste klavyeyle gezilir: arama odaklı açılır, ok satıra iner, Enter ilk uyanı ekler, Esc kapatıp odağı düğmeye verir', async () => {
     const k = kur();
     const d = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, UC())]);
