@@ -290,7 +290,8 @@ test('Kokpit 4568: Plan sırası bakış (emir, sipariş, istasyon) ve kip (tabl
   // Siparişler: S1 ve S2 aynı siparişin iki emri tek satırda; S4 plana alınmamış.
   await bakisSec(kokpit, 'Siparişler');
   await expect(liste).toHaveAttribute('data-ps-bakis', 'siparis');
-  await liste.getByRole('button', { name: /ORN-SP-101/ }).first().click();
+  // Satırın açma düğmesi (4662 D2: satırda tutamak ve oklar da siparişin adını taşır).
+  await liste.locator('tr[data-satir="s:sp:901"]').getByRole('button', { name: /^Aç/ }).click();
   await expect(liste.getByRole('list', { name: 'ORN-SP-101 emirleri' }).getByRole('listitem')).toHaveCount(2);
   await tasma();
   await kipSec(kokpit, 'Kanban');
@@ -329,5 +330,58 @@ test('Kokpit 4568: Plan sırası bakış (emir, sipariş, istasyon) ve kip (tabl
     await expect(kokpit).not.toHaveAttribute('data-tam', '');
     await tasma();
   }
+  expect(ag.hatalar).toEqual([]);
+});
+
+// Kart 4662 D2: Siparişler ve Emirler kanbanında kart aynı sütunda sürüklenince (telefonda odaktaki kartta ↑) elle sıra yazılır; kural emir
+// tablosununki. Sipariş tablosunda tutamak ve ↑ ↓ aynı komutu yazar. Sayfa yatay taşmaz.
+test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; sipariş tablosunda tutamak; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  const s = await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
+  const beklenen = [{ tur: 'sira', sira: ['S3'], isler: ['S1', 'S2', 'S3'] }];
+  const tasi = async (kaynak: ReturnType<typeof liste.locator>, hedef: ReturnType<typeof liste.locator>) => {
+    if (proje === 'g360') { await kaynak.press('ArrowUp'); return; }
+    await kaynak.dragTo(hedef, { targetPosition: { x: 20, y: 4 } });
+  };
+
+  // Siparişler · Kanban: Sırada sütununda ORN-SP-101 (S1, S2) önde, S3 arkada; S3 öne alınır.
+  await bakisSec(kokpit, 'Siparişler');
+  await kipSec(kokpit, 'Kanban');
+  const sirada = liste.locator('.tc-pyq-psb-sutun[data-asama="sirada"]');
+  await expect(sirada.locator('[data-kanban-kart]')).toHaveCount(2);
+  await expect(liste.locator('.tc-pyq-psb-sutun[data-asama="plansiz"] [data-kanban-kart]')).toHaveCount(0);
+  await tasi(sirada.locator('[data-kanban-kart="s:S3"]'), sirada.locator('[data-kanban-kart^="s:"]').first());
+  await expect.poll(() => s.komutlar).toEqual(beklenen);
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4662-d2-siparis-kanban-${proje}.png` });
+  await liste.getByRole('region', { name: 'Sıranın etkisi' }).getByRole('button', { name: 'Vazgeç' }).click();
+
+  // Emirler · Kanban: aynı kural (S3 kartı siparişin ilk emrinin üstüne).
+  s.komutlar.length = 0;
+  await bakisSec(kokpit, 'Emirler');
+  await expect(liste.locator('.tc-pyq-psb-sutun[data-asama="sirada"] [data-kanban-kart]')).toHaveCount(3);
+  await tasi(liste.locator('[data-kanban-kart="k:S3"]'), liste.locator('[data-kanban-kart="e:S1"]'));
+  await expect.poll(() => s.komutlar).toEqual(beklenen);
+  await tasma();
+  await liste.getByRole('region', { name: 'Sıranın etkisi' }).getByRole('button', { name: 'Vazgeç' }).click();
+
+  // Siparişler · Tablo: tutamakta ↑ (telefonda tablo ↑ düğmesi).
+  s.komutlar.length = 0;
+  await bakisSec(kokpit, 'Siparişler');
+  await kipSec(kokpit, 'Tablo');
+  const satir = liste.locator('tr[data-satir="s:S3"]');
+  if (proje === 'g360') await satir.getByRole('button', { name: 'ORN-EM-103 bir sıra yukarı' }).click();
+  else await satir.getByRole('button', { name: 'ORN-EM-103 sırasını değiştir (yukarı ve aşağı ok)' }).press('ArrowUp');
+  await expect.poll(() => s.komutlar).toEqual(beklenen);
+  await tasma();
   expect(ag.hatalar).toEqual([]);
 });

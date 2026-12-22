@@ -544,3 +544,58 @@ describe('PlanSirasi 4371 takvim işareti', () => {
   });
 });
 
+
+// 4662 D2: Emirler ve Siparişler kanbanında aynı sütunda sürükleyerek, sipariş tablosunda tutamakla sıra değişir; kural emir tablosununki.
+describe('PlanSirasi 4662 D2 kanban ve sipariş sıralaması', () => {
+  const kutu = { top: 0, height: 40, bottom: 40, left: 0, right: 100, width: 100, x: 0, y: 0, toJSON: () => ({}) };
+  const ustYari = (ev: Event): Event => { Object.defineProperty(ev, 'clientY', { value: 5 }); return ev; };
+  const kart = (anahtar: string): HTMLElement => document.querySelector(`[data-kanban-kart="${anahtar}"]`)!;
+  const surukle = (kaynak: HTMLElement, hedef: HTMLElement): void => {
+    vi.spyOn(hedef, 'getBoundingClientRect').mockReturnValue(kutu);
+    fireEvent.dragStart(kaynak, { dataTransfer: { setData: vi.fn(), effectAllowed: '' } });
+    fireEvent(hedef, ustYari(createEvent.dragOver(hedef)));
+  };
+
+  it('Emirler · Kanban: sipariş kartı aynı sütundaki kartın üstüne bırakılınca emir tablosundaki gibi taşınır; plansız kart sürüklenmez', async () => {
+    const { yazilan } = kur({ bakis: 'emir', kip: 'kanban' });
+    expect(kart('k:D1')).toBeNull();
+    expect(kart('e:B1').getAttribute('draggable')).toBe('true');
+    surukle(kart('e:B1'), kart('k:C1'));
+    expect(kart('k:C1').getAttribute('data-birak')).toBe('once');
+    expect(screen.getByText(/Bırakınca: ORN-SP-2 1\. sıraya geçer/)).toBeTruthy();
+    fireEvent(kart('k:C1'), ustYari(createEvent.drop(kart('k:C1'))));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
+  });
+
+  it('Emirler · Kanban: emir kendi siparişinin kartları arasında yer değiştirir; odaktaki kartta ↓ bir sıra kaydırır', async () => {
+    const { yazilan } = kur({ bakis: 'emir', kip: 'kanban' });
+    fireEvent.keyDown(kart('e:A2'), { key: 'ArrowDown' });
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['C1', 'A1', 'A2'], isler: ['A2', 'A1'] }]); });
+  });
+
+  it('Siparişler · Kanban: sipariş kartı bırakılınca siparişin bütün emirleriyle taşınır', async () => {
+    const { yazilan } = kur({ bakis: 'siparis', kip: 'kanban' });
+    expect(kart('s:D1')).toBeNull();
+    surukle(kart('s:sp:2'), kart('s:C1'));
+    expect(screen.getByText(/Bırakınca: ORN-SP-2 1\. sıraya geçer/)).toBeTruthy();
+    fireEvent(kart('s:C1'), ustYari(createEvent.drop(kart('s:C1'))));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
+  });
+
+  it('Siparişler · Tablo: tutamakla sürükle ve ↑; yazamayan kişide tutamak yok', async () => {
+    const { yazilan } = kur({ bakis: 'siparis', kip: 'tablo' });
+    const tablo = screen.getByRole('table', { name: 'Plan sırası: siparişler' });
+    const tr = (a: string): HTMLElement => tablo.querySelector(`tr[data-satir="${a}"]`)!;
+    surukle(within(tr('s:sp:2')).getByRole('button', { name: /ORN-SP-2 sırasını değiştir/ }), tr('s:C1'));
+    expect(tr('s:C1').getAttribute('data-birak')).toBe('once');
+    fireEvent(tr('s:C1'), ustYari(createEvent.drop(tr('s:C1'))));
+    await waitFor(() => { expect(yazilan).toEqual([{ tur: 'sira', sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] }]); });
+    cleanup();
+    const ikinci = kur({ bakis: 'siparis', kip: 'tablo' });
+    fireEvent.keyDown(screen.getByRole('button', { name: /ORN-SP-2 sırasını değiştir/ }), { key: 'ArrowUp' });
+    await waitFor(() => { expect(ikinci.yazilan).toEqual([{ tur: 'sira', sira: ['C1', 'B1'], isler: ['A2', 'A1', 'B1'] }]); });
+    cleanup();
+    kur({ bakis: 'siparis', kip: 'tablo', yazabilir: false });
+    expect(screen.queryByRole('button', { name: /sırasını değiştir/ })).toBeNull();
+  });
+});
