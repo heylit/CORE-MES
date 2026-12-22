@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import { KALEM_EK_SUTUNLARI } from './KalemSutunlari.tsx';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
 // 4414: kalem kalem bilgi (Nerede noktaları, Beklenen geliş, emir) talebin sayfasının Kalemler tablosundadır; liste talep satırıdır.
@@ -55,6 +56,19 @@ describe('talebin sayfası: kalem satırları', () => {
     const tablo = await talebiAc('ST-2026-001');
     expect(hucre(satir(tablo, 'Deneme levha'), 'emir')).toBe('UE-ORN-0412');
     expect(hucre(satir(tablo, 'Deneme çubuk'), 'emir')).toContain('Girilmemiş');
+  });
+
+  it('4680: emre rezerve işareti kaldırılmış kalemde emrin altında "rezerve edilmez" yazar; işaretli ve emirsiz kalemde yazmaz', async () => {
+    liste = [talep(1, 'onayda', [
+      kalem('Deneme çubuk', { uretimEmriNo: 'UE-ORN-0412', emreRezerve: false }), kalem('Deneme levha', { uretimEmriNo: 'UE-ORN-0412' }), kalem('Deneme boru', { emreRezerve: false }),
+    ])];
+    sunucu();
+    const tablo = await talebiAc('ST-2026-001');
+    expect(hucre(satir(tablo, 'Deneme çubuk'), 'emir')).toBe('UE-ORN-0412rezerve edilmez');
+    expect(hucre(satir(tablo, 'Deneme levha'), 'emir')).toBe('UE-ORN-0412');
+    expect(hucre(satir(tablo, 'Deneme boru'), 'emir')).not.toContain('rezerve');
+    const csv = KALEM_EK_SUTUNLARI.find((s) => s.anahtar === 'emir')!.csv as (x: Talebim['kalemler'][number]) => unknown;
+    expect(liste[0]!.kalemler.map(csv)).toEqual(['UE-ORN-0412 (rezerve edilmez)', 'UE-ORN-0412', null]);
   });
 
   it('fiyat, teklif tutarı ve tedarikçi satın alma okumayan talep edenin talep sayfasında yoktur', async () => {

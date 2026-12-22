@@ -13,8 +13,18 @@ import {
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
-  sahipsizStatuluHesapla, planaSayilirMi,
+  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi,
 } from './kurallar.ts';
+
+describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
+  test('işaretli satırın emri önde, işareti kaldırılanınki hariç; aynı malzeme ve emirde işaretli satır kazanır; malzemeler karışmaz', () => {
+    const x = (malzemeId: number, uretimEmriId: number, emreRezerve: boolean) => ({ malzemeId, uretimEmriId, emreRezerve });
+    const s = rezerveSecimi([x(1, 31, false), x(1, 31, true), x(1, 32, false), x(2, 31, false), x(2, 33, true)]);
+    assert.deepEqual([...s.onde], [[1, new Set([31])], [2, new Set([33])]]);
+    assert.deepEqual([...s.haric], [[1, new Set([32])], [2, new Set([31])]]);
+    assert.deepEqual(rezerveSecimi([]), { onde: new Map(), haric: new Map() });
+  });
+});
 
 describe('stok kuralları (saf)', () => {
   test('94 a koduDegisenler: yalnız kodu değişip açık kalan konum yeniden basılır', () => {

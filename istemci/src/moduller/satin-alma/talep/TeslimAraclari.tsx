@@ -33,7 +33,7 @@ export function TeslimleriTopla({ kalemSayisi, plan, uygula }: {
         {b.length === 0 ? 'Birleşecek kalem yok' : `Uygula (${String(kalemSayisi)} → ${String(sonra)} kalem)`}
       </Dugme>
       <span className="sa-talep-not">
-        Aynı malzeme, birim, emir ve kabul sınırındaki kalemler dönem başına tek kaleme iner; termin dönemin ilk tarihi, miktar toplamdır.
+        Aynı malzeme, birim, emir, rezerve işareti ve kabul sınırındaki kalemler dönem başına tek kaleme iner; termin dönemin ilk tarihi, miktar toplamdır.
         Toplama bölmez: ayırmak için kalemde "Teslimi böl".
       </span>
     </div>

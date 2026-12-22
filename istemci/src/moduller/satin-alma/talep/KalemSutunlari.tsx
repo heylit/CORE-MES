@@ -52,10 +52,14 @@ export const KALEM_BAG_SUTUNLARI: readonly Sutun<Kalem>[] = [
 export const KARSILIK_SUTUNU: Sutun<Kalem> = { anahtar: 'karsilik', baslik: 'Karşılık', hizala: 'sag', mono: true, kirilmaz: true, bossaGizle: true,
   csv: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null), hucre: (x) => (x.karsilik ? karsilikYaz(x.karsilik) : null) };
 export const KALEM_EK_SUTUNLARI: readonly Sutun<Kalem>[] = [
-  { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, bossaGizle: true, hucre: (x) => x.uretimEmriNo ?? null },
+  { anahtar: 'emir', baslik: 'Üretim emri', mono: true, kirilmaz: true, kartta: true, bossaGizle: true,
+    csv: (x) => (rezervesiz(x) ? `${x.uretimEmriNo!} (rezerve edilmez)` : x.uretimEmriNo ?? null),
+    hucre: (x) => (rezervesiz(x) ? <span className="sa-talep-kalem-hucre"><span>{x.uretimEmriNo}</span><span className="sa-talep-not">rezerve edilmez</span></span> : x.uretimEmriNo ?? null) },
   { anahtar: 'kabul', baslik: 'Kabul sınırı', kes: true, bossaGizle: true, csv: (x) => (x.kabul ? kabulOzeti(x.kabul) : null), hucre: (x) => (x.kabul ? kabulOzeti(x.kabul) : null) },
   { anahtar: 'not', baslik: 'Not', kes: true, bossaGizle: true, hucre: (x) => x.aciklama || null },
   { anahtar: 'alternatif', baslik: 'Alternatif', bossaGizle: true, csv: (x) => (bekleyen(x) > 0 ? 'Onayınızda' : null),
     hucre: (x) => (bekleyen(x) > 0 ? <Rozet ton="uyari">Onayınızda</Rozet> : null) },
 ];
+// 4680: emre bağlı ama gelen malzemesi emre ayrılmayacak kalem.
+const rezervesiz = (x: Kalem) => x.emreRezerve === false && x.uretimEmriNo != null;
 const bekleyen = (x: Kalem) => (x.sartliAlternatifler ?? []).filter((s) => s.izin === null).length;

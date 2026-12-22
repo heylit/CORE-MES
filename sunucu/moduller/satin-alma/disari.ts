@@ -79,6 +79,12 @@ export async function siparisSatirlarininEmri(db: Db, siparisSatirIdler: number[
   if (tekil.length === 0) return new Map();
   return new Map((await sorgu.siparisSatirlarininEmri(db, tekil)).map((r) => [r.id, r.uretimEmriId]));
 }
+// 4680: gelen malzemeyi emirlere ayıran mal kabul için satırın emri ve talepteki "Emre rezerve et" işareti; emirsiz satır haritada yoktur.
+export async function siparisSatirlarininRezerveSecimi(db: Db, siparisSatirIdler: readonly number[]): Promise<Map<number, { uretimEmriId: number; emreRezerve: boolean }>> {
+  const tekil = [...new Set(siparisSatirIdler)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await sorgu.siparisSatirlarininEmri(db, tekil)).map((r) => [r.id, { uretimEmriId: r.uretimEmriId, emreRezerve: r.emreRezerve }]));
+}
 
 // Sipariş onay limitleri (sırayla; azamiTutar null = limitsiz son basamak, tutar "kadar" kuralıyla bu basamağa düşer). Portal onay eşiklerini buradan alır.
 // Tablo boşsa (ayar hiç kaydedilmemiş) ekranın gösterdiği varsayılan döner. Yetki denetlemez; çağıranın okuma görüntüsünü kullanır.
