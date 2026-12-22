@@ -79,7 +79,7 @@ export async function logoyaGidecekSatisTeklifleri(db: Db, sinir: number): Promi
 export async function logoyaGidecekSatisSiparisleri(db: Db, sinir: number): Promise<SiparislerLogoSiparisi[]> {
   const sonuc: SiparislerLogoSiparisi[] = [];
   for (const s of await sorgular.logoyaGidecekSiparisSiralari(db, sinir)) {
-    const satirlar = await sorgular.logoSiparisSatirlari(db, s.siparis_id, s.teklif_id);
+    const satirlar = await sorgular.logoSiparisSatirlari(db, s.siparis_id, s.teklif_id, s.surum_no);
     if (s.teklif_durumu === 'gonderilmeyecek') {
       // Kur teklifteki gibi Finans'tan, sipariş tarihi için okunur; yoksa sipariş bu turda gitmez, neden sırasına yazılır.
       let kur: string | null = null;

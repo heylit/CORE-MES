@@ -194,6 +194,11 @@ export async function acikSiparisEslesmesi(db: Db, firmaId: number, kalemler: re
   return r?.no ?? null;
 }
 
+// 4687 D2: teklifin geçerli kalem kümesi: kabul edilen sürümün kümesi, kabul yoksa son sürümünki, sürüm yoksa ilk küme. En yeni küme değildir:
+// eski sürüm kabul edilip üstüne fiyat sürümü verildikten sonra kabul geri alınırsa son sürüm eski kümededir. t: siparisler_teklif'in takma adı.
+const gecerliKume = (t: string): string => `coalesce((SELECT gv.kalem_kumesi FROM siparisler_teklif_surumu gv
+  WHERE gv.teklif_id = ${t}.id AND (${t}.kabul_surumu IS NULL OR gv.surum_no = ${t}.kabul_surumu) ORDER BY gv.surum_no DESC LIMIT 1), 1)`;
+
 // 4515 R1: teklifte aynı kural; açık teklif yeni, onay bekliyor, verildi, revizyon ya da kabul durumundadır.
 export async function acikTeklifEslesmesi(db: Db, firmaId: number, kalemler: readonly { malzemeNo: number; miktar: string }[]): Promise<string | null> {
   if (kalemler.length === 0) return null;
@@ -201,7 +206,7 @@ export async function acikTeklifEslesmesi(db: Db, firmaId: number, kalemler: rea
     `SELECT t.no FROM siparisler_teklif t
       WHERE t.firma_id = $1 AND t.durum IN ('yeni', 'onay-bekliyor', 'verildi', 'revizyon', 'kabul') AND t.arsiv_an IS NULL
         AND EXISTS (SELECT 1 FROM siparisler_teklif_satiri k JOIN unnest($2::int[], $3::numeric[]) AS x(malzeme_no, miktar)
-                      ON k.malzeme_no = x.malzeme_no AND k.miktar = x.miktar WHERE k.teklif_id = t.id)
+                      ON k.malzeme_no = x.malzeme_no AND k.miktar = x.miktar WHERE k.teklif_id = t.id AND k.kalem_kumesi = ${gecerliKume('t')})
       ORDER BY t.id DESC LIMIT 1`,
     [firmaId, kalemler.map((k) => k.malzemeNo), kalemler.map((k) => k.miktar)]);
   return r?.no ?? null;
@@ -475,7 +480,7 @@ export const TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
 const TEKLIF_KOSULU = `WHERE ($1::text IS NULL OR t.no ILIKE $1 OR t.baslik ILIKE $1)
                          AND ($2::text IS NULL OR t.durum = $2) AND ($3::int IS NULL OR t.firma_id = $3)
                          AND (t.arsiv_an IS NOT NULL) = $4
-                         AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_teklif_satiri k WHERE k.teklif_id = t.id AND k.malzeme_no = $5))`;
+                         AND ($5::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_teklif_satiri k WHERE k.teklif_id = t.id AND k.kalem_kumesi = ${gecerliKume('t')} AND k.malzeme_no = $5))`;
 // 3854: malzemeNo null süzmez; verilirse yalnız bu kartı talep satırında taşıyanlar.
 export interface TeklifSuzgeci { kalip: string | null; durum: TeklifDurumu | null; firmaId: number | null; arsiv: boolean; malzemeNo: number | null }
 const teklifParametreleri = (s: TeklifSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, s.arsiv, s.malzemeNo];
@@ -558,14 +563,16 @@ export interface TalepSatiri {
   // 4341: satış biriminde girilen hal (üçü birlikte dolu ya da boş) ve birimin bugünkü adı.
   siparis_birimi_id: number | null; siparis_birimi_adi: string | null; birim_miktari: string | null; birim_katsayisi: string | null;
   proje_id: number | null;
+  kalem_kumesi: number;
 }
 
+// Geçerli kümenin kalemleri; eski kümeler yalnız kendi sürümlerinin kaydıdır.
 export function talepSatirlari(db: Db, teklifId: number): Promise<TalepSatiri[]> {
   return db.sorgu<TalepSatiri>(
-    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id,
+    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.kalem_kumesi,
             r.siparis_birimi_id, b.ad AS siparis_birimi_adi, r.birim_miktari::text AS birim_miktari, r.birim_katsayisi::text AS birim_katsayisi
-       FROM siparisler_teklif_satiri r LEFT JOIN siparisler_siparis_birimi b ON b.id = r.siparis_birimi_id
-      WHERE r.teklif_id = $1 ORDER BY r.sira`, [teklifId],
+       FROM siparisler_teklif_satiri r JOIN siparisler_teklif t ON t.id = r.teklif_id LEFT JOIN siparisler_siparis_birimi b ON b.id = r.siparis_birimi_id
+      WHERE r.teklif_id = $1 AND r.kalem_kumesi = ${gecerliKume('t')} ORDER BY r.sira`, [teklifId],
   );
 }
 
@@ -634,7 +641,8 @@ export function projeTeklifSonuclari(db: Db, projeIdler: readonly number[]): Pro
   return db.sorgu<ProjeTeklifSonucu>(
     `SELECT DISTINCT ON (b.proje_id) b.proje_id, t.no AS teklif_no, t.durum, t.arsiv_an IS NOT NULL AS arsivde
        FROM (SELECT proje_id, id AS teklif_id FROM siparisler_teklif WHERE proje_id = ANY($1::int[])
-             UNION SELECT proje_id, teklif_id FROM siparisler_teklif_satiri WHERE proje_id = ANY($1::int[])) b
+             UNION SELECT k.proje_id, k.teklif_id FROM siparisler_teklif_satiri k JOIN siparisler_teklif kt ON kt.id = k.teklif_id
+                     WHERE k.proje_id = ANY($1::int[]) AND k.kalem_kumesi = ${gecerliKume('kt')}) b
        JOIN siparisler_teklif t ON t.id = b.teklif_id
       ORDER BY b.proje_id, t.olusturma DESC, t.id DESC`, [projeIdler],
   );
@@ -721,19 +729,19 @@ export async function surumEkle(
     iskontoOrani: string; kdvOrani: string | null; teslimGun: number | null; terminTarihi: string | null; odemeKosulu: string | null; gecerlilik: string | null;
     aciklama: string | null;
   },
-  fiyatlar: { satirId: number; birimFiyat: string; birimFiyati: string | null }[], kisiId: number,
+  fiyatlar: { satirId: number; birimFiyat: string; birimFiyati: string | null }[], kalemKumesi: number, kisiId: number,
 ): Promise<{ id: number; surumNo: number }> {
   const satir = await db.tek<{ id: number; surum_no: number }>(
-    `INSERT INTO siparisler_teklif_surumu (teklif_id, surum_no, iskonto_orani, teslim_gun, termin_tarihi, odeme_kosulu, gecerlilik, aciklama, olusturan_id, kdv_orani)
-     SELECT $1, coalesce(max(surum_no), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9 FROM siparisler_teklif_surumu WHERE teklif_id = $1
+    `INSERT INTO siparisler_teklif_surumu (teklif_id, surum_no, iskonto_orani, teslim_gun, termin_tarihi, odeme_kosulu, gecerlilik, aciklama, olusturan_id, kdv_orani, kalem_kumesi)
+     SELECT $1, coalesce(max(surum_no), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10 FROM siparisler_teklif_surumu WHERE teklif_id = $1
      RETURNING id, surum_no`,
-    [teklifId, g.iskontoOrani, g.teslimGun, g.terminTarihi, g.odemeKosulu, g.gecerlilik, g.aciklama, kisiId, g.kdvOrani],
+    [teklifId, g.iskontoOrani, g.teslimGun, g.terminTarihi, g.odemeKosulu, g.gecerlilik, g.aciklama, kisiId, g.kdvOrani, kalemKumesi],
   );
   if (satir === null) throw new Error('Teklif sürümü eklenemedi');
   await db.sorgu(
-    `INSERT INTO siparisler_teklif_fiyati (surum_id, satir_id, birim_fiyat, birim_fiyati)
-     SELECT $1, k.satir_id, k.birim_fiyat, k.birim_fiyati FROM unnest($2::int[], $3::numeric[], $4::numeric[]) AS k (satir_id, birim_fiyat, birim_fiyati)`,
-    [satir.id, fiyatlar.map((f) => f.satirId), fiyatlar.map((f) => f.birimFiyat), fiyatlar.map((f) => f.birimFiyati)],
+    `INSERT INTO siparisler_teklif_fiyati (surum_id, satir_id, birim_fiyat, birim_fiyati, kalem_kumesi)
+     SELECT $1, k.satir_id, k.birim_fiyat, k.birim_fiyati, $5 FROM unnest($2::int[], $3::numeric[], $4::numeric[]) AS k (satir_id, birim_fiyat, birim_fiyati)`,
+    [satir.id, fiyatlar.map((f) => f.satirId), fiyatlar.map((f) => f.birimFiyat), fiyatlar.map((f) => f.birimFiyati), kalemKumesi],
   );
   return { id: satir.id, surumNo: satir.surum_no };
 }
@@ -1012,7 +1020,7 @@ export function atolyeTaslaklari(db: Db): Promise<AtolyeTaslagiSatiri[]> {
             t.termin, t.gecerlilik, t.kar_orani,
             (SELECT CASE WHEN count(f.satir_id) = count(*) THEN round(sum(f.birim_fiyat * s.miktar) * (1 - v.iskonto_orani / 100), 2)::text END
                FROM siparisler_teklif_satiri s LEFT JOIN siparisler_teklif_fiyati f ON f.satir_id = s.id AND f.surum_id = v.id
-              WHERE s.teklif_id = t.teklif_id) AS tutar,
+              WHERE s.teklif_id = t.teklif_id AND s.kalem_kumesi = v.kalem_kumesi) AS tutar,
             t.olusturan_id, ${zamanMetni('t.olusturma')} AS olusturma
        FROM siparisler_teklif_plan_taslagi t
        JOIN siparisler_teklif k ON k.id = t.teklif_id
@@ -1167,7 +1175,7 @@ export function logoTeklifSatirlari(db: Db, teklifId: number, surumNo: number): 
 }
 
 export interface LogoSiparisSirasi {
-  id: number; teklif_id: number; siparis_id: number; no: string; tarih: string; teklif_kayit_no: string | null; teklif_refleri: Record<string, unknown> | null;
+  id: number; teklif_id: number; surum_no: number; siparis_id: number; no: string; tarih: string; teklif_kayit_no: string | null; teklif_refleri: Record<string, unknown> | null;
   teklif_durumu: 'gonderildi' | 'gonderilmeyecek'; firma_id: number; para_birimi: string; kdv_orani: string;
   musteri_siparis_no: string | null; aciklama: string | null;
 }
@@ -1176,7 +1184,7 @@ export interface LogoSiparisSirasi {
 // Logo'ya gönderilmeyecek siparişin teklifi beklenmez (teklifsiz gider); teklifi henüz gitmemiş sipariş teklifini bekler.
 export function logoyaGidecekSiparisSiralari(db: Db, sinir: number): Promise<LogoSiparisSirasi[]> {
   return db.sorgu<LogoSiparisSirasi>(
-    `SELECT g.id, g.teklif_id, g.siparis_id, s.no, s.siparis_tarihi::text AS tarih, t.logo_kayit_no AS teklif_kayit_no, t.satir_refleri AS teklif_refleri,
+    `SELECT g.id, g.teklif_id, g.surum_no, g.siparis_id, s.no, s.siparis_tarihi::text AS tarih, t.logo_kayit_no AS teklif_kayit_no, t.satir_refleri AS teklif_refleri,
             t.durum AS teklif_durumu, s.firma_id, s.para_birimi, s.kdv_orani::text AS kdv_orani, s.musteri_siparis_no, s.aciklama
        FROM siparisler_logo_gonderim g
        JOIN siparisler_siparis s ON s.id = g.siparis_id
@@ -1191,14 +1199,16 @@ export interface LogoSiparisSatiri {
   satir_id: number; miktar: string; termin: string | null; teklif_satir_id: number | null; aciklama: string | null; malzeme_no: number; birim_fiyat: string | null;
 }
 
-// Tekliften açılan siparişin satırı teklif satırıyla aynı sırada ve aynı karttadır; sonradan değişen satır teklif satırına bağlanmaz.
-export function logoSiparisSatirlari(db: Db, siparisId: number, teklifId: number): Promise<LogoSiparisSatiri[]> {
+// Tekliften açılan siparişin satırı, kabul edilen sürümün kalemiyle aynı sırada ve aynı karttadır; sonradan değişen satır teklif satırına
+// bağlanmaz. Yalnız o sürümün kümesine bakılır: teklifin başka kümesinde aynı sıra ve kart varsa sipariş satırı Logo'ya iki kez giderdi.
+export function logoSiparisSatirlari(db: Db, siparisId: number, teklifId: number, surumNo: number): Promise<LogoSiparisSatiri[]> {
   return db.sorgu<LogoSiparisSatiri>(
     `SELECT s.id AS satir_id, s.miktar, s.termin::text AS termin, r.id AS teklif_satir_id, s.aciklama, s.malzeme_no, s.birim_fiyat::text AS birim_fiyat
        FROM siparisler_siparis_satiri s
-       LEFT JOIN siparisler_teklif_satiri r ON r.teklif_id = $2 AND r.sira = s.sira AND r.malzeme_no = s.malzeme_no
+       LEFT JOIN siparisler_teklif_surumu v ON v.teklif_id = $2 AND v.surum_no = $3
+       LEFT JOIN siparisler_teklif_satiri r ON r.teklif_id = v.teklif_id AND r.kalem_kumesi = v.kalem_kumesi AND r.sira = s.sira AND r.malzeme_no = s.malzeme_no
       WHERE s.siparis_id = $1 ORDER BY s.sira`,
-    [siparisId, teklifId],
+    [siparisId, teklifId, surumNo],
   );
 }
 
