@@ -58,7 +58,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.equal(g.statusCode, 200);
     cerezler.set(ad, String(g.headers['set-cookie']).split(';')[0] ?? '');
   }
-  async function kart(tur: 'hammadde' | 'mamul'): Promise<number> {
+  async function kart(tur: 'hammadde' | 'mamul' | 'sarf'): Promise<number> {
     sira += 1;
     await o().sahip.sorgu('INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ($1, 0) ON CONFLICT (onek) DO NOTHING', ['HPS-DNM-']);
     return (await o().sahip.tek<{ no: number }>(
@@ -326,8 +326,8 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
   });
 
   // Kolun malzeme isteği ve hazırlık listesi (4673): istek operatörün, liste deponundur.
-  const istekAc = async (x: Kurulum, uretimEmriId: number, miktar: string): Promise<number> => {
-    const c = await istek<{ istek: { id: number } } & Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: x.hm, miktar, istasyonId: x.a.id, uretimEmriId, not: null, kaynakKimligi: randomUUID() });
+  const istekAc = async (x: Kurulum, uretimEmriId: number, miktar: string, malzemeId = x.hm): Promise<number> => {
+    const c = await istek<{ istek: { id: number } } & Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId, miktar, istasyonId: x.a.id, uretimEmriId, not: null, kaynakKimligi: randomUUID() });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     return c.govde.istek.id;
   };
@@ -370,15 +370,15 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual([await resim(), await nedenler(x, kol)], [once, iz], 'ikinci istek yazmaz');
   });
 
+  const akis = (acik: boolean) => o().sahip.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', $1::jsonb, min(id) FROM kisi
+     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(acik)]);
   test('4673 kolu geri al: kola üretim lotu hazırlanıyorken ve hazırlanmışken reddedilir, hiçbir şey yazılmaz', async () => {
     const x = await hazirla({ adim: 3, statulu: [10, 20] });
     await baslat(x.e); await bitir(x.e, 10);
     const kol = await bol(x.e, 2, 3, 30);
     const hazirlikYeri = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-HPS-HZR', 'ORN hazirlik', 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"))!.id;
-    const akis = (acik: boolean) => o().sahip.sorgu(
-      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'stok.uretim-lotu-akisi', $1::jsonb, min(id) FROM kisi
-       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(acik)]);
     await akis(true);
     try {
       const [listede, acik] = [await istekAc(x, kol, '2'), await istekAc(x, kol, '1')];
@@ -401,6 +401,28 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       assert.equal((await istek('depo', 'POST', `/stok/toplamalar/${String(t.toplama.id)}/kapat`, { surum: s, durum: 'bitti' })).durum, 200);
       assert.equal(await istekDurumu(listede), 'hazirlandi');
       await reddedilir('lot hazır');
+    } finally { await akis(false); }
+  });
+
+  test('4673 kolu geri al: lot akışındaki kolun lot doğurmayan (sarf) isteği süren listedeyken geri alınır, istek listede kalır', async () => {
+    const x = await hazirla({ adim: 3, statulu: [10, 20] });
+    const sarf = await kart('sarf');
+    await malKabul(sarf, '5');
+    await baslat(x.e); await bitir(x.e, 10);
+    const kol = await bol(x.e, 2, 3, 30);
+    const hazirlikYeri = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, ad, tur) SELECT depo_id, 'ORN-HPS-HZR2', 'ORN hazirlik 2', 'depo_zemini' FROM stok_konum WHERE kod = 'KABUL' RETURNING id"))!.id;
+    await akis(true);
+    try {
+      // Kol ilk hammadde hazırlığında lot akışına girer; liste iptal edilince lot doğmaz, emir akışta kalır.
+      const hammadde = await listeAc([await istekAc(x, kol, '1')], { konumId: hazirlikYeri });
+      assert.equal((await istek('depo', 'POST', `/stok/toplamalar/${String(hammadde.toplama.id)}/kapat`, { surum: hammadde.toplama.surum, durum: 'iptal' })).durum, 200);
+      assert.ok(await o().vt.tek('SELECT 1 AS v FROM stok_uretim_lotu_emri WHERE uretim_emri_id = $1', [kol]), 'ön koşul: kol lot akışında');
+      const listede = await istekAc(x, kol, '2', sarf);
+      await listeAc([listede], { istasyonId: x.a.id });
+      const g = await geriAl(x.e, kol);
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      assert.equal(await istekDurumu(listede), 'hazirlaniyor');
     } finally { await akis(false); }
   });
 
