@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { FirmaHaritasiCevabi, HaritaFirmasi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
-import type { HaritaCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Harita, HaritaCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { HaritaGorunumu, HaritaKolu, HaritaOzellikleri } from '../../ortak/harita/Harita.tsx';
 import { TurkiyeHaritasi } from './TurkiyeHaritasi.tsx';
 
@@ -45,9 +45,15 @@ const DISARIDA = {
   ],
 } satisfies DisFirmalarCevabi;
 
+// Sokak paketi: tuval sahte olduğundan geometri boştur, yalnız paketin varlığı sınanır.
+const PAKET: Harita = {
+  sinir: [32, 39, 33, 40], olcek: 1, kentsel: [], sanayi: [], yesil: [], su: [], havalimani: [], demiryolu: [], araSokaklar: [], yerler: [],
+  yolSinir: [32, 39, 33, 40], yolOlcek: 1, yolSiniflari: [], kenarSinifi: [], geometriBaslangici: [], geometriUzunlugu: [], geometri: [],
+};
+
 let istekler: string[] = [];
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
-async function ciz(islemler: string[] = TAM, bozuk: string[] = []) {
+async function ciz(islemler: string[] = TAM, bozuk: string[] = [], harita: Harita | null = null) {
   istekler = [];
   vi.stubGlobal('fetch', vi.fn((adres: string | URL | Request) => {
     const yol = new URL(adres instanceof Request ? adres.url : String(adres), 'http://yerel').pathname.replace(/^\/api/, '');
@@ -56,7 +62,7 @@ async function ciz(islemler: string[] = TAM, bozuk: string[] = []) {
     if (yol === '/oturum') return Promise.resolve(json(200, { kullanici: { id: 1, ad: 'Deneme', islemler } } as unknown as OturumCevabi));
     if (yol === '/musteri-tedarikci/harita') return Promise.resolve(json(200, FIRMALAR));
     if (yol === '/stok/dis-firmalar') return Promise.resolve(json(200, DISARIDA));
-    if (yol === '/sevkiyat/harita') return Promise.resolve(json(200, { harita: null } satisfies HaritaCevabi));
+    if (yol === '/sevkiyat/harita') return Promise.resolve(json(200, { harita } satisfies HaritaCevabi));
     return Promise.resolve(json(404, {}));
   }));
   const gir = vi.fn();
@@ -158,5 +164,27 @@ describe('Türkiye haritası', () => {
     await ciz(TAM, ['/stok/dis-firmalar']);
     expect(await screen.findByText(/Dışarıdaki işler alınamadı|Deneme hatası/)).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Hepsi 6' })).toBeTruthy();
+  });
+
+  it('sokaklar çizilirken harita verisinin kaynağı yazar; uzaktan ve sokak paketi yokken yazmaz', async () => {
+    const KAYNAK = '© OpenStreetMap katkıcıları';
+    await ciz(TAM, [], PAKET);
+    await screen.findByRole('button', { name: 'Hepsi 6' });
+    act(() => { sahte.bildir!(gorunum(90 * 2.1)); });
+    expect(screen.queryByText(KAYNAK)).toBeNull();
+    act(() => { sahte.bildir!(gorunum(90 * 2.2)); });
+    expect(screen.getByText(KAYNAK)).toBeTruthy();
+    cleanup();
+    await ciz();
+    await screen.findByRole('button', { name: 'Hepsi 6' });
+    act(() => { sahte.bildir!(gorunum(90 * 2.3)); });
+    expect(screen.queryByText(KAYNAK)).toBeNull();
+  });
+
+  it('açamayacağı sayfaya bağlantı verilmez: emir no düz yazıdır, firma ve stok düğmesi yoktur', async () => {
+    await ciz(['sayfa.atolye', 'musteri-tedarikci.oku', 'stok.giris']);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN Firma 1.*gün geç/ }));
+    expect(within(kart()).getAllByText('ORN-7')).toHaveLength(2);
+    expect(within(kart()).queryAllByRole('link')).toEqual([]);
   });
 });
