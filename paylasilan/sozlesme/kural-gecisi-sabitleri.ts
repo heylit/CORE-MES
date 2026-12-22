@@ -100,7 +100,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
 export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-makine-ayrimi': 'gec', 'uretim-emirleri.terminal-atama-disi': 'gec',
   'uretim-emirleri.terminal-kapsam-disi': 'durdur', 'uretim-emirleri.terminal-yetkinlik': 'durdur', 'uretim-emirleri.terminal-makine-yetkinligi': 'durdur',
-  'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
+  'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'sor', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
   'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
   'uretim-emirleri.terminal-kisi-karti': 'durdur', 'uretim-emirleri.terminal-bekleme-bitmedi': 'gec',
   // 4390 (kullanıcı 11.12): karar 3340 terminalde ayarlı olur; kurulumda Uyarır, Durdurur satırdan seçilir. Elle girişin satırından ayrıdır.

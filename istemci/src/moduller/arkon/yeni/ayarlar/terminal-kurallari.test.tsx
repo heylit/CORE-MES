@@ -30,7 +30,7 @@ const etkiAyarlari = () => [
   etkiSatiri('uretim-emirleri.terminal-yetkinlik', 'istasyon yetkinliği yok', 'durdur'),
   etkiSatiri('uretim-emirleri.terminal-makine-yetkinligi', 'makine yetkinliği yok', 'durdur'),
   etkiSatiri('uretim-emirleri.terminal-makine-secilmeli', 'makine seçilmemiş', 'durdur'),
-  etkiSatiri('uretim-emirleri.terminal-hedef-asimi', 'hedefi aşan sağlam sayım', 'gec'),
+  etkiSatiri('uretim-emirleri.terminal-hedef-asimi', 'hedefi aşan sağlam sayım', 'sor'),
   etkiSatiri('uretim-emirleri.terminal-eksik-bitirme', 'hedefe ulaşmadan bitirme', 'gec'),
   etkiSatiri('uretim-emirleri.terminal-talimat-eksigi', 'zorunlu talimat maddesi işaretlenmemiş', 'gec'),
   etkiSatiri('uretim-emirleri.terminal-durusta-sayim', 'duruştaki işte sayım', 'durdur', IKI),

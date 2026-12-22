@@ -532,7 +532,7 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const [aktif, aktifYaz] = useState<'iyi' | 'hurda'>('iyi');
   const n = topluGirisSayilari(sg, hr);
   const g = { saglam: n.saglam, hurda: n.hurda, neden: n.hurda > 0 ? neden : null };
-  // kalan null: hedef aşımı "Direkt geç" (4213-3), üst sınır yok.
+  // kalan null: hedef aşımı Durdurur değil (4213-3), üst sınır yok.
   const hata = topluGirisHatasi(g, kalan ?? Number.MAX_SAFE_INTEGER);
   const bos = sg.trim() === '' && hr.trim() === '';
   const nedenRef = useRef<HTMLDivElement>(null);

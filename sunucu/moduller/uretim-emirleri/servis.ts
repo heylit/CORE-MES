@@ -649,15 +649,15 @@ async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEm
 }
 
 // 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
-// aşımı adimGirdisiUyarisi'ndadır; burada yalnız Durdurur reddi ve öncülsüz adımın uyarısı eklenir.
+// aşımı adimGirdisiUyarisi'ndadır; burada yalnız Durdurur reddi ve öncülsüz adımın uyarısı eklenir. 4695: ret sınırı terminalin
+// gösterdiği hedeftir (adımın adedi); önceki adım geç sayılıyorsa haklı sayım reddedilmez, girdi aşımı uyarısı döner.
 async function hedefAsiminiDenetle(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
   if (fark <= 0 || adim === null || kayitKaynaklari.has(db) || elleKanalindaMi(db)) return null;
   const sayac = await sayaclar(db, emir.id, adim.id);
   const mevcut = sayac.saglam + sayac.kararBekliyor;
-  const giren = await adimGirisi(db, emir, hepsi, adim);
-  const hedef = giren ?? await emirdenGiren(db, emir, hepsi, adim);
+  const hedef = await emirdenGiren(db, emir, hepsi, adim);
   if (hedefAsimiDurdurur(await sistemAyariOku(db, HEDEF_ASIMI_AYARI), hedef, mevcut, fark)) throw cakisma(hedefAsimiIhlali(hedef, mevcut + fark, adim.opNo));
-  return giren === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
+  return (await adimGirisi(db, emir, hepsi, adim)) === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
 }
 
 // 654 a: adım, sonraki adımın saydığından az sağlamla biterse uyarır. Sonraki adım bağımsızsa bu adıma bağlı değildir.
