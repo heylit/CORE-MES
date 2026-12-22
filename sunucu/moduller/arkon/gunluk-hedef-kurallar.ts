@@ -52,7 +52,7 @@ const dakika = (a: readonly Ms[]): number => a.reduce((t, x) => t + (x.bitis - x
 const cevrimSn = (a: Adim): number | null => cevrimSuresiSn(a.birimDk, a.cevrimdeParca);
 const topla = (v: readonly (number | null)[]): number | null => { const s = v.filter((x): x is number => x !== null); return s.length === 0 ? null : s.reduce((t, x) => t + x, 0); };
 
-interface IsSonucu { is: IsHedefi; planaGore: number | null; planDk: number }
+interface IsSonucu { is: IsHedefi; planDk: number }
 interface KaynakPayi { kaynak: Kaynak; yer: PlanYeri[]; yapilan: number; kesin: number | null; planaGore: number | null; kesinNedeni: string | null }
 
 const ayni = (a: Kaynak, b: Kaynak): boolean => a.tur === b.tur && a.id === b.id;
@@ -141,10 +141,10 @@ function isHedefi(g: GunlukHedefGirdisi, isEmriId: number, pay: KaynakPayi): IsS
     is: {
       isEmriId, emirNo: a.emirNo, parcaNo: a.parcaNo, parcaAd: a.parcaAd, opNo: a.opNo, opAd: a.opAd,
       planBaslangic: ilk === null ? null : iso(Math.max(ilk, g.gunBasi)), planBitis: son === null ? null : iso(Math.min(son, g.gunSonu)),
-      durum: a.durum, baslama: a.baslama === null ? null : iso(a.baslama), planlanan: topla(planlananlar), kesin: pay.kesin, yapilan: pay.yapilan,
+      durum: a.durum, baslama: a.baslama === null ? null : iso(a.baslama), planlanan: topla(planlananlar), kesin: pay.kesin, yapilan: pay.yapilan, planaGore: pay.planaGore,
       planDisi: pay.yer.length === 0, neden,
     },
-    planaGore: pay.planaGore, planDk,
+    planDk,
   };
 }
 
@@ -167,7 +167,7 @@ function satir(g: GunlukHedefGirdisi, paylar: Paylar, k: Kaynak, b: KaynakBilgis
     tur: k.tur, id: k.id, kod: b.kod, ad: b.ad, istasyon: b.istasyon, isMerkeziId: b.isMerkeziId,
     vardiya: takvim === null ? null : vardiyaMetni(gunPencere), vardiyaDk,
     planlanan: topla(sonuclar.map((s) => s.is.planlanan)), kesin: topla(sonuclar.map((s) => s.is.kesin)),
-    yapilan: sonuclar.reduce((t, s) => t + s.is.yapilan, 0), planaGore: topla(sonuclar.map((s) => s.planaGore)),
+    yapilan: sonuclar.reduce((t, s) => t + s.is.yapilan, 0), planaGore: topla(sonuclar.map((s) => s.is.planaGore)),
     doluluk: vardiyaDk === null || vardiyaDk === 0 ? null : (planDk / vardiyaDk) * 100,
     makineler: [...makineler], isler: sonuclar.map((s) => s.is),
     neden: takvim === null ? NEDEN.takvimYok : sonuclar.length === 0 ? NEDEN.planYok : null,
@@ -244,7 +244,7 @@ export function kayittanSatirlar(
       const temel: IsHedefi = c ?? {
         isEmriId: id, emirNo: a!.emirNo, parcaNo: a!.parcaNo, parcaAd: a!.parcaAd, opNo: a!.opNo, opAd: a!.opAd, planBaslangic: null, planBitis: null,
         durum: a!.durum as IsHedefi['durum'], baslama: a!.baslama === null ? null : iso(a!.baslama), planlanan: null, kesin: null,
-        yapilan, planDisi: plan.length === 0, neden: null,
+        yapilan, planaGore: null, planDisi: plan.length === 0, neden: null,
       };
       const planlanan = topla(plan.map((k) => k.hedef));
       const basladi = temel.durum !== 'bekliyor' && temel.baslama !== null && Date.parse(temel.baslama) < g.gunSonu;
@@ -252,7 +252,7 @@ export function kayittanSatirlar(
         : kes !== undefined && kes.hedef === null ? kes.neden
           : plan.length === 0 && !temel.planDisi ? (gunAlindi ? NEDEN.gunBasindaYok : NEDEN.kayitYok)
             : basladi && kes === undefined ? NEDEN.kayitYok : null;
-      return [{ ...temel, yapilan, planlanan, kesin: kes?.hedef ?? null, neden }];
+      return [{ ...temel, yapilan, planaGore: null, planlanan, kesin: kes?.hedef ?? null, neden }];
     });
     return {
       ...s, isler, planlanan: topla(isler.map((i) => i.planlanan)), kesin: topla(isler.map((i) => i.kesin)),

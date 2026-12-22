@@ -23,10 +23,10 @@ import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, isEmriMakineAdetleriGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
-  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
+  bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, istasyonSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
-  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
+  AkisEmirSatiri, AkisFasonSatiri, AkisIsEmriSatiri, AkisOlaySatiri, AkisSayimSatiri, BitenIsEmriSatiri, EmirSatiri, EtkilenenEmirSatiri, AcikDurusSatiri, IsEmriZamanSatiri, IstasyonSayimAniSatiri, KisiAcikIsSatiri, MakinedekiIsSatiri, KisiIsEmriSatiri, SayimKirilimi,
 } from './sorgular.ts';
 import { hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
@@ -534,6 +534,23 @@ export async function makineSayimAnlari(
   return sonuc;
 }
 
+export type IstasyonSayimAni = Omit<IstasyonSayimAniSatiri, 'istasyonId'>;
+
+// İstasyon başına sayımlar an an, neden ve parça adıyla (Raporlar). Sayımı olmayan istasyon haritada yoktur.
+export async function istasyonSayimAnlari(
+  db: Db, istasyonIdleri: readonly number[], baslangic: string, bitis: string,
+): Promise<Map<number, IstasyonSayimAni[]>> {
+  const tekil = [...new Set(istasyonIdleri)];
+  const sonuc = new Map<number, IstasyonSayimAni[]>();
+  if (tekil.length === 0) return sonuc;
+  for (const { istasyonId, ...a } of await istasyonSayimAnlariGetir(db, tekil, baslangic, bitis)) {
+    const liste = sonuc.get(istasyonId);
+    if (liste) liste.push(a);
+    else sonuc.set(istasyonId, [a]);
+  }
+  return sonuc;
+}
+
 /* ---------------- kişinin özeti (kart #1295, Operatör Özetim; Arkon okur, yetkiyi o denetler) ---------------- */
 // Zamanlar saat dilimli ISO metni, pencere [baslangic, bitis). Veri yoksa satır ya da anahtar yoktur; sıfır uydurulmaz.
 
@@ -895,7 +912,7 @@ export { baslatmaDenetle } from './baslatma-denetimi.ts';
 export { ornekGirdiGetiriciKaydet } from './ornek-veri.ts';
 export type { BaslatmaDenetimi, BaslatmaKarti, BaslatmaOlayi } from './baslatma-denetimi.ts';
 export type {
-  HurdaSayimDinleyicisi, HurdaSayimOlayi, KaliteKarariDinleyicisi, KaliteKarariOlayi, SaglamSayimDinleyicisi, SaglamSayimOlayi,
+  HurdaSayimDinleyicisi, HurdaSayimOlayi, KaliteKarariDinleyicisi, KaliteKarariOlayi, ParcaninAdimi, SaglamSayimDinleyicisi, SaglamSayimOlayi,
 } from './sayim-olayi.ts';
 
 // Emir bitti ve fason hareketi olayları (kart #1310): sevkiyat bekleme listesine ve sevkiyat işine, stok fason konumlarına yazar.
@@ -1053,6 +1070,7 @@ export const makineAyrimlari = (db: Db, emirId: number, makineIdleri: readonly n
 // adımı planlamayı bekler; hurda ve red parçayı ayırır (kol katılır ya da sağlamsız biter). İşlem (kalite-merkezi.onayla) burada da
 // aranır; çağıranın transaction'ında yazar. Kayıt yoksa BULUNAMADI, karar verilmişse ya da kalite adımı kalkmışsa CAKISMA.
 export type { HataliKarari, HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+export { kabulEdilenKaliteAdimlari } from './sorgular/kapanis/sorgular.ts';
 export { hataliAdimToplamlari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKaydi, hataliKayitlari } from './hatali-parca.ts';
 
 // Takvim (891): planlı başlangıcı ya da teslimi aralıktaki emirler; yetkiyi çağıran denetler (sayfa.uretim-emirleri).

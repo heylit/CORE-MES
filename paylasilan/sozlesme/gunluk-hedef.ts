@@ -24,6 +24,8 @@ export const isHedefiSemasi = z.object({
   planlanan: adet.nullable(),
   kesin: adet.nullable(),
   yapilan: netAdet,
+  // Yalnız bugün ve başlamış işte: yapılan - şimdiye kadar beklenen; satırın farkı işlerininkinin toplamıdır.
+  planaGore: z.number().int().nullable(),
   planDisi: z.boolean(),
   // Hedef verilemiyorsa nedeni ("Çevrim süresi yok", "Vardiya dışında hedef verilmez").
   neden: z.string().nullable(),

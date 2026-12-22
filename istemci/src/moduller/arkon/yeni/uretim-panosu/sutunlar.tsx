@@ -1,0 +1,149 @@
+import type { ReactNode } from 'react';
+import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { Ilerleme, Rozet, Simge, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
+import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
+import { dikkatAcikMi, dikkatKapali, dikkatMetni, gecenSure, hazirlikMetni, makineBilgisi, sapmaMetni, yuzde, type Bakis, type Satir, type Ton } from './kurallar.ts';
+
+// 4714: tablonun sütunları. Her bilgi tek sütundur; kapalı bölümün sütunu diziye girmez (aramada ve CSV'de de yoktur). Makine bilgisi başlık
+// satırında yazılır, süzgeç ve CSV iş satırında da makinenin değerini okur.
+export type Kume = 'ozet' | 'plan' | 'hazirlik' | 'sapma' | 'bakim' | 'hepsi';
+export const KUME_ADI: Readonly<Record<Kume, string>> = { ozet: 'Özet', plan: 'Plan', hazirlik: 'Hazırlık', sapma: 'Hedef ve sapma', bakim: 'Bakım', hepsi: 'Bütün sütunlar' };
+const KUME: Readonly<Record<Exclude<Kume, 'hepsi'>, readonly string[]>> = {
+  ozet: ['ad', 'durum', 'dikkat', 'parca', 'hedef', 'yapilan', 'fark', 'hazirlik'],
+  plan: ['ad', 'durum', 'acil', 'parcaNo', 'parca', 'op', 'istasyon', 'kisi', 'baslar', 'biter', 'termin', 'adet', 'hatali', 'durus'],
+  hazirlik: ['ad', 'durum', 'hazirlik', 'madde', 'kontrolPlani', 'ilkParca', 'paket'],
+  sapma: ['ad', 'durum', 'sure', 'neden', 'hedef', 'yapilan', 'fark', 'bugunHatali', 'oee', 'sapma', 'olay'],
+  bakim: ['ad', 'durum', 'sure', 'neden', 'cagri', 'ariza', 'bakim', 'durus', 'oee'],
+};
+export const kumeler = (c: UretimPanosuCevabi): Kume[] => (Object.keys(KUME_ADI) as Kume[]).filter((k) => (k === 'hazirlik' ? c.hazirlik !== null : k === 'bakim' ? c.bakim !== null : k === 'sapma' ? c.sapma !== null || c.hedef !== null : true));
+export const kumeSutunlari = (l: readonly Sutun<Satir>[], kume: Kume): Sutun<Satir>[] =>
+  (kume === 'hepsi' ? l.filter((s) => s.anahtar !== 'dikkat') : KUME[kume].flatMap((k) => l.filter((s) => s.anahtar === k || (k === 'madde' && s.anahtar.startsWith('madde-')))));
+
+const DURUM: Readonly<Record<string, { ad: string; ton: RozetTonu }>> = {
+  calisiyor: { ad: 'Çalışıyor', ton: 'tamam' }, durakli: { ad: 'Duraklı', ton: 'uyari' }, durdu: { ad: 'Durdu', ton: 'hata' }, 'planli-durus': { ad: 'Planlı duruş', ton: 'bilgi' },
+  'is-yok': { ad: 'İş yok', ton: 'pasif' }, bekliyor: { ad: 'Bekliyor', ton: 'pasif' }, tamam: { ad: 'Bitti', ton: 'tamam' },
+};
+const HAL: Readonly<Record<string, { ad: string; ton: Ton; simge: SimgeAdi | null }>> = {
+  tamam: { ad: 'Tamam', ton: 'run', simge: 'check' }, eksik: { ad: 'Eksik', ton: 'stop', simge: 'x' }, uyari: { ad: 'Uyarı', ton: 'hold', simge: 'alert' },
+  muaf: { ad: 'Muaf', ton: 'idle', simge: 'lock' }, bilinmiyor: { ad: 'Bilinmiyor', ton: 'idle', simge: 'help' }, gerekmez: { ad: 'Gerekmez', ton: 'idle', simge: null },
+};
+const PAKET: Readonly<Record<string, string>> = { draft: 'Taslak', review: 'Onayda', published: 'Terminalde', done: 'Bitti' };
+const ILK_PARCA: Readonly<Record<string, { ad: string; ton: Ton }>> = { bekliyor: { ad: 'Bekliyor', ton: 'hold' }, onay: { ad: 'Onaylandı', ton: 'run' }, ret: { ad: 'Reddedildi', ton: 'stop' } };
+const SIMGE: Readonly<Partial<Record<Ton, SimgeAdi>>> = { stop: 'alert', hold: 'alert', run: 'check' };
+
+// Bilgi o satırın değilse hücre boş durur; "—" yalnız olması gereken ama olmayan bilgidir.
+const BOS = <span className="tc-up-bos" />;
+const YOK = <span className="tc-up-yok">—</span>;
+export function Hal({ ton, simge, children }: { ton: Ton; simge?: SimgeAdi | null; children: ReactNode }) {
+  const s = simge === undefined ? SIMGE[ton] : simge;
+  return <span className="tc-up-hal" data-ton={ton}>{s ? <Simge ad={s} boyut="k" /> : null}<span>{children}</span></span>;
+}
+export const ekipAdi = (k: string): string => CAGRI_EKIPLERI.find((x) => x.k === k)?.l ?? k;
+const gunSaat = (iso: string | null): string | null => (iso === null ? null : new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+const durumu = (s: Satir): string | null => (s.is !== null ? s.is.durum : s.ust.durum?.durum ?? null);
+export const seritTonu = (s: Satir): RozetTonu | null => { const d = durumu(s); return d === null ? null : DURUM[d]!.ton; };
+
+export function sutunlariKur(c: UretimPanosuCevabi, bakis: Bakis, simdi: number): Sutun<Satir>[] {
+  type Deger = string | number | null | undefined;
+  const metin = (anahtar: string, baslik: string, d: (s: Satir) => Deger, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> =>
+    ({ anahtar, baslik, kirilmaz: true, sirala: true, csv: (s) => d(s) ?? '', hucre: (s) => d(s) ?? YOK, ...ek });
+  // Yalnız işte olan bilgi: başlık satırı boş kalır.
+  const iste = (anahtar: string, baslik: string, d: (i: NonNullable<Satir['is']>, s: Satir) => Deger, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> =>
+    metin(anahtar, baslik, (s) => (s.is === null ? null : d(s.is, s)), { hucre: (s) => (s.is === null ? BOS : d(s.is, s) ?? YOK), ...ek });
+  // Yalnız makinede olan bilgi: iş satırında yazılmaz, süzgeç ve CSV makinenin değerini okur.
+  const makinede = (anahtar: string, baslik: string, d: (b: ReturnType<typeof makineBilgisi>, s: Satir) => Deger, gorunum?: (metni: string, b: ReturnType<typeof makineBilgisi>, s: Satir) => ReactNode, ek: Partial<Sutun<Satir>> = {}): Sutun<Satir> => {
+    const oku = (s: Satir): Deger => (s.ust.makine === null ? null : d(makineBilgisi(c, s.ust.makine), s));
+    return metin(anahtar, baslik, oku, {
+      hucre: (s) => { if (s.is !== null) return BOS; const v = oku(s); return v == null || v === '' ? YOK : gorunum ? gorunum(String(v), makineBilgisi(c, s.ust.makine!), s) : v; }, ...ek,
+    });
+  };
+  const dikkat = (s: Satir) => dikkatMetni(c, s, HAZIRLIK_MADDE_BILGISI, simdi, ekipAdi);
+  // Hiçbir işte gerekmeyen madde sütun açmaz.
+  const maddeler = c.hazirlik === null ? [] : [...new Set(c.hazirlik.isler.flatMap((h) => h.maddeler.filter((m) => m.hal !== 'gerekmez').map((m) => m.madde)))]
+    .sort((a, b) => MADDE_SIRASI.indexOf(a) - MADDE_SIRASI.indexOf(b));
+  const calisanIs = (s: Satir) => s.is ?? s.ust.isler.find((i) => i.isEmriId === s.ust.durum?.isEmriId) ?? null;
+  return [
+    {
+      anahtar: 'ad', baslik: bakis === 'emir' ? 'Emir / iş' : bakis === 'kisi' ? 'Kişi / iş' : 'Makine / iş', sabit: 'sol', kirilmaz: true, sirala: true,
+      csv: (s) => (s.is === null ? s.ust.kod : `${s.ust.kod} ${s.is.emirNo} OP ${String(s.is.opNo)}`), suzgecMetni: (s) => `${s.ust.kod} ${s.ust.ad} ${s.is === null ? '' : `${s.is.emirNo} OP ${String(s.is.opNo)}`}`,
+      hucre: (s) => (s.is === null
+        ? <span className="tc-up-ad"><b>{s.ust.kod}</b>{s.ust.ad ? <small>{s.ust.ad}</small> : null}</span>
+        : (
+          <span className="tc-up-ad" data-is="">
+            <span className="tc-up-mono">{bakis === 'emir' ? `OP ${String(s.is.opNo)} · ${s.is.opAd}` : <><i>{s.no}</i>{s.is.emirNo}</>}</span>
+            <small>{bakis === 'emir' ? makineAdlari(c, s) ?? s.is.istasyon : `OP ${String(s.is.opNo)} · ${bakis === 'kisi' ? makineAdlari(c, s) ?? s.is.istasyon : s.is.opAd}`}</small>
+          </span>
+        )),
+    },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, sirala: true, kartRozet: true, csv: (s) => { const d = durumu(s); return d === null ? '' : DURUM[d]!.ad; }, hucre: (s) => { const d = durumu(s); return d === null ? BOS : <Rozet ton={DURUM[d]!.ton}>{DURUM[d]!.ad}</Rozet>; } },
+    ...(dikkatAcikMi(c, bakis) ? [
+      metin('dikkat', 'Dikkat', (s) => dikkat(s)?.metin ?? dikkatKapali(c, s), {
+        kartta: true, kirilmaz: false,
+        hucre: (s) => { const d = dikkat(s); const kapali = d === null ? dikkatKapali(c, s) : null; return d !== null ? <Hal ton={d.ton}>{d.metin}</Hal> : kapali === null ? YOK : <span className="tc-up-yetki">{kapali}</span>; },
+      }),
+    ] : []),
+    ...(c.makine === null ? [] : [
+      metin('sure', 'Süre', (s) => (s.is === null ? gecenSure(s.ust.durum?.beri ?? null, simdi) : null), { hizala: 'sag', hucre: (s) => (s.is === null ? gecenSure(s.ust.durum?.beri ?? null, simdi) ?? YOK : BOS) }),
+      metin('neden', 'Neden', (s) => (s.is === null ? s.ust.durum?.neden : s.is.bekleme)),
+    ]),
+    // Acil iş yoksa sütun açılmaz.
+    ...(c.isler.some((x) => x.acil) ? [iste('acil', 'Öncelik', (x) => (x.acil ? 'Acil' : null), { hucre: (s) => (s.is?.acil ? <Hal ton="stop">Acil</Hal> : BOS) })] : []),
+    iste('parcaNo', 'Parça no', (i) => i.parcaNo),
+    metin('parca', 'Parça', (s) => calisanIs(s)?.parcaAd, { kartta: true, kirilmaz: false }),
+    iste('op', 'Operasyon', (i) => i.opAd), iste('istasyon', 'İstasyon', (i) => i.istasyon),
+    metin('kisi', 'Operatör', (s) => (s.is?.kisiler ?? s.ust.makine?.kisiler ?? []).map((k) => k.ad).join(', ') || null),
+    iste('baslar', 'Başlar', (i) => gunSaat(i.baslar), { suzgecMetni: (s) => gunSaat(s.is?.baslar ?? null) }), iste('biter', 'Biter', (i) => gunSaat(i.biter)),
+    iste('termin', 'Termin', (i) => (i.termin === null ? null : tarihMetni(i.termin)), {
+      hucre: (s) => (s.is === null ? BOS : s.is.termin === null ? YOK : s.is.gecikecek ? <Hal ton="stop" simge="clock"><span title="Plan bitişi terminden sonra">{tarihMetni(s.is.termin)}</span></Hal> : tarihMetni(s.is.termin)),
+    }),
+    iste('adet', 'Biten / adet', (i) => `${String(i.biten)} / ${String(i.adet)}`, { hizala: 'sag' }),
+    iste('hatali', 'Hatalı', (i) => i.hatali, { hizala: 'sag' }),
+    ...(c.hedef === null ? [] : [
+      metin('hedef', 'Hedef', (s) => s.hedef?.planlanan, { hizala: 'sag', kartta: true }),
+      metin('yapilan', 'Yapılan', (s) => s.hedef?.yapilan, {
+        hizala: 'sag', kartta: true,
+        hucre: (s) => { const h = s.hedef; if (h === null) return YOK; return h.planlanan === null ? h.yapilan : <span className="tc-up-cubuklu">{h.yapilan}<Ilerleme deger={Math.max(0, h.yapilan)} en={Math.max(h.planlanan, 1)} etiket={`${String(h.yapilan)} / ${String(h.planlanan)}`} ton={(h.fark ?? 0) < 0 ? 'hata' : 'calisiyor'} ince /></span>; },
+      }),
+      metin('fark', 'Plana göre', (s) => s.hedef?.fark, {
+        hizala: 'sag', kartta: true,
+        hucre: (s) => { const f = s.hedef?.fark ?? null; return f === null ? YOK : <span className="tc-up-hal" data-ton={f < 0 ? 'stop' : 'run'} title={f < 0 ? 'Bu saatte olması gerekenden geride' : 'Planda ya da önde'}>{f > 0 ? '+' : f < 0 ? '−' : ''}{Math.abs(f)}</span>; },
+      }),
+    ]),
+    ...(c.makine === null ? [] : [
+      makinede('bugunHatali', 'Bugün hatalı', (_b, s) => s.ust.durum?.bugunHatali, undefined, { hizala: 'sag' }),
+      makinede('oee', 'OEE', (b) => yuzde(b.oee?.oee), undefined, { hizala: 'sag' }),
+    ]),
+    ...(c.hazirlik === null ? [] : [
+      metin('hazirlik', 'Hazırlık', (s) => hazirlikMetni(c, s)?.metin, {
+        kartta: true,
+        hucre: (s) => { const h = hazirlikMetni(c, s); if (h === null) return YOK; return s.hazirlik === null ? <Hal ton={h.ton}>{h.metin}</Hal>
+          : <span className="tc-up-cubuklu"><span>{h.metin}</span><Ilerleme deger={s.hazirlik.tamam} en={Math.max(s.hazirlik.gerekli, 1)} etiket="Hazır madde" ton={h.ton === 'stop' ? 'hata' : h.ton === 'hold' ? 'uyari' : 'calisiyor'} ince /></span>; },
+      }),
+      ...maddeler.map((m) => {
+        const hal = (s: Satir) => { const h = s.hazirlik?.maddeler.find((x) => x.madde === m)?.hal; return h === undefined ? null : HAL[h]!; };
+        return iste(`madde-${m}`, HAZIRLIK_MADDE_BILGISI[m].kisa, (_i, s) => hal(s)?.ad, { hucre: (s) => { const h = hal(s); return s.is === null ? BOS : h === null ? YOK : <Hal ton={h.ton} simge={h.simge}>{h.ad}</Hal>; } });
+      }),
+      iste('kontrolPlani', 'Kontrol planı', (_i, s) => (s.hazirlik?.kontrolPlani == null ? null : s.hazirlik.kontrolPlani === 'bagli' ? 'Bağlı' : 'Bağlı değil')),
+      iste('ilkParca', 'İlk parça', (_i, s) => (s.hazirlik?.ilkParca == null ? null : ILK_PARCA[s.hazirlik.ilkParca]!.ad), {
+        hucre: (s) => { const p = s.hazirlik?.ilkParca; return s.is === null ? BOS : p == null ? YOK : <Hal ton={ILK_PARCA[p]!.ton}>{ILK_PARCA[p]!.ad}</Hal>; },
+      }),
+      iste('paket', 'Paket', (_i, s) => (s.hazirlik?.paket == null ? null : PAKET[s.hazirlik.paket])),
+    ]),
+    ...(c.sapma === null ? [] : [
+      iste('sapma', 'Sapma', (_i, s) => (s.sapma === null ? null : sapmaMetni(s.sapma)), { hucre: (s) => (s.is === null ? BOS : s.sapma === null ? YOK : <Hal ton="stop">{sapmaMetni(s.sapma)}</Hal>) }),
+      iste('olay', 'Açık olay', (_i, s) => s.sapma?.olay, { hizala: 'sag' }),
+    ]),
+    ...(c.makine === null ? [] : [makinede('cagri', 'Açık çağrı', (b) => b.cagrilar.map((x) => `${ekipAdi(x.ekip)} ${gecenSure(x.acilis, simdi) ?? ''}${x.yukseltildi ? ', yükseltildi' : x.ustlenildi ? ', üstlenildi' : ''}`).join(' · '), (m, b) => <Hal ton={b.cagrilar.some((x) => x.yukseltildi) ? 'stop' : 'hold'} simge="bell">{m}</Hal>)]),
+    ...(c.bakim === null ? [] : [
+      makinede('ariza', 'Arıza', (b) => b.arizalar.map((a) => [a.baslik || 'Arıza', gecenSure(a.acilis, simdi)].filter(Boolean).join(' ')).join(' · '), (m) => <Hal ton="stop" simge="wrench">{m}</Hal>),
+      makinede('bakim', 'Sonraki bakım', (b) => (b.bakim === null ? null : b.bakim.kalanGun === null ? 'Hiç yapılmadı' : b.bakim.durum === 'gecikti' ? `${String(Math.max(0, -b.bakim.kalanGun))} gün gecikti` : `${String(b.bakim.kalanGun)} gün sonra`),
+        (m, b) => <Hal ton={b.bakim?.durum === 'gecikti' ? 'stop' : b.bakim?.durum === 'yaklasti' ? 'hold' : 'idle'} simge={null}>{m}</Hal>),
+    ]),
+    ...(c.makine === null ? [] : [makinede('durus', 'Planlı duruş', (_b, s) => { const d = s.ust.durum?.planliDurus; return d ? `${d.baslik} ${gunSaat(d.baslangic) ?? ''}` : null; })]),
+  ];
+}
+const MADDE_SIRASI = Object.keys(HAZIRLIK_MADDE_BILGISI);
+const makineAdlari = (c: UretimPanosuCevabi, s: Satir): string | null => (s.is?.makineler ?? []).map((id) => c.makineler.find((m) => m.id === id)?.kod).filter(Boolean).join(', ') || null;

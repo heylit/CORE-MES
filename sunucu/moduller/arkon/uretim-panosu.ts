@@ -2,13 +2,14 @@ import type { Db } from '#cekirdek/db.ts';
 import { kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { PAKET_DURUMLARI, type HazirlikBolumu, type MakineBolumu, type PanoIsi, type UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import { aktifMakineler, istasyonlar, kisininIzinliIsMerkezleri, makineDurumlari, makineKisiAtamalari } from '../istasyonlar/disari.ts';
 import { adimIlkParcaKararlari } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { panoOeesi } from '../oee/disari.ts';
 import { canliPlan } from '../plan/disari.ts';
-import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
+import { emirlerinHazirliklari, hedefAdimlari, makineKullanimAraliklari, makinelerdekiIsler, makineSayimAnlari, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
 import { makinePlanliDuruslari } from '../vardiya/disari.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler } from './eksik-is/servis.ts';
@@ -20,7 +21,7 @@ import { okuyabilirMi, tarihEkle } from './kurallar.ts';
 import { belgeler, ilkParcaIsteyenler, kayitlar, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isSirasi, makineDikkati, makineDurumu, panoOzeti, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, CAGRI_OMRU_MS, hazirlikSay, isDikkati, isSirasi, makineDikkati, makineDurumu, sapmaBolumuKur, siradakiPlanliDurus,
   type PanoBolumu, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -105,6 +106,7 @@ async function makineBolumu(db: Db, kullanici: Kullanici, g: {
   const hal = new Map((await makineDurumlari(db)).map((d) => [d.makineId, d.durum]));
   // Dünden başlar: gece yarısını aşan duruş bugün hâlâ sürüyor olabilir.
   const duruslar = await makinePlanliDuruslari(db, { baslangic: tarihEkle(g.tarih, -1), bitis: tarihEkle(g.tarih, 1) });
+  const sayimlar = await makineSayimAnlari(db, g.makineIdleri, new Date(tesisGunBasi(g.tarih)).toISOString(), new Date(g.simdi).toISOString());
   const cagriKayitlari = await kayitlar(db, kullanici, 'calls', { baslangic: g.simdi - CAGRI_OMRU_MS });
   const oee = await panoOeesi(db, kullanici, g.simdi);
   const gorunen = new Set(g.makineIdleri);
@@ -113,7 +115,7 @@ async function makineBolumu(db: Db, kullanici: Kullanici, g: {
     durumlar: g.makineIdleri.map((makineId) => {
       const planliDurus = siradakiPlanliDurus(duruslar.filter((d) => d.makineId === makineId), g.simdi);
       return {
-        makineId, planliDurus, hal: hal.get(makineId) ?? 'calisir',
+        makineId, planliDurus, hal: hal.get(makineId) ?? 'calisir', bugunHatali: (sayimlar.get(makineId) ?? []).reduce((t, s) => t + s.hurda + s.red, 0),
         ...makineDurumu({
           acikIs: acikIs.get(makineId)?.isEmriId ?? null, isler: g.makineIsleri.get(makineId)!, planliNeden: (id) => g.adimById.get(id)?.durusPlanli === true,
           kullanim: kullanim.get(makineId) ?? [], planliDurus, simdi: g.simdi,

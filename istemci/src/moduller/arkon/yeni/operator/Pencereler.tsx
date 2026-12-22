@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { onerileriSuz } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
 import { ApiHatasi } from '../../../../ortak/veri/api.ts';
@@ -90,16 +90,20 @@ export function hataliLotSecimi(h: unknown): HataliLotSecimi['lotlar'] | null {
   return a?.neden === 'lot-secilmeli' && Array.isArray(a.lotlar) ? a.lotlar : null;
 }
 
-export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null, lotlar = null }: {
-  lotlar?: HataliLotSecimi['lotlar'] | null; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
+export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null, lotlar = null, ilk }: {
+  // ilk: lot sorusu pencere kapalıyken geldiyse girilmiş adet (neden son seçilendir).
+  lotlar?: HataliLotSecimi['lotlar'] | null; ilk?: HataliGirdisi | undefined; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
 }) {
   const son = yerel.oku<string>('lastScrap');
   const L = nedenler.filter((r) => r.active !== false);
   const bos = hurdaNedeniYokIletisi(L);
   const [kod, kodYaz] = useState<string | null>(() => (L.some((r) => r.code === son) ? son : null));
-  const [adetMetni, adetYaz] = useState('1');
+  const [adetMetni, adetYaz] = useState(String(ilk?.adet ?? 1));
   const [not, notYaz] = useState('');
   const [lotId, lotYaz] = useState<number | null>(null);
+  // Neden listesi uzun: lot sorusu altında, ekran dışında kalıyordu.
+  const lotSorusu = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (lotlar !== null) lotSorusu.current?.scrollIntoView?.({ block: 'start' }); }, [lotlar]);
   const adet = /^\s*\d+\s*$/.test(adetMetni) ? Number(adetMetni) : Number.NaN;
   const adetBicimsiz = !Number.isSafeInteger(adet) || adet < 1;
   const adetFazla = !adetBicimsiz && enCok !== null && adet > enCok;
@@ -142,7 +146,7 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       {adetFazla ? <small className="tc-ay1-hata">Bu adımda sayılmamış {enCok} adet var; hatalı adet bunu aşamaz.</small> : null}
       {lotlar === null ? null : (
         <>
-          <div role="alert">
+          <div role="alert" ref={lotSorusu}>
             <span className="tc-ay1-ust-yazi">Hatalı parça hangi lottan?</span>
             <p>Bu işte birden çok lot var; parçanın üstündeki etikete bakın.</p>
           </div>

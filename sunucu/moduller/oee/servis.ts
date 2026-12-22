@@ -6,12 +6,13 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { birimMaliyetleri, kurlar as gecerliKurlar } from '../finans/disari.ts';
 import { isMerkezleri, istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler as makineListesi } from '../istasyonlar/disari.ts';
 import { makineKullanimAraliklari, makineSayimAnlari } from '../uretim-emirleri/disari.ts';
+import type { MakineSayimAni } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import {
   donemIsciligi, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler, penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla,
   vardiyaIleAyir,
 } from './kurallar.ts';
-import type { Aralik, GunlukIscilik, HamOlcu, OeeKaynagi, TezgahDilimleri } from './kurallar.ts';
+import type { Aralik, GunlukIscilik, HamOlcu, OeeKaynagi, SayimAni, TezgahDilimleri } from './kurallar.ts';
 
 const GUN_MS = 86_400_000;
 const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
@@ -26,7 +27,9 @@ async function saatMaliyetleri(db: Db, tur: 'istasyon' | 'kisi', kurlar: Readonl
   return sonuc;
 }
 
-const aralikMs = (a: { baslangic: string; bitis: string }): Aralik => ({ bas: Date.parse(a.baslangic), bit: Date.parse(a.bitis) });
+export const aralikMs = (a: { baslangic: string; bitis: string }): Aralik => ({ bas: Date.parse(a.baslangic), bit: Date.parse(a.bitis) });
+
+export const sayimMs = ({ zaman, ...a }: MakineSayimAni): SayimAni => ({ an: Date.parse(zaman), ...a });
 
 // 4400: tezgâh bağlantısı bu modülden üst kattadır (ADR 0006; makine OEE'sini o okur): geçişli makinelerin tezgâh dilimleri kablolamayla
 // bağlanan çözücüden okunur. Çözücü yoksa (kablolamasız süreç) bütün makineler terminalden hesaplanır; hata ya da sıfır yok (Risk k3).
@@ -39,19 +42,13 @@ export function tezgahCalismaCozucusuKaydet(c: TezgahCalismaCozucusu | null): Te
   tezgahCalismaCozucusu = c;
   return onceki;
 }
-const tezgahDilimleri = (t: TezgahCalismaAraliklari | undefined): TezgahDilimleri | null =>
+export const tezgahDilimleri = (t: TezgahCalismaAraliklari | undefined): TezgahDilimleri | null =>
   (t === undefined ? null : { gecisler: t.gecisler.map(aralikMs), calisma: t.calisma.map(aralikMs), kopuk: t.kopuk.map(aralikMs) });
 
-// Makine, istasyon, iş merkezi ve tesis OEE'si tek okumada (kart #1330). Kişi iş merkezi kısıtlıysa yalnız kendi iş merkezlerinin
-// makinelerini görür. Pencere bugün dahilse okuma anında biter: gelmemiş saat planlı süreye girmez.
-export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi = Date.now()): Promise<OeeCevabi> {
-  const bas = tesisGunBasi(sorgu.baslangic);
-  const bit = Math.max(bas, Math.min(tesisGunBasi(gunEkle(sorgu.bitis, 1)), simdi));
+// Kişinin kapsamındaki yerler ve [bas, bit) penceresinde makinelerin çalışması ile sayımı: OEE ve Raporlar aynı okumadan hesaplar.
+export async function makineleriOku(db: Db, kullanici: Kullanici, bas: number, bit: number) {
   const basIso = new Date(bas).toISOString();
-  const bitIso = new Date(bit).toISOString();
   const kapsam = await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri);
-  const maliyetGorunur = kullanici.islemler.includes('finans.maliyet-oku');
-
   const merkezler = (await isMerkezleri(db, { pasiflerDahil: true })).filter((m) => kapsamdaMi(kapsam, m.id));
   const merkezIdleri = new Set(merkezler.map((m) => m.id));
   const istasyonListesi = (await istasyonlar(db, { pasiflerDahil: true })).filter((i) => merkezIdleri.has(i.isMerkeziId));
@@ -61,11 +58,36 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     return ist ? [{ id: m.id, kod: m.kod, ad: m.ad, istasyonId: ist.id, isMerkeziId: ist.isMerkeziId, aktif: m.aktif }] : [];
   });
   const adayIdleri = adaylar.map((m) => m.id);
-  const kullanimlar = await makineKullanimAraliklari(db, adayIdleri, basIso, bitIso);
+  const kullanimlar = await makineKullanimAraliklari(db, adayIdleri, basIso, new Date(bit).toISOString());
   // Bitiş anındaki sayım da okunur (okuma bitişi hariç tutar); hangi pencereye düştüğüne OE-17 karar verir.
   const sayimlar = await makineSayimAnlari(db, adayIdleri, basIso, new Date(bit + 1).toISOString());
   // OE-18: pasif makine pencerede çalıştıysa ya da sayım aldıysa o dönemin makinesidir ve toplamlara girer; izi yoksa listelenmez.
   const makineler = adaylar.filter((m) => m.aktif || kullanimlar.has(m.id) || sayimlar.has(m.id));
+  return { merkezler, istasyonListesi, makineler, kullanimlar, sayimlar };
+}
+
+export const tezgahlariOku = async (db: Db, makineIdleri: readonly number[], bas: number, bit: number): Promise<ReadonlyMap<number, TezgahCalismaAraliklari>> =>
+  (tezgahCalismaCozucusu === null || makineIdleri.length === 0 ? new Map<number, TezgahCalismaAraliklari>()
+    : tezgahCalismaCozucusu(db, makineIdleri, new Date(bas).toISOString(), new Date(bit).toISOString()));
+
+// Bir makinenin [bas, bit) penceresindeki çalışması (terminal ya da tezgâh, 4400) ve sayımı, vardiya planıyla ayrılmış (OE-16, OE-17).
+export function makineCalismasi(
+  plan: readonly Aralik[] | null, kullanimlar: readonly Aralik[], tezgah: TezgahDilimleri | null, sayimlar: readonly SayimAni[], bas: number, bit: number,
+) {
+  const t = tezgahlaCalisma(kullanimlar, tezgah, plan, bas, bit);
+  return { ...vardiyaIleAyir(plan, t.kullanimlar, penceredekiSayimlar(plan, sayimlar, bas, bit)), kaynak: t.kaynak, veriBosluguMs: t.veriBosluguMs };
+}
+
+// Makine, istasyon, iş merkezi ve tesis OEE'si tek okumada (kart #1330). Kişi iş merkezi kısıtlıysa yalnız kendi iş merkezlerinin
+// makinelerini görür. Pencere bugün dahilse okuma anında biter: gelmemiş saat planlı süreye girmez.
+export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi = Date.now()): Promise<OeeCevabi> {
+  const bas = tesisGunBasi(sorgu.baslangic);
+  const bit = Math.max(bas, Math.min(tesisGunBasi(gunEkle(sorgu.bitis, 1)), simdi));
+  const basIso = new Date(bas).toISOString();
+  const bitIso = new Date(bit).toISOString();
+  const maliyetGorunur = kullanici.islemler.includes('finans.maliyet-oku');
+
+  const { merkezler, istasyonListesi, makineler, kullanimlar, sayimlar } = await makineleriOku(db, kullanici, bas, bit);
   const makineIdleri = makineler.map((m) => m.id);
 
   // OE-20: atama her gün o gün geçerli olandır; pencere okuma anında bittiğinden gelmemiş gün okunmaz.
@@ -105,7 +127,7 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
     return plan === null ? null : penceredekiDakika(plan, b, s);
   };
   const takvimDk = (bit - bas) / 60_000;
-  const tezgahlar = tezgahCalismaCozucusu === null || makineIdleri.length === 0 ? new Map<number, TezgahCalismaAraliklari>() : await tezgahCalismaCozucusu(db, makineIdleri, basIso, bitIso);
+  const tezgahlar = await tezgahlariOku(db, makineIdleri, bas, bit);
   const kaynaklar = new Map<number, { kaynak: OeeKaynagi; veriBosluguDk: number }>();
 
   const hamlar = new Map<number, HamOlcu>(makineler.map((m) => {
@@ -115,13 +137,10 @@ export async function oee(db: Db, kullanici: Kullanici, sorgu: OeeSorgusu, simdi
       kisiler: (g.paylar.get(m.id) ?? []).map((p) => ({ pay: p.pay, mesaiDk: kisiMesaisi(p.kisiId, g.bas, g.bit), saatMaliyeti: kisiMaliyeti.get(p.kisiId) ?? null })),
     })));
     const plan = planAraliklari(`makine:${m.id}`);
-    const t = tezgahlaCalisma((kullanimlar.get(m.id) ?? []).map(aralikMs), tezgahDilimleri(tezgahlar.get(m.id)), plan, bas, bit);
-    kaynaklar.set(m.id, { kaynak: t.kaynak, veriBosluguDk: Math.round(t.veriBosluguMs / 6_000) / 10 });
-    const { ici, disi } = vardiyaIleAyir(
-      plan,
-      t.kullanimlar,
-      penceredekiSayimlar(plan, (sayimlar.get(m.id) ?? []).map(({ zaman, ...a }) => ({ an: Date.parse(zaman), ...a })), bas, bit),
+    const { ici, disi, kaynak, veriBosluguMs } = makineCalismasi(
+      plan, (kullanimlar.get(m.id) ?? []).map(aralikMs), tezgahDilimleri(tezgahlar.get(m.id)), (sayimlar.get(m.id) ?? []).map(sayimMs), bas, bit,
     );
+    kaynaklar.set(m.id, { kaynak, veriBosluguDk: Math.round(veriBosluguMs / 6_000) / 10 });
     return [m.id, {
       planliDk,
       takvimDk,

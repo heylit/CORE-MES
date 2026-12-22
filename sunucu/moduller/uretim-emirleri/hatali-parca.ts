@@ -203,7 +203,8 @@ export async function hataliKarariVer(
   const notIhlali = hataliKararNotuIhlali(g.karar, g.not);
   if (notIhlali !== null) throw dogrulama(notIhlali, 'not');
   const saglamGecer = g.karar === 'rework' || kabulKarariMi(g.karar);
-  const istasyonId = kalite.istasyonId ?? (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId;
+  const parcaIstasyonu = (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null;
+  const istasyonId = kalite.istasyonId ?? parcaIstasyonu;
   if (istasyonId == null) throw cakisma(ISTASYONSUZ_ADIM);
   const an = await s.anAl(db);
   const kisiId = kullanici.id;
@@ -216,20 +217,23 @@ export async function hataliKarariVer(
   });
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;
+  // Hurda ve kabulde parça hatalı adımdan bu kararla çıkar: stok onu işlendiği yerden ve kendi lotundan yazar. Reworkte tekrar adımı yazar.
+  // 4620 D7c (Risk D7c kod koşul 2): kolda bu üst emrin lotudur ve kartı yalnız bu iç yolda geçer (terminal ve elle yolunda kolda üst
+  // kart reddedilir).
+  const parcadan = {
+    istasyonId: parcaIstasyonu ?? istasyonId, refakatPartisiId: lot?.kaynak?.id ?? null,
+    parcaninAdimi: { uretimEmriId: kayit.uretimEmriId, isEmriId: kayit.isEmriId, ...(await emirdeSonAdim(db, kayit, hedef) ? { sonAdim: true } : {}) },
+    ...(lot?.kaynak == null ? {} : { kaliteKarariLotu: true as const }),
+  };
   if (saglamGecer) {
     await s.sayimEkle(db, { ...sayim, tur: 'saglam', hurdaNedeniId: null });
     uyari = await saglamSayimiBildir(db, {
       uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, fark: kayit.adet, refakatPartisiId: null,
-      kaliteDurumu: g.karar === 'sartli_kabul' ? 'sartli' : 'serbest',
+      kaliteDurumu: g.karar === 'sartli_kabul' ? 'sartli' : 'serbest', ...(g.karar === 'rework' ? {} : parcadan),
     });
   } else if (g.karar === 'hurda') {
     await s.sayimEkle(db, { ...sayim, tur: 'hurda', hurdaNedeniId: kayit.hurdaNedeniId });
-    // 4620 D7c (Risk D7c kod koşul 2): hurdanın hammaddesi hatalı parçanın lotundan düşer; kolda bu üst emrin lotudur ve kartı yalnız bu
-    // iç yolda geçer (terminal ve elle yolunda kolda üst kart reddedilir).
-    uyari = await hurdaSayimiBildir(db, {
-      uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, refakatPartisiId: lot?.kaynak?.id ?? null,
-      ...(lot?.kaynak == null ? {} : { kaliteKarariLotu: true as const }),
-    });
+    uyari = await hurdaSayimiBildir(db, { uretimEmriId: hedef.id, isEmriId: kalite.id, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, ...parcadan });
   } else {
     await s.sayimEkle(db, { ...sayim, tur: 'red', hurdaNedeniId: null });
   }
@@ -249,6 +253,15 @@ async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): P
   if (hedefId === kayit.uretimEmriId) return kayit.tekrarIsEmriId;
   const opNo = (await s.isEmriBul(db, kayit.isEmriId))?.opNo;
   return (await s.isEmirleriGetir(db, [hedefId])).find((i) => i.opNo === opNo)?.id ?? null;
+}
+
+// Emir yolunda hatalı adımdan sonra yalnız bu kaydın kalite, rework ve tekrar adımları varsa parça rotanın sonundadır. Üste birleşecek kolun
+// sonu değildir; parça üstte sürer.
+async function emirdeSonAdim(db: Db, kayit: HataliKaydiSatiri, hedef: { id: number; birlesmeOpNo: number | null }): Promise<boolean> {
+  if (hedef.id !== kayit.uretimEmriId || hedef.birlesmeOpNo !== null) return false;
+  const adimlar = await s.isEmirleriGetir(db, [hedef.id]);
+  const hatali = adimlar.find((i) => i.id === kayit.isEmriId);
+  return hatali !== undefined && adimlar.every((i) => i.sira <= hatali.sira || [kayit.kaliteIsEmriId, kayit.reworkIsEmriId, kayit.tekrarIsEmriId].includes(i.id));
 }
 
 // Hurda, red, kabul ve şartlı kabul: kolda kalite adımından sonraki bekleyen adımlar, emirde rework ve tekrar adımları kalkar. durur:

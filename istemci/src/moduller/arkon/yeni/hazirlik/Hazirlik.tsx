@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Dugme, Ilerleme, Menu, Pencere, SabitEylem, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { KAYIT_GITMEDI, KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import { araOnayNedenleri, paketImzasi } from '../../../../../../arkon/web/src/data/ara-onay.ts';
@@ -338,6 +338,14 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   // 4711: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
   const [arama, aramaYaz] = useSearchParams();
   const gonderIstegi = arama.get(GONDER_PARAMETRESI);
+  // Pencere başka sayfanın düğmesiyle açıldıysa vazgeçince ya da iş gidince o sayfaya dönülür; doğrudan açılan adreste dönülecek sayfa yoktur.
+  const git = useNavigate(), acilisAnahtari = useLocation().key;
+  const gonderenSayfaya = useRef(false);
+  const gondermeyiKapat = (don: boolean) => {
+    gonderSorYaz(null);
+    if (don && gonderenSayfaya.current) void git(-1);
+    gonderenSayfaya.current = false;
+  };
   useEffect(() => {
     if (gonderIstegi === null || !hazir) return;
     aramaYaz((a) => { const y = new URLSearchParams(a); y.delete(GONDER_PARAMETRESI); return y; }, { replace: true });
@@ -345,8 +353,8 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     if (isEmriId === null) return;
     if (!yayinlar) { soyle('Terminale gönderme yetkiniz yok', 'stop'); return; }
     const l = isinGonderilecekleri(paketler, sonuclar, isEmriId);
-    if (l.length > 0) gonderSorYaz(l); else soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold');
-  }, [gonderIstegi, hazir, aramaYaz, yayinlar, paketler, sonuclar, soyle]);
+    if (l.length > 0) { gonderenSayfaya.current = acilisAnahtari !== 'default'; gonderSorYaz(l); } else soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold');
+  }, [gonderIstegi, hazir, aramaYaz, acilisAnahtari, yayinlar, paketler, sonuclar, soyle]);
   const yama = (ch: Partial<Pkg>) => {
     if (!duzenler) { yetkisiz(); return; }
     seciliYaz((o) => {
@@ -613,7 +621,9 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
         terminal++;
       } catch { hata++; }
     }
-    gonderIlerlemeYaz(null); gonderSorYaz(null);
+    gonderIlerlemeYaz(null);
+    // Gitmeyen iş varsa burada kalınır: paketi bu sayfada düzeltilir.
+    gondermeyiKapat(terminal === l.length);
     const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '',
       atlanan ? `${String(atlanan)} iş atlandı` : '', cizimsizMetni(cizimsiz), hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
     soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal ? 'run' : 'hold');
@@ -1240,7 +1250,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       </div>
       {gonderSor ? (
         <TopluGonderPenceresi
-          paketler={gonderSor} tesis={tesis} etkiler={gondermeEtkileri} ilerleme={gonderIlerleme} kapat={() => gonderSorYaz(null)}
+          paketler={gonderSor} tesis={tesis} etkiler={gondermeEtkileri} ilerleme={gonderIlerleme} kapat={() => gondermeyiKapat(true)}
           gonder={(l, o, g) => { void topluGonder(l, o, g); }} durdur={() => { gonderDur.current = true; }}
         />
       ) : null}

@@ -68,6 +68,7 @@ describe('günlük hedef satırları (4640)', () => {
     assert.equal(m.kesin, 84);
     assert.equal(m.yapilan, 2);
     assert.equal(m.planaGore, -4);
+    assert.deepEqual(m.isler.map((i) => [i.isEmriId, i.planaGore]), [[11, -4]]);
   });
 
   test('dünden süren işin kesin hedefi gün başından, hazırlıksız', () => {
@@ -171,6 +172,7 @@ describe('günlük hedef kaydı (4640 D5)', () => {
     assert.equal(makine(r, 1).planlanan, null);
     assert.equal(makine(r, 1).kesin, null);
     assert.equal(makine(r, 1).planaGore, null);
+    assert.equal(makine(r, 1).isler[0]?.planaGore, null);
     assert.equal(makine(r, 1).isler[0]?.neden, NEDEN.kayitYok);
   });
 });

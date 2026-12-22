@@ -176,6 +176,27 @@ describe('üretim panosu (gerçek PostgreSQL)', () => {
     assert.deepEqual([p.ozet.makine!.calisiyor, p.ozet.makine!.plansizDurus, p.ozet.makine!.planliDurus], [say('calisiyor'), say('durdu'), say('planli-durus')]);
   });
 
+  test('bugün hatalı: makinede girilen hurda ve ret toplanır; dünkü sayılmaz, girilmeyen makinede sıfırdır', async () => {
+    const [y, bos] = [await yerKur(), await yerKur()];
+    const e = await emirAc(y);
+    await baslat(e, y);
+    const hurdaNedeniId = await ekle("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('UPN-H', 'ORN çizik', 903) RETURNING id");
+    const say = (tur: 'hurda' | 'saglam', adet: number) => tx((db) => emirSayim(db, yonetici, e.id, { tur, adet, ...(tur === 'saglam' ? {} : { hurdaNedeniId }) }, { isEmriId: e.isEmriId, ilkParca: 'gerekmez' }));
+    await say('saglam', 3);
+    await say('hurda', 1);
+    // Sayım, o an çalışan makineye yazılır: dünkü satır için kullanım iki gün önce başlamış olmalı.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_makine_kullanimi SET baslama = baslama - interval '2 days' WHERE is_emri_id = $1", [e.isEmriId]);
+    // Ret, kalite kararıyla yazılan sayımdır; satırı doğrudan verilir. Sayım değişmez, dünkü ayrı satırdır.
+    const ret = (adet: number, once: string) => o().sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, is_emri_id, istasyon_id, kisi_id, makine_id, tur, adet, zaman)
+       SELECT emir_id, is_emri_id, istasyon_id, kisi_id, makine_id, 'red', $2, zaman - $3::interval FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam'`, [e.isEmriId, adet, once]);
+    await ret(2, '0');
+    await ret(5, '1 day');
+    const p = await pano();
+    assert.equal(durumu(p, y).bugunHatali, 3);
+    assert.equal(durumu(p, bos).bugunHatali, 0);
+  });
+
   test('sayılar bugünkü uçlarla aynı: günlük hedef, sapma olayları, OEE', async () => {
     const y = await yerKur();
     const e = await emirAc(y);

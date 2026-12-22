@@ -9,6 +9,7 @@ import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import { aktif, istasyonBul, istasyonListesi, makineBul, type IstasyonSatiri } from '../cekirdek/tesis.ts';
 import { vardiyaPencereleri } from '../cekirdek/vardiya.ts';
 import { cagrilariTopla, oeeOrtami, type Renk } from '../pano/index.tsx';
+import type { RaporCevabi, RaporOlcusu } from '#paylasilan/sozlesme/rapor.ts';
 
 // Kalite, Bakım ve Raporlar hesapları (kalite.ts, bakim-raporlar.ts, giris-ayarlar-spc.ts SPC bölümü, kurallar.ts rulesOf ve nearEdge,
 // teknik-resim.ts methOf, pdf-okuma.ts fold). Ekran yalnız bunları çağırır; eski işlevlerle eşitliği esitlik.test.ts sınar.
@@ -354,6 +355,31 @@ export function raporHesapla(D: RaporVerisi, f: RaporSuzgeci, a: RaporAyarlari):
     calls: Object.entries(callBy).map(([k, v]) => ({ k, l: CAGRI_EKIPLERI.find((c) => c.k === k)?.l ?? k, n: v.n, ack: ort(v.ack), fix: ort(v.fix), esc: v.esc })),
     faults: { n: faults.length, open: faults.filter((m) => m.status !== 'done').length, mttr: ort(kapanan.map((m) => m.repairMs ?? 0)), mtbf: faults.length ? tot.run / faults.length : null },
     from: D.from, to,
+  };
+}
+
+// Gün satırlarının sınırları (epoch ms): sunucu gün ölçülerini aynı satırlara hesaplar.
+export function raporSinirlari(from: number, to: number, shf: string, a: Pick<RaporAyarlari, 'vardiyalar' | 'tatiller'>): number[] {
+  return [from, ...gunAraliklari(from, to, vardiyaPencereleri(from, to, a.vardiyalar, a.tatiller).filter((w) => !shf || w.name === shf)).map((r) => r.to)];
+}
+
+const DAKIKA = 60_000;
+const olcuyuYaz = <T extends Toplam | OeeSonucu>(t: T, o: RaporOlcusu): T => ({
+  ...t, planned: (o.planliDk ?? 0) * DAKIKA, run: o.calismaDk * DAKIKA, good: o.saglam, scrap: o.hurda, A: o.kullanilabilirlik, P: o.performans, Q: o.kalite, oee: o.oee,
+});
+
+// Oran, süre ve adet sunucunundur: terminal günlüğü SmartES'ten gelen ve elle girilen üretimi taşımaz. Duruş, çağrı ve arıza günlükten
+// kalır. Sunucunun vermediği istasyon kişinin kapsamı dışındadır, sıfırla yazılmaz.
+export function sunucuOlculeriniYaz(R: Rapor, s: RaporCevabi): Rapor {
+  const istasyonlar = new Map(s.istasyonlar.map((i) => [i.kod, i]));
+  const tot = olcuyuYaz(R.tot, s.tesis);
+  return {
+    ...R, tot,
+    per: R.per.flatMap((p) => { const o = istasyonlar.get(p.s.id); return o === undefined ? [] : [{ ...p, c: olcuyuYaz(p.c, o) }]; }),
+    days: R.days.map((d, i) => { const o = s.gunler[i]; return o === undefined ? d : olcuyuYaz(d, o); }),
+    scrap: s.hurdaNedenleri.map((x) => ({ k: x.ad, l: x.ad, n: x.adet })),
+    scrapP: s.hurdaParcalari.map((x) => ({ l: x.ad, n: x.adet })).slice(0, 10),
+    faults: { ...R.faults, mtbf: R.faults.n ? tot.run / R.faults.n : null },
   };
 }
 

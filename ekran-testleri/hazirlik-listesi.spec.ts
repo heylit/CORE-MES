@@ -91,6 +91,8 @@ test.describe('satırın düğmesi o işi açar', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { yazabilir: true, emirler: [isOrnegi(9101, 'malzeme'), isOrnegi(9102, 'yayin')] } }));
+    await page.route('**/api/arkon/belgeler/pkgs**', (r) => (r.request().method() === 'GET'
+      ? r.fulfill({ json: { belgeler: [91011, 91021].map((k) => ({ kimlik: `orn-${String(k)}`, surum: 1, govde: PAKET(k) })) } }) : r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } })));
   });
 
   test('Malzeme hazırla: Stok Merkezi yalnız o emirle açılır, hazırlama düğmesi hazırdır', async ({ page, ag, ac }) => {
@@ -105,8 +107,6 @@ test.describe('satırın düğmesi o işi açar', () => {
   });
 
   test('Terminale gönder: gönderme penceresi yalnız o işle açılır, yenilemede yeniden açılmaz', async ({ page, ac }) => {
-    await page.route('**/api/arkon/belgeler/pkgs**', (r) => (r.request().method() === 'GET'
-      ? r.fulfill({ json: { belgeler: [91011, 91021].map((k) => ({ kimlik: `orn-${String(k)}`, surum: 1, govde: PAKET(k) })) } }) : r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } })));
     await ac('/uretim-emirleri/hazirlik-listesi');
     await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();
     await expect(page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' })).toBeVisible();
@@ -114,6 +114,19 @@ test.describe('satırın düğmesi o işi açar', () => {
     await page.reload();
     await expect(page.locator('[data-sayfa="hazirlik"]')).toBeVisible();
     await expect(page.getByRole('dialog', { name: /^Terminale gönder/ })).toHaveCount(0);
+  });
+
+  test('Terminale gönder penceresinden vazgeçince listeye dönülür; adresle açılanda sayfada kalınır', async ({ page, ac }) => {
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' });
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(page).toHaveURL(/\/uretim-emirleri\/hazirlik-listesi$/);
+    await expect(page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' })).toBeVisible();
+    await page.goto('/arkon/hazirlik?gonder=91021');
+    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(pencere).toHaveCount(0);
+    await expect(page).toHaveURL(/\/arkon\/hazirlik$/);
   });
 });
 

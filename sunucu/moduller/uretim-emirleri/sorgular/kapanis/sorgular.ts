@@ -109,6 +109,14 @@ export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promis
   );
 }
 
+// 4694: emrin kendisinde kabul edilmiş hatalı kaydın kalite adımı. Karardan sonra emirde kalır ama parça oradan geçmez, stokta hatalı
+// adımın yerinde durur.
+export const kabulEdilenKaliteAdimlari = async (db: Db, emirIdleri: readonly number[]): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT kalite_is_emri_id AS id FROM uretim_emirleri_hatali_kaydi
+      WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id = hedef_emir_id AND karar IN ('kabul', 'sartli_kabul') AND iptal_zamani IS NULL`,
+    [[...emirIdleri]])).map((r) => r.id);
+
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
   return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);

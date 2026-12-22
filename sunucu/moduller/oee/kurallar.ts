@@ -73,6 +73,23 @@ export function penceredekiSayimlar<S extends { an: number }>(plan: readonly Ara
   });
 }
 
+// Raporlar'ın vardiya süzgeci: vardiya sınırındaki sayım tek vardiyaya düşer. Sınırdan önce plan sürüyorsa biten vardiyanındır (OE-16:
+// son anda bitirilen parça vardiyanındır), sürmüyorsa başlayan vardiyanın.
+export function vardiyadakiSayimlar<S extends { an: number }>(plan: readonly Aralik[] | null, vardiya: readonly Aralik[], sayimlar: readonly S[]): S[] {
+  return sayimlar.filter((s) => {
+    const oncesiPlanli = plan !== null && plan.some((a) => a.bas < s.an && a.bit >= s.an);
+    return vardiya.some((v) => (s.an > v.bas && s.an < v.bit) || (s.an === v.bit && oncesiPlanli) || (s.an === v.bas && !oncesiPlanli));
+  });
+}
+
+// Vardiyanın [bas, bit) ile kesişen pencereleri; bitişi başlangıcından büyük olmayan vardiya ertesi güne taşar. gunBaslari pencereden
+// önceki günü de içerir: önceki gün başlayan gece vardiyası pencereye taşar.
+export function vardiyaPencereleri(vardiya: { baslangic: string; bitis: string }, gunBaslari: readonly number[], bas: number, bit: number): Aralik[] {
+  const dakika = (saat: string): number => Number(saat.slice(0, 2)) * 60 + Number(saat.slice(3, 5));
+  const uzunluk = (dakika(vardiya.bitis) - dakika(vardiya.baslangic) + 1440) % 1440 || 1440;
+  return gunBaslari.map((g) => g + dakika(vardiya.baslangic) * DK_MS).map((b) => ({ bas: b, bit: b + uzunluk * DK_MS })).filter((v) => v.bit >= bas && v.bas <= bit);
+}
+
 export interface Iscilik { pay: number; mesaiDk: number | null; saatMaliyeti: number | null }
 
 export interface HamOlcu {

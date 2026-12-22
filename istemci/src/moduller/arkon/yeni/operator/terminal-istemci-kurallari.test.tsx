@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { EMIR_SEC_OLAYI, type EmirSecimiPenceresi } from '../../../../../../arkon/web/src/data/emir-secimi.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4213-3: terminalin kendi sorduğu üç engel (B2 hedef aşımı, B7 hedefe ulaşmadan bitirme, B8 zorunlu talimat) Çalışma kurallarındaki
@@ -28,9 +29,9 @@ const adim = (id: number, ad: string, asama: string) => ({
 const YETKI = { kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'] } } };
 
 // kipler null: kurallar okunamaz (sunucu hatası), terminal 4213 öncesi davranışta kalır.
-function kur(kipler: Record<string, string> | null, target: number, talimat: unknown[] = [], duzeltir = false): { istekler: Istek[]; atlama: unknown[]; gecisler: unknown[] } {
+function kur(kipler: Record<string, string> | null, target: number, talimat: unknown[] = [], duzeltir = false, ek: ReturnType<typeof paket>[] = []): { istekler: Istek[]; atlama: unknown[]; gecisler: unknown[] } {
   const p = paket(target);
-  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, ...(duzeltir ? [YETKI] : [])] } });
+  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [p, ...ek].map((x) => ({ kimlik: x.id, surum: 1, govde: x })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }, ...(duzeltir ? [YETKI] : [])] } });
   const asil = globalThis.fetch;
   const atlama: unknown[] = [];
   const gecisler: unknown[] = [];
@@ -214,6 +215,65 @@ async function duzeltmeAc(): Promise<ReturnType<typeof within>> {
   return within(await screen.findByRole('dialog', { name: 'İyi parça sayısını düzelt' }, { timeout: 10000 }));
 }
 const tuslaYaz = (d: ReturnType<typeof within>, rakamlar: string) => { for (const r of rakamlar) fireEvent.click(d.getByRole('button', { name: r })); };
+
+// 4694: ilk istekte lotu sorar, seçilen lotla yazar. bekle verilirse ilk cevap o çözülene kadar gelmez.
+const lotSoranUc = (bekle?: Promise<void>) => {
+  const hatali: { adet?: number; refakatPartisiId?: number }[] = [];
+  const once = globalThis.fetch;
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    if (!String(adres).endsWith('/uretim-emirleri/79/hatali')) return once(adres, istek);
+    const govde = JSON.parse(String(istek?.body)) as { adet?: number; refakatPartisiId?: number };
+    hatali.push(govde);
+    if (govde.refakatPartisiId === undefined) {
+      await bekle;
+      return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN lot seçin', ayrinti: { neden: 'lot-secilmeli', lotlar: [{ id: 40, lotNo: 'ORN-L-7', kalan: 8 }, { id: 39, lotNo: 'ORN-L-6', kalan: 1 }] } }), { status: 409 });
+    }
+    return new Response(JSON.stringify({ kayitId: 1, hedefEmir: { id: 80, emirNo: 'UE-DENEME-79-K1' }, kolAcildi: true, uyari: null, karantinaLotu: null, saglamLotu: null }), { status: 200 });
+  });
+  return hatali;
+};
+const hataliPenceresi = () => screen.findByRole('dialog', { name: 'Hatalı parça' }, { timeout: 10000 });
+
+describe('4694 toplu girişteki hatalının lotu', () => {
+  it('toplu girişteki hatalının lotu belli değilse Hatalı parça penceresi girilen neden ve adetle açılır', async () => {
+    const { istekler, gecisler } = kur({ [HEDEF]: 'sor' }, 20);
+    const hatali = lotSoranUc();
+    const gorunur: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function kaydir(this: Element) { gorunur.push(this.textContent); };
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
+    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
+    const lotlu = await hataliPenceresi();
+    expect((within(lotlu).getByLabelText('Hatalı adet') as HTMLInputElement).value).toBe('3');
+    expect(within(lotlu).getByRole('radio', { name: /Takım kırılması/ }).getAttribute('aria-checked')).toBe('true');
+    expect(within(lotlu).getByRole('radio', { name: /ORN-L-7/ })).toBeTruthy();
+    expect(gorunur).toContainEqual(expect.stringContaining('Hatalı parça hangi lottan?'));
+    expect(hatali).toHaveLength(1);
+    expect(gecisler).toEqual([]);
+  }, 60000);
+
+  it('cevap gelmeden başka işe geçildiyse lot sorusu o işte açılmaz, kaydedilmediği söylenir', async () => {
+    const baska = { ...paket(20), id: 'tmi-ie-810', no: 'UE-DENEME-81', publishedAt: 1, tmi: { emirId: 81, isEmriId: 810 } };
+    const { istekler } = kur({ [HEDEF]: 'sor' }, 20, [], false, [baska]);
+    let coz = () => undefined as void;
+    const hatali = lotSoranUc(new Promise((r) => { coz = r; }));
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu hatalı'), { target: { value: '3' } });
+    fireEvent.click(g.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(g.getByRole('button', { name: /Kaydet/ }));
+    await waitFor(() => { expect(hatali).toHaveLength(1); }, { timeout: 10000 });
+    (window as EmirSecimiPenceresi).__tmiIsSec = 810;
+    fireEvent(window, new Event(EMIR_SEC_OLAYI));
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam etsin, geç' }, { timeout: 10000 }));
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-81/ }, { timeout: 10000 })).toBeTruthy();
+    coz();
+    expect(await screen.findByText(/CORE kabul etmedi · ORN lot seçin/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Hatalı parça' })).toBeNull();
+  }, 60000);
+});
 
 describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () => {
   it('Durdur: toplu girişte kalandan fazla sağlam kaydedilemez', async () => {

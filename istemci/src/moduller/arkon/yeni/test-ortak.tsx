@@ -122,10 +122,10 @@ function Adres() {
 // `kalici`: sayfa kabuktaki gibi kalıcı rota sarmalayıcısında ve ölçülebilir bir alanın içinde açılır (sarmalayıcının
 // display: contents kuralı app.css'te; testte kendisi ekler).
 // `kabuktaki`: kalıcı rotalar App'teki gibi KaliciEkranlar'da kurulur; başka sayfaya geçince gizli kurulu kalır.
-export function arkonAc(adres: string, { sayacYaz = null, kalici = false, kabuktaki = false }: { sayacYaz?: CerceveSayacYazici | null; kalici?: boolean; kabuktaki?: boolean } = {}) {
+export function arkonAc(adres: string, { sayacYaz = null, kalici = false, kabuktaki = false, onceki }: { sayacYaz?: CerceveSayacYazici | null; kalici?: boolean; kabuktaki?: boolean; onceki?: string } = {}) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
-    <QueryClientProvider client={istemci}><BildirimSaglayici><CerceveSayacBaglami.Provider value={sayacYaz}><MemoryRouter initialEntries={[adres]}>
+    <QueryClientProvider client={istemci}><BildirimSaglayici><CerceveSayacBaglami.Provider value={sayacYaz}><MemoryRouter initialEntries={onceki === undefined ? [adres] : [onceki, adres]}>
       <nav aria-label="Deneme şeridi">
         {sekmeMaddeleri().map((m) => <Link key={m.anahtar} to={sayfaAdresi(m.anahtar)}>{m.baslik}</Link>)}
         {kabuktaki ? <><Link to="/uretim-terminali">Terminale dön</Link><Link to="/baska-sayfa">Başka sayfaya git</Link><Link to="/baska-sayfa?emir=42">Başka sayfada emir seç</Link></> : null}

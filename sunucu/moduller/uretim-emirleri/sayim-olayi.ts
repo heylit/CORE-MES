@@ -1,6 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteKarari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
+// 4694: hatalı parçayı işleyen adım; hurda, kabul ve şartlı kabul kararı verir. Sayım kalite adımınındır ama parça o adımın yerinde ve
+// hâlindedir. sonAdim: parça bu adımdan çıkınca emrin ürünü olur (karar anında emirdeki rework ve tekrar adımları adımdan sonra durur).
+export interface ParcaninAdimi { uretimEmriId: number; isEmriId: number; sonAdim?: boolean }
+
 // Sağlam sayım olayı (kart #1289): girilen ya da düzeltilen sağlam adet, sayımla aynı işlemde dinleyicilere verilir (stok onu
 // istasyon konumuna üretim girişi ya da düzeltme düşüşü yazar). Stok bu modülü okur; bu modül stoku ithal etseydi modüller
 // döngüye girerdi. Bu yüzden dinleyici kendini kaydeder. Dinleyicinin reddi sayımla birlikte bütün işlemi geri alır.
@@ -20,6 +24,9 @@ export interface SaglamSayimOlayi {
   // metin). Yoksa stok fark ve sayımdan okuduğu öncekiyle yazar (bugünkü yol). Sayım dışı dinleyiciler (takım ömrü) bunları okumaz.
   stokFarki?: string;
   stokOncesi?: string;
+  // Yalnız kabul ve şartlı kabul kararı verir; anlamı HurdaSayimOlayi'ndaki gibidir.
+  kaliteKarariLotu?: true;
+  parcaninAdimi?: ParcaninAdimi;
 }
 
 // Dinleyici sayımı reddetmeden operatörü yönlendirebilir (kart #157): dönen uyarı sayım cevabına başlat cevabındaki gibi tek
@@ -112,6 +119,7 @@ export interface HurdaSayimOlayi {
   refakatPartisiId: number | null;
   // 4620 D7c: yalnız kalite kararının iç yolu verir; kolda üst emrin lot kartı geçer (hurdanın hammaddesi hatalı parçanın lotundan).
   kaliteKarariLotu?: true;
+  parcaninAdimi?: ParcaninAdimi;
 }
 
 // Dinleyici sağlamdaki gibi operatöre gidecek uyarı dönebilir (601 a: önceki adımın parçası istasyonda yoksa eksiye düşüldüğü).

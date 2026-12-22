@@ -228,6 +228,20 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal(await partiBakiyesi(x.ulParti), '3.000');
   });
 
+  test('4694 kalite istasyonu tanımlıyken kolda hurda kararı: hammadde yine hatalı parçanın lotundan, işlendiği istasyondan düşer', async () => {
+    const kalite = await istasyon();
+    await o().sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [kalite.id]);
+    try {
+      const x = await koldaHatali();
+      assert.equal((await karar(x.h.kayit, 'hurda')).kayit.karar, 'hurda');
+      assert.equal(await partiBakiyesi(x.ulParti), '3.000');
+      const yer = await o().vt.sorgu<{ emir: number; ist: number; m: string }>(
+        `SELECT h.uretim_emri_id AS emir, k.istasyon_id AS ist, h.miktar::text AS m FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+          WHERE h.cikis_nedeni = 'fire' AND h.parti_id = $1`, [x.ulParti]);
+      assert.deepEqual(yer, [{ emir: x.h.kol, ist: x.a.id, m: '1.000' }]);
+    } finally { await o().sahip.sorgu('UPDATE istasyon SET aktif = false WHERE id = $1', [kalite.id]); }
+  });
+
   test('iç bayrak yalnız üst emrin numaralı lot kartını açar: başka emrin lot kartı ve üst emrin numarasız kartı reddedilir (Risk D7c koşul 1-2)', async () => {
     const x = await koldaHatali();
     const baska = await istasyondaLot('6');
@@ -251,17 +265,44 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal((await fireler(x.ulParti)).length + (await fireler(baska.ulParti)).length, 0);
   });
 
-  test('kolda rework kararı: -W kolun emrinde doğar; kabul alt lot doğurmaz ve stok yazmaz', async () => {
+  test('kolda rework kararı: -W kolun emrinde doğar; kabul alt lot doğurmaz, parça kendi lotundan düşüp ürün o lota girer', async () => {
     const x = await koldaHatali();
     const r = await karar(x.h.kayit, 'rework');
     assert.match(r.uyari ?? '', new RegExp(`${x.eski.lotNo}-W1`));
     const w = (await o().vt.tek<{ emir: number }>('SELECT uretim_emri_id AS emir FROM stok_refakat_partisi WHERE lot_no = $1', [`${x.eski.lotNo}-W1`]))!;
     assert.equal(w.emir, x.h.kol, '-W kolun emrinde');
     const y = await koldaHatali();
-    const once = await partiBakiyesi(y.ulParti);
+    assert.equal(await partiBakiyesi(y.ulParti), '4.000');
     await karar(y.h.kayit, 'kabul');
-    assert.equal(await partiBakiyesi(y.ulParti), once);
+    assert.equal(await partiBakiyesi(y.ulParti), '3.000');
+    assert.equal(await partiBakiyesi((await lotPartisi(y.ul.id, y.mm))!), '3.000', '2 sağlam ve kabul edilen 1');
     assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE lot_no LIKE $1 || '-%' AND ek ~ '^([HW][0-9]+)$' AND id <> $2", [y.eski.lotNo, y.h.kLot.id]))!.n, 0);
+  });
+
+  test('4694 kabul son operasyonda: kalan sağlamlar lotla sayılıp hatalı sonra kabul edilince ürün emrin adedi kadardır (kol ve kök); hiçbir parça iki kez yazılmaz', async () => {
+    const urun = async (mm: number) => (await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1', [mm]))!.m;
+    // Emir 10, lot 10: 2 sağlam, 1 hatalı ayrılır, kalan 7 sayılıp adım 9 ile biter; hatalı en son kabul edilir.
+    const x = await istasyondaLot('10');
+    await baslat(x.e, x.ul.id);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 2, refakatPartisiId: x.ul.id })).durum, 200);
+    const h = await hataliAyir(x.e, x.ul.id, 1);
+    await bitir(x.e, 9);
+    assert.equal(await urun(x.mm), '9.000');
+    await karar(h.kayit, 'kabul');
+    assert.equal(await urun(x.mm), '10.000');
+    // Bütün lot hatalı: kabulde hepsi aynı lota ürün girer.
+    const y = await istasyondaLot('10');
+    await baslat(y.e, y.ul.id);
+    const k = await hataliAyir(y.e, y.ul.id, 10);
+    assert.equal(k.kolAcildi, false);
+    await karar(k.kayit, 'kabul');
+    assert.equal(await urun(y.mm), '10.000');
+    for (const z of [x, y]) {
+      const kalan = await o().vt.sorgu("SELECT b.miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.tur = 'istasyon'", [z.hm]);
+      assert.deepEqual(kalan, [], 'istasyonda hammadde kalmaz, eksi yok');
+      const lotsuz = await o().vt.sorgu('SELECT b.miktar FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND p.refakat_partisi_id IS NULL', [z.mm]);
+      assert.deepEqual(lotsuz, [], 'ürün lota bağlı partide');
+    }
   });
 
   test('-K adedi hatalı kaydından farklıysa karar lotsuz yazılır, uyarı ve kalıcı iz; ikinci karar 409 ve stok yazmaz (Risk D7c koşul 1)', async () => {

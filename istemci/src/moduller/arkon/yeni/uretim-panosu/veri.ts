@@ -1,0 +1,37 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import type { UretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import { useArkon } from '../veri/baglam.ts';
+
+export const URETIM_PANOSU = ['arkon', 'uretim-panosu'] as const;
+// Sayım, durum, çağrı, bakım, duruş ve paket iletileri tabloyu beklemeden tazeler. İleti yalnız yeniden okutur; içeriği kullanılmaz.
+const ILETI = /^(progress|results?|call|pkgs?|pkg-removed|maint|downs)/;
+// Sayım her makineden art arda gelir ve okuma pahalıdır: iletiler biriktirilir, iki okumanın arası en az bu kadardır.
+const BIRIKTIRME_MS = 1000;
+const EN_SIK_MS = 10_000;
+
+export function useUretimPanosu(): UseQueryResult<UretimPanosuCevabi> {
+  const { depo } = useArkon();
+  const onbellek = useQueryClient();
+  useEffect(() => {
+    let bekleyen: number | null = null;
+    const birak = depo.Bus.on((m) => {
+      if (![m.type, m['store']].some((x) => typeof x === 'string' && ILETI.test(x))) return;
+      const sonOkuma = onbellek.getQueryState(URETIM_PANOSU)?.dataUpdatedAt ?? 0;
+      // Görünmeyen sekme okumaz; görünür olunca bayat veri yeniden okunur.
+      bekleyen ??= window.setTimeout(() => {
+        bekleyen = null;
+        void onbellek.invalidateQueries({ queryKey: URETIM_PANOSU, refetchType: document.hidden ? 'none' : 'active' });
+      }, Math.max(BIRIKTIRME_MS, sonOkuma + EN_SIK_MS - Date.now()));
+    });
+    return () => { birak(); if (bekleyen !== null) window.clearTimeout(bekleyen); };
+  }, [depo, onbellek]);
+  return useQuery({ queryKey: URETIM_PANOSU, queryFn: () => api.get<UretimPanosuCevabi>('/arkon/uretim-panosu'), refetchInterval: 30_000, refetchOnWindowFocus: true });
+}
+
+// Telefon düzeni: tablo karta, iki seçim tek düğmeye iner. Ekran dönünce yeniden çizilir.
+const DAR = '(max-width: 767px)';
+const darSorgusu = (): MediaQueryList | null => (typeof window.matchMedia === 'function' ? window.matchMedia(DAR) : null);
+const darDinle = (degisti: () => void): (() => void) => { const m = darSorgusu(); m?.addEventListener('change', degisti); return () => { m?.removeEventListener('change', degisti); }; };
+export const useDar = (): boolean => useSyncExternalStore(darDinle, () => darSorgusu()?.matches ?? false);

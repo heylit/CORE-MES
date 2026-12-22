@@ -4,8 +4,9 @@ import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import type { KaynakHedefi } from '#paylasilan/sozlesme/gunluk-hedef.ts';
 import type { MakineBolumu, SapmaBolumu } from '#paylasilan/sozlesme/uretim-panosu.ts';
 import { uretimPanosuCevabi } from '#paylasilan/sozlesme/uretim-panosu.ts';
+import { panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import {
-  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, kaydinYeri, makineDikkati, makineDurumu, panoOzeti, sapmaBolumuKur, siradakiPlanliDurus,
+  acikCagrilar, bakimBolumuKur, bolumAcikMi, hazirlikSay, isDikkati, isSirasi, kaydinYeri, makineDikkati, makineDurumu, sapmaBolumuKur, siradakiPlanliDurus,
   type DurumGirdisi, type PanoYerleri,
 } from './uretim-panosu-kurallar.ts';
 
@@ -17,7 +18,7 @@ const yerler: PanoYerleri = {
   istasyonMakineleri: new Map([[1, [11]], [2, [21, 22]]]),
 };
 const durumlar = (ek: Partial<MakineBolumu['durumlar'][number]>[]): MakineBolumu['durumlar'] =>
-  ek.map((x, i) => ({ makineId: i + 1, durum: 'is-yok', isEmriId: null, neden: null, beri: null, hal: 'calisir', planliDurus: null, ...x }));
+  ek.map((x, i) => ({ makineId: i + 1, durum: 'is-yok', isEmriId: null, neden: null, beri: null, hal: 'calisir', planliDurus: null, bugunHatali: 0, ...x }));
 const oran = { oee: null, kullanilabilirlik: null, performans: null, kalite: null };
 const makine = (d: Partial<MakineBolumu['durumlar'][number]>[], cagrilar: MakineBolumu['cagrilar'] = []): MakineBolumu => ({ durumlar: durumlar(d), oee: { tesis: oran, makineler: [] }, cagrilar });
 const olay = (ek: Partial<SapmaBolumu['olaylar'][number]>): SapmaBolumu['olaylar'][number] => ({

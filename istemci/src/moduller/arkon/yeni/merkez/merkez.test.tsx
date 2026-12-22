@@ -98,9 +98,9 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     sunucuKur(BAKIMCI);
     arkonAc('/arkon/uretim?bolum=sapmalar');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('pano');
+    expect(await sekmesi(b)).toBe('tablo');
     const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Günlük hedef', 'Bakım']);
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tablo', 'Pano', 'Günlük hedef', 'Bakım']);
   }, 20000);
 
   // Arkon yetki matrisi Ayarlar'dan değişir: TMI işlemi dursa da sayfa yetkisi kapatılan sekme açılmaz (Test bakışı 4487 D1).
@@ -114,17 +114,17 @@ describe('Sekme görünürlüğü (T4, T5, T6)', () => {
     sunucuKur(AMIR, { belgeler: { kv: [{ kimlik: 'perms', surum: 1, govde: { v: { lead, _known } } }] } });
     arkonAc('/arkon/uretim?bolum=bakim');
     const b = await bolum('Üretim');
-    expect(await sekmesi(b)).toBe('pano');
+    expect(await sekmesi(b)).toBe('tablo');
     const serit = await within(b).findByRole('tablist', {}, { timeout: 10000 });
-    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pano', 'Günlük hedef', 'Kuyruk', 'Sapmalar']);
+    expect(within(serit).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Tablo', 'Pano', 'Günlük hedef', 'Kuyruk', 'Sapmalar']);
   }, 20000);
 
-  it('4713: kalite rolü eski onay adresleriyle Hazırlık\'a giremez, kendi giriş sayfasına (Üretim > Pano) düşer', async () => {
+  it('4713: kalite rolü eski onay adresleriyle Hazırlık\'a giremez, kendi giriş sayfasına (Üretim > Tablo) düşer', async () => {
     const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 12, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
     for (const eski of ['/arkon/kalite', '/arkon/hazirlik?bolum=kalite', '/arkon/hazirlik']) {
       sunucuKur(KALITECI);
       arkonAc(eski);
-      expect(await sekmesi(await bolum('Üretim'))).toBe('pano');
+      expect(await sekmesi(await bolum('Üretim'))).toBe('tablo');
       cleanup();
       vi.unstubAllGlobals();
       window.localStorage.clear();
