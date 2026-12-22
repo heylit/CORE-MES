@@ -5,7 +5,7 @@ import {
   adetPayi, bolmeAdetleri, kapasiteBollugu, kapasiteKesri, onayGecisiReddi, onayGecisleri, sabitYeri, emirTutari, gecikmeMaliyeti, katkiPaylari, motorUyarilari, PERSONEL_TANIMSIZ, oncelikCarpani, oncelikSinifi, planMaliyeti, personelYuku, sinirdanOnce, sinirliGunSayisi, takvimliBosluk, uyarilar, yukYuzdesi,
 } from './kurallar.ts';
 import type { MaliyetSatiri, PersonelMerkezi } from './kurallar.ts';
-import { kalanBaslangici, kurulumBekliyor } from './kurallar.ts';
+import { gercegeGoreTahmin, kalanBaslangici, kurulumBekliyor, type TahminIsi } from './kurallar.ts';
 import { ilkTeslimAni, ilkTeslimUyarisi } from './kurallar.ts';
 
 const M1 = { tur: 'makine' as const, id: 1 };
@@ -440,3 +440,47 @@ describe('PL-4371 ilk teslim satırının çıkış anı (saf)', () => {
   });
 });
 
+
+// 4672 (karar 21.12 madde 2 a): canlı plan okumada gerçeğe göre tahmin; saklanan plan değişmez.
+describe('gerçeğe göre tahmin (4672)', () => {
+  const is = (o: Partial<TahminIsi> & Pick<TahminIsi, 'isEmriId' | 'sira' | 'baslangic' | 'bitis'>): TahminIsi =>
+    ({ uretimEmriId: 1, calisiyor: false, bolunmus: false, takvim: null, ...o });
+  test('planlanan anı geçmiş başlamamış adım şimdiye itilir, ardılı onu bekler; geride ve başlamayan sayılır', () => {
+    const t = gercegeGoreTahmin([is({ isEmriId: 1, sira: 1, baslangic: -600, bitis: -300 }), is({ isEmriId: 2, sira: 2, baslangic: -200, bitis: 100 })]);
+    assert.deepEqual(t.yerler.get(1), { baslangic: 0, bitis: 300 });
+    assert.deepEqual(t.yerler.get(2), { baslangic: 300, bitis: 600 });
+    assert.deepEqual([t.gerideDk, t.baslamayan], [600, 2]);
+  });
+  test('zamanında giden ve çalışan adım kaymaz; çalışanın ardılı çalışanın bitişini bekler', () => {
+    const t = gercegeGoreTahmin([
+      is({ isEmriId: 1, sira: 1, baslangic: -100, bitis: 500, calisiyor: true }), is({ isEmriId: 2, sira: 2, baslangic: 400, bitis: 700 }),
+      is({ isEmriId: 3, uretimEmriId: 2, sira: 1, baslangic: 60, bitis: 120 }),
+    ]);
+    assert.deepEqual(t.yerler.get(1), { baslangic: -100, bitis: 500 });
+    assert.deepEqual(t.yerler.get(2), { baslangic: 500, bitis: 800 });
+    assert.deepEqual(t.yerler.get(3), { baslangic: 60, bitis: 120 });
+    assert.deepEqual([t.gerideDk, t.baslamayan], [100, 0]);
+  });
+  test('takvimde net süre korunur; paralel adımlar birbirini beklemez, ardıl en geç olanı bekler; bölünmüş adım yerinde kalır', () => {
+    const takvim = [{ baslangic: 0, bitis: 100 }, { baslangic: 200, bitis: 1000 }];
+    const t = gercegeGoreTahmin([
+      is({ isEmriId: 1, sira: 1, baslangic: -150, bitis: -50, takvim }), is({ isEmriId: 2, sira: 1, baslangic: -40, bitis: 0, takvim: null }),
+      is({ isEmriId: 3, sira: 2, baslangic: 0, bitis: 30, takvim: null }),
+      is({ isEmriId: 4, uretimEmriId: 3, sira: 1, baslangic: -50, bitis: 50, bolunmus: true }),
+    ]);
+    assert.deepEqual(t.yerler.get(1), { baslangic: 0, bitis: 100 }, 'takvimin okunmadığı geçmiş sürekli sayılır');
+    assert.deepEqual(t.yerler.get(2), { baslangic: 0, bitis: 40 });
+    assert.deepEqual(t.yerler.get(3), { baslangic: 100, bitis: 130 }, 'paralel öncüllerin en geç bitişi');
+    assert.deepEqual(t.yerler.get(4), { baslangic: -50, bitis: 50 });
+  });
+  test('takvimli adım vardiya arasını bekler', () => {
+    const takvim = [{ baslangic: 0, bitis: 100 }, { baslangic: 200, bitis: 1000 }];
+    const t = gercegeGoreTahmin([is({ isEmriId: 1, sira: 1, baslangic: -1000, bitis: -850, takvim: [{ baslangic: -1000, bitis: -850 }, ...takvim] })]);
+    assert.deepEqual(t.yerler.get(1), { baslangic: 0, bitis: 250 }, 'net 150: 100 vardiyada, 50 aradan sonra');
+  });
+  test('şimdi vardiya arasındaysa adım şimdiye değil sonraki çalışma anına itilir', () => {
+    const takvim = [{ baslangic: -100, bitis: -10 }, { baslangic: 50, bitis: 500 }];
+    const t = gercegeGoreTahmin([is({ isEmriId: 1, sira: 1, baslangic: -300, bitis: -200, takvim })]);
+    assert.deepEqual(t.yerler.get(1), { baslangic: 50, bitis: 150 }, 'takvimden önceki geçmiş duvar saatiyle 100 dk');
+  });
+});

@@ -39,7 +39,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi,
+  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -1350,9 +1350,33 @@ function cevapKur(b: Baglam, satirlar: readonly YerlesimSatiri[]) {
   return { yerler, yerlesimler, yerlesmemis, emirler: emirSatirlari, istasyonYuku, personelYuku: personelVerisi(b, yerler), uyarilar: uyari };
 }
 
+// 4672 madde 2 a: canlı planın göstergesi gerçeğe göre tahminden hesaplanır (planlanan anı geçmiş, çalışmayan adım şimdiye itilir);
+// yerleşimler saklandığı gibi döner. Yalnız canlı planda: taslak planlamacının elle kurduğu durumdur.
+const GERIDE_ESIGI_DK = 60;
+function gercegeGore(b: Baglam, yerler: readonly Yer[]): { yerler: Yer[]; geride: PlanCevabi['geride'] } {
+  if (b.hedef !== null) return { yerler: [...yerler], geride: null };
+  const t = takvim(b);
+  const tahmin = gercegeGoreTahmin(yerler.flatMap((y) => {
+    const is = b.isler.get(y.isEmriId);
+    return is === undefined ? [] : [{
+      isEmriId: y.isEmriId, uretimEmriId: is.uretimEmriId, sira: is.sira, calisiyor: b.gercek.has(y.isEmriId), bolunmus: (y.parcalar?.length ?? 0) > 0,
+      baslangic: y.baslangic, bitis: y.bitis, takvim: t(y.kaynak),
+    }];
+  }));
+  // Bir saatten az kayma gürültüdür (birkaç dakika geç başlayan iş planı eskitmez); göstergeler yine tahminle.
+  const geride = tahmin.gerideDk >= GERIDE_ESIGI_DK ? { saat: Math.round((tahmin.gerideDk / 60) * 10) / 10, baslamayan: tahmin.baslamayan } : null;
+  return { yerler: yerler.map((y) => ({ ...y, ...(tahmin.yerler.get(y.isEmriId) ?? {}) })), geride };
+}
+
+// Kokpit'in genel uyarı listesinde ilk satır; ayrı ekran parçası yok (en az dokunuş).
+const gerideMetni = (g: PlanCevabi['geride']): string[] => (g == null ? [] : [
+  `Plan ${g.saat.toLocaleString('tr-TR')} saat geride${g.baslamayan > 0 ? `: ${g.baslamayan} iş planlanan anında başlamadı` : ''}. Göstergeler gerçeğe göre tahminle; yeniden planlayın.`,
+]);
+
 async function planOku(db: Db, k: Kullanici | null, b: Baglam, taslakAcildi = false): Promise<PlanCevabi> {
   const satirlar = await s.yerlesimler(db, b.hedef);
   const c = cevapKur(b, satirlar);
+  const tahmin = gercegeGore(b, c.yerler);
   const dusen = await elleSiraDusenleri(db, b, satirlar);
   const dortSaat = b.hedef === null ? [] : dortSaatIhlalleri(await canliPlanYerleri(db, b), planYerleri(b, satirlar), planliMi(b), calisirMi(b))
     .map((i) => `${dortSaatMetni(b, i)}; canlıya alırken gerekçe ister.`);
@@ -1361,8 +1385,8 @@ async function planOku(db: Db, k: Kullanici | null, b: Baglam, taslakAcildi = fa
     gunler: Array.from({ length: UFUK_GUN }, (_, i) => gunTarihi(b, i)),
     kaynaklar: [...b.kaynaklar.values()].filter((x) => x.aktif && izinliMi(b, x)).map(({ isMerkeziId, ...x }) => { void isMerkeziId; return x; }),
     yerlesimler: c.yerlesimler, yerlesmemis: c.yerlesmemis, emirler: c.emirler, istasyonYuku: c.istasyonYuku, personelYuku: c.personelYuku,
-    gostergeler: gosterge(b, c.yerler), uyarilar: [...dortSaat, ...c.uyarilar, ...dusen.map(elleSiraMetni)], elleSiraDusenler: dusen,
-    ekMesai: await ekMesaiOku(db, b.hedef),
+    gostergeler: gosterge(b, tahmin.yerler), uyarilar: [...gerideMetni(tahmin.geride), ...dortSaat, ...c.uyarilar, ...dusen.map(elleSiraMetni)], elleSiraDusenler: dusen,
+    ekMesai: await ekMesaiOku(db, b.hedef), geride: tahmin.geride,
   };
 }
 

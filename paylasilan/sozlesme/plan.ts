@@ -125,6 +125,9 @@ export const planCevabi = z.object({
   })).optional(),
   // Sunucu her okumada doldurur; ekranlar okumaya başlayana dek isteğe bağlı.
   ekMesai: planEkMesai.optional(),
+  // 4672 (karar 21.12 madde 2 a): canlı plan gerçeğin ne kadar gerisinde. saat: en çok kayan adımın tahmini bitişi ile planlanan bitişi
+  // arası; baslamayan: planlanan başlangıcı geçtiği hâlde çalışmayan adım sayısı. Taslakta ve geride değilken null. Göstergeler bu tahminle.
+  geride: z.object({ saat: z.number().min(0), baslamayan: z.number().int().min(0) }).nullable().optional(),
 });
 
 const tarihZaman = z.string().datetime({ offset: true, message: 'Başlangıç ISO tarih-saat olmalı.' });
