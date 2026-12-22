@@ -998,6 +998,12 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
   border: var(--cizgi-ince) solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: var(--yari-3); background: color-mix(in srgb, var(--c) 10%, var(--panel-solid));
 }
 .tc-ay1-dar .tc-ay1-uretim .tc-orb :is(.tc-orb-etiket, .tc-orb-ipucu) { margin: 0; white-space: nowrap; }
+/* Telefonda üç düğme yan yana: simge, ad ve "Basılı tut" alt alta durur, yan yana kutudan taşıp komşunun üstüne biniyordu (4725). */
+@media (max-width: 479px) {
+  .tc-ay1-dar .tc-ay1-uretim .tc-orb { --orb-hale: var(--pay-ince); flex-direction: column; gap: var(--pay-ince); padding: var(--b-1); line-height: 1.1; }
+  .tc-ay1-dar .tc-ay1-uretim .tc-orb-yuz .tc-simge { width: var(--b-4); height: var(--b-4); }
+  .tc-ay1-dar .tc-ay1-uretim .tc-orb-ipucu { letter-spacing: 0; text-transform: none; }
+}
 .tc-ay1-dar > .tc-ay1-gorunum:has(> .tc-ay1-uretim) { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .tc-ay1-kimlik-alt .tc-ay1-rota-seridi li em { display: none; }
 .tc-ay1-rota-seridi li em { font-style: normal; }
