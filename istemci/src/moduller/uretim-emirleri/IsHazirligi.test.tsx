@@ -29,7 +29,7 @@ const veri = (): Emir[] => [
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-22T09:00:00Z') }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-const YAZAR: Islem[] = ['sayfa.adim-durumu', 'uretim-emirleri.adim-durumu-yaz', 'sayfa.stok', 'sayfa.cnc-kurulum', 'arkon.hazirlik'];
+const YAZAR: Islem[] = ['sayfa.adim-durumu', 'uretim-emirleri.adim-durumu-yaz', 'sayfa.stok', 'stok.transfer', 'stok.istek', 'sayfa.cnc-kurulum', 'arkon.hazirlik'];
 interface Kurulum { islemler?: Islem[]; yazabilir?: boolean; emirler?: () => Emir[]; yaz?: (g: HazirlikTopluGovdesi) => Response }
 const yazildi = (g: HazirlikTopluGovdesi) => json(200, { kalemler: g.kalemler.map((k) => ({ emirId: k.emirId, isEmriId: k.isEmriId, sonuc: k.islem === 'kaldir' ? 'kaldirildi' : 'yazildi', neden: null })) } satisfies StatuTopluCevabi);
 function kur({ islemler = YAZAR, yazabilir = true, emirler = veri, yaz = yazildi }: Kurulum = {}) {
@@ -188,7 +188,7 @@ describe('4711 hazırlık listesi', () => {
     const kart = await screen.findByRole('article', { name: 'ORN-UE-2 OP 10' });
     expect(screen.queryByRole('table')).toBeNull();
     expect([...kart.querySelectorAll('.tc-ih-eksikler li')].map((l) => l.textContent)).toEqual(['Malzeme: Eksik', 'Program: NC yok']);
-    expect(within(kart).getByRole('link', { name: "ORN-UE-2 OP 10: Stok Merkezi'nde aç" })).toBeTruthy();
+    expect(within(kart).getByRole('link', { name: "ORN-UE-2 OP 10: Malzeme hazırla" })).toBeTruthy();
     fireEvent.click(within(kart).getAllByRole('button')[0]!);
     expect(await screen.findByRole('dialog', { name: 'ORN-UE-2 OP 10 CNC freze' })).toBeTruthy();
   });

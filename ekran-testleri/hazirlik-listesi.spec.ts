@@ -37,7 +37,7 @@ test.describe('yetkili', () => {
   test('uzun ad ve sipariş sözüyle tablo kabına sığar, düğme parmak boyundadır', async ({ page, ac }) => {
     await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: UZUN }));
     await ac('/uretim-emirleri/hazirlik-listesi');
-    await expect(page.getByText(/Siparişte, 24\.12\.2026/).first()).toBeAttached();
+    await expect(page.getByText(/Siparişte, 24\.12/).first()).toBeAttached();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     if (!telefonMu(page)) expect(await page.locator('.tc-ih-kap').evaluate((e) => e.scrollWidth - e.clientWidth), 'tablo sağa kaymaz').toBeLessThanOrEqual(1);
     for (const b of await page.locator('.tc-ih-ozet button').all()) expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -65,6 +65,55 @@ test.describe('yetkili', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Yükleniyor' }).first()).toBeVisible();
     birak();
     await expect(page.getByRole('button', { name: /Gönderilmeye hazır/ })).toBeVisible();
+  });
+});
+
+// İki iş: ORN-UE-9101'in malzemesi, ORN-UE-9102'nin yalnız terminale gönderilmesi eksik.
+const isOrnegi = (emirId: number, eksik: string) => ({
+  emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: { kod: 'ORN-P-1', ad: 'ORN Flanş' }, durum: 'planli', teslim: '2026-12-30',
+  adimlar: [{
+    ...UZUN.emirler[0]!.adimlar[0]!, isEmriId: emirId * 10 + 1, ad: 'CNC freze', tedarik: [],
+    maddeler: ['malzeme', 'cnc', 'ayna', 'yayin'].map((m) => madde(m, m === eksik || m === 'yayin' ? 'eksik' : 'tamam')),
+  }],
+});
+const EMIR_YOLU = (emirId: number) => ({
+  emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null, asama: { tur: 'malzeme', metin: 'Malzeme: Malzeme bekliyor', ton: 'bilgi' },
+  siradaki: { anahtar: 'malzeme-hazirla', kayitId: emirId }, konumlar: [], sevk: null, operasyonlar: [], isler: [], birak: null,
+  malzeme: { opNo: 10, istasyon: 'ORN-IST-1', durum: 'Malzeme bekliyor', ton: 'bilgi', kalemler: [{ ad: 'ORN çubuk', birim: 'kg', ihtiyac: '12.5', verilen: '0', rezerve: '0' }], rezerveFisNo: null, istek: null, siparis: null },
+});
+const PAKET = (isEmriId: number) => ({
+  id: `orn-${String(isEmriId)}`, no: 'ORN-UE-9102', opType: 'cnc', st: {}, partNo: 'ORN-P-1', part: 'ORN Flanş', rev: 'A', op: 'Op 10', machine: '', target: 10, cycle: 30, due: '', priority: 'normal',
+  material: '', note: '', files: [], primary: null, plan: [], steps: [], status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'ORN', tmi: { emirId: 9102, isEmriId, opNo: 10 },
+});
+
+test.describe('satırın düğmesi o işi açar', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: { yazabilir: true, emirler: [isOrnegi(9101, 'malzeme'), isOrnegi(9102, 'yayin')] } }));
+  });
+
+  test('Malzeme hazırla: Stok Merkezi yalnız o emirle açılır, hazırlama düğmesi hazırdır', async ({ page, ag, ac }) => {
+    await page.route('**/api/stok/uretim-emri-isleri', (r) => r.fulfill({ json: { satirlar: [EMIR_YOLU(9101), EMIR_YOLU(9102)], okunamayanlar: [] } }));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await page.getByRole('link', { name: 'ORN-UE-9101 OP 10: Malzeme hazırla' }).click();
+    await expect(page.getByText('Yalnız ORN-UE-9101 gösteriliyor.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Malzeme hazırla' })).toHaveCount(1);
+    await expect(page.getByText('ORN-UE-9102')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(ag.yazmalar, 'açılış yazmaz').toEqual([]);
+  });
+
+  test('Terminale gönder: gönderme penceresi yalnız o işle açılır, yenilemede yeniden açılmaz', async ({ page, ac }) => {
+    await page.route('**/api/arkon/belgeler/pkgs**', (r) => (r.request().method() === 'GET'
+      ? r.fulfill({ json: { belgeler: [91011, 91021].map((k) => ({ kimlik: `orn-${String(k)}`, surum: 1, govde: PAKET(k) })) } }) : r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } })));
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await page.getByRole('link', { name: 'ORN-UE-9102 OP 10: Terminale gönder' }).click();
+    await expect(page.getByRole('dialog', { name: 'Terminale gönder · 1 iş seçildi' })).toBeVisible();
+    await expect(page).not.toHaveURL(/gonder=/);
+    await page.reload();
+    await expect(page.locator('[data-sayfa="hazirlik"]')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: /^Terminale gönder/ })).toHaveCount(0);
   });
 });
 

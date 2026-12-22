@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { useIslem } from './ortak.tsx';
+import { bekleyenPanelIstegi } from './panel-olayi.ts';
 import { useSevkiyataBirak } from './SevkiyataBirak.tsx';
 import { DEPOCU, OKUYUCU, ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
 
@@ -212,5 +213,53 @@ describe('4655 Üretim emri işleri ekranı', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Sevkiyata bırak' })).toBeNull());
     expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['kalem:71'], tasima: 'firma' });
     expect(screen.queryByRole('dialog', { name: 'Depo sevk' })).toBeNull();
+  });
+});
+
+describe('4711 Hazırlık listesinden gelen emir (?emir=)', () => {
+  const kur = (kisi: typeof DEPOCU, emir: number, l = [MALZEMELI, FASONLU]) => {
+    const istekler = sunucuKur(kisi, {
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap(l)),
+      'POST /stok/uretim-emirleri/101/malzeme-hazirla': () => json(200, { istekler: [{ id: 77, no: 'ORN-MI-77', malzemeId: 901 }] }),
+    });
+    ac(`/stok/uretim-emri-isleri?emir=${String(emir)}`);
+    return istekler;
+  };
+
+  it('yalnız o emir gelir, açılış yazmaz; hazırlama düğmesi satırdadır; Bütün emirleri göster listeye döner', async () => {
+    const istekler = kur(DEPOCU, 101);
+    expect(await screen.findByText('Yalnız ORN-UE-101 gösteriliyor.')).toBeTruthy();
+    expect(within(tablo()).queryByText('ORN-UE-102')).toBeNull();
+    expect(within(tablo()).getByRole('button', { name: 'Malzeme hazırla' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Depodan iste' })).toBeNull();
+    expect(istekler.filter((i) => i.yontem !== 'GET')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Bütün emirleri göster' }));
+    expect(await within(tablo()).findByText('ORN-UE-102')).toBeTruthy();
+    expect(screen.queryByText('Yalnız ORN-UE-101 gösteriliyor.')).toBeNull();
+  });
+
+  it('hazırlama penceresi açılıp kapanınca liste o emirde kalır', async () => {
+    kur(DEPOCU, 101);
+    fireEvent.click(await screen.findByRole('button', { name: 'Malzeme hazırla' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(screen.getByText('Yalnız ORN-UE-101 gösteriliyor.')).toBeTruthy();
+  });
+
+  it('depoya giremeyen kişi malzeme bekleyen emirde Okut panelinden ister; malzemesi verilmiş emirde düğme yok', async () => {
+    kur({ ...OKUYUCU, islemler: ['sayfa.stok', 'stok.istek'] }, 101);
+    fireEvent.click(await screen.findByRole('button', { name: 'Depodan iste' }));
+    expect(bekleyenPanelIstegi()).toEqual({ sekme: 'iste' });
+    cleanup();
+    kur({ ...OKUYUCU, islemler: ['sayfa.stok', 'stok.istek'] }, 102);
+    expect(await screen.findByText('Yalnız ORN-UE-102 gösteriliyor.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Depodan iste' })).toBeNull();
+  });
+
+  it('kapanmış emir söylenir, başka emrin satırı gösterilmez', async () => {
+    kur(DEPOCU, 999);
+    expect(await screen.findByText('Emir açık değil ya da listede yok.')).toBeTruthy();
+    expect(screen.queryByText('ORN-UE-101')).toBeNull();
   });
 });

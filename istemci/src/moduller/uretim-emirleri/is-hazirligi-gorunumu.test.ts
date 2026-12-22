@@ -18,7 +18,7 @@ const emir = (emirId: number, adimlar: Adim[], ek: Partial<Emir> = {}): Emir =>
   ({ emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: { kod: `ORN-P-${String(emirId)}`, ad: 'ORN Mil' }, durum: 'planli', teslim: null, adimlar, ...ek });
 const tek = (haller: Haller, ek: Partial<Adim> = {}): HazirlikIsi => hazirlikIsleri([emir(1, [adim(11, 10, haller, ek)])], SIMDI)[0]!;
 const yetki = (yazabilir: boolean, ...islemler: string[]): IsYetkisi => ({ yazabilir, var: (i) => islemler.includes(i) });
-const HERSEY = yetki(true, 'sayfa.stok', 'sayfa.cnc-kurulum', 'sayfa.kalibrasyon', 'arkon.hazirlik');
+const HERSEY = yetki(true, 'sayfa.stok', 'stok.transfer', 'stok.istek', 'sayfa.cnc-kurulum', 'sayfa.kalibrasyon', 'arkon.hazirlik');
 
 describe('4711 hazırlık listesinin satırları', () => {
   it('emir başına tek satır, başlangıca sonra teslime göre; bitmiş işi kalan emir satır açmaz', () => {
@@ -66,7 +66,8 @@ describe('4711 hazırlık listesinin satırları', () => {
     expect(konuMetni(tek({ yayin: 'eksik' }), 'terminal')).toBe('Gönderilmedi');
     expect(konuMetni(tek({ yayin: 'eksik', cnc: 'eksik' }), 'terminal')).toBe('Sırada');
     const t = (asama: 'talep' | 'siparis', termin: string | null) => ({ asama, fason: false, talepNo: 'ORN-T1', siparisNo: asama === 'talep' ? null : 'ORN-S1', termin });
-    expect(konuMetni(tek({ malzeme: 'eksik' }, { tedarik: [t('siparis', '2026-12-24')] }), 'malzeme')).toBe('Siparişte, 24.12.2026');
+    expect(konuMetni(tek({ 'kontrol-plani': 'eksik' }), 'kalite')).toBe('Plan yok');
+    expect(konuMetni(tek({ malzeme: 'eksik' }, { tedarik: [t('siparis', '2026-12-24')] }), 'malzeme')).toBe('Siparişte, 24.12');
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', null)] }))).toBe('Siparişte');
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', '2026-12-24'), t('talep', null)] }))).toBe('Talep açık');
     expect(tedarikMetni(adim(1, 10, {}, { tedarik: [{ ...t('talep', null), fason: true }] }))).toBeNull();
@@ -76,8 +77,12 @@ describe('4711 hazırlık listesinin satırları', () => {
 describe('4711 satırın yapılacağı (konu x yetki)', () => {
   const ne = (haller: Haller, izin: IsYetkisi, ek: Partial<Adim> = {}) => { const y = yapilacak(tek(haller, ek), izin); return y.tur === 'git' ? [y.tur, y.ad, y.yol] : [y.tur, y.ad]; };
 
-  it('malzeme: Stok Merkezi yetkisi olan açar, olmayana kimin yapacağı yazar; siparişteki malzemede yapılacak yoktur', () => {
-    expect(ne({ malzeme: 'eksik', yayin: 'eksik' }, HERSEY)).toEqual(['git', "Stok Merkezi'nde aç", '/stok']);
+  it('malzeme: depocu hazırlar, isteyebilen ister, ikisi de o emirle açılır; olmayana kimin yapacağı yazar; siparişteki malzemede yapılacak yoktur', () => {
+    const yol = '/stok/uretim-emri-isleri?emir=1';
+    expect(ne({ malzeme: 'eksik', yayin: 'eksik' }, HERSEY)).toEqual(['git', 'Malzeme hazırla', yol]);
+    expect(ne({ malzeme: 'eksik' }, yetki(true, 'sayfa.stok', 'stok.istek'))).toEqual(['git', 'Depodan iste', yol]);
+    expect(ne({ malzeme: 'eksik' }, yetki(true, 'sayfa.stok'))).toEqual(['bekle', 'Depo hazırlar']);
+    expect(ne({ malzeme: 'eksik' }, yetki(true, 'stok.istek'))).toEqual(['bekle', 'Depo hazırlar']);
     expect(ne({ malzeme: 'eksik' }, yetki(true))).toEqual(['bekle', 'Depo hazırlar']);
     expect(ne({ malzeme: 'eksik' }, HERSEY, { tedarik: [{ asama: 'talep', fason: false, talepNo: 'ORN-T1', siparisNo: null, termin: null }] })).toEqual(['bekle', 'Talep açık']);
   });

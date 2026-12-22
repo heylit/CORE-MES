@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Dugme, Ilerleme, Menu, Pencere, SabitEylem, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { KAYIT_GITMEDI, KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import { araOnayNedenleri, paketImzasi } from '../../../../../../arkon/web/src/data/ara-onay.ts';
@@ -60,7 +61,10 @@ import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
 import { GeriCekPenceresi, TakipTablosu } from './TakipTablosu.tsx';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
-import { benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, icerikDolu, topluGonderilebilir, varsayilanKopya, type KopyaAlani } from './toplu.ts';
+import {
+  GONDER_PARAMETRESI, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, gonderParametresiOku, icerikDolu, isinGonderilecekleri, topluGonderilebilir, varsayilanKopya,
+  type KopyaAlani,
+} from './toplu.ts';
 import type { OpType, Pkg, PkgFile, PlanItem, Result, SampleRequest, Ton } from './tipler.ts';
 import './hazirlik.css';
 
@@ -330,6 +334,19 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
 
   const p = secili;
   const yetkisiz = () => { bip('nok'); soyle('Yetkin yok', 'stop'); };
+
+  // 4711: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
+  const [arama, aramaYaz] = useSearchParams();
+  const gonderIstegi = arama.get(GONDER_PARAMETRESI);
+  useEffect(() => {
+    if (gonderIstegi === null || !hazir) return;
+    aramaYaz((a) => { const y = new URLSearchParams(a); y.delete(GONDER_PARAMETRESI); return y; }, { replace: true });
+    const isEmriId = gonderParametresiOku(gonderIstegi);
+    if (isEmriId === null) return;
+    if (!yayinlar) { soyle('Terminale gönderme yetkiniz yok', 'stop'); return; }
+    const l = isinGonderilecekleri(paketler, sonuclar, isEmriId);
+    if (l.length > 0) gonderSorYaz(l); else soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold');
+  }, [gonderIstegi, hazir, aramaYaz, yayinlar, paketler, sonuclar, soyle]);
   const yama = (ch: Partial<Pkg>) => {
     if (!duzenler) { yetkisiz(); return; }
     seciliYaz((o) => {

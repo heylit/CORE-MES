@@ -63,13 +63,13 @@ export function onceMetni(i: Kalem): string | null {
   return beklenen === undefined ? null : `OP ${String(beklenen.opNo)} bitince (${String(beklenen.yapilan)}/${String(beklenen.hedef)})`;
 }
 
-// Açık hammadde tedariği: siparişte teslim günüyle, talepte numarasıyla değil aşamasıyla yazılır (numara iş penceresinde).
+// Açık hammadde tedariği: siparişte teslim günüyle, talepte aşamasıyla yazılır (yıl ve numara iş penceresinde; hücre dardır).
 export function tedarikMetni(a: MatrisAdimi): string | null {
   const l = (a.tedarik ?? []).filter((t) => !t.fason);
   const siparis = l.filter((t) => t.asama === 'siparis').sort((x, y) => siraMetni(y.termin, x.termin))[0];
   if (l.some((t) => t.asama === 'talep')) return 'Talep açık';
   if (siparis === undefined) return null;
-  return siparis.termin === null ? 'Siparişte' : `Siparişte, ${tarihMetni(siparis.termin)}`;
+  return siparis.termin === null ? 'Siparişte' : `Siparişte, ${tarihMetni(siparis.termin).slice(0, 5)}`;
 }
 
 // Hücredeki kısa söz: tek eksikte maddenin adı, birden çokta sayı.
@@ -78,7 +78,7 @@ export function konuMetni(i: Kalem & { konular: KonuDurumlari }, konu: Konu): st
   if (hal === 'bekliyor') return tedarikMetni(i.adim) ?? HAL_BILGISI.bekliyor.ad;
   if (hal !== 'eksik') return HAL_BILGISI[hal].ad;
   if (konu === 'terminal') return 'Gönderilmedi';
-  return eksikler.length === 1 ? (eksikler[0] === 'malzeme' ? 'Eksik' : `${MADDE[eksikler[0]!].kisa} yok`) : `${String(eksikler.length)} eksik`;
+  return eksikler.length === 1 ? (eksikler[0] === 'malzeme' ? 'Eksik' : `${eksikler[0] === 'kontrol-plani' ? 'Plan' : MADDE[eksikler[0]!].kisa} yok`) : `${String(eksikler.length)} eksik`;
 }
 
 // Sahibi başka modül olmayan madde kişinin onayıyla kapanır; ötekini sahibi olan sayfa kapatır.
@@ -95,10 +95,15 @@ const bekle = (ad: string): Yapilacak => ({ tur: 'bekle', ad });
 export function terminalYapilacagi(i: Kalem, yetki: IsYetkisi, ad = 'Terminale gönder'): Yapilacak {
   return yetki.var('arkon.hazirlik') ? { tur: 'git', ad, yol: `/arkon/hazirlik?gonder=${String(i.adim.isEmriId)}`, simge: 'grid' } : bekle('Hazırlık sorumlusu gönderir');
 }
+// Depo o emrin satırından hazırlar ya da teslim eder (hangisi olduğuna Stok Merkezi karar verir); depoya giremeyen oradan ister.
+export function malzemeYapilacagi(i: Kalem, yetki: IsYetkisi): Yapilacak {
+  const ad = yetki.var('stok.transfer') ? 'Malzeme hazırla' : yetki.var('stok.istek') ? 'Depodan iste' : null;
+  return ad !== null && yetki.var('sayfa.stok') ? { tur: 'git', ad, yol: `/stok/uretim-emri-isleri?emir=${String(i.emir.emirId)}`, simge: 'box' } : bekle('Depo hazırlar');
+}
 // Maddenin kapanacağı yer: elle onay düğmesi, sahibi olan sayfa ya da (yetki yoksa) kimin yapacağı.
 export function maddeYapilacagi(m: HazirlikMaddesi, i: Kalem, yetki: IsYetkisi): Yapilacak {
   if (m === 'yayin') return terminalYapilacagi(i, yetki);
-  if (m === 'malzeme' && !yetki.var('sayfa.stok')) return bekle('Depo hazırlar');
+  if (m === 'malzeme') return malzemeYapilacagi(i, yetki);
   if (elleOnaylananMi(m)) return yetki.yazabilir ? { tur: 'onayla', ad: 'Onayla', maddeler: [m] } : bekle('Onay bekliyor');
   const { git, sahip } = MADDE[m];
   return git !== null && yetki.var(git.islem as Islem) ? { tur: 'git', ad: git.ad, yol: git.yol, simge: 'ok' } : bekle(`${sahip} yapar`);

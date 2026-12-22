@@ -190,3 +190,10 @@ export function gelecekler(kopya: Partial<Pkg>): string[] {
   if (kopya.material !== undefined) l.push('malzeme notu');
   return l;
 }
+
+// 4711: Hazırlık listesindeki "Terminale gönder" `?gonder=<iş emri kimliği>` ile gelir; pencere o işin gönderilebilir paketleriyle açılır
+// (bölünmüş işte her payın paketi). Sayı olmayan değer yok sayılır.
+export const GONDER_PARAMETRESI = 'gonder';
+export const gonderParametresiOku = (deger: string | null): number | null => (deger !== null && /^[1-9]\d{0,9}$/.test(deger) ? Number(deger) : null);
+export const isinGonderilecekleri = (paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>>, isEmriId: number): Pkg[] =>
+  paketler.filter((p) => p.tmi?.isEmriId === isEmriId && topluGonderilebilir(p, sonuclar[p.id]));
