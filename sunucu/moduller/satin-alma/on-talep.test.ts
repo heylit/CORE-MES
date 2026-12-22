@@ -349,6 +349,8 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     planlananGidisCozucusu(async () => [{ isEmriId: acik, baslangic: '2026-10-28T21:30:00Z', bitis: '2026-11-02T14:00:00Z' }]);
     try {
       assert.deepEqual(await satirlar(), [[acik, '2026-10-29', '2026-11-02', '2026-11-03'], [once, null, null, undefined]], 'tesis günü Europe/Istanbul: 21:30Z ertesi gündür');
+      const dis = (await istek(cerezYonetici, 'GET', '/satin-alma-dis-operasyonlar')).json() as DisOperasyonlarCevabi;
+      assert.deepEqual([acik, once].map((id) => dis.operasyonlar.find((x) => x.isEmriId === id)?.planlananGidis), ['2026-10-29', null], 'dış operasyonlarda gidiş günüdür, dönüş değil');
     } finally {
       planlananGidisCozucusuKaydet(null);
     }

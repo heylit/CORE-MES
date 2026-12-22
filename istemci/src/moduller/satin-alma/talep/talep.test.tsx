@@ -777,6 +777,25 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     ]]);
   });
 
+  it('4702: açılmış talebin ihtiyaç tarihi boşsa satırında kalemlerinin en yakın sipariş termini yazılır; tarih varsa yalnız tarih', async () => {
+    const k = (musteriTermini: string): Talebim['kalemler'][number] => ({ ad: 'Deneme çubuk', miktar: '4', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, musteriTermini });
+    talepSayfasiKur([talep(1, { ihtiyacTarihi: null, kalemler: [k('2027-02-25'), k('2027-02-20')] }), talep(2, { ihtiyacTarihi: '2027-01-10', kalemler: [k('2027-02-20')] })]);
+    sar(<TaleplerimSayfasi />);
+    const satir = async (no: string) => (await screen.findByText(no)).closest('tr')!.querySelector('td[data-baslik="İhtiyaç tarihi"]')?.textContent;
+    const g = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('tr-TR');
+    expect([await satir('ST-2026-001'), await satir('ST-2026-002')]).toEqual([`Sipariş termini ${g('2027-02-20')}`, g('2027-01-10')]);
+  });
+
+  it('4702: fason ön talep talebe çevrilince sipariş termini kalemin tarihinin altında gelir', async () => {
+    onListe = { onTalepler: [{ ...ON_TALEP, gerekenTarih: null, gidis: null, musteriTermini: '2026-12-20' }], yoksayilanlar: [] };
+    sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Talebe çevir' }));
+    const form = formPenceresi();
+    expect((form.getByLabelText('Kalemin ihtiyaç tarihi') as HTMLInputElement).value).toBe('');
+    expect(await form.findByText(`Sipariş termini ${new Date('2026-12-20T00:00:00').toLocaleDateString('tr-TR')}`)).toBeTruthy();
+  });
+
   it('4702: planda olmayan ön talepte sipariş termini tarih yerine geçmez, bilgi olarak yazılır; talebe çevrilince kalemin tarihi boş gider', async () => {
     onListe = { onTalepler: [{ ...ON_TALEP, gerekenTarih: null, gidis: null, musteriTermini: '2026-12-20' }, SATIS_TALEBI, PLAN_TALEBI], yoksayilanlar: [] };
     sunucuKur();
@@ -785,6 +804,8 @@ describe('4414: Talepler tek sayfa (eski Taleplerim bölümleri)', () => {
     const g = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('tr-TR');
     expect(screen.getAllByRole('button', { name: 'Talebe çevir' }).map((b) => b.closest('tr')!.querySelector('td[data-baslik="İhtiyaç tarihi"]')?.textContent))
       .toEqual([`Sipariş termini ${g('2026-12-20')}`, `Sipariş termini ${g('2026-11-20')}`, g('2026-11-10')]);
+    // Rozet yalnız plan tarihinden hesaplanır; geçmiş sipariş termini aciliyet doğurmaz.
+    expect(screen.queryByText(/^(Geç kalıyor|Bugün açılmalı)$/)).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Talebe çevir' })[1]!);
     const form = within(await screen.findByRole('dialog', { name: 'Yeni talep' }));
     expect((form.getByLabelText('İhtiyaç tarihi') as HTMLInputElement).value).toBe('');
