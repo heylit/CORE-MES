@@ -142,11 +142,15 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       {adetFazla ? <small className="tc-ay1-hata">Bu adımda sayılmamış {enCok} adet var; hatalı adet bunu aşamaz.</small> : null}
       {lotlar === null ? null : (
         <>
-          <p role="alert"><b>Hatalı parça hangi lottan?</b> Bu işte birden çok lot var; parçanın üstündeki etikete bakın.</p>
-          <div className="tc-ay1-nedenler tc-ay1-nedenler-durus" role="radiogroup" aria-label="Hatalı parçanın lotu">
+          <div role="alert">
+            <span className="tc-ay1-ust-yazi">Hatalı parça hangi lottan?</span>
+            <p>Bu işte birden çok lot var; parçanın üstündeki etikete bakın.</p>
+          </div>
+          <div className="tc-ay1-nedenler tc-ay1-lotlar" role="radiogroup" aria-label="Hatalı parçanın lotu">
             {lotlar.map((l) => (
-              <button key={l.id} type="button" role="radio" aria-checked={secilenLot?.id === l.id} className="tc-ay1-neden" disabled={lotYetmez(l)} onClick={() => lotYaz(l.id)}>
-                <span className="tc-ay1-neden-simge"><Simge ad="tag" /></span><b className="tc-ay1-mono">{l.lotNo}</b>
+              <button key={l.id} type="button" role="radio" aria-checked={secilenLot?.id === l.id} className="tc-ay1-neden" data-durum={secilenLot?.id === l.id ? 'durdu' : undefined}
+                disabled={lotYetmez(l)} onClick={() => lotYaz(l.id)}>
+                <span className="tc-ay1-neden-simge"><Simge ad={secilenLot?.id === l.id ? 'check' : 'tag'} /></span><b className="tc-ay1-mono">{l.lotNo}</b>
                 <code>{l.kalan === null ? 'adedi bilinmiyor' : lotYetmez(l) ? `yalnız ${String(l.kalan)} adet` : `${String(l.kalan)} adet`}</code>
               </button>
             ))}
