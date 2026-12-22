@@ -1467,7 +1467,7 @@ export async function smartesAcilisDevri(db: Db, g: { uretimEmriId: number; isEm
   ].filter((x) => x.miktar > 0n);
   if (kalemler.length === 0) return true;
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
-  const aciklama = `SmartES açılış devri · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`;
+  const aciklama = `${sorgular.SMARTES_DEVRI} · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`;
   for (const k of kalemler) {
     const partiId = await uretimPartisi(db, { malzemeId: k.malzemeId, uretimEmriId: g.uretimEmriId, refakatPartisiId: null, kisiId: g.kisiId });
     await sorgular.hareketYaz(db, hareket({

@@ -620,7 +620,12 @@ export { acikSmartesAdimlari, smartesEmriKapandiMi, uretimIziVarMi, type AcikSma
 export { smartesKapanisCozucusuKaydet as smartesKapanisCozucusu, type SmartesKapanisDurumu } from './smartes-kapanis.ts';
 export { ARSIV_YETKISI, arsiveAl as emirArsiveAl } from './arsiv.ts';
 // 4531 D3c2: SmartES emrinin açılış öncesi ilerlemesi (taban) ve açılış devri çözücüsü (stok bağlar).
-export { acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, smartesTabaniYaz, type AcilisDevriCozucusu, type SmartesTabani } from './smartes-tabani.ts';
+export {
+  acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, fasonOnuOkuyucusuKaydet as smartesFasonOnuOkuyucusu, fasonOnuYazicisiKaydet as smartesFasonOnuYazicisi,
+  fasonOnuDurumu as smartesFasonOnuDurumu, fasonOnuYaz as smartesFasonOnuYaz, smartesFasonOnuAdaylari, smartesTabaniYaz,
+  type AcilisDevriCozucusu, type FasonOnuAdayi, type FasonOnuDurumu, type FasonOnuIstegi,
+} from './smartes-tabani.ts';
+export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;

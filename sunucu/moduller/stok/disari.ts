@@ -270,6 +270,10 @@ export const uretimSayimiYansit = async (db: Db, g: servis.UretimSayimiYansimasi
 export const uretimSayimiYansitUyarili = (db: Db, g: servis.UretimSayimiYansimasi): Promise<{ uyari: string | null }> => akistan(db, 'terminal', () => servis.uretimSayimiYansit(db, g));
 // 4531 D3c2: SmartES emrinin açılış devri (uretim-emirleri çözücüsü; kablolama bağlar).
 export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAcilisDevri>[1]): Promise<boolean> => akistan(db, 'terminal', () => servis.smartesAcilisDevri(db, g));
+// 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
+// geri alınabilir. Yetki denetlemez.
+export const smartesFasonOnuDurumu = (db: Db, g: Parameters<typeof servis.smartesFasonOnuDurumu>[1]) => servis.smartesFasonOnuDurumu(db, g);
+export const smartesFasonOnuYaz = (db: Db, g: Parameters<typeof servis.smartesFasonOnuYaz>[1]) => servis.smartesFasonOnuYaz(db, g);
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
 // 4620 D7a: kartsız sayımın lotu (tek aday kendiliğinden; operatörde birden çok aday 400); uretim-emirleri çözücüsü, kablolama bağlar.
 export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);

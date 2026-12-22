@@ -6,6 +6,7 @@ import type { DurumCevabi, GelenlerCevabi } from '#paylasilan/sozlesme/smartes.t
 import { Dugme, DurumKutusu, EntegrasyonYonetimi, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { AcilisOnarimi } from './AcilisOnarimi.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { SmartesOzeti } from './SmartesOzeti.tsx';
 import { smartesEksikSayisi, useSmartesEksik } from './EksikEmirler.tsx';
@@ -89,6 +90,7 @@ export function BaglantiDurumu() {
     <div className="tc-sg-sayfa">
     {/* 3737 a: başta özet şeridi. 3445: bağlantı, akış ayarları ve akış günlüğü; aşağıda okunan kayıtların özeti kalır. */}
     <SmartesOzeti />
+    {ayarYazan && <AcilisOnarimi />}
     <EntegrasyonYonetimi ad="SmartES" kok="/smartes" />
     <Kart
       baslik="Okunan kayıtlar"
