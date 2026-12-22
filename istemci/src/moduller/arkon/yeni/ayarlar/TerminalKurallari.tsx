@@ -10,7 +10,7 @@ import { OPERATOR_UYARILARI, operatorUyariAyari } from '#paylasilan/sozlesme/ope
 import { AcKapa, Dugme, DurumKutusu, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunAySaat } from '../cekirdek/bicim.ts';
 import {
-  FAZLA_SAYIM_STOGU_AYARI, KARTSIZ_BASLATMA_AYARI, ONCEKI_HATALI_AYARI, ONCEKI_TESLIM_AYARI, OTOMATIK_ISTEK_AYARI, useAlismaGecisleri, useMaddeEtkisiYaz, useOnAyar, useTerminalKurallari, useTerminalKuraliYaz,
+  FAZLA_SAYIM_STOGU_AYARI, ONCEKI_HATALI_AYARI, ONCEKI_TESLIM_AYARI, OTOMATIK_ISTEK_AYARI, useAlismaGecisleri, useMaddeEtkisiYaz, useOnAyar, useTerminalKurallari, useTerminalKuraliYaz,
 } from '../../../uretim-emirleri/disari.ts';
 import {
   ASAMALAR, GONDERME_SATIR_ADI, type Hucre, type Kural, type KuralGrubu, baslikYap, etkiDegeri, gevsekMi, kuralMatrisi,
@@ -33,7 +33,7 @@ export function UretimKurallari() {
   const { yazabilir } = c;
   const kilitli = !yazabilir || yaz.isPending || maddeYaz.isPending;
   const ayar = (a: TerminalKuraliAyari) => c.ayarlar.find((x) => x.ayar.anahtar === a);
-  const basit = ([KARTSIZ_BASLATMA_AYARI, ONCEKI_HATALI_AYARI, ONCEKI_TESLIM_AYARI, OTOMATIK_ISTEK_AYARI, FAZLA_SAYIM_STOGU_AYARI] as const).flatMap((a) => { const s = ayar(a); return s ? [s] : []; });
+  const basit = ([ONCEKI_HATALI_AYARI, ONCEKI_TESLIM_AYARI, OTOMATIK_ISTEK_AYARI, FAZLA_SAYIM_STOGU_AYARI] as const).flatMap((a) => { const s = ayar(a); return s ? [s] : []; });
   const kapali = c.maddeler.filter((m) => !m.kilitli && !m.acik).length;
   const degistir = (h: Hucre, d: string) => {
     if (h.tur === 'madde') { if (etkiMi(d)) maddeYaz.mutate({ madde: h.madde, etki: d }); return; }

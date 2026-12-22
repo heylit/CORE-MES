@@ -7,16 +7,16 @@ import { arkonAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); });
 
+const UC = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
 const satir = (anahtar: string, tur: 'secim' | 'boolean', deger: string | boolean) => ({
   ayar: tur === 'secim'
-    ? { anahtar, tur, deger, baslik: 'Üretim Terminali: refakat kartı okutmadan başlatma', aciklama: 'Durdur ya da sorarak geç.', secenekler: [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }], degistirenEkran: 'Arkon' }
+    ? { anahtar, tur, deger, baslik: 'Üretim Terminali: malzemesi istasyonda görünmeyen işi kartsız başlatma', aciklama: 'ORN açıklama.', secenekler: UC, degistirenEkran: 'Arkon' }
     : { anahtar, tur, deger, baslik: 'Üretim Terminali: başlatırken eksik malzeme için otomatik istek', aciklama: 'Açık ya da kapalı.', degistirenEkran: 'Arkon' },
   guncelleyen: null, zaman: null,
 });
 const KARTSIZ = 'uretim-emirleri.terminal-kartsiz-baslatma';
 const OTOMATIK = 'uretim-emirleri.terminal-otomatik-malzeme-istegi';
 
-const UC = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
 const IKI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }];
 const etkiSatiri = (anahtar: string, baslik: string, deger: string, secenekler = UC) => ({
   ayar: { anahtar, tur: 'secim', deger, baslik: `Üretim Terminali: ${baslik}`, aciklama: 'ORN açıklama.', secenekler, degistirenEkran: 'Arkon' }, guncelleyen: null, zaman: null,
@@ -56,7 +56,7 @@ function sahteSunucu(yazabilir: boolean, etkiler: readonly unknown[] = etkiAyarl
   sunucuKur(YONETICI);
   const asil = globalThis.fetch;
   const yazilan: { yol: string; govde: unknown }[] = [];
-  let kip = 'durdur';
+  let kip = 'gec';
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
     const yol = String(adres);
     if (yol.endsWith('/uretim-emirleri/terminal-kurallari')) {
@@ -97,29 +97,31 @@ const hucre = (k: HTMLElement, ad: string) => within(k).getByRole('combobox', { 
 const satirOf = (k: HTMLElement, ad: string) => within(within(k).getByRole('table', { name: 'Üretim kuralları' })).getByRole('rowheader', { name: new RegExp(`^${ad}`) }).closest('tr') as HTMLElement;
 
 describe('4213 Üretim Terminali kuralları', () => {
-  it('varsayılan Durdur gelir; "Sorarak geç" seçilince ekranın gördüğü değerle yazılır', async () => {
+  it('4706: kartsız başlatma tabloda üç etkili satırdır; kurulum Uyarır, seçilen etki ekranın gördüğü değerle yazılır', async () => {
     const yazilan = sahteSunucu(true);
     const k = await kart();
     expect(within(k).queryByRole('heading', { name: 'Başlatma ve bitirme kuralları' })).toBeNull();
-    const grup = within(k).getByRole('group', { name: 'Refakat kartı okutmadan başlatma' });
-    expect(within(grup).getByRole('button', { name: 'Durdur' }).getAttribute('aria-pressed')).toBe('true');
+    const secim = () => hucre(k, 'Malzemesi istasyonda görünmeyen işi kartsız başlatma: Başlatırken');
+    expect([...secim().options].map((x) => x.textContent)).toEqual(['Uyarır', 'Gerekçeyle geç', 'Durdurur']);
+    expect(secim().value).toBe('gec');
+    expect(secim().hasAttribute('data-gevsek'), 'kurulum değeri gevşek sayılmaz').toBe(false);
     expect(within(k).getByRole('switch', { name: 'Başlatırken eksik malzeme için otomatik istek' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(grup).getByRole('button', { name: 'Sorarak geç' }));
+    fireEvent.change(secim(), { target: { value: 'durdur' } });
     await waitFor(() => {
-      expect(yazilan).toEqual([{ yol: `/uretim-emirleri/terminal-kurallari/${KARTSIZ}/degistir`, govde: { deger: 'sor', beklenen: 'durdur' } }]);
+      expect(yazilan).toEqual([{ yol: `/uretim-emirleri/terminal-kurallari/${KARTSIZ}/degistir`, govde: { deger: 'durdur', beklenen: 'gec' } }]);
     }, { timeout: 10000 });
-    await waitFor(() => { expect(within(grup).getByRole('button', { name: 'Sorarak geç' }).getAttribute('aria-pressed')).toBe('true'); }, { timeout: 10000 });
+    await waitFor(() => { expect(secim().value).toBe('durdur'); }, { timeout: 10000 });
   }, 30000);
 
-  it('4697: önceki adım satırları kartsız başlatmadan sonra üç seçenekle durur; seçilen değer kendi satırına yazılır', async () => {
+  it('4697: önceki adım satırları hatalı ve teslim sırasıyla üç seçenekle durur; seçilen değer kendi satırına yazılır', async () => {
     const UC_GECIS = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }, { deger: 'direkt', etiket: 'Direkt geç' }];
     const HATALI = 'uretim-emirleri.onceki-hatali-gecisi';
     const TESLIM = 'uretim-emirleri.onceki-teslim-gecisi';
     const yazilan = sahteSunucu(true, [etkiSatiri(TESLIM, 'önceki adımın parçası teslim alınmadı', 'durdur', UC_GECIS), etkiSatiri(HATALI, 'önceki adımda hatalı parça var', 'uyar', UC_GECIS)]);
     const k = await kart();
-    const gruplar = ['Refakat kartı okutmadan başlatma', 'Önceki adımda hatalı parça var', 'Önceki adımın parçası teslim alınmadı'].map((ad) => within(k).getByRole('group', { name: ad }));
+    const gruplar = ['Önceki adımda hatalı parça var', 'Önceki adımın parçası teslim alınmadı'].map((ad) => within(k).getByRole('group', { name: ad }));
     for (const [i, g] of gruplar.entries()) if (i > 0) expect(gruplar[i - 1]!.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const [, hatali, teslim] = gruplar as [HTMLElement, HTMLElement, HTMLElement];
+    const [hatali, teslim] = gruplar as [HTMLElement, HTMLElement];
     expect(within(teslim).getAllByRole('button').map((b) => b.textContent)).toEqual(['Durdur', 'Uyarıyla geç', 'Direkt geç']);
     expect(within(hatali).getByRole('button', { name: 'Uyarıyla geç' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(within(teslim).getByRole('button', { name: 'Direkt geç' }));
@@ -132,16 +134,15 @@ describe('4213 Üretim Terminali kuralları', () => {
     const yazilan = sahteSunucu(false);
     const k = await kart();
     expect(within(k).getByText(/Salt okunur: kuralları yalnız yönetici değiştirir/)).toBeTruthy();
-    expect(within(k).getByText('Şu an: Durdur')).toBeTruthy();
     // 4273 madde 3: üretim müdürü de yalnız görür; ön ayar düğmesi yok, hücrede seçim yok.
     expect(within(k).queryByRole('button', { name: 'Alışma ön ayarı' })).toBeNull();
     expect(within(k).queryAllByRole('combobox')).toHaveLength(0);
     const kapsam = satirOf(k, 'İstasyon kapsamı dışında');
     expect(within(kapsam).getByText('Uyarır').className).toContain('tc-uk-salt');
-    const sor = within(k).getByRole('button', { name: 'Sorarak geç' });
-    expect(sor.hasAttribute('disabled')).toBe(true);
-    expect(within(k).getByRole('switch', { name: 'Başlatırken eksik malzeme için otomatik istek' }).hasAttribute('disabled')).toBe(true);
-    fireEvent.click(sor);
+    expect(within(satirOf(k, 'Malzemesi istasyonda görünmeyen işi kartsız başlatma')).getByText('Uyarır').className).toContain('tc-uk-salt');
+    const istek = within(k).getByRole('switch', { name: 'Başlatırken eksik malzeme için otomatik istek' });
+    expect(istek.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(istek);
     expect(yazilan).toEqual([]);
   }, 30000);
 });
@@ -217,7 +218,7 @@ describe('4471 Üretim kuralları tablosu', () => {
     expect(within(satir).getAllByText('Kurulum: Durdurur')).toHaveLength(1);
     expect(within(satir).getAllByText('—')).toHaveLength(3);
     expect(satir.closest('tbody')!.textContent).toMatch(/İş, istasyon ve makine/);
-    for (const ad of ['Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma', 'Okutulan refakat kartı yok ya da iptal']) {
+    for (const ad of ['Kalite kararı ya da otomatik kontrol adımı', 'Fason adım', 'İstasyonsuz adım', 'SmartES makinesi olan istasyonda makine seçmeden başlatma', 'Okutulan malzeme kartı yok ya da iptal']) {
       const r = satirOf(k, ad);
       expect(within(r).queryAllByRole('combobox'), ad).toHaveLength(0);
       expect(r.querySelector('td[data-asama="Başlatırken"] .tc-tk-kilitli-rozet'), `${ad}: kilit Başlatırken sütununda`).not.toBeNull();

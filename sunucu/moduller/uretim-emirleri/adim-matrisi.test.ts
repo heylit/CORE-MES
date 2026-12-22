@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
@@ -14,12 +15,14 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { adimMatrisi, tedarikCozucusuKaydet } from './adim-durumu.ts';
 import { emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
 import type { HazirlikBilgisi } from './kurallar.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { ADIM_BITTI_STATU } from './kurallar.ts';
+import { planZamaniCozucusuKaydet } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -298,6 +301,87 @@ describe('uretim-emirleri adım durumu matrisi (3604, gerçek PostgreSQL)', () =
     } finally {
       for (const [m, c] of onceki) hazirlikCozucusuKaydet(m, c);
     }
+  });
+
+  // 4711: Hazırlık listesinin okuduğu alanlar; satırlar ve yetki aynı kalır.
+  describe('adımın yeri, plan başlangıcı ve beklediği adım (4711)', () => {
+    after(() => { planZamaniCozucusuKaydet(null); });
+    const emri = async (id: number) => (await matris()).emirler.find((x) => x.emirId === id);
+
+    test('istasyon ve makine adla, beklenen önceki adım kimlikle gelir; plan bağlı değilse başlangıç null', async () => {
+      planZamaniCozucusuKaydet(null);
+      const { id, ie } = await ac();
+      const e = await emri(id);
+      assert.deepEqual(e?.adimlar.map((a) => [a.istasyon, a.makine, a.fason, a.planBaslangic, a.tedarik]),
+        [[`Deneme ${sayac}`, 'Tezgah', false, null, []], [`Deneme ${sayac}`, 'Tezgah', false, null, []]]);
+      assert.deepEqual(e?.adimlar.map((a) => a.beklenen), [[], [ie[0]]]);
+      assert.equal(e?.beklemede, false);
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL WHERE id = $1', [ie[1]]);
+      const yersiz = (await emri(id))?.adimlar[1];
+      assert.deepEqual([yersiz?.istasyon, yersiz?.makine], [null, null], 'atanmamış yer null');
+    });
+
+    test('plan başlangıcı yalnız başlamamış adımda sorulur; yerleşimi olmayan adım null kalır', async () => {
+      const { id, ie } = await ac();
+      const [ie1 = 0, ie2 = 0] = ie;
+      const sorulan: number[] = [];
+      planZamaniCozucusuKaydet(async (_db, idler) => {
+        sorulan.push(...idler);
+        return idler.filter((x) => x === ie1).map((x) => ({ isEmriId: x, baslangic: '2026-12-22T05:30:00.000Z', bitis: '2026-12-22T09:00:00.000Z' }));
+      });
+      assert.deepEqual((await emri(id))?.adimlar.map((a) => a.planBaslangic), ['2026-12-22T05:30:00.000Z', null]);
+      assert.equal((await baslat(id, ie1)).durum, 200);
+      sorulan.length = 0;
+      const sonra = (await emri(id))?.adimlar;
+      assert.deepEqual([sorulan.includes(ie1), sorulan.includes(ie2)], [false, true]);
+      assert.deepEqual(sonra?.map((a) => [a.durum, a.planBaslangic, a.beklenen]), [['calisiyor', null, []], ['bekliyor', null, [ie1]]]);
+    });
+
+    test('beklemedeki emir işaretlenir; açık tedarik fiyatsız gelir; fason adımın makinesi yazılmaz', async () => {
+      const { id, ie } = await ac();
+      const onceki = tedarikCozucusuKaydet(async () => [
+        { uretimEmriId: null, isEmriId: ie[1] ?? 0, malzemeNo: null, asama: 'talep', talepNo: 'ORN-T1', siparisNo: null, termin: null },
+      ]);
+      try {
+        const firma = (await o().sahip.tek<{ id: number }>(
+          "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu 4711', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+        await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = $2, makine_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [ie[1], firma]);
+        const a = (await emri(id))?.adimlar;
+        assert.deepEqual(a?.map((x) => x.fason), [false, true]);
+        assert.deepEqual([a?.[1]?.makine, a?.[1]?.istasyon], [null, null]);
+        assert.deepEqual(a?.[1]?.tedarik, [{ asama: 'talep', fason: true, talepNo: 'ORN-T1', siparisNo: null, termin: null }]);
+        assert.ok(!JSON.stringify(a).includes('ORN Fasoncu'), 'firma adı gelmez');
+      } finally { tedarikCozucusuKaydet(onceki); }
+      assert.equal((await istek('planlama_proje', 'POST', `/uretim-emirleri/${id}/beklet`, { neden: 'malzeme', not: 'Deneme notu' })).durum, 200);
+      assert.equal((await emri(id))?.beklemede, true);
+    });
+
+    test('hedef ve yapılan Adım Durumu ile aynıdır: eksik biten adım sonrakinin hedefini düşürür', async () => {
+      const { id, ie } = await ac();
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 3 WHERE id = $1", [ie[0]]);
+      const m = (await emri(id))?.adimlar.map((a) => [a.isEmriId, a.hedef, a.yapilan]);
+      assert.deepEqual(m, [[ie[0], 4, 3], [ie[1], 3, 0]]);
+      assert.deepEqual(m, (await oku(id)).adimlar.map((a) => [a.isEmriId, a.hedef, a.yapilan]));
+    });
+
+    test('sorgu sayısı emir ve makine sayısıyla artmaz', async () => {
+      const say = (): Promise<number> => o().vt.tx(async (db) => {
+        let n = 0;
+        const sayan = new Proxy(db, {
+          get: (h, ad, al) => {
+            const d = Reflect.get(h, ad, al) as unknown;
+            if (typeof d !== 'function') return d;
+            return (...x: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') n += 1; return (d as (...y: unknown[]) => unknown).apply(h, x); };
+          },
+        });
+        await adimMatrisi(sayan as Db, kim('planlama_proje'), false);
+        return n;
+      });
+      await ac();
+      const once = await say();
+      for (let i = 0; i < 3; i += 1) await ac();
+      assert.equal(await say(), once);
+    });
   });
 
   // 3738 dilim 2: tek madde mercegi ve toplu onay. Çözücü her iş emri için aynı hâli verir: cnc (durduran) ve malzeme (uyaran) eksik, çizim tamam.

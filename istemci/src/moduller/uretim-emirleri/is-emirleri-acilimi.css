@@ -1,18 +1,9 @@
 .tc-ie-sayi { display: grid; justify-items: end; gap: var(--b-1); }
 
 .tc-ie-kaynaklar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); white-space: normal; }
-.tc-ie-kaynak { display: grid; gap: var(--b-3); }
-.tc-ie-kaynak-not { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
 .tc-ie-kaynak-bos { color: var(--muted); }
-.tc-ie-kaynak-hata { color: var(--stop); margin: 0; }
 .tc-ie-kaynak-dugme { padding-inline: var(--b-2); }
 .tc-ie-acilim-ust { display: flex; justify-content: flex-end; padding-block-end: var(--b-2); }
-.tc-ie-duzen-bolum { display: grid; gap: var(--b-3); }
-.tc-ie-duzen-baslik { margin: 0; font-size: var(--yazi-m); }
-.tc-ie-duzen-sureler { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 4), 1fr)); gap: var(--b-3); }
-.tc-ie-kaynak-adaylar { border-radius: var(--yari-2); }
-.tc-ie-kaynak-adaylar legend { float: inline-start; inline-size: 100%; padding: 0; }
-.tc-ie-kaynak-adaylar legend + * { clear: both; }
 /* 4659: genis tabloda kalem adlarin yaninda, plandan farkli isareti adlarin altinda; uzun ad listesi sutun icinde sarar (Secilen ilk ekranda kalsin). Telefon kartinda hepsi sarar. */
 @media (min-width: 768px) {
   .tc-ie-kaynaklar { flex-wrap: nowrap; max-inline-size: calc(var(--b-6) * 7); }

@@ -84,8 +84,6 @@ export const ILETILER = {
   emirIptal: 'Bu iş emri CORE\'da iptal edildi; iş için kayıt yazılmaz.',
   bitmisIs: 'Bu iş bitti: sayı ve durum değişmez.',
   tmiIstasyonu: 'Bu paketin istasyonu CORE planından değişir.',
-  onaysizYayin: 'Paket kalite onayı olmadan terminale gönderilemez.',
-  onayEskidi: 'Onaydan sonra paketin içeriği değişti: yeniden kaliteye onaya gönderin.',
   eksikleKapali: 'Bu gönderimde gerekçe istenen eksik yok; eksikle kaydı yazılmaz. Sayfayı yenileyip yeniden gönderin.',
   eksikleGerekce: 'Eksikle gönderirken gerekçe ve gerekçe istenen bütün eksik maddeler yazılmalı.',
   eksikleIzi: 'Eksikle gönderim kaydı değiştirilemez ve silinemez.',
@@ -128,11 +126,11 @@ export const tmiAyariMi = (kimlik: string): kimlik is TmiAyari => (TMI_AYARLARI 
 type DepoAdi = Exclude<ArkonDeposu, 'kv'>;
 const TUM_ROLLER: readonly ArkonRolu[] = ['admin', 'plan', 'prep', 'quality', 'maint', 'lead', 'operator'];
 
-// Yazma: pkgs (pkg.edit, pkg.publish, plan.edit, pkg.approve), results (prod.run, q.meas, q.decide; Hazırlık'ın pin
+// Yazma: pkgs (pkg.edit, pkg.publish, plan.edit), results (prod.run, q.meas, q.decide; Hazırlık'ın pin
 // kapatması), requests (operatör numune isteği, q.meas, q.decide), draws (page.draw), downs (down.edit), maint (maint.work,
 // maint.plan), gauges (gauge.edit; belge TMI Kalibrasyon modülündedir, A7 #518; ileti de yok), logi (logi.req, logi.handle).
 const DEPO_YAZARLARI: Readonly<Record<DepoAdi, readonly ArkonRolu[]>> = {
-  pkgs: ['admin', 'plan', 'prep', 'quality'],
+  pkgs: ['admin', 'plan', 'prep'],
   results: ['admin', 'operator', 'lead', 'quality', 'prep', 'plan'],
   requests: ['admin', 'operator', 'lead', 'quality'],
   draws: ['admin', 'plan', 'prep'],
@@ -1063,20 +1061,16 @@ export function guvensizCizimleriAyikla(govde: unknown): unknown {
 }
 
 // Kişi alanı taşıyan alanların türü: biçim değiştirerek (dizi yerine nesne, nesne yerine dizi) oturumdan kişi doldurmayı atlamak engellenir.
-// null apReq ve approval için meşrudur (Arkon yayında apReq: null yazar).
 function kisiAlaniTuruHatasi(depo: ArkonDeposu, govde: unknown, kimlik: string): BicimHatasi | null {
   const hata = (alan: string, ileti: string): BicimHatasi => ({ ileti, alan: `govde.${alan}` });
   const nesneListesi = (d: unknown): boolean => d === undefined || (Array.isArray(d) && d.every(kayitMi));
-  const nesneVeyaYok = (d: unknown): boolean => d === undefined || d === null || kayitMi(d);
   if (depo === 'kv') {
     return kimlik === 'handover' && kayitMi(govde) && !kayitMi(govde['v']) ? hata('v', 'Vardiya devri nesne olmalı.') : null;
   }
   if (!kayitMi(govde)) return null;
   switch (depo) {
     case 'pkgs':
-      if (!nesneListesi(govde['history'])) return hata('history', 'Gönderim geçmişi nesne listesi olmalı.');
-      if (!nesneVeyaYok(govde['apReq'])) return hata('apReq', 'Onay isteği nesne olmalı.');
-      return nesneVeyaYok(govde['approval']) ? null : hata('approval', 'Onay nesne olmalı.');
+      return nesneListesi(govde['history']) ? null : hata('history', 'Gönderim geçmişi nesne listesi olmalı.');
     case 'results': {
       if (!nesneListesi(govde['pins'])) return hata('pins', 'Notlar nesne listesi olmalı.');
       const meas = govde['meas'];
@@ -1163,10 +1157,8 @@ export function kayitRoluReddi(tur: ArkonKayitTuru, satir: Readonly<Record<strin
   return kaynak.includes(rol) ? null : 'rolYetmez';
 }
 
-// Kalite kararı: (1) paketin `approval` alanını yalnız kalite ve yönetici yazar, değiştirir, siler (Arkon'da yalnız bakim-raporlar.ts:198 yazar;
-// hazirlik.ts yayında var olan alanı aynen geri gönderir: değişmedi sayılır); (2) karar verilmiş (bekleme dışı: ölçülüyor, onay, red, sapma)
-// numune isteğini yalnız kalite ve yönetici değiştirir: yeni VE eski belge durumuna bakılır, kararı geri alma ve alan silme de değişikliktir.
-// Bekleyen isteğe operatörün yazması serbesttir.
+// Kalite kararı: karar verilmiş (bekleme dışı: ölçülüyor, onay, red, sapma) numune isteğini yalnız kalite ve yönetici değiştirir:
+// yeni VE eski belge durumuna bakılır, kararı geri alma ve alan silme de değişikliktir. Bekleyen isteğe operatörün yazması serbesttir.
 export const KALITE_KARARI_ROLLERI: readonly ArkonRolu[] = ['admin', 'quality'];
 // Kapanmış kayıt kilidi: kapanmış arızayı (status 'done', closedAt/closedBy dolu) yalnız bakım ve yönetici, tamamlanmış malzeme isteğini
 // (status 'done': "Teslim aldım", bakim-raporlar.ts:276) yalnız teslim alan roller (operatör, amir) ve yönetici değiştirir. Arkon'da kapanmış
@@ -1182,7 +1174,6 @@ export function belgeRoluReddi(depo: ArkonDeposu, govde: unknown, onceki: unknow
   if (depo === 'maint') return arizaKapaliMi(onceki) && degisti && !ARIZA_KAPALI_ROLLERI.includes(rol);
   if (depo === 'logi') return alanOku(onceki, 'status') === 'done' && degisti && !ISTEK_TAMAM_ROLLERI.includes(rol);
   if (KALITE_KARARI_ROLLERI.includes(rol)) return false;
-  if (depo === 'pkgs') return kanonik(alanOku(govde, 'approval')) !== kanonik(alanOku(onceki, 'approval'));
   if (depo !== 'requests') return false;
   const kararli = (durum: unknown): boolean => durum !== undefined && durum !== 'waiting';
   if (!kararli(alanOku(govde, 'status')) && !kararli(alanOku(onceki, 'status'))) return false;
@@ -1194,9 +1185,8 @@ export function belgeRoluReddi(depo: ArkonDeposu, govde: unknown, onceki: unknow
 // işaretinde `lastAt` alanını günceller (bakim-raporlar.ts:66). (2) Paketi yayınlamak ve geri çekmek (`status` 'published'e girer ya da çıkar)
 // pkg.publish sahibi planlama ve hazırlığındır (hazirlik.ts:141, :166). (3) Operatör sonucundaki sayım ve durumu (`good`, `scrap`, `baseGood`,
 // `state`) prod.run sahibi operatör ve amir yazar; hazırlık (not kapatma) ve kalite (ölçüm) belgeyi bu alanlar değişmeden geri yazar.
-// (4) Kalitenin geri gönderdiği paket yayınlanamaz; çalışma kuralında onay açıksa (kv/policy `approval`) kalite onayı olmayan paket yayınlanamaz
-// (needApproval, hazirlik.ts:21); silip yeniden oluşturulan paketin onayı yoktur. (5) Numune isteğinde (requests `results`) operatör ve amir boş ölçüm
-// alanını doldurur; dolu ölçümü değiştirmek ya da silmek kalite ve yöneticinindir (kişi alanı `by` oturumdan damgalandığı için karşılaştırmaya girmez).
+// (4) Numune isteğinde (requests `results`) operatör ve amir boş ölçüm alanını doldurur; dolu ölçümü değiştirmek ya da silmek kalite ve
+// yöneticinindir (kişi alanı `by` oturumdan damgalandığı için karşılaştırmaya girmez).
 // Yönetici Arkon'da her şeye yetkilidir. Belge değişmiyorsa kısıt yoktur.
 const PLAN_YAZARLARI: readonly ArkonRolu[] = ['admin', 'maint'];
 const YAYIN_ROLLERI: readonly ArkonRolu[] = ['admin', 'plan', 'prep'];
@@ -1280,8 +1270,8 @@ export function gondermeDenetimi(depo: ArkonDeposu, govde: unknown, onceki: unkn
 // 3928 (3556): sayımı ve durumu Arkon rolüne ek olarak TMI üretim yetkisi (`terminal.uret`) olan kişi de yazar; kalite son kontrol adımını
 // terminalde kartla başlatır. Yetki tek yerde, TMI rol matrisinde kalır.
 export function alanYetkisiReddi(
-  depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, onayZorunlu: boolean, uretebilir = false,
-): 'alanYetkisi' | 'onaysizYayin' | null {
+  depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, uretebilir = false,
+): 'alanYetkisi' | null {
   if (rol === 'admin') return null;
   if (depo === 'maint' && (alanOku(govde, 'type') === 'plan' || alanOku(onceki, 'type') === 'plan')) {
     const degisti = onceki === undefined || kanonik(disindaKalanlar(govde, ['lastAt'])) !== kanonik(disindaKalanlar(onceki, ['lastAt']));
@@ -1295,17 +1285,7 @@ export function alanYetkisiReddi(
   if (depo !== 'pkgs') return null;
   if (yenidenKarariDegisti(govde, onceki) && !YAYIN_ROLLERI.includes(rol)) return 'alanYetkisi';
   const yayinda = (g: unknown): boolean => alanOku(g, 'status') === 'published';
-  if (yayinda(govde) === yayinda(onceki)) return null;
-  if (!YAYIN_ROLLERI.includes(rol)) return 'alanYetkisi';
-  if (!yayinda(govde)) return null;
-  const onay = alanOku(onceki, 'approval');
-  const istek = alanOku(onceki, 'apReq');
-  const onayZamani = alanOku(onay, 'at');
-  const istekZamani = alanOku(istek, 'at');
-  const geriGonderildi = alanOku(onay, 'ok') === false
-    && (!kayitMi(istek) || (typeof onayZamani === 'number' && typeof istekZamani === 'number' && onayZamani >= istekZamani));
-  if (geriGonderildi) return 'onaysizYayin';
-  return onayZorunlu && alanOku(onay, 'ok') !== true ? 'onaysizYayin' : null;
+  return yayinda(govde) !== yayinda(onceki) && !YAYIN_ROLLERI.includes(rol) ? 'alanYetkisi' : null;
 }
 
 // 4212, 4471: Gerekçeyle geç satırındaki eksikle gönderim, yayın geçmişinde `eksikle` ({ m: aşılan maddeler, g: gerekçe }) taşıyan yeni satırla
@@ -1381,37 +1361,13 @@ export function gondermeIziniKoru(depo: ArkonDeposu, govde: unknown, onceki: unk
   return dusen.length === 0 ? govde : { ...govde, history: [...dusen, ...gecmis] };
 }
 
-// Kart Arkon 33 (kullanıcı kararı): onay, onaylanan içeriğe bağlıdır. İçerik plan, adımlar, dosyalar ve uyarılardır; durum, sürüm ve zaman
-// alanları girmez (yayın bunları zaten değiştirir). Ekranın onay denetimi (hazirlik.ts apOk) istemcinin `updatedAt` saatine dayanır, sunucuya
-// ulaşmaz; onay anında içeriğin özeti onaya yazılır ve yayın anında özet tutmazsa yayın durur.
-export const onayIcerigi = (govde: unknown): string => kanonik({
-  plan: alanOku(govde, 'plan'), steps: alanOku(govde, 'steps'), files: alanOku(govde, 'files'), warns: alanOku(alanOku(govde, 'rules'), 'warns'),
-});
-
-const ozetsiz = (onay: unknown): unknown => disindaKalanlar(onay, ['ozet']);
-
-// Özeti yalnız sunucu yazar: onay yeni verildiyse (ya da değiştiyse) güncel içeriğin özeti, onay aynı kaldıysa kayıtlı özet korunur
-// (istemcinin gönderdiği özet sayılmaz). Onaysız ya da reddedilmiş pakette özet yoktur.
-export function onayOzetiDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknown, ozet: string): unknown {
-  const onay = alanOku(govde, 'approval');
-  if (depo !== 'pkgs' || !kayitMi(govde) || !kayitMi(onay)) return govde;
-  const { ozet: _istemcinin, ...gerisi } = onay;
-  if (gerisi['ok'] !== true) return 'ozet' in onay ? { ...govde, approval: gerisi } : govde;
-  const eski = alanOku(onceki, 'approval');
-  const ayni = kanonik(ozetsiz(onay)) === kanonik(ozetsiz(eski));
-  const eskiOzet = alanOku(eski, 'ozet');
-  const yeniOzet = !ayni ? ozet : typeof eskiOzet === 'string' ? eskiOzet : undefined;
-  return { ...govde, approval: yeniOzet === undefined ? gerisi : { ...gerisi, ozet: yeniOzet } };
-}
-
-// Yayın (taslaktan yayına ya da yeni sürüm) anında onaylı paketin içerik özeti tutmalı. Onay kuralı kapalıyken onay aranmadığı için özet de
-// aranmaz; yönetici onay kuralından muaftır (alanYetkisiReddi). Özetsiz eski onay (bu kuraldan önce verilmiş) yayını durdurmaz.
-export function onayEskidiMi(depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, onayZorunlu: boolean, ozet: string): boolean {
-  if (depo !== 'pkgs' || rol === 'admin' || !onayZorunlu || alanOku(govde, 'status') !== 'published') return false;
-  const yeniYayin = alanOku(onceki, 'status') !== 'published' || kanonik(alanOku(govde, 'version')) !== kanonik(alanOku(onceki, 'version'));
-  const onay = alanOku(govde, 'approval');
-  const kayitli = alanOku(alanOku(onceki, 'approval'), 'ozet');
-  return yeniYayin && alanOku(onay, 'ok') === true && typeof kayitli === 'string' && kayitli !== ozet;
+// İş paketinde kalite onayı yoktur; eski paketlerde kalan onay alanları (`apReq`, `approval`) yalnız kayıttır. İstemci yazamaz, değiştiremez,
+// silemez: kayıtlı değer aynen kalır, kayıtta yoksa gelen alan düşer.
+export function eskiOnayiKoru(govde: unknown, onceki: unknown): unknown {
+  if (!kayitMi(govde)) return govde;
+  const { apReq: _istek, approval: _onay, ...gerisi } = govde;
+  const kayitli = ['apReq', 'approval'].flatMap((k) => { const d = alanOku(onceki, k); return d === undefined ? [] : [[k, d] as const]; });
+  return { ...gerisi, ...Object.fromEntries(kayitli) };
 }
 
 // Çağrıdan açılan arıza (maint `type: 'ariza'`, `callId` dolu; giris-ayarlar-spc.ts:65) belgeyi üstlenen bakımcı yazar; açan, çağrıyı açan kişidir.
@@ -1440,8 +1396,6 @@ export const acikArizaMi = (g: unknown, makine: string): boolean =>
   alanOku(g, 'type') === 'ariza' && !arizaKapali(g) && alanOku(g, 'mc') === makine;
 export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Bakım arızası' : `Bakım: ${baslik}`).slice(0, 200);
 
-// Çalışma kuralı (kv/policy, `{ v: Policy }`): kalite onayı zorunlu mu. Kayıt yoksa Arkon varsayılanı (POLICY0) kapalıdır.
-export const onayZorunluMu = (politika: unknown): boolean => alanOku(alanOku(politika, 'v'), 'approval') === true;
 // 4212: eksikle gönderme ayarı (Çalışma kuralları), varsayılan kapalı.
 
 // Belgelerdeki kişi alanları (arkon/shared/model.ts). Yol sözdizimi: `a.b` iç içe alan; `dizi[k1,k2]` dizi öğesi, öğeler önceki belgedeki aynı
@@ -1451,7 +1405,7 @@ export const onayZorunluMu = (politika: unknown): boolean => alanOku(alanOku(pol
 // geçmişte (Arkon son 60 girdiyi tutar) kalan öğeler kimlikle eşlendiği için yeniden damgalanmaz. Zaman ya da durumla birlikte yazılan alanlar
 // kendi zaman/durum alanına bağlıdır (model.ts: handledBy/handledAt, doneBy/doneAt, ackBy/ackAt, closedBy/closedAt, decidedBy/status).
 const KISI_YOLLARI: Readonly<Partial<Record<ArkonDeposu, readonly string[]>>> = {
-  pkgs: ['by', 'approval.by@*', 'apReq.by@*', 'history[v,at].by@*', 'fpRe.by@*'],
+  pkgs: ['by', 'history[v,at].by@*', 'fpRe.by@*'],
   results: ['pins[id].by@id,text,at', 'meas.*.by@*', 'acks.*.by@*'],
   requests: ['by', 'decidedBy@status,decidedAt', 'results.*.by@*'],
   downs: ['by'],
@@ -1513,18 +1467,17 @@ function kisiUygula(yeni: unknown, eski: unknown, yol: readonly string[], tetik:
   return nesne[parca] !== eskiNesne[parca] || kardesDegisti() ? { ...nesne, [parca]: kisiDegeri(nesne[parca], ad) } : yeni;
 }
 
-// Geçmiş girdisindeki onaylayan adı (`ap`) saklı onaydan türer: yeni ya da değişen girdide onay `ok` ise onaylayan, değilse alan yok.
+// Onaylayan adı (`ap`) yalnız eski gönderimlerin kaydında durur: yeni ya da değişen girdiye yazılamaz.
 function gecmisOnayi(onceki: unknown, yeni: unknown): unknown {
   if (!kayitMi(yeni) || !Array.isArray(yeni['history'])) return yeni;
   const eskiGecmis = kayitMi(onceki) && Array.isArray(onceki['history']) ? (onceki['history'] as unknown[]) : [];
-  const onay = yeni['approval'];
-  const onaylayan = kayitMi(onay) && onay['ok'] === true && typeof onay['by'] === 'string' ? onay['by'] : undefined;
   const gecmis = (yeni['history'] as unknown[]).map((g) => {
     if (!kayitMi(g)) return g;
     const eski = eskiGecmis.find((e) => kanonik(alanOku(e, 'v')) === kanonik(g['v']) && kanonik(alanOku(e, 'at')) === kanonik(g['at']));
     if (eski !== undefined && kanonik(eski) === kanonik(g)) return g;
-    const { ap: _eski, ...gerisi } = g;
-    return onaylayan === undefined ? gerisi : { ...gerisi, ap: onaylayan };
+    const { ap: _onaylayan, ...gerisi } = g;
+    const kayitli = alanOku(eski, 'ap');
+    return kayitli === undefined ? gerisi : { ...gerisi, ap: kayitli };
   });
   return { ...yeni, history: gecmis };
 }
@@ -1547,7 +1500,6 @@ export interface GunlukSatiri { area: string; action: string; target: string; de
 
 const gunlukMetin = (d: unknown): string => (typeof d === 'string' || typeof d === 'number' ? String(d) : '');
 export const alanOku = (govde: unknown, ad: string): unknown => (kayitMi(govde) ? govde[ad] : undefined);
-const iceri = (govde: unknown, ad: string, alt: string): unknown => alanOku(alanOku(govde, ad), alt);
 const bos = (s: string): string | null => (s === '' ? null : s);
 // jsonb anahtar sırasını değiştirir: karşılaştırma anahtar sırasından bağımsız olmalı.
 const kanonik = (d: unknown): string => JSON.stringify(d, (_k, v: unknown) => (kayitMi(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
@@ -1563,23 +1515,10 @@ function paketGunlugu(onceki: unknown, sonraki: unknown, belgeVar: boolean, kiml
   const sonuc: GunlukSatiri[] = [];
   const eskiDurum = gunlukMetin(alanOku(onceki, 'status'));
   const yeniDurum = gunlukMetin(alanOku(sonraki, 'status'));
-  // hazirlik.ts:148 onaya gönderildi
-  if (kanonik(alanOku(sonraki, 'apReq')) !== kanonik(alanOku(onceki, 'apReq')) && alanOku(sonraki, 'apReq')) {
-    sonuc.push(satir('onaya gönderildi', `${rev} · v${gunlukMetin(alanOku(sonraki, 'version'))}`));
-  }
-  // bakim-raporlar.ts:200 kalitece onaylandı / geri gönderildi
-  const eskiOnay = alanOku(onceki, 'approval');
-  const yeniOnay = alanOku(sonraki, 'approval');
-  if (yeniOnay && kanonik(yeniOnay) !== kanonik(eskiOnay)) {
-    const ok = iceri(sonraki, 'approval', 'ok') === true;
-    const not = gunlukMetin(iceri(sonraki, 'approval', 'note'));
-    sonuc.push(satir(ok ? 'kalitece onaylandı' : 'geri gönderildi', `${rev}${not === '' ? '' : ` · ${not}`}`));
-  }
   // hazirlik.ts:164 yayınlandı (ilk yayın ve yeniden yayın: sürüm artışı), :166 geri çekildi
   const surumDegisti = gunlukMetin(alanOku(sonraki, 'version')) !== gunlukMetin(alanOku(onceki, 'version'));
   if (yeniDurum === 'published' && (eskiDurum !== 'published' || surumDegisti)) {
-    const onay = iceri(sonraki, 'approval', 'ok') === true ? ` · onay: ${gunlukMetin(iceri(sonraki, 'approval', 'by'))}` : '';
-    sonuc.push(satir('yayınlandı', `${rev} · v${gunlukMetin(alanOku(sonraki, 'version'))} · ${gunlukMetin(alanOku(sonraki, 'machine'))}${onay}`));
+    sonuc.push(satir('yayınlandı', `${rev} · v${gunlukMetin(alanOku(sonraki, 'version'))} · ${gunlukMetin(alanOku(sonraki, 'machine'))}`));
   } else if (eskiDurum === 'published' && yeniDurum === 'draft') {
     sonuc.push(satir('geri çekildi'));
   } else if (eskiDurum !== yeniDurum && yeniDurum !== '') {
@@ -1680,14 +1619,12 @@ export const sunucuIletisiMi = (ileti: Readonly<Record<string, unknown>>): boole
 const TUM_ROLLERI: readonly ArkonRolu[] = ['admin', 'plan', 'prep', 'quality', 'maint', 'lead', 'operator'];
 const ILETI_GONDERENLERI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<string, readonly ArkonRolu[]>([
   ['cfg', ['admin', 'plan', 'lead']], // ayarlar (ayarlar-uretim.ts, giris-ayarlar-spc.ts:198,279,290,339,343), planlı duruş (pano-planlama.ts:288,291)
-  ['pkg-approved', ['admin', 'quality']], // bakim-raporlar.ts:199
   ['call', TUM_ROLLERI], // operator.ts:298,324; bakim-raporlar.ts:272
   ['call-ack', ['admin', 'quality', 'lead', 'maint']], // giris-ayarlar-spc.ts:62 (prod.ack)
   ['call-done', TUM_ROLLERI], // operator.ts:307
   ['maint', ['admin', 'lead', 'maint']], // giris-ayarlar-spc.ts:65, bakim-raporlar.ts putDoc('maint')
   ['pkg-draft', ['admin', 'prep', 'plan']], // cizim-studyosu.ts:93, pano-planlama.ts:264
   ['pkg-removed', ['admin', 'prep', 'plan']], // hazirlik.ts:119,166, giris-ayarlar-spc.ts:341, pano-planlama.ts:199
-  ['pkg-approval', ['admin', 'prep', 'plan']], // hazirlik.ts:148
   ['pkg', ['admin', 'prep', 'plan']], // hazirlik.ts:161, pano-planlama.ts:199
   ['pkg-order', ['admin', 'plan']], // pano-planlama.ts:200
   ['pin-resolved', ['admin', 'prep', 'plan']], // hazirlik.ts:167
@@ -1721,14 +1658,14 @@ const iletiGonderebilir = (tur: string, rol: ArkonRolu): boolean => ILETI_GONDER
 const ARKON_IZINLERI = [
   'page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.maint', 'page.report', 'page.draw',
   'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'logi.req', 'logi.handle', 'plan.edit', 'down.edit',
-  'pkg.edit', 'pkg.publish', 'pkg.del', 'pkg.approve', 'q.meas', 'q.decide', 'q.report', 'gauge.edit',
+  'pkg.edit', 'pkg.publish', 'pkg.del', 'q.meas', 'q.decide', 'q.report', 'gauge.edit',
   'maint.work', 'maint.plan', 'adm.users', 'adm.plant', 'adm.shifts', 'adm.backup', 'adm.demo', 'adm.reasons', 'adm.audit',
 ] as const;
 type MatrisRolu = Exclude<ArkonRolu, 'admin'>;
 const ARKON_VARSAYILAN_YETKILER: Readonly<Record<MatrisRolu, readonly string[]>> = {
   plan: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'prod.station', 'q.report', 'adm.shifts', 'plan.edit', 'down.edit', 'logi.handle'],
   prep: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'pkg.del', 'prod.station', 'q.report'],
-  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
+  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'gauge.edit'],
   lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
   maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
   operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
@@ -1749,7 +1686,6 @@ const IZIN_ESLEMESI: Readonly<Record<string, (rol: ArkonRolu) => boolean>> = {
   'pkg.edit': (r) => DEPO_YAZARLARI.pkgs.includes(r),
   'pkg.publish': (r) => DEPO_YAZARLARI.pkgs.includes(r) && iletiGonderebilir('pkg', r),
   'pkg.del': (r) => DEPO_SILICILERI.pkgs.includes(r),
-  'pkg.approve': (r) => DEPO_YAZARLARI.pkgs.includes(r) && iletiGonderebilir('pkg-approved', r),
   'q.meas': (r) => KAYIT_YAZARLARI.meas.includes(r) && KALITE_KARARI_ROLLERI.includes(r),
   'q.decide': (r) => KALITE_KARARI_ROLLERI.includes(r) && DEPO_YAZARLARI.requests.includes(r),
   'maint.work': (r) => DEPO_YAZARLARI.maint.includes(r),
@@ -1818,7 +1754,7 @@ export const kayitKonumu = (satir: Readonly<Record<string, unknown>>): Konum => 
 // İletinin konumu: çağrı, numune ve paket iletileri istasyon (`machine`, `st`), iş merkezi (`wc`), makine (`mc`), paket kimliği (`id`,
 // yalnız paket iletilerinde; öteki türlerde `id` başka deponun belgesidir) ve iş emri numarası (`orderNo`) taşır.
 const PAKET_KIMLIKLI_ILETILER: ReadonlySet<string> = new Set([
-  'pkg', 'pkg-removed', 'pkg-approval', 'pkg-approved', 'pkg-draft', 'pin-resolved', 'progress', 'result', 'sample-result',
+  'pkg', 'pkg-removed', 'pkg-draft', 'pin-resolved', 'progress', 'result', 'sample-result',
 ]);
 export function iletiKonumu(ileti: Readonly<Record<string, unknown>>): Konum {
   const tur = ileti['type'];
@@ -2023,9 +1959,13 @@ const kartsizGerekce = (satir: Readonly<Record<string, unknown>>): string | null
 };
 // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni; geçerliliğini ve tek kullanımını üretim emirleri denetler.
 export const KARTSIZ_IZIN_ALANI = 'kartsizIzinId';
-export const baslatmaKaydiKarti = (satir: Readonly<Record<string, unknown>>): { refakatPartisiId: number | null; gerekce: string | null; izinId?: number } => {
+// 4706: kartı kişi okutmadı, terminal istasyondaki tek malzemeden buldu.
+export const KART_SISTEMDEN_ALANI = 'kartSistemden';
+export const baslatmaKaydiKarti = (satir: Readonly<Record<string, unknown>>): { refakatPartisiId: number | null; gerekce: string | null; izinId?: number; sistemden?: true } => {
   const izinId = kimlikAlani(satir, KARTSIZ_IZIN_ALANI);
-  return { refakatPartisiId: sayimKarti(satir), gerekce: kartsizGerekce(satir), ...(izinId === null ? {} : { izinId }) };
+  return {
+    refakatPartisiId: sayimKarti(satir), gerekce: kartsizGerekce(satir), ...(izinId === null ? {} : { izinId }), ...(satir[KART_SISTEMDEN_ALANI] === true ? { sistemden: true as const } : {}),
+  };
 };
 function sayimKarti(satir: Readonly<Record<string, unknown>>): number | null {
   return kimlikAlani(satir, REFAKAT_KARTI_ALANI);

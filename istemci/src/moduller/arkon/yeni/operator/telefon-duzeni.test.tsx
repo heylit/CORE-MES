@@ -5,7 +5,7 @@ import { arkonAc, OPERATOR, sunucuKur, YONETICI, type Deneme, type Istek } from 
 // 4294 (sürüm 3 a), 4637 F2: telefon ve dik tablette uygulama düzeni. Açılışta iş tam ekranda; alt rıhtım (Resim), Talimat, İşler, Rota,
 // Daha; Bildirimler üst şeritteki zilde; öteki
 // sekmelerde şimdiki iş çubuğu (dokununca tam ekran; Başlat/Devam/Durdur ve iş sürerken +1); Daha penceresi kalan görünümleri ve
-// "Refakat kartı okut"u taşır. Paketler ve adlar uydurmadır.
+// "Malzeme kartı okut"u taşır. Paketler ve adlar uydurmadır.
 
 beforeEach(() => {
   Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
@@ -109,11 +109,11 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(screen.queryByRole('button', { name: /İşi Başlat/ })).toBeNull();
   }, 40000);
 
-  it('Daha penceresi kalan görünümleri ve Refakat kartı okut\'u taşır; Analiz seçilince Daha düğmesi "Analiz" yazar, seçili', async () => {
+  it('Daha penceresi kalan görünümleri ve Malzeme kartı okut\'u taşır; Analiz seçilince Daha düğmesi "Analiz" yazar, seçili', async () => {
     kur([paket(1)]);
     await sekme('Daha');
     const p = within(await screen.findByRole('dialog', { name: 'Diğer görünümler' }));
-    for (const ad of ['Analiz', 'Refakat kartı okut']) expect(p.getByRole('button', { name: ad })).toBeTruthy();
+    for (const ad of ['Analiz', 'Malzeme kartı okut']) expect(p.getByRole('button', { name: ad })).toBeTruthy();
     for (const ad of ['İşler', 'Talimat']) expect(p.queryByRole('button', { name: ad })).toBeNull();
     fireEvent.click(p.getByRole('button', { name: 'Analiz' }));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Diğer görünümler' })).toBeNull(); });

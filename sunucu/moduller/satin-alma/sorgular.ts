@@ -3648,6 +3648,24 @@ export function fasonIsEmriSiparisleriOku(db: Db, isEmriIdleri: readonly number[
     [isEmriIdleri],
   );
 }
+// 4708: fason adıma bağlı siparişler ve adımın kaç siparişi olduğu; talep verilirse yalnız onunkiler (sayı bütün siparişlerdendir).
+export interface FasonSiparisAdimi { talepId: string; teklifId: string; isEmriId: number; siparisSayisi: number; siparisAdedi: number | null }
+export function fasonSiparisAdimlariOku(db: Db, talepId: string | null): Promise<FasonSiparisAdimi[]> {
+  return db.sorgu<FasonSiparisAdimi>(
+    `WITH bag AS (
+       SELECT s.talep_id, s.teklif_id, coalesce(s.is_emri_id, k.is_emri_id) AS is_emri_id,
+              CASE WHEN bool_and(lower(btrim(s.birim)) = 'adet' AND s.miktar = trunc(s.miktar)) THEN sum(s.miktar)::int END AS adet
+         FROM satin_alma_siparis_satiri s
+         JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+         JOIN satin_alma_talep t ON t.id = s.talep_id
+         JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+        WHERE t.durum <> 'iptal' AND t.birlesen_talep_id IS NULL AND coalesce(s.is_emri_id, k.is_emri_id) IS NOT NULL
+        GROUP BY 1, 2, 3
+     ), sayili AS (SELECT talep_id, teklif_id, is_emri_id, adet, (count(*) OVER (PARTITION BY is_emri_id))::int AS sayi FROM bag)
+     SELECT talep_id AS "talepId", teklif_id AS "teklifId", is_emri_id AS "isEmriId", sayi AS "siparisSayisi", adet AS "siparisAdedi"
+       FROM sayili WHERE $1::uuid IS NULL OR talep_id = $1::uuid ORDER BY talep_id, teklif_id, is_emri_id`,
+    [talepId]);
+}
 // Sipariş satırlarının fason iş emirleri (satırın ya da kalemin bağı).
 export function siparisIsEmirleri(db: Db, talepId: string): Promise<{ teklifId: string; isEmriId: number }[]> {
   return db.sorgu(

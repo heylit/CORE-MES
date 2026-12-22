@@ -18,6 +18,8 @@ export interface EkranSecimi {
   cokluKayit: { ok: number; skip: number } | null;
   // Sunucunun kategori reddi: kategori açmaya yönlendirir; tür ya da kategori değişince düşer.
   katUyari: { mesaj: string; tur: string; kat: string | undefined } | null;
+  // Katalogda aranan metin kaliteye ayrılamadıysa ilk adımdaki arama kutusu bu metinle açılır.
+  baslangicMetni: string;
   // Varsayılan ölçüye "Bu ölçü doğru" denen form; ölçü varsayılandan çıkınca düşer.
   olcuOnay: string | null;
 }

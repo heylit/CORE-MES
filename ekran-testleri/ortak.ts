@@ -20,6 +20,15 @@ export async function yazi130(page: Page): Promise<void> {
   }, YAZI_130);
 }
 
+// 4706: malzemesi istasyonda görünmeyen iş kurulumda uyarıyla başlar; kart penceresini sınayan test kuralı bu sayfada Durdurur yapar.
+export async function kartsizBaslatmaDurdurur(page: Page): Promise<void> {
+  await page.route('**/api/uretim-emirleri/terminal-kurallari', async (r) => {
+    const c = await r.fetch();
+    const g = await c.json() as { ayarlar: { ayar: { anahtar: string; deger: string } }[] };
+    for (const a of g.ayarlar) if (a.ayar.anahtar === 'uretim-emirleri.terminal-kartsiz-baslatma') a.ayar.deger = 'durdur';
+    await r.fulfill({ response: c, json: g });
+  });
+}
 
 // Sayfa açılırken biriken sorunlar: konsol hatası, 4xx/5xx API cevabı ve GET dışı API isteği.
 export interface Ag {
@@ -99,6 +108,12 @@ export async function cerceve(page: Page): Promise<Frame> {
   await f.waitForLoadState('domcontentloaded');
   await expect(f.locator('body')).not.toBeEmpty({ timeout: 15_000 });
   return f;
+}
+
+// 4715: katalog satırı geniş ekranda önce yanda özet açar, kart özetten açılır; darda satır kartı doğrudan açar.
+export async function malzemeKartiAc(page: Page, ad: string): Promise<void> {
+  await page.getByText(ad).first().click();
+  if ((page.viewportSize()?.width ?? 0) >= 1200) await page.getByRole('complementary', { name: 'Kart özeti' }).getByRole('button', { name: 'Kartı aç' }).click();
 }
 
 export interface Tasma { belge: number; cerceve: number | null }

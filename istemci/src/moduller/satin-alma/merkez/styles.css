@@ -1156,3 +1156,15 @@
   .sa-kok .sa-oi-tel{ display:block; }
   .sa-kok .sa-oi-kars .sa-oi-miktar{ display:none; }
 }
+/* 4708: dar ekranda hareketin boş hücresi yer kaplamaz. */
+@container (max-width:760px){
+  .sa-kok table.sa-fason-sefer td[data-bos]{ display:none; }
+  .sa-kok table.rt.sa-fason-sefer tr{ grid-template-columns:repeat(auto-fill,minmax(5.6em,1fr)); }
+  .sa-kok table.sa-fason-sefer td{ overflow-wrap:anywhere; }
+  .sa-kok table.sa-fason-sefer td.r{ text-align:start; }
+}
+/* Tablette bir hareket ve özet tek satıra sığar; tek hücre alt satıra düşmez. */
+@container (min-width:560px) and (max-width:760px){
+  .sa-kok table.rt.sa-fason-sefer tr{ grid-template-columns:repeat(7,minmax(0,1fr)); }
+  .sa-kok .sa-fason-ozet{ grid-template-columns:repeat(auto-fit,minmax(5em,1fr)); }
+}

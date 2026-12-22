@@ -91,11 +91,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     throw new Error(`bilinmeyen komut ${yol}`);
   });
   // 4390: terminalin "Malzeme istasyonda yok" satırı (kurulum Uyarır, kullanıcı 11.12). 3340'ı (Durdurur) sınayan testler satırı açıkça yazar.
-  const malzemeYokSatiri = (deger: 'durdur' | 'gec' | null) => deger === null
-    ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'")
+  const kuralSatiri = (anahtar: string, deger: 'durdur' | 'gec' | null) => deger === null
+    ? o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [anahtar])
     : o().sahip.sorgu(
-      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-malzeme-yok', $1::jsonb, min(id) FROM kisi
-       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger)]);
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT $2, $1::jsonb, min(id) FROM kisi
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger), anahtar]);
+  const malzemeYokSatiri = (deger: 'durdur' | 'gec' | null) => kuralSatiri('uretim-emirleri.terminal-malzeme-yok', deger);
+  const kartsizKurali = (deger: 'durdur' | 'gec' | null) => kuralSatiri('uretim-emirleri.terminal-kartsiz-baslatma', deger);
   async function kisiEkle(ad: string, rolKodu: string): Promise<void> {
     const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
     const yonetici = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
@@ -1293,8 +1295,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const g = await gonder('depo', { malzemeId: hm, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
       assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '6' })).durum, 200);
       const baslat = (isEmriId: number, okutma: { refakatPartisiId: number | null; gerekce: null } = KARTSIZ) => uretim<Hata & { uyari: string | null }>('operator', (db, k) => emirBaslat(db, k, e, undefined, undefined, isEmriId, okutma) as unknown as Promise<Hata & { uyari: string | null }>);
+      await kartsizKurali('durdur');
       const ilk = await baslat(op10!);
       assert.deepEqual([ilk.durum, ilk.govde.mesaj], [409, KARTSIZ_BASLATMA], 'ilk adımın hammaddesi bu ayarla geçilmez');
+      await kartsizKurali(null);
       await o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId: op10!, istasyonId: a.id, kisiId: operator, fark: '10' }));
       await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
         [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
@@ -1318,7 +1322,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       await teslimGecisi('durdur');
       const d = await kur();
       const ret = await d.baslat(d.op20);
-      assert.deepEqual([ret.durum, ret.govde.mesaj], [409, KARTSIZ_BASLATMA], 'Durdur');
+      assert.deepEqual([ret.durum, ret.govde.mesaj], [409, KARTSIZ_BASLATMA], 'Durdur; kartsız başlatma kuralı Uyarır olsa da');
       assert.deepEqual(await d.izler(), []);
 
       await teslimGecisi('direkt');
@@ -1362,6 +1366,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     } finally {
       await teslimGecisi(null);
       await malzemeYokSatiri(null);
+      await kartsizKurali(null);
       adimStatusuCozucusuKaydet(async () => null);
     }
   });
@@ -1755,7 +1760,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     }
   });
 
-  test('3337-2 a: terminalden iş adımı refakat kartı okutularak başlar; kartsızı yalnız yetkili gerekçeyle başlatır, ikisi de iz bırakır', async () => {
+  test('3337-2 a: Durdurur kuralında malzemesi görünmeyen iş kartla ya da yetkilinin gerekçesiyle başlar, ikisi de iz bırakır; okutulan kart işin olmalı', async () => {
     const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
     const a = await istasyon();
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T3337-${sira}`]))!.id;
@@ -1771,11 +1776,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     }))).uretimEmriId;
     const baslat = (kim: string, e: number, kart: { refakatPartisiId: number | null; gerekce: string | null }, an?: string) =>
       uretim<Hata>(kim, (db, k) => emirBaslat(db, k, e, undefined, an, undefined, kart) as unknown as Promise<Hata>);
-    const izler = (e: number) => o().sahip.sorgu<{ kart: number | null; gerekce: string | null }>(
-      'SELECT refakat_partisi_id AS kart, gerekce FROM stok_refakat_baslatma WHERE uretim_emri_id = $1 ORDER BY id', [e]);
+    const izler = (e: number) => o().sahip.sorgu<{ kart: number | null; gerekce: string | null; kaynak: string | null }>(
+      'SELECT refakat_partisi_id AS kart, gerekce, kaynak FROM stok_refakat_baslatma WHERE uretim_emri_id = $1 ORDER BY id', [e]);
     await malKabul(hm, '10');
     const [e1, e2] = [await ac(true), await ac(true)];
     const [k1, k2] = [await kartAc(e1, hm), await kartAc(e2, hm)];
+    await kartsizKurali('durdur');
 
     const kartsiz = await baslat('operator', e1, { refakatPartisiId: null, gerekce: null });
     assert.deepEqual([kartsiz.durum, kartsiz.govde.mesaj], [409, KARTSIZ_BASLATMA]);
@@ -1791,10 +1797,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
 
     const kartla = await baslat('operator', e1, { refakatPartisiId: k1, gerekce: null });
     assert.equal(kartla.durum, 200, JSON.stringify(kartla.govde));
-    assert.deepEqual(await izler(e1), [{ kart: k1, gerekce: null }]);
+    assert.deepEqual(await izler(e1), [{ kart: k1, gerekce: null, kaynak: 'okutuldu' }]);
     const gerekceli = await baslat('yonetici', e2, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
     assert.equal(gerekceli.durum, 200, JSON.stringify(gerekceli.govde));
-    assert.deepEqual(await izler(e2), [{ kart: null, gerekce: 'Kart basılamadı' }]);
+    assert.deepEqual(await izler(e2), [{ kart: null, gerekce: 'Kart basılamadı', kaynak: null }]);
 
     // Bölünmüş kol üst emrin kartıyla, üst emir kolun kartıyla başlar; kardeş kolun kartı başka emrin kartıdır.
     await malKabul(hm, '10');
@@ -1807,7 +1813,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal(ustle.durum, 200, JSON.stringify(ustle.govde));
     const kolla = await baslat('operator', ust, { refakatPartisiId: kKol, gerekce: null });
     assert.equal(kolla.durum, 200, JSON.stringify(kolla.govde));
-    assert.deepEqual([await izler(kol), await izler(ust)], [[{ kart: kUst, gerekce: null }], [{ kart: kKol, gerekce: null }]]);
+    assert.deepEqual([await izler(kol), await izler(ust)], [[{ kart: kUst, gerekce: null, kaynak: 'okutuldu' }], [{ kart: kKol, gerekce: null, kaynak: 'okutuldu' }]]);
     // Birleşmiş (eski) kart okutulunca birleştiği etkin kartla başlar; iz etkin kartı ve kaydın anını yazar.
     await malKabul(hm, '10');
     const birlesen = await ac(true);
@@ -1831,6 +1837,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await assert.rejects(o().sahip.sorgu(
       'INSERT INTO stok_refakat_baslatma (uretim_emri_id, is_emri_id, gerekce, kisi_id, istasyon_id) SELECT $1, 1, $2, id, 1 FROM kisi LIMIT 1', [e1, 'x'.repeat(501)]),
     /stok_refakat_baslatma_gerekce_dolu/, 'gerekçe 500 karakteri aşmaz');
+    await kartsizKurali(null);
   });
 
   test('kart #1413 istenenden fazla teslim: yapılır, teslim ve hareket kaydı "istenenden fazla" der', async () => {
@@ -3936,7 +3943,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     // Alan taraf karta bağlı lotun etiketini okutursa kart söylenir; kartla alır (kullanıcı akışı 14:16). Teslim al listesi kalır.
     const lotla = await istek<Hata>('operator', 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(`LOT:${l1!.lot_no}`)}`);
     assert.equal(lotla.durum, 400);
-    assert.match(lotla.govde.mesaj, new RegExp(`${r1.etiket} refakat kartına bağlı`));
+    assert.match(lotla.govde.mesaj, new RegExp(`${r1.etiket} malzeme kartına bağlı`));
     assert.equal((await istek('depo', 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(`LOT:${l1!.lot_no}`)}`)).durum, 200, 'gönderen lotu okutabilir');
     assert.deepEqual((await okut('operator')).gelenler?.map((t) => t.id), [g2.govde.teslim.id]);
 
@@ -4141,7 +4148,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
         'SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id = $3 AND statu_id IS NOT DISTINCT FROM $4', [malzemeId, ka, partiId, statuId]))?.m ?? null;
 
       // Reddedilen: bilinmeyen kart, başka emrin kartı; ret sayımı (işlemi) geri alır.
-      await assert.rejects(saglam(op10!, '1', 999999), /Refakat kartı bulunamadı/);
+      await assert.rejects(saglam(op10!, '1', 999999), /Malzeme kartı bulunamadı/);
       const [b10] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [baska])).map((x) => x.id);
       await assert.rejects(saglam(b10!, '1', r.id, baska), /başka bir emrin/);
       assert.deepEqual([await partide(hm, l1!.id, s10), await partide(hm, l2!.id, s10)], [null, null]);
@@ -4769,20 +4776,21 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       istek<Hata>(kim, 'POST', `/uretim-emirleri/terminal-kurallari/${anahtar}/degistir`, { deger: d, beklenen });
 
     const ilk = await kurallar('operator');
-    assert.deepEqual([deger(ilk, KARTSIZ), deger(ilk, OTOMATIK), ilk.yazabilir], ['durdur', true, false], 'varsayılan bugünkü davranış; operatör yalnız okur');
-    assert.equal((await yaz('operator', KARTSIZ, 'sor', 'durdur')).durum, 403, 'operatör kipi değiştiremez');
+    assert.deepEqual([deger(ilk, KARTSIZ), deger(ilk, OTOMATIK), ilk.yazabilir], ['gec', true, false], 'varsayılan Uyarır (4706); operatör yalnız okur');
+    assert.equal((await yaz('operator', KARTSIZ, 'sor', 'gec')).durum, 403, 'operatör kipi değiştiremez');
     // 4273 madde 4: yazma yalnız yönetici; üretim müdürü görür.
     assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, false);
-    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur')).durum, 403, 'üretim müdürü kipi değiştiremez');
+    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'gec')).durum, 403, 'üretim müdürü kipi değiştiremez');
     assert.equal((await kurallar('yonetici')).yazabilir, true);
-    assert.equal((await yaz('yonetici', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
-    assert.equal((await yaz('yonetici', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
-    const genel = await istek<Hata>('uretim_muduru_4213', 'POST', `/ayarlar/${KARTSIZ}/degistir`, { deger: 'sor', beklenen: 'durdur' });
+    assert.equal((await yaz('yonetici', KARTSIZ, 'gevset', 'gec')).durum, 400, 'listede olmayan kip yazılmaz');
+    assert.equal((await yaz('yonetici', KARTSIZ, 'sor', 'durdur')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
+    const genel = await istek<Hata>('uretim_muduru_4213', 'POST', `/ayarlar/${KARTSIZ}/degistir`, { deger: 'sor', beklenen: 'gec' });
     assert.ok(genel.durum === 403 || genel.durum === 409 || genel.durum === 404, `genel ayar ucu yazmaz: ${String(genel.durum)}`);
 
     await malKabul(hm, '1');
     try {
       const e1 = await ac();
+      assert.equal((await yaz('yonetici', KARTSIZ, 'durdur', 'gec')).durum, 200);
       const durdur = await baslat('operator', e1, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
       assert.equal(durdur.durum, 403, 'Durdur kipinde operatör gerekçeyle başlatamaz');
       const sor = await yaz('yonetici', KARTSIZ, 'sor', 'durdur');
@@ -4811,7 +4819,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       assert.equal(sayim.durum, 400, 'malzeme gelmeden sayım kuralı (3340) değişmez');
     } finally {
       const son = await kurallar('uretim_muduru_4213');
-      if (deger(son, KARTSIZ) !== 'durdur') await yaz('yonetici', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
+      if (deger(son, KARTSIZ) !== 'gec') await yaz('yonetici', KARTSIZ, 'gec', deger(son, KARTSIZ) as string);
       if (deger(son, OTOMATIK) !== true) await yaz('yonetici', OTOMATIK, true, false);
     }
     await malzemeYokSatiri(null);

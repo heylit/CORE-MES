@@ -1701,12 +1701,38 @@ export const musteriTerminli = (b: Talebim, terminler: ReadonlyMap<number, strin
 
 // 4414 (C3, T28): talep sebebi. Sıra: fason adım > satış siparişi satırı bağı > üretim emri (talebin ya da kalemin) > serbest ("elle").
 // Plan ihtiyacından açılan talep kayıtta iz bırakmaz; "plan" yalnız ön talep satırındadır.
+export const sebepSec = (x: { fason: boolean; satis: boolean; emir: boolean }): TalepSebebi =>
+  (x.fason ? 'fason' : x.satis ? 'siparis' : x.emir ? 'emir' : 'elle');
 export function talepSebebi(t: { uretimEmriId: number | null; kalemler: readonly { id: string }[] }, bag: (kalemId: string) => KalemBagi | undefined): TalepSebebi {
   const baglar = t.kalemler.map((k) => bag(k.id));
-  if (baglar.some((b) => b?.fasonAdim != null)) return 'fason';
-  if (baglar.some((b) => b?.satis === true)) return 'siparis';
-  if (t.uretimEmriId !== null || baglar.some((b) => b?.kendi?.uretimEmriId != null)) return 'emir';
-  return 'elle';
+  return sebepSec({
+    fason: baglar.some((b) => b?.fasonAdim != null), satis: baglar.some((b) => b?.satis === true),
+    emir: t.uretimEmriId !== null || baglar.some((b) => b?.kendi?.uretimEmriId != null),
+  });
+}
+
+// 4708: siparişin fason hareketleri zaman sırasıyla ve her birinden sonra firmada kalan. Gidiş ile dönüş eşlenmez (kayıtta bağ yoktur).
+// depodaki: gidişi yazılmış, depodan çıkmamış adet (hareket kimliğiyle); firmada kalana girmez.
+export interface FasonSeferiGirdisi {
+  id: number; kaynak: 'hareket' | 'aktarim'; isEmriId: number; yon: 'gidis' | 'donus'; adet: number; hurdaAdet: number | null; zaman: string;
+  tersHareketId: number | null;
+}
+export interface FasonSeferi {
+  id: number; kaynak: 'hareket' | 'aktarim'; isEmriId: number; yon: 'gidis' | 'gidis-duzeltme' | 'donus' | 'aktarim'; giden: number | null; donen: number | null;
+  hurda: number | null; depoda: number; firmadaKalan: number;
+}
+export function fasonSeferleri(hareketler: readonly FasonSeferiGirdisi[], depodaki: ReadonlyMap<number, number>): FasonSeferi[] {
+  const sirali = [...hareketler].sort((a, b) => a.zaman.localeCompare(b.zaman) || a.id - b.id);
+  let kalan = 0;
+  return sirali.map((h) => {
+    const gidis = h.yon === 'gidis';
+    const depoda = gidis && h.kaynak === 'hareket' ? depodaki.get(h.id) ?? 0 : 0;
+    kalan += gidis ? h.adet - depoda : -(h.adet + (h.hurdaAdet ?? 0));
+    return {
+      id: h.id, kaynak: h.kaynak, isEmriId: h.isEmriId, yon: h.kaynak === 'aktarim' ? 'aktarim' : !gidis ? 'donus' : h.tersHareketId === null ? 'gidis' : 'gidis-duzeltme',
+      giden: gidis ? h.adet : null, donen: gidis ? null : h.adet, hurda: gidis ? null : h.hurdaAdet, depoda, firmadaKalan: Math.max(0, kalan),
+    };
+  });
 }
 
 // 4414 (C1): teklif sayıları; firma adı taşımaz. Sorulan: teklif isteği gönderilen ve elle teklifi girilen firmalar (aynı firma bir kez);

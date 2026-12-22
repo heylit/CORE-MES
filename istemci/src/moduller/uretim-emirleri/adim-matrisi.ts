@@ -23,7 +23,7 @@ export const VARSAYILAN_MADDE: HazirlikMaddesi = 'cnc';
 export const maddeOku = (deger: string | null): HazirlikMaddesi => (MADDELER.find((m) => m === deger) ?? VARSAYILAN_MADDE);
 
 export const kalemAnahtari = (emirId: number, isEmriId: number): string => `${String(emirId)}:${String(isEmriId)}`;
-const kalemKur = (emir: MatrisEmri, adim: MatrisAdimi): Kalem => ({ anahtar: kalemAnahtari(emir.emirId, adim.isEmriId), emir, adim });
+export const kalemKur = (emir: MatrisEmri, adim: MatrisAdimi): Kalem => ({ anahtar: kalemAnahtari(emir.emirId, adim.isEmriId), emir, adim });
 
 // Ekranda görünen statü: elle yazılmışsa o, yoksa sistemin dediği.
 export const gorunenStatu = (a: MatrisAdimi): AdimStatusu => a.elle?.statu ?? a.sistemStatusu;

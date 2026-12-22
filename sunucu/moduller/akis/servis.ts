@@ -162,7 +162,7 @@ const adHaritasi = (d: readonly { id: number; ad: string }[]): Map<number, strin
 
 export async function kartAkisiOku(db: Db, id: number): Promise<KartAkisiCevabi> {
   const a = await kartAkisi(db, id);
-  if (a === null) throw bulunamadi('Refakat kartı bulunamadı.');
+  if (a === null) throw bulunamadi('Malzeme kartı bulunamadı.');
   return a;
 }
 

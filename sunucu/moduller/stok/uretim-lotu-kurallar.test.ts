@@ -204,7 +204,7 @@ test('4620 D6 birleşme koşulları (T9, madde 2 a): ilk tutmayan koşul lot no 
   assert.match(m([lot(1)])!, /en az iki/);
   assert.match(m(Array.from({ length: 21 }, (_, i) => lot(i + 1)))!, /en çok 20/);
   assert.match(m([lot(1), lot(1)])!, /iki kez/);
-  assert.equal(m([lot(1), lot(2, { durum: 'iptal' })]), 'UL-2600001-B: refakat kartı iptal edilmiş.');
+  assert.equal(m([lot(1), lot(2, { durum: 'iptal' })]), 'UL-2600001-B: malzeme kartı iptal edilmiş.');
   assert.deepEqual(birlesmeEngeli([lot(1), lot(2, { birlesti: true })])?.cakisma, true);
   assert.equal(m([lot(1), lot(2, { lotNo: 'UL-2600001-K1' })]), `UL-2600001-K1: ${KARANTINA_BEKLER}`);
   assert.equal(m([lot(1), lot(2, { lotNo: 'UL-2600001-H1' })]), `UL-2600001-H1: ${HURDA_LOTU}`);

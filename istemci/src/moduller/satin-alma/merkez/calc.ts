@@ -4,7 +4,7 @@ import type { SiparisDegerlendirmesi } from "#paylasilan/sozlesme/satin-alma-sip
 import { TALEP_STATU_ADLARI } from "#paylasilan/sozlesme/talep-statu-sabitleri.ts";
 import type { Approval, ApprovalLimit, Currency, ExcessLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
-import { memo, S, settings } from "./store.ts";
+import { memo, S, settings, type SiparisFasonOzeti } from "./store.ts";
 import { addDays, clamp, dayDiff, fmtDate, isNum, norm, parseNum, sum, todayStr, tsDate } from "./util.ts";
 import { belirsizMiktarVar, miktarGirdisi } from "../../../ortak/veri/miktar.ts";
 
@@ -734,6 +734,10 @@ export interface SiparisSatiri {
   siparisId: number | null; grup: SiparisGrubuOzeti | null; paraBirimi: string; projeId: number | null; teslimVar: boolean;
   /** 4615: siparişin projesi talebin projesidir (emirli talepte emrin projesi); projesizde null. */
   proje: { kod: string; ad: string } | null;
+  /** 4708: talebin sebebi; sunucudan gelmediyse null (tahmin yazılmaz). */
+  sebep: PurchaseRequest["sebep"] | null;
+  /** 4708: fason adıma bağlı siparişin gidiş ve dönüş toplamı; öteki siparişte null. */
+  fason: SiparisFasonOzeti | null;
   /** 4509: değerlendirme bekliyor mu, kaydı ve pencere önerisi; onaylanmış kararda null. */
   degerlendirme: SiparisDegerlendirmesi | null;
 }
@@ -768,6 +772,7 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
       gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
       siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null, proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null,
+      sebep: r.sebep ?? null, fason: onaylandi ? null : S.siparisFasonlari?.get(`${r.id}:${o.qid}`) ?? null,
       teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0),
       degerlendirme: onaylandi ? null : o.degerlendirme,
     };

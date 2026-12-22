@@ -1861,7 +1861,8 @@ export function teslimBaslatmaEngeli(t: {
 }
 // TS -> refakat kartı (Risk k3, k2 ile aynı): etiketin partisi başlatılan emrin açık kartlarından birinin partisiyse o kart; değilse (sonraki
 // adımlarda parça emrin üretim partisiyle gider) emrin tek açık kartı; birden çoksa kart uydurulmaz, kişi kartı okutur. Hiç yoksa null.
-// Lot kartı yoksa emrin lot bekleyen istisna kartı (parti boş) kullanılır.
+// Lot kartı yoksa emrin lot bekleyen istisna kartı (parti boş) kullanılır. Kartın kendi partisiyle (üretim lotu) gelen etiket o karttır;
+// kaynak mal kabul lotuna bakılmaz (4706).
 // 4404 D6: kartın malzeme akışı emrin teslimleridir; başka kartın lot partisi dışarıda (lot uydurulmaz). Başka lotlu kart varken lotu ayrılamayan
 // teslim (parti boş ya da emrin üretim partisi) iki kartta da görünür; toplanırsa çift sayılır, "ortak" diye işaretlenir (Risk bilgi).
 export function teslimZinciriSecimi(kart: { id: number; partiId: number | null }, emrinKartlari: readonly { id: number; partiId: number | null }[]): {
@@ -1870,7 +1871,8 @@ export function teslimZinciriSecimi(kart: { id: number; partiId: number | null }
   const haricPartiler = [...new Set(emrinKartlari.flatMap((k) => (k.id !== kart.id && k.partiId !== null && k.partiId !== kart.partiId ? [k.partiId] : [])))];
   return { haricPartiler, ortakMi: (partiId) => haricPartiler.length > 0 && (partiId === null || partiId !== kart.partiId) };
 }
-export function teslimdenKart(partiId: number | null, kartlar: readonly { id: number; partiId: number | null }[]): { id: number } | 'birden' | null {
+export function teslimdenKart(partiId: number | null, kartlar: readonly { id: number; partiId: number | null }[], partininKarti: number | null = null): { id: number } | 'birden' | null {
+  if (partininKarti !== null && kartlar.some((k) => k.id === partininKarti)) return { id: partininKarti };
   const lotlu = kartlar.filter((k) => k.partiId !== null);
   const eslesen = partiId === null ? undefined : lotlu.find((k) => k.partiId === partiId);
   if (eslesen) return { id: eslesen.id };
@@ -1891,10 +1893,10 @@ export function refakatIptalEngeli(r: { durum: 'acik' | 'iptal'; verilen: string
 // Sayım kartın emrine yazılır (#126); iptal kartla sayım olmaz. Kart yoksa sayım reddedilir (kimlik başka modülden gelir, FK yok).
 // Kol (alt parti) üst emrin kartıyla sayamaz; kola üst karttan alt parti kartı açılır.
 export function refakatSayimEngeli(r: { durum: 'acik' | 'iptal'; uretimEmriId: number } | null, uretimEmriId: number, ustEmirId: number | null = null): string | null {
-  if (r === null) return 'Refakat kartı bulunamadı.';
+  if (r === null) return 'Malzeme kartı bulunamadı.';
   if (r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId) return 'Bu kart üst partinin; bu alt parti için üst karttan alt parti kartı açın.';
-  if (r.uretimEmriId !== uretimEmriId) return 'Bu refakat kartı başka bir emrin; işin kartını okutun.';
-  return r.durum === 'iptal' ? 'Refakat kartı iptal edilmiş; geçerli kartı okutun.' : null;
+  if (r.uretimEmriId !== uretimEmriId) return 'Bu malzeme kartı başka bir emrin; işin kartını okutun.';
+  return r.durum === 'iptal' ? 'Malzeme kartı iptal edilmiş; geçerli kartı okutun.' : null;
 }
 // Alt parti kartı üst karttan açılır: emir üst kartın emrinden bölünmüş, açık bir kol olmalı; üst kart açık ve birleşmemiş olmalı.
 export function refakatKolEngeli(
@@ -1912,11 +1914,11 @@ export function refakatTeslimEngeli(
   r: { durum: 'acik' | 'iptal'; malzemeId: number; partiId: number | null; uretimEmriId: number },
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): string | null {
-  if (r.durum === 'iptal') return 'Refakat kartı iptal edilmiş; geçerli kartı okutun.';
+  if (r.durum === 'iptal') return 'Malzeme kartı iptal edilmiş; geçerli kartı okutun.';
   if (r.partiId === null) return 'Bu kart lot bekliyor; kartla teslimden önce depo kartı lota bağlar.';
-  if (g.malzemeId !== r.malzemeId) return 'Malzeme refakat kartındakiyle aynı değil.';
-  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== r.partiId) return 'Lot refakat kartındakiyle aynı değil.';
-  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== r.uretimEmriId) return 'Emir refakat kartındakiyle aynı değil.';
+  if (g.malzemeId !== r.malzemeId) return 'Malzeme malzeme kartındakiyle aynı değil.';
+  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== r.partiId) return 'Lot malzeme kartındakiyle aynı değil.';
+  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== r.uretimEmriId) return 'Emir malzeme kartındakiyle aynı değil.';
   return null;
 }
 // 4703: numarasız kartla lotun hangi miktarı okunur. Üretim yerindeki ya da statülü satır emirlere verilmiştir: kart yalnız kendi emrinin
@@ -1955,18 +1957,29 @@ export const SEPETTE_BASKA_KART = (etiket: string): string => `Bu gözdeki lot s
 
 // 3337 (3337-2 a): malzeme kartı (lot etiketi) depoda kalır. Lotlu hammadde emre ya da istasyona refakat kartıyla gider; kart yoksa
 // depo malzemeyi sepete alıp karta dönüştürür. Statülü parça, lotsuz (istisna) ve başka türler bu kuralın dışındadır.
-// 3337-2 a: iş adımı refakat kartı okutularak başlar. Kart bu emrin, emrin girdisi olan alt emrin ya da bölünmüş emrin üstünün açık
-// kartı olmalı. Girdisi olmayan emirde (malzeme ihtiyacı yok) kart aranmaz. Gerekçe yolu üretim emirlerinde yetkiyle denetlenmiştir.
-export const KARTSIZ_BASLATMA = 'Refakat kartı okutulmadan iş başlamaz. Kartı okutun ya da kart numarasını girin; kart yoksa yetkili kişi gerekçeyle başlatır.';
-export const BASLATMA_KARTI_YOK = 'Okutulan refakat kartı bulunamadı.';
-export const BASLATMA_KARTI_KAPALI = 'Okutulan refakat kartı iptal edilmiş; geçerli kartı okutun.';
-export const BASLATMA_KARTI_BASKA = 'Okutulan refakat kartı bu iş emrinin değil.';
+// 4706 (3337-2 a yerine): iş kart okutulmadan başlar; okutulan kart bu emrin, emrin girdisi olan alt emrin ya da bölünmüş emrin üstünün
+// açık kartı olmalı. Okutulmazsa lotu istasyondaki stok söyler (lotlariSec); gerekçe yolu üretim emirlerinde yetkiyle denetlenmiştir.
+export const KARTSIZ_BASLATMA = 'Bu işin malzemesi istasyonda görünmüyor. Malzeme kartını okutun ya da numarasını girin; kart yoksa iş gerekçeyle başlatılır.';
+export const BASLATMA_KARTI_YOK = 'Okutulan malzeme kartı bulunamadı.';
+export const BASLATMA_KARTI_KAPALI = 'Okutulan malzeme kartı iptal edilmiş; geçerli kartı okutun.';
+export const BASLATMA_KARTI_BASKA = 'Okutulan malzeme kartı bu iş emrinin değil.';
+export const hangiLotla = (adlar: readonly string[]): string =>
+  `Hangi lotla? İstasyonda bu işin aynı malzemesinden birden çok lot var (${adlar.join(', ')}); malzeme kartını okutun ya da listeden seçin.`;
+// Malzeme başına tek lot varsa seçilecek bir şey yoktur; aynı malzemeden birden çoksa kişi seçer. Taşınan malzemenin lotu önce gelir:
+// parça onun lotuyla ilerler.
+export interface LotAdayi { id: number; malzemeId: number }
+export interface LotSecimi { tekler: LotAdayi[]; belirsiz: LotAdayi[] }
+export function lotlariSec(adaylar: readonly LotAdayi[], tasinanMalzeme: number | null): LotSecimi {
+  const gruplar = new Map<number, LotAdayi[]>();
+  for (const a of adaylar) gruplar.set(a.malzemeId, [...(gruplar.get(a.malzemeId) ?? []), { id: a.id, malzemeId: a.malzemeId }]);
+  const sirali = [...gruplar.values()].sort((a, b) => Number(b[0]!.malzemeId === tasinanMalzeme) - Number(a[0]!.malzemeId === tasinanMalzeme));
+  return { tekler: sirali.filter((g) => g.length === 1).flat(), belirsiz: sirali.filter((g) => g.length > 1).flat() };
+}
 export function baslatmaKartiEngeli(g: {
-  refakatPartisiId: number | null; gerekce: string | null; girdiVar: boolean;
+  refakatPartisiId: number | null; gerekce: string | null;
   kart: { durum: 'acik' | 'iptal'; uretimEmriId: number } | null; uretimEmriId: number; yakinEmirler: readonly number[];
 }): string | null {
-  if (g.gerekce !== null) return null;
-  if (g.refakatPartisiId === null) return g.girdiVar ? KARTSIZ_BASLATMA : null;
+  if (g.gerekce !== null || g.refakatPartisiId === null) return null;
   if (g.kart === null) return BASLATMA_KARTI_YOK;
   if (g.kart.durum !== 'acik') return BASLATMA_KARTI_KAPALI;
   return g.kart.uretimEmriId === g.uretimEmriId || g.yakinEmirler.includes(g.kart.uretimEmriId) ? null : BASLATMA_KARTI_BASKA;
@@ -2008,7 +2021,7 @@ export function refakatBaglamaEngeli(
   r: { durum: 'acik' | 'iptal'; partiId: number | null; malzemeId: number; birlestigiRefakatPartisiId: number | null; surum: number },
   lot: { uretimEmriId: number | null; malzemeId: number }, surum: number,
 ): string | null {
-  if (r.durum === 'iptal') return 'Refakat kartı iptal edilmiş.';
+  if (r.durum === 'iptal') return 'Malzeme kartı iptal edilmiş.';
   if (r.birlestigiRefakatPartisiId !== null) return 'Kart başka karta birleşti; birleştiği kartı açın.';
   if (r.partiId !== null) return 'Bu kartın lotu var; yalnız lot bekleyen kart bağlanır.';
   if (r.surum !== surum) return 'Kart bu sırada değişti; listeyi yenileyip yeniden deneyin.';

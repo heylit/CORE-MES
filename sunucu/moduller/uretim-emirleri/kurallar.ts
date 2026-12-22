@@ -48,12 +48,12 @@ export const makineYetkinlikIhlali = (
 // Soru 185 a: sayımı yalnız emrin çalışan adımına başlamış ya da katılmış kişi yazar; düzeltme işlemi olan (yönetici, vardiya sorumlusu) da yazar.
 export const SAYIM_DUZELTME_ISLEMI = 'uretim-emirleri.sayim-duzelt' satisfies Islem;
 
-// 3337-2 a: iş adımı refakat kartı okutularak başlar; kartsız başlatmayı yalnız bu işlemi olan kişi gerekçeyle yapar.
+// 3337-2 a, 4706: kartsız başlatma kuralı Durdurur iken gerekçeyle başlatmak bu işlemi ister.
 export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat' satisfies Islem;
 // 4213 karar 3: Üretim Terminali başlatma ve bitirme kurallarının kipini değiştirmek (yönetici ve üretim müdürü).
 export const TERMINAL_KURALI_ISLEMI = 'uretim-emirleri.terminal-kural' satisfies Islem;
 export const KARTSIZ_GEREKCE_AZAMI = 500;
-export const KARTSIZ_YETKI_YOK = 'Refakat kartı okutulmadan iş başlatmak yetkili kişinin işidir. Kartı okutun ya da yetkiliye başlattırın.';
+export const KARTSIZ_YETKI_YOK = 'Malzeme kartı okutulmadan iş başlatmak yetkili kişinin işidir. Kartı okutun ya da yetkiliye başlattırın.';
 export const KARTLA_GEREKCE_BIRDEN = 'Kart okutulduysa gerekçe yazılmaz.';
 export const KARTSIZ_GEREKCE_UZUN = `Gerekçe en çok ${KARTSIZ_GEREKCE_AZAMI} karakter olur.`;
 export function kartsizBaslatmaIhlali(
@@ -785,6 +785,42 @@ export function emirDuzenlemeIhlali(e: { teslimBagli: boolean; teslim: string | 
   return baslangic !== null && teslim !== null && baslangic > teslim ? BASLANGIC_TESLIMDEN_SONRA : null;
 }
 
+// 4710: ekran kilitli alanı nedeniyle birlikte gösterir. Kilidin kendisi yazma uçlarının kurallarından okunur; burada yalnız kısa nedeni seçilir.
+export const KILIT_SMARTES = "SmartES'ten geldi; değişiklik SmartES'te yapılır.";
+export const KILIT_KAPANDI = 'Emir kapandı; bilgileri değişmez.';
+export const KILIT_TESLIM = 'Sipariş terminine bağlı; termin önerisinden değişir.';
+export const KILIT_ONCELIK = 'Üretim başladı; sıra planlamadan yönetilir.';
+export const KILIT_IS_BITTI = 'İş emri bitti; bilgileri değişmez.';
+export const KILIT_IS_IPTAL = 'İş emri iptal edildi; bilgileri değişmez.';
+export const KILIT_IS_BASLADI = 'İş başladı.';
+export const KILIT_FASON_TUR = 'Fason adımın türü değişmez.';
+export const KILIT_FASON_KAYNAK = 'Fason adım: firma "Nerede yapılır" ile değişir.';
+export const KILIT_DIS_KONTROL = 'Dış kontrol adımının makinesi olmaz.';
+interface KilitEmri { durum: EmirDurumu; arsiv: boolean; smartesKaynakli: boolean; teslimBagli: boolean }
+export interface EmirKilitleri { hepsi: string | null; teslim: string | null; oncelik: string | null }
+export interface IsEmriKilitleri { is: string | null; tur: string | null; makine: string | null; adaylar: string | null }
+const emirKilidi = (e: Pick<KilitEmri, 'durum' | 'arsiv' | 'smartesKaynakli'>): string | null =>
+  (e.smartesKaynakli ? KILIT_SMARTES : acikEmirIhlali(e.durum, e.arsiv) !== null ? KILIT_KAPANDI : null);
+export function emirKilitleri(e: KilitEmri): EmirKilitleri {
+  const hepsi = emirKilidi(e);
+  return {
+    hepsi, teslim: hepsi ?? (e.teslimBagli ? KILIT_TESLIM : null),
+    oncelik: hepsi ?? (oncelikDegisimIhlali(e.durum, e.arsiv) !== null ? KILIT_ONCELIK : null),
+  };
+}
+export function isEmriKilitleri(e: Omit<KilitEmri, 'teslimBagli'>, i: Parameters<typeof isEmriDuzenlemeIhlali>[0]): IsEmriKilitleri {
+  const hepsi = emirKilidi(e) ?? (i.durum === 'tamam' ? KILIT_IS_BITTI : i.durum === 'iptal' ? KILIT_IS_IPTAL : null);
+  if (hepsi !== null) return { is: hepsi, tur: hepsi, makine: hepsi, adaylar: hepsi };
+  const kaynakTuru: IsEmriKaynakTuru | null = fasonMu(i) ? 'fason' : null;
+  const is = isEmriDuzenlemeIhlali(i, undefined, []) !== null ? KILIT_IS_BASLADI : null;
+  // Bugünkünden başka bir tür (0) sorulur: adımın türü hiç değişebilir mi?
+  const tur = isEmriDuzenlemeIhlali(i, 0, []) !== null ? (kaynakTuru === 'fason' ? KILIT_FASON_TUR : TUR_DEGISMEZ) : null;
+  const kaynak = kaynakTuru === 'fason' ? KILIT_FASON_KAYNAK : i.kontrolDisi ? KILIT_DIS_KONTROL : null;
+  const makine = kaynakDegisimIhlali({ durum: i.durum, kaynakTuru }) !== null ? KILIT_IS_BASLADI : null;
+  const adaylar = adayListesiIhlali({ durum: i.durum, kaynakTuru, birincil: { makineId: null, kisiId: null }, adaylar: [] });
+  return { is, tur: is ?? tur, makine: is ?? kaynak ?? makine, adaylar: kaynak ?? adaylar };
+}
+
 // UE-URY: açılmış emirde adımın üretim yeri (içeride ya da fason) yalnız adım başlamadan ve fasona parça gitmeden değişir; rota değişmez.
 export type UretimYeri = 'ic' | 'fason';
 // 4298: dış kontrol adımı kaynaksızdır (kısıt); yeri rotada seçilir, emirde değişirse kısıt satırı reddederdi.
@@ -1010,6 +1046,9 @@ export function muayeneSonucu(kontrol: FasonKontrol, sonrakiFason: boolean): Mua
 }
 
 // Plan: TMI'ye dönüş payı yalnız parça TMI'ye dönüyorsa eklenir (madde 6).
+// 4708: firmadaki parça. depoda: gidişi yazılmış, henüz depodan çıkmamış adet. Depo işleri, Üretim emri işleri ve siparişin fason sekmesi bununla yazar.
+export const fasondaAdet = (h: { gonderilen: number; donen: number; hurda: number }, depoda: number): number =>
+  Math.max(0, h.gonderilen - h.donen - h.hurda - depoda);
 export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, payMs: number): number => (fasonYolu(kontrol, sonrakiFason).donusPayi ? payMs : 0);
 
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.
@@ -2826,14 +2865,14 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
 
 // Önceki adım: dal öncülleri varsa onlar, yoksa sıraca önceki adımlar. Bekleyen bağımlılıkta öncül bitmeli, akışlıda başlamış olmalı;
 // bağımsız adım beklemez.
-export function oncekiBekleniyor(
-  adim: { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null },
-  hepsi: readonly { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }[],
-): boolean {
-  if (adim.bagimlilik === 'bagimsiz') return false;
+interface BeklenebilenAdim { id: number; sira: number; durum: 'bekliyor' | 'calisiyor' | 'tamam' | 'iptal' }
+interface BekleyenAdim { sira: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz'; oncul: readonly number[] | null }
+export function beklenenAdimlar(adim: BekleyenAdim, hepsi: readonly BeklenebilenAdim[]): number[] {
+  if (adim.bagimlilik === 'bagimsiz') return [];
   const oncekiler = adim.oncul === null ? hepsi.filter((h) => h.sira < adim.sira) : hepsi.filter((h) => adim.oncul?.includes(h.id));
-  return adim.bagimlilik === 'bekleyen' ? oncekiler.some((o) => o.durum !== 'tamam') : oncekiler.some((o) => o.durum === 'bekliyor');
+  return oncekiler.filter((o) => (adim.bagimlilik === 'bekleyen' ? o.durum !== 'tamam' : o.durum === 'bekliyor')).map((o) => o.id);
 }
+export const oncekiBekleniyor = (adim: BekleyenAdim, hepsi: readonly BeklenebilenAdim[]): boolean => beklenenAdimlar(adim, hepsi).length > 0;
 
 // Açık elle statü: iş emrinin son satırı 'yaz' ve yazıldığı andaki sistem statüsü bugünküyle aynıysa. Sistem statüsü değişince düşer.
 export function acikElleStatu<T extends { olay: 'yaz' | 'kaldir'; sistemStatusu: string | null }>(defter: readonly T[], sistem: AdimStatusu): T | null {

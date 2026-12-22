@@ -71,7 +71,7 @@ export function YetkiliCagir({ emirId, isEmriId, izinle }: { emirId: number; isE
   if (z === null) {
     return (
       <div className="tc-ay1-yetkili-cagir" data-yetkili-cagir="">
-        <p>Malzeme etiketi yok mu? <span className="tc-ay1-soluk">Kartsız başlatma yetkisi olanlara bildirim gider; izin gelince iş burada başlar.</span></p>
+        <p>Malzeme kartı yok mu? <span className="tc-ay1-soluk">Kartsız başlatma yetkisi olanlara bildirim gider; izin gelince iş burada başlar.</span></p>
         <Dugme tur="ikincil" simge="bell" yukleniyor={gonderiyor} onClick={cagir}>Yetkiliyi çağır</Dugme>
         {hata === null ? null : <p role="alert" className="tc-ay1-soluk">{hata}</p>}
       </div>

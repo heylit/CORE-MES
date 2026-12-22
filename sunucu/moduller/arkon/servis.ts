@@ -66,7 +66,7 @@ import {
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
-  BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, onayEskidiMi, onayIcerigi, onayOzetiDamgala, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, onayZorunluMu, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
+  BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
   HAZIRLIK_MADDESI_ILETILERI, hazirlikMaddesiOlayReddi, cihazBaglayabilir,
   KAYIT_YAZARLARI, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_MESGUL, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, kendiSayimYenidenReddi,
@@ -972,7 +972,7 @@ export async function belgeYaz(
   const isEmriId = depo === 'pkgs' ? paketIsEmri(kimlik) : null;
   const tmiKaynagi = isEmriId === null ? null : await isEmriTaslagi(db, kimlik);
   // 4214: liste kopyası hazır verisiz gelir; kayıtlı (ilk yazımda şablondan gelen) hazır veri, denetimlerden önce yerine konur.
-  if (depo === 'pkgs') g = { ...g, govde: hazirVeriyiKoru(gelenIsaretiAt(g.govde), guncel?.govde ?? tmiKaynagi) };
+  if (depo === 'pkgs') g = { ...g, govde: eskiOnayiKoru(hazirVeriyiKoru(gelenIsaretiAt(g.govde), guncel?.govde ?? tmiKaynagi), guncel?.govde) };
   if (isEmriId !== null && tmiKaynagi === null && guncel === null) throw dogrulama(ILETILER.isEmriYok, 'id');
   g = isEmriId === null ? g : { ...g, govde: tmiAlanlariniYaz(g.govde, tmiKaynagi ?? plansizKaynak(guncel?.govde)) };
   await kapsaminda(db, kullanici, depo, kimlik, g.govde);
@@ -994,9 +994,7 @@ export async function belgeYaz(
   const gonderme = etkiler === null ? null : gondermeDenetimi(depo, g.govde, guncel?.govde, (m) => etkiler[m]);
   if (gonderme !== null && gonderme.durdur.length > 0) throw dogrulama(gondermeDurdurIletisi(gondermeAdlari(gonderme.durdur)), 'gonderme');
   if (depo === 'pkgs' && (await tmiMakinesiDegisti(db, kimlik, g.govde, guncel?.govde))) throw dogrulama(ILETILER.tmiIstasyonu, 'machine');
-  const politika = depo === 'pkgs' ? (await sorgular.belge(db, 'kv', 'policy'))?.govde : undefined;
-  const onayZorunlu = depo === 'pkgs' && onayZorunluMu(politika);
-  const alanReddi = alanYetkisiReddi(depo, g.govde, guncel?.govde, rol, onayZorunlu, islemVarMi(kullanici, 'terminal.uret'));
+  const alanReddi = alanYetkisiReddi(depo, g.govde, guncel?.govde, rol, islemVarMi(kullanici, 'terminal.uret'));
   if (alanReddi !== null) throw yetkiYok(ILETILER[alanReddi]);
   const eksikReddi = eksikleReddi(depo, g.govde, guncel?.govde, rol, gonderme === null ? null : gondermeAdlari(gonderme.sor));
   if (eksikReddi === 'eksikleGerekce' || eksikReddi === 'eksikleKapali') throw dogrulama(ILETILER[eksikReddi], 'history');
@@ -1010,15 +1008,13 @@ export async function belgeYaz(
   const olcumAleti = olcumAletleri(depo, g.govde, guncel?.govde);
   if (olcumAleti?.eksik === true) throw dogrulama(ILETILER.aletZorunlu, 'gid');
   for (const id of olcumAleti?.aletler ?? []) if (!(await olcumAletiGecerliMi(db, id))) throw dogrulama(ILETILER.aletGecersiz, 'gid');
-  const icerikOzeti = depo === 'pkgs' ? createHash('sha256').update(onayIcerigi(g.govde)).digest('hex') : '';
-  if (onayEskidiMi(depo, g.govde, guncel?.govde, rol, onayZorunlu, icerikOzeti)) throw yetkiYok(ILETILER.onayEskidi);
   if (depo === 'requests' && ikinciKontrolEksik(g.govde, guncel?.govde, await istekPaketi(db, g.govde))) throw dogrulama(ILETILER.ikinciKontrol, 'c2');
   const stok = depo === 'logi' ? stokIstegiKarari(g.govde, guncel?.govde) : null;
   const numune = depo === 'requests' ? numuneTeslimGirdisi(kimlik, g.govde, guncel?.govde) : null;
   if (stok !== null && 'ret' in stok) throw stok.ret === 'stokIstegi' ? yetkiYok(ILETILER.stokIstegi) : dogrulama(ILETILER[stok.ret], stok.alan);
   const yeniKarar = depo === 'pkgs' && yenidenKarariDegisti(g.govde, guncel?.govde);
   const surum = yeniSurum(mevcut, Date.now());
-  let govde = await arizayiAcanaBagla(db, depo, guncel?.govde, kisiAlanlariniDoldur(depo, kimlik, guncel?.govde, onayOzetiDamgala(depo, yenidenKarariDamgala(depo, planYokDamgala(depo, gondermeIziniKoru(depo, gondermeUyarisiDamgala(depo, stokBaginiAt(depo, g.govde), guncel?.govde, gondermeAdlari(gonderme?.gec ?? []), Date.now(), kullanici.ad), guncel?.govde), guncel?.govde, Date.now()), guncel?.govde, Date.now(), yeniKarar ? await sorgular.paketIstekleri(db, kimlik) : [], yeniKarar ? await sorgular.parcaSaglami(db, kimlik, null) : 0), guncel?.govde, icerikOzeti), kullanici.ad));
+  let govde = await arizayiAcanaBagla(db, depo, guncel?.govde, kisiAlanlariniDoldur(depo, kimlik, guncel?.govde, yenidenKarariDamgala(depo, planYokDamgala(depo, gondermeIziniKoru(depo, gondermeUyarisiDamgala(depo, stokBaginiAt(depo, g.govde), guncel?.govde, gondermeAdlari(gonderme?.gec ?? []), Date.now(), kullanici.ad), guncel?.govde), guncel?.govde, Date.now()), guncel?.govde, Date.now(), yeniKarar ? await sorgular.paketIstekleri(db, kimlik) : [], yeniKarar ? await sorgular.parcaSaglami(db, kimlik, null) : 0), kullanici.ad));
   if (stok !== null) govde = { ...(govde as object), stokIstek: await stoktaIstekAc(db, kullanici, kimlik, stok.girdi) };
   if (depo === 'requests') govde = numuneTesliminiKoru(govde, guncel?.govde);
   if (depo === 'requests') {
@@ -2527,12 +2523,13 @@ export async function makineDevralOnayla(db: Db, kullanici: Kullanici, g: Makine
   if (kayitRoluReddi('events', {}, await rolGerekli(db, kullanici)) !== null) throw yetkiYok(ILETILER.kayitRolYetmez);
   // 3337-2 a: devralma işi başlatırsa kart, devralmayı doğuran başlatma kaydındakidir; gövdede verilen önce gelir.
   const kayit = g.cid === undefined ? null : await sorgular.reddedilenBaslatmaGovdesi(db, g.cid, kullanici.id, g.emirId);
-  const kayittaki = kayit === null ? { refakatPartisiId: null, gerekce: null } : baslatmaKaydiKarti(kayit);
+  const kayittaki: ReturnType<typeof baslatmaKaydiKarti> = kayit === null ? { refakatPartisiId: null, gerekce: null } : baslatmaKaydiKarti(kayit);
   const izinId = g.kartsizIzinId ?? kayittaki.izinId;
   // 4213-2: devralma da "Sorarak geç" engeline takılabilir; gerekçe gövdede ya da devralmayı doğuran kayıtta gelir.
   const kuralGecisi = g.kuralGecisi ?? (kayit === null ? null : kayittakiKuralGecisi(kayit)) ?? undefined;
   await operatorTerminaliyle(db, () => makineDevral(db, kullanici, g.emirId, g.kullanimId, undefined, undefined, {
     refakatPartisiId: g.refakatPartisiId ?? kayittaki.refakatPartisiId, gerekce: g.kartsizGerekce ?? kayittaki.gerekce, ...(izinId === undefined ? {} : { izinId }),
+    ...(g.refakatPartisiId === undefined && kayittaki.sistemden === true ? { sistemden: true } : {}),
   }, kuralGecisi));
   if (g.cid !== undefined) await sorgular.yansimaDevralindi(db, g.cid, kullanici.id, g.emirId);
   await devralmaHaliniYay(db, g.emirId, g.durdurulanEmirId);

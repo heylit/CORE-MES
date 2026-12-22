@@ -331,7 +331,7 @@ describe('A1 Üretim Terminali', () => {
       sunucuKur({ ...YONETICI, istasyon: 'IST-1' }, sunucu());
       arkonAc('/uretim-terminali');
       if (dar) await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 }); else await ekran();
-      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok. 4294: telefonda kart okutma Daha penceresinde ("Refakat kartı okut"), üst çubukta yok.
+      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok. 4294: telefonda kart okutma Daha penceresinde ("Malzeme kartı okut"), üst çubukta yok.
       expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
       for (const ad of ['Tema değiştir', 'Menü', 'Vardiya özeti ve devir']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Kartı okut' })).toBeNull();
@@ -540,7 +540,7 @@ describe('A1 Kaliteye numune penceresi (A4 NumunePenceresi; 3718 a okutma)', () 
     const gonder = vi.fn(), kapat = vi.fn(), okut = vi.fn();
     render(<NumunePenceresi istasyon="IST-1" numune={{ hazir: true, bekliyor: false, gonder, okut }} kapat={kapat} />);
     const pencere = await screen.findByRole('dialog', { name: 'Kaliteye numune · IST-1' }, { timeout: 10000 });
-    expect(within(pencere).getByRole('status').textContent).toContain('Okuyucu hazır · refakat kartı bekleniyor');
+    expect(within(pencere).getByRole('status').textContent).toContain('Okuyucu hazır · malzeme kartı bekleniyor');
     expect(within(pencere).queryByText(/etiketle/)).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: /Kamerayla okut/ }));
     expect(okut).toHaveBeenCalledTimes(1);
@@ -696,10 +696,10 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1');
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     // 3337-2 a: kartsız CORE işinde önce kart sorulur; okutulan kart başlatma kaydıyla gider.
-    const kartPenceresi = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
+    const kartPenceresi = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
     expect(within(kartPenceresi).queryByRole('button', { name: /Kartsız başlat/ })).toBeNull();
-    fireEvent.change(within(kartPenceresi).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(kartPenceresi).getByRole('button', { name: /Etiketle başlat/ }));
+    fireEvent.change(within(kartPenceresi).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(kartPenceresi).getByRole('button', { name: /Kartla başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 5 });
     fireEvent.click(screen.getByRole('button', { name: /^Hatalı$/ }));
@@ -882,7 +882,7 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
     fireEvent.click(within(p).getByRole('button', { name: /Okudum, anladım/ }));
     await waitFor(() => { expect(okundu).toEqual([{ isEmriId: 970 }]); }, { timeout: 10000 });
-    expect(await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
   }, 40000);
 
@@ -893,9 +893,9 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
     const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
-    expect(await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Malzeme etiketini okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Malzeme kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
     await acilirAc(/^Talimatlar/);
     fireEvent.click(await screen.findByRole('button', { name: 'Tam sayfa' }));
     const p = await screen.findByRole('dialog', { name: 'Talimat · UE-DENEME-97' });
@@ -907,9 +907,9 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
 describe('A1 Üretim Terminali talimatları (3338-4 a)', () => {
   // 3337-2 a: CORE işi refakat kartıyla başlar; talimat sorusundan sonra kart sorulur.
   const kartlaBaslat = () => {
-    const k = screen.getByRole('dialog', { name: 'Malzeme etiketini okut' });
-    fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
+    const k = screen.getByRole('dialog', { name: 'Malzeme kartını okut' });
+    fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   };
   const adim = (id: number, ad: string, asama: string, zorunlu: boolean, tamam = false) => ({
     id, sira: id, ad, aciklama: null, asama, zorunlu, kontrol: null, tamam, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null,
@@ -1271,7 +1271,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
-    expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
   }, 40000);
 
   it('3337-2 a: kartla açılmış iş Başlat\'ta kart sormaz, kartıyla başlar; malzemesi burada olmayan işte pencere yalnız bu işin kayıtlarını yazar', async () => {
@@ -1282,17 +1282,17 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const pencere = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
-    expect(within(pencere).getByText((_, el) => el?.tagName === 'P' && /Bu işin refakat kayıtları: UE-DENEME-8-P4\./.test(el.textContent ?? ''))).toBeTruthy();
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
+    expect(within(pencere).getByText((_, el) => el?.tagName === 'P' && /Bu işin malzeme kartları: UE-DENEME-8-P4\./.test(el.textContent ?? ''))).toBeTruthy();
     expect(within(pencere).queryByText(/UE-DENEME-98-P6/)).toBeNull();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
-    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull(); });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull(); });
     okut('RP:4');
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
-    expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
   }, 40000);
 
   it('4675: Başlat penceresinde kamera açıkken okutma arkadaki pencereye gitmez; kamera kapanınca aynı okutma işi başlatır', async () => {
@@ -1303,7 +1303,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
-    const pencere = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' });
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayla okut' }));
     const kamera = (await screen.findByRole('textbox', { name: 'Kod' })).closest('[role="dialog"]') as HTMLElement;
     expect(kamera).not.toBe(pencere);
@@ -1343,14 +1343,14 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 300));
     okut('LOT:LT-1');
-    expect(await screen.findByText(/Malzeme etiketi ya da refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Malzeme kartı ya da etiketi değil/, {}, { timeout: 10000 })).toBeTruthy();
     okut('RP:99');
     expect(await screen.findByText(/Bu kart bu istasyondaki işlerin kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
   // 3155 (3157 a): el okuyucusu olmayan istasyonda aynı okutma "İş kartı okut" düğmesinden, kamera penceresiyle yapılır (3298 adı).
-  // 3883 madde 8: kamerayla okutma telefondadır (genişte kart el okuyucuyla okunur); 4294: Daha penceresinde "Refakat kartı okut".
+  // 3883 madde 8: kamerayla okutma telefondadır (genişte kart el okuyucuyla okunur); 4294: Daha penceresinde "Malzeme kartı okut".
   const telefonda = () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
@@ -1358,8 +1358,8 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
   const pencereyeOkut = async (kod: string) => {
     fireEvent.click(await screen.findByRole('button', { name: 'Daha' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Diğer görünümler' })).getByRole('button', { name: 'Refakat kartı okut' }));
-    const kutu = within(await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' })).getByRole('textbox', { name: 'Kod' });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Diğer görünümler' })).getByRole('button', { name: 'Malzeme kartı okut' }));
+    const kutu = within(await screen.findByRole('dialog', { name: 'Malzeme kartını okut' })).getByRole('textbox', { name: 'Kod' });
     fireEvent.change(kutu, { target: { value: kod } });
     fireEvent.submit(kutu.closest('form')!);
   };
@@ -1372,7 +1372,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     await pencereyeOkut('RP:4');
     expect(await screen.findByText(/İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
     await new Promise((r) => setTimeout(r, 700));
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
   }, 40000);
@@ -1385,12 +1385,12 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
     // Personel kartı biçimindeki kod el okuyucuda yok sayılır (kişi değiştirme yoluna bırakılır); pencerede söylenir.
     await pencereyeOkut('1234567890');
-    expect(await screen.findByText(/Malzeme etiketi ya da refakat kartı değil/, {}, { timeout: 10000 })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+    expect(await screen.findByText(/Malzeme kartı ya da etiketi değil/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Malzeme kartını okut' })).toBeNull();
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
-  // Düğme iki yerde çizilir (geniş şeritte "İş kartı okut", telefonda Daha penceresinde "Refakat kartı okut"); ikisi de önizlemede yok.
+  // Düğme iki yerde çizilir (geniş şeritte "İş kartı okut", telefonda Daha penceresinde "Malzeme kartı okut"); ikisi de önizlemede yok.
   it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde kart okutma düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
     if (en !== null) {
       Object.defineProperty(window, 'innerWidth', { value: en, configurable: true });
@@ -1412,7 +1412,7 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
         fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Daha' }));
         const daha = await screen.findByRole('dialog', { name: 'Diğer görünümler' });
         expect(within(daha).getAllByRole('button').length).toBeGreaterThan(1);
-        expect(within(daha).queryByRole('button', { name: 'Refakat kartı okut' })).toBeNull();
+        expect(within(daha).queryByRole('button', { name: 'Malzeme kartı okut' })).toBeNull();
       }
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
@@ -1594,7 +1594,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: etiket('teslim-al'), yetkisiz: true });
     await hazir(istekler);
     okut('TS:70');
-    expect(await screen.findByText(/Teslim almaya yetkiniz yok; işi açmak için refakat kartını okutun/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Teslim almaya yetkiniz yok; işi açmak için malzeme kartını okutun/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.some((i) => i.yol.endsWith('/teslim-al') || i.yol.endsWith('/kod-coz'))).toBe(false);
   }, 40000);
 
@@ -1735,14 +1735,14 @@ describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
     await waitFor(() => { expect(listedekiler()).toContain('İlk parça · Zamanı geldi · 2 ölçü'); }, { timeout: 10000 });
     expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('Kaliteye gönder');
   }, 40000);
-  it('numune penceresinde teslim etiketi numuneyi göndermez, bu işin refakat kartını ister (4703, yasak)', async () => {
+  it('numune penceresinde teslim etiketi numuneyi göndermez, bu işin malzeme kartını ister (4703, yasak)', async () => {
     kur('pk-deneme-4703-numune', {});
     await ekran();
     const simdi = await waitFor(() => { const x = document.querySelector<HTMLElement>('.tc-ay1-simdi'); expect(x?.textContent).toContain('Kaliteye gönder'); return x!; }, { timeout: 10000 });
     fireEvent.click(within(simdi).getByRole('button', { name: /Kaliteye gönder/ }));
     await screen.findByRole('dialog', { name: /^Kaliteye numune/ }, { timeout: 10000 });
     for (const c of [...'TS:70', 'Enter']) fireEvent.keyDown(document.body, { key: c });
-    expect(await screen.findByText('Teslim etiketiyle numune gönderilmez; bu işin refakat kartını okutun', {}, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('Teslim etiketiyle numune gönderilmez; bu işin malzeme kartını okutun', {}, { timeout: 10000 })).toBeTruthy();
     expect(screen.getByRole('dialog', { name: /^Kaliteye numune/ })).toBeTruthy();
   }, 40000);
   it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
@@ -1993,9 +1993,9 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     return istekler;
   };
   const kartlaBaslat = () => {
-    const k = screen.getByRole('dialog', { name: 'Malzeme etiketini okut' });
-    fireEvent.change(within(k).getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:5' } });
-    fireEvent.click(within(k).getByRole('button', { name: /Etiketle başlat/ }));
+    const k = screen.getByRole('dialog', { name: 'Malzeme kartını okut' });
+    fireEvent.change(within(k).getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
   };
   const baslat = async () => {
     await ekran();

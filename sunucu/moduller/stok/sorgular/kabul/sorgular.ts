@@ -118,3 +118,11 @@ export const siparisBagiBekleyenler = (db: Db, satirId: number | null): Promise<
 export const siparisBagiYaz = async (db: Db, satirId: number, siparisSatirId: number): Promise<boolean> =>
   (await db.tek<{ id: number }>(
     `UPDATE stok_mal_kabul_satiri s SET siparis_satir_id = $2 WHERE s.id = $1 AND ${BAG_BEKLIYOR} RETURNING s.id`, [satirId, siparisSatirId])) !== null;
+
+// 4708: fason işine bağlı mal kabul satırları, yazan işlemle (dönüş kaydı aynı işlemde yazılır).
+export function fasonIsiKabulleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; no: string; islem: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT s.fason_is_emri_id AS "isEmriId", b.no, s.xmin::text AS islem
+       FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul b ON b.id = s.mal_kabul_id
+      WHERE s.fason_is_emri_id = ANY($1::int[]) ORDER BY 1, 2`, [[...isEmriIdleri]]);
+}

@@ -234,13 +234,37 @@ export const kartSatirlari = (db: Db, kartId: number): Promise<KartSatiriHam[]> 
 
 // 3337-2 a: iş adımının kartla ya da gerekçeyle ilk başlatması; yalnız eklenir.
 export const refakatBaslatmaYaz = (db: Db, g: {
-  uretimEmriId: number; isEmriId: number; refakatPartisiId: number | null; gerekce: string | null; kisiId: number; istasyonId: number; an: string | null;
+  uretimEmriId: number; isEmriId: number; refakatPartisiId: number | null; gerekce: string | null; kaynak: 'okutuldu' | 'sistem' | null; kisiId: number; istasyonId: number; an: string | null;
 }): Promise<unknown> =>
   db.sorgu(
-    `INSERT INTO stok_refakat_baslatma (uretim_emri_id, is_emri_id, refakat_partisi_id, gerekce, kisi_id, istasyon_id, zaman)
-     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()))`,
-    [g.uretimEmriId, g.isEmriId, g.refakatPartisiId, g.gerekce, g.kisiId, g.istasyonId, g.an],
+    `INSERT INTO stok_refakat_baslatma (uretim_emri_id, is_emri_id, refakat_partisi_id, gerekce, kisi_id, istasyon_id, zaman, kaynak)
+     VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), $8)`,
+    [g.uretimEmriId, g.isEmriId, g.refakatPartisiId, g.gerekce, g.kisiId, g.istasyonId, g.an, g.kaynak],
   );
+// 4706: iş emrinin başlatıldığı kartların partileri (kartın mal kabul lotu ve kendi partileri).
+export const baslatmaPartileri = async (db: Db, isEmriId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `WITH kart AS (SELECT DISTINCT refakat_partisi_id AS id FROM stok_refakat_baslatma WHERE is_emri_id = $1 AND refakat_partisi_id IS NOT NULL)
+     SELECT r.parti_id::int AS id FROM stok_refakat_partisi r JOIN kart ON kart.id = r.id WHERE r.parti_id IS NOT NULL
+     UNION SELECT p.id::int FROM stok_parti p JOIN kart ON kart.id = p.refakat_partisi_id`, [isEmriId])).map((x) => x.id);
+// Kartın kendi partisi (üretim lotunun malzemesi ya da kartla sayılmış parça) bu konumda duran kartlar.
+export const konumdakiPartiliKartlar = async (db: Db, kartIdler: readonly number[], konumId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT p.refakat_partisi_id AS id FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.konum_id = $2 AND b.miktar > 0
+      WHERE p.refakat_partisi_id = ANY($1::int[])`, [kartIdler, konumId])).map((x) => x.id);
+// Lot bekleyen (istisna) kart: malzemesi lotsuzdur, kimin olduğunu bakiye söylemez; emre bu konumda teslim alınmış lotsuz kayıt aranır.
+export const konumaLotsuzGelenKartlar = async (db: Db, kartIdler: readonly number[], konumId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `SELECT r.id FROM stok_refakat_partisi r
+      WHERE r.id = ANY($1::int[]) AND r.lot_no IS NULL AND r.parti_id IS NULL
+        AND EXISTS (SELECT 1 FROM stok_teslim t WHERE t.uretim_emri_id = r.uretim_emri_id AND t.malzeme_id = r.malzeme_id AND t.parti_id IS NULL
+                       AND t.hedef_konum_id = $2 AND t.durum = 'teslim')
+        AND EXISTS (SELECT 1 FROM stok_bakiye b WHERE b.malzeme_id = r.malzeme_id AND b.parti_id IS NULL AND b.konum_id = $2 AND b.miktar > 0)`,
+    [kartIdler, konumId])).map((x) => x.id);
+export const emrinKartsizPartisiKonumda = async (db: Db, emirler: readonly number[], konumId: number): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_parti p JOIN stok_bakiye b ON b.parti_id = p.id AND b.konum_id = $2 AND b.miktar > 0
+                     WHERE p.uretim_emri_id = ANY($1::int[]) AND p.refakat_partisi_id IS NULL) AS var`, [emirler, konumId]))?.var ?? false;
 // 4494 D2: emrin bu malzemede kullandığı mal kabul lotları (üretim çıktısı ve kart partisi değil): emre yazılmış, geri alınmamış hareketlerin
 // ve emrin iptal edilmemiş teslimlerinin partileri. Kart lotu yalnız bu küme tek elemanlıysa çıkarılır.
 export const emrinMalKabulLotlari = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<number[]> =>

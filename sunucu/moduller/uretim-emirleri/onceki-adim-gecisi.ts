@@ -29,10 +29,10 @@ export async function oncekiAdimGec(db: Db, kural: OncekiAdimKurali, metin: stri
   return { gecti: true, uyari: kip === 'uyar' ? metin : null };
 }
 
-// Stok, kartsız başlatmayı reddetmeden önce sorar. Yalnız öncülü olan adımda geçer: ilk adımın hammaddesi kartsız başlatma kuralında kalır.
-export async function teslimsizBaslatmaGec(db: Db, iz: OncekiAdimIzi): Promise<{ gecti: boolean; uyari: string | null }> {
+// Stok, parçası istasyonda görünmeyen başlatmada sorar. null: adımın öncülü yok; ilk adımın hammaddesi kartsız başlatma kuralında kalır.
+export async function teslimsizBaslatmaGec(db: Db, iz: OncekiAdimIzi): Promise<{ gecti: boolean; uyari: string | null } | null> {
   const hepsi = await isEmirleriGetir(db, [iz.uretimEmriId]);
   const adim = hepsi.find((i) => i.id === iz.isEmriId);
-  if (adim === undefined || adimOnculleri(hepsi, adim).length === 0) return { gecti: false, uyari: null };
+  if (adim === undefined || adimOnculleri(hepsi, adim).length === 0) return null;
   return oncekiAdimGec(db, 'onceki-teslim', TESLIMSIZ_BASLATMA_UYARISI, iz);
 }

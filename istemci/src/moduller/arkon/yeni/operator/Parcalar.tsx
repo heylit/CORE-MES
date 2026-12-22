@@ -250,7 +250,7 @@ export function EtkinKart({ is, kartlar }: { is: Is; kartlar: readonly RefakatKa
   const dolu = !!k && kartDoldu(k);
   return (
     <div className="tc-ay1-etkin-kart" data-durum={dolu ? 'durdu' : undefined} role="status">
-      <Simge ad="tag" /><span className="tc-ay1-ust-yazi">Refakat kartı</span><b>{k ? k.etiket : `#${is.kart}`}</b>
+      <Simge ad="tag" /><span className="tc-ay1-ust-yazi">Malzeme kartı</span><b>{k ? k.etiket : `#${is.kart}`}</b>
       {k && k.lotNo === null ? <small>Lot bekliyor</small> : null}
       {sinir ? <span className="tc-ay1-sinir">{sinir}</span> : null}
       {dagilim ? <small>{dagilim}</small> : null}
@@ -327,7 +327,7 @@ export function IsKuyrugu({ isler, aktif, sec, siradaki, onde, kartlar, kartla, 
     return (
       <div key={siraAnahtari(o)} className="tc-ay1-is-sarmal">
         {dugme}
-        <div className="tc-ay1-kartlar" role="list" aria-label={`${o.no} refakat kartları`}>
+        <div className="tc-ay1-kartlar" role="list" aria-label={`${o.no} malzeme kartları`}>
           {liste.map((k) => {
             const acikMi = i === aktif && o.kart === k.id;
             const s = sinirMetni(k);

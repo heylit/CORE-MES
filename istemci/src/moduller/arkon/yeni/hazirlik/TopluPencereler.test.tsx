@@ -88,7 +88,7 @@ describe('4691 onayın toplu işaretlenmesi', () => {
   const ikiNedenli = (n: number) => Array.from({ length: n }, (_, i) => paket(`tmi-ie-H${String(i)}`, 'ORN-UE-H', (i + 1) * 10, 80 + i, { plan: [], ...planDisi(80 + i, (i + 1) * 10) }));
   const ac = (paketler: Pkg[]) => {
     const gonder = vi.fn();
-    render(<TopluGonderPenceresi paketler={paketler} tesis={TESIS as unknown as Plant} kurallar={{ approval: false }} ilerleme={null} kapat={() => undefined} gonder={gonder} durdur={() => undefined} />);
+    render(<TopluGonderPenceresi paketler={paketler} tesis={TESIS as unknown as Plant} ilerleme={null} kapat={() => undefined} gonder={gonder} durdur={() => undefined} />);
     const p = screen.getByRole('dialog');
     return { p, gonder, kutu: (ad: string | RegExp) => within(p).getByRole<HTMLInputElement>('checkbox', { name: ad }) };
   };
@@ -226,11 +226,11 @@ describe('3362-2 benzer paketten al', () => {
 
   const kaynak = paket('tmi-ie-B1', 'ORN-UE-B0', 20, 31, {
     status: 'published', dirty: false, publishedAt: 5, steps: [{ id: 'k1', t: 'Sık', d: '', r: true }, { id: 'k2', t: 'Ölç', d: '', r: false }] as unknown as Pkg['steps'],
-    approval: { ok: true, by: 'ORN Kalite', at: 6 }, files: [{ name: 'r.pdf', kind: 'pdf' }] as Pkg['files'],
+    files: [{ name: 'r.pdf', kind: 'pdf' }] as Pkg['files'],
   });
   const hedef = paket('tmi-ie-B2', 'ORN-UE-B1', 20, 32, { rev: 'C', steps: [], plan: [], primary: null, updatedAt: 9 });
 
-  it('boş taslakta şerit çıkar; revizyon farkında resim ve plan kilitli; alınan alanlar yazılır, onay taşınmaz', async () => {
+  it('boş taslakta şerit çıkar; revizyon farkında resim ve plan kilitli; alınan alanlar yazılır', async () => {
     const istekler = kur(YONETICI, [kaynak, hedef]);
     // En son güncellenen paket (hedef) açılışta seçilidir.
     const serit = await screen.findByRole('note', undefined, { timeout: 10000 });
@@ -242,7 +242,6 @@ describe('3362-2 benzer paketten al', () => {
     fireEvent.click(within(p).getByRole('button', { name: /alanı al$/ }));
     await waitFor(() => { expect(yazim(istekler, hedef.id).some((x) => x.steps.length === 2)).toBe(true); }, { timeout: 10000 });
     const son = yazim(istekler, hedef.id).at(-1)!;
-    expect(son.approval ?? null).toBeNull();
     expect(son.files).toEqual([]);
     expect(son.status).toBe('draft');
   }, 40000);

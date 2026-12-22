@@ -31,12 +31,12 @@ export const STOK_AYARLARI = {
   // 4620: üretim lotunun kök numarası; sayaç yıla göre (V3). Bölme, birleşme ve H/W eki kökten alınır (-A, -H).
   'stok.uretim-lotu-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'UL-{YY}{SAYAC:5}', alanlar: [], baslik: 'Üretim lotu numarası',
-    aciklama: `${ACIKLAMA} Hazırlıkta doğan üretim lotunun kök numarasıdır; bölünen ve birleşen lot köke harf, kalite ayrımı K/H/W eki alır.`,
+    aciklama: `${ACIKLAMA} Hazırlıkta ya da verişte doğan üretim lotunun kök numarasıdır; bölünen ve birleşen lot köke harf, kalite ayrımı K/H/W eki alır.`,
   },
-  // 4620 madde 5 a: yeni (lotlu) akış ayarla açılır, varsayılan kapalı. Akış emir başına ilk hazırlıkta döner; yarım emirler eski akışla biter.
+  // 4620 madde 5 a: yeni (lotlu) akış ayarla açılır, varsayılan kapalı. Akış emir başına ilk verişte döner; yarım emirler eski akışla biter.
   'stok.uretim-lotu-akisi': {
     modul: 'stok', tur: 'boolean', varsayilan: false, baslik: 'Üretim lotu akışı',
-    aciklama: 'Açık: depo hazırlığında emre üretim lotu doğar, refakat kartı lot boyunca aynı kalır, teslim kart okutularak yapılır. Kapalı: bugünkü akış. Değişiklik yalnız henüz hazırlığı yapılmamış emirleri etkiler.',
+    aciklama: 'Açık: emre hammadde ya da yarı mamul hangi yoldan verilirse verilsin (hazırlık, teslim, sepet) üretim lotu doğar ve malzeme kartı lot boyunca aynı kalır. Kapalı: bugünkü akış. Değişiklik yalnız henüz malzeme verilmemiş emirleri etkiler.',
   },
   // 4348 A1: emre verilen lotun malzemesi emrin reçetesinde (onaylı ikame dahil) yoksa. Varsayılan Uyarır (engel varsayılanı 08.12).
   'stok.recete-disi-lot': {

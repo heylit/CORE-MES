@@ -1,0 +1,13 @@
+.tc-ed { display: grid; gap: var(--b-4); }
+.tc-ed-not { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; padding: var(--b-3); border: thin solid var(--edge2); border-radius: var(--yari-1); background: var(--panel2); font-size: var(--yazi-s); }
+.tc-ed-not > svg { flex: none; }
+.tc-ed-hata { margin: 0; color: var(--stop); }
+.tc-ed-kucuk { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ed-kilitli { display: flex; align-items: center; gap: var(--b-2); min-width: 0; min-height: var(--alan-boy); padding-inline: var(--b-3); border: thin dashed var(--edge2); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-ed-kilitli > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.tc-ed-kilitli > svg { flex: none; color: var(--muted); }
+.tc-ed-kilitli .tc-dugme { flex: none; margin-inline-end: calc(-1 * var(--b-2)); min-height: var(--dokunma-yogun); padding-block: 0; }
+.tc-ed-adaylar { border-radius: var(--yari-2); }
+/* legend kayan öğe olmazsa çerçevenin üstüne biner ve uzun metin dar ekranda taşar. */
+.tc-ed-adaylar legend { float: inline-start; inline-size: 100%; padding: 0; }
+.tc-ed-adaylar legend + * { clear: both; }

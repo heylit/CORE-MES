@@ -115,7 +115,7 @@ export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly Lot
   }
   return [...parcalar.values()];
 }
-export const LOT_AKISI_ESKI_YOL = 'Bu emir üretim lotu akışında; malzeme Hazırlık ile verilir.';
+export const LOT_AKISI_ESKI_YOL = 'Bu emirde malzeme kartı verişte kendiliğinden açılır; malzemeyi Teslim et ile verin.';
 export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
 export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
 
@@ -127,14 +127,14 @@ export function uretimLotuTeslimEngeli(
   g: { malzemeId: number; partiId: number | null | undefined; uretimEmriId: number | null | undefined },
 ): { ileti: string; cakisma: boolean } | null {
   const red = (ileti: string) => ({ ileti, cakisma: false });
-  if (l.durum === 'iptal') return red('Refakat kartı iptal edilmiş; geçerli kartı okutun.');
+  if (l.durum === 'iptal') return red('Malzeme kartı iptal edilmiş; geçerli kartı okutun.');
   if (l.birlestigiRefakatPartisiId != null) return red(BIRLESMIS_LOT);
   const kalite = kaliteLotuEngeli(l.uretimLotNo ?? null, l.kaliteKarari);
   if (kalite !== null) return red(kalite.ileti);
-  if (g.malzemeId !== l.malzemeId) return red('Malzeme refakat kartındakiyle aynı değil.');
-  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== l.uretimEmriId) return red('Emir refakat kartındakiyle aynı değil.');
+  if (g.malzemeId !== l.malzemeId) return red('Malzeme malzeme kartındakiyle aynı değil.');
+  if (g.uretimEmriId !== undefined && g.uretimEmriId !== null && g.uretimEmriId !== l.uretimEmriId) return red('Emir malzeme kartındakiyle aynı değil.');
   if (l.lotPartisi === null) return red('Lotun stoğu yok; lot kaynak lotunu bekliyor.');
-  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== l.lotPartisi) return red('Lot refakat kartındakiyle aynı değil.');
+  if (g.partiId !== undefined && g.partiId !== null && g.partiId !== l.lotPartisi) return red('Lot malzeme kartındakiyle aynı değil.');
   if (l.yoldaki !== null) return { ileti: `Lot yolda (${l.yoldaki.no}); önce alınsın ya da geri çekilsin.`, cakisma: true };
   return null;
 }
@@ -223,7 +223,7 @@ export function birlesmeEngeli(lotlar: readonly BirlesecekLot[], rework?: Rework
   if (lotlar.length > BIRLESME_EN_COK) return red(`Bir seferde en çok ${String(BIRLESME_EN_COK)} lot birleşir.`);
   if (new Set(lotlar.map((l) => l.id)).size !== lotlar.length) return red('Aynı lot iki kez seçildi.');
   for (const l of lotlar) {
-    if (l.durum === 'iptal') return red(`${l.lotNo}: refakat kartı iptal edilmiş.`);
+    if (l.durum === 'iptal') return red(`${l.lotNo}: malzeme kartı iptal edilmiş.`);
     if (l.birlesti) return { ileti: `${l.lotNo}: lot az önce başka lota birleşti; yeniden seçin.`, cakisma: true };
     const kalite = kaliteLotu(l.lotNo, l.kaliteKarari);
     if (kalite !== null && (kalite !== 'rework' || rework === undefined)) return red(`${l.lotNo}: ${kaliteLotuEngeli(l.lotNo, l.kaliteKarari)?.ileti ?? 'Rework lotu birleştirilmez.'}`);
@@ -287,7 +287,7 @@ export const LOT_EMRI_ACIK = 'Lotun emri açık; fazla üretim bu yoldan başka 
 export function lotDevirEngeli(l: DevredilecekLot, sonAdim: DevirAdimi, opNolari: readonly number[]): BirlesmeEngeli | null {
   const red = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: false });
   const cak = (ileti: string): BirlesmeEngeli => ({ ileti, cakisma: true });
-  if (l.durum === 'iptal') return red(`${l.lotNo}: refakat kartı iptal edilmiş.`);
+  if (l.durum === 'iptal') return red(`${l.lotNo}: malzeme kartı iptal edilmiş.`);
   if (l.birlesti) return cak(`${l.lotNo}: lot başka lota birleşti ya da devredildi; o lotu seçin.`);
   if (kaliteLotu(l.lotNo, l.kaliteKarari) !== null) return red(`${l.lotNo}: kalite eki lotu (-K, -H, -W) başka emre bağlanmaz.`);
   if (l.yoldaki !== null) return cak(`${l.lotNo}: lot yolda (${l.yoldaki}); önce alınsın ya da geri çekilsin.`);

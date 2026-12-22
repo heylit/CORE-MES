@@ -58,7 +58,6 @@ export function PolicyEditor({ say }) {
     ${num('idleLock', 'Dokunulmazsa kilitle', 'Bu süre işlem yoksa ilk dokunuşta PIN istenir; ekran (uzak mod dahil) görünmeye devam eder. 0 = kapalı.', 'dk')}
     ${num('callEsc', 'Çağrı yükseltme', 'Çağrıyı bu sürede kimse üstlenmezse vardiya amirine ve yöneticiye kırmızı uyarı gider. 0 = kapalı.', 'dk')}
     <${Sw} on=${p.autoCall} onChange=${v => S('autoCall', v)} l="Duruş nedenine göre otomatik çağrı" d="Duruş nedenleri listesinde ekip seçilen nedenlerde (ör. mekanik arıza → bakım) belirtilen süre sonra çağrı kendiliğinden gider." />
-    <${Sw} on=${p.approval} onChange=${v => S('approval', v)} l="Paket yayınında kalite onayı" d="Hazırlık paketi önce kaliteye onaya gönderir; kalite onaylamadan operatöre yayınlanmaz. Onaydan sonra değişiklik olursa yeniden onay gerekir." />
     <${Sw} on=${p.fpRestart !== false} onChange=${v => S('fpRestart', v)} l="Değişiklikte ara onay sor" d="Çalışmış işte son numune reddedilir, revizyon, istasyon, makine ya da paket içeriği (kontrol planı, adımlar, dokümanlar, süreler) değişirse Hazırlık yeniden başlatmada ilk parça onayı istenip istenmeyeceğine karar verir." />
     <button className="btn pri" disabled=${!dirty} onClick=${save} style=${{ justifySelf: 'start' }}><${I} n="check" s=${18} />Kaydet</button>
   </${Fragment}>`;

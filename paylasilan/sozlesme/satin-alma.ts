@@ -583,6 +583,24 @@ export const odemePlaniGovdesi = z.object({
   kdvOrani: z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, 'KDV oranı geçersiz.').optional(),
   ...beklenenSurum,
 });
+// 4708: siparişin bağlı olduğu fason adımların gidiş ve dönüşleri. Hareket siparişe değil adıma yazılır: bir adımın birden çok siparişi varsa
+// sayılar adımın toplamıdır (`siparisSayisi`). firmada yalnız açık adımda sayılır; kapanan adımda dönmeyen adet `donmeyen`dir.
+export const siparisFasonuSemasi = z.object({
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(), ad: z.string().nullable(), acik: z.boolean(),
+    siparisSayisi: z.number().int(), teslimYeri: z.string().nullable(), kaynaktaMuayene: z.boolean(),
+  })),
+  // Siparişin fasona bağlı satırlarının adedi; birimi adet olmayan satır varsa null.
+  siparisAdedi: z.number().int().nullable(),
+  giden: z.number().int(), donen: z.number().int(), hurda: z.number().int(), depoda: z.number().int(), firmada: z.number().int(), donmeyen: z.number().int(),
+  hareketler: z.array(z.object({
+    anahtar: z.string(), isEmriId: z.number().int(), tarih, yon: z.enum(['gidis', 'gidis-duzeltme', 'donus', 'aktarim']),
+    // Düzeltmede eksi; gidişte dönüş alanları, dönüşte gidiş alanı null.
+    giden: z.number().int().nullable(), donen: z.number().int().nullable(), hurda: z.number().int().nullable(), depoda: z.number().int(),
+    firmadaKalan: z.number().int(), belgeNo: z.string().nullable(), kisiAdi: z.string().nullable(), gerekce: z.string().nullable(),
+  })),
+});
+export type SiparisFasonu = z.output<typeof siparisFasonuSemasi>;
 export const siparisTakibiCevabi = z.object({
   siparisler: z.array(z.object({
     teklifId: uuid,
@@ -596,6 +614,8 @@ export const siparisTakibiCevabi = z.object({
     odemePlani: z.array(odemePlaniSatiri),
     // Bağlı alış faturaları (finansta girilir); tutar gelmez (FNS-48).
     faturalar: z.array(z.object({ belgeNo: z.string().nullable(), belgeTarihi: tarih, vade: tarih })),
+    // 4708: fason adıma bağlı olmayan siparişte null; eski ekran fikstürleri için isteğe bağlı.
+    fason: siparisFasonuSemasi.nullable().optional(),
   })),
 });
 export type OdemePlaniSatiri = z.output<typeof odemePlaniSatiri>;
@@ -665,8 +685,11 @@ export const iptalEdilenSiparisSemasi = z.object({
   gerekce: z.string(), kisiAdi: z.string().nullable(), zaman: z.string(),
 });
 export type IptalEdilenSiparis = z.output<typeof iptalEdilenSiparisSemasi>;
+export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
 export const talepSemasi = z.object({
   ...talepAlanlari,
+  // 4708: siparişin sebebi talebinin sebebidir (talebimSemasi.sebep ile aynı kural). Yalnız çıkışta.
+  sebep: z.enum(TALEP_SEBEPLERI).optional(),
   // 4658 D2: yalnız çıkışta; uyarı, önceki siparişin Logo iptali beklerken ya da hatadayken dolar (yeni sipariş Logo'ya gitmez).
   iptalEdilenSiparisler: z.array(iptalEdilenSiparisSemasi).optional(),
   siparisIptalUyarisi: z.string().nullable().optional(),
@@ -948,6 +971,10 @@ export const acilisCevabi = z.object({
   teklifIstekFormu: teklifIstekFormuCevabi.optional(),
   // 4454 D3: satın almayı yazana ve onaylayana; eski ekran fikstürleri için isteğe bağlı.
   onayFormuBandi: onayFormuBandi.optional(),
+  // 4708: Siparişler'in Giden, Dönen sütunları ve Fasonda süzgeci; yalnız fason adıma bağlı siparişler (siparisFasonuSemasi ile aynı hesap).
+  siparisFasonlari: z.array(z.object({
+    talepId: uuid, teklifId: uuid, giden: z.number().int(), donen: z.number().int(), firmada: z.number().int(), ortak: z.boolean(),
+  })).optional(),
 });
 
 // Tedarikçi eklerken finanstaki firmayı seçmek için arama (kullanıcı kararı S1, 07.10.2026).
@@ -1170,7 +1197,6 @@ export const hizliAcGovdesi = z.object({
   kategori: z.string().trim().max(60).transform((x) => x || null).nullable().optional(),
   kalemler: z.array(hizliKalemSemasi).min(1, 'En az bir kalem girin.').max(50),
 });
-export const TALEP_SEBEPLERI = ['elle', 'fason', 'plan', 'siparis', 'emir'] as const;
 // Talep edenin gördüğü: fiyat, teklif, tedarikçi, karar, bütçe, kur yok.
 export const talebimSemasi = z.object({
   id: uuid,

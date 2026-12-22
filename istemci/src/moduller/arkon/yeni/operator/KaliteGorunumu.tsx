@@ -129,7 +129,7 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
             <small className="tc-ay1-soluk">{sayi(yolda.length)} numune</small>
           </div>
           <div className="tc-ay1-not tc-ay1-okut-ipucu" role="note">
-            <Simge ad="scan" boyut="k" /><span>Numunenin refakat kartını okutun: yoldaki numune teslim alınır, ölçüm açılır.</span>
+            <Simge ad="scan" boyut="k" /><span>Numunenin malzeme kartını okutun: yoldaki numune teslim alınır, ölçüm açılır.</span>
             {okut ? <Dugme tur="ikincil" simge="camera" onClick={okut}>Kamerayla okut</Dugme> : null}
           </div>
           {yolda.map((r) => <YoldakiNumune key={r.id} r={r} teslimAlabilir={teslimAlabilir} teslimAl={() => { void teslimAl(r, 'dugme'); }} />)}

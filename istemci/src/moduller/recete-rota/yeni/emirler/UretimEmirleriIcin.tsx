@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Dugme, DurumKutusu, Pencere, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
@@ -97,6 +97,9 @@ export function EmirExcelDugmesi() {
     </>
   );
 }
+
+// 4710: emir Üretim Emirleri'nde düzenlenince bu modülün aynı emri okuyan önbelleği bayattır (adım adı, makine, sürüm).
+export const emirOkumasiniYenile = (istemci: QueryClient): Promise<void> => istemci.invalidateQueries({ queryKey: anahtarlar.veri });
 
 // Emir sayfasının (Üretim Emirleri) parçaları (3039): başlıktaki işlemler, "Adımlar" ve "Malzeme" sekmeleri. Hepsi aynı köprüyle çalışır.
 export type EmirParcasiTuru = 'islemler' | 'adimlar' | 'malzeme';

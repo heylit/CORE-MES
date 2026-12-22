@@ -281,6 +281,11 @@ function adlayici(d: KartKaydi, b: KuralBaglami): (x: unknown) => unknown {
   const standart = standartTercihi(d);
   return (x) => (typeof x === 'string' && x ? standartEtiketi(x, adlar, standart) : x);
 }
+// Listedeki Durum sütunu; föydeki gibi kartın standardının adıyla.
+export function durumAdi(d: KartKaydi, b: KuralBaglami): string {
+  const ad = adlayici(d, b)((d.opts ?? {})['durum']);
+  return typeof ad === 'string' ? ad : '';
+}
 function durumSatirlari(opts: readonly { k: string; ad: string }[], d: KartKaydi, b: KuralBaglami): [string, unknown][] {
   const ad = adlayici(d, b);
   const secimler = (d.opts ?? {}) as Record<string, unknown>;

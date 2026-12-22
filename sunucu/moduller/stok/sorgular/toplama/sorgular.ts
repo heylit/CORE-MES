@@ -47,6 +47,9 @@ export const sepetMiktari = (db: Db, id: number, kisiId: number, miktar: string)
 // 3337: sepet satırı refakat kartına dönüşür; satır sepette kalır, kartla teslim edilir. Hedef verilmişse eski hedefin yerine geçer.
 export const sepetSatirinaKartBagla = (db: Db, id: number, kisiId: number, refakatPartisiId: number, hedefKonumId: number | null): Promise<{ id: number } | null> =>
   db.tek('UPDATE stok_sepet_satiri SET refakat_partisi_id = $3, hedef_konum_id = COALESCE($4, hedef_konum_id) WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, kisiId, refakatPartisiId, hedefKonumId]);
+// Sepetteki lot emre ayrılınca satır üretim lotunun partisini taşır.
+export const sepetPartisi = (db: Db, id: number, kisiId: number, partiId: number): Promise<unknown> =>
+  db.sorgu('UPDATE stok_sepet_satiri SET parti_id = $3 WHERE id = $1 AND kisi_id = $2', [id, kisiId, partiId]);
 export const sepettenSil = (db: Db, id: number, kisiId: number): Promise<{ id: number } | null> =>
   db.tek('DELETE FROM stok_sepet_satiri WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, kisiId]);
 export const sepetiBosalt = (db: Db, kisiId: number, idler: number[]): Promise<unknown[]> =>

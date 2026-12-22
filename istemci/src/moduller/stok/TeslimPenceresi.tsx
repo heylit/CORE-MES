@@ -48,8 +48,8 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
   const istenen = binde(istek.miktar);
   const [secilenSira, setSira] = useState<LotSirasi | null>(null);
   const l = useQuery({
-    queryKey: anahtarlar.liste('teslim-lotlari', { malzemeId: istek.malzemeId, miktar: istek.miktar, sira: secilenSira }),
-    queryFn: () => api.get<TeslimLotlariCevabi>(`/stok/malzemeler/${String(istek.malzemeId)}/teslim-lotlari?miktar=${encodeURIComponent(istek.miktar)}${secilenSira === null ? '' : `&sira=${secilenSira}`}`),
+    queryKey: anahtarlar.liste('teslim-lotlari', { malzemeId: istek.malzemeId, miktar: istek.miktar, sira: secilenSira, uretimEmriId: istek.uretimEmriId }),
+    queryFn: () => api.get<TeslimLotlariCevabi>(`/stok/malzemeler/${String(istek.malzemeId)}/teslim-lotlari?miktar=${encodeURIComponent(istek.miktar)}${secilenSira === null ? '' : `&sira=${secilenSira}`}${istek.uretimEmriId === null ? '' : `&uretimEmriId=${String(istek.uretimEmriId)}`}`),
     retry: false,
     placeholderData: (onceki) => onceki,
   });
@@ -141,9 +141,10 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
       const c = await korumaliPost<TeslimCevabi>(`/stok/malzeme-istekleri/${String(istek.id)}/lotlarla-gonder`, govde);
       // 4404: depo teslimi de malzeme etiketidir (DEPO -> OP); her parça (lot) ayrı teslim, ayrı etiket.
       etiketle(cevaptakiTeslimler(c));
-      // Malzemeyle giden kartlar: emrin o lotlardaki açık kartları (bu teslimle açılanlar dahil). Okunamazsa teslim yine geçerlidir.
+      // Malzemeyle giden kartlar: bu teslimle açılanlar ve giden lotun önceden açık numarasız kartı. Üretim lotu kendi partisiyle gider; aynı
+      // kaynak lottan önce verilmiş üretim lotları bu teslimin kartı değildir. Okunamazsa teslim yine geçerlidir.
       const acik = istek.uretimEmriId === null ? [] : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(istek.uretimEmriId)}/refakat-partileri`)
-        .then((r) => r.partiler.filter((p) => p.durum === 'acik' && p.birlestigi === null && dolu.some((s) => s.lot.partiId === p.partiId))).catch(() => []);
+        .then((r) => r.partiler.filter((p) => p.durum === 'acik' && p.birlestigi === null && cevaptakiTeslimler(c).some((t) => t.partiId === p.partiId))).catch(() => []);
       const kartlar = new Map<number, Kart>([...(c.acilanKartlar ?? []), ...acik.map((p) => ({ id: p.id, etiket: p.etiket }))].map((k) => [k.id, k]));
       return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()],
         uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };

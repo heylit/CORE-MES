@@ -3,7 +3,9 @@ import { malzemeAdlari } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { fasonIsEmriSiparisleri } from '../../satin-alma/disari.ts';
 import { fasonGidisDurumlari, type FasonGidisDurumu } from '../../sevkiyat/disari.ts';
+import { fasonDonusIslemleri } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisGirdisi, FasonSiparisi } from '../kurallar.ts';
+import { fasonIsiKabulleri } from '../sorgular.ts';
 
 // 4699: adımların verilmiş fason siparişleri (no, firma, adet). Kayıtlı firmanın adı karttan, kayıtsızınki tekliften.
 export async function fasonAdimSiparisleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonSiparisi[]>> {
@@ -27,5 +29,19 @@ export async function fasonGidisleri(db: Db): Promise<FasonGidisi[]> {
   return l.map((d) => ({
     ...d, siparisler: siparisler.get(d.isEmriId) ?? [], firmaAd: d.firmaId === null ? null : firmalar.get(d.firmaId) ?? null,
     malzemeAd: d.malzemeNo === null ? null : malzemeler.get(d.malzemeNo) ?? null,
+  }));
+}
+// 4708: fason dönüş kaydının mal kabul numarası. Aralarında kayıtlı bağ yoktur; ikisi aynı işlemde yazılır ve adım aynıdır. Birden çok numara
+// uyarsa (yedekten dönen veride işlemler aynılaşır) belge boş kalır, tahmin yazılmaz.
+export async function fasonDonusBelgeleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const nolar = new Map<string, string[]>();
+  for (const k of await fasonIsiKabulleri(db, isEmriIdleri)) {
+    const a = `${String(k.isEmriId)}:${k.islem}`;
+    nolar.set(a, [...(nolar.get(a) ?? []), k.no]);
+  }
+  return new Map((await fasonDonusIslemleri(db, isEmriIdleri)).flatMap((d) => {
+    const l = nolar.get(`${String(d.isEmriId)}:${d.islem}`) ?? [];
+    return l.length === 1 ? [[d.id, l[0]!] as const] : [];
   }));
 }

@@ -1,7 +1,7 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
-import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
+import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
 import { logoGidenIzleri } from '../moduller/logo/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
@@ -34,6 +34,8 @@ export function satinAlmaBaglari(): Bag[] {
     bag('kalite onaylı liste -> satın alma onaylı liste ve teklif rehberi', onayliListeCozucusu, kaliteMerkezi.onayliListe),
     bag('canlı plan -> dış operasyonlarda planlanan gidiş', planlananGidisCozucusu, canliPlan),
     bag('stok fason kutusu -> dış operasyondan mal kabul', fasonKonumuCozucusu, stok.firmaFasonKonumlari),
+    bag('fason gidişinin depo çıkışı -> satın alma siparişinin fason sekmesi', fasonCikisCozucusu, sevkiyat.fasonGidisCikislari),
+    bag('fason dönüşünün mal kabulü -> satın alma siparişinin fason sekmesi', fasonKabulCozucusu, stok.fasonDonusBelgeleri),
     bag('fason adımından dönen kart -> satın alma fason ön talebi', fasonDonenKartCozucusu, stok.fasonDonenKartlari),
     // 4658 D2 (Risk 2): parçası fasona gitmiş siparişin düzenlemesi durur; gidiş adedi üretim emrinin fason hesabıdır (fasonGonderimleri).
     bag('fason gidişi -> satın alma sipariş düzenlemesi', fasonGidisiCozucusu, async (db: Db, isEmriIdleri: readonly number[]) => {

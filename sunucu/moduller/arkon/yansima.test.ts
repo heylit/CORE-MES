@@ -2943,7 +2943,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const kipYaz = (deger: string) => sahip.sorgu(
       'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger', [SATIR, JSON.stringify(deger), yoneticiId]);
     await kipYaz('durdur');
-    assert.match((await basla()).ret.join(' '), /okutulmadan iş başlamaz/);
+    assert.match((await basla()).ret.join(' '), /malzemesi istasyonda görünmüyor/);
     for (const adet of [2, 3]) assert.equal((await kaydet(operator, 'counts', ieSayim(ie2!, 'good', adet, { machine: r.ikinci }))).sonuc, 'bekliyor');
     assert.equal(await sayilan(), 0);
     await kipYaz('uyar');

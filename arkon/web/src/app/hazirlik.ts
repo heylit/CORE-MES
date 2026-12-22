@@ -28,12 +28,7 @@ import { Brand, navGo, useMob, useTheme } from './baslat';
 /* ══════════ HAZIRLIK STÜDYOSU ══════════ */
 export const { DB, Bus, Pkg, Folder } = AKStore;
 export const FREQ = ['İlk parça', 'Her 10 parça', 'Her 50 parça', 'Saatlik', 'Vardiya başı', 'Son parça'];
-/* yayın onayı: Ayarlar'da açıksa paket, son değişikliğinden sonra kalitece onaylanmadan yayınlanamaz */
-export const apOk = p => !!(p && p.approval && p.approval.ok && p.approval.at >= (p.updatedAt || 0));
-export const apRejected = p => !!(p && p.approval && p.approval.ok === false && (!p.apReq || p.approval.at >= p.apReq.at));
-export const apPending = p => !!(p && p.apReq && !(p.approval && p.approval.at >= p.apReq.at));
-export const needApproval = p => POLICY.approval && !apOk(p);
-export const PSTAT = { draft: { l: 'Taslak', c: 'var(--idle)' }, review: { l: 'Onayda', c: 'var(--done)' }, published: { l: 'Yayında', c: 'var(--run)' }, production: { l: 'Üretimde', c: 'var(--hazard)' }, done: { l: 'Tamamlandı', c: 'var(--done)' } };
+export const PSTAT = { draft: { l: 'Taslak', c: 'var(--idle)' }, published: { l: 'Yayında', c: 'var(--run)' }, production: { l: 'Üretimde', c: 'var(--hazard)' }, done: { l: 'Tamamlandı', c: 'var(--done)' } };
 export const STEP_TEMPLATES = {
   'CNC ilk parça': [
     { t: 'Ayna / pens ve sıkma basıncını kontrol et', d: 'Sıkma basıncı talimattaki değerde', r: true },
@@ -155,7 +150,7 @@ export function PrepApp() {
   useEffect(() => { document.documentElement.setAttribute('data-theme', theme); document.documentElement.setAttribute('data-state', 'setup'); }, [theme]);
   const reload = async () => { const all = (await DB.all('pkgs')).sort((a, b) => b.updatedAt - a.updatedAt); setPkgs(all); const rs = await DB.all('results'); setResults(Object.fromEntries(rs.map(r => [r.id, r]))); setIstekler(await DB.all('requests').catch(() => [])); return all; };
   useEffect(() => { (async () => { await seedIfEmpty(); const all = await reload(); if (all[0]) setCur(all[0]); const h = await Folder.handle(); if (h) { setFolderH(h); const ok = await Folder.ready(h); setSync(s => Object.assign({}, s, { folder: h.name + (ok ? '' : ' (izin gerek)') })); } })(); }, []);
-  useEffect(() => Bus.on(m => { if (m.type === 'pkg-approved' || (m.type === '$merged' && m.store === 'pkgs')) reload().then(all => { const n = all.find(x => x.id === m.id); if (n) setCur(c => c && c.id === n.id ? n : c); if (m.type === 'pkg-approved' && n) { beep(m.ok ? 'ok' : 'nok'); say(m.ok ? n.no + ' kalitece onaylandı · yayınlayabilirsin' : n.no + ' geri gönderildi · ' + (m.note || ''), m.ok ? 'check' : 'x', m.ok ? 'var(--run)' : 'var(--stop)'); } }); else if (m.type === 'pkg-draft') reload().then(all => { const n = all.find(x => x.id === m.id); if (n) setCur(c => c && c.id === n.id ? n : c); }); else if (m.type === 'result') reload().then(() => say('Operatörden ölçüm geldi · ' + (m.no || ''), 'target', 'var(--done)')); else if (m.type === 'feedback') reload().then(() => { beep('call'); say('Operatörden resim notu · ' + (m.no || ''), 'flag', 'var(--hazard)'); }); else if (m.type === 'progress') reload(); }), []);
+  useEffect(() => Bus.on(m => { if (m.type === '$merged' && m.store === 'pkgs') reload().then(all => { const n = all.find(x => x.id === m.id); if (n) setCur(c => c && c.id === n.id ? n : c); }); else if (m.type === 'pkg-draft') reload().then(all => { const n = all.find(x => x.id === m.id); if (n) setCur(c => c && c.id === n.id ? n : c); }); else if (m.type === 'result') reload().then(() => say('Operatörden ölçüm geldi · ' + (m.no || ''), 'target', 'var(--done)')); else if (m.type === 'feedback') reload().then(() => { beep('call'); say('Operatörden resim notu · ' + (m.no || ''), 'flag', 'var(--hazard)'); }); else if (m.type === 'progress') reload(); }), []);
   const p = cur;
   // Çizim Merkezi (kart #800): seçici ve "Yeni revizyon var" güncellemesi.
   const [mSec, setMSec] = useState(false), [mBusy, setMBusy] = useState(false);
@@ -204,18 +199,13 @@ export function PrepApp() {
   const publish = async (planOnayli = false) => { if (!allowed('pkg.publish', say)) return;
     const v = validate(p); if (v.some(x => !x.ok && !x.soft)) { say(istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : rotaEksigi(p) ? rotaEksigi(p) + ' · yayınlanamadı' : 'Eksikler var · yayınlanamadı', 'alert', 'var(--stop)'); return; }
     clearTimeout(saveT.current);
-    if (needApproval(p)) {
-      if (apPending(p)) { say('Kalite onayı bekleniyor', 'clock', 'var(--hold)'); return; }
-      const n = Object.assign({}, p, { apReq: { at: Date.now(), by: ME(), version: (p.version || 0) + 1 } }); await DB.put('pkgs', n); setCur(n); await reload();
-      Bus.send({ type: 'pkg-approval', id: n.id, no: n.no }); audit('paket', 'onaya gönderildi', n.no, 'Rev ' + n.rev + ' · v' + ((p.version || 0) + 1)); say('Kaliteye onaya gönderildi · onaylanınca yayınlayabilirsin', 'target', 'var(--done)'); return;
-    }
     // Kart #1257: canlı planda olmayan iş onaysız gönderilmez; pencere nedeni ve plan bağlantısını gösterir.
     const uyari = planOnayli ? null : gonderimUyarisi(p);
     if (uyari) { setGonderOnay(uyari); return; }
-    const n = Object.assign({}, p, { status: p.status === 'draft' ? 'published' : p.status, version: (p.version || 0) + 1, dirty: false, publishedAt: Date.now(), updatedAt: Date.now(), apReq: null });
+    const n = Object.assign({}, p, { status: p.status === 'draft' ? 'published' : p.status, version: (p.version || 0) + 1, dirty: false, publishedAt: Date.now(), updatedAt: Date.now() });
     // Ara onay (Terminal kural 1/5): sonraki değişiklik bu yayına göre bulunur.
     n.yayinImza = paketImzasi(n);
-    n.history = (p.history || []).concat([{ v: n.version, rev: n.rev, at: Date.now(), by: ME(), ap: p.approval && p.approval.ok ? p.approval.by : null, st: n.machine }]).slice(-60);
+    n.history = (p.history || []).concat([{ v: n.version, rev: n.rev, at: Date.now(), by: ME(), st: n.machine }]).slice(-60);
     // okuma ayarı pakete sabitlenir: operatör tableti aynı ayarla açar (önbellek anahtarı aynı kalır)
     n.readCfg = cfgFix(p.readCfg || RCFG); const mcfg = n.readCfg, msig = cfgSig(mcfg, MODEL_KEYS);
     // 3B modeli bir kez burada işle, sonuçları pakete koy: operatör tabletinde çekirdek yüklenmez, model anında açılır
@@ -228,9 +218,9 @@ export function PrepApp() {
     Bus.send({ type: 'pkg', id: n.id, no: n.no, rev: n.rev, version: n.version, machine: n.machine });
     let msg = n.no + ' · Rev ' + n.rev + ' operatöre gönderildi';
     if (folderH) { try { if (await Folder.ready(folderH, true)) { await Folder.write(folderH, n); msg += ' · klasöre yazıldı'; } } catch (e) { msg += ' · klasöre yazılamadı'; } }
-    say(msg, 'check', 'var(--run)'); audit('paket', 'yayınlandı', n.no, 'Rev ' + n.rev + ' · v' + n.version + ' · ' + n.machine + (p.approval && p.approval.ok ? ' · onay: ' + p.approval.by : ''));
+    say(msg, 'check', 'var(--run)'); audit('paket', 'yayınlandı', n.no, 'Rev ' + n.rev + ' · v' + n.version + ' · ' + n.machine);
   };
-  // Ara onay kararı içeriği değiştirmez: `updatedAt` ilerlemez (kalite onayı geçerli kalır). Kişi, an ve o ana kadarki numuneler sunucuda damgalanır.
+  // Ara onay kararı içeriği değiştirmez: `updatedAt` ilerlemez. Kişi, an ve o ana kadarki numuneler sunucuda damgalanır.
   const yenidenKarar = async (on: boolean) => { if (!allowed('pkg.publish', say)) return; const ao = araOnayNedenleri(p, istekler); if (!ao) return;
     if (saveT.current) { clearTimeout(saveT.current); saveT.current = 0; }
     const n = Object.assign({}, p, { fpRe: { on, key: ao.anahtar, why: ao.nedenler[0].tur } }); await DB.put('pkgs', n); const all = await reload(); setCur(all.find(x => x.id === n.id) || n);
@@ -389,9 +379,8 @@ export function PrepApp() {
               <div className="pubgo">
                 <div><span className="over">Hedef makine</span><b title=${p.machine}>${machineOf(p.machine).name || p.machine}</b><small>${p.status === 'draft' ? 'İlk yayın' : 'Güncelleme · v' + ((p.version || 0) + 1)}${['planlanmadi', 'kaynak-farkli'].includes(planEtiketi(p)) ? ' · operatöre plan canlıya alınınca düşer' : ''}</small></div>
                 <button className="btn lg" onClick=${openPreview}><${I} n="eye" s=${20} />Önizle</button>
-                <button className="btn lg pri" disabled=${v.some(x => !x.ok && !x.soft) || (!p.dirty && p.status !== 'draft') || apPending(p)} onClick=${() => publish()}><${I} n=${needApproval(p) ? 'target' : 'next'} s=${22} />${apPending(p) ? 'Onay bekleniyor' : needApproval(p) ? 'Kaliteye onaya gönder' : p.status === 'draft' ? 'Operatöre gönder' : p.dirty ? 'Güncellemeyi gönder' : 'Gönderildi'}</button>
+                <button className="btn lg pri" disabled=${v.some(x => !x.ok && !x.soft) || (!p.dirty && p.status !== 'draft')} onClick=${() => publish()}><${I} n="next" s=${22} />${p.status === 'draft' ? 'Operatöre gönder' : p.dirty ? 'Güncellemeyi gönder' : 'Gönderildi'}</button>
               </div>
-              ${POLICY.approval ? html`<div className=${'chk ' + (apOk(p) ? 'ok' : apRejected(p) ? 'bad' : 'soft')}><span>${apOk(p) ? html`<${I} n="check" s=${16} w=${3} />` : '!'}</span><div><b>Kalite onayı ${apOk(p) ? '· ' + p.approval.by + ' · ' + new Date(p.approval.at).toLocaleString('tr-TR') : apRejected(p) ? '· geri gönderildi' : apPending(p) ? '· bekleniyor' : '· gerekli'}</b><small>${apRejected(p) ? (p.approval.note || 'Not yok') + ' · ' + p.approval.by : apOk(p) ? 'Onaydan sonra değişiklik yapılırsa yeniden onay gerekir' : 'Ayarlar › Üretim › Çalışma kurallarında açık'}</small></div></div>` : null}
               ${araOnaySor ? html`<div className="chk soft"><span>!</span><div><b>Ara onay · ${araOnaySor.nedenler.map(x => x.etiket).join(' · ')}</b><small>Yeniden başlatmada ilk parça onayı istensin mi? İstenirse operatör kaliteden yeni onay almadan işi başlatamaz.</small></div><div className="araonay"><button className="btn" onClick=${() => yenidenKarar(true)}><${I} n="target" s=${16} />İstensin</button><button className="btn" onClick=${() => yenidenKarar(false)}><${I} n="check" s=${16} />İstenmesin</button></div></div>`
                 : p.fpRe ? html`<div className=${'chk ' + (p.fpRe.on ? 'soft' : 'ok')}><span>${p.fpRe.on ? '!' : html`<${I} n="check" s=${16} w=${3} />`}</span><div><b>Yeniden ilk parça onayı ${p.fpRe.on ? 'istendi' : 'istenmedi'}${p.fpRe.by ? ' · ' + p.fpRe.by : ''}${p.fpRe.at ? ' · ' + new Date(p.fpRe.at).toLocaleString('tr-TR') : ''}</b><small>Ara onay kararı · yeni bir değişiklikte yeniden sorulur</small></div></div>` : null}
               ${(p.history || []).length ? html`<details className="phist"><summary>Yayın geçmişi · ${p.history.length}</summary>${p.history.slice().reverse().map((h, i) => html`<div key=${i} className="phrow"><b>v${h.v}</b><span>Rev ${h.rev}</span><span>${new Date(h.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${h.by}${h.ap ? ' · onay ' + h.ap : ''}</span><span>${h.st || ''}</span></div>`)}</details>` : null}

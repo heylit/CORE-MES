@@ -8,7 +8,7 @@ const AYRI_ADRES: Readonly<Partial<Record<string, string>>> = { operator: '/uret
 // (arkon/rotalar.tsx TASINAN_ADRESLER).
 export const SEKMEDEKI_SAYFA: Readonly<Partial<Record<string, string>>> = {
   pano: `${KOK}/uretim?bolum=pano`, planlama: `${KOK}/uretim?bolum=kuyruk`, anomali: `${KOK}/uretim?bolum=sapmalar`,
-  bakim: `${KOK}/uretim?bolum=bakim`, kalite: `${KOK}/hazirlik?bolum=kalite`,
+  bakim: `${KOK}/uretim?bolum=bakim`,
 };
 export const sayfaAdresi = (sayfa: string, kimlik?: string | null): string =>
   (!kimlik && (AYRI_ADRES[sayfa] ?? SEKMEDEKI_SAYFA[sayfa])) || `${KOK}/${encodeURIComponent(sayfa)}${kimlik ? `/${encodeURIComponent(kimlik)}` : ''}`;

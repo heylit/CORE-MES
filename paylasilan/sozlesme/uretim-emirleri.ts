@@ -654,13 +654,15 @@ export const isEmriDuzenleGovdesi = z.object({
   birimSureDk: ondalikMetinSemasi.nullable().optional(),
   surum: surumSemasi,
 }).strict().refine((g) => g.ad !== undefined || g.operasyonTipiId !== undefined || g.ayarSuresiDk !== undefined || g.birimSureDk !== undefined, 'Değişecek alan yok.');
-// 4549 D4: üretim emrinin başlangıç, teslim ve açıklaması. Verilmeyen alan değişmez; null alanı boşaltır.
+// 4549 D4: üretim emrinin başlangıç, teslim ve açıklaması; 4710: önceliği de (yalnız başlamamış emirde, oncelikGovdesi ucunun kuralıyla).
+// Verilmeyen alan değişmez; null alanı boşaltır.
 export const emirDuzenleGovdesi = z.object({
   baslangic: tarihSemasi.nullable().optional(),
   teslim: tarihSemasi.nullable().optional(),
   aciklama: z.string().trim().max(500, 'Açıklama en çok 500 karakter olur.').nullable().optional(),
+  oncelik: oncelikGovdesi.shape.oncelik.optional(),
   surum: surumSemasi,
-}).strict().refine((g) => g.baslangic !== undefined || g.teslim !== undefined || g.aciklama !== undefined, 'Değişecek alan yok.');
+}).strict().refine((g) => g.baslangic !== undefined || g.teslim !== undefined || g.aciklama !== undefined || g.oncelik !== undefined, 'Değişecek alan yok.');
 // Açılmış emirde başlamamış adım içeriye ya da fasona alınır; rota değişmez. Fasonda firma zorunlu; termin günü isteğe bağlıdır (boşsa plan
 // geçmiş teslimattan ya da varsayılan günden alır). İçeride ikisi de verilmez.
 export const URETIM_YERLERI = ['ic', 'fason'] as const;
@@ -1027,6 +1029,13 @@ export const isEmriSemasi = z.object({
 export const dagitilmamisTakvimSemasi = z.object({ ilkTermin: tarihSemasi, ilkAdet: z.number().positive(), satirSayisi: z.number().int().min(2) });
 export type DagitilmamisTakvimBilgisi = z.output<typeof dagitilmamisTakvimSemasi>;
 
+// 4710: düzenleme alanlarının kilit nedeni; null alan açıktır. Gösterge içindir, asıl denetim yazma uçlarındadır. "hepsi" bütün alanları kilitler.
+const kilitNedeni = z.string().nullable();
+export const emirKilitleriSemasi = z.object({
+  hepsi: kilitNedeni, teslim: kilitNedeni, oncelik: kilitNedeni,
+  isEmirleri: z.array(z.object({ opNo: z.number().int(), is: kilitNedeni, tur: kilitNedeni, makine: kilitNedeni, adaylar: kilitNedeni })),
+});
+
 export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   isEmirleri: z.array(isEmriSemasi),
   // Arşivdeki eski emrin özgün bilgisi; iş emirli emirde null.
@@ -1048,6 +1057,8 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı (en erken termin) ve satır sayısı; dağıtılmış,
   // takvimsiz, iptal ya da bitmiş emirde null. İsteğe bağlı; sunucu her ayrıntıda doldurur.
   dagitilmamisTakvim: dagitilmamisTakvimSemasi.nullable().optional(),
+  // İsteğe bağlı; sunucu her ayrıntıda doldurur.
+  kilitler: emirKilitleriSemasi.optional(),
 });
 
 export const adimliListeCevabi = z.object({ emirler: z.array(adimliEmirOzeti) });
@@ -1901,6 +1912,8 @@ export const adimMatrisiCevabi = z.object({
     revizyon: z.string().nullable().optional(),
     sonGuncelleme: zamanSemasi.nullable().optional(),
     sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
+    // 4711: emir beklemede (3050). İsteğe bağlı: eski istemci verisi geçerli kalır.
+    beklemede: z.boolean().optional(),
     adimlar: z.array(z.object({
       isEmriId: KIMLIK,
       opNo: z.number().int(),
@@ -1915,6 +1928,14 @@ export const adimMatrisiCevabi = z.object({
       elle: z.object({ statu: adimStatusu, not: z.string().nullable(), kisiAdi: z.string().nullable(), zaman: zamanSemasi }).nullable(),
       // 3741: hücrede "şablondan N fark": bu operasyona özel şablon farkları ile elle eklenen (şablon dışı) hazırlık maddelerinin toplamı.
       sablondanFark: z.number().int().nonnegative(),
+      // 4711: Hazırlık listesi adımın yerini, canlı plandaki başlangıcını, beklediği önceki adımları (iş emri) ve açık tedariğini gösterir.
+      // Yer ya da plan yoksa null; fason adımın makinesi ve firması yazılmaz. İsteğe bağlı: eski istemci verisi geçerli kalır.
+      istasyon: z.string().nullable().optional(),
+      makine: z.string().nullable().optional(),
+      fason: z.boolean().optional(),
+      planBaslangic: zamanSemasi.nullable().optional(),
+      beklenen: z.array(KIMLIK).optional(),
+      tedarik: z.array(adimTedarikSemasi).optional(),
       // 3738: adımın hazırlık maddeleri (hâl elle değeri içerir, ham içermez); elle: açık elle onay ('hazir') ya da elle "hazır değil" ('eksik').
       maddeler: z.array(z.object({
         madde: hazirlikMaddesi, hal: hazirlikHaliSemasi, ham: hazirlikHaliSemasi,

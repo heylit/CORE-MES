@@ -73,3 +73,40 @@ export function useMaddeYazimi(yenile: () => Promise<void>, bitti: (kalanlar: Re
   };
   return { plan, planYaz, son, sonYaz, mesgul, hata, uygula, geriAl, baslat };
 }
+
+// 4711: bir işin aynı konudaki elle onaylanan maddeleri tek dokunuşla yazılır (madde başına bir istek, aynı uç ve kural). Her sonuçtan sonra
+// liste yeniden okunur: başka biri araya yazdıysa ("eski") ekran güncel hâli gösterir. Son yazım bir sonrakine kadar geri alınabilir.
+export interface KonuOnayi { kalem: Kalem; maddeler: HazirlikMaddesi[]; eylem: MaddeEylemi; gerekce: string }
+export interface KonuSonu extends KonuOnayi { yazilan: HazirlikMaddesi[]; olmayan: { madde: HazirlikMaddesi; neden: string }[]; geriAlindi: boolean }
+export function useKonuOnayi(yenile: () => Promise<void>) {
+  const [son, sonYaz] = useState<KonuSonu | null>(null);
+  const [mesgul, mesgulYaz] = useState(false);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const [defter] = useState(() => new KimlikDefteri());
+  const calistir = async (govdeler: Govdeler, bitince: (sonuc: Pick<KonuSonu, 'yazilan' | 'olmayan'>) => void, hataAdi: string) => {
+    mesgulYaz(true);
+    hataYaz(null);
+    try {
+      const cevaplar = await topluGonder(defter, govdeler, (govde, d) => api.post<StatuTopluCevabi>(UC, govde, d));
+      const sonuc: Pick<KonuSonu, 'yazilan' | 'olmayan'> = { yazilan: [], olmayan: [] };
+      for (const [n, c] of cevaplar.entries()) for (const k of c.kalemler) {
+        const { madde } = govdeler[n]!;
+        if (k.sonuc === 'yazildi' || k.sonuc === 'kaldirildi') sonuc.yazilan.push(madde);
+        else sonuc.olmayan.push({ madde, neden: k.neden ?? '' });
+      }
+      bitince(sonuc);
+    } catch (x) {
+      hataYaz(hataIletisi(x, hataAdi));
+    } finally {
+      mesgulYaz(false);
+      void yenile();
+    }
+  };
+  const yaz = (o: KonuOnayi) => calistir(
+    o.maddeler.flatMap((m) => maddeGovdeleri([o.kalem], m, o.eylem, o.gerekce)), (s) => { sonYaz({ ...o, ...s, geriAlindi: false }); }, 'Hazırlık yazılamadı.');
+  const geriAl = async () => {
+    if (son === null) return;
+    await calistir(son.yazilan.flatMap((m) => maddeGeriAlGovdeleri([son.kalem], m, son.eylem, son.gerekce)), (s) => { sonYaz({ ...son, ...s, geriAlindi: true }); }, 'Geri alınamadı.');
+  };
+  return { son, kapat: () => { sonYaz(null); hataYaz(null); }, mesgul, hata, yaz, geriAl };
+}

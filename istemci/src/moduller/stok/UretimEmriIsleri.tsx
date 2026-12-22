@@ -36,7 +36,9 @@ export function UretimEmriIsleri() {
   // Pencere Depo işlerindekiyle aynıdır ve seçim adreste durur (pencere, istek, kabulSatiri, bakiye, sevkKalemi).
   const pencere = PENCERELER.find((x) => x === p.get('pencere')) ?? null;
   const sayi = (ad: string): number | null => { const n = Number(p.get(ad)); return Number.isInteger(n) && n > 0 ? n : null; };
-  const yaz = (d: Record<string, string>) => setP(d, { replace: true });
+  // 4711: `?emir=` ile gelen (Hazırlık listesi) yalnız o emri görür; seçim pencere açılıp kapanırken durur.
+  const emirId = sayi('emir');
+  const yaz = (d: Record<string, string>) => setP({ ...(emirId === null ? {} : { emir: String(emirId) }), ...d }, { replace: true });
   // Pencerede iş başkası tarafından yapılmış olabilir (409): kapanışta liste her durumda tazelenir.
   const pencereyiKapat = () => {
     const y = new URLSearchParams(p);
@@ -58,25 +60,35 @@ export function UretimEmriIsleri() {
     else if ('panel' in h) paneliAc(h.panel);
     else void yonlendir(h.yol);
   };
+  const transfer = useIslem('stok.transfer');
+  const ister = useIslem('stok.istek');
   const c = l.data;
+  const tekEmir = emirId === null ? null : c?.satirlar.find((s) => s.emirId === emirId) ?? null;
   const say = (f: (s: EmirYoluSatiri) => boolean) => (c === undefined ? '' : ` (${c.satirlar.filter(f).length})`);
   return (
     <section className="tc-stok tc-stok-isler">
       <SayfaBasi baslik="Üretim emri işleri" alt="Açık üretim emirleri ve operasyonları: malzeme, fason, sevk, hazır adet ve adetlerin yeri."
         sag={<Link className="tc-dugme" to="/stok">Depo işleri</Link>} />
       {/* Sayılar çipte: 360 %130'da ilk emir satırı ilk ekranda kalsın. */}
-      <FiltreCipleri etiket="Üretim emri işleri süzgeci" secili={suzgec} sec={setSuzgec} secenekler={[
+      {emirId !== null && c !== undefined ? (
+        <p className="tc-stok-bilgi" role="status">
+          <span>{tekEmir === null ? 'Emir açık değil ya da listede yok.' : `Yalnız ${tekEmir.emirNo} gösteriliyor.`}</span>
+          {/* Depoya giremeyen kişi (stok.transfer yok) malzemeyi Okut panelinden ister. */}
+          {tekEmir?.asama.tur === 'malzeme' && !transfer && ister && <Dugme tur="birincil" simge="box" onClick={() => paneliAc({ sekme: 'iste' })}>Depodan iste</Dugme>}
+          <Dugme onClick={() => setP({}, { replace: true })}>Bütün emirleri göster</Dugme>
+        </p>
+      ) : <FiltreCipleri etiket="Üretim emri işleri süzgeci" secili={suzgec} sec={setSuzgec} secenekler={[
         { deger: '', baslik: `Hepsi${c ? ` (${c.satirlar.length})` : ''}`, simge: 'list' },
         { deger: 'malzeme', baslik: `Malzeme bekleyen${say(SUZGEC.malzeme)}`, simge: 'box' },
         { deger: 'fason', baslik: `Fason${say(SUZGEC.fason)}`, simge: 'building' },
         { deger: 'sevk', baslik: `Sevk bekleyen${say(SUZGEC.sevk)}`, simge: 'route' },
-      ]} />
+      ]} />}
       {c && c.okunamayanlar.length > 0 && (
         <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Okunamadı: {c.okunamayanlar.map((t) => OKUNAMAYAN_ADI[t]).join(', ')}. Emirler aşağıda.</p>
       )}
       {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
         : c === undefined ? <DurumKutusu durum="yukleniyor" />
-        : <Liste satirlar={suzgec ? c.satirlar.filter(SUZGEC[suzgec]) : c.satirlar} suzuluyor={suzgec !== ''} git={git} />}
+        : <Liste satirlar={emirId !== null ? (tekEmir === null ? [] : [tekEmir]) : suzgec ? c.satirlar.filter(SUZGEC[suzgec]) : c.satirlar} suzuluyor={suzgec !== '' || emirId !== null} git={git} />}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
       {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={git} />}

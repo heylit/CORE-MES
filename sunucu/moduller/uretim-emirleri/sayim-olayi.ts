@@ -177,7 +177,7 @@ export const lotluSayimMi = (db: Db, g: Parameters<LotluSayimCozucusu>[1]): Prom
 
 // 4620 D7a (KURGU T2): sayım satırı lotu taşır. Kart verilmediyse lotu stok seçer (istasyondaki tek lot; operatörde birden çok lot 400,
 // öteki kanallarda en eski lot ve iz). Bağlı değilse (lotsuz kurulum) verilen kart aynen kalır.
-export interface SayimEmriLotu { lotlu: boolean; emirler: number[] }
+export interface SayimEmriLotu { lotlu: boolean; emirler: number[]; tasinanMalzeme: number | null }
 export type SayimEmriCozucusu = (db: Db, uretimEmriId: number) => Promise<SayimEmriLotu>;
 export type SayimLotuCozucusu = (db: Db, g: { emir: SayimEmriLotu; uretimEmriId: number; istasyonId: number; kisiId: number; refakatPartisiId: number | null; operator: boolean }) =>
   Promise<{ refakatPartisiId: number | null; uyari: string | null }>;

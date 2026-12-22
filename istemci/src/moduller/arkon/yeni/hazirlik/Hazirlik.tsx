@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Dugme, Ilerleme, Menu, Pencere, SabitEylem, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { KAYIT_GITMEDI, KAYIT_REDDI_OLAYI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import { araOnayNedenleri, paketImzasi } from '../../../../../../arkon/web/src/data/ara-onay.ts';
@@ -48,7 +49,7 @@ import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { asilacakEksikler, durdurulanMaddeler, gonderilemezMetni, uyarilacakMaddeler, depoDoldurma,
   IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
-  olcumYontemi, onayBekliyor, onayGerekir, onayReddedildi, onayli, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
+  olcumYontemi, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
   beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, topluGeriCekilebilir, type TakipSuzgeci,
 } from './kurallar.ts';
 import { HazirlikListesi } from '../operator/HazirlikListesi.tsx';
@@ -60,7 +61,10 @@ import { EksiklePenceresi } from './EksiklePenceresi.tsx';
 import type { EksikleGonderim } from '../../../../../../arkon/shared/model.ts';
 import { GeriCekPenceresi, TakipTablosu } from './TakipTablosu.tsx';
 import { BenzerPaketPenceresi, TopluBenzerPenceresi, TopluGonderPenceresi, topluDoldurmaPlani, type GonderimIlerlemesi, type TopluDoldurmaSatiri } from './TopluPencereler.tsx';
-import { benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, icerikDolu, topluGonderilebilir, varsayilanKopya, type KopyaAlani } from './toplu.ts';
+import {
+  GONDER_PARAMETRESI, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderimHali, gonderParametresiOku, icerikDolu, isinGonderilecekleri, topluGonderilebilir, varsayilanKopya,
+  type KopyaAlani,
+} from './toplu.ts';
 import type { OpType, Pkg, PkgFile, PlanItem, Result, SampleRequest, Ton } from './tipler.ts';
 import './hazirlik.css';
 
@@ -316,15 +320,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
 
   useIleti(useCallback((m: Ileti) => {
     const ayni = (hepsi: Pkg[]) => { const n = hepsi.find((x) => x.id === m.id); if (n) seciliYaz((c) => (c && c.id === n.id ? n : c)); return n; };
-    if (m.type === 'pkg-approved' || (m.type === '$merged' && m.store === 'pkgs')) {
-      void yenile().then((hepsi) => {
-        const n = ayni(hepsi);
-        if (m.type === 'pkg-approved' && n) {
-          bip(m['ok'] ? 'ok' : 'nok');
-          soyle(m['ok'] ? n.no + ' kalitece onaylandı · terminale gönderebilirsin' : n.no + ' geri gönderildi · ' + String(m['note'] || ''), m['ok'] ? 'run' : 'stop');
-        }
-      });
-    } else if (m.type === 'pkg-draft') void yenile().then(ayni);
+    if (m.type === 'pkg-draft' || (m.type === '$merged' && m.store === 'pkgs')) void yenile().then(ayni);
     else if (m.type === 'result') void yenile().then(() => soyle('Operatörden ölçüm geldi · ' + String(m['no'] || ''), 'done'));
     else if (m.type === 'feedback') void yenile().then(() => { bip('call'); soyle('Operatörden resim notu · ' + String(m['no'] || ''), 'hazard'); });
     else if (m.type === 'progress') void yenile();
@@ -338,6 +334,19 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
 
   const p = secili;
   const yetkisiz = () => { bip('nok'); soyle('Yetkin yok', 'stop'); };
+
+  // 4711: parametre paketler okununca bir kez işlenir ve adresten silinir; yenilemede pencere yeniden açılmaz.
+  const [arama, aramaYaz] = useSearchParams();
+  const gonderIstegi = arama.get(GONDER_PARAMETRESI);
+  useEffect(() => {
+    if (gonderIstegi === null || !hazir) return;
+    aramaYaz((a) => { const y = new URLSearchParams(a); y.delete(GONDER_PARAMETRESI); return y; }, { replace: true });
+    const isEmriId = gonderParametresiOku(gonderIstegi);
+    if (isEmriId === null) return;
+    if (!yayinlar) { soyle('Terminale gönderme yetkiniz yok', 'stop'); return; }
+    const l = isinGonderilecekleri(paketler, sonuclar, isEmriId);
+    if (l.length > 0) gonderSorYaz(l); else soyle('Bu işin gönderilecek paketi yok: gönderilmiş ya da bitmiş olabilir', 'hold');
+  }, [gonderIstegi, hazir, aramaYaz, yayinlar, paketler, sonuclar, soyle]);
   const yama = (ch: Partial<Pkg>) => {
     if (!duzenler) { yetkisiz(); return; }
     seciliYaz((o) => {
@@ -501,10 +510,10 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       yama({ files: q.files, primary: q.primary, plan: q.plan, ...(kmBagi(p) === null ? { kmResim: null } : {}), partNo: q.partNo });
     }
     const v = paketDenetimi(q, tesis, gondermeEtkileri);
-    // Yalnız Gerekçeyle geç satırındaki eksikleri olan paket gerekçeyle terminale, gerekçesiz kaliteye onaya gider (4212, 4471).
+    // Yalnız Gerekçeyle geç satırındaki eksikleri olan paket gerekçeyle terminale gider (4212, 4471).
     const asilacak = asilacakEksikler(v);
     const gerekce = asilacak !== null && eksikGerekce.current?.id === q.id ? eksikGerekce.current.g : null;
-    if (asilacak !== null && gerekce === null && !onayGerekir(q, ayarlar.kurallar)) { eksikSorYaz(asilacak); return; }
+    if (asilacak !== null && gerekce === null) { eksikSorYaz(asilacak); return; }
     const eksikle: EksikleGonderim | null = asilacak !== null && gerekce !== null ? { m: asilacak, g: gerekce } : null;
     if (asilacak === null && v.some((x) => !x.ok && !x.soft)) {
       const durdurulan = durdurulanMaddeler(v);
@@ -515,29 +524,18 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     const planYok = planYokUyarisiGerekir(q);
     if (planYok && !planYokOnayli) { planYokSorYaz(true); return; }
     if (kayitZamani.current) { clearTimeout(kayitZamani.current); kayitZamani.current = null; }
-    // 3717: plan dışı ve Kalite Merkezi bağı uyarıları tek pencerede iki madde olarak sorulur; kaliteye gidecek iş plan dışı uyarısı sormaz.
-    const kaliteyeGider = onayGerekir(q, ayarlar.kurallar);
-    const uyari = planOnayli || kaliteyeGider ? null : gonderimUyarisi(q);
+    // 3717: plan dışı ve Kalite Merkezi bağı uyarıları tek pencerede iki madde olarak sorulur.
+    const uyari = planOnayli ? null : gonderimUyarisi(q);
     const km = kmBagsizUyarisiGerekir(q) && !kmOnayli;
     if (uyari || km) { gonderOnayYaz({ uyari, km, planYokOnayli }); return; }
-    if (kaliteyeGider) {
-      if (onayBekliyor(q)) { soyle('Kalite onayı bekleniyor', 'hold'); return; }
-      await kaliteyeYolla(q);
-      soyle('Kaliteye onaya gönderildi · onaylanınca terminale gönderilebilir', 'done'); return;
-    }
     yayindaYaz(true);
     try { soyle(await yayinYaz(q, planYok, () => soyle('Resim ve 3B model operatör için hazırlanıyor…', 'done'), eksikle), eksikle ? 'hold' : 'run'); } finally { yayindaYaz(false); eksikGerekce.current = null; }
   };
   const benAdi = () => { const kisi = depo.Auth.current(); return (kisi && kisi.name) || ''; };
-  const kaliteyeYolla = async (x: Pkg) => {
-    const n: Pkg = { ...x, apReq: { at: Date.now(), by: benAdi(), version: (x.version || 0) + 1 } };
-    await depo.DB.put('pkgs', n); seciliYaz((c) => (c && c.id === n.id ? n : c)); yerindeGuncelle(n);
-    depo.Bus.send({ type: 'pkg-approval', id: n.id, no: n.no });
-  };
   // Tek paket ve toplu gönderim (3362-1) aynı yazmayı yapar; kapıları çağıran geçirir. Dönen metin sonuç bildirimidir.
   const yayinYaz = async (x: Pkg, planYok: boolean, hazirlaniyor: () => void, eksikle: EksikleGonderim | null = null, hazirBellek?: Map<string, unknown>): Promise<string> => {
     const ben = benAdi();
-    const n: Pkg = { ...x, status: x.status === 'draft' ? 'published' : x.status, version: (x.version || 0) + 1, dirty: false, publishedAt: Date.now(), updatedAt: Date.now(), apReq: null };
+    const n: Pkg = { ...x, status: x.status === 'draft' ? 'published' : x.status, version: (x.version || 0) + 1, dirty: false, publishedAt: Date.now(), updatedAt: Date.now() };
     // Okuma ayarı pakete sabitlenir (eskisi gibi): terminal aynı ayarla açar, hazır verinin anahtarı tutar.
     n.readCfg = (await import('../../../../ortak/cizim/kurallar.ts')).ayarDuzelt(x.readCfg);
     if (n.files.some((f) => f.kind === 'model' || f.kind === 'pdf')) { hazirlaniyor(); n.derived = await hazirVeri(depo, n, hazirBellek); }
@@ -545,7 +543,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     n.yayinImza = paketImzasi(n);
     // Kişi (`by`) ve onayın anı (`planYokAt`) yeni geçmiş satırında sunucuda damgalanır; `planYok` uyarının onaylandığını kayda geçirir (1307 b).
     const gecmis: NonNullable<Pkg['history']>[number] = Object.assign(
-      { v: n.version, rev: n.rev, at: Date.now(), by: ben, ap: x.approval && x.approval.ok ? x.approval.by : null, st: n.machine }, planYok ? { planYok: true } : {},
+      { v: n.version, rev: n.rev, at: Date.now(), by: ben, st: n.machine }, planYok ? { planYok: true } : {},
       eksikle ? { eksikle } : {},
     );
     n.history = [...(x.history || []), gecmis].slice(-60);
@@ -557,7 +555,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     }
     return msg;
   };
-  // Ara onay kararı içeriği değiştirmez: `updatedAt` ilerlemez (kalite onayı geçerli kalır). Kişi, an ve o ana kadarki numuneler sunucuda damgalanır.
+  // Ara onay kararı içeriği değiştirmez: `updatedAt` ilerlemez. Kişi, an ve o ana kadarki numuneler sunucuda damgalanır.
   const yenidenKarar = async (on: boolean) => {
     if (!p || !yayinlar) return;
     const ao = araOnayNedenleri(p, istekler); if (!ao) return;
@@ -588,14 +586,14 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
     soyle(metin + ek, hata ? 'stop' : 'hold');
   };
   // 3362-1: seçilenler sırayla tek paketteki yazmayla gider. Her paket yazmadan hemen önce yeniden okunur; bu arada değişen, başlayan
-  // ya da hâli değişen (yeni uyarı, kalite onayı) paket atlanır. Uyarı onayı paket ve uyarı başınadır (Risk K1).
+  // ya da hâli değişen (yeni uyarı) paket atlanır. Uyarı onayı paket ve uyarı başınadır (Risk K1).
   // 4526: dosyasız paketin malzeme çizimi denetimden önce konur; aynı belge iş boyunca bir kez alınır, hazır veri bir kez işlenir.
   const topluGonder = async (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => {
     if (!yayinlar) { yetkisiz(); return; }
     await bekleyeniYaz();
     gonderDur.current = false;
     const al = tekSeferlikAlici((id) => depo.Server.merkezdenAl(id)), hazirBellek = new Map<string, unknown>();
-    let terminal = 0, kalite = 0, atlanan = 0, hata = 0;
+    let terminal = 0, atlanan = 0, hata = 0;
     const cizimsiz: string[] = [];
     for (const [i, x] of l.entries()) {
       if (gonderDur.current) { atlanan += l.length - i; break; }
@@ -607,21 +605,18 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       if (cizimBekliyor(okunan)) gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · çizim Çizim Merkezi’nden alınıyor…' });
       const c = await gonderimIcinCizimle(okunan, al);
       if ('alinamayan' in c) { cizimsiz.push(metin); continue; }
-      const taze = c.paket, h = gonderimHali(taze, tesis, ayarlar.kurallar, gondermeEtkileri);
+      const taze = c.paket, h = gonderimHali(taze, tesis, gondermeEtkileri);
       if (!gidecekMi(taze.id, h, onaylar, gerekceler)) { atlanan++; continue; }
       try {
-        if (h.tur === 'kalite') { await kaliteyeYolla(taze); kalite++; }
-        else {
-          const eksikle = h.tur === 'terminal' && h.eksik?.length ? { m: h.eksik, g: (gerekceler.get(taze.id) ?? '').trim() } : null;
-          await yayinYaz(taze, h.tur === 'terminal' && h.uyarilar.some((u) => u.tur === 'planYok'), () => gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · resim ve 3B model operatör için hazırlanıyor…' }), eksikle, hazirBellek);
-          terminal++;
-        }
+        const eksikle = h.tur === 'terminal' && h.eksik?.length ? { m: h.eksik, g: (gerekceler.get(taze.id) ?? '').trim() } : null;
+        await yayinYaz(taze, h.tur === 'terminal' && h.uyarilar.some((u) => u.tur === 'planYok'), () => gonderIlerlemeYaz({ n: i, toplam: l.length, metin: metin + ' · resim ve 3B model operatör için hazırlanıyor…' }), eksikle, hazirBellek);
+        terminal++;
       } catch { hata++; }
     }
     gonderIlerlemeYaz(null); gonderSorYaz(null);
-    const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '', kalite ? `${String(kalite)} iş kaliteye onaya gitti` : '',
+    const parca = [terminal ? `${String(terminal)} iş terminale gönderildi` : '',
       atlanan ? `${String(atlanan)} iş atlandı` : '', cizimsizMetni(cizimsiz), hata ? `${String(hata)} iş gönderilemedi, sayfayı yenileyip tekrar deneyin` : ''].filter(Boolean);
-    soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal || kalite ? 'run' : 'hold');
+    soyle(parca.join(' · ') || 'Gönderilen iş yok', hata || cizimsiz.length ? 'stop' : terminal ? 'run' : 'hold');
   };
   // 3362-2: seçili pakete benzer paketin alanları; kaynak tam hâliyle (dosyalarıyla) okunur. Geri al yalnız taslakta anlamlıdır: paket gönderilmez.
   const benzerUygula = async (kaynakOzet: Pkg, alanlar: ReadonlySet<KopyaAlani>) => {
@@ -872,7 +867,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
             paketler={liste} sonuclar={sonuclar} hazirlik={hz.harita} hazirlikOkundu={hz.zaman !== null} suz={takipSuz} suzYaz={takipOlaylari.suzYaz} eksikMadde={eksikMadde}
             grup={grup} grupAdi={grupAdi} yayinlar={yayinlar} tesis={tesis} sonKisiler={sonKisiler} seciliId={duzenAcik && p ? p.id : null} dar={duzenAcik && !!p}
             ac={takipOlaylari.ac} geriCekSor={takipOlaylari.geriCekSor}
-            duzenler={duzenler} onaylar={yetkiVar('pkg.approve')} yeni={takipOlaylari.yeni} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
+            duzenler={duzenler} yeni={takipOlaylari.yeni} gonderSor={gonderSorYaz} benzerSor={takipOlaylari.benzerSor} kmDoldurSor={kmTopluYaz} kmYenileSor={kmYenileYaz}
           />
           {paketler.length && !liste.length ? (
             <div className="tc-ay2-soluk tc-ay2-bos-satir">Süzgece uyan paket yok.<button type="button" className="tc-ay2-bag" onClick={temizle}><Simge ad="x" boyut="k" />Süzgeci temizle</button></div>
@@ -1136,33 +1131,20 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
                         </small>
                       </div>
                       <Dugme boyut="ana" tur="ikincil" simge="eye" onClick={() => { void onizle(); }}>Önizle</Dugme>
-                      {yayinlar && asilacak !== null && !onayGerekir(p, ayarlar.kurallar) && (p.dirty || p.status === 'draft') ? (
+                      {yayinlar && asilacak !== null && (p.dirty || p.status === 'draft') ? (
                         <Dugme boyut="ana" tur="ikincil" simge="alert" disabled={yayinda} onClick={() => { eksikGerekce.current = null; void yayinla(); }}>Eksikle gönder…</Dugme>
                       ) : null}
                       {yayinlar ? (
                         <Dugme
-                          boyut="ana" simge={onayGerekir(p, ayarlar.kurallar) ? 'target' : 'next'} yukleniyor={yayinda}
-                          disabled={(v.some((x) => !x.ok && !x.soft) && !(asilacak !== null && onayGerekir(p, ayarlar.kurallar))) || (!p.dirty && p.status !== 'draft') || onayBekliyor(p)}
+                          boyut="ana" simge="next" yukleniyor={yayinda}
+                          disabled={v.some((x) => !x.ok && !x.soft) || (!p.dirty && p.status !== 'draft')}
                           onClick={() => { eksikGerekce.current = null; void yayinla(); }}
                         >
-                          {onayBekliyor(p) ? 'Onay bekleniyor' : onayGerekir(p, ayarlar.kurallar) ? 'Kaliteye onaya gönder' : p.status === 'draft' ? 'Terminale gönder' : p.dirty ? 'Güncellemeyi gönder' : 'Gönderildi'}
+                          {p.status === 'draft' ? 'Terminale gönder' : p.dirty ? 'Güncellemeyi gönder' : 'Gönderildi'}
                         </Dugme>
                       ) : null}
                     </div>
                     <GonderimNotu v={v} />
-                    {ayarlar.kurallar.approval ? (
-                      <div className="tc-ay2-denetim" data-durum={onayli(p) ? 'tamam' : onayReddedildi(p) ? 'eksik' : 'yumusak'}>
-                        <span>{onayli(p) ? <Simge ad="check" boyut="k" /> : '!'}</span>
-                        <div>
-                          <b>
-                            Kalite onayı {onayli(p) && p.approval ? '· ' + p.approval.by + ' · ' + new Date(p.approval.at).toLocaleString('tr-TR') : onayReddedildi(p) ? '· geri gönderildi' : onayBekliyor(p) ? '· bekleniyor' : '· gerekli'}
-                          </b>
-                          <small>
-                            {onayReddedildi(p) && p.approval ? (p.approval.note || 'Not yok') + ' · ' + p.approval.by : onayli(p) ? 'Onaydan sonra değişiklik yapılırsa yeniden onay gerekir' : 'Ayarlar › Üretim › Çalışma kurallarında açık'}
-                          </small>
-                        </div>
-                      </div>
-                    ) : null}
                     {araOnaySor ? (
                       <div className="tc-ay2-denetim" data-durum="yumusak">
                         <span>!</span>
@@ -1258,7 +1240,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       </div>
       {gonderSor ? (
         <TopluGonderPenceresi
-          paketler={gonderSor} tesis={tesis} kurallar={ayarlar.kurallar} etkiler={gondermeEtkileri} ilerleme={gonderIlerleme} kapat={() => gonderSorYaz(null)}
+          paketler={gonderSor} tesis={tesis} etkiler={gondermeEtkileri} ilerleme={gonderIlerleme} kapat={() => gonderSorYaz(null)}
           gonder={(l, o, g) => { void topluGonder(l, o, g); }} durdur={() => { gonderDur.current = true; }}
         />
       ) : null}

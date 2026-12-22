@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -955,6 +955,9 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(teslimdenKart(null, [k(1, 20), k(2, 30)]), 'birden');
     assert.deepEqual(teslimdenKart(99, [k(3, null)]), { id: 3 }, 'istisna kartı');
     assert.equal(teslimdenKart(99, []), null);
+    // 4706: üretim lotunun etiketi lotun kendi partisini taşır; iki lotlu emirde kart ondan bilinir.
+    assert.deepEqual(teslimdenKart(99, [k(1, 20), k(2, 30)], 2), { id: 2 });
+    assert.equal(teslimdenKart(99, [k(1, 20), k(2, 30)], 7), 'birden', 'başka emrin kartı seçilmez');
   });
   test('3744 başlamış adımda refakat kartı işi yeniden açmaz, işe götürür; gelen teslim yine önce gelir', () => {
     const kapsam = new Set([7, 9]);
@@ -1277,16 +1280,23 @@ describe('3094 a istek kapsamı', () => {
   });
 });
 
-test('3337-2 a: başlatma kartı bu emrin ya da yakın emrin açık kartı olmalı; girdisiz emirde ve gerekçede kart aranmaz', () => {
-  const g = { refakatPartisiId: 7 as number | null, gerekce: null as string | null, girdiVar: true, kart: { durum: 'acik' as const, uretimEmriId: 1 } as { durum: 'acik' | 'iptal'; uretimEmriId: number } | null, uretimEmriId: 1, yakinEmirler: [] as number[] };
+test('3337-2 a, 4706: okutulan başlatma kartı bu emrin ya da yakın emrin açık kartı olmalı; okutulmaması engel değildir', () => {
+  const g = { refakatPartisiId: 7 as number | null, gerekce: null as string | null, kart: { durum: 'acik' as const, uretimEmriId: 1 } as { durum: 'acik' | 'iptal'; uretimEmriId: number } | null, uretimEmriId: 1, yakinEmirler: [] as number[] };
   assert.equal(baslatmaKartiEngeli(g), null);
-  assert.equal(baslatmaKartiEngeli({ ...g, refakatPartisiId: null, kart: null }), KARTSIZ_BASLATMA);
-  assert.equal(baslatmaKartiEngeli({ ...g, refakatPartisiId: null, kart: null, girdiVar: false }), null);
+  assert.equal(baslatmaKartiEngeli({ ...g, refakatPartisiId: null, kart: null }), null);
   assert.equal(baslatmaKartiEngeli({ ...g, refakatPartisiId: null, kart: null, gerekce: 'Kart basılamadı' }), null);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: null }), BASLATMA_KARTI_YOK);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'iptal', uretimEmriId: 1 } }), BASLATMA_KARTI_KAPALI);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'acik', uretimEmriId: 2 } }), BASLATMA_KARTI_BASKA);
   assert.equal(baslatmaKartiEngeli({ ...g, kart: { durum: 'acik', uretimEmriId: 2 }, yakinEmirler: [2] }), null, 'montaj girdisi ya da bölünmüş emrin üstü');
+});
+
+test('4706: malzeme başına tek lot sorulmaz, aynı malzemeden birden çoğu kişiye kalır; taşınan malzemenin lotu önde', () => {
+  const l = (id: number, malzemeId: number) => ({ id, malzemeId });
+  assert.deepEqual(lotlariSec([], 5), { tekler: [], belirsiz: [] });
+  assert.deepEqual(lotlariSec([l(1, 5)], null), { tekler: [l(1, 5)], belirsiz: [] });
+  assert.deepEqual(lotlariSec([l(1, 5), l(2, 6)], 6), { tekler: [l(2, 6), l(1, 5)], belirsiz: [] });
+  assert.deepEqual(lotlariSec([l(1, 5), l(2, 6), l(3, 6)], 5), { tekler: [l(1, 5)], belirsiz: [l(2, 6), l(3, 6)] });
 });
 
 describe('4348 A1: reçete dışı lot', () => {

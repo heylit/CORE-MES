@@ -13,20 +13,20 @@ import type {
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
 import { denemeIsaretliKimlikler } from '../ayarlar/disari.ts';
-import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
+import { istasyonAdlari, makineGetir, makineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirlerinHazirliklari, hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
 import {
   grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
-  ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, oncekiBekleniyor,
+  ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, beklenenAdimlar, oncekiBekleniyor,
   listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi,
 } from './kurallar.ts';
 import type { HazirlikHali } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { kymTipiId } from './is-emri-servis.ts';
-import { emirlerinIlerlemesi, emrinIlerlemesi } from './servis.ts';
+import { emirlerinIlerlemesi, emrinIlerlemesi, planBaslangiclari } from './servis.ts';
 
 // 2893 D2: açık tedarik satın almadan okunur (satın alma bu modülün üstündedir; kablolama bağlar). Bağlı değilse tedarik boştur ve
 // malzeme eksiği "malzeme" görünür.
@@ -147,6 +147,7 @@ async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: st
   const simdi = Date.now();
   return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, kalite, bekletme: bekletmeler.get(id) ?? null, simdi })]));
 }
+const onculleri = (i: s.IsEmriSatiri) => ({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null });
 function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, kalite, bekletme, simdi }:
 Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; kalite: ReadonlySet<number>; simdi: number }): SistemHesabi {
   const suren = (i: s.IsEmriSatiri): number | null => {
@@ -156,7 +157,7 @@ Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, numbe
   const sistem = new Map(isEmirleri.map((i) => [i.id, adimSistemStatusu({
     durum: i.durum, calisma: calisma.get(i.id) ?? null, fasonda: i.fasonFirmaId !== null && i.durum !== 'tamam' && i.durum !== 'iptal' && (fason.get(i.id) ?? 0) > 0,
     hal: new Map<HazirlikMaddesi, HazirlikHali>([...(haller.get(i.id) ?? [])].map(([m, h]) => [m, h.hal])),
-    oncekiBekleniyor: oncekiBekleniyor({ sira: i.sira, bagimlilik: i.bagimlilik, oncul: i.onculler?.map((o) => o.id) ?? null }, isEmirleri),
+    oncekiBekleniyor: oncekiBekleniyor(onculleri(i), isEmirleri),
     tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : tedarik.get(i.id) ?? [],
     bekletme, beklemeBitisi: suren(i), kaliteKarari: kalite.has(i.id),
   })]));
@@ -483,6 +484,11 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   const sonHareketler = new Map((await s.emirlerinSonHareketi(db, emirIdler)).map((x) => [x.emirId, x.zaman]));
   const notAdlari = await kisiAdlari(db, [...new Set([...sonDurumlar.values()].map((x) => x.kisiId))]);
   const ilerlemeler = await emirlerinIlerlemesi(db, emirler);
+  // 4711: yer ve plan başlangıcı bütün emirler için birer toplu okumadır; başlangıç yalnız başlamamış adımda sorulur.
+  const hepsi = [...hesaplar.values()].flatMap((h) => h.isEmirleri);
+  const istasyonAdi = await istasyonAdlari(db, hepsi.flatMap((i) => (i.istasyonId === null ? [] : [i.istasyonId])));
+  const makineAdi = new Map((hepsi.some((i) => i.makineId !== null) ? await makineler(db, { pasiflerDahil: true }) : []).map((m) => [m.id, m.ad]));
+  const baslangiclar = await planBaslangiclari(db, hepsi.filter((i) => i.durum === 'bekliyor').map((i) => i.id));
   const sonuc: AdimMatrisiCevabi['emirler'] = [];
   for (const e of emirler) {
     const h = hesaplar.get(e.id);
@@ -491,15 +497,21 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
     sonuc.push({
       emirId: e.id, emirNo: e.emirNo, urun: { kod: e.parcaNo, ad: e.parcaAd }, durum: e.durum, teslim: e.teslim,
       adet: e.adet, revizyon: e.parcaRevizyonKodu, sonGuncelleme: sonHareketler.get(e.id) ?? null,
-      sonDurum: sonDurumOku(sonDurumlar.get(e.id), notAdlari),
+      sonDurum: sonDurumOku(sonDurumlar.get(e.id), notAdlari), beklemede: h.bekletme !== null,
       adimlar: h.isEmirleri.map((i, sira) => {
         const sistem = h.sistem.get(i.id)?.statu ?? 'diger';
         const elle = acikElleStatu(defter.get(i.id) ?? [], sistem);
         const adim = ilerleme?.adimlar[sira];
+        const fason = i.fasonFirmaId !== null;
         return {
           isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
           sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),
+          istasyon: i.istasyonId === null ? null : istasyonAdi.get(i.istasyonId) ?? null,
+          makine: i.makineId === null || fason ? null : makineAdi.get(i.makineId) ?? null,
+          fason, planBaslangic: baslangiclar.get(i.id) ?? null,
+          beklenen: i.durum === 'bekliyor' ? beklenenAdimlar(onculleri(i), h.isEmirleri) : [],
+          tedarik: i.durum === 'tamam' || i.durum === 'iptal' ? [] : h.tedarik.get(i.id) ?? [],
           maddeler: matrisMaddeleri(h.haller.get(i.id), onayDefteri.get(i.id) ?? [], adlar),
         };
       }),

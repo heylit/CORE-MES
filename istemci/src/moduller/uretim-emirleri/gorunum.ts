@@ -106,3 +106,9 @@ export function musteriTerminiNotu(e: Pick<IzlemeEmri, 'termin' | 'musteriTermin
   if (e.musteriTermini == null) return null;
   return e.musteriTermini === e.termin ? 'Sipariş termini' : `Sipariş termini ${tarihMetni(e.musteriTermini)}`;
 }
+
+// `date` sütunu ('GGGG-AA-GG') bir gündür: saat dilimine çevrilmeden okunur. Tarih kutusunun biçimini tarayıcı seçtiği için gün adıyla da yazılır.
+const gunYaz = (gun: string, ek: Intl.DateTimeFormatOptions = {}): string =>
+  new Date(`${gun}T00:00:00Z`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC', ...ek });
+export const gunMetni = (gun: string): string => gunYaz(gun);
+export const gunAdliMetni = (gun: string): string => gunYaz(gun, { weekday: 'long' });

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { baslatmaKartAlani, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { buradakiKartlar, ETIKET_BU_ISTE_YOK, KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
+import { baslatmaKarari, belirsizKartlar, buradakiKartlar, ETIKET_BU_ISTE_YOK, gorunmezBaslar, KartlaBaslat, kartGirdisiCoz } from './KartlaBaslat.tsx';
 
 const kartlar = [{ id: 120, etiket: 'UE-000120-P1' }];
 afterEach(cleanup);
 
-describe('3337-2 a: iş refakat kartıyla başlar', () => {
+describe('3337-2 a: iş malzeme kartıyla başlar', () => {
   it('karekod, ekrandaki etiket ya da kart numarası çözülür; başka kod çözülmez', () => {
     expect(kartGirdisiCoz('RP:120', kartlar)).toBe(120);
     expect(kartGirdisiCoz(' ue-000120-p1 ', kartlar)).toBe(120);
@@ -21,6 +22,7 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
   });
   it('başlatma kaydı kartı, yoksa gerekçeyi taşır; ikisi de yoksa alan yazılmaz', () => {
     expect(baslatmaKartAlani({ kart: 7, kartsizGerekce: 'x' })).toEqual({ refakatPartisiId: 7 });
+    expect(baslatmaKartAlani({ kart: 7, kartSistemden: true })).toEqual({ refakatPartisiId: 7, kartSistemden: true });
     expect(baslatmaKartAlani({ kart: null, kartsizGerekce: 'Kart basılamadı' })).toEqual({ kartsizGerekce: 'Kart basılamadı' });
     expect(baslatmaKartAlani({ kart: null, kartsizGerekce: ' ' })).toEqual({});
   });
@@ -29,11 +31,11 @@ describe('3337-2 a: iş refakat kartıyla başlar', () => {
     const ac = (yetkili: boolean) => render(<KartlaBaslat is="ORN-UE-1" kartlar={kartlar} yetkili={yetkili} kartla={(k) => giden.push(k)} kartsiz={(g) => giden.push(g)} kamera={() => {}} kapat={() => {}} />);
     ac(false);
     expect(screen.queryByRole('button', { name: /Kartsız başlat/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/^Malzeme etiketi$/), { target: { value: 'RP:120' } });
-    fireEvent.click(screen.getByRole('button', { name: /Etiketle başlat/ }));
+    fireEvent.change(screen.getByLabelText(/^Malzeme kartı$/), { target: { value: 'RP:120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Kartla başlat/ }));
     expect(screen.queryByRole('button', { name: /UE-000120-P1/ })).toBeNull();
-    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu işin refakat kayıtları: UE-000120-P1/.test(el.textContent ?? ''))).toBeTruthy();
-    expect(screen.getByText('Bu işin malzemesi burada teslim alınmamış.')).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /Bu işin malzeme kartları: UE-000120-P1/.test(el.textContent ?? ''))).toBeTruthy();
+    expect(screen.getByText('Bu işin malzemesi istasyonda görünmüyor.')).toBeTruthy();
     cleanup();
     ac(true);
     const kartsiz = screen.getByRole('button', { name: /Kartsız başlat/ });
@@ -52,10 +54,31 @@ describe('4595 a: burada teslim alınmış malzeme', () => {
     expect(buradakiKartlar(l, 7).map((k) => k.id)).toEqual([1, 5]);
     expect(buradakiKartlar(l, null)).toEqual([]);
   });
-  it('birden çok malzeme burada ise dokunarak seçilir, okutma gerekmez', () => {
+  it('4706: tek kart sorulmaz; ayrı malzemelerin birer lotunu sunucu bağlar; aynı malzemenin iki lotu sorulur, tek lotlu malzeme listede yoktur', () => {
+    const [a, b, b2] = [kart(1, { malzemeKod: 'ORN-A' }), kart(2, { malzemeKod: 'ORN-B' }), kart(3, { malzemeKod: 'ORN-B' })];
+    for (const gorunmezGecer of [false, true]) {
+      expect(baslatmaKarari([a], gorunmezGecer)).toEqual({ tur: 'kart', kartId: 1 });
+      expect(baslatmaKarari([a, b], gorunmezGecer)).toEqual({ tur: 'gec' });
+      expect(baslatmaKarari([a, b, b2], gorunmezGecer)).toEqual({ tur: 'sor' });
+    }
+    expect(belirsizKartlar([a, b, b2]).map((k) => k.id)).toEqual([2, 3]);
+    expect(belirsizKartlar([a, b])).toEqual([]);
+  });
+  it('4706: malzeme görünmüyorsa ilk adımda kartsız başlatma, öncülü olan adımda teslim alınmamış parça ayarı geçer', () => {
+    const kural = (kartsiz: string, teslim: string) => ({ ayarlar: [['terminal-kartsiz-baslatma', kartsiz], ['onceki-teslim-gecisi', teslim]]
+      .map(([a, deger]) => ({ ayar: { anahtar: `uretim-emirleri.${a!}`, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null })),
+    maddeler: [], yazabilir: false }) as unknown as TerminalKurallariCevabi;
+    const [ilk, oncullu] = [{ tmi: { emirId: 7 } }, { tmi: { emirId: 7, oncullu: true } }];
+    expect(['durdur', 'sor', 'gec'].map((k) => gorunmezBaslar(ilk, kural(k, 'uyar')))).toEqual([false, false, true]);
+    expect(['durdur', 'uyar', 'direkt'].map((k) => gorunmezBaslar(oncullu, kural('gec', k)))).toEqual([false, true, true]);
+    expect([gorunmezBaslar(ilk, undefined), gorunmezBaslar(oncullu, undefined)]).toEqual([false, false]);
+    expect([false, true].map((g) => baslatmaKarari([], g).tur)).toEqual(['sor', 'gec']);
+  });
+  it('aynı malzemeden birden çok lot varsa "Hangi lotla?" sorulur, dokunarak seçilir, okutma gerekmez', () => {
     const giden: number[] = [];
     render(<KartlaBaslat is="ORN-UE-1" kartlar={[kart(1), kart(5)]} buradakiler={[kart(1), kart(5)]} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}} />);
-    fireEvent.click(within(screen.getByRole('group', { name: 'Burada teslim alınan malzemeler' })).getByRole('button', { name: /UE-7-P5 ile başlat/ }));
+    expect(screen.getByRole('dialog', { name: 'Hangi lotla?' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Bu istasyondaki lotlar' })).getByRole('button', { name: /UE-7-P5 ile başlat/ }));
     expect(giden).toEqual([5]);
   });
 });
@@ -66,8 +89,8 @@ describe('4404 D5: iş malzeme etiketiyle de başlar', () => {
     render(<KartlaBaslat is="ORN-UE-1" kartlar={kartlar} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => {}}
       {...(teslimden ? { teslimden } : {})} />);
     const okut = (kod: string) => {
-      fireEvent.change(screen.getByLabelText(/^Malzeme etiketi$/), { target: { value: kod } });
-      fireEvent.click(screen.getByRole('button', { name: /Etiketle başlat/ }));
+      fireEvent.change(screen.getByLabelText(/^Malzeme kartı$/), { target: { value: kod } });
+      fireEvent.click(screen.getByRole('button', { name: /Kartla başlat/ }));
     };
     return { giden, okut };
   };
@@ -103,7 +126,7 @@ describe('4675: el okuyucu pencere açılınca alana dokunmadan okunur', () => {
   };
   it('tek malzemede odak alandadır', () => {
     ac();
-    expect(document.activeElement).toBe(screen.getByLabelText(/^Malzeme etiketi$/));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Malzeme kartı$/));
   });
   it('odak bir düğmedeyken okutulan kart işi başlatır, düğme tıklanmaz', () => {
     const { giden, kapandi } = ac({ buradakiler: [kart(1), kart(5)] });
@@ -116,8 +139,8 @@ describe('4675: el okuyucu pencere açılınca alana dokunmadan okunur', () => {
   it('çözülemeyen okutma alana yazılır, neden görünür', () => {
     const { giden } = ac({ buradakiler: [kart(1), kart(5)] });
     okut(screen.getByRole('dialog'), 'LOT:ORN-1');
-    expect((screen.getByLabelText(/^Malzeme etiketi$/) as HTMLInputElement).value).toBe('LOT:ORN-1');
-    expect(screen.getByText(/Etiket okunamadı/)).toBeTruthy();
+    expect((screen.getByLabelText(/^Malzeme kartı$/) as HTMLInputElement).value).toBe('LOT:ORN-1');
+    expect(screen.getByText(/Kart okunamadı/)).toBeTruthy();
     expect(giden).toEqual([]);
   });
   it('kişi kartı kabuğa geçer; üstte başka pencere açıkken dinlenmez', () => {

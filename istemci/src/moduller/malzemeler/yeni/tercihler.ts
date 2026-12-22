@@ -6,7 +6,7 @@ import type { BirimSistemi, KartKaydi } from './tipler.ts';
 // (gizli pencere) tercih bellekte yaşar, ekran yine çalışır.
 const ANAHTAR = { birim: 'tmi-malzemeler-birim', son: 'tmi-malzemeler-son-kaliteler', taslak: 'tmi-malzemeler-yarim-taslak',
   alternatif: 'tmi-malzemeler-yarim-alternatif',
-  gruplama: 'tmi-malzemeler-katalog-gruplama', sutunlar: 'tmi-malzemeler-katalog-gizli-sutunlar' } as const;
+  gruplama: 'tmi-malzemeler-katalog-gruplama', sutunlar: 'tmi-malzemeler-katalog-gizli-sutunlar', turSutunlari: 'tmi-malzemeler-katalog-tur-sutunlari', agac: 'tmi-malzemeler-katalog-agac' } as const;
 
 function oku<T>(anahtar: string, dogrula: (v: unknown) => v is T): T | null {
   try {
@@ -73,4 +73,9 @@ const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.ever
 export const VARSAYILAN_GIZLI: readonly string[] = [
   'guncelleme', 'degisiklik', 'resim', 'rev', 'musteri', 'erp', 'sinif', 'agirlik', 'dogrusal', 'tedarikci', 'tur', 'birim', 'logo', 'aile', 'form',
 ];
+// 4715: tür sekmesinin sütun tercihi o türe özeldir; kaydı olmayan türde sekmenin kendi sütunları görünür.
+const turGizliMi = (v: unknown): v is Record<string, string[]> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(metinListesiMi);
+export const useTurGizliSutunlari = () => useKalici<Record<string, string[]>>(ANAHTAR.turSutunlari, turGizliMi, {});
 export const useGizliSutunlar = () => useKalici<string[]>(ANAHTAR.sutunlar, metinListesiMi, [...VARSAYILAN_GIZLI]);
+const acikMi = (v: unknown): v is boolean => typeof v === 'boolean';
+export const useAgacAcik = () => useKalici<boolean>(ANAHTAR.agac, acikMi, false);

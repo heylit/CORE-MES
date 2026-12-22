@@ -11,9 +11,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window
 type Kip = 'durdur' | 'uyar' | 'direkt';
 const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1' };
 const TESLIMSIZ = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
-const KARTSIZ_RET = 'Refakat kartı okutulmadan iş başlamaz.';
-// Birden çok malzeme varken başlık "Malzeme seç ya da etiketini okut" olur.
-const PENCERE = /etiketini okut$/;
+const KARTSIZ_RET = 'Malzeme kartı okutulmadan iş başlamaz.';
+// Aynı malzemeden birden çok lot varken başlık "Hangi lotla?" olur.
+const PENCERE = /^(Malzeme kartını okut|Hangi lotla\?)$/;
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const paket = (oncullu: boolean) => ({
   id: 'tmi-ie-42', no: 'UE-DENEME-42', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 20 · Freze', machine: 'IST-1',
@@ -29,7 +29,7 @@ type Olay = { cid: string; state?: string };
 const baslatmalar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle')
   .flatMap((i) => (i.govde as { satirlar?: Olay[] }).satirlar ?? []).filter((e) => e.state === 'running');
 
-function kur(g: { kip: () => Kip | null; oncullu?: boolean; kartlar?: () => ReturnType<typeof kart>[] | null; cevap?: (satirlar: Olay[]) => unknown }): Istek[] {
+function kur(g: { kip: () => Kip | null; kartsiz?: 'durdur' | 'gec'; oncullu?: boolean; kartlar?: () => ReturnType<typeof kart>[] | null; cevap?: (satirlar: Olay[]) => unknown }): Istek[] {
   const p = paket(g.oncullu ?? true);
   const istekler = sunucuKur(ISTASYONLU, {
     belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] },
@@ -45,8 +45,8 @@ function kur(g: { kip: () => Kip | null; oncullu?: boolean; kartlar?: () => Retu
     if (!String(adres).endsWith('/uretim-emirleri/terminal-kurallari')) return asil(adres, istek);
     const deger = g.kip();
     if (deger === null) return new Response('{}', { status: 500 });
-    const ayar = { anahtar: 'uretim-emirleri.onceki-teslim-gecisi', tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: [] };
-    return new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], maddeler: [], yazabilir: false }), { status: 200 });
+    const satir = (anahtar: string, d: string) => ({ ayar: { anahtar, tur: 'secim', deger: d, baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null });
+    return new Response(JSON.stringify({ ayarlar: [satir('uretim-emirleri.onceki-teslim-gecisi', deger), satir('uretim-emirleri.terminal-kartsiz-baslatma', g.kartsiz ?? 'durdur')], maddeler: [], yazabilir: false }), { status: 200 });
   });
   return istekler;
 }
@@ -78,16 +78,26 @@ describe('4697 teslim alınmamış parçayla başlatma (Üretim Terminali)', () 
   }, 40000);
 
   it.each([
-    ['ayar Durdur', { kip: (): Kip => 'durdur' }],
+    ['ayar Durdur; kartsız başlatma kuralı Uyarır olsa da', { kip: (): Kip => 'durdur', kartsiz: 'gec' as const }],
     ['ayar okunamadı', { kip: (): Kip | null => null }],
-    ['adımın öncülü yok (ilk adımın hammaddesi)', { kip: (): Kip => 'direkt', oncullu: false }],
-    ['kart listesi okunamadı', { kip: (): Kip => 'direkt', kartlar: () => null }],
-    ['istasyonda birden çok malzeme teslim alınmış', { kip: (): Kip => 'direkt', kartlar: () => [kart(4), kart(5)] }],
-  ])('%s: etiket penceresi açılır', async (_ad, g) => {
+    ['adımın öncülü yok (ilk adımın hammaddesi), kartsız başlatma kuralı Durdurur', { kip: (): Kip => 'direkt', oncullu: false }],
+    ['istasyonda aynı malzemeden birden çok lot teslim alınmış', { kip: (): Kip => 'direkt', kartlar: () => [kart(4), kart(5)] }],
+  ])('%s: pencere açılır', async (_ad, g) => {
     const istekler = kur(g);
     await baslat(istekler);
     expect(await screen.findByRole('dialog', { name: PENCERE }, { timeout: 10000 })).toBeTruthy();
     expect(baslatmalar(istekler)).toEqual([]);
+  }, 40000);
+
+  it.each([
+    ['öncülü olmayan adımda kartsız başlatma kuralı Uyarır', { kip: (): Kip => 'durdur', kartsiz: 'gec' as const, oncullu: false }],
+    ['kart listesi okunamadı: lotu sunucu arar', { kip: (): Kip => 'direkt', kartlar: () => null }],
+  ])('4706 %s: pencere açılmaz, iş kartsız gider', async (_ad, g) => {
+    const istekler = kur(g);
+    await baslat(istekler);
+    await waitFor(() => { expect(baslatmalar(istekler)).toHaveLength(1); }, { timeout: 10000 });
+    expect(pencere()).toBeNull();
+    expect(baslatmalar(istekler)[0]).not.toHaveProperty('refakatPartisiId');
   }, 40000);
 
   it('istasyonda tek malzeme teslim alınmışsa ayar ne olursa olsun iş onun kaydıyla başlar', async () => {
@@ -105,7 +115,7 @@ describe('4697 teslim alınmamış parçayla başlatma (Üretim Terminali)', () 
     expect(pencere()).toBeNull();
   }, 40000);
 
-  it.each(['bağlantı ekran açıkken kesildi', 'terminal yerel kipte'])('çevrimdışı terminal (%s): ayar geçse de etiket penceresi açılır, başlatma gitmez', async (hal) => {
+  it.each(['bağlantı ekran açıkken kesildi', 'terminal yerel kipte'])('4706 çevrimdışı terminal (%s): ayar geçiyorsa pencere açılmaz, iş başlar; lotu bağlantı gelince sunucu arar', async (hal) => {
     const istekler = kur({ kip: () => 'direkt' });
     await ekraniAc(istekler);
     if (hal === 'terminal yerel kipte') {
@@ -114,8 +124,9 @@ describe('4697 teslim alınmamış parçayla başlatma (Üretim Terminali)', () 
       vi.spyOn(depo, 'status').mockReturnValue({ ...durum, mode: 'local' });
     } else vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
     await baslat(istekler);
-    expect(await screen.findByRole('dialog', { name: PENCERE }, { timeout: 10000 })).toBeTruthy();
-    expect(baslatmalar(istekler)).toEqual([]);
+    const durum = () => within(screen.getByRole('group', { name: 'İş durumu' }));
+    await waitFor(() => { expect((durum().getByRole('button', { name: /Durdur/ }) as HTMLButtonElement).disabled).toBe(false); }, { timeout: 10000 });
+    expect(pencere()).toBeNull();
   }, 40000);
 
   it('istasyondaki tek malzeme biliniyorsa liste yeniden okunamasa da iş onun kaydıyla başlar', async () => {

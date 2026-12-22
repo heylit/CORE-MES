@@ -7,7 +7,7 @@ const BEKLENEN: Record<string, number> = { '--yazi-xs': 12, '--yazi-s': 14, '--y
 test('kökte %130 yazı boyunda yazı değişkenleri ve ortak düğme yazısı 1,3 kat büyür', async ({ page, ag, ac }) => {
   await yazi130(page);
   await ac('/malzemeler');
-  const dugme = page.getByRole('button', { name: 'Dışa aktar' });
+  const dugme = page.getByRole('button', { name: 'Diğer', exact: true });
   await expect(dugme).toBeVisible();
   const olcu = await page.evaluate((adlar) => {
     const kok = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);

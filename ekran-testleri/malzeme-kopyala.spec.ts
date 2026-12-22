@@ -1,4 +1,4 @@
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, malzemeKartiAc, tasmaOlc, test } from './ortak.ts';
 
 // 4364: kart başlığında Kopyala; telefonda yalnız simge kalır (adı erişilebilir adda), başlık satırı taşmaz, Düzenle görünür.
 // Kopya sihirbazı açılır, kaydedilmez: örnek veri değişmez.
@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 test('kart başlığında Kopyala görünür, başlık taşmaz; kopya sihirbazı ERP kodunu boş açar', async ({ page, ag, ac }) => {
   await ac('/malzemeler');
   await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Flanş');
-  await page.getByText('ORNEK Flanş').first().click();
+  await malzemeKartiAc(page, 'ORNEK Flanş');
   const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
   await expect(sayfa).toBeVisible();
   const kopyala = sayfa.getByRole('button', { name: 'Kopyala', exact: true });

@@ -351,11 +351,6 @@ function KuralDuzenleyici() {
         acik={p.autoCall} degistir={(v) => S('autoCall', v)}
       />
       <Anahtar
-        etiket="Terminale göndermede kalite onayı"
-        aciklama="Hazırlık paketi önce kaliteye onaya gönderir; kalite onaylamadan terminale gönderilmez. Onaydan sonra değişiklik olursa yeniden onay gerekir."
-        acik={p.approval} degistir={(v) => S('approval', v)}
-      />
-      <Anahtar
         etiket="Değişiklikte ara onay sor"
         aciklama="Çalışmış işte son numune reddedilir, revizyon, istasyon, makine ya da paket içeriği (kontrol planı, adımlar, dokümanlar, süreler) değişirse Hazırlık yeniden başlatmada ilk parça onayı istenip istenmeyeceğine karar verir."
         acik={p.fpRestart !== false} degistir={(v) => S('fpRestart', v)}

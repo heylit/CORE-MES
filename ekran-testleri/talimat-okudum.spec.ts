@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, kartsizBaslatmaDurdurur, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 3968 a: "Talimat okundu" açık ve iş emrinde okunmamışsa Başlat talimatı tam sayfa açar; büyük "Okudum, anladım" onayı yazılmadan iş başlamaz.
@@ -36,6 +36,7 @@ test.describe('3968 talimat okudum onayı', () => {
     await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: hazirlik(durum) }));
     await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar } }));
     await page.route('**/api/uretim-emirleri/9902/talimat-okundu', (r) => { onaylar.push(r.request().postDataJSON()); durum = 'tamam'; return r.fulfill({ json: { isEmriId: 99020, surum: 3 } }); });
+    await kartsizBaslatmaDurdurur(page);
     await ac('/uretim-terminali');
     await expect(page.getByText('Başlatılamaz · eksik: Talimat okundu', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'İşi Başlat', exact: true }).first().click();
@@ -56,6 +57,6 @@ test.describe('3968 talimat okudum onayı', () => {
     await onay.click();
     await expect.poll(() => onaylar).toEqual([{ isEmriId: 99020 }]);
     await expect(pencere).toHaveCount(0);
-    await expect(page.getByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Malzeme kartını okut' })).toBeVisible();
   });
 });

@@ -4,7 +4,7 @@ import { useArkon } from '../veri/baglam.ts';
 import { bekleyenNumuneSayisi } from './kurallar.ts';
 import './kalite.css';
 
-// A4: Kalite onayları, Bakım ve Raporlar sekmedir (merkez/Merkezler.tsx sayfa dosyalarını doğrudan yükler; her biri kalite.css'i kendisi alır).
+// A4: Bakım ve Raporlar sekmedir (merkez/Merkezler.tsx sayfa dosyalarını doğrudan yükler; her biri kalite.css'i kendisi alır).
 
 // Öteki parçaların kullandığı bileşenler (PARCA-SOZLESMESI.md): A1 ve A5 ölçü aleti, numune penceresi ve SPC'yi kullanır.
 export { AletSecimi, NumunePenceresi, OlcuAletleri, olcumAletiBul, useOlcumAletleri, type NumuneIstegi } from './OlcuAletleri.tsx';

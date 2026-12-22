@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -14,7 +15,9 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { isEmirleriDegistiDinle, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  BASLANGIC_TESLIMDEN_SONRA, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, TUR_DEGISMEZ, emirDuzenlemeIhlali, isEmriDuzenlemeIhlali,
+  BASLANGIC_TESLIMDEN_SONRA, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, KILIT_DIS_KONTROL, KILIT_FASON_KAYNAK, KILIT_FASON_TUR, KILIT_IS_BASLADI, KILIT_IS_BITTI,
+  KILIT_IS_IPTAL, KILIT_KAPANDI, KILIT_ONCELIK, KILIT_SMARTES, KILIT_TESLIM, ONCELIK_BASLAMIS, TUR_DEGISMEZ, emirDuzenlemeIhlali, emirKilitleri,
+  isEmriDuzenlemeIhlali, isEmriKilitleri,
 } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
 import { bekleyenIsEmriIceriginiYaz } from './sorgular.ts';
@@ -47,11 +50,40 @@ describe('4549 D4 düzenleme kuralları (saf)', () => {
     assert.equal(emirDuzenlemeIhlali(e, { baslangic: '2026-12-31' }), BASLANGIC_TESLIMDEN_SONRA);
     assert.equal(emirDuzenlemeIhlali(e, { teslim: null, baslangic: '2027-01-05' }), null);
   });
+  test('4710 emir kilitleri: SmartES önce, kapalı emirde hepsi; bağlı teslim ve başlamış emrin önceliği tek başına', () => {
+    const e = { durum: 'planli' as const, arsiv: false, smartesKaynakli: false, teslimBagli: false };
+    assert.deepEqual(emirKilitleri(e), { hepsi: null, teslim: null, oncelik: null });
+    assert.deepEqual(emirKilitleri({ ...e, durum: 'taslak' }), { hepsi: null, teslim: null, oncelik: null });
+    assert.deepEqual(emirKilitleri({ ...e, durum: 'basladi', teslimBagli: true }), { hepsi: null, teslim: KILIT_TESLIM, oncelik: KILIT_ONCELIK });
+    for (const x of [{ durum: 'bitti' as const }, { durum: 'iptal' as const }, { arsiv: true }]) {
+      assert.deepEqual(emirKilitleri({ ...e, ...x, teslimBagli: true }), { hepsi: KILIT_KAPANDI, teslim: KILIT_KAPANDI, oncelik: KILIT_KAPANDI });
+    }
+    assert.equal(emirKilitleri({ ...e, durum: 'bitti', smartesKaynakli: true }).hepsi, KILIT_SMARTES);
+  });
+  test('4710 iş emri kilitleri: çalışanda yalnız öteki makineler açık; tür, fason ve dış kontrol kendi nedeniyle; biten ve iptalde hepsi', () => {
+    const e = { durum: 'basladi' as const, arsiv: false, smartesKaynakli: false };
+    const hepsi = (n: string) => ({ is: n, tur: n, makine: n, adaylar: n });
+    const acik = { is: null, tur: null, makine: null, adaylar: null };
+    assert.deepEqual(isEmriKilitleri(e, i), acik);
+    assert.deepEqual(isEmriKilitleri(e, { ...i, durum: 'calisiyor' }), { ...hepsi(KILIT_IS_BASLADI), adaylar: null });
+    assert.deepEqual(isEmriKilitleri(e, { ...i, durum: 'tamam' }), hepsi(KILIT_IS_BITTI));
+    assert.deepEqual(isEmriKilitleri(e, { ...i, durum: 'iptal' }), hepsi(KILIT_IS_IPTAL));
+    for (const f of [{ fasonFirmaId: 4 }, { fasonFirmasiz: true }]) {
+      assert.deepEqual(isEmriKilitleri(e, { ...i, ...f }), { is: null, tur: KILIT_FASON_TUR, makine: KILIT_FASON_KAYNAK, adaylar: KILIT_FASON_KAYNAK });
+    }
+    assert.deepEqual(isEmriKilitleri(e, { ...i, fasonFirmaId: 4, durum: 'calisiyor' }), { ...hepsi(KILIT_IS_BASLADI), adaylar: KILIT_FASON_KAYNAK });
+    assert.deepEqual(isEmriKilitleri(e, { ...i, tur: 'rework' }), { ...acik, tur: TUR_DEGISMEZ });
+    assert.deepEqual(isEmriKilitleri(e, { ...i, kontrolDisi: true }), { is: null, tur: TUR_DEGISMEZ, makine: KILIT_DIS_KONTROL, adaylar: KILIT_DIS_KONTROL });
+    assert.deepEqual(isEmriKilitleri({ ...e, smartesKaynakli: true }, i), hepsi(KILIT_SMARTES));
+    assert.deepEqual(isEmriKilitleri({ ...e, arsiv: true }, i), hepsi(KILIT_KAPANDI));
+  });
   test('gövde: değişecek alan olmadan reddedilir', () => {
     assert.equal(isEmriDuzenleGovdesi.safeParse({ opNo: 10, surum: 1 }).success, false);
     assert.equal(isEmriDuzenleGovdesi.safeParse({ opNo: 10, ad: 'X', surum: 1 }).success, true);
     assert.equal(emirDuzenleGovdesi.safeParse({ surum: 1 }).success, false);
     assert.equal(emirDuzenleGovdesi.safeParse({ aciklama: null, surum: 1 }).success, true);
+    assert.equal(emirDuzenleGovdesi.safeParse({ oncelik: 1, surum: 1 }).success, true);
+    for (const oncelik of [0, 5, null]) assert.equal(emirDuzenleGovdesi.safeParse({ oncelik, surum: 1 }).success, false);
   });
 });
 
@@ -102,13 +134,13 @@ describe('4549 D4 iş emri ve üretim emri düzenleme (gerçek PostgreSQL)', () 
     return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id, aktif) VALUES ($1, $2, $3, $4) RETURNING id',
       [`DZNMK${String(sayac)}`, `ORN tezgah ${String(sayac)}`, istasyon ?? ist, aktif]))!.id;
   };
-  const ac = async (birincil: number): Promise<number> => {
-    const adim: IsEmriGirdisi = {
-      sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: birincil }, ayarSuresiDk: '10.00', birimSureDk: '1.5000',
+  const ac = async (birincil: number, adimSayisi = 1): Promise<number> => {
+    const adim = (n: number): IsEmriGirdisi => ({
+      sira: n, opNo: n * 10, ad: `Adım ${String(n)}`, operasyonTipiId: tipId, kaynak: { tur: 'makine', id: birincil }, ayarSuresiDk: '10.00', birimSureDk: '1.5000',
       terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [],
-    };
+    });
     return (await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
-      projeId, malzemeNo: urunNo, adet: 3, teslim: null, oncelik: 3, kaynakRotaRevizyonId: rev, isEmirleri: [adim],
+      projeId, malzemeNo: urunNo, adet: 3, teslim: null, oncelik: 3, kaynakRotaRevizyonId: rev, isEmirleri: Array.from({ length: adimSayisi }, (_, n) => adim(n + 1)),
     }))).uretimEmriId;
   };
   const surum = async (id: number) => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
@@ -243,6 +275,77 @@ describe('4549 D4 iş emri ve üretim emri düzenleme (gerçek PostgreSQL)', () 
     assert.ok(iz.length >= 1);
   });
 
+  // 4710 (Risk K1): /duzenle'deki öncelik, /oncelik ucuyla aynı kural ve deftere uyar.
+  test('emir düzenle öncelik: öteki alanla tek sürüm ve tek olay, defterde eski ve yeni; aynı öncelik deftere yazılmaz; başlamış emirde 409 ve hiçbir alan yazılmaz', async () => {
+    const id = await ac(await makine());
+    const once = await surum(id);
+    const e = async () => (await o().sahip.tek<{ o: number; b: string | null }>("SELECT oncelik AS o, to_char(baslangic, 'YYYY-MM-DD') AS b FROM uretim_emri WHERE id = $1", [id]))!;
+    const defter = () => o().sahip.sorgu<{ eski: number; yeni: number; kisi: number }>(
+      'SELECT eski_oncelik AS eski, yeni_oncelik AS yeni, kisi_id AS kisi FROM uretim_emirleri_oncelik_degisimi WHERE uretim_emri_id = $1 ORDER BY id', [id]);
+    const gelen: number[] = [];
+    const birak = isEmirleriDegistiDinle(async (_db, olay) => { gelen.push(olay.uretimEmriId); });
+    try {
+      const c = await emirDuzenle(id, { oncelik: 1, baslangic: '2027-01-04' });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.equal(c.govde.emir.oncelik, 1);
+    } finally { birak(); }
+    assert.deepEqual([await e(), await surum(id), gelen], [{ o: 1, b: '2027-01-04' }, once + 1, [id]]);
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    assert.deepEqual(await defter(), [{ eski: 3, yeni: 1, kisi }]);
+    assert.equal((await emirDuzenle(id, { oncelik: 1, aciklama: 'ORN' })).durum, 200);
+    assert.equal((await defter()).length, 1, 'aynı öncelik değişim değil');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = $1", [id]);
+    const [surumu, sonra] = [await surum(id), await e()];
+    const r = await emirDuzenle(id, { oncelik: 2, baslangic: '2027-01-08' });
+    assert.deepEqual([r.durum, r.govde.mesaj], [409, ONCELIK_BASLAMIS]);
+    assert.deepEqual([await e(), await surum(id), (await defter()).length], [sonra, surumu, 1]);
+    assert.equal((await emirDuzenle(id, { baslangic: '2027-01-08' })).durum, 200, 'başlamış emirde öncelik dışı alan değişir');
+  });
+
+  // 4710 (Risk K2): terminaldeki iş de düzenlenir; neyin ne olduğu değişiklik defterinden okunur.
+  test('iş emri değişikliğinin eski ve yeni adı ile süresi değişiklik defterindedir', async () => {
+    const id = await ac(await makine());
+    const i = await isEmriSatiri(id);
+    assert.equal((await duzenle(id, { ad: 'ORN sonraki ad', birimSureDk: '4' })).durum, 200);
+    const iz = await o().sahip.tek<{ d: Record<string, { eski: unknown; yeni: unknown }> }>(
+      "SELECT alanlar AS d FROM denetim_degisiklik WHERE tablo = 'uretim_emirleri_is_emri' AND anahtar = jsonb_build_object('id', $1::int) AND islem = 'guncelle' ORDER BY id DESC LIMIT 1", [i.id]);
+    assert.deepEqual(iz?.d['ad'], { eski: 'Adım 1', yeni: 'ORN sonraki ad' });
+    assert.deepEqual([Number(iz?.d['birim_sure_dk']?.eski), Number(iz?.d['birim_sure_dk']?.yeni)], [1.5, 4]);
+  });
+
+  test('4710 ayrıntı ve komut cevabı kilitleri taşır: emir ve her iş emri, sunucunun kuralıyla', async () => {
+    const id = await ac(await makine());
+    const oku = async () => (await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${id}`)).govde.emir.kilitler;
+    const acik = { is: null, tur: null, makine: null, adaylar: null };
+    assert.deepEqual(await oku(), { hepsi: null, teslim: null, oncelik: null, isEmirleri: [{ opNo: 10, ...acik }] });
+    assert.deepEqual((await duzenle(id, { ad: 'ORN' })).govde.emir.kilitler?.isEmirleri, [{ opNo: 10, ...acik }], 'komut cevabında da var');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE uretim_emri_id = $1", [id]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'basladi', baslama = now(), teslim_bagli = true WHERE id = $1", [id]);
+    assert.deepEqual(await oku(), {
+      hepsi: null, teslim: KILIT_TESLIM, oncelik: KILIT_ONCELIK,
+      isEmirleri: [{ opNo: 10, is: KILIT_IS_BASLADI, tur: KILIT_IS_BASLADI, makine: KILIT_IS_BASLADI, adaylar: null }],
+    });
+  });
+
+  // 4710 (Risk K3): kilitler zaten okunan satırlardan hesaplanır; iş emri sayısı sorgu sayısını büyütmez.
+  test('emir ayrıntısının sorgu sayısı iş emri sayısıyla artmaz', async () => {
+    const m = await makine();
+    const olc = async (adimSayisi: number): Promise<number> => {
+      const id = await ac(m, adimSayisi);
+      const yol = `/adimli-emirler/${id}`;
+      await istek('planlama_proje', 'GET', yol);
+      const sorgu = () => istekBoyutlari().filter((b) => b.yol === '/api/adimli-emirler/:id' && b.yontem === 'GET').reduce((t, b) => t + b.toplamSorgu, 0);
+      const once = sorgu();
+      const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', yol);
+      assert.equal(c.govde.emir.kilitler?.isEmirleri.length, adimSayisi);
+      return sorgu() - once;
+    };
+    // İlk adımın öncesi yoktur, eksik adet okuması iki adımla başlar.
+    const [az, cok] = [await olc(2), await olc(10)];
+    assert.ok(az > 0, 'sorgu sayılmadı');
+    assert.equal(cok, az);
+  });
+
   test('SmartES emrinde iki düzenleme de 409', async () => {
     const m1 = await makine();
     const e = await o().vt.tx((db) => smartesYazariyla(db, async () => {
@@ -259,6 +362,7 @@ describe('4549 D4 iş emri ve üretim emri düzenleme (gerçek PostgreSQL)', () 
     assert.equal((await isEmriSatiri(e)).ad, 'ORN adım');
     const okuma = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
     assert.equal(okuma.govde.emir.smartesKaynakli, true, 'ekran düzenlemeyi gizlesin diye');
+    assert.deepEqual([okuma.govde.emir.kilitler?.hepsi, okuma.govde.emir.kilitler?.isEmirleri[0]?.makine], [KILIT_SMARTES, KILIT_SMARTES]);
     assert.equal((await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${await ac(await makine())}`)).govde.emir.smartesKaynakli, false);
   });
 });

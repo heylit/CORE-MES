@@ -77,7 +77,7 @@ export function UretimLotlari() {
   }] : SUTUNLAR;
   return (
     <section className="tc-stok tc-ulot">
-      <SayfaBasi baslik="Üretim lotları" alt="Hazırlıkta doğan lotlar: refakat kartı lot sürdükçe aynı kalır; bölünen ve birleşen lot yeni kart alır." />
+      <SayfaBasi baslik="Üretim lotları" alt="Emre verilen malzemenin lotları: malzeme kartı lot sürdükçe aynı kalır; bölünen ve birleşen lot yeni kart alır." />
       {v !== undefined && !v.akisAcik && (
         <p className="tc-stok-bilgi" role="status">Üretim lotu akışı kapalı: depo hazırlığı bugünkü gibi çalışır. Açmak için Sistem Ayarları &gt; Modül ayarları &gt; Stok.</p>
       )}

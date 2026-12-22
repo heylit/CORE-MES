@@ -80,7 +80,7 @@ describe('4158 a: kompakt şerit düzeni', () => {
     expect(dar.getAttribute('aria-expanded')).toBe('false');
   });
 
-  test('alt çubuk eksik olanı yazar; yeni kartta üst satır "Yeni malzeme"; katalog tek satırlık panel başlığıdır (4520 a)', async () => {
+  test('alt çubuk eksik olanı yazar; yeni kartta üst satır "Yeni malzeme"; katalog adını yinelemez (4520 a, 4715)', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni');
     const alt = await screen.findByRole('navigation', { name: 'Sihirbaz' });
@@ -92,7 +92,9 @@ describe('4158 a: kompakt şerit düzeni', () => {
     cleanup();
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler');
-    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu', level: 2 })).toBeTruthy();
+    // 4715: sayfa adını üst çubuk yazar; katalog arama satırıyla başlar, adını yinelemez.
+    expect(await screen.findByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Malzeme Kataloğu' })).toBeNull();
     expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
     expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
   });

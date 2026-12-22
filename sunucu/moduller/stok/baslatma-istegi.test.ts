@@ -210,6 +210,31 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
     assert.equal(await istekMiktari(ikinci, hm), 62, 'verilen sarf düşülür');
   });
 
+  test('4706 D2: üretim lotu akışında işin malzemesi başka istasyondan alınınca lot doğar ve onunla gelir', async () => {
+    const ayar = (acik: boolean) => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.uretim-lotu-akisi', $1::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+      [JSON.stringify(acik), kisiler.get('yonetici')]);
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine, 4, '0');
+    await malKabul(hm, '10');
+    await istasyonaTasi(hm, b.id, '10');
+    const [ka, kb] = await o().vt.tx(async (db) => [await istasyonKonumuBul(db, a.id, 'istasyonId'), await istasyonKonumuBul(db, b.id, 'istasyonId')]);
+    await ayar(true);
+    try {
+      const c = await istek<{ acilanKartlar?: { etiket: string }[] }>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste',
+        { istasyonId: a.id, uretimEmriId: e, opNo: 10, malzemeId: hm, kaynakKonumId: kb, buEmrin: null, kaynakKimligi: randomUUID() });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const lot = await o().vt.sorgu<{ lotNo: string; konumId: number; miktar: number }>(
+        `SELECT r.lot_no AS "lotNo", b.konum_id AS "konumId", b.miktar::float8 AS miktar FROM stok_refakat_partisi r
+           JOIN stok_parti p ON p.refakat_partisi_id = r.id JOIN stok_bakiye b ON b.parti_id = p.id AND b.miktar <> 0 WHERE r.uretim_emri_id = $1`, [e]);
+      assert.deepEqual(lot.map((x) => [x.konumId, x.miktar]), [[ka, 4]]);
+      assert.deepEqual(c.govde.acilanKartlar?.map((x) => x.etiket), [lot[0]!.lotNo]);
+    } finally {
+      await ayar(false);
+    }
+  });
+
   test('firesiz ve sarfsız emirde istek adet x miktardır (önceki davranış)', async () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];

@@ -98,7 +98,7 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
     ['İstasyon', yer.istasyon ? mono(yer.istasyon) : null],
     ['Makine', yer.makine ? <span title={yer.makineAd ?? undefined}>{mono(yer.makine)}{yer.makineAd ? ` · ${yer.makineAd}` : ''}</span> : <span className="tc-ay1-ai-uyari">Seçilmedi</span>],
     ['Operatör', operator || null],
-    ['Refakat kartı', typeof is.kart === 'number' ? mono(`#${String(is.kart)}`) : null],
+    ['Malzeme kartı', typeof is.kart === 'number' ? mono(`#${String(is.kart)}`) : null],
     ['Plan sırası', plan?.sira ? [`${String(plan.sira)}. sıra`, plan.kaynak?.ad].filter(Boolean).join(' · ') : null],
   ];
   const acikNot = (is.pins ?? []).filter((p) => p.status === 'open').length;

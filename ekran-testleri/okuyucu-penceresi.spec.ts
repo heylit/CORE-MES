@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, kartsizBaslatmaDurdurur, test } from './ortak.ts';
 
 // El okuyucu klavye gibi hızlı yazar ve Enter ile bitirir. Pencere açılınca kişi hiçbir alana dokunmadan okutur: okutma pencerenin
 // alanına yazılmalı, son Enter pencereyi kapatmamalı. Paket ORN- sentetik.
@@ -14,17 +14,18 @@ test.describe('terminal', () => {
     const p = { ...paket, id: `ekran-4675-${bilgi.testId}-${String(bilgi.retry)}`, no: 'UE-ORN-4675', tmi: { emirId: 9905, isEmriId: 99351, opNo: 10 } };
     await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
     await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
+    await kartsizBaslatmaDurdurur(page);
     await ac('/uretim-terminali');
     const baslat = page.getByRole('button', { name: /İşi Başlat/ }).first();
     await expect(baslat).toBeEnabled({ timeout: 20_000 });
     await baslat.click();
-    const pencere = page.getByRole('dialog', { name: 'Malzeme etiketini okut' });
+    const pencere = page.getByRole('dialog', { name: 'Malzeme kartını okut' });
     await expect(pencere).toBeVisible();
     await page.keyboard.type('ORN-OKUTMA-1');
     await page.keyboard.press('Enter');
-    const alan = pencere.getByLabel('Malzeme etiketi', { exact: true });
+    const alan = pencere.getByLabel('Malzeme kartı', { exact: true });
     await expect(alan).toHaveValue('ORN-OKUTMA-1');
-    await expect(pencere.getByText(/Etiket okunamadı/)).toBeVisible();
+    await expect(pencere.getByText(/Kart okunamadı/)).toBeVisible();
     await pencere.getByRole('button', { name: 'Vazgeç' }).focus();
     // Okuyucu hızıyla tanınır (tuşlar arası 60 ms): tuşlar sayfanın içinden art arda gönderilir, yüklü makinede araya gecikme girmez.
     // Enter tutulmazsa tarayıcı odaktaki Vazgeç'i tıklar.

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cigNoktasi, isKurallari, isTuru, isoHafta, istasyonAyari, istasyonDenetimi, kuralOzeti, kurallariKopyala, numuneEtiketi, numuneOlaylari,
-  numuneOlculeri, numunePlani, numunePlaniYaz, onayBekliyor, onayGerekir, onayReddedildi, onayli, paketDenetimi, paketKartDurumu,
+  numuneOlculeri, numunePlani, numunePlaniYaz, paketDenetimi, paketKartDurumu,
   parcaAilesi, seriNo, siradakiOlcen, sinirYakin, varsayilanSablon,
 } from './kurallar.ts';
 import type { KuralSablonu, NumuneKurali, Pkg, Result } from './tipler.ts';
@@ -159,18 +159,7 @@ describe('A2 kurallar eski hesaplarla aynı', () => {
     expect(numunePlaniYaz(paket(), kurallar)).toEqual(S.numunePlaniYaz(paket(), kurallar));
   });
 
-  it('yayın onayı, yayın öncesi kontrol ve paket kartı durumu', () => {
-    const onaylar: Partial<Pkg>[] = [
-      {}, { approval: { ok: true, by: 'K', at: 20 } }, { approval: { ok: true, by: 'K', at: 5 } }, { approval: { ok: false, by: 'K', at: 20 } },
-      { apReq: { at: 15, by: 'H' } }, { apReq: { at: 15, by: 'H' }, approval: { ok: false, by: 'K', at: 12 } }, { apReq: { at: 15, by: 'H' }, approval: { ok: true, by: 'K', at: 16 } },
-    ];
-    for (const ap of [false, true]) {
-      politika.approval = ap;
-      for (const o of onaylar) {
-        const p = paket(o);
-        expect([onayli(p), onayReddedildi(p), onayBekliyor(p), onayGerekir(p, { approval: ap })]).toEqual([H.apOk(p), H.apRejected(p), H.apPending(p), H.needApproval(p)]);
-      }
-    }
+  it('yayın öncesi kontrol ve paket kartı durumu', () => {
     for (const p of [paket(), paket({ machine: '' }), paket({ opType: 'depo', st: { items: [] }, plan: [], steps: [] }), paket({ files: [{ kind: 'model', name: 'm.step' }], primary: null }), paket({ tmi: { emirId: 1, isEmriId: 2, opNo: 10, rotaEksik: 'Girdi yok' } as Pkg['tmi'] })]) {
       // 1307 b (kullanıcı teyidi 30.10): kontrol planı maddesinin yumuşaklığı ve açıklaması bilerek eskisinden ayrılır (kurallar.test.ts sınar).
       // 4212, 4471: `asilir`, `madde`, `etki` yeni alandır; gönderme maddesinin yumuşaklığı Üretim kuralları satırından gelir (kurulum
@@ -180,7 +169,7 @@ describe('A2 kurallar eski hesaplarla aynı', () => {
       expect(planOzu(paketDenetimi(p, TESIS))).toEqual(planOzu(H.validate(p)));
     }
     const eskiDurum = (x: Pkg, r: Result | null) => (r && r.state === 'done' ? 'done' : r && r.state && r.state !== 'queued' && x.status !== 'draft' ? 'production' : x.status);
-    for (const st of ['draft', 'published', 'review'] as const) {
+    for (const st of ['draft', 'published'] as const) {
       for (const r of [null, { state: 'queued' }, { state: 'running' }, { state: 'done' }] as (Result | null)[]) expect(paketKartDurumu(paket({ status: st }), r)).toBe(eskiDurum(paket({ status: st }), r));
     }
     expect(istasyonBul(TESIS, 'IST-1').name).toBe('Deneme tezgah');

@@ -80,7 +80,7 @@ test.describe('4465 matris tabloları kabını doldurur', () => {
     ['/vardiya', 'table.tc-vr-matris', 'Haftalık vardiya matrisi'],
     ['/vardiya/personel', 'table.tc-vr-matris', 'Vardiya başına personel'],
     ['/ik-islemlerim/ekip-takvimi', 'table.tc-ikm-cizelge', 'Ekip izin takvimi'],
-    ['/uretim-emirleri/hazirlik-listesi', 'table.tc-hl-tablo', 'Hazırlık listesi'],
+    ['/uretim-emirleri/hazirlik-listesi', 'table.tc-ih-tablo', 'Hazırlık listesi'],
   ] as const) {
     test(`${ad}: geniş ekranda sağa kadar; dar ekranda belge taşmaz`, async ({ page, ac }, bilgi) => {
       if (genisMi(bilgi)) await page.setViewportSize(GENIS);

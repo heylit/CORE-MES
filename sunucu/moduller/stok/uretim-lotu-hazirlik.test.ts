@@ -890,7 +890,7 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const eski = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id) SELECT uretim_emri_id, 99, malzeme_id, acan_kisi_id FROM stok_refakat_partisi WHERE id = $1 RETURNING id`, [ul.id]))!.id;
     assert.deepEqual(await ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: eski }), { lot: null, saglam: null, uyari: null }, 'eski kart: -H yok');
-    await red400(ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: 2147483000 }), 'Refakat kartı bulunamadı.');
+    await red400(ayir({ uretimEmriId: e, istasyonId: a, refakatPartisiId: 2147483000 }), 'Malzeme kartı bulunamadı.');
     // Hatalı kaydı aynı işlemde reddedilirse (çağıranın hatası) -K ve soy satırı geri döner.
     const kokLotlari = () => o().vt.sorgu('SELECT id, lot_no, birlestigi_refakat_partisi_id FROM stok_refakat_partisi WHERE kok_refakat_partisi_id = $1 ORDER BY id', [ul.id]);
     const sonra = await kokLotlari();

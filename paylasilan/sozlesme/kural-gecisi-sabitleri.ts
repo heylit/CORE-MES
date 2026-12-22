@@ -23,7 +23,8 @@ export const KURAL_GECISI_GEREKCE_EN_COK = 500;
 // 4271 (karar 07.12 madde 1 ve 2): alışma kipinde veri bozmadan geçilen engeller. 4273'ten sonra her biri kendi satırıyla Uyarır/Durdurur
 // (ilk dördü Gerekçeyle geç de) olur; eski izler 'alisma' kipiyle kalır.
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda operatörün hurda sayımı; hurda hatalı lotu (-H) ve kalite kararıyla ayrılır. İki etki, Uyarır.
-export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'lotta-hurda'] as const;
+// 4706 (kullanıcı 22.12): malzemesi istasyonda görünmeyen işi kartsız başlatma. Gerekçesi başlatma kaydındadır (stok), deftere yalnız Uyarır yazılır.
+export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'lotta-hurda', 'kartsiz-baslatma'] as const;
 export type AlismaKurali = (typeof ALISMA_KURALLARI)[number];
 
 // 4273 madde 6: terminalin kendi sorduğu engeller (sunucu denetlemez). Gerekçeyle geç'te gerekçe ve iz sunucuya yazılır; yazılamazsa iş durur.
@@ -92,6 +93,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'lotta-hurda': 'Üretim lotunda hurda', 'fason-sira': 'Önceki adım başlamadan fasona gidiş',
   'emir-makinesi-disi': 'Emirde seçili olmayan makine',
   'onceki-hatali': 'Önceki adımda hatalı ya da rework\'te parça', 'onceki-teslim': 'Önceki adımın parçası teslim alınmadı',
+  'kartsiz-baslatma': 'Malzemesi görünmeden kartsız başlatma',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
@@ -113,6 +115,8 @@ export const TERMINAL_ETKI_KURULUMU = {
   'uretim-emirleri.terminal-emir-makinesi-disi': 'sor',
   // 4620 D5c2 (08.12 engel varsayılanı): Uyarır; hurda yazılır, iz kalır.
   'uretim-emirleri.terminal-lotta-hurda': 'gec',
+  // 4706 (kullanıcı 22.12): kart isteğe bağlı; iş başlar, iz kalır.
+  'uretim-emirleri.terminal-kartsiz-baslatma': 'gec',
 } as const;
 export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
 export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [

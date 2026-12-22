@@ -33,44 +33,24 @@ function kur(adres = ADRES, matris: AdimMatrisiCevabi = MATRIS) {
   ac([{ yol: ADRES, ekran: HazirlikSayfasi }], adres);
   return istekler;
 }
-const grupBasliklari = () => [...document.querySelectorAll('.tc-hl-grup th')].map((h) => h.querySelector('b')?.textContent ?? h.querySelector('a')?.textContent);
 
 describe('4627 Hazırlık sayfası', () => {
-  it('açılış Liste sekmesi, emre göre; sekmeler Liste ve Şablon', async () => {
+  it('sayfa listeyle açılır; Şablon düğmesi şablonu, Listeye dön listeyi getirir', async () => {
     kur();
     await screen.findByRole('table', { name: 'Hazırlık listesi' });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Liste', 'Şablon']);
-    expect(screen.getByRole('tab', { name: 'Liste' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Emre göre' }).getAttribute('aria-pressed')).toBe('true');
-    expect(grupBasliklari()).toEqual(['UE-ORN-1', 'UE-ORN-2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Şablon' }));
+    expect(await screen.findByText("Emre ve OP'ye özel farklar")).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Hazırlık listesi' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Listeye dön' }));
+    expect(await screen.findByRole('table', { name: 'Hazırlık listesi' })).toBeTruthy();
   });
 
-  it('Operasyona göre: adımlar türle gruplu, satır emir noyu taşır; grup başlığında adım ve emir sayısı', async () => {
-    kur();
-    await screen.findByRole('table', { name: 'Hazırlık listesi' });
-    fireEvent.click(screen.getByRole('button', { name: 'Operasyona göre' }));
-    expect(await screen.findByText('ORN torna')).toBeTruthy();
-    expect(grupBasliklari()).toEqual(['ORN torna', 'ORN freze']);
-    const torna = screen.getByText('ORN torna').closest('th') as HTMLElement;
-    expect(torna.textContent).toContain('2 adım · 2 emir');
-    // Eksikli grup kaç adımda eksik olduğunu, eksiksiz grup "Hepsi hazır" der.
-    expect(torna.textContent).toContain('2 adımda eksik');
-    expect(torna.textContent).not.toContain('Hepsi hazır');
-    const freze = screen.getByText('ORN freze').closest('th') as HTMLElement;
-    expect(freze.textContent).toContain('Hepsi hazır');
-    expect(freze.textContent).not.toContain('eksik');
-    expect(screen.getAllByRole('rowheader').filter((h) => h.getAttribute('scope') === 'row').map((h) => h.querySelector('a')?.textContent)).toEqual(['UE-ORN-1', 'UE-ORN-2', 'UE-ORN-1']);
-  });
-
-  it('grup başlığındaki Şablon düğmesi Şablon sekmesini o türün adıyla süzülü açar', async () => {
-    kur(`${ADRES}?gore=operasyon`);
-    const freze = (await screen.findByText('ORN freze')).closest('th') as HTMLElement;
-    fireEvent.click(within(freze).getByRole('button', { name: 'Şablon' }));
+  it('adresteki tür şablonu o türün adıyla süzülü açar', async () => {
+    kur(`${ADRES}?sekme=sablon&tur=ORN%20freze`);
     expect((await screen.findByRole('searchbox', { name: 'Ara' }) as HTMLInputElement).value).toBe('ORN freze');
-    expect(screen.getByRole('tab', { name: 'Şablon' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it("Şablon sekmesinde şablondan ayrılan OP'ler listelenir, ilk ayrılan emrin emre özel farkı açılır", async () => {
+  it("Şablonda şablondan ayrılan OP'ler listelenir, ilk ayrılan emrin emre özel farkı açılır", async () => {
     const istekler = kur(`${ADRES}?sekme=sablon`);
     const liste = await screen.findByRole('list', { name: "Şablondan ayrılan OP'ler" });
     expect(within(liste).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['UE-ORN-1ORN ürün 1OP 20 Frezeleme: 2 fark']);
@@ -78,7 +58,7 @@ describe('4627 Hazırlık sayfası', () => {
     expect(istekler.some((i) => i.yol === '/adimli-emirler/1/hazirlik-sablonu-ozel')).toBe(true);
   });
 
-  it("ayrılan OP yoksa Şablon sekmesi bunu söyler, liste çizilmez", async () => {
+  it("ayrılan OP yoksa şablon bunu söyler, liste çizilmez", async () => {
     const tek = { ...MATRIS, emirler: [emir(2, 'UE-ORN-2', [adim(21, 10, 'Tornalama', 7)])] };
     kur(`${ADRES}?sekme=sablon`, tek);
     expect(await screen.findByText("Bütün açık OP'ler şablonu aynen izliyor.")).toBeTruthy();

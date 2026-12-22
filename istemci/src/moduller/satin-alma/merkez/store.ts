@@ -5,7 +5,7 @@
  *   - transport.artifact.ts: claude.ai önizlemesinin kendi veritabanı (önizleme derlemesinde bu dosya seçilir)
  */
 import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, RequestStatus, Settings, Supplier } from "./tipler.ts";
-import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { AcilisCevabi, KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi, OnayFormuBandi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
 import type { OdemePlaniSatiri, SiparisGrubu, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisDuzenlemesiCevabi } from "#paylasilan/sozlesme/satin-alma.ts";
@@ -15,6 +15,7 @@ import { clone, uid } from "./util.ts";
 import { transport } from "./tasiyici.ts";
 
 /* ---------------- durum ---------------- */
+export type SiparisFasonOzeti = NonNullable<AcilisCevabi["siparisFasonlari"]>[number];
 export interface State {
   requests: Record<string, PurchaseRequest>;
   suppliers: Record<string, Supplier>;
@@ -24,6 +25,8 @@ export interface State {
   istekFormu?: TeklifIstekFormuCevabi | null;
   // 4454 D3: onay formunun bandı; satın almayı yazana ve onaylayana gelir.
   onayFormuBandi?: OnayFormuBandi | null;
+  /** 4708: fason adıma bağlı siparişlerin giden, dönen ve firmadaki adedi (`talepId:teklifId`). */
+  siparisFasonlari?: ReadonlyMap<string, SiparisFasonOzeti>;
   users: Record<string, AppUser>;
   me: AppUser | null;
   ready: boolean;

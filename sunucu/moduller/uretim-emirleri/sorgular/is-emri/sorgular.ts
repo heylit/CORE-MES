@@ -554,6 +554,7 @@ export async function fasonAktarimiEkle(db: Db, isEmriId: number, hedefFirmaId: 
 // (tesis, İstanbul) yapılır. Toplam yalnız o yönde hareket varsa doludur. Plan tarihi emirde tutulmaz; satın alma canlı plandan alır.
 // Dönüşler gün sırasıyla (gün, adet, hurda): satın almanın adet ağırlıklı gecikmesi için. Üst kaydın (4282) bekleyen adımları hiç
 // çalışmaz, iş partilerdedir (4391).
+const ACIK_FASON_ADIMI = "(i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit";
 export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
   return db.sorgu<FasonIsEmri>(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_ad AS urun, i.op_no AS "opNo", i.ad AS adim, i.fason_firma_id AS "firmaId",
@@ -574,9 +575,15 @@ export function fasonIsEmirleri(db: Db): Promise<FasonIsEmri[]> {
          (sum(f.adet) FILTER (WHERE f.yon = 'donus'))::int AS donen, (sum(f.hurda_adet) FILTER (WHERE f.yon = 'donus'))::int AS hurda
        FROM uretim_emirleri_fason_hareketi f WHERE f.is_emri_id = i.id
      ) h ON true
-     WHERE (i.fason_firma_id IS NOT NULL OR i.fason_firmasiz) AND i.durum <> 'tamam' AND e.durum NOT IN ('iptal', 'bitti') AND NOT e.arsiv AND NOT e.ust_kayit
+     WHERE ${ACIK_FASON_ADIMI}
      ORDER BY e.id, i.sira`,
   );
+}
+// 4708: verilen adımlardan fasonIsEmirleri'nin saydıkları (aynı koşul).
+export function acikFasonAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number }[]> {
+  return db.sorgu(
+    `SELECT i.id FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) AND ${ACIK_FASON_ADIMI} ORDER BY i.id`,
+    [[...isEmriIdleri]]);
 }
 
 export interface FasonIsEmri {
@@ -616,6 +623,12 @@ export async function gidisNetAdedi(db: Db, gidisId: number): Promise<number | n
 }
 
 // Gidişi yazan işlemin kimliği: satır yalnız eklenir (değişmez tetikleyicisi), xmin yazan işlemindir ve dondurmada korunur.
+// 4708: dönüşlerin yazan işlemi (fasonHareketiIslemi'nin toplu hâli): mal kabul satırı aynı işlemde yazılır, belge bu eşlikten bulunur.
+export function fasonDonusIslemleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; isEmriId: number; islem: string }[]> {
+  return db.sorgu(
+    `SELECT id, is_emri_id AS "isEmriId", xmin::text AS islem FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = ANY($1::int[]) AND yon = 'donus' ORDER BY id`,
+    [[...isEmriIdleri]]);
+}
 export async function fasonHareketiIslemi(db: Db, id: number): Promise<string | null> {
   return (await db.tek<{ x: string }>('SELECT xmin::text AS x FROM uretim_emirleri_fason_hareketi WHERE id = $1', [id]))?.x ?? null;
 }

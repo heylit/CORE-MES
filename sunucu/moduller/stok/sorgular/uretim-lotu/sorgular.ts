@@ -61,12 +61,14 @@ export const uretimLotuNoVarMi = async (db: Db, no: string): Promise<boolean> =>
 // Çift doğum anahtarı (toplama adımı + emir): var olan lot döner.
 export const adimdanDoganLot = async (db: Db, toplamaAdimiId: number, uretimEmriId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE toplama_adimi_id = $1 AND uretim_emri_id = $2', [toplamaAdimiId, uretimEmriId]))?.id ?? null;
+// Emrin kart ve lot sırası; işlem sonunda bırakılır, aynı işlemde yeniden alınabilir.
+export const emirLotKilidi = (db: Db, uretimEmriId: number): Promise<void> => islemKilidiAl(db, 'stok_refakat_partisi', uretimEmriId);
 // Lot doğumu: emir başına sıra (eski kartlarla aynı sayaç; kilit işlem sonunda bırakılır). Çakışmada null (eşzamanlı ikinci doğum).
 export const uretimLotuAc = async (db: Db, r: {
   lotNo: string; uretimEmriId: number; malzemeId: number; partiId: number | null; kisiId: number; adet: number | null;
-  rotaRevizyonuId: number | null; mamulRevizyonu: string | null; toplamaAdimiId: number;
+  rotaRevizyonuId: number | null; mamulRevizyonu: string | null; toplamaAdimiId: number | null;
 }): Promise<number | null> => {
-  await islemKilidiAl(db, 'stok_refakat_partisi', r.uretimEmriId);
+  await emirLotKilidi(db, r.uretimEmriId);
   return (await db.tek<{ id: number }>(
     `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet, lot_no, rota_revizyonu_id, mamul_revizyonu, toplama_adimi_id)
      SELECT $1, COALESCE(max(sira), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9 FROM stok_refakat_partisi WHERE uretim_emri_id = $1
@@ -83,6 +85,11 @@ export const uretimLotuPartileri = async (db: Db, partiIdler: readonly number[])
   partiIdler.length === 0 ? new Set() : new Set((await db.sorgu<{ id: number }>(
     `SELECT p.id FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
       WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler])).map((x) => Number(x.id)));
+// Üretim lotu partilerinin emri (parti -> emir); lot olmayan parti yoktur.
+export const hammaddeLotEmirleri = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> =>
+  partiIdler.length === 0 ? new Map() : new Map((await db.sorgu<{ id: number; emirId: number }>(
+    `SELECT p.id, r.uretim_emri_id AS "emirId" FROM stok_parti p JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+      WHERE p.id = ANY($1::bigint[]) AND r.lot_no IS NOT NULL`, [partiIdler])).map((x) => [Number(x.id), Number(x.emirId)]));
 // Refakat kartı basımı (D2b): numaralı lotun doğarken donan bilgisi; eski kartta null.
 export const uretimLotuKunyesi = (db: Db, id: number): Promise<{ lotNo: string; mamulRevizyonu: string | null; rotaRevizyonuId: number | null } | null> =>
   db.tek(`SELECT lot_no AS "lotNo", mamul_revizyonu AS "mamulRevizyonu", rota_revizyonu_id AS "rotaRevizyonuId"

@@ -4,8 +4,8 @@
    kalite (GKK) Kalite'de girilir; burada yalnız okunur ve bağlantı verilir. */
 import { esc } from "./util.ts";
 
-export type SiparisSekmesi = "kalemler" | "malkabul" | "kalite" | "fatura" | "hareketler";
-export const SIPARIS_SEKMELERI: readonly SiparisSekmesi[] = ["kalemler", "malkabul", "kalite", "fatura", "hareketler"];
+export type SiparisSekmesi = "kalemler" | "fason" | "malkabul" | "kalite" | "fatura" | "hareketler";
+export const SIPARIS_SEKMELERI: readonly SiparisSekmesi[] = ["kalemler", "fason", "malkabul", "kalite", "fatura", "hareketler"];
 export const siparisSekmesi = (k: string): SiparisSekmesi => (SIPARIS_SEKMELERI as readonly string[]).includes(k) ? k as SiparisSekmesi : "kalemler";
 
 export interface SiparisBolumu {

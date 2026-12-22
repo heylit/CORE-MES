@@ -28,7 +28,7 @@ vi.mock('../../../../../../arkon/web/src/app/yukleyici.ts', () => ({ LS: { get: 
 vi.mock('../../../../../../arkon/web/src/app/ortak-ayarlar.ts', async () => {
   const t = await import('../cekirdek/tesis.ts');
   return {
-    PLANT: TESIS, POLICY: { approval: false }, MEU: () => null, ME: () => 'Deneme', can: () => true, canSee: () => true, allowed: () => true, audit: () => {},
+    PLANT: TESIS, POLICY: {}, MEU: () => null, ME: () => 'Deneme', can: () => true, canSee: () => true, allowed: () => true, audit: () => {},
     machineOf: (id: string) => t.istasyonBul(TESIS, id), stationList: (h?: boolean) => t.istasyonListesi(TESIS, h), mcOf: (id: string) => t.makineBul(TESIS, id),
     wcOf: (id: string) => t.isMerkeziBul(TESIS, id), userInWc: () => true, APPMODE: { demo: false }, ROLE_L: {}, initials: () => '',
     currentShift: () => ({ s: VARDIYA_BASI }), downNext: () => null, downNow: () => null, downWindows: () => [], oeeCalc: () => null,

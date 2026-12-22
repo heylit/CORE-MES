@@ -169,7 +169,8 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
 
   // Kaynak: arkon/web/src/app/ortak-ayarlar.ts:48 (PERMS0) ve yazma yerlerindeki allowed() denetimleri.
   const YAZAR: Record<string, readonly ArkonRolu[]> = {
-    pkgs: ['admin', 'plan', 'prep', 'quality'],
+    // 4713: kalite paket yazmaz; pakete yalnız onay yazıyordu, onay kalktı.
+    pkgs: ['admin', 'plan', 'prep'],
     results: ['admin', 'operator', 'lead', 'quality', 'prep', 'plan'],
     requests: ['admin', 'operator', 'lead', 'quality'],
     // 124 a (19.10): planlamacıya Çizim stüdyosu (page.draw) açıldı; çizim kaydeder, silemez (silme yetkisi verilmedi).
@@ -426,11 +427,9 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
     assert.equal((await yaz('prep', 'pkgs', 'akis-p1', surum(p1), { id: 'akis-p1', status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
     assert.equal((await yaz('prep', 'draws', 'akis-d1', 0)).govde.sonuc, 'yazildi');
     assert.equal((await sil('prep', 'draws', 'akis-d1')).durum, 200);
-    // kalite: numune kararı, sonuç, paket onayı
+    // kalite: numune kararı, sonuç
     assert.equal((await yaz('quality', 'requests', 'akis-q1', 0)).govde.sonuc, 'cakisma');
     assert.equal((await yaz('quality', 'results', 'akis-r1', 0)).govde.sonuc, 'cakisma');
-    const onay = await oku('quality', 'pkgs', 'akis-p1');
-    assert.equal((await yaz('quality', 'pkgs', 'akis-p1', onay.govde.belge?.surum ?? null, { id: 'akis-p1', status: 'published', steps: [{ id: 's1' }], approval: { ok: true } })).govde.sonuc, 'yazildi');
     // amir ve yönetici: ayarlar
     assert.equal((await istek(cerezler.lead, 'POST', '/arkon/belgeler/kv/shifts/yaz', { taban: 0, govde: { v: [] }, kaynak: 'g1' })).durum, 403);
     assert.equal((await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: 0, govde: { v: {} }, kaynak: 'g1' })).durum, 200);
@@ -462,16 +461,17 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal((await yaz('lead', 'maint', 'ar-amir-1', 0, { id: 'ar-amir-1', type: 'ariza', st: 'X', status: 'open' })).govde.sonuc, 'yazildi');
     });
 
-    test('paketi yayınlamak ve geri çekmek yalnız planlama, hazırlık ve yöneticide; kalite yalnız onay yazar', async () => {
+    test('paketi yayınlamak ve geri çekmek yalnız planlama, hazırlık ve yöneticide; kalite pakete hiçbir şey yazamaz (4713)', async () => {
       const p = { id: 'yy-1', no: 'YY-1', rev: 'A', machine: 'X', status: 'draft' };
       assert.equal((await yaz('prep', 'pkgs', 'yy-1', 0, p)).govde.sonuc, 'yazildi');
-      assert.equal((await yeniden('quality', 'pkgs', 'yy-1', { status: 'published', steps: [{ id: 's1' }] })).durum, 403);
-      assert.equal((await guncel('pkgs', 'yy-1')).govde['status'], 'draft');
-      assert.equal((await yeniden('quality', 'pkgs', 'yy-1', { approval: { ok: true, at: 5 } })).govde.sonuc, 'yazildi');
+      for (const degisim of [{ status: 'published', steps: [{ id: 's1' }] }, { approval: { ok: true, at: 5 } }, { note: 'not' }]) {
+        assert.equal((await yeniden('quality', 'pkgs', 'yy-1', degisim)).durum, 403, JSON.stringify(degisim));
+      }
+      const b = (await guncel('pkgs', 'yy-1')).govde;
+      assert.deepEqual([b['status'], 'approval' in b, 'note' in b], ['draft', false, false]);
       assert.equal((await yeniden('plan', 'pkgs', 'yy-1', { status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
       assert.equal((await yeniden('quality', 'pkgs', 'yy-1', { status: 'draft' })).durum, 403);
       assert.equal((await yeniden('prep', 'pkgs', 'yy-1', { status: 'draft' })).govde.sonuc, 'yazildi');
-      // yayında olmayan pakete kalitenin öteki yazımı ve yeni yayında paket açması
       assert.equal((await yaz('quality', 'pkgs', 'yy-2', 0, { ...p, id: 'yy-2', status: 'published', steps: [{ id: 's1' }] })).durum, 403);
       assert.equal((await yaz('prep', 'pkgs', 'yy-3', 0, { ...p, id: 'yy-3', status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
     });
@@ -595,71 +595,29 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       }
     });
 
-    test('kalitenin geri gönderdiği paket yayınlanamaz; onay kuralı açıkken onaysız (silinip yeniden açılmış dahil) paket yayınlanamaz', async () => {
-      const p = { id: 'yo-1', no: 'YO-1', rev: 'A', machine: 'X', status: 'draft' };
-      assert.equal((await yaz('prep', 'pkgs', 'yo-1', 0, p)).govde.sonuc, 'yazildi');
-      assert.equal((await yeniden('prep', 'pkgs', 'yo-1', { apReq: { at: 10, by: 'x' } })).govde.sonuc, 'yazildi');
-      assert.equal((await yeniden('quality', 'pkgs', 'yo-1', { approval: { ok: false, at: 20, note: 'red' } })).govde.sonuc, 'yazildi');
-      const ret = await yeniden('prep', 'pkgs', 'yo-1', { status: 'published', steps: [{ id: 's1' }] });
-      assert.equal(ret.durum, 403);
-      assert.match(JSON.stringify(ret.govde), /kalite onayı/);
-      assert.equal((await guncel('pkgs', 'yo-1')).govde['status'], 'draft');
-      // yeniden onaya gönderilen paket (onay kuralı kapalıyken) yayınlanır
-      assert.equal((await yeniden('prep', 'pkgs', 'yo-1', { apReq: { at: 30, by: 'x' } })).govde.sonuc, 'yazildi');
-      assert.equal((await yeniden('prep', 'pkgs', 'yo-1', { status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
-      // onay kuralı açık: onaysız paket yayınlanamaz, silinip yeniden açılan da; onaylı paket yayınlanır; yönetici kuraldan muaf
-      const politika = await oku('admin', 'kv', 'policy');
-      const pTaban = politika.govde.belge?.surum ?? 0;
-      assert.equal((await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: pTaban, govde: { v: { approval: true } }, kaynak: 'g1' })).durum, 200);
-      try {
-        assert.equal((await yaz('prep', 'pkgs', 'yo-2', 0, { ...p, id: 'yo-2', status: 'published', steps: [{ id: 's1' }] })).durum, 403);
-        assert.equal((await yaz('prep', 'pkgs', 'yo-2', 0, { ...p, id: 'yo-2', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'yo-2', { status: 'published', steps: [{ id: 's1' }] })).durum, 403);
-        assert.equal((await yeniden('quality', 'pkgs', 'yo-2', { approval: { ok: true, at: 40 } })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'yo-2', { status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
-        assert.equal((await yaz('admin', 'pkgs', 'yo-3', 0, { ...p, id: 'yo-3', status: 'published', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
-      } finally {
-        const b = (await oku('admin', 'kv', 'policy')).govde.belge;
-        await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: b?.surum ?? 0, govde: { v: {} }, kaynak: 'g1' });
-      }
-    });
-
-    // Kart Arkon 33: onaydan sonra içeriği (plan, adımlar, dosyalar, uyarılar) değişen paketin yayını.
-    test('Arkon 33: onay kuralı açıkken onaydan sonra içeriği değişen paket yayınlanmaz; yeniden onaylanınca yayınlanır; içerik dışı değişiklik onayı bozmaz', async () => {
-      const p = { id: 'oz-1', no: 'OZ-1', rev: 'A', machine: 'X', status: 'draft', steps: [{ id: 's1', t: 'ilk' }] };
+    // 4713: onay kalktı. Eskiden onaya gönderilmiş, geri gönderilmiş ya da onaylandıktan sonra değişmiş paket, eski kurallar kaydında onay ayarı açık kalsa da yayınlanır.
+    test('4713: eski onay kaydı ve eski onay ayarı yayını durdurmaz; planlama ve hazırlık doğrudan yayınlar, kayıtlı onay alanları aynen kalır', async () => {
       const politika = await oku('admin', 'kv', 'policy');
       assert.equal((await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: politika.govde.belge?.surum ?? 0, govde: { v: { approval: true } }, kaynak: 'g1' })).durum, 200);
+      const eskiler: Record<string, unknown>[] = [
+        { apReq: { at: 10, by: 'ORN' } },
+        { apReq: { at: 10, by: 'ORN' }, approval: { ok: false, at: 20, by: 'ORN', note: 'ORN red' } },
+        { approval: { ok: false, at: 20, by: 'ORN' }, status: 'review' },
+        { approval: { ok: true, at: 20, by: 'ORN', ozet: '0'.repeat(64) } },
+        {},
+      ];
       try {
-        assert.equal((await yaz('prep', 'pkgs', 'oz-1', 0, p)).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('quality', 'pkgs', 'oz-1', { approval: { ok: true, at: 40 } })).govde.sonuc, 'yazildi');
-        const onayli = (await guncel('pkgs', 'oz-1')).govde['approval'] as { ozet?: unknown };
-        assert.match(String(onayli.ozet), /^[0-9a-f]{64}$/);
-        // durum, sürüm, zaman ve not içerik değildir: onay geçerli kalır, özet aynen korunur
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { note: 'not', updatedAt: 99 })).govde.sonuc, 'yazildi');
-        assert.equal(((await guncel('pkgs', 'oz-1')).govde['approval'] as { ozet?: unknown }).ozet, onayli.ozet);
-        // istemcinin gönderdiği sahte özet sayılmaz (kalite onayı aynı bırakıp özeti değiştiremez)
-        assert.equal((await yeniden('quality', 'pkgs', 'oz-1', { approval: { ...(onayli as object), ozet: 'sahte' } })).govde.sonuc, 'yazildi');
-        assert.equal(((await guncel('pkgs', 'oz-1')).govde['approval'] as { ozet?: unknown }).ozet, onayli.ozet);
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { steps: [{ id: 's1', t: 'değişti' }] })).govde.sonuc, 'yazildi');
-        const ret = await yeniden('prep', 'pkgs', 'oz-1', { status: 'published', version: 1 });
-        assert.equal(ret.durum, 403);
-        assert.match(JSON.stringify(ret.govde), /içeriği değişti/);
-        assert.equal((await guncel('pkgs', 'oz-1')).govde['status'], 'draft');
-        // uyarı da içeriktir
-        assert.equal((await yeniden('quality', 'pkgs', 'oz-1', { approval: { ok: true, at: 50 } })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { rules: { warns: [{ id: 'w1', t: 'yeni uyarı' }] } })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { status: 'published', version: 1 })).durum, 403);
-        // yeniden onay: yayınlanır; yayındaki pakette içerik değişip yeni sürüm çıkarılırsa da durur
-        assert.equal((await yeniden('quality', 'pkgs', 'oz-1', { approval: { ok: true, at: 60 } })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { status: 'published', version: 1 })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-1', { files: [{ id: 'f1', name: 'yeni.pdf' }], version: 2 })).durum, 403);
-        // özetsiz eski onay yayını durdurmaz; yönetici onay kuralından muaftır
-        assert.equal((await yaz('quality', 'pkgs', 'oz-2', 0, { ...p, id: 'oz-2', approval: { ok: true, at: 1 } })).govde.sonuc, 'yazildi');
-        await vt().tx((db) => db.sorgu(`UPDATE arkon_belge SET govde = jsonb_set(govde, '{approval}', (govde->'approval') - 'ozet') WHERE depo = 'pkgs' AND kimlik = 'oz-2'`));
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-2', { steps: [{ id: 's8' }] })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('prep', 'pkgs', 'oz-2', { status: 'published', version: 1 })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('quality', 'pkgs', 'oz-1', { approval: { ok: true, at: 70 } })).govde.sonuc, 'yazildi');
-        assert.equal((await yeniden('admin', 'pkgs', 'oz-1', { steps: [{ id: 's7' }], version: 3 })).govde.sonuc, 'yazildi');
+        for (const rol of ['prep', 'plan'] as const) for (const [n, eski] of eskiler.entries()) {
+          const id = `yo-${rol}-${n}`;
+          assert.equal((await yaz('prep', 'pkgs', id, 0, { id, no: `YO-${rol}-${n}`, rev: 'A', machine: 'X', status: 'draft', steps: [{ id: 's1' }] })).govde.sonuc, 'yazildi');
+          // Onay alanını artık hiçbir uç yazmaz: eski kayıt doğrudan satıra konur.
+          await vt().tx((db) => db.sorgu("UPDATE arkon_belge SET govde = govde || $2::jsonb WHERE depo = 'pkgs' AND kimlik = $1", [id, JSON.stringify(eski)]));
+          const c = await yeniden(rol, 'pkgs', id, { status: 'published', version: 1, steps: [{ id: 's2' }] });
+          assert.equal(c.govde.sonuc, 'yazildi', `${id} ${JSON.stringify(c.govde)}`);
+          const b = (await guncel('pkgs', id)).govde;
+          assert.equal(b['status'], 'published', id);
+          assert.deepEqual([b['apReq'], b['approval']], [eski['apReq'], eski['approval']], id);
+        }
       } finally {
         const b = (await oku('admin', 'kv', 'policy')).govde.belge;
         await istek(cerezler.admin, 'POST', '/arkon/belgeler/kv/policy/yaz', { taban: b?.surum ?? 0, govde: { v: {} }, kaynak: 'g1' });
@@ -1530,19 +1488,17 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       const q2 = await govdeOku('requests', 'kk-q');
       assert.equal(q2['by'], 'Deneme k_operator');
       assert.equal(q2['decidedBy'], 'Deneme k_quality');
-      // paket: onay ve geri gönderme alanları, geçmiş girdisi
-      await yaz2('prep', 'pkgs', 'kk-p', { id: 'kk-p', machine: 'X', by: 'Sahte', apReq: { by: 'Sahte', at: 1 }, history: [{ v: 1, by: 'Sahte', ap: 'x' }] });
+      // paket: sahibi ve geçmiş girdisi
+      await yaz2('prep', 'pkgs', 'kk-p', { id: 'kk-p', machine: 'X', by: 'Sahte', history: [{ v: 1, by: 'Sahte', ap: 'x' }] });
       const p1 = await govdeOku('pkgs', 'kk-p');
       assert.equal(p1['by'], 'Deneme k_prep');
-      assert.equal(p1['apReq'].by, 'Deneme k_prep');
       assert.equal(p1['history'][0].by, 'Deneme k_prep');
       const ps = (await oku('admin', 'pkgs', 'kk-p')).govde.belge?.surum ?? 0;
-      await yaz2('quality', 'pkgs', 'kk-p', { ...p1, approval: { ok: true, by: 'Kalitecimiş' }, history: [...p1['history'], { v: 2, by: 'Sahte' }] }, ps);
+      await yaz2('plan', 'pkgs', 'kk-p', { ...p1, note: 'not', history: [...p1['history'], { v: 2, by: 'Sahte' }] }, ps);
       const p2 = await govdeOku('pkgs', 'kk-p');
-      assert.equal(p2['approval'].by, 'Deneme k_quality');
       assert.equal(p2['by'], 'Deneme k_prep');
       assert.equal(p2['history'][0].by, 'Deneme k_prep');
-      assert.equal(p2['history'][1].by, 'Deneme k_quality');
+      assert.equal(p2['history'][1].by, 'Deneme k_plan');
       // sonuç: pin "Ad · Makine" eki korunur, CMM kişi değildir, meas.who kalır
       await yaz2('operator', 'results', 'kk-r', { id: 'kk-r', pins: [{ id: 'p1', by: 'Sahte · TZG-04', status: 'open' }], meas: { 1: { v: 1, ok: true, by: 'Sahte', who: 'op' }, 2: { v: 1, ok: true, by: 'CMM', who: 'q' } } });
       const r1 = await govdeOku('results', 'kk-r');
@@ -1568,19 +1524,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         assert.equal(c.govde.sonuc, 'yazildi', JSON.stringify(c.govde));
       };
       const oku2 = async (depo: string, kimlik: string) => (await oku('admin', depo, kimlik)).govde.belge?.govde as Record<string, any>;
-      // Onay alanının sahibi alanı kendi değeriyle bırakıp başka alanı değiştiren kişiye geçer: kalite adına onay saklanamaz.
-      await yaz2('quality', 'pkgs', 'kd-p', { id: 'kd-p', no: 'KD-1', rev: 'A', machine: 'X', status: 'review', approval: { ok: false, by: 'x' } });
-      const p1 = await oku2('pkgs', 'kd-p');
-      assert.equal(p1['approval'].by, 'Deneme k_quality');
-      await yaz3('admin', 'pkgs', 'kd-p', { ...p1, status: 'published', steps: [{ id: 's1' }], version: 2, approval: { ok: true, by: p1['approval'].by } });
-      const p2 = await oku2('pkgs', 'kd-p');
-      assert.equal(p2['approval'].ok, true);
-      assert.equal(p2['approval'].by, 'Deneme k_admin');
-      const gunluk = (await istek<{ satirlar: Record<string, unknown>[] }>(cerezler.admin, 'GET', '/arkon/kayitlar/audit')).govde.satirlar.filter((s) => s['target'] === 'KD-1' && s['action'] === 'yayınlandı');
-      assert.match(String(gunluk.at(-1)?.['detail']), /onay: Deneme k_admin/);
-      // Onayı değiştirmeyen yazım onay sahibini korur.
-      await yaz3('plan', 'pkgs', 'kd-p', { ...p2, note: 'sadece not' });
-      assert.equal((await oku2('pkgs', 'kd-p'))['approval'].by, 'Deneme k_admin');
       // history[]: dizin bazında; değişen girdinin by'ı ezilir, değişmeyen girdi ve eklenmeyen alan korunur.
       await yaz2('prep', 'pkgs', 'kd-h', { id: 'kd-h', machine: 'X', history: [{ v: 1, by: 'x', rev: 'a' }, { v: 2, by: 'x', rev: 'b' }] });
       const h1 = await oku2('pkgs', 'kd-h');
@@ -1615,42 +1558,29 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal(hv.v.by, 'Deneme k_operator · Vardiya 1');
     });
 
-    test('paket approval alanını yalnız kalite ve yönetici yazar, değiştirir, siler; başka rol approval\'a dokunmadan paketi yazabilir ve var olanı aynen geri gönderebilir', async () => {
-      const pk = (rol: ArkonRolu, kimlik: string, govde: Record<string, unknown>, taban?: number) =>
+    test('4713: paketin eski onay alanlarını (apReq, approval) hiçbir rol yazamaz, değiştiremez, silemez; kayıtlı değer aynen kalır, paketin gerisi yazılır', async () => {
+      const pk = async (rol: ArkonRolu, kimlik: string, govde: Record<string, unknown>) =>
         istek<BelgeYazCevabi>(cerezler[rol], 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`, {
-          taban: taban ?? 0, govde: { id: kimlik, no: 'AP-1', rev: 'A', machine: 'X', ...govde }, kaynak: 'g1',
+          taban: (await oku('admin', 'pkgs', kimlik)).govde.belge?.surum ?? 0, govde: { id: kimlik, no: 'AP-1', rev: 'A', machine: 'X', ...govde }, kaynak: 'g1',
         });
-      const oku3 = async (kimlik: string) => (await oku('admin', 'pkgs', kimlik)).govde.belge;
-      // yeni belge: kalite dışı rol approval içeren paket açamaz
-      for (const rol of ['prep', 'plan', 'operator', 'lead', 'maint'] as const) {
+      const oku3 = async (kimlik: string) => (await oku('admin', 'pkgs', kimlik)).govde.belge?.govde as Record<string, unknown> | undefined;
+      for (const rol of ['operator', 'lead', 'maint', 'quality'] as const) {
         assert.equal((await pk(rol, `ap-yeni-${rol}`, { approval: { ok: true, by: 'x' } })).durum, 403, rol);
-        assert.equal((await oku3(`ap-yeni-${rol}`)), null);
+        assert.equal(await oku3(`ap-yeni-${rol}`), undefined);
       }
-      assert.equal((await pk('quality', 'ap-1', { status: 'review', approval: { ok: false, at: 5 } })).govde.sonuc, 'yazildi');
-      const a1 = await oku3('ap-1');
-      const onay = (a1?.govde as { approval: unknown }).approval;
-      // kalite dışı rol: değiştirme, silme, sahte onay 403 ve belge değişmez
-      for (const rol of ['prep', 'plan'] as const) {
-        const taban = (await oku3('ap-1'))?.surum ?? 0;
-        assert.equal((await pk(rol, 'ap-1', { status: 'published', steps: [{ id: 's1' }], approval: { ...(onay as object), ok: true } }, taban)).durum, 403, `${rol} değiştir`);
-        assert.equal((await pk(rol, 'ap-1', { status: 'published', steps: [{ id: 's1' }] }, taban)).durum, 403, `${rol} sil`);
-        assert.equal((await pk(rol, 'ap-1', { status: 'published', steps: [{ id: 's1' }], approval: { ok: false, at: 5, by: 'başkası' } }, taban)).durum, 403, `${rol} by`);
+      for (const rol of ['prep', 'plan', 'admin'] as const) {
+        const id = `ap-${rol}`;
+        assert.equal((await pk(rol, id, { status: 'draft', apReq: { at: 1, by: 'x' }, approval: { ok: true, by: 'x' } })).govde.sonuc, 'yazildi', rol);
+        const yeni = await oku3(id);
+        assert.deepEqual(['apReq' in yeni!, 'approval' in yeni!], [false, false], rol);
+        const eski = { apReq: { at: 1, by: 'ORN' }, approval: { ok: false, at: 5, by: 'ORN' } };
+        await vt().tx((db) => db.sorgu("UPDATE arkon_belge SET govde = govde || $2::jsonb WHERE depo = 'pkgs' AND kimlik = $1", [id, JSON.stringify(eski)]));
+        for (const [n, onay] of [{ approval: { ok: true, at: 9, by: 'x' }, apReq: null }, {}, { apReq: 'x', approval: ['x'] }].entries()) {
+          assert.equal((await pk(rol, id, { status: 'draft', note: `not ${n}`, ...onay })).govde.sonuc, 'yazildi', `${rol} ${n}`);
+          const b = await oku3(id);
+          assert.deepEqual([b?.['note'], b?.['apReq'], b?.['approval']], [`not ${n}`, eski.apReq, eski.approval], `${rol} ${n}`);
+        }
       }
-      assert.deepEqual((await oku3('ap-1'))?.govde, a1?.govde);
-      // meşru akış: hazırlık yayınlarken var olan approval'ı AYNEN geri gönderir; taslak düzenleme, onaya gönderme, sıra, istasyon değişimi.
-      // Kalitenin geri gönderdiği paket yeniden onaya gönderilmeden (apReq onaydan yeni) yayınlanamaz.
-      const g = a1?.govde as Record<string, unknown>;
-      const s = async () => (await oku3('ap-1'))?.surum ?? 0;
-      assert.equal((await pk('prep', 'ap-1', { ...g, apReq: { at: 9, by: 'x' } }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('prep', 'ap-1', { ...g, apReq: { at: 9, by: 'x' }, status: 'published', steps: [{ id: 's1' }], version: 2 }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('prep', 'ap-1', { ...g, status: 'draft', note: 'düzenleme' }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('prep', 'ap-1', { ...g, apReq: { at: 9, by: 'x' } }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('plan', 'ap-1', { ...g, seq: 3 }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('plan', 'ap-1', { ...g, seq: 3, machine: 'Y' }, await s())).govde.sonuc, 'yazildi');
-      assert.deepEqual(((await oku3('ap-1'))?.govde as { approval: unknown }).approval, onay);
-      // kalite ve yönetici değiştirir ve siler
-      assert.equal((await pk('quality', 'ap-1', { ...g, approval: { ok: true, at: 6 } }, await s())).govde.sonuc, 'yazildi');
-      assert.equal((await pk('admin', 'ap-1', { ...g, approval: undefined }, await s())).govde.sonuc, 'yazildi');
     });
 
     test('karar verilmiş numune isteğini yalnız kalite ve yönetici değiştirir; operatör bekleyen isteğe yazar ama kararı geri alamaz, alan silemez', async () => {
@@ -1777,30 +1707,24 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         assert.deepEqual((await okuD('results', 'km-r'))['pins'].map((p: { id: string; by: string }) => [p.id, p.by]), [['b', 'Deneme k_operator · M1']]);
       });
 
-      test('geçmiş girdisinin onaylayan adı (ap) saklı onaydan türer: onay yoksa ya da ok değilse yazılmaz, ok ise onaylayandır', async () => {
-        assert.equal((await yazD('quality', 'pkgs', 'ka-p', { machine: 'X', approval: { ok: false, at: 1 } })).govde.sonuc, 'yazildi');
-        const p0 = await okuD('pkgs', 'ka-p');
-        assert.equal((await yazD('prep', 'pkgs', 'ka-p', { ...p0, history: [{ v: 1, at: 5, rev: 'A', ap: 'kalite kişisi' }] })).govde.sonuc, 'yazildi');
+      test('4713: geçmiş girdisinin onaylayan adı (ap) istemciden alınmaz; eski gönderimde kayıtlı olan aynen kalır', async () => {
+        assert.equal((await yazD('prep', 'pkgs', 'ka-p', { machine: 'X', history: [{ v: 1, at: 5, rev: 'A', ap: 'sahte kişi' }, { v: 2, at: 6, rev: 'A' }] })).govde.sonuc, 'yazildi');
+        assert.deepEqual((await okuD('pkgs', 'ka-p'))['history'].map((g: object) => 'ap' in g), [false, false]);
+        await vt().tx((db) => db.sorgu("UPDATE arkon_belge SET govde = jsonb_set(govde, '{history,0,ap}', '\"ORN Kalite\"') WHERE depo = 'pkgs' AND kimlik = 'ka-p'"));
         const p1 = await okuD('pkgs', 'ka-p');
-        assert.equal('ap' in p1['history'][0], false);
-        assert.equal((await yazD('quality', 'pkgs', 'ka-p', { ...p1, approval: { ok: true, at: 6 } })).govde.sonuc, 'yazildi');
+        // değişmeyen girdi, içeriği değişen girdi ve yeni girdi
+        assert.equal((await yazD('plan', 'pkgs', 'ka-p', { ...p1, history: [...p1['history'], { v: 3, at: 7, rev: 'A', ap: 'sahte kişi' }] })).govde.sonuc, 'yazildi');
         const p2 = await okuD('pkgs', 'ka-p');
-        assert.equal((await yazD('prep', 'pkgs', 'ka-p', { ...p2, history: [...p2['history'], { v: 2, at: 7, rev: 'A', ap: 'sahte kişi' }] })).govde.sonuc, 'yazildi');
+        assert.deepEqual(p2['history'].map((g: { ap?: string }) => g.ap), ['ORN Kalite', undefined, undefined]);
+        assert.equal((await yazD('prep', 'pkgs', 'ka-p', { ...p2, history: [{ ...p2['history'][0], ap: 'sahte kişi', rev: 'B' }, p2['history'][1], p2['history'][2]] })).govde.sonuc, 'yazildi');
         const p3 = await okuD('pkgs', 'ka-p');
-        assert.equal(p3['history'][1].ap, 'Deneme k_quality');
-        assert.equal('ap' in p3['history'][0], false, 'değişmeyen eski girdi aynen kalır');
-        // değişen eski girdide de ap istemciden alınmaz
-        assert.equal((await yazD('prep', 'pkgs', 'ka-p', { ...p3, history: [{ ...p3['history'][0], ap: 'sahte kişi', rev: 'B' }, p3['history'][1]] })).govde.sonuc, 'yazildi');
-        assert.equal((await okuD('pkgs', 'ka-p'))['history'][0].ap, 'Deneme k_quality');
+        assert.deepEqual([p3['history'][0].ap, p3['history'][0].rev], ['ORN Kalite', 'B']);
       });
 
       test('biçim değiştirerek damgadan kaçılamaz: kişi alanı taşıyan alanların türü denetlenir, değişen girdide silinen by oturumdan dolar', async () => {
         const kotu: [string, string, Record<string, unknown>][] = [
           ['prep', 'pkgs', { machine: 'X', history: { v: 1, by: 'x' } }],
           ['prep', 'pkgs', { machine: 'X', history: [1, 'a'] }],
-          ['prep', 'pkgs', { machine: 'X', apReq: ['x'] }],
-          ['prep', 'pkgs', { machine: 'X', apReq: 'x' }],
-          ['quality', 'pkgs', { machine: 'X', approval: ['x'] }],
           ['operator', 'results', { pins: { a: 1 } }],
           ['operator', 'results', { meas: [1] }],
           ['operator', 'results', { meas: { 1: 'x' } }],
@@ -1809,8 +1733,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         for (const [rol, depo, govde] of kotu) assert.equal((await yazD(rol as ArkonRolu, depo, `kb-${(n += 1)}`, govde)).durum, 400, JSON.stringify(govde));
         const hv = await istek(cerezler.operator, 'POST', '/arkon/belgeler/kv/handover/yaz', { taban: (await oku('admin', 'kv', 'handover')).govde.belge?.surum ?? 0, govde: { v: ['x'] }, kaynak: 'g1' });
         assert.equal(hv.durum, 400);
-        // null, apReq ve approval için meşrudur (Arkon yayında apReq: null yazar)
-        assert.equal((await yazD('prep', 'pkgs', 'kb-null', { machine: 'X', apReq: null })).govde.sonuc, 'yazildi');
         // by silinerek kaçış: yeni girdi ve değişen girdi damgalanır, değişmeyen girdi eski değerini korur
         assert.equal((await yazD('prep', 'pkgs', 'kb-by', { machine: 'X', history: [{ v: 1, at: 1, rev: 'A', by: 'x' }] })).govde.sonuc, 'yazildi');
         const p1 = await okuD('pkgs', 'kb-by');
@@ -1838,19 +1760,14 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
     };
     const satir = (s: { area: string; action: string; target: string; detail: string | null }) => [s.area, s.action, s.target, s.detail];
 
-    test('paket: onaya gönderme, yayın, yeniden yayın, geri çekme, onay, geri gönderme, istasyon ve sıra değişimi, silme (hazirlik.ts:119,148,164,166; bakim-raporlar.ts:200; pano-planlama.ts:201)', async () => {
+    test('paket: yayın, yeniden yayın, geri çekme, istasyon ve sıra değişimi, silme (hazirlik.ts; pano-planlama.ts)', async () => {
       const temel = { no: 'G-1', rev: 'A', part: 'Flanş', machine: 'X', status: 'draft', version: 1 };
       // Yerel paket önceden kurulu sayılır (A5): aynı gövdeyle ilk yazım günlüğe satır eklemez; oluşturma satırı TMI taslağında sınanır.
       assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', temel))).map(satir), []);
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...temel, apReq: { by: 'Deneme k_prep', at: 1 } }))).map(satir), [['paket', 'onaya gönderildi', 'G-1', 'Rev A · v1']]);
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...temel, apReq: { by: 'Deneme k_prep', at: 1 }, status: 'published', steps: [{ id: 's1' }], version: 2 }))).map(satir), [['paket', 'yayınlandı', 'G-1', 'Rev A · v2 · X']]);
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...temel, apReq: { by: 'Deneme k_prep', at: 1 }, status: 'published', steps: [{ id: 's1' }], version: 3 }))).map(satir), [['paket', 'yayınlandı', 'G-1', 'Rev A · v3 · X']]);
-      const yayinli = { ...temel, apReq: { by: 'Deneme k_prep', at: 1 }, status: 'published', steps: [{ id: 's1' }], version: 3 };
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('quality', 'pkgs', 'gp1', { ...yayinli, approval: { ok: true, by: 'Deneme k_quality', note: 'tamam' } }))).map(satir), [['paket', 'kalitece onaylandı', 'G-1', 'Rev A · tamam']]);
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('quality', 'pkgs', 'gp1', { ...yayinli, approval: { ok: false, by: 'Deneme k_quality' } }))).map(satir), [['paket', 'geri gönderildi', 'G-1', 'Rev A']]);
-      const onayli = { ...yayinli, approval: { ok: false, by: 'Deneme k_quality' } };
-      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...onayli, status: 'draft' }))).map(satir), [['paket', 'geri çekildi', 'G-1', null]]);
-      const taslak = { ...onayli, status: 'draft' };
+      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...temel, status: 'published', steps: [{ id: 's1' }], version: 2 }))).map(satir), [['paket', 'yayınlandı', 'G-1', 'Rev A · v2 · X']]);
+      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', { ...temel, status: 'published', steps: [{ id: 's1' }], version: 3 }))).map(satir), [['paket', 'yayınlandı', 'G-1', 'Rev A · v3 · X']]);
+      const taslak = { ...temel, status: 'draft', steps: [{ id: 's1' }], version: 3 };
+      assert.deepEqual((await yeniSatirlar(() => belgeYaz('prep', 'pkgs', 'gp1', taslak))).map(satir), [['paket', 'geri çekildi', 'G-1', null]]);
       assert.deepEqual((await yeniSatirlar(() => belgeYaz('plan', 'pkgs', 'gp1', { ...taslak, machine: 'Y' }))).map(satir), [['plan', 'istasyon değişti', 'G-1', 'X → Y']]);
       assert.deepEqual((await yeniSatirlar(() => belgeYaz('plan', 'pkgs', 'gp1', { ...taslak, machine: 'Y', seq: 2 }))).map(satir), [['plan', 'sıra değişti', 'G-1', 'Y · 2']]);
       const hepsi = await yeniSatirlar(() => sil('prep', 'pkgs', 'gp1'));
@@ -1892,11 +1809,11 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
   });
 
   describe('yetki matrisi (kv/perms) sunucu tablolarından türer', () => {
-    // Arkon'un varsayılan matrisi: arkon/web/src/app/ortak-ayarlar.ts:48 PERMS0; tek sapma kalite için prod.run (kart 3548, kullanıcı kararı).
+    // Arkon'un varsayılan matrisi: arkon/web/src/app/ortak-ayarlar.ts:48 PERMS0; sapma kalite için prod.run (kart 3548, kullanıcı kararı).
     const PERMS0: Record<string, string[]> = {
       plan: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'prod.station', 'q.report', 'adm.shifts', 'plan.edit', 'down.edit', 'logi.handle'],
       prep: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'pkg.del', 'prod.station', 'q.report'],
-      quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
+      quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'gauge.edit'],
       lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
       maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
       operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
@@ -1958,7 +1875,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
           await yaz('admin', 'pkgs', k, 0, { id: k });
           return sil(r, 'pkgs', k);
         },
-        'pkg.approve': (r) => iletiYolla(r, 'pkg-approved'),
         'q.meas': (r) => belgeYaz(r, 'requests', { machine: 'X', status: 'measuring' }),
         'q.decide': (r) => belgeYaz(r, 'requests', { machine: 'X', status: 'approved' }),
         'maint.work': (r) => belgeYaz(r, 'maint', { type: 'ariza' }),
@@ -1997,14 +1913,12 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
     // Kaynak: arkon/web/src içindeki bütün Bus.send çağrıları (rol: çağrıyı yapan ekranın yetki denetimi).
     const GONDEREN: Record<string, readonly ArkonRolu[]> = {
       cfg: ['admin', 'plan', 'lead'],
-      'pkg-approved': ['admin', 'quality'],
       call: TUM,
       'call-ack': ['admin', 'quality', 'lead', 'maint'],
       'call-done': TUM,
       maint: ['admin', 'lead', 'maint'],
       'pkg-draft': ['admin', 'prep', 'plan'],
       'pkg-removed': ['admin', 'prep', 'plan'],
-      'pkg-approval': ['admin', 'prep', 'plan'],
       pkg: ['admin', 'prep', 'plan'],
       'pkg-order': ['admin', 'plan'],
       'pin-resolved': ['admin', 'prep', 'plan'],
@@ -2028,7 +1942,7 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         }
       }
       const once = await iletiSayisi();
-      for (const tur of ['bogus', 'pkg-approved ', 'PKG', 'cfg2', '', 'constructor', '__proto__', 'toString', 'pkgs', 'results', 'gauges']) {
+      for (const tur of ['bogus', 'pkg-approval', 'pkg-approved', 'pkg ', 'PKG', 'cfg2', '', 'constructor', '__proto__', 'toString', 'pkgs', 'results', 'gauges']) {
         for (const rol of ['admin', 'operator'] as const) assert.equal((await gonder(rol, { type: tur })).durum, 400, JSON.stringify(tur));
       }
       assert.equal((await gonder('admin', { type: 5 })).durum, 400);
@@ -2067,7 +1981,6 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
         ['operator', { type: 'sample', reqId: 'rq1', no: 'UE-1', machine: 'TZG-04', reason: 'İlk parça', at: 2, mid: 'a3' }],
         ['prep', { type: 'pkg', id: 'p1', no: 'UE-1', rev: 'A', version: 2, machine: 'TZG-04', at: 2, mid: 'a4' }],
         ['quality', { type: 'sample-result', reqId: 'rq1', id: 'p1', no: 'UE-1', status: 'approved', machine: 'TZG-04', at: 2, mid: 'a5' }],
-        ['quality', { type: 'pkg-approved', id: 'p1', ok: true, note: '', at: 2, mid: 'a6' }],
         ['operator', { type: 'result', id: 'p1', no: 'UE-1', at: 2, mid: 'a9' }],
         // 101 a: sonuç iletisi operatör ve amire de açıktır (iş geçişi ve operatör ölçümü).
         ['lead', { type: 'result', id: 'p1', no: 'UE-1', at: 2, mid: 'a10' }],

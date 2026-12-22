@@ -14,7 +14,7 @@ describe('MalzemelerYeni', () => {
   test('menü adresinde (572): yeni ekran kapısı olmayan malzeme yöneticisi de açar; eski çerçeve açılmaz', async () => {
     sunucuKur(KAPISIZ);
     yeniEkranAc('/malzemeler');
-    expect(await screen.findByRole('heading', { name: 'Malzeme Kataloğu' })).toBeTruthy();
+    expect(await screen.findByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
     expect(screen.queryByText(YENI_EKRAN_ILETISI, { exact: false })).toBeNull();
     expect(screen.queryByTitle('Malzeme Kataloğu')).toBeNull();
   });
@@ -22,8 +22,9 @@ describe('MalzemelerYeni', () => {
   test('ekran kendi sekme şeridini çizmez; bölüm geçişi kabuğun şeridindedir (553 1 a)', async () => {
     sunucuKur(YONETICI);
     yeniEkranAc('/malzemeler');
-    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
-    expect(screen.queryByRole('tablist')).toBeNull();
+    await screen.findByRole('searchbox', { name: 'Katalogda ara' });
+    // 4715: katalogun tek sekme şeridi malzeme türüdür, bölüm geçişi değildir.
+    expect(screen.getAllByRole('tablist').map((t) => t.getAttribute('aria-label'))).toEqual(['Malzeme türü']);
   });
 
   test('yalnız okuyan Yeni kart bölümünü adresle açamaz', async () => {
@@ -80,7 +81,7 @@ describe('4520 menü ve Ayarlar sayfası', () => {
   test('katalogda yazana "Yeni malzeme" düğmesi yeni kartı açar; üst başta Ayarlar düğmesi yok', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler');
-    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    await screen.findByRole('searchbox', { name: 'Katalogda ara' });
     expect(screen.queryByRole('button', { name: 'Ayarlar' })).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'Yeni malzeme' })[0]!);
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
@@ -89,7 +90,7 @@ describe('4520 menü ve Ayarlar sayfası', () => {
   test('yalnız okuyan katalogda "Yeni malzeme" düğmesini görmez', async () => {
     sunucuKur(OKUYAN);
     yeniEkranAc('/malzemeler');
-    await screen.findByRole('heading', { name: 'Malzeme Kataloğu' });
+    await screen.findByRole('searchbox', { name: 'Katalogda ara' });
     expect(screen.queryByRole('button', { name: 'Yeni malzeme' })).toBeNull();
   });
 

@@ -323,7 +323,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     const tr = await o().vt.sorgu<{ m: string; emir: number }>("SELECT miktar::text AS m, uretim_emri_id AS emir FROM stok_hareketi WHERE tur = 'transfer' AND parti_id = $1 AND hedef_parti_id = $2", [x.ulParti, wParti]);
     assert.deepEqual(tr, [{ m: '1.000', emir: x.h.kol }], 'tek transfer');
     assert.deepEqual(await rezerveler(x.hm), [{ emir: x.e, m: '5.000' }, { emir: x.h.kol, m: '1.000' }], 'kolun payı bölmede kola geçti; -W kararı ayrılana dokunmaz, iki kez geçmez (4641 Risk D2 koşul 3)');
-    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).mesaj, 'Bu refakat kartı başka bir emrin; işin kartını okutun.', 'kol katılmadan ana emirde -W geçmez');
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).mesaj, 'Bu malzeme kartı başka bir emrin; işin kartını okutun.', 'kol katılmadan ana emirde -W geçmez');
     // -W kartıyla kolun istasyonuna gider; kolun rework ve OP10 adımları -W'nin kendi partisinden biter.
     const b = await kolaIstasyon(x.h.kol);
     const g = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {

@@ -30,7 +30,7 @@ export const YETKILER: readonly { g: string; k: Perm; l: string }[] = [
   { g: 'Üretim', k: 'logi.req', l: 'Malzeme iste, teslim et / al' }, { g: 'Üretim', k: 'logi.handle', l: 'Malzeme taleplerini karşıla (depo)' },
   { g: 'Planlama', k: 'plan.edit', l: 'İş emri sırası, istasyon ataması, içe aktarma' }, { g: 'Planlama', k: 'down.edit', l: 'Planlı duruş takvimi' },
   { g: 'Hazırlık', k: 'pkg.edit', l: 'Paket oluştur / düzenle' }, { g: 'Hazırlık', k: 'pkg.publish', l: 'Paketi terminale gönder / geri çek' },
-  { g: 'Hazırlık', k: 'pkg.del', l: 'Paket sil' }, { g: 'Hazırlık', k: 'pkg.approve', l: 'Paketi onayla (gönderim onayı)' },
+  { g: 'Hazırlık', k: 'pkg.del', l: 'Paket sil' },
   { g: 'Kalite', k: 'q.meas', l: 'Kalite ölçümü gir (elle / CMM)' }, { g: 'Kalite', k: 'q.decide', l: 'Numune onay / red kararı' },
   { g: 'Kalite', k: 'q.report', l: 'SPC ve ölçüm raporu' }, { g: 'Kalite', k: 'gauge.edit', l: 'Ölçü aletleri ve kalibrasyon' },
   { g: 'Bakım', k: 'maint.work', l: 'Arıza kaydı aç / kapat' }, { g: 'Bakım', k: 'maint.plan', l: 'Periyodik bakım planı' },
@@ -44,7 +44,7 @@ export const YETKI_ADLARI: Readonly<Partial<Record<Perm, string>>> = Object.from
 export const VARSAYILAN_YETKILER: PermMatrix = {
   plan: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'prod.station', 'q.report', 'adm.shifts', 'plan.edit', 'down.edit', 'logi.handle'],
   prep: ['page.op', 'page.board', 'page.plan', 'page.prep', 'page.quality', 'page.report', 'page.draw', 'pkg.edit', 'pkg.publish', 'pkg.del', 'prod.station', 'q.report'],
-  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'pkg.approve', 'gauge.edit'],
+  quality: ['page.op', 'page.board', 'page.quality', 'page.report', 'prod.run', 'q.meas', 'q.decide', 'q.report', 'prod.ack', 'gauge.edit'],
   lead: ['page.op', 'page.board', 'page.plan', 'page.quality', 'page.maint', 'page.report', 'prod.run', 'prod.fix', 'prod.station', 'prod.ack', 'q.report', 'adm.shifts', 'down.edit', 'logi.req', 'maint.work'],
   maint: ['page.op', 'page.board', 'page.maint', 'page.report', 'prod.ack', 'prod.station', 'maint.work', 'maint.plan'],
   operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'],
@@ -55,7 +55,7 @@ export const V24_YETKILERI: readonly Perm[] = [
   'q.meas', 'q.decide', 'q.report', 'adm.users', 'adm.plant', 'adm.shifts', 'adm.backup', 'adm.demo',
 ];
 
-export const VARSAYILAN_KURALLAR: Policy = { shiftLogout: true, idleLock: 30, callEsc: 5, approval: false, autoCall: true, scrapAsk: true, fpRestart: true };
+export const VARSAYILAN_KURALLAR: Policy = { shiftLogout: true, idleLock: 30, callEsc: 5, autoCall: true, scrapAsk: true, fpRestart: true };
 
 // Sunucu kipinde neden listesinin sahibi TMI'dir (neden-kaynagi.ts): yerleşik listeler yalnız yerel kipte açılır, yeni ekran hep sunucu kipindedir.
 export const YERLESIK_DURUS_NEDENLERI: readonly Reason[] = [

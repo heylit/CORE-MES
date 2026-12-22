@@ -13,6 +13,8 @@ const eskiSutunlar = (page: Page) => page.addInitScript(() => {
   localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['guncelleme', 'degisiklik']));
 });
 const KOD = 'Malzeme kodu';
+// 4715: görünümler, gruplama, birim, sütunlar ve aktarma "Diğer" düğmesinin panelindedir.
+const digeriAc = async (page: Page) => { await page.getByRole('button', { name: 'Diğer', exact: true }).click(); await expect(page.getByRole('dialog', { name: 'Liste ayarları' })).toBeVisible(); };
 const TELEFONDA_KART = 'telefonda liste karttır; başlık ve sütun yoktur';
 
 test('telefonda kart listesi: ad, kod ve stok iki satırda; satır malzeme sayfasını açar; %130 yazıda da taşmaz (4715)', async ({ page, ag, ac }, bilgi) => {
@@ -22,7 +24,10 @@ test('telefonda kart listesi: ad, kod ve stok iki satırda; satır malzeme sayfa
   const kart = k.locator('tbody tr[data-satir]').first();
   await expect(kart).toBeVisible();
   await expect(k).toHaveAttribute('data-kip', 'kart');
+  await digeriAc(page);
+  await expect(page.getByRole('group', { name: 'Kayıtlı görünümler' })).toBeVisible();
   await expect(page.locator('.tc-mk-sutunlar')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   const olc = () => k.evaluate((el) => {
     const satirlar = [...el.querySelectorAll<HTMLElement>('tbody tr[data-satir]')].slice(0, 8);
     const kutu = (tr: HTMLElement, s: string) => tr.querySelector<HTMLElement>(`td[data-sutun="${s}"]`)!.getBoundingClientRect();
@@ -53,14 +58,16 @@ test('tablet ve masaüstünde tablo; Malzeme kodu sütunu yana kayarken yerinde,
   if (kayar > 0) expect(Math.abs(((await malzeme.boundingBox())?.x ?? -999) - once), 'Malzeme başlığı yerinde').toBeLessThanOrEqual(1);
   const tasan = await k.evaluate((el) => [...el.querySelectorAll('tbody td[data-sutun="malzeme"]')].filter((td) => td.scrollWidth > td.clientWidth).length);
   expect(tasan, 'Malzeme hücresi içeriğini taşırmaz').toBe(0);
-  // 3934: Grupla seçimi seçili metni kesmez (sığmazsa kendi satırına iner).
-  const grupla = await page.locator('.tc-mk-grupla select').evaluate((el: HTMLSelectElement) => {
+  // 3934: Grupla seçimi seçili metni kesmez.
+  await digeriAc(page);
+  const grupla = await page.getByRole('combobox', { name: 'Grupla' }).evaluate((el: HTMLSelectElement) => {
     const st = getComputedStyle(el);
     const c = document.createElement('canvas').getContext('2d')!;
     c.font = st.font;
     return { yer: el.clientWidth - Number.parseFloat(st.paddingLeft) - Number.parseFloat(st.paddingRight), metin: c.measureText(el.selectedOptions[0]?.text ?? '').width };
   });
   expect(grupla.yer, 'Grupla metni sığar').toBeGreaterThanOrEqual(grupla.metin);
+  await page.keyboard.press('Escape');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
@@ -87,6 +94,7 @@ test('sabit sütunlar kabın %60ını geçmez; aşan sabit satırla kayar; Home 
   await page.keyboard.press('Home');
   const tur = page.locator(baslik('Tür'));
   await expect.poll(async () => Number(await tutamak.getAttribute('aria-valuenow'))).toBe(Math.round((await tur.boundingBox())!.width));
+  await digeriAc(page);
   await expect(page.getByRole('group', { name: 'Kayıtlı görünümler' }).getByRole('button', { name: 'Tümü' })).toHaveAttribute('aria-pressed', 'true');
   expect(ag.hatalar).toEqual([]);
 });
@@ -174,17 +182,22 @@ test('kayıtlı görünüm saklanır, sayfa yeniden açılınca seçilip süzgec
   await page.getByRole('button', { name: `${KOD} sütunu` }).click();
   await page.getByRole('searchbox', { name: `${KOD} süzgeci` }).fill('ORNEK Yuvarlak');
   await page.keyboard.press('Enter');
+  await digeriAc(page);
   await gorunumler.getByRole('button', { name: 'Görünümü kaydet' }).click();
   await page.getByRole('textbox', { name: 'Görünüm adı' }).fill('Yuvarlaklar');
   await page.getByRole('button', { name: 'Kaydet' }).click();
   await page.reload();
   const yeni = page.getByRole('group', { name: 'Kayıtlı görünümler' });
+  await digeriAc(page);
   await yeni.getByRole('button', { name: 'Yuvarlaklar', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator(baslik(KOD))).toHaveAttribute('data-suzuluyor');
   await page.getByRole('button', { name: `${KOD} sütunu` }).click();
   await expect(page.getByRole('searchbox', { name: `${KOD} süzgeci` })).toHaveValue('ORNEK Yuvarlak');
   await page.keyboard.press('Escape');
+  await digeriAc(page);
   await yeni.getByRole('button', { name: 'Tümü' }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: `${KOD} sütunu` }).click();
   await expect(page.getByRole('searchbox', { name: `${KOD} süzgeci` })).toHaveValue('');
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
@@ -219,8 +232,9 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
   for (const h of await olc()) expect(h.tek, `${h.sutun ?? ''} tek satır`).toBe(true);
   // Sütunlar menüsü tablonun yapışkan başlığının (sabit sütun başlığı dahil) üstündedir: menü başlığın üstüne açılır,
   // her öğesi, başlığın üstüne binenler de, tıklanır (4350 öncesi sabit başlık hücresi menüyü örtüyordu).
-  await page.locator('.tc-mk-sutunlar > summary').click();
-  const ogeler = page.locator('.tc-mk-sutunlar fieldset label');
+  await digeriAc(page);
+  const ogeler = page.locator('.tc-mk-sutunlar label');
+  const panel = page.getByRole('dialog', { name: 'Liste ayarları' });
   await expect(ogeler.first()).toBeVisible();
   const ortulen: string[] = [];
   for (let i = 0; i < await ogeler.count(); i++) {
@@ -234,15 +248,51 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
     if (!ustte) ortulen.push((await oge.innerText()).trim());
   }
   expect(ortulen, 'örtülen Sütunlar öğesi yok').toEqual([]);
-  const acik = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
+  const acik = (await panel.boundingBox())!;
   expect(acik.x >= 0 && acik.x + acik.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar (%100)').toBe(true);
-  await page.locator('.tc-mk-sutunlar > summary').click();
-  await expect(ogeler).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
   await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
   for (const h of await olc()) expect(h.tek, `${h.sutun ?? ''} tek satır (%130)`).toBe(true);
-  await page.locator('.tc-mk-sutunlar > summary').click();
-  const kutu = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
+  await digeriAc(page);
+  const kutu = (await panel.boundingBox())!;
   expect(kutu.x >= 0 && kutu.x + kutu.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar').toBe(true);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4715: ağaç istenince açılır ve açık kalır; özet yalnız tablonun yanında açılır, basılan satır yerinden oynamaz.
+test('ağaç kapalı başlar, tercih yenilemede korunur; satıra basınca özet yanda, sütunlar sığar, Esc kapatır', async ({ page, ag, ac }, bilgi) => {
+  await ac('/malzemeler');
+  const agac = page.getByRole('navigation', { name: 'Malzeme ağacı' });
+  const satir = page.locator('.tc-mk-ana tbody tr[data-satir]').first();
+  await expect(satir).toBeVisible();
+  await expect(agac).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ağaç', exact: true }).click();
+  await agac.getByRole('button', { name: /^Hammadde \d+$/ }).click();
+  await expect(page.getByRole('tab', { name: /^Hammadde/ })).toHaveAttribute('aria-selected', 'true');
+  expect((await tasmaOlc(page)).belge, 'ağaç açıkken yatay taşma').toBeLessThanOrEqual(0);
+  if (bilgi.project.name !== 'g1280') {
+    await page.keyboard.press('Escape');
+    await expect(agac).toHaveCount(0);
+    await satir.locator('td[data-sutun="stok"], td[data-sutun="kalite"], td[data-sutun="ad"]').first().click();
+    await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
+    return;
+  }
+  await page.reload();
+  await expect(agac).toBeVisible();
+  await page.getByRole('button', { name: 'Ağaç', exact: true }).click();
+  await expect(agac).toHaveCount(0);
+  const once = (await satir.boundingBox())!;
+  await satir.locator('td[data-sutun="ad"]').click();
+  const ozet = page.getByRole('complementary', { name: 'Kart özeti' });
+  await expect(ozet).toBeVisible();
+  expect((await satir.boundingBox())!.y, 'basılan satır yerinde').toBe(once.y);
+  const k = (await ozet.boundingBox())!;
+  expect(k.x + k.width <= page.viewportSize()!.width, 'özet ekrana sığar').toBe(true);
+  const kap = await page.locator('.tc-mk-ana .tc-tablo-kap').first().evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(kap, 'dar tablo yana kaymadan sığar').toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect(ozet).toHaveCount(0);
   expect(ag.hatalar).toEqual([]);
 });

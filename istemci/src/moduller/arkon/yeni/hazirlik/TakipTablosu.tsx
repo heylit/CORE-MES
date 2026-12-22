@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Dugme, GorunumSekmeleri, Ilerleme, Menu, OnayPenceresi, Simge, sutunSuzgeciUygula, Tablo, type MenuOgesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -17,7 +17,6 @@ import {
   IS_DURUMU_ADI, PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, uyariylaGonderildi, geriCekilebilir, isHali, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
   type AdimDilimi, type IsDurumu, type IsHali, type TakipSatiri, type TakipSuzgeci,
 } from './kurallar.ts';
-import { sayfaAdresi } from '../adresler.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
 import {
   HUCRE_GORUNUMU, MADDE_SUTUNLARI, SUTUNLAR, emirAdedi, emirHucresi, enKotuIlkParca, gizliOku, gizliYazi, hucreOzeti, kisiBilgisi, makineEtiketi, makineMetni, ozelSutunMu,
@@ -50,8 +49,6 @@ interface Ozellikler {
   ac: (p: Pkg, sekme?: 'steps' | 'pub', tiklanan?: HTMLElement) => void;
   geriCekSor: (l: readonly Pkg[], toplu: boolean) => void;
   duzenler: boolean;
-  // 4487: Kalite onayı bekleyen satırda Onayla (pkg.approve); onay Hazırlık'ın Kalite onayı sekmesinde verilir.
-  onaylar: boolean;
   // Hiç paket yokken boş durumdaki "Yeni paket" (yetki duzenler).
   yeni: () => void;
   gonderSor: (l: readonly Pkg[]) => void;
@@ -67,7 +64,7 @@ interface Ozellikler {
 
 const saat = (ms: number) => new Date(ms).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const IS_DURUMU_TONU: Readonly<Record<IsDurumu, Ton>> = {
-  hazirlanacak: 'idle', eksik: 'stop', uyarili: 'hold', kalite: 'hold', hazir: 'run', terminalde: 'run', biten: 'done',
+  hazirlanacak: 'idle', eksik: 'stop', uyarili: 'hold', hazir: 'run', terminalde: 'run', biten: 'done',
 };
 const DILIM_ADI: Readonly<Record<AdimDilimi, string>> = {
   bitti: 'Tamamlandı', calisiyor: 'Çalışıyor', durdu: 'Duraklatıldı ya da durdu', sirada: 'Sırada', taslak: 'Taslak', yok: 'Paket yok',
@@ -210,10 +207,9 @@ type OpSatiri = Extract<Satir, { tur: 'op' }>;
 // 4387: büyük listede Hazırlık'ın her çizimi (paket panelinde yazmak, sekme değiştirmek) tabloyu baştan çizip saniyelerce
 // kilitliyordu; tablo yalnız kendi özellikleri değişince çizilir, satır nesneleri değişmeyen emirde aynı kalır.
 export const TakipTablosu = memo(function TakipTablosu({
-  paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, onaylar, yeni, gonderSor, benzerSor,
+  paketler, sonuclar, hazirlik, hazirlikOkundu, suz, suzYaz, eksikMadde, grup, grupAdi, yayinlar, seciliId, ac, geriCekSor, duzenler, yeni, gonderSor, benzerSor,
   kmDoldurSor, kmYenileSor, tesis, sonKisiler, dar = false,
 }: Ozellikler) {
-  const git = useNavigate();
   const gruplar = useMemo(() => paketleriGrupla(paketler, grup, grupAdi), [paketler, grup, grupAdi]);
   // İş durumu satır başına bir kez hesaplanır (çip süzgeci, sayılar ve hücreler aynı sonucu okur).
   const haller = useMemo(() => new WeakMap<TakipSatiri, IsHali>(), [hazirlik]);
@@ -531,7 +527,6 @@ export const TakipTablosu = memo(function TakipTablosu({
     return n === null || m === null || m === 0 ? '' : `${String(n)}/${String(m)}`;
   };
   const aciklamaMetni = (r: Satir): string => (r.tur === 'emir' ? '' : X(r).hal.aciklama ?? '');
-  const kaliteAc = () => { void git(sayfaAdresi('kalite')); };
   const islemHucresi = (r: OpSatiri): ReactNode => {
     const { s, hal } = X(r);
     const p = s.paket;
@@ -554,9 +549,6 @@ export const TakipTablosu = memo(function TakipTablosu({
     // Satırda tek düğme: işin sıradaki adımı (İşlem sütunu 1280'de sağa sabit kalacak kadar dar). Öteki işlemler paketin içinde.
     switch (hal.durum) {
       case 'biten': return acDugmesi('Aç');
-      case 'kalite': return onaylar
-        ? <Dugme tur="ikincil" simge="check" aria-label={`${opAdi(p, s)} kalite onayına git`} onClick={(o) => { o.stopPropagation(); kaliteAc(); }}>Onayla</Dugme>
-        : acDugmesi('Aç');
       case 'terminalde':
         if (yayinlar && (p.dirty || cizimBekliyor(p)) && topluGonderilebilir(p, s.sonuc)) return gonder();
         return yayinlar && geriCekilebilir(p) ? cek : acDugmesi('Aç');
