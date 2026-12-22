@@ -61,5 +61,15 @@ describe('4652 D3 sepet satırında ürün adı', () => {
       expect(document.querySelector('.tc-stok-kart-alt, .tc-ara-stok')).toBeNull();
       expect(serbest.textContent.match(/ORN-Lama 6061/g)).toHaveLength(1);
     });
+    it(`${gorunum}: 4700 payın bir kısmı başka konumdaysa adedi ve yeri yazar; yoksa not yok`, () => {
+      ac([{ ...SATIR, miktar: '3.000', baskaYerde: [{ konumKod: 'IST-9', miktar: '5.000' }] }], sade);
+      expect(screen.getByText('5 adet IST-9 konumunda bu emre ayrıldı.')).toBeTruthy();
+      cleanup();
+      ac([{ ...SATIR, miktar: '3.000', baskaYerde: [{ konumKod: 'IST-9', miktar: '4.000' }, { konumKod: 'ORN-RAF', miktar: '1.000' }] }], sade);
+      expect(screen.getByText('4 adet IST-9, 1 adet ORN-RAF konumunda bu emre ayrıldı.')).toBeTruthy();
+      cleanup();
+      ac([SATIR], sade);
+      expect(screen.queryByText(/bu emre ayrıldı/)).toBeNull();
+    });
   }
 });

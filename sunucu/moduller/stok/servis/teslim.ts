@@ -1122,6 +1122,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
         sonrakiYok: 'yok' in s ? s.yok : null,
         sonrakiAdim: 'adim' in s ? s.adim : null,
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
+        ...(x.baskaYerde ? { baskaYerde: x.baskaYerde } : {}),
         ...(etiket.length > 0 ? { etiketlenen: bindenMetin(etiket.reduce((t, e) => t + binde(e.acik), 0n)), sonEtiketId: etiket.at(-1)!.etiketId } : {}),
       };
     }),

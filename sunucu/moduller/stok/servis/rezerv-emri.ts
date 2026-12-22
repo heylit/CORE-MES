@@ -39,7 +39,10 @@ async function emirNetleri(db: Db, malzemeler: readonly number[], emirler: reado
 // konumlardaki emirsiz satırlar üzerindendir (emirsizStatuPaylari). Kalan emirsiz kalır (rota dışı). Statüsüz ya da kalitesi serbest
 // olmayan satır bölünmez: rezerv yalnız kullanılabilir stoğa girer. Yoldaki teslim önce kendi emrinin payından düşer (4700), yoksa başka emrin
 // parçası onunmuş gibi görünür; satırın serbesti (yolda düşülmüş) payları sırayla karşılar.
-export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[]): Promise<(T & { rezervPayi?: true })[]> {
+// baskaYerde: emrin burada ürettiği parça emirsiz hareketle başka konuma gidince payı da oradaki satıra geçer; satır ürettiğinden az
+// gösterir, eksik kısmın yeri yazılır. Emriyle taşınan parça orada kendi parçasıdır, buraya yazılmaz.
+export interface RezervPayi { rezervPayi?: true; baskaYerde?: { konumKod: string; miktar: string }[] }
+export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[]): Promise<(T & RezervPayi)[]> {
   const aday = (x: BakiyeHam): boolean => x.uretimEmriId === null && x.statuId !== null && x.kaliteDurumu === 'serbest';
   const malzemeler = [...new Set(satirlar.filter(aday).map((x) => x.malzemeId))];
   if (malzemeler.length === 0) return [...satirlar];
@@ -50,6 +53,7 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
   const emirIdler = [...new Set(acik.map((r) => r.uretimEmriId))];
   const netler = await emirNetleri(db, [...new Set(acik.map((r) => r.malzemeId))], emirIdler);
   const paylar = new Map<number, EmirPayi[]>();
+  const dagitilan: { yer: BakiyeHam; pay: EmirPayi }[] = [];
   for (const malzemeId of new Set(acik.map((r) => r.malzemeId))) {
     const butun = (await sorgular.malzemeBakiyeleri(db, malzemeId)).filter(aday);
     for (const statuId of new Set(acik.filter((r) => r.malzemeId === malzemeId).map((r) => r.statuId))) {
@@ -57,20 +61,36 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
       const p = emirsizStatuPaylari(yerler.map((x) => ({ id: x.id, miktar: binde(x.miktar) })),
         acik.filter((r) => r.malzemeId === malzemeId && r.statuId === statuId).map((r) => ({ uretimEmriId: r.uretimEmriId, miktar: binde(r.miktar) })),
         new Map(yerler.map((x) => [x.id, emirIdler.map((e) => ({ uretimEmriId: e, miktar: netler(x, e).net }))])));
-      for (const [id, x] of p) paylar.set(id, x);
+      for (const yer of yerler) {
+        const x = p.get(yer.id) ?? [];
+        if (x.length > 0) paylar.set(yer.id, x);
+        dagitilan.push(...x.map((pay) => ({ yer, pay })));
+      }
     }
   }
+  const baskaYerde = (x: BakiyeHam, emir: number): { konumKod: string; miktar: string }[] => {
+    const m = new Map<string, bigint>();
+    for (const { yer, pay } of dagitilan) {
+      if (pay.uretimEmriId !== emir || yer.malzemeId !== x.malzemeId || yer.statuId !== x.statuId || yer.konumId === x.konumId) continue;
+      const { net } = netler(yer, emir);
+      const kayan = pay.miktar - (net > 0n ? net : 0n);
+      if (kayan > 0n) m.set(yer.konumKod, (m.get(yer.konumKod) ?? 0n) + kayan);
+    }
+    return [...m].map(([konumKod, miktar]) => ({ konumKod, miktar: ucHane(miktar) }));
+  };
   return satirlar.flatMap((x) => {
     const p = aday(x) ? paylar.get(x.id) : undefined;
     if (p === undefined) return [x];
     let serbest = binde(x.miktar);
-    const emirli: (T & { rezervPayi: true })[] = [];
+    const emirli: (T & RezervPayi)[] = [];
     for (const pay of p) {
-      const kalan = pay.miktar - netler(x, pay.uretimEmriId).yolda;
+      const { net, yolda } = netler(x, pay.uretimEmriId);
+      const kalan = pay.miktar - yolda;
       const m = kalan < serbest ? kalan : serbest;
       if (m <= 0n) continue;
       serbest -= m;
-      emirli.push({ ...x, uretimEmriId: pay.uretimEmriId, miktar: ucHane(m), yolda: ucHane(0n), rezervPayi: true });
+      const baska = m < net - yolda ? baskaYerde(x, pay.uretimEmriId) : [];
+      emirli.push({ ...x, uretimEmriId: pay.uretimEmriId, miktar: ucHane(m), yolda: ucHane(0n), rezervPayi: true, ...(baska.length > 0 ? { baskaYerde: baska } : {}) });
     }
     return serbest > 0n || binde(x.yolda) > 0n ? [...emirli, { ...x, miktar: ucHane(serbest) }] : emirli;
   });
