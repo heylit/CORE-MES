@@ -47,7 +47,7 @@ const etkiMi = (d: unknown): d is TerminalEtkisi => d === 'durdur' || d === 'sor
 // Okunamayan değer Durdurur sayılır (sunucu da öyle uygular).
 export const etkiDegeri = (d: unknown): TerminalEtkisi => (etkiMi(d) ? d : 'durdur');
 export const baslikYap = (b: string) => {
-  const kisa = b.replace(/^Üretim Terminali: /, '').replace(/^Gönderirken: /, '');
+  const kisa = b.replace(/^Üretim Terminali: /, '').replace(/^Gönderirken: /, '').replace(/^Operatöre uyarı: /, '');
   return (kisa[0] ?? '').toLocaleUpperCase('tr') + kisa.slice(1);
 };
 // Kurulumdan gevşek hücre işaretlenir; elle girişte Uyarıyla geç gevşektir.

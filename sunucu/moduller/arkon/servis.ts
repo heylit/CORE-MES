@@ -55,7 +55,7 @@ import {
   elleOnayliMaddeler, elleMaddeBul, elleMaddeEkle, elleMaddeOlayiEkle, elleMaddeler, atamaIcinDuraklat, payIcinMakineyiBirak, isEmriAdayMakineleri, gondermeEtkileri, gondermeSablonlari, isEmriTalimatSayilari, yayinIcinUstEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import type { Emir, Katilim } from '../uretim-emirleri/disari.ts';
-import { adimCalismaSahibi } from '../uretim-emirleri/disari.ts';
+import { adimCalismaSahibi, operatorUyarisiAcik } from '../uretim-emirleri/disari.ts';
 import { adimSmartesCalismalari } from '../smartes/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
@@ -2062,7 +2062,7 @@ async function bekleyeniDene(
   }
   if (sonuc.sonuc === 'ertelendi') {
     await sorgular.yansimaGecici(db, y.id, SAYIM_ERTELEME);
-    ekler?.set(y.cid, { uyari: SAYIM_BEKLIYOR_UYARISI });
+    if (ekler && await operatorUyarisiAcik(db, 'sayim-bekliyor')) ekler.set(y.cid, { uyari: SAYIM_BEKLIYOR_UYARISI });
     return 'ertelendi';
   }
   await sorgular.yansimaSonuclandir(db, y.id, sonuc.sonuc, sonuc.neden === null ? null : sonuc.neden.slice(0, NEDEN_SINIRI));

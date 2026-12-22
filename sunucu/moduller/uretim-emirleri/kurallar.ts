@@ -374,7 +374,8 @@ export function firmaBekleniyorMetni(sp: { siparisNo: string | null; firmaId: nu
 // 4669: kısmi fason (kol ayır + kolu fasona al) iletileri.
 export const KISMI_FASON_YETKISI = 'Bir kısmı fasona göndermek emir bölme ve fason yetkisini birlikte ya da plan canlıya alma yetkisini ister.';
 export const KISMI_FASON_ZATEN = 'Bu adım zaten fasonda; kalan adet bu adımdan gönderilir.';
-export const KISMI_FASON_SON_ADIM = 'Son adımın bir kısmı fasona ayrılamaz: kol bir sonraki adımda ana emre katılır. Emri "Böl" ile partilere ayırın.';
+// 4669-2 a (kullanıcı 22.12): son adımda reddedilir, bölme kuralı değişmez; ileti yolu gösterir.
+export const KISMI_FASON_SON_ADIM = 'Son adımın bir kısmı fasona ayrılamaz. Emri Böl ile partilere ayırın, sonra partinin adımını fasona alın.';
 export const GIDIS_FIRMASI_DOLU = 'Bu adımın firması seçilmiş; farklı firma emir ekranındaki üretim yeriyle değiştirilir.';
 export const GIDIS_FIRMASI_ISARETSIZ = 'Seçilen firma fason olarak işaretli değil; "Fason olarak işaretle ve kullan" onayı gerekir.';
 export const GIDIS_FIRMASI_ISARET_YETKISI = 'Firmayı fason olarak işaretlemek için müşteri-tedarikçi yetkisi gerekir; Müşteri ve Tedarikçi sorumlusundan isteyin.';

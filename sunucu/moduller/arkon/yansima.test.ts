@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -119,6 +120,9 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   before(async () => {
     ortam = await testVeritabaniKur('arkonyans');
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme uyarı ayarı') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || u, 'true', id FROM k, unnest($1::text[]) u`, [OPERATOR_UYARILARI]);
     // 4271/4273: alışmanın yedi satırı varsayılan Uyarır; bu dosya engellerin durdurduğunu sınar.
     await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
       INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id
@@ -514,7 +518,16 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(c1.durum, 200);
     // 4672 madde 2: operatör "eklendi" sanmasın; bekleyen sayım cevapta uyarıyla döner.
     assert.deepEqual((c1.govde as { uyarilar?: unknown }).uyarilar, [{ cid: s1['cid'], ileti: SAYIM_BEKLIYOR_UYARISI }]);
-    assert.equal((await ekle(operator, 'counts', s2)).durum, 200);
+    // 4672 madde 3 a: uyarı Arkon Ayarlar › Üretim'den kapanır; sayım yine bekler.
+    const bekliyorAyari = (d: boolean) => ortam!.sahip.sorgu("UPDATE ayar SET deger = $1 WHERE anahtar = 'uretim-emirleri.uyari-sayim-bekliyor'", [JSON.stringify(d)]);
+    await bekliyorAyari(false);
+    try {
+      const c2 = await ekle(operator, 'counts', s2);
+      assert.equal(c2.durum, 200);
+      assert.deepEqual((c2.govde as { uyarilar?: unknown[] }).uyarilar ?? [], [], 'kapalı uyarı cevaba girmez');
+    } finally {
+      await bekliyorAyari(true);
+    }
     assert.equal(await kayitSayisi(String(s1['cid'])), 1);
     assert.deepEqual(await yansima(String(s1['cid'])), { sonuc: 'bekliyor', neden: null, emir_id: emir });
     assert.equal((await yansimaAyrinti(String(s1['cid'])))?.son_hata, SAYIM_ERTELEME);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -49,6 +50,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
   const kisiler = new Map<string, number>();
   let denemeProjeId = 0;
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
+  // 4672: bilgi uyarısını geçici kapatır (before hepsini açar); gövde bitince yeniden açar.
+  const uyariKapaliyken = async <T>(u: string, govde: () => Promise<T>): Promise<T> => {
+    const yaz = (d: boolean) => o().sahip.sorgu('UPDATE ayar SET deger = $2 WHERE anahtar = $1', [`uretim-emirleri.uyari-${u}`, JSON.stringify(d)]);
+    await yaz(false);
+    try { return await govde(); } finally { await yaz(true); }
+  };
   // Emrin kaynak rotası gerçek bir revizyon olmalı; iptal durumunda açılır ki testin kendi rotasıyla tekil dizinlere çarpmasın.
   const revizyonlar = new Map<number, Promise<number>>();
   const revizyon = (malzemeNo: number): Promise<number> => {
@@ -154,6 +161,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await ortam.vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || k, 'true', $2 FROM unnest($1::text[]) k",
+      [OPERATOR_UYARILARI, kisiler.get('yonetici')]);
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('STOK.TESLIM', 'Deneme proje', $1) RETURNING id", [kisiler.get('yonetici')]))!.id;
     for (const [rol, islemler] of Object.entries(ROL_ISLEMLERI)) {
@@ -811,6 +822,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(await durumlar(a.id), { serbest: 3, karar_bekliyor: 1, red: 2 }, 'ret: bekleyen red olur, akışta kalır (135)');
     const uyari = () => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op10, istasyonId: a.id, stokYok: true }));
     assert.equal(await uyari(), 'Bu istasyonda 2 red ve 1 karar bekleyen parça var; bu parçadan yapılan ürün de aynı durumu alır. Kalite kararını bekleyin.');
+    assert.equal(await uyariKapaliyken('istasyonda-red', uyari), null, '4672: kapalıyken söylenmez');
+    assert.deepEqual(await durumlar(a.id), { serbest: 3, karar_bekliyor: 1, red: 2 }, 'bakiye aynı');
     const g = await gonder('operator', { malzemeId: ym, miktar: '2', statuId: s10, kaliteDurumu: 'red', kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
     assert.equal(g.govde.teslim.kaliteDurumu, 'red');
@@ -982,6 +995,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const tasinanUyarisi = (stokYok: boolean) => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20, istasyonId: b.id, stokYok }));
     assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayım yazılmaz/);
     assert.match((await tasinanUyarisi(true)) ?? '', /OP 10 parçası/, 'sayımda da söylenir');
+    assert.equal(await uyariKapaliyken('parca-teslim', () => tasinanUyarisi(false)), null, '4672: kapalıyken söylenmez');
     // 745 (2 b): sonraki istasyonun hazırlığı ve Teslim al'ı önceki adımın statülü parçasını girdi sayar; parça depodan istenmez,
     // bulunduğu istasyondan statüsüyle Malzeme · Teslim ile alınır.
     const hb = await istek<UretimHazirligiCevabi>('operator', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: e, istasyonId: b.id });
@@ -1357,6 +1371,20 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     } finally {
       await malzemeYokSatiri(null);
     }
+    // 4672 (karar 21.12 madde 3 a): kapalı bilgi uyarısı metin üretmez; öteki uyarı kendi ayarıyla kalır.
+    const ayarla = (u: string, d: boolean) => o().sahip.sorgu('UPDATE ayar SET deger = $2 WHERE anahtar = $1', [`uretim-emirleri.uyari-${u}`, JSON.stringify(d)]);
+    await ayarla('girdi-teslim', false);
+    await ayarla('rotada-girdi-yok', false);
+    try {
+      assert.equal(await uyari(girdili, 0), null, 'girdi istasyona teslim edilmedi kapalı');
+      assert.equal(await uyari(girdisiz, 0), null, 'rotada girdi tanımlı değil kapalı');
+      assert.match((await uyari(await ac([adim(1, [{ malzemeNo: await kart('hammadde'), miktar: '1' }])]), 0)) ?? '', /^OP 10: girdi stokta yok/, 'stokta yok kendi ayarıyla açık');
+      const yokEmri = await ac([adim(1, [{ malzemeNo: await kart('hammadde'), miktar: '1' }])]);
+      assert.equal(await uyariKapaliyken('girdi-stokta-yok', () => uyari(yokEmri, 0)), null, 'girdi stokta yok kapalı');
+    } finally {
+      await ayarla('girdi-teslim', true);
+      await ayarla('rotada-girdi-yok', true);
+    }
   });
 
   test('kart #1289 adım çıktısı: çıktılı ara adım taşınan HM\'yi düşer, çıktı YM\'yi girer; sonraki adım o YM\'yi taşır; düşüş geri alır', async () => {
@@ -1574,6 +1602,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const [ist] = await istekler(e);
     assert.deepEqual([ist?.durum, ist?.istasyon, ist?.miktar, ist?.aciklama.startsWith('Malzeme eksikken üretim başladı')], ['stok_yok', a.id, '10.000', true], 'eksik iz: istasyona istek');
     assert.match(b.govde.uyari ?? '', new RegExp(`^Malzeme eksik: .*\\(istek ${ist!.no}\\)\\. İş başladı; malzeme istasyona gelmeden sayım yazılmaz\\.`), 'cevapta uyarı ve istek no');
+    // 4672: uyarı kapalıyken iş yine başlar ve istek yine açılır; yalnız metin dönmez.
+    const { uretimEmriId: kapaliEmir } = await ac(await makineKur((await istasyon()).id));
+    const kapaliBas = await uyariKapaliyken('baslatma-malzeme-eksik', () => uretim('operator', (db, k) => emirBaslat(db, k, kapaliEmir)));
+    assert.equal(kapaliBas.durum, 200, JSON.stringify(kapaliBas.govde));
+    assert.ok(!/Malzeme eksik/.test(kapaliBas.govde.uyari ?? ''), String(kapaliBas.govde.uyari));
+    assert.deepEqual((await istekler(kapaliEmir)).map((x) => x.durum), ['stok_yok'], 'istek yine açılır');
     const ka = await istasyonKonumu(a.id);
     assert.deepEqual([await bakiye(hm, kabul), ka === null ? null : await bakiye(hm, ka)], ['1.000', null], 'başlatma stok yazmaz');
     const red = await uretim('operator', (db, k) => emirSayim(db, k, e, { tur: 'saglam', adet: 3 }));
@@ -4069,7 +4103,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const depoda = await o().vt.tek<{ m: string }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE parti_id = $1 AND konum_id = $2', [l1!.id, kabul]);
       assert.equal(depoda?.m, '8.000');
       assert.equal(await o().vt.tek('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2', [e, l2!.id]), null, 'çıktısız adımda kart açılmaz');
-      await saglam(op20!, '3');
+      // 4672: "parça başka karta girdi" uyarısı kapalıyken sayım cevabında yok; hareket notu yine yazılır (aşağıda).
+      const sayim20 = await uyariKapaliyken('parca-baska-kart', () => saglam(op20!, '3'));
+      assert.ok(!/kartına girdi/.test(sayim20.uyari ?? ''), String(sayim20.uyari));
       const yeni = (await o().vt.tek<{ id: number; sira: number }>('SELECT id, sira FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id = $2', [e, l2!.id]))!;
       assert.equal(yeni.sira, 2);
       const cikti = (await o().vt.tek<{ id: number; refakat: number }>('SELECT id, refakat_partisi_id AS refakat FROM stok_parti WHERE malzeme_id = $1 AND uretim_emri_id = $2', [ym, e]))!;
