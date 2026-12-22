@@ -523,6 +523,14 @@
 .tc-ay2-toplu-kutu input { inline-size: var(--b-5); block-size: var(--b-5); flex: none; }
 .tc-ay2-toplu-kutu small { display: block; color: var(--muted); }
 .tc-ay2-toplu-kutu[data-kapali] { color: var(--muted); }
+.tc-ay2-toplu-coklu input { margin: 0; }
+.tc-ay2-toplu-coklu > span:nth-child(2) { min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-ay2-toplu-coklu:not(:has(small)) { align-items: center; }
+.tc-ay2-toplu-kismi { margin-inline-start: auto; flex: none; font-size: var(--yazi-xs); font-variant-numeric: tabular-nums; }
+.tc-ay2-toplu-kume { border-block-start: var(--cizgi-ince) solid var(--edge); padding-block-start: var(--b-2); }
+.tc-ay2-toplu-kume summary { cursor: pointer; min-block-size: var(--dokunma); display: flex; align-items: center; gap: var(--b-1); margin-inline-start: calc(var(--b-5) + var(--b-2)); color: var(--done); font-size: var(--yazi-s); }
+.tc-ay2-toplu-kume details[open] > summary .tc-simge { transform: rotate(90deg); }
+.tc-ay2-toplu-kume details > .tc-ay2-toplu-kutu { margin-inline-start: calc(var(--b-5) + var(--b-2)); }
 .tc-ay2-toplu-eksik { flex-direction: column; align-items: stretch; background: var(--panel2); border-radius: var(--yari-2); padding: var(--b-2); }
 .tc-ay2-toplu-eksik > label { display: flex; align-items: flex-start; gap: var(--b-2); }
 .tc-ay2-toplu-gerekce { flex-direction: column; }

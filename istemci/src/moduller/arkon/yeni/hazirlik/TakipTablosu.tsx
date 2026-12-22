@@ -590,7 +590,7 @@ export const TakipTablosu = memo(function TakipTablosu({
                 type="button" className="tc-ay2-takip-ac tc-ay2-takip-acici" aria-expanded={acik}
                 aria-label={`${v.e.no} operasyonlarını ${acik ? 'kapat' : 'aç'}`} onClick={(o) => { o.stopPropagation(); acKapa(v.e.anahtar, !acik); }}
               ><Simge ad={acik ? 'down' : 'chev-right'} boyut="k" /><b className="tc-ay2-mono">{v.e.no}</b></button>
-              {v.e.urun ? <span className="tc-ay2-soluk">{v.e.urun}</span> : null}
+              {v.e.urun ? <span className="tc-ay2-soluk" title={v.e.urun}>{v.e.urun}</span> : null}
               {v.e.rev ? <span className="tc-ay2-rev">Rev {v.e.rev}</span> : null}
               {v.e.acil ? <Cip ton="stop">Acil</Cip> : null}
               <BeklemeCipi neden={v.e.bekletme} />

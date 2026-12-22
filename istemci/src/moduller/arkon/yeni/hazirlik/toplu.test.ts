@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
   benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gonderDugmesi, KAYNAK_BEKLIYOR, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
-  uyariAnahtari, varsayilanKopya, type KopyaAlani,
+  uyariAnahtari, uyariKumeleri, varsayilanKopya, type KopyaAlani,
 } from './toplu.ts';
 import type { Pkg } from './tipler.ts';
 import type { GondermeEtkileri } from './kurallar.ts';
@@ -91,6 +91,24 @@ describe('3362-1 toplu gönderim kapıları', () => {
     expect(gonderimSayilari(l, ikisi)).toEqual({ terminal: 2, kalite: 1 });
     expect(gonderDugmesi({ terminal: 3, kalite: 1 })).toBe('3 işi gönder, 1 işi kaliteye yolla');
     expect(gonderDugmesi({ terminal: 0, kalite: 0 })).toBe('Gönderilecek iş yok');
+  });
+});
+
+describe('4691 uyarılar nedene göre toplanır', () => {
+  const satir = (id: string, ek: Partial<Pkg>, kurallar = ONAYSIZ) => { const p = paket({ id, ...ek }); return { p, h: gonderimHali(p, TESIS, kurallar) }; };
+  const plan = (ek: object) => ({ tmi: { emirId: 3, isEmriId: 1, opNo: 20, plan: { canli: false, sira: null, eslesiyor: false, ...ek } } }) as Partial<Pkg>;
+
+  it('aynı neden tek küme; sıra kontrol planı, Kalite Merkezi, canlı plan; anahtar paket ve uyarı başına kalır', () => {
+    const l = [satir('a', plan({})), satir('b', { plan: [], ...plan({}) }), satir('c', { plan: [] }, ONAYLI), satir('d', {})];
+    expect(uyariKumeleri(l).map((k) => [k.tur, k.satirlar.map((x) => x.anahtar)])).toEqual([
+      ['planYok', [uyariAnahtari('b', 'planYok'), uyariAnahtari('c', 'planYok')]],
+      ['planDisi', [uyariAnahtari('a', 'planDisi'), uyariAnahtari('b', 'planDisi')]],
+    ]);
+  });
+
+  it('nedeni farklı olan (planda yok, taslakta, başka kaynakta) aynı kutuya girmez; gönderilemeyen iş kümede yoktur', () => {
+    const l = [satir('a', plan({})), satir('b', plan({ taslakta: true })), satir('c', plan({ canli: true })), satir('e', { plan: [], machine: '' })];
+    expect(uyariKumeleri(l).map((k) => k.satirlar.map((x) => x.satir.p.id))).toEqual([['a'], ['b'], ['c']]);
   });
 });
 
