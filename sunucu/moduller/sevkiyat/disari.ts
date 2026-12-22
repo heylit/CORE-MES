@@ -19,6 +19,9 @@ export async function acikUrunSevkliEmirler(db: Db, emirIdleri: readonly number[
   return new Set(emirIdleri.length === 0 ? [] : await sorgu.acikUrunSevkliEmirler(db, emirIdleri));
 }
 
+// 4673: üst emrine dönen partide (Kolu geri al) kapanan emre gidiş kalmasın.
+export const acikFasonGidisiVarMi = (db: Db, emirId: number): Promise<boolean> => sorgu.acikFasonGidisiVarMi(db, emirId);
+
 // 4655: ürünü sevkiyatta tamamlanmamış emirler (biten emir de); Üretim emri işleri açık emirlere ekler.
 export const sevkiTamamlanmamisUrunEmirleri = (db: Db): Promise<number[]> => sorgu.sevkiTamamlanmamisUrunEmirleri(db);
 

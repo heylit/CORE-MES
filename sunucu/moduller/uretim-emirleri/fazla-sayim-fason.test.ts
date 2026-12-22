@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { after, before, describe, test } from 'node:test';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -70,6 +71,9 @@ describe('4514 fazla sayım: fason öncül (gerçek PostgreSQL)', () => {
     ozguGeri = operasyonaOzguCozuculeriKaldir();
     rotaCozucusu = hazirlikCozucusuKaydet('rota', null);
     ortam = await testVeritabaniKur('uretim_fazla_sayim_fason');
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme uyarı ayarı') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || u, 'true', id FROM k, unnest($1::text[]) u`, [OPERATOR_UYARILARI]);
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     yonetici = (await ortam.vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
     const operatorRolu = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'operator'");

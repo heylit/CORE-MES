@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -113,6 +114,9 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     ozguGeri = operasyonaOzguCozuculeriKaldir();
     rotaCozucusu = hazirlikCozucusuKaydet('rota', null);
     ortam = await testVeritabaniKur('uretim_paralel_adim');
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme uyarı ayarı') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || u, 'true', id FROM k, unnest($1::text[]) u`, [OPERATOR_UYARILARI]);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     projeId = (await ortam.sahip.tek<{ id: number }>(
@@ -294,6 +298,39 @@ describe('uretim-emirleri paralel adım (kart 639, gerçek PostgreSQL)', () => {
     const son = await tx((db) => emirBitir(db, op(), id));
     assert.equal(son.emir.durum, 'bitti');
     assert.equal(son.emir.saglamAdet, 4, 'OP 20 (en büyük sıra) 4 sağlam verdi');
+  });
+
+  // 4672 (karar 21.12 madde 3 a): uyarı ayardan kapanır; iz ve bitiş aynı yazılır.
+  const uyariKapaliyken = async <T>(u: string, govde: () => Promise<T>): Promise<T> => {
+    const yaz = (d: boolean) => o().sahip.sorgu('UPDATE ayar SET deger = $2 WHERE anahtar = $1', [`uretim-emirleri.uyari-${u}`, JSON.stringify(d)]);
+    await yaz(false);
+    try { return await govde(); } finally { await yaz(true); }
+  };
+  test('4672 D2: sıra dışı başlatma uyarısı kapalıyken dönmez, iz yine yazılır', async () => {
+    const a = await makineliIstasyon();
+    const b = await makineliIstasyon();
+    const { id, adimlar: [ie1, ie2] } = await ac([adim(1, a.makine), adim(2, b.makine)]) as { id: number; adimlar: [number, number] };
+    await tx((db) => emirBaslat(db, op(), id));
+    const ikinci = await uyariKapaliyken('sira-disi-baslatma', () => tx((db) => emirBaslat(db, op(), id, undefined, undefined, ie2)));
+    assert.equal(ikinci.uyari ?? null, null);
+    assert.deepEqual((await siraDisiKayitlari(id)).map((k) => [k.is_emri_id, k.oncul_is_emri_id]), [[ie2, ie1]], 'iz aynı');
+  });
+  test('4672 D2: eksi bakiye uyarıları kapalıyken dönmez, adım ve emir aynı biter', async () => {
+    const a = await makineliIstasyon();
+    const b = await makineliIstasyon();
+    const { id, adimlar: [ie1, ie2] } = await ac([adim(1, a.makine), adim(2, b.makine, { bagimlilik: 'akisli', devirAdedi: 1 })]) as { id: number; adimlar: [number, number] };
+    await tx((db) => emirBaslat(db, op(), id));
+    await sayim(id, 1);
+    await ilkParcaOnay(id);
+    await tx((db) => emirBaslat(db, op(), id, undefined, undefined, ie2));
+    await sayim(id, 4, ie2);
+    await uyariKapaliyken('eksi-bakiye', async () => {
+      const bitis = await tx((db) => emirBitir(db, op(), id, 2, undefined, ie1));
+      assert.equal(bitis.uyari ?? null, null, 'adım eksi bakiye uyarısı kapalı');
+      const son = await tx((db) => emirBitir(db, op(), id, undefined, undefined, ie2));
+      assert.equal(son.emir.durum, 'bitti');
+      assert.equal(son.uyari ?? null, null, 'emir eksi bakiye uyarısı kapalı');
+    });
   });
 
   test('654 a: önceki adım sonrakinin saydığından az sağlamla biterse uyarır, reddetmez', async () => {

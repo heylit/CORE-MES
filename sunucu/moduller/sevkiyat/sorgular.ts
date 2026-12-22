@@ -555,6 +555,11 @@ export const acikUrunSevkliEmirler = async (db: Db, emirIdleri: readonly number[
     `SELECT DISTINCT b.uretim_emri_id AS id FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
       WHERE b.kaynak = 'urun' AND b.uretim_emri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL
         AND (i.id IS NULL OR (i.iptal_edildi IS NULL AND i.durum <> 'tamamlandi'))`, [[...new Set(emirIdleri)]])).map((r) => r.id);
+// 4673: emrin depodan çıkmamış, kaldırılmamış fason gidiş kalemi (işe çevrilmiş olsa da).
+export const acikFasonGidisiVarMi = async (db: Db, emirId: number): Promise<boolean> =>
+  (await db.tek<{ v: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM sevkiyat_bekleyen
+       WHERE kaynak = 'fason' AND uretim_emri_id = $1 AND kaldirildi IS NULL AND depo_zamani IS NULL) AS v`, [emirId]))!.v;
 export function emirlerinSevkDurumu(db: Db, emirIdleri: readonly number[]): Promise<SevkDurumuSatiri[]> {
   return db.sorgu<SevkDurumuSatiri>(
     `SELECT DISTINCT ON (b.uretim_emri_id)

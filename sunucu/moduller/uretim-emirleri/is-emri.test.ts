@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { OPERATOR_UYARILARI } from '#paylasilan/sozlesme/operator-uyarilari.ts';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import { ZodError } from 'zod';
@@ -24,9 +25,10 @@ import {
   acikIsEmirleri, acikIsEmri, bitenEmirler, bitenIsEmirleri, calismayaGecisAnlari, emirDilimi, istasyonDurusSureleri, fasonDonusuKaydet, isEmriPlanBilgileri, kirilimStandartSureleri, kisininHurdaNedenleri, kisininIsEmirleri, partiKomutuReddi, refakatKarti, standartSureler, planlanacakIsEmirleri, rotasizIsEmirleri, saglamSayimDinle, kaliteKarariDinle, hazirlikTamamlandiDinle, sonGirisler, uretimEmriAc, uretimEmriOzeti,
 } from './disari.ts';
 import { emirIptalDinle, smartesSayimi, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari, testAcilisKontrolModeli } from './disari.ts';
+import { ustDonusCozuculeriKaydet } from './birlestirme-baglari.ts';
 import type { EmirIptalOlayi, FasonHareketiOlayi, IsEmriGirdisi, SayimKirilimi } from './disari.ts';
 import {
-  ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
+  UST_DONUS_GIDISLI, ustDonusIhlali, ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ADIM, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
   FASON_DISARIDA, fasonKarneOlayi, fasonTersAsimi, fasonTersIhlali, FASON_TERS_FAZLA_DEGIL, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI, FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ,
   ISTASYONSUZ_ADIM, ISTASYONSUZ_KISI, KAYNAK_BEKLEYENDE, KOL_ONCEKI_BITMEDI, PLANA_AL_DURUMU, REFAKAT_IPTAL, TERMIN_FASON_DISI,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, ROTASIZ_EMIR_KAPALI,
@@ -186,6 +188,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     // Fason dönüşü burada stoksuz (fasonDonusuKaydet) yazılır; karantina modelinin GKK kararı stok yolundan gelir (stok/fason-karantina.test.ts).
     testAcilisKontrolModeli('rota');
     ortam = await testVeritabaniKur('uretim_is_emri');
+    // 4672: bilgi uyarıları kurulumda kapalı; bu dosya uyarı metinlerini sınar, hepsi açık.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme uyarı ayarı') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.uyari-' || u, 'true', id FROM k, unnest($1::text[]) u`, [OPERATOR_UYARILARI]);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
@@ -842,6 +847,34 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual((await ayrinti(id)).isEmirleri.map((i) => i.saglamAdet), [4, 4]);
   });
 
+  // 4672 (karar 21.12 madde 3 a): bilgi uyarısı ayardan kapanır; sayım aynı yazılır. Kural satırına bağlı hedef uyarısı ayara bakmaz.
+  test('4672 D2: "sayılan önceki adımdan gelenden fazla" kapalıyken uyarı dönmez, sayım aynı yazılır; ilk adımın hedef uyarısı kendi satırıyla kalır', async () => {
+    const ac_ = (u: string, d: boolean) => o().sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, (SELECT min(id) FROM kisi)) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger",
+      [`uretim-emirleri.uyari-${u}`, JSON.stringify(d)]);
+    const uyari = (c: { govde: unknown }) => (c.govde as { uyari?: string | null }).uyari ?? null;
+    const ist1 = await istasyonKur();
+    const ist2 = await istasyonKur();
+    const { uretimEmriId: id } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist1) }), adim(2, { tur: 'makine', id: await makineKur(ist2) })], { adet: 10 });
+    await ac_('girenden-fazla', false);
+    try {
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      assert.match(uyari(await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 12 })) ?? '', /hedef 10; 2 fazla/, 'hedef uyarısı "Hedefi aşan sağlam sayım" satırına bağlı');
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(`/${id}/sayim`, { tur: 'saglam', adet: -8 })).durum, 200);
+      assert.equal((await terminal(`/${id}/bitir`, {})).durum, 200);
+      assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+      const asim = await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 5 });
+      assert.equal(asim.durum, 200);
+      assert.equal(uyari(asim), null, 'kapalı uyarı metni dönmez');
+      assert.equal((await ayrinti(id)).isEmirleri[1]?.eksik, -1, 'sayım ve eksi bakiye aynı yazılır');
+      await ac_('girenden-fazla', true);
+      assert.match(uyari(await terminal(`/${id}/sayim`, { tur: 'saglam', adet: 1 })) ?? '', /önceki adımdan gelen 4; 2 fazla \(OP 20\)/, 'açılınca yine söylenir');
+    } finally {
+      await ac_('girenden-fazla', true);
+    }
+  });
+
   // 4672 (karar 21.12 madde 1 a): "Hedefi aşan sağlam sayım" Durdurur iken terminal ekranı dışındaki yoldan gelen sayım da reddedilir.
   test('4672: hedef aşımı Durdurur iken ilk adımda emir adedini, sonraki adımda adıma gireni aşan sağlam reddedilir; hedefe kadar yazılır', async () => {
     const SATIR = 'uretim-emirleri.terminal-hedef-asimi';
@@ -1464,6 +1497,123 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200, 'kol katılınca birleşme adımı başlar');
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emri SET birlesme_op_no = 30 WHERE id = $1', [id]), /uretim_emri_birlesme_kolda/);
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emri SET birlesme_op_no = 0 WHERE id = $1', [kol]), /uretim_emri_birlesme_op_pozitif/);
+  });
+
+  test('4673 kolu geri al: başlamamış kol ana emre adediyle döner (ana emir başlamadan, önceki adımda ve bölünen adımda çalışırken; fasona alınmış kol dahil); gidişi yazılmış kol reddedilir', async () => {
+    const mk = { tur: 'makine' as const, id: await makineKur(await istasyonKur()) };
+    const { uretimEmriId: id } = await ac([adim(1, mk), adim(2, mk), adim(3, mk)], { adet: 10 });
+    const yaz = <T = { emir: AdimliEmirAyrintisi } & Hata>(yol: string, govde: unknown, kisi = 'planlama_proje') => istek<T>(kisi, 'POST', `/adimli-emirler/${yol}`, govde, randomUUID());
+    const surum = async (x: number) => (await ayrinti(x)).surum;
+    const bol = async (adet: number): Promise<number> => {
+      const b = await yaz<PartiBolCevabi & Hata>(`${id}/bol`, { adimSira: 2, adet, surum: await surum(id), birlesmeOpNo: 30 });
+      assert.equal(b.durum, 200, JSON.stringify(b.govde));
+      return b.govde.altEmirId;
+    };
+    const geriAl = async (kol: number, kisi?: string) => yaz(`${id}/birlestir`, { kaynakEmirId: kol, surum: await surum(id), kaynakSurum: await surum(kol) }, kisi);
+    const adetler = async () => (await o().vt.tx((db) => planlanacakIsEmirleri(db))).filter((i) => i.uretimEmriId === id).sort((a, b) => a.sira - b.sira).map((i) => [i.opNo, i.adimAdedi]);
+    const donduMu = async (kol: number) => {
+      const g = await geriAl(kol);
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      assert.deepEqual([g.govde.emir.adet, g.govde.emir.parti?.altEmirIdleri], [10, []], 'adet ana emre döner, açık kol kalmaz');
+      const k = await ayrinti(kol);
+      assert.deepEqual([k.durum, k.parti?.birlestigiEmirId], ['iptal', id]);
+    };
+
+    // Ana emir başlamadan; kolun adımı fasona alınmış.
+    const fasonlu = await bol(4);
+    const alindi = await yaz(`${fasonlu}/uretim-yeri`, { opNo: 20, yer: 'fason', firmaId, terminGun: 5, surum: await surum(fasonlu) });
+    assert.equal(alindi.durum, 200, JSON.stringify(alindi.govde));
+    assert.equal((await geriAl(fasonlu, 'operator')).durum, 403);
+    await donduMu(fasonlu);
+    assert.deepEqual((await ayrinti(id)).isEmirleri.map((i) => [i.opNo, i.kaynak?.tur]), [[10, 'makine'], [20, 'makine'], [30, 'makine']], 'ana emrin adımı içeride kalır');
+    assert.deepEqual(await adetler(), [[10, 10], [20, 10], [30, 10]], 'plan bölünmemiş emirle aynı adedi görür');
+
+    assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+    await donduMu(await bol(3));
+    assert.equal((await terminal(`/${id}/bitir`, { saglamAdet: 10 })).durum, 200);
+    assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
+    await donduMu(await bol(2));
+
+    // Fason gidişi yazılan kol geri alınmaz; hiçbir şey değişmez.
+    const giden = await bol(3);
+    assert.equal((await yaz(`${giden}/uretim-yeri`, { opNo: 20, yer: 'fason', firmaId, terminGun: 5, surum: await surum(giden) })).durum, 200);
+    const gidis = await yaz(`${giden}/is-emirleri/${(await ayrinti(giden)).isEmirleri[0]!.id}/fason-gidis`, { adet: 1 });
+    assert.equal(gidis.durum, 200, JSON.stringify(gidis.govde));
+    const red = await geriAl(giden);
+    assert.deepEqual([red.durum, red.govde.mesaj], [409, BIRLESTIRME_ADIM]);
+    assert.deepEqual([(await ayrinti(id)).adet, (await ayrinti(giden)).durum], [7, 'basladi']);
+  });
+
+  const yoneticiGirisi = async (): Promise<void> => {
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    assert.equal(giris.statusCode, 200);
+    cerezler.set('yonetici', String(giris.headers['set-cookie']).split(';')[0] ?? '');
+  };
+  test('4673 kolu geri al: fason adımına bağlı açık satın alma talebi ya da bekleyen gidiş kalemi varken reddedilir; ikisi de kapanınca geçer', async () => {
+    const mk = { tur: 'makine' as const, id: await makineKur(await istasyonKur()) };
+    const { uretimEmriId: id } = await ac([adim(1, mk), adim(2, mk), adim(3, mk)], { adet: 10 });
+    const gonder = <T>(yol: string, govde: unknown, kisi = 'planlama_proje') => istek<T & Hata>(kisi, 'POST', yol, govde, randomUUID());
+    const surum = async (x: number) => (await ayrinti(x)).surum;
+    const b = await gonder<PartiBolCevabi>(`/adimli-emirler/${id}/bol`, { adimSira: 2, adet: 4, surum: await surum(id), birlesmeOpNo: 30 });
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const kol = b.govde.altEmirId;
+    assert.equal((await gonder(`/adimli-emirler/${kol}/uretim-yeri`, { opNo: 20, yer: 'fason', firmaId, terminGun: 5, surum: await surum(kol) })).durum, 200);
+    const isEmriId = (await ayrinti(kol)).isEmirleri[0]!.id;
+    const geriAl = async () => gonder(`/adimli-emirler/${id}/birlestir`, { kaynakEmirId: kol, surum: await surum(id), kaynakSurum: await surum(kol) });
+    const reddedilir = async (ileti: string) => {
+      const g = await geriAl();
+      assert.deepEqual([g.durum, g.govde.mesaj], [409, ileti]);
+      assert.deepEqual([(await ayrinti(id)).adet, (await ayrinti(kol)).durum], [6, 'planli'], 'hiçbir şey yazılmaz');
+    };
+
+    await yoneticiGirisi();
+    // Kablolama bağı yoksa koşul yok sayılmaz.
+    const bag = ustDonusCozuculeriKaydet(null);
+    try { await reddedilir('Kolu geri alma bu sunucuda bağlı değil.'); } finally { ustDonusCozuculeriKaydet(bag); }
+    const talep = await gonder<{ id: string; no: string }>('/satin-alma-talepleri/hizli-ac', {
+      id: randomUUID(), tur: 'fason', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null, kalemler: [{ ad: 'Deneme kaplama', birim: 'adet', miktar: '4', isEmriId }],
+    }, 'yonetici');
+    assert.equal(talep.durum, 200, JSON.stringify(talep.govde));
+    await reddedilir(ustDonusIhlali({ tedarikler: [{ asama: 'talep', talepNo: talep.govde.no, siparisNo: null }], acikGidisVar: false, uretimLotuVar: false })!);
+    await o().sahip.sorgu("UPDATE satin_alma_talep SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [talep.govde.id]);
+
+    const kalem = await gonder<{ kalemIdleri: number[] }>('/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`fason:${isEmriId}`], tasima: 'biz', erkenGerekce: 'Deneme erken gerekçe' }, 'yonetici');
+    assert.equal(kalem.durum, 200, JSON.stringify(kalem.govde));
+    await reddedilir(UST_DONUS_GIDISLI);
+    for (const k of kalem.govde.kalemIdleri) {
+      const c = await gonder(`/sevkiyat/bekleyenler/${k}/kaldir`, undefined, 'yonetici');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    }
+    const g = await geriAl();
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual([(await ayrinti(id)).adet, (await ayrinti(kol)).durum], [10, 'iptal']);
+  });
+
+  test('4673 kardeş partiyle birleşme değişmez: kaynağın fason talebi ve açık malzeme isteği varken birleşir, istek açık kalır; üst emre dönüşte aynı bağ durdurur', async () => {
+    const ist = await istasyonKur();
+    const mk = { tur: 'makine' as const, id: await makineKur(ist) };
+    const { uretimEmriId: id } = await ac([adim(1, mk), adim(2, { tur: 'fason', id: firmaId })], { adet: 10 });
+    const [hedef, kaynak] = [await eskiParti(id, 2, 3), await eskiParti(id, 2, 2)];
+    const gonder = <T>(yol: string, govde: unknown, kisi = 'planlama_proje') => istek<T & Hata>(kisi, 'POST', yol, govde, randomUUID());
+    const surum = async (x: number) => (await ayrinti(x)).surum;
+    const birlestir = async (h: number) => gonder(`/adimli-emirler/${h}/birlestir`, { kaynakEmirId: kaynak, surum: await surum(h), kaynakSurum: await surum(kaynak) });
+    await yoneticiGirisi();
+    const talep = await gonder('/satin-alma-talepleri/hizli-ac', {
+      id: randomUUID(), tur: 'fason', ihtiyacTarihi: null, aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: 'Deneme kaplama', birim: 'adet', miktar: '2', isEmriId: (await ayrinti(kaynak)).isEmirleri[0]!.id }],
+    }, 'yonetici');
+    assert.equal(talep.durum, 200, JSON.stringify(talep.govde));
+    const m = await gonder<{ istek: { id: number } }>('/stok/malzeme-istekleri/ac',
+      { malzemeId: hammaddeNo, miktar: '1', istasyonId: ist, uretimEmriId: kaynak, not: null, kaynakKimligi: randomUUID() }, 'yonetici');
+    assert.equal(m.durum, 200, JSON.stringify(m.govde));
+    const istekDurumu = async () => (await o().vt.tek<{ d: string }>('SELECT durum AS d FROM stok_malzeme_istegi WHERE id = $1', [m.govde.istek.id]))!.d;
+    const once = await istekDurumu();
+    assert.ok(['acik', 'stok_yok'].includes(once), once);
+
+    assert.match((await birlestir(id)).govde.mesaj, /satın alma talebine bağlı/, 'aynı parti üst emre dönemez');
+    const g = await birlestir(hedef);
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.deepEqual([(await ayrinti(hedef)).adet, (await ayrinti(kaynak)).durum, await istekDurumu()], [5, 'iptal', once]);
   });
 
   test('1476-D: emir dilimi çok katmanlı emrin adımlarını düğümü ve öncülleriyle verir; tek katmanlı adımda düğüm yok', async () => {

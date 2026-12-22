@@ -17,7 +17,8 @@ import {
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
 import type { UstKaydinPartisi } from './kurallar.ts';
-import type { BirlestirmeTarafi, BolmeDurumu, FasonDurumu, IsEmriGirdisiOzeti, KolDurumu } from './kurallar.ts';
+import { UST_DONUS_GIDISLI, UST_DONUS_LOTLU, ustDonusIhlali } from './kurallar.ts';
+import type { BirlestirmeTarafi, BolmeDurumu, FasonDurumu, IsEmriGirdisiOzeti, KolDurumu, UstDonusBaglari } from './kurallar.ts';
 
 const ie = (ek: Partial<IsEmriGirdisiOzeti> = {}): IsEmriGirdisiOzeti => ({
   sira: 1, opNo: 10, kaynakTuru: 'makine', ayarSuresiDk: '5', birimSureDk: '1', terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, ...ek,
@@ -342,10 +343,10 @@ describe('uretim-emirleri iş emri kuralları', () => {
   test('parti birleştirme: alt parti üst emrine ya da aynı adımdan bölünmüş kardeşine, ikisi aynı adımda beklerken', () => {
     const adimlar = [{ sira: 2, opNo: 20, durum: 'bekliyor' as const }, { sira: 3, opNo: 30, durum: 'bekliyor' as const }];
     const ust: BirlestirmeTarafi = {
-      id: 1, durum: 'planli', arsiv: false, ustEmirId: null, bolunmeSira: null, acikAltPartiVar: true,
+      id: 1, durum: 'planli', arsiv: false, ustEmirId: null, bolunmeSira: null, birlesmeOpNo: null, acikAltPartiVar: true,
       isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam' }, ...adimlar],
     };
-    const alt: BirlestirmeTarafi = { id: 2, durum: 'planli', arsiv: false, ustEmirId: 1, bolunmeSira: 2, acikAltPartiVar: false, isEmirleri: adimlar };
+    const alt: BirlestirmeTarafi = { id: 2, durum: 'planli', arsiv: false, ustEmirId: 1, bolunmeSira: 2, birlesmeOpNo: null, acikAltPartiVar: false, isEmirleri: adimlar };
     const kardes: BirlestirmeTarafi = { ...alt, id: 3 };
     assert.equal(birlestirmeIhlali(alt, ust), null);
     assert.equal(birlestirmeIhlali(alt, kardes), null);
@@ -370,6 +371,55 @@ describe('uretim-emirleri iş emri kuralları', () => {
       ...alt, isEmirleri: [{ sira: 1, opNo: 20, durum: 'bekliyor' }, { sira: 2, opNo: 25, durum: 'bekliyor', tur: 'tamir' }, { sira: 3, opNo: 30, durum: 'bekliyor' }],
     };
     assert.equal(birlestirmeIhlali(bekleyenRework, ust), BIRLESTIRME_EK_ADIM);
+  });
+
+  test('4673 kolu geri alma: başlamamış kol, bölmenin yapılabildiği her durumda üste döner; kol birleşme adımını taşımaz', () => {
+    type Adim = BirlestirmeTarafi['isEmirleri'][number];
+    const a = (sira: number, durum: Adim['durum'], ek: Partial<Adim> = {}): Adim => ({ sira, opNo: sira * 10, durum, ...ek });
+    const ust = (...durumlar: Adim['durum'][]): BirlestirmeTarafi => ({
+      id: 1, durum: 'planli', arsiv: false, ustEmirId: null, bolunmeSira: null, birlesmeOpNo: null, acikAltPartiVar: true, isEmirleri: durumlar.map((d, i) => a(i + 1, d)),
+    });
+    const kol = (isEmirleri: Adim[], ek: Partial<BirlestirmeTarafi> = {}): BirlestirmeTarafi => ({
+      id: 2, durum: 'planli', arsiv: false, ustEmirId: 1, bolunmeSira: 2, birlesmeOpNo: 40, acikAltPartiVar: false, isEmirleri, ...ek,
+    });
+    const yeni = kol([a(2, 'bekliyor'), a(3, 'bekliyor')]);
+    assert.equal(birlestirmeIhlali(yeni, ust('tamam', 'bekliyor', 'bekliyor', 'bekliyor')), null, 'iki taraf OP20 bekler; üstün OP40ı farktan sayılmaz');
+    assert.equal(birlestirmeIhlali(yeni, ust('bekliyor', 'bekliyor', 'bekliyor', 'bekliyor')), null, 'üst OP10a başlamadan');
+    assert.equal(birlestirmeIhlali(yeni, ust('calisiyor', 'bekliyor', 'bekliyor', 'bekliyor')), null, 'üst OP10da');
+    assert.equal(birlestirmeIhlali(yeni, ust('tamam', 'calisiyor', 'bekliyor', 'bekliyor')), null, 'çalışan adımdan bölünen kol çalışan adıma döner');
+    assert.equal(birlestirmeIhlali(yeni, ust('tamam', 'tamam', 'bekliyor', 'bekliyor')), BIRLESTIRME_ADIM, 'üst bölünme adımını bitirdi');
+    assert.equal(birlestirmeIhlali(yeni, ust('tamam', 'calisiyor', 'calisiyor', 'bekliyor')), BIRLESTIRME_ADIM, 'üstte sonraki adım başladı');
+    assert.equal(birlestirmeIhlali(yeni, ust('tamam', 'calisiyor', 'bekliyor', 'calisiyor')), BIRLESTIRME_ADIM, 'üstte birleşme adımı başladı');
+    assert.equal(birlestirmeIhlali(kol([a(2, 'calisiyor'), a(3, 'bekliyor')]), ust('tamam', 'bekliyor', 'bekliyor', 'bekliyor')), BIRLESTIRME_ADIM, 'kolda iş başladı');
+    // OP20'yi bitirmiş kolun parçası üstün OP20'sine dönemez; iki taraf OP30'da beklerken birleşir.
+    const ilerlemis = kol([a(2, 'tamam'), a(3, 'bekliyor')]);
+    assert.equal(birlestirmeIhlali(ilerlemis, ust('tamam', 'bekliyor', 'bekliyor', 'bekliyor')), BIRLESTIRME_ADIM);
+    assert.equal(birlestirmeIhlali(ilerlemis, ust('tamam', 'calisiyor', 'bekliyor', 'bekliyor')), BIRLESTIRME_ADIM);
+    assert.equal(birlestirmeIhlali(ilerlemis, ust('tamam', 'tamam', 'bekliyor', 'bekliyor')), null);
+    // Hatalı parça kolu: kalite kararı bekleyen (ek) ya da rework adımı olan kol geri alınmaz (yolu Hatalı −1 ve kalite kararıdır).
+    const hatali = kol([a(1, 'bekliyor', { opNo: 13, tur: 'ek' }), a(2, 'bekliyor', { opNo: 16, tur: 'rework' }), a(3, 'bekliyor', { opNo: 20 }), a(4, 'bekliyor', { opNo: 30 })]);
+    assert.equal(birlestirmeIhlali(hatali, ust('tamam', 'calisiyor', 'bekliyor', 'bekliyor')), BIRLESTIRME_EK_ADIM);
+    // Kardeş partiyle birleşmede kural değişmez: çalışan kardeşe katılmaz, birleşme adımı farklı kardeşin kalan adımları farklıdır.
+    assert.equal(birlestirmeIhlali(yeni, kol([a(2, 'calisiyor'), a(3, 'bekliyor')], { id: 3 })), BIRLESTIRME_ADIM);
+    assert.equal(birlestirmeIhlali(yeni, kol([a(2, 'bekliyor')], { id: 3, birlesmeOpNo: 30 })), BIRLESTIRME_ADIMLAR_FARKLI);
+    assert.equal(birlestirmeIhlali(yeni, kol([a(2, 'bekliyor'), a(3, 'bekliyor')], { id: 3 })), null);
+    // Dallı rota: OP30 başka dalın adımıdır, bölme onu kola vermez; geri alma da aramaz.
+    const o = (...idler: number[]) => idler.map((id) => ({ id }));
+    const dalli: BirlestirmeTarafi = {
+      ...ust(), isEmirleri: [a(1, 'tamam', { id: 1, onculler: [] }), a(2, 'bekliyor', { id: 2, onculler: o(1) }), a(3, 'bekliyor', { id: 3, onculler: [] }), a(4, 'bekliyor', { id: 4, onculler: o(2, 3) })],
+    };
+    assert.equal(birlestirmeIhlali(kol([a(2, 'bekliyor')]), dalli), null);
+  });
+
+  test('4673 üst emre dönüş: partiye bağlı sipariş, talep, gidiş kalemi ve üretim lotu dönüşü durdurur; ileti belgeyi adıyla söyler', () => {
+    const bos: UstDonusBaglari = { tedarikler: [], acikGidisVar: false, uretimLotuVar: false };
+    const talep = { asama: 'talep' as const, talepNo: 'ORN-T1', siparisNo: null };
+    assert.equal(ustDonusIhlali(bos), null);
+    assert.match(ustDonusIhlali({ ...bos, tedarikler: [talep] })!, /ORN-T1 satın alma talebine/);
+    assert.match(ustDonusIhlali({ ...bos, tedarikler: [talep, { asama: 'siparis', talepNo: 'ORN-T2', siparisNo: 'ORN-S2' }] })!, /ORN-S2 siparişine/, 'sipariş talepten önce söylenir');
+    assert.match(ustDonusIhlali({ ...bos, tedarikler: [{ asama: 'siparis', talepNo: 'ORN-T3', siparisNo: null }] })!, /ORN-T3 satın alma talebine/, 'numarasız sipariş talebiyle söylenir');
+    assert.equal(ustDonusIhlali({ ...bos, acikGidisVar: true }), UST_DONUS_GIDISLI);
+    assert.equal(ustDonusIhlali({ ...bos, uretimLotuVar: true }), UST_DONUS_LOTLU);
   });
 
   const kol = (ek: Partial<KolDurumu> = {}): KolDurumu => ({

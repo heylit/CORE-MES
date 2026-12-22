@@ -40,6 +40,7 @@ import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
+import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
@@ -638,9 +639,9 @@ async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEm
   const sayac = await sayaclar(db, emir.id, adim.id);
   const giren = await adimGirisi(db, emir, hepsi, adim);
   if (giren === null && await sorgular.bolunmusMu(db, emir.id)) {
-    return bolunmusAdetAsimiUyarisi(dalBasiAdedi(emir.adet, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
+    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(dalBasiAdedi(emir.adet, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
   }
-  return sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo);
+  return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
 }
 
 // 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
@@ -660,7 +661,7 @@ async function eksiyleBitisUyarisi(db: Db, hepsi: readonly IsEmriSatiri[], adim:
   const sonraki = hepsi.find((i) => i.id !== adim.id && (i.onculler === null
     ? oncekiParalelAdim(hepsi, i)?.id === adim.id : adimOnculleri(hepsi, i).some((o) => o.adim.id === adim.id)));
   if (sonraki === undefined || sonraki.durum === 'bekliyor') return null;
-  return eksiyleBitirmeUyarisi(kapanis, { opNo: sonraki.opNo, sayilan: adimTuketimi((await sorgular.adimSayaclariGetir(db, [sonraki.id]))[0]) });
+  return gorunurUyari(db, 'eksi-bakiye', eksiyleBitirmeUyarisi(kapanis, { opNo: sonraki.opNo, sayilan: adimTuketimi((await sorgular.adimSayaclariGetir(db, [sonraki.id]))[0]) }));
 }
 
 // Emir eksi bakiyeyle biterse uyarır (tasarım 639 §5): her adımın girdisi adimaGiren ile, sayılanı adım sayacından.
@@ -673,7 +674,7 @@ async function emirEksiBitisUyarisi(db: Db, emir: EmirSatiri): Promise<string | 
     if (i.bagimlilik === 'bagimsiz') continue;
     adimlar.push({ opNo: i.opNo, eksik: adimEksigi(await adimaGiren(db, emir.id, hepsi, i), adimTuketimi(sayac.get(i.id))) });
   }
-  return emirEksiUyarisi(adimlar);
+  return gorunurUyari(db, 'eksi-bakiye', emirEksiUyarisi(adimlar));
 }
 
 // 4282: üst kayıt açık emir değildir (işi partilerdedir); Arkon paketi, takımhane, stok panosu, kalite, atölye, markalama, toplantı ve plan
@@ -1152,7 +1153,7 @@ export async function emirBaslat(
   await gecis.sonlandir(db, { uretimEmriId: id, isEmriId: isEmri?.id ?? null, kisiId });
   const oncekiSaglam = isEmri === null ? null : isEmri.onculler === null
     ? ((await adimaGiren(db, id, hepsi, isEmri)) ?? 0) : await onculSaglamlari(db, hepsi, isEmri);
-  const siraUyarisi = isEmri === null || oncekiSaglam === null ? null : siraDisiBaslatmaUyarisi(hepsi, isEmri, oncekiSaglam);
+  const siraUyarisi = isEmri === null || oncekiSaglam === null ? null : await gorunurUyari(db, 'sira-disi-baslatma', siraDisiBaslatmaUyarisi(hepsi, isEmri, oncekiSaglam));
   // 2768 (2756 b): adımın ilk başlatması sıra dışıysa öncül başına iz kalır; duraklamadan dönüş yeniden yazmaz.
   const siraDisi = isEmri === null || oncekiSaglam === null || isEmri.durum !== 'bekliyor' ? [] : siraDisiBaslatmalar(hepsi, isEmri, oncekiSaglam);
   // İz öncülün kendi sayımını tutar; sıralı rotada oncekiSaglam adıma girendir (birleşen, bölünen, GKK gönderilen dahil).

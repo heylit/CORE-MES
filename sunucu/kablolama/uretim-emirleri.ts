@@ -90,6 +90,11 @@ export function uretimEmirleriBaglari(): Bag[] {
       acikSevkVar: async (db: Db, emirId: number) => (await sevkiyat.acikUrunSevkliEmirler(db, [emirId])).has(emirId),
     }), [stok.emreMalzemeCiktiMi, stok.emrinRezerveleri, stok.emrinRefakatKartlari, emirTedarikDurumlari, sevkiyat.acikUrunSevkliEmirler]
       .every((f) => typeof f === 'function') ? arkon.isEmriYayinDurumlari : undefined),
+    // 4673: üst emrine dönen partiye bağlı fason siparişi, gidiş kalemi ve üretim lotu kapanan emirde sahipsiz kalmasın.
+    bag('satın alma, sevkiyat, stok -> partinin üst emre dönüşü', (tedarik: typeof emirTedarikDurumlari) => uretimEmirleri.ustDonusCozuculeriKaydet({
+      tedarikler: (db, isEmriIdleri) => tedarik(db, [], isEmriIdleri),
+      acikGidisVar: sevkiyat.acikFasonGidisiVarMi, uretimLotuVar: stok.emrinHazirlananLotuVar,
+    }), [sevkiyat.acikFasonGidisiVarMi, stok.emrinHazirlananLotuVar].every((f) => typeof f === 'function') ? emirTedarikDurumlari : undefined),
     bag('emir bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.emirBittiDinle, rotaEmirBittiYansit),
     bag('adım bitti -> rota gerçekleşen süre önerisi', uretimEmirleri.adimBittiDinle, rotaAdimBittiYansit),
     bag('iş emri kopyalandı -> rota şartname sabiti', uretimEmirleri.isEmriKopyalandiDinle, isEmriKopyalandiYansit),

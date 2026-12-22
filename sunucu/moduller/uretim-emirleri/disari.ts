@@ -1092,10 +1092,12 @@ export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | 
 export { elleEngelleriyle, elleKanalindaMi } from './kural-gecisi.ts';
 // 4390: sayımda istasyonda yetmeyen girdinin geçişi (elle satırı ya da Üretim Terminali satırı); stok sorar.
 export { malzemeYokGec, terminalMalzemeYokGecer, type MalzemeYokIzi } from './malzeme-yok.ts';
+export { gorunurUyari, operatorUyarisiAcik } from './operator-uyarilari.ts';
 // 4390 (Risk k2): Üretim Terminali (Arkon) komutunun operatör kaynağı; sayım kanalı terminal sayımını stok testinde de kurar.
 export { operatorTerminaliyle, sayimKanaliyla } from './servis.ts';
 // 4474: adet değişimi; stok olayı dinler, üst modüller koşul ve uyarıları tek çözücüyle verir (kablolama).
 export { emirAdediDegistiDinle } from './emir-olaylari.ts';
+export { ustDonusCozuculeriKaydet, type UstDonusCozuculeri } from './birlestirme-baglari.ts';
 export { adetCozuculeriKaydet, yayinIcinUstEmriKilitle, type AdetCozuculeri } from './adet-degisimi.ts';
 // 4471: Arkon yayın kapısı gönderirken eksik bilgi satırlarının etkisini ve iş emrinin şablondaki "gerekli mi" değerini buradan okur.
 export { gondermeSablonlari } from './hazirlik-sablonu.ts';
