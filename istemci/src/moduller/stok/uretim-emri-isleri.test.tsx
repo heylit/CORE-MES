@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { useIslem } from './ortak.tsx';
+import { useSevkiyataBirak } from './SevkiyataBirak.tsx';
+import { DEPOCU, OKUYUCU, ac, acEkran, json, sunucuKur } from './test-ortak.tsx';
 
 // 4655 T8: Üretim emri işleri ekranı (sürüm 3 a): emir satırı + operasyon alt satırları, çipler, arama, eylem. Veriler uydurmadır (ORN-).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -174,6 +176,26 @@ describe('4655 Üretim emri işleri ekranı', () => {
     expect(istekler.find((i) => i.yol === '/sevkiyat/tum-isler/serbest-birak')!.govde).toEqual({ anahtarlar: ['fason:1062'], tasima: 'firma' });
     expect(await screen.findByRole('dialog', { name: 'Depo sevk' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Fasona gönder' })).toBeNull();
+  });
+  it('4699: bırakınca son çıkış listesi yalnız fasonu firma alırsa ve çıkış yetkisi varsa açılır', async () => {
+    const cikissiz = { ...DEPOCU, islemler: DEPOCU.islemler.filter((i) => i !== 'stok.cikis') };
+    for (const [kisi, fason, dugme, acilir] of [
+      [DEPOCU, true, 'Firma alır', 1], [DEPOCU, true, 'Biz götürürüz', 0], [DEPOCU, false, 'Firma alır', 0], [cikissiz, true, 'Firma alır', 0],
+    ] as const) {
+      sunucuKur(kisi, { 'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [78] }) });
+      const firmaAlinca = vi.fn();
+      const Ekran = () => {
+        const s = useSevkiyataBirak(firmaAlinca);
+        // Oturum okunmadan yetki yoktur; düğme okununca çizilir.
+        return <>{useIslem('sayfa.stok') && <button onClick={() => s.ac({ anahtar: 'fason:1082', baslik: 'ORN', fason })}>Aç</button>}{s.pencere}</>;
+      };
+      acEkran(<Ekran />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Aç' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: dugme }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(firmaAlinca, `${dugme} ${String(fason)} ${String(kisi === DEPOCU)}`).toHaveBeenCalledTimes(acilir);
+      cleanup();
+    }
   });
   it('D4: Sevkiyata bırak: hazır ürün kalemi; bırakınca pencere kapanır, son çıkış listesi açılmaz', async () => {
     const BIRAKILACAK = satir({ emirId: 107, urun: 'ORN Flanş', birak: 'kalem:71' });

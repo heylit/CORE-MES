@@ -4,7 +4,7 @@ import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/st
 import {
   uretimeVerSirala, uretimeVerilirMi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  emirIsi, emreVerilen, fasonaIsi, fasonSatirlariniBirlestir, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  emirIsi, emreVerilen, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -217,6 +217,16 @@ test('4699: gidecek kadar satır; sipariş no, firma ve adet; siparişsiz ve fir
   assert.equal(fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }))!.durum, 'Sevk bekliyor');
   assert.equal(fasonaIsi(gidis4699({ asama: 'depoda', birak: null })), null, 'depoda son çıkış bekleyen sevk satırıdır, ikinci satır yok');
   assert.equal(fasonaIsi(gidis4699({ gonderilen: 5, gidecek: 0, fasonda: 5, asama: null, birak: null })), null, 'hepsi gitti: satır yok');
+});
+test('4699: depoda son çıkış bekleyen gidiş siparişin nosunu, firmasını ve adedini taşır; erken bırakılan "Erken" kalır', () => {
+  const sevk = (erken: boolean) => sevkIsi({ kalemId: 55, is: 'cikis', kaynak: 'fason', uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1, malzemeAd: 'ORN Flanş', adet: '5.0000',
+    kabulAdet: null, firmaId: null, firmaAd: null, tasima: 'firma', tetiklendi: Z, erken, siparisSatirId: null });
+  const iki = [{ no: 'ORN-SA-1', firma: 'ORN A', miktar: '6', birim: 'adet' }, { no: 'ORN-SA-2', firma: 'ORN B', miktar: '4', birim: 'adet' }];
+  const s = fasonSevkIsi(sevk(false), gidis4699({ firmaAd: null, siparisler: iki }));
+  assert.deepEqual([s.tur, s.no, s.miktar, s.nereye, s.durum, s.aciklama], ['fason', 'ORN-SA-1 +1', '5', 'ORN A / ORN B', 'Gidecek', 'ORN-SA-1 · ORN A · 6 adet; ORN-SA-2 · ORN B · 4 adet']);
+  assert.deepEqual(s.eylemler, [{ anahtar: 'sevk-et', kayitId: 55 }]);
+  const siparissiz = fasonSevkIsi(sevk(true), gidis4699({ siparisler: [] }));
+  assert.deepEqual([siparissiz.no, siparissiz.nereye, siparissiz.durum, siparissiz.aciklama], [sevk(true).no, 'ORN Kaplama', 'Erken', 'Sipariş yok']);
 });
 test('4699: hiç parça gitmemişken tek satır, Kabul et yok; firmada parça varken aynı satırda gönder ve kabul; çok siparişte satırlar ayrı', () => {
   const [once, ...fazla] = fasonSatirlariniBirlestir([donus4699(108), fasonaIsi(gidis4699({}))!]);
