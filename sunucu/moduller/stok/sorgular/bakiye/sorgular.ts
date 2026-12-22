@@ -102,7 +102,7 @@ export const bakiyeKimlikle = (db: Db, id: number): Promise<BakiyeHam | null> =>
 export interface KabuldekiLotHam {
   bakiyeId: number; malzemeId: number; partiId: number | null; lotNo: string | null; konumKod: string; kaliteDurumu: KaliteDurumu;
   miktar: string; konumaGelis: string | null; malKabulSatirId: number | null; belgeNo: string | null; teslimNo: string | null;
-  statuId: number | null; teslimEmriId: number | null; depoIstasyonId: number | null;
+  konumTur: KonumTuru; statuId: number | null; teslimEmriId: number | null; depoIstasyonId: number | null;
 }
 // 4656: depo zeminindeki bakiye, oraya teslimle geldiyse (teslim, bakiyenin konuma gelişinden sonra ya da aynı anda alınmış) rafa
 // konana kadar iştir; zeminde başka yoldan duran (bilerek yerleştirilmiş) stok iş olmaz. 4685: verilen depo istasyonlarının konumundaki
@@ -110,7 +110,7 @@ export interface KabuldekiLotHam {
 export const kabuldekiLotlar = (db: Db, sinir: number, depoIstasyonlari: readonly number[]): Promise<KabuldekiLotHam[]> => db.sorgu(
   `SELECT b.id::int AS "bakiyeId", b.malzeme_id AS "malzemeId", b.parti_id AS "partiId", p.lot_no AS "lotNo", k.kod AS "konumKod", b.kalite_durumu AS "kaliteDurumu",
           (b.miktar - COALESCE(y.m, 0))::text AS miktar, ${zamanMetni('b.konuma_gelis')} AS "konumaGelis", s.id::int AS "malKabulSatirId", s.no AS "belgeNo", tz.no AS "teslimNo",
-          b.statu_id AS "statuId", tz.emir AS "teslimEmriId", CASE WHEN k.tur = 'istasyon' THEN k.istasyon_id END AS "depoIstasyonId"
+          k.tur AS "konumTur", b.statu_id AS "statuId", tz.emir AS "teslimEmriId", CASE WHEN k.tur = 'istasyon' THEN k.istasyon_id END AS "depoIstasyonId"
      FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
      LEFT JOIN LATERAL (SELECT sum(t.miktar) AS m FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                           AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu) y ON true

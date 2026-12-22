@@ -608,12 +608,15 @@ describe('Mal kabul', () => {
     await kalemAc();
     const konum = screen.getByLabelText('Konum') as HTMLInputElement;
     expect(konum.placeholder).toBe('Kabul alanı');
+    expect(await screen.findByRole('button', { name: 'Uygula' })).toBeTruthy();
     fireEvent.change(konum, { target: { value: 'LOC:r-7' } });
     const liste = await screen.findByRole('listbox', { name: 'Konum için bulunanlar' });
     await waitFor(() => expect(within(liste).getAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).toEqual(['R-7 · Üst raf', 'ORN-R-70']));
     fireEvent.keyDown(konum, { key: 'Enter' });
     await waitFor(() => expect(konum.value).toBe('R-7 · Üst raf'));
     expect(screen.getByText('Seçili: R-7 · Üst raf')).toBeTruthy();
+    // Seçimden sonra göz önerisi kalkar, başka göz seçilse de.
+    expect(screen.queryByRole('button', { name: 'Uygula' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ malzemeId: 901, konumId: 61 }));
   });

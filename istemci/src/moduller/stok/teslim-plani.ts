@@ -14,6 +14,17 @@ export const planToplami = (plan: readonly PlanSatiri[]): number => plan.reduce(
 export const oneriPlani = (lotlar: readonly TeslimLotu[]): PlanSatiri[] =>
   lotlar.flatMap((l) => (l.onerilen === null ? [] : [{ bakiyeId: l.bakiyeId, miktar: binde(l.onerilen), onay: null }]));
 
+// 4682: pencere belli bir lot için açıldıysa ("Üretime ver") plan yalnız o lottur, onaysız; lot artık verilemiyorsa öneriye dönülür.
+// enFazla: başka emirlere ayrılan düşülünce lottan verilebilecek.
+export interface HazirLot { bakiyeId: number; enFazla: string | null }
+export function lotPlani(lotlar: readonly TeslimLotu[], istenen: number, hazir: HazirLot | undefined): PlanSatiri[] {
+  const l = hazir && lotlar.find((x) => x.bakiyeId === hazir.bakiyeId);
+  if (!l) return oneriPlani(lotlar);
+  const ust = hazir.enFazla === null ? NaN : binde(hazir.enFazla);
+  const miktar = Math.min(binde(l.miktar), istenen, ust > 0 ? ust : istenen);
+  return [{ bakiyeId: l.bakiyeId, miktar, onay: null }];
+}
+
 // Planda olmayan lot gelirse onaylanmamış satırların yerini sondan başlayarak alır: raftan başka lot alan kişi ayrıca silmekle
 // uğraşmaz. Onaylanmış satıra dokunulmaz. İstenen onaylılarla zaten tamamsa lot eklenmez (null); fazlası miktar artırılarak verilir.
 export function planaEkle(plan: readonly PlanSatiri[], lot: TeslimLotu, istenen: number, onay: Exclude<Onay, null>): PlanSatiri[] | null {

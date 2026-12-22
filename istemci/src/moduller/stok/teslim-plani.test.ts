@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type TeslimLotu } from './teslim-plani.ts';
+import { adim, binde, bindenMetin, lotPlani, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type TeslimLotu } from './teslim-plani.ts';
 
 const lot = (id: number, miktar: string, onerilen: string | null, partiId: number | null = id, konumId = id): TeslimLotu =>
   ({ bakiyeId: id, konumId, konumKod: `ORN-A0${String(id)}`, partiId, partiEtiketi: `ORN-L-000${String(id)}`, miktar, ilkGiris: '2026-10-01T10:00:00Z', sonKullanma: null, onerilen });
@@ -10,6 +10,17 @@ describe('teslim plani', () => {
     expect(oneriPlani(lotlar)).toEqual([{ bakiyeId: 1, miktar: 4000, onay: null }, { bakiyeId: 2, miktar: 2000, onay: null }]);
     expect(bindenMetin(planToplami(oneriPlani(lotlar)))).toBe('6.000');
     expect(binde('2.5')).toBe(2500);
+  });
+  it('4682: belli lot icin acilan pencerede plan yalniz o lottur, istenen ve verilebilecek kadar, onaysiz; lot yoksa oneriye donulur', () => {
+    const plani = (enFazla: string | null, istenen = 6000, bakiyeId = 3) => lotPlani(lotlar, istenen, { bakiyeId, enFazla });
+    expect(plani(null)).toEqual([{ bakiyeId: 3, miktar: 6000, onay: null }]);
+    expect(plani(null, 20000)[0]!.miktar).toBe(10000);
+    expect(plani('2.5')[0]!.miktar).toBe(2500);
+    expect(plani('50')[0]!.miktar).toBe(6000);
+    // Adresten gelen bozuk ya da sıfır sınır yok sayılır.
+    expect([plani('x')[0]!.miktar, plani('0')[0]!.miktar]).toEqual([6000, 6000]);
+    expect(plani(null, 6000, 99)).toEqual(oneriPlani(lotlar));
+    expect(lotPlani(lotlar, 6000, undefined)).toEqual(oneriPlani(lotlar));
   });
   it('planda olmayan lot onaysiz satirlarin yerini sondan alir; onayli satira dokunmaz', () => {
     const plan = oneriPlani(lotlar);

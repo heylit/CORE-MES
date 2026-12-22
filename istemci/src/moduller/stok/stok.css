@@ -934,7 +934,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-fd-ozet dt { color: var(--muted); }
 .tc-stok-fd-ozet dd { margin: 0; font-weight: 600; text-align: right; }
 .tc-stok-fd-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); }
-@media (max-width: 1023px) { .tc-stok-fd-alt .tc-dugme, .tc-stok-bilgi .tc-dugme, .tc-stok-secenekler .tc-dugme { min-block-size: var(--dokunma); } }
+@media (max-width: 1023px) { .tc-stok-fd-alt .tc-dugme, .tc-stok-bilgi .tc-dugme, .tc-stok-secenekler .tc-dugme, .tc-stok-uv .tc-dugme { min-block-size: var(--dokunma); } }
 .tc-stok-bekleyen .tc-rozet { white-space: nowrap; }
 @media (max-width: 479px) {
   .tc-stok-bekleyen .tc-rozet { display: none; }
@@ -1153,6 +1153,13 @@ button.tc-stok-bekleyen { cursor: pointer; }
 /* Liste dar konum sütunundan sola, komşu sütunun üstüne taşar: telefonda raf kodu iki satıra bölünmez. */
 .tc-stok-mk-konum .tc-stok-secici-liste { left: auto; inline-size: max-content; min-inline-size: 100%; max-inline-size: 200%; }
 .tc-stok-bilgi[data-gkk-gider] > span { flex: 1 1 0; min-inline-size: 0; }
+/* 4682: "Üretime ver" penceresinde lotu bekleyen emirler; dar ekranda düğme satırın altına iner. */
+.tc-stok-uv { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
+.tc-stok-uv-emir { display: flex; flex-wrap: wrap; gap: var(--b-3); align-items: center; justify-content: space-between; padding: var(--b-3); border: thin solid var(--edge2); border-radius: var(--yari-2); }
+.tc-stok-uv-emir[data-engelli] { background: var(--panel2); }
+.tc-stok-uv-ana { display: grid; gap: var(--pay-ince); min-inline-size: 0; flex: 1 1 12rem; overflow-wrap: anywhere; font-size: var(--yazi-s); }
+.tc-stok-uv-ana > strong { font-size: var(--yazi-m); }
+.tc-stok-uv-engel { color: var(--muted); font-weight: 600; }
 .tc-stok-mk-oneri { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: baseline; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-stok-mk-parti { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: start; }
 .tc-stok-mk-form .tc-stok-ambalajlar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-block-end: var(--b-2); }

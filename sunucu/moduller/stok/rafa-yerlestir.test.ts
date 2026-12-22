@@ -97,7 +97,8 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
       ['mal_kabul', 'Rafa yerleştir', 'ORN Çubuk', '3', 'kg', 'KABUL', 'Şartlı'],
       ['mal_kabul', 'Rafa yerleştir', 'ORN Çubuk', '5', 'kg', 'KABUL', 'Rafa yerleşecek'],
     ]);
-    assert.ok(rafa.every((s) => s.eylemler.length === 1 && s.eylemler[0]!.anahtar === 'rafa-yerlestir'));
+    // 4682: serbest lot üretime de verilebilir, şartlı lot yalnız rafa yerleşir.
+    assert.deepEqual(rafa.map((s) => [s.lotKalite, ...s.eylemler.map((e) => e.anahtar)]).sort(), [['sartli', 'rafa-yerlestir'], ['serbest', 'rafa-yerlestir', 'uretime-ver']]);
     assert.ok(!g.satirlar.some((s) => s.anahtar === 'pano:kabulde'));
     // 4643: kartta kalite ve ölçü yazmıyorsa null (uydurulmaz); lotun kalite durumu satırda.
     assert.deepEqual(rafa.map((s) => [s.kalite, s.olcu, s.lotKalite]).sort(), [[null, null, 'sartli'], [null, null, 'serbest']]);

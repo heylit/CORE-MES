@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
+  uretimeVerSirala, uretimeVerilirMi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
   emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
@@ -132,12 +133,12 @@ test('T5: eylem işlemi tek tabloda; depocu kendi eylemini görür, yalnız sayf
     assert.deepEqual(tablo[`${t}/kabul-et`], t === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris']);
     assert.deepEqual([tablo[`${t}/sevk-et`], tablo[`${t}/transfer-et`], tablo[`${t}/teslim-et`], tablo[`${t}/say`], tablo[`${t}/rafa-yerlestir`], tablo[`${t}/incele`]],
       [['stok.cikis'], ['stok.transfer'], ['stok.transfer'], ['stok.sayim'], ['stok.transfer'], null]);
-    assert.deepEqual(tablo[`${t}/malzeme-hazirla`], ['stok.transfer']);
+    assert.deepEqual([tablo[`${t}/malzeme-hazirla`], tablo[`${t}/uretime-ver`]], [['stok.transfer'], ['stok.transfer']]);
   }
   const satir = (tur: IsSatiri['tur']): IsSatiri => ({ ...siparisIsi(siparis, '2026-12-14'), tur, eylemler: IS_EYLEMLERI.map((anahtar) => ({ anahtar, kayitId: 1 })) });
   const kalan = (tur: IsSatiri['tur'], islemler: string[]): string[] => isEylemleriniSuz(satir(tur), islemler).eylemler.map((e) => e.anahtar);
-  // 4638 D3: Malzeme hazırla stok.istek de ister (DEPOCU listesinde yok).
-  assert.deepEqual(kalan('mal_kabul', DEPOCU), IS_EYLEMLERI.filter((e) => e !== 'malzeme-hazirla'));
+  // 4638 D3: Malzeme hazırla ve Üretime ver (4682) stok.istek de ister (DEPOCU listesinde yok).
+  assert.deepEqual(kalan('mal_kabul', DEPOCU), IS_EYLEMLERI.filter((e) => e !== 'malzeme-hazirla' && e !== 'uretime-ver'));
   assert.deepEqual(kalan('mal_kabul', [...DEPOCU, 'stok.istek']), [...IS_EYLEMLERI]);
   assert.deepEqual(kalan('mal_kabul', ['sayfa.stok']), ['incele']);
   assert.deepEqual(kalan('fason', ['sayfa.stok', 'stok.fason-donus']), ['kabul-et', 'incele']);
@@ -223,6 +224,33 @@ test('4638 D3-3: ilk HM adımı en küçük hammadde OP; verilen max(teslim, sar
   const iki = emirIsi({ ...girdi, malzemeler: [m, { ...m, malzemeId: 2, ad: 'ORN Sac', verilen: 10000n }] })!;
   assert.equal(iki.malzeme, '2 malzeme');
   assert.equal(iki.miktar, null);
+});
+
+test("4682: Üretime ver yalnız kabul alanındaki serbest ve statüsüz lotta; Rafa yerleştir önde kalır", () => {
+  assert.equal(uretimeVerilirMi('kabul', 'serbest', null), true);
+  for (const [tur, kalite, statu] of [['depo_zemini', 'serbest', null], ['raf_gozu', 'serbest', null], ['kabul', 'sartli', null], ['kabul', 'karar_bekliyor', null], ['kabul', 'red', null], ['kabul', 'serbest', 4]] as const) {
+    assert.equal(uretimeVerilirMi(tur, kalite, statu), false, `${tur} ${kalite} ${String(statu)}`);
+  }
+  assert.deepEqual(rafaYerlestirIsi({ ...lot, uretimeVerilir: true }, gkk, null).eylemler, [{ anahtar: 'rafa-yerlestir', kayitId: 21 }, { anahtar: 'uretime-ver', kayitId: 21 }]);
+  assert.deepEqual(rafaYerlestirIsi({ ...lot, uretimeVerilir: false }, gkk, null).eylemler, [{ anahtar: 'rafa-yerlestir', kayitId: 21 }]);
+});
+
+test('4682: lottan verilebilecek lot, emrin hakkı, istek ve eksiğin küçüğüdür; sıra: seçilebilen, malzemesi ayrılmış, öncelik, termin, açılış', () => {
+  const aday = { emirId: 1, oncelik: 3, teslim: null, istasyonAd: 'ORN Torna', eksik: 5000n, ayrilan: 0n, hak: 9000n, istenen: null, yoldaTeslimNo: null };
+  const tek = (ek: Partial<typeof aday> | object, lotMiktari = 8000n) => { const [s] = uretimeVerSirala([{ ...aday, ...ek }], lotMiktari); return [s!.verilebilecek, s!.engel]; };
+  assert.deepEqual(tek({}), [5000n, null]);
+  assert.deepEqual(tek({ eksik: 20000n }), [8000n, null], 'lot kadar');
+  assert.deepEqual(tek({ hak: 2000n }), [2000n, null], 'başka emre ayrılan düşülmüş hak kadar');
+  assert.deepEqual(tek({ istenen: 3000n }), [3000n, null], 'açık istek kadar');
+  assert.deepEqual(tek({ istenen: 7000n }), [5000n, null], 'istek eksikten büyükse eksik kadar');
+  assert.deepEqual(tek({ hak: -1000n }), [0n, 'Stok başka emirlere ayrılmış.']);
+  assert.deepEqual(tek({ istasyonAd: null }), [5000n, 'Adımın istasyonu yok ya da adım fasonda; buradan verilmez.']);
+  assert.deepEqual(tek({ yoldaTeslimNo: 'ORN-TS-1' }), [5000n, 'ORN-TS-1 yolda; istasyon alınca kalanı verilir.']);
+  const sira = uretimeVerSirala([
+    { ...aday, emirId: 1, hak: 0n, ayrilan: 1n, oncelik: 1 }, { ...aday, emirId: 2 }, { ...aday, emirId: 3, teslim: '2099-02-01' }, { ...aday, emirId: 4, teslim: '2099-01-01' },
+    { ...aday, emirId: 6, oncelik: 1 }, { ...aday, emirId: 5, ayrilan: 1000n }, { ...aday, emirId: 0 },
+  ], 8000n);
+  assert.deepEqual(sira.map((s) => s.emirId), [5, 6, 4, 3, 0, 2, 1]);
 });
 
 test('4638 D3-5: Malzeme hazırla iki yetki ister (stok.transfer ve stok.istek)', () => {

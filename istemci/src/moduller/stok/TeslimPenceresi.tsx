@@ -13,7 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { IstekAdimiSecimi, useIstekAdimi } from './adima-teslim.tsx';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
-import { adim, binde, bindenMetin, miktarAyarla, okutulanSatir, oneriPlani, planaEkle, planToplami, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
+import { adim, binde, bindenMetin, lotPlani, miktarAyarla, okutulanSatir, planaEkle, planToplami, type HazirLot, type Onay, type PlanSatiri, type TeslimLotu } from './teslim-plani.ts';
 import './teslim-penceresi.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 
@@ -42,7 +42,7 @@ type Kart = { id: number; etiket: string };
 // 4404 D5: kart kendiliğinden basılmaz; düğme malzemeyle giden kartları Etiket Merkezi'nde açar (kâğıt gerekirse).
 interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; uyarilar: string[] }
 
-function useTeslim(istek: MalzemeIstegi) {
+function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
   const istemci = useQueryClient();
   const etiketle = useTeslimEtiketi();
   const istenen = binde(istek.miktar);
@@ -70,8 +70,9 @@ function useTeslim(istek: MalzemeIstegi) {
   const kurulan = useRef<TeslimLotlariCevabi | null>(null);
   useEffect(() => {
     if (l.data === undefined || l.isPlaceholderData || kurulan.current === l.data) return;
+    if (kurulan.current === null && hazirLot && !l.data.lotlar.some((x) => x.bakiyeId === hazirLot.bakiyeId)) setIleti({ ton: 'uyari', metin: 'Seçtiğiniz lot artık verilemiyor; öneri gösteriliyor.' });
     kurulan.current = l.data;
-    setPlan((p) => (p === null || p.every((s) => s.onay === null) ? oneriPlani(l.data.lotlar) : p));
+    setPlan((p) => (p === null || p.every((s) => s.onay === null) ? lotPlani(l.data.lotlar, istenen, hazirLot) : p));
   }, [l.data, l.isPlaceholderData]);
   const satirlar = plan ?? [];
   const lot = (bakiyeId: number): TeslimLotu | undefined => lotlar.find((x) => x.bakiyeId === bakiyeId);
@@ -305,8 +306,8 @@ function Sonucu({ t, s }: { t: T; s: Sonuc }) {
   );
 }
 
-export function TeslimPenceresi({ istek, kapat, elle }: { istek: MalzemeIstegi; kapat: () => void; elle: () => void }) {
-  const t = useTeslim(istek);
+export function TeslimPenceresi({ istek, kapat, elle, hazirLot }: { istek: MalzemeIstegi; kapat: () => void; elle: () => void; hazirLot?: HazirLot }) {
+  const t = useTeslim(istek, hazirLot);
   const [liste, setListe] = useCihazTercihi('stok-teslim-hizli-liste');
   const [ara, setAra] = useState('');
   const git = useNavigate();

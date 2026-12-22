@@ -63,7 +63,8 @@
 .tc-stok-tp-sat[data-secili] .tc-stok-tp-kutu { background: var(--run); border-color: var(--run); color: var(--on-hazard); }
 .tc-stok-tp-sat-orta { display: grid; min-width: 0; line-height: 1.25; }
 .tc-stok-tp-sat-orta > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-stok-tp-sat-orta strong { font-family: var(--font-mono); }
+/* Raf kodu kesilmez: kişi rafa bu kodla gider; büyük yazıda ikinci satıra iner. */
+.tc-stok-tp-sat-orta strong { font-family: var(--font-mono); white-space: normal; overflow-wrap: anywhere; }
 .tc-stok-tp-sat-sag { display: inline-flex; align-items: center; gap: var(--b-2); white-space: nowrap; }
 .tc-stok-tp-sat[data-secili] .tc-stok-tp-sat-sag .tc-stok-not { display: none; }
 @media (min-width: 768px) {
