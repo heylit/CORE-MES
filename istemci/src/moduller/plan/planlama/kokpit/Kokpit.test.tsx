@@ -414,6 +414,35 @@ describe('Kokpit', () => {
     expect(d.getAttribute('title')).toMatch(/^Gönderilemez/);
   });
 
+  // 4662 D1b (envanter 7): taslak yokken çalışma canlıyla aynıysa Canlıya al düğmesi yerine sessiz "Canlı plan güncel" yazısı; fark varsa ya da okunamazsa düğme durur.
+  it('çalışma canlıyla aynıyken gönderme düğmesi yerine Canlı plan güncel yazar; fark varsa düğme döner', async () => {
+    const fark = (ayni: boolean) => {
+      vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/planlama-calismasi/canli-farki'
+        ? Promise.resolve({ planSurumu: 3, ayni, tasinan: ayni ? 0 : 2, yeni: 0, eksik: 0 })
+        : new Promise(() => undefined))) as never);
+    };
+    // Örnek çalışmada veri plandan sonra değişmiştir; burada işlenecek veri değişikliği yok.
+    const c = ornekCalisma();
+    const acSade = () => render(
+      <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
+        <Kokpit
+          depo={DEPO} calisma={{ ...c, dataVer: c.plan?.dataVer ?? c.dataVer }} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
+        />
+      </Yuvali></BildirimSaglayici></MemoryRouter>,
+    );
+    fark(true);
+    acSade();
+    expect(await screen.findByText('Canlı plan güncel')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Onaya gönder|^Canlıya al/ })).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+    fark(false);
+    acSade();
+    expect(await screen.findByRole('button', { name: 'Onaya gönder' })).toBeTruthy();
+    expect(screen.queryByText('Canlı plan güncel')).toBeNull();
+  });
+
   it('3B görünümünde WebGL yoksa sahne açılmaz, Matris önerilir; emirler ve bakışlar yine çalışır', async () => {
     // Onaylı plan okuması bekletilir: sunucu yok, bakış "okunuyor" der.
     const oku = vi.spyOn(api, 'get').mockReturnValue(new Promise(() => undefined));
