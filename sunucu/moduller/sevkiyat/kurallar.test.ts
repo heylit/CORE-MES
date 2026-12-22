@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import {
   sevkKalanlari, sevkFazlalari, fazlaSevkUyarisi,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
-  aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
+  aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, isIptalIhlali, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
   depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
   teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL,
@@ -184,6 +184,16 @@ test('ileri tarihli onaylı planda teslim ve yapılamadı sonucu girilmez; geri 
   assert.equal(ileriSonucIhlali('tamamlandi', false), null);
   assert.equal(ileriSonucIhlali('yolda', true), null);
   assert.equal(ileriSonucIhlali('havuzda', true), null);
+});
+
+test('4720: iş, ürünü ya da satış kalemi depodan çıktıysa ya da faturalıysa iptal edilmez; çıkmış fason ve elle kalem iptali engellemez', () => {
+  const cikmis = '2026-12-22T08:00:00.000Z';
+  for (const kaynak of ['urun', 'siparis']) {
+    assert.match(isIptalIhlali([{ kaynak, depoZamani: cikmis }], [])!, /önce depoda geri alın/);
+    assert.equal(isIptalIhlali([{ kaynak, depoZamani: null }], []), null);
+  }
+  for (const kaynak of ['fason', 'fason-donus', 'elle', 'alim']) assert.equal(isIptalIhlali([{ kaynak, depoZamani: cikmis }], []), null);
+  assert.match(isIptalIhlali([{ kaynak: 'fason', depoZamani: cikmis }], ['ORN-1'])!, /faturalandı \(ORN-1\)/);
 });
 
 test('261 a: kısmi sevk yalnız adedi bilinen ürün kaydında, parça ve kalan sıfırdan büyükken yapılır', () => {

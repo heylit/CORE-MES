@@ -60,11 +60,11 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
        VALUES ($1, $2, 'ORN-', $3, 'aktif', $4, $5, $5) RETURNING no`,
       [`ornfa-${String(sayac)}`, tur, sayac, JSON.stringify({ id: `ornfa-${String(sayac)}`, com: { ad: 'Deneme ürün', birim: 'adet' } }), yonetici.id]))!.no;
   };
-  async function siparisAc(malzemeNo: number, miktar: number, karsilama: 'uret' | 'stok'): Promise<{ id: number; satirId: number }> {
+  async function siparisAc(malzemeNo: number, miktar: number, karsilama: 'uret' | 'stok', firma = firmaId): Promise<{ id: number; satirId: number }> {
     sayac += 1;
     const id = await tek(
       `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
-       VALUES ($1, 'onayli', $2, current_date, current_date + 3, 20, $3, $3, now()) RETURNING id`, [`ORN-FA-${String(sayac)}`, firmaId, yonetici.id]);
+       VALUES ($1, 'onayli', $2, current_date, current_date + 3, 20, $3, $3, now()) RETURNING id`, [`ORN-FA-${String(sayac)}`, firma, yonetici.id]);
     const satirId = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, karsilama) VALUES ($1, 1, $2, $3, 100, $4) RETURNING id',
       [id, malzemeNo, miktar, karsilama]);
     return { id, satirId };
@@ -200,6 +200,24 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
     tamam(await cikis(kalemId));
     const iki = await kilitliyken(kalemId, [() => faturala(siparisId, { sevkKalemiId: kalemId }), () => faturala(siparisId, { sevkKalemiId: kalemId })]);
     assert.deepEqual(iki.map((x) => x.durum).sort(), [200, 400], 'aynı anda iki fatura: biri geçer');
+  });
+
+  test('fatura yalnız kalemin kendi müşterisine ve siparişine bağlanır; ürün olmayan kaleme bağlanmaz', async () => {
+    const { siparisId, emirId } = await bitenEmir();
+    const kalemId = await birak(`urun:${String(emirId)}`, 'firma');
+    tamam(await cikis(kalemId));
+    const baskaFirma = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 2', 'musteri', $1) RETURNING id", [yonetici.id]);
+    const baskaninki = await siparisAc(urunNo, 4, 'uret', baskaFirma);
+    red(await faturala(baskaninki.id, { sevkKalemiId: kalemId, firmaId: baskaFirma }), 400, /sevkin müşterisi değil/);
+    const digeri = await siparisAc(urunNo, 4, 'uret');
+    red(await faturala(digeri.id, { sevkKalemiId: kalemId }), 400, /Sevk başka bir siparişin/);
+
+    const elle = tamam(await istek<{ kalemIdleri: number[] }>('POST', '/sevkiyat/tum-isler/elle', {
+      tur: 'kalibrasyon', yon: 'gidis', firmaId, malzemeNo: null, adet: '1', istenenTarih: bugun(), aciklama: 'Kalibrasyona gidiş', tasima: 'firma', donusTarihi: null,
+    })).kalemIdleri[0]!;
+    tamam(await cikis(elle));
+    red(await faturala(siparisId, { sevkKalemiId: elle }), 400, /depodan çıkmamış/);
+    tamam(await faturala(siparisId, { sevkKalemiId: kalemId }));
   });
 
   test('aynı anda fatura ve geri alma: yalnız biri geçer, faturalı ürün stoğa dönmez', async () => {
