@@ -74,7 +74,7 @@ import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
-import { eylemiGeriAl, gitmemisKayitVar, useEsCihaz, uzakHal } from './es-cihaz.ts';
+import { eylemiGeriAl, gitmemisKayitVar, useEsCihaz, useKayittanSonra, uzakHal } from './es-cihaz.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
@@ -135,7 +135,7 @@ import { baslatmaKarari, belirsizKartlar, buradakiKartlar, gorunmezBaslar, KARTS
 import { BekleyenMalzeme, BitenSepet, SayacEtiketi, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { TezgahSeridi, ikiliOku, type SmartesEmirsiz } from '../../baglanti.ts';
+import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesEmirsiz } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
@@ -1334,6 +1334,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return true;
     },
   });
+  useKayittanSonra(depo, MACHINE, pv, useTerminalStokunuYenile());
   // Yeniden denenen sayım kesinleşti (3167 b): ret anında geri alınan adet ekrana döner.
   useEffect(() => {
     const f = (e: Event) => {

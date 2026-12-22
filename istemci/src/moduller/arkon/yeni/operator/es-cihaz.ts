@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
-import { kayitIlgili } from '../../../../../../arkon/web/src/data/log-tepki.ts';
+import { KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { ArkonDeposu } from '../veri/depo.ts';
 import { coreHali, gercekSonuc, sonucAlanlari, sunucuSaglami } from './kurallar.ts';
 import type { Is, Pkg, Result } from './tipler.ts';
@@ -103,4 +103,19 @@ export function useEsCihaz(girdi: EsCihazGirdisi): void {
     const birakBus = depo.Bus.on((m) => isaretle(sonucIletisiIsi(m as Record<string, unknown>, g.current.paketler())));
     return () => { bitti = true; birakLog(); birakBus(); if (bekleyen !== null) clearTimeout(bekleyen); };
   }, [depo, istasyon, kapali]);
+}
+
+export const STOK_YENILEME_MS = 500;
+
+// İstasyonda sayım ya da durum kaydı sunucuya yazılınca `yenile` çağrılır. Kendi kaydımız ancak sunucu cevabından sonra bildirilir; bağlantı
+// yokken bekleyen kayıt kuyruk boşalınca, öteki cihazın kaydı sunucunun iletisiyle gelir. Art arda sayımlar tek okumada toplanır.
+export function useKayittanSonra(depo: ArkonDeposu, istasyon: string, kapali: boolean, yenile: () => void): void {
+  useEffect(() => {
+    if (kapali) return undefined;
+    const s = seyrelt(yenile, STOK_YENILEME_MS);
+    const birakLog = depo.Log.on((tur, satir) => { if (kayitIlgili(tur, satir as { machine?: unknown } | null, KAYIT_TURLERI, istasyon)) s.tetikle(); });
+    window.addEventListener(KUYRUK_BITTI_OLAYI, s.tetikle);
+    window.addEventListener(SAYIM_YENIDEN_YAZILDI_OLAYI, s.tetikle);
+    return () => { birakLog(); window.removeEventListener(KUYRUK_BITTI_OLAYI, s.tetikle); window.removeEventListener(SAYIM_YENIDEN_YAZILDI_OLAYI, s.tetikle); s.birak(); };
+  }, [depo, istasyon, kapali, yenile]);
 }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { SAYIM_YENIDEN_YAZILDI_OLAYI } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4721: aynı istasyona iki cihaz bağlıyken öteki cihazın başlatması ve sayımı bu ekrana gelir; bu ekran onları ikinci kez kaydetmez.
@@ -41,6 +42,13 @@ function kur() {
     if (yol === '/arkon/iletiler' && (istek?.method ?? 'GET') === 'GET') return cevap({ son: h.surum, iletiler: h.iletiler.splice(0) });
     if (yol === '/arkon/refakat-kartlari') { istekler.push({ yontem: 'GET', yol, govde: null }); return h.kartlar === null ? new Response('{"mesaj":"Okunamadı"}', { status: 500 }) : cevap({ kartlar: h.kartlar }); }
     if (yol === '/stok/teslim-kutusu') return cevap({ gelenler: h.gelenler, gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
+    if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap({ isler: [] });
+    if (yol === '/stok/teslim-kutusu/istasyon-sepetleri') {
+      istekler.push({ yontem: 'GET', yol, govde: null });
+      const parca = { malzemeId: 9, kod: 'DN-1', ad: 'Deneme parça', birim: 'adet', partiId: null, statuId: null, miktar: String(h.saglam), koken: 'uretim', sonraki: null };
+      return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: [] }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
+    }
+    if (h.kopuk && yol === '/arkon/kayitlar/counts/ekle') throw new TypeError('Failed to fetch');
     if (yol === '/stok/teslim-kutusu/kod-coz') return cevap({ tur: 'malzeme', malzeme: { id: 1, kod: null, ad: null, birim: 'adet' }, parti: null, yerler: [], refakat: { id: 4, qr: 'RP:4', etiket: 'UE-DENEME-72-P4', uretimEmriId: 72 }, gelenler: h.gelenler, kartSatirlari: [] });
     if (yol === '/stok/teslimler/70/teslim-al') { istekler.push({ yontem: 'POST', yol, govde: null }); h.gelenler = []; h.kartlar = [KART]; return cevap({ teslim: TESLIM }); }
     if (yol === '/uretim-emirleri/terminal-kurallari') {
@@ -190,6 +198,57 @@ describe('4727 işin CORE’daki hâli', () => {
     ileti(ID);
     await waitFor(() => { expect(durum().queryByRole('button', { name: /Durdur/ })).toBeNull(); }, ARA);
     expect(satirlar(istekler, 'events')).toEqual([]);
+  }, 40000);
+});
+
+describe('4721 sayımdan sonra çıkan sepet', () => {
+  const sepetOkumasi = (l: Istek[]) => l.filter((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri').length;
+  // Sepet kendiliğinden dakikada bir okunur; aşağıdaki beklemeler ondan çok kısadır.
+  const KISA = { timeout: 6000 };
+  const bekliyor = (n: number) => waitFor(() => { expect(screen.getAllByRole('button', { name: new RegExp(`^Teslim et: .*bekliyor ${n}(,|$)`) }).length).toBeGreaterThan(0); }, KISA);
+  const calisan = async () => {
+    const k = kur();
+    k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
+    await ac(k.istekler);
+    await bekliyor(0);
+    return k;
+  };
+
+  it('bu cihazın sayımı yazılınca sepet yeniden okunur; art arda sayım her adette ayrı okuma açmaz', async () => {
+    const { h, istekler } = await calisan();
+    const once = sepetOkumasi(istekler);
+    for (let i = 0; i < 4; i++) arti();
+    await waitFor(() => { expect(h.saglam).toBe(4); }, ARA);
+    await bekliyor(4);
+    expect(sepetOkumasi(istekler) - once).toBeLessThanOrEqual(2);
+  }, 40000);
+
+  it('öteki cihazın sayımı da sepeti yeniler; başka istasyonun kaydı okuma açmaz', async () => {
+    const { h, istekler, oteki } = await calisan();
+    const once = sepetOkumasi(istekler);
+    h.surum++; h.iletiler.push({ type: '$log', kind: 'counts', machines: ['IST-2'] });
+    await bekle(3500);
+    expect(sepetOkumasi(istekler)).toBe(once);
+    oteki({ saglam: 3 });
+    await bekliyor(3);
+  }, 40000);
+
+  it('bağlantı yokken bekleyen sayım gönderilince sepet yenilenir', async () => {
+    const { h } = await calisan();
+    h.kopuk = true;
+    arti();
+    await bekle(1500);
+    expect(h.saglam).toBe(0);
+    h.kopuk = false;
+    await waitFor(() => { expect(h.saglam).toBe(1); }, { timeout: 15000 });
+    await bekliyor(1);
+  }, 40000);
+
+  it('reddedilen sayım yeniden denenip yazılınca sepet yenilenir', async () => {
+    const { h } = await calisan();
+    h.saglam = 2;
+    window.dispatchEvent(new CustomEvent(SAYIM_YENIDEN_YAZILDI_OLAYI, { detail: { kind: 'counts', cid: 'ORN-1', row: {} } }));
+    await bekliyor(2);
   }, 40000);
 });
 
