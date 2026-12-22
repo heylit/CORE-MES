@@ -37,7 +37,7 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
     cihazYazicisiKaydet('refakat', yazici('refakat-100x150'));
     const { bas, baskilar } = await kur(['etiket-merkezi.bas']);
-    expect(bas(CEVAP)).toBe(' · etiketi yazıcıda: UL-2600007-H, UL-2600007-A');
+    expect(bas(CEVAP)).toBe('Etiket yazıcıda: UL-2600007-H hatalı, UL-2600007-A sağlam');
     await waitFor(() => { expect(baskilar).toHaveLength(2); });
     expect(baskilar).toEqual([
       { yol: '/etiket-merkezi/sablonlar/hatali-parca-100x50/bas', kayit: { tur: 'hatali-parca', idler: [31] } },
@@ -48,7 +48,7 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
   it('kart yazıcısı seçili değilse yalnız hatalı etiketi basılır, kart Basılacaklar\'da bekler', async () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
     const { bas, baskilar } = await kur(['etiket-merkezi.bas']);
-    expect(bas(CEVAP)).toBe(" · etiketi yazıcıda: UL-2600007-H · etiketi Basılacaklar'da (bu cihazda yazıcı seçili değil): UL-2600007-A");
+    expect(bas(CEVAP)).toBe("Etiket yazıcıda: UL-2600007-H hatalı · Etiket Basılacaklar'da (yazıcı seçili değil): UL-2600007-A sağlam");
     await waitFor(() => { expect(baskilar).toHaveLength(1); });
   });
 
@@ -56,11 +56,11 @@ describe('hatalı ayrılınca etiketler (4694)', () => {
     cihazYazicisiKaydet('hatali-parca', yazici('hatali-parca-100x50'));
     cihazYazicisiKaydet('refakat', yazici('refakat-100x150'));
     const izinli = await kur(['etiket-merkezi.bas']);
-    expect(izinli.bas({ ...CEVAP, karantinaLotu: null, saglamLotu: null })).toBe(' · etiketi yazıcıda: hatalı parça');
+    expect(izinli.bas({ ...CEVAP, karantinaLotu: null, saglamLotu: null })).toBe('Etiket yazıcıda: hatalı parça');
     await waitFor(() => { expect(izinli.baskilar).toHaveLength(1); });
     cleanup();
     const izinsiz = await kur([]);
-    expect(izinsiz.bas(CEVAP)).toBe(" · etiketi Basılacaklar'da (basma izni yok): UL-2600007-H, UL-2600007-A");
+    expect(izinsiz.bas(CEVAP)).toBe("Etiket Basılacaklar'da (basma izni yok): UL-2600007-H hatalı, UL-2600007-A sağlam");
     expect(izinsiz.baskilar).toEqual([]);
   });
 });

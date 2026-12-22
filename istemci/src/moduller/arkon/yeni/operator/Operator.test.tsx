@@ -684,7 +684,7 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
           return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN lot seçin', ayrinti: { neden: 'lot-secilmeli', lotlar: [{ id: 40, lotNo: 'UL-2600007', kalan: 8 }, { id: 39, lotNo: 'UL-2600006', kalan: 4 }] } }), { status: 409 });
         }
         return new Response(JSON.stringify({
-          kayitId: 1, hedefEmir: { id: 8, emirNo: 'UE-DENEME-7-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
+          kayitId: 1, hedefEmir: { id: 8, emirNo: 'UE-DENEME-7-K1' }, kolAcildi: true, uyari: 'Deneme uyarısı.', karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
         } satisfies HataliCevabi), { status: 200 });
       }
       return asil(adres, istek);
@@ -716,7 +716,7 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     expect(hatali[1]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null, refakatPartisiId: 40 });
     expect(hatali[1]?.kimlik).not.toBe(hatali[0]?.kimlik);
     expect(hatali[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText(/2 adet kaliteye ayrıldı · etiketi Basılacaklar'da \(basma izni yok\): UL-2600007-H, UL-2600007-A · kol UE-DENEME-7-K1 · karar kalitede/)).toBeTruthy();
+    expect(await screen.findByText(/^Etiket Basılacaklar'da \(basma izni yok\): UL-2600007-H hatalı, UL-2600007-A sağlam · 2 adet kaliteye ayrıldı · Deneme uyarısı. · kol UE-DENEME-7-K1 · karar kalitede/)).toBeTruthy();
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
     await new Promise((r) => setTimeout(r, 700));
     const sayimlar = istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { kind?: string }[] }).satirlar ?? []);
