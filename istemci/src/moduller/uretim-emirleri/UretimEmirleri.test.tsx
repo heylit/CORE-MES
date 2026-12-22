@@ -233,7 +233,7 @@ describe('EmirAyrintisi', () => {
     expect(within(asamalar[0]!).getByText(new Date(PLANLI.acilma).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))).toBeTruthy();
     expect(screen.queryByText(/Emir adedinden/)).toBeNull();
     expect(screen.getByText('Henüz kayıt yok')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Adımlar ve hazırlık' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'İş emirleri' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {
@@ -243,7 +243,7 @@ describe('EmirAyrintisi', () => {
       { revizyonId: 12, kod, durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
     ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi);
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti(EMIR), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
-    ac(ekran, '/uretim-emirleri/2');
+    ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
     const deger = (ad: string) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
     expect(deger('Rota')).toBe('Standart');
@@ -257,12 +257,12 @@ describe('EmirAyrintisi', () => {
     cleanup();
     // Güncel emir: iki satır da "Güncel"; rotasız emirde rota satırı yok, formda "Rotasız".
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...EMIR, parcaRevizyonu: '02', rota: { ...ROTA, yururlukteHarf: 'A' } } as Emir), 'GET /adimli-emirler/parca-revizyonlari': kart('02') });
-    ac(ekran, '/uretim-emirleri/2');
+    ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const guncel = within(await screen.findByRole('table', { name: 'Emrin revizyonları' }));
     await waitFor(() => { expect(guncel.getAllByText('Güncel')).toHaveLength(2); });
     cleanup();
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...EMIR, rota: null } as Emir), 'GET /adimli-emirler/parca-revizyonlari': kart('01') });
-    ac(ekran, '/uretim-emirleri/2');
+    ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const rotasiz = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
     expect(rotasiz.getByText('Rota', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Rotasız');
     expect(rotasiz.queryByText(/^Rota \(/)).toBeNull();
@@ -271,7 +271,7 @@ describe('EmirAyrintisi', () => {
   it('4702: Emir bilgileri planlanan bitişi, sipariş terminini ve emrin teslimini ayrı adla yazar; plan yoksa tarih türetilmez', async () => {
     const oku = async (ek: Partial<IzlemeEmri>) => {
       sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/2': () => ayrinti({ ...BASLAMIS, ...ek } as Emir) });
-      ac(ekran, '/uretim-emirleri/2');
+      ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
       const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
       const sonuc = ['Planlanan bitiş', 'Sipariş termini', 'Emrin teslimi'].map((ad) => bolum.getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent);
       cleanup();
@@ -279,10 +279,10 @@ describe('EmirAyrintisi', () => {
     };
     const bitis = '2027-01-18T14:00:00+00:00';
     expect(await oku({ termin: '2027-01-20', musteriTermini: '2027-02-10', planBitis: bitis }))
-      .toEqual([new Date(bitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), '10.02.2027', '20.01.2027']);
-    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null })).toEqual(['Planda yok', '—', '20.01.2027']);
-    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, iptal: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20.01.2027']);
-    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, bitis: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20.01.2027']);
+      .toEqual([new Date(bitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), '10 Şub 2027', '20 Oca 2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null })).toEqual(['Planda yok', '—', '20 Oca 2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, iptal: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20 Oca 2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, bitis: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20 Oca 2027']);
   });
 
   it('4484: boş yollar: yürürlükte revizyon yok, kartın çizimi yok, parça seçilmemiş; Durum yalnız ikisi bilinince; geçerli olan kartın varsayılanı', async () => {
@@ -295,7 +295,7 @@ describe('EmirAyrintisi', () => {
       'GET /uretim-emirleri/2': () => ayrinti({ ...BASLAMIS, malzemeNo: 9, parcaRevizyonu: '01', rota: ROTA } as Emir),
       'GET /adimli-emirler/parca-revizyonlari': cizimsiz,
     });
-    ac(ekran, '/uretim-emirleri/2');
+    ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     let tablo = await screen.findByRole('table', { name: 'Emrin revizyonları' });
     const rota = satirOf(tablo, 'Rota (Standart)');
     expect(hucre(rota, 'Şu an geçerli')).toBe('Yürürlükte yok');
@@ -311,7 +311,7 @@ describe('EmirAyrintisi', () => {
         { revizyonId: 12, kod: '02', durum: 'yayinda', yayinlandi: '2026-12-01T08:00:00+00:00', rotaUyarisi: null },
       ], varsayilanRevizyonId: 12, rotaCizimRevizyonId: null, rotaHarfi: null } satisfies ParcaRevizyonlariCevabi),
     });
-    ac(ekran, '/uretim-emirleri/2');
+    ac(ekran, '/uretim-emirleri/2?sekme=bilgi');
     const bolum = within(await screen.findByRole('region', { name: 'Emir bilgileri' }));
     expect(bolum.getByText('Parça revizyonu', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Seçilmemiş');
     tablo = bolum.getByRole('table', { name: 'Emrin revizyonları' });

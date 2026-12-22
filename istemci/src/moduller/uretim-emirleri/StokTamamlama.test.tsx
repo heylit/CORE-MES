@@ -39,7 +39,7 @@ describe('Stoka tamamla', () => {
     expect(await screen.findByRole('table', { name: 'EM-3 sarfı' })).toBeTruthy();
     const dugme = await screen.findByRole('button', { name: 'Stoka tamamla' });
     expect(dugme.classList.contains('tc-dugme-ikincil')).toBe(true);
-    expect(screen.getByText(/İstasyon atanmamış/)).toBeTruthy();
+    expect(screen.getByText('Atanmamış')).toBeTruthy();
   });
 
   it('3437: alternatifle ikame edilen bileşende "Alternatif: <kod> (istenen <kod>)" notu çıkar; ikamesiz bileşende not yok', async () => {

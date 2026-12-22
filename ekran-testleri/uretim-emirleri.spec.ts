@@ -4,8 +4,8 @@ import { refakatPartileriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { emirAyrintiCevabi, izlemeEmirSemasi, izlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { expect, test } from './ortak.ts';
 
-// Kaynak: kayit/uretim-emirleri/akislar.md A1 (izleme), A6 (refakat kartları, Soru 586). Emir sayfası 3039: yaşam şeridi, dört özet,
-// durumuna göre tek ana düğme, sekmeler (Adımlar ve hazırlık, Malzeme, Stok ve kapanış, Kayıtlar); emir Üretim Emirleri'nde yönetilir.
+// Kaynak: kayit/uretim-emirleri/akislar.md A1 (izleme), A6 (refakat kartları, Soru 586). Emir sayfası 3039, 4710: bilgi şeridi, yaşam
+// şeridi, ilerleme, durumuna göre tek ana düğme, sekmeler (İş emirleri, Malzeme, Stok ve kapanış, Kayıtlar, Emir bilgileri); emir Üretim Emirleri'nde yönetilir.
 test.use({ hesap: 'ornek.planlama' });
 
 const sayac = (page: Page) => page.getByRole('status').filter({ hasText: /\d+ açık emir/ });
@@ -145,9 +145,17 @@ test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; ger
   await expect(page).toHaveURL(/\/uretim-emirleri\/\d+$/);
   await expect(page.getByRole('heading', { name: emirNo }).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByRole('group', { name: 'Emrin özeti' })).toBeVisible();
-  for (const ad of ['Adımlar ve hazırlık', 'Malzeme', 'Stok ve kapanış', 'Kayıtlar']) await expect(page.getByRole('tab', { name: ad })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Adımlar ve hazırlık' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel', { name: 'Adımlar ve hazırlık' })).toContainText(/OP ?\d+|\b\d{2}\b/);
+  for (const ad of ['İş emirleri', 'Malzeme', 'Stok ve kapanış', 'Kayıtlar', 'Emir bilgileri']) await expect(page.getByRole('tab', { name: ad })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'İş emirleri' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'İş emirleri' })).toContainText(/OP ?\d+|\b\d{2}\b/);
+  // 4710: bilgi şeridi aynı hizadadır; geniş ekranda altı bilgi tek satır, telefonda ikişer.
+  const ustler = await page.locator('.tc-emir-serit > div').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+  const genislik = page.viewportSize()?.width ?? 0;
+  expect(ustler).toHaveLength(6);
+  expect(new Set(ustler).size, 'şeridin satır sayısı').toBe(genislik >= 1024 ? 1 : genislik > 480 ? 2 : 3);
+  await page.getByRole('tab', { name: 'Emir bilgileri' }).click();
+  await expect(page.getByRole('region', { name: 'Emir bilgileri' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   await page.getByRole('tab', { name: 'Kayıtlar' }).click();
   await expect(page).toHaveURL(/sekme=kayitlar/);
   // Kayıt defteri boşsa tablo yerine boş iletisi çizilir.
@@ -167,7 +175,7 @@ test.describe('yönetici', () => {
     const baslik = page.locator('.tc-emir-ust-sag').first();
     await expect(baslik.getByRole('button', { name: /işlemleri$/ })).toBeVisible();
     expect(await page.locator('.tc-dugme-birincil').filter({ visible: true }).count()).toBeLessThanOrEqual(1);
-    const panel = page.getByRole('tabpanel', { name: 'Adımlar ve hazırlık' });
+    const panel = page.getByRole('tabpanel', { name: 'İş emirleri' });
     const ekle = panel.getByRole('button', { name: 'Buraya adım ekle' });
     if (await ekle.count() > 0) {
       await ekle.first().click();
@@ -182,7 +190,7 @@ test.describe('yönetici', () => {
   // kırılmaz; statü rozeti hücreden taşıp kesilmez.
   test('adım tablosunda uzun durum hücresi adı sıkıştırmaz, rozet kesilmez', async ({ page, ag, ac }) => {
     await ac('/uretim-emirleri/2?sekme=adimlar');
-    const panel = page.getByRole('tabpanel', { name: 'Adımlar ve hazırlık' });
+    const panel = page.getByRole('tabpanel', { name: 'İş emirleri' });
     const adlar = panel.locator('td').filter({ has: page.locator('.tc-at-adim'), visible: true });
     await expect(adlar.first()).toBeVisible();
     // Ön koşul: örnek veride uzun durum hücreli satır var; yoksa test hiçbir şeyi sınamaz.

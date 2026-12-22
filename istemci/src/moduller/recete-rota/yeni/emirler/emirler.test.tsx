@@ -18,10 +18,10 @@ const emirAc = async () => {
   return b;
 };
 // 3039: emir Üretim Emirleri'nde açılır ve yönetilir; açma penceresi ve emir sayfasının parçaları bu modülündür.
-const sayfa = async (kayitNo = 61) => {
+const sayfa = async (kayitNo = 61, dugme: RegExp = /işlemleri$/) => {
   emirSayfasiAc(kayitNo);
   const b = await screen.findByRole('region', { name: 'Emir sayfası' });
-  await within(b).findByRole('button', { name: /işlemleri$/ });
+  await within(b).findByRole('button', { name: dugme });
   return b;
 };
 const pencere = async () => {
@@ -323,10 +323,25 @@ describe('R3 Üretim emirleri: komutlar', () => {
     expect(screen.queryByRole('menuitem', { name: /Adım ekle/ })).toBeNull();
     cleanup();
     sunucuKur(kisi(['uretim-emirleri.plana-al', 'uretim-emirleri.yaz']), {});
-    b = await sayfa();
-    expect(within(b).getByRole('button', { name: 'Plana al' })).toBeTruthy();
-    fireEvent.click(within(b).getByRole('button', { name: 'UE-0001 işlemleri' }));
-    expect(screen.queryByRole('menuitem', { name: 'İptal et' })).toBeNull();
+    // Menüde ona açık iş yoktur; boş menü çizilmez.
+    b = await sayfa(61, /^Plana al$/);
+    expect(within(b).queryByRole('button', { name: 'UE-0001 işlemleri' })).toBeNull();
+  });
+
+  it('4710: emri başka ekranda açan bağlantılar İşlemler menüsündedir; emrin bu modülde karşılığı yoksa kendi menüsünde kalır', async () => {
+    const git = vi.fn();
+    const baglantilar = [{ anahtar: 'akis', baslik: 'Örnek ekranda aç', simge: 'route' as const, sec: git }];
+    sunucuKur(YONETICI, {});
+    emirSayfasiAc(61, '', baglantilar);
+    fireEvent.click(await screen.findByRole('button', { name: 'UE-0001 işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Örnek ekranda aç' }));
+    expect(git).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Emri başka ekranda aç' })).toBeNull();
+    cleanup();
+    emirSayfasiAc(9999, '', baglantilar);
+    fireEvent.click(await screen.findByRole('button', { name: 'Emri başka ekranda aç' }));
+    expect(screen.getByRole('menuitem', { name: 'Örnek ekranda aç' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /işlemleri$/ })).toBeNull();
   });
 
   const ONIZLEME_BOS = { surum: 1, altEmirler: [], hazirlikGorevi: 0, satinAlmaTalepleri: [], engel: null };

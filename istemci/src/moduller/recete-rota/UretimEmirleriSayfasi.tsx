@@ -36,13 +36,13 @@ export function UretimEmirleriSayfasi() {
 export function EmirAyrintiSayfasi() {
   const oku = useRrYetkisi().oku;
   const istemci = useQueryClient();
-  const parca = (kayitNo: number, tur: 'islemler' | 'adimlar' | 'malzeme', satirEki?: SatirEki, ekOgeler?: readonly MenuOgesi[]) => (
-    <EmirParcasi kayitNo={kayitNo} parca={tur} satirEki={satirEki} ekOgeler={ekOgeler} />
+  const parca = (kayitNo: number, tur: 'islemler' | 'adimlar' | 'malzeme', satirEki?: SatirEki, ekOgeler?: readonly MenuOgesi[], baglantilar?: readonly MenuOgesi[]) => (
+    <EmirParcasi kayitNo={kayitNo} parca={tur} satirEki={satirEki} ekOgeler={ekOgeler} baglantilar={baglantilar} />
   );
   return (
     <EmirAyrintisi parcalar={oku ? {
       sar: (icerik) => <Suspense fallback={null}><EmirAlani>{icerik}</EmirAlani></Suspense>,
-      islemler: (id, ekOgeler) => parca(id, 'islemler', undefined, ekOgeler),
+      islemler: (id, ekOgeler, baglantilar) => parca(id, 'islemler', undefined, ekOgeler, baglantilar),
       adimlar: (id, ek) => parca(id, 'adimlar', ek),
       malzeme: (id) => parca(id, 'malzeme'),
       yenile: () => { void parcalar().then((m) => m.emirOkumasiniYenile(istemci)); },

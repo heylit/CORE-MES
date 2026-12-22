@@ -37,3 +37,5 @@ export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './Ders
 export { TELAFI_YETKISI, telafiAdresi } from './Telafi.tsx';
 // 4320 D4: Üretim Terminali'nde iş emrinin OP'sine ait önceki üretim notları ve operatörün "Okudum" onayı.
 export { EmirDersSeridi } from './DersSeridi.tsx';
+// 4710: düzenleme pencerelerinde değişmeyen alan; adet penceresi de aynı parçayı çizer.
+export { KilitliAlan } from './KilitliAlan.tsx';

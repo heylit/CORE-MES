@@ -1,6 +1,6 @@
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import type {
-  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
+  ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE, Emir, EmirDurumu, EmirIlerlemesi, IlerlemeEsasi, IzlemeEmri, KayitOlayi, UretimKaydi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { EMIR_DURUMU, emirDurumuGosterimi, type DurumGosterimi, type KapanisSonucu } from '#paylasilan/sozlesme/emir-durumu.ts';
@@ -56,6 +56,13 @@ export const seritTonu = (emir: Parameters<typeof durumGosterimi>[0]): DurumGost
 export function saglamSayisi(emir: Pick<Emir, 'durum' | 'canli' | 'saglamAdet'>): number | null {
   if (emir.durum === 'bitti') return emir.saglamAdet;
   return emir.durum === 'basladi' && emir.canli ? emir.canli.saglam : null;
+}
+
+// 4710: biten ürün, emrin kendi (dalsız) son adımından çıkan sağlam adettir; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış
+// adedi, iş emri olmayan emirde sayaçtır.
+export function bitenUrun(emir: Pick<Emir, 'durum' | 'canli' | 'saglamAdet'>, ilerleme: EmirIlerlemesi | null): { adet: number | null; opNo: number | null } {
+  const son = emir.durum === 'bitti' ? undefined : ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
+  return son === undefined ? { adet: saglamSayisi(emir), opNo: null } : { adet: son.yapilan, opNo: son.opNo };
 }
 
 // Defterde tek "Adet" sütunu: bitişte kapanış adedi, hurdada +N, düzeltmede işaretli fark.
