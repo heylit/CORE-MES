@@ -809,11 +809,11 @@ export function Tablo<S>({
     );
   };
   // Alt satırın boş hücresi boş kalır: kalem satırında üst satırın durum, işlem gibi sütunları çizgiyle dolup kalabalık etmesin.
-  const hucreler = (satir: S, alt = false) => sutunlar.map((s) => {
+  const hucreler = (satir: S, alt = false) => sutunlar.map((s, i) => {
     const icerik = s.hucre(satir);
     const sinif = [s.hizala === 'sag' && 'tc-tablo-sag', s.mono && 'mono', s.kirilmaz && 'tc-tablo-kirilmaz', s.kartTamSatir && 'tc-tablo-tam', kayitKarti && s === kartBasligi && 'tc-tablo-kart-baslik', sabitSinif(s)].filter(Boolean).join(' ');
     return (
-      <td key={s.anahtar} data-sutun={s.anahtar} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
+      <td key={s.anahtar} data-sutun={s.anahtar} data-kimlik={i === 0 ? '' : undefined} data-durum={rozetMi(s) ? '' : undefined} data-baslik={s.baslik} data-kart-gizli={kartGizli(s) ? '' : undefined} data-kart-rozet={kayitKarti && rozetMi(s) && s !== kartBasligi ? '' : undefined} className={sinif || undefined}>
         {bosDeger(icerik) ? (alt ? null : <BosHucre />)
           : kaydir && s.kes ? <span className="tc-tablo-kes" title={kesIpucu(s, satir, icerik)}>{icerik}</span>
             : kaydir && !s.kirilmaz && duzMetin(icerik) ? <span className="tc-tablo-sinir">{icerik}</span> : icerik}
@@ -966,7 +966,7 @@ export function Tablo<S>({
                 const ac = izgaraEtkin && !kart && s.baslik !== '' && !s.eylem;
                 return (
                   <th
-                    key={s.anahtar} scope="col" data-sutun={s.anahtar}
+                    key={s.anahtar} scope="col" data-sutun={s.anahtar} data-kimlik={i === 0 ? '' : undefined}
                     // Başlıktaki menü ve tutamak adları sütun adına karışmasın.
                     aria-label={ac ? s.baslik : undefined}
                     className={[s.hizala === 'sag' && 'tc-tablo-sag', sabitSinif(s)].filter(Boolean).join(' ') || undefined}

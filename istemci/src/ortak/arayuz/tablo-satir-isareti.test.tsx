@@ -86,4 +86,16 @@ describe('Tablo satır işaretleri (4392)', () => {
     fireEvent.focus(a!);
     expect(a!.hasAttribute('data-ic-odak')).toBe(false);
   });
+
+  it('ilk sütun data-kimlik, durum sütunu data-durum taşır; işaretler başka hücreye geçmez (4709)', () => {
+    const sutunlar: Sutun<Satir>[] = [
+      ...SUTUNLAR, { anahtar: 'durum', baslik: 'Durum', hucre: (s) => (s.no === 1 ? 'Bitti' : null) }, { anahtar: 'tur', baslik: 'Tür', kartRozet: true, hucre: () => 'Sayım' },
+    ];
+    render(<Tablo etiket="Liste" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(s) => s.no} />);
+    const tasiyan = (oz: string) => [...document.querySelectorAll(`[${oz}]`)].map((e) => `${e.tagName} ${e.getAttribute('data-sutun') ?? ''}`);
+    expect(tasiyan('data-kimlik')).toEqual(['TH ad', 'TD ad', 'TD ad']);
+    expect(tasiyan('data-durum')).toEqual(['TD durum', 'TD tur', 'TD durum', 'TD tur']);
+    // Bilinmeyen durum yazıyla da boştur; rozet ve renk uydurulmaz.
+    expect(satirlar()[1]!.querySelector('[data-durum]')!.querySelector('.tc-rozet')).toBeNull();
+  });
 });
