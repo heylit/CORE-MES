@@ -1627,6 +1627,67 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4716: fasondan dönen parça yalnız kendi emrine sunulur ve verilir; aynı malzemeyi bekleyen öteki emir alamaz', async () => {
+    const f = await fasonFirmaKur(false);
+    const hm = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('sf-iki-hm', 'hammadde', 'SF-DNM-', 92, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'sf-iki-hm', com: { ad: 'Deneme taslak' } }), yoneticiId]))!.no;
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('SF-HM', 'OP 10', 'sf-iki-10', '#2F6FDE', 'HM') RETURNING id"))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo !== urunNo ? null : g.opNo < 30 ? s10 : null));
+    adimCiktisiCozucusuKaydet(async () => null);
+    try {
+      const m3 = await makineKur();
+      const ist3 = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [m3]))!.id;
+      const emirAc = async (adet: number) => {
+        const m1 = await makineKur();
+        const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+          projeId: denemeProjeId, malzemeNo: urunNo, adet, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+          isEmirleri: [adim(1, { tur: 'makine', id: m1 }, [{ malzemeNo: hm, miktar: '1' }]), adim(2, { tur: 'fason', id: f.firmaId }), adim(3, { tur: 'makine', id: m3 })],
+        }));
+        return { id, fasonId: isEmriIdleri[1]!, m1 };
+      };
+      const a = await emirAc(4);
+      const b = await emirAc(10);
+      await o().sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id)
+        SELECT d.id, 'IST-' || m.istasyon_id, 'istasyon', m.istasyon_id FROM stok_depo d, makine m WHERE d.kod = 'ANA' AND m.id = $1`, [a.m1]);
+      const k1 = (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [a.m1]))!.id;
+      assert.equal((await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '4', konumId: k1 }] })).durum, 200);
+      assert.equal((await terminal(a.id, 'baslat')).durum, 200);
+      assert.equal((await terminal(a.id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+      await ilkParcaOnay(a.id);
+      assert.equal((await terminal(a.id, 'bitir', {})).durum, 200);
+      assert.equal((await fason(a.id, a.fasonId, 'fason-gidis', { adet: 4 })).durum, 200);
+      await karantina();
+      const donus = await fasonKabulu((await hizmetSiparisi(f.firmaId)).siparisSatirId, hm, 4, a.fasonId);
+      assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
+      assert.equal((await fason(a.id, a.fasonId, 'fason-tamamla', {})).durum, 200);
+      assert.equal((await istek('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(a.fasonId)}/karar`, { serbest: 4 })).durum, 200);
+      const kabul = (await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+      const satir = async (emirId: number) => {
+        const m = (await istek<IsMalzemeleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(ist3)}`)).govde
+          .isler.find((x) => x.uretimEmriId === emirId && x.opNo === 30)?.malzemeler.find((x) => x.malzemeId === hm);
+        return [Number(m?.istasyonda), m?.yerler.map((y) => [y.konumId, y.buEmrin, Number(y.miktar)])];
+      };
+      const al = (emirId: number) => istek<{ mesaj?: string }>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
+        istasyonId: ist3, uretimEmriId: emirId, opNo: 30, malzemeId: hm, kaynakKonumId: kabul, kaynakKimligi: randomUUID(),
+      });
+      const teslimler = async () => (await o().sahip.sorgu<{ e: number; m: string }>('SELECT uretim_emri_id AS e, miktar::text AS m FROM stok_teslim WHERE malzeme_id = $1 ORDER BY id', [hm])).map((x) => [x.e, Number(x.m)]);
+      assert.deepEqual([await satir(a.id), await satir(b.id)], [[0, [[kabul, true, 4]]], [0, []]], 'parça yalnız kendi emrinin satırında');
+      const red = await al(b.id);
+      assert.equal(red.durum, 400, JSON.stringify(red.govde));
+      assert.deepEqual(await teslimler(), [], 'reddedilen alma teslim yazmaz');
+      const kendi = await al(a.id);
+      assert.equal(kendi.durum, 200, JSON.stringify(kendi.govde));
+      assert.deepEqual(await teslimler(), [[a.id, 4]]);
+      assert.deepEqual([await satir(a.id), await satir(b.id)], [[4, []], [0, []]], 'istasyona alınan parça öteki emirde sayılmaz');
+    } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
   test('girdili emir: fason adımının çıkanı YM ise dönüşte YM mal kabule girer, giden statülü HM tükenir', async () => {
     const f = await fasonFirmaKur(false);
     const kart = async (sira: number, tur: string) => (await o().sahip.tek<{ no: number }>(

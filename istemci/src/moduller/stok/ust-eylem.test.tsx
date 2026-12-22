@@ -913,6 +913,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yol.includes('refakat-partileri'))).toBe(false);
     fireEvent.click(within(satir).getByRole('button', { name: /Depodan iste/ }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')[1]?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 11 }));
+    expect(await screen.findByText('Malzeme istendi.')).toBeTruthy();
   });
 
   it('teslim al: onceki adimin parcasi depodan istenmez; dugme yerine ne olacagi yazar (3059)', async () => {
@@ -943,6 +944,8 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(satir).queryByRole('button', { name: /Depodan iste/ })).toBeNull();
     fireEvent.click(within(satir).getByRole('button', { name: 'KABUL yerinden al' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 15, buEmrin: null }));
+    expect(await screen.findByText('Malzeme teslim alındı.')).toBeTruthy();
+    expect(screen.queryByText('Malzeme istendi.')).toBeNull();
     // 3941: raftaki önceki adım parçası için alma düğmesi yok (sunucu yalnız mal kabulden alır); yer metinde görünür.
     cleanup();
     ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, satiri([{ konum: 'R-01', miktar: '4.000', konumId: 11, istasyonId: null, tur: 'raf_gozu', buEmrin: true }])) }, { ...KUTU_ISTASYONLU, gelenler: [] });

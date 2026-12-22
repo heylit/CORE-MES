@@ -6,9 +6,9 @@ import { istasyonlar, kisininIzinliIsMerkezleri, makineKisiAtamalari, makineler 
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { canliKaynaklar, canliPlan } from '../plan/disari.ts';
-import { istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri, istasyonRezervPaylari } from '../stok/disari.ts';
+import { istasyonKonumlari, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri, istasyonlarinIsMalzemeleri } from '../stok/disari.ts';
 import { hedefAdimlari, kisininAcikIsleri, planlanacakIsEmirleri, rotasizIsEmirleri, takipAdimlari, takipHazirliklari, type TakipAdimOkumasi } from '../uretim-emirleri/disari.ts';
-import { adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, rezervliYerler, takipEylemleri, takipSirasi, takipSutunu, uretilenParcaMi, type IsYeri } from './is-takibi-kurallar.ts';
+import { adimCikanlari, adimDurumu, benimMi, gecikecekMi, girenAdet, girenElde, kalanAdet, malzemeOzeti, takipEylemleri, takipSirasi, takipSutunu, uretilenParcaMi, type IsYeri } from './is-takibi-kurallar.ts';
 import { kisininIstasyonlari, rolGerekli } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -123,17 +123,7 @@ async function malzemeler(db: Db, isler: readonly (AcikIs & { istasyonId: number
   const konumlar = await istasyonKonumlari(db, istasyonIdleri);
   const anahtar = (istasyonId: number, emirId: number, opNo: number): string => `${istasyonId}:${emirId}:${opNo}`;
   const okunan = await istasyonlarinIsMalzemeleri(db, istasyonIdleri);
-  const emirsizde = okunan.flatMap((x) => x.malzemeler.flatMap((m) => (m.tasinan ? m.yerler.flatMap((y) => (y.buEmrin || y.istasyonId === null || y.istasyonId === x.istasyonId ? [] : [y.istasyonId])) : [])));
-  const payAnahtari = (istasyonId: number, emirId: number, malzemeId: number, statuId: number | null | undefined): string => `${istasyonId}:${emirId}:${malzemeId}:${statuId ?? ''}`;
-  const paylar = new Map<string, number>();
-  for (const p of await istasyonRezervPaylari(db, [...new Set(emirsizde)])) {
-    const a = payAnahtari(p.istasyonId, p.uretimEmriId, p.malzemeId, p.statuId);
-    paylar.set(a, (paylar.get(a) ?? 0) + Number(p.miktar));
-  }
-  const girdiler = new Map(okunan.map((x) => [anahtar(x.istasyonId, x.uretimEmriId, x.opNo), x.malzemeler.map((m) => {
-    const statuId = x.tasinanStatuleri.find((t) => t.malzemeId === m.malzemeId)?.statuId;
-    return m.tasinan ? { ...m, yerler: rezervliYerler(m.yerler, (ist) => paylar.get(payAnahtari(ist, x.uretimEmriId, m.malzemeId, statuId)) ?? 0) } : m;
-  })]));
+  const girdiler = new Map(okunan.map((x) => [anahtar(x.istasyonId, x.uretimEmriId, x.opNo), x.malzemeler]));
   const yolda = new Map<string, Map<number, { miktar: number; sayi: number }>>();
   for (const t of await istasyonlaraYoldaki(db, istasyonIdleri)) {
     const a = `${t.istasyonId}:${t.uretimEmriId}`;

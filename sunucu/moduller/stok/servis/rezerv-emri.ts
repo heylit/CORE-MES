@@ -95,14 +95,23 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
     return serbest > 0n || binde(x.yolda) > 0n ? [...emirli, { ...x, miktar: ucHane(serbest) }] : emirli;
   });
 }
-// 4705: istasyonlardaki emirsiz statülü stoğun emirlere düşen payı (sepetin gösterdiği bölme). Sorgu istasyon ve malzemeyle artar, emirle artmaz.
-export interface IstasyonRezervPayi { istasyonId: number; malzemeId: number; statuId: number | null; uretimEmriId: number; miktar: string }
-export async function istasyonRezervPaylari(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonRezervPayi[]> {
-  if (istasyonIdleri.length === 0) return [];
-  const satirlar: (BakiyeHam & { yolda: string; istasyonId: number })[] = [];
-  for (const { istasyonId, konumId } of await sorgular.istasyonKonumlari(db, istasyonIdleri)) satirlar.push(...(await konumdakiSerbest(db, konumId)).map((x) => ({ ...x, istasyonId })));
-  return (await emirsizSatirlariBol(db, satirlar)).flatMap((x) => (x.rezervPayi !== true || x.uretimEmriId === null ? []
-    : [{ istasyonId: x.istasyonId, malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: x.uretimEmriId, miktar: x.miktar }]));
+// 4716: emirsiz partinin statülü serbest satırları emirlere sepetteki gibi bölünür; `uretimEmriId` null olan pay hiçbir emre ayrılmamıştır. Teslim
+// listesi, alma ve iş panosu aynı bölmeyi okur. Sorgu malzemeyle artar, emir ve konumla artmaz.
+export interface EmirsizKaynak { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; serbest: string }
+export type KaynakPaylari = (k: EmirsizKaynak) => { uretimEmriId: number | null; miktar: bigint }[];
+export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[]): Promise<KaynakPaylari> {
+  const anahtar = (x: Omit<EmirsizKaynak, 'serbest'>): string => [x.malzemeId, x.konumId, x.partiId, x.statuId].join(':');
+  const serbestler = new Map(kaynaklar.map((k) => [anahtar(k), binde(k.serbest)]));
+  const satirlar: (BakiyeHam & { yolda: string })[] = [];
+  for (const malzemeId of new Set(kaynaklar.map((k) => k.malzemeId))) {
+    for (const x of await sorgular.malzemeBakiyeleri(db, malzemeId)) {
+      const serbest = x.kaliteDurumu === 'serbest' ? serbestler.get(anahtar(x)) : undefined;
+      if (serbest !== undefined) satirlar.push({ ...x, miktar: ucHane(serbest), yolda: ucHane(binde(x.miktar) - serbest) });
+    }
+  }
+  const paylar = new Map<string, { uretimEmriId: number | null; miktar: bigint }[]>();
+  for (const x of await emirsizSatirlariBol(db, satirlar)) paylar.set(anahtar(x), [...(paylar.get(anahtar(x)) ?? []), { uretimEmriId: x.uretimEmriId, miktar: binde(x.miktar) }]);
+  return (k) => paylar.get(anahtar(k)) ?? [];
 }
 
 export const TESLIM_EMIR_SECIMI = 'Bu parça emirlere ayrılmış; hangi emir için gönderildiğini seçin.';
