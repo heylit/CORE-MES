@@ -256,6 +256,24 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     }
   });
 
+  // 4695 D3 (Risk K3, K4): emir bittikten sonra geri alınan son adım.
+  test('4695 D3 biten emir: 8 ile bitir, geri al, 10 ile bitir: 10 HM ve 10 mamul; geri alma stok yazmaz, kalkan ayırma geri gelmez', async () => {
+    for (const adim of [1, 2]) {
+      const x = await hazirla({ adim });
+      for (let i = 1; i < adim; i += 1) { await baslat(x.e); await bitir(x.e, 10); }
+      await baslat(x.e);
+      await bitir(x.e, 8);
+      const son = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1', [x.e]))!.id;
+      const stok = async () => [await o().vt.sorgu('SELECT id, tur, miktar::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 ORDER BY id', [x.e]), await sonuc(x, [x.e]), await ayrilan(x, [x.e])];
+      const once = await stok();
+      const c = await istek<Hata>('operator', 'POST', `/adimli-emirler/${x.e}/is-emirleri/${son}/bitisi-geri-al`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await stok(), once, 'geri alma hareket ve ayırma yazmaz, silmez');
+      await bitir(x.e, 10);
+      assert.deepEqual(await sonuc(x, [x.e]), { sarf: ['10.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' }, String(adim));
+    }
+  });
+
   test('geriye uyum: ortadaki adımda hatalı kol (E) ve kök yolu (C) bugünkü gibi 10 HM, 10 mamul', async () => {
     const e = await hazirla({ adim: 3 });
     const he = await kolYolu(e, 20, 3);

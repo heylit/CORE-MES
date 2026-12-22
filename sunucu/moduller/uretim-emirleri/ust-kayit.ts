@@ -15,3 +15,10 @@ export async function ustKaydiKapat(db: Db, partiId: number): Promise<void> {
   if (k === null || (await s.ustKaydiKapanisYaz(db, ust.id, k)) === null) return;
   await ustKaydiKapat(db, ust.id);
 }
+
+// 4695: bitmiş partisi yeniden açılınca kapanmış üst kayıtlar aşağıdan yukarı açılır; açık (ya da üst kayıt olmayan) üstte durur.
+export async function ustKaydiAc(db: Db, partiId: number): Promise<void> {
+  const ustId = (await s.ustEmirBul(db, partiId))?.ustEmirId ?? null;
+  if (ustId === null || (await s.ustKaydiYenidenAc(db, ustId)) === null) return;
+  await ustKaydiAc(db, ustId);
+}

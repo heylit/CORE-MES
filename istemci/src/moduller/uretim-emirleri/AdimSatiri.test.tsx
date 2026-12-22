@@ -128,7 +128,7 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(screen.queryByRole('menuitem', { name: "Adım Durumu'nda aç" })).toBeNull();
   });
 
-  it('4695: eksik bitmiş adımın menüsünde "Bitişi geri al"; yalnız üretim yetkisiyle, adedi tamam ya da emri bitmiş adımda yok', async () => {
+  it('4695: eksik bitmiş adımın menüsünde "Bitişi geri al"; yalnız üretim yetkisiyle, adedi tamam ya da emri iptal adımda yok, biten emirde var', async () => {
     const eksik = { ...DURUM, adimlar: DURUM.adimlar.map((a) => (a.opNo === 10 ? { ...a, yapilan: 32 } : a)) };
     const uretici: typeof OKUYUCU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'terminal.uret'] };
     const menu = /OP 10 .* işlemleri/;
@@ -143,8 +143,10 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(screen.queryByRole('button', { name: menu })).toBeNull();
     await kur(uretici, DURUM);
     expect(screen.queryByRole('button', { name: menu })).toBeNull();
-    await kur(uretici, { ...eksik, durum: 'bitti' });
+    await kur(uretici, { ...eksik, durum: 'iptal' });
     expect(screen.queryByRole('button', { name: menu })).toBeNull();
+    await kur(uretici, { ...eksik, durum: 'bitti' });
+    expect(await screen.findByRole('button', { name: menu })).toBeTruthy();
 
     const istekler = await kur(uretici, eksik);
     fireEvent.click(await screen.findByRole('button', { name: menu }));

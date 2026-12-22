@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eksikBittiMi, emirdeSeciliMakineler, kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir, tekTusDuzeni } from './kurallar.ts';
+import { bittiIsaretiniKaldir, eksikBittiMi, emirdeSeciliMakineler, kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir, tekTusDuzeni } from './kurallar.ts';
 
 // 3777: başka istasyonun paket iletisinde terminal bütün paketleri yeniden çekmez; paket önceden bu istasyonunsa çeker.
 describe('paket iletisinde liste yenileme', () => {
@@ -153,13 +153,27 @@ describe('4695 D2: bitişi CORE\'da geri alınan iş', () => {
     expect(birlestir([{ ...acilan, state: 'done' }], { state: 'paused', geriAlma: 9 }).state).toBe('paused');
   });
 
-  it('"Devam et" yalnız CORE adımı bağlı, emri açık ve eksik biten işte', () => {
+  it('D3 emri de biten iş: "bitti" işareti sürerken kapalı kalır, işaret kalkınca aynı geri alma işareti açar', () => {
+    const bitti = { ...pk, tmi: { isEmriId: 5, bitti: true } } as unknown as typeof pk;
+    const oku = (once: Liste, paket: typeof pk) => paketleriBirlestir(once, [paket], { a: { id: 'a', good: 8, scrap: 0, state: 'paused', geriAlma: 7 } } as unknown as Parameters<typeof paketleriBirlestir>[2], 'ORN-IST', null)[0]!;
+    const eskiPaket = oku(bitmis, bitti);
+    expect(eskiPaket.state).toBe('done');
+    expect(oku([eskiPaket], bitti).state).toBe('done');
+    expect(oku([eskiPaket], pk).state).toBe('paused');
+    // Bu cihaz açtıysa: yeni okuma gelene kadar işaret kaldırılır; önceden yola çıkmış eski okuma kapatsa da sonraki açar.
+    expect(bittiIsaretiniKaldir(bitti)).toEqual({ ...pk, tmi: { isEmriId: 5, bitti: false } });
+    expect(bittiIsaretiniKaldir(pk)).toBe(pk);
+    const acan = { ...bitmis[0]!, state: 'paused', geriAlma: 7 } as (typeof bitmis)[number];
+    expect(oku([oku([acan], bitti)], pk).state).toBe('paused');
+  });
+
+  it('"Devam et" yalnız CORE adımı bağlı, eksik biten işte; son adımıyla biten emirde de', () => {
     const is = bitmis[0]!;
     expect(eksikBittiMi(is, 0)).toBe(true);
     expect(eksikBittiMi(is, 2), 'eksiği hatalı parça olan iş').toBe(false);
     expect(eksikBittiMi({ ...is, good: 10 }, 0)).toBe(false);
     expect(eksikBittiMi({ ...is, state: 'running' }, 0)).toBe(false);
-    expect(eksikBittiMi({ ...is, pkg: { ...pk, tmi: { isEmriId: 5, bitti: true } } as unknown as typeof pk }, 0)).toBe(false);
+    expect(eksikBittiMi({ ...is, pkg: { ...pk, tmi: { isEmriId: 5, bitti: true } } as unknown as typeof pk }, 0)).toBe(true);
     expect(eksikBittiMi({ ...is, pkg: { ...pk, tmi: undefined } as unknown as typeof pk }, 0)).toBe(false);
   });
 
