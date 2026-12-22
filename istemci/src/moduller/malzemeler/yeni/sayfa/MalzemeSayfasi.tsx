@@ -21,6 +21,7 @@ import { useKuralBaglami } from '../kurallar/index.ts';
 import { ONAY } from '../sabitler/index.ts';
 import { YENI_KOK, type EkranOzellikleri } from '../sekmeler.ts';
 import { useStokOkur } from '../stok-miktari.tsx';
+import { BilgiSeridi } from './BilgiSeridi.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar, useKgFiyatlari } from '../veri.ts';
@@ -102,7 +103,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         />
       ),
     },
-    { anahtar: 'teknik', baslik: 'Teknik', simge: 'gauge', gorur: teknikBolumuVar(x, b), icerik: () => <KartTeknik kart={kart} b={b} /> },
+    { anahtar: 'teknik', baslik: 'Teknik', simge: 'gauge', gorur: teknikBolumuVar(x, b), icerik: () => <KartTeknik kart={kart} b={b} yetki={yetki} git={git} /> },
     { anahtar: 'dosyalar', baslik: 'Dosyalar', simge: 'camera', gorur: resimliTur(x.tur), icerik: () => <KartDosyalari kart={kart} /> },
     {
       anahtar: 'alternatifler', baslik: 'Alternatifler', simge: 'layers', gorur: !hizmet,
@@ -179,6 +180,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
           </>
         )}
       />
+      <BilgiSeridi kart={kart} b={b} stokGorur={stokGorur} />
       {gorunen.length > 1 && <Sekmeler etiket="Malzeme sayfası" sekmeler={gorunen} secili={secili.anahtar} sec={sekmeSec} />}
       {yonlenmeNedeni && <p className="tc-ms-not" role="status">{yonlenmeNedeni}</p>}
       <div className="tc-ms-govde" role="tabpanel" aria-label={secili.baslik}>{secili.icerik()}</div>
