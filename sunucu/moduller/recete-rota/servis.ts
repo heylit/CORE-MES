@@ -18,7 +18,7 @@ import {
 import { birimMaliyetleri } from '../finans/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
 import { firmaAra } from '../musteri-tedarikci/disari.ts';
-import { emrinSatinAlmaDurumlari, fasonSiparisTarihleri, fasonSuresiTahminleri } from '../satin-alma/disari.ts';
+import { emrinSatinAlmaDurumlari, fasonSiparisTarihleri, fasonSuresiTahminleri, malzemeBirimFiyatlari } from '../satin-alma/disari.ts';
 import { ADIM_YERI_TURLERI, durumRevizyonlari, patlatmaRevizyonu, patlatmaTuketenleri, revizyonKunyeleri, revizyonOperasyonKimlikleri, yururluktekiRevizyonId, yururluktekiRevizyonIdleri } from '../rota/disari.ts';
 import type { AraHalCozumu, OpNumaralariDizildi } from '../rota/disari.ts';
 import type { malzemeAra } from '../malzemeler/disari.ts';
@@ -26,7 +26,7 @@ import { aktifMalzemelerSinirli, malzemeOzetleri, olcuBirimleri } from '../malze
 import { emirlerinNetSarfi, emrinRezerveleri, malzemeStokDurumlari, sonHareketler, statuluStoklar, statuStoklari, stokMiktarlari, turdekiAktifKonumlar } from '../stok/disari.ts';
 import { takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import {
-  adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, maliyetCevir,
+  adimCiktisiBul, adimKimligi, araStokHavuzuKur, bagFarklari, emirMalzemeIhtiyaclari, bagiDegisenUrunler, jsondanSatirlar, degerBicimeUyarMi, emirleriCevir, adimAdetleriCevir, hareketleriCevir, isMerkeziCevir, malzemeMaliyetHaritasi, maliyetCevir,
   istasyonCevir, kisiCevir, makineCevir, malzemeCevir, degerCokBuyukMu, nulKarakteriVarMi, operasyonCevir, statuleriTuret, rotadaOlmayanAdiminOncesi, emirAdiminiRotayaCevir, type EmirAdimiRotada, sunucuRevizyonlariyla, planAlanlariniKoru,
   bagliDilimleriAyikla, beslemeKoku, beslemeleriCevir, eskiCiktilariYerlestir, kayitMaliyetiniKoru, kayitMaliyetiniSuz, fasonSiparisiSorulacaklar, fasonSiparisleriniYaz, rotaDilimiCevir, sayimBelgesiTablodan, sayimKartKimlikleri, sunucuKaynaklariyla, surumUyarMi, tatilTarihleri, vardiyaCevir, type EmirKaydi,
 } from './kurallar.ts';
@@ -268,9 +268,11 @@ export async function durumVeEmirler(
   const yetkinlikler = kisiOkur && istasyonOkur ? await istasyonYetkinlikleri(db) : [];
   const makineYetkinlik = kisiOkur && istasyonOkur ? await makineYetkinlikleri(db) : [];
   const tezgahSinirlari = kisiOkur && istasyonOkur ? await kisiTezgahSinirlari(db) : [];
-  const maliyet = maliyetOkur
+  const malzemeMaliyetleri = maliyetOkur ? await birimMaliyetleri(db, 'malzeme') : null;
+  const maliyet = malzemeMaliyetleri !== null
     ? maliyetCevir(
-      await birimMaliyetleri(db, 'malzeme'), await birimMaliyetleri(db, 'istasyon'), await birimMaliyetleri(db, 'kisi'),
+      malzemeMaliyetHaritasi(malzemeMaliyetleri, await malzemeBirimFiyatlari(db, [...new Set([...malzemeMaliyetleri.keys(), ...kartlar.map((k) => k.id)])])),
+      await birimMaliyetleri(db, 'istasyon'), await birimMaliyetleri(db, 'kisi'),
       yetkiliMi(kullanici, MALIYET_YAZMA))
     : null;
   const vardiyalar = await vardiyaTanimlari(db);

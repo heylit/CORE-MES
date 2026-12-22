@@ -26,7 +26,7 @@ import { firmaAdlari, karneOlayiKaldir, karneOlayiYaz, karneOzetleri } from '../
 import type { AlternatifSonucu, KalemAlternatifKarti, TeklifAlternatifi, KalemBagiCikisi, OnayliListeCevabi, TeslimDurumu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { etkinVekaletler, etkinVekiller, kisiAdlari, kisilerinIslemleri, kisiVarMi, kisininRolleri, rolIslemiVar, rolSecenekleri, vekaletVerenleri } from '../kisiler/disari.ts';
-import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
+import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, birimMaliyetleri, alisBelgesiEslesmeTutari, belgeSiparisBagla, siparisAvansAlacagiYaz, kdvSecenekleri, kurCiftiGetir, kurCiftleri, oranlar, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisOtomatikPlaniVarMi, siparisPlanlari } from '../finans/disari.ts';
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
@@ -62,7 +62,7 @@ import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kur
 import { SIPARIS_RET_ONEKI, firmaKartiSec, talepOnayiYolu, kendiYetkisi, onTalepBagiVar, onTalepGorur, onayFormuBandi, proformaDosyaAdi, vekaletDortGozu, vekaletSec, vekaletleYazamazReddi } from './kurallar.ts';
 import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { talepProjesi, alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
-import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
+import { gecerliBirimFiyat, type EmirSatinAlmaDurumu, type FasonSiparisTarihi, type GecerliBirimFiyat } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, oneriKosuluEskiMi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni, type SiparisKosulu } from './siparis-kurallar.ts';
 import { DEGISIKLIK_ILETILERI, degisiklikHareketi, degisiklikOnayNedenleri, siparisDegisikligiKur, type DegisecekSiparis, type SiparisDegisikligiPlani } from './siparis-kurallar.ts';
 import { butceKullanimi, butceSatirlari, degerlendir, esitVadeOrtami, gerekenBasamak, kalemHarcamalari, kararTutari, tedarikciBasarimi, teklifHesabi, type ButceSatiri } from './hesap-kurallar.ts';
@@ -4010,6 +4010,22 @@ export interface MalzemeKgFiyati {
 }
 export async function malzemeKgFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, MalzemeKgFiyati>> {
   return new Map([...(await kgFiyatlariHesapla(db, malzemeNolar, null))].map(([no, { tryTalasBirimFiyati: _, ...f }]) => [no, f]));
+}
+// Malzemenin tek birim fiyatı (4675, kural gecerliBirimFiyat): proje maliyeti, plan ve Reçete ve Rota aynı sayıyı okur. Yanında kg fiyatı
+// (talaş değeri ve başvuru için) döner. İkisi de olmayan malzeme haritada yoktur. Yetki denetlemez.
+export interface MalzemeBirimFiyati extends GecerliBirimFiyat { kg: MalzemeKgFiyati | null }
+export async function malzemeBirimFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, MalzemeBirimFiyati>> {
+  const sonuc = new Map<number, MalzemeBirimFiyati>();
+  if (malzemeNolar.length === 0) return sonuc;
+  const finans = await birimMaliyetleri(db, 'malzeme');
+  const kg = await malzemeKgFiyatlari(db, malzemeNolar);
+  const kur = new Map([...(await kurlar(db, await s.bugun(db)))].map(([p, k]) => [p, k.kur]));
+  for (const no of new Set(malzemeNolar)) {
+    const f = kg.get(no) ?? null;
+    const m = finans.get(no);
+    if (f !== null || m !== undefined) sonuc.set(no, { ...gecerliBirimFiyat(m, kur, f?.tryBirimFiyati ?? null), kg: f });
+  }
+  return sonuc;
 }
 // Stok değerlemesi (1382 d): verilen gün (boşsa bugün) geçerli kg fiyatı ve o günün kuruyla stok birimi başına TRY fiyatı; hurda
 // talaş kg fiyatıyla değerlenir. Fiyatı olmayan kart haritada yoktur; birim ağırlığı bilinmeyen kartta fiyatlar boştur.

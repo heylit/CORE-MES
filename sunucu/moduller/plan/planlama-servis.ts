@@ -15,7 +15,7 @@ import {
   aktifMalzemeListesi, DURUM_ANAHTARI, degerBicimeUyarMi, degerCokBuyukMu, durumVeEmirler, KAYNAK_OKUMA, nulKarakteriVarMi, receteRotaDurumu, surumUyarMi,
 } from '../recete-rota/disari.ts';
 import {
-  malzemeGelisTarihleri, malzemeKgFiyatlari, onayliTalepGelisleri, ortalamaAlisFiyatlari, tedarikIhtiyaclariniYaz, tedarikTerminleri,
+  malzemeBirimFiyatlari, malzemeGelisTarihleri, onayliTalepGelisleri, ortalamaAlisFiyatlari, tedarikIhtiyaclariniYaz, tedarikTerminleri,
 } from '../satin-alma/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { hesapSuresiMs } from './hesap-suresi.ts';
@@ -416,22 +416,24 @@ async function satinAlmaEkiOku(db: Db, kullanici: Kullanici, malzemeler: DurumCe
   };
 }
 
-// 1280 a, 1329: ham malzemenin Satın Alma fiyatları (girdi.betik plandaki malzemenin birim fiyatına yazar). Alışı da kg fiyatı da olmayan
-// malzeme listede yoktur. Ortalama bütün teslimlerindir.
+// 1280 a, 1329, 4675: ham malzemenin fiyatları (girdi.betik plandaki malzemenin birim fiyatına yazar). Finans maliyeti, alışı ve kg fiyatı
+// olmayan malzeme listede yoktur. Ortalama bütün teslimlerindir.
 type MalzemeFiyati = NonNullable<SatinAlmaEkiCevabi['malzemeFiyatlari']>[number];
 const sayi = (x: string | null): number | null => (x === null ? null : Number(x));
 async function malzemeFiyatlari(db: Db, malzemeler: NonNullable<DurumCevabi['items']>): Promise<MalzemeFiyati[]> {
   const ham = malzemeler.filter((m) => m.type === 'ham');
   const nolar = ham.map((m) => m.kayitNo);
   const alis = await ortalamaAlisFiyatlari(db, nolar);
-  const kg = await malzemeKgFiyatlari(db, nolar);
+  const birim = await malzemeBirimFiyatlari(db, nolar);
   return ham.flatMap((m) => {
     const a = alis.get(m.kayitNo);
-    const k = kg.get(m.kayitNo);
+    const b = birim.get(m.kayitNo);
+    const k = b?.kg ?? undefined;
+    const finansFiyati = b?.kaynak === 'finans' ? sayi(b.tryBirimFiyati) : null;
     const alisFiyati = sayi(a?.tryBirimFiyat ?? null);
-    if (alisFiyati === null && k === undefined) return [];
+    if (alisFiyati === null && finansFiyati === null && k === undefined) return [];
     return [{
-      kod: m.id, alisFiyati, teslimSayisi: a?.teslimSayisi ?? 0,
+      kod: m.id, finansFiyati, alisFiyati, teslimSayisi: a?.teslimSayisi ?? 0,
       kg: k === undefined ? null : {
         kaliteKodu: k.kaliteKodu, form: k.form, gecerlilik: k.gecerlilik, kgFiyati: Number(k.kgFiyati), paraBirimi: k.paraBirimi,
         tlKgFiyati: sayi(k.tryKgFiyati), tlBirimFiyati: sayi(k.tryBirimFiyati),

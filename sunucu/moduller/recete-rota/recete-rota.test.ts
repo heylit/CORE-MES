@@ -584,7 +584,7 @@ describe('recete-rota kayıt deposu (gerçek PostgreSQL)', () => {
     const g = (await durumOku(goren.cerez)).maliyet;
     assert.deepEqual(g, {
       yazabilir: false,
-      malzeme: { [String(no)]: { birimMaliyet: '13.0000', paraBirimi: 'TRY', surum: 2 } },
+      malzeme: { [String(no)]: { birimMaliyet: '13.0000', paraBirimi: 'TRY', surum: 2, kaynak: 'finans' } },
       istasyon: { [String(istasyon?.id)]: { birimMaliyet: '450.0000', paraBirimi: 'TRY', surum: 1 } },
       kisi: { [String(yazarId)]: { birimMaliyet: '95.5000', paraBirimi: 'TRY', surum: 1 } },
     });

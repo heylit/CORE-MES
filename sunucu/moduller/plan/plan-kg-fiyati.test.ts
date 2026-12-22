@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -71,7 +72,7 @@ describe('Planlama satın alma eki: malzeme fiyatları (gerçek PostgreSQL)', ()
     const f = (await oku(yonetici)).malzemeFiyatlari;
     assert.ok(f);
     assert.deepEqual(f.find((x) => x.kod === String(cubuk)), {
-      kod: String(cubuk), alisFiyati: null, teslimSayisi: 0,
+      kod: String(cubuk), finansFiyati: null, alisFiyati: null, teslimSayisi: 0,
       kg: { kaliteKodu: 'DENEME-PK', form: 'cubuk', gecerlilik: bugun, kgFiyati: 150, paraBirimi: 'TRY', tlKgFiyati: 150, tlBirimFiyati: 150 },
     });
     assert.equal(f.some((x) => x.kod === String(fiyatsiz)), false);
@@ -83,6 +84,52 @@ describe('Planlama satın alma eki: malzeme fiyatları (gerçek PostgreSQL)', ()
     assert.ok(planci.tedarikTerminleri);
     const maliyetci = await oku(await islemliKisi('maliyetci', ['recete-rota.oku', 'sayfa.malzemeler', 'finans.maliyet-oku']));
     assert.equal(maliyetci.malzemeFiyatlari?.find((x) => x.kod === String(cubuk))?.kg?.tlBirimFiyati, 150);
+  });
+
+  test('4675: planlama ile Reçete ve Rota aynı fiyatı okur: önce Finans, yoksa kg fiyatı; maliyeti görmeyene ikisi de gelmez', async () => {
+    const yonetici = await girisCerezi('yonetici');
+    const receteMaliyeti = async (cerez: string) => {
+      const c = await app.inject({ method: 'GET', url: '/api/recete-rota/durum', headers: { cookie: cerez } });
+      assert.equal(c.statusCode, 200, c.body);
+      return c.json<{ maliyet: { malzeme: Record<string, unknown> } | null }>().maliyet;
+    };
+    const planFiyati = async (no: number) => (await oku(yonetici)).malzemeFiyatlari?.find((x) => x.kod === String(no));
+
+    assert.deepEqual((await receteMaliyeti(yonetici))?.malzeme, { [String(cubuk)]: { birimMaliyet: '150.0000', paraBirimi: 'TRY', surum: null, kaynak: 'satin-alma' } });
+    assert.equal((await planFiyati(cubuk))?.finansFiyati, null);
+
+    // Teslim alınmış siparişi (birim fiyat 90) ve kg fiyatı olan malzeme: Finans maliyeti girilmedikçe planın fiyatı alış ortalaması kalır.
+    const alisli = await kart(3, 'DENEME-PK');
+    const sh = ortam!.sahip;
+    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await sh.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, alisli]);
+    await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, 96001, 'Deneme talep', $2, $2, 'siparis_verildi')", [t, yoneticiId]);
+    await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kalem', $3)", [t, kl, katalog]);
+    await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
+    await sh.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, 90)', [t, tk, kl]);
+    await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
+    await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
+    const satir = (await sh.tek<{ id: number }>("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'kg') RETURNING id", [t, tk, kl]))!.id;
+    await sh.sorgu('INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id) VALUES ($1, 960001, 10, $2)', [satir, yoneticiId]);
+    const a = await planFiyati(alisli);
+    assert.deepEqual([a?.finansFiyati, a?.alisFiyati, a?.teslimSayisi, a?.kg?.tlBirimFiyati], [null, 90, 1, 150]);
+
+    for (const no of [cubuk, fiyatsiz]) {
+      const c = await app.inject({
+        method: 'POST', url: '/api/finans/maliyetler/malzeme/yaz', headers: { cookie: yonetici, 'istek-kimligi': crypto.randomUUID() },
+        payload: { anahtar: no, birimMaliyet: 120, surum: null },
+      });
+      assert.equal(c.statusCode, 200, c.body);
+    }
+    const finans = { birimMaliyet: '120.0000', paraBirimi: 'TRY', surum: 1, kaynak: 'finans' };
+    assert.deepEqual((await receteMaliyeti(yonetici))?.malzeme, {
+      [String(cubuk)]: finans, [String(fiyatsiz)]: finans,
+      [String(alisli)]: { birimMaliyet: '150.0000', paraBirimi: 'TRY', surum: null, kaynak: 'satin-alma' },
+    });
+    assert.equal((await planFiyati(cubuk))?.finansFiyati, 120);
+    assert.deepEqual(await planFiyati(fiyatsiz), { kod: String(fiyatsiz), finansFiyati: 120, alisFiyati: null, teslimSayisi: 0, kg: null });
+
+    assert.equal(await receteMaliyeti(await girisCerezi('planci')), null);
   });
 });
 
@@ -111,6 +158,10 @@ describe('Plan girdisi: malzeme fiyatı Satın Alma ekinden (1329)', () => {
     assert.deepEqual([alis?.birimFiyat, alis?.fiyatTahmini, alis?.kgRef], [9.5, undefined, { kalite: 'DENEME-PK', form: 'cubuk', tarih: '2026-10-01', tlKg: 12, kgFiyati: 12, paraBirimi: 'TRY' }]);
     const tahmini = malzeme([{ kod: 'H1', alisFiyati: null, teslimSayisi: 0, kg: KG }]);
     assert.deepEqual([tahmini?.birimFiyat, tahmini?.fiyatTahmini], [12, true]);
+    // 4675: Finans maliyeti alış ortalamasının ve kg tahmininin yerine geçer; tahmini sayılmaz. Sıfır da girilmiş fiyattır.
+    const finans = malzeme([{ kod: 'H1', finansFiyati: 7, alisFiyati: 9.5, teslimSayisi: 2, kg: KG }]);
+    assert.deepEqual([finans?.birimFiyat, finans?.fiyatTahmini], [7, undefined]);
+    assert.equal(malzeme([{ kod: 'H1', finansFiyati: 0, alisFiyati: null, teslimSayisi: 0, kg: KG }])?.birimFiyat, 0);
     const yok = malzeme([]);
     assert.deepEqual([yok?.birimFiyat, 'kgRef' in (yok ?? {})], [null, false]);
     assert.equal(malzeme(null)?.birimFiyat, null);

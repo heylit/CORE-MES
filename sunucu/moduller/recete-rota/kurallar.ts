@@ -1167,13 +1167,26 @@ export function rotaDilimiCevir(
 }
 
 // Birim maliyetler (kart #1187): finansın kayıtları prototipin kimlik metinleriyle anahtarlanır. Kaydı olmayan kalem haritada yoktur.
-export type MaliyetKayitlari = ReadonlyMap<number, DurumMaliyeti['malzeme'][string]>;
-const maliyetHaritasi = (k: MaliyetKayitlari): DurumMaliyeti['malzeme'] =>
+export type MaliyetKayitlari = ReadonlyMap<number, DurumMaliyeti['kisi'][string]>;
+const maliyetHaritasi = (k: MaliyetKayitlari): DurumMaliyeti['kisi'] =>
   Object.fromEntries([...k].map(([id, g]) => [String(id), { birimMaliyet: g.birimMaliyet, paraBirimi: g.paraBirimi, surum: g.surum }]));
+// 4675: malzemede geçerli birim fiyat (Finans, yoksa kg fiyatı) TL olarak yazılır. Sürüm yalnız Finans kaydınındır. Kuru olmayan dövizli
+// Finans kaydı, yerine geçecek fiyat da yoksa kendi para birimiyle kalır.
+export type GecerliFiyatlar = ReadonlyMap<number, { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | null }>;
+export function malzemeMaliyetHaritasi(finans: MaliyetKayitlari, fiyatlar: GecerliFiyatlar): DurumMaliyeti['malzeme'] {
+  const sonuc: DurumMaliyeti['malzeme'] = maliyetHaritasi(finans);
+  for (const [no, f] of fiyatlar) {
+    if (f.tryBirimFiyati === null || f.kaynak === null) continue;
+    sonuc[String(no)] = {
+      birimMaliyet: f.tryBirimFiyati, paraBirimi: 'TRY', surum: finans.get(no)?.surum ?? null, kaynak: f.kaynak,
+    };
+  }
+  return sonuc;
+}
 export function maliyetCevir(
-  malzeme: MaliyetKayitlari, istasyon: MaliyetKayitlari, kisi: MaliyetKayitlari, yazabilir: boolean,
+  malzeme: DurumMaliyeti['malzeme'], istasyon: MaliyetKayitlari, kisi: MaliyetKayitlari, yazabilir: boolean,
 ): DurumMaliyeti {
-  return { yazabilir, malzeme: maliyetHaritasi(malzeme), istasyon: maliyetHaritasi(istasyon), kisi: maliyetHaritasi(kisi) };
+  return { yazabilir, malzeme, istasyon: maliyetHaritasi(istasyon), kisi: maliyetHaritasi(kisi) };
 }
 
 // Genel aramanın rota kaynağı (kart #1241): yalnız yürürlükte rotası olan kalem sonuçtur. Kodu tam tutan önce, sonra koddan

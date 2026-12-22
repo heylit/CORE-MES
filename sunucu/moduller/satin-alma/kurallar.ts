@@ -2207,6 +2207,19 @@ export function birimFiyati(kgFiyati: string | null, stokBirimi: string | null, 
   return kgBasina === null ? null : ondalikCarp(kgFiyati, kgBasina.toFixed(OLCEK));
 }
 
+// Malzemenin geçerli birim fiyatı (4675): Finans'ta girilen birim maliyet, yoksa kg fiyatından birim fiyat, o da yoksa bilinmiyor (null).
+// İkisi de stok birimi başınadır; Finans maliyeti kartın birimiyle girilir, kg fiyatını birimFiyati çevirir.
+// Finans maliyeti TL değilse bugünün kuruyla çevrilir; kuru yoksa kullanılamaz sayılır. Sıfır maliyet girilmiş fiyattır ("bedava").
+export interface GecerliBirimFiyat { tryBirimFiyati: string | null; kaynak: 'finans' | 'satin-alma' | null }
+export function gecerliBirimFiyat(
+  finans: { birimMaliyet: string; paraBirimi: string } | undefined, kurlar: ReadonlyMap<string, string>, kgBirimFiyati: string | null,
+): GecerliBirimFiyat {
+  const kur = finans === undefined ? undefined : kurlar.get(finans.paraBirimi);
+  if (finans !== undefined && finans.paraBirimi === 'TRY') return { tryBirimFiyati: finans.birimMaliyet, kaynak: 'finans' };
+  if (finans !== undefined && kur !== undefined) return { tryBirimFiyati: ondalikCarp(finans.birimMaliyet, kur), kaynak: 'finans' };
+  return kgBirimFiyati === null ? { tryBirimFiyati: null, kaynak: null } : { tryBirimFiyati: kgBirimFiyati, kaynak: 'satin-alma' };
+}
+
 // 2455-A: kg fiyatı girişinin denetimi ve izlenmesi. Bölme yarım yukarı yuvarlanır; bölen sıfırsa boş.
 export function ondalikBol(a: string, b: string): string | null {
   const y = tamSayiya(b);
