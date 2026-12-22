@@ -1454,6 +1454,27 @@ export function hataliIncelemeEngeli(g: { beklenenSira: number; kokNeden: string
   return null;
 }
 
+// 4694: formda hazır gelen ölçülecekler. Satır adıyla eşlenir (kaydedilen ölçüm yeniden açılınca yerine döner), bu yüzden aynı ad sayıyla
+// ayrılır; uzunluk kaydın sınırındadır.
+export const HAZIR_OLCU_SINIRI = 30;
+const OLCU_METNI = 40;
+export function hazirOlculer(
+  kart: readonly { ad: string; deger: string }[],
+  balonlar: readonly { no: number; nominal: string; tolerans: string | null; alt: string | null; ust: string | null; tanim: string | null }[],
+): { ad: string; deger: string; alt: string | null; ust: string | null }[] {
+  const satirlar = [
+    ...kart.map((o) => ({ ...o, alt: null, ust: null })),
+    ...balonlar.map((b) => ({ ad: `Balon ${String(b.no)}${b.tanim ? ` ${b.tanim}` : ''}`, deger: [b.nominal, b.tolerans].filter(Boolean).join(' '), alt: b.alt, ust: b.ust })),
+  ].slice(0, HAZIR_OLCU_SINIRI);
+  const gorulen = new Map<string, number>();
+  return satirlar.map((o) => {
+    const ad = o.ad.slice(0, OLCU_METNI - 5).trim();
+    const n = (gorulen.get(ad) ?? 0) + 1;
+    gorulen.set(ad, n);
+    return { ...o, ad: n === 1 ? ad : `${ad} (${String(n)})`, deger: o.deger.slice(0, OLCU_METNI).trim() };
+  });
+}
+
 export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   for (const b of k.bolumler) {
     const maddeler = b.maddeler.map((m) => m.metin);

@@ -803,6 +803,17 @@ export async function parcaBalonNolari(db: Db, malzemeNo: number): Promise<numbe
   return r.map((x) => x.no);
 }
 
+// Parçanın etkin resimlerindeki ölçüler; kritikler önce gelir, uzun planda formdan düşen onlar olmaz.
+export type OlculecekBalon = Pick<BalonSatiri, 'no' | 'nominal' | 'tolerans' | 'alt' | 'ust'> & { tanim: string | null };
+export function parcaninOlculecekleri(db: Db, malzemeNo: number, sinir: number): Promise<OlculecekBalon[]> {
+  return db.sorgu(
+    `SELECT b.no, b.nominal, b.tolerans, b.alt::text AS alt, b.ust::text AS ust, b.tanim
+       FROM kalite_merkezi_balon b JOIN kalite_merkezi_resim r ON r.id = b.resim_id
+      WHERE r.malzeme_no = $1 AND r.aktif AND r.tur = 'resim' AND b.aktif ORDER BY b.kritik DESC, r.id, b.no LIMIT $2`,
+    [malzemeNo, sinir],
+  );
+}
+
 // Yeni plan sürümsüz eklenir (aynı anda iki yeni plandan biri çakışır); var olan plan yalnız aynı sürümle güncellenir. Operasyonu
 // bilinen plan operasyon kimliğiyle bulunur (OP numarası yeniden dizilse de aynı plan); yazılan op_no operasyonun kayıtlı numarasıdır.
 // Yürürlükte rotası olmayan parçada operasyon yoktur: plan eskisi gibi (parça, OP numarası) ile tutulur.

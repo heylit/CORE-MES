@@ -233,7 +233,8 @@ export const kmHataliIncelemeCevabi = z.object({
   kayit: hataliKaydiSemasi,
   // Aynı lottan kalan sağlamların bugünkü lotu ve adedi; eski akışta ya da adet bilinmezse null (uydurulmaz).
   saglam: z.object({ lotNo: z.string(), adet: z.number().int().nullable() }).nullable(),
-  kartOlculeri: z.array(z.object({ ad: z.string(), deger: z.string() })),
+  // Formda hazır gelen ölçülecekler: hammaddede kartın ölçüleri, parçada teknik resmin balonları.
+  hazirOlculer: z.array(z.object({ ad: z.string(), deger: z.string(), alt: z.string().nullable(), ust: z.string().nullable() })),
   // Bu kayıttan önceki 90 gün: aynı parçanın aynı operasyonu; aynı makine ve aynı neden (makine bilinmiyorsa null).
   benzer: z.object({ parcaOperasyon: kmBenzerHata, makineNeden: kmBenzerHata.nullable() }),
   // Eskiden yeniye bütün kaydedişler; formda sonuncusu açılır.

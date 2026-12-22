@@ -37,7 +37,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
-import { hataliIncelemeEngeli, hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
@@ -483,7 +483,8 @@ export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHata
   const ncr = kayit.ncrKimlik === null ? null : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kayit.ncrKimlik);
   return {
     kayit, benzer, saglam: await hataliSaglamLotu(db, kayitId),
-    kartOlculeri: malzemeNo === null ? [] : (await malzemeOlculeri(db, [malzemeNo])).get(malzemeNo) ?? [],
+    hazirOlculer: malzemeNo === null ? [] : hazirOlculer(
+      (await malzemeOlculeri(db, [malzemeNo])).get(malzemeNo) ?? [], await sorgular.parcaninOlculecekleri(db, malzemeNo, HAZIR_OLCU_SINIRI)),
     incelemeler: incelemeler.map(({ kisiId, olcumler, ...x }) => ({ ...x, olcumler: olcumler as KmFormOlcumu[], kisiAd: adlar.get(kisiId) ?? null })),
     ncrNo: typeof ncr?.no === 'string' ? ncr.no : null,
   };

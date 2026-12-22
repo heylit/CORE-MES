@@ -67,7 +67,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const son = c.incelemeler.at(-1);
   // Formun dayandığı kaydediş: sunucudaki son kaydediş bundan ileriyse başkası yazmıştır.
   const [temel, temelYaz] = useState(son?.sira ?? 0);
-  const [olcumler, olcumlerYaz] = useState<OlcumSatiri[]>(() => olcumSatirlari(c.kartOlculeri, son?.olcumler ?? [], acik));
+  const [olcumler, olcumlerYaz] = useState<OlcumSatiri[]>(() => olcumSatirlari(c.hazirOlculer, son?.olcumler ?? [], acik));
   const [bulgu, bulguYaz] = useState(son?.bulgu ?? '');
   const [kokNeden, kokNedenYaz] = useState<HataliKokNedeni | null>(son?.kokNeden ?? null);
   const govde = incelemeGovdesi({ olcumler, kokNeden, bulgu });
@@ -204,10 +204,10 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
 
         <Acilir
           no={no()} baslik="Ölçümler" ilkAcik={acik || olcumler.length > 0}
-          aciklama={!acik && olcumler.length === 0 ? 'Ölçüm girilmedi.' : `${String(olculen)} / ${String(olcumler.length)} ölçüldü${disi > 0 ? `, ${String(disi)} uygun değil` : ''}.${acik ? ' Kartın ölçüleri ve eklenen karakteristikler; isteğe bağlı.' : ''}`}
+          aciklama={!acik && olcumler.length === 0 ? 'Ölçüm girilmedi.' : `${String(olculen)} / ${String(olcumler.length)} ölçüldü${disi > 0 ? `, ${String(disi)} uygun değil` : ''}.${acik ? ' Teknik resmin ölçüleri ve eklenen karakteristikler; isteğe bağlı.' : ''}`}
         >
           <OlcumTablosu
-            satirlar={olcumler} yaz={olcumlerYaz} kilitli={!acik} sinir={OLCUM_SINIRI}
+            satirlar={olcumler} yaz={olcumlerYaz} kilitli={!acik} sinir={OLCUM_SINIRI} yazi={{ hazir: 'Teknik resim ölçüsü', bos: 'Teknik resimde ölçü girilmemiş.' }}
             ekle={() => { olcumlerYaz((l) => [...l, { anahtar: `e:${String(Date.now())}:${String(l.length)}`, ad: '', istenen: '', alt: '', ust: '', olculen: '', sonuc: 'bakilmadi', kart: false }]); }}
           />
         </Acilir>

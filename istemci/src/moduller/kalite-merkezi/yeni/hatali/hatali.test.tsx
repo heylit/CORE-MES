@@ -25,7 +25,7 @@ const YOK_BENZER = { kayit: 0, adet: 0, sonZaman: null };
 const formu = (k: KmHataliSatiri, ek: Partial<KmHataliIncelemeCevabi> = {}): KmHataliIncelemeCevabi => {
   const { inceleniyor: _i, ...kayit } = k;
   return {
-    kayit, saglam: { lotNo: 'UL-2600001-A', adet: 8 }, kartOlculeri: [{ ad: 'Dış çap', deger: '20 h7' }, { ad: 'Boy', deger: '85 ±0,1' }],
+    kayit, saglam: { lotNo: 'UL-2600001-A', adet: 8 }, hazirOlculer: [{ ad: 'Dış çap', deger: '20 h7', alt: null, ust: null }, { ad: 'Boy', deger: '85 ±0,1', alt: '84.9', ust: '85.1' }],
     benzer: { parcaOperasyon: { kayit: 3, adet: 7, sonZaman: '2026-02-20T08:00:00.000Z' }, makineNeden: YOK_BENZER }, incelemeler: [], ncrNo: null, ...ek,
   };
 };
@@ -112,6 +112,18 @@ describe('Hatalı parça inceleme formu', () => {
     expect(screen.getByText('Bilinmiyor')).toBeTruthy();
     expect(screen.getByText('Lot numarası yok')).toBeTruthy();
     for (const ad of ['Geldiği lot', 'Hatalının lotu', 'Sağlamların lotu', 'Lottaki sağlam']) expect(screen.queryByText(ad)).toBeNull();
+  });
+
+  it('hazır ölçü teknik resimdendir ve öyle yazar; resimde ölçü yoksa satır uydurulmaz', async () => {
+    ac();
+    await formuAc();
+    expect(screen.getAllByText('Teknik resim ölçüsü')).toHaveLength(2);
+    expect((screen.getByLabelText('Boy alt sınır') as HTMLInputElement).value).toBe('84,9');
+    cleanup();
+    ac(MUHENDIS, { form: { 5: formu(HATALI, { hazirOlculer: [] }) } });
+    await formuAc();
+    expect(screen.getByText(/Teknik resimde ölçü girilmemiş/)).toBeTruthy();
+    expect(screen.queryByText(/Kart(ta)? ölçü/)).toBeNull();
   });
 
   it('inceleme kaydedilir: yalnız ölçülen kart satırı gider, sonraki kaydediş sırayı ilerletir; değişmeyen form kaydedilmez', async () => {
@@ -278,10 +290,11 @@ describe('Hatalı parça inceleme formu', () => {
 
 describe('ölçüm satırları', () => {
   it('kaydedilmiş değer kart satırına yerleşir, kartta olmayan ek satır kalır; dokunulmamış kart satırı ve adsız satır kayda girmez', () => {
-    const l = olcumSatirlari([{ ad: 'Çap', deger: '20' }, { ad: 'Boy', deger: '85' }], [
+    const l = olcumSatirlari([{ ad: 'Çap', deger: '20', alt: null, ust: null }, { ad: 'Boy', deger: '85', alt: '84.9', ust: '85.1' }], [
       { ad: 'Çap', istenen: '20', olculen: '19,9', alt: null, ust: null, sonuc: 'uygun_degil' }, { ad: 'Salgı', istenen: null, olculen: '0,02', alt: null, ust: null, sonuc: 'uygun' },
     ], true);
     expect(l.map((x) => [x.ad, x.kart, x.olculen, x.sonuc])).toEqual([['Çap', true, '19,9', 'uygun_degil'], ['Boy', true, '', 'bakilmadi'], ['Salgı', false, '0,02', 'uygun']]);
+    expect([l[1]?.alt, l[1]?.ust]).toEqual(['84,9', '85,1']);
     expect(incelemeGovdesi({ olcumler: l, kokNeden: null, bulgu: ' ' })).toMatchObject({ bulgu: null, olcumler: [{ ad: 'Çap' }, { ad: 'Salgı' }] });
     const adsiz = { ...l[2]!, ad: ' ' };
     expect([adsizOlcumVar(l), adsizOlcumVar([adsiz]), adsizOlcumVar([{ ...adsiz, olculen: '', sonuc: 'bakilmadi' }])]).toEqual([false, true, false]);

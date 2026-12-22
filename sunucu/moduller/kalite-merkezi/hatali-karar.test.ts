@@ -15,7 +15,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisNcrDurumu } from './disari.ts';
-import { HATALI_NCR_KAYNAGI, KAYNAK_EMIR_ALANI } from './kurallar.ts';
+import { HATALI_NCR_KAYNAGI, HAZIR_OLCU_SINIRI, hazirOlculer, KAYNAK_EMIR_ALANI } from './kurallar.ts';
 import { hataliIncele, hataliKarari } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -189,13 +189,17 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.deepEqual(f.incelemeler.map((x) => [x.sira, x.kokNeden, x.bulgu, x.olcumler, x.kisiAd]),
       [[1, 'takim', 'uç aşınmış', [OLCUM], 'Deneme kaliteci'], [2, null, 'takım ömrü aşılmış', [], 'Deneme kaliteci']]);
     assert.deepEqual([f.kayit.karar, await isaret('bekleyenler'), await isaret('kararlilar')], [null, true, undefined]);
+    const bosaltan = await incele(kayitId, { ...BOS, beklenenSira: 2 });
+    assert.equal(bosaltan.statusCode, 200, 'sonraki kaydediş alanı boşaltabilir');
+    assert.deepEqual(kmHataliIncelemeCevabi.parse(bosaltan.json()).incelemeler.at(-1)?.bulgu, null);
+    assert.equal(await satirSayisi(kayitId), 3);
 
     const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, {
-      karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Majör', inceleme: { ...BOS, beklenenSira: 2, kokNeden: 'tezgah' },
+      karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Majör', inceleme: { ...BOS, beklenenSira: 3, kokNeden: 'tezgah' },
     });
     assert.equal(r.statusCode, 200, r.body);
     const son = await formu(kayitId);
-    assert.deepEqual([son.kayit.karar, son.ncrNo, son.incelemeler.at(-1)?.sira, son.incelemeler.at(-1)?.kokNeden], ['rework', 'NCR-2026-931', 3, 'tezgah']);
+    assert.deepEqual([son.kayit.karar, son.ncrNo, son.incelemeler.at(-1)?.sira, son.incelemeler.at(-1)?.kokNeden], ['rework', 'NCR-2026-931', 4, 'tezgah']);
     assert.deepEqual([await isaret('bekleyenler'), await isaret('kararlilar')], [undefined, true]);
   });
 
@@ -231,6 +235,41 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(iptal.statusCode, 200, iptal.body);
     assert.equal((await incele(iptalId, { ...BOS, beklenenSira: 0, bulgu: 'x' })).statusCode, 404);
     assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${iptalId}`)).statusCode, 404);
+  });
+
+  test('4694 hazır ölçüler: parçanın etkin teknik resmindeki balonlar, kritik önce; kaldırılan balon ve eski resim gelmez; resimsiz parçada boş', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    assert.deepEqual((await formu(kayitId)).hazirOlculer, []);
+    const belgeNo = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('Deneme resim', 'teknik-resim', $1) RETURNING id", [yoneticiId]))!.id;
+    const resim = async (aktif: boolean) => {
+      const ozet = randomUUID().replaceAll('-', '').repeat(2);
+      await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
+      return (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, aktif, ekleyen_id, guncelleyen_id)
+         VALUES ($1, 'resim', $2, $3, 'Deneme resim', $4, $5, $5) RETURNING id`, [urunNo, belgeNo, ozet, aktif, yoneticiId]))!.id;
+    };
+    const balon = (resimId: number, no: number, x: { nominal: string; tolerans?: string; alt?: string; ust?: string; tanim?: string; kritik?: boolean; aktif?: boolean }) => o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, tolerans, alt, ust, tanim, kritik, aktif, guncelleyen_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [resimId, no, x.nominal, x.tolerans ?? null, x.alt ?? null, x.ust ?? null, x.tanim ?? null, x.kritik ?? false, x.aktif ?? true, yoneticiId]);
+    const guncel = await resim(true);
+    await balon(guncel, 1, { nominal: '62', tolerans: '±0,1', alt: '61.9', ust: '62.1' });
+    await balon(guncel, 2, { nominal: 'Ø40 h9', alt: '39.938', ust: '40', tanim: 'Dış çap', kritik: true });
+    await balon(guncel, 3, { nominal: '5', aktif: false });
+    await balon(await resim(false), 1, { nominal: '99' });
+    assert.deepEqual((await formu(kayitId)).hazirOlculer, [
+      { ad: 'Balon 2 Dış çap', deger: 'Ø40 h9', alt: '39.938', ust: '40' }, { ad: 'Balon 1', deger: '62 ±0,1', alt: '61.9', ust: '62.1' },
+    ]);
+  });
+
+  test('4694 hazır ölçü satırları: aynı ad sayıyla ayrılır, metin kaydın sınırında kalır, kart ölçüsü önce gelir, en çok 30 satır', () => {
+    const b = (no: number, ek: object = {}) => ({ no, nominal: '10', tolerans: null, alt: null, ust: null, tanim: null, ...ek });
+    const l = hazirOlculer([{ ad: 'Çap', deger: '40 mm' }], [b(1), b(1, { alt: '9.9' }), b(2, { tanim: 'x'.repeat(120), nominal: 'y'.repeat(80) })]);
+    assert.deepEqual(l.slice(0, 3), [
+      { ad: 'Çap', deger: '40 mm', alt: null, ust: null }, { ad: 'Balon 1', deger: '10', alt: null, ust: null }, { ad: 'Balon 1 (2)', deger: '10', alt: '9.9', ust: null },
+    ]);
+    assert.ok(l[3]!.ad.length <= 40 && l[3]!.deger.length === 40);
+    assert.equal(hazirOlculer([], Array.from({ length: 50 }, (_, i) => b(i + 1))).length, HAZIR_OLCU_SINIRI);
   });
 
   test('4694 inceleme satırı değiştirilmez ve silinmez; yinelenen istek ikinci satır yazmaz', async () => {

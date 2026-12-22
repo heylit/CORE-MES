@@ -50,23 +50,24 @@ export function kararEtkisi(karar: HataliKarari, adet: number): string {
 const satir = (o: KmFormOlcumu, anahtar: string, kart: boolean): OlcumSatiri => ({
   anahtar, ad: o.ad, istenen: o.istenen ?? '', alt: o.alt ?? '', ust: o.ust ?? '', olculen: o.olculen ?? '', sonuc: o.sonuc ?? null, kart,
 });
-// Açık formda kartın bütün ölçüleri görünür, kaydedilmiş olan değeriyle gelir; kapalı formda yalnız kaydedilenler okunur.
-export function olcumSatirlari(kart: KmHataliIncelemeCevabi['kartOlculeri'], kayitli: readonly KmFormOlcumu[], acik: boolean): OlcumSatiri[] {
+const virgullu = (d: string | null): string => d?.replace('.', ',') ?? '';
+// Açık formda hazır gelen bütün ölçüler görünür, kaydedilmiş olan değeriyle gelir; kapalı formda yalnız kaydedilenler okunur.
+export function olcumSatirlari(hazir: KmHataliIncelemeCevabi['hazirOlculer'], kayitli: readonly KmFormOlcumu[], acik: boolean): OlcumSatiri[] {
   if (!acik) return kayitli.map((o, i) => satir(o, String(i), false));
   const kalan = [...kayitli];
-  const kartlar = kart.map((o): OlcumSatiri => {
+  const hazirlar = hazir.map((o): OlcumSatiri => {
     const i = kalan.findIndex((x) => x.ad === o.ad);
     const [k] = i < 0 ? [] : kalan.splice(i, 1);
-    return k ? satir(k, `k:${o.ad}`, true) : { anahtar: `k:${o.ad}`, ad: o.ad, istenen: o.deger, alt: '', ust: '', olculen: '', sonuc: 'bakilmadi', kart: true };
+    return k ? satir(k, `k:${o.ad}`, true) : { anahtar: `k:${o.ad}`, ad: o.ad, istenen: o.deger, alt: virgullu(o.alt), ust: virgullu(o.ust), olculen: '', sonuc: 'bakilmadi', kart: true };
   });
-  return [...kartlar, ...kalan.map((o, i) => satir(o, `s:${String(i)}`, false))];
+  return [...hazirlar, ...kalan.map((o, i) => satir(o, `s:${String(i)}`, false))];
 }
-const dolu = (o: OlcumSatiri): boolean => [o.alt, o.ust, o.olculen].some((x) => x.trim() !== '') || (o.sonuc !== null && o.sonuc !== 'bakilmadi');
+const dolu = (o: OlcumSatiri): boolean => (o.kart ? [o.olculen] : [o.alt, o.ust, o.olculen]).some((x) => x.trim() !== '') || (o.sonuc !== null && o.sonuc !== 'bakilmadi');
 const metinYa = (m: string): string | null => m.trim() || null;
 export const adsizOlcumVar = (l: readonly OlcumSatiri[]): boolean => l.some((o) => !o.kart && o.ad.trim() === '' && (dolu(o) || o.istenen.trim() !== ''));
 
 export interface IncelemeGirdisi { olcumler: readonly OlcumSatiri[]; kokNeden: KmHataliIncelemeGovdesi['kokNeden']; bulgu: string }
-// Kayda ölçülen kart satırları ve adı yazılmış ek satırlar gider; dokunulmamış kart ölçüsü ölçülmüş gibi saklanmaz.
+// Kayda ölçülen hazır satırlar ve adı yazılmış ek satırlar gider; ölçülmemiş hazır satır sınırı dolu diye ölçülmüş gibi saklanmaz.
 export const incelemeGovdesi = (g: IncelemeGirdisi): Omit<KmHataliIncelemeGovdesi, 'beklenenSira'> => ({
   kokNeden: g.kokNeden, bulgu: metinYa(g.bulgu),
   olcumler: g.olcumler.filter((o) => (o.kart ? dolu(o) : o.ad.trim() !== '')).map((o) => ({
