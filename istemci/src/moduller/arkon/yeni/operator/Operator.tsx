@@ -79,7 +79,7 @@ import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, kararOzeti, kontrolTakvimi, mobilGorunumler, numuneAraligi, etkinIsSirasi, paketleriBirlestir, siradakiGorev, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
-  sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, tmiIlkParcaGerekli,
+  sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
@@ -101,6 +101,7 @@ import {
   type HataliGirdisi,
 } from './Pencereler.tsx';
 import { KaliteGorunumu } from './KaliteGorunumu.tsx';
+import type { KaliteSayimi } from './KaliteSayimi.tsx';
 import { DepoIsi, DepoSekmeleri, type DepoSekmesi } from './DepoIsleri.tsx';
 import { Ozetim, ozetimGorunur } from './Ozetim.tsx';
 import { TekTus } from './TekTus.tsx';
@@ -1153,6 +1154,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [hataliEk, hataliEkYaz] = useState({ anahtar: '', adet: 0 });
   const [hataliAday, hataliAdayYaz] = useState<{ anahtar: string; c: HataliIptalAdayiCevabi | null }>({ anahtar: '', c: null });
   const topluRef = useRef(false);
+  // 4718: lot kararıyla yazılan adedin kayıt kimliği; sunucu aynı kimlikli ikinci kaydı eler.
+  const sayimKimligi = useRef<{ cid: string; iyi: number } | null>(null);
   const lastNoteRef = useRef<string | null>(null);
   const prevCnt = useRef<{ no: string; good: number; scrap: number } | null>(null);
   const gorulenIs = useRef(new Set<string>());
@@ -1209,6 +1212,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // Toplu girişin parça süresi yoktur: son çevrim süresi topluya yazılırsa birim süre ortalaması bozulur.
     const toplu = topluRef.current;
     topluRef.current = false;
+    const kimlik = sayimKaydiKimligi(sayimKimligi.current, o.good);
+    sayimKimligi.current = null;
     if (pv || o.empty || !istasyonTableti()) return;
     const p = prevCnt.current;
     prevCnt.current = { no: siraAnahtari(o), good: o.good, scrap: o.scrap };
@@ -1221,7 +1226,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 784 a: toplu giriş işaretlenir; sunucu adedin son girişten beri geçen net süreye sığıp sığmadığını denetler (yalnız anomali sayfası).
     const isaret = toplu ? { toplu: true } : {};
     if (autoRef.current.cnt) { autoRef.current.cnt = false; return; } // makine verisinden gelen sayım sunucuda zaten kayıtlı
-    if (o.good !== p.good) void depo.Log.add('counts', { kind: 'good', delta: o.good - p.good, cycleMs: o.good > p.good && !toplu ? cyc : null, ...isaret, ...base });
+    if (o.good !== p.good) void depo.Log.add('counts', { kind: 'good', delta: o.good - p.good, cycleMs: o.good > p.good && !toplu ? cyc : null, ...isaret, ...base, ...kimlik });
     if (o.scrap !== p.scrap) {
       void depo.Log.add('counts', { kind: 'scrap', delta: o.scrap - p.scrap, cycleMs: o.scrap > p.scrap && !toplu ? cyc : null, reason: o.scrap > p.scrap ? scrapWhy.current : null, ...isaret, ...base });
       scrapWhy.current = null;
@@ -1470,7 +1475,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     kabulBitirme.current = false;
     if (a === 'finish' && !warned && bitirmeEksigi(o, hataliSayisi) > 0) {
       if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
-      if (eksikBitirmeKipi === 'sor') { ovYaz('bitir'); return; }
+      if (eksikBitirmeKipi === 'sor' || sayimsizBitirme(kaliteIstasyonu, o.good, hataliSayisi)) { ovYaz('bitir'); return; }
       say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik`, 'alert', 'hazard');
     }
     if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
@@ -2017,8 +2022,19 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       uyari={(g) => (topluGirisBuyukMu(g, { hedef: o.target, sayilan: o.good + o.scrap }) ? `Büyük giriş: ${sayi(g.saglam + g.hurda)} adet${o.target > 0 ? `, işin hedefi ${sayi(o.target)}` : ''}. Doğruysa yeniden kaydedin.` : null)}
       kaydet={(g) => { const tamam = topluKaydet(g); if (tamam) ovYaz(null); return tamam; }} />
   ) : null;
+  const kaliteSayimi: KaliteSayimi = {
+    iyi: o.good, kalan: sayilmamisAdet(o, hataliSayisi), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
+    hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, kapali: iyiKapaliNedeni,
+    yaz: !eylemVar('toplu') ? null : (adet, kimlik) => {
+      if (!topluKaydet({ saglam: adet, hurda: 0, neden: null })) return false;
+      sayimKimligi.current = kimlik === undefined ? null : { cid: kimlik, iyi: o.good + adet };
+      return true;
+    },
+    hataliAyir: !eylemVar('hatali') || kapali || hataliGidiyor ? null : addScrap,
+    duzelt: !eylemVar('sayim-duzelt') || iyiKapali || o.good === 0 ? null : () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); },
+  };
   const kaliteGorunumu = kaliteIstasyonu && !pv ? (
-    <KaliteGorunumu istasyon={MACHINE} is={o} izinli={yetkiVar('q.decide')} olcebilir={yetkiVar('q.meas')} okut={pv ? null : kartiKameraylaOkut} soyle={(m, t) => say(m, t === 'ok' ? 'check' : 'alert', t === 'ok' ? 'run' : 'stop')} />
+    <KaliteGorunumu sayim={kaliteSayimi} istasyon={MACHINE} is={o} izinli={yetkiVar('q.decide')} olcebilir={yetkiVar('q.meas')} okut={pv ? null : kartiKameraylaOkut} soyle={(m, t) => say(m, t === 'ok' ? 'check' : 'alert', t === 'ok' ? 'run' : 'stop')} />
   ) : null;
   // 4637 D5 Arayüz: genişte büyük Devam et tuş sütunundayken Şimdi yuvası aynı düğmeyi tekrarlamaz; yalnız durumu yazar.
   const gorev = (mobil: boolean, ek?: ReactNode) => (

@@ -59,7 +59,7 @@ export function sunucuSaglami(p: Pkg | null | undefined): number | null {
   const n = tmi && typeof tmi === 'object' ? (tmi as { saglam?: unknown }).saglam : undefined;
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
-const acilisIyisi = (yerel: number | undefined, p: Pkg): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
+const acilisIyisi = (yerel: number | undefined, p: Pkg | null | undefined): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
 
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 // 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
@@ -769,6 +769,27 @@ export function lotKarariOku(sonuc: unknown): LotKarari | null {
   const k = lk as Partial<LotKarari>;
   return (k.karar === 'kabul' || k.karar === 'ret') && k.bulunan && typeof k.at === 'number' ? k as LotKarari : null;
 }
+
+// 4718: kalite istasyonunda sayaç yoktur; adıma sağlam yazılacak adet, işin henüz sağlam ya da hatalı yazılmamış kalanıdır. Sunucunun
+// saydığı sağlam (`tmi.saglam`) ekrandakinden büyükse o esastır: aynı adım başka terminalde de sayılmış olabilir.
+export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hatali: number | null | undefined): number {
+  return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hatali ?? 0));
+}
+// Muayenede bulunup henüz ayrılmamış kusurlu, kabul edilen adedin önerisinden düşer. Bir parça iki sınıfta sayılmış olabilir; öneri değiştirilir.
+export function kabulAdediOnerisi(kalan: number, bulunan: Record<LotSinifi, number | null | 'hata'>, ayrilan: number): number {
+  const kusurlu = LOT_SINIFLARI.reduce((t, s) => t + (typeof bulunan[s] === 'number' ? bulunan[s] : 0), 0);
+  return Math.max(0, kalan - Math.max(0, kusurlu - ayrilan));
+}
+// Alan boşsa öneri geçerlidir; kalandan fazlası ve sayı olmayan yazılmaz.
+export function kabulAdediOku(metin: string, oneri: number, kalan: number): number | 'hata' {
+  const n = lotSayisi(metin);
+  if (n === null) return oneri;
+  return n === 'hata' || n > kalan ? 'hata' : n;
+}
+// Karar kaydının kimliği yalnız o kararın adedini yazan kayda konur: araya giren başka sayım aynı kimliği alırsa sunucu onu eler, adet kaybolur.
+export const sayimKaydiKimligi = (bekleyen: { cid: string; iyi: number } | null, iyi: number): { cid?: string } => (bekleyen?.iyi === iyi ? { cid: bekleyen.cid } : {});
+// Kalite istasyonunda hiç parça yazılmadan bitirme: lot kararı verilmiş olsa da adım 0 sağlamla kapanır. Parça ya da hatalı yazıldıysa ayarın kipi geçerlidir.
+export const sayimsizBitirme = (kaliteIstasyonu: boolean, iyi: number, hatali: number | null | undefined): boolean => kaliteIstasyonu && iyi === 0 && !hatali;
 
 // Eksik adette bitirme: hedefe varmadan Bitir basılı tutulunca iş sorulmadan "tamamlandı" oluyor, kalan adet sonraki adımda kayıp
 // sayılıyordu. Kalan varsa onay istenir; hatalıya ayrılanlar kalana girmez (kaliteye gitti, adımda üretimdir). Talaşlı ve kalite işinde:
