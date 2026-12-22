@@ -261,3 +261,20 @@ export function kayittanSatirlar(
     };
   });
 }
+
+// 4712: işin o günkü payları, kaynak başına: gün başı planı (kayıt) ve yapılan. Satır toplamları kayittanSatirlar ile aynıdır; haftalık
+// rapor bunları iş başına toplar. Kişi satırındaki makine işi burada yinelenmez, pay işin kendi kaynağındadır.
+export interface GunPayi { isEmriId: number; kaynak: Kaynak; hedef: number | null; neden: string | null; yapilan: number }
+export function gunPaylari(g: GunlukHedefGirdisi, kayitlar: readonly GunlukHedefKaydi[]): GunPayi[] {
+  const planlanan = kayitlar.filter((k) => k.tur === 'planlanan');
+  return [...butunPaylar(g)].flatMap(([isEmriId, paylar]) => {
+    if (g.adimlar.get(isEmriId)?.durum === 'iptal') return [];
+    const kayit = planlanan.filter((k) => k.isEmriId === isEmriId);
+    const kaynaklar = new Map<string, Kaynak>([...paylar.map((p) => p.kaynak), ...kayit.map((k) => ({ tur: k.kaynakTur, id: k.kaynakId }))].map((k) => [kaynakAnahtari(k), k]));
+    return [...kaynaklar.values()].filter((k) => (k.tur === 'makine' ? g.makineler : g.kisiler).has(k.id)).flatMap((kaynak): GunPayi[] => {
+      const k = kayit.find((x) => ayni({ tur: x.kaynakTur, id: x.kaynakId }, kaynak));
+      const yapilan = paylar.find((p) => ayni(p.kaynak, kaynak))?.yapilan ?? 0;
+      return k === undefined && yapilan === 0 ? [] : [{ isEmriId, kaynak, hedef: k?.hedef ?? null, neden: k?.neden ?? null, yapilan }];
+    });
+  });
+}

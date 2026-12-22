@@ -638,11 +638,15 @@ export async function isEmriPlanBilgileri(db: Db, isEmriIdleri: readonly number[
 
 // 4640: günlük hedefin adım bilgisi (Arkon Günlük hedef); bitmiş ve iptal adım dahil. Olmayan kimlik haritada yoktur; boş girdi sorgu atmaz.
 export type { HedefAdimiSatiri as HedefAdimi };
+export type { HedefAdimiSatiri } from './sorgular.ts';
 export async function hedefAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, HedefAdimiSatiri>> {
   const tekil = [...new Set(isEmriIdleri)];
   if (tekil.length === 0) return new Map();
   return new Map((await hedefAdimlariGetir(db, tekil)).map((r) => [r.id, r]));
 }
+
+// 4712: haftalık raporun üretim hedefini arkon verir (yön kablolamadan); deneme emirlerini raporun kuralı ayıklar.
+export { haftalikHedefCozucusuKaydet as haftalikHedefCozucusu, denemeEmirleri, type HaftalikHedefCozucusu } from './haftalik-rapor/hedef.ts';
 
 /* ---------------- iş emirli üretim emri (kart #262; ADR 0006: plan > rota > uretim-emirleri) ---------------- */
 

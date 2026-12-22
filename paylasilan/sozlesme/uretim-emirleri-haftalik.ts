@@ -11,11 +11,39 @@ export const HAFTA_DESENI = /^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/;
 export const haftalikRaporSorgusu = z.object({ hafta: z.string().regex(HAFTA_DESENI).optional() }).strict();
 export type HaftalikRaporSorgusu = z.output<typeof haftalikRaporSorgusu>;
 
+// 4712: haftanın üretim hedefi. Günün hedefi Günlük hedef sayfasının gün başı planıdır; haftanınki iş başına, ertesi güne kalan parça bir kez
+// sayılarak. Adetler operasyon adedidir. Hedefi olmayan yerde null ve neden; hedefi olmayan işlerin adedi `hedefsiz`dedir, orana girmez.
+// Yapılan nettir: önceki günün sayımı geri alınırsa gün eksiye düşebilir.
+const netAdet = z.number().int();
+const hedefHucresi = z.object({ hedef: sayi.nullable(), yapilan: netAdet, hedefsiz: netAdet, neden: z.string().nullable() });
+export const HEDEF_GUN_HALLERI = ['kayit', 'kayit-yok', 'plansiz', 'gelecek'] as const;
+export const haftalikHedefSemasi = z.object({
+  // Hedefin ilk kaydedildiği gün; öncesi sonradan hesaplanamaz.
+  ilkKayit: tarihSemasi.nullable(),
+  hedef: sayi.nullable(), yapilan: netAdet, hedefsiz: netAdet,
+  // Ertesi güne kaldığı için birden çok günün hedefinde olan, haftanın hedefinde bir kez sayılan adet.
+  devreden: sayi,
+  gunler: z.array(hedefHucresi.extend({ tarih: tarihSemasi, hal: z.enum(HEDEF_GUN_HALLERI) })),
+  // Makine ve kişi satırları iki ayrı görünümdür, toplanmaz. Haftada işi olmayan kaynak gelmez.
+  kaynaklar: z.array(z.object({
+    tur: z.enum(['makine', 'kisi']), id: KIMLIK, kod: z.string(), ad: z.string(), istasyon: z.string().nullable(), makineler: z.array(z.string()),
+    hedef: sayi.nullable(), yapilan: netAdet, hedefsiz: netAdet, devreden: sayi, gunler: z.array(hedefHucresi),
+  })),
+  // Hedefin en çok altında kalan işler; yapılan, işin haftadaki bütün adedidir.
+  eksikler: z.array(z.object({
+    isEmriId: KIMLIK, emirId: KIMLIK, emirNo: z.string(), parca: z.string().nullable(), opNo: z.number().int(), opAd: z.string(), kaynak: z.string(),
+    hedef: sayi, yapilan: netAdet,
+  })),
+});
+export type HaftalikHedef = z.output<typeof haftalikHedefSemasi>;
+
 export const haftalikRaporCevabi = z.object({
   hafta: z.string().regex(HAFTA_DESENI),
   baslangic: tarihSemasi,
   bitis: tarihSemasi,
-  // Gezinme: önceki hafta her zaman, sonraki hafta yalnız bitmiş haftaysa.
+  // Hafta bitmediyse true: sayılar bugüne kadardır.
+  suruyor: z.boolean(),
+  // Gezinme: önceki hafta her zaman; sonraki hafta en çok bu hafta.
   onceki: z.string().regex(HAFTA_DESENI),
   sonraki: z.string().regex(HAFTA_DESENI).nullable(),
   ozet: z.object({
@@ -30,6 +58,13 @@ export const haftalikRaporCevabi = z.object({
     geciken: sayi.nullable(),
     nedensiz: sayi.nullable(),
   }),
+  // Okuyanın Günlük hedef yetkisi yoksa null.
+  hedef: haftalikHedefSemasi.nullable(),
+  // Bir önceki haftanın aynı sayıları (fark için); süren hafta tam haftayla kıyaslanmaz, null.
+  oncekiOzet: z.object({
+    hafta: z.string().regex(HAFTA_DESENI), tamamlanan: sayi, zamaninda: z.number().min(0).max(1).nullable(), saglam: sayi.nullable(), hurda: sayi.nullable(),
+    geciken: sayi.nullable(), hedef: sayi.nullable(), yapilan: netAdet.nullable(),
+  }).nullable(),
   tamamlananlar: z.array(z.object({
     emirId: KIMLIK, emirNo: z.string(), parca: z.string().nullable(), adet: sayi, saglam: sayi.nullable(), hurda: sayi.nullable(),
     termin: tarihSemasi.nullable(), bitis: tarihSemasi,

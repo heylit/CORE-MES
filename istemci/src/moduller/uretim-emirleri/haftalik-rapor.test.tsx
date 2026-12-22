@@ -11,7 +11,7 @@ import { HaftalikRapor } from './HaftalikRapor.tsx';
 // 4318: haftalık rapor sayfası. Veriler uydurmadır.
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200 });
 const BOS: HaftalikRaporCevabi = {
-  hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06', onceki: '2026-W48', sonraki: null,
+  hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06', suruyor: false, hedef: null, oncekiOzet: null, onceki: '2026-W48', sonraki: null,
   ozet: { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null, bitenAdim: 0, geciken: null, nedensiz: null },
   tamamlananlar: [], gecikenGruplari: [], gecikenler: [], gelecek: [], istasyonlar: [],
 };

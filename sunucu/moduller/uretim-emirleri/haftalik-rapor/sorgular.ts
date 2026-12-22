@@ -78,3 +78,10 @@ export function gelecek(db: Db, basGun: string, sonGun: string, gizli: readonly 
     [basGun, sonGun, [...gizli]],
   );
 }
+
+// 4712: verilen emirlerden kendisi ya da bir atası deneme işaretli olanlar (haftalık hedef onları raporun geri kalanı gibi saymaz).
+export async function denemeEmirleri(db: Db, emirIdler: readonly number[], gizli: readonly number[]): Promise<Set<number>> {
+  if (emirIdler.length === 0 || gizli.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>(`SELECT e.id FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND NOT ${DENEME_DEGIL('e', '$2::int[]')}`, [[...emirIdler], [...gizli]]);
+  return new Set(l.map((x) => x.id));
+}

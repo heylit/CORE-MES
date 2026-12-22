@@ -34,16 +34,20 @@ export function haftaAraligi(hafta: string): HaftaAraligi | null {
 // Verilen anda (tesis saati) biten haftadan önceki tam hafta: raporun varsayılanı.
 export const gecenHafta = (an: number | Date): HaftaAraligi => gununHaftasi(gunEkle(tesisGunu(an), -7));
 
-// Gezinme: önceki hafta her zaman; sonraki hafta yalnız bitmişse (geçen haftadan ileri gidilmez).
+// 4712: hafta henüz bitmediyse sürüyor; sayılar bugüne kadardır.
+export const suruyorMu = (a: HaftaAraligi, an: number | Date): boolean => a.bitis >= tesisGunu(an);
+
+// Gezinme: önceki hafta her zaman; sonraki hafta en çok bu hafta (gelecek haftaya gidilmez).
 export function komsuHaftalar(aralik: HaftaAraligi, an: number | Date): { onceki: string; sonraki: string | null } {
   const sonraki = gununHaftasi(gunEkle(aralik.bitis, 1));
-  return { onceki: gununHaftasi(gunEkle(aralik.baslangic, -1)).hafta, sonraki: sonraki.bitis <= gecenHafta(an).bitis ? sonraki.hafta : null };
+  return { onceki: gununHaftasi(gunEkle(aralik.baslangic, -1)).hafta, sonraki: sonraki.baslangic <= tesisGunu(an) ? sonraki.hafta : null };
 }
 
 // --- Sayım (D2) ---
 
 // Hafta penceresi: Pazartesi tesis gün başından sonraki Pazartesi gün başına (Pazar 23:30 biten emir o haftadadır).
 export const haftaPenceresi = (a: HaftaAraligi): { bas: Date; son: Date } => ({ bas: new Date(tesisGunBasi(a.baslangic)), son: new Date(tesisGunBasi(gunEkle(a.bitis, 1))) });
+export const oncekiHafta = (a: HaftaAraligi): HaftaAraligi => gununHaftasi(gunEkle(a.baslangic, -1));
 export const sonrakiHafta = (a: HaftaAraligi): HaftaAraligi => gununHaftasi(gunEkle(a.bitis, 1));
 
 // Bitiş günü (tesis saati) eksi termin, gün; termin+1 günü 01:00 biten emir 1 gün geçtir (Risk h3).
@@ -81,10 +85,13 @@ export const raporZamaniGeldi = (an: number | Date): boolean =>
 // Hafta başına tek bildirim: tekil anahtar haftadır.
 export const raporKaynagi = (hafta: string): string => `hafta:${hafta}`;
 
+// 4712: hedefin tutma oranı; hedefi olmayan haftada (ya da sıfırsa) null.
+export const hedefOrani = (h: { hedef: number | null; yapilan: number }): number | null => (h.hedef === null || h.hedef === 0 ? null : h.yapilan / h.hedef);
+
 // Bildirimde yalnız sayılar; e-postaya yalnız başlık ve bağlantı gider (Risk 4318 n2). Boş haftada sıfır değil "yok" yazılır.
-export function raporBildirimi(hafta: string, o: { tamamlanan: number; zamaninda: number | null; bitenAdim: number }): { baslik: string; metin: string } {
+export function raporBildirimi(hafta: string, o: { tamamlanan: number; zamaninda: number | null; bitenAdim: number }, hedefOrani: number | null = null): { baslik: string; metin: string } {
   const parcalar = o.tamamlanan === 0
     ? ['Tamamlanan emir yok']
     : [`${String(o.tamamlanan)} emir tamamlandı`, ...(o.zamaninda === null ? [] : [`%${String(Math.round(o.zamaninda * 100))} termininde`])];
-  return { baslik: `Haftalık üretim raporu: ${hafta}`, metin: `${[...parcalar, `${String(o.bitenAdim)} adım bitti`].join(', ')}.` };
+  return { baslik: `Haftalık üretim raporu: ${hafta}`, metin: `${[...parcalar, `${String(o.bitenAdim)} adım bitti`, ...(hedefOrani === null ? [] : [`üretim hedefine ulaşma %${String(Math.round(hedefOrani * 100))}`])].join(', ')}.` };
 }

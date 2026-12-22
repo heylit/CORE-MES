@@ -4,6 +4,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
+import { haftalikHedef } from '../../arkon/disari.ts';
+import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRaporuBildir } from './is.ts';
 
 // 4318 D3: Pazartesi 07:00'den (tesis saati) sonra geçen haftanın raporu bir kez bildirilir; alıcı türü alan ve raporu okuyabilen kişidir.
@@ -41,7 +43,7 @@ describe('haftalık rapor bildirimi (4318 D3, gerçek PostgreSQL)', () => {
       }));
     };
     await ekle('arkon', 'depo', 'arkon.yonetici');
-    await ekle('plan', 'kalite', 'uretim-emirleri.plana-al');
+    await ekle('plan', 'sevkiyat', 'uretim-emirleri.plana-al');
     await ekle('operator', 'operator', null);
   });
   after(async () => { await ortam?.kaldir(); });
@@ -91,5 +93,23 @@ describe('haftalık rapor bildirimi (4318 D3, gerçek PostgreSQL)', () => {
     await bildir('2030-02-11', 7);
     const [s] = await satirlar('2030-W06');
     assert.equal(s?.metin, '2 emir tamamlandı, %50 termininde, 0 adım bitti.');
+  });
+
+  // 4712: hedef oranı metne yalnız Günlük hedef'i okuyabilene girer. Hedef arkon'un kaydındandır; burada çözücü yerine sabit verilir.
+  test('hedef oranı: Arkon yöneticisinin metninde var, yalnız planlama yetkisi olanınkinde yok; bildirim yine bir kez', async () => {
+    await vt().sahip.sorgu('INSERT INTO bildirim_tur_ayari (tur) VALUES ($1) ON CONFLICT DO NOTHING', [TUR]);
+    for (const k of ['arkon', 'plan']) await vt().sahip.sorgu('INSERT INTO bildirim_tur_kisisi (tur, kisi_id) VALUES ($1, $2)', [TUR, kisi.get(k)]);
+    haftalikHedefCozucusuKaydet((_db, aralik) => Promise.resolve({
+      ilkKayit: null, hedef: 200, yapilan: aralik.baslangic === '2030-02-11' ? 195 : 0, hedefsiz: 0, devreden: 0, gunler: [], kaynaklar: [], eksikler: [],
+    }));
+    try {
+      await bildir('2030-02-18', 7);
+      assert.equal(await bildir('2030-02-18', 8), null);
+    } finally {
+      haftalikHedefCozucusuKaydet(haftalikHedef);
+    }
+    const metin = new Map((await satirlar('2030-W07')).map((x) => [x.kisi_id, x.metin]));
+    assert.equal(metin.get(kisi.get('arkon') ?? 0), 'Tamamlanan emir yok, 0 adım bitti, üretim hedefine ulaşma %98.');
+    assert.equal(metin.get(kisi.get('plan') ?? 0), 'Tamamlanan emir yok, 0 adım bitti.');
   });
 });

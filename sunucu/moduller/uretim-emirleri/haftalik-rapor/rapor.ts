@@ -7,15 +7,26 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { denemeIsaretliKimlikler } from '../../ayarlar/disari.ts';
 import { gecikmeOzeti } from '../../bildirim/disari.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
-import { gecenHafta, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, sapmaGunu, sonrakiHafta } from './kurallar.ts';
+import { haftaninUretimHedefi, hedefOkuyabilir } from './hedef.ts';
+import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, oncekiHafta, ozetle, planRiski, sapmaGunu, sonrakiHafta, suruyorMu, type HaftaAraligi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 4318: haftalık üretim raporu. Plan bitişi plan bağıyla gelir (şimdilik null).
 // Gecikenler 4319 gecikme tablosundan, hafta sonu anında açık olanlar; sayılar ve satırlar yalnız okuyanın kaynağını okuyabildiklerinden
 // (gecikmeOzeti süzer, Risk 4318 n1). Okuyan verilmezse (bildirim metni) gecikme bölümü null kalır.
-// Gecikme günü bugünkü değerdir (takipten); yalnız geçen haftanın raporunda verilir, daha eski haftada null.
+// Gecikme günü bugünkü değerdir (takipten); yalnız bu haftanın ve geçen haftanın raporunda verilir, daha eski haftada null.
+// 4712: üretim hedefi Günlük hedef'i okuyabilene gelir; önceki haftanın özeti aynı hesapla, süren haftada verilmez (yarım hafta tam haftayla
+// kıyaslanmaz).
 const GECIKEN_EN_COK = 10;
 const ACIK_TAKIPLER = '/bildirim-merkezi/acik-takipler';
+async function oncekiOzet(db: Db, aralik: HaftaAraligi, simdi: Date, okuyan: Kullanici, gizli: readonly number[]): Promise<HaftalikRaporCevabi['oncekiOzet']> {
+  const { bas, son } = haftaPenceresi(aralik);
+  const { tamamlanan, zamaninda, saglam, hurda } = ozetle(await s.tamamlananlar(db, bas, son, gizli), await s.ustKayitHurdasi(db, bas, son, gizli));
+  const gecikme = await gecikmeOzeti(db, okuyan, { an: son, enCok: 1 });
+  const hedef = hedefOkuyabilir(okuyan.islemler) ? await haftaninUretimHedefi(db, aralik, simdi) : null;
+  return { hafta: aralik.hafta, tamamlanan, zamaninda, saglam, hurda, geciken: gecikme.toplam, hedef: hedef?.hedef ?? null, yapilan: hedef === null || hedef.hedef === null ? null : hedef.yapilan };
+}
+
 export async function haftalikRapor(
   db: Db, sorgu: HaftalikRaporSorgusu, simdi: Date = new Date(), okuyan: Kullanici | null = null,
 ): Promise<HaftalikRaporCevabi> {
@@ -30,11 +41,15 @@ export async function haftalikRapor(
   const gelecek = await s.gelecek(db, sonraki.baslangic, sonraki.bitis, gizli);
   const adlar = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const gecikme = okuyan === null ? null : await gecikmeOzeti(db, okuyan, { an: son, enCok: GECIKEN_EN_COK });
-  const gunVar = aralik.hafta === gecenHafta(simdi).hafta;
+  const gunVar = aralik.hafta === gecenHafta(simdi).hafta || aralik.hafta === gununHaftasi(tesisGunu(simdi)).hafta;
+  const suruyor = suruyorMu(aralik, simdi);
   return {
     ...aralik,
+    suruyor,
     ...komsuHaftalar(aralik, simdi),
     ozet: { ...ozetle(biten, ustKayitHurdasi), bitenAdim: adimlar.reduce((t, a) => t + a.adim, 0), geciken: gecikme?.toplam ?? null, nedensiz: gecikme?.nedensiz ?? null },
+    hedef: okuyan !== null && hedefOkuyabilir(okuyan.islemler) ? await haftaninUretimHedefi(db, aralik, simdi) : null,
+    oncekiOzet: okuyan === null || suruyor ? null : await oncekiOzet(db, oncekiHafta(aralik), simdi, okuyan, gizli),
     tamamlananlar: biten.map((e) => ({
       emirId: e.id, emirNo: e.emirNo, parca: e.parca, adet: e.adet, saglam: e.saglam, hurda: e.hurda, termin: e.termin, bitis: tesisGunu(Date.parse(e.bitis)),
       sapma: sapmaGunu(e.bitis, e.termin),
