@@ -22,6 +22,8 @@ export interface Is extends Order {
   toolEvt?: number;
   acks?: Record<string, UyariOnayi>;
   kart?: number | null;
+  // 4695: CORE'un bitişi en son geri aldığı an (sonuç belgesinden); yeni bir geri alma ekranda biten işi yeniden açar.
+  geriAlma?: number | null;
   // 3337-2 a: kart yokken yetkilinin yazdığı kartsız başlatma gerekçesi; başlatma kaydıyla sunucuya gider.
   // 4706: kartı kişi okutmadı ya da seçmedi, terminal istasyondaki tek malzemeden buldu.
   kartSistemden?: boolean;
@@ -37,7 +39,7 @@ export interface KontrolTakvimi { due: PlanItem[]; next: SiradakiKontrol | null;
 
 export type GorevEylemi =
   | 'start' | 'resume' | 'restart' | 'pause' | 'setup' | 'stop' | 'finish' | 'tool' | 'warns' | 'drawing' | 'st' | 'measure' | 'call'
-  | 'prepnext' | 'ack' | 'sample' | 'next';
+  | 'prepnext' | 'ack' | 'sample' | 'next' | 'yeniden-ac';
 
 // "Şimdi" kartı: işin o an beklediği adım ve düğmesi.
 export interface Gorev {

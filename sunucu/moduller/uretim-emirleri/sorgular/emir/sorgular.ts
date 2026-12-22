@@ -303,12 +303,13 @@ export function kayitEkle(
   );
 }
 
-// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra (geri alınmamış) bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
 export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
   const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
     `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k
       WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
-        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id))
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id)
+                          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = b.id))
       ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
     [isEmriId],
   );

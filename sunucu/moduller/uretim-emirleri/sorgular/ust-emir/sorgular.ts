@@ -580,6 +580,21 @@ export function sonrakiIsEmrineGec(db: Db, id: number, istasyonId: number | null
   );
 }
 
+// 4695: adımlar arasındaki (planlı) emir, biten adımı yeniden açılınca o adımın istasyonunda ve başlama anıyla başlamış olur.
+export function yenidenBaslat(db: Db, id: number, istasyonId: number, baslama: string): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emri SET durum = 'basladi', baslama = $3::timestamptz, istasyon_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'planli'`,
+    [id, istasyonId, baslama],
+  );
+}
+
+// Emrin eksiğini üreten açık telafi emrinin numarası.
+export async function acikTelafi(db: Db, emirId: number): Promise<string | null> {
+  return (await db.tek<{ emirNo: string }>(
+    `SELECT emir_no AS "emirNo" FROM uretim_emri WHERE telafi_kaynak_emir_id = $1 AND durum NOT IN ('bitti', 'iptal') AND NOT arsiv ORDER BY id LIMIT 1`, [emirId],
+  ))?.emirNo ?? null;
+}
+
 // Son iş emri fasonsa emir terminalde başlamadan biter: başlama ilk iş emrinin başlamasıdır.
 export function fasonlaBitir(db: Db, id: number, saglamAdet: number, an: string): Promise<unknown> {
   return db.sorgu(

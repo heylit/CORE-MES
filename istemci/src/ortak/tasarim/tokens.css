@@ -75,7 +75,7 @@
   --grafik: #3d9bff; --grafik-2: #ff7ab0; --grafik-3: #ffd000;
   --on-sig: #000000;
   --shadow: none; --aura-strength: 0%;
-  --bulanik-cam: none; --bulanik-kart: none; --bulanik-perde: none; --bulanik-ozet: none;
+  --bulanik-cam: none; --bulanik-kart: none; --bulanik-perde: none;
   --kusak: #15325e; --on-kusak: #ffffff; --on-kusak-soluk: #ffffff; --kusak-cizgi: #ffffff; --kusak-cizgi-2: #ffffff;
   --kusak-yuzey: #15325e; --kusak-yuzey-2: #15325e; --kusak-golge: none; --isik-1: transparent; --isik-2: transparent;
   --secili-zemin: #c0cdf0; --secili-yazi: #000000;
@@ -91,7 +91,7 @@
   --grafik: #0b57d0; --grafik-2: #b3005a; --grafik-3: #8f5a00;
   --on-sig: #ffffff;
   --shadow: none; --aura-strength: 0%;
-  --bulanik-cam: none; --bulanik-kart: none; --bulanik-perde: none; --bulanik-ozet: none;
+  --bulanik-cam: none; --bulanik-kart: none; --bulanik-perde: none;
   --kusak: #15325e; --on-kusak: #ffffff; --on-kusak-soluk: #ffffff; --kusak-cizgi: #ffffff; --kusak-cizgi-2: #ffffff;
   --kusak-yuzey: #15325e; --kusak-yuzey-2: #15325e; --kusak-golge: none; --isik-1: transparent; --isik-2: transparent;
   --secili-zemin: #0f2a52; --secili-yazi: #ffffff;
@@ -199,7 +199,7 @@
   --tus-pencere-genis: 380px; --kuyruk-genis: 300px;
   --sutun-dar: .9fr; --sutun-genis: 1.6fr;
   --bulanik-cam: blur(22px) saturate(1.25); --bulanik-kart: blur(16px);
-  --bulanik-perde: blur(18px) saturate(.9); --bulanik-ozet: blur(24px);
+  --bulanik-perde: blur(18px) saturate(.9);
   --isik: 14px; --isik-genis: 60px;
   --kadran-cekirdek-pay: 23%;
   --nokta: 6px; --pay-ince: 2px; --kayma: 3px;

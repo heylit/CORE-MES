@@ -409,6 +409,9 @@ export type EmirIlerlemesi = z.output<typeof emirIlerlemesiSemasi>;
 export type IlerlemeEsasi = (typeof ILERLEME_ESASLARI)[number];
 // Emir komutları emrin son halini döner.
 export const emirCevabi = z.object({ emir: emirSemasi });
+// 4695: bitişi geri alma; uyarı, sonraki adım bitmişse söylenir.
+export const bitisiGeriAlCevabi = z.object({ emir: emirSemasi, uyari: z.string().nullable() });
+export type BitisiGeriAlCevabi = z.output<typeof bitisiGeriAlCevabi>;
 export const adimCevabi = z.object({ emir: emirSemasi, adimlar: z.array(adimSemasi) });
 // Ana sayfa sayıları. Sayım sıfır olabilir, gerçektir. null: planlanacak ve açık için kişinin iş emirli listeyi okuma yetkisi
 // yok; bugün için kişinin bugün sağlam sayımı yok (sıfır uydurulmaz). Gün tesis günüdür.

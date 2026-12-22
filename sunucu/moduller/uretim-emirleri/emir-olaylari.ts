@@ -132,6 +132,14 @@ export interface AdimBittiOlayi {
   kisiId: number;
 }
 
+// 4695: eksik bitirilmiş adım yeniden açıldı ve duraklamış durumda bekliyor. Terminalin sonuç belgesi açılır, plan canlı planı eskimiş sayar.
+// Stok ve rota ölçümü bu olayı dinlemez: sayımlar yerinde durur, ikinci bitiş yalnız yeni sayımı ekler.
+export interface AdimYenidenAcildiOlayi {
+  isEmriId: number;
+  uretimEmriId: number;
+  kisiId: number;
+}
+
 // 3809: fason adımı "Fasonu tamamla" ile kapandı (emrin ilerlemesinden sonra). Kalite Merkezi, dönüşlerin kararı önce verildiyse
 // arkadaki otomatik GKK adımını burada kapatır; karar sonra verilirse adımı karar kapatır.
 export interface FasonTamamlandiOlayi {
@@ -161,6 +169,7 @@ export type HazirlikTamamlandiDinleyicisi = Dinleyici<HazirlikTamamlandiOlayi>;
 export type IsEmriKopyalandiDinleyicisi = Dinleyici<IsEmriKopyalandiOlayi>;
 export type IsEmirleriDegistiDinleyicisi = Dinleyici<IsEmirleriDegistiOlayi>;
 export type AdimBittiDinleyicisi = Dinleyici<AdimBittiOlayi>;
+export type AdimYenidenAcildiDinleyicisi = Dinleyici<AdimYenidenAcildiOlayi>;
 export type EmirAdediDegistiDinleyicisi = Dinleyici<EmirAdediDegistiOlayi>;
 
 function kayit<T>() {
@@ -192,6 +201,7 @@ const hazirlik = kayit<HazirlikTamamlandiOlayi>();
 const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
 const degisti = kayit<IsEmirleriDegistiOlayi>();
 const adimBitti = kayit<AdimBittiOlayi>();
+const yenidenAcildi = kayit<AdimYenidenAcildiOlayi>();
 const fasonTamam = kayit<FasonTamamlandiOlayi>();
 const adetDegisti = kayit<EmirAdediDegistiOlayi>();
 
@@ -221,6 +231,8 @@ export const isEmirleriDegistiDinle = degisti.dinle;
 export const isEmirleriDegistiBildir = degisti.bildir;
 export const adimBittiDinle = adimBitti.dinle;
 export const adimBittiBildir = adimBitti.bildir;
+export const adimYenidenAcildiDinle = yenidenAcildi.dinle;
+export const adimYenidenAcildiBildir = yenidenAcildi.bildir;
 export const fasonTamamlandiDinle = fasonTamam.dinle;
 export const fasonTamamlandiBildir = fasonTamam.bildir;
 export const emirAdediDegistiDinle = adetDegisti.dinle;

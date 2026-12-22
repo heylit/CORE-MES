@@ -231,6 +231,31 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['9.000', '1.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' });
   });
 
+  // 4695 D2: eksik bitirilen adım geri alınıp tamamlanınca ilk 8 parçanın stok hareketi yinelenmez.
+  test('4695 bitişi geri alma: 8 ile bitir, geri al, 10 ile bitir: statüsüz ve statülü yolda 10 HM ve 10 mamul; geri alma stok yazmaz', async () => {
+    const hareketSayisi = async (e: number) => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1', [e]))!.n;
+    for (const statulu of [[], [10]]) {
+      const x = await hazirla({ adim: 2, statulu });
+      const ie1 = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = 1', [x.e]))!.id;
+      await baslat(x.e);
+      await bitir(x.e, 8);
+      const once = [await hareketSayisi(x.e), await sonuc(x, [x.e])];
+      const c = await istek<Hata>('operator', 'POST', `/adimli-emirler/${x.e}/is-emirleri/${ie1}/bitisi-geri-al`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual([await hareketSayisi(x.e), await sonuc(x, [x.e])], once, 'geri alma hareket yazmaz, silmez');
+      await bitir(x.e, 10);
+      if (statulu.length > 0) {
+        const cevirme = await o().vt.tek<{ m: string }>(
+          "SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'transfer' AND uretim_emri_id = $2 AND hedef_statu_id = $3",
+          [x.hm, x.e, x.statu.get(10)]);
+        assert.equal(cevirme!.m, '10.000', 'yalnız kalan 2 parça çevrilir');
+      }
+      await baslat(x.e);
+      await bitir(x.e, 10);
+      assert.deepEqual(await sonuc(x, [x.e]), { sarf: ['10.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' }, statulu.join());
+    }
+  });
+
   test('geriye uyum: ortadaki adımda hatalı kol (E) ve kök yolu (C) bugünkü gibi 10 HM, 10 mamul', async () => {
     const e = await hazirla({ adim: 3 });
     const he = await kolYolu(e, 20, 3);

@@ -497,6 +497,31 @@ export function isEmriBitir(db: Db, id: number, saglamAdet: number, an: string):
   );
 }
 
+// 4695: biten adım yeniden açılır; başlama anı ve sayımlar kalır, bitiş ve kapanış adedi boşalır.
+export function isEmriniYenidenAc(db: Db, id: number): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', bitis = NULL, saglam_adet = NULL, surum = surum + 1 WHERE id = $1 AND durum = 'tamam'`, [id],
+  );
+}
+
+// Adımın geri alınmamış son bitirme kaydı; terminalde bitirilmemiş adımda (fason, kalite kararı) yoktur.
+export function sonBitirmeKaydi(db: Db, isEmriId: number): Promise<{ id: number; zaman: string; istasyonId: number } | null> {
+  return db.tek<{ id: number; zaman: string; istasyonId: number }>(
+    `SELECT k.id, ${ISO('k.zaman')} AS zaman, k.istasyon_id AS "istasyonId" FROM uretim_kaydi k
+      WHERE k.is_emri_id = $1 AND k.olay = 'bitir' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma g WHERE g.bitir_kaydi_id = k.id)
+      ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
+    [isEmriId],
+  );
+}
+
+export function bitisGeriAlmaEkle(db: Db, y: { isEmriId: number; bitirKaydiId: number; kisiId: number; an: string; eskiBitis: string; eskiSaglamAdet: number }): Promise<unknown> {
+  return db.sorgu(
+    `INSERT INTO uretim_emirleri_bitis_geri_alma (is_emri_id, bitir_kaydi_id, kisi_id, zaman, eski_bitis, eski_saglam_adet)
+     VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6)`,
+    [y.isEmriId, y.bitirKaydiId, y.kisiId, y.an, y.eskiBitis, y.eskiSaglamAdet],
+  );
+}
+
 // Arşive alınan emrin süren adımları kapanır; bekleyen ve biten adım değişmez. Koşul yalnız süreni seçer: ikinci kez yazmaz.
 export function emrinSurenIsEmirleriniIptalEt(db: Db, emirId: number, an: string): Promise<{ id: number }[]> {
   return db.sorgu(

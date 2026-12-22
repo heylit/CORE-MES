@@ -196,6 +196,22 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal(c.asamalar.emir.toplam, 1, '4248 G1: emrin açılışı');
   });
 
+  test('4695: geri alınan bitişin çalışma satırı Geri alındı olur, yeniden bitirilince yeni satır yazılıdır', async () => {
+    const [m1, m2] = [await makineKur(), await makineKur()];
+    const { uretimEmriId: id, isEmriIdleri: [ie1] } = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId, isEmirleri: [adim(1, { tur: 'makine', id: m1 }), adim(2, { tur: 'makine', id: m2 })],
+    }));
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 1 })).durum, 200);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    assert.equal((await terminal(id, 'bitir', {})).durum, 200);
+    assert.equal((await istek('operator', 'POST', `/adimli-emirler/${String(id)}/is-emirleri/${String(ie1!)}/bitisi-geri-al`)).durum, 200);
+    assert.equal((await terminal(id, 'bitir', {})).durum, 200);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const calisma = (await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`)).satirlar.filter((s) => s.islem === 'Çalışma');
+    assert.deepEqual(calisma.map((s) => [s.sonuc, s.neden]), [['yazildi', null], ['geri_alindi', 'Bitiş geri alındı']]);
+  });
+
   test('UA-G2: emre bağlı malzeme isteği Malzeme satırıdır; iptal edilen istek geri alındı olur, depodan istasyona yer taşır', async () => {
     const { id, makineId } = await tekAdimliEmir();
     const ist = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makineId]))!.id;

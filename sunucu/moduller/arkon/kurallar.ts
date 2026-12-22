@@ -1606,6 +1606,13 @@ export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
   return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
 }
 
+// 4695: eksik bitirilmiş adım CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; sayımlar ve işaretler aynen kalır.
+// `geriAlma` (an) işi bitmiş gösteren açık terminallere bitişin geri alındığını söyler. Bitmemiş ya da emir iptaliyle kapanmış belge değişmez.
+export const GERI_ALMA_NEDENI = 'Bitiş geri alındı';
+export function yenidenAcilanSonuc(govde: unknown, an: number): Record<string, unknown> | null {
+  return kayitMi(govde) && govde['state'] === 'done' && govde['iptal'] !== true ? { ...govde, state: 'paused', geriAlma: an } : null;
+}
+
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
 // ve sorgusuz uygular; Arkon arayüzü bu türleri göndermez.
 export const sunucuIletisiMi = (ileti: Readonly<Record<string, unknown>>): boolean => {

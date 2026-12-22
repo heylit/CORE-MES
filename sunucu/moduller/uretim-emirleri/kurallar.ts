@@ -135,6 +135,23 @@ export const ISTASYONDA_TEK = 'uretim_emirleri_makine_kullanimi_istasyonda_tek';
 // Kurallar ihlal iletisini döner (null: kural geçti); hata türünü servis seçer.
 export const baslatmaIhlali = (durum: EmirDurumu): string | null => (durum === 'planli' ? null : BASLATMA_DURUMU);
 export const bitirmeIhlali = (durum: EmirDurumu): string | null => (durum === 'basladi' ? null : BITIRME_DURUMU);
+
+// 4695: bitişi geri alma ("Devam et"). Yalnız terminalde, eksik adetle bitirilmiş adım yeniden açılır; iş duraklamış döner.
+export const GERI_AL_BITMEDI = 'Bu adım bitmiş değil; geri alınacak bir bitiş yok.';
+export const GERI_AL_EMIR_BITTI = 'Üretim emri tamamlandı; adım yeniden açılmaz.';
+export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
+export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
+export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
+export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
+export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
+export function bitisiGeriAlIhlali(
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number },
+): string | null {
+  if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
+  if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
+  if (emir.durum === 'bitti') return GERI_AL_EMIR_BITTI;
+  return sayi.sayilan >= sayi.hedef ? geriAlTamam(sayi.hedef) : null;
+}
 export const ROTASIZ_EMIR_KAPALI = 'Rotasız üretim emri ayarlardan kapalı: emri Reçete ve Rota\'dan açın.';
 
 

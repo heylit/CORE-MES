@@ -24,10 +24,10 @@ import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './s
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
 import { adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
-import { emrinIlerlemesi } from './servis.ts';
+import { bitisiGeriAl, emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
-  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, eldekiAdet, geriAlTamam, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
   KALITE_KARARI_BEKLENIYOR,
 } from './kurallar.ts';
 
@@ -270,6 +270,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await tx((db) => emirBitir(db, op(), id));
       assert.equal(await eksik(id, 30), sonraki, 'sonraki adıma sağlam ve kabul edilen girer');
       assert.deepEqual(await hedefleri(id), [[30, sonraki]], 'ikinci adım bitti');
+      const op20 = (await ayrinti(id)).isEmirleri.find((i) => i.opNo === 20)!.id;
+      await red(tx((db) => bitisiGeriAl(db, op().id, id, op20)), geriAlTamam(8));
 
       const ilk = await ac(10, [a.makine, b.makine, c.makine]);
       await tx((db) => emirBaslat(db, op(), ilk.id));

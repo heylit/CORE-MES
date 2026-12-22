@@ -130,6 +130,10 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason gidişi düzeltildi -> sevkiyat kalemi', uretimEmirleri.fasonGidisiDuzeltildiDinle, sevkiyat.fasonGidisiDuzeltildiYansit),
     bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
+    // 4695: eksik bitirilmiş adım yeniden açıldı.
+    bag('adım yeniden açıldı -> arkon sonuç belgesi açılır', uretimEmirleri.adimYenidenAcildiDinle, arkon.adimYenidenAcildiSonucunuAc),
+    bag('adım yeniden açıldı -> plan bayat işareti', uretimEmirleri.adimYenidenAcildiDinle, bayatIsEmirleriDegistiYansit),
+    bag('adım yeniden açıldı -> SmartES gönderim tetiği', uretimEmirleri.adimYenidenAcildiDinle, smartesGonderimTetigi),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
     // 4693 D3: emrin makinesi değişince açık terminal işi yeni makinesinde kendiliğinden gösterir.
     bag('iş emirleri değişti -> terminal paket iletisi', uretimEmirleri.isEmirleriDegistiDinle, arkon.isEmirleriPaketIletisiGonder),
