@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { sadelestir } from '../veri/arama-metni.ts';
 import type { CsvDegeri } from '../veri/csv.ts';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { csvHucresi, type Sutun, type TabloAraci } from './Tablo.tsx';
@@ -41,7 +42,6 @@ export interface IzgaraListesi<S> {
 
 const BOS: Readonly<Record<string, string>> = {};
 const BOS_SECIM: Readonly<Record<string, readonly string[]>> = {};
-const tlc = (s: string) => s.toLocaleLowerCase('tr-TR');
 const bosMu = (d: SiraDegeri): boolean => d === null || d === undefined || d === '';
 
 // Boş değer yöne bakılmaksızın sonda kalır; sayılar sayı, metinler Türkçe sırayla karşılaştırılır. Eşitlikte ilk sıra korunur.
@@ -67,10 +67,10 @@ export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<
   const metin = (s: Sutun<S>, satir: S): string => String((s.suzgecMetni ? s.suzgecMetni(satir) : csvHucresi(s, satir)) ?? '');
   // Arama her süzülebilir sütunun metninde geçen satırı bırakır; süzgeçler aramadan kalan satırlara uygulanır.
   const aranan = useMemo(() => {
-    const v = tlc(aramaDegeri.trim());
+    const v = sadelestir(aramaDegeri);
     if (!v) return satirlar;
     const alanlar = sutunlar.filter((s) => s.csv !== false && s.baslik !== '');
-    return satirlar.filter((satir) => alanlar.some((s) => tlc(metin(s, satir)).includes(v)));
+    return satirlar.filter((satir) => alanlar.some((s) => sadelestir(metin(s, satir)).includes(v)));
   }, [sutunlar, satirlar, aramaDegeri]);
   const sonuc = useMemo(() => {
     const suzulen = sutunSuzgeciUygula(sutunlar, aranan, suzgec, metin, secim);

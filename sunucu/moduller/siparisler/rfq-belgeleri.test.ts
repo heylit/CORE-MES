@@ -198,6 +198,16 @@ describe('siparisler satış RFQ belgeleri ve teklif sürümünün dayandığı 
     assert.equal(tDegisti.sonradanEklenen, 1);
     assert.deepEqual(tDegisti.surumler?.[0]?.belgeler.filter((b) => b.degisti).map((b) => [b.ad, b.dosyaSurumu, b.guncelSurum]), [['ORN-izi-cizim.pdf', 1, 2]]);
 
+    // 4687 D2 (T32): düzenlemeyle verilen sürüm de o anki belgelere bir kez bağlanır; önceki sürümün izi aynı kalır.
+    const v = await tamam<TeklifAyrintisi>(oku(satis.cerez, `/siparisler/teklifler/${t.id}`));
+    await tamam<TeklifAyrintisi>(gonder(satis.cerez, `/siparisler/teklifler/${t.id}/duzenle`, {
+      surum: v.surum, satirlar: v.satirlar.map((x) => ({ malzemeNo: x.malzemeNo, tanim: x.tanim, miktar: '12', birimFiyat: '5' })), kosullar: {},
+    }));
+    const tDuzenlendi = await tamam<TeklifBelgeleriCevabi>(oku(yonetici, `/siparisler/teklifler/${t.id}/belgeler`));
+    assert.deepEqual(tDuzenlendi.surumler?.map((x) => [x.surumNo, x.belgeler.map((b) => [b.ad, b.dosyaSurumu]).sort()]).sort(), [
+      [1, [['ORN-izi-NDA.pdf', 1], ['ORN-izi-cizim.pdf', 1]]], [2, [['ORN-izi-NDA.pdf', 1], ['ORN-izi-cizim.pdf', 2], ['ORN-izi-sartname.pdf', 1]]],
+    ]);
+
     // Anlaşmalar'ı görmeyen okuyucuya gizli belge teklif izinde de, sayıda da gitmez.
     const okur = await girisYap('planlama_proje');
     assert.ok(okur.islemler.includes('siparisler.oku'));

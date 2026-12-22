@@ -583,7 +583,8 @@ describe('Mal kabul', () => {
   });
 
   const KONUM_902 = (id: number, kod: string, tur: string, ad: string | null = null) => ({ id, kod, tur, ad, satirSayisi: 0, aktif: true, yer: null });
-  const kalemKur = (gkk: boolean, karantinalar: unknown[] = [KONUM_902(50, 'ORN-KRN-1', 'karantina')]) => sunucuKur(DEPOCU, {
+  const kalemKur = (gkk: boolean, karantinalar: unknown[] = [KONUM_902(50, 'ORN-KRN-1', 'karantina')], ek: Record<string, () => Response> = {}) => sunucuKur(DEPOCU, {
+    ...ek,
     'GET /stok/konumlar': () => json(200, { satirlar: karantinalar, toplam: karantinalar.length }),
     'GET /stok/konumlar?metin=r-7&sayfaBoyu=200': () => json(200, { satirlar: [KONUM_902(60, 'ORN-R-70', 'raf_gozu'), KONUM_902(61, 'R-7', 'raf_gozu', 'Üst raf'), KONUM_902(62, 'R-7-HURDA', 'hurda')], toplam: 3 }),
     'GET /stok/konumlar/61': () => json(200, { konum: KONUM_902(61, 'R-7', 'raf_gozu', 'Üst raf'), raf: null, bakiyeler: [], haritaYeri: null, zemin: null }),
@@ -630,31 +631,136 @@ describe('Mal kabul', () => {
     expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
   });
 
-  it("4682: GKK'ya giden kalemde raf sorulmaz, karantina yazar; önce seçilen raf düşer, öneri yalnız bilgidir", async () => {
-    const istekler = kalemKur(true);
+  // Raf iadede Konum olarak seçilir, tür "diğer" olunca kalem GKK'ya döner.
+  const iadedeRafSec = async (): Promise<void> => {
     ac('/stok/mal-kabul');
     fireEvent.change(await screen.findByLabelText('Tür'), { target: { value: 'iade' } });
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Uygula' }));
-    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('A-02-01'));
-    await digerSec();
-    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('Karantina'));
-    expect(await screen.findByText('ORN-KRN-1')).toBeTruthy();
-    expect((screen.getByLabelText('Konum') as HTMLInputElement).readOnly).toBe(true);
+    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toMatch(/^A-02-01/));
+  };
+  const KONUM_3 = (tur: string) => ({ 'GET /stok/konumlar/3': () => json(200, { konum: KONUM_902(3, 'A-02-01', tur), raf: null, bakiyeler: [], haritaYeri: null, zemin: null }) });
+
+  it("4682 b: GKK'ya giden kalemde aranan yer hedef raftır; önce karantina yazar, konum gönderilmez, hedef gövdeye yazılır", async () => {
+    const istekler = kalemKur(true, undefined, { ...KONUM_3('raf_gozu'), 'GET /stok/konumlar?metin=krn&sayfaBoyu=200': () => json(200, { satirlar: [KONUM_902(50, 'KRN', 'karantina'), KONUM_902(64, 'KRN-IST', 'istasyon'), KONUM_902(65, 'KRN-RAF', 'raf_gozu')], toplam: 3 }) });
+    await kalemAc();
+    const hedef = await screen.findByLabelText('Hedef raf') as HTMLInputElement;
+    expect(screen.queryByLabelText('Konum')).toBeNull();
+    expect(hedef.required).toBe(false);
+    expect(await screen.findByText('Önce karantina (ORN-KRN-1). İsteğe bağlı; onaydan sonra.')).toBeTruthy();
+    const not = () => document.querySelector('[data-gkk-gider]')?.textContent;
+    expect(not()).toContain('Onaylanınca rafa yerleştirilir ya da doğrudan üretime verilir; kendiliğinden taşınmaz.');
+    // Rafa yerleştirmenin reddedeceği yer (karantina, istasyon) önerilmez.
+    fireEvent.change(hedef, { target: { value: 'krn' } });
+    await waitFor(() => expect(screen.getAllByRole('option').filter((o) => o.closest('[role=listbox]')).map((o) => o.querySelector('strong')?.textContent)).toEqual(['KRN-RAF']));
+    fireEvent.blur(hedef);
+    fireEvent.click(screen.getByRole('button', { name: 'Uygula' }));
+    await waitFor(() => expect(hedef.value).toBe('A-02-01'));
     expect(screen.queryByRole('button', { name: 'Uygula' })).toBeNull();
-    expect(document.querySelector('[data-gkk-gider]')?.textContent).toContain('şu anki öneri A-02-01');
+    expect(not()).toContain('hedef rafa yerleştirilir');
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
-    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ malzemeId: 901, hedefKonumId: 3 }));
     expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
   });
 
-  it("4682: birden çok karantina konumunda GKK'lı kalem yalnız onlardan seçer", async () => {
-    kalemKur(true, [KONUM_902(50, 'ORN-KRN-1', 'karantina'), KONUM_902(51, 'ORN-KRN-2', 'karantina')]);
+  it('4682 b: hedef raf seçilmezse gövdede alan yoktur; kalem yine kabul edilir', async () => {
+    const istekler = kalemKur(true);
+    await kalemAc();
+    await screen.findByLabelText('Hedef raf');
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    expect(kabulSatiri(istekler)).not.toHaveProperty('hedefKonumId');
+    expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
+  });
+
+  it("4682 b: kalem GKK'ya dönünce seçilen raf hedefe, GKK'dan çıkınca hedef konuma geçer; ikisi birden gitmez", async () => {
+    const istekler = kalemKur(true, undefined, KONUM_3('raf_gozu'));
+    await iadedeRafSec();
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+    await waitFor(() => expect((screen.getByLabelText('Hedef raf') as HTMLInputElement).value).toBe('A-02-01'));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    await waitFor(() => expect((screen.getByLabelText('Konum') as HTMLInputElement).value).toBe('A-02-01'));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ konumId: 3 }));
+    expect(kabulSatiri(istekler)).not.toHaveProperty('hedefKonumId');
+  });
+
+  it("4682 b: GKK'ya dönen kalemde rafa yerleştirmenin reddedeceği yer (istasyon) hedefe geçmez, düşer", async () => {
+    const istekler = kalemKur(true, undefined, KONUM_3('istasyon'));
+    await iadedeRafSec();
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
+    const hedef = await screen.findByLabelText('Hedef raf') as HTMLInputElement;
+    await waitFor(() => expect(hedef.value).toBe(''));
+    expect(screen.getByText(/İsteğe bağlı; onaydan sonra\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    expect(kabulSatiri(istekler)).not.toHaveProperty('hedefKonumId');
+    expect(kabulSatiri(istekler)).not.toHaveProperty('konumId');
+  });
+
+  it("4682: birden çok karantina konumunda GKK'lı kalem karantinayı onlardan seçer, hedef raf ayrıca durur", async () => {
+    const istekler = kalemKur(true, [KONUM_902(50, 'ORN-KRN-1', 'karantina'), KONUM_902(51, 'ORN-KRN-2', 'karantina')], KONUM_3('raf_gozu'));
     await kalemAc();
     const k = await screen.findByLabelText('Karantina konumu') as HTMLSelectElement;
     expect(Array.from(k.options, (o) => o.textContent)).toEqual(['İlk karantina konumu', 'ORN-KRN-1', 'ORN-KRN-2']);
     expect(screen.queryByLabelText('Konum')).toBeNull();
+    expect(screen.getByText('Önce karantina. İsteğe bağlı; onaydan sonra.')).toBeTruthy();
+    fireEvent.change(k, { target: { value: '51' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Uygula' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toMatchObject({ konumId: 51, hedefKonumId: 3 }));
+  });
+
+  it.each([
+    ['hedef raf seçiliyse konum o olur', true, false, 3],
+    ['hedef raf yoksa kalem kabul alanına girer', false, false, undefined],
+    ['sonradan elle seçilen karantinaya dokunulmaz', false, true, 51],
+  ])("4682 b: GKK'dan çıkan kalemde GKK için seçilen karantina konumu düşer: %s", async (_ad, hedefli, elle, konumId) => {
+    const krn = [KONUM_902(50, 'ORN-KRN-1', 'karantina'), KONUM_902(51, 'ORN-KRN-2', 'karantina')];
+    const istekler = kalemKur(true, krn, { ...KONUM_3('raf_gozu'),
+      'GET /stok/konumlar/51': () => json(200, { konum: krn[1], raf: null, bakiyeler: [], haritaYeri: null, zemin: null }),
+      'GET /stok/konumlar?metin=krn-2&sayfaBoyu=200': () => json(200, { satirlar: [krn[1]], toplam: 1 }) });
+    await kalemAc();
+    fireEvent.change(await screen.findByLabelText('Karantina konumu'), { target: { value: '51' } });
+    if (hedefli) fireEvent.click(screen.getByRole('button', { name: 'Uygula' }));
+    fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
+    const konum = await screen.findByLabelText('Konum') as HTMLInputElement;
+    await waitFor(() => expect(konum.value).toBe(hedefli ? 'A-02-01' : ''));
+    if (elle) {
+      fireEvent.change(konum, { target: { value: 'krn-2' } });
+      await screen.findByRole('listbox', { name: 'Konum için bulunanlar' });
+      await waitFor(() => expect(screen.getAllByRole('option', { name: /ORN-KRN-2/ })).toHaveLength(1));
+      fireEvent.keyDown(konum, { key: 'Enter' });
+      await waitFor(() => expect(konum.value).toBe('ORN-KRN-2'));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
+    const satir = kabulSatiri(istekler)!;
+    expect([satir.konumId, satir.hedefKonumId]).toEqual([konumId, undefined]);
+  });
+
+  it('4682 b: mal kabul belgesinde hedef raf karantinanın yanında yazar ve düzeltmeye taşınır', async () => {
+    const belge = { id: 6, no: 'MK-000006', tur: 'diger', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
+    const satir = { sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '6.000', partiId: 12, partiEtiketi: 'LT-1', konumKod: 'KRN', hareketId: 31, siparisSatirId: null,
+      fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: true } as const;
+    const ayrinti = { belge, satirlar: [{ ...satir, partiBelgeleri: [], hedefKonum: { konumId: 3, kod: 'A-02-01' } }, { ...satir, partiBelgeleri: [], sira: 2, hedefKonum: null }] } satisfies MalKabulAyrintiCevabi;
+    const istekler = sunucuKur(MUDUR, {
+      'GET /stok/mal-kabuller/6': () => json(200, ayrinti),
+      'GET /stok/konumlar': () => json(200, { satirlar: [KONUM_902(50, 'KRN', 'karantina')], toplam: 1 }),
+      ...KONUM_3('raf_gozu'),
+      'GET /stok/malzemeler/901/ozet': () => json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk: true } } satisfies MalzemeOzetiCevabi),
+      'GET /stok/malzemeler/901': () => json(200, { ...AYRINTI, ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null } }),
+      'GET /stok/malzemeler/901/goz-onerisi': () => json(200, { oneri: null }),
+      'POST /stok/mal-kabuller/6/duzelt': () => json(200, { belge: { ...belge, id: 7, no: 'MK-000007', duzeltilenId: 6 }, hareketIdler: [1] }),
+    });
+    ac('/stok/mal-kabul/6');
+    expect(await screen.findByText('KRN, hedef A-02-01')).toBeTruthy();
+    expect(screen.getByText('KRN')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Düzelt' }));
+    await waitFor(() => expect(screen.getAllByLabelText('Hedef raf').map((x) => (x as HTMLInputElement).value)).toEqual(['A-02-01', '']));
+    fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
+    await waitFor(() => expect((istekler.find((i) => i.yontem === 'POST' && i.yol.endsWith('/duzelt'))?.govde as { satirlar: Record<string, unknown>[] } | undefined)?.satirlar.map((x) => x.hedefKonumId)).toEqual([3, undefined]));
   });
 
   // 4477: not yalnız stok satırında; hizmet (fason gönderim) ve fason dönüşü satırı GKK'ya gitmez.
@@ -669,7 +775,7 @@ describe('Mal kabul', () => {
   it('4477: diğer belgesinin düzeltmesinde GKK kartlı satır "GKK\'ya gider" notunu gösterir', async () => {
     const belge = { id: 6, no: 'MK-000006', tur: 'diger', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
     const ayrinti = { belge, satirlar: [
-      { sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '6.000', partiId: 12, partiEtiketi: 'LT-1', partiBelgeleri: [], konumKod: 'KRN', hareketId: 31, siparisSatirId: null,
+      { sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '6.000', partiId: 12, partiEtiketi: 'LT-1', partiBelgeleri: [], konumKod: 'KRN', hedefKonum: null, hareketId: 31, siparisSatirId: null,
         fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: true },
     ] } satisfies MalKabulAyrintiCevabi;
     sunucuKur(MUDUR, {
@@ -1126,9 +1232,9 @@ describe('Mal kabul', () => {
   it('fason dönüşü belgesi giden malzemeyi ve fason kutusunu gösterir; düzeltme satırı hizmet bağı, giden kart ve kutuyla yeniden kurar', async () => {
     const belge = { id: 4, no: 'MK-000004', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-09T09:00:00+03:00', kisiAd: 'Deneme Depocu', satirSayisi: 2, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
     const ayrinti = { belge, satirlar: [
-      { sira: 1, malzemeId: 904, malzemeAd: 'Deneme mil kaplamalı', sayilanMiktar: '18.000', partiId: 12, partiEtiketi: 'KP-1', partiBelgeleri: [{ id: 70, ad: 'Sertifika S-1 (HM-001)', tur: 'sertifika', harf: 'A', revKodu: '02' }], konumKod: 'KABUL', hareketId: 31, siparisSatirId: 51,
+      { sira: 1, malzemeId: 904, malzemeAd: 'Deneme mil kaplamalı', sayilanMiktar: '18.000', partiId: 12, partiEtiketi: 'KP-1', partiBelgeleri: [{ id: 70, ad: 'Sertifika S-1 (HM-001)', tur: 'sertifika', harf: 'A', revKodu: '02' }], konumKod: 'KABUL', hedefKonum: null, hareketId: 31, siparisSatirId: 51,
         fason: { malzemeId: 905, malzemeAd: 'Deneme mil ham', miktar: '20.000', konumId: 77, konumKod: 'FSN-01', hareketId: 32, hizmetMalzemeId: 903 }, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false },
-      { sira: 2, malzemeId: 906, malzemeAd: 'Deneme kalibrasyon', sayilanMiktar: '1.000', partiId: null, partiEtiketi: null, partiBelgeleri: [], konumKod: null, hareketId: null, siparisSatirId: 52,
+      { sira: 2, malzemeId: 906, malzemeAd: 'Deneme kalibrasyon', sayilanMiktar: '1.000', partiId: null, partiEtiketi: null, partiBelgeleri: [], konumKod: null, hedefKonum: null, hareketId: null, siparisSatirId: 52,
         fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false },
     ] } satisfies MalKabulAyrintiCevabi;
     const istekler = sunucuKur(MUDUR, {
@@ -1707,7 +1813,7 @@ describe('Lot etiketi ve LOT okutma (#1060)', () => {
   it("1288: Etiket Merkezi'ni açamayan mal kabulde lot etiketi düğmesi görmez; stokta ayrı basım penceresi yok", async () => {
     const belge = { id: 12, no: 'MK-000012', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-13T09:00:00+03:00', kisiAd: 'D', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
     sunucuKur(DEPOCU, {
-      'GET /stok/mal-kabuller/12': () => json(200, { belge, satirlar: [{ sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '12.000', partiId: 4, partiEtiketi: 'LT-000123 · döküm D-7', partiBelgeleri: [], konumKod: 'KABUL', hareketId: 31, siparisSatirId: null, fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false }] } satisfies MalKabulAyrintiCevabi),
+      'GET /stok/mal-kabuller/12': () => json(200, { belge, satirlar: [{ sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '12.000', partiId: 4, partiEtiketi: 'LT-000123 · döküm D-7', partiBelgeleri: [], konumKod: 'KABUL', hedefKonum: null, hareketId: 31, siparisSatirId: null, fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false }] } satisfies MalKabulAyrintiCevabi),
     });
     ac('/stok/mal-kabul/12');
     expect(await screen.findByRole('table', { name: 'Mal kabul satırları' })).toBeTruthy();
@@ -1716,7 +1822,7 @@ describe('Lot etiketi ve LOT okutma (#1060)', () => {
   it("270 a: Etiket Merkezi sayfası olan, mal kabulün bütün lot etiketlerini Etiket Merkezi'nde açar", async () => {
     const belge = { id: 12, no: 'MK-000012', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-10-13T09:00:00+03:00', kisiAd: 'D', satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null } as const;
     sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi'] }, {
-      'GET /stok/mal-kabuller/12': () => json(200, { belge, satirlar: [{ sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '12.000', partiId: 4, partiEtiketi: 'LT-000123 · döküm D-7', partiBelgeleri: [], konumKod: 'KABUL', hareketId: 31, siparisSatirId: null, fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false }] } satisfies MalKabulAyrintiCevabi),
+      'GET /stok/mal-kabuller/12': () => json(200, { belge, satirlar: [{ sira: 1, malzemeId: 901, malzemeAd: 'Deneme sac', sayilanMiktar: '12.000', partiId: 4, partiEtiketi: 'LT-000123 · döküm D-7', partiBelgeleri: [], konumKod: 'KABUL', hedefKonum: null, hareketId: 31, siparisSatirId: null, fason: null, logoDurumu: 'irsaliye_bekleniyor', logoIrsaliyeSatirNo: null, logoIrsaliyeMiktari: null, gkk: false }] } satisfies MalKabulAyrintiCevabi),
     });
     ac('/stok/mal-kabul/12');
     const bas = await screen.findByRole('link', { name: /Lot etiketlerini bas/ });

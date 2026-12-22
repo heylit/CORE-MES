@@ -4,7 +4,7 @@ import type { HareketCevabi, IsSatiri, KaliteDurumu, KonumTuru, RafaYerlestirCev
 import { istasyonlar } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import {
-  RAFA_HEDEF_GECERSIZ, RAFA_HEDEF_TURLERI, RAFA_KABULDE_DEGIL, binde, bindenMetin, emirlereBol, malKabulGozOnerisi, rafaKaynakEngeli, rafaMiktarEngeli, rafaYerlestirIsi,
+  RAFA_HEDEF_GECERSIZ, RAFA_KABULDE_DEGIL, binde, bindenMetin, emirlereBol, malKabulGozOnerisi, rafaHedefOlurMu, rafaKaynakEngeli, rafaMiktarEngeli, rafaYerlestirIsi,
   teslimAdimiBul,
   type RafaGkkOzeti,
 } from '../kurallar.ts';
@@ -53,6 +53,12 @@ async function adiminiBekleyenler(db: Db, lotlar: readonly sorgular.KabuldekiLot
   }
   return bekleyen;
 }
+// 4682 b: mal kabulde seçilen hedef raf. Yalnız kabul alanındaki lotta okunur: depoya teslimle ya da depo istasyonuna gelen lotun eski hedefi geçersizdir.
+async function hedefRaflar(db: Db, partiIdler: readonly number[]): Promise<Map<number, NonNullable<RafaYerlestirCevabi['hedef']>>> {
+  return new Map((await sorgular.lotHedefleri(db, partiIdler)).map((h) => [h.partiId, {
+    konumId: h.konumId, kod: h.kod, uygun: h.aktif && rafaHedefOlurMu(h.tur), baskaMalzemeVar: h.baskaMalzemeVar, farkliHedefVar: h.farkliHedefVar,
+  }]));
+}
 
 // kabulSatirId: lotun mal kabul satırı (4615: depo işinin projesi sipariş satırından okunur); istemciye gitmez.
 export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: number | null; malzemeId: number })[]> {
@@ -64,12 +70,16 @@ export async function rafaIsleri(db: Db): Promise<(IsSatiri & { kabulSatirId: nu
   const satirIdleri = [...new Set(lotlar.flatMap((l) => (l.malKabulSatirId === null ? [] : [l.malKabulSatirId])))];
   const gkk = rafaGkkCozucu === null || satirIdleri.length === 0 ? new Map<number, RafaGkkOzeti>() : await rafaGkkCozucu(db, satirIdleri);
   const oneriler = await gozOnerileri(db, lotlar.map((l) => l.malzemeId));
+  const kabuldekiParti = (l: sorgular.KabuldekiLotHam): number | null => (l.teslimNo === null && l.depoIstasyonId === null ? l.partiId : null);
+  const hedefler = await hedefRaflar(db, lotlar.flatMap((l) => kabuldekiParti(l) ?? []));
   return lotlar.map((l) => {
     const o = ozet.get(l.malzemeId);
+    const hedef = hedefler.get(kabuldekiParti(l) ?? 0);
     return { ...rafaYerlestirIsi(
       { ...l, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, miktar: bindenMetin(binde(l.miktar)), depoIstasyonunda: l.depoIstasyonId !== null },
       l.malKabulSatirId === null ? null : gkk.get(l.malKabulSatirId) ?? null,
       oneriler.get(l.malzemeId)?.kod ?? null,
+      hedef?.uygun === true ? hedef.kod : null,
     // 4643 b: lotun kalite durumu yalnız lotu belli satırda (ortak satır biçimi kurallarda değişmez).
     ), kabulSatirId: l.malKabulSatirId, malzemeId: l.malzemeId, lotKalite: l.kaliteDurumu };
   });
@@ -88,7 +98,8 @@ export async function rafaYerlestirBilgisi(db: Db, bakiyeId: number): Promise<Ra
   const engel = await kaynakEngeli(db, b) ?? (kalan <= 0n ? RAFA_KABULDE_DEGIL : null);
   return {
     bakiyeId: b.id, malzemeId: b.malzemeId, malzemeAd: o?.ad ?? o?.kod ?? null, birim: o?.birim ?? null, lotNo: b.lotNo, konumId: b.konumId, konumKod: b.konumKod,
-    kaliteDurumu: b.kaliteDurumu, miktar: bindenMetin(kalan > 0n ? kalan : 0n), oneri: engel === null ? (await gozOnerileri(db, [b.malzemeId])).get(b.malzemeId) ?? null : null, engel,
+    kaliteDurumu: b.kaliteDurumu, miktar: bindenMetin(kalan > 0n ? kalan : 0n), oneri: engel === null ? (await gozOnerileri(db, [b.malzemeId])).get(b.malzemeId) ?? null : null,
+    hedef: engel === null && b.konumTur === 'kabul' && b.partiId !== null ? (await hedefRaflar(db, [b.partiId])).get(b.partiId) ?? null : null, engel,
   };
 }
 
@@ -101,7 +112,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
   if (yerEngeli) throw gecersiz(yerEngeli);
   const hedef = Number(g.hedefKonumId);
   const hedefKonum = await aktifKonum(db, hedef, 'hedefKonumId');
-  if (!(RAFA_HEDEF_TURLERI as readonly string[]).includes(hedefKonum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, 'hedefKonumId');
+  if (!rafaHedefOlurMu(hedefKonum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, 'hedefKonumId');
   const anahtar = { malzemeId: once.malzemeId, partiId: once.partiId, statuId: once.statuId, kaliteDurumu: once.kaliteDurumu };
   const miktar = binde(g.miktar);
   return korumali(async () => {

@@ -94,6 +94,39 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')?.govde).toMatchObject({ satirlar: [{ malzemeId: 901, konumId: 51 }] }));
   });
 
+  // 4682 b: taslak açılırken kartın GKK bilgisi ve konumun türü sonradan gelir; seçimler o arada yer değiştirmez, kaybolmaz.
+  it.each([
+    ['karantina ve hedef raf ayrı kalır', { konumId: '51', hedefKonumId: '61' }, { konumId: 51, hedefKonumId: 61 }],
+    ['önceden seçilen raf hedefe geçer', { konumId: '61' }, { hedefKonumId: 61 }],
+    ['seçili hedef, konumda kalan rafla ezilmez', { konumId: '62', hedefKonumId: '61' }, { hedefKonumId: 61 }],
+  ])("4682 b: GKK'lı taslak satırında %s", async (_ad, secim, beklenen) => {
+    const krn = (id: number, kod: string) => ({ id, kod, ad: null, tur: 'karantina', satirSayisi: 0 });
+    let ozetiVer = (): void => {};
+    let konumuVer = (): void => {};
+    const gecikenOzet = new Promise<void>((r) => { ozetiVer = r; });
+    const gecikenKonum = new Promise<void>((r) => { konumuVer = r; });
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/konumlar': () => json(200, { satirlar: [krn(50, 'ORN-KRN-1'), krn(51, 'ORN-KRN-2')], toplam: 2 }),
+      'GET /stok/konumlar/61': async () => { await gecikenKonum; return json(200, { konum: { id: 61, kod: 'ORN-R-61', ad: null, tur: 'raf_gozu', satirSayisi: 0, aktif: true, yer: null }, raf: null, bakiyeler: [], haritaYeri: null, zemin: null }); },
+      'GET /stok/konumlar/62': () => json(200, { konum: { id: 62, kod: 'ORN-R-62', ad: null, tur: 'raf_gozu', satirSayisi: 0, aktif: true, yer: null }, raf: null, bakiyeler: [], haritaYeri: null, zemin: null }),
+      'GET /stok/mal-kabuller': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies MalKabullerCevabi),
+      'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { ...TASLAK.taslak!, govde: { ...TASLAK.taslak!.govde, satirlar: [{ ...SATIR, kart: '901', ...secim }] } } }),
+      'GET /stok/malzemeler/901/ozet': async () => { await gecikenOzet; return json(200, { ozet: { id: 901, tur: 'hammadde', kod: 'HM-001', ad: 'Deneme sac', onayDurumu: 'aktif', kullanilabilir: true, birim: 'kg', gkk: true } }); },
+      'POST /stok/mal-kabul': () => json(200, BELGE),
+    });
+    ac('/stok/mal-kabul');
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));
+    await screen.findByLabelText('Konum');
+    ozetiVer();
+    await screen.findByLabelText('Karantina konumu');
+    konumuVer();
+    await waitFor(() => expect((screen.getByLabelText('Hedef raf') as HTMLInputElement).value).toBe('ORN-R-61'));
+    fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')).toBe(true));
+    const [satir] = (istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde as { satirlar: Record<string, unknown>[] }).satirlar;
+    expect({ konumId: satir!.konumId, hedefKonumId: satir!.hedefKonumId }).toEqual({ konumId: undefined, ...beklenen });
+  });
+
   it('kutuya dokunmadan yeni form yazılırsa taslak ezilmez ve teslimde silinmez', async () => {
     const istekler = kur(TASLAK);
     ac('/stok/mal-kabul');

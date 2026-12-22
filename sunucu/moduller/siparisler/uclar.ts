@@ -5,7 +5,7 @@ import {
   adetDenemesiCevabi, adetDenemesiSorgusu, atolyeTaslaklariCevabi, denemeTaslagiGovdesi, idParametresi, kapatGovdesi, planTaslaklariCevabi, terminDenemesiCevabi, terminDenemesiSorgusu, terminOnayGovdesi, iskontoOnayGovdesi, malzemeSecenekSorgusu, malzemeSecenekleriCevabi, birimSecenekleriCevabi, iptalGovdesi, siparisArsivGovdesi, kartBaglaGovdesi, teklifProjeGovdesi, teklifProjeSecenekleriCevabi, teklifProjeSecenekleriSorgusu, onayGeriAlGovdesi, onayGovdesi, siparisAyrintiSemasi, siparisDonusumCevabi, siparisDonusumGovdesi, teklifSiparisUygulaGovdesi,
   siparisEkleGovdesi, siparisGuncelleGovdesi, siparisListesiCevabi, siparisRevizyonGovdesi, siparisRevizyonlariCevabi, siparisListesiSorgusu, siparisOzetiCevabi, teklifAyrintiCevabi, terminDagilimiCevabi, teklifEkleGovdesi,
   teklifGuncelleGovdesi, teklifKabulGovdesi, teklifListesiCevabi, teklifListesiSorgusu, teklifNotGovdesi, teklifSatirParametresi,
-  teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
+  teklifDuzenleGovdesi, teklifSurumuGovdesi, teklifArsivGovdesi, teklifSilGovdesi, teklifSilmeCevabi, teklifFormuCevabi, teklifFormuKurumKaydetGovdesi, teklifFormuMetniGovdesi, siparisFormuMetniCevabi, teklifFormuSorgusu, teklifFormuVerisiCevabi, teklifFormuSablonKaydetGovdesi,
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
   siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
@@ -567,6 +567,19 @@ export const uclar = [
       if (!fiyatGorur(kullanici)) throw yetkiYok(FIYAT_YETKISI_YOK);
       if (govde.planTaslagi !== null && !islemVarMi(kullanici, TERMIN_ISLEMI)) throw yetkiYok(TERMIN_YETKISI_YOK);
       return teklifCevabi(kullanici)(teklif.surumVer(db, kullanici, parametre.id, govde));
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teklifler/:id/duzenle',
+    yetki: 'siparisler.yaz',
+    parametre: idParametresi,
+    tekrarKorumali: true,
+    govde: teklifDuzenleGovdesi,
+    cevap: teklifAyrintiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => {
+      if (!fiyatGorur(kullanici)) throw yetkiYok(FIYAT_YETKISI_YOK);
+      return teklifCevabi(kullanici)(teklif.teklifDuzenle(db, kullanici, parametre.id, govde));
     },
   }),
   uc({

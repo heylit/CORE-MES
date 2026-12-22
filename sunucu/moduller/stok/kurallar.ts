@@ -2687,15 +2687,16 @@ export interface KabuldekiLot {
 }
 export interface RafaGkkOzeti { gkkNo: string | null; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null }
 export const RAFA_ISI_OZETI = 'Rafa yerleştir';
-export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null): IsSatiri {
+// 4682 b: mal kabulde seçilen hedef raf önerinin önüne geçer; depocu pencerede değiştirebilir.
+export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null, hedefKod: string | null = null): IsSatiri {
   const sartli = l.kaliteDurumu === 'sartli';
   const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${gkk.hataliMiktar} hatalı` : '';
   const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : l.depoIstasyonunda === true ? 'Depo istasyonunda duruyor.' : gkk === null ? 'GKK kaydı yok.'
     : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${gkk.kabulMiktar} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
   return {
     anahtar: `rafa:${l.bakiyeId}`, tur: 'mal_kabul', no: l.lotNo ?? l.belgeNo ?? `Bakiye ${l.bakiyeId}`, ozet: RAFA_ISI_OZETI,
-    malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: oneriKod,
-    aciklama: `${kontrol}${sartli ? ' Şartlı lot rafta da şartlı kalır.' : ''}${oneriKod === null ? ' Göz önerisi yok; gözü seçin.' : ''}`,
+    malzeme: l.malzemeAd, miktar: l.miktar, birim: l.birim, nereden: l.konumKod, nereye: hedefKod ?? oneriKod,
+    aciklama: `${kontrol}${sartli ? ' Şartlı lot rafta da şartlı kalır.' : ''}${hedefKod !== null ? ' Hedef raf mal kabulde seçildi.' : oneriKod === null ? ' Göz önerisi yok; gözü seçin.' : ''}`,
     durum: sartli ? 'Şartlı' : 'Rafa yerleşecek', ton: sartli ? 'uyari' : 'bilgi', zaman: l.konumaGelis,
     eylemler: [{ anahtar: 'rafa-yerlestir', kayitId: l.bakiyeId }],
     // 4600: kabuldeki lotun etiketi (kabulde basılmamışsa ya da yıprandıysa buradan yeniden basılır).
@@ -2704,6 +2705,8 @@ export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oner
 }
 // Rafa yerleştirmenin hedefi depoda kalıcı yerdir; kabul, fason, istasyon, yolda, karantina, hurda ve sevkiyat hedef olmaz.
 export const RAFA_HEDEF_TURLERI = ['raf_gozu', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge'] as const satisfies readonly KonumTuru[];
+export const rafaHedefOlurMu = (tur: KonumTuru): boolean => (RAFA_HEDEF_TURLERI as readonly KonumTuru[]).includes(tur);
+export const HEDEF_RAF_YALNIZ_GKK = 'Hedef raf yalnız giriş kalite kontrolüne giden kalemde seçilir; bu kalemde yeri Konum alanından seçin.';
 export const RAFA_KABULDE_DEGIL = 'Bu lot artık kabul alanında, depo zemininde ya da depo istasyonunda değil; listeyi yenileyin.';
 export const RAFA_KALITE_BEKLIYOR = 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.';
 export const RAFA_RED = 'Reddedilen lot rafa yerleşmez; iade ya da karantina akışından çıkar.';

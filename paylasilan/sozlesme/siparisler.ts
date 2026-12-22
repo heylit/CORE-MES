@@ -375,10 +375,7 @@ export const planTaslagiGovdesi = z.object({
 export const PLAN_TASLAGI_GECERLILIK = 'Satış taslağı geçerlilik tarihine kadar yer tutar; geçerlilik tarihi zorunlu.';
 export const PLAN_TASLAGI_TERMINI = 'Plan taslağıyla verilen sürümün termini denemeden gelir; termin elle girilmez.';
 
-export const teklifSurumuGovdesi = z.object({
-  ...beklenenSurum,
-  // Talep satırlarının her biri için birim fiyat, satır sırasıyla (TKL-04). Satış birimli satırda fiyat satış birimindedir (4341).
-  fiyatlar: z.array(z.object({ satirId: z.number().int().positive(), birimFiyat: birimFiyatSemasi })).min(1).max(SATIR_EN_COK),
+const surumKosullari = {
   iskontoOrani: iskontoSemasi.prefault('0'),
   // 3461: sürümün KDV oranı; ekran zorunlu tutar. Eski istemciden boş gelirse sürüm oransız yazılır (null, uydurulmaz).
   kdvOrani: kdvOraniSemasi.nullish().transform((k) => k ?? null),
@@ -388,11 +385,26 @@ export const teklifSurumuGovdesi = z.object({
   aciklama: istege(1000),
   // 59-60 a: teklifteki termin günü. Plan taslağıyla verilen sürümde sunucu denemeden yazar; elle (plansız) sürümde buradan gelir.
   terminTarihi: tarihSemasi.nullish().transform((t) => t ?? null),
+};
+export const teklifSurumuGovdesi = z.object({
+  ...beklenenSurum,
+  // Talep satırlarının her biri için birim fiyat, satır sırasıyla (TKL-04). Satış birimli satırda fiyat satış birimindedir (4341).
+  fiyatlar: z.array(z.object({ satirId: z.number().int().positive(), birimFiyat: birimFiyatSemasi })).min(1).max(SATIR_EN_COK),
+  ...surumKosullari,
   // Boşsa sürüm elle verilmiştir ve teklifin plandaki satış taslağı kalkar.
   planTaslagi: planTaslagiGovdesi.nullish().transform((p) => p ?? null),
 })
   .refine((g) => g.planTaslagi === null || g.gecerlilik !== null, { message: PLAN_TASLAGI_GECERLILIK, path: ['gecerlilik'] })
   .refine((g) => g.planTaslagi === null || g.terminTarihi === null, { message: PLAN_TASLAGI_TERMINI, path: ['terminTarihi'] });
+// 4687 D2: verilmiş teklif düzenlenir, sonuç yeni sürümdür. Müşteri, konu, para birimi ve firma kodu eski sürümlerin formunda da basıldığı için
+// değişmez; gövdede gelirse reddedilir. Kalemlerin fiyatı satırın içindedir (TKL-04).
+export const teklifDuzenleGovdesi = z.strictObject({
+  ...beklenenSurum,
+  istenenTarih: teklifAlanlari.istenenTarih,
+  aciklama: teklifAlanlari.aciklama,
+  satirlar: z.array(teklifSatiriGovdesi.extend({ birimFiyat: birimFiyatSemasi })).min(1, 'Teklifte en az bir satır olmalı.').max(SATIR_EN_COK, `Teklifte en çok ${SATIR_EN_COK} satır olabilir.`),
+  kosullar: z.strictObject(surumKosullari),
+});
 export const teklifNotGovdesi = z.object({
   ...beklenenSurum,
   not: z.string().trim().min(1, 'Not zorunlu.').max(500, 'En çok 500 karakter.'),
@@ -537,6 +549,9 @@ export const teklifSemasi = z.object({
 
 export const teklifAyrintiSemasi = teklifSemasi.extend({
   satirlar: z.array(teklifSatiriSemasi),
+  // 4687 D2: `satirlar` geçerli kalemlerdir (kabul edilen, yoksa son sürümünki). Kalemleri değişmiş teklifte öteki sürümlerin kalemleri burada;
+  // sürümün kalemleri fiyatlar[].satirId ile bulunur. Kalemi hiç değişmemiş teklifte alan yoktur.
+  eskiSatirlar: z.array(teklifSatiriSemasi).optional(),
   surumler: z.array(teklifSurumuSemasi),
   // 3637: siparişe dönmüş teklifte siparişin şu an hangi teklif sürümünün fiyatlarında olduğu; sipariş elle değiştirildiyse ya da
   // eski kayıtsa null (uydurulmaz). Siparişe dönmemiş teklifte de null.
@@ -551,6 +566,7 @@ export type TeklifEkleGovdesi = z.input<typeof teklifEkleGovdesi>;
 export type TeklifEkleVerisi = z.output<typeof teklifEkleGovdesi>;
 export type TeklifGuncelleVerisi = z.output<typeof teklifGuncelleGovdesi>;
 export type TeklifSurumuVerisi = z.output<typeof teklifSurumuGovdesi>;
+export type TeklifDuzenleVerisi = z.output<typeof teklifDuzenleGovdesi>;
 export type SiparisDonusumVerisi = z.output<typeof siparisDonusumGovdesi>;
 export type TeklifSiparisUygulaVerisi = z.output<typeof teklifSiparisUygulaGovdesi>;
 export type TeklifListesiSuzgeci = z.output<typeof teklifListesiSorgusu>;

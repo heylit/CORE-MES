@@ -3,6 +3,7 @@ import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
 import { Simge } from './Simge.tsx';
+import { sadelestir } from '../veri/arama-metni.ts';
 
 // 3881: veri ızgarası. Tabloya `izgara` verilince yana kayan (kaydir) tabloda sütun genişliği sürükleyerek, sütun sırası
 // sürükleyerek ya da başlık menüsüyle, sabitleme başlık menüsüyle değişir; düzen tabloya göre tarayıcıda saklanır.
@@ -89,9 +90,7 @@ export function duzenSabit(duzen: TabloDuzeni, sutun: string, sabit: SutunSabiti
   return { ...duzen, sabit: { ...duzen.sabit, [sutun]: sabit } };
 }
 
-const tlc = (s: string) => s.toLocaleLowerCase('tr-TR');
-
-// Süzgeç değeri hücrenin metninde (CSV değeri) geçen satırlar kalır; büyük-küçük harf ve Türkçe i/ı ayrımı gözetilmez.
+// Süzgeç değeri hücrenin metninde (CSV değeri) geçen satırlar kalır; büyük-küçük harf ve Türkçe harf ayrımı gözetilmez.
 // 4284: değer listesinde seçim varsa hücre metni seçili değerlerden biri olmalıdır (tam eşleşme, baş ve son boşluk sayılmaz).
 // `haric` sütunun süzgeci uygulanmaz: değer listesi o sütunun dışındaki süzgeçlerden kalan satırlardan kurulur.
 export function sutunSuzgeciUygula<S, T extends { anahtar: string }>(
@@ -100,14 +99,14 @@ export function sutunSuzgeciUygula<S, T extends { anahtar: string }>(
 ): S[] {
   const etkin = sutunlar.flatMap((s) => {
     if (s.anahtar === haric) return [];
-    const v = tlc((degerler[s.anahtar] ?? '').trim());
+    const v = sadelestir(degerler[s.anahtar] ?? '');
     const sec = secim[s.anahtar];
     return v || sec ? [{ s, v, sec: sec ? new Set(sec) : null }] : [];
   });
   if (etkin.length === 0) return [...satirlar];
   return satirlar.filter((satir) => etkin.every(({ s, v, sec }) => {
     const m = metin(s, satir);
-    return (!v || tlc(m).includes(v)) && (!sec || sec.has(m.trim()));
+    return (!v || sadelestir(m).includes(v)) && (!sec || sec.has(m.trim()));
   }));
 }
 
@@ -373,8 +372,8 @@ export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegi
   const kimlik = useId();
   if (ozel !== undefined && ozel !== null) return <div className="tc-tablo-suzgec-kutu tc-tablo-suzgec-ozel">{ozel}</div>;
   const liste = secenekler && secimDegistir ? secenekler() : null;
-  const v = tlc(deger.trim());
-  const gorunen = liste ? liste.filter((o) => !v || tlc(o.deger).includes(v)) : [];
+  const v = sadelestir(deger);
+  const gorunen = liste ? liste.filter((o) => !v || sadelestir(o.deger).includes(v)) : [];
   const isaretli = (d: string) => secili === null || secili.includes(d);
   const hepsi = liste?.map((o) => o.deger) ?? [];
   const degis = (d: string, acik: boolean) => {

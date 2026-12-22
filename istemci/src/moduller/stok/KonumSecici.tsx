@@ -9,6 +9,9 @@ export interface KonumSecimi { id: number; etiket: string }
 interface BulunanKonum { konumId: number; kod: string; ad: string | null; satirSayisi: number }
 export const konumEtiketi = (k: { kod: string; ad: string | null }): string => (k.ad ? `${k.kod} · ${k.ad}` : k.kod);
 
+// Sunucunun rafa yerleştirmede ve hedef rafta reddettiği türler (stok kurallar.ts RAFA_HEDEF_TURLERI dışı): kalıcı depo yeri olmayanlar.
+export const RAFA_DISI_KONUMLAR = ['kabul', 'uretim_cikisi', 'fason', 'istasyon', 'ara_alan', 'hurda', 'yolda', 'karantina', 'sevkiyat', 'kisi'];
+
 // Yazılan kodun tam karşılığı öne geçer; istenmeyen türler ve varsayılan kabul alanı (KABUL, alan boşken zaten odur) çıkmaz.
 const KONUM_LISTE_SINIRI = 8;
 export function uygunKonumlar(satirlar: readonly Pick<KonumlarCevabi['satirlar'][number], 'id' | 'kod' | 'ad' | 'tur' | 'satirSayisi'>[], aranan: string, disarida: readonly string[]): BulunanKonum[] {

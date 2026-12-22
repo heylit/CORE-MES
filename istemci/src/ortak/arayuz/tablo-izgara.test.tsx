@@ -512,6 +512,18 @@ describe('4284 başlık menüsünde değer listesi', () => {
     expect(screen.getByText('Eşleşen değer yok')).toBeTruthy();
   });
 
+  it('değer listesinin araması Türkçe harf ve büyük-küçük harf ayırmaz (4690)', () => {
+    render(<DegerListeli satirlar={[{ no: 1, ad: 'P-1', tur: 'ALUMINYUM', kg: 1 }, { no: 2, ad: 'P-2', tur: 'Çelik', kg: 1 }]} />);
+    menuAc('Tür');
+    const ara = (metin: string) => { fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: metin } }); };
+    ara('aluminyum');
+    expect(kutu('ALUMINYUM')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /^Çelik/ })).toBeNull();
+    ara('CELIK');
+    expect(kutu('Çelik')).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: /^ALUMINYUM/ })).toBeNull();
+  });
+
   it('100 değerden fazlası çizilmez, kalanı aramayla daraltılır; boş değer "(Boş)" en sondadır (T5)', () => {
     const cok = Array.from({ length: 120 }, (_, i) => ({ no: i + 1, ad: `P-${String(i + 1)}`, tur: i === 0 ? '' : 'Mamul', kg: 1 }));
     render(<DegerListeli satirlar={cok} />);

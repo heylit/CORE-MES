@@ -28,7 +28,7 @@ import { MalKabulYapilanlar } from './MalKabulYapilanlar.tsx';
 import { SiparisBagiBekleyenler, useSiparisBagiBekleyenSayisi } from './SiparisBagiBekleyenler.tsx';
 
 type MalKabulSekmesi = 'kabul' | 'yapilanlar' | 'bekleyen';
-import { KonumSecici, konumEtiketi } from './KonumSecici.tsx';
+import { KonumSecici, RAFA_DISI_KONUMLAR, konumEtiketi } from './KonumSecici.tsx';
 import { useMalKabulTaslagi } from './MalKabulTaslagi.tsx';
 import { MalzemeSecici, useMalzemeOzeti } from './MalzemeSecici.tsx';
 import { hataMetni, korumaliPost, SayfaBasi, useIslem, useStokKomutu } from './ortak.tsx';
@@ -67,6 +67,8 @@ interface Satir {
   sevkKalemiId: string; sevkEtiketi: string;
   // 2099-3 b: lotun son kullanma tarihi (GGGG-AA-GG, '' girilmedi); kart SKT takipliyse sunucu zorunlu tutar.
   sonKullanma: string;
+  // 4682 b: GKK'ya giden kalemin onaydan sonra konacağı raf ('' seçilmedi). Eski taslakta yok.
+  hedefKonumId?: string;
   // 3712: hizmet siparişinin işlediği parça (satın almanın kalem bağı); dönen kart bununla eşleşmeli. farkliOnay: depocunun "farklı kartla kabul"
   // dediği dönen kartın kimliği; kart değişirse onay düşer. Eski taslakta yok.
   islenen?: IslenenParca | null; farkliOnay?: string;
@@ -76,7 +78,7 @@ let sayac = 0;
 const bosSatir = (): Satir => ({ anahtar: ++sayac, kart: '', miktar: '', konumId: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', ambalajTur: '', ambalajOlcu: '', ozelL: '', ozelW: '', ozelH: '', ambalajSayisi: '', ambalajIci: '', elleMiktar: false, siparisSatirId: '', siparisEtiketi: '',
   siparisRevizyonu: '', yururlukRevizyonu: '', revizyonUyusmuyor: false,
   hizmetKarti: '', donus: 'fason', gidenKart: '', fasonKonumId: '', gidenMiktar: '', gidenParti: '', fasonIsEmriId: '', fasonIsEtiketi: '', bekleyenFasonIsi: '', donusYolu: '', hasarAdet: '',
-  sertifikaOzet: '', sertifikaAdi: '', sertifikaYukleniyor: false, sevkKalemiId: '', sevkEtiketi: '', sonKullanma: '' });
+  sertifikaOzet: '', sertifikaAdi: '', sertifikaYukleniyor: false, sevkKalemiId: '', sevkEtiketi: '', sonKullanma: '', hedefKonumId: '' });
 // Hiç dokunulmamış satır (kart, miktar, sipariş ve hizmet boş); emirden dolumda yerini doldurulan satırlara bırakır.
 const bosMu = (s: Satir): boolean => s.kart === '' && s.miktar === '' && s.siparisSatirId === '' && s.hizmetKarti === '' && s.sevkKalemiId === '';
 const sayi = (v: string): number => Number(miktarGirdisi(v || '0'));
@@ -407,28 +409,42 @@ function SiparisliMalzeme({ s, id, ad, kod }: { s: Satir; id: number; ad: string
 
 const ayrintiDolu = (s: Satir): boolean => s.ambalajTur !== '' || [s.tedarikciPartiNo, s.dokumNo, s.sertifikaNo, s.sonKullanma, s.sertifikaAdi].some((x) => x !== '');
 
-// 4682: konum yazarak aranır; boşsa kalem mal kabul alanına girer. GKK'ya giden kalem yalnız karantinaya girer (sunucu rafı reddeder):
-// raf sorulmaz, birden çok karantina konumu varsa yalnız onlardan seçilir; kalem sonradan GKK'ya dönerse önceden seçilen raf düşer.
+// 4682: konum yazarak aranır; boşsa kalem mal kabul alanına girer. GKK'ya giden kalem önce yalnız karantinaya girer; aranan yer onun
+// onaydan sonraki hedef rafıdır (isteğe bağlı, malzeme kendiliğinden taşınmaz). Kalem GKK'ya dönerse seçilen raf hedefe, GKK'dan
+// çıkarsa hedef konuma geçer; GKK için seçilen karantina konumu düşer (GKK'sız mal karantinaya serbest girmez). Kart daha okunmadıysa
+// (hazır değil) seçim yerinde kalır.
 // Seçilen konum alanın altında da yazar: telefonda dar alan uzun kodun sonunu keser.
-function KalemKonumu({ s, degistir, gkk, oneri }: { s: Satir; degistir: (d: Partial<Satir>) => void; gkk: boolean; oneri: { konumId: number; kod: string } | null }) {
-  const id = Number(s.konumId);
-  const secili = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`), enabled: id > 0 });
+function KalemKonumu({ s, degistir, gkk, hazir, oneri }: { s: Satir; degistir: (d: Partial<Satir>) => void; gkk: boolean; hazir: boolean; oneri: { konumId: number; kod: string } | null }) {
+  const alan = gkk ? 'hedefKonumId' : 'konumId';
+  const deger = s[alan] ?? '';
   const karantina = useQuery({ ...karantinaSorgusu, enabled: gkk });
   const karantinalar = karantina.data?.satirlar;
   const rafKaldi = gkk && s.konumId !== '' && karantinalar !== undefined && !karantinalar.some((k) => String(k.id) === s.konumId);
-  useEffect(() => { if (rafKaldi) degistir({ konumId: '' }); }, [rafKaldi]);
-  if (gkk) {
-    if ((karantinalar?.length ?? 0) > 1) return <KarantinaKonumu s={s} degistir={degistir} />;
-    return <Girdi etiket="Konum" readOnly value="Karantina" {...(karantinalar?.[0] ? { ipucu: karantinalar[0].kod } : {})} />;
-  }
-  const etiket = secili.data ? konumEtiketi(secili.data.konum) : oneri?.konumId === id ? oneri.kod : `Konum ${s.konumId}`;
+  const gkkydi = useRef(false);
+  const id = Number(rafKaldi ? s.konumId : deger);
+  const secili = useQuery({ queryKey: anahtarlar.ayrinti('konum', id), queryFn: () => api.get<KonumAyrintiCevabi>(`/stok/konumlar/${id}`), enabled: id > 0 });
+  const kalanTur = secili.data?.konum.tur;
+  useEffect(() => {
+    if (gkk) gkkydi.current = true;
+    // Yalnız rafa yerleştirmenin kabul ettiği yer hedefe geçer (istasyon, ara alan gibi yerler düşer); tür okunana kadar beklenir.
+    if (rafKaldi && !secili.isPending) degistir({ konumId: '', hedefKonumId: s.hedefKonumId || (kalanTur && !RAFA_DISI_KONUMLAR.includes(kalanTur) ? s.konumId : '') });
+    if (gkk || !hazir) return;
+    if (s.hedefKonumId) degistir({ konumId: s.hedefKonumId, hedefKonumId: '' });
+    else if (gkkydi.current && karantinalar?.some((k) => String(k.id) === s.konumId)) degistir({ konumId: '' });
+    // Bundan sonra elle seçilen konuma dokunulmaz.
+    gkkydi.current = false;
+  }, [gkk, hazir, rafKaldi, secili.isPending]);
+  const etiket = secili.data ? konumEtiketi(secili.data.konum) : oneri?.konumId === id ? oneri.kod : `Konum ${deger}`;
+  const once = karantinalar?.length === 1 ? `Önce karantina (${karantinalar[0]!.kod}).` : 'Önce karantina.';
+  const ipucu = id > 0 ? `Seçili: ${etiket}` : gkk ? 'İsteğe bağlı; onaydan sonra.' : 'Raf için kod ya da ad yazın.';
   return (
     <>
-      <KonumSecici etiket="Konum" deger={id > 0 ? { id, etiket } : null} degistir={(k) => degistir({ konumId: k === null ? '' : String(k.id) })}
-        disarida={MAL_KABUL_DISI_KONUMLAR} yerTutucu="Kabul alanı" ipucu={id > 0 ? `Seçili: ${etiket}` : 'Raf için kod ya da ad yazın.'} />
-      {oneri && s.konumId !== String(oneri.konumId) && (
+      {gkk && (karantinalar?.length ?? 0) > 1 && <KarantinaKonumu s={s} degistir={degistir} />}
+      <KonumSecici etiket={gkk ? 'Hedef raf' : 'Konum'} deger={id > 0 ? { id, etiket } : null} degistir={(k) => degistir({ [alan]: k === null ? '' : String(k.id) })}
+        disarida={gkk ? RAFA_DISI_KONUMLAR : MAL_KABUL_DISI_KONUMLAR} yerTutucu={gkk ? 'Raf kodu' : 'Kabul alanı'} ipucu={gkk ? `${once} ${ipucu}` : ipucu} />
+      {oneri && deger !== String(oneri.konumId) && (
         <span className="tc-stok-mk-oneri">Öneri: <strong className="tc-stok-mono">{oneri.kod}</strong>
-          <button type="button" className="tc-stok-bag" onClick={() => degistir({ konumId: String(oneri.konumId) })}>Uygula</button></span>
+          <button type="button" className="tc-stok-bag" onClick={() => degistir({ [alan]: String(oneri.konumId) })}>Uygula</button></span>
       )}
     </>
   );
@@ -496,7 +512,7 @@ function SatirGirdisi({ s, no, degistir, sil, belgeTuru, hataVar = false }: { s:
           onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true, ...(s.siparisDonusumu && ikinciBirim(s.siparisDonusumu) !== null ? { siparisMiktari: '' } : {}) })}
           {...(s.ambalajTur !== '' ? { ipucu: 'Ambalajdan hesaplanır; değiştirilebilir.' } : {})} />
         <div className="tc-stok-mk-konum">
-          <KalemKonumu s={s} degistir={degistir} gkk={gkk} oneri={oneri.data?.oneri ?? null} />
+          <KalemKonumu s={s} degistir={degistir} gkk={gkk} hazir={o.data !== undefined} oneri={oneri.data?.oneri ?? null} />
         </div>
         {sade && sil && <span className="tc-stok-mk-sil"><Dugme simge="trash" aria-label={`Kalem ${String(no)}: kaldır`} title="Kalemi kaldır" onClick={sil} /></span>}
       </div>
@@ -513,7 +529,7 @@ function SatirGirdisi({ s, no, degistir, sil, belgeTuru, hataVar = false }: { s:
       </AcilirBolum>
       <SigmaBilgisi s={s} />
       {gkk && (
-        <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <span><strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir. Onaylanınca rafa yerleştirilir{oneri.data?.oneri ? <> (şu anki öneri <strong className="tc-stok-mono">{oneri.data.oneri.kod}</strong>)</> : null} ya da doğrudan üretime verilir.</span></p>
+        <p className="tc-stok-tam tc-stok-bilgi" data-gkk-gider=""><Simge ad="clipboard-check" /> <span><strong>GKK'ya gider:</strong> karantinaya karar bekliyor girer; kararı Kalite Merkezi verir. Onaylanınca {s.hedefKonumId ? 'hedef rafa' : 'rafa'} yerleştirilir ya da doğrudan üretime verilir; kendiliğinden taşınmaz.</span></p>
       )}
       </>}
     </fieldset>
@@ -541,6 +557,7 @@ function satirGirdisi(s: Satir): MalKabulGovdesi['satirlar'][number] {
     ambalaj: s.ambalajTur ? { tur: s.ambalajTur, olcu: s.ambalajOlcu, ozelOlcu: ozel, adet: s.ambalajSayisi ? Number(s.ambalajSayisi) : null } : null,
     ...(s.sertifikaOzet ? { sertifika: { ozet: s.sertifikaOzet, dosyaAdi: s.sertifikaAdi } } : {}),
     ...(s.sonKullanma ? { sonKullanma: s.sonKullanma } : {}),
+    ...(s.hedefKonumId ? { hedefKonumId: Number(s.hedefKonumId) } : {}),
   };
 }
 

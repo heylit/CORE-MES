@@ -171,14 +171,15 @@ export async function teklifBirimleriniUygula<T extends TeklifGirilenSatir>(
 // Sürüm fiyatı: satış birimli satırda gelen fiyat satış birimindedir; kayıtlı katsayı kopyasıyla kalemin birimine çevrilir. Tam bölünmeyen
 // fiyat kalem tutarını saptıracağı için reddedilir (3996-2 a). birimFiyati: girilen hal (birimsiz satırda null).
 export function teklifFiyatBirimleri(
-  talep: readonly TalepSatiri[], fiyatlar: readonly { satirId: number; birimFiyat: string }[],
+  talep: readonly Pick<TalepSatiri, 'id' | 'birim_miktari' | 'birim_katsayisi'>[], fiyatlar: readonly { satirId: number; birimFiyat: string }[],
+  alan: (i: number) => string = (i) => `fiyatlar.${i}.birimFiyat`,
 ): { satirId: number; birimFiyat: string; birimFiyati: string | null }[] {
   const satirlar = new Map(talep.map((t) => [t.id, t]));
   return fiyatlar.map((f, i) => {
     const t = satirlar.get(f.satirId);
     if (t === undefined || t.birim_miktari === null || t.birim_katsayisi === null) return { ...f, birimFiyati: null };
     const c = siparisBirimiCevir(t.birim_miktari, f.birimFiyat, t.birim_katsayisi);
-    if ('ret' in c) throw dogrulama(c.ret, `fiyatlar.${i}.birimFiyat`);
+    if ('ret' in c) throw dogrulama(c.ret, alan(i));
     return { satirId: f.satirId, birimFiyat: c.birimFiyat ?? f.birimFiyat, birimFiyati: f.birimFiyat };
   });
 }
