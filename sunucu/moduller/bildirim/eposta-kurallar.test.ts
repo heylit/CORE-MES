@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { EPOSTA_KONULARI, EPOSTA_VARSAYILAN_DUZEN, EPOSTA_YER_TUTUCULARI, adrestekiOnayEylemi, onayEylemiYolu, turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
+import { EPOSTA_KONULARI, EPOSTA_OZET_TURLERI, EPOSTA_VARSAYILAN_DUZEN, EPOSTA_YER_TUTUCULARI, adrestekiOnayEylemi, onayEylemiYolu, turKonusu, turOnayi } from '#paylasilan/sozlesme/bildirim-eposta.ts';
 import { EPOSTA_AKISLARI, EPOSTA_OLAY_SABLONLARI, olaySablonuBul } from '#paylasilan/sozlesme/eposta-olay-sablonlari.ts';
 import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { EPOSTA_KALEM_EN_COK, ayrintiHazirla, ayrintiOku, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
@@ -87,6 +87,11 @@ describe('e-posta kuralları (3397)', () => {
     // 4445: onay sonucu da e-postayla gider; hatırlatma varsayılanda göndermez.
     assert.equal(varsayilanTetikleyici('satin-alma.talep-onaylandi').eposta, true);
     assert.equal(varsayilanTetikleyici('satin-alma.hatirlatma-taslak-bekliyor').eposta, false);
+    // 4686: sık yinelenen haber ayar yazılana kadar günlük özettedir; iş bekleten olay bu listeye girmez.
+    assert.equal(varsayilanTetikleyici('uretim-emirleri.emir-acildi').zaman, 'ozet');
+    assert.equal(varsayilanTetikleyici('siparisler.onay-bekliyor').zaman, 'hemen');
+    assert.deepEqual([...EPOSTA_OZET_TURLERI].sort(), ['siparisler.teklif-siparise-dondu', 'siparisler.teklif-verildi', 'stok.mal-kabul-yapildi', 'uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi']);
+    for (const t of EPOSTA_OZET_TURLERI) assert.equal(olaySablonuBul(t, null)?.sinif, 'bilgi', t);
   });
 
   test('BIL-46: operatör e-posta almaz; tür kapalıysa kimse almaz; kişi tercihi yoktur (3435-1)', () => {

@@ -120,6 +120,13 @@ const ELLE_TANIMLI_TURLER = {
   'siparisler.onay-bekliyor': {
     baslik: 'Sipariş onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.onayla'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4686: teklif müşteriye verilebilir hâle geldi (sürüm başına bir kez) ve teklif siparişe dönüştü; satışa haberdir, yapan almaz.
+  'siparisler.teklif-verildi': {
+    baslik: 'Satış teklifi verildi', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'siparisler.teklif-siparise-dondu': {
+    baslik: 'Satış teklifi siparişe dönüştü', onem: 'bilgi', alanIslemler: ['siparisler.yaz'], yol: '/siparisler', varsayilan: { mesaj: false, eposta: false },
+  },
   // 291 a: %10 üstü iskontolu teklif sürümü müdür onayını bekler.
   'siparisler.iskonto-onay-bekliyor': {
     baslik: 'Teklif iskonto onayı bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['siparisler.iskonto-onayla'], yol: '/siparisler/teklifler', varsayilan: { mesaj: false, eposta: true },
@@ -254,6 +261,10 @@ const ELLE_TANIMLI_TURLER = {
   // 4410: fason gidişi düzeltildi ama gidişin sevkiyat kalemi çıkmıştı; belgedeki adet eski kaldı, sevkiyat bakar.
   'uretim-emirleri.fason-gidis-duzeltildi': {
     baslik: 'Fason gidişi düzeltildi', onem: 'uyari', alanIslemler: ['sevkiyat.is-yaz'], yol: '/sevkiyat', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4686: üretim emri açıldı; planlamaya, emir başına bir kez. Açan kendisi almaz.
+  'uretim-emirleri.emir-acildi': {
+    baslik: 'Üretim emri açıldı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },

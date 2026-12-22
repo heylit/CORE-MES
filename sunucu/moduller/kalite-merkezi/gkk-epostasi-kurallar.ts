@@ -1,3 +1,4 @@
+import { epostaMiktari } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import type { KmGirisKaydi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { EpostaEki } from '../bildirim/disari.ts';
 
@@ -8,8 +9,6 @@ export type GkkLotu = Pick<KmGirisKaydi, 'gkkNo' | 'malKabulNo' | 'siparisNo' | 
 export const GKK_KARARI_ADI: Readonly<Record<NonNullable<KmGirisKaydi['karar']>, string>> = {
   kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', red: 'Ret, tedarikçiye iade',
 };
-const SAYI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
-const miktar = (m: string | null, birim: string | null): string => (m === null ? '-' : [SAYI.format(Number(m)), birim].filter(Boolean).join(' '));
 const tekil = (l: readonly (string | null)[]): string[] => [...new Set(l.filter((x): x is string => x !== null && x !== ''))];
 const hataliMi = (x: Pick<GkkLotu, 'hataliMiktar'>): boolean => Number(x.hataliMiktar ?? '0') > 0;
 const kabulluMu = (x: Pick<GkkLotu, 'kabulMiktar'>): boolean => Number(x.kabulMiktar ?? '0') > 0;
@@ -18,7 +17,7 @@ const ortak = (lotlar: readonly GkkLotu[], yapan: string | null) => ({
   firma: tekil(lotlar.map((x) => x.tedarikciAdi)).join(', ') || null, islemYapan: yapan,
   kalemler: {
     basliklar: ['Malzeme', 'Kabul', 'Hatalı', 'Lot'],
-    satirlar: lotlar.map((x) => ({ kod: x.malzemeKod, ad: x.malzemeAd, hucreler: [miktar(x.kabulMiktar, x.birim), miktar(x.hataliMiktar, x.birim), x.partiEtiketi ?? '-'] })),
+    satirlar: lotlar.map((x) => ({ kod: x.malzemeKod, ad: x.malzemeAd, hucreler: [epostaMiktari(x.kabulMiktar, x.birim), epostaMiktari(x.hataliMiktar, x.birim), x.partiEtiketi ?? '-'] })),
   },
 });
 const kayitlar = (lotlar: readonly GkkLotu[], ek: readonly (string | null)[] = []): string | null =>
@@ -44,7 +43,7 @@ export const kabulKayitNo = (lotlar: readonly GkkLotu[], malKabulNo: string): st
 export const fasonGkkEpostasi = (d: {
   opNo: number; adimAdi: string; firma: string | null; parcaNo: string | null; parcaAd: string | null; kabul: number | null; sartli: number | null; red: number | null; yapan: string | null;
 }): Ayrinti => {
-  const adet = (n: number | null): string => (n === null ? '-' : miktar(String(n), 'adet'));
+  const adet = (n: number | null): string => (n === null ? '-' : epostaMiktari(String(n), 'adet'));
   return {
     firma: d.firma, bagliKayit: `OP ${String(d.opNo)} · ${d.adimAdi}`, islemYapan: d.yapan,
     sonuc: d.red === null ? null : d.red === 0 ? 'Ret yok' : `${adet(d.red)} ret`,

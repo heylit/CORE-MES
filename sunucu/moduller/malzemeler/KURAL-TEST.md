@@ -156,3 +156,6 @@ MKK-1..MKK-15'in testleri `katalog-onay-baglama.test.ts`, `katalog-kartlari.test
 - İkame ve alternatifler (3437-1): kapsam önceliği, miras, varsayılan pay, aynı/içinde/şartlı/dışı, lama döndürme, boruda iç çap, kapalı kart, doğrulama: `alternatif-motoru.test.ts` (saf); okuma sayfa işlemi, yazma `malzemeler.tanim-yaz` (izinli ve reddedilen), tekil kapsam 409, sürüm koşullu değiştirme ve kaldırma, zarfa giren kartlar ve kapalı kart, muadil kendisi 422: `alternatif.test.ts` ALT-1..4.
 
 - Ortak alternatif kartı koşulu (4280 D6b): koşul (mamul, müşteri, üretim adımı, ek işlem, bitiş, miktar) kayıt ve Bağla ile bağlı her sete aynı işlemde yazılır; koşulsuz gövde var olan koşulu korur; müşteri onayı şartı ortak kartta 400 (`kosul.onayGerekir`); Ayır'dan sonra set koşulu kopya kalır: `ortak-alternatif-karti.test.ts` OAK-9.
+
+## MLZ-EP-1 (4686) kart onayı mailleri, `onay-bildirimi.test.ts`
+- Onay isteği, onay ve ret maili stok kodunu, adı, kaliteyi ve ölçüyü taşır (ilk kayıtta doğrudan onaya giden kartta da); teknik not gitmez.

@@ -4,6 +4,8 @@ import { projeNo } from '../projeler/disari.ts';
 import { adimBittiDinle, emirBittiDinle, fasonGidisiDuzeltildiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
 import { kymTipiId } from './is-emri-servis.ts';
 import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
+import { emirEpostaBilgisi } from './emir-acildi-bildirimi.ts';
+import { tamamlananEmirEpostasi } from './emir-epostasi-kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3596: gerçekleşen iş olayları Bildirim Merkezi'ne. Olaylar varsayılan kapalıdır (3478-2 a); açılınca bitiren kişi kendisi almaz.
@@ -42,6 +44,7 @@ emirBittiDinle(async (db, olay) => {
     metin: `${olay.saglamAdet} / ${emir.adet} sağlam${proje === null ? '' : `, proje ${proje}`}.`,
     haric: olay.kisiId, kaynakKimlik: `emir:${emir.id}`, yol: '/uretim-emirleri',
     alanlar: { malzeme_kodu: emir.parcaNo, proje },
+    eposta: { ayrinti: tamamlananEmirEpostasi(await emirEpostaBilgisi(db, emir, olay.kisiId), olay.saglamAdet) },
   });
 });
 

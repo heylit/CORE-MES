@@ -167,6 +167,11 @@ export async function malzemeSatinAlmaAyrintilari(db: Db, nolar: readonly number
   }));
 }
 
+// MLZ-EP-1 (4686): kart onayı e-postasının tek kalemi; teknik notlar verilmez, boş özellik tiredir.
+const kartEpostaKalemi = (kod: string, ad: string | null, o: MalzemeOzelligi | undefined) => ({
+  basliklar: ['Malzeme', 'Kalite', 'Ölçü'], satirlar: [{ kod, ad, hucreler: [o?.kalite ?? '-', o?.olcu ?? '-'] }],
+});
+
 // 3121: satın alma tablolarındaki kalite, durum, işlem ve ölçü sütunları; boş alan null, işlemler virgülle. Olmayan ya da iptal kart haritada yok.
 export interface MalzemeOzelligi { kalite: string | null; durum: string | null; islem: string | null; olcu: string | null }
 export async function malzemeOzellikleri(db: Db, nolar: readonly number[]): Promise<Map<number, MalzemeOzelligi>> {
@@ -821,27 +826,31 @@ async function kartOnayiBildir(db: Db, g: {
   kimlik: string; stokKodu: string; ad: string | null; gonderildi: boolean; onceki: string | null; yeni: string;
   geriCekildi: boolean; gonderenKisiId: number | null; kisiId: number;
 }): Promise<void> {
+  if (!g.gonderildi && g.onceki !== 'onayda') return;
   const metin = g.ad ? `${g.stokKodu} · ${g.ad}` : g.stokKodu;
+  const no = await s.kartNoKimlikle(db, g.kimlik);
+  const ozellik = no === null ? undefined : (await malzemeOzellikleri(db, [no])).get(no);
+  const eposta = { ayrinti: { islemYapan: (await kisiAdlari(db, [g.kisiId])).get(g.kisiId) ?? null, kalemler: kartEpostaKalemi(g.stokKodu, g.ad, ozellik) } };
   // Onaydan çıkan kart (onay, ret, geri çekme) artık onay beklemez: açık bildirimi bütün onaycılarda kapanır.
   if (g.onceki === 'onayda' && g.yeni !== 'onayda') await bildirimKapat(db, { tur: 'malzemeler.kart-onay-bekliyor', kaynakKimlik: g.kimlik });
   if (g.gonderildi) {
     await bildirimGonder(db, {
       tur: 'malzemeler.kart-onay-bekliyor', kayitNo: g.stokKodu, baslik: `Onay bekleyen malzeme kartı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik, haric: g.kisiId,
-      alanlar: olayAlanlari('malzemeler.kart-onay-bekliyor', { stok_kodu: g.stokKodu }),
+      alanlar: olayAlanlari('malzemeler.kart-onay-bekliyor', { stok_kodu: g.stokKodu }), eposta,
     });
   }
   // Geri çekme (ret damgasında `geri`) ret değildir; gönderen kendi kartını taslağa aldıysa `haric` onu düşürür.
   if (g.onceki === 'onayda' && g.yeni === 'taslak' && !g.geriCekildi && g.gonderenKisiId !== null) {
     await bildirimGonder(db, {
       tur: 'malzemeler.kart-reddedildi', kayitNo: g.stokKodu, baslik: `Malzeme kartın reddedildi: ${g.stokKodu}`, metin, yol: '/malzemeler', kaynakKimlik: g.kimlik,
-      kisiler: [g.gonderenKisiId], haric: g.kisiId,
+      kisiler: [g.gonderenKisiId], haric: g.kisiId, eposta,
     });
   }
   // 3478: onaylanan kart onaya göndereni haberdar eder (olay varsayılan kapalı).
   if (g.onceki === 'onayda' && g.yeni === 'aktif' && g.gonderenKisiId !== null) {
     await bildirimGonder(db, {
       tur: 'malzemeler.kart-onaylandi', kayitNo: g.stokKodu, baslik: `Malzeme kartın onaylandı: ${g.stokKodu}`, metin, yol: `/malzemeler?kart=${encodeURIComponent(g.kimlik)}`, kaynakKimlik: g.kimlik,
-      kisiler: [g.gonderenKisiId], haric: g.kisiId,
+      kisiler: [g.gonderenKisiId], haric: g.kisiId, eposta,
     });
   }
 }

@@ -110,6 +110,15 @@ export const EPOSTA_KIP_ADLARI: Readonly<Record<EpostaKipi, string>> = {
 
 export const EPOSTA_ZAMANLARI = ['hemen', 'ozet'] as const;
 export type EpostaZamani = (typeof EPOSTA_ZAMANLARI)[number];
+// 4686: gün içinde sık yinelenen haberler; yönetici ayarı yazana kadar günlük özette gider.
+export const EPOSTA_OZET_TURLERI: readonly BildirimTuru[] = [
+  'stok.mal-kabul-yapildi', 'siparisler.teklif-verildi', 'siparisler.teklif-siparise-dondu', 'uretim-emirleri.emir-acildi', 'uretim-emirleri.emir-tamamlandi',
+];
+
+// E-postanın kalem satırındaki yazımlar; okunamayan değer uydurulmaz, tire kalır.
+const EPOSTA_SAYISI = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 6 });
+export const epostaMiktari = (miktar: string | null, birim: string | null): string => (miktar === null ? '-' : [EPOSTA_SAYISI.format(Number(miktar)), birim].filter(Boolean).join(' '));
+export const epostaGunu = (gun: string | null): string => (gun === null ? '-' : gun.split('-').reverse().join('.'));
 export const EPOSTA_TEKRAR_EN_COK = 10;
 export const EPOSTA_GUN_EN_COK = 60;
 export const EPOSTA_YUKSELT_ROL_EN_COK = 20;
