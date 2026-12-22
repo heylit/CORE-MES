@@ -13,7 +13,7 @@ import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi } from './HazirlikProjesi.tsx';
-import { bekleyenHucresi, hurdaHucresi, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
+import { bekleyenHucresi, hataliHucresi, hurdaHucresi, kalitedeRozeti, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
 import { SmartesAdimRozeti, SMARTES_DURUM_ADI, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
 import { FasonGkkOzeti, OtomatikKontrolRozeti, dalMetni, fasonMu, yerMetni } from './UretimYerleri.tsx';
@@ -178,6 +178,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
             {telefon && smartesDar && sm?.durum != null && <Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet>}
           </span>
         ) : ekler.get(opNo)?.yedek}
+        {/* 4694: Hatalı sütunu telefon kartında yoktur; kararı bekleyen hatalı parça durumun yanında söylenir. */}
+        {telefon && is !== null && kalitedeRozeti(is)}
         {is !== null && (fasonMu(is) || is.kontrolDisi === true) && (
           <small className="tc-at-alt">{yerMetni(is)}{is.kontrolDisi === true && is.terminGun !== null ? ` · bekleme ${String(is.terminGun)} gün` : ''}</small>
         )}
@@ -214,7 +216,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
     isSutunu('secilen', 'Seçilen makine / kişi', (i) => secilenHucresi(i), kaynakMetni),
     isSutunu('saglam', 'Sağlam', saglamHucresi, adimSaglami, SAYI),
     isSutunu('hurda', 'Hurda', hurdaHucresi, adimHurdasi, SAYI),
-    isSutunu('hatali', 'Hatalı', adimHatalisi, adimHatalisi, SAYI),
+    isSutunu('hatali', 'Hatalı', hataliHucresi, adimHatalisi, SAYI),
     isSutunu('bekleyen', 'Bekleyen', bekleyenHucresi, adimBekleyeni, SAYI),
     isSutunu('sure', 'Süre (ayar + adet)', sureOzeti, sureOzeti, { kirilmaz: true, sirala: false }),
     zamanSutunu('baslama', 'Üretim başlangıcı'),

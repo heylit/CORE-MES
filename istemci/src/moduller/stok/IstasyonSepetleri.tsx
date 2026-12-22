@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { IsMalzemeleriCevabi, IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IsMalzemeleriCevabi, IstasyonSepetiSatiri, IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
@@ -19,6 +19,12 @@ export const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: nu
   retry: false,
 });
 
+// Çıkan, burada üretilen parçadır. Teslim alınıp burada bekleyen girdi de istasyonun sepetindedir; işlenmeden gönderilmez, çıkan sayılmaz.
+export const buradaUretilen = (x: Pick<IstasyonSepetiSatiri, 'koken'>): boolean => x.koken !== 'teslim';
+// Teslim et'in açtığı pencerede gönderilecek satır var mı: SepetSatiri'nın "Etiket bas ve teslim et" düğmesiyle aynı koşul.
+export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar'>): boolean =>
+  x.koken === 'uretim' && Number(x.miktar) > 0 && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
+
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir
 // (is-malzemeleri, kartın birimi). Girdi olmayan satır emrin ürünüyse (kodu ürün kodu) üretilen parçadır, adet sayılır. Birimi
 // adet olmayan ya da bilinmeyen satır toplama girmez; bütün satırlar sepet penceresinde birimiyle görünür.
@@ -32,19 +38,20 @@ export function sepetAdetleri(d: IstasyonSepetleriCevabi, isler: IsMalzemeleriCe
   };
   const topla = (l: readonly { malzemeId: number; miktar: string }[]) => l.reduce((t, x) => (adetMi(x.malzemeId) ? t + Number(x.miktar) : t), 0);
   // 4569: çıkan sepetin etiketli payı (4570 üretim etiketi); satırın miktarını aşan pay sayılmaz.
-  const etiketli = d.cikan.map((x) => ({ malzemeId: x.malzemeId, miktar: String(Math.min(Number(x.miktar), Number(x.etiketlenen ?? '0'))) }));
-  return { gelenAdet: topla(d.gelen.bekleyen) + topla(d.gelen.yolda), cikanAdet: topla(d.cikan), edilenAdet: topla(d.edilen), etiketliAdet: topla(etiketli) };
+  const cikan = d.cikan.filter(buradaUretilen);
+  const etiketli = cikan.map((x) => ({ malzemeId: x.malzemeId, miktar: String(Math.min(Number(x.miktar), Number(x.etiketlenen ?? '0'))) }));
+  return { gelenAdet: topla(d.gelen.bekleyen) + topla(d.gelen.yolda), cikanAdet: topla(cikan), edilenAdet: topla(d.edilen), etiketliAdet: topla(etiketli) };
 }
 
 // Terminal çipi için iki sepetin satır sayısı ve tüpler için adetleri (aynı okumalar, aynı önbellek); okunamadıysa null.
-// edilenAdet (4564): emrin bu istasyondan teslim edilmiş adedi (yoldaki dahil).
-export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriId: number | null, urunKodu: string | null = null): { gelen: number; cikan: number; gelenAdet: number | null; cikanAdet: number | null; edilenAdet: number | null; etiketliAdet: number | null } | null {
+// edilenAdet (4564): emrin bu istasyondan teslim edilmiş adedi (yoldaki dahil). teslimHazir (4698): şimdi teslim edilebilecek satır var.
+export function useIstasyonSepetiSayilari(istasyonId: number | null, uretimEmriId: number | null, urunKodu: string | null = null): { gelen: number; cikan: number; teslimHazir: boolean; gelenAdet: number | null; cikanAdet: number | null; edilenAdet: number | null; etiketliAdet: number | null } | null {
   const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
   const girdiler = useIsMalzemeleri(istasyonId, uretimEmriId);
   if (!s.data || uretimEmriId === null) return null;
   const d = s.data;
   const adet = girdiler.data ? sepetAdetleri(d, girdiler.data.isler, uretimEmriId, urunKodu) : null;
-  return { gelen: d.gelen.bekleyen.length + d.gelen.yolda.length, cikan: d.cikan.length, gelenAdet: adet?.gelenAdet ?? null, cikanAdet: adet?.cikanAdet ?? null, edilenAdet: adet?.edilenAdet ?? null, etiketliAdet: adet?.etiketliAdet ?? null };
+  return { gelen: d.gelen.bekleyen.length + d.gelen.yolda.length, cikan: d.cikan.filter(buradaUretilen).length, teslimHazir: d.cikan.some(teslimEdilir), gelenAdet: adet?.gelenAdet ?? null, cikanAdet: adet?.cikanAdet ?? null, edilenAdet: adet?.edilenAdet ?? null, etiketliAdet: adet?.etiketliAdet ?? null };
 }
 
 // 4646: Rota sekmesinde adımın giren ve çıkan malzemesi; tüplerle aynı tanım ve aynı okumalar, adımın istasyonu için. Elde, o istasyondaki
@@ -75,14 +82,18 @@ export function adimMalzemeSayilari(d: IstasyonSepetleriCevabi, tumIsler: IsMalz
   };
 }
 
-export function IstasyonSepetleri({ istasyonId, uretimEmriId }: { istasyonId: number; uretimEmriId: number }) {
+// once (4698): pencereyi açan eylemin sepeti başta gelir; telefonda Teslim et, gelen listesinin altında aranmaz.
+export function IstasyonSepetleri({ istasyonId, uretimEmriId, once = 'gelen' }: { istasyonId: number; uretimEmriId: number; once?: 'gelen' | 'cikan' }) {
   const s = useIstasyonSepetleri(istasyonId, uretimEmriId);
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj={hataMetni(s.error)} yenile={() => { void s.refetch(); }} />;
   const { gelen, cikan } = s.data;
   const gelenSayi = gelen.bekleyen.length + gelen.yolda.length;
+  const elde = cikan.filter((x) => !buradaUretilen(x));
+  const cikanBolumu = <CikanBolumu istasyonId={istasyonId} cikan={cikan} />;
   return (
     <div className="tc-stok-iki">
+      {once === 'cikan' ? cikanBolumu : null}
       <section aria-label="Gelen sepet">
         <h3 className="tc-stok-teslim-baslik"><Simge ad="download" boyut="k" /> Gelen {gelenSayi > 0 && <Rozet ton="bilgi">{gelenSayi}</Rozet>}</h3>
         {gelenSayi === 0 ? <DurumKutusu durum="bos" mesaj="Önceki istasyondan bekleyen parça yok." /> : (
@@ -91,22 +102,36 @@ export function IstasyonSepetleri({ istasyonId, uretimEmriId }: { istasyonId: nu
             {gelen.bekleyen.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} />)}
           </ul>
         )}
+        {/* Teslim alınıp burada işlenmeyi bekleyen girdi: terminaldeki Giren · Elde. */}
+        {elde.length === 0 ? null : (
+          <>
+            <h4 className="tc-stok-teslim-baslik">Elde <Rozet ton="bilgi">{elde.length}</Rozet></h4>
+            <SepetListesi ad="Elde" istasyonId={istasyonId} satirlar={elde} />
+          </>
+        )}
       </section>
-      <CikanBolumu istasyonId={istasyonId} cikan={cikan} />
+      {once === 'cikan' ? null : cikanBolumu}
     </div>
   );
 }
 
 function CikanBolumu({ istasyonId, cikan }: { istasyonId: number; cikan: IstasyonSepetleriCevabi['cikan'] }) {
+  const uretilen = cikan.filter(buradaUretilen);
   return (
     <section aria-label="Çıkan sepet">
-      <h3 className="tc-stok-teslim-baslik"><Simge ad="upload" boyut="k" /> Çıkan {cikan.length > 0 && <Rozet ton="bilgi">{cikan.length}</Rozet>}</h3>
-      {cikan.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu istasyonda bu emrin parçası yok." /> : (
-        <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Çıkan">
-          {cikan.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
-        </ul>
-      )}
+      <h3 className="tc-stok-teslim-baslik"><Simge ad="upload" boyut="k" /> Çıkan {uretilen.length > 0 && <Rozet ton="bilgi">{uretilen.length}</Rozet>}</h3>
+      {uretilen.length === 0
+        ? <DurumKutusu durum="bos" mesaj="Teslim edilecek parça yok. Sayılan iyi parça burada çıkar." />
+        : <SepetListesi ad="Çıkan" istasyonId={istasyonId} satirlar={uretilen} />}
     </section>
+  );
+}
+
+function SepetListesi({ ad, istasyonId, satirlar }: { ad: string; istasyonId: number; satirlar: IstasyonSepetiSatiri[] }) {
+  return (
+    <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label={ad}>
+      {satirlar.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
+    </ul>
   );
 }
 

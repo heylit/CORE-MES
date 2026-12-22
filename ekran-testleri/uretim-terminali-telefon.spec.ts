@@ -584,6 +584,31 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
   });
 
+  // 4698 (kullanıcı 22.12): telefonda Teslim al vardı, Teslim et yoktu. İkisi de yazıyla, Düzelt'ten önce ve kısa ekranda tezgâh şeridi
+  // varken bile kaydırmadan görünür; Teslim et, çıkanı başta açar ve gönderme düğmesi ilk ekrandadır.
+  for (const [en, boy, serit] of [[360, 780, false], [412, 720, true]] as const) test(`Teslim al ve Teslim et yazar, ilk ekranda; Teslim et çıkanı başta açar (${String(en)}x${String(boy)}${serit ? ', tezgâh şeridiyle' : ''})`, async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await page.setViewportSize({ width: en, height: boy });
+    if (serit) await page.route('**/api/tezgah-baglantisi/makine-seridi/*', (r) => r.fulfill({ json: { esli: true, cihazAdi: 'ORN-T01', durum: 'baglanti_yok', program: null, alarm: null,
+      tezgah: null, terminal: 8, fark: null, durumSn: null, okunduSn: null, eski: true, sonCevrimSn: null, isEmriId: 99301, yazilabilir: false, dusulebilir: false, durus: null } }));
+    await emirliAc(page, git);
+    await page.route(/\/api\/stok\/teslim-kutusu\/istasyon-sepetleri(\?.*)?$/, (r) => r.fulfill({ json: { ...SEPET, cikan: [{ ...SEPET.cikan[0], partiEtiketi: null, yolda: '0', uretimEmriId: 9904,
+      getiren: null, gelis: null, koken: 'uretim', sonraki: { istasyonId: 9902, kod: 'ORN-FREZE-1', ad: 'ORN Freze 1', opNo: 70 }, sonrakiYok: null }] } }));
+    await page.reload();
+    if (serit) await expect(page.locator('section[aria-label="Tezgâh"]')).toBeVisible({ timeout: 15_000 });
+    for (const [tup, yazi] of [[/^Teslim al: giren/, 'Teslim al'], [/^Teslim et: çıkan/, 'Teslim et']] as const) {
+      const eylem = page.getByRole('button', { name: tup }).getByText(yazi, { exact: true });
+      await expect(eylem).toHaveAttribute('data-hazir', 'true', { timeout: 15_000 });
+      await ilkEkranda(page, eylem);
+    }
+    const et = page.getByRole('button', { name: /^Teslim et: çıkan/ });
+    expect((await et.boundingBox())!.y).toBeLessThan((await page.getByRole('button', { name: /Toplu giriş/ }).first().boundingBox())!.y);
+    await et.click();
+    const pencere = page.getByRole('dialog', { name: 'Teslim et' });
+    await expect(pencere.getByRole('region').first()).toHaveAccessibleName('Çıkan sepet');
+    await expect(pencere.getByRole('button', { name: 'Etiket bas ve teslim et' })).toBeInViewport({ ratio: 1 });
+  });
+
   // W2 (V3): iş sürerken Şimdi bandı (sıradaki işe hazırlan) ince: en çok 52 px, düğmesi bandın sağ yarısında.
   test('iş sürerken Şimdi bandı ince, düğmesi sağda', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');

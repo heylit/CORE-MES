@@ -50,7 +50,7 @@ export async function fasonGidisDuzelt(
     const e = await s.ustEmirBul(db, emirId);
     await bildirimGonder(db, {
       tur: 'uretim-emirleri.fason-gidis-duzeltildi',
-      baslik: `Fason gidişi düzeltildi: ${e?.emirNo ?? String(emirId)} · OP ${String(isEmri.opNo)}`.slice(0, 200),
+      kayitNo: e?.emirNo ?? null, baslik: `Fason gidişi düzeltildi: ${e?.emirNo ?? String(emirId)} · OP ${String(isEmri.opNo)}`.slice(0, 200),
       metin: `${String(adet)} adet düşüldü, gidiş ${String(g.dogruAdet)} adet. Sevkiyat kalemi çıkmıştı; belgedeki adet eski kaldı. Neden: ${gerekce}`.slice(0, 500),
       haric: kullanici.id, kaynakKimlik: `fason-gidis:${String(hareketId)}`,
     });

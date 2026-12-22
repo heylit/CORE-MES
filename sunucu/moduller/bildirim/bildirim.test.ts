@@ -100,7 +100,7 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('olay işlem sahiplerine gider: bakım ve yönetici makine durdu alır, operatör ve CAM almaz', async () => {
     await bosalt();
-    const sayi = await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Makine durdu: Tezgah 4', metin: 'Arıza', yol: '/istasyonlar' });
+    const sayi = await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Makine durdu: Tezgah 4', metin: 'Arıza', yol: '/istasyonlar' });
     assert.equal(sayi, 2);
     const b = await liste('bakim');
     assert.equal(b.satirlar.length, 1);
@@ -115,7 +115,7 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('adıyla verilen kişi de alır; tetikleyen kişi almaz', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kisiler: [kim('operator')], haric: kim('bakim') });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kisiler: [kim('operator')], haric: kim('bakim') });
     assert.equal((await liste('operator')).satirlar.length, 1);
     assert.equal((await liste('bakim')).satirlar.length, 0);
   });
@@ -123,13 +123,13 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
   test('2453: yalnizKisiler yalnız verilen kişilerden türü alanlara gider; boş liste işlemi bozmaz', async () => {
     await bosalt();
     // Operatör türü almaz: adıyla verilse de almaz. Yönetici türü alır ama verilmedi: almaz.
-    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', yalnizKisiler: true, kisiler: [kim('bakim'), kim('operator')] }), 1);
+    assert.equal(await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', yalnizKisiler: true, kisiler: [kim('bakim'), kim('operator')] }), 1);
     assert.equal((await liste('bakim')).satirlar.length, 1);
     assert.equal((await liste('operator')).satirlar.length, 0);
     assert.equal((await liste('yonetici')).satirlar.length, 0);
     await bosalt();
     const sonuc = await o().vt.tx(async (db) => {
-      const n = await bildirimGonder(db, { tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', yalnizKisiler: true, kisiler: [] });
+      const n = await bildirimGonder(db, { tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', yalnizKisiler: true, kisiler: [] });
       return { n, sonra: (await db.tek<{ bir: number }>('SELECT 1 AS bir'))!.bir };
     });
     assert.deepEqual(sonuc, { n: 0, sonra: 1 });
@@ -138,7 +138,7 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('başkasının bildirimi görünmez, okundu, arşiv ve onay işaretlenemez (404)', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Yalnız bakıma', kisiler: [], haric: yoneticiId });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Yalnız bakıma', kisiler: [], haric: yoneticiId });
     const bakimin = (await liste('bakim')).satirlar[0];
     assert.ok(bakimin);
     assert.equal((await liste('cam')).satirlar.length, 0);
@@ -154,9 +154,9 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('okundu, tümünü okundu ve arşiv yalnız kendi satırında; arşivdeki gelenlerde görünmez', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Bir' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'İki' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Üç' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Bir' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'İki' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Üç' });
     const [ilk, ikinci] = (await liste('bakim')).satirlar;
     assert.ok(ilk && ikinci);
     const okunan = await istek<Bildirim>('bakim', 'POST', `/bildirimler/${ilk.id}/okundu`);
@@ -181,22 +181,22 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('aynı kaynak okunmamışken yeni satır açmaz, sayaç artar; okununca yenisi açılır', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kaynakKimlik: '4' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Yine durdu', kaynakKimlik: '4' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kaynakKimlik: '4' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Yine durdu', kaynakKimlik: '4' });
     const [tek] = (await liste('bakim')).satirlar;
     assert.equal((await liste('bakim')).satirlar.length, 1);
     assert.equal(tek?.tekrarSayisi, 2);
     assert.equal(tek?.baslik, 'Yine durdu');
     await istek('bakim', 'POST', `/bildirimler/${tek?.id ?? 0}/okundu`);
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Üçüncü', kaynakKimlik: '4' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Üçüncü', kaynakKimlik: '4' });
     assert.equal((await liste('bakim')).satirlar.length, 2);
     assert.equal((await sayac('bakim')).okunmamis, 1);
   });
 
   test('kaynağa bağlı açık bildirim kapatılınca okunur; başka kaynak ve kimliksiz kapanış etkilenmez', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu 9', kaynakKimlik: '9' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu 10', kaynakKimlik: '10' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu 9', kaynakKimlik: '9' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu 10', kaynakKimlik: '10' });
     assert.equal((await sayac('bakim')).okunmamis, 2);
     const kapanan = await o().vt.tx((db) => bildirimKapat(db, { tur: 'istasyonlar.makine-durdu', kaynakKimlik: '9' }));
     assert.ok(kapanan >= 1);
@@ -211,8 +211,8 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('2174-2 a: görev türü görev sınıfıyla yazılır, okununca Görevlerim\'de kalır, kaynak kapanınca bütün alıcılarda yapıldı olur', async () => {
     await bosalt();
-    await gonder({ tur: 'malzemeler.kart-onay-bekliyor', baslik: 'Kart onay bekliyor', kaynakKimlik: 'K1' });
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu 5', kaynakKimlik: '5' });
+    await gonder({ tur: 'malzemeler.kart-onay-bekliyor', kayitNo: null, baslik: 'Kart onay bekliyor', kaynakKimlik: 'K1' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu 5', kaynakKimlik: '5' });
     const gorevler = (await liste('yonetici', 'gorev')).satirlar;
     assert.deepEqual(gorevler.map((b) => [b.baslik, b.sinif, b.yapildi]), [['Kart onay bekliyor', 'gorev', null]]);
     assert.equal((await liste('yonetici', 'gelen')).satirlar.find((b) => b.baslik === 'Durdu 5')?.sinif, 'bilgi');
@@ -237,14 +237,14 @@ describe('bildirim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('2174-2 a: yeni süzgeçler yalnız kendi satırını döner (başkasının görevi görünmez)', async () => {
     await bosalt();
-    await gonder({ tur: 'malzemeler.kart-onay-bekliyor', baslik: 'Kart onay bekliyor', kaynakKimlik: 'K2' });
+    await gonder({ tur: 'malzemeler.kart-onay-bekliyor', kayitNo: null, baslik: 'Kart onay bekliyor', kaynakKimlik: 'K2' });
     for (const durum of ['gorev', 'hatirlatma', 'yapildi']) assert.equal((await liste('operator', durum)).satirlar.length, 0, durum);
     assert.equal((await istek('yonetici', 'GET', '/bildirimler?durum=gorevler')).durum, 400);
   });
 
   test('geçersiz yol ve boş başlık olayı yazmaz', async () => {
-    await assert.rejects(gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'x', yol: '//dis-site' as `/${string}` }));
-    await assert.rejects(gonder({ tur: 'istasyonlar.makine-durdu', baslik: '   ' }));
+    await assert.rejects(gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'x', yol: '//dis-site' as `/${string}` }));
+    await assert.rejects(gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: '   ' }));
   });
 
   test('3435-1: kişi tercihi yoktur; tercih uçları kalktı', async () => {

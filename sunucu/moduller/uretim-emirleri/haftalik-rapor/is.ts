@@ -21,7 +21,7 @@ export async function haftalikRaporuBildir(db: Db, an: Date = new Date()): Promi
   const r = await haftalikRapor(db, { hafta }, an);
   const { baslik, metin } = raporBildirimi(hafta, r.ozet);
   const alici = await bildirimGonder(db, {
-    tur: TUR, baslik, metin, kaynakKimlik, yol: `/uretim-emirleri/haftalik-rapor?hafta=${hafta}`, yalnizKisiler: true, kisiler: okuyanlar,
+    tur: TUR, kayitNo: null, baslik, metin, kaynakKimlik, yol: `/uretim-emirleri/haftalik-rapor?hafta=${hafta}`, yalnizKisiler: true, kisiler: okuyanlar,
   });
   return { hafta, alici };
 }

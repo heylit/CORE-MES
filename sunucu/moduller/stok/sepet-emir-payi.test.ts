@@ -119,6 +119,10 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
   };
   const rezerv = async (e: Emir): Promise<number> => Number((await o().vt.tek<{ m: string }>(
     'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_rezerve WHERE uretim_emri_id = $1 AND statu_id = $2', [e.id, statu.get(10)]))!.m);
+  // Emrin istasyondaki satırları: [adet, payın geçtiği öteki konumlar].
+  const notlar = async (e: Emir, istasyonId = e.ist.id) =>
+    istasyonSepetleriCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(istasyonId)}&uretimEmriId=${String(e.id)}`)).govde)
+      .cikan.filter((x) => x.malzemeId === hm).map((x) => [Number(x.miktar), x.baskaYerde]);
   const rezervYaz = (e: Emir, miktar: number) => o().sahip.sorgu('UPDATE stok_rezerve SET miktar = $3 WHERE uretim_emri_id = $1 AND statu_id = $2', [e.id, statu.get(10), miktar]);
   // Risk K1: her konumda sepetin toplamı serbest miktar kadardır, bir emrin bütün konumlardaki payı rezervini aşmaz.
   const dagilim = async (...yerler: { id: number; konum: number }[]): Promise<[number | null, number][][]> => {
@@ -214,6 +218,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     const e = await emir(8, { ist: eski.ist });
     await rezervYaz(e, 10);
     assert.deepEqual(await dagilim(e.ist, depo), [[[e.id, 8]], [[e.id, 2], [null, 3]]]);
+    assert.deepEqual(await notlar(e), [[8, undefined]], 'ürettiğinin hepsini gören satır not taşımaz');
   });
 
   test('iki açık emir ayrı lotta: parçası önce giren küçük kimlikli emre gitmez, ikisi de kendi parçasını görür', async () => {
@@ -275,6 +280,64 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 2 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [hm, x.ist.konum, statu.get(10)]);
     assert.equal(await rezerv(x), 5);
     assert.deepEqual(await dagilim(x.ist), [[[x.id, 3], [y.id, 3]]]);
+  });
+
+  test('emirsiz taşınan parça sepette eksik görünür; satır payın hangi konumda olduğunu söyler', async () => {
+    hm = await kart('hammadde');
+    const e = await emir(8);
+    const depoKod = (await o().vt.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [depo.konum]))!.kod;
+    // Emriyle teslim edilen parça olağan akıştır: orada kendi parçasıdır, not yok.
+    await teslimEt(e, 1);
+    assert.deepEqual([await notlar(e), await notlar(e, depo.id)], [[[7, undefined]], [[1, undefined]]]);
+    const g = await gonder(e, 5, { uretimEmriId: null, emirsiz: true });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal(g.govde.teslim.uretimEmriId, null);
+    assert.deepEqual(await notlar(e), [[2, undefined]], 'yoldayken başka konumda pay yok');
+    const al = await istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '5' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    assert.deepEqual(await dagilim(e.ist, depo), [[[e.id, 2]], [[e.id, 6]]]);
+    assert.deepEqual(await notlar(e), [[2, [{ konumKod: depoKod, miktar: '5.000' }]]], 'emriyle giden 1 sayılmaz');
+    assert.deepEqual(await notlar(e, depo.id), [[6, undefined]], 'ürettiğinden az gösteren satır yalnız kaynaktaki');
+  });
+
+  const emirsizTasi = async (e: Emir, miktar: number): Promise<void> => {
+    const g = await gonder(e, miktar, { uretimEmriId: null, emirsiz: true });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    const al = await istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(miktar) });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+  };
+  const notAdetleri = async (e: Emir) => (await notlar(e)).map(([m, y]) => [m, Array.isArray(y) ? y.map((x) => Number(x.miktar)) : y]);
+
+  test('nota yalnız bu emrin aynı statüdeki payı yazılır; başka emrin ve başka statünün payı girmez', async () => {
+    hm = await kart('hammadde');
+    const x = await emir(8, { hammadde: 20 });
+    const y = await emir(4, { ist: x.ist, parti: x.parti });
+    await emirsizTasi(x, 5);
+    await emirsizTasi(y, 2);
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 6, now())', [hm, depo.konum, x.parti, statu.get(20)]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 6)', [hm, statu.get(20), x.id]);
+    const [istasyondaki, depodaki] = await dagilim(x.ist, depo);
+    const payi = (l: [number | null, number][] | undefined, e: Emir) => l?.filter((s) => s[0] === e.id).reduce((t, s) => t + s[1], 0);
+    assert.deepEqual([payi(istasyondaki, x), payi(istasyondaki, y), payi(depodaki, x), payi(depodaki, y)], [5, 0, 3, 4]);
+    assert.deepEqual(await notAdetleri(x), [[5, [3]]]);
+  });
+
+  test('öteki konumdan emriyle çıkan parça orada eksi net bırakır; not yalnız orada duran payı yazar', async () => {
+    hm = await kart('hammadde');
+    const e = await emir(8);
+    await emirsizTasi(e, 5);
+    await teslimEt(e, 2, { kaynak: { istasyonId: depo.id }, hedef: { istasyonId: freze.id } });
+    assert.deepEqual(await dagilim(e.ist, depo, freze), [[[e.id, 3]], [[e.id, 3]], [[e.id, 2]]]);
+    assert.deepEqual(await notAdetleri(e), [[3, [3]]]);
+  });
+
+  test('payın aynı istasyondaki öteki lota geçen kısmı nota yazılmaz; o satır sepette zaten görünür', async () => {
+    hm = await kart('hammadde');
+    const eski = await emir(3);
+    await iptalEt(eski);
+    const e = await emir(8, { ist: eski.ist });
+    await emirsizTasi(e, 5);
+    assert.deepEqual(await notAdetleri(e), [[3, undefined], [3, [2]]]);
   });
 
   test('üste birleşmiş kolun parçası üst emrin kendi parçasıdır', async () => {

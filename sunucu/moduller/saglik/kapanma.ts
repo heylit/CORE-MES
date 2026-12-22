@@ -120,7 +120,7 @@ export async function kapanmayiKaydet(db: Db, b: Pick<AcilisBaglami, 'gunlukDizi
   await arsivle(b.gunlukDizini, path.join(b.gunlukDizini, SUREN_ISTEKLER_DOSYASI), `suren-istekler-${damga}.json`);
   if (id !== null) {
     await bildirimGonder(db, {
-      tur: 'saglik.sunucu-kapandi', baslik: 'Sunucu kapandı',
+      tur: 'saglik.sunucu-kapandi', kayitNo: null, baslik: 'Sunucu kapandı',
       metin: kapanmaBildirimMetni(kapanis.kapandiAn, kapaliSn, karar.neden, TESIS_SAAT_DILIMI), yol: `/ayarlar?sistem=kapanmalar&kayit=${String(id)}`, kaynakKimlik: String(id),
     });
   }

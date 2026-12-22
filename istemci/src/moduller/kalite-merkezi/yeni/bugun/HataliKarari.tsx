@@ -94,7 +94,7 @@ export function useHataliKarari(ncrler: readonly { no?: unknown }[], etkin: bool
       >
         {secili && (
           <>
-            <p>{secili.uretimEmri.emirNo} Op {secili.isEmri.opNo} ({secili.isEmri.ad}), makine {secili.makine ? makineMetni(secili) : 'bilinmiyor'}: {secili.adet} adet, {secili.hurdaNedeni.ad}. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
+            <p>{secili.uretimEmri.emirNo} Op {secili.isEmri.opNo} ({secili.isEmri.ad}), çıktığı makine {secili.makine ? makineMetni(secili) : 'bilinmiyor'}: {secili.adet} adet, {secili.hurdaNedeni.ad}. Karar geri alınamaz; aynı işlemde NCR açılır.</p>
             {secili.arsivde && <p className="tc-km1-soluk">Emir arşivde; rework verilemez, hurda, red ya da kabul verin.</p>}
             <div className="tc-km1-alanlar">
               <Secim

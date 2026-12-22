@@ -56,6 +56,32 @@ const sira = (tablo: HTMLElement) => [...tablo.querySelectorAll('tbody tr[data-s
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); tabloTercihleriniSifirla(); });
 
 describe('4678 emirde adımlar ortak tabloda', () => {
+  it('4694: Hatalı sütunu kalitede bekleyeni ayrı yazar; hepsinin kararı verilmişse yalnız toplam kalır', async () => {
+    const ie = (kalitede: number) => ({ ...ADIMLI, isEmirleri: [isEmri(10, { sayim: { saglam: 8, hurda: 0, red: 0, hatali: 2, kalitede } }), isEmri(20, {})] });
+    const metin = async (kalitede: number) => {
+      sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: ie(kalitede) }) });
+      ac([{ yol: '/', ekran: () => <AdimTablosu emirId={5} satirlar={SATIRLAR} ustKayit={false} /> }], '/');
+      const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+      await waitFor(() => { expect(hucre(tablo, 10, 'hatali')?.textContent).toMatch(/^2/); });
+      const m = hucre(tablo, 10, 'hatali')?.textContent;
+      cleanup();
+      return m;
+    };
+    expect([await metin(2), await metin(0)]).toEqual(['22 kalitede', '2']);
+  });
+
+  it('4694: telefon kartında kararı bekleyen hatalı parça durumun yanında yazar; bekleyen yoksa yazmaz', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const ie = { ...ADIMLI, isEmirleri: [isEmri(10, { sayim: { saglam: 8, hurda: 0, red: 0, hatali: 2, kalitede: 2 } }), isEmri(20, { sayim: { saglam: 1, hurda: 0, red: 0, hatali: 1, kalitede: 0 } })] };
+    sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: ie }) });
+    ac([{ yol: '/', ekran: () => <AdimTablosu emirId={5} satirlar={SATIRLAR} ustKayit={false} /> }], '/');
+    // Hatalı sütunu telefon kartında gizlidir (data-kart-gizli); sayı durum hücresinde okunur.
+    const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+    await waitFor(() => { expect(hucre(tablo, 10, 'durum')?.textContent).toMatch(/2 kalitede$/); });
+    expect(hucre(tablo, 10, 'hatali')?.hasAttribute('data-kart-gizli')).toBe(true);
+    expect(hucre(tablo, 20, 'durum')?.textContent).not.toMatch(/kalitede/);
+  });
+
   it('her sütunun genişliği tutamağından ayarlanır, düzen bu tablonun adıyla saklanır; sütun gizleme ve CSV seçeneklerdedir', async () => {
     const tablo = await kur();
     const tutamak = within(tablo).getByRole('separator', { name: 'Makine · istasyon sütun genişliği' });

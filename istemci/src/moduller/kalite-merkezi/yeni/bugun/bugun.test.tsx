@@ -214,9 +214,17 @@ describe('Hatalı parça kararı', () => {
     ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, makine: null }] });
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
     await within(bolum).findAllByText('UE-0007 · Op 20');
-    expect(within(bolum).getByText(/Makine —/)).toBeTruthy();
+    expect(within(bolum).getByText(/Çıktığı makine —/)).toBeTruthy();
     fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
-    expect(within(await screen.findByRole('dialog')).getByText(/makine bilinmiyor: 2 adet/)).toBeTruthy();
+    expect(within(await screen.findByRole('dialog')).getByText(/çıktığı makine bilinmiyor: 2 adet/)).toBeTruthy();
+  });
+
+  it('4694: hatalı parçanın kendi lotu listede görünür; lotsuz kayıtta lot yazılmaz', async () => {
+    ac(MUHENDIS, {}, { emirler: [] }, { kayitlar: [{ ...HATALI, lot: { karantina: 'UL-2600001-H', dogan: null } }, { ...HATALI, id: 6, uretimEmri: { ...HATALI.uretimEmri, emirNo: 'UE-0008' } }] });
+    const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });
+    const satir = async (no: string) => (await within(bolum).findAllByText(`${no} · Op 20`))[0]!.closest('tr')!;
+    expect(within(await satir('UE-0007')).getByText('UL-2600001-H')).toBeTruthy();
+    expect(within(await satir('UE-0008')).queryByText(/UL-/)).toBeNull();
   });
 
   it('onaylayabilen kararı pencereden verir; NCR sıradaki numarayla ve tekrar korumalı gider', async () => {
@@ -229,8 +237,8 @@ describe('Hatalı parça kararı', () => {
     fireEvent.click(within(within(bolum).getByText('UE-0007 · Op 20').closest('tr')!).getByRole('button', { name: 'Karar ver' }));
     const pencere = screen.getByRole('dialog', { name: 'Hatalı parça kararı' });
     // 4019: parçanın çıktığı makine listede ve pencerede.
-    expect(within(bolum).getByText(/Makine CNC-04 Torna/)).toBeTruthy();
-    expect(within(pencere).getByText(/makine CNC-04 Torna:/)).toBeTruthy();
+    expect(within(bolum).getByText(/Kalitede, karar bekliyor · Takım kırılması · Çıktığı makine CNC-04 Torna/)).toBeTruthy();
+    expect(within(pencere).getByText(/çıktığı makine CNC-04 Torna:/)).toBeTruthy();
     fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: 'hurda' } });
     fireEvent.change(within(pencere).getByLabelText(/^Ciddiyet/), { target: { value: 'Majör' } });
     fireEvent.change(within(pencere).getByLabelText('Gerekçe'), { target: { value: 'Kurtarılamaz' } });

@@ -401,7 +401,7 @@ describe('kademeli uyarı motoru (3405, gerçek PostgreSQL)', () => {
       ? [{ kayit, no: 'ORN-ST-1', baslik: 'Onay', yol: '/satin-alma/onaylar', baslangic: '2029-12-02', yapanlar: [onaylayan.id], yoneticiler: [] }] : []));
     try {
       await ilerlet();
-      await vt().tx((db) => bildirimGonder(db, { tur: 'satin-alma.hatirlatma-onay-bekliyor', baslik: 'ORN-ST-1', kaynakKimlik: kayit, kisiler: [onaylayan.id], yalnizKisiler: true }));
+      await vt().tx((db) => bildirimGonder(db, { tur: 'satin-alma.hatirlatma-onay-bekliyor', kayitNo: null, baslik: 'ORN-ST-1', kaynakKimlik: kayit, kisiler: [onaylayan.id], yalnizKisiler: true }));
       const eskiTur = async () => (await ortam!.sahip.sorgu<{ yapildi: boolean }>(
         "SELECT yapildi IS NOT NULL AS yapildi FROM bildirim_kaydi WHERE tur = 'satin-alma.hatirlatma-onay-bekliyor' AND kisi_id = $1", [onaylayan.id])).map((x) => x.yapildi);
       assert.deepEqual(await eskiTur(), [false]);

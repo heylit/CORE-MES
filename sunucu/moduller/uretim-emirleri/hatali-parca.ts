@@ -129,7 +129,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   const tip = kaliteTipiSec(await operasyonTipleri(db));
   if (tip === null) throw cakisma(HATALI_KALITE_TIPI_YOK);
   const kalite: EklenenAdim = {
-    opNo: 0, ad: KALITE_ADIMI, operasyonTipiId: tip.id, istasyonId: kaliteIstasyonuSec(tip, await aktifIstasyonlar(db), adim.istasyonId),
+    opNo: 0, ad: KALITE_ADIMI, operasyonTipiId: tip.id, istasyonId: kaliteIstasyonuSec(tip, await aktifIstasyonlar(db)),
     tur: 'ek', ekAciklama: `OP ${adim.opNo}: ${neden.ad}`, bagimlilik: 'bekleyen',
   };
   const rework: EklenenAdim = {

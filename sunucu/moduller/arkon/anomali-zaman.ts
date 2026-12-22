@@ -71,7 +71,7 @@ async function olayAc(db: Db, simdi: number, o: sorgular.YeniAnomaliOlayi): Prom
   const is = `${o.emirNo ?? `İş ${o.isEmriId}`}${o.opNo === null ? '' : ` · OP ${o.opNo}`}`;
   const birim = o.tur === 'teslim-riski' ? ' (teslim gününden sonra)' : '';
   await bildirimGonder(db, {
-    tur: BILDIRIM_TURU[o.tur], baslik: `${OLAY_ADI[o.tur]}: ${is}`, metin: `${Math.round(o.dakika)} dk${birim}`, yol: '/arkon/anomali',
+    tur: BILDIRIM_TURU[o.tur], kayitNo: o.emirNo ?? null, baslik: `${OLAY_ADI[o.tur]}: ${is}`, metin: `${Math.round(o.dakika)} dk${birim}`, yol: '/arkon/anomali',
     kaynakKimlik: `${o.tur}:${o.isEmriId}${o.kayitId === null ? '' : `:${o.kayitId}`}`,
   });
   await sorgular.anomaliOlayiBildirildi(db, id, iso(simdi));

@@ -9,7 +9,7 @@ const YOL = '/plan';
 const kaynak = (id: number): string => String(id);
 
 export async function onayBekliyorBildir(db: Db, id: number, ad: string, gonderenId: number): Promise<void> {
-  await bildirimGonder(db, { tur: 'plan.taslak-onay-bekliyor', baslik: 'Onay bekleyen plan taslağı', metin: ad, yol: YOL, kaynakKimlik: kaynak(id), haric: gonderenId });
+  await bildirimGonder(db, { tur: 'plan.taslak-onay-bekliyor', kayitNo: null, baslik: 'Onay bekleyen plan taslağı', metin: ad, yol: YOL, kaynakKimlik: kaynak(id), haric: gonderenId });
 }
 
 export async function onayBekliyorKapat(db: Db, id: number): Promise<void> {
@@ -23,7 +23,7 @@ export async function onaySonucuBildir(db: Db, id: number, ad: string, sonuc: 'o
   if (son === undefined || son.gonderenKisiId === kararVeren) return;
   await bildirimGonder(db, {
     tur: sonuc === 'onaylandi' ? 'plan.taslak-onaylandi' : 'plan.taslak-geri-gonderildi',
-    baslik: sonuc === 'onaylandi' ? 'Plan taslağın canlıya alındı' : 'Plan taslağın geri gönderildi', metin: ad, yol: YOL,
+    kayitNo: null, baslik: sonuc === 'onaylandi' ? 'Plan taslağın canlıya alındı' : 'Plan taslağın geri gönderildi', metin: ad, yol: YOL,
     // Her gönderim turu kendi sonucunu yazar: okunmamış eski sonuç yenisini yutmasın.
     kaynakKimlik: `${kaynak(id)}:${sonuc}:${son.gonderme}`, kisiler: [son.gonderenKisiId], haric: kararVeren,
   });

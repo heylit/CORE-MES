@@ -123,7 +123,7 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
 
   test('seçimsiz türde işlem kuralı geçer (yönetici dahil)', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kaynakKimlik: 'a-1' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kaynakKimlik: 'a-1' });
     const al = await alanlar('istasyonlar.makine-durdu');
     assert.ok(al.includes(kim('bakim')));
     assert.ok(al.includes(yoneticiId));
@@ -133,13 +133,13 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
   test('BIL-10: seçimli türde yalnız seçilen rol ve kişiler alır; yönetici seçilmediyse almaz (761 b)', async () => {
     await ayarla('istasyonlar.makine-durdu', [await rolNo('kalite')], [kim('operator')]);
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kaynakKimlik: 'a-2' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kaynakKimlik: 'a-2' });
     assert.deepEqual(await alanlar('istasyonlar.makine-durdu'), sirala([kim('kalite'), kim('operator')]));
   });
 
   test('BIL-10: kayda bağlı kişi seçimden bağımsız alır; tetikleyen almaz', async () => {
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kisiler: [kim('mudur')], haric: kim('operator') });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kisiler: [kim('mudur')], haric: kim('operator') });
     assert.deepEqual(await alanlar('istasyonlar.makine-durdu'), sirala([kim('kalite'), kim('mudur')]));
   });
 
@@ -168,7 +168,7 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
     assert.equal(s.surum, null);
     assert.deepEqual(s.rolIdleri, []);
     await bosalt();
-    await gonder({ tur: 'istasyonlar.makine-durdu', baslik: 'Durdu', kaynakKimlik: 'a-3' });
+    await gonder({ tur: 'istasyonlar.makine-durdu', kayitNo: null, baslik: 'Durdu', kaynakKimlik: 'a-3' });
     const al = await alanlar('istasyonlar.makine-durdu');
     assert.ok(al.includes(kim('bakim')) && al.includes(yoneticiId) && !al.includes(kim('kalite')));
   });
@@ -176,7 +176,7 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
   test('yönetici rolü seçilirse yönetici alır', async () => {
     await ayarla('satin-alma.talep-onay-bekliyor', [await rolNo('yonetici')], []);
     await bosalt();
-    await gonder({ tur: 'satin-alma.talep-onay-bekliyor', baslik: 'Talep', kaynakKimlik: 't-1' });
+    await gonder({ tur: 'satin-alma.talep-onay-bekliyor', kayitNo: null, baslik: 'Talep', kaynakKimlik: 't-1' });
     assert.deepEqual(await alanlar('satin-alma.talep-onay-bekliyor'), [yoneticiId]);
   });
 
@@ -187,17 +187,17 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
     assert.deepEqual(s.varsayilanIslemler, []);
     assert.equal((await satir('istasyonlar.makine-durdu')).kip, 'yerine');
     await bosalt();
-    await gonder({ tur: 'siparisler.siparis-onaylandi', baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-1', kisiler: [kim('operator')] });
+    await gonder({ tur: 'siparisler.siparis-onaylandi', kayitNo: null, baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-1', kisiler: [kim('operator')] });
     assert.deepEqual(await alanlar('siparisler.siparis-onaylandi'), [kim('operator')]);
     await ayarla('siparisler.siparis-onaylandi', [], [kim('mudur'), kim('bakim')]);
     await bosalt();
-    await gonder({ tur: 'siparisler.siparis-onaylandi', baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-2', kisiler: [kim('operator')] });
+    await gonder({ tur: 'siparisler.siparis-onaylandi', kayitNo: null, baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-2', kisiler: [kim('operator')] });
     assert.deepEqual(await alanlar('siparisler.siparis-onaylandi'), sirala([kim('operator'), kim('mudur')]));
     await bosalt();
-    await gonder({ tur: 'siparisler.siparis-onaylandi', baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-3', kisiler: [kim('operator')], haric: kim('mudur') });
+    await gonder({ tur: 'siparisler.siparis-onaylandi', kayitNo: null, baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-3', kisiler: [kim('operator')], haric: kim('mudur') });
     assert.deepEqual(await alanlar('siparisler.siparis-onaylandi'), sirala([kim('operator'), kim('mudur')]), '3639: ek alıcı listesinde açıkça olan başlatan kendi eylemini alır');
     await bosalt();
-    await gonder({ tur: 'siparisler.siparis-onaylandi', baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-4', kisiler: [kim('operator')], haric: kim('kalite') });
+    await gonder({ tur: 'siparisler.siparis-onaylandi', kayitNo: null, baslik: 'Onaylandı', yol: '/siparisler/1', kaynakKimlik: 's-4', kisiler: [kim('operator')], haric: kim('kalite') });
     assert.deepEqual(await alanlar('siparisler.siparis-onaylandi'), sirala([kim('operator'), kim('mudur')]), 'listede olmayan başlatan almaz');
     await ayarla('siparisler.siparis-onaylandi', [], []);
   });
@@ -205,7 +205,7 @@ describe('bildirim alıcıları (760 c, 761 b, gerçek PostgreSQL)', () => {
   test('3597 a: yalnız kişilere giden kayda bağlı türde (proje görevi) seçim atananı susturmaz', async () => {
     await ayarla('projeler.gorev-atandi', [], [yoneticiId]);
     await bosalt();
-    await gonder({ tur: 'projeler.gorev-atandi', baslik: 'Görev', yol: '/proje-gorevlerim', kisiler: [yoneticiId, kim('kalite')], yalnizKisiler: true });
+    await gonder({ tur: 'projeler.gorev-atandi', kayitNo: null, baslik: 'Görev', yol: '/proje-gorevlerim', kisiler: [yoneticiId, kim('kalite')], yalnizKisiler: true });
     const al = await alanlar('projeler.gorev-atandi');
     assert.ok(al.includes(yoneticiId));
     await ayarla('projeler.gorev-atandi', [], []);

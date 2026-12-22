@@ -53,7 +53,7 @@ export async function profilOku(db: Db, kullanici: Kullanici, simdi: Date): Prom
 export async function geriBildirimGonder(db: Db, kullanici: Kullanici, govde: GeriBildirimGonderGovdesi): Promise<GeriBildirim> {
   const kayit = await s.geriBildirimEkle(db, kullanici.id, { konu: govde.konu, tur: govde.tur, metin: govde.metin.trim() });
   await bildirimGonder(db, {
-    tur: gelenBildirimTuru(kayit.konu), baslik: `#${kayit.id} yeni kayıt`, metin: kayit.metin,
+    tur: gelenBildirimTuru(kayit.konu), kayitNo: `#${kayit.id}`, baslik: `#${kayit.id} yeni kayıt`, metin: kayit.metin,
     yol: '/geri-bildirim', kaynakKimlik: String(kayit.id), haric: kullanici.id,
   });
   return disaGeriBildirim(kayit);
@@ -141,7 +141,7 @@ async function yazanaBildir(
 ): Promise<void> {
   const yazan = await s.kayitYazani(db, id);
   if (yazan === null) return;
-  await bildirimGonder(db, { tur, baslik: `#${id} ${baslikEki}`, metin, yol: '/profil', kisiler: [yazan], haric: yapan });
+  await bildirimGonder(db, { tur, kayitNo: `#${id}`, baslik: `#${id} ${baslikEki}`, metin, yol: '/profil', kisiler: [yazan], haric: yapan });
 }
 
 const mevcutYazim = (t: s.TakipSatiri | null): s.TakipYazimi => ({

@@ -26,14 +26,19 @@ export function degisimEngeli(a: Pick<IsEmri, 'durum' | 'fason'> & Partial<Pick<
 export const otomatikGkkMi = (a: Pick<IsEmri, 'tur' | 'ekAciklama'>): boolean => a.tur === 'ek' && a.ekAciklama === 'Otomatik GKK';
 // 3809: otomatik kontrol adımı (GKK ya da kaynağında muayene) terminalden yürümez; Kalite Merkezi'nin kararıyla kapanır.
 // 4298: rotadan gelen dış kontrol adımı da öyle; türü operasyon tipinin kodundan (GKK, KYM).
-type KontrolAdimi = Pick<IsEmri, 'tur' | 'ekAciklama'> & Partial<Pick<IsEmri, 'kontrolDisi' | 'tip'>>;
+// 4694: hatalı parçanın kalite kararı adımı da kalitededir; adım yerine makine değil kalite yazılır.
+type KontrolAdimi = Pick<IsEmri, 'tur' | 'ekAciklama'> & Partial<Pick<IsEmri, 'kontrolDisi' | 'tip' | 'ad' | 'durum'>>;
+const KALITEDE_BEKLIYOR = 'Kalitede, karar bekliyor';
 export const otomatikKontrolEtiketi = (a: KontrolAdimi): string | null => {
   if (a.kontrolDisi === true) return a.tip?.kod === 'KYM' ? 'Dış kontrol · muayene' : a.tip?.kod === 'GKK' ? 'Dış kontrol · GKK' : 'Dış kontrol';
+  if (a.tur === 'ek' && a.ad === 'Kalite kararı') return a.durum === 'tamam' || a.durum === 'iptal' ? null : KALITEDE_BEKLIYOR;
   return a.tur !== 'ek' ? null : a.ekAciklama === 'Otomatik GKK' ? 'Otomatik GKK' : a.ekAciklama === 'Otomatik kaynağında muayene' ? 'Otomatik muayene' : null;
 };
 export const KONTROL_KALITEDEN = "Kalite Merkezi'nden kapanır";
 export function OtomatikKontrolRozeti({ adim }: { adim: KontrolAdimi }) {
   const etiket = otomatikKontrolEtiketi(adim);
+  // 4694: rozet kaliteyi zaten söyler; kapanış notu ipucunda kalır.
+  if (etiket === KALITEDE_BEKLIYOR) return <> <span title={KONTROL_KALITEDEN}><Rozet ton="bilgi">{etiket}</Rozet></span></>;
   return etiket === null ? null : <> <Rozet ton="bilgi">{etiket}</Rozet> <small>{KONTROL_KALITEDEN}</small></>;
 }
 

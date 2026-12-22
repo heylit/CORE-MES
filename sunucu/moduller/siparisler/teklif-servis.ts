@@ -248,13 +248,13 @@ async function surumuYaz(
   if (t.rfqId !== null) await teklifSurumuBelgeIzi(db, kullanici, t.rfqId, surum.id);
   if (iskontoOnayiGerekir(g.iskontoOrani)) {
     await bildirimGonder(db, {
-      tur: 'siparisler.iskonto-onay-bekliyor', baslik: `İskonto onayı bekleyen teklif: ${t.no}`, metin: `%${g.iskontoOrani} iskonto`,
+      tur: 'siparisler.iskonto-onay-bekliyor', kayitNo: t.no, baslik: `İskonto onayı bekleyen teklif: ${t.no}`, metin: `%${g.iskontoOrani} iskonto`,
       yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), haric: kullanici.id, alanlar: olayAlanlari('siparisler.iskonto-onay-bekliyor', { iskonto_orani: g.iskontoOrani }),
     });
   }
   if (terminOnayi) {
     await bildirimGonder(db, {
-      tur: 'siparisler.termin-onay-bekliyor', baslik: `Termin onayı bekleyen teklif: ${t.no}`, metin: `İstenen termin ${g.planTaslagi?.istenenTermin ?? ''} başka siparişi geciktiriyor`,
+      tur: 'siparisler.termin-onay-bekliyor', kayitNo: t.no, baslik: `Termin onayı bekleyen teklif: ${t.no}`, metin: `İstenen termin ${g.planTaslagi?.istenenTermin ?? ''} başka siparişi geciktiriyor`,
       yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), haric: kullanici.id,
       alanlar: olayAlanlari('siparisler.termin-onay-bekliyor', { termine_kalan_gun: kalanGun(g.planTaslagi?.istenenTermin, Date.now()) }),
     });
@@ -349,7 +349,7 @@ async function onaySonucunuBildir(db: Db, kullanici: Kullanici, id: number, ne: 
   if (veren !== null) {
     await bildirimGonder(db, {
       tur: ne === 'iskonto' ? 'siparisler.iskonto-onaylandi' : 'siparisler.termin-onaylandi',
-      baslik: `${ne === 'iskonto' ? 'İskontosu' : 'Termini'} onaylanan teklif: ${t.no}`, yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), kisiler: [veren], haric: kullanici.id,
+      kayitNo: t.no, baslik: `${ne === 'iskonto' ? 'İskontosu' : 'Termini'} onaylanan teklif: ${t.no}`, yol: `/siparisler/teklifler/${id}`, kaynakKimlik: String(id), kisiler: [veren], haric: kullanici.id,
     });
   }
   return t;

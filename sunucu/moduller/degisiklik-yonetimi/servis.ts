@@ -767,7 +767,7 @@ export async function ecnTeyit(db: Db, kullanici: Kullanici, id: number, g: EcnT
 async function ecnBildirimleriAc(db: Db, e: EmirSatiri, bolumler: readonly EcnBolumu[], yayinlayan: number): Promise<void> {
   for (const b of bolumler) {
     await bildirimGonder(db, {
-      tur: ECN_BILDIRIM_TURLERI[b], baslik: `${ecnNo(e.no)}: ${e.baslik}`,
+      tur: ECN_BILDIRIM_TURLERI[b], kayitNo: ecnNo(e.no), baslik: `${ecnNo(e.no)}: ${e.baslik}`,
       metin: `${ECN_BOLUM_ADLARI[b]} değişikliği okuyup uyguladığını teyit edecek.`,
       yol: `/degisiklik-yonetimi/degisiklikler/emirler/${String(e.id)}?sekme=ecn`, kaynakKimlik: String(e.id), haric: yayinlayan,
     });

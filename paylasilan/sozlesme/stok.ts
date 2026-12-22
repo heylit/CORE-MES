@@ -1811,6 +1811,8 @@ export const istasyonSepetiCevabi = z.object({
     sonEtiketId: z.number().int().optional(),
     // 4481 D2: satırın emri partiden değil emrin rezervinden (emirsiz partinin payı); gönderim emirle yazılır.
     rezervPayi: z.boolean().optional(),
+    // 4700: satır emrin burada ürettiğinden az gösteriyorsa payın geçtiği öteki konumlar; fark yoksa gelmez.
+    baskaYerde: z.array(z.object({ konumKod: z.string(), miktar: ondalikMetinSemasi })).optional(),
   })),
 });
 export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;

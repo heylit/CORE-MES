@@ -59,7 +59,7 @@ export async function kartsizIzinIste(db: Db, k: Kullanici, emirId: number, g: K
   const { z } = await izinVeAn(db, id, false);
   const adim = z.adimAd === null || z.adimOpNo === null ? '' : ` · Op ${String(z.adimOpNo)} ${z.adimAd}`;
   await bildirimGonder(db, {
-    tur: TUR, baslik: `Kartsız başlatma izni istendi: ${z.emirNo}${adim}`, metin: `${z.isteyenAd} refakat kartı olmadan başlatmak istiyor.`,
+    tur: TUR, kayitNo: z.emirNo, baslik: `Kartsız başlatma izni istendi: ${z.emirNo}${adim}`, metin: `${z.isteyenAd} refakat kartı olmadan başlatmak istiyor.`,
     yol: `/adim-durumu/kartsiz-izin/${id}`, kaynakKimlik: String(id), haric: k.id,
   });
   return cevap(z, Date.parse(an));

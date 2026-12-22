@@ -480,7 +480,7 @@ export async function malzemeIstegiGecir(db: Db, k: IstekKisisi, id: number, gec
 async function istekHazirBildir(db: Db, yapanKisiId: number, i: IstekHam): Promise<void> {
   const o = await malzemeOzeti(db, i.malzemeId);
   await bildirimGonder(db, {
-    tur: 'stok.istek-hazir', baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} hazırlanıyor`.slice(0, 200),
+    tur: 'stok.istek-hazir', kayitNo: i.no, baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} hazırlanıyor`.slice(0, 200),
     metin: `${bindenMetin(binde(i.miktar))}${o?.birim ? ` ${o.birim}` : ''} isteğin hazırlanmaya başladı.`, kisiler: [i.kisiId], haric: yapanKisiId, kaynakKimlik: i.no,
   });
 }
@@ -488,7 +488,7 @@ async function istekTeslimEdildiBildir(db: Db, yapanKisiId: number, i: IstekHam,
   const o = await malzemeOzeti(db, i.malzemeId);
   const birim = o?.birim ? ` ${o.birim}` : '';
   await bildirimGonder(db, {
-    tur: 'stok.istek-teslim-edildi', baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} teslim edildi`.slice(0, 200),
+    tur: 'stok.istek-teslim-edildi', kayitNo: i.no, baslik: `${i.no}: ${o?.ad ?? o?.kod ?? 'malzeme'} teslim edildi`.slice(0, 200),
     metin: `${bindenMetin(binde(karsilanan))}${birim} teslim edildi${binde(karsilanan) === binde(i.miktar) ? '' : ` (istenen ${bindenMetin(binde(i.miktar))}${birim})`}; istek kapandı.`,
     kisiler: [i.kisiId], haric: yapanKisiId, kaynakKimlik: i.no,
   });
@@ -1122,6 +1122,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
         sonrakiYok: 'yok' in s ? s.yok : null,
         sonrakiAdim: 'adim' in s ? s.adim : null,
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
+        ...(x.baskaYerde ? { baskaYerde: x.baskaYerde } : {}),
         ...(etiket.length > 0 ? { etiketlenen: bindenMetin(etiket.reduce((t, e) => t + binde(e.acik), 0n)), sonEtiketId: etiket.at(-1)!.etiketId } : {}),
       };
     }),
@@ -1406,7 +1407,7 @@ export async function okutarakAl(db: Db, k: Kullanici, g: OkutarakAlGovdesi): Pr
   await teslimiKapat(db, k.id, t, miktar, t.surum, 'miktar');
   const alan = (await kisiAdlari(db, [k.id])).get(k.id) ?? null;
   await bildirimGonder(db, {
-    tur: 'stok.okutarak-alindi', baslik: `${yer.ad}: ${o.ad ?? o.kod} okutarak alındı`.slice(0, 200),
+    tur: 'stok.okutarak-alindi', kayitNo: t.no, baslik: `${yer.ad}: ${o.ad ?? o.kod} okutarak alındı`.slice(0, 200),
     metin: `${miktar}${o.birim ? ` ${o.birim}` : ''} ${hedefIstasyon.ad} istasyonuna alındı${alan ? ` (${alan})` : ''}, ${t.no}. İtiraz: Okut > Teslim et.`,
     kisiler: (await istasyondakiKisiler(db, yer.istasyonId)).map((x) => x.kisiId), haric: k.id, kaynakKimlik: t.no,
   });
@@ -1464,7 +1465,7 @@ export async function kartlaAl(db: Db, k: Kullanici, id: number, g: KartlaAlGovd
   if (satir.istasyonId !== null) {
     const alan = (await kisiAdlari(db, [k.id])).get(k.id) ?? null;
     await bildirimGonder(db, {
-      tur: 'stok.okutarak-alindi', baslik: `${satir.konumAd ?? satir.konumKod}: ${satir.malzemeAd ?? satir.malzemeKod ?? 'malzeme'} kartla alındı`.slice(0, 200),
+      tur: 'stok.okutarak-alindi', kayitNo: t.no, baslik: `${satir.konumAd ?? satir.konumKod}: ${satir.malzemeAd ?? satir.malzemeKod ?? 'malzeme'} kartla alındı`.slice(0, 200),
       metin: `${miktar}${satir.birim ? ` ${satir.birim}` : ''} ${hedefIstasyon.ad} istasyonuna alındı${alan ? ` (${alan})` : ''}, ${t.no}. İtiraz: Okut > Teslim et.`,
       kisiler: (await istasyondakiKisiler(db, satir.istasyonId)).map((x) => x.kisiId), haric: k.id, kaynakKimlik: t.no,
     });
@@ -1487,7 +1488,7 @@ export async function suresiDolanTeslimleriIptal(db: Db): Promise<number> {
     const hedefIstasyonId = (await sorgular.teslimUclari(db, [t.hedefKonumId]))[0]?.istasyonId ?? null;
     const alicilar = hedefIstasyonId === null ? [] : (await istasyondakiKisiler(db, hedefIstasyonId)).map((x) => x.kisiId);
     await bildirimGonder(db, {
-      tur: 'stok.teslim-suresi-doldu', baslik: `${t.no}: yolda süresi doldu`,
+      tur: 'stok.teslim-suresi-doldu', kayitNo: t.no, baslik: `${t.no}: yolda süresi doldu`,
       metin: `${t.no} alınmadan süresi doldu ve iptal oldu; malzeme kaynakta kalır. Göndermek için yeniden Teslim et.`,
       kisiler: [...new Set([t.gonderenKisiId, ...alicilar])], kaynakKimlik: t.no,
     });

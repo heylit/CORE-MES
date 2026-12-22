@@ -222,9 +222,9 @@ async function bildir(
   const konu = await anaKonu(db, k, t.id);
   const duzenleyen = (await kisiAdlari(db, [t.duzenleyenKisiId])).get(t.duzenleyenKisiId) ?? '';
   await bildirimGonder(db, {
-    tur, baslik: `${t.baslik} (${zaman})`, yol: `/profil/toplantilarim/${String(t.id)}`, kaynakKimlik: String(t.id), kisiler: alicilar, haric: k.id,
+    tur, kayitNo: konu?.no ?? null, baslik: `${t.baslik} (${zaman})`, yol: `/profil/toplantilarim/${String(t.id)}`, kaynakKimlik: String(t.id), kisiler: alicilar, haric: k.id,
     epostaYok: !eposta,
-    eposta: { ...(konu?.no ? { kayitNo: konu.no } : {}), toplanti: { baslik: t.baslik, zamanAraligi: zaman, yer: t.yer, duzenleyen } },
+    eposta: { toplanti: { baslik: t.baslik, zamanAraligi: zaman, yer: t.yer, duzenleyen } },
   });
 }
 
@@ -357,7 +357,7 @@ export async function toplantiYapildiIsaretle(db: Db, k: Kullanici, id: number, 
   const kararSayisi = (await s.kararlar(db, id)).length;
   const aksiyonSayisi = (await s.aksiyonlar(db, id)).length;
   await bildirimGonder(db, {
-    tur: 'toplantilar.tutanak', baslik: `${t.baslik}: ${String(kararSayisi)} karar, ${String(aksiyonSayisi)} aksiyon`,
+    tur: 'toplantilar.tutanak', kayitNo: null, baslik: `${t.baslik}: ${String(kararSayisi)} karar, ${String(aksiyonSayisi)} aksiyon`,
     yol: `/profil/toplantilarim/${String(id)}`, kaynakKimlik: String(id), kisiler: (await s.katilimcilar(db, id)).map((x) => x.kisiId), haric: k.id,
   });
   return ayrintiKur(db, k, t);
@@ -406,7 +406,7 @@ export async function aksiyonYaz(
   await gundemSirasiDenetle(db, id, g.gundemSira);
   const aksiyonId = await kisitKorumali(KISITLAR, () => s.aksiyonEkle(db, id, g, k.id));
   await bildirimGonder(db, {
-    tur: 'toplantilar.aksiyon', baslik: hatirlatmaBasligi(g.metin, g.sonTarih), yol: `/profil/toplantilarim/${String(id)}`,
+    tur: 'toplantilar.aksiyon', kayitNo: null, baslik: hatirlatmaBasligi(g.metin, g.sonTarih), yol: `/profil/toplantilarim/${String(id)}`,
     kaynakKimlik: String(aksiyonId), kisiler: [g.sorumluKisiId], haric: k.id,
   });
   return ayrintiKur(db, k, t);
@@ -504,7 +504,7 @@ export async function aksiyonHatirlatmalari(db: Db, simdi: Date = new Date()): P
   const satirlar = await s.hatirlatilacakAksiyonlar(db, tesisGunu(simdi));
   for (const a of satirlar) {
     await bildirimGonder(db, {
-      tur: a.tur === 'gecikti' ? 'toplantilar.aksiyon-gecikti' : 'toplantilar.aksiyon-yaklasti', baslik: hatirlatmaBasligi(a.metin, a.sonTarih),
+      tur: a.tur === 'gecikti' ? 'toplantilar.aksiyon-gecikti' : 'toplantilar.aksiyon-yaklasti', kayitNo: null, baslik: hatirlatmaBasligi(a.metin, a.sonTarih),
       yol: `/profil/toplantilarim/${String(a.toplantiId)}`, kaynakKimlik: String(a.id), kisiler: [a.sorumluKisiId],
     });
     await s.hatirlatmaIsaretle(db, a.id, a.tur);

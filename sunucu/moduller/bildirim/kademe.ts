@@ -160,8 +160,8 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
         for (const g of gruplar) {
           const m = kademeBildirimMetni({ kademe, alici: g.alici, no: r.no, kaynakAdi: KADEME_KAYNAKLARI[kaynak].ad, baslik: r.baslik, gecikmeGun: gecikme, sahipAdi });
           await bildirimGonder(db, {
-            tur, baslik: m.baslik, metin: m.metin, yol: r.yol, kaynakKimlik: `${r.kayit}:k${String(k)}`, kisiler: g.kisiler, yalnizKisiler: true,
-            eposta: gecikme === null ? { kayitNo: r.no } : { kayitNo: r.no, gecikmeGunu: gecikme }, epostaYok: k < ayar.epostaKademe,
+            tur, kayitNo: r.no, baslik: m.baslik, metin: m.metin, yol: r.yol, kaynakKimlik: `${r.kayit}:k${String(k)}`, kisiler: g.kisiler, yalnizKisiler: true,
+            eposta: gecikme === null ? undefined : { gecikmeGunu: gecikme }, epostaYok: k < ayar.epostaKademe,
           });
         }
         sonuc.bildirilen += 1;
@@ -198,7 +198,7 @@ async function gunlukOzet(db: Db, kaynak: KademeKaynagi, bugun: string, saat: nu
   if (ozet === undefined || saat < OZET_SAATI) return;
   const sayi = (await sk.tumTakipler(db, [kaynak])).filter((t) => t.kademe === 5).length;
   if (sayi === 0 || !(await sk.ozetYaz(db, kaynak, bugun, sayi))) return;
-  await bildirimGonder(db, { tur: ozet.tur, baslik: ozet.baslik, metin: `${String(sayi)} kayıt devret kademesinde.`, yol: ozet.yol, kaynakKimlik: `ozet:${bugun}` });
+  await bildirimGonder(db, { tur: ozet.tur, kayitNo: null, baslik: ozet.baslik, metin: `${String(sayi)} kayıt devret kademesinde.`, yol: ozet.yol, kaynakKimlik: `ozet:${bugun}` });
 }
 
 // --- Ayar ekranı, Açık takipler, Gecikenlerim ---

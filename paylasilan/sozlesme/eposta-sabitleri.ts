@@ -22,6 +22,8 @@ export type EpostaSimgesi = (typeof EPOSTA_SIMGELERI)[number];
 // Son dördü (3448, md 6 eki) yalnız toplantı davetinde dolar: başlık, saat aralığı, yer, düzenleyen; öteki olaylarda boştur.
 export const EPOSTA_YER_TUTUCULARI = [
   'alici_adi', 'olay', 'kayit_no', 'tarih', 'gecikme_gunu', 'istasyon', 'kayit_baglantisi', 'onem', 'kademe', 'kayit_basligi', 'zaman_araligi', 'yer', 'duzenleyen',
+  // 4686: olayın ayrıntısından dolar (firma yalnız onu görebilen alıcıda); ayrıntı vermeyen olayda boştur.
+  'miktar', 'son_tarih', 'oncelik', 'islem_yapan', 'firma', 'bagli_kayit', 'sonuc',
 ] as const;
 export type EpostaYerTutucusu = (typeof EPOSTA_YER_TUTUCULARI)[number];
 // Kalıpta yalnız izinli yer tutucu geçer; bilinmeyen {ad} kaydı reddeder (müşteri adı gibi alan sonradan sızmasın).
@@ -34,11 +36,12 @@ export type EpostaDegerleri = Record<EpostaYerTutucusu, string | null>;
 export const sablonDoldur = (kalip: string, d: EpostaDegerleri): string =>
   kalip.replace(/\{([a-z_]+)\}/g, (butun, ad: string) => ((EPOSTA_YER_TUTUCULARI as readonly string[]).includes(ad) ? d[ad as EpostaYerTutucusu] ?? '' : butun));
 // Bilgi tablosunun satırları; boş değerli satır e-postaya yazılmaz.
-export const EPOSTA_TABLO_ALANLARI = ['kayit_no', 'olay', 'tarih', 'gecikme_gunu', 'istasyon', 'onem', 'kademe', 'zaman_araligi', 'yer', 'duzenleyen'] as const;
+export const EPOSTA_TABLO_ALANLARI = ['kayit_no', 'olay', 'tarih', 'gecikme_gunu', 'istasyon', 'onem', 'kademe', 'zaman_araligi', 'yer', 'duzenleyen', 'miktar', 'son_tarih', 'oncelik', 'islem_yapan', 'firma', 'bagli_kayit', 'sonuc'] as const;
 export type EpostaTabloAlani = (typeof EPOSTA_TABLO_ALANLARI)[number];
 export const EPOSTA_TABLO_ADLARI: Record<EpostaTabloAlani, string> = {
   kayit_no: 'Kayıt no', olay: 'Olay', tarih: 'Tarih', gecikme_gunu: 'Gecikme günü', istasyon: 'İstasyon', onem: 'Önem', kademe: 'Kademe',
-  zaman_araligi: 'Zaman', yer: 'Yer', duzenleyen: 'Düzenleyen',
+  zaman_araligi: 'Zaman', yer: 'Yer', duzenleyen: 'Düzenleyen', miktar: 'Miktar', son_tarih: 'İstenen tarih', oncelik: 'Öncelik', islem_yapan: 'İşlemi yapan',
+  firma: 'Firma', bagli_kayit: 'Bağlı kayıt', sonuc: 'Sonuç',
 };
 export const EPOSTA_KONU_EN_UZUN = 150;
 export const EPOSTA_GOVDE_EN_UZUN = 2000;
