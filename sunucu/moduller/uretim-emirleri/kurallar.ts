@@ -1751,6 +1751,24 @@ export function adimAdetleri(
   return sonuc;
 }
 
+// 4730: hedefi 0 olan adımda (adimAdetleri) hedefi sıfırlayan adımın OP numarası: öncül zincirinde geriye doğru ilk sağlamsız bitmiş adım.
+// Öncüller adimAdetleri'nin okuduğu gibidir. Hedef başka nedenle 0 ise (parçaları kol yaptı) null.
+export function hedefiSifirlayanOp<T extends { id: number; sira: number; opNo: number; durum: string; saglamAdet: number | null; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], adim: T,
+): number | null {
+  const sirali = [...adimlar].sort((x, y) => x.sira - y.sira);
+  const onculleri = (a: T): T[] => {
+    if (a.onculler != null) return a.onculler.flatMap((o) => sirali.filter((x) => x.id === o.id && x.sira < a.sira));
+    const onceki = sirali.filter((x) => x.sira < a.sira).at(-1);
+    return onceki === undefined ? [] : [onceki];
+  };
+  for (let katman = onculleri(adim); katman.length > 0; katman = katman.flatMap((a) => (a.durum === 'tamam' ? [] : onculleri(a)))) {
+    const sifir = katman.find((a) => a.durum === 'tamam' && a.saglamAdet === 0);
+    if (sifir !== undefined) return sifir.opNo;
+  }
+  return null;
+}
+
 // Emri henüz açılmamış rotanın (planın deneme emri, satış teklifi kalemi) adım adetleri: adimAdetleri'nin kuralı, kayıpsız; dal adımı
 // çarpanla büyür (1257 a). Plan çarpanı kendisi uygulamaz, adedi buradan alır. Anahtar OP no.
 export function rotadanAdimAdetleri(adet: number, adimlar: readonly { opNo: number; adetCarpani?: number | null }[]): Map<number, number> {
