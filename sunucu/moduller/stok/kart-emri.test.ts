@@ -176,6 +176,35 @@ describe('stok: okutulan kartın emri (gerçek PostgreSQL)', { timeout: 240_000 
     assert.deepEqual(g.hedefAdimlar, g.adimlar.map((a) => a.isEmriId));
   });
 
+  test('iptal kart, başka emirlere dağıtılmış emir: açılacak iş gösterilmez', async () => {
+    const k = await kurulum('40');
+    const kisi = await kisitli(k.a);
+    const r = await kartAc(await emir(k), k.lotNo);
+    assert.ok(await kartEmri(kisi, `RP:${String(r.id)}`));
+    tamam(await istek('depo', 'POST', `/stok/refakat-partileri/${String(r.id)}/iptal-et`, { surum: r.surum }));
+    const c = await coz(kisi, `RP:${String(r.id)}`);
+    assert.ok(c.tur === 'malzeme');
+    assert.deepEqual([c.refakat?.durum, c.kartEmri], ['iptal', undefined]);
+
+    const e = await emir(k);
+    const dagitilan = await kartAc(e, k.lotNo);
+    assert.ok(await kartEmri(kisi, `RP:${String(dagitilan.id)}`));
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [e]);
+    assert.equal(await kartEmri(kisi, `RP:${String(dagitilan.id)}`), undefined);
+  });
+
+  test('iptal adım rotada görünmez ve hedef olmaz', async () => {
+    const k = await kurulum('40');
+    const e = await emir({ ...k, b: k.a });
+    const r = await kartAc(e, k.lotNo);
+    const kisi = await kisitli(k.a);
+    const once = (await kartEmri(kisi, `RP:${String(r.id)}`))!;
+    assert.deepEqual(once.hedefAdimlar, [once.adimlar[0]!.isEmriId]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [once.adimlar[0]!.isEmriId]);
+    const g = (await kartEmri(kisi, `RP:${String(r.id)}`))!;
+    assert.deepEqual([g.adimlar.map((a) => a.opNo), g.hedefAdimlar], [[20], [once.adimlar[1]!.isEmriId]]);
+  });
+
   test('malzeme etiketi (TS): alana emri gösterir; gönderene ve alan olmayana göstermez', async () => {
     const k = await kurulum('40');
     const e = await emir(k);

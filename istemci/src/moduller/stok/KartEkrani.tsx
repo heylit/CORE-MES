@@ -9,7 +9,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, miktarMetni } from './gorunum.ts';
 import { eldekiMalzeme, malzemeYetiyor, malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
-import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
+import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, yerMetni, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
 import { useKartGonder } from './kart-gonder.ts';
 import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
@@ -246,7 +246,7 @@ function MalzemeSatiri({ m, yolda, iste }: { m: IsMalzemesi; yolda: boolean; ist
   );
 }
 
-function Rota({ adimlar, secili, yerler }: { adimlar: readonly KartAdimi[]; secili: KartAdimi; yerler: readonly { istasyonId: number | null; miktar: string; statuId: number | null; birim: string | null }[] }) {
+function Rota({ adimlar, secili, yerler }: { adimlar: readonly KartAdimi[]; secili: KartAdimi; yerler: readonly { istasyonId: number | null; miktar: string; birim: string | null }[] }) {
   return (
     <section className="tc-ke-bolum" aria-label="Rota ve parça nerede">
       <h3>Rota ve parça nerede</h3>
@@ -254,13 +254,13 @@ function Rota({ adimlar, secili, yerler }: { adimlar: readonly KartAdimi[]; seci
         {adimlar.map((a) => {
           // Aynı istasyonda birden çok adım varsa parçanın hangi adımda durduğu satırdan bilinmez; yer yalnız o istasyonun ilk açık adımında yazar.
           const sahibi = adimlar.find((x) => x.istasyon?.id === a.istasyon?.id && x.durum !== 'tamam') ?? adimlar.findLast((x) => x.istasyon?.id === a.istasyon?.id);
-          const burada = a.istasyon !== null && sahibi === a ? yerler.filter((y) => y.istasyonId === a.istasyon!.id && Number(y.miktar) > 0) : [];
+          const burada = a.istasyon !== null && sahibi === a ? yerMetni(yerler.filter((y) => y.istasyonId === a.istasyon!.id)) : null;
           return (
             <li key={a.isEmriId} data-durum={a.durum === 'tamam' ? 'bitti' : a.durum === 'calisiyor' ? 'suruyor' : 'sonra'} {...(a === secili ? { 'aria-current': 'step' as const } : {})}>
               <span className="tc-ke-rota-no">{a.durum === 'tamam' && <Simge ad="check" boyut="k" />}{a.opNo}</span>
               <span className="tc-ke-rota-ad"><strong>{a.ad}</strong><small>{a.fason ? 'Fason' : a.istasyon?.ad ?? '—'}</small></span>
               <span className="tc-ke-rota-sayi"><b>{a.biten}<small> / {a.hedef}</small></b>
-                {burada.length > 0 && <span className="tc-ke-yer"><Simge ad="box" boyut="k" /> {burada.map((y) => birimliMiktar(y.miktar, y.statuId === null ? y.birim : 'adet')).join(', ')}</span>}</span>
+                {burada !== null && <span className="tc-ke-yer"><Simge ad="box" boyut="k" /> {burada}</span>}</span>
             </li>
           );
         })}

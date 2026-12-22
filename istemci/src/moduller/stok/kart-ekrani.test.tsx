@@ -203,8 +203,16 @@ describe('4704 kart okutma ekranı', () => {
     await waitFor(() => expect(yazilanlar(/cek$/, istekler)[0]?.govde).toMatchObject({ istasyonId: 4, kaynakIstasyonId: 3, miktar: '20', uretimEmriId: 30 }));
     // Rotada parçanın yeri: önceki istasyonun adımında.
     const rota = within(screen.getByRole('region', { name: 'Rota ve parça nerede' })).getAllByRole('listitem').map((l) => l.textContent);
-    expect(rota[0]).toContain('20 adet');
+    expect(rota[0]).toContain('20 adet burada');
     expect(rota[1]).not.toContain('20 adet');
+  });
+
+  it('iptal kart: iş açma düğmesi yok, kartın iptal olduğu yazar', () => {
+    const { kartEmri: _, ...iptal } = kart(emir(), { refakat: { ...KART, durum: 'iptal' }, anaEylem: 'teslim-et' });
+    ciz(iptal);
+    expect(screen.queryByRole('article', { name: /^Malzeme kartı/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /işini aç|İşi aç|işine geç|İşe git/ })).toBeNull();
+    expect(screen.getByText(/kart iptal/)).toBeTruthy();
   });
 
   it('üretim yetkisi olmayan: iş açma düğmesi yok, nedeni yazar', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OkutCozCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartEkraniMi, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
+import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartEkraniMi, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, URETIM_YETKISI_YOK, yerMetni, type KartAdimi, type KartEmri } from './kart-ekrani-kurallar.ts';
 
 // 4704: okutulan kartın ekranı duruma göre tek ana düğme gösterir; düğme açılacak adımı taşır.
 const adim = (isEmriId: number, ek: Partial<KartAdimi> = {}): KartAdimi => ({
@@ -36,6 +36,11 @@ describe('4704 kart ekranı kuralları', () => {
     expect(hal(emir([adim(2, { baslatilabilir: false })]), { bekleyenVar: true })).toEqual({ hal: 'bekleyen', ana: ['onceki-al:2'], ikinci: null, neden: null });
     expect(hal(emir([adim(2)]), { bekleyenVar: true }).ikinci).toBe('isi-ac');
     expect(hal(emir([adim(2)]))).toEqual({ hal: 'hazir', ana: ['isi-ac:2'], ikinci: null, neden: 'Malzemesi bu istasyonda görünmüyor.' });
+  });
+
+  it('parçanın bir kısmı buradayken öncekinde bekleyen ana düğme olmaz: iş açılır, yetkisi yoksa nedeni yazar', () => {
+    expect(hal(emir([adim(2)]), { burada: true, bekleyenVar: true })).toEqual({ hal: 'hazir', ana: ['isi-ac:2'], ikinci: null, neden: null });
+    expect(hal(emir([adim(2)]), { burada: true, bekleyenVar: true, uretir: false })).toEqual({ hal: 'baska', ana: [], ikinci: null, neden: URETIM_YETKISI_YOK });
   });
 
   it('adım bitti: parça gönderilir; gönderilecek parça ya da sıra yoksa düğme yok, nedeni yazar', () => {
@@ -78,6 +83,13 @@ describe('4704 kart ekranı kuralları', () => {
     expect(gelenMetni([t('2.500', 902)], birimi)).toBe('2,5 kg');
     expect(gelenMetni([t('2.500', 77)], birimi)).toBe('2,5');
     expect(gelenMetni([t('2.500', 902), t('8')], birimi)).toBe('2 teslim');
+  });
+
+  it('rotada duran parça: aynı birim tek sayı, başka birim ayrı; yer yoksa yazılmaz', () => {
+    const y = (miktar: string, birim: string | null = 'adet') => ({ miktar, birim });
+    expect(yerMetni([y('7'), y('4.000')])).toBe('11 adet burada');
+    expect(yerMetni([y('2.5', 'kg'), y('4')])).toBe('2,5 kg, 4 adet burada');
+    expect([yerMetni([]), yerMetni([y('0')])]).toEqual([null, null]);
   });
 
   it('çıkan adet: artan çubuk (kg) katılmaz; hiçbiri adet değilse ya da birimi bilinmeyen varsa bilinmez', () => {

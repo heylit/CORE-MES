@@ -34,7 +34,7 @@ export function kartHali(k: {
   const kapali = KAPALI_EMIR[k.emir.durum] ?? null;
   const acilir = k.uretir && engel === null && kapali === null;
   const ac = (tur: 'al-ac' | 'isi-ac'): KartEylemi[] => (acilir ? hedefler.filter((a) => a.durum !== 'tamam').map((a) => ({ tur, adim: a })) : []);
-  const gonder: KartEylemi | null = k.gonderilir && engel === null ? { tur: 'gonder', adim } : null;
+  const gonder: KartEylemi | null = k.gonderilir ? { tur: 'gonder', adim } : null;
   const nedensiz = engel ?? kapali ?? (k.uretir ? null : URETIM_YETKISI_YOK);
   if (k.gelenVar) {
     const isler = ac('al-ac');
@@ -99,5 +99,12 @@ export function gelenMetni(gelenler: readonly Pick<Teslim, 'miktar' | 'malzemeId
   const [birim] = birimler;
   if (gelenler.length === 1) return birimliMiktar(gelenler[0]!.miktar, birim);
   if (birimler.size !== 1 || birim == null) return `${String(gelenler.length)} teslim`;
-  return birimliMiktar(String(Math.round(gelenler.reduce((t, x) => t + Number(x.miktar), 0) * 1000) / 1000), birim);
+  return birimliMiktar(toplam(gelenler), birim);
+}
+const toplam = (satirlar: readonly { miktar: string }[]): string => String(Math.round(satirlar.reduce((t, x) => t + Number(x.miktar), 0) * 1000) / 1000);
+// Rotada bir istasyonda duran parça: işlenmemişi ve işlenmişi birlikte, birim başına tek sayı. Yer yoksa null.
+export function yerMetni(satirlar: readonly { miktar: string; birim: string | null }[]): string | null {
+  const dolu = satirlar.filter((x) => Number(x.miktar) > 0);
+  const birimler = [...new Set(dolu.map((x) => x.birim))];
+  return dolu.length === 0 ? null : `${birimler.map((b) => birimliMiktar(toplam(dolu.filter((x) => x.birim === b)), b)).join(', ')} burada`;
 }
