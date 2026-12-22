@@ -3373,7 +3373,8 @@ export const fasonIsEmirleri = (db: Db): Promise<FasonIsEmri[]> => s.fasonIsEmir
 
 // Sevkiyat Tüm işler (960) fason gidiş adayı: sırası gelmiş mi ve gidebilecek adet (adıma giren, ilk adımda emir adedi; gönderilen düşülmez).
 // Gidiş kaydıyla aynı hesap (fasonBaglami); kilit almaz, okuma anının değeridir.
-export interface FasonGonderimi { siradaki: boolean; gonderilebilir: number; gonderilen: number }
+// donen ve hurda firmadan çıkan adettir (sonraki firmaya aktarım dahil).
+export interface FasonGonderimi { siradaki: boolean; gonderilebilir: number; gonderilen: number; donen: number; hurda: number }
 export async function fasonGonderimleri(db: Db, isler: readonly { isEmriId: number; uretimEmriId: number; adet: number }[]): Promise<Map<number, FasonGonderimi>> {
   const sonuc = new Map<number, FasonGonderimi>();
   if (isler.length === 0) return sonuc;
@@ -3384,9 +3385,9 @@ export async function fasonGonderimleri(db: Db, isler: readonly { isEmriId: numb
     const emrin = adimlar.get(x.uretimEmriId) ?? [];
     const isEmri = emrin.find((i) => i.id === x.isEmriId);
     if (isEmri === undefined) continue;
-    const { gonderilen } = fasonOzeti(await okuma.fasonHareketleri(x.isEmriId));
+    const { gonderilen, donenSaglam: donen, donenHurda: hurda } = fasonOzeti(await okuma.fasonHareketleri(x.isEmriId));
     sonuc.set(x.isEmriId, {
-      siradaki: await fasonSirasinda(db, (await okuma.kontrolModeli(x.uretimEmriId)) ?? 'eski', emrin, isEmri, okuma), gonderilen,
+      siradaki: await fasonSirasinda(db, (await okuma.kontrolModeli(x.uretimEmriId)) ?? 'eski', emrin, isEmri, okuma), gonderilen, donen, hurda,
       gonderilebilir: (await adimaGiren(db, x.uretimEmriId, emrin, isEmri, undefined, okuma)) ?? await emirdenGiren(db, { id: x.uretimEmriId, adet: x.adet }, emrin, isEmri, okuma),
     });
   }

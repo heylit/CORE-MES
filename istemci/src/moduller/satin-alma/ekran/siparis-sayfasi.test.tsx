@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AcilisCevabi, SiparisTakibiCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, SiparisFasonu, SiparisTakibiCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisIrsaliyeleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { fireEvent, screen, within } from '@testing-library/react';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
@@ -174,6 +174,49 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     expect((await screen.findByRole('dialog', { name: 'Logo durumu' })).textContent).toContain(UZUN);
     kapat();
   });
+  it('4708: fason siparişte "Fason gidiş ve dönüş" sekmesi: özet, sefer satırları ve notlar; bilgide sipariş sebebi adımıyla', async () => {
+    const sefer = { isEmriId: 77, giden: null, donen: null, hurda: null, depoda: 0, belgeNo: null, kisiAdi: 'ORN Depocu', gerekce: null };
+    const fason: SiparisFasonu = {
+      adimlar: [{ isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 20, ad: 'ORN Kaplama', acik: true, siparisSayisi: 2, teslimYeri: 'ORN Sonraki', kaynaktaMuayene: true }],
+      siparisAdedi: 10, giden: 9, donen: 4, hurda: 1, depoda: 3, firmada: 1, donmeyen: 0,
+      hareketler: [
+        { ...sefer, anahtar: 'hareket:1', tarih: '2026-10-08', yon: 'gidis', giden: 6, firmadaKalan: 6 },
+        { ...sefer, anahtar: 'hareket:2', tarih: '2026-10-10', yon: 'donus', donen: 4, hurda: 1, firmadaKalan: 1, belgeNo: 'MK-ORN-8' },
+        { ...sefer, anahtar: 'hareket:3', tarih: '2026-10-11', yon: 'gidis', giden: 3, depoda: 3, firmadaKalan: 1, gerekce: '<b>ORN</b> not' },
+      ],
+    };
+    const { kok, kapat } = await siparisiAc({ talep: { ...TALEP, sebep: 'fason' }, takip: { siparisler: [{ ...TAKIP.siparisler[0]!, fason }] } });
+    await vi.waitFor(() => expect(sekmeler(kok).map((s) => s.textContent?.replace(/[()]/g, '').trim())[1]).toMatch(/^Fason gidiş ve dönüş\s*3\b/));
+    const bilgi = [...kok.querySelectorAll('.sa-ekran-siparis .tc-bilgi-satir')].map((s) => [s.querySelector('dt')!.textContent, s.querySelector('dd')!.textContent]);
+    expect(bilgi).toContainEqual(['Sipariş sebebi', 'Fason adım · ORN-UE-1 · OP 20 ORN Kaplama']);
+    fireEvent.click(sekme(kok, 'Fason gidiş ve dönüş'));
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('fason'));
+    const b = bolum(kok);
+    expect([...b.querySelectorAll('.sa-si-ozet > div')].map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent]))
+      .toEqual([['Sipariş', '10 adet'], ['Giden', '9'], ['Dönen', '4'], ['Hurda', '1'], ['Firmada', '1'], ['Depodan çıkacak', '3']]);
+    const hucreler = [...b.querySelectorAll('tr[data-sefer]')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(hucreler).toEqual([
+      ['08.10.2026', 'Gidiş', '6', '–', '–', '6', '–', 'ORN Depocu'],
+      ['10.10.2026', 'Dönüş', '–', '4', '1', '1', 'MK-ORN-8', 'ORN Depocu'],
+      ['11.10.2026', 'Gidiş 3 adet depodan çıkmadı <b>ORN</b> not', '3', '–', '–', '1', '–', 'ORN Depocu'],
+    ]);
+    expect(b.textContent).toContain('Teslim yeri: ORN Sonraki, kaynağında muayene var.');
+    expect(b.textContent).toContain('adımının 2 siparişi var');
+    kapat();
+  });
+
+  it('4708: ortak olmayan siparişte Gönderilecek yazar; gidişi olmayan siparişte boş durum; kapanan adımda dönmeyen adet', async () => {
+    const adim = { isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 20, ad: null, acik: false, siparisSayisi: 1, teslimYeri: null, kaynaktaMuayene: false };
+    const fason: SiparisFasonu = { adimlar: [adim], siparisAdedi: 10, giden: 4, donen: 0, hurda: 0, depoda: 0, firmada: 0, donmeyen: 4, hareketler: [] };
+    const { kok, kapat } = await siparisiAc({ takip: { siparisler: [{ ...TAKIP.siparisler[0]!, fason }] } });
+    await vi.waitFor(() => expect(sekme(kok, 'Fason gidiş ve dönüş')).toBeTruthy());
+    fireEvent.click(sekme(kok, 'Fason gidiş ve dönüş'));
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('fason'));
+    expect([...bolum(kok).querySelectorAll('.sa-si-ozet > div')].at(-1)?.textContent).toBe('Gönderilecek6');
+    for (const m of ['Teslim yeri: fabrikamız.', 'Adım kapandı; 4 adet dönmedi.', 'Henüz gidiş yok.']) expect(bolum(kok).textContent).toContain(m);
+    kapat();
+  });
+
   it('sekmeye basınca gövde o bölüme geçer: mal kabul ve irsaliye, fatura, hareketler (en yeni üstte)', async () => {
     const { kok, kapat } = await siparisiAc();
     await vi.waitFor(() => expect(sekme(kok, 'Fatura')).toBeTruthy());

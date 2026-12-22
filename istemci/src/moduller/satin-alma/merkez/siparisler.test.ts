@@ -19,7 +19,7 @@ vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>()
 const BUGUN = todayStr();
 // 4418: durum sekme değil, araç satırında sayılı seçim.
 // 4547: Durum açılır liste değil, sayılı çip grubudur (Talepler gibi).
-const DURUM_ADI: Record<string, string> = { 'onaylandi': 'Onaylandı', 'degerlendirme': 'Değerlendirme bekliyor', 'acik': 'Açık', 'geciken': 'Geciken', 'hafta': 'Bu hafta gelecek', 'logo-fark': "Logo'da fark", 'tamam': 'Tamamlanan', 'hepsi': 'Tümü' };
+const DURUM_ADI: Record<string, string> = { 'onaylandi': 'Onaylandı', 'degerlendirme': 'Değerlendirme bekliyor', 'acik': 'Açık', 'geciken': 'Geciken', 'hafta': 'Bu hafta gelecek', 'fasonda': 'Fasonda', 'logo-fark': "Logo'da fark", 'tamam': 'Tamamlanan', 'hepsi': 'Tümü' };
 const durumGrubu = (k: HTMLElement) => within(k).getByRole('group', { name: 'Durum' });
 const secenekler = (k: HTMLElement) => within(durumGrubu(k)).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
 const durumDugmesi = (k: HTMLElement, d: string) => within(durumGrubu(k)).getAllByRole('button').find((b) => (b.textContent?.trim() ?? '').replace(/ \d+$/, '') === DURUM_ADI[d])!;
@@ -67,7 +67,7 @@ function kur(): void {
   S.ready = true;
   bump();
 }
-afterEach(() => { setFiyatKilidi(false); ekranKaldir(); testOturumuYaz(null); localStorage.clear(); tabloTercihleriniSifirla(); vi.unstubAllGlobals(); S.ready = false; setRole('buyer'); document.body.innerHTML = ''; });
+afterEach(() => { setFiyatKilidi(false); ekranKaldir(); testOturumuYaz(null); localStorage.clear(); tabloTercihleriniSifirla(); vi.unstubAllGlobals(); S.ready = false; S.siparisFasonlari = new Map(); setRole('buyer'); document.body.innerHTML = ''; });
 
 describe('Siparişler (2430)', () => {
   it('her sipariş bir satır; gecikme, bu hafta, teslim ve gelen miktar merkezin verisinden', () => {
@@ -245,7 +245,7 @@ describe('4435: her bilgi kendi sütununda', () => {
     const k = ekranCiz();
     const t1 = talepSatiri(k, 't1:q1')!;
     expect([...t1.querySelectorAll('td[data-sutun]')].map((td) => td.getAttribute('data-baslik'))).toEqual([
-      'Sipariş no', 'Durum', 'Tedarikçi', 'Talep', 'Konu', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no', 'İşlem',
+      'Sipariş no', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no', 'İşlem',
     ]);
     expect([hucre(t1, 'Sipariş no'), hucre(t1, 'Durum'), hucre(t1, 'Talep'), hucre(t1, 'Konu')]).toEqual(['SP-DEN-001', 'Kısmi geldi', 'ST-DEN-001', 'Deneme rulman']);
     expect([hucre(t1, 'Beklenen teslim'), hucre(t1, 'Sipariş tarihi')]).toEqual([fmtDate(gun(-3)), fmtDate(gun(-13))]);
@@ -254,6 +254,36 @@ describe('4435: her bilgi kendi sütununda', () => {
     const t2 = talepSatiri(k, 't2:qa')!;
     expect([hucre(t2, 'Durum'), hucre(t2, 'Termin')]).toEqual(['Bekleniyor', 'Bu hafta']);
     for (const td of k.querySelectorAll('td[data-baslik="Durum"]')) expect(td.querySelectorAll('.tc-rozet')).toHaveLength(1);
+  });
+
+  it('4708: sipariş sebebi talebinkidir; fason siparişte Giden ve Dönen dolu, ötekinde boş; Fasonda yalnız firmada parçası olanı süzer', () => {
+    kur();
+    S.requests['t1'] = { ...S.requests['t1']!, sebep: 'fason' };
+    S.requests['t2'] = { ...S.requests['t2']!, sebep: 'fason' };
+    S.siparisFasonlari = new Map([
+      ['t1:q1', { talepId: 't1', teklifId: 'q1', giden: 40, donen: 30, firmada: 10, ortak: false }],
+      ['t2:qa', { talepId: 't2', teklifId: 'qa', giden: 0, donen: 0, firmada: 0, ortak: true }],
+    ]);
+    bump();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    durumSec(k, 'hepsi');
+    const oku = (a: string) => { const tr = talepSatiri(k, a)!; return [hucre(tr, 'Sipariş sebebi'), hucre(tr, 'Giden'), hucre(tr, 'Dönen')]; };
+    expect([oku('t1:q1'), oku('t2:qa'), oku('t3:q3')]).toEqual([['Fason adım', '40', '30'], ['Fason adım', '0', '0'], ['—Girilmemiş', '—Girilmemiş', '—Girilmemiş']]);
+    expect(talepSatiri(k, 't2:qa')!.querySelector('td[data-baslik="Giden"] [title]')?.getAttribute('title')).toContain('birden çok siparişi');
+    expect(secenekler(k)).toContain('Fasonda 1');
+    durumSec(k, 'fasonda');
+    expect(satirlar(k)).toEqual(['t1:q1']);
+  });
+
+  it('4708: fason siparişi olmayan listede Giden, Dönen ve Fasonda yok', () => {
+    kur();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    expect(k.querySelector('td[data-baslik="Giden"], td[data-baslik="Dönen"]')).toBeNull();
+    expect(secenekler(k).some((x) => x.startsWith('Fasonda'))).toBe(false);
   });
 
   it('4547: Onaylandı satırında yazana İşlem sütununda "Siparişi ver"; numara hücresi boş', () => {

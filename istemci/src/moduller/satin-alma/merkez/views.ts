@@ -1,4 +1,4 @@
-import type { SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { SiparisFasonu, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Quality, Quote, RequestItem, RequestStatus, Weights } from "./tipler.ts";
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
@@ -17,7 +17,8 @@ import {
   pad, parseNum, pct, short, sum, todayStr, tsDate, type FormEl,
 } from "./util.ts";
 import { viewMaterial, viewReports, viewSettings, viewSupplier } from "./memory.ts";
-import { takipParcalari } from "./takip.ts";
+import { fasonSekmesiHTML } from "./fason-sekmesi.ts";
+import { siparisTakibi, takipParcalari } from "./takip.ts";
 import { inlineBulkHTML, rfqPanelHTML } from "./ui.ts";
 import { kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
 import { grupMetni } from "./guncelleme-grubu.ts";
@@ -406,6 +407,8 @@ export interface SiparisSayfasiVerisi {
   /** Aşama şeridi: Sipariş, Teslim, Kalite, Fatura; sira sıradaki aşama, bilgi her aşamanın alt satırı. */
   sira: number; bilgi: (string | null)[];
   ust: string; bolumler: SiparisBolumu[];
+  /** 4708: takip okununca dolar; fason adıma bağlı olmayan siparişte null. */
+  fason: SiparisFasonu | null;
 }
 export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSayfasiVerisi | null {
   const orders = awardOrders(r);
@@ -420,6 +423,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   const gelen = kalemler.filter((l) => (l.received ?? 0) >= (l.qty ?? 0)).length;
   const hazir = takip.durum === "hazir";
   const mk = takip.malKabuller ?? [];
+  const fason = siparisTakibi(r.id, qid)?.fason ?? null;
   const kalite = `<dl class="sa-si-ozet" aria-label="Kalite özeti"><div><dt class="k">Giriş kalite kontrolü</dt><dd class="v">${o.gkkBekleyen > 0 ? `<span class="flag warn">GKK bekliyor</span>` : o.quality ? esc(QUALITY[o.quality]) : "–"}</dd><dd class="d">${o.gkkBekleyen > 0 ? `${o.gkkBekleyen} parti bekliyor` : "Kalite'de giriş kontrolüyle girilir"}</dd></div>
     <div><dt class="k">Fazla teslim</dt><dd class="v">${o.excess.length ? o.excess.map((f) => `${esc(f.item)} +${numIn(f.qty)} ${esc(f.unit)}`).join(", ") : "yok"}</dd></div></dl>
     <div class="row"><button class="btn" data-act="order-certs">Sertifikalar ve raporlar</button><span class="small muted">Sertifika ve rapor sipariş satırına bağlanır; belge Çizim Merkezi'nde saklanır.</span></div>`;
@@ -434,6 +438,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
   const gecmis = degisiklikGecmisiHTML(r, qid);
   const bolumler: SiparisBolumu[] = [
     { anahtar: "kalemler", baslik: "Kalemler", sayi: kalemler.length, icerik: siparisKalemleriHTML(r, { tedarikciSutunu: false, baslik: false, teklifId: qid, ilerleme: true }) || '<p class="small muted">Kalem yok.</p>' },
+    ...(fason || (s.fason && !hazir) ? [{ anahtar: "fason" as const, baslik: "Fason gidiş ve dönüş", sayi: fason ? fason.hareketler.length : null, icerik: fason ? fasonSekmesiHTML(fason) : takip.malKabulHTML }] : []),
     { anahtar: "malkabul", baslik: "Mal kabul ve irsaliye", sayi: hazir ? mk.length : null, icerik: takip.malKabulHTML },
     { anahtar: "kalite", baslik: "Kalite", sayi: o.gkkBekleyen > 0 ? o.gkkBekleyen : null, icerik: kalite },
     { anahtar: "fatura", baslik: "Fatura ve ödeme", sayi: hazir ? takip.faturalar.length : null, icerik: `${takip.faturaHTML}<div class="row"><button class="btn" data-act="order-invoices" data-qid="${esc(qid)}">Fatura bağla</button></div>${takip.odemeHTML}` },
@@ -449,7 +454,7 @@ export function siparisSayfasiVerisi(r: PurchaseRequest, qid: string): SiparisSa
     o.gkkBekleyen > 0 ? `GKK bekliyor, ${o.gkkBekleyen} parti` : o.quality ? QUALITY[o.quality] : null,
     hazir && takip.faturalar.length ? `${takip.faturalar.length} fatura` : null,
   ];
-  return { s, o, sira, bilgi, ust: oneri, bolumler };
+  return { s, o, sira, bilgi, ust: oneri, bolumler, fason };
 }
 export function siparisSayfasi(r: PurchaseRequest, qid: string): string | null {
   const d = siparisSayfasiVerisi(r, qid);

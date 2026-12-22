@@ -315,7 +315,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual(hareketsiz && [hareketsiz.adet, hareketsiz.terminGun, hareketsiz.teslim, typeof hareketsiz.malzemeNo], [10, 5, null, 'number'], 'ön talep için emir adedi ve fason günü');
     // Sevkiyat Tüm işler (960) fason gidiş adayı: sırası gelmiş, önceki adımın 9 sağlamı gidebilir; fason olmayan iş emri haritada sırasız.
     const gonderim = () => o().vt.tx((db) => fasonGonderimleri(db, [{ isEmriId: ie2, uretimEmriId: id, adet: 10 }, { isEmriId: ie3, uretimEmriId: id, adet: 10 }]));
-    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 0 });
+    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 0, donen: 0, hurda: 0 });
     assert.equal((await gonderim()).get(ie3)?.siradaki, false);
 
     // Fason: kısmi gidiş ve dönüş ayrı satırlardır; toplamlar aşılamaz. Depo kaydeder; operatör kaydedemez.
@@ -352,7 +352,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.tx((db) => fasonGidisYaz(db, yoneticiId, { uretimEmriId: id, isEmriId: ie3, adet: 1, sevkKalemiId: 4242 })), UygulamaHatasi, 'fason olmayan iş emri');
     // Çağıranın transaction'ı düşerse gidiş de yazılmaz.
     await assert.rejects(o().vt.tx(async (db) => { await depoGidisi(4)(db); throw new Error('depo çıkışı düştü'); }), { message: 'depo çıkışı düştü' });
-    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 5 });
+    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 5, donen: 0, hurda: 0 });
     const g2 = await o().vt.tx(depoGidisi(4));
     birakFason();
     // Olay çağıranın transaction'ında yayılır: düşen çıkışın hareketi de dinleyicinin yazdığı da kalmaz.
@@ -367,7 +367,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       [id, e.emirNo, 20, 5, firmaId, 9, 9, null, null]);
     assert.equal(fie?.qr, (await refakatKarti(o().vt, id)).qr, 'refakat kartıyla aynı QR');
     assert.equal(await fasonIsEmriBelgesi(o().vt, ie3), null);
-    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 9 });
+    assert.deepEqual((await gonderim()).get(ie2), { siradaki: true, gonderilebilir: 9, gonderilen: 9, donen: 0, hurda: 0 });
     // Dönüş yalnız mal kabulden girer (kullanıcı kararı 15.10, "Kalksın"): eski uç yoktur, kayıt stokun çağırdığı yoldan yazılır.
     assert.equal((await fason('fason-donus', { saglamAdet: 1, hurdaAdet: 0 })).durum, 404, 'Dış operasyonlardan dönüş ucu kaldırıldı');
     const donus = (saglam: number, hurda: number) => o().vt.tx((db) => fasonDonusuKaydet(db, yoneticiId, id, ie2, saglam, hurda));

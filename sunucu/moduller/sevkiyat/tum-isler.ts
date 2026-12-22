@@ -11,7 +11,7 @@ import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { sevkEdilecekKalemler, siparisSatiriOzetleri, takvimSatirininKalemi } from '../siparisler/disari.ts';
 import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
-import { adimliEmirListesi, emirMalzemeleri, emirNolari, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
+import { adimliEmirListesi, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
@@ -226,6 +226,19 @@ export interface FasonGidisDurumu {
   gonderilen: number; gidecek: number; cikacak: number; cikacakKalemleri: number[]; fasonda: number;
   asama: 'birakilir' | 'depoda' | 'sevkiyatta' | 'firma-yok' | null; birak: string | null;
 }
+const gidisiDepoda = (k: KalemSatiri, h: Hazirlik): boolean => k.fasonHareketId !== null && k.depoZamani === null && asamaOf(k, h) === 'depoda';
+// 4708: emirlerin yazılmış fason gidişleri: depodan henüz çıkmayan adet (fasonGidisDurumlari'nın cikacak'ı) ve sevk işinin belge numarası.
+export interface FasonGidisCikisi { hareketId: number; isEmriId: number; depoda: number; belgeNo: string | null }
+export async function fasonGidisCikislari(db: Db, emirIdleri: readonly number[]): Promise<FasonGidisCikisi[]> {
+  if (emirIdleri.length === 0) return [];
+  const kalemler = (await sorgu.emirlerinKalemleri(db, emirIdleri, 10000)).filter((k) => k.kaynak === 'fason' && k.fasonHareketId !== null && k.isEmriId !== null);
+  const h = await hazirliklar(db, kalemler);
+  const belgeler = new Map((await sorgu.islerinBelgeNolari(db, varolan(kalemler.map((k) => k.isId)))).map((x) => [x.id, x.belgeNo]));
+  return kalemler.map((k) => ({
+    hareketId: k.fasonHareketId!, isEmriId: k.isEmriId!, depoda: gidisiDepoda(k, h.get(k.id)!) ? Number(k.adet ?? 0) : 0,
+    belgeNo: k.isId === null ? null : belgeler.get(k.isId) ?? null,
+  }));
+}
 export async function fasonGidisDurumlari(db: Db): Promise<FasonGidisDurumu[]> {
   const fasonlar = await fasonIsEmirleri(db);
   if (fasonlar.length === 0) return [];
@@ -237,14 +250,14 @@ export async function fasonGidisDurumlari(db: Db): Promise<FasonGidisDurumu[]> {
     if (g === undefined) return [];
     const kendi = kalemler.filter((k) => k.isEmriId === f.isEmriId);
     const acik = kendi.find((k) => k.fasonHareketId === null);
-    const cikacaklar = kendi.filter((k) => k.fasonHareketId !== null && asamaOf(k, h.get(k.id)!) === 'depoda');
+    const cikacaklar = kendi.filter((k) => gidisiDepoda(k, h.get(k.id)!));
     const cikacak = cikacaklar.reduce((t, k) => t + Number(k.adet ?? 0), 0);
     const gidecek = fasonAdayiHazir(g) ? g.gonderilebilir - g.gonderilen : 0;
     const y = gidecek === 0 ? { asama: null, birak: null } : gidisYeri(f, acik === undefined ? null : { id: acik.id, asama: asamaOf(acik, h.get(acik.id)!) });
     return [{
       uretimEmriId: f.uretimEmriId, emirNo: f.emirNo, emirAdedi: f.adet, isEmriId: f.isEmriId, opNo: f.opNo, malzemeNo: f.malzemeNo, firmaId: f.firmaId,
       gonderilen: g.gonderilen, gidecek, cikacak, cikacakKalemleri: cikacaklar.map((k) => k.id),
-      fasonda: Math.max(0, g.gonderilen - (f.donen ?? 0) - (f.hurda ?? 0) - cikacak), ...y,
+      fasonda: fasondaAdet(g, cikacak), ...y,
     }];
   });
 }

@@ -178,6 +178,8 @@ export type { GkkKarariCozucusu } from './servis.ts';
 export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void => servis.onayliListeCozucusuKaydet(cozucu);
 // 2424: dış operasyonlarda planlanan gidiş canlı plandan (plan satın almayı okuduğu için bağ kablolamada).
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
+// 4708: siparişin fason sekmesi: gidişin depodan çıkışı ve belgesi (sevkiyat), dönüşün mal kabul numarası (stok).
+export { fasonCikisCozucusuKaydet as fasonCikisCozucusu, fasonKabulCozucusuKaydet as fasonKabulCozucusu } from './siparis-fason.ts';
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
 export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
 // 4658 D2: fason parçası tedarikçiye gönderilmiş siparişin iş emirleri (Düzenlemeye aç durur).

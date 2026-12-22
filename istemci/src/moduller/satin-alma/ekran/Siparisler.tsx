@@ -27,10 +27,11 @@ import { siparisVerAc } from '../merkez/siparis-penceresi.ts';
 import { kayitsizFirmaAc } from '../merkez/kayitsiz-firma-kopru.ts';
 import { SiparisDegerlendirPenceresi } from './SiparisDegerlendirPenceresi.tsx';
 import './siparis-grubu.css';
+import { SEBEP_SIMGESI, SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca siparişin kendi sayfası açılır (4453), geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
-type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'tamam' | 'hepsi';
+type Bolum = 'onaylandi' | 'degerlendirme' | 'acik' | 'geciken' | 'logo-fark' | 'hafta' | 'fasonda' | 'tamam' | 'hepsi';
 // Sade liste: durum sekme değil, araç satırında seçim; sayısı seçenekte yazar (Geciken sayısı da orada).
 const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
   // 4418 D6: onaylanmış, siparişi verilmemiş karar; Açık, Geciken, Bu hafta ve Tamamlanan'a girmez.
@@ -40,6 +41,8 @@ const BOLUMLER: readonly [Bolum, string, (s: SiparisSatiri) => boolean][] = [
   ['acik', 'Açık', (s) => !s.teslim && !s.onaylandi],
   ['geciken', 'Geciken', (s) => s.gecikme !== null],
   ['hafta', 'Bu hafta gelecek', (s) => s.buHafta],
+  // 4708: parçası şu an fason firmada olan sipariş.
+  ['fasonda', 'Fasonda', (s) => (s.fason?.firmada ?? 0) > 0],
   // 3384 a: süzgeci Logo özetiyle aşağıda kurulur; seçenek yalnız irsaliye okuması açık ve özeti görebilene çıkar.
   ['logo-fark', "Logo'da fark", () => false],
   ['tamam', 'Tamamlanan', (s) => !!s.teslim],
@@ -50,6 +53,8 @@ const nfm = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 // Kalem satırı siparişin alanlarını taşır (gruplama, satıra basınca sipariş adımı); hücreler `kalemi` varken kalemin değerini yazar.
 type ListeSatiri = SiparisSatiri & { kalemi?: KalemBilgisi };
 const kalemMiktari = (k: KalemBilgisi, x: number | null) => (x === null ? '–' : `${nfx.format(x)} ${k.birim}`.trim());
+const fasonAdedi = (s: SiparisSatiri, alan: 'giden' | 'donen') => (s.fason === null ? null
+  : <span {...(s.fason.ortak ? { title: 'Adımın toplamı; bu adımın birden çok siparişi var.' } : {})}>{nfm.format(s.fason[alan])}</span>);
 const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => (k.termin && k.termin < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(k.termin, bugun) : null);
 // 3798: Görünüm menüsünden gruplama; varsayılan Yok.
 const GRUPLAR: TabloGrupSecenegi<SiparisSatiri>[] = [
@@ -132,6 +137,7 @@ const varsayilanSira = (a: SiparisSatiri, b: SiparisSatiri) =>
 const DEGER: Record<string, (s: SiparisSatiri) => string | number> = {
   no: (s) => s.orderNo, ted: (s) => norm(s.tedarikci), tutar: (s) => s.tutar ?? -1, beklenen: (s) => s.termin || '9999',
   gecikme: (s) => s.gecikme ?? (s.buHafta ? -0.5 : -1), proje: (s) => s.proje?.kod ?? '',
+  sebep: (s) => (s.sebep ? SIPARIS_SEBEBI_ADI[s.sebep] : ''),
 };
 
 // 4418 D6: satırın Sipariş Emri belgesi; veri merkezin açılış verisinden (yeni uç yok). Kurum ve şablon yalnız yazana gelir; okuyanda boş hücre.
@@ -212,7 +218,7 @@ export function Siparisler() {
   const ozet = (s: SiparisSatiri): SiparisLogoOzeti | undefined => ozetler.data?.siparisler.get(s.orderNo);
   const logoFarkli = (s: SiparisSatiri) => (ozet(s)?.farkliKalem ?? 0) > 0 && okuma?.irsaliye === true;
   const farkSekmesi = okuma?.irsaliye === true;
-  const bolumler = BOLUMLER.filter(([k]) => k !== 'logo-fark' || farkSekmesi)
+  const bolumler = BOLUMLER.filter(([k]) => (k !== 'logo-fark' || farkSekmesi) && (k !== 'fasonda' || hepsi.some((s) => s.fason !== null)))
     .map(([k, l, f]): (typeof BOLUMLER)[number] => (k === 'logo-fark' ? [k, l, logoFarkli] : [k, l, f]));
   const uyar = (bolumler.find(([k]) => k === bolum) ?? bolumler[0]!)[2];
   const aranan = norm(ara.trim());
@@ -254,8 +260,13 @@ export function Siparisler() {
     // 4661 a madde 8: kayıtlı olmayan firmaya verilmiş (kart öncesi) sipariş rozetle görünür; "Firmaya bağla" İşlem sütunundadır.
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kartta: true, kes: true, csv: (s) => (s.supplierId ? s.tedarikci : `${s.tedarikci} (firma kayıtlı değil)`),
       hucre: (s) => (s.supplierId ? <b>{s.tedarikci}</b> : <span className="sa-ekran-govde sa-sp-kayitsiz"><b>{s.tedarikci}</b><span><Rozet ton="uyari" gorunum="cizgi">Firma kayıtlı değil</Rozet></span></span>) },
-    { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
+    { anahtar: 'sebep', baslik: 'Sipariş sebebi', sirala: true, kirilmaz: true, kartta: true, csv: (s) => (s.sebep ? SIPARIS_SEBEBI_ADI[s.sebep] : ''),
+      hucre: (s) => (s.sebep ? <span className="sa-tl-sebep"><Simge ad={SEBEP_SIMGESI[s.sebep]} boyut="k" />{SIPARIS_SEBEBI_ADI[s.sebep]}</span> : null) },
+    // 4708: yalnız listede fason siparişi varken çizilir; fason olmayan siparişte boştur. Her sefer siparişin sayfasındadır.
+    { anahtar: 'giden', baslik: 'Giden', hizala: 'sag', kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => s.fason?.giden ?? null, hucre: (s) => fasonAdedi(s, 'giden') },
+    { anahtar: 'donen', baslik: 'Dönen', hizala: 'sag', kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => s.fason?.donen ?? null, hucre: (s) => fasonAdedi(s, 'donen') },
     { anahtar: 'konu', baslik: 'Konu', kes: true, kartta: true, csv: (s) => s.talepAdi, hucre: (s) => s.talepAdi },
+    { anahtar: 'talep', baslik: 'Talep', mono: true, kirilmaz: true, csv: (s) => s.talepNo, hucre: (s) => <span className="sa-sp-nowrap">{s.talepNo}<CizimSayisi sayi={s.cizimSayisi} /></span> },
     // 4615: talepteki proje siparişte de görünür (Talepler ve Teklifler'deki sütunla aynı); yalnız listede projeli sipariş varken çizilir.
     { anahtar: 'proje', baslik: 'Proje', sirala: true, kes: true, kartta: true, bossaGizle: true, csv: (s) => s.proje?.kod ?? null,
       hucre: (s) => (s.proje ? <span title={s.proje.ad}>{s.proje.kod}</span> : null) },

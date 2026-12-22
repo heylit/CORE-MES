@@ -192,7 +192,7 @@ describe('uretim-emirleri fason ve dallı rota (1345, 1346; gerçek PostgreSQL)'
     const okut = await tx((db) => siradakiFason(db, id));
     assert.deepEqual([okut?.isEmriId, okut?.gonderilebilir, okut?.gonderilen, okut?.engel], [ie2, 5, 0, null], 'Okut: OP10 sürerken 5 gönderilebilir');
     assert.deepEqual((await tx((db) => fasonGonderimleri(db, [{ isEmriId: ie2, uretimEmriId: id, adet: 10 }]))).get(ie2),
-      { siradaki: true, gonderilebilir: 5, gonderilen: 0 }, 'sevkiyat adayı ve depo çıkışı aynı okumadan');
+      { siradaki: true, gonderilebilir: 5, gonderilen: 0, donen: 0, hurda: 0 }, 'sevkiyat adayı ve depo çıkışı aynı okumadan');
     await tx((db) => fasonGidis(db, yonetici, id, ie2, 5));
     await assert.rejects(tx((db) => fasonGidis(db, yonetici, id, ie2, 1)), hata(FASON_GIDIS_ASIMI), 'kabul 1: 6. parça reddedilir');
     assert.equal((await tx((db) => siradakiFason(db, id)))?.engel, 'OP 20 fason; gönderilecek yeni sağlam parça yok (5 gitti).');

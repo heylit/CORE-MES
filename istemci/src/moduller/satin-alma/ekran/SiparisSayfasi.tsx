@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
 import { AsamaSeridi, AyrintiliRozet, BilgiListesi, type BilgiSatiri, Dugme, OzetSeridi, Pencere, Rozet, SayfaBasligi, SayiKarti, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import type { OrderInfo, SiparisSatiri } from '../merkez/calc.ts';
@@ -12,6 +13,8 @@ import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
+import { SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
+import { fasonAdimMetni } from '../merkez/fason-sekmesi.ts';
 
 export const donusEtiketi = (): string => (AYRINTI.donus === 'orders' ? 'Siparişlere dön' : 'Taleplere dön');
 
@@ -19,7 +22,13 @@ export const donusEtiketi = (): string => (AYRINTI.donus === 'orders' ? 'Sipari�
  *  tedarikçi, durum rozeti; iki sütun bilgi, aşama şeridi (Sipariş, Teslim, Kalite, Fatura) ve sekmeler. Seçili sekmenin gövdesi
  *  merkezdedir (siparis-sayfasi.ts); işlemler merkezin işlemlerini adıyla çağırır. */
 const SIPARIS_ASAMALARI = ['Sipariş', 'Teslim', 'Kalite', 'Fatura'] as const;
-const SEKME_SIMGESI: Record<SiparisSekmesi, SimgeAdi> = { kalemler: 'list', malkabul: 'box', kalite: 'clipboard-check', fatura: 'lira', hareketler: 'clock' };
+const SEKME_SIMGESI: Record<SiparisSekmesi, SimgeAdi> = { kalemler: 'list', fason: 'building', malkabul: 'box', kalite: 'clipboard-check', fatura: 'lira', hareketler: 'clock' };
+// 4708: sebebin yanında bağlı olduğu iş: fasonda adım, üretim emrinde emir numarası.
+function sebepMetni(sebep: NonNullable<SiparisSatiri['sebep']>, r: PurchaseRequest, fason: SiparisFasonu | null): string {
+  const adimlar = fason?.adimlar ?? [];
+  const bag = sebep === 'fason' && adimlar[0] ? `${fasonAdimMetni(adimlar[0])}${adimlar.length > 1 ? ` +${String(adimlar.length - 1)}` : ''}` : sebep === 'emir' ? r.uretimEmriNo : null;
+  return [SIPARIS_SEBEBI_ADI[sebep], bag].filter(Boolean).join(' · ');
+}
 const LOGO_TONU: Record<LogoDurumu['ton'], RozetTonu> = { good: 'tamam', info: 'bilgi', warn: 'uyari', bad: 'hata', mute: 'pasif' };
 function siparisIslemleri(r: PurchaseRequest, o: OrderInfo): MenuOgesi[] {
   const calistir = (act: string) => () => { eylemCalistir(act); };
@@ -89,6 +98,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
           ['Talep', <button key="r" type="button" className="sa-sp-talep mono" onClick={() => { go('request', r.id, 'items'); }}>{r.no}</button>],
           // 4615: siparişin projesi talebinin projesidir (emirli talepte emrin projesi); projesizde satır çizilmez.
           ...(r.proje ? [[r.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="pj" title={r.proje.ad}>{`${r.proje.kod} · ${r.proje.ad}`}</span>] as BilgiSatiri] : []),
+          ['Sipariş sebebi', s.sebep ? sebepMetni(s.sebep, r, d?.fason ?? null) : null],
           ['Sipariş tarihi', s.siparisTarihi ? fmtDate(s.siparisTarihi) : null],
           ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
         ]} />

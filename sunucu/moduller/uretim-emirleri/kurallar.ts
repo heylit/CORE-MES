@@ -1046,6 +1046,9 @@ export function muayeneSonucu(kontrol: FasonKontrol, sonrakiFason: boolean): Mua
 }
 
 // Plan: TMI'ye dönüş payı yalnız parça TMI'ye dönüyorsa eklenir (madde 6).
+// 4708: firmadaki parça. depoda: gidişi yazılmış, henüz depodan çıkmamış adet. Depo işleri, Üretim emri işleri ve siparişin fason sekmesi bununla yazar.
+export const fasondaAdet = (h: { gonderilen: number; donen: number; hurda: number }, depoda: number): number =>
+  Math.max(0, h.gonderilen - h.donen - h.hurda - depoda);
 export const fasonDonusPayiMs = (kontrol: FasonKontrol, sonrakiFason: boolean, payMs: number): number => (fasonYolu(kontrol, sonrakiFason).donusPayi ? payMs : 0);
 
 // GKK adımı fason adımının hemen arkasındaki GKK tipli adımdır; girdisi fasona gönderilendir, dönen değil (1207 c). Fason adımı döner.

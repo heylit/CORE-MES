@@ -1,4 +1,5 @@
 import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
@@ -335,6 +336,8 @@ export interface PurchaseRequest {
   projeId?: number | null;
   /** 4615: talebin projesi (emirli talepte emrin projesi); teklif ve sipariş listeleri gösterir. Sunucu yazar, merkez kaydetmez. */
   proje?: { id: number; kod: string; ad: string } | null;
+  /** 4708: talebin sebebi; siparişleri aynı sebebi gösterir. Sunucu yazar, merkez kaydetmez. */
+  sebep?: (typeof TALEP_SEBEPLERI)[number];
   /** 2876: güncelleme grubu (kök önce; tek üyeli grup yok); sunucu yazar, merkez yalnız gösterir. */
   guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean }[];
   /** 3590: talebin ayrıldığı talep ve ondan ayrılanlar (kararın bir kısmı onaya gidince kalan kalemler); sunucu yazar. */

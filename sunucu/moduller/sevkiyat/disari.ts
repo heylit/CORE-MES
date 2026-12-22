@@ -83,6 +83,8 @@ export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, dep
 export { depoBirakilacaklari, type DepoBirakilacak } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).
 export { fasonGidisDurumlari, type FasonGidisDurumu } from './tum-isler.ts';
+// 4708: siparişin fason sekmesi (kablolama); yazılmış gidişlerin depoda bekleyen adedi ve belge numarası.
+export { fasonGidisCikislari, type FasonGidisCikisi } from './tum-isler.ts';
 // Mal kabul düzeltmesi (B-4, 1405 a): düzeltilen satırların kabulü kalemden düşer; stok kendi işlemiyle aynı transaction'da çağırır.
 export { depoKabulunuGeriAl } from './tum-isler.ts';
 export type { DepoKalemi } from './tum-isler.ts';

@@ -172,7 +172,7 @@ describe('uretim-emirleri kontrol modeli açılışı ve dönüş yolu (4298 D4a
     await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, f1, 6, 1));
     const b = await tx((db) => fasonBaglami(db, e.id, f2));
     assert.deepEqual([b.durum.siradaki, b.durum.gonderilebilir], [true, 6]);
-    assert.deepEqual((await tx((db) => fasonGonderimleri(db, [{ isEmriId: f2, uretimEmriId: e.id, adet: 10 }]))).get(f2), { siradaki: true, gonderilebilir: 6, gonderilen: 0 });
+    assert.deepEqual((await tx((db) => fasonGonderimleri(db, [{ isEmriId: f2, uretimEmriId: e.id, adet: 10 }]))).get(f2), { siradaki: true, gonderilebilir: 6, gonderilen: 0, donen: 0, hurda: 0 });
     await ret(tx((db) => fasonGidis(db, yonetici, e.id, f2, 7)), FASON_GIDIS_ASIMI);
     await tx((db) => fasonGidis(db, yonetici, e.id, f2, 6));
     await tx((db) => fasonDonusuKaydet(db, yonetici.id, e.id, f1, 3, 0));

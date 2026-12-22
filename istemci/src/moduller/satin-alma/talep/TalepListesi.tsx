@@ -63,7 +63,9 @@ function SiparisHucresi({ t, baglanti }: { t: Talebim; baglanti: boolean }) {
 
 type Sebep = (typeof TALEP_SEBEPLERI)[number];
 export const SEBEP_ADI: Record<Sebep, string> = { elle: 'Serbest talep', fason: 'Fason adım', plan: 'Plan ihtiyacı', siparis: 'Satış siparişi', emir: 'Üretim emri' };
-const SEBEP_SIMGESI = { elle: 'edit', fason: 'wrench', plan: 'box', siparis: 'file', emir: 'layers' } as const;
+// 4708: siparişin sebebi talebinin sebebidir; yalnız serbest olanın adı değişir.
+export const SIPARIS_SEBEBI_ADI: Record<Sebep, string> = { ...SEBEP_ADI, elle: 'Serbest sipariş' };
+export const SEBEP_SIMGESI = { elle: 'edit', fason: 'wrench', plan: 'box', siparis: 'file', emir: 'layers' } as const;
 const talepSebebi = (t: Talebim): Sebep => t.sebep ?? (t.kaynak === 'fason' ? 'fason' : t.uretimEmriNo ? 'emir' : 'elle');
 export type TalepSatiri = { tur: 'talep'; t: Talebim } | { tur: 'on'; o: OnTalep };
 const miktarYaz = (m: number | string) => (typeof m === 'string' ? m.replace('.', ',') : m.toLocaleString('tr-TR', { maximumFractionDigits: 4 }));
