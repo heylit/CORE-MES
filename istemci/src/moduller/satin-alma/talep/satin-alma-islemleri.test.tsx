@@ -7,6 +7,7 @@ import type { AcilisCevabi, Talebim, Talep } from '#paylasilan/sozlesme/satin-al
 import { S, UNDO, flushUndo, undoLast } from '../merkez/store.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerSayfasi } from '../SatinAlma.tsx';
+import { anahtarlar } from './ortak.ts';
 
 // 4681: satın almanın ayrı talep sayfası yoktur; işlemleri (düzenle, iptal, geri al, sil, ayır, onay formu), önceki alımlar ve öğrenilenler
 // herkesin gördüğü talep sayfasındadır. Merkez gerçektir (gömülü); sunucu sahtedir, veriler uydurmadır (ORN-).
@@ -16,7 +17,7 @@ const TALEP_ACAN = ['satin-alma.talep-ac', 'sayfa.taleplerim'];
 const kimlik = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const K1 = kimlik(901), Q1 = kimlik(801);
 
-const DURUM = { taslak: 'taslak', iptal: 'iptal', siparis_verildi: 'siparis_verildi', teklif_isteniyor: 'teklif_isteniyor' } as const;
+const DURUM = { taslak: 'taslak', iptal: 'iptal', siparis_verildi: 'siparis_verildi', teklif_isteniyor: 'teklif_isteniyor', onayda: 'onayda', teslim_alindi: 'teslim_alindi' } as const;
 type Hal = keyof typeof DURUM;
 const kayit = (n: number, durum: Hal, ek: Partial<Talep> = {}): Talep => ({
   id: kimlik(n), no: `ORN-ST-${String(n)}`, baslik: `ORN talep ${String(n)}`, birim: null, talepEdenKisiId: 5, talepEdenAdi: 'ORN Kişi', teslimYontemi: null, uretimEmriId: null,
@@ -37,6 +38,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 interface Cagri { yol: string; yontem: string; govde: unknown }
 let kayitlar: Talep[] = [];
 let satirlar: Talebim[] = [];
+let sorgular: QueryClient;
 function sunucu(): Cagri[] {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
@@ -71,6 +73,7 @@ async function ac(t: Talep, islemler: readonly string[], ek: Partial<Talebim> = 
   const cagrilar = sunucu();
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   q.setQueryData(['oturum'], { id: 7, ad: 'ORN Alıcı', islemler });
+  sorgular = q;
   render(<MemoryRouter initialEntries={[`/satin-alma/talepler?talep=${t.id}`]}><QueryClientProvider client={q}><BildirimSaglayici><Konum /><TaleplerSayfasi /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
   await screen.findByText(`${t.no} · ${t.baslik}`);
   return cagrilar;
@@ -108,6 +111,46 @@ describe('4681 talep sayfasında satın alma işlemleri', () => {
     const cagrilar = await ac(t, TALEP_ACAN);
     expect(screen.queryByRole('tab', { name: /Önceki alımlar/ })).toBeNull();
     expect(cagrilar.some((c) => c.yol === '/satin-alma-acilis')).toBe(false);
+  });
+
+  it('teslim alınmış talep iptal edilmez; sipariş verilmişte iptal durur', async () => {
+    const verilen = kayit(13, 'siparis_verildi', VERILMIS);
+    await ac(verilen, YAZAN);
+    expect(await menuAc(verilen)).toEqual(['Talebi düzenle', 'Onay formunu göster', 'Talebi iptal et']);
+    cleanup();
+    const biten = kayit(14, 'teslim_alindi', VERILMIS);
+    await ac(biten, YAZAN);
+    expect(await menuAc(biten)).toEqual(['Talebi düzenle', 'Onay formunu göster']);
+  });
+
+  it('talep sayfanın kendi formuyla değişince merkezin kaydı yeniden okunur; sonraki işlem yeni sürümle yazılır', async () => {
+    const t = kayit(15, 'taslak');
+    const cagrilar = await ac(t, YAZAN);
+    await waitFor(() => expect(S.requests[t.id]).toBeTruthy());
+    // Açılıştaki okumalar bitsin: kaydı yenileyen onlar değil, değişen talep olmalı.
+    await waitFor(() => expect(cagrilar.some((c) => c.yol.startsWith('/satin-alma-onayli-liste'))).toBe(true));
+    kayitlar = [{ ...t, baslik: 'ORN yeni başlık', surum: 2 }]; satirlar = [satir(kayitlar[0]!)];
+    await sorgular.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
+    await screen.findByText(`${t.no} · ORN yeni başlık`);
+    await waitFor(() => expect(S.requests[t.id]!.title).toBe('ORN yeni başlık'));
+    await menuAc(kayitlar[0]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Talebi iptal et' }));
+    fireEvent.change(pencere().querySelector('#cx-reason')!, { target: { value: 'ORN neden' } });
+    fireEvent.click(within(pencere()).getByRole('button', { name: 'İptal et' }));
+    await waitFor(() => expect(cagrilar.find((c) => c.yontem !== 'GET' && !c.yol.endsWith('/incele'))?.govde).toMatchObject({ durum: 'iptal', surum: 2 }));
+  });
+
+  it('kararı olup siparişi verilmemiş talepte öğrenilenler alanı yok; riskli olmayan iptalde İptali geri al menüde yinelenmez', async () => {
+    const kararli = kayit(16, 'onayda', VERILMIS);
+    await ac(kararli, YAZAN);
+    fireEvent.click(await screen.findByRole('tab', { name: /Önceki alımlar/ }));
+    await screen.findByRole('table', { name: `${kararli.no} kalemlerinin önceki alımları` });
+    expect(screen.queryByLabelText('Bu alımdan öğrenilenler')).toBeNull();
+    cleanup();
+    const iptal = kayit(17, 'iptal', { iptalNedeni: 'ORN neden' });
+    await ac(iptal, YAZAN);
+    await screen.findByRole('button', { name: 'İptali geri al' });
+    expect(await menuAc(iptal)).toEqual(['Talebi düzenle']);
   });
 
   it('iptal bu sayfada verilir: pencere burada açılır, nedenle yazılır, sayfa yeni durumla tazelenir', async () => {
