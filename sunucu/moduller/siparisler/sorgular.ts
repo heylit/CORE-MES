@@ -510,12 +510,12 @@ export async function rfqMusteriNo(db: Db, rfqId: number): Promise<string | null
 }
 
 export interface KilitliTeklif {
-  no: string; durum: TeklifDurumu; firma_id: number; firma_kodu: string | null; para_birimi: string; olusturan_id: number; arsivde: boolean; surum: number;
+  no: string; durum: TeklifDurumu; firma_id: number; firma_kodu: string | null; baslik: string; para_birimi: string; olusturan_id: number; arsivde: boolean; surum: number;
   kabul_surumu: number | null; siparis_id: number | null; proje_id: number | null;
 }
 export function teklifKilitle(db: Db, id: number): Promise<KilitliTeklif | null> {
   return db.tek<KilitliTeklif>(
-    `SELECT no, durum, firma_id, firma_kodu, para_birimi, olusturan_id, arsiv_an IS NOT NULL AS arsivde, surum, kabul_surumu, siparis_id, proje_id
+    `SELECT no, durum, firma_id, firma_kodu, baslik, para_birimi, olusturan_id, arsiv_an IS NOT NULL AS arsivde, surum, kabul_surumu, siparis_id, proje_id
        FROM siparisler_teklif WHERE id = $1 FOR UPDATE`, [id],
   );
 }
@@ -558,6 +558,11 @@ export function teklifGuncelle(db: Db, id: number, a: TeklifAlanlari, surum: num
   );
 }
 
+// 4687 D2: verilmiş teklifin istenen tarihi ve açıklaması; teklif formuna basılmaz. Kayıt sürümünü aynı işlemdeki durum yazımı artırır.
+export async function teklifTarihVeAciklamaYaz(db: Db, id: number, g: { istenenTarih: string | null; aciklama: string | null }): Promise<void> {
+  await db.sorgu('UPDATE siparisler_teklif SET istenen_tarih = $2, aciklama = $3 WHERE id = $1', [id, g.istenenTarih, g.aciklama]);
+}
+
 export interface TalepSatiri {
   id: number; teklif_id: number; sira: number; malzeme_no: number | null; tanim: string; miktar: string; birim: string | null; yerlilik_orani: string | null;
   // 4341: satış biriminde girilen hal (üçü birlikte dolu ya da boş) ve birimin bugünkü adı.
@@ -566,34 +571,51 @@ export interface TalepSatiri {
   kalem_kumesi: number;
 }
 
-// Geçerli kümenin kalemleri; eski kümeler yalnız kendi sürümlerinin kaydıdır.
-export function talepSatirlari(db: Db, teklifId: number): Promise<TalepSatiri[]> {
-  return db.sorgu<TalepSatiri>(
-    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.kalem_kumesi,
+// Bütün kümelerin kalemleri; "gecerli" geçerli kümeyi ayırır, eski kümeler yalnız kendi sürümlerinin kaydıdır.
+export function butunTalepSatirlari(db: Db, teklifId: number): Promise<(TalepSatiri & { gecerli: boolean })[]> {
+  return db.sorgu<TalepSatiri & { gecerli: boolean }>(
+    `SELECT r.id, r.teklif_id, r.sira, r.malzeme_no, r.tanim, r.miktar, r.birim, r.yerlilik_orani, r.proje_id, r.kalem_kumesi, r.kalem_kumesi = ${gecerliKume('t')} AS gecerli,
             r.siparis_birimi_id, b.ad AS siparis_birimi_adi, r.birim_miktari::text AS birim_miktari, r.birim_katsayisi::text AS birim_katsayisi
        FROM siparisler_teklif_satiri r JOIN siparisler_teklif t ON t.id = r.teklif_id LEFT JOIN siparisler_siparis_birimi b ON b.id = r.siparis_birimi_id
-      WHERE r.teklif_id = $1 AND r.kalem_kumesi = ${gecerliKume('t')} ORDER BY r.sira`, [teklifId],
+      WHERE r.teklif_id = $1 ORDER BY r.kalem_kumesi, r.sira`, [teklifId],
   );
 }
 
+export async function talepSatirlari(db: Db, teklifId: number): Promise<TalepSatiri[]> {
+  return (await butunTalepSatirlari(db, teklifId)).filter((r) => r.gecerli);
+}
+
+export interface YazilacakTalepSatiri {
+  malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yerlilikOrani: string | null;
+  birimGirdisi: { siparisBirimiId: number; miktar: string; katsayi: string } | null;
+}
+
 export async function talepSatirlariniYaz(
-  db: Db, teklifId: number,
-  satirlar: {
-    malzemeNo: number | null; tanim: string; miktar: string; birim: string | null; yerlilikOrani: string | null;
-    birimGirdisi: { siparisBirimiId: number; miktar: string; katsayi: string } | null;
-  }[],
-  projeler: readonly (number | null)[] = [],
+  db: Db, teklifId: number, satirlar: readonly YazilacakTalepSatiri[], projeler: readonly (number | null)[] = [],
 ): Promise<void> {
   await db.sorgu('DELETE FROM siparisler_teklif_satiri WHERE teklif_id = $1', [teklifId]);
-  await db.sorgu(
-    `INSERT INTO siparisler_teklif_satiri (teklif_id, sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id)
-     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yerlilik_orani, k.siparis_birimi_id, k.birim_miktari, k.birim_katsayisi, k.proje_id
+  await talepSatirlariEkle(db, teklifId, 1, satirlar, projeler);
+}
+
+export async function enYeniKalemKumesi(db: Db, teklifId: number): Promise<number> {
+  return (await db.tek<{ kume: number }>('SELECT coalesce(max(kalem_kumesi), 0)::int AS kume FROM siparisler_teklif_satiri WHERE teklif_id = $1', [teklifId]))?.kume ?? 0;
+}
+
+// Yazılan satırların kimlikleri, verilen sırayla.
+export async function talepSatirlariEkle(
+  db: Db, teklifId: number, kalemKumesi: number, satirlar: readonly YazilacakTalepSatiri[], projeler: readonly (number | null)[],
+): Promise<number[]> {
+  const eklenen = await db.sorgu<{ id: number; sira: number }>(
+    `INSERT INTO siparisler_teklif_satiri (teklif_id, sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id, kalem_kumesi)
+     SELECT $1, k.sira, k.malzeme_no, k.tanim, k.miktar, k.birim, k.yerlilik_orani, k.siparis_birimi_id, k.birim_miktari, k.birim_katsayisi, k.proje_id, $12
        FROM unnest($2::int[], $3::int[], $4::text[], $5::numeric[], $6::text[], $7::numeric[], $8::int[], $9::numeric[], $10::numeric[], $11::int[])
-            AS k (sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id)`,
+            AS k (sira, malzeme_no, tanim, miktar, birim, yerlilik_orani, siparis_birimi_id, birim_miktari, birim_katsayisi, proje_id)
+     RETURNING id, sira`,
     [teklifId, satirlar.map((_, i) => i + 1), satirlar.map((s) => s.malzemeNo), satirlar.map((s) => s.tanim), satirlar.map((s) => s.miktar),
       satirlar.map((s) => s.birim), satirlar.map((s) => s.yerlilikOrani), satirlar.map((s) => s.birimGirdisi?.siparisBirimiId ?? null),
-      satirlar.map((s) => s.birimGirdisi?.miktar ?? null), satirlar.map((s) => s.birimGirdisi?.katsayi ?? null), satirlar.map((_, i) => projeler[i] ?? null)],
+      satirlar.map((s) => s.birimGirdisi?.miktar ?? null), satirlar.map((s) => s.birimGirdisi?.katsayi ?? null), satirlar.map((_, i) => projeler[i] ?? null), kalemKumesi],
   );
+  return eklenen.sort((x, y) => x.sira - y.sira).map((r) => r.id);
 }
 
 // 4612 a: teklifin başlık ve kalem projesi.
@@ -672,11 +694,12 @@ export interface TeklifSurumSatiri {
   genel_toplam: string | null;
   onaylayan_id: number | null;
   onay_ani: string | null;
+  kalem_kumesi: number;
 }
 
 export function teklifSurumleri(db: Db, teklifId: number): Promise<TeklifSurumSatiri[]> {
   return db.sorgu<TeklifSurumSatiri>(
-    `SELECT v.id, v.surum_no, v.iskonto_orani, v.teslim_gun, v.termin_tarihi, v.odeme_kosulu, v.gecerlilik, v.aciklama, ${zamanMetni('v.olusturma')} AS olusturma,
+    `SELECT v.id, v.surum_no, v.kalem_kumesi, v.iskonto_orani, v.teslim_gun, v.termin_tarihi, v.odeme_kosulu, v.gecerlilik, v.aciklama, ${zamanMetni('v.olusturma')} AS olusturma,
             o.onaylayan_id, ${zamanMetni('o.an')} AS onay_ani, t.toplam, v.kdv_orani,
             round(t.toplam * v.kdv_orani / 100, 2)::numeric(20,2) AS kdv_tutari,
             (t.toplam + round(t.toplam * v.kdv_orani / 100, 2))::numeric(20,2) AS genel_toplam

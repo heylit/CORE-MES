@@ -14,7 +14,8 @@ import {
   FORM_METNI_KAPALI, firmaAdresi, formMetni, formMetniReddi, formToplamlari, kurumIcerigi, sablonIcerigi, sablonKopyasi,
   KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
 } from './kurallar.ts';
-import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
+import { KABUL_KALEMLERI_FARKLI, kabulKalemReddi, kalemKumesiDegisir } from './kurallar.ts';
+import type { DenemeKalemi, DenemeSonucu, KarsilastirilanKalem } from './kurallar.ts';
 import { teslimBirimleri } from './kurallar.ts';
 import {
   RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_DUZENLENMEZ, RFQ_MUSTERI_DEGISMEZ, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
@@ -73,6 +74,31 @@ describe('siparisler kuralları (saf)', () => {
     assert.deepEqual(fiyatlariKoru(ikiz, [s(1, '2', null)]).map((x) => x.birimFiyat), ['20.0000']);
     assert.deepEqual(fiyatlariKoru(ikiz, [s(1, '5', null)]).map((x) => x.birimFiyat), [null]);
     assert.deepEqual(fiyatlariKoru(ikiz, [s(1, '1', null), s(1, '7', null)]).map((x) => x.birimFiyat), ['10.0000', '20.0000']);
+  });
+
+  test('4687 D2: kalem kümesi ekleme, çıkarma, sıra, kart, tanım, miktar, birim, yerlilik ve satış birimi değişince açılır; eşit sayı açmaz', () => {
+    const k = (d: Partial<KarsilastirilanKalem> = {}): KarsilastirilanKalem => ({
+      malzemeNo: 1, tanim: 'ORN A', miktar: '40.000', birim: null, yerlilikOrani: '50.00', birimGirdisi: { siparisBirimiId: 7, miktar: '4.000', katsayi: '10.000000' }, ...d,
+    });
+    const iki = k({ malzemeNo: 2, tanim: 'ORN B', birimGirdisi: null });
+    const eski = [k(), iki];
+    assert.equal(kalemKumesiDegisir(eski, [k({ miktar: '40', yerlilikOrani: '50', birimGirdisi: { siparisBirimiId: 7, miktar: '4', katsayi: '10' } }), iki]), false);
+    const acar: [string, KarsilastirilanKalem[]][] = [
+      ['ekleme', [...eski, iki]], ['çıkarma', [k()]], ['sıra', [iki, k()]], ['kart', [k({ malzemeNo: 3 }), iki]], ['kartsız', [k({ malzemeNo: null }), iki]],
+      ['tanım', [k({ tanim: 'ORN C' }), iki]], ['miktar', [k({ miktar: '40.001' }), iki]], ['birim', [k({ birim: 'kg' }), iki]],
+      ['yerlilik', [k({ yerlilikOrani: '50.01' }), iki]], ['yerlilik boş', [k({ yerlilikOrani: null }), iki]],
+      ['satış birimi', [k({ birimGirdisi: { siparisBirimiId: 8, miktar: '4.000', katsayi: '10.000000' } }), iki]],
+      ['satış miktarı', [k({ birimGirdisi: { siparisBirimiId: 7, miktar: '5.000', katsayi: '10.000000' } }), iki]],
+      ['katsayı', [k({ birimGirdisi: { siparisBirimiId: 7, miktar: '4.000', katsayi: '10.000001' } }), iki]],
+      ['satış birimi kalkar', [k({ birimGirdisi: null }), iki]],
+    ];
+    for (const [ad, yeni] of acar) assert.equal(kalemKumesiDegisir(eski, yeni), true, ad);
+  });
+
+  test('4687 D2: siparişteki teklifte yalnız farklı kümeli sürümün kabulü reddedilir', () => {
+    assert.equal(kabulKalemReddi('siparis', 1, 2), KABUL_KALEMLERI_FARKLI);
+    assert.equal(kabulKalemReddi('siparis', 1, 1), null);
+    for (const d of ['verildi', 'kabul'] as const) assert.equal(kabulKalemReddi(d, 1, 2), null);
   });
 
   test('SIP-4 a: adet birimli kartta miktar tam sayı; öteki birim ve birimsiz kart ondalık alır', () => {
