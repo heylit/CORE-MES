@@ -13,6 +13,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { SON_KARANTINA_UYARISI, konumKapatmaRetNedeni, konumPasifEngeli } from './kurallar.ts';
+import { konumPasif } from './servis/depo.ts';
 import { konumAcikKilitle, teslimYaz } from './servis/ortak.ts';
 
 // 4684: haritaya bağlı olmayan konum ekrandan pasife alınır; stok ya da açık iş kapatmayı durdurur, son açık karantina uyarır.
@@ -85,6 +86,8 @@ describe('konumu pasife alma (gerçek PostgreSQL)', () => {
     await konum('karantina');
     const id = await konum('karantina');
     assert.deepEqual((await ayrinti(id)).pasif, { engel: null, uyari: null });
+    assert.equal((await pasifYap(id, { surum: (await satir(id))!.surum + 1 })).durum, 409);
+    assert.equal((await satir(id))!.aktif, true);
     assert.equal((await pasifYap(id)).durum, 200);
     assert.equal((await satir(id))!.aktif, false);
     const l = await app.inject({ method: 'GET', url: '/api/stok/konumlar?tur=karantina&sayfaBoyu=200', headers: { cookie: cerez } });
@@ -113,7 +116,8 @@ describe('konumu pasife alma (gerçek PostgreSQL)', () => {
     const farkli = await konum('depo_zemini');
     const fark = await s.tek<{ id: string }>('INSERT INTO stok_sayim_farki (konum_id, malzeme_id, sistem_miktar, sayilan_miktar, sayan_kisi_id) VALUES ($1, $2, 0, 5, $3) RETURNING id', [farkli, malzeme, kisi]);
     await engelli(farkli, /sayım farkı/);
-    await s.sorgu('DELETE FROM stok_sayim_farki WHERE id = $1', [fark!.id]);
+    const karar = (await s.tek<{ id: number }>("INSERT INTO kisi (ad) VALUES ('Deneme Onaycı') RETURNING id"))!.id;
+    await s.sorgu("UPDATE stok_sayim_farki SET durum = 'reddedildi', karar_kisi_id = $2, karar_zamani = now(), karar_notu = 'Deneme' WHERE id = $1", [fark!.id, karar]);
     assert.equal((await pasifYap(farkli)).durum, 200);
 
     const hedef = await konum('ara_alan');
@@ -151,6 +155,28 @@ describe('konumu pasife alma (gerçek PostgreSQL)', () => {
     assert.equal((await pasifYap(son, { uyariOnay: true })).durum, 200);
     const iz = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_kaydi d WHERE d::text LIKE '%sonKarantinaOnayi%'");
     assert.equal(iz?.n, 1);
+  });
+
+  test('yarış: açık iki karantina aynı anda uyarısız kapatılamaz; ikincisi birinciyi bekler ve uyarıyı alır', async () => {
+    await o().sahip.sorgu("UPDATE stok_konum SET aktif = false WHERE tur = 'karantina'");
+    const ilk = await konum('karantina');
+    const ikinci = await konum('karantina');
+    const surum = (await satir(ilk))!.surum;
+    let istek: ReturnType<typeof pasifYap> | undefined;
+    await o().vt.tx(async (db) => {
+      await konumPasif(db, ilk, { surum }, () => assert.fail('ilk kapatmada uyarı onayı aranmaz'));
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      istek = pasifYap(ikinci);
+      for (let i = 0; ; i++) {
+        if ((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid]))!.n > 0) break;
+        if (i >= 200) throw new Error('ikinci kapatma birinciyi beklemedi');
+        await new Promise((t) => setTimeout(t, 25));
+      }
+    });
+    const r = await istek!;
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.ok(r.govde.mesaj?.startsWith(SON_KARANTINA_UYARISI));
+    assert.deepEqual([(await satir(ilk))!.aktif, (await satir(ikinci))!.aktif], [false, true]);
   });
 
   test('yarış: konuma iş bağlayan işlem kilidi tutarken pasife alma bekler ve işi görür; pasife alınmış konuma iş bağlanmaz', async () => {
