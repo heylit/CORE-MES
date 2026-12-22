@@ -2680,15 +2680,17 @@ export function defterIsi(f: DefterFarki, zaman: string): IsSatiri {
 export interface KabuldekiLot {
   bakiyeId: number; partiId: number | null; lotNo: string | null; malzemeAd: string | null; birim: string | null; miktar: string; konumKod: string;
   kaliteDurumu: KaliteDurumu; konumaGelis: string | null; belgeNo: string | null;
-  // 4656: depo zeminine teslimle gelen lotun teslim no'su; kabul alanındaki lotta null.
+  // 4656: depo zeminine ya da depo istasyonuna teslimle gelen lotun teslim no'su; kabul alanındaki lotta null.
   teslimNo?: string | null;
+  // 4685: bakiye tipi "depo" olan istasyonun konumunda duruyor.
+  depoIstasyonunda?: boolean;
 }
 export interface RafaGkkOzeti { gkkNo: string | null; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null }
 export const RAFA_ISI_OZETI = 'Rafa yerleştir';
 export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oneriKod: string | null): IsSatiri {
   const sartli = l.kaliteDurumu === 'sartli';
   const hatali = gkk?.hataliMiktar !== null && gkk?.hataliMiktar !== undefined && binde(gkk.hataliMiktar) > 0n ? `, ${gkk.hataliMiktar} hatalı` : '';
-  const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : gkk === null ? 'GKK kaydı yok.'
+  const kontrol = l.teslimNo != null ? `${l.teslimNo} ile depoya teslim edildi.` : l.depoIstasyonunda === true ? 'Depo istasyonunda duruyor.' : gkk === null ? 'GKK kaydı yok.'
     : `${gkk.gkkNo ?? 'GKK'}: ${gkk.kabulMiktar === null ? 'kabul' : `${gkk.kabulMiktar} kabul`}${hatali}${gkk.karar === 'sartli_kabul' ? ' (şartlı kabul)' : ''}.`;
   return {
     anahtar: `rafa:${l.bakiyeId}`, tur: 'mal_kabul', no: l.lotNo ?? l.belgeNo ?? `Bakiye ${l.bakiyeId}`, ozet: RAFA_ISI_OZETI,
@@ -2702,13 +2704,14 @@ export function rafaYerlestirIsi(l: KabuldekiLot, gkk: RafaGkkOzeti | null, oner
 }
 // Rafa yerleştirmenin hedefi depoda kalıcı yerdir; kabul, fason, istasyon, yolda, karantina, hurda ve sevkiyat hedef olmaz.
 export const RAFA_HEDEF_TURLERI = ['raf_gozu', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge'] as const satisfies readonly KonumTuru[];
-export const RAFA_KABULDE_DEGIL = 'Bu lot artık kabul alanında ya da depo zemininde değil; listeyi yenileyin.';
+export const RAFA_KABULDE_DEGIL = 'Bu lot artık kabul alanında, depo zemininde ya da depo istasyonunda değil; listeyi yenileyin.';
 export const RAFA_KALITE_BEKLIYOR = 'Lot kalite kararı bekliyor (GKK ya da karar); karardan sonra rafa yerleşir.';
 export const RAFA_RED = 'Reddedilen lot rafa yerleşmez; iade ya da karantina akışından çıkar.';
 export const RAFA_HEDEF_GECERSIZ = 'Hedef depoda kalıcı bir yer olmalı (raf gözü, depo zemini, palet, oda ya da bölge).';
-export function rafaKaynakEngeli(konumTur: KonumTuru, kalite: KaliteDurumu): string | null {
+// 4685: deponun kendi istasyonu (tipi "depo") da kaynaktır; üretim istasyonundaki parça rafa buradan yerleşmez, önce depoya teslim edilir.
+export function rafaKaynakEngeli(konumTur: KonumTuru, kalite: KaliteDurumu, depoIstasyonu: boolean): string | null {
   // 4656: depo zeminine teslimle gelen malzeme de rafa buradan yerleşir.
-  if (konumTur !== 'kabul' && konumTur !== 'depo_zemini') return RAFA_KABULDE_DEGIL;
+  if (konumTur !== 'kabul' && konumTur !== 'depo_zemini' && !(konumTur === 'istasyon' && depoIstasyonu)) return RAFA_KABULDE_DEGIL;
   if (kalite === 'red') return RAFA_RED;
   if (kalite === 'karar_bekliyor') return RAFA_KALITE_BEKLIYOR;
   return null;
@@ -2717,8 +2720,23 @@ export function rafaKaynakEngeli(konumTur: KonumTuru, kalite: KaliteDurumu): str
 export function rafaMiktarEngeli(kullanilabilir: bigint, miktar: bigint): string | null {
   if (miktar <= 0n) return 'Miktar sıfırdan büyük olmalı.';
   if (kullanilabilir <= 0n) return RAFA_KABULDE_DEGIL;
-  return miktar > kullanilabilir ? `Kabul alanında bu lottan ${bindenMetin(kullanilabilir)} var; fazlası yerleştirilmez.` : null;
+  return miktar > kullanilabilir ? `Bu yerde bu lottan ${bindenMetin(kullanilabilir)} var; fazlası yerleştirilmez.` : null;
 }
+// 4685 (Risk K1): taşınan miktar kaynaktaki emirlerin netine bölünür (netler en eskiden); pay kalanı aşmaz, eksi net sıfırdır, artan
+// emirsizdir. Hareket emri taşımazsa parça rafta sahipsiz kalır ve emrin istasyondaki neti hiç kapanmaz.
+export function emirlereBol(miktar: bigint, netler: readonly { uretimEmriId: number; net: bigint }[]): { uretimEmriId: number | null; miktar: bigint }[] {
+  const paylar: { uretimEmriId: number | null; miktar: bigint }[] = [];
+  let kalan = miktar;
+  for (const n of netler) {
+    const pay = n.net < kalan ? n.net : kalan;
+    if (pay <= 0n) continue;
+    paylar.push({ uretimEmriId: n.uretimEmriId, miktar: pay });
+    kalan -= pay;
+  }
+  return kalan > 0n ? [...paylar, { uretimEmriId: null, miktar: kalan }] : paylar;
+}
+// 4685: Nereden listesinde adım statüsündeki parçanın depodaki yeri görünür ama seçilmez: malzeme isteği statü taşımaz, depo ham malzeme gönderir.
+export const DEPODAKI_ADIM_PARCASI = 'Depoda; depocu teslimle gönderir';
 // Bugünkü iş kutusunun sayıları: tek tek kaydı başka listede olan uyarılar özet satırı olur (sayı 0 ise satır yok).
 export function panoIsleri(k: Pick<IsKutusuCevabi, 'eksiBakiye' | 'kritik' | 'logoFarki' | 'logoHatasi' | 'fasondaEksik'>): IsSatiri[] {
   const ozet = (anahtar: string, tur: IsTuru, sayi: number, ozetMetni: string, aciklama: string, ton: IsSatiri['ton'], eylemler: IsSatiri['eylemler']): IsSatiri[] =>

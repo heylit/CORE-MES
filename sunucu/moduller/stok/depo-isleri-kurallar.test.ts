@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  emirIsi, emreVerilen, fasonSatirlariniBirlestir, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -67,18 +67,41 @@ test('4592 T-D6-1: rafa yerleştir satırı lot, malzeme, miktar, kabul alanı, 
 });
 
 test('4592 T-D6-2: kaynak engeli kalite önce; yalnız kabul alanındaki serbest ve şartlı yerleşir; miktar kullanılabiliri aşmaz', () => {
-  assert.equal(rafaKaynakEngeli('kabul', 'serbest'), null);
-  assert.equal(rafaKaynakEngeli('kabul', 'sartli'), null);
-  assert.equal(rafaKaynakEngeli('kabul', 'karar_bekliyor'), RAFA_KALITE_BEKLIYOR);
-  assert.equal(rafaKaynakEngeli('kabul', 'red'), RAFA_RED);
-  assert.equal(rafaKaynakEngeli('raf_gozu', 'serbest'), RAFA_KABULDE_DEGIL);
+  assert.equal(rafaKaynakEngeli('kabul', 'serbest', false), null);
+  assert.equal(rafaKaynakEngeli('kabul', 'sartli', false), null);
+  assert.equal(rafaKaynakEngeli('kabul', 'karar_bekliyor', false), RAFA_KALITE_BEKLIYOR);
+  assert.equal(rafaKaynakEngeli('kabul', 'red', false), RAFA_RED);
+  assert.equal(rafaKaynakEngeli('raf_gozu', 'serbest', false), RAFA_KABULDE_DEGIL);
   // 4656: depo zeminine teslimle gelen lot da rafa buradan yerleşir.
-  assert.equal(rafaKaynakEngeli('depo_zemini', 'serbest'), null);
-  assert.equal(rafaKaynakEngeli('depo_zemini', 'red'), RAFA_RED);
+  assert.equal(rafaKaynakEngeli('depo_zemini', 'serbest', false), null);
+  assert.equal(rafaKaynakEngeli('depo_zemini', 'red', false), RAFA_RED);
   assert.equal(rafaMiktarEngeli(8000n, 8000n), null);
-  assert.equal(rafaMiktarEngeli(8000n, 8001n), 'Kabul alanında bu lottan 8 var; fazlası yerleştirilmez.');
+  assert.equal(rafaMiktarEngeli(8000n, 8001n), 'Bu yerde bu lottan 8 var; fazlası yerleştirilmez.');
   assert.equal(rafaMiktarEngeli(0n, 1000n), RAFA_KABULDE_DEGIL);
   assert.equal(rafaMiktarEngeli(8000n, 0n), 'Miktar sıfırdan büyük olmalı.');
+});
+
+test('4685: depo istasyonundaki bakiye yerleşir, başka istasyondaki yerleşmez; kalite engeli aynı', () => {
+  assert.equal(rafaKaynakEngeli('istasyon', 'serbest', true), null);
+  assert.equal(rafaKaynakEngeli('istasyon', 'sartli', true), null);
+  assert.equal(rafaKaynakEngeli('istasyon', 'serbest', false), RAFA_KABULDE_DEGIL);
+  assert.equal(rafaKaynakEngeli('istasyon', 'karar_bekliyor', true), RAFA_KALITE_BEKLIYOR);
+  assert.equal(rafaKaynakEngeli('istasyon', 'red', true), RAFA_RED);
+  assert.equal(rafaKaynakEngeli('fason', 'serbest', true), RAFA_KABULDE_DEGIL);
+});
+
+test('4685: satır açıklaması teslim nosu, yoksa depo istasyonu; GKK metni yazılmaz', () => {
+  assert.equal(rafaYerlestirIsi({ ...lot, teslimNo: 'ORN-TS-1', depoIstasyonunda: true }, null, 'ORN-A-02').aciklama, 'ORN-TS-1 ile depoya teslim edildi.');
+  assert.equal(rafaYerlestirIsi({ ...lot, teslimNo: null, depoIstasyonunda: true }, null, 'ORN-A-02').aciklama, 'Depo istasyonunda duruyor.');
+});
+
+test('4685 Risk K1: miktar emirlerin netine sırayla bölünür; eksi ve sıfır net pay almaz, artan emirsizdir', () => {
+  const iki = [{ uretimEmriId: 1, net: 5000n }, { uretimEmriId: 2, net: 5000n }];
+  assert.deepEqual(emirlereBol(6000n, iki), [{ uretimEmriId: 1, miktar: 5000n }, { uretimEmriId: 2, miktar: 1000n }]);
+  assert.deepEqual(emirlereBol(3000n, iki), [{ uretimEmriId: 1, miktar: 3000n }]);
+  assert.deepEqual(emirlereBol(12000n, iki), [{ uretimEmriId: 1, miktar: 5000n }, { uretimEmriId: 2, miktar: 5000n }, { uretimEmriId: null, miktar: 2000n }]);
+  assert.deepEqual(emirlereBol(4000n, [{ uretimEmriId: 1, net: -2000n }, { uretimEmriId: 2, net: 0n }, { uretimEmriId: 3, net: 4000n }]), [{ uretimEmriId: 3, miktar: 4000n }]);
+  assert.deepEqual(emirlereBol(4000n, []), [{ uretimEmriId: null, miktar: 4000n }]);
 });
 
 test('istek: yalnız açık ya da stok yok ve yolda teslimi olmayan depo işidir (iş kutusuyla aynı koşul)', () => {

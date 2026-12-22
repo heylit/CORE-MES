@@ -20,6 +20,7 @@ import { dusumDenetle, kaliteDegistir, tersCevir } from './hareket.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { aktifKonum, belgeNo, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, uretimPartisi } from './ortak.ts';
+import { depoIstasyonlari } from './rafa.ts';
 import { istasyonKonumuBul } from './teslim.ts';
 import { adimlariHazirla, teslimiKapat, yoldaGoreviniKapat, kartOnce, adimStatusu, adimCiktisi, adimBilgisi, adimTasinani, dalliTasima, adimPlaniKur, uretimAdiminiYaz, rezerveDegistir } from './uretim.ts';
 
@@ -302,18 +303,23 @@ async function kabuldenTasi(db: Db, kisiId: number, d: {
   return d.miktar - kalan;
 }
 // Yarı parçayı konumlardan sırayla, en eskiden en çok `miktar` taşır (statüsü korunur); olan kadar taşınır, taşınan döner. Kaynak serbest
-// bakiyedir; hedef kalite verilirse parça hedefte o kaliteyle durur (fason dönüşü karar bekliyor).
+// bakiyedir; hedef kalite verilirse parça hedefte o kaliteyle durur (fason dönüşü karar bekliyor). `pay` verilen satırdan o kadarı alınır.
+interface ParcaSatiri { konumId: number; partiId: number | null; miktar: string; ayrilan: string; pay?: string }
 async function yariParcayiTasi(
   db: Db, kisiId: number, p: YariParca,
-  d: { uretimEmriId: number; kaynaklar: number[]; hedef: number; miktar: bigint; aciklama: string; hedefKalite?: KaliteDurumu; dogrudanSevk?: boolean },
+  d: { uretimEmriId: number; kaynaklar: (number | ParcaSatiri)[]; hedef: number; miktar: bigint; aciklama: string; hedefKalite?: KaliteDurumu; dogrudanSevk?: boolean },
 ): Promise<{ tasinan: bigint; sonHareketId: number | null }> {
   const hedefKalite = d.hedefKalite ?? 'serbest';
   let kalan = d.miktar;
   let sonHareketId: number | null = null;
-  for (const kaynak of d.kaynaklar) {
-    for (const b of await sorgular.konumdakiParcaBakiyeleri(db, kaynak, p.malzemeId, p.statuId, p.emirPartisi ? d.uretimEmriId : null)) {
+  for (const k of d.kaynaklar) {
+    const kaynak = typeof k === 'number' ? k : k.konumId;
+    const satirlar: Omit<ParcaSatiri, 'konumId'>[] = typeof k === 'number'
+      ? await sorgular.konumdakiParcaBakiyeleri(db, k, p.malzemeId, p.statuId, p.emirPartisi ? d.uretimEmriId : null) : [k];
+    for (const b of satirlar) {
       if (kalan === 0n) return { tasinan: d.miktar, sonHareketId };
-      const serbest = binde(b.miktar) - binde(b.ayrilan);
+      const bos = binde(b.miktar) - binde(b.ayrilan);
+      const serbest = b.pay !== undefined && binde(b.pay) < bos ? binde(b.pay) : bos;
       if (serbest <= 0n) continue;
       const anahtar = { malzemeId: p.malzemeId, partiId: b.partiId, statuId: p.statuId };
       await siraliKilitle(db, { ...anahtar, konumId: kaynak }, { ...anahtar, konumId: d.hedef, kaliteDurumu: hedefKalite });
@@ -393,6 +399,21 @@ async function emirParcasiniDus(db: Db, kisiId: number, d: { malzemeId: number; 
   }
 }
 
+// 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki parçasından alınır: önceki adımın çıkış statüsü, serbest kalite, yoldaki
+// teslime ayrılmamış. Emrin partisi bütünüyle emrindir; satın alma lotundaki yarı parçadan yalnız emrin o yerdeki neti kadar alınır (4685,
+// Risk K2). Emri belli olmayan parça alınmaz; bulunamayan bugünkü gibi eksik kalır.
+async function depodanTamamla(db: Db, olay: FasonHareketiOlayi, p: YariParca, d: { uretimEmriId: number; hedef: number; aciklama: string }): Promise<void> {
+  if (olay.tasinamayan === undefined || olay.tasinamayan <= 0) return;
+  const depolar = await depoIstasyonlari(db);
+  const kaynaklar = p.emirPartisi
+    ? await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, d.uretimEmriId, depolar)
+    : await sorgular.emrinDepodakiPaylari(db, p.malzemeId, p.statuId, d.uretimEmriId, depolar);
+  if (kaynaklar.length === 0) return;
+  const miktar = adetMiktari(BigInt(olay.tasinamayan) * 1000n, p.birim);
+  const { tasinan } = await korumali(() => yariParcayiTasi(db, olay.kisiId, p, { ...d, kaynaklar, miktar }));
+  olay.tasinamayan -= tasinanAdet(tasinan, olay.tasinamayan, p.birim);
+}
+
 // Fason hareketinin emri stoğa ürün kartıyla girmişse (mamul, yarı mamul) kartı ve emir numarası; değilse null (stok izlemez).
 async function fasonBaglami(db: Db, hareketId: number) {
   const h = await fasonHareketiOzeti(db, hareketId);
@@ -434,6 +455,10 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
         ...(olay.dogrudanSevk === undefined ? {} : { konumId: olay.dogrudanSevk.kaynakKonumId, dogrudanSevk: true }),
       }));
       olay.tasinamayan = h.adet - tasinanAdet(t, h.adet, yari ? yari.birim : '1');
+      // 4685: GKK'dan sonra rafa kaldırılmış dönüş de sıradaki fasonun kaynağıdır; doğrudan sevk yalnız kendi girişinden çıkar.
+      if (olay.dogrudanSevk === undefined) {
+        await depodanTamamla(db, olay, yari === null ? { malzemeId, statuId: null, emirPartisi: true, birim: '1' } : { ...yari, statuId: statuId ?? null }, { uretimEmriId: h.uretimEmriId, hedef, aciklama });
+      }
       return;
     }
     // 4000: önceki adımın stok konumu yoksa (hiç açılmamış ya da istasyonsuz) istasyondan parça taşınmaz; 4657 D4 depoya bakar, kalan eksik sayılır.
@@ -442,17 +467,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
       : emirParcasiniTasi(db, olay.kisiId, { malzemeId, uretimEmriId: h.uretimEmriId, kaynak, hedef, miktar: BigInt(h.adet) * 1000n, aciklama })));
     // 4000: taşınan stok miktarı adede çevrilir; eksik adet gidişi yazan uca döner.
     olay.tasinamayan = h.adet - tasinanAdet(tasinan, h.adet, yari ? yari.birim : '1');
-    // 4657 D4 (Risk k4): istasyonda yetmeyen parça aynı emrin depodaki parçasından alınır: emrin partisi, önceki adımın çıkış statüsü, serbest
-    // kalite, yoldaki teslime ayrılmamış. Emri kesin olmayan parça (tedarikçi partili yarı parça) alınmaz; bulunamayan bugünkü gibi eksik kalır.
-    if (olay.tasinamayan > 0 && (yari === null || yari.emirPartisi)) {
-      const p = yari ?? { malzemeId, statuId: null, emirPartisi: true, birim: '1' };
-      const depolar = await sorgular.emrinDepodakiKonumlari(db, p.malzemeId, p.statuId, h.uretimEmriId);
-      if (depolar.length > 0) {
-        const kalan = adetMiktari(BigInt(olay.tasinamayan) * 1000n, p.birim);
-        const depodan = await korumali(() => yariParcayiTasi(db, olay.kisiId, p, { uretimEmriId: h.uretimEmriId, kaynaklar: depolar, hedef, miktar: kalan, aciklama }).then((x) => x.tasinan));
-        olay.tasinamayan -= tasinanAdet(depodan, olay.tasinamayan, p.birim);
-      }
-    }
+    await depodanTamamla(db, olay, yari ?? { malzemeId, statuId: null, emirPartisi: true, birim: '1' }, { uretimEmriId: h.uretimEmriId, hedef, aciklama });
     if (kaynak === null) return;
     // 4560 (karar 17.12 madde 3, Risk tur 1): onaylı aşımda önceki adımda sayılmamış parça istasyonda onaylı eksiye düşer, firmaya tam adet
     // gider. Anahtar dönüşün ve önceki adımın kartsız sayımının okuduğu anahtardır (emrin partisi; tedarikçi partili yarı parçada partisiz):

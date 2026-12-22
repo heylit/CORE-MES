@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
-import { akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
+import { DEPODAKI_ADIM_PARCASI, RAFA_HEDEF_TURLERI, akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as adimOkumasi from './servis/adim-okumasi.ts';
@@ -181,7 +181,8 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
   for (const [id, t] of toplam) {
     const konum = konumlar.get(id);
     if (konum === undefined || (t.serbest === 0n && t.bekleyen === 0n && t.red === 0n)) continue;
-    const pasif = t.serbest > 0n ? null : t.red > 0n ? 'Red (karantinada)' : 'Kalite kararı bekliyor';
+    const depodaAdimParcasi = g.statuId !== null && (RAFA_HEDEF_TURLERI as readonly string[]).includes(konum.tur);
+    const pasif = t.serbest > 0n ? (depodaAdimParcasi ? DEPODAKI_ADIM_PARCASI : null) : t.red > 0n ? 'Red (karantinada)' : 'Kalite kararı bekliyor';
     yerler.push({ konum, serbest: t.serbest > 0n ? bindenMetin(t.serbest) : null, pasif });
   }
   return yerler.sort((x, y) => grup(x.konum) - grup(y.konum));

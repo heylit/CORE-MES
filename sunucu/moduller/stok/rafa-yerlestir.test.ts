@@ -140,7 +140,7 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     assert.equal(kabulHedef.govde.mesaj, RAFA_HEDEF_GECERSIZ);
     const fazla = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: zemin, miktar: '5.001' });
     assert.notEqual(fazla.durum, 200);
-    assert.equal(fazla.govde.mesaj, 'Kabul alanında bu lottan 5 var; fazlası yerleştirilmez.');
+    assert.equal(fazla.govde.mesaj, 'Bu yerde bu lottan 5 var; fazlası yerleştirilmez.');
     // Eksi onayı alanı yoktur; gövdede verilse de eksiye düşürmez (şema fazlasını atar ya da reddeder).
     const eksi = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: serbestId, hedefKonumId: zemin, miktar: '6', eksiOnay: true });
     assert.notEqual(eksi.durum, 200);
@@ -188,7 +188,7 @@ describe('stok rafa yerleştir (gerçek PostgreSQL)', { timeout: 120_000 }, () =
     assert.equal(satir?.miktar, '3');
     const fazla = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '5' });
     assert.notEqual(fazla.durum, 200);
-    assert.equal(fazla.govde.mesaj, 'Kabul alanında bu lottan 3 var; fazlası yerleştirilmez.');
+    assert.equal(fazla.govde.mesaj, 'Bu yerde bu lottan 3 var; fazlası yerleştirilmez.');
     assert.deepEqual(await bakiyeler(kart2), [['KABUL', 'serbest', '5.000']], 'reddedilen komut yazmaz');
     const c = await istek('depo', 'POST', '/stok/rafa-yerlestir', { bakiyeId: id, hedefKonumId: zemin, miktar: '3' });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
