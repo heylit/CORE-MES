@@ -8,6 +8,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { beklemeMetni, ELLE_KONUM, ELLE_KONUM_TURLERI, KONUM_ETIKETI, miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { EtiketMerkeziDugmesi } from './Etiketler.tsx';
+import { gozdekiStokAra } from './goz-stogu-arama.ts';
 import { HareketTablosu } from './Hareketler.tsx';
 import { RafaYerlestirPenceresi } from './RafaYerlestir.tsx';
 
@@ -84,6 +85,7 @@ export function KonumAyrinti() {
   const [sayiyor, setSayiyor] = useState(false);
   const { bildir } = useBildirim();
   const [yerlestir, setYerlestir] = useState<number | null>(null);
+  const [ara, setAra] = useState('');
   const tasiyabilir = useIslem('stok.transfer');
   const tanimlar = useIslem('stok.konum-yaz');
   const [turAc, setTurAc] = useState(false);
@@ -132,7 +134,8 @@ export function KonumAyrinti() {
       {bolum === 'malzemeler' && <Kart baslik="Gözdeki stok" sag={sayabilir && bakiyeler.length > 0 && (sayiyor
         ? <><Dugme simge="x" onClick={() => { setSayilan({}); setSayiyor(false); }}>Vazgeç</Dugme><Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} onClick={gonder}>Sayımı kaydet</Dugme></>
         : <Dugme simge="list" onClick={() => setSayiyor(true)}>Kör sayım</Dugme>)}>
-        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={bakiyeler} satirAnahtari={(b) => b.id} bosMesaj="Bu konum boş." />
+        <Tablo etiket="Gözdeki stok" kip="kaydir" sutunlar={sutunlar} satirlar={gozdekiStokAra(bakiyeler, ara)} satirAnahtari={(b) => b.id} bosMesaj={bakiyeler.length > 0 ? 'Aramaya uyan stok yok.' : 'Bu konum boş.'}
+          {...(bakiyeler.length > 1 || ara !== '' ? { arac: { arama: { deger: ara, degistir: setAra, etiket: 'Gözdeki stokta ara', yerTutucu: 'Malzeme ya da lot' } } } : {})} />
       </Kart>}
       </div>
       {turAc && elleTurMu(konum) && <TurPenceresi konum={konum} kapat={() => setTurAc(false)} />}
