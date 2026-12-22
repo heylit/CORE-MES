@@ -41,6 +41,8 @@
 
 .iy-suz { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); margin-bottom: var(--b-4); }
 .iy-suz > * { flex: 0 1 var(--arama-genis); min-width: 0; }
+.iy-suz > button { flex: 0 0 auto; }
+.iy-pdf { margin-bottom: var(--b-3); }
 .iy-grup { margin-bottom: var(--b-4); }
 .iy-grup ul { margin: var(--b-2) 0 0; padding: 0; list-style: none; }
 .iy-grup button {
