@@ -17,7 +17,7 @@ import {
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
 import type { UstKaydinPartisi } from './kurallar.ts';
-import { UST_DONUS_GIDISLI, UST_DONUS_LOTLU, ustDonusIhlali } from './kurallar.ts';
+import { UST_DONUS_GIDISLI, UST_DONUS_LOTLU, kismiFasonBirlesmesi, ustDonusIhlali } from './kurallar.ts';
 import type { BirlestirmeTarafi, BolmeDurumu, FasonDurumu, IsEmriGirdisiOzeti, KolDurumu, UstDonusBaglari } from './kurallar.ts';
 
 const ie = (ek: Partial<IsEmriGirdisiOzeti> = {}): IsEmriGirdisiOzeti => ({
@@ -28,6 +28,18 @@ const fason = (ek: Partial<FasonDurumu> = {}): FasonDurumu => ({
 });
 
 describe('uretim-emirleri iş emri kuralları', () => {
+  test('4669 kısmi fason katılımı: düz rotada sıradaki adım; dallı rotada dal birleşmesi; son adım ve dal sonu yok', () => {
+    const a = (id: number, onculler?: number[]) => ({ id, sira: id, opNo: id * 10, onculler: onculler === undefined ? null : onculler.map((x) => ({ id: x })) });
+    const duz = [a(1), a(2), a(3)];
+    assert.deepEqual([kismiFasonBirlesmesi(duz, duz[0]!)?.opNo, kismiFasonBirlesmesi(duz, duz[1]!)?.opNo, kismiFasonBirlesmesi(duz, duz[2]!)], [20, 30, undefined]);
+    // 10 -> (20 | 30) -> 40 -> 50
+    const dalli = [a(1, []), a(2, [1]), a(3, [1]), a(4, [2, 3]), a(5, [4])];
+    assert.deepEqual(dalli.map((x) => kismiFasonBirlesmesi(dalli, x)?.opNo ?? null), [40, 40, 40, 50, null], 'çatalda ve dalda katılım birleşme adımında');
+    // 10 -> 20 (dal sonu, kimseye adet vermez); 10 -> 30
+    const ucu = [a(1, []), a(2, [1]), a(3, [1])];
+    assert.deepEqual(ucu.map((x) => kismiFasonBirlesmesi(ucu, x)?.opNo ?? null), [null, null, null]);
+  });
+
   test('sıradaki iş emri sıraca bitmemiş ilk iş emridir; hepsi bittiyse yok', () => {
     const liste = [{ sira: 3, durum: 'bekliyor' as const }, { sira: 1, durum: 'tamam' as const }, { sira: 2, durum: 'calisiyor' as const }];
     assert.equal(siradakiIsEmri(liste)?.sira, 2);
