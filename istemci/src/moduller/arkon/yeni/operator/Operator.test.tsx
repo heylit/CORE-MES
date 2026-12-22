@@ -1247,6 +1247,29 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
   }, 40000);
 
+  it('4675: Başlat penceresinde kamera açıkken okutma arkadaki pencereye gitmez; kamera kapanınca aynı okutma işi başlatır', async () => {
+    const istekler = kur(false);
+    arkonAc('/uretim-terminali');
+    const d = await ekran();
+    expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
+    await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayla okut' }));
+    const kamera = (await screen.findByRole('textbox', { name: 'Kod' })).closest('[role="dialog"]') as HTMLElement;
+    expect(kamera).not.toBe(pencere);
+    okut('RP:4');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
+    expect(kamera.isConnected).toBe(true);
+    fireEvent.click(within(kamera).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => { expect(screen.queryByRole('textbox', { name: 'Kod' })).toBeNull(); });
+    okut('RP:4');
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
+  }, 40000);
+
   it('3744: başlamış işte okutulan refakat kartı yeniden başlatmaz, "İş zaten başladı" der', async () => {
     const istekler = kur();
     arkonAc('/uretim-terminali');
