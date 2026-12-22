@@ -656,7 +656,7 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
     const simdi = new Date('2026-10-30T00:00:00Z');
     const yedek = dosya('gece', '2026-10-29T23:00:00Z').ad;
     const baska = dosya('gece', '2026-10-29T23:00:00Z', 'baska').ad;
-    const artiklar = ['.cozulmus', '.geri.sql', '.bosalt.sql'].map((ek) => `${yedek}${ek}`);
+    const artiklar = ['.cozulmus', '.geri.sql', '.bosalt.sql', '.liste'].map((ek) => `${yedek}${ek}`);
     for (const a of [...artiklar, `${baska}.cozulmus`, 'notlar.geri.sql']) await writeFile(path.join(dizin, a), 'duz');
     const uyarilar: string[] = [];
     const gunluk: Gunluk = { uyar: (m) => { uyarilar.push(m); }, hata: () => undefined };
@@ -664,7 +664,7 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
     const kalan = await yedekDosyalari();
     for (const a of artiklar) assert.ok(!kalan.includes(a), `${a} silinmedi`);
     assert.ok(kalan.includes(`${baska}.cozulmus`) && kalan.includes('notlar.geri.sql'));
-    assert.equal(uyarilar.filter((u) => u.startsWith('Yarım kalmış geri yüklemenin şifresiz dosyası silindi')).length, 3);
+    assert.equal(uyarilar.filter((u) => u.startsWith('Yarım kalmış geri yüklemenin şifresiz dosyası silindi')).length, 4);
   });
 
   test('gece işi pg_dump sürerken transaction boşta kalmaz: veritabanının boş transaction süresi işi kesmez', async () => {

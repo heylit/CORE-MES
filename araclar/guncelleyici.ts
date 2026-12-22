@@ -209,7 +209,26 @@ export function kilitHatasiMi(ileti: string): boolean {
   return /max_locks_per_transaction|out of shared memory/i.test(ileti);
 }
 
+// Döküm listesi satırları: "3; 3079 16385 EXTENSION - pg_trgm" ve onun açıklaması "4902; 0 0 COMMENT - EXTENSION pg_trgm".
+const UZANTI_SATIRI = /^\d+; \d+ \d+ (?:COMMENT - )?EXTENSION (?:- )?(\S+)\s*$/;
+const uzantiAdi = (satir: string): string | null => UZANTI_SATIRI.exec(satir)?.[1]?.replaceAll('"', '') ?? null;
+
+// Süper kullanıcının kurduğu uzantı (ör. izleme için pg_stat_statements) dökümde CREATE EXTENSION olarak durur; göç kullanıcısı onu kuramaz
+// ve bütün geri yükleme düşerdi. Böyle uzantılar listeden çıkar. Uygulamanın verisi bir uzantıya bağlıysa atlanması sessiz kalmaz: ona
+// dayanan tablo ya da dizin yüklenirken hata verir ve hiçbir şey değişmez.
+export function kurulamayanUzantilariCikar(liste: string, kurulabilen: ReadonlySet<string>): { liste: string; atlanan: string[] } {
+  const atlanan = new Set<string>();
+  const kalan = liste.split(/\r?\n/).filter((satir) => {
+    const ad = uzantiAdi(satir);
+    if (ad === null || kurulabilen.has(ad)) return true;
+    atlanan.add(ad);
+    return false;
+  });
+  return { liste: kalan.join('\n'), atlanan: [...atlanan] };
+}
+
 type GocKimligi = { kullanici: string; parola: string };
+type Kosucu = typeof calistir;
 
 function psqlArgumanlari(ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi): string[] {
   return [
@@ -220,12 +239,12 @@ function psqlArgumanlari(ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimli
 
 // Şemanın bugünkü nesne sayısı ve sunucunun kilit sığası; göç kullanıcısı bunları süper kullanıcı olmadan okuyabilir.
 async function kilitDurumuOku(
-  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, cwd: string,
+  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, cwd: string, kos: Kosucu,
 ): Promise<KilitDurumu & { sinif: number }> {
   const sorgu = `SELECT current_setting('max_locks_per_transaction'), current_setting('max_connections'),
     current_setting('max_prepared_transactions'), (SELECT count(*) FROM pg_locks),
     (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace)`;
-  const cikti = await calistir(pgAraci(ortam.pgDump.dosya, 'psql'), [...psqlArgumanlari(ortam, goc), '-A', '-t', '-F', ',', '-c', sorgu], {
+  const cikti = await kos(pgAraci(ortam.pgDump.dosya, 'psql'), [...psqlArgumanlari(ortam, goc), '-A', '-t', '-F', ',', '-c', sorgu], {
     cwd, env: { ...altSurecOrtami(process.env, true), PGPASSWORD: goc.parola },
   }, true);
   const [maxLocks, baglanti, hazirlanan, kullanilan, sinif] = cikti.trim().split(',').map(Number);
@@ -234,13 +253,23 @@ async function kilitDurumuOku(
   return { maxLocks: maxLocks!, baglanti: baglanti!, hazirlanan: hazirlanan!, kullanilan: kullanilan!, sinif: sinif! };
 }
 
+// Göç kullanıcısının kurabildiği uzantılar: güvenilir (trusted) olanlar, süper kullanıcıysa sunucudaki hepsi.
+async function kurulabilenUzantilar(ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, cwd: string, kos: Kosucu): Promise<Set<string>> {
+  const sorgu = `SELECT DISTINCT name FROM pg_available_extension_versions
+    WHERE trusted OR (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)`;
+  const cikti = await kos(pgAraci(ortam.pgDump.dosya, 'psql'), [...psqlArgumanlari(ortam, goc), '-A', '-t', '-c', sorgu], {
+    cwd, env: { ...altSurecOrtami(process.env, true), PGPASSWORD: goc.parola },
+  }, true);
+  return new Set(cikti.split(/\r?\n/).map((s) => s.trim()).filter((s) => s !== ''));
+}
+
 // Güncelleyici göçten önce de sorar: geri alınamayacak göç başlamasın. Döküm girdisi verilmezse ihtiyaç bugünkü şemadan
 // tahmin edilir (güncelleyicinin yedeği bugünkü şemanın kendisidir).
 export async function geriYuklemeKilidiniDenetle(
-  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, cwd: string, dokumGirdisi = 0,
+  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, cwd: string, dokumGirdisi = 0, kos: Kosucu = calistir,
 ): Promise<void> {
   if (goc.kullanici === '') throw new Error('Göç kullanıcısı tanımlı değil (TMIV2_PG_GOC_USER); yedek geri yüklenemez.');
-  const d = await kilitDurumuOku(ortam, goc, cwd);
+  const d = await kilitDurumuOku(ortam, goc, cwd, kos);
   const engel = kilitYetersizligi(geriYuklemeKilidi(d.sinif, dokumGirdisi), d);
   if (engel !== null) throw new Error(engel);
 }
@@ -249,14 +278,16 @@ export async function geriYuklemeKilidiniDenetle(
 // hiçbir şey değişmez. Kilit tablosu yetmeyecekse (1746 a) veritabanına dokunmadan ayarı söyleyerek durur.
 // Varsayılan yetkiler role bağlıdır (araclar/vt/kurulum.sql), şemayla gitmez; şema yetkisi yedektedir.
 // Süper kullanıcı gerekmez: şemanın sahibi göç kullanıcısıdır. Şifreli yedek (145 a) önce geçici dosyaya çözülür; şifreleme
-// öncesinden kalan düz yedek olduğu gibi alınır. Geçici dosyalar her durumda silinir.
+// öncesinden kalan düz yedek olduğu gibi alınır. Göç kullanıcısının kuramayacağı uzantı atlanır ve adıyla uyarılır; yeniden kurulana
+// kadar yalnız o uzantının işi (izleme) durur. Geçici dosyalar her durumda silinir.
 export async function yedegiGeriYukle(
-  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, yedek: string, cwd: string,
+  ortam: ReturnType<typeof yedekOrtamiOku>, goc: GocKimligi, yedek: string, cwd: string, kos: Kosucu = calistir,
 ): Promise<void> {
   if (goc.kullanici === '') throw new Error('Göç kullanıcısı tanımlı değil (TMIV2_PG_GOC_USER); yedek geri yüklenemez.');
   const betik = `${yedek}.geri.sql`;
   const bosalt = `${yedek}.bosalt.sql`;
   const cozulmus = `${yedek}.cozulmus`;
+  const secim = `${yedek}.liste`;
   const pgOrtami = { cwd, env: { ...altSurecOrtami(process.env, true), PGPASSWORD: goc.parola } };
   try {
     let kaynak = yedek;
@@ -266,23 +297,32 @@ export async function yedegiGeriYukle(
       await yedekSifresiniCoz(ortam.anahtar.anahtar, yedek, cozulmus);
       kaynak = cozulmus;
     }
-    const liste = await calistir(pgAraci(ortam.pgDump.dosya, 'pg_restore'), ['--list', kaynak], { cwd, env: process.env }, true);
+    const liste = await kos(pgAraci(ortam.pgDump.dosya, 'pg_restore'), ['--list', kaynak], { cwd, env: process.env }, true);
     const girdi = liste.split(/\r?\n/).filter((s) => s.trim() !== '' && !s.startsWith(';')).length;
-    await geriYuklemeKilidiniDenetle(ortam, goc, cwd, girdi);
-    await calistir(pgAraci(ortam.pgDump.dosya, 'pg_restore'), ['--no-owner', `--file=${betik}`, kaynak], { cwd, env: process.env });
+    await geriYuklemeKilidiniDenetle(ortam, goc, cwd, girdi, kos);
+    const secilen = kurulamayanUzantilariCikar(liste, await kurulabilenUzantilar(ortam, goc, cwd, kos));
+    if (secilen.atlanan.length > 0) await writeFile(secim, secilen.liste);
+    await kos(pgAraci(ortam.pgDump.dosya, 'pg_restore'), [
+      '--no-owner', ...(secilen.atlanan.length > 0 ? [`--use-list=${secim}`] : []), `--file=${betik}`, kaynak,
+    ], { cwd, env: process.env });
     await writeFile(bosalt, 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n');
     try {
-      await calistir(pgAraci(ortam.pgDump.dosya, 'psql'), [...psqlArgumanlari(ortam, goc), '-1', `--file=${bosalt}`, `--file=${betik}`], pgOrtami);
+      await kos(pgAraci(ortam.pgDump.dosya, 'psql'), [...psqlArgumanlari(ortam, goc), '-1', `--file=${bosalt}`, `--file=${betik}`], pgOrtami);
     } catch (hata) {
       const ileti = hata instanceof Error ? hata.message : String(hata);
       if (!kilitHatasiMi(ileti)) throw hata;
       throw new Error(`Geri yükleme PostgreSQL kilit tablosu dolduğu için geri alındı; veritabanı değişmedi. postgresql.conf'ta `
         + `max_locks_per_transaction değerini artırıp (kurulum/yedek.md) PostgreSQL servisini yeniden başlatın. Ayrıntı: ${ileti}`);
     }
+    if (secilen.atlanan.length > 0) {
+      console.warn(`Geri yüklenmeyen uzantı: ${secilen.atlanan.join(', ')}. Veri tam yüklendi; uzantıyı yalnız PostgreSQL süper kullanıcısı `
+        + `kurabilir: CREATE EXTENSION ile yeniden kurun (kurulum/yedek.md).`);
+    }
   } finally {
     await rm(betik, { force: true });
     await rm(bosalt, { force: true });
     await rm(cozulmus, { force: true });
+    await rm(secim, { force: true });
   }
 }
 

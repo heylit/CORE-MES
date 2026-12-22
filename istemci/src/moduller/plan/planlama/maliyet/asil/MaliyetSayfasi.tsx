@@ -233,7 +233,7 @@ function KgKarti({ c, kapali, y, kim }: { c: PlanlamaCalismasi; kapali: boolean;
       </div>
       {!kapali && <KgFormu c={c} y={y} kim={kim} />}
       <Not>
-        Malzemenin birim maliyeti Satın Alma&apos;dan gelir: teslim alınmış siparişlerin ortalama alış fiyatı, alışı yoksa Satın Alma kg fiyatından tahmini. Kg fiyatı <Link to="/satin-alma/kg-fiyatlari">Satın Alma &gt; Kg fiyatları</Link> sayfasında girilir. Fire payı (talaş ve hurda) kalite ve formun satırından gelir, ihtiyacı büyütür; malzeme planı ve maliyet ikisi de bunu sayar.
+        Malzemenin birim maliyeti Finans &gt; Malzeme maliyetleri&apos;nden, orada yoksa Satın Alma&apos;dan gelir: teslim alınmış siparişlerin ortalama alış fiyatı, alışı yoksa Satın Alma kg fiyatından tahmini. Kg fiyatı <Link to="/satin-alma/kg-fiyatlari">Satın Alma &gt; Kg fiyatları</Link> sayfasında girilir. Fire payı (talaş ve hurda) kalite ve formun satırından gelir, ihtiyacı büyütür; malzeme planı ve maliyet ikisi de bunu sayar.
         {tahmini.length > 0 && <> <b>Fiyatı tahmini (alışı yok):</b> {tahmini.map((m) => m.kod).join(', ')}.</>}
         {fiyatsiz.length > 0 && <> <b>Fiyatı bulunmayan malzeme:</b> {fiyatsiz.map((m) => `${m.kod}${m.kgRef ? ` (${kgMetni(m.kgRef)}, kg ağırlığı yok)` : ''}`).join(', ')}.</>}
       </Not>

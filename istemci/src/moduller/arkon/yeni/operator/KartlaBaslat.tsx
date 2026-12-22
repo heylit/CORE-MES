@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { CokSatir, Dugme, Girdi, Pencere } from '../../../../ortak/arayuz/index.ts';
+import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import { istasyondakiKartlar, kartDoldu, type RefakatKarti } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import { terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti } from './el-okuyucu.ts';
+import { terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { YetkiliCagir } from './YetkiliCagir.tsx';
 
 // 3337-2 a: iş adımı refakat kaydıyla başlar. 4595 a: istasyonda teslim alınmış tek malzeme varsa pencere açılmaz (Operator); yoksa
@@ -33,19 +34,21 @@ export function kartGirdisiCoz(ham: string, kartlar: readonly Kart[]): number | 
 // 3337 Arayüz bakışı: bu işin kartları yalnız bilgi olarak görünür; dokunarak başlatmak kartın elde olmasını aramazdı.
 // 3771 a: yetkisi olmayan operatör yetkiliyi çağırır (cagri: işin CORE emri ve adımı); izin gelince `izinle` işi izinle başlatır.
 // 4595 a: birden çok malzeme burada teslim alınmışsa hangisiyle başlanacağı dokunarak seçilir (malzeme elde, okutma gerekmez).
-export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, kartsiz, kamera, kapat, cagri = null, izinle, teslimden }: {
+export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, kartsiz, kamera, kapat, cagri = null, izinle, teslimden, dinle = true }: {
   is: string; kartlar: readonly Kart[]; buradakiler?: readonly Kart[]; yetkili: boolean;
   kartla: (kartId: number) => void; kartsiz: (gerekce: string) => void; kamera: () => void; kapat: () => void;
   cagri?: { emirId: number; isEmriId: number | null } | null; izinle?: (izinId: number) => void;
   // Hata iletisini sunucudan taşıyan Error ile reddeder; verilmezse (CORE dışı iş, stok yetkisi yok) etiket kullanılamaz.
   teslimden?: (kod: string) => Promise<number>;
+  // Üstte başka pencere (kamera) açıkken okutma onundur.
+  dinle?: boolean;
 }) {
   const [girdi, girdiYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const [gerekce, gerekceYaz] = useState('');
   const [cozuluyor, cozuluyorYaz] = useState(false);
-  const gonder = () => {
-    const okutma = terminalOkutmasi(girdi.trim());
+  const gonder = (ham: string) => {
+    const okutma = terminalOkutmasi(ham.trim());
     if (okutma.tur === 'uretim') {
       const k = uretimEtiketiKarti(okutma, kartlar);
       if (k === null) { hataYaz(URETIM_ETIKETI_KAYITSIZ); return; }
@@ -62,10 +65,19 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
       });
       return;
     }
-    const id = kartGirdisiCoz(girdi, kartlar);
+    const id = kartGirdisiCoz(ham, kartlar);
     if (id === null) { hataYaz('Etiket okunamadı; karekodu okutun ya da numarasını yazın.'); return; }
     kartla(id);
   };
+  // Odak alanda değilken (malzeme düğmeleri, dokunulmuş düğme) okutulan etiket de alana yazılmış gibi işler; kişi kartı kabuğundur.
+  useElOkuyucu(dinle, (kod) => {
+    if (kartNumarasiGibi(kod)) return false;
+    if (cozuluyor) return true;
+    girdiYaz(kod);
+    hataYaz(null);
+    gonder(kod);
+    return true;
+  });
   return (
     <Pencere acik kapat={kapat} baslik={buradakiler.length > 1 ? 'Malzeme seç ya da etiketini okut' : 'Malzeme etiketini okut'} alt={<Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>}>
       {buradakiler.length > 1 ? (
@@ -79,7 +91,7 @@ export function KartlaBaslat({ is, kartlar, buradakiler = [], yetkili, kartla, k
           <p>{is}: gelen malzeme etiketini okutun ya da numarasını yazın.</p>
         </>
       )}
-      <form onSubmit={(e) => { e.preventDefault(); gonder(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); gonder(girdi); }}>
         <Girdi etiket="Malzeme etiketi" autoFocus={buradakiler.length <= 1} autoComplete="off" placeholder="TS-000124 ya da RP 120" value={girdi} hata={hata ?? undefined}
           onChange={(e) => { girdiYaz(e.target.value); hataYaz(null); }} />
         <Dugme type="submit" simge="play" disabled={girdi.trim() === '' || cozuluyor}>Etiketle başlat</Dugme>

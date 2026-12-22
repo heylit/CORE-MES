@@ -341,10 +341,14 @@ export const durumEmirlerSemasi = z.object({
 });
 // Birim maliyetler finanstadır (kart #1187). Anahtar kaydın sayı kimliğinin metnidir; satırı olmayan kalemin maliyeti bilinmiyordur (haritada yok).
 // Tutar numeric metnidir; sürüm yazmada geri gönderilir (köprü tutar). yazabilir: finans.maliyet-yaz var mı (ekranın yazma alanlarını açar; uç yine denetler).
+// 4675: malzemenin maliyeti Finans'ta girilmemişse Satın Alma kg fiyatından gelir (kaynak 'satin-alma'); sürüm Finans kaydınındır, kaydı yoksa null.
+export const durumMalzemeMaliyeti = z.object({
+  birimMaliyet: z.string(), paraBirimi: z.string(), surum: z.number().int().min(1).nullable(), kaynak: z.enum(['finans', 'satin-alma']).optional(),
+});
 export const durumMaliyetGirdisi = z.object({ birimMaliyet: z.string(), paraBirimi: z.string(), surum: z.number().int().min(1) });
 export const durumMaliyetSemasi = z.object({
   yazabilir: z.boolean(),
-  malzeme: z.record(z.string(), durumMaliyetGirdisi),
+  malzeme: z.record(z.string(), durumMalzemeMaliyeti),
   istasyon: z.record(z.string(), durumMaliyetGirdisi),
   kisi: z.record(z.string(), durumMaliyetGirdisi),
 });

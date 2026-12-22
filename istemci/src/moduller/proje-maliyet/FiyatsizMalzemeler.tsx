@@ -46,7 +46,7 @@ export function FiyatsizMalzemeler({ malzemeler }: { malzemeler: readonly Malzem
   ];
   return (
     <Kart baslik="Fiyatı bilinmeyen malzemeler">
-      <p className="tc-pm-soluk">Logo son alışı yalnız öneridir, toplamlara girmez. Fiyat Satın Alma'da girilince hesaba girer.</p>
+      <p className="tc-pm-soluk">Logo son alışı yalnız öneridir, toplamlara girmez. Fiyat Satın Alma'da ya da Finans'ta girilince hesaba girer.</p>
       <Tablo etiket="Fiyatı bilinmeyen malzemeler" sutunlar={sutunlar} satirlar={[...malzemeler]} satirAnahtari={(m) => m.malzemeNo} />
     </Kart>
   );

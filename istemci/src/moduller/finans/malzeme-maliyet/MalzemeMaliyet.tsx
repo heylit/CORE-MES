@@ -73,7 +73,8 @@ export function MalzemeMaliyet() {
         <div className="tc-gg-ic">
           <p className="tc-kf-not">
             Satın alınan malzemenin birim maliyeti. Rotası olan mamul ve yarı mamul burada yok; maliyeti rotaya giren malzemelerden hesaplanır.
-            Girilmemiş maliyet bilinmiyor sayılır ve hesapta eksik görünür; sıfır "bedava" demektir.
+            Buraya girilen maliyet her hesapta Satın Alma fiyatının yerine geçer; girilmemişse Satın Alma fiyatı kullanılır, o da yoksa maliyet
+            bilinmiyor görünür. Sıfır "bedava" demektir.
           </p>
           {liste.isPending && <DurumKutusu durum="yukleniyor" />}
           {liste.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Malzeme maliyetleri alınamadı')} yenile={() => { void liste.refetch(); }} />}

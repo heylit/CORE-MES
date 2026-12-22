@@ -291,6 +291,12 @@ Linux'ta PostgreSQL 16 ile denendi (2026-10-15): yedek, veri bozma, geri yüklem
 yedek anıyla aynı çıktı. Şifreli yedekle Linux'ta PostgreSQL 16 üzerinde yeniden denendi (2026-10-19): `npm run yedek`, `npm run
 geri-yukle`, rol tablosu geri geldi; yanlış anahtarda hata verdi, geçici dosya kalmadı. Windows'ta denenmedi.
 
+Yedek alınırken `pg_stat_statements` gibi süper kullanıcının kurduğu bir uzantı varsa göç kullanıcısı onu geri kuramaz. Komut bu
+uzantıyı atlar, verinin tamamını yükler ve "Geri yüklenmeyen uzantı: ..." yazar. Uygulama uzantısız da çalışır; uzantıyı süper
+kullanıcı yeniden kurar: `psql -U postgres -d tmiv2 -c "CREATE EXTENSION pg_stat_statements"`. Güncelleyicinin kendiliğinden geri
+dönüşü de böyledir, ancak o kod ilk kurulum klasöründendir: klasör bu düzeltmeyi taşıyan sürümle yenilenene kadar
+(`kurulum/guncelleme.md`) uzantı kuruluyken otomatik geri dönüş düşer; o zaman yeni sürüm klasöründe `npm.cmd run geri-yukle` koşulur.
+
 ## Geri yükleme (süper kullanıcıyla, elle)
 
 Geri yükleme veritabanını değiştirir; yöneticinin elle yaptığı iştir, uygulamada düğmesi yoktur. Bozuk veritabanı silinmez, adı
@@ -314,6 +320,12 @@ Düz kopya bütün veriyi şifresiz taşır: yedek klasörüne koymayın, iş bi
    ```
    pg_restore -U tmiv2_goc -d tmiv2 --no-owner --single-transaction --exit-on-error <yedek>
    ```
+   `permission denied to create extension "pg_stat_statements"` derse uzantı listeden çıkarılır; veri eksilmez:
+   ```
+   pg_restore --list --file=liste.txt <yedek>
+   ```
+   `liste.txt` içinde `pg_stat_statements` geçen iki satırı (EXTENSION ve COMMENT) silin, ilk komutu `--use-list=liste.txt` ekleyerek
+   yeniden koşun. Uzantıyı sonra süper kullanıcı kurar (`kurulum/yavas-sorgular.md`, Açmak 4).
 4. Göç koşusunu çalıştırın: yedek koddan eskiyse eksik göçler uygulanır; göç kaydının yazma hakkı da yeniden geri alınır.
    ```
    npm run goc

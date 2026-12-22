@@ -773,7 +773,7 @@ function tmiMrpEksikleri(malzemeler, l) {
   const E = new Map(l.map(x => [String(x.kod), x.eksik == null || !isFinite(+x.eksik) ? null : Math.max(0, +x.eksik)]));
   for (const m of malzemeler) m.mrpEksik = E.has(m.kod) ? E.get(m.kod) : 0;
 }
-/* 1280 a, 1329: ham malzemenin birim fiyatı Satın Alma'dandır: alış ortalaması, yoksa kg fiyatından tahmini (fiyatTahmini), yoksa null
+/* 1280 a, 1329: ham malzemenin birim fiyatı Finans'ta girilen birim maliyettir (4675), yoksa Satın Alma'nın alış ortalaması, yoksa kg fiyatından tahmini (fiyatTahmini), yoksa null
    (bilinmez; sıfır sayılmaz). kgRef Satın Alma'nın geçerli kg fiyatı ve tarihidir, yalnız başvuru. Her okumada yeniden kurulur; okunamadıysa
    (null: maliyeti görmeyen) önceki kayıttaki fiyat da taşınmaz, alanlar boştur. Alanı hiç taşımayan ek (fiyatı okumayan eski çağıran)
    malzemenin kaynaktan gelen fiyatını değiştirmez. */
@@ -782,8 +782,9 @@ function tmiFiyatlar(malzemeler, l) {
   for (const m of malzemeler) {
     delete m.fiyatTahmini; delete m.kgRef;
     const x = F.get(m.kod), kg = x && x.kg;
-    const tahmini = !x || x.alisFiyati != null ? null : kg && kg.tlBirimFiyati != null ? kg.tlBirimFiyati : null;
-    m.birimFiyat = x && x.alisFiyati != null ? x.alisFiyati : tahmini;
+    const kesin = !x ? null : x.finansFiyati != null ? x.finansFiyati : x.alisFiyati != null ? x.alisFiyati : null;
+    const tahmini = kesin != null ? null : kg && kg.tlBirimFiyati != null ? kg.tlBirimFiyati : null;
+    m.birimFiyat = kesin != null ? kesin : tahmini;
     if (tahmini != null) m.fiyatTahmini = true;
     if (kg) m.kgRef = { kalite: kg.kaliteKodu, form: kg.form, tarih: kg.gecerlilik, tlKg: kg.tlKgFiyati, kgFiyati: kg.kgFiyati, paraBirimi: kg.paraBirimi };
   }

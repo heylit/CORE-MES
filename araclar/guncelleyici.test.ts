@@ -9,6 +9,7 @@ import {
 import {
   Guncelleyici, UYGULAMA_DURUMU_DOSYASI, altSurecOrtami, derlemeOrtami, gecmisSatiri, kokSurumDosyasi, npmKurulumArgumanlari, yarimKalaniKapat,
   type UygulamaDurumu, paketiUygula, SUNUCU_ARGUMANLARI, pgAraci, type UygulamaAdimlari, geriYuklemeKilidi, kilitHatasiMi, kilitYetersizligi,
+  kurulamayanUzantilariCikar, yedegiGeriYukle,
 } from './guncelleyici.ts';
 import { NPM_ONBELLEGI, SURUM_DOSYASI, surumDosyasi } from './paket.ts';
 
@@ -270,4 +271,67 @@ test('sürüm dosyası yoksa ya da bozuksa okunmaz; sürüm uydurulmaz', async (
   } finally {
     await rm(kok, { recursive: true, force: true });
   }
+});
+
+const DOKUM_LISTESI = [
+  ';', '; Archive created at 2026-12-22', ';',
+  '2; 3079 16390 EXTENSION - pg_stat_statements ', '9001; 0 0 COMMENT - EXTENSION pg_stat_statements ',
+  '3; 3079 16500 EXTENSION - pg_trgm ', '9002; 0 0 COMMENT - EXTENSION pg_trgm ',
+  '4; 3079 16600 EXTENSION - uuid-ossp ', '9003; 0 0 COMMENT - EXTENSION "uuid-ossp" ',
+  '210; 1259 17000 TABLE public ornek tmiv2_goc', '9004; 0 0 COMMENT public TABLE ornek tmiv2_goc', '7001; 0 17000 TABLE DATA public ornek tmiv2_goc', '',
+].join('\n');
+
+test('kurulamayan uzantı açıklamasıyla birlikte listeden çıkar; kurulabilen uzantı, tablo ve veri kalır', () => {
+  const s = kurulamayanUzantilariCikar(DOKUM_LISTESI, new Set(['pg_trgm', 'plpgsql']));
+  assert.deepEqual(s.atlanan, ['pg_stat_statements', 'uuid-ossp']);
+  assert.deepEqual(DOKUM_LISTESI.split('\n').filter((x) => !s.liste.split('\n').includes(x)), DOKUM_LISTESI.split('\n').filter((x) => /pg_stat|uuid/.test(x)));
+  assert.deepEqual(kurulamayanUzantilariCikar(DOKUM_LISTESI, new Set(['pg_trgm', 'pg_stat_statements', 'uuid-ossp'])), { liste: DOKUM_LISTESI, atlanan: [] });
+});
+
+// PostgreSQL araçları yerine sahte koşucu: çağrılar ve seçilen listenin içeriği yazılır.
+async function sahteGeriYukleme(kurulabilen: string): Promise<{ cagrilar: string[][]; liste: string | null; kalan: string[]; uyarilar: string[] }> {
+  const dizin = await mkdtemp(join(tmpdir(), 'tmiv2-geri-'));
+  const uyarilar: string[] = [];
+  const asil = console.warn;
+  console.warn = (m: string) => { uyarilar.push(m); };
+  try {
+    const yedek = join(dizin, 'ornek.dump');
+    await writeFile(yedek, 'PGDMP');
+    const cagrilar: string[][] = [];
+    let liste: string | null = null;
+    const ortam = {
+      dizin, kaynak: null, pg: { host: '127.0.0.1', port: 5432, kullanici: 'u', parola: 'x', veritabani: 'ornek' },
+      pgDump: { dosya: 'pg_dump', onEk: [] }, anahtar: { durum: 'yok', ileti: 'yok' },
+    } as unknown as Parameters<typeof yedegiGeriYukle>[0];
+    await yedegiGeriYukle(ortam, { kullanici: 'goc', parola: 'x' }, yedek, dizin, async (komut, argumanlar) => {
+      cagrilar.push([komut, ...argumanlar]);
+      const secilen = argumanlar.find((a) => a.startsWith('--use-list='));
+      if (secilen !== undefined) liste = await readFile(secilen.slice('--use-list='.length), 'utf8');
+      if (argumanlar.includes('--list')) return DOKUM_LISTESI;
+      const sorgu = argumanlar.at(-1) ?? '';
+      if (sorgu.includes('pg_available_extension_versions')) return kurulabilen;
+      return sorgu.includes('max_locks_per_transaction') ? '512,100,0,0,10\n' : '';
+    });
+    return { cagrilar, liste, kalan: await readdir(dizin), uyarilar };
+  } finally {
+    console.warn = asil;
+    await rm(dizin, { recursive: true, force: true });
+  }
+}
+
+test('geri yükleme: süper kullanıcının uzantısı atlanır, kalan her şey yüklenir, uzantı adıyla uyarılır, geçici dosya kalmaz', async () => {
+  const { cagrilar, liste, kalan, uyarilar } = await sahteGeriYukleme('pg_trgm\nuuid-ossp\n');
+  assert.equal(liste, DOKUM_LISTESI.split('\n').filter((x) => !x.includes('pg_stat_statements')).join('\n'));
+  assert.ok(cagrilar.at(-1)?.includes('-1'), 'yükleme tek transaction');
+  assert.equal(uyarilar.length, 1);
+  assert.match(uyarilar[0] ?? '', /pg_stat_statements.*CREATE EXTENSION/);
+  assert.doesNotMatch(uyarilar[0] ?? '', /pg_trgm|uuid/);
+  assert.deepEqual(kalan, ['ornek.dump']);
+});
+
+test('geri yükleme: bütün uzantılar kurulabiliyorsa liste seçilmez ve uyarı çıkmaz', async () => {
+  const { cagrilar, liste, uyarilar } = await sahteGeriYukleme('pg_trgm\nuuid-ossp\npg_stat_statements\n');
+  assert.equal(liste, null);
+  assert.ok(!cagrilar.flat().some((a) => a.startsWith('--use-list')));
+  assert.deepEqual(uyarilar, []);
 });

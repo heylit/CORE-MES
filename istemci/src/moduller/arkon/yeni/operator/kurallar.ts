@@ -150,6 +150,21 @@ export function etkinIsSirasi<T>(isler: readonly T[], anahtar: (x: T) => string,
   return i >= 0 ? i : 0;
 }
 
+// Terminal açılınca ya da yenilenince ekrana gelecek iş: kuyruğun ilki değil, tezgâhtaki iş. Kullanıcı yenilemeden önceki işine döner:
+// bu cihazın son işi çalışıyor, ayarda ya da duruştaysa o; yoksa bu makinenin çalışan, sonra ayardaki ya da duruştaki işi; yoksa cihazın
+// duraklatılmış son işi. Hiçbiri yoksa kuyruğun ilki.
+const TEZGAHTA: readonly string[] = ['running', 'setup', 'stopped'];
+export function acilisIsSirasi<T extends { state: string; pkg?: Parameters<typeof makineninIsiMi>[0] }>(
+  isler: readonly T[], anahtar: (x: T) => string, sonIs: string | null, makine: string | null,
+): number {
+  const son = sonIs === null ? -1 : isler.findIndex((x) => anahtar(x) === sonIs);
+  const sonDurum = isler[son]?.state ?? '';
+  if (TEZGAHTA.includes(sonDurum)) return son;
+  const buradaki = (uygun: (durum: string) => boolean) => isler.findIndex((x) => uygun(x.state) && makineninIsiMi(x.pkg, makine));
+  const adaylar = [buradaki((d) => d === 'running'), buradaki((d) => TEZGAHTA.includes(d)), sonDurum === 'paused' ? son : -1];
+  return adaylar.find((i) => i >= 0) ?? 0;
+}
+
 /* ── numune planı ve kontrol takvimi (operator-parcalar.ts) ── */
 
 // İlk parça kapısının ölçüleri; kapının açık olup olmadığını ölçüm değil Kalite Merkezi kararı belirler (denetim #12).

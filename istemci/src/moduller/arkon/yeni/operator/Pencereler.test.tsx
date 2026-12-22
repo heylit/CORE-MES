@@ -168,4 +168,29 @@ describe('Hatalı parça (1034)', () => {
     render(<TopluGiris kalan={10} kapali={false} nedenler={nedenler} kaydet={() => true} />);
     expect(screen.getByLabelText('Toplu hurda')).toBeTruthy();
   });
+
+  it('4675: uyarı dönen toplu giriş ilk Kaydet\'te yazılmaz, aynı sayıyla ikincide yazılır; sayı değişince yeniden sorulur', () => {
+    const kayitlar: number[] = [];
+    render(<TopluGiris kalan={null} kapali={false} nedenler={nedenler} uyari={(g) => (g.saglam > 100 ? `Büyük giriş: ${String(g.saglam)}` : null)} kaydet={(g) => { kayitlar.push(g.saglam); return true; }} />);
+    const alan = screen.getByLabelText('Toplu sağlam');
+    const yaz = (v: string) => { fireEvent.change(alan, { target: { value: v } }); };
+    yaz('5000');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(kayitlar).toEqual([]);
+    expect(screen.getByRole('alert').textContent).toBe('Büyük giriş: 5000');
+    yaz('6000');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(kayitlar).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Doğru, kaydet' }));
+    expect(kayitlar).toEqual([6000]);
+    yaz('50');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(kayitlar).toEqual([6000, 50]);
+    // Yazılan sayı bir sonraki girişte yeniden sorulur.
+    yaz('6000');
+    fireEvent.keyDown(alan, { key: 'Enter' });
+    expect(kayitlar).toEqual([6000, 50]);
+  });
 });

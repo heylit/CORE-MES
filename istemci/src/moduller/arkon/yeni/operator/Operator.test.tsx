@@ -126,6 +126,27 @@ describe('A1 Üretim Terminali', () => {
     await waitFor(() => { expect(sonuclar(istekler).some((r) => r.state === 'running')).toBe(true); }, { timeout: 10000 });
   }, 40000);
 
+  it('4675: hedefi çok aşan toplu giriş bir kez sorulur, onaylanınca tek kayıt yazılır', async () => {
+    const istekler = sunucuKur(ISTASYONLU, sunucu([{ kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }]));
+    arkonAc('/uretim-terminali');
+    const d = await ekran();
+    expect(await within(d).findByRole('heading', { name: /IE-DENEME-1/ })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
+    const p = await screen.findByRole('dialog', { name: 'Toplu giriş' });
+    fireEvent.change(within(p).getByLabelText('Toplu hurda'), { target: { value: '500' } });
+    fireEvent.click(within(p).getAllByRole('radio')[0]!);
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    expect(within(p).getByRole('alert').textContent).toBe('Büyük giriş: 500 adet, işin hedefi 20. Doğruysa yeniden kaydedin.');
+    const sayimlar = () => istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { kind?: string; delta?: number }[] }).satirlar ?? []);
+    expect(sayimlar()).toEqual([]);
+    fireEvent.click(within(p).getByRole('button', { name: 'Doğru, kaydet' }));
+    await waitFor(() => { expect(sayimlar()).toMatchObject([{ kind: 'scrap', delta: 500 }]); }, { timeout: 10000 });
+    expect(screen.queryByRole('dialog', { name: 'Toplu giriş' })).toBeNull();
+    await waitFor(() => { expect(sonuclar(istekler).some((r) => (r as { scrap?: number }).scrap === 500)).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
   it('3784: Hazırlık işi başka makineye verdiyse eski yerin terminali uyarı şeridinde son sayımı ister', async () => {
     const saha = { tur: 'makine', id: 6, hedef: 'ORN-M2', neden: 'ariza', aciklama: null, kisi: 'Deneme Hazirlik', zaman: '2026-11-27T07:00:00Z', plan: 'ORN-M1' };
     const paket = { ...PAKET, mc: 'ORN-M2', tmi: { isEmriId: 41, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: { tur: 'makine', id: 5 }, saha }, yer: { tur: 'makine', id: 6 } } };
@@ -1107,6 +1128,26 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     }, 40000);
   }
 
+  // 4675: yenilenen terminal kuyruğun ilk işini etkin yapmaz; ilk +1 başka emre gitmesin.
+  it.each([['cihazın son işi', true], ['istasyonun çalışan işi', false]])('yenilenince çalışan iş ekrandadır (%s); kuyruğun ilk işi adına kayıt yazılmaz', async (_ad, sonIsli) => {
+    const surenler = sonIsli ? [ikinci, { ...ikinci, id: 'pk-deneme-ust-3', no: 'IE-DENEME-7' }] : [ikinci];
+    const beklenen = surenler.at(-1)!;
+    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
+    if (sonIsli) window.localStorage.setItem('arkon:lastState:IST-1', JSON.stringify({ no: beklenen.no, anahtar: beklenen.id, state: 'running', at: 1000 }));
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [PAKET, ...surenler].map((p, i) => ({ kimlik: p.id, surum: 1, govde: { ...p, seq: i + 1 } })), kv: [{ kimlik: 'plant', surum: 11, govde: { v: TESIS } }],
+      results: surenler.map((p) => ({ kimlik: p.id, surum: 1, govde: { id: p.id, no: p.no, state: 'running', good: 3, scrap: 0, meas: {}, pins: [], at: Date.now() } })),
+    } });
+    arkonAc('/uretim-terminali');
+    const d = await ekran();
+    expect(await within(d).findByRole('heading', { name: new RegExp(beklenen.no) }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: /İyi \+1/ })[0]!);
+    const sayimlar = () => istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { orderNo?: string }[] }).satirlar ?? []);
+    await waitFor(() => { expect(sayimlar().map((x) => x.orderNo)).toEqual([beklenen.no]); }, { timeout: 10000 });
+    if (sonIsli) expect(JSON.parse(window.localStorage.getItem('arkon:lastState:IST-1') ?? 'null')).toMatchObject({ anahtar: beklenen.id, at: 1000 });
+    await waitFor(() => { expect(istekler.some((i) => i.yol === `/arkon/belgeler/results/${beklenen.id}/yaz`)).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
   it('telefonda iki işte de tam ekranda şerit ve İşlerim yok, İşler rozeti var; iş satırı sırayı ("1 / 2") yazmaz', async () => {
     telefon();
     ikiIs();
@@ -1245,6 +1286,29 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
     expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
     expect(screen.queryByRole('dialog', { name: 'Malzeme etiketini okut' })).toBeNull();
+  }, 40000);
+
+  it('4675: Başlat penceresinde kamera açıkken okutma arkadaki pencereye gitmez; kamera kapanınca aynı okutma işi başlatır', async () => {
+    const istekler = kur(false);
+    arkonAc('/uretim-terminali');
+    const d = await ekran();
+    expect(await within(d).findByRole('heading', { name: /UE-DENEME-8/ })).toBeTruthy();
+    await waitFor(() => { expect(kartOkundu).toBe(true); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    const pencere = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayla okut' }));
+    const kamera = (await screen.findByRole('textbox', { name: 'Kod' })).closest('[role="dialog"]') as HTMLElement;
+    expect(kamera).not.toBe(pencere);
+    okut('RP:4');
+    await new Promise((r) => setTimeout(r, 700));
+    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
+    expect(kamera.isConnected).toBe(true);
+    fireEvent.click(within(kamera).getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => { expect(screen.queryByRole('textbox', { name: 'Kod' })).toBeNull(); });
+    okut('RP:4');
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    expect(olaylar(istekler).find((e) => e.state === 'running')).toMatchObject({ refakatPartisiId: 4 });
   }, 40000);
 
   it('3744: başlamış işte okutulan refakat kartı yeniden başlatmaz, "İş zaten başladı" der', async () => {

@@ -91,3 +91,59 @@ describe('4404 D5: iş malzeme etiketiyle de başlar', () => {
     expect(yok.giden).toEqual([]);
   });
 });
+
+describe('4675: el okuyucu pencere açılınca alana dokunmadan okunur', () => {
+  const kart = (id: number) => ({ id, etiket: `UE-7-P${id}`, uretimEmriId: 7, lotNo: 'ORN-L', istasyondaSatirVar: true });
+  const okut = (hedef: Element, metin: string) => { for (const key of [...metin, 'Enter']) fireEvent.keyDown(hedef, { key }); };
+  const ac = (ek: Partial<Parameters<typeof KartlaBaslat>[0]> = {}) => {
+    const giden: number[] = [];
+    let kapandi = 0;
+    render(<KartlaBaslat is="ORN-UE-1" kartlar={[kart(1), kart(5)]} yetkili={false} kartla={(k) => giden.push(k)} kartsiz={() => {}} kamera={() => {}} kapat={() => { kapandi += 1; }} {...ek} />);
+    return { giden, kapandi: () => kapandi };
+  };
+  it('tek malzemede odak alandadır', () => {
+    ac();
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Malzeme etiketi$/));
+  });
+  it('odak bir düğmedeyken okutulan kart işi başlatır, düğme tıklanmaz', () => {
+    const { giden, kapandi } = ac({ buradakiler: [kart(1), kart(5)] });
+    const vazgec = screen.getByRole('button', { name: 'Vazgeç' });
+    vazgec.focus();
+    okut(vazgec, 'RP:5');
+    expect(giden).toEqual([5]);
+    expect(kapandi()).toBe(0);
+  });
+  it('çözülemeyen okutma alana yazılır, neden görünür', () => {
+    const { giden } = ac({ buradakiler: [kart(1), kart(5)] });
+    okut(screen.getByRole('dialog'), 'LOT:ORN-1');
+    expect((screen.getByLabelText(/^Malzeme etiketi$/) as HTMLInputElement).value).toBe('LOT:ORN-1');
+    expect(screen.getByText(/Etiket okunamadı/)).toBeTruthy();
+    expect(giden).toEqual([]);
+  });
+  it('kişi kartı kabuğa geçer; üstte başka pencere açıkken dinlenmez', () => {
+    const kabuk: boolean[] = [];
+    const f = (o: KeyboardEvent) => { if (o.key === 'Enter') kabuk.push(o.defaultPrevented); };
+    window.addEventListener('keydown', f);
+    const ilk = ac({ buradakiler: [kart(1), kart(5)] });
+    okut(screen.getByRole('dialog'), '0004123456');
+    window.removeEventListener('keydown', f);
+    expect(kabuk).toEqual([false]);
+    expect(ilk.giden).toEqual([]);
+    cleanup();
+    const kapali = ac({ buradakiler: [kart(1), kart(5)], dinle: false });
+    okut(screen.getByRole('dialog'), 'RP:5');
+    expect(kapali.giden).toEqual([]);
+  });
+  it('etiket sunucuda çözülürken gelen ikinci okutma yeni istek açmaz; iş bir kez başlar', async () => {
+    const sorulan: string[] = [];
+    let coz: (id: number) => void = () => {};
+    const { giden } = ac({ buradakiler: [kart(1), kart(5)], teslimden: (kod) => { sorulan.push(kod); return new Promise((r) => { coz = r; }); } });
+    okut(screen.getByRole('dialog'), 'TS:124');
+    okut(screen.getByRole('dialog'), 'TS:124');
+    okut(screen.getByRole('dialog'), 'RP:5');
+    expect(sorulan).toHaveLength(1);
+    expect(giden).toEqual([]);
+    coz(1);
+    await waitFor(() => { expect(giden).toEqual([1]); });
+  });
+});

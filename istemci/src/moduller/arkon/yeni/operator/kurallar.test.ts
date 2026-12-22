@@ -5,7 +5,7 @@ import {
   bekletmeGorevi, bekletmeNotu, bitirmeEksigi, bitisOzeti, siradakiGorev, tmiIlkParcaGerekli,
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
-  isBasladiMi, basladiIletisi, sahaDevriIletisi,
+  acilisIsSirasi, isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
   mobilGorunumler, telefonSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni,
 } from './kurallar.ts';
@@ -331,6 +331,30 @@ describe('3718 a: numune yolu ve okutma', () => {
     expect(sahaDevriIletisi(saha('kisi', 8, 'ORN Kişi'), { makine: null, kisiId: '7' })).toContain('(ORN Kişi)');
     expect(sahaDevriIletisi({ tmi: { isEmriId: 1, plan: { canli: true, sira: 1, eslesiyor: true } } }, { makine: 'ORN-M1', kisiId: '7' })).toBeNull();
     expect(sahaDevriIletisi(null, { makine: null, kisiId: null })).toBeNull();
+  });
+
+  it('4675 acilisIsSirasi: cihazın tezgâhtaki son işi, sonra bu makinenin işi, sonra duraklatılan son iş, yoksa kuyruğun ilki', () => {
+    const is = (no: string, state: string, mc = '') => ({ no, state, pkg: { mc } });
+    const sec = (l: ReturnType<typeof is>[], son: string | null = null, makine: string | null = null) => l[acilisIsSirasi(l, (x) => x.no, son, makine)]?.no;
+    const kuyruk = [is('A', 'queued'), is('B', 'running'), is('C', 'stopped'), is('D', 'paused')];
+    expect(sec(kuyruk)).toBe('B');
+    // Aynı istasyonda iki cihaz: her biri kendi işine döner.
+    expect(sec(kuyruk, 'C')).toBe('C');
+    expect(sec([is('A', 'queued'), is('B', 'running'), is('E', 'running')], 'E')).toBe('E');
+    // Bakılıp bırakılan sıradaki iş ve duraklatılan iş çalışanı geçmez.
+    expect(sec(kuyruk, 'A')).toBe('B');
+    expect(sec(kuyruk, 'D')).toBe('B');
+    expect(sec([is('A', 'queued'), is('D', 'paused')], 'D')).toBe('D');
+    expect(sec([is('A', 'queued'), is('D', 'paused')])).toBe('A');
+    expect(sec([is('A', 'queued'), is('C', 'setup')])).toBe('C');
+    // Makineye bağlı cihaz komşu makinenin çalışan işini seçmez; kendi makinesininkini seçer.
+    const iki = [is('A', 'queued', 'M-2'), is('B', 'running', 'M-1'), is('C', 'stopped', 'M-2')];
+    expect(sec(iki, null, 'M-2')).toBe('C');
+    expect(sec(iki.slice(0, 2), null, 'M-2')).toBe('A');
+    // Listeden düşmüş son iş ve biten iş.
+    expect(sec([is('Z', 'done'), is('B', 'running')], 'YOK')).toBe('B');
+    expect(sec([is('A', 'queued'), is('Z', 'done')], 'Z')).toBe('A');
+    expect(acilisIsSirasi([], () => '', null, null)).toBe(0);
   });
 
   it('3744 isBasladiMi: sıradaki ve biten iş başlamamış sayılır, ötekiler başlamış', () => {

@@ -165,9 +165,10 @@ describe('Pencere', () => {
     const pencere = screen.getByRole('dialog', { name: 'Yeni kayıt' });
     const kapat = within(pencere).getByRole('button', { name: 'Kapat' });
     const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' });
-    expect(document.activeElement).toBe(kapat);
+    expect(document.activeElement).toBe(pencere);
+    fireEvent.keyDown(pencere, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(kaydet);
 
-    kaydet.focus();
     fireEvent.keyDown(kaydet, { key: 'Tab' });
     expect(document.activeElement).toBe(kapat);
     fireEvent.keyDown(kapat, { key: 'Tab', shiftKey: true });
@@ -189,6 +190,60 @@ describe('Pencere', () => {
       </>
     );
   }
+
+  // El okuyucu klavye gibi yazar ve Enter ile bitirir; odak Kapat'ta olsaydı okutma pencereyi kapatırdı.
+  function OdakliAlan({ alan }: { alan: 'autoFocus' | 'isaretli' | 'yok' }) {
+    const [acik, acikYaz] = useState(false);
+    return (
+      <>
+        <button onClick={() => acikYaz(true)}>Aç</button>
+        {acik && (
+          <Pencere acik kapat={() => acikYaz(false)} baslik="Okut">
+            {alan === 'yok' ? null : <input aria-label="Önceki" />}
+            {alan === 'autoFocus' ? <input aria-label="Kod" autoFocus /> : null}
+            {alan === 'isaretli' ? <><input aria-label="Başka" autoFocus /><input aria-label="Kod" data-ilk-odak /></> : null}
+          </Pencere>
+        )}
+      </>
+    );
+  }
+  it.each(['autoFocus', 'isaretli'] as const)('kendi odagini isteyen alan (%s) odagi alir; kapaninca odak acan ogeye doner', (alan) => {
+    render(<StrictMode><OdakliAlan alan={alan} /></StrictMode>);
+    const ac = screen.getByRole('button', { name: 'Aç' });
+    ac.focus();
+    fireEvent.click(ac);
+    expect(document.activeElement).toBe(screen.getByLabelText('Kod'));
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(ac);
+  });
+  it.each([true, false])('yukleniyor penceresi yerini asil pencereye birakinca kapanista odak yine acan ogeye doner (alanli: %s)', (alanli) => {
+    function Yer() {
+      const [adim, adimYaz] = useState<'kapali' | 'yukleniyor' | 'hazir'>('kapali');
+      return (
+        <>
+          <button onClick={() => adimYaz('yukleniyor')}>Aç</button>
+          {adim === 'yukleniyor' && <Pencere key="y" acik kapat={() => adimYaz('kapali')} baslik="İstek"><button onClick={() => adimYaz('hazir')}>Yüklendi</button></Pencere>}
+          {adim === 'hazir' && <Pencere key="h" acik kapat={() => adimYaz('kapali')} baslik="Miktar">{alanli && <input aria-label="Kod" autoFocus />}</Pencere>}
+        </>
+      );
+    }
+    render(<Yer />);
+    const ac = screen.getByRole('button', { name: 'Aç' });
+    ac.focus();
+    fireEvent.click(ac);
+    fireEvent.click(screen.getByRole('button', { name: 'Yüklendi' }));
+    const pencere = screen.getByRole('dialog', { name: 'Miktar' });
+    expect(document.activeElement).toBe(alanli ? screen.getByLabelText('Kod') : pencere);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(ac);
+  });
+  it('odak isteyen alan yoksa odak Kapat dugmesinde degil pencerededir', () => {
+    render(<OdakliAlan alan="yok" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Aç' }));
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+  });
 
   it('siki kipte acik baglanan pencere kapaninca odagi acan ogeye geri verir', () => {
     render(<StrictMode><AcikBaglanan /></StrictMode>);

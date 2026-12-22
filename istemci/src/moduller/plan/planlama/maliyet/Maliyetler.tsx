@@ -113,8 +113,8 @@ export function Maliyetler(o: PlanlamaEkranOzellikleri) {
       const mz = malzemeler(D).find((z) => z.kod === kod);
       const kg = mz ? kgSatiri(D, mz) : null;
       neden = m.mal === null
-        ? `${r.ad} malzemesinin (${kod ?? 'ürünün malzemesi'}) Satın Alma fiyatı yok; malzeme maliyeti hesaplanamıyor. Kg fiyatı Satın Alma'da girilir.`
-        : `${r.ad} malzemesi ${tl(m.mal)}${m.talas ? `, talaş geri dönüşü ${tl(m.talas)}` : ''}. Fiyat Satın Alma'dan gelir${mz?.fiyatTahmini ? ' (alışı yok, kg fiyatından tahmini)' : ''}.`;
+        ? `${r.ad} malzemesinin (${kod ?? 'ürünün malzemesi'}) fiyatı yok; malzeme maliyeti hesaplanamıyor. Kg fiyatı Satın Alma'da, birim maliyet Finans'ta girilir.`
+        : `${r.ad} malzemesi ${tl(m.mal)}${m.talas ? `, talaş geri dönüşü ${tl(m.talas)}` : ''}. Fiyat Finans'tan, orada yoksa Satın Alma'dan gelir${mz?.fiyatTahmini ? ' (alışı yok, kg fiyatından tahmini)' : ''}.`;
       if (kg) ekle(F?.kgDegis, { ad: `${kg.kalite} fire payını değiştir`, deg: { r: kg.id }, etki: 'Bu kalitedeki bütün malzemelerin ihtiyacı ve maliyeti değişir.' });
       else if (mz?.kalite) ekle(F?.kgYeni, { ad: `${mz.kalite} fire payı ekle`, deg: { kalite: mz.kalite, cins: mz.cins, form: mz.form }, adim: 1, etki: 'Bu kalitedeki bütün malzemeler bu payı kullanır.' });
     } else if (ck === 'fas') {

@@ -13,13 +13,14 @@
   box-shadow: var(--shadow);
 }
 .tc-pencere-yan { max-width: var(--pencere-buyuk); }
+/* Açılışta odak kutunun kendisinde olabilir (katman.ts); pencere zaten öndedir, çerçeve ayrıca yanmaz. */
+.tc-pencere:focus { outline: none; }
 /* Tam ekran: bütün görüntü, köşesiz ve çerçevesiz; üst satır (başlık ya da araç çubuğu) ve gövde. Gövde kendi düzenini kurar. */
 .tc-perde:has(.tc-pencere-tam) { align-items: stretch; justify-content: stretch; padding: 0; }
 .tc-pencere-tam {
   display: grid; grid-template-rows: auto minmax(0, 1fr); max-width: none; height: 100%;
   background: var(--bg); color: var(--ink); border: 0; border-radius: 0; box-shadow: none;
 }
-.tc-pencere-tam:focus { outline: none; }
 .tc-pencere-tam > .tc-pencere-govde { min-height: 0; padding: 0; }
 .tc-pencere-tam:has(> .tc-pencere-alt) { grid-template-rows: auto minmax(0, 1fr) auto; }
 .tc-pencere-ust {

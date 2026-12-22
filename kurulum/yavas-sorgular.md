@@ -45,6 +45,9 @@ PostgreSQL'i yeniden başlatmak ve ilk SQL adımı yönetici hakkı ister. Bu ad
      ama sorgu metinlerini gizler.
 5. TMI'yi yeniden açın: `npm.cmd run baslat`.
 
+Yedek geri yüklenince bu eklenti geri gelmez; komut "Geri yüklenmeyen uzantı" uyarısı verir. 4. adımı yeniden yapın
+(`kurulum/yedek.md`). Güncelleyicinin otomatik geri dönüşü için ilk kurulum klasörü bu düzeltmeyi taşıyan sürümde olmalıdır.
+
 ## Okumak
 
 - `npm.cmd run yavas-sorgular` en pahalı 20 sorguyu toplam süreye göre listeler. Daha fazlası için sayı verilir:
