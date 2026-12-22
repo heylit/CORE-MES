@@ -613,6 +613,10 @@ export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
 // gönderilmez, plan canlıya almaz).
 export { smartesAdimlari, smartesEmriAc, smartesKaynakliEmirler } from './smartes-emri.ts';
 export { acikSmartesEmriVarMi } from './sorgular.ts';
+// 4677: SmartES'te kapanan emrin CORE kapanışı. Kapanış iptal ve arşiv komutlarının kendisidir; kapıyı smartes'in çözücüsü verir (kablolama.ts).
+export { acikSmartesAdimlari, smartesEmriKapandiMi, uretimIziVarMi, type AcikSmartesAdimi } from './sorgular.ts';
+export { smartesKapanisCozucusuKaydet as smartesKapanisCozucusu, type SmartesKapanisDurumu } from './smartes-kapanis.ts';
+export { ARSIV_YETKISI, arsiveAl as emirArsiveAl } from './arsiv.ts';
 // 4531 D3c2: SmartES emrinin açılış öncesi ilerlemesi (taban) ve açılış devri çözücüsü (stok bağlar).
 export { acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, smartesTabaniYaz, type AcilisDevriCozucusu, type SmartesTabani } from './smartes-tabani.ts';
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.

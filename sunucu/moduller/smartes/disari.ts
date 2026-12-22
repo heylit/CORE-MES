@@ -13,6 +13,8 @@ export { uretimAkisiSayimlari, type SmartesSayimAkisSatiri } from './uretim-akis
 export { sayimYazilamamaNedeni } from './servis.ts';
 // 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
 export { acikIsMakineleri, makineninEmirsizIsi } from './servis.ts';
+// 4677: SmartES emrinin iptal ve arşiv kapısı (kablolama.ts uretim-emirleri çözücüsüne bağlar).
+export { kapanisDurumu } from './emir-kapanisi.ts';
 // 4623 B3: terminal şeridinin "SmartES'te başladı / kişi eşlemesi bekliyor / bilgi eski" satırı (arkon paketi).
 export { adimSmartesCalismalari, type AdimSmartesCalismasi } from './servis.ts';
 export type { SayimYazilamamaTuru } from './kurallar.ts';

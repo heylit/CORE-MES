@@ -47,7 +47,7 @@ import {
 } from './kurallar.ts';
 import type { AlimOrtami, AlimSatiri, AynaSatiri } from './kurallar.ts';
 import { type AlimKarari, ALIM_EKSIKLERI, AYRI_IS_GEREKCE_EN_AZ, EKSIK_KUMELERI, aramadaVar, eksikKumesi, eksikSuzgeci, grupProjeKodu, alimKarari, aynaStokAdi, elleBagDenetimi, onektenTip } from './kurallar.ts';
-import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_ADIMI_ADI, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, stokListesiOku, type StokListesiDenemesi, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
+import { ILERLEME_PENCERESI_GUN, AYNA_AYARI, AYNA_BOS_TAM_OKUMA, AYNA_BOS_SAYFA_SINIRI, AYNA_TUR_SAYFA_SINIRI, aynaDurumu, aynaParametreleri, aynaSatiriOku, aynaSiradakiIs, PROJE_LISTESI_METODU, PROJE_LISTESI_PARAMETRELERI, projeListesiOku, satirProjeIdsi, STOK_LISTESI_ADIMI_ADI, STOK_LISTESI_METODU, STOK_LISTESI_PARAMETRELERI, STOK_LISTESI_YEDEK_PARAMETRELERI, stokListesiAdimi, stokListesiDenemeAdi, stokListesiEksigi, stokListesiOku, type StokListesiDenemesi, type SmartesProjeleri, type SmartesStoklari } from './kurallar.ts';
 import type { AktarimSatiri, EskiGonderim, NumaraDurumu, SmartesIsEmriSatiri, SmartesSureleri } from './kurallar.ts';
 import type {
   AkisAyari, AktifMakine, EslemeTuru, GidecekIsEmri, OperasyonTipiKodu, KaliteAmbarKaynagi, KodOnerisi, ListeTuru, MakineDurumu, OkumaKaynagi, TanimKaydi, TanimTuru,
@@ -56,12 +56,13 @@ import type {
 import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
+import { kapanacakEmirler, kapananEmirleriKapat } from './emir-kapanisi.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
 // 4549 D5
 import { makineKoduAlani } from './kurallar.ts';
 import { GECMIS_SAYIM_EMIR_SINIRI, GECMIS_SAYIM_TUR_SINIRI, gecmisSayimParametreleri, gecmisSayimPenceresi, gecmisSayimSirasi } from './kurallar.ts';
-import { adimSaglamlari, emirlerinIsEmriIdleri, isEmriAdayMakineleri } from '../uretim-emirleri/disari.ts';
+import { adimSaglamlari, emirlerinIsEmriIdleri, isEmriAdayMakineleri, smartesEmriKapandiMi } from '../uretim-emirleri/disari.ts';
 
 // İş "bekliyor" dönerken sağlık ayrıntısında görünen nedenler: sabit metin, değer taşımaz.
 export const BEKLEME_NEDENLERI = {
@@ -211,6 +212,9 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
   if (bas.tur !== 'hazir') return bas;
   if (o.istemci === null) return { tur: 'ortam-degiskeni-yok' };
   const istemci = o.istemci;
+  const turBasi = o.saat();
+  // 4677: kapanış adayları okumadan önce seçilir; ayna kapanışı görüp son sayım henüz okunmamışken emir kapanmasın.
+  const kapanisAdaylari = kaynak === 'is-emri-durumu' ? await vt.tx((db) => kapanacakEmirler(db)) : [];
   return pencereliOkuma(vt, o, istemci, bas.sonBitis, {
     anahtar: kaynak,
     oku: async (p) => {
@@ -228,6 +232,11 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
       await gecmisSayimOku(vt, o, istemci);
       await vt.tx((db) => sayimlariYaz(db, o.saat()));
       await vt.tx((db) => hareketleriYaz(db, o.saat()));
+      // Eksik (yazılamayan satırlı) ya da geride kalmış okumadan sonra kapanış yapılmaz.
+      if (kapanisAdaylari.length > 0 && r.kimliksiz === 0) {
+        const okunan = await vt.tx(async (db) => (await s.okuma(db, kaynak))?.sonBitis ?? null);
+        if (okunan !== null && okunan.getTime() >= turBasi.getTime()) await kapananEmirleriKapat(vt, kapanisAdaylari, o.saat());
+      }
     }
     return r;
   });
@@ -2697,6 +2706,7 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
         if (satir === null || !satir.dogrudan || (satir.durum !== 'bekliyor' && satir.durum !== 'hata')) return 'atlandi';
         if (satir.bekleme === 'eksi-fark') return 'atlandi';
         kaynak = { smartesId: satir.smartesId, redId: satir.redId };
+        if (satir.isEmriId !== null && await smartesEmriKapandiMi(db, satir.isEmriId)) throw cakisma(ONAY_ILETILERI.emirKapandi);
         // Fire satırının kişisi aynı iş emrinin en son okunan durum satırındandır (red kaydında kullanıcı yoktur).
         if (satir.redId !== null) kisiKaynagi = await fireKisiKaynagi(db, satir.isEmriNo, satir.makineKodu);
         const kullanici = satir.redId === null ? satir.smartesKullanici : (kisiKaynagi?.kullanici ?? null);
@@ -2767,7 +2777,7 @@ async function fireKisiKaynagi(db: Db, isEmriNo: string | null, makineKodu: stri
 
 // 4277 D4: Üretim akışı yazılamayan sayımın nedenini türüyle gösterir; tür kayıttaki CORE iletisinden tanınır, tanınmayan "diger".
 const YAZILAMAMA_ILETILERI = {
-  'adim-calismiyor': [ADIM_ACIK_DEGIL, MAKINE_ADIMDA_ACIK_DEGIL], 'emir-kapali': [KAPANIS_KILITLI], 'is-emri-yok': [ONAY_ILETILERI.isEmriYok],
+  'adim-calismiyor': [ADIM_ACIK_DEGIL, MAKINE_ADIMDA_ACIK_DEGIL], 'emir-kapali': [KAPANIS_KILITLI, ONAY_ILETILERI.emirKapandi], 'is-emri-yok': [ONAY_ILETILERI.isEmriYok],
   'kaynak-degisti': [ONAY_ILETILERI.kaynakDegisti], 'eksi-fire': [ONAY_ILETILERI.eksiFire],
 } as const;
 export const sayimYazilamamaNedeni = (bekleme: string | null, hata: string | null): SayimYazilamamaTuru =>
@@ -2813,6 +2823,7 @@ export async function adetOnayla(
       if (satir.tur === 'red') throw cakisma(ONAY_ILETILERI.redIslenmez);
       const ie = satir.isEmriId === null ? null : await isEmriOzeti(db, satir.isEmriId);
       if (ie === null) throw cakisma(ONAY_ILETILERI.isEmriYok);
+      if (await smartesEmriKapandiMi(db, ie.id)) throw cakisma(ONAY_ILETILERI.emirKapandi);
       // Satır beklerken makine terminale alınmış (ya da aktarım kapatılmış) olabilir: o üretimi terminal sayar, onay ikinci kez yazardı.
       const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, simdi, ie);
       if (gecerlilik === null || !onayaGirerMi(satir.baslangic, gecerlilik)) throw cakisma(ONAY_ILETILERI.kaynakDegisti);
@@ -2992,6 +3003,13 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
       const anahtar = `${String(h.smartesId)}:${String(h.sira)}`;
       if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden)) continue;
       denenen.add(anahtar);
+      // 4677: kapanmış SmartES emrinin hareketi yazılmaz ve yeniden denenmez (hareket adet ve stok taşımaz).
+      const adim = await s.tekGidenIsEmri(db, h.isEmriNo, h.operasyonKodu);
+      if (adim !== null && await smartesEmriKapandiMi(db, adim)) {
+        await s.hareketleriKapat(db, h.smartesId, HAREKET_ILETILERI.emirKapandi);
+        sonuc.hatali++;
+        continue;
+      }
       // 4277 (Risk k3): adım kapanırsa yazılmamış sayım bir daha yazılamazdı; "bitir" sayım yazılınca ya da reddedilince gider.
       if (h.tur === 'bitir' && await s.yazilmamisDogrudanVar(db, h.smartesId)) {
         sonuc.bekleyen++;
@@ -3150,6 +3168,7 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
   let d = bas.d;
   let okunan = 0;
   let kapanan = 0;
+  let bosTamOkuma: string | null = null;
   let stoklar: SmartesStoklari | string | null = null;
   let projeler: { liste: SmartesProjeleri | null } | null = null;
   for (let sayfa = 0; sayfa < AYNA_TUR_SAYFA_SINIRI; sayfa++) {
@@ -3159,7 +3178,7 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
     }
     const simdi = o.saat();
     const is = aynaSiradakiIs(d, simdi);
-    if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: null };
+    if (is.tur === 'erken') return sayfa === 0 ? { tur: 'erken' } : { tur: 'islendi', okunan, kapanan, hata: bosTamOkuma };
     const son30 = { bas: new Date(simdi.getTime() - ILERLEME_PENCERESI_GUN * 86_400_000), son: simdi };
     const oku = async (p: { bas: Date; son: Date }): Promise<AynaSatiri[] | string> => {
       stoklar ??= await smartesStoklari(istemci, simdi);
@@ -3209,15 +3228,17 @@ export async function aynaTuru(vt: Pick<Veritabani, 'tx'>, o: Pick<TurOrtami, 'i
         await s.aynaOkumaYaz(db, { ...y, acilisYaz: null, sonHata: null });
         return y;
       }
-      kapanan += await s.aynaSilinenleriKapat(db, tamBaslangic ?? zaman, is.bas);
+      const silinen = await s.aynaSilinenleriKapat(db, tamBaslangic ?? zaman, is.bas);
+      if (silinen === null) bosTamOkuma = AYNA_BOS_TAM_OKUMA;
+      kapanan += silinen ?? 0;
       const y = { ...d, tamImlec: null, tamBaslangic: null, bosSayfa: 0, sonTam: zaman, sonPencere: zaman };
-      await s.aynaOkumaYaz(db, { ...y, acilisYaz: zaman, sonHata: null });
+      await s.aynaOkumaYaz(db, { ...y, acilisYaz: zaman, sonHata: bosTamOkuma });
       return { ...y, acilisAni: d.acilisAni ?? zaman };
     });
     okunan += satirlar.length;
     if (is.tur === 'pencere') break;
   }
-  return { tur: 'islendi', okunan, kapanan, hata: null };
+  return { tur: 'islendi', okunan, kapanan, hata: bosTamOkuma };
 }
 
 /* ---------------- 4531 D3: aynadan CORE emri ---------------- */
