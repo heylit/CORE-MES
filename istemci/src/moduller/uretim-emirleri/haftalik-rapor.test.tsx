@@ -107,6 +107,34 @@ describe('haftalık rapor (4318)', () => {
     expect(screen.getByText(/Kişi satırına atandığı makinelerin işleri de girer/)).toBeTruthy();
   });
 
+  it('hedefli haftada kaydı olmayan gün sayılır; önceki hafta, eksik ve devreden yokken satırları da yok; hedefi 0 olan gün "Hedef 0" yazar', async () => {
+    const m = [h(40, 40), h(null, 0, 0, 'Kayıt yok'), h(0), ...Array.from({ length: 4 }, () => PLANSIZ)];
+    const hedef: HaftalikHedef = {
+      ...HEDEF, hedef: 40, yapilan: 40, hedefsiz: 0, devreden: 0, eksikler: [],
+      gunler: m.map((c, i) => ({ ...c, tarih: GUNLER[i] ?? '', hal: i === 1 ? 'kayit-yok' : c.hedef === null ? 'plansiz' : 'kayit' })),
+      kaynaklar: [{ tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN-Torna', istasyon: null, makineler: [], hedef: 40, yapilan: 40, hedefsiz: 0, devreden: 0, gunler: m }],
+    };
+    const once = { hafta: '2026-W48', tamamlanan: 3, zamaninda: null, saglam: 0, hurda: 0, geciken: null, hedef: null, yapilan: null };
+    const ozet = { ...BOS.ozet, tamamlanan: 3, saglam: 0, hurda: 0 };
+    kur((yol) => ({ ...BOS, ozet, hedef, oncekiOzet: yol.includes('W48') ? null : once }));
+    const olc = async (): Promise<void> => {
+      const karne = await screen.findByRole('region', { name: 'Haftanın üretim hedefi' });
+      expect(karne.querySelector('.tc-hr-ozet-sayi')?.textContent).toBe('%100');
+      expect(within(karne).getByText('1 günün hedef kaydı yok, orana girmez')).toBeTruthy();
+      expect(within(karne).queryByText(/Geçen hafta/), 'önceki hafta için oran uydurulmaz').toBeNull();
+      expect(within(karne).queryByText(/Ertesi güne kalan|Hedefi olmayan işlerde/)).toBeNull();
+      expect(karne.querySelector('.tc-hr-ozet-cumle')?.textContent).toBe('40 yapıldı, hedef 40');
+    };
+    await olc();
+    expect(screen.getByText('geçen hafta 3 (aynı)')).toBeTruthy();
+    expect(document.body.textContent, 'sağlam ve hurda 0 iken hurda oranı yok').not.toContain('NaN');
+    const satir = screen.getByRole('row', { name: /ORN-M1/ });
+    expect([...satir.querySelectorAll('.tc-hr-okunan')].map((x) => x.textContent).slice(0, 2)).toEqual(['Kayıt yok', 'Hedef 0']);
+    fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
+    await vi.waitFor(() => { expect(screen.queryByText(/geçen hafta 3/)).toBeNull(); });
+    await olc();
+  });
+
   it('kaydı olmayan hafta: oran yerine ne zamandan beri kaydedildiği, yapılan adet görünür', async () => {
     const gunler = GUNLER.map((tarih, i) => ({ ...h(null, 0, i === 0 ? 30 : i === 1 ? -5 : 0, 'Kayıt yok'), tarih, hal: 'kayit-yok' as const }));
     kur(() => ({ ...BOS, hedef: { ...HEDEF, ilkKayit: '2026-12-21', hedef: null, yapilan: 0, hedefsiz: 25, devreden: 0, gunler, kaynaklar: [], eksikler: [] } }));
