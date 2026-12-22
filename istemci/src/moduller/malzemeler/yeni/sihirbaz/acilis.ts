@@ -5,7 +5,9 @@ import * as S from '../sabitler/index.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { ALT_BAG, kopyala, RECETE_KAYNAGI, type AltBag, type Taslak } from './durum.ts';
 
-export interface Acilis { taslak: Taslak; adim: number; ileti: string | null }
+export interface Acilis { taslak: Taslak; adim: number; ileti: string | null; baslangicMetni?: string }
+
+const OZET_ADIMI = 6;
 
 export function baslangicTaslagi(b: KuralBaglami, tur: string | null): Acilis {
   const d = K.newDraft(b);
@@ -28,6 +30,30 @@ export function hizmetOnDolgu(a: Acilis, i: HizmetKartiIstegi): void {
   const birim = i.birim === null ? undefined : S.BIRIM_T.hizmet?.find((x) => tr(x) === tr(i.birim!));
   if (birim !== undefined) d.com.birim = birim;
   if (i.logoKodu !== null) d.com.eskiKod = i.logoKodu;
+}
+
+// Yazılan metinden anlaşılan kalite, form, ölçü ve seçimlerle yeni hammadde taslağı; kalite anlaşılmadıysa null.
+export function metinTaslagi(metin: string, b: KuralBaglami): { taslak: Taslak; varsayilanOlcu: readonly string[] } | null {
+  const p = K.metinAyristir(metin, b);
+  if (!p.grade) return null;
+  const t = K.hizliTaslak(p, b);
+  const taslak: Taslak = { ...K.newDraft(b), fam: t.fam, cls: t.cls, grade: t.grade, stds: [], opts: kopyala(t.opts) };
+  if (t.form) {
+    taslak.form = t.form;
+    taslak.dims = t.dims;
+  }
+  return { taslak, varsayilanOlcu: p.varsayilanOlcu };
+}
+
+// Katalogda bulunamayan metinle yeni kart: yazılmayan ölçü tahmin edilmez, boş kalır ve eksik adım açılır.
+export function metindenAcilis(a: Acilis, metin: string, b: KuralBaglami): Acilis {
+  const d = a.taslak;
+  if (d.tur === 'sarf') return { ...a, taslak: { ...d, adManual: true, com: { ...d.com, ad: metin } } };
+  if (K.isGen(d, b)) return { ...a, taslak: { ...d, g: { ...d.g, ad: metin } } };
+  const m = metinTaslagi(metin, b);
+  if (!m) return { ...a, adim: 0, baslangicMetni: metin };
+  const taslak = { ...m.taslak, dims: Object.fromEntries(Object.entries(m.taslak.dims).filter(([k]) => !m.varsayilanOlcu.includes(k))) };
+  return { taslak, adim: K.canGo(taslak, OZET_ADIMI, b) ? OZET_ADIMI : 2, ileti: 'Yazdıkların dolduruldu; kontrol edip eksikleri tamamla.' };
 }
 
 // Kart sayfasındaki föy bölümünün sihirbaz adımı; düzenlenecek alanı olmayan bölümde null (eşdeğerler kaliteden, stok özeti stoktan gelir).

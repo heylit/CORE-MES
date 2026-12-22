@@ -6,10 +6,11 @@ import * as S from '../../sabitler/index.ts';
 import type { KuralBaglami } from '../../kurallar/index.ts';
 import type { SonKullanilan } from '../../tercihler.ts';
 import type { KartKaydi } from '../../tipler.ts';
+import { metinTaslagi } from '../acilis.ts';
 import { aileler, formlar, girdiler } from '../turler.ts';
 import type { Aile, Tur } from '../../kurallar/index.ts';
 import { useSihirbaz } from '../baglam.ts';
-import { aileDegisinceTicari, kopyala, type Taslak } from '../durum.ts';
+import { aileDegisinceTicari, type Taslak } from '../durum.ts';
 import { AktifSuzgecler, Suzgecler } from '../../katalog/Suzgecler.tsx';
 import { suzulmus, type FiltreSecimi } from '../../katalog/liste.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
@@ -154,8 +155,8 @@ function KartSatiri({ x, neden, vurgu }: { x: KartKaydi; neden?: string; vurgu?:
 export function HizliArama() {
   const s = useSihirbaz();
   const { b, bildir, yenisiniKur, sonaKoy } = s;
-  const [metin, metinYaz] = useState('');
-  const [gecikmeli, gecikmeliYaz] = useState('');
+  const [metin, metinYaz] = useState(s.secim.baslangicMetni);
+  const [gecikmeli, gecikmeliYaz] = useState(s.secim.baslangicMetni);
   // 4520 a: aynı metin katalogda ve Logo'da birlikte aranır; katalog sonucu hemen gelir, Logo cevabı geldikçe kendi grubunda.
   const logo = useKatalogLogoAramasi({ metin: gecikmeli, yazabilir: s.yetki.yaz, kartlar: s.kartlar, kartAc: (k) => { s.git.katalog(k); } });
   useEffect(() => {
@@ -164,21 +165,16 @@ export function HizliArama() {
   }, [metin]);
 
   const yeniKart = () => {
-    const p = K.metinAyristir(gecikmeli, b);
-    if (!p.grade) return;
-    const t = K.hizliTaslak(p, b);
-    const d: Taslak = { ...K.newDraft(b), fam: t.fam, cls: t.cls, grade: t.grade, stds: [], opts: kopyala(t.opts) };
-    if (t.form) {
-      d.form = t.form;
-      d.dims = t.dims;
-    }
+    const m = metinTaslagi(gecikmeli, b);
+    if (!m) return;
+    const { taslak: d, varsayilanOlcu } = m;
     if (d.fam && d.grade) sonaKoy(d.fam, d.cls, d.grade);
     metinYaz('');
     // Ölçüsü metinden gelen kart doğrudan Özet'e (kontrol ve kayıt); varsayılan ölçü varsa Form'da düzeltilir.
-    const ozete = Boolean(d.form) && !p.varsayilanOlcu.length;
+    const ozete = Boolean(d.form) && !varsayilanOlcu.length;
     yenisiniKur(d, ozete ? OZET_ADIMI : 2);
     // Özet'te bildirim alttaki "Kataloga kaydet" düğmesinin üstüne düşer; Özet zaten doldurulanı gösterir.
-    if (!ozete) bildir(p.varsayilanOlcu.length ? 'Bilgiler dolduruldu; varsayılan ölçüleri kontrol et.' : 'Bilgiler dolduruldu; kontrol edip devam et.');
+    if (!ozete) bildir(varsayilanOlcu.length ? 'Bilgiler dolduruldu; varsayılan ölçüleri kontrol et.' : 'Bilgiler dolduruldu; kontrol edip devam et.');
   };
 
   return (

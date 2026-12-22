@@ -30,6 +30,13 @@ const kur = (k: Kullanici, yollar: Record<string, Yanit> = {}) =>
   sunucuKur(k, { 'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, rol: rolOf(k) }), ...yollar });
 const metni = (b: Blob) => new Promise<string>((tamam) => { const r = new FileReader(); r.onload = () => tamam(String(r.result)); r.readAsText(b); });
 
+// 4715: görünümler, gruplama, birim, sütunlar ve aktarma "Diğer" düğmesinin panelindedir.
+const digerAc = () => {
+  const d = screen.getByRole('button', { name: 'Diğer' });
+  if (d.getAttribute('aria-expanded') !== 'true') fireEvent.click(d);
+  return screen.getByRole('dialog', { name: 'Liste ayarları' });
+};
+
 type Kayit = Record<string, unknown>;
 const satir = (kimlik: string, no: number, kayit: Kayit, surum = 1) => ({ kimlik, no, kayit, surum });
 function kartlar(...satirlar: ReturnType<typeof satir>[]): Record<string, Yanit> {
@@ -68,8 +75,7 @@ function menudenSec(ad: string) {
 }
 // 3881: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir.
 function disaAktar(ad: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Dışa aktar' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: ad }));
+  fireEvent.click(within(digerAc()).getByRole('button', { name: ad }));
 }
 
 let indirilen: Blob[] = [];
@@ -89,22 +95,22 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('M2 Katalog: liste ve arama', () => {
   // 4654: Logo araması kendiliğindendir (aşağıda); başlıkta ayrı "Logo'da da ara" düğmesi yoktur.
-  test('4520 a: üst kısım tek satır: başlık ve sayaç, arama, birim, QR, Dışa aktar, Yeni malzeme; açıklama, kayıt yeri notu ve Logo düğmesi yok', async () => {
+  test('4715: üstte yalnız arama, QR ve Yeni malzeme; birim ve aktarma "Diğer" içinde; açıklama, kayıt yeri notu ve Logo düğmesi yok', async () => {
     kur(YAZAN);
     yeniEkranAc(KOK);
     await screen.findByText('HM-MET-C45-0001');
-    const ust = screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' }).closest('header')!;
-    expect(within(ust).getByText('2 kart')).toBeTruthy();
-    expect(within(ust).getByRole('searchbox', { name: 'Katalogda ara' })).toBeTruthy();
-    expect(within(ust).getByRole('group', { name: 'Birim sistemi' })).toBeTruthy();
-    expect(within(ust).getByRole('button', { name: 'QR okut' })).toBeTruthy();
-    expect(within(ust).getByRole('button', { name: 'Dışa aktar' })).toBeTruthy();
-    expect(within(ust).getByRole('button', { name: 'Yeni malzeme' })).toBeTruthy();
+    const ust = screen.getByRole('searchbox', { name: 'Katalogda ara' }).closest<HTMLElement>('.tc-mk-ust')!;
+    expect(within(ust).getAllByRole('button').map((d) => d.getAttribute('aria-label') ?? d.textContent?.trim())).toEqual(['QR okut', 'Yeni malzeme']);
+    expect(screen.getByText('2 kart', { selector: '.tc-mk-sayac' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Birim sistemi' })).toBeNull();
+    const diger = digerAc();
+    expect(within(diger).getByRole('group', { name: 'Birim sistemi' })).toBeTruthy();
+    expect(within(diger).getByRole('button', { name: 'CSV dışa aktar' })).toBeTruthy();
     expect(screen.queryByText(/Her kayıt kodlu bir katalog kalemine dönüşür/)).toBeNull();
     expect(screen.queryByText('Kartlar CORE veritabanında')).toBeNull();
     expect(screen.queryByRole('button', { name: "Logo'da da ara" })).toBeNull();
     fireEvent.change(within(ust).getByRole('searchbox', { name: 'Katalogda ara' }), { target: { value: 'C45' } });
-    await waitFor(() => { expect(within(ust).getByText('1 / 2 kart')).toBeTruthy(); });
+    await waitFor(() => { expect(screen.getByText('1 / 2 kart')).toBeTruthy(); });
   });
 
   test('kartlar listelenir, iptal kart listede yoktur; sayaç kart sayısını yazar', async () => {
@@ -115,14 +121,13 @@ describe('M2 Katalog: liste ve arama', () => {
     expect(screen.getAllByText('2 kart').length).toBeGreaterThan(0);
   });
 
-  test('süzgeçler üstte düğme (3840 a), üst baştaki birim düğmesi listeyi çevirir; liste 50 satırlık sayfalarla (465/3)', async () => {
+  test('süzgeçler üstte düğme (3840 a), "Diğer" içindeki birim düğmesi listeyi çevirir; liste 50 satırlık sayfalarla (465/3)', async () => {
     kur(YONETICI, kartlar(...Array.from({ length: 55 }, (_, i) => satir(`m${String(i)}`, i + 1, ornekKayit(`m${String(i)}`, `HM-T-${String(i)}`, `Çubuk ${String(i)}`)))));
     yeniEkranAc(KOK);
     expect(await screen.findAllByText(/^HM-T-\d+$/)).toHaveLength(50);
     expect(screen.getByRole('group', { name: 'Süzgeçler' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /süzgeci$/ })).toBeNull();
-    // 4520 a: katalog kendi panelinin başlığını taşır; birim düğmeleri onun üst satırındadır.
-    expect(screen.getByRole('heading', { level: 2, name: 'Malzeme Kataloğu' })).toBeTruthy();
+    digerAc();
     const imp = screen.getByRole('button', { name: 'in, lb' });
     fireEvent.click(imp);
     expect(imp.getAttribute('aria-pressed')).toBe('true');
@@ -130,20 +135,20 @@ describe('M2 Katalog: liste ve arama', () => {
     fireEvent.click(screen.getByRole('button', { name: 'mm, kg' }));
   });
 
-  test('3840 a: Tür düğmesi paneli açar, seçim anında listeyi daraltır, çip çıkar; Esc paneli kapatır, sayı düğmede kalır', async () => {
+  test('3840 a: Aile düğmesi paneli açar, seçim anında listeyi daraltır, çip çıkar; Esc paneli kapatır, sayı düğmede kalır', async () => {
     kur(YONETICI);
     yeniEkranAc(KOK);
     await screen.findByText('HM-MET-C45-0001');
     const grup = screen.getByRole('group', { name: 'Süzgeçler' });
-    fireEvent.click(within(grup).getByRole('button', { name: /^Tür/ }));
-    const panel = screen.getByRole('dialog', { name: 'Tür süzgeci' });
-    fireEvent.click(within(panel).getByRole('checkbox', { name: /Sarf/ }));
-    await waitFor(() => expect(screen.queryByText('HM-MET-C45-0001')).toBeNull());
-    expect(screen.getByText('SF-GEN-00001')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Sarf.*kaldır/ })).toBeTruthy();
+    fireEvent.click(within(grup).getByRole('button', { name: /^Aile/ }));
+    const panel = screen.getByRole('dialog', { name: 'Aile / kategori süzgeci' });
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /Metal/ }));
+    await waitFor(() => expect(screen.queryByText('SF-GEN-00001')).toBeNull());
+    expect(screen.getByText('HM-MET-C45-0001')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Metal.*kaldır/ })).toBeTruthy();
     fireEvent.keyDown(panel, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Tür süzgeci' })).toBeNull();
-    expect(within(grup).getByRole('button', { name: /^Tür.*1 seçili/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Aile / kategori süzgeci' })).toBeNull();
+    expect(within(grup).getByRole('button', { name: /^Aile.*1 seçili/ })).toBeTruthy();
   });
 
   test('arama kod, ad ve tedarikçide arar; eşleşme yoksa ileti çıkar', async () => {
@@ -611,7 +616,7 @@ describe('4520 a: sade katalog tablosu', () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('HM-SDE-00001');
-    expect((screen.getByRole('combobox', { name: 'Grupla' }) as HTMLSelectElement).value).toBe('yok');
+    expect((within(digerAc()).getByRole('combobox', { name: 'Grupla' }) as HTMLSelectElement).value).toBe('yok');
     expect(within(tablo()).queryByRole('button', { name: /Hammadde\s*\d/ })).toBeNull();
     expect(within(tablo()).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim()).filter((ad) => GORUNEN.includes(ad ?? ''))).toEqual(GORUNEN);
     for (const ad of GORUNEN) expect(within(tablo()).getByRole('columnheader', { name: ad })).toBeTruthy();
@@ -683,6 +688,7 @@ describe('3275 a: katalog gruplu tablo', () => {
     kur(OKUYAN, dort());
     yeniEkranAc(KOK);
     await screen.findByText('HM-DNM-00001');
+    digerAc();
     fireEvent.change(screen.getByRole('combobox', { name: 'Grupla' }), { target: { value: 'yok' } });
     expect(screen.queryByRole('button', { name: /Hammadde\s*3/ })).toBeNull();
     expect(screen.getAllByText('Hammadde').length).toBeGreaterThan(0);
@@ -696,9 +702,7 @@ describe('3275 a: katalog gruplu tablo', () => {
     expect(within(screen.getByRole('table', { name: 'Malzeme kataloğu' })).getByRole('columnheader', { name: 'Logo' })).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: 'Onay' })).toBeNull();
     expect(within(screen.getByRole('table', { name: 'Malzeme kataloğu' })).queryByRole('columnheader', { name: /Güncelleme/ })).toBeNull();
-    const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
-    pencere.open = true;
-    fireEvent(pencere, new Event('toggle'));
+    digerAc();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Onay' }));
     expect(within(screen.getByRole('table', { name: 'Malzeme kataloğu' })).queryByRole('columnheader', { name: 'Onay' })).toBeNull();
   });
@@ -831,7 +835,7 @@ describe('3881 b: katalog veri ızgarası', () => {
     kur(OKUYAN, liste());
     yeniEkranAc(KOK);
     await screen.findByText('HM-IZG-00001');
-    const gorunumler = screen.getByRole('group', { name: 'Kayıtlı görünümler' });
+    const gorunumler = within(digerAc()).getByRole('group', { name: 'Kayıtlı görünümler' });
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Onay bekleyen' }));
     expect(kodlar()).toEqual(['HM-IZG-00002']);
     fireEvent.click(within(gorunumler).getByRole('button', { name: 'Tümü' }));
@@ -860,9 +864,7 @@ describe('3881 b: katalog veri ızgarası', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ölçü sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sütunu gizle' }));
     expect(within(tablo()).queryByRole('columnheader', { name: 'Ölçü' })).toBeNull();
-    const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
-    pencere.open = true;
-    fireEvent(pencere, new Event('toggle'));
+    digerAc();
     fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
     expect(within(tablo()).getByRole('columnheader', { name: 'Ölçü' })).toBeTruthy();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Güncelleme' })).toBeNull();
@@ -955,9 +957,7 @@ describe('4350: tek satırlı katalog', () => {
     expect(within(tablo()).getByRole('columnheader', { name: 'Teknik resim' })).toBeTruthy();
     // Eski listede yeni anahtar olmadığından Güncelleme ve Değişiklik sayısı görünür gelir; sıfırlama ikisini gizler.
     expect(within(tablo()).getByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeTruthy();
-    const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
-    pencere.open = true;
-    fireEvent(pencere, new Event('toggle'));
+    digerAc();
     fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
     expect(within(tablo()).getByRole('columnheader', { name: 'Kalite' })).toBeTruthy();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeNull();
@@ -1015,6 +1015,7 @@ describe('4654 Katalog: Logo\'da kendiliğinden arama', () => {
     expect(await within(serit).findByText('ORN-LG-40')).toBeTruthy();
     expect(within(serit).getByRole('button', { name: "ORN-LG-40 CORE'a al" })).toBeTruthy();
     // Gruplama ve birim değişince Logo'ya yeni istek gitmez.
+    digerAc();
     fireEvent.change(screen.getByRole('combobox', { name: 'Grupla' }), { target: { value: 'tur' } });
     fireEvent.click(screen.getByRole('button', { name: 'in, lb' }));
     await bekle(1200);

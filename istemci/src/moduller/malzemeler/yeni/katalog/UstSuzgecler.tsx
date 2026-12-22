@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { useKatman } from '../../../../ortak/arayuz/katman.ts';
+import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import * as K from '../kurallar/index.ts';
 import { FASETLER } from '../sabitler/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
@@ -25,7 +26,10 @@ function useTelefon(): boolean {
   return dar;
 }
 
-function SuzgecAcilir({ etiket, sayi, simge, children }: { etiket: string; sayi: number; simge?: boolean; children: ReactNode }) {
+// `kalici`: içerik kapalıyken de kurulu kalır, içindeki seçimler (kayıtlı görünüm) kapanınca unutulmaz.
+export function SuzgecAcilir({ etiket, sayi = 0, simge, ad = `${etiket} süzgeci`, sagda = false, kalici = false, children }: {
+  etiket: string; sayi?: number; simge?: SimgeAdi; ad?: string; sagda?: boolean; kalici?: boolean; children: ReactNode;
+}) {
   const [acik, acikYaz] = useState(false);
   const kap = useRef<HTMLDivElement>(null);
   const kutu = useKatman<HTMLDivElement>(acik, () => acikYaz(false));
@@ -36,16 +40,16 @@ function SuzgecAcilir({ etiket, sayi, simge, children }: { etiket: string; sayi:
     return () => document.removeEventListener('pointerdown', disari);
   }, [acik]);
   return (
-    <div className="tc-mk-suz" ref={kap}>
+    <div className="tc-mk-suz" data-sagda={sagda ? '' : undefined} ref={kap}>
       <Dugme
-        className="tc-mk-suz-dugme" simge={simge ? 'search' : undefined} aria-haspopup="dialog" aria-expanded={acik}
+        className="tc-mk-suz-dugme" simge={simge} aria-haspopup="dialog" aria-expanded={acik}
         data-secili={sayi > 0 ? '' : undefined} onClick={() => acikYaz((a) => !a)}
       >
         {etiket}
         {sayi > 0 && <span className="tc-mk-suz-sayi" aria-label={`${sayi} seçili`}>{sayi}</span>}
         <span className="tc-mk-suz-ok" aria-hidden="true"><Simge ad="chev-right" boyut="k" /></span>
       </Dugme>
-      {acik && <div ref={kutu} className="tc-mk-suz-panel" role="dialog" aria-label={`${etiket} süzgeci`}>{children}</div>}
+      {(acik || kalici) && <div ref={kutu} className="tc-mk-suz-panel" role="dialog" aria-label={ad} hidden={!acik}>{children}</div>}
     </div>
   );
 }
@@ -55,20 +59,22 @@ interface Ozellikler {
   sec: FiltreSecimi;
   degistir: (sec: FiltreSecimi) => void;
   b: KuralBaglami;
+  // Listenin üstünde kendi denetimi olan süzgeçler; telefonda tek panelde hepsi durur.
+  haric?: readonly string[];
 }
 
-export function UstSuzgecler({ liste, sec, degistir, b }: Ozellikler) {
+export function UstSuzgecler({ liste, sec, degistir, b, haric = [] }: Ozellikler) {
   const telefon = useTelefon();
   const say = K.fasetSayilari(liste, sec, b);
   const secili = (k: string) => fasetDegerleri(sec, k).length + (k === 'form' && sec.olcu ? Object.keys(sec.olcu).length : 0);
-  const fasetler = (FASETLER as readonly { k: string; ad: string }[]).filter((f) => (say[f.k] ?? []).length > 0);
+  const fasetler = (FASETLER as readonly { k: string; ad: string }[]).filter((f) => (say[f.k] ?? []).length > 0 && (telefon || !haric.includes(f.k)));
   const ana = fasetler.filter((f) => (ANA_FASETLER as readonly string[]).includes(f.k));
   const diger = fasetler.filter((f) => !(ANA_FASETLER as readonly string[]).includes(f.k));
   const ortak = { liste, sec, degistir, b };
   if (telefon) {
     return (
       <div className="tc-mk-suzler" role="group" aria-label="Süzgeçler">
-        <SuzgecAcilir etiket="Süzgeçler" simge sayi={K.filtreEtiketleri(sec, b).length}><Suzgecler {...ortak} /></SuzgecAcilir>
+        <SuzgecAcilir etiket="Süzgeçler" simge="search" sayi={K.filtreEtiketleri(sec, b).length}><Suzgecler {...ortak} /></SuzgecAcilir>
       </div>
     );
   }
@@ -79,7 +85,7 @@ export function UstSuzgecler({ liste, sec, degistir, b }: Ozellikler) {
         <SuzgecAcilir key={f.k} etiket={f.ad} sayi={secili(f.k)}><Suzgecler {...ortak} anahtarlar={[f.k]} /></SuzgecAcilir>
       ))}
       {diger.length > 0 && (
-        <SuzgecAcilir etiket={`Diğer (${diger.length})`} sayi={digerSayi}><Suzgecler {...ortak} anahtarlar={diger.map((f) => f.k)} /></SuzgecAcilir>
+        <SuzgecAcilir etiket={`Diğer süzgeç (${diger.length})`} sayi={digerSayi}><Suzgecler {...ortak} anahtarlar={diger.map((f) => f.k)} /></SuzgecAcilir>
       )}
     </div>
   );

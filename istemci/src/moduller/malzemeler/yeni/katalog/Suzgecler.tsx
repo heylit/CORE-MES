@@ -137,8 +137,10 @@ export function Suzgecler({ liste, sec, degistir, b, anahtarlar }: Ozellikler) {
 }
 
 // Seçili süzgeçler çip olarak; dokununca kalkar. Sayı prototipteki gibi her zaman yazılır.
-export function AktifSuzgecler({ sec, adet, degistir, b }: { sec: FiltreSecimi; adet: number; degistir: (s: FiltreSecimi) => void; b: KuralBaglami }) {
-  const l = K.filtreEtiketleri(sec, b);
+export function AktifSuzgecler({ sec, adet, degistir, b, cipsiz = [] }: {
+  sec: FiltreSecimi; adet: number; degistir: (s: FiltreSecimi) => void; b: KuralBaglami; cipsiz?: readonly string[];
+}) {
+  const l = K.filtreEtiketleri(sec, b).filter((e) => !cipsiz.includes(e.k));
   return (
     <div className="tc-mk-aktif" aria-live="polite">
       <span className="tc-mk-aktif-sayi">{adet} kart</span>

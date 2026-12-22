@@ -9,8 +9,8 @@ test.describe('fare', () => {
   test('ortak düğme ve işaret satırı yoğun; data-dokunmatik kök 44 px’e döner', async ({ page, ag, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
     await ac('/malzemeler');
-    const dugme = page.getByRole('button', { name: 'Dışa aktar' });
-    const isaret = page.locator('.tc-isaret').first();
+    const dugme = page.getByRole('button', { name: 'Diğer', exact: true });
+    const isaret = page.locator('.tc-tablo .tc-isaret').first();
     await expect(dugme).toBeVisible();
     expect(await boy(dugme)).toBe(32);
     expect(await boy(isaret)).toBe(28);
@@ -23,6 +23,7 @@ test.describe('fare', () => {
   test('modül araç düğmeleri de ortak düğme boyundadır', async ({ page, ag, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'fare ölçüsü masaüstünde sınanır');
     await ac('/malzemeler');
+    await page.getByRole('button', { name: 'Diğer', exact: true }).click();
     const birim = page.getByRole('group', { name: 'Birim sistemi' }).getByRole('button');
     await expect(birim.first()).toBeVisible();
     for (const d of await birim.all()) expect(await boy(d)).toBeGreaterThanOrEqual(32);
@@ -48,7 +49,7 @@ test.describe('dokunmatik', () => {
   test('parmakla kullanılan cihazda ortak düğme ve işaret satırı 44 px kalır', async ({ page, ac }) => {
     await ac('/malzemeler');
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-    const dugme = page.getByRole('button', { name: 'Dışa aktar' });
+    const dugme = page.getByRole('button', { name: 'Diğer', exact: true });
     await expect(dugme).toBeVisible();
     expect(await boy(dugme)).toBeGreaterThanOrEqual(44);
   });

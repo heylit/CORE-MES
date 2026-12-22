@@ -20,7 +20,7 @@ import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { hizmetKartiIstegi, kartAcildiDuyur } from '../../../satin-alma/disari.ts';
-import { baslangicTaslagi, duzenlemeTaslagi, hizmetOnDolgu, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
+import { baslangicTaslagi, duzenlemeTaslagi, hizmetOnDolgu, metindenAcilis, kopyalaAcilisi, revizyonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
@@ -29,10 +29,10 @@ import {
 import { ORTAK_YARDIM, ortakListesi, OrtakAdimi, ortakTaslagi, useOrtakKaydet } from './ortak.tsx';
 import './sihirbaz.css';
 
-const ACILIS_SORGUSU = ['kopya', 'tur', 'revizyon', 'ana'] as const;
+const ACILIS_SORGUSU = ['kopya', 'tur', 'metin', 'revizyon', 'ana'] as const;
 
 const SECIM_BOS: EkranSecimi = {
-  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
+  baslangicMetni: '', kaliteArama: '', tumFormlar: false, tumSecenekler: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
 };
 
 // Yeni kart sihirbazı (envanter 2.1). Adres sorgusu: kart (düzenle, K6 a), kopya, tur. Malzeme şablonu yoktur (4520 a); kayıtlı şablonlar
@@ -62,8 +62,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const [yarim, yarimYaz] = useYarimTaslak();
   const [yarimAlt, yarimAltYaz] = useYarimAlternatif();
   const [sonlar, sonlarYaz] = useSonKullanilanlar();
-  const [secim, secimYazHam] = useState<EkranSecimi>(SECIM_BOS);
-  const secimYaz = useCallback((s: Partial<EkranSecimi>) => { secimYazHam((e) => ({ ...e, ...s })); }, []);
+  const ilkMetin = useRef('');
   const [cizimler, cizimlerYaz] = useState<readonly BekleyenCizim[]>([]);
   const [cizimTazele, cizimTazeleYaz] = useState(0);
   const tazeleArttir = useCallback(() => { cizimTazeleYaz((n) => n + 1); }, []);
@@ -75,8 +74,11 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const durum = useSihirbazDurumu(() => {
     const a = acilisTaslagi(arama, kartlar, sablonlar, b, yarim, yarimAlt, konumDurumu);
     acilisIletisi.current = a.ileti;
+    ilkMetin.current = a.baslangicMetni ?? '';
     return { taslak: K.standartlariDoldur(a.taslak, undefined, b), adim: a.adim };
   }, (t, adim) => { if (alternatifBag(t)) yarimAltYaz({ d: t, adim }); else yarimYaz({ d: t, adim }); });
+  const [secim, secimYazHam] = useState<EkranSecimi>(() => ({ ...SECIM_BOS, baslangicMetni: ilkMetin.current }));
+  const secimYaz = useCallback((s: Partial<EkranSecimi>) => { secimYazHam((e) => ({ ...e, ...s })); }, []);
   const { taslak: d, adim, degistir: hamDegistir, yenisiniKur: hamYenisiniKur, adimaGec } = durum;
   // Yeni kartta kimyasal ve mekanik standart her değişiklikten sonra sınıf, kalite ve forma göre tamamlanır (kurallar: standartlariDoldur).
   const bRef = useRef(b);
@@ -116,7 +118,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     } else if ((uygulanan.length > 0 && !ayniIstek) || (kart !== null && kart !== oncekiKart.current) || yeniIstek) {
       const a = acilisTaslagi(arama, kartlar, sablonlar, b, null, null, konumDurumu);
       yenisiniKur(a.taslak, a.adim);
-      secimYazHam(SECIM_BOS);
+      secimYazHam({ ...SECIM_BOS, baslangicMetni: a.baslangicMetni ?? '' });
       cizimlerYaz([]);
       if (a.ileti) bildir(a.ileti);
     }
@@ -367,11 +369,12 @@ function acilisTaslagi(
   const kopya = bul(arama.get('kopya'));
   if (kopya) return kopyalaAcilisi(kopya, b);
   const tur = arama.get('tur');
-  if (tur !== null) {
+  const metin = arama.get('metin')?.trim() ?? '';
+  if (tur !== null || metin !== '') {
     const a = baslangicTaslagi(b, tur);
     ymOnDolgu(a.taslak, arama);
     hizmetOnDolgu(a, hizmetKartiIstegi(arama));
-    return a;
+    return metin === '' ? a : metindenAcilis(a, metin, b);
   }
   // Düzenlenecek kart listede yoksa (iptal edildi ya da kimlik yanlış) yarım taslak kullanılmaz; boş kart açılır.
   if (arama.get('kart') !== null) return { ...baslangicTaslagi(b, null), ileti: 'Kart katalogda bulunamadı; yeni kart açıldı.' };

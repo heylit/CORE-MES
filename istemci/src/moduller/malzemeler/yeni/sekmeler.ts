@@ -16,7 +16,8 @@ export const YENI_KOK = '/malzemeler';
 
 // `revizyon`: yeni revizyonun kopyalanacağı kart (ailenin yürürlükteki kartı); `ana`: kaydedilince altına bağlanacağı ana kart (3438 a).
 // `bolum`: düzenlenecek kart bu adımda açılır (kart sayfasındaki bölüm kalemi).
-export interface YeniKartSecenegi { kart?: string; bolum?: string; kopya?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
+// `metin`: katalogda aranıp bulunamayan metin; anlaşılan bilgiler yeni karta dolu gelir.
+export interface YeniKartSecenegi { kart?: string; bolum?: string; metin?: string; kopya?: string; tur?: KatalogTuru; revizyon?: string; ana?: string }
 export type DisSayfa = 'operasyon-tipleri' | 'rota-sablonlari' | 'urun-rotalari';
 
 export interface Gezinti {

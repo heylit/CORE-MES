@@ -32,7 +32,7 @@ describe('4715 Katalog: stok sütunu', () => {
     yeniEkranAc('/malzemeler');
     const t = await tablo();
     expect(within(t).queryByRole('columnheader', { name: 'Stok' })).toBeNull();
-    fireEvent.click(screen.getByText('Sütunlar', { selector: 'summary span' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
     await screen.findByRole('checkbox', { name: 'Onay' });
     expect(screen.queryByRole('checkbox', { name: 'Stok' })).toBeNull();
     expect(istekler.some((i) => i.yol.startsWith(MIKTAR_YOLU))).toBe(false);
@@ -96,13 +96,15 @@ describe('4715 Katalog: onay rozeti ve telefonda kart listesi', () => {
     const kap = (await tablo()).closest('.tc-tablo-kap')!;
     expect(kap.hasAttribute('data-kompakt')).toBe(true);
     expect(kap.hasAttribute('data-kaydir')).toBe(false);
-    expect(screen.queryByText('Sütunlar')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
+    expect(screen.queryByRole('group', { name: 'Görünen sütunlar' })).toBeNull();
     cleanup();
     telefonda(false);
     sunucuKur(STOKCU, { ...kartlar([satir(1)]), [`GET ${MIKTAR_YOLU}`]: miktarlar });
     yeniEkranAc('/malzemeler');
     const genis = (await tablo()).closest('.tc-tablo-kap')!;
     expect(genis.hasAttribute('data-kaydir')).toBe(true);
-    expect(screen.getByText('Sütunlar')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Diğer' }));
+    expect(screen.getByRole('group', { name: 'Görünen sütunlar' })).toBeTruthy();
   });
 });
