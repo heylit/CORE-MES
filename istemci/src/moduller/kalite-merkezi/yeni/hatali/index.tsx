@@ -17,14 +17,14 @@ const iki = (ust: string, alt: string | null, mono = false) => (
 );
 const SUTUNLAR: Sutun<KmHataliSatiri>[] = [
   { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, sirala: true, hucre: (k) => <span className="tc-km-gkk-hucre"><b className="tc-km-gkk-mono">{k.uretimEmri.emirNo}</b><small>OP {k.isEmri.opNo} {k.isEmri.ad}</small></span>, csv: (k) => k.uretimEmri.emirNo },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true,
+    hucre: (k) => (k.karar !== null ? <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet> : k.inceleniyor ? <Rozet ton="bilgi">İnceleniyor</Rozet> : <Rozet ton="uyari">Karar bekliyor</Rozet>),
+    csv: (k) => (k.karar === null ? 'Karar bekliyor' : KARAR_ADI[k.karar]) },
   { anahtar: 'lot', baslik: 'Hatalı lot', kirilmaz: true, sirala: true, kartta: true, hucre: (k) => iki(k.lot?.karantina ?? YOK, k.lot?.kaynak ? `${k.lot.kaynak} lotundan` : null, true), csv: (k) => k.lot?.karantina ?? null },
   { anahtar: 'parca', baslik: 'Parça', sirala: true, kartta: true, kes: true, hucre: (k) => iki(k.uretimEmri.parcaNo, k.uretimEmri.parcaAd), csv: (k) => k.uretimEmri.parcaNo },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', sirala: true, kartta: true, hucre: (k) => String(k.adet), csv: (k) => k.adet },
   { anahtar: 'neden', baslik: 'Neden', sirala: true, kartta: true, kes: true, hucre: (k) => iki(k.hurdaNedeni.ad, k.aciklama), csv: (k) => k.hurdaNedeni.ad },
   { anahtar: 'makine', baslik: 'Çıktığı makine / operatör', sirala: true, kes: true, hucre: (k) => iki(makineMetni(k), k.kisi.ad), csv: (k) => makineMetni(k) },
-  { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true,
-    hucre: (k) => (k.karar !== null ? <Rozet ton={KARAR_TONU[k.karar]}>{KARAR_ADI[k.karar]}</Rozet> : k.inceleniyor ? <Rozet ton="bilgi">İnceleniyor</Rozet> : <Rozet ton="uyari">Karar bekliyor</Rozet>),
-    csv: (k) => (k.karar === null ? 'Karar bekliyor' : KARAR_ADI[k.karar]) },
   { anahtar: 'zaman', baslik: 'Ayrıldığı zaman', kirilmaz: true, sirala: true, hucre: (k) => zamanKisa(k.zaman), csv: (k) => k.zaman },
 ];
 
