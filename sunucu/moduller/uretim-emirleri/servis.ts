@@ -199,7 +199,9 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 // (Üretim Terminali operatör kaynağı); gövdede bunu değiştiren alan yoktur.
 async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
   const c = sayimLotuBagli();
-  if (c === null || refakatPartisiId !== null) return { refakatPartisiId, uyari: null };
+  if (c === null) return { refakatPartisiId, uyari: null };
+  // 4694 b: verilen kartın lotu numara değiştirdiyse sayım satırı ve stok bugünkü lota yazılır.
+  if (refakatPartisiId !== null) return c.lot(db, { emir: { lotlu: false, emirler: [] }, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: false });
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));
   return c.lot(db, { emir, uretimEmriId: emirId, istasyonId, kisiId, refakatPartisiId, operator: operatorTerminalSayimiMi(db) });
 }

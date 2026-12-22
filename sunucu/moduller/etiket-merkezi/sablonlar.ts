@@ -365,7 +365,7 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
   },
   'hatali-parca': {
     qr: ozetOrnegi('UE:4513', { HP: '7', OP: '20', ADT: '2', KRR: 'BEKLIYOR' }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT']), durum: 'KARAR BEKLİYOR', emirNo: 'UE-004512 · kol UE-004513', parca: 'ORN-FL-01 · Örnek flanş', islem: 'OP 20 Örnek frezeleme',
-    lot: 'UL-2600001-K1', adetNeden: '2 adet · Örnek ölçü dışı', ayiran: 'Ayıran Örnek Operatör · 18.10.2026 10:42', karar: null,
+    lot: 'UL-2600001-H', adetNeden: '2 adet · Örnek ölçü dışı', ayiran: 'Ayıran Örnek Operatör · 18.10.2026 10:42', karar: null,
     kararSimge: 'cizgili:bekliyor', redCerceve: null,
   },
   teslim: {

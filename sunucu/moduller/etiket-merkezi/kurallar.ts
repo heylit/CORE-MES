@@ -638,7 +638,7 @@ const anYazisi = (an: string): string => { const [gun = '', saat = ''] = tesisSa
 const HATALI_KARAR_KODU: Record<NonNullable<HataliKaydiOzeti['karar']> | 'bekliyor', string> = {
   bekliyor: 'BEKLIYOR', rework: 'REWORK', hurda: 'HURDA', red: 'RED', kabul: 'KABUL', sartli_kabul: 'SARTLI',
 };
-// 4694: hatalı parça kendi lotuyla (-K, karardan sonra -W ya da -H) basılır. Lot akışındaki emirde lotu ayrılmamış kayıt bunu açıkça yazar;
+// 4694: hatalı parça kendi lotuyla (-H, rework kararından sonra -W) basılır. Lot akışındaki emirde lotu ayrılmamış kayıt bunu açıkça yazar;
 // lot akışına girmemiş emirde satır basılmaz.
 export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date, lotAkisinda = false): AlanDegerleri {
   const kol = h.hedefEmir.id === h.uretimEmri.id ? null : `kol ${h.hedefEmir.emirNo}`;

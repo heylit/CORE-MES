@@ -2555,9 +2555,9 @@ export const uretimLotuSatiri = z.object({
   mamulRevizyonu: z.string().nullable(),
   adet: z.number().int().nullable(),
   durum: z.enum(URETIM_LOTU_DURUMLARI),
-  // 4620 D5c: hatalı parçayla ayrılan -K lotu; kalite kararını bekler, teslim edilmez ve bölünmez.
+  // 4620 D5c: hatalı parçayla ayrılan lot (-H; 4694 öncesi -K); kalite kararını bekler, teslim edilmez ve bölünmez.
   kaliteKarariBekliyor: z.boolean(),
-  // 4620 D5d: kalite eki lotunun durumu: kalitede (-K kararsız), kapandi (-K kararlı), hurda (-H), rework (-W); öteki lotlarda null.
+  // 4620 D5d: kalite eki lotunun durumu: kalitede (kararsız -H ya da eski -K), kapandi (öteki karar; eski -K hurdada da), hurda (hurda kararlı -H), rework (-W); öteki lotlarda null.
   kaliteLotu: z.enum(['kalitede', 'kapandi', 'hurda', 'rework']).nullable(),
   kayitZamani: zamanSemasi,
   // 4620 D7e: doğarken donan rota revizyonu (harf) ve atlanan adımlar (OP no).

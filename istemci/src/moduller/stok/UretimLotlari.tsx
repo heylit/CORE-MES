@@ -54,7 +54,7 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'kaynak', baslik: 'Malzeme lotu', mono: true, kirilmaz: true, hucre: (l) => l.kaynakLotNo ?? YOK },
   { anahtar: 'atlanan', baslik: 'Atlanan', mono: true, bossaGizle: true, hucre: (l) => (l.atlananAdimlar.length === 0 ? null : l.atlananAdimlar.map((n) => `OP${String(n)}`).join(', ')) },
 ];
-// 4620 D5d: kalite eki lotları. -K kararsızken Kalitede, kararla Kapandı; -H Hurda; -W Rework (öteki lotlar gibi bölünür).
+// 4620 D5d: kalite eki lotları. -H (eski -K) kararsızken Kalitede; hurda kararıyla Hurda, öteki kararla Kapandı; -W Rework (öteki lotlar gibi bölünür).
 const KALITE_ROZETI: Record<NonNullable<UretimLotuSatiri['kaliteLotu']>, { ton: RozetTonu; metin: string }> = {
   kalitede: { ton: 'uyari', metin: 'Kalitede' }, kapandi: { ton: 'pasif', metin: 'Kapandı' }, hurda: { ton: 'hata', metin: 'Hurda' }, rework: { ton: 'bilgi', metin: 'Rework' },
 };

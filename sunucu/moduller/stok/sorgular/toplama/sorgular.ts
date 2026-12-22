@@ -225,3 +225,7 @@ export const istekleriKoklerden = async (db: Db, kokler: readonly string[]): Pro
   for (const { kok, ...x } of satirlar) sonuc.get(kok)!.push(x);
   return sonuc;
 };
+// 4694 b: numarası değişen lotun sepetteki satırları yeni partiye ve karta geçer (yeni partinin sepette satırı yoktur, tekillik çakışmaz).
+export const sepetLotuTasi = (db: Db, s: { eskiParti: number; yeniParti: number; eskiKart: number; yeniKart: number }): Promise<unknown> =>
+  db.sorgu(`UPDATE stok_sepet_satiri SET parti_id = $2, refakat_partisi_id = CASE WHEN refakat_partisi_id = $3 THEN $4 ELSE refakat_partisi_id END WHERE parti_id = $1`,
+    [s.eskiParti, s.yeniParti, s.eskiKart, s.yeniKart]);

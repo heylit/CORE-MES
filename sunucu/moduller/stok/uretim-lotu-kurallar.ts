@@ -11,7 +11,6 @@ const TABAN = LOT_HARFLERI.length;
 export const LOT_HARF_SIRASI_EN_COK = TABAN + TABAN * TABAN;
 
 export type LotEkTuru = 'bolme' | 'birlesme' | 'karantina' | 'hurda' | 'rework';
-export const KALITE_EKI = { karantina: 'K', hurda: 'H', rework: 'W' } as const;
 
 // Kökün ek sayaçları (stok_refakat_partisi.son_harf_sira, k_sira, h_sira, w_sira).
 export interface KokSayaclari { harf: number; k: number; h: number; w: number }
@@ -26,22 +25,25 @@ export function harfEki(sira: number): string | null {
 }
 
 export const lotNoEkli = (kokNo: string, ek: string): string => `${kokNo}-${ek}`;
-// 4620 D5c: hatalı parçayla ayrılan -K lotu kalite kararını bekler; stok taşımaz (parça stoğa kalite kararında girer, D5d).
-export const karantinaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-K[0-9]+$/.test(lotNo);
+// 4620 D5c, 4694 b: hatalı parçanın lotu kalite kararını bekler; stok taşımaz (parça stoğa kalite kararında girer, D5d). Numarası kökte
+// ilk hatalıda -H, sonrakilerde -H02, -H03'tür: baştaki sıfır onu eski kuralın hurda lotundan (-H1) ayırır. Eski -K'ler numarasını korur.
+export const karantinaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-(K[0-9]+|H|H0[0-9]+)$/.test(lotNo);
 export const KARANTINA_SECENEGI = 'Kalite kararı bekliyor.';
 export const KARANTINA_BEKLER = 'Lot kalite kararı bekliyor (hatalı parça); kalite kararından önce teslim edilmez, bölünmez.';
 
 // ---- D5d: kalite eki lotlarının durumu (KURGU 4620 madde 5, T5) --------------------------------------------------------------------
-// -K kararla kapanır (alt lot -H/-W ya da kabul/red); -H hurda kaydıdır, hareket etmez; -W rework parçasının lotudur, öteki lotlar gibi
-// yürür. Durum lot numarasının ekinden ve -K'nin karar sütunundan okunur.
-export const hurdaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-H[0-9]+$/.test(lotNo);
+// Hatalı lotu kararla kapanır: hurdada kendisi hurda lotudur (eski -K'den ayrı -H1 doğar), reworkte -W doğar; kabul ve red alt lot
+// doğurmaz. Hurda lotu hareket etmez; -W rework parçasının lotudur, öteki lotlar gibi yürür. Durum numaranın ekinden ve karar sütunundan okunur.
+export const hurdaLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-H[1-9][0-9]*$/.test(lotNo);
+// 4694 b: yeni numaralı hatalı lotu (-H, -H02); hurda kararında ikinci lot doğmaz.
+export const hataliLotuMu = (lotNo: string | null): boolean => karantinaLotuMu(lotNo) && !/-K[0-9]+$/.test(lotNo!);
 export const reworkLotuMu = (lotNo: string | null): boolean => lotNo !== null && /-W[0-9]+$/.test(lotNo);
 export const KALITE_KARARI_ADI: Readonly<Record<string, string>> = { hurda: 'hurda', red: 'red', rework: 'rework', kabul: 'kabul', sartli_kabul: 'şartlı kabul' };
 export const HURDA_LOTU = 'Hurda lotu; teslim edilmez, bölünmez, işe alınmaz.';
 export const kararliKarantina = (karar: string): string => `Lot kalite kararıyla kapandı (${KALITE_KARARI_ADI[karar] ?? karar}); teslim edilmez, bölünmez.`;
 export type KaliteLotu = 'kalitede' | 'kapandi' | 'hurda' | 'rework';
 export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | undefined): KaliteLotu | null {
-  if (karantinaLotuMu(lotNo)) return kaliteKarari == null ? 'kalitede' : 'kapandi';
+  if (karantinaLotuMu(lotNo)) return kaliteKarari == null ? 'kalitede' : kaliteKarari === 'hurda' && hataliLotuMu(lotNo) ? 'hurda' : 'kapandi';
   if (hurdaLotuMu(lotNo)) return 'hurda';
   return reworkLotuMu(lotNo) ? 'rework' : null;
 }
@@ -60,19 +62,32 @@ export function kaliteLotuEngeli(lotNo: string | null, kaliteKarari: string | nu
 
 export type SonrakiEk = { tamam: true; ek: string; sayaclar: KokSayaclari } | { tamam: false; neden: string };
 
-// Kökün sayaçlarından sıradaki ek. Kalite ekleri kök başına ayrı sayılır: ilk ayrım -K1, ikinci -K2; -K1'in kalite kararıyla doğan
-// -H1/-W1 kökün H/W sayacından alır (karar -K1'in soyuna yazılır).
+// Kökün sayaçlarından sıradaki ek. Kalite ekleri kök başına ayrı sayılır: ilk hatalı -H, ikinci -H02 (H sayacı); reworkte doğan -W1 kökün
+// W sayacından alır (karar hatalı lotunun soyuna yazılır). Eski -K'nin hurda kararı -H<n> doğurur; H sayacı ortak olduğundan sıra çakışmaz.
 export function sonrakiEk(s: KokSayaclari, tur: LotEkTuru): SonrakiEk {
   if (tur === 'bolme' || tur === 'birlesme') {
     const ek = harfEki(s.harf + 1);
     if (ek === null) return { tamam: false, neden: `Lotun harf eki bitti (${String(LOT_HARF_SIRASI_EN_COK)} bölme ve birleşme). Yeni lot kökten açılmalı.` };
     return { tamam: true, ek, sayaclar: { ...s, harf: s.harf + 1 } };
   }
-  const harf = KALITE_EKI[tur];
-  const anahtar = harf === 'K' ? 'k' : harf === 'H' ? 'h' : 'w';
-  const sira = s[anahtar] + 1;
-  return { tamam: true, ek: `${harf}${String(sira)}`, sayaclar: { ...s, [anahtar]: sira } };
+  if (tur === 'rework') return { tamam: true, ek: `W${String(s.w + 1)}`, sayaclar: { ...s, w: s.w + 1 } };
+  const h = s.h + 1;
+  return { tamam: true, ek: tur === 'hurda' ? `H${String(h)}` : h === 1 ? 'H' : `H0${String(h)}`, sayaclar: { ...s, h } };
 }
+
+// ---- 4694 b: hatalı ayrılınca kalan sağlamların numarası değişir (0001 -> 0001-A) --------------------------------------------------
+// Numara değişmezse hatalı lotu yine doğar; neden operatöre yazılır ve iz kalır. Değişmeme nedenleri: yoldaki ya da teslim için ayrılmış
+// parça eski numarayla gider; hazırlık isteği yerindeki lota bakar; eksi satır taşınmaz; -W numarası rework niteliğini taşır.
+export interface NumaraDurumu { rework: boolean; yoldaki: string | null; ayrilan: boolean; hazirlikta: boolean; eksi: boolean }
+export function numaraDegismezNedeni(d: NumaraDurumu): string | null {
+  if (d.rework) return 'rework lotu numarasını korur';
+  if (d.yoldaki !== null) return `lot yolda (${d.yoldaki})`;
+  if (d.ayrilan) return 'lotun bir kısmı teslim için ayrılmış';
+  if (d.hazirlikta) return 'lot hazırlık yerinde';
+  return d.eksi ? 'lotun eksiye düşmüş stoğu var' : null;
+}
+export const numaraDegismedi = (lotNo: string, neden: string): string => `${lotNo} numarası değişmedi: ${neden}.`;
+export const numaraDegisti = (eski: string, yeni: string): string => `Sağlam parçaların lotu artık ${yeni}; ${eski} kartı kapandı, yeni kart basılsın.`;
 
 // ---- Hazırlıkta doğum (D2, madde 11a) -------------------------------------------------------------------------------------------
 // Biten hazırlık listesinde her lotlu isteğin karşılanan miktarı, aynı malzemenin toplanan adımlarına sırayla dağıtılır; her (adım, emir)

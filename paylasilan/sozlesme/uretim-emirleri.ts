@@ -1442,7 +1442,7 @@ export const hataliGovdesi = z.object({
   // 4620 D5c: hatalı parçanın üretim lotu kartı (terminalin etkin kartı); verilmezse adımın tek açık lot kartı aranır.
   refakatPartisiId: KIMLIK.optional(),
 }).strict();
-// karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı -K lotu; eski akışta ya da lot bilinmezse null.
+// karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.
 // uyari: emrin kendisine adım girdiğinde hatalı adımın bitişinden gelen uyarı (adım sağlamsız biter).
 export const hataliCevabi = z.object({
   kayitId: KIMLIK, hedefEmir: z.object({ id: KIMLIK, emirNo: z.string() }), kolAcildi: z.boolean(), uyari: z.string().nullable(),
@@ -1469,7 +1469,7 @@ export const hataliKaydiSemasi = z.object({
   ncrKimlik: z.string().nullable(),
   // 2731 b: hedef emir arşivde (iptal, kapanışı açık); kararda rework kapalıdır, hurda, red ve kabul açıktır.
   arsivde: z.boolean(),
-  // 4620 D8: hatalı parçanın -K lotu ve kararla doğan -W/-H lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
+  // 4620 D8: hatalı parçanın kendi lotu (-H; 4694 öncesi -K) ve kararla doğan -W (eski -K'de -H) lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable() }).optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).

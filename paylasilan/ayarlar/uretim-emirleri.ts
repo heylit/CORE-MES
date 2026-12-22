@@ -190,7 +190,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.terminal-lotta-hurda': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
     baslik: 'Üretim Terminali: üretim lotunda hurda sayımı',
-    aciklama: 'Üretim lotunda hatalı parça -K lotuyla ayrılır, hurda ve rework kararını kalite verir. Durdurur: lotlu işte hurda sayılmaz. Uyarır: hurda yazılır, geçiş listeye yazılır. Hurda geri alma her etkide serbesttir.',
+    aciklama: 'Üretim lotunda hatalı parça -H lotuyla ayrılır, hurda ve rework kararını kalite verir. Durdurur: lotlu işte hurda sayılmaz. Uyarır: hurda yazılır, geçiş listeye yazılır. Hurda geri alma her etkide serbesttir.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   'uretim-emirleri.terminal-durusta-sayim': {
