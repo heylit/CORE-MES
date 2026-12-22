@@ -7,6 +7,7 @@ import { Dugme, DurumKutusu, Girdi, Kart, Secim, Simge, useBildirim } from '../.
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
+import { RolEklePenceresi, SeciliRol, rolYonetirMi } from './RolPencereleri.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import './yetkiler.css';
 
@@ -41,7 +42,9 @@ export function Yetkiler() {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const matris = useQuery({ queryKey: anahtarlar.rolIslemleri, queryFn: () => api.get<RolIslemleriCevabi>('/rol-islemleri') });
-  const duzenler = useOturum().data?.islemler.includes(DUZENLEME_ISARETI) === true;
+  const oturum = useOturum().data;
+  const duzenler = oturum?.islemler.includes(DUZENLEME_ISARETI) === true;
+  const rolYonetir = rolYonetirMi(oturum);
   const degisim = useMutation({
     mutationFn: ({ rolId, ...govde }: Degisim) => api.post<RolIslemleriCevabi>(`/roller/${rolId}/islem-degistir`, govde),
     onSuccess: (guncel) => { istemci.setQueryData(anahtarlar.rolIslemleri, guncel); },
@@ -50,6 +53,7 @@ export function Yetkiler() {
   const [arama, aramaYaz] = useState('');
   const [aciklar, aciklarYaz] = useState<ReadonlySet<string>>(() => new Set());
   const [rolSecimi, rolSecimiYaz] = useState('');
+  const [rolEkleniyor, rolEkleniyorYaz] = useState(false);
 
   if (matris.isPending) return <Kart baslik="Yetkiler"><DurumKutusu durum="yukleniyor" /></Kart>;
   if (matris.isError) {
@@ -59,8 +63,9 @@ export function Yetkiler() {
       </Kart>
     );
   }
-  // Tek rol seçilince yalnız onun sütunu kalır: telefonda ve çok rolde satır okunur olur.
-  const roller = rolSecimi === '' ? matris.data.roller : matris.data.roller.filter((r) => String(r.id) === rolSecimi);
+  // Tek rol seçilince yalnız onun sütunu kalır: telefonda ve çok rolde satır okunur olur. Seçili rolü başkası sildiyse hepsi görünür.
+  const secili = matris.data.roller.find((r) => String(r.id) === rolSecimi);
+  const roller = secili === undefined ? matris.data.roller : [secili];
   const kumeler = new Map(roller.map((r) => [r.id, new Set(r.islemler)]));
   const aranan = kucuk(arama.trim());
   const eslesir = (islem: string) => aranan === '' || kucuk(islemAdi(islem)).includes(aranan) || islem.includes(aranan);
@@ -84,16 +89,29 @@ export function Yetkiler() {
         <Girdi etiket="İşlem ara" type="search" value={arama} onChange={(o) => aramaYaz(o.target.value)} placeholder="Örnek: stok girişi" />
         <Secim
           etiket="Rol"
-          value={rolSecimi}
+          value={secili === undefined ? '' : rolSecimi}
           onChange={(o) => rolSecimiYaz(o.target.value)}
           secenekler={[{ deger: '', baslik: 'Bütün roller' }, ...matris.data.roller.map((r) => ({ deger: String(r.id), baslik: r.ad }))]}
         />
         <div className="tc-yetki-dugmeler">
+          {rolYonetir && <Dugme simge="user-plus" tur="birincil" onClick={() => rolEkleniyorYaz(true)}>Rol ekle</Dugme>}
           <Dugme simge="plus" onClick={() => aciklarYaz(new Set(tumGruplar.map((g) => g.anahtar)))}>Tümünü aç</Dugme>
           <Dugme simge="minus" onClick={() => aciklarYaz(new Set())}>Tümünü kapat</Dugme>
           <GecmisDugmesi kayitlar={[...roller.map((r) => ({ tablo: 'rol', anahtar: { id: r.id } })), ...roller.map((r) => ({ tablo: 'rol_islemi', anahtar: { rol_id: r.id } }))]} />
         </div>
       </div>
+      {secili !== undefined && (
+        <SeciliRol
+          key={secili.id} rol={secili} roller={matris.data.roller} yonetir={rolYonetir}
+          yenile={async () => (await matris.refetch()).data} silindi={() => rolSecimiYaz('')}
+        />
+      )}
+      {rolEkleniyor && (
+        <RolEklePenceresi
+          roller={matris.data.roller} ilkBaslangic={rolSecimi} kapat={() => rolEkleniyorYaz(false)}
+          acildi={(rolId) => { rolEkleniyorYaz(false); rolSecimiYaz(String(rolId)); }}
+        />
+      )}
       {roller.length === 0 && <DurumKutusu durum="bos" mesaj="Rol yok." />}
       {roller.length > 0 && gruplar.length === 0 && <DurumKutusu durum="bos" mesaj="Aramaya uyan işlem yok." />}
       {roller.length > 0 && gruplar.length > 0 && (
