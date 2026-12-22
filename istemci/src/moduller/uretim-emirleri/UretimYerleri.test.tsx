@@ -124,6 +124,7 @@ describe('Emirde iç ve dış üretim', () => {
     const post = istekler.filter((i) => i.yontem === 'POST');
     expect(post).toHaveLength(1);
     expect(post[0]).toMatchObject({ yol: '/adimli-emirler/3/is-emirleri/10/kismi-fason', govde: { adet: 4, firmaId: 41, terminGun: null, surum: 4 } });
+    expect(post[0]!.kimlik, 'korumalı uç istek kimliğiyle').toMatch(/^[0-9a-f-]{36}$/);
     cleanup();
     // Son adım (OP20) ve yetkisiz (fason yok) kişide "Ne kadarı" yok.
     for (const [kisi, sira] of [[FASONCU, 1], [YAZAR, 0]] as const) {

@@ -5,6 +5,7 @@ import { FASON_TURU_ADLARI, donusGkkdaMetni } from '#paylasilan/fason-kontrol.ts
 import type { KmFasonGkkOzetiCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -186,12 +187,14 @@ export function YerPenceresi({ emirId, surum, adim, kapat, kismi = null }: {
   const terminli = termin.trim() !== '';
   const firmaTamam = firma !== null && (firma.fason || firma.isaretle);
   const adetTamam = !bolunur || (Number.isInteger(kAdet) && kAdet >= 1 && kismi !== null && kAdet < kismi.adet);
+  // Kısmi fasonun yeniden gönderimi aynı kimlikle gider: ağ kopunca ikinci kol açılmaz.
+  const [kimlik] = useState(yeniIstekKimligi);
   const gecerli = yer === 'ic' || (firmaTamam && adetTamam && (!terminli || (Number.isInteger(gun) && gun >= 1 && gun <= 365)));
   const yaz = useMutation({
     mutationFn: async () => {
       if (bolunur) {
         const g: KismiFasonGovdesi = { adet: kAdet, firmaId: Number(firma!.id), terminGun: terminli ? gun : null, surum, ...(firma!.fason ? {} : { fasonIsaretle: true }) };
-        await api.post<KismiFasonCevabi>(`/adimli-emirler/${emirId}/is-emirleri/${adim.id}/kismi-fason`, g);
+        await tekrarKorumaliGonder((d) => api.post<KismiFasonCevabi>(`/adimli-emirler/${emirId}/is-emirleri/${adim.id}/kismi-fason`, g, d), { istekKimligi: kimlik });
         return;
       }
       const govde: UretimYeriGovdesi = yer === 'ic'
