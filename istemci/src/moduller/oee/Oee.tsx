@@ -37,19 +37,19 @@ function isiHucresi(x: number | null, ek?: { uyari: string }): ReactNode {
   if (ton === null) return '—';
   return <span className="tc-oee-isi" data-ton={ek ? 'kontrol' : ton} title={ek?.uyari ?? `${ISI_ADI[ton]} (%85 ve üstü iyi, %60 altı zayıf)`}>{yuzde(x)}</span>;
 }
-// Standart süre çalışmadan büyük (OE-10): yüzde yazılmaz, kayıt üst toplama girmez.
+// Çalışma kaydı yok ya da planlı süreden uzun (OE-10): yüzde yazılmaz, kayıt üst toplama girmez.
 const veriEksikRozeti = <span className="tc-oee-sarar" title="Sayım çalışma kaydıyla açıklanamıyor ya da çalışma planlı süreden uzun; ortalamaya girmez"><Rozet ton="uyari">Veri eksik</Rozet></span>;
-// %120'yi aşan performans gerçek değil, veri eksiğidir (sayım var, makine çalışma kaydı yok ya da birim süre yanlış): değer gizlenmez, işaretlenir.
-const performansHucresi = (x: number | null) => isiHucresi(x, x !== null && x > 1.2 ? { uyari: 'Veriyi kontrol et' } : undefined);
+// Performansı %100'ü aşan makine (OE-10b) ortalamada kalır; değeri gizlenmez, işaretlenir.
+const STANDART_YANLIS = 'Performans %100\'ü aşıyor: iş emrinin birim süresi uzun girilmiş ya da çalışma kaydı eksik. OEE\'de hız %100 sayıldı.';
 
 const csvOran = (x: number | null): number | null => (x === null ? null : Math.round(x * 1000) / 10);
 const csvSaat = (dk: number | null): number | null => (dk === null ? null : Math.round(dk / 6) / 10);
 
-function olcuSutunlari<S extends OeeOlcusu>(maliyet: boolean): Sutun<S>[] {
+function olcuSutunlari<S extends OeeSatiri>(maliyet: boolean): Sutun<S>[] {
   const sutunlar: Sutun<S>[] = [
     { anahtar: 'oee', baslik: 'OEE', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? veriEksikRozeti : isiHucresi(s.oee)), csv: (s) => (s.veriEksik ? null : csvOran(s.oee)) },
     { anahtar: 'kullanilabilirlik', baslik: 'Kullanım', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kullanilabilirlik), csv: (s) => csvOran(s.kullanilabilirlik) },
-    { anahtar: 'performans', baslik: 'Performans', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? '—' : performansHucresi(s.performans)), csv: (s) => (s.veriEksik ? null : csvOran(s.performans)) },
+    { anahtar: 'performans', baslik: 'Performans', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => (s.veriEksik ? '—' : isiHucresi(s.performans, s.standartAsildi ? { uyari: STANDART_YANLIS } : undefined)), csv: (s) => (s.veriEksik ? null : csvOran(s.performans)) },
     { anahtar: 'kalite', baslik: 'Kalite', hizala: 'sag', mono: true, sirala: true, kartta: true, hucre: (s) => isiHucresi(s.kalite), csv: (s) => csvOran(s.kalite) },
     { anahtar: 'teep', baslik: 'TEEP', hizala: 'sag', mono: true, sirala: true, hucre: (s) => yuzde(s.teep), csv: (s) => csvOran(s.teep) },
     { anahtar: 'planli', baslik: 'Planlı', hizala: 'sag', mono: true, sirala: true, kirilmaz: true, hucre: (s) => saat(s.planliDk), csv: (s) => csvSaat(s.planliDk) },
@@ -97,10 +97,11 @@ function KaynakRozeti({ s }: { s: OeeSatiri }) {
   );
 }
 
-// Ek rozet adın altında durur (pasif makine, kaynak): ad sütunu kırılabilir, ölçü sütunları genişlemez.
+// Ek rozet adın altında durur (pasif makine, standart süre uyarısı, kaynak): ad sütunu kırılabilir, ölçü sütunları genişlemez.
 const adHucresi = (kaynakGoster: boolean) => (s: OeeSatiri) => (
   <span className="tc-oee-ad">
     <span className="mono">{s.kod}</span> {s.ad}{!s.aktif && <> <Rozet ton="pasif">Pasif</Rozet></>}
+    {s.standartAsildi && <> <span title={STANDART_YANLIS}><Rozet ton="uyari">Standart süre yanlış</Rozet></span></>}
     {kaynakGoster && <> <KaynakRozeti s={s} /></>}
   </span>
 );
@@ -130,12 +131,13 @@ function maliyetAltMetni(veri: OeeCevabi): string {
 function Ozet({ veri }: { veri: OeeCevabi }) {
   const t = veri.tesis;
   const eksik = veri.makineler.filter((m) => m.veriEksik).length;
+  const asan = veri.makineler.filter((m) => m.standartAsildi).length;
   return (
     <div className="tc-oee-kartlar">
       <SayiKarti baslik="OEE (vardiyaya göre)" simge="gauge" metin={yuzde(t.oee)} altMetin={eksik > 0 ? `Planlı ${makineSaat(t.planliDk)} · ${eksik} makine veri eksik, girmedi` : `Planlı ${makineSaat(t.planliDk)}`} />
       <SayiKarti baslik="TEEP (takvime göre)" simge="clock" metin={yuzde(t.teep)} altMetin={`Takvim ${makineSaat(t.takvimDk)}`} />
       <SayiKarti baslik="Kullanılabilirlik" simge="play" metin={yuzde(t.kullanilabilirlik)} altMetin={`Çalışma ${makineSaat(t.calismaDk)}`} />
-      <SayiKarti baslik="Performans" simge="bolt" metin={yuzde(t.performans)} altMetin={t.performans !== null && t.performans > 1.2 ? 'Veriyi kontrol et: sayım var, makine çalışma kaydı az' : `Standart ${makineSaat(t.standartDk)}`} />
+      <SayiKarti baslik="Performans" simge="bolt" metin={yuzde(t.performans)} altMetin={asan > 0 ? `${asan} makinede standart süre yanlış` : `Standart ${makineSaat(t.standartDk)}`} />
       <SayiKarti baslik="Kalite" simge="check" metin={yuzde(t.kalite)} altMetin={`${t.saglam.toLocaleString('tr-TR')} sağlam, ${t.hurda.toLocaleString('tr-TR')} hurda${t.red > 0 ? `, ${t.red.toLocaleString('tr-TR')} red` : ''}`} />
       {(t.vardiyaDisi.calismaDk > 0 || t.vardiyaDisi.saglam > 0) && (
         <SayiKarti baslik="Vardiya dışı" simge="moon" metin={makineSaat(t.vardiyaDisi.calismaDk)} altMetin={`${t.vardiyaDisi.saglam.toLocaleString('tr-TR')} sağlam; OEE'ye girmez`} />

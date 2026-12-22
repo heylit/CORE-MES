@@ -34,8 +34,8 @@ export const oeeOlcusuSemasi = z.object({
   // Vardiya takvimi dışında (vardiya dışı, mola, planlı duruş) çalışma ve sayım: OEE'ye girmez, ayrıca gösterilir.
   vardiyaDisi: z.object({ calismaDk: z.number(), standartDk: z.number(), saglam: z.number().int(), hurda: z.number().int(), red: z.number().int() }),
   kullanilabilirlik: oran,
-  // Veri eksik: standart süre çalışma süresinden büyük (çalışma kaydı yok ya da az); performans, OEE ve TEEP null olur ve kayıt
-  // üst düzey toplama (istasyon, iş merkezi, tesis) girmez. Üst düzeyde her zaman false.
+  // Veri eksik: sayım var ama çalışma kaydı yok ya da çalışma planlı süreden uzun; performans, OEE ve TEEP null olur ve kayıt üst
+  // düzey toplama (istasyon, iş merkezi, tesis) girmez. Üst düzeyde her zaman false.
   veriEksik: z.boolean(),
   performans: oran,
   kalite: oran,
@@ -64,6 +64,8 @@ export const oeeCevabi = z.object({
   // Pasif makine yalnız pencerede çalışması ya da sayımı varsa listelenir (aktif: false); o dönem çalıştığından toplamlara girer.
   makineler: z.array(oeeOlcusuSemasi.extend({
     id: kimlik, kod: z.string(), ad: z.string(), istasyonId: kimlik, isMerkeziId: kimlik, aktif: z.boolean(),
+    // Performans %100'ü aşıyor: standart süre yanlış (ya da çalışma kaydı az). Makine toplamda kalır; OEE ve TEEP hızı %100 sayarak hesaplanır.
+    standartAsildi: z.boolean(),
     // 4400: çalışma süresinin kaynağı. Tezgâh: pencere makinenin OEE geçişi içinde ve bağlantı boşluğu yok; karma: pencere geçişi kesiyor
     // ya da geçişte bağlantı yok dilimi var. Üst düzeyde gösterilmez.
     kaynak: z.enum(OEE_KAYNAKLARI),

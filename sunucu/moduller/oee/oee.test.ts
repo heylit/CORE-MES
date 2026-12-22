@@ -473,13 +473,25 @@ describe('oee tezgâh geçişi (4400, gerçek PostgreSQL)', () => {
     assert.deepEqual([t.kaynak, t.calismaDk, t.planliDk, t.veriBosluguDk, t.kullanilabilirlik], ['tezgah', 360, 480, 0, 0.75]);
   });
 
-  test('performans/kalite payı: sayım, standart süre, kalite ve OEE geçişsiz ikizle aynı; yalnız kullanılabilirlik ile performans bölüşümü değişir', async () => {
+  test('performans/kalite payı: sayım, standart süre ve kalite geçişsiz ikizle aynı; yalnız kullanılabilirlik ile performans bölüşümü değişir', async () => {
     const g = await makine(PAZARTESI_);
     const a = g.get(m.gecissiz)!, t = g.get(m.tezgah)!;
-    assert.deepEqual([t.saglam, t.hurda, t.standartDk, t.kalite, t.oee], [a.saglam, a.hurda, a.standartDk, a.kalite, a.oee]);
+    assert.deepEqual([t.saglam, t.hurda, t.standartDk, t.kalite], [a.saglam, a.hurda, a.standartDk, a.kalite]);
     assert.equal(t.oee, 0.25);
     assert.notEqual(t.kullanilabilirlik, a.kullanilabilirlik);
     assert.equal(t.performans, Math.round((0.25 / (0.75 * t.kalite!)) * 1e4) / 1e4);
+  });
+
+  test('OE-10b (4675): performansı %105 olan makine uyarı alır, OEE\'si hızı %100 sayılarak hesaplanır ve üst toplamda kalır', async () => {
+    const c = await oku(PAZARTESI_);
+    const a = c.makineler.find((x) => x.id === m.gecissiz)!;
+    // 80 sağlam x 1,5 dk = 120 dk; çalışma 120, kalite 80/84: tam hızda 114,3 dk sayılır (480 planlı -> 0,2381).
+    assert.deepEqual([a.veriEksik, a.standartAsildi, a.performans, a.oee], [false, true, 1.05, 0.2381]);
+    assert.equal(c.makineler.find((x) => x.id === m.tezgah)!.standartAsildi, false);
+    const makineler = c.makineler.filter((x) => x.istasyonId === istasyon);
+    const ist = c.istasyonlar.find((i) => i.id === istasyon)!;
+    assert.equal(ist.planliDk, makineler.reduce((t, x) => t + x.planliDk!, 0));
+    assert.equal(ist.standartDk, 234.3, 'geçişsiz 114,3 + tezgâhlı 120');
   });
 
   test('geçiş pencere içinde açılır: önceki süre terminalden, sonrası tezgâhtan; an iki kez sayılmaz, boşluk kalmaz; kaynak karma', async () => {

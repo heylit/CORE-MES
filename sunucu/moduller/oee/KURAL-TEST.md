@@ -12,7 +12,8 @@
 | OE-08 | Birim maliyet = (makine + işçilik) / sağlam | kurallar.test.ts "OE-08..."; oee.test.ts "OE-05, OE-07, OE-08..." |
 | OE-09 | `finans.maliyet-oku` yoksa tutarlar boş, oranlar aynı | kurallar.test.ts "OE-09..."; oee.test.ts "OE-09..." |
 | OE-10 | `oee.oku` olmayan 403 | oee.test.ts "OE-10..." |
-| Veri eksik | Standart süre çalışmadan büyükse ya da çalışma planlı süreden uzunsa (planlı süre eksik) performans, OEE ve TEEP hesaplanmaz, ikincisinde kullanılabilirlik de; ortalamaya girmez (kodda OE-10 adıyla) | kurallar.test.ts "OE-10..." (üç test) |
+| Veri eksik | Sayım varken çalışma kaydı hiç yoksa ya da çalışma planlı süreden uzunsa (planlı süre eksik) performans, OEE ve TEEP hesaplanmaz, ikincisinde kullanılabilirlik de; ortalamaya girmez (kodda OE-10 adıyla) | kurallar.test.ts "OE-10:..." (üç test) |
+| Standart süre yanlış | Performansı %100'ü aşan makine ortalamada kalır (kullanıcı 22.12, 4675; kodda OE-10b): OEE, TEEP ve üst toplam hızı %100 sayar, performans kayıttaki gibi görünür, makine ve özet uyarı yazar | kurallar.test.ts "OE-10b", oee.test.ts "OE-10b", Oee.test.tsx "standart süresini aşan" |
 | OE-11 | Ters ya da 92 günden uzun aralık 400 | oee.test.ts "OE-11..." |
 | OE-12 | İş merkezi kısıtlı kişi yalnız kendi merkezinin makinelerini görür | oee.test.ts "OE-12..." |
 | OE-15 | Kalite reddi (karar `red`) hurda gibi kalite kaybıdır: kalite = sağlam / (sağlam + hurda + red); karar bekleyen sayılmaz (kullanıcı kararı 643 a) | kurallar.test.ts "OE-15..."; oee.test.ts "OE-15, OE-16..."; uretim-emirleri/oee-verisi.test.ts |
