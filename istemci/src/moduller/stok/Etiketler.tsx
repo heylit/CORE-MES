@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useContext, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import type { KoduDegisenKonum } from '#paylasilan/sozlesme/stok.ts';
 import { ETIKET_MERKEZI_SINIRI, etiketMerkeziAdresi, type EtiketKaynagi } from '#paylasilan/etiket-sabitleri.ts';
 import { Dugme, KodDegisimPenceresi as OrtakKodDegisimPenceresi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { hataMetni, useIslem } from './ortak.tsx';
+import { ayniSekmede, OkutPenceresiniKapat, usePaneldenGit } from './panelden-git.ts';
 import './stok.css';
 
 // 1288 (teyitli): stoktaki etiketler yalnız Etiket Merkezi'nden basılır; her baskı oranın defterine yazılır. Stok ekranı seçili
@@ -21,7 +22,8 @@ export function EtiketMerkeziDugmesi({ tur, idler, children, simge = 'tag', turs
   simge?: 'tag' | 'scan'; tursu?: 'birincil' | 'ikincil'; disabled?: boolean; ad?: string;
 }) {
   const merkez = useEtiketMerkezi();
-  const git = useNavigate();
+  const git = usePaneldenGit();
+  const kapat = useContext(OkutPenceresiniKapat);
   const { bildir } = useBildirim();
   const [okunuyor, setOkunuyor] = useState(false);
   const dogrudan = useDogrudanBasim(tur);
@@ -42,8 +44,8 @@ export function EtiketMerkeziDugmesi({ tur, idler, children, simge = 'tag', turs
   }
   if (typeof idler !== 'function') {
     if (disabled || idler.length === 0) return <Dugme tur={tursu} simge={simge} aria-label={ad} disabled>{children}</Dugme>;
-    // Satır içindeki düğme satırın kendi tıklamasını (ayrıntıya gitme) tetiklemez.
-    return <Link to={etiketMerkeziAdresi(tur, idler)} aria-label={ad} onClick={(e) => e.stopPropagation()}><Dugme tur={tursu} simge={simge} aria-label={ad}>{children}</Dugme></Link>;
+    // Satır içindeki düğme satırın kendi tıklamasını (ayrıntıya gitme) tetiklemez; Okut penceresi de tıklamayı görmez, bağlantı kapatır.
+    return <Link to={etiketMerkeziAdresi(tur, idler)} aria-label={ad} onClick={(e) => { e.stopPropagation(); if (ayniSekmede(e)) kapat(); }}><Dugme tur={tursu} simge={simge} aria-label={ad}>{children}</Dugme></Link>;
   }
   const oku = idler;
   return (
@@ -51,7 +53,7 @@ export function EtiketMerkeziDugmesi({ tur, idler, children, simge = 'tag', turs
       e.stopPropagation();
       setOkunuyor(true);
       void oku().then((l) => {
-        if (l.length > 0) void git(etiketMerkeziAdresi(tur, l)); else bildir('bilgi', 'Basılacak etiket yok.');
+        if (l.length > 0) git(etiketMerkeziAdresi(tur, l)); else bildir('bilgi', 'Basılacak etiket yok.');
       }, (h: unknown) => bildir('hata', hataMetni(h))).finally(() => setOkunuyor(false));
     }}>{children}</Dugme>
   );

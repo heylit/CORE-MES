@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import { yeniIstekKimligi as randomUUID } from '../../ortak/veri/istek-kimligi.ts';
 import type { AcilisKarti, AcilisKartlariCevabi, AcilisSatirCevabi, AcilisSayimiCevabi, AcilisYerleriCevabi, AraCevabi, KodCozCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
@@ -9,6 +8,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { hataMetni, korumaliPost, useIslem } from './ortak.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 
 // 4617 a: Okut'ta açılış sayımı. Masaüstü formuyla aynı uçlar (4596, 4614); yalnız akış okuyucuya göredir: yer (raf ya da göz) okutulur,
 // sayımı açılır ya da sürene katılınır; göz, malzeme, miktar; "Kaydet ve bas" paleti yazar. Göz kalır, sonraki palete geçilir.
@@ -22,7 +22,7 @@ const ayni = (a: string, b: string) => a.toLocaleUpperCase('tr') === b.toLocaleU
 export function AcilisOkut({ komut }: { komut?: KomutIsleyici }) {
   const sayabilir = useIslem('stok.sayim');
   const istemci = useQueryClient();
-  const git = useNavigate();
+  const git = usePaneldenGit();
   const basim = useDogrudanBasim('acilis-satiri');
   const [yer, setYer] = useState<Yer | null>(null);
   const [goz, setGoz] = useState<Goz | null>(null);
@@ -121,7 +121,7 @@ export function AcilisOkut({ komut }: { komut?: KomutIsleyici }) {
   const yenile = () => istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
   const bas = (idler: number[]) => {
     if (basim.yazici) basim.bas(idler, (gitti) => { if (gitti) void yenile(); });
-    else void git(`/etiket-merkezi?tur=acilis-satiri&id=${idler.join(',')}`);
+    else git(`/etiket-merkezi?tur=acilis-satiri&id=${idler.join(',')}`);
   };
   const kaydet = async () => {
     if (!yer || !goz || !malzeme || miktar.trim() === '' || mesgul) return;
