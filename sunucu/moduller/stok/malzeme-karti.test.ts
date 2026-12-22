@@ -17,7 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimStatusuCozucusu, malzemeKartlari, teslimEtiketleri } from './disari.ts';
-import { tuketenLot } from './sorgular.ts';
+import { lotunSonSarfi, tuketenLot } from './sorgular.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 
 // 4706 D3 (KURGU G1-G12): üretim lotunun kâğıdı malzeme kartıdır. Bir lot, bir hareket, bir kâğıt: kartla giden teslimin ayrı etiketi
@@ -103,8 +103,8 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
   }
   type Sahne = Awaited<ReturnType<typeof sahne>>;
   // Hazırlık listesi depoda biter; kapanış cevabı doğan lotların kartlarını döner.
-  async function hazirla(s: Sahne, miktar: string): Promise<NonNullable<ToplamaAyrintiCevabi['acilanKartlar']>> {
-    const i = await istek<Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: s.hm, miktar, istasyonId: s.a.id, uretimEmriId: s.e, not: null, kaynakKimligi: randomUUID() });
+  async function hazirla(s: Sahne, miktar: string, istasyonId = s.a.id): Promise<NonNullable<ToplamaAyrintiCevabi['acilanKartlar']>> {
+    const i = await istek<Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: s.hm, miktar, istasyonId, uretimEmriId: s.e, not: null, kaynakKimligi: randomUUID() });
     assert.equal(i.durum, 200, JSON.stringify(i.govde));
     const c = await istek('depo', 'POST', '/stok/toplamalar', { ad: 'ORN hazirlik', kalemler: [], istekIdler: [malzemeIstegiCevabi.parse(i.govde).istek.id], hedef: { konumId: hazirlikKonumu } });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -158,6 +158,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     await giris('yonetici');
     for (const rol of ['depo', 'operator', 'planlama_proje']) await kisiEkle(rol);
     await kisiEkle('sonraki', 'operator');
+    await kisiEkle('baska', 'operator');
     await malKabulAlaniCiz(ortam.vt);
     kabulYeri = (await ortam.vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
     hazirlikKonumu = (await ortam.sahip.tek<{ id: number }>(
@@ -296,6 +297,14 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     assert.deepEqual(await bekleyen(s.e), [`malzeme-karti:${c.govde.yeni.id}`]);
   });
 
+  test('G12: iptal edilen lotun kartı basılmaz', async () => {
+    const s = await sahne();
+    const [k] = await hazirla(s, '4');
+    await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_eden_kisi_id = $2, iptal_zamani = now() WHERE id = $1", [k!.id, kisiler.get('depo')]);
+    assert.equal(await kartOku(k!.id), undefined);
+    assert.notEqual((await yazdir('depo', 'malzeme-karti', [k!.id])).durum, 200);
+  });
+
   // ---- Okutma (KURGU H1-H8) ------------------------------------------------------------------------------------------------
   const okut = async (kim: string, kod: string): Promise<OkutCozCevabi> => {
     const c = await istek<OkutCozCevabi>(kim, 'GET', `/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`);
@@ -323,6 +332,68 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     await al(t, miktar);
     return t;
   };
+
+  test('G2: depodaki lotun sonraki adımı açık isteğin istasyonundan, istek yoksa rotanın ilk açık adımından gelir', async () => {
+    const s = await sahne();
+    const [istekli] = await hazirla(s, '4', s.b.id);
+    assert.equal((await kartOku(istekli!.id))!.hedef.opNo, 20, 'istek OP 20 istasyonunundur');
+    const iki = await sahne();
+    const t = (await gonder({ malzemeId: iki.hm, miktar: '4', kaynak: { konumId: kabulYeri }, hedef: { istasyonId: iki.b.id }, uretimEmriId: iki.e })).teslim;
+    assert.equal((await kartOku(t.malzemeKarti!.id))!.hedef.opNo, 20);
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.id}/reddet`, { surum: t.surum, neden: 'ORN' })).durum, 200);
+    assert.equal((await o().vt.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [iki.e])).length, 0, 'emrin isteği yok');
+    const geri = (await kartOku(t.malzemeKarti!.id))!;
+    assert.deepEqual([geri.kaynak.depo, geri.hedef.opNo], [true, 10], 'reddedilen teslimin hedefi değil, rotanın ilk açık adımı');
+  });
+
+  test('gönderen yalnız alınmış teslimden gelir: reddedilen teslimin göndereni karta yazılmaz', async () => {
+    const s = await sahne();
+    const [k] = await hazirla(s, '4');
+    const yolla = async (): Promise<Teslim> => {
+      const c = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', { statuId: null, kaynakKimligi: randomUUID(), malzemeId: s.hm, miktar: '4', kaynak: { konumId: hazirlikKonumu }, hedef: { istasyonId: s.a.id }, refakatPartisiId: k!.id });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.teslim;
+    };
+    const ilk = await yolla();
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${ilk.id}/reddet`, { surum: ilk.surum, neden: 'ORN' })).durum, 200);
+    assert.equal((await kartOku(k!.id))!.gonderenAd, 'Deneme depo', 'lotu açan');
+    await al(await yolla(), '4');
+    assert.equal((await kartOku(k!.id))!.gonderenAd, 'Deneme Yönetici', 'alınmış teslimin göndereni');
+  });
+
+  test('kartın adedi tek yerin ve tek adımın payıdır; işlenip bölünen lotun ilk teslimi kartla değil teslim etiketiyle gider', async () => {
+    const ayri = await sahne();
+    const [iki] = await hazirla(ayri, '4');
+    const parti = (await o().vt.tek<{ id: number }>('SELECT id::int FROM stok_parti WHERE refakat_partisi_id = $1', [iki!.id]))!.id;
+    const tasi = await istek<Hata>('depo', 'POST', '/stok/tasima', { malzemeId: ayri.hm, kaynakKonumId: hazirlikKonumu, partiId: parti, hedefKonumId: kabulYeri, miktar: '1' });
+    assert.equal(tasi.durum, 200, JSON.stringify(tasi.govde));
+    assert.equal((await kartOku(iki!.id))!.miktar, '3', 'başka yerdeki 1 adet toplanmaz');
+
+    const s = await sahne();
+    const statu = await statuKur(s.mm);
+    const lot = (await verVeAl(s.e, s.hm, s.a.id)).malzemeKarti!;
+    await basla(s.e, lot.id);
+    await say(s.e, lot.id, 3);
+    const yarim = (await kartOku(lot.id))!;
+    assert.deepEqual([yarim.miktar, yarim.statuAd], ['1', null], 'işlenmiş 3 adet işlenmemiş kalana katılmaz');
+    await say(s.e, lot.id, 1);
+    const t = (await gonder({ malzemeId: s.hm, miktar: '2', statuId: statu, refakatPartisiId: lot.id, kaynak: { istasyonId: s.a.id }, hedef: { istasyonId: s.b.id }, uretimEmriId: s.e })).teslim;
+    const giden = (await o().vt.tek<{ id: number; lot: string; onceki: number }>(
+      `SELECT r.id, r.lot_no AS lot, (SELECT count(*)::int FROM stok_teslim ot JOIN stok_parti op ON op.id = ot.parti_id WHERE op.refakat_partisi_id = r.id AND ot.id < t.id) AS onceki
+         FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE t.id = $1`, [t.id]))!;
+    assert.deepEqual([giden.lot, giden.onceki], [`${lot.lotNo}-A`, 0], 'giden pay yeni lottur, daha önce hiç teslim edilmedi');
+    assert.equal(t.malzemeKarti, undefined, 'işlenmiş parçanın kâğıdı teslim etiketidir');
+    assert.ok((await bekleyen(s.e)).includes(`teslim:${t.id}`));
+  });
+
+  test('H15: kapsamı dışındaki kişi kartı okutunca iş açılmaz', async () => {
+    const s = await sahne();
+    const lot = (await verVeAl(s.e, s.hm, s.a.id)).malzemeKarti!;
+    assert.equal(kartCevabi(await okut('operator', `RP:${lot.id}`)).anaEylem, 'isi-ac');
+    // Kapsamı iş merkezi daraltır: kişinin yeri yalnız ikinci istasyonun merkezidir.
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) SELECT $1, is_merkezi_id FROM istasyon WHERE id = $2', [kisiler.get('baska'), s.b.id]);
+    assert.equal(kartCevabi(await okut('baska', `RP:${lot.id}`)).anaEylem, 'teslim-et', 'lot başka istasyonda: iş açılmaz');
+  });
 
   // İkinci adımın operatörü: işi olan istasyon okutanın kendi istasyonudur.
   const yalniz = (istasyonId: number) => o().sahip.sorgu("INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)", [kisiler.get('sonraki'), istasyonId]);
@@ -390,6 +461,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const geri = kartCevabi(await okut('operator', `RP:${ikinci.id}`));
     assert.deepEqual([geri.refakat.id, geri.kartSatirlari?.map((x) => Number(x.miktar))], [ikinci.id, [4]], 'sayım geri alınınca malzeme yine kendi kartında');
     assert.equal(await tuketenLot(o().vt, ikinci.id), null, 'geri alınan bağ sayılmaz');
+    assert.equal(await lotunSonSarfi(o().vt, ikinci.id), null, 'geri alınan sarf sayılmaz');
     await say(e, tasinan.id, 4);
     const t = (await gonder({ malzemeId: hm, miktar: '4', statuId: statu, refakatPartisiId: tasinan.id, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id }, uretimEmriId: e })).teslim;
     await al(t, '4');
