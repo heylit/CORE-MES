@@ -225,6 +225,18 @@ export function ihtiyacToplami(satirlar: readonly { malzemeId: number; brut: str
   }
   return new Map([...onBinde].map(([id, d]) => [id, (d + 9n) / 10n]));
 }
+// Mal kabulün malzeme başına ayırma seçimi. Satırın emri talepte "Emre rezerve et" işaretliyse sıranın önüne geçer (önde); işaret
+// kaldırılmışsa bu kabulün sırasından çıkar (hariç; 4680), açılışta rezerve istemiş olsa da. Aynı malzeme ve emirde işaretli satır da
+// varsa işaret geçerlidir.
+export interface RezerveSecimi { onde: Map<number, Set<number>>; haric: Map<number, Set<number>> }
+export function rezerveSecimi(satirlar: readonly { malzemeId: number; uretimEmriId: number; emreRezerve: boolean }[]): RezerveSecimi {
+  const onde = new Map<number, Set<number>>();
+  const haric = new Map<number, Set<number>>();
+  const ekle = (m: Map<number, Set<number>>, x: { malzemeId: number; uretimEmriId: number }) => m.set(x.malzemeId, (m.get(x.malzemeId) ?? new Set()).add(x.uretimEmriId));
+  for (const x of satirlar) if (x.emreRezerve) ekle(onde, x);
+  for (const x of satirlar) if (!x.emreRezerve && onde.get(x.malzemeId)?.has(x.uretimEmriId) !== true) ekle(haric, x);
+  return { onde, haric };
+}
 // Emre verilmiş net sarf brütten düşülür; fazla verilmişse kalan sıfırdır (artanın iadesi ayrı iştir).
 export const kalanSarf = (brut: bigint, verilen: bigint): bigint => (brut > verilen ? brut - verilen : 0n);
 // Engel sırası: emir bitmeden stok tamamlanmaz; eksik varsa ilk sistemdeki gibi reddedilir; yapılacak bir şey yoksa ikinci kez yazılmaz.

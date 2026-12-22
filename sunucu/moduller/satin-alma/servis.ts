@@ -852,6 +852,7 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
     kategori: g.kategori === undefined ? taban.kategori ?? null : g.kategori,
   }, izYaz);
   await kalemTerminEmriYaz(db, id, kalemler.map((x) => x.id), turev.kalemler);
+  await duzenlemeRezerveYaz(db, id, id, g.kalemler, kalemler.map((x) => x.id), turev);
   await s.kalemKabulleriYaz(db, id, kabuller);
   await s.kalemAlternatifKartlariYaz(db, id, alternatifler);
   const son = (await talepOku(db, id))!;
@@ -897,6 +898,17 @@ async function talebimKalemleri(
 async function kalemTerminEmriYaz(db: Db, talepId: string, kalemIdleri: readonly string[], degerler: readonly { ihtiyacTarihi: string | null; uretimEmriId: number | null }[]): Promise<void> {
   await s.kalemTerminEmirleriYaz(db, talepId, kalemIdleri.map((kalemId, i) => ({ kalemId, ...degerler[i]! })));
 }
+// 4680: düzenleme ve güncellemede "Emre rezerve et" işareti; gelmezse var olan kalem kayıttaki işaretini korur, yeni kalem işaretlidir.
+// Emirsiz kalemde kaldırma yazılmaz (açılıştaki gibi): sonradan emre bağlanırsa işaretlidir.
+async function duzenlemeRezerveYaz(
+  db: Db, talepId: string, eskiTalepId: string, gelen: TalebimiDuzenleYazimi['kalemler'], kalemIdleri: readonly string[], turev: ReturnType<typeof kalemTerminEmriTuret>,
+): Promise<void> {
+  const kaldirilan = new Set((await s.rezerveEdilmeyenKalemler(db, [eskiTalepId])).map((x) => x.kalemId));
+  await s.kalemRezerveSecimleriYaz(db, talepId, gelen.map((x, i) => ({
+    kalemId: kalemIdleri[i]!,
+    emreRezerve: (turev.talep.uretimEmriId ?? turev.kalemler[i]!.uretimEmriId) === null || (x.emreRezerve ?? !(x.id !== null && kaldirilan.has(x.id))),
+  })));
+}
 // 3462 a: düzenleme ve güncelleme. Kalem termini gelmezse kendi termini olan kalem onu korur, öteki formun terminini alır; emir
 // açılıştan sonra değişmez (var olan kalem kendi emrini, yeni kalem talebin emrini taşır).
 async function duzenlemeTerminEmri(db: Db, eski: Talep, gelen: TalebimiDuzenleYazimi['kalemler'], ihtiyacTarihi: string | null): Promise<ReturnType<typeof kalemTerminEmriTuret>> {
@@ -939,6 +951,7 @@ export async function guncellemeAc(db: Db, k: Kullanici, id: string, g: TalebimG
   };
   const acilan = await talepAc(db, k, t, izYaz);
   await kalemTerminEmriYaz(db, g.id, kalemler.map((x) => x.id), turev.kalemler);
+  await duzenlemeRezerveYaz(db, g.id, id, g.kalemler, kalemler.map((x) => x.id), turev);
   await s.kalemKabulleriYaz(db, g.id, kabuller);
   await s.kalemAlternatifKartlariYaz(db, g.id, alternatifler);
   const kok = (await s.talepSatirlariIdlerle(db, [id]))[0]!.guncellenenTalepId ?? id;
@@ -1359,6 +1372,9 @@ async function kalemBagGorunumu(db: Db, talepIdleri: readonly string[]): Promise
     m.set(r.kalemId, { ...(m.get(r.kalemId) ?? { uygulanan: null, fasonAdim: null }),
       kendi: { ihtiyacTarihi: r.ihtiyacTarihi, uretimEmriId: r.uretimEmriId, uretimEmriNo: r.uretimEmriId === null ? null : nolar.get(r.uretimEmriId) ?? `#${r.uretimEmriId}` } });
   }
+  for (const r of talepIdleri.length === 0 ? [] : await s.rezerveEdilmeyenKalemler(db, talepIdleri)) {
+    m.set(r.kalemId, { ...(m.get(r.kalemId) ?? { uygulanan: null, fasonAdim: null }), rezerveEdilmez: true });
+  }
   return m;
 }
 
@@ -1653,6 +1669,9 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
   const acilan = await talepAc(db, k, t, izYaz);
   await s.kalemAlternatifKartlariYaz(db, t.id, alternatifler);
   await kalemTerminEmriYaz(db, t.id, kalemler.map((x) => x.id), turev.kalemler);
+  // 4680: işaret emre bağlı kalemindir; emirsiz kalemde yazılmaz (talebe sonradan emir bağlanırsa kalem işaretlidir).
+  await s.kalemRezerveSecimleriYaz(db, t.id, g.kalemler.flatMap((x, i) => (
+    x.emreRezerve === false && (turev.talep.uretimEmriId ?? turev.kalemler[i]!.uretimEmriId) !== null ? [{ kalemId: kalemler[i]!.id, emreRezerve: false }] : [])));
   await s.kalemKabulleriYaz(db, t.id, g.kalemler.flatMap((x, i) => {
     const kabul = kabulYazimi(x.kabul ?? null);
     return kabul === null ? [] : [{ kalemId: kalemler[i]!.id, kabul }];

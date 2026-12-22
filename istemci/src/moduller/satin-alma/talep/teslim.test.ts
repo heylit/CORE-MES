@@ -38,7 +38,7 @@ describe('teslim', () => {
     expect(bolmeBaslangici('', '8')[1]).toEqual({ termin: '', miktar: '' });
   });
 
-  const kartli: GrupKalemi = { kart: { no: 7, birim: 'kg' }, birim: 'kg', malzemeNo: null, mevcut: null, satisSatiriId: null, isEmriId: null, kabulHatali: false, emirId: '', kabul: null };
+  const kartli: GrupKalemi = { kart: { no: 7, birim: 'kg' }, birim: 'kg', malzemeNo: null, mevcut: null, satisSatiriId: null, isEmriId: null, kabulHatali: false, emirId: '', emreRezerve: true, kabul: null };
   it('teslim grubu: malzeme, birim, emir ve kabul sınırı anahtardır', () => {
     const g = teslimGrubu('malzeme', kartli)!;
     expect(g).not.toBeNull();
@@ -46,6 +46,12 @@ describe('teslim', () => {
     expect(teslimGrubu('malzeme', { ...kartli, kabul: { en: 2 } })).not.toBe(g);
     expect(teslimGrubu('malzeme', { ...kartli, kart: { no: 7, birim: 'm' } })).not.toBe(g);
     expect(teslimGrubu('malzeme', { ...kartli, kart: { no: 8, birim: 'kg' } })).not.toBe(g);
+  });
+
+  it('4680: emre rezerve işareti farklı kalemler toplanmaz; emirsiz kalemde işaret sayılmaz', () => {
+    const emirli = { ...kartli, emirId: '31' };
+    expect(teslimGrubu('malzeme', { ...emirli, emreRezerve: false })).not.toBe(teslimGrubu('malzeme', emirli));
+    expect(teslimGrubu('malzeme', { ...kartli, emreRezerve: false })).toBe(teslimGrubu('malzeme', kartli));
   });
 
   it('teslim grubu: hizmet, kartsız, satış, fason, kabulü hatalı ve bağlı kalem dışarıda; düzenlenen kalem yalnız bölünür', () => {

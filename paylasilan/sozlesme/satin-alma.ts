@@ -1153,6 +1153,8 @@ export const hizliKalemSemasi = z.object({
   // 3462 a: kalemin termini ve üretim emri; gelmezse talebin (formun varsayılanı). Talebin termini kalemlerin en erkeni, emri yalnız ortaksa doludur.
   ihtiyacTarihi: tarih.nullable().optional(),
   uretimEmriId: z.number().int().positive().max(2147483647).nullable().optional(),
+  // 4680: gelen malzeme kalemin üretim emrine ayrılsın mı; gelmezse yeni kalemde evet, düzenlemede kayıttaki işaret. Emirsiz kalemde etkisizdir.
+  emreRezerve: z.boolean().optional(),
 });
 export const hizliAcGovdesi = z.object({
   id: uuid,
@@ -1226,6 +1228,8 @@ export const talebimSemasi = z.object({
     uygulananKod: z.string().nullable().optional(), uygulananAd: z.string().nullable().optional(),
     // 3462 a: kalemin geçerli termini ve üretim emri (kendi değeri yoksa talebinki).
     ihtiyacTarihi: z.string().nullable().optional(), uretimEmriId: z.number().int().nullable().optional(), uretimEmriNo: z.string().nullable().optional(),
+    // 4680: yalnız "Emre rezerve et" kaldırılmış kalemde false gelir; gelmezse gelen malzeme emre ayrılır.
+    emreRezerve: z.boolean().optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
     siparisTermini: z.string().nullable().optional(),
     // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.
@@ -1255,7 +1259,7 @@ export const talebimiDuzenleGovdesi = z.object({
   aciklama: metin(4000),
   // 4543 a: gelmezse talebin kategorisi korunur.
   kategori: z.string().trim().max(60).transform((x) => x || null).nullable().optional(),
-  kalemler: z.array(hizliKalemSemasi.pick({ malzemeNo: true, ad: true, birim: true, miktar: true, aciklama: true, kabul: true, alternatifKartlari: true, alternatifKartlariYenile: true, ihtiyacTarihi: true })
+  kalemler: z.array(hizliKalemSemasi.pick({ malzemeNo: true, ad: true, birim: true, miktar: true, aciklama: true, kabul: true, alternatifKartlari: true, alternatifKartlariYenile: true, ihtiyacTarihi: true, emreRezerve: true })
     .extend({ id: uuid.nullable().prefault(null) })).min(1, 'En az bir kalem girin.').max(50),
   ...beklenenSurum,
 });
