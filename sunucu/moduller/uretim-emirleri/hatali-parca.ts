@@ -203,7 +203,8 @@ export async function hataliKarariVer(
   const notIhlali = hataliKararNotuIhlali(g.karar, g.not);
   if (notIhlali !== null) throw dogrulama(notIhlali, 'not');
   const saglamGecer = g.karar === 'rework' || kabulKarariMi(g.karar);
-  const istasyonId = kalite.istasyonId ?? (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId;
+  const parcaIstasyonu = (await s.isEmriBul(db, kayit.isEmriId))?.istasyonId ?? null;
+  const istasyonId = kalite.istasyonId ?? parcaIstasyonu;
   if (istasyonId == null) throw cakisma(ISTASYONSUZ_ADIM);
   const an = await s.anAl(db);
   const kisiId = kullanici.id;
@@ -227,7 +228,8 @@ export async function hataliKarariVer(
     // 4620 D7c (Risk D7c kod koşul 2): hurdanın hammaddesi hatalı parçanın lotundan düşer; kolda bu üst emrin lotudur ve kartı yalnız bu
     // iç yolda geçer (terminal ve elle yolunda kolda üst kart reddedilir).
     uyari = await hurdaSayimiBildir(db, {
-      uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, refakatPartisiId: lot?.kaynak?.id ?? null,
+      uretimEmriId: hedef.id, isEmriId: kalite.id, istasyonId: parcaIstasyonu ?? istasyonId, kisiId, hurdaNedeniId: kayit.hurdaNedeniId, fark: kayit.adet, refakatPartisiId: lot?.kaynak?.id ?? null,
+      parcaninAdimi: { uretimEmriId: kayit.uretimEmriId, isEmriId: kayit.isEmriId },
       ...(lot?.kaynak == null ? {} : { kaliteKarariLotu: true as const }),
     });
   } else {

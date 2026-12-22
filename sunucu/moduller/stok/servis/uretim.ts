@@ -1556,6 +1556,7 @@ export async function smartesAcilisDevri(db: Db, g: { uretimEmriId: number; isEm
 export interface HurdaSayimiYansimasi {
   uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; hurdaNedeniId: number; fark: string; refakatPartisiId?: number | null;
   kaliteKarariLotu?: true;
+  parcaninAdimi?: { uretimEmriId: number; isEmriId: number };
 }
 const HURDA_ACIKLAMASI = 'Hurda sayımı';
 
@@ -1574,19 +1575,23 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   if (!o || (o.tur !== 'mamul' && o.tur !== 'yarimamul')) return yok;
   const bilgi = await adimBilgisi(db, g.isEmriId);
   if (bilgi === null) return yok;
-  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: bilgi.opNo, uretimEmriId: g.uretimEmriId });
+  // Kalite kararında (4694) hurda kalite adımına yazılır ama parça hatalı adımın parçasıdır: girdisi, statüsü ve yeri o adımdan okunur.
+  const parca = g.parcaninAdimi;
+  const parcaBilgisi = parca === undefined ? bilgi : await adimBilgisi(db, parca.isEmriId) ?? bilgi;
+  const parcaEmri = parca?.uretimEmriId ?? g.uretimEmriId;
+  const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: parcaBilgisi.opNo, uretimEmriId: parcaEmri });
   // Hurdaya giden parçalar: dallı emirde (1348 a) birleştirmede her dalın parçası, öteki adımda taşınan; adımın statüsü yalnız taşınanındır.
   const parcalar: { malzemeId: number; miktar: string; bolen?: number; statuler: (number | null)[]; oran?: GelenOrani; tasinan: boolean }[] = [];
-  const dalli = await dalliTasima(db, emir.malzemeNo, bilgi, g.uretimEmriId);
+  const dalli = await dalliTasima(db, emir.malzemeNo, parcaBilgisi, parcaEmri);
   if (dalli?.kaynak.tur === 'birlesme') {
     for (const p of dalli.gelenler) parcalar.push({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran, tasinan: true });
   } else if (dalli !== null) {
     const p = dalli.gelenler[0];
     if (dalli.tasinan !== null) parcalar.push({ malzemeId: dalli.tasinan.malzemeNo, miktar: dalli.tasinan.miktar, bolen: dalli.tasinan.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}), tasinan: dalli.kaynak.tur === 'oncul' });
   } else {
-    const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, emir.malzemeNo, bilgi, g.uretimEmriId);
+    const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, emir.malzemeNo, parcaBilgisi, parcaEmri);
     const oncekiStatuId = oncekiOpNo === null || adimStatusu === null || (await cikti(oncekiOpNo)) !== null
-      ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: oncekiOpNo, uretimEmriId: g.uretimEmriId });
+      ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: oncekiOpNo, uretimEmriId: parcaEmri });
     if (tasinan !== null) parcalar.push({ malzemeId: tasinan.malzemeNo, miktar: tasinan.miktar, statuler: [oncekiStatuId, null, statuId], tasinan: oncekiOpNo !== null });
   }
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
@@ -1598,7 +1603,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     if (!stoklanirMi((await malzemeOzeti(db, p.malzemeId))?.tur ?? '')) continue;
     const y: UretimYazimi = {
       uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kisiId: g.kisiId, konumId, malzemeId: p.malzemeId, aciklama: `${HURDA_ACIKLAMASI} · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`,
-      kart: refakat, uyarilar,
+      kart: refakat, uyarilar, ...(parca === undefined ? {} : { parcaninAdimi: parca }),
     };
     const tam = birikimliMiktar(fark > 0n ? fark : -fark, onceki, p.miktar, p.bolen, p.oran);
     // 4235: doğrusal rotada elle verilen taşınanın hurdası adımın kaynak havuzundan çeker (havuz dışı statüye düşmez; düşseydi bir havuzun
@@ -1754,6 +1759,8 @@ async function tasinanTeslimUyarisi(
 // kalite: sayımın kalite durumu; ürün bununla tüketilen girdinin en kötüsünü alır (138 a).
 export interface UretimYazimi {
   uretimEmriId: number; kisiId: number; konumId: number; malzemeId: number; aciklama: string; kalite?: KaliteDurumu; isEmriId?: number | null; kart?: SayimKarti;
+  // Kalite kararında hurdanın parçasını işleyen adım (4694): kolda parçayı üst emir bırakmıştır, yeri ve partisi oradan aranır.
+  parcaninAdimi?: { uretimEmriId: number; isEmriId: number };
   // Sayım cevabına giden uyarılar (126 b): uyarı sayımı durdurmaz, operatör ne olduğunu ekranda görür (Dal 11 sayım cevabında gösterir).
   uyarilar?: Set<string>;
 }
@@ -1768,9 +1775,11 @@ async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, s
 // partileri önce. Öncülün istasyonunda konum kilidi konumAdaylari'nda alınır.
 async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, tasinan: boolean) {
   const adaylar: Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>> = [];
-  const ek = tasinan ? await tasinanEkKonumlari(db, y.uretimEmriId, y.isEmriId ?? null, y.konumId) : { konumlar: [], yalnizEmrinBiraktigi: new Set<number>() };
+  const adim = y.parcaninAdimi ?? { uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null };
+  const ek = tasinan ? await tasinanEkKonumlari(db, adim.uretimEmriId, adim.isEmriId, y.konumId) : { konumlar: [], yalnizEmrinBiraktigi: new Set<number>() };
   // 4335: üste birleşmiş kolun ürettiği parça (kolun partisinde) üstün sarfında emrinki sayılır; açık kolunki sayılmaz.
-  const kollar = await emrinBirlesmisKollari(db, y.uretimEmriId);
+  const kollar = [...await emrinBirlesmisKollari(db, y.uretimEmriId),
+    ...(adim.uretimEmriId === y.uretimEmriId ? [] : [adim.uretimEmriId, ...await emrinBirlesmisKollari(db, adim.uretimEmriId)])];
   for (const konumId of [y.konumId, ...ek.konumlar]) {
     adaylar.push(...await konumAdaylari(db, ek, konumId, malzemeId, statuId, y.uretimEmriId, true, kollar));
   }

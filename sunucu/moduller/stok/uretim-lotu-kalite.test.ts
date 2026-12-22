@@ -228,6 +228,20 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal(await partiBakiyesi(x.ulParti), '3.000');
   });
 
+  test('4694 kalite istasyonu tanımlıyken kolda hurda kararı: hammadde yine hatalı parçanın lotundan, işlendiği istasyondan düşer', async () => {
+    const kalite = await istasyon();
+    await o().sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [kalite.id]);
+    try {
+      const x = await koldaHatali();
+      assert.equal((await karar(x.h.kayit, 'hurda')).kayit.karar, 'hurda');
+      assert.equal(await partiBakiyesi(x.ulParti), '3.000');
+      const yer = await o().vt.sorgu<{ emir: number; ist: number; m: string }>(
+        `SELECT h.uretim_emri_id AS emir, k.istasyon_id AS ist, h.miktar::text AS m FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+          WHERE h.cikis_nedeni = 'fire' AND h.parti_id = $1`, [x.ulParti]);
+      assert.deepEqual(yer, [{ emir: x.h.kol, ist: x.a.id, m: '1.000' }]);
+    } finally { await o().sahip.sorgu('UPDATE istasyon SET aktif = false WHERE id = $1', [kalite.id]); }
+  });
+
   test('iç bayrak yalnız üst emrin numaralı lot kartını açar: başka emrin lot kartı ve üst emrin numarasız kartı reddedilir (Risk D7c koşul 1-2)', async () => {
     const x = await koldaHatali();
     const baska = await istasyondaLot('6');

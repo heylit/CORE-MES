@@ -112,6 +112,8 @@ export interface HurdaSayimOlayi {
   refakatPartisiId: number | null;
   // 4620 D7c: yalnız kalite kararının iç yolu verir; kolda üst emrin lot kartı geçer (hurdanın hammaddesi hatalı parçanın lotundan).
   kaliteKarariLotu?: true;
+  // 4694: yalnız kalite kararı verir: hurdaya ayrılan parçayı işleyen (hatalı) adım. Parça kalite istasyonunda değil o adımın yerindedir.
+  parcaninAdimi?: { uretimEmriId: number; isEmriId: number };
 }
 
 // Dinleyici sağlamdaki gibi operatöre gidecek uyarı dönebilir (601 a: önceki adımın parçası istasyonda yoksa eksiye düşüldüğü).
