@@ -11,9 +11,10 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, smartesEmriAc, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
+import { kapananEmirleriKapat, kapanacakEmirler } from './emir-kapanisi.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import {
-  AYNA_BOS_TAM_OKUMA, HAREKET_ILETILERI, KAPANIS_KISISIZ, ONAY_ILETILERI, SILINDI_KAPANIS_SINIRI, cokSilinenIletisi, emirKapanisKarari, satirlarKapaliMi,
+  AYNA_BOS_TAM_OKUMA, HAREKET_ILETILERI, KAPANIS_KISISIZ, KAPANIS_TUR_SINIRI, ONAY_ILETILERI, SILINDI_KAPANIS_SINIRI, cokSilinenIletisi, emirKapanisKarari, satirlarKapaliMi,
   type KapanisAdimi, type KapanisSatiri,
 } from './kurallar.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
@@ -381,6 +382,41 @@ describe('4677 SmartES emrinin kapanışı (gerçek PostgreSQL, sahte SmartES)',
     assert.deepEqual(await bas(silinen[0]!, 'iptal'), [200, null], 'kişi düğmeyle kapatabilir');
     await oku();
     for (const k of silinen) assert.equal((await emir(k)).durum, 'iptal');
+  });
+
+  test('turda en çok yirmi emir kapanır, kalanı sonraki turda', async () => {
+    const hepsi: Kurulum[] = [];
+    for (let i = 0; i <= KAPANIS_TUR_SINIRI; i++) hepsi.push(await kur());
+    for (const k of hepsi) await isaretle(k, 'pasif');
+    const kapanan = async () => (await Promise.all(hepsi.map(emir))).filter((e) => e.durum === 'iptal').length;
+    await oku();
+    assert.equal(await kapanan(), 20);
+    await oku();
+    assert.equal(await kapanan(), 21);
+  });
+
+  test('kapanış kararından sonra, emrin kapanış işleminden önce sayım ya da hareket gelirse emir o turda kapanmaz', async () => {
+    const [sayimli, hareketli] = [await kur(), await kur()];
+    for (const k of [sayimli, hareketli]) {
+      await baslat(k);
+      await isaretle(k, 'pasif');
+    }
+    const adaylar = (await kapanacakEmirler(vt())).filter((id) => id === sayimli.emirId || id === hareketli.emirId);
+    assert.equal(adaylar.length, 2);
+    let islem = 0;
+    const araya: Pick<TestVeritabani['vt'], 'tx'> = {
+      tx: async (is) => {
+        const r = await vt().tx(is);
+        if ((islem += 1) === 1) {
+          await oku([kayit(sayimli, 3, { USER_CODE: 'ORN-TANINMAYAN' }), kayit(hareketli, 0, { USER_CODE: 'ORN-TANINMAYAN', ACTIVITY: '1' })]);
+        }
+        return r;
+      },
+    };
+    assert.deepEqual(await kapananEmirleriKapat(araya, adaylar, new Date(simdi)), { iptal: 0, arsiv: 0, reddedilen: 0 });
+    assert.ok(islem > 2, 'ilk karar iki emri de kapanacak saymıştır');
+    assert.ok((await onayi(sayimli)).length > 0 && (await hareketi(hareketli)).some((x) => x.durum === 'kisi-bekliyor'));
+    for (const k of [sayimli, hareketli]) assert.deepEqual(await durumu(k), ['basladi', false]);
   });
 
   test('ayna ayarını son değiştirenin iptal yetkisi yoksa emir kapanmaz, nedeni günlükte; yetki gelince kapanır', async () => {
