@@ -93,7 +93,10 @@ export const kayitEkleGovdesi = z.object({ satirlar: z.array(kayitSatiri).min(1)
 // Makine başka işte doluyken reddedilen başlatma: kimin hangi işi başlattığı (`doluOlan`) ve devralınırsa başlayacak emir. Ekran kullanıcıya
 // "<kişi> <iş> başlattı, önce durdurulmalı" diye sorar; onay `makineDevralGovdesi` ile gelir. Aynı işin kendi makinesinde başlaması devralınamaz,
 // bu alan o ret için dolmaz.
-export const makineDoluRedAyrintisi = z.object({ devralEmirId: z.number().int().positive(), doluOlan: makineDoluAyrintisi });
+// devralIsEmriId: reddedilen başlatmanın adımı; devralma emri değil o adımı başlatır.
+export const makineDoluRedAyrintisi = z.object({
+  devralEmirId: z.number().int().positive(), devralIsEmriId: z.number().int().positive().nullable().optional(), doluOlan: makineDoluAyrintisi,
+});
 // 4213-2: "Sorarak geç" engeli; eylem pencerenin düğmesidir (başlat ya da devam et).
 export const kuralGecisiRedAyrintisi = z.object({
   emirId: z.number().int().positive(), eylem: z.enum(['baslat', 'devam']), engeller: z.array(kuralGecisiEngeli).min(1),
@@ -126,6 +129,8 @@ export const kuralGecisiOnayGovdesi = z.object({
 export const makineDevralGovdesi = z.object({
   emirId: z.number().int().positive(), kullanimId: z.number().int().positive(), cid: z.string().min(1).max(200).optional(),
   durdurulanEmirId: z.number().int().positive().optional(),
+  // Paralel adım (639): başlatılacak ve durdurulan adım. Verilmezse emrin sıradaki adımı.
+  isEmriId: z.number().int().positive().optional(), durdurulanIsEmriId: z.number().int().positive().optional(),
   // 3337-2 a: devralma işi başlatıyorsa işin refakat kartı ya da yetkilinin kartsız gerekçesi.
   refakatPartisiId: z.number().int().positive().max(2147483647).optional(), kartsizGerekce: z.string().max(500).optional(),
   // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni.

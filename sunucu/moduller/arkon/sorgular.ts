@@ -241,10 +241,10 @@ export async function yansimaSonuclandir(db: Db, id: number, sonuc: 'yazildi' | 
 // (operatöre olduğu gibi gösterilir). Beklenen eşlenemezleri çağıran ayıklar (`kurallar.ts gizliYansimaTuru`).
 export function reddedilenYansimalar(
   db: Db, kayitIdleri: readonly number[],
-): Promise<{ cid: string; neden: string; tur: string; sonuc: 'reddedildi' | 'eslenemedi'; emirId: number | null }[]> {
+): Promise<{ cid: string; neden: string; tur: string; sonuc: 'reddedildi' | 'eslenemedi'; emirId: number | null; paket: unknown }[]> {
   if (kayitIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu(
-    `SELECT k.cid, y.neden, k.tur, y.sonuc, y.emir_id AS "emirId" FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
+    `SELECT k.cid, y.neden, k.tur, y.sonuc, y.emir_id AS "emirId", k.govde->'pkgId' AS paket FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
       WHERE y.kayit_id = ANY($1::bigint[]) AND (y.sonuc = 'reddedildi' OR (y.sonuc = 'eslenemedi' AND k.tur = 'counts')) AND y.neden IS NOT NULL
       ORDER BY k.id`, [[...kayitIdleri]]);
 }

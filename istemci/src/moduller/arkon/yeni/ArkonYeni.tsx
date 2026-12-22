@@ -225,7 +225,8 @@ function AcikEkran({
         emirId: red.emirId, ...(red.isEmriId === null ? {} : { isEmriId: red.isEmriId }), cid: red.cid,
       } satisfies CalismaDevralGovdesi)
       : api.post<{ tamam: true }>('/arkon/makine-devral', {
-        emirId: red.devralEmirId, kullanimId: red.doluOlan.kullanimId, cid: red.cid, durdurulanEmirId: red.doluOlan.emir.id, ...(kuralGecisi ? { kuralGecisi } : {}),
+        emirId: red.devralEmirId, kullanimId: red.doluOlan.kullanimId, cid: red.cid, durdurulanEmirId: red.doluOlan.emir.id,
+        ...(red.devralIsEmriId == null ? {} : { isEmriId: red.devralIsEmriId }), ...(red.doluOlan.isEmriId == null ? {} : { durdurulanIsEmriId: red.doluOlan.isEmriId }), ...(kuralGecisi ? { kuralGecisi } : {}),
       } satisfies MakineDevralGovdesi)),
     onSuccess: (_c, { red }) => {
       bildir('tamam', red.tur === 'calisma' ? 'İş devralındı; çalışma sizin adınıza sürüyor.' : `${red.doluOlan.emir.emirNo} durduruldu; işiniz başlatıldı.`);
@@ -359,10 +360,11 @@ function AcikEkran({
       />
       <MakineDevralPenceresi
         red={devralGecisi === null ? siradaki : null}
+        benim={kisi?.id ?? null}
         yukleniyor={devral.isPending}
         onayla={() => { if (siradaki !== null) devral.mutate({ red: siradaki }); }}
         vazgec={() => {
-          if (siradaki !== null) bildir('bilgi', `CORE: ${devralMetni(siradaki)} İşiniz başlatılmadı.`);
+          if (siradaki !== null) bildir('bilgi', `CORE: ${devralMetni(siradaki, kisi?.id ?? null)} İşiniz başlatılmadı.`);
           siradakiniKapat();
         }}
       />

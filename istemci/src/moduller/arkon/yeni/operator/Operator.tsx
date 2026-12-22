@@ -9,7 +9,7 @@ import { KabukUstYuvasi } from '../../../../ortak/arayuz/Kabuk.tsx';
 import { CAGRI_GERIYE_MS, acikCagri, cagriyiKur, type CagriSatiri } from '../../../../../../arkon/web/src/data/acik-cagri.ts';
 import { baslatmaUyarisi, uyariliBaslatmaIletisi } from '../../../../../../arkon/web/src/data/baslatma-uyarisi.ts';
 import {
-  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
+  baslatmaGeriAlma, baslatmaGeriUygula, durumEsitle, durumEsitleme, durumGeriAlma, durumIletisi, durumunIsiMi, geriAlinacakIs, sayimGeriAlma, sayimGeriUygula, sayimKapaliNedeni, smartesCalismaMetni, smartesCalismasi, smartesEmirsizMetni, smartesMakineleri, smartesSayimi, smartesUretimi, SMARTES_BASLATTI_ILETISI, SMARTES_SAYIM_ILETISI, SMARTES_URETIM_ILETISI,
   KUYRUK_BITTI_OLAYI, SAYIM_YENIDEN_YAZILDI_OLAYI, type DurumEsitleme, type SayimGeriAlma,
 } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { CAKISMA_ILETISI, CAKISMA_OLAYI } from '../../../../../../arkon/web/src/data/cakisma.ts';
@@ -74,7 +74,7 @@ import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
-import { eylemiGeriAl, useEsCihaz, uzakHal } from './es-cihaz.ts';
+import { eylemiGeriAl, gitmemisKayitVar, useEsCihaz, uzakHal } from './es-cihaz.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
@@ -459,6 +459,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const pk = (await depo.DB.all('pkgs')) as Pkg[];
     pkgsRef.current = Object.fromEntries(pk.map((p) => [p.id, p]));
     const rs = Object.fromEntries(((await depo.DB.all('results')) as Result[]).map((r) => [r.id, r]));
+    const kuyruk = pv ? [] : await depo.Log.bekleyenler();
+    const gitmemis = new Set(pk.flatMap((p) => (gitmemisKayitVar(kuyruk, p.id) ? [p.id] : [])));
     const rq = pv ? [] : ((await depo.DB.all('requests').catch(() => [])) as SampleRequest[]);
     // Kalitede bekleyen numune ve son ret yenilemede de görünür; ekranda canlı numune durumu varsa ona dokunulmaz.
     const numuneli = (l: Is[]) => l.map((x) => {
@@ -476,7 +478,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     islerYaz((prev) => {
       const etkin = prev[aiRef.current];
       const etkinAnahtar = etkin ? siraAnahtari(etkin) : null;
-      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi))));
+      const nx = takimli(kmKararli(numuneli(paketleriBirlestir(prev, pk, rs, MACHINE, onizleme, vardiyaBasiRef.current, cihazMakinesi, gitmemis))));
       const idx = pv ? 0 : etkinIsSirasi(nx, siraAnahtari, etkinAnahtar, aiRef.current);
       if (idx !== aiRef.current) setTimeout(() => aiYaz(idx), 0);
       return nx;
@@ -543,7 +545,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Makine devralındı: TMI'deki hâl gelir, ekran ona eşitlenir; eşitleme yeni durum kaydı yazmaz.
   const onTmiDurum = (ds: DurumEsitleme) => {
     const a = live.current.o;
-    if (a && a.no === ds.orderNo && (!ds.pkgId || !a.pkg || a.pkg.id === ds.pkgId) && a.state !== ds.state) {
+    if (a && durumunIsiMi(a, ds) && a.state !== ds.state) {
       autoRef.current.state = true;
       // 4649 3a: devredilen iş CORE'da "Başka cihaza devredildi" nedeniyle durur (neden pasifse eski duraklatma gelir).
       if (a.state === 'running' && (ds.state === 'stopped' || ds.state === 'paused')) say(`Makine başka cihaza devredildi · iş ${ds.state === 'stopped' ? 'durduruldu' : 'duraklatıldı'}`, 'alert', 'hazard');

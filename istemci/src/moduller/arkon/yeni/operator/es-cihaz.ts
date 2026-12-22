@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { tmiBitti } from '../../../../../../arkon/web/src/data/biten-is.ts';
 import { kayitIlgili } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { ArkonDeposu } from '../veri/depo.ts';
-import { sonucAlanlari, sunucuSaglami } from './kurallar.ts';
+import { coreHali, gercekSonuc, sonucAlanlari, sunucuSaglami } from './kurallar.ts';
 import type { Is, Pkg, Result } from './tipler.ts';
 
 // Aynı istasyona bağlı öteki cihazın yazdığı sayım ve durum bu ekrana gelir: ekran, sayfa yenilense göreceği değeri gösterir. Bu cihazda
@@ -30,14 +30,16 @@ export const gitmemisKayitVar = (kuyruk: readonly { tur: string; satir: Record<s
 
 // Yenilemedeki kural (`acilisIyisi`): sağlam, sonuç belgesiyle sunucunun saydığından büyük olanıdır. Ölçüm ve iğne belgeden alınmaz:
 // değişmeleri kayıt başlatmaz, burada henüz yazılmamış olabilirler. Takım tabanı belgede yoksa ekrandaki kalır.
-export function uzakHal(x: Is, r: Result | null | undefined, p: Pkg | null | undefined): Is {
+export function uzakHal(x: Is, belge: Result | null | undefined, p: Pkg | null | undefined): Is {
+  const r = p && belge ? gercekSonuc(belge, p) : belge;
   const tmi = (p as { tmi?: object } | null | undefined)?.tmi;
   const pkg = x.pkg && tmi !== undefined ? ({ ...x.pkg, tmi } as Pkg) : x.pkg;
   const saglam = sunucuSaglami(p) ?? 0;
-  if (!r) return { ...x, pkg, good: Math.max(x.good, saglam) } as Is;
+  const hal = coreHali(r, p);
+  if (!r) return { ...x, pkg, good: Math.max(x.good, saglam), ...(hal === null ? null : { state: hal }) } as Is;
   const { state, good, scrap, acks, toolsAt, sr, kart } = sonucAlanlari(r);
   return {
-    ...x, pkg, state: tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : state, good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
+    ...x, pkg, state: tmiBitti(pkg as Parameters<typeof tmiBitti>[0]) ? 'done' : hal ?? state, good: Math.max(good, saglam), scrap, acks, toolsAt: { ...x.toolsAt, ...toolsAt }, sr,
     ...(kart === (x.kart ?? null) ? null : { kart, kartSistemden: false }),
   } as Is;
 }

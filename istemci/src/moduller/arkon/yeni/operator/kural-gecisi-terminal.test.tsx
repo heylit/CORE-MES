@@ -170,7 +170,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
   }, 40000);
 
   // 4693 D2: devralınan makine emirde seçili değilse sunucu devralmayı gerekçe ister diye reddeder; pencere açılır, aynı devralma gerekçeyle gider.
-  async function devralmayaKadar(cevaplar: (() => Response)[]): Promise<unknown[]> {
+  async function devralmayaKadar(cevaplar: (() => Response)[], tutan = { id: 9, ad: 'Deneme kişi' }, pencerede?: (p: HTMLElement) => void): Promise<unknown[]> {
     const gidenler: unknown[] = [];
     kur({ 'uretim-emirleri.terminal-kartsiz-baslatma': 'sor' }, (a, istek) => {
       if (!a.endsWith('/arkon/makine-devral')) return null;
@@ -180,7 +180,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
       const baslat = tur === 'events' ? satirlar.find((x) => x['state'] === 'running') : undefined;
       if (baslat === undefined) return { eklenen: satirlar.length };
       return { eklenen: 0, uyarilar: [], reddedilen: [{ cid: String(baslat['cid']), ileti: 'MK-2 dolu', tmiDurum: 'queued', makineDolu: {
-        devralEmirId: 77, doluOlan: { kullanimId: 5, makine: { id: 2, ad: 'Deneme makine 2' }, emir: { id: 88, emirNo: 'UE-DENEME-88' }, kisi: { id: 9, ad: 'Deneme kişi' }, baslama: '2026-10-21T10:30:00+03:00' },
+        devralEmirId: 77, devralIsEmriId: 771, doluOlan: { isEmriId: 881, kullanimId: 5, makine: { id: 2, ad: 'Deneme makine 2' }, emir: { id: 88, emirNo: 'UE-DENEME-88' }, kisi: tutan, baslama: '2026-10-21T10:30:00+03:00' },
       } }] };
     });
     arkonAc('/uretim-terminali');
@@ -191,7 +191,9 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const k = await screen.findByRole('dialog', { name: 'Malzeme kartını okut' }, { timeout: 10000 });
     fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
     fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
-    fireEvent.click(await screen.findByRole('button', { name: DEVRAL }, { timeout: 15000 }));
+    const durdur = await screen.findByRole('button', { name: DEVRAL }, { timeout: 15000 });
+    pencerede?.(durdur.closest('[role="dialog"]') as HTMLElement);
+    fireEvent.click(durdur);
     const p = await screen.findByRole('dialog', { name: 'Bu iş şu kurala takıldı' }, { timeout: 10000 });
     expect(p.textContent).toContain('Emirde seçili olmayan makine');
     expect(screen.queryByRole('button', { name: DEVRAL })).toBeNull();
@@ -205,9 +207,17 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const gidenler = await devralmayaKadar([DISI_RET, () => new Response(JSON.stringify({ tamam: true }), { status: 200 })]);
     fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle başlat' }));
     await waitFor(() => { expect(gidenler).toHaveLength(2); }, { timeout: 10000 });
+    expect(gidenler[0]).toMatchObject({ emirId: 77, isEmriId: 771, kullanimId: 5, durdurulanEmirId: 88, durdurulanIsEmriId: 881 });
     expect(gidenler[1]).toEqual({ ...(gidenler[0] as object), kuralGecisi: { kurallar: ['emir-makinesi-disi'], gerekce: 'ORN-TEZGAH-1 arızalı' } });
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Bu iş şu kurala takıldı' })).toBeNull(); }, { timeout: 10000 });
     expect(await screen.findByText(/UE-DENEME-88 durduruldu; işiniz başlatıldı/)).toBeTruthy();
+  }, 40000);
+
+  it('4727: makineyi oturumdaki operatör tutuyorsa pencere "siz başlattınız" der', async () => {
+    let metin = '';
+    await devralmayaKadar([DISI_RET], { id: OPERATOR.kullanici.id, ad: OPERATOR.kullanici.ad }, (p) => { metin = p.textContent; });
+    expect(metin).toContain('Deneme makine 2 makinesinde UE-DENEME-88 işini siz başlattınız, önce durdurulmalı.');
+    expect(metin).not.toContain(`${OPERATOR.kullanici.ad}, `);
   }, 40000);
 
   it('4693 D2: devralma gerekçesi yine reddedilirse pencere nedeniyle açık kalır; Vazgeç işin başlatılmadığını söyler', async () => {

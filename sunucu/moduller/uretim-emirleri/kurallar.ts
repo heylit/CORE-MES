@@ -104,7 +104,7 @@ export const KATILIM_YOK = 'Bu işte açık ya da duraklatılmış çalışmanı
 export const EKIP_DISI = 'Bu istasyonun ekibinde değilsiniz; işe katılamazsınız.';
 export const KATILIM_TEK_ACIK = 'uretim_emirleri_katilim_kiside_tek_acik';
 export const DURAKLI_DURDUR = 'Duraklamış iş durdurulamaz; önce devam ettirin.';
-export const MAKINE_DOLU = 'Bu makinede başka biri iş başlatmış; önce onun durdurulması gerek. Onaylarsanız o işi durdurup sizin için başlatabilirsiniz.';
+export const MAKINE_DOLU = 'Bu makinede başka bir iş açık; önce onun durdurulması gerek. Onaylarsanız o iş durdurulur ve sizinki başlatılır.';
 export const MAKINEDE_AYNI_IS = 'Bu iş bu makinede zaten çalışıyor.';
 export const MAKINE_SECILEMEZ = 'Seçilen makine bu istasyonda değil ya da çalışır durumda değil.';
 // 2055 a: makinesi olan istasyonda iş makinesiz başlamaz. Seçim ve plan ataması yoksa tek çalışır makine kendiliğinden alınır;
@@ -128,7 +128,7 @@ export const kendiligindenMakine = (insanli: boolean, calisir: readonly number[]
 };
 export const DEVRAL_DEGISTI = 'Makinedeki iş değişti; ekranı yenileyip yeniden deneyin.';
 export const DEVRAL_DURUMU = 'Makine devralınarak yalnız planlı, duraklamış ya da durmuş iş başlatılır.';
-export const ISTASYON_DOLU = 'Bu istasyonda başka biri iş başlatmış; önce onun durdurulması gerek. Onaylarsanız o işi durdurup sizin için başlatabilirsiniz.';
+export const ISTASYON_DOLU = 'Bu istasyonda başka bir iş açık; önce onun durdurulması gerek. Onaylarsanız o iş durdurulur ve sizinki başlatılır.';
 export const MAKINEDE_TEK = 'uretim_emirleri_makine_kullanimi_makinede_tek';
 export const ISTASYONDA_TEK = 'uretim_emirleri_makine_kullanimi_istasyonda_tek';
 

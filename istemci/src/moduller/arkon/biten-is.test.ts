@@ -152,6 +152,11 @@ describe('durumIletisi: devralma sonrası CORE hâli', () => {
     const e = durumIletisi(ileti, 'DN-TORNA-1')!;
     expect(durumEsitle(isler, e).map((x) => x.state)).toEqual(['paused', 'paused', 'running']);
   });
+  it('4727: adımı belli hâl emrin öteki adımına yazılmaz; bölünmüş adımın parçaları aynı hâli alır', () => {
+    const isler = ['tmi-ie-7', 'tmi-ie-7-p2', 'tmi-ie-71', 'tmi-ie-8'].map((id) => ({ no: 'UE-1', pkg: { id }, state: 'running', good: 0, scrap: 0 }));
+    const e = durumIletisi({ ...ileti, pkgId: 'tmi-ie-7' }, 'DN-TORNA-1')!;
+    expect(durumEsitle(isler, e).map((x) => x.state)).toEqual(['paused', 'paused', 'running', 'running']);
+  });
 });
 
 // Denetim #24: sonradan TMI'ye yazılamayan sayım `$tmiRet` iletisiyle gelir; yalnız sayımı yapan kişinin tableti geri çevirir.

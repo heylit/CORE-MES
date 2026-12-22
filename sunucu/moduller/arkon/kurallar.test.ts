@@ -1142,6 +1142,7 @@ test('plansızKaynak: bitmiş iş emri paketinden yalnız tmi.plan düşer; plan
   assert.deepEqual(p.tmi.plan, PLANSIZ, 'girdi değişmez');
   const plansiz = { tmi: { emirId: 1 } };
   assert.equal(plansizKaynak(plansiz), plansiz);
+  assert.deepEqual(plansizKaynak({ id: 'tmi-ie-4', tmi: { isEmriId: 4, hal: 'running' } }), { id: 'tmi-ie-4', tmi: { isEmriId: 4 } }, 'yayın anındaki hâl kapanan işte kalmaz');
   assert.equal(plansizKaynak(null), null);
 });
 

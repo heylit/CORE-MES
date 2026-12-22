@@ -1062,6 +1062,7 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
     kullanimId: acik.id,
     makine: acik.makineId === null ? null : { id: acik.makineId, ad: makine?.ad ?? `#${acik.makineId}` },
     emir: { id: acik.emirId, emirNo: acik.emirNo },
+    isEmriId: acik.isEmriId,
     kisi: adli((await adlariAl(db)).kisi, acik.kisiId, 'Kişi'),
     baslama: acik.baslama,
   };

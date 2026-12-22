@@ -116,7 +116,14 @@ export function gecikmeliRet(m: unknown, kullaniciId: string | undefined): { sto
 // devam reddedildiyse ama iş CORE'da çalışıyorsa çalışıyor görünür). Eşitleme yeni durum kaydı yazmaz.
 const ESITLENEN_DURUMLAR = new Set(['running', 'paused', 'stopped', 'queued', 'done']);
 // pkgId undefined: emrin bu istasyondaki bütün işleri (CORE hâli emrin hâlidir).
-export interface DurumEsitleme { orderNo: string; pkgId: string | null | undefined; state: string }
+// adimPaketi: CORE'un bildirdiği hâl yalnız bu adımındır; bölünmüş adımın parçaları (`<paket>-p<no>`) aynı hâli paylaşır.
+export interface DurumEsitleme { orderNo: string; pkgId: string | null | undefined; state: string; adimPaketi?: string }
+
+export function durumunIsiMi(is: { no?: unknown; pkg?: { id?: unknown } | null }, e: DurumEsitleme): boolean {
+  const id = is.pkg?.id ?? null;
+  if (is.no !== e.orderNo || (e.pkgId !== undefined && id !== e.pkgId)) return false;
+  return e.adimPaketi === undefined || id === e.adimPaketi || (typeof id === 'string' && id.startsWith(`${e.adimPaketi}-p`));
+}
 
 export function durumEsitleme(detay: unknown): DurumEsitleme | null {
   const d = detay as { kind?: unknown; row?: Record<string, unknown>; tmiDurum?: unknown } | null | undefined;
@@ -129,17 +136,17 @@ export function durumEsitleme(detay: unknown): DurumEsitleme | null {
 
 export function durumEsitle<T extends DurumluIs>(isler: readonly T[], e: DurumEsitleme): T[] {
   return isler.map((is) => {
-    if (is.no !== e.orderNo || (e.pkgId !== undefined && (is.pkg?.id ?? null) !== e.pkgId) || is.state === e.state) return is;
+    if (!durumunIsiMi(is, e) || is.state === e.state) return is;
     return e.state === 'queued' ? { ...is, state: e.state, startedAt: undefined } : { ...is, state: e.state };
   });
 }
 
 // Makine devralınınca CORE iki işin yeni hâlini `$durum` iletisiyle yayar (sunucu `devralmaHaliniYay`): istasyonun tableti o emri eşitler.
 export function durumIletisi(m: unknown, istasyon: string): DurumEsitleme | null {
-  const d = m as { type?: unknown; machine?: unknown; orderNo?: unknown; state?: unknown } | null | undefined;
+  const d = m as { type?: unknown; machine?: unknown; orderNo?: unknown; state?: unknown; pkgId?: unknown } | null | undefined;
   if (d?.type !== '$durum' || d.machine !== istasyon || typeof d.orderNo !== 'string' || d.orderNo === '') return null;
   if (typeof d.state !== 'string' || !ESITLENEN_DURUMLAR.has(d.state)) return null;
-  return { orderNo: d.orderNo, pkgId: undefined, state: d.state };
+  return { orderNo: d.orderNo, pkgId: undefined, state: d.state, ...(typeof d.pkgId === 'string' ? { adimPaketi: d.pkgId } : {}) };
 }
 
 // Sunucunun reddettiği başlatma (kayıttan önceki 409 ya da CORE reddi): iş başlamadı, terminal çalışıyor göstermez. Üretimi olmayan iş

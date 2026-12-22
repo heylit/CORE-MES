@@ -2140,7 +2140,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     // İstasyon talaşlı ve emrin CNC kurulumunda onayı yok: hazırlık uyarısı (kilit değil). Adımın ilk parça seçimi varsayılan (her kurulumda): TMI ilk parça kapısı var.
     const planSaati = (p1['tmi'] as { planSaati?: unknown }).planSaati;
     assert.ok(planSaati, 'canlı plandaki işin plan saati');
-    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, fasonDonusu: false, planSaati, hatali: 0, saglam: 0, yer: await makinesi(ie1!) });
+    assert.deepEqual(p1['tmi'], { emirId: r.emirId, isEmriId: ie1, opNo: 10, plan: { canli: true, sira: 1, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, hazirlik: 'yok', ilkParcaGerekli: true, hal: 'queued', fasonDonusu: false, planSaati, hatali: 0, saglam: 0, yer: await makinesi(ie1!) });
     assert.deepEqual(tmiPlani(p3), { canli: true, sira: 2, eslesiyor: true, kaynak: await makinesi(ie1!), zorunlu: false }, 'aynı makinede ikinci iş');
     const tek = await paketOku(ieKimligi(ie2!));
     assert.deepEqual(tek?.govde, p2);
@@ -3468,7 +3468,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   // ---------------- terminal: makine seçimi, makine devralma ve aynı işe katılım (kart #1148) ----------------
 
-  type KayitCevabi = { eklenen: number; reddedilen: { cid: string; ileti: string; makineDolu?: { devralEmirId: number; doluOlan: { kullanimId: number; makine: { id: number; ad: string } | null; emir: { id: number; emirNo: string }; kisi: { id: number; ad: string } } }; calismaDevral?: { emirId: number; isEmriId: number | null; adlar: string[] }; tmiDurum?: string }[]; uyarilar: { cid: string; ileti: string }[] };
+  type KayitCevabi = { eklenen: number; reddedilen: { cid: string; ileti: string; makineDolu?: { devralEmirId: number; devralIsEmriId?: number | null; doluOlan: { isEmriId?: number | null; kullanimId: number; makine: { id: number; ad: string } | null; emir: { id: number; emirNo: string }; kisi: { id: number; ad: string } } }; calismaDevral?: { emirId: number; isEmriId: number | null; adlar: string[] }; tmiDurum?: string }[]; uyarilar: { cid: string; ileti: string }[] };
   const olayEkle = (cerez: string, satir: Record<string, unknown>) => istek<KayitCevabi>(cerez, 'POST', `/arkon/kayitlar/events/ekle`, { satirlar: [satir], kaynak: 'y1' });
   const kisiKimligi = async (kullaniciAdi: string): Promise<number> => (await vt().tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [kullaniciAdi]))!.id;
   const operatorKur = async (ad: string): Promise<string> => {
@@ -3766,6 +3766,46 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const ok2 = await istek(operator, 'POST', '/arkon/makine-devral', { emirId: ucuncu, kullanimId: red2.makineDolu!.doluOlan.kullanimId, durdurulanEmirId: ilk });
     assert.equal(ok2.durum, 200, JSON.stringify(ok2.govde));
     assert.deepEqual((await durumIletileri()).slice(sonra).map((g) => g['orderNo']), [(await emirOku(ucuncu)).emirNo]);
+  });
+
+  // 4727: hâl emrin değil adımındır. Aynı emrin iki adımı aynı makinede: biri çalışırken öteki çalışıyor görünürse terminalden ne durdurulur ne başlatılır.
+  test('4727: aynı emrin iki adımı aynı makinedeyken ret, devralma iletisi ve paket her adımın kendi hâlini taşır', async () => {
+    const r = await rotaliEmirKur({ ucuncuIlkte: true });
+    istasyonId = r.ilkId;
+    const [ie1, , ie3] = await isEmriIdleri(r.emirId) as [number, number, number];
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'bagimsiz' WHERE id = $1", [ie3]);
+    for (const ie of [ie1, ie3]) await yayinla(ieKimligi(ie));
+    const haller = async () => {
+      const p = await paketler();
+      return [ie1, ie3].map((ie) => (p.get(ieKimligi(ie))!.govde as { tmi?: { hal?: string } }).tmi?.hal);
+    };
+    const kaydet = async (ie: number, hal: string, ek: object = {}) => {
+      const o = ieOlay(ie, hal, { machine: r.ilk, ...ek });
+      return { cid: o.cid, red: (await olayEkle(operator, o)).govde.reddedilen[0] };
+    };
+    const mcs = [r.makineKodlari[0]!];
+    assert.deepEqual(await haller(), ['queued', 'queued']);
+    assert.equal((await kaydet(ie1, 'running', { mcs })).red, undefined);
+    assert.deepEqual(await haller(), ['running', 'queued']);
+
+    const { cid: redCid, red } = await kaydet(ie3, 'running', { mcs });
+    assert.deepEqual([red?.tmiDurum, red?.makineDolu?.devralIsEmriId, red?.makineDolu?.doluOlan.isEmriId], ['queued', ie3, ie1], 'reddedilen adım başlamadı; dolu yer aynı emrin öteki adımıdır');
+
+    const son = (await vt().tek<{ n: number }>('SELECT coalesce(max(id), 0)::float8 AS n FROM arkon_ileti'))!.n;
+    const devral = await istek(operator, 'POST', '/arkon/makine-devral', {
+      emirId: r.emirId, isEmriId: ie3, kullanimId: red!.makineDolu!.doluOlan.kullanimId, cid: redCid, durdurulanEmirId: r.emirId, durdurulanIsEmriId: ie1,
+    });
+    assert.equal(devral.durum, 200, JSON.stringify(devral.govde));
+    const emirNo = (await emirOku(r.emirId)).emirNo;
+    const ileti = (ie: number, state: string) => ({ type: '$durum', machine: r.ilk, orderNo: emirNo, state, pkgId: ieKimligi(ie) });
+    assert.deepEqual((await vt().sorgu<{ govde: unknown }>("SELECT govde FROM arkon_ileti WHERE id > $1 AND govde->>'type' = '$durum' ORDER BY id", [son])).map((x) => x.govde),
+      [ileti(ie3, 'running'), ileti(ie1, 'stopped')]);
+    assert.deepEqual(await haller(), ['stopped', 'running']);
+
+    // Duran adımı yeniden durdurmak reddedilir; ekrana dönen hâl öteki adımın "çalışıyor"u değildir.
+    assert.equal((await kaydet(ie1, 'stopped', { reason: 'IS-DEGISIMI' })).red?.tmiDurum, 'stopped');
+    assert.equal((await kaydet(ie3, 'done')).red, undefined);
+    assert.equal((await haller())[1], undefined, 'biten adımda hâl alanı yoktur');
   });
 
   test('devralma reddedilmiş kaydı çözer: kaydı yazan kişi devralınca yansıma "yazildi" olur ve neden temizlenir; başkasının kaydı çözülmez', async () => {

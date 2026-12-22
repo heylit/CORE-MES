@@ -37,4 +37,16 @@ describe('makine devralma sorusu', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(devralMetni({ ...RED, doluOlan: { ...RED.doluOlan, makine: null } })).toBe('Deneme Operatör, bu istasyonda UE-000009 işini başlattı, önce durdurulmalı.');
   });
+
+  it('4727: makineyi oturumdaki kişi tutuyorsa pencere başkasıymış gibi yazmaz', () => {
+    render(<MakineDevralPenceresi red={RED} benim="4" yukleniyor={false} onayla={vi.fn()} vazgec={vi.fn()} />);
+    expect(screen.getByText('Torna 1 makinesinde UE-000009 işini siz başlattınız, önce durdurulmalı.')).toBeTruthy();
+    expect(screen.queryByText(/Deneme Operatör/)).toBeNull();
+    expect(devralMetni({ ...RED, devralEmirId: 9, doluOlan: { ...RED.doluOlan, makine: null } }, 4)).toBe('Bu istasyonda UE-000009 emrinin öteki adımını siz başlattınız, önce durdurulmalı.');
+    expect(devralMetni(RED, 5)).toContain('Deneme Operatör, ');
+  });
+
+  it('4727: makineyi aynı emrin öteki adımı tutuyorsa adımı söyler', () => {
+    expect(devralMetni({ ...RED, devralEmirId: 9 })).toBe('Deneme Operatör, Torna 1 makinesinde UE-000009 emrinin öteki adımını başlattı, önce durdurulmalı.');
+  });
 });
