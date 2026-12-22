@@ -12,6 +12,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri } from './disari.ts';
 import { binde } from './kurallar.ts';
 import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
+import { emirlerinParcaBirimleri, satirlariOlc } from './servis/uretim.ts';
 import { emirsizSatirlariBol, kaynakPaylari, konumdakiSerbest, type EmirsizKaynak } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -205,5 +206,21 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 7, now())', [b.malzemeId, konumId, b.partiId, b.statuId]);
     const [[sonra], n] = await olcum([kaynak, { ...kaynak, konumId, serbest: '7' }]);
     assert.deepEqual([sonra!.length, n], [paylar!.length + 1, once]);
+  });
+
+  // 4698: istasyon sepeti ve teslim kutusu, satırların emirleri için bir parçanın stok miktarını okur; okuma emir sayısıyla büyümez.
+  test('parça birimleri salt okunur okumada tek seferde çözülür', async () => {
+    const emirler = [await emirAc(false), await emirAc(false), await emirAc(false), await emirAc(false)];
+    const say = (l: number[]) => sorguSay(async (db) => { await db.sorgu('SET TRANSACTION READ ONLY'); return emirlerinParcaBirimleri(db, l); });
+    const [bir, n1] = await say(emirler.slice(0, 1));
+    const [dort, n4] = await say(emirler);
+    assert.deepEqual([bir.size, dort.size], [1, 4]);
+    assert.equal(n4, n1, `1 emirde ${String(n1)}, 4 emirde ${String(n4)} sorgu`);
+  });
+  test('parça olmayan malzemenin satırı stok birimini taşır; adetle izlenen kartta birim gelmez', async () => {
+    const [cubuk, civata] = [await kart('hammadde'), await kart('hammadde')];
+    await o().sahip.sorgu("UPDATE malzeme_katalog_karti SET kayit = jsonb_set(kayit::jsonb, '{com,birim}', '\"Adet\"') WHERE no = $1", [civata]);
+    const satir = (malzemeId: number) => ({ malzemeId, statuId: null, uretimEmriId: null });
+    assert.deepEqual(await tx((db) => satirlariOlc(db, [satir(cubuk), satir(civata)])), [{ ...satir(cubuk), birim: 'kg' }, satir(civata)]);
   });
 });

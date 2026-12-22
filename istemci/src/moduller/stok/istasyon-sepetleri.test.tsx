@@ -340,6 +340,61 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
   const cikanla = (ek: Partial<IstasyonSepetiSatiri>): IstasyonSepetleriCevabi => ({ ...CEVAP, cikan: [{ ...SATIR, ...ek }] });
   const kutu = (ad: string) => screen.findByRole<HTMLInputElement>('textbox', { name: ad });
 
+  // 4698 D4: bir parça 0,5 kg. Pencere adet yazar ve adet okur, sunucuya kg gider.
+  it('kg hammaddeli parça: çıkan, gelen ve bekleyen adet gösterir; 2 yazınca 1 kg gider, kutu kalan 1 adede döner', async () => {
+    const { gonderilen } = kurTazelenen({
+      ...cikanla({ miktar: '1.500', yolda: '7.500', birAdet: 0.5, baskaYerde: [{ konumKod: 'ORN-ARA', miktar: '1.000' }] }),
+      gelen: { yolda: [{ ...YOLDA, miktar: '2.000', birAdet: 0.5 }], bekleyen: [{ ...SATIR, malzemeId: 906, miktar: '4.500', birAdet: 0.5, kaynak: { id: 9, kod: 'ORN-KES', ad: 'ORN Kesim' } }] },
+    });
+    const cikan = within(await screen.findByRole('region', { name: 'Çıkan sepet' }));
+    expect(cikan.getByText(/· 3 adet$/)).toBeTruthy();
+    expect(cikan.getByText(/^15 adet yolda/)).toBeTruthy();
+    expect(cikan.getByText('2 adet ORN-ARA konumunda bu emre ayrıldı.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Teslim al, 4 adet' })).toBeTruthy();
+    const adet = await kutu('Teslim edilecek adet');
+    expect(adet.value).toBe('3');
+    fireEvent.change(adet, { target: { value: '2' } });
+    fireEvent.click(cikan.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['1.000']));
+    await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Eksik geldi' }));
+    expect((await kutu('Alınan miktar')).value).toBe('9');
+    fireEvent.change(await kutu('Alınan miktar'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bu miktarı al' }));
+    await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['4.000']));
+  });
+  it('parça olmayan hammadde birimiyle yazılır: elde 30 kg, yolda 4 kg; sayılan kutusu kg ister', async () => {
+    const { gonderilen } = kurTazelenen({
+      ...cikanla({ miktar: '30.000', koken: 'teslim', statuId: null, birim: 'kg', sonraki: null, sonrakiYok: 'rota-disi', baskaYerde: [{ konumKod: 'ORN-ARA', miktar: '2.500' }] }),
+      gelen: { yolda: [{ ...YOLDA, statuId: null, miktar: '4.000', birim: 'kg' }], bekleyen: [{ ...SATIR, malzemeId: 906, statuId: null, miktar: '4.500', birim: 'kg', kaynak: { id: 9, kod: 'ORN-KES', ad: 'ORN Kesim' } }] },
+    });
+    expect(within(await screen.findByRole('list', { name: 'Elde' })).getByText(/· 30 kg$/)).toBeTruthy();
+    expect(screen.getByText('2,5 kg ORN-ARA konumunda bu emre ayrıldı.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
+    expect((await kutu('Sayılan miktar (kg)')).value).toBe('4');
+    fireEvent.click(screen.getByRole('button', { name: 'Eksik geldi' }));
+    fireEvent.change(await kutu('Alınan miktar (kg)'), { target: { value: '3,5' } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bu miktarı al' })[1]!);
+    await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['3.5']));
+  });
+  it('kg hammaddeli parça: gelen teslimde sayılan adet kg olarak gider, fazlası adetle söylenir; üretim etiketi de adetle', async () => {
+    const { gonderilen } = kurTazelenen({
+      ...cikanla({ miktar: '2.000', birAdet: 0.5, etiketlenen: '0.500', sonEtiketId: 11, sonraki: null, sonrakiYok: 'ayni-istasyon' }),
+      gelen: { yolda: [{ ...YOLDA, miktar: '2.000', birAdet: 0.5 }], bekleyen: [] },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Sayıyı düzelt' }));
+    expect((await kutu('Sayılan adet')).value).toBe('4');
+    fireEvent.change(await kutu('Sayılan adet'), { target: { value: '5' } });
+    expect(screen.getByText(/Gönderilenden 1 adet fazla/)).toBeTruthy();
+    expect(screen.getByText('Etiketli 1 / 4 adet')).toBeTruthy();
+    const etiket = await kutu('Etiketlenecek adet');
+    expect(etiket.value).toBe('3');
+    fireEvent.change(etiket, { target: { value: '4' } });
+    expect(screen.getByText('En çok 3 adet.')).toBeTruthy();
+    fireEvent.change(etiket, { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas' }));
+    await waitFor(() => expect(gonderilen('/stok/uretim-etiketleri')).toEqual(['1.000']));
+  });
   it('Teslim et: 3 iken 18 olunca kutu 18 olur ve 18 gider', async () => {
     const { tazele, gonderilen } = kurTazelenen(cikanla({ miktar: '3.000' }));
     expect((await kutu('Teslim edilecek adet')).value).toBe('3');

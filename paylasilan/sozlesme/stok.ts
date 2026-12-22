@@ -1627,6 +1627,10 @@ export const teslim = z.object({
   uretimEtiketleri: z.array(z.object({ no: z.string(), miktar: ondalikMetinSemasi })).optional(),
   // 4706: üretim lotunun depodan ilk çıkışı lotun kartıyla gider, ayrı teslim etiketi basılmaz. basili: kartın kâğıdı zaten var.
   malzemeKarti: z.object({ id: z.number().int(), lotNo: z.string(), basili: z.boolean() }).optional(),
+  // 4698: yoldaki ara adım parçasının bir adedi stokta kaç birim (hammaddesi kg ise 0,5 gibi). Bir adet bir birimse ya da bilinmiyorsa gelmez.
+  birAdet: z.number().positive().optional(),
+  // 4698: parça olmayan malzemenin (yoldaki 40 kg çubuk) stok birimi; adetle izlenen kartta ve adede çevrilen parçada gelmez.
+  birim: z.string().optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -1845,6 +1849,8 @@ export const istasyonSepetiCevabi = z.object({
     rezervPayi: z.boolean().optional(),
     // 4700: satır emrin burada ürettiğinden az gösteriyorsa payın geçtiği öteki konumlar; fark yoksa gelmez.
     baskaYerde: z.array(z.object({ konumKod: z.string(), miktar: ondalikMetinSemasi })).optional(),
+    // 4698: teslim.birAdet ve teslim.birim ile aynı; miktarlar stok biriminde kalır, ekran adet yazar ve okur ya da birimi yazar.
+    birAdet: z.number().positive().optional(), birim: z.string().optional(),
   })),
 });
 export type IstasyonSepetiCevabi = z.output<typeof istasyonSepetiCevabi>;
@@ -1889,7 +1895,7 @@ export const ISTASYON_ETIKETI_EN_COK = 200;
 export const istasyonEtiketleriCevabi = z.object({
   etiketler: z.array(z.object({
     tur: z.enum(['uretim-etiketi', 'teslim']), id: z.number().int(), no: z.string(), miktar: ondalikMetinSemasi, zaman: zamanSemasi,
-    kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI),
+    kisiAd: z.string().nullable(), hedef: z.string().nullable(), durum: z.enum(ISTASYON_ETIKETI_DURUMLARI), birAdet: z.number().positive().optional(),
   })),
   // 4620 D8: lotlu emirde istasyonda stoğu olan açık lot kartları (emrin ve ona katılmış kolların; birleşmiş, iptal ve -H yok), yeni önce.
   // miktar: lotun kart malzemesindeki bu istasyondaki bakiyesi. Yeniden basım POST /stok/uretim-lotlari/:id/yeniden-bas ile.

@@ -313,12 +313,36 @@ export async function tasinanGirdileri(
 }
 // 4698: emrin parçası stokta hangi birimle durur. Ara adımın statüsündeki parça taşınan malzemenin biriminde (kg, metre) durur; bir parça
 // `birAdet` kadardır. Adımın çıktı kartı ve emrin ürünü bir parça için birdir. Çok adım tek okumada çözülür, bitmiş adım da sayılır.
-export async function emrinParcaBirimleri(db: Db, uretimEmriId: number): Promise<{ malzemeId: number; statuId: number | null; birAdet: number }[]> {
-  const isEmriIdleri = (await emirlerinIsEmriIdleri(db, [uretimEmriId])).get(uretimEmriId) ?? [];
-  await adimlariHazirla(db, isEmriIdleri);
+export interface ParcaBirimi { malzemeId: number; statuId: number | null; birAdet: number }
+export async function emirlerinParcaBirimleri(db: Db, uretimEmriIdleri: readonly number[]): Promise<Map<number, ParcaBirimi[]>> {
+  const isEmirleri = await emirlerinIsEmriIdleri(db, uretimEmriIdleri);
+  await adimlariHazirla(db, [...isEmirleri.values()].flat());
+  const l = new Map<number, ParcaBirimi[]>();
+  for (const id of uretimEmriIdleri) l.set(id, await emrinParcaBirimleri(db, id, isEmirleri.get(id) ?? []));
+  return l;
+}
+export function parcaBirimi(x: { malzemeId: number; statuId: number | null }, birimler: readonly ParcaBirimi[]): number | undefined {
+  return birimler.find((y) => y.malzemeId === x.malzemeId && y.statuId === x.statuId)?.birAdet;
+}
+// Satırın ölçüsü: ara adım parçasında bir adedinin stoktaki miktarı, parça olmayan malzemede (kg, metre) stok birimi. İkisi de yoksa sayı adettir.
+export interface SatirOlcusu { birAdet?: number; birim?: string }
+interface OlculenSatir { malzemeId: number; statuId: number | null; uretimEmriId: number | null }
+export async function satirlariOlc<T extends OlculenSatir>(db: Db, satirlar: readonly T[], okunan?: ReadonlyMap<number, ParcaBirimi[]>): Promise<(T & SatirOlcusu)[]> {
+  if (satirlar.length === 0) return [];
+  const emirler = [...new Set(satirlar.flatMap((x) => (x.statuId === null || x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
+  const birimler = okunan ?? (emirler.length === 0 ? new Map<number, ParcaBirimi[]>() : await emirlerinParcaBirimleri(db, emirler));
+  const kartlar = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeId));
+  return satirlar.map((x) => {
+    const birAdet = parcaBirimi(x, (x.uretimEmriId === null ? undefined : birimler.get(x.uretimEmriId)) ?? []);
+    if (birAdet !== undefined) return birAdet === 1 ? x : { ...x, birAdet };
+    const birim = kartlar.get(x.malzemeId)?.birim?.trim();
+    return !birim || birim.toLocaleLowerCase('tr') === 'adet' ? x : { ...x, birim };
+  });
+}
+async function emrinParcaBirimleri(db: Db, uretimEmriId: number, isEmriIdleri: readonly number[]): Promise<ParcaBirimi[]> {
   const malzemeNo = (await adimOkumasi.emirOzeti(db, uretimEmriId))?.malzemeNo ?? null;
   if (malzemeNo === null) return [];
-  const l = new Map<string, { malzemeId: number; statuId: number | null; birAdet: number }>();
+  const l = new Map<string, ParcaBirimi>();
   const ekle = (malzemeId: number, statuId: number | null, birAdet: number) => { if (birAdet > 0) l.set(`${malzemeId}:${statuId ?? ''}`, { malzemeId, statuId, birAdet }); };
   ekle(malzemeNo, null, 1);
   for (const id of isEmriIdleri) {
