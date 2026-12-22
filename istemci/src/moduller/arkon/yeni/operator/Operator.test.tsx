@@ -680,6 +680,9 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
       if (String(adres).includes('/uretim-emirleri/7/hatali')) {
         hatali.push({ govde: JSON.parse(String(istek?.body)), kimlik: new Headers(istek?.headers).get('istek-kimligi') });
+        if (hatali.length === 1) {
+          return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN lot seçin', ayrinti: { neden: 'lot-secilmeli', lotlar: [{ id: 40, lotNo: 'UL-2600007', kalan: 8 }, { id: 39, lotNo: 'UL-2600006', kalan: 4 }] } }), { status: 409 });
+        }
         return new Response(JSON.stringify({
           kayitId: 1, hedefEmir: { id: 8, emirNo: 'UE-DENEME-7-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
         } satisfies HataliCevabi), { status: 200 });
@@ -704,8 +707,14 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     fireEvent.click(within(pencere).getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.change(within(pencere).getByLabelText('Hatalı adet'), { target: { value: '2' } });
     fireEvent.click(within(pencere).getByRole('button', { name: /Kaliteye ayır/ }));
-    await waitFor(() => { expect(hatali).toHaveLength(1); });
-    expect(hatali[0]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null });
+    // 4694: lot belli değil; pencere açık kalır ve sorar, seçilen lotla yeniden gönderilir.
+    fireEvent.click(await within(pencere).findByRole('radio', { name: /UL-2600007/ }));
+    expect(hatali[0]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null, lotSorulur: true });
+    expect(screen.queryByText(/CORE kabul etmedi/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kaliteye ayır/ }));
+    await waitFor(() => { expect(hatali).toHaveLength(2); });
+    expect(hatali[1]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null, refakatPartisiId: 40 });
+    expect(hatali[1]?.kimlik).not.toBe(hatali[0]?.kimlik);
     expect(hatali[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
     expect(await screen.findByText(/2 adet kaliteye ayrıldı · etiketi Basılacaklar'da \(basma izni yok\): UL-2600007-H, UL-2600007-A · kol UE-DENEME-7-K1 · karar kalitede/)).toBeTruthy();
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');

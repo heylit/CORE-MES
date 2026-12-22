@@ -35,7 +35,7 @@ import { useNumuneYolu } from './numune-yolu.ts';
 import {
   KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, isEmriIsi, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import type { AdimPaylariCevabi, HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimPaylariCevabi, HataliCevabi, HataliGovdesi, HataliIptalAdayiCevabi, HataliIptalCevabi, HataliLotSecimi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
 import { topluGirisBuyukMu } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
@@ -97,7 +97,7 @@ import { SiraOnizleme } from './SiraOnizleme.tsx';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
-  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIptalYeri, hataliIstegi,
+  CagriPenceresi, CagriTakibi, DurusPenceresi, GecisPenceresi, HataliPenceresi, HurdaPenceresi, NumunePenceresi, SonrakiHazirlik, VardiyaPenceresi, hataliIptalYeri, hataliIstegi, hataliLotSecimi,
   type HataliGirdisi,
 } from './Pencereler.tsx';
 import { KaliteGorunumu } from './KaliteGorunumu.tsx';
@@ -1550,8 +1550,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (kmBagsizPlan(o.pkg.plan)) { say(bagsizNumuneBildirimi(items.length, gonderimMetni(gonderim), ilkParcaKalemleri(o).some((k) => items.some((b) => b.id === k.id))), 'alert', 'hold'); return; }
     say(numuneGonderildiBildirimi(items.length, gonderimMetni(gonderim)), 'truck', 'hold');
   };
+  const [hataliLotlari, hataliLotlariYaz] = useState<HataliLotSecimi['lotlar'] | null>(null);
   // Hurda yalnız nedenle yazılır (116 a).
   const addScrap = () => {
+    hataliLotlariYaz(null);
     if (!sayimOk('prod.run')) return;
     if (kisiKartiGerekir('scrap')) { kisiKartiIste('scrap', () => ovYaz('scrap')); return; }
     ovYaz('scrap');
@@ -1562,18 +1564,25 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const istek = hataliIstegi(o.pkg, g);
     if (istek === null || hataliGidiyor) return;
     hataliGidiyorYaz(true);
-    void tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, istek.govde, {
+    // 4694: lot belli değilse sunucu adayları döner, pencere açık kalır ve sorar.
+    const govde: HataliGovdesi = { ...istek.govde, ...(g.lotId === undefined ? { lotSorulur: true } : { refakatPartisiId: g.lotId }) };
+    void tekrarKorumaliGonder((d) => api.post<HataliCevabi>(`/uretim-emirleri/${String(istek.emirId)}/hatali`, govde, {
       istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}),
     }))
       .then((c) => {
         ovYaz(null);
+        hataliLotlariYaz(null);
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         shiftRef.current.hatali += g.adet;
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
         say(`Hatalı · ${sayi(g.adet)} adet kaliteye ayrıldı${hataliEtiketi(c)}${yer} · karar kalitede${c.uyari ? ` · ${c.uyari}` : ''}`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
-      }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop'); })
+      }, (h: unknown) => {
+        const lotlar = hataliLotSecimi(h);
+        if (lotlar !== null) { hataliLotlariYaz(lotlar); bip('call'); return; }
+        bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydedilemedi.')}`, 'alert', 'stop');
+      })
       .finally(() => { hataliGidiyorYaz(false); });
   };
   const hataliGeriAl = () => {
@@ -2237,7 +2246,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'station' ? <IstasyonSecici simdiki={MACHINE} kapat={() => ovYaz(null)} sec={(id) => { if (pv) yerel.yaz('pvStation', id); else yerel.yaz('station', id); yenidenKur(); }} /> : null}
       {warnShow ? <UyariPenceresi liste={warnShow.list} {...(warnShow.title ? { baslik: warnShow.title } : {})} okudum={() => { const w = warnShow; ackWarns(w.list); warnShowYaz(null); bip('ok'); if (w.then) setTimeout(w.then, 50); }} /> : null}
       {ov === 'numune' ? <NumunePenceresi istasyon={MACHINE} numune={{ hazir: !!o.pkg, bekliyor: !!o.pendingReq, gonder: (g) => { void sendSample(g); }, okut: pv ? null : numuneKartiniKameraylaOkut }} kapat={() => ovYaz(null)} /> : null}
-      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hataliSayisi)} yukleniyor={hataliGidiyor} kapat={() => ovYaz(null)} kaydet={hataliGonder} /> : null}
+      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hataliSayisi)} yukleniyor={hataliGidiyor} lotlar={hataliLotlari} kapat={() => { ovYaz(null); hataliLotlariYaz(null); }} kaydet={hataliGonder} /> : null}
       {ov === 'scrap' && !hataliTmi ? <HurdaPenceresi nedenler={ayarlar.hurdaNedenleri} kapat={() => ovYaz(null)} sec={(code) => { ovYaz(null); doScrap(code); }} /> : null}
       {ov === 'reason' ? (
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)}

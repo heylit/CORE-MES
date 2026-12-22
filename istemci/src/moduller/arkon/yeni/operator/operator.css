@@ -258,6 +258,7 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-nedenler-kucuk .tc-ay1-neden { display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-2); }
 .tc-ay1-neden[aria-checked="true"], .tc-ay1-neden[data-onerilen] { border-color: var(--sig); background: color-mix(in srgb, var(--sig) 14%, var(--panel2)); }
 .tc-ay1-neden b { overflow-wrap: anywhere; }
+.tc-ay1-neden:disabled { border-style: dashed; color: var(--muted); }
 .tc-ay1-neden code { font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay1-neden-simge { display: inline-grid; place-items: center; inline-size: var(--dokunma); block-size: var(--dokunma); border-radius: var(--yari-2); background: color-mix(in srgb, var(--sig) 18%, transparent); color: var(--sig-yazi); }
 .tc-ay1-nedenler-kucuk .tc-ay1-neden-simge { inline-size: var(--b-6); block-size: var(--b-6); }

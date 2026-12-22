@@ -32,7 +32,7 @@ import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 // (kablolama). Çözücü aynı işlemde koşar: reddederse hatalı kaydı da geri alınır. Bağlanmamışsa (lotsuz kurulum) -K doğmaz.
 export interface KarantinaIstegi {
   uretimEmriId: number; ustEmirId: number | null; isEmriId: number; istasyonId: number; kisiId: number; adet: number;
-  refakatPartisiId: number | null; adimKartlari: number[]; hataliKaydiId: number;
+  refakatPartisiId: number | null; adimKartlari: number[]; hataliKaydiId: number; lotSorulur: boolean;
 }
 export type KarantinaCozucusu = (db: Db, g: KarantinaIstegi) => Promise<{ lot: { id: number; lotNo: string } | null; saglam: { id: number; lotNo: string } | null; uyari: string | null }>;
 let karantinaCozucusu: KarantinaCozucusu | null = null;
@@ -169,7 +169,7 @@ async function hataliKaydetYaz(db: Db, kisiId: number, emirId: number, g: Hatali
   });
   const karantina = karantinaCozucusu === null ? { lot: null, saglam: null, uyari: null } : await karantinaCozucusu(db, {
     uretimEmriId: emirId, ustEmirId: e.ustEmirId, isEmriId: adim.id, istasyonId: adim.istasyonId, kisiId, adet: g.adet, refakatPartisiId: g.refakatPartisiId ?? null,
-    adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId,
+    adimKartlari: await s.adimSayimKartlari(db, adim.id), hataliKaydiId: kayitId, lotSorulur: g.lotSorulur === true,
   });
   const hedef = await s.ustEmirBul(db, hedefEmirId);
   return {

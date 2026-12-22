@@ -1441,7 +1441,10 @@ export const hataliGovdesi = z.object({
   aciklama: z.string().trim().max(300, 'Not en çok 300 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4620 D5c: hatalı parçanın üretim lotu kartı (terminalin etkin kartı); verilmezse adımın tek açık lot kartı aranır.
   refakatPartisiId: KIMLIK.optional(),
+  // 4694: gönderen lotu sorabilir (terminal). Lot belli değilse kayıt yazılmaz, adaylar HataliLotSecimi ile döner; verilmezse kayıt lotsuz yazılır.
+  lotSorulur: z.boolean().optional(),
 }).strict();
+export interface HataliLotSecimi { neden: 'lot-secilmeli'; lotlar: { id: number; lotNo: string; kalan: number | null }[] }
 // karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.
 // saglamLotu (4694): kalan sağlamların yeni numarası (0001-A) ve kartı; numara değişmediyse null. İsteğe bağlı: sunucu her zaman yazar.
 // uyari: emrin kendisine adım girdiğinde hatalı adımın bitişinden gelen uyarı (adım sağlamsız biter).

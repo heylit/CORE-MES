@@ -5,11 +5,13 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { malzemeIstegiCevabi, toplamaAyrintiCevabi, uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuSoyuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ToplamaAyrintiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -912,6 +914,13 @@ describe('stok: üretim lotu hazırlıkta doğar (gerçek PostgreSQL)', () => {
     const iki = await ayir({ uretimEmriId: e, istasyonId: a, adimKartlari: [ikinci] });
     assert.deepEqual([iki.lot, /birden çok üretim lotu/.test(iki.uyari ?? '')], [null, true]);
     assert.equal((await kLotlari(ul.id)).length, 1, 'yanlış üst lota -H yazılmaz');
+    // 4694: lotu sorabilen gönderene (terminal) adaylar döner, seçilen lotla ayrılır.
+    const ret = await ayir({ uretimEmriId: e, istasyonId: a, adimKartlari: [ikinci], lotSorulur: true }).then(() => null, (h: unknown) => h as UygulamaHatasi);
+    assert.equal(ret?.durum, 409);
+    const secim = ret?.ayrinti as HataliLotSecimi;
+    assert.equal(secim.neden, 'lot-secilmeli');
+    assert.deepEqual(secim.lotlar, [{ id: tek.saglam!.id, lotNo: `${ul.lotNo}-A`, kalan: 7 }, { id: ikinci, lotNo: `${ul.lotNo}X`, kalan: null }]);
+    assert.equal((await kLotlari(ul.id)).length, 1, 'sorulurken hiçbir şey yazılmaz');
     const konumSayisi = async () => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_konum'))!.n;
     const once = await konumSayisi();
     const bos = await istasyon();

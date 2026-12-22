@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
-import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { type HataliLotSecimi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, hataliKayitlari, hataliLotlariCozucusuKaydet, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimStatusuCozucusuKaydet, karantinaAdetFarki, reworkPayiYok } from './servis.ts';
@@ -810,6 +810,26 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await o().vt.tek('SELECT parti_id::int AS parti, refakat_partisi_id AS kart FROM stok_sepet_satiri WHERE malzeme_id = $1', [x.hm]),
       { parti: await lotPartisi(a, x.hm), kart: a });
     assert.deepEqual(await kokunLotlari(x.ul.id), [':kapandi', 'H:acik', 'A:acik']);
+  });
+
+  test('4694: istasyonda iki lot varken terminal lotu sorar: 409 ve adaylar, kayıt yazılmaz; seçilen lotla ayrılır, soramayan gönderende lotsuz yazılır', async () => {
+    const x = await istasyondaLot('6');
+    const y = await istasyondaLot('4', x);
+    await baslat(x.e, x.ul.id);
+    const yolla = (ek: object) => istek<{ karantinaLotu: { lotNo: string } | null; ayrinti?: HataliLotSecimi } & Hata>(
+      'operator', 'POST', `/uretim-emirleri/${x.e}/hatali`, { hurdaNedeniKodu: 'ULK-HN', adet: 1, ...ek });
+    const kayitSayisi = async () => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_hatali_kaydi WHERE uretim_emri_id = $1', [x.e]))!.n;
+    const r = await yolla({ lotSorulur: true });
+    assert.equal(r.durum, 409, JSON.stringify(r.govde));
+    assert.equal(r.govde.ayrinti?.neden, 'lot-secilmeli');
+    assert.deepEqual(r.govde.ayrinti?.lotlar.map((l) => l.lotNo), [x.ul.lotNo, y.ul.lotNo]);
+    assert.equal(await kayitSayisi(), 0, 'lot seçilmeden kayıt yazılmaz');
+    const secili = await yolla({ refakatPartisiId: y.ul.id });
+    assert.equal(secili.durum, 200, JSON.stringify(secili.govde));
+    assert.equal(secili.govde.karantinaLotu?.lotNo, `${y.ul.lotNo}-H`);
+    const lotsuz = await yolla({});
+    assert.equal(lotsuz.durum, 200, JSON.stringify(lotsuz.govde));
+    assert.equal(lotsuz.govde.karantinaLotu, null);
   });
 
   test('4694 b: ikinci hatalı -H02 ve yeni harf; eski kartla gelen sayım bugünkü lota yazılır, geri alınan sayımın girdisi ona döner (Risk D7 K3)', async () => {
