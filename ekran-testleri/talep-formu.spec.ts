@@ -70,6 +70,8 @@ test.describe('4088 Yeni talep formu', () => {
     const katman = (await page.locator('.tc-oneri-acilir').boundingBox())!;
     expect(Math.abs(katman.x - kutu.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(katman.width - kutu.width)).toBeLessThanOrEqual(1);
+    // Yardım satırı listenin altından kesik görünmez.
+    await expect(page.getByText('Listede yoksa yeni ad yazılabilir.')).toBeHidden();
     // Kutuyu örtmez: ya altında ya üstünde açılır.
     expect(katman.y >= kutu.y + kutu.height || katman.y + katman.height <= kutu.y).toBe(true);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

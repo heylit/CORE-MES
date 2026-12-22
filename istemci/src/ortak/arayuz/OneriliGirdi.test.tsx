@@ -81,6 +81,41 @@ describe('OneriliGirdi', () => {
     expect(alan.value).toBe('ORN Dış üretim');
   });
 
+  it('ok ile satıra gelip yazmaya devam edince seçim bırakılır: Enter yazılanı korur', () => {
+    const { alan } = kur();
+    fireEvent.click(alan);
+    fireEvent.keyDown(alan, { key: 'ArrowDown' });
+    fireEvent.change(alan, { target: { value: 'orn' } });
+    expect(alan.hasAttribute('aria-activedescendant')).toBe(false);
+    fireEvent.keyDown(alan, { key: 'Enter' });
+    expect(alan.value).toBe('orn');
+  });
+
+  it('dolu alanda gezinti seçili satırdan başlar; yukarı ok bir üste gider', () => {
+    const { alan } = kur('ORN Dış üretim');
+    fireEvent.keyDown(alan, { key: 'ArrowDown' });
+    expect(alan.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'ORN Dış üretim' }).id);
+    fireEvent.keyDown(alan, { key: 'ArrowUp' });
+    fireEvent.keyDown(alan, { key: 'Enter' });
+    expect(alan.value).toBe('ORN Malzeme');
+  });
+
+  it('yazarken kutuya basmak listeyi kapatmaz', () => {
+    const { alan } = kur();
+    fireEvent.change(alan, { target: { value: 'orn' } });
+    fireEvent.click(alan);
+    expect(satirlar()).toEqual(ONERILER);
+  });
+
+  it('uzunluk sınırı, kapalı hâl ve hata iletisi alana geçer', () => {
+    render(<OneriliGirdi etiket="Deneme" deger="" yaz={vi.fn()} oneriler={ONERILER} maxLength={60} disabled hata="ORN hata" />);
+    const alan = screen.getByRole<HTMLInputElement>('combobox', { name: 'Deneme' });
+    expect(alan.maxLength).toBe(60);
+    expect(alan.disabled).toBe(true);
+    expect(alan.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toBe('ORN hata');
+  });
+
   it('Escape, ikinci basış ve alandan çıkmak değeri değiştirmeden kapatır; listeye basmak odağı almaz', () => {
     const { alan, yaz } = kur('ORN Malzeme');
     const acikMi = () => screen.queryByRole('listbox') !== null;

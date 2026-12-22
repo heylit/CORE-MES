@@ -10,3 +10,5 @@
 .tc-oneri-acilir .tc-ksecici-secenek svg { flex: none; }
 .tc-oneri-acilir > .tc-ksecici-ipucu { padding: var(--b-2); }
 .tc-oneri-acilir > .tc-ksecici-liste:empty { display: none; }
+/* Açık liste ipucu satırını yarım örtüp kesik iz bırakıyordu; liste açıkken satır gizlenir, yeri durur. Hata satırı kalır. */
+.tc-alan:not(.tc-alan-hatali):has(> .tc-oneri > [aria-expanded='true']) > .tc-alan-alt { visibility: hidden; }
