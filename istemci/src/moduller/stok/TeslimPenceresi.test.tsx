@@ -133,11 +133,22 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     expect(istekler.some((i) => i.yol.includes('lotlarla-gonder'))).toBe(false);
   });
 
+  it('4706 D2: verişte doğan üretim lotu söylenir; aynı kaynak lottan önce verilmiş lotun kartı bu teslimle gidiyor sayılmaz', async () => {
+    kur({
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1', partiId: 901 }, acilanKartlar: [{ id: 80, etiket: 'UL-2600002' }] }),
+      'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [79, 80].map((id) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId: 501, durum: 'acik', birlestigi: null })) }),
+    }, DEPOCU, { ...ISTEK, uretimEmriId: 7 });
+    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
+    fireEvent.click(teslimDugmesi());
+    expect(await screen.findByText(/kartı: UL-2600002\./)).toBeTruthy();
+  });
+
   it('4404 D5: lotlarla teslimde açılan kart varsayılan yazıcı olsa da basılmaz; düğme malzemeyle giden kartları Etiket Merkezi\'nde açar', async () => {
     cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
     const kart = (id: number, partiId: number) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId, durum: 'acik', birlestigi: null });
     const { istekler } = kur({
-      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }], acilanKartlar: [{ id: 70, etiket: 'ORN-UE-7-P70' }] }),
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1', partiId: 501 }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2', partiId: 502 }], acilanKartlar: [{ id: 70, etiket: 'ORN-UE-7-P70' }] }),
       'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [kart(70, 501), kart(69, 502)] }),
       'POST /etiket-merkezi/sablonlar/refakat-100x150/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
     }, { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'] }, { ...ISTEK, uretimEmriId: 7 });

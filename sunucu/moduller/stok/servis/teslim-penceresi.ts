@@ -8,8 +8,10 @@ import { emirNoDe, emirNoHaritasi, sktBugun } from './ortak.ts';
 import { teslimGonder } from './uretim.ts';
 
 // 3187 a: teslim penceresinin okuması ve çok lotlu gönderimi. Öneri ve sıra çıkış önerisinin kuralıdır; burada kural yazılmaz.
-export async function teslimLotlariOku(db: Db, malzemeId: number, miktar: string, sira: LotSirasi = 'fefo'): Promise<TeslimLotlariCevabi> {
-  const b = await sorgular.serbestBakiyeler(db, malzemeId);
+export async function teslimLotlariOku(db: Db, malzemeId: number, miktar: string, sira: LotSirasi = 'fefo', uretimEmriId?: number): Promise<TeslimLotlariCevabi> {
+  const tum = await sorgular.serbestBakiyeler(db, malzemeId);
+  const lotEmirleri = await sorgular.hammaddeLotEmirleri(db, tum.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
+  const b = tum.filter((x) => x.partiId === null || !lotEmirleri.has(x.partiId) || lotEmirleri.get(x.partiId) === uretimEmriId);
   const nolar = await emirNoHaritasi(db, b.map((x) => x.uretimEmriId));
   return teslimLotlari(b.map((x) => ({
     bakiyeId: x.id, konumId: x.konumId, konumKod: x.konumKod, konumTur: x.konumTur, partiId: x.partiId, miktar: x.miktar, ilkGiris: x.ilkGiris, sonKullanma: x.sonKullanma,

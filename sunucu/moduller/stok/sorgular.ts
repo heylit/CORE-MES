@@ -34,7 +34,7 @@ export {
   type EmirHareketiHam, emrinHareketleri, type EmirRezerveKaydi, emrinRezerveKayitlari, emrinRezerveToplamlari, emrinRezerveSatirlari, emirRezerveIstegiSil,
 } from './sorgular/emir/sorgular.ts';
 export {
-  type SepetHam, sepetSatirlari, sepeteEkle, lotunGozdekiSerbesti, sepetMiktari, sepettenSil, sepetSatirinaKartBagla, sepetiBosalt, fisAc, fisSatiriYaz, type FisHam, fisBul, FIS_SIRALAMASI, fisSay,
+  type SepetHam, sepetSatirlari, sepetPartisi, sepeteEkle, lotunGozdekiSerbesti, sepetMiktari, sepettenSil, sepetSatirinaKartBagla, sepetiBosalt, fisAc, fisSatiriYaz, type FisHam, fisBul, FIS_SIRALAMASI, fisSay,
   fisler, fisinHareketleri, toplamaAc, toplamaKalemiYaz, toplamaAdimiYaz, konumRotaBilgisi, type ToplamaHam, toplamaBul, TOPLAMA_SIRALAMASI, toplamaSay,
   toplamalar, toplamaKalemleri, type AdimHam, toplamaAdimlari, adimBul, adimToplandi, toplamaSurumu, toplamaKapat, toplamaVarMi, toplamaHedefiYaz,
   konumIstasyonu, toplamaHedefi, toplamaIstegiBagla, toplamaIstekBaglariniSil, toplamaIstekBaginiSil, type IstekHam, toplamaIstekleri, yoldaTeslimleri,
@@ -119,7 +119,7 @@ export {
   acilisTekrarSecildi, acilisTekrarIptal, acilisSatirMiktari, acilisOturumKartlari, acilisOturumSatirlariKilitle, type AcilisIptalEngeliHam,
   acilisIptalEngelleri, type AcilisIptalSayilariHam, acilisIptalSayilari, acilisFarkHareketleri, acilisSayimiIptalEt, acilisYazilmisPaletleri,
 } from './sorgular/acilis/sorgular.ts';
-export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
+export { type UretimLotuHam, uretimLotlariListe, emirLotAkisinda, emirAkisiYaz, emrinEskiKartiVar, uretimLotuNoVarMi, adimdanDoganLot, uretimLotuAc, lotPartisiAc, uretimLotuPartileri, hammaddeLotEmirleri, emirLotKilidi, uretimLotuKunyesi, uretimLotuHmPartisi, uretimLotuNoyla, uretimLotuYoldakiTeslimi, partininUretimLotu, hazirliktaLotKaldiMi,
   lotunKoku, type KokSayacHam, kokSayaclariKilitle, kokSayaclariYaz, cocukLotAc, soyYaz, lotunStokluPartileri, konumdakiEmirLotlari,
   type KaliteKarariLotu, karantinaBagla, karantinaLotuBul, bagsizKarantinaLotlari, kaliteKarariYaz, karantinaIzVar,
   type BirlesmeLotuHam, birlesmeLotlari, lotPartileri, lotSoyu, type LotSoyuHam } from './sorgular/uretim-lotu/sorgular.ts';

@@ -1631,7 +1631,8 @@ export type TeslimCevabi = z.output<typeof teslimCevabi>;
 // 3191 a: sıra o teslim için seçilir; verilmezse bugünkü kural (son kullanma tarihi olan önce, yoksa ilk giren).
 export const LOT_SIRALARI = ['fefo', 'fifo', 'lifo'] as const;
 export type LotSirasi = (typeof LOT_SIRALARI)[number];
-export const teslimLotlariSorgusu = z.object({ miktar: miktarSemasi, sira: z.enum(LOT_SIRALARI).optional() });
+// uretimEmriId: malzeme bu emre verilecek; başka emre hazırlanmış üretim lotu önerilmez (verilmezse hiçbiri önerilmez).
+export const teslimLotlariSorgusu = z.object({ miktar: miktarSemasi, sira: z.enum(LOT_SIRALARI).optional(), uretimEmriId: kimlik.optional() });
 export const teslimLotlariCevabi = z.object({
   veriYetersiz: z.boolean(),
   yeterli: z.boolean(),

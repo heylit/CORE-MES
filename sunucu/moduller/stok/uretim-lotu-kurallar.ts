@@ -115,7 +115,7 @@ export function lotDagilimi(adimlar: readonly LotAdimi[], istekler: readonly Lot
   }
   return [...parcalar.values()];
 }
-export const LOT_AKISI_ESKI_YOL = 'Bu emir üretim lotu akışında; malzeme Hazırlık ile verilir.';
+export const LOT_AKISI_ESKI_YOL = 'Bu emirde malzeme kartı verişte kendiliğinden açılır; malzemeyi Teslim et ile verin.';
 export const LOT_HEDEFI_ISTASYON = 'Üretim lotu depoda hazırlanır; teslim yerini depo konumu seçin. İstasyona Okut > Teslim et ile gider.';
 export const LOT_KARISIK_LISTE = 'Üretim lotu istekleri ile eski akıştaki istekler aynı listede hazırlanmaz; ayrı liste açın.';
 
