@@ -553,12 +553,17 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
       await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, { ...g, isEmriId: baska! })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI');
       await o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g));
       assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip, x.gerekce]), [['hedef-asimi', 'sor', 'ORN fazla parça çıktı, onaylı']]);
+      // 4695 D5: Durdurur hedefi durdurur; adıma gireni aşan sayım gerekçeyle geçer.
+      await kip('uretim-emirleri.terminal-hedef-asimi', 'durdur');
+      await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g)), (h: unknown) => h instanceof UygulamaHatasi && h.message === GEREKCE_ISTENMIYOR);
+      await o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, { ...g, girenAsimi: true, ayrinti: 'Adıma giren 11, sayılan 12 olur.' }));
+      assert.equal((await hamIzler(emir)).length, 2);
     } finally { await kip('uretim-emirleri.terminal-hedef-asimi', 'gec'); }
     await assert.rejects(o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'CAKISMA');
     await kip('uretim-emirleri.terminal-kisi-karti', 'gec');
     try {
       await o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' }));
-      assert.deepEqual((await hamIzler(emir)).slice(1).map((x) => [x.kural, x.kip]), [['kisi-karti', 'gec']]);
+      assert.deepEqual((await hamIzler(emir)).slice(2).map((x) => [x.kural, x.kip]), [['kisi-karti', 'gec']]);
     } finally { await kip('uretim-emirleri.terminal-kisi-karti', 'durdur'); }
   });
 

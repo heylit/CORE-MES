@@ -46,6 +46,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4620 D8: Kalite Merkezi listesinde hatalı kaydının lot numaraları (salt okunur).
     bag('hatalı kaydı lotları -> stok', uretimEmirleri.hataliLotlariCozucusuKaydet, stok.hataliKayitLotlari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
+    // 4695 D5: ilk adıma giren parça (net teslim alınan hammadde), salt okunur.
+    bag('ilk adıma giren hammadde -> stok', uretimEmirleri.ilkGirenCozucusu, stok.ilkAdimGireni),
     bag('sayım üretim lotunda mı -> stok', uretimEmirleri.lotluSayimCozucusuKaydet, stok.lotluSayimMi),
     // 4620 D7a: kartsız sayımın lotunu stok seçer (sayım satırı ve stok yansıması aynı lot).
     bag('sayım emri lotlu mu -> stok', uretimEmirleri.sayimEmriCozucusuKaydet, stok.sayimEmri),

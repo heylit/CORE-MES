@@ -8,7 +8,7 @@ import { terminalGecisYaz } from '../../../uretim-emirleri/disari.ts';
 // 4273 madde 6 (FARK 3): terminalin kendi sorduğu engel (hedef aşımı, eksik bitirme, talimat eksiği) "Gerekçeyle geç" iken gerekçe ister;
 // gerekçe, kişi ve an CORE'a yazılınca iş sürer. Yazılamazsa pencere açık kalır, iş yapılmaz (Risk w). İşin CORE emri yoksa gerekçe
 // yazılacak yer olmadığından bugünkü onay düğmesi kalır.
-export interface GecisHedefi { emirId: number | null; isEmriId: number | null; kural: IstemciGecisKurali; eylem: 'baslat' | 'sayim' | 'bitir'; ayrinti: string }
+export interface GecisHedefi { emirId: number | null; isEmriId: number | null; kural: IstemciGecisKurali; eylem: 'baslat' | 'sayim' | 'bitir'; ayrinti: string; girenAsimi?: boolean }
 
 interface Ozellikler {
   baslik: string;
@@ -17,13 +17,15 @@ interface Ozellikler {
   simge: SimgeAdi;
   // undefined: etki Gerekçeyle geç değil, düğme gerekçesiz çalışır (Durdurur'da çağıran düğmeyi hiç çizmez).
   gecis?: GecisHedefi | undefined;
-  devam: () => void;
+  // Aynı işte önceki aşımda yazılan gerekçe hazır gelir; değiştirilebilir.
+  ilkGerekce?: string | undefined;
+  devam: (gerekce: string) => void;
   ikincil?: ReactNode;
   children: ReactNode;
 }
 
-export function GerekceliOnay({ baslik, kapat, onayEtiketi, simge, gecis, devam, ikincil, children }: Ozellikler) {
-  const [gerekce, gerekceYaz] = useState('');
+export function GerekceliOnay({ baslik, kapat, onayEtiketi, simge, gecis, ilkGerekce, devam, ikincil, children }: Ozellikler) {
+  const [gerekce, gerekceYaz] = useState(ilkGerekce ?? '');
   const [hata, hataYaz] = useState<string | null>(null);
   const [yaziliyor, yaziliyorYaz] = useState(false);
   const yazilir = gecis !== undefined && gecis.emirId !== null && gecis.isEmriId !== null;
@@ -31,11 +33,11 @@ export function GerekceliOnay({ baslik, kapat, onayEtiketi, simge, gecis, devam,
   const yeterli = !yazilir || uzunluk >= KURAL_GECISI_GEREKCE_EN_AZ;
   const onayla = () => {
     if (!yeterli || yaziliyor) return;
-    if (!yazilir) { devam(); return; }
+    if (!yazilir) { devam(''); return; }
     yaziliyorYaz(true);
     hataYaz(null);
-    terminalGecisYaz(gecis.emirId!, { isEmriId: gecis.isEmriId!, kural: gecis.kural, eylem: gecis.eylem, gerekce: gerekce.trim(), ayrinti: gecis.ayrinti.slice(0, 1000) })
-      .then(() => { yaziliyorYaz(false); devam(); }, (h: unknown) => { yaziliyorYaz(false); hataYaz(hataIletisi(h, 'Gerekçe CORE\'a yazılamadı.')); });
+    terminalGecisYaz(gecis.emirId!, { isEmriId: gecis.isEmriId!, kural: gecis.kural, eylem: gecis.eylem, gerekce: gerekce.trim(), ayrinti: gecis.ayrinti.slice(0, 1000), ...(gecis.girenAsimi === true ? { girenAsimi: true } : {}) })
+      .then(() => { yaziliyorYaz(false); devam(gerekce.trim()); }, (h: unknown) => { yaziliyorYaz(false); hataYaz(hataIletisi(h, 'Gerekçe CORE\'a yazılamadı.')); });
   };
   return (
     <Pencere acik kapat={kapat} baslik={baslik} alt={<>

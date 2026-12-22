@@ -80,8 +80,13 @@ export function kalitedeRozeti(i: IsEmri): ReactNode {
 export function hataliHucresi(i: IsEmri): ReactNode {
   return <span className="tc-ie-sayi">{adimHatalisi(i) ?? YOK}{kalitedeRozeti(i)}</span>;
 }
+// 4695 D5: sayım düzeltilince kendiliğinden kalkar.
+export const girenAsimiRozeti = (a: { giren: number; sayilan: number }): ReactNode => (
+  <Rozet ton="uyari" gorunum="cizgi"><span title="Adıma girenden fazla sayıldı; sayım düzeltilince uyarı kalkar">Giren {a.giren}, sayılan {a.sayilan}</span></Rozet>
+);
 export function bekleyenHucresi(i: IsEmri): ReactNode {
   const n = adimBekleyeni(i);
+  if (i.girenAsimi) return girenAsimiRozeti(i.girenAsimi);
   return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
 }
 export function planlananHucresi(i: IsEmri): ReactNode {

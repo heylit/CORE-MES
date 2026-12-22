@@ -13,7 +13,7 @@ import { useAdimSatirEki, type AdimSatirBilgisi } from './AdimSatiri.tsx';
 import { MADDE, halGorunumu } from './hazirlik-bilgisi.ts';
 import { maddeGorunumu, useHazirlikMaddeleri } from './hazirlik-maddeleri.ts';
 import { HazirlikProjesiDugmesi } from './HazirlikProjesi.tsx';
-import { bekleyenHucresi, hataliHucresi, hurdaHucresi, kalitedeRozeti, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
+import { bekleyenHucresi, girenAsimiRozeti, hataliHucresi, hurdaHucresi, kalitedeRozeti, kaynakMetni, planlananHucresi, saglamHucresi, secilenHucresi } from './is-emri-alt-satirlari.tsx';
 import { adimBekleyeni, adimHatalisi, adimHurdasi, adimSaglami, sureOzeti } from './is-emri-sayimi.ts';
 import { IsEmriDuzenle, isEmriKilitleri, isEmriYetkisi } from './IsEmriDuzenle.tsx';
 import { SmartesAdimRozeti, SMARTES_DURUM_ADI, SMARTES_DURUM_TONU } from './SmartesRozeti.tsx';
@@ -189,6 +189,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
         {/* 4477: GKK'ya dönen fasonda karar bekleyen ve karar özeti. */}
         {is?.karantinaGkk === true && (is.fason?.gonderilen ?? 0) > 0 && <FasonGkkOzeti isEmriId={is.id} />}
         {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
+        {/* 4695 D5: uyarı adımın yanında da yazar; Bekleyen sütunu geniş tabloda kaydırınca görünür. */}
+        {is?.girenAsimi ? girenAsimiRozeti(is.girenAsimi) : null}
         {is?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {is.kararBekliyor}</small> : null}
         {/* 4366 a: önceki adımın beklemesi sürüyorsa bitişi; adım bitmeden başlatma terminal kuralıyla sorulur. */}
         {is?.beklemeBitisi ? <Rozet ton="bilgi" gorunum="cizgi"><Simge ad="clock" boyut="k" />{`Bekleme bitişi ${zamanMetni(is.beklemeBitisi)}`}</Rozet> : null}
