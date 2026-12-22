@@ -286,6 +286,11 @@
   .tc-sp-cubuk-iki .tc-sp-cubuk-tutar .tc-sp-cubuk-ek { display: grid; }
   .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button { min-width: 0; white-space: normal; }
   .tc-sp-cubuk-iki .tc-sp-alt-cubuk > button:only-of-type { grid-column: 1 / -1; }
+  /* 4687: düzenlemede çubuk değişenleri de yazar; büyük yazıda ekranın üçte birini kaplamasın diye özet ve tutar birer satırdır. */
+  .tc-sp-cubuk-duzenle .tc-sp-degisen { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tc-sp-cubuk-duzenle.tc-sp-cubuk-iki .tc-sp-cubuk-tutar { display: flex; }
+  .tc-sp-cubuk-duzenle.tc-sp-cubuk-iki .tc-sp-cubuk-tutar .tc-sp-cubuk-ek { display: none; }
+  .tc-sp-cubuk-duzenle .tc-sp-cubuk-tutar div { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--b-2); }
 }
 /* Sekme gövdesindeki kartlar: telefonda ve tablette içerideki tablo kendisi kart listesine döner; dış kart çerçevesiz kalır ki
    kart içinde kart olmasın ve içerik ekran genişliğini alsın (başlık yerinde durur). */

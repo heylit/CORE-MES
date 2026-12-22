@@ -1864,7 +1864,7 @@ describe('Teklifler', () => {
     expect(await screen.findByRole('heading', { name: 'TK-2026-0021 · Deneme Musteri A' })).toBeTruthy();
     await oturumCozuldu(istekler);
     expect(screen.getByRole('button', { name: 'Müşteri kabulünü kaydet' }).className).toContain('tc-tk-ana');
-    expect(await teklifMenuOgeleri(true)).toEqual(['Yeni sürüm ver', 'Revizyon iste', 'Projeyi değiştir', 'Arşivle', 'Reddet']);
+    expect(await teklifMenuOgeleri(true)).toEqual(['Düzenle', 'Revizyon iste', 'Projeyi değiştir', 'Arşivle', 'Reddet']);
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Kalemler1 (1)', 'Sürümler1 (1)']);
     // Talep kalemi ve sürüm fiyatı tek tabloda.
     const tablo = screen.getByRole('table', { name: 'Teklif kalemleri' });
@@ -1886,13 +1886,14 @@ describe('Teklifler', () => {
     expect(screen.getByText(/^Birim fiyat ve tutar sütunları yetkinizde değil/)).toBeTruthy();
   });
 
-  it('4457 D3: revizyon istenen teklifte ana iş "Yeni sürüm ver"; menüde tekrar yok', async () => {
+  it('4457 D3: revizyon istenen teklifte ana iş "Düzenle"; menüde tekrar yok', async () => {
     const istekler = teklifKur(FIYATCI, { ...TEKLIF_VERILDI, durum: 'revizyon', not: 'Deneme revizyon notu' });
     ac('/siparisler/teklifler/21');
     await screen.findByText('Deneme revizyon notu');
     await oturumCozuldu(istekler);
-    expect((await screen.findByRole('button', { name: 'Yeni sürüm ver' })).className).toContain('tc-tk-ana');
-    expect(await teklifMenuOgeleri()).not.toContain('Yeni sürüm ver');
+    expect((await screen.findByRole('button', { name: 'Düzenle' })).className).toContain('tc-tk-ana');
+    const ogeler = await teklifMenuOgeleri();
+    for (const ad of ['Düzenle', 'Yeni sürüm ver']) expect(ogeler).not.toContain(ad);
   });
 
   it('4457 D3: kabulden sonra verilen sürüm iskonto onayı beklerken kabul kaydı yok; onaylayanın ana işi "İskontoyu onayla"', async () => {
@@ -1994,7 +1995,8 @@ describe('Teklifler', () => {
     expect(await screen.findByText('KDV (%10)')).toBeTruthy();
     // 4457 D3: KDV dahil tutar başlık bilgisinde ve föyün genel toplamında.
     expect(screen.getAllByText('396,00 TRY')).toHaveLength(2);
-    await menudenSec('Yeni sürüm ver');
+    cleanup();
+    ac('/siparisler/teklifler/21/teklif-ver');
     const kdv = await screen.findByLabelText(/^KDV oranı/) as HTMLSelectElement;
     expect(kdv.value).toBe('10.00');
     expect([...kdv.options].map((x) => x.textContent)).toEqual(['Seçin', '%20', '%10', '%1', '%0']);
@@ -2037,7 +2039,8 @@ describe('Teklifler', () => {
     expect(await screen.findByText('Toplam (KDV hariç)')).toBeTruthy();
     expect(screen.getByText('KDV oranı girilmemiş (eski sürüm)')).toBeTruthy();
     expect(screen.queryByText(/^KDV \(%/)).toBeNull();
-    await menudenSec('Yeni sürüm ver');
+    cleanup();
+    ac('/siparisler/teklifler/21/teklif-ver');
     const kdv = await screen.findByLabelText(/^KDV oranı \(%\)/) as HTMLInputElement;
     expect(kdv.value).toBe('');
     fireEvent.change(kdv, { target: { value: '18' } });
@@ -2774,11 +2777,6 @@ describe('Teklifler', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/musteri-tedarikci/firmalar/secim') && i.yol.includes('ara=Deneme') && i.yol.includes('tur=musteri'))).toBe(true));
   });
 
-  it('ilk sürümden sonra talep düzenlenmez', async () => {
-    sunucuKur(YAZAR);
-    ac('/siparisler/teklifler/21/duzenle');
-    expect(await screen.findByText('Talep yalnız ilk sürüm verilmeden düzenlenir.')).toBeTruthy();
-  });
 });
 
 describe('Teklif silme ve arşiv (3419 a)', () => {

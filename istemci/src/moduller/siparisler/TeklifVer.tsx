@@ -68,7 +68,7 @@ function useGorunenBolum(kimlikler: string, satir: RefObject<HTMLElement | null>
 // 3829 (A): teklif tek sayfada verilir; müşteri ve konu, kalemler, fiyat ve termin, koşullar alt alta, üstte bölüm atlama
 // düğmeleri, altta tutar çubuğu. Termin denemesi kayıtlı talep ister: yeni talepte fiyat bölümü talep kaydedilince açılır.
 // Talep ilk sürümden sonra değişmez (TKL-03); fiyatı yalnız fiyat yetkisi olan görür.
-function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol: YolDurumu; kapat?: () => void }) {
+function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; teklif: TeklifAyrintiCevabi | null; yol: YolDurumu; kapat?: () => void }) {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
@@ -119,6 +119,24 @@ function Sayfa({ teklif, yol, kapat }: { teklif: TeklifAyrintiCevabi | null; yol
   };
   const durum = teklif === null ? null : TEKLIF_DURUMU[teklif.durum];
   const fiyatNedeni = !fiyatVerir ? 'Fiyatı fiyat yetkisi olan girip sürümü verir.' : null;
+
+  // 4687: verilmiş teklif yeni teklifin tek formunda düzenlenir; son sürümün değerleriyle dolu açılır, kaydedince yeni sürüm olur.
+  if (teklif !== null && tekForm && durum !== null) {
+    if (!fiyatVerir) return <DurumKutusu durum="bos" mesaj="Verilmiş teklifi teklif yazma ve satış fiyatı görme yetkisi birlikte olan düzenler." />;
+    return (
+      <section className="tc-sp">
+        <SayfaBasligi baslik={`Teklifi düzenle: ${teklif.no}`} alt={`Sürüm ${String(teklif.sonSurumNo ?? '')} ile dolduruldu; kaydedince sürüm ${String((teklif.sonSurumNo ?? 0) + 1)} olur.`}
+          ek={<Rozet ton={durum.ton}>{durum.etiket}</Rozet>} geriYol={teklifYolu} geriMetni="Teklife dön" />
+        {odeme.listeler === undefined
+          ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)
+          : (
+            // Anahtar kaydın sürümüne bağlı değildir: başkası araya girince kayıt yenilenir, yazılanlar formda kalır.
+            <TalepKademeleri key="duzenle" teklif={teklif} fiyatVerir={fiyatVerir} odemeListeleri={odeme.listeler} altindaFiyat={false} kirliYaz={talepKirliYaz}
+              kaydedildi={({ teklif: cevap }) => verilenYaz(cevap)} vazgec={() => { void gezin(teklifYolu); }} />
+          )}
+      </section>
+    );
+  }
 
   // 4423: yeni teklif listenin sayfasında açılır. 4457: tek form; fiyat yetkisi olan kalem fiyatlarını ve koşulları da girer.
   if (teklif === null) {
@@ -208,7 +226,9 @@ export function TeklifVer({ duzenle = false, kapat }: { duzenle?: boolean; kapat
   if (teklif.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (teklif.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(teklif.error, 'Teklif alınamadı')} yenile={() => { void teklif.refetch(); }} />;
   const t = teklif.data;
-  if (duzenle && t.durum !== 'yeni') return <DurumKutusu durum="bos" mesaj="Talep yalnız ilk sürüm verilmeden düzenlenir." />;
+  if (duzenle && t.arsiv !== null) return <DurumKutusu durum="bos" mesaj="Arşivdeki teklif düzenlenmez." />;
+  if (duzenle && t.durum !== 'yeni' && surumVerilir(t)) return <Sayfa key={t.id} teklif={t} yol={{}} tekForm />;
+  if (duzenle && t.durum !== 'yeni') return <DurumKutusu durum="bos" mesaj="Kabul edilmiş, siparişe dönmüş ya da reddedilmiş teklif düzenlenmez." />;
   if (!duzenle && !surumVerilir(t)) return <DurumKutusu durum="bos" mesaj={`Bu teklife sürüm verilmez (${TEKLIF_DURUMU[t.durum].etiket}).`} />;
   return <Sayfa key={t.id} teklif={t} yol={duzenle ? yolDurumu : { bolum: 'fiyat', ...yolDurumu }} />;
 }
