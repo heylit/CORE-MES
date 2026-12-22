@@ -62,18 +62,3 @@ export function alternatifOzeti(d: ZarfDurumu, kalemId: string): string | null {
   if (kz.zarf.kapali) return "Alternatif: kapalı";
   return `Alternatif: ${kabulMetni(kz.kabul)}; ${sartliMetni(kz)}`;
 }
-
-/** HTML ile çizilen talep ayrıntısı: `data-sa-alt-ozet` taşıyan yer tutucular okunan özetle doldurulur. */
-export function alternatifOzetleriniDoldur(kok: ParentNode | null): void {
-  if (!kok) return;
-  const yerler = [...kok.querySelectorAll<HTMLElement>("[data-sa-alt-ozet]")];
-  for (const talepId of new Set(yerler.map((y) => y.dataset.saAltTalep ?? ""))) {
-    if (!talepId) continue;
-    const d = zarfDurumu(talepId);
-    for (const y of yerler.filter((x) => x.dataset.saAltTalep === talepId)) {
-      const m = alternatifOzeti(d, y.dataset.saAltOzet ?? "");
-      if (m === null) y.remove(); else y.textContent = m;
-    }
-    void zarfIste(talepId).then((yeni) => { if (yeni) alternatifOzetleriniDoldur(kok); });
-  }
-}

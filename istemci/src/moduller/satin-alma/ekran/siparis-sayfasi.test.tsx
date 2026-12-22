@@ -72,7 +72,7 @@ const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 2
 afterEach(() => { vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; V.siparis = null; V.siparisSekme = 'kalemler'; });
 
 interface Acilis { takipDurumu?: number; fiyatGorur?: boolean; talep?: Talep; takip?: SiparisTakibiCevabi; irsaliye?: SiparisIrsaliyeleriCevabi; teklif?: string; ac?: boolean }
-async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP, takip = TAKIP, irsaliye = IRSALIYE, teklif = QA, ac = true }: Acilis = {}): Promise<{ kok: HTMLElement; kapat: () => void }> {
+async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP, takip = TAKIP, irsaliye = IRSALIYE, teklif = QA, ac = true }: Acilis = {}): Promise<{ kok: HTMLElement; kapat: () => void; gidilen: string[] }> {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     const yol = String(adres).replace('/api', '');
@@ -83,13 +83,14 @@ async function siparisiAc({ takipDurumu = 200, fiyatGorur = true, talep = TALEP,
   }));
   const kok = document.createElement('div');
   document.body.append(kok);
-  const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {}, fiyatGorur });
+  const gidilen: string[] = [];
+  const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: (a) => { gidilen.push(a); }, fiyatGorur });
   await vi.waitFor(() => expect(talepYuklendi(talep.id)).toBe(true));
   if (ac) {
     siparisAc(talep.id, teklif);
     await vi.waitFor(() => expect(kok.querySelector('[data-sp-bolum]')).not.toBeNull());
   }
-  return { kok, kapat };
+  return { kok, kapat, gidilen };
 }
 const sekmeler = (kok: HTMLElement) => [...kok.querySelectorAll<HTMLElement>('[role="tab"]')];
 const sekme = (kok: HTMLElement, ad: string) => sekmeler(kok).find((s) => s.textContent?.includes(ad))!;
@@ -260,8 +261,8 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     kapat();
   });
 
-  it('?talep=&siparis= adresiyle sipariş sayfası açılır; menüden Talebi aç talebin sayfasına döner, sipariş sayfası kalmaz', async () => {
-    const { kok, kapat } = await siparisiAc({ ac: false });
+  it('?talep=&siparis= adresiyle sipariş sayfası açılır; menüden Talebi aç herkesin gördüğü talep sayfasına gider', async () => {
+    const { kok, kapat, gidilen } = await siparisiAc({ ac: false });
     merkezAc(acilisOku(new URLSearchParams(`talep=${TALEP.id}&siparis=${QA}`))!);
     await vi.waitFor(() => expect(kok.querySelector('[data-sp-bolum]')).not.toBeNull());
     expect(V.siparis).toBe(QA);
@@ -269,10 +270,8 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     const oge = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent?.includes('Talebi aç'));
     await vi.waitFor(() => expect(oge()).toBeTruthy());
     oge()!.click();
-    // 4467 D4b: talebin sade sayfası (Talepler'de).
-    await vi.waitFor(() => expect(kok.querySelector('.sa-sade-talep')).not.toBeNull());
-    expect(kok.querySelector('[data-sp-bolum]')).toBeNull();
-    expect(V.siparis).toBeNull();
+    // 4681: herkesin gördüğü talep sayfası (Talepler); satın almaya özel ikinci bir talep sayfası açılmaz.
+    await vi.waitFor(() => expect(gidilen.at(-1)).toBe(`/satin-alma/talepler?talep=${TALEP.id}`));
     kapat();
   });
 

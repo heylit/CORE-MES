@@ -9,6 +9,7 @@ import { MerkezEkrani } from '../ekran/MerkezEkrani.tsx';
 import { merkeziBagla, type BaglamaSecenegi } from './bagla.ts';
 import { MERKEZ_YOLU, S, TEKLIF_TOPLAMA_YOLU, V } from './store.ts';
 import { go } from './ui.ts';
+import { render } from './views.ts';
 
 // Yalnız testler için: satın almacının ortak parçalı ekranı (2412-2) uygulamada SatinAlma.tsx'in portalıyla #sa-ekran'a çizilir;
 // merkezi doğrudan bağlayan testler aynı yeri aynı parçayla doldurur.
@@ -25,7 +26,7 @@ function ekran() {
 // 4438 b: tek sayfada bölüm açılınca ve adım düğmesiyle sayfa o bölüme kayar; jsdom kaydırma yapmaz.
 if (typeof Element !== 'undefined' && !('scrollIntoView' in Element.prototype)) Object.assign(Element.prototype, { scrollIntoView: () => {} });
 
-// 4467 D4b: satın almacının talebe gidişi adımın sayfasına yönlenir (Teklifler'deki teklif toplama, Talepler'deki sade talep sayfası).
+// 4467 D4b: satın almacının talebe gidişi adımın sayfasına yönlenir (Teklifler'deki teklif toplama, Talepler'deki talep sayfası).
 // Uygulamada yönlendirici o sayfanın merkezini açar; testte aynısı: adres yazılır, merkez o yolla yeniden bağlanır (veri bellekte kalır).
 const MERKEZ_SAYFASI: Record<string, BaglamaSecenegi['sayfa']> = { [TEKLIF_TOPLAMA_YOLU]: 'rfqs', '/satin-alma/talepler': 'requests' };
 export function ekranliBagla(kok: HTMLElement, secenek: BaglamaSecenegi): () => void {
@@ -71,9 +72,9 @@ export function ekranKaldir(): void {
 
 export const talepSatiri = (kok: ParentNode, id: string) => kok.querySelector<HTMLElement>(`tr[data-satir="${id}"]`);
 // 4417: merkezin Talepler listesi kalktı (Talepler tek tablosu talep/ altında). Testler talebi açılış verisi gelince doğrudan açar;
-// eski satır tıklaması gibi Kalemler adımıyla.
+// 4681: talebin kendi sayfası React'tedir (talep/TalepSayfasi.tsx, gömülü merkez); burada merkez talebi o sayfadaki gibi bellekte açar.
 export const talepYuklendi = (id: string): boolean => S.requests[id] !== undefined;
-export function talebiAc(id: string): void { go('request', id, 'items'); }
+export function talebiAc(id: string): void { V.page = 'request'; V.id = id; V.tab = 'items'; V.siparis = null; render(); }
 // Sekme ya da talebin adımına giden düğme. 4467 D4b: talep sayfası sadedir; adım, adımın sayfasında açılır (go yönlendirir:
 // teklif/karar/onay teklif toplama, sipariş pencere ya da sipariş sayfası). Eski sekme düğmesi varsa o döner.
 export const sekme = (kok: ParentNode, anahtar: string): HTMLElement | null => {

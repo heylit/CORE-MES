@@ -1,7 +1,8 @@
 import { awardOrders, evaluate, orderDue } from './calc.ts';
 import { jobs, adimdaGun, type Job } from './roles.ts';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
-import type { NextBtn } from './views.ts';
+/** Sıradaki işin düğmesi: işlem adı, başlık, ana düğme mi, gittiği adım. */
+export type NextBtn = [act: string, label: string, primary: number, tab?: string];
 import { addDays, dayDiff, parseNum, todayStr } from './util.ts';
 
 // 3442-1: satın almanın ilk sayfası tablo. Satır, satın almanın elindeki iş (iş kutusuyla aynı sıra) ve onaydaki karar.

@@ -3,8 +3,8 @@ import type { Award, ExcessLine, MalzemeOzelligi, Priority, PurchaseRequest, Qua
 import { CRIT, FLOW, OPEN, COMMITTED, PRIO, QUALITY, stLabel } from "./constants.ts";
 import { SIMGELER } from "../../../ortak/tasarim/simgeler.ts";
 import { kisaNeden, tekCumleMi } from "../../../ortak/arayuz/kisa-neden.ts";
-import { S, V, memo, nameOf, settings, teklifToplamaMi, yazabilir, type Page } from "./store.ts";
-import { sonTalepOnayi, talepOnayiHali } from "./talep-onayi.ts";
+import { S, V, memo, nameOf, settings, teklifToplamaMi, type Page } from "./store.ts";
+import { talepOnayiHali } from "./talep-onayi.ts";
 import { kilitMetni, kurFarkiHTML } from "./karar-ayrintisi.ts";
 import {
   awardTotals, budgetUse, evaluate, lateBy, matOf, matStats, payText, priceHistory, quoteCalc, requiredApprover,
@@ -20,15 +20,15 @@ import { viewMaterial, viewReports, viewSettings, viewSupplier } from "./memory.
 import { takipParcalari } from "./takip.ts";
 import { inlineBulkHTML, rfqPanelHTML } from "./ui.ts";
 import { kalemBagMetinleri, parcaAltSatiri, uygulananSatiri } from "./kalem-bagi.ts";
-import { grupMetni, ikinciAlimUyarisi } from "./guncelleme-grubu.ts";
+import { grupMetni } from "./guncelleme-grubu.ts";
 import { rehberRozetleri } from "./onayli-ekran.ts";
 import { belgeEpostasiVar } from "./belge-epostasi-kopru.ts";
 import { getRole, onaylayabilir, yazabilirKisi, viewApproval, viewApprovals, viewRequesterHome, viewRequestRequester } from "./roles.ts";
 import { secilemezAlternatif, sonucRozeti } from "./alternatif.ts";
-import { alternatifOzetleriniDoldur } from "./alternatif-ozeti.ts";
+import { oncekiAlimlar } from "./onceki-alimlar.ts";
 import { siparisKalemleriHTML } from "./kalem-kalem.ts";
 import { hareketlerHTML, siparisSayfasiHTML, siparisSekmesi, type Hareket, type SiparisBolumu } from "./siparis-sayfasi.ts";
-import { ayrilmaBagi, kararSayfasiHTML } from "./karar-matrisi.ts";
+import { kararSayfasiHTML } from "./karar-matrisi.ts";
 import { degisiklikGecmisiHTML, degisiklikOnerisiHTML } from "./siparis-degistir.ts";
 /* ================= render çekirdeği ================= */
 // Ortak parçalarla çizilen ekranlar (iş kutusu, Talepler, talep ayrıntısı; 2412-2) merkezin durumunu her çizimde yeniden okur.
@@ -93,7 +93,6 @@ export function cizimeAboneOl(fn: () => void): () => void {
 }
 function afterRender(): void {
   labelTables($("#main"));
-  alternatifOzetleriniDoldur($("#main"));
   drawCharts();
   AFTER.forEach(fn => fn());
   if ($("#split-sum")) updateSplitSum();
@@ -395,33 +394,13 @@ export function talepBolumu(r: PurchaseRequest): string {
   const curI = adimSirasi(r);
   return tab === "sim" ? "compare" : tab === "decision" ? (curI >= 4 ? ADIMLAR[Math.min(curI, SON_ADIM)]![0] : "approval") : tab;
 }
-/* 4467 D4b (kullanıcı 05:10Z "adım adım olan bu eski tasarımdı bunu kaldır", S1 a): satın almacının talep sayfası sadedir: başlık ve
-   işlemler menüsü (TalepAyrinti), altında kalemler ve geçmiş. Teklif, karar ve onay teklif toplama sayfasında, sipariş pencerede ve
-   siparişin sayfasındadır (bagla.ts talepYonu). Kalemler yalnız yazana ve teklif gelmeden düzenlenir. */
-export function talepGovdesi(r: PurchaseRequest): string {
-  const iptal = r.status === "cancelled" ? `<div class="callout" data-sa-y="1">Bu talep iptal edildi${r.cancelReason ? ": " + esc(r.cancelReason) : "."} Kayıt ve teklifler hafızada kalır.${ikinciAlimUyarisi(r) ? ` <b>Uyarı:</b> ${esc(ikinciAlimUyarisi(r))}` : ""}</div>` : "";
-  return `${iptal}${ayrilmaBagi(r)}<div class="sa-sade-talep sa-adim-govde" data-sec="items">${tabItems(r, false, kalemDuzenlenir(r))}${ogrenilenlerHTML(r)}${tabLog(r, true)}</div>`;
-}
-/** Sipariş verilmiş talepte "Bu alımdan öğrenilenler" (bir sonraki alımda kalemin ve tedarikçinin sayfasında görünür); yazan düzenler. */
-function ogrenilenlerHTML(r: PurchaseRequest): string {
-  const a = r.award;
-  if (!a || !COMMITTED.includes(r.status)) return "";
-  const govde = yazabilirKisi() && yazabilir()
-    ? `<label class="f"><span>Bu alımdan öğrenilenler <small>— bir sonraki alımda kalemlerin ve tedarikçinin sayfasında görünür</small></span><textarea id="t-lessons" placeholder="Örn. Muadil marka sorunsuz çıktı. Ambalaj hasarlı geldi, sevkiyatta palet şartı koyun.">${esc(a.lessons || "")}</textarea></label>
-    <div class="row"><button class="btn primary" data-act="save-lessons">Öğrenilenleri kaydet</button></div>`
-    : `<p>${a.lessons ? esc(a.lessons) : '<span class="muted">Not yok.</span>'}</p>`;
-  return `<section class="panel" data-sa-ogrenilenler><div class="panel-h"><h2>Öğrenilenler</h2></div><div class="panel-b stack">${govde}</div></section>`;
-}
-/** Kalemleri düzenle: yalnız yazan ve teklif gelmeden (teklif geldikten sonra kalem değişirse teklifler eskir). */
-export const kalemDuzenlenir = (r: PurchaseRequest): boolean => yazabilirKisi() && yazabilir() && r.status !== "cancelled" && !(r.quotes || []).length;
 /** 4467 D4a: ayrıntılı karşılaştırma ve kalem bölme (karar tablosu); teklif toplama sayfasında katlı durur. Fiyat görmeyene ve teklifsiz talepte boş. */
 export function ayrintiliKararHTML(r: PurchaseRequest): string {
   if (fiyatKilitli() || !(r.quotes || []).length) return "";
   return evaluate(r).elig.length ? kararSayfasiHTML(r, true) : tabCompare(r);
 }
 const DEGISIKLIK_SONUCU: Record<string, string> = { onaysiz: "onaysız değişiklik", onaylandi: "onaylandı", reddedildi: "reddedildi", "geri-alindi": "geri alındı" };
-/** 4453: tek siparişin sayfası (Siparişler listesinden). Sipariş yoksa ya da verilmemişse null: talebin sayfası çizilir. */
-/** 4453: sipariş sayfasının verisi; başlık (ekran/TalepAyrinti.tsx) ve gövde aynı veriden çizer. Sipariş yoksa ya da verilmemişse null. */
+/** 4453: sipariş sayfasının verisi; başlık (ekran/SiparisSayfasi.tsx) ve gövde aynı veriden çizer. Sipariş yoksa ya da verilmemişse null. */
 export interface SiparisSayfasiVerisi {
   s: SiparisSatiri; o: OrderInfo;
   /** Aşama şeridi: Sipariş, Teslim, Kalite, Fatura; sira sıradaki aşama, bilgi her aşamanın alt satırı. */
@@ -483,7 +462,8 @@ function viewRequest(): string {
   if (V.siparis && getRole() !== "requester") { const h = siparisSayfasi(r, V.siparis); if (h !== null) return h; }
   if (getRole() === "approver") return viewApproval(r);
   if (getRole() === "requester") return viewRequestRequester(r);
-  return talepGovdesi(r);
+  // Satın almacının talep gövdesi yoktur: talep sayfası (talep/TalepSayfasi.tsx) herkesindir, merkez aşamanın sayfasına yönlenir.
+  return "";
 }
 /** Talebin adım şeridi ve başlığı için: adımın kısa bilgisi (liste ve sekme ipucu). */
 export function adimBilgisi(r: PurchaseRequest): Record<string, string> {
@@ -528,58 +508,9 @@ export function headerFacts(r: PurchaseRequest): string[] {
   if (grupMetni(r)) out.push(esc(grupMetni(r)));
   return out;
 }
-/** Talep işlemleri menüsü: işlem adı, başlık, tehlikeli mi. */
-export function talepIslemleri(r: PurchaseRequest): [act: string, baslik: string, tehlike?: true][] {
-  const open = OPEN.includes(r.status);
-  return [
-    ["req-edit", "Talebi düzenle"],
-    ...(open && (r.items || []).length ? [["rfq", "Teklif iste"] as [string, string]] : []),
-    ...(r.award ? [["approval-form", "Onay formunu göster"] as [string, string]] : []),
-    // 2413 a: durum elle seçilmez; iptal edilen talebin tek işi "İptali geri al"dır, sıradaki iş olarak başlıkta durur (nextStep).
-    ...(r.status !== "cancelled" && r.status !== "received" ? [["req-cancel", "Talebi iptal et", true] as [string, string, true]] : []),
-    ...(r.status === "draft" ? [["req-delete", "Talebi sil", true] as [string, string, true]] : []),
-  ];
-}
-/* talebin bulunduğu aşamaya göre tek, net bir sonraki adım */
-export type NextBtn = [act: string, label: string, primary: number, tab?: string];
-export function nextStep(r: PurchaseRequest): { cls: string; t: string; s: string; b: NextBtn[] } {
-  const set = settings(), items = (r.items || []).length, q = (r.quotes || []).length, rfqs = r.rfqs || [];
-  const pending = rfqs.filter(x => !(r.quotes || []).some(qq => qq.supplierId === x.supplierId));
-  const a = r.award, ap = a && (a.approvals || []).slice(-1)[0];
-  if (r.status === "cancelled") {
-    // 2876 (Arayüz N1): grupta alım yapılmışsa geri alma engellenmez ama birincil iş değildir; önce gruptaki sipariş denetlenir.
-    const risk = ikinciAlimUyarisi(r);
-    return risk
-      ? { cls: "warn", t: "İptali geri almadan önce gruptaki alımı denetleyin", s: [r.cancelReason, `Uyarı: ${risk}`].filter(Boolean).join(" "), b: [["req-uncancel", "İptali geri al", 0]] }
-      : { cls: "done", t: "Talep iptal edildi", s: r.cancelReason || "Kayıt ve teklifler hafızada kalır.", b: [["req-uncancel", "İptali geri al", 1]] };
-  }
-  // 4416 a: talep onayı bitmeden satın alma teklif istemez; düğme yok.
-  const hal = talepOnayiHali(r);
-  if (hal === "reddedildi") return { cls: "bad", t: "Talep onayında reddedildi", s: `Ret notu: ${sonTalepOnayi(r)?.notlar ?? ""}. Talep sahibi düzeltip yeniden gönderir.`, b: [] };
-  if (hal === "bekliyor") return { cls: "warn", t: "Talep onayı bekleniyor", s: "Onaylanınca teklif istenebilir; o zamana kadar teklif istenmez.", b: [] };
-  if (!items) return { cls: "warn", t: "Kalemleri ekleyin", s: "Ne alınacağını miktar ve birimiyle girin.", b: [["edit-request", "Kalem ekle", 1]] };
-  if (r.status === "received") return a && !a.lessons ? { cls: "done", t: "Alım tamamlandı", s: "Bir sonraki alıma not bırakın: neler iyi gitti, neye dikkat edilmeli?", b: [["tab", "Not ekle", 0, "lessons"]] } : { cls: "done", t: "Alım tamamlandı", s: a && a.deliveredDate ? `Teslim ${fmtDate(a.deliveredDate)}${a.quality ? ", kalite: " + QUALITY[a.quality as Quality] : ""}` : "", b: [] };
-  if (r.status === "ordered") {
-    const os = awardOrders(r), wait = os.filter(o => !o.deliveredDate);
-    const lateO = wait.filter(o => orderDue(o) && dayDiff(todayStr(), orderDue(o)) < 0);
-    const next = wait.map(o => orderDue(o)).filter(Boolean).sort()[0];
-    const head = os.length > 1 ? `${os.length - wait.length}/${os.length} sipariş teslim alındı` : "Teslimat bekleniyor";
-    return { cls: lateO.length ? "bad" : "", t: lateO.length ? `${lateO.map(o => supName(o.q)).join(", ")} teslimatı gecikti` : head, s: next ? `Sıradaki beklenen teslim ${fmtDate(next)}${os.length > 1 ? "; bekleyenler: " + wait.map(o => supName(o.q)).join(", ") : a && siparisEtiketi(a) ? ", sipariş " + siparisEtiketi(a) : ""}` : "", b: [["tab", "Siparişi aç", 1, "decision"]] };
-  }
-  const aps = approvalState(r);
-  if (aps.state === "rejected") return { cls: "bad", t: "Karar reddedildi", s: `${aps.last?.name || "Onaylayan"}: ${aps.last?.note || "gerekçe yazılmadı"}. Kararı gözden geçirip yeniden onaya gönderin.`, b: [["tab", "Kararı gözden geçir", 1, "compare"]] };
-  if (a && ap && aps.state === "approved") return { cls: "", t: "Onaylandı, siparişi verin", s: `${ap.name || "Onaylayan"} onayladı. Sipariş verildiğinde kurlar sabitlenir.`, b: [["tab", "Sipariş ver", 1, "decision"]] };
-  if (a) { const tt = awardTotals(r); const req = tt ? requiredApprover(tt.totalTRY) : null; return { cls: "warn", t: "Onay bekleniyor", s: `${[req ? req.role + " onayı gerekli" : "", tt ? money(tt.totalTRY, "TRY", 0) : ""].filter(Boolean).join(", ")}. Karar özetini onaylayana gönderebilirsiniz.`.replace(/^\. /, ""), b: [["tab", "Onay ekranı", 1, "decision"], ["copy-summary", "Özeti kopyala", 0]] }; }
-  if (!rfqs.length && !q) return { cls: "", t: "Tedarikçilerden teklif isteyin", s: "Hafıza bu kalemleri daha önce veren tedarikçileri önerir; hepsine aynı formatta soru gider.", b: [["rfq", "Tedarikçi ekle", 1], ["bulk", "Elimde teklifler var", 0]] };
-  const ev = q ? evaluate(r) : null;
-  if (!ev || !ev.elig.length) return { cls: "", t: pending.length ? `${pending.length} tedarikçiden cevap bekleniyor` : "Teklifleri girin", s: pending.length ? pending.map(x => (S.suppliers[x.supplierId] || {}).name).filter(Boolean).join(", ") : "", b: ([["bulk", "Teklifleri gir", 1], pending.length ? ["tab", "Hatırlat", 0, "rfq"] : null] as (NextBtn | null)[]).filter((x): x is NextBtn => !!x) };
-  if (ev.elig.length < set.minQuotes && pending.length) return { cls: "warn", t: `${ev.elig.length} teklif geldi, ${pending.length} cevap bekleniyor`, s: `En az ${set.minQuotes} teklifle karar vermek önerilir. Beklemek istemiyorsanız şimdiki tekliflerle karar verebilirsiniz.`, b: [["bulk", "Teklifleri gir", 1], ["tab", "Hatırlat", 0, "rfq"], ["tab", "Karşılaştır", 0, "compare"]] };
-  const top = ev.ranking[0]!;
-  return { cls: "", t: `Karar verin: önerilen ${supName(top.q)}`, s: `${ev.elig.length} teklif karşılaştırıldı, net maliyet ${money(top.c.pvTRY, "TRY", 0)}, puan ${nf0.format(top.score)}.`, b: [["tab", "Karşılaştırmayı gör", 1, "compare"], ["pick-top", "Önerileni seç", 0]] };
-}
-export function tabLog(r: PurchaseRequest, baslikli = false): string {
+export function tabLog(r: PurchaseRequest): string {
   const log = (r.log || []).slice().reverse();
-  return `<div class="panel"${baslikli ? " data-sa-gecmis" : ""}>${baslikli ? '<div class="panel-h"><h2>Geçmiş</h2></div>' : ""}<div class="panel-b">${log.length ? `<ul class="log">${log.map(l => `<li><time>${fmtTs(l.at)}</time><span>${esc(l.t)}${l.by ? `<span class="by"> ${esc(nameOf(l.by))}</span>` : ""}</span></li>`).join("")}</ul>` : '<p class="muted">Bu talepte henüz kayıtlı hareket yok. Teklif, karar, onay ve teslimat adımları burada tarih ve kişiyle birlikte tutulur.</p>'}</div></div>`;
+  return `<div class="panel"><div class="panel-b">${log.length ? `<ul class="log">${log.map(l => `<li><time>${fmtTs(l.at)}</time><span>${esc(l.t)}${l.by ? `<span class="by"> ${esc(nameOf(l.by))}</span>` : ""}</span></li>`).join("")}</ul>` : '<p class="muted">Bu talepte henüz kayıtlı hareket yok. Teklif, karar, onay ve teslimat adımları burada tarih ve kişiyle birlikte tutulur.</p>'}</div></div>`;
 }
 /* 3121: kalemin kalite, durum, işlem ve ölçüsü ayrı sütunlarda (1280 ve üstü); daha dar ekranda sütunlar gizlenir, aynı değerler kalem
    hücresinin altında etiketli tek satırdır (tablo yatay kaymaz). Sipariş satırında değer siparişteki kart kopyasındandır (1105 a). */
@@ -608,7 +539,6 @@ function ozellikAyrintisi(o: MalzemeOzelligi | undefined): string {
 }
 /** 3100: miktar hücresinde ikinci satır; ayrı sütun açılmaz. */
 const karsilikAlti = (it: RequestItem): string => (it.karsilik ? `<span class="sub" data-sa-karsilik="">${esc(it.karsilik)}</span>` : "");
-/** simple: talep eden ve onaylayan için sade liste (hafıza paneli ve satın alma düzenlemesi yok) */
 /** 3696: teklif istenen tedarikçiler, istek ve son cevap tarihleri, kimden cevap geldi; teklif istenmemişse boş. */
 function teklifIstekOzeti(r: PurchaseRequest): string {
   const rfqs = r.rfqs || [];
@@ -633,36 +563,25 @@ function kalemTeklifHucresi(r: PurchaseRequest, it: RequestItem, kilit: boolean)
   const duzenle = OPEN.includes(r.status) && yazabilirKisi() ? `<div class="sa-kalem-duzenle"><button class="btn sm ghost" data-act="tab" data-tab="quotes" aria-label="${esc(it.name)} teklifini düzenle">Teklifi düzenle</button></div>` : "";
   return `<td data-l="Teklifler" data-sa-kalem-teklif=""><span>${metin}</span>${en && !kilit ? `<span class="sub" title="${esc(supName(en))}">en düşük ${money(en.prices[it.id]!, en.currency)}</span>` : ""}${duzenle}</td>`;
 }
-export function tabItems(r: PurchaseRequest, simple = false, duzenler = true): string {
-  const items = r.items || [];
-  if (!items.length) return `<div class="panel">${empty("Kalem yok", "Teklif istemeden önce ne alınacağını miktar ve birimiyle girin.", duzenler ? '<button class="btn primary" data-act="edit-request">Kalem ekle</button>' : "")}</div>`;
-  const prevSup: Record<string, { id: string; name: string; items: Set<string>; wins: number }> = {}; const lessons: { r: PurchaseRequest; t: string }[] = [];
-  let est = 0;
+/** Talep edenin kalem tablosu (roles.ts viewRequestRequester). */
+export function tabItems(r: PurchaseRequest): string {
+  const items = r.items || [], taslak = r.status === "draft";
+  if (!items.length) return `<div class="panel">${empty("Kalem yok", "Teklif istemeden önce ne alınacağını miktar ve birimiyle girin.", '<button class="btn primary" data-act="edit-request">Kalem ekle</button>')}</div>`;
   // 3401-1 a: son alış, ortalama teklif ve tahmini tutar sütunları fiyat görmeyene çizilmez; tablonun üstünde kilit notu durur.
   const kilit = fiyatKilitli();
-  const rows = items.map(it => {
-    const mid = matOf(it), m = mid ? S.materials[mid] : null, st = mid ? matStats(mid) : null;
-    const prev = st ? st.buys.filter(e => e.reqId !== r.id) : [];
-    const last = prev[prev.length - 1];
-    if (last) est += last.unitTRY * (parseNum(it.qty) || 0);
-    if (st) st.suppliers.forEach(s => { prevSup[s.supplierId] = prevSup[s.supplierId] || { id: s.supplierId, name: s.name, items: new Set(), wins: 0 }; prevSup[s.supplierId]!.items.add(it.name); prevSup[s.supplierId]!.wins += s.wins; });
-    if (mid) Object.values(S.requests).forEach(o => { if (o.id !== r.id && o.award && o.award.lessons && (o.items || []).some(x => matOf(x) === mid)) lessons.push({ r: o, t: o.award.lessons! }); });
-    return `<tr><td class="lead"><b>${m ? matLink(mid, it.name) : esc(it.name)}</b>${m ? `<span class="sub">${esc(m.code || "")}${m.category ? ", " + esc(m.category) : ""}</span>` : '<span class="sub">katalogda yok</span>'}${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}${kalemBagMetinleri(it).map(t => `<span class="sub" data-sa-kalem-bagi="">${esc(t)}</span>`).join("")}${ozellikAlti(it.malzeme)}${!simple && it.materialId ? `<span class="sub" data-sa-alt-ozet="${esc(it.id)}" data-sa-alt-talep="${esc(r.id)}">Alternatif: –</span>` : ""}${(it.alternatifler ?? []).map(a => `<span class="sub" data-sa-ak="">${esc(a.ad)}${a.tur === "sartli" ? " (şartlı)" : ""}: ${esc(a.ozet)}</span>`).join("")}</td>
+  const onceki = oncekiAlimlar(r);
+  const rows = items.map((it, i) => {
+    const o = onceki.kalemler[i]!, m = o.malzemeId ? S.materials[o.malzemeId] : null, son = o.sonAlis;
+    return `<tr><td class="lead"><b>${m ? matLink(o.malzemeId, it.name) : esc(it.name)}</b>${m ? `<span class="sub">${esc(m.code || "")}${m.category ? ", " + esc(m.category) : ""}</span>` : '<span class="sub">katalogda yok</span>'}${it.spec ? `<span class="sub">${esc(it.spec)}</span>` : ""}${kalemBagMetinleri(it).map(t => `<span class="sub" data-sa-kalem-bagi="">${esc(t)}</span>`).join("")}${ozellikAlti(it.malzeme)}${(it.alternatifler ?? []).map(a => `<span class="sub" data-sa-ak="">${esc(a.ad)}${a.tur === "sartli" ? " (şartlı)" : ""}: ${esc(a.ozet)}</span>`).join("")}</td>
       <td class="r num">${numIn(parseNum(it.qty))} ${esc(it.unit)}${karsilikAlti(it)}</td>
       ${kalemTerminHucresi(r, it)}${kalemTeklifHucresi(r, it, kilit)}
-      ${kilit ? "" : `<td class="r num">${last ? `${money(last.unitTRY)}<span class="sub">${esc(last.supplier)}, ${fmtDate(last.date)}</span>` : '<span class="faint">ilk alım</span>'}</td>
-      <td class="r num">${st && isNum(st.avgTRY) ? money(st.avgTRY) : "–"}${st && st.quotes ? `<span class="sub">${st.quotes} teklif kaydı</span>` : ""}</td>
-      <td class="r num">${last ? money(last.unitTRY * (parseNum(it.qty) || 0), "TRY", 0) : "–"}</td>`}</tr>`;
+      ${kilit ? "" : `<td class="r num">${son ? `${money(son.unitTRY)}<span class="sub">${esc(son.supplier)}, ${fmtDate(son.date)}</span>` : '<span class="faint">ilk alım</span>'}</td>
+      <td class="r num">${isNum(o.ortalama) ? money(o.ortalama) : "–"}${o.teklifKaydi ? `<span class="sub">${o.teklifKaydi} teklif kaydı</span>` : ""}</td>
+      <td class="r num">${isNum(o.tahmini) ? money(o.tahmini, "TRY", 0) : "–"}</td>`}</tr>`;
   });
-  const ps = Object.values(prevSup).sort((a, b) => b.wins - a.wins);
-  const uniq: { r: PurchaseRequest; t: string }[] = []; const seen = new Set<string>(); lessons.forEach(l => { if (!seen.has(l.r.id)) { seen.add(l.r.id); uniq.push(l); } });
   return `<div class="stack">
-  <div class="panel"><div class="panel-h"><h2>Kalemler</h2><span class="sub">${items.length} kalem${est && !kilit ? ", son fiyatlarla tahmini " + money(est, "TRY", 0) : ""}</span><span class="spacer"></span>${!duzenler || (simple && r.status !== "draft") ? "" : `<button class="btn sm" data-act="edit-request">Kalemleri düzenle</button>`}</div>
+  <div class="panel"><div class="panel-h"><h2>Kalemler</h2><span class="sub">${items.length} kalem${onceki.tahminiToplam && !kilit ? ", son fiyatlarla tahmini " + money(onceki.tahminiToplam, "TRY", 0) : ""}</span><span class="spacer"></span>${taslak ? '<button class="btn sm" data-act="edit-request">Kalemleri düzenle</button>' : ""}</div>
     ${kilit ? kilitPaneli("Fiyat sütunları") : ""}<div class="tw"><table class="rt sa-oz-tek"><thead><tr><th>Kalem</th><th class="r">Miktar</th><th>İstenen termin</th><th>Teklifler</th>${kilit ? "" : '<th class="r">Son alış (birim)</th><th class="r">12 ay ort. teklif</th><th class="r">Tahmini tutar</th>'}</tr></thead><tbody>${rows.join("")}</tbody></table></div>${teklifIstekOzeti(r)}${r.notes ? `<div class="panel-f small"><span class="muted">Talep notu:</span> ${esc(r.notes)}</div>` : ""}</div>
-  ${!simple && (ps.length || uniq.length) ? `<div class="callout memory"><h3>Hafıza bu kalemler hakkında ne diyor</h3>
-    ${ps.length ? `<p class="small" data-sa-y="5">Bu kalemler için daha önce teklif veren tedarikçiler:</p><div class="chips" data-sa-y="20">${ps.map(p => `<button class="chip" data-act="open-sup" data-id="${p.id}">${esc(p.name)}${p.wins ? ` <span class="faint">${p.wins} kez seçildi</span>` : ""}</button>`).join("")}</div>` : ""}
-    ${uniq.length ? `<p class="small" data-sa-y="14">Önceki alımlardan notlar:</p>${uniq.slice(0, 4).map(l => `<div class="note" data-sa-y="20"><span class="xs muted">${esc(l.r.no)}, ${esc(l.r.title)}</span><br>${esc(l.t)}</div>`).join("")}` : ""}
-  </div>` : ""}
   </div>`;
 }
 export function tabQuotes(r: PurchaseRequest): string {

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import { S, V, backend } from './store.ts';
 import './ui.ts';
-import { nextStep } from './views.ts';
 import type { PurchaseRequest } from './tipler.ts';
 
 afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
@@ -16,11 +15,6 @@ const ac = (r: PurchaseRequest, govde: string) => {
 };
 
 describe('2413 a: elle durum yerine İptali geri al', () => {
-  it('iptal talepte sıradaki iş "İptali geri al"; başka durumda yok', () => {
-    expect(nextStep(talep('cancelled')).b.map((b) => b[0])).toEqual(['req-uncancel']);
-    expect(nextStep(talep('draft')).b.some((b) => b[0] === 'req-uncancel')).toBe(false);
-  });
-
   it('gerekçesiz gönderilmez, uyarı görünür; gerekçeyle gider, pencere kapanır', async () => {
     const gonder = vi.spyOn(backend, 'iptaliGeriAl').mockResolvedValue({ durum: 'eval', turetildi: true });
     ac(talep('cancelled'), `<input id="ucx-reason" value=" "><p id="ucx-hata" hidden></p><button data-act="uncancel-req">İptali geri al</button>`);

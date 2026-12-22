@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
 import './store.ts';
-import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
+import { YAZAN_OTURUM, bas, dugmesi, ekranliBagla, sekme, talebiAc, talepYuklendi, tedarikciSec, tedarikciSecenekleri, testOturumuYaz } from './test-ekrani.ts';
 import { adimSirasi, ilerlemeNoktalari } from './views.ts';
 import type { PurchaseRequest, RequestStatus } from './tipler.ts';
 
@@ -41,7 +41,7 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     expect(el.querySelector('.sa-noktalar')?.getAttribute('aria-label')).toBe('Bütün adımlar tamam');
   });
 
-  it('4467 D4b: talep sayfası sade (kalemler, geçmiş; adım bölümü yok); ana düğme teklif toplamada Tedarikçi ekle penceresini açar; kayıt ve e-posta taslağı (4442)', async () => {
+  it('teklif toplamada Tedarikçi ekle penceresi; kayıt ve e-posta taslağı (4442)', async () => {
     const t: Talep = {
       id: '00000000-0000-4000-8000-000000000101', no: 'ST-2026-001', baslik: 'Deneme talep', birim: null, talepEdenKisiId: 5, talepEdenAdi: 'Deneme Kişi', teslimYontemi: null, uretimEmriId: null, uretimEmriNo: null, acanKisiId: 5,
       oncelik: 'normal', ihtiyacTarihi: null, notlar: '', durum: 'taslak', iptalNedeni: '', agirliklar: null,
@@ -70,19 +70,14 @@ describe('talebin yedi adımı (kart #939, 3467 Teklif al)', () => {
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     await vi.waitFor(() => expect(talepYuklendi(t.id)).toBe(true));
     talebiAc(t.id);
-    // 4467 D4b: satın almacının talep sayfası sadedir: başlık (ana düğme ve işlemler menüsü), kalemler ve geçmiş; adım bölümleri yok.
-    await vi.waitFor(() => expect(kok.querySelector('#main .sa-sade-talep')).not.toBeNull());
-    expect(kok.querySelector('ol[aria-label="Talebin adımları"], .sa-ekran-simdi, [data-tek-bolum]')).toBeNull();
-    expect(kok.querySelector('#main .sa-sade-talep')?.getAttribute('data-sec')).toBe('items');
-    // Sıradaki işin ana düğmesi (Tedarikçi ekle) teklif toplama sayfasını ve Tedarikçi ekle penceresini açar.
-    const ana = kok.querySelector<HTMLButtonElement>('.tc-sbaslik .tc-dugme-birincil');
-    expect(ana?.textContent).toContain('Tedarikçi ekle');
-    bas(ana!);
+    // 4467 D4b: teklif adımı teklif toplama sayfasındadır.
+    sekme(kok, 'rfq')!.click();
     await vi.waitFor(() => expect(kok.querySelector('.sa-teklif-toplama')).not.toBeNull());
     // 4442: Teklif adımı tek teklif tablosudur; Teklif al ve Teklifler alt sekmeleri yok.
     expect(kok.querySelectorAll('[role="tablist"][aria-label="Teklif bölümleri"]')).toHaveLength(0);
     // 3467 (4442 ile): tedarikçi seçimi ve kayıt Tedarikçi ekle penceresinde; e-posta taslağı firmanın E-posta düğmesinde.
     const pencere = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    bas(dugmesi(kok, 'Tedarikçi ekle')!);
     // 4508 D3: tedarikçi aranarak eklenir ve bütün kalemleri işaretli gelir.
     await vi.waitFor(() => expect(dugmesi(pencere() ?? document.createElement('div'), 'Tedarikçi ara')).not.toBeNull());
     tedarikciSec(pencere()!, TED.ad);

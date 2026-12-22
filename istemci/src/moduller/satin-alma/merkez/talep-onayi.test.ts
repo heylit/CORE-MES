@@ -7,7 +7,6 @@ import { S, bump } from './store.ts';
 import './ui.ts';
 import { setOnaylayabilir, viewApproval, viewApprovals } from './roles.ts';
 import { durumEtiketi } from './calc.ts';
-import { nextStep } from './views.ts';
 import { talepiOnaylayabilir, talepOnayiHali } from './talep-onayi.ts';
 
 // 4416 a: talebin kendi onayı merkezde. Kişiler uydurmadır; zaman kimlik sırasıdır, saate bakılmaz.
@@ -95,12 +94,5 @@ describe('4420 statü ve satın almanın ekranı', () => {
     expect(durumEtiketi(talep('a', { statu: 'onay_bekliyor', talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'x')] }))).toBe('Reddedildi, sahibinde');
     expect(durumEtiketi(talep('a', { status: 'rfq' }))).toBe('Teklif toplanıyor');
     expect(durumEtiketi(talep('a'))).toBe('Talep onayı bekliyor');
-  });
-
-  it('satın almada onaydaki talep için düğme yok: bekliyor ya da reddedildi bilgisi', () => {
-    const n = nextStep(talep('a'));
-    expect([n.t, n.b]).toEqual(['Talep onayı bekleniyor', []]);
-    const r = nextStep(talep('a', { talepOnaylari: [kayit(1, 'gonder', 3), kayit(2, 'ret', 7, 'birim yok')] }));
-    expect([r.t, r.b, r.s.includes('birim yok')]).toEqual(['Talep onayında reddedildi', [], true]);
   });
 });

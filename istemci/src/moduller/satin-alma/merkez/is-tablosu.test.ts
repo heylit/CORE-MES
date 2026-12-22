@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { IS_ADI, isGrubu, kalemSatirlari, siradakiDugme, teslimatOf, termineGore, type IsSatiri, type IsTuru } from './is-tablosu.ts';
+import { IS_ADI, isGrubu, kalemSatirlari, siradakiDugme, teslimatOf, termineGore, type IsSatiri, type IsTuru, type NextBtn } from './is-tablosu.ts';
 import type { PurchaseRequest, Quote } from './tipler.ts';
-import type { NextBtn } from './views.ts';
 
 const BUGUN = '2026-11-19';
 const q = (id: string, leadDays: number | null) => ({ id, supplierId: 'f-' + id, leadDays }) as unknown as Quote;
