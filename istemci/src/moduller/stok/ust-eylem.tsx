@@ -29,6 +29,7 @@ import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
 import { baglantiylaGidildi, OkutPenceresiniKapat } from './panelden-git.ts';
 import { adetMiktari } from './adet-miktari.ts';
+import { adetMetni } from './parca-adedi.ts';
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
 import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
@@ -329,7 +330,7 @@ function Kutucuklar({ kutu, gorunum, sayimda, git, istasyonId, sec, sepetSayi, s
 // 2920 a: yolda bana gelen teslimler Okut'un ilk ekranında tek kart; gönderilen miktarla hepsi tek dokunuşla alınır (Bana gelen'deki
 // Hepsini al ile aynı). Eksik gelen ya da reddedilecek olan için ayrıntı Bana gelen'dedir.
 function GelenlerKarti({ gelenler, ac }: { gelenler: Teslim[]; ac: () => void }) {
-  const adlar = gelenler.slice(0, 3).map((t) => `${t.malzemeAd ?? t.no} · ${miktarMetni(t.miktar)}`);
+  const adlar = gelenler.slice(0, 3).map((t) => `${t.malzemeAd ?? t.no} · ${adetMetni(t.miktar, t)}`);
   const fazla = gelenler.length - adlar.length;
   return (
     <div className="tc-stok-is" role="group" aria-label="Yoldaki teslimler">
@@ -479,7 +480,7 @@ function HepsiniAl({ gelenler, ozetle = false }: { gelenler: Teslim[]; ozetle?: 
       <OnayPenceresi acik={soruyor} baslik={`${String(gelenler.length)} teslim gönderilen miktarlarla alınsın mı?`} onayMetni="Hepsini al"
         onayla={() => { soruYaz(false); al.mutate(gelenler); }} vazgec={() => soruYaz(false)}>
         <ul className="tc-stok-liste" aria-label="Alınacak teslimler">
-          {gelenler.map((t) => <li key={t.id}>{`${t.malzemeAd ?? t.no} · ${miktarMetni(t.miktar)} · ${t.kaynak.ad ?? t.kaynak.kod}`}</li>)}
+          {gelenler.map((t) => <li key={t.id}>{`${t.malzemeAd ?? t.no} · ${adetMetni(t.miktar, t)} · ${t.kaynak.ad ?? t.kaynak.kod}`}</li>)}
         </ul>
         <p className="tc-stok-not">Eksik ya da farklı gelen varsa Vazgeç'e basın, Tek tek bak ile sayıp alın.</p>
       </OnayPenceresi>

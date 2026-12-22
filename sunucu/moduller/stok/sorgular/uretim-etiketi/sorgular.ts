@@ -48,11 +48,11 @@ const ACIK = `SELECT e.id AS "etiketId", e.konum_id AS "konumId", e.malzeme_id A
                          WHERE g.etiket_id = e.id), 0))::text AS acik
   FROM stok_uretim_etiketi e`;
 // 4569: emrin bu konumdaki üretim etiketleri açık payı ve yoldaki teslime bağı ile (yeni önce, en çok `sinir`).
-export interface KonumEmirEtiketi { id: number; no: string; miktar: string; kisiId: number; zaman: string; hedefOpNo: number; hedefAd: string | null; fason: boolean; acik: string; yolda: boolean }
+export interface KonumEmirEtiketi { malzemeId: number; statuId: number | null; id: number; no: string; miktar: string; kisiId: number; zaman: string; hedefOpNo: number; hedefAd: string | null; fason: boolean; acik: string; yolda: boolean }
 export const konumEmirUretimEtiketleri = (db: Db, konumId: number, uretimEmriId: number, sinir: number): Promise<KonumEmirEtiketi[]> =>
   db.sorgu(
     `WITH a AS (${ACIK} WHERE e.konum_id = $1 AND e.uretim_emri_id = $2)
-     SELECT e.id, e.no, e.miktar::text AS miktar, e.kisi_id AS "kisiId", ${zamanMetni('e.zaman')} AS zaman, e.hedef_op_no AS "hedefOpNo", e.hedef_ad AS "hedefAd", e.fason,
+     SELECT e.id, e.no, e.malzeme_id AS "malzemeId", e.statu_id AS "statuId", e.miktar::text AS miktar, e.kisi_id AS "kisiId", ${zamanMetni('e.zaman')} AS zaman, e.hedef_op_no AS "hedefOpNo", e.hedef_ad AS "hedefAd", e.fason,
             a.acik, EXISTS (SELECT 1 FROM stok_uretim_etiketi_teslim b JOIN stok_teslim t ON t.id = b.teslim_id WHERE b.etiket_id = e.id AND t.durum = 'yolda') AS yolda
        FROM stok_uretim_etiketi e JOIN a ON a."etiketId" = e.id
       ORDER BY e.id DESC LIMIT $3`, [konumId, uretimEmriId, sinir]);

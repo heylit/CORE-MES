@@ -80,18 +80,35 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
   });
 
   it('545 T4: Hepsini al her gelen teslimi kendi miktariyla ayri alir; alinamayan soylenir', async () => {
-    const ikinci = { ...GELEN, id: 42, no: 'TS-000042', miktar: '5.000', surum: 3 };
+    const ikinci = { ...GELEN, id: 42, no: 'TS-000042', miktar: '5.000', surum: 3, birAdet: 0.5 };
     const istekler = ciz({
       'POST /stok/teslimler/41/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'teslim' } }),
       'POST /stok/teslimler/42/teslim-al': () => json(409, { kod: 'CAKISMA', mesaj: 'Teslim kapandı.' }),
     }, { ...KUTU, gelenler: [GELEN, ikinci] });
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    // 4698: ikinci teslimin parçası 0,5 kg; özet adet yazar, alınan stok miktarı aynen gider.
+    expect(await screen.findByText(/· 10 adet/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /^Bana gelen/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Hepsini al' }));
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => [i.yol, i.govde])).toEqual([
       ['/stok/teslimler/41/teslim-al', { surum: 1, alinan: '3.000' }], ['/stok/teslimler/42/teslim-al', { surum: 3, alinan: '5.000' }],
     ]));
     expect(await screen.findByText(/1 teslim alındı; 1 alınamadı\. TS-000042/)).toBeTruthy();
+  });
+
+  // 4698: kartın sayısı ve kutusu aynı birimdedir; sayı kg, kutu adet kalırsa operatör yanlış adet alır.
+  it('Bana gelen kartları: parçası 0,5 kg olan yoldaki ve bekleyen satır adet yazar', async () => {
+    ciz({
+      'GET /stok/teslim-kutusu/sepet/gelecek': () => json(200, { satirlar: [{
+        malzemeId: 902, kod: 'ORN-CUBUK', ad: 'Deneme çubuk', partiId: null, partiEtiketi: null, statuId: 8, miktar: '2.500', yolda: '0.000', uretimEmriId: 30, getiren: null, gelis: null,
+        koken: 'uretim', sonraki: { istasyonId: 2, kod: 'F2', ad: 'Freze 2', opNo: 20 }, sonrakiYok: null, birAdet: 0.5, kaynak: { id: 1, kod: 'T1', ad: 'Torna 1' },
+      }] }),
+    }, { ...KUTU, buradakiIstasyonId: 2, gelenler: [{ ...GELEN, miktar: '1.500', birAdet: 0.5 }] });
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Bana gelen/ }));
+    const liste = await screen.findByRole('list', { name: 'Bana gelenler' });
+    await waitFor(() => expect(within(liste).getAllByRole('listitem')).toHaveLength(2));
+    expect([...liste.querySelectorAll('.tc-stok-kart-adet')].map((x) => x.textContent)).toEqual(['3 adet', '5 adet']);
   });
 
   it('545 T3 ve T5: gonderdiklerim Elimdekiler ekraninda; istasyonuma elden gelen Teslim al da itiraz edilir', async () => {
