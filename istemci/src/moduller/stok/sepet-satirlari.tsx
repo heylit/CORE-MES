@@ -11,7 +11,7 @@ import { ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
-import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, korumaliPost, useIslem, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
@@ -28,7 +28,7 @@ const yeniKimlik = yeniIstekKimligi;
 // bitti: teslim alındı ya da reddedildi (4404 D4: okutma sonucu kapanır, ikinci dokunuş eski sürümle gitmez).
 // sade (4562): Okut > Bana gelen terminal kartı: ad ve adet, tek durum satırı, büyük "Teslim al"; düzelt ve reddet simgedir.
 export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () => void; sade?: boolean }) {
-  const [alinan, setAlinan] = useState(miktarMetni(t.miktar).replace(/\./g, ''));
+  const [alinan, setAlinan] = useIzleyenGirdi(adetGirdisi(t.miktar));
   const [duzeltAcik, setDuzeltAcik] = useState(false);
   const [redAcik, setRedAcik] = useState(false);
   const [neden, setNeden] = useState('');
@@ -71,14 +71,14 @@ export function GelenTeslim({ t, bitti, sade = false }: { t: Teslim; bitti?: () 
 }
 
 // Önceki istasyonda bekleyen satırı bu istasyona çeker; sepet satırı ve kart okutma ekranı (4704) aynı komutu kullanır.
-export function useOncekiCek(istasyonId: number) {
+export function useOncekiCek(istasyonId: number, sonra?: () => void) {
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const etiketle = useTeslimEtiketi();
   // 4404: çekilen parçanın malzeme etiketi alanın cihazında basılır.
   const cek = useStokKomutu((g: SepettenCekGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslim-kutusu/sepet/cek', g).then((c) => {
     etiketle(cevaptakiTeslimler(c), { on: 'Teslim alındı; malzeme istasyonunuza geçti.' });
     return c;
-  }), null, () => setKimlik(yeniKimlik()));
+  }), null, () => { setKimlik(yeniKimlik()); sonra?.(); });
   return { cek, cekGonder: (x: GelecekSepetCevabi['satirlar'][number], m: string) => cek.komut.mutate({
     istasyonId, kaynakIstasyonId: x.kaynak.id, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, miktar: m, kaynakKimligi: kimlik, uretimEmriId: x.uretimEmriId,
   }) };
@@ -86,9 +86,9 @@ export function useOncekiCek(istasyonId: number) {
 
 // 1338 a (madde 4): gelen teslimle aynı kalıp; tek dokunuş tamamını alır, "Eksik geldi" miktar alanını açar.
 export function OncekiSepetSatiri({ istasyonId, x, sade = false }: { istasyonId: number; x: GelecekSepetCevabi['satirlar'][number]; sade?: boolean }) {
-  const [miktar, setMiktar] = useState(() => miktarMetni(x.miktar).replace(/\./g, ''));
+  const [miktar, setMiktar, miktariBirak] = useIzleyenGirdi(adetGirdisi(x.miktar));
   const [eksikAcik, setEksikAcik] = useState(false);
-  const { cek, cekGonder } = useOncekiCek(istasyonId);
+  const { cek, cekGonder } = useOncekiCek(istasyonId, miktariBirak);
   const eksikFormu = eksikAcik && (
     <div className="tc-stok-dugmeler">
       <Girdi etiket="Alınan miktar" inputMode="decimal" value={miktar} onChange={(o) => setMiktar(o.target.value)} />
@@ -178,15 +178,15 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
   const [kimlik, setKimlik] = useState(yeniKimlik);
   const kartiSoyle = useAcilanKartBildirimi('gidiyor');
   const etiketle = useTeslimEtiketi();
-  const [adet, setAdet] = useState(() => adetGirdisi(x.miktar));
-  const [yer, setYer] = useState(() => (x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : ''));
+  const [adet, setAdet, adediBirak] = useIzleyenGirdi(adetGirdisi(x.miktar));
+  const [yer, setYer, yeriBirak] = useIzleyenGirdi(x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : '');
   // Emirli gönderim emrin kartını açabilir (2931 a); açılan kart cevapta gelir. Başarı iletisi etiketin iletisidir.
   const gonder = useStokKomutu(async (g: TeslimGonderGovdesi) => {
     const c = await korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g);
     kartiSoyle(c.acilanKartlar);
     etiketle(cevaptakiTeslimler(c));
     return c;
-  }, null, () => setKimlik(yeniKimlik()));
+  }, null, () => { setKimlik(yeniKimlik()); adediBirak(); });
   // 4475 D7: son adımdan çıkan parça da etiketle gider; yer depodur (ya da ara alan), etiket SONRAKİ DEPO yazar.
   const sonAdim = x.sonraki === null && x.sonrakiYok === 'son-adim';
   const not = sonrakiYokIletisi(x);
@@ -256,7 +256,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
         Etiket bas ve teslim et
       </Dugme>
       {x.sonraki !== null && (degistir
-        ? <Dugme tur="ikincil" simge="x" onClick={() => { setDegistir(false); setAdet(adetGirdisi(x.miktar)); setYer(x.sonraki ? yerDegeri({ istasyonId: x.sonraki.istasyonId }) : ''); }}>Vazgeç</Dugme>
+        ? <Dugme tur="ikincil" simge="x" onClick={() => { setDegistir(false); adediBirak(); yeriBirak(); }}>Vazgeç</Dugme>
         : <Dugme tur="ikincil" simge="edit" aria-label="Adet ya da yeri değiştir" onClick={() => setDegistir(true)}>Değiştir</Dugme>)}
       {secimAcik && (
         <div className="tc-stok-dugmeler tc-stok-eylem-sar">
