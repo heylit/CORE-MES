@@ -37,6 +37,12 @@ describe('isin malzeme durumu (618)', () => {
     expect(isMalzemeDurumu(c, gelenler, 2, 70).gelen).toBe(1);
   });
 
+  it('4675: emre elle verilen istasyondakiyle birlikte sayilir: hepsi verilen eksik degil, kismi verilen eksik', () => {
+    const v = (id: number, istasyonda: string, emreVerilen: string): Malzeme => ({ ...malzeme(id, '104.000', istasyonda), emreVerilen });
+    const isler = [{ ...is(72, [v(1, '0.000', '104.000'), v(2, '54.000', '50.000'), v(3, '10.000', '50.000')]), kalanAdet: 104 }];
+    expect(isMalzemeDurumu({ isler }, [], 2, 72)).toMatchObject({ girdi: 3, eksik: 1, istendi: 0, yetme: { adetlik: 60, miktar: '60.000', malzemeId: 3 } });
+  });
+
   it('girdisi olmayan emir bos doner', () => {
     expect(isMalzemeDurumu(c, [], 2, 99)).toEqual({ girdi: 0, eksik: 0, istendi: 0, gelen: 0, yetme: null });
   });

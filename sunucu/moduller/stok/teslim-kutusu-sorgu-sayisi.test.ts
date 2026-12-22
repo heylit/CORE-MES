@@ -9,7 +9,7 @@ import { ISLEMLER } from '#paylasilan/islemler.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
+import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 1868: Teslim al'daki iş malzemeleri ve iki sepet, istasyondaki her adım ve girdi için ayrı sorgu atıyordu (terminal dakikada bir
@@ -116,6 +116,23 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     assert.equal(sonra.m.isler.length, 5);
     assert.equal(sonra.n, once.n, `1 emirde ${String(once.n)}, 5 emirde ${String(sonra.n)} sorgu (iş malzemeleri)`);
     assert.equal(sonra.ns, once.ns, `1 emirde ${String(once.ns)}, 5 emirde ${String(sonra.ns)} sorgu (iki sepet)`);
+  });
+
+  // 4675: emre elle verilen (üretime sarf) okuması da toplu kalır.
+  test('elle verilen malzemesi olan emirler eklenince iş malzemelerinin sorgu sayısı değişmez', async () => {
+    const elleVerilen = async (): Promise<number> => {
+      const e = await emirAc(true);
+      const konumId = await kabul();
+      for (const m of [hm[1]!, hm[2]!]) await tx((db) => cikisYap(db, k.id, { malzemeId: m, konumId, miktar: '4', cikisNedeni: 'uretime_sarf', uretimEmriId: e }));
+      return e;
+    };
+    const e1 = await elleVerilen();
+    const once = await olc(e1);
+    assert.ok(once.m.isler.find((i) => i.uretimEmriId === e1)!.malzemeler.every((m) => m.emreVerilen !== undefined), 'elle verilen okundu');
+    for (let i = 0; i < 4; i += 1) await elleVerilen();
+    const sonra = await olc(e1);
+    assert.equal(sonra.m.isler.length, once.m.isler.length + 4);
+    assert.equal(sonra.n, once.n, `1 emirde ${String(once.n)}, 5 emirde ${String(sonra.n)} sorgu`);
   });
 
   // Taşınan girdinin statüsü ve çıktısı Reçete ve Rota çözücüsündendir ve emir başına okunur (toplu çözücü ayrı kart). Stok ve üretim

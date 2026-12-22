@@ -11,13 +11,13 @@ export const isMalzemeleriAnahtari = (istasyonId: number) => [...TESLIM_KUTUSU, 
 export interface IsMalzemeDurumu {
   // İşin bu istasyondaki stoklanan girdi sayısı; 0 ise rotada girdi yok, çip gösterilmez.
   girdi: number;
-  // Kalan iş için istasyonda yetmeyen ve açık isteği olmayan girdiler.
+  // Kalan iş için yetmeyen ve açık isteği olmayan girdiler.
   eksik: number;
   // İstenmiş, henüz teslim edilmemiş girdiler.
   istendi: number;
   // Bu emir için bu istasyona yolda olan, teslim alınmayı bekleyen teslimler.
   gelen: number;
-  // İstasyondaki malzemenin kaç adete yettiği: en kısıtlı girdi (bir adetlik miktarı bilinen). Terminalin malzeme göstergesi
+  // İstasyondaki ve emre verilmiş malzemenin kaç adete yettiği: en kısıtlı girdi (bir adetlik miktarı bilinen). Terminalin malzeme göstergesi
   // bunu kalan adetle oranlar. Hesaplanacak girdi yoksa null; sıfır uydurulmaz.
   yetme: MalzemeYetmesi | null;
 }
@@ -25,6 +25,11 @@ export interface IsMalzemeDurumu {
 export interface MalzemeYetmesi {
   adetlik: number; kalanAdet: number; miktar: string; birim: string | null; kod: string | null; ad: string | null; malzemeId: number; birAdet: string;
 }
+
+type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
+// Emre elle verilen malzeme istasyondan çıkmıştır, bakiyede görünmez; kalan işi istasyondakiyle birlikte karşılar (4675).
+export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
+export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
 
 const acikIstek = (d: string): boolean => d !== 'teslim' && d !== 'iptal';
 
@@ -34,7 +39,7 @@ export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Tesli
   let eksik = 0;
   let istendi = 0;
   for (const m of malzemeler) {
-    if (Number(m.gereken) <= Number(m.istasyonda)) continue;
+    if (malzemeYetiyor(m)) continue;
     if (m.istek !== null && acikIstek(m.istek.durum)) istendi++;
     else eksik++;
   }
@@ -49,10 +54,10 @@ export function malzemeYetmesi(isler: IsMalzemeleriCevabi['isler']): MalzemeYetm
   let en: MalzemeYetmesi | null = null;
   for (const m of is.malzemeler) {
     const bir = Number(m.birAdet);
-    const var_ = Number(m.istasyonda);
+    const var_ = eldekiMalzeme(m);
     if (!Number.isFinite(bir) || bir <= 0 || !Number.isFinite(var_)) continue;
     const adetlik = Math.max(0, Math.floor(var_ / bir + 1e-9));
-    if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.istasyonda, birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
+    if (en === null || adetlik < en.adetlik) en = { adetlik, kalanAdet: is.kalanAdet, miktar: m.emreVerilen === undefined ? m.istasyonda : var_.toFixed(3), birim: m.birim, kod: m.kod, ad: m.ad, malzemeId: m.malzemeId, birAdet: m.birAdet };
   }
   return en;
 }

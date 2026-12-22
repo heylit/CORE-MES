@@ -5,7 +5,7 @@ import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
-  baslatmaEksikleri, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
+  baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
@@ -688,6 +688,42 @@ describe('stok kuralları: terminal üretim girişi', () => {
     assert.deepEqual(baslatmaEksikleri(girdiler, new Map([[1, 1000n], [2, 200n]]), 10000n), [{ malzemeId: 1, gereken: 2500n, istasyonda: 1000n, istenecek: 24000n }, { malzemeId: 3, gereken: 1000n, istasyonda: 0n, istenecek: 10000n }]);
     assert.deepEqual(baslatmaEksikleri(girdiler, new Map([[1, 2500n], [2, 200n], [3, 1000n]]), 10000n), [], 'bir adetlik varsa başlar');
     assert.deepEqual(baslatmaEksikleri([], new Map(), 10000n), []);
+  });
+  test('4675 istasyondanBeklenen: elle verilen sayımın payıyla düşülür; önce ihtiyacın geri kalanı istasyondan, tükenen elle verilen düşülmez', () => {
+    const b = (istenen: bigint, elle: bigint, ek: Partial<{ ihtiyac: bigint | null; cekilen: bigint; sayilan: bigint }> = {}) =>
+      istasyondanBeklenen(istenen, { elle, ihtiyac: 104000n, cekilen: 0n, ...ek });
+    assert.deepEqual([istasyondanBeklenen(1000n, undefined), b(1000n, 0n)], [1000n, 1000n], 'elle verilen yok: bugünkü davranış');
+    assert.deepEqual([b(1000n, 104000n), b(104000n, 104000n)], [0n, 0n], 'bütün emir elle verildi: istasyondan beklenmez');
+    assert.deepEqual([b(1000n, 50000n), b(104000n, 50000n)], [1000n, 54000n], '50/104: 54 istasyondan beklenir ve ilk parça ondandır');
+    assert.equal(b(50000n, 50000n, { cekilen: 54000n, sayilan: 54000n }), 0n, '54 istasyondan sayıldı: kalan 50 elle verilenden');
+    assert.equal(b(1000n, 104000n, { cekilen: 0n, sayilan: 104000n }), 1000n, 'elle verilenin hepsi sayıldı: fazlası istasyondan');
+    assert.equal(b(5000n, 104000n, { cekilen: 0n, sayilan: 102000n }), 3000n, '2 kaldı: 5 parçanın 3 parçası istasyondan');
+    assert.equal(b(1000n, 104000n, { ihtiyac: null }), 1000n, 'ihtiyaç okunamadı: elle verilen düşülmez');
+    for (const elle of [0n, 3000n, 10000n, 12000n]) for (let sayilan = 0n; sayilan < 10000n; sayilan += 1000n) {
+      const kota = elle >= 10000n ? 0n : 10000n - elle;
+      const cekilen = sayilan < kota ? sayilan : kota;
+      assert.equal(istasyondanBeklenen(1000n, { elle, ihtiyac: 10000n, cekilen, sayilan }), 1000n - havuzPayi({ q: 1000n, kota, cekilen, elleGecen: elle, sayilanOnce: sayilan }), `elle ${elle}, sayılan ${sayilan}`);
+    }
+    // İhtiyaçtan fazla verildi ve havuza başka statüden 6 döndü: sayımın kotası eksiye inmez, dönen 6 istasyondan beklenir.
+    const fazla = { elle: 12000n, ihtiyac: 10000n, cekilen: -6000n, sayilan: 0n };
+    assert.equal(istasyondanBeklenen(10000n, fazla), 10000n - havuzPayi({ q: 10000n, kota: 0n, cekilen: -6000n, elleGecen: 12000n, sayilanOnce: 0n }));
+    assert.equal(istasyondanBeklenen(10000n, fazla), 6000n);
+  });
+  test('4675 statuAkisi: önceki adımın statüsüne net giren ve sonraki adımlara net çıkan; geri çevrilen giriş çekiş, elle verilen çıkış değildir', () => {
+    const a = (tur: 'transfer' | 'cikis', kaynakStatuId: number | null, hedefStatuId: number | null, miktar: bigint, elle = false) => ({ tur, kaynakStatuId, hedefStatuId, miktar, elle });
+    assert.deepEqual(statuAkisi([a('transfer', null, 10, 8n), a('transfer', 10, null, 2n)], 10), { giren: 6n, cekilen: 0n });
+    assert.deepEqual(statuAkisi([a('transfer', null, 10, 8n), a('transfer', 10, 20, 5n), a('transfer', 20, 10, 1n), a('cikis', 10, null, 1n), a('cikis', null, null, 4n, true)], 10), { giren: 8n, cekilen: 5n });
+    const v = { elle: 10000n, ihtiyac: 10000n, cekilen: 0n };
+    assert.deepEqual([istasyondanBeklenen(1000n, { ...v, giren: 0n }), istasyondanBeklenen(1000n, { ...v, giren: 10000n })], [0n, 1000n], 'statüde duran parça istasyondan beklenir');
+  });
+  test('4675 başlatma eksikleri: elle verilenin karşıladığı girdi eksik değildir; kısmi verilende ve ihtiyacı okunamayanda eksiktir', () => {
+    const girdiler = [{ malzemeNo: 1, miktar: '1' }, { malzemeNo: 2, miktar: '1' }];
+    const v = (elle: bigint, ihtiyac: bigint | null = 104000n) => ({ elle, ihtiyac, cekilen: 0n });
+    const eksik = (m: ReadonlyMap<number, ReturnType<typeof v>>) => baslatmaEksikleri(girdiler, new Map([[2, 1000n]]), 104000n, undefined, m).map((x) => x.malzemeId);
+    assert.deepEqual(eksik(new Map([[1, v(104000n)]])), []);
+    assert.deepEqual(eksik(new Map([[1, v(50000n)]])), [1]);
+    assert.deepEqual(eksik(new Map([[1, v(104000n, null)]])), [1]);
+    assert.deepEqual(eksik(new Map([[2, v(104000n)]])), [1], 'başka malzemenin elle verileni sayılmaz');
   });
   test('başlatma eksiğinde istenecek reçete miktarının dört ondalığıyla hesaplanır, tek adet önce yuvarlanmaz', () => {
     assert.deepEqual(baslatmaEksikleri([{ malzemeNo: 1, miktar: '0.0004' }], new Map(), 1000000n).map((x) => x.istenecek), [400n], '1000 adet x 0,0004 = 0,4');

@@ -447,15 +447,17 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
   const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...new Set([...planlar.values()].flatMap((p) => (p.istasyonId === null ? [] : [p.istasyonId])))])).map((k) => [k.istasyonId, k.konumId]));
   // 4337: üste birleşmiş kolun partisi üstün girdisidir (4335 D2); hazırlık onu da sayar.
   const kollar = await emirlerinBirlesmisKollari(db, [...planlar.values()].map((p) => p.uretimEmriId));
+  const elle = await servis.elleVerilenleriOku(db, [...new Set([...planlar.values()].map((p) => p.uretimEmriId))]);
   const sonuc = new Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>();
   const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number })[] = [];
   for (const [id, p] of planlar) {
     const girdiler = [...new Set((bilgiler.get(id)?.girdiler ?? []).map((g) => g.malzemeNo))].filter((m) => stoklanirMi(kartlar.get(m)?.tur ?? ''));
     if (girdiler.length === 0) { sonuc.set(id, { durum: 'yok', secildi: false }); continue; }
     const konumId = p.istasyonId === null ? undefined : konumlar.get(p.istasyonId);
-    sonuc.set(id, { durum: konumId === undefined ? 'yok' : 'tamam', secildi: true });
+    const beklenen = girdiler.filter((m) => !servis.birAdetElleVerildi(bilgiler.get(id)!, m, elle.girdi(p.uretimEmriId, m)));
+    sonuc.set(id, { durum: konumId === undefined && beklenen.length > 0 ? 'yok' : 'tamam', secildi: true });
     if (konumId === undefined) continue;
-    for (const malzemeId of girdiler) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
+    for (const malzemeId of beklenen) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
   }
   const istasyonda = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
   for (const [n, a] of anahtarlar.entries()) if (istasyonda[n]!.every((k) => binde(k.serbest) <= 0n)) sonuc.set(a.isEmriId, { durum: 'yok', secildi: true });

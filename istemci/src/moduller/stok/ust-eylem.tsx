@@ -8,7 +8,7 @@ import type { UstEylem } from '../../ortak/rota/ust-eylemler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { durumMetni, isMalzemeDurumu, isMalzemeleriAnahtari, TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
+import { durumMetni, eldekiMalzeme, isMalzemeDurumu, isMalzemeleriAnahtari, malzemeYetiyor, TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { teslimAlIstasyonu, terminalIstasyonKodu } from './teslim-yeri.ts';
 import { BilgiOkut, OkutAlani } from './OkutPaneli.tsx';
 import { OkutarakSayim } from './OkutarakSayim.tsx';
@@ -568,16 +568,19 @@ function IsMalzemesiSatiri({ istasyonId, is, m, secili }: { istasyonId: number; 
   useEffect(() => { if (secili) satir.current?.scrollIntoView?.({ block: 'center' }); }, [secili]);
   // 4562: terminal kartı. Ad solda, istasyondaki / gereken sağda büyük; tek durum satırı (emir, OP, yer); tek eylem.
   const yer = m.yerler.slice(0, 4).map((y) => `${y.konum} · ${miktarMetni(y.miktar)}`).join(', ');
+  const verilen = m.emreVerilen === undefined ? '' : `, emre verilen ${birimliMiktar(m.emreVerilen, m.birim)}`;
+  const eldeki = m.emreVerilen === undefined ? m.istasyonda : eldekiMalzeme(m).toFixed(3);
   return (
     <li className="tc-stok-kart tc-stok-is-kart" data-eksik={m.eksik ? '' : undefined} aria-current={secili ? 'true' : undefined} ref={satir}>
       <span className="tc-stok-kart-ust">
         <strong className="tc-stok-kart-ad">{m.ad ?? m.kod ?? `Malzeme #${m.malzemeId}`}</strong>
-        <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${birimliMiktar(m.istasyonda, m.birim)}, gereken ${birimliMiktar(m.gereken, m.birim)}`}>
-          {miktarMetni(m.istasyonda)}<small>/{miktarMetni(m.gereken)}</small>
+        <span className="tc-stok-kart-adet" aria-label={`İstasyonda ${birimliMiktar(m.istasyonda, m.birim)}${verilen}, gereken ${birimliMiktar(m.gereken, m.birim)}`}>
+          {miktarMetni(eldeki)}<small>/{miktarMetni(m.gereken)}</small>
         </span>
       </span>
       <span className="tc-stok-kart-durum">
-        {m.eksik ? <Rozet ton="hata">Eksik</Rozet> : <Rozet ton="tamam">İstasyonda</Rozet>}
+        {m.eksik ? <Rozet ton="hata">Eksik</Rozet> : (m.emreVerilen === undefined || Number(m.istasyonda) > 0) && <Rozet ton="tamam">İstasyonda</Rozet>}
+        {m.emreVerilen !== undefined && <Rozet ton="tamam">{Number(m.emreVerilen) < Number(m.gereken) ? `Emre verilen ${miktarMetni(m.emreVerilen)}` : 'Emre verildi'}</Rozet>}
         {/* 3987: önceki adımın parçası rotada hammaddenin adım statülü hâlidir; kart adı tek başına "hammadde istiyor" diye okunuyordu. */}
         {m.tasinan && <Rozet ton="bilgi" gorunum="cizgi">Önceki adımın parçası</Rozet>}
         <span className="tc-stok-mono">{is.emirNo} · OP {is.opNo}</span>
@@ -606,7 +609,7 @@ function IsMalzemesiIste({ istasyonId, is, m }: { istasyonId: number; is: IsMalz
     kartiSoyle(c.acilanKartlar);
     return c;
   }, 'Malzeme istendi.', () => setKimlik(yeniKimlik()));
-  if (Number(m.gereken) <= Number(m.istasyonda)) return null;
+  if (malzemeYetiyor(m)) return null;
   const istekAcik = m.istek !== null && m.istek.durum !== 'teslim' && m.istek.durum !== 'iptal';
   const depo = m.yerler.find((y) => y.istasyonId === null) ?? null;
   // 3941: önceki adımın parçası depo tarafında yalnız mal kabulden (fason dönüşü) alınır; raf ya da üretim çıkışı sunucuda reddedilir.
