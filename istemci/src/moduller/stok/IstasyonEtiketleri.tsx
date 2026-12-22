@@ -8,7 +8,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
-import { useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
+import { buradaUretilen, useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { hataMetni } from './ortak.tsx';
 import { SepetSatiri } from './sepet-satirlari.tsx';
 import { EtiketBasilamadiMetni } from './uretim-etiketi.tsx';
@@ -25,7 +25,7 @@ export const PENCEREDE_BASILAMADI = 'Etiket açıldı, basılamadı; Basılan li
 export const YENIDEN_BASILAMADI = 'Etiket basılamadı; yazıcıyı kontrol edip Yeniden bas.';
 
 const binde = (m: string | undefined): number => Math.round(Number(m ?? '0') * 1000);
-const etiketsizMi = (x: IstasyonSepetiSatiri): boolean => binde(x.miktar) > binde(x.etiketlenen);
+const etiketsizMi = (x: IstasyonSepetiSatiri): boolean => buradaUretilen(x) && binde(x.miktar) > binde(x.etiketlenen);
 
 export function EtiketSatiri({ istasyonId, uretimEmriId, urunKodu }: { istasyonId: number; uretimEmriId: number; urunKodu: string | null }) {
   const s = useIstasyonSepetiSayilari(istasyonId, uretimEmriId, urunKodu);

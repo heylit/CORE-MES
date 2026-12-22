@@ -214,7 +214,7 @@ export function SepetSatiri({ istasyonId, x, emirli = false, kilitli = false, sa
               <Dugme tur="birincil" simge="tag" disabled={kilitli || hedef === null || adet.trim() === ''} yukleniyor={gonder.komut.isPending} onClick={gonderTikla}>Etiket bas ve teslim et</Dugme>
             </div>
           )}
-          {not && <span className="tc-stok-not">{not}</span>}
+          {x.koken === 'teslim' && serbestVar ? <span className="tc-stok-not">Teslim alındı; burada işlenince teslim edilir.</span> : not && <span className="tc-stok-not">{not}</span>}
           {teslimsizEtiketlenir(x) && <UretimEtiketiEylemi istasyonId={istasyonId} x={x} kilitli={kilitli} />}
         </div>
         {gonder.onayPenceresi}
