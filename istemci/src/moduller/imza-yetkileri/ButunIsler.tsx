@@ -39,15 +39,17 @@ const SUTUNLAR: readonly Sutun<ImzaIsi>[] = [
   { anahtar: 'gorus', baslik: 'Önce görüşü alınır', kartta: true, kartTamSatir: true, csv: (is) => is.gorus, hucre: (is) => <>{is.gorus}</> },
 ];
 
-export function ButunIsler({ isler, isAc }: { isler: readonly ImzaIsi[]; isAc: (id: number) => void }) {
+// `durum`: taslakta işin yanında duran denetim sütunu.
+export function ButunIsler({ isler, isAc, durum }: { isler: readonly ImzaIsi[]; isAc: (id: number) => void; durum?: Sutun<ImzaIsi> }) {
   const [ara, araYaz] = useState('');
   const [bolum, bolumYaz] = useState('');
   const bolumler = [...new Set(isler.map((i) => i.bolum))];
+  const sutunlar = durum === undefined ? SUTUNLAR : [...SUTUNLAR.slice(0, 1), durum, ...SUTUNLAR.slice(1)];
   const satirlar = isler.filter((i) => (bolum === '' || i.bolum === bolum) && isAramayaUyarMi(i, ara));
   return (
     <Kart>
       <Tablo
-        etiket="Bütün işler" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(i) => i.id} satirSec={(i) => { isAc(i.id); }}
+        etiket="Bütün işler" kip="kayit" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(i) => i.id} satirSec={(i) => { isAc(i.id); }}
         grup={{ yol: (i) => [i.bolum], baslik: (yol) => yol[0] }}
         arac={{
           sol: <Secim etiket="Bölüm" bosSecenek="Bütün bölümler" value={bolum} secenekler={bolumler.map((b) => ({ deger: b, baslik: b }))} onChange={(o) => { bolumYaz(o.target.value); }} />,

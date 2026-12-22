@@ -63,11 +63,25 @@
 .iy-kurallar section { display: grid; align-content: start; gap: var(--b-2); min-width: 0; font-size: var(--yazi-s); }
 .iy-kurallar ol { display: grid; gap: var(--b-2); margin: 0; padding-left: var(--b-5); }
 
+.iy-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2) var(--b-4); }
+.iy-ust .iy-kunye { flex: 1 1 var(--arama-genis); }
+.iy-eylemler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.iy-form { display: grid; gap: var(--b-4); min-width: 0; }
+.iy-form h3 { margin: 0; }
+.iy-hata { margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
+.iy-form-hatasi { flex: 1 1 100%; }
+.iy-form-hatasi:empty { display: none; }
+.iy-hucre-listesi, .iy-farklar { display: grid; margin: 0; padding: 0; list-style: none; }
+.iy-hucre-formu { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--b-2) var(--b-3); align-items: start; padding: var(--b-3) 0; border-top: 1px solid var(--edge); }
+.iy-hucre-formu > b { align-self: center; overflow-wrap: anywhere; }
+.iy-farklar li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--b-1) var(--b-3); padding: var(--b-2) 0; border-top: 1px solid var(--edge); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+
 @media (max-width: 1023px) {
   .iy-soru, .iy-kurallar { grid-template-columns: minmax(0, 1fr); }
   .iy-cevap { grid-column: auto; grid-row: auto; margin-top: var(--b-3); }
 }
 @media (max-width: 767px) {
+  .iy-hucre-formu, .iy-farklar li { grid-template-columns: minmax(0, 1fr); }
   .iy-adim { grid-template-columns: var(--dokunma) minmax(0, 1fr); }
   .iy-adim > .tc-isaret { grid-column: 2; }
   .iy-serit ol { flex-direction: column; }
