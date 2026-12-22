@@ -282,6 +282,7 @@ describe('EmirAyrintisi', () => {
       .toEqual([new Date(bitis).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }), '10.02.2027', '20.01.2027']);
     expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null })).toEqual(['Planda yok', '—', '20.01.2027']);
     expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, iptal: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20.01.2027']);
+    expect(await oku({ termin: '2027-01-20', musteriTermini: null, planBitis: null, bitis: '2027-01-05T08:00:00+00:00' })).toEqual(['—', '—', '20.01.2027']);
   });
 
   it('4484: boş yollar: yürürlükte revizyon yok, kartın çizimi yok, parça seçilmemiş; Durum yalnız ikisi bilinince; geçerli olan kartın varsayılanı', async () => {

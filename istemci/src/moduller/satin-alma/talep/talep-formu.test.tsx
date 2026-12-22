@@ -86,6 +86,26 @@ describe('4088 Yeni talep formu düzeni', () => {
     expect(ust.queryByText(/Sipariş termini/)).toBeNull();
   });
 
+  it('4702: kalemde seçilen emrin sipariş termini kalemin tarihinin altında yazılır; üsttekiyle aynıysa yinelenmez', async () => {
+    kur({ emirler: { emirler: [
+      { id: 71, emirNo: 'ORN-UE-71', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: '2027-02-10' },
+      { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
+    ] } });
+    const ust = within(bolum('Talep bilgisi')), kalem = within(bolum('Kalemler'));
+    await ust.findByRole('option', { name: /ORN-UE-71/ });
+    const not = `Sipariş termini ${new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR')}`;
+    const sayi = () => [ust.queryAllByText(not).length, kalem.queryAllByText(not).length];
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
+    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '71' } });
+    expect(sayi()).toEqual([0, 1]);
+    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '72' } });
+    expect(sayi()).toEqual([0, 0]);
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
+    expect(sayi()).toEqual([1, 0]);
+    fireEvent.change(kalem.getByLabelText('Kalemin ihtiyaç tarihi'), { target: { value: '2027-01-20' } });
+    expect(sayi()).toEqual([1, 1]);
+  });
+
   it('üç bölüm sırayla gelir; talep açıklaması Talep bilgisi bölümünde, kalemlerin üstündedir', () => {
     kur();
     const bolumler = screen.getAllByRole('region').filter((b) => b.tagName === 'SECTION').map((b) => b.getAttribute('aria-label'));

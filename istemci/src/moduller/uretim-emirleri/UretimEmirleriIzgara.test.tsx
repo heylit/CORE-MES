@@ -100,7 +100,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     }
   });
 
-  it('4081-2: telefon kartında termin görünür; hurda ve açan kartta yoktur', async () => {
+  it('4081-2, 4702: telefon kartında termin ve planlanan bitiş görünür; hurda ve açan kartta yoktur', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(max-width: 1023px)', addEventListener: () => undefined, removeEventListener: () => undefined }));
     sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [KASIM] } satisfies EmirlerCevabi) });
     ac(ekran, '/uretim-emirleri');
@@ -108,7 +108,7 @@ describe('4070 Üretim emirleri ızgarası', () => {
     const satir = screen.getByText('UE-2').closest('tr')!;
     const gizli = (b: string) => satir.querySelector(`td[data-baslik="${b}"]`)?.hasAttribute('data-kart-gizli');
     expect(satir.closest('[data-kip]')?.getAttribute('data-kip')).toBe('kart');
-    expect([gizli('Termin'), gizli('Emir adedi'), gizli('Hurda'), gizli('Açan')]).toEqual([false, false, true, true]);
+    expect([gizli('Termin'), gizli('Planlanan bitiş'), gizli('Emir adedi'), gizli('Hurda'), gizli('Açan')]).toEqual([false, false, false, true, true]);
     expect(satir.querySelector('td[data-baslik="Termin"]')?.textContent).toBe('10.11.2026');
   });
 
