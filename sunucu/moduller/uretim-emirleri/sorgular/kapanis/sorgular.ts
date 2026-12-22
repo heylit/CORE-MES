@@ -313,19 +313,20 @@ export function kapanisDefterineYaz(db: Db, d: { id: number; olay: string; kisiI
   );
 }
 
+// 4695: adımı yeniden açılan emrin kapanışı emir yeniden bitene kadar listede durmaz.
 // Liste: açık kapanışlar en eski biten önce (aşama maddelerle servis'te hesaplanır, bu yüzden açıklar sayfalanmadan gelir);
 // tamamlananlar sayfalı, son tamamlanan önce.
 export interface KapanisEmirSatiri extends KapanisSatiri {
-  emirNo: string; parcaNo: string; parcaAd: string; adet: number; saglamAdet: number; bitis: string; emirTuru: EmirTuru;
+  emirNo: string; parcaNo: string; parcaAd: string; adet: number; saglamAdet: number; bitis: string; emirTuru: EmirTuru; emirBitti: boolean;
 }
 const KAPANIS_EMIR = `${KAPANIS}, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.adet,
-  COALESCE(e.saglam_adet, 0) AS "saglamAdet", ${ISO('COALESCE(e.bitis, k.acilis)')} AS bitis, e.emir_turu AS "emirTuru"
+  COALESCE(e.saglam_adet, 0) AS "saglamAdet", ${ISO('COALESCE(e.bitis, k.acilis)')} AS bitis, e.emir_turu AS "emirTuru", e.durum = 'bitti' AS "emirBitti"
   FROM uretim_emirleri_kapanis k JOIN uretim_emri e ON e.id = k.uretim_emri_id`;
 export function kapanisEmriBul(db: Db, id: number): Promise<KapanisEmirSatiri | null> {
   return db.tek<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.uretim_emri_id = $1`, [id]);
 }
 export function acikKapanislar(db: Db, ara: string | null): Promise<KapanisEmirSatiri[]> {
-  return db.sorgu<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.durum = 'acik' AND ${ARAMA('1')} ORDER BY e.bitis NULLS LAST, e.id`, [ara]);
+  return db.sorgu<KapanisEmirSatiri>(`SELECT ${KAPANIS_EMIR} WHERE k.durum = 'acik' AND e.durum = 'bitti' AND ${ARAMA('1')} ORDER BY e.bitis NULLS LAST, e.id`, [ara]);
 }
 export async function tamamKapanisSay(db: Db, ara: string | null): Promise<number> {
   return (await db.tek<{ n: number }>(

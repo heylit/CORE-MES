@@ -44,9 +44,9 @@ import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
-import { ustKaydiKapat } from './ust-kayit.ts';
+import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
-import { bitisiGeriAlIhlali, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi } from './kurallar.ts';
+import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -1404,6 +1404,7 @@ export async function emirBitir(
 // 4695: eksik adetle bitirilmiş adım yeniden açılır. Sayım, stok hareketi ve bitirme kaydı değişmez; iş duraklamış döner, makine ve kişi
 // denetimi ardından gelen devamdadır (emirDevam). Çalışırken bitirilmiş adıma bitiş anıyla duraklatma yazılır: bitiş ile devam arası
 // çalışma ya da duruş süresi sayılmaz.
+// Son adımıyla bitmiş emir de açılır: kapanış kaydı onaysızsa durur, sevkiyat kalemi ve stok hareketleri silinmez.
 export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId: number): Promise<{ emir: Emir; uyari: string | null }> {
   await ustuOnceKilitle(db, id);
   const emir = await kilitliEmir(db, id, true, isEmriId);
@@ -1415,7 +1416,8 @@ export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId:
   const ust = await sorgular.ustEmirBul(db, id);
   const sayac = await sayaclar(db, id, adim.id);
   const hedef = await emirdenGiren(db, emir, hepsi, adim);
-  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim, { hedef, sayilan: sayac.saglam + sayac.kararBekliyor });
+  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim, { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
+    emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);
   if (ihlal !== null) throw cakisma(ihlal);
   const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
   if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);
@@ -1429,7 +1431,10 @@ export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId:
     await sorgular.olayEkle(db, id, kisiId, istasyonId, 'duraklat', null, kayit.zaman, adim.id);
   }
   await sorgular.isEmriniYenidenAc(db, adim.id);
-  if (emir.durum === 'planli') await sorgular.yenidenBaslat(db, id, istasyonId, adim.baslama);
+  if (emir.durum !== 'basladi') {
+    await sorgular.yenidenBaslat(db, id, istasyonId, adim.baslama);
+    if (emir.durum === 'bitti') await ustKaydiAc(db, id);
+  }
   else {
     // Başka adım çalışıyor: emrin istasyonu bitirmedeki kuralla en küçük sıralı çalışan adımındır.
     const onde = hepsi.filter((i) => i.durum === 'calisiyor' && !fasonMu(i) && i.istasyonId !== null).every((i) => i.sira > adim.sira);
@@ -1437,7 +1442,18 @@ export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId:
   }
   await adimYenidenAcildiBildir(db, { isEmriId: adim.id, uretimEmriId: id, kisiId });
   const biten = hepsi.filter((i) => i.sira > adim.sira && i.durum === 'tamam').sort((a, b) => a.sira - b.sira)[0];
-  return { ...(await emirdenCevap(db, id, istasyonId)), uyari: biten === undefined ? null : geriAlSonrakiBitti(biten.opNo) };
+  return { ...(await emirdenCevap(db, id, istasyonId)), uyari: uyarilariBirlestir(
+    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null) };
+}
+
+// Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan
+// kapatılmıştır.
+async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<GeriAlinanKapanis> {
+  const k = await sorgular.kapanisBul(db, id, true);
+  const onayVar = k !== null && (k.durum === 'tamam' || k.kaliteKisiId !== null || k.mudurKisiId !== null);
+  if (k !== null && !onayVar) await sorgular.kapanisSurumuArtir(db, id, k.surum);
+  const kontrol = hepsi.find((i) => i.sira > adim.sira && i.durum === 'tamam' && kontrolAdimiMi(i));
+  return { onayVar, elleKapandi: !hepsi.some((i) => i.bitis === bitis), bitenKontrolOpNo: kontrol?.opNo ?? null };
 }
 
 // Sağlam sayım satırı yazılır, sonra aynı işlemde dinleyicilere bildirilir (kart #1289; stok girişi). Dinleyicilerin uyarısı döner.

@@ -106,4 +106,4 @@ export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
 export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.ts';
 // 4695: bitişi geri alma.
 export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
-export { acikTelafi, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';
+export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';

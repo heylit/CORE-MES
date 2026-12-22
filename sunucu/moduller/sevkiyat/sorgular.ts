@@ -458,12 +458,12 @@ export function bekleyenEkle(db: Db, b: BekleyenYazisi): Promise<BekleyenSatiri 
       s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null],
   );
 }
-// 4726: emrin işi iptal edilmemiş, kaldırılmamış ürün kalemleri; kilitlenir (emir biterken yapılan depo çıkışı ya önce biter ve görülür, ya bekler).
-export interface EmirKalemi { id: number; adet: string | null; cikti: boolean }
+// 4726: emrin işi iptal edilmemiş ürün kalemleri; kaldırılmış kalem yalnız adedi yazılmışsa gelir (4695: yükü yeniden açılmaz). Kilitlenir (emir biterken yapılan depo çıkışı ya önce biter ve görülür, ya bekler).
+export interface EmirKalemi { id: number; adet: string | null; cikti: boolean; acik: boolean }
 export const emrinUrunKalemleri = (db: Db, uretimEmriId: number): Promise<EmirKalemi[]> => db.sorgu<EmirKalemi>(
-  `SELECT b.id, b.adet::text AS adet, b.depo_zamani IS NOT NULL AS cikti
+  `SELECT b.id, b.adet::text AS adet, b.depo_zamani IS NOT NULL AS cikti, b.is_id IS NULL AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL AS acik
      FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
-    WHERE b.kaynak = 'urun' AND b.uretim_emri_id = $1 AND b.kaldirildi IS NULL AND i.iptal_edildi IS NULL ORDER BY b.id FOR UPDATE OF b`, [uretimEmriId]);
+    WHERE b.kaynak = 'urun' AND b.uretim_emri_id = $1 AND (b.kaldirildi IS NULL OR b.adet IS NOT NULL) AND i.iptal_edildi IS NULL ORDER BY b.id FOR UPDATE OF b`, [uretimEmriId]);
 export const kalemAdediYaz = (db: Db, id: number, adet: string | null): Promise<unknown> =>
   db.sorgu('UPDATE sevkiyat_bekleyen SET adet = $2::numeric WHERE id = $1', [id, adet]);
 // Emir bitmeden bırakılmış kalem adedini ve gününü emir bitince alır.

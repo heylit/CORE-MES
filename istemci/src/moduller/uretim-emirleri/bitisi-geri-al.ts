@@ -9,7 +9,8 @@ import { fasonMu } from './UretimYerleri.tsx';
 
 // 4695: eksik adetle bitirilmiş adım emir sayfasından da yeniden açılır (vardiya değişince iş terminal listesinden kalkar). Adım
 // duraklamış döner; devam terminaldedir. Son sözü sunucu söyler (telafi, SmartES, kapsam).
-const ACIK_EMIR: ReadonlySet<string> = new Set(['planli', 'basladi']);
+// Son adımıyla biten emir de açılır; kapanışında onay varsa sunucu reddeder.
+const ACILIR_EMIR: ReadonlySet<string> = new Set(['planli', 'basladi', 'bitti']);
 export function useBitisiGeriAlOgesi(emirId: number): (is: IsEmri, durum: AdimDurumuCevabi | undefined) => MenuOgesi[] {
   const yetkili = ((useOturum().data?.islemler ?? []) as readonly string[]).includes('terminal.uret');
   const istemci = useQueryClient();
@@ -23,7 +24,7 @@ export function useBitisiGeriAlOgesi(emirId: number): (is: IsEmri, durum: AdimDu
   });
   return (is, durum) => {
     const adim = durum?.adimlar.find((a) => a.isEmriId === is.id);
-    if (!yetkili || durum === undefined || adim === undefined || !ACIK_EMIR.has(durum.durum)) return [];
+    if (!yetkili || durum === undefined || adim === undefined || !ACILIR_EMIR.has(durum.durum)) return [];
     if (is.durum !== 'tamam' || fasonMu(is) || is.istasyon === null || is.kontrolDisi === true || adim.yapilan >= adim.hedef) return [];
     return [{
       anahtar: 'bitisi-geri-al', simge: 'rotate', baslik: `Bitişi geri al (${String(adim.hedef - adim.yapilan)} eksik)`,

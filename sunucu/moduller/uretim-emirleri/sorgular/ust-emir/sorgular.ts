@@ -580,11 +580,21 @@ export function sonrakiIsEmrineGec(db: Db, id: number, istasyonId: number | null
   );
 }
 
-// 4695: adımlar arasındaki (planlı) emir, biten adımı yeniden açılınca o adımın istasyonunda ve başlama anıyla başlamış olur.
+// 4695: adımlar arasındaki (planlı) ya da son adımıyla bitmiş emir, biten adımı yeniden açılınca o adımın istasyonunda başlamış olur.
+// Bitmiş emrin başlama anı korunur.
 export function yenidenBaslat(db: Db, id: number, istasyonId: number, baslama: string): Promise<unknown> {
   return db.sorgu(
-    `UPDATE uretim_emri SET durum = 'basladi', baslama = $3::timestamptz, istasyon_id = $2, surum = surum + 1 WHERE id = $1 AND durum = 'planli'`,
+    `UPDATE uretim_emri SET durum = 'basladi', baslama = COALESCE(baslama, $3::timestamptz), istasyon_id = $2, bitis = NULL, saglam_adet = NULL, surum = surum + 1
+      WHERE id = $1 AND durum IN ('planli', 'bitti')`,
     [id, istasyonId, baslama],
+  );
+}
+
+// 4695: partisi yeniden açılan üst kayıt, partileriyle birlikte kapandıysa açılır ('planli'; görünen durumu partilerinden gelir).
+export function ustKaydiYenidenAc(db: Db, id: number): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE uretim_emri SET durum = 'planli', baslama = NULL, bitis = NULL, saglam_adet = NULL, surum = surum + 1
+      WHERE id = $1 AND ust_kayit AND durum = 'bitti' RETURNING id`, [id],
   );
 }
 

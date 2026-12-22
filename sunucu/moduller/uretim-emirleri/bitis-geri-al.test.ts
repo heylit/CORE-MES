@@ -7,7 +7,9 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { adimYenidenAcildiDinle, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
-import { GERI_AL_BITMEDI, GERI_AL_EMIR_BITTI, GERI_AL_EMIR_KAPALI, KAPSAM_DISI, KONTROL_ADIMI_KALITEDEN, TERMINAL_FASON, bitisiGeriAlIhlali, geriAlSonrakiBitti, geriAlTamam, geriAlTelafi } from './kurallar.ts';
+import { GERI_AL_AYIRMA_KALKTI, GERI_AL_BITMEDI, GERI_AL_ELLE_KAPANDI, GERI_AL_EMIR_KAPALI, GERI_AL_KAPANIS_ONAYLI, KAPANIS_EMIR_ACIK, KAPSAM_DISI, KONTROL_ADIMI_KALITEDEN, TERMINAL_FASON, bitisiGeriAlIhlali, geriAlKontrolBitti, geriAlSonrakiBitti, geriAlTamam, geriAlTelafi } from './kurallar.ts';
+import { kapanisOnayla, kapanislar } from './kapanis.ts';
+import { partilereDagit } from './is-emri-servis.ts';
 import { bitisiGeriAl, isEmriSureOzeti, smartesKaynagiyla } from './servis.ts';
 import { acikDuruslar, adimCalismaSahibi } from './sorgular.ts';
 import type { IsEmriGirdisi } from './disari.ts';
@@ -110,13 +112,19 @@ describe('uretim-emirleri bitişi geri alma (gerçek PostgreSQL)', () => {
     return { id: r.uretimEmriId, ie };
   }
 
-  test('kural: yalnız açık emrin bitmiş ve eksik adımı', () => {
+  test('kural: bitmiş ve eksik adım; bitmiş emirde kapanış onaysız, son adımla kapanmış, kontrolü bitmemiş', () => {
     const acik = { durum: 'planli' as const, arsiv: false };
     const eksik = { hedef: 10, sayilan: 8 };
     assert.equal(bitisiGeriAlIhlali(acik, { durum: 'tamam' }, eksik), null);
     assert.equal(bitisiGeriAlIhlali(acik, { durum: 'tamam' }, { hedef: 10, sayilan: 10 }), geriAlTamam(10));
     assert.equal(bitisiGeriAlIhlali(acik, { durum: 'calisiyor' }, eksik), GERI_AL_BITMEDI);
-    assert.equal(bitisiGeriAlIhlali({ durum: 'bitti', arsiv: false }, { durum: 'tamam' }, eksik), GERI_AL_EMIR_BITTI);
+    const biten = (k: Partial<{ onayVar: boolean; elleKapandi: boolean; bitenKontrolOpNo: number }>, sayi = eksik) =>
+      bitisiGeriAlIhlali({ durum: 'bitti', arsiv: false }, { durum: 'tamam' }, sayi, { onayVar: false, elleKapandi: false, bitenKontrolOpNo: null, ...k });
+    assert.equal(biten({}), null);
+    assert.equal(biten({ onayVar: true }, { hedef: 10, sayilan: 10 }), geriAlTamam(10));
+    assert.equal(biten({ onayVar: true }), GERI_AL_KAPANIS_ONAYLI);
+    assert.equal(biten({ elleKapandi: true }), GERI_AL_ELLE_KAPANDI);
+    assert.equal(biten({ bitenKontrolOpNo: 40 }), geriAlKontrolBitti(40));
     assert.equal(bitisiGeriAlIhlali({ durum: 'iptal', arsiv: false }, { durum: 'tamam' }, eksik), GERI_AL_EMIR_KAPALI);
     assert.equal(bitisiGeriAlIhlali({ durum: 'planli', arsiv: true }, { durum: 'tamam' }, eksik), GERI_AL_EMIR_KAPALI);
   });
@@ -210,11 +218,81 @@ describe('uretim-emirleri bitişi geri alma (gerçek PostgreSQL)', () => {
     assert.equal((await geriAl(id, ie[0]!)).uyari, geriAlSonrakiBitti(20));
   });
 
-  test('biten emir, açık telafi emri: reddedilir, hiçbir şey yazılmaz', async () => {
-    const tek = await kur(8, 1);
-    await bitir(tek.id, tek.ie[0]!);
-    await assert.rejects(geriAl(tek.id, tek.ie[0]!), cakisir(GERI_AL_EMIR_BITTI));
+  const kapanis = async (id: number) => (await o().sahip.tek<{ durum: string; surum: number }>(
+    'SELECT durum, surum FROM uretim_emirleri_kapanis WHERE uretim_emri_id = $1', [id]))!;
+  const listede = async (id: number) => (await tx((db) => kapanislar(db, { sayfa: 1, sayfaBoyu: 200, ara: undefined }))).satirlar.some((x) => x.uretimEmriId === id);
 
+  test('D3 son adımıyla biten emir açılır: 8, geri al, 2 daha, bitir: emir 10; kapanış tek kayıt, arada listede durmaz ve onaylanmaz', async () => {
+    const { id, ie: [ie1] } = await kur(8, 1) as { id: number; ie: [number] };
+    const { baslama } = await satir(id, ie1);
+    await bitir(id, ie1);
+    assert.equal((await satir(id, ie1)).emir, 'bitti');
+    assert.equal(await listede(id), true);
+    const once = await kapanis(id);
+
+    assert.equal((await geriAl(id, ie1)).uyari, GERI_AL_AYIRMA_KALKTI);
+    const acik = await satir(id, ie1);
+    assert.deepEqual([acik.emir, acik.adim, acik.istasyon, acik.emirBaslama], ['basladi', 'calisiyor', acik.adimIstasyonu, baslama]);
+    assert.equal(await listede(id), false);
+    const sonra = await kapanis(id);
+    assert.deepEqual([sonra.durum, sonra.surum], ['acik', once.surum + 1], 'açık ekrandaki eski sürüm onay yazamaz');
+    await assert.rejects(tx((db) => kapanisOnayla(db, planlama, id, 'kalite', { surum: sonra.surum })), cakisir(KAPANIS_EMIR_ACIK));
+
+    await tx((db) => emirDevam(db, operator, id, undefined, undefined, ie1));
+    await say(id, ie1, 2);
+    await bitir(id, ie1);
+    assert.deepEqual([(await satir(id, ie1)).emir, (await satir(id, ie1)).saglam, await sayimToplami(ie1)], ['bitti', 10, 10]);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT saglam_adet AS n FROM uretim_emri WHERE id = $1', [id]))!.n, 10);
+    assert.equal(await listede(id), true);
+    await assert.rejects(geriAl(id, ie1), cakisir(geriAlTamam(10)));
+  });
+
+  test('D3 onaylı ya da tamam kapanış, planlamadan kapatılan emir, bitmiş kontrol adımı: reddedilir, emir bitmiş kalır', async () => {
+    const reddedilir = async (hazirla: (id: number, ie: number) => Promise<unknown>, metin: string) => {
+      const { id, ie } = await kur(8, 1);
+      await bitir(id, ie[0]!);
+      const { surum } = await kapanis(id);
+      await hazirla(id, ie[0]!);
+      await assert.rejects(geriAl(id, ie[0]!), cakisir(metin));
+      assert.deepEqual([(await satir(id, ie[0]!)).emir, (await izler(ie[0]!)).length, (await kapanis(id)).surum], ['bitti', 0, surum]);
+    };
+    await reddedilir((id) => o().sahip.sorgu('UPDATE uretim_emirleri_kapanis SET mudur_kisi_id = $2, mudur_zamani = now() WHERE uretim_emri_id = $1', [id, yoneticiId]), GERI_AL_KAPANIS_ONAYLI);
+    await reddedilir((id) => o().sahip.sorgu(
+      `UPDATE uretim_emirleri_kapanis SET durum = 'tamam', tamamlanma = now(), kalite_kisi_id = $2, kalite_zamani = now(), mudur_kisi_id = $2, mudur_zamani = now()
+        WHERE uretim_emri_id = $1`, [id, yoneticiId]), GERI_AL_KAPANIS_ONAYLI);
+    await reddedilir((id) => o().sahip.sorgu("UPDATE uretim_emri SET bitis = bitis + interval '1 minute' WHERE id = $1", [id]), GERI_AL_ELLE_KAPANDI);
+    const gkk = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK'"))!.id;
+    await reddedilir((id, ie) => o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, ad, operasyon_tipi_id, kontrol_disi, durum, baslama, bitis, saglam_adet, bagimlilik)
+       SELECT uretim_emri_id, 2, 90, 'ORN kontrol', $2, true, 'tamam', baslama, bitis, saglam_adet, 'bekleyen' FROM uretim_emirleri_is_emri WHERE id = $1 AND uretim_emri_id = $3`,
+      [ie, gkk, id]), geriAlKontrolBitti(90));
+  });
+
+  test('D3 bütün partileri bitip kapanan üst kayıt, partisi yeniden açılınca açılır; parti bitince yeniden kapanır', async () => {
+    const r = await tx(async (db) => uretimEmriAc(db, planlama, { malzemeNo: urunNo, adet: 20, teslim: null, kaynakRotaRevizyonId: rev, projeId, isEmirleri: [adim(1, await makine())] }));
+    const ust = r.uretimEmriId;
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [ust]))!.surum;
+    await tx((db) => partilereDagit(db, planlama, ust, { surum, partiler: [{ adet: 10 }, { adet: 10 }] }));
+    const partiler = await o().sahip.sorgu<{ id: number; ie: number }>(
+      'SELECT e.id, i.id AS ie FROM uretim_emri e JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id WHERE e.ust_emir_id = $1 ORDER BY e.id', [ust]);
+    const ustDurumu = async () => (await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [ust]))!.durum;
+    for (const p of partiler) {
+      await tx((db) => emirBaslat(db, operator, p.id, undefined, undefined, p.ie));
+      await say(p.id, p.ie, 8);
+      await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, p.id, 'onay', p.ie));
+      await bitir(p.id, p.ie);
+    }
+    assert.equal(await ustDurumu(), 'bitti');
+    await geriAl(partiler[0]!.id, partiler[0]!.ie);
+    assert.equal(await ustDurumu(), 'planli');
+    await geriAl(partiler[1]!.id, partiler[1]!.ie);
+    await bitir(partiler[0]!.id, partiler[0]!.ie);
+    assert.equal(await ustDurumu(), 'planli');
+    await bitir(partiler[1]!.id, partiler[1]!.ie);
+    assert.equal(await ustDurumu(), 'bitti');
+  });
+
+  test('açık telafi emri: reddedilir, hiçbir şey yazılmaz', async () => {
     const t = await kur();
     await bitir(t.id, t.ie[0]!);
     const telafi = await kur();

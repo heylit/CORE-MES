@@ -107,8 +107,9 @@ export function paketleriBirlestir(
       cikti = [onizleme ? yeni : { ...yeni, good: acilisIyisi(yeni.good, p) }, ...cikti];
     }
   }
-  // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer.
-  cikti = cikti.map((x) => (tmiBitti(x.pkg as { tmi?: { bitti?: unknown } } | undefined) && x.state !== 'done' ? { ...x, state: 'done' } : x));
+  // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer. 4695: geri alma işareti görülmemiş
+  // sayılır; emir yeniden açılmış ama paket eski okunmuşsa sonraki yenileme işi açar.
+  cikti = cikti.map((x) => (tmiBitti(x.pkg as { tmi?: { bitti?: unknown } } | undefined) && x.state !== 'done' ? { ...x, state: 'done', geriAlma: null } : x));
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
@@ -823,9 +824,15 @@ export const tmiIsEmriId = (p: unknown): number | null => {
   const id = t && typeof t === 'object' ? t.isEmriId : undefined;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
 };
-// 4695 (kullanıcı 22.12): eksik adetle bitirilmiş CORE işine devam edilebilir. Emri kapanmış işte (tmi.bitti) düğme çıkmaz.
+// 4695 (kullanıcı 22.12): eksik adetle bitirilmiş CORE işine devam edilebilir; son adımıyla biten emir de açılır, kapanışı onaylıysa CORE reddeder.
 export const eksikBittiMi = (o: Pick<Is, 'state' | 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): boolean =>
-  o.state === 'done' && tmiIsEmriId(o.pkg) !== null && !tmiBitti(o.pkg as { tmi?: { bitti?: unknown } } | undefined) && bitirmeEksigi(o, hatali) > 0;
+  o.state === 'done' && tmiIsEmriId(o.pkg) !== null && bitirmeEksigi(o, hatali) > 0;
+// Emri de açılan işin paketi yeni okumaya kadar "bitti" işaretini taşır; işaret kalırsa iş yeniden kapanır.
+export const bittiIsaretiniKaldir = (pkg: Is['pkg']): Is['pkg'] => {
+  if (!pkg?.tmi || !tmiBitti(pkg as { tmi?: { bitti?: unknown } })) return pkg;
+  const tmi = { ...pkg.tmi, bitti: false };
+  return { ...pkg, tmi };
+};
 
 // Uzak mod üretilen adedi uzaktan okutur; kalite ve depo istasyonunda ekranın işi muayene, toplama, mal kabul ve yüklemedir, dev
 // sayaç o işi kapatır. Kendiliğinden açılma yalnız üretim istasyonunda ve yalnız operatörde (2031 a); elle düğme her yerde kalır.

@@ -136,21 +136,29 @@ export const ISTASYONDA_TEK = 'uretim_emirleri_makine_kullanimi_istasyonda_tek';
 export const baslatmaIhlali = (durum: EmirDurumu): string | null => (durum === 'planli' ? null : BASLATMA_DURUMU);
 export const bitirmeIhlali = (durum: EmirDurumu): string | null => (durum === 'basladi' ? null : BITIRME_DURUMU);
 
-// 4695: bitişi geri alma ("Devam et"). Yalnız terminalde, eksik adetle bitirilmiş adım yeniden açılır; iş duraklamış döner.
+// 4695: bitişi geri alma ("Devam et"). Yalnız terminalde, eksik adetle bitirilmiş adım yeniden açılır; iş duraklamış döner. Son adımı
+// bitince tamamlanan emir de açılır; kapanışında onay varsa, planlamadan kapatıldıysa ya da sonraki kontrol adımı bittiyse açılmaz.
+export interface GeriAlinanKapanis { onayVar: boolean; elleKapandi: boolean; bitenKontrolOpNo: number | null }
 export const GERI_AL_BITMEDI = 'Bu adım bitmiş değil; geri alınacak bir bitiş yok.';
-export const GERI_AL_EMIR_BITTI = 'Üretim emri tamamlandı; adım yeniden açılmaz.';
+export const GERI_AL_KAPANIS_ONAYLI = 'Emrin kapanışında onay var; önce kapanış geri açılır ya da onay geri çekilir.';
+export const GERI_AL_ELLE_KAPANDI = 'Emir planlamadan kapatıldı; adım yeniden açılmaz.';
+export const geriAlKontrolBitti = (opNo: number): string => `Emrin kontrol adımı (OP ${opNo}) bitti; yeni parça kontrolden geçemez, adım yeniden açılmaz.`;
+export const GERI_AL_AYIRMA_KALKTI = 'Emir yeniden açıldı. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.';
 export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
 export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
 export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
 export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
 export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
 export function bitisiGeriAlIhlali(
-  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number },
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number }, kapanis: GeriAlinanKapanis | null = null,
 ): string | null {
   if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
   if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
-  if (emir.durum === 'bitti') return GERI_AL_EMIR_BITTI;
-  return sayi.sayilan >= sayi.hedef ? geriAlTamam(sayi.hedef) : null;
+  if (sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
+  if (kapanis === null) return null;
+  if (kapanis.onayVar) return GERI_AL_KAPANIS_ONAYLI;
+  if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;
+  return kapanis.bitenKontrolOpNo === null ? null : geriAlKontrolBitti(kapanis.bitenKontrolOpNo);
 }
 export const ROTASIZ_EMIR_KAPALI = 'Rotasız üretim emri ayarlardan kapalı: emri Reçete ve Rota\'dan açın.';
 
@@ -2619,6 +2627,7 @@ export const reworkTermini = <T extends { kaynak: { tur: IsEmriKaynakTuru } | nu
 
 // Onaylı kapanış (UE-KP, 1072 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a).
 export const KAPANIS_YOK = 'Bu emrin kapanış kaydı yok: emrin üretimi bitmemiş.';
+export const KAPANIS_EMIR_ACIK = 'Emrin bir adımı yeniden açıldı; kapanış emir bitince sürer.';
 export const KAPANIS_TAMAM = 'Kapanış tamamlandı; değişiklik için müdür gerekçeyle geri açar.';
 export const KAPANIS_TAMAM_DEGIL = 'Kapanış tamamlanmamış; geri açılacak bir şey yok.';
 export const KAPANIS_EKSIK = 'Eksik madde var: önce sahibi modülde tamamlanmalı ya da müdür gerekçeyle muaf tutmalı.';
