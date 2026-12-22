@@ -580,7 +580,7 @@ test('4238: Plan Kuyruğu şerit başındaki iş merkezi notu %130 yazıda kesil
 });
 
 // Kuyruk'un ayrı ekranı yok: /kuyruk ve /kuyruk/eski yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider. Ana menüde Kuyruk satırı yoktur;
-// operatör Plan Kuyruğu'nu Üretim Hazırlık altında Kuyruk yetkisiyle salt okunur görür. Çerçeve açılmaz (1392 a).
+// operatör orada Kuyruk yetkisiyle iş panosunu görür (4705). Çerçeve açılmaz (1392 a).
 test.describe('541 Kuyruk eski adreste', () => {
   test('yönetici eski Kuyruk adreslerinden Plan Kuyruğu\'na gelir; çerçeve yok', async ({ page, ag, ac }) => {
     for (const yol of ['/kuyruk', '/kuyruk/eski']) {
@@ -594,10 +594,10 @@ test.describe('541 Kuyruk eski adreste', () => {
 
   test.describe('operatör', () => {
     test.use({ hesap: 'ornek.operator1' });
-    test('operatör /kuyruk\'ta salt okunur Plan Kuyruğu\'na gelir; menüde Kuyruk satırı yoktur, görünüm geçişi yoktur', async ({ page, ag, ac }) => {
+    test('operatör /kuyruk\'ta iş panosuna gelir (4705); menüde Kuyruk satırı yoktur, görünüm geçişi yoktur', async ({ page, ag, ac }) => {
       await ac('/kuyruk');
       await expect(page).toHaveURL(/\/arkon\/uretim\?bolum=kuyruk$/);
-      await expect(page.getByRole('region', { name: 'Üretim' }).getByText('Salt okunur')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'İş panosu' })).toBeVisible();
       await expect(page.locator('iframe')).toHaveCount(0);
       await expect(page.locator('a[href="/kuyruk"]')).toHaveCount(0);
       await page.getByRole('button', { name: 'Hesap' }).click();
@@ -609,13 +609,15 @@ test.describe('541 Kuyruk eski adreste', () => {
       await expect(page.locator('iframe')).toHaveCount(0);
     });
 
-    // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası olmayan operatör içinde yalnız salt okunur Plan Kuyruğu'nu görür.
-    test('4082: operatör Üretim\'de yalnız salt okunur Plan Kuyruğu\'nu görür', async ({ page, ag, ac }) => {
+    // 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası olmayan operatör içinde yalnız iş panosunu görür (4705).
+    test('4082: operatör Üretim\'de yalnız iş panosunu görür', async ({ page, ag, ac }) => {
       await ac('/arkon');
       await expect(page).toHaveURL(/\/arkon\/uretim$/);
       const bolum = page.getByRole('region', { name: 'Üretim' });
       await expect(bolum.locator('[data-bolumler="kuyruk"]')).toBeVisible();
-      await expect(bolum.getByText('Salt okunur')).toBeVisible();
+      const pano = bolum.getByRole('region', { name: 'İş panosu' });
+      await expect(pano.getByRole('group', { name: 'Yapılacaklar' })).toBeVisible();
+      await expect(pano.getByRole('button', { name: /^İşlerim \d/ })).toHaveAttribute('aria-pressed', 'true');
       await expect(bolum.getByRole('button', { name: /^(Yukarı|Aşağı)$/ })).toHaveCount(0);
       await expect(bolum.getByRole('button', { name: /Planlı duruşlar/ })).toHaveCount(0);
       // Öteki maddeler adresle de açılmaz (kabuk, 195 a).
@@ -744,7 +746,7 @@ async function acikSekmeler(page: Page, sayfa: string): Promise<string[]> {
   return ((await merkez.first().getAttribute('data-bolumler')) ?? '').split(' ').filter((x) => x !== '').map((x) => `${sayfa}:${x}`);
 }
 
-// Operatör Plan Kuyruğu'nu Kuyruk yetkisiyle salt okunur açar (4082).
+// Operatör Kuyruk yetkisiyle iş panosunu açar (4082, 4705).
 const YENIDE_ACILAN: Readonly<Record<Hesap, readonly string[]>> = {
   'ornek.yonetici': ['hazirlik', 'hazirlik:isler', 'hazirlik:kalite', 'uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'cizim', 'ayarlar', 'operator'],
   'ornek.mudur': ['uretim', 'uretim:pano', 'uretim:hedef', 'uretim:kuyruk', 'uretim:sapmalar', 'uretim:bakim', 'raporlar', 'raporlar:raporlar', 'raporlar:aktarim', 'ayarlar', 'operator'],

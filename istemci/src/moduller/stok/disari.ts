@@ -14,7 +14,7 @@ export interface MalzemeTeslimOdagi { istasyonId: number; uretimEmriId: number; 
 export function isMalzemesiniAc(odak: MalzemeTeslimOdagi): void {
   window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: odak }));
 }
-export { durumMetni, useIsMalzemeDurumu, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
+export { durumMetni, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu, type MalzemeYetmesi } from './is-malzeme-durumu.ts';
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
 // 4653: terminal açık istasyonunu Okut paneline bildirir (panel bulunduğum istasyonu önce bundan alır).

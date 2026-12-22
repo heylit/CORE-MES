@@ -18,10 +18,11 @@ import {
 } from './kurallar.ts';
 import { Cip, IsMerkeziSuzgeci, Secmeli, SayfaCercevesi, gunlugeYaz, useSoyle, useTesisSecimi, useYerelSecim, useYetkiDenetimi } from './ortak.tsx';
 import { PlanliDuruslar } from './PlanliDuruslar.tsx';
+import { KuyrukPanosu } from '../takip/KuyrukPanosu.tsx';
 import { SahaPenceresi, SahaRozeti, type SahaIstegi, type SahaSonucu } from './SahaAtamasi.tsx';
 
-// Plan Kuyruğu (pano-planlama.ts PlanApp, OrdersBoard) ve TMI menüsündeki Kuyruk (KuyrukApp): istasyon şeritleri, sıra, istasyon ataması,
-// vardiya ve duruşa göre başlama ve bitiş tahmini. Kuyruk salt okunurdur; sıra ve istasyon yalnız Plan Kuyruğu'nda değişir.
+// Plan Kuyruğu (pano-planlama.ts PlanApp, OrdersBoard): istasyon şeritleri, sıra, istasyon ataması, vardiya ve duruşa göre başlama ve bitiş
+// tahmini. Yalnız Kuyruk yetkisi olan (operatör) iş panosunu görür (4705); sıra ve istasyon yalnız Plan Kuyruğu'nda değişir.
 // TMI işinin sırası Üretim Hazırlık'ındır (kart 527, 519 1 c): operatör bu sırayı izler, canlı plan kartta ve şerit başında referans olarak görünür;
 // plan yalnız "Plana öner" ile taslağa gider.
 
@@ -30,23 +31,23 @@ const SONUC_ILETILERI = ['progress', 'result'] as const;
 
 export function PlanKuyruguSayfasi() {
   const { ayarlar } = useArkon();
-  const [sekme, sekmeYaz] = useYerelSecim<'orders' | 'downs'>('planTab', 'orders');
+  const [sekme, sekmeYaz] = useYerelSecim<'orders' | 'board' | 'downs'>('planTab', 'orders');
   const duruslar = ayarlar.planliDuruslar.filter((x) => x.active !== false).length;
   const ek = (
     <Secmeli etiket="Plan Kuyruğu görünümü" deger={sekme} degistir={sekmeYaz}
-      secenekler={[{ k: 'orders', etiket: 'İş emirleri' }, { k: 'downs', etiket: 'Planlı duruşlar', sayi: duruslar || null }]} />
+      secenekler={[{ k: 'orders', etiket: 'İş emirleri' }, { k: 'board', etiket: 'İş panosu' }, { k: 'downs', etiket: 'Planlı duruşlar', sayi: duruslar || null }]} />
   );
   return (
     <SayfaCercevesi simge="list" baslik="Plan Kuyruğu" renk="hazard" ek={ek}>
-      {sekme === 'orders' ? <IsEmirleri salt={false} /> : <PlanliDuruslar />}
+      {sekme === 'orders' ? <IsEmirleri /> : sekme === 'board' ? <KuyrukPanosu ilkKapsam="hepsi" merkezli /> : <PlanliDuruslar />}
     </SayfaCercevesi>
   );
 }
 
 export function KuyrukSayfasi() {
   return (
-    <SayfaCercevesi simge="list" baslik="Plan Kuyruğu" renk="hazard" ek={<Cip renk="idle">Salt okunur</Cip>}>
-      <IsEmirleri salt />
+    <SayfaCercevesi simge="list" baslik="Kuyruk" renk="hazard">
+      <KuyrukPanosu />
     </SayfaCercevesi>
   );
 }
@@ -67,7 +68,7 @@ const kaynakSeridi = (p: Pkg, g: KaynakGorunumu): string | null => {
 };
 const hedefSeridi = (h: SahaHedefi): string => (h.tur === 'makine' ? `makine:${h.st ?? ''}:${h.kod}` : `kisi:${h.kod}`);
 
-function IsEmirleri({ salt }: { salt: boolean }) {
+function IsEmirleri() {
   const { depo, kisi, ayarlar, yetkiVar, saltOkunur } = useArkon();
   const dar = useTelefon();
   const [gorunumAcik, gorunumAcikYaz] = useState(false);
@@ -87,11 +88,11 @@ function IsEmirleri({ salt }: { salt: boolean }) {
   const [sahaYaziliyor, sahaYaziliyorYaz] = useState(false);
   const simdi = useSimdi(60000);
   const oturum = useOturum();
-  const planDuzenle = !salt && !saltOkunur && yetkiVar('plan.edit');
+  const planDuzenle = !saltOkunur && yetkiVar('plan.edit');
   // Kuyruk işlemi Arkon rolünden değil TMI yetkisinden gelir (522 2 a); sunucu ayrıca Arkon rolünü ve iş merkezi kapsamını denetler.
-  const kuyrukDuzenle = !salt && !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-sirala');
+  const kuyrukDuzenle = !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-sirala');
   // Saha ataması ayrı işlemdir (3784): sıra değiştirmekten güçlüdür, iş başka makineye ya da kişiye geçer.
-  const ataDuzenle = !salt && !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-ata');
+  const ataDuzenle = !saltOkunur && (oturum.data?.islemler ?? []).includes('arkon.kuyruk-ata');
   const duzenle = planDuzenle || kuyrukDuzenle || (gorunum !== 'istasyon' && ataDuzenle);
   useEffect(() => {
     if (gorunum !== 'kisi') return;

@@ -57,10 +57,10 @@ export const RAPOR_BOLUMLERI: readonly Bolum[] = [
 export function useGorunenBolumler(bolumler: readonly Bolum[]): Bolum[] {
   const { sayfaGorunur } = useArkon();
   const islemler = useOturum().data?.islemler ?? [];
-  // Plan Kuyruğu'nu yalnız Kuyruk yetkisiyle gören salt okunur Kuyruk'u görür (4082).
+  // Yalnız Kuyruk yetkisiyle gören (4082) operatörün iş panosunu görür (4705).
   const kuyrukSalt = planKuyruguSaltMi(islemler, sayfaGorunur('planlama'));
   return bolumler.flatMap((b) => {
-    if (b.anahtar === 'kuyruk' && kuyrukSalt) return [{ ...b, ekran: KuyrukEkrani }];
+    if (b.anahtar === 'kuyruk' && kuyrukSalt) return [{ ...b, ekran: KuyrukEkrani, tesis: false }];
     return sekmeAcikMi(b.sayfa, islemler, sayfaGorunur) ? [b] : [];
   });
 }

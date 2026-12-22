@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AnomaliCevabi, EksikIslerCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { YENI_EKRAN_ISLEMI } from '../../../../ortak/rota/yeni-ekran.tsx';
+import { ornekCevap, ornekIs } from '../takip/test-ortak.ts';
 import { arkonAc, sunucuKur, YONETICI, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // A3 sayfaları: açılışta yazmaz, düğmeler yetkiye göre çizilir. Kişi, istasyon ve iş adları uydurmadır.
@@ -11,7 +12,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window
 const HAZIRLIK: Deneme = { rol: 'prep', kullanici: { id: 5, ad: 'Deneme Hazirlik', islemler: ['sayfa.arkon', 'arkon.hazirlik', YENI_EKRAN_ISLEMI] } };
 const AMIR: Deneme = { rol: 'lead', kullanici: { id: 6, ad: 'Deneme Amir', islemler: ['sayfa.arkon', 'arkon.amir', YENI_EKRAN_ISLEMI] } };
 const KALITECI: Deneme = { rol: 'quality', kullanici: { id: 7, ad: 'Deneme Kalite', islemler: ['sayfa.arkon', 'arkon.kalite', YENI_EKRAN_ISLEMI] } };
-// Kuyruk yetkisiyle Üretim Hazırlık'ı gören (4082): Plan Kuyruğu salt okunur açılır (ayrı Kuyruk sayfası 4071'de kalktı).
+// Kuyruk yetkisiyle Üretim Hazırlık'ı gören (4082): iş panosu açılır (4705; ayrı Kuyruk sayfası 4071'de kalktı).
 const KUYRUKCU: Deneme = { rol: 'operator', kullanici: { id: 8, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.kuyruk', YENI_EKRAN_ISLEMI] } };
 const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
 const yazmalar = (l: Istek[]) => l.filter((i) => i.yontem === 'POST' && /\/(yaz|sil)$/.test(i.yol));
@@ -27,6 +28,8 @@ const belgeler = {
     { kimlik: 'p2', surum: 1, govde: { id: 'p2', no: 'E-2', part: 'Parça B', machine: 'S1', status: 'published', target: 5, cycle: 60, plan: [], steps: [], files: [], due: '', seq: 20 } },
   ],
 };
+
+const ikiMerkezli = { ...belgeler, kv: belgeler.kv.map((k) => (k.kimlik === 'plant' ? { ...k, govde: { v: { ...TESIS, wcs: [...TESIS.wcs, { id: 'W2', name: 'Montaj' }] } } } : k)) };
 
 describe('A3 sayfaları', () => {
   it('Pano açılır, istasyonları çizer ve açılışta kayıt yazmaz', async () => {
@@ -346,32 +349,40 @@ describe('A3 sayfaları', () => {
     expect(k2.style.getPropertyValue('--kayma-y')).toBe('100px');
   }, 30000);
 
-  it('salt okunur Plan Kuyruğu (Kuyruk yetkisi, 4082): taşıma, sıra ve atama düğmesi yok', async () => {
-    sunucuKur(KUYRUKCU, { belgeler });
-    arkonAc('/arkon/planlama');
+  it('T12: Kuyruk yetkisiyle giren operatör iş panosunu görür (4705); sıra ve atama düğmesi yok', async () => {
+    localStorage.setItem('arkon:station', JSON.stringify('S2'));
+    const istekler = sunucuKur(KUYRUKCU, { belgeler, uclar: { 'GET /arkon/is-takibi': ornekCevap([ornekIs({ isEmriId: 1, istasyon: 'S2' })]) } });
+    arkonAc('/kuyruk');
     const b = await bolum('Üretim');
-    expect(await within(b).findByText('E-2', { exact: false }, { timeout: 10000 })).toBeTruthy();
+    expect(await within(b).findByRole('article', { name: 'ORN-UE-1 OP 20' }, { timeout: 10000 })).toBeTruthy();
+    expect(within(b).queryByRole('region', { name: /^Şerit / })).toBeNull();
     expect(within(b).queryAllByRole('button', { name: /aşağı|yukarı|Taşı/i })).toEqual([]);
+    expect(yazmalar(istekler)).toEqual([]);
   }, 20000);
 
-  it('Kuyruk şeridi: istasyon kodu kendi satırında, boş istasyonda "İş yok" kutusu; dolu şeritte kutu yok', async () => {
-    sunucuKur(KUYRUKCU, { belgeler });
+  it('T12: planlama yetkisi olan düzenlenen Plan Kuyruğu\'nu görür; "İş panosu" onun üçüncü görünümüdür ve bütün işlerle açılır', async () => {
+    sunucuKur(YONETICI, { belgeler: ikiMerkezli, uclar: { 'GET /arkon/is-takibi': ornekCevap([1, 2].map((n) => ornekIs({ isEmriId: n, istasyon: n === 1 ? 'S1' : 'S9', benim: false, istasyonum: false, malzeme: null }))) } });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
     const bos = await within(b).findByRole('region', { name: 'Şerit S2' }, { timeout: 10000 });
     // 4221: şeritler paketlerden önce çizilir; dosyanın ilk testinde (soğuk yükleme) paketler gelmeden S1 de boş görünüyordu.
     await within(b).findByText('E-1', { exact: false }, { timeout: 10000 });
     expect(bos.querySelector('.tc-ay3-serit-bas > b')?.textContent).toBe('S2');
-    expect(within(bos).getByText('İş yok').classList.contains('tc-ay3-serit-bos')).toBe(true);
-    const dolu = within(b).getByRole('region', { name: 'Şerit S1' });
-    expect(dolu.querySelector('.tc-ay3-serit-bos')).toBeNull();
+    expect(within(bos).getByText('İş emri sürükle').classList.contains('tc-ay3-serit-bos')).toBe(true);
+    expect(within(b).getByRole('region', { name: 'Şerit S1' }).querySelector('.tc-ay3-serit-bos')).toBeNull();
+    fireEvent.click(within(b).getByRole('button', { name: 'İş panosu' }));
+    expect(await within(b).findByRole('article', { name: 'ORN-UE-1 OP 20' }, { timeout: 10000 })).toBeTruthy();
+    expect(within(b).getByRole('button', { name: 'Tümü 2' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(within(b).getByRole('group', { name: 'İş merkezi' })).getByRole('button', { name: 'Talaşlı' }));
+    expect(within(b).getByRole('button', { name: 'Tümü 1' })).toBeTruthy();
+    expect(within(b).queryByRole('region', { name: /^Şerit / })).toBeNull();
   }, 20000);
 
-  it('Kuyruk telefonda (618e): görünüm seçenekleri "Görünüm" düğmesinin altında, istasyonun şeridi en üstte; genişte seçenekler açıktır', async () => {
+  it('Plan Kuyruğu telefonda (618e): görünüm seçenekleri "Görünüm" düğmesinin altında, istasyonun şeridi en üstte; genişte seçenekler açıktır', async () => {
     vi.stubGlobal('innerWidth', 360);
     localStorage.setItem('arkon:station', JSON.stringify('S2'));
     try {
-      sunucuKur(KUYRUKCU, { belgeler });
+      sunucuKur(YONETICI, { belgeler });
       arkonAc('/arkon/planlama');
       const b = await bolum('Üretim');
       const gorunum = await within(b).findByRole('button', { name: 'Görünüm' }, { timeout: 10000 });
@@ -387,8 +398,8 @@ describe('A3 sayfaları', () => {
     }
   }, 20000);
 
-  it('Kuyruk genişte: "Görünüm" düğmesi yok, seçenekler ve şerit sırası olduğu gibi', async () => {
-    sunucuKur(KUYRUKCU, { belgeler });
+  it('Plan Kuyruğu genişte: "Görünüm" düğmesi yok, seçenekler ve şerit sırası olduğu gibi', async () => {
+    sunucuKur(YONETICI, { belgeler });
     arkonAc('/arkon/planlama');
     const b = await bolum('Üretim');
     expect(await within(b).findByRole('checkbox', { name: 'Tamamlananları göster' }, { timeout: 10000 })).toBeTruthy();

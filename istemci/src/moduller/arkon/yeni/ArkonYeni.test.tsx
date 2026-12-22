@@ -6,6 +6,7 @@ import { eskiAdresinYenisi, rotalar } from '../rotalar.tsx';
 import { baglantiOzeti } from './ortak/BaglantiDurumu.tsx';
 import { sayfaAcilabilir, yalnizMalKabul, yalnizYukle } from './ArkonYeni.tsx';
 import { SAYFALAR, arkonGirisSayfasi, sekmeMaddeleri } from './sayfalar.ts';
+import { ornekCevap } from './takip/test-ortak.ts';
 import { arkonAc, KAPISIZ, OPERATOR, sunucuKur, YONETICI, type Deneme } from './test-ortak.tsx';
 import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { vardiyaOzetiAcilabilirMi } from './operator/vardiya-ozeti-istegi.ts';
@@ -21,6 +22,8 @@ const sorgu = () => screen.getByTestId('adres-sorgu').textContent;
 // Sekmeli sayfada (4487) açık sekme: sayfa bölümünün içindeki merkezin data-bolum'u.
 const sekmesi = async (b: HTMLElement) => (await waitFor(() => { const m = b.querySelector('[data-bolum]'); expect(m).not.toBeNull(); return m!; }, { timeout: 10000 })).getAttribute('data-bolum');
 const seritte = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Deneme şeridi' })).getByRole('link', { name: ad })); };
+
+const PANOLU = { uclar: { 'GET /arkon/is-takibi': ornekCevap([]) } };
 
 describe('Yeni Arkon ekranı (iskelet)', () => {
   it('yollar eski Arkon yollarıyla çakışmaz; her sayfanın bir ekranı vardır', () => {
@@ -162,16 +165,16 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(await sekmesi(b)).toBe('kuyruk');
     expect(adres()).toBe('/arkon/uretim');
     expect(sorgu()).toBe('?bolum=kuyruk');
-    expect(within(b).queryByText('Salt okunur')).toBeNull();
+    expect(within(b).queryByRole('region', { name: 'İş panosu' })).toBeNull();
   }, 20000);
 
-  it('Üretim sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle salt okunur görür', async () => {
-    sunucuKur({ ...OPERATOR, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'sayfa.kuyruk'] } });
+  it('Üretim sayfası olup Plan Kuyruğu sayfa yetkisi olmayan operatör, Kuyruk yetkisiyle iş panosunu görür (4705)', async () => {
+    sunucuKur({ ...OPERATOR, kullanici: { ...OPERATOR.kullanici, islemler: [...OPERATOR.kullanici.islemler, 'sayfa.kuyruk'] } }, PANOLU);
     arkonAc('/kuyruk');
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('kuyruk');
     expect(adres()).toBe('/arkon/uretim');
-    expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
+    expect(await within(b).findByRole('region', { name: 'İş panosu' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Kuyruk işlemi olmayan kişide /kuyruk Plan Kuyruğu açmaz', async () => {
@@ -395,7 +398,7 @@ describe('Bağlantı özeti', () => {
   });
 });
 
-// 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası (sayfa.arkon) olmayan yalnız salt okunur Plan Kuyruğu'nu görür.
+// 4082: Kuyruk yetkisi Üretim Hazırlık'ı da açar; Üretim Hazırlık sayfası (sayfa.arkon) olmayan yalnız iş panosunu görür.
 describe('4082: Kuyruk yetkisiyle Üretim', () => {
   const KUYRUKCU: Deneme = {
     rol: 'operator', kullanici: { id: 4, ad: 'Deneme Kuyrukcu', islemler: ['sayfa.uretim-terminali', 'sayfa.kuyruk', 'arkon.operator', YENI_EKRAN_ISLEMI] },
@@ -420,15 +423,15 @@ describe('4082: Kuyruk yetkisiyle Üretim', () => {
     expect(sayfaAcilabilir('planlama', sekmeMaddeleri(), ['sayfa.arkon', 'arkon.operator'], arkonGormez)).toBe(false);
   });
 
-  it('operatör kök adreste Plan Kuyruğu\'nu salt okunur açar', async () => {
-    sunucuKur(KUYRUKCU);
+  it('operatör kök adreste iş panosunu açar (4705)', async () => {
+    sunucuKur(KUYRUKCU, PANOLU);
     arkonAc('/arkon');
     const b = await bolum('Üretim');
     expect(await sekmesi(b)).toBe('kuyruk');
     expect(adres()).toBe('/arkon/uretim');
     // Tek sekmesi açık kişiye sekme şeridi çizilmez.
     expect(within(b).queryByRole('tablist')).toBeNull();
-    expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
+    expect(await within(b).findByRole('region', { name: 'İş panosu' }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).queryByText('Planlı duruşlar')).toBeNull();
   }, 20000);
 
@@ -439,14 +442,14 @@ describe('4082: Kuyruk yetkisiyle Üretim', () => {
     expect(adres()).toBe('/arkon/uretim');
   }, 20000);
 
-  it('sayfa.arkon\'u düşen amir Pano\'yu açamaz, Plan Kuyruğu\'nu salt okunur görür', async () => {
-    sunucuKur(TELEFONDAKI_AMIR);
+  it('sayfa.arkon\'u düşen amir Pano\'yu açamaz, iş panosunu görür (4705)', async () => {
+    sunucuKur(TELEFONDAKI_AMIR, PANOLU);
     arkonAc('/arkon/pano');
     const b = await bolum('Üretim');
     // Eski Pano adresi Üretim > Pano'ya yönlenir; Pano'yu göremeyen ilk açık sekmeye (Kuyruk) düşer.
     expect(await sekmesi(b)).toBe('kuyruk');
     expect(within(b).queryByRole('tab', { name: /Pano/ })).toBeNull();
-    expect(await within(b).findByText('Salt okunur', {}, { timeout: 10000 })).toBeTruthy();
+    expect(await within(b).findByRole('region', { name: 'İş panosu' }, { timeout: 10000 })).toBeTruthy();
   }, 20000);
 
   it('Üretim sayfası ve sıra yetkisi olan planlamacı düzenlenebilir Plan Kuyruğu\'nu görür', async () => {
