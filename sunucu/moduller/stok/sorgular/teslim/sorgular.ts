@@ -266,6 +266,23 @@ export const konumdanEmirTeslimleri = (db: Db, konumId: number, uretimEmriId: nu
        FROM stok_teslim t
       WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim')
       GROUP BY t.malzeme_id ORDER BY t.malzeme_id`, [konumId, uretimEmriId]);
+// 4705: operatörün iş panosu; istasyonlara yoldaki teslimler ve emirlerin istasyonlardan çıkan teslimleri, tek sorguda ve toplanmış.
+export interface IstasyonEmirTeslimi { istasyonId: number; uretimEmriId: number; malzemeId: number; miktar: string; sayi: number }
+export const istasyonlaraYoldaki = (db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonEmirTeslimi[]> =>
+  db.sorgu(
+    `SELECT h.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", sum(t.miktar)::text AS miktar, count(*)::int AS sayi
+       FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id
+      WHERE t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL AND h.istasyon_id = ANY($1::int[])
+      GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, [[...istasyonIdleri]]);
+// statulu: parça rota statüsüyle çıkmış (işlenmiş); statüsüz satır istasyona verilip işlenmeden dönen girdi de olabilir.
+export type IstasyondanCikanTeslim = IstasyonEmirTeslimi & { statulu: boolean };
+export const istasyonlardanEmirTeslimleri = (db: Db, emirIdleri: readonly number[]): Promise<IstasyondanCikanTeslim[]> =>
+  db.sorgu(
+    `SELECT k.istasyon_id AS "istasyonId", t.uretim_emri_id AS "uretimEmriId", t.malzeme_id AS "malzemeId", t.statu_id IS NOT NULL AS statulu,
+            sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END)::text AS miktar, count(*)::int AS sayi
+       FROM stok_teslim t JOIN stok_konum k ON k.id = t.kaynak_konum_id
+      WHERE t.durum IN ('yolda', 'teslim') AND t.uretim_emri_id = ANY($1::int[]) AND k.istasyon_id IS NOT NULL
+      GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, [[...emirIdleri]]);
 // 4569: emrin bu konumdan yoldaki ve alınan teslimleri (teslim etiketleri), yeni önce, en çok `sinir`.
 export const konumdanEmirTeslimListesi = (db: Db, konumId: number, uretimEmriId: number, sinir: number): Promise<TeslimHam[]> =>
   db.sorgu(`${TESLIM_SECIMI} WHERE t.kaynak_konum_id = $1 AND t.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim') ORDER BY t.id DESC LIMIT $3`, [konumId, uretimEmriId, sinir]);

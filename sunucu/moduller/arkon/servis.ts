@@ -168,6 +168,15 @@ async function yetkiliIstasyonIdleri(db: Db, kisiId: number | null, tarih?: stri
   return sonuc;
 }
 
+// 4705: kişinin kendi istasyonları (iş panosu): bugünkü istasyon, makine ve ekip atamaları. Ataması olmayan kişide yetkin olduğu istasyonlar.
+export async function kisininIstasyonlari(db: Db, kisiId: number): Promise<Set<number>> {
+  const atamalar = [
+    ...(await istasyonKisiAtamalari(db, { kisiId })).map((a) => a.istasyonId),
+    ...((await makineIstasyonlari(db, kisiId)).get(kisiId) ?? []), ...((await ekipIstasyonlari(db, kisiId)).get(kisiId) ?? []),
+  ];
+  return new Set(atamalar.length > 0 ? atamalar : (await istasyonYetkinlikleri(db)).filter((y) => y.kisiId === kisiId).map((y) => y.istasyonId));
+}
+
 // Terminalin seçebileceği istasyonlar: yetkili istasyonlar, makine atamalarının istasyonları (makineye bakan kişi o istasyonda
 // çalışır) ve ekiplerinin istasyonları. Operatör özetinde makine ataması ayrı listededir, bu yüzden yetkiliIstasyonIdleri'ne katılmaz.
 async function yetkiliIstasyonKodlari(db: Db, kisiId: number | null): Promise<Map<number, string[]>> {

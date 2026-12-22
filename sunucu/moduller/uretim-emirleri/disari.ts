@@ -215,6 +215,8 @@ export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Ma
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 // 4655: Üretim emri işleri sayfasının emir ve adım okuması (yer, sayaç, fason hareketi); üst kayıt ve iptal adım gelmez.
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
+// 4705: operatörün iş panosunun adım okuması (sayaç, çalışma hâli, öncül, başlatılabilirlik) ve hazırlık maddeleri; toplu, yetki denetlemez.
+export { takipAdimlari, takipHazirliklari, type TakipAdimOkumasi, type TakipHazirligi } from './takip-okumasi.ts';
 // Emir düzeyinde karar bekleyen ve redde kalan adet; sayımı olmayan emir sıfırla gelir.
 export const kararSayaclari = (db: Db, idler: readonly number[]): Promise<Map<number, { kararBekliyor: number; red: number }>> =>
   servis.kararSayaclari(db, idler);

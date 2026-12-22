@@ -12,8 +12,10 @@ import {
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import { gunlukHedefCevabi, gunlukHedefSorgusu } from '#paylasilan/sozlesme/gunluk-hedef.ts';
+import { isTakibiCevabi, isTakibiSorgusu } from '#paylasilan/sozlesme/is-takibi.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { gunlukHedefleri } from './gunluk-hedef.ts';
+import { isTakibi } from './is-takibi.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
 import { goruntuSorgusu } from './pdf-goruntu/kurallar.ts';
@@ -392,6 +394,15 @@ export const uclar = [
     yetki: ARKON_SAYFASI,
     cevap: islerimCevabi,
     isle: ({ db, kullanici }) => servis.islerim(db, kullanici),
+  }),
+  // 4705: operatörün iş panosu (Üretim > Kuyruk): kapsamdaki açık işler, girdileri, rotaları. Malzeme yalnız stok.istek yetkisiyle dolar.
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/is-takibi',
+    yetki: ARKON_SAYFASI,
+    sorgu: isTakibiSorgusu,
+    cevap: isTakibiCevabi,
+    isle: ({ db, kullanici, sorgu }) => isTakibi(db, kullanici, sorgu),
   }),
   uc({
     yontem: 'GET',

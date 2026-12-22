@@ -75,6 +75,15 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
     return serbest > 0n || binde(x.yolda) > 0n ? [...emirli, { ...x, miktar: ucHane(serbest) }] : emirli;
   });
 }
+// 4705: istasyonlardaki emirsiz statülü stoğun emirlere düşen payı (sepetin gösterdiği bölme). Sorgu istasyon ve malzemeyle artar, emirle artmaz.
+export interface IstasyonRezervPayi { istasyonId: number; malzemeId: number; statuId: number | null; uretimEmriId: number; miktar: string }
+export async function istasyonRezervPaylari(db: Db, istasyonIdleri: readonly number[]): Promise<IstasyonRezervPayi[]> {
+  if (istasyonIdleri.length === 0) return [];
+  const satirlar: (BakiyeHam & { yolda: string; istasyonId: number })[] = [];
+  for (const { istasyonId, konumId } of await sorgular.istasyonKonumlari(db, istasyonIdleri)) satirlar.push(...(await konumdakiSerbest(db, konumId)).map((x) => ({ ...x, istasyonId })));
+  return (await emirsizSatirlariBol(db, satirlar)).flatMap((x) => (x.rezervPayi !== true || x.uretimEmriId === null ? []
+    : [{ istasyonId: x.istasyonId, malzemeId: x.malzemeId, statuId: x.statuId, uretimEmriId: x.uretimEmriId, miktar: x.miktar }]));
+}
 
 export const TESLIM_EMIR_SECIMI = 'Bu parça emirlere ayrılmış; hangi emir için gönderildiğini seçin.';
 // 4494 D1: emri verilmeden gönderilen satırın emri, ekranın gösterdiği bölmeyle (emirsizSatirlariBol) bulunur: satırın emirsiz kalanı
