@@ -1,3 +1,4 @@
+import type { HizmetKartiIstegi } from '../../../satin-alma/disari.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
@@ -13,6 +14,20 @@ export function baslangicTaslagi(b: KuralBaglami, tur: string | null): Acilis {
   const adim = d.tur === 'yarimamul' || d.tur === 'mamul' ? 1 : 0;
   void b;
   return { taslak: d, adim, ileti: null };
+}
+
+// Satın alma talebinden ya da Logo hizmet aramasından açılan hizmet kartı dolu gelir; her alan değiştirilebilir. İki kaynak da dışarıdan
+// alınan hizmettir. Listede olmayan birim yazılmaz: kart kendi birim listesinden seçtirir.
+export function hizmetOnDolgu(a: Acilis, i: HizmetKartiIstegi): void {
+  const d = a.taslak;
+  if (d.tur !== 'hizmet' || !i.ad) return;
+  const tr = (s: string) => s.trim().toLocaleLowerCase('tr-TR');
+  const kat = i.kategori === null ? undefined : Object.entries(S.HZ_KAT).find(([, k]) => tr(k.ad) === tr(i.kategori!))?.[0];
+  d.g = { ...d.g, ...(kat === undefined ? {} : { kat }), ad: i.ad, yon: 'Alınan' };
+  if (kat !== undefined) a.adim = 1;
+  const birim = i.birim === null ? undefined : S.BIRIM_T.hizmet?.find((x) => tr(x) === tr(i.birim!));
+  if (birim !== undefined) d.com.birim = birim;
+  if (i.logoKodu !== null) d.com.eskiKod = i.logoKodu;
 }
 
 // Katalogdaki "Düzenle": bekleyen değişiklik talebi varsa talebin yeni hâli açılır; son adımdan başlanır.

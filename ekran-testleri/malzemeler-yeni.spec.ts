@@ -653,6 +653,24 @@ test.describe('M-3319 katalogda Logo araması', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  // 4701: Logo'nun hizmet kartları aynı listede; CORE'da olmayan hizmetin kartı dolu açılır, kayıt gitmez.
+  test('katalog aramasında Logo hizmeti görünür; "Hizmet kartı aç" dolu hizmet kartına gider', async ({ page, ag, ac }) => {
+    await sahteLogo(page);
+    await page.route('**/api/logo/hizmet-ara?*', (r) => r.fulfill({ json: { durum: 'tamam', ileti: null, kartlar: [{ logoKayitNo: 90, kod: 'ORN-LGH-4701', ad: 'ORNEK fason kaplama hizmeti', coreda: false }] } }));
+    await ac('/malzemeler');
+    await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORN-YOK-4701');
+    const satir4701 = page.getByRole('region', { name: "Logo'da bulunanlar" }).getByRole('listitem').filter({ hasText: 'ORN-LGH-4701' });
+    await expect(satir4701.getByText('Hizmet', { exact: true })).toBeVisible({ timeout: 10_000 });
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await satir4701.getByRole('button', { name: 'ORN-LGH-4701 için hizmet kartı aç' }).click();
+    await page.getByRole('button', { name: 'Yüzey işlem ve kaplama' }).click();
+    await expect(page.getByLabel(/^Hizmet adı/)).toHaveValue('ORNEK fason kaplama hizmeti');
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+    // Arama bulunan malzeme kartlarını aynaya yazar (4654); hizmet kartı yalnız kaydedilince yazılır.
+    expect(ag.yazmalar.filter((y) => y !== 'POST /api/logo-gecisi/malzeme-ekle')).toEqual([]);
+  });
+
   test('katalogda kart varsa Logo sonucu tek satırdır, liste yerinde kalır; Göster açar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await sahteLogo(page);
     await ac('/malzemeler');

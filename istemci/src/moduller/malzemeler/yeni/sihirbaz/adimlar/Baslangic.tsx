@@ -157,7 +157,7 @@ export function HizliArama() {
   const [metin, metinYaz] = useState('');
   const [gecikmeli, gecikmeliYaz] = useState('');
   // 4520 a: aynı metin katalogda ve Logo'da birlikte aranır; katalog sonucu hemen gelir, Logo cevabı geldikçe kendi grubunda.
-  const logo = useKatalogLogoAramasi({ metin: gecikmeli, yazabilir: s.yetki.yaz, kartAc: (k) => { s.git.katalog(k); } });
+  const logo = useKatalogLogoAramasi({ metin: gecikmeli, yazabilir: s.yetki.yaz, kartlar: s.kartlar, kartAc: (k) => { s.git.katalog(k); } });
   useEffect(() => {
     const z = setTimeout(() => { gecikmeliYaz(metin); }, 200);
     return () => { clearTimeout(z); };
