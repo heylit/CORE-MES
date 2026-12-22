@@ -37,6 +37,7 @@ import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
 import { isEmriTerminalSartnameleri } from './sartname-okuma.ts';
 import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
+import { emirMusteriTerminleri } from './termin-onerisi.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
@@ -332,7 +333,7 @@ export type PlanZamaniCozucusu = (db: Db, isEmriIdleri: readonly number[]) => Pr
 let planZamani: PlanZamaniCozucusu | null = null;
 export function planZamaniCozucusuKaydet(cozucu: PlanZamaniCozucusu | null): void { planZamani = cozucu; }
 
-interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; kapanis: string | null; hataliAdet: number | null }
+interface ListeEki { planBaslangic: string | null; planBitis: string | null; termin: string | null; musteriTermini: string | null; kapanis: string | null; hataliAdet: number | null }
 
 // 4081: listenin planlanan zamanı (emrin adımlarının canlı plandaki ilk başlangıcı ve son bitişi), termini, kapanış anı ve hatalı adedi.
 // Hatalı adet iş emirli emirde adımların hatalı kayıt adetlerinin toplamıdır; kaydı liste sınırına ulaşan emirde toplam bilinmez (null).
@@ -356,11 +357,12 @@ async function listeEkleri(db: Db, satirlar: readonly EmirSatiri[], adimlar: Rea
   const hataliSayisi = new Map((adimli.length === 0 ? [] : await sorgular.hataliKayitSayilari(db, adimli)).map((x) => [x.emirId, x.sayi]));
   const hatali = new Map<number, number>();
   for (const x of adimli.length === 0 ? [] : await sorgular.hataliAdimAdetleri(db, adimli)) hatali.set(x.emirId, (hatali.get(x.emirId) ?? 0) + x.adet);
+  const musteri = await emirMusteriTerminleri(db, idler);
   for (const t of await sorgular.listeTarihleri(db, idler)) {
     const p = plan.get(t.id);
     const adimliMi = adimliKume.has(t.id);
     sonuc.set(t.id, {
-      planBaslangic: p?.baslangic ?? null, planBitis: p?.bitis ?? null, termin: t.termin, kapanis: t.kapanis,
+      planBaslangic: p?.baslangic ?? null, planBitis: p?.bitis ?? null, termin: t.termin, musteriTermini: musteri.get(t.id) ?? null, kapanis: t.kapanis,
       hataliAdet: !adimliMi || (hataliSayisi.get(t.id) ?? 0) >= sorgular.HATALI_LISTE_SINIRI ? null : hatali.get(t.id) ?? 0,
     });
   }
@@ -1142,9 +1144,10 @@ export async function emirBaslat(
   if (isEmriId !== undefined && isEmri?.durum !== 'bekliyor') throw cakisma(ADIM_BASLAMIS);
   if (emir.malzemeNo !== null && isEmri === null) throw cakisma(ISTASYONSUZ_ADIM);
   if (isEmri !== null && fasonMu(isEmri)) throw cakisma(TERMINAL_FASON);
+  let hataliUyarisi: string | null = null;
   if (isEmri !== null) {
     const ust = await sorgular.ustEmirBul(db, id);
-    if (ust !== null) await kolAdimiBaslarMi(db, ust, isEmri);
+    if (ust !== null) hataliUyarisi = await kolAdimiBaslarMi(db, ust, isEmri, kisiId);
   }
   const istasyonIhlali = baslatmaIstasyonIhlali(await istasyonDurumu(db, yetkiIstasyonId));
   if (istasyonIhlali !== null) throw cakisma(istasyonIhlali);
@@ -1209,7 +1212,7 @@ export async function emirBaslat(
   await sorgular.katilimAc(db, id, isEmri?.id ?? null, kisiId, istasyonId, an);
   // Hazırlık denetiminden geçen ilk terminal başlatması; adımsız eski emir ve sonraki adımlar olay vermez.
   if (isEmri !== null && ilkBaslatma) await hazirlikTamamlandiBildir(db, { uretimEmriId: id, kisiId });
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi, bekletmeUyarisi) };
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi, bekletmeUyarisi, hataliUyarisi) };
 }
 
 // Ayar başlamamış işte yazılır, istasyonu kilitlemez ve çalışma hâlini değiştirmez; sonraki başlatma ayarı kapatır.

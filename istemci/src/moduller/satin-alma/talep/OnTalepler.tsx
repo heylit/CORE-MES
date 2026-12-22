@@ -79,7 +79,7 @@ export function OnTalepAyrintisi({ o, talepler, talepteGit }: { o: OnTalep; tale
           ? <small className="sa-ot-gonderildi"><Rozet ton="bilgi" gorunum="cizgi">Siparişsiz gönderildi</Rozet> {o.firmada.toLocaleString('tr-TR')} {o.birim} firmada; dönüş için talebe çevirin</small>
           : (
             <small className="sa-ot-tarih">
-              <GidisSatiri gidis={o.gidis} kaynak={o.gidisKaynagi} gerekenTarih={o.gerekenTarih} terminGun={o.terminGun} />
+              <GidisSatiri gidis={o.gidis} />
               <AciliyetRozeti a={aciliyet(o.gerekenTarih, o.terminGun, bugun)} />
             </small>
           )}

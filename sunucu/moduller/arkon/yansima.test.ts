@@ -2890,6 +2890,45 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(await paketOku(ieKimligi(ie1!)), null);
   });
 
+  // 4697 (Risk K4): çevrimdışı kuyruktan gelen başlatma "önceki adımın parçası teslim alınmadı" ile reddedilince ardındaki sayımlar kaybolmaz:
+  // başlatmayı bekler, satır gevşetilip iş başlayınca yazılır.
+  test('4697: teslimsiz başlatma Durdur\'da reddedilir, ardından gelen sayımlar bekler; Uyarıyla geç\'te başlayınca yazılır ve uyarı cevapta döner', async () => {
+    const SATIR = 'uretim-emirleri.onceki-teslim-gecisi';
+    const sahip = ortam!.sahip;
+    const r = await rotaliEmirKur({ girdi: true });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    await yayinla(ieKimligi(ie1!), ieKimligi(ie2!));
+    const kaydet = async (kimlik: string, tur: 'events' | 'counts', satir: { cid: string }) => {
+      const c = await ekle(kimlik, tur, satir) as Cevap<{ eklenen: number; reddedilen: { cid: string; ileti: string }[]; uyarilar?: { cid: string; ileti: string }[] }>;
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return { ret: c.govde.reddedilen.map((x) => x.ileti), uyari: (c.govde.uyarilar ?? []).map((x) => x.ileti).join(' '), sonuc: (await yansima(satir.cid))?.sonuc };
+    };
+    assert.equal((await kaydet(yonetici, 'events', ieOlay(ie1!, 'running', { machine: r.ilk, [KARTSIZ_GEREKCE_ALANI]: 'ORN kart yok' }))).sonuc, 'yazildi');
+    assert.equal((await kaydet(operator, 'counts', ieSayim(ie1!, 'good', 20, { machine: r.ilk }))).sonuc, 'yazildi');
+    await ilkParcaOnay(r.emirId);
+    assert.equal((await kaydet(yonetici, 'events', ieOlay(ie1!, 'done', { machine: r.ilk }))).sonuc, 'yazildi');
+
+    const basla = () => kaydet(operator, 'events', ieOlay(ie2!, 'running', { machine: r.ikinci }));
+    const sayilan = async () => (await sahip.tek<{ adet: number }>(
+      'SELECT coalesce(sum(adet), 0)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 AND is_emri_id = $2', [r.emirId, ie2]))!.adet;
+    const kipYaz = (deger: string) => sahip.sorgu(
+      'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger', [SATIR, JSON.stringify(deger), yoneticiId]);
+    await kipYaz('durdur');
+    assert.match((await basla()).ret.join(' '), /okutulmadan iş başlamaz/);
+    for (const adet of [2, 3]) assert.equal((await kaydet(operator, 'counts', ieSayim(ie2!, 'good', adet, { machine: r.ikinci }))).sonuc, 'bekliyor');
+    assert.equal(await sayilan(), 0);
+    await kipYaz('uyar');
+    try {
+      const b = await basla();
+      assert.deepEqual([b.ret, b.sonuc], [[], 'yazildi']);
+      assert.match(b.uyari, /Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı/);
+      await kaydet(operator, 'counts', ieSayim(ie2!, 'good', 1, { machine: r.ikinci }));
+      assert.equal(await sayilan(), 6);
+    } finally {
+      await sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [SATIR]);
+    }
+  });
+
   // 4390 (Test bakışı 1): Üretim Terminali'nin sayımı operatör kaynağıdır. "Malzeme istasyonda yok" Durdurur iken girdisi istasyonda
   // olmayan sağlam sayım reddedilir; Uyarır iken (satır yokken de: kurulum Uyarır, kullanıcı 11.12) yazılır, iz kalır, uyarı cevapta döner.
   test('4390: Arkon sağlam sayımı girdi istasyonda yokken Durdurur\'da reddedilir; Uyarır\'da (kurulum) yazılır, iz kalır, cevapta uyarı döner', async () => {

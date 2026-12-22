@@ -10,6 +10,9 @@ import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 // 4213: Üretim Terminali başlatma ve bitirme kuralları. Arkon Ayarlar › Üretim satırları çizer, terminal kipi okur; okuma ve yazma burada.
 const ANAHTAR = ['uretim-emirleri', 'terminal-kurallari'] as const;
 export const KARTSIZ_BASLATMA_AYARI = 'uretim-emirleri.terminal-kartsiz-baslatma' satisfies TerminalKuraliAyari;
+// 4697: önceki adımın parçası eksikken sonraki adımın başlaması (durdur, uyar, direkt).
+export const ONCEKI_HATALI_AYARI = 'uretim-emirleri.onceki-hatali-gecisi' satisfies TerminalKuraliAyari;
+export const ONCEKI_TESLIM_AYARI = 'uretim-emirleri.onceki-teslim-gecisi' satisfies TerminalKuraliAyari;
 export const OTOMATIK_ISTEK_AYARI = 'uretim-emirleri.terminal-otomatik-malzeme-istegi' satisfies TerminalKuraliAyari;
 export const FAZLA_SAYIM_STOGU_AYARI = 'uretim-emirleri.fazla-sayim-stogu' satisfies TerminalKuraliAyari;
 

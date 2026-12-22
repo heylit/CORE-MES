@@ -688,6 +688,13 @@ export const TESLIM_BASLAMIS = 'Başlamış emrin teslimi termine bağlanmaz; el
 // başka tarihe gidip geri gelirse ya da teslim sonradan değişirse öneri yeniden çıkar (uygulanan kararda teslim termine eşittir).
 // Bağlı ve başlamamış emrin teslimi olayla kendiliğinden kayar (3244 b, 3254 a); bu yine de farklı kalmışsa (başlangıcı yeni terminden
 // sonra) öneri çıkar. Arşivdeki, biten ve iptal emir öneri vermez.
+// 4323 a: takvim satırına bağlı partinin termini satırınkidir, yoksa kalemin.
+export const kalemTermini = (satir: { termin: string; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string =>
+  satir.teslimTakvimi.find((t) => t.id === takvimId)?.termin ?? satir.termin;
+// 4702: emrin yanında gösterilen müşteri termini siparişten okunur, emre yazılmaz; iptal siparişin termini yoktur.
+export const musteriTermini = (
+  satir: { termin: string; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
+): string | null => (satir === undefined || satir.siparisDurumu === 'iptal' ? null : kalemTermini(satir, takvimId));
 export const TERMIN_ONERISI_YOK = 'Bu emir için termin önerisi yok (termin değişmiş ya da karar verilmiş); sayfayı yenileyin.';
 export const terminKarariAnahtari = (termin: string, teslim: string | null): string => `${termin}|${teslim ?? ''}`;
 export function terminOnerisiVarMi(
@@ -1480,6 +1487,25 @@ export function birlesmeBeklemeIhlali(
   if (komut === 'bitir') return BIRLESME_GELMEDI;
   return adim.bagimlilik === 'bekleyen' ? BIRLESME_BEKLENIYOR : null;
 }
+
+// 4697: birleşme adımını tutan açık kollar. Hatalı parçanın kolu (kararı bekleyen ya da rework'te) ayarla geçilebilir; planlamanın böldüğü
+// ve kısmi fasona ayrılan kol geçilmez.
+export interface BekleyenKol { birlesmeOpNo: number; adet: number; hatali: 'karar' | 'rework' | null }
+export function hataliKolBeklemesi(
+  adim: { opNo: number; bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz' }, kollar: readonly BekleyenKol[],
+): { ihlal: string; gecilebilir: { karar: number; rework: number } | null } | null {
+  const buAdim = kollar.filter((k) => k.birlesmeOpNo === adim.opNo);
+  const ihlal = birlesmeBeklemeIhlali(adim, buAdim.map((k) => k.birlesmeOpNo), 'baslat');
+  if (ihlal === null) return null;
+  if (buAdim.some((k) => k.hatali === null)) return { ihlal, gecilebilir: null };
+  const topla = (h: BekleyenKol['hatali']) => buAdim.reduce((t, k) => t + (k.hatali === h ? k.adet : 0), 0);
+  return { ihlal, gecilebilir: { karar: topla('karar'), rework: topla('rework') } };
+}
+export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): string {
+  const parcalar = [...(b.karar > 0 ? [`${b.karar} parça kalite kararı`] : []), ...(b.rework > 0 ? [`${b.rework} parça rework`] : [])];
+  return `Önceki adımda ${parcalar.join(', ')} bekliyor; iş sağlam parçalarla başladı.`;
+}
+export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
 
 // UE-PB2: ileri adımdan bölünen kol, üst emrin bölünme adımından önceki adımı bitmeden başlamaz.
 export function kolBaslamaIhlali(bolunmeSira: number | null, ustIsEmirleri: readonly PartiAdimi[] | null): string | null {

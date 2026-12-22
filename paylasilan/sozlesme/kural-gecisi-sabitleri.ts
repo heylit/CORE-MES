@@ -62,10 +62,14 @@ export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
 export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok', 'fason-gidis-asimi', 'fason-sira'] as const;
 export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
 
+// 4697: önceki adımın parçası eksikken başlatma. Kendi üç kipi vardır (durdur, uyar, direkt); defter kipi 'gec'tir.
+export const ONCEKI_ADIM_KURALLARI = ['onceki-hatali', 'onceki-teslim'] as const;
+export type OncekiAdimKurali = (typeof ONCEKI_ADIM_KURALLARI)[number];
+
 // Geçiş defterinin bütün kuralları (Geçilen kurallar listesi).
-export const GECIS_DEFTERI_KURALLARI = [...new Set([...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI, ...ISTEMCI_GECIS_KURALLARI, ...ELLE_GECIS_KURALLARI])] as
-  readonly (KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali)[];
-export type GecisDefteriKurali = KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali;
+export const GECIS_DEFTERI_KURALLARI = [...new Set([...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI, ...ISTEMCI_GECIS_KURALLARI, ...ELLE_GECIS_KURALLARI, ...ONCEKI_ADIM_KURALLARI])] as
+  readonly GecisDefteriKurali[];
+export type GecisDefteriKurali = KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali | OncekiAdimKurali;
 
 // 4273: satır etkisi. Değerler 4213 kipleriyle aynıdır (durdur: Durdurur, sor: Gerekçeyle geç, gec: Uyarır).
 export const TERMINAL_ETKILERI = ['durdur', 'sor', 'gec'] as const;
@@ -87,6 +91,7 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'fason-gidis-asimi': 'Önceki adımda sayılmamış parça fasona gitti', 'smartes-calisiyor': 'SmartES\'te çalışıyor',
   'lotta-hurda': 'Üretim lotunda hurda', 'fason-sira': 'Önceki adım başlamadan fasona gidiş',
   'emir-makinesi-disi': 'Emirde seçili olmayan makine',
+  'onceki-hatali': 'Önceki adımda hatalı ya da rework\'te parça', 'onceki-teslim': 'Önceki adımın parçası teslim alınmadı',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.

@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type {
-  AcilisCevabi, Ayarlar, DegerlendirmeCevabi, KartAyrintilariCevabi, FirmaSecenekleriCevabi, KatalogKaydi, Talebim, TaleplerimCevabi, Talep, TalepGovdesi, Tedarikci,
+  AcikEmirlerCevabi, AcilisCevabi, Ayarlar, DegerlendirmeCevabi, KartAyrintilariCevabi, FirmaSecenekleriCevabi, KatalogKaydi, Talebim, TaleplerimCevabi, Talep, TalepGovdesi, Tedarikci,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { CizimSeciciCevabi, SeciciDosyalariCevabi, SeciciKlasorlerCevabi, TalepCizimi, TalepCizimleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { ButceKullanimiCevabi, FaturaEslemesiCevabi, KgFiyatiGecmisiCevabi, KgFiyatlariCevabi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisBelgeleriCevabi, SiparisFaturalariCevabi, SiparisTakibiCevabi, TeklifEkleriCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
@@ -851,6 +851,27 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac', g(kapali))).statusCode, 400);
     const liste = tamam<{ emirler: { id: number }[] }>(await istek(c.talep, 'GET', '/satin-alma-acik-emirler')).emirler.map((e) => e.id);
     assert.deepEqual([liste.includes(acik), liste.includes(kapali)], [true, false]);
+  });
+
+  test('4702: talep kalemi bağlı emrin müşteri terminini taşır; başkasının talebinde yalnız satın alma görür; siparişsiz emirde alan yok', async () => {
+    const siparisli = await emirAc(), siparissiz = await emirAc();
+    const siparisId = (await ortam!.sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('ORN-4702', 'onayli', $1, current_date, '2027-02-10', 20, $2, $2, now()) RETURNING id`, [firmaA, yoneticiId]))!.id;
+    await ortam!.sahip.sorgu(
+      `WITH satir AS (INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) SELECT $1, 1, min(no), 10, 5 FROM malzeme_katalog_karti RETURNING id)
+       UPDATE uretim_emri SET siparis_satiri_id = (SELECT id FROM satir) WHERE id = $2`, [siparisId, siparisli]);
+    const secenekler = tamam<AcikEmirlerCevabi>(await istek(c.talep, 'GET', '/satin-alma-acik-emirler')).emirler;
+    assert.deepEqual([siparisli, siparissiz].map((id) => secenekler.find((e) => e.id === id)?.musteriTermini), ['2027-02-10', null]);
+
+    const kalemi = (uretimEmriId: number) => ({ ad: 'Deneme serbest', birim: 'adet', miktar: '1', aciklama: '', uretimEmriId });
+    const t = tamam<Talebim>(await istek(c.talep, 'POST', '/satin-alma-talepleri/hizli-ac',
+      { id: randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2027-02-10', aciklama: '', uretimEmriId: null, kalemler: [kalemi(siparisli), kalemi(siparissiz)] }));
+    assert.deepEqual(t.kalemler.map((k) => k.musteriTermini), ['2027-02-10', undefined]);
+    const gorulen = async (cerez: string) =>
+      tamam<TaleplerimCevabi>(await istek(cerez, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === t.id)?.kalemler.map((k) => k.musteriTermini);
+    assert.deepEqual([await gorulen(c.talep), await gorulen(c.sa), await gorulen(c.talep2)], [['2027-02-10', undefined], ['2027-02-10', undefined], [undefined, undefined]]);
+    assert.doesNotMatch(JSON.stringify([secenekler, t]), /ORN-4702/, 'sipariş numarası gitmez');
   });
 
   test('3462 a: kalem kendi termini ve emriyle açılır; talep termini en erken, emri yalnız ortaksa; kalem emri okuyuculara ve düzenlemeye geçer', async () => {

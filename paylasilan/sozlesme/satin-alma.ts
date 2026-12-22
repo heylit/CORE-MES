@@ -722,7 +722,9 @@ export const talepKategorileriCevabi = z.object({ kategoriler: z.array(z.string(
 export type TalepKategorileriCevabi = z.output<typeof talepKategorileriCevabi>;
 export const acikEmirlerCevabi = z.object({
   // 4507 (madde 1): emrin projesi; talep formu emri seçince projeyi salt okunur gösterir. Projesiz emirde null.
-  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional() })),
+  emirler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), parcaNo: z.string(), parcaAd: z.string(), proje: projeSecenegiSemasi.nullable().optional(),
+    // 4702: emrin müşteri termini (yalnız tarih); siparişsiz emirde null.
+    musteriTermini: z.string().nullable().optional() })),
 });
 export type AcikEmirlerCevabi = z.output<typeof acikEmirlerCevabi>;
 
@@ -1228,6 +1230,9 @@ export const talebimSemasi = z.object({
     uygulananKod: z.string().nullable().optional(), uygulananAd: z.string().nullable().optional(),
     // 3462 a: kalemin geçerli termini ve üretim emri (kendi değeri yoksa talebinki).
     ihtiyacTarihi: z.string().nullable().optional(), uretimEmriId: z.number().int().nullable().optional(), uretimEmriNo: z.string().nullable().optional(),
+    // 4702: bağlı emrin ya da satış kaleminin müşteri termini (yalnız tarih); bağsız kalemde ve siparişsiz emirde gelmez. siparisTermini ise
+    // tedarikçiye verilen siparişin günüdür.
+    musteriTermini: z.string().optional(),
     // 4680: yalnız "Emre rezerve et" kaldırılmış kalemde false gelir; gelmezse gelen malzeme emre ayrılır.
     emreRezerve: z.boolean().optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
@@ -1293,8 +1298,8 @@ export type TalepSureci = z.output<typeof talepSureciSemasi>;
 export type TalepSebebi = (typeof TALEP_SEBEPLERI)[number];
 export const taleplerimCevabi = z.object({ talepler: z.array(talebimSemasi), toplam: z.number().int() });
 
-// 898 a: ön talep. Fason: açık emrin, siparişe ve açık talebe bağlanmamış, yoksayılmamış fason iş emri. Gereken tarih emrin teslim günüdür
-// (plan tarihi satın almaya gelmez); yoksa null. Firma rotadaki fason firmadır. Miktar emrin adedi, birim adet.
+// 898 a: ön talep. Fason: açık emrin, siparişe ve açık talebe bağlanmamış, yoksayılmamış fason iş emri. Gereken tarih adımın
+// canlı plandaki bitişidir (4702); planda değilse null, müşteri termini yalnız bilgidir. Firma rotadaki fason firmadır. Miktar emrin adedi, birim adet.
 const fasonOnTalepSemasi = z.object({
   kaynak: z.literal('fason'),
   isEmriId: z.number().int(),
@@ -1311,9 +1316,10 @@ const fasonOnTalepSemasi = z.object({
   firmaAdi: z.string().nullable(),
   // 2874: fason adımın firması seçilmedi; satın alma siparişle seçer. İsteğe bağlı: sunucu her zaman yazar.
   firmaBekleniyor: z.boolean().optional(),
-  // 3709: gidiş planın başlangıcıdır (kaynak plan); plana girmemişse gereken tarih - termin günü (hesap, en geç). Saklanmaz; yoksa null.
+  // 3709: gidiş canlı planın başlangıcıdır; saklanmaz, planda değilse null.
   gidis: tarih.nullable().optional(),
-  gidisKaynagi: z.enum(['plan', 'hesap']).nullable().optional(),
+  // 4702: emrin müşteri termini; siparişsiz emirde gelmez.
+  musteriTermini: z.string().optional(),
   // 3979: siparişsiz fasona gönderilmiş adım da listede kalır (3918 b); firmadaki adet (gönderilen - dönen - hurda) gidiş tarihinin yerine yazılır.
   // Stok mal kabulünün fason işi kolu siparişsiz dönüş yazabildiği için gönderilen toplamı değil kalan yazılır.
   firmada: z.number().int().nullable().optional(),
@@ -1325,7 +1331,8 @@ const planOnTalepSemasi = z.object({
   malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string() }),
   miktar: z.number(),
   birim: z.string(),
-  gerekenTarih: z.string(),
+  // Plan ihtiyacında her zaman doludur; emirden açılan taslakta emir planda değilse null (4702).
+  gerekenTarih: z.string().nullable(),
   emirler: z.array(z.string()),
   // 4216 A: kalanın üretim emri kırılımı (emir ya da parti başına pay, gereken tarih); toplamı miktardır. Yoksa ya da boşsa (eski satır) talep tek kalem açılır.
   dagilim: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), miktar: z.number(), gerekenTarih: z.string() })).optional(),
@@ -1333,7 +1340,8 @@ const planOnTalepSemasi = z.object({
   hesap: z.object({ eksik: z.number(), siparis: z.number(), talep: z.number(), yoksayilan: z.number() }),
 });
 // 3429-3 F3: onaylı satış siparişinin "Satın al" kalemi, talebe bağlanmamışsa (iptal edilen talepteki bağ sayılmaz). Miktar kalemin, birim
-// kartın stok birimi; gereken tarih kalemin, yoksa siparişin termini. Yoksayma yoktur: kalem siparişte değişir.
+// kartın stok birimi; gereken tarih boştur (kalem plana girmez), müşteri termini
+// kalemin, yoksa siparişin terminidir (4702). Yoksayma yoktur: kalem siparişte değişir.
 const siparisOnTalepSemasi = z.object({
   kaynak: z.literal('siparis'),
   siparisSatiriId: z.number().int(),
@@ -1343,7 +1351,8 @@ const siparisOnTalepSemasi = z.object({
   malzeme: z.object({ no: z.number().int(), kod: z.string(), ad: z.string() }),
   miktar: z.string(),
   birim: z.string(),
-  gerekenTarih: z.string(),
+  gerekenTarih: z.string().nullable(),
+  musteriTermini: z.string().optional(),
 });
 export const onTalepSemasi = z.discriminatedUnion('kaynak', [fasonOnTalepSemasi, planOnTalepSemasi, siparisOnTalepSemasi]);
 export const yoksayilanOnTalepSemasi = z.object({

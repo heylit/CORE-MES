@@ -12,6 +12,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { adimliEmirCevabi, hataliCevabi, hataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimliEmirAyrintisi, HataliCevabi, ReworkAdimiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ELLE_GECIS_KURALLARI, GECIS_DEFTERI_KURALLARI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -22,11 +23,11 @@ import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKa
 import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
 import { hurdaSayimiYansitUyarili } from '../stok/disari.ts';
 import { elleHareketSecenekleri } from './elle-hareket.ts';
-import { adimlariKoy, birlesmePlani, bolmeDurumu, isEmirleriniYenile, kilitliEmriBol, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
+import { adimlariKoy, birlesmePlani, bolmeDurumu, fasonGidis, isEmirleriniYenile, kilitliEmriBol, partiKomutuReddi, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
 import { emrinIlerlemesi } from './servis.ts';
 import { isEmirleriGetir, ustEmirBul } from './sorgular.ts';
 import {
-  ADIM_ACIK_DEGIL, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
+  ADIM_ACIK_DEGIL, BIRLESME_BEKLENIYOR, eldekiAdet, HEDEF_ASIMI_AYARI, hedefAsimiIhlali, HATALI_ADET, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KARAR_VERILMIS, HATALI_NEDEN_YOK, KAPSAM_DISI, KOL_ONCEKI_BITMEDI, REWORK_KARARSIZ, SARTLI_KABUL_NOTSUZ,
 } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -354,6 +355,143 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal(tur?.tur, 'muayene', '4360: rework fason adımın türünü korur');
   });
 
+  // 4697: önceki adımın parçası hatalı ya da rework'teyken bağımlı sonraki adımın başlaması.
+  const hataliGecisi = (deger: string | null) => deger === null
+    ? o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.onceki-hatali-gecisi'")
+    : o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.onceki-hatali-gecisi', $1::jsonb, min(id) FROM kisi
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger)]);
+  const gecisler = (id: number) => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; adim: number; ayrinti: string }>(
+    'SELECT kural, kip, eylem, is_emri_id AS adim, ayrinti FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [id]);
+  const hataliUyarisi = (u: string | null) => /Önceki adımda [^;]*; iş sağlam parçalarla başladı\./.exec(u ?? '')?.[0] ?? null;
+  // 10 adedin 2'si OP 20'de hatalı: kol OP 30'da katılır. OP 20 kalan 8 sağlamla biter; OP 30 başlatılmaya hazırdır.
+  async function hataliBeklerken(karar: 'rework' | null, ucuncu?: number): Promise<{ id: number; op30: number; kayitId: number; kol: number }> {
+    const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+    const { id, adimlar } = await ikinciAdimda(10, [a.makine, b.makine, ucuncu ?? c.makine]);
+    const h = hataliCevabi.parse((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 2 })).govde);
+    if (karar !== null) await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar, not: null, ncrKimlik: null }));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }));
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 7 }));
+    await tx((db) => emirBitir(db, op(), id));
+    return { id, op30: adimlar[2]!, kayitId: h.kayitId, kol: h.hedefEmir.id };
+  }
+
+  test('4697: hatalı ya da rework parça beklerken bağımlı adım: Durdur reddeder, Uyarıyla geç uyarır, Direkt geç uyarmaz; iki geçiş de iz bırakır', async () => {
+    try {
+      for (const [karar, metin] of [[null, '2 parça kalite kararı'], ['rework', '2 parça rework']] as const) {
+        const beklenen = `Önceki adımda ${metin} bekliyor; iş sağlam parçalarla başladı.`;
+        const e = await hataliBeklerken(karar);
+        const oku = () => tx((db) => partiKomutuReddi(db, e.op30, 'baslat'));
+        await hataliGecisi(null);
+        await red(tx((db) => emirBaslat(db, op(), e.id)), BIRLESME_BEKLENIYOR);
+        assert.equal(await oku(), BIRLESME_BEKLENIYOR, 'terminal kaydından önceki soru da reddeder');
+        await hataliGecisi('gec');
+        await assert.rejects(tx((db) => emirBaslat(db, op(), e.id)), /tanımın türüne uymuyor/, 'tanınmayan değer satırı gevşetmez');
+        assert.deepEqual(await gecisler(e.id), [], 'reddedilen başlatma iz bırakmaz');
+
+        await hataliGecisi('uyar');
+        assert.equal(await oku(), null);
+        assert.deepEqual(await gecisler(e.id), [], 'soru iz yazmaz');
+        assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), e.id))).uyari), beklenen);
+        const iz = { kural: 'onceki-hatali', kip: 'gec', eylem: 'baslat', ayrinti: beklenen };
+        assert.deepEqual(await gecisler(e.id), [{ ...iz, adim: e.op30 }]);
+
+        await hataliGecisi('direkt');
+        const d = await hataliBeklerken(karar);
+        assert.equal(await tx((db) => partiKomutuReddi(db, d.op30, 'baslat')), null);
+        assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), d.id))).uyari), null, 'Direkt geç uyarı göstermez');
+        assert.deepEqual(await gecisler(d.id), [{ ...iz, adim: d.op30 }], 'iz yine kalır');
+      }
+    } finally {
+      await hataliGecisi(null);
+    }
+  });
+
+  test('4697: örtülü adım her seçenekte başlar ve iz yazmaz; planlamanın böldüğü kol ayarla geçilmez', async () => {
+    try {
+      const e = await hataliBeklerken(null);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE id = $1", [e.op30]);
+      assert.equal(hataliUyarisi((await tx((db) => emirBaslat(db, op(), e.id))).uyari), null);
+      assert.deepEqual(await gecisler(e.id), []);
+
+      await hataliGecisi('direkt');
+      const [a, b, c] = [await istasyon(), await istasyon(), await istasyon()];
+      const p = await ikinciAdimda(10, [a.makine, b.makine, c.makine]);
+      const h = hataliCevabi.parse((await hatali(p.id, { hurdaNedeniKodu: 'HP-TK', adet: 2 })).govde);
+      await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, p.id, true))!, { adimSira: 2, adet: 3, birlesmeOpNo: 30 }));
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 1 }));
+      await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, p.id, 'onay'));
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 4 }));
+      await tx((db) => emirBitir(db, op(), p.id));
+      await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
+      assert.equal(await tx((db) => partiKomutuReddi(db, p.adimlar[2]!, 'baslat')), BIRLESME_BEKLENIYOR, 'terminal kaydından önceki soru da reddeder');
+      await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+      await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
+      assert.deepEqual(await gecisler(p.id), []);
+    } finally {
+      await hataliGecisi(null);
+    }
+  });
+
+  test('4697: hatalı satırı Direkt geç iken kolun öteki kuralları sürer: önceki adım bitmeden başlamaz; planlama kolunun kendi hatalısı onu hatalı kolu yapmaz', async () => {
+    try {
+      await hataliGecisi('direkt');
+      const uc = async () => [(await istasyon()).makine, (await istasyon()).makine, (await istasyon()).makine];
+      const bol = async (id: number, op20: number) => {
+        const kol = await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, id, true))!, { adimSira: 2, adet: 3, birlesmeOpNo: 30 }));
+        // Kolun kopyalanan adımının kaynağı boş başlar (plan atar).
+        await o().sahip.sorgu(
+          'UPDATE uretim_emirleri_is_emri k SET makine_id = a.makine_id, istasyon_id = a.istasyon_id FROM uretim_emirleri_is_emri a WHERE k.uretim_emri_id = $1 AND a.id = $2', [kol, op20]);
+        await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = a.istasyon_id FROM uretim_emirleri_is_emri a WHERE uretim_emri.id = $1 AND a.id = $2', [kol, op20]);
+        return kol;
+      };
+      const e = await ac(10, await uc());
+      const erken = await bol(e.id, e.adimlar[1]!);
+      await red(tx((db) => emirBaslat(db, op(), erken)), KOL_ONCEKI_BITMEDI);
+      assert.deepEqual(await gecisler(erken), []);
+
+      const p = await ikinciAdimda(10, await uc());
+      const kol = await bol(p.id, p.adimlar[1]!);
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 1 }));
+      await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, p.id, 'onay'));
+      await tx((db) => emirSayim(db, op(), p.id, { tur: 'saglam', adet: 6 }));
+      await tx((db) => emirBitir(db, op(), p.id));
+      await tx((db) => emirBaslat(db, op(), kol));
+      const h = hataliCevabi.parse((await hatali(kol, { hurdaNedeniKodu: 'HP-TK', adet: 3 })).govde);
+      assert.equal(h.hedefEmir.id, kol, 'kolun bütün parçası hatalı: kayıt kolun kendisinde kalır');
+      await red(tx((db) => emirBaslat(db, op(), p.id)), BIRLESME_BEKLENIYOR);
+      assert.deepEqual(await gecisler(p.id), []);
+    } finally {
+      await hataliGecisi(null);
+    }
+  });
+
+  test('4697 (Risk K5): birleşme adımı başladıktan ya da fasona gittikten sonra kabul edilen parça emre katılır, kaybolmaz', async () => {
+    try {
+      await hataliGecisi('uyar');
+      const e = await hataliBeklerken(null);
+      await tx((db) => emirBaslat(db, op(), e.id));
+      const adet = async (id: number) => (await o().sahip.tek<{ adet: number }>('SELECT adet FROM uretim_emri WHERE id = $1', [id]))!.adet;
+      assert.equal(await adet(e.id), 8, 'başlayan adım yalnız sağlam adetledir');
+      await tx((db) => hataliKarariVer(db, yonetici, e.kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+      assert.equal(await adet(e.id), 10);
+
+      const f = await hataliBeklerken(null);
+      const firma = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu 4697', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+      await o().sahip.sorgu(
+        "UPDATE uretim_emirleri_is_emri SET fason_firma_id = $2, istasyon_id = NULL, makine_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL, termin_gun = 7 WHERE id = $1", [f.op30, firma]);
+      await tx((db) => fasonGidis(db, yonetici, f.id, f.op30, 8));
+      assert.deepEqual((await gecisler(f.id)).map((x) => [x.kural, x.adim]), [['onceki-hatali', f.op30]], 'fason gidiş aynı kuralı okur');
+      await tx((db) => hataliKarariVer(db, yonetici, f.kayitId, { karar: 'kabul', not: null, ncrKimlik: null }));
+      assert.equal(await adet(f.id), 10);
+      await tx((db) => fasonGidis(db, yonetici, f.id, f.op30, 2));
+    } finally {
+      await hataliGecisi(null);
+    }
+  });
+
   test('4 a: adımdaki bütün parça hatalıysa adımlar emrin kendisine girer; red kararında rework ve tekrar kalkar', async () => {
     const [a, b] = [await istasyon(), await istasyon()];
     const { id, adimlar: [ie1] } = await ac(1, [a.makine, b.makine]);
@@ -593,6 +731,13 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'hedef-asimi', 'eksik-bitirme', 'talimat-eksigi', 'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi',
       'malzeme-yok', 'bekleme-bitmedi', 'emir-beklemede', 'ilk-parca-bitirme', 'fason-gidis-asimi', 'smartes-calisiyor', 'lotta-hurda']) await ekle(k);
     await assert.rejects(ekle('lotta-uydurma'), /emir_adimi_kural_gecisi_kural_degeri/);
+    // 4697 (Risk K2): kısıt sözleşmedeki bütün kuralları kabul eder; sonraki göç önceki değeri düşürürse kırılır.
+    const elle = new Set<string>(ELLE_GECIS_KURALLARI);
+    for (const k of GECIS_DEFTERI_KURALLARI) {
+      await o().sahip.sorgu(
+        `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti, makine_idleri, hazirlik_maddesi)
+         VALUES ($1, $2, $3::text, $4, 'baslat', NULL, 'deneme', '{}', CASE WHEN $3 = 'hazirlik-maddesi' THEN 'cnc' END)`, [e.id, yoneticiId, k, elle.has(k) ? 'elle' : 'gec']);
+    }
   });
 
   test('4620 D5d: kalite kararı -K lotunu kapatır; hurda -H, rework -W doğurur (stoksuz); kabul, şartlı kabul ve red alt lot doğurmaz', async (t) => {

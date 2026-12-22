@@ -158,6 +158,19 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
     expect(within(ayrinti).getByText('öneri, canlıda yok')).toBeTruthy();
   });
 
+  it('4702: planda olan emirden açılan talebin gereken günü planın ilk başlangıcıdır, emrin teslimi değil', async () => {
+    const eksik = { malzemeNo: 12, kod: 'HM-0001', ad: 'Örnek çubuk', birim: 'adet', brut: '105', verilen: '5', stoktan: '0', alinacak: '100', rezerve: null, satinAlma: null };
+    const canli = canliOzet([{ anahtar: 'UE-0001|10', dondurulmus: false, sabit: false, baslangic: '2026-11-04T07:00:00.000Z', bitis: '2026-11-05T09:00:00.000Z' }]);
+    sunucuKur({ ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac' as const] }, { durum: { ...planli('2026-11-09'), planCanli: canli }, motorYerlesimi: motor,
+      yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': () => json(200, { stokGorunur: true, satinAlmaGorunur: false,
+        emirler: [{ emirId: ornekDurum().emirler!.orders[0]!.kayitNo, hammadde: [eksik], yanUrun: [], eksikler: [eksik], uyarilar: [] }] }) } });
+    rrAc(EMIR_LISTESI);
+    const b = await emirAc();
+    await within(b).findAllByText('05.11.2026');
+    fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
+    expect(await screen.findByText('Taslak HM-0001 100 2026-11-04 UE-0001')).toBeTruthy();
+  });
+
   it('adım canlı plandaysa saati canlı plandan okunur, öneri yazmaz (B-2499-7)', async () => {
     const canli = canliOzet([{ anahtar: 'UE-0001|10', dondurulmus: false, sabit: false, baslangic: '2026-11-04T07:00:00.000Z', bitis: '2026-11-04T09:00:00.000Z' }]);
     sunucuKur(OKUYAN, { durum: { ...planli('2026-11-05'), planCanli: canli }, motorYerlesimi: motor });
@@ -1022,7 +1035,8 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
     fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
     expect(await screen.findByText('Gidilen adres: /taleplerim?bolum=yeni')).toBeTruthy();
     expect(screen.getByText(`Taslak emri ${String(ornekDurum().emirler!.orders[0]!.kayitNo)}`)).toBeTruthy();
-    expect(screen.getByText(new RegExp(`^Taslak HM-0001 100 \\d{4}-\\d{2}-\\d{2} ${ornekDurum().emirler!.orders[0]!.no}$`))).toBeTruthy();
+    // 4702: plan bilgisi yokken gereken gün boştur; emrin teslimi ya da bugün yazılmaz.
+    expect(screen.getByText(`Taslak HM-0001 100 ${ornekDurum().emirler!.orders[0]!.no}`)).toBeTruthy();
   });
 
   // 3599: açık talebi ya da siparişi olan eksik kalem için banner bilgidir; düğme yalnız kapsanmayan kalem varken kalır.

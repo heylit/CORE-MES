@@ -7,18 +7,18 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { AdimliEmirAyrintisi, TerminOnerisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, IzlemeEmri, TerminOnerisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import type { AcilisSecenekleri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  SIPARIS_ONAYI_GERI_ALINDI, PARTI_KALEM_DISI, PARTI_KALEMSIZ, PARTI_TURU_FARKLI, TESLIM_BASLAMIS, TESLIM_KALEMSIZ, kalemTeslimi, partiIhlali, teslimBaglaIhlali,
+  SIPARIS_ONAYI_GERI_ALINDI, PARTI_KALEM_DISI, PARTI_KALEMSIZ, PARTI_TURU_FARKLI, TESLIM_BASLAMIS, TESLIM_KALEMSIZ, kalemTermini, kalemTeslimi, musteriTermini, partiIhlali, teslimBaglaIhlali,
   PROJE_ZORUNLU, SIPARIS_SATIRI_MALZEME, SIPARIS_SATIRI_ONAYSIZ, SIPARIS_SATIRI_PROJE_DISI, SIPARIS_SATIRI_PROJESIZ, SIPARIS_SATIRI_SECILMELI, SIPARIS_SATIRI_YOK,
   fazlaAcilisUyarisi, kalemProjesiFarkiUyarisi, kendiligindenSatir, projeZorunluMu, siparisSatiriIhlali,
 } from './kurallar.ts';
-import { emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
+import { emirMusteriTerminleri, emirPlanBilgisiYaz, isEmirleriDegistiDinle, siparisSatirlarininEmirleri } from './disari.ts';
 import { isEmriSureleri, projeninIsEmirleri, rotasizIsEmirleri, uretimEmriAc } from './is-emri-servis.ts';
 import { terminKarariVer } from './termin-onerisi.ts';
 
@@ -59,6 +59,18 @@ describe('UE-SS kuralı (saf)', () => {
     assert.deepEqual(kendiligindenSatir([siparis, ek], 6), { satirId: 10 });
     assert.deepEqual(kendiligindenSatir([siparis, ek], 3), { ihlal: SIPARIS_SATIRI_SECILMELI });
     assert.deepEqual(kendiligindenSatir([siparis, { ...ek, durum: 'taslak' }], 3), { satirId: 1 });
+  });
+});
+
+describe('4702 müşteri termini (saf)', () => {
+  const satir = { termin: '2027-01-10', siparisDurumu: 'onayli', teslimTakvimi: [{ id: 5, termin: '2027-01-20' }, { id: 6, termin: '2027-02-01' }] };
+  test('takvim satırına bağlı emirde satırın, bağsız emirde kalemin termini; bilinmeyen takvim satırı kaleme düşer', () => {
+    assert.deepEqual([kalemTermini(satir, null), kalemTermini(satir, 6), kalemTermini(satir, 99)], ['2027-01-10', '2027-02-01', '2027-01-10']);
+    assert.deepEqual([musteriTermini(satir, null), musteriTermini(satir, 5)], ['2027-01-10', '2027-01-20']);
+  });
+  test('sipariş yoksa ya da iptalse termin yok; kapanmış siparişte kalır', () => {
+    assert.deepEqual([musteriTermini(undefined, null), musteriTermini({ ...satir, siparisDurumu: 'iptal' }, 5)], [null, null]);
+    assert.equal(musteriTermini({ ...satir, siparisDurumu: 'kapandi' }, null), '2027-01-10');
   });
 });
 
@@ -496,6 +508,29 @@ describe('UE-SS emir sipariş satırına (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [farkli.govde.uretimEmriId]);
     const baslamis = await istek<Hata>('POST', `/adimli-emirler/${farkli.govde.uretimEmriId}/teslim-bagla`, { surum: (await ayrinti(farkli.govde.uretimEmriId)).surum });
     assert.deepEqual([baslamis.durum, baslamis.govde.mesaj], [409, TESLIM_BASLAMIS]);
+  });
+
+  test('4702: müşteri termini siparişten canlı okunur, emrin teslimi değişmez; takvim satırı kalemin önündedir; siparişsiz ve iptal siparişte yok', async () => {
+    const m = await malzeme();
+    const s = await siparis('onayli', m);
+    const id = (await ac(m, await proje(s.siparisId), s.satirId)).govde.uretimEmriId;
+    const stok = (await ac(m, null, undefined, 'stok')).govde.uretimEmriId;
+    const planlama: Kullanici = { id: yoneticiId, ad: 'Deneme', islemler: ['uretim-emirleri.duzenle'] };
+    await o().vt.tx((db) => emirPlanBilgisiYaz(db, planlama, id, { teslim: '2027-01-20' }));
+    await o().sahip.sorgu('UPDATE siparisler_siparis_satiri SET termin = $2::date WHERE id = $1', [s.satirId, '2027-02-10']);
+    const listede = async () => {
+      const { emirler } = (await istek<{ emirler: IzlemeEmri[] }>('GET', '/uretim-emirleri?istasyonsuz=1')).govde;
+      return [id, stok].map((x) => { const e = emirler.find((y) => y.id === x); return [e?.termin, e?.musteriTermini]; });
+    };
+    assert.deepEqual(await listede(), [['2027-01-20', '2027-02-10'], [null, null]]);
+    assert.deepEqual([...await emirMusteriTerminleri(o().vt, [id, id, stok, 2_000_000_000])], [[id, '2027-02-10']]);
+    assert.equal((await emirMusteriTerminleri(o().vt, [])).size, 0);
+
+    const takvim = await tek("INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 1, 10, '2027-03-05') RETURNING id", [s.satirId]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_takvim_id = $2 WHERE id = $1', [id, takvim]);
+    assert.deepEqual((await listede())[0], ['2027-01-20', '2027-03-05']);
+    await o().sahip.sorgu("UPDATE siparisler_siparis SET durum = 'iptal', iptal_nedeni = 'Deneme' WHERE id = $1", [s.siparisId]);
+    assert.deepEqual((await listede())[0], ['2027-01-20', null]);
   });
 
   test('3429-3 G: kalem termini emrin tesliminden farklıysa öneri; Yoksay o termini susturur, yeni termin yeniden öneri verir; Uygula teslimi yazar', async () => {

@@ -111,6 +111,23 @@ describe('4213 Üretim Terminali kuralları', () => {
     await waitFor(() => { expect(within(grup).getByRole('button', { name: 'Sorarak geç' }).getAttribute('aria-pressed')).toBe('true'); }, { timeout: 10000 });
   }, 30000);
 
+  it('4697: önceki adım satırları kartsız başlatmadan sonra üç seçenekle durur; seçilen değer kendi satırına yazılır', async () => {
+    const UC_GECIS = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }, { deger: 'direkt', etiket: 'Direkt geç' }];
+    const HATALI = 'uretim-emirleri.onceki-hatali-gecisi';
+    const TESLIM = 'uretim-emirleri.onceki-teslim-gecisi';
+    const yazilan = sahteSunucu(true, [etkiSatiri(TESLIM, 'önceki adımın parçası teslim alınmadı', 'durdur', UC_GECIS), etkiSatiri(HATALI, 'önceki adımda hatalı parça var', 'uyar', UC_GECIS)]);
+    const k = await kart();
+    const gruplar = ['Refakat kartı okutmadan başlatma', 'Önceki adımda hatalı parça var', 'Önceki adımın parçası teslim alınmadı'].map((ad) => within(k).getByRole('group', { name: ad }));
+    for (const [i, g] of gruplar.entries()) if (i > 0) expect(gruplar[i - 1]!.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const [, hatali, teslim] = gruplar as [HTMLElement, HTMLElement, HTMLElement];
+    expect(within(teslim).getAllByRole('button').map((b) => b.textContent)).toEqual(['Durdur', 'Uyarıyla geç', 'Direkt geç']);
+    expect(within(hatali).getByRole('button', { name: 'Uyarıyla geç' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(teslim).getByRole('button', { name: 'Direkt geç' }));
+    await waitFor(() => {
+      expect(yazilan).toEqual([{ yol: `/uretim-emirleri/terminal-kurallari/${TESLIM}/degistir`, govde: { deger: 'direkt', beklenen: 'durdur' } }]);
+    }, { timeout: 10000 });
+  }, 30000);
+
   it('yetkisiz kişi hücreleri salt okunur metin görür, yazamaz', async () => {
     const yazilan = sahteSunucu(false);
     const k = await kart();

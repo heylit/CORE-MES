@@ -25,13 +25,13 @@ const TALEP = {
 // 4533 a: Logo'dan alınan kart CORE'da başka stok koduyla, onay bekler hâlde aranır (Logo kodu eski kod olarak eşleşir).
 const ALINAN = { malzemeler: [{ no: 40, kod: 'SR-ORN-00040', ad: 'ORN rulman 40', birim: 'adet', kategori: null, katalogId: null, onayBekliyor: true }] } satisfies MalzemeSecenekleriCevabi;
 
-function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler = ['satin-alma.talep-ac'], alinanBulunur = false } = {}) {
+function kur({ basarili = false, duzenlenen = null as Talebim | null, islemler = ['satin-alma.talep-ac'], alinanBulunur = false, emirler = EMIRLER as AcikEmirlerCevabi } = {}) {
   const gonderilen: unknown[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?ara=ORN-LG-1040')) return json(200, alinanBulunur ? ALINAN : { malzemeler: [] });
     if (yol.startsWith('/satin-alma-malzeme-secenekleri?')) return json(200, KARTLAR);
-    if (yol === '/satin-alma-acik-emirler') return json(200, EMIRLER);
+    if (yol === '/satin-alma-acik-emirler') return json(200, emirler);
     if (yol === '/satin-alma-talepleri/proje-secenekleri') return json(200, PROJELER);
     if (yol === '/oturum') return json(200, { kullanici: { id: 2, ad: 'ORN talepçi', islemler } });
     if (yol === '/logo-gecisi/malzeme-ekle') return json(200, { eklenen: 1 });
@@ -66,12 +66,52 @@ afterAll(() => { malzemeLogoParcalariniKur(null); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('4088 Yeni talep formu düzeni', () => {
+  it('4702: seçilen emrin sipariş termini ihtiyaç tarihinin altında yazılır; tarih yetişmiyorsa uyarır; siparişsiz emirde yazı yok', async () => {
+    kur({ emirler: { emirler: [
+      { id: 71, emirNo: 'ORN-UE-71', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: '2027-02-10' },
+      { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
+    ] } });
+    const ust = within(bolum('Talep bilgisi'));
+    await ust.findByRole('option', { name: /ORN-UE-71/ });
+    const tarih = ust.getByLabelText('İhtiyaç tarihi') as HTMLInputElement;
+    const g = new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR');
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
+    expect(ust.getByText(`Sipariş termini ${g}`)).toBeTruthy();
+    expect(tarih.value).toBe('');
+    fireEvent.change(tarih, { target: { value: '2027-02-10' } });
+    expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi aynı gün, üretime süre kalmaz`)).toBeTruthy();
+    fireEvent.change(tarih, { target: { value: '2027-02-12' } });
+    expect(ust.getByText(`Sipariş termini ${g}; ihtiyaç tarihi 2 gün sonra`)).toBeTruthy();
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
+    expect(ust.queryByText(/Sipariş termini/)).toBeNull();
+  });
+
+  it('4702: kalemde seçilen emrin sipariş termini kalemin tarihinin altında yazılır; üsttekiyle aynıysa yinelenmez', async () => {
+    kur({ emirler: { emirler: [
+      { id: 71, emirNo: 'ORN-UE-71', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: '2027-02-10' },
+      { id: 72, emirNo: 'ORN-UE-72', parcaNo: 'ORN-P', parcaAd: 'ORN mil', musteriTermini: null },
+    ] } });
+    const ust = within(bolum('Talep bilgisi')), kalem = within(bolum('Kalemler'));
+    await ust.findByRole('option', { name: /ORN-UE-71/ });
+    const not = `Sipariş termini ${new Date('2027-02-10T00:00:00').toLocaleDateString('tr-TR')}`;
+    const sayi = () => [ust.queryAllByText(not).length, kalem.queryAllByText(not).length];
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '72' } });
+    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '71' } });
+    expect(sayi()).toEqual([0, 1]);
+    fireEvent.change(kalem.getByLabelText('Kalemin üretim emri'), { target: { value: '72' } });
+    expect(sayi()).toEqual([0, 0]);
+    fireEvent.change(ust.getByLabelText('Üretim emri'), { target: { value: '71' } });
+    expect(sayi()).toEqual([1, 0]);
+    fireEvent.change(kalem.getByLabelText('Kalemin ihtiyaç tarihi'), { target: { value: '2027-01-20' } });
+    expect(sayi()).toEqual([1, 1]);
+  });
+
   it('üç bölüm sırayla gelir; talep açıklaması Talep bilgisi bölümünde, kalemlerin üstündedir', () => {
     kur();
     const bolumler = screen.getAllByRole('region').filter((b) => b.tagName === 'SECTION').map((b) => b.getAttribute('aria-label'));
     expect(bolumler).toEqual(['Talep bilgisi', 'Kalemler', 'Çizim']);
     expect(within(bolum('Talep bilgisi')).getByLabelText('Açıklama')).toBeTruthy();
-    expect(within(bolum('Talep bilgisi')).getByLabelText('İstenen tarih')).toBeTruthy();
+    expect(within(bolum('Talep bilgisi')).getByLabelText('İhtiyaç tarihi')).toBeTruthy();
     expect(within(bolum('Talep bilgisi')).getByLabelText('Üretim emri')).toBeTruthy();
     expect(within(bolum('Kalemler')).getByRole('button', { name: 'Tümüne uygula' })).toBeTruthy();
   });

@@ -11,7 +11,7 @@ import {
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
   katilanKollar, BIRLESME_ADIMI_BASLAMIS, BIRLESME_ADIMI_YOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESME_KOL_ILERLEDI, BIRLESME_PLANI_KOLDA,
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
-  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmePlaniIhlali,
+  EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
   DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
@@ -500,6 +500,19 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(kolBaslamaIhlali(2, [{ ...ustAdimlari[0]!, durum: 'tamam' }, ustAdimlari[1]!]), null);
     assert.equal(kolBaslamaIhlali(1, ustAdimlari), null, 'ilk adımdan bölünen kol beklemez');
     assert.equal(kolBaslamaIhlali(null, ustAdimlari), null, 'kol değil');
+  });
+
+  test('4697: yalnız hatalı parçanın kolu ayarla geçilebilir; planlama kolu varken ret kalır; örtülü adımı kol tutmaz', () => {
+    const adim = { opNo: 40, bagimlilik: 'bekleyen' as const };
+    const kol = (hatali: 'karar' | 'rework' | null, adet = 2, birlesmeOpNo = 40) => ({ birlesmeOpNo, adet, hatali });
+    assert.deepEqual(hataliKolBeklemesi(adim, [kol('karar'), kol('rework', 3), kol('karar', 1)]), { ihlal: BIRLESME_BEKLENIYOR, gecilebilir: { karar: 3, rework: 3 } });
+    assert.deepEqual(hataliKolBeklemesi(adim, [kol(null)]), { ihlal: BIRLESME_BEKLENIYOR, gecilebilir: null });
+    assert.deepEqual(hataliKolBeklemesi(adim, [kol('karar'), kol(null)]), { ihlal: BIRLESME_BEKLENIYOR, gecilebilir: null }, 'biri planlama kolu');
+    assert.deepEqual(hataliKolBeklemesi(adim, [kol('karar'), kol(null, 2, 50)]), { ihlal: BIRLESME_BEKLENIYOR, gecilebilir: { karar: 2, rework: 0 } }, 'başka adıma katılan kol sayılmaz');
+    assert.equal(hataliKolBeklemesi({ ...adim, bagimlilik: 'akisli' }, [kol('karar'), kol(null)]), null);
+    assert.equal(hataliKolBeklemesi(adim, []), null);
+    assert.equal(hataliBeklerkenUyarisi({ karar: 2, rework: 1 }), 'Önceki adımda 2 parça kalite kararı, 1 parça rework bekliyor; iş sağlam parçalarla başladı.');
+    assert.equal(hataliBeklerkenUyarisi({ karar: 0, rework: 1 }), 'Önceki adımda 1 parça rework bekliyor; iş sağlam parçalarla başladı.');
   });
 });
 
