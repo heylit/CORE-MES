@@ -101,6 +101,12 @@ export async function cerceve(page: Page): Promise<Frame> {
   return f;
 }
 
+// 4715: katalog satırı geniş ekranda önce yanda özet açar, kart özetten açılır; darda satır kartı doğrudan açar.
+export async function malzemeKartiAc(page: Page, ad: string): Promise<void> {
+  await page.getByText(ad).first().click();
+  if ((page.viewportSize()?.width ?? 0) >= 1200) await page.getByRole('complementary', { name: 'Kart özeti' }).getByRole('button', { name: 'Kartı aç' }).click();
+}
+
 export interface Tasma { belge: number; cerceve: number | null }
 
 // Yatay taşma piksel olarak: sayfa ve (varsa) prototip çerçevesinin belgesi görünür genişlikten ne kadar geniş.

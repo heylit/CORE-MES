@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { HESAPLAR } from './hesaplar.ts';
-import { expect, kesilenBasliklar, tasmaOlc, test } from './ortak.ts';
+import { expect, kesilenBasliklar, malzemeKartiAc, tasmaOlc, test } from './ortak.ts';
 
 // Malzemeler'in doğal ekranı menünün adresindedir (572, 527 1 a); eski görünümü yoktur (979 a).
 // Her parça kendi `test.describe('M<n> ...')` bloğunu ekler (PARCA-SOZLESMESI.md); M0 yalnız iskeleti sınar.
@@ -210,7 +210,7 @@ test.describe('M2 katalog', () => {
     await ac('/malzemeler');
     await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
-    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
     await expect(page).toHaveURL(/\/malzemeler\/kart\//);
     const duzenle = await page.getByRole('button', { name: 'Düzenle' }).boundingBox();
     expect(duzenle!.x + duzenle!.width, 'malzeme sayfasında Düzenle ekrandan taşmaz').toBeLessThanOrEqual(277);
@@ -268,7 +268,7 @@ test.describe('M2 katalog', () => {
   test('malzeme sayfası satırdan açılır, sekmeler ve sayfa taşmaz, geri bağlantısı aramayla kataloga döner', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
-    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
     const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
     await expect(sayfa).toBeVisible();
     await expect(page).toHaveURL(/\/malzemeler\/kart\/[^/?]+$/);
@@ -303,7 +303,7 @@ test.describe('M2 katalog', () => {
   test('eski ?kart= bağlantısı malzeme sayfasına yönlenir', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
-    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
     const kimlik = new URL(page.url()).pathname.split('/').at(-1) ?? '';
     await ac(`/malzemeler?kart=${kimlik}`);
     await expect(page).toHaveURL(new RegExp(`/malzemeler/kart/${kimlik}$`));
@@ -314,7 +314,7 @@ test.describe('M2 katalog', () => {
   test('malzeme sayfasının Üretim sekmesi rotaları ve üretim emirlerini hatasız gösterir', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Yuvarlak');
-    await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+    await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
     const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
     await sayfa.getByRole('tab', { name: 'Üretim' }).click();
     const uretim = sayfa.getByRole('tabpanel', { name: 'Üretim' });
@@ -807,7 +807,7 @@ for (const kullanim of [{ hesap: 'ornek.depo' }, { hesap: 'ornek.satis' }, { hes
       await expect(ara.or(page.getByRole('heading', { name: 'Yetkiniz yok' })).first()).toBeVisible({ timeout: 15_000 });
       test.skip(await ara.count() === 0, `${hesap} katalogu görmüyor`);
       await ara.fill('ORNEK Yuvarlak');
-      await page.getByText('ORNEK Yuvarlak çubuk Ø50').first().click();
+      await malzemeKartiAc(page, 'ORNEK Yuvarlak çubuk Ø50');
       const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
       await expect(sayfa).toBeVisible();
       const sekmeler = await sayfa.getByRole('tab').allTextContents();

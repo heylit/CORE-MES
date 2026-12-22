@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
+import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
+import { OKUYAN, YAZAN, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+
+const STOKCU: Kullanici = { ...OKUYAN, id: 31, islemler: [...OKUYAN.islemler, 'sayfa.stok'] };
+type Kayit = Record<string, unknown>;
+const kart = (no: number, tur: string, ek: Kayit = {}) => ({
+  kimlik: `m${String(no)}`, no, surum: 1, kayit: { ...ornekKayit(`m${String(no)}`, `ORN-${String(no)}`, `Örnek ${tur} ${String(no)}`, tur), ...ek },
+});
+const KARTLAR = [
+  kart(1, 'hammadde', { com: { kod: 'ORN-1', ad: 'Örnek hammadde 1', eskiKod: '150.01', ted: 'Örnek tedarikçi' } }),
+  kart(2, 'mamul', { onay: { durum: 'onayda' } }), kart(3, 'sarf'),
+];
+const ekran = (genis: boolean) => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: genis && q.includes('min-width'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+};
+const ac = async (k: Kullanici = OKUYAN, adres = '/malzemeler') => {
+  const istekler = sunucuKur(k, {
+    'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: KARTLAR, toplam: KARTLAR.length }),
+    'GET /stok/malzeme-miktarlari': () => json(200, { satirlar: [{ malzemeId: 1, kullanilabilir: '42', birim: 'KG', statuler: [] }] }),
+  });
+  yeniEkranAc(adres);
+  return istekler;
+};
+const tabloAc = async (k?: Kullanici) => { const i = await ac(k); await screen.findByRole('table', { name: 'Malzeme kataloğu' }); return i; };
+const satir = (no: number) => document.querySelector<HTMLElement>(`tr[data-satir="m${String(no)}"]`)!;
+const ozet = () => screen.queryByRole('complementary', { name: 'Kart özeti' });
+const basliklar = () => within(screen.getByRole('table', { name: 'Malzeme kataloğu' })).getAllByRole('columnheader').map((h) => h.getAttribute('aria-label') ?? h.textContent?.trim());
+const sayfa = () => screen.findByRole('region', { name: 'Malzeme sayfası' });
+
+beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); window.scrollTo = vi.fn(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+describe('4715 Katalog: satıra basınca yanda özet', () => {
+  test('tık özeti açar, liste yerinde kalır ve daralır; Kartı aç sayfaya gider', async () => {
+    ekran(true);
+    await tabloAc(STOKCU);
+    fireEvent.click(satir(1));
+    const o = ozet()!;
+    expect(within(o).getByRole('heading', { name: 'Örnek hammadde 1' })).toBeTruthy();
+    for (const m of ['150.01', 'Örnek tedarikçi']) expect(within(o).getByText(m)).toBeTruthy();
+    await waitFor(() => { expect(within(o).getByText('42 KG')).toBeTruthy(); });
+    expect(basliklar()).toEqual(['Malzeme kodu', 'Malzeme adı', 'Stok', 'Onay']);
+    expect(satir(1).dataset['tur']).toBe('ozet');
+    fireEvent.click(satir(3));
+    expect(within(ozet()!).getByRole('heading', { name: 'Örnek sarf 3' })).toBeTruthy();
+    fireEvent.click(within(ozet()!).getByRole('button', { name: 'Kartı aç' }));
+    expect(await sayfa()).toBeTruthy();
+  });
+
+  test('Enter sayfayı açar; Esc özeti kapatır ve sütunlar geri gelir', async () => {
+    ekran(true);
+    await tabloAc();
+    const once = basliklar();
+    satir(1).focus();
+    fireEvent.keyDown(satir(1), { key: ' ' });
+    expect(ozet()).not.toBeNull();
+    fireEvent.keyDown(satir(1), { key: 'Escape' });
+    expect(ozet()).toBeNull();
+    expect(basliklar()).toEqual(once);
+    fireEvent.click(satir(1));
+    const kapat = within(ozet()!).getByRole('button', { name: 'Özeti kapat' });
+    kapat.focus();
+    fireEvent.keyDown(kapat, { key: 'Escape' });
+    expect(ozet()).toBeNull();
+    expect(document.activeElement).toBe(satir(1));
+    fireEvent.keyDown(satir(1), { key: 'Enter' });
+    expect(await sayfa()).toBeTruthy();
+  });
+
+  test('ok tuşları satır gezer, açık özet satırı izler; kapalıyken oklar özet açmaz', async () => {
+    ekran(true);
+    await tabloAc();
+    const [ilk, ikinci] = [...document.querySelectorAll<HTMLElement>('tr[data-satir]')];
+    ilk!.focus();
+    fireEvent.keyDown(ilk!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(ikinci);
+    expect(ozet()).toBeNull();
+    fireEvent.click(ikinci!);
+    fireEvent.keyDown(ikinci!, { key: 'ArrowUp' });
+    expect(document.activeElement?.getAttribute('data-satir')).toBe(ilk!.dataset['satir']);
+    expect(ozet()!.textContent).toContain(`ORN-${ilk!.dataset['satir']!.slice(1)}`);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement?.getAttribute('data-satir')).toBe(ilk!.dataset['satir']);
+  });
+
+  test('kart süzgeçle listeden çıkınca özet kapanır', async () => {
+    ekran(true);
+    await tabloAc();
+    fireEvent.click(satir(1));
+    fireEvent.click(screen.getByRole('tab', { name: /^Mamul/ }));
+    expect(ozet()).toBeNull();
+  });
+
+  test('aktif olmayan kartın rozeti özette ve daralan tabloda görünür', async () => {
+    ekran(true);
+    await tabloAc();
+    fireEvent.click(satir(2));
+    expect(within(ozet()!).getByText('Onay bekliyor')).toBeTruthy();
+    expect(within(satir(2)).getByText('Onay bekliyor')).toBeTruthy();
+  });
+
+  test('Düzenle ve Kopyala yalnız yazana; stok yalnız okuyana', async () => {
+    ekran(true);
+    const istekler = await tabloAc(OKUYAN);
+    fireEvent.click(satir(1));
+    expect(within(ozet()!).queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    expect(within(ozet()!).queryByRole('button', { name: 'Kopyala' })).toBeNull();
+    expect(within(ozet()!).queryByText('Stok')).toBeNull();
+    expect(istekler.some((i) => i.yol.includes('malzeme-miktarlari'))).toBe(false);
+    cleanup();
+    await tabloAc(YAZAN);
+    fireEvent.click(satir(1));
+    fireEvent.click(within(ozet()!).getByRole('button', { name: 'Düzenle' }));
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+  });
+
+  test('dar ekranda satır kartı doğrudan açar; e-postadaki ?kart= bağlantısı geniş ekranda da sayfaya gider', async () => {
+    ekran(false);
+    await tabloAc();
+    fireEvent.click(satir(1));
+    expect(await sayfa()).toBeTruthy();
+    cleanup();
+    ekran(true);
+    await ac(OKUYAN, '/malzemeler?kart=m2');
+    expect(await sayfa()).toBeTruthy();
+    expect(ozet()).toBeNull();
+  });
+});

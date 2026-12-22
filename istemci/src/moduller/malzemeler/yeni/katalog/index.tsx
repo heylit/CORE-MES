@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
@@ -37,6 +37,7 @@ import { SuzgecAcilir, UstSuzgecler } from './UstSuzgecler.tsx';
 import { Agac } from './Agac.tsx';
 import { ListeAyarlari } from './ListeAyarlari.tsx';
 import { sekmeSec, seciliSekme, seciliTur, turGizlileri, turSekmeleri, turSirasi } from './tur-sekmeleri.ts';
+import { YanOzet } from './YanOzet.tsx';
 import { useKatalogLogoAramasi } from './LogoAramasi.tsx';
 import { LOGO_ARAMA_EN_AZ } from '../../logo-secim.ts';
 import {
@@ -106,6 +107,8 @@ export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }
 
 const SUTUN_ANAHTARLARI = GIZLENEBILIR_SUTUNLAR.map((s) => s.anahtar);
 const KART_SUTUNLARI: readonly string[] = ['ad', 'stok', 'onay'];
+// Yanda özet açıkken listede yalnız kartı ayırt eden sütunlar kalır.
+const OZET_YANINDA: readonly string[] = ['ad', 'stok', 'onay'];
 const YENI_KART_EN_AZ = 3;
 const YENI_KART_LISTE_SINIRI = 8;
 
@@ -256,8 +259,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const gizliOf = (t: string | null) => (t === null ? genelGizli : turGizli[t] ?? turGizlileri(t, SUTUN_ANAHTARLARI));
   const gizliListe = gizliOf(tur);
   const gizliYaz = (l: string[], t = tur) => { if (t === null) genelGizliYaz(l); else turGizliYaz({ ...turGizli, [t]: l }); };
+  const [ozetKimlik, ozetYaz] = useState<string | null>(null);
   // Telefonda kartın alanları sabittir; sütun tercihi yalnız tabloyu değiştirir. Durum yalnız hammaddede doludur.
-  const gizli = new Set(telefon ? SUTUN_ANAHTARLARI.filter((a) => !KART_SUTUNLARI.includes(a)) : tur === 'hammadde' ? gizliListe : [...gizliListe, 'durum']);
+  const secilenGizli = new Set(telefon ? SUTUN_ANAHTARLARI.filter((a) => !KART_SUTUNLARI.includes(a)) : tur === 'hammadde' ? gizliListe : [...gizliListe, 'durum']);
   const [sutunSuzgeci, sutunSuzgeciYaz] = useState<SutunSuzgeci>(BOS_SUZGEC);
   const [duzen, duzenYaz] = useTabloDuzeni(IZGARA);
 
@@ -277,6 +281,9 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   }, [anaListe, sutunSuzgeci, b]);
   const sayilar = useMemo(() => grupSayilari(liste, b, gruplama), [liste, b, gruplama]);
   const sayfaSatirlari = useMemo(() => liste.slice((sayfa - 1) * SAYFA_BOYU, sayfa * SAYFA_BOYU), [liste, sayfa]);
+  // Kart görünen listeden çıkınca (süzgeç, arama, sayfa) özet de kalkar: yanda listede olmayan kart durmaz.
+  const ozetKart = (genis ? sayfaSatirlari.find((k) => k.kimlik === ozetKimlik) : undefined) ?? null;
+  const gizli = ozetKart ? new Set(SUTUN_ANAHTARLARI.filter((a) => !OZET_YANINDA.includes(a))) : secilenGizli;
   // Küçük resim yalnız görünen sayfanın yarı mamul ve mamul kartları için tek istekle okunur.
   const resimliNolar = useMemo(() => sayfaSatirlari.filter((k) => resimliTur(k.kayit.tur)).map((k) => k.no), [sayfaSatirlari]);
   const resimler = useKucukResimler('malzemeler', resimliNolar);
@@ -315,6 +322,28 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kartAc = (kimlik: string) => {
     katalogDurumunuSakla({ ara, sec, sayfa, siralama });
     void yonlendir(`/malzemeler/kart/${encodeURIComponent(kimlik)}`);
+  };
+
+  // Enter kartı, boşluk ve tık özeti açar; oklar satır gezer, açık özet odaktaki satırı izler.
+  const listeTusu = (o: KeyboardEvent<HTMLDivElement>) => {
+    const satir = o.target as HTMLElement;
+    if (!genis || !satir.matches('tr[data-satir]')) return;
+    if (o.key === 'Escape') { ozetYaz(null); return; }
+    if (o.key === 'Enter') { o.preventDefault(); o.stopPropagation(); kartAc(satir.dataset['satir']!); return; }
+    if (o.key !== 'ArrowDown' && o.key !== 'ArrowUp') return;
+    const satirlar = [...o.currentTarget.querySelectorAll<HTMLElement>('tr[data-satir]')];
+    const komsu = satirlar[satirlar.indexOf(satir) + (o.key === 'ArrowDown' ? 1 : -1)];
+    o.preventDefault();
+    if (!komsu) return;
+    komsu.focus();
+    if (ozetKart) ozetYaz(komsu.dataset['satir']!);
+  };
+
+  // Özet kapanınca odak kaybolmaz, kartın satırına döner.
+  const listeKutusu = useRef<HTMLDivElement>(null);
+  const ozetKapat = () => {
+    [...(listeKutusu.current?.querySelectorAll<HTMLElement>('tr[data-satir]') ?? [])].find((s) => s.dataset['satir'] === ozetKimlik)?.focus();
+    ozetYaz(null);
   };
 
   const topluOnayla = async () => {
@@ -432,7 +461,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
       ) : (
         <div className="tc-mk-duzen" data-agac={genis && agacAcik ? '' : undefined}>
           {genis && agacAcik && agac}
-          <div className="tc-mk-ana">
+          <div ref={listeKutusu} className="tc-mk-ana" onKeyDownCapture={listeTusu}>
             <Sekmeler etiket="Malzeme türü" sekmeler={turSekmeListesi} secili={seciliSekme(sec)} sec={(s) => { konumaGec(sekmeSec(sec, s)); }} />
             <div className="tc-mk-araclar">
               {/* Dar ekranda ağaç listenin üstüne açılır ve kapalı başlar; açık kalma tercihi yalnız yanda durduğu genişliktedir. */}
@@ -450,7 +479,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 gruplama={{ deger: gruplama, sec: gruplamaYaz }} birim={{ deger: birim, sec: birimYaz }} aktarma={aktarmaOgeleri}
                 sutunlar={telefon ? null : {
                   secenekler: GIZLENEBILIR_SUTUNLAR.filter((x) => (x.anahtar !== 'stok' || stok.okur) && (x.anahtar !== 'durum' || tur === 'hammadde')),
-                  gizli,
+                  gizli: secilenGizli,
                   degistir: (a, gorunsun) => { gizliYaz(gorunsun ? gizliListe.filter((g) => g !== a) : [...gizliListe, a]); },
                   sifirla: () => { duzenYaz(null); gizliYaz(tur === null ? [...VARSAYILAN_GIZLI] : turGizlileri(tur, SUTUN_ANAHTARLARI)); },
                 }}
@@ -473,35 +502,47 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 <button type="button" className="tc-mk-bag" onClick={() => seciliYaz(new Set())}>Seçimi kaldır</button>
               </div>
             )}
-            <Tablo
-              etiket="Malzeme kataloğu"
-              sutunlar={turSirasi(sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet, telefon, stok, tur === 'hammadde' && gizli.has('durum')), tur)}
-              kip="kayit"
-              izgara={{
-                anahtar: IZGARA,
-                gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
-                grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
-                suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
-              }}
-              siralama={siralama}
-              siralamaDegistir={telefon ? undefined : siralamaYaz}
-              grup={gruplama === 'yok' ? undefined : {
-                yol: (k) => grupYolu(k.kayit, b, gruplama),
-                baslik: (yol) => (yol.length === 1
-                  ? <TurKunyesi tur={yol[0]!} kisa={turKisa(yol[0]!, b)} ad={turAdi(yol[0]!, b)} tamAd />
-                  : <span className="tc-mk-grup-kat" data-tur={yol[0]} data-kategorisiz={yol[1] === KATEGORISIZ ? '' : undefined}>{yol[1]}</span>),
-                sayi: sayilar,
-                on: (yol) => {
-                  const grupKartlari = liste.filter((k) => grupYolu(k.kayit, b, gruplama).slice(0, yol.length).join('\u001f') === yol.join('\u001f'));
-                  return <GrupSecimi kartlar={grupKartlari} secili={secili} sec={secimDegistir} etiket={yol.length === 1 ? turAdi(yol[0]!, b) : yol[1]!} />;
-                },
-              }}
-              satirlar={sayfaSatirlari}
-              satirAnahtari={(k) => k.kimlik}
-              satirSec={(k) => kartAc(k.kimlik)}
-              bosMesaj={logoyaGiden && metinTabani.length === 0 ? `"${ara.trim()}" katalogda yok.` : 'Arama ve süzgeçlerle eşleşen kart yok.'}
-              sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: liste.length, degistir: sayfaYaz }}
-            />
+            {/* Özet yalnız tablonun yanındadır: üstteki sekme ve düğmeler, dolayısıyla basılan satır yerinden oynamaz. */}
+            <div className="tc-mk-tablo-yan" data-ozet={ozetKart ? '' : undefined}>
+              <div className="tc-mk-tablo-kutu">
+                <Tablo
+                  etiket="Malzeme kataloğu"
+                  sutunlar={turSirasi(sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet, telefon, stok, tur === 'hammadde' && gizli.has('durum')), tur)}
+                  kip="kayit"
+                  izgara={{
+                    anahtar: IZGARA,
+                    gizle: (a) => gizliYaz([...gizliListe.filter((g) => g !== a), a]),
+                    grupla: { secenekler: SUTUN_GRUBU, sec: (a) => gruplamaYaz(a === 'tur' ? 'tur' : 'tur-kategori') },
+                    suzgec: { degerler: sutunSuzgeci, degistir: suzgecDegistir },
+                  }}
+                  siralama={siralama}
+                  siralamaDegistir={telefon ? undefined : siralamaYaz}
+                  grup={gruplama === 'yok' ? undefined : {
+                    yol: (k) => grupYolu(k.kayit, b, gruplama),
+                    baslik: (yol) => (yol.length === 1
+                      ? <TurKunyesi tur={yol[0]!} kisa={turKisa(yol[0]!, b)} ad={turAdi(yol[0]!, b)} tamAd />
+                      : <span className="tc-mk-grup-kat" data-tur={yol[0]} data-kategorisiz={yol[1] === KATEGORISIZ ? '' : undefined}>{yol[1]}</span>),
+                    sayi: sayilar,
+                    on: (yol) => {
+                      const grupKartlari = liste.filter((k) => grupYolu(k.kayit, b, gruplama).slice(0, yol.length).join('\u001f') === yol.join('\u001f'));
+                      return <GrupSecimi kartlar={grupKartlari} secili={secili} sec={secimDegistir} etiket={yol.length === 1 ? turAdi(yol[0]!, b) : yol[1]!} />;
+                    },
+                  }}
+                  satirlar={sayfaSatirlari}
+                  satirAnahtari={(k) => k.kimlik}
+                  satirSec={(k) => { if (genis) ozetYaz(k.kimlik); else kartAc(k.kimlik); }}
+                  satirTuru={(k) => (k === ozetKart ? 'ozet' : undefined)}
+                  bosMesaj={logoyaGiden && metinTabani.length === 0 ? `"${ara.trim()}" katalogda yok.` : 'Arama ve süzgeçlerle eşleşen kart yok.'}
+                  sayfalama={{ sayfa, sayfaBoyu: SAYFA_BOYU, toplam: liste.length, degistir: sayfaYaz }}
+                />
+              </div>
+              {ozetKart && (
+                <YanOzet
+                  kart={ozetKart} b={b} stok={stok} yazabilir={yetki.yaz} kapat={ozetKapat} ac={() => kartAc(ozetKart.kimlik)}
+                  duzenle={() => git.yeniKart({ kart: ozetKart.kimlik })} kopyala={() => git.yeniKart({ kopya: ozetKart.kimlik })}
+                />
+              )}
+            </div>
             {yetki.yaz && aranan.length >= YENI_KART_EN_AZ && liste.length < YENI_KART_LISTE_SINIRI && (
               <button type="button" className="tc-mk-yeni-kart" onClick={yeniKartAc}>
                 <Simge ad="plus" />

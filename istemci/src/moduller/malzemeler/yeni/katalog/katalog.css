@@ -279,3 +279,22 @@
 .tc-mk-dal { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; }
 .tc-mk-dal > span { min-width: 0; overflow-wrap: anywhere; }
 .tc-mk-dal > small { flex: none; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* 4715: satıra basınca listenin yanında açılan kart özeti (yalnız geniş ekranda). */
+.tc-mk-tablo-yan { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--b-3); min-width: 0; }
+.tc-mk-tablo-kutu { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
+.tc-mk-tablo-yan[data-ozet] { grid-template-columns: minmax(0, 1fr) 18rem; }
+.tc-mk-ana .tc-mk-tablo-yan[data-ozet] .tc-tablo-kap[data-kaydir] td[data-sutun="ad"] .tc-tablo-kes { max-inline-size: 9rem; }
+.tc-mk-ozet { position: sticky; top: 0; display: grid; align-content: start; gap: var(--b-3); min-width: 0; max-height: calc(100dvh - var(--ust-cubuk) - var(--b-5)); overflow-y: auto; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-2); background: var(--panel-solid); }
+.tc-mk-ozet > header { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-mk-ozet > h2 { margin: 0; font-size: var(--yazi-l); overflow-wrap: anywhere; }
+.tc-mk-ozet-durum, .tc-mk-ozet-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-mk-ozet-stok { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-start: auto; }
+.tc-mk-ozet-stok > small { color: var(--muted); }
+/* Kopyala ve kapat simgeleri başlıkta yan yana. */
+.tc-mk-ozet > header > :first-child { flex: 1; }
+.tc-mk-ozet-eylem > :first-child { flex: 1; }
+.tc-mk-ozet > dl { display: grid; margin: 0; font-size: var(--yazi-s); }
+.tc-mk-ozet > dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-2); padding: var(--b-1) 0; }
+.tc-mk-ozet dt { color: var(--muted); }
+.tc-mk-ozet dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tc-mk-ana .tc-tablo-kap[data-kaydir] tr[data-tur~="ozet"] > td { background: color-mix(in srgb, var(--panel-solid) 88%, var(--hazard)); }

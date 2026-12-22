@@ -1,4 +1,4 @@
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, malzemeKartiAc, tasmaOlc, test } from './ortak.ts';
 
 // 4359: kullanılan kart silinemeyince "silinemez" penceresi kartın nerede kullanıldığını listeler; her genişlikte okunur, taşmaz.
 // Silme denemesi geri alınır: örnek veride kart yerinde kalır.
@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 test('kullanılan kartta Sil reddedilir; pencere kullanıldığı yerleri listeler, sayfa taşmaz', async ({ page, ag, ac }) => {
   await ac('/malzemeler');
   await page.getByRole('searchbox', { name: 'Katalogda ara' }).fill('ORNEK Flanş');
-  await page.getByText('ORNEK Flanş').first().click();
+  await malzemeKartiAc(page, 'ORNEK Flanş');
   const sayfa = page.getByRole('region', { name: 'Malzeme sayfası' });
   await expect(sayfa).toBeVisible();
   await sayfa.getByRole('button', { name: /diğer işlemler$/ }).click();

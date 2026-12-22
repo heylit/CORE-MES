@@ -260,3 +260,39 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4715: ağaç istenince açılır ve açık kalır; özet yalnız tablonun yanında açılır, basılan satır yerinden oynamaz.
+test('ağaç kapalı başlar, tercih yenilemede korunur; satıra basınca özet yanda, sütunlar sığar, Esc kapatır', async ({ page, ag, ac }, bilgi) => {
+  await ac('/malzemeler');
+  const agac = page.getByRole('navigation', { name: 'Malzeme ağacı' });
+  const satir = page.locator('.tc-mk-ana tbody tr[data-satir]').first();
+  await expect(satir).toBeVisible();
+  await expect(agac).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ağaç', exact: true }).click();
+  await agac.getByRole('button', { name: /^Hammadde \d+$/ }).click();
+  await expect(page.getByRole('tab', { name: /^Hammadde/ })).toHaveAttribute('aria-selected', 'true');
+  expect((await tasmaOlc(page)).belge, 'ağaç açıkken yatay taşma').toBeLessThanOrEqual(0);
+  if (bilgi.project.name !== 'g1280') {
+    await page.keyboard.press('Escape');
+    await expect(agac).toHaveCount(0);
+    await satir.locator('td[data-sutun="stok"], td[data-sutun="kalite"], td[data-sutun="ad"]').first().click();
+    await expect(page.getByRole('region', { name: 'Malzeme sayfası' })).toBeVisible();
+    return;
+  }
+  await page.reload();
+  await expect(agac).toBeVisible();
+  await page.getByRole('button', { name: 'Ağaç', exact: true }).click();
+  await expect(agac).toHaveCount(0);
+  const once = (await satir.boundingBox())!;
+  await satir.locator('td[data-sutun="ad"]').click();
+  const ozet = page.getByRole('complementary', { name: 'Kart özeti' });
+  await expect(ozet).toBeVisible();
+  expect((await satir.boundingBox())!.y, 'basılan satır yerinde').toBe(once.y);
+  const k = (await ozet.boundingBox())!;
+  expect(k.x + k.width <= page.viewportSize()!.width, 'özet ekrana sığar').toBe(true);
+  const kap = await page.locator('.tc-mk-ana .tc-tablo-kap').first().evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(kap, 'dar tablo yana kaymadan sığar').toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await expect(ozet).toHaveCount(0);
+  expect(ag.hatalar).toEqual([]);
+});
