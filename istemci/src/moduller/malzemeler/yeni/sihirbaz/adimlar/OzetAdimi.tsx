@@ -132,7 +132,7 @@ function kayitMetni(talep: boolean, durum: ReturnType<typeof K.onayDurum>): stri
 
 // Son adım (prototipte `s6` ve `gOzetHTML`).
 export function OzetAdimi() {
-  const { taslak: d, b, yetki, secim, adimaGec, kartlar } = useSihirbaz();
+  const { taslak: d, b, yetki, secim, adimaGec, kartlar, tekSayfa } = useSihirbaz();
   const genel = K.isGen(d, b);
   const kaydedildi = !!secim.sonKayit && secim.sonKayit === d.id;
   const varyantlar = genel ? [] : K.variantList(d, b);
@@ -143,8 +143,8 @@ export function OzetAdimi() {
       {kaydedildi && <KayitBandi metin={kayitMetni(d.talepGonderildi !== undefined, K.onayDurum(d, b))} />}
       {/* Yeni kartın no'su kayıtla doğar: resim, PDF ve 3B model kayıttan hemen sonra buradan eklenir. */}
       {kaydedildi && <ResimAlani tur={d.tur} no={kartlar.find((k) => k.kimlik === d.id)?.no} />}
-      {!yetki.yaz && <p className="tc-my-hata">Bu katalogda değişiklik yapma iznin yok.</p>}
-      {(genel ? !kaydedildi : !varyantlar.length && !kaydedildi) && <MukerrerKutusu />}
+      {!yetki.yaz && !tekSayfa && <p className="tc-my-hata">Bu katalogda değişiklik yapma iznin yok.</p>}
+      {!tekSayfa && (genel ? !kaydedildi : !varyantlar.length && !kaydedildi) && <MukerrerKutusu />}
       {!genel && secim.cokluKayit && !d.id && (
         <KayitBandi metin={`${String(secim.cokluKayit.ok)} varyant kaydedildi${secim.cokluKayit.skip ? `, ${String(secim.cokluKayit.skip)} atlandı` : ''}.`} />
       )}
@@ -154,7 +154,7 @@ export function OzetAdimi() {
           <VaryantTablosu />
         </Kutu>
       )}
-      {sorunlar.length ? (
+      {sorunlar.length ? !tekSayfa && (
         <Uyari ton={sorunlar.some((i) => i.s === 'no') ? 'uyumsuz' : 'dikkat'}>
           <b>{genel ? 'Kontrol' : 'Uyumluluk kontrolü'}: {sorunlar.length} not</b>
           <ul>

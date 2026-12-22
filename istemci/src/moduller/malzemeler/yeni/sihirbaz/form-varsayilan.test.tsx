@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { bolumAc, YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -11,10 +11,10 @@ const cubukSec = async () => {
   yeniEkranAc('/malzemeler/yeni');
   await screen.findByRole('heading', { name: 'Tür ve aile' });
   fireEvent.click(document.querySelector('[data-aile="metal"]')!);
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kalite ve standart/ }));
+  bolumAc(/Kalite ve standart/);
   fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
   fireEvent.click(dugme('C45'));
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Form, ölçü, tolerans/ }));
+  bolumAc(/Form, ölçü, tolerans/);
   fireEvent.click(dugme('Yuvarlak çubuk'));
 };
 const cap = () => screen.getAllByRole('textbox', { name: /^Çap/ }).concat(screen.queryAllByRole('spinbutton', { name: /^Çap/ }))[0] as HTMLInputElement;

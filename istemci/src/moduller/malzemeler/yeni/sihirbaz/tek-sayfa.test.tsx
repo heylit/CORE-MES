@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
+import { YAZAN, bolumAc, json, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+
+beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+const genel = (tur: string, g: Record<string, unknown>, ek: Record<string, unknown> = {}) => ({
+  ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN kart', tur), fam: null, cls: null, grade: null, form: null, dims: {}, g, onay: { durum: 'taslak' }, ...ek,
+});
+async function kartiAc(kayit: Record<string, unknown>, malzemeAyari: Record<string, unknown> = {}): Promise<void> {
+  sunucuKur(YAZAN, {
+    'GET /malzeme-katalogu-ayarlari': () => json(200, { ...ORNEK_AYAR, malzeme: { ...ORNEK_AYAR.malzeme, ...malzemeAyari } }),
+    'GET /malzeme-katalogu-kartlari': () => json(200, { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, { kimlik: 'mdz1', no: 100, kayit, surum: 3 }], toplam: 4 }),
+  });
+  yeniEkranAc('/malzemeler/yeni?kart=mdz1');
+  await screen.findByRole('group', { name: 'Kart bölümleri' });
+}
+const bolumler = () => within(screen.getByRole('group', { name: 'Kart bölümleri' }));
+const baslik = (ad: RegExp) => bolumler().getByRole('button', { name: ad });
+const deger = (ad: RegExp) => baslik(ad).querySelector('.tc-my-tek-deger')?.textContent;
+const ozet = () => within(screen.getByRole('complementary', { name: 'Kart özeti' }));
+
+describe('4715: kapalı bölüm değerini başlığında yazar', () => {
+  test('hammadde: tür, kalite, form, elle girilen teknik değer sayısı ve birim', async () => {
+    await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), dims: { d: 51, l: 1000 }, ov: { yogunluk: '7,9' }, onay: { durum: 'taslak' } });
+    bolumAc(/Özet ve kayıt/);
+    expect(deger(/Tür ve aile/)).toContain('Metal');
+    expect(deger(/Kalite ve standart/)).toContain('C45');
+    expect(deger(/Form, ölçü, tolerans/)).toContain('51');
+    expect(deger(/Teknik özellikler/)).toBe('1 değer elle girildi');
+    expect(baslik(/Özet ve kayıt/).querySelector('.tc-my-tek-deger')).toBeNull();
+    bolumAc(/Kalite ve standart/);
+    expect(deger(/Özet ve kayıt/)).toContain('C45 yuvarlak çubuk');
+  });
+
+  test('sarf: kategori, dolu ilk üç alan; ticari bölümde birim', async () => {
+    await kartiAc(genel('sarf', { kat: 'kaynak', tur: 'Gazaltı teli (MIG/MAG)', sinif: 'ORN-SINIF', marka: 'ORN marka' }));
+    bolumAc(/Özet ve kayıt/);
+    expect(deger(/Malzeme türü/)).toBe('Sarf malzemesi · Kaynak sarfı');
+    expect(deger(/Özellikler/)).toContain('ORN-SINIF');
+    expect(deger(/Ticari bilgiler/)).toMatch(/adet/i);
+  });
+
+  test('dolu alan çoksa yalnız ilk üçü yazar', async () => {
+    await kartiAc(genel('yarimamul', { ad: 'ORN flanş', tip: 'Tornalanmış parça', boy: 41, en: 42, yuk: 43, net: 44 }));
+    bolumAc(/Özet ve kayıt/);
+    const d = deger(/Ölçü ve kalite/) ?? '';
+    expect(d.split(' · ')).toHaveLength(3);
+    expect(d).toMatch(/41.*42.*43/);
+    expect(d).not.toContain('44');
+  });
+
+  test('yarı mamul: operasyon sayısı; operasyon yoksa isteğe bağlı', async () => {
+    const op = (no: number) => ({ no, kod: 'torna', ad: 'ORN torna', yer: 'ic', not: '' });
+    await kartiAc(genel('yarimamul', { ad: 'ORN flanş', tip: 'Tornalanmış parça' }, { ops: [op(10), op(20)] }));
+    bolumAc(/Özet ve kayıt/);
+    expect(deger(/Operasyon/)).toBe('2 operasyon');
+    cleanup(); vi.unstubAllGlobals(); localStorage.clear();
+    await kartiAc(genel('yarimamul', { ad: 'ORN flanş', tip: 'Tornalanmış parça' }));
+    bolumAc(/Özet ve kayıt/);
+    expect(deger(/Operasyon/)).toBe('İsteğe bağlı');
+  });
+});
+
+describe('4715: bölüm açma ve kart özeti', () => {
+  test('öteki türlerde üçüncü bölümden sonraki zorunlu alan da eksikler listesinde ve Kaydet satırındadır', async () => {
+    await kartiAc(genel('yarimamul', { ad: 'ORN flanş', tip: 'Tornalanmış parça' }), { kurallar: { yarimamul: { zorunlu: { tol: true } } } });
+    bolumAc(/Özet ve kayıt/);
+    const eksikler = within(ozet().getByRole('region', { name: 'Eksikler' }));
+    expect(eksikler.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Ölçü ve kaliteZorunlu alanı doldur: Genel tolerans.']);
+    expect(document.querySelector('.tc-my-tek-durum')?.textContent).toBe('Zorunlu alanı doldur: Genel tolerans.');
+    fireEvent.click(eksikler.getByRole('button', { name: 'Ölçü ve kalite' }));
+    expect(baslik(/Ölçü ve kalite/).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  test('açık bölümün başlığına basmak onu kapatır; hepsi kapalıyken Kaydet durur', async () => {
+    await kartiAc(genel('mamul', { ad: 'ORN pompa' }));
+    bolumAc(/Tanım/);
+    fireEvent.click(baslik(/Tanım/));
+    expect(baslik(/Tanım/).getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('.tc-my-tek-govde')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Değişiklikleri kaydet' })).toBeTruthy();
+  });
+
+  test('"Sonraki bölüm"den sonra odak açılan bölümün başlığındadır', async () => {
+    await kartiAc(genel('mamul', { ad: 'ORN pompa' }));
+    bolumAc(/Tanım/);
+    const d = screen.getByRole('button', { name: 'Sonraki bölüm' });
+    d.focus();
+    fireEvent.click(d);
+    const acik = bolumler().getAllByRole('button').find((x) => x.getAttribute('aria-expanded') === 'true');
+    expect(acik?.textContent).not.toContain('Tanım');
+    // Aynı düğme yeni bölümde de çizilir ama başka bölümün düğmesidir: odak belgeye düşmez.
+    expect(document.activeElement).toBe(acik);
+  });
+
+  test('kart özeti adı ve kodu her bölümde yazar; benzer kart uyarısı yalnız özettedir', async () => {
+    await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), onay: { durum: 'taslak' } });
+    bolumAc(/Özet ve kayıt/);
+    expect(ozet().getByText('ORN-KOD-7')).toBeTruthy();
+    expect(document.querySelector('.tc-my-tek-kart-ad')?.textContent).toContain('C45');
+    expect(screen.getAllByText(/^(Benzer kartlar var|Bu kart katalogda zaten var gibi görünüyor)$/)).toHaveLength(1);
+    expect(ozet().getByRole('button', { name: 'HM-MET-C45-0001' })).toBeTruthy();
+    expect(ozet().queryByRole('img')).toBeNull();
+    bolumAc(/Kalite ve standart/);
+    expect(ozet().getByRole('button', { name: 'HM-MET-C45-0001' })).toBeTruthy();
+  });
+
+  test('uyum notu yalnız özettedir; "Düzelt" ilgili bölümü açar', async () => {
+    await kartiAc({ ...ornekKayit('mdz1', 'ORN-KOD-7', 'ORN çubuk'), form: 'granul', dims: {}, onay: { durum: 'taslak' } });
+    bolumAc(/Özet ve kayıt/);
+    const duzelt = screen.getAllByRole('button', { name: 'Düzelt' });
+    expect(duzelt.every((x) => x.closest('aside') !== null)).toBe(true);
+    fireEvent.click(duzelt[0]!);
+    expect(baslik(/Form, ölçü, tolerans/).getAttribute('aria-expanded')).toBe('true');
+    expect(baslik(/Form, ölçü, tolerans/).textContent).toContain('uyumsuz seçim var');
+  });
+});

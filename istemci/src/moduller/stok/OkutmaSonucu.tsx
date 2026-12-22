@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
 import type { KodCozCevabi, OkutCozCevabi, RefakatPartisi, SepetCevabi, Teslim, TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet, Tablo } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
@@ -17,6 +16,7 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { KartMalzemeAkisi, useKartDurumu } from './KartMalzemeAkisi.tsx';
 import { TeslimOkutmaSonucu } from './TeslimOkutma.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 import { LotSecenekleri } from './LotSecenekleri.tsx';
 import { KartEkrani, useGuncelOkutma } from './KartEkrani.tsx';
 import { kartEkraniMi, terminalAdresi, type KartEkranCevabi } from './kart-ekrani-kurallar.ts';
@@ -120,7 +120,7 @@ function DepoSepetineEkle({ c }: { c: Extract<KodCozCevabi, { tur: 'malzeme' | '
 // Terminal işi belirsizse (aynı emrin iki işi, çalışan başka iş) bugünkü gibi seçtirir; emrin burada işi yoksa söyler.
 function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: RefakatPartisi | null }) {
   const [alinan, setAlinan] = useState<number[]>([]);
-  const yonlendir = useNavigate();
+  const git = usePaneldenGit();
   const istemci = useQueryClient();
   const uretir = useIslem('terminal.uret');
   const al = useStokKomutu((t: Teslim) => api.post<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar })
@@ -135,7 +135,7 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
     // Yarıda kalan alımda da (biri alındı, sonraki reddedildi) stok ve kart okumaları yenilenir; iş yalnız hepsi alınınca açılır.
     onSettled: () => istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }),
     onSuccess: () => {
-      if (refakat) void yonlendir(`/uretim-terminali?emir=${String(refakat.uretimEmriId)}&kart=${String(refakat.id)}`);
+      if (refakat) git(`/uretim-terminali?emir=${String(refakat.uretimEmriId)}&kart=${String(refakat.id)}`);
     },
   });
   // Onay isteyen teslim (yetersiz stok, emre giden kart, SKT) onay penceresi olan tek tek yoldan alınır; tek düğme onaysız yazmaz.

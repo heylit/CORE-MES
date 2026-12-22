@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
@@ -7,6 +7,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { json, sec, secimDugmesiBekle, secimMetinleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari } from './disari.ts';
 import { adimMalzemeSayilari, sepetAdetleri } from './IstasyonSepetleri.tsx';
+import { SepetSatiri } from './sepet-satirlari.tsx';
 
 // Terminalin iki sepeti (745): gelen önceki istasyonun parçasını ve yoldaki teslimi, çıkan burada duran parçayı sonraki istasyonla gösterir.
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -289,5 +290,111 @@ describe('sepet adetleri (3742-2)', () => {
     }
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Adim /></QueryClientProvider>);
     expect(await screen.findByText('okunamadı')).toBeTruthy();
+  });
+});
+
+// 4698 D2: pencere açıkken sayım sürer. Kutu dokunulmadıysa satırı izler; yazıldıysa yazılan kalır; gönderimden sonra kalan adede döner.
+describe('4698: miktar kutusu tazelenen satırı izler', () => {
+  function kurTazelenen(ilk: IstasyonSepetleriCevabi) {
+    let paket = ilk;
+    const istekler = sunucuKur(OPERATOR, {
+      'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, paket),
+      'GET /stok/statuler': () => json(200, { statuler: [] }),
+      'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, { isler: [] }),
+      'POST /stok/teslimler/gonder': (g) => {
+        const kalan = Number(paket.cikan[0]!.miktar) - Number((g as { miktar: string }).miktar);
+        paket = { ...paket, cikan: kalan > 0 ? [{ ...paket.cikan[0]!, miktar: kalan.toFixed(3) }] : [] };
+        return json(200, { teslim: { ...YOLDA, id: 42 } });
+      },
+      'POST /stok/uretim-etiketleri': () => json(200, { etiket: { id: 11, no: 'ET-000011' } }),
+      'POST /stok/teslim-kutusu/sepet/cek': () => json(200, { teslim: { ...YOLDA, id: 43, durum: 'teslim' } }),
+    });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={istemci}><BildirimSaglayici><IstasyonSepetleri istasyonId={2} uretimEmriId={30} /></BildirimSaglayici></QueryClientProvider>);
+    const tazele = async (yeni: IstasyonSepetleriCevabi) => { paket = yeni; await act(() => istemci.invalidateQueries()); };
+    const gonderilen = (yol: string) => istekler.filter((i) => i.yol === yol).map((i) => (i.govde as { miktar?: string }).miktar);
+    return { tazele, gonderilen };
+  }
+  const cikanla = (ek: Partial<IstasyonSepetiSatiri>): IstasyonSepetleriCevabi => ({ ...CEVAP, cikan: [{ ...SATIR, ...ek }] });
+  const kutu = (ad: string) => screen.findByRole<HTMLInputElement>('textbox', { name: ad });
+
+  it('Teslim et: 3 iken 18 olunca kutu 18 olur ve 18 gider', async () => {
+    const { tazele, gonderilen } = kurTazelenen(cikanla({ miktar: '3.000' }));
+    expect((await kutu('Teslim edilecek adet')).value).toBe('3');
+    await tazele(cikanla({ miktar: '18.000' }));
+    await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('18'));
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['18.000']));
+  });
+  it('Teslim et: kişinin yazdığı adet tazelenmede kalır; gönderince kutu kalan adedi yazar', async () => {
+    const { tazele, gonderilen } = kurTazelenen(cikanla({ miktar: '10.000' }));
+    fireEvent.change(await kutu('Teslim edilecek adet'), { target: { value: '3' } });
+    await tazele(cikanla({ miktar: '18.000' }));
+    await screen.findByText('Deneme mil · 18');
+    expect((await kutu('Teslim edilecek adet')).value).toBe('3');
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['3']));
+    await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('15'));
+  });
+  it('Teslim et: boşaltılan kutu boş kalır, düğme kapanır; satırın adedi kendiliğinden geri gelmez', async () => {
+    const { tazele } = kurTazelenen(cikanla({ miktar: '3.000' }));
+    fireEvent.change(await kutu('Teslim edilecek adet'), { target: { value: '' } });
+    await tazele(cikanla({ miktar: '18.000' }));
+    await screen.findByText('Deneme mil · 18');
+    expect((await kutu('Teslim edilecek adet')).value).toBe('');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Etiket bas ve teslim et' }).disabled).toBe(true);
+  });
+  it('Teslim yeri: rotadaki sonraki istasyon değişince teslim yeni istasyona gider', async () => {
+    const { tazele } = kurTazelenen(cikanla({ miktar: '3.000' }));
+    const istekler = vi.mocked(fetch);
+    await kutu('Teslim edilecek adet');
+    await tazele(cikanla({ miktar: '3.000', sonraki: { istasyonId: 5, kod: 'TS5', ad: 'Taşlama 5', opNo: 30 } }));
+    await screen.findByText(/Taşlama 5/);
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(istekler.mock.calls.some(([, s]) => typeof s?.body === 'string' && s.body.includes('"hedef":{"istasyonId":5}'))).toBe(true));
+  });
+  // Okut > Elimdekiler ve Etiketler penceresinin kartı: kutu katlıdır, eski adet görünmeden giderdi.
+  it('kısa kart: kutu kapalıyken tazelenen adedin tamamı gider; Vazgeç yazılanı bırakır', async () => {
+    const istekler = sunucuKur(OPERATOR, { 'GET /stok/statuler': () => json(200, { statuler: [] }), 'POST /stok/teslimler/gonder': () => json(200, { teslim: { ...YOLDA, id: 42 } }) });
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const kart = (miktar: string) => <QueryClientProvider client={istemci}><BildirimSaglayici><ul><SepetSatiri istasyonId={2} x={{ ...SATIR, miktar }} emirler={[]} emirli sade /></ul></BildirimSaglayici></QueryClientProvider>;
+    const { rerender } = render(kart('3.000'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Adet ya da yeri değiştir' }));
+    fireEvent.change(await kutu('Teslim edilecek adet'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    rerender(kart('18.000'));
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '18.000', hedef: { istasyonId: 3 } }));
+  });
+  it('Üretim etiketi: etiketlenecek adet kalanı izler; hepsi etiketlenip yeni parça gelince eski adet durmaz', async () => {
+    const ayni = { sonraki: null, sonrakiYok: 'ayni-istasyon' as const };
+    const { tazele, gonderilen } = kurTazelenen(cikanla({ ...ayni, miktar: '3.000' }));
+    expect((await kutu('Etiketlenecek adet')).value).toBe('3');
+    await tazele(cikanla({ ...ayni, miktar: '3.000', etiketlenen: '3.000' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Etiketlenecek adet' })).toBeNull());
+    await tazele(cikanla({ ...ayni, miktar: '18.000', etiketlenen: '3.000' }));
+    expect((await kutu('Etiketlenecek adet')).value).toBe('15');
+    // Elle yazılan adet basımdan sonra bırakılır; kutu yeniden kalanı izler.
+    fireEvent.change(await kutu('Etiketlenecek adet'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Etiket bas' }));
+    await waitFor(() => expect(gonderilen('/stok/uretim-etiketleri')).toEqual(['5']));
+    await waitFor(async () => expect((await kutu('Etiketlenecek adet')).value).toBe('15'));
+  });
+  it('Eksik geldi ve Sayılan adet: açılmadan önce değişen miktar kutuda günceldir', async () => {
+    const gelenle = (bekleyen: string, yolda: string): IstasyonSepetleriCevabi => ({
+      ...CEVAP, cikan: [], gelen: { bekleyen: [{ ...CEVAP.gelen.bekleyen[0]!, miktar: bekleyen }], yolda: [{ ...YOLDA, miktar: yolda }] },
+    });
+    const { tazele, gonderilen } = kurTazelenen(gelenle('1.000', '3.000'));
+    await screen.findByRole('button', { name: 'Teslim al, 1' });
+    await tazele(gelenle('9.000', '4.000'));
+    await screen.findByRole('button', { name: 'Teslim al, 9' });
+    fireEvent.click(screen.getByRole('button', { name: 'Eksik geldi' }));
+    expect((await kutu('Alınan miktar')).value).toBe('9');
+    fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
+    expect((await kutu('Sayılan adet')).value).toBe('4');
+    fireEvent.change(await kutu('Alınan miktar'), { target: { value: '6' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bu miktarı al' }));
+    await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['6']));
+    await waitFor(async () => expect((await kutu('Alınan miktar')).value).toBe('9'));
   });
 });

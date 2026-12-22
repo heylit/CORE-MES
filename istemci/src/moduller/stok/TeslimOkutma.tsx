@@ -1,9 +1,9 @@
-import { useNavigate } from 'react-router-dom';
 import type { OkutCozCevabi, TeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { teslimOkutIletisi } from './okut-akisi.ts';
 import { useStokKomutu } from './ortak.tsx';
+import { usePaneldenGit } from './panelden-git.ts';
 import { GelenTeslim } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 
@@ -15,8 +15,8 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevabi, { tur: 'teslim' }>; salt: boolean; kapat: () => void }) {
   const t = c.teslim;
   const eski = c.eylem === 'kapandi';
-  const git = useNavigate();
-  const isiAc = () => { if (t.uretimEmriId !== null) void git(`/uretim-terminali?emir=${String(t.uretimEmriId)}`); };
+  const git = usePaneldenGit();
+  const isiAc = () => { if (t.uretimEmriId !== null) git(`/uretim-terminali?emir=${String(t.uretimEmriId)}`); };
   const alVeAc = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${String(t.id)}/teslim-al`, g), `${t.no} teslim alındı; iş açılıyor.`, () => { kapat(); isiAc(); });
   const adimMetni = `${c.adim ? `OP ${String(c.adim.opNo)} · ` : ''}${t.hedef.ad ?? t.hedef.kod}`;
   const emirli = t.uretimEmriId !== null && !salt;

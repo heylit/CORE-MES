@@ -6,7 +6,7 @@ import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { rotalar } from '../../rotalar.tsx';
 import type { KatalogKartlariCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
-import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, yeniIstemci, type Yanit } from '../test-ortak.tsx';
+import { bolumAc, OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, yeniIstemci, type Yanit } from '../test-ortak.tsx';
 import { anahtar } from '../veri.ts';
 
 // Çizim merkezinin paneli kendi testlerinde sınanır; burada yalnız hangi kart no ile ve nerede açıldığı ölçülür.
@@ -46,15 +46,14 @@ const sarfKarti = (kimlik: string, ek: Record<string, unknown> = {}) => ({
 });
 
 describe('M1 yeni kart sihirbazı', () => {
-  test('yazan sihirbazı adresinden açar: başlık, adımlar, hızlı arama ve ilk adımda Kaydet yok (izinli)', async () => {
+  test('yazan sihirbazı adresinden açar: yalnız ilk bölüm ve hızlı arama; tür seçilmeden Kaydet yok (izinli)', async () => {
     sunucuKur(YAZAN);
     ac();
     expect(await screen.findByRole('heading', { name: 'Tür ve aile' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Adımlar' })).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Kart bölümleri' })).getAllByRole('heading', { level: 2 })).toHaveLength(1);
     expect(screen.getByRole('searchbox', { name: "Katalogda ve Logo'da ara" })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'İleri' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /kaydet/i })).toBeNull();
-    expect((screen.getByRole('button', { name: /Geri/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('complementary', { name: 'Kart özeti' })).toBeNull();
   });
 
   test('ilk adımda "Seçerek süz ve kart bul": seçim yokken yol gösterir, seçilince kart listelenir', async () => {
@@ -114,12 +113,11 @@ describe('M1 yeni kart sihirbazı', () => {
     });
     ac('?kart=mdnm3');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
-    const adimlar = within(screen.getByRole('navigation', { name: 'Adımlar' }));
-    fireEvent.click(adimlar.getByRole('button', { name: /Ticari/ }));
+    bolumAc(/Ticari/);
     const alan = await screen.findByLabelText('Yerlilik oranı') as HTMLInputElement;
     expect(alan.value).toBe('62,5');
     fireEvent.change(alan, { target: { value: '70' } });
-    fireEvent.click(adimlar.getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     await waitFor(() => { expect(istekler.some((i) => i.yontem === 'POST')).toBe(true); });
     const govde = istekler.find((i) => i.yontem === 'POST')?.govde as { kayit: { g: { yerlilik: unknown } } };
@@ -127,7 +125,7 @@ describe('M1 yeni kart sihirbazı', () => {
     cleanup();
     ac('?kart=mdnm4');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Ticari/ }));
+    bolumAc(/Ticari/);
     await screen.findByRole('textbox', { name: 'Marka' });
     expect(screen.queryByLabelText('Yerlilik oranı')).toBeNull();
   });
@@ -147,10 +145,9 @@ describe('M1 yeni kart sihirbazı', () => {
     });
     ac('?kart=mdnm2');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
-    const adimlar = within(screen.getByRole('navigation', { name: 'Adımlar' }));
-    fireEvent.click(adimlar.getByRole('button', { name: /Ticari/ }));
+    bolumAc(/Ticari/);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Marka' }), { target: { value: 'Başka marka' } });
-    fireEvent.click(adimlar.getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/^Değişiklik talebi onaya gönderildi/)).toBeTruthy();
     expect(screen.queryByText('Kataloğa kaydedildi.')).toBeNull();
@@ -167,10 +164,9 @@ describe('M1 yeni kart sihirbazı', () => {
     });
     ac('?kart=mdnm5');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
-    const adimlar = within(screen.getByRole('navigation', { name: 'Adımlar' }));
-    fireEvent.click(adimlar.getByRole('button', { name: /Ticari/ }));
+    bolumAc(/Ticari/);
     fireEvent.change(await screen.findByLabelText('Yerlilik oranı'), { target: { value: '100' } });
-    fireEvent.click(adimlar.getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/^Değişiklik talebi onaya gönderildi/)).toBeTruthy();
     expect(screen.queryByText('Kartta değişiklik yok.')).toBeNull();
@@ -309,7 +305,7 @@ describe('M1 yeni kart sihirbazı', () => {
     ac('?kopya=mornek1');
     await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' });
     expect(localStorage.length).toBe(0);
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Sihirbaz' })).getByRole('button', { name: 'Geri' }));
+    bolumAc(/Kalite ve standart/);
     await screen.findByRole('heading', { name: 'Kalite ve standart' });
     cleanup();
     ac();
@@ -366,7 +362,7 @@ describe('M1 yeni kart sihirbazı', () => {
     expect(within(secim).queryByText(/Rotasız ürün/)).toBeNull();
     fireEvent.click(within(benzer).getByRole('button', { name: 'Kopyala' }));
     expect(await screen.findByText(/Reçete ve rota MM-DNM-00007 · Deneme ürün ürününden alınacak/)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/Kart onaylanınca MM-DNM-00007 · Deneme ürün reçete ve rotası/)).toBeTruthy();
     const kayit = istekler.find((i) => i.yol === '/malzeme-katalogu-kartlari/mym3/kaydet');
@@ -396,20 +392,19 @@ describe('M1 yeni kart sihirbazı', () => {
     const bag = () => istekler.filter((i) => i.yol.endsWith('/revizyon-olarak-bagla'));
     ac('?revizyon=mr2&ana=mana');
     expect(await screen.findByText(/MM-DNM-00011 için yeni revizyon/)).toBeTruthy();
-    const adimlar = within(screen.getByRole('navigation', { name: 'Adımlar' }));
-    fireEvent.click(adimlar.getByRole('button', { name: /Tanım/ }));
+    bolumAc(/Tanım/);
     const rev = await screen.findByLabelText('Revizyon') as HTMLInputElement;
     expect(rev.value).toBe('');
     expect((screen.getByLabelText('Teknik resim no') as HTMLInputElement).value).toBe('ORN-DWG-1');
-    fireEvent.click(adimlar.getByRole('button', { name: /Operasyon/ }));
+    bolumAc(/Operasyon/);
     expect(await screen.findByText(/Reçete ve rota MM-DNM-00012 Deneme mamul ürününden alınacak/)).toBeTruthy();
-    fireEvent.click(adimlar.getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Kataloğa kaydet' }));
     expect(await screen.findByText(/Yeni revizyonun çizim revizyonunu/)).toBeTruthy();
     expect(kayit()).toHaveLength(0);
-    fireEvent.click(adimlar.getByRole('button', { name: /Tanım/ }));
+    bolumAc(/Tanım/);
     fireEvent.change(await screen.findByLabelText('Revizyon'), { target: { value: 'R03' } });
-    fireEvent.click(adimlar.getByRole('button', { name: /Özet/ }));
+    bolumAc(/Özet/);
     fireEvent.click(await screen.findByRole('button', { name: 'Kataloğa kaydet' }));
     await waitFor(() => expect(kayit()).toHaveLength(1));
     const k = kayit()[0]!;
@@ -488,7 +483,7 @@ describe('M1 yeni kart sihirbazı', () => {
 // 1882: düz "Yeni kart" adresi kayıtlı kartın kimliğini taşıyan taslağı sürdürmez; sürdürürse yeni malzeme o karta değişiklik talebi olarak gider.
 describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
   const yarimTaslak = () => JSON.parse(localStorage.getItem('tmi-malzemeler-yarim-taslak') ?? 'null') as { d: { id?: string; tur?: string } } | null;
-  const sihirbazdaAdim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
+  const sihirbazdaAdim = bolumAc;
 
   test('kart düzenlenirken bırakılır, "Yeni kart" açılınca boş kart başlar; aynı kartın düzenlemesi kendi adresinde sürer', async () => {
     sunucuKur(YAZAN);
@@ -701,11 +696,9 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
   });
 });
 
-describe('Özete geç ve ölçülü hızlı arama (4281)', () => {
-  const adimlar = () => within(screen.getByRole('navigation', { name: 'Adımlar' }));
-  const altCubuk = () => within(screen.getByRole('navigation', { name: 'Sihirbaz' }));
-  const ozeteGec = () => altCubuk().queryByRole('button', { name: 'Özete geç' });
-  const adimaGec = (ad: RegExp) => { fireEvent.click(adimlar().getByRole('button', { name: ad })); };
+describe('Tek sayfada eksikler, Kaydet ve ölçülü hızlı arama (4281, 4715)', () => {
+  const yan = () => within(screen.getByRole('complementary', { name: 'Kart özeti' }));
+  const kaydetDugmesi = (ad: string) => within(screen.getByRole('group', { name: 'Kayıt' })).getByRole('button', { name: ad });
   const dugme = (bas: string) => screen.getAllByRole('button').find((x) => x.textContent?.trim().startsWith(bas))!;
   const hizliYaz = async (metin: string) => {
     const ara = await screen.findByRole('searchbox', { name: "Katalogda ve Logo'da ara" });
@@ -713,50 +706,57 @@ describe('Özete geç ve ölçülü hızlı arama (4281)', () => {
     return ara;
   };
 
-  test('"Özete geç" yalnız zorunlular tamamken ve Form adımından itibaren görünür; Özet\'e götürür', async () => {
+  test('eksikler listesi zorunluları bölüm sırasıyla yazar, tamamlandıkça azalır; özet açılmadan Kaydet görünür', async () => {
     sunucuKur(YAZAN);
     ac();
     await screen.findByRole('heading', { name: 'Tür ve aile' });
-    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
-    adimaGec(/Kalite ve standart/);
+    fireEvent.click(document.querySelector('button.tc-my-kart[data-aile="metal"]')!);
+    const eksikler = () => within(yan().getByRole('region', { name: 'Eksikler' })).getAllByRole('listitem').map((x) => x.textContent);
+    expect(eksikler()).toEqual(['Kalite ve standartBir kalite seç.', 'Form, ölçü, toleransÜstteki bölüm tamamlanınca açılır.']);
+    expect(kaydetDugmesi('Kataloğa kaydet')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
     fireEvent.click(dugme('C45'));
-    expect(ozeteGec()).toBeNull();
-    adimaGec(/Form, ölçü, tolerans/);
-    expect(ozeteGec()).toBeNull();
+    expect(eksikler()).toHaveLength(1);
+    fireEvent.click(yan().getByRole('button', { name: 'Form, ölçü, tolerans' }));
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
     fireEvent.click(dugme('Yuvarlak çubuk'));
-    fireEvent.click(ozeteGec()!);
-    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
-    expect(ozeteGec()).toBeNull();
-    expect(altCubuk().getByRole('button', { name: 'Kataloğa kaydet' })).toBeTruthy();
+    expect(yan().queryByRole('region', { name: 'Eksikler' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Özet ve kayıt' })).toBeNull();
   });
 
-  test('Özet\'e atladıktan sonra Geri bir önceki adıma (Ticari ve sertifika) gider', async () => {
+  test('"Sonraki bölüm" sıradakini açar; eksik zorunluda ilerlemez, nedenini söyler; özet bölümünde yoktur', async () => {
     sunucuKur(YAZAN);
-    ac('?kopya=mornek1');
-    await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-    adimaGec(/Form, ölçü, tolerans/);
-    fireEvent.click(ozeteGec()!);
-    await screen.findByRole('heading', { name: 'Özet ve kayıt' });
-    fireEvent.click(altCubuk().getByRole('button', { name: /Geri/ }));
-    expect(await screen.findByRole('heading', { name: 'Ticari ve sertifika' })).toBeTruthy();
+    ac();
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('button.tc-my-kart[data-aile="metal"]')!);
+    const sonraki = () => screen.getByRole('button', { name: 'Sonraki bölüm' });
+    fireEvent.click(sonraki());
+    expect((await screen.findAllByRole('status')).some((x) => x.textContent?.includes('Bir kalite seç.'))).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Kalite ve standart' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
+    fireEvent.click(dugme('C45'));
+    bolumAc(/Kalite ve standart/);
+    fireEvent.click(sonraki());
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    bolumAc(/Özet ve kayıt/);
+    expect(screen.queryByRole('button', { name: 'Sonraki bölüm' })).toBeNull();
   });
 
-  test('kayıtlı kart düzenlenirken "Özete geç" görünür; Özet\'te "Değişiklikleri kaydet"', async () => {
+  test('kayıtlı kart düzenlenirken Kaydet açık bölümden bağımsız görünür: "Değişiklikleri kaydet"', async () => {
     sunucuKur(YAZAN);
     ac('?kart=mornek1');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
-    adimaGec(/Kondisyon, üretim, yüzey/);
-    fireEvent.click(ozeteGec()!);
-    await screen.findByRole('heading', { name: 'Özet ve kayıt' });
-    expect(altCubuk().getByRole('button', { name: 'Değişiklikleri kaydet' })).toBeTruthy();
+    bolumAc(/Kondisyon, üretim, yüzey/);
+    await screen.findByRole('heading', { name: 'Kondisyon, üretim, yüzey' });
+    expect(kaydetDugmesi('Değişiklikleri kaydet')).toBeTruthy();
   });
 
-  test('yazma yetkisi olmayan kayıtlı kartı sihirbazda açamaz; "Özete geç" yeni bir yol açmaz', async () => {
+  test('yazma yetkisi olmayan kayıtlı kartı sihirbazda açamaz', async () => {
     sunucuKur(OKUYAN);
     ac('?kart=mornek1');
     expect(await screen.findByText('Bu bölümü görme yetkin yok.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Özete geç' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Kart bölümleri' })).toBeNull();
     expect(screen.queryByRole('button', { name: /kaydet/i })).toBeNull();
   });
 

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { bolumAc, YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
+const adim = bolumAc;
 const dugme = (bas: string) => screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith(bas))!;
 const secili = (ad: string) => within(screen.getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
 // 4356: kartın standardı (ASTM / EN) kendiliğinden seçilen kimyasal ve mekanik standardı belirler; yeni kart ASTM ile açılır.

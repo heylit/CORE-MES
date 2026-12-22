@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { bolumAc, YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 import { KISA_LISTE, kisaListe } from './kisa-liste.ts';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
@@ -23,7 +23,7 @@ describe('kısa liste kuralı (4281)', () => {
 const kondisyon = async () => {
   yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
   await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+  bolumAc(/Kondisyon, üretim, yüzey/);
   await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
 };
 const isil = () => screen.getByRole('radiogroup', { name: 'Isıl işlem / temper durumu' });
@@ -50,8 +50,8 @@ describe('Kondisyon adımında uzun liste (4281)', () => {
     const son = within(isil()).getAllByRole('radio').at(-1)!;
     const ad = son.textContent!;
     fireEvent.click(son);
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Teknik özellikler/ }));
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+    bolumAc(/Teknik özellikler/);
+    bolumAc(/Kondisyon, üretim, yüzey/);
     await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
     expect(within(isil()).getByRole('radio', { name: ad }).getAttribute('aria-checked')).toBe('true');
     expect(tumu().length).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarGirdisi, miktarMetni } from './gorunum.ts';
-import { korumaliPost, useStokKomutu } from './ortak.tsx';
+import { korumaliPost, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
 
 // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslim edilmez ama etiketlenir. Etiket teslim açmaz, sepet aynı kalır;
 // adet satırın etiketsiz kalanıyla sınırlıdır (varsayılan tamamı). Kalan sıfırsa "Yeniden bas" son etiketi aynı kayıtla yeniden basar.
@@ -35,7 +35,7 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
   const basilamadi = useContext(EtiketBasilamadiMetni);
   const durum = etiketDurumu(x);
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
-  const [adet, setAdet] = useState(() => adetGirdisi(durum.etiketsiz));
+  const [adet, setAdet, adediBirak] = useIzleyenGirdi(adetGirdisi(durum.etiketsiz));
   const etiketsizVar = binde(durum.etiketsiz) > 0;
   const girilen = adet.trim() === '' ? null : miktarGirdisi(adet);
   const sinirDisi = girilen !== null && (!(Number(girilen) > 0) || binde(girilen) > binde(durum.etiketsiz));
@@ -50,7 +50,7 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
     const c = await korumaliPost<UretimEtiketiCevabi>('/stok/uretim-etiketleri', g);
     bas(c);
     return c;
-  }, null, () => setKimlik(yeniIstekKimligi()));
+  }, null, () => { setKimlik(yeniIstekKimligi()); adediBirak(); });
   const anahtar = { istasyonId, malzemeId: x.malzemeId, partiId: x.partiId, statuId: x.statuId, uretimEmriId: x.uretimEmriId! };
   if (x.uretimEmriId === null) return null;
   const etiketTikla = () => komut.komut.mutate({

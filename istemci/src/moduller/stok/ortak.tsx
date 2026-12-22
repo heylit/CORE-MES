@@ -110,6 +110,13 @@ export function SayfaBasi({ baslik, alt, aciklama, sag }: { baslik: string; alt?
   );
 }
 
+// Satırın miktarıyla açılan kutu: kişi yazmadıysa satır tazelendikçe izler, yazdıysa yazdığı kalır; `birak` yeniden izletir.
+// useState ile ilk miktarda kalan kutu, sayım arttıktan sonra eski adedi gönderirdi.
+export function useIzleyenGirdi(guncel: string): [deger: string, yaz: (deger: string) => void, birak: () => void] {
+  const [yazilan, setYazilan] = useState<string | null>(null);
+  return [yazilan ?? guncel, setYazilan, () => setYazilan(null)];
+}
+
 // Yetersiz stokta sunucu ONAY_GEREKLI döner (DEP-02); kullanıcı onaylarsa aynı komut `eksiOnay: true` ile yinelenir (DEP-03).
 // Emre giden malzemenin kartı (632 a) aynı yolla sorulur; onay `kartOnayi: true` ile yinelenir.
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.

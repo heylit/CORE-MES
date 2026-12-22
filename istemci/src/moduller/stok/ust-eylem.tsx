@@ -27,6 +27,7 @@ import { OkutmaSonucu, type Okunan, type SonucEylemi } from './OkutmaSonucu.tsx'
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
+import { OkutPenceresiniKapat } from './panelden-git.ts';
 import { adetMiktari } from './adet-miktari.ts';
 import { PanelMalKabul } from './PanelMalKabul.tsx';
 import { PanelSevk } from './PanelSevk.tsx';
@@ -208,7 +209,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   // 4704: kart ekranı açıkken okuyucu kutusu çizilmez (CSS kartın varlığına bakar); yeni kod bu düğmeyle ya da el okuyucuyla gelir.
   const kartAcik = gorunum === 'ana' && mod === 'otomatik' && okunan !== null && kartEkraniMi(okunan.cevap);
   return (
-    <Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : gorunum === 'et' ? elimdekilerBasligi(kutu.data, istasyonId) : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
+    <OkutPenceresiniKapat.Provider value={kapat}><Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : gorunum === 'et' ? elimdekilerBasligi(kutu.data, istasyonId) : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
       <div ref={panelKoku} className="tc-stok-form tc-stok-teslim-panel" data-terminal="">
         <div className="tc-stok-terminal-ust">
           {gorunum === 'ana' || mod !== 'al' ? yer : null}
@@ -252,7 +253,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
         {/* 4562: Üretim Terminali gibi altta sabit görünüm çubuğu; her ekranda aynı yerde, tek dokunuşla geçilir. */}
         {kutu.data && <Kutucuklar kutu={kutu.data} gorunum={gorunum} sayimda={mod === 'acilis'} git={gezin} istasyonId={istasyonId} sec={istasyonSec} sepetSayi={tasimaSepeti.data?.satirlar.length ?? null} sepetAc={() => { gezin('ana'); sepetiAc(); }} />}
       </div>
-    </Pencere>
+    </Pencere></OkutPenceresiniKapat.Provider>
   );
 }
 

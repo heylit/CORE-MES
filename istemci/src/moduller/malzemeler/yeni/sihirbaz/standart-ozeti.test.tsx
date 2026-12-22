@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
+import { bolumAc, YAZAN, sunucuKur, yeniEkranAc } from '../test-ortak.tsx';
 
 beforeEach(() => { localStorage.clear(); window.scrollTo = vi.fn(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
@@ -8,10 +8,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 const durumAdimi = async (sorgu: string) => {
   yeniEkranAc(`/malzemeler/yeni${sorgu}`);
   await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
+  bolumAc(/Kondisyon, üretim, yüzey/);
   return (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
 };
-const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
+const adim = bolumAc;
 const secili = (bolum: HTMLElement, ad: string) =>
   within(within(bolum).getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
 

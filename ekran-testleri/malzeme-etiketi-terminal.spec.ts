@@ -28,7 +28,8 @@ const yaziciSec = async (s: Page) => {
   await s.evaluate(() => localStorage.setItem('coremes.etiket-merkezi.cihaz-yazicisi', JSON.stringify({ teslim: { yaziciId: 1, yaziciAd: 'ORN-YAZICI-1', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' } })));
 };
 
-test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
+// Terminalin sahte cevapları; sepetin çıkanı her okumada `cikan`dan gelir, gönderilen teslim ve basılan etiket listelere yazılır.
+async function terminalAc(page: Page, ac: (yol: string) => Promise<unknown>, cikan: () => unknown[]) {
   const gonderilen: unknown[] = [];
   const basilan: unknown[] = [];
   const yanit = (json: unknown) => (r: Route) => r.fulfill({ json });
@@ -44,7 +45,7 @@ test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme 
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', yanit({ kayit: null, engel: null, bitis: null }));
   await page.route('**/api/uretim-emirleri/9904/is-emirleri/*/sartnameler', yanit({ isEmriId: 0, sartnameler: [] }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', yanit({ isler: [] }));
-  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', yanit({ istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: [cikanSatir], edilen: [] }));
+  await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: cikan(), edilen: [] } }));
   await page.route('**/api/stok/teslimler/gonder', (r) => { gonderilen.push(r.request().postDataJSON()); return r.fulfill({ json: { teslim: yeniTeslim } }); });
   await page.route('**/api/stok/teslim-kutusu', yanit(kutu));
   // Operatöre etiket-merkezi.bas ayrı dilimle (D3y, rol izni göçü) verilir; bu dilim ondan bağımsız birleşebilsin diye izin oturum
@@ -58,6 +59,11 @@ test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme 
   await page.route('**/api/etiket-merkezi/sablonlar/teslim-100x50/bas', (r) => { basilan.push(r.request().postDataJSON()); return r.fulfill({ json: { baskiId: 1, sonuc: 'gonderildi', ileti: null } }); });
   await ac('/uretim-terminali');
   await yaziciSec(page);
+  return { gonderilen, basilan };
+}
+
+test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme etiketini bir kez basar', async ({ page, ag, ac }) => {
+  const { gonderilen, basilan } = await terminalAc(page, ac, () => [cikanSatir]);
   await page.locator('button.tc-ay1-tup[data-yon="cikan"]').first().click();
   const dugme = page.getByRole('button', { name: 'Etiket bas ve teslim et' }).first();
   await expect(dugme).toBeVisible({ timeout: 15_000 });
@@ -67,5 +73,26 @@ test('4404: Çıkan tüpünden Etiket bas ve teslim et teslimi açar ve malzeme 
   expect(gonderilen[0]).toMatchObject({ hedef: { istasyonId: 3 }, miktar: '40', uretimEmriId: 9904 });
   await expect.poll(() => basilan.length).toBe(1);
   expect(basilan[0]).toMatchObject({ yaziciId: 1, kayit: { tur: 'teslim', idler: [124] } });
+  expect(ag.hatalar).toEqual([]);
+});
+
+// Pencere yeniden açılınca önce eldeki (30 sn'den eski) sepet çizilir, sonra yenisi gelir: kutu eski adette kalırsa eksik adet teslim edilir.
+test('4698: 3 varken bakılıp 18 olunca yeniden açılan pencerede kutu 18 yazar ve 18 teslim edilir', async ({ page, ag, ac }) => {
+  await page.clock.install();
+  let miktar = '3';
+  const { gonderilen } = await terminalAc(page, ac, () => [{ ...cikanSatir, miktar }]);
+  const tup = page.locator('button.tc-ay1-tup[data-yon="cikan"]').first();
+  const adet = page.getByRole('textbox', { name: 'Teslim edilecek adet' }).first();
+  await tup.click();
+  await expect(adet).toHaveValue('3', { timeout: 15_000 });
+  miktar = '18';
+  await page.keyboard.press('Escape');
+  await expect(adet).toBeHidden();
+  await page.clock.fastForward(35_000);
+  await tup.click();
+  await expect(page.getByText('Örnek flanş · 18').first()).toBeVisible();
+  await expect(adet).toHaveValue('18');
+  await page.getByRole('button', { name: 'Etiket bas ve teslim et' }).first().click();
+  await expect.poll(() => gonderilen).toEqual([expect.objectContaining({ miktar: '18' })]);
   expect(ag.hatalar).toEqual([]);
 });
