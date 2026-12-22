@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
+import { emirBaslat, emirDilimi, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { kismiFason } from './is-emri-servis.ts';
 import { BOLME_ADET, BOLME_URETILMIS, KISMI_FASON_SON_ADIM, KISMI_FASON_YETKISI, KISMI_FASON_ZATEN } from './kurallar.ts';
@@ -125,6 +125,13 @@ describe('4669 kısmi fason: kol ayır + kolu fasona al tek işlemde (gerçek Po
     'SELECT fason_firma_id AS firma, makine_id AS makine, termin_gun AS termin FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [emirId, opNo]));
   const degisimSayisi = async (isEmriIdleri: number[]) => (await o().sahip.tek<{ n: number }>(
     'SELECT count(*)::int AS n FROM uretim_emirleri_uretim_yeri_degisimi WHERE is_emri_id = ANY($1::int[])', [isEmriIdleri]))!.n;
+  const firmaKur = async (g: { fason: boolean; tur?: string; aktif?: boolean }) => {
+    sayac += 1;
+    return (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason, aktif) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+      [`Deneme Firma ${String(sayac)}`, g.tur ?? 'tedarikci', yoneticiId, g.fason, g.aktif ?? true]))!.id;
+  };
+  const isaretli = async (id: number) => (await o().sahip.tek<{ f: boolean }>('SELECT fason AS f FROM musteri_tedarikci_firma WHERE id = $1', [id]))!.f;
   // Yetki kümesi değiştirilmiş kişi (servis yetkiyi kendisi arar).
   const yetkili = (islemler: string[]): Kullanici => ({ ...kim('planlama_proje'), islemler: islemler as Kullanici['islemler'] });
   const hataMi = (ileti: string) => (h: unknown) => h instanceof UygulamaHatasi && h.message.startsWith(ileti.slice(0, 30));
@@ -171,6 +178,56 @@ describe('4669 kısmi fason: kol ayır + kolu fasona al tek işlemde (gerçek Po
     assert.equal((await o().sahip.tek<{ f: boolean }>('SELECT fason AS f FROM musteri_tedarikci_firma WHERE id = $1', [isaretsizId]))!.f, false);
     await assert.rejects(yaz(tam, e.id, e.adimlar[0]!, { adet: 5, firmaId: 999999, surum: await surum(e.id) }), 'olmayan firma');
     assert.equal((await kollari(e.id)).length, 0);
+    // İşaretsiz müşteri onayla da işaretlenmez; pasif firma işaretli olsa da kullanılmaz. Kol açılmaz, işaret yazılmaz.
+    const musteri = await firmaKur({ tur: 'musteri', fason: false });
+    const pasif = await firmaKur({ aktif: false, fason: false });
+    const pasifFason = await firmaKur({ aktif: false, fason: true });
+    const yazan = yetkili(['uretim-emirleri.bol-birlestir', 'uretim-emirleri.fason', 'musteri-tedarikci.yaz']);
+    for (const f of [musteri, pasif, pasifFason]) {
+      await assert.rejects(yaz(yazan, e.id, e.adimlar[0]!, { adet: 5, firmaId: f, fasonIsaretle: true, surum: await surum(e.id) }), `firma ${String(f)}`);
+    }
+    assert.deepEqual([await emirAdedi(e.id), (await kollari(e.id)).length], [20, 0]);
+    assert.deepEqual([await isaretli(musteri), await isaretli(pasif)], [false, false]);
+  });
+
+  test('onaylı işaretleme: müşteri-tedarikçi yetkili kişide işaretsiz tedarikçi aynı işlemde fason olur, kol firmada; denetim ekinde firma', async () => {
+    const t = await istasyon();
+    const e = await ac(20, [t.makine, t.makine]);
+    const f = await firmaKur({ fason: false });
+    const c = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[0]}/kismi-fason`,
+      { adet: 5, firmaId: f, fasonIsaretle: true, surum: await surum(e.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal(await isaretli(f), true);
+    assert.equal((await adimYeri(c.govde.altEmirId, 10))?.firma, f);
+    const ek = await o().sahip.tek<{ ek: unknown }>("SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = $1 ORDER BY id DESC LIMIT 1",
+      ['/adimli-emirler/:id/is-emirleri/:isEmriId/kismi-fason']);
+    assert.ok(JSON.stringify(ek?.ek ?? null).includes(`firma:${String(f)}`), 'işaretleme isteğin denetim ekinde');
+  });
+
+  test('çok katmanlı emir 409, yazma yok', async () => {
+    const t = await istasyon();
+    const e = await ac(20, [t.makine, t.makine]);
+    const patlatma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_patlatma (kok_malzeme_id, kok_rota_revizyonu_id, ozet, kisi_id) VALUES ($1, $2, 'deneme', $3) RETURNING id", [urunNo, rev, yoneticiId]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET patlatma_id = $1 WHERE id = $2', [patlatma, e.id]);
+    const c = await istek<{ mesaj: string }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[0]}/kismi-fason`, { adet: 5, firmaId, surum: await surum(e.id) });
+    assert.equal(c.durum, 409);
+    assert.match(c.govde.mesaj, /^Çok katmanlı emir bölünmez/);
+    assert.deepEqual([await emirAdedi(e.id), (await kollari(e.id)).length], [20, 0]);
+  });
+
+  test('plan okuması: kol ayrı emir olarak gelir, kendi adedi ve birleşme adımıyla; fasondaki adımı firmada, ana emrin adımı tezgahta', async () => {
+    const t = await istasyon();
+    const e = await ac(30, [t.makine, t.makine, t.makine]);
+    const c = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[1]}/kismi-fason`, { adet: 12, firmaId, surum: await surum(e.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const dilim = await tx((db) => emirDilimi(db));
+    const ana = dilim.find((x) => x.id === e.id);
+    const kol = dilim.find((x) => x.id === c.govde.altEmirId);
+    assert.ok(ana !== undefined && kol !== undefined, 'ikisi de plan diliminde');
+    assert.deepEqual([ana.adet, kol.adet, kol.ustEmirId, kol.birlesmeOpNo], [18, 12, e.id, 30]);
+    assert.deepEqual(kol.isEmirleri.find((i) => i.opNo === 20)?.kaynak, { tur: 'fason', id: firmaId });
+    assert.deepEqual(ana.isEmirleri.find((i) => i.opNo === 20)?.kaynak, { tur: 'makine', id: t.makine });
   });
 
   test('adet: 0 şemada, kalan kadar ya da fazlası ve sayılmış kısmı reddedilir; son adım, zaten fason adım ve eski sürüm 409; yazma yok', async () => {
