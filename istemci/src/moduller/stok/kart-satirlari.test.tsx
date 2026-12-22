@@ -135,6 +135,18 @@ describe('Sepetim (Soru 133)', () => {
     expect(istekler.some((i) => i.yol === '/stok/refakat-partileri/ac')).toBe(false);
   });
 
+  it('4703: lot etiketinin bir kısmı kartla yoldaysa sonuç kartı söyler; değilse satır yok', async () => {
+    sunucuKur(OPERATOR, {});
+    const cevap = { tur: 'malzeme' as const, malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'adet' }, parti: { id: 40, etiket: 'LT-000040' },
+      yerler: [{ konumId: 40, kod: 'KABUL', ad: null, tur: 'kabul' as const, istasyonId: null, partiId: 40, partiEtiketi: 'LT-000040', statuId: null, miktar: '30' }] };
+    ciz(<OkutmaSonucu okunan={{ kod: 'LOT:LT-000040', cevap: { ...cevap, kartliYolda: [{ etiket: 'UE-000001-P1', teslimNo: 'TS-000004', miktar: '4' }] } }} sec={() => {}} kapat={() => {}} />);
+    expect((await screen.findByText(/size yolda/)).textContent).toBe('4 adet UE-000001-P1 kartıyla size yolda. Onu kartı okutarak teslim alın.');
+    cleanup();
+    ciz(<OkutmaSonucu okunan={{ kod: 'LOT:LT-000040', cevap }} sec={() => {}} kapat={() => {}} />);
+    await screen.findByText('LT-000040');
+    expect(screen.queryByText(/size yolda/)).toBeNull();
+  });
+
   it('Lot izi okutulan kartın lotunun izini açar; stok okuması olmayan görmez', async () => {
     const cevap = { tur: 'malzeme' as const, malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'kg' }, parti: { id: 40, etiket: 'LT-000040' }, yerler: [], refakat: KART, kartSatirlari: [] };
     const istekler = sunucuKur({ ...OPERATOR, islemler: ['stok.istek', 'sayfa.stok'] }, {
