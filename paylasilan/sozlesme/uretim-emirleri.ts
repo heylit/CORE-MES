@@ -818,6 +818,12 @@ export const fasonGidisGovdesi = z.object({
   // 4668 D1: Üretim akışında firması seçilmemiş adımın firması gidişle aynı işlemde yazılır; işaretsiz tedarikçi fasonIsaretle ile işaretlenir.
   firmaId: KIMLIK.optional(), fasonIsaretle: z.boolean().optional(),
 }).strict();
+// 4669: adımın bir kısmı fasona: aynı işlemde bu adımdan kol ayrılır (sonraki adımda ana emre katılır) ve kolun bu adımı firmaya alınır.
+export const kismiFasonGovdesi = z.object({
+  adet: z.number().int().positive('Fasona gidecek adet sıfırdan büyük olmalı.'), firmaId: KIMLIK,
+  terminGun: z.number().int().min(1).max(365).nullable().optional(), fasonIsaretle: z.boolean().optional(), surum: surumSemasi,
+}).strict();
+export const kismiFasonCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), altEmirId: KIMLIK });
 // 4410: fazla yazılmış fason gidişinin ters kaydı. dogruAdet kayıtlı (net) adetten küçüktür (0 = gidişin tamamı); fark ters satırdır.
 // hedefKonumId fazla parçanın döneceği stok konumu; verilmezse önceki adımın istasyonu. eksiOnay firmada parça yoksa stok eksi onayıdır.
 export const fasonGidisDuzeltParametresi = isEmriParametresi.extend({ hareketId: yolKimligi });
@@ -1475,6 +1481,8 @@ export type UretimYeriGovdesi = z.input<typeof uretimYeriGovdesi>;
 export type UretimYeri = (typeof URETIM_YERLERI)[number];
 export type FasonFirmalariCevabi = z.output<typeof fasonFirmalariCevabi>;
 export type FasonGidisGovdesi = z.input<typeof fasonGidisGovdesi>;
+export type KismiFasonGovdesi = z.input<typeof kismiFasonGovdesi>;
+export type KismiFasonCevabi = z.output<typeof kismiFasonCevabi>;
 export type FasonGidisDuzeltGovdesi = z.input<typeof fasonGidisDuzeltGovdesi>;
 export type FasonGidisDuzeltCevabi = z.output<typeof fasonGidisDuzeltCevabi>;
 export type SiradakiFasonCevabi = z.output<typeof siradakiFasonCevabi>;
