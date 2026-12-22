@@ -3,7 +3,7 @@
 Durum: kabul edildi (06.10.2026). ADR 0002'nin 2., 7. ve 8. maddelerini ve 4. maddesindeki kilit
 kuralını değiştirir. 4. maddenin okuma uçları için hükmünü ADR 0007 değiştirir. 8. maddedeki saklama süresini "Ek: giriş denemesi saklama" değiştirir. 7. maddedeki "hesap kilidi yoktur" hükmünü
 "Ek: hesap ve cihaz kilidi" değiştirir (1534 a, 01.11.2026; karar 14.10.2026). 3. maddedeki "Kişiye özel yetki yoktur" hükmünü
-"Ek: kişiye verilen ve kişiden alınan işlem" değiştirir (3172 a, 13.11.2026).
+"Ek: kişiye verilen ve kişiden alınan işlem" değiştirir (3172 a, 13.11.2026). Rolün ekrandan açılması "Ek: ekrandan açılan rol"dedir (4692, 22.12.2026).
 
 ## Bağlam
 
@@ -123,3 +123,18 @@ açma yetkisi ve dağıtık denemeye karşı koruma bunun karşılığıdır.
 
 Sonuç: yetki rol tablosundan tek başına okunmaz; kimin neye yetkili olduğunu `npm run yetki-matrisi` (kişi ekleri ve alınanlarla) gösterir.
 Bilinen boşluk: rol değişince kişiden alınan işlem kayıtta kalır; yeni rolde aynı işlem varsa orada da alınmış sayılır (ayrı kart adayı).
+
+## Ek: ekrandan açılan rol (22.12.2026; kart 4692)
+
+Yerleşik roller göçle gelir. Bunlara ek olarak rol, Ayarlar > Yetkiler ekranından da açılır:
+
+- **Kim:** yalnız bayraklı rolü taşıyan kişi açar, düzenler ve siler (`kisiler.rol-yonet` ve sunucuda ayrıca bayrak denetimi). Rol açmak yetki dağıtmaktır; matrisi değiştirmekle aynı kişidedir.
+- **Ne açılır:** boş rol ya da var olan rolün kopyası. Kopya o anda kayıtlı işlemleri alır; sonra iki rol birbirinden bağımsızdır, kaynağa sonradan eklenen işlem kopyaya geçmez. Ekran aradaki farkı gösterir.
+- **Yönetici bayrağı ekrandan verilemez.** Açılan rolde `yonetici` ve `yerlesik` SQL'de sabit false'tur, gövdede gelen bayrak 400 olur; bayraklı rol kopyalanmaz.
+- **Görünüm yetki değildir.** Menü ve ana sayfa rol koduna bakar; kopya, kaynağın yerleşik kodunu `gorunum_kodu` olarak taşır. Sunucuda hiçbir yetki kararı bu alana bakmaz.
+- **Ad ve kod:** ad bütün rollerde tekildir. Kod `ozel_<ad>_<numara>` biçimindedir, ad değişince değişmez, silinen rolün kodu yeniden verilmez.
+- **Silme:** yerleşik rolün adı değişmez, kendisi silinmez. Özel rol bir kişide ya da bir ayarda (onay basamağı, bildirim, klasör, form, sorumluluk matrisi, mesai dışı muafiyet) duruyorsa silinmez ve yerleri yazılır. Rolü gösteren anahtarlar bu yüzden satırı kendiliğinden silmez.
+- Kopyalanmayan: rolün başka ekranlardaki seçimleri (yukarıdaki ayarlar).
+- Kod: `sunucu/moduller/kisiler/ozel-rol/kurallar.ts`, `sunucu/moduller/kisiler/ozel-rol/servis.ts`, göç `20261222112000_kisiler_ozel_rol.sql`.
+
+Sonuç: rol listesi artık kodda bilinen kümeyle sınırlı değildir; rol koduna bakan yeni kural özel rolü de düşünmelidir (`gorunumRolKodlari` ya da işlem). Göçle yerleşik role verilen yeni işlem özel role kendiliğinden gelmez.
