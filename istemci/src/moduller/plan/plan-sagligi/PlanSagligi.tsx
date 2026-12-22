@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { gorunumRolKodlari } from '#paylasilan/rol-gorunumleri.ts';
 import type { PlanSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { DurumKutusu } from '../../../ortak/arayuz/DurumKutusu.tsx';
 import { GrafikKarti } from '../../../ortak/arayuz/GrafikKarti.tsx';
@@ -27,7 +28,7 @@ export function PlanSagligi() {
         birincil={{ etiket: 'Yenile', simge: 'rotate', yap: yenile, yukleniyor: q.isFetching }} />
       {q.isPending ? <DurumKutusu durum="yukleniyor" />
         : q.isError ? <DurumKutusu durum="hata" mesaj="Plan sağlığı alınamadı" hata={q.error} yenile={yenile} />
-          : <Rapor c={q.data} tablolar={tablolarGorunur(oturum.data?.roller)} />}
+          : <Rapor c={q.data} tablolar={tablolarGorunur(gorunumRolKodlari(oturum.data ?? {}))} />}
     </div>
   );
 }

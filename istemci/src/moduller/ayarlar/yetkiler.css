@@ -3,6 +3,12 @@
 .tc-yetki-arac > :first-child { flex: 1 1 var(--pano-kart-enaz); min-width: 0; }
 .tc-yetki-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 
+/* Ekrandan açılan rol seçiliyken: nereden açıldığı, düğmeleri, eksik yetkileri. */
+.tc-yetki-secili { display: grid; gap: var(--b-2); margin-bottom: var(--b-3); min-width: 0; }
+.tc-yetki-secili > .tc-yetki-aciklama { margin: 0; }
+.tc-yetki-eksik { columns: var(--pano-kart-enaz); margin: 0; padding-left: var(--b-4); font-size: var(--yazi-s); }
+.tc-yetki-ret { margin: var(--b-3) 0 0; color: var(--stop); }
+
 /* Rol sütunları yan yana kalır, kap yatay kayar, işlem sütunu sabit durur. */
 .tc-yetki-kap { position: relative; overflow-x: auto; min-width: 0; max-width: 100%; }
 .tc-yetki { border-collapse: separate; border-spacing: 0; font-size: var(--yazi-s); }

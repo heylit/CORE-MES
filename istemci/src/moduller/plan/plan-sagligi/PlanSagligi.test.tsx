@@ -27,9 +27,9 @@ const RAPOR: PlanSagligiCevabi = {
   ogrenme: { durum: 'kapali', ogrenilenAdim: 1, satirlar: [{ malzemeId: 4, malzemeKodu: 'M-4', opNo: 20, ornek: 5, oran: 1.25, dagilim: 0.1 }] },
 };
 
-function ciz(roller: string[]) {
+function ciz(roller: string[], ek: { gorunumRolleri?: string[] } = {}) {
   vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve(
-    yol === '/oturum' ? { kullanici: { id: 1, ad: 'Deneme', islemler: ['plan.planlama-oku'], roller } } : RAPOR,
+    yol === '/oturum' ? { kullanici: { id: 1, ad: 'Deneme', islemler: ['plan.planlama-oku'], roller, ...ek } } : RAPOR,
   ) as never);
   render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><PlanSagligi /></QueryClientProvider></MemoryRouter>);
 }
@@ -69,6 +69,15 @@ describe('plan sağlığı', () => {
     expect((await screen.findAllByText('Plan tutarlılığı')).length).toBeGreaterThan(0);
     expect(screen.queryByText('En çok kayan emirler')).toBeNull();
     expect(screen.queryByText('M-4')).toBeNull();
+  });
+
+  it('4692: müdür görünümüyle açılmış rol de yalnız kartları görür; görünümü olmayan özel rol tabloları görür', async () => {
+    ciz(['ozel_mudur_vekili_41'], { gorunumRolleri: ['mudur'] });
+    expect((await screen.findAllByText('Plan tutarlılığı')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('En çok kayan emirler')).toBeNull();
+    cleanup();
+    ciz(['ozel_mudur_vekili_41']);
+    expect(await screen.findByText('E-7')).toBeTruthy();
   });
 
   it('1714: öğrenme kapalıyken de öğrenilenler görünür (gölge dönem); açıkken motorun kullandığı yazılır', async () => {
