@@ -3,7 +3,7 @@ import { yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
-import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AsimlarCevabi, Emir, EmirDurumu, KaliteKarari, KartEmri, KatilimCevabi, RefakatKartiCevabi, SayimKaydi, SureOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimlardanGorunum, hazirligiKapatanEmir, kontrolAdimiMi, SAYIM_DUZELTME_ISLEMI, ustKaydinOzeti } from './kurallar.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
@@ -66,6 +66,9 @@ export async function acikEmirKimlikleri(db: Db, id?: number): Promise<AcikEmirK
   } else for (const durum of ACIK_EMIR_DURUMLARI) satirlar.push(...await emirleriGetir(db, durum, false));
   return satirlar.filter((e) => !e.ustKayit).map((e) => ({ id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, acilma: e.acilma }));
 }
+
+// 4704: kart okutma ekranının emri ve adımları; yetki ve kapsam denetlemez (stok okutma okutanın kapsamıyla sınırlar).
+export const kartEmri = (db: Db, id: number): Promise<KartEmri | null> => servis.kartEmri(db, id);
 
 // Arkon tek paket okuması: bir emri, bütün açık emirleri kurmadan, acikEmirler'deki biçimiyle verir; açık değilse null.
 export const acikEmir = (db: Db, id: number): Promise<Emir | null> => servis.acikEmir(db, id);

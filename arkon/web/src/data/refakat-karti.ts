@@ -72,6 +72,16 @@ export function refakatIsi(emirId: number, isler: readonly RefakatIsi[], paketle
   return { tur: 'baska-istasyon', istasyon: sonraki?.machine ?? null };
 }
 
+// 4704: istenen iş emrinin (`?is=`) bu istasyondaki bitmemiş işi. Paylaşılmış işte paket adı pay ekiyle biter (`tmi-ie-<id>-p2`). Burada
+// değilse aynı emrin başka adımı açılmaz; paketi biliniyorsa istasyonu söylenir.
+export function isEmriIsi(isEmriId: number, isler: readonly RefakatIsi[], paketler: readonly RefakatPaketi[]): RefakatSonucu {
+  const kendisi = (p: RefakatPaketi | null | undefined): boolean => typeof p?.id === 'string' && (p.id === `tmi-ie-${isEmriId}` || p.id.startsWith(`tmi-ie-${isEmriId}-p`));
+  const sira = isler.findIndex((x) => kendisi(x.pkg) && x.state !== 'done');
+  if (sira >= 0) return { tur: 'ac', sira };
+  const paket = paketler.find(kendisi);
+  return paket === undefined ? { tur: 'yok' } : { tur: 'baska-istasyon', istasyon: isler.some((x) => kendisi(x.pkg)) ? null : paket.machine ?? null };
+}
+
 // 2928 a: terminalde okutulan kart işi yalnız belirsizlik yoksa açar. Belirsiz: emrin burada birden çok bitmemiş işi var, başka iş
 // çalışıyor ya da istasyon insanlı (montaj gibi; Atölye görüşü: tek eşleşmede de tek dokunuşla onay). Seçimde çalışan iş kendiliğinden
 // durmaz; geçiş penceresi yine sorar. Emrin burada işi yoksa (montaja gelen alt parça karti) kart yalnız teslim alınır.

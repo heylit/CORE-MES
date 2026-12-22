@@ -11,7 +11,7 @@ import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
-import { EMIR_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
+import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
 import { MakineDevralPenceresi, devralMetni } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
@@ -279,16 +279,17 @@ function AcikEkran({
   // Hazırlık maddesi kalite onayı bekleyen paket sayısını taşır; sayı kabuğun şeridinde çizilir. Numune sayısı Kalite Merkezi'ndedir.
   const sayacYaz = useCerceveSayacYazici(KOK);
   useEffect(() => { sayacYaz({ hazirlik: onay > 0 ? onay : null }); }, [sayacYaz, onay]);
-  // Ctrl K'nin ve Malzeme Teslim'in "İş emrini aç"ı Üretim Terminali'ne `?emir=&kart=` ile gelir (çerçevedeki gibi): istek operatör
+  // Ctrl K'nin ve Malzeme Teslim'in "İş emrini aç"ı Üretim Terminali'ne `?emir=&is=&kart=` ile gelir (çerçevedeki gibi): istek operatör
   // ekranının okuduğu pencereye bırakılır ve adresten silinir, yenilemede yeniden seçmez. Terminal kalıcı rotadır: başka sayfadayken
   // gizli kurulu kalır ve o sayfanın adresini görür; Adım Durumu da `?emir=` taşır. Gizliyken okursa o sayfanın seçimini silerdi.
   const ekranGorunur = useEkranGorunur();
-  const secilecekEmir = adres === 'operator' && ekranGorunur ? emirParametresiOku(arama.get(EMIR_PARAMETRESI)) : null;
+  const secimOku = (ad: string): number | null => (adres === 'operator' && ekranGorunur ? emirParametresiOku(arama.get(ad)) : null);
+  const secilecekEmir = secimOku(EMIR_PARAMETRESI), secilecekIs = secimOku(IS_PARAMETRESI);
   useEffect(() => {
-    if (secilecekEmir === null) return;
-    emirSeciminiGonder(window, secilecekEmir, emirParametresiOku(arama.get(KART_PARAMETRESI)));
-    aramaYaz((a) => { const y = new URLSearchParams(a); y.delete(EMIR_PARAMETRESI); y.delete(KART_PARAMETRESI); return y; }, { replace: true });
-  }, [secilecekEmir, arama, aramaYaz]);
+    if (secilecekEmir === null && secilecekIs === null) return;
+    emirSeciminiGonder(window, secilecekEmir, emirParametresiOku(arama.get(KART_PARAMETRESI)), secilecekIs);
+    aramaYaz((a) => { const y = new URLSearchParams(a); for (const p of [EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI]) y.delete(p); return y; }, { replace: true });
+  }, [secilecekEmir, secilecekIs, arama, aramaYaz]);
 
   if (baglam === null) return <DurumKutusu durum="yukleniyor" />;
 

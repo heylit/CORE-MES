@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AZAMI_KART_EMRI, istasyondakiKartlar, kartDoldu, girdiAdaylari, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, sinirMetni, dagilimMetni } from '../../../../arkon/web/src/data/refakat-karti.ts';
+import { AZAMI_KART_EMRI, istasyondakiKartlar, kartDoldu, girdiAdaylari, isEmriIsi, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, sinirMetni, dagilimMetni } from '../../../../arkon/web/src/data/refakat-karti.ts';
 import type { RefakatKarti } from '../../../../arkon/web/src/data/refakat-karti.ts';
 
 // Kart #156 (Soru 134): Arkon'da okutma yok; iş, işin altındaki refakat kartından "Aç" ile ya da Malzeme Teslim'den kartla açılır.
@@ -66,6 +66,21 @@ describe('kartla iş açma', () => {
 
   it('emrin hiç işi ya da paketi yoksa emir bulunamadı', () => {
     expect(refakatIsi(99, [is(baska)], [a10, baska])).toEqual({ tur: 'yok' });
+  });
+
+  it('4704: istenen iş emri açılır; aynı emrin önceki adımı açılmaz, paylaşılmış iş payıyla bulunur', () => {
+    expect(isEmriIsi(2, [is(a10), is(a20)], [a10, a20, b30])).toEqual({ tur: 'ac', sira: 1 });
+    const pay = { ...a20, id: 'tmi-ie-2-p5' };
+    expect(isEmriIsi(2, [is(a10), is(pay)], [a10, pay])).toEqual({ tur: 'ac', sira: 1 });
+    // Kimliği başka işin kimliğiyle başlayan iş (2 ile 21) karışmaz.
+    const a21 = pk(21, 7, 40, 'TZG-04');
+    expect(isEmriIsi(2, [is(a21)], [a21])).toEqual({ tur: 'yok' });
+  });
+
+  it('4704: iş başka istasyondaysa istasyonu söylenir; bittiyse ya da bilinmiyorsa başka adım açılmaz', () => {
+    expect(isEmriIsi(3, [is(a10), is(a20)], [a10, a20, b30])).toEqual({ tur: 'baska-istasyon', istasyon: 'FRZ-02' });
+    expect(isEmriIsi(1, [is(a10, 'done'), is(a20)], [a10, a20])).toEqual({ tur: 'baska-istasyon', istasyon: null });
+    expect(isEmriIsi(99, [is(a10)], [a10])).toEqual({ tur: 'yok' });
   });
 
   it('karar yalnız okur: girdiler değişmez', () => {

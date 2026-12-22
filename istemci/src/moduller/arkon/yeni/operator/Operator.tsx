@@ -17,7 +17,7 @@ import { hazirlikUyarisi } from '../../../../../../arkon/web/src/data/cnc-hazirl
 import { BOS_SURE, durumBaslangici, durumKaydiGerekir, sunucuSuresiniAl, sureBaslangiciOku, type SureBaslangici } from '../../../../../../arkon/web/src/data/durum-kaydi.ts';
 import { nedenAdi as nedenAdiYaz } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
 import { IS_DEGISIMI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
-import { EMIR_SEC_OLAYI, emirSeciminiAl, emirSirasi, kartSeciminiAl, type EmirSecimiPenceresi } from '../../../../../../arkon/web/src/data/emir-secimi.ts';
+import { EMIR_SEC_OLAYI, emirSeciminiAl, emirSirasi, isSeciminiAl, kartSeciminiAl, type EmirSecimiPenceresi } from '../../../../../../arkon/web/src/data/emir-secimi.ts';
 import { ILETI_GITMEDI } from '../../../../../../arkon/web/src/data/gonderim-hatasi.ts';
 import {
   ILK_PARCA_ONCE_SAY_ILETISI, ilkParcaKarari, ilkParcaSayimReddi, kaliteMerkeziNumuneYamasi, kararBekleyenSayisi, yenidenIlkParcaAcik, yenidenIlkParcaTabani,
@@ -33,7 +33,7 @@ import {
 import { gonderimMetni, kmBagsizPlan, numuneKartiKarari, retGerekcesiMetni, sonNumuneDurumu, yeniNumuneYamasi, type NumuneGonderimi } from '../../../../../../arkon/web/src/data/numune.ts';
 import { useNumuneYolu } from './numune-yolu.ts';
 import {
-  KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
+  KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, isEmriIsi, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
 import type { AdimPaylariCevabi, HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
@@ -650,24 +650,32 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Malzeme Teslim'in "İş emrini aç"ı kartla gelir: emrin bu istasyondaki bitmemiş işi o kartla açılır; işi yoksa sıradaki adım söylenir.
   const emirIstegi = useRef<number | null>(null);
   const kartIstegi = useRef<number | null>(null);
+  // 4704: iş emriyle gelen istek (`?is=`) yalnız o adımı açar; kartlı gelirse iş o kartla açılır.
+  const isIstegi = useRef<number | null>(null);
   const emirSec = () => {
     const id = emirIstegi.current;
-    if (id === null || pv) return;
+    const isEmriId = isIstegi.current;
+    if ((id === null && isEmriId === null) || pv) return;
     const kart = kartIstegi.current;
+    if (isEmriId !== null) {
+      const r = isEmriIsi(isEmriId, isler, Object.values(pkgsRef.current));
+      if (r.tur !== 'ac' && !isler.some((x) => x.pkg)) return;
+      emirIstegi.current = null;
+      kartIstegi.current = null;
+      isIstegi.current = null;
+      if (r.tur !== 'ac') { bip('nok'); say(`Bu iş bu istasyonda açık değil${r.tur === 'baska-istasyon' && r.istasyon ? `; istasyonu: ${r.istasyon}` : ''}`, 'alert', 'stop'); return; }
+      if (kart !== null) { kartlaAcilanIs(r.sira, kart); return; }
+      isGecIste(r.sira, () => { mvYaz('prod'); });
+      return;
+    }
+    if (id === null) return;
     if (kart !== null) {
       const r = refakatIsi(id, isler, Object.values(pkgsRef.current));
       if (r.tur !== 'ac' && !isler.some((x) => x.pkg)) return;
       emirIstegi.current = null;
       kartIstegi.current = null;
       if (r.tur !== 'ac') { bip('nok'); say(`Bu emrin bu istasyonda işi yok${r.tur === 'baska-istasyon' && r.istasyon ? `, sıradaki adım: ${r.istasyon}` : ''}`, 'alert', 'stop'); return; }
-      // 3744: başlamış iş yeniden açılmış gibi söylenmez; başka kart okutulduysa sayımın kartı değişir ve bu açıkça söylenir.
-      const hedef = isler[r.sira]!;
-      const basladi = isBasladiMi(hedef.state);
-      isGecIste(r.sira, () => {
-        mvYaz('prod');
-        islerYaz((l) => l.map((x, j) => (j === r.sira ? { ...x, kart, fresh: false } : x)));
-        say(basladi ? basladiIletisi(hedef.no, kartAdi(hedef.kart), kartAdi(kart)) : `İş emri açıldı: ${hedef.no} · refakat kartıyla`, 'check', 'run', basladi ? { sure: BASLADI_ILETI_SURESI_MS } : undefined);
-      });
+      kartlaAcilanIs(r.sira, kart);
       return;
     }
     const i = emirSirasi(isler, id);
@@ -676,6 +684,16 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (i === ai) return;
     isGecIste(i);
   };
+  // 3744: başlamış iş yeniden açılmış gibi söylenmez; başka kart okutulduysa sayımın kartı değişir ve bu açıkça söylenir.
+  const kartlaAcilanIs = (sira: number, kart: number) => {
+    const hedef = isler[sira]!;
+    const basladi = isBasladiMi(hedef.state);
+    isGecIste(sira, () => {
+      mvYaz('prod');
+      islerYaz((l) => l.map((x, j) => (j === sira ? { ...x, kart, fresh: false } : x)));
+      say(basladi ? basladiIletisi(hedef.no, kartAdi(hedef.kart), kartAdi(kart)) : `İş emri açıldı: ${hedef.no} · refakat kartıyla`, 'check', 'run', basladi ? { sure: BASLADI_ILETI_SURESI_MS } : undefined);
+    });
+  };
   const emirSecRef = useRef(emirSec);
   emirSecRef.current = emirSec;
   useEffect(() => {
@@ -683,7 +701,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       const w = window as unknown as EmirSecimiPenceresi;
       const id = emirSeciminiAl(w);
       const kart = kartSeciminiAl(w);
-      if (id !== null) { emirIstegi.current = id; kartIstegi.current = kart; emirSecRef.current(); }
+      const isEmriId = isSeciminiAl(w);
+      if (id !== null || isEmriId !== null) { emirIstegi.current = id; kartIstegi.current = kart; isIstegi.current = isEmriId; emirSecRef.current(); }
     };
     al();
     window.addEventListener(EMIR_SEC_OLAYI, al);

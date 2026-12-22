@@ -96,20 +96,20 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
     expect(adres()).toBe('/uretim-terminali');
   }, 20000);
 
-  it('Üretim Terminali adresteki iş emri seçimini (?emir=&kart=) operatör ekranına bırakır ve adresten siler (çerçevedeki gibi)', async () => {
+  it('Üretim Terminali adresteki iş emri seçimini (?emir=&is=&kart=) operatör ekranına bırakır ve adresten siler (çerçevedeki gibi)', async () => {
     sunucuKur(OPERATOR);
     // Operatör ekranı seçimi okuyunca pencereden siler; erken kurulursa test okumadan silinir. Seçim gönderildiği anda dinlenir.
-    const w = window as unknown as { __tmiEmirSec?: number; __tmiKartSec?: number };
-    const secilen: [number | undefined, number | undefined][] = [];
-    const dinle = () => { secilen.push([w.__tmiEmirSec, w.__tmiKartSec]); };
+    const w = window as unknown as { __tmiEmirSec?: number; __tmiKartSec?: number; __tmiIsSec?: number };
+    const secilen: (number | undefined)[][] = [];
+    const dinle = () => { secilen.push([w.__tmiEmirSec, w.__tmiKartSec, w.__tmiIsSec]); };
     window.addEventListener('tmi-emir-sec', dinle);
     try {
-      arkonAc('/uretim-terminali?emir=42&kart=7');
+      arkonAc('/uretim-terminali?emir=42&is=9&kart=7');
       await bolum('Üretim Terminali');
-      await waitFor(() => { expect(secilen).toEqual([[42, 7]]); });
+      await waitFor(() => { expect(secilen).toEqual([[42, 7, 9]]); });
     } finally {
       window.removeEventListener('tmi-emir-sec', dinle);
-      delete w.__tmiEmirSec; delete w.__tmiKartSec;
+      delete w.__tmiEmirSec; delete w.__tmiKartSec; delete w.__tmiIsSec;
     }
   }, 20000);
 

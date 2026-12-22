@@ -2102,3 +2102,35 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
     expect(seritIstekleri).toEqual([]);
   }, 40000);
 });
+
+describe("4704: kart ekranından gelen iş emri (`?is=`)", () => {
+  // Aynı emrin bu istasyonda iki açık adımı; terminal kendiliğinden ilkini seçerdi.
+  const kur = () => {
+    const paket = (isEmriId: number, no: string) => ({ ...PAKET, id: `tmi-ie-${String(isEmriId)}`, no, tmi: { emirId: 98, isEmriId } });
+    const [ilk, ikinci] = [paket(981, 'UE-DENEME-981'), paket(982, 'UE-DENEME-982')];
+    return sunucuKur(ISTASYONLU, { belgeler: { pkgs: [ilk, ikinci].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+  };
+  const baslatmalar = (istekler: Istek[]) => olaylar(istekler).filter((e) => e.state === 'running');
+
+  it('düğmede yazan ikinci adım açılır, ilki değil; iş başlatılmaz', async () => {
+    const istekler = kur();
+    arkonAc('/uretim-terminali?emir=98&is=982');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-982/ }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(screen.queryByRole('heading', { name: /UE-DENEME-981/ })).toBeNull();
+    expect(baslatmalar(istekler)).toEqual([]);
+  }, 40000);
+
+  it('kartla gelen istek de adımı seçer ve kartı söyler', async () => {
+    kur();
+    arkonAc('/uretim-terminali?emir=98&is=982&kart=4');
+    expect(await screen.findByText(/İş emri açıldı: UE-DENEME-982/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /UE-DENEME-982/ })).toBeTruthy();
+  }, 40000);
+
+  it('iş burada açık değilse emrin başka adımı açılmaz, söylenir', async () => {
+    kur();
+    arkonAc('/uretim-terminali?emir=98&is=999');
+    expect(await screen.findByText(/Bu iş bu istasyonda açık değil/, {}, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+});

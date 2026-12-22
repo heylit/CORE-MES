@@ -7,7 +7,7 @@ import { ACIK_EMIR_DURUMLARI, type KuralGecisi } from '#paylasilan/sozlesme/uret
 import { CIHAZ_DEVRI_KODU } from '#paylasilan/sozlesme/durus-nedenleri-sabitleri.ts';
 import { tesisSaati } from '#paylasilan/zaman.ts';
 import type {
-  AcikAdim, AdimCevabi, BekletGovdesi, Bekletme, AdimKanitiGirdisi, AdimPaylariCevabi, AsimlarCevabi, Canli, KatilimCevabi, MakineDoluAyrintisi, DurusDagilimiCevabi, Emir, EmirAdimi, EmirAyrintiCevabi, EmirDurumu, EmirKaydi, GunlukUretimCevabi, IzlemeEmri, KaliteKarari, OzetCevabi, SayimKaydi, SonOlaylarCevabi, SureOzetiCevabi, TalimatOkunduCevabi, TerminalSartnameleriCevabi, UretimKaydi,
+  AcikAdim, AdimCevabi, BekletGovdesi, Bekletme, AdimKanitiGirdisi, AdimPaylariCevabi, AsimlarCevabi, Canli, KatilimCevabi, MakineDoluAyrintisi, DurusDagilimiCevabi, Emir, EmirAdimi, EmirAyrintiCevabi, EmirDurumu, EmirKaydi, GunlukUretimCevabi, IzlemeEmri, KaliteKarari, KartEmri, OzetCevabi, SayimKaydi, SonOlaylarCevabi, SureOzetiCevabi, TalimatOkunduCevabi, TerminalSartnameleriCevabi, UretimKaydi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denemeIsaretliKimlikler, sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedeniGetir, durusNedenleriniListele, hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
@@ -23,7 +23,7 @@ import {
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
-  KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
+  KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
@@ -297,6 +297,7 @@ async function bekletmeHaritasi(db: Db, satirlar: readonly EmirSatiri[]): Promis
 interface ParalelAlanlar { acikAdimlar: AcikAdim[]; baslatilabilirAdimlar: number[] }
 const PARALELSIZ: ParalelAlanlar = { acikAdimlar: [], baslatilabilirAdimlar: [] };
 
+const oncekiSaglam = (_a: AdimDurumSatiri, o: AdimDurumSatiri): number => (o.durum === 'tamam' ? (o.saglamAdet ?? 0) : o.saglam);
 // Paralel adım okuması (639): açık (çalışan) adımlar ve şimdi başlatılabilecek adımlar, bütün liste için tek sorguda. Bölünmüş ya da
 // kol emirde eksik kol hesabı istediği için listede gösterilmez (null); ayrıntı ekranı adimaGiren ile okur.
 async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise<Map<number, ParalelAlanlar>> {
@@ -311,7 +312,6 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
     const hepsi = emirAdimlari.get(id) ?? [];
     const eksikler = adimEksikleri(hepsi);
     const partili = hepsi.some((a) => a.partili);
-    const oncekiSaglam = (_a: AdimDurumSatiri, o: AdimDurumSatiri): number => (o.durum === 'tamam' ? (o.saglamAdet ?? 0) : o.saglam);
     sonuc.set(id, {
       acikAdimlar: hepsi.filter((a) => a.durum === 'calisiyor').map((a) => ({
         isEmriId: a.id, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : adli(adlar.istasyon, a.istasyonId, 'İstasyon'),
@@ -796,24 +796,68 @@ export async function emrinIlerlemesi(db: Db, emirId: number, adet: number) {
 }
 // Adımı olmayan emir haritada yoktur. Sorgu sayısı emir sayısıyla büyümez.
 export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number; adet: number }[]) {
-  const idler = emirler.map((e) => e.id);
-  const isEmirleri = await sorgular.isEmirleriGetir(db, idler);
-  const adimlar = grupla(isEmirleri, (i) => i.uretimEmriId);
+  const girdiler = await ilerlemeGirdileri(db, emirler.map((e) => e.id));
+  const sonuc = new Map<number, ReturnType<typeof emirIlerlemesi>>();
+  for (const { id, adet } of emirler) {
+    const g = girdiler.get(id);
+    if (g !== undefined) sonuc.set(id, emirIlerlemesi(adet, g.adimlar, ILERLEME_ESASI, g.kollar));
+  }
+  return sonuc;
+}
+async function ilerlemeGirdileri(db: Db, idler: readonly number[]) {
+  const hepsi = await sorgular.isEmirleriGetir(db, idler);
+  const adimlar = grupla(hepsi, (i) => i.uretimEmriId);
   // 4619: bekleyen adımın da yazılmış sağlamı sayılır (SmartES tabanı ve geçmiş giriş adımı başlatmadan yazar); sayımsız adım 0 kalır.
   const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal' || d === 'bekliyor';
-  const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
+  const sayac = new Map((await sorgular.adimSayaclariGetir(db, hepsi.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
   const dugum = new Map((await sorgular.dugumleriGetir(db, idler)).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
   const kollar = grupla(await sorgular.emirlereBirlesenKollar(db, idler), (k) => k.hedefId);
-  const sonuc = new Map<number, ReturnType<typeof emirIlerlemesi>>();
-  for (const { id, adet } of emirler) if (adimlar.has(id)) sonuc.set(id, emirIlerlemesi(adet, adimlar.get(id)!.map((i) => {
-    const d = dugum.get(i.id);
-    return {
-      id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d?.dugum ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
-      canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
-      onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
-    };
-  }), ILERLEME_ESASI, katilanKollar(id, adimlar.get(id)!, kollar.get(id) ?? [])));
-  return sonuc;
+  return new Map([...adimlar].map(([id, isEmirleri]) => [id, {
+    isEmirleri,
+    adimlar: isEmirleri.map((i) => {
+      const d = dugum.get(i.id);
+      return {
+        id: i.id, sira: i.sira, opNo: i.opNo, ad: i.ad, dal: d?.dugum ?? null, durum: i.durum, saglamAdet: i.saglamAdet,
+        canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
+        onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
+      };
+    }),
+    kollar: katilanKollar(id, isEmirleri, kollar.get(id) ?? []),
+  }]));
+}
+
+// 4704: kart okutma ekranının emri ve adımları. Hedef ve biten ilerlemeden, hatalı adım sayacından gelir (listelerle aynı tanım); fiyat,
+// müşteri ve sipariş taşımaz. İş emirsiz eski emirde ve üst kayıtta (parça partilerle yürür) null. Yetki ve kapsam denetlemez, çağıran denetler.
+export async function kartEmri(db: Db, emirId: number): Promise<KartEmri | null> {
+  const e = await sorgular.emirBul(db, emirId);
+  if (e === null || e.ustKayit || e.malzemeNo === null) return null;
+  const g = (await ilerlemeGirdileri(db, [e.id])).get(e.id);
+  if (g === undefined) return null;
+  const sayilar = new Map(adimIlerlemeleri(e.adet, g.adimlar, g.kollar).map((x) => [x.a.id, x]));
+  const fason = new Set(g.isEmirleri.filter(fasonMu).map((i) => i.id));
+  const satirlar = await sorgular.adimDurumlariGetir(db, [e.id]);
+  const acik = e.durum === 'planli' || e.durum === 'basladi';
+  const baslar = new Set(acik ? baslatilabilirAdimlar(satirlar, oncekiSaglam, Date.parse(await sorgular.anAl(db))) : []);
+  const calismalar = new Map<number, KartEmri['adimlar'][number]['calisma']>();
+  for (const i of g.isEmirleri) {
+    if (i.durum !== 'calisiyor') continue;
+    const son = await sorgular.adimSonOlayi(db, e.id, i.id);
+    const a = satirlar.find((x) => x.id === i.id);
+    calismalar.set(i.id, { durum: calismaDurumu(a?.sonOlay ?? null), an: son?.zaman ?? i.baslama });
+  }
+  const adlar = await adlariAl(db);
+  const rev = (await listeParcaRevizyonlari(db, [e.id])).get(e.id)?.parcaRevizyonu ?? null;
+  return {
+    uretimEmriId: e.id, parcaNo: e.parcaNo, parcaAd: e.parcaAd, revizyon: rev, adet: e.adet, durum: e.durum,
+    adimlar: satirlar.filter((a) => a.durum !== 'iptal').flatMap((a) => {
+      const s = sayilar.get(a.id);
+      return s === undefined ? [] : [{
+        isEmriId: a.id, opNo: a.opNo, ad: a.ad, istasyon: a.istasyonId === null ? null : adli(adlar.istasyon, a.istasyonId, 'İstasyon'),
+        fason: fason.has(a.id), durum: a.durum, hedef: s.hedef, biten: s.yapilan, hatali: a.hatali, baslatilabilir: baslar.has(a.id),
+        calisma: calismalar.get(a.id) ?? null,
+      }];
+    }),
+  };
 }
 
 // Denetimsiz yazıcı: yalnız test kurulumları çağırır (iş emirsiz emir).

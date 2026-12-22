@@ -513,6 +513,18 @@ export type AdimCevabi = z.output<typeof adimCevabi>;
 
 export const ONCELIKLER = [1, 2, 3, 4] as const;
 export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam', 'iptal'] as const;
+// 4704: okutulan kartın emri ve adımları. Emir okuma yetkisi olmayan okutana da gider; bu yüzden fiyat, müşteri ve sipariş alanı eklenmez.
+// biten sağlam adettir; hedef önceki biten adımın kaybı düşülmüş adet (ilerleme çubuklarıyla aynı).
+export const kartEmriSemasi = z.object({
+  uretimEmriId: z.number().int(), parcaNo: z.string(), parcaAd: z.string(), revizyon: z.string().nullable(), adet: z.number().int(), durum: z.enum(EMIR_DURUMLARI),
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), istasyon: z.object({ id: z.number().int(), ad: z.string() }).nullable(), fason: z.boolean(),
+    durum: z.enum(IS_EMRI_DURUMLARI), hedef: z.number().int(), biten: z.number().int(), hatali: z.number().int(), baslatilabilir: z.boolean(),
+    // Yalnız başlamış adımda: şimdiki hâli ve ne zamandan beri (son olay; yoksa adımın başlaması).
+    calisma: z.object({ durum: z.enum(CALISMA_DURUMLARI), an: zamanSemasi.nullable() }).nullable(),
+  })),
+});
+export type KartEmri = z.output<typeof kartEmriSemasi>;
 // Kaynak bir makine, bir kişi ya da fason firmadır (firma kimliği finansındır); plan ve ekran yalnız makine ya da kişi atar.
 export const IS_EMRI_KAYNAK_TURLERI = ['makine', 'kisi', 'fason'] as const;
 export const ATANABILIR_KAYNAK_TURLERI = ['makine', 'kisi'] as const;

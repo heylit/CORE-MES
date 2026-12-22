@@ -18,6 +18,8 @@ import { KartEmirOzeti, useEmirParcaAdi } from '../uretim-emirleri/disari.ts';
 import { KartMalzemeAkisi, useKartDurumu } from './KartMalzemeAkisi.tsx';
 import { TeslimOkutmaSonucu } from './TeslimOkutma.tsx';
 import { LotSecenekleri } from './LotSecenekleri.tsx';
+import { KartEkrani, useGuncelOkutma } from './KartEkrani.tsx';
+import { kartEkraniMi, terminalAdresi, type KartEkranCevabi } from './kart-ekrani-kurallar.ts';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
 // Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
@@ -167,11 +169,64 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
 // `salt` (1912, Bilgi modu): yalnız ne, nerede, ne kadar; iş düğmesi ve teslim alma yok.
 // 3085: `ust` okutmadan sonraki akıştır (adım şeridi, "Sepete eklendi", ana eylem); başlığın hemen altına girer ve öteki işler
 // "Diğer işlemler" altına iner. `sepette`: okutulan zaten taşıma sepetinde; "Depo sepetine ekle" gösterilmez (B2).
-export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sepette = false, teslimEt = null }: {
+interface SonucOzellikleri {
   okunan: Okunan; sec: (e: SonucEylemi) => void; kapat: () => void; salt?: boolean; ust?: ReactNode; sepette?: boolean;
   // 4620 D4b: lot kartının Teslim et seçeneği Okut akışını "nereye" adımına alır (Okut alanı verir; yoksa seçenek kapalı).
   teslimEt?: (() => void) | null;
-}) {
+}
+// 4704: işi yapacak kişinin okuttuğu kart kendi ekranında açılır; depocu, bilgi modu ve emri belli olmayan kod aşağıdaki kartta kalır.
+export function OkutmaSonucu(o: SonucOzellikleri) {
+  const kartli = !o.salt && kartEkraniMi(o.okunan.cevap);
+  const { cevap, hata, yenile } = useGuncelOkutma(o.okunan.kod, o.okunan.cevap, kartli);
+  if (!kartli || !kartEkraniMi(cevap)) return <SonucKarti {...o} okunan={{ kod: o.okunan.kod, cevap }} />;
+  return (
+    <>
+      {hata && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert"><span>Son durum okunamadı; görünen bilgi eski olabilir.</span><Dugme onClick={yenile}>Yenile</Dugme></p>}
+      <KartEkrani c={cevap} sepet={o.ust ?? null} kapat={o.kapat} islemler={cevap.tur === 'malzeme' ? <KartIslemleri {...o} c={cevap} /> : null} />
+    </>
+  );
+}
+
+// Kart ekranının katlanmış işlemleri: okutma sonucunun kart, lot ve stok işlemlerinin tamamı.
+function KartIslemleri({ okunan, c, sec, sepette = false, teslimEt = null }: SonucOzellikleri & { c: Extract<KartEkranCevabi, { tur: 'malzeme' }> }) {
+  const giris = useIslem('stok.giris'), depocu = useIslem('stok.transfer'), okur = useStokOkur();
+  const cikis = useIslem('stok.cikis'), sevkOkur = useIslem('sevkiyat.oku'), fasoncu = useIslem('uretim-emirleri.fason');
+  const [kartAcik, setKartAcik] = useState(false);
+  const [izAcik, setIzAcik] = useState(false);
+  const r = c.refakat;
+  if (!r) return null;
+  const digerleri = c.digerIstasyonlar ?? [];
+  return (
+    <>
+      <p className="tc-stok-not">{refakatLotSatiri(r)} · {refakatMalzemeSatiri(r)}</p>
+      {c.lotSecenekleri && <LotSecenekleri s={c.lotSecenekleri} r={r} gelen={c.gelenler?.[0] ?? null} teslimEt={teslimEt} isAdresi={terminalAdresi(r.uretimEmriId, c.kartEmri.hedefAdimlar[0]!, r.id)} />}
+      {c.kartSatirlari && <KartSatirlari r={r} satirlar={c.kartSatirlari} kalan={c.kartKalani} />}
+      {c.stok && <StokAyrintisi c={c.stok} />}
+      <BaskaIstasyonlar satirlar={digerleri} />
+      <div className="tc-stok-eylem">
+        {giris && <Dugme simge="download" onClick={() => sec('kabul')}>Mal kabul</Dugme>}
+        {(cikis || sevkOkur || fasoncu) && <Dugme simge="truck" onClick={() => sec('sevk')}>Sevk</Dugme>}
+        {digerleri.length > 0 && <Dugme simge="scan" onClick={() => sec('okutarak-al')}>Okutarak al</Dugme>}
+        {depocu && !sepette && c.stok && (c.stok.tur === 'malzeme' || c.stok.tur === 'lot') && <DepoSepetineEkle key={okunan.kod} c={c.stok} />}
+        {depocu && <Dugme simge="tag" onClick={() => setKartAcik(true)}>Refakat kartı</Dugme>}
+        {okur && c.parti && <Dugme tur="ikincil" simge="truck" onClick={() => setIzAcik(true)}>Lot izi</Dugme>}
+      </div>
+      {izAcik && c.parti && <PartiIziPenceresi partiId={c.parti.id} lotNo={c.parti.etiket} kapat={() => setIzAcik(false)} />}
+      {kartAcik && <RefakatKartPenceresi id={r.id} kapat={() => setKartAcik(false)} />}
+    </>
+  );
+}
+
+function BaskaIstasyonlar({ satirlar }: { satirlar: readonly { istasyonId: number; ad: string; kod: string; miktar: string }[] }) {
+  if (satirlar.length === 0) return null;
+  return (
+    <ul className="tc-stok-satirlar" aria-label="Başka istasyonlarda">
+      {satirlar.map((d) => <li key={d.istasyonId}><span>{d.ad} ({d.kod})</span><strong>{miktarMetni(d.miktar)}</strong></li>)}
+    </ul>
+  );
+}
+
+function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = false, teslimEt = null }: SonucOzellikleri) {
   const c = okunan.cevap;
   // Tam stok çözümü okutma cevabıyla gelir (tek istek); okuyucu onu Mal kabul ve Sevk bölümlerinin önbelleğine de yazar.
   const stokCevabi = c.tur === 'malzeme' || c.tur === 'yer' ? c.stok : undefined;
@@ -241,11 +296,7 @@ export function OkutmaSonucu({ okunan, sec, kapat, salt = false, ust = null, sep
             {malzeme.yerler.map((y) => <li key={`${y.konumId}-${y.partiId ?? 0}-${y.statuId ?? 0}`}><span>{y.ad ?? y.kod}</span><strong>{miktarMetni(y.miktar)}</strong></li>)}
           </ul>
         )}
-        {digerleri.length > 0 && (
-          <ul className="tc-stok-satirlar" aria-label="Başka istasyonlarda">
-            {digerleri.map((d) => <li key={d.istasyonId}><span>{d.ad} ({d.kod})</span><strong>{miktarMetni(d.miktar)}</strong></li>)}
-          </ul>
-        )}
+        <BaskaIstasyonlar satirlar={digerleri} />
         {!salt && tekKart && <div className="tc-stok-eylem"><Dugme tur="ikincil" simge="list" aria-expanded={baskaAcik} onClick={() => setBaskaAcik((a) => !a)}>{ust !== null ? 'Diğer işlemler' : 'Başka işlem'}</Dugme></div>}
         {!salt && (!tekKart || baskaAcik) && <div className="tc-stok-eylem">
           {refakat && !lotSecenekleri && anaEylem !== 'isi-ac' && anaEylem !== 'ise-git' && <IsEmriniAc r={refakat} />}

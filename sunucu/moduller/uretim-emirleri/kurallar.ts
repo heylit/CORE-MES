@@ -2652,18 +2652,21 @@ const yuzdeOf = (pay: number, payda: number): number => (payda <= 0 ? 0 : Math.m
 // önizlemesi "sayılanlar kalır" der. Rota yüzdesi esasa göre: 'sure' adımın planlı süresiyle (ayar + birim x hedef) ağırlıklı,
 // planlı süresi olmayan adım bilinenlerin ortalama ağırlığını alır (hiçbiri yoksa eşit); 'adet' adım yüzdelerinin ortalaması; 'adim'
 // biten adım oranı. Adımsız emirde null.
-export function emirIlerlemesi(
-  adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
-): EmirIlerlemesi | null {
-  if (adimlar.length === 0) return null;
+export function adimIlerlemeleri(adet: number, adimlar: readonly IlerlemeAdimi[], katilanlar: readonly KatilanKol[] = []) {
   const sirali = [...adimlar].sort((x, y) => x.sira - y.sira);
   const hedefler = adimAdetleri(sirali, () => adet, katilanlar);
-  const satirlar = sirali.map((a) => {
+  return sirali.map((a) => {
     const hedef = hedefler.get(a.sira) ?? adet;
     const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.canliSaglam ?? 0;
     const yuzde = a.durum === 'tamam' ? 100 : yuzdeOf(yapilan, hedef);
     return { a, hedef, yapilan, yuzde };
   });
+}
+export function emirIlerlemesi(
+  adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
+): EmirIlerlemesi | null {
+  if (adimlar.length === 0) return null;
+  const satirlar = adimIlerlemeleri(adet, adimlar, katilanlar);
   const rota = (() => {
     if (esas === 'adim') return yuzdeOf(satirlar.filter((x) => x.a.durum === 'tamam').length, satirlar.length);
     const sureler = satirlar.map((x) => {

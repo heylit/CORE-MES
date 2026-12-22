@@ -4,7 +4,8 @@
 export const EMIR_SEC_OLAYI = 'tmi-emir-sec';
 
 // `__tmiKartSec`: Malzeme Teslim'den gelen istekte okutulan refakat kartı (kart #156, `?kart=<id>`); emirle birlikte bırakılır.
-export interface EmirSecimiPenceresi { __tmiEmirSec?: number | undefined; __tmiKartSec?: number | undefined }
+// `__tmiIsSec` (4704): açılacak iş emri (`?is=<id>`). Emrin aynı istasyonda birden çok adımı olabilir; istek adımı söylüyorsa başkası açılmaz.
+export interface EmirSecimiPenceresi { __tmiEmirSec?: number | undefined; __tmiKartSec?: number | undefined; __tmiIsSec?: number | undefined }
 
 interface SecilebilirIs { pkg?: { id?: unknown; tmi?: { emirId?: unknown } | null } | null }
 
@@ -24,5 +25,11 @@ export function emirSeciminiAl(pencere: EmirSecimiPenceresi): number | null {
 export function kartSeciminiAl(pencere: EmirSecimiPenceresi): number | null {
   const id = pencere.__tmiKartSec;
   delete pencere.__tmiKartSec;
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function isSeciminiAl(pencere: EmirSecimiPenceresi): number | null {
+  const id = pencere.__tmiIsSec;
+  delete pencere.__tmiIsSec;
   return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
 }

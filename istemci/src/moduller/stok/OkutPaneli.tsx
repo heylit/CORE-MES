@@ -12,6 +12,7 @@ import {
   ELDEN_NOTU, OKUT_BASI, kisiHedefiMi, okutYolu, okutuldu, panelOkutuldu, sepetEkleGovdesi, sepeteAtilir, sepetliOkutuldu, tasimaGovdesi, teslimGovdesi,
   type OkutDurumu, type OkutHedefi, type OkutKaynagi, type OkutulanHedef,
 } from './okut-akisi.ts';
+import { kartEkraniMi } from './kart-ekrani-kurallar.ts';
 import { BaskaSepetler, Birakma, useSepeteAt, useTasimaSepeti } from './TasimaSepeti.tsx';
 import { okutulanSatirlar } from './birakma-secimi.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -101,7 +102,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       setSonuc(null);
       setIslemSonucuHam(null);
       setListeAcik(null);
-      setOkuttu(true);
+      setOkuttu(okundu === undefined || birakHedefi !== null || !kartEkraniMi(c));
       setBuyuk(false);
       titret(c.tur === 'bilinmiyor' ? 'hata' : 'okundu');
       if (!birakHedefi) setSepeteAlinan(null);
@@ -275,6 +276,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     if (sepetli && d.adim === 'nereye' && sepeteAtilir(d.kaynak)) at(d.kaynak);
     else { setDurum(d); okuyucuyaDon(); }
   } : null;
+  // 4704: kart ekranı açıkken okuyucu alansızdır: kamera kapanır (aynı kartı durmadan yeniden okurdu), el okuyucu pencere düzeyinde dinlenir.
+  const kartAcik = sonucKarti != null && !birakHedefi && !islemSonucu && sonCevap !== null && kartEkraniMi(sonCevap);
   const ipucu = birakHedefi ? 'Bu yere giden etiketi ya da refakat kartını okut, yalnız okutulanlar bırakılır; bitince Kaydet okut. Başka yer okutursan hedef değişir.'
     : durum.adim === 'ne' ? 'Kartı, malzemeyi, rafı ya da kişinin kodunu kameraya tut ya da el okuyucuyla okut.'
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
@@ -286,7 +289,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
         {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className={terminal ? 'tc-stok-okuyucu-kutusu tc-stok-terminal-okuyucu' : 'tc-stok-okuyucu-kutusu'} {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
           {okuttu && <Dugme className="tc-stok-kamera-buyut" simge={buyuk ? 'up' : 'expand'} aria-label={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} title={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} onClick={() => setBuyuk((b) => !b)} />}
-          {terminal
+          {kartAcik
+          ? <KodOkuyucu key="kart" alansiz okundu={okut} geribildirim={gecmis} {...(komut ? { komut: birakmaKomutu } : {})} />
+          : terminal
           ? <KodOkuyucu sik {...(kamerali && !okuttu ? { kendiliginden: true, dokunmatikteOdakYok: true } : {})} okundu={okut} bekliyor={coz.isPending} {...(birakHedefi || durum.adim !== 'ne' ? { ipucu } : {})} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
           : (kamerali && !okuttu
           ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
@@ -300,7 +305,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
         )}
         {coz.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(coz.error)}</p>}
         {etiketOzeti && coz.isError && coz.error instanceof AgHatasi && <EtiketBilgisi ozet={etiketOzeti} durum="cevrimdisi" />}
-        {'ileti' in durum && durum.ileti && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{durum.ileti}</p>}
+        {!kartAcik && 'ileti' in durum && durum.ileti && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{durum.ileti}</p>}
         {raf && raf.gozler.length > 0 && (sepetli
           ? <RafIcerigi raf={raf} goz={gozOkutuldu} gozSec={(kod) => coz.mutate(`LOC:${kod}`)} bekliyor={coz.isPending} at={at}
             teslimEt={(kaynak) => { setRaf(null); setDurum({ adim: 'nereye', kaynak, ileti: null }); }} />
