@@ -347,7 +347,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const urunSecici = urunler.length > 0 && (
     // 4358: ürün seçimi yazarak aranır (kod ya da ad); uzun listede kaydırarak bulma kalkar. Bütün rotalar tabloda: Rota listesi.
     <>
-      <span className="tc-rr1-kok">
+      <span className="tc-rr1-kok" title={urunSecenekleri.find((x) => x.deger === kokId)?.baslik}>
         <AramaliSecim etiket="Şemadaki ürün" secenekler={urunSecenekleri} deger={kokId ?? ''} sec={(id) => { kokSec(id); secimYaz(null); }} />
       </span>
       <Dugme className="tc-rr1-kd" tur="ikincil" simge="list" onClick={() => { setListe(true); }} aria-label="Rota listesi"

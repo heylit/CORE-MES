@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { kucuk, type Operasyon } from './kurallar.ts';
 import { renkSinifi, tercihOku, tercihYaz, type RotaEkrani } from './ortak.tsx';
@@ -48,8 +48,21 @@ export function OperasyonKutuculari({ r, sec, aramaEtiketi = 'Operasyon ara' }: 
       </button>
     );
   };
+  // Aşağı/yukarı ok arama kutusu ile satırlar arasında gezer; aramada Enter ilk uyanı seçer.
+  const tus = (e: KeyboardEvent<HTMLDivElement>) => {
+    const ara = (e.target as HTMLElement).tagName === 'INPUT';
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const satirlar = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.tc-rr1-tile')];
+    const i = satirlar.indexOf(e.target as HTMLButtonElement);
+    if (e.key === 'Enter' && ara && s !== '') { e.preventDefault(); satirlar[0]?.click(); return; }
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || (!ara && i < 0)) return;
+    e.preventDefault();
+    const j = e.key === 'ArrowDown' ? i + 1 : i - 1;
+    if (j >= 0) satirlar[j]?.focus();
+    else if (!ara) e.currentTarget.querySelector('input')?.focus();
+  };
   return (
-    <div className="tc-rr1-tiles-kap">
+    <div className="tc-rr1-tiles-kap" onKeyDown={tus}>
       <input className="tc-rr1-metin" type="search" value={q} placeholder="Operasyon ara: kısaltma, kod, ad" aria-label={aramaEtiketi}
         onChange={(e) => { setQ(e.target.value); }} />
       <span className="tc-rr1-seg" role="group" aria-label="Gruplama">
