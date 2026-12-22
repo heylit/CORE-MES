@@ -17,6 +17,8 @@ describe('gözdeki stokta arama (4690)', () => {
     expect(bul('ÇUBUK çelik')).toEqual([921]);
     expect(bul('celik')).toEqual([921]);
     expect(bul('ISIKLI FLANS')).toEqual([922]);
+    // I harfi Türkçe küçültmede ı olur; i ile yazılan da bulmalı.
+    expect(bul('isikli flans')).toEqual([922]);
     expect(bul('orn-tp-7')).toEqual([921]);
     expect(bul('çubuk lot-2')).toEqual([]);
   });
