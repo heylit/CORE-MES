@@ -41,12 +41,12 @@ export function uretimOlculeri(c: GunlukUretimCevabi, bugun: string): GidisatOlc
   const onceki = bugunku === undefined ? son : gunler.at(-2);
   const etiket = onceki === undefined ? null : `${onceki.gun.slice(8)}.${onceki.gun.slice(5, 7)}`;
   const seri = gunler.slice(-SERI_GUNU);
-  const olcu = (anahtar: string, ad: string, alan: 'saglam' | 'hurda', iyiYon: 'artis' | 'azalis'): GidisatOlcusu => ({
+  const olcu = (anahtar: string, ad: string, alan: 'biten' | 'hurda', iyiYon: 'artis' | 'azalis'): GidisatOlcusu => ({
     anahtar, ad, deger: bugunku?.[alan] ?? null, birim: 'adet', plan: null, dagilim: [],
     kiyas: onceki === undefined || etiket === null ? null : { etiket, deger: onceki[alan], iyiYon },
     seri: seri.map((g) => g[alan]),
   });
-  return [olcu('gunluk-saglam', 'Bugün sağlam üretim', 'saglam', 'artis'), olcu('gunluk-hurda', 'Bugün hurda', 'hurda', 'azalis')];
+  return [olcu('gunluk-biten', 'Bugün biten sağlam parça', 'biten', 'artis'), olcu('gunluk-hurda', 'Bugün hurda', 'hurda', 'azalis')];
 }
 
 export function durusOlcusu(c: DurusDagilimiCevabi): GidisatOlcusu[] {
@@ -67,14 +67,14 @@ const gunEtiketi = (g: string): string => `${g.slice(8)}.${g.slice(5, 7)}`;
 export function uretimSerileri(c: GunlukUretimCevabi, bugun: string, gun: number) {
   const kayit = new Map(c.gunler.map((g) => [g.gun, g]));
   const gunler = gunListesi(bugun, gun);
-  const saglam = gunler.map((g) => kayit.get(g)?.saglam ?? null);
+  const biten = gunler.map((g) => kayit.get(g)?.biten ?? null);
   const hurda = gunler.map((g) => kayit.get(g)?.hurda ?? null);
-  // Oran yalnız üretimi olan günde: sağlam ve hurdası sıfır olan gün tanımsızdır.
+  // Oran yalnız üretimi olan günde. Payda işlenen adettir: hurda her adımda çıkar, parçası henüz bitmemiş günde oran %100 görünmez.
   const hurdaOrani = gunler.map((g) => {
     const k = kayit.get(g);
-    return k === undefined || k.saglam + k.hurda === 0 ? null : (k.hurda / (k.saglam + k.hurda)) * 100;
+    return k === undefined || k.islenen + k.hurda === 0 ? null : (k.hurda / (k.islenen + k.hurda)) * 100;
   });
-  return { etiketler: gunler.map(gunEtiketi), saglam, hurda, hurdaOrani };
+  return { etiketler: gunler.map(gunEtiketi), biten, hurda, hurdaOrani };
 }
 
 const useGunlukUretim = (gun: number) => useQuery({
@@ -86,9 +86,9 @@ function UretimGrafigi({ gun = SERI_GUNU }: GrafikOzellikleri) {
   const s = useGunlukUretim(gun);
   const v = s.data === undefined ? null : uretimSerileri(s.data, tesisGunu(Date.now()), gun);
   return (
-    <CubukGrafikKarti baslik={`Üretim, son ${gun} gün`} alt="Sağlam ve hurda adet; boş gün kayıt yok" simge="chart" yol="/uretim-emirleri" genis
+    <CubukGrafikKarti baslik={`Üretim, son ${gun} gün`} alt="Biten sağlam parça ve hurda; boş gün kayıt yok" simge="chart" yol="/uretim-emirleri" genis
       hata={s.isError} yuklendi={v !== null} etiketler={v?.etiketler ?? []} bicim={(n) => `${grafikSayi(n, 0)} adet`}
-      seriler={[{ ad: 'Sağlam', degerler: v?.saglam ?? [] }, { ad: 'Hurda', degerler: v?.hurda ?? [] }]} />
+      seriler={[{ ad: 'Biten sağlam', degerler: v?.biten ?? [] }, { ad: 'Hurda', degerler: v?.hurda ?? [] }]} />
   );
 }
 
@@ -96,7 +96,7 @@ function HurdaOraniGrafigi({ gun = 30 }: GrafikOzellikleri) {
   const s = useGunlukUretim(gun);
   const v = s.data === undefined ? null : uretimSerileri(s.data, tesisGunu(Date.now()), gun);
   return (
-    <CizgiGrafikKarti baslik="Hurda oranı" alt={`Günlük hurda / toplam adet, son ${gun} gün`} simge="target" genis
+    <CizgiGrafikKarti baslik="Hurda oranı" alt={`Günlük hurda / bütün operasyonlarda işlenen adet, son ${gun} gün`} simge="target" genis
       hata={s.isError} yuklendi={v !== null} etiketler={v?.etiketler ?? []} bicim={(n) => `%${grafikSayi(n)}`}
       seriler={[{ ad: 'Hurda oranı', degerler: v?.hurdaOrani ?? [] }]} />
   );

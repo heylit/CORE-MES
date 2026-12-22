@@ -432,8 +432,9 @@ export const AZAMI_PANEL_GUNU = 366;
 export const panelSorgusu = (varsayilan: number) => z.object({
   gun: z.coerce.number<number>().int().min(1).max(AZAMI_PANEL_GUNU).prefault(varsayilan),
 });
+// biten: emrin son adımından geçen sağlam parça; islenen: her adımın sağlamı (aynı parça her operasyonda sayılır).
 export const gunlukUretimCevabi = z.object({
-  gunler: z.array(z.object({ gun: tarihSemasi, saglam: z.number().int(), hurda: z.number().int() })),
+  gunler: z.array(z.object({ gun: tarihSemasi, biten: z.number().int(), islenen: z.number().int(), hurda: z.number().int() })),
 });
 // Duruş süresi, başlangıcı pencere içinde kalan durdurmalardan; süren duruş şimdiye kadar sayılır.
 export const durusDagilimiCevabi = z.object({

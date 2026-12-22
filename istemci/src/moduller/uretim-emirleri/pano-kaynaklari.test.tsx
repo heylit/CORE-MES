@@ -13,9 +13,9 @@ describe('uretim emirleri pano kaynaklari (kart 1585)', () => {
   });
 
   it('bugunun kaydi yoksa deger null; kiyas onceki kayitli gun, tarihiyle', () => {
-    const c = { gunler: [{ gun: '2026-10-30', saglam: 300, hurda: 5 }, { gun: '2026-10-31', saglam: 320, hurda: 2 }] };
-    const [saglam, hurda] = uretimOlculeri(c, '2026-11-01');
-    expect(saglam).toMatchObject({ deger: null, kiyas: { etiket: '31.10', deger: 320, iyiYon: 'artis' }, seri: [300, 320] });
+    const c = { gunler: [{ gun: '2026-10-30', biten: 300, islenen: 900, hurda: 5 }, { gun: '2026-10-31', biten: 320, islenen: 870, hurda: 2 }] };
+    const [biten, hurda] = uretimOlculeri(c, '2026-11-01');
+    expect(biten).toMatchObject({ ad: 'Bugün biten sağlam parça', deger: null, kiyas: { etiket: '31.10', deger: 320, iyiYon: 'artis' }, seri: [300, 320] });
     expect(hurda?.kiyas?.iyiYon).toBe('azalis');
     const [bugun] = uretimOlculeri(c, '2026-10-31');
     expect(bugun).toMatchObject({ deger: 320, kiyas: { etiket: '30.10', deger: 300 } });
@@ -32,9 +32,9 @@ describe('uretim emirleri pano kaynaklari (kart 1585)', () => {
 describe('uretim grafikleri (kart 1773)', () => {
   it('pencere gunleri sirali; kaydi olmayan gun null, oran yalniz uretimi olan gunde', () => {
     expect(gunListesi('2026-11-01', 3)).toEqual(['2026-10-30', '2026-10-31', '2026-11-01']);
-    const v = uretimSerileri({ gunler: [{ gun: '2026-10-30', saglam: 90, hurda: 10 }, { gun: '2026-11-01', saglam: 0, hurda: 0 }] }, '2026-11-01', 3);
+    const v = uretimSerileri({ gunler: [{ gun: '2026-10-30', biten: 0, islenen: 90, hurda: 10 }, { gun: '2026-11-01', biten: 0, islenen: 0, hurda: 0 }] }, '2026-11-01', 3);
     expect(v.etiketler).toEqual(['30.10', '31.10', '01.11']);
-    expect(v.saglam).toEqual([90, null, 0]);
+    expect(v.biten).toEqual([0, null, 0]);
     expect(v.hurdaOrani).toEqual([10, null, null]);
   });
 });

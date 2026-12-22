@@ -194,9 +194,9 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     const kisiAdedi = async (): Promise<number> =>
       (await tx((db) => aralikAdetleri(db, 'kisi', [kim('operator').id], bas, bit))).get(kim('operator').id)?.saglam ?? 0;
     const gunAdedi = async (): Promise<number> => {
-      const c = await istek<{ gunler: { gun: string; saglam: number }[] }>('yonetici', 'GET', '/uretim-emirleri/gunluk-uretim?gun=1');
+      const c = await istek<{ gunler: { gun: string; islenen: number }[] }>('yonetici', 'GET', '/uretim-emirleri/gunluk-uretim?gun=1');
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      return c.govde.gunler.find((g) => g.gun === bugun)?.saglam ?? 0;
+      return c.govde.gunler.find((g) => g.gun === bugun)?.islenen ?? 0;
     };
     // Sayım giriş anında yazılır (zaman = şimdi), bu yüzden pencere bugünü kapsar. Operatörlü adım OP20'de 2 hurda vardır.
     const op = kim('operator').id;

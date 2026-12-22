@@ -1,7 +1,7 @@
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KatilimKapanisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { CANLI_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
+import { CANLI_SAYIM, CIKIS_ADIMI, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
 
 export interface ArsivSatiri {
   eskiDurum: string;
@@ -59,12 +59,22 @@ export async function ozetGetir(db: Db, kisiId: number, gizli: readonly number[]
 }
 
 // Gün sınırı veritabanı oturumunun dilimindedir (tesis saati); düzeltme satırları da sayılır, gün toplamı nettir.
-export function gunlukUretimGetir(db: Db, gun: number, gizli: readonly number[]): Promise<{ gun: string; saglam: number; hurda: number }[]> {
+// biten: çıkış adımının sağlamı (parça); islenen: her adımın sağlamı (operasyon). Fason ve kontrol adımının sayım satırı yoktur; çıkış
+// adımı oysa bittiği gün kapanış sağlamıyla girer.
+export function gunlukUretimGetir(db: Db, gun: number, gizli: readonly number[]): Promise<{ gun: string; biten: number; islenen: number; hurda: number }[]> {
   return db.sorgu(
-    `SELECT ${TARIH('s.zaman')} AS gun,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda
-       FROM ${CANLI_SAYIM} s WHERE s.zaman >= (current_date - ($1::int - 1))::timestamptz AND NOT (s.emir_id = ANY($2::int[]))
+    `SELECT g.gun, sum(g.biten)::int AS biten, sum(g.islenen)::int AS islenen, sum(g.hurda)::int AS hurda
+       FROM (SELECT ${TARIH('s.zaman')} AS gun,
+                    CASE WHEN s.tur = 'saglam' AND ${CIKIS_ADIMI('s.emir_id', 's.is_emri_id')} THEN s.adet ELSE 0 END AS biten,
+                    CASE WHEN s.tur = 'saglam' THEN s.adet ELSE 0 END AS islenen,
+                    CASE WHEN s.tur = 'hurda' THEN s.adet ELSE 0 END AS hurda
+               FROM ${CANLI_SAYIM} s WHERE s.zaman >= (current_date - ($1::int - 1))::timestamptz AND NOT (s.emir_id = ANY($2::int[]))
+             UNION ALL
+             SELECT ${TARIH('i.bitis')}, i.saglam_adet, 0, 0
+               FROM uretim_emirleri_is_emri i
+              WHERE i.durum = 'tamam' AND i.saglam_adet > 0 AND i.bitis >= (current_date - ($1::int - 1))::timestamptz
+                AND NOT (i.uretim_emri_id = ANY($2::int[])) AND ${CIKIS_ADIMI('i.uretim_emri_id', 'i.id')}
+                AND NOT EXISTS (SELECT 1 FROM uretim_sayimi s WHERE s.is_emri_id = i.id)) g
       GROUP BY 1 ORDER BY 1`,
     [gun, [...gizli]],
   );
