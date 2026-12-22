@@ -5,12 +5,15 @@ import type {
   SalonlarCevabi, YerlesimCevabi, KrokiAyariCevabi, KrokiAyariGovdesi,
 } from '#paylasilan/sozlesme/atolye.ts';
 import type { GozStoklariCevabi, HaritaOzetiCevabi, KonumAyrintiCevabi, KonumMalzemeleriCevabi, MalzemeAyrintiCevabi, MalzemelerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { FirmaHaritasiCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
+import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import type { SonOlaylarCevabi as ArkonSonOlaylarCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { MakineDurumlariCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { Emir, EmirlerCevabi, SonOlaylarCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type * as StokIslemleri from '#paylasilan/islemler/stok.ts';
 import { api, ApiHatasi, OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { emirlerIstasyonaGore, istasyonEmirGruplari, hucreAnahtari } from './kurallar.ts';
 import type { MakineArizasi } from './kurallar.ts';
@@ -201,6 +204,17 @@ export function useStokKonumuOlmayanYer(): number | null {
   const q = useQuery({ queryKey: ['atolye', 'stok-esleme-durumu'], queryFn: stokEslemeDurumu, enabled: okur });
   return okur ? q.data?.eslenmemis ?? null : null;
 }
+
+// Türkiye haritası (4707). Yetki yoksa istek atılmaz: firma kartını okuyamayan yalnız dışarıda işi olanları görür, stok okumayan yalnız firmaları.
+const DIS_IS_ARALIK_MS = 60_000;
+export function useFirmaHaritasi() {
+  return useQuery({ queryKey: anahtarlar.firmaHaritasi, queryFn: () => api.get<FirmaHaritasiCevabi>('/musteri-tedarikci/harita'), enabled: useYetki().var('musteri-tedarikci.oku') });
+}
+export function useDisFirmalar() {
+  const okur = useOturum().data?.islemler.some(stokOkurMu) === true;
+  return useQuery({ queryKey: anahtarlar.disFirmalar, queryFn: () => api.get<DisFirmalarCevabi>('/stok/dis-firmalar'), enabled: okur, refetchInterval: DIS_IS_ARALIK_MS });
+}
+export const turkiyeyiGorurMu = (islemler: readonly string[]): boolean => islemler.some((i) => i === 'musteri-tedarikci.oku' || stokOkurMu(i));
 
 export function useGozStogu(gozId: number | null, acik: boolean) {
   return useQuery({

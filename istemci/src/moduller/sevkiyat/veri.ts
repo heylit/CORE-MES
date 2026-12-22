@@ -1,7 +1,7 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, HaritaCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
   SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -50,9 +50,6 @@ export const useKonumOnerisi = (firmaId: number | null) =>
   });
 export const useAraclar = () =>
   useQuery({ queryKey: anahtarlar.araclar, queryFn: () => api.get<AraclarCevabi>('/sevkiyat/araclar') });
-// Harita verisi büyüktür ve oturum boyunca değişmez.
-export const useHarita = () =>
-  useQuery({ queryKey: anahtarlar.harita, queryFn: async () => (await api.get<HaritaCevabi>('/sevkiyat/harita')).harita, staleTime: Infinity, gcTime: Infinity });
 export const useTrafik = (tarih: string, dakika: number, etkin: boolean) =>
   useQuery({
     queryKey: anahtarlar.trafik(tarih, dakika), enabled: etkin, staleTime: Infinity,

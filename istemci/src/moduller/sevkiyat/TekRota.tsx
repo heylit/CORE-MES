@@ -9,7 +9,7 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import {
   AMAC_ADI, ARAC_TURLERI, ARAC_TURU_ADI, NOKTA_TURLERI, NOKTA_TURU_ADI, sayiMetni, tarihMetni, bugun, isaretli, kilometreMetni, paraMetni, saatMetni, sureMetni,
 } from './bicim.ts';
-import type { HaritaCizgisi, HaritaIsareti } from './Harita.tsx';
+import type { HaritaCizgisi, HaritaIsareti } from '../../ortak/harita/Harita.tsx';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { OncelikSecimi } from './OncelikSecimi.tsx';
 import { BaglantiKutusu, tekRotaAdresi } from './SurucuBaglantisi.tsx';

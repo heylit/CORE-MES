@@ -129,7 +129,7 @@
 .tc-sevkiyat-sutun .tc-sevkiyat-arac .tc-sevkiyat-durak-adi { flex-basis: calc(var(--b-6) * 3); }
 .tc-sevkiyat-sutun-sekmeleri { display: none; min-width: 0; }
 .tc-sevkiyat-liste > .tc-sevkiyat-harita-paneli { position: relative; top: auto; }
-.tc-sevkiyat-liste > .tc-sevkiyat-harita-paneli .tc-sevkiyat-harita { aspect-ratio: 16 / 7; }
+.tc-sevkiyat-liste > .tc-sevkiyat-harita-paneli .tc-harita { aspect-ratio: 16 / 7; }
 .tc-sevkiyat-oncelik-yazisi b { color: var(--ink); }
 @media (max-width: 1023px) {
   .tc-sevkiyat-sutun-sekmeleri { display: block; }
@@ -138,7 +138,7 @@
   .tc-sevkiyat-sutun[data-gizli] { display: none; }
 }
 @media (max-width: 767px) {
-  .tc-sevkiyat-liste > .tc-sevkiyat-harita-paneli .tc-sevkiyat-harita { aspect-ratio: 4 / 3; }
+  .tc-sevkiyat-liste > .tc-sevkiyat-harita-paneli .tc-harita { aspect-ratio: 4 / 3; }
   .tc-sevkiyat-oncelik-yazisi { display: none; }
 }
 .tc-sevkiyat-pano-baslik { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
@@ -157,9 +157,6 @@
 
 /* harita */
 .tc-sevkiyat-harita-paneli { position: sticky; top: var(--b-3); padding: 0; overflow: hidden; }
-.tc-sevkiyat-harita { position: relative; width: 100%; aspect-ratio: 4 / 3; background: var(--bg2); }
-.tc-sevkiyat-harita canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-.tc-sevkiyat-harita[data-secim] canvas { cursor: crosshair; }
 .tc-sevkiyat-harita-araclari { position: absolute; top: var(--b-2); right: var(--b-2); display: grid; gap: var(--b-1); }
 .tc-sevkiyat-harita-araclari { padding: var(--b-1); border-radius: var(--yari-1); background: var(--panel-solid); }
 .tc-sevkiyat-harita-ipucu { position: absolute; top: var(--b-2); left: var(--b-2); padding: var(--b-1) var(--b-2); background: var(--hazard); color: var(--on-hazard); border-radius: var(--yari-1); font-size: var(--yazi-s); }

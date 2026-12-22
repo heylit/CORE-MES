@@ -1,0 +1,50 @@
+/* Türkiye haritası (4707): firma kutuları haritanın üstündeki katmandadır; yerlerini turkiye-kurallar.ts hesaplar. */
+.tc-turkiye { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); min-width: 0; }
+.tc-turkiye-ust > * { min-width: 0; max-width: 100%; }
+.tc-turkiye-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-turkiye-alan { position: relative; overflow: hidden; border: 1px solid var(--edge2); border-radius: var(--yari-2); }
+.tc-turkiye-alan > .tc-harita { aspect-ratio: auto; height: max(20rem, calc(100dvh - 23rem)); }
+.tc-turkiye-katman { position: absolute; inset: 0; pointer-events: none; }
+.tc-turkiye-katman > button { position: absolute; pointer-events: auto; cursor: pointer; color: var(--ink); }
+.tc-turkiye-isaret { width: var(--b-3); height: var(--b-3); padding: 0; transform: translate(-50%, -50%); background: var(--muted); border: var(--pay-ince) solid var(--panel-solid); border-radius: var(--pay-ince); font-size: var(--yazi-xs); }
+.tc-turkiye-isaret::after { content: ''; position: absolute; inset: calc(-1 * var(--b-2)); }
+.tc-turkiye-isaret[data-coklu] { width: auto; min-width: var(--b-5); height: var(--b-5); padding: 0 var(--b-1); background: var(--panel-solid); border: 1px solid var(--muted); color: var(--muted); font-weight: 700; border-radius: var(--yari-1); }
+.tc-turkiye-isaret[data-isli] { background: var(--sig); }
+.tc-turkiye-isaret[data-gec] { background: var(--stop); }
+.tc-turkiye-isaret[data-coklu][data-isli] { background: var(--panel-solid); border: var(--pay-ince) solid var(--sig); color: var(--ink); }
+.tc-turkiye-isaret[data-coklu][data-gec] { border-color: var(--stop); }
+.tc-turkiye-kutu { display: grid; justify-items: start; align-content: center; padding: var(--pay-ince) var(--b-2); background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-1); box-shadow: var(--golge-1, none); font-size: var(--yazi-s); line-height: 1.25; white-space: nowrap; text-align: left; }
+.tc-turkiye-kutu[data-durum="calisiyor"], .tc-turkiye-kutu[data-durum="sirada"] { border-inline-start: var(--b-1) solid var(--sig); }
+.tc-turkiye-kutu[data-durum="durdu"] { border-color: var(--stop); border-inline-start: var(--b-1) solid var(--stop); }
+.tc-turkiye-kutu[data-durum="durdu"] small { color: var(--stop); font-weight: 700; }
+.tc-turkiye-kutu small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-turkiye-kutu[data-durum="bos"] b { font-weight: 500; }
+.tc-turkiye-kutu[data-yaklasik] { border-style: dashed; }
+.tc-turkiye-kutu[aria-pressed="true"] { outline: var(--pay-ince) solid var(--hazard); }
+.tc-turkiye-fabrika { display: inline-flex; align-items: center; gap: var(--b-1); transform: translate(-50%, calc(-100% - var(--b-1))); padding: var(--b-1) var(--b-2); background: var(--hazard); border: 0; border-radius: var(--yari-1); font-size: var(--yazi-s); white-space: nowrap; }
+.tc-turkiye-katman > .tc-turkiye-fabrika { color: var(--on-hazard); }
+.tc-turkiye-fabrika::after { content: ''; position: absolute; left: 50%; top: 100%; width: var(--pay-ince); height: var(--b-1); background: var(--hazard); }
+.tc-turkiye-arac { position: absolute; top: var(--b-2); right: var(--b-2); display: grid; gap: var(--b-1); padding: var(--b-1); background: var(--panel-solid); border-radius: var(--yari-1); }
+.tc-turkiye-lejant { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); font-size: var(--yazi-xs); color: var(--muted); }
+.tc-turkiye-ust-sag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-turkiye-lejant > span { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-turkiye-lejant i { min-width: var(--b-5); padding: 0 var(--b-1); border: 1px solid var(--muted); border-radius: var(--yari-1); background: var(--panel-solid); font-style: normal; font-weight: 700; text-align: center; }
+.tc-turkiye-lejant i[data-tur="kutu"] { height: var(--b-4); border-radius: var(--b-1); border-color: var(--muted); border-inline-start: var(--b-1) solid var(--sig); }
+.tc-turkiye-lejant i[data-tur="kesik"] { border-radius: var(--b-1); height: var(--b-4); border-style: dashed; }
+.tc-turkiye-liste { position: absolute; top: var(--b-2); right: calc(var(--dokunma) + var(--b-5)); bottom: var(--b-2); width: min(20rem, 60%); overflow: auto; padding: var(--b-3); background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-2); }
+.tc-turkiye-liste header { display: flex; justify-content: space-between; align-items: center; }
+.tc-turkiye-liste-ic { display: grid; gap: var(--b-2); }
+.tc-turkiye-katman > [data-x] { left: var(--tc-turkiye-x); top: var(--tc-turkiye-y); }
+.tc-turkiye-kutu { width: var(--tc-turkiye-en); }
+.tc-turkiye-katman > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tc-turkiye-katman line { stroke: var(--muted); stroke-width: 1; }
+.tc-turkiye-il { position: absolute; transform: translate(-50%, -50%); font-size: var(--yazi-xs); color: var(--muted); white-space: nowrap; }
+@media (max-width: 767px) { .tc-turkiye-fabrika b { display: none; } .tc-turkiye-alan > .tc-harita { height: max(18rem, calc(100dvh - 30rem)); }
+  .tc-turkiye-arac { top: auto; bottom: var(--b-2); }
+  .tc-turkiye-arac .tc-turkiye-genis { display: none; } }
+.tc-turkiye-isler { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-turkiye-isler li { display: grid; justify-items: start; gap: var(--b-1); padding-top: var(--b-2); border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.tc-turkiye-kart h4 { margin: 0 0 var(--b-2); font-size: var(--yazi-s); }
+@media (min-width: 768px) { .tc-turkiye-kart[data-sagda] { left: auto; right: calc(var(--dokunma) + var(--b-5)); } }
+.tc-turkiye-pencere { display: grid; gap: var(--b-3); }
+.tc-turkiye-pencere .tc-atolye-kart { position: static; width: 100%; max-height: none; padding: 0; border: 0; box-shadow: none; }
