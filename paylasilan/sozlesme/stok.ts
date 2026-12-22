@@ -1866,8 +1866,10 @@ export const isMalzemeleriCevabi = z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
       birim: z.string().nullable(),
-      // birAdet: bir adet için; gereken: kalan adet için. eksik: istasyonda bir adetlik yok.
+      // birAdet: bir adet için; gereken: kalan adet için. eksik: istasyondan beklenen bir adetlik yok.
       birAdet: ondalikMetinSemasi, gereken: ondalikMetinSemasi, istasyonda: ondalikMetinSemasi, eksik: z.boolean(),
+      // Gerekenin emre elle verilenden (üretime sarf) karşılanan payı; istasyon bakiyesinde değildir. Yoksa alan gelmez.
+      emreVerilen: ondalikMetinSemasi.optional(),
       yerler: uretimHazirligiCevabi.shape.eksikler.element.shape.yerler,
       istek: uretimHazirligiCevabi.shape.eksikler.element.shape.istek,
       // Önceki adımın parçası: depodan istenmez, yalnız bulunduğu istasyondan alınır.

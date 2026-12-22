@@ -392,6 +392,20 @@ export const emrinHavuzAkisi = (db: Db, uretimEmriId: number, malzemeId: number)
         AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
       GROUP BY 1, 2, 3, 4`, [uretimEmriId, malzemeId]);
+// 4675: aynı akış, birden çok emir için tek okumada; yalnız elle verileni olan emir ve malzeme çiftleri döner (çoğu emirde yoktur).
+export const emirlerinElleAkisi = (db: Db, uretimEmriIdler: readonly number[]): Promise<{ uretimEmriId: number; malzemeId: number; tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
+  db.sorgu(
+    `WITH elle AS (
+       SELECT DISTINCT h.uretim_emri_id, h.malzeme_id FROM stok_hareketi h
+        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.is_emri_id IS NULL AND h.kaynak_statu_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id))
+     SELECT h.uretim_emri_id AS "uretimEmriId", h.malzeme_id AS "malzemeId", h.tur, h.kaynak_statu_id AS "kaynakStatuId",
+            CASE WHEN h.tur = 'transfer' THEN h.hedef_statu_id END AS "hedefStatuId",
+            (h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.is_emri_id IS NULL AND h.kaynak_statu_id IS NULL) AS elle, sum(h.miktar)::text AS miktar
+       FROM elle e JOIN stok_hareketi h ON h.uretim_emri_id = e.uretim_emri_id AND h.malzeme_id = e.malzeme_id
+      WHERE ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
+          OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
+      GROUP BY 1, 2, 3, 4, 5, 6`, [uretimEmriIdler]);
 // Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı adımsızdır, karışmaz.
 // Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231). Çıkış hangi yerden düştüyse oraya döner (4369:
 // taşınanın hurdası öncül istasyondan da düşebilir; yer listesi sonradan değişse de bulunur). Hurda yalnız adımla yazılır.
