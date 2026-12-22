@@ -1070,6 +1070,52 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(giren.get(e.sonraki)?.gonderilebilir, 10, 'sonraki adıma giren');
   });
 
+  test('4708: depo listesindeki fason dönüşü siparişsiz de siparişli de kabul edilir; ekranın okuduğu iş, sipariş ve kalem birbirini tutar', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const gidenEmir = async () => {
+      const e = await surenEmir(f.firmaId);
+      await e.uret(5);
+      const b = await birakFirma(`fason:${String(e.fasonIsEmriId)}`);
+      assert.equal(b.durum, 200, JSON.stringify(b.govde));
+      assert.equal((await cikisYap(b.govde.kalemIdleri[0]!)).durum, 200);
+      return e;
+    };
+    interface Kalem { kalemId: number; is: string; kaynak: string; isEmriId: number | null; adet: string; kabulAdet: string | null; siparisSatirId: number | null }
+    const donusKalemleri = async (isEmriId: number) => (await istek<{ satirlar: Kalem[] }>('depo', 'GET', '/stok/depo-sevk')).govde.satirlar
+      .filter((k) => k.isEmriId === isEmriId && k.is === 'kabul');
+    const acikSiparisler = async (isEmriId: number) => (await istek<AcikSiparisSatirlariCevabi>('depo', 'GET', '/stok/acik-siparis-satirlari')).govde.satirlar.filter((x) => x.isEmriId === isEmriId);
+    const kabulEt = (tur: string, satir: object) => istek<{ mesaj?: string }>('depo', 'POST', '/stok/mal-kabul', { tur, irsaliyeNo: '', irsaliyeTarihi: null, satirlar: [satir] });
+
+    const e = await gidenEmir();
+    const [kalem, ...baska] = await donusKalemleri(e.fasonIsEmriId);
+    assert.deepEqual([baska.length, kalem!.kaynak, Number(kalem!.adet), kalem!.siparisSatirId], [0, 'fason-donus', 5, null]);
+    assert.deepEqual(await acikSiparisler(e.fasonIsEmriId), []);
+    const is = (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(e.fasonIsEmriId)}`)).govde.isler.find((x) => x.isEmriId === e.fasonIsEmriId)!;
+    assert.equal(is.gonderilen - is.donen, 5);
+    const satir = { malzemeId: is.donenKart.malzemeId, miktar: '2', parti: null, ambalaj: null, sevkKalemiId: kalem!.kalemId };
+    const issiz = await kabulEt('diger', satir);
+    assert.deepEqual([issiz.durum, issiz.govde.mesaj], [400, 'Bu kalem bir fason dönüşüdür; satır aynı fason işine bağlanır.']);
+    const ilk = await kabulEt('satin_alma', { ...satir, fasonIsi: { isEmriId: e.fasonIsEmriId } });
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    assert.deepEqual((await donusKalemleri(e.fasonIsEmriId)).map((k) => [Number(k.adet), Number(k.kabulAdet)]), [[5, 2]], 'kısmi kabulde kalem açık kalır');
+    const kalan = await kabulEt('satin_alma', { ...satir, miktar: '3', fasonIsi: { isEmriId: e.fasonIsEmriId } });
+    assert.equal(kalan.durum, 200, JSON.stringify(kalan.govde));
+    assert.deepEqual(await donusKalemleri(e.fasonIsEmriId), []);
+    const bekleyen = (await istek<SiparisBagiBekleyenlerCevabi>('depo', 'GET', '/stok/fason-siparis-bekleyenler')).govde.satirlar.filter((x) => x.isEmriId === e.fasonIsEmriId);
+    assert.deepEqual(bekleyen.map((x) => Number(x.miktar)).sort(), [2, 3], 'siparişsiz dönüş sipariş bağı bekler');
+
+    const s = await gidenEmir();
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [siparisSatirId, s.fasonIsEmriId]);
+    assert.deepEqual((await acikSiparisler(s.fasonIsEmriId)).map((x) => [x.id, x.malzemeTur]), [[siparisSatirId, 'hizmet']]);
+    const [sipKalemi] = await donusKalemleri(s.fasonIsEmriId);
+    const siparisli = await kabulEt('satin_alma', { ...satir, miktar: '5', sevkKalemiId: sipKalemi!.kalemId, siparisSatirId, fasonIsi: { isEmriId: s.fasonIsEmriId } });
+    assert.equal(siparisli.durum, 200, JSON.stringify(siparisli.govde));
+    assert.deepEqual(await donusKalemleri(s.fasonIsEmriId), []);
+    assert.equal((await istek<SiparisBagiBekleyenlerCevabi>('depo', 'GET', '/stok/fason-siparis-bekleyenler')).govde.satirlar.some((x) => x.isEmriId === s.fasonIsEmriId), false);
+  });
+
   test('4699: iki kişi aynı anda gönderir ya da bırakırsa biri 409 alır, parça bir kez gider; geri alınan çıkışın dönüşü kabul edilemez', async () => {
     const f = await fasonFirmaKur(false);
     const e = await surenEmir(f.firmaId);
