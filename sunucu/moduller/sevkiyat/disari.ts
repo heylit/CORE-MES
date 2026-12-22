@@ -113,3 +113,6 @@ export async function belgeNoluSevkIsleri(db: Db, belgeNolar: readonly string[])
 // 4324 D1: satış satırlarının (emirsiz kalem) ve emirlerin (ürün) depo çıkışları; teslim performansı fiili sevk gününü buradan okur.
 export const siparisDepoCikislari = (db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<sorgu.DepoCikisiSatiri[]> =>
   sorgu.depoCikislari(db, satisSatirIdleri, emirIdleri);
+
+// 4707: fabrikanın haritadaki yeri; stok, dışarıda işi olan firmalarla birlikte döner.
+export { fabrikaKonumu } from './servis.ts';

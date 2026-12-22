@@ -257,6 +257,8 @@ export async function kalemiStoktanGeriAl(db: Db, talepId: string, kalemId: stri
 }
 
 // 3401-1 a: satın almada fiyat gören işlemler; logo modülü Logo belge aramasında alış tutarını bunlarla açar.
+// 4707: haritadaki fason gecikmesi Dış operasyonlarla aynı kuraldan (fiyat taşımaz, saf).
+export { fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
 export { FIYAT_GOREN_ISLEMLER } from './kurallar.ts';
 
 // 3405-1 a: kademeli uyarı kaynakları (onay bekleyen, siparişi verilmeyen, cevapsız teklif, teslim); bağ kablolamadadır.

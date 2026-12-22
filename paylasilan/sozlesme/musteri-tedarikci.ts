@@ -276,6 +276,25 @@ export const firmaSecimSatiri = firmaSemasi.pick({ id: true, kod: true, ad: true
 export const firmaSecimCevabi = z.object({ firmalar: z.array(firmaSecimSatiri).max(FIRMA_ARAMA_SINIRI) });
 export type FirmaSecimCevabi = z.output<typeof firmaSecimCevabi>;
 
+// 4707: Türkiye haritasında duran firmalar. Alan listesi kapalıdır (strict): açık adres, telefon, e-posta ve vergi no haritaya gitmez.
+// Konum firma kartının merkezi, yoksa ilk koordinatlı adresidir; ikisi de yoksa null (ekran il merkezine "yaklaşık" koyar).
+export const HARITA_FIRMA_SINIRI = 5000;
+export const haritaFirmasi = z.strictObject({
+  id: z.number().int().positive(),
+  ad: z.string(),
+  tur: firmaTuru,
+  fason: z.boolean(),
+  il: z.string().nullable(),
+  ilce: z.string().nullable(),
+  yurtDisi: z.boolean(),
+  enlem: z.number().nullable(),
+  boylam: z.number().nullable(),
+});
+export type HaritaFirmasi = z.output<typeof haritaFirmasi>;
+// toplam: sınırı aşan kayıtta listeye sığmayan firma sessizce kaybolmaz.
+export const firmaHaritasiCevabi = z.strictObject({ firmalar: z.array(haritaFirmasi).max(HARITA_FIRMA_SINIRI), toplam: z.number().int().nonnegative() });
+export type FirmaHaritasiCevabi = z.output<typeof firmaHaritasiCevabi>;
+
 // Tedarikçi karnesi (1259 c, 1260 a). Karnenin sahibi Müşteri-Tedarikçi'dir; satın alma teslimi, Kalite Merkezi lot kararını kendi
 // işlemi içinde olay olarak iter (disari.ts), çünkü Müşteri-Tedarikçi onları ithal ederse modül döngüsü olur (ADR 0006).
 // Az alım yapılan tedarikçide kısa dönem anlamlı veri vermez; puan her gün kayan son 12 ayla hesaplanır.

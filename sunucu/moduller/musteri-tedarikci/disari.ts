@@ -8,6 +8,8 @@ export {
   fasonFirmalari, firmaAdlari, firmaKisaltmasi, firmaLogoKodlari, firmaAra, logoCarisiOlanFirmalar, firmaDurumuDegistir, firmaKonumlari, firmaNoKoddan, firmaOzeti, firmaOzetleri, firmaVarMi, musteriSiniflari, tumFirmalar,
 } from './servis.ts';
 export type { DefterEki, FirmaKonumu, FirmaOzeti } from './servis.ts';
+// 4707: dışarıda işi olan firmaların harita kaydı (tek sorgu); koordinatı göstermek için musteri-tedarikci.oku çağıranda denetlenir.
+export { haritaFirmalari } from './servis.ts';
 // 4668: Üretim akışında seçilen işaretsiz tedarikçiyi fason işaretler; yetki (musteri-tedarikci.yaz) çağıranın ucunda.
 export { firmayiFasonIsaretle } from './servis.ts';
 // 2133-1 b: firma ya da adresi yazılınca sevkiyat noktasını açar ya da günceller; bağ sunucu/kablolama.ts'te.

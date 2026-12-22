@@ -11,6 +11,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { bekleyenlerCevabi, tumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { depoCikisCevabi, depoSevkCevabi, partiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import type { PartiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -369,7 +370,18 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const durum = (d: string) => istek('depo', 'POST', `/sevkiyat/isler/${c.govde.is.id}/durum`, { durum: d, tarih, not: null });
 
+    // 4707: müşteriye yoldaki parça haritada sevkiyattır, günü işin günüdür; teslimde kalkar.
+    const disIsler = async () => (await istek<DisFirmalarCevabi>('depo', 'GET', '/stok/dis-firmalar')).govde.firmalar.find((x) => x.firmaId === firmaId)?.isler
+      .map((i) => [i.yer, i.tur, Number(i.miktar), i.uretimEmriId, i.tarih, i.opNo]);
+    const s: UrunSevkSatiri = { isId: c.govde.is.id, uretimEmriId: id, adet: '5', firmaId };
+    await gecis(s, 'havuzda', 'yolda');
+    assert.deepEqual(await disIsler(), [['yolda', 'sevkiyat', 5, id, null, null]], 'yola çıkmamış işin günü yazılmaz');
+    await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'yolda' WHERE id = $1", [c.govde.is.id]);
+    assert.deepEqual(await disIsler(), [['yolda', 'sevkiyat', 5, id, tarih, null]]);
+    await o().sahip.sorgu("UPDATE sevkiyat_isi SET durum = 'havuzda' WHERE id = $1", [c.govde.is.id]);
+    await gecis(s, 'yolda', 'havuzda');
     assert.equal((await durum('tamamlandi')).durum, 200);
+    assert.equal(await disIsler(), undefined);
     assert.deepEqual([await bakiye('k.tur', 'istasyon', id), await sevkCikisi(id)], [0, 5]);
     // İleri izlenebilirlik (Sevkiyat madde 4): ürün partisinin izi emrin sevklerini müşterisiyle verir.
     const parti = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_parti WHERE uretim_emri_id = $1', [id]))!.id;

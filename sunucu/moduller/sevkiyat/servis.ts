@@ -138,6 +138,13 @@ async function fabrikaAyari(db: Db): Promise<{ enlem: number; boylam: number; ad
   const adres = (await sistemAyariOku(db, 'sevkiyat.fabrika-adres')).trim();
   return enlem === null || boylam === null ? null : { enlem, boylam, adres: adres === '' ? null : adres };
 }
+// 4707: Türkiye haritasındaki "Fabrikamız" kutusu; Güzergâh'taki fabrika noktasıyla aynı yer (önce ayar, yoksa kayıtlı nokta).
+export async function fabrikaKonumu(db: Db): Promise<{ enlem: number; boylam: number } | null> {
+  const ayar = await fabrikaAyari(db);
+  if (ayar !== null) return { enlem: ayar.enlem, boylam: ayar.boylam };
+  const nokta = (await sorgu.noktalariGetir(db)).find((n) => n.tur === 'fabrika' && n.aktif);
+  return nokta === undefined ? null : { enlem: Number(nokta.enlem), boylam: Number(nokta.boylam) };
+}
 // Bağlı noktanın adı Müşteriler ve Tedarikçiler modülündeki firmadan okunur; ayarda fabrika konumu varsa fabrika noktası oradan çıkar ve döner.
 // 1289 a: bağlı noktanın adresi ve konumu firma kartındaki seçili adresten (yoksa merkezden) okunur; kayıttaki değerler son yazılan kopyadır.
 async function noktalariOku(db: Db): Promise<KonumluNokta[]> {

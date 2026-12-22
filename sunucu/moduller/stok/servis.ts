@@ -1,5 +1,6 @@
 export * from './servis/ortak.ts';
 export * from './servis/pano.ts';
+export * from './servis/dis-firmalar.ts';
 export * from './servis/depo.ts';
 export * from './servis/malzeme.ts';
 export * from './servis/giris.ts';

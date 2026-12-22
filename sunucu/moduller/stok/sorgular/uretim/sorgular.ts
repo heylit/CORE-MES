@@ -197,6 +197,31 @@ export const netStatuDonusumleri = (db: Db, konumId: number, malzemeId: number, 
         AND (h.hedef_statu_id IS NOT DISTINCT FROM $4) <> (h.kaynak_statu_id IS NOT DISTINCT FROM $4)
       GROUP BY 1, 2 HAVING sum(CASE WHEN h.hedef_statu_id IS NOT DISTINCT FROM $4 THEN h.miktar ELSE -h.miktar END) > 0
       ORDER BY 1, 2 NULLS FIRST`, [konumId, malzemeId, [emirler].flat(), hedefStatuId]);
+// 4707: firmalara bağlı yerlerdeki (yolda, fason) bütün bakiye tek sorguda. Emir partisindeki parçanın emri partidedir; girdili emirde
+// giden yarı parça tedarikçi partisindedir, emri yalnız hareketlerinden bilinir (netler, en eskiden). Net bakiyeyi aşabilir: kural kırpar.
+export interface FirmadakiStok {
+  firmaId: number; yer: 'yolda' | 'fason'; malzemeId: number; miktar: string; uretimEmriId: number | null; netler: { uretimEmriId: number; net: string }[];
+}
+export const firmalardakiStok = (db: Db): Promise<FirmadakiStok[]> =>
+  db.sorgu(
+    `WITH b AS (
+       SELECT k.id AS konum, k.firma_id, k.tur, b.malzeme_id AS malzeme, b.parti_id AS parti, p.uretim_emri_id AS emir, sum(b.miktar) AS m
+         FROM stok_konum k JOIN stok_bakiye b ON b.konum_id = k.id LEFT JOIN stok_parti p ON p.id = b.parti_id
+        WHERE k.firma_id IS NOT NULL AND k.tur IN ('yolda', 'fason') AND b.miktar > 0
+        GROUP BY k.id, k.firma_id, k.tur, b.malzeme_id, b.parti_id, p.uretim_emri_id),
+     emirsiz AS (SELECT DISTINCT konum FROM b WHERE emir IS NULL),
+     akis AS (
+       SELECT h.id, h.hedef_konum_id AS konum, h.malzeme_id AS malzeme, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.uretim_emri_id AS emir, h.miktar AS m
+         FROM stok_hareketi h WHERE h.hedef_konum_id IN (SELECT konum FROM emirsiz) AND h.uretim_emri_id IS NOT NULL
+       UNION ALL
+       SELECT h.id, h.kaynak_konum_id, h.malzeme_id, h.parti_id, h.uretim_emri_id, -h.miktar
+         FROM stok_hareketi h WHERE h.kaynak_konum_id IN (SELECT konum FROM emirsiz) AND h.uretim_emri_id IS NOT NULL),
+     net AS (SELECT konum, malzeme, parti, emir, sum(m) AS m, min(id) AS ilk FROM akis GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0)
+     SELECT b.firma_id AS "firmaId", b.tur AS yer, b.malzeme AS "malzemeId", b.m::text AS miktar, b.emir AS "uretimEmriId",
+            COALESCE(json_agg(json_build_object('uretimEmriId', n.emir, 'net', n.m::text) ORDER BY n.ilk, n.emir) FILTER (WHERE n.emir IS NOT NULL), '[]'::json) AS netler
+       FROM b LEFT JOIN net n ON b.emir IS NULL AND n.konum = b.konum AND n.malzeme = b.malzeme AND n.parti IS NOT DISTINCT FROM b.parti
+      GROUP BY b.konum, b.firma_id, b.tur, b.malzeme, b.parti, b.emir, b.m
+      ORDER BY b.firma_id, b.tur, b.malzeme, b.parti`);
 // Emrin bu konumdan teslim edilen miktarı: yoldaki gönderilen, alınan alınan kadar sayılır; red ve iptal sayılmaz.
 export const konumdanTeslimEdilen = async (db: Db, konumId: number, uretimEmriId: number): Promise<string> =>
   (await db.tek<{ m: string }>(
