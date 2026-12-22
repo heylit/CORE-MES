@@ -1408,6 +1408,7 @@ const hataliUclari = [
     yol: '/uretim-emirleri/:id/hatali',
     yetki: 'terminal.uret',
     tekrarKorumali: true,
+    kilitlenmedeYinele: true,
     parametre: emirParametresi,
     govde: hataliGovdesi,
     cevap: hataliCevabi,

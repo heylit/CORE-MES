@@ -101,13 +101,14 @@ export const refakatSoyu = async (db: Db, id: number): Promise<number[]> =>
        UNION ALL SELECT r.id, g.derinlik + 1 FROM gelen g JOIN stok_refakat_partisi r ON r.birlestigi_refakat_partisi_id = g.id WHERE g.derinlik < 20)
      SELECT id FROM ust UNION SELECT id FROM gelen`, [id])).map((r) => r.id);
 // Lotun kartları (lot izi): lotu taşıyan kartlar, parti üretim partisiyse onu üreten kart, bunların alt (kol) kartları ve bunlara
-// (dolaylı) birleşenler. Lota bağlanırken başka karta birleşen istisna kartı lotu almaz; birleşme bağıyla gelir.
+// (dolaylı) birleşenler. Üretim lotunda soyundan doğanlar da gelir (bölme, hatalı, numara değişimi): eski numara aranınca yenileri görünür. Lota bağlanırken başka karta birleşen istisna kartı lotu almaz; birleşme bağıyla gelir.
 export const lotunKartlari = async (db: Db, partiId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `WITH RECURSIVE k(id, derinlik) AS (
        SELECT r.id, 0 FROM stok_refakat_partisi r
         WHERE r.parti_id = $1 OR r.id = (SELECT p.refakat_partisi_id FROM stok_parti p WHERE p.id = $1)
        UNION SELECT r.id, k.derinlik + 1 FROM k JOIN stok_refakat_partisi r ON r.ust_refakat_partisi_id = k.id OR r.birlestigi_refakat_partisi_id = k.id
+          OR EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu s WHERE s.ust_refakat_partisi_id = k.id AND s.alt_refakat_partisi_id = r.id AND s.tur <> 'tuketim')
         WHERE k.derinlik < 20)
      SELECT DISTINCT id FROM k ORDER BY id`, [partiId])).map((r) => r.id);
 export interface RefakatCiktisiHam { partiId: number; lotNo: string; malzemeId: number; refakatPartisiId: number; eldeki: string }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kalipHatasi, numaraDonemi, numaraKur } from '#paylasilan/numara.ts';
 import { STOK_AYARLARI } from '#paylasilan/ayarlar/stok.ts';
-import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli } from './uretim-lotu-kurallar.ts';
+import { BIRLESMIS_LOT, birlesmeEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, REWORK_ADIMI_BELIRSIZ, REWORK_ANA_LOT_YOK, reworkAyriSurer, type ReworkKatilimi, BOS_SAYACLAR, HURDA_LOTU, KARANTINA_BEKLER, KARANTINA_SECENEGI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, kararliKarantina, LOT_HARF_SIRASI_EN_COK, harfEki, lotDagilimi, lotNoEkli, lotBolmeSatiri, lotGonderimi, sonrakiEk, uretimLotuSecenekleri, uretimLotuTeslimEngeli , devirUyarisi, type DevirAdimi, type DevredilecekLot, hedefDevirEngeli, LOT_EMRI_ACIK, lotDevirEngeli, hurdaLotuMu, numaraDegismezNedeni } from './uretim-lotu-kurallar.ts';
 
 test('4620 harf eki: I, O, K, H, W atlanir; 21 harften sonra AA, AB', () => {
   const tek = Array.from({ length: 21 }, (_, i) => harfEki(i + 1));
@@ -33,20 +33,30 @@ test('4620 ek uzamaz: -C bolununce -D ve -E (kok sayacindan)', () => {
   assert.equal(lotNoEkli('UL-2600123', ekler[2]!), 'UL-2600123-C');
 });
 
-test('4620 K/H/W sayaci kok basina ayri, harf sayacini degistirmez', () => {
-  const k1 = sonrakiEk({ harf: 3, k: 0, h: 0, w: 0 }, 'karantina');
-  assert.ok(k1.tamam);
-  assert.equal(k1.ek, 'K1');
-  const k2 = sonrakiEk(k1.sayaclar, 'karantina');
-  assert.ok(k2.tamam);
-  assert.equal(k2.ek, 'K2');
-  const h1 = sonrakiEk(k2.sayaclar, 'hurda');
-  assert.ok(h1.tamam);
-  assert.equal(h1.ek, 'H1');
-  const w1 = sonrakiEk(h1.sayaclar, 'rework');
-  assert.ok(w1.tamam);
-  assert.equal(w1.ek, 'W1');
-  assert.deepEqual(w1.sayaclar, { harf: 3, k: 2, h: 1, w: 1 });
+test('4694 hatali lotu -H, sonra -H02; eski -K hurdasi -H<n>, rework -W<n>; sayaclar kok basina, harf sayaci degismez', () => {
+  let s = { harf: 3, k: 2, h: 0, w: 0 };
+  const ekler: string[] = [];
+  for (const tur of ['karantina', 'karantina', 'hurda', 'karantina', 'rework', 'karantina'] as const) {
+    const r = sonrakiEk(s, tur);
+    assert.ok(r.tamam);
+    ekler.push(r.ek);
+    s = r.sayaclar;
+  }
+  assert.deepEqual(ekler, ['H', 'H02', 'H3', 'H04', 'W1', 'H05']);
+  assert.deepEqual(s, { harf: 3, k: 2, h: 5, w: 1 });
+  const onuncu = sonrakiEk({ harf: 0, k: 0, h: 9, w: 0 }, 'karantina');
+  assert.ok(onuncu.tamam);
+  assert.equal(onuncu.ek, 'H010', 'bastaki sifir eski hurda lotundan (-H10) ayirir');
+  assert.equal(new Set(ekler).size, ekler.length);
+});
+
+test('4694 numara degismezlik nedenleri: rework, yolda, ayrilmis, hazirlik, eksi; engelsizde degisir', () => {
+  const d = { rework: false, yoldaki: null, ayrilan: false, hazirlikta: false, eksi: false };
+  assert.equal(numaraDegismezNedeni(d), null);
+  assert.deepEqual([
+    numaraDegismezNedeni({ ...d, rework: true }), numaraDegismezNedeni({ ...d, yoldaki: 'TR-1' }), numaraDegismezNedeni({ ...d, ayrilan: true }),
+    numaraDegismezNedeni({ ...d, hazirlikta: true }), numaraDegismezNedeni({ ...d, eksi: true }),
+  ], ['rework lotu numarasını korur', 'lot yolda (TR-1)', 'lotun bir kısmı teslim için ayrılmış', 'lot hazırlık yerinde', 'lotun eksiye düşmüş stoğu var']);
 });
 
 test('4620 harfler bitince bolme reddedilir', () => {
@@ -149,7 +159,9 @@ test('4620 D4b Okut seçenekleri: yolda, depoda, istasyonda, stoksuz ve kapalı 
   assert.deepEqual([kapali.isEmri.acik, kapali.teslimEt.metin], [false, 'Kart kapalı.']);
 });
 
-test('4620 D5c -K lotu: yalnız -K<n> eki kalite kararı bekler; teslim engeli ve Okut seçenekleri nedeni yazar', () => {
+test('4620 D5c hatalı lotu: yalnız -H, -H0<n> ve eski -K<n> eki kalite kararı bekler; teslim engeli ve Okut seçenekleri nedeni yazar', () => {
+  assert.deepEqual(['UL-2600001-H', 'UL-2600001-H02', 'UL-2600001-H010', 'UL-2600001-H10'].map((x) => [karantinaLotuMu(x), hurdaLotuMu(x)]),
+    [[true, false], [true, false], [true, false], [false, true]]);
   assert.deepEqual(['UL-2600001-K1', 'UL-2600001-K12', 'UL-2600001', 'UL-2600001-A', 'UL-2600001-H1', 'UL-2600001-W1', null].map(karantinaLotuMu),
     [true, true, false, false, false, false, false]);
   const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: null, yoldaki: null, uretimLotNo: 'UL-2600001-K1' };
@@ -164,6 +176,8 @@ test('4620 D5d kalite eki lotları: -K kararsız kalitede, kararlı kapandı; -H
   assert.deepEqual([
     kaliteLotu('UL-2600001-K1', null), kaliteLotu('UL-2600001-K1', 'kabul'), kaliteLotu('UL-2600001-H1', null), kaliteLotu('UL-2600001-W2', null), kaliteLotu('UL-2600001-A', null), kaliteLotu(null, null),
   ], ['kalitede', 'kapandi', 'hurda', 'rework', null, null]);
+  assert.deepEqual([null, 'hurda', 'rework', 'kabul'].map((k) => kaliteLotu('UL-2600001-H', k)), ['kalitede', 'hurda', 'kapandi', 'kapandi'], 'hurdada -H kendisi hurda lotu');
+  assert.equal(kaliteLotuEngeli('UL-2600001-H02', 'hurda')?.ileti, HURDA_LOTU);
   assert.deepEqual(kaliteLotuEngeli('UL-2600001-K1', 'sartli_kabul')?.ileti, 'Lot kalite kararıyla kapandı (şartlı kabul); teslim edilmez, bölünmez.');
   assert.deepEqual([kaliteLotuEngeli('UL-2600001-H1', null)?.ileti, kaliteLotuEngeli('UL-2600001-W1', null)], [HURDA_LOTU, null]);
   const l = { durum: 'acik' as const, malzemeId: 7, uretimEmriId: 600, lotPartisi: 5, yoldaki: null };

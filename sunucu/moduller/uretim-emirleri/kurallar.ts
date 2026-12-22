@@ -2652,18 +2652,21 @@ const yuzdeOf = (pay: number, payda: number): number => (payda <= 0 ? 0 : Math.m
 // önizlemesi "sayılanlar kalır" der. Rota yüzdesi esasa göre: 'sure' adımın planlı süresiyle (ayar + birim x hedef) ağırlıklı,
 // planlı süresi olmayan adım bilinenlerin ortalama ağırlığını alır (hiçbiri yoksa eşit); 'adet' adım yüzdelerinin ortalaması; 'adim'
 // biten adım oranı. Adımsız emirde null.
-export function emirIlerlemesi(
-  adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
-): EmirIlerlemesi | null {
-  if (adimlar.length === 0) return null;
+export function adimIlerlemeleri(adet: number, adimlar: readonly IlerlemeAdimi[], katilanlar: readonly KatilanKol[] = []) {
   const sirali = [...adimlar].sort((x, y) => x.sira - y.sira);
   const hedefler = adimAdetleri(sirali, () => adet, katilanlar);
-  const satirlar = sirali.map((a) => {
+  return sirali.map((a) => {
     const hedef = hedefler.get(a.sira) ?? adet;
     const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.canliSaglam ?? 0;
     const yuzde = a.durum === 'tamam' ? 100 : yuzdeOf(yapilan, hedef);
     return { a, hedef, yapilan, yuzde };
   });
+}
+export function emirIlerlemesi(
+  adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
+): EmirIlerlemesi | null {
+  if (adimlar.length === 0) return null;
+  const satirlar = adimIlerlemeleri(adet, adimlar, katilanlar);
   const rota = (() => {
     if (esas === 'adim') return yuzdeOf(satirlar.filter((x) => x.a.durum === 'tamam').length, satirlar.length);
     const sureler = satirlar.map((x) => {
@@ -3174,5 +3177,5 @@ export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A
 }
 
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
-export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-K lotu), kalite karar verir.';
-export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -K lotuna ayrılır. Geçiş iş geçmişine yazıldı.';
+export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-H lotu), kalite karar verir.';
+export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -H lotuna ayrılır. Geçiş iş geçmişine yazıldı.';

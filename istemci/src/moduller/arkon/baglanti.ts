@@ -21,7 +21,7 @@ export { MALZEME_TESLIM_AC } from '../stok/disari.ts';
 export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.ts';
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
 // 4646 D2: rotadaki adımdan Malzeme iste (panel stok modülünde).
-export { adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../stok/disari.ts';
+export { adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeleri, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../stok/disari.ts';
 
 // Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
 export { TezgahSeridi, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';
@@ -577,8 +577,15 @@ export const emirParametresiOku = (deger: string | null): number | null => {
 };
 // Malzeme Teslim'in "İş emrini aç"ı (kart #156) okutulan refakat kartını da verir: `&kart=<refakat partisi id>`; iş o kartla açılır.
 export const KART_PARAMETRESI = 'kart';
-export function emirSeciminiGonder(pencere: Pick<Window, 'dispatchEvent'> & { __tmiEmirSec?: number; __tmiKartSec?: number }, emirId: number, kartId: number | null = null): void {
-  pencere.__tmiEmirSec = emirId;
+// 4704: `&is=<iş emri id>` açılacak adımı söyler; emrin aynı istasyondaki başka adımı açılmaz. Emirsiz de verilebilir.
+export const IS_PARAMETRESI = 'is';
+export function emirSeciminiGonder(
+  pencere: Pick<Window, 'dispatchEvent'> & { __tmiEmirSec?: number; __tmiKartSec?: number; __tmiIsSec?: number }, emirId: number | null, kartId: number | null = null, isEmriId: number | null = null,
+): void {
+  if (emirId === null) delete pencere.__tmiEmirSec;
+  else pencere.__tmiEmirSec = emirId;
+  if (isEmriId === null) delete pencere.__tmiIsSec;
+  else pencere.__tmiIsSec = isEmriId;
   if (kartId === null) delete pencere.__tmiKartSec;
   else pencere.__tmiKartSec = kartId;
   pencere.dispatchEvent(new Event('tmi-emir-sec'));

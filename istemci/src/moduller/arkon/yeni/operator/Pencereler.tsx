@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState } from 'react';
 import { CokSatir, Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { onerileriSuz } from '../../../../../../arkon/web/src/app/neden-kaynagi.ts';
-import type { HataliGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ApiHatasi } from '../../../../ortak/veri/api.ts';
+import type { HataliGovdesi, HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaNedeniYokIletisi } from '../../../../../../arkon/web/src/data/hurda-nedeni.ts';
 import { tmiEmirId, type TmiPaketi } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { sure } from '../cekirdek/bicim.ts';
@@ -43,7 +44,7 @@ export function HurdaPenceresi({ nedenler, kapat, sec }: { nedenler: readonly Sc
   );
 }
 
-export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null }
+export interface HataliGirdisi { kod: string; adet: number; aciklama: string | null; lotId?: number }
 
 // 1034: TMI işinde "Hatalı" parçayı kaliteye ayırır; iş emri paketinde adım paketin `tmi.isEmriId` alanıdır (bölünmüş adımın payı
 // tmi-ie-<n>-p<no> da dahil; 4018), alanı olmayan eski pakette kimlikten (tmi-ie-<n>) okunur. Emir paketinde adımı TMI seçer (çalışan
@@ -83,8 +84,14 @@ export function hataliIptalYeri(pkg: TmiPaketi | null | undefined): { emirId: nu
 
 /* ── hatalı parça (1034): operatör yalnız nedeni ve adedi seçer; rework, hurda ya da red kararını kalite verir ── */
 // enCok: adımda henüz sayılmamış adet (TMI üst sınırı); bilinmiyorsa null, ekran sınır koymaz, sunucu denetler.
-export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null }: {
-  nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
+// 4694: lotu belli olmayan hatalı girişte sunucunun döndürdüğü adaylar; başka hatada null (ileti olduğu gibi yazılır).
+export function hataliLotSecimi(h: unknown): HataliLotSecimi['lotlar'] | null {
+  const a = h instanceof ApiHatasi ? h.govde.ayrinti as Partial<HataliLotSecimi> | null | undefined : null;
+  return a?.neden === 'lot-secilmeli' && Array.isArray(a.lotlar) ? a.lotlar : null;
+}
+
+export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = null, lotlar = null }: {
+  lotlar?: HataliLotSecimi['lotlar'] | null; nedenler: readonly ScrapReason[]; yukleniyor: boolean; kapat: () => void; kaydet: (g: HataliGirdisi) => void; enCok?: number | null;
 }) {
   const son = yerel.oku<string>('lastScrap');
   const L = nedenler.filter((r) => r.active !== false);
@@ -92,21 +99,25 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
   const [kod, kodYaz] = useState<string | null>(() => (L.some((r) => r.code === son) ? son : null));
   const [adetMetni, adetYaz] = useState('1');
   const [not, notYaz] = useState('');
+  const [lotId, lotYaz] = useState<number | null>(null);
   const adet = /^\s*\d+\s*$/.test(adetMetni) ? Number(adetMetni) : Number.NaN;
   const adetBicimsiz = !Number.isSafeInteger(adet) || adet < 1;
   const adetFazla = !adetBicimsiz && enCok !== null && adet > enCok;
   const adetGecersiz = adetBicimsiz || adetFazla;
+  const lotYetmez = (l: HataliLotSecimi['lotlar'][number]): boolean => l.kalan !== null && !adetBicimsiz && adet > l.kalan;
+  const secilenLot = lotlar?.find((l) => l.id === lotId && !lotYetmez(l)) ?? null;
+  const lotEksik = lotlar !== null && secilenLot === null;
   const gonder = () => {
-    if (kod === null || adetGecersiz || yukleniyor) return;
+    if (kod === null || adetGecersiz || lotEksik || yukleniyor) return;
     yerel.yaz('lastScrap', kod);
-    kaydet({ kod, adet, aciklama: not.trim() || null });
+    kaydet({ kod, adet, aciklama: not.trim() || null, ...(secilenLot === null ? {} : { lotId: secilenLot.id }) });
   };
   return (
     <Pencere
       acik kapat={kapat} baslik="Hatalı parça"
       alt={<>
         <Dugme tur="ikincil" onClick={kapat}>Vazgeç</Dugme>
-        <Dugme simge="alert" disabled={kod === null || adetGecersiz || yukleniyor} onClick={gonder}>Kaliteye ayır</Dugme>
+        <Dugme simge="alert" disabled={kod === null || adetGecersiz || lotEksik || yukleniyor} onClick={gonder}>Kaliteye ayır</Dugme>
       </>}
     >
       <p className="tc-ay1-soluk">Parça işten ayrılır ve kalite istasyonuna gider; rework, hurda ya da red kararını kalite verir.</p>
@@ -129,6 +140,23 @@ export function HataliPenceresi({ nedenler, yukleniyor, kapat, kaydet, enCok = n
       </div>
       {adetBicimsiz ? <small className="tc-ay1-hata">Adet tam sayı ve en az 1 olmalı.</small> : null}
       {adetFazla ? <small className="tc-ay1-hata">Bu adımda sayılmamış {enCok} adet var; hatalı adet bunu aşamaz.</small> : null}
+      {lotlar === null ? null : (
+        <>
+          <div role="alert">
+            <span className="tc-ay1-ust-yazi">Hatalı parça hangi lottan?</span>
+            <p>Bu işte birden çok lot var; parçanın üstündeki etikete bakın.</p>
+          </div>
+          <div className="tc-ay1-nedenler tc-ay1-lotlar" role="radiogroup" aria-label="Hatalı parçanın lotu">
+            {lotlar.map((l) => (
+              <button key={l.id} type="button" role="radio" aria-checked={secilenLot?.id === l.id} className="tc-ay1-neden" data-durum={secilenLot?.id === l.id ? 'durdu' : undefined}
+                disabled={lotYetmez(l)} onClick={() => lotYaz(l.id)}>
+                <span className="tc-ay1-neden-simge"><Simge ad={secilenLot?.id === l.id ? 'check' : 'tag'} /></span><b className="tc-ay1-mono">{l.lotNo}</b>
+                <code>{l.kalan === null ? 'adedi bilinmiyor' : lotYetmez(l) ? `yalnız ${String(l.kalan)} adet` : `${String(l.kalan)} adet`}</code>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <CokSatir etiket="Not" value={not} maxLength={300} onChange={(e) => notYaz(e.target.value)} />
     </Pencere>
   );

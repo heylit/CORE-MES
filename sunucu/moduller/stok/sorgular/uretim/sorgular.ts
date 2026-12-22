@@ -203,13 +203,24 @@ export const konumdanTeslimEdilen = async (db: Db, konumId: number, uretimEmriId
     `SELECT COALESCE(sum(CASE WHEN t.durum = 'teslim' THEN t.alinan ELSE t.miktar END), 0)::text AS m
        FROM stok_teslim t JOIN stok_parti p ON p.id = t.parti_id
       WHERE t.kaynak_konum_id = $1 AND p.uretim_emri_id = $2 AND t.durum IN ('yolda', 'teslim')`, [konumId, uretimEmriId]))!.m;
-// Konumda emrin partisine yazılmış, geri alınmamış üretim girişleri, yeniden eskiye (düzeltme en son girişten geri alır).
-export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: number, statuId: number | null): Promise<{ id: number; miktar: string }[]> =>
+// 4694 b: birleşen ya da numarası değişen lotun stoğu yeni partidedir, o ana kadarki hareketi eski partidedir. Partinin kendisi ve lotunun
+// birleşme soyundaki aynı malzemenin eski partileri; $1 parti.
+const ESKI_PARTILERIYLE = `WITH RECURSIVE soy(lot) AS (
+       SELECT refakat_partisi_id FROM stok_parti WHERE id = $1 AND refakat_partisi_id IS NOT NULL
+       UNION SELECT s.ust_refakat_partisi_id FROM soy JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = soy.lot AND s.tur = 'birlesme'),
+     partiler(id) AS (
+       SELECT $1::bigint UNION SELECT e.id FROM stok_parti e JOIN soy ON soy.lot = e.refakat_partisi_id
+        WHERE e.malzeme_id = (SELECT malzeme_id FROM stok_parti WHERE id = $1))`;
+export const eskiPartileriyle = async (db: Db, partiId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(`${ESKI_PARTILERIYLE} SELECT id::int FROM partiler ORDER BY id`, [partiId])).map((p) => p.id);
+// Konumda emrin partisine (ve lotunun eski partilerine) yazılmış, geri alınmamış üretim girişleri, yeniden eskiye (düzeltme en son girişten geri alır).
+export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: number, statuId: number | null): Promise<{ id: number; miktar: string; partiId: number }[]> =>
   db.sorgu(
-    `SELECT h.id, h.miktar::text AS miktar FROM stok_hareketi h
-      WHERE h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_konum_id = $1 AND h.parti_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3
+    `${ESKI_PARTILERIYLE}
+     SELECT h.id, h.miktar::text AS miktar, h.parti_id::int AS "partiId" FROM stok_hareketi h
+      WHERE h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_konum_id = $2 AND h.parti_id IN (SELECT id FROM partiler) AND h.hedef_statu_id IS NOT DISTINCT FROM $3
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      ORDER BY h.id DESC`, [konumId, partiId, statuId]);
+      ORDER BY h.id DESC`, [partiId, konumId, statuId]);
 
 // ---- Fason firma konumları (kart #1310) ---------------------------------------------------------------------------------
 // Firmanın "Yolda" ve fason konumu firmadan kendiliğinden açılır; eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
@@ -398,9 +409,9 @@ export const emrinKonumdakiNeti = (
 export async function emrinStatuCevirmeleri(
   db: Db, a: { uretimEmriId: number; malzemeId: number; konumId: number; partiId: number | null; kaynakStatuId: number | null; hedefStatuId: number | null; hedefKalite: KaliteDurumu },
 ): Promise<{ ileri: { miktar: string; kaynakKalite: KaliteDurumu }[]; geriCevrilen: string }> {
-  const p = [a.uretimEmriId, a.malzemeId, a.konumId, a.partiId, a.kaynakStatuId, a.hedefStatuId, a.hedefKalite];
+  const p = [a.uretimEmriId, a.malzemeId, a.konumId, a.partiId === null ? null : await eskiPartileriyle(db, a.partiId), a.kaynakStatuId, a.hedefStatuId, a.hedefKalite];
   const kosul = `h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND h.hedef_konum_id = $3
-    AND h.parti_id IS NOT DISTINCT FROM $4`;
+    AND CASE WHEN $4::int[] IS NULL THEN h.parti_id IS NULL ELSE h.parti_id = ANY($4::int[]) END`;
   const ileri = await db.sorgu<{ miktar: string; kaynakKalite: KaliteDurumu }>(
     `SELECT h.miktar::text AS miktar, COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaynakKalite" FROM stok_hareketi h
       WHERE ${kosul} AND h.kaynak_statu_id IS NOT DISTINCT FROM $5::int AND h.hedef_statu_id IS NOT DISTINCT FROM $6::int AND COALESCE(h.hedef_kalite_durumu, 'serbest') = $7

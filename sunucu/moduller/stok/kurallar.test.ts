@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -882,6 +882,29 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(refakatAnaEylemi({ gelenSayisi: 0, kartAcik: true, satirIstasyonlari: [null, 8], kapsamdakiIstasyonlar: kapsam, baslamisIstasyonlar: bos }), 'teslim-et', 'başka istasyondaki malzeme');
     assert.equal(refakatAnaEylemi({ gelenSayisi: 0, kartAcik: false, satirIstasyonlari: [7], kapsamdakiIstasyonlar: kapsam, baslamisIstasyonlar: bos }), 'teslim-et', 'iptal kart iş açmaz');
     assert.equal(refakatAnaEylemi({ gelenSayisi: 0, kartAcik: true, satirIstasyonlari: [], kapsamdakiIstasyonlar: kapsam, baslamisIstasyonlar: bos }), 'teslim-et');
+  });
+  test('4704 kart okutma ekranının adımı: etiketin adımı, gelen, açık işi, atandığı, parçanın durduğu istasyon sırasıyla', () => {
+    const adim = (isEmriId: number, istasyon: number | null, durum = 'bekliyor', baslatilabilir = false) => ({ isEmriId, istasyon: istasyon === null ? null : { id: istasyon }, durum, baslatilabilir });
+    const g = { etiketAdimi: null, kapsam: new Set([5, 6]), sinirsiz: false, gelenIstasyonlari: [], acikIstasyon: null, atananlar: [], parcaIstasyonlari: [] };
+    const rota = [adim(1, 5, 'tamam'), adim(2, 6, 'bekliyor', true), adim(3, 7), adim(4, null)];
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota }), [2]);
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, acikIstasyon: 5 }), [1], 'bulunduğu istasyonun adımı bittiyse de o');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, acikIstasyon: 5, gelenIstasyonlari: [6] }), [2], 'kartla gelen teslim bulunduğundan önce');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, acikIstasyon: 9, parcaIstasyonlari: [null, 5] }), [1], 'emrin adımı olmayan yer atlanır');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, acikIstasyon: 9, atananlar: [5], parcaIstasyonlari: [6] }), [1], 'açık işi başka emirdeyse atandığı istasyon');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, etiketAdimi: 1, acikIstasyon: 6 }), [1], 'etiketin kendi adımı en önce');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, etiketAdimi: 3, acikIstasyon: 6 }), [2], 'etiketin adımı kapsam dışında');
+    assert.deepEqual(kartHedefAdimlari({ ...g, adimlar: rota, kapsam: new Set([8]), acikIstasyon: 6 }), [], 'emrin adımı kapsamda değil');
+  });
+  test('4704 aynı istasyonda: çalışan tek başına; yoksa başlatılabilirlerin hepsi; yoksa bitmemiş ilk, hepsi bittiyse sonuncu; sınırsız kapsam istasyon sayılmaz', () => {
+    const adim = (isEmriId: number, durum: string, baslatilabilir: boolean) => ({ isEmriId, istasyon: { id: 5 }, durum, baslatilabilir });
+    const sec = (adimlar: ReturnType<typeof adim>[], sinirsiz = false) =>
+      kartHedefAdimlari({ adimlar, etiketAdimi: null, kapsam: new Set([5]), sinirsiz, gelenIstasyonlari: [], acikIstasyon: null, atananlar: [], parcaIstasyonlari: [] });
+    assert.deepEqual(sec([adim(1, 'bekliyor', true), adim(2, 'calisiyor', false)]), [2]);
+    assert.deepEqual(sec([adim(1, 'tamam', false), adim(2, 'bekliyor', true), adim(3, 'bekliyor', true)]), [2, 3]);
+    assert.deepEqual(sec([adim(1, 'tamam', false), adim(2, 'bekliyor', false), adim(3, 'bekliyor', false)]), [2]);
+    assert.deepEqual(sec([adim(1, 'tamam', false), adim(2, 'tamam', false)]), [2]);
+    assert.deepEqual(sec([adim(1, 'bekliyor', true)], true), [], 'depocu ve yönetici: her emir kendi işi olmaz');
   });
   test('4404 malzeme etiketi okutma: yoldakini alan alır, gönderen ve alamayan bilgi görür; kapanmış etiket eskidir', () => {
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: true }), 'teslim-al');

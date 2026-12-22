@@ -9,7 +9,7 @@ import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atoly
 import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
 import { IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
-import { refakatKartiCevabi } from './uretim-emirleri.ts';
+import { kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
 // Kart türleri malzemelerin sözleşmesinden okunur (sahibi malzemeler); stok kopya tutmaz.
@@ -1738,6 +1738,10 @@ export type YerdekiStokCevabi = z.output<typeof yerdekiStokCevabi>;
 export const okutYeri = z.object({ konumId: z.number().int(), kod: z.string(), ad: z.string().nullable(), tur: z.enum(KONUM_TURLERI), istasyonId: z.number().int().nullable() });
 // Başkasının sepetindeki miktar (1338 a, 1342 a): yalnız bilgi; stok ayrılmaz, bırakırken sunucu serbest miktarı yeniden denetler.
 const baskaSepetler = z.array(z.object({ konumId: z.number().int(), malzemeId: z.number().int(), partiId: z.number().int().nullable(), kisiAd: z.string().nullable(), miktar: ondalikMetinSemasi })).optional();
+// 4704: okutulan kartın emri. kartAdedi kartın taşıdığı adet (eski kartta null); hedefAdimlar okutanın yapacağı adım, birden çok başlatılabilir
+// adım varsa hepsi (sistem seçmez). Emrin hiçbir adımı okutanın istasyonunda değilse alan yoktur. engel: kartla iş açılmaz, parça gönderilmez;
+// nedeni (kalite kararı bekleyen ya da kapanan lot).
+const okutulanKartEmri = kartEmriSemasi.extend({ kartAdedi: z.number().nullable(), hedefAdimlar: z.array(z.number().int()).min(1), engel: z.string().nullable() }).optional();
 const lotSecenegi = z.object({ acik: z.boolean(), metin: z.string() });
 export const okutCozCevabi = z.discriminatedUnion('tur', [
   z.object({ tur: z.literal('yer'), yer: okutYeri, satirlar: yerdekiStokCevabi.shape.satirlar.nullable(), stok: kodCozCevabi.optional(), baskaSepetler }),
@@ -1763,6 +1767,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     anaEylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'teslim-et']).optional(),
     // 4620 D4b: üretim lotu kartında üç seçenek (iş emri, teslim et, teslim al); uymayan kapalı, metni nedenidir. Eski kartta yok.
     lotSecenekleri: z.object({ isEmri: lotSecenegi, teslimEt: lotSecenegi, teslimAl: lotSecenegi, onerilen: z.enum(['is-emri', 'teslim-et', 'teslim-al']) }).optional(),
+    kartEmri: okutulanKartEmri,
     // Stok okuması olana tam çözüm aynı cevapla gelir (tek istek); okuması olmayanda yoktur.
     stok: kodCozCevabi.optional(),
     baskaSepetler,
@@ -1778,6 +1783,7 @@ export const okutCozCevabi = z.discriminatedUnion('tur', [
     tur: z.literal('teslim'), kod: z.string(), teslim, eylem: z.enum(['teslim-al', 'isi-ac', 'ise-git', 'gonderdin', 'yolda', 'bekliyor', 'kapandi']), guncel: teslim.nullable(),
     adim: z.object({ opNo: z.number().int(), isEmriId: z.number().int() }).nullable().optional(),
     siradaki: z.object({ opNo: z.number().int(), ad: z.string() }).optional(),
+    kartEmri: okutulanKartEmri,
   }),
   // Eski refakat kartı (UE:<emir>, 614 3a): teslimde geçmez; depodan refakat kartı istenir.
   z.object({ tur: z.literal('eski-kart'), kod: z.string(), uretimEmriId: z.number().int() }),
@@ -2549,9 +2555,9 @@ export const uretimLotuSatiri = z.object({
   mamulRevizyonu: z.string().nullable(),
   adet: z.number().int().nullable(),
   durum: z.enum(URETIM_LOTU_DURUMLARI),
-  // 4620 D5c: hatalı parçayla ayrılan -K lotu; kalite kararını bekler, teslim edilmez ve bölünmez.
+  // 4620 D5c: hatalı parçayla ayrılan lot (-H; 4694 öncesi -K); kalite kararını bekler, teslim edilmez ve bölünmez.
   kaliteKarariBekliyor: z.boolean(),
-  // 4620 D5d: kalite eki lotunun durumu: kalitede (-K kararsız), kapandi (-K kararlı), hurda (-H), rework (-W); öteki lotlarda null.
+  // 4620 D5d: kalite eki lotunun durumu: kalitede (kararsız -H ya da eski -K), kapandi (öteki karar; eski -K hurdada da), hurda (hurda kararlı -H), rework (-W); öteki lotlarda null.
   kaliteLotu: z.enum(['kalitede', 'kapandi', 'hurda', 'rework']).nullable(),
   kayitZamani: zamanSemasi,
   // 4620 D7e: doğarken donan rota revizyonu (harf) ve atlanan adımlar (OP no).

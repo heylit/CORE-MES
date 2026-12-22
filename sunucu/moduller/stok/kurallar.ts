@@ -1758,6 +1758,29 @@ export function refakatAnaEylemi(k: {
   return buradakiler.some((i) => k.baslamisIstasyonlar.has(i)) ? 'ise-git' : 'isi-ac';
 }
 
+// 4704: kart okutma ekranının adımı. Etiketin kendi adımı (kapsamdaysa) önce gelir; sonra istasyon grupları sırayla denenir (kartla yolda
+// gelen, okutanın açık işi, atandığı, kartın parçasının durduğu, sınırlı kapsam) ve emrin adımı olan ilk grup kullanılır. Grupta çalışan adım; yoksa
+// başlatılabilir adımların hepsi (sistem seçmez); yoksa bitmemiş ilk, o da yoksa sonuncu. Sınırsız kapsam (depocu, yönetici) tek başına
+// istasyon sayılmaz: her emir "benim" olurdu ve depodaki kart sepet yerine iş ekranı açardı.
+export function kartHedefAdimlari(k: {
+  adimlar: readonly { isEmriId: number; istasyon: { id: number } | null; durum: string; baslatilabilir: boolean }[];
+  etiketAdimi: number | null; kapsam: ReadonlySet<number>; sinirsiz: boolean;
+  gelenIstasyonlari: readonly (number | null)[]; acikIstasyon: number | null; atananlar: readonly number[]; parcaIstasyonlari: readonly (number | null)[];
+}): number[] {
+  const kapsamda = k.adimlar.filter((a) => a.istasyon !== null && k.kapsam.has(a.istasyon.id));
+  if (k.etiketAdimi !== null && kapsamda.some((a) => a.isEmriId === k.etiketAdimi)) return [k.etiketAdimi];
+  for (const grup of [k.gelenIstasyonlari, [k.acikIstasyon], k.atananlar, k.parcaIstasyonlari, k.sinirsiz ? [] : [...k.kapsam]]) {
+    const adimlar = kapsamda.filter((a) => grup.includes(a.istasyon!.id));
+    if (adimlar.length === 0) continue;
+    const calisan = adimlar.find((a) => a.durum === 'calisiyor');
+    if (calisan !== undefined) return [calisan.isEmriId];
+    const baslar = adimlar.filter((a) => a.baslatilabilir);
+    if (baslar.length > 0) return baslar.map((a) => a.isEmriId);
+    return [(adimlar.find((a) => a.durum !== 'tamam') ?? adimlar.at(-1)!).isEmriId];
+  }
+  return [];
+}
+
 // 4404 D4 (A2): okutulan malzeme etiketi (TS). Yoldaki teslimi alan istasyon tek dokunuşla alır; gönderen kendi etiketinde, kapsamı dışındaki
 // kişi başka istasyona yoldakinde yalnız bilgi görür. Kapanmış etiket eskidir (R1): onunla teslim alınmaz, parçanın şimdiki yeri gösterilir.
 // 4475 D4 (kart a, 4): ortak malzeme etiketi refakat kartı gibi işi odaklar ve açar, başlatmaz (2928 a). Alınmış etiket, okutanın kapsamındaki

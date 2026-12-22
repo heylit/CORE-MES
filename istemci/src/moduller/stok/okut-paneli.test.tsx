@@ -267,6 +267,55 @@ describe('Okutma sonucu', () => {
   });
 });
 
+describe('4704: operatörün kart ekranı panelde', () => {
+  const refakat = (id: number) => ({
+    id, qr: `RP:${id}`, etiket: `UE-00000${id}-P1`, uretimEmriId: id, emirNo: `UE-00000${id}`, sira: 1, malzemeId: 901, malzemeKod: 'SR-001', malzemeAd: 'Eldiven', birim: 'adet',
+    partiId: 4, lotNo: 'LT-000123', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, verilen: '5', adet: 5, durum: 'acik' as const, surum: 1, kayitZamani: '2026-10-22T10:00:00+03:00', lotaBaglanmaZamani: null,
+    ust: null, birlestigi: null, birlesmeZamani: null,
+  });
+  const kart = (id: number, parcaAd: string) => PANEL_MLZ('hammadde', {
+    refakat: refakat(id), gelenler: [], kartSatirlari: [], anaEylem: 'isi-ac',
+    kartEmri: {
+      uretimEmriId: id, parcaNo: `ORN-${id}`, parcaAd, revizyon: null, adet: 5, durum: 'planli', kartAdedi: 5, hedefAdimlar: [id * 10], engel: null,
+      adimlar: [{ isEmriId: id * 10, opNo: 10, ad: 'Frezeleme', istasyon: { id: 2, ad: 'Freze 2' }, fason: false, durum: 'bekliyor', hedef: 5, biten: 0, hatali: 0, baslatilabilir: true, calisma: null }],
+    },
+  });
+  const okuyucudan = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key }); };
+
+  it('kart açılınca kod alanı ve modlar yerini karta bırakır; el okuyucu yeni kartı yine okur; "Yeni okut" kod alanını geri getirir', async () => {
+    ciz(OPERATOR, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'RP:1': kart(1, 'Örnek mil'), 'RP:2': kart(2, 'Örnek kapak') }) });
+    const panel = await panelAc();
+    expect(within(panel).queryByRole('button', { name: 'Yeni okut' })).toBeNull();
+    await okut(panel, 'RP:1');
+    expect(await within(panel).findByRole('heading', { name: 'Örnek mil' })).toBeTruthy();
+    expect(within(panel).queryAllByLabelText(/^Kod/)).toHaveLength(0);
+    okuyucudan('RP:2');
+    expect(await within(panel).findByRole('heading', { name: 'Örnek kapak' })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Yeni okut' }));
+    await waitFor(() => { expect(within(panel).queryByRole('article', { name: /^Malzeme kartı/ })).toBeNull(); });
+    expect(within(panel).getAllByLabelText(/^Kod/).length).toBeGreaterThan(0);
+  });
+
+  it('kart açıkken tanınmayan kod okutulursa söylenir', async () => {
+    ciz(OPERATOR, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'RP:1': kart(1, 'Örnek mil') }) });
+    const panel = await panelAc();
+    await okut(panel, 'RP:1');
+    await within(panel).findByRole('heading', { name: 'Örnek mil' });
+    okuyucudan('YOK-1');
+    expect((await screen.findAllByText(/YOK-1/)).length).toBeGreaterThan(0);
+  });
+
+  it('kart emri taşımayan cevapta (depocu) eski sonuç ekranı ve kod alanı kalır', async () => {
+    const { kartEmri: _emir, ...depo } = kart(1, 'Örnek mil') as Extract<OkutCozCevabi, { tur: 'malzeme' }>;
+    ciz(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'RP:1': depo }) });
+    const panel = await panelAc();
+    await okut(panel, 'RP:1');
+    expect(await within(panel).findByRole('region', { name: 'Okutma sonucu' })).toBeTruthy();
+    expect(within(panel).queryByRole('button', { name: 'Yeni okut' })).toBeNull();
+    expect(within(panel).getAllByLabelText(/^Kod/).length).toBeGreaterThan(0);
+  });
+});
+
 describe('Teslim al: Mal kabul', () => {
   const kabulBaslat = async (yollar: Record<string, Isleyici>) => {
     const istekler = ciz(DEPO, { 'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'MLZ:901': PANEL_MLZ('sarf') }), ...yollar });

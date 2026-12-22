@@ -680,8 +680,11 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
       if (String(adres).includes('/uretim-emirleri/7/hatali')) {
         hatali.push({ govde: JSON.parse(String(istek?.body)), kimlik: new Headers(istek?.headers).get('istek-kimligi') });
+        if (hatali.length === 1) {
+          return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN lot seçin', ayrinti: { neden: 'lot-secilmeli', lotlar: [{ id: 40, lotNo: 'UL-2600007', kalan: 8 }, { id: 39, lotNo: 'UL-2600006', kalan: 4 }] } }), { status: 409 });
+        }
         return new Response(JSON.stringify({
-          kayitId: 1, hedefEmir: { id: 8, emirNo: 'UE-DENEME-7-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-K1' },
+          kayitId: 1, hedefEmir: { id: 8, emirNo: 'UE-DENEME-7-K1' }, kolAcildi: true, uyari: 'Deneme uyarısı.', karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' },
         } satisfies HataliCevabi), { status: 200 });
       }
       return asil(adres, istek);
@@ -704,10 +707,16 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
     fireEvent.click(within(pencere).getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.change(within(pencere).getByLabelText('Hatalı adet'), { target: { value: '2' } });
     fireEvent.click(within(pencere).getByRole('button', { name: /Kaliteye ayır/ }));
-    await waitFor(() => { expect(hatali).toHaveLength(1); });
-    expect(hatali[0]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null });
+    // 4694: lot belli değil; pencere açık kalır ve sorar, seçilen lotla yeniden gönderilir.
+    fireEvent.click(await within(pencere).findByRole('radio', { name: /UL-2600007/ }));
+    expect(hatali[0]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null, lotSorulur: true });
+    expect(screen.queryByText(/CORE kabul etmedi/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Kaliteye ayır/ }));
+    await waitFor(() => { expect(hatali).toHaveLength(2); });
+    expect(hatali[1]?.govde).toEqual({ isEmriId: 70, hurdaNedeniKodu: 'TK', adet: 2, aciklama: null, refakatPartisiId: 40 });
+    expect(hatali[1]?.kimlik).not.toBe(hatali[0]?.kimlik);
     expect(hatali[0]?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
-    expect(await screen.findByText(/2 adet kaliteye ayrıldı · kol UE-DENEME-7-K1 · lot UL-2600007-K1 kartı basılsın/)).toBeTruthy();
+    expect(await screen.findByText(/^Etiket Basılacaklar'da \(basma izni yok\): UL-2600007-H hatalı, UL-2600007-A sağlam · 2 adet kaliteye ayrıldı · Deneme uyarısı. · kol UE-DENEME-7-K1 · karar kalitede/)).toBeTruthy();
     expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı3');
     await new Promise((r) => setTimeout(r, 700));
     const sayimlar = istekler.filter((i) => i.yol === '/arkon/kayitlar/counts/ekle').flatMap((i) => (i.govde as { satirlar?: { kind?: string }[] }).satirlar ?? []);
@@ -2100,5 +2109,37 @@ describe('4320 D4 önceki üretimden notlar şeridi', () => {
     expect(screen.queryByRole('region', { name: 'Önceki üretimden notlar' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Okudum, uygulanacak' })).toBeNull();
     expect(seritIstekleri).toEqual([]);
+  }, 40000);
+});
+
+describe("4704: kart ekranından gelen iş emri (`?is=`)", () => {
+  // Aynı emrin bu istasyonda iki açık adımı; terminal kendiliğinden ilkini seçerdi.
+  const kur = () => {
+    const paket = (isEmriId: number, no: string) => ({ ...PAKET, id: `tmi-ie-${String(isEmriId)}`, no, tmi: { emirId: 98, isEmriId } });
+    const [ilk, ikinci] = [paket(981, 'UE-DENEME-981'), paket(982, 'UE-DENEME-982')];
+    return sunucuKur(ISTASYONLU, { belgeler: { pkgs: [ilk, ikinci].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+  };
+  const baslatmalar = (istekler: Istek[]) => olaylar(istekler).filter((e) => e.state === 'running');
+
+  it('düğmede yazan ikinci adım açılır, ilki değil; iş başlatılmaz', async () => {
+    const istekler = kur();
+    arkonAc('/uretim-terminali?emir=98&is=982');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-982/ }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(screen.queryByRole('heading', { name: /UE-DENEME-981/ })).toBeNull();
+    expect(baslatmalar(istekler)).toEqual([]);
+  }, 40000);
+
+  it('kartla gelen istek de adımı seçer ve kartı söyler', async () => {
+    kur();
+    arkonAc('/uretim-terminali?emir=98&is=982&kart=4');
+    expect(await screen.findByText(/İş emri açıldı: UE-DENEME-982/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /UE-DENEME-982/ })).toBeTruthy();
+  }, 40000);
+
+  it('iş burada açık değilse emrin başka adımı açılmaz, söylenir', async () => {
+    kur();
+    arkonAc('/uretim-terminali?emir=98&is=999');
+    expect(await screen.findByText(/Bu iş bu istasyonda açık değil/, {}, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 });

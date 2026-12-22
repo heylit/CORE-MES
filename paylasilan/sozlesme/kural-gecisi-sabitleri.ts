@@ -22,7 +22,7 @@ export const KURAL_GECISI_GEREKCE_EN_COK = 500;
 
 // 4271 (karar 07.12 madde 1 ve 2): alışma kipinde veri bozmadan geçilen engeller. 4273'ten sonra her biri kendi satırıyla Uyarır/Durdurur
 // (ilk dördü Gerekçeyle geç de) olur; eski izler 'alisma' kipiyle kalır.
-// 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda operatörün hurda sayımı; hurda -K ve kalite kararıyla ayrılır. İki etki, Uyarır.
+// 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda operatörün hurda sayımı; hurda hatalı lotu (-H) ve kalite kararıyla ayrılır. İki etki, Uyarır.
 export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti', 'lotta-hurda'] as const;
 export type AlismaKurali = (typeof ALISMA_KURALLARI)[number];
 

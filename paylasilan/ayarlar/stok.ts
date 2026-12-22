@@ -28,7 +28,7 @@ export const STOK_AYARLARI = {
   'stok.lot-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'LT-{SAYAC:6}', alanlar: [], baslik: 'Lot numarası', aciklama: `${ACIKLAMA} Mal kabulde ve üretim girişinde her yeni partiye verilir.`,
   },
-  // 4620: üretim lotunun kök numarası; sayaç yıla göre (V3). Bölme, birleşme ve K/H/W eki kökten alınır (-A, -K1).
+  // 4620: üretim lotunun kök numarası; sayaç yıla göre (V3). Bölme, birleşme ve H/W eki kökten alınır (-A, -H).
   'stok.uretim-lotu-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'UL-{YY}{SAYAC:5}', alanlar: [], baslik: 'Üretim lotu numarası',
     aciklama: `${ACIKLAMA} Hazırlıkta doğan üretim lotunun kök numarasıdır; bölünen ve birleşen lot köke harf, kalite ayrımı K/H/W eki alır.`,

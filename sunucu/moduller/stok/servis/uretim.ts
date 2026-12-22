@@ -33,7 +33,7 @@ import {
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
 } from '../kurallar.ts';
 import { LOT_AKISI_ESKI_YOL } from '../uretim-lotu-kurallar.ts';
-import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, type BolunenLot } from './uretim-lotu.ts';
+import { bugunkuLot, hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, kapananLotStogunuTasi, lotaDevret, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, type BolunenLot } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { adimRotaYerleri } from './rota-yeri.ts';
@@ -1089,14 +1089,17 @@ export interface UretimSayimiYansimasi {
 }
 // Sayımın refakat kartı (#126): kart emre ait ve açık olmalı, yoksa sayım reddedilir (ret sayımı geri alır). Kartın lotu ve kartla
 // sayılmış partiler önce kullanılır; kartsız sayımda liste boştur ve seçim bugünkü gibidir. Birleşmiş kolun kartı birleştiği karta
-// yönlenir; kart kendi emrine yazılmışsa (birleşmeden önceki sayımın geri alınması) yönlenmez.
+// yönlenir; kart kendi emrine yazılmışsa (birleşmeden önceki sayımın geri alınması) yönlenmez. 4694 b: üretim lotunun stoğu numarayla birlikte
+// yeni partiye geçtiğinden numaralı lotta aynı emirdeki bugünkü lota yönlenir (geri almada da).
 // ustLotu (4620 D7c): kolda üst emrin numaralı lot kartı; yalnız kalite kararının iç yolu açar (Risk D7c kod koşul 1-2). Düşüm adayları
 // kolun kendi partilerine ek olarak yalnız bu kartın partileridir; üst emrin başka lotu aday olmaz.
 interface SayimKarti { id: number | null; partiler: readonly number[]; ustLotu?: true }
 async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number | null | undefined, kaliteKarariLotu = false): Promise<SayimKarti> {
   if (refakatPartisiId === null || refakatPartisiId === undefined) return { id: null, partiler: [] };
   const kendi = await sorgular.refakatPartisiBul(db, refakatPartisiId);
-  const r = kendi !== null && kendi.uretimEmriId === uretimEmriId ? kendi : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
+  const r = kendi !== null && kendi.uretimEmriId === uretimEmriId
+    ? (kendi.uretimLotNo === null ? kendi : await sorgular.refakatPartisiBul(db, await bugunkuLot(db, uretimEmriId, kendi.id)))
+    : await sorgular.etkinRefakatPartisiBul(db, refakatPartisiId);
   const ustEmirId = r === null ? null : (await uretimEmriOzeti(db, uretimEmriId))?.ustEmirId ?? null;
   const ustLotu = kaliteKarariLotu && r !== null && r.uretimEmriId !== uretimEmriId && r.uretimEmriId === ustEmirId && r.uretimLotNo !== null;
   // 4620 D7c2: emre katılmış kolun numaralı lotu (kolda doğan -W) emrin kendi lotu gibi okutulur.
@@ -1425,7 +1428,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   if (plan !== null) {
     const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set() };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, bilgi);
-    await korumali(async () => { if (fark > 0n) await uretimAdiminiYaz(db, y, plan, z); else await uretimAdiminiGeriAl(db, y, plan, z); });
+    await korumali(async () => { if (fark > 0n) await uretimAdiminiYaz(db, y, plan, z); else { await uretimAdiminiGeriAl(db, y, plan, z); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); } });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
@@ -1570,7 +1573,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     const adaylar = havuzdan === null ? [...new Set(p.statuler)] : [havuz ?? null];
     await korumali(async () => {
       if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan);
-      else await hurdaHmGeriAl(db, y, isEmriId, miktar);
+      else { await hurdaHmGeriAl(db, y, isEmriId, miktar); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); }
     });
   }
   return { uyari: uyarilar.size === 0 ? null : [...uyarilar].join(' ') };
@@ -2607,7 +2610,7 @@ async function statuCevir(db: Db, kisiId: number, d: {
 // Giriş hareketi parti ve statüyle seçilir; düşüş bakiyenin bugünkü kalite durumundan yazılır (kalite kararı girişten sonra değişmiş olabilir).
 async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number; konumId: number; uretimEmriId: number; partiId: number; statuId: number | null; kaliteDurumu?: KaliteDurumu; miktar: bigint; aciklama: string }): Promise<void> {
   const q = d.kaliteDurumu ?? 'serbest';
-  const secilen: { id: number; miktar: string }[] = [];
+  const secilen: { id: number; miktar: string; partiId: number }[] = [];
   let toplam = 0n;
   for (const h of await sorgular.geriAlinmamisUretimGirisleri(db, d.konumId, d.partiId, d.statuId)) {
     if (toplam >= d.miktar) break;
@@ -2623,11 +2626,13 @@ async function uretimGirisiniDus(db: Db, kisiId: number, d: { malzemeId: number;
     await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId, kaliteDurumu: q, fark: toplam - d.miktar });
   }
   for (const h of secilen) {
+    // 4694 b: giriş lotun eski numarasındaysa parça önce oraya döner; geri alma girişin partisine yazılır, eski numarada stok kalmaz.
+    if (h.partiId !== d.partiId) await lotaDevret(db, kisiId, { ...d, statuId: d.statuId, kalite: q, kaynakParti: d.partiId, hedefParti: h.partiId, miktar: h.miktar, aciklama: d.aciklama });
     await sorgular.hareketYaz(db, hareket({
-      tur: 'geri_alma', malzemeId: d.malzemeId, miktar: h.miktar, kisiId, partiId: d.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId,
+      tur: 'geri_alma', malzemeId: d.malzemeId, miktar: h.miktar, kisiId, partiId: h.partiId, partiSecimi: 'kisi', kaynakKonumId: d.konumId,
       kaynakStatuId: d.statuId, kaynakKaliteDurumu: q, uretimEmriId: d.uretimEmriId, geriAlinanId: h.id, aciklama: d.aciklama,
     }));
-    await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: d.partiId, statuId: d.statuId, kaliteDurumu: q, fark: -binde(h.miktar) });
+    await bakiyeDegistir(db, { malzemeId: d.malzemeId, konumId: d.konumId, partiId: h.partiId, statuId: d.statuId, kaliteDurumu: q, fark: -binde(h.miktar) });
   }
 }
 

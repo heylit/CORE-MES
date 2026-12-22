@@ -75,12 +75,12 @@ export function sekmeMaddeleri(): SekmeMaddesi[] {
 }
 
 // 4082: Üretim Hazırlık içinde geçerli işlemler. Kökü yalnız Kuyruk yetkisiyle (sayfa.kuyruk) gören (operatör; Telefon ya da İstasyon
-// profilli cihazda sayfa.arkon'u düşen kişi) yalnız Plan Kuyruğu'nu görür.
+// profilli cihazda sayfa.arkon'u düşen kişi) yalnız Kuyruk'u, operatörün iş panosunu görür (4705).
 export const KUYRUK_ISLEMI = 'sayfa.kuyruk';
 export const arkonIslemleri = (islemler: readonly string[]): readonly string[] => menuIslemleri(KOK, islemler);
 
 // 4082: Plan Kuyruğu'nu Kuyruk yetkisiyle gören, Üretim Hazırlık sayfası (sayfa.arkon) ya da Arkon'da Plan Kuyruğu sayfa yetkisi
-// (page.plan) yoksa salt okunur görür. Sıra ve istasyon yazımını yine sunucu arkon.kuyruk-sirala ve arkon.kuyruk-ata ile denetler.
+// (page.plan) yoksa onun yerine iş panosunu görür (4705). Sıra ve istasyon yazımını yine sunucu arkon.kuyruk-sirala ve arkon.kuyruk-ata ile denetler.
 export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur: boolean): boolean {
   return islemler.includes(KUYRUK_ISLEMI) && (!planSayfasiGorur || !islemler.includes('sayfa.arkon'));
 }
@@ -90,7 +90,7 @@ export function planKuyruguSaltMi(islemler: readonly string[], planSayfasiGorur:
 export const SEKMELI_SAYFALAR: Readonly<Partial<Record<string, readonly string[]>>> = ARKON_SEKMELI_SAYFALAR;
 
 // 4487: sekme TMI işlem kapısı (eski menü maddesinin) ve kendi Arkon sayfa yetkisiyle açıktır. Plan Kuyruğu'nu Kuyruk yetkisiyle
-// gören sayfa yetkisi olmadan da görür, salt okunur (4082). `aktarim` TMI ekranıdır, yalnız işlemine bakar.
+// gören sayfa yetkisi olmadan da açar, iş panosunu görür (4082, 4705). `aktarim` TMI ekranıdır, yalnız işlemine bakar.
 export function sekmeAcikMi(sekme: string, islemler: readonly string[], arkonGorur: (s: string) => boolean): boolean {
   const kapi = (ARKON_SEKME_KAPILARI as Readonly<Record<string, { islem: string; veya?: readonly string[] }>>)[sekme];
   if (kapi === undefined || !maddeGorunurMu(kapi, arkonIslemleri(islemler))) return false;

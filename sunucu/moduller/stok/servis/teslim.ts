@@ -25,11 +25,11 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
-  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
+  istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   kartPayliSatir, SEPETTE_BASKA_KART, type KartKalani,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
@@ -939,6 +939,20 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
   const digerIstasyonlar = async (malzemeId: number, parti: { id: number } | null) =>
     (await malzemeninIstasyonlari(db, malzemeId, parti?.id)).filter((x) => !istasyonlar.has(x.istasyonId))
       .map(({ istasyonId, kod, ad, miktar }) => ({ istasyonId, kod, ad, miktar }));
+  // 4704: kartın emri yalnız bir adımı okutanın istasyonundaysa cevaba girer; emir okuma yetkisi aranmaz (karar 22.12).
+  const kartinEmri = async (emirId: number, g: {
+    kartAdedi: number | null; etiketAdimi: number | null; gelenler: readonly TeslimHam[]; parcaIstasyonlari: readonly (number | null)[]; engel: string | null;
+  }): Promise<Pick<Extract<OkutCozCevabi, { tur: 'malzeme' }>, 'kartEmri'>> => {
+    const emir = await kartEmri(db, emirId);
+    if (emir === null) return {};
+    const gelenIstasyonlari: (number | null)[] = [];
+    for (const x of g.gelenler) gelenIstasyonlari.push(await sorgular.konumIstasyonu(db, x.hedefKonumId));
+    const hedefAdimlar = kartHedefAdimlari({
+      adimlar: emir.adimlar, etiketAdimi: g.etiketAdimi, kapsam: istasyonlar, sinirsiz: kapsamSuzgeci(kapsam) === null, gelenIstasyonlari,
+      acikIstasyon: await acikIstasyon(db, k.id), atananlar: await atananIstasyonlar(db, k.id), parcaIstasyonlari: g.parcaIstasyonlari,
+    });
+    return hedefAdimlar.length === 0 ? {} : { kartEmri: { ...emir, kartAdedi: g.kartAdedi, hedefAdimlar, engel: g.engel } };
+  };
   const onekli = async (t: KodTuru): Promise<OkutCozCevabi | null> => {
     let bulunan: OkutCozCevabi | null = null;
     if (t.tur === 'konum') bulunan = await yerCevabi(t.deger);
@@ -992,7 +1006,11 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
             siradaki: oneri === null ? null : (await istasyonGetir(db, oneri))?.ad ?? null,
           });
         }
-        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await teslimleriAdlandir(db, gelenler), kartSatirlari, ...(kalan === undefined ? {} : { kartKalani: kalanCevabi(kalan) }), anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}) };
+        bulunan = { ...m, ...(lotId === null ? { parti: null, digerIstasyonlar: [] } : {}), refakat, gelenler: await teslimleriAdlandir(db, gelenler), kartSatirlari, ...(kalan === undefined ? {} : { kartKalani: kalanCevabi(kalan) }), anaEylem, ...(lotSecenekleri ? { lotSecenekleri } : {}),
+          ...(refakat.durum === 'iptal' ? {} : await kartinEmri(r.uretimEmriId, {
+            kartAdedi: refakat.adet, etiketAdimi: null, gelenler, parcaIstasyonlari: kartSatirlari.map((x) => x.istasyonId),
+            engel: kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)?.kisa ?? null,
+          })) };
       }
     } else if (t.tur === 'raf') {
       const raf = await sorgular.rafKoduyla(db, t.deger);
@@ -1024,6 +1042,11 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         return {
           tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null, adim: adim === null ? null : { opNo: adim.opNo, isEmriId: adim.isEmriId },
           ...(siradaki === null ? {} : { siradaki: { opNo: siradaki.opNo, ad: siradaki.ad } }),
+          // Gönderen ve başka istasyon yalnız bilgi görür; adedi yalnız birimi adet olan işlenmiş parçada bellidir (kg ile izlenen parça ve hammadde olabilir).
+          ...(ts.uretimEmriId === null || (eylem !== 'teslim-al' && eylem !== 'isi-ac' && eylem !== 'ise-git') ? {} : await kartinEmri(ts.uretimEmriId, {
+            kartAdedi: ts.statuId === null || (await malzemeOzetleri(db, [ts.malzemeId])).get(ts.malzemeId)?.birim?.toLocaleLowerCase('tr') !== 'adet' ? null : Number(ts.alinan ?? ts.miktar), etiketAdimi: ts.isEmriId, gelenler: eylem === 'teslim-al' ? [ts] : [],
+            parcaIstasyonlari: ts.durum === 'teslim' ? [hedefIstasyonu] : [], engel: null,
+          })),
         };
       }
     } else if (t.tur === 'uretim-emri' && t.bicim === 'kimlik') {

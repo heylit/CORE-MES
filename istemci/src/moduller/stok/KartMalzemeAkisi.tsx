@@ -1,17 +1,16 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { IstasyonSepetleriCevabi, OkutCozCevabi, RefakatKartSatiri, RefakatPartisi, Teslim, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IstasyonSepetleriCevabi, OkutCozCevabi, RefakatKartSatiri, RefakatPartisi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Secim, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KONUM_ETIKETI, miktarMetni } from './gorunum.ts';
-import { korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
+import { useIslem, useStokOkur } from './ortak.tsx';
 import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
 import { useAraStok } from './statu.ts';
 import { useEmirAdimlari } from '../uretim-emirleri/disari.ts';
 import { sonrakiYokIletisi } from './sepet-satirlari.tsx';
-import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
+import { useKartGonder } from './kart-gonder.ts';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 
 // 3162 a (B "Yer listesi"): kart okutulunca tek cümle (malzeme nerede, sırada ne var), okutan kişiye göre tek düğme ve kartın yerleri.
@@ -38,10 +37,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
   // 4652 D1: zincir stok okuması ya da stok.istek ister (sunucuyla aynı); ikisi de yoksa bölüm çizilmez, yetki iletisi çıkmaz.
   const zinciriOkur = useStokOkur() || gonderebilir;
   const [depo, setDepo] = useState('');
-  const [kimlik, setKimlik] = useState(yeniIstekKimligi);
-  const etiketle = useTeslimEtiketi();
-  const gonder = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => { etiketle(cevaptakiTeslimler(c)); return c; }),
-    null, () => setKimlik(yeniIstekKimligi()));
+  const { gonder, bekliyor, onayPenceresi } = useKartGonder(r.uretimEmriId);
 
   const kartin = (sepet.data?.cikan ?? []).filter((x) => x.uretimEmriId === r.uretimEmriId && (r.partiId === null || x.partiId === r.partiId));
   // S2: hedef yalnız sunucunun depo listesinden. S3: "son adım" sunucunun sonrakiYok'undan, statü adından tahmin edilmez.
@@ -52,10 +48,6 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
   const bekleyen = (sepet.data?.gelen.bekleyen ?? []).find((x) => x.uretimEmriId === r.uretimEmriId && (r.partiId === null || x.partiId === r.partiId)) ?? null;
   const depolar = kutu.data?.depoKonumlari ?? [];
   const depoId = Number(depo || (depolar[0]?.id ?? 0));
-  const govde = (hedef: TeslimGonderGovdesi['hedef']): TeslimGonderGovdesi => ({
-    malzemeId: benim!.malzemeId, miktar: benim!.miktar, partiId: benim!.partiId, statuId: benim!.statuId, kaynak: { istasyonId: istasyonId! }, hedef,
-    not: null, kaynakKimligi: kimlik, uretimEmriId: r.uretimEmriId,
-  });
 
   let cumle: string;
   let eylem: ReactNode = null;
@@ -67,13 +59,13 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
     eylem = bekleyenEylemi;
   } else if (benim?.sonraki) {
     cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}, ${kisaStatu(benim.statuId)}. Sırada ${benim.sonraki.ad} (OP ${benim.sonraki.opNo}).`;
-    eylem = <Dugme tur="birincil" simge="upload" yukleniyor={gonder.komut.isPending} onClick={() => gonder.komut.mutate(govde({ istasyonId: benim.sonraki!.istasyonId }))}>Sonraki istasyona gönder: {benim.sonraki.ad}</Dugme>;
+    eylem = <Dugme tur="birincil" simge="upload" yukleniyor={bekliyor} onClick={() => gonder(benim, istasyonId!, { istasyonId: benim.sonraki!.istasyonId })}>Sonraki istasyona gönder: {benim.sonraki.ad}</Dugme>;
   } else if (benim?.sonrakiYok === 'son-adim') {
     cumle = `Malzeme sende: ${adet(benim.miktar, r.birim)}, rotanın son adımı bitti. Depoya teslim edilir.`;
     eylem = (
       <>
         {depolar.length > 1 && <Secim etiket="Depo yeri" value={String(depoId)} onChange={(e) => setDepo(e.target.value)} secenekler={depolar.map((d) => ({ deger: String(d.id), baslik: d.ad ? `${d.ad} (${d.kod})` : d.kod }))} />}
-        <Dugme tur="birincil" simge="upload" disabled={depoId === 0} yukleniyor={gonder.komut.isPending} onClick={() => gonder.komut.mutate(govde({ konumId: depoId }))}>Depoya teslim et</Dugme>
+        <Dugme tur="birincil" simge="upload" disabled={depoId === 0} yukleniyor={bekliyor} onClick={() => gonder(benim, istasyonId!, { konumId: depoId })}>Depoya teslim et</Dugme>
       </>
     );
   } else if (benim?.sonrakiYok === 'fason' || benim?.sonrakiYok === 'ayni-istasyon') {
@@ -111,7 +103,7 @@ export function KartMalzemeAkisi({ r, satirlar, gelenVar, gelenEylemi, bekleyenE
       {eylem && <div className="tc-stok-eylem tc-stok-al-ac">{eylem}</div>}
       <div><h4>Malzeme nerede</h4>{yerler || <p className="tc-stok-not">Stokta görünmüyor.</p>}</div>
       {zinciriOkur && <div><h4>Teslim zinciri</h4><TeslimZinciri id={r.id} lotlu={r.partiId !== null} /></div>}
-      {gonder.onayPenceresi}
+      {onayPenceresi}
     </section>
   );
 }

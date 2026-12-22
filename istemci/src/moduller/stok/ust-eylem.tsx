@@ -39,6 +39,7 @@ import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
 import { TasimaYolu, tasimaYolu } from './TasimaYolu.tsx';
 import { sutunAdi } from './yerlesim.ts';
+import { kartEkraniMi } from './kart-ekrani-kurallar.ts';
 import './stok.css';
 import { cevaptakiTeslimler, useTeslimEtiketi } from './teslim-etiketi.tsx';
 import { AdimSecici, EtiketOzeti, useEmrinAdimlari, varsayilanAdim, type Adim } from './adima-teslim.tsx';
@@ -204,6 +205,8 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
   // 3339 a: okuyucu ve sepet ayrı bölmeler. Genişte sol sütun okuyucu, sağ sütun gelen teslim ve hep açık sepet, altta kutucuklar ve
   // Son yaptıklarım; dar ekranda sepet panelin altında sabit çubuk (Aç ile çekmece), okuyucu dinlemeyi sürdürür.
   const gelenler = kutu.data?.gelenler ?? [];
+  // 4704: kart ekranı açıkken okuyucu kutusu çizilmez (CSS kartın varlığına bakar); yeni kod bu düğmeyle ya da el okuyucuyla gelir.
+  const kartAcik = gorunum === 'ana' && mod === 'otomatik' && okunan !== null && kartEkraniMi(okunan.cevap);
   return (
     <Pencere acik kapat={kapat} baslik={gorunum === 'ana' ? 'Okut' : gorunum === 'et' ? elimdekilerBasligi(kutu.data, istasyonId) : GORUNUM_BASLIGI[gorunum]} tur="yan" genis>
       <div ref={panelKoku} className="tc-stok-form tc-stok-teslim-panel" data-terminal="">
@@ -211,6 +214,7 @@ function TeslimPaneli({ odak, istek, kapat }: { odak: MalzemeTeslimOdagi | null;
           {gorunum === 'ana' || mod !== 'al' ? yer : null}
           {gorunum === 'ana' && <ModSeridi modlar={modlar} mod={mod} sec={modSec} />}
           <SesDugmesi />
+          {kartAcik && <Dugme className="tc-ke-yeni" simge="scan" onClick={() => { setOkunan(null); setSifir((n) => n + 1); }}>Yeni okut</Dugme>}
         </div>
         {gorunum === 'ana' ? (
           <>

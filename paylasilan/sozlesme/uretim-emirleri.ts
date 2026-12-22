@@ -513,6 +513,18 @@ export type AdimCevabi = z.output<typeof adimCevabi>;
 
 export const ONCELIKLER = [1, 2, 3, 4] as const;
 export const IS_EMRI_DURUMLARI = ['bekliyor', 'calisiyor', 'tamam', 'iptal'] as const;
+// 4704: okutulan kartın emri ve adımları. Emir okuma yetkisi olmayan okutana da gider; bu yüzden fiyat, müşteri ve sipariş alanı eklenmez.
+// biten sağlam adettir; hedef önceki biten adımın kaybı düşülmüş adet (ilerleme çubuklarıyla aynı).
+export const kartEmriSemasi = z.object({
+  uretimEmriId: z.number().int(), parcaNo: z.string(), parcaAd: z.string(), revizyon: z.string().nullable(), adet: z.number().int(), durum: z.enum(EMIR_DURUMLARI),
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), istasyon: z.object({ id: z.number().int(), ad: z.string() }).nullable(), fason: z.boolean(),
+    durum: z.enum(IS_EMRI_DURUMLARI), hedef: z.number().int(), biten: z.number().int(), hatali: z.number().int(), baslatilabilir: z.boolean(),
+    // Yalnız başlamış adımda: şimdiki hâli ve ne zamandan beri (son olay; yoksa adımın başlaması).
+    calisma: z.object({ durum: z.enum(CALISMA_DURUMLARI), an: zamanSemasi.nullable() }).nullable(),
+  })),
+});
+export type KartEmri = z.output<typeof kartEmriSemasi>;
 // Kaynak bir makine, bir kişi ya da fason firmadır (firma kimliği finansındır); plan ve ekran yalnız makine ya da kişi atar.
 export const IS_EMRI_KAYNAK_TURLERI = ['makine', 'kisi', 'fason'] as const;
 export const ATANABILIR_KAYNAK_TURLERI = ['makine', 'kisi'] as const;
@@ -1429,12 +1441,16 @@ export const hataliGovdesi = z.object({
   aciklama: z.string().trim().max(300, 'Not en çok 300 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4620 D5c: hatalı parçanın üretim lotu kartı (terminalin etkin kartı); verilmezse adımın tek açık lot kartı aranır.
   refakatPartisiId: KIMLIK.optional(),
+  // 4694: gönderen lotu sorabilir (terminal). Lot belli değilse kayıt yazılmaz, adaylar HataliLotSecimi ile döner; verilmezse kayıt lotsuz yazılır.
+  lotSorulur: z.boolean().optional(),
 }).strict();
-// karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı -K lotu; eski akışta ya da lot bilinmezse null.
+export interface HataliLotSecimi { neden: 'lot-secilmeli'; lotlar: { id: number; lotNo: string; kalan: number | null }[] }
+// karantinaLotu (4620 D5c): yeni akışta hatalı parçanın ayrıldığı lot (-H, -H02; 4694 öncesi -K1); eski akışta ya da lot bilinmezse null.
+// saglamLotu (4694): kalan sağlamların yeni numarası (0001-A) ve kartı; numara değişmediyse null. İsteğe bağlı: sunucu her zaman yazar.
 // uyari: emrin kendisine adım girdiğinde hatalı adımın bitişinden gelen uyarı (adım sağlamsız biter).
 export const hataliCevabi = z.object({
   kayitId: KIMLIK, hedefEmir: z.object({ id: KIMLIK, emirNo: z.string() }), kolAcildi: z.boolean(), uyari: z.string().nullable(),
-  karantinaLotu: z.object({ id: KIMLIK, lotNo: z.string() }).nullable(),
+  karantinaLotu: z.object({ id: KIMLIK, lotNo: z.string() }).nullable(), saglamLotu: z.object({ id: KIMLIK, lotNo: z.string() }).nullable().optional(),
 });
 export const hataliKaydiSemasi = z.object({
   id: KIMLIK,
@@ -1457,7 +1473,7 @@ export const hataliKaydiSemasi = z.object({
   ncrKimlik: z.string().nullable(),
   // 2731 b: hedef emir arşivde (iptal, kapanışı açık); kararda rework kapalıdır, hurda, red ve kabul açıktır.
   arsivde: z.boolean(),
-  // 4620 D8: hatalı parçanın -K lotu ve kararla doğan -W/-H lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
+  // 4620 D8: hatalı parçanın kendi lotu (-H; 4694 öncesi -K) ve kararla doğan -W (eski -K'de -H) lotu; eski akışta ya da lot bilinmezse null (uydurulmaz).
   lot: z.object({ karantina: z.string().nullable(), dogan: z.string().nullable() }).optional(),
 });
 // 4637 D6 (Hatalı −1, 20.12 a): operatör kendi son hatalı kaydını kalite karar vermeden iptal eder (kol üst emre döner, -K iptal olur).

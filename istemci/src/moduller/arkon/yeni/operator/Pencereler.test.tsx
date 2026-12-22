@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DurusNedeni } from '../cekirdek/ayarlar.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
 import { TopluGiris } from './Parcalar.tsx';
-import { DurusPenceresi, HataliPenceresi, VardiyaPenceresi, hataliIstegi, type HataliGirdisi } from './Pencereler.tsx';
+import { ApiHatasi } from '../../../../ortak/veri/api.ts';
+import { DurusPenceresi, HataliPenceresi, VardiyaPenceresi, hataliIstegi, hataliLotSecimi, type HataliGirdisi } from './Pencereler.tsx';
 import type { VardiyaOzeti } from './kurallar.ts';
 
 // 4166: HataliPenceresi son nedeni (lastScrap) yerel depodan önseçer; bir testin seçimi ötekine taşınmasın.
@@ -93,6 +94,31 @@ describe('Hatalı parça (1034)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
     fireEvent.change(screen.getByLabelText('Hatalı adet'), { target: { value: '500' } });
     expect((screen.getByRole('button', { name: /Kaliteye ayır/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('4694: lot belli değilse sorulur; seçilmeden ya da adedi yetmeyen lotla gönderilmez, seçilen lot girdiyle gider', () => {
+    const giden: HataliGirdisi[] = [];
+    const lotlar = [{ id: 5, lotNo: 'UL-2600001', kalan: 1 }, { id: 6, lotNo: 'UL-2600002', kalan: 8 }, { id: 7, lotNo: 'UL-2600003', kalan: null }];
+    render(<HataliPenceresi nedenler={nedenler} lotlar={lotlar} yukleniyor={false} kapat={() => {}} kaydet={(g) => giden.push(g)} />);
+    fireEvent.click(screen.getByRole('radio', { name: /Takım kırılması/ }));
+    const ayir = screen.getByRole('button', { name: /Kaliteye ayır/ }) as HTMLButtonElement;
+    expect(ayir.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600001/ }));
+    expect(ayir.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText('Hatalı adet'), { target: { value: '2' } });
+    expect(ayir.disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: /UL-2600001 yalnız 1 adet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: /UL-2600003 adedi bilinmiyor/ }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: /UL-2600002 8 adet/ }));
+    fireEvent.click(ayir);
+    expect(giden).toEqual([{ kod: 'TK', adet: 2, aciklama: null, lotId: 6 }]);
+  });
+
+  it('4694: yalnız lot seçimi isteyen ret soruya döner, başka ret null', () => {
+    const lotlar = [{ id: 5, lotNo: 'UL-2600001', kalan: 1 }];
+    const ret = (ayrinti: unknown) => new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN ret', ...(ayrinti === undefined ? {} : { ayrinti }) });
+    expect(hataliLotSecimi(ret({ neden: 'lot-secilmeli', lotlar }))).toEqual(lotlar);
+    expect([hataliLotSecimi(ret({ neden: 'eski-surum' })), hataliLotSecimi(ret(undefined)), hataliLotSecimi(new Error('ORN ağ'))]).toEqual([null, null, null]);
   });
 
   it('istek: iş emri paketinde adım paketten, emir paketinde CORE seçer; CORE dışı iş ve geçersiz adet isteksiz', () => {

@@ -746,8 +746,8 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id]))?.n, 1);
   });
 
-  // 4620 D5c (Test D5c bakışı): uç üzerinden uçtan uca. Kablolamadaki stok çözücüsü bağlı değilse -K doğmaz; bu test onu görür.
-  test('4620 D5c: üretim lotlu işte hatalı kaydı aynı işlemde -K1 doğurur; aynı istek kimliği tek -K; yetkisiz 403 ve -K yok', async (t) => {
+  // 4620 D5c (Test D5c bakışı): uç üzerinden uçtan uca. Kablolamadaki stok çözücüsü bağlı değilse -H doğmaz; bu test onu görür.
+  test('4620 D5c: üretim lotlu işte hatalı kaydı aynı işlemde -H doğurur; aynı istek kimliği tek -H; yetkisiz 403 ve -H yok', async (t) => {
     // Gerçek kablolamadaki bağ kurulur (bağ silinirse test düşer); test sonunda çözücü kaldırılır, öteki testler stoksuz kalır.
     const bagi = uretimEmirleriBaglari().find((x) => x.ad === 'hatalı parça -> stok -K lotu');
     assert.ok(bagi && !bagi.eksik, 'kablolamada -K bağı yok');
@@ -764,7 +764,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       "SELECT r.lot_no AS lot FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi r ON r.id = s.alt_refakat_partisi_id WHERE s.ust_refakat_partisi_id = $1 AND s.tur = 'karantina' ORDER BY r.id", [ul])).map((r) => r.lot);
     const yetkisiz = await istek('planlama_proje', 'POST', `/uretim-emirleri/${id}/hatali`, { hurdaNedeniKodu: 'HP-TK', adet: 1, refakatPartisiId: ul });
     assert.equal(yetkisiz.durum, 403);
-    assert.deepEqual(await kLotlari(), [], 'yetkisizde -K yok');
+    assert.deepEqual(await kLotlari(), [], 'yetkisizde -H yok');
     const kimlik = randomUUID();
     const yolla = () => app.inject({
       method: 'POST', url: `/api/uretim-emirleri/${id}/hatali`, headers: { cookie: cerezler.get('operator') ?? '', [ISTEK_KIMLIGI_BASLIGI]: kimlik },
@@ -772,10 +772,10 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     });
     const ilk = await yolla();
     assert.equal(ilk.statusCode, 200, ilk.body);
-    assert.deepEqual(hataliCevabi.parse(ilk.json()).karantinaLotu?.lotNo, `${lotNo}-K1`, ilk.body);
+    assert.deepEqual(hataliCevabi.parse(ilk.json()).karantinaLotu?.lotNo, `${lotNo}-H`, ilk.body);
     const ikinci = await yolla();
-    assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci -K açmaz');
-    assert.deepEqual(await kLotlari(), [`${lotNo}-K1`]);
+    assert.deepEqual(ikinci.json(), ilk.json(), 'aynı istek kimliği ikinci -H açmaz');
+    assert.deepEqual(await kLotlari(), [`${lotNo}-H`]);
     const baska = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, lot_no) SELECT id, 91, $2, $3, $4 FROM uretim_emri WHERE id <> $1 ORDER BY id LIMIT 1 RETURNING id`,
       [id, urunNo, yoneticiId, `${lotNo}9`]))!.id;
@@ -904,7 +904,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     }
   });
 
-  test('4620 D5d: kalite kararı -K lotunu kapatır; hurda -H, rework -W doğurur (stoksuz); kabul, şartlı kabul ve red alt lot doğurmaz', async (t) => {
+  test('4620 D5d: kalite kararı -H lotunu kapatır; hurdada ikinci lot doğmaz, rework -W doğurur (stoksuz); kabul, şartlı kabul ve red alt lot doğurmaz', async (t) => {
     // Gerçek kablolamadaki iki bağ kurulur (biri silinirse test düşer); test sonunda çözücüler kaldırılır.
     for (const ad of ['hatalı parça -> stok -K lotu', 'kalite kararı -> stok -K lotu (-H, -W)']) {
       const b = uretimEmirleriBaglari().find((x) => x.ad === ad);
@@ -938,35 +938,35 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       tx((db) => hataliKarariVer(db, kim, kayitId, { karar: k, not: k === 'sartli_kabul' ? 'ölçü sınırda, kabul' : null, ncrKimlik: null }));
 
     const a = await ulluIs(1);
-    // Hurda: -K bağı doğumda yazılır; karar -H1 doğurur, -K kapanır; -H stok partisi taşımaz.
+    // Hurda: -H bağı doğumda yazılır; karar -H'yi hurda lotu yapar, alt lot doğmaz; -H stok partisi taşımaz.
     const h1 = await ayir(a.id, a.ul, 1);
-    assert.equal((await lot(h1.k.id))?.kayit, h1.kayitId, '-K hatalı kaydına bağlı doğar');
+    assert.equal((await lot(h1.k.id))?.kayit, h1.kayitId, '-H hatalı kaydına bağlı doğar');
     await red(karar(h1.kayitId, 'hurda', op()), 'Bu işlem için yetkiniz yok.');
-    assert.equal((await lot(h1.k.id))?.karar, null, 'yetkisiz kararda -K açık kalır');
+    assert.equal((await lot(h1.k.id))?.karar, null, 'yetkisiz kararda -H açık kalır');
     await karar(h1.kayitId, 'hurda');
     assert.equal((await lot(h1.k.id))?.karar, 'hurda');
-    assert.deepEqual(await altlar(h1.k.id), [{ lot: `${a.lotNo}-H1`, tur: 'hurda', miktar: '1.000', emir: a.id }]);
+    assert.deepEqual([h1.k.lotNo, await altlar(h1.k.id)], [`${a.lotNo}-H`, []]);
     await red(karar(h1.kayitId, 'rework'), HATALI_KARAR_VERILMIS);
-    assert.equal((await altlar(h1.k.id)).length, 1, 'ikinci karar ikinci alt lot doğurmaz');
+    assert.equal((await altlar(h1.k.id)).length, 0, 'ikinci karar alt lot doğurmaz');
 
     // Rework: -W1 (W sayacı H'den ayrı), kararın emri (kol yolunda kol, D7c); uyarı kartı söyler; stoksuz.
     const r1 = await ayir(a.id, a.ul, 1);
-    assert.equal(r1.k.lotNo, `${a.lotNo}-K2`);
+    assert.equal(r1.k.lotNo, `${a.lotNo}-H02`);
     const rw = await karar(r1.kayitId, 'rework');
     assert.match(rw.uyari ?? '', new RegExp(`lot ${a.lotNo}-W1 kartı basılsın`));
     const [w1] = await altlar(r1.k.id);
     assert.deepEqual(w1, { lot: `${a.lotNo}-W1`, tur: 'rework', miktar: '1.000', emir: r1.hedef });
     const wId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE lot_no = $1', [w1!.lot]))!.id;
-    assert.deepEqual([await partisi(wId), await partisi(h1.k.id)], [0, 0], '-W ve -K stok partisi taşımaz (D7)');
+    assert.deepEqual([await partisi(wId), await partisi(h1.k.id)], [0, 0], '-W ve -H stok partisi taşımaz (D7)');
 
-    // Kabul, şartlı kabul, red: alt lot yok, -K kararla kapanır.
+    // Kabul, şartlı kabul, red: alt lot yok, -H kararla kapanır.
     for (const k of ['kabul', 'sartli_kabul', 'red'] as const) {
       const x = await ayir(a.id, a.ul, 1);
       await karar(x.kayitId, k);
       assert.deepEqual([(await lot(x.k.id))?.karar, (await altlar(x.k.id)).length], [k, 0], k);
     }
 
-    // Kalite sayımı reddedilirse (stok yansıması hata verir) aynı işlem geri döner: -W doğmaz, -K kararsız, sayaç ilerlemez.
+    // Kalite sayımı reddedilirse (stok yansıması hata verir) aynı işlem geri döner: -W doğmaz, -H kararsız, sayaç ilerlemez.
     const g = await ayir(a.id, a.ul, 1);
     const birak = saglamSayimDinle(async () => { throw new Error('stok yansıması reddetti'); });
     try {
@@ -984,7 +984,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const kayma = await ayir(a.id, a.ul, 1);
     await o().sahip.sorgu("UPDATE stok_refakat_partisi SET hatali_kaydi_id = NULL, kayit_zamani = kayit_zamani - interval '1 minute' WHERE id = $1", [kayma.k.id]);
     const uyarili = await karar(kayma.kayitId, 'hurda');
-    assert.match(uyarili.uyari ?? '', /-K lotu bulunamadı/);
+    assert.match(uyarili.uyari ?? '', /Hatalı lotu bulunamadı/);
     assert.deepEqual([(await lot(kayma.k.id))?.karar, (await altlar(kayma.k.id)).length], [null, 0]);
 
     // Lotsuz iş: karar bugünkü gibi, lot yazılmaz.
@@ -993,7 +993,7 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const dh = hataliCevabi.parse((await hatali(duz.id, { hurdaNedeniKodu: 'HP-TK', adet: 1 })).govde);
     assert.equal(dh.karantinaLotu, null);
     const dk = await karar(dh.kayitId, 'rework');
-    assert.doesNotMatch(dk.uyari ?? '', /lot |-K lotu/);
+    assert.doesNotMatch(dk.uyari ?? '', /lot |Hatalı lotu/);
   });
 
   /* ---------------- 4019: hatalı kaydının makinesi ve kapsamı ---------------- */

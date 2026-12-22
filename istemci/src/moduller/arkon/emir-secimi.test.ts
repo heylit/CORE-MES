@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emirSeciminiAl, emirSirasi, kartSeciminiAl } from '../../../../arkon/web/src/data/emir-secimi.ts';
+import { emirSeciminiAl, emirSirasi, isSeciminiAl, kartSeciminiAl } from '../../../../arkon/web/src/data/emir-secimi.ts';
 import { emirSeciminiGonder } from './baglanti.ts';
 
 // Ctrl K'den emir seçimi: operatör listesinde emrin işi seçilir; listede yoksa (başka istasyon) yok sayılır.
@@ -37,5 +37,18 @@ describe('Arkon emir seçimi', () => {
     emirSeciminiGonder(p, 6);
     expect([emirSeciminiAl(p), kartSeciminiAl(p)]).toEqual([6, null]);
     expect(kartSeciminiAl({ __tmiKartSec: 0 })).toBeNull();
+  });
+
+  it('4704: istek iş emrini de bırakır; iş bir kez alınır, işsiz istek eski işi siler, yalnız iş emri verilince emir seçilmez', () => {
+    const p: { __tmiEmirSec?: number; __tmiKartSec?: number; __tmiIsSec?: number; dispatchEvent: (e: Event) => boolean } = { dispatchEvent: () => true };
+    emirSeciminiGonder(p, 5, 37, 21);
+    expect([emirSeciminiAl(p), kartSeciminiAl(p), isSeciminiAl(p), isSeciminiAl(p)]).toEqual([5, 37, 21, null]);
+    p.__tmiIsSec = 21;
+    emirSeciminiGonder(p, 6);
+    expect([emirSeciminiAl(p), isSeciminiAl(p)]).toEqual([6, null]);
+    p.__tmiEmirSec = 6;
+    emirSeciminiGonder(p, null, null, 22);
+    expect([emirSeciminiAl(p), isSeciminiAl(p)]).toEqual([null, 22]);
+    expect(isSeciminiAl({ __tmiIsSec: 1.5 })).toBeNull();
   });
 });
