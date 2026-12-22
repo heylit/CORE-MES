@@ -62,14 +62,57 @@ describe('A4 sayfaları', () => {
     expect(screen.queryByRole('region', { name: 'Bakım' })).toBeNull();
   }, 20000);
 
-  it('Raporlar: bölümler çizilir, açılış yazmaz', async () => {
-    const istekler = sunucuKur(YONETICI, { belgeler });
+  const olcu = (saglam: number, oee: number | null) => ({ planliDk: 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.9, kalite: 0.95, oee, saglam, hurda: 4 });
+  const raporCevabi = {
+    tesis: olcu(114, 0.43), gunler: [], istasyonlar: [{ kod: 'S1', ...olcu(114, 0.43) }],
+    hurdaNedenleri: [{ ad: 'ORN ölçü dışı', adet: 4 }], hurdaParcalari: [{ ad: 'ORN Flanş', adet: 4 }],
+  };
+
+  it('Raporlar: bölümler çizilir, oran ve adet sunucunun hesabından gelir, sayım günlüğü okunmaz, açılış yazmaz', async () => {
+    const istekler = sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': raporCevabi } });
     arkonAc('/arkon/raporlar');
     const b = await bolum('Raporlar');
     expect(await within(b).findByRole('region', { name: 'OEE · günlük' }, { timeout: 10000 })).toBeTruthy();
     expect(within(b).getByRole('region', { name: 'Duruş nedenleri · Pareto' })).toBeTruthy();
-    expect(within(b).getByRole('table', { name: 'İstasyonlar' })).toBeTruthy();
+    const satir = within(within(b).getByRole('table', { name: 'İstasyonlar' })).getAllByRole('row')[1]!;
+    expect(satir.textContent).toContain('114');
+    expect(satir.textContent).toContain('43%');
+    expect(within(within(b).getByRole('list', { name: 'Hurda nedenleri' })).getByText('ORN ölçü dışı')).toBeTruthy();
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Vardiya' }), { target: { value: 'A' } });
+    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/oee/rapor').length).toBeGreaterThan(1); });
     await bekle();
     expect(yazmalar(istekler)).toEqual([]);
+    expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts')).toBe(false);
+    const adresler = vi.mocked(fetch).mock.calls.map((c) => String(c[0])).filter((a) => a.includes('/oee/rapor'));
+    expect(new URL(adresler.at(-1)!, 'http://tmi.yerel').searchParams.get('vardiya')).toBe('A');
+    expect(adresler.at(-1)).toMatch(/sinirlar=\d+%2C\d+/);
+  }, 20000);
+
+  it('Raporlar: süzgeç değişince okuma düşerse eski sayı kalmaz; geç gelen eski cevap yeni süzgecin üstüne yazmaz', async () => {
+    sunucuKur(YONETICI, { belgeler, uclar: { 'GET /oee/rapor': raporCevabi } });
+    const asil = globalThis.fetch;
+    let birak = (): void => undefined;
+    const bekleyen = new Promise<void>((r) => { birak = () => { r(); }; });
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      if (adres.includes('/oee/rapor') && adres.includes('vardiya=A') && !adres.includes('istasyon=')) { await bekleyen; return asil(adres, ayar); }
+      return asil(adres.includes('istasyon=S1') ? '/api/olmayan' : adres, ayar);
+    }));
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    expect(await within(b).findByRole('table', { name: 'İstasyonlar' }, { timeout: 10000 })).toBeTruthy();
+    fireEvent.change(within(b).getByRole('combobox', { name: 'Vardiya' }), { target: { value: 'A' } });
+    fireEvent.change(within(b).getByRole('combobox', { name: 'İstasyon' }), { target: { value: 'S1' } });
+    expect(await within(b).findByText('Kayıtlar okunamadı.', {}, { timeout: 10000 })).toBeTruthy();
+    birak();
+    await bekle();
+    expect(within(b).queryByRole('table', { name: 'İstasyonlar' })).toBeNull();
+  }, 20000);
+
+  it('Raporlar: sunucu hesabı okunamazsa sayı yazılmaz, okunamadığı söylenir', async () => {
+    sunucuKur(YONETICI, { belgeler });
+    arkonAc('/arkon/raporlar');
+    const b = await bolum('Raporlar');
+    expect(await within(b).findByText('Kayıtlar okunamadı.', {}, { timeout: 10000 })).toBeTruthy();
+    expect(within(b).queryByRole('table', { name: 'İstasyonlar' })).toBeNull();
   }, 20000);
 });

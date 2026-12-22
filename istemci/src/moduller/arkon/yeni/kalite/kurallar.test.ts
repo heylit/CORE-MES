@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Maint } from '../../../../../../arkon/shared/model.ts';
+import type { RaporCevabi, RaporOlcusu } from '#paylasilan/sozlesme/rapor.ts';
 import { ILK_AYARLAR } from '../cekirdek/ayarlar.ts';
 import {
-  bekleyenNumuneSayisi, guvenilirlik, olcumDegerlendir, paretoYuzde80, planKalanGun, yaklasanBakimSayisi, type BakimPlani,
+  bekleyenNumuneSayisi, guvenilirlik, olcumDegerlendir, paretoYuzde80, planKalanGun, raporHesapla, raporSinirlari, sunucuOlculeriniYaz, yaklasanBakimSayisi, type BakimPlani,
 } from './kurallar.ts';
 
 // A4 kuralları: eskisinde ekranın içinde duran hesaplar. Adlar ve ölçüler uydurmadır.
@@ -51,5 +52,46 @@ describe('A4 kuralları', () => {
   it('Pareto: toplamın %80\'ine ulaşan ilk neden sayısı', () => {
     expect(paretoYuzde80([{ ms: 50 }, { ms: 30 }, { ms: 20 }])).toBe(2);
     expect(paretoYuzde80([{ ms: 90 }, { ms: 10 }])).toBe(1);
+  });
+});
+
+describe('Raporlar: sunucu ölçüleri (4717)', () => {
+  const vardiyalar = [{ name: 'Gündüz', start: '08:00', end: '16:00', breaks: [] }, { name: 'Gece', start: '22:00', end: '06:00', breaks: [] }];
+  const ayarlar = {
+    ...ILK_AYARLAR, vardiyalar,
+    tesis: { wcs: [{ id: 'W1', name: 'ORN' }], sts: [{ id: 'S1', name: 'ORN 1', wc: 'W1', t: 'cnc' as const }, { id: 'S2', name: 'ORN 2', wc: 'W1', t: 'cnc' as const }], mcs: [] },
+  };
+  const from = new Date(2026, 2, 8).getTime();
+  const to = new Date(2026, 2, 9, 12).getTime();
+  const olcu6 = (saglam: number, oee: number | null): RaporOlcusu => ({ planliDk: oee === null ? null : 480, calismaDk: 240, kullanilabilirlik: 0.5, performans: 0.9, kalite: 0.8, oee, saglam, hurda: 3 });
+
+  it('sınırlar gün satırlarınındır: gece vardiyası başladığı günün satırında kalır; vardiya süzgeci satırı değiştirir', () => {
+    expect(raporSinirlari(from, to, '', ayarlar)).toEqual([from, new Date(2026, 2, 9, 6).getTime(), to]);
+    expect(raporSinirlari(from, to, 'Gündüz', ayarlar)).toEqual([from, new Date(2026, 2, 9).getTime(), to]);
+  });
+
+  it('oran, süre ve adet sunucudan, duruş terminal günlüğünden gelir; kapsam dışı istasyon düşer', () => {
+    const at = (gun: number, saat: number) => new Date(2026, 2, gun, saat).getTime();
+    const D = {
+      ev: [{ at: at(8, 8), state: 'running', machine: 'S1' }, { at: at(8, 9), state: 'stopped', machine: 'S1', reason: 'X' }, { at: at(8, 10), state: 'running', machine: 'S1' }, { at: at(8, 11), state: 'done', machine: 'S1' }],
+      cn: [], calls: [], pk: [], from, to, now: to,
+      mt: [1, 2].map((n) => ({ id: `a${String(n)}`, type: 'ariza', st: 'S1', openedAt: at(8, 9), status: 'open' }) as unknown as Maint),
+    } as unknown as Parameters<typeof raporHesapla>[0];
+    const ham = raporHesapla(D, { wc: '', st: '', shf: '' }, ayarlar);
+    const cevap: RaporCevabi = {
+      tesis: olcu6(114, 0.4), gunler: [olcu6(100, 0.6), olcu6(14, null)], istasyonlar: [{ kod: 'S1', ...olcu6(114, 0.4) }],
+      hurdaNedenleri: [{ ad: 'ORN neden', adet: 3 }], hurdaParcalari: Array.from({ length: 12 }, (_, i) => ({ ad: `ORN ${String(i)}`, adet: 12 - i })),
+    };
+    const R = sunucuOlculeriniYaz(ham, cevap);
+    expect(ham.tot.good).toBe(0);
+    expect(R.tot).toMatchObject({ good: 114, scrap: 3, oee: 0.4, A: 0.5, P: 0.9, Q: 0.8, planned: 480 * 60_000, run: 240 * 60_000 });
+    expect(R.tot.stopMs).toBe(3_600_000);
+    expect(R.days.map((d) => [d.good, d.oee])).toEqual([[100, 0.6], [14, null]]);
+    expect(R.days[0]?.stopMs).toBe(3_600_000);
+    expect(R.per.map((p) => [p.s.id, p.c.good, p.c.stopMs])).toEqual([['S1', 114, 3_600_000]]);
+    expect(R.scrap).toEqual([{ k: 'ORN neden', l: 'ORN neden', n: 3 }]);
+    expect(R.scrapP).toHaveLength(10);
+    expect(R.faults).toMatchObject({ n: 2, mtbf: 120 * 60_000 });
+    expect(R.pareto).toEqual(ham.pareto);
   });
 });

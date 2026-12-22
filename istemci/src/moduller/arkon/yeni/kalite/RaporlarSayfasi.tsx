@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { nedenAdi } from '../../../../../../arkon/web/src/data/durus-nedeni.ts';
 import { yuzdeMetni } from '../../../../../../arkon/web/src/data/yuzde.ts';
-import type { LogCall, LogCount, LogEvent, Maint, Pkg } from '../../../../../../arkon/shared/model.ts';
+import type { LogCall, LogEvent, Maint, Pkg } from '../../../../../../arkon/shared/model.ts';
 import { Dugme } from '../../../../ortak/arayuz/index.ts';
+import { api } from '../../../../ortak/veri/api.ts';
+import type { RaporCevabi } from '#paylasilan/sozlesme/rapor.ts';
 import { durusNedeni } from '../cekirdek/ayarlar.ts';
 import { dakika, dakikaMetni, gunAy, gunAySaat, sayi } from '../cekirdek/bicim.ts';
 import { istasyonListesi } from '../cekirdek/tesis.ts';
@@ -10,12 +12,21 @@ import { useArkon } from '../veri/baglam.ts';
 import {
   GUNLER, IsMerkeziSuzgeci, SayfaCercevesi, Secmeli, VardiyaTanimsiz, csvIndir, useSoyle, useYerelSecim, type CsvHucresi, type Renk,
 } from '../pano/index.tsx';
-import { ARALIKLAR, aralik, paretoYuzde80, raporHesapla, type AralikAnahtari, type Rapor, type RaporVerisi } from './kurallar.ts';
+import { ARALIKLAR, aralik, paretoYuzde80, raporHesapla, raporSinirlari, sunucuOlculeriniYaz, type AralikAnahtari, type Rapor, type RaporSuzgeci, type RaporVerisi } from './kurallar.ts';
 import './kalite.css';
 
 // Raporlar (bakim-raporlar.ts ReportsApp, ReportBody, HBars): OEE eğilimi, duruş ve hurda Pareto'su, istasyonlar, çağrılar ve bakım.
-// Sayfa yalnız okur; süzgeç ve aralık cihazda saklanır.
+// Oranlar ve adetler sunucunun OEE hesabından, duruş, çağrı ve arıza Arkon günlüğünden gelir. Sayfa yalnız okur; aralık cihazda saklanır.
 const GUN = 864e5;
+
+async function gunlukOku(depo: ReturnType<typeof useArkon>['depo'], rk: AralikAnahtari): Promise<RaporVerisi> {
+  const simdi = Date.now();
+  const [from, to] = aralik(rk, simdi);
+  const [ev, calls, pk, mt] = await Promise.all([
+    depo.Log.query('events', { from: from - 3 * GUN, to, limit: 20000 }), depo.Log.query('calls', { from, to, limit: 20000 }), depo.DB.all('pkgs'), depo.DB.all('maint'),
+  ]);
+  return { ev: ev as unknown as LogEvent[], cn: [], calls: calls as unknown as LogCall[], pk: pk as Pkg[], mt: mt as Maint[], from, to, now: simdi };
+}
 
 export function RaporlarSayfasi() {
   const { depo, ayarlar } = useArkon();
@@ -24,25 +35,39 @@ export function RaporlarSayfasi() {
   const [wc, wcYaz] = useState('');
   const [st, stYaz] = useState('');
   const [shf, shfYaz] = useState('');
-  const [D, DYaz] = useState<RaporVerisi | null>(null);
+  const [veri, veriYaz] = useState<{ D: RaporVerisi; S: RaporCevabi; f: RaporSuzgeci } | null>(null);
   const [mesgul, mesgulYaz] = useState(false);
-  const yukle = useCallback(async () => {
+  const [hata, hataYaz] = useState(false);
+  const gunluk = useRef<{ rk: AralikAnahtari; D: RaporVerisi } | null>(null);
+  const sonIstek = useRef(0);
+  const { vardiyalar, tatiller } = ayarlar;
+  // Süzgeç değişince yalnız sunucu ölçüleri yeniden okunur; günlük aralık değişince ya da Yenile ile okunur.
+  const yukle = useCallback(async (yenile: boolean) => {
+    const istek = ++sonIstek.current;
     mesgulYaz(true);
-    const simdi = Date.now();
-    const [from, to] = aralik(rk, simdi);
     try {
-      const [ev, cn, calls, pk, mt] = await Promise.all([
-        depo.Log.query('events', { from: from - 3 * GUN, to, limit: 20000 }), depo.Log.query('counts', { from, to, limit: 20000 }),
-        depo.Log.query('calls', { from, to, limit: 20000 }), depo.DB.all('pkgs'), depo.DB.all('maint'),
-      ]);
-      DYaz({ ev: ev as unknown as LogEvent[], cn: cn as unknown as LogCount[], calls: calls as unknown as LogCall[], pk: pk as Pkg[], mt: mt as Maint[], from, to, now: simdi });
+      const D = !yenile && gunluk.current?.rk === rk ? gunluk.current.D : await gunlukOku(depo, rk);
+      const sorgu = new URLSearchParams({ sinirlar: raporSinirlari(D.from, D.to, shf, { vardiyalar, tatiller }).join(',') });
+      if (wc) sorgu.set('isMerkezi', wc);
+      if (st) sorgu.set('istasyon', st);
+      if (shf) sorgu.set('vardiya', shf);
+      const S = await api.get<RaporCevabi>(`/oee/rapor?${sorgu.toString()}`);
+      if (istek !== sonIstek.current) return;
+      gunluk.current = { rk, D };
+      veriYaz({ D, S, f: { wc, st, shf } });
+      hataYaz(false);
     } catch (e) {
+      if (istek !== sonIstek.current) return;
+      // Eski süzgecin sayıları yeni süzgecin altında kalmasın.
+      veriYaz(null);
+      hataYaz(true);
       soyle(`Kayıtlar okunamadı: ${e instanceof Error ? e.message : String(e)}`, 'hata');
     }
     mesgulYaz(false);
-  }, [depo, rk, soyle]);
-  useEffect(() => { void yukle(); }, [yukle]);
-  const R = useMemo(() => (D ? raporHesapla(D, { wc, st, shf }, ayarlar) : null), [D, wc, st, shf, ayarlar]);
+  }, [depo, rk, wc, st, shf, vardiyalar, tatiller, soyle]);
+  useEffect(() => { void yukle(false); }, [yukle]);
+  const D = veri?.D ?? null;
+  const R = useMemo(() => (veri ? sunucuOlculeriniYaz(raporHesapla(veri.D, veri.f, ayarlar), veri.S) : null), [veri, ayarlar]);
   const istasyonlar = istasyonListesi(ayarlar.tesis, true).filter((s) => !wc || s.wc === wc);
   return (
     <SayfaCercevesi simge="chart" baslik="Raporlar" renk="done" ek={(
@@ -60,11 +85,11 @@ export function RaporlarSayfasi() {
         </select>
         <span className="tc-ay3-bosluk" />
         {D && <small className="tc-ay3-not">{gunAySaat(D.from)} – {gunAySaat(Math.min(D.to, D.now))}</small>}
-        <Dugme simge="rotate" onClick={() => { void yukle(); }} disabled={mesgul}>Yenile</Dugme>
+        <Dugme simge="rotate" onClick={() => { void yukle(true); }} disabled={mesgul}>Yenile</Dugme>
         <Dugme simge="download" onClick={() => window.print()}>Yazdır / PDF</Dugme>
       </div>
       {!ayarlar.vardiyalar.length && <VardiyaTanimsiz />}
-      {!R ? <p className="tc-ay3-not">Hesaplanıyor…</p> : <RaporGovdesi R={R} />}
+      {!R ? <p className="tc-ay3-not">{hata ? 'Kayıtlar okunamadı.' : 'Hesaplanıyor…'}</p> : <RaporGovdesi R={R} />}
     </SayfaCercevesi>
   );
 }

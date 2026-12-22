@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   aralikBirlestir, aralikFarki, aralikKesisimi, donemIsciligi, iscilikMaliyeti, kisiPayiToplami, kisiPaylari, makineMaliyeti, maliyetsiz, makineOlcusu, olcuHesapla, ortalamayaGirenler,
-  penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla, vardiyaIleAyir,
+  penceredekiDakika, penceredekiSayimlar, saatUcretiTl, tezgahlaCalisma, topla, vardiyadakiSayimlar, vardiyaIleAyir, vardiyaPencereleri,
 } from './kurallar.ts';
 import type { HamOlcu } from './kurallar.ts';
 
@@ -212,6 +212,30 @@ describe('oee kuralları', () => {
     assert.deepEqual(dk(penceredekiSayimlar(plan, sayimlar, 2 * gun * DK, 3 * gun * DK)), [2 * gun]);
     assert.deepEqual(dk(penceredekiSayimlar(null, sayimlar, 0, gun * DK)), [900]);
     assert.deepEqual(dk(penceredekiSayimlar(null, sayimlar, gun * DK, 2 * gun * DK)), [gun, gun + 600]);
+  });
+});
+
+describe('4717 rapor vardiya süzgeci (saf)', () => {
+  const a = (bas: number, bit: number) => ({ bas: bas * DK, bit: bit * DK });
+  const GUN = 1440;
+
+  test('vardiya pencereleri: gece yarısını geçen vardiya ertesi güne taşar, önceki günün taşan vardiyası gelir, eşit saat 24 saattir', () => {
+    const dk = (l: readonly { bas: number; bit: number }[]) => l.map((x) => [x.bas / DK, x.bit / DK]);
+    const gunler = [-GUN * DK, 0];
+    assert.deepEqual(dk(vardiyaPencereleri({ baslangic: '22:00:00', bitis: '06:00:00' }, gunler, 0, GUN * DK)), [[-120, 360], [1320, 1800]]);
+    assert.deepEqual(dk(vardiyaPencereleri({ baslangic: '08:30', bitis: '16:00' }, gunler, 0, GUN * DK)), [[510, 960]]);
+    assert.deepEqual(dk(vardiyaPencereleri({ baslangic: '08:00', bitis: '08:00' }, [0], 0, GUN * DK)), [[480, 1920]]);
+  });
+
+  test('sınırdaki sayım tek vardiyaya düşer: öncesinde plan sürüyorsa biten vardiyanın, sürmüyorsa başlayan vardiyanın', () => {
+    const [A, B] = [[a(480, 960)], [a(960, 1440)]];
+    const sayimlar = [480, 700, 960, 1200, 1440].map((x) => ({ an: x * DK }));
+    const dk = (plan: { bas: number; bit: number }[] | null, v: { bas: number; bit: number }[]) => vardiyadakiSayimlar(plan, v, sayimlar).map((s) => s.an / DK);
+    assert.deepEqual(dk([a(480, 1440)], A), [480, 700, 960]);
+    assert.deepEqual(dk([a(480, 1440)], B), [1200, 1440]);
+    assert.deepEqual(dk([a(960, 1440)], A), [480, 700]);
+    assert.deepEqual(dk([a(960, 1440)], B), [960, 1200, 1440]);
+    assert.deepEqual(dk(null, B), [960, 1200], 'takvim yoksa biten vardiya bilinmez');
   });
 });
 
