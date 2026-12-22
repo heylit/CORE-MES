@@ -102,9 +102,13 @@ export function gelenMetni(gelenler: readonly Pick<Teslim, 'miktar' | 'malzemeId
   return birimliMiktar(toplam(gelenler), birim);
 }
 const toplam = (satirlar: readonly { miktar: string }[]): string => String(Math.round(satirlar.reduce((t, x) => t + Number(x.miktar), 0) * 1000) / 1000);
-// Rotada bir istasyonda duran parça: işlenmemişi ve işlenmişi birlikte, birim başına tek sayı. Yer yoksa null.
-export function yerMetni(satirlar: readonly { miktar: string; birim: string | null }[]): string | null {
-  const dolu = satirlar.filter((x) => Number(x.miktar) > 0);
-  const birimler = [...new Set(dolu.map((x) => x.birim))];
-  return dolu.length === 0 ? null : `${birimler.map((b) => birimliMiktar(toplam(dolu.filter((x) => x.birim === b)), b)).join(', ')} burada`;
+// Rotada bir istasyondaki parça: işlenmemişi ve işlenmişi birlikte, birim başına tek sayı. Satırın miktarı gönderilip alınmamışı da
+// içerir; o pay burada değil, yoldadır. Olmayan pay null.
+export function yerMetni(satirlar: readonly { miktar: string; yolda: string; birim: string | null }[]): { burada: string | null; yolda: string | null } {
+  const yaz = (pay: (x: { miktar: string; yolda: string }) => number): string | null => {
+    const dolu = satirlar.map((x) => ({ birim: x.birim, miktar: String(pay(x)) })).filter((x) => Number(x.miktar) > 0);
+    const birimler = [...new Set(dolu.map((x) => x.birim))];
+    return dolu.length === 0 ? null : birimler.map((b) => birimliMiktar(toplam(dolu.filter((x) => x.birim === b)), b)).join(', ');
+  };
+  return { burada: yaz((x) => Number(x.miktar) - Number(x.yolda)), yolda: yaz((x) => Number(x.yolda)) };
 }
