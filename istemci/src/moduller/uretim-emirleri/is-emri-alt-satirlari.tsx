@@ -73,6 +73,13 @@ export function hurdaHucresi(i: IsEmri): ReactNode {
   const n = adimHurdasi(i);
   return n === null ? YOK : n > 0 ? <span className="tc-emir-hurda-sayi">{n}</span> : n;
 }
+export function kalitedeRozeti(i: IsEmri): ReactNode {
+  const kalitede = i.sayim?.kalitede ?? 0;
+  return kalitede > 0 && <span title="Kalite kararı bekleyen hatalı parça; sonraki adımların hedefinde yok"><Rozet ton="uyari" gorunum="cizgi">{kalitede} kalitede</Rozet></span>;
+}
+export function hataliHucresi(i: IsEmri): ReactNode {
+  return <span className="tc-ie-sayi">{adimHatalisi(i) ?? YOK}{kalitedeRozeti(i)}</span>;
+}
 export function bekleyenHucresi(i: IsEmri): ReactNode {
   const n = adimBekleyeni(i);
   return n === null ? YOK : <span title={n < 0 ? 'Önceki adımın teslim etmediği parça sayıldı' : 'Önceki adımdan gelmiş, işlenmemiş parça'}>{n}</span>;
@@ -120,7 +127,7 @@ export function isEmriSutunlari(
     ),
     saglam: ({ i }) => saglamHucresi(i),
     hurda: ({ i }) => hurdaHucresi(i),
-    hatali: ({ i }) => adimHatalisi(i) ?? YOK,
+    hatali: ({ i }) => hataliHucresi(i),
     istasyon: ({ i }) => i.istasyon?.ad ?? null,
     baslama: ({ i }) => zamanMetni(i.baslama),
     bitis: ({ i }) => zamanMetni(i.bitis),

@@ -858,8 +858,8 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
   }]));
 }
 
-const sayimOf = (x: { saglam: number; hurda: number; red: number; hatali: number } | undefined): IsEmri['sayim'] =>
-  (x === undefined ? null : { saglam: x.saglam, hurda: x.hurda, red: x.red, hatali: x.hatali });
+const sayimOf = (x: { saglam: number; hurda: number; red: number; hatali: number; kalitede: number } | undefined): IsEmri['sayim'] =>
+  (x === undefined ? null : { saglam: x.saglam, hurda: x.hurda, red: x.red, hatali: x.hatali, kalitede: x.kalitede });
 
 export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);

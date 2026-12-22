@@ -72,7 +72,7 @@ export {
 } from './sorgular/akis/sorgular.ts';
 export {
   type HataliKaydiSatiri, type HataliKaydiYazisi, hataliKaydiEkle, hataliKaydiBul, HATALI_LISTE_SINIRI, adimlarinHataliAdetleri, hataliKayitlariGetir,
-  hataliKarariYaz, acikKaliteAdimiMi, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
+  hataliKarariYaz, acikKaliteAdimiMi, acikKaliteAdimlari, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
   kapanisSurumuArtir, kapanisGeriAc, type KapanisMuafiyetSatiri, kapanisMuafiyetleri, kapanisMuafiyetiEkle, type KapanisDefterSatiri, kapanisDefteri,
   kapanisDefterineYaz, type KapanisEmirSatiri, kapanisEmriBul, acikKapanislar, tamamKapanisSay, tamamKapanislar, acikKolSayilari, kararsizHataliSayilari, emirlerinKapanisMuafiyetleri, saglamsizBitir,
   type KapanisDurumSatiri, kapanisDurumlari, listeTarihleri, hataliKayitSayilari, hataliAdimAdetleri, sonHataliKaydi, hataliKaydiIptalYaz, koldaIzVar,

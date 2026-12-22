@@ -2450,13 +2450,13 @@ export function kaliteTipiSec<T extends { kod: string; grup: string; aktif: bool
   return kalite.find((t) => t.kod === KALITE_KARARI_TIPI) ?? kalite[0] ?? null;
 }
 
-// Kalite adımının istasyonu: tipin varsayılan istasyonu kalite istasyonuysa o, değilse ilk aktif kalite istasyonu, o da yoksa hatanın
-// görüldüğü istasyon (karar yine Kalite Merkezi'nden yazılır; adım yalnız bir istasyonda görünür).
-export function kaliteIstasyonuSec<H extends number | null>(
-  tip: { varsayilanIstasyonId: number | null }, istasyonlar: readonly { id: number; tip: string; aktif: boolean }[], hataIstasyonu: H,
-): number | H {
+// Kalite adımının istasyonu: tipin varsayılan istasyonu kalite istasyonuysa o, değilse ilk aktif kalite istasyonu. Kalite istasyonu yoksa
+// adım istasyonsuzdur (4694): parça kalitededir, hatanın çıktığı makinede iş olarak görünmez; karar Kalite Merkezi'nden yazılır.
+export function kaliteIstasyonuSec(
+  tip: { varsayilanIstasyonId: number | null }, istasyonlar: readonly { id: number; tip: string; aktif: boolean }[],
+): number | null {
   const kalite = istasyonlar.filter((i) => i.aktif && i.tip === 'kalite');
-  return kalite.find((i) => i.id === tip.varsayilanIstasyonId)?.id ?? kalite[0]?.id ?? hataIstasyonu;
+  return kalite.find((i) => i.id === tip.varsayilanIstasyonId)?.id ?? kalite[0]?.id ?? null;
 }
 
 // 3809: otomatik GKK ve kaynağında muayene adımı terminalden değil Kalite Merkezi'nin kararıyla ilerler; kalite türünde istasyon şartı yoktur.
@@ -2767,7 +2767,10 @@ export interface AdimStatuGirdisi {
   bekletme?: BeklemeNedeni | null;
   // 4372: öncülün adımdan sonraki beklemesi sürüyorsa bitiş anı (ms); bitmiş ya da beklemesiz öncülde null.
   beklemeBitisi?: number | null;
+  // 4694: hatalı parçanın kararı bekleyen kalite adımı; terminalden başlamaz, hazırlığı yoktur, Kalite Merkezi'nin kararıyla kapanır.
+  kaliteKarari?: boolean;
 }
+export const KALITE_KARARI_BEKLENIYOR = 'Kalite kararı bekleniyor (Kalite Merkezi)';
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
   : `Sipariş ${t.siparisNo ?? t.talepNo} bekleniyor${t.termin === null ? '' : ` (termin ${t.termin})`}`;
@@ -2783,6 +2786,7 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
     return { statu, nedenler };
   }
   if (g.fasonda) return { statu: 'fasonda', nedenler };
+  if (g.kaliteKarari === true) return { statu: 'beklemede', nedenler: [KALITE_KARARI_BEKLENIYOR] };
   if (g.bekletme != null) return { statu: 'beklemede', nedenler: [`Emir beklemede: ${BEKLEME_NEDENI_ADLARI[g.bekletme]}`, ...nedenler] };
   const hammadde = g.tedarik.filter((t) => !t.fason);
   const fasonTalebi = g.tedarik.filter((t) => t.fason && t.asama === 'talep');

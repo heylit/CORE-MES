@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { AdimDurumuCevabi, AdimliEmirAyrintisi, EmirAyrintiCevabi, IsEmri, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
-import { UretimYerleri, degisimEngeli, kismiFasonBilgisi } from './UretimYerleri.tsx';
+import { UretimYerleri, degisimEngeli, kismiFasonBilgisi, otomatikKontrolEtiketi } from './UretimYerleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // Emirde adımın iç ya da dış üretimi (UE-URY). Veriler uydurmadır.
@@ -48,6 +48,13 @@ const yollar = (isEmirleri: IsEmri[], ek: Record<string, (g: unknown) => Respons
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Emirde iç ve dış üretim', () => {
+  it('4694: hatalı parçanın kalite kararı adımı karar verilene kadar "Kalitede, karar bekliyor" der; elle eklenen başka ek adım demez', () => {
+    const karar = (durum: IsEmri['durum']) => otomatikKontrolEtiketi(adim(30, { tur: 'ek', ad: 'Kalite kararı', ekAciklama: 'OP 20: Takım kırılması', durum }));
+    expect([karar('bekliyor'), karar('tamam'), karar('iptal')]).toEqual(['Kalitede, karar bekliyor', null, null]);
+    expect(otomatikKontrolEtiketi(adim(30, { tur: 'ek', ad: 'Çapak alma', ekAciklama: 'elle' }))).toBeNull();
+    expect(otomatikKontrolEtiketi(adim(30, { ad: 'Kalite kararı' }))).toBeNull();
+  });
+
   it('her adımın nerede yapıldığı görünür; emri yazan başlamamış adımı fasona alır, firma ve termin gider', async () => {
     const istekler = sunucuKur(YAZAR, yollar([adim(10, { durum: 'calisiyor', baslama: '2026-10-06T09:00:00+00:00' }), adim(20)], {
       'POST /adimli-emirler/3/uretim-yeri': () => json(200, { emir: ayrinti([adim(10), FASONDA]) }),

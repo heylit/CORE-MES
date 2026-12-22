@@ -108,11 +108,11 @@ describe('uretim-emirleri karar bekleyen adet ve sonraki adım (gerçek PostgreS
     await tx((db) => emirSayim(db, operator, id, { tur: 'hurda', adet: 2, hurdaNedeniId: neden }, { isEmriId: ie1 }));
     const once = await tx((db) => adimliEmirAyrintisi(db, id));
     const ilk = once.isEmirleri.find((i) => i.id === ie1);
-    assert.deepEqual([ilk?.sayim, ilk?.kararBekliyor], [{ saglam: 0, hurda: 2, red: 0, hatali: 0 }, 6], 'ilk parça kapısında sağlam karar bekler, ayrı yazılır');
+    assert.deepEqual([ilk?.sayim, ilk?.kararBekliyor], [{ saglam: 0, hurda: 2, red: 0, hatali: 0, kalitede: 0 }, 6], 'ilk parça kapısında sağlam karar bekler, ayrı yazılır');
     await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay', ie1));
     const a = await tx((db) => adimliEmirAyrintisi(db, id));
     const sayim = (ie: number) => a.isEmirleri.find((i) => i.id === ie)?.sayim;
-    assert.deepEqual(sayim(ie1), { saglam: 6, hurda: 2, red: 0, hatali: 0 }, 'onaydan sonra net sağlam');
+    assert.deepEqual(sayim(ie1), { saglam: 6, hurda: 2, red: 0, hatali: 0, kalitede: 0 }, 'onaydan sonra net sağlam');
     assert.equal(sayim(ie2), null, 'sayımı olmayan adımda sıfır uydurulmaz');
   });
   test('2520-5: terminalde biten her adım (emirle biten son adım dahil) adım bitti olayı verir; dinleyicinin reddi bitirmeyi geri alır', async () => {

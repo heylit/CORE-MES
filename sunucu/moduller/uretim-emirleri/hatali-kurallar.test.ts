@@ -56,9 +56,9 @@ describe('hatalı parça kuralları (1034, 1036 a, 4 a)', () => {
     assert.equal(kaliteTipiSec(tipler.map((t) => (t.kod === 'GM' ? { ...t, aktif: false } : t)))?.kod, 'BM');
     assert.equal(kaliteTipiSec(tipler.filter((t) => t.grup !== 'KAL')), null);
     const istasyonlar = [{ id: 5, tip: 'kalite', aktif: true }, { id: 7, tip: 'kalite', aktif: true }, { id: 9, tip: 'uretim', aktif: true }];
-    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: 7 }, istasyonlar, 3), 7);
-    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: 9 }, istasyonlar, 3), 5);
-    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, istasyonlar.filter((i) => i.tip !== 'kalite'), 3), 3);
+    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: 7 }, istasyonlar), 7);
+    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: 9 }, istasyonlar), 5);
+    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, istasyonlar.filter((i) => i.tip !== 'kalite')), null, '4694: hatanın çıktığı istasyona düşmez');
   });
 
   test('karar bir kez, bekleyen kalite adımına yazılır; rework adımı yalnız rework kararından sonra', () => {

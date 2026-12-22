@@ -52,8 +52,8 @@ describe('uretim-emirleri GKK kuralları (1205, 1207 c, 1208)', () => {
   });
 
   test('kalite istasyonu seçimi: yoksa null döner (otomatik GKK o zaman girmez)', () => {
-    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, [{ id: 4, tip: 'uretim', aktif: true }], null), null);
-    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, [{ id: 5, tip: 'kalite', aktif: true }], null), 5);
+    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, [{ id: 4, tip: 'uretim', aktif: true }]), null);
+    assert.equal(kaliteIstasyonuSec({ varsayilanIstasyonId: null }, [{ id: 5, tip: 'kalite', aktif: true }]), 5);
   });
 
   test('firma hatalısı yalnız GKK adımında, gönderilen eksi dönen kadar girilir', () => {
