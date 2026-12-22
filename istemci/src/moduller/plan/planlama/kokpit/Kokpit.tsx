@@ -7,6 +7,7 @@ import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { useCanliFarki } from '../motor/atolye/canli-farki.ts';
 import { gonderEngeli, isTasiOnizle, useOtomatikUygula } from '../motor/atolye/gonder.ts';
 import { useBekleyenUygula } from '../motor/coz.ts';
 import { useCanliPlan } from '../motor/fark.ts';
@@ -749,6 +750,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 4402: Planı güncelle basılmadan neyi işleyeceğini söyler (yeni emirler, saati yeniden hesaplanacak emirler, '*').
   const yeniKume = useMemo(() => yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler), [ortakCalisma, m.emirler]);
   const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
+  // 4662 (kart a, envanter 7): sade düzende Canlıya al yalnız gönderilecek bir şey varken görünür: çalışma canlıdan farklı (sunucu kıyası),
+  // işlenecek veri değişikliği ya da onayda plan. Fark okunamazsa (bilinmiyor) düğme durur; yoksa yerinde sessiz "Canlı plan güncel".
+  const canliFark = useCanliFarki(klasik ? null : o.calisma, o.calisma?.canliSurum ?? null);
+  const canliGuncel = canliFark !== null && canliFark.var && !canliFark.farkli && ortakBekleyen.length === 0 && onayda === 0;
   // Taslakta uygulanan satır listeden düşer (3317 a, 2. adım); toplu düğme ortak çalışmanın bekleyenlerini sayar.
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);
   const satirEtkisi = useSatirEtkisi({ c, taslak: yazabilir ? taslak : null, liste: bekleyenDegisiklikler });
@@ -1155,10 +1160,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <Simge ad={siraTam ? 'fit' : 'expand'} boyut="k" />
             </button>
           )}
-          {(yazabilir || canliyaAlir) && !taslakVar && (
+          {(yazabilir || canliyaAlir) && !taslakVar && !canliGuncel && (
             <Dugme className="tc-pyq-gonder" simge={canliyaAlir ? 'check' : 'upload'} disabled={mesgul || salt} title={engel ?? undefined} onClick={() => { setOnayTaslaktan(false); setOnayAcik(true); }}>
               {canliyaAlir ? 'Canlıya al' : 'Onaya gönder'}<Sayi n={onayda} />
             </Dugme>
+          )}
+          {(yazabilir || canliyaAlir) && !taslakVar && canliGuncel && (
+            <span className="tc-pyq-canli-guncel" role="status" title="Çalışma canlı planla aynı; gönderilecek değişiklik yok"><Simge ad="check" boyut="k" /><span>Canlı plan güncel</span></span>
           )}
         </div>
       )}
