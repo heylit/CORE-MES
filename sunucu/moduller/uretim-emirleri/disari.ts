@@ -22,7 +22,7 @@ import { elleSayimVar as elleSayimVarOku, emrinSonAni as emrinSonAniOku, emreBag
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, birlesmisKollar, ustKayitAtalariGetir, ustKayitlarinPartileri, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, isEmriBul, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, hedefAdimlariGetir, type HedefAdimiSatiri, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir, isEmriMakineleriGetir,
 } from './sorgular.ts';
 import type {
@@ -1116,7 +1116,9 @@ export { makineAdimKullanimiGetir as makineAdimKullanimi, makineSonKullanimiGeti
 export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | null> {
   const d = await dalBasiDurumuGetir(db, isEmriId);
   if (d === null || d.onculVar) return null;
-  return isEmri.dalBasiAdedi(d.adet, d) - d.sayilan;
+  const adim = await isEmriBul(db, isEmriId);
+  if (adim === null) return null;
+  return (await isEmri.emirdenGiren(db, { id: adim.uretimEmriId, adet: d.adet }, await isEmirleriGetir(db, [adim.uretimEmriId]), adim)) - d.sayilan;
 }
 
 // 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.

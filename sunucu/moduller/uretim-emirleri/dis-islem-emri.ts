@@ -11,7 +11,7 @@ import {
   DIE_ADIM_FASON_DEGIL, DIE_ADIMIN_VAR, DIE_YOK, type DieHareketDurumu, dieDonusIhlali, dieDurumu, dieGidisIhlali, dieIptalIhlali,
   diePartiGirdisiIhlali, dieTamamIhlali,
 } from './dis-islem-emri-kurallar.ts';
-import { adimaGiren, dalBasiAdedi, firmadaHatalilar, gkkFasonuBul, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, emirdenGiren, firmadaHatalilar, gkkFasonuBul, topluGirenOkumasi } from './is-emri-servis.ts';
 import { firmaBekleniyorMetni, grupla } from './kurallar.ts';
 import { fasonSiparisleri } from './fason-siparis.ts';
 import { isEmirleriGetir } from './sorgular.ts';
@@ -53,7 +53,7 @@ async function emirHesaplari(db: Db, satirlar: readonly s.DieSatiri[]): Promise<
     if (isEmri === undefined) continue;
     const gkk = emrin.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
     if (gkk !== undefined && (await gkkFasonuBul(db, emrin, gkk, okuma.gkkTipi)) !== null) gkkler.set(d.id, gkk.id);
-    sonuc.set(d.id, { hedef: (await adimaGiren(db, d.uretimEmriId!, emrin, isEmri, undefined, okuma)) ?? dalBasiAdedi(d.emirAdedi ?? 0, isEmri), firmadaHatali: 0 });
+    sonuc.set(d.id, { hedef: (await adimaGiren(db, d.uretimEmriId!, emrin, isEmri, undefined, okuma)) ?? await emirdenGiren(db, { id: d.uretimEmriId!, adet: d.emirAdedi ?? 0 }, emrin, isEmri, okuma), firmadaHatali: 0 });
   }
   const hatalilar = await firmadaHatalilar(db, [...gkkler.values()]);
   for (const [id, gkk] of gkkler) sonuc.get(id)!.firmadaHatali = hatalilar.get(gkk) ?? 0;

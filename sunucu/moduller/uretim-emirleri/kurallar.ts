@@ -1191,6 +1191,8 @@ export interface BolmeDurumu {
   ayniSiradanBolunen: number;
   // Bu adımda emre katılmış kolların çıkardığı sağlam: önceki adımın sağlamında yoktur, adıma girmiştir (UE-PB7).
   birlesenGelen?: number;
+  // Bu adımı kendisi yapıp emre katılmış kolların adedi: emir adedindedir ama burada işlenmez (4694, katilaninYaptigi).
+  katilanYapti?: number;
   // Bölünen adımda sayılmış adet (sağlam, hurda, karar bekleyen, red): çalışan adımda üretilen bölünemez (kart #125, Soru 121 a).
   bolunenIslenen?: number;
 }
@@ -1201,10 +1203,11 @@ export interface BolmeDurumu {
 export function eldekiAdet(d: BolmeDurumu, sira: number): number {
   const adim = d.isEmirleri.find((i) => i.sira === sira) ?? { sira };
   const onculler = adetOnculleri(d.isEmirleri, adim);
+  const adet = d.adet - (d.katilanYapti ?? 0);
   const gelen = onculler.length === 0 || onculler.some((o) => o.durum !== 'tamam')
-    ? d.adet
+    ? adet
     : Math.min(...onculler.map((o) => onculdenGelen(o.saglamAdet ?? 0, o, {}))) + (d.birlesenGelen ?? 0) - d.ayniSiradanBolunen;
-  return Math.min(d.adet, gelen);
+  return Math.min(adet, gelen);
 }
 
 // Soru 121 a (UE-PB1, UE-PB3'ün yerine): bölünen adım çalışıyor olabilir, yalnız orada henüz üretilmemiş adet bölünür; bitmiş adımdan
@@ -1615,18 +1618,36 @@ export const katilmaIhlali = (durum: EmirDurumu, calisma: CalismaDurumu, acikVar
   return acikVar ? KATILIM_ACIK : null;
 };
 
+// Katılmış kolların bu adımda kendilerinin yaptığı adet (bölündüğü adım dahil, katıldığı adım hariç).
+export const katilaninYaptigi = (katilanlar: readonly KatilanKol[], sira: number): number =>
+  katilanlar.reduce((t, k) => t + (k.ilkSira <= sira && sira < k.katilmaSira ? k.adet : 0), 0);
+
 // Her adımın işleyeceği adet: taban (emir adedi ve bu adımı birlikte yapan kollar) önceki bitmiş adımın kaybı kadar azalır. Kayıp,
 // bitmiş adımın tabanı ile sağlamı arasındaki farktır ve bitmemiş adımlardan sonrakilere taşınır; adet tabanı aşmaz (deneme "sonraki
 // adımın hedefi hurdayı düşmüyor": OP10 40'tan 39 sağlam çıkınca OP20 39 parça işler).
 // 1257 a: dallı adımda taban çarpanla büyür (bir mamul için o daldan kaç adet) ve kayıp mamul birimiyle öncüllerden gelir; birleştirmede en
 // çok kaybeden dal belirler. Listesi olmayan (eski) adımın öncülü sırası bir küçük olan adımdır.
 // İlk parça kararı bekleyen adet (kararBekleyen) kayıp değildir: karar gelince sağlam ya da red olur; o zamana kadar sonraki adıma sayılır.
+// Katılmış kolun adedi emrin adedindedir (PB-K5), ama kol bölündüğü adımdan katıldığı adıma kadarki işi kendisi yapmıştır (4694): o
+// adımların tabanından düşer; kolun getirmediği adet (hurda, red) katıldığı adımda kayıptır.
+export interface KatilanKol { ilkSira: number; katilmaSira: number; adet: number; kayip: number }
+// Başka partiden gelen (kardeş) kolda ortak adım yoktur: katıldığı adımdan önceki hiçbir adımı bu emir onun için yapmamıştır. Katıldığı
+// adımı emirde olmayan kol sayılmaz.
+export const katilanKollar = (
+  emirId: number, adimlar: readonly { sira: number; opNo: number }[],
+  kollar: readonly { ustEmirId: number | null; bolunmeSira: number | null; birlesmeOpNo: number | null; adet: number; cikis: number | null }[],
+): KatilanKol[] => kollar.flatMap((k) => {
+  const katilmaSira = adimlar.find((a) => a.opNo === k.birlesmeOpNo)?.sira;
+  if (katilmaSira === undefined) return [];
+  return [{ ilkSira: k.ustEmirId === emirId ? (k.bolunmeSira ?? 0) : 0, katilmaSira, adet: k.adet, kayip: Math.max(0, k.adet - (k.cikis ?? k.adet)) }];
+});
 export function adimAdetleri(
   adimlar: readonly {
     sira: number; durum: string; saglamAdet: number | null; id?: number; onculler?: readonly { id: number }[] | null; adetCarpani?: number | null;
     kararBekleyen?: number | null;
   }[],
   taban: (sira: number) => number,
+  katilanlar: readonly KatilanKol[] = [],
 ): Map<number, number> {
   const sonuc = new Map<number, number>();
   const kayipCikan = new Map<number, number>();
@@ -1634,11 +1655,12 @@ export function adimAdetleri(
   const sirasi = new Map(sirali.flatMap((a) => (a.id === undefined ? [] : [[a.id, a.sira] as const])));
   for (const [i, a] of sirali.entries()) {
     const carpan = a.adetCarpani ?? 1;
-    const t = taban(a.sira) * carpan;
+    const t = (taban(a.sira) - katilaninYaptigi(katilanlar, a.sira)) * carpan;
     const onculSiralari = a.onculler == null
       ? (i === 0 ? [] : [sirali[i - 1]!.sira])
       : a.onculler.flatMap((o) => { const s = sirasi.get(o.id); return s === undefined ? [] : [s]; });
-    const kayip = Math.max(0, ...onculSiralari.map((s) => kayipCikan.get(s) ?? 0));
+    const kayip = Math.max(0, ...onculSiralari.map((s) => kayipCikan.get(s) ?? 0))
+      + katilanlar.reduce((n, k) => n + (k.katilmaSira === a.sira ? k.kayip : 0), 0);
     sonuc.set(a.sira, Math.min(t, Math.max(0, Math.floor(t - kayip * carpan + 1e-9))));
     kayipCikan.set(a.sira, a.durum === 'tamam' && a.saglamAdet !== null ? Math.max(0, t - a.saglamAdet - (a.kararBekleyen ?? 0)) / carpan : kayip);
   }
@@ -2585,10 +2607,12 @@ const yuzdeOf = (pay: number, payda: number): number => (payda <= 0 ? 0 : Math.m
 // önizlemesi "sayılanlar kalır" der. Rota yüzdesi esasa göre: 'sure' adımın planlı süresiyle (ayar + birim x hedef) ağırlıklı,
 // planlı süresi olmayan adım bilinenlerin ortalama ağırlığını alır (hiçbiri yoksa eşit); 'adet' adım yüzdelerinin ortalaması; 'adim'
 // biten adım oranı. Adımsız emirde null.
-export function emirIlerlemesi(adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI): EmirIlerlemesi | null {
+export function emirIlerlemesi(
+  adet: number, adimlar: readonly IlerlemeAdimi[], esas: IlerlemeEsasi = ILERLEME_ESASI, katilanlar: readonly KatilanKol[] = [],
+): EmirIlerlemesi | null {
   if (adimlar.length === 0) return null;
   const sirali = [...adimlar].sort((x, y) => x.sira - y.sira);
-  const hedefler = adimAdetleri(sirali, () => adet);
+  const hedefler = adimAdetleri(sirali, () => adet, katilanlar);
   const satirlar = sirali.map((a) => {
     const hedef = hedefler.get(a.sira) ?? adet;
     const yapilan = a.durum === 'tamam' ? a.saglamAdet ?? 0 : a.canliSaglam ?? 0;

@@ -33,7 +33,7 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
   let yoneticiId = 0;
   const cerez = new Map<string, string>();
   const vt = (): TestVeritabani['vt'] => ortam!.vt;
-  const S = { hm: 0, mm: 0, rev: 0, ist: [] as string[], hmKonum: 0, hmParti: 0, hurda: '' };
+  const S = { hm: 0, mm: 0, rev: 0, ist: [] as string[], istNo: 0, hmKonum: 0, hmParti: 0, hurda: '' };
   const acilan: Emir[] = [];
 
   async function istek(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap> {
@@ -120,6 +120,7 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
       tamam(await yaz('mudur', `/rota/revizyonlar/${rev}/onayla`, { surum: gn['surum'], yururlugeAl: true }), 'rota onay');
       return rev;
     };
+    S.istNo = istasyonIdleri[0]!;
     S.rev = await rota(S.mm);
     await vt().sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-ORN', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
     const mk = tamam(await yaz('depo', '/stok/mal-kabul', { tur: 'diger', irsaliyeNo: 'IRS-ORN-1', satirlar: [{ malzemeId: S.hm, miktar: '2000', parti: { tedarikciPartiNo: 'TP-ORN-1', dokumNo: 'DK-ORN', sertifikaNo: null } }] }), 'mal kabul');
@@ -302,6 +303,47 @@ describe('4514 fazla sayımın stoğa girişi (gerçek PostgreSQL)', () => {
       await temizle();
     });
   }
+
+  // 4694: hatalı parçanın kolu katılınca adedi emre döner; OP10'un stok sınırı yine kalan 8'dir (önceden 10'a çıkıyordu), toplam korunur.
+  // Hurdanın hammaddesi istasyondan düşer; iki parçalık pay teslim edilir.
+  const hataliKararla = async (e: Emir, karar: 'hurda' | 'kabul'): Promise<void> => {
+    const kart = sayi(await vt().tek('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [e.id]), 'id');
+    const t = tamam(await yaz('depo', '/stok/teslimler/gonder', {
+      statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: S.hm, miktar: '2', kaynak: { konumId: S.hmKonum }, hedef: { istasyonId: S.istNo }, refakatPartisiId: kart,
+    }), 'gonder')['teslim'] as G;
+    tamam(await yaz('operator', `/stok/teslimler/${String(t['id'])}/teslim-al`, { surum: t['surum'], alinan: '2' }), 'teslim al');
+    const h = tamam(await yaz('operator', `/uretim-emirleri/${e.id}/hatali`, { hurdaNedeniKodu: S.hurda, adet: 2, aciklama: null, isEmriId: e.ie[0] }), 'hatali');
+    tamam(await yaz('kalite', `/kalite-merkezi/hatali/${sayi(h, 'kayitId')}/karar`, { karar, not: 'ORN karar', ncrKimlik: `ncr-orn-${e.id}`, ncrNo: `NCR-ORN-${e.id}`, ciddiyet: 'Minör' }), 'karar');
+  };
+  for (const [karar, op20] of [['hurda', 8], ['kabul', 10]] as const) {
+    test(`4694 Sınırlar, hatalı 2 ${karar}: OP10 fazladan sayılınca stoğa 8 yansır, OP20 en çok ${op20} sokar`, async () => {
+      await ayarYaz('sinirla');
+      const e = await hazirla(10, 6, false);
+      await hataliKararla(e, karar);
+      await say(e, 0, 4);
+      assert.equal(await yansiyan(e, 0), 8, 'emir 10, kolun yaptığı 2 bu adımda işlenmez');
+      await basla(e, 1, sayi(await vt().tek('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 ORDER BY id LIMIT 1', [e.id]), 'id'));
+      await say(e, 1, 1);
+      await ilkParca(e, 1);
+      await say(e, 1, 11);
+      assert.equal(await yansiyan(e, 1), op20, 'sağlam 8 ve kolun getirdiği');
+      assert.equal(await mamulGirisi(e), op20);
+      await temizle();
+    });
+  }
+
+  test('4694 eski kuralla fazla yansımış emir: yeni kural girmişi düşürmez, eksi ya da çift yazmaz, ret vermez', async () => {
+    await ayarYaz('gec');
+    const e = await hazirla(10, 6, false);
+    await hataliKararla(e, 'hurda');
+    await say(e, 0, 4);
+    await ayarYaz('sinirla');
+    await say(e, 0, 1);
+    assert.deepEqual([(await yapilan(e))[0], await yansiyan(e, 0)], [11, 10], 'yansımış 10 kalır, yeni fazla girmez');
+    await say(e, 0, -1);
+    assert.deepEqual([(await yapilan(e))[0], await yansiyan(e, 0)], [10, 10]);
+    await temizle();
+  });
 
   test('Sınırlar, eş zamanlı: OP20\'ye 10 paralel +1 (öncül 5); stoğa giren 5\'i aşmaz', async () => {
     await ayarYaz('sinirla');

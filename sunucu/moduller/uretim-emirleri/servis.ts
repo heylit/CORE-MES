@@ -23,7 +23,7 @@ import {
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
-  KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi,
+  KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
@@ -31,7 +31,7 @@ import { grupla, ATAMA_DURUSTA, HEDEF_ASIMI_AYARI, hedefAsimiDurdurur, hedefAsim
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
-import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, dalBasiAdedi, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { adayMakinedeBaslarsaBirincilYap, adimaGiren, birlesmeAdimiBiterMi, emirdenGiren, kolAdimiBaslarMi, kolSonuysaKatil, fasonaGidenleKoru, muayeneBelgeKapisi, muayeneKarariniYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, kaliteKarariBildir, lotluSayimMi, saglamSayimiBildir, sayimLotuBagli, stokUzlastir } from './sayim-olayi.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
 import { talimatOkunduYaz } from './talimat-okuma.ts';
@@ -624,10 +624,10 @@ async function onculSaglamlari(db: Db, hepsi: readonly IsEmriSatiri[], adim: IsE
 }
 
 // Adıma giren: ilk adımda null; bağımsız adımda emir adedi (önceki adıma bağlı değildir); öteki adımda önceki adımın sağlamı (adimaGiren).
-// Öncül listeli dal başı bağımsız adım gibidir: emir adedi girer, dal adımında çarpanla (dalBasiAdedi).
+// Öncül listeli dal başı bağımsız adım gibidir: emir adedi girer, dal adımında çarpanla (emirdenGiren).
 async function adimGirisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<number | null> {
   if (adim.bagimlilik === 'bagimsiz' || (adim.onculler !== null && adimOnculleri(hepsi, adim).length === 0)) {
-    return hepsi.some((i) => i.sira < adim.sira) ? dalBasiAdedi(emir.adet, adim) : null;
+    return hepsi.some((i) => i.sira < adim.sira) ? emirdenGiren(db, emir, hepsi, adim) : null;
   }
   return adimaGiren(db, emir.id, hepsi, adim);
 }
@@ -639,7 +639,7 @@ async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEm
   const sayac = await sayaclar(db, emir.id, adim.id);
   const giren = await adimGirisi(db, emir, hepsi, adim);
   if (giren === null && await sorgular.bolunmusMu(db, emir.id)) {
-    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(dalBasiAdedi(emir.adet, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
+    return gorunurUyari(db, 'girenden-fazla', bolunmusAdetAsimiUyarisi(await emirdenGiren(db, emir, hepsi, adim), sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
   }
   return gorunurUyari(db, 'girenden-fazla', sayimAsimiUyarisi(giren, sayac.saglam + sayac.kararBekliyor, fark, adim.opNo));
 }
@@ -651,7 +651,7 @@ async function hedefAsiminiDenetle(db: Db, emir: EmirSatiri, hepsi: readonly IsE
   const sayac = await sayaclar(db, emir.id, adim.id);
   const mevcut = sayac.saglam + sayac.kararBekliyor;
   const giren = await adimGirisi(db, emir, hepsi, adim);
-  const hedef = giren ?? dalBasiAdedi(emir.adet, adim);
+  const hedef = giren ?? await emirdenGiren(db, emir, hepsi, adim);
   if (hedefAsimiDurdurur(await sistemAyariOku(db, HEDEF_ASIMI_AYARI), hedef, mevcut, fark)) throw cakisma(hedefAsimiIhlali(hedef, mevcut + fark, adim.opNo));
   return giren === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
 }
@@ -801,6 +801,7 @@ export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number
   const sayilan = (d: string): boolean => d === 'calisiyor' || d === 'iptal' || d === 'bekliyor';
   const sayac = new Map((await sorgular.adimSayaclariGetir(db, isEmirleri.filter((i) => sayilan(i.durum)).map((i) => i.id))).map((x) => [x.isEmriId, x.saglam]));
   const dugum = new Map((await sorgular.dugumleriGetir(db, idler)).filter((d) => d.dugum !== '0').map((d) => [d.isEmriId, d]));
+  const kollar = grupla(await sorgular.emirlereBirlesenKollar(db, idler), (k) => k.hedefId);
   const sonuc = new Map<number, ReturnType<typeof emirIlerlemesi>>();
   for (const { id, adet } of emirler) if (adimlar.has(id)) sonuc.set(id, emirIlerlemesi(adet, adimlar.get(id)!.map((i) => {
     const d = dugum.get(i.id);
@@ -809,7 +810,7 @@ export async function emirlerinIlerlemesi(db: Db, emirler: readonly { id: number
       canliSaglam: sayilan(i.durum) ? sayac.get(i.id) ?? 0 : null, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       onculler: i.onculler, adetCarpani: i.adetCarpani ?? (d ? Number(d.birimCarpani) : null),
     };
-  })));
+  }), ILERLEME_ESASI, katilanKollar(id, adimlar.get(id)!, kollar.get(id) ?? [])));
   return sonuc;
 }
 
