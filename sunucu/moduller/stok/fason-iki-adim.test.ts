@@ -1117,6 +1117,35 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal((await istek<SiparisBagiBekleyenlerCevabi>('depo', 'GET', '/stok/fason-siparis-bekleyenler')).govde.satirlar.some((x) => x.isEmriId === s.fasonIsEmriId), false);
   });
 
+  test('4708: dönüş siparişin satırından kabul edilince Depo işlerindeki kalemi de düşer; aynı dönüş ikinci kez girmez', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const gidenEmir = async () => {
+      const e = await surenEmir(f.firmaId);
+      await e.uret(5);
+      const b = await birakFirma(`fason:${String(e.fasonIsEmriId)}`);
+      assert.equal(b.durum, 200, JSON.stringify(b.govde));
+      assert.equal((await cikisYap(b.govde.kalemIdleri[0]!)).durum, 200);
+      return e;
+    };
+    interface Kalem { kalemId: number; is: string; isEmriId: number | null; adet: string; kabulAdet: string | null }
+    const kalemler = async (isEmriId: number) => (await istek<{ satirlar: Kalem[] }>('depo', 'GET', '/stok/depo-sevk')).govde.satirlar.filter((k) => k.isEmriId === isEmriId && k.is === 'kabul');
+    const donen = async (isEmriId: number) => (await o().sahip.tek<{ n: number }>("SELECT COALESCE(sum(adet), 0)::int AS n FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'donus'", [isEmriId]))!.n;
+    await gidenEmir(); // aynı firmada başka emrin parçası: ikinci kabul onu düşmemeli
+    const e = await gidenEmir();
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [siparisSatirId, e.fasonIsEmriId]);
+    const [kalem] = await kalemler(e.fasonIsEmriId);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual((await kalemler(e.fasonIsEmriId)).map((k) => [Number(k.adet), Number(k.kabulAdet)]), [[5, 3]]);
+    // Firmada 2 kaldı: 5 yazılsa da 2 girer, kalem listeden düşer.
+    const son = await istek<{ belge: { id: number } }>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '5', siparisSatirId, fasonIsi: { isEmriId: e.fasonIsEmriId } }] });
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+    assert.deepEqual([await kalemler(e.fasonIsEmriId), await donen(e.fasonIsEmriId)], [[], 5]);
+    const yine = await Promise.all([fasonKabulu(siparisSatirId, urunNo, 5, e.fasonIsEmriId, kalem!.kalemId), fasonKabulu(siparisSatirId, urunNo, 5, e.fasonIsEmriId)]);
+    assert.deepEqual([yine.map((x) => x.durum), await donen(e.fasonIsEmriId)], [[400, 400], 5]);
+  });
+
   test('4699: iki kişi aynı anda gönderir ya da bırakırsa biri 409 alır, parça bir kez gider; geri alınan çıkışın dönüşü kabul edilemez', async () => {
     const f = await fasonFirmaKur(false);
     const e = await surenEmir(f.firmaId);

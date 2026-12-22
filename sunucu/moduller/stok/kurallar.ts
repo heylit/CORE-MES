@@ -2662,6 +2662,22 @@ export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
     etiket: null,
   };
 }
+// 4708: dönüş siparişin satırından ya da Üretim akışından da kabul edilir; o yol kalemi seçmez. İşin firmada kalanından fazlasını bekleyen
+// dönüş kalemleri eskiden yeniye kabul edilmiş sayılır, bekleyeni kalmayan düşer. Kalanı bilinmeyen iş (fasonda'da yok) olduğu gibi kalır.
+export function bekleyenDonusler<T extends Pick<DepoSevkSatiri, 'is' | 'kaynak' | 'isEmriId' | 'adet' | 'kabulAdet'>>(satirlar: readonly T[], fasonda: ReadonlyMap<number, number>): T[] {
+  const acik = (d: T): number | null =>
+    d.is === 'kabul' && d.kaynak === 'fason-donus' && d.isEmriId !== null && d.adet !== null && fasonda.has(d.isEmriId) ? Number(d.adet) - Number(d.kabulAdet ?? 0) : null;
+  const fazla = new Map([...fasonda].map(([isEmriId, kalan]) => [isEmriId, -kalan]));
+  for (const d of satirlar) if (acik(d) !== null) fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! + acik(d)!);
+  return satirlar.flatMap((d) => {
+    const bekleyen = acik(d);
+    if (bekleyen === null) return [d];
+    const donmus = Math.min(bekleyen, Math.max(0, fazla.get(d.isEmriId!)!));
+    if (donmus === 0) return [d];
+    fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! - donmus);
+    return donmus === bekleyen ? [] : [{ ...d, kabulAdet: String(Number(d.kabulAdet ?? 0) + donmus) }];
+  });
+}
 export function sevkIsi(d: DepoSevkSatiri): IsSatiri {
   const cikis = d.is === 'cikis';
   return {
