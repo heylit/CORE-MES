@@ -63,6 +63,17 @@ export function sunucuSaglami(p: Pkg | null | undefined): number | null {
 }
 const acilisIyisi = (yerel: number | undefined, p: Pkg | null | undefined): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
 
+// İşin açılışta görüneceği hâl: CORE'un bildirdiği (`tmi.hal`). Sonuç belgesi durum değişince gecikmeli yazılır, tarayıcı erken kapanırsa eski
+// kalır. Belgedeki hâl geçerliyse null: CORE hâl bildirmiyorsa, işin bu cihazdan gitmemiş kaydı varsa, iş terminalde bitmişse, hazırlıktaysa
+// (CORE'da ayrı bir hâl değildir) ya da kişi ara vermişken iş başkalarıyla sürüyorsa (CORE'da çalışıyor, belgede duraklamış).
+const ACIK_HALLER: readonly unknown[] = ['queued', 'running', 'paused', 'stopped'];
+export function coreHali(r: Pick<Result, 'state'> | null | undefined, p: Pkg | null | undefined, gitmemis = false): Is['state'] | null {
+  const hal = (p as { tmi?: { hal?: unknown } | null } | null | undefined)?.tmi?.hal;
+  const belgedeki = r?.state || 'queued';
+  if (!ACIK_HALLER.includes(hal) || gitmemis || belgedeki === 'done' || belgedeki === 'setup' || hal === belgedeki || (hal === 'running' && belgedeki === 'paused')) return null;
+  return hal as Is['state'];
+}
+
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 // 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
 // yazımıdır (bitirince yazılır). Sonucu olmayan biten iş (emir CORE'da kapandı, bu istasyonda sayılmadı) bu vardiyaya ait sayılmaz.
@@ -80,7 +91,7 @@ export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result 
 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
-  vardiyaBasi: number | null = null, makine: string | null = null,
+  vardiyaBasi: number | null = null, makine: string | null = null, gitmemis: ReadonlySet<string> = new Set(),
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -88,6 +99,7 @@ export function paketleriBirlestir(
     const i = cikti.findIndex((x) => (x.pkg && x.pkg.id === p.id) || (!x.pkg && x.no === p.no));
     const taban = { no: p.no, part: p.part, op: p.op, due: p.due || '—', urgent: p.priority === 'urgent', target: p.target, cycle: p.cycle, pkg: p };
     const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
+    const hal = onizleme ? null : coreHali(r, p, gitmemis.has(p.id));
     if (i >= 0) {
       const once = cikti[i]!;
       cikti[i] = {
@@ -96,6 +108,7 @@ export function paketleriBirlestir(
         baseGood: once.pkg ? once.baseGood : once.good,
         ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, good: acilisIyisi(r.good, p), scrap: r.scrap } : null),
         ...(!r && !once.pkg && !onizleme ? { good: acilisIyisi(once.good, p) } : null),
+        ...(hal !== null && !once.pkg ? { state: hal } : null),
         ...(r && once.pkg ? { pins: r.pins || once.pins || [] } : null),
         // 4695: bitiş CORE'da geri alınmışsa bu ekranda biten iş de açılır. Yalnız görülmemiş geri alma açar: Bitir'den hemen sonra okunan
         // eski "duraklı" belge işi geri açmasın.
@@ -103,7 +116,7 @@ export function paketleriBirlestir(
           ? { geriAlma: geriAlmaAni(r), ...(once.state === 'done' && r.state === 'paused' ? { state: 'paused' } : null) } : null),
       } as Is;
     } else {
-      const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...taban } as Is;
+      const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...(hal === null ? null : { state: hal }), ...taban } as Is;
       cikti = [onizleme ? yeni : { ...yeni, good: acilisIyisi(yeni.good, p) }, ...cikti];
     }
   }

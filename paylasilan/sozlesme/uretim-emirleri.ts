@@ -117,6 +117,8 @@ export const makineDoluAyrintisi = z.object({
   kullanimId: KIMLIK,
   makine: z.object({ id: KIMLIK, ad: z.string() }).nullable(),
   emir: z.object({ id: KIMLIK, emirNo: z.string() }),
+  // Yeri tutan adım (paralel adım); adımsız kullanımda null.
+  isEmriId: KIMLIK.nullable().optional(),
   kisi: z.object({ id: KIMLIK, ad: z.string() }),
   baslama: z.string(),
 });

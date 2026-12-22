@@ -15,11 +15,11 @@ const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, h
 type Satir = { state?: string; delta?: number; kind?: string };
 
 function kur() {
-  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null };
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false };
   const paket = () => ({
     id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 72, oncullu: true, saglam: h.saglam },
+    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }) },
   });
   const belgeler = {
     get pkgs() { return [{ kimlik: ID, surum: h.surum, govde: paket() }]; },
@@ -33,6 +33,7 @@ function kur() {
       return { eklenen: satirlar.length };
     },
   });
+  const yazimlar: string[] = [];
   const asil = globalThis.fetch;
   const cevap = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'Content-Type': 'application/json' } });
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -47,6 +48,8 @@ function kur() {
       return cevap({ ayarlar: [satir('uretim-emirleri.onceki-teslim-gecisi'), satir('uretim-emirleri.terminal-kartsiz-baslatma')], maddeler: [], yazabilir: false });
     }
     if (yol === `/arkon/belgeler/results/${ID}` && h.sonucBeklet !== null) await h.sonucBeklet;
+    if (h.kopuk && yol === '/arkon/kayitlar/events/ekle') throw new TypeError('Failed to fetch');
+    if (yol === `/arkon/belgeler/results/${ID}/yaz` && h.yazimBeklet !== null) { yazimlar.push(yol); await h.yazimBeklet; }
     if (yol === `/arkon/belgeler/results/${ID}/yaz`) { h.sonuc = (JSON.parse(String(istek?.body)) as { govde: Record<string, unknown> }).govde; h.surum++; }
     return asil(adres, istek);
   });
@@ -56,7 +59,7 @@ function kur() {
     if (ek.saglam !== undefined) { h.saglam = ek.saglam; h.iletiler.push({ type: '$log', kind: 'counts', machines: ['IST-1'] }); }
     if (ek.sonuc) { h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running', ...ek.sonuc }; h.iletiler.push({ type: '$db', store: 'results', id: ID }); }
   };
-  return { h, istekler, oteki };
+  return { h, istekler, oteki, yazimlar };
 }
 
 const satirlar = (l: Istek[], tur: string) => l.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`).flatMap((i) => (i.govde as { satirlar: Satir[] }).satirlar);
@@ -126,6 +129,67 @@ describe('4721 aynı istasyonda iki cihaz', () => {
     expect(sayi()).toBe('2');
     await waitFor(() => { expect(sayi()).toBe('3'); }, ARA);
     expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1]);
+  }, 40000);
+});
+
+describe('4721 sonuç belgesi giderken', () => {
+  it('öteki cihazın bildirimi burada verilen durumu eskisine döndürmez; belge gidince okunur', async () => {
+    const { h, istekler, oteki, yazimlar } = kur();
+    h.kartlar = [KART];
+    h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'queued' };
+    await ac(istekler);
+    let birak = () => undefined as void;
+    h.yazimBeklet = new Promise<void>((r) => { birak = r; });
+    fireEvent.click(durum().getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(yazimlar).toHaveLength(1); }, ARA);
+    oteki({ saglam: 2 });
+    await bekle(2500);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+    expect(sayi()).toBe('0');
+    h.yazimBeklet = null;
+    birak();
+    await waitFor(() => { expect(sayi()).toBe('2'); }, ARA);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+    expect(satirlar(istekler, 'events').map((s) => s.state)).toEqual(['running']);
+  }, 40000);
+});
+
+describe('4727 işin CORE’daki hâli', () => {
+  it('sonuç belgesi eski kalmışsa terminal işi CORE’daki hâliyle açar; kayıt ve sonuç yazmaz', async () => {
+    const { h, istekler } = kur();
+    h.hal = 'running';
+    h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'queued' };
+    await ac(istekler);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+    await bekle(2000);
+    expect(satirlar(istekler, 'events')).toEqual([]);
+    expect(yazilanSonuclar(istekler)).toEqual([]);
+  }, 40000);
+
+  it('başlatma kaydı gitmeden terminal yeniden açılırsa iş çalışıyor kalır', async () => {
+    const { h, istekler } = kur();
+    h.kartlar = [KART];
+    h.hal = 'queued';
+    await ac(istekler);
+    h.kopuk = true;
+    fireEvent.click(durum().getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(yazilanSonuclar(istekler)).toHaveLength(1); }, ARA);
+    cleanup();
+    await ac(istekler);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+  }, 40000);
+
+  it('aynı emrin öteki adımının hâli ekrandaki işe yazılmaz, kendininki yazılır', async () => {
+    const { h, istekler } = kur();
+    h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
+    await ac(istekler);
+    const ileti = (pkgId: string) => { h.surum++; h.iletiler.push({ type: '$durum', machine: 'IST-1', orderNo: 'UE-DENEME-72', state: 'stopped', pkgId }); };
+    ileti('tmi-ie-99');
+    await bekle(2500);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+    ileti(ID);
+    await waitFor(() => { expect(durum().queryByRole('button', { name: /Durdur/ })).toBeNull(); }, ARA);
+    expect(satirlar(istekler, 'events')).toEqual([]);
   }, 40000);
 });
 

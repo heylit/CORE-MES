@@ -144,7 +144,7 @@ describe('arkon kayıt ekleme satır başına sorgu sayısı (gerçek PostgreSQL
     const bir = await olc('events', 1, baslat);
     const yirmi = await olc('events', 20, baslat);
     const satirBasina = (yirmi.sorgu - bir.sorgu) / 19;
-    const dolu = 'Bu istasyonda başka biri iş başlatmış; önce onun durdurulması gerek. Onaylarsanız o işi durdurup sizin için başlatabilirsiniz.';
+    const dolu = 'Bu istasyonda başka bir iş açık; önce onun durdurulması gerek. Onaylarsanız o iş durdurulur ve sizinki başlatılır.';
     assert.equal(yirmi.cevap.eklenen, 20);
     assert.deepEqual(yirmi.cevap.uyarilar, []);
     assert.deepEqual(
