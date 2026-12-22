@@ -9,10 +9,12 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import { GECIKME_NEDENI_ADLARI } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import type { HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import { haftalikHedef } from '../../arkon/disari.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { haftalikHedefCozucusuKaydet } from './hedef.ts';
 import { haftalikRapor } from './rapor.ts';
 
 // 4318: haftalık rapor ucu. Yetki yönetici ya da planlama; hafta adresle, verilmezse geçen hafta. Veriler uydurmadır.
@@ -84,9 +86,17 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     assert.deepEqual([yonetici.hedef?.hedef, yonetici.hedef?.ilkKayit, yonetici.hedef?.gunler.length], [null, null, 7], 'kaydı olmayan hafta sıfır değil null');
     assert.equal(yonetici.oncekiOzet?.hafta, '2026-W48');
     const planlama = (await oku(await kisi('sevkiyat', 'uretim-emirleri.plana-al'), '?hafta=2026-W49')).json<HaftalikRaporCevabi>();
-    assert.deepEqual([planlama.hedef, planlama.oncekiOzet?.hedef], [null, null]);
+    assert.equal(planlama.hedef, null);
+    // Önceki haftada hedef varken de: fark satırı yetkiyi dolanmaz.
     const an = new Date(tesisGunBasi('2026-12-09'));
-    assert.equal((await vt().vt.tx((db) => haftalikRapor(db, {}, an, okuyan('uretim-emirleri.plana-al')))).hedef, null);
+    haftalikHedefCozucusuKaydet(() => Promise.resolve({ ilkKayit: null, hedef: 200, yapilan: 190, hedefsiz: 0, devreden: 0, gunler: [], kaynaklar: [], eksikler: [] }));
+    try {
+      const gorulen = async (k: Kullanici) => { const r = await vt().vt.tx((db) => haftalikRapor(db, {}, an, k)); return [r.hedef?.hedef ?? null, r.oncekiOzet?.hedef, r.oncekiOzet?.yapilan]; };
+      assert.deepEqual(await gorulen(okuyan('arkon.yonetici')), [200, 200, 190]);
+      assert.deepEqual(await gorulen(okuyan('uretim-emirleri.plana-al')), [null, null, null]);
+    } finally {
+      haftalikHedefCozucusuKaydet(haftalikHedef);
+    }
     assert.equal((await vt().vt.tx((db) => haftalikRapor(db, {}, an))).hedef, null, 'okuyan yoksa bölüm yok');
   });
 
