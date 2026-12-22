@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -14,7 +15,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimNeredenYerleri, adimYerOzetleri, istasyondaParcaOlanAdimlar } from './disari.ts';
-import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimBilgisi, adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimlariOku, okunanAdim } from './servis/adim-okumasi.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
@@ -128,6 +130,22 @@ describe('stok: üretim akışı adım yerleri (4248 G5, gerçek PostgreSQL)', (
     (await o().vt.tx((db) => adimYerOzetleri(db, [{ isEmriId: x[op], uretimEmriId: x.e, istasyonId: op === 'op10' ? x.a : x.b }]))).get(x[op])!;
   const bakiye = (x: { hm: number; s10: number }, konum: number, kalite: string, miktar: string) => o().sahip.sorgu(
     'INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())', [x.hm, konum, x.s10, kalite, miktar]);
+
+  test('toplu adım okuması yazma işleminde bellekte tutulmaz: aynı işlemde değişen girdi yeniden okunur; salt okunur işlemde tutulur', async () => {
+    const x = await emirKur();
+    const miktar = async (db: Db) => (await adimBilgisi(db, x.op10))?.girdiler.map((g) => Number(g.miktar));
+    await o().sahip.tx(async (db) => {
+      await adimlariOku(db, [x.op10]);
+      assert.deepEqual(await miktar(db), [0.6]);
+      await db.sorgu('UPDATE uretim_emirleri_is_emri_bileseni SET miktar = 0.8 WHERE is_emri_id = $1', [x.op10]);
+      assert.deepEqual(await miktar(db), [0.8], 'işlem içindeki değişiklik görülür');
+    });
+    await o().vt.okumaTx(async (db) => {
+      await adimlariOku(db, [x.op10]);
+      assert.equal(okunanAdim(db, x.op10)?.uretimEmriId, x.e, 'salt okunur işlemde adım bellekten gelir');
+      assert.deepEqual(await miktar(db), [0.8]);
+    });
+  });
 
   test('Giren: rota girdisi önce gelir; girdisi olmayan adımda önceki adımın parçası statüsüyle (Test 2)', async () => {
     const x = await emirKur();
