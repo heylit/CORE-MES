@@ -157,9 +157,11 @@ function Adimlar({ emirId, yazar, izleme }: { emirId: number; yazar: boolean; iz
 }
 
 // 4669: iç adımın bir kısmı fasona: emrin adedi ve adımdan sonraki adım (kol orada ana emre katılır); son adımda yoktur.
-export function kismiFasonBilgisi(emir: Pick<AdimliEmirAyrintisi, 'adet' | 'isEmirleri'>, adim: Pick<IsEmri, 'sira'>): { adet: number; katilimOpNo: number } | null {
-  const sonraki = emir.isEmirleri.filter((i) => i.sira > adim.sira).sort((a, b) => a.sira - b.sira)[0];
-  return sonraki === undefined ? null : { adet: emir.adet, katilimOpNo: sonraki.opNo };
+// Katılım adımını sunucu verir (dallı rotada sıradaki adım olmayabilir); eski cevapta alan yoksa sıradaki adım.
+export function kismiFasonBilgisi(emir: Pick<AdimliEmirAyrintisi, 'adet' | 'isEmirleri'>, adim: Pick<IsEmri, 'sira' | 'kismiKatilimOpNo'>): { adet: number; katilimOpNo: number } | null {
+  const katilim = adim.kismiKatilimOpNo !== undefined ? adim.kismiKatilimOpNo
+    : emir.isEmirleri.filter((i) => i.sira > adim.sira).sort((a, b) => a.sira - b.sira)[0]?.opNo ?? null;
+  return katilim === null ? null : { adet: emir.adet, katilimOpNo: katilim };
 }
 // Sunucu kuralı: bölme ve fason birlikte ya da plan canlıya alma.
 export const kismiFasonYetkisi = (islemler: readonly string[]): boolean =>

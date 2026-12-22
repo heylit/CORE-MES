@@ -9,7 +9,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { KismiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, KismiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -253,6 +253,50 @@ describe('4669 kısmi fason: kol ayır + kolu fasona al tek işlemde (gerçek Po
     const kolId = (await kollari(c.id))[0]!.id;
     const kolAdim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [kolId]))!.id;
     await assert.rejects(yaz(tam, kolId, kolAdim, { adet: 1, surum: await surum(kolId) }), hataMi(KISMI_FASON_ZATEN));
+  });
+
+  // Risk koşul 7 (4673 sonrası): kısmi fasonla açılan kol geri alınınca adet ana emre döner, kol iptal, ana emrin adımı içeride kalır.
+  test('kolu geri al: kısmi fason kolu ana emre adediyle döner; kol iptal, ana emrin adımı tezgahta, firma ana emre geçmez', async () => {
+    const t = await istasyon();
+    const e = await ac(20, [t.makine, t.makine, t.makine]);
+    const c = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[1]}/kismi-fason`, { adet: 8, firmaId, surum: await surum(e.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const kol = c.govde.altEmirId;
+    const g = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/birlestir`, { kaynakEmirId: kol, surum: await surum(e.id), kaynakSurum: await surum(kol) });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    assert.equal(await emirAdedi(e.id), 20);
+    assert.equal((await o().sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emri WHERE id = $1', [kol]))!.d, 'iptal');
+    assert.deepEqual(await adimYeri(e.id, 20), { firma: null, makine: t.makine, termin: null });
+  });
+
+  test('dallı rota: kol bütün yolların geçtiği adımda katılır; dalda başka dala, çatalda tek dala katılmaz', async () => {
+    const t = await istasyon();
+    const bek = (op: number) => ({ opNo: op, tur: 'bekleyen' as const, devirAdedi: null });
+    // 10 -> (20 A | 30 B) -> 40
+    const girdiler: IsEmriGirdisi[] = [
+      { ...adim(1, t.makine), onculler: [] }, { ...adim(2, t.makine), dal: 'A', onculler: [bek(10)] },
+      { ...adim(3, t.makine), dal: 'B', onculler: [bek(10)] }, { ...adim(4, t.makine), onculler: [bek(20), bek(30)] },
+    ];
+    const ac2 = async () => {
+      const r = await tx((db) => uretimEmriAc(db, kim('planlama_proje'), { malzemeNo: urunNo, adet: 20, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: girdiler, projeId }));
+      return { id: r.uretimEmriId, adimlar: r.isEmriIdleri };
+    };
+    const kolOplari = async (kol: number) => (await o().sahip.sorgu<{ op: number }>('SELECT op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [kol])).map((x) => x.op);
+    const e = await ac2();
+    const ay = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${e.id}`);
+    assert.deepEqual(ay.govde.emir.isEmirleri.map((i) => [i.opNo, i.kismiKatilimOpNo]), [[10, 40], [20, 40], [30, 40], [40, null]], 'ekran katılım adımını sunucudan alır');
+    // Dalda (OP20): kol yalnız OP20 yi taşır, OP40 ta katılır (sıradaki OP30 öbür dal).
+    const d = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.adimlar[1]}/kismi-fason`, { adet: 5, firmaId, surum: await surum(e.id) });
+    assert.equal(d.durum, 200, JSON.stringify(d.govde));
+    assert.deepEqual([(await kollari(e.id))[0]!.birlesme, await kolOplari(d.govde.altEmirId)], [40, [20]]);
+    // Çatalda (OP10): kol iki dalı da taşır, yalnız OP10 u fasonda; OP40 ta katılır.
+    const f = await ac2();
+    const c = await istek<KismiFasonCevabi>('planlama_proje', 'POST', `/adimli-emirler/${f.id}/is-emirleri/${f.adimlar[0]}/kismi-fason`, { adet: 5, firmaId, surum: await surum(f.id) });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([(await kollari(f.id))[0]!.birlesme, await kolOplari(c.govde.altEmirId)], [40, [10, 20, 30]]);
+    assert.deepEqual([(await adimYeri(c.govde.altEmirId, 10))?.firma, (await adimYeri(c.govde.altEmirId, 20))?.firma, (await adimYeri(c.govde.altEmirId, 30))?.firma], [firmaId, null, null]);
+    // Birleşme adımında (OP40) kısmi fason son adım gibi reddedilir.
+    await assert.rejects(yaz(yetkili(['plan.canliya-al']), f.id, f.adimlar[3]!, { adet: 1, surum: await surum(f.id) }), hataMi(KISMI_FASON_SON_ADIM));
   });
 
   test('aynı istek kimliği iki kez: tek kol, tek üretim yeri değişimi', async () => {
