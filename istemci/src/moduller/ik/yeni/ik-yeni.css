@@ -14,6 +14,9 @@
 .tc-ik-kisi-ad small { color: var(--muted); }
 /* Ad kesilirse aynı soyadlı ya da aynı ön adlı iki kişi ayırt edilemez: ad kırılır, alt satır (pozisyon) kısalabilir. */
 .tc-ik-kisi-ad b { white-space: normal; overflow-wrap: anywhere; }
+/* Tabloda ad sütunu en uzun kelimenin altına inmez: sığmayan tablo adı harf harf kırmak yerine kart olur. */
+.tc-tablo-kap:not([data-kip]) .tc-ik-kisi-ad { grid-template-columns: minmax(min-content, 1fr); }
+.tc-tablo-kap:not([data-kip]) .tc-ik-kisi-ad b { overflow: visible; overflow-wrap: break-word; }
 /* Kullanıcı metni (açıklama, not) boşluksuz uzun da olsa kartı ve tabloyu taşırmaz. */
 .tc-ik-uzun-metin { overflow-wrap: anywhere; }
 .tc-ik-ay { display: inline-flex; align-items: center; gap: var(--b-2); }
