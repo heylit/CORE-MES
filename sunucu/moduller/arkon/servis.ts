@@ -1059,6 +1059,17 @@ export async function emirIptalSonuclariniKapat(db: Db, olay: { uretimEmriId: nu
   }
 }
 
+// 4693 D3: iş emri üretim emri ekranından değişince (makinesi, adayları, istasyonu, adımı) paket iletisi gider; açık terminal listesini
+// kendisi yeniler. İş başka istasyona taşındıysa eski istasyonun terminali paketi elindeki listeden tanır. Biten ve fason adım terminalde yoktur.
+export async function isEmirleriPaketIletisiGonder(db: Db, olay: { uretimEmriId: number }): Promise<void> {
+  const adimlar = (await emirAdimlari(db, [olay.uretimEmriId])).filter((a) => a.durum !== 'tamam' && a.durum !== 'iptal' && !a.fason);
+  const kodlar = new Map<number, string | null>();
+  for (const { isEmriId, istasyonId } of adimlar) {
+    if (istasyonId !== null && !kodlar.has(istasyonId)) kodlar.set(istasyonId, (await istasyonGetir(db, istasyonId))?.kod ?? null);
+    await sorgular.iletiEkle(db, SUNUCU_KAYNAGI, paketKayitIletisi(isEmriPaketKimligi(isEmriId), [istasyonId === null ? null : kodlar.get(istasyonId)]));
+  }
+}
+
 // AR-15: arıza açılınca makine TMI'de arızalı, kapanınca çalışır olur (istasyonlar makine durumu; plan, Saat ve başlatma denetimi oradan okur).
 // Durumu istasyonların kendi yetkisiyle yazar (`istasyonlar.makine-durumu`): yetkisi olmayan kişinin arıza kaydı yine yazılır, makine durumu
 // değişmez (borç: UYUM-BORCU "Arıza yansıması"). Yetki denetimi disari.ts'te sorgudan öncedir; yakalanınca transaction bozulmaz.

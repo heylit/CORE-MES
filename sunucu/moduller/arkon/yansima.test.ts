@@ -19,7 +19,7 @@ import { baslatmaDenetle, emirBaslat, emirDevam, kararSayaclari, kararliSayimiSo
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
-import { belgeSil, belgeYaz, belgeler } from './servis.ts';
+import { belgeSil, belgeYaz, belgeler, isEmirleriPaketIletisiGonder } from './servis.ts';
 import { ALET_ONEKI, BITMIS_BITIR, KARTSIZ_GEREKCE_ALANI, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI, GIZLI_YANSIMA_TURLERI, gizliYansimaTuru, ISTEK_KILIT_BUTCESI_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, SAYIM_BEKLIYOR_UYARISI, SAYIM_ERTELEME, TEK_MAKINE, ZATEN_CALISIYOR, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI } from './kurallar.ts';
 import { BEKLEYEN_EMIRLER_SQL, BEKLEYEN_YANSIMALAR_SQL, KAYITLAR_SQL, PARCA_SAGLAMI_SQL, YANSIMA_SAYIM_SQL, bekleyenlereNedenYaz, yansimaSayimParametreleri } from './sorgular.ts';
 
@@ -59,7 +59,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   async function istek<T = unknown>(cerez: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
     const cevap = await app.inject({
-      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
+      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|adim-adaylari|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: cevap.statusCode, govde: (cevap.body ? cevap.json() : undefined) as T };
@@ -3529,6 +3529,38 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await acikKullanimlar(tutan)).length, 1, 'gerekçesiz devralma öteki işi durdurmaz');
     assert.equal((await devral(EMIR_DISI)).durum, 200);
     assert.deepEqual(await izi(iki.r.emirId), [{ kural: 'emir-makinesi-disi', kip: 'sor', eylem: 'devral' }]);
+  });
+
+  test('4693 D3: emrin makinesi ya da adayları değişince işin paket iletisi istasyon koduyla gider; biten ve fason adıma gitmez', async () => {
+    const r = await rotaliEmirKur({ ucuncuIlkte: true });
+    istasyonId = r.ilkId;
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const baska = await makineEkle('Torna öteki');
+    const son = async () => (await vt().tek<{ n: number }>('SELECT coalesce(max(id), 0)::float8 AS n FROM arkon_ileti'))!.n;
+    const gelen = async (once: number) => (await vt().sorgu<{ govde: { id: string; st?: string[] } }>(
+      "SELECT govde FROM arkon_ileti WHERE id > $1 AND govde->>'type' = '$db' AND govde->>'store' = 'pkgs' ORDER BY id", [once])).map((x) => x.govde);
+    const yaz = async (yol: string, ek: object) => {
+      const { surum } = (await istek<{ emir: { surum: number } }>(yonetici, 'GET', `/adimli-emirler/${r.emirId}`)).govde.emir;
+      const opNo = (await vt().tek<{ op_no: number }>('SELECT op_no FROM uretim_emirleri_is_emri WHERE id = $1', [ie1!]))!.op_no;
+      const once = await son();
+      assert.equal((await istek(yonetici, 'POST', `/adimli-emirler/${r.emirId}/${yol}`, { opNo, surum, ...ek })).durum, 200);
+      return gelen(once);
+    };
+    const beklenen = { type: '$db', store: 'pkgs', id: ieKimligi(ie1!), st: [r.ilk] };
+    assert.deepEqual((await yaz('adim-kaynagi', { kaynak: { tur: 'makine', id: baska.id } })).find((x) => x.id === ieKimligi(ie1!)), beklenen);
+    const adayla = await yaz('adim-adaylari', { adaylar: [{ tur: 'makine', id: (await makineEkle('Torna üçüncü')).id }] });
+    assert.deepEqual(adayla.find((x) => x.id === ieKimligi(ie1!)), beklenen);
+    await yayinla(ieKimligi(ie1!));
+    for (const hal of ['running', 'done']) assert.deepEqual((await olayEkle(operator, ieOlay(ie1!, hal, { machine: r.ilk, mcs: [baska.kod] }))).govde.reddedilen, []);
+    assert.equal((await vt().tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [ie1!]))?.durum, 'tamam');
+    const [, ie2] = await isEmriIdleri(r.emirId);
+    await ortam!.sahip.sorgu(`UPDATE uretim_emirleri_is_emri SET fason_firmasiz = true, makine_id = NULL, kisi_id = NULL, istasyon_id = NULL, ayar_suresi_dk = NULL,
+      birim_sure_dk = NULL WHERE id = $1`, [ie2!]);
+    const biten = await son();
+    await vt().tx((db) => isEmirleriPaketIletisiGonder(db, { uretimEmriId: r.emirId }));
+    const kalan = await gelen(biten);
+    assert.ok(kalan.length > 0);
+    assert.deepEqual(kalan.filter((x) => [ie1!, ie2!].some((i) => x.id === ieKimligi(i))), []);
   });
 
   test('4693: paket işin gerçekten çalıştığı makineyi taşır (planın makinesi değil); durunca son makine kalır, plana dönen işte alan düşer', async () => {
