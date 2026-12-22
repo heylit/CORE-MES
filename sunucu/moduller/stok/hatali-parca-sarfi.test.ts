@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -15,7 +16,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  acikEmirKimlikleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc,
+  acikEmirKimlikleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, planlanacakIsEmirleri, uretimEmriAc,
 } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
@@ -692,6 +693,44 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const sarf = await o().vt.sorgu<{ m: number; e: number; q: string }>(
       "SELECT malzeme_id AS m, uretim_emri_id AS e, sum(miktar)::text AS q FROM stok_hareketi WHERE tur = 'cikis' AND malzeme_id = ANY($1::int[]) GROUP BY 1, 2 ORDER BY 1, 2", [[hm1, hm2]]);
     assert.deepEqual(sarf, [{ m: hm1, e, q: '10.000' }, { m: hm2, e, q: '10.000' }].sort((a, b) => a.m - b.m), 'kol hammadde düşmez');
+  });
+
+  // 4732: açık duran terminal kendi kaydı olmadıkça listeyi okumaz; sonraki adımın hedefini değiştiren her olay onun istasyonuna ileti yollar.
+  for (const kararlar of [['hurda'], ['hurda', 'kabul', 'rework']] as const) test(`4732: OP10'da ${kararlar.join(', ')} kararı ve bitiş OP20'nin terminaline haber verir; hedef 9 kalır`, async () => {
+    const x = await hazirla({ adim: 3 });
+    const b = await istasyon();
+    const adim = new Map((await o().vt.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [x.e])).map((r) => [r.op, r.id]));
+    const y = await yonetici();
+    await o().vt.tx((db) => isEmriKaynagiYaz(db, y, adim.get(20)!, { tur: 'makine', id: b.makine }));
+    const kod = (await o().vt.tek<{ kod: string }>('SELECT kod FROM istasyon WHERE id = $1', [b.id]))!.kod;
+    const son = async () => (await o().vt.tek<{ n: number }>('SELECT coalesce(max(id), 0)::float8 AS n FROM arkon_ileti'))!.n;
+    const haber = async <T>(ad: string, is: () => Promise<T>): Promise<T> => {
+      const once = await son();
+      const sonuc = await is();
+      const gelen = await o().vt.sorgu<{ govde: unknown }>('SELECT govde FROM arkon_ileti WHERE id > $1', [once]);
+      assert.ok(gelen.some((g) => isDeepStrictEqual(g.govde, { type: '$db', store: 'pkgs', id: `tmi-ie-${String(adim.get(20))}`, st: [kod] })), ad);
+      return sonuc;
+    };
+    // Paketin hedefi adimAdedi'dir (arkon kurallar.test.ts).
+    const hedefler = async () => {
+      const liste = await o().vt.tx((db) => planlanacakIsEmirleri(db));
+      return [20, 30].map((op) => liste.find((i) => i.id === adim.get(op))?.adimAdedi);
+    };
+    assert.deepEqual(await hedefler(), [10, 10]);
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 10 - kararlar.length })).durum, 200);
+    const h = [];
+    for (const k of kararlar) h.push({ k, ...await haber(`${k}: hatalı parça ayrıldı`, () => hatali(x.e, 1)) });
+    await haber('OP10 bitti', () => bitir(x.e, 10 - kararlar.length));
+    for (const { k, kayit, kol } of h) {
+      if (k !== 'rework') { await haber(`${k} kararı: kol katıldı`, () => karar(kayit, k)); continue; }
+      await karar(kayit, k);
+      await bekleyenlereMakine(kol, x.a.makine);
+      await baslat(kol); await bitir(kol, 1); await baslat(kol);
+      await haber('rework kolu katıldı', () => bitir(kol, 1));
+    }
+    assert.equal((await o().vt.tek<{ a: number }>('SELECT adet AS a FROM uretim_emri WHERE id = $1', [x.e]))!.a, 10, 'hurdası da emrin adedindedir');
+    assert.deepEqual(await hedefler(), [9, 9]);
   });
 
   // 4694: kalite adımı kalite istasyonunda açılır, hatalı parça ise işlendiği yerdedir. Karar parçayı orada arar; kalite istasyonunun tanımlı

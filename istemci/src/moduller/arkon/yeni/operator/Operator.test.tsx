@@ -112,6 +112,42 @@ describe('A1 Üretim Terminali', () => {
     }
   }, 40000);
 
+  // 4732: önceki adımda hurda kararı verilince terminal açık dururken hedef düşer; eski hedef lot önerisine ve sağlam sayıya geçiyordu.
+  const hedefYazar = async (adet: number) => { const d = await ekran(); await waitFor(() => { expect(within(d).getByText('Hedef').nextElementSibling?.textContent).toBe(`${String(adet)} adet`); }, { timeout: 10000 }); };
+  it('4732: önceki adımın olayından gelen paket iletisinde ekrandaki işin hedefi yenilenir', async () => {
+    const paket = { kimlik: 'pk-hedef-1', surum: 1, govde: { ...PAKET, id: 'pk-hedef-1', target: 10 } };
+    sunucuKur(ISTASYONLU, { belgeler: { ...sunucu().belgeler, pkgs: [paket] } });
+    arkonAc('/uretim-terminali');
+    await hedefYazar(10);
+    await new Promise((r) => setTimeout(r, 300));
+    Object.assign(paket, { surum: 2, govde: { ...paket.govde, target: 9 } });
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: 'pk-hedef-1', st: ['IST-1'], mid: '4732-1' });
+      await hedefYazar(9);
+    } finally {
+      kanal.close();
+    }
+  }, 40000);
+
+  it('4732: ileti gelmediyse iş açılınca okunan paketin hedefi listeyi yeniler; hedef aynıysa liste yeniden okunmaz', async () => {
+    const [bir, iki] = ['1', '2'].map((n) => ({ kimlik: `pk-acilis-${n}`, surum: 1, govde: { ...PAKET, id: `pk-acilis-${n}`, no: `IE-ACILIS-${n}`, target: 10, publishedAt: Number(n) } })) as [{ kimlik: string; surum: number; govde: typeof PAKET }, { kimlik: string; surum: number; govde: typeof PAKET }];
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: { ...sunucu().belgeler, pkgs: [bir, iki] } });
+    arkonAc('/uretim-terminali');
+    await hedefYazar(10);
+    await new Promise((r) => setTimeout(r, 500));
+    const listeOkumasi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/arkon/belgeler/pkgs').length;
+    const once = listeOkumasi();
+    for (const p of [bir, iki]) Object.assign(p, { surum: 2, govde: { ...p.govde, target: 9 } });
+    await baskaIseGec();
+    await hedefYazar(9);
+    expect(listeOkumasi()).toBe(once + 1);
+    await baskaIseGec();
+    await hedefYazar(9);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(listeOkumasi()).toBe(once + 1);
+  }, 40000);
+
   it('açılışta yazmaz; istasyonun yayınlı işi açılır; başlatma durum kaydı yazar', async () => {
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
