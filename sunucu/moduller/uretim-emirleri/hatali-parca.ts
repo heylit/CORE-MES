@@ -254,8 +254,12 @@ async function tekrarAdimi(db: Db, kayit: HataliKaydiSatiri, hedefId: number): P
 // parça ayrıldı (hurda, red), emir sağlamsız kalabilir; kabulde parça sağlam geçtiği için emir durmaz.
 async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, kisiId: number, an: string, durur: boolean): Promise<string | null> {
   const kolda = hedefId !== kayit.uretimEmriId;
+  const adimlar = kolda ? await s.isEmirleriGetir(db, [hedefId]) : [];
+  const tekrarSirasi = adimlar.find((i) => i.opNo === kayit.opNo)?.sira;
+  // 4694-1 a: kabul edilen parça hatalı adımı geçmiş sayılır; kolda ondan sonraki rota adımları (birleşme ileri kaydıysa) yapılacak iştir, kalır.
+  const kalir = (i: IsEmriSatiri): boolean => !durur && tekrarSirasi !== undefined && i.tur === 'rota' && i.sira > tekrarSirasi;
   const kalkan = kolda
-    ? (await s.isEmirleriGetir(db, [hedefId])).filter((i) => i.durum === 'bekliyor').map((i) => i.id)
+    ? adimlar.filter((i) => i.durum === 'bekliyor' && !kalir(i)).map((i) => i.id)
     : [kayit.reworkIsEmriId, kayit.tekrarIsEmriId].filter((id): id is number => id !== null);
   for (const id of kalkan) await bekleyeniSil(db, id);
   const kalan = await s.isEmirleriGetir(db, [hedefId]);

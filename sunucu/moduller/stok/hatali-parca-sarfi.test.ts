@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -278,6 +279,74 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await kalan(), [['lot', '2.000'], ['lotsuz', '-2.000']]);
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: -2 }, false)).durum, 200);
     assert.deepEqual(await kalan(), [['lot', '2.000']]);
+  });
+
+  // 4694-1 a: karar beklerken OP30 eldeki 8 ile yürür (akışlı); bitince birleşme OP40'a kayar ve kol OP30'u kendi yapar.
+  async function karariBeklerkenOp30(): Promise<{ x: Kurulum; kayit: number; kol: number }> {
+    const x = await hazirla({ adim: 4, statulu: [10, 20, 30] });
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE uretim_emri_id = $1 AND op_no = 30", [x.e]);
+    await baslat(x.e); await bitir(x.e, 10);
+    await baslat(x.e);
+    const h = await hatali(x.e, 2);
+    await bitir(x.e, 8);
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 8 })).durum, 200);
+    return { x, kayit: h.kayit, kol: h.kol };
+  }
+  const emirResmi = async (x: Kurulum, kol: number) => ({
+    adet: (await o().vt.tek<{ a: number }>("SELECT sum(adet)::int AS a FROM uretim_emri WHERE id = ANY($1::int[]) AND durum <> 'iptal'", [[x.e, kol]]))!.a,
+    adimlar: (await o().vt.sorgu<{ e: number; op: number; d: string; s: number | null }>(
+      'SELECT uretim_emri_id AS e, op_no AS op, durum AS d, saglam_adet AS s FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND op_no >= 30 ORDER BY 1, 2', [[x.e, kol]]))
+      .map((r) => [r.e === kol ? 'kol' : 'ana', r.op, r.d, r.s]),
+  });
+
+  test('4694-1 a karar beklerken OP30 8 ile biter: kabul edilen 2 parça OP30\'u kolda yapıp OP40\'ta katılır; hammadde 10, mamul 10, statüde kalan yok', async () => {
+    const { x, kayit, kol } = await karariBeklerkenOp30();
+    await bitir(x.e, 8);
+    assert.deepEqual(await emirResmi(x, kol), { adet: 10, adimlar: [['ana', 30, 'tamam', 8], ['ana', 40, 'bekliyor', null], ['kol', 30, 'bekliyor', null]] });
+    await karar(kayit, 'kabul');
+    await bekleyenlereMakine(kol, x.a.makine);
+    await baslat(kol); await bitir(kol, 2);
+    await baslat(x.e); await bitir(x.e, 10);
+    assert.deepEqual(await sonuc(x, [x.e, kol]), { sarf: ['10.000', '0'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' });
+    assert.deepEqual(await ayrilan(x, [x.e, kol]), []);
+  });
+
+  test('4694-1 a OP30 bitişi ile kalite kararı aynı anda: iki sırada da emir ve kol toplamı 10, parça iki kez sayılmaz, stok aynı', async () => {
+    // Önce giren işlemini, öbürü emrin kilidinde beklemeye başlayınca bitirir: sıra kesindir.
+    const kilitBekleyen = async (): Promise<void> => {
+      for (let n = 0; n < 200; n += 1) {
+        const r = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0');
+        if (r!.n > 0) return;
+        await new Promise((c) => { setTimeout(c, 25); });
+      }
+      throw new Error('ikinci işlem kilitte beklemedi');
+    };
+    const stok = [];
+    for (const once of ['bitir', 'kabul'] as const) {
+      const { x, kayit, kol } = await karariBeklerkenOp30();
+      const y = await yonetici();
+      const isler = {
+        bitir: async (db: Db) => { await emirBitir(db, y, x.e, 8); },
+        kabul: async (db: Db) => { await hataliKarariVer(db, y, kayit, { karar: 'kabul', not: null, ncrKimlik: null }); },
+      };
+      let girdi: () => void = () => undefined;
+      const ilkGirdi = new Promise<void>((c) => { girdi = c; });
+      const ilk = o().vt.tx(async (db) => { await isler[once](db); girdi(); await kilitBekleyen(); });
+      await Promise.race([ilkGirdi, ilk]);
+      const ikinci = o().vt.tx(isler[once === 'bitir' ? 'kabul' : 'bitir']);
+      await Promise.all([ilk, ikinci]);
+      const resim = await emirResmi(x, kol);
+      assert.equal(resim.adet, 10, `${once} önce: emir ve açık kolun toplamı`);
+      assert.deepEqual(resim.adimlar, once === 'bitir'
+        ? [['ana', 30, 'tamam', 8], ['ana', 40, 'bekliyor', null], ['kol', 30, 'bekliyor', null]]
+        : [['ana', 30, 'tamam', 8], ['ana', 40, 'bekliyor', null]], `${once} önce`);
+      const s = await sonuc(x, [x.e, kol]);
+      const op = new Map([...x.statu].map(([opNo, id]) => [id, opNo]));
+      stok.push({ ...s, istasyonda: s.istasyonda.map((r) => [r.statu === null ? null : op.get(r.statu), r.m]) });
+    }
+    assert.deepEqual(stok[0], { sarf: ['0', '0'], istasyonda: [[null, '2.000'], [10, '2.000'], [30, '8.000']], mamul: '0' });
+    assert.deepEqual(stok[1], stok[0]);
   });
 
   test('D2 ortadan açılan kol (OP20\'de hatalı, OP10 ve OP20 statülü): hatalı parçanın OP10 parçası bölmede kola geçer, kopya OP20 onu çevirir; hayali parça kalmaz', async () => {

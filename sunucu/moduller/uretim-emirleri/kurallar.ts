@@ -1507,6 +1507,20 @@ export function hataliBeklerkenUyarisi(b: { karar: number; rework: number }): st
 }
 export const TESLIMSIZ_BASLATMA_UYARISI = 'Önceki adımın parçası bu istasyonda teslim alınmadan iş başladı; parça gelince teslim alın.';
 
+// 4694-1 a: kalitede (ya da rework'te) bekleyen hatalı parçanın birleşeceği adım parça gelmeden biterse birleşme sıradaki bitmemiş adıma
+// kayar ve parça aradaki adımları (kopya) kendi kolunda yapar. null: kaymaz, adım parçayı bekler (BIRLESME_GELMEDI): son adım, dallı
+// rota (sıradaki adım başka dalın olabilir), arada ya da hedefte kontrol adımı (kararı fasonun gidişine bağlıdır) ve kolda aynı OP'nin varlığı.
+export function birlesmeKaymasi<T extends {
+  id: number; opNo: number; sira: number; durum: string; tur: string; ekAciklama: string | null; kontrolDisi?: boolean; onculler: readonly { id: number }[] | null;
+}>(adimlar: readonly T[], adim: { sira: number }, kolOplari: ReadonlySet<number>): { hedef: T; kopya: T[] } | null {
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  if (sirali.some((i, n) => i.onculler !== null && (n === 0 ? i.onculler.length > 0 : i.onculler.length !== 1 || i.onculler[0]!.id !== sirali[n - 1]!.id))) return null;
+  const hedef = sirali.find((i) => i.sira > adim.sira && i.durum !== 'tamam');
+  if (hedef === undefined) return null;
+  const kopya = sirali.filter((i) => i.sira >= adim.sira && i.sira < hedef.sira);
+  return [...kopya, hedef].some((i) => kontrolAdimiMi(i)) || kopya.some((i) => kolOplari.has(i.opNo)) ? null : { hedef, kopya };
+}
+
 // UE-PB2: ileri adımdan bölünen kol, üst emrin bölünme adımından önceki adımı bitmeden başlamaz.
 export function kolBaslamaIhlali(bolunmeSira: number | null, ustIsEmirleri: readonly PartiAdimi[] | null): string | null {
   if (bolunmeSira === null || ustIsEmirleri === null) return null;
