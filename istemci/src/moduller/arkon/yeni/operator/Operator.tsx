@@ -73,7 +73,7 @@ import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
-import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
+import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, NUMUNE_KARTI_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
@@ -136,6 +136,9 @@ import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
 import './operator.css';
+
+// 4703: teslim etiketiyle açılan işin kartı bilinmiyorsa id boştur; işin kartı o zaman değişmez.
+interface OkutulanKart { id: number | null; etiket: string }
 
 // Teknik resim (A5) ve ölçü aleti seçimi (A4) ağırdır; resim sekmesi açılınca yüklenir.
 const TeknikResim = lazy(async () => ({ default: (await import('../cizim/index.tsx')).TeknikResim }));
@@ -718,13 +721,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return () => { bitti = true; clearInterval(t); };
   }, [kartAnahtari, MACHINE, depo, gorunur]);
   // "Aç": iş o kartla açılır (başlatılmaz); aynı işte başka kart seçilirse iş o kartla sürer.
-  const kartlaAc = (i: number, k: Pick<RefakatKarti, 'id' | 'etiket'>, onEk = '') => {
+  // 4703: kartı bulunamayan teslim etiketi (id null) işi açar, işin kartını değiştirmez.
+  const kartlaAc = (i: number, k: OkutulanKart, onEk = '') => {
     const hedef = isler[i]!;
     const basladi = isBasladiMi(hedef.state);
     isGecIste(i, () => {
-      islerYaz((l) => l.map((x, j) => (j === i ? { ...x, kart: k.id, fresh: false } : x)));
+      islerYaz((l) => l.map((x, j) => (j === i ? { ...x, ...(k.id === null ? {} : { kart: k.id }), fresh: false } : x)));
       mvYaz('prod');
-      say(`${onEk}${basladi ? basladiIletisi(hedef.no, kartAdi(hedef.kart), kartAdi(k.id, k.etiket)) : `İş emri açıldı: ${hedef.no} · ${k.etiket}`}`, 'check', 'run', basladi ? { sure: BASLADI_ILETI_SURESI_MS } : undefined);
+      say(`${onEk}${basladi ? basladiIletisi(hedef.no, kartAdi(hedef.kart), k.id === null ? null : kartAdi(k.id, k.etiket)) : `İş emri açıldı: ${hedef.no} · ${k.etiket}`}`, 'check', 'run', basladi ? { sure: BASLADI_ILETI_SURESI_MS } : undefined);
     });
   };
   // 1337 a: el okuyucuyla okutulan refakat kartı işi o kartla açar, başlatmaz (1062). Özet açıksa kapanır; başka pencere açıkken dinlenmez.
@@ -752,13 +756,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const etiketCozucu = kartOkutma.yetkili && etiketCagri !== null && etiketCagri.isEmriId !== null
     ? (kod: string) => kartOkutma.teslimdenKart(kod, etiketCagri.emirId, etiketCagri.isEmriId!) : null;
   // Adaylar iş anahtarıyla tutulur: pencere açıkken iş listesi yeniden okunup sırası değişse de aynı işler gösterilir.
-  const [kartSecim, kartSecimYaz] = useState<{ kart: Pick<RefakatKarti, 'id' | 'etiket'>; alinan: string | null; neden: KartSecimNedeni; adaylar: string[] } | null>(null);
+  const [kartSecim, kartSecimYaz] = useState<{ kart: OkutulanKart; alinan: string | null; neden: KartSecimNedeni; adaylar: string[] } | null>(null);
   const isSirasi = (emirId: number, opNo: number): number => isler.findIndex((x) => {
     const tmi = (x.pkg as { tmi?: { emirId?: unknown; opNo?: unknown } } | undefined)?.tmi;
     return x.state !== 'done' && !!x.pkg && ((tmi?.emirId === emirId && tmi?.opNo === opNo) || x.pkg.id === `tmi-ue-${emirId}`);
   });
   // alinan: kartla alınan miktar birimiyle ("40 adet"); teslim alınmadıysa null.
-  const kartKarari = (kart: Pick<RefakatKarti, 'id' | 'etiket'>, emirId: number, alinan: string | null, buradakiMalzemeler: readonly number[]) => {
+  const kartKarari = (kart: OkutulanKart, emirId: number, alinan: string | null, buradakiMalzemeler: readonly number[]) => {
     const girdiler = (kartOkutma.isGirdileri ?? []).flatMap((x) => {
       const sira = isSirasi(x.uretimEmriId, x.opNo);
       return sira < 0 ? [] : [{ sira, malzemeIdler: x.malzemeIdler }];
@@ -787,6 +791,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (k.neden !== 'montaj-girdisi') { kartlaAc(i, k.kart, k.alinan !== null ? `${k.alinan} alındı · ` : ''); return; }
     isGecIste(i, () => { mvYaz('prod'); say(`Montaj işi açıldı: ${isler[i]!.no}${k.alinan !== null ? ` · ${k.kart.etiket} ${k.alinan} alındı` : ''}`, 'check', 'run'); });
   };
+  // 4703: teslim etiketi (TS) refakat kartıyla aynı yoldan geçer: önce teslim al, sonra emrin işini aç.
+  const teslimEtiketiOkutuldu = (kod: string) => {
+    kartOkutma.etiketiAl(kod).then((c) => {
+      if (c.tur === 'ileti') { bip(c.alindi ? 'ok' : 'nok'); say(c.metin, c.alindi ? 'check' : 'alert', 'hold'); return; }
+      if (c.alinanTeslimIdler.length > 0) window.dispatchEvent(new CustomEvent(NUMUNE_KART_TESLIMI_OLAYI, { detail: { teslimIdler: c.alinanTeslimIdler } }));
+      kartKarariRef.current(c.kart ?? { id: null, etiket: c.teslimNo }, c.uretimEmriId, c.alinanMiktar, [c.malzemeId]);
+    }, () => { bip('nok'); say('Etiket çözülemedi; bağlantıyı denetle', 'alert', 'stop'); });
+  };
   const kartOkutuldu = (kod: string): boolean => {
     const t = terminalOkutmasi(kod);
     if (t.tur !== 'kart' && kartNumarasiGibi(kod)) return false;
@@ -798,7 +810,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       kartKarariRef.current(k, k.uretimEmriId, null, []);
       return true;
     }
-    if (t.tur !== 'kart') { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
+    if (t.tur === 'teslim' && kartOkutma.yetkili) { teslimEtiketiOkutuldu(t.kod); return true; }
+    if (t.tur !== 'kart') { bip('nok'); say(t.tur === 'teslim' ? TESLIM_YETKISIZ_ILETISI : KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
     const yerel = kartlar.find((x) => x.id === t.kartId);
     const yerelde = () => {
       if (!yerel) { bip('nok'); say(KART_YOK_ILETISI, 'alert', 'stop'); return; }
@@ -824,7 +837,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3718 a: Numune penceresi açıkken okutulan refakat kartı numuneyi gönderir (el okuyucu ya da kamera); kart bu işin emrine ait olmalı.
   const numuneKartiOkutuldu = (kod: string): boolean => {
     const t = terminalOkutmasi(kod);
-    if (t.tur !== 'kart') { if (kartNumarasiGibi(kod)) return false; bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
+    if (t.tur !== 'kart') { if (kartNumarasiGibi(kod)) return false; bip('nok'); say(t.tur === 'teslim' ? NUMUNE_KARTI_ILETISI : KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
     const k = numuneKartiKarari(kartlar.find((x) => x.id === t.kartId), tmiEmirId(o.pkg));
     if ('ret' in k) { bip('nok'); say(k.ret, 'alert', 'stop'); return true; }
     ovYaz(null);

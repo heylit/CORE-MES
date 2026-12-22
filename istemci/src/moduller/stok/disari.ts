@@ -5,6 +5,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
 import { birimliMiktar } from './gorunum.ts';
+import { teslimOkutIletisi } from './okut-akisi.ts';
 import { hataMetni } from './ortak.tsx';
 import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 // Başlatırken girdi eksikse operatör ekranı Malzeme · Teslim panelini o malzemeyle açtırır (kart #1289); panel bu modüldedir.
@@ -64,11 +65,18 @@ export interface KartTeslimi {
   // 3718 a: alınan teslimlerin kimlikleri; kalite istasyonu yoldaki numunesini bununla teslim alır.
   alinanTeslimIdler: number[];
 }
+// 4703: terminalde okutulan teslim etiketi (TS) refakat kartı gibi davranır: bu istasyona yoldaki teslim alınır ve emrin işi açılır;
+// alınmış etiket yalnız işi açar. Kart, alınan teslimden sunucuda bulunur (başlatma penceresiyle aynı okuma); bulunamazsa null, iş yine
+// açılır ama kartı değişmez. Öteki etikette (eski, başka yere yolda) `ileti` Okut panelindekiyle aynıdır, hiçbir şey yazılmaz.
+export type EtiketTeslimi =
+  | { tur: 'is'; kart: { id: number; etiket: string } | null; teslimNo: string; uretimEmriId: number; alinanMiktar: string | null; alinanTeslimIdler: number[]; malzemeId: number }
+  | { tur: 'ileti'; metin: string; alindi: boolean };
 export interface TerminalKartOkutmasi {
   yetkili: boolean;
   isGirdileri: { uretimEmriId: number; opNo: number; malzemeIdler: number[] }[] | null;
   // null: kod bir refakat kartı değil (eski kart, lot, bilinmeyen).
   kartiAl: (kod: string) => Promise<KartTeslimi | null>;
+  etiketiAl: (kod: string) => Promise<EtiketTeslimi>;
   // 4404 D5: iş başlatmada okutulan malzeme etiketini başlatılan emrin refakat kartına çevirir; ret iletisi Error olarak döner.
   teslimdenKart: (kod: string, uretimEmriId: number, isEmriId: number) => Promise<number>;
 }
@@ -113,11 +121,32 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
       alinanTeslimIdler: alinanlar.map((t) => t.id),
     };
   };
+  const baslatmaKarti = (kod: string, uretimEmriId: number, isEmriId: number): Promise<BaslatmaKartiCevabi> =>
+    api.get<BaslatmaKartiCevabi>(`/stok/teslimler/baslatma-karti?${new URLSearchParams({ kod, uretimEmriId: String(uretimEmriId), isEmriId: String(isEmriId) }).toString()}`);
   const teslimdenKart = async (kod: string, uretimEmriId: number, isEmriId: number): Promise<number> => {
-    const q = new URLSearchParams({ kod, uretimEmriId: String(uretimEmriId), isEmriId: String(isEmriId) });
-    try { return (await api.get<BaslatmaKartiCevabi>(`/stok/teslimler/baslatma-karti?${q.toString()}`)).refakatPartisiId; } catch (h) { throw new Error(hataMetni(h)); }
+    try { return (await baslatmaKarti(kod, uretimEmriId, isEmriId)).refakatPartisiId; } catch (h) { throw new Error(hataMetni(h)); }
   };
-  return { yetkili, isGirdileri, kartiAl, teslimdenKart };
+  const etiketiAl = async (kod: string): Promise<EtiketTeslimi> => {
+    const c = await okutulanKoduCoz(kod);
+    if (c.tur !== 'teslim') return { tur: 'ileti', metin: `Kod tanınmadı: ${kod}`, alindi: false };
+    const t = c.teslim;
+    const burada = istasyonId !== null && t.hedef.istasyonId === istasyonId;
+    if (!burada || (c.eylem !== 'teslim-al' && c.eylem !== 'isi-ac' && c.eylem !== 'ise-git')) {
+      // Okutanın kapsamındaki başka istasyonun etiketi: "teslim alın" denmez, yeri söylenir.
+      const metin = !burada && c.eylem === 'teslim-al' ? `${t.no}: yolda, hedef ${t.hedef.ad ?? t.hedef.kod}; orada teslim alınır.`
+        : !burada && (c.eylem === 'isi-ac' || c.eylem === 'ise-git') ? `${t.no}: iş ${t.hedef.ad ?? t.hedef.kod} istasyonunda.` : teslimOkutIletisi(c);
+      return { tur: 'ileti', metin, alindi: false };
+    }
+    if (c.eylem === 'teslim-al') {
+      try { await api.post(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); } catch (h) { return { tur: 'ileti', metin: `${t.no}: teslim alınamadı; iş açılmadı. ${hataMetni(h)}`, alindi: false }; }
+      void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
+    }
+    const alinanMiktar = c.eylem === 'teslim-al' ? birimliMiktar(t.miktar, null) : null;
+    if (t.uretimEmriId === null) return { tur: 'ileti', metin: `${t.no}: ${alinanMiktar === null ? 'teslim alınmış' : `${alinanMiktar} alındı`}; emirsiz malzeme, iş açılmadı.`, alindi: alinanMiktar !== null };
+    const kart = c.adim == null ? null : await baslatmaKarti(kod, t.uretimEmriId, c.adim.isEmriId).then((k) => ({ id: k.refakatPartisiId, etiket: k.etiket }), () => null);
+    return { tur: 'is', kart, teslimNo: t.no, uretimEmriId: t.uretimEmriId, alinanMiktar, alinanTeslimIdler: c.eylem === 'teslim-al' ? [t.id] : [], malzemeId: t.malzemeId };
+  };
+  return { yetkili, isGirdileri, kartiAl, etiketiAl, teslimdenKart };
 }
 export { BEKLEYEN_SAYFA_BOYU, TerminalMalKabul, useBekleyenKabulSayisi } from './TerminalMalKabul.tsx';
 export { FasonKabulOnayi, SatinAlmaKabulu, kabulKalani, useKabulIsleri, useKabulLotlari, type KabulIsi, type KabulLotu } from './TerminalKabul.tsx';

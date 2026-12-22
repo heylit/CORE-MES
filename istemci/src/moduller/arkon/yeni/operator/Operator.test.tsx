@@ -1422,9 +1422,9 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
   const kart = (id: number, emirId: number, etiket: string) => ({ id, qr: `RP:${id}`, etiket, uretimEmriId: emirId });
   const kur = (o: {
     paketler: Record<string, unknown>[]; coz: Record<string, unknown> | (() => Record<string, unknown>); girdiler?: { uretimEmriId: number; opNo: number; malzemeler: { malzemeId: number }[] }[];
-    tesAlDurumu?: number | ((id: number) => number | undefined);
+    tesAlDurumu?: number | ((id: number) => number | undefined); baslatmaKarti?: Record<string, unknown>; yetkisiz?: boolean;
   }) => {
-    const istekler = sunucuKur(STOKLU, { belgeler: { pkgs: o.paketler.map((x) => ({ kimlik: x.id as string, surum: 1, govde: x })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+    const istekler = sunucuKur(o.yetkisiz ? ISTASYONLU : STOKLU, { belgeler: { pkgs: o.paketler.map((x) => ({ kimlik: x.id as string, surum: 1, govde: x })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
     const cevap = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum, headers: { 'Content-Type': 'application/json' } });
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -1433,6 +1433,7 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
       if (yol === '/stok/teslim-kutusu') return cevap(200, { gelenler: [], gonderdiklerim: [], isteklerim: [], istasyonlar: [{ id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }], hedefIstasyonlar: [] });
       if (yol === '/stok/teslim-kutusu/is-malzemeleri') return cevap(200, { isler: (o.girdiler ?? []).map((x) => ({ ...x, emirNo: '', adimAd: '', calisiyor: false, kalanAdet: 1, malzemeler: x.malzemeler.map((m) => ({ ...m, kod: null, ad: null, birim: null, birAdet: '1', gereken: '1', istasyonda: '1', eksik: false, yerler: [], istek: null })) })) });
       if (yol === '/stok/teslim-kutusu/kod-coz') { await asil(adres, istek); return cevap(200, typeof o.coz === 'function' ? o.coz() : o.coz); }
+      if (yol === '/stok/teslimler/baslatma-karti') return o.baslatmaKarti ? cevap(200, o.baslatmaKarti) : cevap(400, { kod: 'DOGRULAMA', mesaj: 'Bu emrin açık refakat kartı yok.' });
       const al = /^\/stok\/teslimler\/(\d+)\/teslim-al$/.exec(yol);
       if (al) {
         await asil(adres, istek);
@@ -1539,6 +1540,55 @@ describe('A1 Üretim Terminali kart okutma: teslim al ve iş aç (2928 a)', () =
     okut('RP:4');
     expect(await screen.findByText(/40 adet alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
     expect(istekler.filter((i) => /^\/stok\/teslimler\/(70|73)\/teslim-al$/.test(i.yol))).toHaveLength(2);
+  }, 40000);
+
+  // 4703: teslim etiketi (TS) terminalde refakat kartıyla aynı işi yapar.
+  const etiket = (eylem: string, ek: Record<string, unknown> = {}, ts: Record<string, unknown> = {}) => ({
+    tur: 'teslim', kod: 'TS:70', eylem, guncel: null, adim: { opNo: 20, isEmriId: 80 },
+    teslim: { ...teslim(500), uretimEmriId: 8, durum: eylem === 'teslim-al' ? 'yolda' : 'teslim', kaynak: { konumId: 2, kod: 'A-01', ad: null, istasyonId: null }, ...ts }, ...ek,
+  });
+
+  it('teslim etiketi yoldaki teslimi alır ve emrin işini kartıyla açar (4703)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: etiket('teslim-al'), baslatmaKarti: { refakatPartisiId: 4, etiket: 'UE-DENEME-8-P4', teslimNo: 'TS-000070' } });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText(/5 alındı · İş emri açıldı: UE-DENEME-8 · UE-DENEME-8-P4/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.find((i) => i.yol === '/stok/teslimler/70/teslim-al')?.govde).toEqual({ surum: 1, alinan: '5' });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
+  }, 40000);
+
+  it('alınmış teslim etiketi yalnız işi açar; kartı bulunamazsa teslim numarasıyla açılır (4703)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: etiket('isi-ac') });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText(/^İş emri açıldı: UE-DENEME-8 · TS-000070/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/teslim-al'))).toBe(false);
+  }, 40000);
+
+  it('başka istasyona giden, eski ya da alınamayan teslim etiketi iş açmaz, nedeni söylenir (4703, yasak)', async () => {
+    let c = etiket('teslim-al', {}, { hedef: { konumId: 9, kod: 'IST-5', ad: null, istasyonId: 5 } });
+    let durum: number | undefined;
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: () => c, tesAlDurumu: () => durum });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText('TS-000070: yolda, hedef IST-5; orada teslim alınır.', {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/teslim-al'))).toBe(false);
+    c = etiket('kapandi');
+    okut('TS:70');
+    expect(await screen.findByText(/Bu etiket eski \(TS-000070 kapandı\)/, {}, { timeout: 10000 })).toBeTruthy();
+    c = etiket('teslim-al'); durum = 409;
+    okut('TS:70');
+    expect(await screen.findByText('TS-000070: teslim alınamadı; iş açılmadı. Teslim değişti.', {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
+  }, 40000);
+
+  it('teslim yetkisi olmayan kişide teslim etiketi hiçbir şey yazmaz, refakat kartı istenir (4703, yasak)', async () => {
+    const istekler = kur({ paketler: [paket('tmi-ie-80', 'UE-DENEME-8', 8, 20)], coz: etiket('teslim-al'), yetkisiz: true });
+    await hazir(istekler);
+    okut('TS:70');
+    expect(await screen.findByText(/Teslim almaya yetkiniz yok; işi açmak için refakat kartını okutun/, {}, { timeout: 10000 })).toBeTruthy();
+    expect(istekler.some((i) => i.yol.endsWith('/teslim-al') || i.yol.endsWith('/kod-coz'))).toBe(false);
   }, 40000);
 
   it('ondalıklı teslimlerin toplamı artıksız yazılır (0,1 + 0,2 = 0,3)', async () => {
