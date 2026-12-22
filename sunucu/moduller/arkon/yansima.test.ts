@@ -2289,6 +2289,9 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([(await yansima(d1.cid))?.sonuc, (await yansima(d1.cid))?.neden], ['eslenemedi', PARCA_OTEKILER_BITMEDI]);
     const isEmriDurumu = async (id: number) => (await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [id]))?.d;
     assert.equal(await isEmriDurumu(ie1!), 'calisiyor', 'iş emri öteki parça bitmeden bitmedi');
+    // 4727: adımın hâli parçanın hâli değildir (öteki parça çalışırken bu parça durmuş olabilir); parça paketine yazılmaz.
+    const parcaPaketleri = await paketler();
+    assert.deepEqual([p1k, p2k].map((k) => 'hal' in (parcaPaketleri.get(k)!.govde['tmi'] as object)), [false, false]);
     // 4695: adım sürse de bitişi kabul edilmiş parça bitmiş kalır.
     const sonuc = await istek(operator, 'POST', `/arkon/belgeler/results/${p1k}/yaz`, { taban: null, govde: { id: p1k, state: 'done', good: 1 }, kaynak: 'y1' });
     assert.equal(sonuc.durum, 200, JSON.stringify(sonuc.govde));
@@ -3806,6 +3809,60 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await kaydet(ie1, 'stopped', { reason: 'IS-DEGISIMI' })).red?.tmiDurum, 'stopped');
     assert.equal((await kaydet(ie3, 'done')).red, undefined);
     assert.equal((await haller())[1], undefined, 'biten adımda hâl alanı yoktur');
+  });
+
+  // Emrin istasyonu ilk adımındır; ikinci adımın devralması ikinci istasyonun ekranına duyurulur. Durdurulan işin adımı gövdeden gelir:
+  // yazılan emrin adımı değilse duyurulmaz.
+  test('4727: devralma iletisi adımın istasyonuna gider; durdurulan adım o emrin değilse duyurulmaz', async () => {
+    const r = await rotaliEmirKur({ ucuncuIlkte: true });
+    const [ie1, ie2, ie3] = await isEmriIdleri(r.emirId) as [number, number, number];
+    const b = await rotaliEmirKur();
+    const [, bIe2] = await isEmriIdleri(b.emirId) as [number, number];
+    // Bu emrin başlamamış üçüncü adımı ve öteki emrin ikinci adımı da aynı istasyon ve makinededir.
+    const m2 = (await makinesi(ie2)).id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE id = ANY($1::int[])', [[bIe2, ie3], m2, r.ikinciId]);
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'bagimsiz' WHERE id = ANY($1::int[])", [[ie2, bIe2]]);
+    await canliyaYerlestir(bIe2, { makine: m2 }, 40);
+    for (const ie of [ie1, ie2, bIe2]) await yayinla(ieKimligi(ie));
+    istasyonId = r.ikinciId;
+    const mcs = [r.makineKodlari[1]!];
+    const baslat = async (ie: number, ek: Record<string, unknown>) => { const o = ieOlay(ie, 'running', ek); return { cid: o.cid, red: (await olayEkle(operator, o)).govde.reddedilen[0] }; };
+    assert.equal((await baslat(ie1, { machine: r.ilk, mcs: [r.makineKodlari[0]!] })).red, undefined);
+    assert.equal((await baslat(bIe2, { machine: r.ikinci, mcs })).red, undefined);
+    const devral = async (ie: number, emirId: number, durdurulan: { durdurulanEmirId: number; durdurulanIsEmriId: number }) => {
+      const { cid: redCid, red } = await baslat(ie, { machine: r.ikinci, mcs });
+      const son = (await vt().tek<{ n: number }>('SELECT coalesce(max(id), 0)::float8 AS n FROM arkon_ileti'))!.n;
+      const c = await istek(operator, 'POST', '/arkon/makine-devral', { emirId, isEmriId: ie, kullanimId: red!.makineDolu!.doluOlan.kullanimId, cid: redCid, ...durdurulan });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return (await vt().sorgu<{ govde: Record<string, unknown> }>("SELECT govde FROM arkon_ileti WHERE id > $1 AND govde->>'type' = '$durum' ORDER BY id", [son]))
+        .map(({ govde: g }) => [g['machine'], g['pkgId'], g['state']]);
+    };
+    assert.deepEqual(await devral(ie2, r.emirId, { durdurulanEmirId: b.emirId, durdurulanIsEmriId: bIe2 }),
+      [[r.ikinci, ieKimligi(ie2), 'running'], [r.ikinci, ieKimligi(bIe2), 'stopped']]);
+    // Emir öteki, adım bu emrin: tutmayan çift.
+    assert.deepEqual(await devral(bIe2, b.emirId, { durdurulanEmirId: b.emirId, durdurulanIsEmriId: ie3 }), [[r.ikinci, ieKimligi(bIe2), 'running']]);
+    // Aynı iş hem başlayan hem durdurulan yazılmışsa bir kez duyurulur.
+    assert.deepEqual(await devral(ie2, r.emirId, { durdurulanEmirId: r.emirId, durdurulanIsEmriId: ie2 }), [[r.ikinci, ieKimligi(ie2), 'running']]);
+  });
+
+  test('4727: ret, kişinin emrin öteki adımındaki açık çalışmasını değil bu adımda verdiği arayı söyler', async () => {
+    const r = await rotaliEmirKur();
+    const [ie1, ie2] = await isEmriIdleri(r.emirId) as [number, number];
+    await ortam!.sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'bagimsiz' WHERE id = $1", [ie2]);
+    for (const ie of [ie1, ie2]) await yayinla(ieKimligi(ie));
+    const op2 = await operatorKur('kt4727');
+    for (const id of [r.ilkId, r.ikinciId]) {
+      istasyonId = id;
+      await insanliYap();
+      await ekibeAl('kt4727');
+      await vt().sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [await kisiKimligi('kt4727'), id]);
+    }
+    const yaz = async (kim: string, ie: number, hal: string) => (await olayEkle(kim, ieOlay(ie, hal, { machine: ie === ie1 ? r.ilk : r.ikinci }))).govde.reddedilen;
+    assert.deepEqual(await yaz(operator, ie1, 'running'), []);
+    assert.deepEqual(await yaz(op2, ie1, 'running'), []);
+    assert.deepEqual(await yaz(op2, ie1, 'paused'), []);
+    assert.deepEqual(await yaz(op2, ie2, 'running'), []);
+    assert.equal((await yaz(op2, ie1, 'paused'))[0]?.tmiDurum, 'paused');
   });
 
   test('devralma reddedilmiş kaydı çözer: kaydı yazan kişi devralınca yansıma "yazildi" olur ve neden temizlenir; başkasının kaydı çözülmez', async () => {
