@@ -1734,6 +1734,16 @@ describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
     await waitFor(() => { expect(listedekiler()).toContain('İlk parça · Zamanı geldi · 2 ölçü'); }, { timeout: 10000 });
     expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('Kaliteye gönder');
   }, 40000);
+  it('numune penceresinde teslim etiketi numuneyi göndermez, bu işin refakat kartını ister (4703, yasak)', async () => {
+    kur('pk-deneme-4703-numune', {});
+    await ekran();
+    const simdi = await waitFor(() => { const x = document.querySelector<HTMLElement>('.tc-ay1-simdi'); expect(x?.textContent).toContain('Kaliteye gönder'); return x!; }, { timeout: 10000 });
+    fireEvent.click(within(simdi).getByRole('button', { name: /Kaliteye gönder/ }));
+    await screen.findByRole('dialog', { name: /^Kaliteye numune/ }, { timeout: 10000 });
+    for (const c of [...'TS:70', 'Enter']) fireEvent.keyDown(document.body, { key: c });
+    expect(await screen.findByText('Teslim etiketiyle numune gönderilmez; bu işin refakat kartını okutun', {}, { timeout: 10000 })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Kaliteye numune/ })).toBeTruthy();
+  }, 40000);
   it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
     kur('pk-deneme-4215-km', { malzemeNo: 7, samp: [], rules: { q: { firstPiece: true, who: 'quality' } } });
     await ekran();

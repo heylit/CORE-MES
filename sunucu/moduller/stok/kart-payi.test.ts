@@ -182,6 +182,24 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     await sepetiBosalt();
   });
 
+  test('kartsız verilip emre sarf edilen malzeme kartın kalanından düşer; istasyondan sepete alınan satıra depo kalanı yazılmaz', async () => {
+    const k = await kurulum('40');
+    const e = await emir(k);
+    const r = await kartAc(e, k.lotNo);
+    await al('operator', tamam(await gonder('depo', k, null, '5', { konumId: kabul }, { istasyonId: k.a.id })).teslim);
+    assert.deepEqual(await kalan(r.id), [10, 10], 'kartsız ve emirsiz gelen kimseye verilmiş sayılmaz');
+    tamam(await istek('depo', 'POST', '/stok/cikis', { malzemeId: k.hm, konumId: k.a.konum, partiId: k.lot, miktar: '3', cikisNedeni: 'uretime_sarf', uretimEmriId: e }));
+    assert.deepEqual(await kalan(r.id), [7, 10], 'sarf verilenden büyükse sarf düşer');
+    await ver(k, r.id, '7');
+    assert.deepEqual(await kalan(r.id), [3, 10], 'verilen sarftan büyükse verilen düşer; ikisi toplanmaz');
+    // Aynı kart: kabuldeki satır kalanı taşır, istasyondaki taşımaz (oradaki malzeme zaten verilmiştir).
+    tamam(await sepeteAt(k, r.id, '3'));
+    tamam(await sepeteAt(k, r.id, '7', k.a.konum));
+    const satirlar = new Map((await sepetim()).map((x) => [x.kaynakKonumId, x.kartKalani]));
+    assert.deepEqual([satirlar.get(kabul), satirlar.get(k.a.konum), satirlar.size], [{ ihtiyac: '10', kalan: '3' }, undefined, 2]);
+    await sepetiBosalt();
+  });
+
   test('sepet: ikinci okutma kalanı iki kez saymaz, elle fazlası geçer ve teslimin kaydına yazılır', async () => {
     const k = await kurulum('40');
     const r = await kartAc(await emir(k), k.lotNo);
@@ -285,6 +303,20 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     // Kolun kartı iptal: parçası üst karta döner.
     await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_zamani = now(), iptal_eden_kisi_id = $2 WHERE id = $1", [kk.id, kisiler.get('depo')]);
     assert.deepEqual((await yerde('operator', r.id, k.a.konum)).satir, [10, 0, 10]);
+  });
+
+  test('kapanmış kartlı kol öteki kola birleşince parçası birleştiği kolun kartında görünür', async () => {
+    const k = await kurulum('40');
+    const e = await emir(k);
+    const surum = async (id: number): Promise<number> => (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
+    const [kol, kol2] = tamam(await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${e}/partilere-dagit`, { partiler: [{ adet: 4 }, { adet: 6 }], surum: await surum(e) })).altEmirIdleri as [number, number];
+    const [r1, r2] = [await kartAc(kol, k.lotNo), await kartAc(kol2, k.lotNo)];
+    await ver(k, r1.id, '4');
+    await ver(k, r2.id, '6');
+    await o().sahip.sorgu("UPDATE stok_refakat_partisi SET durum = 'iptal', iptal_zamani = now(), iptal_eden_kisi_id = $2 WHERE id = $1", [r1.id, kisiler.get('depo')]);
+    assert.deepEqual((await yerde('operator', r2.id, k.a.konum)).satir, [6, 0, 6], 'birleşmeden önce kardeş kolun parçası ayrıdır');
+    tamam(await istek('planlama_proje', 'POST', `/adimli-emirler/${kol2}/birlestir`, { kaynakEmirId: kol, surum: await surum(kol2), kaynakSurum: await surum(kol) }));
+    assert.deepEqual((await yerde('operator', r2.id, k.a.konum)).satir, [10, 0, 10]);
   });
 
   test('lot etiketi: bir kısmı kartla okutana yoldayken depodaki kalan çözülür; depoda alabileceği yoksa kart söylenir (yasak)', async () => {
