@@ -3,7 +3,7 @@ import type { Uc } from '#cekirdek/uc.ts';
 import {
   kmBelgeParametresi, kmDegisiklikCevabi, kmDegisiklikSorgusu, kmDosyaBaglaGovdesi, kmDosyaCevabi, kmDosyaParametresi,
   kmEmirKaynaklariCevabi, kmEslesmeSayimiCevabi, kmParcaKaynaklariCevabi, kmParcaKaynaklariSorgusu,
-  kmHataliBekleyenCevabi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
+  kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliIncelemeGovdesi, kmHataliKararCevabi, kmHataliKararGovdesi, kmHataliParametresi,
   kmGirisBekleyenCevabi, kmFasonParametresi, kmFasonGkkKararGovdesi, kmFasonGkkKararCevabi, kmFasonGkkOzetiCevabi, kmKaynaktaMuayeneOnayGovdesi, kmKaynaktaMuayeneOnayCevabi, kmGirisKayitlariCevabi, kmGirisKayitlariSorgusu, kmGirisCevabi, kmGirisGkkGovdesi, kmGirisKararGovdesi, kmGirisParametresi, kmGirisPdfSorgusu,
   kmGeriYukleCevabi, kmGeriYukleGovdesi, kmGecmisCevabi, kmIlkParcaBekleyenCevabi, kmIlkParcaCevabi, kmIlkParcaGovdesi, kmIlkParcaParametresi, kmKarantinaKonumlariCevabi, kmKarantinaPartileriCevabi, kmKimlikCevabi, kmOlcuAletleriCevabi, kmOnayGeriAlGovdesi, kmOnaylaCevabi, kmOnaylaGovdesi, kmOzetCevabi, kmSilGovdesi, kmSurumCevabi, kmTamamCevabi, kmTedarikciFirmalariCevabi, kmYazGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -375,6 +375,33 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.onayla',
     cevap: kmHataliBekleyenCevabi,
     isle: ({ db }) => servis.hataliBekleyenListesi(db),
+  }),
+  // 4694: inceleme sayfası karar ucuyla aynı yetkidedir. Karar verilenler ayrı listedir; tek kayıt inceleme formunu açar.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/hatali/kararlilar',
+    yetki: 'kalite-merkezi.onayla',
+    cevap: kmHataliBekleyenCevabi,
+    isle: ({ db }) => servis.hataliKararliListesi(db),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/hatali/:kayitId',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmHataliParametresi,
+    cevap: kmHataliIncelemeCevabi,
+    isle: ({ db, parametre }) => servis.hataliIncelemeOku(db, parametre.kayitId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/hatali/:kayitId/inceleme',
+    yetki: 'kalite-merkezi.onayla',
+    // Cevabı kaybolan kaydedişin yinelemesi "başka ekrandan kaydedildi" demesin, ilk cevabı alsın.
+    tekrarKorumali: true,
+    parametre: kmHataliParametresi,
+    govde: kmHataliIncelemeGovdesi,
+    cevap: kmHataliIncelemeCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.hataliIncele(db, kullanici.id, parametre.kayitId, govde),
   }),
   uc({
     yontem: 'POST',

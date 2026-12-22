@@ -49,7 +49,7 @@ describe('Kalite Merkezi Ctrl K arama kuralları (1238)', () => {
     assert.deepEqual(hataliAramaSonuclari(kayitlar, 'ışık', 5).map((s) => s.anahtar), ['2']);
     assert.deepEqual(hataliAramaSonuclari(kayitlar, 'IŞIK', 5).map((s) => s.anahtar), ['2'], 'Türkçe büyük harf eşleşir');
     assert.deepEqual(hataliAramaSonuclari(kayitlar, 'gövde', 5)[0], {
-      anahtar: '3', baslik: 'UE-100', aciklama: 'OP20 · P-3 Gövde · 2 adet · Takım kırılması · Karar bekliyor', yol: '/kalite-merkezi',
+      anahtar: '3', baslik: 'UE-100', aciklama: 'OP20 · P-3 Gövde · 2 adet · Takım kırılması · Karar bekliyor', yol: '/kalite-merkezi/hatali-parcalar?ac=3',
     });
     assert.equal(hataliAramaSonuclari(kayitlar, 'UE', 1).length, 1);
     assert.deepEqual(hataliAramaSonuclari(kayitlar, 'yok', 5), []);
@@ -208,7 +208,7 @@ describe('Kalite Merkezi Ctrl K arama kaynakları (gerçek PostgreSQL)', () => {
     await ncrYaz('ncr-h1', { no: 'NCR-26-0500', parcaNo: '', parcaAdi: '', lot: '', emir: emirNo, durum: 'Açık' });
 
     const hatali = await bulunan(kaliteci, 'hatali', emirNo);
-    assert.deepEqual(hatali?.map((s) => [s.anahtar, s.baslik, s.yol]), [[String(kayitId), emirNo, '/kalite-merkezi']]);
+    assert.deepEqual(hatali?.map((s) => [s.anahtar, s.baslik, s.yol]), [[String(kayitId), emirNo, `/kalite-merkezi/hatali-parcalar?ac=${kayitId}`]]);
     assert.deepEqual((await bulunan(kaliteci, 'ncr', emirNo))?.map((s) => s.anahtar), ['ncr-h1']);
     assert.deepEqual((await bulunan(okuyucu, 'ncr', emirNo))?.map((s) => s.anahtar), ['ncr-h1']);
     assert.equal(await bulunan(okuyucu, 'hatali', emirNo), null, 'okuma yetkisi hatalı parçayı görmez');

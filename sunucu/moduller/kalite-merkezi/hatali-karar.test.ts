@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { kmHataliBekleyenCevabi, kmHataliKararCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import { kmHataliBekleyenCevabi, kmHataliIncelemeCevabi, kmHataliKararCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { hataliCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kapanisNcrDurumu } from './disari.ts';
 import { HATALI_NCR_KAYNAGI, KAYNAK_EMIR_ALANI } from './kurallar.ts';
+import { hataliIncele, hataliKarari } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -160,6 +161,140 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hp-4')), null);
     assert.equal((await istek('kaliteci', 'POST', '/kalite-merkezi/hatali/2147483647/karar', { ...govde, ncrKimlik: 'ncr-hp-5' })).statusCode, 404);
   });
+
+  // 4694: karardan önce inceleme (kök neden, bulgu, ölçüm). Kaydediş yalnız yeni satır yazar; karar yolu ve stok değişmez.
+  const BOS = { kokNeden: null, bulgu: null, olcumler: [] };
+  const OLCUM = { ad: 'Dış çap', istenen: '20 h7', alt: '19,979', ust: '20', olculen: '19,95', sonuc: 'uygun_degil' };
+  const incele = (kayitId: number, govde: unknown, ad = 'kaliteci') => istek(ad, 'POST', `/kalite-merkezi/hatali/${kayitId}/inceleme`, govde);
+  const formu = async (kayitId: number) => {
+    const r = await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${kayitId}`);
+    assert.equal(r.statusCode, 200, r.body);
+    return kmHataliIncelemeCevabi.parse(r.json());
+  };
+  const satirSayisi = async (kayitId: number) =>
+    (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1', [kayitId]))!.n;
+
+  test('4694 inceleme: her kaydediş sıraya eklenir, eskisi okunur kalır; bekleyenler işaretlenir; karar verilince ikinci listeye geçer', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 2);
+    const bos = await formu(kayitId);
+    assert.deepEqual([bos.incelemeler, bos.ncrNo, bos.saglam, bos.kayit.adet, bos.kayit.aciklama], [[], null, null, 2, 'uç kırıldı']);
+    const isaret = async (yol: string) => kmHataliBekleyenCevabi.parse((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${yol}`)).json()).kayitlar.find((k) => k.id === kayitId)?.inceleniyor;
+    assert.equal(await isaret('bekleyenler'), false);
+
+    const ilk = await incele(kayitId, { beklenenSira: 0, kokNeden: 'takim', bulgu: ' uç aşınmış ', olcumler: [OLCUM] });
+    assert.equal(ilk.statusCode, 200, ilk.body);
+    const iki = await incele(kayitId, { ...BOS, beklenenSira: 1, bulgu: 'takım ömrü aşılmış' });
+    assert.equal(iki.statusCode, 200, iki.body);
+    const f = kmHataliIncelemeCevabi.parse(iki.json());
+    assert.deepEqual(f.incelemeler.map((x) => [x.sira, x.kokNeden, x.bulgu, x.olcumler, x.kisiAd]),
+      [[1, 'takim', 'uç aşınmış', [OLCUM], 'Deneme kaliteci'], [2, null, 'takım ömrü aşılmış', [], 'Deneme kaliteci']]);
+    assert.deepEqual([f.kayit.karar, await isaret('bekleyenler'), await isaret('kararlilar')], [null, true, undefined]);
+
+    const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, {
+      karar: 'rework', ncrKimlik: 'ncr-hi-1', ncrNo: 'NCR-2026-931', ciddiyet: 'Majör', inceleme: { ...BOS, beklenenSira: 2, kokNeden: 'tezgah' },
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    const son = await formu(kayitId);
+    assert.deepEqual([son.kayit.karar, son.ncrNo, son.incelemeler.at(-1)?.sira, son.incelemeler.at(-1)?.kokNeden], ['rework', 'NCR-2026-931', 3, 'tezgah']);
+    assert.deepEqual([await isaret('bekleyenler'), await isaret('kararlilar')], [undefined, true]);
+  });
+
+  test('4694 inceleme reddi: eski sıra, boş ilk kayıt, çok uzun ölçüm, listede olmayan kök neden, kararlı ve iptal kayıt, yetkisiz kişi; satır yazılmaz', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0 })).statusCode, 400, 'boş');
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0, kokNeden: 'hava' })).statusCode, 400);
+    const uzun = { ad: 'ş'.repeat(40), istenen: 'ş'.repeat(40), olculen: 'ş'.repeat(40), alt: 'ş'.repeat(20), ust: 'ş'.repeat(20), sonuc: 'uygun' };
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0, olcumler: Array(40).fill(uzun) })).statusCode, 400, 'boyut');
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 1, bulgu: 'x' })).statusCode, 409, 'ileri sıra');
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0, bulgu: 'x' }, 'operator')).statusCode, 403);
+    assert.equal((await istek('operator', 'GET', `/kalite-merkezi/hatali/${kayitId}`)).statusCode, 403);
+    assert.equal((await istek('operator', 'GET', '/kalite-merkezi/hatali/kararlilar')).statusCode, 403);
+    assert.equal((await incele(2147483647, { ...BOS, beklenenSira: 0, bulgu: 'x' })).statusCode, 404);
+    assert.equal(await satirSayisi(kayitId), 0);
+
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0, bulgu: 'ilk' })).statusCode, 200);
+    assert.equal((await incele(kayitId, { ...BOS, beklenenSira: 0, bulgu: 'görmeden' })).statusCode, 409, 'eski sıra');
+    const karar = { karar: 'hurda', ncrKimlik: 'ncr-hi-2', ncrNo: 'NCR-2026-932', ciddiyet: 'Minör' };
+    const eski = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { ...karar, inceleme: { ...BOS, beklenenSira: 0, bulgu: 'görmeden' } });
+    assert.equal(eski.statusCode, 409, eski.body);
+    assert.equal((await formu(kayitId)).kayit.karar, null, 'inceleme sırası tutmayınca karar geri alınır');
+    assert.equal(await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-hi-2')), null, 'NCR da yok');
+
+    assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, karar)).statusCode, 200);
+    const sonra = await incele(kayitId, { ...BOS, beklenenSira: 1, bulgu: 'geç' });
+    assert.equal(sonra.statusCode, 409, sonra.body);
+    assert.match(sonra.body, /kararı verilmiş/);
+
+    const emirId = await calisanEmir(10);
+    const iptalId = await hatali(emirId, 1);
+    const iptal = await istek('operator', 'POST', `/uretim-emirleri/${emirId}/hatali-kayitlari/${iptalId}/iptal`, {});
+    assert.equal(iptal.statusCode, 200, iptal.body);
+    assert.equal((await incele(iptalId, { ...BOS, beklenenSira: 0, bulgu: 'x' })).statusCode, 404);
+    assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${iptalId}`)).statusCode, 404);
+  });
+
+  test('4694 inceleme satırı değiştirilmez ve silinmez; yinelenen istek ikinci satır yazmaz', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    const kimlik = randomUUID();
+    const govde = { ...BOS, beklenenSira: 0, bulgu: 'bir kez' };
+    for (let i = 0; i < 2; i += 1) assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/inceleme`, govde, kimlik)).statusCode, 200);
+    assert.equal(await satirSayisi(kayitId), 1);
+    await assert.rejects(o().sahip.sorgu("UPDATE kalite_merkezi_hatali_inceleme SET bulgu = 'x' WHERE hatali_kaydi_id = $1", [kayitId]));
+    await assert.rejects(o().sahip.sorgu('DELETE FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1', [kayitId]));
+  });
+
+  // Risk D5 (a): inceleme kaydı paylaşımlı kilitler; karar onu bekler, önce biten kararı inceleme görür.
+  test('4694 aynı anda: süren incelemeyi karar bekler ve sonra yazılır; süren karardan sonra inceleme 409; iki incelemeden biri 409', async () => {
+    const bekle = (ms: number) => new Promise((ok) => { setTimeout(ok, ms); });
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    let kararBitti = false;
+    let karar: ReturnType<typeof istek> | undefined;
+    await o().vt.tx(async (db) => {
+      await hataliIncele(db, yoneticiId, kayitId, { ...BOS, beklenenSira: 0, bulgu: 'önce' });
+      karar = istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${kayitId}/karar`, { karar: 'red', ncrKimlik: 'ncr-hi-3', ncrNo: 'NCR-2026-933', ciddiyet: 'Majör' });
+      void karar.then(() => { kararBitti = true; });
+      await bekle(600);
+      assert.equal(kararBitti, false, 'karar incelemeyi bekler');
+    });
+    assert.equal((await karar!).statusCode, 200);
+    const f = await formu(kayitId);
+    assert.deepEqual([f.kayit.karar, f.incelemeler.length], ['red', 1]);
+
+    const ikinciId = await hatali(await calisanEmir(10), 1);
+    const kaliteci = await o().vt.tx(async (db) => kullaniciYukle(db, (await db.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme kaliteci'"))!.id));
+    let inceleme: ReturnType<typeof istek> | undefined;
+    await o().vt.tx(async (db) => {
+      await hataliKarari(db, kaliteci!, ikinciId, { karar: 'red', ncrKimlik: 'ncr-hi-4', ncrNo: 'NCR-2026-934', ciddiyet: 'Majör', not: null });
+      inceleme = incele(ikinciId, { ...BOS, beklenenSira: 0, bulgu: 'geç' });
+      void inceleme.then(() => undefined);
+      await bekle(600);
+    });
+    assert.equal((await inceleme!).statusCode, 409);
+    assert.equal(await satirSayisi(ikinciId), 0);
+
+    const ucuncuId = await hatali(await calisanEmir(10), 1);
+    const ikisi = await Promise.all([1, 2].map((n) => incele(ucuncuId, { ...BOS, beklenenSira: 0, bulgu: `ekran ${n}` })));
+    assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409]);
+    assert.equal(await satirSayisi(ucuncuId), 1);
+  });
+
+  test('4694 benzer hatalar: önceki 90 gün; aynı parçanın aynı operasyonu ile aynı makine ve neden ayrı sayılır; kendisi, iptal ve sonraki kayıt sayılmaz', async () => {
+    const ilkEmir = await calisanEmir(10);
+    const ilk = await hatali(ilkEmir, 2);
+    const once = (await formu(ilk)).benzer;
+    const ikinci = await hatali(ilkEmir, 1);
+    const ucuncu = await hatali(await calisanEmir(10), 3);
+    const [b, c] = [(await formu(ikinci)).benzer, (await formu(ucuncu)).benzer];
+    assert.deepEqual([b.parcaOperasyon.kayit - once.parcaOperasyon.kayit, b.parcaOperasyon.adet - once.parcaOperasyon.adet], [1, 2]);
+    assert.deepEqual([b.makineNeden?.kayit, b.makineNeden?.adet], [1, 2], 'yalnız bu makinenin ilk kaydı');
+    assert.equal(b.makineNeden?.sonZaman, (await formu(ilk)).kayit.zaman);
+    assert.deepEqual([c.makineNeden?.kayit, c.makineNeden?.sonZaman], [0, null], 'başka makine');
+    assert.equal(c.parcaOperasyon.kayit - once.parcaOperasyon.kayit, 2);
+    const iptal = await istek('operator', 'POST', `/uretim-emirleri/${ilkEmir}/hatali-kayitlari/${ikinci}/iptal`, {});
+    assert.equal(iptal.statusCode, 200, iptal.body);
+    assert.equal((await formu(ucuncu)).benzer.parcaOperasyon.kayit - once.parcaOperasyon.kayit, 1, 'iptal sayılmaz');
+  });
+
   // 1074 a-netleştirme: NCR emre kaynak bağıyla bağlanır; emir ve lot alanı boş kalır, karantina istenmez (1043 a). Bağı yalnız sunucu yazar.
   test('1074: hatalı parça NCR\'si emre karantinasız bağlanır, kapanışın NCR maddesi onu okur; genel yazma bağı değiştiremez ve düşüremez', async () => {
     const emirId = await calisanEmir(10);

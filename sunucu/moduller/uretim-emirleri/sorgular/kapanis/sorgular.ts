@@ -86,13 +86,15 @@ export async function adimlarinHataliAdetleri(db: Db, isEmriIdleri: readonly num
   );
 }
 
-export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number | null }): Promise<HataliKaydiSatiri[]> {
+// kararli: yalnız kararı verilmiş kayıtlar (4694, inceleme sayfasının ikinci listesi).
+export function hataliKayitlariGetir(db: Db, s: { acik: boolean; emirId: number | null; kararli?: boolean }): Promise<HataliKaydiSatiri[]> {
   return db.sorgu<HataliKaydiSatiri>(
     `SELECT ${HATALI} FROM ${HATALI_KAYNAK}
       WHERE h.iptal_zamani IS NULL AND (NOT $1::boolean OR h.karar IS NULL) AND ($2::int IS NULL OR h.uretim_emri_id = $2 OR h.hedef_emir_id = $2)
+        AND (NOT $3::boolean OR h.karar IS NOT NULL)
       ORDER BY CASE WHEN $1::boolean THEN h.zaman END, CASE WHEN NOT $1::boolean THEN h.zaman END DESC, h.id
       LIMIT ${HATALI_LISTE_SINIRI}`,
-    [s.acik, s.emirId],
+    [s.acik, s.emirId, s.kararli ?? false],
   );
 }
 
@@ -105,6 +107,29 @@ export function hataliKolKararlari(db: Db, kolIdleri: readonly number[]): Promis
       WHERE hedef_emir_id = ANY($1::int[]) AND uretim_emri_id <> hedef_emir_id AND iptal_zamani IS NULL ORDER BY id`,
     [[...kolIdleri]],
   );
+}
+
+// 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
+export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
+  return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);
+}
+
+// 4694: kayıttan önceki 90 günün benzer hataları: aynı parçanın aynı operasyonu; aynı makine ve aynı neden. Kaydın kendisi ve iptaller yok.
+export interface BenzerHata { kayit: number; adet: number; sonZaman: string | null }
+export async function hataliBenzerleriGetir(db: Db, id: number): Promise<{ parcaOperasyon: BenzerHata; makineNeden: BenzerHata }> {
+  const r = (await db.tek<{ pKayit: number; pAdet: number; pSon: string | null; mKayit: number; mAdet: number; mSon: string | null }>(
+    `WITH b AS (
+       SELECT h.adet, h.zaman, (e.malzeme_no = ke.malzeme_no AND i.op_no = ki.op_no) IS TRUE AS parca,
+              (h.makine_id = k.makine_id AND h.hurda_nedeni_id = k.hurda_nedeni_id) IS TRUE AS makine
+         FROM uretim_emirleri_hatali_kaydi k JOIN uretim_emri ke ON ke.id = k.uretim_emri_id JOIN uretim_emirleri_is_emri ki ON ki.id = k.is_emri_id
+         JOIN uretim_emirleri_hatali_kaydi h ON h.id <> k.id AND h.iptal_zamani IS NULL AND h.zaman <= k.zaman AND h.zaman > k.zaman - interval '90 days'
+         JOIN uretim_emri e ON e.id = h.uretim_emri_id JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+        WHERE k.id = $1)
+     SELECT count(*) FILTER (WHERE parca)::int AS "pKayit", COALESCE(sum(adet) FILTER (WHERE parca), 0)::int AS "pAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE parca)')} AS "pSon",
+            count(*) FILTER (WHERE makine)::int AS "mKayit", COALESCE(sum(adet) FILTER (WHERE makine), 0)::int AS "mAdet", ${NULLU_ISO('max(zaman) FILTER (WHERE makine)')} AS "mSon"
+       FROM b`, [id],
+  ))!;
+  return { parcaOperasyon: { kayit: r.pKayit, adet: r.pAdet, sonZaman: r.pSon }, makineNeden: { kayit: r.mKayit, adet: r.mAdet, sonZaman: r.mSon } };
 }
 
 export function hataliKarariYaz(

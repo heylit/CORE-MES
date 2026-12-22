@@ -9,7 +9,7 @@ import type { HATALI_KARARLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GIRIS_ANAHTARI } from './yeni/bugun/GirisKarari.tsx';
-import { HATALI_ANAHTARI } from './yeni/bugun/HataliKarari.tsx';
+import { HATALI_ANAHTARI } from './yeni/hatali/ortak.ts';
 import { ILK_PARCA_ANAHTARI } from './yeni/bugun/IlkParcaKarari.tsx';
 import { alanAnahtari, dslCoz, formEksikleri, formSonucu, tabloSatirlari, type DslAlani, type DslBolumu, type FormIcerigi } from './yeni/formlar/dsl.ts';
 import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formlar/sablonlar.ts';

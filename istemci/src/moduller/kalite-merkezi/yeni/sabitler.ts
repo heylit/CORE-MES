@@ -27,10 +27,10 @@ export const BELGE_TUR = ['Fotoğraf', 'Malzeme sertifikası', 'Uygunluk sertifi
 export const EMIR_TIP = ['İş emri', 'Satınalma siparişi', 'Müşteri siparişi'];
 
 // Değişiklik izinde ve ekranlarda kayıt türünün adı.
-export const KOL_AD: Record<KmKoleksiyonu | 'kullanici' | 'settings' | 'oturum', string> = {
+export const KOL_AD: Record<KmKoleksiyonu | 'kullanici' | 'settings' | 'oturum' | 'hatali', string> = {
   ncr: 'NCR', capa: 'DÖF', insp: 'Muayene', dev: 'Cihaz', sup: 'Tedarikçi', frm: 'Form', lot: 'Lot kabul', tpl: 'Form şablonu', spc: 'Ölçüm serisi',
   cizim: 'Resim/model', parca: 'Parça', emir: 'İş emri / sipariş', belge: 'Belge', kullanici: 'Kullanıcı', settings: 'Ayar', oturum: 'Oturum', iz: 'İz',
-  bayrak: 'Teknik kütüphane', vir: 'VIR',
+  bayrak: 'Teknik kütüphane', vir: 'VIR', hatali: 'Hatalı parça',
 };
 
 export const ALAN_AD: Record<string, string> = {

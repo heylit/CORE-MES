@@ -293,12 +293,22 @@ export const istasyonLotKartlari = (db: Db, konumId: number, emirler: readonly n
       WHERE r.uretim_emri_id = ANY($2::int[]) AND r.lot_no IS NOT NULL AND r.durum = 'acik' AND r.birlestigi_refakat_partisi_id IS NULL
       ORDER BY r.id DESC LIMIT $3`, [konumId, emirler, sinir]);
 // 4620 D8: hatalı kaydı başına -K lotu ve kararla doğan alt lot (-W/-H); tek sorgu (Kalite Merkezi listesi).
-export const hataliKayitLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; karantina: string; dogan: string | null }[]> =>
+export const hataliKayitLotlari = (db: Db, kayitIdler: readonly number[]): Promise<{ kayitId: number; karantina: string; dogan: string | null; kaynak: string | null }[]> =>
   kayitIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     `SELECT k.hatali_kaydi_id::int AS "kayitId", k.lot_no AS karantina,
             (SELECT a.lot_no FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi a ON a.id = s.alt_refakat_partisi_id
-              WHERE s.ust_refakat_partisi_id = k.id AND s.tur IN ('hurda', 'rework') ORDER BY s.id LIMIT 1) AS dogan
+              WHERE s.ust_refakat_partisi_id = k.id AND s.tur IN ('hurda', 'rework') ORDER BY s.id LIMIT 1) AS dogan,
+            (SELECT u.lot_no FROM stok_uretim_lotu_soyu s JOIN stok_refakat_partisi u ON u.id = s.ust_refakat_partisi_id
+              WHERE s.alt_refakat_partisi_id = k.id AND s.tur = 'karantina' ORDER BY s.id LIMIT 1) AS kaynak
        FROM stok_refakat_partisi k WHERE k.hatali_kaydi_id = ANY($1::int[]) AND k.lot_no IS NOT NULL`, [kayitIdler]);
+// 4694: hatalı parçanın ayrıldığı lotun bugünkü numarası (numara değişimleri izlenir, elle birleşen lotta durur): kalan sağlamlar oradadır.
+export const hataliSaglamLotu = (db: Db, kayitId: number): Promise<{ id: number; lotNo: string } | null> =>
+  db.tek(`WITH RECURSIVE y(id, derinlik) AS (
+       SELECT s.ust_refakat_partisi_id, 0 FROM stok_refakat_partisi k JOIN stok_uretim_lotu_soyu s ON s.alt_refakat_partisi_id = k.id AND s.tur = 'karantina'
+        WHERE k.hatali_kaydi_id = $1
+       UNION ALL SELECT s.alt_refakat_partisi_id, y.derinlik + 1 FROM y JOIN stok_uretim_lotu_soyu s ON s.ust_refakat_partisi_id = y.id AND s.tur = 'birlesme'
+        WHERE y.derinlik < 1000 AND NOT EXISTS (SELECT 1 FROM stok_uretim_lotu_soyu b WHERE b.alt_refakat_partisi_id = s.alt_refakat_partisi_id AND b.tur = 'birlesme' AND b.id <> s.id))
+     SELECT r.id, r.lot_no AS "lotNo" FROM y JOIN stok_refakat_partisi r ON r.id = y.id WHERE r.lot_no IS NOT NULL ORDER BY y.derinlik DESC, r.id DESC LIMIT 1`, [kayitId]);
 
 
 // ---- D7d3: sahipsiz lotu yeni emre bağlama ----------------------------------------------------------------------------------------

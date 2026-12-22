@@ -22,6 +22,7 @@ describe('Kalite Merkezi Ctrl K komutları (1238)', () => {
     expect(gecis('kalite-ncr-yeni')).toEqual({ ac: 'yeni' });
     expect(gecis('kalite-giris-muayenesi')).toEqual({ ac: 'yeni', on: { tur: 'Giriş' } });
     expect(gecis('kalite-hatali-karar')).toBeNull();
+    expect(komutlar.find((k) => k.anahtar === 'kalite-hatali-karar')?.yol).toBe('/kalite-merkezi/hatali-parcalar');
   });
 
   it('adres geçişi: ac kaydı açar; ön değer yalnız tur ve kod; başka alan ve yeni=1 dışı değer geçiş değildir', () => {

@@ -190,6 +190,27 @@ export type KmOzetCevabi = z.output<typeof kmOzetCevabi>;
 export type KmKimlikCevabi = z.output<typeof kmKimlikCevabi>;
 export type KmTedarikciFirmalariCevabi = z.output<typeof kmTedarikciFirmalariCevabi>;
 export type KmKarantinaKonumlariCevabi = z.output<typeof kmKarantinaKonumlariCevabi>;
+export const KM_GKK_MADDE_SONUCLARI = ['uygun', 'uygun_degil', 'bakilmadi'] as const;
+export const KM_GKK_OLCUM_SINIRI = 40;
+const kisaMetin = (en: number) => z.string().trim().max(en).nullish().transform((d) => (d ? d : null));
+const maddeSonucu = z.enum(KM_GKK_MADDE_SONUCLARI);
+// GKK ve hatalı parça incelemesinin ölçüm satırları aynı tablodur.
+const kmFormOlcumleri = z.array(z.object({
+  ad: z.string().trim().min(1).max(40), istenen: kisaMetin(40), olculen: kisaMetin(40),
+  alt: kisaMetin(20).optional(), ust: kisaMetin(20).optional(), sonuc: maddeSonucu.optional(),
+})).max(KM_GKK_OLCUM_SINIRI);
+
+// 4694: hatalı parçanın incelemesi (kök neden, bulgu, ölçümler). Her kaydediş yeni satırdır; beklenenSira ekrandaki son satırdır:
+// araya başkası yazdıysa kayıt reddedilir. Fotoğraf belge kaydıdır (bağı `hatali`), burada yoktur.
+export const HATALI_KOK_NEDENLERI = ['takim', 'tezgah', 'program', 'baglama', 'malzeme', 'operasyon', 'olcum', 'belirlenemedi'] as const;
+export type HataliKokNedeni = (typeof HATALI_KOK_NEDENLERI)[number];
+export const kmHataliIncelemeGovdesi = z.object({
+  beklenenSira: z.number().int().min(0),
+  kokNeden: z.enum(HATALI_KOK_NEDENLERI).nullable(),
+  bulgu: z.string().trim().max(2000, 'Bulgu en çok 2000 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  olcumler: kmFormOlcumleri,
+}).strict();
+
 // Hatalı parça kararı (1034, 1038 a): terminalde ayrılan parçaya kalite rework, hurda ya da red der; karar aynı işlemde uygunsuzluk
 // (NCR) kaydı açar. NCR kimliği ve numarası uygulamanın biçimindedir (NCR formuyla aynı, istemci verir); ciddiyet uygulamanın listesidir.
 export const KM_CIDDIYETLER = ['Kritik', 'Majör', 'Minör'] as const;
@@ -200,9 +221,28 @@ export const kmHataliKararGovdesi = z.object({
   ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40),
   ciddiyet: z.enum(KM_CIDDIYETLER),
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
+  // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
+  inceleme: kmHataliIncelemeGovdesi.optional(),
 }).strict();
 export const kmHataliKararCevabi = z.object({ kayit: hataliKaydiSemasi, uyari: z.string().nullable() });
-export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(hataliKaydiSemasi) });
+// inceleniyor: kayda en az bir inceleme yazılmış.
+export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
+export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });
+const kmBenzerHata = z.object({ kayit: z.number().int(), adet: z.number().int(), sonZaman: zamanSemasi.nullable() });
+export const kmHataliIncelemeCevabi = z.object({
+  kayit: hataliKaydiSemasi,
+  // Aynı lottan kalan sağlamların bugünkü lotu ve adedi; eski akışta ya da adet bilinmezse null (uydurulmaz).
+  saglam: z.object({ lotNo: z.string(), adet: z.number().int().nullable() }).nullable(),
+  kartOlculeri: z.array(z.object({ ad: z.string(), deger: z.string() })),
+  // Bu kayıttan önceki 90 gün: aynı parçanın aynı operasyonu; aynı makine ve aynı neden (makine bilinmiyorsa null).
+  benzer: z.object({ parcaOperasyon: kmBenzerHata, makineNeden: kmBenzerHata.nullable() }),
+  // Eskiden yeniye bütün kaydedişler; formda sonuncusu açılır.
+  incelemeler: z.array(z.object({
+    sira: z.number().int().positive(), kokNeden: z.enum(HATALI_KOK_NEDENLERI).nullable(), bulgu: z.string().nullable(), olcumler: kmFormOlcumleri,
+    kisiAd: z.string().nullable(), zaman: zamanSemasi,
+  })),
+  ncrNo: z.string().nullable(),
+});
 
 // Giriş kontrolü (1246; 1251 a, 1252, 1253 a): kartı GKK isteyen satın alma kabulü karantinaya karar bekliyor girer. Emre bağlı
 // olmayan lotun GKK'sı burada verilir: kabul ve hatalı miktar; ikisi de karantinadaki karar bekleyeni kapatır. Kabul serbest olur ve
@@ -214,11 +254,7 @@ export type KmGirisKarari = (typeof KM_GIRIS_KARARLARI)[number];
 // 3118: GKK türü kartın türünden gelir (paylasilan/gkk-sablonlari.ts): varsayılan formu ve numaranın {TUR} alanını seçer.
 export const KM_GKK_TURLERI = ['hammadde', 'yari_mamul', 'mamul', 'sarf'] as const;
 export type KmGkkTuru = (typeof KM_GKK_TURLERI)[number];
-export const KM_GKK_MADDE_SONUCLARI = ['uygun', 'uygun_degil', 'bakilmadi'] as const;
 export const KM_GKK_SERI_SINIRI = 500;
-export const KM_GKK_OLCUM_SINIRI = 40;
-const kisaMetin = (en: number) => z.string().trim().max(en).nullish().transform((d) => (d ? d : null));
-const maddeSonucu = z.enum(KM_GKK_MADDE_SONUCLARI);
 // 3118 v3: kontrol listesi Formlar'daki düzenlenebilir GKK şablonundan gelir; kayıt şablonun o anki halini (kod, revizyon, bölüm,
 // madde ve alan metni) yanıtlarla birlikte saklar, şablon sonra değişse de eski GKK aynı okunur. Sunucu şablonu bilmez, yapıyı doğrular.
 // Seri numaraları yalnız bu kayıttadır; stoğa seri açılmaz (mal kabulde seri tutulmuyor).
@@ -231,14 +267,16 @@ export const kmGkkKontrolu = z.object({
   }).strict()).max(20),
   // 4645: ölçüm formun içindedir (ayrı muayene açılmaz). Kartın ölçüleri ve elle eklenen karakteristikler; alt/üst sınır sayıysa sonuç
   // istemcide sınırdan çıkar, değilse elle seçilir. alt, üst ve sonuç 4645'ten önceki kayıtta yoktur (sonuç yoksa okunmaz, uydurulmaz).
-  olcumler: z.array(z.object({
-    ad: z.string().trim().min(1).max(40), istenen: kisaMetin(40), olculen: kisaMetin(40),
-    alt: kisaMetin(20).optional(), ust: kisaMetin(20).optional(), sonuc: maddeSonucu.optional(),
-  })).max(KM_GKK_OLCUM_SINIRI),
+  olcumler: kmFormOlcumleri,
   islemler: z.array(z.object({ ad: z.string().trim().min(1).max(80), sonuc: maddeSonucu })).max(40),
   seriler: z.array(z.object({ no: z.string().trim().min(1).max(40), hatali: z.boolean() })).max(KM_GKK_SERI_SINIRI),
 }).strict();
 export type KmGkkKontrolu = z.output<typeof kmGkkKontrolu>;
+export type KmFormOlcumu = z.output<typeof kmFormOlcumleri>[number];
+export type KmHataliIncelemeGovdesi = z.input<typeof kmHataliIncelemeGovdesi>;
+export type KmHataliIncelemeYazisi = z.output<typeof kmHataliIncelemeGovdesi>;
+export type KmHataliIncelemeCevabi = z.output<typeof kmHataliIncelemeCevabi>;
+export type KmHataliSatiri = z.output<typeof kmHataliSatiri>;
 export const kmGirisKaydi = z.object({
   malKabulSatirId: z.number().int(),
   gkkNo: z.string().nullable(),
@@ -457,5 +495,6 @@ export type KmParcaKaynagi = z.output<typeof kmParcaKaynagi>;
 export type KmParcaKaynaklariCevabi = z.output<typeof kmParcaKaynaklariCevabi>;
 export type KmEslesmeSayimiCevabi = z.output<typeof kmEslesmeSayimiCevabi>;
 export type KmHataliKararGovdesi = z.input<typeof kmHataliKararGovdesi>;
+export type KmHataliKararYazisi = z.output<typeof kmHataliKararGovdesi>;
 export type KmHataliKararCevabi = z.output<typeof kmHataliKararCevabi>;
 export type KmHataliBekleyenCevabi = z.output<typeof kmHataliBekleyenCevabi>;

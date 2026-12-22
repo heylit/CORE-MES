@@ -3,6 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { NcrAramaSatiri } from './kurallar.ts';
 import type { KmProsesKarakteristigi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { HataliKokNedeni } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 export interface DegisiklikSatiri {
@@ -956,6 +957,33 @@ export async function girisKarariYaz(db: Db, k: {
     [k.malKabulSatirId, k.asama, k.kabulMiktar, k.hataliMiktar, k.karar, k.ncrKimlik, k.ncrNo, k.aciklama, k.kisiId, k.gkkNo ?? null,
       k.kontrol === undefined || k.kontrol === null ? null : JSON.stringify(k.kontrol)],
   );
+}
+
+// ---- Hatalı parça incelemesi (4694) ----
+export interface HataliIncelemeSatiri { sira: number; kokNeden: HataliKokNedeni | null; bulgu: string | null; olcumler: unknown; kisiId: number; zaman: string }
+export function hataliIncelemeleri(db: Db, kayitId: number): Promise<HataliIncelemeSatiri[]> {
+  return db.sorgu(
+    `SELECT sira, kok_neden AS "kokNeden", bulgu, olcumler, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+       FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1 ORDER BY sira`, [kayitId]);
+}
+
+export async function incelenenHatalilar(db: Db, kayitIdleri: readonly number[]): Promise<Set<number>> {
+  if (kayitIdleri.length === 0) return new Set();
+  const l = await db.sorgu<{ id: number }>('SELECT DISTINCT hatali_kaydi_id AS id FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = ANY($1::int[])', [[...kayitIdleri]]);
+  return new Set(l.map((r) => r.id));
+}
+
+// Sıra beklenen değilse ya da aynı anda başkası yazdıysa satır yazılmaz (false): önceki kaydedişin üstüne görmeden yazılmaz.
+export async function hataliIncelemeYaz(
+  db: Db, y: { kayitId: number; beklenenSira: number; kokNeden: string | null; bulgu: string | null; olcumler: unknown; kisiId: number },
+): Promise<boolean> {
+  return (await db.tek(
+    `INSERT INTO kalite_merkezi_hatali_inceleme (hatali_kaydi_id, sira, kok_neden, bulgu, olcumler, kisi_id)
+     SELECT $1::int, $2::int + 1, $3::text, $4::text, $5::jsonb, $6::int
+      WHERE (SELECT COALESCE(max(sira), 0) FROM kalite_merkezi_hatali_inceleme WHERE hatali_kaydi_id = $1::int) = $2::int
+     ON CONFLICT (hatali_kaydi_id, sira) DO NOTHING RETURNING id`,
+    [y.kayitId, y.beklenenSira, y.kokNeden, y.bulgu, JSON.stringify(y.olcumler), y.kisiId],
+  )) !== null;
 }
 
 export async function gkkNoVarMi(db: Db, no: string): Promise<boolean> {

@@ -1414,7 +1414,7 @@ export function ncrAramaSonucu(n: NcrAramaSatiri): KayitAramaSonucu {
 }
 
 // KM-A3: karar bekleyen hatalı parça emir no'su, hedef emir no'su, parça no'su ya da parça adında geçen metinle bulunur (Türkçe harf ve
-// büyük-küçük duyarsız, SQL'deki arama_sade ile aynı eşleme); emir no'su tam tutan, sonra emir no'su metinle başlayan önce. Sonuç kararın verildiği Bugün görünümünü açar.
+// büyük-küçük duyarsız, SQL'deki arama_sade ile aynı eşleme); emir no'su tam tutan, sonra emir no'su metinle başlayan önce. Sonuç kaydın inceleme formunu açar.
 export function hataliAramaSonuclari(kayitlar: readonly HataliKaydiOzeti[], metin: string, sinir: number): KayitAramaSonucu[] {
   const aranan = aramaSade(metin.trim());
   const puan = (k: HataliKaydiOzeti): number => {
@@ -1430,7 +1430,7 @@ export function hataliAramaSonuclari(kayitlar: readonly HataliKaydiOzeti[], meti
       baslik: k.uretimEmri.emirNo,
       aciklama: [`OP${k.isEmri.opNo}`, [k.uretimEmri.parcaNo, k.uretimEmri.parcaAd].filter(dolu).join(' '), `${k.adet} adet`, k.hurdaNedeni.ad, 'Karar bekliyor']
         .filter(dolu).join(' · '),
-      yol: '/kalite-merkezi',
+      yol: `/kalite-merkezi/hatali-parcalar?ac=${k.id}`,
     }));
 }
 
@@ -1445,6 +1445,15 @@ export function girisGkkEngeli(bekleyen: string, kabul: string, hatali: string):
 
 // 3118: GKK formu kartın türündendir: yarı mamul ve mamul parça formu, gerisi (hammadde, sarf, kartı okunamayan) hammadde formu.
 // Kontrol listesi formun maddeleriyle yazılır: başka formun maddesi, tekrar eden madde ya da seri, hammaddede işlem ve seri reddedilir.
+// 4694: ilk kaydediş boş olamaz (listede "İnceleniyor" görünür ama içi boş kalırdı); sonraki kaydediş alanı boşaltabilir. Boyut tablo
+// kısıtından önce denetlenir: kısıt jsonb metnini ölçer, o metin boşluklarla biraz uzundur.
+const INCELEME_OLCUM_SINIRI = 15_000;
+export function hataliIncelemeEngeli(g: { beklenenSira: number; kokNeden: string | null; bulgu: string | null; olcumler: readonly unknown[] }): string | null {
+  if (g.beklenenSira === 0 && g.kokNeden === null && g.bulgu === null && g.olcumler.length === 0) return 'Kaydedilecek kök neden, bulgu ya da ölçüm yok.';
+  if (Buffer.byteLength(JSON.stringify(g.olcumler)) > INCELEME_OLCUM_SINIRI) return 'Ölçüm satırları çok uzun; metinleri kısaltın.';
+  return null;
+}
+
 export function gkkKontrolEngeli(k: KmGkkKontrolu): string | null {
   for (const b of k.bolumler) {
     const maddeler = b.maddeler.map((m) => m.metin);

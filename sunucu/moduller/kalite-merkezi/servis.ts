@@ -6,10 +6,10 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
-import type { KaliteKarari, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HataliKaydiOzeti, KaliteKarari, KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { KM_GECMIS_SINIRI, KM_GIRIS_KAYIT_SINIRI, kmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
-import type { KmGkkTalepBilgisi, KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGkkTalepBilgisi, KmGirisAyrintisi, KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKayitlariCevabi, KmGirisGkkIstegi, KmGirisKaydi, KmGirisKararIstegi, KmFormOlcumu, KmHataliBekleyenCevabi, KmHataliIncelemeCevabi, KmHataliIncelemeYazisi, KmHataliKararCevabi, KmHataliKararYazisi, KmTedarikciDurumu, KmTedarikciFirmalariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariCevabi, KmEslesmeSayimiCevabi, KmParcaKaynaklariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
@@ -27,9 +27,9 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
+import { gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -37,7 +37,7 @@ import {
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_KOLEKSIYONU, tedarikciOnayiDegisiyor, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi } from './kurallar.ts';
-import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
+import { hataliIncelemeEngeli, hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
@@ -454,11 +454,39 @@ export async function ilkParcaKarari(
 // 1034, 1038 a: hatalı parçanın kalite kararı ve uygunsuzluk kaydı aynı işlemde. Karar üretim emrine döner (kalite adımı kapanır,
 // rework planlamayı bekler, hurda ve red kolu kapatır); NCR onay yoluyla yazılır (MRB kararı onay alanıdır, 195 a). NCR hatalı parçanın
 // emrine karantinasız bağlanır (1074 a-netleştirme).
-export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararGovdesi): Promise<KmHataliKararCevabi> {
+export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi): Promise<KmHataliKararCevabi> {
   const sonuc = await hataliKarariVer(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik });
   const ncr = hataliNcrGovdesi(sonuc.kayit, { karar: g.karar, ncrNo: g.ncrNo, ciddiyet: g.ciddiyet, not: g.not ?? null }, kullanici.ad, tesisGunu(Date.now()));
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], sonuc.kayit.uretimEmri.id);
+  // 4694: karar kaydı kilitli tutar; formdaki inceleme aynı işlemde yazılır, sırası tutmazsa karar ve NCR de geri alınır.
+  if (g.inceleme !== undefined) await hataliIncelemeEkle(db, kullanici.id, kayitId, g.inceleme);
   return sonuc;
+}
+
+async function hataliIncelemeEkle(db: Db, kisiId: number, kayitId: number, g: KmHataliIncelemeYazisi): Promise<void> {
+  const engel = hataliIncelemeEngeli(g);
+  if (engel !== null) throw dogrulama(engel, 'inceleme');
+  if (!(await sorgular.hataliIncelemeYaz(db, { ...g, kayitId, kisiId }))) throw cakisma('Bu inceleme az önce başka bir ekrandan kaydedildi; formu yenileyin.');
+}
+
+// 4694: hatalı parçanın incelemesi karardan önce, istenildiği kadar kaydedilir; stok, emir ve NCR değişmez.
+export async function hataliIncele(db: Db, kisiId: number, kayitId: number, g: KmHataliIncelemeYazisi): Promise<KmHataliIncelemeCevabi> {
+  await hataliIncelemeyeKilitle(db, kayitId);
+  await hataliIncelemeEkle(db, kisiId, kayitId, g);
+  return hataliIncelemeOku(db, kayitId);
+}
+
+export async function hataliIncelemeOku(db: Db, kayitId: number): Promise<KmHataliIncelemeCevabi> {
+  const { kayit, malzemeNo, benzer } = await hataliIncelemeKaydi(db, kayitId);
+  const incelemeler = await sorgular.hataliIncelemeleri(db, kayitId);
+  const adlar = await kisiAdlari(db, [...new Set(incelemeler.map((x) => x.kisiId))]);
+  const ncr = kayit.ncrKimlik === null ? null : await sorgular.kayitGovdesi(db, UYGUNSUZLUK_KOLEKSIYONU, kayit.ncrKimlik);
+  return {
+    kayit, benzer, saglam: await hataliSaglamLotu(db, kayitId),
+    kartOlculeri: malzemeNo === null ? [] : (await malzemeOlculeri(db, [malzemeNo])).get(malzemeNo) ?? [],
+    incelemeler: incelemeler.map(({ kisiId, olcumler, ...x }) => ({ ...x, olcumler: olcumler as KmFormOlcumu[], kisiAd: adlar.get(kisiId) ?? null })),
+    ncrNo: typeof ncr?.no === 'string' ? ncr.no : null,
+  };
 }
 
 // Kapanış maddeleri (1074 a): Üretim Emirleri'nin kapanış çözücüleri; var olmayan emir haritada yoktur, tek emirde null (madde 'bilinmiyor').
@@ -508,7 +536,17 @@ export async function kapanisNcrDurumlari(db: Db, uretimEmriIdleri: readonly num
 }
 
 export async function hataliBekleyenListesi(db: Db): Promise<KmHataliBekleyenCevabi> {
-  return { kayitlar: await hataliKayitlari(db, { acik: true, emirId: null }) };
+  return { kayitlar: await incelemeIsaretli(db, await hataliKayitlari(db, { acik: true, emirId: null })) };
+}
+
+// 4694: kararı verilmiş hatalı parçalar, yeniden eskiye (en çok 500).
+export async function hataliKararliListesi(db: Db): Promise<KmHataliBekleyenCevabi> {
+  return { kayitlar: await incelemeIsaretli(db, await hataliKayitlari(db, { acik: false, emirId: null, kararli: true })) };
+}
+
+async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): Promise<KmHataliBekleyenCevabi['kayitlar']> {
+  const incelenen = await sorgular.incelenenHatalilar(db, kayitlar.map((k) => k.id));
+  return kayitlar.map((k) => ({ ...k, inceleniyor: incelenen.has(k.id) }));
 }
 
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) ---------------------------------------------------------------------------------

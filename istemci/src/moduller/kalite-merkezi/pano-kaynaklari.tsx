@@ -29,7 +29,7 @@ export function ilkParcaKalemi(c: KmIlkParcaBekleyenCevabi): IsKalemi[] {
 export function hataliKalemi(c: KmHataliBekleyenCevabi): IsKalemi[] {
   if (c.kayitlar.length === 0) return [];
   return [{ anahtar: 'hatali', baslik: `${sayi(c.kayitlar.length)} hatalı parça kararı bekliyor`, ayrinti: 'Terminalde ayrılan parça', aciliyet: 'bugun',
-    sonTarih: null, yol: BUGUN, eylem: 'Karar ver', neden: null }];
+    sonTarih: null, yol: '/kalite-merkezi/hatali-parcalar', eylem: 'Karar ver', neden: null }];
 }
 
 // Giriş kontrolü: satın alma lotu, fason dönüşü ve kaynakta muayene birlikte sayılır.

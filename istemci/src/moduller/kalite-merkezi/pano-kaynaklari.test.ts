@@ -18,7 +18,7 @@ describe('kalite rol panosu kaynakları (4594 D4)', () => {
   it('giriş kontrolü satın alma, fason ve kaynakta muayeneyi birlikte sayar; hatalı parça bugün', () => {
     expect(girisKalemi(giris(1, 2, 1))[0]?.baslik).toBe('4 giriş kontrolü bekliyor');
     expect(girisKalemi(giris(0, 0, 0))).toEqual([]);
-    expect(hataliKalemi(hatali(3)).map((x) => [x.baslik, x.aciliyet])).toEqual([['3 hatalı parça kararı bekliyor', 'bugun']]);
+    expect(hataliKalemi(hatali(3)).map((x) => [x.baslik, x.aciliyet, x.yol])).toEqual([['3 hatalı parça kararı bekliyor', 'bugun', '/kalite-merkezi/hatali-parcalar']]);
     expect(hataliKalemi(hatali(0))).toEqual([]);
   });
 

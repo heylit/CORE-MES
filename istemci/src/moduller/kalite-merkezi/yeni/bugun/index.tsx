@@ -1,13 +1,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { KmGirisBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmGirisBekleyenCevabi, KmHataliBekleyenCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { parcaRevMetni } from '#paylasilan/sozlesme/emir-durumu.ts';
 import type { KmFasonGkkSatiri, KmKaynaktaMuayeneSatiri } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { Dugme, Rozet, SayfaBasligi, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { trd } from '../bicim.ts';
+import { HATALI_ANAHTARI, makineMetni } from '../hatali/ortak.ts';
 import { STUDYO_YOLU, type EkranOzellikleri, type KmSayaci } from '../sekmeler.ts';
 import type { FormKaydi } from '../tipler.ts';
 import { FasonKarari } from '../giris/FasonKarari.tsx';
@@ -15,7 +16,6 @@ import { KaynaktaMuayene } from '../giris/KaynaktaMuayene.tsx';
 import { miktarMetni } from '../giris/ortak.ts';
 import { FormOnayi } from './FormOnayi.tsx';
 import { GIRIS_ANAHTARI } from './GirisKarari.tsx';
-import { hataliMakine, hataliSaat, useHataliKarari } from './HataliKarari.tsx';
 import { useIlkParcaKarari } from './IlkParcaKarari.tsx';
 import { bugunGorevleri, bugunOzeti, type BugunOzeti, type Gorev, type GorevEylemi } from './gorevler.ts';
 import { kategori, kategoriCipleri, TUMU, type KategoriAnahtari } from './kategoriler.ts';
@@ -58,6 +58,7 @@ const ONCELIK: Record<number, { ad: string; ton: RozetTonu }> = {
 const KARAR_KATEGORILERI: ReadonlySet<KategoriAnahtari> = new Set(['ilk-parca', 'hatali', 'gkk', 'urun-karari']);
 const oncelikOf = (o: number) => ONCELIK[o] ?? ONCELIK[4]!;
 const bos = (v: string | null | undefined): string | null => (v === undefined || v === null || v.trim() === '' ? null : v);
+const saat = (zaman: string): string => new Date(zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const gunFarki = (zaman: string): number => Math.max(0, Math.floor((Date.now() - Date.parse(zaman)) / 86_400_000));
 
 const SUTUNLAR: Sutun<BugunSatiri>[] = [
@@ -92,7 +93,10 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
   const gorevler = bugunGorevleri(veri, yetki.kapat, yetki.yaz);
   const ozet = bugunOzeti(veri);
   const ilk = useIlkParcaKarari(yetki.onayla);
-  const hatali = useHataliKarari(veri.ncr, yetki.onayla);
+  const hatali = useQuery({
+    queryKey: HATALI_ANAHTARI, queryFn: () => api.get<KmHataliBekleyenCevabi>('/kalite-merkezi/hatali/bekleyenler'),
+    refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
+  });
   const giris = useQuery({
     queryKey: GIRIS_ANAHTARI, queryFn: () => api.get<KmGirisBekleyenCevabi>('/kalite-merkezi/giris/bekleyenler'),
     refetchInterval: YOKLAMA_MS, enabled: yetki.onayla,
@@ -116,11 +120,16 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kayit: e.emirNo, parca: `${e.parcaNo} ${e.parcaAd}`.trim(), lot: null, miktar: `${String(e.kararBekleyenAdet)} adet`, kisi: null, tarih: null, gun: null, gunEtiketi: null,
       islem: ilk.islem(e),
     })),
-    ...hatali.kayitlar.map((k): BugunSatiri => ({
+    ...(hatali.data?.kayitlar ?? []).map((k): BugunSatiri => ({
       anahtar: `hatali:${String(k.id)}`, oncelik: 1, kategori: 'hatali', altTur: null, baslik: `${k.uretimEmri.emirNo} · Op ${String(k.isEmri.opNo)}`,
-      ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${hataliMakine(k)}`, k.aciklama].filter(Boolean).join(' · '),
+      ayrinti: ['Kalitede, karar bekliyor', k.hurdaNedeni.ad, `Çıktığı makine ${makineMetni(k)}`, k.aciklama].filter(Boolean).join(' · '),
       kayit: k.uretimEmri.emirNo, parca: k.uretimEmri.parcaNo, lot: k.lot?.karantina ?? null, miktar: `${String(k.adet)} adet`, kisi: k.kisi.ad ?? `#${String(k.kisi.id)}`,
-      tarih: hataliSaat(k.zaman), gun: gunFarki(k.zaman), gunEtiketi: null, islem: hatali.islem(k),
+      tarih: saat(k.zaman), gun: gunFarki(k.zaman), gunEtiketi: null,
+      islem: (
+        <span className="tc-km1-gorev-eylem">
+          <Dugme tur="ikincil" onClick={() => { git('hatali-parcalar', { ac: String(k.id) }); }}>Karar ver</Dugme>
+        </span>
+      ),
     })),
     ...(giris.data?.kayitlar ?? []).map((x): BugunSatiri => ({
       anahtar: `gkk:${String(x.malKabulSatirId)}`, oncelik: x.durum === 'karar_bekliyor' ? 1 : 2, kategori: 'gkk',
@@ -155,7 +164,7 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
       kayit: bos(g.kayit), parca: bos(g.parca), lot: bos(g.lot), miktar: bos(g.miktar), kisi: bos(g.kisi), tarih: g.tarih ? trd(g.tarih) : null,
       gun: g.gun ?? null, gunEtiketi: g.gunEtiketi ?? null, islem: gorevIslemi(g),
     })),
-  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, hatali.kayitlar, giris.data, gorevler]);
+  ].sort((a, b) => a.oncelik - b.oncelik), [ilk.emirler, hatali.data, giris.data, gorevler]);
 
   // 4644 (kullanıcı 21.12, 4591 karar B'nin ayrı tablolarının yerine): bütün işler tek tabloda; kategori çipleri süzer, sıra öncelik.
   const sutunlar = useMemo(() => [...SUTUNLAR, { anahtar: 'islem', baslik: 'İşlem', eylem: true, sabit: 'sag' as const, csv: false as const, hucre: (s: BugunSatiri) => s.islem }], []);
@@ -216,7 +225,6 @@ export function Bugun({ veri, yetki, git, atolye }: EkranOzellikleri) {
           </section>
         )}
       {ilk.pencere}
-      {hatali.pencere}
       {fason && <FasonKarari satir={fason} kapat={() => { fasonYaz(null); }} />}
       {muayene && <KaynaktaMuayene satir={muayene} kapat={() => { muayeneYaz(null); }} />}
       {onaylanan && <FormOnayi kayit={onaylanan} rol={yetki.rol} kapat={() => { onaylananYaz(null); }} />}
