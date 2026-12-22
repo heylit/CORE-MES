@@ -1,57 +1,30 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import type { AdimMatrisiCevabi, HazirlikSablonuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { DurumKutusu, FiltreCipleri, Kart, Secim, Sekmeler, type FiltreCipi, type Sekme } from '../../ortak/arayuz/index.ts';
+import type { AdimMatrisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { Dugme, DurumKutusu, Kart, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmreOzelSablon } from './EmreOzelSablon.tsx';
-import { HazirlikListesi } from './HazirlikListesi.tsx';
 import { HazirlikSablonu } from './HazirlikSablonu.tsx';
-import { gorunumOku, type ListeGorunumu } from './hazirlik-listesi.ts';
-import './hazirlik-listesi.css';
+import { IsHazirligi } from './IsHazirligi.tsx';
+import './hazirlik-sayfasi.css';
 
-// 4627: Hazırlık listesi ve hazırlık şablonu tek sayfada (Üretim Emirleri › Hazırlık listesi). Liste: açık adımların maddeleri, emre ya da
-// operasyon türüne göre gruplu. Şablon: tür başına gerekli maddeler (3688) ve şablondan ayrılan emirler. Sekme ve görünüm adreste durur
-// (`?sekme=sablon`, `?gore=operasyon`) ki bağlantı aynı görünümü açsın. Yeni uç ve yetki yoktur; okuma ve yazma bugünkü uçlarladır.
-type SayfaSekmesi = 'liste' | 'sablon';
-const SEKMELER: readonly Sekme<SayfaSekmesi>[] = [
-  { anahtar: 'liste', baslik: 'Liste', simge: 'check' },
-  { anahtar: 'sablon', baslik: 'Şablon', simge: 'gear' },
-];
-const GORE: readonly FiltreCipi<ListeGorunumu>[] = [
-  { deger: 'emir', baslik: 'Emre göre', simge: 'list' },
-  { deger: 'operasyon', baslik: 'Operasyona göre', simge: 'grid' },
-];
-const sablonAnahtari = ['uretim-emirleri', 'hazirlik-sablonu'] as const;
-
+// 4627, 4711: Hazırlık listesi (sıradaki işler) ve hazırlık şablonu tek sayfada (Üretim Emirleri › Hazırlık listesi). Liste açılır; şablon
+// düğmeyle gelir ve adreste durur (`?sekme=sablon`) ki bağlantı aynı görünümü açsın.
 export function HazirlikSayfasi() {
   const [adres, adresYaz] = useSearchParams();
-  const sekme: SayfaSekmesi = adres.get('sekme') === 'sablon' ? 'sablon' : 'liste';
-  const gore = gorunumOku(adres.get('gore'));
+  const sablonMu = adres.get('sekme') === 'sablon';
   const ara = adres.get('tur') ?? '';
-  const degistir = (yap: (y: URLSearchParams) => void) => { adresYaz((a) => { const y = new URLSearchParams(a); yap(y); return y; }, { replace: true }); };
-  const sablon = useQuery({ queryKey: sablonAnahtari, queryFn: () => api.get<HazirlikSablonuCevabi>('/hazirlik-sablonu') });
-  const turler = useMemo(() => (sablon.data?.turler ?? []).map((t) => ({ operasyonTipiId: t.operasyonTipiId, ad: t.ad })), [sablon.data]);
-  const sablonAc = (tipId: number | null) => {
-    const ad = turler.find((t) => t.operasyonTipiId === tipId)?.ad ?? '';
-    degistir((y) => { y.set('sekme', 'sablon'); if (tipId === null) y.delete('tur'); else y.set('tur', ad); });
+  const gec = (sablon: boolean) => {
+    adresYaz((a) => { const y = new URLSearchParams(a); y.delete('tur'); if (sablon) y.set('sekme', 'sablon'); else y.delete('sekme'); return y; });
   };
+  if (!sablonMu) return <IsHazirligi sablonAc={() => { gec(true); }} />;
   return (
     <div className="tc-hz-kok">
-      <Sekmeler etiket="Hazırlık" sekmeler={SEKMELER} secili={sekme}
-        sec={(s) => { degistir((y) => { y.delete('tur'); if (s === 'liste') y.delete('sekme'); else y.set('sekme', s); }); }} />
-      {sekme === 'liste'
-        ? (
-          <HazirlikListesi gore={gore} turler={turler} sablonAc={sablonAc}
-            arac={<FiltreCipleri etiket="Gruplama" secenekler={GORE} secili={gore} sec={(g) => { degistir((y) => { if (g === 'emir') y.delete('gore'); else y.set('gore', g); }); }} />} />
-        )
-        : (
-          <>
-            <HazirlikSablonu key={ara} ilkArama={ara} />
-            <OzelFarklar />
-          </>
-        )}
+      <Dugme simge="back" className="tc-hz-don" onClick={() => { gec(false); }}>Listeye dön</Dugme>
+      <HazirlikSablonu key={ara} ilkArama={ara} />
+      <OzelFarklar />
     </div>
   );
 }

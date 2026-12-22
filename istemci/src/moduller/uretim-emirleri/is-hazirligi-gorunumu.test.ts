@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import {
+  baslamayaHazirMi, gunGruplari, hazirlikIsleri, isleriSuz, konuMetni, kutudaMi, makineAdlari, onceMetni, tedarikMetni, yapilacak, yerMetni,
+  type HazirlikIsi, type IsYetkisi,
+} from './is-hazirligi-gorunumu.ts';
+
+type Emir = AdimMatrisiCevabi['emirler'][number];
+type Adim = Emir['adimlar'][number];
+type Haller = Partial<Record<HazirlikMaddesi, Adim['maddeler'][number]['hal']>>;
+const SIMDI = Date.parse('2026-12-22T09:00:00Z');
+const adim = (isEmriId: number, opNo: number, haller: Haller = {}, ek: Partial<Adim> = {}): Adim => ({
+  isEmriId, opNo, ad: 'CNC torna', durum: 'bekliyor', hedef: 36, yapilan: 0, yuzde: 0, sistemStatusu: 'diger', elle: null, sablondanFark: 0,
+  istasyon: 'ORN Torna', makine: 'ORN-TRN-01', fason: false, planBaslangic: null, beklenen: [], tedarik: [],
+  maddeler: Object.entries(haller).map(([madde, hal]) => ({ madde: madde as HazirlikMaddesi, hal, ham: hal, elle: null })), ...ek,
+});
+const emir = (emirId: number, adimlar: Adim[], ek: Partial<Emir> = {}): Emir =>
+  ({ emirId, emirNo: `ORN-UE-${String(emirId)}`, urun: { kod: `ORN-P-${String(emirId)}`, ad: 'ORN Mil' }, durum: 'planli', teslim: null, adimlar, ...ek });
+const tek = (haller: Haller, ek: Partial<Adim> = {}): HazirlikIsi => hazirlikIsleri([emir(1, [adim(11, 10, haller, ek)])], SIMDI)[0]!;
+const yetki = (yazabilir: boolean, ...islemler: string[]): IsYetkisi => ({ yazabilir, var: (i) => islemler.includes(i) });
+const HERSEY = yetki(true, 'sayfa.stok', 'sayfa.cnc-kurulum', 'sayfa.kalibrasyon', 'arkon.hazirlik');
+
+describe('4711 hazırlık listesinin satırları', () => {
+  it('emir başına tek satır, başlangıca sonra teslime göre; bitmiş işi kalan emir satır açmaz', () => {
+    const isler = hazirlikIsleri([
+      emir(1, [adim(11, 10), adim(12, 20)]),
+      emir(2, [adim(21, 10, {}, { planBaslangic: '2026-12-24T06:00:00Z' })]),
+      emir(3, [adim(31, 10, {}, { durum: 'tamam' })]),
+      emir(4, [adim(41, 10)], { teslim: '2026-12-30' }),
+      emir(5, [adim(51, 10, {}, { planBaslangic: '2026-12-21T06:00:00Z' })]),
+    ], SIMDI);
+    expect(isler.map((i) => [i.emir.emirId, i.adim.isEmriId, i.grup, i.gecikti])).toEqual([[5, 51, 'bugun', true], [2, 21, 'bu-hafta', false], [4, 41, 'planlanmamis', false], [1, 11, 'planlanmamis', false]]);
+    expect(gunGruplari(isler).map((g) => [g.grup, g.isler.length])).toEqual([['bugun', 1], ['bu-hafta', 1], ['planlanmamis', 2]]);
+  });
+
+  it('arama emir, parça ve OP üzerinde; makine süzgeci; makine adları bir kez', () => {
+    const isler = hazirlikIsleri([emir(1, [adim(11, 10)]), emir(2, [adim(21, 20, {}, { makine: 'ORN-CNC-02' })]), emir(3, [adim(31, 30, {}, { makine: null })])], SIMDI);
+    const no = (ara: string, makine = '') => isleriSuz(isler, { ara, makine }).map((i) => i.emir.emirId);
+    expect(no(' orn-p-2 ')).toEqual([2]);
+    expect(no('op 30')).toEqual([3]);
+    expect(no('', 'ORN-TRN-01')).toEqual([1]);
+    expect(makineAdlari(isler)).toEqual(['ORN-CNC-02', 'ORN-TRN-01']);
+  });
+
+  it('yer: makine, yoksa istasyon, yoksa söylenir; fason adım fason yazar', () => {
+    expect(yerMetni(adim(1, 10))).toBe('ORN-TRN-01');
+    expect(yerMetni(adim(1, 10, {}, { makine: null }))).toBe('ORN Torna');
+    expect(yerMetni(adim(1, 10, {}, { makine: null, istasyon: null }))).toBe('Makine seçilmedi');
+    expect(yerMetni(adim(1, 10, {}, { makine: null, istasyon: null, fason: true }))).toBe('Fason');
+  });
+
+  it('süren önceki adım sayısıyla yazılır; beklenen yoksa yazılmaz', () => {
+    const [i] = hazirlikIsleri([emir(1, [adim(11, 10, {}, { durum: 'calisiyor', yapilan: 18 }), adim(12, 20, {}, { beklenen: [11] })])], SIMDI);
+    expect(onceMetni(i!)).toBe('OP 10 bitince (18/36)');
+    const [iki] = hazirlikIsleri([emir(1, [
+      adim(11, 10, {}, { durum: 'calisiyor', yapilan: 18 }), adim(12, 20, {}, { durum: 'calisiyor', yapilan: 4 }), adim(13, 30, {}, { beklenen: [11, 12] }),
+    ])], SIMDI);
+    expect(onceMetni(iki!)).toBe('OP 20 bitince (4/36)');
+    expect(onceMetni(tek({}))).toBeNull();
+  });
+
+  it('hücre sözü: tek eksik adıyla, çok eksik sayıyla; sipariş teslim günüyle, talep aşamasıyla', () => {
+    expect(konuMetni(tek({ cnc: 'eksik' }), 'program')).toBe('NC yok');
+    expect(konuMetni(tek({ cnc: 'eksik', cizim: 'eksik' }), 'program')).toBe('2 eksik');
+    expect(konuMetni(tek({ malzeme: 'eksik' }), 'malzeme')).toBe('Eksik');
+    expect(konuMetni(tek({ yayin: 'eksik' }), 'terminal')).toBe('Gönderilmedi');
+    expect(konuMetni(tek({ yayin: 'eksik', cnc: 'eksik' }), 'terminal')).toBe('Sırada');
+    const t = (asama: 'talep' | 'siparis', termin: string | null) => ({ asama, fason: false, talepNo: 'ORN-T1', siparisNo: asama === 'talep' ? null : 'ORN-S1', termin });
+    expect(konuMetni(tek({ malzeme: 'eksik' }, { tedarik: [t('siparis', '2026-12-24')] }), 'malzeme')).toBe('Siparişte, 24.12.2026');
+    expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', null)] }))).toBe('Siparişte');
+    expect(tedarikMetni(adim(1, 10, {}, { tedarik: [t('siparis', '2026-12-24'), t('talep', null)] }))).toBe('Talep açık');
+    expect(tedarikMetni(adim(1, 10, {}, { tedarik: [{ ...t('talep', null), fason: true }] }))).toBeNull();
+  });
+});
+
+describe('4711 satırın yapılacağı (konu x yetki)', () => {
+  const ne = (haller: Haller, izin: IsYetkisi, ek: Partial<Adim> = {}) => { const y = yapilacak(tek(haller, ek), izin); return y.tur === 'git' ? [y.tur, y.ad, y.yol] : [y.tur, y.ad]; };
+
+  it('malzeme: Stok Merkezi yetkisi olan açar, olmayana kimin yapacağı yazar; siparişteki malzemede yapılacak yoktur', () => {
+    expect(ne({ malzeme: 'eksik', yayin: 'eksik' }, HERSEY)).toEqual(['git', "Stok Merkezi'nde aç", '/stok']);
+    expect(ne({ malzeme: 'eksik' }, yetki(true))).toEqual(['bekle', 'Depo hazırlar']);
+    expect(ne({ malzeme: 'eksik' }, HERSEY, { tedarik: [{ asama: 'talep', fason: false, talepNo: 'ORN-T1', siparisNo: null, termin: null }] })).toEqual(['bekle', 'Talep açık']);
+  });
+
+  it('program: sahibi olan sayfa açılır; yetki yoksa sahibi yazar', () => {
+    expect(ne({ cnc: 'eksik' }, HERSEY)).toEqual(['git', "CNC Kurulum'da aç", '/cnc-kurulum']);
+    expect(ne({ cnc: 'eksik' }, yetki(true))).toEqual(['bekle', 'CNC Kurulum yapar']);
+  });
+
+  it('bağlama: elle onaylananlar tek düğmede; sahibi başka sayfa olan eksik önce kapanır; yazma yetkisi yoksa düğme yok', () => {
+    const y = yapilacak(tek({ ayna: 'eksik', 'sifir-noktasi': 'eksik' }), HERSEY);
+    expect(y).toEqual({ tur: 'onayla', ad: 'Bağlamayı onayla', maddeler: ['ayna', 'sifir-noktasi'] });
+    expect(ne({ ayna: 'eksik', 'takim-omru': 'eksik' }, HERSEY)).toEqual(['git', "CNC Kurulum'da aç", '/cnc-kurulum']);
+    expect(ne({ ayna: 'eksik' }, yetki(false))).toEqual(['bekle', 'Onay bekliyor']);
+  });
+
+  it('terminal en sonda ve o işin kimliğiyle açılır; yetkisizde kimin göndereceği yazar', () => {
+    expect(ne({ malzeme: 'tamam', yayin: 'eksik' }, HERSEY)).toEqual(['git', 'Terminale gönder', '/arkon/hazirlik?gonder=11']);
+    expect(ne({ yayin: 'eksik' }, yetki(true))).toEqual(['bekle', 'Hazırlık sorumlusu gönderir']);
+    expect(ne({ 'kontrol-plani': 'eksik', yayin: 'eksik' }, HERSEY)).toEqual(['onayla', 'Kaliteyi onayla']);
+  });
+
+  it('eksiği kalmayan iş başlamaya hazırdır; önceki adımı süren ya da fason iş değildir', () => {
+    expect(ne({ malzeme: 'tamam', yayin: 'tamam' }, HERSEY)).toEqual(['hazir', 'Başlamaya hazır']);
+    expect(ne({ yayin: 'tamam' }, HERSEY, { beklenen: [9] })).toEqual(['hazir', 'Hazırlığı tamam']);
+    expect(baslamayaHazirMi(tek({ yayin: 'tamam' }, { beklenen: [9] }))).toBe(false);
+    expect(ne({}, HERSEY, { fason: true })).toEqual(['bekle', 'Fasona gidecek']);
+    expect(baslamayaHazirMi(tek({}, { fason: true }))).toBe(false);
+  });
+
+  it('kutular: konu kutusu açık konuyu, terminal kutusu yalnız gönderilmesi kalanı, son kutu hazır işi sayar', () => {
+    const kutular = (h: Haller) => (['malzeme', 'program', 'terminal', 'hazir'] as const).filter((k) => kutudaMi(tek(h), k));
+    expect(kutular({ malzeme: 'eksik', cnc: 'eksik', yayin: 'eksik' })).toEqual(['malzeme', 'program']);
+    expect(kutular({ malzeme: 'tamam', yayin: 'eksik' })).toEqual(['terminal']);
+    expect(kutular({ malzeme: 'tamam', yayin: 'tamam' })).toEqual(['hazir']);
+    expect(kutular({ cnc: 'eksik', yayin: 'tamam' })).toEqual(['program']);
+  });
+});
