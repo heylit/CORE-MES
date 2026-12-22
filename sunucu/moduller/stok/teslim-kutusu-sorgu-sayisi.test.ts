@@ -10,6 +10,7 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
+import { emirsizSatirlariBol, konumdakiSerbest } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 1868: Teslim al'daki iş malzemeleri ve iki sepet, istasyondaki her adım ve girdi için ayrı sorgu atıyordu (terminal dakikada bir
@@ -145,5 +146,25 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     const sonra = await olc(e1);
     assert.equal(sonra.ns, once.ns, `iki sepet: ${String(once.ns)} -> ${String(sonra.ns)}`);
     assert.ok(sonra.n - once.n <= 3 * 16, `iş malzemeleri: ${String(once.n)} -> ${String(sonra.n)} (3 emir eklendi)`);
+  });
+
+  // 4700: emirsiz lottaki statülü parçanın emirlere bölünmesi emir başına okumaz (sepetin statü çözücüsü ayrıdır, yukarıda).
+  test('statülü emirsiz stoğun rezervli emirleri artınca bölmenin sorgu sayısı değişmez', async () => {
+    const statuId = (await o().sahip.tek<{ id: number }>("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('TKS', 'OP 10', 'tks-op10', '#2F6FDE', 'HM') RETURNING id"))!.id;
+    const parti = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, 'ORN-LOT-TKS', $2) RETURNING id", [hm[1], k.id]))!.id;
+    const konumId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [x]))!.id;
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 50, now())', [hm[1], konumId, parti, statuId]);
+    const rezervliEmir = async (): Promise<void> => {
+      await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 2)', [hm[1], statuId, await emirAc(true)]);
+    };
+    const bol = async (): Promise<[number, number]> => {
+      const [satirlar, n] = await sorguSay(async (db) => emirsizSatirlariBol(db, await konumdakiSerbest(db, konumId)));
+      return [satirlar.filter((s) => s.rezervPayi === true).length, n];
+    };
+    await rezervliEmir();
+    const [paylar, once] = await bol();
+    assert.equal(paylar, 1);
+    for (let i = 0; i < 4; i += 1) await rezervliEmir();
+    assert.deepEqual(await bol(), [5, once], '5 emrin payı aynı sayıda sorguyla');
   });
 });

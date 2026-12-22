@@ -694,8 +694,9 @@ describe('Mal kabul', () => {
     await iadedeRafSec();
     fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'diger' } });
     const hedef = await screen.findByLabelText('Hedef raf') as HTMLInputElement;
-    await waitFor(() => expect(hedef.value).toBe(''));
-    expect(screen.getByText(/İsteğe bağlı; onaydan sonra\./)).toBeTruthy();
+    // Alan karantina listesi okunmadan önce de boş görünür; yer ancak liste gelince (kodu ipucunda) düşer.
+    expect(await screen.findByText('Önce karantina (ORN-KRN-1). İsteğe bağlı; onaydan sonra.')).toBeTruthy();
+    expect(hedef.value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
     expect(kabulSatiri(istekler)).not.toHaveProperty('hedefKonumId');

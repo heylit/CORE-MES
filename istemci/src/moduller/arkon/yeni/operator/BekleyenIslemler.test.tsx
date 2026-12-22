@@ -41,7 +41,7 @@ describe('bekleyen işlem kuralları', () => {
     expect(kesinlesmeOzeti({ kesin: 0, karar: 1, reddedildi: 3 })).toBe('3 işlem reddedildi, 1 işlem karar bekliyor');
   });
 
-  it('Bildirimler satırındaki bekleyen bildirimi: karar > ret > bekleyen; yoksa çizilmez (4152)', () => {
+  it('bekleyen bildirimi: karar > ret > bekleyen; yoksa çizilmez (4152)', () => {
     const ac = vi.fn();
     const hepsi = [kayit(), kayit({ durum: 'reddedildi' }), kayit({ durum: 'karar' }), kayit({ durum: 'karar' })];
     expect(bekleyenBildirimi(hepsi, true, ac)).toMatchObject({ metin: '2 işlem karar bekliyor', ton: 'durdu', simge: 'alert' });

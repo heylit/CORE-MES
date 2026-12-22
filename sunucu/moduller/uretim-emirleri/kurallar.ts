@@ -116,6 +116,11 @@ export const devamMakinesi = (son: readonly number[], atanan: number | null): re
   if (son.length <= 1) return son;
   return atanan !== null && son.includes(atanan) ? [atanan] : 'secilmeli';
 };
+// 4693 D2: adımın emirdeki makineleri birincil, adaylar ve bölünmüş payların makineleridir. Birincil yoksa emir makine seçmemiştir, kural yoktur.
+export const emirDisiMakineler = (secilen: readonly number[], birincil: number | null, digerleri: readonly number[]): number[] =>
+  (birincil === null ? [] : secilen.filter((m) => m !== birincil && !digerleri.includes(m)));
+export const emirDisiMakineMetni = (secilen: readonly string[], emirdeki: readonly string[]): string =>
+  `${secilen.join(', ')} üretim emrinde bu adım için seçili değil; emirde seçili ${emirdeki.length > 1 ? 'makineler' : 'makine'}: ${emirdeki.join(', ')}.`;
 export const DEVAM_MAKINESI_SECILMELI = 'Bu iş son olarak birden çok makinede çalıştı; hangisinde süreceğini seçin.';
 export const kendiligindenMakine = (insanli: boolean, calisir: readonly number[]): number[] | 'secilmeli' => {
   if (insanli || calisir.length === 0) return [];

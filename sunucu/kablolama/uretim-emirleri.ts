@@ -130,6 +130,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
+    // 4693 D3: emrin makinesi değişince açık terminal işi yeni makinesinde kendiliğinden gösterir.
+    bag('iş emirleri değişti -> terminal paket iletisi', uretimEmirleri.isEmirleriDegistiDinle, arkon.isEmirleriPaketIletisiGonder),
     bag('emir iptal -> plan bayat işareti', uretimEmirleri.emirIptalDinle, bayatEmirIptalYansit),
     bag('emir iptal -> arkon sonuç belgesi kapanır', uretimEmirleri.emirIptalDinle, arkon.emirIptalSonuclariniKapat),
     // 4531: adımı değiştiren olaylar SmartES iş emri gönderimini beklemeden tetikler (yalnız bellek işareti; 5 dk tur yedek).

@@ -312,40 +312,37 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(pencere.getByText('Bu iş için uyarı ya da not yok')).toBeHidden();
   });
 
-  // M8 ters yönü: uyarısı olan işte uyarı şeridi görünür ve yer tutar (boş uyarı gizlenir, dolu gizlenmez).
-  test('uyarısı olan işte uyarı şeridi görünür', async ({ page, ac: git }) => {
+  // 4696: uyarı yüzen karttadır; kart çekilince durum hapındaki ünlem ve zilin sayısı kalır.
+  test('uyarısı olan işte yüzen kart görünür; kapatılınca ünlem ve zilin sayısı kalır', async ({ page, ac: git }) => {
     await ac(page, git, false, { note: 'ORN bağlama notu' });
-    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
-    await expect(uyari).toBeVisible();
-    await expect(uyari).toContainText('ORN bağlama notu');
-    expect((await uyari.boundingBox())!.height).toBeGreaterThan(0);
+    const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: 'ORN bağlama notu' });
+    await expect(kart).toBeVisible();
+    await kart.getByRole('button', { name: 'Bildirimi kapat' }).click();
+    await expect(kart).toHaveCount(0);
+    await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-unlem')).toBeVisible();
+    await expect(page.locator('.tc-ay1-kisi-serit-zil em')).toHaveText(/^\d+$/);
   });
 
   // Gözden geçirme (önizleme 09.12): uzun not sayacı ilk ekrandan itiyor, durum hapındaki ünlem durum kelimesini kesiyordu.
   const UZUN_NOT = 'ORN not: bağlamadan önce aynayı temizle, ikinci bağlamada 0,02 salgı kontrolü yap; çapak alma elle, kenar kırma 0,5x45° her iki yüzde.';
-  for (const buyuk of [false, true]) test(`uzun notta uyarı şeridi en çok iki satır, durum kelimesi kesilmez, sayaç ilk ekranda${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+  for (const buyuk of [false, true]) test(`uzun notta ünlem durum kelimesini kesmez, sayaç ilk ekranda${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk, { note: UZUN_NOT });
     await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
     await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
-    // 4485: en yeni ileti ("Başladı") şeritte öndedir; kapatılınca sıradaki uyarı (uzun not) şeride gelir.
-    const ileti = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi[data-ileti]');
+    // 4485: en yeni ileti ("Başladı") öndedir; kapatılınca sıradaki uyarı (uzun not) karta gelir.
+    const ileti = page.locator('.tc-ay1-yuzen-kart[data-ileti]');
     await expect(ileti).toBeVisible();
     await ileti.getByRole('button', { name: 'Bildirimi kapat' }).click();
     await expect(ileti).toHaveCount(0);
-    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
-    await expect(uyari).toBeVisible();
-    expect(await uyari.getAttribute('title')).toContain(UZUN_NOT);
-    const yazi = await uyari.locator('span').evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) }));
-    expect(yazi.h, JSON.stringify(yazi)).toBeLessThanOrEqual(yazi.fs * 3);
     const durum = page.locator('.tc-ay1-c-durum');
     await expect(durum.locator('.tc-ay1-ds-durum b')).toHaveText('Çalışıyor');
-    await expect(durum.locator('.tc-ay1-ds-unlem')).toBeHidden();
+    await expect(durum.locator('.tc-ay1-ds-unlem')).toBeVisible();
     const b = await durum.locator('.tc-ay1-ds-durum b').evaluate((e) => [e.scrollWidth, e.clientWidth]);
     expect(b[0]!, JSON.stringify(b)).toBeLessThanOrEqual(b[1]! + 1);
     await ilkEkranda(page, page.locator('.tc-sp-sayi').first());
     if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
-    // Notun tamamı şeride dokununca açılan pencerede okunur.
-    await uyari.click();
+    // Notun tamamı ünleme dokununca açılan pencerede okunur.
+    await durum.locator('.tc-ay1-ds-unlem').click();
     await expect(page.getByRole('dialog').getByText(UZUN_NOT)).toBeVisible();
   });
 
@@ -406,13 +403,15 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(8);
   });
 
-  test('uzun notta uyarı şeridinin sonunda dokununca açıldığını gösteren ok var', async ({ page, ac: git }) => {
+  test('uzun notun kartı en çok dört satır; tamamı ipucunda, kapat düğmesi kartın içinde', async ({ page, ac: git }) => {
     await ac(page, git, false, { note: UZUN_NOT });
-    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
-    const ok = uyari.locator('.tc-ay1-uyari-ok');
-    await expect(ok).toBeVisible();
-    const k = (await ok.boundingBox())!, s = (await uyari.boundingBox())!;
-    expect(s.x + s.width - (k.x + k.width), 'ok sağ uçta').toBeLessThan(32);
+    const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: UZUN_NOT });
+    await expect(kart).toBeVisible();
+    expect(await kart.locator('.tc-ay1-yuzen-metin').getAttribute('title')).toBe(UZUN_NOT);
+    const yazi = await kart.locator('.tc-ay1-yuzen-metin > span').evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) }));
+    expect(yazi.h, JSON.stringify(yazi)).toBeLessThanOrEqual(yazi.fs * 5.4);
+    const k = (await kart.boundingBox())!, x = (await kart.getByRole('button', { name: 'Bildirimi kapat' }).boundingBox())!;
+    expect(x.x + x.width).toBeLessThanOrEqual(k.x + k.width);
   });
 
   test('İş ayrıntısı Aktif iş: alt satırda ayıraç satır sonunda kalmaz', async ({ page, ac: git }, bilgi) => {
@@ -447,22 +446,19 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     expect(await kod.getAttribute('title')).toContain('ORN-MM-000012345-ALT-B · Rev B');
   });
 
-  test('kısa ekranda uyarı şeridi gizliyken durum hapındaki ünlem görünür', async ({ page, ac: git }, bilgi) => {
+  test('kısa ekranda da uyarı yüzen kartta, ünlem durum hapında', async ({ page, ac: git }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon');
     await page.setViewportSize({ width: 360, height: 700 });
     await ac(page, git, false, { note: UZUN_NOT });
-    await expect(page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])')).toBeHidden();
+    await expect(page.locator('.tc-ay1-yuzen-kart', { hasText: UZUN_NOT })).toBeVisible();
     await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-unlem')).toBeVisible();
   });
 
-  test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
+  test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş Şimdi yer tutmaz, uyarısız işte kart yok', async ({ page, ac: git }) => {
     await ac(page, git);
     await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeVisible();
     await expect(page.locator('.tc-ay1-uretim .tc-ay1-simdi:visible')).toHaveCount(0);
-    // Uyarısız işte boş uyarı öğesi DOM'dadır (yeri hep ayrılır); telefonda kutusu yoktur.
-    const bosUyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi[data-bos]');
-    await expect(bosUyari).toHaveCount(1);
-    expect((await bosUyari.boundingBox())?.height ?? 0).toBe(0);
+    await expect(page.locator('.tc-ay1-yuzen')).toHaveCount(0);
     // Boş Şimdi (görevi bildirim olan iş: numune kalitede) örnek veride kurulamaz; aynı sınıflarla öğe eklenip düzenin kuralı ölçülür.
     const bosSimdi = await page.locator('.tc-ay1-uretim').evaluate((u) => {
       const d = document.createElement('div'); d.className = 'tc-ay1-simdi'; d.dataset['bos'] = '';

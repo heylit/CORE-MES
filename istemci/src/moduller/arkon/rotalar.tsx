@@ -24,7 +24,7 @@ function TasinanAdres() {
   const { pathname, search, hash } = useLocation();
   return <Navigate replace to={tasinanAdres(pathname, search, hash) ?? '/arkon'} />;
 }
-// 4485: terminal sayfasının iletileri (köprününkiler dahil) terminalin Bildirimler satırında.
+// 4485: terminal sayfasının iletileri (köprününkiler dahil) terminalin yüzen bildirimlerinde.
 const YeniTerminal = () => <TerminalBildirimleri><ArkonAyriSayfa sayfa="operator" /></TerminalBildirimleri>;
 
 // Eski çerçevenin adresleri (`<kök>/eski/...`) kalktı (1418, karar 1392 a); yer imleri aynı yolun yeni adresine gider, sorgu ve işaret korunur.

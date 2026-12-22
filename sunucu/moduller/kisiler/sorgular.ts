@@ -36,6 +36,7 @@ export interface YetkiKaydi {
   islemler: unknown[];
   acilis_sayfasi: string | null;
   roller: string[];
+  gorunum_rolleri: string[];
   sinirli_bitis: string | null;
   taahhut: boolean;
   vekalet_islemleri: string[];
@@ -87,6 +88,7 @@ export function yetkiKaydiBul(
               WHERE kr.kisi_id = k.id) AS acilis_sayfasi,
             -- Rol kodları yalnız istemcinin varsayılan görünümü içindir (1390 a); yetki işlem listesindedir.
             ARRAY(SELECT r.kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY r.kod) AS roller,
+            ARRAY(SELECT DISTINCT COALESCE(r.gorunum_kodu, r.kod) AS kod FROM kisi_rolu kr JOIN rol r ON r.id = kr.rol_id WHERE kr.kisi_id = k.id ORDER BY kod) AS gorunum_rolleri,
             ARRAY(SELECT DISTINCT e.islem FROM unnest($3::text[]) e(islem)
                    WHERE ${kisitsiz('e.islem')}
                      AND EXISTS (SELECT 1 FROM kisi_vekaleti v WHERE v.vekil_kisi_id = k.id AND ${ETKIN_VEKALET_KOSULU('k', 'COALESCE($2::date, CURRENT_DATE)')})
@@ -166,11 +168,15 @@ export function rolSatirlari(db: Db): Promise<RolSatiri[]> {
 
 export interface RolIslemSatiri extends RolSatiri {
   islemler: unknown[];
+  yerlesik: boolean;
+  acilis_sayfasi: string | null;
+  baslangic_rol_id: number | null;
+  surum: number;
 }
 
 export function rolIslemSatirlari(db: Db): Promise<RolIslemSatiri[]> {
   return db.sorgu<RolIslemSatiri>(
-    `SELECT r.id, r.ad, r.yonetici,
+    `SELECT r.id, r.ad, r.yonetici, r.yerlesik, r.acilis_sayfasi, r.baslangic_rol_id, r.surum,
             COALESCE(jsonb_agg(ri.islem) FILTER (WHERE ri.islem IS NOT NULL), '[]'::jsonb) AS islemler
        FROM rol r LEFT JOIN rol_islemi ri ON ri.rol_id = r.id
       GROUP BY r.id

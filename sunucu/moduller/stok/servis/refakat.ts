@@ -26,6 +26,8 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
   const bagliler = bagliIdler.length === 0 ? [] : await sorgular.refakatPartileriBul(db, bagliIdler);
   const nolar = await emirNoHaritasi(db, [...satirlar, ...bagliler].map((r) => r.uretimEmriId));
   const ozetler = await malzemeOzetleri(db, satirlar.map((r) => r.malzemeId));
+  // 4694: üretim lotunun kartı lotta kalan adedi yazar; bölünen ve kaliteye ayrılan parça kendi lotundadır.
+  const kalan = await sorgular.lotKalanAdetleri(db, satirlar.filter((r) => r.uretimLotNo !== null).map((r) => r.id));
   const bag = (id: number | null): { id: number; etiket: string } | null => {
     const b = id === null ? undefined : bagliler.find((x) => x.id === id);
     return b === undefined ? null : { id: b.id, etiket: refakatEtiketi(emirNoDe(nolar, b.uretimEmriId), b.uretimEmriId, b.sira) };
@@ -37,7 +39,7 @@ export async function refakatPartileriCevir(db: Db, satirlar: RefakatPartisiHam[
       id: r.id, qr: `${KOD_ONEKI['refakat-partisi']}:${r.id}`, etiket: r.uretimLotNo ?? refakatEtiketi(emirNo, r.uretimEmriId, r.sira), uretimEmriId: r.uretimEmriId, emirNo, sira: r.sira,
       malzemeId: r.malzemeId, malzemeKod: o?.kod ?? null, malzemeAd: o?.ad ?? null, birim: o?.birim ?? null,
       partiId: r.partiId, lotNo: r.lotNo, tedarikciPartiNo: r.tedarikciPartiNo, dokumNo: r.dokumNo, sertifikaNo: r.sertifikaNo, lotaBaglanmaZamani: r.lotaBaglanmaZamani,
-      verilen: bindenMetin(binde(r.verilen)), adet: r.adet, durum: r.durum, surum: r.surum, kayitZamani: r.kayitZamani,
+      verilen: bindenMetin(binde(r.verilen)), adet: kalan.has(r.id) ? kalan.get(r.id)! : r.adet, durum: r.durum, surum: r.surum, kayitZamani: r.kayitZamani,
       ust: bag(r.ustRefakatPartisiId), birlestigi: bag(r.birlestigiRefakatPartisiId), birlesmeZamani: r.birlesmeZamani,
     };
   });

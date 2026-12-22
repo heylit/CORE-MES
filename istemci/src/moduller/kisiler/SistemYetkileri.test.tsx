@@ -18,10 +18,10 @@ const GOREN: Kullanici = { id: 2, ad: 'ORN-Insan Kaynaklari', islemler: ['kisile
 const MATRIS: RolIslemleriCevabi = {
   islemler: [],
   roller: [
-    { id: 1, ad: 'Yönetici', yonetici: true, islemler: [...VERI_ISLEMLERI] },
-    { id: 5, ad: 'Satın alma', yonetici: false, islemler: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'] },
-    { id: 6, ad: 'Üretim müdürü', yonetici: false, islemler: ['satin-alma.onayla', 'satin-alma.talep-ac', 'rota.onayla'] },
-    { id: 7, ad: 'Operatör', yonetici: false, islemler: ['terminal.uret'] },
+    { id: 1, ad: 'Yönetici', yonetici: true, islemler: [...VERI_ISLEMLERI], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 5, ad: 'Satın alma', yonetici: false, islemler: ['satin-alma.oku', 'satin-alma.talep-ac', 'satin-alma.yaz'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 6, ad: 'Üretim müdürü', yonetici: false, islemler: ['satin-alma.onayla', 'satin-alma.talep-ac', 'rota.onayla'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
+    { id: 7, ad: 'Operatör', yonetici: false, islemler: ['terminal.uret'], yerlesik: true, acilisSayfasi: null, baslangicRolId: null, surum: 1 },
   ],
 };
 

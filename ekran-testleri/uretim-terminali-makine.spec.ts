@@ -2,7 +2,7 @@ import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4693: bir iş tek makineye yazılır; istasyon yönetimi olmayan operatör makineyi telefonda, tablette ve makineye bağlı cihazda da seçer.
-// Paketler ve istasyonun ek makineleri tarayıcıda uydurulur (ORN- sentetik); başlatma yazılmaz.
+// Paketler ve istasyonun ek makineleri tarayıcıda uydurulur (ORN- sentetik); başlatma sunucuya yazılmaz.
 test.use({ hesap: 'ornek.operator1' });
 
 const paket = (kimlik: string, n: number, mc: string) => ({
@@ -12,9 +12,9 @@ const paket = (kimlik: string, n: number, mc: string) => ({
 });
 interface Tesis { mcs: { id: string; name: string; st: string }[] }
 
-async function ac(page: Page, git: (yol: string) => Promise<void>, bagli: string | null): Promise<void> {
+async function ac(page: Page, git: (yol: string) => Promise<void>, bagli: string | null, ek: object = {}): Promise<void> {
   const t = String(Date.now());
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: paket(`${t}-${String(n)}`, n, bagli ?? 'ORN-CNC-T1') })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: paket(`${t}-${String(n)}`, n, bagli ?? 'ORN-CNC-T1') })).map((b) => ({ ...b, govde: { ...b.govde, ...ek } })) } }));
   await page.route(/\/api\/arkon\/belgeler\/kv\/plant(\?.*)?$/, async (r) => {
     const c = await r.fetch();
     const j = await c.json() as { belge: { govde: { v: Tesis } } };
@@ -81,4 +81,40 @@ test('darda makine şeridinin dokunma alanı görünen boyundan geniştir', asyn
     return [k.top - 6, k.bottom + 6].map((y) => e.contains(document.elementFromPoint(k.left + k.width / 2, y)));
   });
   expect(ustunde).toContain(true);
+});
+
+test('4693 D2: emirde seçili olmayan makine etiketlidir; operatör gerekçe yazarak başlatır', async ({ page, ac: git }) => {
+  await ac(page, git, null, { tmi: { emirId: 946931, isEmriId: 9469310, opNo: 20, adayMakineleri: ['ORN-CNC-T8'] } });
+  let cid = '';
+  const metin = 'ORN-CNC-T9 üretim emrinde bu adım için seçili değil; emirde seçili makineler: ORN-CNC-T1, ORN-CNC-T8.';
+  await page.route('**/api/arkon/kayitlar/events/ekle', async (r) => {
+    const { satirlar } = r.request().postDataJSON() as { satirlar: { cid: string; state?: string; mcs?: string[] }[] };
+    const baslat = satirlar.find((x) => x.state === 'running');
+    if (baslat === undefined) return r.fulfill({ json: { eklenen: satirlar.length, uyarilar: [], reddedilen: [] } });
+    cid = baslat.cid;
+    expect(baslat.mcs).toEqual(['ORN-CNC-T9']);
+    return r.fulfill({ json: { eklenen: 0, uyarilar: [], reddedilen: [{ cid, ileti: metin, tmiDurum: 'queued', kuralGecisi: { emirId: 946931, eylem: 'baslat', engeller: [{ kural: 'emir-makinesi-disi', metin }] } }] } });
+  });
+  const onaylar: unknown[] = [];
+  await page.route('**/api/arkon/kural-gecisi', (r) => { onaylar.push(r.request().postDataJSON()); return r.fulfill({ json: { tamam: true } }); });
+  await expect(makineYeri(page)).toContainText('ORN-CNC-T1', { timeout: 20_000 });
+  await makineYeri(page).click();
+  const secici = page.getByRole('dialog', { name: 'İstasyon ve makine' });
+  await expect(secici.getByRole('radio').first()).toContainText('ORN-CNC-T1');
+  await expect(secici.getByRole('radio', { name: /ORN-CNC-T8/ })).not.toContainText('Emirde seçili değil');
+  await expect(secici.getByRole('radio', { name: /ORN-CNC-T9/ })).toContainText('Emirde seçili değil');
+  await secici.getByRole('radio', { name: /ORN-CNC-T9/ }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+  const kart = page.getByRole('dialog', { name: 'Malzeme etiketini okut' });
+  await kart.getByPlaceholder(/RP 120/).fill('RP:5');
+  await kart.getByRole('button', { name: /Etiketle başlat/ }).click();
+  const pencere = page.getByRole('dialog', { name: 'Bu iş şu kurala takıldı' });
+  await expect(pencere).toContainText('Emirde seçili olmayan makine', { timeout: 15_000 });
+  await expect(pencere.getByRole('button', { name: 'Gerekçeyle başlat' })).toBeDisabled();
+  await pencere.getByLabel(/Gerekçe/).fill('ORN-CNC-T1 bakımda, iş bugün bitmeli');
+  expect(await pencere.evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
+  await pencere.getByRole('button', { name: 'Gerekçeyle başlat' }).click();
+  await expect(pencere).toBeHidden();
+  expect(onaylar).toEqual([{ emirId: 946931, cid, kuralGecisi: { kurallar: ['emir-makinesi-disi'], gerekce: 'ORN-CNC-T1 bakımda, iş bugün bitmeli' } }]);
 });

@@ -66,7 +66,7 @@ describe('4693 iş başına tek makine', () => {
 
   it('ayrılmış makine kilitlidir ve nedenini yazar; çalışan işte liste kapalıdır', () => {
     const sec = vi.fn();
-    const m = (id: string, ek: Partial<SecilecekMakine> = {}): SecilecekMakine => ({ id, ad: `Deneme ${id}`, secili: false, plan: false, cihaz: false, kilit: null, ...ek });
+    const m = (id: string, ek: Partial<SecilecekMakine> = {}): SecilecekMakine => ({ id, ad: `Deneme ${id}`, secili: false, plan: false, cihaz: false, emirDisi: false, kilit: null, ...ek });
     const liste = [m('MK-1', { secili: true, plan: true }), m('MK-2', { kilit: 'Başka işe ayrılmış: UE-9 op 10' }), m('MK-3')];
     const ciz = (engel: string | null) => <MakineSecimi makineler={liste} engel={engel} ozet="İş MK-1 makinesine yazılır" cihazaBagli={false} sec={sec} birak={() => undefined} />;
     const { rerender } = render(ciz(null));
@@ -78,6 +78,18 @@ describe('4693 iş başına tek makine', () => {
     expect(screen.getByRole('status').textContent).toBe('Çalışan işte makine değişmez');
     expect(screen.queryByRole('button', { name: 'Seçimi bırak' })).toBeNull();
   });
+
+  it('4693 D2: emirde seçili makineler önde, öteki makine "Emirde seçili değil" etiketli ve seçilebilir', async () => {
+    kur(ISTASYONLU, { ...PAKET, mc: 'MK-2', tmi: { emirId: 77, isEmriId: 770, adayMakineleri: ['MK-3'] } });
+    arkonAc('/uretim-terminali');
+    fireEvent.click(await kutu('Makine · dokununca seçilir'));
+    const p = await screen.findByRole('dialog', { name: 'İstasyon ve makine' });
+    const satirlar = within(p).getAllByRole('radio');
+    expect(satirlar.map((x) => /MK-\d/.exec(x.textContent ?? '')?.[0])).toEqual(['MK-2', 'MK-3', 'MK-1']);
+    expect(satirlar.map((x) => x.textContent?.includes('Emirde seçili değil'))).toEqual([false, false, true]);
+    fireEvent.click(makine(p, 'MK-1'));
+    expect(secili(p)).toEqual(['MK-1']);
+  }, 40000);
 
   it('telefonda operatör şeritten makine seçer; şerit seçileni yazar', async () => {
     telefon();

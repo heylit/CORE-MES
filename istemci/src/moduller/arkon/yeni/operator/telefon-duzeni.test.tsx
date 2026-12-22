@@ -148,6 +148,11 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(zil.querySelector('em')?.textContent).toBe('1');
     expect(zil.closest('.tc-ay1-mobil-ust')).not.toBeNull();
   }, 40000);
+  it('Bildirimler: zildeki sayı 99\'u aşınca "99+" yazar', async () => {
+    const samp = Array.from({ length: 120 }, (_, i) => ({ id: `s${String(i)}`, when: 'every', n: 50 + i, who: ['op'], items: 'all' }));
+    kur([{ ...paket(1), plan: [{ id: 1, nom: 'ORN-Ø10', freq: 'İlk parça' }], samp }]);
+    await waitFor(() => { expect(screen.getByRole('button', { name: /^Bildirimler · / }).querySelector('em')?.textContent).toBe('99+'); }, { timeout: 10000 });
+  }, 40000);
 
   it('istasyonda iş yokken İşler "Bu istasyonda iş yok" der, şimdiki iş çubuğu yok', async () => {
     kur([]);

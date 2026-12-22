@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, emirsizStatuPaylari } from '../kurallar.ts';
+import { emirDurumlari, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
+import { binde, bindenMetin, emirsizStatuPaylari, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
@@ -20,9 +20,25 @@ export async function konumdakiSerbest(db: Db, konumId: number): Promise<(Bakiye
     return binde(x.miktar) > 0n ? [{ ...x, miktar: ucHane(serbest > 0n ? serbest : 0n), yolda: ucHane(y) }] : [];
   });
 }
+// 4700: açık emirlerin statülü serbest satırlardaki kendi parçası ve oradan yola çıkardığı. Üste birleşmiş kolun hareketi üst emrindir (4335).
+type EmirNetleri = (satir: BakiyeHam, uretimEmriId: number) => { net: bigint; yolda: bigint };
+async function emirNetleri(db: Db, malzemeler: readonly number[], emirler: readonly number[]): Promise<EmirNetleri> {
+  const ust = new Map(emirler.map((id) => [id, id]));
+  for (const [emir, kollar] of await emirlerinBirlesmisKollari(db, emirler)) for (const kol of kollar) ust.set(kol, emir);
+  const anahtar = (x: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null }, emir: number): string =>
+    [x.malzemeId, x.konumId, x.partiId, x.statuId, emir].join(':');
+  const m = new Map<string, { net: bigint; yolda: bigint }>();
+  for (const x of await sorgular.emirlerinSatirNetleri(db, malzemeler, [...ust.keys()])) {
+    const a = anahtar(x, ust.get(x.uretimEmriId)!);
+    const once = m.get(a) ?? { net: 0n, yolda: 0n };
+    m.set(a, { net: once.net + binde(x.net), yolda: once.yolda + binde(x.yolda) });
+  }
+  return (satir, emir) => m.get(anahtar(satir, emir)) ?? { net: 0n, yolda: 0n };
+}
 // 4481 D2: partisinin emri olmayan statülü satır açık emirlerin rezervi kadar o emirlerin satırlarına bölünür; payın dağılımı bütün
 // konumlardaki emirsiz satırlar üzerindendir (emirsizStatuPaylari). Kalan emirsiz kalır (rota dışı). Statüsüz ya da kalitesi serbest
-// olmayan satır bölünmez: rezerv yalnız kullanılabilir stoğa girer. Satırın serbesti (yolda düşülmüş) payları sırayla karşılar.
+// olmayan satır bölünmez: rezerv yalnız kullanılabilir stoğa girer. Yoldaki teslim önce kendi emrinin payından düşer (4700), yoksa başka emrin
+// parçası onunmuş gibi görünür; satırın serbesti (yolda düşülmüş) payları sırayla karşılar.
 export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string }>(db: Db, satirlar: readonly T[]): Promise<(T & { rezervPayi?: true })[]> {
   const aday = (x: BakiyeHam): boolean => x.uretimEmriId === null && x.statuId !== null && x.kaliteDurumu === 'serbest';
   const malzemeler = [...new Set(satirlar.filter(aday).map((x) => x.malzemeId))];
@@ -31,12 +47,16 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
   const durumlar = await emirDurumlari(db, [...new Set(rezervler.map((r) => r.uretimEmriId))]);
   const acik = rezervler.filter((r) => (ACIK_EMIR_DURUMLARI as readonly string[]).includes(durumlar.get(r.uretimEmriId) ?? ''));
   if (acik.length === 0) return [...satirlar];
-  const paylar = new Map<number, { uretimEmriId: number; miktar: bigint }[]>();
+  const emirIdler = [...new Set(acik.map((r) => r.uretimEmriId))];
+  const netler = await emirNetleri(db, [...new Set(acik.map((r) => r.malzemeId))], emirIdler);
+  const paylar = new Map<number, EmirPayi[]>();
   for (const malzemeId of new Set(acik.map((r) => r.malzemeId))) {
     const butun = (await sorgular.malzemeBakiyeleri(db, malzemeId)).filter(aday);
     for (const statuId of new Set(acik.filter((r) => r.malzemeId === malzemeId).map((r) => r.statuId))) {
-      const p = emirsizStatuPaylari(butun.filter((x) => x.statuId === statuId).map((x) => ({ id: x.id, miktar: binde(x.miktar) })),
-        acik.filter((r) => r.malzemeId === malzemeId && r.statuId === statuId).map((r) => ({ uretimEmriId: r.uretimEmriId, miktar: binde(r.miktar) })));
+      const yerler = butun.filter((x) => x.statuId === statuId);
+      const p = emirsizStatuPaylari(yerler.map((x) => ({ id: x.id, miktar: binde(x.miktar) })),
+        acik.filter((r) => r.malzemeId === malzemeId && r.statuId === statuId).map((r) => ({ uretimEmriId: r.uretimEmriId, miktar: binde(r.miktar) })),
+        new Map(yerler.map((x) => [x.id, emirIdler.map((e) => ({ uretimEmriId: e, miktar: netler(x, e).net }))])));
       for (const [id, x] of p) paylar.set(id, x);
     }
   }
@@ -46,7 +66,8 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
     let serbest = binde(x.miktar);
     const emirli: (T & { rezervPayi: true })[] = [];
     for (const pay of p) {
-      const m = pay.miktar < serbest ? pay.miktar : serbest;
+      const kalan = pay.miktar - netler(x, pay.uretimEmriId).yolda;
+      const m = kalan < serbest ? kalan : serbest;
       if (m <= 0n) continue;
       serbest -= m;
       emirli.push({ ...x, uretimEmriId: pay.uretimEmriId, miktar: ucHane(m), yolda: ucHane(0n), rezervPayi: true });
@@ -59,7 +80,8 @@ export const TESLIM_EMIR_SECIMI = 'Bu parça emirlere ayrılmış; hangi emir i�
 // 4494 D1: emri verilmeden gönderilen satırın emri, ekranın gösterdiği bölmeyle (emirsizSatirlariBol) bulunur: satırın emirsiz kalanı
 // (rezervden artan) emirsiz gider; miktar kalanı aşarsa ve payı yeten tek emir varsa o emir yazılır; yoksa emir uydurulmaz, seçim döner.
 // Gövdede emir verilmişse (Risk U1, Test tur 3): o emrin satırda payı varsa miktar payını aşamaz (seçim döner); payı yoksa satırın emirsiz
-// kalanını aşamaz. Satırda hiç pay yoksa (rezervsiz stok) bugünkü gibi geçer. Yalnız statülü, serbest, partisi emirsiz satır; ötekiler null.
+// kalanını aşamaz; 4700: payı yola çıktığı için bitmişse sınırı burada söylenir, çünkü rezervi yoldakini de sayar. Satırda hiç pay
+// yoksa (rezervsiz stok) bugünkü gibi geçer. Yalnız statülü, serbest, partisi emirsiz satır; ötekiler null.
 export type TeslimEmriSonucu = { tur: 'emir'; uretimEmriId: number } | { tur: 'emirsiz' } | { tur: 'secim'; secenekler: { uretimEmriId: number; emirNo: string | null; pay: string }[]; emirsizKalan: string };
 export async function teslimEmriCoz(
   db: Db, t: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kalite: string; miktar: bigint; uretimEmriId: number | null },
@@ -80,7 +102,10 @@ export async function teslimEmriCoz(
   };
   // Payı olmayan emir için sınır satırın emirsiz kalanıdır; onu bugünkü rezerveyiAsmasin aynı sonuçla (başka emre ayrılan) söyler.
   if (t.uretimEmriId !== null) {
-    if (!emirler.includes(t.uretimEmriId)) return null;
+    if (!emirler.includes(t.uretimEmriId)) {
+      const { yolda } = (await emirNetleri(db, [t.malzemeId], [t.uretimEmriId]))(satirlar[0]!, t.uretimEmriId);
+      return yolda > 0n && t.miktar > kalan ? secim() : null;
+    }
     return t.miktar <= pay(t.uretimEmriId) ? { tur: 'emir', uretimEmriId: t.uretimEmriId } : secim();
   }
   if (t.miktar <= kalan) return { tur: 'emirsiz' };

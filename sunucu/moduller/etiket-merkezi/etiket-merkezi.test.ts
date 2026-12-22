@@ -593,6 +593,26 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.ok(kararli.includes('HURDA'), kararli.join(' | '));
     assert.ok(kararli.some((m) => m.includes('NCR NCR-7')), kararli.join(' | '));
 
+    // 4694: hatalı parçanın kendi lotu etikette; lot akışındaki emirde lotu ayrılmamış kayıt bunu yazar, akış dışındaki emirde satır yok.
+    const lotSatiri = async (sablon = 'hatali-parca-100x50'): Promise<string[]> => {
+      const m = ((await al(yonetici, adres(sablon, String(kayit)))).json() as KayitCiktiCevabi).onizleme.flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+      return [m.includes('LOT') ? 'LOT' : '', ...m.filter((x) => x.startsWith('UL-') || x === 'Lot ayrılmadı')];
+    };
+    assert.deepEqual(await lotSatiri(), ['']);
+    await sahip.sorgu('INSERT INTO stok_uretim_lotu_emri (uretim_emri_id, kisi_id) VALUES ($1, $2)', [e.id, yoneticiId]);
+    assert.deepEqual(await lotSatiri(), ['LOT', 'Lot ayrılmadı']);
+    const lotAc = async (sira: number, no: string, kok: number | null, ek: string | null, hatali: number | null): Promise<number> => (await sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, acan_kisi_id, adet, lot_no, kok_refakat_partisi_id, ek, hatali_kaydi_id)
+       VALUES ($1, $2, $3, $4, 2, $5, $6, $7, $8) RETURNING id`, [e.id, sira, e.malzemeNo, yoneticiId, no, kok, ek, hatali]))!.id;
+    const kok = await lotAc(1, 'UL-2699001', null, null, null);
+    const kLot = await lotAc(2, 'UL-2699001-K1', kok, 'K1', kayit);
+    assert.deepEqual(await lotSatiri(), ['LOT', 'UL-2699001-K1']);
+    assert.deepEqual(await lotSatiri('hatali-parca-100x100'), ['LOT', 'UL-2699001-K1'], 'kare etiket');
+    assert.deepEqual(await lotSatiri('hatali-parca-100x50-tam'), ['LOT', 'UL-2699001-K1'], 'tam bilgi yerleşimi');
+    const hLot = await lotAc(3, 'UL-2699001-H1', kok, 'H1', null);
+    await sahip.sorgu("INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id) VALUES ($1, $2, 'hurda', 2, $3)", [kLot, hLot, yoneticiId]);
+    assert.deepEqual(await lotSatiri(), ['LOT', 'UL-2699001-H1'], 'karardan sonra doğan lot');
+
     const dosya = ((await al(yonetici, '/etiket-merkezi/yazicilar')).json() as YazicilarCevabi).yazicilar.find((x) => x.ad === DOSYA.ad);
     assert.ok(dosya);
     const c = await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [kayit] } });

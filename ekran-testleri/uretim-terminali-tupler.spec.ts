@@ -466,7 +466,7 @@ test.describe('tezgâh şeridi (4399)', () => {
       expect(yazilar[0]).toMatchObject({ kind: 'good', delta: -3, pkgId: 'ekran-tup-99200' });
       expect(yazilar[0]?.toplu).toBeUndefined();
       await expect(terminal.getByRole('button', { name: /düş$/ })).toHaveCount(0);
-      // 4637 D5: Geri al hem Bildirimler satırında hem tuş sütununda durur; ikisi aynı eylemdir.
+      // 4637 D5: Geri al genişte tuş sütununda, darda yüzen karttadır; ikisi aynı eylemdir.
       await page.getByRole('button', { name: 'Geri al' }).first().click();
       await expect(sayi).toHaveText('15');
       await expect.poll(() => yazilar.length, { timeout: 10_000 }).toBe(2);
@@ -506,7 +506,7 @@ test.describe('tezgâh şeridi (4399)', () => {
     await serit.getByRole('button', { name: 'Onayla' }).click();
     await expect(serit.getByRole('button', { name: 'Onayla' })).toHaveCount(0);
     await expect.poll(() => olaylar.find((x) => x.state === 'stopped'), { timeout: 10_000 }).toMatchObject({ state: 'stopped', reason: 'D-02' });
-    // 4637 D5: Geri al hem Bildirimler satırında hem tuş sütununda durur; ikisi aynı eylemdir.
+    // 4637 D5: Geri al genişte tuş sütununda, darda yüzen karttadır; ikisi aynı eylemdir.
     await page.getByRole('button', { name: 'Geri al' }).first().click();
     await expect(serit.getByRole('button', { name: 'Onayla' })).toBeVisible();
     await bekleyeniGonder(page);

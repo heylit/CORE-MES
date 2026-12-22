@@ -279,6 +279,8 @@ export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1
 export const sayimLotu = (db: Db, g: servis.SayimLotuIstegi): ReturnType<typeof servis.sayimLotu> => servis.sayimLotu(db, g);
 export const sayimEmri = (db: Db, uretimEmriId: number): Promise<servis.SayimEmri> => servis.sayimEmri(db, uretimEmriId);
 // 4620 D8: Kalite Merkezi listesinde hatalı kaydının -K ve doğan lot numarası (salt okunur, tek sorgu).
+// 4694: emir lot akışında mı (Etiket Merkezi: lotu ayrılmamış hatalı kaydı etikette açıkça yazılır).
+export const emirLotAkisinda = (db: Db, uretimEmriId: number): Promise<boolean> => sorgular.emirLotAkisinda(db, uretimEmriId);
 export const hataliKayitLotlari = (db: Db, idler: readonly number[]): ReturnType<typeof servis.hataliKayitLotlari> => servis.hataliKayitLotlari(db, idler);
 export const karantinaAyir = (db: Db, g: servis.KarantinaIstegi): ReturnType<typeof servis.karantinaAyir> => akistan(db, 'terminal', () => servis.karantinaAyir(db, g));
 // 4637 D6: hatalı kaydı iptali -K lotunu iptal eder (stok yazılmaz); çağıranın işleminde.
@@ -367,7 +369,7 @@ export interface RefakatPartisiOzeti {
   id: number; uretimEmriId: number; etiket: string; qr: string; durum: 'acik' | 'iptal';
   // Depodan verilen lot (Etiket Merkezi kartın lot satırını basar, kart #127).
   lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
-  // 4348 A2: kartın açılışta yazılan adedi (3337-3 a; eski kartta null) ve hammaddenin adı, basılı kartta görünür.
+  // 4348 A2: kartın adedi (3337-3 a; eski kartta null; üretim lotunda bölünen ve kaliteye ayrılan düşer, 4694) ve hammaddenin adı, basılı kartta görünür.
   adet: number | null; malzemeAd: string | null;
   // 4620 D2b: üretim lotu numarası ve doğarken donan MM ve rota revizyonu; eski kartta null. Lotsuz hammaddeden doğan lotta lotNo null.
   uretimLot: UretimLotuKunyesi | null;

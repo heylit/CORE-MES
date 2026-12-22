@@ -18,6 +18,9 @@ export const kullaniciSemasi = z.object({
   acilisSayfasi: z.string().nullable().optional(),
   // Rol kodları: yalnız istemcinin rol başına varsayılan menüsü ve ana sayfası içindir (1390 a); yetki değildir.
   roller: z.array(z.string()).optional(),
+  // Görünüm seçiminde kullanılacak kodlar (4692): ekrandan açılan rolde kopyalandığı yerleşik rolün kodu durur. Yalnız `roller`den
+  // farklıysa gelir. Görünümdür, yetki değildir: sunucuda hiçbir karar buna bakmaz.
+  gorunumRolleri: z.array(z.string()).optional(),
   // Firma kişisi (1224 a): işlemlerinden bağımsız olarak yalnız portal ve oturum uçlarına girer. Yoksa iç kişidir.
   disIzleyici: z.boolean().optional(),
   // Sınırlı hesap (2158-1 a): yalnız okur; çekirdek yazmayı ve dosya indirmeyi kapatır. Yoksa iç kişidir.

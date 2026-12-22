@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { BilgiPaneli } from './BilgiPaneli.tsx';
-import type { TerminalUyarisi } from './Parcalar.tsx';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Is } from './tipler.ts';
 
@@ -35,9 +34,9 @@ const ISLER = [
 ];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(99300, 30, 'Freze', 'baslayabilir'), adim(99400, 40, 'Freze 2', 'onceki')] };
 
-function ciz(ek: { bakilan?: number; hata?: boolean; uyarilar?: TerminalUyarisi[]; projeAc?: () => void; is?: Is; rotaAc?: (i: number) => void } = {}) {
+function ciz(ek: { bakilan?: number; hata?: boolean; projeAc?: () => void; is?: Is; rotaAc?: (i: number) => void } = {}) {
   return render(
-    <BilgiPaneli uyarilar={ek.uyarilar ?? []} bilgiAc={() => undefined} isler={ISLER} ekranda={0} bakilan={ek.bakilan ?? -1} siradakiMi={(i) => i === 1}
+    <BilgiPaneli isler={ISLER} ekranda={0} bakilan={ek.bakilan ?? -1} siradakiMi={(i) => i === 1}
       sec={() => undefined} onizleme={ek.bakilan !== undefined ? { don: () => undefined, gec: () => undefined } : null}
       rota={{ v: ek.hata ? null : EKRAN_ROTASI, hata: ek.hata ?? false, ac: ek.rotaAc ?? (() => undefined) }} durum={<span className="tc-ay1-kd">Başlamadı</span>} is={ek.is ?? ISLER[0]!} projeAc={ek.projeAc ?? null} />,
   );
@@ -62,12 +61,6 @@ describe('üst panel: işler ve seçili işin rotası (4152 E)', () => {
     expect(rota.textContent).not.toContain('okunamadı');
     expect(within(rota).getByText(/UE-ORN-2/)).toBeTruthy();
     expect(rota.querySelector('[aria-current="step"]')?.textContent).toContain('Op 20');
-  });
-
-  it('rozet 99\'u aşınca "99+" yazar', () => {
-    const uyarilar = Array.from({ length: 120 }, (_, i): TerminalUyarisi => ({ anahtar: `u${String(i)}`, simge: 'alert', metin: `ORN uyarı ${String(i)}`, ton: 'sirada' }));
-    ciz({ uyarilar });
-    expect(screen.getByRole('region', { name: 'İşin bildirimleri' }).querySelector('.tc-ay1-bp-sayi')?.textContent).toBe('99+');
   });
 
   it('Proje bilgileri başlığı yalnız ekranda iş varken aktif işin ayrıntısını açar (4240 D2)', () => {

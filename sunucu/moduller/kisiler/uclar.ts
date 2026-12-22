@@ -3,7 +3,7 @@ import { uc } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   eksikBilgiOzetiCevabi, hesapAcCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisilerCevabi, parolaGovdesi, pinVerCevabi, rolGovdesi,
-  pinVerGovdesi, rolIslemiGovdesi, sinirliHesapGovdesi, rolIslemleriCevabi, rolParametresi, rollerCevabi, surumGovdesi, tamamCevabi,
+  pinVerGovdesi, rolIslemiGovdesi, sinirliHesapGovdesi, rolDuzenleGovdesi, rolEkleCevabi, rolEkleGovdesi, rolIslemleriCevabi, rolParametresi, rollerCevabi, surumGovdesi, tamamCevabi,
   raciCevabi, raciFaaliyetGovdesi, raciFaaliyetGuncelleGovdesi, raciFaaliyetSemasi, raciKapsamSorgusu, raciKaydetGovdesi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import {
@@ -14,6 +14,7 @@ import {
 import {
   VEKALET_ISLEMLERI, vekaletEkleCevabi, vekaletEkleGovdesi, vekaletIptalGovdesi, vekaletParametresi, vekaletSecenekleriCevabi, vekaletSemasi, vekaletlerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
+import { rolAc, rolDuzenle, rolKaldir } from './ozel-rol/servis.ts';
 import * as vekalet from './vekalet/servis.ts';
 
 // Ortak kişi seçicisini çağıran modüller (karar 1321 b): kişiler, bugün kişi seçen istasyonlar (atama), mesaj ve Arkon.
@@ -241,6 +242,33 @@ export const uclar = [
     govde: rolIslemiGovdesi,
     cevap: rolIslemleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => rolIslemiDegistir(db, kullanici.id, parametre.id, govde.islem, govde.verildi),
+  }),
+  // KS-12 (4692): rol ekrandan açılır, düzenlenir, silinir. Uçlar rol yönetene açıktır; değişikliği yalnız bayraklı kişi yapar (servis).
+  uc({
+    yontem: 'POST',
+    yol: '/roller',
+    yetki: 'kisiler.rol-yonet',
+    govde: rolEkleGovdesi,
+    cevap: rolEkleCevabi,
+    tekrarKorumali: true,
+    isle: ({ db, kullanici, govde, denetimEki }) => rolAc(db, kullanici.id, govde, denetimEki),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/roller/:id/duzenle',
+    yetki: 'kisiler.rol-yonet',
+    parametre: rolParametresi,
+    govde: rolDuzenleGovdesi,
+    cevap: rolIslemleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => rolDuzenle(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/roller/:id/sil',
+    yetki: 'kisiler.rol-yonet',
+    parametre: rolParametresi,
+    cevap: rolIslemleriCevabi,
+    isle: ({ db, kullanici, parametre, denetimEki }) => rolKaldir(db, kullanici.id, parametre.id, denetimEki),
   }),
   // Kişiye rolünün üstüne ek işlem (kart #1233). Liste kimin neye fiilen sahip olduğunu ele verir; matris gibi yalnız rol yönetene açık.
   uc({

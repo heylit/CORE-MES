@@ -8,7 +8,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kuralGecisiAyrintisi, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import {
-  emirBaslat, emirDevam, emirDuraklat, kuralGecisleri, makineDevral, planAyrimiCozucusu, sahaAtamasiCozucusu, smartesHareketi, uretimEmriAc,
+  emirBaslat, emirDevam, emirDuraklat, kuralGecisleri, makineDevral, planAyrimiCozucusu, planPaylariCozucusu, sahaAtamasiCozucusu, smartesHareketi, uretimEmriAc,
 } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet, type HazirlikCozucusu } from './hazirlik.ts';
@@ -281,6 +281,119 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => smartesHareketi(db, operator.id, emir, i1, { tur: 'baslat', an, makineIdleri: [ayrilmis] }, 1));
     const [iz] = await izler(emir);
     assert.deepEqual([iz?.kural, iz?.kip, iz?.gerekce, iz?.kisiId], ['makine-ayrimi', 'gec', null, operator.id]);
+  });
+
+  // ---------------- 4693 D2 (kullanıcı kartı 22.12 madde 1 a): emirde seçili olmayan makine ----------------
+  const EMIR_DISI = 'uretim-emirleri.terminal-emir-makinesi-disi';
+  const terminalden = <T>(is: (db: Parameters<typeof emirBaslat>[0]) => Promise<T>) => o().vt.tx((db) => operatorTerminaliyle(db, () => is(db)));
+  const baslat = (emir: number, makine: number, g?: KuralGecisi) => terminalden((db) => emirBaslat(db, operator, emir, [makine], undefined, undefined, undefined, g));
+  const devam = (emir: number, makine?: number, g?: KuralGecisi) => terminalden((db) => emirDevam(db, operator, emir, makine === undefined ? undefined : [makine], undefined, undefined, g));
+  const calistigi = (emir: number) => o().sahip.sorgu<{ makine_id: number }>('SELECT makine_id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL', [emir])
+    .then((l) => l.map((x) => x.makine_id));
+
+  test('4693 kurulum: emirde seçili olmayan makinede başlatma gerekçe ister, iz kalır; adımın makinesi ve adayı sorulmaz', async () => {
+    const m1 = await makineKur(), aday = await makineKur(), disi = await makineKur();
+    const kur = async () => {
+      const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(m1);
+      await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_adayi (is_emri_id, makine_id, birim_sure_dk) VALUES ($1, $2, 3)', [i1, aday]);
+      return emir;
+    };
+    const e1 = await kur();
+    await assert.rejects(baslat(e1, disi), (h: unknown) => {
+      const [x] = kuralGecisiAyrintisi.parse((h as UygulamaHatasi).ayrinti).kuralGecisi;
+      assert.equal(x?.kural, 'emir-makinesi-disi');
+      assert.match(x?.metin ?? '', /^KGM\d+ üretim emrinde bu adım için seçili değil; emirde seçili makineler: KGM\d+, KGM\d+\.$/);
+      return true;
+    });
+    assert.deepEqual([await izler(e1), await calistigi(e1)], [[], []], 'red iz ve çalışma bırakmaz');
+    await baslat(e1, disi, gecis('emir-makinesi-disi'));
+    const [iz] = await izler(e1);
+    assert.deepEqual([iz?.kural, iz?.kip, iz?.eylem, iz?.gerekce, iz?.kisiId, iz?.makineIdleri],
+      ['emir-makinesi-disi', 'sor', 'baslat', 'ORN-TEZGAH arızalı, bakım bekleniyor', operator.id, [disi]]);
+    assert.deepEqual(await calistigi(e1), [disi]);
+    await terminalden((db) => emirDuraklat(db, operator, e1));
+    for (const m of [m1, aday]) {
+      const e = await kur();
+      await baslat(e, m);
+      assert.deepEqual([await izler(e), await calistigi(e)], [[], [m]]);
+      await terminalden((db) => emirDuraklat(db, operator, e));
+    }
+  });
+
+  test('4693 kipler: Durdurur gerekçeyle de geçmez; Uyarır sorulmadan geçer, iz gerekçesiz yazılır', async (t) => {
+    t.after(() => o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [EMIR_DISI]));
+    const m1 = await makineKur(), disi = await makineKur();
+    const { uretimEmriId: emir } = await ac(m1);
+    await kip(EMIR_DISI, 'durdur');
+    await assert.rejects(baslat(emir, disi, gecis('emir-makinesi-disi')), duzCakisma);
+    await kip(EMIR_DISI, 'gec');
+    await baslat(emir, disi);
+    assert.deepEqual((await izler(emir)).map((x) => [x.kural, x.kip, x.gerekce]), [['emir-makinesi-disi', 'gec', null]]);
+  });
+
+  test('4693 sürdürme: başka makine seçilirse gerekçe ister; son çalıştığı makinede, seçimsiz ve emrin makinesinde sorulmaz', async () => {
+    const m1 = await makineKur(), disi = await makineKur();
+    const { uretimEmriId: emir } = await ac(m1);
+    const dur = () => terminalden((db) => emirDuraklat(db, operator, emir));
+    await baslat(emir, m1);
+    await dur();
+    await assert.rejects(devam(emir, disi), gecisReddi(['emir-makinesi-disi']));
+    await devam(emir, disi, gecis('emir-makinesi-disi'));
+    await dur();
+    await devam(emir, disi);
+    await dur();
+    await devam(emir);
+    assert.deepEqual(await calistigi(emir), [disi]);
+    await dur();
+    await devam(emir, m1);
+    assert.deepEqual((await izler(emir)).map((x) => x.eylem), ['devam']);
+  });
+
+  test('4693: makine ataması kendi kuralına bağlıdır, kişi atamasında yine sorulur; bölünmüş payın makinesi emirdedir', async (t) => {
+    t.after(() => planPaylariCozucusu(null));
+    await kip(ATAMA, 'sor');
+    const m1 = await makineKur(), disi = await makineKur();
+    const a = await ac(m1), b = await ac(m1), c = await ac(m1);
+    atamalar.set(a.isEmriIdleri[0]!, { tur: 'makine', id: m1, hedef: 'ORN-HEDEF', istasyonId });
+    atamalar.set(b.isEmriIdleri[0]!, { tur: 'kisi', id: operator.id, hedef: 'ORN-KISI', istasyonId: null });
+    await assert.rejects(baslat(a.uretimEmriId, disi), gecisReddi(['atama-disi']));
+    await assert.rejects(baslat(b.uretimEmriId, disi), gecisReddi(['emir-makinesi-disi']));
+    planPaylariCozucusu(async () => new Map([[c.isEmriIdleri[0]!, [{ no: 1, adet: 5, makineId: m1, kisiId: null }, { no: 2, adet: 5, makineId: disi, kisiId: null }]]]));
+    await baslat(c.uretimEmriId, disi);
+    assert.deepEqual(await izler(c.uretimEmriId), []);
+    // Payı Hazırlık başka makineye verdiyse planın pay makinesi de emirdedir: yalnız atama kuralı sorar, aynı seçim iki kez sorulmaz.
+    const d = await ac(m1), planda = await makineKur();
+    planPaylariCozucusu(async () => new Map([[d.isEmriIdleri[0]!, [
+      { no: 1, adet: 5, makineId: m1, kisiId: null }, { no: 2, adet: 5, makineId: disi, kisiId: null, plan: { makineId: planda, kisiId: null, hedef: 'ORN-HEDEF' } },
+    ]]]));
+    await assert.rejects(baslat(d.uretimEmriId, planda), gecisReddi(['atama-disi']));
+  });
+
+  // Risk 4693 K3: SmartES ve elle giriş olmuş işi yazar; sorulursa kayıt kaybolur.
+  test('4693: SmartES, elle ve terminal dışı kanalda sorulmaz, iz yazılmaz', async () => {
+    const an = new Date().toISOString(); // saat-serbest: SmartES başlatmasının anı, yalnız kural sınanır
+    const m1 = await makineKur();
+    const kanallar: ((emir: number, i1: number, m: number) => Promise<unknown>)[] = [
+      (emir, i1, m) => terminalden((db) => smartesHareketi(db, operator.id, emir, i1, { tur: 'baslat', an, makineIdleri: [m] }, 1)),
+      (emir, _i, m) => o().vt.tx((db) => elleEngelleriyle(db, () => emirBaslat(db, operator, emir, [m]))),
+      (emir, _i, m) => o().vt.tx((db) => emirBaslat(db, operator, emir, [m])),
+    ];
+    for (const kanal of kanallar) {
+      const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(m1);
+      const m = await makineKur();
+      await kanal(emir, i1!, m);
+      assert.deepEqual([await izler(emir), await calistigi(emir)], [[], [m]]);
+    }
+  });
+
+  test('4693 göç: iz tablosu yeni kuralı ve öncekileri kabul eder; elle kipinde ve uydurma kuralda reddeder', async () => {
+    const { uretimEmriId: emir } = await ac(await makineKur());
+    const ekle = (kural: string, kipi: string) => o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti) VALUES ($1, $2, $3, $4, 'baslat', NULL, 'ORN')`, [emir, operator.id, kural, kipi]);
+    for (const k of ['emir-makinesi-disi', 'smartes-calisiyor', 'lotta-hurda']) await ekle(k, 'gec');
+    await ekle('fason-sira', 'elle');
+    await assert.rejects(ekle('emir-makinesi-disi', 'elle'), /elle_kurali/);
+    await assert.rejects(ekle('emir-makinesi-uydurma', 'gec'), /kural_degeri/);
   });
 
   test('iz tablosu yalnız eklenir; kısa gerekçe veritabanında da reddedilir', async () => {

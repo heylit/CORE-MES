@@ -23,10 +23,11 @@ const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/event
 
 function kur(
   kipler: Record<string, string>, ek: (adres: string, istek?: RequestInit) => Response | null = () => null,
-  kayitEkle?: (tur: string, satirlar: Record<string, unknown>[]) => unknown,
+  kayitEkle?: (tur: string, satirlar: Record<string, unknown>[]) => unknown, pakete: object = {}, durum?: string,
 ): { istekler: Istek[]; ayrimOkundu: () => boolean } {
   const istekler = sunucuKur(ISTASYONLU, {
-    belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] }, ...(kayitEkle ? { kayitEkle } : {}),
+    belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...PAKET, ...pakete } }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      ...(durum ? { results: [{ kimlik: PAKET.id, surum: 1, govde: { machine: 'IST-1', id: PAKET.id, pkgId: PAKET.id, orderNo: PAKET.no, state: durum, good: 0, scrap: 0, at: 1 } }] } : {}) }, ...(kayitEkle ? { kayitEkle } : {}),
   });
   const asil = globalThis.fetch;
   let ayrim = false;
@@ -51,6 +52,9 @@ function kur(
 
 const AYRIM = 'uretim-emirleri.terminal-makine-ayrimi';
 const CNC = 'madde:cnc';
+
+// 4693 D2: cihazın makinesi emirde seçili değil ve emrin makinesi başka.
+const EMIR_DISI = 'uretim-emirleri.terminal-emir-makinesi-disi';
 
 async function bagliCihazdaBaslat(kip: string): Promise<Istek[]> {
   window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
@@ -163,5 +167,71 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     expect(document.body.textContent).toMatch(/Sırada/);
     await new Promise((r) => setTimeout(r, 2500));
     expect(document.body.textContent).not.toMatch(/Çalışıyor|Üretim başladı/);
+  }, 40000);
+
+  // 4693 D2: devralınan makine emirde seçili değilse sunucu devralmayı gerekçe ister diye reddeder; pencere açılır, aynı devralma gerekçeyle gider.
+  async function devralmayaKadar(cevaplar: (() => Response)[]): Promise<unknown[]> {
+    const gidenler: unknown[] = [];
+    kur({ 'uretim-emirleri.terminal-kartsiz-baslatma': 'sor' }, (a, istek) => {
+      if (!a.endsWith('/arkon/makine-devral')) return null;
+      gidenler.push(JSON.parse(String(istek?.body)));
+      return cevaplar[gidenler.length - 1]!();
+    }, (tur, satirlar) => {
+      const baslat = tur === 'events' ? satirlar.find((x) => x['state'] === 'running') : undefined;
+      if (baslat === undefined) return { eklenen: satirlar.length };
+      return { eklenen: 0, uyarilar: [], reddedilen: [{ cid: String(baslat['cid']), ileti: 'MK-2 dolu', tmiDurum: 'queued', makineDolu: {
+        devralEmirId: 77, doluOlan: { kullanimId: 5, makine: { id: 2, ad: 'Deneme makine 2' }, emir: { id: 88, emirNo: 'UE-DENEME-88' }, kisi: { id: 9, ad: 'Deneme kişi' }, baslama: '2026-10-21T10:30:00+03:00' },
+      } }] };
+    });
+    arkonAc('/uretim-terminali');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-77/ }, { timeout: 10000 })).toBeTruthy();
+    const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
+    await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
+    fireEvent.click(baslat);
+    const k = await screen.findByRole('dialog', { name: 'Malzeme etiketini okut' }, { timeout: 10000 });
+    fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
+    fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
+    fireEvent.click(await screen.findByRole('button', { name: DEVRAL }, { timeout: 15000 }));
+    const p = await screen.findByRole('dialog', { name: 'Bu iş şu kurala takıldı' }, { timeout: 10000 });
+    expect(p.textContent).toContain('Emirde seçili olmayan makine');
+    expect(screen.queryByRole('button', { name: DEVRAL })).toBeNull();
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN-TEZGAH-1 arızalı' } });
+    return gidenler;
+  }
+  const DEVRAL = 'Durdur ve başlat';
+  const DISI_RET = () => new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'MK-2 bu emirde seçili değil.', ayrinti: { kuralGecisi: [{ kural: 'emir-makinesi-disi', metin: 'MK-2 bu emirde seçili değil.' }] } }), { status: 409 });
+
+  it('4693 D2: gerekçe isteyen devralma pencereyi açar, aynı devralma gerekçeyle yeniden gönderilir', async () => {
+    const gidenler = await devralmayaKadar([DISI_RET, () => new Response(JSON.stringify({ tamam: true }), { status: 200 })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle başlat' }));
+    await waitFor(() => { expect(gidenler).toHaveLength(2); }, { timeout: 10000 });
+    expect(gidenler[1]).toEqual({ ...(gidenler[0] as object), kuralGecisi: { kurallar: ['emir-makinesi-disi'], gerekce: 'ORN-TEZGAH-1 arızalı' } });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Bu iş şu kurala takıldı' })).toBeNull(); }, { timeout: 10000 });
+    expect(await screen.findByText(/UE-DENEME-88 durduruldu; işiniz başlatıldı/)).toBeTruthy();
+  }, 40000);
+
+  it('4693 D2: devralma gerekçesi yine reddedilirse pencere nedeniyle açık kalır; Vazgeç işin başlatılmadığını söyler', async () => {
+    const gidenler = await devralmayaKadar([DISI_RET, () => new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'Kural artık durdurur.' }), { status: 409 })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Gerekçeyle başlat' }));
+    expect(await screen.findByText(/Kural artık durdurur/, undefined, { timeout: 10000 })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Bu iş şu kurala takıldı' })).getByRole('button', { name: /Vazgeç/ }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Bu iş şu kurala takıldı' })).toBeNull(); }, { timeout: 10000 });
+    expect(gidenler).toHaveLength(2);
+  }, 40000);
+
+  // Ayardaki iş başka makineye bağlı cihazda da görünür. Kural soracaksa "Plan başka makinede" ayrıca sorulmaz; kural Direkt geç'teyse eski soru kalır.
+  it.each([['sor', false], ['gec', true]])('4693 D2: emirde seçili olmayan bağlı makinede kip %s iken plan farkı penceresi: %s', async (kip, acilir) => {
+    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
+    window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
+    kur({ [EMIR_DISI]: kip, [AYRIM]: 'gec', 'uretim-emirleri.terminal-kartsiz-baslatma': 'sor' }, undefined, undefined, { mc: 'MK-1' }, 'setup');
+    arkonAc('/uretim-terminali');
+    expect(await screen.findByRole('heading', { name: /UE-DENEME-77/ }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 500));
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat|Üretime/ }));
+    if (acilir) expect(await screen.findByRole('dialog', { name: 'Plan başka makinede' }, { timeout: 10000 })).toBeTruthy();
+    else {
+      await new Promise((r) => setTimeout(r, 700));
+      expect(screen.queryByRole('dialog', { name: 'Plan başka makinede' })).toBeNull();
+    }
   }, 40000);
 });

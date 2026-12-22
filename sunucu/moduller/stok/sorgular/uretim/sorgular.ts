@@ -133,18 +133,18 @@ export const emrinDepodakiKonumlari = async (db: Db, malzemeId: number, statuId:
       WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2 AND p.uretim_emri_id = $3 AND b.kalite_durumu = 'serbest' AND b.miktar > 0
         AND (k.tur = ANY($4::text[]) OR (k.tur = 'istasyon' AND k.istasyon_id = ANY($5::int[])))
       GROUP BY b.konum_id ORDER BY min(b.ilk_giris), b.konum_id`, [malzemeId, statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI], depoIstasyonlari])).map((x) => x.k);
-// 4685: malzemenin emirli hareketleriyle yerlere giren eksi çıkan, emrin yoldaki teslimi düşülmüş ($1 malzeme). Geri alma satırı emrini ve
+// 4685: malzemenin emirli hareketleriyle yerlere giren eksi çıkan, emrin yoldaki teslimi düşülmüş ($1 malzemeler). Geri alma satırı emrini ve
 // ters yönünü taşıdığından kendiliğinden düşer. Satın alma lotundaki parçanın emri yalnız hareketlerinden bilinir.
 const EMIRLI_AKIS_SQL = `
-       SELECT h.id, h.uretim_emri_id AS emir, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu,
+       SELECT h.id, h.malzeme_id AS malzeme, h.uretim_emri_id AS emir, h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu,
               COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar AS m
-         FROM stok_hareketi h WHERE h.malzeme_id = $1 AND h.uretim_emri_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
+         FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id IS NOT NULL AND h.hedef_konum_id IS NOT NULL
        UNION ALL
-       SELECT h.id, h.uretim_emri_id, h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar
-         FROM stok_hareketi h WHERE h.malzeme_id = $1 AND h.uretim_emri_id IS NOT NULL AND h.kaynak_konum_id IS NOT NULL
+       SELECT h.id, h.malzeme_id, h.uretim_emri_id, h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar
+         FROM stok_hareketi h WHERE h.malzeme_id = ANY($1::int[]) AND h.uretim_emri_id IS NOT NULL AND h.kaynak_konum_id IS NOT NULL
        UNION ALL
-       SELECT NULL, t.uretim_emri_id, t.kaynak_konum_id, t.parti_id, t.statu_id, t.kalite_durumu, -t.miktar
-         FROM stok_teslim t WHERE t.malzeme_id = $1 AND t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL`;
+       SELECT NULL, t.malzeme_id, t.uretim_emri_id, t.kaynak_konum_id, t.parti_id, t.statu_id, t.kalite_durumu, -t.miktar
+         FROM stok_teslim t WHERE t.malzeme_id = ANY($1::int[]) AND t.durum = 'yolda' AND t.uretim_emri_id IS NOT NULL`;
 // Bir bakiye satırında emirlerin payı (artı neti olan emirler, ilk hareketi eski olan önce).
 export const yerdekiEmirNetleri = (
   db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu },
@@ -152,7 +152,7 @@ export const yerdekiEmirNetleri = (
   db.sorgu(
     `SELECT a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.konum = $2 AND a.parti IS NOT DISTINCT FROM $3 AND a.statu IS NOT DISTINCT FROM $4 AND a.kalite = $5
-      GROUP BY a.emir HAVING sum(a.m) > 0 ORDER BY min(a.id), a.emir`, [b.malzemeId, b.konumId, b.partiId, b.statuId, b.kaliteDurumu]);
+      GROUP BY a.emir HAVING sum(a.m) > 0 ORDER BY min(a.id), a.emir`, [[b.malzemeId], b.konumId, b.partiId, b.statuId, b.kaliteDurumu]);
 // Emrin depodaki serbest payı, konum ve parti başına (en eski giriş önce): raf ve zemin gibi kalıcı yerler ile depo istasyonları. Pay net
 // kadardır; bakiyeyi ve yoldaki teslimlere ayrılanı çağıran düşer.
 export const emrinDepodakiPaylari = (
@@ -166,10 +166,20 @@ export const emrinDepodakiPaylari = (
             COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                         AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan
        FROM net n JOIN stok_konum k ON k.id = n.konum
-       JOIN stok_bakiye b ON b.konum_id = n.konum AND b.malzeme_id = $1 AND b.parti_id IS NOT DISTINCT FROM n.parti AND b.statu_id IS NOT DISTINCT FROM $2
+       JOIN stok_bakiye b ON b.konum_id = n.konum AND b.malzeme_id = ANY($1::int[]) AND b.parti_id IS NOT DISTINCT FROM n.parti AND b.statu_id IS NOT DISTINCT FROM $2
                          AND b.kalite_durumu = 'serbest' AND b.miktar > 0
       WHERE k.tur = ANY($4::text[]) OR (k.tur = 'istasyon' AND k.istasyon_id = ANY($5::int[]))
-      ORDER BY b.ilk_giris, b.id`, [malzemeId, statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI], depoIstasyonlari]);
+      ORDER BY b.ilk_giris, b.id`, [[malzemeId], statuId, uretimEmriId, [...RAFA_HEDEF_TURLERI], depoIstasyonlari]);
+// 4700: emirlerin statülü serbest satırlardaki parçası, satırın anahtarıyla: `net` emrin orada duran (yoldaki teslimi dahil) parçası,
+// `yolda` emrin oradan yola çıkardığı.
+export interface EmirSatirNeti { malzemeId: number; konumId: number; partiId: number | null; statuId: number; uretimEmriId: number; net: string; yolda: string }
+export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], emirIdler: readonly number[]): Promise<EmirSatirNeti[]> =>
+  db.sorgu(
+    `SELECT a.malzeme AS "malzemeId", a.konum AS "konumId", a.parti AS "partiId", a.statu AS "statuId", a.emir AS "uretimEmriId",
+            COALESCE(sum(a.m) FILTER (WHERE a.id IS NOT NULL), 0)::text AS net, COALESCE(-sum(a.m) FILTER (WHERE a.id IS NULL), 0)::text AS yolda
+       FROM (${EMIRLI_AKIS_SQL}) a
+      WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
+      GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
 // Bu konumda emrin partisinde önceki statülerden hedef statüye net dönüşüm (geri dönüşler düşülmüş); düzeltme önce bunları geri çevirir.
 export const netStatuDonusumleri = (db: Db, konumId: number, malzemeId: number, emirler: number | readonly number[], hedefStatuId: number | null): Promise<{ partiId: number; oncekiStatuId: number | null; miktar: string }[]> =>
   db.sorgu(

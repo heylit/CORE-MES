@@ -129,7 +129,7 @@ describe('stok: teslim ve istek bildirimleri (gerçek PostgreSQL)', () => {
     }
     // Teslimi alamayanlar: stok.istek taşımayan istasyon kişisi ve yalnız stok.transfer taşıyan depo kişisi.
     for (const [kod, islem] of [['tb_istasyon_istsiz', null], ['tb_yalniz_transfer', 'stok.transfer']] as const) {
-      const r = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ($1, 'ORN rol') RETURNING id", [kod]))!.id;
+      const r = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ($1, 'ORN ' || $1) RETURNING id", [kod]))!.id;
       await ortam.sahip.sorgu("DELETE FROM rol_islemi WHERE rol_id = $1 AND islem = 'stok.istek'", [r]);
       if (islem !== null) await ortam.sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [r, islem]);
     }

@@ -237,7 +237,7 @@ export function BekleyenPenceresi({ acik, kapat, liste, kopuk, coz }: {
 
 // Sayacın üstünde tek çip (3158 a): yalnız bekleyen, karar bekleyen ya da bu oturumda reddedilen işlem varken görünür.
 // Ret, bekleyen gönderimden önce gelir (4049): operatör sayımın kaydedilmediğini hemen görür.
-// 4152: genişte çipin yerine üstteki Bildirimler satırında aynı ileti (öncelik çipinkidir: karar, ret, bekleyen).
+// 4152: genişte çipin yerine bildirimlerde aynı ileti (öncelik çipinkidir: karar, ret, bekleyen).
 export function bekleyenBildirimi(liste: readonly Bekleyen[], kopuk: boolean, ac: () => void): TerminalUyarisi | null {
   const s = bekleyenSayilari(liste);
   if (s.karar > 0) return { anahtar: 'bekleyen', simge: 'alert', metin: `${String(s.karar)} işlem karar bekliyor`, ton: 'durdu', ac };

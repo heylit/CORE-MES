@@ -40,8 +40,8 @@ export const OTOMATIK_ISLER: readonly OtomatikIs[] = [
   // isteğe bağlıdır: emrin Refakat kartları bölümündeki düğme ve kart listeleri Etiket Merkezi'ni açar.
   {
     anahtar: 'refakat', olay: 'Refakat kartı açılınca (emre lot verilince)', tur: 'refakat-partisi', kopya: '2 (Kopya 1/2, 2/2)', basilacaklar: true, tekDokunus: 'basilacaklarda',
-    ekranlar: [{ ad: 'Üretim emri · Refakat kartları, Bas', yol: '/uretim-emirleri' }],
-    neden: 'Kart kendiliğinden basılmaz (sahada malzeme etiketi dolaşır); kâğıt isteğe bağlıdır, Basılacaklar\'dan ya da emrin ayrıntısından basılır.',
+    ekranlar: [{ ad: 'Üretim emri · Refakat kartları, Bas', yol: '/uretim-emirleri' }, { ad: 'Stok · Üretim lotları, Böl', yol: '/stok/uretim-lotlari' }],
+    neden: 'Kart kendiliğinden basılmaz (sahada malzeme etiketi dolaşır); kâğıt isteğe bağlıdır, Basılacaklar\'dan ya da emrin ayrıntısından basılır. Üretim lotu bölününce iki lotun kartı cihazın yazıcısına basılır.',
   },
   // 4404: istasyona yolda açılan her teslim malzeme etiketidir; yazıcı yoksa ya da hata verirse Basılacaklar'da kalır.
   {
