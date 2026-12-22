@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  degerOku, degerYaz, hucreYazisi, imzaYolu, isAramayaUyarMi, kadarYaz, sonrakiEsik, toplamDeger, vekilSiniri, yetkiGruplari, type HesapIsi, type ImzaGorevlisi,
+  degerOku, degerYaz, hucreYazisi, imzaYolu, isAramayaUyarMi, kadarYaz, limitAraligi, rolVekilleri, sonrakiEsik, toplamDeger, vekilSiniri, yetkiGruplari, type HesapIsi, type ImzaGorevlisi,
 } from './imza-yetkisi-hesap.ts';
 import type { ImzaRolu } from './imza-yetkisi-sabitleri.ts';
 import type { ImzaHucresi } from './sozlesme/imza-yetkileri.ts';
@@ -160,6 +160,24 @@ describe('imza yetkisi hesabı (4674)', () => {
     assert.deepEqual([finans.onaylar.length, finans.ikinciImza[0]?.sinir, finans.gorus.length], [0, '6 bin TL üstü', 1]);
     assert.equal(yetkiGruplari(isler, 'muhasebe-muduru').ikinciImza[0]?.aciklama, 'Finans Müdürü yerine');
     assert.equal(yetkiGruplari(isler, 'genel-mudur-yardimcisi').onaylar[0]?.aciklama, '6 bin TL üstü çift imza');
+  });
+
+  test('sınırsız hücre: tabloda "Sınırsız", kurulda ve limit şeridinde "üstü" yazılır', () => {
+    const i = is([h('birim-muduru', { ustSinir: '700' }), h('genel-mudur')]);
+    assert.equal(hucreYazisi(i, 'genel-mudur')?.ust, 'Sınırsız');
+    assert.equal(limitAraligi(i, i.hucreler[1]!), '700 TL üstü');
+    assert.equal(limitAraligi(i, i.hucreler[0]!), "700 TL'ye kadar");
+    assert.equal(hucreYazisi(KADEMELI, 'yonetim-kurulu')?.ust, '40 bin TL üstü');
+    // Kişiye göre değişen işte kimin için onayladığı hücrede okunur.
+    assert.equal(hucreYazisi(is([h('genel-mudur', { altMetin: 'ORN müdür' })], { olcu: 'yok', tur: 'kisiye-gore' }), 'genel-mudur')?.ust, 'Onaylar: ORN müdür');
+  });
+
+  test('rol vekilleri: işlere göre değişen vekiller bir kez yazılır, onaylamayan rol listede yoktur', () => {
+    const isler = [KADEMELI, is([h('birim-muduru', { vekil: 'diger-mudur' }), h('finans-muduru', { eylem: 'gorus' })]), is([h('birim-muduru', { vekil: 'birim-sefi' }), h('genel-mudur', { vekil: 'yok' })])];
+    assert.deepEqual(rolVekilleri(isler).map((v) => [v.rol, v.vekiller]), [
+      ['birim-sefi', ['diğer şef']], ['birim-muduru', ['Birim Şefi', 'diğer müdür']], ['genel-mudur-yardimcisi', ['Genel Müdür']],
+      ['genel-mudur', ['Genel Müdür Yardımcısı', 'vekili yok, beklenir']], ['yonetim-kurulu', ['Vekili yoktur, kurul kararı gerekir']],
+    ]);
   });
 
   test('arama: her sözcük geçmeli; büyük küçük ve Türkçe harf ayrılmaz, arama sözcükleri de aranır', () => {

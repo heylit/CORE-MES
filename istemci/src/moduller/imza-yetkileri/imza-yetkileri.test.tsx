@@ -45,8 +45,7 @@ describe('İmza yetkileri sayfası (4674 D1)', () => {
 
   it('yürürlükteki revizyonun kimliği görünür; okuma hatasında yeniden denenir', async () => {
     kur(<ImzaYetkileri />, { yururlukte: revizyon() });
-    expect(await screen.findByText('ORN-KRR-7')).toBeTruthy();
-    expect(screen.getByText('01.02.2026')).toBeTruthy();
+    expect(await screen.findByText('ORN-BLG-1, revizyon 3, 01.02.2026, kurul kararı ORN-KRR-7. Bu sayfa yalnız bilgi verir, onayı durdurmaz.')).toBeTruthy();
     cleanup();
     kur(<ImzaYetkileri />, null);
     expect(await screen.findByRole('button', { name: 'Yeniden dene' })).toBeTruthy();

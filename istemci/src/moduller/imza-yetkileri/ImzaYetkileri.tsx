@@ -1,21 +1,36 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { ImzaRevizyonu, ImzaYetkileriCevabi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
-import { Bant, BilgiListesi, DurumKutusu, Kart, Rozet } from '../../ortak/arayuz/index.ts';
+import { Bant, DurumKutusu, FiltreCipleri, Rozet } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { ButunIsler } from './ButunIsler.tsx';
+import { KimImzalar } from './KimImzalar.tsx';
+import { KurallarVeGecmis } from './KurallarVeGecmis.tsx';
+import { RolYetkileri } from './RolYetkileri.tsx';
 import { anahtarlar } from './anahtarlar.ts';
+import './imza-yetkileri.css';
+
+const GORUNUMLER = [{ deger: 'kim', baslik: 'Kim imzalar?' }, { deger: 'rol', baslik: 'Benim yetkilerim' }, { deger: 'tablo', baslik: 'Bütün işler' }] as const;
 
 function Yururlukteki({ r }: { r: ImzaRevizyonu }) {
+  // Görünüm ve seçili iş adreste durur: tablodan işe geçen kişi geri tuşuyla tabloya döner, bağlantı paylaşılabilir.
+  const [adres, adresYaz] = useSearchParams();
+  const gorunum = GORUNUMLER.find((g) => g.deger === adres.get('gorunum'))?.deger ?? 'kim';
+  const secili = r.isler.find((i) => String(i.id) === adres.get('is')) ?? null;
+  const isAc = (id: number) => { adresYaz({ is: String(id) }); };
   return (
-    <Kart baslik={r.belgeAdi ?? 'İmza ve onay yetkileri'} sag={<Rozet ton="tamam">Yürürlükte</Rozet>}>
-      <BilgiListesi satirlar={[
-        ['Belge no', r.belgeNo],
-        ['Revizyon', String(r.no)],
-        ['Yürürlük', tarihMetni(r.yururluk)],
-        ['Kurul karar no', r.kurulKararNo],
-        ['İş sayısı', String(r.isler.length)],
-      ]} />
-    </Kart>
+    <div className="iy">
+      <p className="iy-kunye">
+        <Rozet ton="tamam">Yürürlükte</Rozet>
+        <span>{[r.belgeNo, `revizyon ${String(r.no)}`, tarihMetni(r.yururluk), r.kurulKararNo === null ? null : `kurul kararı ${r.kurulKararNo}`].filter((m) => m !== null).join(', ')}. Bu sayfa yalnız bilgi verir, onayı durdurmaz.</span>
+      </p>
+      <FiltreCipleri etiket="Görünüm" secenekler={GORUNUMLER} secili={gorunum} sec={(g) => { adresYaz(g === 'kim' ? (secili ? { is: String(secili.id) } : {}) : { gorunum: g }); }} />
+      {gorunum === 'kim' && <KimImzalar isler={r.isler} secili={secili} sec={isAc} />}
+      {gorunum === 'rol' && <RolYetkileri isler={r.isler} isAc={isAc} />}
+      {gorunum === 'tablo' && <ButunIsler isler={r.isler} isAc={isAc} />}
+      <KurallarVeGecmis r={r} />
+    </div>
   );
 }
 
@@ -31,7 +46,7 @@ export function ImzaYetkileri() {
         <Bant rol="note">Yürürlüğe girmemiş bir revizyon var; onu yalnız düzenleme yetkisi olanlar görür.</Bant>
       )}
       {yururlukte === null
-        ? <DurumKutusu durum="bos" mesaj="Yürürlükte imza yetkileri yok"><p>Yönetim Kurulu kararı girilen revizyon yürürlük tarihinde burada görünür.</p></DurumKutusu>
+        ? <div className="iy-bos"><DurumKutusu durum="bos" mesaj="Yürürlükte imza yetkileri yok"><p>Yönetim Kurulu kararı girilen revizyon yürürlük tarihinde burada görünür.</p></DurumKutusu></div>
         : <Yururlukteki r={yururlukte} />}
     </>
   );

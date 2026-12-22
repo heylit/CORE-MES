@@ -1,5 +1,4 @@
 import { IMZA_ROLLERI, type ImzaRolu, type IMZA_VEKILLERI } from './imza-yetkisi-sabitleri.ts';
-import { olcekle } from './ondalik.ts';
 import type { ImzaHucresi, ImzaIsi } from './sozlesme/imza-yetkileri.ts';
 
 // İmza yetkisi hesabı (4674, IY-1..IY-6): saf; ekran, PDF ve düzenleme denetimi aynı işlevi kullanır. Tutar kuruş, oran yüzde birin
@@ -10,6 +9,11 @@ export type ImzaVekili = Exclude<(typeof IMZA_VEKILLERI)[number], 'yok'>;
 export type ImzaGorevlisi = ImzaRolu | ImzaVekili;
 
 const BASAMAK = 2;
+// ondalik.ts zod taşır, istemci paketine girmez; burada gelen değer işaretsiz ve üssüz olduğundan basamak kaydırmak yeter.
+function olcekle(deger: string, basamak: number): bigint {
+  const [tam = '', kesir = ''] = deger.split('.');
+  return BigInt(tam + kesir.slice(0, basamak).padEnd(basamak, '0'));
+}
 const kurus = (deger: string): bigint => olcekle(deger, BASAMAK);
 export const sinirDegeri = (deger: string | null): bigint | null => (deger === null ? null : kurus(deger));
 
@@ -94,6 +98,13 @@ export function oncekiSinir(is: HesapIsi, rol: ImzaRolu): bigint | null {
   return sinirlar.length === 0 ? null : sinirlar.reduce((a, b) => (a > b ? a : b));
 }
 
+// Onaylayanın limit şeridindeki aralığı; şeritte bir öncekinin sınırı da yanında durur.
+export function limitAraligi(is: HesapIsi, h: ImzaHucresi): string {
+  if (h.ustSinir !== null) return kadarYaz(is.olcu, kurus(h.ustSinir));
+  const onceki = oncekiSinir(is, h.rol);
+  return onceki === null ? 'Sınırsız' : `${degerYaz(is.olcu, onceki)} üstü`;
+}
+
 /* ---------------- kim imzalar ---------------- */
 
 export interface ImzaAdimi {
@@ -171,7 +182,7 @@ export function imzaYolu(is: HesapIsi, soru: ImzaSorusu): ImzaYolu {
     const h = bulunan?.eylem === 'onaylar' ? bulunan : null;
     if (!yok.has(rol)) {
       const sinir = sinirDegeri(h?.ustSinir ?? null);
-      const neden = h === null ? 'Bir üst rol olarak onaylar.' : !olculu ? '' : sinir === null ? 'Sınırı yok.' : `Sınırı ${kadarYaz(is.olcu, sinir)}.`;
+      const neden = h === null ? 'Bir üst rol olarak onaylar.' : !olculu ? '' : sinir === null ? 'Limiti yok.' : `Limiti ${kadarYaz(is.olcu, sinir)}.`;
       // Sınırı yetmeyen vekil yedek diye yazılmaz.
       const vekil = h === null ? null : vekilGorevlisi(h);
       const yedek = h !== null && vekil !== null && !yok.has(vekil) && yeter(vekilSiniri(h), deger) ? vekil : null;
@@ -248,7 +259,9 @@ export function hucreYazisi(is: HesapIsi, rol: ImzaRolu): HucreYazisi | null {
   if (h.eylem === 'birinci-imza') return yazi('1. imza', { alt, ikiImza: true });
   const sinir = sinirDegeri(h.ustSinir);
   const onceki = oncekiSinir(is, rol);
-  const aralik = h.metin ?? (is.olcu === 'yok' ? 'Onaylar' : sinir !== null ? kadarYaz(is.olcu, sinir) : onceki !== null ? `${degerYaz(is.olcu, onceki)} üstü` : 'Sınırsız');
+  // Sınırsız rolde "üstü" yalnız kurulda ve her zaman çift imzalı işte yazılır; ötekiler küçük tutarı da onaylayabilir.
+  const ustuYazilir = rol === 'yonetim-kurulu' || is.tur === 'cift-sabit';
+  const aralik = h.metin ?? (is.olcu === 'yok' ? (is.tur === 'kisiye-gore' && h.altMetin !== null ? `Onaylar: ${h.altMetin}` : 'Onaylar') : sinir !== null ? kadarYaz(is.olcu, sinir) : ustuYazilir ? limitAraligi(is, h) : 'Sınırsız');
   if (is.tur === 'cift-sabit') return yazi(`2. imza, ${aralik}`, { alt, ikiImza: true });
   if (is.ciftImzaEsigi === null) return yazi(aralik, { alt });
   const esik = kurus(is.ciftImzaEsigi);
@@ -294,6 +307,17 @@ export function yetkiGruplari<I extends HesapIsi>(isler: readonly I[], gorevli: 
     }
   }
   return g;
+}
+
+// Rolün işlere göre vekilleri; belgede geçiş sırasıyla. Onayladığı iş yoksa rol listede yoktur.
+export function rolVekilleri(isler: readonly HesapIsi[]): { rol: ImzaRolu; vekiller: string[] }[] {
+  return IMZA_ROLLERI.flatMap((rol): { rol: ImzaRolu; vekiller: string[] }[] => {
+    const hucreler = isler.flatMap((is) => { const h = hucreBul(is, rol); return h !== null && (h.eylem === 'onaylar' || h.eylem === 'birinci-imza') ? [h] : []; });
+    if (hucreler.length === 0) return [];
+    if (rol === 'yonetim-kurulu') return [{ rol, vekiller: ['Vekili yoktur, kurul kararı gerekir'] }];
+    const vekiller = new Set(hucreler.flatMap((h) => (h.vekil === null ? [] : [h.vekil === 'yok' ? 'vekili yok, beklenir' : VEKIL_YAZISI[h.vekil]])));
+    return vekiller.size === 0 ? [] : [{ rol, vekiller: [...vekiller] }];
+  });
 }
 
 /* ---------------- arama ---------------- */

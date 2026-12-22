@@ -57,7 +57,7 @@ export const ONAYLAR_IKINCI_MENU = {
         { anahtar: 'gecmis', baslik: 'Onay geçmişi', yol: '/onaylar/gecmis', simge: 'clock', islem: 'sayfa.onaylar', okur: ['/bildirimler/onaylar'] },
         { anahtar: 'vekaletler', baslik: 'Vekaletler', yol: '/onaylar/vekaletler', simge: 'users', islem: 'sayfa.onaylar' },
         // 4674: ekranı ve verisi `imza-yetkileri` modülündedir; yalnız bilgi verir.
-        { anahtar: 'imza-yetkileri', baslik: 'İmza yetkileri', yol: '/onaylar/imza-yetkileri', simge: 'edit', islem: 'sayfa.imza-yetkileri', okur: ['/imza-yetkileri'] },
+        { anahtar: 'imza-yetkileri', baslik: 'İmza yetkileri', yol: '/onaylar/imza-yetkileri', simge: 'clipboard-check', islem: 'sayfa.imza-yetkileri', okur: ['/imza-yetkileri'] },
       ],
     },
   ],
