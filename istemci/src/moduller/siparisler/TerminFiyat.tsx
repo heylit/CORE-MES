@@ -10,7 +10,7 @@ import { BELIRSIZ_SAYI, belirsizSayi, fiyatMetni, miktarMetni, paraMetni, sayiGi
 import type { OdemeListeleri } from './odeme-kosulu.ts';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { KosulAlanlari, kosulAlaniEsle, kosulGovdesi, kosulHatalari, type KosulDegerleri } from './TeklifKosullari.tsx';
-import { fiyatGirdisi, sonSurumKosullari } from './surum-kosullari.ts';
+import { fiyatGirdisi, iskontoOnayiBekler, oncekiSurum, sonSurumKosullari } from './surum-kosullari.ts';
 import { eskiyseYenile } from './yazma.ts';
 
 interface Degerler extends KosulDegerleri {
@@ -20,7 +20,7 @@ interface Degerler extends KosulDegerleri {
 
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
 function ilkDegerler(t: TeklifAyrintiCevabi, odemeListeleri: OdemeListeleri): Degerler {
-  const son = t.surumler.at(-1);
+  const son = oncekiSurum(t);
   // 4341: satış birimli kalemde fiyat satış birimindedir (girilen hal).
   const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, girilenFiyat(f)]));
   return {
@@ -61,6 +61,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const ilk = teklif.surumler.length === 0;
+  const onceki = oncekiSurum(teklif);
   const pb = teklif.paraBirimi;
   const form = useForm<Degerler, TeklifAyrintiCevabi>({
     ilk: ilkDegerler(teklif, odemeListeleri),
@@ -78,7 +79,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
       void istemci.invalidateQueries({ queryKey: anahtarlar.planTaslaklari(cevap.id) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.atolyeTaslaklari });
       const no = cevap.sonSurumNo === null ? 'Sürüm verildi' : `Sürüm ${cevap.sonSurumNo} verildi`;
-      bildir('tamam', cevap.durum === 'onay-bekliyor' ? `${no}; onay bekliyor.` : `${no}.`);
+      bildir('tamam', cevap.durum === 'onay-bekliyor' || iskontoOnayiBekler(cevap) ? `${no}; onay bekliyor.` : `${no}.`);
       verildi(cevap);
     },
     hatada: (hata) => eskiyseYenile(istemci, anahtarlar.teklif(teklif.id), hata),
@@ -119,7 +120,7 @@ export function TerminFiyat({ teklif, talepKirli, verildi, odemeListeleri }: Oze
                   inputMode="decimal"
                   autoComplete="off"
                   value={d.fiyatlar[i] ?? ''}
-                  ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(girilenFiyat(teklif.surumler.at(-1)?.fiyatlar.find((f) => f.satirId === s.id)), pb)}`}
+                  ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(girilenFiyat(onceki?.fiyatlar.find((f) => f.satirId === s.id)), pb)}`}
                   onChange={(o) => form.degistir({ fiyatlar: d.fiyatlar.map((f, j) => (j === i ? o.target.value : f)) })}
                   {...(form.hata(`fiyatlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`fiyatlar.${i}.birimFiyat`) })}
                 />

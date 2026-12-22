@@ -9,6 +9,7 @@ import { TEKLIF_DURUMU, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts'
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { TalepKademeleri, type TalepSonucu } from './TalepKademeleri.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
+import { iskontoOnayiBekler, kabulSonrasiMi, surumVerilir } from './surum-kosullari.ts';
 import { TerminFiyat } from './TerminFiyat.tsx';
 import { useOdemeListeleri } from './OdemeSecici.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
@@ -24,7 +25,6 @@ const BOLUMLER = [
   { id: 'teklif-kosullar', baslik: 'Koşullar' },
 ] as const;
 
-const surumVerilir = (t: TeklifAyrintiCevabi) => t.durum === 'yeni' || t.durum === 'onay-bekliyor' || t.durum === 'verildi' || t.durum === 'revizyon';
 const bolumeGit = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: 'start' });
 
 // Bulunulan bölüm: üstü yapışkan atlama satırının altındaki çizgiyi (satırın üstü + bölümün kaydırma payı) geçmiş son bölüm.
@@ -67,7 +67,7 @@ function useGorunenBolum(kimlikler: string, satir: RefObject<HTMLElement | null>
 
 // 3829 (A): teklif tek sayfada verilir; müşteri ve konu, kalemler, fiyat ve termin, koşullar alt alta, üstte bölüm atlama
 // düğmeleri, altta tutar çubuğu. Termin denemesi kayıtlı talep ister: yeni talepte fiyat bölümü talep kaydedilince açılır.
-// Talep ilk sürümden sonra değişmez (TKL-03); fiyatı yalnız fiyat yetkisi olan görür.
+// Kalemler ilk sürümden sonra bu sayfada değişmez ("Düzenle"den değişir, 4687); fiyatı yalnız fiyat yetkisi olan görür.
 function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; teklif: TeklifAyrintiCevabi | null; yol: YolDurumu; kapat?: () => void }) {
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
@@ -89,7 +89,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
 
   if (verilen !== null) {
     const son = verilen.surumler.at(-1) ?? null;
-    const bekler = verilen.durum === 'onay-bekliyor';
+    const bekler = verilen.durum === 'onay-bekliyor' || iskontoOnayiBekler(verilen);
     return (
       <section className="tc-sp">
         <SayfaBasligi baslik={`Teklif ver: ${verilen.no}`} alt={verilen.baslik} geriYol={teklifYolu} geriMetni="Teklife dön" />
@@ -100,6 +100,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
               {bekler
                 ? ' İskonto ya da termin onayı verilince teklif müşteriye gider; teklif formu onaydan sonra alınır.'
                 : ` ${son === null ? '' : `Tutar ${paraMetni(son.toplam, verilen.paraBirimi)}${son.iskontoOrani === null ? '' : `, iskonto %${miktarMetni(son.iskontoOrani)}`}. `}Teklif formunu yazdırın ya da PDF alın.`}
+              {kabulSonrasiMi(verilen) && ` Kabul edilen sürüm ${String(verilen.kabulSurumu ?? '')}${verilen.durum === 'siparis' ? ' ve sipariş' : ''} yerinde kalır; müşteri yeni sürümü kabul edince teklifte kaydedin.`}
             </p>
             <div className="tc-sp-alt-cubuk">
               {!bekler && son !== null && fiyatGorur && <Dugme simge="printer" onClick={() => formAcikYaz(true)}>Teklif formu</Dugme>}
@@ -188,7 +189,7 @@ function Sayfa({ teklif, yol, kapat, tekForm = false }: { tekForm?: boolean; tek
         <section id="teklif-kalemler" className="tc-sp-bolum" aria-label="Kalemler">
           <Kart baslik="Müşteri ve kalemler">
             <div className="tc-sp-kilitli">
-              <p className="tc-sp-bildirim" role="status">Talep ilk sürüm verildikten sonra değişmez; kalemleri teklif sayfasında görün.</p>
+              <p className="tc-sp-bildirim" role="status">{kabulSonrasiMi(teklif) ? 'Kabulden sonra kalem ve miktar değişmez; yalnız fiyat ve koşullar değişir.' : 'Burada yalnız fiyat ve koşullar değişir; kalemler teklifte "Düzenle"den değişir.'}</p>
               <ul className="tc-sp-surumler" aria-label="Talep kalemleri">
                 {teklif.satirlar.map((s) => <li key={s.id}><span>{s.tanim}</span><span>{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span></li>)}
               </ul>
@@ -226,8 +227,8 @@ export function TeklifVer({ duzenle = false, kapat }: { duzenle?: boolean; kapat
   if (teklif.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (teklif.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(teklif.error, 'Teklif alınamadı')} yenile={() => { void teklif.refetch(); }} />;
   const t = teklif.data;
-  if (duzenle && t.arsiv !== null) return <DurumKutusu durum="bos" mesaj="Arşivdeki teklif düzenlenmez." />;
-  if (duzenle && t.durum !== 'yeni' && surumVerilir(t)) return <Sayfa key={t.id} teklif={t} yol={{}} tekForm />;
+  if (t.arsiv !== null) return <DurumKutusu durum="bos" mesaj={duzenle ? 'Arşivdeki teklif düzenlenmez.' : 'Arşivdeki teklife sürüm verilmez.'} />;
+  if (duzenle && t.durum !== 'yeni' && surumVerilir(t) && !kabulSonrasiMi(t)) return <Sayfa key={t.id} teklif={t} yol={{}} tekForm />;
   if (duzenle && t.durum !== 'yeni') return <DurumKutusu durum="bos" mesaj="Kabul edilmiş, siparişe dönmüş ya da reddedilmiş teklif düzenlenmez." />;
   if (!duzenle && !surumVerilir(t)) return <DurumKutusu durum="bos" mesaj={`Bu teklife sürüm verilmez (${TEKLIF_DURUMU[t.durum].etiket}).`} />;
   return <Sayfa key={t.id} teklif={t} yol={duzenle ? yolDurumu : { bolum: 'fiyat', ...yolDurumu }} />;
