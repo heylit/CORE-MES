@@ -43,7 +43,7 @@ function ayarGorunumu(anahtar: AyarAnahtari, deger: boolean | number | string | 
   if (tanim.tur === 'numara') return { ...ortak, tur: 'numara', deger: typeof deger === 'string' ? deger : null, alanlar: [...tanim.alanlar] };
   return {
     ...ortak, tur: 'sayi', deger: typeof deger === 'number' ? deger : null,
-    enAz: tanim.enAz, enCok: tanim.enCok, ondalik: tanim.ondalik,
+    enAz: tanim.enAz, enCok: tanim.enCok, ondalik: tanim.ondalik, ...('bicim' in tanim ? { bicim: tanim.bicim } : {}),
   };
 }
 

@@ -7,10 +7,11 @@ import {
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
-  gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
+  acilisOnarimiCevabi, acilisOnarimiYazCevabi, acilisOnarimiYazGovdesi, gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { acilisOnarimi, acilisOnarimiYaz } from './acilis-onarimi.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -350,6 +351,27 @@ export const uclar = [
       if (r.sirada === 0) throw cakisma('Seçilen adımların hiçbiri numara düzeltmesi beklemiyor.');
       denetimEki(r.adimlar.map((a) => ({ olay: 'SmartES numara düzeltmesi istendi', isEmriId: a.isEmriId, eskiNo: a.smartesNo, yeniNo: a.hedefNo, erpId: String(a.isEmriId), takipNo: a.takipNo })));
       return { sirada: r.sirada, atlanan: r.atlanan };
+    },
+  }),
+  // 4679: açılış devri onarımı; yetki Sistem Ayarları yazma, ayrıca yönetici rolü (4273 madde 4 kalıbı; öteki ayar yazan boş cevap alır).
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/acilis-onarimi',
+    yetki: 'ayarlar.yaz',
+    cevap: acilisOnarimiCevabi,
+    isle: ({ db, kullanici }) => acilisOnarimi(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/acilis-onarimi/yaz',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    govde: acilisOnarimiYazGovdesi,
+    cevap: acilisOnarimiYazCevabi,
+    isle: async ({ db, govde, kullanici, denetimEki }) => {
+      const r = await acilisOnarimiYaz(db, kullanici, govde);
+      denetimEki([{ olay: 'SmartES açılış devri onarımı yazıldı', uretimEmriId: r.uretimEmriId, emirNo: r.emirNo, isEmriId: govde.isEmriId, opNo: r.opNo, adet: r.yazilan }]);
+      return { yazilan: r.yazilan };
     },
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.

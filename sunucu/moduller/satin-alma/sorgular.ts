@@ -367,9 +367,9 @@ export async function birimVarMi(db: Db, ad: string): Promise<boolean> {
 }
 
 // Stok mal kabulü: sipariş satırının üretim emri (KALEM_EMRI); emre bağlı olmayan satır haritada yoktur.
-export async function siparisSatirlarininEmri(db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number }[]> {
-  return db.sorgu<{ id: number; uretimEmriId: number }>(
-    `SELECT s.id, ${KALEM_EMRI} AS "uretimEmriId" FROM satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id
+export async function siparisSatirlarininEmri(db: Db, idler: readonly number[]): Promise<{ id: number; uretimEmriId: number; emreRezerve: boolean }[]> {
+  return db.sorgu<{ id: number; uretimEmriId: number; emreRezerve: boolean }>(
+    `SELECT s.id, ${KALEM_EMRI} AS "uretimEmriId", k.emre_rezerve AS "emreRezerve" FROM satin_alma_siparis_satiri s JOIN satin_alma_talep t ON t.id = s.talep_id
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
       WHERE s.id = ANY($1::int[]) AND ${KALEM_EMRI} IS NOT NULL`,
@@ -1845,6 +1845,21 @@ export async function kalemTerminEmirleriYaz(db: Db, talepId: string, satirlar: 
     [talepId, satirlar.map((x) => x.kalemId), satirlar.map((x) => x.ihtiyacTarihi), satirlar.map((x) => x.uretimEmriId)],
   );
 }
+// 4680: "Emre rezerve et" işareti kaldırılmış kalemler; işaretli kalem (varsayılan) dönmez.
+export function rezerveEdilmeyenKalemler(db: Db, talepIdleri: readonly string[]): Promise<{ talepId: string; kalemId: string }[]> {
+  return db.sorgu(
+    'SELECT talep_id AS "talepId", id AS "kalemId" FROM satin_alma_talep_kalemi WHERE talep_id = ANY($1::uuid[]) AND NOT emre_rezerve ORDER BY talep_id, sira',
+    [talepIdleri],
+  );
+}
+export async function kalemRezerveSecimleriYaz(db: Db, talepId: string, satirlar: readonly { kalemId: string; emreRezerve: boolean }[]): Promise<void> {
+  if (satirlar.length === 0) return;
+  await db.sorgu(
+    `UPDATE satin_alma_talep_kalemi k SET emre_rezerve = b.rezerve
+       FROM unnest($2::uuid[], $3::boolean[]) AS b(id, rezerve) WHERE k.talep_id = $1 AND k.id = b.id`,
+    [talepId, satirlar.map((x) => x.kalemId), satirlar.map((x) => x.emreRezerve)],
+  );
+}
 
 // 4441 a madde 7: Teklif Talep Formu'nun kalem bilgisi; ikisi de boş kalem dönmez.
 export function kalemFormBilgileriOku(db: Db, talepIdleri: readonly string[]): Promise<{ talepId: string; kalemId: string; istenenTeslim: string | null; aciklama: string | null }[]> {
@@ -2633,7 +2648,7 @@ export async function stoktanKalemGeriAl(db: Db, talepId: string, kalemId: strin
       `INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, katalog_id, ad, ozellik, miktar, birim, kategori, logo_satir_ref, uygulanan_malzeme_no,
               is_emri_id, kaynak_talep_id, kaynak_sira, kaynak_ihtiyac_tarihi, kaynak_birim, die_id, satis_siparis_satiri_id,
               yalniz_ayni, sartli_kabul, kabul_kaliteleri, kabul_durumlari, kabul_pay_mm, ihtiyac_tarihi, uretim_emri_id,
-              form_istenen_teslim, form_aciklama)
+              form_istenen_teslim, form_aciklama, emre_rezerve)
        SELECT (r).talep_id, (r).id,
               CASE WHEN EXISTS (SELECT 1 FROM satin_alma_talep_kalemi x WHERE x.talep_id = (r).talep_id AND x.sira = (r).sira)
                    THEN (SELECT coalesce(max(sira), 0) + 1 FROM satin_alma_talep_kalemi x WHERE x.talep_id = (r).talep_id) ELSE (r).sira END,
@@ -2641,7 +2656,9 @@ export async function stoktanKalemGeriAl(db: Db, talepId: string, kalemId: strin
               (r).is_emri_id, (r).kaynak_talep_id, (r).kaynak_sira, (r).kaynak_ihtiyac_tarihi, (r).kaynak_birim, (r).die_id, (r).satis_siparis_satiri_id,
               -- 3437-2 öncesi saklanan satırda kabul anahtarı yoktur: varsayılan sınır (NOT NULL sütunlar false).
               coalesce((r).yalniz_ayni, false), coalesce((r).sartli_kabul, false), (r).kabul_kaliteleri, (r).kabul_durumlari, (r).kabul_pay_mm,
-              (r).ihtiyac_tarihi, (r).uretim_emri_id, (r).form_istenen_teslim, (r).form_aciklama
+              (r).ihtiyac_tarihi, (r).uretim_emri_id, (r).form_istenen_teslim, (r).form_aciklama,
+              -- 4680 öncesi saklanan satırda işaret yoktur: emre ayrılır.
+              coalesce((r).emre_rezerve, true)
          FROM (SELECT jsonb_populate_record(NULL::satin_alma_talep_kalemi, $1::jsonb) AS r) q
         WHERE (r).talep_id = $2 RETURNING id`, [JSON.stringify(satir), talepId, miktar]);
     if (eklenen.length === 0) return false;
@@ -2713,11 +2730,11 @@ export async function teklifKaynaginiYaz(db: Db, talepId: string, teklifIdleri: 
   if (teklifIdleri.length === 0) return;
   await db.sorgu("UPDATE satin_alma_teklif SET kaynak = 'siparis' WHERE talep_id = $1 AND id = ANY($2::uuid[])", [talepId, [...teklifIdleri]]);
 }
-// Bölünen kalemin yeni payı kaynağın kalem başına alanlarını (kalem termini ve emri) taşır; kimlik ve sıra kendisinindir.
+// Bölünen kalemin yeni payı kaynağın kalem başına alanlarını (kalem termini, emri ve rezerve işareti) taşır; kimlik ve sıra kendisinindir.
 export async function kalemAyrintisiniKopyala(db: Db, talepId: string, kopyalar: readonly { kaynak: string; yeni: string }[]): Promise<void> {
   if (kopyalar.length === 0) return;
   await db.sorgu(
-    `UPDATE satin_alma_talep_kalemi n SET ihtiyac_tarihi = o.ihtiyac_tarihi, uretim_emri_id = o.uretim_emri_id
+    `UPDATE satin_alma_talep_kalemi n SET ihtiyac_tarihi = o.ihtiyac_tarihi, uretim_emri_id = o.uretim_emri_id, emre_rezerve = o.emre_rezerve
        FROM unnest($2::uuid[], $3::uuid[]) AS c(kaynak, yeni)
        JOIN satin_alma_talep_kalemi o ON o.talep_id = $1 AND o.id = c.kaynak
       WHERE n.talep_id = $1 AND n.id = c.yeni`,

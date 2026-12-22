@@ -854,6 +854,28 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/is-malzemeleri?istasyonId=2')).toBe(true);
   });
 
+  it('teslim al: emre elle verilen malzeme "Emre verildi" yazar, sayisi elde sayilir, yeniden istenmez; kismi verilende kalan istenir (4675)', async () => {
+    const ortak = { birim: null, birAdet: '1.000', gereken: '104.000', istasyonda: '0.000', tasinan: false, yerler: [], istek: null };
+    const liste: IsMalzemeleriCevabi = { isler: [{
+      uretimEmriId: 70, emirNo: 'UE-70', opNo: 10, adimAd: 'Tornalama', calisiyor: false, kalanAdet: 104,
+      malzemeler: [
+        { ...ortak, malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', emreVerilen: '104.000', eksik: false },
+        { ...ortak, malzemeId: 903, kod: 'HM-3', ad: 'Deneme pul', emreVerilen: '50.000', eksik: true },
+      ],
+    }] };
+    ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, liste) }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
+    const [tam, kismi] = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem');
+    expect(within(tam!).getByText('Emre verildi')).toBeTruthy();
+    expect(within(tam!).queryByText('Eksik')).toBeNull();
+    expect(within(tam!).queryByText('İstasyonda')).toBeNull();
+    expect(within(tam!).getByLabelText('İstasyonda 0, emre verilen 104, gereken 104').textContent).toBe('104/104');
+    expect(within(tam!).queryByRole('group', { name: 'Malzemeyi iste' })).toBeNull();
+    expect(within(kismi!).getByText('Emre verilen 50')).toBeTruthy();
+    expect(within(kismi!).getByText('Eksik')).toBeTruthy();
+    expect(within(kismi!).getByRole('button', { name: 'Depodan iste' })).toBeTruthy();
+  });
+
   it('teslim al: onceki adimin parcasi hammadde kart adiyla degil "Onceki adimin parcasi" diye yazar (3987)', async () => {
     const liste: IsMalzemeleriCevabi = { isler: [{
       uretimEmriId: 70, emirNo: 'UE-70', opNo: 20, adimAd: 'Son kontrol', calisiyor: false, kalanAdet: 10,

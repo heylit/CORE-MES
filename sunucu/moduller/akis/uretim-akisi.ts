@@ -20,7 +20,7 @@ import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import type { KaliteAkisSatiri } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { KAYNAK_DEGISTI_ILETISI, sayimYazilamamaNedeni, uretimAkisiHareketleri, uretimAkisiSayimlari } from '../smartes/disari.ts';
+import { KAYNAK_DEGISTI_ILETISI, sayimYazilamamaNedeni, uretimAkisiHareketleri, smartesYedekKisiNotu, uretimAkisiSayimlari, yedekliHareketler, yedekliSayimlar } from '../smartes/disari.ts';
 import type { SmartesAkisSatiri, SmartesSayimAkisSatiri } from '../smartes/disari.ts';
 import {
   adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari,
@@ -217,8 +217,24 @@ function adBaglami(db: Db): AdBaglami {
   };
 }
 
+// 4676 (kullanıcı kararı 22.12): ayardaki yedek kişiyle yazılmış SmartES kaydının notu. Üreten yedek kişi göründüğü için SmartES
+// kullanıcısının adını akışı okuyan herkes görür (Üretim satırı; yazılmamış SmartES satırları yalnız SmartES sayfasını görenedir).
+async function yedekKisiNotlari(db: Db, kaynaklar: readonly AkisKaynakSatiri[]): Promise<(k: AkisKaynakSatiri) => string | null> {
+  const sayimlar = await yedekliSayimlar(db, tekil(kaynaklar.map((k) => k.kaynakKimligi)));
+  const olaylar = kaynaklar.filter((k) => k.id.startsWith('k') || k.id.startsWith('o'));
+  const hareketAnahtari = (isEmriId: number, tur: string, an: number): string => `${String(isEmriId)}:${tur}:${String(an)}`;
+  const hareketler = new Map((await yedekliHareketler(db, tekil(olaylar.map((k) => k.isEmriId)), olaylar.map((k) => k.zaman)))
+    .map((h) => [hareketAnahtari(h.isEmriId, h.tur, h.an.getTime()), h.ad]));
+  return (k) => {
+    const kullaniciAdi = k.kaynakKimligi !== null ? sayimlar.get(k.kaynakKimligi)
+      : k.isEmriId === null ? undefined : hareketler.get(hareketAnahtari(k.isEmriId, k.tur, Date.parse(k.zaman)));
+    return kullaniciAdi === undefined ? null : smartesYedekKisiNotu(kullaniciAdi);
+  };
+}
+
 async function uretimSatirlari(db: Db, kaynaklar: readonly AkisKaynakSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
   if (kaynaklar.length === 0) return [];
+  const yedekNotu = await yedekKisiNotlari(db, kaynaklar);
   const kisiler = await kisiAdlari(db, tekil(kaynaklar.map((k) => k.kisiId)));
   const istasyonlar = await istasyonAdlari(db, tekil(kaynaklar.map((k) => k.istasyonId)));
   const makineAdlari = kaynaklar.some((k) => k.makineId !== null) ? new Map((await ad.makineler()).map((m) => [m.id, m.ad])) : new Map<number, string>();
@@ -234,7 +250,7 @@ async function uretimSatirlari(db: Db, kaynaklar: readonly AkisKaynakSatiri[], a
     makine: adli(makineAdlari, k.makineId, 'Makine'),
     istasyon: adli(istasyonlar, k.istasyonId, 'İstasyon'),
     ureten: adli(kisiler, k.kisiId, 'Kişi'),
-    adet: k.adet, kaynak: k.kaynak, baslangic: k.baslangic, adimBaslama: k.adimBaslama, saatsiz: k.saatsiz, nedenAdi: nedenAdi(k), notrNedeni: k.notrNedeni,
+    adet: k.adet, kaynak: k.kaynak, baslangic: k.baslangic, adimBaslama: k.adimBaslama, saatsiz: k.saatsiz, nedenAdi: nedenAdi(k), notrNedeni: k.notrNedeni, yedekKisiNotu: yedekNotu(k),
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu, girilen: k.retGirilen } : null,
   }, ILETILER));

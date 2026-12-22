@@ -26,8 +26,13 @@ test.describe('terminal', () => {
     await expect(alan).toHaveValue('ORN-OKUTMA-1');
     await expect(pencere.getByText(/Etiket okunamadı/)).toBeVisible();
     await pencere.getByRole('button', { name: 'Vazgeç' }).focus();
-    await page.keyboard.type('ORN-OKUTMA-2');
-    await page.keyboard.press('Enter');
+    // Okuyucu hızıyla tanınır (tuşlar arası 60 ms): tuşlar sayfanın içinden art arda gönderilir, yüklü makinede araya gecikme girmez.
+    // Enter tutulmazsa tarayıcı odaktaki Vazgeç'i tıklar.
+    const enterTutuldu = await page.evaluate((kod) => {
+      const hedef = document.activeElement!;
+      return [...kod, 'Enter'].map((key) => hedef.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).at(-1) === false;
+    }, 'ORN-OKUTMA-2');
+    expect(enterTutuldu).toBe(true);
     await expect(alan).toHaveValue('ORN-OKUTMA-2');
     await expect(pencere).toBeVisible();
   });

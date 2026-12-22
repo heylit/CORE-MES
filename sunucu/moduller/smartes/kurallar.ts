@@ -115,7 +115,12 @@ export const ALANLAR = {
     aktivite: ['ACTIVITY', 'ACTIVITY_ID'],
     aktiviteAdi: ['ACTIVITY_NAME'],
     aktiviteBaslangic: ['ACTIVITY_START_DATETIME', 'ACTIVITY_DATETIME'],
-    kullanici: ['USER_CODE', 'USERNAME', 'USER_NAME', 'USER_ID', 'OPERATOR_CODE'],
+    // 4676 (canlı satır, 22.12): kullanıcı kodu gelmez; açan LOG_USER, tamamlayan LOG_COMPLETED_USER. Değer SmartES kullanıcı listesinin
+    // (UsersList) ID'sidir, koda oradan çevrilir (kullaniciKodu).
+    acan: ['LOG_USER'],
+    acanAdi: ['LOG_USER_NAME'],
+    tamamlayan: ['LOG_COMPLETED_USER'],
+    tamamlayanAdi: ['LOG_COMPLETED_USER_NAME'],
   },
   // DownTimeStatusListWithoutWorkOrder (md. 91): iş emrine bağlı olmadan başlatılan duruş; satırda iş emri yok, neden adla gelir.
   durus: {
@@ -187,7 +192,7 @@ export interface IsEmriDurumuKaydi {
   aktivite: number | null;
   aktiviteAdi: string | null;
   aktiviteBaslangic: Date | null;
-  kullanici: string | null;
+  kullanici: SatirKullanicisi;
   ham: TabloSatiri;
 }
 
@@ -211,6 +216,17 @@ export interface AlarmKaydi {
   ham: TabloSatiri;
 }
 
+// Satırdaki SmartES kullanıcısı: UsersList ID'si ve satırda gelen adı.
+export interface SatirKullanicisi { id: number | null; ad: string | null }
+
+// İşi tamamlayan, yoksa açan. Ad seçilen kullanıcınındır: tamamlayanın adı gelmediyse açanın adı onun yerine yazılmaz.
+function satirKullanicisi(s: TabloSatiri): SatirKullanicisi {
+  const a = ALANLAR.isEmriDurumu;
+  const tamamlayan = kimlik(s, a.tamamlayan);
+  const [id, ad] = tamamlayan !== null ? [tamamlayan, metin(s, a.tamamlayanAdi)] : [kimlik(s, a.acan), metin(s, a.acanAdi)];
+  return { id, ad };
+}
+
 export function isEmriDurumuOku(s: TabloSatiri): IsEmriDurumuKaydi | null {
   const a = ALANLAR.isEmriDurumu;
   const id = kimlik(s, a.id);
@@ -220,7 +236,7 @@ export function isEmriDurumuOku(s: TabloSatiri): IsEmriDurumuKaydi | null {
     makineKodu: metin(s, a.makine), stokNo: metin(s, a.stok), saglam: adet(s, a.saglam), red: adet(s, a.red), makineSaglam: adet(s, a.makineSaglam),
     makineRed: adet(s, a.makineRed), baslangic: tarih(s, a.baslangic), bitis: tarih(s, a.bitis), bitti: bayrak(s, a.bitti),
     erpSaglam: bayrak(s, a.erpSaglam), erpRed: bayrak(s, a.erpRed), aktivite: sayi(s, a.aktivite), aktiviteAdi: metin(s, a.aktiviteAdi),
-    aktiviteBaslangic: tarih(s, a.aktiviteBaslangic), kullanici: metin(s, a.kullanici), ham: s,
+    aktiviteBaslangic: tarih(s, a.aktiviteBaslangic), kullanici: satirKullanicisi(s), ham: s,
   };
 }
 
@@ -354,6 +370,33 @@ export const OPERASYON_LISTE_METODU = 'OperationList';
 export function koddanTekKayit(eslemeler: readonly { tmiId: number; smartesKod: string }[], kod: string): number | null {
   const uyan = eslemeler.filter((e) => e.smartesKod === kod);
   return uyan.length === 1 ? (uyan[0]?.tmiId ?? null) : null;
+}
+
+// 4676: SmartES kullanıcı ID'sinden eşleme kodu ve görünen ad, SmartES kullanıcı listesinin aynasından. Kod kişiye eşlemede kullanılır,
+// ad yalnız gösterilir. Aynı ID listede yeniden kullanılmışsa şimdiki satır geçerlidir; iki farklı koda çıkan ID çevrilmez.
+export interface KullaniciListeSatiri { smartesId: number | null; kod: string | null; ad: string | null; var: boolean }
+export interface CozulenKullanici { kod: string | null; ad: string | null }
+export function kullaniciCoz(k: SatirKullanicisi, liste: readonly KullaniciListeSatiri[]): CozulenKullanici {
+  if (k.id === null) return { kod: null, ad: k.ad };
+  const uyan = liste.filter((l) => l.smartesId === k.id);
+  const gecerli = uyan.some((l) => l.var) ? uyan.filter((l) => l.var) : uyan;
+  const tek = new Set(gecerli.map((l) => l.kod)).size === 1 ? gecerli[0] : undefined;
+  return { kod: tek?.kod ?? null, ad: k.ad ?? tek?.ad ?? tek?.kod ?? `Kullanıcı no ${String(k.id)}` };
+}
+
+// Yedek kişiyle yazılan kaydın notu (Üretim akışında Neden, hatalı parçada açıklama): üreten yedek kişidir, not SmartES'teki kullanıcıyı
+// söyler. Satırda kullanıcı hiç yoksa adsız.
+export const smartesYedekKisiNotu = (kullaniciAdi: string | null): string =>
+  (kullaniciAdi === null ? 'SmartES kullanıcısı yok' : `SmartES kullanıcısı: ${kullaniciAdi} (kişi bulunamadı)`);
+
+// 4676 (kullanıcı kararı 22.12: "varsa alsın, yoksa sayıyı alsın"): eşli etkin kişi yoksa ayardaki yedek kişi; o da yoksa ya da pasifse
+// kayıt bekler (null). pasifEslenen: yedek yokken eşli pasif kişiyle yazılır (hareket; sayım pasif kişiyle hiç yazılmaz).
+export function yazimKisisi(
+  eslenen: number | null, etkinler: ReadonlySet<number>, yedek: number | null, pasifEslenen = false,
+): { kisiId: number; yedek: boolean } | null {
+  if (eslenen !== null && etkinler.has(eslenen)) return { kisiId: eslenen, yedek: false };
+  if (yedek !== null && etkinler.has(yedek)) return { kisiId: yedek, yedek: true };
+  return pasifEslenen && eslenen !== null ? { kisiId: eslenen, yedek: false } : null;
 }
 
 // 4549 D5: iş emrinin bütün makineleri tek MachineCode alanında gider (WorkOrdersCreateUpdate, Varchar(Max), "makine kodu bilgileri"):
@@ -1148,6 +1191,7 @@ export const TANIM_TUR_AYARLARI: Readonly<Record<TanimTuru, typeof TANIM_AYARI |
 export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
 export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
+export const ESLENMEMIS_KISI_AYARI = 'smartes.eslenmemis-kisi';
 export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof PROJE_AYARI | typeof MAKINE_AYARI | typeof AYNA_AYARI;
 
 export interface SmartesAkisTanimi {
@@ -1904,6 +1948,12 @@ export function sayimYazilamamaTuru(
 }
 
 export const DOGRUDAN_SINIRI = { yeni: 500, tekrar: 100 } as const;
+
+// 4676: okunduğu turda yazılan satır beklemiş sayılmaz; bekleyenin arkasından elle giriş yapılmış olabilir.
+const BEKLEMIS_SAYIM_MS = 60_000;
+export const beklemisSayimMi = (olusma: Date, zaman: Date): boolean => zaman.getTime() - olusma.getTime() > BEKLEMIS_SAYIM_MS;
+// "Elle girişle çakışabilir" listesinin penceresi.
+export const CAKISAN_GORUNUR_MS = 30 * 86_400_000;
 
 /* ---------------- Parametre adı denetimi (kart 3368) ---------------- */
 // ASMX tanımadığı parametreyi hata vermeden yok sayabilir (VARSAYIM): yanlış harfli ad "başarılı" cevapla gizlenir. Bağlantı denemesi

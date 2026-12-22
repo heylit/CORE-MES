@@ -225,6 +225,18 @@ export function ihtiyacToplami(satirlar: readonly { malzemeId: number; brut: str
   }
   return new Map([...onBinde].map(([id, d]) => [id, (d + 9n) / 10n]));
 }
+// Mal kabulün malzeme başına ayırma seçimi. Satırın emri talepte "Emre rezerve et" işaretliyse sıranın önüne geçer (önde); işaret
+// kaldırılmışsa bu kabulün sırasından çıkar (hariç; 4680), açılışta rezerve istemiş olsa da. Aynı malzeme ve emirde işaretli satır da
+// varsa işaret geçerlidir.
+export interface RezerveSecimi { onde: Map<number, Set<number>>; haric: Map<number, Set<number>> }
+export function rezerveSecimi(satirlar: readonly { malzemeId: number; uretimEmriId: number; emreRezerve: boolean }[]): RezerveSecimi {
+  const onde = new Map<number, Set<number>>();
+  const haric = new Map<number, Set<number>>();
+  const ekle = (m: Map<number, Set<number>>, x: { malzemeId: number; uretimEmriId: number }) => m.set(x.malzemeId, (m.get(x.malzemeId) ?? new Set()).add(x.uretimEmriId));
+  for (const x of satirlar) if (x.emreRezerve) ekle(onde, x);
+  for (const x of satirlar) if (!x.emreRezerve && onde.get(x.malzemeId)?.has(x.uretimEmriId) !== true) ekle(haric, x);
+  return { onde, haric };
+}
 // Emre verilmiş net sarf brütten düşülür; fazla verilmişse kalan sıfırdır (artanın iadesi ayrı iştir).
 export const kalanSarf = (brut: bigint, verilen: bigint): bigint => (brut > verilen ? brut - verilen : 0n);
 // Engel sırası: emir bitmeden stok tamamlanmaz; eksik varsa ilk sistemdeki gibi reddedilir; yapılacak bir şey yoksa ikinci kez yazılmaz.
@@ -1234,7 +1246,7 @@ export interface BaslatmaEksigi { malzemeId: number; gereken: bigint; istasyonda
 // kalanlar: malzeme başına adımın kalan ihtiyacı (binde; adimKalanIhtiyaci). Verilen malzemede istek bu toplamdan açılır, yoksa adet x miktar.
 export function baslatmaEksikleri(
   girdiler: readonly { malzemeNo: number; miktar: string }[], istasyonda: ReadonlyMap<number, bigint>, adetBinde: bigint,
-  kalanlar?: ReadonlyMap<number, bigint>,
+  kalanlar?: ReadonlyMap<number, bigint>, elleVerilen?: ReadonlyMap<number, ElleVerilen>,
 ): BaslatmaEksigi[] {
   // Toplam, bir adetin yuvarlanmış miktarından değil reçetenin dört ondalığından çarpılır: 1000 x 0,0004 kg 1 kg değil 0,4 kg'dır.
   const birim = new Map<number, bigint>();
@@ -1243,7 +1255,7 @@ export function baslatmaEksikleri(
   for (const [malzemeId, onBinde] of birim) {
     const gereken = onBindeCarp(1000n, onBinde);
     const mevcut = istasyonda.get(malzemeId) ?? 0n;
-    if (gereken <= 0n || mevcut >= gereken) continue;
+    if (gereken <= 0n || mevcut >= istasyondanBeklenen(gereken, elleVerilen?.get(malzemeId))) continue;
     const toplam = kalanlar?.get(malzemeId) ?? onBindeCarp(adetBinde, onBinde);
     eksikler.push({ malzemeId, gereken, istasyonda: mevcut, istenecek: toplam > mevcut ? toplam - mevcut : gereken - mevcut });
   }
@@ -1460,6 +1472,30 @@ export function havuzAkisi(akis: readonly HavuzAkisi[], havuz: number | null, us
 export function havuzPayi(g: { q: bigint; kota: bigint; cekilen: bigint; elleGecen: bigint; sayilanOnce: bigint }): bigint {
   const al = enAzi(g.q, sifirdan(g.kota - g.cekilen));
   return enAzi(g.q - al, sifirdan(g.elleGecen - sifirdan(g.sayilanOnce - g.cekilen)));
+}
+// 4675: emre elle verilen malzeme istasyondan çıkmıştır (üretime sarf), bakiyede görünmez; başlatma denetimi, istek ve ekran onu sayımla aynı
+// payla (havuzPayi) görür. İstenenin istasyondan beklenen kısmı döner. Elle verilen yoksa ya da ihtiyaç bilinmiyorsa istenenin hepsi.
+// cekilen: havuzdan elle dışı net çekiş; sayilan: havuzdan çeken sayımların payı (bilinmiyorsa çekilen kadar); giren: önceki adımın statüsüne
+// gerçekte giren (orada duran parça elle verilenden sayılmaz, istasyondan beklenir).
+export interface ElleVerilen { elle: bigint; ihtiyac: bigint | null; cekilen: bigint; sayilan?: bigint; giren?: bigint }
+export function istasyondanBeklenen(istenen: bigint, v: ElleVerilen | undefined): bigint {
+  if (v === undefined || v.elle <= 0n || v.ihtiyac === null) return istenen;
+  const kalan = sifirdan(v.ihtiyac - v.elle);
+  const kota = v.giren !== undefined && v.giren > kalan ? v.giren : kalan;
+  return istenen - havuzPayi({ q: istenen, kota, cekilen: v.cekilen, elleGecen: v.elle, sayilanOnce: v.sayilan ?? v.cekilen });
+}
+// Önceki adımın statüsüne net giren ve ondan sonraki adımlara net çıkan; besleyen yön, net akışı içeri olandır. Elle verilen
+// statüsüzden çıkar, burada görünmez.
+export function statuAkisi(akis: readonly HavuzAkisi[], statu: number): { giren: bigint; cekilen: bigint } {
+  const farklar = new Map<number | null, bigint>();
+  let giren = 0n, cekilen = 0n;
+  for (const a of akis) {
+    if (a.tur === 'cikis') { if (a.kaynakStatuId === statu) cekilen += a.miktar; }
+    else if (a.kaynakStatuId === statu) farklar.set(a.hedefStatuId, (farklar.get(a.hedefStatuId) ?? 0n) + a.miktar);
+    else if (a.hedefStatuId === statu) farklar.set(a.kaynakStatuId, (farklar.get(a.kaynakStatuId) ?? 0n) - a.miktar);
+  }
+  for (const n of farklar.values()) if (n > 0n) cekilen += n; else giren -= n;
+  return { giren, cekilen };
 }
 export function havuzGeriPayi(g: { q: bigint; kota: bigint; cekilen: bigint; sayilanOnce: bigint }): bigint {
   const fazla = enAzi(g.q, sifirdan(g.cekilen - g.kota));

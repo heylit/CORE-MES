@@ -334,10 +334,10 @@ describe('4578 cevap alan adları denetimi', () => {
   });
 
   test('(ret) anahtar sütun hiçbir satırda yoksa eksik anahtar; öteki eksik bilgi; cevapta olup okunmayan sütunlar yazılır', () => {
-    const { WORKORDER_NO: _no, USER_CODE: _u, ...satir } = ornekSatir(durum);
+    const { WORKORDER_NO: _no, LOG_USER: _u, ...satir } = ornekSatir(durum);
     const r = cevapAlanlari([{ ...satir, WORK_ORDER_NUMBER: 'ORN-1', OPERATOR: 'ORN' }], durum);
     assert.deepEqual(r.eksikAnahtar, ['WORKORDER_NO | WORKORDERNO']);
-    assert.deepEqual(r.eksik, ['USER_CODE | USERNAME | USER_NAME | USER_ID | OPERATOR_CODE']);
+    assert.deepEqual(r.eksik, ['LOG_USER']);
     assert.deepEqual(r.okunmayan, ['OPERATOR', 'WORK_ORDER_NUMBER']);
   });
 

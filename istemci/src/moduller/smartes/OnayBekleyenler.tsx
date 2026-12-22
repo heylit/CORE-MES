@@ -14,6 +14,7 @@ type OnaySatiri = AdetOnaylariCevabi['satirlar'][number];
 const BEKLEYEN_SAYFA_BOYU = 200;
 const KARAR_SAYFA_BOYU = 10;
 const YAZILAMAYAN_SAYFA_BOYU = 200;
+const CAKISAN_SAYFA_BOYU = 50;
 
 // 3760: tür onaylanınca yazılacak kayıttır: sağlam sayım, hurda, sağlamdan düşen sayım düzeltmesi ("Fazla M30") ya da kalite kararı bekleyen
 // hatalı parça ("Rework"). Eski "red" satırı fire eşlemesinden önce kuyruğa girmiş adettir; onaylanmaz.
@@ -71,6 +72,10 @@ export function OnayBekleyenler() {
   const yazilamayan = useQuery({
     queryKey: anahtarlar.onay('yazilamayan'),
     queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=${YAZILAMAYAN_SAYFA_BOYU}`),
+  });
+  const cakisan = useQuery({
+    queryKey: anahtarlar.onay('cakisan'),
+    queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=cakisan&sayfaBoyu=${CAKISAN_SAYFA_BOYU}`),
   });
   const dogrudan = liste.data?.kip === 'dogrudan';
   const bitti = (c: AdetKarariCevabi, fiil: string) => {
@@ -144,12 +149,21 @@ export function OnayBekleyenler() {
       ),
     },
     { anahtar: 'neden', baslik: 'Neden', hucre: (s) => yazilamamaNedeni(s), csv: (s) => yazilamamaNedeni(s) },
+    { anahtar: 'kullanici', baslik: 'SmartES kullanıcısı', hucre: (s) => s.smartesKullanici ?? YOK },
     { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
     ...(onaylayabilir ? [{
       anahtar: 'eylem', baslik: 'Karar', csv: false as const,
       hucre: (s: OnaySatiri) => <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)} kaydını reddet`} onClick={() => { redYaz([s]); }} />,
     }] : []),
   ];
+  const cakisanSutunlar: readonly Sutun<OnaySatiri>[] = [
+    { anahtar: 'emir', baslik: 'Üretim emri', hucre: (s) => emirMetni(s), mono: true, kirilmaz: true },
+    { anahtar: 'tur', baslik: 'Tür', hucre: (s) => <Rozet ton={TUR[s.tur].ton}>{TUR[s.tur].ad}</Rozet>, csv: (s) => TUR[s.tur].ad, kirilmaz: true },
+    { anahtar: 'ozet', baslik: 'SmartES’ten yazılan', hucre: (s) => <strong>{ozet(s)}</strong>, csv: (s) => ozet(s), kirilmaz: true },
+    { anahtar: 'kullanici', baslik: 'SmartES kullanıcısı', hucre: (s) => s.smartesKullanici ?? YOK },
+    { anahtar: 'yazildi', baslik: 'Yazıldı', hucre: (s) => zamanMetni(s.kararZamani), kirilmaz: true },
+  ];
+  const cakisanlar = cakisan.data?.satirlar ?? [];
   const yazilamayanlar = yazilamayan.data?.satirlar ?? [];
   const sonKararlar = kararlar.data?.satirlar ?? [];
   return (
@@ -187,7 +201,7 @@ export function OnayBekleyenler() {
         >
           <div className="tc-smartes tc-ob">
             <p className="tc-smartes-aciklama">
-              CORE’un yazamadığı (adım çalışmıyor, emir kapalı) ya da kişisi eşlenmemiş sayım ve fireler. Her okuma turunda kendiliğinden yeniden denenir; “Yeniden dene” beklemeden dener. Reddedilen kayıt CORE’a işlenmez.
+              CORE’un yazamadığı (adım çalışmıyor, emir kapalı) ya da kişisi eşlenmemiş sayım ve fireler. Her okuma turunda kendiliğinden yeniden denenir; “Yeniden dene” beklemeden dener. Tüm ayarlar’da eşlenmemiş kullanıcı için kişi seçilirse kişisi eşlenmemiş kayıtlar o kişiyle yazılır. Reddedilen kayıt CORE’a işlenmez.
               {!onaylayabilir && ' Yeniden denemek ve reddetmek için “SmartES adetlerini onaylama” yetkisi gerekir.'}
             </p>
             {yazilamayan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(yazilamayan.error, 'Liste alınamadı')} yenile={() => { void yazilamayan.refetch(); }} />}
@@ -199,6 +213,19 @@ export function OnayBekleyenler() {
                 satirAnahtari={(s) => s.id}
                 bosMesaj="Yazılamayan sayım yok."
               />
+            )}
+          </div>
+        </Kart>
+      )}
+      {(cakisanlar.length > 0 || cakisan.isError) && (
+        <Kart baslik="Elle girişle çakışabilecek sayımlar">
+          <div className="tc-smartes tc-ob">
+            <p className="tc-smartes-aciklama">
+              Bu SmartES sayımları beklerken aynı adıma elle ya da terminalden de adet girildi; ikisi de yazıldı. Aynı parçalar iki kez sayıldıysa Üretim akışında elle girişi düzeltin. Son 30 gün gösterilir.
+            </p>
+            {cakisan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(cakisan.error, 'Liste alınamadı')} yenile={() => { void cakisan.refetch(); }} />}
+            {cakisan.data && (
+              <Tablo etiket="Elle girişle çakışabilecek SmartES sayımları" sutunlar={cakisanSutunlar} satirlar={cakisanlar} satirAnahtari={(s) => s.id} bosMesaj="Çakışan sayım yok." />
             )}
           </div>
         </Kart>

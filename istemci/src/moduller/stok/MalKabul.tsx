@@ -795,7 +795,7 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
   akisAcik.current = akis && telefon;
   const akisSonucu = komut.isPending ? 'gonderiyor' : komut.isSuccess ? 'basarili' : komut.isError ? 'hata' : 'bekliyor';
   return (
-    <section className="tc-stok">
+    <section className="tc-stok" {...taslak.dokunma}>
       {!gomulu && <SayfaBasi baslik="Mal kabul" aciklama="Depo malı sayarak teslim alır; hammaddede parti o anda girilir. Fasondan dönen malzeme hizmet siparişiyle alınır. Logo irsaliyesiyle eşleme ayrıca yapılır." />}
       {yazabilir && <Sekmeler etiket="Mal kabul görünümü" secili={sekme} sec={sekmeSec}
         sekmeler={[{ anahtar: 'kabul', baslik: 'Mal kabul', simge: 'truck' }, { anahtar: 'yapilanlar', baslik: 'Mal kabulü yapılanlar', simge: 'list' },
@@ -839,13 +839,13 @@ export function MalKabul({ gomulu = false, siparisSatirId }: { gomulu?: boolean;
               <AcikSiparisler ara={siparisAramasi} araYaz={setSiparisAramasi} liste={satirlar.every(bosMu)} ekliler={new Set(satirlar.map((x) => x.siparisSatirId).filter(Boolean))}
                 sec={(xs) => { setSatirlar((l) => [...l.filter((y) => !bosMu(y)), ...xs.map((x) => siparistenSatir(bosSatir(), x))]); setSiparisAramasi(''); }} />
             )}
-            {Number.isInteger(sevkKalemi) && sevkKalemi > 0 && <SevkKalemi kalemId={sevkKalemi} doldur={(s, alim) => { setTur(alim ? 'satin_alma' : 'diger'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />}
+            {Number.isInteger(sevkKalemi) && sevkKalemi > 0 && <SevkKalemi kalemId={sevkKalemi} doldur={(s, alim) => { taslak.dolduruluyor(); setTur(alim ? 'satin_alma' : 'diger'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />}
             {Number.isInteger(fasonIsEmri) && fasonIsEmri > 0 && Number.isInteger(fasonSiparis) && fasonSiparis > 0 && (
               <FasonSiparisi siparisSatirId={fasonSiparis} konumId={Number.isInteger(fasonKonum) && fasonKonum > 0 ? fasonKonum : null} isEmriId={fasonIsEmri}
-                doldur={(s) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
+                doldur={(s) => { taslak.dolduruluyor(); setTur('satin_alma'); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), s]); }} />
             )}
-            {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l])} />}
-            {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
+            {Number.isInteger(emirId) && emirId > 0 && <EmirEksikleri emirId={emirId} doldur={(l) => { taslak.dolduruluyor(); setSatirlar((m) => [...m.filter((x) => !bosMu(x)), ...l]); }} />}
+            {siparisSatirId !== undefined && <SiparisSatiriDoldur id={siparisSatirId} doldur={(x) => { taslak.dolduruluyor(); setTur('satin_alma'); setSatirlar((m) => [...m.filter((y) => !bosMu(y)), siparistenSatir(bosSatir(), x)]); }} />}
             {tur === 'satin_alma' && satirlar.length === 0 && <p className="tc-stok-bilgi tc-stok-bilgi-pasif">Siparişi ya da malzemeyi arayıp ekleyin; miktar kalanla dolar, saydığınızı yazın.</p>}
             <SatirListesi satirlar={satirlar} setSatirlar={setSatirlar} belgeTuru={tur} hataVar={komut.isError} ekle={tur !== 'satin_alma'} bosOlabilir={tur === 'satin_alma'} />
             {/* Soru 104 a: sunucu siparişsiz satın alma satırını reddeder; uyarı göndermeden önce söyler. */}

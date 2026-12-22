@@ -72,6 +72,18 @@ export const SMARTES_AYARLARI = {
     baslik: 'SmartES: sayım yazımı',
     aciklama: 'Doğrudan: SmartES\'ten okunan sağlam adet ve eşlenmiş fire onay beklemeden, okuma turunda üretim emrine ve stoğa yazılır; kişi SmartES kullanıcı eşlemesinden gelir. Yazılamayan adet kaybolmaz, her turda yeniden denenir. Sayaç sıfırlanması gibi büyük düşüş ve eşlenmemiş fire Onay bekliyor listesine düşer. Onayla: her adet SmartES > Onay bekliyor listesine düşer, biri onaylamadan yazılmaz. Kip değişince listede bekleyen eski satırlar kendiliğinden yazılmaz.',
   },
+  // 4676 (kullanıcı kararı 22.12: "varsa alsın, yoksa sayıyı alsın"): değer kişi numarasıdır; etkin kişi denetimi smartes modülündedir.
+  'smartes.eslenmemis-kisi': {
+    modul: 'smartes',
+    tur: 'sayi',
+    bicim: 'kisi',
+    varsayilan: null,
+    enAz: 1,
+    enCok: 2_147_483_647,
+    ondalik: 0,
+    baslik: 'Eşlenmemiş SmartES kullanıcısı için kişi',
+    aciklama: 'SmartES kullanıcısı CORE\'da kimseye eşlenmemişse, satırda kullanıcı yoksa ya da eşlendiği kişi pasifse sayım ve hareket bu kişiyle yazılır; SmartES kullanıcısının adı kayıtta ve Üretim akışında görünür. Seçilmezse böyle kayıtlar eşleme yapılana kadar bekler. Sonradan eşleme yapmak yazılmış kayıtları değiştirmez.',
+  },
   // 3445 a: zamanlanmış okumaların sıklığı (SmartES sayfası); varsayılanlar bugünkü aralıklardır.
   'smartes.is-emri-durumu-sikligi': {
     modul: 'smartes', tur: 'secim', varsayilan: '5dk', secenekler: siklikSecenekleri(['elle', '5dk', '15dk', '60dk']),

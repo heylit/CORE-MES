@@ -242,7 +242,7 @@ async function emirParcasiniTasi(db: Db, kisiId: number, d: { malzemeId: number;
 // Girdili emirde fasona giden yarı parça (kart #1289): önceki adımın çıktısı varsa o (emrin partisi), yoksa taşınan malzemenin önceki adım
 // statüsündeki hâli (tedarikçi partisi). Taşınan yoksa (girdisiz rota) ya da fason ilk adımsa null: emrin ürünü gider.
 // birim: bir adetin stok miktarı (taşınan girdinin reçete miktarı; çıktı için 1).
-interface YariParca { malzemeId: number; statuId: number | null; emirPartisi: boolean; birim: string }
+export interface YariParca { malzemeId: number; statuId: number | null; emirPartisi: boolean; birim: string }
 export async function fasonYariParcasi(db: Db, uretimEmriId: number, urunNo: number, isEmriId: number): Promise<YariParca | null> {
   const bilgi = await adimBilgisi(db, isEmriId);
   if (!bilgi) return null;

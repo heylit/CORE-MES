@@ -200,6 +200,8 @@
 /* 4439: kalemler ortak kalem tablosunda (4423). Girdi hücresi üstten hizalanır; kutunun altındaki not ve hata hücrenin içinde kalır. */
 .sa-talep .tc-kt-satir > .tc-kt-hucre:has(> input, > select, > .sa-talep-malzeme) { display: grid; align-content: start; gap: var(--b-1); min-height: 0; }
 .sa-talep .tc-kt-hucre > .tc-alan-kutu { inline-size: 100%; min-inline-size: 0; }
+/* 4680: telefonda yarım genişlikteki emir hücresinde işaretin adı tek satıra sığsın. */
+.sa-talep .tc-kt-hucre > .tc-isaret { gap: var(--b-2); font-size: var(--yazi-s); }
 .sa-talep .tc-kt-hucre .tc-alan-kutu[aria-invalid], .sa-talep-malzeme:has(> .sa-talep-alan-hata) .tc-alan-kutu { border-color: var(--stop); }
 .sa-talep-malzeme { display: grid; gap: var(--b-1); min-width: 0; }
 .sa-talep-malzeme .sa-talep-ara { gap: 0; }

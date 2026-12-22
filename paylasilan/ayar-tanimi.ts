@@ -45,6 +45,8 @@ export type AyarTanimi =
     enAz: number;
     enCok: number;
     ondalik: number;
+    // Değer bir kişinin numarasıdır: ekran sayı kutusu yerine kişi listesi gösterir, etkin kişi denetimi sahibi modüldedir.
+    bicim?: 'kisi';
   })
   | (OrtakAlanlar & {
     tur: 'metin';

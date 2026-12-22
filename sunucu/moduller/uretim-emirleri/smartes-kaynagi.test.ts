@@ -9,7 +9,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { emirBaslat, emirOnceligiYaz, emirPlanBilgisiYaz, emirSayim } from './disari.ts';
 import { elleHareketGir } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
-import { adimliAyrinti } from './is-emri-servis.ts';
+import { adimliAyrinti, fasonBaglami, fasonFirmasiniSiparisIptalindeBosalt, fasonFirmasiniSiparistenYaz } from './is-emri-servis.ts';
 import { SMARTES_EMRI_ILETISI, smartesYazariyla } from './smartes-kaynagi.ts';
 import { adimaSmartesBagla, smartesKilitliMi } from './sorgular.ts';
 
@@ -229,6 +229,23 @@ describe('uretim-emirleri SmartES kaynağı kilidi (4531 D3a, gerçek PostgreSQL
     const baskaAdim = await vt().tx(async (db) => adimEkle(db, await emirEkle(db, null), 1));
     assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, baskaAdim)), true, 'başka emrin adımı');
     assert.equal(await vt().tx((db) => smartesKilitliMi(db, id, core)), false);
+  });
+
+  // 4679: fasonun SmartES satırı yoktur; gidişi, dönüşü, kararı ve firması CORE'da yazılır. Kapı elle hareketle aynıdır.
+  test('4679: fason komutları bağsız fason adımda SmartES kapısından geçer; bağlı adımda ve başka emrin adımıyla 409', async () => {
+    const ret = (e: { kod?: string; message?: string }) => e.kod === 'CAKISMA' && e.message === SMARTES_EMRI_ILETISI;
+    const firma = (await ortam!.sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN fasoncu', 'tedarikci', $1, true) RETURNING id", [kisi]))!.id;
+    const { id, smartes, core } = await karmaEmri(true);
+    const fasonYap = (adim: number) => vt().tx((db) => smartesYazariyla(db, () => db.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firmasiz = true, istasyon_id = NULL WHERE id = $1', [adim])));
+    await fasonYap(core);
+    assert.equal((await vt().tx((db) => fasonBaglami(db, id, core))).isEmri.id, core);
+    await assert.rejects(vt().tx((db) => fasonBaglami(db, id, smartes)), ret, 'bağlı adım');
+    const baska = await vt().tx(async (db) => adimEkle(db, await emirEkle(db, null), 1));
+    await assert.rejects(vt().tx((db) => fasonBaglami(db, id, baska)), ret, 'başka emrin adımı');
+    assert.equal(await vt().tx((db) => fasonFirmasiniSiparistenYaz(db, kisi, core, firma)), true, 'siparişin firması yazılır');
+    assert.equal(await vt().tx((db) => fasonFirmasiniSiparisIptalindeBosalt(db, kisi, core, firma)), true, 'sipariş geri açılınca boşalır');
+    await fasonYap(smartes);
+    await assert.rejects(vt().tx((db) => fasonFirmasiniSiparistenYaz(db, kisi, smartes, firma)), ret, 'bağlı fason adım');
   });
 
   test('4607: CORE adımlı SmartES emri yalnız durum alanıyla da iptal edilemez; iptal edilmiş son adımdan önceki CORE adımı kapanışı açar', async () => {

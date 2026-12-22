@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { MalKabulTaslagiCevabi } from '#paylasilan/sozlesme/stok-mal-kabul-taslagi.ts';
-import type { KonumlarCevabi, MalKabulCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatiri, AcikSiparisSatirlariCevabi, DepoSevkCevabi, EmirTamamlamaCevabi, KonumlarCevabi, MalKabulCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { sorguIstemcisi } from '../../ortak/veri/sorgu-istemcisi.ts';
+import { MalKabul } from './MalKabul.tsx';
 import { DEPOCU, ac, json, sunucuKur, type Istek } from './test-ortak.tsx';
 
 // 3087 a, 3091 a: yarım kalan mal kabul taslağı. Veriler uydurmadır.
@@ -132,4 +137,184 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Oradakini aç' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/mal-kabul-taslagi').length).toBeGreaterThan(1));
   }, 12000);
+});
+
+// 4683: taslağı sürümüyle tutan sunucu ve uygulamanın kendi sorgu istemcisi (30 sn tazelik); form İşler'deki gibi pencerede açılır.
+const siparisSatiri = (id: number): AcikSiparisSatiri => ({ id, siparisNo: `ORN-SIP-${String(id)}`, talepNo: 'ORN-TLP-1', tedarikciAdi: 'Deneme tedarikçi', malzemeId: 900 + id,
+  malzemeTur: 'hammadde', kalemAdi: `Deneme kalem ${String(id)}`, miktar: '5', kalanMiktar: '5', birim: 'adet', beklenenTeslim: null });
+type Saklanan = NonNullable<MalKabulTaslagiCevabi['taslak']>;
+// Formu kendiliğinden dolduran öteki iki kaynak: sevk kalemi ve emrin eksikleri.
+const SEVK: DepoSevkCevabi = { satirlar: [{ kalemId: 32, is: 'kabul', kaynak: 'fason', uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, malzemeId: 922, malzemeAd: 'Deneme çubuk', adet: '5',
+  kabulAdet: null, firmaId: 9, firmaAd: 'Örnek Firma B', tasima: 'biz', tetiklendi: '2026-11-12T09:00:00+03:00', erken: false, siparisSatirId: null }] };
+const TAMAMLAMA = {
+  emir: { id: 12, emirNo: 'ORN-UE-12', durum: 'acik', adet: 5, malzemeId: 950, malzemeAd: 'Deneme parça' }, cikti: { girilen: '0', kalan: '5' },
+  bilesenler: [{ malzemeId: 911, malzemeAd: 'Deneme sac', hizmet: false, brut: '5', verilen: '0', kalan: '5', mevcut: '0', eksik: '5' }],
+} as unknown as EmirTamamlamaCevabi;
+function taslakTutanSunucu(ilk: Saklanan | null = null, kayitSuresi = 0, doldurmaSuresi = 0) {
+  let taslak = ilk, okumaBozuk = false;
+  const zaman = '2026-11-12T09:45:00+03:00', bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
+  let cakisan = 0;
+  const cakisma = () => { cakisan += 1; return json(409, { kod: 'CAKISMA', mesaj: 'Kayıt başka biri tarafından değiştirildi.' }); };
+  const istekler = sunucuKur(DEPOCU, {
+    'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
+    'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
+    'GET /stok/acik-siparis-satirlari': gecikmeli(doldurmaSuresi, () => json(200, { satirlar: [siparisSatiri(41), siparisSatiri(42)] } satisfies AcikSiparisSatirlariCevabi)),
+    'GET /stok/depo-sevk': gecikmeli(doldurmaSuresi, () => json(200, SEVK)),
+    'GET /stok/uretim-emirleri/12/tamamlama': gecikmeli(doldurmaSuresi, () => json(200, TAMAMLAMA)),
+    'GET /stok/mal-kabul-taslagi': () => (okumaBozuk ? json(500, { kod: 'SUNUCU_HATASI', mesaj: 'Okunamadı.' }) : json(200, { taslak } satisfies MalKabulTaslagiCevabi)),
+    'POST /stok/mal-kabul-taslagi/kaydet': async (g) => {
+      const { govde, surum } = g as { govde: Saklanan['govde']; surum: number | null };
+      await new Promise((r) => { setTimeout(r, kayitSuresi); });
+      if ((taslak?.surum ?? null) !== surum) return cakisma();
+      taslak = { govde, surum: (surum ?? 0) + 1, guncellendi: zaman };
+      return json(200, { surum: taslak.surum, guncellendi: zaman });
+    },
+    'POST /stok/mal-kabul-taslagi/sil': (g) => {
+      const { surum } = g as { surum: number | null };
+      // Sunucudaki gibi: sürümsüz silme hangi taslak varsa onu siler.
+      if (taslak && surum !== null && surum !== taslak.surum) return cakisma();
+      const silindi = taslak !== null;
+      taslak = null;
+      return json(200, { silindi });
+    },
+  });
+  return { istekler, taslak: () => taslak, cakisan: () => cakisan, okumaBozuk: (b: boolean) => { okumaBozuk = b; }, baskaCihazYazar: (irsaliye: string) => { taslak = { govde: { tur: 'diger', irsaliye, satirlar: [SATIR] }, surum: (taslak?.surum ?? 0) + 1, guncellendi: zaman }; } };
+}
+const pencereAc = (istemci: QueryClient, siparisSatirId?: number, adres = '/stok') => render(
+  <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><MalKabul gomulu {...(siparisSatirId === undefined ? {} : { siparisSatirId })} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>,
+);
+const bekle = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+const kutu = () => screen.findByRole('status', { name: 'Yarım kalan mal kabul' });
+// Oturum gelene kadar form çizilmez; taslak okunmadan yazılan değişiklik beklenen sırayı ölçmez.
+const formHazir = async (l: Istek[]) => {
+  await screen.findByLabelText('İrsaliye no');
+  await waitFor(() => expect(l.some((i) => i.yol === '/stok/mal-kabul-taslagi')).toBe(true));
+};
+
+describe('Taslak ne zaman oluşur ve kalkar (4683)', () => {
+  it('siparişten kendiliğinden dolan form taslak olmaz; kişi bir şey değiştirince olur', async () => {
+    const s = taslakTutanSunucu();
+    pencereAc(sorguIstemcisi(), 41);
+    expect(await screen.findByText(/ORN-SIP-41/)).toBeTruthy();
+    await bekle(2800);
+    expect(s.taslak()).toBeNull();
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-50' } });
+    await waitFor(() => expect(s.taslak()?.govde).toMatchObject({ irsaliye: 'ORN-IRS-50', satirlar: [{ siparisSatirId: '41' }] }), { timeout: 4000 });
+  }, 12000);
+
+  it.each([
+    ['sipariş satırı', 41, '/stok'],
+    ['sevk kalemi', undefined, '/stok?sevkKalemi=32'],
+    ['fason siparişi', undefined, '/stok?fasonIsEmri=5&siparisSatiri=41'],
+    ['emir eksikleri', undefined, '/stok?emir=12'],
+  ])('satır gelmeden ekrana basmak, sonradan dolan satırı taslak yapmaz: %s', async (_ad, siparisSatirId, adres) => {
+    const s = taslakTutanSunucu(null, 0, 600);
+    pencereAc(sorguIstemcisi(), siparisSatirId, adres);
+    await formHazir(s.istekler);
+    fireEvent.click(irsaliyeAlani());
+    expect(screen.queryByLabelText(/Sayılan miktar/)).toBeNull();
+    expect(await screen.findByLabelText(/Sayılan miktar/, undefined, { timeout: 3000 })).toBeTruthy();
+    await bekle(2800);
+    expect(s.taslak()).toBeNull();
+  }, 12000);
+
+  it('"Sil, yeni başla" sonrası formda duran kendiliğinden dolmuş satır taslak olmaz', async () => {
+    const s = taslakTutanSunucu(TASLAK.taslak);
+    pencereAc(sorguIstemcisi(), 41);
+    await kutu();
+    expect(await screen.findByText(/ORN-SIP-41/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sil, yeni başla' }));
+    await waitFor(() => expect(s.taslak()).toBeNull());
+    await bekle(2800);
+    expect(s.taslak()).toBeNull();
+  }, 12000);
+
+  it('aynı oturumda yeniden açılan form taslağı sunucudan okur: kutu çıkar, "başka cihazda değişti" çıkmaz', async () => {
+    const s = taslakTutanSunucu();
+    const istemci = sorguIstemcisi();
+    const ilk = pencereAc(istemci);
+    await formHazir(s.istekler);
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-51' } });
+    expect(await screen.findByText(/Taslak kaydedildi/, undefined, { timeout: 4000 })).toBeTruthy();
+    ilk.unmount();
+    pencereAc(istemci);
+    expect((await kutu()).textContent).toContain('İrsaliye ORN-IRS-51');
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et' }));
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-52' } });
+    await waitFor(() => expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-52'), { timeout: 4000 });
+    expect(screen.queryByText(/başka cihazda değişti/)).toBeNull();
+  }, 15000);
+
+  it('başka cihaz gerçekten değiştirdiyse "Oradakini aç" oradaki taslağın kutusunu açar', async () => {
+    const s = taslakTutanSunucu();
+    pencereAc(sorguIstemcisi());
+    await formHazir(s.istekler);
+    await bekle(100);
+    s.baskaCihazYazar('ORN-IRS-60');
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-61' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Oradakini aç' }, { timeout: 4000 }));
+    expect((await kutu()).textContent).toContain('İrsaliye ORN-IRS-60');
+    await bekle(2500);
+    expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-60');
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et' }));
+    await waitFor(() => expect(irsaliyeAlani().value).toBe('ORN-IRS-60'));
+  }, 15000);
+
+  it('"Oradakini aç" okuyamazsa yazı kalır ve form yazmaz; okununca kutu açılır', async () => {
+    const s = taslakTutanSunucu();
+    pencereAc(sorguIstemcisi());
+    await formHazir(s.istekler);
+    await bekle(100);
+    s.baskaCihazYazar('ORN-IRS-62');
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-63' } });
+    const oradaki = await screen.findByRole('button', { name: 'Oradakini aç' }, { timeout: 4000 });
+    const kayit = () => s.istekler.filter((i) => i.yol === '/stok/mal-kabul-taslagi/kaydet').length;
+    const okuma = () => s.istekler.filter((i) => i.yol === '/stok/mal-kabul-taslagi').length;
+    const onceKayit = kayit(), onceOkuma = okuma();
+    s.okumaBozuk(true);
+    fireEvent.click(oradaki);
+    await waitFor(() => expect(okuma()).toBeGreaterThan(onceOkuma));
+    await bekle(2500);
+    expect(screen.getByText(/Taslak başka cihazda değişti/)).toBeTruthy();
+    expect(kayit()).toBe(onceKayit);
+    s.okumaBozuk(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Oradakini aç' }));
+    expect((await kutu()).textContent).toContain('İrsaliye ORN-IRS-62');
+  }, 15000);
+
+  it('boşaltılan formun taslağı silinir; yeniden yazılınca çakışmadan yeniden oluşur', async () => {
+    const s = taslakTutanSunucu();
+    pencereAc(sorguIstemcisi());
+    await formHazir(s.istekler);
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-70' } });
+    await waitFor(() => expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-70'), { timeout: 4000 });
+    await screen.findByText(/Taslak kaydedildi/);
+    fireEvent.change(irsaliyeAlani(), { target: { value: '' } });
+    await waitFor(() => expect(s.taslak()).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/Taslak kaydedildi/)).toBeNull());
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-71' } });
+    await waitFor(() => expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-71'), { timeout: 4000 });
+    expect(screen.queryByText(/başka cihazda değişti/)).toBeNull();
+  }, 15000);
+
+  it('kutudaki taslağa karar verilmeden boş form onu silmez', async () => {
+    const s = taslakTutanSunucu(TASLAK.taslak);
+    pencereAc(sorguIstemcisi());
+    await kutu();
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-80' } });
+    fireEvent.change(irsaliyeAlani(), { target: { value: '' } });
+    await bekle(2500);
+    expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-12');
+  }, 10000);
+
+  it('yavaş kayıt sürerken yazılan değişiklik kaydın bitmesini bekler; kendi kaydıyla çakışmaz', async () => {
+    const s = taslakTutanSunucu(null, 3000);
+    pencereAc(sorguIstemcisi());
+    await formHazir(s.istekler);
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-90' } });
+    await screen.findByText(/Taslak kaydediliyor/, undefined, { timeout: 4000 });
+    fireEvent.change(irsaliyeAlani(), { target: { value: 'ORN-IRS-91' } });
+    await waitFor(() => expect(s.taslak()?.govde.irsaliye).toBe('ORN-IRS-91'), { timeout: 12000 });
+    expect(s.cakisan()).toBe(0);
+  }, 20000);
 });

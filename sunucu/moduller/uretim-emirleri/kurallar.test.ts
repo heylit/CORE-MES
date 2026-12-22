@@ -289,6 +289,9 @@ describe('fason sırası (1346, 4657)', () => {
     const baslamadi = [a(1, 'bekliyor', false, []), a(2, 'bekliyor', true, [1])];
     assert.equal(fasonGidisAcikMi(baslamadi, baslamadi[1]!), false, 'öncül başlamadı: gidiş kapalı');
     assert.equal(siradakiFasonAdimi(baslamadi), null);
+    // 4679: bekliyor görünen öncülün sağlamı sayılmışsa (SmartES tabanı) gidiş açık; sayılan başka adımsa kapalı.
+    assert.equal(fasonGidisAcikMi(baslamadi, baslamadi[1]!, new Set([1])), true);
+    assert.equal(fasonGidisAcikMi(baslamadi, baslamadi[1]!, new Set([2])), false);
     const bitmis = [a(1, 'tamam', false, []), a(2, 'tamam', true, [1])];
     assert.equal(fasonSirasindaMi(bitmis, bitmis[1]!), false, 'bitmiş fason sırada değildir');
     assert.equal(fasonGidisAcikMi(bitmis, bitmis[1]!), false, 'bitmiş fasonun gidişi kapalı');

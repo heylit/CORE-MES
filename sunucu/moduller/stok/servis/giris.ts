@@ -11,14 +11,14 @@ import { belgeAcVeBagla, kaydaBagla } from '../../belge-merkezi/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { siparisSatirlari, siparisSatirlarininEmri, stokBirimiBasinaKg, teslimGeriAl, teslimIsle, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
+import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, stokBirimiBasinaKg, teslimGeriAl, teslimIsle, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
-  uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru,
+  rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, gkkIsteyenGirisTuru,
 } from '../kurallar.ts';
 import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -214,16 +214,16 @@ export async function malKabulYap(db: Db, k: Kullanici, g: MalKabulKomutu, denet
   const denetim: DenetimDefteri = [];
   const girenler: GirenSatir[] = [];
   const hareketIdler = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler);
-  // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer.
+  // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
+  // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
   const serbest = g.satirlar.filter((x) => x.fason === undefined && x.fasonIsi === undefined);
-  const satirEmri = await siparisSatirlarininEmri(db, serbest.flatMap((x) => (x.siparisSatirId === undefined ? [] : [Number(x.siparisSatirId)])));
-  const onde = new Map<number, Set<number>>();
-  for (const x of serbest) {
-    const emirId = x.siparisSatirId === undefined ? undefined : satirEmri.get(Number(x.siparisSatirId));
-    if (emirId !== undefined) onde.set(Number(x.malzemeId), (onde.get(Number(x.malzemeId)) ?? new Set()).add(emirId));
-  }
+  const secimler = await siparisSatirlarininRezerveSecimi(db, serbest.flatMap((x) => (x.siparisSatirId === undefined ? [] : [Number(x.siparisSatirId)])));
+  const secim = rezerveSecimi(serbest.flatMap((x) => {
+    const y = x.siparisSatirId === undefined ? undefined : secimler.get(Number(x.siparisSatirId));
+    return y === undefined ? [] : [{ malzemeId: Number(x.malzemeId), ...y }];
+  }));
   const fis = rezerveFisiAc(db);
-  await bekleyenlereDagit(db, k.id, serbest.map((x) => Number(x.malzemeId)), onde, fis);
+  await bekleyenlereDagit(db, k.id, serbest.map((x) => Number(x.malzemeId)), secim, fis);
   denetimiYaz(denetim, denetimEki);
   const belge = (await sorgular.malKabulBul(db, id))!;
   if (g.tur === 'satin_alma') await malKabulBildir(db, k.id, belge.no, girenler);
@@ -468,13 +468,13 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   const cevrilen = await partiKaliteDurumuYap(db, kisiId, {
     partiId: g.partiId, hedef: g.sonuc, aciklama: g.aciklama, satirlar: [...satirlar.values()].map((x) => ({ ...x, miktar: bindenMetin(x.miktar) })),
   });
-  // Serbest kalan lot mal kabuldeki gibi bekleyen emirlere ayrılır; siparişin talebinde seçilen emir öne geçer. Şartlı kabul ayrılmaz.
+  // Serbest kalan lot mal kabuldeki gibi bekleyen emirlere ayrılır; siparişin talebinde seçilen emir öne geçer (işareti kaldırılmışsa ayrılmaz; 4680). Şartlı kabul ayrılmaz.
   if (g.sonuc === 'serbest') {
     const [s] = await sorgular.girisKontroluSatirlari(db, [g.malKabulSatirId]);
     if (s !== undefined) {
-      const emir = s.siparisSatirId === null ? undefined : (await siparisSatirlarininEmri(db, [s.siparisSatirId])).get(s.siparisSatirId);
+      const y = s.siparisSatirId === null ? undefined : (await siparisSatirlarininRezerveSecimi(db, [s.siparisSatirId])).get(s.siparisSatirId);
       // 4638: giriş kontrolünden serbest kalan lotun ayırması da numaralı Rezerve fişidir.
-      await bekleyenlereDagit(db, kisiId, [s.malzemeId], emir === undefined ? new Map() : new Map([[s.malzemeId, new Set([emir])]]), rezerveFisiAc(db));
+      await bekleyenlereDagit(db, kisiId, [s.malzemeId], rezerveSecimi(y === undefined ? [] : [{ malzemeId: s.malzemeId, ...y }]), rezerveFisiAc(db));
     }
   }
   return [...tasinan.map((t) => t.hareketId), ...cevrilen.map((c) => c.hareketId)];

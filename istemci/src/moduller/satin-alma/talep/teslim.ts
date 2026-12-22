@@ -8,7 +8,7 @@ const GUN_MS = 86_400_000;
 const ESIK = 1e-9;
 
 // grup null: kalem toplanmaz (kartsız, bağlı, satış ya da fason kalemi, termini ya da miktarı okunamayan). Aynı grup: aynı malzeme, birim,
-// emir ve kabul sınırı; yalnız bunlar birleşir ki kalemin bağı ve sınırı kaybolmasın.
+// emir, emre rezerve işareti ve kabul sınırı; yalnız bunlar birleşir ki kalemin bağı ve sınırı kaybolmasın.
 export interface TopluKalem { anahtar: string; grup: string | null; termin: string; miktar: number | null }
 export interface Birlesme { kalan: string; birlesenler: string[]; miktar: number; termin: string }
 
@@ -53,16 +53,16 @@ export function toplamaPlani(l: readonly TopluKalem[], duzen: TopluDuzen, n: num
 }
 
 // Toplanabilen ve bölünebilen kalem: malzeme talebinde kartlı (ya da düzenlenen kartlı) kalem; bağlı, satış ve fason kalemi ile kabul
-// sınırı hatalı kalem dışarıda. Grup anahtarı malzeme, birim, emir ve kabul sınırıdır. Düzenlenen kalem toplanmaz (biri formdan düşer,
+// sınırı hatalı kalem dışarıda. Grup anahtarı malzeme, birim, emir, emre rezerve işareti ve kabul sınırıdır. Düzenlenen kalem toplanmaz (biri formdan düşer,
 // gönderimde silme olur); bölünebilir (mevcutDahil), çünkü bölmede kalem yerinde kalır.
 export interface GrupKalemi {
   kart: { no: number; birim: string | null } | null; birim: string; malzemeNo: number | null; mevcut: { bagli: boolean } | null;
-  satisSatiriId: number | null; isEmriId: number | null; kabulHatali: boolean; emirId: string; kabul: unknown;
+  satisSatiriId: number | null; isEmriId: number | null; kabulHatali: boolean; emirId: string; emreRezerve: boolean; kabul: unknown;
 }
 export function teslimGrubu(tur: string, k: GrupKalemi, mevcutDahil = false): string | null {
   if (tur !== 'malzeme' || (k.mevcut !== null && !mevcutDahil) || k.mevcut?.bagli === true || k.satisSatiriId !== null || k.isEmriId !== null || k.kabulHatali) return null;
   const no = k.kart?.no ?? (k.mevcut !== null ? k.malzemeNo : null);
-  return no === null ? null : `${String(no)}|${k.kart?.birim ?? k.birim}|${k.emirId}|${JSON.stringify(k.kabul)}`;
+  return no === null ? null : `${String(no)}|${k.kart?.birim ?? k.birim}|${k.emirId}|${k.emirId !== '' && !k.emreRezerve ? 'rezervesiz' : ''}|${JSON.stringify(k.kabul)}`;
 }
 
 // Bölünen kalem: ilk satır kalemin kendisidir (düzenlenen kalemin kimliği yalnız onda kalır); diğerleri yeni anahtarlı, mevcut bağı

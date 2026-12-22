@@ -119,6 +119,13 @@ export async function bagsizAdimlar(db: Db, emirId: number): Promise<Map<number,
        FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = $1 AND a.smartes_id IS NULL`, [emirId])).map((r) => [r.id, r.gecmis]));
 }
 
+// 4679: verilenlerden açık (planlı, başlamış, arşivde olmayan) SmartES emirleri.
+export const acikSmartesEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; no: string; smartesNo: string | null; acilma: string }[]> => db.sorgu(
+  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", ${ISO('e.acilma')} AS acilma FROM uretim_emri e
+    WHERE e.id = ANY($1::int[]) AND e.acilis_kaynagi = 'smartes' AND e.durum IN ('planli', 'basladi') AND NOT e.arsiv ORDER BY e.id`, [[...idler]]);
+export const bagsizAdimIdleri = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND smartes_id IS NULL', [[...emirIdleri]])).map((r) => r.id));
+
 // 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
 // 4607 a: CORE'da başlamış ya da sayım almış adım SmartES'e bağlanmaz; bağlansa aynı adet iki kaynaktan sayılırdı (Risk D2a notu 1).
 export async function adimaSmartesBagla(db: Db, isEmriId: number, smartesId: number): Promise<boolean> {
@@ -236,6 +243,15 @@ export async function anAl(db: Db): Promise<string> {
   const satir = await db.tek<{ an: string }>(`SELECT ${ISO('clock_timestamp()')} AS an`);
   if (satir === null) throw new Error('Saat okunamadı.');
   return satir.an;
+}
+
+// İlk parça kararı bekleyen adet de sağlam girişidir. Kaynağı boş satır (kalite kararının çevirdiği) kişinin girişi değildir.
+export async function elleSayimVar(db: Db, isEmriId: number, tur: 'saglam' | 'hurda', an: Date): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM uretim_sayimi WHERE is_emri_id = $1 AND adet > 0 AND zaman >= $3 AND kaynak IN ('terminal', 'elle', 'gecmis')
+        AND tur = ANY(CASE $2 WHEN 'saglam' THEN ARRAY['saglam', 'karar_bekliyor'] ELSE ARRAY['hurda'] END)) AS var`,
+    [isEmriId, tur, an]);
+  return r?.var ?? false;
 }
 
 // Emrin bugüne kadarki en geç zaman damgası (kayıt, olay, sayım, makine, katılım, iş emri); çevrimdışı kayıt bundan önceye yazılmaz.
