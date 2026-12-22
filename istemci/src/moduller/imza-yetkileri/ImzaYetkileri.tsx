@@ -11,6 +11,7 @@ import { KurallarVeGecmis } from './KurallarVeGecmis.tsx';
 import { RolYetkileri } from './RolYetkileri.tsx';
 import { TaslakEkrani } from './TaslakEkrani.tsx';
 import { anahtarlar } from './anahtarlar.ts';
+import { matrisPdfi } from './cikti.ts';
 import { useImzaYazma } from './yazma.ts';
 import './imza-yetkileri.css';
 
@@ -25,6 +26,7 @@ function RevizyonGorunumu({ r, bekliyor, eylem }: { r: ImzaRevizyonu; bekliyor: 
   const secili = r.isler.find((i) => String(i.id) === adres.get('is')) ?? null;
   const git = (p: Record<string, string>) => { adresYaz({ ...(bekliyor ? { revizyon: 'bekleyen' } : {}), ...p }); };
   const isAc = (id: number) => { git({ is: String(id) }); };
+  const kaynak = { r, bekliyor };
   const kunye = [r.belgeNo, `revizyon ${String(r.no)}`, r.yururluk === null ? null : tarihMetni(r.yururluk), r.kurulKararNo === null ? null : `kurul kararı ${r.kurulKararNo}`];
   return (
     <div className="iy">
@@ -36,9 +38,9 @@ function RevizyonGorunumu({ r, bekliyor, eylem }: { r: ImzaRevizyonu; bekliyor: 
         {eylem}
       </div>
       <FiltreCipleri etiket="Görünüm" secenekler={GORUNUMLER} secili={gorunum} sec={(g) => { git(g === 'kim' ? (secili ? { is: String(secili.id) } : {}) : { gorunum: g }); }} />
-      {gorunum === 'kim' && <KimImzalar isler={r.isler} secili={secili} sec={isAc} />}
-      {gorunum === 'rol' && <RolYetkileri isler={r.isler} isAc={isAc} />}
-      {gorunum === 'tablo' && <ButunIsler isler={r.isler} isAc={isAc} />}
+      {gorunum === 'kim' && <KimImzalar kaynak={kaynak} secili={secili} sec={isAc} />}
+      {gorunum === 'rol' && <RolYetkileri kaynak={kaynak} isAc={isAc} />}
+      {gorunum === 'tablo' && <ButunIsler isler={r.isler} isAc={isAc} belge={matrisPdfi(kaynak)} />}
       <KurallarVeGecmis r={r} />
     </div>
   );

@@ -1,21 +1,23 @@
 import { useState, type ReactNode } from 'react';
 import {
-  GOREVLI_ADLARI, degerOku, degerYaz, hucreBul, hucreYazisi, imzaYolu, isAramayaUyarMi, limitAraligi, onaylayanlar, sinirDegeri, sonrakiEsik,
-  toplamDeger, type ImzaAdimi, type ImzaGorevlisi, type ImzaYolu,
+  GOREVLI_ADLARI, degerOku, degerYaz, hucreYazisi, imzaYolu, isAramayaUyarMi, limitAraligi, onaylayanlar, sinirDegeri, toplamDeger,
+  type ImzaAdimi, type ImzaGorevlisi, type ImzaYolu,
 } from '#paylasilan/imza-yetkisi-hesap.ts';
 import { IMZA_ROLLERI } from '#paylasilan/imza-yetkisi-sabitleri.ts';
 import type { ImzaIsi } from '#paylasilan/sozlesme/imza-yetkileri.ts';
 import { AcilirBolum, AramaliSecim, Dugme, Girdi, IsaretKutusu, Kart, Rozet, Secim, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
+import { PdfDugmesi } from './PdfDugmesi.tsx';
+import { gorevliler, sonrakiYazisi, yolAdimlari, yolPdfi, type PdfKaynagi, type YolAdimi } from './cikti.ts';
 
 const OKUNMADI = 'Anlaşılmadı. Örnek: 750 bin, 1,5 milyon ya da 750.000';
-const adlar = (g: readonly ImzaGorevlisi[]): string => g.map((k) => GOREVLI_ADLARI[k]).join(' ve ');
+const ADIM_SIMGESI: Readonly<Record<YolAdimi['tur'], SimgeAdi>> = { hazirlar: 'edit', gorus: 'users', imza: 'check' };
 
-function Adim({ simge, imza = false, baslik, kim, alt, sag }: { simge: SimgeAdi; imza?: boolean; baslik: string; kim: string; alt: string; sag?: ReactNode }) {
+function Adim({ a, sag }: { a: YolAdimi; sag?: ReactNode }) {
   return (
-    <li className="iy-adim" data-imza={imza}>
-      <span className="iy-adim-simge"><Simge ad={simge} boyut="k" /></span>
-      <div className="iy-adim-metin"><small>{baslik}</small><b>{kim}</b>{alt !== '' && <p>{alt}</p>}</div>
+    <li className="iy-adim" data-imza={a.tur === 'imza'}>
+      <span className="iy-adim-simge"><Simge ad={ADIM_SIMGESI[a.tur]} boyut="k" /></span>
+      <div className="iy-adim-metin"><small>{a.baslik}</small><b>{a.kim}</b>{a.alt !== '' && <p>{a.alt}</p>}</div>
       {sag}
     </li>
   );
@@ -57,37 +59,32 @@ function MetinCevabi({ is }: { is: ImzaIsi }) {
 const cevapBasligi = (imzalar: readonly ImzaAdimi[]): string => {
   const bekleyen = imzalar.find((a) => a.bekler);
   if (bekleyen) return `${GOREVLI_ADLARI[bekleyen.gorevli]} beklenir, vekili yok`;
-  return `${adlar(imzalar.map((a) => a.gorevli))} ${imzalar.length > 1 ? 'birlikte imzalar' : 'imzalar'}`;
+  return `${gorevliler(imzalar.map((a) => a.gorevli))} ${imzalar.length > 1 ? 'birlikte imzalar' : 'imzalar'}`;
 };
 
-function YolCevabi({ is, yol, deger, altYazi, yerindeDegil, yerindeDegilYaz }: {
+function YolCevabi({ kaynak, is, yol, deger, altYazi, yerindeDegil, yerindeDegilYaz }: {
+  kaynak: PdfKaynagi;
   is: ImzaIsi; yol: ImzaYolu; deger: bigint | null; altYazi: string;
   yerindeDegil: ReadonlySet<ImzaGorevlisi>; yerindeDegilYaz: (yeni: ReadonlySet<ImzaGorevlisi>) => void;
 }) {
-  const eylemli = (eylem: 'hazirlar' | 'gorus') => IMZA_ROLLERI.filter((r) => hucreBul(is, r)?.eylem === eylem).map((r) => GOREVLI_ADLARI[r]);
-  const gorusler = [...eylemli('gorus'), ...(is.gorus === null ? [] : [is.gorus])];
-  const sonraki = deger === null ? null : sonrakiEsik(is, deger);
+  const sonraki = sonrakiYazisi(is, deger);
   return (
     <>
       <h2>{cevapBasligi(yol.imzalar)}</h2>
       <p className="iy-alt">{altYazi}</p>
       {yol.notlar.map((n) => <p key={n} className="iy-neden">{n}</p>)}
       <ol className="iy-yol" aria-label="İmza sırası">
-        <Adim simge="edit" baslik="Hazırlar" kim={eylemli('hazirlar').join(', ') || 'İşi hazırlayan kişi'} alt="Hazırlayan imzalayamaz." />
-        {gorusler.length > 0 && <Adim simge="users" baslik="Önce görüşü alınır" kim={gorusler.join(', ')} alt="" />}
-        {yol.imzalar.map((a, sira) => (
-          <Adim
-            key={a.gorevli} simge="check" imza kim={GOREVLI_ADLARI[a.gorevli]}
-            baslik={`${yol.imzalar.length > 1 ? `${String(sira + 1)}. imza` : 'İmza'}${a.yerine === null ? '' : ', vekil'}`}
-            alt={`${a.neden}${a.yedek === null ? '' : ` Yerinde değilse ${GOREVLI_ADLARI[a.yedek]} imzalar.`}`.trim()}
-            sag={!a.kurul && !a.bekler && (
-              <IsaretKutusu
-                etiket="Yerinde değil" aria-label={`${GOREVLI_ADLARI[a.gorevli]} yerinde değil`} checked={false}
-                onChange={() => { yerindeDegilYaz(new Set([...yerindeDegil, a.gorevli])); }}
-              />
-            )}
-          />
-        ))}
+        {yolAdimlari(is, yol).map((a) => {
+          const { gorevli } = a;
+          return (
+            <Adim
+              key={`${a.tur} ${a.kim}`} a={a}
+              sag={gorevli !== null && (
+                <IsaretKutusu etiket="Yerinde değil" aria-label={`${a.kim} yerinde değil`} checked={false} onChange={() => { yerindeDegilYaz(new Set([...yerindeDegil, gorevli])); }} />
+              )}
+            />
+          );
+        })}
       </ol>
       {yerindeDegil.size > 0 && (
         <p className="iy-yok">
@@ -96,13 +93,14 @@ function YolCevabi({ is, yol, deger, altYazi, yerindeDegil, yerindeDegilYaz }: {
         </p>
       )}
       {is.olcu !== 'yok' && <LimitSeridi is={is} yol={yol} />}
-      {sonraki !== null && <p className="iy-sonraki">{degerYaz(is.olcu, sonraki.esik)} aşılırsa {adlar(sonraki.imzalayanlar)} imzalar.</p>}
+      {sonraki !== null && <p className="iy-sonraki">{sonraki}</p>}
+      <div><PdfDugmesi baslik="Bu cevabı PDF indir" belge={yolPdfi(kaynak, is, altYazi, yol, deger)} /></div>
     </>
   );
 }
 
 // Seçilen işin alanları ve cevabı; iş değişince bütünüyle yeniden kurulur, önceki işin tutarı yeni işe taşınmaz.
-function IsSorusu({ is }: { is: ImzaIsi }) {
+function IsSorusu({ kaynak, is }: { kaynak: PdfKaynagi; is: ImzaIsi }) {
   const [tutar, tutarYaz] = useState('');
   const [son30, son30Yaz] = useState('');
   const [yerindeDegil, yerindeDegilYaz] = useState<ReadonlySet<ImzaGorevlisi>>(new Set());
@@ -167,7 +165,7 @@ function IsSorusu({ is }: { is: ImzaIsi }) {
             <><h2>{tl ? 'Tutarı' : 'Oranı'} yazın, kimin imzalayacağı çıksın</h2><p className="iy-alt">{is.ad} için onaylayan rol {tl ? 'tutara' : 'orana'} göre değişir.</p></>
           ) : (
             <YolCevabi
-              is={is} deger={deger} altYazi={altYazi()} yerindeDegil={yerindeDegil} yerindeDegilYaz={yerindeDegilYaz}
+              kaynak={kaynak} is={is} deger={deger} altYazi={altYazi()} yerindeDegil={yerindeDegil} yerindeDegilYaz={yerindeDegilYaz}
               yol={imzaYolu(is, { deger, yerindeDegil, ...(secilen === undefined ? {} : { secilenRol: secilen.rol }) })}
             />
           )}
@@ -176,7 +174,8 @@ function IsSorusu({ is }: { is: ImzaIsi }) {
   );
 }
 
-export function KimImzalar({ isler, secili, sec }: { isler: readonly ImzaIsi[]; secili: ImzaIsi | null; sec: (id: number) => void }) {
+export function KimImzalar({ kaynak, secili, sec }: { kaynak: PdfKaynagi; secili: ImzaIsi | null; sec: (id: number) => void }) {
+  const { isler } = kaynak.r;
   return (
     <Kart>
       <div className="iy-soru">
@@ -190,7 +189,7 @@ export function KimImzalar({ isler, secili, sec }: { isler: readonly ImzaIsi[]; 
         </div>
         {secili === null
           ? <div className="iy-cevap"><h2>İşi seçin, kimin imzalayacağı çıksın</h2><p className="iy-alt">Yazarak arayabilirsiniz: işin adı, bölümü ya da belge türü.</p></div>
-          : <IsSorusu key={secili.id} is={secili} />}
+          : <IsSorusu key={secili.id} kaynak={kaynak} is={secili} />}
       </div>
     </Kart>
   );

@@ -21,3 +21,5 @@
 | IYR-6 Taslağa yazan her komut taslağın sürümünü ister; eskisi 409 | `sorgular.ts` `taslakSurumunuArtir` | `taslak.test.ts` T21, T25 |
 | IYR-7 Taslak son yayının kopyasıdır; hiç yayın yoksa limitsiz şablondur | `servis.ts` `taslakOlustur`, `kurallar.ts` `sonYayin`, `sablonIsleri` | `taslak.test.ts` T20, T25 |
 | IYR-8 Değişikliksiz taslak yalnız karar no'su gelmişse yayımlanır; işsiz ya da eksik işli taslak yayımlanmaz | `kurallar.ts` `yayimHatasi` | `taslak.test.ts` T20, T23, T24 |
+| IYR-9 PDF ekrandaki cevabın aynısını basar; cevap ya da iş yoksa PDF yoktur | istemci `cikti.ts` (ekran da buradan okur) | `pdf-dugmesi.test.tsx` T18, T27; `pdf-ciz.test.ts` T27, T28 |
+| IYR-10 Yürürlükte olmayan revizyonun PDF'i her sayfada bunu yazar | istemci `pdf-ciz.ts` | `pdf-ciz.test.ts` T28 |
