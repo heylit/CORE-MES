@@ -15,18 +15,18 @@ import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
 import { denemeIsaretliKimlikler } from '../ayarlar/disari.ts';
 import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
+import { emirlerinHazirliklari, hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
 import {
-  ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
+  grupla, ADIM_BITTI_STATU, ADIM_KAPALI_EMIR, ELLE_DEGISMEZ, ELLE_STATU_YOK, ISARETLI_KALDIRILMAZ, acikElleEksikler, elleEksikNedeni, elleEksikReddi, LISTE_ADIM_BITTI, LISTE_DOLU, EMIR_BEKLEMEDE_STATU, EMIR_YOK, GEREKCE_GEREK, HAL_ESKIDI, IS_EMRI_EMIRDE_YOK, LISTE_MADDESI_YOK,
   ONAY_YOK, STATU_ESKIDI, acikElleStatu, acikOnaylar, adimSistemStatusu, calismaDurumu, hazirlikOnayiReddi, kanitMetni, listeEkleReddi, listeIsaretReddi, oncekiBekleniyor,
   listeKanitiReddi, listeKontrolu, muayeneAdimiMi, sinirDisiMi, beklemeBitisi,
 } from './kurallar.ts';
 import type { HazirlikHali } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { kymTipiId } from './is-emri-servis.ts';
-import { emrinIlerlemesi } from './servis.ts';
+import { emirlerinIlerlemesi, emrinIlerlemesi } from './servis.ts';
 
 // 2893 D2: açık tedarik satın almadan okunur (satın alma bu modülün üstündedir; kablolama bağlar). Bağlı değilse tedarik boştur ve
 // malzeme eksiği "malzeme" görünür.
@@ -55,24 +55,35 @@ export async function acikTalepler(db: Db, emirIdleri: readonly number[], isEmri
 // Hammadde talebi adımın girdisine (emir bağı + malzeme no) eşlenir; emre bağlanmamış ya da katalogsuz kalem eşlenmez. Fason satırı iş emrine.
 // 4391: partide üst kayıt atalarına (dağıtımdan önce) bağlanmış talep ve sipariş de okunur: hammadde atanın emir bağıyla, fason atanın aynı
 // OP numaralı adımıyla eşlenir. Yalnız görünümdür; veri yeniden yazılmaz, kilit ve iptal uyarısı (acikTalepler) atayı okumaz (Risk k4).
-async function adimTedarikleri(db: Db, emirId: number, idler: readonly number[]): Promise<Map<number, AdimTedariki[]>> {
-  const sonuc = new Map<number, AdimTedariki[]>(idler.map((id) => [id, []]));
-  if (tedarikCozucusu === null || idler.length === 0) return sonuc;
-  const atalar = (await s.ustKayitAtalariGetir(db, [emirId])).map((r) => r.ataId);
-  const emirler = new Set([emirId, ...atalar]);
-  const kendi = await s.isEmirleriGetir(db, [emirId]);
-  const ataAdimlari = atalar.length === 0 ? [] : await s.isEmirleriGetir(db, atalar);
-  const esler = new Map(idler.map((id) => {
-    const op = kendi.find((i) => i.id === id)?.opNo;
-    return [id, new Set([id, ...ataAdimlari.filter((a) => a.opNo === op).map((a) => a.id)])] as const;
+async function adimTedarikleri(db: Db, emirAdimlari: ReadonlyMap<number, readonly s.IsEmriSatiri[]>): Promise<Map<number, AdimTedariki[]>> {
+  const adimlar = [...emirAdimlari.values()].flat();
+  const sonuc = new Map<number, AdimTedariki[]>(adimlar.map((i) => [i.id, []]));
+  if (tedarikCozucusu === null || adimlar.length === 0) return sonuc;
+  const emirIdleri = [...emirAdimlari.keys()];
+  const atalar = grupla(await s.ustKayitAtalariGetir(db, emirIdleri), (r) => r.emirId);
+  const ataIdleri = [...new Set([...atalar.values()].flat().map((r) => r.ataId))];
+  const ataAdimlari = grupla(ataIdleri.length === 0 ? [] : await s.isEmirleriGetir(db, ataIdleri), (a) => a.uretimEmriId);
+  const kapsam = new Map([...emirAdimlari].map(([emirId, l]) => {
+    const ataAdim = (atalar.get(emirId) ?? []).flatMap((r) => ataAdimlari.get(r.ataId) ?? []);
+    return [emirId, {
+      emirler: [emirId, ...(atalar.get(emirId) ?? []).map((r) => r.ataId)],
+      esler: new Map(l.map((i) => [i.id, [i.id, ...ataAdim.filter((a) => a.opNo === i.opNo).map((a) => a.id)]] as const)),
+    }] as const;
   }));
-  const satirlar = await tedarikCozucusu(db, [...emirler], [...new Set([...esler.values()].flatMap((x) => [...x]))]);
-  for (const id of idler) {
-    const girdiler = new Set((await s.adimGirdileriGetir(db, id)).map((g) => g.malzemeNo));
-    for (const r of satirlar) {
-      const fason = r.isEmriId !== null;
-      if (fason ? !esler.get(id)!.has(r.isEmriId!) : r.uretimEmriId === null || !emirler.has(r.uretimEmriId) || r.malzemeNo === null || !girdiler.has(r.malzemeNo)) continue;
-      sonuc.get(id)?.push({ asama: r.asama, fason, talepNo: r.talepNo, siparisNo: r.siparisNo, termin: r.termin });
+  const satirlar = await tedarikCozucusu(db, [...new Set([...emirIdleri, ...ataIdleri])], [...new Set([...kapsam.values()].flatMap((k) => [...k.esler.values()].flat()))]);
+  const sirali = satirlar.map((r, sira) => ({ ...r, sira }));
+  const fasonSatirlari = grupla(sirali.filter((r) => r.isEmriId !== null), (r) => r.isEmriId);
+  const malzemeSatirlari = grupla(sirali.filter((r) => r.isEmriId === null && r.malzemeNo !== null), (r) => r.uretimEmriId);
+  const girdiler = grupla(await s.adimGirdileriTopluGetir(db, adimlar.map((i) => i.id)), (g) => g.isEmriId);
+  for (const { emirler, esler } of kapsam.values()) {
+    for (const [id, es] of esler) {
+      const girdi = new Set((girdiler.get(id) ?? []).map((g) => g.malzemeNo));
+      // Satın almanın verdiği sıra korunur.
+      const eslesen = [
+        ...es.flatMap((i) => fasonSatirlari.get(i) ?? []),
+        ...emirler.flatMap((e) => malzemeSatirlari.get(e) ?? []).filter((r) => girdi.has(r.malzemeNo!)),
+      ].sort((a, b) => a.sira - b.sira);
+      sonuc.set(id, eslesen.map((r) => ({ asama: r.asama, fason: r.isEmriId !== null, talepNo: r.talepNo, siparisNo: r.siparisNo, termin: r.termin })));
     }
   }
   return sonuc;
@@ -120,15 +131,23 @@ interface SistemHesabi {
   sistem: ReadonlyMap<number, { statu: AdimStatusu; nedenler: string[] }>;
 }
 async function sistemHesabi(db: Db, emirId: number, durum: string): Promise<SistemHesabi> {
-  const isEmirleri = [...(await s.isEmirleriGetir(db, [emirId]))].sort((a, b) => a.sira - b.sira);
-  const idler = isEmirleri.map((i) => i.id);
-  const calisma = new Map((await s.adimDurumlariGetir(db, [emirId])).map((a) => [a.id, a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null]));
-  const fason = new Map<number, number>();
-  for (const h of await s.akisFasonGetir(db, emirId)) fason.set(h.isEmriId, (fason.get(h.isEmriId) ?? 0) + (h.yon === 'gidis' ? h.adet : -h.adet));
-  const haller = await isEmriHazirliklari(db, emirId, idler);
-  const tedarik = await adimTedarikleri(db, emirId, idler);
-  const bekletme = await emrinBekletmesi(db, emirId, durum);
+  return (await sistemHesaplari(db, [{ id: emirId, durum }])).get(emirId)!;
+}
+// Bütün emirler için tek okuma: sorgu sayısı emir sayısıyla büyümez. İstenen her emir haritadadır.
+async function sistemHesaplari(db: Db, emirler: readonly { id: number; durum: string }[]): Promise<Map<number, SistemHesabi>> {
+  const idler = emirler.map((e) => e.id);
+  const satirlar = grupla(await s.isEmirleriGetir(db, idler), (i) => i.uretimEmriId);
+  const adimlar = new Map(idler.map((id) => [id, [...(satirlar.get(id) ?? [])].sort((a, b) => a.sira - b.sira)]));
+  const calisma = new Map((await s.adimDurumlariGetir(db, idler)).map((a) => [a.id, a.durum === 'calisiyor' ? calismaDurumu(a.sonOlay) : null]));
+  const fason = new Map((await s.fasondakiAdetler(db, idler)).map((h) => [h.isEmriId, h.adet]));
+  const haller = await emirlerinHazirliklari(db, new Map([...adimlar].map(([id, l]) => [id, l.map((i) => i.id)])));
+  const tedarik = await adimTedarikleri(db, adimlar);
+  const bekletmeler = new Map((await s.aktifBekletmeler(db, emirler.filter((e) => ACIK.has(e.durum)).map((e) => e.id))).map((b) => [b.uretimEmriId, b.neden]));
   const simdi = Date.now();
+  return new Map([...adimlar].map(([id, isEmirleri]) => [id, emrinHesabi(isEmirleri, { calisma, fason, haller, tedarik, bekletme: bekletmeler.get(id) ?? null, simdi })]));
+}
+function emrinHesabi(isEmirleri: s.IsEmriSatiri[], { calisma, fason, haller, tedarik, bekletme, simdi }:
+Omit<SistemHesabi, 'isEmirleri' | 'sistem'> & { fason: ReadonlyMap<number, number>; simdi: number }): SistemHesabi {
   const suren = (i: s.IsEmriSatiri): number | null => {
     const b = i.durum === 'bekliyor' ? beklemeBitisi(isEmirleri, i) : null;
     return b === null || b.an <= simdi ? null : b.an;
@@ -448,39 +467,39 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   // 4391: üst kayıt (4282) satır olmaz; işi partilerindedir (izleme listesiyle aynı, servis.ts).
   const emirler = (await s.ustEmirler(db, false, null, false)).filter((e) => !gizli.has(e.id) && !e.ustKayit && e.durum !== 'bitti' && e.durum !== 'iptal');
   if (biten) emirler.push(...(await s.bitenUstEmirler(db, { durum: 'bitti', ara: null, gizli: [...gizli] }, { sinir: MATRIS_BITEN_SAYISI, atla: 0 })).filter((e) => !e.ustKayit));
-  const hesaplar = new Map<number, SistemHesabi>();
-  for (const e of emirler) hesaplar.set(e.id, await sistemHesabi(db, e.id, e.durum));
+  const hesaplar = await sistemHesaplari(db, emirler);
   const idler = [...hesaplar.values()].flatMap((h) => h.isEmirleri.map((i) => i.id));
-  const defter = await s.elleStatuDefteri(db, idler);
+  const defter = grupla(await s.elleStatuDefteri(db, idler), (x) => x.isEmriId);
   // 3738: hazırlık maddelerinin elle değeri tek toplu okumadır; madde hâlleri sistem hesabında zaten hesaplandı.
-  const onayDefteri = await s.hazirlikOnayDefteri(db, idler);
-  const adlar = await kisiAdlari(db, [...new Set([...defter, ...onayDefteri].map((x) => x.kisiId))]);
+  const onayDefteri = grupla(await s.hazirlikOnayDefteri(db, idler), (x) => x.isEmriId);
+  const adlar = await kisiAdlari(db, [...new Set([...[...defter.values()].flat(), ...[...onayDefteri.values()].flat()].map((x) => x.kisiId))]);
   // 3741: hücredeki "şablondan N fark": OP farkları ve elle eklenen maddeler tek toplu okumayla.
-  const opFarklari = await s.ozelFarklar(db, emirler.map((e) => e.id));
+  const opFarklari = grupla(await s.ozelFarklar(db, emirler.map((e) => e.id)), (x) => x.is_emri_id);
   const elleMaddeler = await s.elleMaddeSayilari(db, idler);
   // 4293: emir sütunları ve son durum notu; emir başına tek toplu okuma (Risk s7).
   const emirIdler = emirler.map((e) => e.id);
   const sonDurumlar = new Map((await s.sonDurumlar(db, emirIdler)).map((x) => [x.emirId, x]));
   const sonHareketler = new Map((await s.emirlerinSonHareketi(db, emirIdler)).map((x) => [x.emirId, x.zaman]));
   const notAdlari = await kisiAdlari(db, [...new Set([...sonDurumlar.values()].map((x) => x.kisiId))]);
+  const ilerlemeler = await emirlerinIlerlemesi(db, emirler);
   const sonuc: AdimMatrisiCevabi['emirler'] = [];
   for (const e of emirler) {
     const h = hesaplar.get(e.id);
     if (h === undefined || h.isEmirleri.length === 0) continue;
-    const ilerleme = await emrinIlerlemesi(db, e.id, e.adet);
+    const ilerleme = ilerlemeler.get(e.id);
     sonuc.push({
       emirId: e.id, emirNo: e.emirNo, urun: { kod: e.parcaNo, ad: e.parcaAd }, durum: e.durum, teslim: e.teslim,
       adet: e.adet, revizyon: e.parcaRevizyonKodu, sonGuncelleme: sonHareketler.get(e.id) ?? null,
       sonDurum: sonDurumOku(sonDurumlar.get(e.id), notAdlari),
       adimlar: h.isEmirleri.map((i, sira) => {
         const sistem = h.sistem.get(i.id)?.statu ?? 'diger';
-        const elle = acikElleStatu(defter.filter((x) => x.isEmriId === i.id), sistem);
+        const elle = acikElleStatu(defter.get(i.id) ?? [], sistem);
         const adim = ilerleme?.adimlar[sira];
         return {
           isEmriId: i.id, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, durum: i.durum, hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0, sistemStatusu: sistem,
           elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: adlar.get(elle.kisiId) ?? null, zaman: elle.zaman },
-          sablondanFark: opFarklari.filter((x) => x.is_emri_id === i.id).length + (elleMaddeler.get(i.id) ?? 0),
-          maddeler: matrisMaddeleri(h.haller.get(i.id), onayDefteri.filter((x) => x.isEmriId === i.id), adlar),
+          sablondanFark: (opFarklari.get(i.id)?.length ?? 0) + (elleMaddeler.get(i.id) ?? 0),
+          maddeler: matrisMaddeleri(h.haller.get(i.id), onayDefteri.get(i.id) ?? [], adlar),
         };
       }),
     });

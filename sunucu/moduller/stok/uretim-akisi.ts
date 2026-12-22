@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { emrinBirlesmisKollari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { emirlerinBirlesmisKollari, emrinBirlesmisKollari } from '../uretim-emirleri/disari.ts';
 import { akisDuzeltBilgisi, binde, bindenMetin, parcaninCiktigiAdim } from './kurallar.ts';
 import type { AkisDuzeltBilgisi } from './kurallar.ts';
 import { adimRotaYerleri } from './servis/rota-yeri.ts';
+import * as adimOkumasi from './servis/adim-okumasi.ts';
 import { teslimRotasi } from './servis/teslim-rotasi.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
@@ -89,7 +90,7 @@ export async function adimGirdisi(db: Db, a: { isEmriId: number; uretimEmriId: n
   if (bilgi === null) return null;
   const ilk = bilgi.girdiler[0]?.malzemeNo;
   if (ilk !== undefined) return { malzemeId: ilk, statuId: null };
-  const emir = await uretimEmriOzeti(db, a.uretimEmriId);
+  const emir = await adimOkumasi.emirOzeti(db, a.uretimEmriId);
   if (emir?.malzemeNo == null) return null;
   const p = (await servis.tasinanGirdileri(db, emir.malzemeNo, bilgi, a.uretimEmriId))[0];
   return p === undefined ? null : { malzemeId: p.malzemeId, statuId: p.statuId };
@@ -107,26 +108,27 @@ export async function adimYerOzetleri(db: Db, adimlar: readonly AdimAnahtari[]):
   const istKonum = await istasyonKonumlariOku(db, [...new Set(tekil.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))]);
   const konumu = (a: AdimAnahtari): number | null => (a.istasyonId === null ? null : istKonum.get(a.istasyonId) ?? null);
   const girdiler = new Map<number, AdimGirdisi | null>();
-  const neredenler = new Map<number, number | null>();
-  for (const a of tekil) {
-    const g = await adimGirdisi(db, a);
-    girdiler.set(a.isEmriId, g);
-    const sarf = g === null ? undefined : sarflar.find((x) => x.isEmriId === a.isEmriId && x.malzemeId === g.malzemeId);
-    const konumId = konumu(a);
-    let nereden = sarf?.sonKonumId ?? null;
-    if (nereden === null && g !== null && konumId !== null) {
-      const kollar = await emrinBirlesmisKollari(db, a.uretimEmriId);
-      const burada = (await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, konumId, a.uretimEmriId, false, false, kollar)).filter((k) => k.konumId === konumId);
-      if (burada.some((k) => binde(k.serbest) > 0n)) nereden = konumId;
-    }
-    neredenler.set(a.isEmriId, nereden);
-  }
+  await servis.adimlariHazirla(db, ids);
+  for (const a of tekil) girdiler.set(a.isEmriId, await adimGirdisi(db, a));
+  const sarfi = (a: AdimAnahtari, g: AdimGirdisi | null) => (g === null ? undefined : sarflar.find((x) => x.isEmriId === a.isEmriId && x.malzemeId === g.malzemeId));
+  // Sarfı yazılmamış adımın girdisi adımın kendi istasyonunda serbestse Nereden odur.
+  const neredenler = new Map<number, number | null>(tekil.map((a) => [a.isEmriId, sarfi(a, girdiler.get(a.isEmriId)!)?.sonKonumId ?? null]));
+  const aranan = tekil.flatMap((a) => {
+    const g = girdiler.get(a.isEmriId)!, konumId = konumu(a);
+    return neredenler.get(a.isEmriId) !== null || g === null || konumId === null ? [] : [{ a, g, konumId }];
+  });
+  const kollar = await emirlerinBirlesmisKollari(db, [...new Set(aranan.map((x) => x.a.uretimEmriId))]);
+  const kaynaklar = await sorgular.uretimGirdiKaynaklariToplu(db, aranan.map(({ a, g, konumId }) => (
+    { malzemeId: g.malzemeId, statuId: g.statuId, uretimEmriId: a.uretimEmriId, kollar: kollar.get(a.uretimEmriId) ?? [], istasyonKonumId: konumId })), 0, false, true);
+  aranan.forEach(({ a, konumId }, i) => {
+    if (kaynaklar[i]!.some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) neredenler.set(a.isEmriId, konumId);
+  });
   const kartlar = await malzemeOzetleri(db, [...girdiler.values()].flatMap((g) => (g === null ? [] : [g.malzemeId])));
   const konumIdleri = [...neredenler.values(), ...[...teslimler.values()].map((t) => t.hedefKonumId), ...istKonum.values()];
   const konumlar = new Map((await s.akisKonumlari(db, konumIdleri.filter((x): x is number => x !== null))).map((k) => [k.id, k]));
   return new Map(tekil.map((a) => {
     const g = girdiler.get(a.isEmriId) ?? null;
-    const sarf = g === null ? undefined : sarflar.find((x) => x.isEmriId === a.isEmriId && x.malzemeId === g.malzemeId);
+    const sarf = sarfi(a, g);
     const istek = g === null || a.istasyonId === null ? undefined
       : istekler.find((x) => x.uretimEmriId === a.uretimEmriId && x.istasyonId === a.istasyonId && x.malzemeId === g.malzemeId);
     const teslim = teslimler.get(a.isEmriId);

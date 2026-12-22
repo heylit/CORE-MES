@@ -102,6 +102,14 @@ export async function statuKimligi(db: Db, kaynakAdim: string, rotaRevizyonuId: 
   return (await db.tek<{ id: number }>('SELECT id FROM recete_rota_statu WHERE kaynak_adim = $1 AND rota_revizyonu_id IS NOT DISTINCT FROM $2::int', [kaynakAdim, rotaRevizyonuId]))?.id ?? null;
 }
 
+// Revizyonların bütün statü satırları; adımları tek tek sormak yerine toplu okuma bunu kullanır.
+export const revizyonStatuleri = (db: Db, rotaRevizyonuIdleri: readonly number[]): Promise<{ id: number; kaynakAdim: string; rotaRevizyonuId: number }[]> =>
+  db.sorgu(
+    `SELECT id, kaynak_adim AS "kaynakAdim", rota_revizyonu_id AS "rotaRevizyonuId" FROM recete_rota_statu
+      WHERE rota_revizyonu_id = ANY($1::int[]) AND kaynak_adim IS NOT NULL ORDER BY id`,
+    [[...rotaRevizyonuIdleri]],
+  );
+
 export async function kayitSil(db: Db, anahtar: string): Promise<boolean> {
   return (await db.sorgu<{ anahtar: string }>('DELETE FROM recete_rota_kayit WHERE anahtar = $1 RETURNING anahtar', [anahtar])).length > 0;
 }

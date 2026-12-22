@@ -190,6 +190,11 @@ export const emirUretimGirisi = async (db: Db, emirId: number, malzemeId: number
   `SELECT COALESCE(sum(CASE WHEN tur = 'giris' THEN miktar ELSE -miktar END), 0)::text AS miktar FROM stok_hareketi
    WHERE uretim_emri_id = $1 AND malzeme_id = $2
      AND (giris_kaynagi = 'uretim' OR (tur = 'geri_alma' AND kaynak_konum_id IS NOT NULL AND hedef_konum_id IS NULL))`, [emirId, malzemeId]))[0]?.miktar ?? '0';
+export const emirlerinUretimGirisi = (db: Db, emirler: readonly { id: number; malzemeId: number }[]): Promise<{ uretimEmriId: number; miktar: string }[]> => db.sorgu(
+  `SELECT h.uretim_emri_id AS "uretimEmriId", sum(CASE WHEN h.tur = 'giris' THEN h.miktar ELSE -h.miktar END)::text AS miktar
+     FROM stok_hareketi h JOIN unnest($1::int[], $2::int[]) AS e(id, malzeme_id) ON e.id = h.uretim_emri_id AND e.malzeme_id = h.malzeme_id
+    WHERE h.giris_kaynagi = 'uretim' OR (h.tur = 'geri_alma' AND h.kaynak_konum_id IS NOT NULL AND h.hedef_konum_id IS NULL)
+    GROUP BY h.uretim_emri_id`, [emirler.map((e) => e.id), emirler.map((e) => e.malzemeId)]);
 export const konumKodlari = (db: Db, idler: number[]): Promise<{ id: number; kod: string }[]> =>
   db.sorgu('SELECT id, kod FROM stok_konum WHERE id = ANY($1::int[])', [idler]);
 export const bakiyeDefterFarki = (db: Db): Promise<{ malzemeId: number; konumId: number; partiId: number | null; bakiye: string; defter: string }[]> => db.sorgu(

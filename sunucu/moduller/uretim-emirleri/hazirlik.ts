@@ -10,7 +10,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { hazirlikGerekmezleri, hazirlikGorevleri } from '../projeler/disari.ts';
 import type { BaslatmaOlayi } from './baslatma-denetimi.ts';
 import {
-  EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, hazirlikUyarisi, acikElleEksikler, acikOnaylar, elleEksikNedeni,
+  grupla, EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, hazirlikUyarisi, acikElleEksikler, acikOnaylar, elleEksikNedeni,
   makineHazirligi, onayGecerliMi, talimatHazirligi,
 } from './kurallar.ts';
 import type { HazirlikBilgisi, HazirlikHali, UyarirMi } from './kurallar.ts';
@@ -41,16 +41,16 @@ type Onaylar = ReadonlyMap<number, ReadonlyMap<string, s.HazirlikOnaySatiri>>;
 export async function elleOnaylar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, Map<string, s.HazirlikOnaySatiri>>> {
   const idler = [...new Set(isEmriIdleri)];
   if (idler.length === 0) return new Map();
-  const defter = await s.hazirlikOnayDefteri(db, idler);
-  return new Map(idler.map((i) => [i, acikOnaylar(defter.filter((x) => x.isEmriId === i))]));
+  const defter = grupla(await s.hazirlikOnayDefteri(db, idler), (x) => x.isEmriId);
+  return new Map(idler.map((i) => [i, acikOnaylar(defter.get(i) ?? [])]));
 }
 // 3322: elle "hazır değil" iş emri başınadır, sürümle düşmez. Emir düzeyindeki madde (çizim, rota) açık iş emirlerinden biri elle eksikse
 // emirde eksik görünür; başlatmada yalnız başlayan iş emrininki sorulur.
 export async function elleEksikler(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, Map<string, s.HazirlikOnaySatiri>>> {
   const idler = [...new Set(isEmriIdleri)];
   if (idler.length === 0) return new Map();
-  const defter = await s.hazirlikOnayDefteri(db, idler);
-  return new Map(idler.map((i) => [i, acikElleEksikler(defter.filter((x) => x.isEmriId === i))]));
+  const defter = grupla(await s.hazirlikOnayDefteri(db, idler), (x) => x.isEmriId);
+  return new Map(idler.map((i) => [i, acikElleEksikler(defter.get(i) ?? [])]));
 }
 const elleEksikMi = (e: Onaylar, madde: HazirlikMaddesi, isEmriId: number) => e.get(isEmriId)?.has(madde) ?? false;
 // Gerekmeyen madde elle eksik olmaz (yazma da reddeder); öteki her hâl elle eksikle 'eksik' olur, muafiyet dahil.
@@ -292,8 +292,14 @@ export function operasyonaOzguCozuculeriKaldir(): () => void {
 // Adım Durumu (2893): her iş emri için madde hâli. Emir düzeyindeki madde (çizim, rota) emrin bilgisini, onayı iş emrinin kaydını
 // alır. "ham" elle değersiz hâldir (onay da elle eksik de yok): elle değerin neyi değiştirdiğini ve kaynağın şimdi ne dediğini göstermek için.
 export interface IsEmriMaddeHali { hal: HazirlikHali; ham: HazirlikHali; surum: string | null }
-export async function isEmriHazirliklari(db: Db, uretimEmriId: number, isEmriIdleri: readonly number[]): Promise<Map<number, Map<HazirlikMaddesi, IsEmriMaddeHali>>> {
-  const muaf = await s.muafiyetler(db, uretimEmriId);
+export type IsEmriHalleri = Map<number, Map<HazirlikMaddesi, IsEmriMaddeHali>>;
+export const isEmriHazirliklari = (db: Db, uretimEmriId: number, isEmriIdleri: readonly number[]): Promise<IsEmriHalleri> =>
+  emirlerinHazirliklari(db, new Map([[uretimEmriId, isEmriIdleri]]));
+// Emir kimliği -> iş emri kimlikleri. Her çözücü bütün emirler için bir kez sorulur; sorgu sayısı emir sayısıyla büyümez.
+export async function emirlerinHazirliklari(db: Db, emirler: ReadonlyMap<number, readonly number[]>): Promise<IsEmriHalleri> {
+  const emri = new Map([...emirler].flatMap(([emirId, l]) => l.map((i) => [i, emirId] as const)));
+  const isEmriIdleri = [...emri.keys()];
+  const muafiyetler = grupla(await s.emirlerinMuafiyetleri(db, [...emirler.keys()]), (x) => x.uretimEmriId);
   const onay = await elleOnaylar(db, isEmriIdleri);
   const eksik = await elleEksikler(db, isEmriIdleri);
   const sonuc = new Map(isEmriIdleri.map((i) => [i, new Map<HazirlikMaddesi, IsEmriMaddeHali>()]));
@@ -306,10 +312,11 @@ export async function isEmriHazirliklari(db: Db, uretimEmriId: number, isEmriIdl
     }
     const c = cozuculer.get(m);
     const emirde = !IS_EMRI_DUZEYI.has(m);
-    const durum = c && isEmriIdleri.length > 0 ? await c(db, emirde ? [uretimEmriId] : isEmriIdleri) : null;
-    for (const i of isEmriIdleri) {
+    const durum = c && isEmriIdleri.length > 0 ? await c(db, emirde ? [...emirler.keys()] : isEmriIdleri) : null;
+    for (const [i, emirId] of emri) {
       if (sablonda.get(i)?.has(m)) { sonuc.get(i)?.set(m, { hal: 'gerekmez', ham: 'gerekmez', surum: null }); continue; }
-      const b = durum?.get(emirde ? uretimEmriId : i);
+      const b = durum?.get(emirde ? emirId : i);
+      const muaf = muafiyetler.get(emirId) ?? [];
       const muafMu = muafMi(muaf, m, emirde ? null : i) || (emirde && muafMi(muaf, m, i));
       sonuc.get(i)?.set(m, {
         hal: elleUygula(hazirlikHali(b, muafMu || onayliMi(onay, m, i, b?.surum)), elleEksikMi(eksik, m, i)),

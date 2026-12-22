@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { IsEmriKaynagi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimliEmirAyrintisi, aralikAdetleri, isEmriSureOzeti, isEmriKontrolAdimiMi, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
+import { adimliEmirAyrintisi, aralikAdetleri, isEmriSureOzeti, isEmriKontrolAdimiMi, uretimEmriOzeti, uretimEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { gecerliAletVarMi } from '../kalibrasyon/disari.ts';
 import { ekipmanHazirliklari, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
 import type { EkipmanHazirligi, OlcumAtlamaNedeni } from './kurallar.ts';
@@ -35,7 +35,7 @@ export { emreGelenSablonOzetleri, emreGelenSablonaAdimEkle } from './servis.ts';
 // 3957: parça SOP'si operasyonun talimat sürümlerini, taslağını ve varsayılan şablonun adımlarını okur; yetki denetlemez, yazmaz.
 export { talimatListesi, talimatSablonu } from './servis.ts';
 export type { KontrolNoktasi, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts';
-export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSureleri, adimEtkinSureleriToplu, durumRevizyonlari, emreKopyala, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, girdisiEksikRevizyonlar, revizyonGetir, revizyonKunyeleri, revizyonlar, urunAgaci, yururluktekiRevizyon } from './servis.ts';
+export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSureleri, adimEtkinSureleriToplu, durumRevizyonlari, emreKopyala, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, girdisiEksikRevizyonlar, revizyonGetir, revizyonKunyeleri, revizyonlar, urunAgaci, yururluktekiRevizyon } from './servis.ts';
 // 3755: emrin parça revizyonu uyarısı (rotanın yürürlüğe alındığı andaki çizim); kablolamada uretim-emirleri'ne bağlanır.
 export { emirRotaKunyeleri, revizyonYururlukleri } from './servis.ts';
 // 1476-E: çok katmanlı emirde düğümün patlatmadaki rota revizyonu ve malzemesi; yetki denetlemez.
@@ -115,11 +115,7 @@ export async function isEmriAletIstekleri(db: Db, isEmriIdleri: readonly number[
 // Hazırlık matrisinin rota maddesi (2146-1 a, yalnız uyarır): emir, rotasının yürürlükteki revizyonuyla mı açıldı. Rotadan açılmamış
 // emirde madde gerekmez; ürünün yürürlükte revizyonu yoksa ya da emir eski revizyonla açıldıysa eksiktir. Bağı kablolama.ts kurar.
 export async function emirRotaHazirliklari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>> {
-  const emirler = [];
-  for (const id of new Set(emirIdleri)) {
-    const e = await uretimEmriOzeti(db, id);
-    if (e !== null) emirler.push(e);
-  }
+  const emirler = [...(await uretimEmriOzetleri(db, emirIdleri)).values()];
   // Karşılaştırma emrin açıldığı rotanın yürürlükteki revizyonuyladır (3247 a): FAI rotasından açılan emir Standart'a göre "eski" sayılmaz.
   const kunyeler = await revizyonKunyeleriSorgu(db, [...new Set(emirler.flatMap((e) => (e.kaynakRotaRevizyonId === null ? [] : [e.kaynakRotaRevizyonId])))]);
   const yururlukte = new Map(kunyeler.map((k) => [k.id, k.yururlukteId]));

@@ -149,6 +149,14 @@ export function yayindakiRevizyon(db: Db, belgeId: number): Promise<RevizyonKayd
   return db.tek<RevizyonKaydi>(`SELECT ${REVIZYON_SECIMI} FROM belge_merkezi_revizyon r WHERE r.belge_id = $1 AND r.durum = 'yayinda'`, [belgeId]);
 }
 
+export function yayindakiOzetler(db: Db, belgeIdleri: readonly number[]): Promise<{ belgeId: number; ozet: string }[]> {
+  return db.sorgu(
+    `SELECT b.id AS "belgeId", r.ozet FROM belge_merkezi_belge b JOIN belge_merkezi_revizyon r ON r.belge_id = b.id AND r.durum = 'yayinda'
+      WHERE b.aktif AND b.id = ANY($1::int[])`,
+    [[...belgeIdleri]],
+  );
+}
+
 // Özet etkin bir belgenin yayındaki revizyonunun dosyası mı (Arkon, Çizim Merkezi'nden eklenen dosyanın okunması, 2520-3).
 export async function yayindaOzetMi(db: Db, ozet: string): Promise<boolean> {
   const satir = await db.tek<{ var: boolean }>(

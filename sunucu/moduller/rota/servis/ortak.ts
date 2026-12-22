@@ -385,7 +385,7 @@ export async function icerigiYenile(db: Db, revizyonId: number, malzemeId: numbe
 }
 
 export async function revizyonKimlikleri(db: Db, revizyonId: number): Promise<Map<number, s.OperasyonKimligi>> {
-  return new Map((await s.revizyonOperasyonlari(db, revizyonId)).map((a) => [a.opNo, a.operasyonId]));
+  return new Map((await s.revizyonOperasyonlari(db, [revizyonId])).map((a) => [a.opNo, a.operasyonId]));
 }
 
 export const TASLAK_ACIK = 'Bu rotanın açık bir revizyonu var; önce onu bitirin ya da iptal edin.';

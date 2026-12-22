@@ -94,7 +94,7 @@ describe('uretim-emirleri plan payları terminalde (gerçek PostgreSQL)', () => 
     await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
       INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id
         FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
-    servis.planPaylariCozucusuKaydet(async () => paylar);
+    servis.planPaylariCozucusuKaydet(async (_db, idler) => new Map(idler.map((id) => [id, paylar])));
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     projeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.PPY', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;

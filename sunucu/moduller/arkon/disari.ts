@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
 import { operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
-import { yayindakiBelgeDosyasi } from '../belge-merkezi/disari.ts';
+import { yayindakiOzetler } from '../belge-merkezi/disari.ts';
 import { makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirCizimDurumu, isEmriYayinda, paketMerkezDosyalari, periyodikBakimPlanlari } from './kurallar.ts';
@@ -71,10 +71,7 @@ export async function emirCizimDurumlari(db: Db, emirIdler: readonly number[]): 
   for (const p of tekil.length === 0 ? [] : await sorgular.emirPaketleri(db, tekil)) {
     paketler.get(p.emir_id)?.push({ dosyalar: paketMerkezDosyalari(p.govde), degisti: p.degisti });
   }
-  const yayinda = new Map<number, string | null>();
-  for (const { belgeId } of [...paketler.values()].flat().flatMap((p) => p.dosyalar)) {
-    if (!yayinda.has(belgeId)) yayinda.set(belgeId, (await yayindakiBelgeDosyasi(db, belgeId))?.ozet ?? null);
-  }
+  const yayinda = await yayindakiOzetler(db, [...paketler.values()].flat().flatMap((p) => p.dosyalar.map((d) => d.belgeId)));
   return new Map(tekil.map((id) => [id, emirCizimDurumu(paketler.get(id) ?? [], yayinda)]));
 }
 
@@ -94,21 +91,22 @@ export async function sahaAtamasiHedefi(db: Db, isEmriId: number): Promise<{ tur
 
 // 3784 dilim 2: bölünmüş işin planındaki paylar Hazırlık'ın parça atamalarıyla (kablolama.ts, uretim-emirleri payları); atanan pay planın
 // kaynağını plan alanında taşır. Atama yoksa paylar olduğu gibi döner.
+type SahaliPay<T> = T & { plan?: { makineId: number | null; kisiId: number | null; hedef: string } };
 export async function sahaliPaylar<T extends { no: number; makineId: number | null; kisiId: number | null }>(
-  db: Db, isEmriId: number, paylar: readonly T[],
-): Promise<(T & { plan?: { makineId: number | null; kisiId: number | null; hedef: string } })[]> {
-  if (paylar.length === 0) return [...paylar];
-  const atamalar = new Map((await sorgular.sahaAtamalari(db, [isEmriId])).filter((a) => a.parcaNo > 0).map((a) => [a.parcaNo, a]));
-  if (atamalar.size === 0) return [...paylar];
-  const kisiler = await kisiAdlari(db, [...atamalar.values()].filter((a) => a.tur === 'kisi').map((a) => a.id));
-  const sonuc: (T & { plan?: { makineId: number | null; kisiId: number | null; hedef: string } })[] = [];
-  for (const p of paylar) {
-    const a = atamalar.get(p.no);
-    if (a === undefined) { sonuc.push(p); continue; }
-    const hedef = a.tur === 'makine' ? (await makineGetir(db, a.id))?.kod ?? `#${a.id}` : kisiler.get(a.id) ?? `#${a.id}`;
-    sonuc.push({ ...p, makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, plan: { makineId: p.makineId, kisiId: p.kisiId, hedef } });
-  }
-  return sonuc;
+  db: Db, adimPaylari: ReadonlyMap<number, readonly T[]>,
+): Promise<Map<number, SahaliPay<T>[]>> {
+  if (adimPaylari.size === 0) return new Map();
+  const atamalar = new Map((await sorgular.sahaAtamalari(db, [...adimPaylari.keys()])).filter((a) => a.parcaNo > 0).map((a) => [`${a.isEmriId}:${a.parcaNo}`, a]));
+  const makineler = new Map<number, string>();
+  for (const id of new Set([...atamalar.values()].filter((a) => a.tur === 'makine').map((a) => a.id))) makineler.set(id, (await makineGetir(db, id))?.kod ?? `#${id}`);
+  const kisiIdleri = [...atamalar.values()].filter((a) => a.tur === 'kisi').map((a) => a.id);
+  const kisiler = kisiIdleri.length === 0 ? new Map<number, string>() : await kisiAdlari(db, kisiIdleri);
+  return new Map([...adimPaylari].map(([isEmriId, paylar]) => [isEmriId, paylar.map((p): SahaliPay<T> => {
+    const a = atamalar.get(`${isEmriId}:${p.no}`);
+    if (a === undefined) return p;
+    const hedef = (a.tur === 'makine' ? makineler : kisiler).get(a.id) ?? `#${a.id}`;
+    return { ...p, makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, plan: { makineId: p.makineId, kisiId: p.kisiId, hedef } };
+  })]));
 }
 
 // 4272 (karar 07.12 madde 2): operatör hazırlığının iş başına x/y'si (Planlama Hazırlık Takibi ve Kokpit için; ekrana koymak bağlama

@@ -28,7 +28,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -460,8 +460,8 @@ export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number
   return sonuc;
 }
 
-// Kapanış maddeleri (1074 a): Üretim Emirleri'nin kapanış çözücüleri emir başına çağrılır; var olmayan emirde null (madde 'bilinmiyor').
-// Toplu biçim aynı kuralı birçok emre uygular. Yetki denetlemez; okuyan Üretim Emirleri'nin ucudur.
+// Kapanış maddeleri (1074 a): Üretim Emirleri'nin kapanış çözücüleri; var olmayan emir haritada yoktur, tek emirde null (madde 'bilinmiyor').
+// Yetki denetlemez; okuyan Üretim Emirleri'nin ucudur.
 export async function kapanisOlcumDurumu(db: Db, uretimEmriId: number): Promise<KapanisMaddeBilgisi | null> {
   return (await kapanisOlcumDurumlari(db, [uretimEmriId])).get(uretimEmriId) ?? null;
 }
@@ -475,9 +475,8 @@ export async function kapanisOlcumDurumlari(db: Db, uretimEmriIdleri: readonly n
   const idler = [...nolar.keys()];
   if (idler.length === 0) return new Map();
   const sayaclar = new Map((await sorgular.emirOlcumSayaclari(db, idler)).map((r) => [r.uretimEmriId, r]));
-  // Numunesi ve ölçümü olmayan emirde parçanın numune planına bakılır; emrin parçası emrin sahibinden tek tek okunur.
-  const parcalar = new Map<number, number | null>();
-  for (const id of idler.filter((i) => !sayaclar.has(i))) parcalar.set(id, (await uretimEmriOzeti(db, id))?.malzemeNo ?? null);
+  // Numunesi ve ölçümü olmayan emirde parçanın numune planına bakılır; emrin parçası emrin sahibinden okunur.
+  const parcalar = new Map([...(await uretimEmriOzetleri(db, idler.filter((i) => !sayaclar.has(i))))].map(([id, e]) => [id, e.malzemeNo]));
   const planli = await sorgular.numunePlaniOlanParcalar(db, [...new Set([...parcalar.values()].filter((m) => m !== null))]);
   const bos = { numune: 0, kararsiz: 0, ret: 0, olcum: 0, uygunsuzOlcum: 0 };
   return new Map(idler.map((id) => {

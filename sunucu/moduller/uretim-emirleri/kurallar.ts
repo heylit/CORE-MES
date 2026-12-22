@@ -3081,6 +3081,17 @@ export function adetDegisimIhlali(d: AdetDegisimDurumu): string | null {
   return null;
 }
 
+// Toplu okumanın satırlarını sahibine dağıtır; her sahip için bütün listeyi yeniden süzmek sahip sayısının karesiyle büyür.
+export function grupla<A, T>(satirlar: Iterable<T>, anahtar: (x: T) => A): Map<A, T[]> {
+  const m = new Map<A, T[]>();
+  for (const x of satirlar) {
+    const a = anahtar(x);
+    const l = m.get(a);
+    if (l === undefined) m.set(a, [x]); else l.push(x);
+  }
+  return m;
+}
+
 // 4620 D5c2 (karar madde 3 a, KURGU T8): üretim lotunda hurda -K lotu ve kalite kararıyla ayrılır; operatörün hurda sayımı kural geçişidir.
 export const LOTTA_HURDA = 'Üretim lotunda hurda sayılmaz: hatalı parçayı Hatalı ile ayırın (-K lotu), kalite karar verir.';
 export const LOTTA_HURDA_UYARISI = 'Üretim lotunda hurda yazıldı; hatalı parça normalde Hatalı ile -K lotuna ayrılır. Geçiş iş geçmişine yazıldı.';
