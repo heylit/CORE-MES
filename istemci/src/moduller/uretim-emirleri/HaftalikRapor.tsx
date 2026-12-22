@@ -1,19 +1,21 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { HaftalikRaporCevabi } from '#paylasilan/sozlesme/uretim-emirleri-haftalik.ts';
-import { CubukListesiKarti, Dugme, DurumKutusu, Kart, OzetSeridi, Rozet, SayiKarti, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { useEffect } from 'react';
+import { AcilirBolum, CubukListesiKarti, Dugme, DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { Eksikler, Gecikenler, GelecekHafta, GunGrafigi, HedefOzeti, KaynakTablosu, SayiSeridi, TermineGore } from './haftalik-rapor/parcalar.tsx';
 import './haftalik-rapor.css';
 
-// 4318 a (seçenek A): yöneticiye haftalık rapor, tek sütun: özet, gecikmedeki işler, tamamlananlar, gelecek hafta, istasyonlar.
+// 4318: yöneticiye haftalık rapor. 4712 (seçenek A, Karne): üstte haftanın üretim hedefi ve gün gün yapılan, altında makine ve kişi tablosu;
+// satır satır tablolar "Ayrıntı tabloları"ndadır.
 // Hafta adreste (?hafta=2026-W49); yoksa geçen hafta. Yalnız sayım ve emir/parça adı; para yok.
 
 type Tamamlanan = HaftalikRaporCevabi['tamamlananlar'][number];
 type Geciken = HaftalikRaporCevabi['gecikenler'][number];
 type Gelecek = HaftalikRaporCevabi['gelecek'][number];
 
-const yuzde = (n: number | null): string | null => (n === null ? null : `%${String(Math.round(n * 100))}`);
 const sapmaMetni = (g: number | null): string | null => (g === null ? null : g > 0 ? `+${String(g)} gün` : g < 0 ? `${String(g)} gün` : 'zamanında');
 const adet = (n: number | null): string | null => (n === null ? null : n.toLocaleString('tr-TR'));
 
@@ -52,14 +54,22 @@ const GELECEK_SUTUN: Sutun<Gelecek>[] = [
   },
 ];
 
-function hurdaMetni(r: HaftalikRaporCevabi): string | undefined {
-  const { saglam, hurda } = r.ozet;
-  if (saglam === null || hurda === null) return undefined;
-  const oran = saglam + hurda === 0 ? null : (100 * hurda) / (saglam + hurda);
-  return `${adet(hurda) ?? ''} hurda${oran === null ? '' : ` (%${oran.toLocaleString('tr-TR', { maximumFractionDigits: 1 })})`}`;
+// Baskı koyu temada da açık renkle çıkar; tablolar açılır, ekran eski hâline döner.
+function useBaski() {
+  useEffect(() => {
+    const kok = document.documentElement;
+    let tema: string | undefined;
+    let kapali: HTMLDetailsElement[] = [];
+    const once = () => { tema = kok.dataset['theme']; kok.dataset['theme'] = 'light'; kapali = [...document.querySelectorAll<HTMLDetailsElement>('.tc-haftalik details:not([open])')]; for (const d of kapali) d.open = true; };
+    const sonra = () => { if (tema === undefined) delete kok.dataset['theme']; else kok.dataset['theme'] = tema; for (const d of kapali) d.open = false; };
+    window.addEventListener('beforeprint', once);
+    window.addEventListener('afterprint', sonra);
+    return () => { window.removeEventListener('beforeprint', once); window.removeEventListener('afterprint', sonra); };
+  }, []);
 }
 
 export function HaftalikRapor() {
+  useBaski();
   const [adres, adresYaz] = useSearchParams();
   const hafta = adres.get('hafta');
   const d = useQuery({
@@ -70,44 +80,40 @@ export function HaftalikRapor() {
   if (d.isError) return <DurumKutusu durum="hata" yenile={() => { void d.refetch(); }} />;
   const r = d.data;
   const git = (h: string) => adresYaz({ hafta: h });
-  const o = r.ozet;
   return (
     <div className="tc-haftalik">
       <div className="tc-haftalik-ust">
         <Dugme simge="chev-left" aria-label="Önceki hafta" onClick={() => git(r.onceki)} />
-        <h2>{`${tarihMetni(r.baslangic)} – ${tarihMetni(r.bitis)}`}<span className="tc-haftalik-hafta mono">{r.hafta}</span></h2>
+        <h2><span className="tc-hr-baski-ad">Haftalık üretim raporu</span>{`${tarihMetni(r.baslangic)} – ${tarihMetni(r.bitis)}`}<span className="tc-haftalik-hafta mono">{r.hafta}</span>{r.suruyor ? <Rozet ton="bilgi">Sürüyor</Rozet> : null}</h2>
         <Dugme simge="chev-right" aria-label="Sonraki hafta" disabled={r.sonraki === null} onClick={() => { if (r.sonraki !== null) git(r.sonraki); }} />
         <span className="tc-haftalik-bosluk" />
         <Dugme simge="printer" onClick={() => window.print()}>Yazdır</Dugme>
       </div>
-      <OzetSeridi etiket="Haftanın özeti">
-        <SayiKarti baslik="Tamamlanan emir" simge="check" sayi={o.tamamlanan} altMetin={`${String(o.bitenAdim)} adım bitti`} />
-        <SayiKarti
-          baslik="Termininde biten" simge="clock" sayi={o.zamaninda === null ? null : undefined} metin={yuzde(o.zamaninda) ?? undefined}
-          altMetin={o.terminiYok > 0 ? `termini olmayan ${String(o.terminiYok)} emir sayılmadı` : 'bitiş günü termine göre'}
-        />
-        <SayiKarti baslik="Sağlam adet" simge="box" sayi={o.saglam} altMetin={hurdaMetni(r)} />
-        <SayiKarti
-          baslik="Gecikmedeki iş" simge="alert" ton="hata" sayi={o.geciken} yol="/bildirim-merkezi/acik-takipler"
-          altMetin={o.nedensiz === null ? undefined : `${String(o.nedensiz)} işin nedeni girilmedi, Açık takipler'de girilir`}
-        />
-      </OzetSeridi>
-      <Kart baslik="Gecikmedeki işler (hafta sonu)">
-        {r.gecikenGruplari.length > 0 && <p className="tc-haftalik-gruplar">{r.gecikenGruplari.map((g) => <Rozet key={g.ad} ton="pasif">{`${g.ad} ${String(g.sayi)}`}</Rozet>)}</p>}
-        <Tablo etiket="Gecikmedeki işler" sutunlar={GECIKEN_SUTUN} satirlar={r.gecikenler} satirAnahtari={(s) => `${s.yol}:${s.no}`} bosMesaj={r.ozet.geciken === null ? 'Gecikme verisi yok.' : 'Gecikmede iş yok.'} />
-        {r.gecikenler.some((g) => g.gecikmeGun !== null) && <p className="tc-haftalik-not">Liste hafta sonunda gecikmede olan işlerdir; gecikme günü bugünkü değerdir.</p>}
-        <p className="tc-haftalik-baglanti"><Link to="/bildirim-merkezi/acik-takipler">Gecikme tablosunun tamamı</Link></p>
-      </Kart>
-      <Kart baslik="Tamamlanan emirler">
-        <Tablo
-          etiket="Tamamlanan emirler" sutunlar={TAMAM_SUTUN} satirlar={r.tamamlananlar} satirAnahtari={(s) => String(s.emirId)} bosMesaj="Bu hafta tamamlanan emir yok."
-          arac={{ csv: { ad: `haftalik-${r.hafta}-tamamlanan`, satirlar: r.tamamlananlar } }}
-        />
-      </Kart>
-      <Kart baslik="Gelecek hafta termini olan açık emirler">
-        <Tablo etiket="Gelecek hafta termini" sutunlar={GELECEK_SUTUN} satirlar={r.gelecek} satirAnahtari={(s) => String(s.emirId)} bosMesaj="Gelecek hafta termini olan açık emir yok." />
-      </Kart>
-      <CubukListesiKarti baslik="İstasyon başına biten adım" simge="chart" satirlar={r.istasyonlar.map((i) => ({ etiket: i.ad, deger: i.adim }))} />
+      {r.hedef === null ? null : <section className="tc-kart tc-hr-karne" aria-label="Haftanın üretim hedefi"><HedefOzeti h={r.hedef} onceki={r.oncekiOzet} /><GunGrafigi h={r.hedef} /></section>}
+      <SayiSeridi r={r} />
+      {r.hedef === null || r.hedef.kaynaklar.length === 0 ? <div className="tc-hr-iki"><TermineGore r={r} /><Gecikenler r={r} /></div> : (
+        <div className="tc-hr-iki">
+          <div className="tc-hr-yan"><KaynakTablosu h={r.hedef} /><TermineGore r={r} /></div>
+          <div className="tc-hr-yan"><Eksikler h={r.hedef} /><Gecikenler r={r} /></div>
+        </div>
+      )}
+      <GelecekHafta r={r} />
+      <AcilirBolum baslik="Ayrıntı tabloları" className="tc-hr-ayrinti">
+        <Kart baslik="Gecikmedeki işler (hafta sonu)">
+          {r.gecikenler.some((g) => g.gecikmeGun !== null) && <p className="tc-haftalik-not">Liste hafta sonunda gecikmede olan işlerdir; gecikme günü bugünkü değerdir.</p>}
+          <Tablo etiket="Gecikmedeki işler" sutunlar={GECIKEN_SUTUN} satirlar={r.gecikenler} satirAnahtari={(s) => `${s.yol}:${s.no}`} bosMesaj={r.ozet.geciken === null ? 'Gecikme verisi yok.' : 'Gecikmede iş yok.'} />
+        </Kart>
+        <Kart baslik="Tamamlanan emirler">
+          <Tablo
+            etiket="Tamamlanan emirler" sutunlar={TAMAM_SUTUN} satirlar={r.tamamlananlar} satirAnahtari={(s) => String(s.emirId)} bosMesaj="Bu hafta tamamlanan emir yok."
+            arac={{ csv: { ad: `haftalik-${r.hafta}-tamamlanan`, satirlar: r.tamamlananlar } }}
+          />
+        </Kart>
+        <Kart baslik="Gelecek hafta termini olan açık emirler">
+          <Tablo etiket="Gelecek hafta termini" sutunlar={GELECEK_SUTUN} satirlar={r.gelecek} satirAnahtari={(s) => String(s.emirId)} bosMesaj="Gelecek hafta termini olan açık emir yok." />
+        </Kart>
+        <CubukListesiKarti baslik="İstasyon başına biten adım" simge="chart" satirlar={r.istasyonlar.map((i) => ({ etiket: i.ad, deger: i.adim }))} />
+      </AcilirBolum>
     </div>
   );
 }
