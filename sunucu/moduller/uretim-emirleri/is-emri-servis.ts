@@ -999,11 +999,12 @@ async function gecmisRozetleri(db: Db, emirId: number): Promise<Map<number, NonN
 
 /* ---------------- emir komutları (ekran ve plan) ---------------- */
 
-// Emri değiştiren komutların ortak kilidi: SmartES kaynaklı emir yalnız senkronla değişir (4531 D3a, 409 nedeniyle).
-async function kilitliUstEmir(db: Db, id: number): Promise<UstEmirSatiri> {
+// Emri değiştiren komutların ortak kilidi: SmartES kaynaklı emir yalnız senkronla değişir (4531 D3a, 409 nedeniyle). Adımı verilen komut
+// (fason gidişi, dönüşü, kararı, firması) SmartES'te olmayan adımda geçer: fasonun SmartES satırı yoktur, işi CORE'dadır (4607 a, 4679).
+async function kilitliUstEmir(db: Db, id: number, isEmriId: number | null = null): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
-  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes');
+  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes', isEmriId);
   return e;
 }
 
@@ -1389,7 +1390,7 @@ export async function uretimYeriDegistir(
 export async function fasonFirmasiniSiparistenYaz(db: Db, kisiId: number, isEmriId: number, firmaId: number): Promise<boolean> {
   const ilk = await s.isEmriBul(db, isEmriId);
   if (ilk === null || !ilk.fasonFirmasiz) return false;
-  const e = await kilitliUstEmir(db, ilk.uretimEmriId);
+  const e = await kilitliUstEmir(db, ilk.uretimEmriId, isEmriId);
   const isEmri = await s.isEmriBul(db, isEmriId, true);
   if (isEmri === null || !isEmri.fasonFirmasiz || isEmri.durum !== 'bekliyor' || acikEmirIhlali(e.durum, e.arsiv) !== null) return false;
   const k = await kaynakCoz(db, { tur: 'fason', id: firmaId });
@@ -1407,7 +1408,7 @@ export async function fasonFirmasiniSiparistenYaz(db: Db, kisiId: number, isEmri
 
 // 2721 2/3 b: arşive alınan emrin fasondaki parçası açık kalır; yalnız dönüşü yazılır (gidiş ve tamamlama açık emirde).
 export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, donus = false) {
-  const e = await kilitliUstEmir(db, emirId);
+  const e = await kilitliUstEmir(db, emirId, isEmriId);
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null && !(donus && arsivdeFasonDonusuAcik(e.durum, e.arsiv, (await s.kapanisBul(db, emirId)) !== null))) throw cakisma(acik);
   if (e.durum === 'taslak') throw cakisma('Taslak emir önce plana alınır.');
@@ -1444,6 +1445,9 @@ async function emrinFasonYolu(
 // 4657: gidiş öncül sürerken de açıktır (fasonGidisAcikMi); adet sınırı adimaGiren.
 async function fasonSirasinda(db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, okuma = tekilGirenOkumasi(db)): Promise<boolean> {
   if (fasonGidisAcikMi(hepsi, isEmri)) return true;
+  const bekleyen = hepsi.filter((a) => a.durum === 'bekliyor' && a.sira < isEmri.sira).map((a) => a.id);
+  const sayilmis = new Set((await s.adimSayaclariGetir(db, bekleyen)).filter((x) => x.saglam > 0).map((x) => x.isEmriId));
+  if (sayilmis.size > 0 && fasonGidisAcikMi(hepsi, isEmri, sayilmis)) return true;
   if (!rotaKontrollu(model) || isEmri.durum === 'tamam') return false;
   const gkk = await okuma.gkkTipi();
   const f = girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkk));
@@ -1611,7 +1615,7 @@ async function gidisFirmasiniYaz(
   db: Db, kullanici: Kullanici, emirId: number, isEmriId: number, g: { firmaId: number; fasonIsaretle: boolean; ek: DefterEki },
 ): Promise<void> {
   const kisiId = islemDenetle(kullanici, ['uretim-emirleri.duzenle']);
-  const e = await kilitliUstEmir(db, emirId);
+  const e = await kilitliUstEmir(db, emirId, isEmriId);
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null) throw cakisma(acik);
   const isEmri = await s.isEmriBul(db, isEmriId, true);
@@ -3483,7 +3487,7 @@ export async function takvimKayitlari(db: Db, baslangic: string, bitis: string):
 export async function fasonFirmasiniSiparisIptalindeBosalt(db: Db, kisiId: number, isEmriId: number, firmaId: number): Promise<boolean> {
   const ilk = await s.isEmriBul(db, isEmriId);
   if (ilk === null || ilk.fasonFirmaId !== firmaId) return false;
-  const e = await kilitliUstEmir(db, ilk.uretimEmriId);
+  const e = await kilitliUstEmir(db, ilk.uretimEmriId, isEmriId);
   const isEmri = await s.isEmriBul(db, isEmriId, true);
   if (isEmri === null || isEmri.fasonFirmaId !== firmaId || isEmri.durum !== 'bekliyor' || acikEmirIhlali(e.durum, e.arsiv) !== null) return false;
   if ((await s.fasonFirmasiniBosalt(db, isEmri.id, firmaId)) === null) return false;

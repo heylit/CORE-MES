@@ -2,7 +2,7 @@
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
   type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
-  emirBul, emirKilitle, smartesKilitliMi, smartesYazarIsareti, bagsizAdimlar, adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, acikSmartesEmriVarMi, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
+  emirBul, emirKilitle, smartesKilitliMi, smartesYazarIsareti, bagsizAdimlar, bagsizAdimIdleri, acikSmartesEmirleri, adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, acikSmartesEmriVarMi, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
   ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir, kararBekleyenBitmisEmirleriGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
   sonHurdaNedeni, sonOlaylariGetir, ayarVarMi, type SureOlaySatiri, isEmriOlaylari, type SureSayimSatiri, isEmriSayimlari, kayitlariGetir,

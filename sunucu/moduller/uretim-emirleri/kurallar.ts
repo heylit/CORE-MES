@@ -1958,12 +1958,13 @@ export function fasonSirasindaMi<T extends OnculluAdim & { durum: IsEmriDurumu }
 
 // 4657 (kullanıcı kararı 21.12, 1346'yı yalnız gidiş için değiştirir): fason gidişi öncül sürerken de açıktır; adet sınırı öncülün sayılmış
 // sağlamıdır (adimaGiren). Öncüllerden biri hiç başlamadıysa kapalıdır. Tamamlama 1346 sırasını (fasonSirasindaMi) ister.
-export function fasonGidisAcikMi<T extends OnculluAdim & { durum: IsEmriDurumu }>(adimlar: readonly T[], adim: T): boolean {
+// 4679: sayilmis, sağlamı sayılmış adımlar: SmartES'ten devralınan adım açılıştan önce üretmiştir, CORE'da bekliyor görünse de başlamıştır.
+export function fasonGidisAcikMi<T extends OnculluAdim & { durum: IsEmriDurumu }>(adimlar: readonly T[], adim: T, sayilmis: ReadonlySet<number> = new Set()): boolean {
   if (adim.durum === 'tamam') return false;
   const onculler = adim.onculler == null
     ? adimlar.filter((a) => a.sira < adim.sira).sort((a, b) => b.sira - a.sira).slice(0, 1)
     : adimOnculleri(adimlar, adim).map((o) => o.adim);
-  return onculler.every((o) => o.durum !== 'bekliyor');
+  return onculler.every((o) => o.durum !== 'bekliyor' || sayilmis.has(o.id));
 }
 
 // 4657 (kart madde 5): öncülün sağlamı fasona gönderilenin altına inmez. Önce ve sonra: fason adımı başına gönderilenin girenden fazlası.

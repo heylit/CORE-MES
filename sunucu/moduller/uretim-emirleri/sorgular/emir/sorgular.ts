@@ -119,6 +119,13 @@ export async function bagsizAdimlar(db: Db, emirId: number): Promise<Map<number,
        FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = $1 AND a.smartes_id IS NULL`, [emirId])).map((r) => [r.id, r.gecmis]));
 }
 
+// 4679: verilenlerden açık (planlı, başlamış, arşivde olmayan) SmartES emirleri.
+export const acikSmartesEmirleri = (db: Db, idler: readonly number[]): Promise<{ id: number; no: string; smartesNo: string | null; acilma: string }[]> => db.sorgu(
+  `SELECT e.id, e.emir_no AS no, e.smartes_no AS "smartesNo", ${ISO('e.acilma')} AS acilma FROM uretim_emri e
+    WHERE e.id = ANY($1::int[]) AND e.acilis_kaynagi = 'smartes' AND e.durum IN ('planli', 'basladi') AND NOT e.arsiv ORDER BY e.id`, [[...idler]]);
+export const bagsizAdimIdleri = async (db: Db, emirIdleri: readonly number[]): Promise<Set<number>> => new Set((await db.sorgu<{ id: number }>(
+  'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND smartes_id IS NULL', [[...emirIdleri]])).map((r) => r.id));
+
 // 4531 D3: SmartES satırının CORE adımı (bir satır tek adıma, UNIQUE); bağ yalnız boş adıma, yalnız senkron işaretiyle (tetikleyici).
 // 4607 a: CORE'da başlamış ya da sayım almış adım SmartES'e bağlanmaz; bağlansa aynı adet iki kaynaktan sayılırdı (Risk D2a notu 1).
 export async function adimaSmartesBagla(db: Db, isEmriId: number, smartesId: number): Promise<boolean> {

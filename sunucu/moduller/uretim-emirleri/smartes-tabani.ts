@@ -4,6 +4,7 @@ import { isEmirleriDegistiBildir } from './emir-olaylari.ts';
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
 import { fasonMu, kontrolAdimiMi } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
+import { devirsizGosterimi, fasonOnuFarki, tabanlariTuret, tabanOnculu, type SmartesTabani } from './smartes-tabani-kurallar.ts';
 import * as s from './sorgular.ts';
 import * as g from './sorgular/gecmis-giris/sorgular.ts';
 
@@ -18,56 +19,59 @@ export type AcilisDevriCozucusu = (db: Db, g: { uretimEmriId: number; isEmriId: 
 let devirCozucusu: AcilisDevriCozucusu | null = null;
 export function acilisDevriCozucusuKaydet(c: AcilisDevriCozucusu | null): void { devirCozucusu = c; }
 
-export interface SmartesTabani {
-  isEmriId: number;
-  taban: number;
-  // Henüz yazılmadıysa true; yazılmış adımın tabanı yalnız ardılının devri için verilir.
-  yaz: boolean;
-  // Açılıştan önce SmartES'te bitmiş (açılıştan sonra üretim yok).
-  bitmis: boolean;
-  baslama: string;
-  bitis: string;
+// 4679: fason adımın önünde bekleyen parçanın devri; parça fason gidişinin alacağı parçadır ve öncülün istasyonuna girer. isEmriId fason
+// adımdır, adet hesaplanan farktır. Alım ve onarım aynı çözücüyü kullanır; oku salt okunurdur, yazan adet > 0 olan 'yazilir'i yazar.
+export interface FasonOnuIstegi {
+  uretimEmriId: number; isEmriId: number; istasyonId: number | null; adet: number; acilma: string; gidisler: readonly { id: number; net: number }[];
 }
+export type FasonOnuDurumu =
+  // Girdisiz rota ya da stok izlemeyen ürün: ara adım parçası stokta tutulmaz, yazılacak yoktur.
+  | { tur: 'stoksuz' }
+  // Girişi yazılmış, geri alınmamış.
+  | { tur: 'yazilmis' }
+  | { tur: 'kurulamaz'; neden: string }
+  // adet: yazılacak (fark eksi elle yazılan; 0 olabilir). gidisEksigi: yazılmış fason gidişinin stoktan düşmemiş adedi.
+  | {
+    tur: 'yazilir'; adet: number; elle: number; emirsiz: string | null; gidisEksigi: number; miktar: string; birim: string | null; malzemeKod: string | null; malzemeAd: string | null;
+    statuAd: string | null; konumAd: string;
+  };
+export type FasonOnuOkuyucusu = (db: Db, g: FasonOnuIstegi) => Promise<FasonOnuDurumu>;
+export type FasonOnuYazicisi = (db: Db, g: FasonOnuIstegi & { kisiId: number }) => Promise<FasonOnuDurumu>;
+let fasonOnuOkuyucusu: FasonOnuOkuyucusu | null = null;
+let fasonOnuYazicisi: FasonOnuYazicisi | null = null;
+export function fasonOnuOkuyucusuKaydet(c: FasonOnuOkuyucusu | null): void { fasonOnuOkuyucusu = c; }
+export function fasonOnuYazicisiKaydet(c: FasonOnuYazicisi | null): void { fasonOnuYazicisi = c; }
+export const fasonOnuDurumu: FasonOnuOkuyucusu = async (db, g) => (fasonOnuOkuyucusu === null ? { tur: 'stoksuz' } : fasonOnuOkuyucusu(db, g));
+export const fasonOnuYaz: FasonOnuYazicisi = async (db, g) => (fasonOnuYazicisi === null ? { tur: 'stoksuz' } : fasonOnuYazicisi(db, g));
 
 export async function smartesTabaniYaz(db: Db, kisiId: number, emirId: number, tabanlar: readonly SmartesTabani[]): Promise<{ devirsiz: number[] }> {
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null || e.acilisKaynagi !== 'smartes') throw cakisma('Taban yalnız SmartES emrine yazılır.');
   return smartesYazariyla(db, async () => {
     const adimlar = (await s.isEmirleriGetir(db, [emirId])).sort((a, b) => a.sira - b.sira);
-    const taban = new Map(tabanlar.map((t) => [t.isEmriId, t]));
-    // 4607 a: SmartES satırı olmayan adımın (CORE'da sayılır) tabanı türetilir: sonraki SmartES adımına geçen parça bu adımı geçmiştir,
-    // taban = bu çağrıdaki sonraki SmartES adımlarının en büyük tabanı. Sonrasında SmartES adımı hiç yoksa (son adımlar CORE) taban 0'dır
-    // (canlı sayımla ilerler, sayım yazılmaz) ama öncülün devri hesaplanır: açılıştan önce öncülü geçmiş parçalar CORE adımında tüketilir
-    // (Risk D2b notu 2); devir öncülün tabanı yazılırken bir kez yapılır. Yalnız geçmiş sayım ve devir içindir; adım bitmiş sayılmaz.
-    // Tabanı zaten yazılmış adıma ikinci kez yazılmaz (Risk D2b notu 1).
-    const bagsiz = await s.bagsizAdimlar(db, emirId);
-    for (const [i, a] of adimlar.entries()) {
-      const gecmisVar = bagsiz.get(a.id);
-      if (taban.has(a.id) || gecmisVar === undefined) continue;
-      const sonra = adimlar.slice(i + 1);
-      if (sonra.every((x) => bagsiz.has(x.id))) {
-        const onc = adimlar.slice(0, i).filter((x) => x.kontrolDisi !== true).at(-1);
-        const oncYaz = onc !== undefined && taban.get(onc.id)?.yaz === true;
-        taban.set(a.id, { isEmriId: a.id, taban: 0, yaz: oncYaz, bitmis: false, baslama: '', bitis: '' });
-        continue;
-      }
-      const sonrakiler = sonra.flatMap((x) => { const t = tabanlar.find((y) => y.isEmriId === x.id); return t === undefined ? [] : [t]; });
-      if (sonrakiler.length === 0) continue;
-      const enBuyuk = Math.max(...sonrakiler.map((t) => t.taban));
-      taban.set(a.id, { isEmriId: a.id, taban: enBuyuk, yaz: !gecmisVar && sonrakiler.some((t) => t.yaz), bitmis: false, baslama: '', bitis: '' });
-    }
+    const taban = tabanlariTuret(adimlar, tabanlar, await s.bagsizAdimlar(db, emirId));
     const sonId = adimlar.at(-1)?.id;
     const devirsiz: number[] = [];
     let yazildi = false;
     for (const [i, a] of adimlar.entries()) {
+      const fasonOnu = fasonOnuFarki(adimlar, i, taban);
+      if (fasonOnu !== null) {
+        // Bir kez: devir öncülün tabanı bu çağrıda yazılırken kurulur; önce açılmış emir kendiliğinden yazılmaz (açılış devri onarımı).
+        const { fark, oncul } = fasonOnu;
+        if (fasonOnu.yaziliyor && (fark === null || (fark > 0
+          && (await fasonOnuYaz(db, { uretimEmriId: emirId, isEmriId: a.id, istasyonId: oncul.istasyonId, adet: fark, acilma: e.acilma, gidisler: [], kisiId })).tur === 'kurulamaz'))) {
+          const gosterim = devirsizGosterimi(adimlar, i, tabanlar);
+          if (gosterim !== null) devirsiz.push(gosterim);
+        }
+        continue;
+      }
       const t = taban.get(a.id);
       if (t === undefined || !t.yaz || a.istasyonId === null || fasonMu(a) || kontrolAdimiMi(a)) continue;
       yazildi = true;
       if (t.taban > 0) await g.gecmisSayimEkle(db, { emirId, isEmriId: a.id, kisiId, istasyonId: a.istasyonId, tur: 'saglam', adet: t.taban, hurdaNedeniId: null });
       if (t.bitmis && t.taban > 0 && a.id !== sonId && a.durum === 'bekliyor') await g.adimiGecmisleBitir(db, a.id, t.taban, t.baslama, t.bitis);
-      // Öncül, stok planıyla aynı: bir önceki adım, kontrol dışı işaretli adım atlanır (SmartES emri dal ve öncül listesi taşımaz: rota
-      // smartesEmriAc). Öncülün SmartES satırı (tabanı) yoksa devir hesaplanamaz: sessiz kalmasın, satır "devir-yok" eksiğiyle görünür.
-      const oncAdim = adimlar.slice(0, i).filter((x) => x.kontrolDisi !== true).at(-1);
+      // Öncülün SmartES satırı (tabanı) yoksa devir hesaplanamaz: sessiz kalmasın, satır "devir-yok" eksiğiyle görünür.
+      const oncAdim = tabanOnculu(adimlar, i);
       if (oncAdim === undefined) continue;
       const oncul = taban.get(oncAdim.id);
       if (oncul === undefined) { devirsiz.push(a.id); continue; }
@@ -81,4 +85,40 @@ export async function smartesTabaniYaz(db: Db, kisiId: number, emirId: number, t
     }
     return { devirsiz };
   });
+}
+
+// 4679: açılış devri onarımının adayları: açık (planlı, başlamış) SmartES emrinin bitmemiş fason adımı, önünde açılıştan önce üretilmiş ve
+// fason sonrasında sayılmamış parça. Fark yazılmış tabandan hesaplanır (bugünkü sayımdan değil). Farkı eksi olan aday da döner: taban
+// tutarsızdır, yazılmaz ama görünür (Risk K3). Hesaplanamayan (tabanı eksik) adım gelmez. kilitle: yazan komutta emir kilitlenir.
+export interface FasonOnuAdayi {
+  uretimEmriId: number; emirNo: string; smartesNo: string | null; acilma: string; isEmriId: number; opNo: number; ad: string; oncekiOpNo: number; sonrakiOpNo: number | null; istasyonId: number | null;
+  fark: number; onculTabani: number; fasonTabani: number; gidisler: { id: number; net: number }[];
+}
+export async function smartesFasonOnuAdaylari(
+  db: Db, emirler: ReadonlyMap<number, readonly { isEmriId: number; taban: number }[]>, kilitle = false,
+): Promise<FasonOnuAdayi[]> {
+  if (kilitle) for (const id of [...emirler.keys()].sort((a, b) => a - b)) await s.ustEmirBul(db, id, true);
+  const acik = await s.acikSmartesEmirleri(db, [...emirler.keys()]);
+  if (acik.length === 0) return [];
+  const idler = acik.map((e) => e.id);
+  const adimlar = (await s.isEmirleriGetir(db, idler)).sort((a, b) => a.sira - b.sira);
+  const bagsiz = await s.bagsizAdimIdleri(db, idler);
+  const adaylar = acik.flatMap((e) => {
+    const liste = adimlar.filter((x) => x.uretimEmriId === e.id);
+    const tabanlar = (emirler.get(e.id) ?? []).map((t) => ({ ...t, yaz: false, bitmis: false, baslama: '', bitis: '' }));
+    const taban = tabanlariTuret(liste, tabanlar, new Map(liste.filter((x) => bagsiz.has(x.id)).map((x) => [x.id, true])));
+    return liste.flatMap((a, i): FasonOnuAdayi[] => {
+      const f = fasonOnuFarki(liste, i, taban);
+      if (f === null || f.fark === null || f.fark === 0 || f.onculTabani === null || f.fasonTabani === null || a.durum === 'tamam' || a.durum === 'iptal') return [];
+      return [{
+        uretimEmriId: e.id, emirNo: e.no, smartesNo: e.smartesNo, acilma: e.acilma, isEmriId: a.id, opNo: a.opNo, ad: a.ad, oncekiOpNo: f.oncul.opNo, sonrakiOpNo: liste.slice(i + 1).find((x) => !kontrolAdimiMi(x))?.opNo ?? null,
+        istasyonId: f.oncul.istasyonId, fark: f.fark, onculTabani: f.onculTabani, fasonTabani: f.fasonTabani, gidisler: [],
+      }];
+    });
+  });
+  const hareketler = await s.fasonHareketleriGetir(db, adaylar.map((a) => a.isEmriId));
+  return adaylar.map((a) => ({
+    ...a, gidisler: hareketler.filter((h) => h.isEmriId === a.isEmriId && h.yon === 'gidis' && h.tersHareketId === null)
+      .map((h) => ({ id: h.id, net: h.adet + hareketler.filter((t) => t.tersHareketId === h.id).reduce((n, t) => n + t.adet, 0) })),
+  }));
 }
