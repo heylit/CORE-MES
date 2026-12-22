@@ -310,6 +310,80 @@ describe('stok: kart okutmadan başlatma (gerçek PostgreSQL)', () => {
     assert.deepEqual(await izler(kol), [sistem(k)]);
   });
 
+  const kartsizGecti = [{ kural: 'kartsiz-baslatma', kip: 'gec' }];
+  test('E10: yalnız yan malzemenin lotu görünürken işin malzemesi yok sayılır: Durdurur 409, Uyarır başlatır, yan lotu yazar ve iz bırakır', async () => {
+    await lotAkisi(true);
+    const [hm, yan] = [await kart('hammadde'), await kart('hammadde')];
+    const y = await emir([hm, yan]);
+    const k = await akislar[0].ver(y, yan);
+    try {
+      await kural('durdur');
+      assert.deepEqual(await baslat(y.e), { durum: 409, mesaj: KARTSIZ_BASLATMA });
+      assert.deepEqual(await izler(y.e), [], 'ret iz bırakmaz');
+    } finally { await kural(null); }
+    assert.equal((await baslat(y.e)).durum, 200);
+    assert.deepEqual([await izler(y.e), await gecisler(y.e)], [[sistem(k)], kartsizGecti]);
+  });
+
+  test('üst emrin malzemesi kolunkinden farklıysa üst emrin kartı bağlanmaz', async () => {
+    await lotAkisi(false);
+    const hm = await kart('hammadde');
+    const y = await emir([hm]);
+    await akislar[1].ver(y, hm);
+    const kol = await emirAc(await kart('mamul'), hm, y.a.makine);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [y.e, kol]);
+    assert.equal((await baslat(kol)).durum, 200);
+    assert.deepEqual([await izler(kol), await gecisler(kol)], [[], kartsizGecti]);
+  });
+
+  test('kartsız sayılmış parça istasyondaysa emrin tek kartı bağlanır; ikinci kart varsa hangisi olduğu bilinmez, bağlanmaz', async () => {
+    await lotAkisi(true);
+    const hm = await kart('hammadde');
+    for (const ikinci of [false, true]) {
+      const x = await istasyondaLot('3', { ...await emir([hm]), hm, lt: await malKabul(hm, '20') });
+      if (ikinci) await o().sahip.sorgu(
+        `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, adet, lot_no)
+         SELECT uretim_emri_id, sira + 1, malzeme_id, parti_id, acan_kisi_id, adet, lot_no || '-A' FROM stok_refakat_partisi WHERE id = $1`, [x.ul.id]);
+      // Kart zorunluyken kartsız sayılmış eski kayıt: parça emrin kendi partisindedir, kart kimliği taşımaz.
+      const parti = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id', [hm, x.e, kisiler.get('depo'), `ORN-KRTSZ-${x.e}`]))!.id;
+      await o().sahip.sorgu('UPDATE stok_bakiye SET parti_id = $2 WHERE parti_id = $1', [x.ulParti, parti]);
+      assert.equal((await baslat(x.e)).durum, 200);
+      assert.deepEqual([await izler(x.e), await gecisler(x.e)], ikinci ? [[], kartsizGecti] : [[sistem(x.ul.id)], []]);
+    }
+  });
+
+  test('lot bekleyen kart, lotsuz malzemesi bu istasyonda teslim alınmışsa bağlanır; başka istasyonda bağlanmaz', async () => {
+    await lotAkisi(false);
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    for (const burada of [true, false]) {
+      const hm = await kart('hammadde');
+      const y = await emir([hm]);
+      const hedef = burada ? y.a : await istasyon();
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, NULL, NULL, 10, now())', [hm, kabul]);
+      const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: hm, miktar: '3', statuId: null, partiId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: hedef.id }, uretimEmriId: y.e, kaynakKimligi: randomUUID(),
+      });
+      assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: '3' })).durum, 200);
+      const k = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE uretim_emri_id = $1 AND parti_id IS NULL AND lot_no IS NULL', [y.e]))!.id;
+      assert.equal((await baslat(y.e)).durum, 200);
+      assert.deepEqual([await izler(y.e), await gecisler(y.e)], burada ? [[sistem(k)], []] : [[], kartsizGecti]);
+    }
+  });
+
+  for (const [ad, degisiklik] of [
+    ['karantina lotu', "lot_no = lot_no || '-K1'"], ['hurda lotu', "lot_no = lot_no || '-H1'"], ['birleşmiş lot', 'birlestigi_refakat_partisi_id = $2, birlesme_zamani = now()'],
+  ] as const) test(`${ad} aday olmaz: istasyonda stoğu görünse de sorulmaz, öteki lot bağlanır`, async () => {
+    await lotAkisi(true);
+    const hm = await kart('hammadde');
+    const y = await emir([hm]);
+    const [saglam, dislanan] = [await akislar[0].ver(y, hm), await akislar[0].ver(y, hm)];
+    assert.equal((await baslat(y.e)).durum, 409, 'ikisi de açıkken sorulur');
+    await o().sahip.sorgu(`UPDATE stok_refakat_partisi SET ${degisiklik} WHERE id = $1`, degisiklik.includes('$2') ? [dislanan, saglam] : [dislanan]);
+    assert.equal((await baslat(y.e)).durum, 200);
+    assert.deepEqual([await izler(y.e), await gecisler(y.e)], [[sistem(saglam)], []]);
+  });
+
   test('E27: bekleyen kartsız izin isteği iş kartsız başlayınca kapanır', async () => {
     const y = await emir([await kart('hammadde')]);
     const isEmriId = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [y.e]))!.id;

@@ -629,7 +629,8 @@ baslatmaDenetle(async (db, o) => {
   // 4697: öncülü olan adımda parçanın teslim alınmamış olması kendi ayarındadır; kartsız başlatma kuralı ilk adımın hammaddesine bakar.
   const teslimsiz = await teslimsizBaslatmaGec(db, { uretimEmriId: o.uretimEmriId, isEmriId: o.isEmriId, kisiId: o.kisiId });
   if (teslimsiz !== null) return teslimsiz.gecti ? (teslimsiz.uyari === null ? null : { uyari: teslimsiz.uyari }) : { engel: KARTSIZ_BASLATMA };
-  return tekler.length === 0 ? { kartsiz: KARTSIZ_BASLATMA } : null;
+  // Yalnız yan malzemenin lotu görünüyorsa da işin malzemesi istasyonda değildir: kural bakar, iz kalır.
+  return { kartsiz: KARTSIZ_BASLATMA };
 });
 
 // Kutunun rozet sayısı: bana gelen yoldaki teslimler.
