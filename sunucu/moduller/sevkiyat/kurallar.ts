@@ -384,6 +384,15 @@ export const yeniIsDurumu = (hedef: IstenenDurum): IsDurumu => (hedef === 'yapil
 export const isDuzenlenebilir = (durum: IsDurumu): boolean => durum === 'havuzda' || durum === 'planlandi';
 export const DUZENLENEMEZ_IS = 'Yoldaki ya da tamamlanmış iş değiştirilemez; önce sonucu geri alın ya da işi yeniden açın.';
 
+// 4720: iptal edilen işin ürün ya da satış yükü yeni açık kayda geçer. Depodan çıkmış yük açılırsa ikinci kez sevk edilir; faturalı işin yükü
+// açılırsa ikinci kez faturalanır.
+export function isIptalIhlali(kalemler: readonly { kaynak: string; depoZamani: string | null }[], faturaNolari: readonly string[]): string | null {
+  if (kalemler.some((k) => (k.kaynak === 'urun' || k.kaynak === 'siparis') && k.depoZamani !== null)) return 'Bu işin ürünü depodan çıktı; önce depoda geri alın, sonra işi iptal edin.';
+  return faturaliIsIhlali(faturaNolari);
+}
+export const faturaliIsIhlali = (faturaNolari: readonly string[]): string | null =>
+  (faturaNolari.length === 0 ? null : `Sevk işi faturalandı (${faturaNolari.join(', ')}); önce faturayı iptal edin ya da iade kesin.`);
+
 // ---------- kısmi sevk (261 a) ----------
 const ADET_ONDALIK = 4;
 // numeric(18, 4) adet sayıya çevrilmeden karşılaştırılır: ölçek 10^4 ile tam sayı.

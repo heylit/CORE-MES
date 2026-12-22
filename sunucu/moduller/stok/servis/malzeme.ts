@@ -215,7 +215,7 @@ export async function partiIzi(db: Db, id: number): Promise<PartiIziCevabi> {
   return {
     parti: (await partileriCevir(db, [p]))[0]!, hareketler: await hareketleriCevir(db, h), emirler,
     sevkler: emirler.flatMap((e) => (sevkler.get(e) ?? []).map((x) => ({
-      emirId: e, isId: x.isId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi,
+      emirId: e, isId: x.isId, kalemId: x.kalemId, gun: x.tarih, durum: x.durum, adet: x.adet, firmaId: x.firmaId, firmaAdi: x.firmaAdi,
     }))),
     kartlar, ...(await kartlarinCiktiVeSevkleri(db, kartlar.map((k) => k.id))),
   };

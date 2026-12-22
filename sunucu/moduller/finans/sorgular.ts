@@ -40,7 +40,7 @@ const BELGE = `b.id, b.yon, b.tur, b.kategori, b.firma_id AS "firmaId", b.belge_
   b.tevkifat_tutari AS "tevkifatTutari", b.toplam, b.toplam_tl AS "toplamTl", finans_belge_kapanan(b.id) AS kapanan,
   CASE WHEN b.durum = 'iptal' THEN 0 ELSE b.toplam - finans_belge_kapanan(b.id) END AS kalan, b.durum, b.kaynak,
   b.logo_kayit_no AS "logoKayitNo", b.logo_esleme AS "logoEsleme", b.duzenli_odeme_id AS "duzenliOdemeId", b.iptal_nedeni AS "iptalNedeni",
-  b.siparis_id AS "siparisId", b.sevkiyat_isi_id AS "sevkiyatIsiId", b.iade_belge_id AS "iadeBelgeId",
+  b.siparis_id AS "siparisId", b.sevkiyat_isi_id AS "sevkiyatIsiId", b.sevk_kalemi_id AS "sevkKalemiId", b.iade_belge_id AS "iadeBelgeId",
   CASE WHEN b.satin_alma_talep_id IS NULL THEN NULL
        ELSE json_build_object('talepId', b.satin_alma_talep_id, 'teklifId', b.satin_alma_teklif_id) END AS "satinAlmaSiparisi",
   ${zamanMetni('b.olusturma')} AS olusturma, b.surum`;
@@ -163,15 +163,15 @@ export const varMi = async (db: Db, tablo: 'finans_belge' | 'finans_odeme' | 'fi
 export interface BelgeYazimi {
   yon: string; tur: string; kategori: string; firmaId: number | null; belgeNo: string | null; aciklama: string | null; belgeTarihi: string; vade: string;
   paraBirimi: string; kur: string; tutar: string; kdvOrani: string; tevkifatPay: number | null; tevkifatPayda: number | null; duzenliOdemeId?: number | null;
-  siparisId?: number | null; sevkiyatIsiId?: number | null; iadeBelgeId?: number | null;
+  siparisId?: number | null; sevkiyatIsiId?: number | null; sevkKalemiId?: number | null; iadeBelgeId?: number | null;
 }
 export async function belgeEkle(db: Db, b: BelgeYazimi, kisi: number): Promise<number> {
   const s = await db.tek<{ id: number }>(
     `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_no, aciklama, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani,
-       tevkifat_pay, tevkifat_payda, duzenli_odeme_id, siparis_id, sevkiyat_isi_id, iade_belge_id, olusturan_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+       tevkifat_pay, tevkifat_payda, duzenli_odeme_id, siparis_id, sevkiyat_isi_id, iade_belge_id, olusturan_id, sevk_kalemi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
     [b.yon, b.tur, b.kategori, b.firmaId, b.belgeNo, b.aciklama, b.belgeTarihi, b.vade, b.paraBirimi, b.kur, b.tutar, b.kdvOrani,
-      b.tevkifatPay, b.tevkifatPayda, b.duzenliOdemeId ?? null, b.siparisId ?? null, b.sevkiyatIsiId ?? null, b.iadeBelgeId ?? null, kisi]);
+      b.tevkifatPay, b.tevkifatPayda, b.duzenliOdemeId ?? null, b.siparisId ?? null, b.sevkiyatIsiId ?? null, b.iadeBelgeId ?? null, kisi, b.sevkKalemiId ?? null]);
   return (s as { id: number }).id;
 }
 export function belgeGuncelle(db: Db, id: number, surum: number, b: Omit<BelgeYazimi, 'yon' | 'tur'>, kisi: number) {
@@ -823,12 +823,22 @@ export async function iadeToplami(db: Db, asilId: number, haricId: number): Prom
   return s?.toplam ?? '0';
 }
 
+// Faturanın sevki: sevkiyat işi ya da firmanın depodan aldığı kalem (4720).
+export interface SevkBagi { isId: number | null; kalemId: number | null }
 // FNS-68: sevkin iptal edilmemiş satış faturası. Aynı sevke eşzamanlı iki fatura girmesin diye önce sevk kimliğiyle işlem kilidi alınır.
-export async function sevkFaturasi(db: Db, sevkiyatIsiId: number): Promise<{ id: number; belgeNo: string | null } | null> {
-  await islemKilidiAl(db, 'finans_sevk_faturasi', sevkiyatIsiId);
+export async function sevkFaturasi(db: Db, b: SevkBagi): Promise<{ id: number; belgeNo: string | null } | null> {
+  if (b.isId !== null) await islemKilidiAl(db, 'finans_sevk_faturasi', b.isId);
+  if (b.kalemId !== null) await islemKilidiAl(db, 'finans_sevk_kalemi_faturasi', b.kalemId);
   return db.tek<{ id: number; belgeNo: string | null }>(
-    `SELECT id, belge_no AS "belgeNo" FROM finans_belge WHERE sevkiyat_isi_id = $1 AND tur = 'fatura' AND durum <> 'iptal' ORDER BY id LIMIT 1`, [sevkiyatIsiId]);
+    `SELECT id, belge_no AS "belgeNo" FROM finans_belge WHERE (sevkiyat_isi_id = $1 OR sevk_kalemi_id = $2) AND tur = 'fatura' AND durum <> 'iptal' ORDER BY id LIMIT 1`,
+    [b.isId, b.kalemId]);
 }
+// Sevkin iptal edilmemiş faturaları ve iadeleri. İade asıl faturasından bulunur; sevk bağını taşımayan iade de sayılır.
+export interface SevkFaturaSatiri { id: number; tur: 'fatura' | 'iade'; belgeNo: string | null; iadeBelgeId: number | null; toplam: string }
+export const sevkFaturalari = (db: Db, b: SevkBagi) => db.sorgu<SevkFaturaSatiri>(
+  `SELECT id, tur, belge_no AS "belgeNo", iade_belge_id AS "iadeBelgeId", toplam::text AS toplam
+     FROM finans_belge WHERE durum <> 'iptal' AND (sevkiyat_isi_id = $1 OR sevk_kalemi_id = $2
+       OR iade_belge_id IN (SELECT id FROM finans_belge WHERE sevkiyat_isi_id = $1 OR sevk_kalemi_id = $2)) ORDER BY id`, [b.isId, b.kalemId]);
 
 export interface SiparisFaturaSatiri {
   siparisId: number; id: number; tur: 'fatura' | 'iade'; belgeNo: string | null; belgeTarihi: string; durum: string; sevkiyatIsiId: number | null;

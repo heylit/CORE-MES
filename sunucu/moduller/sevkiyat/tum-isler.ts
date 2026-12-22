@@ -5,6 +5,7 @@ import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/ha
 import type { Islem } from '#paylasilan/islemler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ElleKalemGovdesi, SerbestBirakGovdesi, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { acikSevkFaturaNolari } from '../finans/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
@@ -14,7 +15,7 @@ import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
 import { adimliEmirListesi, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
+  adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
   sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type SevkKalani,
 } from './kurallar.ts';
 import { ANA_KALEMI_ACIK, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
@@ -439,6 +440,8 @@ export async function elleKalemAc(db: Db, yazan: Yazan, g: ElleKalemGovdesi): Pr
 async function kilitliKalem(db: Db, id: number): Promise<{ k: KalemSatiri; asama: TumIsAsamasi; h: Hazirlik }> {
   const [k] = await sorgu.kalemleriKilitle(db, [id]);
   if (k === undefined || k.kaldirildi !== null) throw bulunamadi('Kalem bulunamadı.');
+  // 4720: iptal edilen işin yükü yeni kayda geçmiştir; eski kalemden çıkış aynı ürünü ikinci kez düşerdi.
+  if (k.isId !== null && await sorgu.isIptalMi(db, k.isId)) throw cakisma('Bu kalemin sevkiyat işi iptal edildi; listeyi yenileyin.');
   const h = (await hazirliklar(db, [k])).get(k.id)!;
   return { k, asama: asamaOf(k, h), h };
 }
@@ -448,6 +451,9 @@ export async function tasimaDegistir(db: Db, kisiId: number | null, id: number, 
   const { k, asama } = await kilitliKalem(db, id);
   const ihlal = tasimaIhlali({ asama, tasima: k.tasima, depoBasladi: k.depoZamani !== null || k.kabulAdet !== null }, tasima);
   if (ihlal) throw gecersiz(ihlal);
+  // Firma taşımasına geçen kalem işinden ayrılır; faturalı işten ayrılırsa ikinci kez faturalanabilirdi.
+  const faturali = tasima === 'firma' && k.isId !== null ? faturaliIsIhlali(await acikSevkFaturaNolari(db, { isId: k.isId, kalemId: null })) : null;
+  if (faturali) throw cakisma(faturali);
   if (k.tasima !== tasima) await sorgu.tasimaYaz(db, id, tasima, yer, kisiId);
   return (await kalemSatirlari(db, await sorgu.kalemlerGetir(db, [id])))[0]!;
 }
@@ -524,13 +530,13 @@ export async function onayKalkincaTetikGeriAl(db: Db, isIdleri: readonly number[
 export interface DepoKalemi {
   kalemId: number; is: 'cikis' | 'kabul'; kaynak: KalemSatiri['kaynak']; uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null;
   adet: string | null; kabulAdet: string | null; firmaId: number | null; tasima: Tasima; tetiklendi: string; erken: boolean; siparisSatiriId: number | null;
-  fasonHareketId: number | null; satisSiparisSatiriId: number | null;
+  fasonHareketId: number | null; satisSiparisSatiriId: number | null; isId: number | null;
 }
 const depoKalemi = (k: KalemSatiri, h: Pick<Hazirlik, 'gidecek'>): DepoKalemi => ({
   kalemId: k.id, is: k.yon === 'gidis' ? 'cikis' : 'kabul', kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, malzemeNo: k.malzemeNo,
   adet: kalemAdedi(k, h), kabulAdet: k.kabulAdet, firmaId: k.firmaId ?? k.isNoktaFirmaId, tasima: k.tasima ?? 'biz', tetiklendi: k.isTetiklendi ?? k.serbestZamani!,
   erken: k.erkenZamani !== null, siparisSatiriId: k.siparisSatiriId, fasonHareketId: k.fasonHareketId,
-  satisSiparisSatiriId: k.satisSiparisSatiriId,
+  satisSiparisSatiriId: k.satisSiparisSatiriId, isId: k.isId,
 });
 // Firma taşımasında kalem çıkabilir olunca depoya düşer; araçla taşımada tetik yeter (tetik çıkabilirliği zaten aradı).
 export async function depoBekleyenleri(db: Db): Promise<DepoKalemi[]> {

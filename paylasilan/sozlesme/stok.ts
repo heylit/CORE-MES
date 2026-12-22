@@ -606,9 +606,11 @@ export type PartilerSorgusu = z.input<typeof partilerSorgusu>;
 export const partilerCevabi = listeCevapSemasi(parti);
 export type PartilerCevabi = z.output<typeof partilerCevabi>;
 // İleri izlenebilirlik (E-12): partinin emirlerini taşıyan iptal edilmemiş sevk işleri; müşteri işin bırakış noktasının firmasıdır.
+// Firmanın depodan aldığı ürünün işi yoktur (isId null); müşterisi siparişin müşterisidir.
 export const partiSevki = z.object({
   emirId: z.number().int(),
-  isId: z.number().int(),
+  isId: z.number().int().nullable(),
+  kalemId: z.number().int(),
   gun: z.string(),
   durum: IS_DURUMU,
   adet: ondalikMetinSemasi.nullable(),

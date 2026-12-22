@@ -286,7 +286,7 @@ describe('Partiler ve sertifikalar', () => {
       'GET /stok/malzemeler/901/son-partiler': () => json(200, { partiler: [
         { partiId: 12, lotNo: 'LT-000012', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null, kayitZamani: '2026-10-13T09:00:00+03:00', belgeler: [] },
       ] } satisfies SonPartilerCevabi),
-      'GET /stok/partiler/12/iz': iz([{ emirId: 41, isId: 7, gun: '2026-10-15', durum: 'tamamlandi', adet: '10', firmaId: 3, firmaAdi: 'Deneme Müşteri' }]),
+      'GET /stok/partiler/12/iz': iz([{ emirId: 41, isId: 7, kalemId: 7, gun: '2026-10-15', durum: 'tamamlandi', adet: '10', firmaId: 3, firmaAdi: 'Deneme Müşteri' }]),
     });
     ac('/stok/malzemeler/901?bolum=partiler');
     fireEvent.click(await screen.findByRole('button', { name: 'İz' }));

@@ -1,12 +1,14 @@
 // Başka modüller (satın alma, stok, plan, proje maliyet) kuru, faizi, alış belgelerini, makine amortismanını ve genel gider oranını buradan alır; firma musteri-tedarikci'dedir. Fonksiyonlar çağıranın db'sini kullanır, transaction açmaz,
 // yetki denetlemez (denetim çağıran modülün ucundadır) ve firmanın finans rakamını döndürmez (FNS-48, FNS-49).
-import { satisSevkleriCozucusuKaydet, satisSiparisleriCozucusuKaydet, sevkIsiOzetiCozucusuKaydet, siparisOzetiCozucusuKaydet } from './servis.ts';
+import { firmaSevkiOzetiCozucusuKaydet, satisSevkleriCozucusuKaydet, satisSiparisleriCozucusuKaydet, sevkIsiOzetiCozucusuKaydet, siparisOzetiCozucusuKaydet } from './servis.ts';
 import type { SatisSevkleriCozucusu, SatisSiparisleriCozucusu, SevkIsiOzetiCozucusu, SiparisOzetiCozucusu } from './servis.ts';
 export {
   alisBelgeleri, belgeSiparisBagla, faizGetir, gunlukFaizGetir, kdvSecenekleri, siparisOdemePlaniKaldir, siparisOdemePlaniYaz, siparisAvansAlacagiYaz, alacakliSiparisler, siparisOtomatikPlaniVarMi, siparisPlanlari, faizler, kurGetir, kurlar, makineAmortismani, birimMaliyetleri, genelGiderOrani,
 } from './servis.ts';
 // 260 a: satış siparişinin faturaları ve iadeleri (tutar finans rakamıdır; FNS-48 yetkisi çağıranın ucundadır).
 export { siparisFaturalari } from './servis.ts';
+// Soru 186 a, 4720: sevk işini ya da firmanın aldığı kalemi bağlayan fatura numaraları; boş değilse çıkış geri alınmaz, iş iptal edilmez.
+export { acikSevkFaturaNolari } from './servis.ts';
 export { firmaPasifEngeli } from './servis.ts';
 // 2132c (karar 2132-1): satış siparişinden beklenen tahsilat; siparişlerin ucu yazar ve siler. Yetki denetlemez.
 export { beklenenTahsilatKaldir, beklenenTahsilatYaz } from './servis.ts';
@@ -23,6 +25,7 @@ export type { SatisSevkleriCozucusu, SatisSiparisleriCozucusu, SevkIsiOzetiCozuc
 export const siparisOzetiCozucusu = (cozucu: SiparisOzetiCozucusu | null): void => siparisOzetiCozucusuKaydet(cozucu);
 export const satisSiparisleriCozucusu = (cozucu: SatisSiparisleriCozucusu | null): void => satisSiparisleriCozucusuKaydet(cozucu);
 export const sevkIsiOzetiCozucusu = (cozucu: SevkIsiOzetiCozucusu | null): void => sevkIsiOzetiCozucusuKaydet(cozucu);
+export const firmaSevkiOzetiCozucusu = (cozucu: SevkIsiOzetiCozucusu | null): void => firmaSevkiOzetiCozucusuKaydet(cozucu);
 export const satisSevkleriCozucusu = (cozucu: SatisSevkleriCozucusu | null): void => satisSevkleriCozucusuKaydet(cozucu);
 export type { AvansAlacagiSonucu } from './servis.ts';
 export type { BirimMaliyeti, GenelGiderOrani, AlisBelgesi, GiderBelgesi, GecerliFaiz, GecerliKur, SiparisAnahtari, SiparisOdemesi, SiparisPlani } from './servis.ts';

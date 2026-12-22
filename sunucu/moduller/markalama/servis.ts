@@ -539,7 +539,7 @@ export function emirLotCozucusuKaydet(cozucu: EmirLotCozucusu | null): EmirLotCo
 }
 
 // 4527: emrin sevkleri sevkiyattadır (üst kat); bağı kablolama.ts kurar. Bağ yoksa hiçbir emir sevk edilmemiş görünür.
-export interface EmirSevki { isId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; adet: string | null; firmaAdi: string | null }
+export interface EmirSevki { isId: number | null; kalemId: number; tarih: string; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'; adet: string | null; firmaAdi: string | null }
 export type EmirSevkCozucusu = (db: Db, emirIdleri: readonly number[]) => Promise<ReadonlyMap<number, readonly EmirSevki[]>>;
 let emirSevkleri: EmirSevkCozucusu | null = null;
 export function emirSevkCozucusuKaydet(cozucu: EmirSevkCozucusu | null): EmirSevkCozucusu | null {
@@ -594,7 +594,7 @@ export async function markalananMalzemeler(db: Db, q: MarkalananMalzemeSorgusuCi
       lotNo: l.lotNo, malzemeKod: malzemeler.get(l.malzemeId)?.kod ?? null, tedarikciPartiNo: l.tedarikciPartiNo, dokumNo: l.dokumNo, miktar: l.miktar,
     })),
     sevkler: (sevkler.get(g.uretimEmriId) ?? []).map((x) => ({
-      isId: x.isId, tarih: x.tarih, durum: x.durum, adet: adetMetni(x.adet), firmaAdi: firmaGorunur ? x.firmaAdi : null,
+      isId: x.isId, kalemId: x.kalemId, tarih: x.tarih, durum: x.durum, adet: adetMetni(x.adet), firmaAdi: firmaGorunur ? x.firmaAdi : null,
     })),
   }));
   return { satirlar, toplam: secili.length, sayfa, sayfaBoyu, ...(toplamSinirli ? { toplamSinirli } : {}) };

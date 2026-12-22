@@ -404,24 +404,9 @@ export function sevkTeslimIsi(h: { tur: string; cikisNedeni: string | null; acik
   const m = SEVK_TESLIMI.exec(h.aciklama);
   return m ? Number(m[1]) : null;
 }
-// Soru 186 a: faturalı sevkin stok çıkışı geri alınmaz; önce fatura iptal edilir ya da tamamı iade edilir. Gelen faturalar iptal
-// edilmemiş olanlardır; bir faturanın iadeleri toplamı faturanın toplamına ulaşmışsa o fatura sevki bağlamaz.
-export interface SevkFaturasi { id: number; tur: 'fatura' | 'iade'; belgeNo: string | null; sevkiyatIsiId: number | null; iadeBelgeId: number | null; toplam: string }
-const kurus = (tutar: string): bigint => {
-  const [tam = '0', kesir = ''] = tutar.trim().split('.');
-  const eksi = tam.startsWith('-');
-  const deger = BigInt(eksi ? tam.slice(1) : tam) * 100n + BigInt(kesir.padEnd(2, '0').slice(0, 2));
-  return eksi ? -deger : deger;
-};
-export function faturaliSevkEngeli(isId: number, faturalar: readonly SevkFaturasi[]): string | null {
-  const acik = faturalar.filter((f) => f.tur === 'fatura' && f.sevkiyatIsiId === isId).filter((f) => {
-    const iade = faturalar.filter((x) => x.tur === 'iade' && x.iadeBelgeId === f.id).reduce((t, x) => t + kurus(x.toplam), 0n);
-    return iade < kurus(f.toplam);
-  });
-  if (acik.length === 0) return null;
-  const nolar = acik.map((f) => f.belgeNo ?? `#${String(f.id)}`).join(', ');
-  return `Sevk faturalandı (${nolar}); stok çıkışı geri alınmaz. Önce faturayı iptal edin ya da iade kesin.`;
-}
+// Soru 186 a: faturalı sevkin stok çıkışı geri alınmaz; önce fatura iptal edilir ya da tamamı iade edilir (numaralar finanstan gelir).
+export const faturaliSevkEngeli = (faturaNolari: readonly string[]): string | null =>
+  (faturaNolari.length === 0 ? null : `Sevk faturalandı (${faturaNolari.join(', ')}); stok çıkışı geri alınmaz. Önce faturayı iptal edin ya da iade kesin.`);
 // Geri almanın yönü: kaynak ve hedef yer değiştirir.
 export function tersYon(kaynak: number | null, hedef: number | null): { kaynak: number | null; hedef: number | null } {
   return { kaynak: hedef, hedef: kaynak };

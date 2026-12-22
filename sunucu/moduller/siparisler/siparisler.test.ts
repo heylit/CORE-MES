@@ -847,14 +847,16 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const t = await satiri(a.id);
     assert.deepEqual([t?.tutar, t?.kalan, t?.sevkTarihi, t?.sevkKaynagi, t?.vadeGun, t?.vade, t?.siparisNo], ['1500.00', '1500.00', kaydir('2026-11-15'), 'termin', 60, kaydir('2027-01-14'), a.no]);
     // 2132-1 teyit: sevk günü okumada sevkiyattan gelir; planlanan gün vadeyi oynatır, yola çıkan iş (erken sevk) öne çeker, iptal iş sayılmaz.
-    const sevkler: { isId: number; tarih: string; belgeNo: string | null; durum: string; iptal: boolean }[] = [];
+    const sevkler: { isId: number | null; kalemId: number; tarih: string; belgeNo: string | null; durum: string; adet: string | null; iptal: boolean }[] = [];
     satisSevkleriCozucusu(async (_db, id) => (id === a.id ? sevkler : []));
     try {
       const sevk = async () => { const x = await satiri(a.id); return [x?.sevkTarihi, x?.sevkKaynagi, x?.vade]; };
-      sevkler.push({ isId: 1, tarih: kaydir('2026-11-20'), belgeNo: null, durum: 'planlandi', iptal: false }, { isId: 2, tarih: kaydir('2026-11-10'), belgeNo: null, durum: 'yolda', iptal: true });
+      sevkler.push({ isId: 1, kalemId: 1, adet: '1.0000', tarih: kaydir('2026-11-20'), belgeNo: null, durum: 'planlandi', iptal: false }, { isId: 2, kalemId: 2, adet: '1.0000', tarih: kaydir('2026-11-10'), belgeNo: null, durum: 'yolda', iptal: true });
       assert.deepEqual(await sevk(), [kaydir('2026-11-20'), 'plan', kaydir('2027-01-19')]);
-      sevkler.push({ isId: 3, tarih: kaydir('2026-11-12'), belgeNo: 'IRS-1', durum: 'yolda', iptal: false });
+      sevkler.push({ isId: 3, kalemId: 3, adet: '1.0000', tarih: kaydir('2026-11-12'), belgeNo: 'IRS-1', durum: 'yolda', iptal: false });
       assert.deepEqual(await sevk(), [kaydir('2026-11-12'), 'gercek', kaydir('2027-01-11')]);
+      sevkler.push({ isId: null, kalemId: 4, adet: '1.0000', tarih: kaydir('2026-11-11'), belgeNo: null, durum: 'tamamlandi', iptal: false });
+      assert.deepEqual(await sevk(), [kaydir('2026-11-11'), 'gercek', kaydir('2027-01-10')], 'firmanın depodan aldığı ürün gerçekleşen sevktir (4720)');
     } finally {
       satisSevkleriCozucusu(siparisinSevkleri);
     }

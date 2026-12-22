@@ -1,4 +1,4 @@
-import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
+import { dolayliPersonelCozucusu, emilmeyenDogrudanCozucusu, firmaSevkiOzetiCozucusu, genelGiderOraniCozucusu, malzemeKartlariCozucusu, projeMasrafiCozucusu, satisSevkleriCozucusu, satisSiparisleriCozucusu, sevkIsiOzetiCozucusu, siparisOzetiCozucusu, stokCikisiCozucusu } from '../moduller/finans/disari.ts';
 import type { MalzemeKarti } from '../moduller/finans/disari.ts';
 import * as ik from '../moduller/ik/disari.ts';
 import * as malzemeler from '../moduller/malzemeler/disari.ts';
@@ -33,6 +33,7 @@ export function finansBaglari(): Bag[] {
       }
     })),
     bag('sevk işi özeti -> finans satış faturası', sevkIsiOzetiCozucusu, sevkiyat.sevkIsiOzeti),
+    bag('firmanın aldığı kalem özeti -> finans satış faturası', firmaSevkiOzetiCozucusu, sevkiyat.firmaSevkiOzeti),
     // 2642 b, 2646 a: siparişli faturanın genel gider oranı satın almanın satır yolundan (Mimar K1, çekme modeli).
     bag('fatura genel gider oranı -> finans genel gider önerisi', genelGiderOraniCozucusu, belgeGenelGiderOranlari),
     bag('sipariş sevkleri -> finans satış formu', satisSevkleriCozucusu, sevkiyat.siparisinSevkleri),

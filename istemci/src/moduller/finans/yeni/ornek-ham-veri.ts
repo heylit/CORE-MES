@@ -9,7 +9,7 @@ const belge = (o: Partial<FinansHamVerisi['belgeler'][number]> & { id: number })
   yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', firmaId: 1, belgeNo: null, aciklama: null, belgeTarihi: '2026-09-10', vade: '2026-10-10',
   paraBirimi: 'TRY', kur: '1', tutar: '1000.00', kdvOrani: '20', tevkifatPay: null, tevkifatPayda: null, kdvTutari: '200.00', tevkifatTutari: '0.00',
   toplam: '1200.00', toplamTl: '1200.00', kapanan: '0.00', kalan: '1200.00', durum: 'acik', kaynak: 'elle', logoKayitNo: null, logoEsleme: null,
-  duzenliOdemeId: null, iptalNedeni: null, siparisId: null, sevkiyatIsiId: null, iadeBelgeId: null, satinAlmaSiparisi: null, olusturma: Z, surum: 1, ...o,
+  duzenliOdemeId: null, iptalNedeni: null, siparisId: null, sevkiyatIsiId: null, sevkKalemiId: null, iadeBelgeId: null, satinAlmaSiparisi: null, olusturma: Z, surum: 1, ...o,
 });
 const odeme = (o: Partial<FinansHamVerisi['odemeler'][number]> & { id: number }): FinansHamVerisi['odemeler'][number] => ({
   yon: 'gelir', firmaId: 1, tarih: '2026-09-20', yontem: 'banka', hesapId: 1, cekId: null, paraBirimi: 'TRY', kur: '1', tutar: '600.00', tutarTl: '600.00',

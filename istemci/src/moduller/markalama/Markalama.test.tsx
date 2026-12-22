@@ -80,14 +80,14 @@ const MARKALANANLAR: MarkalananMalzemelerCevabi = {
       uretimEmriId: 5, emirNo: 'UE-DNM-1', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00001', sonSeri: 'ORN-A-00005',
       kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 1 }, ilkZaman: '2026-10-27T09:00:00Z', sonZaman: '2026-10-27T09:20:00Z',
       lotlar: [{ lotNo: 'LT-DNM-1', malzemeKod: 'ORN-HAM-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', miktar: '5' }],
-      sevkler: [{ isId: 41, tarih: '2026-10-28', durum: 'tamamlandi', adet: '4', firmaAdi: null }],
+      sevkler: [{ isId: 41, kalemId: 141, tarih: '2026-10-28', durum: 'tamamlandi', adet: '4', firmaAdi: null }],
     },
     {
       uretimEmriId: 6, emirNo: 'UE-DNM-2', tanimId: 7, malzemeId: 11, malzemeKod: 'ORN-MLZ-11', malzemeAd: 'Deneme parça', ilkSeri: 'ORN-A-00006', sonSeri: 'ORN-A-00009',
       kesintili: false, sayilar: { saglam: 4, red: 0, rework: 0, hurda: 0 }, ilkZaman: '2026-10-28T09:00:00Z', sonZaman: '2026-10-28T09:20:00Z',
       lotlar: [], sevkler: [
-        { isId: 44, tarih: '2026-10-29', durum: 'yolda', adet: '3', firmaAdi: 'ORN Alıcı' },
-        { isId: 45, tarih: '2026-10-30', durum: 'planlandi', adet: '1', firmaAdi: 'ORN Alıcı' },
+        { isId: 44, kalemId: 144, tarih: '2026-10-29', durum: 'yolda', adet: '3', firmaAdi: 'ORN Alıcı' },
+        { isId: null, kalemId: 145, tarih: '2026-10-30', durum: 'tamamlandi', adet: '1', firmaAdi: 'ORN Alıcı' },
       ],
     },
     {
@@ -522,6 +522,14 @@ describe('Seri izleme', () => {
     expect(screen.getByText('kesintili')).toBeTruthy();
     expect(screen.getByText('1 hurda')).toBeTruthy();
     expect(cagrilar.some((c) => c.yol.startsWith('/markalama/birimler'))).toBe(false);
+  });
+
+  it('4720: firmanın depodan aldığı ürün ayrıntıda iş numarası yerine "Firma aldı" yazar', async () => {
+    sunucuKur(YONETICI);
+    ac(<Izleme />);
+    fireEvent.click(await screen.findByText('UE-DNM-2'));
+    expect(await screen.findByText(/ORN Alıcı · .* · 3 adet · Sevk #44/)).toBeTruthy();
+    expect(screen.getByText(/ORN Alıcı · .* · 1 adet · Firma aldı$/)).toBeTruthy();
   });
 
   it('4527: ayrıntıda müşteri adı yoksa "—"; Serileri göster Seriler sekmesine geçer ve o emrin serilerini ister', async () => {
