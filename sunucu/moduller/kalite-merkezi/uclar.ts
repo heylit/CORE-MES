@@ -10,6 +10,7 @@ import {
 import * as servis from './servis.ts';
 import * as fasonGiris from './fason-giris.ts';
 import { gkkFormuDosyasi } from './gkk-formu-pdf.ts';
+import { hataliFormuDosyasi } from './hatali-formu-pdf.ts';
 import { gkkOrtakDosyayaYazmayiDene } from './gkk-ortak-dosya.ts';
 import {
   kmBalonlarGovdesi, kmGruplarGovdesi, kmKarakteristiklerGovdesi, kmKontrolTablosuGovdesi, kmMerkezBelgeleriCevabi, kmMerkezBelgeSorgusu, kmIlkParcaKaynagiCevabi, kmNumuneCevabi, kmNumunePlaniGecmisiCevabi, kmNumuneIsteGovdesi, kmNumuneKarariGovdesi, kmNumunePlaniCevabi, kmNumunePlaniGovdesi, kmNumunelerCevabi,
@@ -391,6 +392,14 @@ export const uclar: Uc[] = [
     parametre: kmHataliParametresi,
     cevap: kmHataliIncelemeCevabi,
     isle: ({ db, parametre }) => servis.hataliIncelemeOku(db, parametre.kayitId),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/hatali/:kayitId/pdf',
+    yetki: 'kalite-merkezi.onayla',
+    parametre: kmHataliParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => hataliFormuDosyasi(db, parametre.kayitId),
   }),
   uc({
     yontem: 'POST',

@@ -21,7 +21,7 @@ import { RafOdagi } from './RafOdagi.tsx';
 import type { RafOdakSecimi } from './RafOdagi.tsx';
 import { SalonPenceresi } from './SalonPenceresi.tsx';
 import { SonHareketler } from './SonHareketler.tsx';
-import { CANLI_ARALIK_MS, rotaGetir, stokOkurMu, useArama, useStokMalzemeAramasi, useCanliDurum, useFabrika, useGozKalemleri, useKalemGorunumleri, useMakineArizalari, useMalzemeModelleri, useStokKonumuOlmayanYer, useTumEmirler, useYerlesmemisIstasyonlar } from './veri.ts';
+import { CANLI_ARALIK_MS, rotaGetir, stokOkurMu, turkiyeyiGorurMu, useArama, useStokMalzemeAramasi, useCanliDurum, useFabrika, useGozKalemleri, useKalemGorunumleri, useMakineArizalari, useMalzemeModelleri, useStokKonumuOlmayanYer, useTumEmirler, useYerlesmemisIstasyonlar } from './veri.ts';
 import { useRafOzetleri } from './depo-ozeti.ts';
 import { SIFIR_KONUM, bolumeCevir, fabrikayaCevir, konumOku, ogeninBolumu } from './fabrika.ts';
 import type { BolumYerlesimi } from './sahne/motor.ts';
@@ -29,6 +29,7 @@ import { YerlesimDuzenleyici } from './YerlesimDuzenleyici.tsx';
 import './atolye.css';
 
 // Üç boyutlu sahne ayrı pakettir: three kütüphanesi yalnız bu sayfa açılınca yüklenir.
+const TurkiyeHaritasi = lazy(() => import('./TurkiyeHaritasi.tsx').then((m) => ({ default: m.TurkiyeHaritasi })));
 const Sahne3B = lazy(() => import('./Sahne3B.tsx').then((m) => ({ default: m.Sahne3B })));
 
 type Gorunum = 'genel' | 'kus';
@@ -56,6 +57,9 @@ function Gosterge({ ad, deger, durum, birim }: { ad: string; deger: string; duru
     </div>
   );
 }
+
+// Bölüm kodu büyük harftir; bu değer hiçbir bölümle karışmaz.
+const TURKIYE_BOLUMU = 'turkiye';
 
 // Hafif görünüm tercihi cihaza aittir. Elle seçilmediyse cihazın performans modu (Görünüm ayarı ya da cihaz tahmini) geçerlidir.
 const HAFIF_ANAHTARI = 'tmiv2.atolye.hafif';
@@ -99,10 +103,14 @@ export function AtolyeHaritasi() {
   // Seçim adreste bölüm koduyla durur (?bolum=<kod> ya da ?bolum=fabrika): yenileyince, sekme değişince ve paylaşılan
   // bağlantıda aynı bölüm açılır. Kod benzersizdir ve adreste güvenli karakterlerdendir (atolye_salon_kod_bicimi).
   // İkinci menü sekme bağlantısı adres sorgusunu taşımaz; son seçim bellekte de tutulur ve adrese geri yazılır.
+  const konum = useLocation();
+  const sekme = sekmeOku(konum.pathname);
   const [adres, adresYaz] = useSearchParams();
   const adrestekiBolum = adres.get('bolum');
   const [sonBolum, sonBolumYaz] = useState<string | null>(adrestekiBolum);
   const bolumAdresi = adrestekiBolum ?? sonBolum;
+  const turkiyeVar = turkiyeyiGorurMu(yetkiler);
+  const turkiyeGorunumu = turkiyeVar && sekme === 'harita' && bolumAdresi === TURKIYE_BOLUMU;
   useEffect(() => { if (adrestekiBolum !== null) sonBolumYaz(adrestekiBolum); }, [adrestekiBolum]);
   useEffect(() => {
     if (adrestekiBolum !== null || sonBolum === null) return;
@@ -206,9 +214,7 @@ export function AtolyeHaritasi() {
   const [listeAcik, listeAcikYaz] = useState(() => adres.get('suzgec') === 'yerlesmemis');
   // 2142-1 a: özet tek satırdır; sağlam, yerleşik istasyon ve bölüm sayıları ayrıntıdadır.
   const [ozetAyrinti, ozetAyrintiYaz] = useState(false);
-  const konum = useLocation();
   const git = useNavigate();
-  const sekme = sekmeOku(konum.pathname);
   const sekmeYaz = (s: SayfaSekmesi) => { if (s !== sekme) void git({ pathname: SEKME_YOLLARI[s], search: konum.search }); };
   const [depoSecimi, depoSecimiYaz] = useState<DepoSecimi | null>(null);
   // Bölmeye karşıdan bakış: sahne yalnız o raf bölmesini gösterir (öbür her şey gizlenir).
@@ -347,22 +353,25 @@ export function AtolyeHaritasi() {
     odakla(yerel.x, yerel.z, depo.raf.salonId);
   };
 
+  const fabrikayaGir = useCallback(() => kapsamSecimiYaz('fabrika'), [kapsamSecimiYaz]);
   const ustSag = (
     <div className="tc-atolye-ust-sag">
-      {tumBolumler.length > 1 && (
+      {(tumBolumler.length > 1 || turkiyeGorunumu) && (
         <Secim
           etiket="Bölüm"
           secenekler={[
+            ...(turkiyeVar ? [{ deger: TURKIYE_BOLUMU, baslik: 'Türkiye haritası' }] : []),
             { deger: 'fabrika', baslik: 'Tüm fabrika' },
             ...tumBolumler.map((b) => ({ deger: String(b.salon.id), baslik: `${b.salon.kod} · ${b.salon.ad}` })),
           ]}
-          value={String(kapsam ?? '')}
-          onChange={(o) => kapsamSecimiYaz(o.target.value === 'fabrika' ? 'fabrika' : Number(o.target.value))}
+          value={turkiyeGorunumu ? TURKIYE_BOLUMU : String(kapsam ?? '')}
+          onChange={(o) => kapsamSecimiYaz(o.target.value === TURKIYE_BOLUMU ? { kod: TURKIYE_BOLUMU } : o.target.value === 'fabrika' ? 'fabrika' : Number(o.target.value))}
         />
       )}
-      {canliTaze ? <Rozet ton="tamam">Canlı</Rozet> : <Rozet ton="uyari">{canli.hata ? 'Durum alınamadı' : 'Bekleniyor'}</Rozet>}
+      {!turkiyeGorunumu && (canliTaze ? <Rozet ton="tamam">Canlı</Rozet> : <Rozet ton="uyari">{canli.hata ? 'Durum alınamadı' : 'Bekleniyor'}</Rozet>)}
       <Saat />
-      {salonYazar && <Dugme simge="plus" onClick={() => salonPenceresiYaz(true)}>Bölüm</Dugme>}
+      {turkiyeVar && !turkiyeGorunumu && <Dugme simge="pin" onClick={() => kapsamSecimiYaz({ kod: TURKIYE_BOLUMU })}>Türkiye</Dugme>}
+      {!turkiyeGorunumu && salonYazar && <Dugme simge="plus" onClick={() => salonPenceresiYaz(true)}>Bölüm</Dugme>}
     </div>
   );
 
@@ -377,6 +386,9 @@ export function AtolyeHaritasi() {
   // Harita sekmesinde (tam ekran dışı) sahne ekrana sığacak boyda çizilir.
   useEkranaSigdir(haritaKoku, sahneAlani, fabrika.isSuccess && gorunen.length > 0 && sekme === 'harita' && !tamEkran.acik);
 
+  if (turkiyeGorunumu) {
+    return <Kart baslik="Türkiye haritası" sag={ustSag}><Suspense fallback={<DurumKutusu durum="yukleniyor" />}><TurkiyeHaritasi fabrikayaGir={fabrikayaGir} /></Suspense></Kart>;
+  }
   if (fabrika.isPending) {
     return <Kart baslik="Fabrika Haritası"><DurumKutusu durum="yukleniyor" /></Kart>;
   }

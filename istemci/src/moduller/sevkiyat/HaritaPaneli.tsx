@@ -3,8 +3,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type Reac
 import { Dugme, DurumKutusu, IsaretKutusu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { GUN_TIPI_ADI, saatMetni } from './bicim.ts';
-import { Harita, type HaritaCizgisi, type HaritaIsareti, type HaritaKolu, type HaritaNoktasi, type Konum } from './Harita.tsx';
-import { useHarita, useTrafik } from './veri.ts';
+import { Harita, type HaritaCizgisi, type HaritaIsareti, type HaritaKolu, type HaritaNoktasi, type Konum } from '../../ortak/harita/Harita.tsx';
+import { useHarita } from '../../ortak/harita/veri.ts';
+import { useTrafik } from './veri.ts';
 
 export interface HaritaPaneliOzellikleri {
   tarih: string; dakika: number;

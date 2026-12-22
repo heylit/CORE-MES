@@ -26,6 +26,9 @@ export const anahtarlar = {
   // Ortak kroki saydamlığı (fabrika ve bütün bölümler).
   krokiAyari: ['atolye', 'kroki-ayari'] as const,
   fabrika: ['atolye', 'fabrika'] as const,
+  // Türkiye haritası: firmalar Müşteri-Tedarikçi'nin, dışarıdaki işler Stok'un ucundandır.
+  firmaHaritasi: ['atolye', 'firma-haritasi'] as const,
+  disFirmalar: ['atolye', 'dis-firmalar'] as const,
   // Çizim Merkezi'nde yayındaki kroki belgeleri (bölüm krokisi seçicisi).
   merkezKrokileri: ['atolye', 'merkez-krokileri'] as const,
   // Çizim Merkezi'nde yayındaki 3B modeller (istasyon modeli seçicisi).

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { getDocument, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -235,6 +236,41 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(iptal.statusCode, 200, iptal.body);
     assert.equal((await incele(iptalId, { ...BOS, beklenenSira: 0, bulgu: 'x' })).statusCode, 404);
     assert.equal((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${iptalId}`)).statusCode, 404);
+  });
+
+  test('4694 PDF bandı kendi beş ayarını taşır, GKK formununkini taşımaz', async () => {
+    const kayitId = await hatali(await calisanEmir(10), 1);
+    const alanlar = ['dok-no', 'rev-no', 'rev-tarihi', 'gizlilik', 'uyari'];
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id)
+         SELECT 'kalite-merkezi.' || f || '-' || a, to_jsonb((CASE f WHEN 'gkk-formu' THEN 'GKK-' ELSE 'HTL-' END) || a), $2 FROM unnest(ARRAY['gkk-formu', 'hatali-formu']) f, unnest($1::text[]) a`, [alanlar, yoneticiId]);
+    const yukleme = getDocument({ data: new Uint8Array((await istek('kaliteci', 'GET', `/kalite-merkezi/hatali/${kayitId}/pdf`)).rawPayload), verbosity: VerbosityLevel.ERRORS });
+    const { items } = await (await (await yukleme.promise).getPage(1)).getTextContent();
+    await yukleme.destroy();
+    const yazi = items.map((x) => ('str' in x ? x.str : '')).join(' ');
+    for (const a of alanlar) assert.ok(yazi.includes(`HTL-${a}`), `${a}: ${yazi}`);
+    assert.ok(!yazi.includes('GKK-'), yazi);
+  });
+
+  test('4694 PDF: kararlı ve kararsız kayıt basılır, dosya adı lot ya da emir no; bağlı kanıtın adı okunur; iptal ve olmayan kayıt 404, yetkisiz 403', async () => {
+    const emirId = await calisanEmir(10);
+    const kayitId = await hatali(emirId, 1);
+    const emirNo = (await formu(kayitId)).kayit.uretimEmri.emirNo;
+    const pdf = (id: number, ad = 'kaliteci') => istek(ad, 'GET', `/kalite-merkezi/hatali/${id}/pdf`);
+    const r = await pdf(kayitId);
+    assert.equal(r.statusCode, 200, r.body.slice(0, 200));
+    assert.equal(r.headers['content-type'], 'application/pdf');
+    assert.equal(r.rawPayload.subarray(0, 5).toString(), '%PDF-');
+    assert.ok(String(r.headers['content-disposition']).includes(`Hatali-${emirNo}-${kayitId}.pdf`), String(r.headers['content-disposition']));
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, degistiren_id, govde) SELECT 'belge', 'pdf-' || x.k, $2::int, jsonb_build_object('ad', x.ad, 'tarih', '2026-01-01', 'bagli', jsonb_build_object('col', x.col, 'id', x.id))
+         FROM (VALUES ('1', 'yuzey.jpg', 'hatali', $1::text), ('2', 'baska.jpg', 'hatali', '0'), ('3', 'ncr.jpg', 'ncr', $1::text)) AS x(k, ad, col, id)`, [String(kayitId), yoneticiId]);
+    assert.deepEqual(await o().vt.tx((db) => sorgular.bagliBelgeAdlari(db, 'hatali', String(kayitId))), ['yuzey.jpg']);
+    assert.equal((await pdf(kayitId, 'operator')).statusCode, 403);
+    assert.equal((await pdf(2_000_000_000)).statusCode, 404);
+    const iptalId = await hatali(emirId, 1);
+    assert.equal((await istek('operator', 'POST', `/uretim-emirleri/${emirId}/hatali-kayitlari/${iptalId}/iptal`, {})).statusCode, 200);
+    assert.equal((await pdf(iptalId)).statusCode, 404);
   });
 
   test('4694 hazır ölçüler: parçanın etkin teknik resmindeki balonlar, kritik önce; kaldırılan balon ve eski resim gelmez; resimsiz parçada boş', async () => {

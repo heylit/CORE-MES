@@ -4,7 +4,8 @@
 // Renk ve ölçüler tasarım değişkenlerinden okunur.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Harita as HaritaVerisi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { pikselOku } from '../../ortak/tasarim/olcu.ts';
+import { pikselOku } from '../tasarim/olcu.ts';
+import './harita.css';
 
 export type Konum = [boylam: number, enlem: number];
 export interface HaritaKolu { sigdir(noktalar: Konum[]): void; yakinlastir(katsayi: number): void; ortala(boylam: number, enlem: number, olcek?: number): void }
@@ -14,12 +15,17 @@ export interface HaritaIsareti {
   boylam: number; enlem: number; etiket: string; renk: number | null; sekil: 'yuvarlak' | 'kare';
   ok?: '↑' | '↓'; bos?: boolean; vurgu?: boolean; soluk?: boolean; anahtar?: string;
 }
+// Paketin çevresi (il sınırları, komşular, göller): paket yalnız bir ili taşır, uzaktan bakınca zemin budur. Koordinatlar boylam, enlem.
+export interface CevreVerisi { iller: { plaka: number; ad: string; orta: number[]; halkalar: number[][] }[]; komsu: number[][]; gol: number[][] }
+// Çizilen görüntünün ekran dönüşümü; haritanın üstüne kendi katmanını koyan ekran öğelerini bununla yerleştirir. olcek: km başına piksel.
+export interface HaritaGorunumu { x(boylam: number): number; y(enlem: number): number; olcek: number; en: number; boy: number }
 export interface HaritaNoktasi { id: number; ad: string; boylam: number; enlem: number }
 export interface HaritaOzellikleri {
   harita: HaritaVerisi; trafik: readonly number[] | null;
   cizgiler: readonly HaritaCizgisi[]; isaretler: readonly HaritaIsareti[]; noktalar: readonly HaritaNoktasi[];
   fabrika: { boylam: number; enlem: number } | null; imlec?: { boylam: number; enlem: number; etiket?: string } | null;
   secimKipi?: boolean; onSec?: (boylam: number, enlem: number) => void; onNokta?: (id: number) => void; onIsaret?: (anahtar: string) => void;
+  cevre?: CevreVerisi; enKucukOlcek?: number; ilkNoktalar?: Konum[]; onGorunum?: (g: HaritaGorunumu) => void;
   etiket: string;
 }
 
@@ -30,6 +36,9 @@ const HUCRE_KM = 8, ARA_SOKAK_HUCRE_KM = 4;
 const hucreBoyu = (duzey: number, hucre: number) => (duzey >= 3 ? Math.min(hucre, 2) : duzey === 2 ? Math.min(hucre, 4) : hucre);
 const hucreNo = (x: number, y: number, hucre: number) => Math.floor(x / hucre) * 1000 + Math.floor(y / hucre);
 const EN_KUCUK_OLCEK = 0.8, EN_BUYUK_OLCEK = 80;
+// Bundan uzakta paketin sokakları okunmaz; çevre varsa yalnız çevre çizilir.
+export const SOKAK_OLCEGI = 2.2;
+const CEVREDE_YER_ADI_OLCEGI = 6;
 
 interface Parca { dizi: Float32Array; boy: number; hucre: number; ortaX: number; ortaY: number }
 function parca(dizi: Float32Array, hucre: number): Parca {
@@ -116,13 +125,14 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [boylam, enlem] of noktalar) { const x = X(boylam), y = Y(enlem); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     s.merkezX = (x0 + x1) / 2; s.merkezY = (y0 + y1) / 2;
-    s.olcek = Math.min(60, Math.max(1.2, Math.min((s.genislik - 2 * pay) / Math.max(0.5, x1 - x0), (s.yukseklik - 2 * pay) / Math.max(0.5, y1 - y0))));
+    s.olcek = Math.min(60, Math.max(guncel.current.enKucukOlcek ?? 1.2, Math.min((s.genislik - 2 * pay) / Math.max(0.5, x1 - x0), (s.yukseklik - 2 * pay) / Math.max(0.5, y1 - y0))));
     s.kirli = true;
   };
   const sigdirKolu = useRef(sigdir); sigdirKolu.current = sigdir;
+  const enKucuk = () => guncel.current.enKucukOlcek ?? EN_KUCUK_OLCEK;
   useImperativeHandle(kol, () => ({
     sigdir,
-    yakinlastir: (k) => { const s = durum.current; s.olcek = Math.min(EN_BUYUK_OLCEK, Math.max(EN_KUCUK_OLCEK, s.olcek * k)); s.kirli = true; },
+    yakinlastir: (k) => { const s = durum.current; s.olcek = Math.min(EN_BUYUK_OLCEK, Math.max(enKucuk(), s.olcek * k)); s.kirli = true; },
     ortala: (boylam, enlem, olcek) => { const s = durum.current; s.merkezX = X(boylam); s.merkezY = Y(enlem); if (olcek) s.olcek = olcek; s.kirli = true; },
   }));
 
@@ -141,6 +151,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
     const gozlem = new ResizeObserver(boyutla); gozlem.observe(oge); boyutla();
     const [b0, g0, d0, k0] = guncel.current.harita.sinir; s.merkezX = X((b0 + d0) / 2); s.merkezY = Y((g0 + k0) / 2);
     s.olcek = Math.min(s.genislik / ((d0 - b0) * kmBoylam), s.yukseklik / ((k0 - g0) * KM_ENLEM)) * 1.35 || 8;
+    if (guncel.current.ilkNoktalar) sigdirKolu.current(guncel.current.ilkNoktalar);
     const temaGozlemi = new MutationObserver(() => { s.palet = paletOku(oge); s.kirli = s.tabanKirli = true; });
     temaGozlemi.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     const PAY = () => (s.palet?.birim ?? 4) * 25; // kaydırırken boşluk görünmesin
@@ -175,12 +186,34 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
     };
     const boyutlandir = (t: HTMLCanvasElement) => { const pay = PAY(), w = Math.round((s.genislik + 2 * pay) * s.piksel), h = Math.round((s.yukseklik + 2 * pay) * s.piksel); if (t.width !== w || t.height !== h) { t.width = w; t.height = h; } return [w, h] as const; };
 
+    // İl sınırları, komşular ve göller; bütün renkler zemin tonlarındandır, üstüne konan kutular öne çıkar.
+    const cevreCiz = (g: Geometri, cevre: CevreVerisi, ctx: CanvasRenderingContext2D, P: Palet, k: number, [x0, y0, x1, y1]: readonly [number, number, number, number]) => {
+      let yollar = g.onbellek.get('cevre') as { komsu: Path2D; gol: Path2D; il: Path2D } | undefined;
+      if (!yollar) {
+        const yap = (halkalar: readonly (readonly number[])[]) => {
+          const yol = new Path2D();
+          for (const a of halkalar) { for (let i = 0; i < a.length; i += 2) if (i) yol.lineTo(X(a[i]!), Y(a[i + 1]!)); else yol.moveTo(X(a[0]!), Y(a[1]!)); yol.closePath(); }
+          return yol;
+        };
+        yollar = { komsu: yap(cevre.komsu), gol: yap(cevre.gol), il: yap(cevre.iller.flatMap((i) => i.halkalar)) };
+        g.onbellek.set('cevre', yollar);
+      }
+      const boya = (yol: Path2D, renk: string, saydamlik: number) => { ctx.globalAlpha = saydamlik; ctx.fillStyle = renk; ctx.fill(yol); };
+      ctx.globalAlpha = 0.16; ctx.fillStyle = P.su; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      boya(yollar.komsu, P.zemin, 1); boya(yollar.komsu, P.kentsel, 0.6); boya(yollar.il, P.kenar, 1);
+      ctx.globalAlpha = 1; ctx.strokeStyle = P.araSokak; ctx.lineJoin = 'round'; ctx.lineWidth = (P.birim * (k > 3 ? 0.4 : 0.25)) / k; ctx.stroke(yollar.il);
+      ctx.save(); ctx.clip(yollar.il); boya(yollar.gol, P.zemin, 1); boya(yollar.gol, P.su, 0.16); ctx.restore(); ctx.globalAlpha = 1;
+    };
+
     const tabanCiz = () => {
       const g = geometri.current, P = s.palet; if (!g || !P) return;
       const pay = PAY(), [w, h] = boyutlandir(taban), ctx = taban.getContext('2d')!, k = s.olcek, duzey = duzeyi(k);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = P.zemin; ctx.fillRect(0, 0, w, h);
       ctx.setTransform(k * s.piksel, 0, 0, k * s.piksel, (pay + s.genislik / 2 - s.merkezX * k) * s.piksel, (pay + s.yukseklik / 2 - s.merkezY * k) * s.piksel);
       const x0 = s.merkezX - (s.genislik / 2 + pay) / k, x1 = s.merkezX + (s.genislik / 2 + pay) / k, y0 = s.merkezY - (s.yukseklik / 2 + pay) / k, y1 = s.merkezY + (s.yukseklik / 2 + pay) / k;
+      const cevre = guncel.current.cevre;
+      s.taban = { x: s.merkezX, y: s.merkezY, olcek: s.olcek, genislik: s.genislik, yukseklik: s.yukseklik, piksel: s.piksel };
+      if (cevre) { cevreCiz(g, cevre, ctx, P, k, [x0, y0, x1, y1]); if (k < SOKAK_OLCEGI) return; }
       // Yeşil alan ve su durum renklerinden soluk tonla boyanır.
       for (const [ad, renk, saydamlik] of [['kentsel', P.kentsel, 1], ['sanayi', P.sanayi, 1], ['yesil', P.yesil, 0.12], ['havalimani', P.havalimani, 1], ['su', P.su, 0.22]] as const) {
         ctx.fillStyle = renk; ctx.globalAlpha = saydamlik;
@@ -204,7 +237,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
         ctx.lineWidth = px(kalinlik[sinif]!);
         for (let kova = 0; kova < 4; kova++) { ctx.strokeStyle = renkler[kova]!; for (const no of gorulen) { const q = m.get(no)![sinif]![kova]; if (q) ctx.stroke(q); } }
       }
-      s.taban = { x: s.merkezX, y: s.merkezY, olcek: s.olcek, genislik: s.genislik, yukseklik: s.yukseklik, piksel: s.piksel };
+      if (cevre) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 0.45; ctx.fillStyle = P.kenar; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; }
     };
 
     const ustCiz = () => {
@@ -233,7 +266,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
       });
       for (const m of isaretler) dolu.push([m.x - birim * 4, m.y - birim * 7.5, m.x + birim * 4, m.y + birim]);
       const { olcek: q, sinir: [hb, hg] } = o.harita, sinifSiniri = k < 2.5 ? ['city', 'town'] : k < 6 ? ['city', 'town', 'suburb'] : null;
-      for (const [ad, xq, yq, sinif] of o.harita.yerler) {
+      if (!o.cevre || k >= CEVREDE_YER_ADI_OLCEGI) for (const [ad, xq, yq, sinif] of o.harita.yerler) {
         if (sinifSiniri && !sinifSiniri.includes(sinif)) continue;
         const x = sx(xq / q + hb), y = sy(yq / q + hg); if (x < -pay || y < -pay || x > B.genislik + pay || y > B.yukseklik + pay) continue;
         const buyuk = sinif === 'city' || sinif === 'town';
@@ -255,7 +288,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
         ctx.stroke();
         if (o.imlec.etiket) { ctx.font = yazi(600, P.yaziKucuk); ctx.textAlign = 'left'; ctx.strokeStyle = P.hale; ctx.lineWidth = 3.2; ctx.strokeText(o.imlec.etiket, x + r * 1.8, y); ctx.fillStyle = P.yazi; ctx.fillText(o.imlec.etiket, x + r * 1.8, y); ctx.textAlign = 'center'; }
       }
-      if (o.fabrika) {
+      if (o.fabrika && !o.cevre) {
         const x = sx(o.fabrika.boylam), y = sy(o.fabrika.enlem), r = birim * 2.25;
         ctx.fillStyle = P.yazi; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); ctx.fillStyle = P.hale; ctx.font = yazi(700, P.yaziKucuk); ctx.fillText('F', x, y + 0.5);
       }
@@ -280,6 +313,8 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
       const ox = s.genislik / 2 + (g.x - s.merkezX) * s.olcek - (pay + s.genislik / 2) * f, oy = s.yukseklik / 2 + (g.y - s.merkezY) * s.olcek - (pay + s.yukseklik / 2) * f;
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = s.palet!.zemin; ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(ust, ox * s.piksel, oy * s.piksel, ust.width * f, ust.height * f);
+      const { merkezX, merkezY, olcek, genislik, yukseklik } = s;
+      guncel.current.onGorunum?.({ x: (b) => genislik / 2 + (X(b) - merkezX) * olcek, y: (e) => yukseklik / 2 + (Y(e) - merkezY) * olcek, olcek, en: genislik, boy: yukseklik });
     };
     let kare = 0;
     const ciz = () => {
@@ -296,7 +331,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
     const isaretciler = new Map<number, [number, number]>(); let hareket = 0, kistirma = 0;
     const dokun = () => { s.sonGirdi = performance.now(); s.kirli = true; };
     const konumu = (x: number, y: number): Konum => { const r = c.getBoundingClientRect(); const mx = s.merkezX + (x - r.left - s.genislik / 2) / s.olcek, my = s.merkezY + (y - r.top - s.yukseklik / 2) / s.olcek; return [mx / kmBoylam + bati, kuzey - my / KM_ENLEM]; };
-    const noktadaYakinlas = (f: number, x: number, y: number) => { const r = c.getBoundingClientRect(); const ox = x - r.left - s.genislik / 2, oy = y - r.top - s.yukseklik / 2; const yeni = Math.min(EN_BUYUK_OLCEK, Math.max(EN_KUCUK_OLCEK, s.olcek * f)); s.merkezX += ox / s.olcek - ox / yeni; s.merkezY += oy / s.olcek - oy / yeni; s.olcek = yeni; dokun(); };
+    const noktadaYakinlas = (f: number, x: number, y: number) => { const r = c.getBoundingClientRect(); const ox = x - r.left - s.genislik / 2, oy = y - r.top - s.yukseklik / 2; const yeni = Math.min(EN_BUYUK_OLCEK, Math.max(enKucuk(), s.olcek * f)); s.merkezX += ox / s.olcek - ox / yeni; s.merkezY += oy / s.olcek - oy / yeni; s.olcek = yeni; dokun(); };
     const bas = (e: PointerEvent) => { c.setPointerCapture(e.pointerId); isaretciler.set(e.pointerId, [e.clientX, e.clientY]); hareket = 0; if (isaretciler.size === 2) { const [a, b] = [...isaretciler.values()]; kistirma = Math.hypot(a![0] - b![0], a![1] - b![1]); } };
     const sur = (e: PointerEvent) => {
       const onceki = isaretciler.get(e.pointerId); if (!onceki) return;
@@ -327,7 +362,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
     const tus = (e: KeyboardEvent) => {
       const adim = 60 / s.olcek;
       if (e.key === 'ArrowLeft') s.merkezX -= adim; else if (e.key === 'ArrowRight') s.merkezX += adim; else if (e.key === 'ArrowUp') s.merkezY -= adim; else if (e.key === 'ArrowDown') s.merkezY += adim;
-      else if (e.key === '+' || e.key === '=') s.olcek = Math.min(EN_BUYUK_OLCEK, s.olcek * 1.4); else if (e.key === '-') s.olcek = Math.max(EN_KUCUK_OLCEK, s.olcek / 1.4); else return;
+      else if (e.key === '+' || e.key === '=') s.olcek = Math.min(EN_BUYUK_OLCEK, s.olcek * 1.4); else if (e.key === '-') s.olcek = Math.max(enKucuk(), s.olcek / 1.4); else return;
       e.preventDefault(); s.kirli = true;
     };
     c.addEventListener('pointerdown', bas); c.addEventListener('pointermove', sur); c.addEventListener('pointerup', birak); c.addEventListener('pointercancel', birak);
@@ -340,7 +375,7 @@ export const Harita = forwardRef<HaritaKolu, HaritaOzellikleri>(function Harita(
   }, []);
 
   return (
-    <div ref={sarmal} className="tc-sevkiyat-harita" data-secim={ozellik.secimKipi || undefined}>
+    <div ref={sarmal} className="tc-harita" data-secim={ozellik.secimKipi || undefined}>
       <canvas ref={tuval} tabIndex={0} aria-label={ozellik.etiket} />
     </div>
   );

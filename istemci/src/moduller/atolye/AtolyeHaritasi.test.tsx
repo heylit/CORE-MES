@@ -208,6 +208,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// 4707: haritanın kendisi TurkiyeHaritasi.test.tsx'te; burada yalnız sayfaya bağlanışı.
+describe('Türkiye görünümü', () => {
+  const FIRMA_OKUR: Kullanici = { ...OKUYAN, islemler: ['sayfa.atolye', 'musteri-tedarikci.oku'] };
+  const turkiyeBasligi = () => screen.queryByRole('heading', { name: 'Türkiye haritası' });
+
+  it('sayfa fabrikada açılır; Türkiye düğmesi haritayı açar, Bölüm listesi fabrikaya döndürür', async () => {
+    sunucuKur(FIRMA_OKUR, { bolumler: [YERLESIM, YERLESIM_B] });
+    goster(<AtolyeHaritasi />);
+    await screen.findByRole('img', { name: 'Fabrika planı' });
+    expect(turkiyeBasligi()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Türkiye' }));
+    expect(turkiyeBasligi()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Türkiye' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Bölüm'), { target: { value: 'fabrika' } });
+    expect(turkiyeBasligi()).toBeNull();
+    expect(await screen.findByRole('img', { name: 'Fabrika planı' })).toBeTruthy();
+  });
+
+  it('adresten açılır, fabrikada bölüm yokken de çizilir; öteki sekmelerde fabrika kalır', async () => {
+    sunucuKur(FIRMA_OKUR, { bolumler: [] });
+    goster(<AtolyeHaritasi />, '/atolye?bolum=turkiye');
+    await waitFor(() => { expect(turkiyeBasligi()).toBeTruthy(); });
+    cleanup();
+    sunucuKur(FIRMA_OKUR);
+    goster(<AtolyeHaritasi />, '/atolye/parcalar?bolum=turkiye');
+    await screen.findByRole('table', { name: 'Parçalar ve malzemeler' });
+    expect(turkiyeBasligi()).toBeNull();
+  });
+
+  it('ne firma ne stok okuyan Türkiye seçeneğini görmez; adresle de fabrika açılır', async () => {
+    sunucuKur(OKUYAN);
+    goster(<AtolyeHaritasi />, '/atolye?bolum=turkiye');
+    await screen.findByRole('img', { name: 'Atölye planı' });
+    expect(screen.queryByRole('button', { name: 'Türkiye' })).toBeNull();
+    expect(turkiyeBasligi()).toBeNull();
+  });
+});
+
 describe('fabrika haritası', () => {
   it('istasyon listesi canlı durumu, emri ve duruş nedenini gösterir; özet sayılar ve sağlam toplamı gelir', async () => {
     sunucuKur(OKUYAN);

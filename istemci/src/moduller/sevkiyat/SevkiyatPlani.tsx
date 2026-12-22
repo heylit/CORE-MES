@@ -11,7 +11,7 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { AracRotasi } from './AracRotasi.tsx';
 import { BekleyenIsler, isBasligi } from './BekleyenIsler.tsx';
 import { AMAC_ADI, AMACLAR, GUN_TIPI_ADI, bugun, gunAdi, gunKaydir, isaretli, kilometreMetni, paraMetni, sureMetni } from './bicim.ts';
-import type { HaritaCizgisi, HaritaIsareti, Konum } from './Harita.tsx';
+import type { HaritaCizgisi, HaritaIsareti, Konum } from '../../ortak/harita/Harita.tsx';
 import { HaritaPaneli } from './HaritaPaneli.tsx';
 import { IsFormu, isinGovdesi } from './IsFormu.tsx';
 import {

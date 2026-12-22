@@ -104,6 +104,7 @@ describe('Hatalı parça inceleme formu', () => {
     for (const m of ['UL-2600001', 'UL-2600001-H', 'UL-2600001-A', '8 adet', 'uç kırıldı', 'CNC-04 Torna']) expect(within(bolum).getByText(m)).toBeTruthy();
     expect(screen.getByText(/3 kayıt, 7 adet; son/)).toBeTruthy();
     expect(screen.queryByText('CNC-04, Takım kırılması')).toBeNull();
+    expect(screen.getByRole('link', { name: /Formu yazdır/ }).getAttribute('href')).toBe('/api/kalite-merkezi/hatali/5/pdf');
   });
 
   it('4019: makinesi bilinmeyen eski kayıtta "Bilinmiyor"; lotsuz kayıtta lot satırları yazılmaz', async () => {
@@ -283,6 +284,7 @@ describe('Hatalı parça inceleme formu', () => {
     expect(screen.getByText('Deneme Kalite: hurda kararı verdi, NCR-2026-0009 açıldı')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'İncelemeyi kaydet' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Fotoğraf çek' })).toBeNull();
+    expect(screen.getByRole('link', { name: /İnceleme formu \(PDF\)/ }).getAttribute('href')).toBe('/api/kalite-merkezi/hatali/9/pdf');
     fireEvent.click(screen.getByRole('button', { name: 'NCR-2026-0009' }));
     await waitFor(() => { expect(kmAdresi()).toContain('/kalite-merkezi/uygunsuzluklar'); });
   });

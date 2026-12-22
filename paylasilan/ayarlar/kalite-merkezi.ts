@@ -37,6 +37,27 @@ export const KALITE_MERKEZI_AYARLARI = {
     modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'GKK formu: alt uyarı',
     aciklama: 'Giriş Kalite Kontrol Formu PDF\'inin altındaki uyarı satırı.',
   },
+  // 4694: hatalı parça inceleme formu PDF'inin bandı; GKK formununkinden ayrı dokümandır.
+  'kalite-merkezi.hatali-formu-dok-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 40, bosOlabilir: true, baslik: 'Hatalı parça formu: doküman no',
+    aciklama: 'Hatalı Parça İnceleme Formu PDF\'inin bandındaki doküman numarası.',
+  },
+  'kalite-merkezi.hatali-formu-rev-no': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 10, bosOlabilir: true, baslik: 'Hatalı parça formu: revizyon no',
+    aciklama: 'Hatalı Parça İnceleme Formu PDF\'inin bandındaki revizyon numarası.',
+  },
+  'kalite-merkezi.hatali-formu-rev-tarihi': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 20, bosOlabilir: true, baslik: 'Hatalı parça formu: revizyon tarihi',
+    aciklama: 'Hatalı Parça İnceleme Formu PDF\'inin bandındaki revizyon tarihi (yazıldığı gibi basılır).',
+  },
+  'kalite-merkezi.hatali-formu-gizlilik': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 60, bosOlabilir: true, baslik: 'Hatalı parça formu: gizlilik',
+    aciklama: 'Hatalı Parça İnceleme Formu PDF\'inin altındaki gizlilik sınıfı.',
+  },
+  'kalite-merkezi.hatali-formu-uyari': {
+    modul: 'kalite-merkezi', tur: 'metin', varsayilan: '', enUzun: 200, bosOlabilir: true, baslik: 'Hatalı parça formu: alt uyarı',
+    aciklama: 'Hatalı Parça İnceleme Formu PDF\'inin altındaki uyarı satırı.',
+  },
   // 3848-4: MSA (GRR) değerlendirme eşikleri. Boş eşik çalışmayı değerlendirmez (durum gösterilmez); hesap yine görünür.
   // 3848-5: proses yeterliliği (Cp/Cpk) tablosu. Boş Ppk eşiği "Eşik yok" yazar; hesap yine görünür.
   'kalite-merkezi.yeterlilik-ppk-en-az': {
