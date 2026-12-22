@@ -358,6 +358,31 @@ describe('SmartES açılış devri: fason önü ve onarım (4679, gerçek Postgr
     assert.deepEqual(await liste(e), []);
   });
 
+  test('biten, iptal edilen ve arşive alınan emir listeye girmez, yazma 409, hareket yok', async () => {
+    const surum = async (e: Emir) => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [e.id]))!.surum;
+    const hareketler = async (e: Emir) => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1 OR is_emri_id = $2', [e.id, fason(e).id]))!.n;
+    // İptal ve arşiv komutu SmartES'te kapalı satır ister; arşiv başlamış adım ister.
+    const smartesteKapat = (e: Emir) => o().sahip.sorgu('UPDATE smartes_is_emri SET pasif = true WHERE smartes_id = ANY($1::bigint[])', [e.satirlar]);
+    const ilkAdimiBaslat = (e: Emir) => o().sahip.sorgu(`DO $$ BEGIN PERFORM set_config('tmiv2.smartes_yazar', 'evet', true);
+      UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = ${String(e.adimlar[0]!.id)};
+      UPDATE uretim_emri SET durum = 'basladi', calisma = 'calisiyor', baslama = now(), istasyon_id = ${String(istasyon.a)} WHERE id = ${String(e.id)}; END $$`);
+    const kapat: Record<string, (e: Emir) => Promise<unknown>> = {
+      bitti: async (e) => { await ilkAdimiBaslat(e); return o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', bitis = now(), saglam_adet = 13 WHERE id = $1", [e.id]); },
+      iptal: async (e) => { await smartesteKapat(e); return tamam(c.yazan, 'POST', `/adimli-emirler/${String(e.id)}/iptal`, { surum: await surum(e) }); },
+      arsiv: async (e) => { await ilkAdimiBaslat(e); await smartesteKapat(e); return tamam(c.yazan, 'POST', `/adimli-emirler/${String(e.id)}/arsive-al`, { surum: await surum(e), onay: true }); },
+    };
+    for (const [ad, komut] of Object.entries(kapat)) {
+      const e = await eskiEmir(`ORN-FK-${ad}`);
+      assert.deepEqual((await liste(e)).map((x) => x.adet), [306], ad);
+      await komut(e);
+      assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [e.id]))?.durum, ad === 'bitti' ? 'bitti' : 'iptal', ad);
+      const once = await hareketler(e);
+      assert.deepEqual(await liste(e), [], ad);
+      assert.equal((await yaz(e, 306)).statusCode, 409, ad);
+      assert.equal(await hareketler(e), once, ad);
+    }
+  });
+
   test('D4: devir kurulamazsa eksik görünür kalır: öncülün istasyonu kullanılamıyorsa ardıl satırda "devir-yok", onarım satırında engel; öncülün tabanı bilinmiyorsa yalnız "devir-yok"', async () => {
     const eksikler = async (id: number | undefined) => (await o().sahip.tek<{ e: string[] }>('SELECT eksikler AS e FROM smartes_is_emri WHERE smartes_id = $1', [id]))?.e;
     // Öncülün istasyonu pasif ve stok konumu yok.
