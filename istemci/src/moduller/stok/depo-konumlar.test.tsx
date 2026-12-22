@@ -176,6 +176,40 @@ describe('Konum içi sekmeler (4470 D6, T14)', () => {
     expect(screen.getByRole('tab', { name: /^Malzemeler/ }).textContent).toMatch(/^Malzemeler1(\D|$)/);
   });
 
+  it('4690: gözdeki stokta arama satırları daraltır, Rafa yerleştir bulunan satırın penceresini açar; tek satırda arama yok', async () => {
+    const kabul = { ...KONUM, konum: { ...KONUM.konum, kod: 'KABUL', tur: 'kabul' as const } };
+    const ikinci: BakiyeSatiri = { ...bakiye, id: 502, malzemeId: 922, malzemeAd: 'Deneme çubuk', partiId: 78, partiEtiketi: 'LOT-DENEME-78' };
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, { ...kabul, bakiyeler: [bakiye, ikinci] }) });
+    ac('/stok/konumlar/41');
+    const kutu = await screen.findByRole('searchbox', { name: 'Gözdeki stokta ara' });
+    const tablo = () => screen.getByRole('table', { name: 'Gözdeki stok' });
+    expect(within(tablo()).getAllByRole('button', { name: 'Rafa yerleştir' })).toHaveLength(2);
+    fireEvent.change(kutu, { target: { value: 'cubuk' } });
+    expect(within(tablo()).queryByText('Deneme flanş')).toBeNull();
+    fireEvent.click(within(tablo()).getByRole('button', { name: 'Rafa yerleştir' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/rafa-yerlestir/502')).toBe(true));
+    fireEvent.change(kutu, { target: { value: 'olmayan' } });
+    expect(screen.getByText('Aramaya uyan stok yok.')).toBeTruthy();
+    cleanup();
+    sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, kabul) });
+    ac('/stok/konumlar/41');
+    await screen.findByRole('table', { name: 'Gözdeki stok' });
+    expect(screen.queryByRole('searchbox', { name: 'Gözdeki stokta ara' })).toBeNull();
+  });
+
+  it('4690: kör sayımda aramayla gizlenen satıra yazılan miktar da kaydedilir', async () => {
+    const ikinci: BakiyeSatiri = { ...bakiye, id: 502, malzemeId: 922, malzemeAd: 'Deneme çubuk', partiId: 78, partiEtiketi: 'LOT-DENEME-78' };
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, { ...KONUM, bakiyeler: [bakiye, ikinci] }), 'POST /stok/sayim': () => json(200, { hareketIdler: [1], onayaGiden: 0 }) });
+    ac('/stok/konumlar/41');
+    fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
+    fireEvent.change(screen.getByLabelText('Sayılan Deneme flanş'), { target: { value: '9' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Gözdeki stokta ara' }), { target: { value: 'çubuk' } });
+    fireEvent.change(screen.getByLabelText('Sayılan Deneme çubuk'), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sayımı kaydet' }));
+    await waitFor(() => expect((istekler.find((i) => i.yontem === 'POST')?.govde as { satirlar: unknown[] } | undefined)?.satirlar).toEqual([
+      { malzemeId: 921, partiId: 77, sayilanMiktar: '9' }, { malzemeId: 922, partiId: 78, sayilanMiktar: '4' }]));
+  });
+
   it('sayım kaydı yoksa boş metin, sıfır satır uydurulmaz', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/konumlar/41': () => json(200, KONUM), 'GET /stok/hareketler': () => json(200, BOS) });
     ac('/stok/konumlar/41?bolum=sayim');
