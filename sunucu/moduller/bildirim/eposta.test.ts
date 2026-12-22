@@ -449,6 +449,7 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
   test('BIL-65: üst kademe satırı ayrıntıyı taşır ve o alıcının yetkisiyle süzülür', async () => {
     await ayar('bildirim.eposta', true);
     assert.equal((await tetikle(ONAY, { eposta: true, yukseltGun: 2, yukseltRolIdleri: [await rolNo(FIRMASIZ_ROL)] })).durum, 200);
+    await ayar('bildirim.eposta-uygulama-adresi', 'http://10.0.0.5:4100');
     await gonder(ONAY, ['mudur'], { kayitNo: 'ORN-TLP-0101', ayrinti });
     await tur();
     await zamaniGelsin();
@@ -457,6 +458,10 @@ describe('bildirim e-postası (ADR 0015, 3397; gerçek PostgreSQL, sahte posta s
     assert.match(ust?.konu ?? '', /Tedarikçi teklifi alındı, onay bekliyor · ORN-TLP-0101$/);
     assert.match(ust?.metin ?? '', /ORN Mil/);
     assert.doesNotMatch(ust?.metin ?? '', new RegExp(TEDARIKCI));
+    // BIL-67: olayın ekranını açamayan üst kademe alıcısının düğmesi ana sayfaya gider.
+    assert.match(ust?.metin ?? '', /http:\/\/10\.0\.0\.5:4100\/\s/);
+    assert.doesNotMatch(ust?.metin ?? '', /4100\/satin-alma/);
+    await ayar('bildirim.eposta-uygulama-adresi', '');
     assert.equal((await tetikle(ONAY, { yukseltGun: null, yukseltRolIdleri: [] })).durum, 200);
   });
 

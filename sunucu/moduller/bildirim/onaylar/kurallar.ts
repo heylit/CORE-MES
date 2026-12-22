@@ -65,6 +65,7 @@ export const KENDI_ONAYI: Readonly<Record<string, KendiOnayi>> = {
   'ik.izin-onay-bekliyor': 'yasak',
   'stok.gkk-bekliyor': 'serbest',
   'stok.fason-gkk-bekliyor': 'serbest',
+  'kalite-merkezi.gkk-karar-bekliyor': 'serbest',
   'uretim-emirleri.kaynakta-muayene-bekliyor': 'serbest',
   // İşi bitiren kontrol edemez.
   'projeler.gorev-kontrol-bekliyor': 'yasak',

@@ -12,6 +12,8 @@ import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from
 import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
+import { kisiAdlari } from '../../kisiler/disari.ts';
+import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
 import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -539,6 +541,7 @@ export async function fasonIsindenDonus(
     await bildirimGonder(db, {
       tur: FASON_GKK_GOREVI, kayitNo: is.emirNo, baslik: `Fason dönüşü GKK bekliyor: ${is.emirNo} · OP ${String(is.opNo)}`.slice(0, 200),
       metin: `${String(adet / 1000n)} adet karantinada, kalite kararı bekliyor.`, haric: kisiId, kaynakKimlik: fasonGkkKaynagi(is.uretimEmriId, is.opNo),
+      eposta: { ayrinti: await fasonDonusAyrintisi(db, kisiId, is, d.malzemeId, Number(adet / 1000n)) },
     });
   }
   if (plan.uretim === null) {
@@ -551,6 +554,16 @@ export async function fasonIsindenDonus(
   const hareketId = await uretimAdiminiYaz(db, { uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
   return { miktar: p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim)), hareketId, adet };
+}
+
+async function fasonDonusAyrintisi(db: Db, kisiId: number, is: NonNullable<Awaited<ReturnType<typeof isEmriOzeti>>>, donenKart: number, adet: number) {
+  const f = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === is.id);
+  const firmaId = is.kaynak?.tur === 'fason' ? is.kaynak.id : null;
+  const parca = await malzemeOzeti(db, donenKart);
+  return fasonDonusEpostasi({
+    opNo: is.opNo, adimAdi: is.ad, firma: firmaId === null ? null : (await firmaAdlari(db, [firmaId])).get(firmaId) ?? null, yapan: (await kisiAdlari(db, [kisiId])).get(kisiId) ?? null,
+    parca: { kod: parca?.kod ?? null, ad: parca?.ad ?? null }, adet, giden: f?.gonderilen ?? 0, donen: f?.donen ?? 0,
+  });
 }
 
 // 4298 (D4 f, madde 9): firmadan firmaya doğrudan giden parça kayıtta TMI'ye girer ve aynı işlemde sonraki firmaya çıkar. Giriş önceden

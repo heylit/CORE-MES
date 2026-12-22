@@ -7,6 +7,7 @@ import type {
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
+import { fasonGkkBildir } from './gkk-bildirimi.ts';
 import { fasonGkkDurumu, fasonGkkKarari, fasonGkkKararHareketleri, fasonGkkOzeti, fasonGkkSatirlari } from '../stok/disari.ts';
 import {
   emirNolari, fasonEmriniKilitle, fasonGkkAnahtari, fasonGkkBaglamlari, fasonGkkKarariniIsle, karantinaGkkAdimiMi, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla,
@@ -50,6 +51,7 @@ export async function fasonGkkKarariVer(
   }
   if (son === null) throw dogrulama('Karar adedi sıfırdan büyük olmalı.', 'serbest');
   const adim = await fasonGkkKarariniIsle(db, kullanici.id, isEmriId, { saglamToplam: son.kabulAdet, bekleyen: son.bekleyenAdet });
+  if (son.bekleyenAdet === 0) await fasonGkkBildir(db, kullanici, isEmriId);
   return { bekleyenAdet: son.bekleyenAdet, adimKapandi: adim.kapandi };
 }
 

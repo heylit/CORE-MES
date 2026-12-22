@@ -690,6 +690,14 @@ export async function epostaAyrintisiniSil(db: Db, gun: number): Promise<void> {
       WHERE ayrinti ?| ARRAY['firma', 'kalemler'] AND olay_zamani < now() - make_interval(days => $1)`, [gun]);
 }
 
+// Grubun gönderilmemiş satırları aynı kişinin `yerine` kaydına bağlanır; o kaydı açık olmayan kişinin satırı yerinde kalır.
+export async function epostaKaynaginiDevret(db: Db, grup: readonly string[], yerine: string, ayrinti: EpostaAyrintisi | null): Promise<void> {
+  await db.sorgu(
+    `UPDATE bildirim_eposta_kuyrugu q SET bildirim_id = y.id, ayrinti = $3::jsonb
+       FROM bildirim_kaydi e JOIN bildirim_kaydi y ON y.kisi_id = e.kisi_id AND y.tekil_anahtar = $2 AND y.yapildi IS NULL AND y.arsivlendi IS NULL
+      WHERE q.bildirim_id = e.id AND e.tekil_anahtar = ANY($1::text[])`, [grup, yerine, ayrinti === null ? null : JSON.stringify(ayrinti)]);
+}
+
 export async function epostaKuyruktanSil(db: Db, idler: readonly number[]): Promise<void> {
   if (idler.length > 0) await db.sorgu('DELETE FROM bildirim_eposta_kuyrugu WHERE id = ANY($1::int[])', [idler]);
 }

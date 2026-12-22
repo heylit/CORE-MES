@@ -6,7 +6,7 @@ import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
 import { EPOSTA_KALEM_EN_COK, ayrintiHazirla, ayrintiOku, ayrintiSuz, ozetAyrintisi, type EpostaAyrintiGirdisi } from './eposta-ayrinti.ts';
 import {
   BOS_AYRINTI_DEGERLERI, kaynakGondermeyeUygun, olayAkisi, olaySablonu, sablonSec, EPOSTA_LOGO_EN_BUYUK, VARSAYILAN_SABLONLAR, bildirimAcikMi, epostaLogosu, kademeDegeri, sablonIcerigi, sablonYerTutucuHatasi, seritRengi, disKipMi, epostaKipi, bilinmeyenYerTutucular, epostaKur, kayitBaglantisi, kisiEpostaAlir, sablonDoldur, sessizMi,
-  konuEtiketi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri,
+  konuEtiketi, sonrakiDenemeDk, turKademesi, varsayilanTetikleyici, yukseltmeCumlesi, type EpostaDegerleri, epostaYolu,
 } from './kurallar.ts';
 
 const DEGER: EpostaDegerleri = {
@@ -220,6 +220,13 @@ describe('e-posta kuralları (3397)', () => {
     assert.equal(firma('siparisler.onay-bekliyor', ['siparisler.oku']), 'ORN-Tedarik A');
     assert.equal(firma('siparisler.onay-bekliyor', ['satin-alma.oku']), undefined);
     assert.equal(ayrintiSuz('stok.mal-kabul-yapildi', a, { islemler: [], ayrintiliKip: true }).ayrinti?.kalemler?.toplam, 2);
+  });
+
+  test('BIL-67: düğme kaydın yoluna, yoksa olayın ekranına gider; ekranı açamayan alıcıda yol yazılmaz (ana sayfa)', () => {
+    assert.equal(epostaYolu('stok.mal-kabul-yapildi', '/stok/mal-kabul/7', ['sayfa.stok']), '/stok/mal-kabul/7');
+    assert.equal(epostaYolu('stok.gkk-bekliyor', null, ['sayfa.kalite-merkezi']), '/kalite-merkezi/giris-kontrolu');
+    assert.equal(epostaYolu('stok.mal-kabul-yapildi', '/stok/mal-kabul/7', ['sayfa.satin-alma']), null);
+    assert.equal(epostaYolu('satin-alma.talep-onay-bekliyor', '/satin-alma/talepler?talep=1', ['sayfa.taleplerim']), '/satin-alma/talepler?talep=1');
   });
 
   test('BIL-65: ayrıntısız kipte yetkili alıcıda da firma ve kalem adı yoktur; kalem sayısı, tarih ve öncelik kalır', () => {
