@@ -133,7 +133,7 @@ export async function refakatPartisiAc(db: Db, kisiId: number, g: { uretimEmriId
   } else {
     const t = kodTuru(g.lotKodu ?? '');
     lot = t.tur === 'lot' ? await sorgular.lotNoylaParti(db, t.deger) : null;
-    if (!lot) throw dogrulama(t.tur === 'lot' ? 'Lot bulunamadı.' : 'Lot etiketini okutun; refakat kartı lotla açılır.', 'lotKodu');
+    if (!lot) throw dogrulama(t.tur === 'lot' ? 'Lot bulunamadı.' : 'Lot etiketini okutun; malzeme kartı lotla açılır.', 'lotKodu');
   }
   if (!lot) throw bulunamadi('Lot bulunamadı.');
   const engel = refakatLotEngeli(lot);
@@ -256,7 +256,7 @@ export async function refakatLotaBagla(db: Db, kisiId: number, id: number, g: { 
   if (t.tur === 'lot') partiId = (await sorgular.lotNoylaParti(db, t.deger))?.id ?? null;
   else if (t.tur === 'refakat-partisi') partiId = (await sorgular.etkinRefakatPartisiBul(db, Number(t.deger)))?.partiId ?? null;
   const lot = partiId === null ? null : await sorgular.partiBul(db, partiId);
-  if (!lot) throw dogrulama(t.tur === 'refakat-partisi' ? 'Okutulan kartın lotu yok.' : 'Lot bulunamadı; lot etiketini ya da refakat kartını okutun.', 'kod');
+  if (!lot) throw dogrulama(t.tur === 'refakat-partisi' ? 'Okutulan kartın lotu yok.' : 'Lot bulunamadı; lot etiketini ya da malzeme kartını okutun.', 'kod');
   const engel = refakatBaglamaEngeli(r, lot, g.surum);
   if (engel) throw dogrulama(engel, 'kod');
   // 4348 A1: kartın malzemesi emrin reçetesinde yoksa Durdurur'da bağlanmaz; Uyarır'da bağlanır, uyarı cevapta ve izde.

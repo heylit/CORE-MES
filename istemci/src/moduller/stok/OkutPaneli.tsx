@@ -278,7 +278,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   } : null;
   // 4704: kart ekranı açıkken okuyucu alansızdır: kamera kapanır (aynı kartı durmadan yeniden okurdu), el okuyucu pencere düzeyinde dinlenir.
   const kartAcik = sonucKarti != null && !birakHedefi && !islemSonucu && sonCevap !== null && kartEkraniMi(sonCevap);
-  const ipucu = birakHedefi ? 'Bu yere giden etiketi ya da refakat kartını okut, yalnız okutulanlar bırakılır; bitince Kaydet okut. Başka yer okutursan hedef değişir.'
+  const ipucu = birakHedefi ? 'Bu yere giden etiketi ya da malzeme kartını okut, yalnız okutulanlar bırakılır; bitince Kaydet okut. Başka yer okutursan hedef değişir.'
     : durum.adim === 'ne' ? 'Kartı, malzemeyi, rafı ya da kişinin kodunu kameraya tut ya da el okuyucuyla okut.'
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
   return (

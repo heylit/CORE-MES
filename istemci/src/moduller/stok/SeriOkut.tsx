@@ -87,7 +87,7 @@ export function SeriOkut({ komut: ustKomut }: { komut?: KomutIsleyici }) {
         {liste && <span className="tc-stok-not"><Simge ad="check" /> Kaydedildi</span>}
       </div>
       <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={ekle} geribildirim={gecmis} komut={komut}
-        ipucu="Göz, lot, malzeme, refakat kartı: ne okutursan listeye düşer. Stok değişmez." />
+        ipucu="Göz, lot, malzeme, malzeme kartı: ne okutursan listeye düşer. Stok değişmez." />
       {hata && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hata}</p>}
       {satirlar.length === 0
         ? <p className="tc-stok-not">Henüz okutma yok. İlk okutma listeyi açar.</p>

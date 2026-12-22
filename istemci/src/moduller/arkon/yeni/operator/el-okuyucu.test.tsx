@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { EN_KISA_KOD, OKUYUCU_BASI, TUS_ARALIGI_MS, terminalOkutmasi, tusEkle, uretimEtiketiKarti, useElOkuyucu, type OkuyucuDurumu } from './el-okuyucu.ts';
+import { EN_KISA_KOD, etiketinYerelKarti, OKUYUCU_BASI, TUS_ARALIGI_MS, terminalOkutmasi, tusEkle, uretimEtiketiKarti, useElOkuyucu, type OkuyucuDurumu } from './el-okuyucu.ts';
 
 afterEach(cleanup);
 
@@ -77,6 +77,11 @@ describe('4595 a: üretim etiketi işi açar', () => {
     expect(uretimEtiketiKarti({ emirId: 8, lotNo: 'ORN-LT-9' }, l)).toBeNull();
     expect(uretimEtiketiKarti({ emirId: 9, lotNo: null }, l)?.id).toBe(3);
     expect(uretimEtiketiKarti({ emirId: 8, lotNo: null }, l)).toBeNull();
+    const ul = [{ id: 4, uretimEmriId: 8, etiket: 'UL-2600004', lotNo: 'ORN-LT-1' }, { id: 5, uretimEmriId: 8, etiket: 'UL-2600005', lotNo: 'ORN-LT-1' }];
+    expect(etiketinYerelKarti({ emirId: 8, lotNo: 'UL-2600005' }, ul)?.id).toBe(5);
+    expect(etiketinYerelKarti({ emirId: 8, lotNo: 'ORN-LT-1' }, ul)).toBeNull();
+    expect(etiketinYerelKarti({ emirId: null, lotNo: 'UL-2600005' }, ul)).toBeNull();
+    expect(terminalOkutmasi('CM1/TS:70/UE:8/LOT:UL-2600005')).toEqual({ tur: 'teslim', kod: 'CM1/TS:70/UE:8/LOT:UL-2600005', emirId: 8, lotNo: 'UL-2600005' });
     expect(uretimEtiketiKarti({ emirId: 8, lotNo: null }, [k(1, 8, 'A'), k(2, 8, 'B', true)])?.id).toBe(2);
   });
 });

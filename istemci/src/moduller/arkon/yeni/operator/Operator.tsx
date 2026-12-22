@@ -39,7 +39,7 @@ import type { AdimPaylariCevabi, HataliCevabi, HataliGovdesi, HataliIptalAdayiCe
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
 import { topluGirisBuyukMu } from '../../../../../../arkon/web/src/data/toplu-giris.ts';
-import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { AgHatasi, api, ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
 import { operatoreAcik } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
@@ -74,7 +74,7 @@ import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
 import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
-import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, NUMUNE_KARTI_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
+import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
   DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
@@ -125,7 +125,7 @@ import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, adimCizgisiKimligi, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
-import { okutulanKoduCoz, useIsGirdileri, useTerminalIstasyonu, useTerminalKartOkutmasi } from '../../../stok/disari.ts';
+import { okutulanKoduCoz, useIsGirdileri, useTerminalIstasyonu, useTerminalKartOkutmasi, type KartTeslimi } from '../../../stok/disari.ts';
 import { useHataliEtiketi } from './hatali-etiketi.ts';
 import { KartSecimi } from './KartSecimi.tsx';
 import { baslatmaKarari, belirsizKartlar, buradakiKartlar, gorunmezBaslar, KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
@@ -781,7 +781,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4404 D5: başlatma penceresinde malzeme etiketi CORE işinde, stok yetkisiyle karta çevrilir (sunucu denetler); çevrimdışı ya da CORE dışı işte yok.
   const etiketCagri = kartCagrisi(o.pkg);
   const etiketCozucu = kartOkutma.yetkili && etiketCagri !== null && etiketCagri.isEmriId !== null
-    ? (kod: string) => kartOkutma.teslimdenKart(kod, etiketCagri.emirId, etiketCagri.isEmriId!) : null;
+    ? (kod: string) => kartOkutma.teslimdenKart(kod, etiketCagri.emirId, etiketCagri.isEmriId!).catch((h: unknown) => {
+      const t = terminalOkutmasi(kod);
+      const k = h instanceof AgHatasi && t.tur === 'teslim' ? etiketinYerelKarti(t, kartlar.filter((x) => x.uretimEmriId === etiketCagri.emirId)) : null;
+      if (k === null) throw h;
+      return k.id;
+    }) : null;
   // Adaylar iş anahtarıyla tutulur: pencere açıkken iş listesi yeniden okunup sırası değişse de aynı işler gösterilir.
   const [kartSecim, kartSecimYaz] = useState<{ kart: OkutulanKart; alinan: string | null; neden: KartSecimNedeni; adaylar: string[] } | null>(null);
   const isSirasi = (emirId: number, opNo: number): number => isler.findIndex((x) => {
@@ -819,12 +824,27 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     isGecIste(i, () => { mvYaz('prod'); say(`Montaj işi açıldı: ${isler[i]!.no}${k.alinan !== null ? ` · ${k.kart.etiket} ${k.alinan} alındı` : ''}`, 'check', 'run'); });
   };
   // 4703: teslim etiketi (TS) refakat kartıyla aynı yoldan geçer: önce teslim al, sonra emrin işini aç.
-  const teslimEtiketiOkutuldu = (kod: string) => {
-    kartOkutma.etiketiAl(kod).then((c) => {
+  const kartTeslimiKarari = (c: KartTeslimi) => {
+    if (c.hatalar.length > 0) {
+      bip('nok');
+      say(`${c.kart.etiket}: ${c.alinanMiktar === null ? 'hiçbir teslim alınmadı' : `${c.alinanMiktar} alındı`}, ${c.hatalar.length} teslim alınamadı; iş açılmadı. ${c.hatalar.join(' · ')}`, 'alert', 'stop');
+      return;
+    }
+    if (c.alinanTeslimIdler.length > 0) window.dispatchEvent(new CustomEvent(NUMUNE_KART_TESLIMI_OLAYI, { detail: { teslimIdler: c.alinanTeslimIdler } }));
+    kartKarariRef.current(c.kart, c.kart.uretimEmriId, c.alinanMiktar, c.buradakiMalzemeler);
+  };
+  const teslimEtiketiOkutuldu = (t: Extract<TerminalOkutmasi, { tur: 'teslim' }>) => {
+    kartOkutma.etiketiAl(t.kod).then((c) => {
       if (c.tur === 'ileti') { bip(c.alindi ? 'ok' : 'nok'); say(c.metin, c.alindi ? 'check' : 'alert', 'hold'); return; }
+      if (c.tur === 'kart') { kartTeslimiKarari(c.teslim); return; }
       if (c.alinanTeslimIdler.length > 0) window.dispatchEvent(new CustomEvent(NUMUNE_KART_TESLIMI_OLAYI, { detail: { teslimIdler: c.alinanTeslimIdler } }));
       kartKarariRef.current(c.kart ?? { id: null, etiket: c.teslimNo }, c.uretimEmriId, c.alinanMiktar, [c.malzemeId]);
-    }, () => { bip('nok'); say('Etiket çözülemedi; bağlantıyı denetle', 'alert', 'stop'); });
+    }, (h: unknown) => {
+      const k = h instanceof AgHatasi ? etiketinYerelKarti(t, kartlar) : null;
+      if (k !== null) { kartKarariRef.current({ id: k.id, etiket: `${k.etiket} · ${BAGLANTISIZ_TESLIM}` }, k.uretimEmriId, null, []); return; }
+      bip('nok');
+      say(h instanceof ApiHatasi ? hataIletisi(h, 'Etiket çözülemedi') : 'Etiket çözülemedi; bağlantıyı denetle', 'alert', 'stop');
+    });
   };
   const kartOkutuldu = (kod: string): boolean => {
     const t = terminalOkutmasi(kod);
@@ -837,7 +857,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       kartKarariRef.current(k, k.uretimEmriId, null, []);
       return true;
     }
-    if (t.tur === 'teslim' && kartOkutma.yetkili) { teslimEtiketiOkutuldu(t.kod); return true; }
+    if (t.tur === 'teslim' && kartOkutma.yetkili) { teslimEtiketiOkutuldu(t); return true; }
     if (t.tur !== 'kart') { bip('nok'); say(t.tur === 'teslim' ? TESLIM_YETKISIZ_ILETISI : KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
     const yerel = kartlar.find((x) => x.id === t.kartId);
     const yerelde = () => {
@@ -847,13 +867,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (!kartOkutma.yetkili) { yerelde(); return true; }
     kartOkutma.kartiAl(`RP:${t.kartId}`).then((c) => {
       if (c === null) { yerelde(); return; }
-      if (c.hatalar.length > 0) {
-        bip('nok');
-        say(`${c.kart.etiket}: ${c.alinanMiktar === null ? 'hiçbir teslim alınmadı' : `${c.alinanMiktar} alındı`}, ${c.hatalar.length} teslim alınamadı; iş açılmadı. ${c.hatalar.join(' · ')}`, 'alert', 'stop');
-        return;
-      }
-      if (c.alinanTeslimIdler.length > 0) window.dispatchEvent(new CustomEvent(NUMUNE_KART_TESLIMI_OLAYI, { detail: { teslimIdler: c.alinanTeslimIdler } }));
-      kartKarariRef.current(c.kart, c.kart.uretimEmriId, c.alinanMiktar, c.buradakiMalzemeler);
+      kartTeslimiKarari(c);
     }, yerelde);
     return true;
   };
@@ -862,13 +876,22 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // El okuyucuda yok sayılan kod (personel kartı gibi) burada sessiz kalmaz: operatör düğmeye basıp bir şey okutmuştur.
   const kartiKameraylaOkut = () => scanYaz({ baslik: 'Malzeme kartını okut', ipucu: 'Kartın ya da etiketin karekodunu çerçeveye tutun', okundu: (k) => { if (!kartOkutuldu(k)) { bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); } } });
   // 3718 a: Numune penceresi açıkken okutulan refakat kartı numuneyi gönderir (el okuyucu ya da kamera); kart bu işin emrine ait olmalı.
-  const numuneKartiOkutuldu = (kod: string): boolean => {
-    const t = terminalOkutmasi(kod);
-    if (t.tur !== 'kart') { if (kartNumarasiGibi(kod)) return false; bip('nok'); say(t.tur === 'teslim' ? NUMUNE_KARTI_ILETISI : KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
-    const k = numuneKartiKarari(kartlar.find((x) => x.id === t.kartId), tmiEmirId(o.pkg));
-    if ('ret' in k) { bip('nok'); say(k.ret, 'alert', 'stop'); return true; }
+  // 4706: parçanın kâğıdı malzeme etiketiyse de olur; emri karekodunda yazar, yazmıyorsa (ya da kart bu istasyonun listesinde yoksa) sunucu bulur.
+  const numuneKartiyla = (kart: { etiket: string; uretimEmriId: number } | null) => {
+    const k = numuneKartiKarari(kart, tmiEmirId(o.pkg));
+    if ('ret' in k) { bip('nok'); say(k.ret, 'alert', 'stop'); return; }
     ovYaz(null);
     void sendSample({ yol: 'okutma', kart: k.kart });
+  };
+  const numuneKartiylaRef = useRef(numuneKartiyla);
+  numuneKartiylaRef.current = numuneKartiyla;
+  const numuneKartiOkutuldu = (kod: string): boolean => {
+    const t = terminalOkutmasi(kod);
+    if (t.tur !== 'kart' && t.tur !== 'teslim' && t.tur !== 'uretim') { if (kartNumarasiGibi(kod)) return false; bip('nok'); say(KART_DEGIL_ILETISI, 'alert', 'hold'); return true; }
+    const yerel = t.tur === 'kart' ? kartlar.find((x) => x.id === t.kartId) ?? null
+      : t.emirId === null ? null : { etiket: t.lotNo ?? 'Malzeme etiketi', uretimEmriId: t.emirId };
+    if (yerel !== null || !kartOkutma.yetkili) { numuneKartiyla(yerel); return true; }
+    kartOkutma.etiketinEmri(t.tur === 'kart' ? `RP:${t.kartId}` : t.kod).then((k) => numuneKartiylaRef.current(k), () => { bip('nok'); say('Etiket çözülemedi; bağlantıyı denetle', 'alert', 'stop'); });
     return true;
   };
   useElOkuyucu(!pv && scan === null && ov === 'numune' && !!o.pkg && !o.pendingReq, numuneKartiOkutuldu);

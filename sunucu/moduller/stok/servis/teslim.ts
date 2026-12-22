@@ -30,10 +30,10 @@ import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
-  kartPayliSatir, SEPETTE_BASKA_KART, type KartKalani,
+  kartPayliSatir, SEPETTE_BASKA_KART, islenenLotunAdimi, type KartKalani,
 } from '../kurallar.ts';
 import type { IstekGecisi } from '../kurallar.ts';
-import { hurdaLotuMu, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
+import { hurdaLotuMu, islenmisLotMetni, kaliteLotuEngeli, uretimLotuSecenekleri } from '../uretim-lotu-kurallar.ts';
 import { kartlaGidenTeslimler } from './malzeme-karti.ts';
 import { lotTeslimPartisi, sepetteDogur, verisHazirla, verisPartisi } from './uretim-lotu.ts';
 import * as sorgular from '../sorgular.ts';
@@ -899,6 +899,17 @@ export async function kisiKoduCoz(db: Db, ham: string, alan = 'kod'): Promise<{ 
   if (!ist) throw dogrulama(`${ad ?? 'Kişi'} şu an bir istasyonda görünmüyor; teslim yerinin etiketini okutun.`, alan);
   return { kisiId: p.kisiId, ad, istasyon: { id: ist.id, kod: ist.kod, ad: ist.ad } };
 }
+// 4706: malzemesi bitmiş üretim lotunun kartı, malzemenin işlendiği lotun kartı gibi okunur (iki malzemeli emirde ikinci kartın işi odur).
+async function lotunGuncelKarti(db: Db, id: number): Promise<RefakatPartisiHam | null> {
+  let r = await sorgular.etkinRefakatPartisiBul(db, id);
+  for (let i = 0; i < 20 && r !== null && r.uretimLotNo !== null && r.durum === 'acik'; i += 1) {
+    if ((await sorgular.lotunStokluPartileri(db, r.id)).length > 0) return r;
+    const tuketen = await sorgular.tuketenLot(db, r.id);
+    if (tuketen === null) return r;
+    r = await sorgular.etkinRefakatPartisiBul(db, tuketen);
+  }
+  return r;
+}
 // QR Okut paneli (karar 91 a): alınabilir yer teslim gönderimiyle aynı kuraldır (yerCoz): kapsamdaki istasyon, serbest ara alan; depo
 // işlemi olana her konum. Pasif ya da bilinmeyen kod "bilinmiyor" döner.
 export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCozCevabi> {
@@ -981,7 +992,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
       // Refakat kartı (kart #123): veren için lotun alabileceği yerleri, alan için kendisine o kartla yoldaki teslimleri taşır (Soru 118 a).
       // Lot bekleyen (istisna) kartın lotu yok: okutma ekranı onu Dal 8'de gösterir; burada kod tanınmaz.
       // Soru 128: kartın satırları her okutana gelir; istisna kartı (lotsuz) da okutulur, alınacak yeri yoktur.
-      const r = await sorgular.etkinRefakatPartisiBul(db, Number(t.deger));
+      const r = await lotunGuncelKarti(db, Number(t.deger));
       // 4620 D3: üretim lotunda okunan parti lotun kendi hammadde partisidir; yoksa (lotsuz kaynak, ya da henüz yok) yerler boş kalır,
       // kaynak lota (r.partiId, LT) düşülmez: yoksa LT'nin kalanı lot stoğu gibi görünür ve Teslim et yanlış partiden yazar (Risk D3 koşul 1).
       const lotId = r === null ? null : r.uretimLotNo === null ? r.partiId : await sorgular.uretimLotuHmPartisi(db, r.id, r.malzemeId);
@@ -1003,13 +1014,16 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
           const yoldaki = await sorgular.uretimLotuYoldakiTeslimi(db, r.id);
           const gelen = gelenler[0];
           const adlar = await yerOku([...(yoldaki ? [yoldaki.hedefKonumId] : []), ...(gelen ? [gelen.hedefKonumId] : [])]);
+          const stoklu = (await sorgular.lotunStokluPartileri(db, r.id)).length > 0;
+          const sarf = stoklu ? null : await sorgular.lotunSonSarfi(db, r.id);
+          const islendi = sarf === null ? null : islenmisLotMetni(islenenLotunAdimi(await teslimRotasi(db, r.uretimEmriId), sarf.isEmriId));
           const buradakiler = kartSatirlari.flatMap((x) => (x.istasyonId !== null && istasyonlar.has(x.istasyonId) ? [x.istasyonId] : []));
           const oneri = m.yerler.length === 0 || yoldaki !== null ? null : await sepetHedefOnerisi(db, r.malzemeId, m.yerler[0]!.konumId, r, false);
           lotSecenekleri = uretimLotuSecenekleri({
             kartAcik: refakat.durum === 'acik', anaEylem, kaliteEngeli: kaliteLotuEngeli(r.uretimLotNo, r.kaliteKarari)?.kisa ?? null,
             gelen: gelen === undefined ? null : { hedef: adlar.get(gelen.hedefKonumId)?.ad ?? null, miktar: bindenMetin(binde(gelen.miktar)) },
             yoldaki: yoldaki === null ? null : { hedef: adlar.get(yoldaki.hedefKonumId)?.ad ?? null },
-            yerVar: m.yerler.length > 0, stoklu: lotId !== null && (await sorgular.lotBakiyeleri(db, lotId)).some((b) => binde(b.miktar) > 0n),
+            yerVar: m.yerler.length > 0, stoklu, islendi,
             istasyonda: buradakiler.length > 0, baslamis: buradakiler.some((i) => baslamisIstasyonlar.has(i)),
             siradaki: oneri === null ? null : (await istasyonGetir(db, oneri))?.ad ?? null,
           });
@@ -1046,6 +1060,12 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
           durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts),
           burada: hedefIstasyonu !== null && istasyonlar.has(hedefIstasyonu), adimDurumu: adim?.durum ?? null, sonrakiVar: sonraki !== null, siradakiVar: siradaki !== null,
         });
+        // 4706: kâğıdı eskimiş üretim lotu, kartı okutulmuş gibi güncel hâliyle açılır.
+        const lotKarti = eylem === 'kapandi' && ts.partiId !== null ? (await sorgular.partiLotlari(db, [ts.partiId])).get(ts.partiId) : undefined;
+        if (lotKarti !== undefined && (await sorgular.etkinRefakatPartisiBul(db, lotKarti))?.durum === 'acik') {
+          const kart = await onekli({ tur: 'refakat-partisi', deger: String(lotKarti) });
+          if (kart !== null) return kart;
+        }
         const [adli, guncel] = await teslimleriAdlandir(db, sonraki === null || eylem !== 'kapandi' ? [ts] : [ts, sonraki]);
         return {
           tur: 'teslim', kod: ham.trim(), teslim: adli!, eylem, guncel: guncel ?? null, adim: adim === null ? null : { opNo: adim.opNo, isEmriId: adim.isEmriId },
@@ -1073,7 +1093,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
     return baskaSepetler.length === 0 ? c : { ...c, baskaSepetler } as OkutCozCevabi;
   };
   const stokluCevap = async (c: OkutCozCevabi): Promise<OkutCozCevabi> =>
-    sepetler((c.tur === 'malzeme' || c.tur === 'yer') && stokOkurMu(k) ? { ...c, stok: await kodCoz(db, ham) } : c);
+    sepetler((c.tur === 'malzeme' || c.tur === 'yer') && stokOkurMu(k) ? { ...c, stok: await kodCoz(db, (c.tur === 'malzeme' ? c.refakat?.qr : undefined) ?? ham) } : c);
   const c = await sirayliCoz(db, ham, { onekli, konum: yerCevabi, malzeme: async (no) => malzemeCevabi(no, null, await sorgular.malzemeBakiyeleri(db, no)) });
   if (c === null) return { tur: 'bilinmiyor', kod: ham.trim() };
   return c.tur === 'eski-kart' || c.tur === 'teslim' ? c : stokluCevap(c);

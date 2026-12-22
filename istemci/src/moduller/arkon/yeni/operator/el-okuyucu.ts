@@ -26,35 +26,39 @@ export function tusEkle(d: OkuyucuDurumu, tus: string, zaman: number): { durum: 
 // Önek ve biçim paylasilan/kod-sozlugu.ts ile aynıdır (test eşliği sabitler); okutma buraya `okutmaDuzelt`ten geçmiş gelir.
 // 4404 D5, 4703: teslim etiketi (TS) başlatma penceresinde karta çevrilir, ana ekranda teslim alıp işi açar (sunucu çözer).
 // 4595 a: üretim etiketi (4570; özet kodun kimliği malzeme, UE alanı emir) işi açar: emrin bu istasyondaki refakat kaydına çevrilir.
-export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string } | { tur: 'uretim'; emirId: number; lotNo: string | null; kod: string }
+export type TerminalOkutmasi = { tur: 'kart'; kartId: number } | { tur: 'teslim'; kod: string; emirId: number | null; lotNo: string | null } | { tur: 'uretim'; emirId: number; lotNo: string | null; kod: string }
   | { tur: 'etiket'; kod: string } | { tur: 'baska'; kod: string };
 export function terminalOkutmasi(ham: string): TerminalOkutmasi {
   const ozet = cm1Coz(ham);
-  const ue = ozet?.kimlik.anahtar === KOD_ONEKI.malzeme ? ozet.alanlar.find((a) => a.anahtar === 'UE')?.deger : undefined;
-  if (ozet && ue !== undefined && /^\d{1,9}$/.test(ue)) {
-    return { tur: 'uretim', emirId: Number(ue), lotNo: ozet.alanlar.find((a) => a.anahtar === 'LOT')?.deger ?? null, kod: ham.trim() };
-  }
+  const ue = ozet?.alanlar.find((a) => a.anahtar === 'UE')?.deger;
+  const emirId = ue !== undefined && /^\d{1,9}$/.test(ue) ? Number(ue) : null;
+  const lotNo = ozet?.alanlar.find((a) => a.anahtar === 'LOT')?.deger ?? null;
+  if (ozet?.kimlik.anahtar === KOD_ONEKI.malzeme && emirId !== null) return { tur: 'uretim', emirId, lotNo, kod: ham.trim() };
   // Basılı kart özet kod (CM1/RP:12/...) taşır; çıplak RP:12 ve elle yazılan da aynı sözlükten geçer.
   const t = kodTuru(ham);
   if (t.tur === 'refakat-partisi') return { tur: 'kart', kartId: Number(t.deger) };
-  if (t.tur === 'teslim') return { tur: 'teslim', kod: ham.trim() };
+  if (t.tur === 'teslim') return { tur: 'teslim', kod: ham.trim(), emirId, lotNo };
   return t.tur === 'lot' || t.tur === 'malzeme' ? { tur: 'etiket', kod: ham.trim() } : { tur: 'baska', kod: ham.trim() };
 }
-// Üretim etiketinin kaydı: emrin, lotu etiketteki lot olan kaydı; lotsuz etikette emrin tek kaydı. Burada malzemesi olan öne geçer.
+// Üretim etiketinin kaydı: emrin, lotu ya da kart no'su (üretim lotu) etiketteki lot olan kaydı; lotsuz etikette emrin tek kaydı. Burada malzemesi olan öne geçer.
 // Birden çok aday kalırsa (lotsuz etiket, çok kayıt) null: hangisi olduğu etiketten bilinmez.
-export function uretimEtiketiKarti<K extends { uretimEmriId?: number; lotNo?: string | null; istasyondaSatirVar?: boolean }>(
+export function uretimEtiketiKarti<K extends { uretimEmriId?: number; etiket?: string; lotNo?: string | null; istasyondaSatirVar?: boolean }>(
   t: { emirId: number; lotNo: string | null }, kartlar: readonly K[],
 ): K | null {
   const emrin = kartlar.filter((k) => k.uretimEmriId === t.emirId);
-  const adaylar = t.lotNo === null ? emrin : emrin.filter((k) => (k.lotNo ?? '').toUpperCase() === t.lotNo);
+  const adaylar = t.lotNo === null ? emrin : emrin.filter((k) => [k.lotNo, k.etiket].some((no) => no?.toUpperCase() === t.lotNo?.toUpperCase()));
   if (adaylar.length <= 1) return adaylar[0] ?? null;
   const burada = adaylar.filter((k) => k.istasyondaSatirVar === true);
   return burada.length === 1 ? burada[0]! : null;
 }
 export const URETIM_ETIKETI_KAYITSIZ = 'Bu üretim etiketinin emrinin bu istasyonda açık işi ya da malzeme kartı yok';
+// 4706: bağlantı yokken malzeme etiketinin kartı: karekoddaki emir ve lot terminalin elindeki kartlarda aranır; emri yazmayan etikette null.
+export const etiketinYerelKarti = <K extends { uretimEmriId?: number; etiket?: string; lotNo?: string | null; istasyondaSatirVar?: boolean }>(
+  t: { emirId: number | null; lotNo: string | null }, kartlar: readonly K[],
+): K | null => (t.emirId === null ? null : uretimEtiketiKarti({ emirId: t.emirId, lotNo: t.lotNo }, kartlar));
+export const BAGLANTISIZ_TESLIM = 'bağlantı yok, teslim alma yapılmadı';
 export const KART_DEGIL_ILETISI = 'Malzeme kartı ya da etiketi değil; malzeme ve lot üst çubuktaki Okut panelinde okutulur';
 export const TESLIM_YETKISIZ_ILETISI = 'Teslim almaya yetkiniz yok; işi açmak için malzeme kartını okutun';
-export const NUMUNE_KARTI_ILETISI = 'Teslim etiketiyle numune gönderilmez; bu işin malzeme kartını okutun';
 export const KART_YOK_ILETISI = 'Bu kart bu istasyondaki işlerin kartı değil';
 
 const yaziAlani = (h: EventTarget | null): boolean =>

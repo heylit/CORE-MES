@@ -48,7 +48,7 @@ describe('Üretim lotu kartında üç seçenek (4620 D4b)', () => {
   it('yoldaki lot: Teslim al açık ve önerilen, ötekiler kapalı ve nedeni yazılı; Teslim al teslimi alır', async () => {
     const istekler = sunucuKur(OPERATOR, { ...AKIS, 'POST /stok/teslimler/501/teslim-al': () => json(200, { teslim: { ...GELEN, durum: 'teslim' } }) });
     ciz(cevap({ isEmri: kapali('Lot yolda; önce teslim alınsın.'), teslimEt: kapali('Lot yolda; önce teslim alınsın.'), teslimAl: { acik: true, metin: 'Freze 2 için yolda · 10' }, onerilen: 'teslim-al' }, { gelenler: [GELEN] }));
-    expect(screen.getByRole('group', { name: 'Refakat kartı ile ne yapılacak' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Malzeme kartı ile ne yapılacak' })).toBeTruthy();
     expect(dugme('İş emri').disabled).toBe(true);
     expect(dugme('Teslim et').disabled).toBe(true);
     expect(dugme('Teslim al').disabled).toBe(false);
@@ -78,6 +78,6 @@ describe('Üretim lotu kartında üç seçenek (4620 D4b)', () => {
     expect(dugme('Teslim et').disabled).toBe(true);
     cleanup();
     ciz(cevap(undefined, { anaEylem: 'teslim-et', refakat: { ...KART, etiket: 'UE-000001-P1' } }));
-    expect(screen.queryByRole('group', { name: 'Refakat kartı ile ne yapılacak' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Malzeme kartı ile ne yapılacak' })).toBeNull();
   });
 });

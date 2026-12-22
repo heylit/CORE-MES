@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1403,6 +1403,11 @@ describe('4666 teslimin adımı parçanın rotadaki yerinden', () => {
     assert.equal(teslimAdimiBul(dogrusal, 101, DEPO), null);
     assert.equal(parcaninCiktigiAdim(dogrusal, 101)?.opNo, 10);
     assert.equal(parcaninSiradakiAdimi(dogrusal, 101)?.opNo, 20);
+  });
+  test('4706: malzemesi bitmiş kartın adımı, malzemeyi harcayanın bitmemiş sonrakisidir; harcayan bilinmiyorsa ilk açık adım', () => {
+    assert.equal(islenenLotunAdimi(dogrusal, 2)?.opNo, 30);
+    assert.equal(islenenLotunAdimi(dogrusal, null)?.opNo, 20);
+    assert.equal(islenenLotunAdimi(dogrusal, 9), null);
   });
   test('kabul 2: OP 80 parçası aynı istasyona gider: OP 90', () => {
     assert.equal(teslimAdimiBul(dogrusal, 108, DEPO)?.opNo, 90);

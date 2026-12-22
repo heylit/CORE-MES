@@ -587,6 +587,9 @@ describe('markalama (gerçek PostgreSQL)', () => {
     const kod = async (metin: string) => emirAraCevabi.parse((await istek('operator', 'GET', `/markalama/emir-ara?metin=${encodeURIComponent(metin)}`)).govde).emirler.map((x) => x.id);
     assert.deepEqual(await kod(`UE:${e1}`), [e1], 'refakat kartı karekodu emir kimliğini taşır');
     assert.deepEqual(await kod(`${emirNo}-P1`), [e1], 'kart etiketi emir numarasına çevrilir');
+    assert.deepEqual(await kod(`CM1/RP:4/UE:${e1}/LOT:UL-2600004`), [e1], 'malzeme kartı karekodundaki emre çözülür');
+    assert.deepEqual(await kod(`CM1/TS:4/UE:${e1}`), [e1], 'malzeme etiketi de');
+    assert.deepEqual(await kod('RP:4'), [], 'emri yazmayan kart bulunmaz');
     assert.deepEqual(await kod('UE:2147483647'), [], 'olmayan emir boş');
 
     const ops = await istek('operator', 'GET', `/markalama/emirler/${e1}/operasyonlar`);

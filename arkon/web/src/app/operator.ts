@@ -182,7 +182,7 @@ export function App({ preview }) {
       if (r.sira !== ai && o.state === 'running') { say('Çalışan iş var · ' + orders[r.sira].no + ' için önce bu işi duraklat', 'alert', 'var(--hazard)'); return; }
       setAi(r.sira); setMv('prod');
       setOrders(l => l.map((x, j) => j === r.sira ? Object.assign({}, x, { kart, fresh: false }) : x));
-      say('İş emri açıldı: ' + orders[r.sira].no + ' · refakat kartıyla', 'check', 'var(--run)');
+      say('İş emri açıldı: ' + orders[r.sira].no + ' · malzeme kartıyla', 'check', 'var(--run)');
       return;
     }
     const i = emirSirasi(orders, id); if (i < 0) { if (orders.some(x => x.pkg)) emirIstegi.current = null; return; }

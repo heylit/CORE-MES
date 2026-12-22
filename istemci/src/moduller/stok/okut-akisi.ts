@@ -35,7 +35,7 @@ const KISI_ILETISI = 'Kişinin kodu kaynak olmaz; önce malzemeyi okut, kişiyi 
 // 614 3a: emir kimliğini (UE:) taşıyan etiket teslimde geçmez; malzeme depodan verilen refakat kartıyla gider. Aynı QR'ı emrin kartı,
 // sevk kolisi, hatalı parça etiketi ve fason belgesi taşır; ileti hangisi olduğunu bilmediği için hepsini sayar.
 export const EMIR_ETIKETI_ILETISI = (emirId: number): string =>
-  `Üretim emri etiketi (Emir #${emirId}: emir kartı, koli, hatalı parça ya da fason). Okut'ta taşınmaz; lot etiketini ya da depodan verilen refakat kartını okut.`;
+  `Üretim emri etiketi (Emir #${emirId}: emir kartı, koli, hatalı parça ya da fason). Okut'ta taşınmaz; lot etiketini ya da depodan verilen malzeme kartını okut.`;
 // Raf stok yeri değildir: göz seçilir (panel rafın gözlerini düğme olarak gösterir) ya da gözün etiketi okutulur.
 export const RAF_ILETISI = (kod: string): string => `Raf ${kod}: gözü seç ya da gözün etiketini okut.`;
 const yerAdi = (y: OkutYeri): string => (y.ad ? `${y.ad} (${y.kod})` : y.kod);

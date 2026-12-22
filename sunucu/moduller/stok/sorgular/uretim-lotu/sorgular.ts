@@ -296,6 +296,16 @@ export const partiLotlari = async (db: Db, partiIdler: readonly number[]): Promi
 export const tuketimSoyuYaz = (db: Db, t: { ustId: number; altId: number; miktar: string; kisiId: number; hareketId: number }): Promise<unknown> =>
   db.sorgu(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)
      VALUES ($1, $2, 'tuketim', $3, $4, $5)`, [t.ustId, t.altId, t.miktar, t.kisiId, t.hareketId]);
+// 4706: lotun malzemesinin en son işlendiği lot (geri alınan bağ sayılmaz).
+export const tuketenLot = async (db: Db, lotId: number): Promise<number | null> =>
+  (await db.tek<{ id: number }>(
+    `SELECT alt_refakat_partisi_id AS id FROM stok_uretim_lotu_soyu WHERE ust_refakat_partisi_id = $1 AND tur = 'tuketim'
+      GROUP BY alt_refakat_partisi_id HAVING sum(miktar) > 0 ORDER BY max(id) DESC LIMIT 1`, [lotId]))?.id ?? null;
+// Lotun malzemesini en son harcayan iş emri (elle yazılan sarfta null); hiç harcanmadıysa satır yok.
+export const lotunSonSarfi = (db: Db, lotId: number): Promise<{ isEmriId: number | null } | null> =>
+  db.tek(`SELECT h.is_emri_id::int AS "isEmriId" FROM stok_parti p JOIN stok_hareketi h ON h.parti_id = p.id
+           WHERE p.refakat_partisi_id = $1 AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf'
+             AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) ORDER BY h.id DESC LIMIT 1`, [lotId]);
 // Geri alınan sarfın olumlu tüketim satırı aynı miktarla eksiye yazılır (miktar yeniden hesaplanmaz); satır yoksa yazılmaz.
 export const tuketimSoyuGeriAl = (db: Db, g: { sarfId: number; geriAlmaId: number; kisiId: number }): Promise<{ ustId: number; altId: number } | null> =>
   db.tek(`INSERT INTO stok_uretim_lotu_soyu (ust_refakat_partisi_id, alt_refakat_partisi_id, tur, miktar, kisi_id, hareket_id)

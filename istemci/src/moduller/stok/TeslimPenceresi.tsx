@@ -111,7 +111,7 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
     onSuccess: (c, kod) => {
       if (c.tur === 'yer' || c.tur === 'raf') { setIleti({ ton: 'hata', metin: 'Bu bir konum etiketi. Malzemenin üstündeki lot etiketini okutun.' }); return; }
       if (c.tur !== 'malzeme') { setIleti({ ton: 'hata', metin: `${kod} kayıtlı bir lot etiketi değil.` }); return; }
-      if (c.refakat) { setIleti({ ton: 'hata', metin: 'Bu bir refakat kartı. Verilecek malzemenin lot etiketini okutun.' }); return; }
+      if (c.refakat) { setIleti({ ton: 'hata', metin: 'Bu bir malzeme kartı. Verilecek malzemenin lot etiketini okutun.' }); return; }
       if (c.malzeme.id !== istek.malzemeId) { setIleti({ ton: 'hata', metin: `${c.parti?.etiket ?? kod} başka malzemenin: ${c.malzeme.ad ?? c.malzeme.kod ?? ''}. İstenen: ${istek.malzemeAd ?? ''}.` }); return; }
       const lotsuzVar = lotlar.some((x) => x.partiId === null);
       if (c.parti === null && !lotsuzVar) { setIleti({ ton: 'hata', metin: 'Malzeme etiketi okundu; hangi lot olduğu belli değil. Lot etiketini okutun.' }); return; }
@@ -124,7 +124,7 @@ function useTeslim(istek: MalzemeIstegi, hazirLot: HazirLot | undefined) {
   const okundu = (ham: string) => {
     const k = kodTuru(ham);
     if (k.tur === 'konum' || k.tur === 'raf') { setIleti({ ton: 'hata', metin: 'Bu bir konum etiketi. Malzemenin üstündeki lot etiketini okutun.' }); return; }
-    if (k.tur === 'refakat-partisi' || k.tur === 'uretim-emri') { setIleti({ ton: 'hata', metin: 'Bu bir refakat kartı. Verilecek malzemenin lot etiketini okutun.' }); return; }
+    if (k.tur === 'refakat-partisi' || k.tur === 'uretim-emri') { setIleti({ ton: 'hata', metin: 'Bu bir malzeme kartı. Verilecek malzemenin lot etiketini okutun.' }); return; }
     if (k.tur === 'komut') return;
     coz.mutate(ham.trim());
   };
