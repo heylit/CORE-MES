@@ -257,6 +257,8 @@ describe('arkon günlük hedef (gerçek PostgreSQL)', () => {
       [is.emirId, is.isEmriId, m2.id, saat('11:00', GUN), yoneticiId],
     );
     await sayim(is.emirId, is.isEmriId, 'saglam', 25, saat('12:00', GUN));
+    // Hurda yapılana girmez, makine payına da.
+    await sayim(is.emirId, is.isEmriId, 'hurda', 4, saat('12:30', GUN));
     const an = Date.parse(saat('16:00', GUN));
     const canli = await vt().tx((db) => gunlukHedefleri(db, { tarih: GUN }, an));
     const ikisi = (r: GunlukHedefCevabi) => [m1.id, m2.id].map((id) => { const k = makineSatiri(r, id)!; return [k.planlanan, k.kesin, k.yapilan]; });
