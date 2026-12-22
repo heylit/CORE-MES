@@ -17,7 +17,7 @@ import { BUDANAN_DEPOLAR, budanacakAnahtarlar, yerelKayitBudanir } from './kayit
 import { sunucuyaGonderilir } from './kayit-gonderimi';
 import { KAYIT_REDDI_OLAYI, gonderimSonucu, iletiHataKarari } from './gonderim-hatasi';
 import { baskasininKayitSayisi } from './bekleyen-kayit';
-import { kuyrukGonderilir } from './kuyruk';
+import { bekleyenKararla, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir, type KararliOge } from './kuyruk';
 import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, KAYIT_SONUCU_OLAYI, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
 import { oturumKisisi } from './oturum-kisisi';
 import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
@@ -34,7 +34,7 @@ export type BusIn = BusMsg & Record<string, any>;
 export interface MerkezBelgesi { id: number; ad: string; tur: string; harf: string; revKodu?: string | null; tip: 'pdf' | 'model'; dosyaAdi: string; ozet: string; malzemeninMi?: boolean }
 export interface ApiOpts { timeout?: number; noAuth?: boolean; raw?: boolean }
 export interface LogQuery { machine?: string | null; wc?: string | null; from?: number | null; to?: number | null; order?: string | null; pkg?: string | null; item?: number | string | null; limit?: number | null }
-type OutboxItem = { at?: number; uid?: string; red?: KuyrukReddi; yeniden?: boolean } & ({ op: 'put'; store: string; id: string } | { op: 'del'; store: string; id: string; base?: number } | { op: 'log'; kind: string; row: Record<string, unknown> });
+type OutboxItem = { at?: number; uid?: string; red?: KuyrukReddi; yeniden?: boolean } & ({ op: 'put'; store: string; id: string; karar?: unknown } | { op: 'del'; store: string; id: string; base?: number } | { op: 'log'; kind: string; row: Record<string, unknown> });
 interface LocalUser { id: string; name: string; role: Role; wcs?: string[]; active?: boolean; pin: string }
 export interface UserSave { id: string; name: string; role: Role; wcs?: string[]; active?: boolean; pin?: string }
 /** sunucu / bağlantı hatası: offline = sunucuya ulaşılamadı (kuyruğa alınır), status = HTTP kodu, body = sunucunun yanıtı */
@@ -306,7 +306,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         // başka kişinin kuyruğa aldığı öğe: o kişi yeniden girene kadar bekler (sıra kişi başına korunur)
         if (yolda.has(k) || kararBekler(it) || !kuyrukGonderilir(it, session && session.user ? session.user.id : null)) continue;
         try {
-          if (it.op === 'put') { const v = it.store === 'kv' ? await L.get('kv', it.id) : await L.get(it.store, it.id); if (v !== undefined) await sirayla(tabanAnahtari(it.store, it.id), () => remotePut(it.store, it.id, v)); }
+          if (it.op === 'put') { const v = it.store === 'kv' ? await L.get('kv', it.id) : await L.get(it.store, it.id); if (v !== undefined) await sirayla(tabanAnahtari(it.store, it.id), () => remotePut(it.store, it.id, it.karar === undefined ? v : { ...v, lotKarari: it.karar })); }
           else if (it.op === 'del') await remoteDel(it.store, it.id, it.base);
           else if (it.op === 'log') {
             const cevap = await api('POST', '/log/' + it.kind, [it.row]);
@@ -398,7 +398,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         const cur = e.body.cur, rd = await belgeCoz(s, cur.d), remote = s === 'kv' ? rd.v : rd;
         const { doc: merged, cakisan } = merge3(hazirVeriTabani(t ? t.doc : undefined, remote), v, remote);
         tabanYaz(s, id, cur.u, remote, cur.d); v = merged;
-        await L.put(s, merged, s === 'kv' ? id : undefined).catch(() => {});
+        await L.put(s, s === 'results' ? karariAyir(merged) : merged, s === 'kv' ? id : undefined).catch(() => {});
         deliver({ type: '$merged', store: s, id });
         if (cakisan.length) try { window.dispatchEvent(new CustomEvent(CAKISMA_OLAYI, { detail: { store: s, id, alanlar: cakisan, msg: CAKISMA_ILETISI } })); } catch (x) {}
       }
@@ -424,6 +424,10 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   // çakışma birleştirmesinde kaybolmaz, değiştirmeyen yazım da onu silmez.
   const hazirVeriEksik = (yerel: any, kablo: any): boolean => !!(kablo && typeof kablo === 'object' && 'derived' in kablo && !(yerel && typeof yerel === 'object' && 'derived' in yerel));
   const hazirVeriTabani = (taban: any, uzak: any): any => (hazirVeriEksik(taban, uzak) && taban && typeof taban === 'object' ? Object.assign({}, taban, { derived: uzak.derived }) : taban);
+  async function aynadan(s: string, k: string): Promise<Doc> {
+    const v = await aynaCoz(s, await L.get(s, k));
+    return s === 'results' ? bekleyenKararla(v, (await L.all('outbox')) as KararliOge[], k) : v;
+  }
   async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); return out; }
   const DB = {
     async all(s: string): Promise<Doc[]> {
@@ -448,21 +452,23 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       if (okunmaz(s)) return undefined;
       if (!remoteOk(s, k)) return aynaCoz(s, await L.get(s, k));
       try {
-        const pend = (await L.all('outbox')).some((x: OutboxItem) => 'store' in x && x.store === s && x.id === k); if (pend) return aynaCoz(s, await L.get(s, k));
+        const pend = (await L.all('outbox')).some((x: OutboxItem) => 'store' in x && x.store === s && x.id === k); if (pend) return aynadan(s, k);
         const r = await api('GET', '/doc/' + s + '/' + encodeURIComponent(k));
         if (r === undefined || r === null) return undefined;
         const m = memo[s] = memo[s] || {};
         // Aynı sürümün hazır verisiz liste kopyası bellekteyse tam belge yine çözülür (4214).
         if (!bellekteGuncel(s, k, r.u) || hazirVeriEksik(m[k].doc, r.d)) { const d = await belgeCoz(s, r.d); tabanYaz(s, k, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[k].doc, s === 'kv' ? k : undefined).catch(() => {}); }
         return m[k].doc;
-      } catch (e: any) { if (e.offline) return aynaCoz(s, await L.get(s, k)); throw e; }
+      } catch (e: any) { if (e.offline) return aynadan(s, k); throw e; }
     },
     async put(s: string, v: Doc, k?: string): Promise<void> {
-      await L.put(s, v, k);
       const id = k !== undefined ? k : v && v.id;
+      const karar = s === 'results' && remoteOk(s, id) ? kayitsizKarar(v) : undefined;
+      const gonderilen = karar !== undefined && kararKuyrukta((await L.all('outbox')) as KararliOge[], id, karar) ? undefined : karar;
+      await L.put(s, karar === undefined ? v : karariAyir(v), k);
       if (!remoteOk(s, id)) return;
       const sahip = oturumSahibi();
-      await gonder({ op: 'put', store: s, id }, sahip, () => sirayla(tabanAnahtari(s, id), () => remotePut(s, id, v)));
+      await gonder({ op: 'put', store: s, id, ...(gonderilen === undefined ? {} : { karar: gonderilen }) }, sahip, () => sirayla(tabanAnahtari(s, id), () => remotePut(s, id, gonderilen === karar ? v : karariAyir(v))));
     },
     async del(s: string, k: string): Promise<void> {
       const t = remoteOk(s, k) ? await taban(s, k) : undefined, base = t ? t.u : undefined;
