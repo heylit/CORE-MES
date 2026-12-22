@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { DEPOCU, json, type Istek } from './test-ortak.tsx';
+import { DEPOCU, acEkran, json, sunucuKur, type Istek } from './test-ortak.tsx';
+import { HizliMalKabul } from './HizliMalKabul.tsx';
 import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
@@ -295,6 +296,38 @@ describe('Teslim al: Mal kabul', () => {
       tur: 'satin_alma', satirlar: [{ malzemeId: 901, miktar: '12', konumId: 7, siparisSatirId: 31, ambalaj: { tur: 'koli', olcu: 'm', adet: 2 } }],
     }));
     expect(await within(panel).findByText(/rafa girdi \(MK-000012\)/)).toBeTruthy();
+  });
+
+  it('4682: GKK isteyen malzemede raf okutulmaz; karantinaya teslim alınır, konum gönderilmez', async () => {
+    const { istekler, panel } = await kabulBaslat({
+      'GET /stok/kod-coz': () => json(200, { ...MLZ, ozet: { ...MLZ.ozet, gkk: true } }),
+      'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [SIPARIS(31, 901)] }),
+      'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1] }),
+    });
+    const dugme = await within(panel).findByRole('button', { name: 'Karantinaya teslim al' }) as HTMLButtonElement;
+    expect(within(panel).queryByRole('button', { name: 'Rafı okut' })).toBeNull();
+    await waitFor(() => expect(dugme.disabled).toBe(false));
+    fireEvent.click(dugme);
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(true));
+    expect((istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde as { satirlar: object[] }).satirlar[0]).not.toHaveProperty('konumId');
+  });
+
+  it("4682: raf önceden okutulmuş olsa da GKK'lı malzemenin gövdesinde konum gitmez; GKK'sızda o rafa girer", async () => {
+    for (const [gkk, dugme] of [[true, 'Karantinaya teslim al'], [false, 'Aktif konuma teslim al']] as const) {
+      const istekler = sunucuKur(DEPOCU, {
+        'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] }),
+        'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1] }),
+      });
+      acEkran(<HizliMalKabul malzeme={{ ...OZET, gkk }} konumId={7} bekleyenAc={() => {}} bitti={() => {}} />);
+      fireEvent.change(await screen.findByLabelText(/^Sayılan miktar/), { target: { value: '12' } });
+      const d = await screen.findByRole('button', { name: dugme }) as HTMLButtonElement;
+      await waitFor(() => expect(d.disabled).toBe(false));
+      fireEvent.click(d);
+      await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(true));
+      const satir = (istekler.find((i) => i.yol === '/stok/mal-kabul')!.govde as { satirlar: { konumId?: number }[] }).satirlar[0]!;
+      expect(satir.konumId).toBe(gkk ? undefined : 7);
+      cleanup();
+    }
   });
 
   it('açık siparişi olmayan malzeme diğer girişi olarak alınır, sipariş satırı gönderilmez (soru 91 a)', async () => {
