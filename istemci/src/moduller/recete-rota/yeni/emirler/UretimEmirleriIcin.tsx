@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Dugme, DurumKutusu, Pencere, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Menu, Pencere, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { RrSaglayici } from '../ReceteRotaYeni.tsx';
 import { sekmeAdresi, type SekmeAnahtari, type YonlenenAnahtar } from '../sekmeler.ts';
@@ -106,8 +106,10 @@ export type EmirParcasiTuru = 'islemler' | 'adimlar' | 'malzeme';
 // Adım tablosunu Üretim Emirleri çizer (3581: statü, hazırlık, ayrıntı); bu modül satırları verir. Verilmezse eski adım listesi çizilir.
 export type SatirEki = AdimTablosuYuvasi;
 
-// ekOgeler: Üretim Emirleri'nin kendi işlemleri (3050 a "Beklet"); "İşlemler" menüsüne girer.
-export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler }: { kayitNo: number; parca: EmirParcasiTuru; satirEki?: SatirEki; ekOgeler?: readonly MenuOgesi[] }) {
+// ekOgeler: Üretim Emirleri'nin kendi işlemleri (3050 a "Beklet"), baglantilar: emri başka ekranda açan maddeleri; "İşlemler" menüsüne girer.
+export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler, baglantilar }: {
+  kayitNo: number; parca: EmirParcasiTuru; satirEki?: SatirEki; ekOgeler?: readonly MenuOgesi[]; baglantilar?: readonly MenuOgesi[];
+}) {
   const yetki = useRrYetkisi();
   const veri = useRrVerisi(yetki.oku);
   const komut = useEmirKomutu();
@@ -116,9 +118,12 @@ export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler }: { kayitNo: n
   const d = veri.data?.durum;
   if (!yetki.oku) return null;
   if (veri.isPending) return parca === 'islemler' ? null : <DurumKutusu durum="yukleniyor" />;
-  if (veri.isError) return parca === 'islemler' ? null : <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." yenile={() => { void veri.refetch(); }} />;
+  // Emrin bu modülde karşılığı yoksa (kartsız eski emir) işlem menüsü çizilmez; bağlantılar yine erişilir kalır.
+  const yalnizBaglanti = parca === 'islemler' && baglantilar !== undefined && baglantilar.length > 0
+    ? <Menu etiket="Emri başka ekranda aç" metin="Bağlantılar" simge="expand" ogeler={baglantilar} /> : null;
+  if (veri.isError) return parca === 'islemler' ? yalnizBaglanti : <DurumKutusu durum="hata" mesaj="Emrin adımları alınamadı." yenile={() => { void veri.refetch(); }} />;
   const emir = d?.emirler?.orders.find((x) => x.kayitNo === kayitNo) ?? null;
-  if (!d || !emir) return null;
+  if (!d || !emir) return yalnizBaglanti;
   const kayitNoBul = (id: string) => d.emirler?.orders.find((x) => x.id === id)?.kayitNo;
   const ortak = {
     durum: d, emir, yetki, komut, git: sekmeyeGit,
@@ -131,7 +136,7 @@ export function EmirParcasi({ kayitNo, parca, satirEki, ekOgeler }: { kayitNo: n
       <Dugme onClick={komut.uyariKapat}>Tamam</Dugme>
     </div>
   );
-  if (parca === 'islemler') return <>{uyari}<EmirIslemDugmeleri {...ortak} ekOgeler={ekOgeler} /></>;
+  if (parca === 'islemler') return <>{uyari}<EmirIslemDugmeleri {...ortak} ekOgeler={ekOgeler} baglantilar={baglantilar} /></>;
   return (
     <div className="tc-rr3" data-parca="R3">
       {uyari}

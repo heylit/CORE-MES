@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { AdimliEmirAyrintisi, Emir, EmirAyrintiCevabi, EmirIlerlemesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
+import { gunMetni, zamanMetni } from './gorunum.ts';
+import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+
+// 4710: emir sayfasının sekmelerden önceki bölümü ve "Emir bilgileri" sekmesi. Veriler uydurmadır.
+const EMIR = {
+  id: 5, emirNo: 'ORN-0005', parcaNo: 'ORN-005', parcaAd: 'Örnek flanş', adet: 40, istasyon: { id: 3, ad: 'Örnek İstasyon' }, durum: 'basladi', acan: { id: 7, ad: 'Deneme Planlamaci' },
+  acilma: '2027-01-02T08:00:00+00:00', baslama: '2027-01-04T08:00:00+00:00', bitis: null, iptal: null, saglamAdet: null, malzemeNo: 501,
+  canli: { calisma: 'calisiyor', saglam: 31, hurda: 1, durusNedeni: null, durusBaslangic: null },
+} as unknown as Emir;
+const PLAN_BITISI = '2027-01-18T14:00:00+00:00';
+const TARIHLI = { ...EMIR, termin: '2027-01-20', musteriTermini: '2027-02-10', planBitis: PLAN_BITISI } as Emir;
+const ILERLEME: EmirIlerlemesi = {
+  esas: 'adim', rota: 33, adimlar: ([[10, 'tamam', 40], [20, 'calisiyor', 31], [30, 'calisiyor', 12]] as const)
+    .map(([opNo, durum, yapilan]) => ({ opNo, ad: `Örnek iş ${String(opNo)}`, dal: null, durum, hedef: 40, yapilan, yuzde: 0 })),
+};
+const ADIMLI = {
+  id: 5, emirNo: 'ORN-0005', urun: { id: 501, kod: 'ORN-005', ad: 'Örnek flanş' }, adet: 40, oncelik: 1, baslangic: '2027-01-04', teslim: '2027-01-20', durum: 'basladi', arsiv: false,
+  kaynakRotaRevizyonId: 1, adimSayisi: 0, tamamAdim: 0, siradaki: null, aciklama: null, acilma: '2027-01-02T08:00:00+00:00', surum: 4, eski: null, emirTuru: 'seri', isEmirleri: [],
+} satisfies AdimliEmirAyrintisi;
+const YETKILI: Kullanici = { ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.recete-rota'] };
+const Yer = () => { const y = useLocation(); return <p>Yer: {y.pathname}{y.search}</p>; };
+const parcalar: EmirParcalari = {
+  sar: (icerik) => icerik,
+  islemler: (id, ek, baglantilar) => <ul aria-label={`İşlemler ${String(id)}`}>{[...ek, ...baglantilar].map((o) => <li key={o.anahtar}><button type="button" onClick={o.sec}>{o.baslik}</button></li>)}</ul>,
+  adimlar: () => <p>adım tablosu</p>,
+  malzeme: () => null,
+};
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+async function sayfa({ kullanici = YETKILI, emir = TARIHLI, ek = {}, adres = '', p = parcalar }: {
+  kullanici?: Kullanici; emir?: Emir; ek?: Partial<EmirAyrintiCevabi>; adres?: string; p?: EmirParcalari | null;
+} = {}) {
+  sunucuKur(kullanici, {
+    'GET /uretim-emirleri/5': () => json(200, { emir, kayitlar: [], ilerleme: ILERLEME, ...ek } satisfies EmirAyrintiCevabi),
+    'GET /adimli-emirler/5': () => json(200, { emir: ADIMLI }),
+  });
+  ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={p ?? undefined} /> }, { yol: '/recete-rota/schema', ekran: Yer }], `/uretim-emirleri/5${adres}`);
+  await screen.findByRole('heading', { name: 'ORN-0005' });
+}
+const serit = () => Object.fromEntries([...document.querySelectorAll('dl[aria-label="Emrin ana bilgileri"] > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]));
+const urunKutusu = () => within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText('Biten ürün').closest('.tc-emir-ozet')!;
+
+describe('Emir sayfası: bilgi şeridi (4710)', () => {
+  it('adet, teslim, sipariş termini, planlanan bitiş, öncelik ve istasyon tek şeritte', async () => {
+    await sayfa();
+    await waitFor(() => { expect(serit()['Öncelik']).toBe('Acil'); });
+    expect(serit()).toEqual({
+      Adet: '40', Teslim: gunMetni('2027-01-20'), 'Sipariş termini': gunMetni('2027-02-10'), 'Planlanan bitiş': zamanMetni(PLAN_BITISI), 'Öncelik': 'Acil', 'İstasyon': 'Örnek İstasyon',
+    });
+  });
+
+  it('bilinmeyen tarih "—", açık emirde plan yoksa "Planda yok", istasyonsuz emir "Atanmamış"; biten emirde plan aranmaz', async () => {
+    await sayfa({ emir: { ...EMIR, istasyon: null } as unknown as Emir });
+    expect(serit()).toMatchObject({ Teslim: '—', 'Sipariş termini': '—', 'Planlanan bitiş': 'Planda yok', 'İstasyon': 'Atanmamış' });
+    cleanup();
+    await sayfa({ emir: { ...EMIR, durum: 'bitti', bitis: '2027-01-10T08:00:00+00:00', saglamAdet: 40 } as Emir });
+    expect(serit()['Planlanan bitiş']).toBe('—');
+  });
+
+  it('iş emirli emri okuyamayan kişide öncelik hücresi çizilmez', async () => {
+    await sayfa({ kullanici: { ...OKUYUCU, islemler: ['sayfa.adim-durumu'] } });
+    expect(Object.keys(serit())).toEqual(['Adet', 'Teslim', 'Sipariş termini', 'Planlanan bitiş', 'İstasyon']);
+  });
+});
+
+describe('Emir sayfası: biten ürün (4710)', () => {
+  it('son adımın çıkışını ve hangi adım olduğunu yazar; kollardaki hurda ayrı', async () => {
+    await sayfa({ ek: { kolHurdasi: 2 } });
+    expect(urunKutusu().querySelector('.tc-emir-ozet-deger')?.textContent).toBe('12 / 40');
+    // Ayraç önündeki kelimeye bağlıdır; satır başına düşmez.
+    expect(urunKutusu().querySelector('.tc-emir-ozet-alt')?.textContent).toBe('OP 30 çıkışı\u00a0· Hurda 1\u00a0· Kollardaki hurda 2');
+    expect(urunKutusu().querySelector('progress')?.value).toBe(30);
+  });
+});
+
+describe('Emir sayfası: başlıkta parça revizyonu (4710)', () => {
+  it('seçilmemiş revizyon Emir bilgileri ile aynı sözle yazılır; seçilmişte kodu', async () => {
+    const rev = () => document.querySelector('.tc-emir-bas-parca .tc-emir-rev')?.textContent;
+    await sayfa({ emir: { ...EMIR, parcaRevizyonu: null } as Emir, adres: '?sekme=bilgi' });
+    expect(rev()).toBe('Rev seçilmemiş');
+    expect(screen.getByText('Parça revizyonu', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Seçilmemiş');
+    cleanup();
+    await sayfa({ emir: { ...EMIR, parcaRevizyonu: '01' } as Emir });
+    expect(rev()).toBe('Rev 01');
+  });
+});
+
+describe('Emir sayfası: tek işlem menüsü (4710)', () => {
+  it('bağlantılar İşlemler menüsüne girer; ayrı Bağlantılar menüsü yok; emrin ürününün rotası açılır', async () => {
+    await sayfa();
+    expect(screen.queryByRole('button', { name: 'Emri başka ekranda aç' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('list', { name: 'İşlemler 5' })).getByRole('button', { name: 'Rotasını gör' }));
+    expect(await screen.findByText('Yer: /recete-rota/schema?urun=501')).toBeTruthy();
+  });
+
+  it('işlem menüsü olmayan sayfada bağlantılar başlıkta kendi menüsünde kalır', async () => {
+    await sayfa({ p: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Emri başka ekranda aç' }));
+    expect(screen.getByRole('menuitem', { name: 'Rotasını gör' })).toBeTruthy();
+  });
+});
+
+describe('Emir sayfası: Emir bilgileri sekmesi (4710)', () => {
+  it('künye yalnız kendi sekmesindedir; adresten de açılır', async () => {
+    await sayfa();
+    expect(screen.queryByRole('region', { name: 'Emir bilgileri' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Emir bilgileri' }));
+    expect(within(await screen.findByRole('region', { name: 'Emir bilgileri' })).getByText('Deneme Planlamaci')).toBeTruthy();
+    expect(screen.queryByText('adım tablosu')).toBeNull();
+    cleanup();
+    await sayfa({ adres: '?sekme=bilgi' });
+    expect(screen.getByRole('tab', { name: 'Emir bilgileri' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Emir bilgileri' })).toBeTruthy();
+  });
+});

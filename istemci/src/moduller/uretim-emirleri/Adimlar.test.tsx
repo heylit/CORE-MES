@@ -21,10 +21,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
   const ayrinti = (emir: Emir, ek: Partial<EmirAyrintiCevabi> = {}) =>
     json(200, { emir, kayitlar: [], adimlar: [], ...ek } satisfies EmirAyrintiCevabi);
-  // 3039: emrin canlı hâli başlıktaki durum rozetinde ve dört özet kutusundadır (Sağlam / emir adedi, Rota ilerlemesi, Şu an, Son hareket).
+  // 3039: emrin canlı hâli başlıktaki durum rozetinde ve dört özet kutusundadır (Biten ürün, Rota ilerlemesi, Şu an, Son hareket).
   const kutu = (baslik: string) => {
     const k = within(screen.getByRole('group', { name: 'Emrin özeti' })).getByText(baslik).closest('.tc-emir-ozet')!;
-    return { deger: k.querySelector('.tc-emir-ozet-deger')?.textContent, alt: k.querySelector('.tc-emir-ozet-alt')?.textContent ?? null };
+    return { deger: k.querySelector('.tc-emir-ozet-deger')?.textContent, alt: k.querySelector('.tc-emir-ozet-alt')?.textContent?.replaceAll('\u00a0', ' ') ?? null };
   };
   const saat = (z: string) => new Date(z).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
   const ilerleme = (durum: 'calisiyor' | 'bekliyor'): EmirAyrintiCevabi['ilerleme'] => ({
@@ -56,7 +56,7 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
   it('çalışıyor: rozet, sayaçlar; duruş satırı yok', async () => {
     await ayrintiAc(basladi(1, { ...CANLI, hurda: 2 }), { ilerleme: ilerleme('calisiyor') });
     expect(screen.getByText('Başladı · Çalışıyor')).toBeTruthy();
-    expect(kutu('Sağlam / emir adedi')).toEqual({ deger: '4 / 10', alt: 'Hurda 2' });
+    expect(kutu('Biten ürün')).toEqual({ deger: '4 / 10', alt: 'OP 10 çıkışı · Hurda 2' });
     expect(kutu('Şu an')).toEqual({ deger: 'OP 10 Tornalama', alt: 'Çalışıyor · 4 / 10' });
     expect(screen.queryByText(/Durdu:/)).toBeNull();
   });
@@ -79,14 +79,14 @@ describe('Ayrıntı: canlı durum, adımlar, yeni defter olayları', () => {
       ...basladi(4, { ...CANLI, calisma: null, saglam: 12, hurda: 3 }), durum: 'bitti', bitis: '2026-10-06T11:00:00+00:00', saglamAdet: 12,
     });
     expect(screen.getByText('Üretimi bitti', { selector: '.tc-rozet' })).toBeTruthy();
-    expect(kutu('Sağlam / emir adedi')).toEqual({ deger: '12 / 10', alt: 'Hurda 3' });
+    expect(kutu('Biten ürün')).toEqual({ deger: '12 / 10', alt: 'Hurda 3' });
     expect(kutu('Şu an')).toEqual({ deger: 'Bütün adımlar bitti', alt: 'Emir adedinden 2 fazla' });
   });
 
   it('planlı: sayaç ve duruş yok, sağlam adet "—"', async () => {
     await ayrintiAc({ ...TEMEL, id: 5, emirNo: 'UE-000005', durum: 'planli' });
     expect(screen.getByText('Planlı', { selector: '.tc-rozet' })).toBeTruthy();
-    expect(kutu('Sağlam / emir adedi')).toEqual({ deger: '— / 10', alt: null });
+    expect(kutu('Biten ürün')).toEqual({ deger: '— / 10', alt: null });
   });
 
   it('adımlar salt okunur gösterilir; tamamlayan ve saat notta; adımsız emirde bölüm yok', async () => {

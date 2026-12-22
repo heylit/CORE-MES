@@ -148,11 +148,11 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(within(oge).getByText('Dış kontrol; yeri rotadan gelir.')).toBeTruthy();
   });
 
-  it('eski "Hazırlık durumu" adresi (?sekme=hazirlik) Adımlar ve hazırlık sekmesine gider; ayrı sekme yok', async () => {
+  it('eski "Hazırlık durumu" adresi (?sekme=hazirlik) İş emirleri sekmesine gider; ayrı sekme yok', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5?sekme=hazirlik');
     await tabloAl();
-    expect(screen.getByRole('tab', { name: 'Adımlar ve hazırlık' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'İş emirleri' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: 'Hazırlık durumu' })).toBeNull();
   });
 });
@@ -302,6 +302,7 @@ describe('üst kayıtta adım tablosu (4282)', () => {
 
 // 4282 D7: üretim emri sayfasının kimlik satırı ve özet kartları üst kayıtta adedi ve ilerlemeyi partilerden yazar; "Şu an" bir adımı göstermez.
 describe('üst kayıtta emir sayfası özeti (4282 D7)', () => {
+  const seritDegeri = (ad: string) => within(document.querySelector<HTMLElement>('dl[aria-label="Emrin ana bilgileri"]')!).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
   const kur = async (ustKayit: boolean) => {
     const emir = ustKayit ? { ...EMIR, adet: 0, ustKayit: true } : EMIR;
     sunucuKur(OKUYUCU, {
@@ -311,20 +312,24 @@ describe('üst kayıtta emir sayfası özeti (4282 D7)', () => {
     ac(ekran, '/uretim-emirleri/5');
     return screen.findByRole('group', { name: 'Emrin özeti' });
   };
-  it('üst kayıt: "2 parti, 40 adet", rota ilerlemesi partilerde, şu an "Partilerde üretilir"; sağlam/emir adedi ve OP yok', async () => {
+  it('üst kayıt: "2 parti, 40 adet", rota ilerlemesi partilerde, şu an "Partilerde üretilir"; adet bir kez yazılır, OP yok', async () => {
     const ozet = await kur(true);
-    expect(screen.getByText(/^2 parti, 40 adet · Üst kayıt, partilerde üretilir · Açan/)).toBeTruthy();
-    expect(within(ozet).getByText('2 parti, 40 adet')).toBeTruthy();
+    expect(screen.getByText('Üst kayıt, partilerde üretilir')).toBeTruthy();
+    expect(screen.getAllByText('2 parti, 40 adet')).toHaveLength(1);
+    expect(seritDegeri('Adet')).toBe('2 parti, 40 adet');
+    expect(seritDegeri('İstasyon')).toBe('Partilerde');
+    expect(within(ozet).getByText('Sağlam sayımı partilerde')).toBeTruthy();
     expect(within(ozet).getByText('Adımlar partilerde yürür')).toBeTruthy();
     expect(within(ozet).getByText('Partilerde üretilir')).toBeTruthy();
     expect(within(ozet).getByText('Partilerden biri başladı')).toBeTruthy();
-    expect(within(ozet).queryByText(/Sağlam \/ emir adedi/)).toBeNull();
+    expect(within(ozet).queryByRole('progressbar')).toBeNull();
     expect(within(ozet).queryByText(/^OP /)).toBeNull();
   });
-  it('öbür emir değişmez: sağlam / emir adedi, rota yüzdesi ve şu anki adım', async () => {
+  it('öbür emirde adet ve istasyon kendisinin; biten ürün, rota yüzdesi ve şu anki adım', async () => {
     const ozet = await kur(false);
-    expect(screen.getByText(/^40 adet · Deneme Tezgah 1 · Açan/)).toBeTruthy();
-    expect(within(ozet).getByText(/Sağlam \/ emir adedi/)).toBeTruthy();
+    expect([seritDegeri('Adet'), seritDegeri('İstasyon')]).toEqual(['40', 'Deneme Tezgah 1']);
+    expect(screen.queryByText('Üst kayıt, partilerde üretilir')).toBeNull();
+    expect(within(ozet).queryByText('Sağlam sayımı partilerde')).toBeNull();
     expect(within(ozet).getByText('%33')).toBeTruthy();
     expect(within(ozet).queryByText('Partilerde üretilir')).toBeNull();
   });

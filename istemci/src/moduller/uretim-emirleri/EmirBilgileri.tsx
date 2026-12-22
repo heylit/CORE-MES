@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import type { EmirRotasi, IzlemeEmri, ParcaRevizyonlariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { BilgiListesi, Rozet, Tablo, type BilgiSatiri, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { parcaRevMetni, zamanMetni } from './gorunum.ts';
+import { gunMetni, parcaRevMetni, zamanMetni } from './gorunum.ts';
 
-// 4484: emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça tarafında geçerli olan kartın yayındaki
-// çizimidir; okuma ParcaRevizyonuSeridi'ninkiyle aynıdır (aynı anahtar, tek istek). Yalnız gösterir; emir değişmez.
+// 4484, 4710: "Emir bilgileri" sekmesi. Emrin künyesi ve açıldığı rota ile parça revizyonu, bugün geçerli olanla yan yana. Parça
+// tarafında geçerli olan kartın yayındaki çizimidir; okuma ParcaRevizyonuSeridi'ninkiyle aynıdır (aynı anahtar, tek istek). Yalnız gösterir; emir değişmez.
 interface RevizyonSatiri { kalem: string; emirde: string; simdi: string | null; guncel: boolean | null }
 
 function rotaSatiri(rota: EmirRotasi | null | undefined): RevizyonSatiri | null {
@@ -48,8 +47,8 @@ function bilgiSatirlari(emir: IzlemeEmri): BilgiSatiri[] {
     ['İstasyon', emir.istasyon?.ad ?? null],
     // 4702: hesaplanan gün planın bitişidir; sipariş termini yalnız bilgidir, emrin teslimiyle aynı olsa da ayrı adla yazılır.
     ['Planlanan bitiş', zamanMetni(emir.planBitis ?? null) ?? (emir.bitis === null && emir.iptal === null ? 'Planda yok' : null)],
-    ['Sipariş termini', emir.musteriTermini == null ? null : tarihMetni(emir.musteriTermini)],
-    ['Emrin teslimi', emir.termin == null ? null : tarihMetni(emir.termin)],
+    ['Sipariş termini', emir.musteriTermini == null ? null : gunMetni(emir.musteriTermini)],
+    ['Emrin teslimi', emir.termin == null ? null : gunMetni(emir.termin)],
     ['Açan', emir.acan.ad],
     ['Açılış', zamanMetni(emir.acilma)],
     ['Başlama', zamanMetni(emir.baslama)],
@@ -71,7 +70,6 @@ export function EmirBilgileri({ emir }: { emir: IzlemeEmri }) {
   );
   return (
     <section className="tc-emir-bilgi" aria-label="Emir bilgileri">
-      <h3 className="tc-emir-bilgi-baslik">Emir bilgileri</h3>
       <div className="tc-emir-bilgi-form"><BilgiListesi satirlar={bilgiSatirlari(emir)} /></div>
       {tablo}
     </section>
