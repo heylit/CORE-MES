@@ -6,11 +6,17 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 1. Boş test veritabanı (`TMIV2_PG_DATABASE`, adı `tmiv2_<ek>`; `tmiv2` reddedilir), `TMIV2_ORTAM=gelistirme` ya da `test`.
 2. `npm run goc`, `npm run ekran:hazirla`, `npm run derle:istemci`.
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
-4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun tablosu. Yeşil olmayan koşuda çıkış kodu 1.
+4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü ya da koşu klasörü>`: her türün son koşusunun tablosu. Biri yeşil değilse çıkış kodu 1.
 
 Her gece ana dalda kendiliğinden koşar (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile elle de başlar.
-Turlar ayrı veritabanında yan yana koşar: robot, tıklayan operatör (`tiklama/`), hata yapan insan ve sayfa yerleşimi (`tiklama-hata/`), telefon ve tablet (`telefon/`). Aynı
-veritabanında ikinci koşuya başka tohum verin: aynı tohum aynı kodları üretir ve kayıtlar çakışır.
+Turlar ayrı veritabanında yan yana koşar: robot, tıklayan operatör (`tiklama/`), hata yapan insan ve sayfa yerleşimi
+(`tiklama-hata/`), telefon ve tablet (`telefon/`). Yerleşim ölçüsü şunları görmez: kabında kesilen düğme, ortası açık yarı örtülü
+düğme, yazı üstüne yazı, açık pencerenin kendi taşması.
+
+SmartES ve Logo senaryoları kendi taklidini açar; `TMIV2_SMARTES_ADRESI`, `TMIV2_LOGO_KOPRU_ADRESI` ve `TMIV2_LOGO_KOPRU_ANAHTARI` tanımlı
+değilse `denenmedi` yazarlar.
+
+Aynı veritabanında ikinci koşuya başka tohum verin: aynı tohum aynı kodları üretir ve kayıtlar çakışır.
 
 `.env` varsa bütün ayarlar (robotunkiler de) yalnız ondan okunur, yoksa süreç ortamından.
 
