@@ -313,11 +313,27 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     assert.ok(k.uyarilar.includes('OP 20: Dönüş seçilen güne, mal kabul belgesi ve stok hareketi bugüne yazılır.'), k.uyarilar.join(' | '));
     assert.deepEqual(await fasonNet(f), [['gidis', 20, null, dun], ['donus', 5, 0, dun]]);
     assert.equal((await o().sahip.tek<{ gun: string }>("SELECT (zaman AT TIME ZONE 'Europe/Istanbul')::date::text AS gun FROM stok_mal_kabul ORDER BY id DESC LIMIT 1"))!.gun, bugun);
-    const erken = await reddedilir(govde([{ isEmriId: f, saglam: t(5, 6) }], { tarih: evvel }), 400, /^OP 20: Dönüş, fasona ilk gidişten önceki bir güne yazılamaz\.$/);
+    const erken = await reddedilir(govde([{ isEmriId: f, saglam: t(5, 6) }], { tarih: evvel }), 400, /^OP 20: Seçilen güne en çok 0 adet dönüş yazılabilir; kalanı fasona o günden sonra gitmiş\.$/);
     assert.equal(erken.alan, 'tarih');
     await reddedilir(govde([{ isEmriId: f, saglam: t(5, 6) }], { tarih: await gunOnce(-1) }), 400, /./);
     await yaz(govde([{ isEmriId: f, giden: t(20, 15) }], { neden: 'ORN yanlış adet', tarih: dun }));
     assert.deepEqual((await fasonlar(f)).slice(2).map((h) => [h.ters, h.gun]).at(0), [true, bugun]);
+  });
+
+  test('T12l: geçmiş güne o güne kadar gidenden fazla dönüş yazılmaz; sonraki dönüş o günün payını yemez', async () => {
+    const e = await kur({ sablon: ['m', 'h'], sayilan: [60] });
+    const f = e.ie[1]!;
+    const evvel = await gunOnce(2);
+    await yaz(govde([{ isEmriId: f, giden: t(null, 5) }], { tarih: evvel }));
+    await yaz(govde([{ isEmriId: f, giden: t(5, 25) }]));
+    const g = await reddedilir(govde([{ isEmriId: f, saglam: t(0, 20) }], { tarih: evvel }), 400, /^OP 20: Seçilen güne en çok 5 adet dönüş yazılabilir; kalanı fasona o günden sonra gitmiş\.$/);
+    assert.equal(g.alan, 'tarih');
+    await yaz(govde([{ isEmriId: f, saglam: t(0, 8) }]));
+    await reddedilir(govde([{ isEmriId: f, saglam: t(8, 13), hurda: t(0, 1) }], { tarih: evvel }), 400, /en çok 5 adet/);
+    await yaz(govde([{ isEmriId: f, saglam: t(8, 11), hurda: t(0, 2) }], { tarih: evvel }));
+    await reddedilir(govde([{ isEmriId: f, saglam: t(11, 12) }], { tarih: evvel }), 400, /en çok 0 adet/);
+    await yaz(govde([{ isEmriId: f, saglam: t(11, 23) }]));
+    assert.deepEqual((await sayilar(e.id))[1]!.slice(1, 3), [25, 23]);
   });
 
   test('T12c, T12h: karantinaya giren dönüşte operasyon açık kalır; karar beklerken sonraki operasyona yazılmaz, kararla yazılır', async () => {
@@ -393,6 +409,21 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     await reddedilir(govde([{ isEmriId: e.ie[0]!, giden: t(null, 4) }]), 409, /^OP 10: Giden yalnız fason operasyonunda yazılır\.$/);
     const h = await kur({ sablon: ['m', 'h'], sayilan: [20], adet: 20 });
     await reddedilir(govde([{ isEmriId: h.ie[1]!, giden: t(null, 5), hurda: t(null, 2) }]), 409, /^OP 20: Hasarlı adet dönen sağlamla birlikte yazılır\.$/);
+  });
+
+  test('T12e, E6: firması seçilmemiş fasonda ekran kilitlidir, uç da reddeder', async () => {
+    const e = await kur({ sablon: ['m', 'h'], sayilan: [20], adet: 20 });
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = NULL, fason_firmasiz = true WHERE id = $1', [e.ie[1]!]);
+    assert.equal((await oplar(e.id))[1]!.kilit, 'Fason firması seçilmemiş.');
+    await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 5) }]), 409, /^OP 20: Fason firması seçilmemiş\.$/);
+  });
+
+  test('T12: siparişin işlediği parça dönenden farklıysa dönüş yazılmaz', async () => {
+    const e = await kur({ sablon: ['m', 'h'], sayilan: [20], adet: 20 });
+    const s = await siparisAc(e.ie[1]!, 50);
+    await o().sahip.sorgu('UPDATE satin_alma_talep_kalemi SET uygulanan_malzeme_no = $2 WHERE is_emri_id = $1', [e.ie[1]!, hm]);
+    await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 5), saglam: t(null, 5) }]), 409, /^OP 20: Siparişin işlediği parça dönenden farklı/);
+    assert.deepEqual(await teslimler(s.id), []);
   });
 
   test('T12k, K22: araya giren mal kabulden sonra eski sayıyla kayıt reddedilir; aynı istek iki kez tek gidiş ve tek belge yazar', async () => {

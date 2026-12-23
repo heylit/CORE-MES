@@ -34,7 +34,7 @@ export const TOPLAM_GIDEN_FASONSUZ = 'Giden yalnız fason operasyonunda yazılı
 export const TOPLAM_DONEN_AZALMAZ = 'Dönen adet azaltılamaz.';
 export const TOPLAM_DONUS_KALICI = 'Fason dönüşü sonradan azaltılamaz.';
 export const TOPLAM_YALNIZ_HASARLI = 'Hasarlı adet dönen sağlamla birlikte yazılır.';
-export const TOPLAM_DONUS_ERKEN = 'Dönüş, fasona ilk gidişten önceki bir güne yazılamaz.';
+export const donusErken = (adet: number): string => `Seçilen güne en çok ${String(adet)} adet dönüş yazılabilir; kalanı fasona o günden sonra gitmiş.`;
 export const FASON_KAPATMA_YETKISI = 'fasonu kapatma yetkiniz yok.';
 export const gidenSiniri = (kalan: number): string => (kalan <= 0 ? 'Önceki operasyondan gelenin hepsi gönderilmiş; fazlası gönderilemez.' : `Önceki operasyondan en çok ${String(kalan)} adet daha gönderilebilir.`);
 export const gidenEnAz = (firmada: number, enAz: number): string => `Firmada ${String(firmada)} adet kaldı; giden en az ${String(enAz)} yazılabilir.`;
@@ -45,6 +45,12 @@ export const TOPLAM_SEVKIYAT = 'Sevkiyatta teslimat bekleyen kalem açılır.';
 export const kalitedeBekler = (opNo: number): string => `OP ${String(opNo)}: dönen parça kalite kararı bekler; operasyon kararla kapanır.`;
 // Fasonun ardındaki operasyona parça, fason kapanınca ya da kalite kabul edince girer.
 export const fasonArdiKapali = (opNo: number, karantina: boolean): string => (karantina ? `OP ${String(opNo)} kalite kararı bekliyor.` : `OP ${String(opNo)} kapanınca yazılır.`);
+
+// Geçmiş güne yazılabilecek dönüş: o günde ve sonraki her günün sonunda firmada kalan adedin en azı. giren: gidiş artı, dönüş eksi.
+export function gundeFirmada(hareketler: readonly { gun: string; giren: number }[], gun: string): number {
+  const gunler = [gun, ...hareketler.map((h) => h.gun).filter((g) => g > gun)];
+  return Math.max(0, Math.min(...gunler.map((g) => hareketler.reduce((n, h) => (h.gun <= g ? n + h.giren : n), 0))));
+}
 
 // Gidenin azalışı en yeni gidişten geriye dağılır; düzeltilmiş gidişin yalnız kalanı azalır.
 export interface AzaltilacakGidis { hareketId: number; net: number }

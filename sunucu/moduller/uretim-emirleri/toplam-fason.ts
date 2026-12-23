@@ -9,7 +9,7 @@ import { fasonBaglami, fasonGidisiKaydet, fasonTamamla, islemDenetle, oncekiAdim
 import { canliGidisler, fasonAcigi, fasonGidisAsimi } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import {
-  acikKalacak, FASON_KAPATMA_YETKISI, firmadaYetmez, gidenBulunamadi, gidenEnAz, gidenSiniri, gidisAzalisi, kalitedeBekler, kontrolEklenir, TOPLAM_DONUS_ERKEN, TOPLAM_DONUS_KALICI,
+  acikKalacak, donusErken, FASON_KAPATMA_YETKISI, firmadaYetmez, gidenBulunamadi, gidenEnAz, gidenSiniri, gidisAzalisi, gundeFirmada, kalitedeBekler, kontrolEklenir, TOPLAM_DONUS_KALICI,
   TOPLAM_SEVKIYAT, TOPLAM_YALNIZ_HASARLI,
 } from './toplam-kurallar.ts';
 
@@ -55,8 +55,9 @@ export async function fasonArtir(db: Db, kullanici: Kullanici, d: FasonDegisimi,
   const once = await fasonBaglami(db, d.emirId, d.isEmriId);
   const firmada = Math.max(0, fasonAcigi(once.durum));
   if (saglam + Math.max(0, hurda) > firmada) throw cakisma(firmadaYetmez(firmada));
-  const ilk = canliGidisler(await s.fasonHareketleriGetir(db, [d.isEmriId])).reduce((n, h) => Math.min(n, Date.parse(h.zaman)), Infinity);
-  if (tesisGunu(Date.parse(an)) < tesisGunu(ilk)) throw dogrulama(TOPLAM_DONUS_ERKEN, 'tarih');
+  const hareketler = (await s.fasonHareketleriGetir(db, [d.isEmriId])).map((h) => ({ gun: tesisGunu(Date.parse(h.zaman)), giren: h.yon === 'gidis' ? h.adet : -(h.adet + (h.hurdaAdet ?? 0)) }));
+  const yazilabilir = gundeFirmada(hareketler, tesisGunu(Date.parse(an)));
+  if (saglam + Math.max(0, hurda) > yazilabilir) throw dogrulama(donusErken(yazilabilir), 'tarih');
   uyarilar.push(...await bag.donusYaz({ emirId: d.emirId, isEmriId: d.isEmriId, opNo: d.opNo, saglam, hasarli: Math.max(0, hurda), an, siparisSatirId: d.siparisSatirId }));
   uyarilar.push(TOPLAM_DONUS_KALICI);
   if (once.yol.malKabul !== 'adet-hasar') return { uyarilar: [...uyarilar, kalitedeBekler(d.opNo)] };

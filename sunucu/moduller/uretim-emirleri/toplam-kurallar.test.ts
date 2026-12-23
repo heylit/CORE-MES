@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   TOPLAM_BIRLESME, TOPLAM_DAL, TOPLAM_FASON_BITTI, TOPLAM_FASON_DONMEZ, TOPLAM_FASON_FIRMASIZ, TOPLAM_FASON_HASARLI, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, TOPLAM_SMARTES, adimYolu, azalisiDagit,
-  donusKilitleri, enAzToplam, gidisAzalisi, toplamKilidi, tasinanPaylar, yeniEngeller,
+  donusKilitleri, enAzToplam, gidisAzalisi, gundeFirmada, toplamKilidi, tasinanPaylar, yeniEngeller,
 } from './toplam-kurallar.ts';
 
 // 4770 D2: doğru toplamı yazmanın saf kuralları.
@@ -34,6 +34,12 @@ describe('4770 D2 toplam kuralları', () => {
     const l = [{ hareketId: 3, net: 4 }, { hareketId: 2, net: 0 }, { hareketId: 1, net: 10 }];
     assert.deepEqual(gidisAzalisi(l, 3), [{ hareketId: 3, eski: 4, yeni: 1 }]);
     assert.deepEqual(gidisAzalisi(l, 6), [{ hareketId: 3, eski: 4, yeni: 0 }, { hareketId: 1, eski: 10, yeni: 8 }]);
+  });
+
+  test('K25: geçmiş güne yazılabilecek dönüş, o günden bugüne firmada hiç eksiye düşürmeyen adettir', () => {
+    const l = [{ gun: '2026-12-01', giren: 5 }, { gun: '2026-12-03', giren: 20 }, { gun: '2026-12-04', giren: -8 }];
+    assert.deepEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05'].map((g) => gundeFirmada(l, g)), [0, 5, 5, 17, 17]);
+    assert.equal(gundeFirmada([{ gun: '2026-12-01', giren: 25 }, { gun: '2026-12-03', giren: -20 }], '2026-12-01'), 5, 'sonradan düzeltilen gidiş o güne pay açmaz');
   });
 
   test('K20: azalma en yeni kayıttan geriye dağılır, düzeltilemeyen ve sıfırlanmış kayıt atlanır', () => {
