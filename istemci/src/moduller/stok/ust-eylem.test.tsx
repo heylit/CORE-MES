@@ -958,6 +958,25 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(within(kismi!).getByRole('button', { name: 'Depodan iste' })).toBeTruthy();
   });
 
+  it('4868: yolda gelen satirda yazar ve istenen sayidan duser; hepsi yoldaysa istenmez, baska istasyondan alinmaz', async () => {
+    const ortak = { birim: 'adet', birAdet: '1.000', gereken: '40.000', istasyonda: '10.000', eksik: true, tasinan: false, istek: null,
+      yerler: [{ konum: 'T1', miktar: '40.000', konumId: 12, istasyonId: 1, tur: 'istasyon' as const, buEmrin: true }] };
+    const liste: IsMalzemeleriCevabi = { isler: [{
+      uretimEmriId: 70, emirNo: 'UE-70', opNo: 10, adimAd: 'Tornalama', calisiyor: false, kalanAdet: 40,
+      malzemeler: [{ ...ortak, malzemeId: 902, kod: 'HM-2', ad: 'Deneme cubuk', yolda: '15.000' }, { ...ortak, malzemeId: 903, kod: 'HM-3', ad: 'Deneme pul', yolda: '30.000' }],
+    }] };
+    const istekler = ciz({ 'GET /stok/teslim-kutusu/is-malzemeleri': () => json(200, liste), 'POST /stok/teslim-kutusu/is-malzemeleri/iste': () => json(200, liste) }, { ...KUTU_ISTASYONLU, gelenler: [] });
+    window.dispatchEvent(new CustomEvent(MALZEME_TESLIM_AC, { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } }));
+    const [kismi, tam] = within(await screen.findByRole('list', { name: 'Bu işin malzemeleri' })).getAllByRole('listitem');
+    expect(within(tam!).getByText('Yolda 30 adet')).toBeTruthy();
+    expect(within(tam!).queryByRole('group', { name: 'Malzemeyi iste' })).toBeNull();
+    expect(within(kismi!).getByText('Yolda 15 adet')).toBeTruthy();
+    fireEvent.click(within(kismi!).getByRole('button', { name: 'Depodan iste' }));
+    expect(kontrolSatirlari(await kontrolKutusu())).toEqual([['Deneme cubuk', 'UE-70', '15 adet', 'Depo → Freze 2']]);
+    await onayla();
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ malzemeId: 902, beklenenMiktar: '15.000' }));
+  });
+
   it('teslim al: onceki adimin parcasi hammadde kart adiyla degil "Onceki adimin parcasi" diye yazar (3987)', async () => {
     const liste: IsMalzemeleriCevabi = { isler: [{
       uretimEmriId: 70, emirNo: 'UE-70', opNo: 20, adimAd: 'Son kontrol', calisiyor: false, kalanAdet: 10,

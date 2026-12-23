@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IsMalzemeleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
-import { baslatmaMalzemesi, baslatmaMalzemesiMetni, durumMetni, isMalzemeDurumu, malzemeYetmesi } from './is-malzeme-durumu.ts';
+import { baslatmaMalzemesi, baslatmaMalzemesiMetni, durumMetni, isMalzemeDurumu, isteMiktari, malzemeYetmesi, yerdenAlinacak } from './is-malzeme-durumu.ts';
 
 type Malzeme = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 const malzeme = (malzemeId: number, gereken: string, istasyonda: string, istek: Malzeme['istek'] = null): Malzeme => ({
@@ -41,6 +41,12 @@ describe('isin malzeme durumu (618)', () => {
     const v = (id: number, istasyonda: string, emreVerilen: string): Malzeme => ({ ...malzeme(id, '104.000', istasyonda), emreVerilen });
     const isler = [{ ...is(72, [v(1, '0.000', '104.000'), v(2, '54.000', '50.000'), v(3, '10.000', '50.000')]), kalanAdet: 104 }];
     expect(isMalzemeDurumu({ isler }, [], 2, 72)).toMatchObject({ girdi: 3, eksik: 1, istendi: 0, yetme: { adetlik: 60, miktar: '60.000', malzemeId: 3 } });
+  });
+
+  it('4868: istenen ve baska yerden alinan miktar yolda geleni duser, sifirin altina inmez', () => {
+    const m = { ...malzeme(1, '40.000', '10.000'), yerler: [{ konum: 'T1', miktar: '20.000', konumId: 12, istasyonId: 1, tur: 'istasyon' as const, buEmrin: true }] };
+    expect([isteMiktari(m), isteMiktari({ ...m, yolda: '15.000' }), isteMiktari({ ...m, yolda: '42.000' })]).toEqual(['30.000', '15.000', '0.000']);
+    expect([yerdenAlinacak(m, 12, true), yerdenAlinacak({ ...m, yolda: '15.000' }, 12, true)]).toEqual(['20.000', '15.000']);
   });
 
   it('girdisi olmayan emir bos doner', () => {

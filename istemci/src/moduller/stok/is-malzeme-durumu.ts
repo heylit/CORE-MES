@@ -31,10 +31,10 @@ type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
 export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
 
-// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek eksik kadardır; başka yerden alma oradaki kadarla sınırlıdır.
-export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): string =>
-  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m)) * 1000)) / 1000).toFixed(3);
-export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
+// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek, eldekiyle yoldakinin karşılamadığı kadardır; başka yerden alma oradaki kadarla sınırlıdır.
+export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda'>): string =>
+  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m) - Number(m.yolda ?? '0')) * 1000)) / 1000).toFixed(3);
+export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yolda' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
   const orada = m.yerler.filter((y) => y.konumId === konumId && (buEmrin === null || y.buEmrin === buEmrin)).reduce((t, y) => t + Number(y.miktar), 0);
   return Math.min(Number(isteMiktari(m)), Math.round(orada * 1000) / 1000).toFixed(3);
 }
