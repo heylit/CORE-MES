@@ -5,7 +5,7 @@ import {
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
   uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  bekleyenDonusler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  bekleyenDonusler, bolunenVerilenler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -377,8 +377,20 @@ test('4638 D3-3: ilk HM adımı en küçük hammadde OP; verilen max(teslim, sar
   assert.equal(istekli.durum, 'Hazırlandı');
   assert.deepEqual(istekli.eylemler, [{ anahtar: 'teslim-et', kayitId: 31 }]);
   const iki = emirIsi({ ...girdi, malzemeler: [m, { ...m, malzemeId: 2, ad: 'ORN Sac', verilen: 10000n }] })!;
-  assert.equal(iki.malzeme, '2 malzeme');
+  assert.equal(iki.malzeme, 'ORN Çubuk', '4746: biri verilmişse eksik olan yazar');
+  assert.match(iki.aciklama, /^Eksik: ORN Çubuk/);
   assert.equal(iki.miktar, null);
+  assert.equal(emirIsi({ ...girdi, malzemeler: [m, { ...m, malzemeId: 2, ad: 'ORN Sac' }] })!.malzeme, '2 malzeme');
+});
+
+test('4746: bölünen emre verilen malzeme partilerinindir; toplam artmaz, üstün kendi ihtiyacı önce gelir, iptal parti pay almaz', () => {
+  const e = (id: number, ustId: number | null, ihtiyac: bigint, verilen: bigint, ek: { ustKayit?: boolean; iptal?: boolean } = {}) => ({ id, ustId, ihtiyac, verilen, ustKayit: false, iptal: false, ...ek });
+  const oku = (l: Parameters<typeof bolunenVerilenler>[0]) => [...bolunenVerilenler(l)].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+  assert.deepEqual(oku([e(1, null, 4n, 4n, { ustKayit: true }), e(2, 1, 2n, 0n), e(3, 1, 2n, 0n)]), [0n, 2n, 2n]);
+  assert.deepEqual(oku([e(1, null, 4n, 3n, { ustKayit: true }), e(2, 1, 2n, 0n), e(3, 1, 2n, 0n)]), [0n, 2n, 1n], 'kısmi verilen sırayla geçer');
+  assert.deepEqual(oku([e(1, null, 3n, 4n), e(2, 1, 2n, 0n)]), [3n, 1n], 'üstte kalanın ihtiyacı üstte durur');
+  assert.deepEqual(oku([e(1, null, 4n, 4n, { ustKayit: true }), e(2, 1, 2n, 0n, { iptal: true }), e(3, 1, 2n, 1n)]), [3n, 0n, 2n]);
+  assert.deepEqual(oku([e(1, null, 4n, 4n, { ustKayit: true }), e(2, 1, 4n, 0n, { ustKayit: true }), e(3, 2, 4n, 0n)]), [0n, 0n, 4n], 'partinin partisi');
 });
 
 test("4682: Üretime ver yalnız kabul alanındaki serbest ve statüsüz lotta; Rafa yerleştir önde kalır", () => {
