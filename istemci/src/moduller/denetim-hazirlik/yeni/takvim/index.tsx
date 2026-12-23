@@ -110,7 +110,7 @@ export function Takvim() {
   const sil = (o: TakvimSatiri) => {
     silinecekYaz(null);
     const aktifte = o.pid === d.depo.active;
-    profilDegistir(o.pid, aktifte ? 'Denetim silme' : null, (p) => { p.audits = p.audits.filter((x) => x.id !== o.a.id && x.parent !== o.a.id); }, aktifte ? 'Silindi' : undefined);
+    profilDegistir(o.pid, aktifte ? 'Denetim silme' : null, (p) => { p.audits = p.audits.filter((x) => x.id !== o.a.id && x.parent !== o.a.id); }, aktifte ? { bildirim: 'Silindi' } : undefined);
     if (oneri?.id === o.a.id) oneriYaz(null);
     if (!aktifte) d.bildir('Silindi');
   };
