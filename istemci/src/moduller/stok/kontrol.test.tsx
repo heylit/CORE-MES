@@ -179,6 +179,26 @@ describe('4843 kontrol kutusu', () => {
     expect(kimlikler[3], 'reddedilen komut').not.toBe(kimlikler[2]);
   });
 
+  it('topluda cevabı yitirilen satır, başka satır değişip kutu yenilense de aynı kimlikle sorulur', async () => {
+    const cagri: [string, string][] = [];
+    let kes = true;
+    const yaz: Yaz = (a, k) => { cagri.push([a, k]); return a === 'a' && kes ? Promise.reject(new AgHatasi(new Error('ağ'))) : a === 'b' && kes ? Promise.reject(hata(409)) : Promise.resolve(); };
+    kur([satir('a', yaz), satir('b', yaz)]);
+    await onayla('Al (2)');
+    await screen.findByRole('button', { name: 'Yeniden dene (2)' });
+    // a yazılmış ama cevabı gelmemiştir: listeden düşer. b'nin sayısı değişir.
+    degistir([satir('b', yaz, { miktar: '3 adet' })]);
+    kes = false;
+    await onayla('Yeni hâlini göster');
+    const kutu = await kontrolKutusu();
+    expect(within(kutu).queryByText(/Kaydedilmedi/)).toBeNull();
+    await onayla(/\(2\)$/);
+    await kapandi();
+    const a = cagri.filter(([x]) => x === 'a');
+    expect(a).toHaveLength(2);
+    expect(a[1]![1]).toBe(a[0]![1]);
+  });
+
   it('sunucu ikinci onay isterse: tek satırda kutu kapanır (soru kendi penceresinde), topluda satırda yazar', async () => {
     const yaz: Yaz = (a) => (a === 'a' ? Promise.reject(hata(409, 'ONAY_GEREKLI', 'Yetersiz')) : Promise.resolve());
     kur([satir('a', yaz)]);

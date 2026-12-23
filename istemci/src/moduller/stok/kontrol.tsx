@@ -58,8 +58,10 @@ export function useKontrol({ baslik, dugme, isler, bitti }: {
     if (yaziliyor.current || acik === null) return;
     if (hepsiYok) { kapat(); return; }
     if (farklar.size > 0) {
-      const guncel = yeniler.map((x) => isler.find((y) => y.anahtar === x.anahtar) ?? x);
-      setSonuclar(new Map());
+      // Sonucu bilinmeyen satır kendi komutu ve uyarısıyla kalır; listeden düşmüşse yazılmış olabilir, "Kaydedilmedi" denmez.
+      const belirsiz = new Map([...sonuclar].filter(([, s]) => s.durum === 'belirsiz'));
+      const guncel = yeniler.map((x) => (belirsiz.has(x.anahtar) ? x : isler.find((y) => y.anahtar === x.anahtar) ?? x));
+      setSonuclar(belirsiz);
       setAcik(ac(guncel, acik.yap));
       return;
     }

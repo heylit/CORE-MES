@@ -1065,12 +1065,15 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual(isMalzemeleriCevabi.parse(acilmamisOkuma.govde).isler.filter((x) => x.uretimEmriId === e).flatMap((x) => x.malzemeler.filter((m) => m.tasinan)), [],
       'statü satırı açılmamış parça statüsüz stokla eşlenmez');
     adimStatusuCozucusuKaydet(asilCozucu);
-    const isteB = (kaynakKonumId: number | null, kaynakKimligi: string, kartOnayi?: boolean) =>
-      istek<IsMalzemeleriCevabi & Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', { istasyonId: b.id, uretimEmriId: e, opNo: 20, malzemeId: hm, kaynakKonumId, buEmrin: null, kaynakKimligi, ...(kartOnayi === undefined ? {} : { kartOnayi }) });
+    const isteB = (kaynakKonumId: number | null, kaynakKimligi: string, kartOnayi?: boolean, beklenenMiktar?: string) =>
+      istek<IsMalzemeleriCevabi & Hata>('operator', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', { istasyonId: b.id, uretimEmriId: e, opNo: 20, malzemeId: hm, kaynakKonumId, buEmrin: null, kaynakKimligi, ...(beklenenMiktar === undefined ? {} : { beklenenMiktar }), ...(kartOnayi === undefined ? {} : { kartOnayi }) });
     assert.equal((await isteB(null, 'ym-0')).durum, 400, 'önceki adımın parçası depodan istenmez');
     assert.equal((await isteB(kabul, 'ym-1')).durum, 400, 'depo konumundan da alınmaz');
     assert.equal((await o().vt.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND istasyon_id = $3', [e, hm, b.id])).length, 0, 'reddedilen istek yazılmadı');
-    const alB = await isteB(ka2, 'ym-2', true);
+    // 4843: istasyondan almada da kişinin onayladığı miktar oradan alınacak miktar değilse yazılmaz.
+    const farkli = await isteB(ka2, 'ym-3', true, '9.000');
+    assert.deepEqual([farkli.durum, await sayi(hm, ka2, s10)], [409, 10], JSON.stringify(farkli.govde));
+    const alB = await isteB(ka2, 'ym-2', true, '10.000');
     assert.equal(alB.durum, 200, JSON.stringify(alB.govde));
     const kb2 = kb ?? await istasyonKonumu(b.id);
     assert.deepEqual([await sayi(hm, ka2, s10), await sayi(hm, kb2, s10), await sayi(hm, kb2)], [0, 10, 0], 'parça statüsüyle geldi, statüsüz stoğa karışmadı');
