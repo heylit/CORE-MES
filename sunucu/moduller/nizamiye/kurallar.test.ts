@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   GERI_ALMA_SURESI_DK, PDKS_ICERIDE_EN_COK_SAAT, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, onKayitZamaniHatasi,
   CIHAZ_DAKIKA_ISTEK, CIHAZ_HATA_ESIGI, kapidanGec, kimlikDogru, kimlikHatasi, pdksCihazGovdesiniCoz, pdksDosyasiniCoz, pdksIcerideMi,
-  rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, type KapiDurumu, type KisiPlani,
+  rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, yoklanacaklar, type KapiDurumu, type KisiPlani,
 } from './kurallar.ts';
 
 const SIMDI = Date.parse('2026-10-19T10:00:00+03:00');
@@ -116,9 +116,10 @@ describe('nizamiye kuralları', () => {
   // SIMDI pazartesi 10:00'dur.
   const an = (metin: string) => Date.parse(`${metin}:00+03:00`);
   const vardiyali = (...v: [string, string][]): KisiPlani => ({
-    vardiyalar: v.map(([b, s]) => ({ baslangic: an(b), bitis: an(s) })), isGunleri: ['2026-10-16', '2026-10-19'], izinliGunler: [],
+    vardiyalar: v.map(([b, s]) => ({ baslangic: an(b), bitis: an(s) })), olasiVardiyalar: [], isGunleri: ['2026-10-16', '2026-10-19'], izinliGunler: [],
   });
-  const ofis = (isGunleri: string[], izinliGunler: string[] = []): KisiPlani => ({ vardiyalar: null, isGunleri, izinliGunler });
+  const cikis = (metin: string) => ({ yon: 'cikis' as const, zaman: an(metin) });
+  const ofis = (isGunleri: string[], izinliGunler: string[] = []): KisiPlani => ({ vardiyalar: null, olasiVardiyalar: [], isGunleri, izinliGunler });
 
   test('NIZ-1 plan: süren vardiya (dünden taşan gece dahil), iş günü, izin; düzeni olmayan kişi "bilinmiyor"', () => {
     assert.deepEqual(yoklamaPlani(vardiyali(['2026-10-19T08:00', '2026-10-19T18:00']), SIMDI),
@@ -132,14 +133,15 @@ describe('nizamiye kuralları', () => {
   });
 
   test('NIZ-1 grup: kaydı olmayan ve eski girişi olan belirsiz; çıkıştan sonra vardiya ya da iş günü başladıysa çıkmış sayılmaz', () => {
-    const cikis = (metin: string) => ({ yon: 'cikis' as const, zaman: an(metin) });
     const gunduz = vardiyali(['2026-10-16T08:00', '2026-10-16T18:00'], ['2026-10-19T08:00', '2026-10-19T18:00']);
     assert.equal(yoklamaGrubu(null, gunduz, SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu(null, ofis([]), SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu({ yon: 'giris', zaman: SIMDI - dk(60) }, null, SIMDI), 'iceride');
     assert.equal(yoklamaGrubu({ yon: 'giris', zaman: SIMDI - dk((PDKS_ICERIDE_EN_COK_SAAT * 60) + 1) }, null, SIMDI), 'belirsiz');
 
-    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), gunduz, SIMDI), 'cikan');
+    // Öğle çıkışı: vardiyası sürerken çıkan dönmüş, girişi aktarılmamış olabilir; vardiya bitince çıkmış sayılır.
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), gunduz, SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), gunduz, an('2026-10-19T18:00')), 'cikan');
     assert.equal(yoklamaGrubu(cikis('2026-10-19T07:00'), gunduz, SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu(cikis('2026-10-16T18:05'), gunduz, SIMDI), 'belirsiz');
     assert.equal(yoklamaGrubu(cikis('2026-10-16T18:05'), gunduz, an('2026-10-18T12:00')), 'cikan');
@@ -152,5 +154,24 @@ describe('nizamiye kuralları', () => {
     assert.equal(yoklamaGrubu(cikis('2026-10-16T18:00'), ofis(['2026-10-16', '2026-10-19'], ['2026-10-19']), SIMDI), 'cikan');
     assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), null, SIMDI), 'cikan');
     assert.equal(yoklamaGrubu(cikis('2026-10-18T18:00'), null, SIMDI), 'belirsiz');
+  });
+
+  test('NIZ-1 grup: vardiyası seçilmemiş kişide iş merkezinin süren ya da çıkıştan sonra başlayan vardiyası varsa çıkmış sayılmaz', () => {
+    const gece: KisiPlani = { ...ofis(['2026-10-19']), olasiVardiyalar: [{ baslangic: an('2026-10-19T22:00'), bitis: an('2026-10-20T06:00') }] };
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T06:05'), gece, SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T06:05'), gece, an('2026-10-19T22:30')), 'belirsiz');
+    assert.equal(yoklamaPlani(gece, an('2026-10-19T22:30')).durum, 'is-gunu');
+  });
+
+  test('NIZ-1 yoklanacaklar: hesapsız ve hesabı kapalı çalışan eklenir, aynı kişi bir kez yazılır, benzer kayıt birleştirilmez', () => {
+    const hesaplar = [{ id: 1, ad: 'Örnek Bağlı', sicilNo: 'S-1' }, { id: 2, ad: 'Örnek Işık', sicilNo: 'S-2' }];
+    const calisan = (no: number, kisiId: number | null, ad: string, sicilNo: string | null) => ({ no, kisiId, ad, sicilNo });
+    const l = yoklanacaklar(hesaplar, [
+      calisan(10, 1, 'Örnek Bağlı', 'S-1'), calisan(11, 3, 'Örnek Hesabı Kapalı', 'S-3'), calisan(12, null, 'Örnek Hesapsız', null),
+      calisan(13, null, 'örnek ışık', 'S-2'), calisan(14, null, 'Örnek Başka', 'S-2'),
+    ]);
+    assert.deepEqual(l.map((k) => [k.ad, k.kisiId, k.ikNo]), [
+      ['Örnek Bağlı', 1, null], ['Örnek Başka', null, 14], ['Örnek Hesabı Kapalı', 3, 11], ['Örnek Hesapsız', null, 12], ['Örnek Işık', 2, null],
+    ]);
   });
 });

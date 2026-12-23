@@ -20,7 +20,7 @@ import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
   KAPIDA_GECIKEN_EN_COK_SAAT, YOKLAMA_GERI_GUN, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, kapidanGec, kimlikDogru, kimlikHatasi, onKayitZamaniHatasi, pdksCihazGovdesiniCoz,
-  pdksDosyasiniCoz, personelKartNoDuzelt, personelKartOzeti, rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, type KapiDurumu, type KisiPlani, type PdksSatiri,
+  pdksDosyasiniCoz, personelKartNoDuzelt, personelKartOzeti, rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, yoklanacaklar, type KapiDurumu, type KisiPlani, type PdksSatiri,
 } from './kurallar.ts';
 import { anahtarDogruMu, anahtarOzeti, anahtarUret } from './anahtar.ts';
 import { adresiSadelestir, cihazAgiOku, cihazAginda, hamSaklamaGunuOku, kurumIciAralikMi } from './ag.ts';
@@ -111,6 +111,10 @@ let vardiyaCozucu: YoklamaVardiyaCozucusu | null = null;
 let isGunuCozucu: YoklamaIsGunuCozucusu | null = null;
 export function yoklamaVardiyaCozucusu(c: YoklamaVardiyaCozucusu): void { vardiyaCozucu = c; }
 export function yoklamaIsGunuCozucusu(c: YoklamaIsGunuCozucusu): void { isGunuCozucu = c; }
+// İK'da çalışan personel, hesabı olmasa da (İK üst katmandadır, aynı ters bağ).
+export type YoklamaPersonelCozucusu = (db: Db) => Promise<readonly { no: number; kisiId: number | null; ad: string; sicilNo: string | null }[]>;
+let personelCozucu: YoklamaPersonelCozucusu | null = null;
+export function yoklamaPersonelCozucusu(c: YoklamaPersonelCozucusu): void { personelCozucu = c; }
 
 async function yoklamaPlanlari(db: Db, kisiIdleri: readonly number[], simdi: number): Promise<Map<number, KisiPlani>> {
   const planlar = new Map<number, KisiPlani>();
@@ -121,12 +125,10 @@ async function yoklamaPlanlari(db: Db, kisiIdleri: readonly number[], simdi: num
     // Hiçbir vardiya düzenine bağlı olmayan kişide tesisin genel iş günleri kişinin planı sayılmaz.
     if (g.kaynak === 'ik-ayari') continue;
     // Vardiyası seçilmemiş kişide takvim, iş merkezinin bütün vardiyalarını verir: kişinin saati bilinmez, yalnız günü bilinir.
-    const takvim = g.vardiyaId === null ? null : vardiyalar.get(`kisi:${String(id)}`) ?? null;
-    planlar.set(id, {
-      isGunleri: g.gunler, izinliGunler: g.izinliGunler,
-      vardiyalar: takvim === null ? null : [...takvim.values()].filter((v) => v.araliklar.length > 0)
-        .map((v) => ({ baslangic: Date.parse(v.araliklar[0]!.baslangic), bitis: Date.parse(v.araliklar.at(-1)!.bitis) })),
-    });
+    const takvim = vardiyalar.get(`kisi:${String(id)}`) ?? null;
+    const saatler = [...(takvim?.values() ?? [])].filter((v) => v.araliklar.length > 0)
+      .map((v) => ({ baslangic: Date.parse(v.araliklar[0]!.baslangic), bitis: Date.parse(v.araliklar.at(-1)!.bitis) }));
+    planlar.set(id, { isGunleri: g.gunler, izinliGunler: g.izinliGunler, vardiyalar: g.vardiyaId === null || takvim === null ? null : saatler, olasiVardiyalar: saatler });
   }
   return planlar;
 }
@@ -135,33 +137,50 @@ export async function acilDurum(db: Db, kullanici: Kullanici, gunluk: Pick<Gunlu
   const zaman = await sorgu.simdi(db);
   const ziyaretler = await adlarlaDoldur(db, await sorgu.icerdekileriOku(db));
   const pdksSonAktarim = await sorgu.pdksSonAktarim(db);
-  return { zaman, yazdiran: kullanici.ad, ziyaretler, pdksSonAktarim, ...(await personelYoklamasi(db, Date.parse(zaman), gunluk)) };
+  const eslesmeyenKayit = await sorgu.sonGunEslesmeyen(db);
+  return { zaman, yazdiran: kullanici.ad, ziyaretler, pdksSonAktarim, eslesmeyenKayit, ...(await personelYoklamasi(db, Date.parse(zaman), gunluk)) };
 }
 
-// Etkin her kişi üç gruptan tam birine girer; pasif kişi girmez: işten ayrılanın son girişi onu içeride göstermemeli.
-async function personelYoklamasi(db: Db, simdi: number, gunluk: Pick<Gunluk, 'uyar'>): Promise<Pick<AcilDurumCevabi, 'personel' | 'belirsiz' | 'cikan' | 'planOkunamadi'>> {
+// İpucu okumaları listeyi bekletmez: bozulan ya da bu sürede bitmeyen okuma olmadan liste gelir. Uç transaction dışıdır; içeride olsaydı
+// tek veritabanı hatası sonraki bütün sorguları da düşürürdü.
+const YOKLAMA_EK_OKUMA_MS = 2000;
+async function sureli<T>(is: Promise<T>): Promise<T> {
+  let sayac: NodeJS.Timeout | undefined;
+  try {
+    return await Promise.race([is, new Promise<never>((_, red) => { sayac = setTimeout(() => { red(new Error('Okuma süresinde bitmedi')); }, YOKLAMA_EK_OKUMA_MS); })]);
+  } finally {
+    clearTimeout(sayac);
+  }
+}
+
+// Her çalışan üç gruptan tam birine girer. Ne etkin hesabı ne çalışan İK kartı olan girmez: işten ayrılanın son girişi onu içeride göstermemeli.
+async function personelYoklamasi(
+  db: Db, simdi: number, gunluk: Pick<Gunluk, 'uyar'>,
+): Promise<Pick<AcilDurumCevabi, 'personel' | 'belirsiz' | 'cikan' | 'planOkunamadi' | 'ikOkunamadi'>> {
   const sonlar = new Map((await sorgu.pdksSonHareketler(db)).map((h) => [h.kisiId, h]));
-  const kisiler = (await kisiSecenekleri(db)).sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || a.id - b.id);
-  // Plan yalnız ipucudur: hesabı bozulursa acil durum listesi onsuz gelir, kimse düşmez.
-  let planOkunamadi = false;
-  const planlar = await yoklamaPlanlari(db, kisiler.map((k) => k.id), simdi).catch((hata: unknown) => {
-    planOkunamadi = true;
+  const hesaplar = await kisiSecenekleri(db);
+  const [calisanlar, ikOkunamadi] = await sureli(personelCozucu?.(db) ?? Promise.resolve([])).then((c) => [c, false] as const, (hata: unknown) => {
+    gunluk.uyar('Acil durum listesi İK personeli olmadan verildi', hata);
+    return [[], true] as const;
+  });
+  const kisiler = yoklanacaklar(hesaplar, calisanlar);
+  const [planlar, planOkunamadi] = await sureli(yoklamaPlanlari(db, kisiler.flatMap((k) => k.kisiId ?? []), simdi)).then((p) => [p, false] as const, (hata: unknown) => {
     gunluk.uyar('Acil durum listesi vardiya planı olmadan verildi', hata);
-    return new Map<number, KisiPlani>();
+    return [new Map<number, KisiPlani>(), true] as const;
   });
   const personel: PdksPersonel[] = [];
   const belirsiz: BelirsizPersonel[] = [];
   const cikan: CikanPersonel[] = [];
-  for (const { id, ad, sicilNo } of kisiler) {
-    const son = sonlar.get(id) ?? null;
-    const plan = planlar.get(id) ?? null;
+  for (const k of kisiler) {
+    const son = k.kisiId === null ? null : sonlar.get(k.kisiId) ?? null;
+    const plan = k.kisiId === null ? null : planlar.get(k.kisiId) ?? null;
     const grup = yoklamaGrubu(son === null ? null : { yon: son.yon, zaman: Date.parse(son.zaman) }, plan, simdi);
-    if (grup === 'iceride') personel.push({ kisiId: id, ad, sicilNo, giris: son!.zaman });
-    else if (grup === 'cikan') cikan.push({ kisiId: id, ad, sicilNo, cikis: son!.zaman });
-    else belirsiz.push({ kisiId: id, ad, sicilNo, sonHareket: son === null ? null : { yon: son.yon, zaman: son.zaman }, plan: yoklamaPlani(plan, simdi) });
+    if (grup === 'iceride') personel.push({ ...k, giris: son!.zaman });
+    else if (grup === 'cikan') cikan.push({ ...k, cikis: son!.zaman });
+    else belirsiz.push({ ...k, sonHareket: son === null ? null : { yon: son.yon, zaman: son.zaman }, plan: yoklamaPlani(plan, simdi) });
   }
   const sira = (b: BelirsizPersonel) => YOKLAMA_PLANLARI.indexOf(b.plan.durum);
-  return { personel, belirsiz: belirsiz.sort((a, b) => sira(a) - sira(b)), cikan, planOkunamadi };
+  return { personel, belirsiz: belirsiz.sort((a, b) => sira(a) - sira(b)), cikan, planOkunamadi, ikOkunamadi };
 }
 
 // 243 a: sicil no etkin kişiyle eşleşir; eşleşmeyen ve okunamayan satır raporlanır, kalan satırlar yine alınır.

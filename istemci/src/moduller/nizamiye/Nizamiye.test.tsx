@@ -43,16 +43,16 @@ const KARTLAR: KartlarCevabi = {
 };
 
 const ACIL: AcilDurumCevabi = {
-  zaman: SIMDI, yazdiran: 'Örnek Görevli', ziyaretler: KAPI.iceride, personel: [], cikan: [], pdksSonAktarim: null, planOkunamadi: false,
+  zaman: SIMDI, yazdiran: 'Örnek Görevli', ziyaretler: KAPI.iceride, personel: [], cikan: [], pdksSonAktarim: null, planOkunamadi: false, ikOkunamadi: false, eslesmeyenKayit: 0,
   belirsiz: [
-    { kisiId: 8, ad: 'Örnek Vardiyalı', sicilNo: 'S-002', sonHareket: null, plan: { durum: 'vardiyada', baslangic: '2026-10-19T05:00:00.000Z', bitis: '2026-10-19T15:00:00.000Z' } },
-    { kisiId: 9, ad: 'Örnek Plansız', sicilNo: null, sonHareket: { yon: 'giris', zaman: '2026-10-17T05:00:00.000Z' }, plan: { durum: 'bilinmiyor', baslangic: null, bitis: null } },
+    { kisiId: 8, ikNo: null, ad: 'Örnek Vardiyalı', sicilNo: 'S-002', sonHareket: null, plan: { durum: 'vardiyada', baslangic: '2026-10-19T05:00:00.000Z', bitis: '2026-10-19T15:00:00.000Z' } },
+    { kisiId: 9, ikNo: null, ad: 'Örnek Plansız', sicilNo: null, sonHareket: { yon: 'giris', zaman: '2026-10-17T05:00:00.000Z' }, plan: { durum: 'bilinmiyor', baslangic: null, bitis: null } },
   ],
 };
 const ACIL_PDKS: AcilDurumCevabi = {
   ...ACIL, pdksSonAktarim: '2026-10-19T08:30:00.000Z',
-  personel: [{ kisiId: 7, ad: 'Örnek Personel', sicilNo: 'S-001', giris: '2026-10-19T05:00:00.000Z' }],
-  cikan: [{ kisiId: 11, ad: 'Örnek Çıkan', sicilNo: 'S-003', cikis: '2026-10-19T08:10:00.000Z' }],
+  personel: [{ kisiId: 7, ikNo: null, ad: 'Örnek Personel', sicilNo: 'S-001', giris: '2026-10-19T05:00:00.000Z' }],
+  cikan: [{ kisiId: 11, ikNo: null, ad: 'Örnek Çıkan', sicilNo: 'S-003', cikis: '2026-10-19T08:10:00.000Z' }],
 };
 
 const CIHAZ: PdksCihaz = { id: 4, ad: 'Ana kapı okuyucu', ip: '10.0.7.21', aktif: true, sonGonderim: null, surum: 1 };
@@ -260,7 +260,7 @@ describe('Acil durum', () => {
     const yazdir = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     ac(<AcilDurum />);
     expect(await screen.findByText('İçerdeki Kişi')).toBeTruthy();
-    expect(screen.getByText('1 ziyaretçi, — personel içeride görünüyor.')).toBeTruthy();
+    expect(screen.getByText('1 ziyaretçi içeride görünüyor; personel giriş kaydı yok.')).toBeTruthy();
     expect(screen.getByText('2 personelin içeride olup olmadığı bilinmiyor.')).toBeTruthy();
     expect(screen.getByText('Personel giriş kaydı hiç aktarılmadı.')).toBeTruthy();
     expect(screen.queryByText(/İçeride görünen personel/)).toBeNull();
@@ -281,6 +281,8 @@ describe('Acil durum', () => {
       'İçeride görünen personel (1)', 'Ziyaretçiler (1)', 'İçeride olup olmadığı bilinmeyen personel (2)', 'Çıkış kaydı olan personel (1)',
     ]);
     expect(screen.getByText('Örnek Çıkan')).toBeTruthy();
+    expect(screen.getByText('1 personelin çıkış kaydı var; dönmüş olabilirler.')).toBeTruthy();
+    expect(screen.getByText(/son aktarım .* listede yok/).closest('.tc-bant')).toBeNull();
     expect(screen.queryByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeNull();
   });
 
@@ -288,6 +290,16 @@ describe('Acil durum', () => {
     sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, planOkunamadi: true });
     ac(<AcilDurum />);
     expect(await screen.findByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeTruthy();
+  });
+
+  it('İK okunamayınca, aktarım bir günden eskiyse ve sicili eşleşmeyen kayıt varsa uyarı yazar; hesabı olmayan çalışan adıyla listededir', async () => {
+    const hesapsiz = { ...ACIL.belirsiz[1]!, kisiId: null, ikNo: 31, ad: 'Örnek Hesapsız' };
+    sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, belirsiz: [...ACIL.belirsiz, hesapsiz], pdksSonAktarim: '2026-10-18T08:30:00.000Z', ikOkunamadi: true, eslesmeyenKayit: 3 });
+    ac(<AcilDurum />);
+    expect(await screen.findByText('Örnek Hesapsız')).toBeTruthy();
+    expect(screen.getByText('Liste eksik olabilir')).toBeTruthy();
+    expect(screen.getByText(/son aktarım .* listede yok/).closest('.tc-bant')).not.toBeNull();
+    expect(screen.getByText(/^Son 24 saatte gelen 3 giriş ve çıkış kaydının sicili kimseyle eşleşmedi/)).toBeTruthy();
   });
 
   it('yenileme başarısız olunca son liste ekranda kalır ve saati uyarıda yazar', async () => {

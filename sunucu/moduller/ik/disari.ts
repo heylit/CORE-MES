@@ -30,6 +30,9 @@ export async function kisilerinCikisTarihleri(db: Db, kisiIdleri: readonly numbe
   return new Map((await kisilerinCikisSatirlari(db, tekil)).map((r) => [r.kisi_id, r.cikis_tarihi]));
 }
 
+// 4932: Nizamiye'nin acil durum yoklaması; yalnız ad ve sicil çıkar. Bağı kablolama kurar. Yetki denetlemez.
+export { calisanPersonelSatirlari as calisanPersonel } from './sorgular.ts';
+
 // 2452: Vardiya iş günü sorgusu kişinin departmanını (departman varsayılan vardiyası), vardiya ekranı departman listesini okur. Personel
 // kaydı olmayan kişi haritada yoktur; departmanı boş ya da iptal ise null. Tek sorgu, boş dizide sorgu atılmaz. Yetki denetlemez.
 export async function kisilerinDepartmanlari(db: Db, kisiIdleri: readonly number[]): Promise<Map<number, number | null>> {

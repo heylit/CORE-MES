@@ -17,8 +17,9 @@
 | Görevli, numara ve zaman sunucudan; gövdedeki kişi alanı yok sayılır | `görevli kimliği sunucudan` |
 | Geçmiş araması düz metin (LIKE işaretleri kaçırılır) | `geçmiş günün kayıtlarını verir` |
 | Acil durum listesi içeridekiler ve yazdıran | `acil durum listesi` |
-| NIZ-1 acil durum listesinde etkin her personel tam bir grupta; içeride olduğu bilinmeyen kişi adıyla, planı ve son kaydıyla | `acil-durum.test.ts` (3 test), `NIZ-1 grup` (kurallar.test.ts) |
-| NIZ-1 çıkış kaydından sonra vardiyası ya da iş günü başlayan kişi çıkmış sayılmaz; düzeni olmayanda plan "bilinmiyor" | `NIZ-1 plan`, `NIZ-1 grup` (kurallar.test.ts) |
+| NIZ-1 acil durum listesinde etkin hesabı olan ya da İK'da çalışan herkes tam bir grupta, adıyla; aynı kişi bir kez | `acil-durum.test.ts`, `NIZ-1 yoklanacaklar` (kurallar.test.ts) |
+| NIZ-1 vardiya ya da İK okuması veritabanı hatası verse ya da yavaşlasa liste uyarısıyla gelir | `acil-durum.test.ts` `okuması düşerse` (2 test) |
+| NIZ-1 vardiyası sürerken çıkan ve çıkışından sonra vardiyası ya da iş günü başlayan kişi çıkmış sayılmaz; düzeni olmayanda plan "bilinmiyor" | `NIZ-1 plan`, `NIZ-1 grup` (kurallar.test.ts, 3 test) |
 | Vardiya planı okunamazsa liste plansız gelir, kimse düşmez | `vardiya planı okunamazsa` (acil-durum.test.ts) |
 | Yazdırmada liste görünür, kabuk gizlenir, uzun liste sayfalara bölünür | `ekran-testleri/nizamiye-acil-durum-yazdir.spec.ts` |
 | Ekran: liste yenilenemezse son liste saatiyle ekranda kalır | `Nizamiye.test.tsx` `yenileme başarısız` |
