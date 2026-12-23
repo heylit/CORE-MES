@@ -147,6 +147,38 @@ export function adimKokleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ 
        FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.id WHERE z.derinlik > 0 ORDER BY z.adim, z.derinlik`, [[...isEmriIdleri]]);
 }
 
+// 4852: verilen adımla aynı işi yapan adımlar: kendisi, bölünen adım, onun kollarındaki aynı operasyon ve hatalı partinin tekrar adımı.
+// Katılmış ve bitmiş kol da sayılır: kol katılınca sayımı ana emre yazılmaz. islenen: verilen adımın istasyonunda sayılan, hurda olmayan
+// adet ve orada kabul edilen hatalı; kaliteAdimlari: hatalının kararının (hurdada stok çıkışının) yazıldığı adım.
+export interface AyniIsAdimi { isEmriId: number; adimId: number; emirId: number; islenen: number; kaliteAdimlari: number[] }
+export function ayniIsAdimlari(db: Db, isEmriIdleri: readonly number[]): Promise<AyniIsAdimi[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `WITH RECURSIVE ust(istenen, adim) AS (
+       SELECT i.id, i.id FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[])
+       UNION
+       SELECT u.istenen, k.id FROM ust u JOIN uretim_emirleri_is_emri i ON i.id = u.adim JOIN uretim_emri e ON e.id = i.uretim_emri_id
+         CROSS JOIN LATERAL (
+           SELECT h.is_emri_id AS id FROM uretim_emirleri_hatali_kaydi h WHERE h.tekrar_is_emri_id = i.id
+           UNION ALL
+           SELECT b.id FROM uretim_emirleri_is_emri b WHERE b.uretim_emri_id = e.ust_emir_id AND b.op_no = i.op_no AND b.sira >= e.bolunme_sira) k),
+     z(istenen, adim) AS (
+       SELECT istenen, adim FROM ust
+       UNION
+       SELECT z.istenen, k.id FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.adim
+         CROSS JOIN LATERAL (
+           SELECT h.tekrar_is_emri_id AS id FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = i.id AND h.tekrar_is_emri_id IS NOT NULL
+           UNION ALL
+           SELECT t.id FROM uretim_emri e JOIN uretim_emirleri_is_emri t ON t.uretim_emri_id = e.id AND t.op_no = i.op_no
+            WHERE e.ust_emir_id = i.uretim_emri_id AND e.bolunme_sira <= i.sira) k)
+     SELECT z.istenen AS "isEmriId", z.adim AS "adimId", i.uretim_emri_id AS "emirId",
+            (COALESCE((SELECT sum(y.adet) FROM uretim_sayimi y WHERE y.is_emri_id = z.adim AND y.istasyon_id = o.istasyon_id AND y.tur <> 'hurda'), 0)
+              + COALESCE((SELECT sum(h.adet) FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = z.adim AND h.iptal_zamani IS NULL AND h.karar IN ('kabul', 'sartli_kabul') AND i.istasyon_id = o.istasyon_id), 0))::int AS islenen,
+            ARRAY(SELECT h.kalite_is_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.is_emri_id = z.adim) AS "kaliteAdimlari"
+       FROM z JOIN uretim_emirleri_is_emri i ON i.id = z.adim JOIN uretim_emirleri_is_emri o ON o.id = z.istenen
+      ORDER BY z.istenen, z.adim`, [[...new Set(isEmriIdleri)]]);
+}
+
 // 4826: verilen adımların hatalı kayıtları ve rework parçasının o işi yeniden yaptığı adımlar (kolda aynı operasyon, emir yolunda tekrar adımı,
 // bunlardan bölünen partide aynı operasyon), kolun koluna kadar. kayitId: adımın hangi kaydın parçasını işlediği; verilen adımın kendisinde null.
 // islenen: verilen adımın istasyonunda sayılan adet: malzemesi o raftan düşmüştür. Başka istasyonda sayılan bu rafı eksiltmez.

@@ -135,6 +135,8 @@ export interface OneriSatiri {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; partiEtiketi: string | null; miktar: string; ilkGiris: string;
   sonKullanma?: string | null;
 }
+// 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
+export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
 // Ayrılmış yer: hurda, karantina ve sevkiyat kutusundaki stok kimseye ayrılmaz, üretime ve çıkışa önerilmez (karar 108 a).
 export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat'] as const satisfies readonly KonumTuru[];
 // Kullanılabilir stok (rezerve, öneri, kritik seviye) yalnız serbest ve şartlı kalitedir; karar bekleyen ve red parça üretimde uyarıyla
@@ -3659,6 +3661,15 @@ export function disFirmaIsleri(g: {
     });
   }
   return sonuc;
+}
+
+// 4852: işlenmiş parçanın adımın istasyonunda hâlâ duranı.
+export const yerindeKalan = (islenen: bigint, ileriGiden: bigint): bigint => (islenen > ileriGiden ? islenen - ileriGiden : 0n);
+// Adımın daha işleyebileceği girdi: raftakinden hatalı ve işlenmiş duran düşülür; önceki adım aynı yerdeyse ondan geçenle sınırlıdır.
+export function kullanilabilirGirdi(g: { istasyonda: bigint; hatali: bigint; islenmis: bigint; enCok: bigint | null }): bigint {
+  const kalan = g.istasyonda - g.hatali - g.islenmis;
+  const sinirli = g.enCok !== null && g.enCok < kalan ? g.enCok : kalan;
+  return sinirli > 0n ? sinirli : 0n;
 }
 
 // 4826: red kararlı parçanın hâlâ rafta duran miktarı, kayıt başına. Elle çıkan parça, o an red kararı verilmiş ve emri tutan en eski
