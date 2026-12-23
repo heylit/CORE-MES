@@ -28,17 +28,21 @@ const makineSayimi = (kosul: string): string => `(SELECT p.id, p.emir_id, p.is_e
                WHERE a.etkin = a.en) m ON true
            WHERE ${kosul}) p) s`;
 // Hatalı kaydı makinesini taşır, paylaştırılmaz; makinesi bilinmeyen kayıt hiçbir makineye yazılmaz.
-const makineIslenen = (bekleyen: boolean): string => `(SELECT m.is_emri_id, m.zaman, m.tur, m.makine_id, m.adet FROM (SELECT * FROM ${makineSayimi(KALITE_ADIMI_DISI('s'))}) m
+const makineIslenen = (bekleyen: boolean, pencere: string): string => `(SELECT m.is_emri_id, m.zaman, m.tur, m.makine_id, m.adet FROM (SELECT * FROM ${makineSayimi(`${pencere} AND ${KALITE_ADIMI_DISI('s')}`)}) m
   UNION ALL SELECT hs.is_emri_id, hs.zaman, hs.tur, hs.makine_id, hs.adet FROM (${HATALI_SAYIMI(bekleyen)}) hs WHERE hs.makine_id IS NOT NULL) s`;
 
-const KIRILIM: Record<SayimKirilimi, { kimlik: string; kaynak: string }> = {
-  istasyon: { kimlik: 's.istasyon_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
-  kisi: { kimlik: 's.kisi_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
-  makine: { kimlik: 's.makine_id', kaynak: makineIslenen(false) },
-  is_emri: { kimlik: 's.is_emri_id', kaynak: `${CANLI_SAYIM} s` },
-  is_emri_islenen: { kimlik: 's.is_emri_id', kaynak: `${ISLENEN_SAYIM(false)} s` },
-  istasyon_girisi: { kimlik: 's.istasyon_id', kaynak: `${CANLI_SAYIM} s` },
+// `pencere` aynı sorgunun zaman süzgecidir; yalnız makine payı onu içeride ister (dışarıda kalırsa pay bütün sayımlar için hesaplanır).
+const KIRILIM: Record<SayimKirilimi, { kimlik: string; kaynak: (pencere: string) => string }> = {
+  istasyon: { kimlik: 's.istasyon_id', kaynak: () => `${ISLENEN_SAYIM(false)} s` },
+  kisi: { kimlik: 's.kisi_id', kaynak: () => `${ISLENEN_SAYIM(false)} s` },
+  makine: { kimlik: 's.makine_id', kaynak: (pencere) => makineIslenen(false, pencere) },
+  is_emri: { kimlik: 's.is_emri_id', kaynak: () => `${CANLI_SAYIM} s` },
+  is_emri_islenen: { kimlik: 's.is_emri_id', kaynak: () => `${ISLENEN_SAYIM(false)} s` },
+  istasyon_girisi: { kimlik: 's.istasyon_id', kaynak: () => `${CANLI_SAYIM} s` },
 };
+
+const ARALIK = 's.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz';
+const SINIRLAR = 's.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]';
 
 // Yarı açık aralık [baslangic, bitis); düzeltme satırları dahil net toplam.
 export function aralikAdetleriGetir(
@@ -49,8 +53,8 @@ export function aralikAdetleriGetir(
     `SELECT ${kimlik} AS id,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda
-       FROM ${kaynak}
-      WHERE ${kimlik} = ANY($1::int[]) AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
+       FROM ${kaynak(ARALIK)}
+      WHERE ${kimlik} = ANY($1::int[]) AND ${ARALIK}
       GROUP BY ${kimlik}`,
     [[...idler], baslangic, bitis],
   );
@@ -69,8 +73,8 @@ export function gunlukAralikAdetleriGetir(
      SELECT g.gun, ${kimlik} AS id,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda
-       FROM ${kaynak} JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
-      WHERE ${kimlik} = ANY($1::int[]) AND s.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]
+       FROM ${kaynak(SINIRLAR)} JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
+      WHERE ${kimlik} = ANY($1::int[]) AND ${SINIRLAR}
       GROUP BY g.gun, ${kimlik}`,
     [[...idler], [...sinirlar]],
   );
@@ -81,11 +85,10 @@ export function gunlukAralikAdetleriGetir(
 export function isEmriMakineAdetleriGetir(
   db: Db, isEmriIdleri: readonly number[], sinirlar: readonly string[],
 ): Promise<{ gun: number; isEmriId: number; makineId: number; saglam: number }[]> {
-  const pencere = 's.zaman >= ($2::timestamptz[])[1] AND s.zaman < ($2::timestamptz[])[cardinality($2::timestamptz[])]';
   return db.sorgu(
     `WITH g AS (${ARALIKLAR})
      SELECT g.gun, s.is_emri_id AS "isEmriId", s.makine_id AS "makineId", sum(s.adet)::int AS saglam
-       FROM ${makineSayimi(`s.tur = 'saglam' AND s.is_emri_id = ANY($1::int[]) AND ${pencere}`)} JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
+       FROM ${makineSayimi(`s.tur = 'saglam' AND s.is_emri_id = ANY($1::int[]) AND ${SINIRLAR}`)} JOIN g ON s.zaman >= g.bas AND s.zaman < g.bit
       GROUP BY 1, 2, 3
       ORDER BY 1, 2, 3`,
     [[...isEmriIdleri], [...sinirlar]],
@@ -184,8 +187,8 @@ export function makineSayimAnlariGetir(
             COALESCE(sum(a.adet * a.birim_sure_dk * 60) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NOT NULL), 0)::float8 AS "standartSaniye",
             COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
        FROM (SELECT s.makine_id, s.zaman, s.tur, s.adet, i.birim_sure_dk
-               FROM ${makineIslenen(true)} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
-              WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz) a
+               FROM ${makineIslenen(true, ARALIK)} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+              WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND ${ARALIK}) a
       GROUP BY a.makine_id, a.zaman
       ORDER BY a.makine_id, a.zaman`,
     [[...makineIdleri], baslangic, bitis],
@@ -216,7 +219,7 @@ export function istasyonSayimAnlariGetir(db: Db, istasyonIdleri: readonly number
 export function sonGirisleriGetir(db: Db, kirilim: SayimKirilimi, idler: readonly number[]): Promise<{ id: number; zaman: string }[]> {
   const { kimlik, kaynak } = KIRILIM[kirilim];
   return db.sorgu(
-    `SELECT ${kimlik} AS id, ${ISO('max(s.zaman)')} AS zaman FROM ${kaynak} WHERE ${kimlik} = ANY($1::int[]) GROUP BY ${kimlik}`,
+    `SELECT ${kimlik} AS id, ${ISO('max(s.zaman)')} AS zaman FROM ${kaynak('true')} WHERE ${kimlik} = ANY($1::int[]) GROUP BY ${kimlik}`,
     [[...idler]],
   );
 }
@@ -449,8 +452,8 @@ export function standartSureleriGetir(
     `SELECT ${kimlik} AS id,
             round(COALESCE(sum(s.adet * i.birim_sure_dk * 60) FILTER (WHERE i.birim_sure_dk IS NOT NULL), 0))::int AS "standartSaniye",
             COALESCE(sum(s.adet) FILTER (WHERE i.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
-       FROM ${kaynak} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
-      WHERE ${kimlik} = ANY($1::int[]) AND s.tur = 'saglam' AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
+       FROM ${kaynak(ARALIK)} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+      WHERE ${kimlik} = ANY($1::int[]) AND s.tur = 'saglam' AND ${ARALIK}
       GROUP BY ${kimlik}`,
     [[...idler], baslangic, bitis],
   );
