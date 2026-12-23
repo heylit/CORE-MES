@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { ATOLYE_ROLLERI, DEPO, OPERATOR, hataKos } from './atolye.ts';
-import type { Atolye } from './atolye.ts';
+import type { Atolye, Emir, Istasyon } from './atolye.ts';
 import { reddet, sahteKos, tamam } from './sahte-sunucu.ts';
 import type { Sahte } from './sahte-sunucu.ts';
 import { senaryo } from '../senaryo.ts';
@@ -46,5 +46,20 @@ describe('hata atölyesi', () => {
     assert.deepEqual(s.adimlar.map((x) => [x.adim, x.sonuc]), [['ilk', 'dustu']]);
     const y = await kos(() => Promise.reject(new Error('senaryo yanlışı')));
     assert.match(y.dusen.join(), /senaryo yanlışı/);
+  });
+  // Her günün senaryosunun açtığı yeni tezgâh sayısı.
+  const acilan = async (is: (a: Atolye, ist: readonly Istasyon[]) => Promise<void>, t: Sahte = {}, kopya = 1): Promise<number> =>
+    (await sahteKos(senaryo({ ad: 'hata-deneme', kopya, roller: ATOLYE_ROLLERI, kos: (b) => hataKos(b, async (a) => { await is(a, await a.istasyonlar(['torna', 'freze'])); }) }), t, 3))
+      .cagrilar.filter((c) => c.yol === '/api/makineler').length;
+  const isAc = (ist: Istasyon, id = 7) => ({ id, opNo: 10, ist });
+  it('temiz biten senaryonun tezgâhı ertesi güne kalır; aynı gün ikinci kez verilmez', async () => {
+    assert.equal(await acilan(async (a, [t]) => { await a.baslat({ kart: null } as Emir, isAc(t!)); await a.bitir(isAc(t!)); }), 2);
+    assert.equal(await acilan(() => Promise.resolve(), {}, 2), 4);
+  });
+  it('işi süren, dış sisteme bağlanan ya da yarıda kalan senaryonun tezgâhı kalmaz', async () => {
+    const basla = (a: Atolye, ist: Istasyon, id: number) => a.baslat({ kart: null } as Emir, isAc(ist, id));
+    assert.equal(await acilan(async (a, [t, f]) => { await basla(a, t!, 7); await basla(a, t!, 8); await a.bitir(isAc(t!, 8)); await basla(a, f!, 9); }), 6);
+    assert.equal(await acilan(async (a, ist) => { ist.forEach((x) => { a.tut(x); }); await Promise.resolve(); }), 6);
+    assert.equal(await acilan(async (a) => { await a.tamam(DEPO, 'düşen', 'GET', '/api/x'); }, { yanit: (c) => (c.yol === '/api/x' ? reddet(500, 'x') : undefined) }), 6);
   });
 });

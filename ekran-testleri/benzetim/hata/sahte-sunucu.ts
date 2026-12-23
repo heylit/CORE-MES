@@ -184,16 +184,16 @@ function sahteSunucu(t: Sahte): { istemci: (h: Hesap) => RolIstemcisi; cagrilar:
   return { istemci, cagrilar };
 }
 
-// Senaryoyu bir gün koşar; düşen ve denenmeyen adımların adını, atılan bütün adımları ve çağrıları döner.
-export async function sahteKos(senaryo: Senaryo, t: Sahte): Promise<{ dusen: string[]; adimlar: AdimSatiri[]; cagrilar: Cagri[] }> {
+// Senaryoyu bir gün (istenirse daha çok) koşar; düşen ve denenmeyen adımların adını, atılan bütün adımları ve çağrıları döner.
+export async function sahteKos(senaryo: Senaryo, t: Sahte, gunSayisi = 1): Promise<{ dusen: string[]; adimlar: AdimSatiri[]; cagrilar: Cagri[] }> {
   const kok = mkdtempSync(join(tmpdir(), 'tmiv2-hata-'));
   try {
     const s = sahteSunucu(t);
     const kayit = new KosuKaydi({
-      kok, kosuId: senaryo.ad, taban: null, tohum: 3, gunSayisi: 1, roller: [...senaryo.roller], senaryolar: [senaryo.ad],
+      kok, kosuId: senaryo.ad, taban: null, tohum: 3, gunSayisi, roller: [...senaryo.roller], senaryolar: [senaryo.ad],
       model: { kip: 'kapali', ustSinir: 0 }, simdi: () => new Date('2026-12-23T10:00:00Z'),
     });
-    await gunleriKos({ kayit, senaryolar: [senaryo], istemci: s.istemci, tohum: 3, gunSayisi: 1, esZamanli: 1 });
+    await gunleriKos({ kayit, senaryolar: [senaryo], istemci: s.istemci, tohum: 3, gunSayisi, esZamanli: 1 });
     const adimlar = readFileSync(join(kayit.klasor, DOSYA.adimlar), 'utf8').split('\n').filter((x) => x !== '').map((x) => adimSatiriOku(x) as AdimSatiri);
     return { dusen: adimlar.filter((x) => x.sonuc === 'dustu').map((x) => `${x.adim}: ${x.gelen ?? ''} ${x.ileti ?? ''}`), adimlar, cagrilar: s.cagrilar };
   } finally {

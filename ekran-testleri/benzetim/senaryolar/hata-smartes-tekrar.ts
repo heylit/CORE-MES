@@ -53,6 +53,7 @@ async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   await ayar('smartes.sayim-aktarimi', true);
   const [torna] = ist;
   if (torna === undefined) throw new Error('istasyon yok');
+  a.tut(torna);
   const [istKodu, makineKodu] = [a.kod('sist'), a.kod('smak')];
   await a.tamam(YONETICI, 'istasyonu SmartES koduna eşle', 'POST', '/api/smartes/eslemeler/ata', { tur: 'istasyon', tmiId: torna.id, smartesKod: istKodu, surum: null });
   await a.tamam(YONETICI, 'tezgâhı SmartES koduna eşle', 'POST', '/api/smartes/eslemeler/ata', { tur: 'makine', tmiId: torna.makineId, smartesKod: makineKodu, surum: null });

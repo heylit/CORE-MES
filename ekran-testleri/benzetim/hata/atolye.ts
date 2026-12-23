@@ -35,6 +35,10 @@ export interface Siparis { id: number; satirId: number; projeId: number; firmaId
 // Bir konumdaki bakiye satırı, parça adediyle.
 export interface Satir { partiId: number | null; statuId: number | null; kalite: string; adet: number }
 
+// Temiz biten senaryonun tezgâhları ertesi günün senaryolarına kalır: her gün yenisi açılsa plan hesabı gerçek atölyede olmayan biçimde
+// ağırlaşır (4864). Aynı gün verilmez; hangi senaryonun yenisini açtığı koşma sırasına bağlı kalırdı.
+const BOSTA = new WeakMap<object, { gun: number; ist: Istasyon }[]>();
+
 const metin = (d: unknown): string => JSON.stringify(d) ?? 'yok';
 
 export class Atolye {
@@ -43,6 +47,9 @@ export class Atolye {
   // Tohumun kodu üç heceliktir (1000 seçenek): yirmi senaryoda aynı sırada iki kod çakışabilir ve iş 409 ile durur; bu yüzden kod kendi ekini taşır.
   private readonly ek: string;
   private sira = 0;
+  private readonly alinan: Istasyon[] = [];
+  private readonly tutulan = new Set<string>();
+  private readonly surenler = new Map<unknown, unknown>();
   constructor(b: SenaryoBaglami) {
     this.b = b;
     this.ek = b.rastgele.aralik(0, 36 ** 5 - 1).toString(36).toUpperCase().padStart(5, '0');
@@ -113,6 +120,25 @@ export class Atolye {
   }
 
   async istasyonlar(adlar: readonly string[]): Promise<Istasyon[]> {
+    const bosta = BOSTA.get(this.b.rol) ?? [];
+    const eski = bosta.filter((x) => x.gun < this.b.gun).slice(0, adlar.length);
+    const sonuc = eski.length === adlar.length ? eski.map((x) => x.ist) : await this.istasyonAc(adlar);
+    if (eski.length === adlar.length) BOSTA.set(this.b.rol, bosta.filter((x) => !eski.includes(x)));
+    this.alinan.push(...sonuc);
+    return sonuc;
+  }
+
+  // Dış sisteme bağlanan tezgâh başka senaryoya verilmez: sayımı artık terminalden girilmez.
+  tut(ist: Istasyon): void { this.tutulan.add(ist.kod); }
+
+  // Bitmemiş işi olan tezgâh da bırakılmaz: süren iş sonraki senaryonun başlatmasını reddettirir.
+  birak(): void {
+    const dolu = new Set([...this.tutulan, ...this.surenler.values()]);
+    const bos = this.alinan.filter((x) => !dolu.has(x.kod)).map((ist) => ({ gun: this.b.gun, ist }));
+    BOSTA.set(this.b.rol, [...(BOSTA.get(this.b.rol) ?? []), ...bos]);
+  }
+
+  private async istasyonAc(adlar: readonly string[]): Promise<Istasyon[]> {
     const im = await this.tamam(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', { kod: this.kod('him'), ad: this.kod('merkez'), aciklama: null });
     // Vardiyasız tezgâhta süren iş motorda sonsuza biter ve başka emirlerin de plan yazımını reddettirir.
     const vardiyaAdi = this.kod('hvardiya');
@@ -275,6 +301,10 @@ export class Atolye {
 
   // Terminalin sunucuya yazdığı satır; ret 200 ile döner, bu yüzden cevabın içi okunur.
   async kayitIste(rol: Hesap, tur: 'events' | 'counts', satirlar: readonly Record<string, unknown>[]): Promise<Cevap> {
+    for (const s of tur === 'events' ? satirlar : []) {
+      if (s['state'] === 'done') this.surenler.delete(s['pkgId']);
+      else this.surenler.set(s['pkgId'], s['machine']);
+    }
     return this.b.rol(rol).istek('POST', `/api/arkon/kayitlar/${tur}/ekle`, { satirlar, kaynak: 'y1' });
   }
 
@@ -382,7 +412,9 @@ export class Atolye {
 
 export async function hataKos(b: SenaryoBaglami, is: (a: Atolye) => Promise<void>): Promise<void> {
   try {
-    await is(new Atolye(b));
+    const a = new Atolye(b);
+    await is(a);
+    a.birak();
   } catch (hata) {
     if (!(hata instanceof Durdu)) throw hata;
   }
