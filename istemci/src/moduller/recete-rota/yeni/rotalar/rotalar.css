@@ -1161,8 +1161,9 @@
   .tc-rr1-tek-satir .tc-rr1-revsec { flex: 1 1 calc(var(--b-6) * 4); min-width: calc(var(--b-6) * 4); }
   .tc-rr1-tek-satir > .tc-rr1-grow, .tc-rr1-altsatir > .tc-rr1-grow { display: none; }
   .tc-rr1-revbar .tc-rr1-tek-satir .tc-rr1-gorunum-seg { display: flex; flex: 1 1 100%; min-width: 0; width: auto; }
-  /* Dört görünüm tek satırda: ad simgenin altındadır. */
-  .tc-rr1-tek-satir .tc-rr1-gorunum-seg button { flex: 1 1 0; flex-direction: column; min-width: 0; gap: 0; padding: 0; font-size: var(--yazi-xs); line-height: 1.2; }
+  /* Dört görünüm tek satırda, ad simgenin altındadır; yazı büyütülünce ad kesilmez, sığmayan düğme alta iner. */
+  .tc-rr1-tek-satir .tc-rr1-gorunum-seg { flex-wrap: wrap; }
+  .tc-rr1-tek-satir .tc-rr1-gorunum-seg button { flex: 1 1 0; flex-direction: column; min-width: max-content; gap: 0; padding: 0; font-size: var(--yazi-xs); line-height: 1.2; }
   .tc-rr1-tek-satir .tc-rr1-ozetgrup { flex: 0 1 auto; margin-left: auto; gap: var(--b-1); }
   .tc-rr1-altsatir { column-gap: var(--b-1); }
   .tc-rr1-tek-satir .tc-rr1-ozetgrup .tc-dugme { padding-inline: var(--b-2); font-size: var(--yazi-s); }
@@ -1209,7 +1210,8 @@
 .tc-rr1-urunsec-eksik { color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; }
 @media (max-width: 767px) {
   .tc-rr1-urunsec-ust .tc-rr1-seg { display: flex; flex: 1 1 100%; }
-  .tc-rr1-urunsec-ust .tc-rr1-seg button { flex: 1 1 auto; }
+  .tc-rr1-urunsec-ust .tc-rr1-seg button { flex: 1 1 auto; padding-inline: var(--b-1); font-size: var(--yazi-s); }
+  .tc-rr1-urunsec-not { display: none; }
   .tc-rr1-urunsec-satir { grid-template-columns: auto auto 1fr auto; gap: var(--pay-ince) var(--b-2); }
   .tc-rr1-urunsec-ad { grid-column: 1 / -1; }
 }
