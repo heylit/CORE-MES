@@ -3,7 +3,7 @@ import { useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { RrHatasi, useRrKomutu, type KomutGovdesi, type RrDurumu, type RrVerisi } from '../veri.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import {
-  acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, yururlukteki,
+  acikMi, acikRevizyon, adimSil, ayniIcerik, catalFarki, islemSuresiEksik, kaydetGovdesi, revizyonlari, rotaEksikleri, rotaHataMetni, sirali, statuNo, topluSil, yururlukteki,
   type Adim, type IsMerkezi, type Istasyon, type Makine, type Malzeme, type Operasyon, type Revizyon,
 } from './kurallar.ts';
 import { sablonAdimlari, sablonuYerlestir, type EklemeKonumu, type RotaSablonu } from './sablonSecimi.ts';
@@ -83,7 +83,12 @@ export function useRotaDuzeni(
   const komut = useRrKomutu();
   const { bildir } = useBildirim();
   const [, ciz] = useReducer((x: number) => x + 1, 0);
-  const d = veri.durum;
+  // Komutun getirdiği durum, sorgu onu ekrana verene dek buradan okunur: yerel taslak silinince bir an eski rota çizilir, yeni eklenen
+  // satır kaybolup geri gelir ve içindeki imleç düşerdi.
+  const [taze, setTaze] = useState<{ onceki: RrDurumu; durum: RrDurumu } | null>(null);
+  const d = taze?.onceki === veri.durum ? taze.durum : veri.durum;
+  const verilen = useRef(veri.durum);
+  useEffect(() => { verilen.current = veri.durum; }, [veri.durum]);
   const h = useMemo(() => haritalarKur(d), [d]);
   // Zamanlayıcı ve kayıt sırası eski çizimin kapanışından çalışır: güncel durum buradan okunur (komut sonrası önbellek de buraya yazılır).
   const durumRef = useRef(d);
@@ -96,6 +101,9 @@ export function useRotaDuzeni(
   const rotaSecimi = useRef(new Map<string, string>());
   const acilanlar = useRef(new Map<string, Acilan>());
   const silinen = useRef(new Set<string>());
+  // Yeni adımın geçici kimliği kayıtta `o<OP no>` olur. Tablo satırı eski kimliğiyle anılır; yoksa kayıt gelince satır yeniden kurulur ve
+  // içinde yazılan alanın imleci ile yazılanı kaybolur.
+  const satirKimlikleri = useRef(new Map<string, { revId: string | null; adlar: ReadonlyMap<string, string> }>());
   const zamanlar = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
   const [sonDegisiklik, setSonDegisiklik] = useState<{ urunId: string; metin: string; zaman: number } | null>(null);
@@ -161,7 +169,7 @@ export function useRotaDuzeni(
 
   const gonder = async (ad: string, govde: KomutGovdesi) => {
     const c = await komut.mutateAsync({ ad, govde });
-    if (c.durum) durumRef.current = c.durum;
+    if (c.durum) { durumRef.current = c.durum; setTaze({ onceki: verilen.current, durum: c.durum }); }
     return c;
   };
 
@@ -178,10 +186,17 @@ export function useRotaDuzeni(
     setSonDegisiklik(null);
   };
 
+  // Satır adları revizyonundur: başka revizyonda aynı kimlik başka adımdır.
+  const satirAdi = (id: string, revId: string | null, adimId: string): string => {
+    const k = satirKimlikleri.current.get(id);
+    return k?.revId === revId ? k.adlar.get(adimId) ?? adimId : adimId;
+  };
   // Sunucu her kayıtta OP numarasını ve onunla kimliği sıradan yeniden dizer (3252 b): eski numara artık başka adımın olabilir. Geri alma
   // geçmişi, kayıt sürerken değişen taslak, onay bekleyen taşıma ve seçim yeni numaraya çevrilir. Yazılanda olmayan adım yeni adım sayılır.
-  const numaralariTasi = (id: string, eski: readonly Adim[], yazilan: readonly Adim[]) => {
-    if (eski.length !== yazilan.length || eski.every((e, i) => e.id === yazilan[i]?.id)) return;
+  const numaralariTasi = (id: string, eskiRev: string | null, eski: readonly Adim[], yeniRev: string | null, yazilan: readonly Adim[]) => {
+    if (eski.length !== yazilan.length) return;
+    satirKimlikleri.current.set(id, { revId: yeniRev, adlar: new Map(yazilan.map((y, i) => { const e = eski[i]?.id ?? y.id; return [y.id, satirAdi(id, eskiRev, e)]; })) });
+    if (eski.every((e, i) => e.id === yazilan[i]?.id)) return;
     const yeni = new Map(eski.map((e, i) => [e.id, yazilan[i]]));
     const silinenler = new Map<string, string>();
     const cevir = (l: readonly Adim[]): Adim[] => l.map((a) => {
@@ -239,7 +254,7 @@ export function useRotaDuzeni(
         await gonder('rota-iptal', { revizyonId: Number(acik.id), surum: kayit.surum });
         acilanlar.current.delete(acik.id);
         // Yineleme yeni taslağı yürürlüktekinden açar: geçmiş onun numaralarına döner.
-        if (kayit) numaralariTasi(id, sirali(t.adimlar), sirali(kayit.baz));
+        if (kayit) numaralariTasi(id, acik.id, sirali(t.adimlar), kayit.kaynakRevId, sirali(kayit.baz));
         // Silme sürerken yinelenen değişiklik kalır; sıradaki kayıt yeni taslak açar.
         if (taslaklar.current.get(id) === t) yereliBirak(id, kayit.kaynakRevId);
         bildir('tamam', `Değişiklikler geri alındı, Rev ${acik.no} taslağı silindi.`);
@@ -255,6 +270,8 @@ export function useRotaDuzeni(
         revId = s.id; surum = s.surum; opNolar = kaynak ? kaynak.data.steps.map((x) => x.opNo) : [];
         if (t.otomatik) acilanlar.current.set(revId, { baz: t.baz, bazNot: t.bazNot, kaynakRevId: kaynak?.id ?? null, surum });
         t.acikRevId = revId;
+        const adlar = satirKimlikleri.current.get(id);
+        if (adlar && adlar.revId === (kaynak?.id ?? null)) adlar.revId = revId;
         const yeni = taslaklar.current.get(id);
         if (yeni) yeni.acikRevId = revId;
       } else {
@@ -264,7 +281,7 @@ export function useRotaDuzeni(
       const acilan = acilanlar.current.get(revId);
       if (acilan?.surum != null) acilan.surum = revSonucu(k.sonuc).surum;
       const yazilan = revler(id, durumRef.current).find((r) => r.id === revId)?.data.steps;
-      if (yazilan) numaralariTasi(id, sirali(t.adimlar), sirali(yazilan));
+      if (yazilan) numaralariTasi(id, revId, sirali(t.adimlar), revId, sirali(yazilan));
       // Kayıt sürerken yeni değişiklik geldiyse taslak kalır; sıradaki kayıt onu yazar.
       if (taslaklar.current.get(id) === t) taslaklar.current.delete(id);
       hatalar.current.delete(id);
@@ -351,6 +368,8 @@ export function useRotaDuzeni(
   };
   const adimiSil = (id: string, a: Adim): boolean => yapiDegisir(id) && degistir(id, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`);
 
+  const adimlariSil = (id: string, idler: ReadonlySet<string>): boolean =>
+    yapiDegisir(id) && degistir(id, (l) => topluSil(l, idler), `${String(idler.size)} adım silindi`);
   const tasi = (id: string, f: (a: Adim[]) => Adim[], metin: string): boolean => {
     if (!yapiDegisir(id)) return false;
     const yeni = f(adimlar(id));
@@ -579,7 +598,8 @@ export function useRotaDuzeni(
     h, durum: d, mesgul, sonDegisiklik,
     revler: (id: string) => revler(id), gorulen, seciliRev, adimlar, taslakVar, duzenlenebilir, kilitNedeni, acilanTaslak,
     kayitHatasi: (id: string) => hatalar.current.get(id) ?? null,
-    degistir, adimiSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, sablonEkle, sablondanBasla,
+    satirKimligi: (id: string, adimId: string) => satirAdi(id, gorulen(id)?.id ?? null, adimId),
+    degistir, adimiSil, adimlariSil, yenidenDene, vazgec, tasi, tasimaOnayi, tasimaKarari, geriAl, geriAlinabilir, yinelenebilir, revSec, revEylemi, yeniTaslak, ilkRevizyonaCevir, kopyala, sablonEkle, sablondanBasla,
     aktifRota, rotaSec,
     // Sekmedeki rotanın revizyonları (null: Standart); sekme özeti ve yeni rotanın kaynağı için.
     rotaRevleri: (id: string, rotaId: string | null) => revizyonlari(d.routeRevs, id, rotaId),

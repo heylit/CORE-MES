@@ -92,7 +92,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     const alan = await within(bolge).findByLabelText(/HM-0012 miktarı/);
     fireEvent.keyDown(alan, { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
-    fireEvent.keyDown(alan.closest('.tc-rr1-frow')!, { key: 'f' });
+    fireEvent.keyDown(alan.closest('tr')!, { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(true);
     fireEvent.keyDown(kok(), { key: 'f' });
     expect(kok().classList.contains('tc-rr1-tam')).toBe(false);
@@ -105,12 +105,12 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     const bolge = await bolumAc();
     fireEvent.click(within(bolge).getByRole('button', { name: /Akış tablosu/ }));
     const alan = await within(bolge).findByLabelText(/HM-0012 miktarı/);
-    const satir = alan.closest('.tc-rr1-frow')!;
-    const secili = () => satir.querySelector('.tc-rr1-fstep')?.classList.contains('tc-rr1-secili') ?? false;
+    const satir = alan.closest('tr')!;
+    const secili = () => satir.hasAttribute('data-secili');
     fireEvent.click(alan);
-    fireEvent.click(within(bolge).getByLabelText('Operasyon'));
+    fireEvent.click(within(bolge).getByLabelText('OP 10 İstasyon'));
     expect(secili()).toBe(false);
-    fireEvent.click(satir.querySelector('.tc-rr1-fst')!);
+    fireEvent.click(satir.querySelector('.tc-rr1-at-sure')!);
     expect(secili()).toBe(true);
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     expect(panel.textContent).toContain('Nerede yapılır');

@@ -26,6 +26,9 @@ import { RotaExcelPenceresi } from './ExcelGirisi.tsx';
 import { useKalanBoy } from './kalanBoy.ts';
 import { SablonPenceresi, SablonSaklaPenceresi, SablonSecici } from './SablonSecici.tsx';
 
+// Akış tablosunun satırında yazılan eksik alanlar (hücrenin data-alan adı); ötekiler düzenleme panelindedir.
+const TABLO_ALANI: Partial<Record<EksikAlani, string>> = { sure: 'proc', istasyon: 'istasyon', firma: 'firma', termin: 'termin' };
+
 // Ürün ve rotalar: ürün listesi, akış şeması ya da akış tablosu, revizyon çubuğu ve düzenleme paneli. Açılışta yazma yoktur; rota
 // değişikliği ilk düzenlemede taslağa yazılır.
 export function UrunVeRotalar(o: EkranOzellikleri) {
@@ -201,6 +204,17 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     if (gorunum === 'patlamis') tercih('gorunum', 'hat', setGorunum);
     setKapali(new Set());
     secimYaz({ tur: 'adim', urunId, adimId, seq: a.seq, miktar });
+    // Tabloda alan satırın içindedir: panel açılmaz, imleç hücreye gider. Kapalı alanda (yetki yok) adımın kendisine.
+    if (gorunum === 'tablo' && TABLO_ALANI[alan]) {
+      window.requestAnimationFrame(() => {
+        const satir = govdeRef.current?.querySelector(`[data-adim="${adimId}"]`);
+        const hucre = satir?.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-alan="${TABLO_ALANI[alan] ?? ''}"]`);
+        const hedef = hucre && !hucre.disabled ? hucre : satir?.querySelector<HTMLElement>('.tc-rr1-at-ad');
+        hedef?.focus();
+        hedef?.scrollIntoView?.({ block: 'center' });
+      });
+      return;
+    }
     if (gorunum === 'dikey' || gorunum === 'tablo') panelAcYaz(true);
     setAlanIstegi({ adimId, alan });
   };
@@ -476,7 +490,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
             {kokId && adimPaneli && <AdimPaneli r={r} ekle={panelEkle} yer={yerMetni} urunId={yer?.urunId ?? null} kapat={() => { paletYaz(false); }} />}
             {dugum ? (
               gorunum === 'tablo'
-                ? <AkisTablosu r={r} urunler={agac} miktar={miktar} cop={cop} />
+                ? <AkisTablosu r={r} urunler={agac} miktar={miktar} cop={cop} eksikler={sorunlar} />
                 // 3647: adımı olmayan tek ürünlük rotada Yatay hattaki "Nasıl başlayalım?" ekranı şemada da gelir (şablon, benzer ürün, boş).
                 : kokId && agac.length === 1 && !dugum.dongu && duzen.adimlar(kokId).length === 0 && !duzen.mesgul
                   ? <SablonSecici r={r} urunId={kokId} />

@@ -83,28 +83,37 @@ export function sayiAlaniHatasi(metin: string, enCok?: number, pozitif = false, 
   return null;
 }
 
-export function SayiAlani({ etiket, deger, yaz, kapali, yerTutucu, birim, ipucu, enCok, pozitif = false, tamSayi = false, ek }: {
+export function SayiAlani({ etiket, deger, yaz, kapali, yerTutucu, birim, ipucu, enCok, pozitif = false, tamSayi = false, ek, kisa, gec, alan }: {
   etiket: string; deger: number | null; yaz: (v: number | null) => void; kapali?: boolean; yerTutucu?: string; birim?: string; ipucu?: string; enCok?: number;
   pozitif?: boolean; tamSayi?: boolean; ek?: ReactNode;
+  // Tablo hücresi: kisa görünen etikettir (tam ad ekran okuyucudadır); Enter ve oklar değeri yazıp gec ile aynı sütunda komşu satıra geçer.
+  kisa?: string; gec?: (alan: HTMLInputElement, yon: -1 | 1) => void; alan?: string;
 }) {
   const metin = deger === null ? '' : String(deger).replace('.', ',');
   const [yerel, setYerel] = useState(metin);
   const [hata, setHata] = useState<string | null>(null);
   useEffect(() => { setYerel(metin); setHata(null); }, [metin]);
-  const isle = () => {
-    if (yerel === metin) { setHata(null); return; }
+  const isle = (): boolean => {
+    if (yerel === metin) { setHata(null); return true; }
     const h = sayiAlaniHatasi(yerel, enCok, pozitif, tamSayi);
     setHata(h);
     if (h === null) yaz(sayiGirisi(yerel));
+    return h === null;
+  };
+  const tus = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (gec && e.key === 'Escape' && yerel !== metin) { e.preventDefault(); setYerel(metin); setHata(null); return; }
+    const yon = e.key === 'Enter' || (gec && e.key === 'ArrowDown') ? 1 : gec && e.key === 'ArrowUp' ? -1 : null;
+    if (yon === null || (e.altKey && e.key !== 'Enter')) return;
+    e.preventDefault();
+    if (isle()) gec?.(e.currentTarget, yon);
   };
   return (
     <label className="tc-rr1-alan">
-      <span>{etiket}</span>
+      <span>{kisa ?? etiket}</span>
       <span className="tc-rr1-alan-ic">
         <input
           className="tc-rr1-sayi" inputMode={tamSayi ? 'numeric' : 'decimal'} value={yerel} disabled={kapali} placeholder={yerTutucu} aria-label={etiket} aria-invalid={hata !== null || undefined}
-          onChange={(e) => { setYerel(e.target.value); }} onBlur={isle}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); isle(); } }}
+          data-alan={alan} onChange={(e) => { setYerel(e.target.value); }} onBlur={() => { isle(); }} onKeyDown={tus}
         />
         {ek}
         {birim && <small>{birim}</small>}
@@ -151,13 +160,14 @@ export function MetinAlani({ etiket, deger, yaz, kapali, yerTutucu, enCok }: {
   );
 }
 
-export function SecimAlani({ etiket, deger, secenekler, yaz, kapali, bos }: {
+export function SecimAlani({ etiket, deger, secenekler, yaz, kapali, bos, kisa, alan }: {
   etiket: string; deger: string; secenekler: readonly { deger: string; baslik: string }[]; yaz: (v: string) => void; kapali?: boolean; bos?: string;
+  kisa?: string; alan?: string;
 }) {
   return (
     <label className="tc-rr1-alan">
-      <span>{etiket}</span>
-      <select className="tc-rr1-secim" value={deger} disabled={kapali} aria-label={etiket} onChange={(e) => { yaz(e.target.value); }}>
+      <span>{kisa ?? etiket}</span>
+      <select className="tc-rr1-secim" value={deger} disabled={kapali} aria-label={etiket} data-alan={alan} onChange={(e) => { yaz(e.target.value); }}>
         {bos !== undefined && <option value="">{bos}</option>}
         {secenekler.map((s) => <option key={s.deger} value={s.deger}>{s.baslik}</option>)}
       </select>
