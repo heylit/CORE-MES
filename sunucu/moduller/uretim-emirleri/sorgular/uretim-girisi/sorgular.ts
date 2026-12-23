@@ -17,3 +17,10 @@ export function adimSayimKayitlari(db: Db, isEmriId: number): Promise<AdimSayimK
     [isEmriId],
   );
 }
+
+// 4770: verilen emirlerin SmartES satırına bağlı adımları.
+export async function smartesBagliAdimIdleri(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
+    'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND smartes_id IS NOT NULL', [[...emirIdleri]])).map((x) => x.id));
+}

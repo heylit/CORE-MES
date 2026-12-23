@@ -147,8 +147,21 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     assert.deepEqual([l[1]!.fason, l[1]!.yer, l[1]!.makine], [true, 'ORN Fasoncu', null]);
   });
 
-  test('K1 kapsam: açık ve kapanış bekleyen emir gelir; kapanışı onaylı, iptal, taslak emir, üst kayıt ve iptal operasyon gelmez', async () => {
-    const [acik, bekleyen, onayli, iptal, taslak, ust] = [await emir([{}, {}]), await emir([{}]), await emir([{}]), await emir([{}]), await emir([{}]), await emir([{}])];
+  test('hareketi olmayan fasonda giden, dönen ve hurda boştur; bitmiş fasondan sonrakine kapanış adedi girer (T29)', async () => {
+    const bos = await emir([{}, { fason: true }]);
+    await sayim(bos, bos.adimlar[0]!, 'saglam', 60);
+    assert.deepEqual(sayilar(await oplar(bos.id))[1], [60, null, null, null, null, 60]);
+    const e = await emir([{}, { fason: true }, {}]);
+    await sayim(e, e.adimlar[0]!, 'saglam', 10);
+    await fason(e.adimlar[1]!, 'gidis', 10);
+    await fason(e.adimlar[1]!, 'donus', 10);
+    await bitir(e.adimlar[1]!, 8);
+    const l = await oplar(e.id);
+    assert.deepEqual([l[1]!.saglam, l[2]!.gelen], [10, 8]);
+  });
+
+  test('K1 kapsam: açık ve kapanış bekleyen emir gelir; kapanışı onaylı, iptal, taslak ve arşiv emir, üst kayıt ve iptal operasyon gelmez', async () => {
+    const [acik, bekleyen, onayli, iptal, taslak, ust, arsiv] = [await emir([{}, {}]), await emir([{}]), await emir([{}]), await emir([{}]), await emir([{}]), await emir([{}]), await emir([{}])];
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [acik.adimlar[0]]);
     for (const e of [bekleyen, onayli]) await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = $1", [e.id]);
     await o().sahip.sorgu("INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum) VALUES ($1, 'acik')", [bekleyen.id]);
@@ -156,9 +169,10 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [iptal.id]);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [taslak.id]);
     await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1', [ust.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET arsiv = true, malzeme_no = NULL WHERE id = $1', [arsiv.id]);
     const l = (await tablo()).satirlar;
     const var_ = (e: { id: number }) => l.find((x) => x.emirId === e.id);
-    assert.deepEqual([acik, bekleyen, onayli, iptal, taslak, ust].map((e) => var_(e) !== undefined), [true, true, false, false, false, false]);
+    assert.deepEqual([acik, bekleyen, onayli, iptal, taslak, ust, arsiv].map((e) => var_(e) !== undefined), [true, true, false, false, false, false, false]);
     assert.deepEqual([var_(acik)!.kapanista, var_(bekleyen)!.kapanista], [false, true]);
     assert.deepEqual(var_(acik)!.operasyonlar.map((x) => [x.opNo, x.denetlenmedi]), [[20, 'önceki operasyon iptal']]);
   });
@@ -171,11 +185,18 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     assert.ok((await tablo('suzgec=smartes&sayfaBoyu=200')).satirlar.every((x) => x.smartes));
   });
 
-  test('K9, T27: kontrol operasyonu denetlenmez, kollu ya da geleni farklı operasyon öncekine eksik yazdırmaz', async () => {
+  test('K9, T27: kontrol operasyonu denetlenmez; kola adet ayrılan operasyon da, öncekine eksik yazdırmaz', async () => {
     const e = await emir([{}, { kontrolDisi: true }, {}]);
     await sayim(e, e.adimlar[0]!, 'saglam', 10);
     const l = await oplar(e.id);
     assert.deepEqual(l.map((x) => [x.denetlenmedi, x.sorun?.tur ?? null]), [[null, null], ['kontrol operasyonu', null], [null, null]]);
+    // Ana emrin 50 sağlamından 30'u ikinci operasyonda kola gider; ana emirde 60 sayılsa da birinciye eksik yazılmaz.
+    const [ana, kol] = [await emir([{}, {}]), await emir([{}], 30)];
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 2 WHERE id = $2', [ana.id, kol.id]);
+    await sayim(ana, ana.adimlar[0]!, 'saglam', 50);
+    await sayim(ana, ana.adimlar[1]!, 'saglam', 60);
+    const k = await oplar(ana.id);
+    assert.deepEqual(k.map((x) => [x.gelen, x.sorun?.tur ?? null, x.denetlenmedi !== null]), [[100, null, false], [20, null, true]]);
   });
 
   test('K10 (T3): Sorunlu bütün emirleri tarar, sayılar sayfaya ve süzgece göre değişmez; ön değer sorunludur', async () => {
@@ -209,12 +230,17 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
   });
 
   test('K12: kayıtlar yalnız o operasyonundur, en yeni üstte; düzeltme, hatalı ve fason hareketi dahil; olmayan operasyon 404', async () => {
-    const e = await emir([{}, { fason: true }]);
-    const [a, f] = e.adimlar as [number, number];
+    const e = await emir([{}, { fason: true }, {}]);
+    const [a, f, son] = e.adimlar as [number, number, number];
     await sayim(e, a, 'saglam', 9, '2026-12-01T08:00:00Z');
     await sayim(e, a, 'saglam', -2, '2026-12-02T08:00:00Z');
     await hatali(e, a, f, 1);
+    const iptalli = await hatali(e, a, son, 6);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET iptal_zamani = now(), iptal_kisi_id = $2 WHERE id = $1', [iptalli, kisi]);
     await fason(f, 'gidis', 5);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, ters_hareket_id, gerekce)
+       SELECT is_emri_id, 'gidis', -1, kisi_id, id, 'ORN geri alma' FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1`, [f]);
     await fason(f, 'donus', 3, 1);
     const kayit = async (id: number) => (await istek<UretimGirisiKayitlariCevabi>('planlama_proje', `/stok/uretim-girisi-tablosu/${String(id)}/kayitlar`));
     const ilk = await kayit(a);
@@ -222,7 +248,7 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     assert.deepEqual(ilk.govde.kayitlar.map((x) => [x.tur, x.adet, x.duzeltme, x.kaynak, x.kisi]), [
       ['hatali', 1, false, null, 'ORN Yönetici'], ['saglam', -2, true, 'terminal', 'ORN Yönetici'], ['saglam', 9, false, 'terminal', 'ORN Yönetici'],
     ]);
-    assert.deepEqual((await kayit(f)).govde.kayitlar.map((x) => [x.tur, x.adet]).sort(), [['donen', 3], ['donen-hurda', 1], ['giden', 5]]);
+    assert.deepEqual((await kayit(f)).govde.kayitlar.map((x) => [x.tur, x.adet, x.duzeltme]).sort(), [['donen', 3, false], ['donen-hurda', 1, false], ['giden', -1, true], ['giden', 5, false]]);
     assert.equal((await kayit(999_999)).durum, 404);
   });
 

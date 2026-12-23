@@ -3,7 +3,7 @@ import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { adimaGiren, emirdenGiren, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { adimSayimKayitlari, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
+import { adimSayimKayitlari, smartesBagliAdimIdleri, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
 
 // 4770: üretim girişi tablosunun emir ve adım okuması. Açık emirler ile bitmiş, kapanışı onaylanmamış emirler; üst kayıt gelmez (partileri
 // kendi satırıdır). Sayılar komutların kullandığı hesaptandır (adimaGiren, adimTuketimi). Yetki denetlemez; çağıran uç denetler.
@@ -45,7 +45,7 @@ export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
   const sayaclar = new Map((await s.adimSayaclariGetir(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
   const hareketler = grupla(await s.fasonHareketleriGetir(db, hepsi.filter(fasonMu).map((i) => i.id)), (h) => h.isEmriId);
   const smartesli = emirler.filter((e) => e.acilisKaynagi === 'smartes').map((e) => e.id);
-  const bagsiz = await s.bagsizAdimIdleri(db, smartesli);
+  const bagli = await smartesBagliAdimIdleri(db, smartesli);
   const okuma = topluGirenOkumasi(db, hepsi);
   // Bitmiş adımın sağlamı kapanış adedidir (sonraki adıma o girer), açığınki sayımdır; fasonda dönen, fason bitmeden de.
   const saglami = (i: Adim): number | null => {
@@ -64,7 +64,7 @@ export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
       const f = fasonMu(i) && hareketler.has(i.id) ? fasonOzeti(hareketler.get(i.id)!) : null;
       adimlar.push({
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId, makineId: i.makineId, fason: fasonMu(i), fasonFirmaId: i.fasonFirmaId,
-        smartes: e.acilisKaynagi === 'smartes' && !bagsiz.has(i.id), kontrol: kontrolAdimiMi(i), bag,
+        smartes: bagli.has(i.id), kontrol: kontrolAdimiMi(i), bag,
         gelen: bag === 'bagimsiz' ? null : (await adimaGiren(db, e.id, kendi, i, ardilaGiren, okuma)) ?? await emirdenGiren(db, e, kendi, i, okuma),
         giden: f?.gonderilen ?? null, saglam: saglami(i),
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,

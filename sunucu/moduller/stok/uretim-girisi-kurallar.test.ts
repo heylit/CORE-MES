@@ -49,6 +49,10 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.match(adimDurumlari(zincir({ saglam: 60 }, { fason: true }, { saglam: 21 }), ADET)[1]!.sorun!.metin, /fasondan dönüş hiç girilmemiş; 21 adet eksik/);
   });
 
+  test('T1: gidişi eksik fasonda önce gidiş yazar, aynı operasyonda dönüş eksiği ikinci kez yazılmaz', () => {
+    assert.deepEqual(turler(zincir({ saglam: 60 }, { fason: true, giden: 10, saglam: 12 }, { saglam: 15 })), [null, 'gidis-eksik', null]);
+  });
+
   test('T30: önceki sağlamdan fazla fasona giden parça öncekinde eksiktir, fasonda fazla değildir', () => {
     assert.deepEqual(turler(zincir({ saglam: 50 }, { fason: true, giden: 60 })), ['eksik-girilmis', null]);
   });
@@ -84,6 +88,17 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.deepEqual(turler(l), [null, null, 'fazla-girilmis', null]);
   });
 
+  test('T27: açık kontrol operasyonu sınırı yeniden başlatmaz, kontrole eksik yazılmaz', () => {
+    assert.deepEqual(turler(zincir({ saglam: 10 }, { kontrol: true, saglam: 40 }, { saglam: 41 })), [null, null, null]);
+    assert.deepEqual(turler(zincir({ saglam: 10 }, { kontrol: true, saglam: 10, durum: 'tamam' }, { saglam: 12 })), [null, null, 'fazla-girilmis']);
+    assert.deepEqual(turler(zincir({ saglam: 10 }, { kontrol: true, saglam: 10 }, { saglam: 12 })), [null, null, null], 'kontrol 10, sonraki 12: kontrolde sorun yok');
+  });
+
+  test('K9: denetlenmeyen operasyonda gelenden az bitirme yazılmaz', () => {
+    const [, d] = adimDurumlari(zincir({ saglam: 60 }, { gelen: 50, saglam: 40, durum: 'tamam' }), ADET);
+    assert.deepEqual(d, { sorun: null, denetlenmedi: GELEN_FARKLI });
+  });
+
   test('T27: geleni öncekinin sağlamı olmayan (kollu) operasyon öncekine eksik yazdırmaz', () => {
     const l = zincir({ saglam: 10 }, { gelen: 50, saglam: 50 });
     assert.deepEqual([turler(l), nedenler(l)], [[null, null], [null, GELEN_FARKLI]]);
@@ -94,6 +109,8 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.deepEqual([islenen(a!), kalan(a!), firmada(a!)], [55, 45, 0]);
     assert.deepEqual([islenen(f!), kalan(f!), firmada(f!)], [30, 20, 19]);
     assert.equal(kalan(b!), null);
+    const [, fazlaDonen] = zincir({ saglam: 50 }, { fason: true, giden: 30, saglam: 32 });
+    assert.equal(kalan(fazlaDonen!), 20, 'fasonda kalan gönderilmemiş parçadır, dönenle azalmaz');
   });
 
   test('süzgeçler: sorunlu bilgiyi saymaz, kalan firmadakini de sayar', () => {

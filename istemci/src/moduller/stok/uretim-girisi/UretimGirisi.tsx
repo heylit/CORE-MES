@@ -79,7 +79,7 @@ export function UretimGirisi({ ara }: { ara: string }) {
             <FiltreCipleri etiket="Göster" secenekler={CIPLER.map((x) => ({ deger: x.deger, baslik: `${x.ad} (${sayiYaz(c.sayilar[x.deger])})` }))} secili={suzgec} sec={(z) => { suzgecYaz(z); sayfaYaz(1); }} />
             <span className="ug-sayac" role="status">{[`${sayiYaz(c.sorun)} sorun`, denetlenmedi].filter(Boolean).join(', ')}</span>
           </>,
-          arama: { deger: arama, degistir: aramaYaz, etiket: 'Üretim girişinde ara', yerTutucu: 'Emir, parça, makine, firma' },
+          arama: { deger: arama, degistir: aramaYaz, etiket: 'Üretim girişinde ara', yerTutucu: 'Emir, parça, firma' },
         }} />
       {secili !== null && <KayitPenceresi isEmriId={secili} kapat={() => { seciliYaz(null); }} />}
     </div>
