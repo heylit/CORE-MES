@@ -87,7 +87,7 @@ test.describe('yönetici', () => {
     const madde = page.getByRole('link', { name: 'Kontrol planı', exact: true }).first();
     await madde.click();
     await expect(page).toHaveURL(/\/proses\/kontrol-plani/);
-    await expect(page.getByRole('button', { name: 'Parça' })).toBeVisible();
+    await expect(page.getByLabel('Parça', { exact: true })).toBeVisible();
   });
 });
 

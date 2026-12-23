@@ -1,14 +1,15 @@
 import { expect, test } from './ortak.ts';
+import { projeAc, satisKaydiAc } from './satis-kayitlari.ts';
 
 // 4814 D2a: sayfalı listede sütun başlığı sıralamayı sunucudan ister; sayfanın içini dizmek yanlış sıra gösterirdi. Ekranın izin verdiği
 // her sütun sunucunun kabul ettiği bir alandır (kabul edilmeyen alan 400 döner).
 test.use({ hesap: 'ornek.yonetici' });
 
 const LISTELER = [
-  { yol: '/siparisler', uc: '/api/siparisler', tablo: 'Satış siparişleri', alanlar: ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum'] },
-  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler', tablo: 'Teklifler', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma'] },
-  { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
-  { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
+  { yol: '/siparisler', uc: '/api/siparisler', tablo: 'Satış siparişleri', kayit: 'siparis', alanlar: ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum'] },
+  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler', tablo: 'Teklifler', kayit: 'teklif', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma'] },
+  { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', kayit: 'rfq', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
+  { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', kayit: 'proje', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
   { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
   { yol: '/finans/firmalar', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'tur', 'il'], acilis: 'Ad' },
   { yol: '/uretim-emirleri?gorunum=bitenler', uc: '/api/uretim-emirleri/bitenler', tablo: 'Biten üretim emirleri', alanlar: ['emirNo', 'parca', 'termin', 'adet', 'saglam'] },
@@ -23,6 +24,10 @@ const LISTELER = [
 for (const l of LISTELER) {
   test(`${l.tablo} (${l.yol}): her sıralanan sütun sunucudan istenir ve kabul edilir`, async ({ page, ag, ac }) => {
     test.skip((page.viewportSize()?.width ?? 0) < 1280, 'sütun başlıkları geniş ekrandadır');
+    // Satırlar 1280'e sığmayınca tablo karta düşer ve başlığı kalmaz; sığıp sığmaması örnek veriye bağlı olmasın.
+    await page.setViewportSize({ width: 1920, height: 900 });
+    // Boş listede tablo çizilmez; örnek verinin doldurmadığı liste kendi kaydıyla açılır.
+    if ('kayit' in l) await (l.kayit === 'proje' ? projeAc(page) : satisKaydiAc(page, l.kayit));
     await ac(l.yol);
     const tablo = page.getByRole('table', { name: l.tablo, exact: true });
     await expect(tablo.locator('tbody tr').first()).toBeVisible();
