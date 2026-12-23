@@ -11,6 +11,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { PersonelEkrani, TakvimEkrani, VardiyaEkrani } from './Vardiya.tsx';
 
 const PLANLAMA: Kullanici = { id: 1, ad: 'Deneme Planlama', islemler: ['sayfa.vardiya', 'vardiya.yaz'] };
+const IK_ACAN: Kullanici = { ...PLANLAMA, islemler: [...PLANLAMA.islemler, 'sayfa.ik'] };
 const ISTASYON_OKUR: Kullanici = { ...PLANLAMA, islemler: [...PLANLAMA.islemler, 'sayfa.istasyonlar'] };
 const IZLEYEN: Kullanici = { id: 2, ad: 'Deneme İzleyen', islemler: ['sayfa.vardiya'] };
 const IK: Kullanici = { id: 3, ad: 'Deneme İK', islemler: ['sayfa.vardiya', 'ik.oku', 'vardiya.tanim-yaz'] };
@@ -308,9 +309,25 @@ describe('Vardiya', () => {
     expect(screen.queryByText('Deneme Öteki')).toBeNull();
   });
 
-  it('1934 a: düzen yalnız İK adresinde yazılır; Vardiya ve İstasyonlar adresinde yazabilene İK bağlantısı çıkar', async () => {
+  it('4925: İK sayfasını açamayan yetkili kişi düzeni Vardiya ekranında yazar, İK bağlantısı görmez; yetkisiz kişi yazamaz', async () => {
+    const cagrilar = sunucuKur(PLANLAMA);
+    ac('duzen', '/vardiya');
+    const hucre = await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' });
+    expect(screen.queryByRole('link', { name: "İK'da düzenle" })).toBeNull();
+    fireEvent.click(hucre);
+    await waitFor(() => expect(postlar(cagrilar).at(-1)).toMatchObject({ yol: '/vardiya-matrisi/degistir', govde: { isMerkeziId: 10, gun: 1, vardiyaId: 1, acik: false } }));
+    expect((screen.getByLabelText('Gündüz adı') as HTMLInputElement).disabled).toBe(false);
+    cleanup();
+    // Yalnız tanım yazan kişi matrisi burada da değiştiremez (2452-1 a).
+    sunucuKur({ ...PLANLAMA, islemler: ['sayfa.vardiya', 'vardiya.tanim-yaz'] });
+    ac('duzen', '/vardiya');
+    expect(((await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' })) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Gündüz adı') as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('1934 a: İK sayfasını açabilen kişi düzeni yalnız İK adresinde yazar; Vardiya ve İstasyonlar adresinde İK bağlantısı çıkar', async () => {
     for (const yol of ['/vardiya', '/istasyonlar/vardiyalar']) {
-      const cagrilar = sunucuKur(PLANLAMA);
+      const cagrilar = sunucuKur(IK_ACAN);
       ac('duzen', yol);
       const hucre = await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' });
       expect((hucre as HTMLButtonElement).disabled).toBe(true);
@@ -321,7 +338,7 @@ describe('Vardiya', () => {
       expect(postlar(cagrilar)).toHaveLength(0);
       cleanup();
     }
-    sunucuKur(PLANLAMA);
+    sunucuKur(IK_ACAN);
     ac('duzen', '/ik/vardiya');
     expect(((await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' })) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByRole('link', { name: "İK'da düzenle" })).toBeNull();
@@ -332,10 +349,11 @@ describe('Vardiya', () => {
     expect(screen.queryByRole('link', { name: "İK'da düzenle" })).toBeNull();
   });
 
-  it('2452: İK adresinde vardiya.tanim-yaz taşıyan kişi tanımı ve ofis mesaisini yazar, matrisi yazamaz; geçerli mesai sırayla gösterilir', async () => {
+  it('2452, 4925: İK adresinde vardiya.tanim-yaz taşıyan kişi tanımı ve ofis mesaisini yazar, matrisi yazamaz; geçerli mesai sırayla gösterilir', async () => {
     const cagrilar = sunucuKur(IK);
     ac('duzen', '/ik/vardiya');
     expect(((await screen.findByRole('button', { name: 'IM-A Pzt Gündüz' })) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Haftalık vardiya düzenini vardiya yazma yetkisi olanlar/)).toBeTruthy();
     const bolum = screen.getByRole('region', { name: 'Ofis ve departman mesaisi' });
     const sali = within(bolum).getByRole('button', { name: 'Gündüz Sal' });
     expect(sali.getAttribute('aria-pressed')).toBe('true');

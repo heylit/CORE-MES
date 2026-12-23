@@ -8,4 +8,7 @@ export const useTakvim = () => useQuery({ queryKey: anahtarlar.takvim, queryFn: 
 export const usePersonel = () => useQuery({ queryKey: anahtarlar.personel, queryFn: () => api.get<VardiyaPersoneliCevabi>('/vardiya-personeli') });
 export const useYazabilir = () => useOturum().data?.islemler.includes('vardiya.yaz') ?? false;
 // 2452-1 a: vardiya tanımı, kapalı gün ve ofis mesaisi `vardiya.tanim-yaz` ile de yazılır; matris yalnız `vardiya.yaz`.
+// İK sayfasını açamayan kişiye düzenleme için İK bağlantısı verilmez; yetkisi varsa düzeni bulunduğu ekranda yazar (4925).
+export const useIkAcabilir = () => useOturum().data?.islemler.includes('sayfa.ik') ?? false;
+
 export const useTanimYazabilir = () => useOturum().data?.islemler.some((i) => i === 'vardiya.yaz' || i === 'vardiya.tanim-yaz') ?? false;
