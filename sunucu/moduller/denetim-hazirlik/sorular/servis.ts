@@ -43,6 +43,15 @@ export async function soruListesi(db: Db, id: number): Promise<SoruListesiCevabi
   return { ...satir(l, surumler, adlar), yayindakiSorular: await oku('yayinda'), taslakSorular: await oku('taslak') };
 }
 
+// Denetim yalnız kullanılan listenin yayındaki sürümüyle planlanır ve başlar.
+export async function yayindakiListeler(db: Db): Promise<{ id: number; ad: string; departmanNo: number | null }[]> {
+  const liste = (await sorgular.listeKayitlari(db)).filter((l) => l.aktif);
+  const yayinda = new Set((await sorgular.guncelSurumler(db, liste.map((l) => l.id))).filter((v) => v.durum === 'yayinda').map((v) => v.listeId));
+  return liste.filter((l) => yayinda.has(l.id)).map(({ id, ad, departmanNo }) => ({ id, ad, departmanNo }));
+}
+export const yayindakiSurum = async (db: Db, listeId: number): Promise<number | null> =>
+  (await sorgular.guncelSurumler(db, [listeId])).find((v) => v.durum === 'yayinda')?.id ?? null;
+
 async function departmaniDenetle(db: Db, no: number | null): Promise<void> {
   if (no !== null && !(await departmanlar(db)).some((d) => d.no === no)) throw dogrulama('Departman bulunamadı.', 'departmanNo');
 }

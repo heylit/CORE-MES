@@ -190,6 +190,21 @@ export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | n
   return sonuc;
 }
 
+// Programda yürütülen denetimler (D2b) eski iç denetim kaydının yanına eklenir; D2c'ye kadar ikisi birlikte sayılır.
+export function icDenetimleriEkle(
+  d: DenetimDefteri, yeniler: readonly { no: string; bolum: string; planTarihi: string; durum: 'planli' | 'suruyor' | 'bitti'; baslamaGunu: string | null }[], bugun: string,
+): DenetimDefteri {
+  const ad = (x: { no: string; bolum: string }): string => `${x.no} ${x.bolum}`;
+  const artan = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  return {
+    ...d,
+    planVar: d.planVar || yeniler.some((x) => x.planTarihi.slice(0, 4) === bugun.slice(0, 4)),
+    bekleyen: [...d.bekleyen, ...yeniler.filter((x) => x.durum === 'planli' && x.planTarihi.slice(0, 7) <= bugun.slice(0, 7)).map((x) => ({ surec: ad(x), ay: x.planTarihi.slice(0, 7) }))]
+      .sort((a, b) => artan(a.ay, b.ay)),
+    suren: [...d.suren, ...yeniler.flatMap((x) => (x.durum === 'suruyor' && x.baslamaGunu !== null ? [{ surec: ad(x), tarih: x.baslamaGunu }] : []))].sort((a, b) => artan(a.tarih, b.tarih)),
+  };
+}
+
 const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
 const ACIK_KALAN_GUN = 30;
 const BELGE_ADLARI: Readonly<Record<DenetimBelgesi, string>> = { iso9001: 'ISO 9001', as9100: 'AS9100', iso27001: 'ISO 27001', eydep: 'EYDEP' };

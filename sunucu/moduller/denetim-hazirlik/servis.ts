@@ -14,6 +14,7 @@ import {
   yonetimGerekirMi, ORTAK_KAYIT_YOLU, takvimDenetimleri,
 } from './kurallar.ts';
 import type { Veri } from './kurallar.ts';
+import { icDenetimTakvimi } from './ic-denetimler/servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { KilitliBelge } from './sorgular.ts';
 
@@ -198,7 +199,8 @@ export async function ekOku(db: Db, kullanici: Kullanici, id: string): Promise<E
 // Takvim (891): yetkiyi çağıran modül denetler (denetim-hazirlik.oku). Ortak kayıt okunur; kişiye özel alan okunmaz.
 export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, bugun = tesisGunu(new Date())): Promise<TakvimKaydi[]> {
   const belge = await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU);
-  return takvimDenetimleri(belge?.veri ?? null, baslangic, bitis, bugun).map((d) => ({
+  const eski: TakvimKaydi[] = takvimDenetimleri(belge?.veri ?? null, baslangic, bitis, bugun).map((d) => ({
     kaynak: 'denetim', kimlik: d.kimlik, tarih: d.tarih, no: null, baslik: d.baslik, ilgili: d.profil, durum: d.durum, bitti: d.bitti,
   }));
+  return [...eski, ...await icDenetimTakvimi(db, baslangic, bitis)].sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
 }
