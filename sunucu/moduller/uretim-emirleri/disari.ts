@@ -407,6 +407,7 @@ export interface AralikAdedi {
 // zamanında iş emrinin o makinedeki açık kullanımından bulur. İş emri kırılımında baslangic '-infinity' verilirse pencere
 // başına kadarki bütün sayım gelir (kalan adet = adet - önceki sağlam). İş emirsiz eski emrin sayımı iş emri kırılımında yoktur. Sayımı olmayan kimlik haritada
 // yoktur: sıfır uydurulmaz, "giriş yok" ile "sıfır net" ayrı kalır. Zamanlar saat dilimli ISO metni.
+// Hatalı ayrılan parça kararı verilince istasyon, kişi ve makinede ayrıldığı yere ve ana yazılır; iş emrinde kararın Kalite adımında kalır.
 export async function aralikAdetleri(
   db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string,
 ): Promise<Map<number, AralikAdedi>> {
@@ -442,7 +443,8 @@ export async function isEmriMakineAdetleri(
   return gunler;
 }
 
-// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Hiç girişi olmayan kimlik haritada yoktur.
+// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Girişin kendisi sorulursa kırılım
+// 'istasyon_girisi'dir: 'istasyon'da kalite kararı parçanın ayrıldığı andadır. Hiç girişi olmayan kimlik haritada yoktur.
 export async function sonGirisler(db: Db, kirilim: SayimKirilimi, idler: readonly number[]): Promise<Map<number, string>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();

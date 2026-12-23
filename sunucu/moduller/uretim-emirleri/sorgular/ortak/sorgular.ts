@@ -20,6 +20,21 @@ export const akisParametreleri = (p: { bas: string | null; bit: string | null; i
 // OEE, kişi ve gün toplamları onu saymaz. Adet akışı (adıma giren, sayaç, ilerleme) bu süzgeci kullanmaz, geçmiş adet orada gerçektir.
 export const CANLI_SAYIM = "(SELECT * FROM uretim_sayimi WHERE kaynak IS DISTINCT FROM 'gecmis')";
 
+// Hatalı ayrılan parçanın kararı sayımı "Kalite kararı" adımına, karar anında ve kararı verenin adına yazar; parçayı ise hatalı adımda bir
+// makine ve bir kişi, ayrıldığı anda işlemiştir. Makine, istasyon ve kişi sayıları parçanın işlendiği yeri sorar: Kalite adımının satırları
+// yerine hatalı kaydı okunur (4830, 4831). Rework satır vermez, parça yeniden işlenince sayılır. Redde neden boştur (sayımdaki gibi).
+// Emrin, iş emrinin ve stoğun adedi ile "giriş var mı" sorusu bu kaynağı kullanmaz, CANLI_SAYIM'de kalır.
+export const KALITE_ADIMI_DISI = (s: string) => `NOT EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi hk WHERE hk.kalite_is_emri_id = ${s}.is_emri_id)`;
+// `bekleyen`: kararı verilmemiş kayıt da karar bekleyen olarak gelir.
+export const HATALI_SAYIMI = (bekleyen: boolean) => `SELECT h.uretim_emri_id AS emir_id, h.is_emri_id, h.kisi_id, hi.istasyon_id, h.zaman,
+         CASE WHEN h.karar IS NULL THEN 'karar_bekliyor' WHEN h.karar IN ('kabul', 'sartli_kabul') THEN 'saglam' ELSE h.karar END AS tur, h.adet,
+         CASE WHEN h.karar = 'hurda' THEN h.hurda_nedeni_id END AS hurda_nedeni_id, h.makine_id
+    FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emirleri_is_emri hi ON hi.id = h.is_emri_id
+   WHERE h.iptal_zamani IS NULL AND ${bekleyen ? "h.karar IS DISTINCT FROM 'rework'" : "h.karar <> 'rework'"}`;
+export const ISLENEN_SAYIM = (bekleyen: boolean) => `(SELECT c.emir_id, c.is_emri_id, c.kisi_id, c.istasyon_id, c.zaman, c.tur, c.adet, c.hurda_nedeni_id
+    FROM uretim_sayimi c WHERE c.kaynak IS DISTINCT FROM 'gecmis' AND ${KALITE_ADIMI_DISI('c')}
+  UNION ALL SELECT hs.emir_id, hs.is_emri_id, hs.kisi_id, hs.istasyon_id, hs.zaman, hs.tur, hs.adet, hs.hurda_nedeni_id FROM (${HATALI_SAYIMI(bekleyen)}) hs)`;
+
 // Emrin çıkış adımı: sırası en büyük adım; parça burada biter. Üst emre katılan kolun çıkışı yoktur, parçası üstte biter. Adımsız emirde
 // (iş emri kimliği boş) bütün sayım çıkıştır.
 export const CIKIS_ADIMI = (emir: string, isEmri: string) => `(NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri sonra WHERE sonra.uretim_emri_id = ${emir}

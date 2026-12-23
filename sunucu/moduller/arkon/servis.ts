@@ -3264,8 +3264,10 @@ async function anomaliHesapla(
   }]));
   // Planı olmayan ama sayımı olan istasyon da satır alır: bütün sayımı plan dışıdır (AR-AN-10).
   const istasyonUretimi = dar === undefined ? await aralikAdetleri(db, 'istasyon', [...istasyonById.keys()], gunBasiMetni, gunSonu) : new Map<number, { saglam: number; hurda: number }>();
+  // Plan dışı farkı istasyon toplamıyla aynı kaynaktan: kabul edilen hatalı parça planlı iş emrinindir, plan dışı değildir (4830).
+  const islenenIsEmirleri = dar === undefined ? await aralikAdetleri(db, 'is_emri_islenen', tumIsler.map((s) => s.isEmriId), gunBasiMetni, gunSonu) : new Map<number, { saglam: number }>();
   const satirIstasyonlari = dar === undefined ? [...new Set([...istasyonIsleri.keys(), ...istasyonUretimi.keys()])] : [];
-  const sonGirisMetinleri = dar === undefined ? await sonGirisler(db, 'istasyon', satirIstasyonlari) : new Map<number, string>();
+  const sonGirisMetinleri = dar === undefined ? await sonGirisler(db, 'istasyon_girisi', satirIstasyonlari) : new Map<number, string>();
   const emek = dar === undefined ? await emekVerimleri(db, [...kisiKimlikleri], tarih, tarih, simdi, gt) : new Map<number, EmekVerimi>();
   const kisiler: AnomaliKisiSatiri[] = [...kisiKimlikleri].map((kisiId) => {
     const makineSirasi = kisininMakineleri.get(kisiId) ?? [];
@@ -3302,7 +3304,7 @@ async function anomaliHesapla(
     // AR-AN-10: üretilen plandaki iş emirlerinin (izinli kaynaktakiler dahil) sayımıdır; geri kalan sayım plan dışıdır.
     const istasyonToplami = istasyonUretimi.get(istasyonId)?.saglam ?? 0;
     istasyonToplamlari.set(istasyonId, istasyonToplami);
-    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).reduce((t, s) => t + s.uretilen, 0));
+    const { uretilen, planDisi } = planliUretim(istasyonToplami, (istasyonIsleri.get(istasyonId) ?? []).reduce((t, s) => t + (islenenIsEmirleri.get(s.isEmriId)?.saglam ?? 0), 0));
     // AR-AN-1: son girişten (yoksa gün başından) beri yalnız planlı pencerelerin net aktif dakikası; kaynaklardan birinin vardiyası bilinmiyorsa süre bilinmez.
     const planli = katkilar.map((x) => x.planli);
     const sonGirisMetni = sonGirisMetinleri.get(istasyonId);
