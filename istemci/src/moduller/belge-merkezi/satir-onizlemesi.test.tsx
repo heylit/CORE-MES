@@ -111,6 +111,13 @@ describe('4854 Çizim Merkezi listesi', () => {
     fireEvent.pointerDown(document.body);
     expect(onizleme()).toBeNull();
     fireEvent.click(d);
+    const resim = within(onizleme()!).getByRole('img');
+    fireEvent.pointerDown(resim);
+    expect(onizleme()!.hasAttribute('data-sabit')).toBe(true);
+    fireEvent.click(resim);
+    expect(onizleme()).toBeNull();
+    expect(screen.queryByText('Belge sayfası')).toBeNull();
+    fireEvent.click(d);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onizleme()).toBeNull();
     fireEvent.click(screen.getByText('ORN çizimli'));
