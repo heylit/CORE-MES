@@ -31,6 +31,8 @@ export interface IsSatiri {
   asama: IsAsamasi; kilitli: boolean; fason: boolean;
   // Bölünmüş adımın payı: "2/3".
   pay: string | null;
+  // 4766: aynı kişinin başka işiyle çakışan ya da izinli gününe düşen işin uyarısı.
+  uyari?: string;
 }
 
 type Model = Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'bas' | 'bugun'>;

@@ -7,7 +7,7 @@ const sec = (sinif: string, ad: string): void => {
   if (dugme.getAttribute('aria-expanded') !== 'true') fireEvent.click(dugme);
   fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${ad}`) }));
 };
-export const bakisSec = (ad: 'Emirler' | 'Siparişler' | 'İstasyonlar'): void => { sec('tc-pyq-kg-bakis', ad); };
+export const bakisSec = (ad: 'Emirler' | 'Siparişler' | 'İstasyonlar' | 'Makine ve kişi'): void => { sec('tc-pyq-kg-bakis', ad); };
 export const kipSec = (ad: 'Tablo' | 'Kanban' | 'Gantt'): void => { sec('tc-pyq-kg-kip', ad); };
 // Kip menüsünü açar (Matris, 3B, Motor tahtası ve görünüm seçenekleri bu menüdedir).
 export const kipMenusu = (): HTMLElement => {
