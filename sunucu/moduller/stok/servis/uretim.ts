@@ -30,7 +30,7 @@ import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
   istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   isMalzemesiYeterli, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
-  rezerveSiniri, raftaKalanRedler, type RedKaydi, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, kaliteSirasi, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
+  rezerveSiniri, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, type RedKaydi, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, kaliteSirasi, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   rezerveSecimi, sahipsizStatuluHesapla, refakatEtiketi, eksiOnceGeriCevir, eksiOnceGeriAlimi, eksiYeri, hedefAdimEngeli, kartFazlaNotu, kartPayliSatir,
   hangiLotla, planaSayilirMi,
 } from '../kurallar.ts';
@@ -530,6 +530,32 @@ async function raftakiRedler(
   const kalan = new Map([...kayitlar].map(([a, grup]) => [a, raftaKalanRedler([...grup.values()], cikanlar.filter((c) => anahtarOf(c.konumId, c.malzemeId, c.statuId) === a))]));
   return (adim, konumId, malzemeId, statuId) => adim.redler.reduce((t, x) => t + (kalan.get(anahtarOf(konumId, malzemeId, statuId))?.get(x.kayitId) ?? 0n), 0n);
 }
+// 4852: hâl değiştirmeyen adımda işlenen parça stokta girdisiyle aynı satırda durur; satır başına (adım, malzeme, hâl) burada işlenip hâlâ
+// duranı ve aynı istasyondaki önceki adımdan geçeni döner. Önceki adım da hâl değiştirmiyorsa raftaki her parça ondan geçmiş değildir.
+interface YerindeIslenen { duran: (isEmriId: number, malzemeId: number, statuId: number | null) => bigint; gecen: (isEmriId: number, malzemeId: number, statuId: number | null) => number | null }
+async function yerindeIslenenler(
+  db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number; konumId: number; adim: AcikAdimKalani }[], bilgiler: ReadonlyMap<number, AdimBilgisi>,
+): Promise<YerindeIslenen> {
+  const sorulan = new Map(adimlar.flatMap((a) => [...(a.adim.islenen === null ? [] : [a.isEmriId]), ...a.adim.oncekiler.map((o) => o.isEmriId)].map((id) => [id, a.uretimEmriId] as const)));
+  const parcalar = new Map<number, { malzemeId: number; statuId: number | null; miktar: bigint }>();
+  for (const [isEmriId, uretimEmriId] of sorulan) {
+    const bilgi = bilgiler.get(isEmriId);
+    const p = bilgi === undefined || bilgi.zincirDisi ? null : await degismeyenParca(db, { isEmriId, uretimEmriId }, 1000n, true, bilgi);
+    if (p !== null) parcalar.set(isEmriId, p);
+  }
+  const duranlar = adimlar.flatMap((a) => {
+    const p = a.adim.islenen === null ? undefined : parcalar.get(a.isEmriId);
+    return p === undefined ? [] : [{ ...a, parca: p, islenen: a.adim.islenen! }];
+  });
+  const ileri = await sorgular.ileriGidenler(db, duranlar.map(({ konumId, parca, islenen: { adimlar: ayni, emirler, sonrakiler } }) => ({ konumId, malzemeId: parca.malzemeId, statuId: parca.statuId, adimlar: ayni, emirler, sonrakiler })));
+  const duran = new Map(duranlar.map((x, n) => [x.isEmriId, yerindeKalan(x.parca.miktar * BigInt(x.islenen.adet), binde(ileri[n]!))]));
+  const ayniMi = (isEmriId: number, malzemeId: number, statuId: number | null): boolean => parcalar.get(isEmriId)?.malzemeId === malzemeId && parcalar.get(isEmriId)?.statuId === statuId;
+  const oncekiler = new Map(adimlar.map((a) => [a.isEmriId, a.adim.oncekiler]));
+  return {
+    duran: (isEmriId, malzemeId, statuId) => (ayniMi(isEmriId, malzemeId, statuId) ? duran.get(isEmriId) ?? 0n : 0n),
+    gecen: (isEmriId, malzemeId, statuId) => oncekiler.get(isEmriId)?.find((o) => ayniMi(o.isEmriId, malzemeId, statuId))?.bekleyen ?? null,
+  };
+}
 // Teslim al'daki iş malzemeleri (kart #1289): istasyonda bitmemiş her adımın stoklanan girdileri, adım bitene kadar; bulunduğu yer ve
 // açık istekle. Kalan adet adımın hedefi eksi işlenendir (4772, acikAdimKalanlari): iş panosu ve terminalin hedefiyle aynı sayı.
 export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): Promise<IsMalzemeleriCevabi> {
@@ -550,9 +576,11 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
   const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ i }) => i.bilesenler.map((b) => b.malzemeId)))]);
   const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...istenen])).map((x) => [x.istasyonId, x.konumId]));
   // 1868: her adımın girdileri, taşınanı, bulunduğu yerler ve istekleri toplu okunur; adım ve girdi başına sorgu yoktur. Taşınanın statüsü ve
-  // çıktısı Reçete ve Rota'nın çözücüsündendir (emir başına; yalnız önceki adımı olan adımda).
+  // çıktısı Reçete ve Rota'nın çözücüsündendir: okumada toplu hazırlanır, yazma işleminde emir başına sorulur.
   const isEmriIdleri = await emirlerinIsEmriIdleri(db, [...new Set(adimlar.map(({ e }) => e.id))]);
-  const bilgiler = await adimBilgileri(db, [...isEmriIdleri.values()].flat());
+  const butunAdimlar = [...isEmriIdleri.values()].flat();
+  await adimlariHazirla(db, butunAdimlar);
+  const bilgiler = await adimBilgileri(db, butunAdimlar);
   const bilgiOf = (emirId: number, opNo: number): AdimBilgisi | null => {
     const id = (isEmriIdleri.get(emirId) ?? []).find((x) => bilgiler.get(x)?.opNo === opNo);
     return id === undefined ? null : bilgiler.get(id) ?? null;
@@ -564,7 +592,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     for (const b of i.bilesenler) if (stoklanirMi(kartlar.get(b.malzemeId)?.tur ?? '')) birim.set(b.malzemeId, (birim.get(b.malzemeId) ?? 0n) + adetMiktari(1000n, b.miktar));
     const bilgi = bilgiOf(e.id, i.opNo);
     const tasinanlar = (await beklenenTasinanlar(db, e.malzemeNo, bilgi, e.id)).filter((t) => !birim.has(t.malzemeId));
-    satirlar.push({ e, i, istasyonId, adim: kalanlar.get(i.id) ?? { kalan: e.adet, raftaHatali: 0, redler: [], emirler: [e.id] }, birim, tasinanlar });
+    satirlar.push({ e, i, istasyonId, adim: kalanlar.get(i.id) ?? { kalan: e.adet, raftaHatali: 0, redler: [], emirler: [e.id], islenen: null, oncekiler: [] }, birim, tasinanlar });
   }
   // Başka emrin partisi bu iş için kullanılamaz (K2): istasyondaki ve yerler emir başına hesaplanır. Aynı anahtar bir kez okunur.
   // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı). Kollar okunmuş dilimden çıkar: terminal dakikada
@@ -603,12 +631,17 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     ...[...birim].map(([malzemeId, birAdet]) => ({ konumId: konumlar.get(istasyonId) ?? 0, malzemeId, statuId: null, birAdet, adim })),
     ...tasinanlar.map((t) => ({ konumId: konumlar.get(istasyonId) ?? 0, malzemeId: t.malzemeId, statuId: t.statuId, birAdet: t.birAdet, adim })),
   ]));
+  const islenmis = await yerindeIslenenler(db, satirlar.map(({ e, i, istasyonId, adim }) => ({ isEmriId: i.id, uretimEmriId: e.id, konumId: konumlar.get(istasyonId) ?? 0, adim })), bilgiler);
   const isler: IstasyonIsMalzemesi[] = [];
   for (const satir of satirlar) {
     const { e, i, istasyonId, adim, birim, tasinanlar } = satir;
     const kalan = BigInt(adim.kalan), konumId = konumlar.get(istasyonId) ?? 0;
     const redler = adim.redler.reduce((t, x) => t + BigInt(x.adet), 0n);
-    const iseYarayan = (duran: bigint, hatali: bigint): bigint => (duran > hatali ? duran - hatali : 0n);
+    // Emre elle verilen malzeme stoktan çıkmıştır ama işlenenlerin içindedir: o kadarı rafta durmaz.
+    const iseYarayan = (malzemeId: number, statuId: number | null, birAdet: bigint, hatali: bigint, v: ElleVerilen | undefined): bigint => {
+      const gecen = islenmis.gecen(i.id, malzemeId, statuId);
+      return kullanilabilirGirdi({ istasyonda: istasyonda.get(anahtarOf(istasyonId, e.id, malzemeId, statuId))!, hatali, islenmis: yerindeKalan(islenmis.duran(i.id, malzemeId, statuId), v?.elle ?? 0n), enCok: gecen === null ? null : birAdet * BigInt(gecen) });
+    };
     // 4756: üstün parçasından kola yalnız kendi adedi düşer; ekran üstün bütün parçasını göstermez.
     const kolda = ustKumesi(satir).length > 0;
     const kendiPayi = (duran: bigint, gerekli: bigint): bigint => (kolda && duran > gerekli ? gerekli : duran);
@@ -617,8 +650,8 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
       const anahtar = anahtarOf(istasyonId, e.id, malzemeId, null);
       const istek = istekler.get(uretimIstekKoku(e.id, i.opNo, malzemeId))?.[0] ?? null;
       const kart = kartlar.get(malzemeId);
-      const mevcut = kendiPayi(iseYarayan(istasyonda.get(anahtar)!, birAdet * (BigInt(adim.raftaHatali) - redler) + redKalan(adim, konumId, malzemeId, null)), birAdet * kalan);
       const v = elle.girdi(e.id, malzemeId);
+      const mevcut = kendiPayi(iseYarayan(malzemeId, null, birAdet, birAdet * (BigInt(adim.raftaHatali) - redler) + redKalan(adim, konumId, malzemeId, null), v), birAdet * kalan);
       malzemeler.push({
         malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(birAdet), gereken: bindenMetin(birAdet * kalan), istasyonda: bindenMetin(mevcut),
         ...emreVerilen(birAdet * kalan, v), eksik: kalan > 0n && mevcut < istasyondanBeklenen(birAdet, v), yerler: yerler.get(anahtar)!, istek: istek === null ? null : { id: istek.id, no: istek.no, durum: istek.durum }, tasinan: false,
@@ -627,9 +660,9 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     for (const t of tasinanlar) {
       const anahtar = anahtarOf(istasyonId, e.id, t.malzemeId, t.statuId);
       const kart = tasinanKartlar.get(t.malzemeId);
-      const duran = iseYarayan(istasyonda.get(anahtar)!, redKalan(adim, konumId, t.malzemeId, t.statuId)), gerekli = t.birAdet * kalan;
-      const mevcut = kendiPayi(duran, gerekli);
       const v = elle.tasinan(e.id, t.malzemeId, t.statuId);
+      const duran = iseYarayan(t.malzemeId, t.statuId, t.birAdet, redKalan(adim, konumId, t.malzemeId, t.statuId), v), gerekli = t.birAdet * kalan;
+      const mevcut = kendiPayi(duran, gerekli);
       malzemeler.push({
         malzemeId: t.malzemeId, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null, birAdet: bindenMetin(t.birAdet), gereken: bindenMetin(t.birAdet * kalan),
         istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), eksik: kalan > 0n && mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
@@ -1431,6 +1464,12 @@ export async function adimBilgisi(db: Db, isEmriId: number): Promise<AdimBilgisi
 }
 // adimBilgisi'nin toplu biçimi (1868): iş emri sayısından bağımsız dört okuma.
 export async function adimBilgileri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, AdimBilgisi>> {
+  const okunan = new Map<number, AdimBilgisi>();
+  for (const id of isEmriIdleri) {
+    const b = adimOkumasi.okunanAdim(db, id);
+    if (b !== undefined) okunan.set(id, bolenliBilgi(b, await adimOkumasi.emirDugumleri(db, b.uretimEmriId)));
+  }
+  if (okunan.size > 0 && okunan.size === new Set(isEmriIdleri).size) return okunan;
   const ham = await adimUretimBilgileri(db, isEmriIdleri);
   const dugumler = await emirlerinDugumleri(db, [...new Set([...ham.values()].map((b) => b.uretimEmriId))]);
   return new Map([...ham].map(([id, b]) => [id, bolenliBilgi(b, dugumler.get(b.uretimEmriId) ?? new Map())]));
@@ -2060,22 +2099,28 @@ async function parcaninRotasi(db: Db, adim: { isEmriId: number; uretimEmriId: nu
   }
   return rotalar;
 }
-// Adımın hâlini değiştirmeden geçirdiği parça (önceki adımın bıraktığı); zincir başında ve hâl değiştiren ya da parça giren adımda null.
-async function degismeyenParca(db: Db, a: { isEmriId: number; uretimEmriId: number }, adet: bigint): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {
-  const malzemeNo = (await uretimEmriOzeti(db, a.uretimEmriId))?.malzemeNo ?? null;
-  const bilgi = await adimBilgisi(db, a.isEmriId);
+// Adımın hâlini değiştirmeden geçirdiği parça (önceki adımın bıraktığı); hâl değiştiren ya da parça giren adımda null. Zincir başında parça
+// hammaddenin kendisidir: yalnız zincirBasi istenirse döner (4852).
+async function degismeyenParca(
+  db: Db, a: { isEmriId: number; uretimEmriId: number }, adet: bigint, zincirBasi = false, okunan?: AdimBilgisi,
+): Promise<{ malzemeId: number; statuId: number | null; miktar: bigint } | null> {
+  const malzemeNo = (await adimOkumasi.emirOzeti(db, a.uretimEmriId))?.malzemeNo ?? null;
+  const bilgi = okunan ?? await adimBilgisi(db, a.isEmriId);
   if (malzemeNo === null || bilgi === null) return null;
   const statuId = tasinanStatusu === null ? null : await tasinanStatusu(db, { malzemeNo, opNo: bilgi.opNo, uretimEmriId: a.uretimEmriId });
   if (statuId === 'acilmamis') return null;
   const plan = await adimPlaniKur(db, a.uretimEmriId, malzemeNo, statuId, bilgi, adet);
   if (plan === null || plan.cevirme !== null || plan.giris !== null) return null;
+  const girdi = (g: ReceteGirdisi | null) => (zincirBasi && g !== null ? { malzemeId: g.malzemeNo, statuId: null, miktar: adetMiktari(adet, g.miktar, g.bolen) } : null);
   const dalli = await dalliTasima(db, malzemeNo, bilgi, a.uretimEmriId);
   if (dalli !== null) {
+    if (dalli.kaynak.tur === 'ilk') return girdi(dalli.tasinan);
     const p = dalli.kaynak.tur === 'oncul' ? dalli.gelenler[0] : undefined;
     return p === undefined ? null : { malzemeId: p.malzemeId, statuId, miktar: birikimliMiktar(adet, 0n, p.miktar, p.bolen, p.oran) };
   }
   const { oncekiOpNo, tasinan } = await adimTasinani(db, malzemeNo, bilgi, a.uretimEmriId);
-  return oncekiOpNo === null || tasinan === null ? null : { malzemeId: tasinan.malzemeNo, statuId, miktar: adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
+  if (oncekiOpNo === null) return girdi(tasinan);
+  return tasinan === null ? null : { malzemeId: tasinan.malzemeNo, statuId, miktar: adetMiktari(adet, tasinan.miktar, tasinan.bolen) };
 }
 // Emrin kendisi dışında parçası emrinki sayılan emirler: üste birleşmiş kolları ve (kolda) parçayı bırakan üst emirler, onların kollarıyla.
 async function parcaninEmirleri(db: Db, uretimEmriId: number, ustEmirler: readonly number[]): Promise<number[]> {

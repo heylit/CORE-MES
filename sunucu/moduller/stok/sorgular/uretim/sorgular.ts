@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
-import { RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
+import { MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
 import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
@@ -869,6 +869,51 @@ export const uretimGirdiKaynaklariToplu = async (
   return l;
 };
 
+// 4852: hâl değiştirmeyen adımın istasyonundan ileri giden parça, istenen satır başına. İleri: sonraki adımların (kolda da) bu yerden hareketi,
+// hâl çevirmesi (adım kendisi çevirmez), üretim akışından gönderilen teslim ve malzeme deposu olmayan yere taşıma; yoldaki teslim dahil.
+// Aynı işi başka istasyonda yapan adıma giden parça ve depoya akış dışı dönen daha işlenmemiştir. Gidilen yer ve hâl başına nettir: oradan
+// geri gelen düşülür; depodan gelen hammaddedir. Emir hareketten, yoksa partiden okunur.
+// Hareketler emirden, emrin partisinden ve sonraki adımdan başlayarak dizinle bulunur: yerin bütün geçmişi okunmaz.
+const ilgiliHareketler = (yer: 'kaynak' | 'hedef'): string => `
+             (SELECT c.id FROM stok_hareketi c WHERE c.uretim_emri_id = ANY(g.emirler) AND c.${yer}_konum_id = g."konumId"
+              UNION SELECT c.id FROM stok_parti q JOIN stok_hareketi c ON c.parti_id = q.id
+                     WHERE q.malzeme_id = g."malzemeId" AND q.uretim_emri_id = ANY(g.emirler) AND c.uretim_emri_id IS NULL AND c.${yer}_konum_id = g."konumId"
+              ${yer === 'hedef' ? '' : `UNION SELECT c.id FROM stok_hareketi c WHERE c.is_emri_id = ANY(g.sonrakiler) AND c.kaynak_konum_id = g."konumId"
+              UNION SELECT d.hareket_id FROM stok_teslim d WHERE d.is_emri_id = ANY(g.sonrakiler) AND d.durum = 'teslim' AND d.kaynak_konum_id = g."konumId"`}) i
+             JOIN stok_hareketi h ON h.id = i.id`;
+export interface IleriGidenIstegi { konumId: number; malzemeId: number; statuId: number | null; adimlar: readonly number[]; emirler: readonly number[]; sonrakiler: readonly number[] }
+export async function ileriGidenler(db: Db, istekler: readonly IleriGidenIstegi[]): Promise<string[]> {
+  if (istekler.length === 0) return [];
+  const satirlar = await db.sorgu<{ miktar: string }>(
+    `SELECT COALESCE((
+       SELECT sum(GREATEST(y.miktar, 0)) FROM (
+         SELECT sum(x.miktar) AS miktar FROM (
+           SELECT h.hedef_konum_id AS yer, h.hedef_statu_id AS hal, h.miktar FROM ${ilgiliHareketler('kaynak')}
+             LEFT JOIN stok_parti p ON p.id = h.parti_id LEFT JOIN stok_konum k ON k.id = h.hedef_konum_id
+             LEFT JOIN LATERAL (SELECT t.is_emri_id, EXISTS (SELECT 1 FROM stok_uretim_akisi_teslimi a WHERE a.teslim_id = t.id) AS akis FROM stok_teslim t
+               WHERE t.uretim_emri_id = h.uretim_emri_id AND t.kaynak_konum_id = h.kaynak_konum_id AND t.durum = 'teslim' AND t.hareket_id = h.id LIMIT 1) t ON true
+            WHERE h.kaynak_konum_id = g."konumId" AND h.malzeme_id = g."malzemeId" AND h.kaynak_statu_id IS NOT DISTINCT FROM g."statuId"
+              AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = 'serbest' AND h.tur IN ('cikis', 'transfer')
+              AND NOT EXISTS (SELECT 1 FROM stok_hareketi r WHERE r.geri_alinan_id = h.id)
+              AND (COALESCE(h.is_emri_id, t.is_emri_id) = ANY(g.sonrakiler) OR (h.tur = 'transfer' AND COALESCE(h.uretim_emri_id, p.uretim_emri_id) = ANY(g.emirler) AND (
+                (h.hedef_konum_id = h.kaynak_konum_id AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id)
+                OR (h.hedef_konum_id <> h.kaynak_konum_id AND ((k.tur <> ALL($2::text[]) AND COALESCE(h.is_emri_id, t.is_emri_id, 0) <> ALL(g.adimlar)) OR t.akis)))))
+           UNION ALL
+           SELECT t.hedef_konum_id, t.statu_id, t.miktar FROM stok_teslim t LEFT JOIN stok_parti p ON p.id = t.parti_id JOIN stok_konum k ON k.id = t.hedef_konum_id
+            WHERE t.durum = 'yolda' AND t.kaynak_konum_id = g."konumId" AND t.malzeme_id = g."malzemeId" AND t.statu_id IS NOT DISTINCT FROM g."statuId" AND t.kalite_durumu = 'serbest'
+              AND (t.is_emri_id = ANY(g.sonrakiler) OR (COALESCE(t.uretim_emri_id, p.uretim_emri_id) = ANY(g.emirler)
+                AND ((k.tur <> ALL($2::text[]) AND COALESCE(t.is_emri_id, 0) <> ALL(g.adimlar)) OR EXISTS (SELECT 1 FROM stok_uretim_akisi_teslimi a WHERE a.teslim_id = t.id))))
+           UNION ALL
+           SELECT h.kaynak_konum_id, h.kaynak_statu_id, -h.miktar FROM ${ilgiliHareketler('hedef')}
+             LEFT JOIN stok_parti p ON p.id = h.parti_id JOIN stok_konum k ON k.id = h.kaynak_konum_id
+            WHERE h.hedef_konum_id = g."konumId" AND k.tur <> ALL($2::text[]) AND h.malzeme_id = g."malzemeId" AND h.hedef_statu_id IS NOT DISTINCT FROM g."statuId"
+              AND COALESCE(h.hedef_kalite_durumu, 'serbest') = 'serbest' AND h.tur = 'transfer'
+              AND COALESCE(h.uretim_emri_id, p.uretim_emri_id) = ANY(g.emirler) AND NOT EXISTS (SELECT 1 FROM stok_hareketi r WHERE r.geri_alinan_id = h.id)) x
+          GROUP BY x.yer, x.hal) y), 0)::text AS miktar
+       FROM ROWS FROM (jsonb_to_recordset($1::jsonb) AS ("konumId" int, "malzemeId" int, "statuId" int, adimlar int[], emirler int[], sonrakiler int[])) WITH ORDINALITY
+         AS g("konumId", "malzemeId", "statuId", adimlar, emirler, sonrakiler, sira) ORDER BY g.sira`, [JSON.stringify(istekler), MALZEME_YERI_TURLERI]);
+  return satirlar.map((x) => x.miktar);
+}
 // 4826: yerden elle çıkan parça: üretim sayımının yazmadığı fire çıkışı ve hurda alanına taşıma; hurda alanından aynı yere dönen eksi
 // yazılır. Geri alınan hareket sayılmaz. Yalnız serbest stoktan çıkan: ekranın istasyonda gördüğü odur. Emir hareketinkidir, elle taşıma
 // emir yazmadığından partininki okunur; ikisi de yoksa emir bilinmez. baslangic: yerin ilk sorulan anı.
