@@ -38,12 +38,13 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const azalis = l.some((d) => farki(d.toplam) < 0);
   const hurdaArtisi = l.some((d) => d.tur === 'hurda' && farki(d.toplam) > 0);
   const nedenMetni = neden === DIGER ? aciklama.trim() : neden;
-  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: azalis && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: tarih === '' || tarih > bugun };
+  // Azalma eski kaydı düzeltir ve kayıt anıyla yazılır; gün yalnız eklenen üretimindir.
+  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: azalis && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: artis && (tarih === '' || tarih > bugun) };
   const hata = (kosul: boolean, metin = 'Seçin.') => (denendi && kosul ? { hata: metin } : {});
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
   const govde: UretimGirisiKontrolGirdisi = {
-    operasyonlar: taslakGovdesi(taslak), operatorId: artis ? kimlik(ureten) : null, tarih: tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
+    operasyonlar: taslakGovdesi(taslak), operatorId: artis ? kimlik(ureten) : null, tarih: !artis || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
   };
   const denenir = !eksik.ureten && !eksik.hurda && !eksik.tarih;
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
@@ -90,7 +91,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
         {emirler.map((e) => <EmirDegisimi key={e.emirId} emirNo={e.emirNo} parca={e.parca} degisen={l.filter((d) => d.adim.emirId === e.emirId)} k={k} cikar={cikar} />)}
         <div className="ug-form">
           {artis && <Secim etiket="Üreten" required value={ureten} onChange={(o) => { uretenYaz(o.target.value); }} secenekler={secenek(secenekler.data?.operatorler)} bosSecenek="Seçin" {...hata(eksik.ureten)} />}
-          <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />
+          {artis && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
           {hurdaArtisi && <Secim etiket="Hurda nedeni" required value={hurdaNedeni} onChange={(o) => { hurdaNedeniYaz(o.target.value); }} secenekler={secenek(secenekler.data?.hurdaNedenleri)} bosSecenek="Seçin" {...hata(eksik.hurda)} />}
           <Secim etiket={azalis ? 'Neden' : 'Neden (isteğe bağlı)'} required={azalis} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}

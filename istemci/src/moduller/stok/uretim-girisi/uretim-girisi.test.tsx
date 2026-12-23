@@ -269,6 +269,17 @@ describe('4770 D2 doğru toplamı yazma', () => {
     expect(istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde).toMatchObject({ neden: 'ORN açıklama', hurdaNedeniId: 3, operatorId: 7 });
   });
 
+  it('yalnız azaltan kayıtta gün ve üreten sorulmaz: düzeltme kayıt anıyla yazılır', async () => {
+    const istekler = sunucuKur(YAZAN, { ...SECENEKLER, [UC]: () => json(200, cevap([IKI])), [KONTROL]: () => json(200, sonuc()) });
+    acEkran(<UretimGirisi ara="" />);
+    await yaz(SAGLAM10, '7');
+    const p = await kontrolEt();
+    await waitFor(() => { expect(istekler.find((i) => i.yol.endsWith('/kontrol'))?.govde).toMatchObject({ tarih: null, operatorId: null }); });
+    expect([p.queryByLabelText(/^Tarih/), p.queryByRole('combobox', { name: /Üreten/ })]).toEqual([null, null]);
+    await yaz(SAGLAM10, '50');
+    expect(p.getByLabelText(/^Tarih/)).toBeTruthy();
+  });
+
   it('T9, K22: sayı bu arada değiştiyse taslak durur, yeni sayı getirilir; ret varken kaydedilmez; değişiklik pencereden çıkarılır', async () => {
     let simdi = 10;
     const yeniler = () => json(200, cevap([{ ...IKI, operasyonlar: [{ ...IKI.operasyonlar[0]!, saglam: simdi }, ...IKI.operasyonlar.slice(1)] }]));
