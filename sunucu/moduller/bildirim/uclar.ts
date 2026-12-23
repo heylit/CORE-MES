@@ -28,6 +28,7 @@ import {
   gecikmeAksiyonEkleGovdesi, gecikmeAksiyonuParametresi, gecikmeAksiyonYapildiGovdesi, gecikmeKaydiCevabi, gecikmeNedenYazGovdesi, gecikmeSorgusu,
 } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
 import { belgeEpostaUclari } from './belge-eposta/uclar.ts';
+import { isListesiUclari } from './is-listesi/uclar.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import { onaylarCevabi, onaylarSorgusu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 import { onaylar, onayMenuSayaclari } from './onaylar/servis.ts';
@@ -56,6 +57,7 @@ const GECIKME_YETKISI = { biri: ['sayfa.bildirim-merkezi', 'bildirim.kademe-yone
 
 export const uclar = [
   ...belgeEpostaUclari,
+  ...isListesiUclari,
   uc({
     yontem: 'GET', yol: '/bildirimler', yetki: 'oturum', sahiplik: 'kendi', sorgu: bildirimListeSorgusu, cevap: bildirimListeCevabi,
     isle: ({ db, kullanici, sorgu }) => bildirimListesi(db, kullanici, sorgu),

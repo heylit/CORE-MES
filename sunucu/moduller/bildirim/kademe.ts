@@ -257,13 +257,18 @@ async function gecikmeOzetleri(db: Db, satirlar: readonly sk.TakipSatiri[]): Pro
 export const kaynagiOkuyabilir = (kullanici: Kullanici, kaynak: string): boolean =>
   Object.hasOwn(KADEME_KAYNAKLARI, kaynak) && (KADEME_KAYNAKLARI[kaynak as KademeKaynagi].okumaIslemleri as readonly Islem[]).some((i) => kullanici.islemler.includes(i));
 
-// Kişinin Gecikti ve sonrasındaki kayıtları: yaptığı iş ya da Yöneticide kademesinden beri üstü olduğu iş.
-export async function gecikenlerim(db: Db, kullanici: Kullanici): Promise<GecikenlerimCevabi> {
+// Kişinin takipteki kayıtları: yaptığı iş ya da Yöneticide kademesinden beri üstü olduğu iş.
+export async function takiplerim(db: Db, kullanici: Kullanici, enAzKademe: number): Promise<KademeTakipSatiri[]> {
   const ayarlar = await gecerliAyarlar(db);
-  const kayitlar = (await sk.kisininTakipleri(db, kullanici.id, 3))
+  const kayitlar = (await sk.kisininTakipleri(db, kullanici.id, enAzKademe))
     .filter((t) => kaynagiOkuyabilir(kullanici, t.kaynak) && ayarlar.get(t.kaynak as KademeKaynagi)?.acik === true);
   const ozet = await gecikmeOzetleri(db, kayitlar);
-  return { kayitlar: kayitlar.map((t) => satir(t, ozet(t))) };
+  return kayitlar.map((t) => satir(t, ozet(t)));
+}
+
+// Gecikti ve sonrası.
+export async function gecikenlerim(db: Db, kullanici: Kullanici): Promise<GecikenlerimCevabi> {
+  return { kayitlar: await takiplerim(db, kullanici, 3) };
 }
 
 // Kırmızı şerit: Gecikenlerim'in şeritli kaynaklardaki kısmı (kapatılamaz; kayıt bitince kalkar).
