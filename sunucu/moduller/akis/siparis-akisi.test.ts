@@ -140,6 +140,8 @@ describe('akis satış siparişi akışı (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu("INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, adet, is_id, ust_bekleyen_id) VALUES ('urun', 'gidis', $1, $2, $3, $4)",
         [emirId, adet, isId, kok?.id ?? null]);
     }
+    // Eski yol: stoğunu işin durumu oynatan otomatik kalem; depo çıkışlı yol firma-alir-sevk.test.ts'tedir.
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET son_yazan_yer = 'otomatik', son_yazan_zamani = now() WHERE is_id = $1", [isId]);
     await o().sahip.sorgu('UPDATE sevkiyat_isi SET durum = $2, durum_zamani = now() WHERE id = $1', [isId, durum]);
     return isId;
   }
