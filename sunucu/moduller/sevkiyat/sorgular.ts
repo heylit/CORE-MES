@@ -578,10 +578,15 @@ export async function bugun(db: Db): Promise<string> {
 // 4720: firma taşımasında (Firma alır) sevkiyat işi açılmaz; kalemi depo çıkışı kapatır ve o an teslim edilmiş sevktir.
 const FIRMA_ALDI = "(b.is_id IS NULL AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.yon = 'gidis')";
 const SEVK_TARIHI = "COALESCE(i.tarih, (b.depo_zamani AT TIME ZONE 'Europe/Istanbul')::date)::text";
-const SEVK_DURUMU = `CASE WHEN ${FIRMA_ALDI} THEN 'tamamlandi' ELSE i.durum END`;
-const SEVK_ZAMANI = `CASE WHEN ${FIRMA_ALDI} THEN b.depo_zamani ELSE i.durum_zamani END`;
+// 4934: siparişin gördüğü sevk ürünün hareketidir, işin planı değil. Depodan çıkan kalem, planı onaylanmasa da yoldadır; çıkmayan kalem işi yola
+// çıkmış görünse de planlıdır. Tek istisna otomatik düşmüş tetiksiz ürün kalemi: stoğunu plan onayı oynatır (islerinUrunSatirlari), durumu işinkidir.
+const ONAYLA_CIKAN = "(b.kaynak = 'urun' AND b.son_yazan_yer = 'otomatik' AND i.tetiklendi IS NULL AND b.depo_zamani IS NULL)";
+const CIKISLA_YOLDA = `(i.durum <> 'tamamlandi' AND ${ONAYLA_CIKAN} IS NOT TRUE)`;
+const SEVK_DURUMU = `CASE WHEN ${FIRMA_ALDI} THEN 'tamamlandi' WHEN ${CIKISLA_YOLDA} AND b.depo_zamani IS NOT NULL THEN 'yolda'
+  WHEN ${CIKISLA_YOLDA} AND i.durum = 'yolda' THEN 'planlandi' ELSE i.durum END`;
+const SEVK_ZAMANI = `CASE WHEN ${FIRMA_ALDI} THEN b.depo_zamani WHEN ${CIKISLA_YOLDA} THEN COALESCE(b.depo_zamani, i.durum_zamani) ELSE i.durum_zamani END`;
 
-// isDurumu: işin durumu; firmanın aldığı (işsiz, depodan çıkmış) kalemde 'tamamlandi', zamanı depo çıkışıdır.
+// isDurumu: kalemin sevk durumu (SEVK_DURUMU); firmanın aldığı (işsiz, depodan çıkmış) kalemde 'tamamlandi', zamanı depo çıkışıdır.
 export interface SevkDurumuSatiri {
   uretimEmriId: number; hazirZamani: string; kaldirildi: string | null; isId: number | null;
   isDurumu: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi' | null; isDurumZamani: string | null; isIptalEdildi: boolean;
