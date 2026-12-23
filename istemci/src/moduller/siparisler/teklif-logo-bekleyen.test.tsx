@@ -6,6 +6,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { BirlesikTeklifCevabi, BirlesikTeklifSatiri, LogoBagAdaylariCevabi, LogoBekleyenBelge, LogoBelgeAyrintisiCevabi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { firmaLogoParcalariniKur } from '../../ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
@@ -34,6 +35,12 @@ const LOGO: BirlesikTeklifSatiri = { ...BELGE, kaynak: 'logo' };
 const FARK: SiparisinLogoEksigiCevabi = {
   eksik: null, fark: { logoKayitNo: 802, logoNo: 'ORN-LK-802', okuma: '2026-12-22T09:00:00.000Z', iptal: null, farklar: [{ ref: 5, kod: 'ORN-K-9', alan: 'miktar', eski: '5', yeni: '8' }] },
 };
+const TEKLIF = {
+  id: 12, no: 'TK-2026-0012', durum: 'verildi', firmaId: 7, firmaAd: 'ORN Musteri A', firmaKodu: null, baslik: 'ORN teklif konusu', paraBirimi: 'TRY',
+  istenenTarih: null, aciklama: null, not: null, kabulSurumu: null, siparisId: null, sonSurumNo: null,
+  olusturma: '2026-12-01T09:00:00+03:00', guncelleme: null, surum: 1, olusturanId: 1, arsiv: null, rfqId: null, rfqNo: null,
+  siparisteSurumNo: null, kdvSecenekleri: { oranlar: ['20.00'], genel: '20.00' }, satirlar: [], surumler: [], proje: null,
+} satisfies TeklifAyrintisi;
 const SERIT: LogoOtomatikAlmaCevabi = {
   durum: 'calisiyor', sonTur: '2026-12-23T08:58:00Z', acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 3, alinamayanlar: [], sonAlinanlar: [],
 };
@@ -60,6 +67,7 @@ function ac(adres: string, islemler: Islem[], k: { satirlar?: BirlesikTeklifSati
     if (yol === '/logo/ayna/satis-teklifi/801/bag-adaylari') return yanit({ adaylar: [] } satisfies LogoBagAdaylariCevabi);
     if (yol === '/logo/ayna/satis-teklifi/801/belge') return yanit(k.belge ?? { siparisId: null, belge: BELGE });
     if (/^\/logo\/ayna\/satis-teklifi\/siparis\/\d+\/eksik$/.test(yol)) return yanit(FARK);
+    if (yol === '/siparisler/teklifler/12') return yanit(TEKLIF);
     if (yol === '/logo/ayna?tur=satis-teklifi') return yanit(SERIT);
     if (yol.startsWith('/logo/ayna/liste?')) return yanit({ satirlar: [ESKI], toplam: 1, sayfa: 1, sayfaBoyu: 25 } satisfies LogoAynaListesiCevabi);
     return yanit({ kod: 'BULUNAMADI', mesaj: 'Yok' }, 404);
@@ -223,6 +231,11 @@ describe('Teklifler: eksik Logo teklifi listede (4763 S6)', () => {
     expect(p.getByText(/Bu belge artık CORE teklifi/)).toBeTruthy();
   });
 
+  it('Logo\'da değişen teklifin kendi sayfasında da fark yazar', async () => {
+    ac('/siparisler/teklifler/12', OKUR);
+    expect(await screen.findByText(/^Logo ORN-LK-802: teklif açıldıktan sonra Logo'da değişti/, undefined, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getAllByText(/ORN-K-9/).length).toBeGreaterThan(0);
+  });
   it('Logo\'da değişen teklif listede işaretlidir; pencerede fark yazar, teklif kendiliğinden değişmez', async () => {
     ac('/siparisler/teklifler', YAZAR, { satirlar: [DEGISEN] });
     fireEvent.click(await screen.findByRole('button', { name: 'TK-2026-0012 eksiği: Logo\'da değişti' }));
