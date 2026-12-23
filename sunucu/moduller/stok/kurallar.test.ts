@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, raftaKalanRedler, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1748,5 +1748,25 @@ describe('fason gidiş düzeltmesinde geri gelen miktar (4844)', () => {
   });
   test('birim gidişten sonra büyüdüyse firmada yeni kaydın miktarı kalır', () => {
     assert.equal(geri('10', 4, 3, '3'), '1');
+  });
+});
+
+describe('4826: raftaKalanRedler', () => {
+  const an = (dk: number) => new Date(Date.UTC(2026, 0, 1, 8, dk)).toISOString();
+  const red = (kayitId: number, miktar: bigint, dk: number, emirler: number[] = [1]) => ({ kayitId, miktar, zaman: an(dk), emirler });
+  const cikan = (miktar: bigint, dk: number, emirId: number | null = 1) => ({ miktar, zaman: an(dk), emirId });
+  const kalan = (kayitlar: ReturnType<typeof red>[], cikanlar: ReturnType<typeof cikan>[]) => [...raftaKalanRedler(kayitlar, cikanlar)];
+  test('çıkış karardan sonra ve kaydın emirlerinden birine yazılmışsa düşer; redden fazlası düşmez', () => {
+    assert.deepEqual(kalan([red(1, 2n, 10)], [cikan(1n, 5), cikan(1n, 20, 2), cikan(1n, 20, null)]), [[1, 2n]]);
+    assert.deepEqual(kalan([red(1, 2n, 10, [1, 2])], [cikan(1n, 20, 2)]), [[1, 1n]]);
+    assert.deepEqual(kalan([red(1, 2n, 10)], [cikan(5n, 20)]), [[1, 0n]]);
+  });
+  test('iki kayıtta aradaki çıkış yalnız ilkini karşılar; bir çıkış iki kez düşmez', () => {
+    assert.deepEqual(kalan([red(2, 2n, 30), red(1, 2n, 10)], [cikan(3n, 20)]), [[1, 0n], [2, 2n]]);
+    assert.deepEqual(kalan([red(1, 2n, 10), red(2, 2n, 10)], [cikan(3n, 20)]), [[1, 0n], [2, 1n]]);
+  });
+  test('geri dönen parça en son düşülene döner, kaydın miktarını aşmaz', () => {
+    assert.deepEqual(kalan([red(1, 2n, 10), red(2, 2n, 10)], [cikan(3n, 20), cikan(-2n, 30)]), [[1, 1n], [2, 2n]]);
+    assert.deepEqual(kalan([red(1, 2n, 10)], [cikan(1n, 20), cikan(-5n, 30)]), [[1, 2n]]);
   });
 });
