@@ -155,6 +155,8 @@ async function kaynaktaKalan(db: Db, t: Gelen): Promise<bigint> {
 
 type Yer = { konumId: number; miktar: bigint };
 const notu = (t: Gelen, aciklama: string | null): string => [t.no === null ? 'İlerleyen parça eksiyi kapattı' : `Teslim ${t.no} eksiyi kapattı`, aciklama].filter((x) => x !== null).join(' · ').slice(0, 200);
+// Çıkışın kendi açıklaması başta kalır: hurda düzeltmesi geri alacağı çıkışı onun başından tanır.
+const cikisNotu = (t: Gelen, aciklama: string | null): string => [aciklama, notu(t, null)].filter((x) => x !== null).join(' · ').slice(0, 200);
 
 // Eksi başka yerdeyse (önceki istasyonda kalan parça ya da istasyondan ayrı giriş yeri) lot önce emrin adıyla oraya taşınır: lotlu düşüm lotun
 // bulunmadığı yerde yazılmaz.
@@ -188,7 +190,7 @@ async function cikisiLotla(
     if (miktar <= 0n) continue;
     const id = await sorgular.hareketYaz(db, hareket({
       tur: 'cikis', malzemeId, miktar: bindenMetin(miktar), kisiId, partiId, partiSecimi: partiId === null ? null : 'kisi', kaynakKonumId: konumId, kaynakStatuId: statuId,
-      kaynakKaliteDurumu: kaliteDurumu, onayliEksi: partiId === null && c.onayliEksi, cikisNedeni: c.neden, uretimEmriId, isEmriId: c.isEmriId, aciklama: partiId === null ? c.aciklama : aciklama,
+      kaynakKaliteDurumu: kaliteDurumu, onayliEksi: partiId === null && c.onayliEksi, cikisNedeni: c.neden, uretimEmriId, isEmriId: c.isEmriId, aciklama: partiId === null ? c.aciklama : cikisNotu(t, c.aciklama),
     }));
     await bakiyeDegistir(db, { malzemeId, konumId, partiId, statuId, kaliteDurumu, fark: -miktar });
     if (partiId === null) kalanId = id;

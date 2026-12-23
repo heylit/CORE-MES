@@ -1646,6 +1646,14 @@ export function girdiSec<T extends { serbest: string; kaliteDurumu: KaliteDurumu
   return alinan;
 }
 
+// 4865: doğrudan sayılan hurda adıma gelen parçadır; emrin gelen hâlde payı (yolda olsa da) varken sayılmış parçasına dokunulmaz. Payı aşan
+// kadarı sayılmış parçadan gider: sağlam sayılan parça sonradan hurda çıkmıştır.
+export function kendiHaldenHurda(hurda: bigint, kalan: bigint, gelenPayi: bigint): bigint {
+  const asan = hurda - (gelenPayi > 0n ? gelenPayi : 0n);
+  if (asan <= 0n) return 0n;
+  return asan < kalan ? asan : kalan;
+}
+
 // Rezerve sınırı: emir statüdeki toplamdan başka emirlere ayrılanı kullanamaz; istenen bunun üstündeyse kalan kadarı.
 export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigint): bigint {
   const serbest = toplam - digerlerine;

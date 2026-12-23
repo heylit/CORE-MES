@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1776,4 +1776,9 @@ test('4852: işlenmiş parçadan ileri giden düşer, eksiye inmez; kullanılabi
   const girdi = (istasyonda: bigint, hatali: bigint, islenmis: bigint, enCok: bigint | null = null) => kullanilabilirGirdi({ istasyonda, hatali, islenmis, enCok });
   assert.deepEqual([girdi(7n, 0n, 5n), girdi(7n, 2n, 5n), girdi(7n, 2n, 6n), girdi(7n, 0n, 0n)], [2n, 0n, 0n, 7n]);
   assert.deepEqual([girdi(7n, 0n, 3n, 2n), girdi(7n, 0n, 3n, 9n), girdi(7n, 0n, 3n, 0n), girdi(7n, 0n, 3n, -1n)], [2n, 4n, 0n, 0n]);
+});
+
+test('4865: doğrudan hurda gelen payı aşan kadar sayılmış parçadan gider; kalan ihtiyacı ve hurdayı aşmaz', () => {
+  assert.deepEqual([kendiHaldenHurda(2n, 2n, 3n), kendiHaldenHurda(2n, 2n, 2n), kendiHaldenHurda(3n, 3n, 1n), kendiHaldenHurda(3n, 1n, 1n)], [0n, 0n, 2n, 1n]);
+  assert.deepEqual([kendiHaldenHurda(2n, 2n, 0n), kendiHaldenHurda(2n, 2n, -1n), kendiHaldenHurda(2n, 0n, 0n)], [2n, 2n, 0n]);
 });
