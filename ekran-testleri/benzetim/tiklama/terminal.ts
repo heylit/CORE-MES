@@ -7,7 +7,9 @@ const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
 const OLAY = /\/api\/arkon\/kayitlar\/events\/ekle$/;
 const TESLIM = /\/api\/stok\/teslimler\/gonder$/;
 const HATALI = /\/hatali[^/]*(\/ekle)?$/;
-const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\//;
+const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\/teslim-al$/;
+
+const OLCME_SURESI = 3_000;
 
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
 
@@ -235,8 +237,11 @@ export class KontrolTerminali {
 
   // Boş bırakılan "Kabul edilen adet" lotun hepsidir; kusurlu sayıları yazılmadan karar verilmez.
   async hepsiniKabulEt(): Promise<void> {
+    // Başlatmanın sonuç kaydı ekrandan gecikmeli gider. Karar ondan önce basılırsa yerel kopyada ezilir ve adet yazılmaz (4861 bulgusu);
+    // kaliteci parçayı ölçmeden karar vermediğinden senaryo o yarışı değil olağan sırayı oynar.
+    await this.sayfa.waitForTimeout(OLCME_SURESI);
     for (const tur of ['Kritik', 'Majör', 'Minör']) await yaz(`${tur} kusurlu`, this.sayfa.getByLabel(`Bulunan ${tur} kusurlu`), '0');
-    await yazmayiBekle('Kabul', this.sayfa, /\/api\/(kalite-merkezi|arkon)\/.+/, () => tikla('Kabul', dugme(this.sayfa, /^Kabul( |$)/)));
+    await yazmayiBekle('Kabul', this.sayfa, /\/api\/arkon\/belgeler\/results\/.+\/yaz$/, () => tikla('Kabul', dugme(this.sayfa, /^Kabul( |$)/)));
   }
 
   // Bitince açılan pencerede bitmiş ürün depoya teslim edilir.

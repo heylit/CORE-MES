@@ -53,7 +53,16 @@ export async function sayfaAc(sayfa: Page, yol: string): Promise<void> {
   await sayfa.goto(yol, { waitUntil: 'domcontentloaded' });
 }
 
+// Bir süre dokunulmayan terminal uzak görünüme geçer ve düğmeleri örter; operatör ekrana dokunup döner.
+async function uzakGorunumdenDon(sayfa: Page): Promise<void> {
+  const uzak = sayfa.getByRole('dialog', { name: 'Uzak mod' });
+  if (await uzak.count() === 0) return;
+  await uzak.click({ timeout: 2_000 }).catch(() => undefined);
+  await uzak.waitFor({ state: 'hidden', timeout: 2_000 }).catch(() => undefined);
+}
+
 export async function bekleGorunsun(ne: string, l: Locator, sure = BULMA_SURESI): Promise<Locator> {
+  await uzakGorunumdenDon(l.page());
   const ilk = l.filter({ visible: true }).first();
   try {
     await ilk.waitFor({ state: 'visible', timeout: sure });

@@ -86,7 +86,7 @@ export const o1: TiklamaSenaryosu = {
       await k.hepsiniKabulEt();
       await sayildi(30);
       await k.bitirDepoyaVer(DEPO_YERI);
-      await depo.teslimAl(emir.no);
+      await depo.teslimAl(emir.no, parca.mamulAd);
       await s.esit('Depoda ürün', [ADET], () => yerdekiler(i, parca.mamulNo, DEPO_YERI), 10_000);
     });
     await s.adim(SEVK, async () => {
