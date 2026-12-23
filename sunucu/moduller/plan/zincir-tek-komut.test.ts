@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { CanliyaAlOnizlemesiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { CalismaGonderCevabi, DegerlendirmeDurumuCevabi, DegisiklikDefteriCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { CalismaGonderCevabi, CanliFarkiCevabi, DegerlendirmeDurumuCevabi, DegisiklikDefteriCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { randomUUID } from 'node:crypto';
 import { kullaniciYukle } from '../kisiler/disari.ts';
 import { emirBaslat, emirDurdur } from '../uretim-emirleri/disari.ts';
@@ -306,5 +306,36 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     const digerSon = Math.max(...yerler.filter((x) => !isler.includes(x.isEmriId)).map((x) => Date.parse(x.bitis)));
     assert.ok(Date.parse(y1.baslangic) > digerSon, `kilitlenen adım bu testin ilk adımı: ${y1.baslangic} öteki işlerin sonundan sonra`);
     assert.ok((Date.parse(y1.bitis) - Date.parse(y1.baslangic)) / 60_000 >= tamDk, `bir dakikalık önizleme kabul edilmedi: ${y1.baslangic} - ${y1.bitis}, tam ${String(tamDk)} dk`);
+  });
+
+  // 4737: canlıda yeri yokken sahada başlamış adıma yazım dokunmaz; fark onu "yeni" sayınca yayından sonra da "Onaylanmamış değişiklik" kalıyordu.
+  test('TK-10: canlıya hiç yazılmamış çalışan adım yayından sonra fark sayılmaz; planlamacı durdurup kalanını taşıdıysa sayılır', async () => {
+    const { surum, isler } = await planliCalisma(true);
+    const fark = async () => {
+      const kod = await vt().tx((db) => db.sorgu<{ a: string }>("SELECT e.emir_no || '|' || i.op_no AS a FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) ORDER BY i.sira", [isler]));
+      const f = (await tamam<CanliFarkiCevabi>(c.planlama, 'GET', '/plan/planlama-calismasi/canli-farki'))!;
+      return kod.map(({ a }) => f.isler.find((x) => x.anahtar === a)?.tur ?? null);
+    };
+    assert.deepEqual(await fark(), ['yeni', 'yeni']);
+    await isEmriDurumu(isler[0], 'calisiyor');
+    assert.deepEqual(await fark(), [null, 'yeni'], 'başlamamış ardıl hâlâ onaylanmamış değişikliktir');
+    await tamam<CalismaGonderCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Çalışan adım', calismaSurumu: surum, dortSaatGerekcesi: 'Deneme gerekçesi' });
+    assert.deepEqual([await yerli(isler[0]), await yerli(isler[1])], [false, true]);
+    assert.deepEqual(await fark(), [null, null]);
+
+    const { calisma, surum: s1 } = await calismaOku();
+    const [p] = sonIsinAdimlari(calisma.plan!.ops) as [string];
+    await calismaKaydet({ ...calisma, w: { ...(calisma['w'] as Record<string, unknown>), durdurulan: { [p]: 1 } } }, s1);
+    assert.deepEqual(await fark(), ['yeni', null]);
+
+    // Durunca yerleşir; yerleşmiş adım yeniden çalışınca canlıdaki yeri de "eksik" sayılmaz.
+    await isEmriDurumu(isler[0], 'bekliyor');
+    await tamam<CalismaGonderCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Duran adım', calismaSurumu: (await calismaOku()).surum, dortSaatGerekcesi: 'Deneme gerekçesi' });
+    assert.equal(await yerli(isler[0]), true);
+    const { calisma: c2, surum: s2 } = await calismaOku();
+    await calismaKaydet({ ...c2, w: { ...(c2['w'] as Record<string, unknown>), durdurulan: {} } }, s2);
+    await isEmriDurumu(isler[0], 'calisiyor');
+    assert.deepEqual(await fark(), [null, null]);
+    await isEmriDurumu(isler[0], 'bekliyor');
   });
 });

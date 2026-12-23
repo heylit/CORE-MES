@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, hedefsizCalismaIsi, yazilmayanUyarilari, kaymaNedeni, planAni,
+  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -82,6 +82,14 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(yazilmayanUyarilari(l.slice(0, 1)), ['ORN-1 OP 20 plana yazılmadı. Neden.']);
     assert.equal(yazilmayanUyarilari(l.slice(0, 10)).length, 10);
     assert.deepEqual(yazilmayanUyarilari(l).slice(9), ['ORN-10 OP 20 plana yazılmadı. Neden.', '2 iş daha plana yazılmadı; nedenleri Veri Sağlığı sayfasının Planlanamayan emirler bölümündedir.']);
+  });
+  test('4737: çalışan adım yazılmaz; canlıda da bölünmüşse payları yazılabilir', () => {
+    const c = new Set(['A|10']);
+    const parca = { no: 1, adet: 3 };
+    assert.deepEqual([
+      yazilmazCalisanIs({ anahtar: 'A|10' }, c, 0), yazilmazCalisanIs({ anahtar: 'A|10' }, c, 1), yazilmazCalisanIs({ anahtar: 'A|10', parca }, c, 1),
+      yazilmazCalisanIs({ anahtar: 'A|10', parca }, c, 2), yazilmazCalisanIs({ anahtar: 'B|10' }, c, 0),
+    ], [true, true, true, false, false]);
   });
   test('RR-503-1, B-2500-1/-2: kuyruk kaynak başına başlangıç sırasıyla; kuyruk başı şimdiden önce olmaz; önizleme çalışmanın saati; kilitli iş sabit', () => {
     const b = '2026-10-19';
