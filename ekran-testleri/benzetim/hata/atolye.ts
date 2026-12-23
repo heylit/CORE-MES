@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { alan, gunEkle, kartGovdesi, liste, rotaAdimi, sayi, siparisGovdesi } from '../senaryolar/uretim.ts';
 import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
@@ -43,7 +44,7 @@ const metin = (d: unknown): string => JSON.stringify(d) ?? 'yok';
 
 export class Atolye {
   readonly b: SenaryoBaglami;
-  readonly bugun = new Date().toISOString().slice(0, 10);
+  readonly bugun = tesisGunu(Date.now());
   // Tohumun kodu üç heceliktir (1000 seçenek): yirmi senaryoda aynı sırada iki kod çakışabilir ve iş 409 ile durur; bu yüzden kod kendi ekini taşır.
   private readonly ek: string;
   private sira = 0;
