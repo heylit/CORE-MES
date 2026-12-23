@@ -1134,10 +1134,17 @@ export function istekKarsilamalari(istekler: readonly { id: number; malzemeId: n
 // Parçanın bulunduğu adım, rotada bu istasyondaki adımlardan statüsü parçanınkiyle eşleşendir; statüsüz parça son işlenmiş hâldir
 // (istasyondaki son adım). Aynı istasyondaki ardışık adım teslim istemez: rotada hemen sonraki adım bu istasyondaysa parça sepette kalır
 // ve sonuç o adımı adıyla söyler (4565); fason sonucu da adımı taşır ki ileti gerçek sonraki adımı yazsın.
-export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null }
+// 4755: ugramaz adım (hatalı parçanın kalite ve rework adımı, yerine tekrar adımı geçen adım) sonraki yer değildir ve parçanın çıktığı adım
+// sayılmaz; parça yalnız böyle bir adımın istasyonundaysa (elle taşınmış) bütün rotaya bakılır.
+export interface SepetAdimi { sira: number; opNo: number; istasyonId: number | null; statuId: number | null; ad?: string | null; ugramaz?: boolean }
 export interface SonrakiAdim { opNo: number; ad: string | null }
 export type SonrakiIstasyon = { istasyonId: number; opNo: number } | { yok: 'son-adim' | 'rota-disi' } | { yok: 'fason' | 'ayni-istasyon'; adim: SonrakiAdim; cikisOpNo: number };
 export function sonrakiIstasyon(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
+  const yol = adimlar.filter((a) => a.ugramaz !== true);
+  const sonuc = yoldaSonraki(yol, buradakiIstasyonId, parcaStatuId);
+  return 'yok' in sonuc && sonuc.yok === 'rota-disi' && yol.length < adimlar.length ? yoldaSonraki(adimlar, buradakiIstasyonId, parcaStatuId) : sonuc;
+}
+function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number, parcaStatuId: number | null): SonrakiIstasyon {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
   const burada = sirali.flatMap((a, i) => (a.istasyonId === buradakiIstasyonId ? [i] : []));
   if (burada.length === 0) return { yok: 'rota-disi' };

@@ -534,19 +534,23 @@ export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
 // SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
 export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
 export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
-// 4695: hedef dolunca terminal işi bitirmeye yönlendirir. Hedefsiz işte (0) dolu sayılmaz.
-export const hedefDoluMu = (o: Pick<Is, 'target' | 'good'>): boolean => o.target > 0 && o.good >= o.target;
+// 4755: CORE iş emrinin hedefi hep bilinir; 0 ise işlenecek parça yoktur (hepsi hatalı ayrıldı ya da önceki adımdan sağlam gelmedi).
+// Terminale özgü pakette 0 hedefin girilmediğini söyler.
+export const hedefiSifirMi = (o: Pick<Is, 'target'> & { pkg?: Is['pkg'] | undefined }): boolean => o.target === 0 && tmiIsEmriId(o.pkg) !== null;
+// 4695: hedef dolunca terminal işi bitirmeye yönlendirir. Hedefi bilinmeyen işte dolu sayılmaz.
+export const hedefDoluMu = (o: Pick<Is, 'target' | 'good'> & { pkg?: Is['pkg'] | undefined }): boolean => (o.target > 0 ? o.good >= o.target : hedefiSifirMi(o));
 export const DEVAM_ET = 'Devam et';
 export const HEDEF_DOLDU_BITIR = 'Hedef doldu, işi bitir';
+export const PARCA_YOK_BITIR = 'Parça kalmadı, işi bitir';
 export const FAZLA_ARTI = 'Fazla +1';
 // Hedefi aşan girişte (toplu giriş, sayı düzeltme) ikinci onaydan önce söylenen metin; aşmıyorsa null.
-export function fazlaMetni(yeniIyi: number, hedef: number): string | null {
-  return hedef > 0 && yeniIyi > hedef ? `Hedef ${sayi(hedef)}, bu girişle ${sayi(yeniIyi - hedef)} adet fazla olur.` : null;
+export function fazlaMetni(yeniIyi: number, hedef: number, hedefVar = hedef > 0): string | null {
+  return hedefVar && yeniIyi > hedef ? `Hedef ${sayi(hedef)}, bu girişle ${sayi(yeniIyi - hedef)} adet fazla olur.` : null;
 }
 // Hurda (hatalı) yalnız başlamış ve durmamış işte sayılır; hazırlık hurdası da sayılır (sayimKapaliNedeni).
 const HURDA_SAYILIR: ReadonlySet<string> = new Set(['running', 'paused', 'setup']);
 export function tekTusDuzeni(durum: string, s: {
-  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean; eksikBitti?: boolean;
+  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean; eksikBitti?: boolean; parcaYok?: boolean;
 }): TekTusDuzeni {
   const l = durumDugmeleri(durum, s.beklemede);
   const bul = (e: GorevEylemi): DurumDugmesi | null => l.find((d) => d.eylem === e) ?? null;
@@ -559,7 +563,7 @@ export function tekTusDuzeni(durum: string, s: {
     if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
     if (s.hedefDolu && bitir) {
       const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];
-      return { genis: { tur: 'durum', d: { ...bitir, etiket: HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
+      return { genis: { tur: 'durum', d: { ...bitir, etiket: s.parcaYok ? PARCA_YOK_BITIR : HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
     }
     return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
   }
@@ -907,16 +911,16 @@ export const rozetYazisi = (n: number): string => (n > 99 ? '99+' : String(n));
 
 // 4637 (08:28Z kararı): vardiya hedefi yeni alan değildir; terminal iş başlayınca kalan vardiyadan ve çevrimden hesaplar. Hesap Üretim >
 // Günlük hedef ile aynı ortak işlevdir (paylasilan/uretim-hedefi.ts); çevrim dönüşümü yalnız cevrimSuresiSn'de. Paketin cycle'ı parça
-// başına saniyedir (birim süre x 60); çok gözlü bağlama pakette yoktur, çevrimde 1 parça sayılır. Başlamamış ya da boş işte hedef yoktur.
+// başına saniyedir (birim süre x 60); çok gözlü bağlama pakette yoktur, çevrimde 1 parça sayılır. Başlamamış, boş ya da işlenecek parçası olmayan işte hedef yoktur.
 export interface VardiyaHedefiGirdisi {
   vardiya: Pick<AnlikVardiya, 's' | 'e' | 'breaks' | 'tanimsiz' | 'name'>;
-  is: Pick<Is, 'state' | 'cycle' | 'target' | 'good' | 'empty'> & { setup?: number | null };
+  is: Pick<Is, 'state' | 'cycle' | 'target' | 'good' | 'empty'> & { pkg?: Is['pkg'] | undefined; setup?: number | null };
   // Bu işin bu vardiyada başladığı an ve o andaki iyi sayı (yerelde saklanır); bilinmiyorsa null: şimdi sayılır.
   baslangic: { at: number; good: number } | null;
   an: number;
 }
 export function vardiyaHedefi(g: VardiyaHedefiGirdisi): UretimHedefi | null {
-  if (g.is.empty || !isBasladiMi(g.is.state)) return null;
+  if (g.is.empty || !isBasladiMi(g.is.state) || hedefiSifirMi(g.is)) return null;
   const v = g.vardiya;
   const pencereler = v.tanimsiz || v.name === '—' ? [] : [{ baslangic: v.s, bitis: v.e }];
   const basAn = g.baslangic === null ? g.an : Math.max(v.s, g.baslangic.at);

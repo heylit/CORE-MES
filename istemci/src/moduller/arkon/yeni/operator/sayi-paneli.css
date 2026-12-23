@@ -40,6 +40,7 @@ button.tc-sp-govde { cursor: pointer; }
 @keyframes tc-sp-cevrim-dol { to { transform: scaleX(1); } }
 .tc-sp-alt { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--b-1) var(--b-3); font-size: var(--yazi-s); }
 .tc-sp-yuzde { font-weight: 700; color: var(--sig-yazi); }
+.tc-sp-yuzde[data-bos] { color: var(--muted); }
 .tc-sp-yan { font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; color: var(--muted); }
 .tc-sp-yan b { margin-inline-start: var(--b-1); font-size: var(--yazi-m); letter-spacing: 0; color: var(--stop); font-variant-numeric: tabular-nums; }
 

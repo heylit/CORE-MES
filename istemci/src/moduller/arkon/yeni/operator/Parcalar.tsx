@@ -18,7 +18,7 @@ import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { DurusGerceklesmesi } from '../cekirdek/vardiya.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
-import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, HEDEF_DOLDU_BITIR, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
+import { CAGRI_ASAMALARI, cagriTonu, hazirlikMetni, hedefiSifirMi, sabitDugmeler, tonDurumu, type DurumDugmesi } from './kurallar.ts';
 import type { Cagri, Gorev, GorevEylemi, Is } from './tipler.ts';
 import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 
@@ -131,7 +131,7 @@ export function IsAlanlari({ is, baslik = false, dugmeler = null }: { is: Is; ba
       {alan('Malzeme', pkg?.partNo, 'tc-ay1-mono tc-ay1-is-alan-kisa')}
       {alan('Malzeme adı', is.part, 'tc-ay1-is-alan-ad')}
       {alan('Rev', pkg?.rev, 'tc-ay1-is-alan-kisa')}
-      {alan('Hedef', is.target > 0 ? `${sayi(is.target)} adet` : null, 'tc-ay1-mono tc-ay1-is-alan-kisa')}
+      {alan('Hedef', is.target > 0 || hedefiSifirMi(is) ? `${sayi(is.target)} adet` : null, 'tc-ay1-mono tc-ay1-is-alan-kisa')}
 
     </span>
   );
@@ -494,10 +494,10 @@ export function DevamTusu({ etiket, simge, kapali, bas }: { etiket: string; simg
   );
 }
 // 4695: hedef dolunca İyi +1'in yerindeki büyük tuş. Basılı tutulur: ardışık +1 dokunuşu işi yanlışlıkla bitirmesin.
-export function HedefDolduTuslari({ kapali, bitir, erken, tuslar }: { kapali: boolean; bitir: () => void; erken: () => void; tuslar: readonly SayimTusu[] }) {
+export function HedefDolduTuslari({ etiket, kapali, bitir, erken, tuslar }: { etiket: string; kapali: boolean; bitir: () => void; erken: () => void; tuslar: readonly SayimTusu[] }) {
   return (
     <div className="tc-ay1-tuslar" role="group" aria-label="Sayaç" data-hedef-doldu="">
-      <Orb simge="flag" etiket={HEDEF_DOLDU_BITIR} ton={tonDurumu('done')} disabled={kapali} basiliTutMs={1200} tetikle={bitir} erkenBirakinca={erken} />
+      <Orb simge="flag" etiket={etiket} ton={tonDurumu('done')} disabled={kapali} basiliTutMs={1200} tetikle={bitir} erkenBirakinca={erken} />
       {tuslar.map((t) => <SayimTusuDugmesi key={t.etiket} tus={t} />)}
     </div>
   );

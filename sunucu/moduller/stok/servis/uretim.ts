@@ -311,6 +311,10 @@ export async function tasinanGirdileri(
   if (statuId === 'acilmamis') return [];
   return [{ malzemeId: tasinan.malzemeNo, statuId, birAdet: adetMiktari(1000n, tasinan.miktar, tasinan.bolen) }];
 }
+// 4755: hatalı parçanın kalite ve rework adımı stoktan parça düşmez ve hâlini değiştirmez; parça hatalı adımın girdisi olarak durur ve oradan
+// tekrar adımına gider. Bu adımda parça aranırsa hatalı adımın hiç oluşmamış çıktısı aranır ve başka işin aynı hâldeki parçası önerilir.
+const beklenenTasinanlar = async (db: Db, malzemeNo: number, bilgi: AdimBilgisi | null, uretimEmriId: number): Promise<TasinanGirdi[]> =>
+  (bilgi === null || bilgi.zincirDisi ? [] : tasinanGirdileri(db, malzemeNo, bilgi, uretimEmriId));
 // 4698: emrin parçası stokta hangi birimle durur. Ara adımın statüsündeki parça taşınan malzemenin biriminde (kg, metre) durur; bir parça
 // `birAdet` kadardır. Adımın çıktı kartı ve emrin ürünü bir parça için birdir. Çok adım tek okumada çözülür, bitmiş adım da sayılır.
 export interface ParcaBirimi { malzemeId: number; statuId: number | null; birAdet: number }
@@ -361,7 +365,7 @@ async function emrinParcaBirimleri(db: Db, uretimEmriId: number, isEmriIdleri: r
 async function adimTasinanGirdileri(db: Db, uretimEmriId: number, malzemeNo: number, opNo: number): Promise<TasinanGirdi[]> {
   const isEmriId = (await adimliEmirAyrintisi(db, uretimEmriId)).isEmirleri.find((x) => x.opNo === opNo)?.id;
   const bilgi = isEmriId === undefined ? null : await adimBilgisi(db, isEmriId);
-  return bilgi === null ? [] : tasinanGirdileri(db, malzemeNo, bilgi, uretimEmriId);
+  return beklenenTasinanlar(db, malzemeNo, bilgi, uretimEmriId);
 }
 async function istasyondakiSerbest(
   db: Db, malzemeId: number, statuId: number | null, konumId: number | null, uretimEmriId: number, kollar: readonly number[] = [],
@@ -377,7 +381,7 @@ async function tasinanEksikleri(
   if (emir.malzemeNo === null) return [];
   const bilgi = await adimBilgisi(db, isEmriId);
   const l: UretimHazirligiCevabi['eksikler'] = [];
-  for (const t of bilgi === null ? [] : await tasinanGirdileri(db, emir.malzemeNo, bilgi, emir.id)) {
+  for (const t of await beklenenTasinanlar(db, emir.malzemeNo, bilgi, emir.id)) {
     const e = await tasinanEksigi(db, emir.id, isEmriId, t, istasyonId);
     if (e !== null) l.push(e);
   }
@@ -527,7 +531,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
     const birim = new Map<number, bigint>();
     for (const b of i.bilesenler) if (stoklanirMi(kartlar.get(b.malzemeId)?.tur ?? '')) birim.set(b.malzemeId, (birim.get(b.malzemeId) ?? 0n) + adetMiktari(1000n, b.miktar));
     const bilgi = bilgiOf(e.id, i.opNo);
-    const tasinanlar = (bilgi === null ? [] : await tasinanGirdileri(db, e.malzemeNo, bilgi, e.id)).filter((t) => !birim.has(t.malzemeId));
+    const tasinanlar = (await beklenenTasinanlar(db, e.malzemeNo, bilgi, e.id)).filter((t) => !birim.has(t.malzemeId));
     satirlar.push({ e, i, istasyonId, kalan, birim, tasinanlar });
   }
   // Başka emrin partisi bu iş için kullanılamaz (K2): istasyondaki ve yerler emir başına hesaplanır. Aynı anahtar bir kez okunur.

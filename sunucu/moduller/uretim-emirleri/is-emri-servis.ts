@@ -2567,8 +2567,9 @@ export async function emirlerinDugumleri(db: Db, emirIdleri: readonly number[]):
 }
 
 // 1868: stok sepeti emrin ürününü ve adımlarının sırasını, op numarasını ve istasyonunu okur (adimliAyrinti ile aynı alanlar, aynı
-// istasyon adı kuralı); emir başına ayrıntı yerine tek okuma. Olmayan ya da ürünü olmayan emir haritada yoktur.
-export interface EmirAdimIstasyonlari { urunId: number; adimlar: { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null }[] }
+// istasyon adı kuralı); emir başına ayrıntı yerine tek okuma. Olmayan ya da ürünü olmayan emir haritada yoktur. ugramaz: parça bu adıma
+// gitmez (parcaninUgramadigiAdimlar).
+export interface EmirAdimIstasyonlari { urunId: number; adimlar: { sira: number; opNo: number; ad: string; istasyon: { id: number; kod: string | null; ad: string } | null; ugramaz: boolean }[] }
 export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirAdimIstasyonlari>> {
   const tekil = [...new Set(emirIdleri)];
   if (tekil.length === 0) return new Map();
@@ -2576,10 +2577,12 @@ export async function emirlerinAdimIstasyonlari(db: Db, emirIdleri: readonly num
   if (emirler.length === 0) return new Map();
   const adimlar = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
   const istasyon = new Map((await istasyonlar(db, { pasiflerDahil: true })).map((i) => [i.id, { id: i.id, kod: i.kod, ad: i.ad }]));
+  const ugramaz = await s.parcaninUgramadigiAdimlar(db, emirler.map((e) => e.id));
   return new Map(emirler.map((e) => [e.id, {
     urunId: e.malzemeNo!,
     adimlar: adimlar.filter((i) => i.uretimEmriId === e.id).map((i) => ({
       sira: i.sira, opNo: i.opNo, ad: i.ad, istasyon: i.istasyonId === null ? null : istasyon.get(i.istasyonId) ?? { id: i.istasyonId, kod: null, ad: `#${i.istasyonId}` },
+      ugramaz: ugramaz.has(i.id),
     })),
   }]));
 }

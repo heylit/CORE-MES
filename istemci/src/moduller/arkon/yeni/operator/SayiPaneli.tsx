@@ -3,6 +3,7 @@ import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halka
 import { sayi } from '../cekirdek/bicim.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import type { CevrimOlcer } from './Parcalar.tsx';
+import { hedefiSifirMi } from './kurallar.ts';
 import type { Is } from './tipler.ts';
 import './sayi-paneli.css';
 
@@ -63,7 +64,7 @@ export function SayiPaneli({ is, etiket, birim, duzelt, cevrim, hatali, ust = nu
       </span>
       <CevrimSeridi is={is} cevrim={cevrim} />
       <span className="tc-sp-alt">
-        <span className="tc-sp-yuzde">{kalan === null ? '—' : `%${String(yuzde)} · ${sayi(kalan)} kaldı`}</span>
+        <span className="tc-sp-yuzde" data-bos={hedefiSifirMi(is) ? '' : undefined}>{hedefiSifirMi(is) ? 'Önceki adımdan sağlam parça gelmedi' : kalan === null ? '—' : `%${String(yuzde)} · ${sayi(kalan)} kaldı`}</span>
         {/* Sayı okunmadıysa "—" (sıfır uydurulmaz); telefonda nötr renkte, nedeni ipucunda (4294 Arayüz b1). */}
         <span className="tc-sp-yan" data-bos={yan.adet === null ? '' : undefined} title={yan.adet === null ? `${yan.etiket} sayısı okunamadı` : undefined}>{yan.etiket}<b>{yan.adet === null ? '—' : sayi(yan.adet)}</b></span>
       </span>
