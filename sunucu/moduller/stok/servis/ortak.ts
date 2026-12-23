@@ -210,11 +210,12 @@ async function teslimAdimi(db: Db, uretimEmriId: number | null, hedefKonumId: nu
 type TeslimYenisi = Omit<Parameters<typeof sorgular.teslimAc>[1], 'isEmriId'> & { isEmriId?: number | null };
 // 4570: her teslim (gönderim, çekme, alma, fason) önce kaynak satırın teslimsiz etiketli payını tüketir (eski etiket önce); bağ yazılır,
 // etiketin açık payı düşer. Satır anahtarı etiket basımındaki kilitle kilitlenir (Risk D1 not 2): eşzamanlı iki teslim ya da basımla
-// teslim aynı payı iki kez saymaz. Emirsiz teslimin etiketli payı yoktur (etiket emre bağlıdır).
+// teslim aynı payı iki kez saymaz. Emirsiz teslimin etiketli payı yoktur (etiket emre bağlıdır); etiket serbest satıra basılır, şartlı teslim
+// onun payını tüketmez.
 export async function teslimYaz(db: Db, t: TeslimYenisi): Promise<number | null> {
   await konumAcikKilitle(db, t.hedefKonumId);
   const id = await sorgular.teslimAc(db, { ...t, isEmriId: t.isEmriId !== undefined ? t.isEmriId : await teslimAdimi(db, t.uretimEmriId, t.hedefKonumId, t.statuId) });
-  if (id === null || t.uretimEmriId === null) return id;
+  if (id === null || t.uretimEmriId === null || t.kaliteDurumu !== 'serbest') return id;
   const anahtar = { konumId: t.kaynakKonumId, malzemeId: t.malzemeId, partiId: t.partiId, statuId: t.statuId, uretimEmriId: t.uretimEmriId };
   await sorgular.uretimEtiketiSatiriniKilitle(db, anahtar);
   const acik = (await sorgular.satirinAcikEtiketPaylari(db, anahtar)).map((e) => ({ etiketId: e.etiketId, acik: binde(e.acik) }));

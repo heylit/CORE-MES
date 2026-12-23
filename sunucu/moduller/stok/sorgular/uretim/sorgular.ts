@@ -253,6 +253,14 @@ export const emirlerinParcaYerleri = (db: Db, emirIdler: readonly number[]): Pro
           WHERE x.durum = 'yolda' AND x.kaynak_konum_id = s.konum AND x.malzeme_id = s.malzeme AND x.parti_id IS NOT DISTINCT FROM s.parti
             AND x.statu_id IS NOT DISTINCT FROM s.statu AND x.kalite_durumu = s.kalite AND (NOT s.net OR x.uretim_emri_id = s.emir)) t ON true
       WHERE k.tur <> 'hurda' ORDER BY s.emir, s.ilk_giris, s.konum, s.statu NULLS FIRST`, [[...new Set(emirIdler)]]);
+// Emirsiz partideki statülü şartlı parçanın bütün emirleri: rezervi olmayan emrin şartlı parçası da onundur.
+export const sartliEmirNetleri = (db: Db, malzemeIdler: readonly number[]): Promise<EmirSatirNeti[]> =>
+  db.sorgu(
+    `SELECT a.malzeme AS "malzemeId", a.konum AS "konumId", a.parti AS "partiId", a.statu AS "statuId", a.emir AS "uretimEmriId",
+            COALESCE(sum(a.m) FILTER (WHERE a.id IS NOT NULL), 0)::text AS net, COALESCE(-sum(a.m) FILTER (WHERE a.id IS NULL), 0)::text AS yolda
+       FROM (${EMIRLI_AKIS_SQL}) a LEFT JOIN stok_parti p ON p.id = a.parti
+      WHERE a.statu IS NOT NULL AND a.kalite = 'sartli' AND p.uretim_emri_id IS NULL
+      GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler]);
 // 4703: partinin her satırında emirlerin neti (yoldaki teslimi düşülmüş) ve oradan yola çıkardığı, satırın anahtarıyla.
 export interface PartiEmirNeti { konumId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; uretimEmriId: number; net: string; yolda: string }
 export const partininEmirNetleri = (db: Db, malzemeId: number, partiId: number): Promise<PartiEmirNeti[]> =>

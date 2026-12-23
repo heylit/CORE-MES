@@ -10,9 +10,10 @@ import { eldekiMalzeme, malzemeYetiyor, malzemeYetmesi, TESLIM_KUTUSU, useIsMalz
 import { useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, yerMetni, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
 import { useKartGonder } from './kart-gonder.ts';
-import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
+import { kaliteAdi, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
 import { usePaneldenGit } from './panelden-git.ts';
+import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, useOncekiCek } from './sepet-satirlari.tsx';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './kart-ekrani.css';
@@ -54,7 +55,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
 
   const cikan = kartinSatiri(sepetler.data?.cikan ?? [], emir.uretimEmriId, partiler);
   // 2920 a: yalnız burada üretilen gönderilir; başka yerden gelen girdi işlenmeden sonraki istasyona gitmez.
-  const benim = cikan.find((x) => x.koken === 'uretim' && Number(x.miktar) > 0) ?? null;
+  const benim = cikan.find((x) => x.koken === 'uretim' && Number(x.miktar) > 0 && teslimeUygun(x)) ?? null;
   const giden = cikan.find((x) => Number(x.miktar) === 0 && Number(x.yolda) > 0) ?? null;
   const bekleyenler = kartinSatiri(sepetler.data?.gelen.bekleyen ?? [], emir.uretimEmriId, partiler);
   const bekleyen = bekleyenler[0] ?? null;
@@ -101,9 +102,9 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
       case 'al-ac': return { simge: 'play', ad: `${opAdi(e.adim!)} işini aç`, alt: `Önce ${gelenMetni(gelenler, birimi)} teslim alınır` };
       case 'al': return { simge: 'download', ad: ana ? `Teslim al: ${gelenMetni(gelenler, birimi)}` : 'Yalnız teslim al', alt: null };
       case 'isi-ac': return e.adim!.durum === 'calisiyor' ? { simge: 'next', ad: `${opAdi(e.adim!)} işine geç`, alt: null } : { simge: 'play', ad: `${opAdi(e.adim!)} işini aç`, alt: 'Terminalde açılır' };
-      case 'onceki-al': return { simge: 'download', ad: `Teslim al: ${birimliMiktar(bekleyen!.miktar, birimi(bekleyen!.malzemeId, bekleyen!.kod))}`, alt: `${bekleyen!.kaynak.ad} yerinde hazır` };
+      case 'onceki-al': return { simge: 'download', ad: birlestir(`Teslim al: ${birimliMiktar(bekleyen!.miktar, birimi(bekleyen!.malzemeId, bekleyen!.kod))}`, kaliteAdi(bekleyen!.kaliteDurumu)), alt: `${bekleyen!.kaynak.ad} yerinde hazır` };
       case 'gonder': return {
-        simge: 'truck', ad: `Teslim et: ${birimliMiktar(benim!.miktar, birimi(benim!.malzemeId, benim!.kod))}`,
+        simge: 'truck', ad: birlestir(`Teslim et: ${birimliMiktar(benim!.miktar, birimi(benim!.malzemeId, benim!.kod))}`, kaliteAdi(benim!.kaliteDurumu)),
         alt: benim!.sonraki ? birlestir(benim!.sonraki.ad, `sırada OP ${String(benim!.sonraki.opNo)}`) : birlestir('Depoya', depoYeri?.ad ?? depoYeri?.kod),
       };
     }
@@ -165,8 +166,8 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
           <AcilirBolum baslik="Sayı farklı ya da reddet" simge="edit">
             <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Sayı farklı ya da reddet">
               {gelenler.map((t) => <GelenTeslim key={`t-${String(t.id)}`} t={t} {...(c.tur === 'teslim' ? { bitti: kapat } : {})} />)}
-              {bekleyenler.map((x) => <OncekiSepetSatiri key={`b-${String(x.kaynak.id)}-${String(x.malzemeId)}-${String(x.partiId ?? 0)}-${String(x.statuId ?? 0)}`} istasyonId={istasyonId} x={x} />)}
-              {(hal.hal === 'gonder' || hal.hal === 'suruyor') && cikan.map((x) => <SepetSatiri key={`c-${String(x.malzemeId)}-${String(x.partiId ?? 0)}-${String(x.statuId ?? 0)}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
+              {bekleyenler.map((x) => <OncekiSepetSatiri key={`b-${String(x.kaynak.id)}-${satirAnahtari(x)}`} istasyonId={istasyonId} x={x} />)}
+              {(hal.hal === 'gonder' || hal.hal === 'suruyor') && cikan.map((x) => <SepetSatiri key={`c-${satirAnahtari(x)}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
             </ul>
           </AcilirBolum>
         )}

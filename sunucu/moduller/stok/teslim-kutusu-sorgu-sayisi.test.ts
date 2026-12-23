@@ -254,4 +254,36 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     for (let i = 0; i < 4; i += 1) await eksiliEmir();
     assert.deepEqual(await bol(), [5, eksili], '5 eksili emrin payı aynı sayıda sorguyla');
   });
+
+  test('şartlı satırları emirlere bölmenin sorgu sayısı emir ve satırla artmaz; şartlı satır yoksa ek sorgu atılmaz', async () => {
+    const statuId = (await o().sahip.tek<{ id: number }>("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('TKS', 'OP 10', 'tks-sartli', '#2F6FDE', 'HM') RETURNING id"))!.id;
+    const konumId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [x]))!.id;
+    const malzemeId = await kart('hammadde');
+    const satirAc = async (kalite: 'serbest' | 'sartli'): Promise<number> => {
+      const parti = (await o().sahip.tek<{ id: number }>('INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, $2, $3) RETURNING id::int AS id', [malzemeId, `ORN-LOT-SRT-${String(sira += 1)}`, k.id]))!.id;
+      await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, 50, now())', [malzemeId, konumId, parti, statuId, kalite]);
+      return parti;
+    };
+    const emirParcasi = async (parti: number): Promise<void> => {
+      await o().sahip.sorgu(
+        `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu)
+           VALUES ('transfer', $1, $2, $2, 2, $3, $4, $5, 'kisi', $6, $6, 'karar_bekliyor', 'sartli') RETURNING id),
+         f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $3) RETURNING id)
+         INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [malzemeId, konumId, k.id, await emirAc(true), parti, statuId]);
+    };
+    const bol = async (): Promise<[number, number]> => {
+      const [satirlar, n] = await sorguSay(async (db) => emirsizSatirlariBol(db, (await konumdakiSerbest(db, konumId)).filter((s) => s.malzemeId === malzemeId)));
+      return [satirlar.filter((s) => s.rezervPayi === true && s.kaliteDurumu === 'sartli').length, n];
+    };
+    await satirAc('serbest');
+    const [, yokken] = await bol();
+    const parti = await satirAc('sartli');
+    await emirParcasi(parti);
+    const [bir, once] = await bol();
+    assert.equal(bir, 1);
+    assert.ok(once - yokken <= 4, `şartlı satırsız ${String(yokken)}, şartlıyla ${String(once)} sorgu`);
+    for (let i = 0; i < 3; i += 1) await emirParcasi(parti);
+    await emirParcasi(await satirAc('sartli'));
+    assert.deepEqual(await bol(), [5, once], '5 emir, 2 satır aynı sayıda sorguyla');
+  });
 });

@@ -4,6 +4,7 @@ import { DurumKutusu, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { malzemeYetmesi, TESLIM_KUTUSU, useIsMalzemeleri } from './is-malzeme-durumu.ts';
 import { hataMetni } from './ortak.tsx';
+import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri } from './sepet-satirlari.tsx';
 import './stok.css';
 
@@ -22,8 +23,8 @@ export const useIstasyonSepetleri = (istasyonId: number | null, uretimEmriId: nu
 // Çıkan, burada üretilen parçadır. Teslim alınıp burada bekleyen girdi de istasyonun sepetindedir; işlenmeden gönderilmez, çıkan sayılmaz.
 export const buradaUretilen = (x: Pick<IstasyonSepetiSatiri, 'koken'>): boolean => x.koken !== 'teslim';
 // Teslim et'in açtığı pencerede gönderilecek satır var mı: SepetSatiri'nın "Etiket bas ve teslim et" düğmesiyle aynı koşul.
-export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar'>): boolean =>
-  x.koken === 'uretim' && Number(x.miktar) > 0 && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
+export const teslimEdilir = (x: Pick<IstasyonSepetiSatiri, 'koken' | 'sonraki' | 'sonrakiYok' | 'miktar' | 'kaliteDurumu'>): boolean =>
+  x.koken === 'uretim' && Number(x.miktar) > 0 && teslimeUygun(x) && (x.sonraki !== null || x.sonrakiYok === 'son-adim');
 
 type AdetSatiri = { malzemeId: number; statuId?: number | null | undefined; miktar: string };
 // Terminal tüpleri adet gösterir; sepette kg ya da metre satırı da olabilir, onlar adete katılmaz. Birim işin girdilerinden bilinir
@@ -117,7 +118,7 @@ export function IstasyonSepetleri({ istasyonId, uretimEmriId, once = 'gelen' }: 
         {gelenSayi === 0 ? <DurumKutusu durum="bos" mesaj="Önceki istasyondan bekleyen parça yok." /> : (
           <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Gelen">
             {gelen.yolda.map((t) => <GelenTeslim key={`t-${t.id}`} t={t} />)}
-            {gelen.bekleyen.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} />)}
+            {gelen.bekleyen.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${satirAnahtari(x)}`} istasyonId={istasyonId} x={x} />)}
           </ul>
         )}
         {/* Teslim alınıp burada işlenmeyi bekleyen girdi: terminaldeki Giren · Elde. */}
@@ -148,7 +149,7 @@ function CikanBolumu({ istasyonId, cikan }: { istasyonId: number; cikan: Istasyo
 function SepetListesi({ ad, istasyonId, satirlar }: { ad: string; istasyonId: number; satirlar: IstasyonSepetiSatiri[] }) {
   return (
     <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label={ad}>
-      {satirlar.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
+      {satirlar.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
     </ul>
   );
 }

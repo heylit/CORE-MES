@@ -59,6 +59,7 @@ export function useStokOkur(): boolean {
 const KALITE_ROZETI: Record<Exclude<KaliteDurumu, 'serbest'>, { etiket: string; ton: 'uyari' | 'hata' | 'bilgi' }> = {
   karar_bekliyor: { etiket: 'Karar bekliyor', ton: 'uyari' }, sartli: { etiket: 'Şartlı', ton: 'bilgi' }, red: { etiket: 'Red', ton: 'hata' },
 };
+export const kaliteAdi = (durum: KaliteDurumu | undefined): string | null => (durum === undefined || durum === 'serbest' ? null : KALITE_ROZETI[durum].etiket);
 export function KaliteRozeti({ durum }: { durum: KaliteDurumu | undefined }) {
   if (durum === undefined || durum === 'serbest') return null;
   return <Rozet ton={KALITE_ROZETI[durum].ton}>{KALITE_ROZETI[durum].etiket}</Rozet>;

@@ -3,6 +3,7 @@ import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, RefakatPartisi, Tes
 import { api } from '../../ortak/veri/api.ts';
 import { istasyonSepetleriAnahtari } from './IstasyonSepetleri.tsx';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
+import { satirAnahtari } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, SepetSatiri } from './sepet-satirlari.tsx';
 
 // Yarı mamul tek yol (752 b): refakat kartı okutulunca kartın parçası bu istasyonun iki sepetinde aranır. Önceki istasyonda bekliyorsa
@@ -27,8 +28,8 @@ export function KartRotasi({ r }: { r: RefakatPartisi }) {
   return (
     <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Kartın parçası">
       {yolda.map((t) => <GelenTeslim key={`t-${t.id}`} t={t} />)}
-      {bekleyen.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} />)}
-      {cikan.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
+      {bekleyen.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${satirAnahtari(x)}`} istasyonId={istasyonId} x={x} />)}
+      {cikan.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={[]} emirli />)}
     </ul>
   );
 }

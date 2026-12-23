@@ -24,7 +24,7 @@ import { birimliMiktar, istekDurumu, miktarGirdisi, miktarMetni, zamanMetni } fr
 import { AlinanSatir, IstasyonIstekleri } from './IstasyonIstekleri.tsx';
 import { OkutarakAl } from './OkutarakAl.tsx';
 import { OkutmaSonucu, type Okunan, type SonucEylemi } from './OkutmaSonucu.tsx';
-import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { hataMetni, kaliteAdi, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import { useAcilanKartBildirimi } from './kart-bildirimi.tsx';
 import { bekleyenPanelIstegi, MALZEME_PANELI_AC, paneliAc, type PanelIstegi, type PanelIstemi, type PanelTeslimi } from './panel-olayi.ts';
 import { baglantiylaGidildi, OkutPenceresiniKapat } from './panelden-git.ts';
@@ -36,6 +36,7 @@ import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
 import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './OkutDuzeni.tsx';
 import { DepoSepeti } from './Sepet.tsx';
+import { kaliteGovdesi, satirAnahtari } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, RotayaGoreGonder, SepetSatiri } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
@@ -659,7 +660,7 @@ function BanaGelenler({ gelenler, istasyonId, buIs }: { gelenler: Teslim[]; ista
         : (
           <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Bana gelenler">
             {gelenler.map((t) => <GelenTeslim key={t.id} t={t} sade />)}
-            {onceki.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} sade />)}
+            {onceki.map((x) => <OncekiSepetSatiri key={`${x.kaynak.id}-${satirAnahtari(x)}`} istasyonId={istasyonId} x={x} sade />)}
           </ul>
         )}
     </>
@@ -744,7 +745,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
   const [onSecimBitti, setOnSecimBitti] = useState(teslim === null);
   useEffect(() => {
     if (onSecimBitti || teslim === null || yerdeki.data === undefined || kaynak !== yerDegeri({ konumId: teslim.konumId })) return;
-    const i = yerdeki.data.satirlar.findIndex((s) => s.malzemeId === teslim.malzemeId && s.partiId === teslim.partiId && s.statuId === teslim.statuId);
+    const i = yerdeki.data.satirlar.findIndex((s) => s.malzemeId === teslim.malzemeId && s.partiId === teslim.partiId && s.statuId === teslim.statuId && (s.kaliteDurumu ?? 'serbest') === 'serbest');
     if (i >= 0) setSatir(String(i));
     setOnSecimBitti(true);
   }, [onSecimBitti, teslim, yerdeki.data, kaynak]);
@@ -775,7 +776,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
     gonder.komut.mutate({
       malzemeId: secili.malzemeId, miktar: miktarGirdisi(miktar), partiId: secili.partiId, statuId: secili.statuId,
       // 4494 D1: satır emirliyse (partinin emri ya da 4481 D2 rezerv payı) gönderim o emirle; sepet ekranıyla aynı kural.
-      ...(secili.uretimEmriId != null ? { uretimEmriId: secili.uretimEmriId } : {}),
+      ...(secili.uretimEmriId != null ? { uretimEmriId: secili.uretimEmriId } : {}), ...kaliteGovdesi(secili),
       kaynak: kaynakYeri, hedef: hedefYeri, not: not.trim() === '' ? null : not, kaynakKimligi: kimlik, aliciKodu: alici?.kod ?? null,
       ...(emreMi && emir !== '' ? { uretimEmriId: Number(emir), isEmriId: adim?.isEmriId ?? null } : {}),
     });
@@ -798,7 +799,7 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
                 deger: String(i),
                 // 4660 (kart 2, b): başlık malzeme; altta biten adım ve hangi ürün için.
                 baslik: s.ad ?? s.kod ?? `#${s.malzemeId}`,
-                alt: [araStok(s.statuId)?.rozet ?? 'Serbest', ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
+                alt: [araStok(s.statuId)?.rozet ?? 'Serbest', ...(araStok(s.statuId) ? [urunSatiri(araStok(s.statuId)!)] : []), kaliteAdi(s.kaliteDurumu), s.partiEtiketi, s.emirNo].filter(Boolean).join(' · ') || null,
                 sag: miktarMetni(s.miktar),
               }))}
               deger={satir}
@@ -921,7 +922,7 @@ function Sepet({ kutu, depoSepeti, buradaki }: { kutu: TeslimKutusuCevabi; depoS
           <>
             <RotayaGoreGonder istasyonId={istasyonId} satirlar={satirlar} suruyor={setTopluSuruyor} />
             <ul className="tc-stok-kartlar" aria-label={`${sepet.data.istasyon.ad} sepeti`}>
-              {satirlar.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={sepet.data.emirler} kilitli={topluSuruyor} sade />)}
+              {satirlar.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={sepet.data.emirler} kilitli={topluSuruyor} sade />)}
             </ul>
           </>
         )}

@@ -1246,6 +1246,20 @@ export function emirsizStatuPaylari(
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
 }
 
+// Şartlı satırın emir payları: emrin orada duran şartlı parçası (net), yola çıkardığı düşülmüş. Paylar toplamı satırın serbestini aşmaz;
+// artan parça hiçbir emrin değildir.
+export function sartliSatirPaylari(serbest: bigint, netler: readonly { uretimEmriId: number; net: bigint; yolda: bigint }[]): EmirPayi[] {
+  let kalan = serbest;
+  const paylar: EmirPayi[] = [];
+  for (const n of [...netler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
+    const pay = n.net - n.yolda < kalan ? n.net - n.yolda : kalan;
+    if (pay <= 0n) continue;
+    kalan -= pay;
+    paylar.push({ uretimEmriId: n.uretimEmriId, miktar: pay });
+  }
+  return paylar;
+}
+
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------
 // Bir adet için reçete miktarı (dört ondalık) x adet (binde); stoğun üç ondalığına yukarı yuvarlanır (eksik düşülmez).
 // bolen (1532 a, 1333 a): dal adımında reçete miktarı mamul başınadır, adım ise mamul başına çarpan kadar parça işler; bir parçanın
