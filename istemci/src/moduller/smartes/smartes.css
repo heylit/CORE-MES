@@ -228,6 +228,9 @@
 .tc-ob-kararlar li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-ob-ozet > .tc-sm-kod { white-space: nowrap; }
 .tc-ob-ozet .tc-ob-eylem { flex-wrap: wrap; }
+/* Metinli iki karar düğmesi dar kartta alt alta geçer; yazı harf harf kırılmaz. */
+.tc-ob-eylem[data-metinli] { flex-wrap: wrap; justify-content: flex-end; }
+.tc-ob-eylem[data-metinli] > * { overflow-wrap: normal; word-break: normal; }
 
 /* İş emri gönderimi, emir başına grup (3658) */
 .tc-gd-emir { display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--edge); border-left: var(--ikinci-vurgu) solid var(--faint); border-radius: var(--yari-2); background: var(--panel); min-width: 0; }

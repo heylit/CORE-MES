@@ -139,7 +139,7 @@ export function OnayBekleyenler() {
     ...(onaylayabilir ? [{
       anahtar: 'eylem', baslik: 'Karar', csv: false as const,
       hucre: (s: OnaySatiri) => (s.bekleme === 'terminal-isi' ? (
-        <span className="tc-ob-eylem">
+        <span className="tc-ob-eylem" data-metinli>
           <Dugme simge="check" aria-label={`${emirMetni(s)} ${ozet(s)}: SmartES'teki işe yaz`} onClick={() => { onayla.mutate([s]); }} disabled={onayla.isPending || reddet.isPending || s.emirId === null || s.tur === 'red'}>SmartES’teki işe yaz</Dugme>
           <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)}: yazma, terminalde sayıldı`} onClick={() => { reddet.mutate({ idler: [s.id], neden: TERMINALDE_SAYILDI }); }} disabled={onayla.isPending || reddet.isPending}>Yazma, terminalde sayıldı</Dugme>
         </span>
