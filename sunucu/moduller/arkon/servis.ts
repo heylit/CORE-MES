@@ -66,7 +66,7 @@ import {
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
-  icerikSurumu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
+  icerikSurumu, devirNotuIstasyonu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
   BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, operatorAleti, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
   HAZIRLIK_MADDESI_ILETILERI, hazirlikMaddesiOlayReddi, cihazBaglayabilir,
@@ -976,6 +976,13 @@ async function kapsaminda(db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimli
   if (yeniGovde !== undefined) await sinir.reddet(belgeKonumu(depo, kimlik, yeniGovde));
 }
 
+async function istasyonKapsamda(db: Db, kullanici: Kullanici, kod: string) {
+  const istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === kod);
+  if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
+  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+  return istasyon;
+}
+
 export async function belgeYaz(
   db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimlik: string,
   g: { taban: number | null; govde?: unknown; kaynak: string }, denetimEki?: (satirlar: readonly DenetimSecimi[]) => void,
@@ -986,6 +993,8 @@ export async function belgeYaz(
   if (g.govde === undefined || g.govde === null) throw dogrulama('Belge gövdesi yok.', 'govde');
   const bicim = belgeBicimiHatasi(depo, g.govde, kimlik);
   if (bicim !== null) throw dogrulama(bicim.ileti, bicim.alan);
+  const devirIstasyonu = depo === 'kv' ? devirNotuIstasyonu(kimlik) : null;
+  if (devirIstasyonu !== null) await istasyonKapsamda(db, kullanici, devirIstasyonu);
   if (depo === 'downs') return durusBelgesiYaz(db, kullanici, kimlik, { ...g, govde: g.govde });
   // 4474 D3: yayına geçen iş emri paketi, belge kilidinden ÖNCE üst emri paylaşımlı kilitler (emir -> belge sırası, emri tutup paket yazan
   // yollarla aynı); adedi değişen emirle yayın sıraya girer. Geçiş kilitsiz okumayla bulunur, yarışan yazım sürüm denetiminde çakışır.
@@ -1736,9 +1745,7 @@ export async function planSiraSurumu(db: Db, kullanici: Kullanici): Promise<{ pl
 // Refakat kartları (kart #156): istasyon kişinin kapsamında olmalı; kart emir başına stoktan okunur, istasyonda satırı olup olmadığıyla.
 export async function refakatKartlari(db: Db, kullanici: Kullanici, istasyonKodu: string, emirIdler: readonly number[]): Promise<{ kartlar: ArkonRefakatKarti[] }> {
   await rolGerekli(db, kullanici);
-  const istasyon = (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === istasyonKodu);
-  if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
-  if (!kapsamdaMi(await kisininKapsami(db, kullanici.id, kisininIzinliIsMerkezleri), istasyon.isMerkeziId)) throw kapsamDisi();
+  const istasyon = await istasyonKapsamda(db, kullanici, istasyonKodu);
   const kartlar: ArkonRefakatKarti[] = [];
   for (const emirId of emirIdler) {
     for (const k of await emrinRefakatKartlari(db, emirId, istasyon.id)) {
@@ -2523,7 +2530,8 @@ async function cagriIletisiGonder(
   db: Db, kullanici: Kullanici, govde: Record<string, unknown>, sinir: KapsamSiniri | null, kaynak: string, alan: string,
 ): Promise<void> {
   const cagriNo = govde['callId'];
-  const c = cagriIletisi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], Date.now());
+  const simdi = Date.now();
+  const c = cagriIletisi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], simdi);
   if ('ret' in c) {
     // Kapanışın notu gönderilemese de çağrı kapanır.
     if (govde['phase'] === 'done') return;
@@ -2537,8 +2545,9 @@ async function cagriIletisiGonder(
   const ustleneneGitti = c.ustlenenler.length > 0 && await bildir(c.ustlenenler) > 0;
   if (!ustleneneGitti && c.bildirilir && await bildir() === 0 && !c.kapandi) throw cakisma(ILETILER.cagriAlicisiYok);
   const { machine = null, mc = null, wc = null } = c.acilis;
+  // Bağlantı gelince giden ileti yazıldığı saatle görünür; ileri saatli cihazın iletisi şimdidir.
   await sorgular.iletiEkle(db, kaynak, {
-    type: 'call-msg', t0: Number(c.cagri.cagriKimligi), k: c.cagri.ekip, machine, mc, wc, by: kullanici.ad, text: c.metin, at: Date.now(),
+    type: 'call-msg', t0: Number(c.cagri.cagriKimligi), k: c.cagri.ekip, machine, mc, wc, by: kullanici.ad, text: c.metin, at: typeof govde['at'] === 'number' ? Math.min(simdi, govde['at']) : simdi,
     alici: ustleneneGitti ? c.ustlenenler.map(String) : [], ...(c.kapandi ? { kapandi: true } : {}),
   });
 }

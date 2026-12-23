@@ -75,7 +75,7 @@ import {
 import { YerelAdimlar } from './Adimlar.tsx';
 import { OlcuListesi } from './OlcuListesi.tsx';
 import { Analiz } from './Analiz.tsx';
-import { useDarEkran, useMerkezUyarilari, useVardiyaKaydi } from './kancalar.ts';
+import { useDarEkran, useMerkezUyarilari, useTerminalVardiyasi, useVardiyaKaydi } from './kancalar.ts';
 import { eylemiGeriAl, gitmemisKayitVar, useEsCihaz, useKayittanSonra, uzakHal } from './es-cihaz.ts';
 import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { BAGLANTISIZ_TESLIM, etiketinYerelKarti, KART_DEGIL_ILETISI, KART_YOK_ILETISI, TESLIM_YETKISIZ_ILETISI, terminalOkutmasi, type TerminalOkutmasi, URETIM_ETIKETI_KAYITSIZ, uretimEtiketiKarti, useElOkuyucu } from './el-okuyucu.ts';
@@ -88,8 +88,8 @@ import {
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
   acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
-  cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
-  cagriIletisiHaliYaz, type HizliYanit,
+  cubukDugmeleri, GERI_AL_TUS_MS, devirBasligi, devirNotuAnahtari, ESKI_DEVIR_NOTU, gosterilecekDevir, sunucuIsEmriId, vardiyaBasiKayittan, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
+  cagriIletisiHaliYaz, type DevirNotu, type HizliYanit,
 } from './kurallar.ts';
 import {
   CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, Konfeti, numuneBildirimleri, PlanBandi,
@@ -138,7 +138,7 @@ import { baslatmaKarari, belirsizKartlar, buradakiKartlar, gorunmezBaslar, KARTS
 import { BekleyenMalzeme, BitenSepet, SayacEtiketi, SayacTupleri, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
 import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
-import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesBaska, type SmartesEmirsiz } from '../../baglanti.ts';
+import { TezgahSeridi, ikiliOku, useTerminalStokunuYenile, type SmartesBaska, type SmartesEmirsiz, baslatmaMalzemesiMetni, isMalzemesiniAc, useBaslatmaMalzemesi } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { useEkranGorunur } from '../../../../ortak/rota/kalici.tsx';
 import type { Cagri, CagriIletisiHali, DurumParcasi, Gorev, GorevEylemi, Is, KontrolTakvimi, Meas, Pkg, Result, SampleRequest, Ton } from './tipler.ts';
@@ -165,7 +165,7 @@ type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num'
 type Gorunum = EkranSekmesi['id'] | 'bild';
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
-interface Devir { note: string; by: string; at: number }
+type Devir = NonNullable<ReturnType<typeof gosterilecekDevir>>;
 interface Ek { undo?: () => void; action?: { l: string; fn: () => void }; sure?: number }
 
 const BOS_TAKVIM: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
@@ -319,8 +319,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const [scan, scanYaz] = useState<Okutma | null>(null);
   // 1337 a: özetin çıkan sepeti biten emrindir; terminal sıradaki işe geçse de değişmez.
   const [bitenEmir, bitenEmirYaz] = useState<number | null>(null);
-  const shiftRef = useRef({ good: 0, scrap: 0, mOk: 0, mNok: 0, hatali: 0 });
-  const [hedefBasi, hedefBasiYaz] = useState<{ anahtar: string; vs: number; at: number; good: number } | null>(() => yerel.oku(`vardiyaHedefiBasi:${MACHINE}`));
+  const shiftRef = useRef({ good: 0, scrap: 0, mOk: 0, mNok: 0 });
   // 4637: genişte teknik resim, 3B ve talimatlar sağ kenardaki sekmeden büyük pencerede açılır; null kapalı.
   const [acilirSekme, acilirSekmeYaz] = useState<string | null>(null);
   const scrapLog = useRef<number[]>([]);
@@ -335,14 +334,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const SC = useMemo(() => vardiyaHesabi(SL, Date.now(), ortam), [SL, ortam, ceyrek]);
   const shiftNow = Math.min(480, 312 + (simdi - (since ?? simdi)) / 60000);
   const vardiya = anlikVardiya(simdi, ayarlar.vardiyalar, ayarlar.tatiller);
-  const hedefAnahtari = siraAnahtari(o);
-  const hedefBasliyor = !o.empty && !pv && isBasladiMi(o.state) && !(hedefBasi?.anahtar === hedefAnahtari && hedefBasi.vs === vardiya.s);
-  useEffect(() => {
-    if (!hedefBasliyor) return;
-    const b = { anahtar: hedefAnahtari, vs: vardiya.s, at: Date.now(), good: o.good };
-    yerel.yaz(`vardiyaHedefiBasi:${MACHINE}`, b);
-    hedefBasiYaz(b);
-  }, [hedefBasliyor, hedefAnahtari, vardiya.s]);
+  const tmiAdimi = sunucuIsEmriId(o.pkg);
+  const vardiyaSayilari = useTerminalVardiyasi(MACHINE, pv || vardiya.tanimsiz || depo.status().mode !== 'server' ? null : vardiya.s, tmiAdimi, SL);
   const vardiyaBasiRef = useRef(vardiya.s);
   vardiyaBasiRef.current = vardiya.s;
 
@@ -532,8 +525,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     void (async () => {
       await loadRef.current().catch(() => undefined);
       if (!pv) {
-        const h = await depo.DB.get('kv', 'handover').catch(() => null) as Devir | null;
-        if (h && Date.now() - h.at < 12 * 3600e3) handoverYaz(h);
+        const [kendi, eski] = await Promise.all([devirNotuAnahtari(MACHINE), ESKI_DEVIR_NOTU].map((k) => depo.DB.get('kv', k).catch(() => null) as Promise<DevirNotu | null>));
+        handoverYaz(gosterilecekDevir(kendi, eski, Date.now()));
       }
     })();
     if (pv) return;
@@ -795,6 +788,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 1908 a: lot ya da malzeme etiketi çalışan işin rota girdisiyle karşılaştırılır; yalnız gösterilir, kayıt yazılmaz. Girdisi
   // bilinmeyen iş (rota girdisiz, yetkisiz ya da ağ yok) bugünkü gibi panele yönlendirir.
   const { girdiler, istasyonId: girdiIstasyonu } = useIsGirdileri(pv ? null : MACHINE, tmiEmirId(o.pkg));
+  // 4876: Başlat'ın söyleyeceği eksik, basmadan önce; okuma istek açmaz.
+  const baslamadi = o.state === 'queued' || o.state === 'setup';
+  const baslatmaMalzeme = useBaslatmaMalzemesi(pv || !baslamadi ? null : MACHINE, tmiEmirId(o.pkg));
   // 4653: terminal açıkken Okut paneli bulunduğum istasyonu bu istasyondan alır (konum sorulmaz).
   useTerminalIstasyonu(pv ? null : MACHINE || null);
   const etiketOkutuldu = (kod: string) => {
@@ -1761,7 +1757,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         hataliLotSorusuYaz(null);
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
-        shiftRef.current.hatali += g.adet;
         hataliSonrasiOku();
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
         say(`${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
@@ -1775,7 +1770,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   // Hatalı kaydı lotun numarasını, kartını ve kalan adedini sunucuda değiştirir; sayım kuyruğundan geçmediği için sepet ve kartlar burada
   // yeniden okunur (4751).
-  const hataliSonrasiOku = () => { stokuYenile(); void kartlariOku.current(); };
+  const hataliSonrasiOku = () => { vardiyaSayilari.oku(); stokuYenile(); void kartlariOku.current(); };
   const hataliGeriAl = () => {
     const k = hataliAdayi?.kayit;
     if (iptalYeri === null || !k || hataliGidiyor || !ok('prod.fix')) return;
@@ -1785,7 +1780,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }))
       .then((c) => {
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) - k.adet }));
-        shiftRef.current.hatali = Math.max(0, shiftRef.current.hatali - k.adet);
         hataliSonrasiOku();
         const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} iptal` : '';
         say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot}`, 'minus', 'idle');
@@ -1962,7 +1956,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     kisi: ME, istasyon: MACHINE, cevrim: o.cycle, olcumUygun: shiftRef.current.mOk, olcumRed: shiftRef.current.mNok,
     cagriSureleri: callLog.map((x) => x.ms), cagriAcik: !!call, nedenAdi: (k) => nedenAdiYaz(k, nedenAdiOku),
     // 1190: TMI işindeyken ya da vardiyada hatalı girildiyse kutu "hatalı" der; TMI dışı istasyonda hurda kalır.
-    ...(hataliTmi || shiftRef.current.hatali > 0 ? { hatali: shiftRef.current.hatali } : {}),
+    ...(hataliTmi || (vardiyaSayilari.hatali ?? 0) > 0 ? { hatali: vardiyaSayilari.hatali } : {}),
   });
   const onHazirlikTalimati = useTalimatlar(ov === 'prepnext' && nextOrder ? tmiEmirId(nextOrder.pkg) : null, pv);
   const isSec = (i: number, sonra?: () => void) => isGecIste(i, () => { islerYaz((l) => l.map((x, j) => (j === i ? { ...x, fresh: false } : x))); sonra?.(); });
@@ -2057,7 +2051,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {handover ? (
         <div className="tc-ay1-bant" data-durum="ayar">
           <Simge ad="alert" />
-          <div><span className="tc-ay1-ust-yazi">Önceki vardiyadan not{dar ? '' : ` · ${handover.by}`}</span><b>{handover.note}</b></div>
+          <div><span className="tc-ay1-ust-yazi">{devirBasligi(handover)}{dar ? '' : ` · ${handover.by}`}</span><b>{handover.note}</b></div>
           <button type="button" className="tc-ay1-kapat" onClick={() => handoverYaz(null)} aria-label="Kapat"><Simge ad="x" boyut="k" /></button>
         </div>
       ) : null}
@@ -2074,6 +2068,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (durduranlar.length > 0 && gecilebilir) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar([...durduranlar, ...gevsetilenler])} · başlatırken gerekçe sorulur`, ton: 'durakli' });
   else if (durduranlar.length === 0 && gevsetilenler.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar(gevsetilenler)} · başlatma engellenmez`, ton: 'durakli' });
   else if (durduranlar.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'x', metin: `Başlatılamaz · eksik: ${durduranlar.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ')}`, ton: 'durdu' });
+  const malzemeMetni = [...durduranlar, ...gevsetilenler].some((x) => x.madde === 'malzeme') ? null : baslatmaMalzemesiMetni(baslatmaMalzeme.durum);
+  if (malzemeMetni !== null) {
+    uyarilar.push({ anahtar: 'malzeme', simge: 'box', metin: malzemeMetni, ton: 'durakli',
+      ac: () => { isMalzemesiniAc({ istasyonId: baslatmaMalzeme.istasyonId!, uretimEmriId: tmiEmirId(o.pkg)!, malzemeId: null }); } });
+  }
   const numuneMetni = numuneBildirimi(o);
   // 4051: bilgi görevi Şimdi yuvasında çizilmez, burada görünür; numune görevi numune bildiriminin yerine geçer (aynı bilgiyi iki kez yazmaz).
   if (task && bildirimGorevi(task)) uyarilar.push({ anahtar: `gorev:${task.key ?? ''}`, simge: task.icon, metin: task.d ? `${task.t} · ${task.d}` : task.t, ton: task.key === 'pend' ? 'sirada' : 'ayar' });
@@ -2085,7 +2084,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     uyarilar.push({ anahtar: 'plan', simge: 'clock', metin: pdSimdi ? `Şu an planlı duruş · ${ad}` : `Yaklaşan planlı duruş · ${ad}`, ton: pdSimdi ? 'durdu' : 'sirada' });
   }
   if (o.pkg && o.pkg.note) uyarilar.push({ anahtar: 'not', simge: 'alert', metin: o.pkg.note, ton: 'ayar' });
-  if (handover) uyarilar.push({ anahtar: 'devir', simge: 'alert', metin: `Önceki vardiyadan not · ${handover.note}`, ton: 'ayar' });
+  if (handover) uyarilar.push({ anahtar: 'devir', simge: 'alert', metin: `${devirBasligi(handover)} · ${handover.note}`, ton: 'ayar' });
   if (etkinKart && kartDoldu(etkinKart)) uyarilar.push({ anahtar: 'kart', simge: 'tag', metin: `Malzeme kartı ${etkinKart.etiket} doldu · sıradaki kartı açın`, ton: 'durdu' });
   const bilgiSayisi = uyarilar.length + (o.kart ? 1 : 0) + etiketSayisi(o);
   // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir; bütün açılışlar (yüzen bildirim, rıhtımdaki Bildirim, bilgi çipi,
@@ -2157,11 +2156,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const bkSayi = bekleyenSayilari(bekleyen.liste);
   // 4052 a, 4564 a: sayı paneli; altında iki tüp (Giren, Çıkan), boş işte ve önizlemede çizilmez.
   // 4637 (08:28Z): vardiya hedefi iş bu vardiyada başlayınca kalan vardiyadan ve çevrimden hesaplanır (ortak uretimHedefi); başlangıç ve
-  // o andaki iyi sayı cihazda saklanır, sayfa yenilense de hedef aynı kalır.
+  // o andaki iyi sayı kayıttan okunur: her cihazda ve yenilemeden sonra aynıdır.
   const hedefSetup = (o.pkg as { setup?: unknown } | undefined)?.setup;
+  const kayittakiBas = SL.ok && SL.sh.s === vardiya.s ? vardiyaBasiKayittan(SL, { no: o.no, pkgId: o.pkg?.id ?? null, good: o.good }, vardiya.s) : null;
+  const sunucuBasi = vardiyaSayilari.is;
+  const vardiyaBasi = tmiAdimi === null || sunucuBasi === null ? kayittakiBas : sunucuBasi === undefined ? null : { at: Date.parse(sunucuBasi.baslama), good: sunucuBasi.iyi };
   const vHedef = pv ? null : vardiyaHedefi({
     vardiya, is: { ...o, setup: typeof hedefSetup === 'number' ? hedefSetup : null },
-    baslangic: hedefBasi && hedefBasi.anahtar === siraAnahtari(o) && hedefBasi.vs === vardiya.s ? hedefBasi : null, an: simdi,
+    baslangic: vardiyaBasi, an: simdi,
   });
   const fazlaTusu = bitirmeyeYonlendir && hedefKipi !== 'durdur' ? tuslar.find((t) => t.simge === 'plus') ?? null : null;
   // Telefonda fazla sayım tuşu alttaki tek tuş çubuğundadır; Düzelt'te tekrarlanmaz.
@@ -2557,7 +2559,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'shift' ? (
         <VardiyaPenceresi ozet={shiftStats()} vardiyaEtiketi={vardiya.label} kapat={() => ovYaz(null)}
-          devret={(not) => { ovYaz(null); if (not && !pv) void depo.DB.put('kv', { note: not, by: `${ME} · ${vardiyaMetni}`, at: Date.now() }, 'handover'); say(`Vardiya devredildi${not ? ' · not sonraki vardiyaya iletildi' : ''}`, 'check', 'run'); }} />
+          devret={(not) => {
+            ovYaz(null);
+            if (!not || pv) { say('Vardiya devredildi', 'check', 'run'); return; }
+            depo.DB.put('kv', { note: not, by: `${ME} · ${vardiyaMetni}`, at: Date.now() }, devirNotuAnahtari(MACHINE))
+              .then(() => { say('Vardiya devredildi · not sonraki vardiyaya iletildi', 'check', 'run'); },
+                (h: unknown) => { bip('nok'); say(`Devir notu kaydedilemedi · ${hataIletisi(h, 'Yeniden deneyin.')}`, 'alert', 'stop'); });
+          }} />
       ) : null}
       {talimatSoru && talimatKipi === 'durdur' ? (
         <Pencere acik kapat={() => talimatSoruYaz(null)} baslik={`${String(talimatSoru.eksik.length)} zorunlu madde eksik`} alt={<>
