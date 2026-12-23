@@ -34,7 +34,7 @@ function emrinBirimi(aile: Aile, emirId: number): Birim {
 // Teslimin parçasını alanlar. kendi: teslimin emri ve katıldığı emirler; kolların payı adımlarına bakılarak bulunur.
 interface TeslimiAlanlar { kendi: number[]; kollar: UsttenAlanKol[] }
 // Lot ve bakiyeden önce çağrılır, teslimin emrini de kilitler: sayım ve karar da önce emirlerini, sonra lotu kilitler. Kararı bekleyen kol da
-// kilitlenir ki karar ile teslim birbirini görsün. Hâlsiz (hammadde) teslimde bölünen adımın kolu parçasını kendi adıyla alır.
+// kilitlenir ki karar ile teslim birbirini görsün. Kola katılmış kolun çıkışı da yeniden yazılabilir: o da kilitlenir. Hâlsiz (hammadde) teslimde bölünen adımın kolu parçasını kendi adıyla alır.
 export async function teslimdenAlanKollariKilitle(db: Db, t: TeslimHam): Promise<TeslimiAlanlar> {
   if (t.uretimEmriId === null) return { kendi: [], kollar: [] };
   // Kolun adıyla yola çıkan parça, kol o arada katılmışsa katıldığı emrindir: onun eksisi de aynı teslimle kapanır.
@@ -42,7 +42,7 @@ export async function teslimdenAlanKollariKilitle(db: Db, t: TeslimHam): Promise
   for (let e = katildigi.get(t.uretimEmriId) ?? null; e !== null && !kendi.includes(e); e = katildigi.get(e) ?? null) kendi.push(e);
   if (t.partiId === null) return { kendi, kollar: [] };
   const kollar = await parcayiUsttenAlanKollar(db, t.uretimEmriId, t.statuId !== null);
-  await ustleriyleStoktanOnceKilitle(db, kollar.map((x) => x.emirId));
+  await ustleriyleStoktanOnceKilitle(db, kollar.map((x) => x.emirId), { katilanlar: true });
   return { kendi, kollar };
 }
 // Bakiye kilitlerinden önce çağrılır (emir satırları kilitlidir); kilitler teslimin satırlarıyla birlikte, tek sırada alınır. adimAliyorMu:

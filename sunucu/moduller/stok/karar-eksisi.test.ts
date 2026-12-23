@@ -375,6 +375,21 @@ describe('stok: hatalı ayrılan parçanın eksisi teslimle kapanır (gerçek Po
       } };
     });
   });
+  test('kola katılmış kol da teslimde stoktan önce kilitlenir: onu tutan iş bitince teslim sürer, eksiler kapanır', async () => {
+    const { t, k } = await alinmadan(2, 1, 'kabul');
+    const katilan = await emirAc(1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [katilan.id, k.kol]);
+    let is: Promise<void>;
+    await tx(async (db) => {
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE', [katilan.id]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      is = alindi(t, 3);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+    });
+    await is!;
+    assert.equal((await durum()).girdi[1], 0);
+    await denge();
+  });
   test('kolun emri başka işte kilitliyken ürünün ilerlemesi beklemez: teslim geçer, eksi açık kalır', async (b) => {
     const { e, t, k } = await alinmadan(2, 1, 'kabul');
     const u = await urunuGonder(e.id, 3, yer.depo);
