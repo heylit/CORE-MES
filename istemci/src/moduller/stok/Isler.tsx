@@ -149,6 +149,8 @@ export function Isler() {
   // Eski `?sayim=1` adresi (ana sayfa, mini pano) sayım işlerini süzer; sayım bekleyen konumlar tablodaki sayım satırlarıdır.
   const turAdi = p.get('sayim') === '1' ? 'sayim' : p.get('tur') ?? '';
   const tur = (IS_TURLERI as readonly string[]).includes(turAdi) ? (turAdi as IsTuru) : '';
+  // 4708: `?emir=` ile gelen (Satın Alma > Dış operasyonlar) yalnız o emrin işlerini görür.
+  const emirId = emirParametresi(p);
   const yaz = (d: Record<string, string>) => { const y = new URLSearchParams(p); y.delete('sayim'); for (const [k, v] of Object.entries(d)) { if (v) y.set(k, v); else y.delete(k); } setP(y, { replace: true }); };
   const malKabul = useIslem('stok.giris');
   const sayabilir = useIslem('stok.sayim');
@@ -203,10 +205,11 @@ export function Isler() {
         </>} />
       <Sekmeler etiket="Depo işleri bölümleri" sekmeler={sekmeler} secili={bolum} sec={(b) => setP(b === 'bekleyen' ? {} : { bolum: b }, { replace: true })} />
       {bolum === 'yapilanlar' ? <Hareketler /> : <>
-        <BilgiPanosu c={l.data} hata={l.isError} tur={tur} turSec={(t) => yaz({ tur: t })} />
+        {/* Tek emre süzülmüşken bütün deponun sayıları yanıltır; telefonda da satırı ilk ekranın altına iter. */}
+        {emirId === null && <BilgiPanosu c={l.data} hata={l.isError} tur={tur} turSec={(t) => yaz({ tur: t })} />}
         {l.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(l.error)} yenile={() => void l.refetch()} />
           : l.isPending ? <DurumKutusu durum="yukleniyor" />
-          : <Bekleyenler c={l.data} tur={tur} git={hedefeGit} />}
+          : <Bekleyenler c={l.data} tur={tur} emirId={emirId} tumu={() => setP({}, { replace: true })} git={hedefeGit} />}
       </>}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
@@ -262,10 +265,12 @@ const SIRA_DEGERI = {
   miktar: (s: IsSatiri) => (s.miktar === null ? null : Number(s.miktar)),
 };
 
-function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (h: IsHedefi) => void }) {
+const emirParametresi = (p: URLSearchParams): number | null => { const n = Number(p.get('emir')); return Number.isInteger(n) && n > 0 ? n : null; };
+function Bekleyenler({ c, tur, emirId, tumu, git }: { c: IslerCevabi; tur: IsTuru | ''; emirId: number | null; tumu: () => void; git: (h: IsHedefi) => void }) {
   // 4643: liste düzdür (açılır satır yok, aramada ve süzgeçte her iş görünür); tür süzgecinde yalnız o tür. 4655 D5: emir satırı
   // Üretim emri işleri sayfasındadır, burada yoktur.
-  const satirlar = useMemo(() => (tur ? c.satirlar.filter((s) => s.tur === tur) : c.satirlar), [c, tur]);
+  const satirlar = useMemo(() => c.satirlar.filter((s) => (!tur || s.tur === tur) && (emirId === null || s.emir?.id === emirId)), [c, tur, emirId]);
+  const emirNo = emirId === null ? null : c.satirlar.find((s) => s.emir?.id === emirId)?.emir?.no ?? null;
   // Fason gönderiminde eksik giden parça tablodaki bir işe bağlı değildir; yalnız varken tek satır uyarı (eski "Diğer bekleyenler").
   const kutu = useQuery({ queryKey: anahtarlar.isKutusu, queryFn: () => api.get<IsKutusuCevabi>('/stok/is-kutusu') });
   const fasonEksik = kutu.data?.fasonEksikGonderimi ?? 0;
@@ -338,6 +343,12 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
   return (
     <>
       {okunamadi}
+      {emirId !== null && (
+        <p className="tc-stok-bilgi" role="status">
+          <span>{emirNo === null ? 'Bu emrin bekleyen depo işi yok.' : `Yalnız ${emirNo} emrinin ${tur ? `${TUR[tur].ad.toLocaleLowerCase('tr-TR')} ` : ''}işleri gösteriliyor.`}</span>
+          <Dugme onClick={tumu}>Bütün işleri göster</Dugme>
+        </p>
+      )}
       {fasonEksik > 0 && (
         <p className="tc-stok-bilgi tc-stok-bilgi-uyari">{fasonEksik} fason gönderiminde parça eksik gitti; istasyonda yeterli parça yoktu. <Link to={yapilanAdresi('hareketler')}>Hareketler</Link></p>
       )}
@@ -346,7 +357,7 @@ function Bekleyenler({ c, tur, git }: { c: IslerCevabi; tur: IsTuru | ''; git: (
       )}
       <Tablo etiket="Bekleyen depo işleri" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar} izgara={izgara.izgara}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir}
-        bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
+        bosMesaj={izgara.suzuluyor ? 'Aramaya ya da süzgece uyan iş yok.' : emirId !== null ? 'Bu emrin burada bekleyen işi yok.' : tur ? 'Bu türde bekleyen iş yok.' : 'Bekleyen depo işi yok.'}
         arac={{ ...(izgara.arama ? { arama: izgara.arama } : {}), csv: { ad: 'depo-isleri' }, gorunum: izgara.gorunum }} />
     </>
   );
