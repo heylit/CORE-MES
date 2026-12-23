@@ -29,7 +29,8 @@ Aşağıda `C:\CORE-DENEME` kod klasörü, `192.168.1.50` bu bilgisayarın IP'si
    ```
 4. Sertifikayı `kurulum/https.md` "Kendi bilgisayarında deneme" bölümündeki komutlarla üretin (oradaki IP yerine bu bilgisayarınkini yazın).
    Kamerayla okutma ve ana ekrana ekleme yalnız HTTPS ile çalışır.
-5. `.env.ornek` dosyasını `.env` adıyla kopyalayın. Canlıdaki `.env` KOPYALANMAZ. Şu satırları doldurun, ötekilere dokunmayın:
+5. `.env.ornek` dosyasını `.env` adıyla kopyalayın. Canlıdaki `.env` KOPYALANMAZ. Şu satırları doldurun, ötekilere dokunmayın
+   (`TMIV2_MEDYA_DIZINI`, `TMIV2_YEDEK_DIZINI` ve `TMIV2_GUNCELLEME_DIZINI` canlının klasörünü ya da paylaşımını asla göstermez):
    ```
    TMIV2_ORTAM=test
    TMIV2_DENEME_KOPYASI=1
@@ -58,7 +59,7 @@ Aşağıda `C:\CORE-DENEME` kod klasörü, `192.168.1.50` bu bilgisayarın IP'si
 
 1. Deneme kök sertifikasını (`deneme-ca.crt`) telefona bir kez yükleyin: `kurulum/https.md` "Telefona kök sertifika yükleme".
 2. Telefon atölye ağındayken `https://192.168.1.50:4101` adresini açın, örnek kişilerden biriyle girin.
-3. Ekranın üstünde "DENEME" şeridi durmalı. Şerit yoksa deneme yapmayın: ya yanlış adrestesiniz ya da `.env`'de `TMIV2_DENEME_KOPYASI=1` yok.
+3. Giriş yaptıktan sonra ekranın üstünde "DENEME" şeridi durmalı (giriş ekranında yoktur). Şerit yoksa deneme yapmayın: ya yanlış adrestesiniz ya da `.env`'de `TMIV2_DENEME_KOPYASI=1` yok.
 
 ## Telefon olmadan bakmak
 
@@ -96,5 +97,8 @@ Dal değiştikten sonra sunucu "Uygulanmış göç dosyası bulunamadı" derse v
 - `TMIV2_ORTAM=canli` ise,
 - Logo, SmartES, tezgâh, etiket yazıcısı, e-posta, Web Push ya da dış köprü değişkeni doluysa.
 
-Canlının veritabanı ayrıca ağdan bağlantı kabul etmez (`kurulum/canli.md` "Canlıya geçmeden"). Denetimin göremediği iki yol insana kalır:
-canlının yedeği bu bilgisayara yüklenmez (gerçek kişi ve müşteri verisi taşır) ve canlıya tünel (SSH, port yönlendirme) açılmaz.
+Canlının veritabanı ayrıca ağdan bağlantı kabul etmez (`kurulum/canli.md` "Canlıya geçmeden"). Denetimin göremediği üç şey insana kalır:
+
+- Canlının yedeği bu bilgisayara yüklenmez; gerçek kişi ve müşteri verisi taşır.
+- Canlıya tünel (SSH, port yönlendirme) açılmaz.
+- Sistem Ayarları'nda "Heidenhain makineleri" boş bırakılır; adres yazılırsa deneme kopyası gerçek tezgâha bağlanır.
