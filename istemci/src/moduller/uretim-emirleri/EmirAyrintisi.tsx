@@ -175,7 +175,7 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
 }) {
   const canli = emir.canli ?? null;
   const il = veri.ilerleme ?? null;
-  const urun = bitenUrun(emir, il);
+  const urun = bitenUrun(veri.emir);
   const biten = il ? il.adimlar.filter((a) => a.durum === 'tamam').length : null;
   const adim = suAnkiAdim(il);
   const son = veri.kayitlar.reduce<UretimKaydi | null>((s, k) => (s === null || k.zaman > s.zaman ? k : s), null);

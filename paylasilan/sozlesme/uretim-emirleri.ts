@@ -367,6 +367,9 @@ export const izlemeEmirSemasi = emirSemasi.extend({
   kapanis: zaman.nullable().optional(),
   // Adımlarda girilmiş hatalı parça kayıtlarının adet toplamı (kol açılsa da, karar verilse de); kaydı yoksa 0. İş emirsiz emirde null.
   hataliAdet: z.number().int().nonnegative().nullable().optional(),
+  // 4710, 4922: biten ürün: emrin kendi (dalsız) son adımından çıkan sağlam ve o adımın OP'si; liste ve emir sayfası aynı alanı gösterir. Biten
+  // emirde kapanış adedi, iş emri olmayan emirde sayaçtır (opNo null); adedi bilinmeyende adet null. İsteğe bağlı: önceki istemci verisi geçerli kalır.
+  bitenUrun: z.object({ adet: z.number().int().nullable(), opNo: z.number().int().nullable() }).optional(),
   // 4484: emrin açıldığı rota (ad, Standart mı), revizyon harfi, revizyonun yürürlüğe alındığı an ve aynı rotanın şimdi yürürlükteki
   // revizyonunun harfi (yoksa null). Rotasız ya da iş emirsiz emirde null. İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
   rota: emirRotasiSemasi.nullable().optional(),

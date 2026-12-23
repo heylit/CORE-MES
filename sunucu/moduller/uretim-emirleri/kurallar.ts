@@ -2863,6 +2863,15 @@ export function emirIlerlemesi(
     adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde })),
   };
 }
+// 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
+// iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
+export function bitenUrun(
+  e: { durum: EmirDurumu; saglamAdet: number | null }, sayac: number | null, ilerleme: EmirIlerlemesi | null,
+): { adet: number | null; opNo: number | null } {
+  if (e.durum === 'bitti') return { adet: e.saglamAdet, opNo: null };
+  const son = ilerleme?.adimlar.filter((a) => a.dal === null && a.durum !== 'iptal').at(-1);
+  return son === undefined ? { adet: e.durum === 'basladi' ? sayac : null, opNo: null } : { adet: son.yapilan, opNo: son.opNo };
+}
 
 // 1979 (2003 c): plandaki pay terminalde izindir; sayaç adımda tektir. Payın ilerlemesi payın sahibinin bu adımda saydığıdır (sağlam ve
 // karar bekleyen): kişi payında kişinin, makine payında makinenin (2009 b). fazla payı aşan adettir, iş engellenmez.

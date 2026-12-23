@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Emir, EmirIlerlemesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { farkMetni } from './gorunum.ts';
 
 describe('farkMetni', () => {
@@ -64,27 +63,9 @@ describe('kart şeridi (kart 3676)', () => {
   });
 });
 
-describe('biten ürün (4710)', () => {
-  const adim = (opNo: number, yapilan: number, ek: Partial<EmirIlerlemesi['adimlar'][number]> = {}) =>
-    ({ opNo, ad: `Örnek iş ${String(opNo)}`, dal: null, durum: 'calisiyor' as const, hedef: 40, yapilan, yuzde: 0, ...ek });
-  const il = (...adimlar: EmirIlerlemesi['adimlar']): EmirIlerlemesi => ({ esas: 'adim', rota: 0, adimlar });
-  const canli = { saglam: 31, hurda: 1 } as Emir['canli'];
-  const acik = { durum: 'basladi' as const, canli, saglamAdet: null };
-
-  it('son adımın çıkışıdır; o anki adımın sayacı değildir', () => {
-    expect(bitenUrun(acik, il(adim(10, 40), adim(20, 31), adim(30, 12)))).toEqual({ adet: 12, opNo: 30 });
-    expect(bitenUrun(acik, il(adim(10, 31), adim(20, 0)))).toEqual({ adet: 0, opNo: 20 });
-  });
-
-  it('alt parçanın dal adımı ve iptal edilmiş adım son adım sayılmaz', () => {
-    expect(bitenUrun(acik, il(adim(10, 40), adim(20, 9), adim(30, 25, { dal: 'K1' })))).toEqual({ adet: 9, opNo: 20 });
-    expect(bitenUrun(acik, il(adim(10, 40), adim(20, 9), adim(30, 3, { durum: 'iptal' })))).toEqual({ adet: 9, opNo: 20 });
-  });
-
-  it('biten emirde kapanış adedi; iş emri olmayan emirde sayaç; hiç sayım yoksa bilinmez', () => {
-    expect(bitenUrun({ durum: 'bitti', canli, saglamAdet: 38 }, il(adim(10, 40)))).toEqual({ adet: 38, opNo: null });
-    expect(bitenUrun(acik, null)).toEqual({ adet: 31, opNo: null });
-    expect(bitenUrun(acik, il())).toEqual({ adet: 31, opNo: null });
-    expect(bitenUrun({ durum: 'planli', canli: null, saglamAdet: null }, null)).toEqual({ adet: null, opNo: null });
+describe('biten ürün (4710, 4922)', () => {
+  it('sunucunun hesabıdır; o anki adımın sayacından türetilmez, yoksa bilinmez', () => {
+    expect(bitenUrun({ bitenUrun: { adet: 0, opNo: 30 } })).toEqual({ adet: 0, opNo: 30 });
+    expect(bitenUrun({})).toEqual({ adet: null, opNo: null });
   });
 });

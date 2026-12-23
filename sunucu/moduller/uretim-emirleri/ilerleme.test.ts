@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emirIlerlemesi, type IlerlemeAdimi } from './kurallar.ts';
+import { bitenUrun, emirIlerlemesi, type IlerlemeAdimi } from './kurallar.ts';
 
 const adim = (sira: number, d: Partial<IlerlemeAdimi> = {}): IlerlemeAdimi => ({
   id: sira, sira, opNo: sira * 10, ad: `OP ${String(sira * 10)}`, dal: null, durum: 'bekliyor', saglamAdet: null, canliSaglam: null,
@@ -77,4 +77,18 @@ test('sayaç hedefi aşsa da yüzde 100 ile sınırlıdır ve çalışan adım b
 test('4619: bekleyen adımın yazılmış sağlamı (SmartES tabanı, geçmiş giriş) yapılana girer, durum değişmez; sayımsız bekleyen 0', () => {
   const il = emirIlerlemesi(300, [adim(1, { canliSaglam: 217 }), adim(2, { canliSaglam: 0 }), adim(3)], 'adet')!;
   assert.deepEqual(il.adimlar.map((a) => [a.opNo, a.durum, a.yapilan, a.yuzde]), [[10, 'bekliyor', 217, 72], [20, 'bekliyor', 0, 0], [30, 'bekliyor', 0, 0]]);
+});
+
+test('biten ürün (4710, 4922): son adımın çıkışıdır, o anki adımın sayacı değildir; dal ve iptal adım son adım sayılmaz', () => {
+  const acik = { durum: 'basladi' as const, saglamAdet: null };
+  const il = (...a: IlerlemeAdimi[]) => emirIlerlemesi(12, a);
+  assert.deepEqual(bitenUrun(acik, 14, il(adim(1, { durum: 'calisiyor', canliSaglam: 14 }), adim(2))), { adet: 0, opNo: 20 });
+  assert.deepEqual(bitenUrun(acik, 9, il(adim(1, { durum: 'tamam', saglamAdet: 14 }), adim(2, { durum: 'calisiyor', canliSaglam: 9 }))), { adet: 9, opNo: 20 });
+  assert.deepEqual(bitenUrun(acik, 5, il(adim(1, { canliSaglam: 3 }), adim(2, { dal: 'K1', canliSaglam: 5 }), adim(3, { durum: 'iptal', canliSaglam: 1 }))), { adet: 3, opNo: 10 });
+});
+
+test('biten ürün: biten emirde kapanış adedi, iş emri olmayan başlamış emirde sayaç, başlamamışta bilinmez', () => {
+  assert.deepEqual(bitenUrun({ durum: 'bitti', saglamAdet: 38 }, 40, emirIlerlemesi(40, [adim(1, { durum: 'tamam', saglamAdet: 40 })])), { adet: 38, opNo: null });
+  assert.deepEqual(bitenUrun({ durum: 'basladi', saglamAdet: null }, 4, null), { adet: 4, opNo: null });
+  assert.deepEqual(bitenUrun({ durum: 'planli', saglamAdet: null }, null, null), { adet: null, opNo: null });
 });
