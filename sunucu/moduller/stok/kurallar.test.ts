@@ -1819,7 +1819,8 @@ test('4825 fasonRedBolumleri: karar bekleyen düşülür, önce red dönen adım
   });
 
 describe('4866: hamPaylari', () => {
-  const satir = (anahtar: string, miktar: bigint, netler: [number, bigint][], sahibi: number | null = null): HamSatir => ({ anahtar, miktar, sahibi, netler: new Map(netler) });
+  const satir = (anahtar: string, miktar: bigint, netler: [number, bigint][], sahibi: number | null = null): HamSatir => ({ anahtar, yer: anahtar, kullanilir: true, miktar, sahibi, netler: new Map(netler) });
+  const kalite = (ad: string, miktar: bigint, netler: [number, bigint][], kullanilir = true): HamSatir => ({ ...satir(ad, miktar, netler), yer: 'x', kullanilir });
   const bol = (satirlar: HamSatir[], ihtiyac: [number, bigint | null][] = []) => [...hamPaylari(satirlar, new Map(ihtiyac))].map(([a, x]) => [a, [...x.paylar], x.ortak]);
   test('pay getirilen eksi harcanandır; kalan ihtiyacı aşan ortaktır, ihtiyacı bilinmeyende sınır yoktur', () => {
     assert.deepEqual(bol([satir('x', 9n, [[1, 4n]])], [[1, 4n]]), [['x', [[1, 4n]], 5n]]);
@@ -1836,6 +1837,16 @@ describe('4866: hamPaylari', () => {
     assert.deepEqual(bol([satir('x', 5n, [[7, 4n], [3, 4n], [9, -3n]])]), [['x', [[3, 4n], [7, 1n]], 0n]]);
     assert.deepEqual(bol([satir('x', -2n, [[1, 4n]])]), [['x', [], 0n]]);
   });
+  test('kaliteyi emirsiz karar değiştirdiyse pay partinin öteki kalitesinden alınır', () => {
+    assert.deepEqual(bol([kalite('serbest', 0n, [[1, 4n]]), kalite('sartli', 4n, [])]), [['serbest', [], 0n], ['sartli', [[1, 4n]], 0n]]);
+    // Karardan sonra harcanan yeni kalitede eksidir; kalan 2'dir. Kendi neti olan iş önce alır.
+    assert.deepEqual(bol([kalite('serbest', 0n, [[1, 4n]]), kalite('sartli', 5n, [[1, -2n], [2, 3n]])]), [['serbest', [], 0n], ['sartli', [[2, 3n], [1, 2n]], 0n]]);
+    assert.deepEqual(bol([kalite('serbest', 1n, [[1, 4n]]), kalite('sartli', 6n, [])], [[1, 3n]]), [['serbest', [[1, 1n]], 0n], ['sartli', [[1, 2n]], 4n]]);
+  });
+  test('red ve karar bekleyen satır kendi netini tutar; ihtiyacı karşılamaz ve kullanılabilir satıra pay taşımaz', () => {
+    assert.deepEqual(bol([kalite('red', 4n, [[1, 4n]], false), kalite('serbest', 9n, [[1, 4n]])], [[1, 4n]]), [['red', [[1, 4n]], 0n], ['serbest', [[1, 4n]], 5n]]);
+    assert.deepEqual(bol([kalite('red', 4n, [[1, 4n]], false), kalite('serbest', 9n, [])]), [['red', [[1, 4n]], 0n], ['serbest', [], 9n]]);
+  });
   test('rastgele hareketlerde paylar ile ortağın toplamı duran kadardır, hiçbiri eksi değildir', () => {
     let tohum = 4866;
     const sayi = (n: number): number => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return tohum % n; };
@@ -1846,7 +1857,7 @@ describe('4866: hamPaylari', () => {
       if (miktar.get(yer)! + m < 0n) continue;
       miktar.set(yer, miktar.get(yer)! + m);
       if (emir > 0) netler.get(yer)!.set(emir, (netler.get(yer)!.get(emir) ?? 0n) + m);
-      const l = hamPaylari(['x', 'y'].map((a) => ({ anahtar: a, miktar: miktar.get(a)!, sahibi: null, netler: netler.get(a)! })), new Map([[1, 5n], [2, null], [3, 2n]]));
+      const l = hamPaylari(['x', 'y'].map((a) => ({ anahtar: a, yer: 'x', kullanilir: true, miktar: miktar.get(a)!, sahibi: null, netler: netler.get(a)! })), new Map([[1, 5n], [2, null], [3, 2n]]));
       for (const [a, p] of l) {
         const paylar = [...p.paylar.values()];
         assert.equal(paylar.reduce((t, x) => t + x, p.ortak), miktar.get(a));

@@ -1664,13 +1664,20 @@ export function kendiHaldenHurda(hurda: bigint, kalan: bigint, gelenPayi: bigint
   return asan < kalan ? asan : kalan;
 }
 
+// 4866: ilk adıma gelen hammaddeden henüz sayılmamış olan. null: bilinmez; emir yola çıkandan fazlasını saymış, hammaddesi kayıtlara girmeden
+// işleniyordur. O durumda hurda da gelen hammaddedendir, sayılmış parça azalmaz.
+export const gelecekHamPayi = (yolda: bigint, eksi: bigint): bigint | null => (eksi > yolda ? null : yolda - eksi);
+
 // 4866: istasyondaki hâlsiz (hammadde) satırlar işlere bölünür. Sahip, birlikte bölünmüş emirlerin (aile) kimliğidir. Pay işin satıra
 // getirdiği eksi harcadığıdır; işin kalan ihtiyacını (null: bilinmez, sınır yok) satırların toplamında bir kez aşar. Paylar satırda duranı
 // aşarsa eski iş önce alır; hiçbir işin payı olmayan kalan ortaktır.
-export interface HamSatir { anahtar: string; miktar: bigint; sahibi: number | null; netler: ReadonlyMap<number, bigint> }
+// Kaliteyi emirsiz bir karar değiştirdiyse işin neti eski kalitede kalır: satırında karşılığı olmayan net aynı yer ve partinin (yer) öteki
+// kalitesinden alınır. Karar bekleyen ve red satır (kullanilir değil) yalnız kendi netini tutar, bölünmez ve ihtiyacı karşılamaz.
+export interface HamSatir { anahtar: string; yer: string; kullanilir: boolean; miktar: bigint; sahibi: number | null; netler: ReadonlyMap<number, bigint> }
 export interface HamPay { paylar: ReadonlyMap<number, bigint>; ortak: bigint }
 export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): Map<string, HamPay> {
   const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  const eskiOnce = (m: ReadonlyMap<number, bigint>): [number, bigint][] => [...m].sort(([a], [b]) => a - b);
   const sinir = new Map(kalanIhtiyac);
   const sinirdan = (is: number, m: bigint): bigint => {
     const kalan = sinir.get(is) ?? null;
@@ -1680,25 +1687,36 @@ export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: Readonly
     return al;
   };
   // İşin kendi lotu zaten yalnız onundur: ihtiyacını önce o karşılar.
-  for (const x of satirlar) if (x.sahibi !== null && x.miktar > 0n) sinirdan(x.sahibi, x.miktar);
-  const l = new Map<string, HamPay>();
-  for (const x of satirlar) {
-    let kalan = x.miktar > 0n ? x.miktar : 0n;
-    const paylar = new Map<number, bigint>();
-    if (x.sahibi !== null) {
-      l.set(x.anahtar, { paylar: new Map([[x.sahibi, kalan]]), ortak: 0n });
-      continue;
+  for (const x of satirlar) if (x.kullanilir && x.sahibi !== null && x.miktar > 0n) sinirdan(x.sahibi, x.miktar);
+  const bolunen = satirlar.filter((x) => x.sahibi === null).map((x) => ({ ...x, kalan: x.miktar > 0n ? x.miktar : 0n, paylar: new Map<number, bigint>() }));
+  const artan = new Map<string, Map<number, bigint>>();
+  for (const x of bolunen) {
+    const a = artan.get(x.yer) ?? new Map<number, bigint>();
+    artan.set(x.yer, a);
+    let duran = x.kalan;
+    for (const [is, net] of eskiOnce(x.netler)) {
+      const m = net > 0n ? kucuk(net, duran) : 0n;
+      duran -= m;
+      if (net !== m) a.set(is, (a.get(is) ?? 0n) + net - m);
+      const pay = x.kullanilir ? sinirdan(is, m) : m;
+      if (pay > 0n) x.paylar.set(is, pay);
+      x.kalan -= pay;
     }
-    for (const [is, net] of [...x.netler].sort(([a], [b]) => a - b)) {
-      if (net <= 0n || kalan === 0n) continue;
-      const m = sinirdan(is, kucuk(net, kalan));
-      if (m === 0n) continue;
-      paylar.set(is, m);
-      kalan -= m;
-    }
-    l.set(x.anahtar, { paylar, ortak: kalan });
   }
-  return l;
+  for (const x of bolunen.filter((k) => k.kullanilir)) {
+    for (const [is, fazla] of eskiOnce(artan.get(x.yer)!)) {
+      const pay = fazla > 0n && x.kalan > 0n ? sinirdan(is, kucuk(fazla, x.kalan)) : 0n;
+      if (pay === 0n) continue;
+      artan.get(x.yer)!.set(is, fazla - pay);
+      x.paylar.set(is, (x.paylar.get(is) ?? 0n) + pay);
+      x.kalan -= pay;
+    }
+  }
+  const bolme = new Map(bolunen.map((x) => [x.anahtar, x]));
+  return new Map(satirlar.map((x): [string, HamPay] => {
+    const b = bolme.get(x.anahtar);
+    return [x.anahtar, b === undefined ? { paylar: new Map([[x.sahibi!, x.miktar > 0n ? x.miktar : 0n]]), ortak: 0n } : { paylar: b.paylar, ortak: b.kalan }];
+  }));
 }
 
 // Rezerve sınırı: emir statüdeki toplamdan başka emirlere ayrılanı kullanamaz; istenen bunun üstündeyse kalan kadarı.
