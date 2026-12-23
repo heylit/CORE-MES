@@ -779,6 +779,8 @@ export const depoSevkSatiri = z.object({
   tetiklendi: zamanSemasi, erken: z.boolean(),
   // Sipariş satırı (alım) ya da fason işi: mal kabul satırını önceden doldurmak için.
   siparisSatirId: z.number().int().nullable(),
+  // Miktarın birimi (kart birimi); kartı ya da birimi yoksa null. 4935: çıkışta yazılan miktarın kuralı buna bağlıdır.
+  birim: z.string().nullable().optional(),
   // 4708: gidişi zaten yazılmış fason kalemi (çıkışı geri alınmış); adedi kayıttadır, çıkışta değişmez.
   adetSabit: z.boolean().optional(),
 });
@@ -786,8 +788,12 @@ export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
 // 4699, 4708, 4746: fason gidişinde ve ürün çıkışında çıkacak adet (gidecekten az olabilir, kalan sonraki çıkıştır); verilmezse o an
-// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir. fazlaOnayi: çıkan adet satış siparişini aşıyorsa görülen fazla (4819).
-export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional(), fazlaOnayi: fazlaSevkOnayi }).strict().optional();
+// gidecek adet yazılır. 4935: stoktan giden sipariş kaleminde de az yazılabilir; birimi adet değilse en çok üç ondalıkla (stoğun duyarlığı).
+// Öteki kalemler bölünmez; farklı adet reddedilir. fazlaOnayi: çıkan adet satış siparişini aşıyorsa görülen fazla (4819).
+export const depoCikisGovdesi = z.object({
+  adet: z.number().positive().max(99_999_999_999).refine((x) => Math.abs(x * 1000 - Math.round(x * 1000)) < 1e-4 && Math.round(x * 1000) > 0, 'Miktar en çok üç ondalık olabilir.').optional(),
+  fazlaOnayi: fazlaSevkOnayi,
+}).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
 export const depoCikisCevabi = z.object({ kalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });

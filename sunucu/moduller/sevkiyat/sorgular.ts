@@ -492,12 +492,15 @@ export function bekleyeniIseBagla(db: Db, id: number, isId: number): Promise<unk
 }
 // Bölünen ya da işi iptal edilip yeniden açılan kalem serbest bırakılışını ve erken çıkışını taşır.
 const SERBEST_SUTUNLARI = 'serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani, erken_zamani, erken_kisi_id, erken_gerekce';
-// Kısmi sevk (261 a): parça yeni kayda geçer, kalan eski kayıtta durur; parça kök kaydı ve listeye düştüğü anı taşır.
+// Kısmi sevk (261 a): parça yeni kayda geçer, kalan eski kayıtta durur; parça kök kaydı ve listeye düştüğü anı taşır. 4935: sipariş
+// parçası satırına, teslim satırına ve müşterisine bağlı kalır; kök kayıt yalnız ürün içindir.
 export async function bekleyeniBol(db: Db, id: number, parca: string): Promise<number> {
   return (await db.tek<{ id: number }>(
     `WITH kalan AS (UPDATE sevkiyat_bekleyen SET adet = adet - $2::numeric WHERE id = $1 RETURNING *)
-     INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, hazir_zamani, ust_bekleyen_id, ${SERBEST_SUTUNLARI})
-     SELECT kaynak, yon, uretim_emri_id, malzeme_no, $2::numeric, istenen_tarih, hazir_zamani, COALESCE(ust_bekleyen_id, id), ${SERBEST_SUTUNLARI} FROM kalan RETURNING id`,
+     INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, malzeme_no, adet, istenen_tarih, hazir_zamani, ust_bekleyen_id, firma_id,
+       satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI})
+     SELECT kaynak, yon, uretim_emri_id, malzeme_no, $2::numeric, istenen_tarih, hazir_zamani, CASE WHEN kaynak = 'urun' THEN COALESCE(ust_bekleyen_id, id) END,
+       CASE WHEN kaynak = 'siparis' THEN firma_id END, satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI} FROM kalan RETURNING id`,
     [id, parca],
   ))!.id;
 }

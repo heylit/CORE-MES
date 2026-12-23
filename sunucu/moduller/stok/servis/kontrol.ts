@@ -12,8 +12,11 @@ import {
 import type { z } from 'zod';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { kalemiStoktanGeriAl, kalemiStoktanKarsila, stokKontroluKalemleri, type StokKontroluKalemi } from '../../satin-alma/disari.ts';
+import { siparisDepoCikislari } from '../../sevkiyat/disari.ts';
+import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { hammaddeStokOlculeri, malzemeOzetleri, type HammaddeStokOlcusu } from '../../malzemeler/disari.ts';
 import { adaySirala, artikOlcusu, artikPayi, karsilanan, olcuEslestir, parcaIcinStok, type OlcuIstegi } from '../olcu-kurallar.ts';
+import { ayirmaGeriAcilisi, ayirmaPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
 const olculuMu = (f: string): f is OlculuForm => (OLCULU_FORMLAR as readonly string[]).includes(f);
@@ -328,17 +331,18 @@ export async function ayirmaIptal(db: Db, kul: Kullanici, id: number, g: z.outpu
 }
 
 // ---- 3429-3 F2: satış siparişinin "Stoktan" kalemi. Onaylı siparişin her stoktan kalemi için en çok bir açık ayırma isteği olur.
-// Açılacak miktar kalem miktarından teslim edilenler düşülerek bulunur ve eldeki kullanılabilir stokla (açık isteklerin tuttuğu düşülür)
+// Açılacak miktar kalem miktarından teslim edilenler düşülerek bulunur (istek eldekiyle sınırlı kaldıysa çıkan daha çoktur, o düşülür) ve eldeki kullanılabilir stokla (açık isteklerin tuttuğu düşülür)
 // sınırlanır; stok yoksa istek açılmaz, onay reddedilmez. Açık istek varken ek istek açılmaz (kısmi istek kalır, kalan için depo ya
 // da satın alma). Bekleyen istek kalanı aşarsa (miktar düştü) iptal edilip kalan kadar yeniden açılır; ayrılmış isteğe dokunulmaz.
 // Depo bir isteği kendi nedeniyle iptal ettiyse o kaleme yeniden istek açılmaz. Sipariş onaylı değilse (onay geri alındı, iptal,
 // kapandı) ya da kalem stoktan çıktıysa açık istek iptal olur.
-export interface SiparisAyirmaKalemi { id: number; malzemeNo: number; ad: string; miktar: string; birim: string | null; stoktan: boolean }
+export interface SiparisAyirmaKalemi { id: number; malzemeNo: number; ad: string; miktar: string; birim: string | null; stoktan: boolean; cikan: number }
 export interface SiparisAyirmaGirdisi { siparisId: number; siparisNo: string; onayli: boolean; kalemler: readonly SiparisAyirmaKalemi[] }
 export const SIPARIS_AYIRMA_NEDENI = {
   kapandi: 'Sipariş artık onaylı değil (onay geri alındı, iptal ya da kapandı).',
   yolDegisti: 'Sipariş kalemi artık stoktan karşılanmıyor.',
   miktarDegisti: 'Sipariş kaleminin miktarı azaldı; istek kalan kadar yeniden açıldı.',
+  cikisGeriAlindi: 'Depo çıkışı geri alındı; teslim edilen miktar geri döndü.',
 } as const;
 const SISTEM_NEDENLERI: readonly string[] = Object.values(SIPARIS_AYIRMA_NEDENI);
 const acikMi = (r: sorgular.AyirmaIstegiHam) => r.durum === 'bekliyor' || r.durum === 'ayrildi';
@@ -356,7 +360,7 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
   for (const k of kalemler.values()) {
     const ait = hepsi.filter((r) => r.siparisSatiriId === k.id);
     if (ait.some((r) => r.durum === 'iptal' && !SISTEM_NEDENLERI.includes(r.iptalNedeni ?? ''))) continue;
-    const kalan = Number(k.miktar) - ait.filter((r) => r.durum === 'teslim').reduce((t, r) => t + Number(r.miktar), 0);
+    const kalan = yuvarla4(Number(k.miktar) - Math.max(k.cikan, ait.filter((r) => r.durum === 'teslim').reduce((t, r) => t + Number(r.miktar), 0)));
     const acik = ait.find(acikMi);
     if (acik !== undefined) {
       if (acik.durum === 'ayrildi' || Number(acik.miktar) <= kalan + 1e-9) continue;
@@ -383,5 +387,55 @@ export async function siparisAyirmalariniEsitle(db: Db, kisiId: number, g: Sipar
     });
     if (r === null) throw new Error('Ayırma isteği yazılamadı.');
     ayrilan.stok.set(k.malzemeNo, (ayrilan.stok.get(k.malzemeNo) ?? 0) + al);
+  }
+}
+
+// 4935: depo çıkışı satırın açık isteğini çıkan kadar teslim eder. İstek çıkandan büyükse bölünür: teslim parçası ayrı satır olur, açık
+// istek kalanıyla durumunu, isteyenini ve istek zamanını korur.
+export async function siparisAyirmasiniTeslimEt(db: Db, kisiId: number, siparisSatiriId: number, cikan: number): Promise<void> {
+  await sorgular.ayirmaKilidi(db);
+  const acik = (await sorgular.siparisSatiriAyirmalari(db, siparisSatiriId)).find(acikMi);
+  if (acik === undefined) return;
+  const miktar = Number(acik.miktar);
+  const kalan = yuvarla4(miktar - cikan);
+  if (kalan <= 0) { await sorgular.ayirmaIstegiIlerlet(db, acik.id, 'teslim', kisiId); return; }
+  await sorgular.ayirmaParcasiEkle(db, acik.id, 'teslim', String(cikan), ayirmaPayi(acik.kaynaklar, miktar, cikan), kisiId);
+  await sorgular.ayirmaMiktariYaz(db, acik.id, String(kalan), ayirmaPayi(acik.kaynaklar, miktar, kalan));
+}
+// Çıkışın geri alınması: teslim edilen ama artık çıkmış olmayan miktar geri döner. Sipariş onaylı ve kalem hâlâ stoktansa yeniden ayrılır;
+// değilse ayrılmaz, yalnız teslimden düşer ki yeniden onayda o miktar da istensin. Önce teslim küçülür, sonra açık istek büyür: satırda
+// tek açık istek kalır.
+export async function siparisAyirmaTesliminiGeriAl(db: Db, kisiId: number, siparisSatiriId: number): Promise<void> {
+  await sorgular.ayirmaKilidi(db);
+  const istekler = await sorgular.siparisSatiriAyirmalari(db, siparisSatiriId);
+  const teslimler = istekler.filter((r) => r.durum === 'teslim');
+  if (teslimler.length === 0) return;
+  const acik = istekler.find(acikMi);
+  const [kalem] = await sevkEdilecekKalemler(db, [siparisSatiriId]);
+  const cikmis = (await siparisDepoCikislari(db, [siparisSatiriId], [])).reduce((t, c) => t + Number(c.adet), 0);
+  const { dusen, acilan } = ayirmaGeriAcilisi({
+    teslimler: teslimler.map((r) => ({ id: r.id, miktar: Number(r.miktar) })), cikmis, acik: acik === undefined ? 0 : Number(acik.miktar),
+    satirMiktari: kalem?.karsilama === 'stok' ? Number(kalem.miktar) : null,
+  });
+  // Bütünüyle dönen teslim, satırda açık istek yoksa kendisi yeniden ayrılmış olur.
+  const donen = acik === undefined && acilan > 0 ? dusen.find((d) => d.kalan === 0) : undefined;
+  const bul = (id: number) => teslimler.find((r) => r.id === id)!;
+  for (const d of dusen) {
+    if (d === donen) continue;
+    const r = bul(d.id);
+    if (d.kalan === 0) await sorgular.ayirmaIstegiIptal(db, r.id, SIPARIS_AYIRMA_NEDENI.cikisGeriAlindi, false, kisiId);
+    else await sorgular.ayirmaMiktariYaz(db, r.id, String(d.kalan), ayirmaPayi(r.kaynaklar, Number(r.miktar), d.kalan));
+  }
+  if (acilan <= 0) return;
+  if (donen !== undefined) {
+    const r = bul(donen.id);
+    await sorgular.ayirmaMiktariYaz(db, r.id, String(acilan), ayirmaPayi(r.kaynaklar, Number(r.miktar), acilan));
+    await sorgular.ayirmaIstegiIlerlet(db, r.id, 'ayrildi', kisiId);
+  } else if (acik !== undefined) {
+    const yeni = yuvarla4(Number(acik.miktar) + acilan);
+    await sorgular.ayirmaMiktariYaz(db, acik.id, String(yeni), ayirmaPayi(acik.kaynaklar, Number(acik.miktar), yeni));
+  } else {
+    const r = bul(dusen[0]!.id);
+    await sorgular.ayirmaParcasiEkle(db, r.id, 'ayrildi', String(acilan), ayirmaPayi(r.kaynaklar, Number(r.miktar), acilan), kisiId);
   }
 }

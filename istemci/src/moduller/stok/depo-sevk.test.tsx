@@ -95,21 +95,42 @@ describe('Depo sevk', () => {
       })),
     });
     ac('/stok/depo-sevk');
-    const dugme = within(await screen.findByRole('table', { name: 'Son çıkış bekleyen' })).getByRole('button', { name: 'Çıkışı yap' });
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Son çıkış bekleyen' })).getByRole('button', { name: 'Çıkışı yap' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Sevk et' });
+    const dugme = within(pencere).getByRole('button', { name: 'Sevk et' });
     fireEvent.click(dugme);
     const p = await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' });
     expect(p.textContent).toContain('Teslim 2/3');
     fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
     await waitFor(() => expect(dugme.hasAttribute('disabled')).toBe(false));
     expect(screen.queryByRole('dialog', { name: 'Siparişten fazla sevk' })).toBeNull();
-    expect(screen.queryByText(/Son çıkış yapıldı|onay ister/)).toBeNull();
+    expect(screen.queryByText(/sevk edildi|onay ister/)).toBeNull();
     fireEvent.click(dugme);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText('40 adet sevk edildi · Örnek Firma B')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 40 }, { adet: 40 }, { adet: 40, fazlaOnayi: [{ satirId: 31, takvimId: 4, fazla: 10 }] }]);
+  });
+
+  it('4935: stoktan giden sipariş kaleminde miktar pencerede yazılır; kalanın yeniden talep olduğu söylenir', async () => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/depo-sevk': () => json(200, { satirlar: [satir({ kalemId: 35, is: 'cikis', kaynak: 'siparis', adet: '100.0000', birim: 'kg' })] } satisfies DepoSevkCevabi),
+      'POST /stok/depo-sevk/35/cikis': () => json(200, { kalemId: 35, hareketIdler: [7] }),
+    });
+    ac('/stok/depo-sevk');
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Son çıkış bekleyen' })).getByRole('button', { name: 'Çıkışı yap' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Sevk et' });
+    const alan = within(pencere).getByRole<HTMLInputElement>('textbox', { name: /^Gidecek miktar \(kg\)/ });
+    expect(alan.value).toBe('100');
+    expect(pencere.textContent).not.toContain('Emir');
+    fireEvent.change(alan, { target: { value: '100,5' } });
+    expect(within(pencere).getByRole('button', { name: 'Sevk et' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.change(alan, { target: { value: '33,333' } });
+    expect(pencere.textContent).toContain('Kalan 66,667 kg yeniden sevk talebi olur.');
     const okuma = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/stok/depo-sevk').length;
-    const ikinci = await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' });
     const once = okuma();
-    fireEvent.click(within(ikinci).getByRole('button', { name: 'Yine de sevk et' }));
-    expect(await screen.findByText('Son çıkış yapıldı · Örnek Firma B.')).toBeTruthy();
-    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: 4, fazla: 10 }] }]);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sevk et' }));
+    expect(await screen.findByText('33,333 kg sevk edildi · Örnek Firma B')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{ adet: 33.333 }]);
     await waitFor(() => expect(okuma()).toBe(once + 1));
   });
 
