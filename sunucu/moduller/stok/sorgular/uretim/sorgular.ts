@@ -180,6 +180,11 @@ export const emirlerinHamTuketimi = (db: Db, malzemeIdler: readonly number[], em
              OR (h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.kaynak_statu_id IS NULL)
              OR (h.tur = 'geri_alma' AND h.kaynak_konum_id IS NULL AND h.hedef_statu_id IS NULL AND g.cikis_nedeni = 'uretime_sarf'))
       GROUP BY 1, 2`, [malzemeIdler, emirIdler]);
+// 4866: emrin adıyla istasyona yola çıkmış hammaddeden, teslim alınmadan sayılıp eksiye yazılanı aşan kısım.
+export const emreYoldakiHam = async (db: Db, a: { malzemeId: number; konumId: number; uretimEmriId: number }): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT GREATEST(COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.uretim_emri_id = $3 AND t.malzeme_id = ANY($1::int[]) AND t.hedef_konum_id = $2 AND t.statu_id IS NULL), 0)
+                 + LEAST(COALESCE((SELECT sum(a.m) FROM (${EMIRLI_AKIS_SQL}) a WHERE a.konum = $2 AND a.emir = $3 AND a.parti IS NULL AND a.statu IS NULL), 0), 0), 0)::text AS m`,
+  [[a.malzemeId], a.konumId, a.uretimEmriId]))!.m;
 // Bir bakiye satırında emirlerin payı (artı neti olan emirler, ilk hareketi eski olan önce); kalite null ise bütün kalitelerin toplamı.
 export const yerdekiEmirNetleri = (
   db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu | null },
