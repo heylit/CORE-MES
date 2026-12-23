@@ -297,6 +297,7 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
       const once = await izler();
       const r = await kaydet(g);
       assert.deepEqual([r.durum, r.govde.alan], [400, alan], r.ham);
+      if (alan === 'operatorId') assert.equal(r.govde.mesaj, 'Eklenen üretim için üreteni seçin.');
       assert.deepEqual(await izler(), once);
     }
     assert.equal((await kaydet(govde([sag(e.ie[0]!, 50, 60)], { neden: null }))).durum, 200, 'yalnız artışta neden istenmez');
@@ -427,7 +428,7 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
   test('T36: sağlam 5 azalıp hurda 10 artar: boş yer yoksa 409, 5 varsa yazılır', async () => {
     const [dolu, bos] = [await kur({ sayilan: [100] }), await kur({ sayilan: [95] })];
     const g = (id: number, n: number) => govde([{ isEmriId: id, saglam: { eski: n, yeni: n - 5 }, hurda: { eski: 0, yeni: 10 } }], { hurdaNedeniId: neden });
-    await reddedilir(g(dolu.ie[0]!, 100), 409, /^OP 10: Girilen adet .* en çok 5 adet girilebilir\.$/);
+    await reddedilir(g(dolu.ie[0]!, 100), 409, /^OP 10: Bu adıma giren adedin tamamı sayılmış; fazlası girilemez\.$/);
     const r = await kaydet(g(bos.ie[0]!, 95));
     assert.equal(r.durum, 200, r.ham);
     assert.deepEqual((await sayilar(bos.id))[0]!.slice(1, 3), [90, 10]);
@@ -460,6 +461,57 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     const c = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ym, konumId: urun[0]!.konum, partiId: urun[0]!.parti, miktar: '10', cikisNedeni: 'numune' });
     assert.equal(c.durum, 200, c.ham);
     await reddedilir(govde([sag(e.ie[0]!, 70, 65)]), 409, /^OP 10: \d\d\.\d\d\.\d{4} \d\d:\d\d ORN yonetici kaydı \(10 adet, lot .+-P2\) azaltılamadı\. /);
+  });
+
+  // Emrin istasyonundaki malzeme, lot lot (partisiz olan dahil).
+  const lotlar = (istasyonId: number, malzemeId: number) => o().sahip.sorgu<{ parti: string | null; miktar: number }>(
+    `SELECT b.parti_id::text AS parti, sum(b.miktar)::float8 AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.malzeme_id = $2
+      GROUP BY 1 HAVING sum(b.miktar) <> 0 ORDER BY 1`, [istasyonId, malzemeId]);
+  for (const biten of [0, 1]) {
+    test(`T8, K20: iki lota dağılan azalışın karşılığı aynı lotlara yazılır, iki yönde (${biten === 0 ? 'açık' : 'bitmiş'} operasyon)`, async () => {
+      const e = await kur({ sayilan: [0] });
+      const yonetici = await yukle('yonetici');
+      const say = (adet: number, refakatPartisiId?: number) => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () =>
+        emirSayim(db, yonetici, e.id, { tur: 'saglam', adet, ...(refakatPartisiId === undefined ? {} : { refakatPartisiId }) }, { isEmriId: e.ie[0]!, ilkParca: 'gerekmez' })));
+      const a = await kartAc(e, 1);
+      await say(60, a);
+      await hammaddeVer(e.ist[0]!, '5');
+      const b = await kartAc(e, 2);
+      await say(10, b);
+      if (biten === 1) await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => emirBitir(db, yonetici, e.id, undefined, undefined, e.ie[0]!)));
+      const net = async () => (await o().sahip.sorgu<{ kart: number; tur: string; adet: number }>(
+        'SELECT refakat_partisi_id AS kart, tur, sum(adet)::int AS adet FROM uretim_sayimi WHERE emir_id = $1 GROUP BY 1, 2 ORDER BY 1, 2', [e.id])).map((x) => [x.kart, x.tur, x.adet]);
+      const [hammadde, urun] = [await lotlar(e.ist[0]!, hm), await lotlar(e.ist[0]!, ym)];
+      const r = await kaydet(govde([{ isEmriId: e.ie[0]!, saglam: { eski: 70, yeni: 55 }, hurda: { eski: 0, yeni: 15 } }], { hurdaNedeniId: neden }));
+      assert.equal(r.durum, 200, r.ham);
+      assert.deepEqual(await net(), [[a, 'hurda', 5], [a, 'saglam', 55], [b, 'hurda', 10], [b, 'saglam', 0]]);
+      assert.deepEqual(await lotlar(e.ist[0]!, hm), hammadde, 'hammadde lotları kıpırdamaz');
+      const g = await kaydet(govde([{ isEmriId: e.ie[0]!, saglam: { eski: 55, yeni: 70 }, hurda: { eski: 15, yeni: 0 } }]));
+      assert.equal(g.durum, 200, g.ham);
+      assert.deepEqual(await net(), [[a, 'hurda', 0], [a, 'saglam', 60], [b, 'hurda', 0], [b, 'saglam', 10]]);
+      assert.deepEqual([await lotlar(e.ist[0]!, hm), await lotlar(e.ist[0]!, ym)], [hammadde, urun]);
+      assert.equal((await sayilar(e.id))[0]![3], biten === 0 ? 'calisiyor' : 'tamam');
+    });
+  }
+
+  test('K21: bitmiş operasyonda yer değiştirme de elle girişin denetiminden geçer, hurda seçilen güne yazılır', async () => {
+    const e = await kur({ sayilan: [90], biten: 1 });
+    const g = (ek: Record<string, unknown>) => govde([{ isEmriId: e.ie[0]!, saglam: { eski: 90, yeni: 85 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden, ...ek });
+    await kisiEkle('pasif', 'operator');
+    const pasifKisi = kisiler.get('pasif')!;
+    await o().sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [pasifKisi]);
+    const pasifNeden = await no("INSERT INTO hurda_nedeni (kod, ad, sira, aktif) VALUES ('ORN-PASIF', 'ORN pasif', 901, false) RETURNING id");
+    await reddedilir(g({ operatorId: pasifKisi }), 400, /^OP 10: /);
+    await reddedilir(g({ hurdaNedeniId: pasifNeden }), 400, /^OP 10: /);
+    await reddedilir(g({ tarih: '2099-01-01' }), 400, /^OP 10: /);
+    await reddedilir(g({ tarih: '2020-01-01' }), 400, /^OP 10: /);
+    const gun = (await o().sahip.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - 1)::text AS g"))!.g;
+    const r = await kaydet(g({ tarih: gun }));
+    assert.equal(r.durum, 200, r.ham);
+    const s = await o().sahip.tek("SELECT adet, (zaman AT TIME ZONE 'Europe/Istanbul')::date::text AS gun FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [e.id]);
+    assert.deepEqual(s, { adet: 5, gun });
+    const d = await o().sahip.tek("SELECT hurda_adet AS adet, bitis_gun::text AS gun FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = $1 AND tur = 'uretim'", [e.id]);
+    assert.deepEqual(d, { adet: 5, gun });
   });
 
   test('öneri yalnız yazılabilen hücrededir', async () => {

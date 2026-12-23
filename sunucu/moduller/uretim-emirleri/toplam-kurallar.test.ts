@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  TOPLAM_BIRLESME, TOPLAM_DAL, TOPLAM_FASON, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, TOPLAM_SMARTES, adimYolu, azalisiDagit, enAzToplam, toplamKilidi, yeniEngeller,
+  TOPLAM_BIRLESME, TOPLAM_DAL, TOPLAM_FASON, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, TOPLAM_SMARTES, adimYolu, azalisiDagit, enAzToplam, toplamKilidi, tasinanPaylar, yeniEngeller,
 } from './toplam-kurallar.ts';
 
 // 4770 D2: doğru toplamı yazmanın saf kuralları.
@@ -25,6 +25,13 @@ describe('4770 D2 toplam kuralları', () => {
     assert.deepEqual([y.eksik, y.engel], [5, 'geçmiş giriş']);
     assert.equal(enAzToplam(10, 'saglam', 20, y.engel), 'OP 10: sağlam en az 20 yazılabilir. geçmiş giriş');
     assert.match(enAzToplam(10, 'hurda', 5, null), /hurda en az 5 yazılabilir\. Kalan adet/);
+  });
+
+  test('K19a, K20: yer değiştiren adet düştüğü lotlara aynı paylarla döner, fazlası yeni üretimdir', () => {
+    const dusen = [{ refakatPartisiId: 2, adet: 10 }, { refakatPartisiId: null, adet: 3 }, { refakatPartisiId: 2, adet: 4 }];
+    assert.deepEqual(tasinanPaylar(dusen, 12), { paylar: [{ refakatPartisiId: 2, adet: 10 }, { refakatPartisiId: null, adet: 2 }], kalan: 0 });
+    assert.deepEqual(tasinanPaylar(dusen, 20), { paylar: [{ refakatPartisiId: 2, adet: 14 }, { refakatPartisiId: null, adet: 3 }], kalan: 3 });
+    assert.deepEqual(tasinanPaylar([], 5), { paylar: [], kalan: 5 });
   });
 
   test('K21a: bitmiş operasyon yalnız toplamı artınca açılır; artış net sayılır', () => {

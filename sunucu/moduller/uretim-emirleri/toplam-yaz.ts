@@ -4,7 +4,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { TOPLAM_TURLERI, type ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { UretimGirisiKontrolGirdisi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { ELLE_HURDA_NEDENI, elleDuzeltmeIhlali } from './elle-hareket-kurallar.ts';
-import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleHareketYaz, girenAsimlari, netDenetle } from './elle-hareket.ts';
+import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleGirdiDenetle, elleHareketYaz, girenAsimlari, netDenetle } from './elle-hareket.ts';
 import { dogrudanAltPartiler, fasonaGidenleKoru } from './is-emri-servis.ts';
 import { fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, kontrolAdimiMi, UST_KAYIT_ISLEM } from './kurallar.ts';
 import * as servis from './servis.ts';
@@ -12,7 +12,7 @@ import * as s from './sorgular.ts';
 import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
 import { adiminAsilSayimlari, adimlarinEmirleri, emirleriSiraylaKilitle, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
 import {
-  acikKalacak, adimYolu, azalisiDagit, enAzToplam, oncekiArtmali, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
+  acikKalacak, adimYolu, azalisiDagit, enAzToplam, oncekiArtmali, tasinanPaylar, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
 } from './toplam-kurallar.ts';
 import { adimBagi } from './uretim-girisi-okumasi.ts';
 
@@ -93,18 +93,24 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
   if (degisen.some((d) => d.fark.hurda > 0) && g.hurdaNedeniId === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
   const once = await girenAsimlari(db, emirId, await s.isEmirleriGetir(db, [emirId]));
   await fasonaGidenleKoru(db, emirId, async () => {
-    const dusen = new Map<number, DusulenKayit>();
+    const dusen: DusulenKayit[] = [];
     for (const d of [...degisen].reverse()) {
       for (const tur of TOPLAM_TURLERI) {
-        if (d.fark[tur] < 0) for (const k of await azalt(db, kullanici, emirId, d, tur, g.neden!, kayitAdi)) { sonuc.dusulen.push(k); dusen.set(d.adim.id, k); }
+        if (d.fark[tur] < 0) for (const k of await azalt(db, kullanici, emirId, d, tur, g.neden!, kayitAdi)) dusen.push(k);
       }
     }
+    sonuc.dusulen.push(...dusen);
     // Bitmiş operasyonların hepsi yazmadan önce açılır: emir, son yazılan operasyonla bir kez biter.
     for (const d of degisen) if (d.yolu === 'yeniden-ac') await operasyonAdiyla(d.adim.opNo, kilitler, () => yenidenAc(db, kullanici, emirId, d, sonuc));
     for (const d of degisen) {
       const artan = { saglam: Math.max(0, d.fark.saglam), hurda: Math.max(0, d.fark.hurda) };
-      if (artan.saglam + artan.hurda === 0) continue;
-      await operasyonAdiyla(d.adim.opNo, kilitler, () => (d.yolu === 'duzeltme' ? bitmiseEkle(db, kullanici, emirId, d, artan, g, dusen.get(d.adim.id) ?? null, sonuc) : ekle(db, kullanici, emirId, d, artan, g, sonuc)));
+      const bundanDusen = dusen.filter((k) => k.isEmriId === d.adim.id).map((k) => ({ refakatPartisiId: k.refakatPartisiId, adet: k.eski - k.yeni }));
+      for (const tur of TOPLAM_TURLERI) {
+        const { paylar, kalan } = tasinanPaylar(bundanDusen, artan[tur]);
+        if (paylar.length > 0) await operasyonAdiyla(d.adim.opNo, kilitler, () => tasi(db, kullanici, emirId, d, tur, paylar, g, sonuc));
+        artan[tur] = kalan;
+      }
+      if (artan.saglam + artan.hurda > 0) await operasyonAdiyla(d.adim.opNo, kilitler, () => ekle(db, kullanici, emirId, d, artan, g, sonuc));
     }
   });
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
@@ -163,23 +169,26 @@ async function ekle(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, ar
   else if (r.uyari !== null) sonuc.uyarilar.push(`OP ${String(d.adim.opNo)}: ${r.uyari}`);
 }
 
-// Bitmiş operasyonda toplam artmadan yer değiştiren adet (sağlamdan hurdaya ya da tersi): bitiş durur, kapanış adedi sağlamla yürür.
-// Eklenen satır, azalan kaydın kişisini, istasyonunu, makinesini ve lotunu taşımaz; üreteni kişi seçer, lot azalan kayıtla aynıdır.
-async function bitmiseEkle(
-  db: Db, kullanici: Kullanici, emirId: number, d: Degisen, artan: Record<ToplamTuru, number>, g: Girdi, azalan: DusulenKayit | null, sonuc: ToplamSonucu,
+// Operasyonun toplamı artmadan yer değiştiren adet (sağlamdan hurdaya ya da tersi) düzeltme gibi yazılır: bitmiş operasyonda bitiş durur,
+// kapanış adedi sağlamla yürür. Lotu düşen kayıtlardan gelir; üreteni ve günü kişi seçer, elle girişin denetiminden geçer.
+async function tasi(
+  db: Db, kullanici: Kullanici, emirId: number, d: Degisen, tur: ToplamTuru, paylar: readonly { refakatPartisiId: number | null; adet: number }[], g: Girdi, sonuc: ToplamSonucu,
 ): Promise<void> {
   const istasyonId = d.adim.istasyonId!;
+  const adet = paylar.reduce((n, p) => n + p.adet, 0);
+  const hurdaNedeniId = tur === 'hurda' ? g.hurdaNedeniId : null;
+  const giris = { saglam: tur === 'saglam' ? adet : 0, hurda: tur === 'hurda' ? adet : 0, hurdaNedeniId, operatorId: g.operatorId!, baslangic: null, bitis: g.tarih };
   await servis.kapsaminda(db, kullanici.id, istasyonId);
-  const an = await s.anAl(db);
-  const satir = { emirId, isEmriId: d.adim.id, istasyonId, kisiId: g.operatorId!, makineId: d.adim.makineId, refakatPartisiId: azalan?.refakatPartisiId ?? null };
-  for (const tur of TOPLAM_TURLERI) {
-    if (artan[tur] === 0) continue;
-    const uyari = await duzeltmeYaz(db, satir, tur, artan[tur], tur === 'hurda' ? g.hurdaNedeniId : null, an);
+  const { zaman } = await elleGirdiDenetle(db, giris);
+  const an = new Date(zaman.sayim).toISOString();
+  const oneCekilen = await s.baslamayiOneCek(db, emirId, d.adim.id, an);
+  for (const p of paylar) {
+    const satir = { emirId, isEmriId: d.adim.id, istasyonId, kisiId: giris.operatorId, makineId: d.adim.makineId, refakatPartisiId: p.refakatPartisiId };
+    const uyari = await duzeltmeYaz(db, satir, tur, p.adet, hurdaNedeniId, an);
     if (uyari !== null) sonuc.uyarilar.push(uyari);
   }
   await hareketEkle(db, {
-    uretimEmriId: emirId, isEmriId: d.adim.id, tur: 'uretim', baslangic: null, bitis: null, saglamAdet: artan.saglam, hurdaAdet: artan.hurda,
-    hurdaNedeniId: artan.hurda > 0 ? g.hurdaNedeniId : null, operatorId: g.operatorId!, makineId: d.adim.makineId, neden: g.neden, duzeltilenId: null,
-    girenId: kullanici.id, kayitAni: an,
+    uretimEmriId: emirId, isEmriId: d.adim.id, tur: 'uretim', baslangic: null, bitis: null, saglamAdet: giris.saglam, hurdaAdet: giris.hurda, hurdaNedeniId,
+    operatorId: giris.operatorId, makineId: d.adim.makineId, neden: g.neden, duzeltilenId: null, girenId: kullanici.id, bitisGun: g.tarih, kayitAni: an, oneCekilen,
   });
 }
