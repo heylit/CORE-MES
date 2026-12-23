@@ -113,7 +113,9 @@ describe('4878 geniş ürün seçimi', () => {
     await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0013'); });
     fireEvent.click(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }));
     const yeni = await screen.findByRole('listbox', { name: 'Şemadaki ürün' });
-    expect(within(yeni).getByText('Son kullanılan').nextElementSibling?.textContent).toContain('ORN-0013');
+    // Bırakılan ürün de son kullanılandır; dönmek iki dokunuştur.
+    expect([...yeni.children].map((x) => /Son kullanılan|Bütün ürünler|MM-0001|ORN-00\d\d/.exec(x.textContent ?? '')?.[0]))
+      .toEqual(['Son kullanılan', 'ORN-0013', 'MM-0001', 'Bütün ürünler', 'ORN-0014']);
     expect(within(yeni).getAllByRole('option')).toHaveLength(3);
   });
 

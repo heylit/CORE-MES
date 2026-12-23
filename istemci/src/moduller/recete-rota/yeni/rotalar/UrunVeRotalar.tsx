@@ -151,7 +151,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     setSecim({ tur: 'adim', urunId: urun, adimId, seq: a.seq, miktar: 1 });
     setPanelAcik(true);
   }, [sorgu, h, tamDuzen, bildir]);
-  const kokSec = (id: string) => { setKok(id); tercihYaz('kok', id); sonUruneYaz(id); setRevUrun(null); setListe(false); setKapali(new Set()); setOdak(null); };
+  const kokSec = (id: string) => { setKok(id); tercihYaz('kok', id); if (kokId) sonUruneYaz(kokId); sonUruneYaz(id); setRevUrun(null); setListe(false); setKapali(new Set()); setOdak(null); };
   const r: RotaEkrani = {
     duzen, yetki: o.yetki, secim, sec: secimYaz, git: o.git, kokSec, kapali, gunSaati, odak, araKartlar,
     odakla: (x) => {
