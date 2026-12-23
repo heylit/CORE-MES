@@ -1727,7 +1727,7 @@ test('Üretim akışı 4820: fason dönüşü siparişi aşınca aynı pencere s
     return g.asimOnayi !== undefined ? r.fulfill({ json: { hareketIdler: [9] } }) : r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { kabulAsimi: [
       { siparisSatirId: 71, siparisNo: 'ORN-SA-71', kalemAdi: 'ORN Kaplama hizmeti', birim: 'adet', siparis: '10.0000', onceki: '2.0000', simdiki: '25.0000', fazla: '17.0000', tekrar: false }] } } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
