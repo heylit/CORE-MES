@@ -20,7 +20,7 @@ async function bosKapi(): Promise<number> {
   return port;
 }
 
-// Sunucunun yaptığını kısaltır: ayar açılınca ve "şimdi al" gelince tur biter; "şimdi al" ilk istekte erken bulunup reddedilir.
+// Sunucunun yaptığını kısaltır: "şimdi al" gelince tur biter; "şimdi al" ilk istekte erken bulunup reddedilir.
 async function kos(adetler: readonly number[], ek: { donar?: boolean; yazar?: boolean } = {}): Promise<Awaited<ReturnType<typeof sahteKos>>> {
   const adres = `http://127.0.0.1:${String(await bosKapi())}`;
   process.env['TMIV2_LOGO_KOPRU_ADRESI'] = adres;
@@ -28,7 +28,6 @@ async function kos(adetler: readonly number[], ek: { donar?: boolean; yazar?: bo
   let tur = 0;
   return sahteKos(senaryo, { yanit: (c, sira) => {
     if (c.yol.startsWith('/api/logo/ayna?')) return tamam({ sonTur: String(tur) });
-    if (c.yol.includes('otomatik-alma/degistir') && c.govde?.['deger'] === true) tur += 1;
     if (c.yol.endsWith('/simdi-al')) {
       if (sira === 1) return reddet(409, 'Son tur az önce yapıldı');
       if (ek.yazar === true) void fetch(`${adres}/api/SalesOrder/AddRich`, { method: 'POST' }).then(() => { tur += 1; });
@@ -50,7 +49,7 @@ describe('Y10: Logo siparişi iki kez, geç ve ters sırada', () => {
   it('yinelenen sipariş ikinci kez açılırsa, geç gelen kaçarsa ya da Logo\'ya yazılırsa düşer', async () => {
     assert.match((await kos([10, 6, 4, 4])).dusen.join(), /bir kez açılır: siparis 4, adet 24/);
     assert.match((await kos([10, 4])).dusen.join(), /bir kez açılır: siparis 2, adet 14/);
-    assert.match((await kos([10, 6, 4], { yazar: true })).dusen.join(), /yazma [12]/);
+    assert.match((await kos([10, 6, 4], { yazar: true })).dusen.join(), /yazma [1-3]/);
   });
   it('tur bitmezse süre dolar, senaryo düşer ve ayarlar yine kapanır', async () => {
     const s = await kos([10, 6, 4], { donar: true });

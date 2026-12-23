@@ -54,23 +54,20 @@ async function akis(a: Atolye, taklit: LogoTaklidi): Promise<void> {
     });
     if (!gecti) throw new Durdu(ad);
   };
-  const tur = async (ad: string, siparisler: readonly LogoSiparisi[], baslat: () => Promise<boolean>): Promise<void> => {
+  // Tur hep istenir: bağlantı kapalıyken de beş dakikalık sıra işlediğinden, ayar açılınca ilk kendiliğinden tur beş dakika gecikebilir.
+  const tur = async (ad: string, siparisler: readonly LogoSiparisi[]): Promise<void> => {
     const once = await sonTur();
     taklit.liste = siparisler;
     let basladi = false;
     await bekle(ad, async () => {
-      basladi ||= await baslat();
+      basladi ||= (await a.b.rol(YONETICI).istek('POST', '/api/logo/ayna/satis-siparisi/simdi-al')).durum === 200;
       return basladi && (await sonTur()) !== once;
     });
   };
-  const yenile = async (): Promise<boolean> => (await a.b.rol(YONETICI).istek('POST', '/api/logo/ayna/satis-siparisi/simdi-al')).durum === 200;
-
-  await tur('Logo aynı siparişi bir cevapta iki kez verir', [ilk, ilk], async () => {
-    for (const anahtar of [...AYARLAR].reverse()) await a.tamam(YONETICI, `${anahtar} ayarı`, 'POST', `/api/ayarlar/${anahtar}/degistir`, { deger: true });
-    return true;
-  });
-  await tur('büyük numaralı sipariş önce gelir', [ilk, son], yenile);
-  await tur('küçük numaralı sipariş sonradan, hepsi iki kez ve ters sırada gelir', [son, gec, ilk, son, gec, ilk], yenile);
+  for (const anahtar of [...AYARLAR].reverse()) await a.tamam(YONETICI, `${anahtar} ayarı`, 'POST', `/api/ayarlar/${anahtar}/degistir`, { deger: true });
+  await tur('Logo aynı siparişi bir cevapta iki kez verir', [ilk, ilk]);
+  await tur('büyük numaralı sipariş önce gelir', [ilk, son]);
+  await tur('küçük numaralı sipariş sonradan, hepsi iki kez ve ters sırada gelir', [son, gec, ilk, son, gec, ilk]);
 
   await a.sayilar(PLANLAMA, SON, 'elle hesap: 10 + 4 + 6 = 20 adet, üç sipariş', { siparis: 3, adet: 20, yazma: 0 }, async () => {
     const l = liste(await a.oku(PLANLAMA, `/api/siparisler?firmaId=${String(firmaId)}`), 'satirlar');
