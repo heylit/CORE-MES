@@ -7,7 +7,7 @@ const op = (opNo: number, ad: string, ek: Record<string, unknown> = {}) => ({
   isEmriId: opNo, opNo, ad, yer: 'ORN CNC Freze istasyonu', makine: 'ORN Tezgâh 1', fason: false, smartes: false, durum: 'calisiyor',
   gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, sorun: null, denetlenmedi: null, ...ek,
 });
-const sorun = (tur: string, metin: string, bilgi = false) => ({ tur, metin, bilgi });
+const sorun = (tur: string, metin: string, bilgi = false, ayrinti: string | null = null) => ({ tur, metin, ayrinti, bilgi });
 const EMIRLER = [
   { emirId: 1, emirNo: 'ORN-UE-0001', parca: 'ORN Bağlantı flanşı', adet: 100, smartes: false, kapanista: false, biten: null, sorunSayisi: 3, operasyonlar: [
     op(10, 'Torna', { saglam: 10, hurda: 1, ayrilan: 2, kalan: 87, sorun: sorun('eksik-girilmis', 'OP 20 için buradan 50 sağlam çıkmış olmalı, burada 10 sağlam; 40 adet eksik') }),
@@ -18,6 +18,12 @@ const EMIRLER = [
   { emirId: 2, emirNo: 'ORN-UE-0002', parca: 'ORN Mil', adet: 60, smartes: true, kapanista: true, biten: 58, sorunSayisi: 1, operasyonlar: [
     op(10, 'Torna', { durum: 'tamam', smartes: true, gelen: 60, saglam: 59, hurda: 1, ayrilan: 0, kalan: 0 }),
     op(20, 'Freze', { durum: 'tamam', smartes: true, gelen: 59, saglam: 58, hurda: 0, ayrilan: 0, kalan: 1, sorun: sorun('eksik-bitmis', 'Bitirilmiş ama gelenden 1 adet sayılmamış') }),
+  ] },
+  { emirId: 3, emirNo: 'ORN-UE-0003', parca: 'ORN Kapak', adet: 80, smartes: true, kapanista: false, biten: null, sorunSayisi: 2, operasyonlar: [
+    op(10, 'Torna', { smartes: true, gelen: 80, saglam: 10, hurda: 0, ayrilan: 0, kalan: 70, sorun: sorun('smartes-yazilamadi', '30 adet · Önceki adımın parçası bu istasyonda yetmiyor. Yazılsa da OP 20 için 5 adet eksik kalır', false,
+      '30 adet · Önceki adımın parçası (ORN-YM-1) bu istasyonda yetmiyor; 30 eksik. Parçayı bu istasyona teslim ettirin. Yazılsa da OP 20 için 5 adet eksik kalır') }),
+    op(20, 'Freze', { smartes: true, gelen: 10, saglam: 45, hurda: 0, ayrilan: 0, kalan: -35, sorun: sorun('smartes-bekliyor', '12 adet · Onay bekliyor') }),
+    op(30, 'Çapak', { smartes: true, gelen: 45, kalan: 45, sorun: sorun('smartes-gecmis', 'Geçmiş sayım okunuyor', true) }),
   ] },
 ];
 const tablo = (satirlar: unknown[], ek: Record<string, unknown> = {}) => ({
@@ -46,6 +52,15 @@ test('sorunlu emir, operasyonları ve kayıt penceresi; taşma yok, yazma yok', 
   await expect(pencere.getByText('Sağlam (düzeltme)')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma, pencere açık').toBeLessThanOrEqual(0);
   await pencere.getByRole('button', { name: 'Kapat' }).last().click();
+  // T58: SmartES sorununun bağlantısı kendi sayfasını açar, satırın penceresini değil.
+  await page.getByText('ORN-UE-0003').click();
+  const bag = page.getByRole('link', { name: 'SmartES’ten yazılamadı.' });
+  await expect(bag).toHaveAttribute('href', '/smartes/onay-bekleyenler?emir=3');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma, SmartES sorunları').toBeLessThanOrEqual(0);
+  await bag.press('Enter');
+  await expect(page).toHaveURL(/\/smartes\/onay-bekleyenler\?emir=3/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await ac(YOL);
   await page.getByRole('tab', { name: 'Kayıtlar' }).click();
   await expect(page.getByRole('table', { name: 'Üretim girişi' })).toHaveCount(0);
   expect(ag.yazmalar).toEqual([]);

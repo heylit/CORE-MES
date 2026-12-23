@@ -13,6 +13,7 @@
 .ug-sayi [data-eksi] { color: var(--stop); }
 .ug-sorun { display: grid; justify-items: start; gap: var(--b-1); white-space: normal; min-inline-size: calc(var(--b-6) * 7); }
 .ug-sorun b { color: var(--uyari-ink); }
+.ug-sorun a { color: var(--uyari-ink); text-decoration: underline; }
 .ug-sorun [data-bilgi], .ug-sorun [data-bilgi] b { color: var(--muted); }
 .ug-durum { display: inline-grid; justify-items: start; gap: 0; min-inline-size: calc(var(--b-6) * 3); }
 .ug-durum small { display: none; }

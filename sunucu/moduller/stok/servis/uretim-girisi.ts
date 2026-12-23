@@ -7,12 +7,16 @@ import { URETIM_GIRISI_SUZGECLERI, type UretimGirisiSuzgeci } from '#paylasilan/
 import { istasyonAdlari, makineler } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
+import { takiliSayimlar } from '../../smartes/disari.ts';
 import { uretimGirisiEmirleri, uretimGirisiKayitlari as adimKayitlari } from '../../uretim-emirleri/disari.ts';
 import { adimDurumlari, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Süzgeç ve sayılar bütün emirler üzerindendir, sayfa en son kesilir. Yalnız okur.
 export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): Promise<UretimGirisiCevabi> {
-  const hepsi = (await uretimGirisiEmirleri(db)).map((emir): DurumluEmir => ({ emir, durumlar: adimDurumlari(emir.adimlar, emir.adet) }));
+  const emirler = await uretimGirisiEmirleri(db);
+  const takili = await takiliSayimlar(db, emirler.flatMap((e) => e.adimlar.map((a) => ({ isEmriId: a.isEmriId, emirKapali: e.kapanista }))));
+  const hepsi = emirler.map((emir): DurumluEmir =>
+    ({ emir, durumlar: adimDurumlari(emir.adimlar.map((a) => ({ ...a, takili: takili.get(a.isEmriId) ?? null })), emir.adet) }));
   const adimlar = hepsi.flatMap((x) => x.emir.adimlar);
   const istasyon = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const firma = await firmaAdlari(db, adimlar.flatMap((a) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));

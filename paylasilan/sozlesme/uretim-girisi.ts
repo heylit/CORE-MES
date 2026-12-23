@@ -14,8 +14,9 @@ export const uretimGirisiSorgusu = z.object({
   ara: z.string().trim().max(URETIM_GIRISI_ARAMA_SINIRI).optional(),
 });
 
-// bilgi: ilk operasyonun hedefinden az bitmesi hata olmayabilir; yazar ama sorun sayılmaz.
-export const uretimGirisiSorunu = z.strictObject({ tur: z.enum(URETIM_GIRISI_SORUNLARI), metin: z.string(), bilgi: z.boolean() });
+// bilgi: ilk operasyonun hedefinden az bitmesi hata olmayabilir, sıradaki SmartES sayımı kendiliğinden yazılır; yazar ama sorun sayılmaz.
+// ayrinti: kısaltılmış nedenin tamamı; kısaltma yoksa null.
+export const uretimGirisiSorunu = z.strictObject({ tur: z.enum(URETIM_GIRISI_SORUNLARI), metin: z.string(), ayrinti: z.string().nullable(), bilgi: z.boolean() });
 
 export const uretimGirisiOperasyonu = z.strictObject({
   isEmriId: KIMLIK,

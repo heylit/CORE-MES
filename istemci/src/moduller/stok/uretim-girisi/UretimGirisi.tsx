@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydi, UretimGirisiKayitlariCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUN_ADLARI, type UretimGirisiSuzgeci } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
-import { Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, Yenile, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, useTelefon, Yenile, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import './uretim-girisi.css';
@@ -46,6 +48,7 @@ export function UretimGirisi({ ara }: { ara: string }) {
   // null: kişi henüz aç-kapa yapmadı, ilk emir açık gelir.
   const [acik, acikYaz] = useState<ReadonlySet<string> | null>(null);
   const [secili, seciliYaz] = useState<number | null>(null);
+  const smartesGorur = useOturum().data?.islemler.includes('sayfa.smartes') ?? false;
 
   const sorgu = useQuery({
     queryKey: anahtarlar.liste('uretim-girisi', { suzgec, ara: giden, sayfa }),
@@ -65,7 +68,7 @@ export function UretimGirisi({ ara }: { ara: string }) {
     <div className="ug">
       <Yenile sorgu={sorgu} ad="Üretim girişi" />
       {sorgu.isError && <DurumKutusu durum="hata" hata={sorgu.error} mesaj="Üretim girişi yenilenemedi." yenile={() => { void sorgu.refetch(); }} />}
-      <Tablo<Satir> etiket="Üretim girişi" kip="kayit" sutunlar={SUTUNLAR(acikOlan)} satirlar={c.satirlar.map((emir) => ({ emir, op: null }))}
+      <Tablo<Satir> etiket="Üretim girişi" kip="kayit" sutunlar={SUTUNLAR(acikOlan, smartesGorur)} satirlar={c.satirlar.map((emir) => ({ emir, op: null }))}
         satirAnahtari={(s) => (s.op === null ? String(s.emir.emirId) : `op${String(s.op.isEmriId)}`)}
         satirSec={(s) => { if (s.op === null) acKapa(String(s.emir.emirId)); else seciliYaz(s.op.isEmriId); }}
         altSatirlar={(s) => (s.op === null && s.emir.operasyonlar.length > 0 ? s.emir.operasyonlar.map((op) => ({ emir: s.emir, op })) : null)}
@@ -86,7 +89,21 @@ export function UretimGirisi({ ara }: { ara: string }) {
   );
 }
 
-const SUTUNLAR = (acik: ReadonlySet<string>): Sutun<Satir>[] => [
+// Satıra basmak kayıt penceresini açar; bağlantıya basınca o açılmaz.
+const YAZILAMAYAN_SAYFASI = '/smartes/onay-bekleyenler';
+function SorunYazisi({ emirId, sorun, smartesGorur }: { emirId: number; sorun: NonNullable<UretimGirisiOperasyonu['sorun']>; smartesGorur: boolean }) {
+  // Dokunmatikte ipucu okunmaz: telefonda nedenin tamamı yazılır.
+  const telefon = useTelefon();
+  const ad = `${URETIM_GIRISI_SORUN_ADLARI[sorun.tur]}.`;
+  const hedef = !smartesGorur ? null : sorun.tur === 'smartes-yazilamadi' ? `${YAZILAMAYAN_SAYFASI}?emir=${String(emirId)}` : sorun.tur === 'smartes-bekliyor' ? YAZILAMAYAN_SAYFASI : null;
+  return (
+    <span data-bilgi={sorun.bilgi ? '' : undefined} title={telefon ? undefined : sorun.ayrinti ?? undefined}>
+      {hedef === null ? <b>{ad}</b> : <Link to={hedef} onClick={(o) => { o.stopPropagation(); }}><b>{ad}</b></Link>} {telefon ? sorun.ayrinti ?? sorun.metin : sorun.metin}
+    </span>
+  );
+}
+
+const SUTUNLAR = (acik: ReadonlySet<string>, smartesGorur: boolean): Sutun<Satir>[] => [
   { anahtar: 'is', baslik: 'Emir ve operasyon', sabit: 'sol', hucre: ({ emir, op }) => (op === null
     ? <span className="ug-is"><b>{emir.emirNo}</b><small>{[emir.parca, `${sayiYaz(emir.adet)} adet`, emir.smartes ? 'SmartES' : null, emir.kapanista ? 'kapanış bekliyor' : null].filter(Boolean).join(' · ')}</small></span>
     : <span className="ug-is ug-op"><b>OP {op.opNo} {op.ad}</b><small>{yerMetni(op)}</small></span>) },
@@ -110,13 +127,13 @@ const SUTUNLAR = (acik: ReadonlySet<string>): Sutun<Satir>[] => [
     if (op !== null) {
       return op.sorun === null && op.denetlenmedi === null ? BOS : (
         <span className="ug-sorun">
-          {op.sorun !== null && <span data-bilgi={op.sorun.bilgi ? '' : undefined}><b>{URETIM_GIRISI_SORUN_ADLARI[op.sorun.tur]}.</b> {op.sorun.metin}</span>}
+          {op.sorun !== null && <SorunYazisi emirId={emir.emirId} sorun={op.sorun} smartesGorur={smartesGorur} />}
           {op.denetlenmedi !== null && <small>Denetlenmedi: {op.denetlenmedi}</small>}
         </span>
       );
     }
     if (emir.operasyonlar.length === 0) return <span className="ug-sorun"><small>Denetlenmedi: operasyon yok</small></span>;
-    const l = emir.operasyonlar.flatMap((o) => (o.sorun === null || o.sorun.bilgi ? [] : [`OP ${String(o.opNo)} ${URETIM_GIRISI_SORUN_ADLARI[o.sorun.tur].toLocaleLowerCase('tr')}`]));
+    const l = emir.operasyonlar.flatMap((o) => (o.sorun === null || o.sorun.bilgi ? [] : [`OP ${String(o.opNo)} ${URETIM_GIRISI_SORUN_ADLARI[o.sorun.tur].replace(/^(?!SmartES)./, (h) => h.toLocaleLowerCase('tr'))}`]));
     return l.length === 0 || acik.has(String(emir.emirId)) ? BOS : <span className="ug-sorun"><small>{l.join(', ')}</small></span>;
   } },
 ];
