@@ -3165,7 +3165,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
           durusNedeniId ??= await eslenmemisDurusNedeni(db, kisiId);
         }
         const komut = h.tur === 'durdur' ? { tur: h.tur, an, durusNedeniId: durusNedeniId ?? 0 }
-          : h.tur === 'baslat' || h.tur === 'devam' ? { tur: h.tur, an, ...(makineIdleri ? { makineIdleri } : {}) }
+          : h.tur === 'baslat' || h.tur === 'devam' ? { tur: h.tur, an, sonOkuma: h.sonOkuma, ...(makineIdleri ? { makineIdleri } : {}) }
             : { tur: h.tur, an };
         const yazilan = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, komut, h.smartesId);
         await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'yazildi', ...kisi, isEmriId: kapsam.isEmriId, durusNedeniId, eslenmemis, zaman, olayId: yazilan.olayId ?? null }, kullanici);

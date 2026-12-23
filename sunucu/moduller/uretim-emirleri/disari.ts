@@ -191,7 +191,7 @@ export async function ustKayitPartiOzetleri(db: Db, ustKayitIdleri: readonly num
 // hareket izindedir (satır kimliği ve sıra); komut reddedilirse ret aynen döner.
 export type SmartesHareketi =
   | { tur: 'ayar' | 'duraklat' | 'bitir'; an: string }
-  | { tur: 'baslat' | 'devam'; an: string; makineIdleri?: readonly number[] }
+  | { tur: 'baslat' | 'devam'; an: string; makineIdleri?: readonly number[]; sonOkuma?: Date }
   | { tur: 'durdur'; an: string; durusNedeniId: number };
 export const smartesHareketi = (
   db: Db, kisiId: number, id: number, isEmriId: number, h: SmartesHareketi, kaynakKimligi: number,
@@ -204,7 +204,7 @@ export const smartesHareketi = (
     case 'durdur': return servis.emirDurdur(db, kisiId, id, h.durusNedeniId, isEmriId);
     case 'bitir': return servis.emirBitir(db, kisiId, id, undefined, null, undefined, isEmriId);
   }
-}));
+}), h.tur === 'baslat' || h.tur === 'devam' ? h.sonOkuma : undefined);
 // 3760 karar 8 a: yazılmış duruş olayının nedeni ayrı düzeltme kaydıyla değişir (olay değişmez; raporlar düzeltilmiş nedeni okur).
 // Olay yoksa ya da duruş değilse false. Yazan kişi düzeltmeyi yapandır.
 export const durusNedeniniDuzelt = (db: Db, yazanKisiId: number, olayId: number, durusNedeniId: number, gerekce: string): Promise<boolean> =>

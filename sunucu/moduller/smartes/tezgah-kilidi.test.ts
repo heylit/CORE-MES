@@ -734,6 +734,26 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.deepEqual([await onaylar(id), await sayimlar(k.core)], [['5:bekliyor:terminal-isi'], []]);
     });
 
+    test('aynı turda tezgâhsız başlayan işin ardından boş tezgâhta başlayan iş tezgâhını alır', async () => {
+      const dolu = await calisan();
+      const bos = await kur();
+      const [id, bas] = [yeniId(), simdi + DK];
+      await oku([satir(dolu, dolu.smartes.no, id, 0, bas), satir(bos, bos.smartes.no, yeniId(), 0, bas)]);
+      assert.deepEqual([(await acikIs(dolu)).map((x) => x.emir), await acikKatilim(dolu.smartes)], [[dolu.core.emirId], 0]);
+      assert.deepEqual([(await acikIs(bos)).map((x) => x.emir), await acikKatilim(bos.smartes), (await kullanimlar(bos.smartes)).length], [[bos.smartes.emirId], 1, 1]);
+    });
+
+    test('terminal işi tezgâhtayken SmartES\'te duruştan dönen iş de tezgâhı ve kişiyi almaz', async () => {
+      const k = await calisan();
+      const [id, bas] = [yeniId(), simdi + DK];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      const durusBasi = simdi;
+      await oku([satir(k, k.smartes.no, id, 0, bas, null, { ACTIVITY: '3', ACTIVITY_NAME: 'ORN duruş', ACTIVITY_START_DATETIME: tesis(durusBasi) })]);
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      assert.deepEqual(await hareketler(id), ['baslat:yazildi', 'durdur:yazildi', 'devam:yazildi']);
+      assert.deepEqual([(await acikIs(k)).map((x) => x.emir), await acikKatilim(k.smartes), await olaylar(k.core)], [[k.core.emirId], 0, []]);
+    });
+
     test('terminal işi bitince SmartES\'in gösterdiği iş boşalma anından tezgâha döner ve adedi yazılır', async () => {
       const k = await calisan();
       const [id, bas] = [yeniId(), simdi + DK];
@@ -756,6 +776,25 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       const araBitis = simdi + 3 * DK;
       await oku([satir(k, k.smartes.no, id, 0, bas), satir(k, 'ORN-CORE-DISI', yeniId(), 0, simdi + DK, araBitis)]);
       assert.deepEqual((await acikIs(k)).map((x) => [x.emir, x.baslama.getTime()]), [[k.smartes.emirId, araBitis]]);
+    });
+
+    test('iki tezgâhtaki işin biri devralınıp boşalınca iş o tezgâha döner; katılım tek kalır', async () => {
+      const k = await calisan();
+      const [id, bas] = [yeniId(), simdi + DK];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      const oteki = (await vt().tek<{ id: number }>("SELECT tmi_id AS id FROM smartes_esleme WHERE tur = 'makine' AND smartes_kod = $1", [k.makineKodu.replace(/-1$/, '-0')]))!.id;
+      await sahip().tx(async (db) => {
+        await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', 'evet', true)");
+        await db.sorgu(
+          `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+           SELECT emir_id, is_emri_id, istasyon_id, $2, kisi_id, baslama FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1`, [k.smartes.adim, oteki]);
+        await db.sorgu(
+          `INSERT INTO uretim_emirleri_katilim (emir_id, is_emri_id, kisi_id, istasyon_id, giris)
+           SELECT emir_id, is_emri_id, kisi_id, istasyon_id, baslama FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2`, [k.smartes.adim, oteki]);
+      });
+      await terminalBitir(k);
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      assert.deepEqual([(await acikIs(k)).map((x) => x.emir), await acikKatilim(k.smartes)], [[k.smartes.emirId], 1]);
     });
 
     test('mola, duruş, SmartES duruşu, okunmayan ya da biten satır tezgâhı geri vermez', async () => {
@@ -817,7 +856,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
   });
 
   describe('bekleyen ve reddedilen hareketler (D7)', () => {
-    const oncekiAdim = (k: Kurulum, id: number, ok: number, bas: number, bit: number) =>
+    const oncekiAdim = (k: Kurulum, id: number, ok: number, bas: number, bit: number | null = null) =>
       satir(k, k.smartes.no.replace(/-1$/, '-0'), id, ok, bas, bit, { MACHINE_CODE: k.makineKodu.replace(/-1$/, '-0') });
     // İlk parça kararı gelmeden önceki operasyon bitmez; karar da emri değiştirir.
     const ilkParcaOnayi = async (k: Kurulum, adim?: number) => {
@@ -851,6 +890,27 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       await oku([]);
       assert.deepEqual([(await hareketler(onceki)).at(-1), await hareketler(id)], ['bitir:yazildi', ['baslat:yazildi', 'bitir:yazildi']]);
       assert.equal(await adimDurumu(k.smartes), 'tamam');
+    });
+
+    test('son okumasından sonraya yaslanan eski başlatma tezgâhı tutmaz; satır yeniden okunursa iş tezgâha döner', async () => {
+      // Kişi eşlemesi geç geldiği için başlatma, önceki operasyonun kaydından sonra yazılır.
+      const kisisiz = acanAlanlari('ORN-SONRA');
+      const [biten, suren] = [await kur(), await kur()];
+      const [bitenId, surenId, bas] = [yeniId(), yeniId(), simdi];
+      await oku([satir(biten, biten.smartes.no, bitenId, 5, bas, bas + 2 * DK, kisisiz), satir(suren, suren.smartes.no, surenId, 0, bas, null, kisisiz)]);
+      simdi += 60 * DK;
+      await oku([biten, suren].map((k) => oncekiAdim(k, yeniId(), 0, simdi)));
+      const gelen = await vt().tx((db) => yoneticiOlustur(db, { ad: 'ORN sonradan eşlenen', kullaniciAdi: 'tk-sonradan', parola: PAROLA }));
+      await vt().tx((db) => listeYaz(db, 'kullanici', listeKayitlari('kullanici', sahteKullaniciListesi()).kayitlar, new Date(simdi)));
+      await ata('kullanici', gelen, 'ORN-SONRA');
+      await oku([]);
+      for (const [k, id] of [[biten, bitenId], [suren, surenId]] as const) {
+        assert.equal((await hareketler(id))[0], 'baslat:yazildi');
+        assert.deepEqual([await acikIs(k), await acikKatilim(k.smartes)], [[], 0]);
+      }
+      assert.match(String((await hareketler(bitenId)).at(-1)), /^bitir:hata:/);
+      await oku([satir(suren, suren.smartes.no, surenId, 0, bas, null, kisisiz)]);
+      assert.deepEqual([(await acikIs(suren)).map((x) => x.emir), await acikIs(biten)], [[suren.smartes.emirId], []]);
     });
 
     test('adet kararı bekleyen "bitir", karar "yazma" olsa da sonraki turda kendiliğinden gider', async () => {

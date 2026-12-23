@@ -100,6 +100,8 @@ export async function kayitAniyla<T>(db: Db, an: string | undefined, is: () => P
 const kayitKaynaklari = new WeakMap<Db, number>();
 // 4851 D6: SmartES'in başlattığı işin tezgâhında terminal işi çalışıyor; iş tezgâhı tutmadan başlar.
 const tezgahsizBaslayan = new WeakSet<Db>();
+// SmartES satırının son okunduğu an (smartesHareketi verir).
+const smartesOkumalari = new WeakMap<Db, Date>();
 
 // 3760: iş SmartES'ten üretiliyor mu: "SmartES: üretim aktarımı" anahtarı açık ve komutun makinesinin (makine yoksa istasyonun bütün
 // makinelerinin) etkin kaynağı SmartES. SmartES'ten gelen kayıt (kaynak kapsamı) ve yapısal kalite komutu (hatalı parça) denetlenmez.
@@ -187,14 +189,16 @@ export async function operatorTerminaliyle<T>(db: Db, is: () => Promise<T>): Pro
 export const operatorTerminalSayimiMi = (db: Db): boolean =>
   operatorTerminalleri.has(db) && sayimKanallari.get(db) === 'terminal' && !kayitKaynaklari.has(db) && !elleKanalindaMi(db);
 
-export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>): Promise<T> {
+export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>, sonOkuma?: Date): Promise<T> {
   if (kayitKaynaklari.has(db)) throw new Error('Sayım kaynağı kapsamı iç içe açılamaz.');
   kayitKaynaklari.set(db, kaynakKimligi);
+  if (sonOkuma !== undefined) smartesOkumalari.set(db, sonOkuma);
   try {
     return await smartesSenkronKapsami(db, is);
   } finally {
     kayitKaynaklari.delete(db);
     tezgahsizBaslayan.delete(db);
+    smartesOkumalari.delete(db);
   }
 }
 
@@ -1067,6 +1071,13 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
     if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis)) || elleHaricleri.has(db)) elle.kullanimsiz = true;
     return;
   }
+  // 4851: emrin son anına yaslanan geç kayıt, satırın son okumasından sonraya düşebilir; işin o an tezgâhta olduğu bilinmez. Tezgâhı tutmaz;
+  // SmartES hâlâ o işi gösteriyorsa smartesTezgahinaDon geri verir.
+  const sonOkuma = smartesOkumalari.get(db);
+  if (sonOkuma !== undefined && yer.makineler.length > 0 && Date.parse(await komutAni(db, emirId)) > sonOkuma.getTime()) {
+    tezgahsizBaslayan.add(db);
+    return;
+  }
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
   const ihlal = makineDoluIhlali(acik?.emirId ?? null, emirId, yer.makineler.length > 0, acik?.isEmriId ?? null, isEmriId);
   if (ihlal === null || acik === undefined) return;
@@ -1122,7 +1133,8 @@ export async function smartesTezgahinaDon(
   if (an === null) return false;
   await smartesYazariyla(db, async () => {
     await yeriTut(db, g.emirId, g.isEmriId, { istasyonId: g.istasyonId, makineler: [g.makineId] }, g.kisiId, an.toISOString());
-    await sorgular.katilimAc(db, g.emirId, g.isEmriId, g.kisiId, g.istasyonId, an.toISOString());
+    // İş başka tezgâhta sürüyorsa katılımı zaten açıktır.
+    if (!(await sorgular.adimdaAcikKatilimVar(db, g.isEmriId, g.kisiId))) await sorgular.katilimAc(db, g.emirId, g.isEmriId, g.kisiId, g.istasyonId, an.toISOString());
   });
   return true;
 }

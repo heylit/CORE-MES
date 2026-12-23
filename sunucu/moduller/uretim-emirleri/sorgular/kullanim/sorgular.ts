@@ -427,6 +427,11 @@ export function katilimAc(db: Db, emirId: number, isEmriId: number | null, kisiI
   );
 }
 
+export async function adimdaAcikKatilimVar(db: Db, isEmriId: number, kisiId: number): Promise<boolean> {
+  return (await db.tek<{ var: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_katilim WHERE is_emri_id = $1 AND kisi_id = $2 AND cikis IS NULL) AS var', [isEmriId, kisiId]))?.var ?? false;
+}
+
 // Kişinin emrin çalışan adımında (iş emirsiz emirde emrin kendisinde) başlatma ya da katılma aralığı var mı; aralık kapanmış olabilir.
 export async function adimaKatildiMi(db: Db, emirId: number, kisiId: number, isEmriId: number | null = null): Promise<boolean> {
   const satir = await db.tek<{ var: boolean }>(
