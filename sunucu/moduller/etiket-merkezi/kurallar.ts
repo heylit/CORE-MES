@@ -1,6 +1,6 @@
 import { adresAraliktaMi, adresCoz, type AgAraligi } from '#paylasilan/ag-araligi.ts';
 import { cm1Coz, KALITE_DURUM_KODLARI, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
-import { KOD_ONEKI, okunurKod } from '#paylasilan/kod-sozlugu.ts';
+import { KOD_ONEKI, kodTuru, okunurKod } from '#paylasilan/kod-sozlugu.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { KatalogTuru } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
@@ -11,6 +11,7 @@ import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
+import { FORM_SABLONLARI } from './form-sablonlari.ts';
 import { kodMatrisi } from './kod-matrisi.ts';
 import { SERIT_KOD_BASLIGI, SERIT_KOD_EN_KUCUK, cm1Sigdir, cm1Yaz, kodUstSiniri, seritKodBasligiVar, seritKodYazisi } from './kod-yaz.ts';
 
@@ -275,7 +276,7 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
 // şerit kimliği gibi değil büyük kodun yazısıyla basılır. 4706: malzeme kartı da şeritsiz form tablosudur; kod kendi hücresindedir.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100']);
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100', ...FORM_SABLONLARI.map((s) => s.anahtar)]);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
@@ -908,6 +909,10 @@ export function malzemeKartiBekleyenleri(
 // parçayı hattına döndürür; etiket beklemez. Olay zamanı karar varsa karar anı, yoksa ayrılma anıdır. 4877: bir kısmına karar verilince
 // partinin etiketi geçersizleşir; ayrılan her kararda, kalan da son ayrılma anıyla yeniden etiket bekler.
 const HATALI_ETIKETLI_KARAR: ReadonlySet<string> = new Set(['rework', 'hurda', 'red']);
+export const hataliAdayi = (h: Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'karar'>): { tur: 'hatali-parca'; id: number; baslik: string; ayrinti: string } => ({
+  tur: 'hatali-parca', id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
+  ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '),
+});
 export function hataliBekleyenleri(
   kayitlar: readonly Pick<HataliKaydiOzeti, 'id' | 'uretimEmri' | 'isEmri' | 'hurdaNedeni' | 'adet' | 'zaman' | 'karar' | 'kararZamani' | 'bolunenKayitId'>[],
   baslangic: string,
@@ -924,10 +929,7 @@ export function hataliBekleyenleri(
     if (h.karar !== null && h.bolunenKayitId == null && !HATALI_ETIKETLI_KARAR.has(h.karar)) return [];
     const olay = h.kararZamani ?? bolunme.get(h.id) ?? h.zaman;
     if (Date.parse(olay) < Date.parse(baslangic) || sonra(basimlar.get(h.id), olay) || sonra(atlamalar.get(h.id), olay)) return [];
-    return [{
-      tur: 'hatali-parca' as const, id: h.id, baslik: `${h.uretimEmri.emirNo} OP ${String(h.isEmri.opNo)}`,
-      ayrinti: [h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar], `${String(h.adet)} adet`, h.hurdaNedeni.ad].join(' · '), zaman: olay, etiketSayisi: 1,
-    }];
+    return [{ ...hataliAdayi(h), zaman: olay, etiketSayisi: 1 }];
   });
 }
 
@@ -1061,4 +1063,14 @@ export function darAtlamaEngeli(okur: boolean, kayitTuru: KayitTuru): string | n
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {
   return okur || baskiKisiId === kisiId ? null : 'Yalnız kendi baskınızı çıkmadı diye işaretleyebilirsiniz.';
+}
+
+// ---- 4871: arama ve okutma kutusu -------------------------------------------------------------------------------------------------
+// Önekli metin (LOT:, RP:, CM1/) okutulan koddur ve yalnız gösterdiği kaydı bulur; önek yoksa yazılan metindir, her türde aranır.
+export const onekliKodMu = (q: string): boolean => /^(CM\d+[/.]|[A-Z]{2,3}:)/i.test(q.trim());
+export function bulmaNedeni(q: string): string {
+  const t = kodTuru(q);
+  if (t.tur === 'komut') return 'Bu bir komut kartı; etiketi buradan basılmaz.';
+  if (onekliKodMu(q) && t.tur === 'bilinmiyor') return 'Bu kod bir etiket kaydı göstermiyor.';
+  return 'Etiketi basılacak kayıt bulunamadı.';
 }

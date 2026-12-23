@@ -1,10 +1,11 @@
 import { kodMatrisi } from './kod-matrisi.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { TUR_TASARIMLARI } from '#paylasilan/etiket-sabitleri.ts';
 import { agAraliklariniCoz } from '#paylasilan/ag-araligi.ts';
 import { cm1Coz, kimlikKodu } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
-import { KOD_KENAR_MODUL, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
+import { KOD_KENAR_MODUL, SABLON_TURLERI, SATIR_ARALIGI, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { yaziciAgiOku } from './ag.ts';
 import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
@@ -1119,12 +1120,11 @@ describe('4404 k6: okuması olmayan basma işlemi', () => {
   });
 });
 
-describe('4603 a: Etiketler tek tablo menüsü', () => {
-  test('menüde tek "Etiketler"; Etiket bas, Basılacaklar ve Baskı geçmişi menüden kalkar (eski adresler tabloya taşınır)', () => {
-    const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
-    assert.ok(maddeler.some(([b, y]) => b === 'Etiketler' && y === '/etiket-merkezi/etiketler'));
-    for (const eski of ['Etiket bas', 'Basılacaklar', 'Baskı geçmişi']) assert.ok(!maddeler.some(([b]) => b === eski), eski);
-  });
+test('4871: menü iki maddedir; Yazıcılar yalnız okuyana ya da yazıcı yazana açılır', () => {
+  const maddeler = ETIKET_MERKEZI_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler.map((m) => [m.baslik, m.yol]));
+  assert.deepEqual(maddeler, [['Etiket bas', '/etiket-merkezi'], ['Yazıcılar', '/etiket-merkezi/yazicilar']]);
+  const yazicilar = ETIKET_MERKEZI_IKINCI_MENU.gruplar[0].maddeler[1];
+  assert.deepEqual([yazicilar.islem, ...yazicilar.veya], ['etiket-merkezi.yazici-yaz', 'etiket-merkezi.oku']);
 });
 
 describe('4871: basım izi', () => {
@@ -1142,4 +1142,15 @@ describe('4871: basım izi', () => {
     for (const t of ['lot', 'mal-kabul', 'kalite-durum', 'sevk-koli', 'acilis-satiri'] as const) assert.equal(basimIzi(t, once, null, an), 'Basım 23.12 14:20', t);
     for (const t of ['konum', 'raf', 'istasyon', 'malzeme'] as const) assert.equal(basimIzi(t, once, null, an), null, t);
   });
+});
+
+test('4871: istemcinin tür ve ölçü tablosundaki her tasarım sunucuda vardır; türü ve ölçüsü tutar, bütün şablon türleri tablodadır', () => {
+  for (const [tur, olculer] of Object.entries(TUR_TASARIMLARI)) {
+    for (const [olcu, anahtar] of Object.entries(olculer)) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === anahtar);
+      assert.ok(s, anahtar);
+      assert.deepEqual([s.tur, `${String(s.genislik)}x${String(s.yukseklik)}`], [tur, olcu], anahtar);
+    }
+  }
+  assert.deepEqual(Object.keys(TUR_TASARIMLARI).sort(), [...SABLON_TURLERI].sort());
 });

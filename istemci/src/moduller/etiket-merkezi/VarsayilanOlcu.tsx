@@ -12,7 +12,7 @@ import { olcuCoz, olcuYazisi } from './ozel-olcu.ts';
 const ayni = (a: { genislik: number; yukseklik: number }, b: { genislik: number; yukseklik: number }) => a.genislik === b.genislik && a.yukseklik === b.yukseklik;
 
 // 3306 a: şablonun bütün cihazlardaki varsayılan ölçüsü. Tasarım orantılı ölçeklenir (3011 a); okunmayan ölçüyü sunucu reddeder ve
-// iletisi alanın altında görünür. Cihazdaki "Standart dışı etikete bas" bundan önce gelir.
+// iletisi alanın altında görünür. Cihazda takılı rulo ölçüsü girildiyse o önce gelir.
 export function VarsayilanOlcu({ sablon, yazar }: { sablon: SablonListesiOgesi; yazar: boolean }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -72,7 +72,7 @@ export function VarsayilanOlcu({ sablon, yazar }: { sablon: SablonListesiOgesi; 
         </p>
       )}
       {bilgi?.uyarilar.map((u) => <p key={u} className="tc-etk-not"><Rozet ton="uyari">Okunurluk</Rozet> {u}</p>)}
-      <p className="tc-etk-not">Bütün yazıcılarda ve cihazlarda bu ölçü kullanılır. Cihazda "Standart dışı etikete bas" açıksa o cihaz kendi ölçüsünü kullanır.</p>
+      <p className="tc-etk-not">Bütün yazıcılarda ve cihazlarda bu ölçü kullanılır. Yazıcısına takılı rulo ölçüsü girilmiş cihaz kendi ölçüsünü kullanır.</p>
       {sonuc && <p className="tc-etk-not" role="status"><Rozet ton="tamam">Kaydedildi</Rozet> {sonuc}</p>}
       {degisiklik && <p className="tc-etk-not"><Rozet ton="pasif">Son değişiklik</Rozet> {degisiklik}</p>}
       <div className="tc-etk-dugmeler">
