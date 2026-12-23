@@ -25,6 +25,12 @@ export interface SahteSunucuSecenegi {
   aletler?: OlcuAletleriCevabi['aletler'];
   // Yazma cevabı: verilirse bu durum kodu döner (403 yetki, 409 çakışma).
   yazmaDurumu?: number;
+  // Yazma işlendikten sonra cevap kaybolur (bağlantı koptu).
+  cevapKaybolur?: boolean;
+  // Belge okunamaz (bağlantı koptu).
+  okunamaz?: boolean;
+  // Her belge okumasından önce çalışır; araya giren yazma ya da kişinin yazması taklit edilir.
+  okumadan?: () => void;
 }
 
 export interface SahteSunucu {
@@ -32,6 +38,8 @@ export interface SahteSunucu {
   yazilanlar: { deger: string; beklenenSurum: number | null }[];
   // Başkasının yazdığını taklit eder.
   disaridanYaz: (d: Depo) => void;
+  // Sunucudaki son hâl.
+  kayit: () => Depo;
 }
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -43,6 +51,7 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
   const sonuc: SahteSunucu = {
     istekler: [], yazilanlar: [],
     disaridanYaz: (d) => { deger = depoMetni(d); surum++; },
+    kayit: () => depoOku(deger),
   };
   const belge = (): BelgeCevabi => ({ belge: deger === null ? null : { yol: BELGE_YOLU, kimlik: 'b', veri: { deger }, surum }, damga: surum });
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
@@ -54,7 +63,11 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
     if (yontem === 'GET' && yol === '/denetim-hazirlik/ben') {
       return json(200, { kisi: { id: kullanici.id, ad: kullanici.ad }, yazabilir: s.yazabilir ?? true, yonetici: s.yonetici ?? true, kurulumGerekli: false } satisfies BenCevabi);
     }
-    if (yontem === 'GET' && yol.startsWith('/denetim-hazirlik/belge?')) return json(200, belge());
+    if (yontem === 'GET' && yol.startsWith('/denetim-hazirlik/belge?')) {
+      s.okumadan?.();
+      if (s.okunamaz) throw new TypeError('ag');
+      return json(200, belge());
+    }
     if (yontem === 'POST' && yol === '/denetim-hazirlik/belge/yaz') {
       const g = JSON.parse(String(secenek?.body)) as { veri: { deger: string }; beklenenSurum: number | null };
       sonuc.yazilanlar.push({ deger: g.veri.deger, beklenenSurum: g.beklenenSurum });
@@ -65,6 +78,7 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
       if (g.beklenenSurum !== (deger === null ? null : surum)) return json(409, { kod: 'CAKISMA', mesaj: 'Çakışma.' });
       deger = g.veri.deger;
       surum++;
+      if (s.cevapKaybolur) throw new TypeError('ag');
       return json(200, belge());
     }
     if (yontem === 'GET' && yol === '/denetim-hazirlik/olcu-aletleri') return json(200, { aletler: s.aletler ?? [] } satisfies OlcuAletleriCevabi);

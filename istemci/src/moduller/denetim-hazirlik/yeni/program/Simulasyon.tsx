@@ -223,7 +223,7 @@ export function Simulasyon() {
               <div className="tc-dhp-ipucu tc-dhp-yapilacak"><PSimge ad="bulb" /><span><b>Denetimden önce yapılacak</b> {qx.fix}</span></div>
             )}
             <CokSatir
-              key={qx.id} etiket="Not · sorumlu, kanıtın yeri, termin" defaultValue={w.notes[qx.id] ?? ''} readOnly={!yaz}
+              key={qx.id} etiket="Not · sorumlu, kanıtın yeri, termin" value={w.notes[qx.id] ?? ''} readOnly={!yaz}
               placeholder="Örn. Kalibrasyon listesi kalite klasöründe, 3 cihaz eksik, sorumlu Ahmet, 15 Ekim"
               onChange={(ev) => { const v = ev.target.value; d.degistir(null, (t) => { t.pw[d.program].notes[qx.id] = v; }); }}
             />
