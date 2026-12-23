@@ -531,7 +531,7 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
   const dilim = await emirDilimi(db);
   const emirler = dilim.filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak');
   const adimlar = emirler.flatMap((e) => e.isEmirleri.flatMap((i) => (i.istasyonId === null || !istenen.has(i.istasyonId) || i.durum === 'tamam' ? [] : [{ e, i, istasyonId: i.istasyonId }])));
-  const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ i }) => i.bilesenler.map((b) => b.malzemeId)))]);
+  const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ e, i }) => [...(e.malzemeNo === null ? [] : [e.malzemeNo]), ...i.bilesenler.map((b) => b.malzemeId)]))]);
   const konumlar = new Map((await sorgular.istasyonKonumlari(db, [...istenen])).map((x) => [x.istasyonId, x.konumId]));
   // 1868: her adımın girdileri, taşınanı, bulunduğu yerler ve istekleri toplu okunur; adım ve girdi başına sorgu yoktur. Taşınanın statüsü ve
   // çıktısı Reçete ve Rota'nın çözücüsündendir (emir başına; yalnız önceki adımı olan adımda).
@@ -612,13 +612,18 @@ export async function istasyonlarinIsMalzemeleri(db: Db, istasyonIdleri: readonl
         istasyonda: bindenMetin(mevcut), ...emreVerilen(t.birAdet * kalan, v), eksik: kalan > 0n && mevcut < istasyondanBeklenen(t.birAdet, v), yerler: yerler.get(anahtar)!, istek: null, tasinan: true,
       });
     }
-    if (malzemeler.length > 0) isler.push({ istasyonId, uretimEmriId: e.id, emirNo: e.emirNo, opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
+    const urunAd = e.malzemeNo === null ? null : kartlar.get(e.malzemeNo)?.ad ?? null;
+    if (malzemeler.length > 0) isler.push({ istasyonId, uretimEmriId: e.id, emirNo: e.emirNo, ...(urunAd === null ? {} : { urunAd }), opNo: i.opNo, adimAd: i.ad, calisiyor: i.durum === 'calisiyor', kalanAdet: Number(kalan), malzemeler });
   }
   // Depo isteği "Yolda" gösterirken operatör de aynı isteği yolda görür (Akış A provası 2. tur Y2).
   const acikIstekler = isler.flatMap((x) => x.malzemeler.flatMap((m) => (m.istek === null ? [] : [m.istek])));
   const yolda = new Map((await sorgular.yoldaTeslimleri(db, acikIstekler.map((x) => x.id))).map((t) => [t.istekId, { id: t.id, no: t.no }]));
   for (const x of acikIstekler) x.yoldaTeslim = yolda.get(x.id) ?? null;
   return isler;
+}
+// Kişi ekranda gördüğü miktarı onaylar; arada stok ya da kalan iş değiştiyse başka miktar yazılmaz (4843).
+function beklenenMiktardaMi(beklenen: string | undefined, yazilacak: bigint): void {
+  if (beklenen !== undefined && binde(beklenen) !== yazilacak) throw cakisma('Miktar siz onaylarken değişti; yeni sayıyı görüp yeniden onaylayın.');
 }
 // İşin malzemesini iste (kart #1418): depodan eksik miktarla istek; emrin rotasındaki başka istasyondan teslim kaydıyla alma.
 export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGovdesi): Promise<IsMalzemeleriCevabi> {
@@ -643,6 +648,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
     const kok = uretimIstekKoku(uretimEmriId, is.opNo, malzemeId);
     const onceki = await sorgular.istekleriKoktan(db, kok);
     if (onceki.some((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum))) throw cakisma('Bu malzeme için açık istek var.');
+    beklenenMiktardaMi(g.beklenenMiktar, eksik);
     const miktar = bindenMetin(eksik);
     const yer = kaynak ? ` · bulunduğu yer: ${kaynak.kod}` : '';
     await sorgular.istekAc(db, {
@@ -673,6 +679,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
   };
   const alinacaklar = kaynaklardanAl([...await alinabilir()].map(([partiId, m]) => ({ partiId, serbest: bindenMetin(m) })), eksik);
   if (alinacaklar.length === 0) throw dogrulama(`${kaynak.kod} yerinde bu emir için serbest malzeme yok.`, 'kaynakKonumId');
+  beklenenMiktardaMi(g.beklenenMiktar, alinacaklar.reduce((t, a) => t + a.miktar, 0n));
   const acilanKartlar: AcilanKart[] = [];
   for (const [n, a] of alinacaklar.entries()) {
     const kaynakKimligi = `al:${k.id}:${g.kaynakKimligi}:${n}`;
