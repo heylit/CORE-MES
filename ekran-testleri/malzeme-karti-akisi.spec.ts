@@ -43,6 +43,7 @@ test('4706: eski etiketle malzeme alınır, iş kart sormadan başlar ve sayım 
   await page.route(`**/api/uretim-emirleri/${String(EMIR)}`, yanit({ adimlar: [] }));
   await page.route(`**/api/uretim-emirleri/${String(EMIR)}/is-emirleri/*/sartnameler`, yanit({ isEmriId: 0, sartnameler: [] }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', yanit({ kayit: null, engel: null, bitis: null }));
+  await page.route('**/api/adimli-emirler/9904/is-emirleri/*/giren-siniri', yanit({ giren: null, sayilan: 0, kesin: false }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', yanit({ isler: [] }));
   await page.route('**/api/stok/teslim-kutusu/kod-coz?**', yanit(kartCevabi));
   await page.route('**/api/stok/teslimler/72/teslim-al', (r) => { alinan.push(r.request().postDataJSON()); return r.fulfill({ json: { teslim: { ...teslim, durum: 'teslim', alinan: '10', surum: 2 } } }); });
