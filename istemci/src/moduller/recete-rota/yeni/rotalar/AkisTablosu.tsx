@@ -175,13 +175,18 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
               </span>
             )}
             <button type="button" className={`tc-rr1-at-ad${secili ? ' tc-rr1-secili' : ''}`} aria-pressed={secili} aria-label={`${ad} ${op?.name ?? 'Operasyon seç'}`}
-              title="Seç; ayrıntı için Enter ya da çift tık" onClick={() => { adimSec(a); }}
+              title="Seç; ayrıntı için Enter, çift tık ya da Ayrıntı düğmesi" onClick={() => { adimSec(a); }}
               onDoubleClick={() => { r.odakla({ urunId, adimId: a.id }); }}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adimSec(a); r.odakla({ urunId, adimId: a.id }); } }}>
               <span className="tc-rr1-at-no">{a.seq}</span>
               <span className={`tc-rr1-at-kod ${ist ? renkSinifi(ist.id) : 'tc-rr1-renk-yok'}`}>{operasyonKodu(liste, a, op) ?? '???'}</span>
               <span>{op?.name ?? 'Operasyon seç'}{fason && <small> · {fasonTuruAdi(a, op)}</small>}</span>
             </button>
+            {secili && (
+              <button type="button" className="tc-rr1-at-ayrinti" aria-label={`${ad} ayrıntısı`} title="Operasyon, makine, bağlılık ve malzeme" onClick={() => { r.odakla({ urunId, adimId: a.id }); }}>
+                <span>Ayrıntı</span><Simge ad="chev-right" boyut="k" />
+              </button>
+            )}
           </span>
           {dal && <small className="tc-rr1-ipucu" data-parca="dal-etiketi">{dalEtiketi(dal)}</small>}
           {adimDali(a) !== null && !dal && <small className="tc-rr1-ipucu">Dal {adimDali(a)}</small>}

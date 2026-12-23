@@ -112,6 +112,17 @@ describe('4878 adım tablosu: yerinde yazma', () => {
     expect(alan.value).toBe('12');
   });
 
+  it('dar ekranda da ayrıntı satırdan açılır: seçili satırda düğmesi vardır', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 1023px'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    kur(uc);
+    const { bolge, tablo } = await tabloAc();
+    expect(within(tablo).queryByRole('button', { name: /ayrıntısı$/ })).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'OP 20 Tornalama' }));
+    fireEvent.click(within(tablo).getByRole('button', { name: 'OP 20 ayrıntısı' }));
+    expect(within(bolge).getByRole('button', { name: 'Düzenleme paneli' }).getAttribute('aria-expanded')).toBe('true');
+    expect((await within(bolge).findAllByText(/OP 20/)).length).toBeGreaterThan(0);
+  });
+
   it('adımın adında Enter ayrıntı panelini açar', async () => {
     kur(uc);
     const { bolge, tablo } = await tabloAc();
