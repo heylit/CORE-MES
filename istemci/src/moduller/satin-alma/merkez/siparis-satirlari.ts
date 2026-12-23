@@ -9,6 +9,7 @@ import type { SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest, Quote, RequestItem } from "./tipler.ts";
 import { S } from "./store.ts";
 import { awardTotals, matOf, supName } from "./calc.ts";
+import { sekilElleYazildi, yonteminSekli } from "./teslim-sekli.ts";
 import { addDays, esc, fmtDate, isNum, money, numIn, parseNum, todayStr, uid } from "./util.ts";
 
 export interface Pay { id: string; itemId: string; quoteId: string; qty: number | null; price: number | null; exp: string; note: string }
@@ -61,13 +62,36 @@ export function taslakKur(r: PurchaseRequest): Taslak {
     const q = r.quotes.find((x) => x.id === k.get(it.id));
     return { id: uid(), itemId: it.id, quoteId: k.get(it.id)!, qty: it.qty, price: q && isNum(q.prices[it.id]) ? q.prices[it.id]! : null, exp: terminOnerisi(q, bugun), note: "" };
   });
-  const heads = [...new Set(pays.map((p) => p.quoteId))].map((qid) => yeniBaslik(qid, bugun));
+  const heads = [...new Set(pays.map((p) => p.quoteId))].map((qid) => teklifBasligi(r, qid, bugun));
   const t: Taslak = { version: r.version, pays, heads, gerekce: "" };
   t.ilk = icerik(t);
   return t;
 }
 function yeniBaslik(quoteId: string, bugun: string, yeni?: YeniFirma): Baslik {
   return { quoteId, ...(yeni ? { yeni } : {}), poNo: "", orderDate: bugun, teslimYeri: "", tedarikciNotu: "", icNot: "" };
+}
+/** Seçili teslim yönteminin şeklini başlığa yazar; elle yazılmış şekil korunur. Yöntem seçilmemişse şekil tekliftekidir. */
+function sekliYonteme(r: PurchaseRequest, h: Baslik): void {
+  const q = r.quotes.find((x) => x.id === h.quoteId);
+  if (!q || h.yeni || !r.teslimYontemi) return;
+  const { teslimSekli: girilen, ...kalan } = h.kosul ?? {};
+  const teklifteki = (q.deliveryTerm ?? "").trim();
+  if (sekilElleYazildi(girilen, teklifteki)) return;
+  const sekil = yonteminSekli(r.teslimYontemi, teklifteki);
+  const kosul: Kosul = sekil === teklifteki ? kalan : { ...kalan, teslimSekli: sekil };
+  if (Object.keys(kosul).length) h.kosul = kosul; else delete h.kosul;
+}
+function teklifBasligi(r: PurchaseRequest, quoteId: string, bugun: string): Baslik {
+  const h = yeniBaslik(quoteId, bugun);
+  sekliYonteme(r, h);
+  return h;
+}
+/** Teslim yöntemi bu pencereden kaydedildi: şekiller yönteme göre yazılır. Sürümü kullanıcının kendi seçimi artırdığı için
+ *  "talep değişti" uyarısı yalnız önceden varsa kalır (araya başkasının kaydı girseydi sunucu yöntemi reddederdi). */
+export function teslimYontemiYazildi(r: PurchaseRequest, uyariVardi: boolean): void {
+  const t = taslak(r);
+  for (const h of t.heads) sekliYonteme(r, h);
+  t.yenilendi = uyariVardi;
 }
 
 const icerik = (t: Taslak): string => JSON.stringify([t.pays, t.heads, t.gerekce]);
@@ -107,7 +131,7 @@ function tasi(r: PurchaseRequest, eski: Taslak, yeni: Taslak): void {
     .sort((a, b) => (sira.get(a.itemId) ?? 0) - (sira.get(b.itemId) ?? 0));
   const bugun = todayStr();
   yeni.heads = [...new Set(yeni.pays.map((p) => p.quoteId))]
-    .map((qid) => eski.heads.find((h) => h.quoteId === qid) ?? yeni.heads.find((h) => h.quoteId === qid) ?? yeniBaslik(qid, bugun));
+    .map((qid) => eski.heads.find((h) => h.quoteId === qid) ?? yeni.heads.find((h) => h.quoteId === qid) ?? teklifBasligi(r, qid, bugun));
   yeni.gerekce = eski.gerekce;
   // Bir sonraki değişiklikte "dokunulmamış" yeni talebin değeridir: taşınan payın kimliğiyle taze değerler yazılır.
   const tazeBasliklar = new Map(taze.heads.map((h) => [h.quoteId, h]));
@@ -139,7 +163,7 @@ export function firmaSec(r: PurchaseRequest, t: Taslak, payId: string, deger: st
       p.quoteId = qid;
     }
   }
-  basliklariEsitle(t);
+  basliklariEsitle(r, t);
   if (oneriydi) p.exp = payTerminOnerisi(r, t, p.quoteId);
 }
 /** Kalemi ikinci bir firmaya böler: yeni pay, kalanı (talep miktarı - paylar) ile, karardaki ilk başka teklifle açılır. */
@@ -150,7 +174,7 @@ export function payEkle(r: PurchaseRequest, t: Taslak, itemId: string): boolean 
   const aday = r.quotes.find((q) => q.source !== "siparis" && !mevcut.some((p) => p.quoteId === q.id) && isNum(q.prices[itemId])) ?? r.quotes.find((q) => !mevcut.some((p) => p.quoteId === q.id));
   if (!aday) return false;
   t.pays.push({ id: uid(), itemId, quoteId: aday.id, qty: kalan && kalan > 0 ? kalan : null, price: isNum(aday.prices[itemId]) ? aday.prices[itemId]! : null, exp: "", note: "" });
-  basliklariEsitle(t);
+  basliklariEsitle(r, t);
   t.pays.at(-1)!.exp = payTerminOnerisi(r, t, aday.id);
   return true;
 }
@@ -158,13 +182,13 @@ export function paySil(r: PurchaseRequest, t: Taslak, payId: string): void {
   const p = t.pays.find((x) => x.id === payId);
   if (!p || t.pays.filter((x) => x.itemId === p.itemId).length < 2) return;
   t.pays = t.pays.filter((x) => x.id !== payId);
-  basliklariEsitle(t);
+  basliklariEsitle(r, t);
 }
 /** Payı olmayan başlık düşer, payı olan firmaya başlık açılır (girilen başlık alanları korunur). */
-function basliklariEsitle(t: Taslak): void {
+function basliklariEsitle(r: PurchaseRequest, t: Taslak): void {
   const kullanilan = [...new Set(t.pays.map((p) => p.quoteId))];
   const bugun = todayStr();
-  t.heads = kullanilan.map((qid) => t.heads.find((h) => h.quoteId === qid) ?? yeniBaslik(qid, bugun));
+  t.heads = kullanilan.map((qid) => t.heads.find((h) => h.quoteId === qid) ?? teklifBasligi(r, qid, bugun));
 }
 
 const firmaAdi = (r: PurchaseRequest, t: Taslak, quoteId: string): string => {
