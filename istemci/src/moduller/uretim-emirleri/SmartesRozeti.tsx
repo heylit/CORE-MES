@@ -73,6 +73,15 @@ export function SmartesRozeti({ durum, gonderilmez, ipucu, hata = false, baslik 
 
 const onePlan = (d: SmartesRozetDurumu | null) => d === 'durdu' || d === 'yeniden-denenecek' || d === 'guncelleme-bekliyor' || d === 'proje-bekliyor' || d === 'sirada';
 
+// 4760: emir CORE'a eşitlenmeyi bekliyor. Eşitlemeyi yalnız yönetici açar; başkası durumu görür.
+const DEVREYE_METNI: Record<NonNullable<SmartesEmirBilgisi['devreye']>, string> = { bekliyor: 'Devreye alma bekliyor', 'onay-bekliyor': 'Devreye alma onay bekliyor' };
+function DevreyeDurumu({ bilgi }: { bilgi: SmartesEmirBilgisi | null }) {
+  const acar = useOturum().data?.islemler.includes('ayarlar.yaz') === true;
+  if (bilgi === null || bilgi.devreye === null) return null;
+  const metin = DEVREYE_METNI[bilgi.devreye];
+  return acar ? <Link className="tc-smartes-devreye" to={`/smartes/devreye-alma/${String(bilgi.emirId)}`}>{metin}</Link> : <small className="tc-smartes-devreye">{metin}</small>;
+}
+
 // Liste hücresi: emrin toplam rozeti; altında öne çıkan adım ("OP 20 Freze") ve kısa neden, ya da "2/2 adım" (dokunmatikte ipucu okunmaz).
 export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi | null; hata: boolean }) {
   const t = bilgi?.toplam ?? null;
@@ -85,6 +94,7 @@ export function SmartesEmirHucresi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
       <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} hata={hata} ipucu={t?.neden} baslik={telefon && t?.durum != null} />
       {!hata && t?.durum === 'gonderildi' && <small className="tc-smartes-alt">{t.gonderilen}/{t.toplam} adım</small>}
       {!hata && one && <small className="tc-smartes-alt"><span className="tc-smartes-op">OP {one.opNo} {one.ad}</span>{t?.neden && <> · {t.neden}</>}</small>}
+      {!hata && <DevreyeDurumu bilgi={bilgi} />}
     </span>
   );
 }
@@ -99,6 +109,7 @@ export function SmartesEmirBasligi({ bilgi, hata }: { bilgi: SmartesEmirBilgisi 
     <>
       <SmartesRozeti durum={t?.durum ?? null} gonderilmez={t?.gonderilmez ?? 'adim-disi'} ipucu={ipucu} hata={hata} baslik />
       {!hata && t?.durum === 'smartesten' && t.neden !== null && <small className="tc-smartes-alt">{t.neden}</small>}
+      {!hata && <DevreyeDurumu bilgi={bilgi} />}
       {!hata && t?.durum === 'durdu' && (izlemeGorur
         ? <Link className="tc-smartes-izleme" to="/guvenlik/baglantilar">Bağlantı izlemede aç</Link>
         : <small className="tc-smartes-izleme">Yöneticiye bildirin</small>)}

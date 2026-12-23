@@ -53,3 +53,9 @@ export function bitmisSecimi(metin: string): { adet: number; konumId: number | n
 // Yetmeyen satırın iletisi: ne kadar eksik olduğu yazılmadan reddedilmez.
 export const yetmeyenIletisi = (g: { opNo: number; ad: string; eksik: string; birim: string | null }): string =>
   `OP ${String(g.opNo)} · ${g.ad}: CORE stoğunda ${g.eksik.replace('.', ',')}${g.birim === null ? '' : ` ${g.birim}`} eksik. Hiçbir şey yazılmadı.`;
+
+// Onaya gönderilen satırların karşılaştırılan metni: tür, adım, malzeme, adet, miktar ve bitmiş parçanın gireceği yer. Önerilen adet ve kaynak
+// raf canlı sayımla değiştiği için dışarıdadır; onları onaylayan kendi ekranında görür.
+export const satirMetni = (
+  sonAlmaId: number | null, satirlar: readonly { tur: string; isEmriId: number; malzemeId: number | null; oncekiOpNo: number | null; adet: number; miktar: string | null; konumId: number | null }[],
+): string => JSON.stringify([sonAlmaId, satirlar.map((x) => JSON.stringify([x.tur, x.isEmriId, x.malzemeId, x.oncekiOpNo, x.adet, x.miktar === null ? null : Number(x.miktar), x.konumId])).sort()]);

@@ -11,6 +11,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { EmirFisleriCevabi, EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -22,8 +23,10 @@ import { emirlerinNetSarfi, kapanisStokDurumlari as stokDurumlari, logoIcinMalze
 import { devreyeFarkYaz, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import {
-  DEVREYE_BITMIS_SEC, DEVREYE_BOS, DEVREYE_DEGISTI, DEVREYE_FARK_GECERSIZ, DEVREYE_GERI_ALINAMAZ, DEVREYE_HAMMADDE_SEC, DEVREYE_SECIM_GECERSIZ, DEVREYE_SON_DEGIL, DEVREYE_YALNIZ_YONETICI, devreyeListesi, REZERVE_BILINMIYOR,
+  DEVREYE_BASKASININ_ISTEGI, DEVREYE_BITMIS_SEC, DEVREYE_BOS, DEVREYE_DEGISTI, DEVREYE_FARK_GECERSIZ, DEVREYE_GERI_ALINAMAZ, DEVREYE_HAMMADDE_SEC, DEVREYE_ISTEK_ESKI, DEVREYE_ISTEK_KAPANDI,
+  DEVREYE_ISTEK_VAR, DEVREYE_KENDI_ISTEGI, DEVREYE_ONAY_GEREKLI, DEVREYE_ONAY_KAPALI, DEVREYE_SECIM_GECERSIZ, DEVREYE_SON_DEGIL, DEVREYE_YALNIZ_YONETICI, devreyeListesi, REZERVE_BILINMIYOR,
 } from './devreye-alma.ts';
+import { devreyeDurumlari } from './devreye-alma-farklari.ts';
 import { CORE_FAZLA, GECMIS_OKUNUYOR, SAYIM_ESKI, TABAN_YOK } from './devreye-alma-kurallar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { listeKayitlari } from './kurallar.ts';
@@ -501,7 +504,7 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.equal(await listede(e), undefined);
     const iz = (await tamam<DevreyeKayitlariCevabi>(c.yazan, 'GET', `/smartes/devreye-alma/${String(e.id)}/kayitlar`)).kayitlar;
     assert.deepEqual(iz.map(({ zaman: _, ...x }) => x), [{
-      id, kisiAd: 'ORN yönetici', gerekce: 'ORN depo sayıldı', hammadde: 'dusme', bitmisKarari: 'girme', geriAlma: null,
+      id, kisiAd: 'ORN yönetici', onayli: false, hazirlayanAd: null, gerekce: 'ORN depo sayıldı', hammadde: 'dusme', bitmisKarari: 'girme', geriAlma: null,
       satirlar: [
         { tur: 'girdi', opNo: 10, oncekiOpNo: null, adet: 100, miktar: '50', malzeme: iz[0]?.satirlar[0]?.malzeme ?? '', birim: iz[0]?.satirlar[0]?.birim ?? null },
         { tur: 'bitmis', opNo: 30, oncekiOpNo: null, adet: 20, miktar: '20', malzeme: iz[0]?.satirlar[1]?.malzeme ?? '', birim: iz[0]?.satirlar[1]?.birim ?? null },
@@ -1225,6 +1228,222 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     await assert.rejects(o().vt.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [e.id, baska.id]), /SmartES'ten gelen/);
   });
 
+  // ---- İkinci kişi onayı ------------------------------------------------------------------------------------------------------------
+  const ikinciOnay = (deger: boolean) => tamam(c.yazan, 'POST', '/ayarlar/smartes.devreye-dort-goz/degistir', { deger });
+  const istekAc = (e: Emir, payload: unknown, cerez = c.yazan) => istek(cerez, 'POST', `/smartes/devreye-alma/${String(e.id)}/onaya-gonder`, payload);
+  const istegi = async (e: Emir, g: YazEki = {}): Promise<number> => {
+    const r = await istekAc(e, await govde(e, g));
+    assert.equal(r.statusCode, 200, r.body);
+    return (r.json() as { id: number }).id;
+  };
+  const istekte = (e: Emir, id: number, komut: 'onayla' | 'reddet' | 'geri-cek', payload: unknown, cerez = c.onayci) =>
+    istek(cerez, 'POST', `/smartes/devreye-alma/${String(e.id)}/istekler/${String(id)}/${komut}`, payload);
+  const onaycininki = (e: Emir) => tamam<DevreyeOnizlemesi>(c.onayci, 'GET', `/smartes/devreye-alma/${String(e.id)}`);
+  const onayla = async (e: Emir, id: number, cerez = c.onayci) => istekte(e, id, 'onayla', { ozet: (await onaycininki(e)).ozet }, cerez);
+  const kaldi = async (is: Promise<{ statusCode: number; body: string }>, kod: number, ileti: string): Promise<void> => {
+    const once = await yazilanlar();
+    const r = await is;
+    assert.equal(r.statusCode, kod, r.body);
+    assert.ok(r.body.includes(ileti), r.body);
+    assert.deepEqual(await yazilanlar(), once, 'hiçbir şey yazılmaz');
+  };
+  const onaylaYazan = async (e: Emir, id: number): Promise<void> => { const r = await onayla(e, id); assert.equal(r.statusCode, 200, r.body); };
+
+  describe('ikinci kişi onayı açıkken', () => {
+    before(() => ikinciOnay(true));
+    after(() => ikinciOnay(false));
+
+    test('T38 (kabul 11): istek hiçbir satır yazmaz; hazırlayan onaylayamaz ve reddedemez; ikinci kişi hazırlayanın seçimini görür ve yazar, iz iki kişiyi de taşır', async () => {
+      const u = await kendiUrunu('ORN-I-1');
+      const e = await al('ORN-I1', u.kod, DUZ);
+      await depoda(u.hm, '80');
+      await ilerlet(e, [125, 60, 20]);
+      const secim: YazEki = { farklar: [[10, 20]], girdiler: `${String(adimi(e, 10))}:${String(u.hm)}:90`, bitmisKarari: 'gir', gerekce: 'ORN hazırlayanın gerekçesi' };
+      const g = await govde(e, secim);
+      assert.deepEqual([(await onizle(e)).ikinciOnay, (await onizle(e)).istek], [true, null]);
+      await kaldi(gonder(e, g), 409, DEVREYE_ONAY_GEREKLI);
+      const once = await yazilanlar();
+      const id = await istegi(e, secim);
+      assert.deepEqual(await yazilanlar(), once, 'istek sayım ve stok yazmaz');
+      const benimki = await onizle(e, []);
+      const onunki = await onaycininki(e);
+      assert.deepEqual([benimki.istek?.benim, onunki.istek?.benim, onunki.istek?.hazirlayanAd, onunki.istek?.gerekce, onunki.istek?.hammadde, onunki.istek?.bitmisKarari, onunki.istek?.engel],
+        [true, false, 'ORN yönetici', 'ORN hazırlayanın gerekçesi', 'dus', 'gir', null]);
+      assert.deepEqual([onunki.adimlar[0]?.secilen, onunki.girdiler[0]?.adet, onunki.ozet], [20, 90, benimki.ozet], 'sorgudaki seçim değil, istekteki');
+      assert.equal(onunki.ozet, g.ozet);
+      await kaldi(onayla(e, id, c.yazan), 403, DEVREYE_KENDI_ISTEGI);
+      await kaldi(istekte(e, id, 'reddet', { gerekce: 'ORN' }, c.yazan), 403, DEVREYE_KENDI_ISTEGI);
+      await kaldi(istekte(e, id, 'geri-cek', {}), 403, DEVREYE_BASKASININ_ISTEGI);
+      await kaldi(onayla(e, id, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
+      await kaldi(istekte(e, id, 'reddet', { gerekce: 'ORN' }, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
+      await kaldi(istekAc(e, g, c.ayarci), 403, DEVREYE_YALNIZ_YONETICI);
+      const r = await onayla(e, id);
+      assert.equal(r.statusCode, 200, r.body);
+      assert.deepEqual([await stokta(u.hm), await stokta(u.urun), (await onizle(e)).adimlar[0]?.core], [35, 20, 120]);
+      const [k] = await kayitlari(e);
+      assert.deepEqual([k?.id, k?.onayli, k?.hazirlayanAd, k?.kisiAd, k?.gerekce], [(r.json() as { id: number }).id, true, 'ORN yönetici', 'ORN onaycı', 'ORN hazırlayanın gerekçesi']);
+      const denetim = JSON.stringify(await o().sahip.tek("SELECT govde FROM denetim_kaydi WHERE yol LIKE '/smartes/devreye-alma/%/onayla' AND govde::text LIKE '%' || $1 || '%' ORDER BY id DESC LIMIT 1", [e.no]));
+      assert.match(denetim, new RegExp(`"hazirlayanId":${String(yoneticiId)}`));
+      await kaldi(istekte(e, id, 'onayla', { ozet: g.ozet }), 409, DEVREYE_ISTEK_KAPANDI);
+      // Geri alma ikinci onay istemez.
+      await geriAlindi(e, (r.json() as { id: number }).id);
+      assert.deepEqual([await stokta(u.hm), await stokta(u.urun)], [80, 0]);
+    });
+
+    test('T39: yazılacak satır değiştiyse 409; yalnız canlı adet değiştiyse yeni özetle onaylanır; emirde tek bekleyen istek; ret nedeni görünür, geri çekilen yeniden hazırlanır', async () => {
+      const u = await kendiUrunu('ORN-I-2');
+      const e = await al('ORN-I2', u.kod, DUZ);
+      await depoda(u.hm, '100');
+      await ilerlet(e, [125, 60, 20]);
+      const ilk = await istegi(e);
+      await kaldi(istekAc(e, await govde(e)), 409, DEVREYE_ISTEK_VAR);
+      assert.equal((await istekte(e, ilk, 'reddet', { gerekce: ' ' })).statusCode, 400);
+      assert.equal((await istekte(e, ilk, 'reddet', { gerekce: 'ORN adet yanlış' })).statusCode, 200);
+      const ret = await onizle(e);
+      assert.deepEqual([ret.istek, ret.sonRet?.kisiAd, ret.sonRet?.neden], [null, 'ORN onaycı', 'ORN adet yanlış']);
+      const ikinci = await istegi(e);
+      assert.equal((await onizle(e)).sonRet, null);
+      assert.equal((await istekte(e, ikinci, 'geri-cek', {}, c.yazan)).statusCode, 200);
+      assert.equal((await onizle(e)).sonRet, null, 'sonraki istekten önceki ret eskimiştir');
+      await kaldi(onayla(e, ikinci), 409, DEVREYE_ISTEK_KAPANDI);
+      const id = await istegi(e);
+      const eskiOzet = (await onaycininki(e)).ozet;
+      // SmartES adedi ilerler: seçilen 25 aynıdır, ekran tazelenince onaylanır.
+      await ilerlet(e, [131, 60, 20]);
+      await kaldi(istekte(e, id, 'onayla', { ozet: eskiOzet }), 409, DEVREYE_DEGISTI);
+      const taze = await onaycininki(e);
+      assert.deepEqual([taze.istek?.engel, taze.adimlar[0]?.fark, taze.adimlar[0]?.secilen], [null, 31, 25]);
+      // SmartES okuması sürerken neden okumadır, istek eskimiş sayılmaz.
+      await o().sahip.sorgu("UPDATE smartes_is_emri SET son_okuma = now() + interval '1 hour' WHERE smartes_id = $1", [e.satirlar[0]]);
+      assert.equal((await onaycininki(e)).istek?.engel, SAYIM_ESKI);
+      await kaldi(onayla(e, id), 409, SAYIM_ESKI);
+      // Geçmiş adet büyür: hammaddesi düşülecek adet artık başkadır.
+      await ilerlet(e, [131, 60, 20]);
+      await duzelt(e, 10, 3);
+      assert.equal((await onaycininki(e)).istek?.engel, DEVREYE_ISTEK_ESKI);
+      await kaldi(onayla(e, id), 409, DEVREYE_ISTEK_ESKI);
+      assert.equal((await istekte(e, id, 'geri-cek', {}, c.yazan)).statusCode, 200);
+      await onaylaYazan(e, await istegi(e));
+      assert.equal(await stokta(u.hm), 34.5);
+    });
+
+    test('T39: SmartES adedi seçilen farkın altına inerse istek eskimiştir; ekran yine açılır ve geri çekilir', async () => {
+      const u = await kendiUrunu('ORN-I-3');
+      const e = await al('ORN-I3', u.kod, DUZ);
+      await ilerlet(e, [125, 60, 20]);
+      const id = await istegi(e, { hammadde: 'dusme' });
+      await ilerlet(e, [110, 60, 20]);
+      const d = await onaycininki(e);
+      assert.deepEqual([d.istek?.engel, d.adimlar[0]?.fark], [DEVREYE_ISTEK_ESKI, 10]);
+      await kaldi(onayla(e, id), 409, DEVREYE_ISTEK_ESKI);
+      assert.equal((await istekte(e, id, 'geri-cek', {}, c.yazan)).statusCode, 200);
+    });
+
+    test('T52: istek beklerken son devreye alma geri alınırsa istek eski satırlarla onaylanamaz, hazırlayan geri çeker', async () => {
+      const u = await kendiUrunu('ORN-I-4');
+      const e = await al('ORN-I4', u.kod, DUZ);
+      await depoda(u.hm, '100');
+      await ilerlet(e, [125, 60, 20]);
+      const yalnizFark = (adet: number): YazEki => ({ farklar: [[10, adet]], girdiler: `${String(adimi(e, 10))}:${String(u.hm)}:0`, bitmis: '0' });
+      const ilk = await istegi(e, yalnizFark(5));
+      const alma = (await onayla(e, ilk)).json() as { id: number };
+      // Yalnız sayım farkı yazan istek: geri alma satırlarını değiştirmez, yine de önceki devreye almanın üstüne hazırlanmıştır.
+      const id = await istegi(e, yalnizFark(20));
+      assert.equal((await onaycininki(e)).istek?.engel, null);
+      await geriAlindi(e, alma.id);
+      assert.equal((await onaycininki(e)).istek?.engel, DEVREYE_ISTEK_ESKI);
+      await kaldi(onayla(e, id), 409, DEVREYE_ISTEK_ESKI);
+      assert.equal((await istekte(e, id, 'geri-cek', {}, c.yazan)).statusCode, 200);
+      assert.equal((await onizle(e)).istek, null);
+    });
+
+    test('T53: istek beklerken ayar kapanır: kendiliğinden yazılmaz, hazırlayan yine onaylayamaz, doğrudan yazılamaz; ikinci kişi onaylar ya da geri çekilince tek kişi yazar', async () => {
+      const u = await kendiUrunu('ORN-I-5');
+      const [e, f] = [await al('ORN-I5', u.kod, DUZ), await al('ORN-I5B', u.kod, DUZ)];
+      const [id, idF] = [await istegi(e, { hammadde: 'dusme' }), await istegi(f, { hammadde: 'dusme' })];
+      const once = await yazilanlar();
+      await ikinciOnay(false);
+      try {
+        assert.deepEqual(await yazilanlar(), once);
+        await kaldi(onayla(e, id, c.yazan), 403, DEVREYE_KENDI_ISTEGI);
+        await kaldi(gonder(e, await govde(e, { hammadde: 'dusme' })), 409, DEVREYE_ISTEK_VAR);
+        await onaylaYazan(f, idF);
+        assert.equal((await istekte(e, id, 'geri-cek', {}, c.yazan)).statusCode, 200);
+        await kaldi(istekAc(e, await govde(e, { hammadde: 'dusme' })), 409, DEVREYE_ONAY_KAPALI);
+        await yaz(e, { hammadde: 'dusme' });
+        assert.deepEqual((await kayitlari(e)).map((k) => [k.onayli, k.hazirlayanAd, k.kisiAd]), [[false, null, 'ORN yönetici']]);
+      } finally {
+        await ikinciOnay(true);
+      }
+    });
+
+    test('aynı anda iki onaydan, onay ile geri çekmeden ve iki istekten yalnız biri geçer', async () => {
+      const u = await kendiUrunu('ORN-I-6');
+      const e = await al('ORN-I6', u.kod, DUZ);
+      await depoda(u.hm, '100');
+      const g = await govde(e);
+      const istekler = await kilitBeklerken(e.id, 2, () => [istekAc(e, g), istekAc(e, g, c.onayci)]);
+      assert.deepEqual(istekler.map((x) => x.statusCode).sort(), [200, 409]);
+      assert.ok(istekler.find((x) => x.statusCode === 409)?.body.includes(DEVREYE_ISTEK_VAR));
+      const id = (istekler.find((x) => x.statusCode === 200)!.json() as { id: number }).id;
+      const oteki = istekler[0]?.statusCode === 200 ? c.onayci : c.yazan;
+      const { ozet } = await onaycininki(e);
+      const r = await kilitBeklerken(e.id, 2, () => [istekte(e, id, 'onayla', { ozet }, oteki), istekte(e, id, 'onayla', { ozet }, oteki)]);
+      assert.deepEqual(r.map((x) => x.statusCode).sort(), [200, 409]);
+      assert.equal(await stokta(u.hm), 50);
+      const f = await al('ORN-I6B', u.kod, DUZ);
+      const idF = await istegi(f);
+      const { ozet: ozetF } = await onaycininki(f);
+      // Onay emir kilidini beklerken geri çekme geçer; onay artık bekleyen istek bulmaz.
+      const [onay, geri] = await kilitBeklerken(f.id, 1, () => [istekte(f, idF, 'onayla', { ozet: ozetF }), istekte(f, idF, 'geri-cek', {}, c.yazan)]);
+      assert.deepEqual([onay?.statusCode, geri?.statusCode], [409, 200]);
+      assert.equal(await stokta(u.hm), 50);
+    });
+
+    test('T46: istek kısıtları doğrudan veritabanında', async () => {
+      const e = await al('ORN-I7', 'ORN-DZ-1', DUZ);
+      const id = await istegi(e, { hammadde: 'dusme' });
+      const { baska } = (await o().sahip.tek<{ baska: number }>("SELECT id AS baska FROM kisi WHERE kullanici_adi = 'dv-onayci'"))!;
+      const reddet = (sql: string, p: unknown[], kisit: RegExp) => assert.rejects(o().sahip.sorgu(sql, p), kisit);
+      const karar = (durum: string, ek = '') => `UPDATE smartes_devreye_alma_istegi SET durum = '${durum}', karar_kisi_id = $2, karar_zamani = now()${ek} WHERE id = $1`;
+      await reddet(`INSERT INTO smartes_devreye_alma_istegi (uretim_emri_id, hazirlayan_kisi_id, gerekce, farklar, girdiler, onler, bitmis, satir_ozeti) VALUES ($1, $2, 'ORN', '', '', '', '', repeat('a', 64))`, [e.id, baska], /tek_bekleyen/);
+      await reddet(karar('reddedildi', ", karar_notu = 'ORN'"), [id, yoneticiId], /ikinci_kisi/);
+      await reddet(karar('geri_cekildi'), [id, baska], /ikinci_kisi/);
+      await reddet(karar('reddedildi'), [id, baska], /istegi_ret/);
+      await reddet(karar('onaylandi'), [id, baska], /istegi_alma/);
+      await reddet("UPDATE smartes_devreye_alma_istegi SET durum = 'geri_cekildi' WHERE id = $1", [id], /istegi_karar/);
+      await o().sahip.sorgu(karar('geri_cekildi'), [id, yoneticiId]);
+    });
+
+    test('T40: emir hücresi listeyle aynı emirleri gösterir, onay bekleyeni ayırır, adet taşımaz; sorgu sayısı emir sayısıyla büyümez', async () => {
+      const e = await al('ORN-I8', 'ORN-DZ-1', DUZ);
+      const bos = await al('ORN-I8B', 'ORN-DZ-1', [['TRX10', 0], ['ORNFB10', 0], ['TRX20', 0]]);
+      const hucreler = async () => new Map((await tamam<SmartesEmirDurumlariCevabi>(c.yazan, 'GET', `/smartes/emir-durumlari?emir=${(await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emri WHERE smartes_no IS NOT NULL')).map((x) => x.id).join(',')}`)).emirler.map((x) => [x.emirId, x.devreye]));
+      assert.deepEqual([(await hucreler()).get(e.id), (await hucreler()).get(bos.id)], ['bekliyor', null]);
+      const id = await istegi(e, { hammadde: 'dusme' });
+      const h = await hucreler();
+      const l = (await listesi()).satirlar;
+      assert.equal(l.length, (await listesi()).toplam, 'liste tek sayfada');
+      assert.deepEqual([...h].filter(([, d]) => d !== null).map(([x, d]) => [x, d === 'onay-bekliyor']).sort(), l.map((x) => [x.uretimEmriId, x.onayBekliyor]).sort());
+      assert.equal(h.get(e.id), 'onay-bekliyor');
+      await onaylaYazan(e, id);
+      assert.equal((await hucreler()).get(e.id), null);
+      const say = async (idler: number[]): Promise<number> => {
+        let n = 0;
+        await o().vt.tx(async (db) => {
+          const sayan = { sorgu: (...a: Parameters<Db['sorgu']>) => { n += 1; return db.sorgu(...a); }, tek: (...a: Parameters<Db['tek']>) => { n += 1; return db.tek(...a); } } as Db;
+          await devreyeDurumlari(sayan, idler);
+        });
+        return n;
+      };
+      const hepsi = l.map((x) => x.uretimEmriId);
+      const almali = hepsi.filter((x) => l.find((y) => y.uretimEmriId === x)!.kalan);
+      assert.ok(almali.length > 0 && hepsi.length > 5);
+      assert.equal(await say(hepsi), await say([almali[0]!]));
+      assert.equal(await say([]), 0);
+    });
+  });
+
   // SmartES makine kayıtlarıyla canlı sayım: istasyonlar SmartES'ten sayılır, kayıt okuma turundan geçer.
   describe('canlı SmartES sayımıyla', () => {
     let kullanici = '';
@@ -1411,6 +1630,34 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       assert.deepEqual(await tamam<DevreyeSayimCevabi>(c.yazan, 'POST', `/smartes/devreye-alma/${String(e.id)}/sayimlari-dene`, {}), { toplam: 1, yazilan: 1, bekleyen: 0, nedenler: [] });
       await reddedildi(e, id, /ORN istasyon b.*yerinde değil.*Üretim sayımı · emir/);
       await duraklat(e, 20);
+    });
+
+    test('T62, T63: onay beklerken canlı sayım hammaddeyi tüketir: satırlar aynıyken stok yetmezse 409, eksiye düşmez; art arda sayımda tazelenen ekran onaylanır', async () => {
+      const u = await kendiUrunu('ORN-C-11');
+      const e = await al('ORN-C11', u.kod, DUZ);
+      await depoda(u.hm, '52');
+      await baslat(e, 10);
+      await ikinciOnay(true);
+      try {
+        const id = await istegi(e);
+        const { ozet } = await onaycininki(e);
+        await oku('ORN-C11', [{ id: 47_711, op: 'TRX10', makine: 'a', ok: 10 }]);
+        assert.deepEqual([(await core(e))[0], await stokta(u.hm)], [[10, 110, 0], 47], 'canlı sayım kendi hammaddesini düşer');
+        await ilerlet(e, [110, 60, 20]);
+        await kaldi(istekte(e, id, 'onayla', { ozet }), 409, DEVREYE_DEGISTI);
+        const d = await onaycininki(e);
+        assert.deepEqual([d.istek?.engel, d.girdiler[0]?.adet, d.girdiler[0]?.eksik], [null, 100, '3']);
+        await kaldi(istekte(e, id, 'onayla', { ozet: d.ozet }), 409, 'Hiçbir şey yazılmadı');
+        assert.equal(await stokta(u.hm), 47);
+        await depoda(u.hm, '10');
+        await oku('ORN-C11', [{ id: 47_711, op: 'TRX10', makine: 'a', ok: 12 }]);
+        await ilerlet(e, [112, 60, 20]);
+        await onaylaYazan(e, id);
+        assert.equal(await stokta(u.hm), 6);
+      } finally {
+        await ikinciOnay(false);
+      }
+      await duraklat(e, 10);
     });
   });
 

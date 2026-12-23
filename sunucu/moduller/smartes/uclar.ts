@@ -12,9 +12,9 @@ import {
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  devreyeGeriAlGovdesi, devreyeGeriAlmaOnizlemesi, devreyeKayitlariCevabi, devreyeListeCevabi, devreyeListeSorgusu, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeSayimCevabi, devreyeSorgusu, devreyeYazCevabi, devreyeYazGovdesi,
+  devreyeGeriAlGovdesi, devreyeGeriAlmaOnizlemesi, devreyeIstekParametresi, devreyeKayitlariCevabi, devreyeListeCevabi, devreyeListeSorgusu, devreyeOnayGovdesi, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeRetGovdesi, devreyeSayimCevabi, devreyeSorgusu, devreyeYazCevabi, devreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
+import { devreyeGeriAl, devreyeGeriAlmaOnizle, devreyeIstegiBirak, devreyeIstegiGonder, devreyeIstegiOnayla, devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -384,6 +384,64 @@ export const uclar = [
     isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
       const r = await devreyeYaz(db, kullanici, parametre.uretimEmriId, govde);
       denetimEki([{ olay: 'SmartES emri devreye alındı', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, devreyeAlmaId: r.id, satirSayisi: r.satirSayisi }]);
+      return { id: r.id };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/onaya-gonder',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeParametresi,
+    govde: devreyeYazGovdesi,
+    cevap: devreyeYazCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devreyeIstegiGonder(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'SmartES devreye alması onaya gönderildi', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, istekId: r.id, satirSayisi: r.satirSayisi }]);
+      return { id: r.id };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/istekler/:istekId/onayla',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeIstekParametresi,
+    govde: devreyeOnayGovdesi,
+    cevap: devreyeYazCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devreyeIstegiOnayla(db, kullanici, parametre.uretimEmriId, parametre.istekId, govde);
+      denetimEki([{
+        olay: 'SmartES emri ikinci kişi onayıyla devreye alındı', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, istekId: parametre.istekId, hazirlayanId: r.hazirlayanId, devreyeAlmaId: r.id,
+        satirSayisi: r.satirSayisi,
+      }]);
+      return { id: r.id };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/istekler/:istekId/reddet',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeIstekParametresi,
+    govde: devreyeRetGovdesi,
+    cevap: devreyeYazCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devreyeIstegiBirak(db, kullanici, parametre.uretimEmriId, parametre.istekId, govde.gerekce);
+      denetimEki([{ olay: 'SmartES devreye alma isteği reddedildi', uretimEmriId: parametre.uretimEmriId, istekId: r.id, hazirlayanId: r.hazirlayanId }]);
+      return { id: r.id };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/istekler/:istekId/geri-cek',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeIstekParametresi,
+    cevap: devreyeYazCevabi,
+    isle: async ({ db, kullanici, parametre, denetimEki }) => {
+      const r = await devreyeIstegiBirak(db, kullanici, parametre.uretimEmriId, parametre.istekId, null);
+      denetimEki([{ olay: 'SmartES devreye alma isteği geri çekildi', uretimEmriId: parametre.uretimEmriId, istekId: r.id }]);
       return { id: r.id };
     },
   }),

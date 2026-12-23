@@ -394,9 +394,9 @@ describe('malzeme resmi (kart #688)', () => {
 describe('UretimEmirleri SmartES sütunu (3346)', () => {
   const smartes = {
     emirler: [
-      { emirId: 1, toplam: { durum: 'gonderildi', gonderilmez: null, gonderilen: 2, toplam: 2, opNo: null, neden: null }, adimlar: [] },
+      { emirId: 1, devreye: null, toplam: { durum: 'gonderildi', gonderilmez: null, gonderilen: 2, toplam: 2, opNo: null, neden: null }, adimlar: [] },
       {
-        emirId: 2, toplam: { durum: 'yeniden-denenecek', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'SmartES yanıt vermedi' },
+        emirId: 2, devreye: null, toplam: { durum: 'yeniden-denenecek', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'SmartES yanıt vermedi' },
         adimlar: [{ isEmriId: 22, opNo: 20, ad: 'Freze', durum: 'yeniden-denenecek', gonderilmez: null, smartesNo: null, neden: 'SmartES yanıt vermedi', yazilamayan: null }],
       },
     ],
@@ -413,18 +413,18 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     const istekler = sunucuKur(OKUYUCU, {
       'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS, UCUNCU, ALINAN, ALINAN_FARKSIZ, PROJELI, GUNCELLENEN])),
       'GET /smartes/emir-durumlari': () => json(200, {
-        emirler: [...smartes.emirler, { emirId: 4, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] },
+        emirler: [...smartes.emirler, { emirId: 4, devreye: null, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] },
           {
-            emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: fark },
+            emirId: 5, devreye: null, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: fark },
             adimlar: [{ isEmriId: 51, opNo: 10, ad: 'Torna', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W5001', neden: fark, yazilamayan: null }],
           },
-          { emirId: 6, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] },
+          { emirId: 6, devreye: null, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] },
           {
-            emirId: 7, toplam: { durum: 'proje-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: 'SmartES’te ORN projesinin açılması bekleniyor' },
+            emirId: 7, devreye: null, toplam: { durum: 'proje-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: 'SmartES’te ORN projesinin açılması bekleniyor' },
             adimlar: [{ isEmriId: 71, opNo: 10, ad: 'Torna', durum: 'proje-bekliyor', gonderilmez: null, smartesNo: null, neden: 'SmartES’te ORN projesinin açılması bekleniyor', yazilamayan: null }],
           },
           {
-            emirId: 8, toplam: { durum: 'guncelleme-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: guncelleme },
+            emirId: 8, devreye: null, toplam: { durum: 'guncelleme-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: guncelleme },
             adimlar: [{ isEmriId: 81, opNo: 10, ad: 'Torna', durum: 'guncelleme-bekliyor', gonderilmez: null, smartesNo: 'ORN-8-10', neden: guncelleme, yazilamayan: null }],
           }],
       } satisfies SmartesEmirDurumlariCevabi),
@@ -443,6 +443,28 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     expect(hucre('EM-8').textContent).toBe(`Güncelleme bekliyorOP 10 Torna · ${guncelleme}`);
     expect(within(hucre('EM-4') as HTMLElement).getByLabelText(/eşlemesi yok/)).toBeTruthy();
     expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=1,2,4,5,6,7,8']);
+  });
+  it('4760: devreye alma ve onay bekleyen emir hücrede yazar; bağlantı yalnız ayar yazana', async () => {
+    const [ALINAN, ONAYLI, HAZIR] = [{ ...PLANLI, id: 5, emirNo: 'EM-5' }, { ...PLANLI, id: 6, emirNo: 'EM-6' }, { ...PLANLI, id: 7, emirNo: 'EM-7' }];
+    const toplam = { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null } as const;
+    const kur = (kisi: typeof OKUYUCU) => {
+      sunucuKur(kisi, {
+        'GET /uretim-emirleri': () => json(200, liste([ALINAN, ONAYLI, HAZIR])),
+        'GET /smartes/emir-durumlari': () => json(200, {
+          emirler: [{ emirId: 5, devreye: 'bekliyor', toplam, adimlar: [] }, { emirId: 6, devreye: 'onay-bekliyor', toplam, adimlar: [] }, { emirId: 7, devreye: null, toplam, adimlar: [] }],
+        } satisfies SmartesEmirDurumlariCevabi),
+      });
+      ac(ekran, '/uretim-emirleri');
+    };
+    const hucre = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no))!.querySelector<HTMLElement>('td[data-baslik="SmartES"]')!;
+    kur(OKUYUCU);
+    await waitFor(() => { expect(hucre('EM-5').textContent).toBe("SmartES'tenDevreye alma bekliyor"); });
+    expect([hucre('EM-6').textContent, hucre('EM-7').textContent]).toEqual(["SmartES'tenDevreye alma onay bekliyor", "SmartES'ten"]);
+    expect(within(hucre('EM-5')).queryByRole('link')).toBeNull();
+    cleanup();
+    vi.unstubAllGlobals();
+    kur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'ayarlar.yaz'] });
+    await waitFor(() => { expect(within(hucre('EM-6')).getByRole('link', { name: 'Devreye alma onay bekliyor' }).getAttribute('href')).toBe('/smartes/devreye-alma/6'); });
   });
   it('okunamazsa "Okunamadı"; Bitenler görünümünde sütun yok', async () => {
     sunucuKur(OKUYUCU, {
@@ -464,7 +486,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
   const toplam = { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 2, opNo: null, neden: null } as const;
   const adim = (opNo: number, yazilamayan: SmartesEmirDurumlariCevabi['emirler'][number]['adimlar'][number]['yazilamayan']) =>
     ({ isEmriId: 100 + opNo, opNo, ad: 'Freze', durum: 'smartesten' as const, gonderilmez: null, smartesNo: null, neden: null, yazilamayan });
-  const takili = (emirId: number): SmartesEmirDurumlariCevabi['emirler'][number] => ({ emirId, toplam, adimlar: [
+  const takili = (emirId: number): SmartesEmirDurumlariCevabi['emirler'][number] => ({ emirId, devreye: null, toplam, adimlar: [
     adim(50, { saglam: 0, hatali: 2, duzeltme: 0, satir: 1, nedenler: [{ kisa: 'SmartES kullanıcısı eşlenmemiş: ORN-OP9', metin: 'SmartES kullanıcısı eşlenmemiş: ORN-OP9. Eşleyin.' }] }),
     adim(40, { saglam: 281, hatali: 0, duzeltme: 0, satir: 3, nedenler: [{ kisa: 'Önceki adımın parçası bu istasyonda yetmiyor', metin: GIRDI }] }),
   ] });
@@ -478,7 +500,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
   const GOREN = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.smartes' as const] };
 
   it('ilk adımın adedi ve nedeni, "+1 adım"; ipucunda her adım tam nedeniyle; hücre o emre süzülmüş listeyi açar; takılı olmayan emirde boş', async () => {
-    sunucuKur(GOREN, yollar([takili(1), { emirId: 2, toplam, adimlar: [adim(10, null)] }]));
+    sunucuKur(GOREN, yollar([takili(1), { emirId: 2, devreye: null, toplam, adimlar: [adim(10, null)] }]));
     ac(ekran, '/uretim-emirleri');
     await waitFor(() => { expect(hucre('EM-1')?.textContent).toBe('OP 40 · 281 adet · Önceki adımın parçası bu istasyonda yetmiyor+1 adım'); });
     const bag = within(hucre('EM-1')!).getByRole('link');
@@ -496,7 +518,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
   });
 
   it('hiçbir emirde yazılamayan yoksa sütun yoktur', async () => {
-    const istekler = sunucuKur(GOREN, yollar([{ emirId: 1, toplam, adimlar: [adim(10, null)] }]));
+    const istekler = sunucuKur(GOREN, yollar([{ emirId: 1, devreye: null, toplam, adimlar: [adim(10, null)] }]));
     ac(ekran, '/uretim-emirleri');
     await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/smartes/emir-durumlari'))).toBe(true); });
     await screen.findAllByText("SmartES'ten");
@@ -520,7 +542,7 @@ describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
   });
 
   it('CSV değeri bütün adımların adedi ve nedenidir; takılı olmayanda boş', () => {
-    expect([yazilamayanCsv(takili(1)), yazilamayanCsv({ emirId: 2, toplam, adimlar: [] }), yazilamayanCsv(null)]).toEqual([TAM.replace('\n', ' | '), null, null]);
+    expect([yazilamayanCsv(takili(1)), yazilamayanCsv({ emirId: 2, devreye: null, toplam, adimlar: [] }), yazilamayanCsv(null)]).toEqual([TAM.replace('\n', ' | '), null, null]);
   });
 });
 

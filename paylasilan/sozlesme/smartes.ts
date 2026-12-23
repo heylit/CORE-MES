@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { DEVREYE_DURUMLARI } from './smartes-devreye-alma.ts';
 import { SMARTES_URETIM_KAYNAKLARI } from './uretim-kaynagi-sabitleri.ts';
 
 // SmartES bağlantısı (kart #778): kod eşlemesi, okunan makine gerçekleşenleri ve iş emri giden kutusu.
@@ -592,6 +593,8 @@ export const smartesEmirDurumlariCevabi = z.object({
     toplam: z.object({
       durum: rozetDurumu, gonderilmez, gonderilen: z.number().int(), toplam: z.number().int(), opNo: z.number().int().nullable(), neden: z.string().nullable(),
     }).strict(),
+    // 4760: SmartES'te ilerlemiş emir CORE'a eşitlenmeyi ya da eşitlemenin onayını bekliyor; ikisi de değilse null.
+    devreye: z.enum(DEVREYE_DURUMLARI).nullable(),
     adimlar: z.array(z.object({
       isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), durum: rozetDurumu, gonderilmez, smartesNo: z.string().nullable(), neden: z.string().nullable(),
       yazilamayan: yazilamayanSayim.nullable(),

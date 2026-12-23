@@ -104,7 +104,7 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
   });
 
   it("SmartES'ten alınan emirde ayar yazan kişi devreye almayı açar; CORE emrinde ya da yetkisiz kişide madde yok (4760)", async () => {
-    const smartes = (durum: 'smartesten' | 'gonderildi') => [{ emirId: 5, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
+    const smartes = (durum: 'smartesten' | 'gonderildi') => [{ emirId: 5, devreye: null, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
     const yonetici = { ...YETKILI, islemler: [...YETKILI.islemler, 'ayarlar.yaz'] } as Kullanici;
     const madde = () => screen.queryByRole('button', { name: 'SmartES devreye alma' });
     for (const [kullanici, durum, metin] of [[YETKILI, 'smartesten', "SmartES'ten"], [yonetici, 'gonderildi', "SmartES'te"]] as const) {
@@ -119,9 +119,9 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
   });
 
   it("devreye alma izi SmartES'ten alınan emrin Kayıtlar sekmesindedir (4760)", async () => {
-    const kayit: DevreyeKaydi = { id: 3, zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: null, bitmisKarari: null, geriAlma: null, satirlar: [] };
+    const kayit: DevreyeKaydi = { id: 3, zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', onayli: false, hazirlayanAd: null, gerekce: 'ORN gerekçe', hammadde: null, bitmisKarari: null, geriAlma: null, satirlar: [] };
     await sayfa({
-      smartes: [{ emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }],
+      smartes: [{ emirId: 5, devreye: null, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }],
       uclar: { 'GET /smartes/devreye-alma/5/kayitlar': () => json(200, { kayitlar: [kayit] }) }, adres: '?sekme=kayitlar',
     });
     expect((await screen.findByRole('table', { name: 'Devreye almalar' })).textContent).toContain('ORN gerekçe');
