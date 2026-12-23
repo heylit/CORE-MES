@@ -1,7 +1,7 @@
 // Geometri kuralları: saf hesap, veritabanı ve saat yok. Ölçüler mm.
 
-import { GEOMETRI_YUZ_TURLERI, HAM_STOK_FORMLARI } from '#paylasilan/sozlesme/geometri.ts';
-import type { GeometriDelikDibi, GeometriIsoGrubu, GeometriOzellikTuru, GeometriTalasliAdim } from '#paylasilan/sozlesme/geometri.ts';
+import { GEOMETRI_CEP_TURLERI, GEOMETRI_TEMEL_OZELLIK_TURLERI, GEOMETRI_YUZ_TURLERI, HAM_STOK_FORMLARI } from '#paylasilan/sozlesme/geometri.ts';
+import type { GeometriDelikDibi, GeometriIsoGrubu, GeometriOzellikTuru, GeometriTalasliAdim, GeometriTanimaDurumu } from '#paylasilan/sozlesme/geometri.ts';
 
 // Güvenilmeyen girdi sınırları (VARSAYIM, kart 1441; geri alma ucuz).
 export const DOSYA_EN_BUYUK_BAYT = 200 * 1024 * 1024;
@@ -13,6 +13,9 @@ export const TUR_BASINA_EN_COK_IS = 5;
 export const MOTOR = 'occt-import-js@0.0.23';
 // Kesin yüz türü (1923 b, 1983 a): ölçüler üçgen ağından kalır, yüz türü ve parametreleri B-rep'ten okunur.
 export const YUZ_MOTORU = 'libcascade@3.1.0';
+// Özellik tanımanın sürümü (4408): 1 yalnız delik, kademe, havşa, pah ve radyüs; 2 cep ve kanal türleri. Artınca eski modeller arka
+// planda yeniden okunur.
+export const TANIMA_SURUMU = 2;
 // Bu sayıdan çok yüzlü modelde yüz listesi yazılmaz (VARSAYIM, kart 1984; geri alma ucuz): tablo ve yanıt büyüklüğü sınırlı kalır.
 export const YUZ_EN_COK = 20_000;
 
@@ -870,6 +873,18 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
   return [...sonuc, ...cepleriTani(yuzler, kenarlar, delikYuzleri, agizYuzleri), ...cevreselKanallariTani(yuzler, komsu)];
 }
 
+// Süre tahmini, bağlama sayısı ve kalibrasyon yalnız bu türleri sayar: cep ve kanal satırları süreyi değiştirmez (4408).
+export const temelOzellikler = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] =>
+  liste.filter((o) => (GEOMETRI_TEMEL_OZELLIK_TURLERI as readonly string[]).includes(o.tur));
+export const cepOzellikleri = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] =>
+  liste.filter((o) => (GEOMETRI_CEP_TURLERI as readonly string[]).includes(o.tur));
+
+// Cep ve kanal bilgisinin durumu: eski sürümle okunmuş model "bekliyor", yeniden okuması tükenmiş model "okunamadi".
+export function tanimaDurumu(a: { tanimaSurumu: number; tanimaDenenen: number | null; tanimaDeneme: number }): GeometriTanimaDurumu {
+  if (a.tanimaSurumu >= TANIMA_SURUMU) return 'guncel';
+  return a.tanimaDenenen === TANIMA_SURUMU && a.tanimaDeneme >= EN_COK_DENEME ? 'okunamadi' : 'bekliyor';
+}
+
 // ---- Cep, kanal, basamak (kart 4408, CAPP K4) ----
 // Taban düz yüzdür; duvar tabana diktir (düzlem ya da ekseni tabana dik silindir) ve tabandan içbükey kenarla ya da taban radyüsüyle
 // yükselir. Eğik duvar, tavanı olan boşluk (T kanal), tabansız boşluk ve eğri taban tanınmaz: yanlış ad yazmaktansa satır yazılmaz.
@@ -1533,6 +1548,11 @@ export function yuzleriEslestir(eski: readonly EslesenYuz[], yeni: readonly Esle
     sonuc.set(e.sira, bulunan.sira);
   }
   return sonuc;
+}
+
+// Yeniden okunan modelin yüz listesi kayıttakiyle sırasıyla aynı mı: yüzey işaretleri ve özellik yüzleri sıraya bağlıdır.
+export function yuzListesiAyni(kayitli: readonly EslesenYuz[], okunan: readonly Omit<EslesenYuz, 'sira'>[]): boolean {
+  return kayitli.length === okunan.length && kayitli.every((k, i) => k.sira === i + 1 && ayniYuzMu(k, { ...okunan[i]!, sira: k.sira }));
 }
 
 // ---- Talaştan kaba süre (kart 3278; 1195 c: yalnız ekranda, rotaya yazılmaz) ----

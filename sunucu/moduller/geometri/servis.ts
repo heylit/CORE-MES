@@ -8,13 +8,14 @@ import type {
   GeometriAnalizCevabi, GeometriDosyaTuru, GeometriDurumu, GeometriHamCevabi, GeometriModelListeCevabi, GeometriModelSatiri, GeometriMontajCevabi, GeometriOzellikCevabi, GeometriSaglikCevabi,
   GeometriIsoGrubu, GeometriKalibrasyonCevabi, GeometriSureCevabi, GeometriTalasliAdim, HamStokFormu, GeometriYuzeyAdimi, GeometriYuzeyCevabi, GeometriYuzeyKaydetGovdesi,
 } from '#paylasilan/sozlesme/geometri.ts';
+import { GEOMETRI_CEP_TURLERI } from '#paylasilan/sozlesme/geometri.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { alinanRevizyonDosyasi, kayitlaraBagliTaslakBelgeler, kayitlaraBagliYayindakiBelgeler, taslagiGorur, yayinlayabilenler } from '../belge-merkezi/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { hammaddeKaliteleri, hammaddeStokOlculeri, kesmeKatsayisi, makineIsMiliGucu, malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  bicimDenetimi, bilesenListesi, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
+  bicimDenetimi, bilesenListesi, cepOzellikleri, EN_COK_DENEME, TANIMA_SURUMU, tanimaDurumu, temelOzellikler, yuzListesiAyni, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
   baglamaSayisi, ozellikSayimi, parcaTipi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, IMZA_SURUMU, IMZA_TUR_BASINA, sekilImzasi, benzerlik, benzerlikNedenleri, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
 } from './kurallar.ts';
 import type { SekilImzasi, GeometriTipi, KalibrasyonCifti, OzellikSayimi, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
@@ -157,11 +158,11 @@ export async function ozellikOku(db: Db, revizyonId: number): Promise<GeometriOz
 async function ozellikCevabi(db: Db, m: Model): Promise<GeometriOzellikCevabi> {
   const revizyonId = m.revizyonId;
   const a = await sorgular.analiz(db, revizyonId);
-  if (a === null || a.ozet !== m.ozet || (await sorgular.yuzOzeti(db, revizyonId)).length === 0) return { revizyonId, motor: null, ozellikler: null, gruplar: null };
+  if (a === null || a.ozet !== m.ozet || (await sorgular.yuzOzeti(db, revizyonId)).length === 0) return { revizyonId, motor: null, tanima: null, ozellikler: null, gruplar: null };
   const ozellikler = (await sorgular.ozellikler(db, revizyonId)).map(({ motor: _m, ...o }) => o);
   // 3281-1: gruplar her okumada hesaplanır; diş tablosu sistem ayarından (boşsa yerleşik).
   const tablo = disTablosuOku(await sistemAyariOku(db, 'geometri.dis-matkap-tablosu'));
-  return { revizyonId, motor: YUZ_MOTORU, ozellikler, gruplar: ozellikGruplari(ozellikler, tablo) };
+  return { revizyonId, motor: YUZ_MOTORU, tanima: tanimaDurumu(a), ozellikler, gruplar: ozellikGruplari(ozellikler, tablo) };
 }
 
 // Montaj ağacı ve bileşen listesi (kart 2109, M1). Bileşen listesi kayıttan her okumada hesaplanır (saf kural); yalnız öneridir.
@@ -321,7 +322,8 @@ async function sureHesapla(
   const hamHacimMm3 = stok?.hamHacimMm3 ?? ham.enAz.a * ham.enAz.b * ham.enAz.c;
   const hamBilgisi = { hamKaynagi: stok === undefined ? 'kutu' as const : 'stok' as const, hamKodu: stok?.kod ?? null, hamFormu: stok?.form ?? null, hamHacimMm3 };
   if (a.hacimMm3 === null) return { ...bos, ...hamBilgisi, neden: 'hacim-yok' };
-  const oz = (await ozellikCevabi(db, m)).ozellikler;
+  const okunan = (await ozellikCevabi(db, m)).ozellikler;
+  const oz = okunan === null ? null : temelOzellikler(okunan);
   const delikler = oz === null ? null : oz.flatMap((o) =>
     o.tur === 'delik' && o.capMm !== null && o.derinlikMm !== null ? [{ capMm: o.capMm, derinlikMm: o.derinlikMm }] : []);
   const t = sureTahmini({ iso, hamHacimMm3, parcaHacimMm3: a.hacimMm3, alanMm2: a.alanMm2, delikler, kc: kc.degerNmm2, gucKw: tezgah.gucKw });
@@ -695,7 +697,7 @@ export async function geometriTuru(vt: Veritabani, surec: GeometriSureci, gunluk
     const yanit = await surec.hesapla(is.dosyaTuru, veri);
     await vt.tx(async (db) => {
       if (yanit.tamam) {
-        await sorgular.analizYaz(db, { revizyonId: is.revizyonId, belgeId: is.belgeId, ozet: is.ozet, motor: MOTOR, olcum: yanit.olcum, sureMs: yanit.sureMs });
+        await sorgular.analizYaz(db, { revizyonId: is.revizyonId, belgeId: is.belgeId, ozet: is.ozet, motor: MOTOR, olcum: yanit.olcum, sureMs: yanit.sureMs, tanimaSurumu: TANIMA_SURUMU });
         await sorgular.montajYaz(db, is.revizyonId, MOTOR, yanit.montaj);
         await sorgular.yuzlerYaz(db, is.revizyonId, YUZ_MOTORU, yanit.yuzler);
         await sorgular.ozelliklerYaz(db, is.revizyonId, YUZ_MOTORU, yanit.yuzler === null ? null : yanit.ozellikler);
@@ -708,6 +710,48 @@ export async function geometriTuru(vt: Veritabani, surec: GeometriSureci, gunluk
     });
   }
   return alinanlar.length;
+}
+
+// Eski sürümle okunmuş modellerin cep ve kanal için yeniden okunması (4408). Yeni model beklemez: yalnız kuyruk boşken, turun kalan
+// yerinde ve aynı tek hesap süreciyle. Yalnız cep ve kanal satırları ile tanıma sürümü yazılır; ölçü, yüz, sağlık, montaj ve iş durumu
+// değişmez. Okunamayan ya da yüz listesi kayıttakinden ayrılan modelde satır silinmez, yalnız deneme yazılır.
+export async function tanimaTuru(vt: Veritabani, surec: GeometriSureci, gunluk: Gunluk, enCok: number): Promise<number> {
+  let okunan = 0;
+  while (okunan < enCok) {
+    const alinan = await vt.tx(async (db) => {
+      // Bu tur sürerken yayına giren model de kuyruğa girer ve eski modellerin önüne geçer.
+      const liste = await modeller(db);
+      await sorgular.kuyrugaEkle(db, liste);
+      if (await sorgular.bekleyenIsVarMi(db)) return null;
+      const revizyonlar = [...new Set(liste.map((m) => m.revizyonId))];
+      const is = await sorgular.tanimaBekleyen(db, revizyonlar, TANIMA_SURUMU, EN_COK_DENEME);
+      return is === null ? null : { is, veri: await dosyaOku(db, is) };
+    });
+    if (alinan === null) break;
+    okunan += 1;
+    const { is, veri } = alinan;
+    const yanit = typeof veri === 'string' ? { tamam: false as const, kalici: true, hata: veri } : await surec.hesapla(is.dosyaTuru, veri);
+    await vt.tx(async (db) => {
+      if (!(await sorgular.isDegismedi(db, is.id, is.surum))) return;
+      const a = await sorgular.analiz(db, is.revizyonId);
+      if (a === null || a.ozet !== is.ozet) return;
+      if (yanit.tamam && yanit.yuzler !== null && yanit.ozellikler !== null && yuzListesiAyni(await sorgular.yuzler(db, is.revizyonId), yanit.yuzler)) {
+        await sorgular.cepSatirlariYaz(db, is.revizyonId, YUZ_MOTORU, GEOMETRI_CEP_TURLERI, cepOzellikleri(yanit.ozellikler));
+        await sorgular.tanimaSurumuYaz(db, is.revizyonId, TANIMA_SURUMU);
+        return;
+      }
+      const onceki = a.tanimaDenenen === TANIMA_SURUMU ? a.tanimaDeneme : 0;
+      await sorgular.tanimaDenemesiYaz(db, is.revizyonId, TANIMA_SURUMU, yanit.tamam || yanit.kalici ? EN_COK_DENEME : onceki + 1);
+      gunluk.uyar(`Cep ve kanal için yeniden okunamadı (revizyon ${String(is.revizyonId)}): ${yanit.tamam ? 'yüz listesi kayıttakiyle aynı değil' : yanit.hata}`);
+    });
+  }
+  return okunan;
+}
+
+// Zamanlayıcının tek turu: önce kuyruk, kalan yerde eski modeller.
+export async function hesapTuru(vt: Veritabani, surec: GeometriSureci, gunluk: Gunluk): Promise<void> {
+  const alinan = await geometriTuru(vt, surec, gunluk);
+  await tanimaTuru(vt, surec, gunluk, TUR_BASINA_EN_COK_IS - alinan);
 }
 
 // Malzemenin yayındaki 3B model revizyonları (3209 a, Risk R2): rota talimat sahnesi kaydında modelin ürüne ait olduğunu denetler.

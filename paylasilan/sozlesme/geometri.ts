@@ -164,9 +164,14 @@ export const geometriOzellikGrubuSemasi = z.object({
   ldOrani: z.number().nullable(),
 });
 export type GeometriOzellikGrubu = z.output<typeof geometriOzellikGrubuSemasi>;
+// Cep ve kanal bilgisi (4408): eski sürümle okunmuş model arka planda yeniden okunur; o zamana dek listede cep ve kanalın olmaması
+// "yok" demek değildir. okunamadi: yeniden okuma tükendi. ozellikler null ise null.
+export const GEOMETRI_TANIMA_DURUMLARI = ['guncel', 'bekliyor', 'okunamadi'] as const;
+export type GeometriTanimaDurumu = (typeof GEOMETRI_TANIMA_DURUMLARI)[number];
 export const geometriOzellikCevabi = z.object({
   revizyonId: z.number().int(),
   motor: z.string().nullable(),
+  tanima: z.enum(GEOMETRI_TANIMA_DURUMLARI).nullable(),
   ozellikler: z.array(geometriOzellikSemasi).nullable(),
   // ozellikler null ise null.
   gruplar: z.array(geometriOzellikGrubuSemasi).nullable(),
