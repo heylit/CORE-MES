@@ -10,7 +10,7 @@ import { DevreyeKayitlari } from './DevreyeKayitlari.tsx';
 import { BOS_SECIM, farkiDegistir, gecerliAdet, girdiyiDegistir, kayitSatirlari, oniDegistir, sayimSonucu, secimSorgusu, yazGovdesi, yazmaEngeli, yazmaOzeti, type DevreyeCevaplari } from './devreye-alma.ts';
 
 const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, kalan: false, onayBekliyor: false, engel: null };
-const ADIM: DevreyeAdimi = { isEmriId: 71, opNo: 10, ad: 'Torna', smartes: 100, core: 100, bekleyen: 0, fark: 0, reddedilen: 0, secilen: 0, engel: null };
+const ADIM: DevreyeAdimi = { isEmriId: 71, opNo: 10, ad: 'Torna', smartes: 100, core: 100, bekleyen: 0, fark: 0, reddedilen: 0, terminalde: 0, secilen: 0, engel: null };
 const GIRDI: DevreyeGirdisi = {
   isEmriId: 71, opNo: 10, adimAd: 'Torna', malzemeId: 3, kod: 'ORN-HM-1', ad: 'ORN çubuk', birim: 'kg', onerilen: 100, adet: 100, ihtiyac: '100', verilen: '12.5', miktar: '87.5',
   kaynaklar: [{ konumId: 4, konum: 'ORN zemin', partiId: 9, lotNo: 'ORN-L1', miktar: '80', eldeki: '80' }], 
@@ -24,7 +24,7 @@ const ON: DevreyeAraParca = {
 const ONIZLEME: DevreyeOnizlemesi = {
   uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', adet: 500, engel: null,
   adimlar: [
-    ADIM, { ...ADIM, isEmriId: 72, opNo: 20, ad: 'Freze', smartes: 85, core: 60, fark: 25, secilen: 25, reddedilen: 5 },
+    ADIM, { ...ADIM, isEmriId: 72, opNo: 20, ad: 'Freze', smartes: 85, core: 58, fark: 25, secilen: 25, reddedilen: 5, terminalde: 2 },
     { ...ADIM, isEmriId: 73, opNo: 30, smartes: 10, core: 20, fark: -10, engel: 'ORN neden' }, { ...ADIM, isEmriId: 74, opNo: 40, ad: 'Kaplama', smartes: null, core: 0, fark: null },
   ],
   girdiler: [GIRDI], araParcalar: [ON, { ...ON, isEmriId: 73, opNo: 30, oncekiOpNo: 20, statuAd: null, yon: 'eksik', var: 40, olmali: 65, konum: 'ORN torna', kaynaklar: [] }],
@@ -196,6 +196,7 @@ describe('Devreye alma önizlemesi (4760)', () => {
     ac('/smartes/devreye-alma/7');
     const metin = async (ad: string) => (await screen.findByRole('table', { name: ad })).textContent ?? '';
     expect(await metin('Adım adetleri')).toContain('5 adet daha önce CORE’da reddedilmiş');
+    expect(await metin('Adım adetleri')).toContain('2 adet terminalde sayıldı diye yazılmadı; farkın içinde değildir.');
     const hammadde = await metin('Düşülecek hammadde');
     for (const m of ['87,5 kg', '80 kg · ORN zemin · lot ORN-L1', '12,5 kg emre önceden verilmiş', '7,5 kg CORE stoğunda yok', 'Sayım kaydı yok', 'Açılış girişi']) expect(hammadde).toContain(m);
     const on = await metin('Adımların önündeki parça');

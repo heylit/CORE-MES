@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { bitmisSecimi, CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, sonrakiAralik, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 
 describe('devreye alma: sayım farkı (4760)', () => {
-  const g = { smartes: 130, core: 100, dusen: 0, telafi: 0, bekleyen: 12, sonradan: { enAz: 0, enCok: 0 }, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
+  const g = { smartes: 130, core: 100, dusen: 0, telafi: 0, bekleyen: 12, terminalde: 0, sonradan: { enAz: 0, enCok: 0 }, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
   test('fark SmartES eksi CORE eksi bekleyendir', () => {
     assert.deepEqual(sayimFarki(g), { fark: 18, engel: null });
     assert.deepEqual(sayimFarki({ ...g, smartes: null }), { fark: null, engel: null }, 'SmartES satırı olmayan adım');

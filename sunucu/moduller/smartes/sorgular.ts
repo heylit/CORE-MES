@@ -1125,17 +1125,39 @@ export function onayToplamlari(db: Db, smartesId: number): Promise<OnayToplamSat
   );
 }
 
-export type DogrudanBekleme = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'eksi-fark';
+// 4851 D4: farkın üretilmiş olabileceği aralığın başı ve o aralıkta tezgâhta çalışmış terminal işi.
+export interface TerminalIzi { pencereBas: Date | null; terminalIsEmriId: number | null }
+
+// Adedin bundan önce okunduğu an (bilinmiyorsa son farkın okunduğu an); okunan adet kuyruğa alınırken yenisi yazılır.
+export async function adetOkumasiYaz(db: Db, smartesId: number, zaman: Date): Promise<Date | null> {
+  const r = await db.tek<{ onceki: Date | null }>(
+    `UPDATE smartes_is_emri_durumu d SET adet_okuma = $2 FROM (SELECT smartes_id, coalesce(adet_okuma, (SELECT max(o.olusma) FROM smartes_adet_onayi o WHERE o.smartes_id = $1)) AS onceki
+                                                                  FROM smartes_is_emri_durumu WHERE smartes_id = $1 FOR UPDATE) e
+      WHERE d.smartes_id = e.smartes_id RETURNING e.onceki`, [smartesId, zaman]);
+  return r?.onceki ?? null;
+}
+
+// Aynı SmartES kaydının terminal işiyle çakışıp kararı bekleyen ya da yazılmamış son adedi: sonradan azalan adet onun düzeltmesi olabilir.
+export async function terminaleBirakilan(db: Db, k: { smartesId: number | null; redId: number | null }, oncekiKimlik: number | null = null): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `SELECT terminal_is_emri_id AS id FROM smartes_adet_onayi
+      WHERE (smartes_id = $1 OR red_id = $2) AND ($3::bigint IS NULL OR id < $3) AND terminal_is_emri_id IS NOT NULL AND durum IN ('bekliyor', 'hata', 'reddedildi')
+      ORDER BY id DESC LIMIT 1`, [k.smartesId, k.redId, oncekiKimlik]);
+  return r?.id ?? null;
+}
+
+export type DogrudanBekleme = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'eksi-fark' | 'terminal-isi';
 
 // 4277: doğrudan kipte doğan satır kendiliğinden yazılır (dogrudan); onay kipinde doğan satır yalnız kişi kararıyla kapanır.
 export async function onaySatiriEkle(
   db: Db,
-  y: { smartesId: number; tur: 'saglam' | 'red'; adet: number; duzeltme: boolean; zaman: Date; dogrudan?: boolean; bekleme?: DogrudanBekleme | null; kullanici?: CozulenKullanici },
+  y: { smartesId: number; tur: 'saglam' | 'red'; adet: number; duzeltme: boolean; zaman: Date; dogrudan?: boolean; bekleme?: DogrudanBekleme | null; kullanici?: CozulenKullanici; terminal?: TerminalIzi },
 ): Promise<void> {
   await db.sorgu(
-    `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, bekleme, smartes_kullanici, smartes_kullanici_adi)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-    [y.smartesId, y.tur, y.adet, y.duzeltme, y.zaman, y.dogrudan ?? false, y.bekleme ?? null, y.kullanici?.kod ?? null, y.kullanici?.ad ?? null],
+    `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, bekleme, smartes_kullanici, smartes_kullanici_adi, pencere_bas, terminal_is_emri_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [y.smartesId, y.tur, y.adet, y.duzeltme, y.zaman, y.dogrudan ?? false, y.bekleme ?? null, y.kullanici?.kod ?? null, y.kullanici?.ad ?? null,
+      y.terminal?.pencereBas ?? null, y.terminal?.terminalIsEmriId ?? null],
   );
 }
 
@@ -1254,10 +1276,10 @@ export async function redOnayToplami(db: Db, redId: number): Promise<{ toplam: n
 
 export async function redOnaySatiriEkle(
   db: Db,
-  y: { redId: number; tur: 'hurda' | 'hatali' | 'sayim-duzeltme'; adet: number; duzeltme: boolean; zaman: Date; dogrudan?: boolean; bekleme?: DogrudanBekleme | null },
+  y: { redId: number; tur: 'hurda' | 'hatali' | 'sayim-duzeltme'; adet: number; duzeltme: boolean; zaman: Date; dogrudan?: boolean; bekleme?: DogrudanBekleme | null; terminal?: TerminalIzi },
 ): Promise<void> {
-  await db.sorgu('INSERT INTO smartes_adet_onayi (red_id, tur, adet, duzeltme, olusma, dogrudan, bekleme) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-    [y.redId, y.tur, y.adet, y.duzeltme, y.zaman, y.dogrudan ?? false, y.bekleme ?? null]);
+  await db.sorgu('INSERT INTO smartes_adet_onayi (red_id, tur, adet, duzeltme, olusma, dogrudan, bekleme, pencere_bas, terminal_is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+    [y.redId, y.tur, y.adet, y.duzeltme, y.zaman, y.dogrudan ?? false, y.bekleme ?? null, y.terminal?.pencereBas ?? null, y.terminal?.terminalIsEmriId ?? null]);
 }
 
 export async function onayKarariYaz(
@@ -1279,7 +1301,7 @@ export const DOGRUDAN_ACIK = "o.dogrudan AND o.durum IN ('bekliyor', 'hata')";
 // Yazılacak satırlar: SmartES satırı (iş emri durumu ya da red kaydı) başına yalnız en eski açık fark (sonraki farklar ondan önce yazılmaz).
 // Hiç denenmemişler ve yeniden denenecekler ayrı sınırla okunur (Risk k4); 24 saatten eski kalıcı hata saatte bir denenir. yeniden: bekleme
 // süresi yok sayılır. 4676: kullanıcı alanı okunamadan bekleyen eski satır (adı da yok) saatlik beklemeye girmez, ilk turda denenir.
-// Sayaç sıfırlanması (eksi-fark) kendiliğinden denenmez; kişi ya da fire eşlemesi bekleyen satır eşleme gelene dek bekler.
+// Terminal işiyle çakışan fark kişi kararı bekler ve sonrakileri tutmaz (4851). Sayaç sıfırlanması (eksi-fark) kendiliğinden denenmez; kişi ya da fire eşlemesi bekleyen satır eşleme gelene dek bekler.
 export interface DogrudanKaynaklari { smartesIdleri: readonly number[]; redIdleri: readonly number[] }
 
 export function dogrudanAdaylari(
@@ -1288,7 +1310,7 @@ export function dogrudanAdaylari(
   const ortak = `FROM smartes_adet_onayi o
       WHERE ${DOGRUDAN_ACIK} AND (o.bekleme IS NULL OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
         AND ($5::bigint[] IS NULL OR o.smartes_id = ANY($5::bigint[]) OR o.red_id = ANY($6::bigint[]))
-        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id
+        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id AND x.bekleme IS DISTINCT FROM 'terminal-isi'
                           AND (x.smartes_id = o.smartes_id OR x.red_id = o.red_id))`;
   return db.sorgu<{ id: number }>(
     `(SELECT o.id::int AS id ${ortak} AND o.deneme_sayisi = 0 ORDER BY o.id LIMIT $3)
@@ -1328,6 +1350,7 @@ export interface DogrudanSatir {
   baslangic: Date | null;
   bitis: Date | null;
   olusma: Date;
+  pencereBas: Date | null;
   smartesKullanici: string | null;
   smartesKullaniciAdi: string | null;
   // İş emri durumu satırının şimdiki hali: kullanıcı kodu çözülemeden bekleyen satır buradan yeniden yorumlanır (red satırında null).
@@ -1340,6 +1363,7 @@ export function dogrudanKilitle(db: Db, id: number): Promise<DogrudanSatir | nul
   return db.tek<DogrudanSatir>(
     `SELECT o.id::int AS id, o.smartes_id::float8 AS "smartesId", o.adet, o.durum, o.dogrudan, o.bekleme, g.is_emri_id AS "isEmriId",
             d.makine_kodu AS "makineKodu", d.baslangic, d0.bitis, o.olusma, o.smartes_kullanici AS "smartesKullanici",
+            coalesce(o.pencere_bas, (SELECT max(p.olusma) FROM smartes_adet_onayi p WHERE p.smartes_id = o.smartes_id AND p.id < o.id), d.baslangic) AS "pencereBas",
             o.smartes_kullanici_adi AS "smartesKullaniciAdi", d0.ham,
             o.red_id::float8 AS "redId", o.tur, d.fire_adi AS "fireAdi", d.is_emri_no AS "isEmriNo"
        FROM smartes_adet_onayi o
@@ -1358,7 +1382,8 @@ export type DogrudanSonuc = (
   // yedek: eşli kişi bulunamadı, ayardaki kişiyle yazıldı (4676).
   | { durum: 'yazildi'; kisiId: number; yedek: boolean; elleGiris: boolean; kaynakAni: Date; tur?: OnayTuru }
   | { durum: 'hata'; hata: string }
-  | { durum: 'bekliyor'; bekleme: DogrudanBekleme }
+  | { durum: 'bekliyor'; bekleme: Exclude<DogrudanBekleme, 'terminal-isi'> }
+  | { durum: 'bekliyor'; bekleme: 'terminal-isi'; terminalIsEmriId: number }
 ) & { kisiKaynagi?: FireKisiKaynagi | null; kullanici?: CozulenKullanici | null };
 
 export async function dogrudanSonucYaz(db: Db, id: number, zaman: Date, r: DogrudanSonuc): Promise<void> {
@@ -1366,13 +1391,13 @@ export async function dogrudanSonucYaz(db: Db, id: number, zaman: Date, r: Dogru
     `UPDATE smartes_adet_onayi
         SET durum = $3, bekleme = $4, hata = $5, karar_veren_kisi_id = $6, karar_zamani = CASE WHEN $3 = 'yazildi' THEN $2::timestamptz END,
             kaynak_ani = coalesce($7, kaynak_ani), deneme_zamani = $2, deneme_sayisi = deneme_sayisi + 1, tur = coalesce($8, tur),
-            kisi_kaynagi = coalesce($9, kisi_kaynagi), yedek_kisi = $10, elle_giris = $14,
+            kisi_kaynagi = coalesce($9, kisi_kaynagi), yedek_kisi = $10, elle_giris = $14, terminal_is_emri_id = coalesce($15, terminal_is_emri_id),
             smartes_kullanici = CASE WHEN $11 THEN $12 ELSE smartes_kullanici END, smartes_kullanici_adi = CASE WHEN $11 THEN $13 ELSE smartes_kullanici_adi END
       WHERE id = $1 AND dogrudan AND durum IN ('bekliyor', 'hata')`,
     [id, zaman, r.durum, r.durum === 'bekliyor' ? r.bekleme : null, r.durum === 'hata' ? r.hata : null,
       r.durum === 'yazildi' ? r.kisiId : null, r.durum === 'yazildi' ? r.kaynakAni : null, r.durum === 'yazildi' ? (r.tur ?? null) : null,
       r.kisiKaynagi?.smartesId ?? null, r.durum === 'yazildi' && r.yedek, r.kullanici != null, r.kullanici?.kod ?? null, r.kullanici?.ad ?? null,
-      r.durum === 'yazildi' && r.elleGiris],
+      r.durum === 'yazildi' && r.elleGiris, r.durum === 'bekliyor' && r.bekleme === 'terminal-isi' ? r.terminalIsEmriId : null],
   );
 }
 
@@ -1413,6 +1438,7 @@ export interface OnayListeSatiri {
   olusma: string;
   isEmriNo: string | null;
   isEmriId: number | null;
+  terminalIsEmriId: number | null;
   smartesSaglam: number | null;
   makineSaglam: number | null;
   istasyonKodu: string | null;
@@ -1429,7 +1455,7 @@ export interface OnayListeSatiri {
 // eşleme (id ve ad anahtarı) varsa anahtarı en büyük olan geçerlidir; servisteki ada göre harita da öyle çözer.
 const ONAY_SECIMI = `SELECT o.id::int AS id, coalesce(o.smartes_id, o.red_id) AS "smartesId",
        CASE WHEN o.red_id IS NOT NULL AND o.durum = 'bekliyor' THEN coalesce(fe.sonuc, 'hurda') ELSE o.tur END AS tur, o.adet, o.duzeltme, o.durum, o.dogrudan, o.bekleme, o.hata, ${zamanMetni('o.olusma')} AS olusma,
-       d.is_emri_no AS "isEmriNo", g.is_emri_id AS "isEmriId", d.saglam AS "smartesSaglam", d.makine_saglam AS "makineSaglam", d.istasyon_kodu AS "istasyonKodu", d.makine_kodu AS "makineKodu",
+       d.is_emri_no AS "isEmriNo", g.is_emri_id AS "isEmriId", o.terminal_is_emri_id AS "terminalIsEmriId", d.saglam AS "smartesSaglam", d.makine_saglam AS "makineSaglam", d.istasyon_kodu AS "istasyonKodu", d.makine_kodu AS "makineKodu",
        ${zamanMetni('d.baslangic')} AS baslangic, o.karar_veren_kisi_id AS "kararVerenKisiId", ${zamanMetni('o.karar_zamani')} AS "kararZamani",
        o.red_nedeni AS "redNedeni", d.fire_adi AS "fireAdi", coalesce(o.smartes_kullanici_adi, o.smartes_kullanici) AS "smartesKullanici"
      FROM smartes_adet_onayi o
@@ -1440,14 +1466,14 @@ const ONAY_SECIMI = `SELECT o.id::int AS id, coalesce(o.smartes_id, o.red_id) AS
 export type OnayGorunumu = 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan';
 
 // 4277: Onay bekliyor kişi kararı isteyenlerdir. Onayla kipinde bütün açık satırlar; doğrudan kipte onay kipinde doğmuş eski satırlar,
-// fire eşlemesi ve sayaç sıfırlanması bekleyenler. Yazılamayan: doğrudan satırın CORE reddi ya da kişi eşlemesi. Karar: kişi kararları
+// fire eşlemesi, sayaç sıfırlanması ve terminal işi kararı bekleyenler. Yazılamayan: doğrudan satırın CORE reddi ya da kişi eşlemesi. Karar: kişi kararları
 // (kendiliğinden yazılan satır Üretim akışındadır). Cakisan: beklerken elle sayım girilmiş, son 30 günde yazılan satırlar (4676).
 function gorunumKosulu(g: OnayGorunumu, kip: 'dogrudan' | 'onayla'): string {
   if (g === 'karar') return "o.durum IN ('onaylandi', 'reddedildi')";
   if (g === 'cakisan') return 'o.elle_giris AND o.karar_zamani >= $1';
   if (g === 'yazilamayan') return "o.dogrudan AND (o.durum = 'hata' OR o.bekleme = 'kisi-eslenmedi')";
   return kip === 'onayla' ? "o.durum IN ('bekliyor', 'hata')"
-    : "o.durum = 'bekliyor' AND (NOT o.dogrudan OR o.bekleme IN ('fire-eslenmedi', 'eksi-fark'))";
+    : "o.durum = 'bekliyor' AND (NOT o.dogrudan OR o.bekleme IN ('fire-eslenmedi', 'eksi-fark', 'terminal-isi'))";
 }
 
 // isEmriIdleri verilirse yalnız o adımların satırları (4761: bir emre süzülmüş liste); null süzgeç yok demektir.

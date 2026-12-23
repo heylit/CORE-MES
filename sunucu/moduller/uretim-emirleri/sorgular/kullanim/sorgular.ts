@@ -328,18 +328,23 @@ export function smartesKullanimlari(db: Db, makineIdleri: readonly number[]): Pr
   );
 }
 
-// 4851: adım bu makineden ayrılmış (kullanımı kapanmış) ve makinede sonradan terminal işi açılmamış mı. Terminal işi açıldıysa SmartES'in
-// geç gelen adedi o işin parçası olabilir.
+// 4851: adım bu makineden ayrılmış (kullanımı kapanmış) mı.
 export async function makinedenAyrilmisMi(db: Db, isEmriId: number, makineId: number): Promise<boolean> {
   const r = await db.tek<{ var: boolean }>(
-    `SELECT s.son IS NOT NULL AND NOT EXISTS (
-              SELECT 1 FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = $2 AND x.is_emri_id IS DISTINCT FROM $1 AND COALESCE(x.bitis, 'infinity') > s.son
-                 AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
-                       ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes') AS var
-       FROM (SELECT max(bitis) AS son FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2) s`,
-    [isEmriId, makineId],
-  );
+    'SELECT EXISTS (SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2 AND bitis IS NOT NULL) AS var', [isEmriId, makineId]);
   return r?.var === true;
+}
+
+// 4851 D4: verilen aralıkta makinede çalışmış, SmartES'in başlatmadığı başka adım (en son başlayan); yoksa null. Uçta bitişen iş kesişmez.
+export async function araliktakiTerminalIsi(db: Db, g: { isEmriId: number; makineId: number; bas: Date; bit: Date }): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `SELECT x.is_emri_id AS id FROM uretim_emirleri_makine_kullanimi x
+      WHERE x.makine_id = $2 AND x.is_emri_id <> $1 AND x.baslama < $4 AND COALESCE(x.bitis, 'infinity') > $3
+        AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
+              ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes'
+      ORDER BY x.baslama DESC, x.id DESC LIMIT 1`,
+    [g.isEmriId, g.makineId, g.bas, g.bit]);
+  return r?.id ?? null;
 }
 
 // Devamda iş, son kapanan makinelerinde sürer: aynı anda kapanan (son duraklatma ya da durdurmanın kapattığı) satırlar.

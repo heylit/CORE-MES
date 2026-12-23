@@ -22,7 +22,7 @@ import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '.
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
-  emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
@@ -2685,17 +2685,38 @@ export async function sayimGecerliligi(
 
 export const sayimKipi = async (db: Db): Promise<SayimYazimiKipi> => sayimYazimiKipi(await sistemAyariOku(db, SAYIM_YAZIMI_AYARI));
 
+// 4851 D4: farkın üretilmiş olabileceği aralıkta tezgâhta terminal işi çalıştıysa adet o işte sayılmış olabilir. Azalan adet, daha önce terminal
+// işine bırakılmış adedin düzeltmesi olabilir: o karar bilinmeden yazılmaz.
+async function cakisanTerminalIsi(db: Db, g: {
+  isEmriId: number | null; makineKodu: string | null; bas: Date | null; bit: Date | null; adet: number; kaynak: { smartesId: number | null; redId: number | null }; oncekiKimlik?: number;
+}): Promise<number | null> {
+  if (g.adet < 0) {
+    const birakilan = await s.terminaleBirakilan(db, g.kaynak, g.oncekiKimlik ?? null);
+    if (birakilan !== null) return birakilan;
+  }
+  const makineId = g.makineKodu === null ? null : koddanTekKayit(await s.eslemeler(db, 'makine'), g.makineKodu);
+  if (g.isEmriId === null || makineId === null || g.bas === null || g.bit === null) return null;
+  return araliktakiTerminalIsi(db, { isEmriId: g.isEmriId, makineId, bas: g.bas, bit: g.bit });
+}
+
 // 4277: doğrudan kipte fark onaysız yazılmak üzere kuyruğa girer (yazımı sayimlariYaz yapar); sayaç sıfırlanması gibi büyük düşüş onaya düşer (Risk k1).
 export async function adetOnayinaAl(db: Db, k: IsEmriDurumuKaydi, zaman: Date, gecerlilik: Date | null, kip: SayimYazimiKipi = 'onayla'): Promise<number> {
   if (gecerlilik === null || !onayaGirerMi(k.baslangic, gecerlilik)) return 0;
   const onceki = await s.onayToplamlari(db, k.smartesId);
   const toplam = onceki.find((x) => x.tur === 'saglam')?.toplam ?? 0;
   const farklar = adetOnayFarklari({ saglam: k.saglam, red: null }, onceki);
+  const oncekiOkuma = k.saglam === null ? null : await s.adetOkumasiYaz(db, k.smartesId, zaman);
   const dogrudan = kip === 'dogrudan';
   const kullanici = farklar.length === 0 ? undefined : kullaniciCoz(k.kullanici, await s.listeSatirlari(db, 'kullanici'));
   for (const f of farklar) {
-    const bekleme = dogrudan && eksiFarkBekler(k.saglam, f.adet, toplam) ? 'eksi-fark' as const : null;
-    await s.onaySatiriEkle(db, { smartesId: k.smartesId, ...f, zaman, dogrudan, bekleme, kullanici });
+    const eksi = dogrudan && eksiFarkBekler(k.saglam, f.adet, toplam);
+    const pencereBas = oncekiOkuma ?? k.baslangic;
+    const terminalIsEmriId = eksi ? null : await cakisanTerminalIsi(db, {
+      isEmriId: await s.tekGidenIsEmri(db, k.isEmriNo, k.operasyonKodu), makineKodu: k.makineKodu, bas: pencereBas, bit: dogrudanKayitAni(zaman, k.bitis), adet: f.adet,
+      kaynak: { smartesId: k.smartesId, redId: null },
+    });
+    const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const : null;
+    await s.onaySatiriEkle(db, { smartesId: k.smartesId, ...f, zaman, dogrudan, bekleme, kullanici, terminal: { pencereBas, terminalIsEmriId } });
   }
   return farklar.length;
 }
@@ -2751,12 +2772,21 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
       denenen.add(id);
       let kaynak: { smartesId: number | null; redId: number | null } = { smartesId: null, redId: null };
       let iz: { kisiKaynagi: s.FireKisiKaynagi | null; kullanici: CozulenKullanici | null } = { kisiKaynagi: null, kullanici: null };
-      const r = await kayitNoktasi(db, async (): Promise<'yazildi' | 'bekledi' | 'atlandi'> => {
+      const r = await kayitNoktasi(db, async (): Promise<'yazildi' | 'bekledi' | 'karar' | 'atlandi'> => {
         const satir = await s.dogrudanKilitle(db, id);
         if (satir === null || !satir.dogrudan || (satir.durum !== 'bekliyor' && satir.durum !== 'hata')) return 'atlandi';
         if (satir.bekleme === 'eksi-fark') return 'atlandi';
         kaynak = { smartesId: satir.smartesId, redId: satir.redId };
         if (satir.isEmriId !== null && await smartesEmriKapandiMi(db, satir.isEmriId)) throw cakisma(ONAY_ILETILERI.emirKapandi);
+        // Terminalin çevrimdışı başlatması, fark okunduktan sonra gelmiş olabilir: yazmadan önce yeniden sorulur.
+        const terminalIsEmriId = await cakisanTerminalIsi(db, {
+          isEmriId: satir.isEmriId, makineKodu: satir.makineKodu, bas: satir.pencereBas, bit: satir.redId === null ? dogrudanKayitAni(satir.olusma, satir.bitis) : satir.baslangic,
+          adet: satir.adet, kaynak, oncekiKimlik: id,
+        });
+        if (terminalIsEmriId !== null) {
+          await s.dogrudanSonucYaz(db, id, zaman, { durum: 'bekliyor', bekleme: 'terminal-isi', terminalIsEmriId });
+          return 'karar';
+        }
         // Fire satırının kişisi aynı iş emrinin en son okunan durum satırındandır (red kaydında kullanıcı yoktur).
         const durum = satir.redId === null || satir.isEmriNo === null ? null : await s.fireKisiSatiri(db, satir.isEmriNo, satir.makineKodu);
         const kullanici = satir.redId === null ? kisiler.kullanici(satir) : kisiler.hamdan(durum?.ham ?? null);
@@ -2812,15 +2842,16 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
       if (!r.tamam) {
         await s.dogrudanSonucYaz(db, id, zaman, { durum: 'hata', hata: kirp(r.hata.message || ONAY_ILETILERI.sayimYazilmadi), ...iz });
         sonuc.hatali++;
-      } else if (r.deger === 'yazildi') {
-        sonuc.yazilan++;
+      } else if (r.deger === 'yazildi' || r.deger === 'karar') {
+        if (r.deger === 'yazildi') sonuc.yazilan++;
+        else sonuc.bekleyen++;
         if (kaynak.smartesId !== null) ilerleyen.smartesIdleri.push(kaynak.smartesId);
         if (kaynak.redId !== null) ilerleyen.redIdleri.push(kaynak.redId);
       } else if (r.deger === 'bekledi') {
         sonuc.bekleyen++;
       }
     }
-    // Yazılan farkın arkasındaki fark aynı turda sıraya girer.
+    // Yazılan ya da karara bırakılan farkın arkasındaki fark aynı turda sıraya girer.
     const devam = ilerleyen.smartesIdleri.length + ilerleyen.redIdleri.length > 0;
     adaylar = devam ? await s.dogrudanAdaylari(db, { ...sinir, kaynaklar: ilerleyen }) : [];
   }
@@ -2842,16 +2873,18 @@ export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu;
   const cevap = await sayfaliListe(q, {
     say: () => s.onaySay(db, q.gorunum, kip, sinir, adimlar), satirlar: (d) => s.onaySatirlari(db, q.gorunum, kip, sinir, d, adimlar),
   });
-  const isEmirleri = await isEmriOzetleri(db, cevap.satirlar.flatMap((x) => (x.isEmriId === null ? [] : [x.isEmriId])));
+  const isEmirleri = await isEmriOzetleri(db, cevap.satirlar.flatMap((x) => [x.isEmriId, x.terminalIsEmriId].filter((n) => n !== null)));
   const adlar = await kisiAdlari(db, cevap.satirlar.flatMap((x) => (x.kararVerenKisiId === null ? [] : [x.kararVerenKisiId])));
   return {
     ...cevap,
     kip,
-    satirlar: cevap.satirlar.map(({ isEmriId, kararVerenKisiId, ...x }) => {
+    satirlar: cevap.satirlar.map(({ isEmriId, terminalIsEmriId, kararVerenKisiId, ...x }) => {
       const ie = isEmriId === null ? undefined : isEmirleri.get(isEmriId);
+      const terminal = terminalIsEmriId === null ? undefined : isEmirleri.get(terminalIsEmriId);
       return {
         ...x,
         emirId: ie?.uretimEmriId ?? null, emirNo: ie?.emirNo ?? null, opNo: ie?.opNo ?? null,
+        terminalIsi: terminal === undefined ? null : { emirNo: terminal.emirNo, opNo: terminal.opNo },
         kararVeren: kararVerenKisiId === null ? null : (adlar.get(kararVerenKisiId) ?? null),
       };
     }),
@@ -2923,15 +2956,22 @@ export async function adetOnayla(
 // 4277: doğrudan kipte fark onaysız yazılmak üzere girer (yazımı sayimlariYaz yapar, tür o anki eşlemeden); eşlenmemiş fire eşleme bekler,
 // sayaç sıfırlanması gibi büyük düşüş onaya düşer (Risk k1).
 export async function hurdaOnayinaAl(db: Db, k: RedKaydi, zaman: Date, kip: SayimYazimiKipi = 'onayla'): Promise<number> {
-  if (k.adet === null || await hareketKapsami(db, { isEmriNo: k.isEmriNo, makineKodu: k.makineKodu, baslangic: k.zaman }, zaman) === null) return 0;
+  const kapsam = k.adet === null ? null : await hareketKapsami(db, { isEmriNo: k.isEmriNo, makineKodu: k.makineKodu, baslangic: k.zaman }, zaman);
+  if (k.adet === null || kapsam === null) return 0;
   const onceki = await s.redOnayToplami(db, k.smartesId);
   const fark = k.adet - onceki.toplam;
   if (fark === 0) return 0;
   const fireAdi = k.neden ?? k.nedenKodu;
   const sonuc = fireAdi === null ? null : (new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e.sonuc])).get(fireAdi) ?? null);
   const dogrudan = kip === 'dogrudan';
-  const bekleme = !dogrudan ? null : eksiFarkBekler(k.adet, fark, onceki.toplam) ? 'eksi-fark' as const : sonuc === null ? 'fire-eslenmedi' as const : null;
-  await s.redOnaySatiriEkle(db, { redId: k.smartesId, tur: hurdaOnayTuru(sonuc), adet: fark, duzeltme: onceki.satir > 0, zaman, dogrudan, bekleme });
+  const eksi = dogrudan && eksiFarkBekler(k.adet, fark, onceki.toplam);
+  const terminalIsEmriId = eksi ? null : await cakisanTerminalIsi(db, {
+    isEmriId: kapsam.isEmriId, makineKodu: k.makineKodu, bas: k.zaman, bit: k.zaman, adet: fark, kaynak: { smartesId: null, redId: k.smartesId },
+  });
+  const bekleme = eksi ? 'eksi-fark' as const : terminalIsEmriId !== null ? 'terminal-isi' as const : dogrudan && sonuc === null ? 'fire-eslenmedi' as const : null;
+  await s.redOnaySatiriEkle(db, {
+    redId: k.smartesId, tur: hurdaOnayTuru(sonuc), adet: fark, duzeltme: onceki.satir > 0, zaman, dogrudan, bekleme, terminal: { pencereBas: k.zaman, terminalIsEmriId },
+  });
   return 1;
 }
 

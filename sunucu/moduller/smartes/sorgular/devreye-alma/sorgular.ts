@@ -21,17 +21,18 @@ export async function devreyeAynasi(db: Db, isEmriIdleri: readonly number[]): Pr
   return r.map((x) => ({ ...x, uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
 }
 
-// Adım başına yazılmayı bekleyen (karar ya da hata) ve reddedilmiş sağlam adet.
-export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number }>> {
+// Adım başına yazılmayı bekleyen (karar ya da hata), reddedilmiş ve terminalde sayıldığı için yazılmamış sağlam adet.
+export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number; terminalde: number }>> {
   if (isEmriIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number }>(
+  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number; terminalde: number }>(
     `SELECT g.is_emri_id AS id, COALESCE(sum(o.adet) FILTER (WHERE o.durum IN ('bekliyor', 'hata')), 0)::int AS bekleyen,
-            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi'), 0)::int AS reddedilen
+            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi' AND o.terminal_is_emri_id IS NULL), 0)::int AS reddedilen,
+            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi' AND o.terminal_is_emri_id IS NOT NULL), 0)::int AS terminalde
        FROM smartes_is_emri_durumu d JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'onaylandi'
        ${TEK_GIDEN}
       WHERE d.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
       GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
-  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen }]));
+  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen, terminalde: x.terminalde }]));
 }
 
 // SmartES iş emrinin aynası okunduktan sonra gelen sağlam sayımlar, geliş sırasıyla; reddedilen CORE'un adedinde olmadığından gelmez.

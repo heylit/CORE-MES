@@ -9,16 +9,17 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirAkisKaydi, emirBaslat, emirDuraklat, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirAkisKaydi, emirBaslat, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { listeKayitlari, tezgahBirakmaAni, type TezgahSatiri } from './kurallar.ts';
+import { listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
 import { acanAlanlari, sahteKullaniciListesi, sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { acikIsTuru, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { acikIsTuru, hurdaOnayinaAl, okumaTuru, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 import { smartesTarihi } from './soap.ts';
-import { listeYaz } from './sorgular.ts';
+import { listeYaz, redYaz } from './sorgular.ts';
+import { devreyeOnizlemesi } from './devreye-alma.ts';
 import { tezgahBirakmaTuru, tezgahlariBirak } from './tezgah-kilidi.ts';
 
 // 4851: SmartES'ten gelen iş CORE'da tezgâhı kilitli tutmaz. Veriler uydurmadır (ORN-).
@@ -99,7 +100,7 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       makineler.push((await sahip().tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`TKM${n}-${i}`, 'ORN tezgah', ist.id]))!.id);
       await ata('makine', makineler[i]!, `TKCNC${n}-${i}`);
     }
-    const tip = (await sahip().tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id', [`TK${String.fromCharCode(64 + n)}`, 'ORN freze', 'TAL']))!.id;
+    const tip = (await sahip().tek<{ id: number }>('INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, $2, $3) RETURNING id', [`T${String.fromCharCode(65 + Math.floor(n / 26), 65 + (n % 26))}`, 'ORN freze', 'TAL']))!.id;
     await sahip().sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('TKC-', 0) ON CONFLICT (onek) DO NOTHING");
     const kart = (await sahip().tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -483,18 +484,6 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
         [k.smartes.emirId, yoneticiId, k.istasyonId, new Date(simdi), k.smartes.adim]), /SmartES/);
     });
 
-    test('tezgâhta sonradan terminal işi açıldıysa SmartES adedi kendiliğinden yazılmaz', async () => {
-      const k = await kur();
-      const [id, bas] = [yeniId(), simdi];
-      await oku([satir(k, k.smartes.no, id, 0, bas)]);
-      const ret = await baslat(k);
-      assert.equal(await devral(k, ret!.ayrinti!.kullanimId), null);
-      await oku([satir(k, k.smartes.no, id, 5, bas)]);
-      assert.deepEqual([await sayimlar(k.smartes), await sayimlar(k.core)], [[], []]);
-      assert.ok((await onaylar(id))[0]?.startsWith('5:hata'), String(await onaylar(id)));
-      assert.deepEqual((await acikIs(k)).map((x) => x.emir), [k.core.emirId]);
-    });
-
     test('devralmadan önceki anla gelen duruş SmartES işine yazılır; terminal işi sürer', async () => {
       const k = await kur();
       const [id, bas] = [yeniId(), simdi];
@@ -504,6 +493,154 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       await oku([satir(k, k.smartes.no, id, 0, bas, null, { ACTIVITY: '3', ACTIVITY_NAME: 'ORN duruş', ACTIVITY_START_DATETIME: tesis(bas + DK) })]);
       assert.deepEqual(await hareketler(id), ['baslat:yazildi', 'durdur:yazildi']);
       assert.deepEqual((await acikIs(k)).map((x) => x.emir), [k.core.emirId]);
+    });
+  });
+
+  describe('terminal işi çalışırken gelen adet (D4, D5)', () => {
+    // SmartES işi tezgâhta okunmuş (0 adet), iki dakika sonra tezgâhı terminal işi devralmış.
+    const devralinmis = async () => {
+      const k = await kur();
+      const [id, bas] = [yeniId(), simdi];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      simdi += 2 * DK;
+      const ret = await baslat(k);
+      assert.equal(await devral(k, ret!.ayrinti!.kullanimId), null);
+      return { k, id, bas, devirAni: simdi };
+    };
+    const terminalBirak = async (k: Kurulum) => {
+      const y = await yon();
+      await vt().tx((db) => emirDuraklat(db, y, k.core.emirId, new Date(simdi).toISOString(), k.core.adim));
+    };
+    const onayIdleri = async (id: number) => (await vt().sorgu<{ id: number }>('SELECT id::int AS id FROM smartes_adet_onayi WHERE smartes_id = $1 ORDER BY id', [id])).map((x) => x.id);
+    const karar = async (yol: 'onayla' | 'reddet', idler: number[]) =>
+      (await istek('POST', `/smartes/adet-onaylari/${yol}`, { idler, ...(yol === 'reddet' ? { neden: 'Terminalde sayıldı' } : {}) })).json() as { islenen: number; hatalar: { ileti: string }[] };
+    const saglam = async (is: Is) => (await vt().tek<{ n: number }>("SELECT coalesce(sum(adet), 0)::int AS n FROM uretim_sayimi WHERE is_emri_id = $1 AND tur <> 'hurda'", [is.adim]))!.n;
+
+    test('adet hiçbir işe yazılmaz, onayda iki iş de görünür; "yaz" bir kez yazar', async () => {
+      const { k, id, bas } = await devralinmis();
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      assert.deepEqual([await sayimlar(k.smartes), await sayimlar(k.core), await onaylar(id)], [[], [], ['5:bekliyor:terminal-isi']]);
+      assert.deepEqual((await acikIs(k)).map((x) => x.emir), [k.core.emirId]);
+      const [onay] = await onayIdleri(id);
+      const liste = (await istek('GET', '/smartes/adet-onaylari?gorunum=bekliyor&sayfaBoyu=200')).json() as { satirlar: { id: number; opNo: number; terminalIsi: { emirNo: string; opNo: number } | null }[] };
+      const s = liste.satirlar.find((x) => x.id === onay);
+      const coreNo = (await vt().tx((db) => emirNolari(db, [k.core.emirId]))).get(k.core.emirId);
+      assert.deepEqual([s?.opNo, s?.terminalIsi], [20, { emirNo: coreNo, opNo: 10 }]);
+      const sonuc = await Promise.all([karar('onayla', [onay!]), karar('onayla', [onay!])]);
+      assert.equal(sonuc[0].islenen + sonuc[1].islenen, 1, JSON.stringify(sonuc));
+      assert.equal((await karar('reddet', [onay!])).islenen, 0);
+      assert.deepEqual([await saglam(k.smartes), await saglam(k.core)], [5, 0]);
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      assert.equal(await saglam(k.smartes), 5);
+    });
+
+    test('"yazma" hiçbir işe eklemez, aynı adet geri gelmez ve devreye alma farkında yeniden önerilmez', async () => {
+      const { k, id, bas } = await devralinmis();
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      const [onay] = await onayIdleri(id);
+      assert.equal((await karar('reddet', [onay!])).islenen, 1);
+      assert.equal((await karar('reddet', [onay!])).islenen, 0);
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      assert.deepEqual([await onaylar(id), await saglam(k.smartes), await saglam(k.core)], [['5:reddedildi'], 0, 0]);
+      await sahip().sorgu("UPDATE smartes_is_emri SET uretilen = 5, taban_yazilan = 0, gecmis_sayim_bitti = now(), son_okuma = '2026-01-01' WHERE adim_id = $1", [k.smartes.adim]);
+      const y = await yon();
+      const adim = async () => (await vt().tx((db) => devreyeOnizlemesi(db, y, k.smartes.emirId, {}))).adimlar.find((a) => a.isEmriId === k.smartes.adim);
+      const a = await adim();
+      assert.deepEqual([a?.smartes, a?.core, a?.reddedilen, a?.terminalde, a?.fark], [5, 0, 0, 5, 0]);
+    });
+
+    test('terminal işinden önce biten üretim doğrudan yazılır; bir dakika sonrasına taşan tamamıyla onaya düşer', async () => {
+      const once = await devralinmis();
+      await oku([satir(once.k, once.k.smartes.no, once.id, 5, once.bas, once.devirAni)]);
+      assert.deepEqual([await onaylar(once.id), await saglam(once.k.smartes)], [['5:yazildi'], 5]);
+      const tasan = await devralinmis();
+      await oku([satir(tasan.k, tasan.k.smartes.no, tasan.id, 5, tasan.bas, tasan.devirAni + DK)]);
+      assert.deepEqual([await onaylar(tasan.id), await saglam(tasan.k.smartes)], [['5:bekliyor:terminal-isi'], 0]);
+    });
+
+    test('terminal işi iki okuma arasında başlayıp bitse de adet onaya düşer; sonraki adetler beklemeden yazılır', async () => {
+      const { k, id, bas } = await devralinmis();
+      simdi += DK;
+      await terminalBirak(k);
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      await oku([satir(k, k.smartes.no, id, 8, bas)]);
+      assert.deepEqual(await onaylar(id), ['5:bekliyor:terminal-isi', '3:yazildi']);
+      const [onay] = await onayIdleri(id);
+      assert.equal((await karar('onayla', [onay!])).islenen, 1);
+      assert.equal(await saglam(k.smartes), 8);
+    });
+
+    test('son okuma biliniyorsa ondan önceki terminal işi sayılmaz, bilinmiyorsa aralık işin başından açılır', async () => {
+      for (const bilinen of [true, false]) {
+        const { k, id, bas } = await devralinmis();
+        simdi += DK;
+        await terminalBirak(k);
+        await oku([satir(k, k.smartes.no, id, 0, bas)]);
+        if (!bilinen) await sahip().sorgu('UPDATE smartes_is_emri_durumu SET adet_okuma = NULL WHERE smartes_id = $1', [id]);
+        await oku([satir(k, k.smartes.no, id, 5, bas)]);
+        assert.deepEqual(await onaylar(id), [bilinen ? '5:yazildi' : '5:bekliyor:terminal-isi']);
+      }
+    });
+
+    test('okumadan sonra ulaşan çevrimdışı terminal başlatması yazılmamış adedi onaya düşürür', async () => {
+      const k = await kur();
+      const [id, bas] = [yeniId(), simdi];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      const devirAni = simdi + 2 * DK;
+      await oku([satir(k, k.smartes.no, id, 5, bas, null, takiliSayim)]);
+      assert.deepEqual(await onaylar(id), ['5:bekliyor:kisi-eslenmedi']);
+      const okuma = simdi;
+      simdi = devirAni;
+      const ret = await baslat(k);
+      assert.equal(await devral(k, ret!.ayrinti!.kullanimId), null);
+      simdi = okuma;
+      await oku([satir(k, k.smartes.no, id, 5, bas, null, takiliSayim)]);
+      assert.deepEqual([await onaylar(id), await saglam(k.smartes)], [['5:bekliyor:terminal-isi'], 0]);
+    });
+
+    test('terminale bırakılan adedin sonradan azalması da karara gider', async () => {
+      for (const once of [false, true]) {
+        const { k, id, bas } = await devralinmis();
+        await oku([satir(k, k.smartes.no, id, 5, bas)]);
+        if (once) assert.equal((await karar('reddet', await onayIdleri(id))).islenen, 1);
+        simdi += DK;
+        await terminalBirak(k);
+        await oku([satir(k, k.smartes.no, id, 5, bas)]);
+        await oku([satir(k, k.smartes.no, id, 4, bas)]);
+        assert.deepEqual(await onaylar(id), [once ? '5:reddedildi' : '5:bekliyor:terminal-isi', '-1:bekliyor:terminal-isi']);
+        assert.equal(await saglam(k.smartes), 0);
+      }
+    });
+
+    test('terminalde başlatılan iş SmartES\'te de seçiliyse sahip kuralı sürer', async () => {
+      const k = await kur();
+      assert.equal(await baslat(k), null);
+      const [id, bas] = [yeniId(), simdi];
+      await oku([satir(k, k.core.no, id, 0, bas)]);
+      await oku([satir(k, k.core.no, id, 5, bas)]);
+      const [o] = await onaylar(id);
+      assert.ok(o?.startsWith('5:hata') && !o.includes('terminal-isi'), String(o));
+      assert.equal(await saglam(k.core), 0);
+    });
+
+    test('fire kendi anıyla sorulur: terminal işinden önceki yazılır, sonraki onaya düşer', async () => {
+      const { k, devirAni } = await devralinmis();
+      const [a, b] = [yeniId(), yeniId()];
+      const red = (id: number, an: number) => ({ smartesId: id, isEmriNo: k.smartes.no, makineKodu: k.makineKodu, istasyonKodu: null, neden: 'ORN Çapak', nedenKodu: null, adet: 1, zaman: new Date(an), ham: {} }) as unknown as RedKaydi;
+      await vt().tx(async (db) => {
+        for (const r of [red(a, devirAni - DK), red(b, devirAni + DK)]) {
+          await redYaz(db, r, new Date(simdi));
+          assert.equal(await hurdaOnayinaAl(db, r, new Date(simdi), 'dogrudan'), 1);
+        }
+      });
+      const o = await vt().sorgu<{ bekleme: string }>('SELECT bekleme FROM smartes_adet_onayi WHERE red_id = ANY($1::bigint[]) ORDER BY red_id', [[a, b]]);
+      assert.deepEqual(o.map((x) => x.bekleme), ['fire-eslenmedi', 'terminal-isi']);
+    });
+
+    test('terminal işi bilinmeden "terminal-isi" beklemesi yazılamaz', async () => {
+      const { k, id, bas } = await devralinmis();
+      await oku([satir(k, k.smartes.no, id, 5, bas)]);
+      await assert.rejects(sahip().sorgu('UPDATE smartes_adet_onayi SET terminal_is_emri_id = NULL WHERE smartes_id = $1', [id]), /smartes_adet_onayi_terminal_isi/);
     });
   });
 });

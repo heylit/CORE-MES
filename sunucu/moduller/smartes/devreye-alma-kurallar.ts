@@ -23,13 +23,13 @@ export interface FarkGirdisi {
   // telafi: core'un içinde, kişinin SmartES'ten bilerek ayırdığı net adet (4770 D4).
   // dusen: SmartES'ten gelip CORE'da sonradan sağlamdan çıkan adet (ilk parça reddi, sayım düzeltmesi olarak yazılan fire); SmartES'in adedi
   // bununla azalmaz. sonradan: SmartES'in adedi okunduktan sonra gelen sayımlardan o adette olmayanların toplamı, en az ve en çok.
-  smartes: number | null; core: number; dusen: number; telafi: number; bekleyen: number; sonradan: { enAz: number; enCok: number }; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
+  smartes: number | null; core: number; dusen: number; telafi: number; bekleyen: number; terminalde: number; sonradan: { enAz: number; enCok: number }; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
 }
-// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen. Sonradan gelen sayımların kaçının SmartES'in adedinde olduğu
+// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen eksi terminalde sayıldığı için yazılmayan (4851). Sonradan gelen sayımların kaçının SmartES'in adedinde olduğu
 // bilinmez: fark, mümkün değerlerin sıfıra en yakınıdır; eski okuma yüzünden fark uydurulmaz. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
 export function sayimFarki(g: FarkGirdisi): { fark: number | null; engel: string | null } {
   if (g.smartes === null) return { fark: null, engel: null };
-  const bugun = g.smartes - (g.core + g.dusen - g.telafi) - g.bekleyen;
+  const bugun = g.smartes - (g.core + g.dusen - g.telafi) - g.bekleyen - g.terminalde;
   const [enAz, enCok] = [bugun + g.sonradan.enAz, bugun + g.sonradan.enCok];
   const fark = enAz > 0 ? enAz : Math.min(enCok, 0);
   if (fark === 0) return { fark, engel: null };

@@ -15,7 +15,7 @@ const AN = '2026-11-13T10:00:00.000Z';
 type Satir = AdetOnaylariCevabi['satirlar'][number];
 const satir = (ek: Partial<Satir>): Satir => ({
   id: 1, smartesId: 11, tur: 'saglam', adet: 40, duzeltme: false, durum: 'bekliyor', dogrudan: false, bekleme: null, hata: null, olusma: AN,
-  isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, smartesSaglam: 40, makineSaglam: 40,
+  isEmriNo: 'ORN-IE-1', emirId: 7, emirNo: 'ORN-UE-1', opNo: 20, terminalIsi: null, smartesSaglam: 40, makineSaglam: 40,
   istasyonKodu: 'ORN-IST-1', makineKodu: 'ORN-M01', baslangic: AN, kararVeren: null, kararZamani: null, redNedeni: null, fireAdi: null, smartesKullanici: 'ORN Usta', ...ek,
 });
 const BEKLEYEN: AdetOnaylariCevabi = { satirlar: [
@@ -94,6 +94,29 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     await waitFor(() => {
       expect(cagrilar.find((c) => c.yol === '/smartes/adet-onaylari/onayla')?.govde).toEqual({ idler: [1, 3], turler: { 1: 'saglam', 3: 'sayim-duzeltme' } });
     });
+  });
+
+  it('4851: terminal işiyle çakışan adet iki işi söyler; iki düğme tek dokunuşla karar verir; toplu onayda önce sorulur', async () => {
+    const bekleyen = { satirlar: [
+      satir({ id: 31, adet: 5, dogrudan: true, bekleme: 'terminal-isi', emirNo: 'ORN-UE-31', terminalIsi: { emirNo: 'ORN-UE-90', opNo: 10 } }),
+      satir({ id: 32, adet: 2, dogrudan: true, bekleme: 'terminal-isi', emirNo: 'ORN-UE-32', terminalIsi: { emirNo: 'ORN-UE-90', opNo: 10 } }),
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    const cagrilar = ac(ONAYCI, bekleyen);
+    const tablo = await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
+    expect(within(tablo).getAllByText('Bu sırada tezgâhta terminalden başlatılan ORN-UE-90 · Op 10 çalışıyordu. Parçalar hangi işin?')).toHaveLength(2);
+    expect(within(tablo).queryByText('Onayla')).toBeNull();
+    fireEvent.click(await within(tablo).findByRole('button', { name: 'ORN-UE-31 · Op 20 5 sağlam: yazma, terminalde sayıldı' }));
+    await waitFor(() => { expect(cagrilar.find((c) => c.yol === '/smartes/adet-onaylari/reddet')?.govde).toEqual({ idler: [31], neden: 'Terminalde sayıldı' }); });
+    const yaz = within(tablo).getByRole('button', { name: 'ORN-UE-32 · Op 20 2 sağlam: SmartES\'teki işe yaz' });
+    await waitFor(() => { expect((yaz as HTMLButtonElement).disabled).toBe(false); });
+    fireEvent.click(yaz);
+    const onaylar = () => cagrilar.filter((c) => c.yol === '/smartes/adet-onaylari/onayla');
+    await waitFor(() => { expect(onaylar().map((c) => c.govde)).toEqual([{ idler: [32], turler: { 32: 'saglam' } }]); });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: ORN-UE-31 · Op 20' }));
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Onay bekleyen SmartES kayıtları: toplu işlem' })).getByRole('button', { name: /Seçilenleri onayla/ }));
+    expect(await screen.findByText(/1 satır tezgâhta terminal işi çalışırken geldi/)).toBeTruthy();
+    expect(screen.queryByText(/sağlamdan düşer, toplam/)).toBeNull();
+    expect(onaylar()).toHaveLength(1);
   });
 
   it('yetkisi olmayan listeyi görür, karar düğmesi görmez', async () => {
