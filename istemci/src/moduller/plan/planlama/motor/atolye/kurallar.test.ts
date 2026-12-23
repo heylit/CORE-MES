@@ -4,8 +4,8 @@ import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { derle, girdiKur, malzemeHazir, planOku, plandanBitenler, type PlanIslemi } from '../kurallar.ts';
 import { ornekCalisma } from '../ornek.ts';
 import { paRozet,
-  akis, asilBekleme, bitisFarklari, calismaEkMesai, canliFarkOzeti, DONUK_SECENEKLERI, donukEtiketi, ekMesaiFarki, ekMesaiKontrol, sunucuEkMesai, tarihGunYaz, gunYeni, malzemeDetay, pgGostergeleri, pgKaynakKur, pgNedenOzeti, pgSatirlar, pgSerit, cubukYazisi, darbogaz, emirNoOkuyucu, ga, gs, gunKaydi, ilerleme, isaretliSure, kapaliAraliklar, parcaAyir, saatPiksel, satirlar,
-  siparisler, sure, suzKoy, suzUyar, terminMetni, tz, ufuk, zamanBasliklari, zs, farkKur, paAdim, paEmirFarki, paKontrol, paPlanKontrol, paRedVar, paSecim, planFarki, planGecikme, agirlikliGecikme, ayarSaat, tlEksikUyarisi, tlKarsilastirilir, type Gostergeler, type SunucuSenaryosu,
+  akis, asilBekleme, bitisFarklari, calismaEkMesai, DONUK_SECENEKLERI, donukEtiketi, ekMesaiFarki, ekMesaiKontrol, sunucuEkMesai, tarihGunYaz, gunYeni, malzemeDetay, pgGostergeleri, pgKaynakKur, pgNedenOzeti, pgSatirlar, pgSerit, cubukYazisi, darbogaz, emirNoOkuyucu, ga, gs, gunKaydi, ilerleme, isaretliSure, kapaliAraliklar, parcaAyir, saatPiksel, satirlar,
+  siparisler, sure, suzKoy, suzUyar, terminMetni, tz, ufuk, zamanBasliklari, zs, farkKur, paEmirFarki, paKontrol, paPlanKontrol, paRedVar, planFarki, planGecikme, agirlikliGecikme, ayarSaat, tlEksikUyarisi, tlKarsilastirilir, type Gostergeler, type SunucuSenaryosu,
   kilitGunleri, kilitOzeti, siraKomsu, siraTasi, kenarHizi,
 } from './kurallar.ts';
 
@@ -118,14 +118,9 @@ describe('atölye kuralları', () => {
     expect(gunKaydi(ornekCalisma())).toEqual({ basi: null, gecmis: [] });
   });
 
-  it('elle sıra listeyi sıralar; canlı farkı sunucunun kıyasından özetlenir (tezgâh, sıra, yeni, eksik)', () => {
+  it('elle sıra listeyi sıralar', () => {
     const { c, p, cx, h } = kur();
     expect(siparisler({ ...c, tpSira: ['3', '2', 'yok'] } as PlanlamaCalismasi, p, cx, h).map((s) => s.id)).toEqual(['3', '2']);
-    const r = { planSurumu: 4, ayni: false, yayinda: false, guncel: true, tasinan: 3, tezgah: 1, sira: 2, yeni: 1, eksik: 1, isler: [], yazilamaz: ['x'] };
-    expect(canliFarkOzeti(r)).toEqual({ var: true, say: 5, farkli: true, tasinan: 3, yeni: 1, yayinda: false, planSurumu: 4 });
-    expect(canliFarkOzeti({ ...r, ayni: true, yayinda: true, tasinan: 0, tezgah: 0, sira: 0, yeni: 0, eksik: 0 })).toEqual({ var: true, say: 0, farkli: false, tasinan: 0, yeni: 0, yayinda: true, planSurumu: 4 });
-    expect(canliFarkOzeti({ ...r, planSurumu: 0 })).toEqual({ var: false, say: 0, farkli: true });
-    expect(canliFarkOzeti(null)).toEqual({ var: false, say: 0, farkli: true });
   });
 
   it('malzeme ayrıntısı malzemeHazir ile aynı dağıtımı yapar', () => {
@@ -164,18 +159,6 @@ describe('Onay ve canlı (sunucu senaryoları)', () => {
     expect(paRozet(s(1, 'onayda', { onay: onay('2026-10-20T10:00:00Z', '2026-10-20T09:00:00Z') }))).toEqual(['Onay bekliyor', 'uyari']);
   });
 
-  it('akış adımı ve seçim: onay bekleyen önce, yoksa çalışma', () => {
-    expect(paAdim(false, 0, false, false)).toBe('hazirla');
-    expect(paAdim(true, 1, false, false)).toBe('canli');
-    expect(paAdim(true, 0, true, true)).toBe('incele');
-    expect(paAdim(true, 0, true, false)).toBe('onaya');
-    expect(paAdim(true, 0, false, false)).toBe('bitti');
-    const l = [s(1, 'acik'), s(2, 'onayda'), s(3, 'canliya_alindi')];
-    expect(paSecim(l, null, true)).toBe(2);
-    expect(paSecim(l, 3, true)).toBe(2);
-    expect(paSecim([s(1, 'acik')], null, true)).toBe('calisma');
-    expect(paSecim([s(1, 'acik')], 1, false)).toBe(1);
-  });
   it('kontrol sunucu senaryosunun bildikleriyle', () => {
     const K = paKontrol(s(1, 'acik', { canliDegisti: true, bekleyenler: ['Müşteri önceliği'] }), { ...g, geciken: 1 }, 4);
     expect(K.map((k) => k[1])).toEqual([

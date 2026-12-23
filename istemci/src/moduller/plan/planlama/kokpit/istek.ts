@@ -1,4 +1,4 @@
-// Başka görünümden Kokpit'in Onay ve canlı bölümünü açma isteği (3282-4 a: canlıya alma yalnız Kokpit'te). Görünüm değişince Kokpit yeniden
+// Başka görünümden Kokpit'in Canlıya al şeridini açma isteği (3282-4 a: canlıya alma yalnız Kokpit'te). Görünüm değişince Kokpit yeniden
 // kurulduğu için istek modülde tutulur. Kokpit açılışta okur (onayIstegiVar), kurulunca siler: geliştirmedeki çift çizim isteği yutmaz.
 let onayIstegi = false;
 export function onayAcIste(): void { onayIstegi = true; }

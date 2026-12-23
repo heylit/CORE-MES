@@ -32,7 +32,7 @@ export function sonKomutAyniMi(taslak: Pick<TaslakYazici, 'cevap'>, k: TaslakKom
   const a = son.komut as Record<string, unknown>, b = k as Record<string, unknown>;
   return a['tur'] === b['tur'] && a['isId'] === b['isId'] && a['emirId'] === b['emirId'];
 }
-export const SON_KOMUT_FARKLI = 'Taslağa bu arada başka bir değişiklik yazıldı; Vazgeç onu geri almaz. Değişiklik taslakta kaldı: taslak çubuğundaki Geri al ile sırayla alın.';
+export const SON_KOMUT_FARKLI = 'Taslağa bu arada başka bir değişiklik yazıldı; Vazgeç onu geri almaz. Değişiklik taslakta kaldı: üstteki Geri al ile sırayla alın.';
 
 export function useEtki({ c, taslak, sonuc }: EtkiSecenekleri) {
   const [durum, setDurum] = useState<EtkiDurumu>({ tur: 'duzen' });
@@ -65,7 +65,7 @@ export function useEtki({ c, taslak, sonuc }: EtkiSecenekleri) {
   const vazgec = async () => {
     if (taslak !== null && !sonKomutAyniMi(taslak, yazilan.current)) { setDurum({ tur: 'hata', ileti: SON_KOMUT_FARKLI }); return; }
     if (taslak !== null && (await taslak.geriAl(false, false))) { sonuc('tazele'); setDurum({ tur: 'duzen' }); }
-    else setDurum({ tur: 'hata', ileti: 'Değişiklik geri alınamadı; taslak çubuğundaki Geri al ile alın.' });
+    else setDurum({ tur: 'hata', ileti: 'Değişiklik geri alınamadı; üstteki Geri al ile alın.' });
   };
   return { durum, setDurum, dene, uygula, vazgec, yazilan };
 }

@@ -34,7 +34,7 @@ const FIILLER: readonly { ad: string; simge: SimgeAdi; ne: string; zaman: string
 
 const AKIS: readonly { ad: string; metin: string; simge: SimgeAdi }[] = [
   { ad: 'Taslak', metin: 'Güncelle, taşı, yerleştir: yalnız sizde', simge: 'edit' },
-  { ad: 'Canlıya al', metin: 'Taslak ortak plana yazılır, onay sayfası açılır (yetkisi olmayanda Onaya gönder)', simge: 'upload' },
+  { ad: 'Canlıya al', metin: 'Değişen işler eski ve yeni yeriyle üstte açılır, karar orada verilir (yetkisi olmayanda Onaya gönder)', simge: 'upload' },
   { ad: 'Onay', metin: 'Onay akışı tamamlanır', simge: 'clipboard-check' },
   { ad: 'Canlı plan', metin: 'Atölye yeni planla çalışır', simge: 'check' },
 ];

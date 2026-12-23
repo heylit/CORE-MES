@@ -77,7 +77,7 @@ function sahteUc(ilk: TaslakSatiri[], gorunum: Record<string, unknown> | null = 
     if (yol.endsWith('/vazgec')) { satirlar = []; return Promise.resolve(cevap()); }
     if (yol.endsWith('/degerlendirme')) return Promise.resolve({ is: '00000000-0000-4000-8000-000000000001' });
     if (yol.endsWith('/diz')) { satirlar = [...satirlar, satir(DIZ, 'Plan yeniden dizildi')]; surum++; return Promise.resolve(cevap()); }
-    if (yol.endsWith('/uygula')) return Promise.resolve(g['secimler'] ? { durum: 'uygulandi', calismaSurumu: 5, uygulanan: 1, dusen: 0 } : { durum: 'secim', catismalar: [{ anahtar: '*', ad: 'Plan ayarı', komutlar: ['a'] }] });
+    if (yol.endsWith('/secim')) { surum++; return Promise.resolve(cevap()); }
     return Promise.reject(new Error(yol));
   });
   const u: TaslakUcu = { get: vi.fn(() => Promise.resolve(cevap())) as TaslakUcu['get'], post: post as TaslakUcu['post'], bekle: vi.fn(() => Promise.resolve(bitti)) };
@@ -161,14 +161,14 @@ describe('useTaslak', () => {
     expect(result.current.ileriAdim).toBe(0);
   });
 
-  // Test T1: plana yazınca İleri listesi boşalır; uygulanmış plana eski komut yeniden gönderilmez.
-  it('plana yazmak İleri listesini boşaltır (3365)', async () => {
+  // Seçim taslağın satırlarını değiştirir: geri alınmış eski komut üstüne yeniden gönderilmez.
+  it('seçimi yazmak İleri listesini boşaltır (3365)', async () => {
     const { u } = sahteUc([satir(TASI, 'a'), satir(TASI, 'b')], ornekCalisma() as unknown as Record<string, unknown>);
     const { result } = kur(u);
     await waitFor(() => { expect(result.current.cevap).not.toBeNull(); });
     await act(async () => { await result.current.geriAl(false); });
     expect(result.current.ileriAdim).toBe(1);
-    await act(async () => { await result.current.uygula({ '*': 'benim' }); });
+    await act(async () => { await result.current.secimYaz({ '*': 'benim' }, 4); });
     expect(result.current.ileriAdim).toBe(0);
   });
 
@@ -184,18 +184,24 @@ describe('useTaslak', () => {
     expect(result.current.mesgul).toBe(false);
   });
 
-  it('plana yaz çatışmada seçimi döndürür; seçimle yazınca taslağı yeniden okur', async () => {
-    const { u, post } = sahteUc([satir(TASI, 'a')]);
+  it('seçim görülen iki sürümle taslağa yazılır ve plan yeniden dizilir; ortak plana yazılmaz', async () => {
+    const { u, post } = sahteUc([satir(TASI, 'a')], ornekCalisma() as unknown as Record<string, unknown>);
     const { result } = kur(u);
     await waitFor(() => { expect(result.current.cevap).not.toBeNull(); });
-    let r: unknown;
-    await act(async () => { r = await result.current.uygula(); });
-    expect(r).toEqual({ durum: 'secim', catismalar: [{ anahtar: '*', ad: 'Plan ayarı', komutlar: ['a'] }] });
-    expect(u.get).toHaveBeenCalledTimes(1);
-    await act(async () => { r = await result.current.uygula({ '*': 'benim' }); });
-    expect(post.mock.calls[1]![1]).toEqual({ taslakSurumu: 10, secimler: { '*': 'benim' } });
-    expect((r as { durum: string }).durum).toBe('uygulandi');
-    expect(u.get).toHaveBeenCalledTimes(2);
+    await act(async () => { expect(await result.current.secimYaz({ '*': 'onun' }, 7)).toBe(true); });
+    expect(post.mock.calls[0]).toEqual(['/plan/taslagim/secim', { taslakSurumu: 10, calismaSurumu: 7, secimler: { '*': 'onun' } }]);
+    expect(post.mock.calls.map((x) => x[0])).toContain('/plan/taslagim/degerlendirme');
+    expect(post.mock.calls.map((x) => x[0])).not.toContain('/plan/taslagim/uygula');
+  });
+
+  it('seçim yazılamazsa bildirilir ve false döner', async () => {
+    const { u, post } = sahteUc([satir(TASI, 'a')]);
+    post.mockImplementationOnce(() => Promise.reject(new Error('kapalı')));
+    const bildir = vi.fn();
+    const { result } = kur(u, bildir);
+    await waitFor(() => { expect(result.current.cevap).not.toBeNull(); });
+    await act(async () => { expect(await result.current.secimYaz({ '*': 'benim' }, 7)).toBe(false); });
+    expect(bildir.mock.calls[0]![0]).toMatch(/^Seçiminiz yazılamadı: /);
   });
 });
 

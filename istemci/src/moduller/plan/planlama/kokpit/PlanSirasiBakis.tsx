@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
@@ -9,6 +9,7 @@ import {
 } from './plan-sirasi-bakis.ts';
 import { ortadanKisalt, type EmirBilgisi, type SiraliKart, type SiraSatiri } from './plan-sirasi.ts';
 import { SU_AN_ADI, tarihSaat } from './tablo.ts';
+import { YayinIsaretleri } from './yayin.ts';
 
 // 4568: Plan sırasının Üretim emirleri · Kanban, Siparişler (Tablo, Kanban) ve İstasyonlar (Tablo, Kanban) bakışları. Üretim emirleri · Tablo
 // PlanSirasi'nin kendi listesidir. Karta basmak emri seçer (seçim çubuğu aynı). Aşama sahadan ve plandan gelir; sürükleyerek değişmez.
@@ -272,12 +273,15 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
     return tr && h ? { h, tr } : null;
   };
   const tutulan = o.surukleme?.tutulan ?? null, birak = o.surukleme?.birak ?? null;
+  const yayinEmirleri = useContext(YayinIsaretleri);
+  const yayinSatirlari = new Set(yayinEmirleri === null ? [] : izgara.satirlar.filter((s) => s.satirlar.some((x) => x.emirler.some((e) => yayinEmirleri.has(e.id)))).map((s) => s.anahtar));
   useLayoutEffect(() => {
     for (const tr of kap.current?.querySelectorAll<HTMLTableRowElement>(':scope > .tc-tablo-kap > table > tbody > tr[data-satir]') ?? []) {
       const a = tr.getAttribute('data-satir');
       const ozellik: Record<string, string | undefined> = {
         'data-tutulan': a !== null && tutulan === a ? '' : undefined,
         'data-birak': a !== null && birak?.anahtar === a ? (birak.once ? 'once' : 'sonra') : undefined,
+        'data-yayin': a !== null && yayinSatirlari.has(a) ? '' : undefined,
       };
       for (const [k, v] of Object.entries(ozellik)) { if (v === undefined) tr.removeAttribute(k); else tr.setAttribute(k, v); }
     }
@@ -497,12 +501,15 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
   if (izgara.suzuluyor || izgara.siralama !== null) ss = null;
   const kap = useRef<HTMLDivElement>(null);
   const tutulan = ss0?.s.tutulan ?? null, birak = ss0?.s.birak ?? null;
+  const yayinEmirleri = useContext(YayinIsaretleri);
+  const yayinSatirlari = new Set(yayinEmirleri === null ? [] : izgara.satirlar.filter((x) => yayinEmirleri.has(x.job)).map((x) => x.anahtar));
   useLayoutEffect(() => {
     for (const tr of kap.current?.querySelectorAll<HTMLTableRowElement>('tr[data-satir]') ?? []) {
       const a = tr.getAttribute('data-satir');
       const ozellik: Record<string, string | undefined> = {
         'data-tutulan': a !== null && tutulan === a ? '' : undefined,
         'data-birak': a !== null && birak?.anahtar === a ? (birak.once ? 'once' : 'sonra') : undefined,
+        'data-yayin': a !== null && yayinSatirlari.has(a) ? '' : undefined,
       };
       for (const [k, v] of Object.entries(ozellik)) { if (v === undefined) tr.removeAttribute(k); else tr.setAttribute(k, v); }
     }

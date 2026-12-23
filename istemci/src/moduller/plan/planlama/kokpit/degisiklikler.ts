@@ -72,7 +72,7 @@ export function bekleyenDegisiklikleri(c: PlanlamaCalismasi | null, dis: Bekleye
 }
 
 // Taslak varken liste taslağın görünümünü izler: satır taslakta uygulandıysa (dizme onu görünümün bekleyenlerinden düşürdü) listede
-// durmaz. Taslağın kendi dizilmemiş komutları satır olmaz (taslak çubuğundadır). Kaydı olmayan önceki değişiklik satırı görünüm bayatken
+// durmaz. Taslağın kendi dizilmemiş komutları satır olmaz (canlıya alma şeridindedir). Kaydı olmayan önceki değişiklik satırı görünüm bayatken
 // durur; yazılmamış başka sayfa satırı hep durur. Taslak yokken görünüm ortak çalışmadır, liste değişmez.
 export function gorunumdeBekleyenler(ortak: readonly BekleyenDegisiklik[], gorunum: PlanlamaCalismasi): BekleyenDegisiklik[] {
   const g = new Set(bekleyenler(gorunum).map((b) => b.id));

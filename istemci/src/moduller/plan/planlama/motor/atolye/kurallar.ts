@@ -1,5 +1,5 @@
 import type { CanliyaAlmaGecmisiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { CanliFarkiCevabi, TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { TabanVeCanliCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu, tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
 import { acikSaat, elleSayilari, saatOku, tabanMs, zamanTanisiYazisi, type Derleme, type FailNedeni, type OkunanPlan, type PlanIslemi } from '../kurallar.ts';
@@ -387,16 +387,6 @@ export function bitisFarklari(once: Record<string, { C: number | null; T: number
   return L.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
 }
 
-// --- canlı planla fark (eski farkSay; 499 a, 506 a): sunucunun çalışma ile canlı plan kıyasından (tezgâh ve sıra; saat kıyaslanmaz). Canlı plan
-// yoksa (sürüm 0) var false; sayı yeri değişen, yeni ve canlıda olup çalışmada olmayan iş; çalışma ya da planı yoksa (null) canlı yok sayılır.
-// tasinan ve yeni yalnız canlı plan varken doludur (onay sayfasının sayıları).
-// yayinda: canlı plan bu çalışmanın kendisidir, gönderilecek bir şey yoktur. planSurumu: farkın okunduğu canlı sürüm.
-export interface CanliFark { var: boolean; say: number; farkli: boolean; tasinan?: number; yeni?: number; yayinda?: boolean; planSurumu?: number }
-export function canliFarkOzeti(r: CanliFarkiCevabi): CanliFark {
-  if (r === null || r.planSurumu <= 0) return { var: false, say: 0, farkli: true };
-  return { var: true, say: r.tasinan + r.yeni + r.eksik, farkli: !r.ayni, tasinan: r.tasinan, yeni: r.yeni, yayinda: r.yayinda, planSurumu: r.planSurumu };
-}
-
 // --- malzeme ayrıntısı (eski cx.mat.res det): malzemeHazir'ın aynı dağıtımı, malzeme başına hazır olma, eksik miktar ve kaynak (stok ya da satın alma) ---
 export interface MalzemeKaynagi { stok: boolean; miktar: number; gelis: string | null; tedarikci: string | null }
 export interface MalzemeSatiri { kod: string; ihtiyac: number; t: number | null; eksik: number; kaynak: MalzemeKaynagi[] }
@@ -433,11 +423,6 @@ export function malzemeDetay(cx: Derleme): Record<string, MalzemeSatiri[]> {
 // senaryo planının işlerini isterdi; sunucu senaryosu yerine göstergeleri, değişiklik listesini ve canlıya göre etkisini verir ---
 export type SunucuSenaryosu = SenaryolarCevabi['senaryolar'][number];
 export type Gostergeler = SenaryolarCevabi['canli'];
-export const PA_ADIM = [['hazirla', 'Hazırla', 'edit'], ['incele', 'İncele', 'eye'], ['onaya', 'Onaya gönder', 'flag'], ['canli', 'Onayla, canlıya al', 'check']] as const;
-export type PaAdimi = (typeof PA_ADIM)[number][0] | 'bitti';
-export const PA_NOT: Record<(typeof PA_ADIM)[number][0], string> = {
-  hazirla: 'Planı kurun ya da değiştirin.', incele: 'Farkı ve kontrolleri inceleyin.', onaya: 'Planlamacı onaya gönderir.', canli: 'Müdür onaylar; canlı ancak o zaman değişir.',
-};
 export const PA_DURUM: Record<SunucuSenaryosu['durum'] | 'calisma', [string, 'bilgi' | 'tamam' | 'uyari' | 'pasif']> = {
   calisma: ['Çalışma', 'bilgi'], onayda: ['Onay bekliyor', 'uyari'], acik: ['Kayıtlı plan', 'bilgi'], canliya_alindi: ['Önceki canlı', 'pasif'], vazgecildi: ['Vazgeçildi', 'pasif'],
 };
@@ -448,27 +433,10 @@ export function paRozet(s: Pick<SunucuSenaryosu, 'durum' | 'onay'>): (typeof PA_
   return PA_DURUM[s.durum];
 }
 
-// Akışın şimdiki adımı (paAkis): plan yoksa hazırla, onay bekleyen varsa canlıya al, çalışma canlıdan farklıysa incele ya da onaya gönder.
-export function paAdim(plan: boolean, onayda: number, farkli: boolean, seciliSenaryo: boolean): PaAdimi {
-  if (!plan) return 'hazirla';
-  if (onayda) return 'canli';
-  if (farkli) return seciliSenaryo ? 'incele' : 'onaya';
-  return 'bitti';
-}
-
 // İncelenecek planlar (paAdaylar): açık ve onaydaki senaryolar, yeniden eskiye; canlıya alınanlar Geçmiş planlardadır.
 export const paAdaylar = (l: SunucuSenaryosu[]): SunucuSenaryosu[] => l.filter((s) => s.durum === 'acik' || s.durum === 'onayda');
 export const paGecmisler = (l: SunucuSenaryosu[]): SunucuSenaryosu[] => l.filter((s) => s.durum === 'canliya_alindi');
 export const paOnayda = (l: SunucuSenaryosu[]): SunucuSenaryosu[] => l.filter((s) => s.durum === 'onayda');
-// Seçili plan (sPlanAtolye secId): seçilen aday yoksa en son onaya gönderilen, o da yoksa çalışma.
-export function paSecim(l: SunucuSenaryosu[], sec: number | 'calisma' | null, calismaVar: boolean): number | 'calisma' | null {
-  const a = paAdaylar(l);
-  if (sec === 'calisma' && calismaVar) return 'calisma';
-  if (typeof sec === 'number' && a.some((s) => s.id === sec)) return sec;
-  const o = paOnayda(l);
-  return o[0] ? o[0].id : calismaVar ? 'calisma' : null;
-}
-
 export const yerlesmeyen = (g: Gostergeler | null): number | null => (g ? Math.max(0, g.isEmriSayisi - g.yerlesen) : null);
 
 // 2311 S9: kuru bilinmeyen dövizli emir Plan TL toplamına girmez (sunucu 1397 a, sıfır sayılmaz); toplamın eksik olduğu yanında yazılır.

@@ -1,13 +1,13 @@
-import type { CanliDegistiAyrintisi, DortSaatAyrintisi, PlanSurumCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { CanliDegistiAyrintisi, DortSaatAyrintisi, PlanSurumCevabi, SenaryolarCevabi, SonradanBaslayanAyrintisi } from '#paylasilan/sozlesme/plan.ts';
 import type { EskiSurumAyrintisi } from '#paylasilan/hata.ts';
-import type { CalismaGeriAlCevabi, CalismaTaslagiCevabi, TaslaktanCalismayaCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import type { CalismaGeriAlCevabi, CalismaGonderSonucu, TaslaktanCalismayaCevabi } from '#paylasilan/sozlesme/planlama.ts';
+import { TESIS_SAAT_DILIMI } from '#paylasilan/tesis-zamani.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AtolyeKomutuCevabi, AtolyeOlayi, EkMesaiEkleGovdesi, IsleriKaydirGovdesi, IsTasiGovdesi, IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import { useBildirim } from '../../../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../../ortak/veri/istek-kimligi.ts';
-import { planGuncel } from '../../durum.ts';
-import { bekleyenListesi, type CalismaKomutu } from '../../kayit.ts';
+import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { useBekleyenUygula } from '../coz.ts';
@@ -24,68 +24,73 @@ export interface GonderSonucu {
 }
 
 export type GonderHedefi = 'onay' | 'canli';
-// 990 a: canlıya alma 4 saat kuralına takıldıysa (gerekceIster) ekran gerekçe sorup komutu gerekçeyle yeniden yollar.
-// 2311 S1: canlı plan ekran açıldıktan sonra değiştiyse (canliDegisti) kişiye sorulur; onaylarsa komut okunan canlı sürüm olmadan yeniden gider.
+// Gönderme hiçbir şey yazılmadan durdu ve ekran ne yapacağını bilir: 'gerekce' 4 saat kuralı (990 a), 'canli-degisti' liste okunduktan sonra
+// canlı plan ilerledi (2311 S1), 'eski' ortak plan ya da taslak ilerledi: kişi yeni listeyi görmeden gönderemez.
+export type GonderEngeli = 'gerekce' | 'canli-degisti' | 'eski';
 export class GonderHatasi extends Error {
-  readonly gerekceIster: boolean;
-  readonly canliDegisti: boolean;
-  constructor(mesaj: string, gerekceIster = false, canliDegisti = false) {
-    super(mesaj); this.gerekceIster = gerekceIster; this.canliDegisti = canliDegisti;
-  }
+  readonly engel: GonderEngeli | null;
+  constructor(mesaj: string, engel: GonderEngeli | null = null) { super(mesaj); this.engel = engel; }
 }
-// Ekranın sorularına verilen cevaplar. Yeni cevap öncekilerin üstüne eklenir; önceki cevap düşmez.
-export interface GonderEki { canliOnay?: boolean; gerekce?: string }
-export const soruEki = (onceki: GonderEki | undefined, yeni: GonderEki): GonderEki => ({ ...onceki, ...yeni });
 const CANLI_DEGISTI: CanliDegistiAyrintisi['neden'] = 'canli-degisti';
 const ESKI_SURUM: EskiSurumAyrintisi['neden'] = 'eski-surum';
+const DORT_SAAT: DortSaatAyrintisi['neden'] = 'dort-saat';
+const SONRADAN_BASLAYAN: SonradanBaslayanAyrintisi['neden'] = 'sonradan-baslayan';
 const nedeni = (h: unknown): unknown => (h instanceof ApiHatasi && h.durum === 409 ? (h.govde.ayrinti as { neden?: unknown } | null | undefined)?.neden : undefined);
 export const canliDegistiMi = (h: unknown): h is ApiHatasi => nedeni(h) === CANLI_DEGISTI;
+export const eskiSurumMu = (h: unknown): h is ApiHatasi => nedeni(h) === ESKI_SURUM;
+// 984 a: taslaktan sonra başlayan iş canlıya almayı durdurur; ekran çalışan işi sabitleyip yeniden dizmeyi sorar.
+export const sonradanBaslayanMi = (h: unknown): h is ApiHatasi => nedeni(h) === SONRADAN_BASLAYAN;
+export const gerekceIsterMi = (h: unknown): h is ApiHatasi =>
+  nedeni(h) === DORT_SAAT && ((h as ApiHatasi).govde.ayrinti as Partial<DortSaatAyrintisi>).gerekceIle === true;
 
-// Sorunun metni: canlıyı en son kim, ne zaman aldı (GET /plan/surum); okunamazsa yalnız değiştiği söylenir.
+// Uyarının metni: canlıyı en son kim, ne zaman aldı (GET /plan/surum); okunamazsa yalnız değiştiği söylenir.
 export function canliDegistiIletisi(son: PlanSurumCevabi['sonCanliyaAlma'] | null | undefined): string {
-  const kim = son ? `${son.kisi ?? 'Başka bir kişi'} ${new Date(son.zaman).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} tarihinde canlıya aldı. ` : '';
+  const kim = son ? `${son.kisi ?? 'Başka bir kişi'} ${new Date(son.zaman).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: TESIS_SAAT_DILIMI })} tarihinde canlıya aldı. ` : '';
   return `Bu plan hazırlandıktan sonra canlı plan değişti. ${kim}Canlıya alırsanız o değişiklikler bu planla değişir; önce canlıya alan kişiyle konuşun.`;
 }
 export const canliDegistiOku = (): Promise<string> =>
   api.get<PlanSurumCevabi>('/plan/surum').then((v) => canliDegistiIletisi(v.sonCanliyaAlma), () => canliDegistiIletisi(null));
-const DORT_SAAT: DortSaatAyrintisi['neden'] = 'dort-saat';
-const gerekceIsterMi = (h: unknown) => {
-  const a = h instanceof ApiHatasi ? h.govde.ayrinti as Partial<DortSaatAyrintisi> | null | undefined : null;
-  return a?.neden === DORT_SAAT && a.gerekceIle === true;
-};
 
 const sebep = (h: unknown) => hataIletisi(h, 'sunucuya ulaşılamadı');
 
+// Kişinin listede gördüğü üç sürüm: sunucu biri ilerlediyse hiçbir şey yazmaz (görülmeyen değişiklik canlıya gitmez).
+export interface GorulenSurumler { calismaSurumu: number; taslakSurumu: number | null; planSurumu: number }
+export type GondermeCevabi = { tur: 'gonderildi'; sonuc: GonderSonucu } | { tur: 'secim' };
 export async function calismayiGonder(a: {
-  komut: CalismaKomutu; ad: string; not: string | null; planSurumu: number | null; hedef: GonderHedefi;
-  // Kişi "canlı değişti" sorusunu onayladı: komut okunan canlı sürümü yollamaz, sunucu o anki canlının üstüne yazar.
-  canliKabul?: boolean;
+  komut: CalismaKomutu; ad: string; not: string | null; gorulen: GorulenSurumler; hedef: GonderHedefi;
   // 4 saat kuralını aşma gerekçesi (yalnız canlıya almada).
   dortSaatGerekcesi?: string | null;
-}): Promise<GonderSonucu> {
+}): Promise<GondermeCevabi> {
   const bas = a.hedef === 'canli' ? 'Plan canlıya alınamadı, onaya da gönderilmedi' : 'Plan onaya gönderilemedi';
-  const calismaSurumu = await a.komut.kaydet();
-  if (calismaSurumu === null) throw new GonderHatasi(`${bas}: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.`);
-  const surumlu = a.planSurumu !== null && a.canliKabul !== true;
-  const govde = { ad: a.ad, calismaSurumu, ...(surumlu ? { planSurumu: a.planSurumu } : {}) };
+  const { calismaSurumu, taslakSurumu, planSurumu } = a.gorulen;
+  const yazilan = await a.komut.kaydet();
+  if (yazilan === null) throw new GonderHatasi(`${bas}: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.`);
+  if (yazilan !== calismaSurumu) throw new GonderHatasi(ESKI_LISTE, 'eski');
   const yol = a.hedef === 'canli' ? '/plan/planlama-calismasi/canliya-al' : '/plan/planlama-calismasi/onaya-gonder';
-  const ek = { not: a.not, ...(a.hedef === 'canli' ? { dortSaatGerekcesi: a.dortSaatGerekcesi ?? null } : {}) };
-  let g: CalismaTaslagiCevabi & { senaryolar?: SenaryolarCevabi };
+  const govde = {
+    ad: a.ad, calismaSurumu, ...(taslakSurumu === null ? {} : { taslak: { surum: taslakSurumu } }), planSurumu, not: a.not,
+    ...(a.hedef === 'canli' ? { dortSaatGerekcesi: a.dortSaatGerekcesi ?? null } : {}),
+  };
+  let g: CalismaGonderSonucu;
   try {
-    g = await tekrarKorumaliGonder((d) => api.post<CalismaTaslagiCevabi & { senaryolar?: SenaryolarCevabi }>(yol, { ...govde, ...ek }, d));
+    g = await tekrarKorumaliGonder((d) => api.post<CalismaGonderSonucu>(yol, govde, d));
   } catch (h) {
-    if (a.hedef === 'canli' && gerekceIsterMi(h)) throw new GonderHatasi(`${bas}: ${sebep(h)}`, true);
-    if (canliDegistiMi(h)) throw new GonderHatasi(`${bas}: bu arada canlı plan değişti.`, false, true);
-    // Okunan canlı sürüm tutmadıysa (eski sürüm) ve canlı gerçekten ilerlediyse soru sorulur; çalışma sürümü tutmadıysa düz hata kalır.
-    if (nedeni(h) === ESKI_SURUM && surumlu) {
+    if (a.hedef === 'canli' && gerekceIsterMi(h)) throw new GonderHatasi(`${bas}: ${sebep(h)}`, 'gerekce');
+    if (canliDegistiMi(h)) throw new GonderHatasi(`${bas}: bu arada canlı plan değişti.`, 'canli-degisti');
+    // Eski sürüm üç sürümden biridir; canlı ilerlediyse kişiye kimin aldığı da söylenir.
+    if (eskiSurumMu(h)) {
       const simdi = await api.get<PlanSurumCevabi>('/plan/surum').then((v) => v.planSurumu, () => null);
-      if (simdi !== null && simdi !== a.planSurumu) throw new GonderHatasi(`${bas}: ekran açıldıktan sonra canlı plan değişti.`, false, true);
+      throw simdi !== null && simdi !== planSurumu ? new GonderHatasi(`${bas}: liste okunduktan sonra canlı plan değişti.`, 'canli-degisti') : new GonderHatasi(ESKI_LISTE, 'eski');
     }
     throw new GonderHatasi(`${bas}: ${sebep(h)}`);
   }
-  const senaryolar = g.senaryolar ?? null;
-  return { taslak: g.taslak.id, ad: a.ad, yazilan: g.yazilan, atlanan: g.atlanan, yazilamaz: g.yazilamaz, ekMesaiAtlanan: g.ekMesai?.atlanan ?? 0, senaryolar, ...(g.uyarilar?.length ? { uyarilar: g.uyarilar } : {}) };
+  if ('durum' in g) return { tur: 'secim' };
+  return {
+    tur: 'gonderildi',
+    sonuc: { taslak: g.taslak.id, ad: a.ad, yazilan: g.yazilan, atlanan: g.atlanan, yazilamaz: g.yazilamaz, ekMesaiAtlanan: g.ekMesai?.atlanan ?? 0, senaryolar: g.senaryolar, ...(g.uyarilar?.length ? { uyarilar: g.uyarilar } : {}) },
+  };
 }
+export const ESKI_LISTE = 'Plan siz bakarken değişti, hiçbir şey gönderilmedi. Liste yenilendi; değişenlere bakıp yeniden gönderin.';
 
 const ilkUc = (l: string[]) => `${l.slice(0, 3).join(', ')}${l.length > 3 ? '…' : ''}`;
 // Eski gonderOzeti: yazılan, yerinde kalan ve sunucuda karşılığı olmadığı için yazılmayan işler; taslağa geçmeyen ek vardiya (507 2 a) da söylenir.
@@ -97,12 +102,12 @@ export const gonderOzeti = (g: Pick<GonderSonucu, 'yazilan' | 'atlanan' | 'yazil
 // Onaya giden planın adı (gün adıyla): "Onay <gün> · <kişi>".
 export const taslakAdi = (gun: string, kisi: string): string => `Onay ${gun.trim()} · ${kisi}`;
 
-// Ekranın çağrısı: taslak adı, not ve canlı sürüm (arada canlıya alınırsa sunucu reddeder) ekranın verisinden kurulur.
-export function calismayiYolla(a: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; sen: SenaryolarCevabi | null; hedef: GonderHedefi; not: string | null; canliKabul?: boolean; dortSaatGerekcesi?: string | null }): Promise<GonderSonucu> {
+// Ekranın çağrısı: planın adı ekranın verisinden kurulur.
+export function calismayiYolla(a: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; gorulen: GorulenSurumler; hedef: GonderHedefi; not: string | null; dortSaatGerekcesi?: string | null }): Promise<GondermeCevabi> {
   const komut = a.o.komut;
   if (!komut) return Promise.reject(new GonderHatasi('Çalışma bu oturumda yazılamıyor; sayfayı yenileyin.'));
   return calismayiGonder({
-    komut, not: a.not, hedef: a.hedef, planSurumu: a.sen?.canliSurum ?? a.o.depo.planSurumu?.planSurumu ?? null, canliKabul: a.canliKabul === true, dortSaatGerekcesi: a.dortSaatGerekcesi ?? null,
+    komut, not: a.not, hedef: a.hedef, gorulen: a.gorulen, dortSaatGerekcesi: a.dortSaatGerekcesi ?? null,
     ad: taslakAdi(gunAdi(a.c.D, simdiSaati(a.c, Date.now())), a.o.depo.ben.kisi.ad),
   });
 }
@@ -237,12 +242,3 @@ export function isTasiOnizle(g: { isId: string; tezgah: string; baslangic: numbe
 
 // Taşımanın saati çeyrek saate yuvarlanır ve şimdiden önce olamaz (sunucu geçmişe konan kilidi reddeder).
 export const tasimaSaati = (S: number, now: number): number => Math.max(Math.ceil(now * 4 - 1e-9) / 4, Math.round(S * 4) / 4);
-
-// Plan veriden eskiyse gönderilmez (1786 PLN-1): neden önceden yazılır, düğme kişiyi engelin kalktığı yere götürür.
-export function gonderEngeli(c: PlanlamaCalismasi): string | null {
-  if (planGuncel(c)) return null;
-  const n = bekleyenListesi(c).length;
-  return n > 0
-    ? `Gönderilemez: ${String(n)} bekleyen değişiklik plana uygulanmadı. Onay ve canlı bölümünde uygulayın ya da reddedin, sonra gönderin.`
-    : 'Gönderilemez: veri plandan sonra değişti. Önce planı yeniden çözün.';
-}

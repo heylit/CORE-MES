@@ -7,8 +7,7 @@ import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
-import { useCanliFarki } from '../motor/atolye/canli-farki.ts';
-import { gonderEngeli, isTasiOnizle, useOtomatikUygula } from '../motor/atolye/gonder.ts';
+import { isTasiOnizle, useOtomatikUygula } from '../motor/atolye/gonder.ts';
 import { useBekleyenUygula } from '../motor/coz.ts';
 import { useCanliPlan } from '../motor/fark.ts';
 import { bitenler, derle, girdiKur, planOku, plandanBitenler, saatYaz } from '../motor/kurallar.ts';
@@ -61,7 +60,9 @@ import { adimMalzemeAnlari, emirMalzemeleri } from './malzeme.ts';
 import { planaAlOnizle } from './plana-al.ts';
 import { dizmeIsleri, sonDegisiklikleriGeriAl, taslakOzeti, useTaslak, type TaslakYazici } from './taslak.ts';
 import { TUM_PLAN_NOTU, iyimserKatman, iyimserUygula, tumPlanDiziliyor, type IyimserKatman } from './iyimser.ts';
-import { TaslakCubugu } from './TaslakCubugu.tsx';
+import { YayinIsaretleri, type YayinSatiri } from './yayin.ts';
+import { useYayin } from './yayin-okuma.ts';
+import { YayinKapisi, YayinSeridi } from './YayinSeridi.tsx';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { adimSayimlari } from './pano.ts';
 import { gerideOzeti } from './plan-gercek.ts';
@@ -95,14 +96,12 @@ const MOTOR_TAHTASI_NOTU = 'Planın okunur tahtası, haritası ve özeti';
 
 // Kokpit (kart 3151, 3282, 3297): planın tek yeri. Gövde yukarıdan aşağı akar (3297 a): 1 sipariş kartları sırasıyla (3297-5 a), 2 seçilen kartın emirleri
 // ve operasyonları (seç-yerleştir), 3 tam genişlik tahta. Ayarlar tahtanın üstüne açılır; yanında yer tutmaz. Planlayanın kararları kişinin taslağına yazılır (3282 1d): taşıma, plana alma, ayar ve emrin
-// yönü taslak komutudur, plan taslağın görünümünde yeniden dizilir, ortak çalışma "Plana yaz"a kadar değişmez. Geri son değişikliği taslaktan
-// alır. Planı etkileyen değişiklikler plan şeridindeki listededir (3317 a); Canlıya al (yetkisi olmayanda Onaya gönder) onay sayfasını açar: onaya gönderme, müdür
-// onayı ve canlıya alma yalnız buradadır (3282-4 a) ve ortak çalışmadandır; taslak varken kapalıdır.
+// yönü taslak komutudur, plan taslağın görünümünde yeniden dizilir, ortak çalışma canlıya alana ya da onaya gönderene kadar değişmez. Geri son değişikliği taslaktan
+// alır. Planı etkileyen değişiklikler plan şeridindeki listededir (3317 a); Canlıya al (yetkisi olmayanda Onaya gönder) üst çubuğun altında canlıya
+// alma şeridini açar (4838): onaya gönderme, müdür onayı ve canlıya alma yalnız buradadır (3282-4 a), kişinin taslağıyla birlikte tek düğmedir.
 
 // 3B görünümü three'yi getirir; Planlama açılırken değil, 3B seçilince yüklenir.
 const Kokpit3B = lazy(async () => ({ default: (await import('./Kokpit3B.tsx')).Kokpit3B }));
-// Onay ve canlı bölümü Stüdyo'nun ekranını ve stillerini getirir; düğmeye basılınca yüklenir.
-const KokpitOnay = lazy(async () => ({ default: (await import('./KokpitOnay.tsx')).KokpitOnay }));
 // 4402: Plan menüsünün üç fiili aynı kalıpla anlatılır: ne zaman kullanılır, neyi değiştirir, neyi korur (kullanıcının metni).
 const GUNCELLE_NOTU = 'Yeni emir, adet, süre, rota ya da bitiş kaydı geldiğinde. Değişenler işlenir; tezgâh sırası korunur, kilitli ve başlamış iş yerinde kalır.';
 const PLANSIZ_NOTU = 'Yeri olmayan emirler boşluklara yerleşir; öteki işler oynamaz.';
@@ -193,14 +192,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [tur, setTur] = useState<TurDurumu | null>(null);
   const [onay, setOnay] = useState<Onay | null>(null);
   const [oneri, setOneri] = useState<TurAdayi | null>(null);
-  // Stüdyo'dan "Kokpit'te aç" ile gelindiyse Onay ve canlı açık başlar.
-  // Onay sayfası Kokpit'in yerine açılır ve adrestedir (`?sayfa=onay`, 3335 a): tarayıcının geri düğmesi Kokpit'e döner.
+  // Canlıya alma şeridi adrestedir (`?sayfa=onay`): bildirim bağlantısı ve Stüdyo'nun "Kokpit'te aç"ı onu açık getirir, geri düğmesi kapatır.
   const [sorgu, sorguYaz] = useSearchParams();
   const onayAcik = sorgu.get('sayfa') === 'onay';
-  // Kişi Canlıya al'a bastı (adresle açılan onay sayfası sayılmaz): bekleyen veri değişiklikleri o zaman kendiliğinden plana işlenir.
-  const canliIstendi = useRef(false);
   const setOnayAcik = useCallback((acik: boolean): void => {
-    canliIstendi.current = acik;
     sorguYaz((q) => { const y = new URLSearchParams(q); if (acik) y.set('sayfa', 'onay'); else y.delete('sayfa'); return y; });
   }, [sorguYaz]);
   // Kokpit tek görünümdür: liste ortada düzeni (3414 b). Bölümlü eski düzen ekrandan açılmaz; yalnız adresle (`?duzen=klasik`) açılır.
@@ -231,8 +226,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [agacAcik, setAgacAcik] = useState<ReadonlySet<string>>(() => new Set());
   const agacAc = useCallback((id: string): void => { setAgacAcik((o) => { const y = new Set(o); if (y.has(id)) y.delete(id); else y.add(id); return y; }); }, []);
   const onayIstendi = useRef(onayIstegiVar());
-  // Bölüm taslak çubuğundan, taslak ortak plana yazıldıktan sonra açıldıysa Onay ve canlı bunu kalıcı bir satırla söyler.
-  const [onayTaslaktan, setOnayTaslaktan] = useState(false);
   const [ayarAcik, setAyarAcik] = useState(false);
   // Duruş ve mesai bölümü (3282 2a-1, 2a-2): üst şeritteki düğmeyle açılır (ayrıntı sütunu boşken yer tutmaz: tahta dar kalmasın); açılınca seçim
   // kalkar, ayar paneli kapanır.
@@ -250,7 +243,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [birlesPayi, setBirlesPayi] = useState<string | null>(null);
   // Üst şeritteki yön düğmesi paneli o yönle açar ve etkisini hesaplatır; geçerli yönün düğmesi paneli yön bölümüyle açar (ölü tıklama olmasın).
   const [ayarYon, setAyarYon] = useState<'ileri' | 'geri' | null>(null);
-  // Ayarın etkisi Uygula ya da Vazgeç beklerken taslak çubuğundaki birincil düğme kapanır: ekranda tek birincil kalır.
+  // Ayarın etkisi Uygula ya da Vazgeç beklerken canlıya alma kapısı kapanır: ekranda tek birincil kalır.
   const [ayarEtkisi, setAyarEtkisi] = useState(false);
   // Sıra şeridinde seçili kart (kök emir); seçilmediyse yerleşmesi eksik ilk kart. Tahtadan ya da listeden emir seçilince kart onu izler.
   const [kart, setKart] = useState<string | null>(null);
@@ -302,14 +295,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Kişi kendi değişikliğine başlayınca (taslak) sonuç kapanır: Geri al artık başka adımı alırdı.
   useEffect(() => { if (taslakVar) setGuncelleme(null); }, [taslakVar]);
   const diziliyor = bekleyenUygulayici?.suruyor === true;
-  // 3414-5 a: Canlıya al bekleyen veri değişikliklerini kendisi plana işler (ayrı bir Uygula adımı yoktur). Kişinin değişiklikleri plana
-  // yazılana kadar uygulayıcı yoktur (ortakBekler); yazılınca gelir ve bir kez çalışır.
-  useEffect(() => {
-    if (!onayAcik || !canliIstendi.current || !bekleyenUygulayici || bekleyenUygulayici.suruyor) return;
-    canliIstendi.current = false;
-    uyarYaz(`${String(bekleyenUygulayici.say)} bekleyen değişiklik plana işleniyor; bitince canlıya alabilirsiniz.`);
-    bekleyenUygulayici.uygula();
-  }, [onayAcik, bekleyenUygulayici, uyarYaz]);
   const mesgul = diziliyor || taslak?.mesgul === true || taslak?.diziliyor === true;
   // Plan menüsündeki düğmelerin sonucu: dizme bitince bir kez bildirilir.
   const planlaIletisi = useBitinceBildir(mesgul, bildir);
@@ -343,10 +328,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const gorunen = useMemo(() => m.emirler.filter((e) => (odakKumesi === null || odakKumesi.has(e.id)) && (suz === null || e.durum === suz) && (!ufukSuz || ufkaSigmaz(e)) && (!gerideSuz || sayimGeride.emirler.has(e.id)) && (!hazirlikSuz || hazirliksiz.emirler.has(e.id)) && (aramaUyar(e, m, ara) || siparisAramasi(e.id, bag, ara))), [m, suz, ufukSuz, gerideSuz, sayimGeride, hazirlikSuz, hazirliksiz, ara, bag, odakKumesi]);
   const ufukDisiSay = useMemo(() => ufkaSigmayanSayisi(m.emirler), [m]);
   const gerideRozeti = sayimGeride.isler.length > 0 || gerideSuz ? (
-    <GerideRozeti adet={sayimGeride.adet} isSayisi={sayimGeride.isler.length} basili={gerideSuz} kapali={tur !== null || onayAcik} degistir={() => { setGerideSuz(!gerideSuz); }} />
+    <GerideRozeti adet={sayimGeride.adet} isSayisi={sayimGeride.isler.length} basili={gerideSuz} kapali={tur !== null} degistir={() => { setGerideSuz(!gerideSuz); }} />
   ) : null;
   const hazirlikRozeti = hazirliksiz.isler.length > 0 || hazirlikSuz ? (
-    <HazirlikRozeti isSayisi={hazirliksiz.isler.length} basili={hazirlikSuz} kapali={tur !== null || onayAcik} degistir={() => { setHazirlikSuz(!hazirlikSuz); }} />
+    <HazirlikRozeti isSayisi={hazirliksiz.isler.length} basili={hazirlikSuz} kapali={tur !== null} degistir={() => { setHazirlikSuz(!hazirlikSuz); }} />
   ) : null;
   const gorunenKume = useMemo(() => new Set(gorunen.map((e) => e.id)), [gorunen]);
   // 3533: Emirler gözünün tablosu. Sıralama yalnız görünümü değiştirir; plan sırasına ve önceliğe yazılmaz (Risk B2).
@@ -359,7 +344,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // --- yazma ---
   // Önizlemeler ortak çalışmanın sürümüyle sunucuda hesaplanır; komut taslağa yazılır, plan taslağın görünümünde yeniden dizilir.
   const surum = o.depo.calismaSurumu;
-  const { yenile } = o;
   // yonGeri: teslimden geriye yerleştirme (3318). Emrin yönü zaten geriye değilse önce yön komutu yazılır; plana alma yazılamazsa yön geri alınır.
   // Çoklu kaydırmada her iş ayrı taşımadır; "taslağa yazıldı" bildirimi kümenin sonunda tek satırdır (ayrı ayrı çıksa tahtayı örter).
   const grup = useRef<{ bekleyen: Set<string>; yazilan: number } | null>(null);
@@ -743,11 +727,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   }, [geri, ileri, sorunSec, tur, secEmir, sec, okla, tasinacak, vurgu]);
 
   // --- canlıya al ---
-  // Araç çubuğundaki Canlıya al ikincildir; gönderilemezken nedeni ipucundadır. Birincil olan, taslakta değişiklik varken taslak çubuğundakidir.
-  // Bölüm engel varken de açılır: müdür onaydaki planı onaylar, kontrol listesi engeli gösterir.
-  const engel = gonderEngeli(c);
   const canliyaAlir = yetki.planCanliyaAl;
-  const onayda = o.depo.senaryolar?.senaryolar.filter((x) => x.durum === 'onayda').length ?? 0;
   // Veri değişiklikleri ortak çalışmanın bekleyenleridir (taslak görünümünün değil): toplu düğme onları uygular.
   const ortakCalisma = o.calisma;
   // Kayıtlı bekleyenler ve bu açılışta gelen, henüz yazılmamış başka sayfa satırı (salt okunur kişide hiç yazılmaz; sayfa üstündeki satırın
@@ -757,10 +737,32 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 4402: Planı güncelle basılmadan neyi işleyeceğini söyler (yeni emirler, saati yeniden hesaplanacak emirler, '*').
   const yeniKume = useMemo(() => yeniEmirleri(ortakCalisma?.plan ?? null, m.emirler), [ortakCalisma, m.emirler]);
   const guncelleOzeti = useMemo(() => (ortakBekleyen.length === 0 ? null : guncellemeOzeti(ortakBekleyen, yeniKume)), [ortakBekleyen, yeniKume]);
-  // 4662 (kart a, envanter 7): sade düzende Canlıya al yalnız gönderilecek bir şey varken görünür: çalışma canlıdan farklı (sunucu kıyası),
-  // işlenecek veri değişikliği ya da onayda plan. Fark okunamazsa (bilinmiyor) düğme durur; yoksa yerinde sessiz "Canlı plan güncel".
-  const canliFark = useCanliFarki(klasik ? null : o.calisma, o.depo.senaryolar?.canliSurum ?? null);
-  const canliGuncel = canliFark !== null && canliFark.var && !canliFark.farkli && ortakBekleyen.length === 0 && onayda === 0;
+  const yayin = useYayin(o, taslak, onayAcik);
+  const yayinKilidi = tur ? 'Tur bitince açılır.' : ayarEtkisi ? 'Önce ayarı planlayın ya da vazgeçin.' : salt ? 'Bölme uygulanınca ya da vazgeçilince açılır.' : null;
+  const [yayinEmirleri, setYayinEmirleri] = useState<ReadonlySet<string> | null>(null);
+  const emirNoRef = useRef(m.emirler);
+  emirNoRef.current = m.emirler;
+  const yayinYak = useCallback((nolar: readonly string[] | null): void => {
+    if (nolar === null) { setYayinEmirleri(null); return; }
+    const k = new Set(nolar);
+    setYayinEmirleri(new Set(emirNoRef.current.filter((e) => k.has(e.no)).map((e) => e.id)));
+  }, []);
+  const kapiYeri = useRef<HTMLSpanElement>(null);
+  const yayinAcKapa = useCallback((acik: boolean): void => {
+    setOnayAcik(acik);
+    // Şerit kapanınca odak onu açan düğmeye döner.
+    if (!acik) kapiYeri.current?.querySelector('button')?.focus();
+  }, [setOnayAcik]);
+  const yayinKapat = useCallback((): void => { yayinAcKapa(false); }, [yayinAcKapa]);
+  // Satıra basınca Kokpit o işi seçer; plandan çıkan iş tahtada yoktur, emri seçilir.
+  const yayinGoster = useCallback((x: YayinSatiri): void => {
+    const e = m.emirler.find((y) => y.no === x.emirNo);
+    if (e === undefined) { bildir('bilgi', `${x.emirNo} bu planda yok.`); return; }
+    const adimlar = e.adimlar.map((y) => m.isler[y.id]).filter((y) => y !== undefined);
+    const is = adimlar.find((y) => y.id === x.k || y.adim === x.k) ?? null;
+    sec(e.id, is?.id ?? null);
+    if (is !== null) setGoster(is.id);
+  }, [m, sec, bildir]);
   // Taslakta uygulanan satır listeden düşer (3317 a, 2. adım); toplu düğme ortak çalışmanın bekleyenlerini sayar.
   const bekleyenDegisiklikler = useMemo(() => gorunumdeBekleyenler(ortakBekleyen, c), [ortakBekleyen, c]);
   const satirEtkisi = useSatirEtkisi({ c, taslak: yazabilir ? taslak : null, liste: bekleyenDegisiklikler });
@@ -847,7 +849,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3330: kart açıkça seçildiyse (ilk kart kendiliğinden gösterilirken değil) tahtada o siparişin emirleri yanar, ötekiler solar. Hiçbir adımı
   // planda olmayan kartta tahta solmaz: yerleştirirken dolu yerler olduğu gibi görünür.
   const yanan = useMemo(() => { const k = !vurgu || kart === null ? undefined : kartlar.find((x) => x.kok === kart); return k && k.yerlesen > 0 ? new Set(k.emirler.map((e) => e.id)) : null; }, [vurgu, kart, kartlar]);
-  const yananTahta = gelenYanan?.k ?? yanan;
+  const yananTahta = gelenYanan?.k ?? yanan ?? yayinEmirleri;
   // 4236 K4 D4: güncelleme ve bölme önizlemesi yokken "Dünle karşılaştır"ın seçilen andaki onaylı yerleri hayalettir.
   const dunHayalet = bolOn === null && eskiYer === null && dunAcik ? dunEski : null;
   const eskiYerGoster = bolOn === null ? eskiYer ?? dunHayalet?.yer ?? null : bolOn.kayanEski;
@@ -993,7 +995,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const agacNotu = useCallback((e: KokpitEmri) => agacNotlari(m, e, { kol, adimBekle, adimEk, ...(sonDurum ? { sonDurum } : {}) }, zaman), [m, kol, adimBekle, adimEk, sonDurum, zaman]);
   const emirNotu = useCallback((e: KokpitEmri) => emirNotlari(m, e, kol, sonDurum), [m, kol, sonDurum]);
   const listeKartlari = useMemo(() => kartlar.filter((k) => k.emirler.some((e) => gorunenKume.has(e.id))), [kartlar, gorunenKume]);
-  // Sayfada tek birincil düğme (2155-9 a): taslakta değişiklik varken çubuktaki Canlıya al; yoksa açık satırın düğmesi. Araç çubuğundaki Canlıya al
+  // Sayfada tek birincil düğme (2155-9 a): taslakta değişiklik varken üst çubuktaki Canlıya al; yoksa açık satırın düğmesi. Araç çubuğundaki Canlıya al
   // ikincildir (3529): değişiklik yokken sayfayı tek bir sarı düğmeyle çağırmaz.
   const satirBirincil = !taslakVar && vurgu && satirBirincilIster(listeKartlari.find((k) => k.kok === kart));
   // Açık satırın adımına basınca iş seçilir ve tezgâhlarda görünüme gelir; seçili adıma yeniden basmak bırakır.
@@ -1020,7 +1022,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // Engel yokken düğme çizilmez (3529): üst çubukta yer kaplamaz. Panel açıkken sayı sıfıra düşse de kapatılabilsin diye durur.
   const engelDugmesi = (engelOzet.toplam > 0 || engelAcik) && (
     <button type="button" className="tc-pyq-ok tc-pyq-engel-dugme" aria-pressed={engelAcik} data-engel-var={engelOzet.toplam > 0 ? '' : undefined}
-      title="Son planda plana girmeyen adımlar ve uyarılar; nedeni ve ne yapılacağı" disabled={tur !== null || onayAcik} onClick={engelAc}>
+      title="Son planda plana girmeyen adımlar ve uyarılar; nedeni ve ne yapılacağı" disabled={tur !== null} onClick={engelAc}>
       <Simge ad="alert" boyut="k" /><b>{engelOzet.toplam}</b><span>Engeller</span>
     </button>
   );
@@ -1038,7 +1040,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       <>
         <button type="button" role="menuitem" disabled={!guncelle || guncelle.suruyor} onClick={() => { kapat(); if (guncelle) { guncelOnce.current = { m, c, yeni: islenecekYeniler(ortakBekleyen, yeniKume) }; setGuncelleme(null); guncelle.uygula(); } }}>
           <span>{guncelle ? `Planı güncelle (${String(guncelle.say)})` : 'Planı güncelle'}<small>{GUNCELLE_NOTU}</small>
-            <small data-guncelle-ozet="">{guncelle ? guncelleOzeti : taslakVar ? 'Değişiklikleriniz varken taslak çubuğundan güncellenir' : 'Plan güncel; işlenecek yeni kayıt yok'}</small></span>
+            <small data-guncelle-ozet="">{guncelle ? guncelleOzeti : taslakVar ? 'Değişiklikleriniz varken canlıya alma şeridinden güncellenir' : 'Plan güncel; işlenecek yeni kayıt yok'}</small></span>
         </button>
         <button type="button" role="menuitem" disabled={planYok || plansizlar.length === 0} onClick={() => { kapat(); void yenidenPlanla(plansizlar, `${String(plansizlar.length)} plansız emir yerleştirildi.`); }}>
           <span>Plansızları yerleştir ({plansizlar.length})<small>{plansizlar.length === 0 ? 'Yeri olmayan emir yok' : planYok ? PLAN_YOK : PLANSIZ_NOTU}</small></span>
@@ -1070,13 +1072,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           {/* Yön bir ayardır (eylem değil): seçili olan işaretli durur; değiştirmek Ayarlar'ı etkisiyle açar. */}
           <b className="tc-pyq-menu-baslik" role="presentation">Ayar · tüm planın yönü</b>
           {(['ileri', 'geri'] as const).map((y) => (
-            <button type="button" key={y} role="menuitemradio" aria-checked={planYonu(c) === y} disabled={tur !== null || onayAcik}
+            <button type="button" key={y} role="menuitemradio" aria-checked={planYonu(c) === y} disabled={tur !== null}
               onClick={() => { kapat(); if (planYonu(c) === y) return; sec(null, null); setKapasiteAcik(false); setSorunAdimi(null); setAyarYon(y); setEngelAcik(false); setAyarAcik(true); }}>
               {planYonu(c) === y ? <Simge ad="check" boyut="k" /> : <i className="tc-pyq-menu-bosluk" aria-hidden="true" />}<span>{YON_ADI[y]}<small>{YON_ACIKLAMASI[y]}</small></span>
             </button>
           ))}
           <b className="tc-pyq-menu-baslik" role="presentation">Ayar · aparat, takım ve ölçü aleti</b>
-          <button type="button" role="menuitem" disabled={tur !== null || onayAcik}
+          <button type="button" role="menuitem" disabled={tur !== null}
             onClick={() => { kapat(); sec(null, null); setKapasiteAcik(false); setSorunAdimi(null); setAyarYon(planYonu(c)); setEngelAcik(false); setAyarAcik(true); }}>
             <Simge ad="layers" boyut="k" /><span>Aparat, takım ve ölçü aleti kısıtı<small>{KAYNAK_KISITLARI.map((k) => `${kaynakAdi(k)}: ${secimAdi(kaynakSecimi(ayarTaslagi(c), k))}`).join(' · ')}</small></span>
           </button>
@@ -1087,11 +1089,18 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       </>
     );
   };
+  // Kapı iki düzende de aynıdır; şeridi açar ve kapatır.
+  const kapi = (yazabilir || canliyaAlir) && (
+    <span className="tc-pyq-gonder" ref={kapiYeri}>
+      <YayinKapisi canliyaAlir={canliyaAlir} acik={onayAcik} kilit={yayinKilidi} fark={yayin.fark} taslak={taslak} bekleyen={ortakBekleyen.length} onayda={yayin.onayda} bas={() => { yayinAcKapa(!onayAcik); }} />
+    </span>
+  );
   return (
     <EmirKisaSaglayici value={emirKisa}>
     <HazirlikBaglami.Provider value={hazirlikBaglami}>
-    <div className="tc-pyq" data-bol-onizleme={salt ? '' : undefined} data-satir-boyu={satirBoyu} data-goz={goz} data-duzen={klasik ? 'klasik' : 'liste'} data-sayfa={onayAcik ? 'onay' : undefined} data-tam={siraTam && !onayAcik ? '' : undefined} ref={kok}>
-      {!onayAcik && !klasik && (
+    <YayinIsaretleri.Provider value={onayAcik ? yayinEmirleri : null}>
+    <div className="tc-pyq" data-bol-onizleme={salt ? '' : undefined} data-satir-boyu={satirBoyu} data-goz={goz} data-duzen={klasik ? 'klasik' : 'liste'} data-tam={siraTam ? '' : undefined} ref={kok}>
+      {!klasik && (
         <div className="tc-pyq-ust tc-pyq-ust-sade">
           {tahtasiz(goz) && <button type="button" className="tc-pyq-ok" title="Sipariş listesine dön" onClick={() => { setGoz('T'); }}><Simge ad="chev-left" boyut="k" /><span>Listeye dön</span></button>}
           {!tahtasiz(goz) && (() => {
@@ -1147,7 +1156,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                     {gerideRozeti}
                     {hazirlikRozeti}
                     {ufukDisiSay > 0 && (
-                      <button type="button" className="tc-pyq-ok tc-pyq-ufuk-rozet" aria-pressed={ufukSuz} aria-label={`${String(ufukDisiSay)} Ufka sığmayan emir`} data-ufuk-rozet="" disabled={tur !== null || onayAcik} title={`Planlama ufkundan sonra biten emirler (ufuk ${zaman(ufukSonu).slice(0, 5)}); basınca yalnız bunlar görünür`} onClick={() => { setUfukSuz(!ufukSuz); }}>
+                      <button type="button" className="tc-pyq-ok tc-pyq-ufuk-rozet" aria-pressed={ufukSuz} aria-label={`${String(ufukDisiSay)} Ufka sığmayan emir`} data-ufuk-rozet="" disabled={tur !== null} title={`Planlama ufkundan sonra biten emirler (ufuk ${zaman(ufukSonu).slice(0, 5)}); basınca yalnız bunlar görünür`} onClick={() => { setUfukSuz(!ufukSuz); }}>
                         <Simge ad="clock" boyut="k" /><b>{ufukDisiSay}</b><span>Ufka sığmayan</span>
                       </button>
                     )}
@@ -1160,24 +1169,17 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           <label className="tc-pyq-ara"><Simge ad="search" boyut="k" /><input type="search" value={ara} placeholder="Sipariş, emir, ürün, istasyon" aria-label="Ara" onChange={(ev) => { setAra(ev.target.value); }} /></label>
           {yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} satir />}
           <span className="tc-pyq-ust-bosluk" aria-hidden="true" />
-          {yazabilir && adim > 0 && <button type="button" className="tc-pyq-ok" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={mesgul} onClick={() => { geri(); }}><Simge ad="chev-left" boyut="k" /><span>Geri al</span><Sayi n={adim} /></button>}
+          {yazabilir && adim > 0 && <button type="button" className="tc-pyq-ok tc-pyq-geri-dugme" title="Geri al (Ctrl+Z): son değişikliğiniz" disabled={mesgul || salt} onClick={() => { geri(); }}><Simge ad="chev-left" boyut="k" /><span>Geri al</span><Sayi n={adim} /></button>}
           {yazabilir && <Acilir ad="Plan" etiket="Plan" simge="play" sinif="tc-pyq-planla" disabled={mesgul || tur !== null}>{planMenusu}</Acilir>}
           {!tahtasiz(goz) && (
             <button type="button" className="tc-pyq-ok tc-pyq-tam-dugme" data-kg-tam="" aria-pressed={siraTam} aria-label={siraTam ? 'Küçült' : 'Tam sayfa'} title={siraTam ? 'Tam sayfadan çık (Esc)' : 'Görünümü tam sayfada aç'} onClick={() => { siraTamSec(!siraTam); }}>
               <Simge ad={siraTam ? 'fit' : 'expand'} boyut="k" />
             </button>
           )}
-          {(yazabilir || canliyaAlir) && !taslakVar && !canliGuncel && (
-            <Dugme className="tc-pyq-gonder" simge={canliyaAlir ? 'check' : 'upload'} disabled={mesgul || salt} title={engel ?? undefined} onClick={() => { setOnayTaslaktan(false); setOnayAcik(true); }}>
-              {canliyaAlir ? 'Canlıya al' : 'Onaya gönder'}<Sayi n={onayda} />
-            </Dugme>
-          )}
-          {(yazabilir || canliyaAlir) && !taslakVar && canliGuncel && (
-            <span className="tc-pyq-canli-guncel" role="status" title="Çalışma canlı planla aynı; gönderilecek değişiklik yok"><Simge ad="check" boyut="k" /><span>Canlı plan güncel</span></span>
-          )}
+          {kapi}
         </div>
       )}
-      {!onayAcik && klasik && (
+      {klasik && (
       <div className="tc-pyq-ust">
         <button type="button" className="tc-pyq-ok tc-pyq-sade-don" title="Sade Kokpit'e dön" onClick={() => { duzenSec(false); }}><Simge ad="chev-left" boyut="k" /><span>Sade Kokpit</span></button>
         {yazabilir && (
@@ -1191,12 +1193,12 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         {gerideRozeti}
         {hazirlikRozeti}
           {ufukDisiSay > 0 && (
-          <button type="button" className="tc-pyq-ok tc-pyq-ufuk-rozet" aria-pressed={ufukSuz} aria-label={`${String(ufukDisiSay)} Ufka sığmayan emir`} data-ufuk-rozet="" disabled={tur !== null || onayAcik} title={`Planlama ufkundan sonra biten emirler (ufuk ${zaman(ufukSonu).slice(0, 5)}); basınca yalnız bunlar görünür`} onClick={() => { setUfukSuz(!ufukSuz); }}>
+          <button type="button" className="tc-pyq-ok tc-pyq-ufuk-rozet" aria-pressed={ufukSuz} aria-label={`${String(ufukDisiSay)} Ufka sığmayan emir`} data-ufuk-rozet="" disabled={tur !== null} title={`Planlama ufkundan sonra biten emirler (ufuk ${zaman(ufukSonu).slice(0, 5)}); basınca yalnız bunlar görünür`} onClick={() => { setUfukSuz(!ufukSuz); }}>
             <Simge ad="clock" boyut="k" /><b>{ufukDisiSay}</b><span>Ufka sığmayan</span>
           </button>
         )}
         {arizali > 0 && (
-          <button type="button" className="tc-pyq-ok tc-pyq-ariza" aria-pressed={kapasiteAcik} title="Şu anda arızada ya da bakımda olan tezgâhlar; Duruş ve mesai açılır" disabled={tur !== null || onayAcik}
+          <button type="button" className="tc-pyq-ok tc-pyq-ariza" aria-pressed={kapasiteAcik} title="Şu anda arızada ya da bakımda olan tezgâhlar; Duruş ve mesai açılır" disabled={tur !== null}
             onClick={() => { if (!kapasiteAcik) sec(null, null); setAyarAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(false); setKapasiteAcik(!kapasiteAcik); }}>
             <Simge ad="wrench" boyut="k" /><b>{arizali}</b><span>Arıza</span>
           </button>
@@ -1230,51 +1232,41 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 <button type="button" key={k} role="menuitemradio" aria-checked={okKipi === k} onClick={() => { kapat(); setOkKipi(k); }}><Simge ad="route" boyut="k" /><span>{ad}<small>{k === 'siparis' && okYogun ? YOGUN_OK_ACIKLAMASI : aciklama}</small></span></button>
               ))}
               <button type="button" role="menuitemcheckbox" aria-checked={satirBoyu === 'siki'} disabled={dokunmatik} onClick={() => { kapat(); satirBoyuSec(satirBoyu === 'siki' ? 'rahat' : 'siki'); }}><Simge ad="layers" boyut="k" /><span>Sıkı satırlar<small>{dokunmatik ? 'Dokunmatik ekranda kapalı' : 'Daha çok satır; çubuk yazısı yanında ya da ipucunda'}</small></span></button>
-              <button type="button" role="menuitemcheckbox" aria-checked={kapasiteAcik} title="Tezgâhın arıza, bakım ve ek mesaisi" disabled={tur !== null || onayAcik}
+              <button type="button" role="menuitemcheckbox" aria-checked={kapasiteAcik} title="Tezgâhın arıza, bakım ve ek mesaisi" disabled={tur !== null}
                 onClick={() => { kapat(); if (!kapasiteAcik) sec(null, null); setAyarAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(false); setKapasiteAcik(!kapasiteAcik); }}><Simge ad="wrench" boyut="k" /><span>Duruş ve mesai</span></button>
-              <button type="button" role="menuitem" title="Planlama ayarları sayfasını aç" disabled={tur !== null || onayAcik}
+              <button type="button" role="menuitem" title="Planlama ayarları sayfasını aç" disabled={tur !== null}
                 onClick={() => { kapat(); o.git('ayarlar'); }}><Simge ad="gear" boyut="k" /><span>Ayarlar</span></button>
-              <button type="button" role="menuitem" disabled={tur !== null || onayAcik} onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
+              <button type="button" role="menuitem" disabled={tur !== null} onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
             </>
           )}
         </Acilir>
-        {/* Taslak varken canlıya alma taslak çubuğundaki tek düğmeyle yapılır (3282-5 a); burada ikinci aynı adlı düğme durmaz. */}
-        {(yazabilir || canliyaAlir) && !taslakVar && (
-          <Dugme className="tc-pyq-gonder" simge={canliyaAlir ? 'check' : 'upload'} aria-pressed={onayAcik}
-            disabled={mesgul || tur !== null || salt} title={tur ? 'Tur bitince açılır' : engel ?? undefined} onClick={() => { setOnayTaslaktan(false); setOnayAcik(!onayAcik); }}>
-            {canliyaAlir ? 'Canlıya al' : 'Onaya gönder'}<Sayi n={onayda} />
-          </Dugme>
-        )}
+        {kapi}
       </div>
       )}
-      {!onayAcik && klasik && yazabilir && !tur && (
+      {klasik && yazabilir && !tur && (
         <Yol
           m={m} p={p} kart={seciliKart} vurgu={vurgu} zaman={zaman} pd={seciliKart ? planlaDurumu : null} plansiz={plansizlar.length} taslakVar={taslakVar} mesgul={mesgul}
           malzemeBekleyen={malzeme?.bekleyen} kolPartileri={kol.partiler} oner={(y) => { if (seciliKart) { setKart(seciliKart.kok); setVurgu(true); } planlaIste(y); }} hamle={hamleUygula} surum={surum}
           eksikPlanla={() => { if (seciliKart) void yenidenPlanla(eksikPlanlanacaklar(m, seciliKart), `${seciliKart.siparis?.no ?? seciliKart.emirler[0]?.no ?? ''}: eksik adımlar planlandı.`); }}
           hepsiniPlanla={() => { void yenidenPlanla(plansizlar, `${String(plansizlar.length)} plansız emre yer verildi.`); }}
           yenidenPlanla={() => { if (seciliKart) void yenidenPlanla(seciliKart.emirler.filter((e) => e.durum !== 'plansiz').map((e) => e.id), `${seciliKart.siparis?.no ?? seciliKart.emirler[0]?.no ?? ''} yeniden planlandı.`); }}
-          onayaGec={() => { sec(null, null); setAyarAcik(false); setSorunAdimi(null); setOnayTaslaktan(true); setOnayAcik(true); }}
+          onayaGec={() => { sec(null, null); setAyarAcik(false); setSorunAdimi(null); yayinAcKapa(true); }}
         />
       )}
-      {taslak && !onayAcik && (
-        <TaslakCubugu
-          taslak={taslak} canliyaAlir={canliyaAlir} seritteGuncelle={yetki.planYaz && ortakCalisma !== null && ortakCalisma.plan !== null && !planGuncel(ortakCalisma)} kilit={tur ? 'Tur bitince açılır' : ayarEtkisi ? 'Önce ayarı planlayın ya da vazgeçin.' : salt ? 'Bölme uygulanınca ya da vazgeçilince açılır.' : null} onizleme={salt} yazildi={(ileti) => { bildir('bilgi', ileti); yenile(); }}
-          onayiAc={() => { sec(null, null); setAyarAcik(false); setSorunAdimi(null); setOnayTaslaktan(true); setOnayAcik(true); }}
-          ozet={DURUMLAR.map((d) => <span key={d} data-d={d}>{DURUM_ADI[d]} {ilk.current[d]} → {say[d]}</span>)}
+      {salt && <p className="tc-pyq-degisim" role="status" data-onizleme=""><b>Önizleme: plan değişmedi</b><span>Canlıya al, bölme uygulanınca ya da vazgeçilince açılır.</span></p>}
+      {onayAcik && (yazabilir || canliyaAlir) && (
+        <YayinSeridi
+          o={o} c={c} p={p} taslak={taslak} fark={yayin.fark} sen={yayin.sen} senYaz={yayin.senYaz} kilit={yayinKilidi}
+          ustteGuncelle={yetki.planYaz && ortakCalisma !== null && ortakCalisma.plan !== null && !planGuncel(ortakCalisma)} goster={yayinGoster} yak={yayinYak} kapat={yayinKapat}
         />
       )}
-      {!onayAcik && klasik && yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} />}
-      {bolOn !== null && !onayAcik && bolOn.tezgahlar.size < m.tezgahlar.length && <BolSuzgeci say={bolOn.tezgahlar.size} suz={bolSuz} sec={setBolSuz} />}
-      {bolOn !== null && !onayAcik && bolIstegi !== null && (
+      {klasik && yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} />}
+      {bolOn !== null && bolOn.tezgahlar.size < m.tezgahlar.length && <BolSuzgeci say={bolOn.tezgahlar.size} suz={bolSuz} sec={setBolSuz} />}
+      {bolOn !== null && bolIstegi !== null && (
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />
       )}
-      {dunAcik && !onayAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
-      {onayAcik ? (
-        <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
-          <KokpitOnay o={o} c={c} p={p} taslakYazildi={onayTaslaktan} kapat={() => { setOnayTaslaktan(false); setOnayAcik(false); }} />
-        </Suspense>
-      ) : !klasik ? (
+      {dunAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
+      {!klasik ? (
         <div className="tc-pyq-govde">
         <div className="tc-pyq-ana">
           {goz === 'B' ? (
@@ -1315,11 +1307,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <Tahta
                 siparisler={siparisler} kademeZorla={eKademe} kademeIn={tur ? null : kademeIn} pencereDeposu={pencereDeposu} ufukSonu={ufukSonu} satirBoyu={satirBoyu} kumeAc={(S) => { olcekSec('G', S); }} adimSayim={adimSayim} m={mTahta} cx={cx} goz="S" olcek={olcek} emirler={emirSirali} tablo={tablo} uyar={uyar} secEmir={secEmir} secIs={secIs} sec={sec} zaman={zaman}
                 tasi={yazabilir && !tur && !salt ? tasiDene : null} planaAl={null} once={once} gunAc={gunAc} uyari={uyarYaz} goster={goster} odak={odak} oneri={tur ? oneri : null}
-                yerlestirme={null} yanan={tur ? null : gelenYanan?.k ?? null} sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
+                yerlestirme={null} yanan={tur ? null : gelenYanan?.k ?? yayinEmirleri} sorunBildir={null} bol={elleBolAc} birlestir={birlestirTahta} birlestirAc={birlestirAc} onizle={tur || salt ? null : onizle} okKipi={tur ? 'yok' : okKipi}
                 saatEni={saatEni} malzeme={malzeme} agac={{ acik: agacAcik, ac: agacAc, notlar: agacNotu }} {...gelenOz}
                 {...(gelenYanan ? { secimiKaldir: () => { setGelenYanan(null); } } : {})}
               />
-              <Liste adimSayim={adimSayim} m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? null} {...gelenListe} />
+              <Liste adimSayim={adimSayim} m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? yayinEmirleri} {...gelenListe} />
             </section>
           ) : ldGorunum === 'tezgah' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Tezgâhlar">{listeTahtasiYap(true)}</section>
@@ -1453,6 +1445,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         onayla={() => { const x = onay; setOnay(null); if (x) void yaz(x.aday, x.yonGeri === true).then((tamam) => { if (tamam && x.turda) turKarar(true); }); }}
       >{onay?.ileti}</OnayPenceresi>
     </div>
+    </YayinIsaretleri.Provider>
     </HazirlikBaglami.Provider>
     </EmirKisaSaglayici>
   );

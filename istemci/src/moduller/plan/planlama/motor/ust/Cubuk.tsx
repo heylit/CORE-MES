@@ -22,7 +22,7 @@ interface Ozellikler {
   // Çalışmanın olayları (arıza, acil sipariş, malzeme, eksik kişi, fason); açık şeritte listelenir.
   olaylar?: readonly Record<string, unknown>[];
   // Sayfanın şeride kendi içeriğini çizdiği yerler (3317, Kokpit): satırdaki yuva plan durumu rozetinin yerini alır (durumu sayfa söyler),
-  // toplu düğme veri değişikliklerini adıyla söyler ve ikincildir (sayfanın tek birincili taslak çubuğundadır), nabzın olay sayısı satırda
+  // toplu düğme veri değişikliklerini adıyla söyler ve ikincildir (sayfanın tek birincili üst çubuktaki Canlıya al'dır), nabzın olay sayısı satırda
   // çizilmez (şeritte tek sayı sayfanınkidir; olaylar açık nabızda listelenir).
   yuva?: SeritYuvaBaglari | null;
   // Sayfa şeridi kendi çiziyorsa (Motor, 3317-1b) aynı iki yere doğrudan verdiği içerik: satırda plan durumu rozetinin yerine özet, şeridin

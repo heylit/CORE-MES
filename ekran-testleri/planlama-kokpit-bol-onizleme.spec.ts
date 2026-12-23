@@ -118,12 +118,10 @@ for (const buyuk of [false, true]) test(`Kokpit 3792${buyuk ? ' (%130 yazı)' : 
   await expect(kokpit.locator('.tc-pyq-tahta [data-bol-ok-tur="pay"]')).toHaveCount(2);
   await expect(kokpit.locator('.tc-pyq-tahta [data-bol-ok-tur="kayan"]')).not.toHaveCount(0);
   for (const d of await kokpit.locator('.tc-pyq-tahta [data-bol-ok] path:first-child').evaluateAll((l) => l.map((p) => p.getAttribute('d') ?? ''))) expect(d).toMatch(/^M-?[\d.]+,-?[\d.]+ L-?[\d.]+,-?[\d.]+$/);
-  const serit = page.getByRole('region', { name: 'Değişiklikleriniz' });
-  await expect(serit).toContainText('Önizleme: bölmenin taslağı · plan değişmedi');
+  const serit = kokpit.locator('[data-onizleme]').filter({ hasText: 'Önizleme' });
+  await expect(serit).toContainText('Önizleme: plan değişmedi');
   await expect(serit).toContainText('Canlıya al, bölme uygulanınca ya da vazgeçilince açılır');
-  await expect(serit.getByRole('button', { name: /Canlıya al|Onaya gönder/ })).toBeDisabled();
-  // Üst çubuktaki Canlıya al / Onaya gönder de kapalıdır.
-  for (const g of await kokpit.locator('.tc-pyq-gonder').all()) await expect(g).toBeDisabled();
+  await expect(kokpit.locator('[data-yayin-kapisi] > button').first()).toBeDisabled();
   await expect(onay.getByRole('button')).toHaveText(['Düzenle', 'Vazgeç', 'Uygula']);
   await expect(onay.locator('[data-bol-not]')).toHaveText('Uygula taslağa yazar; plan Canlıya al ile değişir.');
   expect(s.dizilen).toBe(0);
