@@ -1769,7 +1769,7 @@ export function kalanMiktar(miktar: string, gelen: string | null): string {
 
 // 4414 (6, 6a): başkasının talebi listede ve süreçte izin listesinden kurulur; tam talepten ya da talep eden görünümünden yayılmaz.
 // Gelen alanlar: numara, başlık, durum, öncelik, tarih, emir, sebep, talep eden, birleşme (kimlik, no, durum), kalemlerin adı, miktarı, birimi,
-// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm, şartlı alternatif ve izin notu,
+// terminleri ve geleni, teklif sayıları, RFQ ve sipariş numarası ile teslim durumu, kararın onaylı olduğu (4417). Açıklama, sürüm (4918: kararını verecek onaycı dışında), şartlı alternatif ve izin notu,
 // kart ayrıntısı, kabul, uygulanan parça ve fason adımı gelmez.
 export function herkesGorunumu(b: Talebim): Talebim {
   return {
@@ -1792,10 +1792,13 @@ export function herkesGorunumu(b: Talebim): Talebim {
   };
 }
 
+// 4918: karar, görülen sürüme verilir. Onay yetkisi olan, kararını bekleyen talebin sürümünü de alır; karar beklemeyen talepte sürüm gelmez.
+const kararBekler = (b: Pick<Talebim, 'durum' | 'talepOnayiReddi' | 'kararOnayli'>): boolean =>
+  (b.durum === 'talep_onayda' && b.talepOnayiReddi == null) || (b.durum === 'onayda' && b.kararOnayli !== true);
 // 4507 (madde 2): başkasının talebi izin listesinden kurulur (herkesGorunumu); satın almayı okuyan (tamGorurMu) kalemin kart ayrıntısını
 // ve müşteri terminini de görür, teklif ve sipariş için bilmesi gerekir. Talep açan başkasının kartını görmez.
 export function baskasininTalebi(b: Talebim, islemler: readonly string[]): Talebim {
-  const h = herkesGorunumu(b);
+  const h = { ...herkesGorunumu(b), ...(b.surum !== undefined && islemler.includes(ISLEM.onayla) && kararBekler(b) ? { surum: b.surum } : {}) };
   if (!tamGorurMu(islemler)) return h;
   // 4540 (6): sayı kimliği Logo rozeti içindir; rozeti yalnız satın almayı gören sorar.
   return { ...h, ...(b.sayi === undefined ? {} : { sayi: b.sayi }), kalemler: h.kalemler.map((k, i) => {

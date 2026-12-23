@@ -13,12 +13,16 @@ import { DURUM, SURE, anahtarlar, cagri } from './ortak.ts';
 export const statuMetni = (t: Pick<Talebim, 'durum' | 'statu' | 'talepOnayiReddi'>): string =>
   (t.durum === 'talep_onayda' && t.talepOnayiReddi ? 'Reddedildi, sahibinde' : t.statu ? TALEP_STATU_ADLARI[t.statu] : DURUM[t.durum].metin);
 
+// 4918: sürümsüz karar gönderilmez (sunucu yalnız kararını bekleyen talebin sürümünü verir).
+const SURUMSUZ = 'Bu talep için şu an karar verilemez: reddedilip sahibine dönmüş ya da değişmiş olabilir. Sayfayı yenileyin.';
+
 // 4416 a: onay bekleyen talep salt okunur; reddedilen talebi sahibi düzeltir (Düzenle) ve yeniden onaya gönderir.
 export function TalepOnayiBandi({ t }: { t: Talebim }) {
   const qc = useQueryClient();
   const { bildir } = useBildirim();
+  const { surum } = t;
   const gonder = useMutation({
-    mutationFn: () => cagri.post('/satin-alma-talepleri/:id/onaya-gonder', { parametre: { id: t.id }, govde: { surum: t.surum ?? 0 }, ...SURE }),
+    mutationFn: (gorulen: number) => cagri.post('/satin-alma-talepleri/:id/onaya-gonder', { parametre: { id: t.id }, govde: { surum: gorulen }, ...SURE }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi }); bildir('tamam', `${t.no} yeniden onaya gönderildi.`); },
     onError: (h) => { bildir('hata', hataIletisi(h, 'Talep onaya gönderilemedi.')); },
   });
@@ -27,7 +31,7 @@ export function TalepOnayiBandi({ t }: { t: Talebim }) {
   }
   return (
     <Bant ton="uyari" baslik="Talep onayında reddedildi"
-      eylem={t.surum === undefined ? undefined : <Dugme tur="birincil" simge="next" yukleniyor={gonder.isPending} onClick={() => gonder.mutate()}>Yeniden gönder</Dugme>}>
+      eylem={surum === undefined ? undefined : <Dugme tur="birincil" simge="next" yukleniyor={gonder.isPending} onClick={() => gonder.mutate(surum)}>Yeniden gönder</Dugme>}>
       Ret notu: {t.talepOnayiReddi}. Düzenleyip yeniden onaya gönderin.
     </Bant>
   );
@@ -45,23 +49,24 @@ export function TalepOnayKarari({ t, hazir, yer = ONAY_KARARI_YERI, bitti }: { t
   const [hata, hataYaz] = useState<string | null>(null);
   const [kendiSor, kendiSorYaz] = useState(false);
   const karar = useMutation({
-    mutationFn: (sonuc: 'onay' | 'ret') => cagri.post('/satin-alma-talepleri/:id/talep-onayi', {
-      parametre: { id: t.id }, govde: { sonuc, notlar: not.trim(), surum: t.surum ?? 0 }, ...SURE,
+    mutationFn: ({ sonuc, surum }: { sonuc: 'onay' | 'ret'; surum: number }) => cagri.post('/satin-alma-talepleri/:id/talep-onayi', {
+      parametre: { id: t.id }, govde: { sonuc, notlar: not.trim(), surum }, ...SURE,
     }),
-    onSuccess: (_c, sonuc) => {
+    onSuccess: (_c, { sonuc }) => {
       void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
       bildir('tamam', sonuc === 'onay' ? `${t.no} onaylandı; satın almaya düştü.` : `${t.no} reddedildi; talep sahibine döndü.`);
       bitti();
     },
     onError: (h) => { hataYaz(hataIletisi(h, 'Karar kaydedilemedi.')); },
   });
-  const engel = t.kendiOnaylayamaz === true ? 'Dört göz açık: kendi talebinizi başka bir yetkili onaylar.' : !hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : null;
+  const engel = t.kendiOnaylayamaz === true ? 'Dört göz açık: kendi talebinizi başka bir yetkili onaylar.' : !hazir ? 'Talep yükleniyor; yüklenince karar verilir.' : t.surum === undefined ? SURUMSUZ : null;
+  const yaz = (sonuc: 'onay' | 'ret') => { if (t.surum !== undefined) karar.mutate({ sonuc, surum: t.surum }); };
   const ver = (sonuc: 'onay' | 'ret') => {
     if (engel !== null || karar.isPending) return;
     if (sonuc === 'ret' && !not.trim()) { hataYaz('Ret nedenini Not alanına yazın; talep sahibi görür.'); return; }
     hataYaz(null);
     if (sonuc === 'onay' && t.benim === true) { kendiSorYaz(true); return; }
-    karar.mutate(sonuc);
+    yaz(sonuc);
   };
   return (
     <section className={`sa-onay-karari sa-onay-karari-${yer}`} aria-label="Talep onayı" aria-busy={!hazir}>
@@ -73,14 +78,14 @@ export function TalepOnayKarari({ t, hazir, yer = ONAY_KARARI_YERI, bitti }: { t
         <Girdi etiket="Not (ret için zorunlu)" value={not} maxLength={1000} disabled={engel !== null} data-onay-notu=""
           onChange={(e) => { notYaz(e.target.value); }} />
         <div className="sa-onay-karari-dugmeler">
-          <Dugme simge="x" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables === 'ret'} onClick={() => { ver('ret'); }}>Reddet</Dugme>
-          <Dugme tur="birincil" simge="check" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables === 'onay'} onClick={() => { ver('onay'); }}>Onayla</Dugme>
+          <Dugme simge="x" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables.sonuc === 'ret'} onClick={() => { ver('ret'); }}>Reddet</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={engel !== null || karar.isPending} yukleniyor={karar.isPending && karar.variables.sonuc === 'onay'} onClick={() => { ver('onay'); }}>Onayla</Dugme>
         </div>
       </div>
       {engel !== null && <p className="sa-talep-not" role="status">{engel}</p>}
       {hata !== null && <p className="sa-talep-hata" role="alert">{hata}</p>}
       <OnayPenceresi acik={kendiSor} baslik="Kendi talebinizi onaylıyor musunuz?" onayMetni="Onayla"
-        onayla={() => { kendiSorYaz(false); karar.mutate('onay'); }} vazgec={() => { kendiSorYaz(false); }}>
+        onayla={() => { kendiSorYaz(false); yaz('onay'); }} vazgec={() => { kendiSorYaz(false); }}>
         <p>{KENDI_TALEBI_METNI}</p>
         <p><b>{t.no}</b> · {t.baslik}</p>
       </OnayPenceresi>
@@ -121,8 +126,8 @@ export function useFiyatOnayiPenceresi(): { ac: (t: Talebim, odak?: 'onay' | 're
   const [not, notYaz] = useState('');
   const [hata, hataYaz] = useState<string | null>(null);
   const karar = useMutation({
-    mutationFn: ({ talep, sonuc }: { talep: Talebim; sonuc: 'onay' | 'ret' }) =>
-      cagri.post('/satin-alma-talepleri/:id/karar-onayi', { parametre: { id: talep.id }, govde: { sonuc, notlar: not.trim(), surum: talep.surum ?? 0 }, ...SURE }),
+    mutationFn: ({ talep, sonuc, surum }: { talep: Talebim; sonuc: 'onay' | 'ret'; surum: number }) =>
+      cagri.post('/satin-alma-talepleri/:id/karar-onayi', { parametre: { id: talep.id }, govde: { sonuc, notlar: not.trim(), surum }, ...SURE }),
     onSuccess: (_c, { talep, sonuc }) => {
       void qc.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi });
       bildir('tamam', sonuc === 'onay' ? `${talep.no} fiyatı onaylandı; sipariş verilebilir.` : `${talep.no} fiyatı reddedildi; değerlendirmeye döndü.`);
@@ -132,9 +137,10 @@ export function useFiyatOnayiPenceresi(): { ac: (t: Talebim, odak?: 'onay' | 're
   });
   const ver = (sonuc: 'onay' | 'ret') => {
     if (!t) return;
+    if (t.surum === undefined) { hataYaz(SURUMSUZ); return; }
     if (sonuc === 'ret' && !not.trim()) { hataYaz('Ret nedenini Not alanına yazın; talep sahibi görür.'); return; }
     hataYaz(null);
-    karar.mutate({ talep: t, sonuc });
+    karar.mutate({ talep: t, sonuc, surum: t.surum });
   };
   const kalemler = t?.kalemler ?? [];
   const pencere = (

@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, DegerlendirmeCevabi, TalepKaydi as Talep, TalepGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, DegerlendirmeCevabi, Talebim, TalepKaydi as Talep, TalepGovdesi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -114,6 +114,18 @@ describe('satın alma karar onayı ucu (gerçek PostgreSQL)', () => {
     firmaK = await firmaAc('ORN Kayıtsız Tedarik');
   });
   after(async () => { await ortam?.kaldir(); });
+
+  test('4918: Talepler cevabındaki sürümle fiyat onayı ve reti; onaylı kararda ve onay yetkisi olmayanda sürüm gelmez', async () => {
+    const satir = async (cerez: string, id: string): Promise<Talebim> =>
+      tamam<{ talepler: Talebim[] }>(await istek(cerez, 'GET', '/satin-alma-taleplerim?sinir=500&kapsam=hepsi')).talepler.find((x) => x.id === id)!;
+    const onaylanan = await onaydaTalep();
+    assert.equal((await satir(c.vekil, onaylanan.id)).surum, onaylanan.surum);
+    tamam(await karar(c.mudur, onaylanan, 'onay', '', (await satir(c.mudur, onaylanan.id)).surum));
+    assert.equal((await satir(c.mudur, onaylanan.id)).surum, undefined);
+    const reddedilen = await onaydaTalep(c.yonetici);
+    assert.equal((await satir(c.sa, reddedilen.id)).surum, undefined);
+    assert.equal(tamam<Talep>(await karar(c.mudur, reddedilen, 'ret', 'ORN pahalı', (await satir(c.mudur, reddedilen.id)).surum)).durum, 'degerlendirme');
+  });
 
   test('onaylayan onaylar: karar onaylı, onay kaydı ve hareket yazılır; değerlendirme kararın tedarikçisini adıyla verir', async () => {
     const t = await onaydaTalep();
