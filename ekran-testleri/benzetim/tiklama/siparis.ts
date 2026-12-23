@@ -36,20 +36,23 @@ export class Siparis {
     await yazmayiBekle('Onayla', this.sayfa, /\/siparisler\/\d+\/onayla$/, () => tikla('Onayla ve emri aç', dugme(p, /^Onayla/)));
   }
 
-  // Tek kalemli siparişin ekrandaki sevk durumu ve KDV dahil tutarı.
-  async durum(siparisId: number): Promise<{ sevkEdilen: number; kalan: number; tutar: number; fatura: string }> {
-    await sayfaAc(this.sayfa, `/siparisler/${String(siparisId)}`);
+  async sayfasiniAc(siparisId: number): Promise<void> { await sayfaAc(this.sayfa, `/siparisler/${String(siparisId)}`); }
+
+  // Tek kalemli siparişin ekrandaki sevk durumu ve KDV dahil tutarı. Sevk sayıları sayfadan sonra gelir; gelene dek çizgidir ve null okunur.
+  async durum(): Promise<{ sevkEdilen: number | null; kalan: number | null; tutar: number; fatura: string }> {
     const tablo = await bekleGorunsun('Sipariş kalemleri', this.sayfa.locator('table').filter({ has: this.sayfa.getByRole('columnheader', { name: /^Sevk edilen/ }) }), 30_000);
     const hucreler = await tablo.evaluate((t) => {
       const basliklar = [...t.querySelectorAll('thead th')].map((h) => (h.textContent ?? '').trim());
       const ilk = t.querySelector('tbody tr');
       return ['Sevk edilen', 'Kalan'].map((ad) => ilk?.children[basliklar.findIndex((b) => b.startsWith(ad))]?.textContent?.trim() ?? '');
     });
-    const [sevkEdilen, kalan] = hucreler.map((h) => /^-?[\d.]+/.exec(h)?.[0].replace(/\./g, ''));
-    if (sevkEdilen === undefined || kalan === undefined) throw new EskimisSenaryo(`Sipariş kaleminde sevk sayısı okunamadı: ${hucreler.join(' | ')}`);
+    const [sevkEdilen = null, kalan = null] = hucreler.map((h) => {
+      const n = /^-?[\d.]+/.exec(h)?.[0];
+      return n === undefined ? null : Number(n.replace(/\./g, ''));
+    });
     const metin = (await this.sayfa.locator('main').innerText()).replace(/\s+/g, ' ');
     return {
-      sevkEdilen: Number(sevkEdilen), kalan: Number(kalan),
+      sevkEdilen, kalan,
       tutar: tutarOku('Genel toplam', /Genel toplam ([\d.,]+)/.exec(metin)?.[1]), fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/i.exec(metin)?.[1] ?? 'okunamadı',
     };
   }

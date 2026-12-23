@@ -185,12 +185,14 @@ export class Terminal {
     await tikla('İşler', dugme(this.sayfa, /^İşler/));
     const p = await bekleGorunsun('İşler listesi', this.sayfa.getByRole('dialog'));
     await tikla(`Op ${String(op)} satırı`, p.locator('tbody tr').filter({ hasText: satir }).filter({ hasText: `Op ${String(op)} ` }));
-    // Satır seçilince ya düğme açılır ya da iş zaten ekrandadır; ikisi de çizimden sonra görünür.
-    const gec = await bekleGorunsun('Bu işe geç', dugme(this.sayfa, /Bu işe geç/));
+    // Biten iş yerini kendiliğinden sıradakine bırakabilir: istenen iş, liste açıkken de ekrana gelmiş olabilir ("zaten ekranda").
+    const gec = dugme(this.sayfa, /Bu işe geç/);
     const zatenEkranda = this.sayfa.getByText(/zaten ekranda/).filter({ visible: true });
-    for (let n = 0; n < 25 && await zatenEkranda.count() === 0 && !await gec.isEnabled(); n += 1) await this.sayfa.waitForTimeout(100);
-    if (await zatenEkranda.count() > 0) { await pencereleriKapat(this.sayfa); return; }
-    await tikla('Bu işe geç', gec);
+    const sonDeneme = Date.now() + BULMA_SURESI;
+    while (!await varsaTikla(gec, 1_000)) {
+      if (await zatenEkranda.count() > 0) { await pencereleriKapat(this.sayfa); return; }
+      if (Date.now() > sonDeneme) throw new EskimisSenaryo('"Bu işe geç" ekranda yok ya da kapalı');
+    }
     await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
     await pencereleriKapat(this.sayfa);
     const son = Date.now() + BULMA_SURESI;
@@ -215,10 +217,14 @@ export class KontrolTerminali {
   async teslimAl(parcaAdi: string): Promise<number> {
     await tikla('Okut', dugme(this.sayfa, /^Okut/));
     await tikla('Tek tek bak', dugme(this.sayfa, /Tek tek bak/));
-    const al = this.sayfa.getByRole('dialog').locator('li, article, section, div').filter({ hasText: parcaAdi })
-      .filter({ has: this.sayfa.getByRole('button', { name: /^Teslim al, / }) }).last().getByRole('button', { name: /^Teslim al, / });
-    const adet = sayiBul(await this.sayfa.evaluate((e) => e?.getAttribute('aria-label') ?? '', await (await bekleGorunsun('Teslim al (Bana gelen)', al)).elementHandle()), /([\d.,]+) adet/, 'Teslim al adedi');
+    const alDugmesi = this.sayfa.getByRole('button', { name: /^Teslim al, / });
+    const al = this.sayfa.getByRole('dialog').locator('li, article, section, div').filter({ hasText: parcaAdi }).filter({ has: alDugmesi }).last().getByRole('button', { name: /^Teslim al, / });
+    const etiket = await (await bekleGorunsun('Teslim al (Bana gelen)', al)).getAttribute('aria-label') ?? '';
+    const adet = sayiBul(etiket, /([\d.,]+) adet/, 'Teslim al adedi');
+    const bekleyen = await alDugmesi.count();
     await yazmayiBekle('Teslim al', this.sayfa, TESLIM_ALMA, () => tikla('Teslim al', al));
+    // Alınan kart listeden düşmeden ikinci teslim alınmaz; yoksa aynı kart bir daha alınır.
+    for (let n = 0; n < 50 && await alDugmesi.count() >= bekleyen; n += 1) await this.sayfa.waitForTimeout(200);
     await pencereleriKapat(this.sayfa);
     return adet;
   }

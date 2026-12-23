@@ -98,8 +98,9 @@ export const o2: TiklamaSenaryosu = {
       await new Sevkiyat(depo.sayfa).firmaAlacak(kurulan.emir.no);
       await depo.sevkEt(kurulan.emir.no, 9);
       await s.esit('Sevkten sonra depoda ürün', [], () => yerdekiler(i, kurulan.parca.mamulNo, DEPO_YERI), 10_000);
-      const d = await new Siparis((await s.cihaz('ornek.mudur')).sayfa).durum(kurulan.emir.siparisId);
-      await s.esit('Siparişte sevk edilen ve kalan', [9, 1], () => Promise.resolve([d.sevkEdilen, d.kalan]), 0);
+      const siparis = new Siparis((await s.cihaz('ornek.mudur')).sayfa);
+      await siparis.sayfasiniAc(kurulan.emir.siparisId);
+      await s.esit<(number | null)[]>('Siparişte sevk edilen ve kalan', [9, 1], async () => { const d = await siparis.durum(); return [d.sevkEdilen, d.kalan]; });
     });
     await s.adim(SON, async () => {
       await sonDenetim(i, {

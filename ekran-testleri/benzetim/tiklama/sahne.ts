@@ -43,6 +43,7 @@ export class Sahne {
   private readonly tarayici: Browser;
   private readonly cihazlar: { ad: string; hesap: Hesap; cihaz: Cihaz }[] = [];
   private siradaki = 0;
+  denenmedi = 0;
   private sonHesap: Hesap = 'ornek.planlama';
 
   constructor(a: { senaryo: TiklamaSenaryosu; kayit: KosuKaydi; tarayici: Browser; playwright: PlaywrightWorkerArgs['playwright']; kurulum: Kurulum; tesisler: readonly Tesis[] }) {
@@ -134,6 +135,7 @@ export class Sahne {
       gun: 1, rol: this.sonHesap, senaryo: this.senaryo.ad, adim, tur: 'ekran', sonuc: k.sonuc, sureMs, yontem: null, yol: null,
       beklenen: k.beklenen, gelen: k.gelen, ileti: k.ileti === '' ? null : k.ileti, ek,
     });
+    if (k.sonuc === 'denenmedi') this.denenmedi += 1;
     if (k.sonuc !== 'gecti') console.log(`${this.senaryo.ad} · ${adim} · ${k.sonuc}${k.beklenen === null ? '' : ` · beklenen ${k.beklenen}, gelen ${String(k.gelen)}`} · ${k.ileti}`);
   }
 
