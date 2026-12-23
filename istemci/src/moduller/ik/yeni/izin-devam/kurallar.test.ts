@@ -4,7 +4,7 @@ import type { Devam, Izin, Personel } from '../tipler.ts';
 import {
   aktarimKaydi, ayGunleri, ayindaCalisiyor, bakiyeAsimi, dakikaSaat, devamlariSuz, devamOzeti, gunDenetle, gunTemizle, gunYazimi, haftaGunu, izinDenetle,
   izindenSonraKalan, izinleriSuz, izinYillari, mesaiSiniri, onaylananGun, puHucre, puKapali, puKisileri, puOneriler, puToplam, takvimHucresi,
-  takvimSatirlari, topluDenetle, topluGunler, yillikFazlaMesai,
+  takvimSatirlari, topluDenetle, topluGunler, yillikFazlaMesai, yilVeSonrasi,
 } from './kurallar.ts';
 
 const ADLAR: Record<string, string> = { emp_a: 'Ayşe Deniz', emp_b: 'Burak Ilgaz', emp_c: 'Can Ova' };
@@ -24,6 +24,11 @@ describe('izinler', () => {
   it('bekleyeni uste, sonra baslangica gore yeniden eskiye siralar; yil bitisle de eslesir', () => {
     expect(izinleriSuz(ls, { ara: '', durum: '', tur: '', yil: '2026' }, ad).map((l) => l.id)).toEqual(['leave_2', 'leave_3', 'leave_1', 'leave_4']);
     expect(izinleriSuz(ls, { ara: '', durum: '', tur: '', yil: '2025' }, ad).map((l) => l.id)).toEqual(['leave_4']);
+  });
+
+  it('yil ve sonrasi: gelecek yilin izni gorunur, gecen yil biten gorunmez', () => {
+    const t = [...ls, izin('leave_6', { baslangic: '2027-01-04', bitis: '2027-01-08' }), izin('leave_7', { baslangic: '2025-12-01', bitis: '2025-12-31' })];
+    expect(izinleriSuz(t, { ara: '', durum: '', tur: '', yil: yilVeSonrasi('2026') }, ad).map((l) => l.id)).toEqual(['leave_2', 'leave_6', 'leave_3', 'leave_1', 'leave_4']);
   });
 
   it('durum, tur ve ad aramasiyla suzer (Turkce kucuk harf)', () => {

@@ -13,7 +13,7 @@ import { IzinFormu } from './IzinFormu.tsx';
 import { IzinTablosu } from './IzinTablosu.tsx';
 import { AyYilSecici, Baslik, type BaslikDugmesi } from './parcalar.tsx';
 import {
-  ayGunleri, haftaGunu, izinleriSuz, izinYillari, onaylananGun, PUANTAJ_GUN_ADI, sayi, sayiYaz, takvimHucresi, takvimSatirlari, TUM_YILLAR,
+  ayGunleri, haftaGunu, izinleriSuz, izinYillari, onaylananGun, PUANTAJ_GUN_ADI, sayi, sayiYaz, takvimHucresi, takvimSatirlari, TUM_YILLAR, yilVeSonrasi,
 } from './kurallar.ts';
 import './izin-devam.css';
 
@@ -25,7 +25,7 @@ export function Izinler(o: IkEkranOzellikleri) {
   const bugun = tesisGunu(Date.now());
   const l = listeler();
   const [sekme, sekmeYaz] = useState<IzinSekmesi>('talepler');
-  const [suzgec, suzgecYaz] = useState({ ara: '', durum: '', tur: '', yil: bugun.slice(0, 4) });
+  const [suzgec, suzgecYaz] = useState({ ara: '', durum: '', tur: '', yil: yilVeSonrasi(bugun.slice(0, 4)) });
   const [ay, ayYaz] = useState(bugun.slice(0, 7));
   const [yeni, yeniYaz] = useState(false);
   const [duzenle, duzenleYaz] = useState<Izin | null>(null);
@@ -82,7 +82,7 @@ export function Izinler(o: IkEkranOzellikleri) {
                 <span className="tc-iki-suzgecler">
                   <Secim etiket="Durum" bosSecenek="Tüm durumlar" secenekler={(l?.izinDurumlari ?? []).map((t) => ({ deger: t, baslik: t }))} value={suzgec.durum} onChange={(e) => { suzgecYaz({ ...suzgec, durum: e.target.value }); }} />
                   <Secim etiket="İzin türü" bosSecenek="Tüm türler" secenekler={(l?.izinTurleri ?? []).map((t) => ({ deger: t, baslik: t }))} value={suzgec.tur} onChange={(e) => { suzgecYaz({ ...suzgec, tur: e.target.value }); }} />
-                  <Secim etiket="Yıl" secenekler={[...yillar.map((y) => ({ deger: y, baslik: y })), { deger: TUM_YILLAR, baslik: 'Tüm yıllar' }]} value={suzgec.yil} onChange={(e) => { suzgecYaz({ ...suzgec, yil: e.target.value }); }} />
+                  <Secim etiket="Yıl" secenekler={[{ deger: yilVeSonrasi(bugun.slice(0, 4)), baslik: `${bugun.slice(0, 4)} ve sonrası` }, ...yillar.map((y) => ({ deger: y, baslik: y })), { deger: TUM_YILLAR, baslik: 'Tüm yıllar' }]} value={suzgec.yil} onChange={(e) => { suzgecYaz({ ...suzgec, yil: e.target.value }); }} />
                 </span>
               ),
             }}
