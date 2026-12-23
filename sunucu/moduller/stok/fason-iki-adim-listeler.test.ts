@@ -6,6 +6,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { FazlaAyrintisiCevabi } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsSatiri, KaliteDurumu, MalKabulCevabi, SiparisBagiBekleyenlerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AdimliEmirCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { fasonGonderimleri } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet } from './servis.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
@@ -968,6 +969,74 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [e.fasonIsEmriId]);
     const kapali = await siparisFasonu(sip.talepId);
     assert.deepEqual([kapali.adimlar[0]!.acik, kapali.firmada, kapali.donmeyen, kapali.giden], [false, 0, 4, 4], 'kapanan adımın dönmeyeni firmada beklenmez, ayrı gösterilir');
+  });
+
+  // 4827 D4: gönderilebilenden fazla giden, satın alma siparişinde ve üretim emrinin adımında aynı sayıyla görünür; adımda bildirilen dönüş fazlası da.
+  test('4827: gidiş aşımı siparişte ve adımda onaylayanıyla görünür, önceki adım sayılınca kalkar; onayı olmayan aşım açık kalır', async () => {
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const sip = await adimaSiparis(f.firmaId, e.fasonIsEmriId);
+    await e.uret(5);
+    const adimdaki = async () => (await istek<AdimliEmirCevabi>('depo', 'GET', `/adimli-emirler/${String(e.id)}`)).govde.emir.isEmirleri.find((i) => i.id === e.fasonIsEmriId)!.fason!.gidisFazlasi;
+    const ikisi = async () => {
+      const [siparis, adim] = [(await siparisFasonu(sip.talepId)).adimlar[0]!.gidisFazlasi, await adimdaki()];
+      assert.deepEqual(siparis, adim, 'sipariş ve üretim emri aynı fazlayı gösterir');
+      return adim;
+    };
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 5 })).durum, 200);
+    assert.equal(await ikisi(), undefined, 'gönderilebilen kadar giden fazla değildir');
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 2, engelOnayi: true })).durum, 200);
+    const g = await ikisi();
+    assert.deepEqual([g?.gonderilebilir, g?.giden, g?.fazla, g?.onay?.kisiAd], [5, 7, 2, 'Deneme depo']);
+    await e.uret(1);
+    assert.equal((await ikisi())?.fazla, 1, 'önceki adım sayıldıkça azalır');
+    await o().sahip.sorgu("ALTER TABLE emir_adimi_kural_gecisi DISABLE TRIGGER USER");
+    await o().sahip.sorgu("UPDATE emir_adimi_kural_gecisi SET kural = 'fason-sira' WHERE is_emri_id = $1", [e.fasonIsEmriId]);
+    await o().sahip.sorgu("ALTER TABLE emir_adimi_kural_gecisi ENABLE TRIGGER USER");
+    assert.deepEqual(await ikisi(), { gonderilebilir: 6, giden: 7, fazla: 1, onay: null }, 'onayı olmayan aşım kabul edilmiş görünmez');
+    await e.uret(1);
+    assert.equal(await ikisi(), undefined, 'önceki adım tam sayılınca kendiliğinden kalkar');
+    await o().sahip.sorgu('ALTER TABLE emir_adimi_kural_gecisi DISABLE TRIGGER USER');
+    await o().sahip.sorgu("UPDATE emir_adimi_kural_gecisi SET kural = 'fason-gidis-asimi', kisi_id = $2 WHERE is_emri_id = $1", [e.fasonIsEmriId, yoneticiId]);
+    await o().sahip.sorgu('ALTER TABLE emir_adimi_kural_gecisi ENABLE TRIGGER USER');
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 1, engelOnayi: true })).durum, 200);
+    const son = await ikisi();
+    assert.deepEqual([son?.fazla, son?.onay?.kisiAd], [1, 'Deneme depo'], 'iki onaydan sonuncusu yazar');
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu('UPDATE uretim_emri SET ust_kayit = true WHERE id = $1', [e.id]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    assert.equal((await siparisFasonu(sip.talepId)).adimlar[0]!.gidisFazlasi, undefined, 'partilere dağıtılmış emrin adedi partilerindedir, ölçülmez');
+  });
+
+  test('4827: adımın dönüş fazlası siparişe bağlı ve bağsız bildirimleri birlikte gösterir; adımdan verilen kabul siparişte de geçerlidir', async () => {
+    await karantina();
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    const sip = await adimaSiparis(f.firmaId, e.fasonIsEmriId);
+    await e.uret(9);
+    const ozeti = async () => (await istek<AdimliEmirCevabi>('depo', 'GET', `/adimli-emirler/${String(e.id)}`)).govde.emir.isEmirleri.find((i) => i.id === e.fasonIsEmriId)!.fason!.donusFazlasi;
+    const don = async (adet: number, fazlaBildirimi: number, ek: object): Promise<void> => {
+      const c = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: String(adet), fasonIsi: { isEmriId: e.fasonIsEmriId, fazlaBildirimi }, ...ek }] });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 4 })).durum, 200);
+    assert.equal(await ozeti(), undefined);
+    await don(5, 1, { siparisSatirId: sip.siparisSatirId });
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 4 })).durum, 200);
+    await don(6, 2, {});
+    const oku = async (sorgu: string) => (await istek<FazlaAyrintisiCevabi>('depo', 'GET', `/stok/fazla?${sorgu}`)).govde;
+    const adim = await oku(`isEmriId=${String(e.fasonIsEmriId)}&adim=evet`);
+    assert.deepEqual([(await ozeti())?.bildirilen, (await ozeti())?.durum, adim.ozet?.bildirilen, adim.bildirimIdler.length], [3, 'acik', 3, 2]);
+    const sonrakiAdim = (await istek<AdimliEmirCevabi>('depo', 'GET', `/adimli-emirler/${String(e.id)}`)).govde.emir.isEmirleri.find((i) => i.id === e.sonraki)!;
+    assert.deepEqual([sonrakiAdim.fason === null, sonrakiAdim.fason?.donusFazlasi], [false, undefined], 'fazla yalnız kendi adımında');
+    assert.equal((await oku(`isEmriId=${String(e.fasonIsEmriId)}`)).ozet?.bildirilen, 2, 'depo işinde siparişin bildirimi ikinci kez sayılmaz');
+    const c = await istek<FazlaAyrintisiCevabi>('depo', 'POST', '/stok/fazla/dogru', { isEmriId: e.fasonIsEmriId, adim: 'evet', fazla: null, bildirimIdler: adim.bildirimIdler });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([c.govde.ozet?.bildirilen, c.govde.ozet?.durum], [3, 'kabul'], 'cevap iki bildirimi de taşır');
+    assert.deepEqual([(await ozeti())?.bildirilen, (await ozeti())?.durum, (await oku(`siparisSatirId=${String(sip.siparisSatirId)}`)).ozet?.durum], [3, 'kabul', 'kabul']);
   });
 
   test('4699: firması seçilmemiş fason adımı üretilen adetle görünür, bırakma düğmesi yoktur', async () => {

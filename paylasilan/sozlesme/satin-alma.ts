@@ -5,7 +5,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
-import { fazlaOzeti } from './fazla.ts';
+import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
@@ -596,6 +596,8 @@ export const siparisFasonuSemasi = z.object({
   adimlar: z.array(z.object({
     isEmriId: z.number().int(), emirNo: z.string().nullable(), opNo: z.number().int().nullable(), ad: z.string().nullable(), acik: z.boolean(),
     siparisSayisi: z.number().int(), teslimYeri: z.string().nullable(), kaynaktaMuayene: z.boolean(),
+    // 4827: gönderilebilenden fazla giden; yalnız varken gelir.
+    gidisFazlasi: fasonGidisFazlasi.optional(),
   })),
   // Siparişin fasona bağlı satırlarının adedi; birimi adet olmayan satır varsa null.
   siparisAdedi: z.number().int().nullable(),

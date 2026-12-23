@@ -6,7 +6,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari } from '../../malzemeler/disari.ts';
 import { ayniBildirimler, FAZLA_DEGISTI, FAZLA_YOK, siparisFazlalari, siparisFazlasiniKabulEt, type SiparisFazlasi } from '../../satin-alma/disari.ts';
-import { emirMalzemeleri, fasonFazlaKayitlari, fasonFazlalariKabulEt, isEmriOzetleri, type FasonFazlaKaydi } from '../../uretim-emirleri/disari.ts';
+import { emirMalzemeleri, fasonFazlaKayitlari, fazlaBildirimiOzeti, fasonFazlalariKabulEt, isEmriOzetleri, type FasonFazlaKaydi } from '../../uretim-emirleri/disari.ts';
 import { duzeltmeEngelleri, fazlaIsi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 
@@ -16,7 +16,7 @@ const siparisteki = (l: ReadonlyMap<number, SiparisFazlasi>): Set<number> => new
 
 interface IsFazlasi { isEmriId: number; emirId: number | null; emirNo: string | null; opNo: number | null; malzemeId: number | null; malzemeAd: string | null; firmaAd: string | null; bildirimler: FasonFazlaKaydi[] }
 async function siparissizFazlalar(db: Db, bagli: ReadonlySet<number>, isEmriId: number | null = null): Promise<IsFazlasi[]> {
-  const l = (await fasonFazlaKayitlari(db, isEmriId)).filter((b) => !bagli.has(b.id));
+  const l = (await fasonFazlaKayitlari(db, isEmriId === null ? null : [isEmriId])).filter((b) => !bagli.has(b.id));
   if (l.length === 0) return [];
   const isler = await isEmriOzetleri(db, [...new Set(l.map((b) => b.isEmriId))]);
   const malzemeler = await emirMalzemeleri(db, [...new Set([...isler.values()].map((x) => x.uretimEmriId))]);
@@ -32,10 +32,7 @@ async function siparissizFazlalar(db: Db, bagli: ReadonlySet<number>, isEmriId: 
     };
   });
 }
-const isOzeti = (f: IsFazlasi): FazlaOzeti => ({
-  istenen: null, gerceklesen: null, birim: 'adet', fazla: null, bildirilen: f.bildirimler.reduce((n, b) => n + b.fazlaAdet, 0),
-  durum: f.bildirimler.some((b) => b.kabulKisiId === null) ? 'acik' : 'kabul', kabul: null,
-});
+const isOzeti = (f: IsFazlasi): FazlaOzeti => fazlaBildirimiOzeti(f.bildirimler);
 const enYeni = <T extends { zaman: string }>(l: readonly T[]): T => l.reduce((a, b) => (Date.parse(b.zaman) > Date.parse(a.zaman) ? b : a));
 
 export interface FazlaIsi extends IsSatiri { kabulSatirId: number | null; emirId: number | null; opNo: number | null; malzemeId: number | null }
@@ -100,13 +97,13 @@ export async function fazlaAyrintisi(db: Db, g: FazlaHedefi): Promise<FazlaAyrin
       belgeNo: f.siparisNo, kalemAdi: f.kalemAdi, firmaAd: f.tedarikciAdi, ozet: f.ozet, hareketler: await hareketler(db, f.ozet.birim, f.teslimler, f.bildirimler), bildirimIdler: acikIdler(f.bildirimler),
     };
   }
-  const f = await isinFazlasi(db, g.isEmriId!);
+  const f = await isinFazlasi(db, g.isEmriId!, g.adim !== undefined);
   return f === undefined ? BOS : {
     belgeNo: f.emirNo, kalemAdi: f.malzemeAd, firmaAd: f.firmaAd, ozet: isOzeti(f), hareketler: await hareketler(db, 'adet', [], f.bildirimler), bildirimIdler: acikIdler(f.bildirimler),
   };
 }
-async function isinFazlasi(db: Db, isEmriId: number): Promise<IsFazlasi | undefined> {
-  return (await siparissizFazlalar(db, siparisteki(await siparisFazlalari(db, null)), isEmriId))[0];
+async function isinFazlasi(db: Db, isEmriId: number, siparisliler: boolean): Promise<IsFazlasi | undefined> {
+  return (await siparissizFazlalar(db, siparisliler ? new Set() : siparisteki(await siparisFazlalari(db, null)), isEmriId))[0];
 }
 
 export async function fazlaDogru(db: Db, kisiId: number, g: FazlaDogruKomutu): Promise<FazlaAyrintisiCevabi> {
@@ -114,11 +111,11 @@ export async function fazlaDogru(db: Db, kisiId: number, g: FazlaDogruKomutu): P
   if (g.siparisSatirId !== undefined) {
     await siparisFazlasiniKabulEt(db, kisiId, { siparisSatirId: g.siparisSatirId, fazla: g.fazla, bildirimIdler: g.bildirimIdler, aciklama });
   } else {
-    const acik = acikIdler((await isinFazlasi(db, g.isEmriId!))?.bildirimler ?? []);
+    const acik = acikIdler((await isinFazlasi(db, g.isEmriId!, g.adim !== undefined))?.bildirimler ?? []);
     if (acik.length === 0) throw cakisma(FAZLA_YOK);
     if (!ayniBildirimler(acik, g.bildirimIdler) || (await fasonFazlalariKabulEt(db, { bildirimIdler: acik, aciklama, kisiId })) !== acik.length) throw cakisma(FAZLA_DEGISTI);
   }
-  return fazlaAyrintisi(db, { ...(g.siparisSatirId === undefined ? {} : { siparisSatirId: g.siparisSatirId }), ...(g.isEmriId === undefined ? {} : { isEmriId: g.isEmriId }) });
+  return fazlaAyrintisi(db, { ...(g.siparisSatirId === undefined ? {} : { siparisSatirId: g.siparisSatirId }), ...(g.isEmriId === undefined ? {} : { isEmriId: g.isEmriId, adim: g.adim }) });
 }
 
 // Belge başına düzeltmenin (malKabulDuzelt) söyleyeceği engel; düzeltilebilen belge haritada yoktur.

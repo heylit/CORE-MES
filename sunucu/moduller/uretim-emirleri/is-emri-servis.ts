@@ -8,6 +8,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { AZAMI_ADIM, BEKLEME_NEDENI_ADLARI, EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { FasonGidisFazlasi } from '#paylasilan/sozlesme/fazla.ts';
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
@@ -39,7 +40,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   grupla,
-  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
+  adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisAsimi, fasonGidisFazlasi, fazlaBildirimiOzeti, fasonGidisAsimMetni, fasonGidisIhlali, fasonTamamIhlali, FASON_GIDIS_ASIMI,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, adayListesiIhlali, ADAY_BIRINCIL, isEmriDuzenlemeIhlali, emirDuzenlemeIhlali, emirKilitleri, isEmriKilitleri, DUZENLE_BEKLEYENDE, EMIR_TESLIM_BAGLI, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, fazlaAcilisUyarisi, kalemTermini, kalemProjesiFarkiUyarisi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, dagitimKatilacakKol, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, ustKaydinOzeti, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, hataliBeklerkenUyarisi, hataliKolBeklemesi, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
@@ -886,6 +887,9 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
 const sayimOf = (x: { saglam: number; hurda: number; red: number; hatali: number; kalitede: number } | undefined): IsEmri['sayim'] =>
   (x === undefined ? null : { saglam: x.saglam, hurda: x.hurda, red: x.red, hatali: x.hatali, kalitede: x.kalitede });
 
+const fasonFazlalari = (gidis: FasonGidisFazlasi | undefined, bildirimler: readonly s.FasonFazlaKaydi[]): Pick<NonNullable<IsEmri['fason']>, 'gidisFazlasi' | 'donusFazlasi'> => ({
+  ...(gidis === undefined ? {} : { gidisFazlasi: gidis }), ...(bildirimler.length === 0 ? {} : { donusFazlasi: fazlaBildirimiOzeti(bildirimler) }),
+});
 export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrintisi> {
   const e = await s.ustEmirBul(db, id);
   if (e === null || (e.malzemeNo === null && !e.arsiv)) throw bulunamadi(EMIR_YOK);
@@ -906,6 +910,9 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const kisi = await kisiAdlari(db, [...hareketler.map((h) => h.kisiId), ...yerDegisimleri.map((d) => d.kisiId)]);
   const eski = e.arsiv ? await s.arsivSatiri(db, id) : null;
   const girisler = await adimGirisHaritasi(db, e, kendi);
+  const fasonIdleri = kendi.filter((i) => fasonMu(i)).map((i) => i.id);
+  const gidisFazlalari = await fasonGidisFazlalari(db, fasonIdleri);
+  const fazlaBildirimleri = fasonIdleri.length === 0 ? [] : await s.fasonFazlaKayitlari(db, fasonIdleri);
   const gecmis = await gecmisRozetleri(db, id);
   const smartesAdimlari = await smartesSahibiAdimlar(db, kendi.filter((i) => i.durum === 'bekliyor' && !fasonMu(i)));
   // 4607 a: SmartES emrinde SmartES satırına bağlı olmayan adımlar CORE'da sayılır; CORE emrinde hepsi CORE'dur.
@@ -958,6 +965,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
           id: h.id, kaynak: h.kaynak, yon: h.yon, adet: h.adet, hurdaAdet: h.hurdaAdet, kisi: { id: h.kisiId, ad: kisi.get(h.kisiId) ?? `#${h.kisiId}` }, zaman: h.zaman,
           tersHareketId: h.tersHareketId, gerekce: h.gerekce,
         })),
+        ...fasonFazlalari(gidisFazlalari.get(i.id), fazlaBildirimleri.filter((b) => b.isEmriId === i.id)),
       },
       uretimYeriDegisimi: sonYer === undefined ? null : {
         yer: sonYer.yeniFasonFirmaId === null ? 'ic' : 'fason', kisi: { id: sonYer.kisiId, ad: kisi.get(sonYer.kisiId) ?? `#${sonYer.kisiId}` }, zaman: sonYer.zaman,
@@ -3632,6 +3640,26 @@ export async function fasonGonderimleri(db: Db, isler: readonly { isEmriId: numb
     });
   }
   return sonuc;
+}
+// 4827: fasona gönderilebilenden fazla giden adımlar; aşmayan adım haritada yoktur. Hesap gidişin denetimiyle aynıdır. Onay, aşımı bilerek
+// yazan geçiştir; önceki adımın sağlamı sonradan düşürüldüyse onay yoktur. Partilere dağıtılmış emrin adedi partilerindedir, ölçülmez.
+export async function fasonGidisFazlalari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, FasonGidisFazlasi>> {
+  const idler = [...new Set(isEmriIdleri)];
+  if (idler.length === 0) return new Map();
+  const giden = new Set((await s.fasonHareketleriGetir(db, idler)).map((h) => h.isEmriId));
+  const isler = giden.size === 0 ? [] : (await s.isEmirleriBul(db, [...giden])).filter((i) => fasonMu(i));
+  const emirler = new Map((isler.length === 0 ? [] : await s.ustEmirlerBul(db, [...new Set(isler.map((i) => i.uretimEmriId))])).map((e) => [e.id, e]));
+  const gonderim = await fasonGonderimleri(db, isler.flatMap((i) => {
+    const e = emirler.get(i.uretimEmriId);
+    return e === undefined || e.ustKayit ? [] : [{ isEmriId: i.id, uretimEmriId: e.id, adet: e.adet }];
+  }));
+  const asan = [...gonderim].flatMap(([id, g]) => { const fazla = fasonGidisFazlasi(g); return fazla === 0 ? [] : [{ id, g, fazla }]; });
+  const onaylar = await s.fasonGidisOnaylari(db, asan.map((x) => x.id));
+  const kisiler = await kisiAdlari(db, [...new Set([...onaylar.values()].map((o) => o.kisiId))]);
+  return new Map(asan.map(({ id, g, fazla }) => {
+    const o = onaylar.get(id);
+    return [id, { gonderilebilir: g.gonderilebilir, giden: g.gonderilen, fazla, onay: o === undefined ? null : { kisiAd: kisiler.get(o.kisiId) ?? null, zaman: o.zaman } }];
+  }));
 }
 // 4394 D3: Üretim akışındaki fason satırının sayaçları (gidişle aynı hesap, fasonGonderimleri) ve dönen sağlam. Kilit almaz.
 export async function fasonSayaclari(

@@ -940,6 +940,9 @@ export const fasonFirmasiniSiparistenYaz = isEmri.fasonFirmasiniSiparistenYaz;
 export type { FasonIsEmri } from './is-emri-servis.ts';
 // Sevkiyat Tüm işler (960): fason adımının sırası ve gidebilecek adedi; yetki denetlemez, çağıran korur.
 export const fasonGonderimleri = isEmri.fasonGonderimleri;
+// 4827: gönderilebilenden fazla giden fason adımlar; satın alma siparişinde gösterir.
+export const fasonGidisFazlalari = isEmri.fasonGidisFazlalari;
+export { fazlaBildirimiOzeti } from './kurallar.ts';
 export type { FasonGonderimi } from './is-emri-servis.ts';
 // 4708: siparişin fason sekmesi ve stokun dönüş belgesi eşliği; yetki denetlemez, çağıran korur.
 export { fasondaAdet, siradakiIsEmri } from './kurallar.ts';

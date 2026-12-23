@@ -703,12 +703,12 @@ export interface FasonFazlaKaydi {
   id: number; isEmriId: number; malKabulSatirId: number; fazlaAdet: number; kisiId: number; zaman: string;
   kabulKisiId: number | null; kabulZamani: string | null; kabulAciklamasi: string | null;
 }
-// Bildirimler kabulleriyle; iş verilmezse hepsi.
-export const fasonFazlaKayitlari = (db: Db, isEmriId: number | null = null): Promise<FasonFazlaKaydi[]> => db.sorgu<FasonFazlaKaydi>(
+// Bildirimler kabulleriyle; işler verilmezse hepsi.
+export const fasonFazlaKayitlari = (db: Db, isEmriIdleri: readonly number[] | null = null): Promise<FasonFazlaKaydi[]> => db.sorgu<FasonFazlaKaydi>(
   `SELECT b.id, b.is_emri_id AS "isEmriId", b.mal_kabul_satiri_id::int AS "malKabulSatirId", b.fazla_adet AS "fazlaAdet", b.kisi_id AS "kisiId", ${ISO('b.zaman')} AS zaman,
           k.kisi_id AS "kabulKisiId", ${NULLU_ISO('k.zaman')} AS "kabulZamani", k.aciklama AS "kabulAciklamasi"
      FROM uretim_emirleri_fason_fazla_bildirimi b LEFT JOIN uretim_emirleri_fason_fazla_kabulu k ON k.bildirim_id = b.id
-    WHERE $1::int IS NULL OR b.is_emri_id = $1 ORDER BY b.id`, [isEmriId]);
+    WHERE $1::int[] IS NULL OR b.is_emri_id = ANY($1::int[]) ORDER BY b.id`, [isEmriIdleri]);
 // Dönen: yazılan kabul sayısı; aynı anda başkasının kabul ettiği bildirim sayılmaz.
 export async function fasonFazlaKabulleriEkle(db: Db, g: { bildirimIdler: readonly number[]; aciklama: string | null; kisiId: number }): Promise<number> {
   return (await db.sorgu(

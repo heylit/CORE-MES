@@ -18,6 +18,7 @@ import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
 import { ayarSemasi } from './ayarlar.ts';
 import { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
+import { fasonGidisFazlasi, fazlaOzeti } from './fazla.ts';
 
 // Taslak planlanmamış emirdir ("Plana al" planlı yapar). Ekrandaki adlar: taslak, serbest (planlı), üretimde (başladı), tamamlanan (bitti).
 export const EMIR_DURUMLARI = ['taslak', 'planli', 'basladi', 'bitti', 'iptal'] as const;
@@ -1011,6 +1012,8 @@ export const isEmriSemasi = z.object({
       id: KIMLIK, kaynak: z.enum(['hareket', 'aktarim']).optional(), yon: z.enum(FASON_YONLERI), adet: z.number().int(), hurdaAdet: z.number().int().nonnegative().nullable(),
       kisi: adliKayit, zaman: zamanSemasi, tersHareketId: KIMLIK.nullable().optional(), gerekce: z.string().nullable().optional(),
     })),
+    // 4827: gönderilebilenden fazla giden ve dönüşte fazla bildirilen parça; yalnız varken gelir.
+    gidisFazlasi: fasonGidisFazlasi.optional(), donusFazlasi: fazlaOzeti.optional(),
   }).nullable(),
   // Önceki adıma göre işlenmemiş (artı) ya da önceki adımda eksi kalan (eksi) adet; anlamı acikAdimSemasi.eksik ile aynı. İsteğe bağlı: sunucu her zaman yazar.
   eksik: z.number().int().nullable().optional(),

@@ -134,6 +134,13 @@ export async function tasmaOlc(page: Page): Promise<Tasma> {
   return { belge, cerceve: cerceveTasma };
 }
 
+// Seçilen öğelerden içinde durduğu kutudan geniş olanlar. Pencere ve kart kendi içinde kaydırdığı ya da kırptığı için belge ölçüsü bunu göstermez.
+export async function kutusundanTasanlar(page: Page, secici: string): Promise<string[]> {
+  return page.evaluate((s) => [...document.querySelectorAll(s)]
+    .filter((e) => e instanceof HTMLElement && e.offsetParent !== null && e.parentElement !== null && e.getBoundingClientRect().width > e.parentElement.clientWidth + 1)
+    .map((e) => `${e.className}: ${(e.textContent ?? '').trim().slice(0, 40)}`), secici);
+}
+
 // Görünür başlıkların metni kesiliyor mu (üç nokta ya da gizlenen taşma): kesilenlerin metni döner.
 export async function kesilenBasliklar(page: Page | Frame): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll('h1, h2')]
