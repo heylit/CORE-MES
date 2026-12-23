@@ -4,8 +4,11 @@ import type { UretimHazirligiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
+import { isEmriMalzemeHazirliklari } from './disari.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 import { hamPaylariniOku } from './servis/ham-payi.ts';
 import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
+import { adimNeredenYerleri, adimYerOzetleri } from './uretim-akisi.ts';
 
 // 4866 (kullanıcı 23.12): bir emir için istasyona getirilen hammaddeyi başka emir harcayamaz; harcayan emir eksiye düşer. Emirsiz gelen,
 // ihtiyaç fazlası ve kapanmış emirden artan ortaktır.
@@ -131,7 +134,7 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await getir(a, 4);
     await alindi(await gonder(a, 4, { statuId: null, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: oteki.id } }), 4);
     const pay = await tx((db) => hamPaylariniOku(db, [{ malzemeId: yer.hm, emirler: [b.id] }]));
-    const satir = (ist: Yer) => pay({ malzemeId: yer.hm, konumId: ist.konum, partiId: a.parti }, [b.id]);
+    const satir = (ist: Yer) => pay({ malzemeId: yer.hm, konumId: ist.konum, partiId: a.parti, kaliteDurumu: 'serbest' }, [b.id]);
     assert.deepEqual([satir(a.ist), satir(oteki)], [{ kendi: 0n, ortak: 0n }, { kendi: 0n, ortak: 4000n }], 'toplam dördü korunur, ilk giren önce');
   });
   test('üstün hammaddesini kol, kolunkini üst harcar; kol harcayıp kapansa da kalanı başkasına açılmaz', async () => {
@@ -302,6 +305,78 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await karar(await ayir(a.id, 1), 'kabul');
     assert.deepEqual(await ham(a.ist), [3, -1]);
   });
+  for (const once of ['depoda', 'istasyonda'] as const) {
+    test(`şartlı kabul edilen hammadde de emrinindir (karar ${once} verildi); red parça pay sayılmaz`, async () => {
+      const [a, b] = await emirler(4, 6) as [Emir, Emir];
+      const karari = (konumId: number, hedef: 'sartli' | 'red', miktar: bigint) => tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+        malzemeId: yer.hm, konumId, partiId: a.parti, statuId: null, kaynak: 'serbest', hedef, miktar, uretimEmriId: null, aciklama: 'ORN karar' }));
+      if (once === 'depoda') {
+        await karari(yer.depo.konum, 'sartli', 4000n);
+        await alindi(await gonder(a, 4, { statuId: null, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: a.ist.id }, kaliteDurumu: 'sartli' }), 4);
+      } else {
+        await getir(a, 4);
+        await karari(a.ist.konum, 'sartli', 4000n);
+      }
+      await getir(b, 1, false);
+      await basla(b.id);
+      await say(b.id, 3);
+      assert.deepEqual(await ham(a.ist), [4, -2], 'A nın şartlı dördü durur, B ortak birini harcar');
+      await basla(a.id);
+      await say(a.id, 4);
+      assert.deepEqual(await ham(a.ist), [0, -2]);
+      await getir(a, 2);
+      await karari(a.ist.konum, 'red', 2000n);
+      await say(b.id, 1);
+      assert.deepEqual(await ham(a.ist), [1, -2], 'red parça bölünmez, bugünkü gibi uyarıyla düşer');
+      await denge();
+    });
+  }
+  test('hammaddesi kayda girmeden işlenen emirde ilk adım hurdası da hammaddeden düşer, sayılmış sağlam parça durur', async () => {
+    const [a, b] = await emirler(4, 4) as [Emir, Emir];
+    const islenmis = async (): Promise<number> => (await o().vt.tek<{ m: number }>(
+      'SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL', [yer.hm]))!.m;
+    await getir(a, 4);
+    await basla(b.id);
+    await say(b.id, 3);
+    await say(b.id, 1, 'hurda');
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [3, [4, -4]]);
+    // Eksiye düşülemeyen ayarda hurda kaybolmaz: sayılmış parçadan gider.
+    await o().sahip.sorgu(`UPDATE ayar SET deger = '"durdur"' WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'`);
+    try { await say(b.id, 1, 'hurda'); } finally { await o().sahip.sorgu(`UPDATE ayar SET deger = '"gec"' WHERE anahtar = 'uretim-emirleri.terminal-malzeme-yok'`); }
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [2, [4, -4]]);
+    await say(b.id, -2, 'hurda');
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [3, [4, -3]]);
+    await getir(b, 3);
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [3, [4, 0]]);
+    await denge();
+  });
+  test('hazırlık uyarısı ve akışın "Nereden" yeri başka emrin hammaddesini göstermez', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await getir(a, 4);
+    const gorulen = async (e: Emir) => tx(async (db) => {
+      const ie = (await db.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [e.id]))!.id;
+      const adim = { isEmriId: ie, uretimEmriId: e.id, istasyonId: e.ist.id };
+      return [(await isEmriMalzemeHazirliklari(db, [ie])).get(ie)?.durum, (await adimYerOzetleri(db, [adim])).get(ie)?.nereden?.id ?? null,
+        (await adimNeredenYerleri(db, adim, { malzemeId: yer.hm, statuId: null })).filter((y) => y.konum.id === e.ist.konum).map((y) => y.serbest)];
+    });
+    assert.deepEqual([await gorulen(a), await gorulen(b)], [['tamam', a.ist.konum, ['4']], ['yok', null, []]]);
+    await getir(b, 1);
+    assert.deepEqual(await gorulen(b), ['tamam', a.ist.konum, ['1']]);
+  });
+  test('ana emre katılmış kolun harcadığı ana emrin kalan ihtiyacından düşer', async () => {
+    const [a, b] = await emirler(4, 9) as [Emir, Emir];
+    await getir(a, 8);
+    const kol = (await olur(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(a.id)}/bol`, { adimSira: 1, adet: 2, surum: await surumu(a.id), birlesmeOpNo: 20 }))).altEmirId;
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = 10', [kol, await makineEkle(a.ist.id), a.ist.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [kol, a.ist.id]);
+    await basla(kol);
+    await say(kol, 2);
+    await bitir(kol);
+    assert.equal((await o().vt.tek<{ n: number | null }>('SELECT birlestigi_emir_id AS n FROM uretim_emri WHERE id = $1', [kol]))!.n, a.id);
+    await basla(b.id);
+    await say(b.id, 5);
+    assert.deepEqual(await ham(a.ist), [2, -1], 'altının ikisi A ya lazım, dördü ortaktır');
+  });
   test('sorgu sayısı istasyondaki emir ve satır sayısıyla artmaz', async () => {
     const olc = async (oteki: number): Promise<number> => {
       const [b, ...l] = await emirler(3, ...Array.from({ length: oteki }, () => 2)) as [Emir, ...Emir[]];
@@ -313,7 +388,7 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
           return typeof d !== 'function' ? d : (...p: unknown[]) => { if (ad === 'sorgu' || ad === 'tek') s += 1; return (d as (...q: unknown[]) => unknown).apply(h, p); };
         } });
         const pay = await hamPaylariniOku(sayan, [{ malzemeId: yer.hm, emirler: [b.id] }]);
-        assert.deepEqual(pay({ malzemeId: yer.hm, konumId: b.ist.konum, partiId: b.parti }, [b.id]), { kendi: 0n, ortak: 0n });
+        assert.deepEqual(pay({ malzemeId: yer.hm, konumId: b.ist.konum, partiId: b.parti, kaliteDurumu: 'serbest' }, [b.id]), { kendi: 0n, ortak: 0n });
       });
       return s;
     };

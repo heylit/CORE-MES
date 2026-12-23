@@ -488,7 +488,7 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
   const kollar = await emirlerinBirlesmisKollari(db, [...planlar.values()].map((p) => p.uretimEmriId));
   const elle = await servis.elleVerilenleriOku(db, [...new Set([...planlar.values()].map((p) => p.uretimEmriId))]);
   const sonuc = new Map<number, { durum: 'yok' | 'tamam'; secildi: boolean }>();
-  const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number })[] = [];
+  const anahtarlar: (sorgular.GirdiKaynagiAnahtari & { isEmriId: number; uretimEmriId: number })[] = [];
   for (const [id, p] of planlar) {
     const girdiler = [...new Set((bilgiler.get(id)?.girdiler ?? []).map((g) => g.malzemeNo))].filter((m) => stoklanirMi(kartlar.get(m)?.tur ?? ''));
     if (girdiler.length === 0) { sonuc.set(id, { durum: 'yok', secildi: false }); continue; }
@@ -498,7 +498,9 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
     if (konumId === undefined) continue;
     for (const malzemeId of beklenen) anahtarlar.push({ isEmriId: id, malzemeId, statuId: null, uretimEmriId: p.uretimEmriId, kollar: kollar.get(p.uretimEmriId) ?? [], istasyonKonumId: konumId });
   }
-  const istasyonda = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  const satirlar = await sorgular.uretimGirdiKaynaklariToplu(db, anahtarlar, 0, false, true);
+  // 4866: başka emir için getirilen hammadde bu emri hazır göstermez.
+  const istasyonda = await servis.emreDusenHammadde(db, anahtarlar.map((a, n) => ({ malzemeId: a.malzemeId, emirler: [a.uretimEmriId, ...(a.kollar ?? [])], kaynaklar: satirlar[n]! })));
   for (const [n, a] of anahtarlar.entries()) if (istasyonda[n]!.every((k) => binde(k.serbest) <= 0n)) sonuc.set(a.isEmriId, { durum: 'yok', secildi: true });
   return sonuc;
 }

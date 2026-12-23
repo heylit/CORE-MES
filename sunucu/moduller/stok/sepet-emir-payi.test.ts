@@ -16,7 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
-import { hareketYaz } from './sorgular.ts';
+import { alinabilirDonenler, hareketYaz } from './sorgular.ts';
 import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
 import { hareket } from './servis/ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
@@ -1839,6 +1839,7 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
         assert.deepEqual(await donusKaydi(x), donus, 'listedeki dönüş tarihi ve mal kabul numarası değişmez');
         // Sonraki adım, kararı lot gelmeden önce verilen parçayı lotuyla da dönen parça olarak bulur.
         assert.equal(await sonrakiAdiminki(x), serbest);
+        assert.deepEqual((await o().vt.tx((db) => alinabilirDonenler(db, hm, [x.id]))).map((y) => [y.partiId !== null, Number(y.miktar)]), serbest === 0 ? [] : [[true, serbest]], 'eski lotsuz satırda kalan görünmez');
         assert.deepEqual((await donen()).filter((y) => y[2] === 'lotsuz'), []);
         await kararVer(x, { serbest: kalan }, 0);
         assert.deepEqual(await donen(), [['kabul', 'serbest', 'lotlu', 3 - red], ...(red === 0 ? [] : [['karantina', 'red', 'lotlu', 1]])]);
