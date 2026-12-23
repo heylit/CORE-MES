@@ -16,12 +16,9 @@ const kur = () => { uretimGirisiEkraniniKur(({ ara }) => <p>ORN giriş ekranı: 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); uretimGirisiEkraniniKur(null); });
 
 describe('4770 Üretim akışı: Kayıtlar ve Üretim girişi', () => {
-  it('Üretim girişi ile açılır; görünümü yazmayan aramalı bağlantı Kayıtlar\'ı açar; seçim adrese yazılır, arama taşınır; başka sekmede adresten kalkar', async () => {
+  it('ön değer Kayıtlar; Üretim girişi seçilince adrese yazılır, üst arama taşınır; başka sekmeye geçince adresten kalkar', async () => {
     kur();
     sunucuKur(kisi(['sayfa.uretim-emirleri']), {});
-    ac(ekran, '/uretim-emirleri?gorunum=akis');
-    expect(await screen.findByText('ORN giriş ekranı:')).toBeTruthy();
-    cleanup();
     ac(ekran, ACILI);
     const giris = await screen.findByRole('tab', { name: 'Üretim girişi' });
     expect(screen.getByRole('tab', { name: 'Kayıtlar' }).getAttribute('aria-selected')).toBe('true');
@@ -30,12 +27,10 @@ describe('4770 Üretim akışı: Kayıtlar ve Üretim girişi', () => {
     expect(await screen.findByText('ORN giriş ekranı: ORN-1')).toBeTruthy();
     expect([adres().get('gorunum'), adres().get('akis')]).toEqual(['akis', 'giris']);
     fireEvent.click(screen.getByRole('tab', { name: 'Kayıtlar' }));
-    expect(adres().get('akis')).toBe('kayitlar');
+    expect(adres().get('akis')).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Üretim girişi' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Bitenler' }));
     expect([adres().get('gorunum'), adres().get('akis')]).toEqual(['bitenler', null]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Üretim akışı' }));
-    expect([adres().get('akis'), adres().get('ara')], 'sekmeden gelince arama olsa da giriş').toEqual(['giris', 'ORN-1']);
   });
 
   it('üretim emri okuma yetkisi yoksa ya da ekran kurulmamışsa ikinci görünüm yoktur; adresle de açılmaz', async () => {

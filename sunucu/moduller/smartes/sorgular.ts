@@ -1478,17 +1478,6 @@ export function yazilamayanSayimlar(db: Db, isEmriIdleri: readonly number[] | nu
       ORDER BY x.id`, [isEmriIdleri]);
 }
 
-// 4770: adımların CORE'a yazılmamış bütün satırları (yazılamayan ve bekleyen); ayrım `yazilamayanSayimlar` ile aynı koşuldur.
-export type AcikSayimSatiri = Omit<YazilamayanSatir, 'olusma'> & { dogrudan: boolean; yazilamayan: boolean };
-export async function acikSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<AcikSayimSatiri[]> {
-  if (isEmriIdleri.length === 0) return [];
-  return db.sorgu<AcikSayimSatiri>(
-    `SELECT x."isEmriId", x.tur, x.adet, x.bekleme, x.hata, o.smartes_kullanici AS "kullaniciKodu", x.dogrudan, (${gorunumKosulu('yazilamayan', 'dogrudan')}) AS yazilamayan
-       FROM (${ONAY_SECIMI} WHERE o.durum IN ('bekliyor', 'hata') AND ${adimKosulu('$1')}) x
-       JOIN smartes_adet_onayi o ON o.id = x.id
-      ORDER BY x.id`, [[...isEmriIdleri]]);
-}
-
 // 4761: yazılamayan sayımı olan emirlerin bildirim durumu. İlk görülen an korunur.
 export async function takilanEmirleriYaz(db: Db, emirIdleri: readonly number[], zaman: Date): Promise<void> {
   if (emirIdleri.length === 0) return;

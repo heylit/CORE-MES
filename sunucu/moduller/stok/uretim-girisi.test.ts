@@ -5,8 +5,6 @@ import { testVeritabaniKur, type TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { UretimGirisiCevabi, UretimGirisiKayitlariCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
-import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import { yazilamayanAdedi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimGirisiTablosu } from './servis.ts';
@@ -69,17 +67,6 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
      VALUES ($1, $2, $1, $3, $4, $5, $6) RETURNING id`, [e.id, adim, kalite, neden, adet, kisi]);
   const fason = (adim: number, yon: 'gidis' | 'donus', adet: number, hurda = 0) => o().sahip.sorgu(
     'INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id) VALUES ($1, $2, $3, $4, $5)', [adim, yon, adet, yon === 'donus' ? hurda : null, kisi]);
-  // CORE'da açılmış, SmartES'e gönderilmiş adımın okunup yazılmamış sayımı. adim null ise CORE adımı bilinmez.
-  const takil = async (adim: number | null, ek: { adet?: number; hata?: string; dogrudan?: boolean; bekleme?: string; kod?: string; ad?: string }): Promise<number> => {
-    say.smartes += 1;
-    const [sid, no] = [880_000 + say.smartes, adim === null ? 'ORN-YOK' : `ORN-TK-${String(adim)}`];
-    if (adim !== null) await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now()) ON CONFLICT DO NOTHING", [adim, no]);
-    await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, saglam, red, baslangic, ham, ilk_okuma, son_okuma) VALUES ($1, $2, 5, 0, now(), '{}', now(), now())", [sid, no]);
-    return ekle(
-      `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, hata, bekleme, smartes_kullanici, smartes_kullanici_adi)
-       VALUES ($1, 'saglam', $2, false, now(), $3, $4, $5, $6, $7, $8) RETURNING id::int AS id`,
-      [sid, ek.adet ?? 5, ek.dogrudan ?? true, ek.hata === undefined ? 'bekliyor' : 'hata', ek.hata ?? null, ek.bekleme ?? null, ek.kod ?? null, ek.ad ?? null]);
-  };
   const bitir = (adim: number, saglam: number) => o().sahip.sorgu(
     "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = $2 WHERE id = $1", [adim, saglam]);
 
@@ -277,70 +264,6 @@ describe('4770 D1 stok: üretim girişi tablosu (gerçek PostgreSQL)', () => {
     const c = await o().vt.okumaTx((db) => uretimGirisiTablosu(db, { sayfa: 1, sayfaBoyu: 50, suzgec: 'hepsi' }));
     assert.ok(c.satirlar.length > 0);
     assert.doesNotMatch(JSON.stringify(c), /"[^"]*(fiyat|tutar|musteri|siparis)[^"]*":/i);
-  });
-
-  test('T49, T52, T55: yazılamayan sayım tabloda, "Sorunlu"da ve "SmartES"te; adet ve neden Açık emirler sütunuyla aynı; yazılınca kalkar', async () => {
-    const e = await emir([{}, {}]);
-    await sayim(e, e.adimlar[0]!, 'saglam', 10);
-    await sayim(e, e.adimlar[1]!, 'saglam', 40);
-    assert.equal((await oplar(e.id))[0]!.sorun?.tur, 'eksik-girilmis');
-    const idler = [
-      await takil(e.adimlar[0]!, { adet: 25, hata: 'Parça (ORN-1) yetmiyor; 25 eksik. Teslim ettirin.' }),
-      await takil(e.adimlar[0]!, { adet: 5, bekleme: 'kisi-eslenmedi', kod: 'ORN-OP9', ad: 'ORN Gizli Kişi' }),
-    ];
-    const [op] = await oplar(e.id);
-    const sutun = (await istek<SmartesEmirDurumlariCevabi>('planlama_proje', `/smartes/emir-durumlari?emir=${String(e.id)}`)).govde.emirler[0]!.adimlar[0]!.yazilamayan!;
-    assert.deepEqual(op!.sorun, {
-      tur: 'smartes-yazilamadi', metin: `${yazilamayanAdedi(sutun)} · ${sutun.nedenler.map((n) => n.kisa).join(', ')}`,
-      ayrinti: `${yazilamayanAdedi(sutun)} · ${sutun.nedenler.map((n) => n.metin).join(' ')}`, bilgi: false, oneri: null,
-    });
-    assert.match(op!.sorun!.metin, /^30 adet · Parça yetmiyor, SmartES kullanıcısı eşlenmemiş: ORN-OP9$/);
-    assert.deepEqual([op!.saglam, op!.kalan], [10, 90], 'takılı adet sayılara girmez');
-    const icinde = async (suzgec: string) => { const c = await tablo(`suzgec=${suzgec}&sayfaBoyu=200`); return [c.satirlar.some((x) => x.emirId === e.id), JSON.stringify(c).includes('Gizli')]; };
-    assert.deepEqual([await icinde('sorunlu'), await icinde('smartes')], [[true, false], [true, false]]);
-    await o().sahip.sorgu("UPDATE smartes_adet_onayi SET durum = 'yazildi', hata = NULL, bekleme = NULL, karar_veren_kisi_id = $2, karar_zamani = now(), kaynak_ani = now() WHERE id = ANY($1::int[])", [idler, kisi]);
-    await sayim(e, e.adimlar[0]!, 'saglam', 30);
-    assert.equal((await oplar(e.id))[0]!.sorun, null);
-    assert.deepEqual([(await icinde('sorunlu'))[0], (await icinde('smartes'))[0]], [false, false]);
-  });
-
-  test('T51: onay, fire eşlemesi ve sayaç düşüşü bekleyen sayım ile okunmakta olan geçmiş "Eksik girilmiş" yazdırmaz; kapanan emrin geçmişi beklenmez', async () => {
-    const bekleyen = async (ek: Parameters<typeof takil>[1]) => {
-      const e = await emir([{}, {}]);
-      await sayim(e, e.adimlar[1]!, 'saglam', 5);
-      await takil(e.adimlar[0]!, ek);
-      return (await oplar(e.id))[0]!.sorun;
-    };
-    assert.deepEqual(await bekleyen({ dogrudan: false }), { tur: 'smartes-bekliyor', metin: '5 adet · Onay bekliyor', ayrinti: null, bilgi: false, oneri: null });
-    assert.match((await bekleyen({ bekleme: 'fire-eslenmedi' }))!.metin, /Fire adı eşlenmedi/);
-    assert.match((await bekleyen({ adet: -3, bekleme: 'eksi-fark' }))!.metin, /-3 adet · SmartES sayacı düştü\. Yazılsa da OP 20 için 8 adet eksik kalır$/);
-    const g = await emir([{}, {}]);
-    await sayim(g, g.adimlar[1]!, 'saglam', 5);
-    const sid = 770_001;
-    await o().sahip.sorgu(
-      `INSERT INTO smartes_is_emri (smartes_id, smartes_no, stok, operasyon, adet, uretilen, taban_uretilen, taban_yazilan, pasif, bitti, ham, durum, adim_id, ilk_okuma, son_okuma)
-       VALUES ($1, 'ORN-GCM', 'ORN', '10', 100, 5, 0, 0, false, false, '{}', 'alindi', $2, now(), now())`, [sid, g.adimlar[0]]);
-    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'Geçmiş sayım okunuyor', ayrinti: null, bilgi: true, oneri: null });
-    // Okuma hata verdiyse kendiliğinden düzeleceği söylenmez; okuma bitince geçmiş beklenmez, olağan kurallar işler.
-    await o().sahip.sorgu("UPDATE smartes_is_emri SET gecmis_sayim_hata = 'ORN okunamadı' WHERE smartes_id = $1", [sid]);
-    assert.deepEqual((await oplar(g.id))[0]!.sorun, { tur: 'smartes-gecmis', metin: 'ORN okunamadı', ayrinti: null, bilgi: false, oneri: null });
-    await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_hata = NULL, gecmis_sayim_imlec = now(), gecmis_sayim_bitti = now() WHERE smartes_id = $1', [sid]);
-    assert.equal((await oplar(g.id))[0]!.sorun?.tur, 'eksik-girilmis');
-    await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_imlec = NULL, gecmis_sayim_bitti = NULL WHERE smartes_id = $1', [sid]);
-    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 5 WHERE id = $1", [g.id]);
-    await o().sahip.sorgu("INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum) VALUES ($1, 'acik')", [g.id]);
-    assert.equal((await oplar(g.id))[0]!.sorun?.tur, 'eksik-girilmis');
-  });
-
-  test('T57: iptal operasyonun, başka emrin ve CORE adımı bilinmeyen takılı satır görünmez', async () => {
-    const e = await emir([{}, {}]);
-    const baska = await emir([{}]);
-    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [e.adimlar[0]]);
-    for (const adim of [e.adimlar[0]!, baska.adimlar[0]!, null]) await takil(adim, { hata: 'ORN neden' });
-    assert.deepEqual((await oplar(e.id)).map((x) => [x.opNo, x.sorun]), [[20, null]]);
-    assert.equal((await oplar(baska.id))[0]!.sorun?.tur, 'smartes-yazilamadi');
-    const s = (await tablo('suzgec=sorunlu&sayfaBoyu=200')).satirlar.find((x) => x.emirId === baska.id);
-    assert.equal(s?.sorunSayisi, 1, 'tek sorunu takılı sayım olan emir de sorunludur');
   });
 
   test('operasyonu olmayan emir satır açar ve denetlenmeyen sayılır', async () => {

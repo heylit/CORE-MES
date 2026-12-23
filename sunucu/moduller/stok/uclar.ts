@@ -44,7 +44,7 @@ import {
   uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { uretimGirisiCevabi, uretimGirisiKaydetCevabi, uretimGirisiKaydetGovdesi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiKontrolCevabi, uretimGirisiKontrolGovdesi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import { uretimGirisiCevabi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import * as s from './servis.ts';
@@ -96,9 +96,6 @@ export const uclar = [
   // 4770: emirlerin operasyon sayıları ve eksik ya da çelişkili olanlar; kayitlar bir operasyonun toplamını oluşturan satırlardır.
   uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu', yetki: URETIM_GIRISI_OKUMA, sorgu: uretimGirisiSorgusu, cevap: uretimGirisiCevabi, isle: ({ db, sorgu }) => s.uretimGirisiTablosu(db, sorgu) }),
   uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu/:isEmriId/kayitlar', yetki: URETIM_GIRISI_OKUMA, parametre: uretimGirisiKayitParametresi, cevap: uretimGirisiKayitlariCevabi, isle: ({ db, parametre }) => s.uretimGirisiKayitlari(db, parametre.isEmriId) }),
-  // D2: doğru toplamı yazma. Terminal sayımını azaltma ve bitmiş operasyonu açma ayrıca kendi yetkisini ister (servis denetler). Kontrol yazıp geri alır.
-  uc({ yontem: 'POST', yol: '/stok/uretim-girisi-tablosu/kontrol', yetki: 'uretim-emirleri.uretim-ekle', kilitlenmedeYinele: true, govde: uretimGirisiKontrolGovdesi, cevap: uretimGirisiKontrolCevabi, isle: ({ db, kullanici, govde }) => s.uretimGirisiniKontrolEt(db, kullanici, govde) }),
-  uc({ yontem: 'POST', yol: '/stok/uretim-girisi-tablosu/kaydet', yetki: 'uretim-emirleri.uretim-ekle', tekrarKorumali: true, kilitlenmedeYinele: true, govde: uretimGirisiKaydetGovdesi, cevap: uretimGirisiKaydetCevabi, isle: ({ db, kullanici, govde }) => s.uretimGirisiniKaydet(db, kullanici, govde) }),
   // 4746: açılan satırın ayrıntısı (adım adım yapılacak işler, malzemenin yeri, siparişler).
   uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: emirDetayiCevabi, isle: ({ db, kullanici, parametre, gunluk }) => s.emirDetayi(db, kullanici, parametre.id, gunluk) }),
   // 4707: Türkiye haritasında dışarıda işi olan firmalar; koordinat ve termin kendi okuma yetkisiyle dolar.

@@ -7,16 +7,12 @@ import { URETIM_GIRISI_SUZGECLERI, type UretimGirisiSuzgeci } from '#paylasilan/
 import { istasyonAdlari, makineler } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
-import { takiliSayimlar } from '../../smartes/disari.ts';
 import { uretimGirisiEmirleri, uretimGirisiKayitlari as adimKayitlari } from '../../uretim-emirleri/disari.ts';
 import { adimDurumlari, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Süzgeç ve sayılar bütün emirler üzerindendir, sayfa en son kesilir. Yalnız okur.
 export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): Promise<UretimGirisiCevabi> {
-  const emirler = await uretimGirisiEmirleri(db);
-  const takili = await takiliSayimlar(db, emirler.flatMap((e) => e.adimlar.map((a) => ({ isEmriId: a.isEmriId, emirKapali: e.kapanista }))));
-  const hepsi = emirler.map((emir): DurumluEmir =>
-    ({ emir, durumlar: adimDurumlari(emir.adimlar.map((a) => ({ ...a, takili: takili.get(a.isEmriId) ?? null })), emir.adet) }));
+  const hepsi = (await uretimGirisiEmirleri(db)).map((emir): DurumluEmir => ({ emir, durumlar: adimDurumlari(emir.adimlar, emir.adet) }));
   const adimlar = hepsi.flatMap((x) => x.emir.adimlar);
   const istasyon = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const firma = await firmaAdlari(db, adimlar.flatMap((a) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
@@ -41,7 +37,7 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
       biten: emir.adimlar.at(-1)?.saglam ?? null, sorunSayisi: d.filter(sorunMu).length,
       operasyonlar: emir.adimlar.map((a, i) => ({
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, yer: yer(a), makine: makinesi(a), fason: a.fason, smartes: a.smartes, durum: a.durum,
-        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
+        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), ...d[i]!,
       })),
     })),
     sayilar: Object.fromEntries(URETIM_GIRISI_SUZGECLERI.map((z) => [z, uyan.filter((x) => suzgectenGecer(z, x)).length])) as Record<UretimGirisiSuzgeci, number>,

@@ -24,27 +24,3 @@ export async function smartesBagliAdimIdleri(db: Db, emirIdleri: readonly number
   return new Set((await db.sorgu<{ id: number }>(
     'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND smartes_id IS NOT NULL', [[...emirIdleri]])).map((x) => x.id));
 }
-
-// 4770 D2: verilen adımların emirleri ve emirlerin üstleri; kilit sırası kimlik sırasıdır.
-export function adimlarinEmirleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; emirId: number; ustEmirId: number | null }[]> {
-  return db.sorgu(
-    `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "emirId", e.ust_emir_id AS "ustEmirId"
-       FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id WHERE i.id = ANY($1::int[]) ORDER BY i.id`, [[...isEmriIdleri]]);
-}
-export async function emirleriSiraylaKilitle(db: Db, emirIdleri: readonly number[]): Promise<void> {
-  if (emirIdleri.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR UPDATE', [[...emirIdleri]]);
-}
-
-// Adımın azaltılabilecek asıl sayım satırları, en yeni önce; etkin adet son düzeltmeninkidir.
-export interface AsilSayim {
-  sayimId: number; tur: string; duzeltme: boolean; kaynak: string | null; isEmriId: number; kaliteAdimi: boolean; etkin: number; kisiId: number; zaman: string; refakatPartisiId: number | null;
-}
-export function adiminAsilSayimlari(db: Db, isEmriId: number, tur: 'saglam' | 'hurda'): Promise<AsilSayim[]> {
-  return db.sorgu<AsilSayim>(
-    `SELECT s.id AS "sayimId", s.tur, s.duzeltme, s.kaynak, s.is_emri_id AS "isEmriId", s.kisi_id AS "kisiId", ${ISO('s.zaman')} AS zaman, s.refakat_partisi_id AS "refakatPartisiId",
-            EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi k WHERE k.kalite_is_emri_id = s.is_emri_id) AS "kaliteAdimi",
-            COALESCE((SELECT CASE WHEN s.tur = 'hurda' THEN h.hurda_adet ELSE h.saglam_adet END FROM uretim_emirleri_elle_hareket h
-                       WHERE h.duzeltilen_sayim_id = s.id ORDER BY h.id DESC LIMIT 1), s.adet) AS etkin
-       FROM uretim_sayimi s WHERE s.is_emri_id = $1 AND s.tur = $2 AND NOT s.duzeltme AND s.adet > 0 ORDER BY s.zaman DESC, s.id DESC`,
-    [isEmriId, tur]);
-}

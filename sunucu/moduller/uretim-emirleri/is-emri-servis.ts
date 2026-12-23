@@ -2036,7 +2036,7 @@ interface DogrudanAltParti { id: number; bolunmeSira: number; adet: number; birl
 
 // Emrin iptal olmayan doğrudan alt partileri, adetleri kendi alt partileriyle birlikte: bölündükleri sıradan önceki adımları bu emir
 // onlar için de yapmıştır. İptal (birleşmiş ya da iptal edilmiş) parti sayılmaz; birleşenin adedi hedefindedir.
-export function dogrudanAltPartiler(agac: readonly AltPartiSatiri[], emirId: number): DogrudanAltParti[] {
+function dogrudanAltPartiler(agac: readonly AltPartiSatiri[], emirId: number): DogrudanAltParti[] {
   const canli = agac.filter((a) => a.durum !== 'iptal');
   const toplam = (id: number): number => (canli.find((a) => a.id === id)?.adet ?? 0)
     + canli.filter((a) => a.ustEmirId === id).reduce((t, a) => t + toplam(a.id), 0);
