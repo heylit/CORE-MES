@@ -3,6 +3,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { hareketlerSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
+import { hurdaLotuMu, karantinaLotuMu } from './uretim-lotu-kurallar.ts';
 import { binde, bindenMetin, planaSayilirMi, revizyonUyusmuyor, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { emirlerinBirlesmisKollari, emirlerinKatildigi, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
@@ -403,11 +404,14 @@ export async function emrinRefakatKartlari(db: Db, uretimEmriId: number, istasyo
   const katildigi = await emirlerinKatildigi(db, kolLotlari.map((l) => l.kolEmriId));
   const katildigiOp = new Map(kolLotlari.map((l) => [l.id, katildigi.get(l.kolEmriId)?.opNo ?? null]));
   const acik = [...partiler.filter((r) => r.durum === 'acik' && r.birlestigi === null), ...await servis.refakatPartileriCevir(db, kolLotlari)];
-  const burada = istasyonId === null ? new Set<number>() : await sorgular.istasyondaSatiriOlanKartlar(db, acik.map((r) => r.id), istasyonId);
   // Sınır üretim emirlerinin hesabıdır (Soru 136 a); haritada olmayan kartta (adımsız emir) sayılan ve sınır null kalır.
   const kolda = acik.length === 0 ? new Map<number, number>() : await sorgular.kollardakiAdetler(db, acik.map((r) => r.id));
   // 4736: üretim lotu kendi partisiyle gider; mal kabul lotundan okunan `verilen` onu göstermez, sınır yalnız adedinden gelir.
-  const lotlar = new Set((await sorgular.refakatPartileriBul(db, acik.map((r) => r.id))).filter((r) => r.uretimLotNo !== null).map((r) => r.id));
+  const ham = await sorgular.refakatPartileriBul(db, acik.map((r) => r.id));
+  const lotlar = new Set(ham.filter((r) => r.uretimLotNo !== null).map((r) => r.id));
+  // 4752: hatalı ve hurda lotu stok taşımaz; mal kabul lotu istasyonda olsa da çalışılacak kart sayılmaz (sunucunun lot seçimiyle aynı).
+  const calisilan = ham.filter((r) => !karantinaLotuMu(r.uretimLotNo) && !hurdaLotuMu(r.uretimLotNo)).map((r) => r.id);
+  const burada = istasyonId === null ? new Set<number>() : await sorgular.istasyondaSatiriOlanKartlar(db, calisilan, istasyonId);
   const sayim = acik.length === 0 ? new Map<number, { sayilan: number; sinir: number | null; dagilim: KartDagilimi | null }>()
     : await refakatKartiSayimlari(db, uretimEmriId, istasyonId, acik.map((r) => ({
       id: r.id, malzemeNo: r.malzemeId, verilen: lotlar.has(r.id) ? null : r.verilen, adet: r.adet, kolda: kolda.get(r.id) ?? 0, katildigiOpNo: katildigiOp.get(r.id) ?? null,

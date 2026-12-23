@@ -1357,7 +1357,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return true;
     },
   });
-  useKayittanSonra(depo, MACHINE, pv, useTerminalStokunuYenile());
+  const stokuYenile = useTerminalStokunuYenile();
+  useKayittanSonra(depo, MACHINE, pv, stokuYenile);
   // Yeniden denenen sayım kesinleşti (3167 b): ret anında geri alınan adet ekrana döner.
   useEffect(() => {
     const f = (e: Event) => {
@@ -1753,6 +1754,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         bip('call');
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) + g.adet }));
         shiftRef.current.hatali += g.adet;
+        hataliSonrasiOku();
         const yer = c.kolAcildi ? ` · kol ${c.hedefEmir.emirNo}` : ' · adımlar emre eklendi';
         say(`${hataliEtiketi(c)} · ${sayi(g.adet)} adet kaliteye ayrıldı${c.uyari ? ` · ${c.uyari}` : ''}${yer}${fazla === null ? '' : ` · ${fazla}`} · karar kalitede`, 'alert', 'hold',
           { action: { l: 'Kaliteyi çağır', fn: () => startCall(CAGRI_EKIPLERI.find((x) => x.k === 'kalite')!) } });
@@ -1763,6 +1765,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       })
       .finally(() => { hataliGidiyorYaz(false); });
   };
+  // Hatalı kaydı lotun numarasını, kartını ve kalan adedini sunucuda değiştirir; sayım kuyruğundan geçmediği için sepet ve kartlar burada
+  // yeniden okunur (4751).
+  const hataliSonrasiOku = () => { stokuYenile(); void kartlariOku.current(); };
   const hataliGeriAl = () => {
     const k = hataliAdayi?.kayit;
     if (iptalYeri === null || !k || hataliGidiyor || !ok('prod.fix')) return;
@@ -1773,6 +1778,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       .then((c) => {
         hataliEkYaz((e) => ({ anahtar: hataliAnahtari, adet: (e.anahtar === hataliAnahtari ? e.adet : 0) - k.adet }));
         shiftRef.current.hatali = Math.max(0, shiftRef.current.hatali - k.adet);
+        hataliSonrasiOku();
         const lot = c.karantinaLotu ? ` · lot ${c.karantinaLotu.lotNo} iptal` : '';
         say(`Hatalı −1 · ${sayi(k.adet)} adet geri alındı (${k.hurdaNedeni.ad})${lot}`, 'minus', 'idle');
       }, (h: unknown) => { bip('nok'); say(`CORE kabul etmedi · ${hataIletisi(h, 'Hatalı kaydı geri alınamadı.')}`, 'alert', 'stop'); })

@@ -47,6 +47,15 @@ export function kaliteLotu(lotNo: string | null, kaliteKarari: string | null | u
   if (hurdaLotuMu(lotNo)) return 'hurda';
   return reworkLotuMu(lotNo) ? 'rework' : null;
 }
+// 4752: hatalı ya da hurda lotuyla iş başlatılmaz, sayım girilmez; stok taşımaz, girdi sağlam lottan düşerdi. Kabul edilen parçanın
+// etiketi hatalı lotunda kalır, parça geçerlidir.
+export const HATALI_LOTLA_CALISILMAZ = (durum: string): string =>
+  `Bu lot hatalı parçanın lotu (${durum}); onunla çalışılmaz. Sağlam parçaların lotunu seçin ya da kartını okutun.`;
+export function calisilanLotEngeli(lotNo: string | null, kaliteKarari: string | null | undefined): string | null {
+  const l = kaliteLotu(lotNo, kaliteKarari);
+  if (l === null || l === 'rework' || kaliteKarari === 'kabul' || kaliteKarari === 'sartli_kabul') return null;
+  return HATALI_LOTLA_CALISILMAZ(l === 'kalitede' ? 'karar bekliyor' : l === 'hurda' ? 'hurda' : KALITE_KARARI_ADI[kaliteKarari!] ?? kaliteKarari!);
+}
 // D6 (T6): birleşen lotun eski kartı teslim, bölme, iş emri ve -K kaynağı olamaz; stok birleştiği lottadır.
 export const BIRLESMIS_LOT = 'Lot başka lota birleşti; birleştiği lotun kartını okutun.';
 // Lotun kalite ekinden doğan engel (teslim, bölme, iş emri); yoksa null. Kısa metin Okut seçeneklerinde.
