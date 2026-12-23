@@ -388,6 +388,11 @@ export async function icerikYaz(db: Db, id: number, icerik: AynaIcerigiYazimi): 
     [id, JSON.stringify(icerik.satirlar), JSON.stringify(icerik.ek ?? {}), icerik.logoDurumu !== undefined, icerik.logoDurumu ?? null, icerik.ek !== undefined]);
 }
 
+// Talebe bir kez girmiş Logo satırları: kişi taslaktan silse de sonraki tur geri getirmez. Yeniden okunan içerik bu anahtarı ezmez.
+export async function alinanSatirYaz(db: Db, id: number, satirRefleri: readonly number[]): Promise<void> {
+  await db.sorgu("UPDATE logo_ayna SET ek = ek || jsonb_build_object('alinanSatirlar', $2::jsonb) WHERE id = $1", [id, JSON.stringify(satirRefleri)]);
+}
+
 export async function durumYaz(db: Db, id: number, durum: LogoAlinamayanDurumu, nedenler: readonly string[], simdi: Date): Promise<void> {
   await db.sorgu('UPDATE logo_ayna SET durum = $2, nedenler = $3, son_deneme = $4 WHERE id = $1 AND durum NOT IN (\'alindi\', \'bagli\')', [id, durum, nedenler, simdi]);
 }

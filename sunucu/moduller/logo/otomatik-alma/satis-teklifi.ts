@@ -174,7 +174,8 @@ async function olasiEslesme(db: Db, a: AynaKaydi): Promise<string | null> {
 async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, teklifId: number, firmaId: number | null, simdi: Date): Promise<{ siparisNo: string }> {
   if (firmaId === null) throw cakisma(CIFT_SAYIM_ILETILERI.firmaYok);
   const r = await teklifiLogoKaydinaBagla(db, teklifId, { firmaId, logoKayitNo: String(a.logoKayitNo) });
-  await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, { firma: a.firma, donem: null });
+  const yer = { firma: a.firma, donem: null };
+  if (!(await ls.suphedenBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, yer))) throw cakisma(CIFT_SAYIM_ILETILERI.gonderiliyor);
   return { siparisNo: r.no };
 }
 

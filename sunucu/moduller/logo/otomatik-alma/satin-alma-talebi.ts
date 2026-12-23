@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
@@ -14,10 +15,11 @@ import type { KopruIstemcisi } from '../kopru.ts';
 import { donemdekiBaglar } from '../logodan-alma.ts';
 import { baglamlar, talepDevirAdaylari, talepDevirSatirlari } from '../logodan-talep-alma.ts';
 import { logodanTalepDegerlendir, SATIN_ALMA_TALEBI_ILETILERI, talepBekler, talepTuruOkunmamisMi } from '../logodan-talep-alma-kurallari.ts';
+import * as ls from '../sorgular.ts';
 import { talepBasliklariniAyikla } from '../talep-fisi.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { talepFarkBelgesi } from './fark-kurallari.ts';
-import { LogodaYokHatasi, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, DURDURMAYAN_KALEM_EKSIKLERI, logoDegismesi, SATIR_BEKLIYOR } from './kurallar.ts';
+import { CIFT_SAYIM_ILETILERI, LogodaYokHatasi, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, DURDURMAYAN_KALEM_EKSIKLERI, logoDegismesi, SATIR_BEKLIYOR } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, SatirTamamlama, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
@@ -80,6 +82,10 @@ const icerigi = (a: AynaKaydi): LogoBelgeIcerigi => {
   return i as LogoBelgeIcerigi;
 };
 
+const alinanSatirlar = (a: AynaKaydi): number[] => {
+  const x = a.ek['alinanSatirlar'];
+  return Array.isArray(x) ? x.map(Number) : [];
+};
 const yeri = (a: AynaKaydi) => ({ firma: a.firma, donem: a.donem });
 async function degerlendirme(db: Db, a: AynaKaydi, icerik: LogoBelgeIcerigi) {
   const [b] = await baglamlar(db, [icerik], yeri(a), a.ilkGorulme);
@@ -140,21 +146,28 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
     logoKayitNo: icerik.logoKayitNo, logoNo: d.kayit.no, logoTarihi: icerik.tarih, projeId: d.projeId, kalemler: d.eslesenler,
     kaynak: await kaynakAdi(db, kisiId), yer: yeri(a), ...(a.ayrilanNo === null ? {} : { ayrilanNo: a.ayrilanNo }),
   }, () => undefined);
+  await s.alinanSatirYaz(db, a.id, d.eslesenler.map((x) => x.logoSatirRef));
   await denetle(db, a, kisiId, { talepId: r.id, talepNo: r.no, kalemSayisi: r.kalemSayisi });
   return { coreId: r.sayiId, coreNo: r.no };
 }
 
-// 4763: açılmış talebin aynada bekleyen kalemleri; talep taslakken eksiği giderilen kalem kendiliğinden eklenir.
+// 4763: açılmış talebin aynada bekleyen kalemleri; talep taslakken eksiği giderilen kalem kendiliğinden eklenir. Talebe bir kez girmiş
+// kalem yeniden eklenmez: kişi onu taslaktan silmiştir.
 async function satirTamamla(db: Db, a: AynaKaydi & { coreId: number }, kisi: number | Kullanici): Promise<SatirTamamlama> {
   const icerik = icerigi(a);
   const kullanici = typeof kisi === 'number' ? await yetkiliKullanici(db, kisi) : kisi;
   const d = await degerlendirme(db, a, icerik);
-  const r = await logodanTalepKalemiEkle(db, kullanici, a.coreId, { kalemler: icerik.iptal ? [] : d.eslesenler, kaynak: await kaynakAdi(db, kullanici.id) });
+  const once = alinanSatirlar(a);
+  const r = await logodanTalepKalemiEkle(db, kullanici, a.coreId, {
+    kalemler: icerik.iptal ? [] : d.eslesenler.filter((x) => !once.includes(x.logoSatirRef)), kaynak: await kaynakAdi(db, kullanici.id),
+  });
+  const alinan = new Set([...once, ...r.bagli]);
+  await s.alinanSatirYaz(db, a.id, [...alinan]);
   if (typeof kisi === 'number' && r.eklenen.length > 0) await denetle(db, a, kisi, { islem: 'satir-ekle', talepId: r.talepId, talepNo: r.no, logoSatirlari: r.eklenen });
   const eslesen = new Set(d.eslesenler.map((x) => x.logoSatirRef));
   const eksikler = a.satirlar.map((_, i) => {
     const x = d.kayit.satirlar[i];
-    return x === undefined || r.bagli.has(x.logoKayitNo) ? null : eslesen.has(x.logoKayitNo) ? SATIR_BEKLIYOR : SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi(x.durum);
+    return x === undefined || alinan.has(x.logoKayitNo) ? null : eslesen.has(x.logoKayitNo) ? SATIR_BEKLIYOR : SATIN_ALMA_TALEBI_ILETILERI.kalemEksigi(x.durum);
   });
   await s.icerikYaz(db, a.id, { satirlar: a.satirlar.map((k, i) => ({ ...k, eksik: eksikler[i] ?? null })) });
   const eksikSatir = eksikler.filter((e) => e !== null && !DURDURMAYAN_KALEM_EKSIKLERI.includes(e)).length;
@@ -192,8 +205,11 @@ export const SATIN_ALMA_TALEBI_TURU: OtomatikAlmaTurKaydi = {
   siparisSatirlari: logodanAlinanTalepSatirlari,
   iptalEt,
   bagAdaylari: (db) => logoBagsizTalepler(db),
-  varOlanaBagla: async (db, kullanici, a, talepSayiId) =>
-    ({ siparisNo: (await talebiLogoKaydinaBagla(db, kullanici, talepSayiId, { logoKayitNo: String(a.logoKayitNo), logoNo: a.logoNo, yer: yeri(a) })).no }),
+  varOlanaBagla: async (db, kullanici, a, talepSayiId, _firmaId, simdi) => {
+    const r = await talebiLogoKaydinaBagla(db, kullanici, talepSayiId, { logoKayitNo: String(a.logoKayitNo), logoNo: a.logoNo, yer: yeri(a) });
+    if (!(await ls.suphedenBagYaz(db, 'talep', talepSayiId, String(a.logoKayitNo), kullanici.id, simdi, yeri(a)))) throw cakisma(CIFT_SAYIM_ILETILERI.gonderiliyor);
+    return { siparisNo: r.no };
+  },
   // 4667: eski yardımcının okuduğu içerikte satır türü yok (hizmet satırı yanlış malzemeyle görünebilir); yeni yardımcı gelene kadar yeniden
   // okunur, türler gelince durur. Aynada kalan içerik yanlış malzeme adıyla kalmaz.
   icerikEski: (a) => {

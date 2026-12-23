@@ -102,6 +102,15 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
   const iste = (kim: string, yontem: 'GET' | 'POST', yol: string, payload: object = {}) => app.inject({
     method: yontem, url: `/api/logo/ayna/${yol}`, headers: { cookie: cerez.get(kim) ?? '', 'istek-kimligi': randomUUID() }, ...(yontem === 'POST' ? { payload } : {}),
   });
+  // Seçilen CORE belgesinin gönderimi sürerken bağlama reddedilir; sonucu bilinmeden bitince açılır.
+  const gonderimSururken = async (belgeTuru: string, no: number, yol: string, siparisId: number): Promise<void> => {
+    await ortam.sahip.sorgu("INSERT INTO logo_giden (belge_turu, belge_no, islem, niyet_zamani) VALUES ($1, $2, 'gonder', $3)", [belgeTuru, no, ACILMA]);
+    const r = await iste('tt-acan', 'POST', yol, { siparisId });
+    assert.deepEqual([r.statusCode, r.json<{ mesaj: string }>().mesaj], [409, CIFT_SAYIM_ILETILERI.gonderiliyor]);
+    await ortam.sahip.sorgu("UPDATE logo_giden SET son_sonuc = 'belirsiz', son_deneme = $3, son_hata = 'ORN' WHERE belge_turu = $1 AND belge_no = $2", [belgeTuru, no, ACILMA]);
+  };
+  const gideni = (belgeTuru: string, no: number) => ortam.sahip.tek(
+    'SELECT son_sonuc AS sonuc, logo_kayit_no AS ref, niyet_zamani AS niyet, elle_baglayan AS kisi FROM logo_giden WHERE belge_turu = $1 AND belge_no = $2', [belgeTuru, no]);
   const bekleyenler = async (kim: string, t: Tur) => (await iste(kim, 'GET', `${t}/bekleyenler`)).json<LogoBekleyenlerCevabi>();
   const bekleyen = async (kim: string, t: Tur, ref: number) => (await bekleyenler(kim, t)).belgeler.find((x) => x.logoKayitNo === ref);
   // Logo kodu CORE'da karşılık bulur: yeni kart, Logo koduna eşlenir.
@@ -201,6 +210,26 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     const iz = await ortam.sahip.sorgu<{ kisi: number }>("SELECT kisi_id AS kisi FROM denetim_kaydi WHERE govde->>'islem' = 'satir-ekle' AND govde->>'talepNo' = $1", [a.core_no]);
     assert.deepEqual(iz, [{ kisi: acanId }]);
     assert.equal((await hareketler(a.core_id)).filter((x) => x.metin.startsWith("Talebe Logo'daki eksik kalem eklendi") && x.kisi === acanId).length, 1);
+  });
+
+  test('TT-12 taslak talepten silinen Logo kalemi sonraki turda geri gelmez; eksik duran kalem kartı gelince eklenir', async () => {
+    const satirlar = [{ ref: 6231, kod, miktar: 3 }, { ref: 6232, kod, miktar: 5 }, { ref: 6233, kod: 'ORN-YOK-623', miktar: 7 }];
+    yaz('satin-alma-talebi', 623, satirlar);
+    await tur('satin-alma-talebi');
+    const a = await ayna('satin-alma-talebi', 623);
+    assert.deepEqual([(await talep(a.core_id)).kalemler, a.eksik], [[['3', '6231'], ['5', '6232']], 1]);
+    await ortam.sahip.sorgu("DELETE FROM satin_alma_talep_kalemi WHERE logo_satir_ref = '6232'");
+    await tur('satin-alma-talebi', 31);
+    assert.deepEqual([(await talep(a.core_id)).kalemler, (await ayna('satin-alma-talebi', 623)).satirlar.map((k) => k.eksik)], [[['3', '6231']], [null, null, 'CORE\'da yok']]);
+    // Fiş Logo'da değişip yeniden okununca da silinen kalem geri gelmez; Logo'ya sonradan eklenen satır gelir.
+    yaz('satin-alma-talebi', 623, [...satirlar, { ref: 6234, kod, miktar: 9 }]);
+    await tur('satin-alma-talebi');
+    await tur('satin-alma-talebi', 31);
+    assert.deepEqual((await talep(a.core_id)).kalemler, [['3', '6231'], ['9', '6234']]);
+    await ortam.sahip.sorgu("DELETE FROM satin_alma_talep_kalemi WHERE logo_satir_ref = '6234'");
+    await karti('ORN-YOK-623');
+    await tur('satin-alma-talebi', 31);
+    assert.deepEqual([(await talep(a.core_id)).kalemler, (await ayna('satin-alma-talebi', 623)).eksik], [[['3', '6231'], ['7', '6233']], 0]);
   });
 
   test('TT-2 hiçbir kalemi tam olmayan talep CORE numarasıyla bekler, firma ve öneri istenmez; kart gelince aynı numarayla taslak açılır', async () => {
@@ -308,8 +337,11 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.deepEqual([adaylar.includes(t1.no), adaylar.includes(t2.no), adaylar.includes(bagli), [t3, t4, t5].some((x) => adaylar.includes(x.no))], [true, true, false, false]);
     const yanlis = await iste('tt-acan', 'POST', 'satin-alma-talebi/608/bagla', { siparisId: (await ayna('satin-alma-talebi', 600)).core_id });
     assert.deepEqual([yanlis.statusCode, yanlis.json<{ mesaj: string }>().mesaj], [409, LOGODAN_TALEP_ILETILERI.bagYok]);
+    await gonderimSururken('talep', t1.sayi, 'satin-alma-talebi/608/bagla', t1.sayi);
     const bag = await iste('tt-acan', 'POST', 'satin-alma-talebi/608/bagla', { siparisId: t1.sayi });
     assert.equal(bag.statusCode, 200, bag.body);
+    // Sonucu belirsiz gönderim kapanır: sonraki fişler artık çift sayım şüphelisi olmaz.
+    assert.deepEqual(await gideni('talep', t1.sayi), { sonuc: 'zaten-vardi', ref: '608', niyet: null, kisi: acanId });
     const s = await ayna('satin-alma-talebi', 608);
     assert.deepEqual([s.durum, s.core_id, s.onaylayan], ['bagli', t1.sayi, acanId]);
     assert.deepEqual(await ortam.sahip.tek('SELECT logo_kayit_no AS ref, logo_gonderim_durumu AS durum, logo_firma AS firma FROM satin_alma_talep WHERE sayi_id = $1', [t1.sayi]),
@@ -404,6 +436,8 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.equal((await iste('tt-fiyatsiz', 'POST', 'satis-teklifi/717/bagla', { siparisId: c1.core_id })).statusCode, 403);
     const firmasiz = await iste('tt-acan', 'POST', 'satis-teklifi/719/bagla', { siparisId: c1.core_id });
     assert.deepEqual([firmasiz.statusCode, firmasiz.json<{ mesaj: string }>().mesaj], [409, CIFT_SAYIM_ILETILERI.firmaYok]);
+    const sira = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM siparisler_logo_gonderim WHERE teklif_id = $1', [c1.core_id]))!.id;
+    await gonderimSururken('siparisler-teklifi', sira, 'satis-teklifi/717/bagla', c1.core_id!);
     const bag = await iste('tt-acan', 'POST', 'satis-teklifi/717/bagla', { siparisId: c1.core_id });
     assert.equal(bag.statusCode, 200, bag.body);
     assert.deepEqual([(await ayna('satis-teklifi', 717)).durum, (await ayna('satis-teklifi', 717)).core_id], ['bagli', c1.core_id]);
