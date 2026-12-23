@@ -15,7 +15,6 @@ export const RAPOR_IZNI = 'Hastalık / rapor';
 // Bordroya fazla mesai olarak giren devam türleri ve resmi tatil çalışması (v3 TmiMesailerim).
 export const FAZLA_MESAI_TURLERI = ['Fazla mesai', 'Hafta tatili çalışması'] as const;
 export const RESMI_TATIL_TURU = 'Resmi tatil çalışması';
-export const KADRO_BEKLIYOR = 'Onay bekliyor';
 export const DEVAMSIZLIK_TURU = 'Devamsızlık';
 // 4857 sayılı İş Kanunu md. 41; ayarlarda `yillikMesaiLimit` yoksa.
 export const VARSAYILAN_YILLIK_MESAI_SINIRI = 270;
@@ -86,15 +85,6 @@ export function sureMetni(bas: string | null | undefined, bit: string): string |
   if (!yil && !ay) parca.push(`${gun} gün`);
   return parca.join(' ');
 }
-
-export function bekleyenMesailer(devamlar: readonly Devam[], ekip: ReadonlySet<string>): Devam[] {
-  const turler: readonly string[] = [...FAZLA_MESAI_TURLERI, RESMI_TATIL_TURU];
-  return devamlar.filter((d) => d.onay !== IZIN_ONAYLI && turler.includes(d.tur ?? '') && ekip.has(d.empId ?? ''))
-    .sort((a, b) => (a.tarih ?? '').localeCompare(b.tarih ?? ''));
-}
-
-export const onayOzeti = (izin: number, mesai: number, kadro: number): string =>
-  [izin ? `${String(izin)} izin` : null, mesai ? `${String(mesai)} mesai` : null, kadro ? `${String(kadro)} kadro talebi` : null].filter(Boolean).join(', ');
 
 export function kisininIzinleri(izinler: readonly Izin[], personel: string): Izin[] {
   return izinler.filter((l) => l.empId === personel).sort((a, b) => (b.baslangic ?? '').localeCompare(a.baslangic ?? ''));

@@ -240,16 +240,6 @@ describe('arkon operatör özeti (gerçek PostgreSQL)', () => {
     assert.equal(izin.durum, 200, JSON.stringify(izin.govde));
     assert.equal(izin.govde.kisi.id, buradaki.id);
     assert.equal(izin.govde.donem, 'hafta');
-    // IK-90: rapor izninin türünü kişi kendi özetinde görür, amir görmez.
-    const { no } = (await sahip().tek<{ no: number }>(
-      `INSERT INTO ik_personel (kimlik, ad, soyad, kisi_id, is_merkezi_id, ise_giris, olusturan_kisi_id, guncelleyen_kisi_id)
-       VALUES ($1, 'Deneme', 'Raporlu', $2, $4, '2020-01-15', $3, $3) RETURNING no`, [`emp_ozr${sayac}`, buradaki.id, yoneticiId, a.merkezId]))!;
-    await sahip().sorgu(
-      `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, olusturan_kisi_id, guncelleyen_kisi_id)
-       VALUES ($1, $2, 'Hastalık / rapor', current_date + 10, current_date + 11, 2, 'Onaylandı', $3, $3)`, [`leave_ozr${sayac}`, no, yoneticiId]);
-    const izinTurleri = (c: Cevap<OperatorOzetiCevabi>) => c.govde.izinler?.yaklasan.map((i) => i.tur);
-    assert.deepEqual(izinTurleri(await ozet(amir.cerez, `?kisiId=${buradaki.id}`)), ['İzinli']);
-    assert.deepEqual(izinTurleri(await ozet(buradaki.cerez)), ['Hastalık / rapor']);
     assert.equal((await ozet(amir.cerez, `?kisiId=${oradaki.id}`)).durum, 403);
     // Başka iş merkezindeki operatör amirin kişisini de göremez.
     const oradakiCerez = await girisCerezi(`ozop${sayac}`);

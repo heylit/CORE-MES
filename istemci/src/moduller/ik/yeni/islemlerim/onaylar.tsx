@@ -10,10 +10,10 @@ import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { KisiHucresi } from '../ortak/KisiHucresi.tsx';
 import { IzinCipi } from '../ortak/DurumCipi.tsx';
 import { ekipKimlikleri } from '../rol.ts';
-import type { Devam, Izin, Pozisyon } from '../tipler.ts';
+import type { Izin } from '../tipler.ts';
 import { useIkKomutu } from '../veri.ts';
 import {
-  bekleyenMesailer, izinGunuMetni, KADRO_BEKLIYOR, onayOzeti,
+  izinGunuMetni,
   bekleyenTalepler, cakisanEkipIzinleri, calisiyorMu, IZIN_BEKLIYOR, IZIN_ONAYLI, IZIN_RED, sayi, sonKararlar, YILLIK_IZIN, sayiMetni,
 } from './kurallar.ts';
 import {
@@ -30,10 +30,6 @@ export function Onaylar(o: IkEkranOzellikleri) {
   const izinler = o.depo.tur('leave');
   const ekip = me ? ekipKimlikleri(personeller.filter((p) => calisiyorMu(p, t)), o.depo.tur('dept'), me.id) : new Set<string>();
   const bekleyen = bekleyenTalepler(izinler, ekip);
-  const mesailer = me && o.yetki.devamOnay ? bekleyenMesailer(o.depo.tur('att'), ekip) : [];
-  // Kadro talebini ekip ve departmana göre sunucu süzer; İK kendi listesini İşe alım'da onaylar.
-  const kadrolar = o.yetki.pozisyonOnay && !o.yetki.oku ? o.depo.tur('job').filter((j) => j.durum === KADRO_BEKLIYOR) : [];
-  const toplam = bekleyen.length + mesailer.length + kadrolar.length;
   const ad = (id: string | undefined) => adSoyad(personeller.find((p) => p.id === id));
   useSayfaKomutlari('ik-onay', me ? bekleyen.map((l) => ({
     anahtar: l.id, baslik: `${ad(l.empId)}: ${l.tur}`, simge: 'check' as const, aciklama: `${tarih(l.baslangic)} – ${tarih(l.bitis)}`,
@@ -62,18 +58,17 @@ export function Onaylar(o: IkEkranOzellikleri) {
     durum === IZIN_ONAYLI ? `${ad(l.empId)} için izin onaylandı.` : 'İzin talebi reddedildi.',
     'Karar kaydedilemedi.',
   );
-  const onayla = (k: Devam | Pozisyon, ileti: string) => yaz(() => komut.kaydet(k), ileti, 'Onay kaydedilemedi.');
   const kararlar = sonKararlar(izinler, ekip);
 
   return (
     <>
       <SayfaBasligi
         baslik="Onaylar" simge="check"
-        alt={toplam ? `Ekibinizden ${onayOzeti(bekleyen.length, mesailer.length, kadrolar.length)} onayınızı bekliyor.` : 'Ekibinizden bekleyen talep yok.'}
+        alt={`Ekibinizden ${bekleyen.length ? `${bekleyen.length} izin talebi onayınızı bekliyor.` : 'bekleyen talep yok.'}`}
       />
-      {toplam === 0 ? (
+      {bekleyen.length === 0 ? (
         <DurumKutusu durum="bos" mesaj="Bekleyen talep yok">
-          <p>Ekibinizden yeni izin, mesai ya da kadro talebi geldiğinde burada görünür.</p>
+          <p>Ekibinizden yeni izin talepleri geldiğinde burada görünür.</p>
         </DurumKutusu>
       ) : (
         <ul className="tc-ikm-talepler">
@@ -110,34 +105,6 @@ export function Onaylar(o: IkEkranOzellikleri) {
               </li>
             );
           })}
-          {mesailer.map((d) => {
-            const kisi = personeller.find((p) => p.id === d.empId) ?? null;
-            return (
-              <li key={d.id} className="tc-ikm-talep">
-                <div className="tc-ikm-talep-govde tc-ik-uzun-metin">
-                  <KisiHucresi personel={kisi} alt={kisi?.pozisyon} />
-                  <b>{d.tur}: {tarih(d.tarih)}, {sayiMetni(sayi(d.saat))} saat</b>
-                  {d.aciklama && <small className="tc-ikm-soluk">Açıklama: {d.aciklama}</small>}
-                </div>
-                <div className="tc-ikm-talep-eylem">
-                  <Dugme tur="birincil" disabled={komut.calisiyor} onClick={() => { void onayla({ ...d, onay: 'Onaylandı' }, `${ad(d.empId)} için mesai onaylandı.`); }}>Mesaiyi onayla</Dugme>
-                </div>
-              </li>
-            );
-          })}
-          {kadrolar.map((j) => (
-            <li key={j.id} className="tc-ikm-talep">
-              <div className="tc-ikm-talep-govde tc-ik-uzun-metin">
-                <b>Kadro talebi: {j.baslik}{j.adet ? `, ${sayiMetni(j.adet)} kişi` : ''}</b>
-                {(j.gerekce || j.talepEdenId) && (
-                  <small className="tc-ikm-soluk">{[j.gerekce, j.talepEdenId ? `Talep eden ${ad(j.talepEdenId)}` : null].filter(Boolean).join('. ')}</small>
-                )}
-              </div>
-              <div className="tc-ikm-talep-eylem">
-                <Dugme tur="birincil" disabled={komut.calisiyor} onClick={() => { void onayla({ ...j, durum: 'Açık' }, 'Kadro talebi onaylandı.'); }}>Kadroyu onayla</Dugme>
-              </div>
-            </li>
-          ))}
         </ul>
       )}
       {kararlar.length > 0 && (
