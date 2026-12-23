@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { IS_EYLEMLERI, IS_TURLERI, type IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import {
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
-  uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, yerMetni, yoldaKismi,
+  uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, gidecekYerleri, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
   bekleyenDonusler, bolunenVerilenler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
@@ -144,6 +144,9 @@ test('4746: parçanın yeri: aynı yer toplanır, kalite ve yoldaki hedef ayrı 
   assert.equal(yerMetni([yer({ yolda: '9', hedef: null })]), 'ORN-IST › Yolda 4', 'yoldaki eldekini aşamaz');
   assert.equal(yerMetni([yer({ miktar: '5', birAdet: 2 })]), 'ORN-IST 2,5');
   assert.equal(yerMetni([]), YERI_BILINMIYOR);
+  // Kabuldeki, başka yerdekiler gidecek adede yetiyorsa fasondan dönmüş parçadır; yetmiyorsa gidecektir.
+  const yerler = [{ ...yer({ yer: 'ORN-A-01', miktar: '10', birAdet: 2.5 }), konumTur: 'raf_gozu' }, { ...yer({ yer: 'ORN-KABUL', miktar: '7.5', birAdet: 2.5 }), konumTur: 'kabul' }];
+  assert.deepEqual([yerMetni(gidecekYerleri(yerler, 4)), yerMetni(gidecekYerleri(yerler, 7))], ['ORN-A-01 4', 'ORN-A-01 4 · ORN-KABUL 3']);
 });
 
 const HM = { malzemeId: 1, statuId: 10 };
@@ -156,6 +159,7 @@ test('4746: depodaki parçanın hedefi onu alan ilk açık istasyon adımıdır;
   assert.deepEqual(ozet([depoParcasi({ statuId: 20 })], [rotaAdimi(30)]), [], 'başka statüdeki parça');
   assert.deepEqual(ozet([depoParcasi({ konumTur: 'istasyon', istasyonId: 30 })], [rotaAdimi(30)]), [], 'zaten istasyonunda');
   assert.deepEqual(ozet([depoParcasi({ kalite: 'red' }), depoParcasi({ kalite: 'karar_bekliyor' })], [rotaAdimi(30)]), []);
+  assert.deepEqual(ozet([depoParcasi({ kalite: 'sartli' })], [rotaAdimi(30)]), [['kabul', 30, 4000n]], 'şartlı kabul edilen de hazırlanır');
   assert.deepEqual(ozet([depoParcasi({ yolda: 3000n })], [rotaAdimi(30)]), [['kabul', 30, 1000n]]);
   assert.deepEqual(ozet([depoParcasi({ yolda: 4000n })], [rotaAdimi(30)]), []);
   // Fasona ayrılan önce kabul dışındaki yerden düşer; hepsi ayrılmışsa ya da ardında istasyon adımı yoksa satır yok.
@@ -176,6 +180,9 @@ test('4746: pay adede çevrilir; tamamı gönderilince artık kalmaz, istenen pa
   assert.deepEqual([payAdedi(7500n, 2500n), payAdedi(1000n, 334n), payAdedi(400n, 1000n)], [3000n, 3000n, 400n]);
   const aday = { adet: 3000n, pay: 1000n, birAdet: 334n };
   assert.deepEqual([adedinMiktari(3000n, aday), adedinMiktari(1000n, aday), adedinMiktari(2999n, aday)], [1000n, 334n, 1000n]);
+  // Adet katına denk gelmeyen payın tamamı istenince artık (100) yerde kalmaz; bir eksiği istenince yalnız o kadarı gider.
+  const artikli = { adet: 3000n, pay: 7600n, birAdet: 2500n };
+  assert.deepEqual([adedinMiktari(3000n, artikli), adedinMiktari(2000n, artikli)], [7600n, 5000n]);
   assert.equal(parcaHazirlaEngeli(undefined, 1000n), PARCA_ARTIK_YOK);
   assert.equal(parcaHazirlaEngeli({ istasyonId: null, adet: 3000n }, 1000n), PARCA_ISTASYONU_YOK);
   assert.match(parcaHazirlaEngeli({ istasyonId: 1, adet: 3000n }, 4000n) ?? '', /3 adedi var; fazlası gönderilmez/);

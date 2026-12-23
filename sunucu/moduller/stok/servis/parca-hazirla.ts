@@ -11,7 +11,6 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
-import { fasonGidisleri } from './fason-gidis.ts';
 import { emirYerleri } from './parca-yeri.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { teslimOku } from './teslim.ts';
@@ -22,12 +21,12 @@ import { adimBilgisi, adimlariHazirla, emirlerinParcaBirimleri, parcaBirimi, tas
 type DepoParcasi = Omit<EmirParcaYeri, 'miktar' | 'yolda'> & { miktar: bigint; yolda: bigint };
 interface Aday { emir: EmirYoluEmri; parca: DepoParcasi; adim: ParcaAdimi | null; adet: bigint; yolda: bigint; pay: bigint; birAdet: bigint }
 
-// Emrin rotası: iptal olmayan adımlar sırasıyla, her adımın aldığı parça ve fasona ayrılan adet.
+// Emrin rotası: iptal olmayan adımlar sırasıyla, her adımın aldığı parça ve fasona ayrılan adet. Gidişi yazılmış parça depodan çıkmamış
+// olsa da firmanın Yolda konumundadır; ayrılana katılırsa fasondan dönmüş parçanın işi gizlenir.
 async function adimlariCoz(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Map<number, ParcaAdimi[]>> {
   await adimlariHazirla(db, emirler.flatMap((e) => e.adimlar.map((a) => a.isEmriId)));
   const fasonlar = emirler.flatMap((e) => e.adimlar.filter((a) => a.fason && a.durum !== 'tamam').map((a) => ({ isEmriId: a.isEmriId, uretimEmriId: e.id, adet: e.adet })));
   const gonderimler = await fasonGonderimleri(db, fasonlar);
-  const cikacak = new Map(fasonlar.length === 0 ? [] : (await fasonGidisleri(db)).map((g) => [g.isEmriId, g.cikacak] as const));
   const sonuc = new Map<number, ParcaAdimi[]>();
   for (const e of emirler) {
     const l: ParcaAdimi[] = [];
@@ -37,7 +36,7 @@ async function adimlariCoz(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Ma
       l.push({
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId, acik: bilgi !== null,
         girdiler: bilgi === null ? [] : await tasinanGirdileri(db, e.malzemeNo!, bilgi, e.id),
-        fasonaAyrilan: a.fason ? (g === undefined ? 0 : g.gonderilebilir - g.gonderilen) + (cikacak.get(a.isEmriId) ?? 0) : null,
+        fasonaAyrilan: a.fason ? (g === undefined ? 0 : g.gonderilebilir - g.gonderilen) : null,
       });
     }
     sonuc.set(e.id, l);
