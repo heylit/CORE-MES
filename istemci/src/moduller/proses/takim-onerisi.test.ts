@@ -13,14 +13,14 @@ const matkap = (takimlar: TakimOnerisi[]): TakimGereksinimi =>
   ({ tur: 'matkap', capMm: 8, derinlikMm: 20, gecis: false, ldOrani: 2.5, disAdayi: null, adet: 1, takimlar, gosterilmeyen: 0 });
 const freze = (takimlar: TakimOnerisi[]): TakimGereksinimi => ({ tur: 'freze', radyusMm: 5, takimlar, gosterilmeyen: 0 });
 // Her takımın ilk kesme değeri seçilmiş hâli.
-const sec = (...g: TakimGereksinimi[]): TakimSecenegi[] => secenekler(g, Object.fromEntries(secenekler(g).map((s) => [s.anahtar, 0])));
+const sec = (...g: TakimGereksinimi[]): TakimSecenegi[] => secenekler(g, Object.fromEntries(secenekler(g).flatMap((s) => (s.takim === null ? [] : [[s.anahtar, malzemeSecenekleri(s.takim.kesme)[0]!.deger]]))));
 
 describe('takım önerisi satırları ve notu (4409)', () => {
   it('gereksinim başına takım tek satır; kesme değeri seçilmeden boş, seçilince yalnız o satırda', () => {
     const g = [matkap([takim('A', { kesme: [kesme(), kesme({ isleme: 'finis' })] }), takim('B')]), freze([]), freze([takim('A', { kesme: [kesme()] })])];
     const ozet = (x: TakimSecenegi) => [x.takim?.kod ?? null, x.kesme?.isleme ?? null];
     expect(secenekler(g).map(ozet)).toEqual([['A', null], ['B', null], [null, null], ['A', null]]);
-    expect(secenekler(g, { '0|A': 1 }).map(ozet)).toEqual([['A', 'finis'], ['B', null], [null, null], ['A', null]]);
+    expect(secenekler(g, { '0|A': malzemeSecenekleri([kesme({ isleme: 'finis' })])[0]!.deger }).map(ozet)).toEqual([['A', 'finis'], ['B', null], [null, null], ['A', null]]);
     expect(new Set(secenekler(g).map((x) => x.anahtar)).size).toBe(4);
   });
 
@@ -30,6 +30,16 @@ describe('takım önerisi satırları ve notu (4409)', () => {
     expect(malzemeSecenekleri([kesme()]).map((m) => m.kesme === null)).toEqual([false, true, true, true, true, true]);
     expect([adCeliskisi('HSS matkap Ø8', 'karbur'), adCeliskisi('HSS-E matkap', 'karbur'), adCeliskisi('KARBÜR FREZE', 'hss')]).toEqual(['HSS', 'HSS', 'Karbür']);
     expect([adCeliskisi('Karbür freze', 'kaplamali-karbur'), adCeliskisi('Freze Ø8', 'cbn'), adCeliskisi('HSS gövde karbür uç', 'karbur')]).toEqual([null, null, null]);
+  });
+
+  it('Risk R1: liste yenilenip araya değer girince seçim ya aynı değerde kalır ya boşalır, başka malzemeye kaymaz', () => {
+    const karbur = kesme(); const hss = kesme({ takimMalzemesi: 'hss', vc: 20 });
+    const secim = (k: OnerilenKesme[], i: number) => ({ '0|A': malzemeSecenekleri(k)[i]!.deger });
+    const sonra = (yeni: OnerilenKesme[], s: Record<string, string>) => secenekler([matkap([takim('A', { kesme: yeni })])], s)[0]!;
+    // Değersiz HSS seçiliyken HSS satırı eklendi; seçili karbürün önüne satır girdi; seçili değerin hızı değişti.
+    expect(sonra([hss, karbur], secim([karbur], 1))).toMatchObject({ malzeme: null, kesme: null });
+    expect(sonra([hss, karbur], secim([karbur], 0)).kesme).toEqual(karbur);
+    expect(sonra([kesme({ vc: 90 })], secim([karbur], 0))).toMatchObject({ malzeme: null, kesme: null });
   });
 
   it('takımın malzemesi seçilmediyse nota değer yazılmaz', () => {
@@ -59,9 +69,11 @@ describe('takım önerisi satırları ve notu (4409)', () => {
 
   it('takım durumu: hepsi raftaysa Mevcut; rafta olmayan varsa yazılı durum kalır, boşsa Bilinmiyor', () => {
     const var1 = sec(matkap([takim('A')])); const yok = sec(matkap([takim('A'), takim('B', { raf: 0 })]));
-    expect(yeniTakimDurumu('yeni', var1)).toBe('mevcut');
-    expect(yeniTakimDurumu('yeni', yok)).toBe('yeni');
-    expect(yeniTakimDurumu('', yok)).toBe('bilinmiyor');
+    expect(yeniTakimDurumu('yeni', var1, false)).toBe('mevcut');
+    expect(yeniTakimDurumu('yeni', yok, false)).toBe('yeni');
+    expect(yeniTakimDurumu('', yok, false)).toBe('bilinmiyor');
+    // Eski not kalıyorsa oradaki takım hâlâ alınacak olabilir.
+    expect(['yeni', 'bilinmiyor', 'mevcut', ''].map((e) => yeniTakimDurumu(e, var1, true))).toEqual(['yeni', 'bilinmiyor', 'mevcut', 'bilinmiyor']);
   });
 
   it('T25 satır kimliğiyle yazar: sıra değişse de doğru operasyon; satır silindiyse hiçbir şey değişmez', () => {

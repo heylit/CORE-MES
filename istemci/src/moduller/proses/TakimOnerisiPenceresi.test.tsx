@@ -31,6 +31,7 @@ function kur(operasyonlar: OpSatiri[], c: (adres: string) => TakimOnerileriCevab
   );
   return { istekler, uygula, kapat };
 }
+const malzemeSec = (alan: HTMLSelectElement, yazi: RegExp) => { fireEvent.change(alan, { target: { value: [...alan.options].find((o) => yazi.test(o.text))!.value } }); };
 const yazDugmesi = () => screen.getByRole('button', { name: 'Takım notuna yaz' }) as HTMLButtonElement;
 const kutular = () => screen.queryAllByRole('checkbox') as HTMLInputElement[];
 const sec = (etiket: string, deger: string) => { fireEvent.change(screen.getByLabelText(etiket), { target: { value: deger } }); };
@@ -60,11 +61,11 @@ describe('Takım önerisi penceresi (4409)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'ORN-1 · Ø8 seç' }));
     expect(screen.getByText('Yeni not: ORN-1 Ø8')).toBeTruthy();
     expect(screen.getByText('Kesme değeri yazılmaz, takımın malzemesi seçilmedi: ORN-1')).toBeTruthy();
-    fireEvent.change(malzeme, { target: { value: '3' } });
+    malzemeSec(malzeme, /^Seramik/);
     expect(screen.getByText('Seramik takım için kesme değeri girilmemiş')).toBeTruthy();
     expect(screen.queryByText(/malzemesi seçilmedi/)).toBeNull();
     expect(screen.getByText('Yeni not: ORN-1 Ø8')).toBeTruthy();
-    fireEvent.change(malzeme, { target: { value: '1' } });
+    malzemeSec(malzeme, /^HSS/);
     expect(screen.getByText('20 m/dk · 0,2 mm/dev')).toBeTruthy();
     expect(screen.getByText('Hesap: 796 dev/dk, 159 mm/dk')).toBeTruthy();
     expect(screen.getByText('Kaynak: ORN katalog')).toBeTruthy();
@@ -78,10 +79,10 @@ describe('Takım önerisi penceresi (4409)', () => {
   it('kartın adı seçilenden başka malzeme yazıyorsa söyler, durdurmaz; başka operasyona geçince seçim silinir', async () => {
     kur([opr('a', 10, 1), opr('b', 20, 2)], () => cevap([takim('ORN-1', { ad: 'HSS matkap', kesme: [DEGER] })]));
     const malzeme = await screen.findByLabelText<HTMLSelectElement>('ORN-1 takımın malzemesi');
-    fireEvent.change(malzeme, { target: { value: '0' } });
+    malzemeSec(malzeme, /^Karbür/);
     expect(screen.getByText('Kartın adında HSS yazıyor; takımı kontrol edin.')).toBeTruthy();
     sec('Yazılacak operasyon', 'a');
-    expect(malzeme.value).toBe('0');
+    expect(malzeme.value).not.toBe('');
     fireEvent.click(screen.getByRole('checkbox', { name: 'ORN-1 · Ø8 seç' }));
     expect(yazDugmesi().disabled).toBe(false);
     sec('Yazılacak operasyon', 'b');
@@ -95,6 +96,7 @@ describe('Takım önerisi penceresi (4409)', () => {
     expect(screen.getByText('Yazılacak operasyonu seçin.')).toBeTruthy();
     sec('Yazılacak operasyon', 'b');
     expect(screen.getByText('Bu operasyonda not var: “Şimdiki not ne olsun” alanını seçin.')).toBeTruthy();
+    sec('Şimdiki not ne olsun', 'degistir');
     expect(screen.getByText('Seçilen takım rafta olmadığı için “Mevcut” yazılmaz.')).toBeTruthy();
     sec('Şimdiki not ne olsun', 'ekle');
     expect(yazDugmesi().disabled).toBe(false);
@@ -135,6 +137,18 @@ describe('Takım önerisi penceresi (4409)', () => {
     expect(screen.getByText('Yeni not: eski not; ORN-1 Ø8')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Kapat' }).at(-1)!);
     expect(uygula).not.toHaveBeenCalled();
+  });
+
+  it('Risk R2: eski not kalıyorsa "Yeni gerekli" kalır, nedeni yazar; not değişiyorsa "Mevcut" olur', async () => {
+    const { uygula } = kur([opr('a', 10, 1, { takim: 'yeni', takimNotu: 'ORN özel freze alınacak' })], () => cevap([takim('ORN-1')]));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN-1 · Ø8 seç' }));
+    sec('Şimdiki not ne olsun', 'degistir');
+    expect(screen.getByText('Takım: Yeni gerekli → Mevcut')).toBeTruthy();
+    sec('Şimdiki not ne olsun', 'ekle');
+    expect(screen.getByText('Takım: Yeni gerekli')).toBeTruthy();
+    expect(screen.getByText('Şimdiki nottaki takımlar bilinmediği için “Mevcut” yazılmaz.')).toBeTruthy();
+    fireEvent.click(yazDugmesi());
+    expect(uygula).toHaveBeenCalledWith({ k: 'a', opNo: '10', takim: 'yeni', takimNotu: 'ORN özel freze alınacak; ORN-1 Ø8' });
   });
 
   it('sığmayan not yazılmaz ve söylenir', async () => {

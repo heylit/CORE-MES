@@ -36,7 +36,7 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
   const [grup, grupYaz] = useState<KesmeMalzemeGrubu | ''>('');
   const [opK, opKYaz] = useState(talasli.length === 1 ? talasli[0]!.k : '');
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
-  const [kesmeSecimi, kesmeSecimiYaz] = useState<Readonly<Record<string, number>>>({});
+  const [kesmeSecimi, kesmeSecimiYaz] = useState<Readonly<Record<string, string>>>({});
   const [yazim, yazimYaz] = useState<'' | 'degistir' | 'ekle'>('');
   const sorgu = useQuery({
     queryKey: anahtarlar.takimOnerileri(malzemeNo, grup),
@@ -48,7 +48,8 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
   const op = talasli.find((o) => o.k === opK);
   const eskiNot = op?.takimNotu.trim() ?? '';
   const not = secilen.length === 0 ? null : takimNotuKur(yazim === 'ekle' ? eskiNot : '', secilen, grup === '' ? null : grup);
-  const durum = op === undefined ? '' : yeniTakimDurumu(op.takim, secilen);
+  const durum = op === undefined ? '' : yeniTakimDurumu(op.takim, secilen, eskiNot !== '' && yazim === 'ekle');
+  const kararVar = eskiNot === '' || yazim !== '';
   const degersiz = secilen.filter((s) => s.malzeme === null && (s.takim?.kesme.length ?? 0) > 0).map((s) => s.takim!.kod);
   const engel = secilen.length === 0 ? 'Yazılacak takımı işaretleyin.' : op === undefined ? 'Yazılacak operasyonu seçin.'
     : eskiNot !== '' && yazim === '' ? 'Bu operasyonda not var: “Şimdiki not ne olsun” alanını seçin.'
@@ -85,15 +86,16 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
         const t = s.takim;
         if (t === null) return null;
         if (t.kesme.length === 0) return <small className="tc-proses-oneri-neden">{grup === '' ? 'Malzeme grubunu seçin' : 'Kesme değeri girilmemiş'}</small>;
+        const secenek = malzemeSecenekleri(t.kesme).find((m) => m.deger === kesmeSecimi[s.anahtar]);
         const celiski = s.malzeme === null ? null : adCeliskisi(t.ad, s.malzeme);
         return (
           <span className="tc-proses-benzer-parca tc-proses-takim-kesme">
-            <Secim etiket="Takımın malzemesi" aria-label={`${t.kod} takımın malzemesi`} value={String(kesmeSecimi[s.anahtar] ?? '')} bosSecenek="Seçin"
+            <Secim etiket="Takımın malzemesi" aria-label={`${t.kod} takımın malzemesi`} value={secenek?.deger ?? ''} bosSecenek="Seçin"
               onChange={(e) => {
                 const { [s.anahtar]: _eski, ...oteki } = kesmeSecimi;
-                kesmeSecimiYaz(e.target.value === '' ? oteki : { ...oteki, [s.anahtar]: Number(e.target.value) });
+                kesmeSecimiYaz(e.target.value === '' ? oteki : { ...oteki, [s.anahtar]: e.target.value });
               }}
-              secenekler={malzemeSecenekleri(t.kesme).map((m, i) => ({ deger: String(i), baslik: malzemeSecenegiAdi(m) }))} />
+              secenekler={malzemeSecenekleri(t.kesme).map((m) => ({ deger: m.deger, baslik: malzemeSecenegiAdi(m) }))} />
             {s.malzeme !== null && s.kesme === null && <small>{TAKIM_MALZEMESI_ADI[s.malzeme]} takım için kesme değeri girilmemiş</small>}
             {celiski !== null && <span className="tc-proses-uyari" data-ton="uyari" role="status">Kartın adında {celiski} yazıyor; takımı kontrol edin.</span>}
             {s.kesme !== null && (
@@ -169,10 +171,14 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
         {!salt && op !== undefined && secilen.length > 0 && (
           <div className="tc-proses-sure-kontrol" role="status" aria-label="Yazılacak takım notu">
             <b>OP {op.opNo}</b>
-            <span>Takım: {op.takim === durum ? durumAdi(durum) : `${durumAdi(op.takim)} → ${durumAdi(durum)}`}</span>
-            {durum !== 'mevcut' && <span className="tc-proses-oneri-neden">Seçilen takım rafta olmadığı için “Mevcut” yazılmaz.</span>}
+            {kararVar && <span>Takım: {op.takim === durum ? durumAdi(durum) : `${durumAdi(op.takim)} → ${durumAdi(durum)}`}</span>}
+            {kararVar && durum !== 'mevcut' && (
+              <span className="tc-proses-oneri-neden">
+                {secilen.some((s) => s.takim?.raf === 0) ? 'Seçilen takım rafta olmadığı için' : 'Şimdiki nottaki takımlar bilinmediği için'} “Mevcut” yazılmaz.
+              </span>
+            )}
             {eskiNot !== '' && <span>Şimdiki not: {eskiNot}</span>}
-            {not !== null && (eskiNot === '' || yazim !== '') && <span className="tc-proses-oneri-neden">Yeni not: {not}</span>}
+            {not !== null && kararVar && <span className="tc-proses-oneri-neden">Yeni not: {not}</span>}
             {degersiz.length > 0 && <span className="tc-proses-oneri-neden">Kesme değeri yazılmaz, takımın malzemesi seçilmedi: {degersiz.join(', ')}</span>}
           </div>
         )}

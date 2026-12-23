@@ -11,10 +11,14 @@ export const sayi = (x: number, hane = 4): string => x.toLocaleString('tr-TR', {
 
 // Takımın malzemesi listesi: girilmiş değerler, sonra değeri olmayan malzemeler. Yalnız değeri olanlar dursa HSS matkapta tek seçenek karbür
 // kalır, düşünmeden seçilirdi.
-export interface MalzemeSecenegi { malzeme: TakimMalzemesi; kesme: OnerilenKesme | null }
+// Seçim içerikle tutulur: pencere açıkken liste yenilenip araya satır girerse sıra numarası başka malzemeye kayardı. Aynı içerik bir kez durur.
+export interface MalzemeSecenegi { deger: string; malzeme: TakimMalzemesi; kesme: OnerilenKesme | null }
 export const malzemeSecenekleri = (kesme: readonly OnerilenKesme[]): MalzemeSecenegi[] => [
-  ...kesme.map((k) => ({ malzeme: k.takimMalzemesi, kesme: k })),
-  ...TAKIM_MALZEMELERI.filter((m) => !kesme.some((k) => k.takimMalzemesi === m)).map((malzeme) => ({ malzeme, kesme: null })),
+  ...new Map(kesme.map((k) => {
+    const deger = JSON.stringify([k.takimMalzemesi, k.isleme, k.vc, k.ilerleme, k.kaynak]);
+    return [deger, { deger, malzeme: k.takimMalzemesi, kesme: k }] as const;
+  })).values(),
+  ...TAKIM_MALZEMELERI.filter((m) => !kesme.some((k) => k.takimMalzemesi === m)).map((malzeme) => ({ deger: malzeme, malzeme, kesme: null })),
 ];
 
 const AD_SOZCUKLERI: readonly (readonly [RegExp, readonly TakimMalzemesi[]])[] = [
@@ -32,11 +36,11 @@ export function adCeliskisi(ad: string, secilen: TakimMalzemesi): string | null 
 export interface TakimSecenegi {
   anahtar: string; gerek: TakimGereksinimi; sira: number; takim: TakimOnerisi | null; malzeme: TakimMalzemesi | null; kesme: OnerilenKesme | null;
 }
-export const secenekler = (gereksinimler: readonly TakimGereksinimi[], kesmeSecimi: Readonly<Record<string, number>> = {}): TakimSecenegi[] =>
+export const secenekler = (gereksinimler: readonly TakimGereksinimi[], kesmeSecimi: Readonly<Record<string, string>> = {}): TakimSecenegi[] =>
   gereksinimler.flatMap((gerek, sira): TakimSecenegi[] => (gerek.takimlar.length === 0 ? [{ anahtar: String(sira), gerek, sira, takim: null, malzeme: null, kesme: null }]
     : gerek.takimlar.map((takim) => {
       const anahtar = `${String(sira)}|${takim.kod}`;
-      const secilen = malzemeSecenekleri(takim.kesme)[kesmeSecimi[anahtar] ?? -1];
+      const secilen = malzemeSecenekleri(takim.kesme).find((m) => m.deger === kesmeSecimi[anahtar]);
       return { anahtar, gerek, sira, takim, malzeme: secilen?.malzeme ?? null, kesme: secilen?.kesme ?? null };
     })));
 
@@ -66,9 +70,10 @@ export function takimNotuKur(eski: string, secilen: readonly TakimSecenegi[], gr
   return null;
 }
 
-// Rafta olmayan takım seçildiyse "Mevcut" denmez: yazılı durum kalır, boşsa "Bilinmiyor" olur (not durumsuz kaydedilemez).
-export const yeniTakimDurumu = (eski: string, secilen: readonly TakimSecenegi[]): string =>
-  (secilen.every((s) => s.takim !== null && s.takim.raf > 0) ? 'mevcut' : eski === '' ? 'bilinmiyor' : eski);
+// "Mevcut" yalnız nottaki bütün takımlar raftaysa yazılır. Rafta olmayan takım seçildiyse ya da eski not kalıyorsa (oradaki takımlar bilinmez)
+// yazılı durum kalır, boşsa "Bilinmiyor" olur (not durumsuz kaydedilemez).
+export const yeniTakimDurumu = (eski: string, secilen: readonly TakimSecenegi[], eskiNotKalir: boolean): string =>
+  (!eskiNotKalir && secilen.every((s) => s.takim !== null && s.takim.raf > 0) ? 'mevcut' : eski === '' ? 'bilinmiyor' : eski);
 
 export interface TakimUygulamasi { k: string; opNo: string; takim: string; takimNotu: string }
 export const takimlariUygula = (liste: readonly OpSatiri[], u: TakimUygulamasi): OpSatiri[] =>
