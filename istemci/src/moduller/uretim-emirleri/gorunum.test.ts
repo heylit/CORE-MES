@@ -34,7 +34,14 @@ describe('canlı gösterim', () => {
 
   it('birleşen parti iptal görünmez; birleştiği emri gösterir', () => {
     expect(durumGosterimi({ durum: 'iptal', canli: null, birlestigiEmir: { id: 3, emirNo: 'EM-3' } })).toEqual({ etiket: 'Birleşti: EM-3', ton: 'pasif' });
+    expect(durumGosterimi({ durum: 'iptal', canli: null, birlestigiEmir: { id: 3, emirNo: 'EM-3', hurda: 1, ayrilan: null } }).etiket).toBe('Birleşti: EM-3');
     expect(durumGosterimi({ durum: 'iptal', canli: null, birlestigiEmir: null }).etiket).toBe('İptal');
+  });
+
+  it('4924: bütün adedi ayrılan kol "Birleşti" değil, kararın adıyla görünür', () => {
+    const kol = (ayrilan: 'hurda' | 'red') => durumGosterimi({ durum: 'iptal', canli: null, birlestigiEmir: { id: 3, emirNo: 'EM-3', hurda: 1, ayrilan } });
+    expect(kol('hurda')).toEqual({ etiket: 'Hurda', ton: 'hata' });
+    expect(kol('red')).toEqual({ etiket: 'Reddedildi', ton: 'hata' });
   });
 
   it('sağlam sayı: başlamışta sayaç, bitmişte kapanış, planlıda yok', () => {

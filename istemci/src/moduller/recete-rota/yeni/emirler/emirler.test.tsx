@@ -526,7 +526,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
     });
     const form = await pencere();
     expect(within(form).getByRole('button', { name: 'Ürün' }).textContent).toContain('(rotasız)');
-    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '25' } });
+    fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '25' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/adimli-emirler/rotasiz')).toBe(true));
     expect(istekler.find((i) => i.yol === '/adimli-emirler/rotasiz')?.govde).toMatchObject({ malzemeNo: 11, adet: 25, emirTuru: 'seri' });
@@ -540,7 +540,7 @@ describe('R3 Üretim emirleri: komutlar', () => {
       },
     });
     const form = await pencere();
-    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '4' } });
+    fireEvent.change(within(form).getByLabelText('Miktar *'), { target: { value: '4' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await screen.findByText('Rotasız emir açıldı: adımlarını emrin içinden ekleyin. Kalem 10, açık emirler 8; 2 adet fazla açılıyor.');
   });

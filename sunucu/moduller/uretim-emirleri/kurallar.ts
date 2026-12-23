@@ -2863,6 +2863,10 @@ export function emirIlerlemesi(
     adimlar: satirlar.map((x) => ({ opNo: x.a.opNo, ad: x.a.ad, dal: x.a.dal, durum: x.a.durum, hedef: x.hedef, yapilan: x.yapilan, yuzde: x.yuzde })),
   };
 }
+// 4924: birleşen kolun bütün adedi ayrıldıysa ana emre parça dönmemiştir; kol "birleşti" değil hurda (hepsi reddedildiyse red) sayılır.
+export const ayrilanKol = (k: { adet: number; hurda: number; red: number }): 'hurda' | 'red' | null =>
+  (k.hurda + k.red < k.adet || k.hurda + k.red <= 0 ? null : k.hurda > 0 ? 'hurda' : 'red');
+
 // 4710, 4922: biten ürün emrin kendi (dalsız) son adımından çıkan sağlamdır; o anki adımın sayacı biten ürün değildir. Biten emirde kapanış adedi,
 // iş emri olmayan emirde sayaçtır (başlamamışsa bilinmez).
 export function bitenUrun(

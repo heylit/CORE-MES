@@ -68,7 +68,7 @@ type SmartesSutunu = { emir: (id: number) => Parameters<typeof SmartesEmirHucres
 const YOK = '—';
 const IZGARA = 'uretim-emirleri-liste';
 const bitenSayisi = (e: IzlemeEmri): number | null => bitenUrun(e).adet;
-const hurdaSayisi = (e: IzlemeEmri): number | null => e.canli?.hurda ?? null;
+const hurdaSayisi = (e: IzlemeEmri): number | null => e.canli?.hurda ?? e.birlestigiEmir?.hurda ?? null;
 const hataliSayisi = (e: IzlemeEmri): number | null => e.hataliAdet ?? null;
 const sayiHucresi = (n: number | null) => (n === null ? YOK : n);
 const zamanHucresi = (iso: string | null) => zamanMetni(iso) ?? YOK;

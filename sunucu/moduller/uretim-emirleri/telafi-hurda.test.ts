@@ -160,6 +160,10 @@ describe('4923 telafi hurda hesabı (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await hesap(e.id)).hurda, (await hesap(e.id)).onerilen], [2, 2], 'dönüş hurdası sayım satırı yazmaz, defterinden sayılır');
     const uretim = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [e.id]);
     assert.equal(uretim!.n, 0);
+    // Fasoncudan fasoncuya geçerken ayrılan hurda kendi defterindedir; dönüş hurdasına eklenir.
+    await o().sahip.sorgu(
+      'INSERT INTO uretim_emirleri_fason_aktarimi (is_emri_id, hedef_firma_id, saglam_adet, hurda_adet, kisi_id) VALUES ($1, $2, 7, 1, $3)', [e.adimlar[1], firma, yonetici.id]);
+    assert.equal((await hesap(e.id)).hurda, 3);
   });
 
   test('dağıtılmış ana emir yalnız kendi hurdasının kaynağıdır, partinin hurdası partidedir; ana emrin eksiği yoksa neden yazılıdır', async () => {
@@ -174,6 +178,17 @@ describe('4923 telafi hurda hesabı (gerçek PostgreSQL)', () => {
     await telafiYaz(e.id, 1);
     assert.deepEqual([(await hesap(e.id)).onerilen, (await hesap(e.id)).engel], [0, TELAFI_PARTIDE]);
     assert.equal((await hesap(p1)).onerilen, 2, 'ana emrin telafisi partininkini kapatmaz');
+  });
+
+  test('partileri bitip kapanan ana emirde partilerin sağlamı ana emrin hurdasını karşılamış sayılmaz', async () => {
+    const e = await ac(10, [adim(1), adim(2)]);
+    await adimiBitir(e.id, 9, 1);
+    const d = await tx(async (db) => partilereDagit(db, yonetici, e.id, { surum: await surum(e.id), partiler: [{ adet: 4 }, { adet: 5 }] }));
+    for (const [p, adet] of [[d.altEmirIdleri[0]!, 4], [d.altEmirIdleri[1]!, 5]] as const) await adimiBitir(p, adet);
+    // Ana kaydın sağlamı partilerinin toplamıdır; kendi adedi değildir.
+    await o().sahip.sorgu('UPDATE uretim_emri SET saglam_adet = 9 WHERE id = $1', [e.id]);
+    assert.equal((await durumu(e.id))!.durum, 'bitti');
+    assert.deepEqual([(await hesap(e.id)).hurda, (await hesap(e.id)).fazla, (await hesap(e.id)).onerilen], [1, 0, 1]);
   });
 
   test('telafisi açılmış parti ana emre ya da kardeşine birleşince hurdası ve telafisi birlikte geçer; ikinci kez önerilmez', async () => {
@@ -230,6 +245,21 @@ describe('4923 telafi hurda hesabı (gerçek PostgreSQL)', () => {
     await adimiBitir(e.id, 9);
     assert.deepEqual(await durumu(e.id), { durum: 'bitti', saglam: 9 });
     assert.deepEqual([(await hesap(e.id)).fazla, (await hesap(e.id)).onerilen], [0, 1]);
+    // Adet 10, sağlam 10 olsaydı hurda karşılanmış olurdu; kolun 4 adedi ikinci kez girseydi hedef 14 görünür, fazla bulunmazdı.
+    await o().sahip.sorgu('UPDATE uretim_emri SET saglam_adet = 10 WHERE id = $1', [e.id]);
+    assert.deepEqual([(await hesap(e.id)).fazla, (await hesap(e.id)).onerilen], [1, 0]);
+  });
+
+  test('ana emir bitse de ayrı biten kolu açıkken fazla üretim bilinmez, hurdanın hepsi önerilir', async () => {
+    const e = await ac(10, [adim(1), adim(2), adim(3)]);
+    await adimiBitir(e.id, 10, 3);
+    const { altEmirId: kol } = await tx(async (db) => partiyiBol(db, yonetici, e.id, { adimSira: 2, adet: 1, birlesmeOpNo: 30, surum: await surum(e.id) }));
+    // Birleşmesiz kol (eski kayıt ya da birleşme planı kaldırılmış): ana emir onu beklemeden biter.
+    await o().sahip.sorgu('UPDATE uretim_emri SET birlesme_op_no = NULL WHERE id = $1', [kol]);
+    await adimiBitir(e.id, 9);
+    await adimiBitir(e.id, 9);
+    assert.deepEqual([(await durumu(e.id))!.durum, (await durumu(kol))!.durum], ['bitti', 'planli']);
+    assert.deepEqual([(await hesap(e.id)).hurda, (await hesap(e.id)).fazla, (await hesap(e.id)).onerilen], [3, 0, 3]);
   });
 
   test('yeniden işleme kolunda hurda olan parça sayılır; iki operasyonun hurdası toplanır', async () => {

@@ -50,10 +50,12 @@ const EMIR = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad A
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${NULLU_ISO('e.iptal')} AS iptal,
   e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor", e.ust_kayit AS "ustKayit"`;
 
-// Birleşmiş partilerin hedef emri (kart #262); birleşmemiş emir listede yoktur.
-export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; hedefId: number; hedefNo: string }[]> {
+// Birleşmiş partilerin hedef emri (kart #262) ve kendi adımlarında sayılan net hurdasıyla reddi; birleşmemiş emir listede yoktur.
+export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; adet: number; hedefId: number; hedefNo: string; hurda: number; red: number }[]> {
   return db.sorgu(
-    `SELECT e.id, h.id AS "hedefId", h.emir_no AS "hedefNo"
+    `SELECT e.id, e.adet, h.id AS "hedefId", h.emir_no AS "hedefNo",
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'hurda') AS hurda,
+            (SELECT COALESCE(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'red') AS red
        FROM uretim_emri e JOIN uretim_emri h ON h.id = e.birlestigi_emir_id WHERE e.id = ANY($1::int[])`,
     [[...emirIdleri]],
   );

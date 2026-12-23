@@ -354,7 +354,10 @@ export const emirRotasiSemasi = z.object({
 export type EmirRotasi = z.output<typeof emirRotasiSemasi>;
 export const izlemeEmirSemasi = emirSemasi.extend({
   istasyon: adliKayit.nullable(),
-  birlestigiEmir: z.object({ id: KIMLIK, emirNo: z.string() }).nullable().optional(),
+  // hurda: kolun kendi adımlarında sayılan hurdası. ayrilan: kolun bütün adedi ayrıldı, ana emre parça dönmedi (4924); yoksa null.
+  birlestigiEmir: z.object({
+    id: KIMLIK, emirNo: z.string(), hurda: z.number().int().optional(), ayrilan: z.enum(['hurda', 'red']).nullable().optional(),
+  }).nullable().optional(),
   // 4081: listenin planlanan ve kapanış alanları. Hepsi isteğe bağlı: izleme okumaları yazar, bu alanlardan önce yazılmış istemci verisi geçerli kalır.
   // Planlanan: emrin adımlarının güncel canlı plandaki ilk başlangıcı ve son bitişi; canlı planda adımı yoksa null.
   planBaslangic: zaman.nullable().optional(),

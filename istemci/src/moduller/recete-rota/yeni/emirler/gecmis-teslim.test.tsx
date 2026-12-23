@@ -28,7 +28,7 @@ describe('geçmiş teslim (K19 a)', () => {
     // 3039: emir Üretim Emirleri'nin yeni emir penceresinde açılır; onay penceresi onun üstüne gelir.
     yeniEmirAc();
     const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-    fireEvent.change(await within(form).findByLabelText('Miktar'), { target: { value: '25' } });
+    fireEvent.change(await within(form).findByLabelText('Miktar *'), { target: { value: '25' } });
     return { istekler, form };
   }
 

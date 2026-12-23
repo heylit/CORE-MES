@@ -23,7 +23,7 @@ const sunucu = (islemler: string[], onizleme = onizlemeOrnegi()) => sunucuKur(ki
 // 3039: emir Üretim Emirleri'nin yeni emir penceresinde açılır.
 const formAc = async () => {
   const p = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
-  await within(p).findByLabelText('Miktar');
+  await within(p).findByLabelText('Miktar *');
   return p;
 };
 
@@ -176,7 +176,7 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
     await waitFor(() => expect(kutu.checked).toBe(true));
     fireEvent.click(kutu);
-    const miktar = within(form).getByLabelText('Miktar');
+    const miktar = within(form).getByLabelText('Miktar *');
     fireEvent.focus(miktar);
     fireEvent.change(miktar, { target: { value: '300' } });
     fireEvent.blur(miktar);
@@ -201,7 +201,7 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
     await waitFor(() => expect(kutu.checked).toBe(true));
     fireEvent.click(kutu);
-    const miktar = within(form).getByLabelText('Miktar');
+    const miktar = within(form).getByLabelText('Miktar *');
     const satir = () => within(form).getByText('YM-0013 Örnek mil').closest('li')?.textContent;
     await within(form).findByText('YM-0013 Örnek mil');
     expect(satir()).toMatch(/eksik 50$/);
