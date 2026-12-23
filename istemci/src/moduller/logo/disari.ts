@@ -6,3 +6,7 @@ export {
 } from './AynaSatiri.tsx';
 // 4515: listenin "Logo'da eksik" sekmesi (salt okunur satırlar, sayfalı).
 export { LogoAynaTablosu, logoEksikSayisi } from './AynaTablosu.tsx';
+// 4763: eksiği yüzünden bekleyen Logo belgesi ve siparişe girmemiş Logo satırları; satış siparişi listesi, belge ve sipariş sayfası.
+export {
+  BEKLEYEN_HALI, KalemKarti, LogoBelgeEksikleri, LogoBelgePenceresi, SiparisinLogoEksikleri, eksikOzeti, logodaKalanSatir, useLogoBelgesi, useSiparisinLogoEksigi,
+} from './LogoEksikleri.tsx';

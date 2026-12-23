@@ -1,4 +1,5 @@
 // Saf iş kuralları; veritabanı ve saat yok. Kural numaraları KURAL-TEST.md'de testlerine bağlıdır.
+import type { LogoBekleyenHali, LogoEksigi, SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { FirmaTuru } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { ISKONTO_ONAY_ESIGI, TERMIN_ARALIKLARI, teklifFormuIcerikSemasi, teklifFormuKurumSemasi, teklifFormuMetniSemasi, terminYerlesimi, type TerminAraligi, type TerminYerlesimi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { FormTuru, KarsilamaYolu, TeklifFormuDili, TeklifFormuIcerigi, TeklifFormuKurumu, TeklifFormuMetni } from '#paylasilan/sozlesme/siparisler.ts';
@@ -315,6 +316,20 @@ export const REVIZYON_YALNIZ_ONAYLI = 'Yalnız onaylı sipariş yeni sürümle d
 export const REVIZYON_DEGISIKLIK_YOK = 'Değişiklik yok; yeni sürüm açılmadı.';
 export const REVIZYON_SABIT_ALAN = 'Onaylı siparişte bu alan değişmez; değiştirmek için önce onayı geri alın.';
 export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme ve miktar değişmez. Değiştirmek için önce onayı geri alın.';
+
+// 4763 S2 (saf): bekleyen Logo belgesinin hangi sekmede ve çipte görüneceği. Belge henüz sipariş değildir, taslak ya da onaylı sayılmaz.
+export const bekleyenSekmede = (b: { hal: LogoBekleyenHali }, durum: SiparisDurumu | null, arsivde: boolean): boolean =>
+  !arsivde && (durum === null || (durum === 'iptal' && b.hal === 'iptal'));
+export function bekleyenKumede(b: { hal: LogoBekleyenHali; eksik: LogoEksigi }, kume: SiparisKumesi): boolean {
+  if (kume === 'oneri' || kume === 'cift-sayim') return b.hal === kume;
+  return b.hal === 'eksik' || (b.hal === 'oneri' && eksikVarMi(b.eksik));
+}
+export const eksikVarMi = (e: LogoEksigi): boolean => e.malzeme + e.satir + e.eklenecek + e.fiyat > 0 || e.firma || e.termin || e.diger;
+// Gerçek siparişin eksiği: Logo'da kalan satırları ve fiyatı girilmemiş kalemleri; ikisi de yoksa null.
+export function siparisEksigi(logo: LogoEksigi | null, fiyatsiz: number): LogoEksigi | null {
+  if (logo === null && fiyatsiz === 0) return null;
+  return { malzeme: 0, satir: 0, eklenecek: 0, firma: false, termin: false, diger: false, ...logo, fiyat: fiyatsiz };
+}
 
 // 4763: Logo'dan alınan siparişe sonradan tamamlanan Logo satırı eklenir; kapanmış, iptal ya da arşivdeki siparişe eklenmez.
 export const KAPANMISA_KALEM_EKLENMEZ = 'Kapanmış ya da iptal edilmiş siparişe satır eklenmez.';

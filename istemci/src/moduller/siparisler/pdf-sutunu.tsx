@@ -1,6 +1,8 @@
 import type { SiparisAyrintisi, TeklifAyrintiCevabi, TeklifSurumuCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { takvimTermini } from '#paylasilan/teslim-takvimi.ts';
 import { Dugme, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { LogoBekleyenBelge } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { BEKLEYEN_HALI, eksikOzeti } from '../logo/disari.ts';
 import { girdiMetni } from './gorunum.ts';
 import { siparisOzeti } from './siparis-ozeti.ts';
 import type { KagitKalemi, KagitVerisi } from './siparis-pdf.ts';
@@ -29,7 +31,8 @@ export function pdfSutunu<S extends { id: number }>({ etiket, ipucu, ac, mesgul,
 
 // Kayıtlı siparişin basım kâğıdı: formdaki "PDF indir" ile aynı veri, kayıttan. Sipariş biriminde girilmiş kalem o birimle basılır;
 // kalem termini siparişin termininden ayrıysa (ya da takvimliyse) yazılır. Fiyatı görmeyene kâğıtta tutar yoktur (fiyatGorur).
-export function kayittanKagit(s: SiparisAyrintisi, fiyatGorur: boolean): KagitVerisi {
+// `eksik`: siparişe girmemiş Logo satırlarının özeti (4763); kâğıt "EKSİK BELGE" ibaresi taşır.
+export function kayittanKagit(s: SiparisAyrintisi, fiyatGorur: boolean, eksik: string | null = null): KagitVerisi {
   const kalemler: KagitKalemi[] = s.satirlar.map((m) => {
     const fiyat = m.siparisBirimi !== null ? m.siparisBirimi.birimFiyat : m.birimFiyat;
     const takvimli = takvimTermini(m.teslimTakvimi ?? []);
@@ -45,7 +48,20 @@ export function kayittanKagit(s: SiparisAyrintisi, fiyatGorur: boolean): KagitVe
     no: s.no, firma: s.firmaAd ?? `Firma ${String(s.firmaId)}`, musteriSiparisNo: s.musteriSiparisNo ?? '', siparisTarihi: s.siparisTarihi,
     termin: s.termin, paraBirimi: s.paraBirimi, kdvOrani, odemeKosulu: s.odemeKosulu ?? '',
     odemeVadesiGun: s.odemeVadesiGun === null ? '' : String(s.odemeVadesiGun), aciklama: s.aciklama ?? '',
-    kalemler, ozet: siparisOzeti(kalemler, kdvOrani), fiyatGorur,
+    kalemler, ozet: siparisOzeti(kalemler, kdvOrani), fiyatGorur, eksik,
+  };
+}
+
+// 4763: henüz sipariş olmamış Logo belgesinin kâğıdı. Bilinmeyen (para birimi, KDV, termin, ödeme) boş basılır, uydurulmaz.
+export function logoBelgesindenKagit(b: LogoBekleyenBelge, fiyatGorur: boolean): KagitVerisi {
+  const kalemler: KagitKalemi[] = b.kalemler.map((k) => ({
+    kod: k.kod, ad: k.ad ?? k.kod ?? 'Adı okunamadı', miktar: k.miktar === null ? '' : girdiMetni(k.miktar), birim: k.birim,
+    birimFiyat: k.birimFiyat === null ? '' : girdiMetni(k.birimFiyat), termin: null, aciklama: [k.aciklama, k.eksik].filter(Boolean).join(' · '),
+  }));
+  return {
+    no: b.no ?? b.logoNo, firma: b.coreFirma?.ad ?? b.cariAdi ?? b.cariKodu, musteriSiparisNo: b.musteriSiparisNo ?? '', siparisTarihi: b.tarih,
+    termin: '', paraBirimi: b.paraBirimi ?? '', kdvOrani: '', odemeKosulu: '', odemeVadesiGun: '', aciklama: `Logo no: ${b.logoNo}`,
+    kalemler, ozet: siparisOzeti(kalemler, ''), fiyatGorur, eksik: eksikOzeti(b.eksik) ?? BEKLEYEN_HALI[b.hal].metin,
   };
 }
 

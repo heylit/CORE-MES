@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import type { Islem } from '#paylasilan/islemler.ts';
+import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi, LogoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirlesikSiparisCevabi, BirlesikSiparisSatiri, LogoBekleyenBelge, LogoBelgeAyrintisiCevabi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { firmaLogoParcalariniKur } from '../../ortak/arayuz/firma-logo-yuvasi.tsx';
+import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
+import { csvIndir } from '../../ortak/veri/csv.ts';
+import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
+import { rotalar } from './rotalar.tsx';
+
+// 4763: Logo'dan gelip eksiği yüzünden sipariş olmamış belge, sipariş listesinde numarasıyla görünür ve orada tamamlanır. Veri ORN-.
+const pdf = vi.hoisted(() => ({ indir: vi.fn(async (_v: unknown, _id?: number | null) => undefined) }));
+vi.mock('./siparis-pdf.ts', async (asil) => ({ ...await asil<object>(), siparisPdfIndir: pdf.indir }));
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
+
+const OKUR: Islem[] = ['sayfa.siparisler', 'siparisler.oku'];
+const FIYATLI: Islem[] = [...OKUR, 'siparisler.fiyat-oku'];
+const ONAYLAR: Islem[] = [...FIYATLI, 'siparisler.yaz', 'siparisler.onayla'];
+
+const EKSIK_YOK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false };
+const kalem = (kod: string, eksik: string | null) => ({ kod, ad: `ORN ${kod}`, miktar: '20.000', birim: 'adet', birimFiyat: '10.00', tutar: '200.00', eksik });
+const BELGE: LogoBekleyenBelge = {
+  logoKayitNo: 701, no: 'SS-2026-0070', logoNo: 'ORN-LS-701', tarih: '2026-12-20', hal: 'eksik', eksik: { ...EKSIK_YOK, malzeme: 2, firma: true },
+  nedenler: ['ORN firma nedeni', 'ORN malzeme nedeni'], cariKodu: 'ORN-M-07', cariAdi: 'ORN Musteri C', coreFirma: null, musteriSiparisNo: 'ORN-PO-9', net: '600.00', paraBirimi: null,
+  kalemler: [kalem('ORN-K-1', 'CORE\'da yok'), kalem('ORN-K-2', 'CORE\'da yok'), kalem('ORN-K-3', null)],
+};
+const SIPARIS = {
+  id: 11, no: 'SS-2026-0011', durum: 'onayli', firmaId: 7, firmaAd: 'ORN Musteri A', firmaKodu: null, musteriSiparisNo: null,
+  siparisTarihi: '2026-12-01', termin: '2026-12-30', paraBirimi: 'TRY', kdvOrani: '20.00', odemeKosulu: null, aciklama: null, cezaOraniGun: null, cezaTavaniOrani: null,
+  odemeVadesiGun: null, araToplam: '200.00', kdvTutari: '40.00', genelToplam: '240.00', iptalNedeni: null, olusturma: '2026-12-01T09:00:00+03:00', guncelleme: null,
+  onayZamani: '2026-12-01T10:00:00+03:00', surum: 2, arsiv: null,
+} as const;
+const LISTE_KALEMI = { id: 1, sira: 1, malzemeKodu: 'ORN-K-9', malzemeAdi: 'ORN Mil', birim: 'adet', miktar: '20.000', birimFiyat: '10.0000', tutar: '200.00', termin: null, siparisBirimi: null };
+const CORE: BirlesikSiparisSatiri = { ...SIPARIS, kalemler: [LISTE_KALEMI], kaynak: 'core', eksik: null };
+const KISMI: BirlesikSiparisSatiri = { ...CORE, id: 12, no: 'SS-2026-0012', eksik: { ...EKSIK_YOK, malzeme: 1, eklenecek: 1 } };
+const LOGO: BirlesikSiparisSatiri = { ...BELGE, kaynak: 'logo' };
+const AYRINTI: SiparisAyrintisi = { ...SIPARIS, id: 12, no: 'SS-2026-0012', satirlar: [] };
+const KALAN: NonNullable<SiparisinLogoEksigiCevabi['eksik']> = {
+  logoKayitNo: 702, logoNo: 'ORN-LS-702', ozet: { ...EKSIK_YOK, malzeme: 1, eklenecek: 1 }, nedenler: ['ORN kalan nedeni'],
+  satirlar: [kalem('ORN-K-4', 'CORE\'da yok'), kalem('ORN-K-5', 'Eklenmeyi bekliyor')],
+};
+const SERIT: LogoOtomatikAlmaCevabi = {
+  durum: 'calisiyor', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 3, alinamayanlar: [], sonAlinanlar: [],
+};
+const ESKI: LogoAynaListesiCevabi['satirlar'][number] = {
+  logoKayitNo: 601, logoNo: 'ORN-LS-601', tarih: '2026-11-02', cariKodu: 'ORN-M-07', firmaAdi: 'ORN Musteri C', coreFirma: null, durum: 'salt', nedenler: [],
+  sonDeneme: '2026-12-12T08:00:00Z', net: null, paraBirimi: null, satirlar: [], gecmis: true,
+};
+const yanit = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
+
+interface Kurulum {
+  satirlar?: BirlesikSiparisSatiri[]; ek?: Partial<BirlesikSiparisCevabi>; belge?: LogoBelgeAyrintisiCevabi; kalan?: SiparisinLogoEksigiCevabi; ayrinti?: SiparisAyrintisi;
+  serit?: LogoOtomatikAlmaCevabi;
+}
+function ac(adres: string, islemler: Islem[], k: Kurulum = {}) {
+  const istekler: { yontem: string; yol: string }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (a: string, o?: RequestInit) => {
+    const yol = a.replace('/api', '');
+    const yontem = o?.method ?? 'GET';
+    istekler.push({ yontem, yol });
+    if (yol === '/oturum') return yanit({ kullanici: { id: 1, ad: 'ORN Kişi', islemler } } satisfies OturumCevabi);
+    if (yol.startsWith('/siparisler/birlesik?')) {
+      const satirlar = k.satirlar ?? [LOGO, CORE];
+      return yanit({
+        satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50,
+        kumeler: [{ deger: 'eksik', sayi: 2 }, { deger: 'oneri', sayi: 1 }, { deger: 'cift-sayim', sayi: 0 }], senkronOncesi: 4, ...k.ek,
+      } satisfies BirlesikSiparisCevabi);
+    }
+    if (yol === '/logo/ayna/satis-siparisi/701/belge') return yanit(k.belge ?? { siparisId: null, belge: BELGE });
+    if (/^\/logo\/ayna\/satis-siparisi\/siparis\/\d+\/eksik$/.test(yol)) return yanit(k.kalan ?? { eksik: null });
+    if (yol === '/logo/ayna?tur=satis-siparisi') return yanit(k.serit ?? SERIT);
+    if (yol.startsWith('/logo/ayna/liste?')) return yanit({ satirlar: [ESKI], toplam: 1, sayfa: 1, sayfaBoyu: 25 } satisfies LogoAynaListesiCevabi);
+    if (yol === '/siparisler/12') return yanit(k.ayrinti ?? AYRINTI);
+    if (yontem === 'POST' && yol === '/logo/ayna/satis-siparisi/702/siparise-ekle') {
+      return yanit({ siparisId: 12, siparisNo: 'SS-2026-0012', eklenen: 1, eksikSatir: 1, nedenler: [] } satisfies LogoSipariseEkleCevabi);
+    }
+    return yanit({ kod: 'BULUNAMADI', mesaj: 'Yok' }, 404);
+  }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+      <BildirimSaglayici>
+        <MemoryRouter initialEntries={[adres]}>
+          <Yer />
+          <Routes>{rotalar.map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}</Routes>
+        </MemoryRouter>
+      </BildirimSaglayici>
+    </QueryClientProvider>,
+  );
+  return istekler;
+}
+function Yer() { const l = useLocation(); return <p data-testid="yer" hidden>{l.pathname + l.search}</p>; }
+const yer = () => screen.getByTestId('yer').textContent;
+const satir = (no: string) => within(screen.getAllByRole('row').find((r) => r.textContent?.includes(no))!);
+const listeIstegi = (l: { yol: string }[]) => l.filter((i) => i.yol.startsWith('/siparisler/birlesik?')).at(-1)!.yol;
+
+beforeEach(() => {
+  let firmaBitti: (() => void) | undefined;
+  firmaLogoParcalariniKur({
+    useArama: () => ({ secenekler: [], ileti: null, araniyor: false }), AlmaPenceresi: () => null,
+    CariEylemleri: ({ kod, bitti }) => { firmaBitti = () => { bitti?.({ id: 7, kod: null, ad: 'ORN' }); }; return <button type="button" onClick={() => { firmaBitti?.(); }}>{`ORN firma al ${kod}`}</button>; },
+  });
+  malzemeLogoParcalariniKur({ KalemEylemleri: ({ kod, bitti }: { kod: string; bitti?: () => void }) => <button type="button" onClick={bitti}>{`ORN kart al ${kod}`}</button> } as never);
+});
+afterEach(() => {
+  cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); pdf.indir.mockClear(); vi.mocked(csvIndir).mockClear();
+  firmaLogoParcalariniKur(null); malzemeLogoParcalariniKur(null);
+});
+
+describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
+  it('belge siparişlerle aynı tabloda ayrılmış numarası, Logo no, firma ve eksiğiyle görünür; "Logo\'da eksik" sekmesi yoktur', async () => {
+    const istekler = ac('/siparisler', FIYATLI);
+    await screen.findByText('SS-2026-0070');
+    const s = satir('SS-2026-0070');
+    expect(s.getByText('Logo no: ORN-LS-701')).toBeTruthy();
+    expect(s.getByText('ORN Musteri C')).toBeTruthy();
+    expect(s.getByText('CORE\'da yok')).toBeTruthy();
+    expect(s.getByText('2 malzeme, firma')).toBeTruthy();
+    expect(s.getByText('Eksik belge')).toBeTruthy();
+    expect(s.getByText('3 kalem')).toBeTruthy();
+    expect(screen.getByText('SS-2026-0011')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Logo'da eksik/ })).toBeNull();
+    // Belgenin sipariş kimliği yoktur: akış ve Logo rozeti yalnız gerçek sipariş için sorulur.
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/akis/siparis-asamalari?idler=11')).toBe(true));
+    expect(istekler.some((i) => i.yol === '/logo/belge-durumlari?tur=satis-siparisi&id=11')).toBe(true);
+  });
+
+  it('eksiği olmayan listede Eksik sütunu çizilmez', async () => {
+    ac('/siparisler', FIYATLI, { satirlar: [CORE] });
+    await screen.findByText('SS-2026-0011');
+    expect(screen.queryByRole('columnheader', { name: 'Eksik' })).toBeNull();
+  });
+
+  it('kalemleri açınca hangi kalemin eksik olduğu görünür', async () => {
+    ac('/siparisler', FIYATLI);
+    await screen.findByText('SS-2026-0070');
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: SS-2026-0070/ }));
+    expect(satir('ORN-K-1').getByText('CORE\'da yok')).toBeTruthy();
+    expect(satir('ORN-K-3').queryByText('CORE\'da yok')).toBeNull();
+  });
+
+  it('satıra basınca belge kendi sayfasına, sipariş siparişe gider', async () => {
+    ac('/siparisler', FIYATLI);
+    fireEvent.click(await screen.findByText('SS-2026-0070'));
+    await waitFor(() => expect(yer()).toBe('/siparisler/logo/701'));
+  });
+
+  it('çipler sayıyla görünür (boş küme yazılmaz); basınca küme sunucuya gider, yeniden basınca kalkar', async () => {
+    const istekler = ac('/siparisler', FIYATLI);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olan 2' }));
+    await waitFor(() => expect(listeIstegi(istekler)).toContain('kume=eksik'));
+    expect(screen.getByRole('button', { name: 'Logo\'da öneri 1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Çift sayım şüphesi/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olan 2' }));
+    await waitFor(() => expect(yer()).toBe('/siparisler'));
+  });
+
+  it('senkron öncesi çipi ayrı tabloyu açar: yalnız o küme istenir, liste ucuna küme gitmez; durum sekmesi listeye döndürür', async () => {
+    const istekler = ac('/siparisler', FIYATLI);
+    fireEvent.click(await screen.findByRole('button', { name: 'Senkron öncesi 4' }));
+    expect(await screen.findByRole('table', { name: 'Senkron öncesi Logo siparişleri' })).toBeTruthy();
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/logo/ayna/liste?') && i.yol.includes('kume=gecmis'))).toBe(true));
+    expect(screen.queryByRole('group', { name: 'Nedene göre süz' })).toBeNull();
+    expect(istekler.some((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('kume='))).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Taslak' }));
+    expect(await screen.findByRole('table', { name: 'Satış siparişleri' })).toBeTruthy();
+    expect(yer()).toBe('/siparisler?durum=taslak');
+  });
+
+  it('senkron ayrıntısındaki düğme eksiği olanları süzer', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T09:00:00Z') });
+    ac('/siparisler?durum=taslak', FIYATLI, { serit: { ...SERIT, sonTur: '2026-12-23T08:58:00Z' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Logo senkronu: açık, 3 bekliyor' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Logo senkronu' })).getByRole('button', { name: 'Eksiği olanları göster' }));
+    await waitFor(() => expect(yer()).toBe('/siparisler?kume=eksik'));
+  });
+
+  it('Eksik hücresi tamamlama penceresini açar: nedenler, firma ve kart eylemleri; satır seçilmez, iş bitince belge ve liste yeniden okunur', async () => {
+    const istekler = ac('/siparisler', FIYATLI);
+    fireEvent.click(await screen.findByRole('button', { name: 'SS-2026-0070 eksiği: 2 malzeme, firma' }));
+    const p = within(await screen.findByRole('dialog', { name: 'SS-2026-0070 eksiği' }));
+    expect(await p.findByText('ORN malzeme nedeni')).toBeTruthy();
+    expect(yer()).toBe('/siparisler');
+    expect(p.getByRole('button', { name: 'ORN firma al ORN-M-07' })).toBeTruthy();
+    expect(p.getByRole('button', { name: 'ORN kart al ORN-K-2' })).toBeTruthy();
+    expect(p.queryByRole('button', { name: 'ORN kart al ORN-K-3' })).toBeNull();
+    const say = (yol: string) => istekler.filter((i) => i.yol.startsWith(yol)).length;
+    for (const eylem of ['ORN kart al ORN-K-1', 'ORN firma al ORN-M-07']) {
+      const once = [say('/siparisler/birlesik?'), say('/logo/ayna/satis-siparisi/701/belge')] as const;
+      fireEvent.click(p.getByRole('button', { name: eylem }));
+      await waitFor(() => { expect(say('/siparisler/birlesik?'), eylem).toBeGreaterThan(once[0]); expect(say('/logo/ayna/satis-siparisi/701/belge'), eylem).toBeGreaterThan(once[1]); });
+    }
+  });
+
+  it('pencere açıkken belge sipariş olduysa siparişe bağlantı verir', async () => {
+    ac('/siparisler', FIYATLI, { belge: { siparisId: 12, belge: null } });
+    fireEvent.click(await screen.findByRole('button', { name: /^SS-2026-0070 eksiği/ }));
+    expect((await screen.findByRole('link', { name: 'Siparişi aç' })).getAttribute('href')).toBe('/siparisler/12');
+  });
+
+  it('PDF: belge "eksik" bilgisiyle basılır, bilinmeyen para birimi ve KDV uydurulmaz; satırı eksik sipariş de eksik basılır, tam sipariş basılmaz', async () => {
+    ac('/siparisler', FIYATLI, { satirlar: [LOGO, KISMI] });
+    fireEvent.click(await screen.findByRole('button', { name: 'SS-2026-0070 sipariş PDF' }));
+    await waitFor(() => expect(pdf.indir).toHaveBeenCalledTimes(1));
+    expect(pdf.indir.mock.calls[0]![0]).toMatchObject({ no: 'SS-2026-0070', firma: 'ORN Musteri C', eksik: '2 malzeme, firma', paraBirimi: '', kdvOrani: '', termin: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'SS-2026-0012 sipariş PDF' }));
+    await waitFor(() => expect(pdf.indir).toHaveBeenCalledTimes(2));
+    expect(pdf.indir.mock.calls[1]![0]).toMatchObject({ no: 'SS-2026-0012', eksik: '1 malzeme, 1 eklenecek satır' });
+  });
+
+  it('CSV bütün listeyi sayfa sayfa toplar; belge satırı eksiği ve haliyle yazılır', async () => {
+    const istekler = ac('/siparisler?kume=eksik', FIYATLI, { satirlar: [LOGO, CORE], ek: { toplam: 4, sayfaBoyu: 2 } });
+    await screen.findByText('SS-2026-0070');
+    const kok = screen.getByTitle('Tablo seçenekleri').closest('details')!;
+    kok.open = true;
+    fireEvent(kok, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    await waitFor(() => expect(csvIndir).toHaveBeenCalledTimes(1));
+    const csvIstekleri = istekler.filter((i) => i.yol.startsWith('/siparisler/birlesik?') && i.yol.includes('sayfaBoyu=200')).map((i) => i.yol);
+    expect(csvIstekleri.map((y) => [/sayfa=(\d+)/.exec(y)?.[1], y.includes('kume=eksik')])).toEqual([['1', true], ['2', true]]);
+    const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
+    expect(satirlar).toHaveLength(4);
+    const s = (ad: string) => satirlar[0]![basliklar.indexOf(ad)];
+    expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem']);
+  });
+
+  it('fiyatı görmeyen belgede tutar ve birim fiyat sütununu görmez', async () => {
+    ac('/siparisler', OKUR, { satirlar: [{ ...BELGE, kaynak: 'logo', net: null, kalemler: BELGE.kalemler.map((k) => ({ ...k, birimFiyat: null, tutar: null })) }] });
+    await screen.findByText('SS-2026-0070');
+    expect(screen.queryByRole('columnheader', { name: /Tutar|Birim fiyat/ })).toBeNull();
+  });
+});
+
+describe('Logo belgesinin sayfası (4763)', () => {
+  it('künye, nedenler ve kalemler; onay, sevk ve e-posta kapalıdır ve nedenini söyler, PDF açıktır', async () => {
+    ac('/siparisler/logo/701', ONAYLAR);
+    expect(await screen.findByRole('heading', { name: 'SS-2026-0070 · ORN Musteri C' })).toBeTruthy();
+    expect(screen.getByText('Eksik: 2 malzeme, firma')).toBeTruthy();
+    expect(screen.getByText('ORN firma nedeni')).toBeTruthy();
+    for (const ad of ['Onayla', 'Sevk et', 'E-posta']) {
+      const d = screen.getByRole('button', { name: ad });
+      expect(d.getAttribute('aria-disabled')).toBe('true');
+      expect(d.getAttribute('title')).toBe('Belge henüz sipariş değil; eksiği giderilince açılır.');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'PDF' }));
+    await waitFor(() => expect(pdf.indir).toHaveBeenCalledTimes(1));
+  });
+
+  it('onaylayamayan Onayla düğmesini görmez; fiyatı görmeyene tutar kilitlidir', async () => {
+    ac('/siparisler/logo/701', OKUR);
+    await screen.findByRole('heading', { name: /SS-2026-0070/ });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sevk et' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+    expect(screen.queryByText('600,00')).toBeNull();
+  });
+
+  it('belge sipariş olduysa aynı adres siparişe yönlenir', async () => {
+    ac('/siparisler/logo/701', OKUR, { belge: { siparisId: 12, belge: null } });
+    await waitFor(() => expect(yer()).toBe('/siparisler/12'));
+  });
+
+  it('Logo\'da iptal edilen belgede tamamlama eylemi yoktur', async () => {
+    ac('/siparisler/logo/701', ONAYLAR, { belge: { siparisId: null, belge: { ...BELGE, hal: 'iptal' } } });
+    await screen.findByText('Logo\'da iptal edildi ya da silindi');
+    expect(screen.queryByRole('button', { name: /ORN (firma|kart) al/ })).toBeNull();
+  });
+
+  it('senkron çalışmıyorsa eksiğin giderilmesinin yetmeyeceği yazılır', async () => {
+    ac('/siparisler/logo/701', ONAYLAR, { serit: { ...SERIT, durum: 'kapali' } });
+    expect(await screen.findByText(/Logo senkronu şu an çalışmıyor/)).toBeTruthy();
+  });
+});
+
+describe('Siparişte olmayan Logo satırları (4763)', () => {
+  it('onaylı siparişte onaylayabilen "Siparişe ekle" ile ekler; istek kimliği taşır ve sayfa tazelenir', async () => {
+    const istekler = ac('/siparisler/12', ONAYLAR, { kalan: { eksik: KALAN } });
+    const b = within(await screen.findByRole('region', { name: 'Logo\'da kalan satırlar' }));
+    expect(b.getByText('Logo ORN-LS-702: 2 satır bu siparişte yok')).toBeTruthy();
+    const once = istekler.filter((i) => i.yol === '/siparisler/12').length;
+    fireEvent.click(b.getByRole('button', { name: 'Siparişe ekle (1)' }));
+    expect(await screen.findByText('1 satır SS-2026-0012 siparişine eklendi. 1 satır eksik kaldı.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/logo/ayna/satis-siparisi/702/siparise-ekle']);
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/siparisler/12').length).toBeGreaterThan(once));
+  });
+
+  it('onaylayamayan düğmeyi görmez, kimin ekleyeceğini okur', async () => {
+    ac('/siparisler/12', FIYATLI, { kalan: { eksik: KALAN } });
+    expect(await screen.findByText(/eksik giderilince siparişi onaylama yetkisi olan ekler/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Siparişe ekle/ })).toBeNull();
+  });
+
+  it('taslakta düğme yoktur (kendiliğinden eklenir); eklenecek satır yoksa onaylıda da yoktur', async () => {
+    ac('/siparisler/12', ONAYLAR, { kalan: { eksik: KALAN }, ayrinti: { ...AYRINTI, durum: 'taslak', onayZamani: null } });
+    expect(await screen.findByText(/siparişe kendiliğinden eklenir/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Siparişe ekle/ })).toBeNull();
+    cleanup();
+    ac('/siparisler/12', ONAYLAR, { kalan: { eksik: { ...KALAN, ozet: { ...KALAN.ozet, eklenecek: 0 } } } });
+    await screen.findByRole('region', { name: 'Logo\'da kalan satırlar' });
+    expect(screen.queryByRole('button', { name: /Siparişe ekle/ })).toBeNull();
+  });
+
+  it('eksiği olmayan siparişte bölüm çizilmez; kapanmış siparişte satır eklenmeyeceği yazılır', async () => {
+    const istekler = ac('/siparisler/12', ONAYLAR);
+    await screen.findByRole('heading', { name: /SS-2026-0012/ });
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/logo/ayna/satis-siparisi/siparis/12/eksik')).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Logo\'da kalan satırlar' })).toBeNull();
+    cleanup();
+    ac('/siparisler/12', ONAYLAR, { kalan: { eksik: KALAN }, ayrinti: { ...AYRINTI, durum: 'kapandi' } });
+    expect(await screen.findByText(/Sipariş kapandığı için eklenmez/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Siparişe ekle|ORN kart al/ })).toBeNull();
+  });
+
+  it('onay penceresi eksik satırı söyler, onayı engellemez', async () => {
+    ac('/siparisler/12', ONAYLAR, { kalan: { eksik: KALAN }, ayrinti: { ...AYRINTI, durum: 'taslak', onayZamani: null } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Siparişi onayla' }));
+    expect(await p.findByText(/Logo siparişinin 2 satırı eksiği yüzünden bu siparişte yok/)).toBeTruthy();
+  });
+});

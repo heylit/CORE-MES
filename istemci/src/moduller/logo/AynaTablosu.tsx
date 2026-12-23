@@ -57,10 +57,13 @@ export function olasiEslesme(hata: unknown): string | null {
 // kendiliğinden alınmaz; alabilen kişi "CORE'a al" ile alır (sunucu aynı kuralı ve çift sayım korumasını uygular).
 // 4605: tam ortak tablo: her bilgi ayrı sütun (Logo no, tarih, cari kodu ve adı, CORE firması...), arama, küme çipleri, sayaç ve CSV bütün
 // listede (sunucu); sütun süzgeci ve sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
-export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean }) {
+// 4763: `sabitKume` verilirse tablo yalnız o kümeyi gösterir, küme çipleri çizilmez (satış siparişinde eksikliler asıl listededir, burada
+// yalnız senkron öncesi durur).
+export function LogoAynaTablosu({ tur, alabilir = false, sabitKume }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean; sabitKume?: 'gecmis' }) {
   const [sayfa, sayfaYaz] = useState(1);
   const [ara, araYaz] = useState('');
-  const [kume, kumeYaz] = useState('');
+  const [secilenKume, kumeYaz] = useState('');
+  const kume = sabitKume ?? secilenKume;
   const araGecikmeli = useGecikmeli(ara.trim(), ARAMA_ARALIGI_MS);
   const araDegistir = (d: string) => { sayfaYaz(1); araYaz(d); };
   const [csvYukleniyor, csvYukleniyorYaz] = useState(false);
@@ -193,9 +196,9 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const izgara = useIzgaraListesi({ anahtar: IZGARA(tur), sutunlar, satirlar: veri?.satirlar ?? [], siraDegeri: SIRA_DEGERLERI, degerListesi: true });
   const taban = veri?.toplam ?? 0;
   const cokSayfa = veri !== undefined && veri.toplam > veri.sayfaBoyu;
-  const suzuluyor = izgara.suzuluyor || ara.trim() !== '' || kume !== '';
+  const suzuluyor = izgara.suzuluyor || ara.trim() !== '' || secilenKume !== '';
   const hepsiniTemizle = () => { izgara.suzgeciTemizle(); araDegistir(''); kumeYaz(''); };
-  const cipler = (
+  const cipler = sabitKume === undefined && (
     <div className="tc-tablo-cipler" role="group" aria-label="Nedene göre süz">
       {KUMELER.filter((c) => !(talepte && c.firmali === true)).map((c) => {
         const n = veri?.kumeler?.find((k) => k.deger === c.deger)?.sayi ?? 0;
@@ -228,7 +231,9 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
   const sayac = `${t.cogul.charAt(0).toLocaleUpperCase('tr')}${t.cogul.slice(1)}`;
   return (
     <>
-      <p className="tc-ayna-not">{`Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır. Senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
+      <p className="tc-ayna-not">{sabitKume === 'gecmis'
+        ? `Logo senkronu açılmadan önceki tarihli ${t.cogul}ler; kendiliğinden alınmaz, sayılara ve toplama girmez. İstediğinizi "CORE'a al" ile alın.`
+        : `Logo'dan gelen ama CORE'a alınamayan ${t.cogul}ler; sayılara ve toplama girmez. Eksik giderilince sonraki turda (ya da Yenile ile) kendiliğinden alınır. Senkrondan önceki fişler yalnız "CORE'a al" ile alınır.`}</p>
       {liste.isError
         ? <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Logo satırları alınamadı')} yenile={() => { void liste.refetch(); }} />
         : (
@@ -237,14 +242,14 @@ export function LogoAynaTablosu({ tur, alabilir = false }: { tur: LogoOtomatikAl
           <div className="tc-ayna-liste">
           <Tablo
             kip="kayit"
-            etiket={`Logo'dan gelen, CORE'a alınamayan ${t.cogul}ler`}
+            etiket={sabitKume === 'gecmis' ? `Senkron öncesi Logo ${t.cogul}leri` : `Logo'dan gelen, CORE'a alınamayan ${t.cogul}ler`}
             sutunlar={sutunlar}
             satirlar={izgara.satirlar}
             satirAnahtari={(a) => a.logoKayitNo}
             ayrinti={ayrinti}
             satirSec={seciliYaz}
             mesgul={liste.isFetching}
-            bosMesaj={liste.isPending ? 'Yükleniyor' : suzuluyor ? `Süzgeçle eşleşen ${t.belge} yok` : `Logo'da eksikli ${t.belge} yok.`}
+            bosMesaj={liste.isPending ? 'Yükleniyor' : suzuluyor ? `Süzgeçle eşleşen ${t.belge} yok` : sabitKume === 'gecmis' ? `Senkron öncesi ${t.belge} yok.` : `Logo'da eksikli ${t.belge} yok.`}
             bosEylem={suzuluyor ? <Dugme simge="x" onClick={hepsiniTemizle}>Süzgeci temizle</Dugme> : undefined}
             siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
             arac={{

@@ -9,6 +9,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
+import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { BAGLI_ROZETI, SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
@@ -361,6 +362,8 @@ export function SiparisAyrinti() {
         <div className="tc-sp-yigin">
           {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
           <Tablo etiket="Sipariş kalemleri" sutunlar={kalemSutunlari} satirlar={s.satirlar} satirAnahtari={(m) => m.id} bosMesaj="Satır yok." />
+          {/* 4763: Logo siparişinin eksiği yüzünden bu siparişe girmemiş satırları; taslağa kendiliğinden, onaylıya "Siparişe ekle" ile girer. */}
+          <SiparisinLogoEksikleri tur="satis-siparisi" siparisId={s.id} durum={acik && !arsivde ? (s.durum === 'taslak' ? 'taslak' : 'onayli') : 'kapali'} onaylayabilir={onaylayabilir} />
           {!fiyatGorur ? (
             <dl className="tc-sp-toplamlar">
               <div className="tc-sp-genel"><dt>Genel toplam</dt><dd>{kilitli}</dd></div>

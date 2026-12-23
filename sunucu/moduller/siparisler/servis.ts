@@ -7,6 +7,7 @@ import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import { type KarsilamaYolu, SIPARIS_OZETI_AY, YAKLASAN_TERMIN_GUN, siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import { type BirlesikSiparisCevabi, type BirlesikSiparisSuzgeci, type LogoBekleyenBelge, type LogoEksigi, SIPARIS_KUMELERI, type SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -22,7 +23,7 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
-  FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
+  bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
@@ -118,7 +119,11 @@ export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci): Prom
 // Satış siparişleri ekranı kalem kalem gösterir (4457); disari'daki liste (finans, kalite, ortak dosyalar) kalem okumaz.
 export async function siparisListesiKalemli(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<SiparisListeSatiri>> {
   const liste = await siparisListesi(db, sorgu);
-  const kalemler = await sorgular.siparislerinKalemleri(db, liste.satirlar.map((s) => s.id));
+  return { ...liste, satirlar: await kalemleriyle(db, liste.satirlar) };
+}
+
+async function kalemleriyle(db: Db, siparisler: readonly Siparis[]): Promise<SiparisListeSatiri[]> {
+  const kalemler = await sorgular.siparislerinKalemleri(db, siparisler.map((s) => s.id));
   const kartlar = await malzemeOzetleri(db, kalemler.map((k) => k.malzeme_no));
   const siparise = new Map<number, SiparisListeSatiri['kalemler'] & object>();
   for (const k of kalemler) {
@@ -132,7 +137,51 @@ export async function siparisListesiKalemli(db: Db, sorgu: SiparisListesiSuzgeci
     });
     siparise.set(k.siparis_id, dizi);
   }
-  return { ...liste, satirlar: liste.satirlar.map((s) => ({ ...s, kalemler: siparise.get(s.id) ?? [] })) };
+  return siparisler.map((s) => ({ ...s, kalemler: siparise.get(s.id) ?? [] }));
+}
+
+// 4763 S2: siparişler ile eksiği yüzünden henüz sipariş olmamış Logo belgeleri tek listede. Belgeleri Logo tarafı verir (kablolama; bu modül
+// logoyu ithal etmez). Belge yalnız "Tümü" ve "İptal" sekmesinde ve çiplerde görünür; öteki sekmeler gerçek siparişin durumudur.
+export type BekleyenLogoBelgeleriOkuyucu = (db: Db, g: { ara: string; firmaId: number | null; fiyatGorur: boolean }) => Promise<{ belgeler: LogoBekleyenBelge[]; senkronOncesi: number }>;
+// Sipariş kimliği -> Logo'da kalan satırlarının özeti.
+export type SiparisLogoEksigiOkuyucu = (db: Db) => Promise<ReadonlyMap<number, LogoEksigi>>;
+let bekleyenOkuyucu: BekleyenLogoBelgeleriOkuyucu | null = null;
+let logoEksigiOkuyucu: SiparisLogoEksigiOkuyucu | null = null;
+export function bekleyenLogoBelgeleriOkuyucuKaydet(o: BekleyenLogoBelgeleriOkuyucu | null): void { bekleyenOkuyucu = o; }
+export function siparisLogoEksigiOkuyucuKaydet(o: SiparisLogoEksigiOkuyucu | null): void { logoEksigiOkuyucu = o; }
+
+export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzgeci, fiyatGorur: boolean): Promise<BirlesikSiparisCevabi> {
+  if (bekleyenOkuyucu === null || logoEksigiOkuyucu === null) throw new Error('Bekleyen Logo belgeleri kaynağı kayıtlı değil (kablolama).');
+  const suzgec = {
+    kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
+    arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
+  };
+  const { belgeler: hepsi, senkronOncesi } = await bekleyenOkuyucu(db, { ara: sorgu.ara ?? '', firmaId: suzgec.firmaId, fiyatGorur });
+  const eksikler = await logoEksigiOkuyucu(db);
+  const sekmede = hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
+  const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
+    suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
+    belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih })),
+  });
+  const secilen = kaynak(sorgu.kume ?? null);
+  const liste = await sayfaliListe(sorgu, {
+    say: () => sorgular.birlesikSay(db, secilen),
+    satirlar: (dilim) => sorgular.birlesikAnahtarlar(db, secilen, sorgu, dilim),
+  });
+  const idler = liste.satirlar.filter((a) => a > 0);
+  const siparisler = new Map((await kalemleriyle(db, await cevir(db, await sorgular.siparislerKimlikle(db, idler)))).map((s) => [s.id, s]));
+  const logodan = await sorgular.logodanAlinanlar(db, idler);
+  const belgeler = new Map(sekmede.map((b) => [b.logoKayitNo, b]));
+  const satirlar = liste.satirlar.flatMap((a): BirlesikSiparisCevabi['satirlar'] => {
+    if (a < 0) { const b = belgeler.get(-a); return b === undefined ? [] : [{ ...b, kaynak: 'logo' }]; }
+    const s = siparisler.get(a);
+    if (s === undefined) return [];
+    const fiyatsiz = fiyatGorur && s.durum === 'taslak' && logodan.has(s.id) ? (s.kalemler ?? []).filter((k) => k.birimFiyat === null).length : 0;
+    return [{ ...(fiyatGorur ? s : siparisListeSatiriFiyatsiz(s)), kaynak: 'core', eksik: siparisEksigi(eksikler.get(s.id) ?? null, fiyatsiz) }];
+  });
+  const kumeler = [];
+  for (const deger of SIPARIS_KUMELERI) kumeler.push({ deger, sayi: await sorgular.birlesikSay(db, kaynak(deger)) });
+  return { ...liste, satirlar, kumeler, senkronOncesi };
 }
 
 // 3478-3: bildirim kuralının koşul alanları. Tutar yalnız koşulda kullanılır, bildirim metnine yazılmaz (bildirim modülü denetler).

@@ -25,7 +25,7 @@ function ciz(ic: React.ReactNode, islemler: string[], adres = '/') {
 const sunucu = (ayna: LogoOtomatikAlmaCevabi) => {
   const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol.startsWith('/logo/ayna')
     ? ayna
-    : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, asamalar: [] }) as never);
+    : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, asamalar: [], kumeler: [], senkronOncesi: 0 }) as never);
   const post = vi.spyOn(api, 'post').mockResolvedValue({ sonuc: 'tamam', ileti: 'ORN' } as never);
   return { get, post };
 };

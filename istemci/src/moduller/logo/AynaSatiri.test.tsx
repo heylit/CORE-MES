@@ -112,7 +112,7 @@ describe('Logo ayna satırı (SENKRON S0)', () => {
     cleanup();
     sar(<LogoSenkronDugmesi tur="satis-siparisi" />, veri, 'satis-siparisi');
     fireEvent.click(screen.getByRole('button', { name: /^Logo senkronu:/ }));
-    expect(document.body.textContent).toContain('ORN Kisi A adına taslak açılır.');
+    expect(document.body.textContent).toContain('ORN Kisi A adına taslak açılır, eksiği olan listede bekler.');
     cleanup();
     sar(<LogoSenkronDugmesi tur="satis-teklifi" />, { ...veri, durum: 'kapali' });
     const kapali = screen.getByRole('button', { name: 'Logo senkronu: kapalı' });

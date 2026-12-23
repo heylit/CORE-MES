@@ -123,6 +123,7 @@ export function AynaKalemSayisi({ a, okunuyor }: { a: LogoAynaSatiri & { icerikV
 // Kalem satırında CORE kartı durumu: var ya da eksiğin adı (Logo'da sevkli/karşılanmış kalem bilgi tonunda, alınmaz).
 export function KalemKarti({ k }: { k: LogoAynaSatiri['satirlar'][number] }) {
   if (k.eksik === null) return <Rozet ton="tamam">Var</Rozet>;
+  if (k.eksik === SATIR_BEKLIYOR) return <Rozet ton="uyari">{k.eksik}</Rozet>;
   return <Rozet ton={DURDURMAYAN_EKSIK.has(k.eksik) ? (k.eksik === KART_YOK_TANIM ? 'uyari' : 'bilgi') : 'hata'}>{k.eksik}</Rozet>;
 }
 
@@ -139,7 +140,10 @@ export const KART_YOK = 'CORE\'da yok';
 export const KART_YOK_TANIM = 'CORE\'da yok, tanım olur';
 export const kartYokMu = (eksik: string | null): boolean => eksik === KART_YOK || eksik === KART_YOK_TANIM;
 // Logo'da tamamı sevk edilmiş sipariş satırı, karşılanmış talep satırı ve teklifin kartsız kalemi fişi durdurmaz.
-export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM]);
+// Sunucudaki DURDURMAYAN_KALEM_EKSIKLERI ile aynı liste (4763: iptal, kapalı ve hizmet satırı da eksik sayılmaz).
+export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM, 'İptal', 'Logo\'da kapalı', 'Hizmet satırı']);
+// 4763: eksiği giderilmiş, onaylı siparişe eklenmeyi bekleyen satır (sunucudaki SATIR_BEKLIYOR).
+const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
 
 export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CORE\'a al" ile alın.';
 
@@ -190,7 +194,8 @@ export function AynaAyrintisi({ tur, a, kalemDegisti, firmaDegisti }: {
 const LOGO_HIZMET_SATIRI = 4;
 // 4552: fişin kalemleri (tablodaki açılır satır ve yan pencere aynı): Logo kodu, ad, açıklama, miktar, birim fiyat ve CORE kartı.
 // Kartı CORE'da olmayan kalemde CORE'a al ve Eşleştir (malzemeler.yaz); açıklama ve fiyat hiç yoksa sütun çizilmez.
-export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalemDegisti?: () => void }) {
+// eylemsiz: belge ya da satır artık tamamlanamıyorsa (iptal, kapanmış sipariş) kart eylemleri çizilmez.
+export function AynaKalemTablosu({ a, kalemDegisti, eylemsiz = false }: { a: Pick<LogoAynaSatiri, 'satirlar' | 'paraBirimi'>; kalemDegisti?: () => void; eylemsiz?: boolean }) {
   const aciklama = a.satirlar.some((s) => s.aciklama != null && s.aciklama !== '');
   const fiyat = a.satirlar.some((s) => s.birimFiyat !== null);
   return (
@@ -217,7 +222,7 @@ export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalem
             <td data-baslik="CORE kartı">
               <span className="tc-ayna-kalem-eksik">
                 <KalemKarti k={s} />
-                {kartYokMu(s.eksik) && s.kod !== null && s.satirTuru !== LOGO_HIZMET_SATIRI && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
+                {!eylemsiz && kartYokMu(s.eksik) && s.kod !== null && s.satirTuru !== LOGO_HIZMET_SATIRI && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
               </span>
             </td>
           </tr>

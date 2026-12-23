@@ -6,10 +6,10 @@ import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { SiparisListesi } from './SiparisListesi.tsx';
 import { TeklifListesi } from './TeklifListesi.tsx';
 
 // 4515 D2: Logo'dan gelip CORE'a alınamayanlar listenin "Logo'da eksik" sekmesinde, sayfalı uçtan, salt okunur. Sunucu cevapları sahte (ORN-).
+// 4763: satış siparişinde sekme yoktur, eksikliler asıl listededir (logo-bekleyen.test.tsx).
 const KAPALI: LogoOtomatikAlmaCevabi = {
   durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 0, alinamayanlar: [], sonAlinanlar: [],
 };
@@ -39,9 +39,7 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: SIMDI }); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('4515 D2 Satış listeleri: "Logo\'da eksik" sekmesi', () => {
-  for (const [ad, Liste, tur, etiket] of [
-    ['Satış siparişleri', SiparisListesi, 'satis-siparisi', 'Sipariş durumu'], ['Teklifler', TeklifListesi, 'satis-teklifi', 'Teklif durumu'],
-  ] as const) {
+  for (const [ad, Liste, tur, etiket] of [['Teklifler', TeklifListesi, 'satis-teklifi', 'Teklif durumu']] as const) {
     it(`${ad}: senkron kapalıyken sekme yok`, async () => {
       sunucu(KAPALI);
       ciz(<Liste />);

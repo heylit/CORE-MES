@@ -303,3 +303,10 @@
 @media (max-width: 1023px) {
   .tc-sp-sekme-govde .tc-kart { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
 }
+/* 4763: listedeki Eksik hücresi: uyarı renginde, satır yüksekliğini büyütmeyen düğme; tamamlama penceresini açar. */
+.tc-sp-eksik.tc-dugme { min-block-size: var(--b-6); padding: 0 var(--b-2); font-size: var(--yazi-s); color: var(--uyari-ink); }
+/* Dar ekranda yapışık sipariş sütunundan kalan yere sığsın diye düğme en uzun sözcük kadar daralır, metin alt satıra iner. */
+@media (max-width: 767px) {
+  .tc-sp-eksik.tc-dugme { inline-size: min-content; padding: var(--b-1) var(--b-2); text-align: start; overflow-wrap: normal; }
+  .tc-sp-eksik.tc-dugme svg { display: none; }
+}
