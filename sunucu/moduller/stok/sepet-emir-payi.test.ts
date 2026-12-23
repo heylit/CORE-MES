@@ -16,6 +16,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
+import { hareketYaz } from './sorgular.ts';
+import { hareket } from './servis/ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, emirBirlestiYansit, isMalzemesiIste, sepetSatiriniBul, teslimGonder, uretimGirdiUyarisi } from './servis.ts';
 import { fasonYariSatirlari } from './servis/fason-payi.ts';
@@ -26,7 +28,7 @@ const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'sayilan'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -1118,17 +1120,17 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'sayilan'] as const) desc
   // 4748: "Teslim et" yapılmış, alınmadan sayılmış iş. Giriş yeri rotada seçiliyse parça yalnız oradan düşer.
   const girisSec = async (e: Emir) => o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)', [await op20(e), freze.konum]);
   // X ve Y aynı lotta, aynı önceki istasyonda; X'in parçası frezeye yolda iken sayılır.
-  const yoldaSay = async (g: { x?: number; sayilan?: number; tur?: 'saglam' | 'hurda'; girisSecilmemis?: true; sonAdim20?: true; yBaskaMakinede?: true } = {}) => {
+  const yoldaSay = async (g: { x?: number; sayilan?: number; tur?: 'saglam' | 'hurda'; girisSecilmemis?: true; sonAdim20?: true; adim30?: true; yBaskaMakinede?: true } = {}) => {
     hm = await kart('hammadde');
     freze = await istasyon('talasli');
     await terminalKipi('gec');
     const adet = g.x ?? 3;
-    const x = await emir(adet, { hammadde: 40, ...(g.sonAdim20 ? { sonAdim20: true } : {}) });
+    const x = await emir(adet, { hammadde: 40, ...(g.sonAdim20 ? { sonAdim20: true } : {}), ...(g.adim30 ? { adim30: true } : {}) });
     if (g.yBaskaMakinede) {
       sira += 1;
       freze = { ...freze, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SMK${sira}`, 'Tezgah', freze.id]) };
     }
-    const y = await emir(2, { ist: x.ist, parti: x.parti });
+    const y = await emir(2, { ist: x.ist, parti: x.parti, ...(g.sonAdim20 && g.adim30 ? { sonAdim20: true, adim30: true } : {}) });
     if (!g.girisSecilmemis) for (const e of [x, y]) await girisSec(e);
     const t = await yolla(x, adet);
     await op20Baslat(x);
@@ -1396,6 +1398,211 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'sayilan'] as const) desc
     const r = await kilitteBulustur(() => [teslimAlindi(t, 10), terminalSay(kol, { tur: 'saglam', adet: 2 }).then(() => undefined)]);
     assert.deepEqual(r.map((x) => (x.status === 'fulfilled' ? 'tamam' : String(x.reason))), ['tamam', 'tamam']);
     assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum), await rezerv(ana)], [[6, 0], [4, 0], 6]);
+    await denge();
+  });
+  }
+
+  if (paket === 'ilerlemis') {
+  // 4748 D1b: OP 20'de sayılan parça, ilk teslim alınmadan OP 30'da da işlenir.
+  const op30Say = async (e: Emir, ...sayimlar: { tur: 'saglam' | 'hurda'; adet: number }[]): Promise<void> => {
+    const operator = await kisi('operator');
+    await o().vt.tx((db) => emirBitir(db, operator, e.id, undefined));
+    await o().vt.tx((db) => emirBaslat(db, operator, e.id));
+    for (const g of sayimlar) await terminalSay(e, g);
+  };
+  // Emrin geri alınmamış çıkışları: [neden, op, lotlu mu, miktar], toplanmış.
+  const cikislari = async (e: Emir) => (await o().vt.sorgu<{ n: string; op: number; l: boolean; m: string }>(
+    `SELECT h.cikis_nedeni AS n, i.op_no AS op, h.parti_id IS NOT NULL AS l, sum(h.miktar)::text AS m FROM stok_hareketi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.tur = 'cikis' AND h.kaynak_statu_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY 1, 2, 3 ORDER BY 2, 1, 3`, [e.id, hm])).map((c) => [c.n, c.op, c.l ? 'lotlu' : 'lotsuz', Number(c.m)]);
+  const hepsi = async (e: Emir) => ({ girdi: await yerde(freze.konum), urun: await urunu(freze.konum), cikis: await cikislari(e) });
+  const SON30 = { sonAdim20: true, adim30: true } as const;
+  const girisSec30 = async (e: Emir) => o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) SELECT id, $2, NULL FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [e.id, freze.konum]);
+
+  test('4748 D1b: sayılan parça sonraki adımda kullanılmışsa teslim alınınca eksi kapanır; sarf lotuyla yeniden yazılır, Logo fişinin neti değişmez', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    assert.deepEqual(await hepsi(x), { girdi: [0, -3], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotsuz', 3]] });
+    const [once, mamul] = [await denge(), await o().vt.sorgu('SELECT parti_id, konum_id, miktar FROM stok_bakiye WHERE malzeme_id = $1 ORDER BY 1, 2', [urun])];
+    assert.match(once.fis, /sarf:3/);
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] });
+    assert.deepEqual([await denge(), await o().vt.sorgu('SELECT parti_id, konum_id, miktar FROM stok_bakiye WHERE malzeme_id = $1 ORDER BY 1, 2', [urun])], [once, mamul]);
+    assert.deepEqual(await sepet(freze.id), [], 'işlenmiş parça istasyonda boşta görünmez');
+  });
+
+  test('4748 D1b: ürünün bir kısmı duruyor, bir kısmı kullanılmışsa ikisi de lotuna kavuşur', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 2 });
+    const once = await denge();
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [1, 0], cikis: [['uretime_sarf', 30, 'lotlu', 2]] });
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: sonraki adımın hurdası da lotuyla yeniden yazılır; neden, iş emri ve hurda fişi aynı kalır', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'hurda', adet: 1 }, { tur: 'saglam', adet: 2 });
+    const once = await denge();
+    assert.deepEqual((await cikislari(x)).map((c) => c[2]), ['lotsuz', 'lotsuz']);
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['fire', 30, 'lotlu', 1], ['uretime_sarf', 30, 'lotlu', 2]] });
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: eksik alınan teslim kullanılan parçayı da yalnız alınan kadar kapatır; kalan teslim gelince kapanır', async () => {
+    const { x, t } = await yoldaSay({ ...SON30, x: 5, sayilan: 3 });
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    const once = await denge();
+    await teslimAlindi(t, 2);
+    assert.deepEqual(await hepsi(x), { girdi: [0, -1], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotsuz', 1], ['uretime_sarf', 30, 'lotlu', 2]] });
+    assert.deepEqual(await denge(), once);
+    await teslimAlindi(await yolla(x, 3), 3);
+    assert.deepEqual(await hepsi(x), { girdi: [2, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] });
+    assert.equal((await denge()).fis, once.fis);
+  });
+
+  test('4748 D1b: iki ayrı sayımın eksisi tek sarftan kapanır', async () => {
+    const { x, t } = await yoldaSay({ ...SON30, sayilan: 1 });
+    await terminalSay(x, { tur: 'saglam', adet: 2 });
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    const once = await denge();
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] });
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: ürün ayakta duruyorsa sarfa ve başka emrin hareketine dokunulmaz', async () => {
+    const { x, y, t } = await yoldaSay({ ...SON30, yBaskaMakinede: true });
+    await op20Baslat(y);
+    await terminalSay(y, { tur: 'saglam', adet: 2 });
+    await op30Say(y, { tur: 'saglam', adet: 2 });
+    assert.deepEqual([await yerde(freze.konum), await cikislari(y)], [[0, -5], [['uretime_sarf', 30, 'lotsuz', 2]]]);
+    const once = await denge();
+    await teslimAlindi(t, 3);
+    assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum), await cikislari(x), await cikislari(y)], [[0, -2], [3, 0], [], [['uretime_sarf', 30, 'lotsuz', 2]]]);
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: kullanılmış ürünün eksisi kapanınca sayım düzeltmesi parçayı lotuyla geri verir, eksi yeniden doğmaz', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    await teslimAlindi(t, 3);
+    await terminalSay(x, { tur: 'saglam', adet: -1 });
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [1, 0], cikis: [['uretime_sarf', 30, 'lotlu', 2]] });
+    await terminalSay(x, { tur: 'saglam', adet: 1 });
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] });
+    await denge();
+  });
+
+  test('4748 D1b: emir kapandıktan sonra alınan teslim de kullanılmış ürünün eksisini kapatır; reddedilen kapatmaz', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    await o().vt.tx(async (db) => emirBitir(db, await kisi('operator'), x.id, undefined));
+    const durumu = () => o().vt.tek('SELECT durum FROM uretim_emri WHERE id = $1', [x.id]);
+    const [once, durum] = [await denge(), await durumu()];
+    await teslimAlindi(t, 3);
+    assert.deepEqual([await hepsi(x), await denge(), await durumu()], [{ girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] }, once, durum]);
+    const r = await yoldaSay(SON30);
+    await op30Say(r.x, { tur: 'saglam', adet: 3 });
+    const kalan = await hepsi(r.x);
+    assert.equal((await istek('alan', 'POST', `/stok/teslimler/${String(r.t.id)}/reddet`, { surum: r.t.surum, neden: 'ORN red' })).durum, 200);
+    assert.deepEqual(await hepsi(r.x), kalan);
+  });
+
+  test('4748 D1b: emrin önceki adımındaki lotsuz çıkışına dokunulmaz', async () => {
+    const { x, t } = await yoldaSay({ ...SON30, sayilan: 2 });
+    await op30Say(x, { tur: 'saglam', adet: 2 });
+    // Önceki adımın hurdası: başka statülü lotsuz çıkış. Eksinin ürünü değildir, en yenisi olsa da alınmaz.
+    const op10 = await ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [x.id]);
+    await o().sahip.sorgu("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('ORN-HM', 'OP 5', 'orn-sp-5', '#2F6FDE', 'HM') ON CONFLICT DO NOTHING");
+    const oncekiStatu = await ekle("SELECT id FROM recete_rota_statu WHERE kaynak_adim = 'orn-sp-5'");
+    await o().vt.tx(async (db) => {
+      await hareketYaz(db, hareket({
+        tur: 'cikis', malzemeId: hm, miktar: '1', kisiId: kisiler.get('operator')!, kaynakKonumId: freze.konum, kaynakStatuId: oncekiStatu, kaynakKaliteDurumu: 'serbest',
+        onayliEksi: true, cikisNedeni: 'fire', uretimEmriId: x.id, isEmriId: op10 }));
+      await db.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, NULL, $3, 'serbest', -1, now())", [hm, freze.konum, oncekiStatu]);
+    });
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [1, 0], urun: [0, 0], cikis: [['fire', 10, 'lotsuz', 1], ['uretime_sarf', 30, 'lotlu', 2]] });
+    await denge();
+  });
+
+  test('4748 D1b: çıkışın kendisi de eksiyse ürünü henüz gelmemiştir; ilk teslimle kapanmaz, hareketine dokunulmaz', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    // Ürün depoya alınır, oradan yola çıkar; frezede OP 30 sayılınca ürün de eksiye düşer.
+    const tasi = async (kaynak: number, hedef: TeslimGonderGovdesi['hedef']) => {
+      const g = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+        malzemeId: hm, miktar: '3', statuId: statu.get(20), partiId: null, kaynak: { istasyonId: kaynak }, hedef, uretimEmriId: x.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      return g.govde.teslim;
+    };
+    await teslimAlindi(await tasi(freze.id, { istasyonId: depo.id }), 3);
+    await tasi(depo.id, { konumId: await ekle("SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1") });
+    await girisSec30(x);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    const once = await hepsi(x);
+    assert.deepEqual(once, { girdi: [0, -3], urun: [0, -3], cikis: [['uretime_sarf', 30, 'lotsuz', 3]] });
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { ...once, girdi: [3, -3] });
+    await denge();
+  });
+
+  test('4748 D1b: kolun yolda iken saydığı ve sonraki adımda hurdaya ayırdığı parça da ana emrin teslimiyle kapanır', async () => {
+    await yeniIstasyon();
+    const ana = await emir(10, { hammadde: 10, baslamaz: true, adim30: true });
+    const kol = await kolAyir(ana, 4);
+    await uret(ana, 10);
+    for (const e of [ana, kol]) await girisSec(e);
+    const t = await yolla(ana, 10);
+    await op20Baslat(kol);
+    await terminalSay(kol, { tur: 'saglam', adet: 4 });
+    await op30Say(kol, { tur: 'hurda', adet: 3 });
+    assert.deepEqual(await hepsi(kol), { girdi: [0, -4], urun: [0, 1], cikis: [['fire', 30, 'lotsuz', 3]] });
+    const once = await denge();
+    await teslimAlindi(t, 10);
+    assert.deepEqual([await hepsi(kol), await rezerv(ana), await rezerv(kol)], [{ girdi: [6, 0], urun: [1, 0], cikis: [['fire', 30, 'lotlu', 3]] }, 6, 0]);
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: aynı emrin iki teslimi aynı anda alınır; ikisi de geçer, eksi bir kez kapanır', async () => {
+    const kur = async (kullanilir: boolean) => {
+      hm = await kart('hammadde');
+      freze = await istasyon('talasli');
+      await terminalKipi('gec');
+      const x = await emir(4, { hammadde: 40, ...SON30 });
+      await girisSec(x);
+      const t = [await yolla(x, 2), await yolla(x, 2)] as const;
+      await op20Baslat(x);
+      await terminalSay(x, { tur: 'saglam', adet: 4 });
+      if (kullanilir) await op30Say(x, { tur: 'saglam', adet: 4 });
+      return { x, t };
+    };
+    for (const kullanilir of [false, true]) {
+      const { x, t } = await kur(kullanilir);
+      const once = await denge();
+      const r = await kilitteBulustur(() => t.map((y) => teslimAlindi(y, 2)));
+      assert.deepEqual(r.map((y) => (y.status === 'fulfilled' ? 'tamam' : String(y.reason))), ['tamam', 'tamam']);
+      assert.deepEqual(await hepsi(x), kullanilir ? { girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 4]] } : { girdi: [0, 0], urun: [4, 0], cikis: [] });
+      assert.deepEqual(await denge(), once);
+    }
+  });
+
+  test('4748 D1b: teslim alma ile sonraki adımın sayımı aynı anda koşar; kilitlenme olmaz, toplam doğrudur', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 1 });
+    const r = await kilitteBulustur(() => [teslimAlindi(t, 3), terminalSay(x, { tur: 'saglam', adet: 2 }).then(() => undefined)]);
+    assert.deepEqual(r.map((y) => (y.status === 'fulfilled' ? 'tamam' : String(y.reason))), ['tamam', 'tamam']);
+    assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum)], [[0, 0], [0, 0]]);
+    await denge();
+  });
+
+  test('4748 D1b: adet olmayan miktarda yuvarlama farkı kalmaz', async () => {
+    const { x, t } = await yoldaSay({ ...SON30, x: 5, sayilan: 3 });
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    const c = await istek('alan', 'POST', `/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: '2.5' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await hepsi(x), { girdi: [0, -0.5], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotsuz', 0.5], ['uretime_sarf', 30, 'lotlu', 2.5]] });
     await denge();
   });
   }
