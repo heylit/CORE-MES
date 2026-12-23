@@ -510,4 +510,71 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     await op20Say(e, 4);
     assert.deepEqual([await rezerv(e), await yerde(freze.konum), await paylar(e, y)], [14, [-4, 0], { serbest: 14, sartli: 4, oteki: 4, emirsiz: 5 }]);
   });
+  test('şartlı pay yalnız aynı lotun ve aynı hâlin parçasıdır: sonraki hâldeki ve öteki lottaki şartlı parça karışmaz', async () => {
+    const { e, y } = await eksiKurulumu();
+    await olur(cek(e, 2, SARTLI));
+    await op20Say(e, 2);
+    assert.deepEqual(await paylar(e, y), { serbest: 6, sartli: 0, oteki: 4, emirsiz: 5 }, 'OP 20 hâlindeki şartlı parça OP 10 payından düşülmez');
+    const z = await sartliEmir(1, 1, { ist: e.ist, parti: e.parti });
+    await olur(cek(z, 1, SARTLI));
+    assert.deepEqual((await hepsi(freze.id)).filter((x) => x[1] === 'sartli'), [[z.id, 'sartli', 1]], 'aynı yerde başka hâldeki parçanın emri pay almaz');
+    hm = await kart('hammadde');
+    const a = await sartliEmir(3, 2, { hammadde: 5 });
+    const b = await sartliEmir(4, 1, { ist: a.ist, hammadde: 5 });
+    assert.notEqual(a.parti, b.parti);
+    assert.deepEqual((await hepsi(a.ist.id)).filter((x) => x[1] === 'sartli').sort((k, l) => Number(k[0]) - Number(l[0])), [[a.id, 'sartli', 2], [b.id, 'sartli', 1]]);
+  });
+  test('emrin kendi lotundaki şartlı parça bir kez düşülür (hareketi de varken)', async () => {
+    const { e, y } = await eksiKurulumu();
+    const lot = await ekle('INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id', [hm, e.id, kisiler.get('yonetici'), `ORN-UL-${String(sira += 1)}`]);
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, 2, now())', [hm, e.ist.konum, lot, statu.get(10), 'sartli']);
+    await o().sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $1) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, hedef_konum_id, hedef_statu_id, hedef_kalite_durumu, miktar, kisi_id, uretim_emri_id, giris_kaynagi, parti_secimi) VALUES ('giris', $2, $3, $4, $5, 'sartli', 2, $1, $6, 'uretim', 'kisi') RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [kisiler.get('yonetici'), hm, lot, e.ist.konum, statu.get(10), e.id]);
+    await o().sahip.sorgu('UPDATE stok_rezerve SET miktar = miktar + 2 WHERE uretim_emri_id = $1 AND statu_id = $2', [e.id, statu.get(10)]);
+    assert.deepEqual(await paylar(e, y), { serbest: 6, sartli: 4, oteki: 4, emirsiz: 5 });
+    await denge();
+  });
+  // Bakiye satırı kilitliyken başlayan iki istek de payı eski hâliyle okur; ikisi de kilidi bekler.
+  async function kilitBeklerken<T>(e: Emir, ikisi: () => Promise<T>[]): Promise<T[]> {
+    let bekleyen: Promise<T>[] = [];
+    await o().vt.tx(async (db) => {
+      await db.sorgu("SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND kalite_durumu = 'sartli' FOR UPDATE", [hm, e.ist.konum]);
+      bekleyen = ikisi();
+      await new Promise((r) => { setTimeout(r, 1500); });
+    });
+    return Promise.all(bekleyen);
+  }
+  test('payı aynı anda okuyan iki çekmeden ikincisi öteki emrin şartlı parçasını alamaz', async () => {
+    const x = await sartliEmir(1, 1);
+    const y = await sartliEmir(1, 1, { ist: x.ist, parti: x.parti });
+    const d = await kilitBeklerken(x, () => [cek(x, 1, SARTLI), cek(x, 1, SARTLI)]);
+    assert.deepEqual(d.map((c) => c.durum).sort(), [200, 400], JSON.stringify(d.map((c) => c.govde.mesaj)));
+    assert.deepEqual((await cikan(y)).filter((s) => s[0] === 'sartli'), [['sartli', 1]]);
+  });
+  test('emirsiz kalanı aynı anda okuyan iki gönderimden ikincisi emrin şartlı parçasını alamaz', async () => {
+    const eski = await sartliEmir(1, 1);
+    await iptalEt(eski);
+    const y = await sartliEmir(1, 1, { ist: eski.ist, parti: eski.parti });
+    const g = { ...SARTLI, uretimEmriId: null, hedef: { istasyonId: freze.id } };
+    const d = await kilitBeklerken(y, () => [gonder(y, 1, g), gonder(y, 1, g)]);
+    assert.deepEqual(d.map((c) => c.durum).sort(), [200, 409], JSON.stringify(d.map((c) => c.govde.mesaj)));
+    assert.deepEqual((await cikan(y)).filter((s) => s[0] === 'sartli'), [['sartli', 1]]);
+  });
+  test('yola çıkan şartlı parça satırdan kaybolmaz, yoldaki miktarıyla durur; itirazda yoldaki şartlı parça ikinci kez iade olmaz', async () => {
+    const e = await sartliEmir(2, 2);
+    const sartlilar = async () => istasyonSepetiCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(e.ist.id)}`)).govde)
+      .satirlar.filter(op10).filter((x) => x.kaliteDurumu === 'sartli').map((x) => [Number(x.miktar), Number(x.yolda)]);
+    await yolla(e, 1);
+    assert.deepEqual(await sartlilar(), [[1, 0], [0, 1]]);
+    await yolla(e, 1);
+    assert.deepEqual(await sartlilar(), [[0, 2]]);
+    const f = await sartliEmir(2, 2);
+    const t = await yolla(f, 2, { birak: true });
+    await olur(gonder(f, 1, { ...SARTLI, kaynak: { istasyonId: freze.id }, hedef: { istasyonId: depo.id } }));
+    await kapat(t, 'itiraz', { neden: 'ORN' });
+    const iade = await o().vt.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_teslim WHERE kaynak_kimligi = $1', [`itiraz:${String(t.id)}`]);
+    assert.deepEqual(iade.map((x) => Number(x.m)), [1]);
+  });
 });

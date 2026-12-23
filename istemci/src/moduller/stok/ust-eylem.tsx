@@ -36,7 +36,7 @@ import { SepetBolmesi, SepetIkonu, useTasimaSepeti } from './TasimaSepeti.tsx';
 import { OkutSecici, type OkutSecenegi } from './OkutSecici.tsx';
 import { KonumSatiri, SesDugmesi, SonYaptiklarim, useSonIslemlerim } from './OkutDuzeni.tsx';
 import { DepoSepeti } from './Sepet.tsx';
-import { kaliteGovdesi, satirAnahtari } from './sepet-kalitesi.ts';
+import { kaliteGovdesi, satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 import { GelenTeslim, OncekiSepetSatiri, RotayaGoreGonder, SepetSatiri } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 import { urunSatiri, useAraStok } from './statu.ts';
@@ -741,11 +741,12 @@ function MalzemeTeslimEt({ kutu, baslangic, buradaki, teslim }: { kutu: TeslimKu
     setSatir(''); setMiktar(''); setNot(''); setKimlik(yeniKimlik()); setAlici(null);
     setGonderilen((g) => ({ yer: `${kaynak}>${hedef}`, sira: (g?.sira ?? 0) + 1 }));
   });
-  const satirlar = yerdeki.data?.satirlar ?? [];
+  // Karar bekleyen ve red parça gönderilmez; satırı seçilirse aynı lotun serbest parçası giderdi.
+  const satirlar = (yerdeki.data?.satirlar ?? []).filter(teslimeUygun);
   const [onSecimBitti, setOnSecimBitti] = useState(teslim === null);
   useEffect(() => {
     if (onSecimBitti || teslim === null || yerdeki.data === undefined || kaynak !== yerDegeri({ konumId: teslim.konumId })) return;
-    const i = yerdeki.data.satirlar.findIndex((s) => s.malzemeId === teslim.malzemeId && s.partiId === teslim.partiId && s.statuId === teslim.statuId && (s.kaliteDurumu ?? 'serbest') === 'serbest');
+    const i = yerdeki.data.satirlar.filter(teslimeUygun).findIndex((s) => s.malzemeId === teslim.malzemeId && s.partiId === teslim.partiId && s.statuId === teslim.statuId && (s.kaliteDurumu ?? 'serbest') === 'serbest');
     if (i >= 0) setSatir(String(i));
     setOnSecimBitti(true);
   }, [onSecimBitti, teslim, yerdeki.data, kaynak]);
