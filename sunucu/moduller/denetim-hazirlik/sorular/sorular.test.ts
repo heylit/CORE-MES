@@ -104,21 +104,29 @@ describe('denetim soru listeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual([c.statusCode, d.statusCode].sort(), [200, 409]);
   });
 
-  test('yayımlama sürerken doğrudan eklenen soru yayındaki sürüme giremez', async () => {
-    const l = liste(await taslak(await ac('Sızma listesi'), [soru('Tek soru')]));
-    const surumId = (await vt().tek<{ id: number }>('SELECT id FROM denetim_hazirlik_soru_surumu WHERE liste_id = $1', [l.id]))!.id;
-    let ekleme: Promise<unknown> = Promise.resolve();
+  test('yayımlama sürerken doğrudan eklenen, silinen ya da taşınan soru yayındaki sürümü değiştiremez', async () => {
+    const l = liste(await taslak(await ac('Sızma listesi'), [soru('Birinci soru'), soru('İkinci soru')]));
+    const baska = liste(await taslak(await ac('Taşınacak liste'), [soru('Başka soru')]));
+    const surumu = async (id: number) => (await vt().tek<{ id: number }>('SELECT id FROM denetim_hazirlik_soru_surumu WHERE liste_id = $1', [id]))!.id;
+    const surumId = await surumu(l.id);
+    const baskaId = await surumu(baska.id);
+    let yazmalar: Promise<unknown>[] = [];
     await vt().tx(async (db) => {
       await db.sorgu("UPDATE denetim_hazirlik_soru_surumu SET durum = 'yayinda', yayim = now(), yayimlayan_id = $2 WHERE id = $1", [surumId, yoneticiId]);
-      ekleme = assert.rejects(vt().sorgu("INSERT INTO denetim_hazirlik_soru (surum_id, sira, metin) VALUES ($1, 2, 'Geç')", [surumId]), { code: '23514' });
-      // Ekleme sürüm satırının kilidini beklesin. İşlemin dışından bakılır: açık işlem içinde pg_stat_activity ilk okunduğu hâliyle kalır.
+      yazmalar = [
+        vt().sorgu("INSERT INTO denetim_hazirlik_soru (surum_id, sira, metin) VALUES ($1, 3, 'Geç')", [surumId]),
+        vt().sorgu('DELETE FROM denetim_hazirlik_soru WHERE surum_id = $1 AND sira = 1', [surumId]),
+        vt().sorgu('UPDATE denetim_hazirlik_soru SET surum_id = $2, sira = 9 WHERE surum_id = $1 AND sira = 2', [surumId, baskaId]),
+      ].map((y) => assert.rejects(y, { code: '23514' }));
+      // Üçü de sürüm satırının kilidini beklesin. İşlemin dışından bakılır: açık işlem içinde pg_stat_activity ilk okunduğu hâliyle kalır.
       for (let i = 0; i < 250; i++) {
-        if ((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%denetim_hazirlik_soru (surum_id%'"))?.n) return;
+        if ((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ~ '(INTO|FROM|UPDATE) denetim_hazirlik_soru '"))?.n === 3) return;
         await vt().sorgu('SELECT pg_sleep(0.02)');
       }
-      assert.fail('ekleme kilitte beklemedi');
+      assert.fail('yazmalar kilitte beklemedi');
     });
-    await ekleme;
+    await Promise.all(yazmalar);
+    assert.equal((await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM denetim_hazirlik_soru WHERE surum_id = $1', [surumId]))!.n, 2);
   });
 
   test('boş taslak yayımlanmaz; reddedilen yayım sürümü ilerletmez', async () => {
