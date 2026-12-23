@@ -1239,6 +1239,52 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.deepEqual(await ucYer(donus), ['depoda', null, false, 0], 'gidişi çıktı, dönüşü beklenir');
   });
 
+  test('4767: firmada hurda yazılan parça dönmüş sayılır, kalem onu beklemez', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2, miktar = 5 WHERE id = $1', [siparisSatirId, e.fasonIsEmriId]);
+    assert.equal((await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).durum, 200);
+    const kalem = async (yon: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND yon = $2', [e.fasonIsEmriId, yon]))!.id;
+    assert.equal((await cikisYap(await kalem('gidis'))).durum, 200);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 4, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual(await ucYer(await kalem('gelis')), ['depoda', '4', false, 4]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman) VALUES ($1, 'donus', 0, 1, $2, now())", [e.fasonIsEmriId, yoneticiId]);
+    assert.deepEqual(await ucYer(await kalem('gelis')), ['tamamlandi', '5', false, null]);
+  });
+
+  test('4767: seferi iptal edilen dönüşün kabulü yeniden bekleyen kalemde görünür; kabul edilmiş ama aracı yola çıkmamış iş planda kalır', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(true);
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2, miktar = 5 WHERE id = $1', [siparisSatirId, e.fasonIsEmriId]);
+    assert.equal((await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).durum, 200);
+    const kalemler = async (yon: string) => (await o().sahip.sorgu<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND yon = $2 ORDER BY id DESC', [e.fasonIsEmriId, yon])).map((k) => k.id);
+    assert.equal((await cikisYap((await kalemler('gidis'))[0]!)).durum, 200);
+    const [ilk] = await kalemler('gelis');
+    await o().sahip.sorgu("UPDATE sevkiyat_bekleyen SET tasima = 'biz' WHERE id = $1", [ilk]);
+    const tarih = (await o().sahip.tek<{ g: string }>("SELECT to_char(current_date + 7, 'YYYY-MM-DD') AS g"))!.g;
+    const iseCevir = async (kalem: number) => {
+      const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${String(kalem)}/ise-cevir`, {
+        tarih, tur: 'alim', alisNoktasiId: f.noktaId, birakisNoktasiId: null, agirlikKilogram: 50, paletSayisi: 1, durakSuresiDakika: null,
+        alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.is.id;
+    };
+    const is = await iseCevir(ilk!);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 2, e.fasonIsEmriId)).durum, 200);
+    assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${String(is)}/iptal-et`)).durum, 200);
+    const [yeni] = await kalemler('gelis');
+    assert.deepEqual(await ucYer(yeni!), ['havuzda', '2', true, null]);
+    await iseCevir(yeni!);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 3, e.fasonIsEmriId)).durum, 200);
+    assert.deepEqual((await ucYer(yeni!)).slice(0, 2), ['havuzda', '5']);
+  });
+
   test('4769: malzeme siparişinin alımı bütün satırları teslim alınınca kapanır; kısmi teslim ne satırdan ne kalemden kapatır, düzeltme yeniden açar', async () => {
     await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
     const f = await fasonFirmaKur(false);
