@@ -385,6 +385,22 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual([await saglam(g), await telafiler(g)], [45, []]);
   });
 
+  test('4760 ile: telafi yazıldıktan sonra devreye alma geri alınınca telafi durur, geri dönen fark yalnız devreye almanınkidir', async () => {
+    const onizleme = (k: Kurulum) => tamam<DevreyeOnizlemesi>('GET', `/smartes/devreye-alma/${String(k.emirId)}`);
+    const fark = async (k: Kurulum) => (await onizleme(k)).adimlar.map((a) => [a.smartes, a.core, a.fark, a.engel])[0];
+    const k = await kur([50]);
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 80, son_okuma = $2 WHERE adim_id = $1', [k.ie[0], new Date(simdi)]);
+    const s = (await onizleme(k)).adimlar[0]!;
+    assert.deepEqual([s.fark, s.secilen], [30, 30]);
+    const g = { farklar: `${String(k.ie[0])}:30`, girdiler: '', onler: '', bitmis: '' };
+    const { ozet } = await tamam<DevreyeOnizlemesi>('GET', `/smartes/devreye-alma/${String(k.emirId)}?farklar=${encodeURIComponent(g.farklar)}`);
+    const alma = await tamam<{ id: number }>('POST', `/smartes/devreye-alma/${String(k.emirId)}/yaz`, { ...g, ozet, hammadde: 'dusme', bitmisKarari: 'girme', gerekce: 'ORN gerekçe' });
+    await yaz(k, { saglam: [80, 90], telafi: 'gelecek' });
+    assert.deepEqual([await fark(k), await acik(k)], [[80, 90, 0, null], [10]]);
+    await tamam('POST', `/smartes/devreye-alma/${String(k.emirId)}/geri-al`, { devreyeAlmaId: alma.id, gerekce: 'ORN yanlış', sayimOnayi: false });
+    assert.deepEqual([await fark(k), await acik(k)], [[80, 60, 30, null], [10]]);
+  });
+
   test('T18, T19: iki eşzamanlı okuma telafiyi bir kez kapatır; telafi geri alınınca küçülür, sonraki SmartES adedi tam yazılır', async () => {
     const k = await kur([50]);
     await yaz(k, { saglam: [50, 60], telafi: 'gelecek' });
