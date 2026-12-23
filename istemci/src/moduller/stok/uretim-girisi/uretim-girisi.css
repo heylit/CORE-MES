@@ -1,0 +1,31 @@
+.ug { display: grid; gap: var(--b-3); min-inline-size: 0; padding-block-start: var(--b-3); }
+/* Sorun son sütundur ve ilk bakışta okunmalıdır: tablo kabına sığar, başlık ve alt yazı satıra iner, sayılar bölünmez. */
+.ug .tc-tablo-kap[data-kaydir] .tc-tablo { width: 100%; }
+.ug .tc-tablo-kap[data-kaydir] .tc-tablo thead th { white-space: normal; }
+.ug-is { display: grid; gap: 0; white-space: normal; min-inline-size: calc(var(--b-6) * 5); }
+.ug-op { padding-inline-start: var(--b-3); }
+.ug-is small, .ug-sayi small, .ug-sorun small, .ug-kayit-ne small { color: var(--muted); font-size: var(--yazi-xs); font-weight: 400; }
+.ug-yok, .ug-sayac { color: var(--muted); }
+.ug-sayac { font-size: var(--yazi-s); }
+.ug-sayi { display: grid; justify-items: end; white-space: nowrap; }
+.ug-sayi [data-eksi] { color: var(--stop); }
+.ug-sorun { display: grid; justify-items: start; gap: var(--b-1); white-space: normal; min-inline-size: calc(var(--b-6) * 7); }
+.ug-sorun b { color: var(--uyari-ink); }
+.ug-sorun [data-bilgi], .ug-sorun [data-bilgi] b { color: var(--muted); }
+.ug-durum { display: inline-grid; justify-items: start; gap: 0; min-inline-size: calc(var(--b-6) * 3); }
+.ug-durum small { display: none; }
+.ug-kayitlar { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
+.ug-kayitlar li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); padding-block: var(--b-2); border-block-end: 1px solid var(--edge); }
+.ug-kayit-adet { min-inline-size: calc(var(--b-6) * 1.5); text-align: end; font-size: var(--yazi-l); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ug-kayit-ne { display: grid; flex: 1 1 calc(var(--b-6) * 5); }
+/* Tablette son sütun kaydırmanın arkasında kalır; sorunun adı ilk bakışta durumun altında görünür. */
+@media (min-width: 768px) and (max-width: 1199px) { .ug-durum small { display: block; color: var(--uyari-ink); font-size: var(--yazi-xs); font-weight: 700; } }
+@media (max-width: 767px) {
+  .ug-is { min-inline-size: 0; }
+  .ug-op { padding-inline-start: 0; }
+  .ug-sorun { min-inline-size: 0; max-inline-size: none; inline-size: 100%; }
+}
+/* Kartta satıra ait olmayan sayı başlığıyla boş durmaz. */
+.ug [data-kip="kart"] tr[data-tur~="emir"] > td:is([data-sutun="gelen"], [data-sutun="giden"], [data-sutun="hurda"], [data-sutun="kalan"]),
+.ug [data-kip="kart"] tr[data-tur~="uretim"] > td[data-sutun="giden"],
+.ug [data-kip="kart"] td[data-sutun="sorun"]:not(:has(.ug-sorun)) { display: none; }

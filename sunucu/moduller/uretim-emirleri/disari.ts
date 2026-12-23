@@ -218,6 +218,8 @@ export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Ma
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 // 4655: Üretim emri işleri sayfasının emir ve adım okuması (yer, sayaç, fason hareketi); üst kayıt ve iptal adım gelmez.
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
+// 4770: Üretim girişi tablosunun emir ve adım okuması ve bir adımın kayıtları; toplu, yetki denetlemez.
+export { uretimGirisiEmirleri, uretimGirisiKayitlari, type GirisAdimi, type GirisEmri } from './uretim-girisi-okumasi.ts';
 // 4705: operatörün iş panosunun adım okuması (sayaç, çalışma hâli, öncül, başlatılabilirlik) ve hazırlık maddeleri; toplu, yetki denetlemez.
 export { takipAdimlari, takipHazirliklari, type TakipAdimOkumasi, type TakipHazirligi } from './takip-okumasi.ts';
 // Emirlerin iş emirlerinin hazırlık maddeleri, hâlleriyle; sorgu sayısı emir sayısıyla büyümez. Yetki denetlemez, çağıran denetler (4714).

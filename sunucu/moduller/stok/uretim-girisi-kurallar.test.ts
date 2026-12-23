@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { adimDurumlari, firmada, GELEN_FARKLI, islenen, kalan, KONTROL_NEDENI, sorunMu, suzgectenGecer, type DurumluEmir } from './uretim-girisi-kurallar.ts';
+
+type Adim = Parameters<typeof adimDurumlari>[0][number];
+const ADET = 100;
+// Zincir: her operasyonun geleni öncekinin sağlamıdır (ilkinde emir adedi); `ek` gerekeni ezer.
+function zincir(...ekler: Partial<Adim>[]): Adim[] {
+  const l: Adim[] = [];
+  for (const [i, ek] of ekler.entries()) {
+    l.push({
+      opNo: 10 * (i + 1), durum: 'calisiyor', fason: false, kontrol: false, bag: i === 0 ? 'ilk' : 'onceki', gelen: i === 0 ? ADET : l[i - 1]!.saglam ?? 0,
+      giden: null, saglam: null, hurda: null, ayrilan: null, ...ek,
+    });
+  }
+  return l;
+}
+const turler = (l: Adim[]) => adimDurumlari(l, ADET).map((d) => d.sorun?.tur ?? null);
+const nedenler = (l: Adim[]) => adimDurumlari(l, ADET).map((d) => d.denetlenmedi);
+
+describe('4770 üretim girişi: sorun kuralları', () => {
+  test('T25: art arda sayılmamış operasyonların her biri eksiktir; emrin adedini aşan operasyon fazladır ve öncekinden istemez', () => {
+    const l = zincir({ saglam: 10 }, { saglam: 10 }, { saglam: 50 });
+    assert.deepEqual(turler(l), ['eksik-girilmis', 'eksik-girilmis', null]);
+    const [ilk] = adimDurumlari(l, ADET);
+    assert.match(ilk!.sorun!.metin, /OP 30 için buradan 50 sağlam .* burada 10 sağlam; 40 adet eksik/);
+    assert.deepEqual(turler(zincir({ saglam: 10 }, { saglam: 10 }, { saglam: 120 })), [null, null, 'fazla-girilmis']);
+  });
+
+  test('T1: eksik girilmiş eşitlikte susar, bir adette yazar; aradaki hurda ve kalitedeki öncekinin eksiğine eklenir', () => {
+    assert.deepEqual(turler(zincir({ saglam: 50 }, { saglam: 50 })), [null, null]);
+    assert.deepEqual(turler(zincir({ saglam: 49 }, { saglam: 50 })), ['eksik-girilmis', null]);
+    const l = zincir({ saglam: 50 }, { saglam: 40, hurda: 3, ayrilan: 7 }, { saglam: 45 });
+    const d = adimDurumlari(l, ADET);
+    assert.deepEqual(d.map((x) => x.sorun?.tur ?? null), ['eksik-girilmis', 'eksik-girilmis', null]);
+    assert.match(d[0]!.sorun!.metin, /55 sağlam çıkmış olmalı, burada 50 sağlam; 5 adet eksik/);
+  });
+
+  test('T1: fazla girilmiş sınırı emir adedi eksi önceki hurda ve kalitededir', () => {
+    assert.deepEqual(turler(zincir({ saglam: 90, hurda: 4, ayrilan: 6 }, { saglam: 90 })), [null, null]);
+    assert.deepEqual(turler(zincir({ saglam: 90, hurda: 4, ayrilan: 6 }, { saglam: 91 })), [null, 'fazla-girilmis']);
+    assert.deepEqual(turler(zincir({ saglam: 101 })), ['fazla-girilmis']);
+  });
+
+  test('T1: gidiş eksik ve dönüş eksik; hasarlı dönen de gidenin içindedir', () => {
+    assert.deepEqual(turler(zincir({ saglam: 60 }, { fason: true, giden: 60, saglam: 55, hurda: 5 }, { saglam: 55 })), [null, null, null]);
+    assert.deepEqual(turler(zincir({ saglam: 60 }, { fason: true, giden: 59, saglam: 55, hurda: 5 }, { saglam: 55 })), [null, 'gidis-eksik', null]);
+    assert.deepEqual(turler(zincir({ saglam: 60 }, { fason: true, giden: 60, saglam: 20 }, { saglam: 21 })), [null, 'donus-eksik', null]);
+    assert.match(adimDurumlari(zincir({ saglam: 60 }, { fason: true }, { saglam: 21 }), ADET)[1]!.sorun!.metin, /fasondan dönüş hiç girilmemiş; 21 adet eksik/);
+  });
+
+  test('T30: önceki sağlamdan fazla fasona giden parça öncekinde eksiktir, fasonda fazla değildir', () => {
+    assert.deepEqual(turler(zincir({ saglam: 50 }, { fason: true, giden: 60 })), ['eksik-girilmis', null]);
+  });
+
+  test('T26: hiç sayılmamış operasyon eksiktir ve metni sıfır yazmaz', () => {
+    const [, d] = adimDurumlari(zincir({ saglam: 50 }, {}, { saglam: 30 }), ADET);
+    assert.equal(d!.sorun?.tur, 'eksik-girilmis');
+    assert.match(d!.sorun!.metin, /üretim hiç girilmemiş; 30 adet eksik/);
+  });
+
+  test('T1, T28: bitmiş ama sayılmamış parça sorundur; ilk operasyonda hedeften eksik bitiş yalnız bilgidir', () => {
+    const bitmis = { durum: 'tamam' } as const;
+    assert.deepEqual(turler(zincir({ saglam: 100, ...bitmis }, { saglam: 90, hurda: 10, ...bitmis })), [null, null]);
+    const l = zincir({ saglam: 80, ...bitmis }, { saglam: 79, ...bitmis });
+    const d = adimDurumlari(l, ADET);
+    assert.deepEqual(d.map((x) => [x.sorun?.tur, x.sorun?.bilgi]), [['eksik-bitmis', true], ['eksik-bitmis', false]]);
+    assert.deepEqual(d.map(sorunMu), [false, true]);
+    assert.deepEqual(turler(zincir({ saglam: 80 })), [null], 'süren operasyonda kalan sorun değildir');
+  });
+
+  test('T27: kontrol, dal, çarpan, bağımsız ve iptal önceki denetlenmez, ötekiler denetlenir', () => {
+    const l = zincir({ saglam: 50, durum: 'tamam', gelen: 50 }, { bag: 'dal', gelen: 80, saglam: 40 }, { saglam: 45 }, { fason: true, giden: 10, saglam: 12 });
+    assert.deepEqual(nedenler(l), [GELEN_FARKLI, 'dallı rota', null, null]);
+    assert.deepEqual(turler(l), [null, 'eksik-girilmis', null, 'gidis-eksik']);
+    assert.deepEqual(nedenler(zincir({ saglam: 5 }, { bag: 'carpan' }, { bag: 'bagimsiz', gelen: null }, { bag: 'iptal' })),
+      [null, 'parça başına birden çok adet', 'öncekini beklemeyen operasyon', 'önceki operasyon iptal']);
+    assert.deepEqual(turler(zincir({ saglam: 50 }, { bag: 'bagimsiz', gelen: null, fason: true, giden: 3, saglam: 4 })), [null, 'gidis-eksik']);
+  });
+
+  test('T27: kontrol operasyonunda zincir kesilir, sonrası kendi geleninden denetlenir', () => {
+    const l = zincir({ saglam: 10 }, { kontrol: true, saglam: 40, durum: 'tamam' }, { saglam: 41 }, { saglam: 5 });
+    assert.deepEqual(nedenler(l), [null, KONTROL_NEDENI, null, null]);
+    assert.deepEqual(turler(l), [null, null, 'fazla-girilmis', null]);
+  });
+
+  test('T27: geleni öncekinin sağlamı olmayan (kollu) operasyon öncekine eksik yazdırmaz', () => {
+    const l = zincir({ saglam: 10 }, { gelen: 50, saglam: 50 });
+    assert.deepEqual([turler(l), nedenler(l)], [[null, null], [null, GELEN_FARKLI]]);
+  });
+
+  test('kalan, firmada ve işlenen; bağımsızda kalan yoktur', () => {
+    const [a, f, b] = zincir({ saglam: 50, hurda: 2, ayrilan: 3 }, { fason: true, giden: 30, saglam: 10, hurda: 1 }, { bag: 'bagimsiz', gelen: null });
+    assert.deepEqual([islenen(a!), kalan(a!), firmada(a!)], [55, 45, 0]);
+    assert.deepEqual([islenen(f!), kalan(f!), firmada(f!)], [30, 20, 19]);
+    assert.equal(kalan(b!), null);
+  });
+
+  test('süzgeçler: sorunlu bilgiyi saymaz, kalan firmadakini de sayar', () => {
+    const emir = (l: Adim[], smartes = false): DurumluEmir => ({ emir: { adimlar: l, smartes } as unknown as DurumluEmir['emir'], durumlar: adimDurumlari(l, ADET) });
+    const bilgi = emir(zincir({ saglam: 80, durum: 'tamam' }, { saglam: 80, durum: 'tamam' }));
+    assert.equal(suzgectenGecer('sorunlu', bilgi), false);
+    assert.equal(suzgectenGecer('sorunlu', emir(zincir({ saglam: 1 }, { saglam: 2 }))), true);
+    const bitti = zincir({ saglam: 100 }, { fason: true, giden: 100, saglam: 100 });
+    assert.equal(suzgectenGecer('kalan', emir(bitti)), false);
+    assert.equal(suzgectenGecer('kalan', emir([bitti[0]!, { ...bitti[1]!, saglam: 99 }])), true);
+    assert.deepEqual([suzgectenGecer('fason', emir(bitti)), suzgectenGecer('fason', bilgi), suzgectenGecer('smartes', bilgi), suzgectenGecer('smartes', emir([], true)), suzgectenGecer('hepsi', emir([]))],
+      [true, false, false, true, true]);
+  });
+});

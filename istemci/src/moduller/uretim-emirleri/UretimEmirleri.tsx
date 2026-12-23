@@ -3,7 +3,9 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { KucukResim } from '#paylasilan/sozlesme/belge-merkezi.ts';
 import type { AdimMatrisiCevabi, BitenEmirlerCevabi, EmirDurumu, IzlemeEmri, IzlemeListeCevabi, KapanisListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, useIzgaraListesi, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
+import {
+  Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, uretimGirisiVarMi, UretimGirisiYuvasi, useIzgaraListesi, Yenile, type Sutun,
+} from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni, zamanMetni as kisaZaman } from '../../ortak/veri/zaman-metni.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
@@ -29,6 +31,9 @@ const GORUNUMLER = [
   { anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' }, { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' },
   { anahtar: 'akis', baslik: 'Üretim akışı', simge: 'route' },
 ] as const;
+// 4770: Üretim akışının içi: girişlerin günlüğü ve operasyon toplamlarıyla sorunları gösteren tablo (stok modülünden, yuvayla).
+type AkisGorunumu = 'kayitlar' | 'giris';
+const AKIS_GORUNUMLERI = [{ anahtar: 'kayitlar', baslik: 'Kayıtlar', simge: 'list' }, { anahtar: 'giris', baslik: 'Üretim girişi', simge: 'edit' }] as const;
 // 4626: Adım Durumu ayrı sayfa değil, bu sayfanın sekmesidir (matris ve tek emrin adım tablosu); görmek için Adım Durumu okuma yetkisi yeter.
 const ADIM_DURUMU_SEKMESI = { anahtar: 'adim-durumu', baslik: 'Adım durumu', simge: 'kanban' } as const;
 // 4556: SmartES'ten gelip CORE'a alınamayan iş emirleri (Logo'da eksik düzeni); iş emri senkronu kapalıysa ya da okuma yetkisi yoksa sekme yok.
@@ -223,9 +228,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     setDurum('');
     setCip('');
     setSayfa(1);
-    // Adım durumu sekmesinin kendi adres değerleri (emir, mercek, madde) başka sekmeye taşınmaz.
-    adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['emir', 'mercek', 'madde']) y.delete(k); if (g === 'acik') y.delete('gorunum'); else y.set('gorunum', g); return y; }, { replace: true });
+    // Sekmelerin kendi adres değerleri (Adım durumu: emir, mercek, madde; Üretim akışı: akis) başka sekmeye taşınmaz.
+    adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['emir', 'mercek', 'madde', 'akis']) y.delete(k); if (g === 'acik') y.delete('gorunum'); else y.set('gorunum', g); return y; }, { replace: true });
   };
+  // 4770: Üretim akışının ikinci görünümü. Ön değer bugünkü kayıt listesidir.
+  const girisGorur = adimliOkur && uretimGirisiVarMi();
+  const giriste = girisGorur && adres.get('akis') === 'giris';
+  const akisSec = (g: AkisGorunumu) => { adresYaz((a) => { const y = new URLSearchParams(a); if (g === 'giris') y.set('akis', g); else y.delete('akis'); return y; }, { replace: true }); };
   // Açık emirler tek okumadır; çipler istemcide süzer (sayılar aynı listeden).
   const liste = useQuery({
     queryKey: anahtarlar.liste(''),
@@ -333,7 +342,8 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       )}
     >
       <Sekmeler etiket="Liste" sekmeler={sekmeler} secili={gorunum} sec={gorunumSec} />
-      {gorunum === 'akis' && <UretimAkisi ara={araHam} />}
+      {gorunum === 'akis' && girisGorur && <Sekmeler etiket="Üretim akışı görünümü" sekmeler={AKIS_GORUNUMLERI} secili={giriste ? 'giris' : 'kayitlar'} sec={akisSec} />}
+      {gorunum === 'akis' && (giriste ? <UretimGirisiYuvasi ara={araHam} /> : <UretimAkisi ara={araHam} />)}
       {gorunum === 'smartes' && <SmartesEksikTablosu ara={araGirdi} araYaz={araYaz} />}
       {gorunum === 'adim-durumu' && <AdimDurumuSekmesi />}
       {(gorunum === 'acik' || gorunum === 'bitenler') && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}

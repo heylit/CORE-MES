@@ -28,6 +28,7 @@ const UCLAR = [
   '/api/satin-alma-dis-operasyonlar',
   '/api/satin-alma-on-talepleri',
   '/api/stok/uretim-emri-isleri',
+  '/api/stok/uretim-girisi-tablosu?suzgec=hepsi',
 ] as const;
 // Cevabı gün ya da kurulum özetidir, emir listelemez; hesabı yine bütün açık emirleri okur.
 const EMIR_LISTELEMEYEN: readonly string[] = ['/api/plan/mesai-grup-sirasi', '/api/plan/mesai-saat-degerleri'];
@@ -108,7 +109,7 @@ describe('toplu okuma uçları: sorgu sayısı emir sayısıyla büyümez (gerç
     await tx((db) => emirBitir(db, yonetici, biten.uretimEmriId, undefined, undefined, tek));
   }
 
-  const sorguToplami = (yol: string): number => istekBoyutlari().find((b) => b.yontem === 'GET' && b.yol === yol)?.toplamSorgu ?? 0;
+  const sorguToplami = (yol: string): number => istekBoyutlari().find((b) => b.yontem === 'GET' && b.yol === yol.split('?', 1)[0])?.toplamSorgu ?? 0;
   async function olc(yol: string): Promise<{ sorgu: number; bayt: number }> {
     const oku = async () => {
       const c = await app.inject({ method: 'GET', url: yol, headers: { cookie: cerez } });
