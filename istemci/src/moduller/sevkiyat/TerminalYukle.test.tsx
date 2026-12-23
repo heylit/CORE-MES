@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { GUN_PLANI } from './test-verisi.ts';
+import { fazlaSevkSorusu, GUN_PLANI } from './test-verisi.ts';
 import { CikisOnayi, DurakBitir, useYukDuraklari, useYukleSayisi, type YukDuragi } from './disari.ts';
 import { kodaUyanKalem } from './TerminalYukle.tsx';
 
@@ -78,6 +78,22 @@ describe('terminalde yükleme (3389 a)', () => {
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.yol)).toEqual(['/stok/depo-sevk/31/cikis']));
     yanit(json(200, { uyarilar: [] }));
     await waitFor(() => expect(yazildi).toHaveBeenCalledWith('ORN mamul çıkış yazıldı.'));
+  });
+
+  it('4819: çıkan adet siparişi aşarsa önce sorulur; vazgeçilince çıkış yazılmış sayılmaz ve yeniden denenebilir, onaylanınca yazılır', async () => {
+    let n = 0;
+    const istekler = kur({ cikis: () => Promise.resolve((n += 1) < 3 ? json(409, fazlaSevkSorusu({})) : json(200, { uyarilar: [] })) });
+    const yazildi = vi.fn();
+    sar(<CikisOnayi kalem={kalem({})} vazgec={() => undefined} yazildi={yazildi} />);
+    const yaz = screen.getByRole('button', { name: /Çıkışı yaz/ });
+    fireEvent.click(yaz);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(yaz.hasAttribute('disabled')).toBe(false));
+    expect([yazildi.mock.calls.length, screen.queryByRole('alert')]).toEqual([0, null]);
+    fireEvent.click(yaz);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('ORN mamul çıkış yazıldı.'));
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }] }]);
   });
 
   it('Bitir: irsaliye no ekran klavyesiyle girilir, işin sürümüyle yazılır, sonra durak biter', async () => {

@@ -172,6 +172,18 @@ describe('HaftaPanosu', () => {
     expect(await screen.findByText(/2 kalem|1 kalem/)).toBeTruthy();
   });
 
+  it('Güne al: serbest bırakmanın uyarısı bildirilir', async () => {
+    const uyari = 'ORN-EMIR-1 partilere dağıtılmış; yerine partileri bırakıldı.';
+    sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200, { islemler: ISLEMLER, planaAl: { isIdleri: [5], noktasiz: [], uyarilar: [uyari] } });
+    ac();
+    const serit = await screen.findByRole('group', { name: 'Plana alınacak' });
+    fireEvent.click(await within(serit).findByRole('checkbox', { name: 'ORN-S1 seç' }));
+    fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
+    expect(await screen.findByText(uyari)).toBeTruthy();
+    expect(screen.getByText(/1 kalem .* gününe alındı/)).toBeTruthy();
+  });
+
   it('Güne al: noktası olmayan firmanın kalemi için kalıcı uyarı', async () => {
     sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200, { islemler: ISLEMLER, planaAl: { isIdleri: [], noktasiz: [7] } });
     ac();

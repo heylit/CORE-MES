@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import type { KalemKaynagi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoSevkSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Kart, Rozet, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
-import { kabulYolu, useDepoCikisi, useDepoSevk } from './depo-sevk.ts';
+import { useDepoCikisi } from '../sevkiyat/disari.ts';
+import { kabulYolu, useDepoSevk } from './depo-sevk.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, SayfaBasi, useIslem } from './ortak.tsx';
 import { StokIzgarasi } from './StokIzgarasi.tsx';
@@ -36,8 +37,9 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
   const cikisYap = (s: DepoSevkSatiri) => {
     // 4708, 4746: fason gidişinde ve ürün çıkışında adet pencerede yazılır.
     if (s.kaynak === 'fason' || s.kaynak === 'urun') { fason.ac(sevkSatirindanGonderim(s)); return; }
-    cikis.mutate({ kalemId: s.kalemId }, {
+    cikis.mutate(s.kalemId, {
       onSuccess: (c) => {
+        if (c === null) return;
         bildir('tamam', `Son çıkış yapıldı${s.firmaAd ? ` · ${s.firmaAd}` : ''}.`);
         for (const u of c.uyarilar ?? []) bildir('bilgi', u);
       },
@@ -66,7 +68,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
     {
       anahtar: 'eylem', baslik: '', hizala: 'sag', sabit: 'sag',
       hucre: (s) => (tur === 'cikis'
-        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables.kalemId === s.kalemId} onClick={() => cikisYap(s)}>Çıkışı yap</Dugme>
+        ? cikisYapar && <Dugme tur="birincil" simge="upload" yukleniyor={cikis.isPending && cikis.variables === s.kalemId} onClick={() => cikisYap(s)}>Çıkışı yap</Dugme>
         : kabulYapar && <Dugme tur="birincil" simge="download" onClick={() => { void yonlendir(kabulYolu(s.kalemId)); }}>Kabul et</Dugme>),
     },
   ];
@@ -84,6 +86,7 @@ export function DepoSevk({ gomulu = false }: { gomulu?: boolean } = {}) {
         <StokIzgarasi anahtar="stok:sevk-kabul" etiket="Kabul bekleyen" sutunlar={sutunlar('kabul')} satirlar={girecek} satirAnahtari={(s) => s.kalemId} mesgul={liste.isPending} bosMesaj="Kabul bekleyen kalem yok." />
       </Kart>
       {fason.pencere}
+      {cikis.pencere}
     </section>
   );
 }

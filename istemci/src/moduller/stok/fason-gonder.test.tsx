@@ -138,3 +138,57 @@ describe('4708 Fasona gönder penceresi', () => {
     expect(isSatirindanGonderim({ ...s, birak: null }, null)).toBeNull();
   });
 });
+
+describe('4819 siparişten fazla çıkış', () => {
+  const URUN: FasonGonderimi = { birak: null, kalemId: 77, emir: 'ORN-UE-9', parca: 'ORN Flanş', firma: 'ORN Müşteri', adet: 13, adetSabit: false, erken: false, urun: true };
+  const soru = (fazla: number) => json(409, { kod: 'ONAY_GEREKLI', mesaj: 'Siparişten fazla sevk onay ister.', ayrinti: { fazlaSevk: [{
+    satirId: 31, takvimId: null, siparisNo: 'ORN-SIP-1', kalemSira: 1, teslimSira: null, teslimSayisi: 0, birim: 'adet', siparis: 10, onceki: 0, simdiki: 10 + fazla, satirdaSayilan: 0, fazla,
+  }] } });
+  // Sunucu, gövdedeki onay `fazla`yı karşılayana kadar sorar.
+  const sorar = (...fazlalar: number[]) => {
+    let i = 0;
+    return () => (i < fazlalar.length ? soru(fazlalar[i++]!) : json(200, { kalemId: 77, hareketIdler: [7] }));
+  };
+  const onayi = (fazla: number) => [{ satirId: 31, takvimId: null, fazla }];
+  const soruPenceresi = () => screen.findByRole('dialog', { name: 'Siparişten fazla sevk' });
+
+  it('fazla sorulur; vazgeçince pencere açık kalır ve adet azaltılabilir; onaylanınca görülen fazlayla çıkar, büyüyen fazla yeniden sorulur', async () => {
+    const u = await pencereAc(URUN, { [`POST ${CIKIS}`]: sorar(3, 3, 5) }, DEPOCU, 'Sevk et');
+    fireEvent.click(u.dugme('Sevk et'));
+    const ilk = await soruPenceresi();
+    expect(ilk.textContent).toContain('ORN-SIP-1 kalem 1');
+    expect(ilk.textContent).toContain('Vazgeçerseniz çıkış yapılmaz.');
+    fireEvent.click(within(ilk).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Siparişten fazla sevk' })).toBeNull());
+    await waitFor(() => expect(u.dugme('Sevk et').disabled).toBe(false));
+    expect(u.alan().value).toBe('13');
+    expect(screen.queryByText(/Kaydedilemedi|sevk edildi|onay ister/)).toBeNull();
+    fireEvent.click(u.dugme('Sevk et'));
+    fireEvent.click(within(await soruPenceresi()).getByRole('button', { name: 'Yine de sevk et' }));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Siparişten fazla sevk' }).textContent).toContain('5 adet'));
+    fireEvent.click(within(await soruPenceresi()).getByRole('button', { name: 'Yine de sevk et' }));
+    await kapandi();
+    expect(u.yazilan()).toEqual([[CIKIS, { adet: 13 }], [CIKIS, { adet: 13 }], [CIKIS, { adet: 13, fazlaOnayi: onayi(3) }], [CIKIS, { adet: 13, fazlaOnayi: onayi(5) }]]);
+    expect(await screen.findByText('13 adet sevk edildi · ORN Müşteri')).toBeTruthy();
+  });
+
+  it('Risk K4: bırak ve gönderde onaydan sonra yalnız çıkış yinelenir; vazgeçilirse bırakılmış kaldığı söylenir', async () => {
+    const BIRAKILACAK: FasonGonderimi = { ...URUN, kalemId: null, birak: 'urun:9' };
+    const birakma = { [`POST ${BIRAK}`]: () => json(200, { kalemIdleri: [77] }) };
+    const u = await pencereAc(BIRAKILACAK, { ...birakma, [`POST ${CIKIS}`]: sorar(3) }, DEPOCU, 'Sevk et');
+    fireEvent.click(u.dugme('Firma alır'));
+    fireEvent.click(within(await soruPenceresi()).getByRole('button', { name: 'Yine de sevk et' }));
+    await kapandi();
+    expect(u.yazilan()).toEqual([[BIRAK, { anahtarlar: ['urun:9'], tasima: 'firma' }], [CIKIS, { adet: 13 }], [CIKIS, { adet: 13, fazlaOnayi: onayi(3) }]]);
+    cleanup();
+
+    const v = await pencereAc(BIRAKILACAK, { ...birakma, [`POST ${CIKIS}`]: sorar(3) }, DEPOCU, 'Sevk et');
+    fireEvent.click(v.dugme('Firma alır'));
+    const p = await soruPenceresi();
+    expect(p.textContent).toContain('Vazgeçerseniz çıkış yapılmaz; parça sevkiyata bırakılmış kalır.');
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await kapandi();
+    expect(v.yazilan()).toHaveLength(2);
+    expect(await screen.findByText('Sevkiyata bırakıldı, çıkış yapılmadı. Satırdaki "Gönder" ile çıkarabilirsiniz.')).toBeTruthy();
+  });
+});
