@@ -105,6 +105,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
       ['/etiket-merkezi/sablonlar/lot-100x50/bas', { yaziciId, adet: 1, kayit }],
       ['/etiket-merkezi/sablonlar/lot-100x50/indir', { yaziciId, adet: 1, kayit }],
       ['/etiket-merkezi/sablonlar/lot-100x50/yazdir', { adet: 1, kayit }],
+      ['/etiket-merkezi/sablonlar/hatali-parca-100x100/bas', { yaziciId, adet: 1, kayit: { tur: 'hatali-parca', idler: [1] } }],
       ['/etiket-merkezi/sablonlar/deneme-50x25/bas', { yaziciId, adet: 1 }],
       ['/etiket-merkezi/sablonlar/deneme-50x25/yazdir', { adet: 1 }],
       ['/etiket-merkezi/bekleyenler/atla', { tur: 'mal-kabul', idler: [1] }],
