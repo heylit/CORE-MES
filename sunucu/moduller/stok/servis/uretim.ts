@@ -50,7 +50,7 @@ import { eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanK
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
-import { kaynakPaylari, TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
+import { emrinStatuPayi, kaynakPaylari, TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -687,7 +687,7 @@ export async function isMalzemesiIste(db: Db, k: Kullanici, g: IsMalzemesiIsteGo
         await ustPayiniGecir(db, { uretimEmriId, isEmriId, kisiId: k.id }, [{ malzemeId, statuId, miktar: eksik }]);
       }
       if (statuId !== null) {
-        await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, a.miktar);
+        await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, a.miktar, { yerDegistirir: true });
         // Aynı anda alan başka emir emirsiz kalanı bitirmiş olabilir; pay kilitten sonra yeniden okunur.
         if (((await alinabilir()).get(a.partiId) ?? 0n) < a.miktar) throw cakisma(`${kaynak.kod} yerindeki malzeme az önce başka emre alındı; listeyi yenileyin.`);
       }
@@ -952,7 +952,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     await serbestDenetle(db, malzemeId, kaynak, partiId, statuId, bindenMetin(binde(g.miktar)), 'gönderilemez', kalite);
     const lotGonderimi = lotPartisi === null ? null : await lotGonderimiCoz(db, lotPartisi, { konumId: kaynak, statuId, kaliteDurumu: kalite, miktar: binde(g.miktar) });
     // Karar bekleyen ve red parça rezerveye girmez (135); yalnız kullanılabilir stok başkasının ayrılmışını yiyebilir.
-    if (uretimEmriId !== null && kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar));
+    if (uretimEmriId !== null && kalite === 'serbest') await rezerveyiAsmasin(db, malzemeId, statuId, uretimEmriId, binde(g.miktar), { yerDegistirir: true });
     await kartPayiDenetimi?.();
     // D5: lotun bir kısmı gidiyorsa giden kısım aynı işlemde yeni lot olur; teslim yeni lotun partisiyle açılır.
     if (lotGonderimi === 'bolme') {
@@ -2463,20 +2463,27 @@ async function acikRezerveler(db: Db, malzemeId: number, statuId: number | null)
 }
 // Emrin bu statüden (null: serbest stoktan) kullanabileceği: toplamdan başka açık emirlere ayrılan düşülür. Emir verilmezse bütün ayrılan
 // düşülür.
-export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint): Promise<bigint> {
-  const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId));
+export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint, eksi = 0n): Promise<bigint> {
+  const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId)) + eksi;
   let diger = 0n;
   for (const [emir, m] of await acikRezerveler(db, malzemeId, statuId)) if (emir !== uretimEmriId) diger += m;
   return rezerveSiniri(toplam, diger, istenen);
 }
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.
-export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint): Promise<void> {
+// 4822: yerDegistirir (gönderme, çekme): emrin teslim almadan saydığı parça hem toplamdan hem ayrılandan düşmüştür ama kaynakta durur. Emir,
+// sepette gördüğü payı kadar onu taşıyabilir; öteki emirlerin ayrılanı yine korunur. Sarfta sınır değişmez.
+export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, miktar: bigint, g: { yerDegistirir?: true } = {}): Promise<void> {
   // Denetim #35: aynı malzemenin iki eşzamanlı düşümü ayrılmamış miktarı birlikte okuyup ayrılanı yiyemez; ikinci, ilk işlem bitince okur.
   await sorgular.rezerveKilidi(db, malzemeId);
   // Başka emre ayrılan yoksa sınır stok yeterliliğidir (onaylı eksi düşüm dahil), rezerve değil.
   if (![...(await acikRezerveler(db, malzemeId, statuId))].some(([emir, m]) => emir !== uretimEmriId && m > 0n)) return;
-  const kullanilabilir = await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
+  let kullanilabilir = await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, miktar);
+  if (kullanilabilir < miktar && g.yerDegistirir && statuId !== null && uretimEmriId !== null) {
+    const { pay, eksi } = await emrinStatuPayi(db, malzemeId, statuId, uretimEmriId);
+    const tasinan = eksi === 0n ? 0n : await kullanilabilirStatu(db, malzemeId, statuId, uretimEmriId, pay < miktar ? pay : miktar, eksi);
+    if (tasinan > kullanilabilir) kullanilabilir = tasinan;
+  }
   if (kullanilabilir < miktar) {
     const yer = statuId === null ? 'Serbest stokta' : 'Bu statüde';
     throw dogrulama(`${yer} ${uretimEmriId === null ? 'emirlere' : 'başka emirlere'} ayrılmamış ${bindenMetin(kullanilabilir)} var; fazlası rezerveli; rezerveyi Stok Merkezi'nde müdür kaldırır.`, 'miktar');

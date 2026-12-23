@@ -607,9 +607,10 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     await teslimEt({ malzemeId: hm, miktar: '3', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
     await terminalSayim(e.e, e.op10, a.id, '5');
     const kb = await konumu(b.id);
+    // Parça emirsiz gönderilir: emriyle gelen parça eksiyi teslimde kapatır (4748).
     // T10 hurda: eksiyle hurda, parça gelir, partiyle hurda, -1: eksi fire çıkışı geri alınır, partili hurda yerinde.
     assert.match((await terminalHurda(e.e, e.op20, b.id, '1')).uyari ?? '', /eksiye düştü/);
-    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, uretimEmriId: null, emirsiz: true, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     await terminalHurda(e.e, e.op20, b.id, '1');
     await terminalHurda(e.e, e.op20, b.id, '-1');
     assert.deepEqual(await satirlar(hm, kb), [], 'hurda: eksi kapandı, partili parça hurdada');
@@ -617,7 +618,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     // T11 sarf: iki parçalık tek eksi sarfı, parça gelir, partiyle sarf; -1 eksi sarfını kısmen geri alır (kalan onaylı eksi kalır),
     // ikinci -1 kalanını kapatır.
     assert.match((await terminalSayim(e.e, e.op20, b.id, '2')).uyari ?? '', /eksiye düştü/);
-    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, uretimEmriId: null, emirsiz: true, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     await terminalSayim(e.e, e.op20, b.id, '1');
     await terminalSayim(e.e, e.op20, b.id, '-1');
     assert.deepEqual((await satirlar(hm, kb)).filter(([st]) => st === e.s10), [[e.s10, 'partisiz', -0.6]], 'yarısı kapandı');
@@ -645,7 +646,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.match((await terminalSayim(e.e, e.op20, b.id, '2')).uyari ?? '', /eksiye düştü/);
     await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, partiId: null, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'partisiz', -0.6]], 'açık eksi bir parça');
-    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, uretimEmriId: null, emirsiz: true, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     await terminalSayim(e.e, e.op20, b.id, '1');
     await terminalSayim(e.e, e.op20, b.id, '-3');
     assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'partisiz', 0.6], [e.s10, 'parti', 0.6]], 'B\'ye gelen iki parça yerinde, sarf kalmadı');
