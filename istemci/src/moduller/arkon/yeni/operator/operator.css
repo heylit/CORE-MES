@@ -1974,7 +1974,8 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   flex: 1 1 0; min-block-size: 0; display: grid; gap: var(--b-3);
   grid-template-columns: minmax(0, 1fr) clamp(calc(var(--dokunma-x20) * 3), 34%, calc(var(--dokunma-x24) * 3.6));
 }
-.tc-ay1-genis > .tc-ay1-f[data-kalite] { grid-template-columns: minmax(0, 1fr) auto; }
+/* Yüzen ileti sağ sütunun içindedir: sütun içerik kadar büyüse uzun ileti kalite panelini şeride indirir. */
+.tc-ay1-genis > .tc-ay1-f[data-kalite] { grid-template-columns: minmax(0, 1fr) fit-content(34%); }
 .tc-ay1-genis .tc-ay1-f-sol { min-block-size: 0; overflow-y: auto; scrollbar-width: thin; justify-content: flex-start; }
 .tc-ay1-genis .tc-ay1-f-sol > .tc-sp-alan { flex: 1 1 auto; }
 .tc-ay1-genis .tc-ay1-f-sag { display: flex; flex-direction: column; gap: var(--b-4); min-block-size: 0; min-inline-size: 0; }
