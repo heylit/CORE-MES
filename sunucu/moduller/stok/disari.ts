@@ -70,6 +70,10 @@ export const karantinadanBirak = (db: Db, kisiId: number, g: Parameters<typeof s
 // yürür; yetkiyi çağıran korur.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null) => servis.girisKontroluSatirlari(db, idler);
 export type { GirisKontroluSatiri } from './servis.ts';
+// 4892: müşteri iadesinin müşterisi, nedeni ve geldiği sevk (giriş kontrolü gösterir); kabul ve düzeltme olayını Kalite Merkezi dinler.
+export const iadeSatirlari = (db: Db, satirIdler: readonly number[]) => servis.iadeSatirlari(db, satirIdler);
+export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): void => servis.musteriIadesiDinleyicisiKaydet(d);
+export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';
 // 3809: fason dönüşünün GKK'sı (karantinada karar bekleyen, fason adımı başına) ve Kalite Merkezi'nin adet kararı (serbest ve şartlı

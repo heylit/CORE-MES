@@ -411,6 +411,31 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(screen.queryByText(/tedarikçiye iade çıkışıyla|getirene iade çıkışıyla/)).toBeNull();
   });
 
+  it('4892: iadenin formu müşteriyi, nedeni, sevk edildiği lotu ve uygunsuzluğu gösterir; aynı lottan depoda kalan varsa uyarır', async () => {
+    const iadeBilgisi = {
+      musteriAdi: 'ORN Müşteri A', neden: 'Hatalı', aciklama: 'çap büyük', sevkZamani: '2026-11-20T10:00:00+03:00', irsaliyeNo: 'ORN-IRS-5', siparisNo: 'ORN-SS-9', emirNo: 'ORN-UE-120',
+      asilLot: 'ORN-LT-40', asilLotEldeki: '3', ncrNo: 'ORN-NCR-7',
+    };
+    const iade = { siparisNo: null, tedarikciAdi: null, iade: true } as const;
+    const formAc = async (b: typeof iadeBilgisi | null) => {
+      ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, ...iade, iadeBilgisi: b } });
+      fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
+      fireEvent.click(await screen.findByText('MK-0002'));
+      await screen.findByLabelText(/^Karar/);
+    };
+    await formAc(iadeBilgisi);
+    const bilgi = document.querySelector<HTMLElement>('dl[aria-label="İade bilgisi"]')!;
+    for (const x of ['ORN Müşteri A', 'Hatalı', 'çap büyük', 'ORN-LT-40', 'ORN-IRS-5', 'ORN-SS-9', 'ORN-UE-120', 'ORN-NCR-7']) expect(within(bilgi).getByText(x)).toBeTruthy();
+    expect(screen.getByText(/Aynı lottan depoda 3/)).toBeTruthy();
+    expect(screen.queryByText('Tedarikçi')).toBeNull();
+    cleanup();
+    await formAc({ ...iadeBilgisi, asilLotEldeki: '0' });
+    expect(screen.queryByText(/Aynı lottan depoda/)).toBeNull();
+    cleanup();
+    await formAc(null);
+    expect(document.querySelector('dl[aria-label="İade bilgisi"]')).toBeNull();
+  });
+
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {
     ac(MUHENDIS, '', [GKK]);
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });

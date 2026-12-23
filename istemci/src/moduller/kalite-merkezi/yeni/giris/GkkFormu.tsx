@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { KmGirisCevabi, KmGirisGkkGovdesi, KmGirisKararGovdesi, KmGirisKaydi, KmGkkKontrolu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { gkkIskeleti, gkkSablonlari, varsayilanGkkSablonu, type GkkSablonu } from '#paylasilan/gkk-sablonlari.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
+  Bant, CokSatir, DurumKutusu, Dugme, FormBolumu, FormEylemleri, FormHucre, FormIzgara, Girdi, GrupluSecim, IsaretKutusu, OnayPenceresi, Rozet, Secim, Simge, useBildirim,
 } from '../../../../ortak/arayuz/index.ts';
 import { Kopyala } from '../../../../ortak/arayuz/Kopyala.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -56,6 +56,27 @@ interface Ozellikler {
   // Formlar'daki şablon kayıtları (tpl); GKK şablonu bunlardan ve standart dört şablondan seçilir.
   sablonlar: readonly Sablon[];
   kapat: () => void;
+}
+
+// 4892: iadenin asıl lotu kontrol edilen lot değildir; aynı lottan depoda duran parça da şüphelidir, kaliteci onu burada görür.
+function IadeBilgisi({ b, birim }: { b: NonNullable<KmGirisKaydi['iadeBilgisi']>; birim: string }) {
+  const depoda = b.asilLotEldeki !== null && Number(b.asilLotEldeki) > 0;
+  return (
+    <>
+      <dl className="tc-km-gkk-bilgi" aria-label="İade bilgisi">
+        <div><dt>İadeyi gönderen</dt><dd>{b.musteriAdi ?? YOK}</dd></div>
+        <div><dt>İade nedeni</dt><dd>{b.neden}</dd></div>
+        <div><dt>Sevk edildiği lot</dt><dd className="tc-km-gkk-mono">{b.asilLot ?? YOK}</dd></div>
+        <div><dt>Sevk</dt><dd>{b.sevkZamani === null ? 'Sevk bulunamadı' : zamanKisa(b.sevkZamani)}</dd></div>
+        <Bilgi ad="Sevk irsaliyesi" deger={b.irsaliyeNo} mono />
+        <Bilgi ad="Sipariş" deger={b.siparisNo} mono />
+        <Bilgi ad="Emir" deger={b.emirNo} mono />
+        <Bilgi ad="Uygunsuzluk" deger={b.ncrNo} mono />
+        {b.aciklama !== null && <div className="tc-km-gkk-bilgi-genis"><dt>İade açıklaması</dt><dd>{b.aciklama}</dd></div>}
+      </dl>
+      {depoda && <Bant ton="uyari" rol="status">Aynı lottan depoda {miktarMetni(b.asilLotEldeki!)} {birim} var; onları da kontrol edin.</Bant>}
+    </>
+  );
 }
 
 // 4645: form tek sütunlu kâğıt düzenindedir; bölümler numaralıdır ve PDF aynı sırayı izler. Ölçüm ayrı muayene değildir, formun açılır
@@ -286,13 +307,14 @@ export function GkkFormu({ id, sablonlar, kapat }: Ozellikler) {
             <div className="tc-km-gkk-bilgi-genis"><dt>Malzeme</dt><dd><b className="tc-km-gkk-mono tc-km-gkk-kod">{k.malzemeKod ?? `#${String(k.malzemeId)}`}</b> {k.malzemeAd ?? YOK}</dd></div>
             <div><dt>Miktar</dt><dd>{lotMiktari} {birim}</dd></div>
             <div><dt>Lot</dt><dd className="tc-km-gkk-mono">{k.partiEtiketi ?? YOK}</dd></div>
-            <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>
-            <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>
+            {k.iade !== true && <div><dt>Tedarikçi</dt><dd>{k.tedarikciAdi ?? YOK}</dd></div>}
+            {k.iade !== true && <div><dt>Sipariş</dt><dd className="tc-km-gkk-mono">{k.siparisNo ?? YOK}</dd></div>}
             <Bilgi ad="Döküm no" deger={a.dokumNo} mono />
             <Bilgi ad="Tedarikçi parti no" deger={a.tedarikciPartiNo} mono />
             <Bilgi ad="Sertifika no" deger={a.sertifikaNo} mono />
             <div><dt>Sertifika</dt><dd>{k.sertifikaVar ? <Rozet ton="tamam">Eklenmiş</Rozet> : <Rozet ton="uyari">Eklenmemiş</Rozet>}</dd></div>
           </dl>
+          {k.iadeBilgisi && <IadeBilgisi b={k.iadeBilgisi} birim={birim} />}
           <div className="tc-km-gkk-acilirlar">
             <TalepBolumu t={a.talep} siparissiz={k.siparisNo === null} iade={k.iade === true} />
             <KartBolumu a={a} parca={parca} />

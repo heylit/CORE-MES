@@ -18,6 +18,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
+import { iadeliSevkDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
@@ -538,6 +539,7 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
   });
   if (engel) throw cakisma(engel);
   await faturaliSevkDenetle(db, h);
+  await iadeliSevkDenetle(db, h);
   const y = tersYon(h.kaynakKonumId, h.hedefKonumId);
   return korumali(async () => {
     let onayliEksi = false;

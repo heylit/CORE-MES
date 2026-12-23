@@ -1179,6 +1179,20 @@ export function koliKalemleri(db: Db, kalemIdler: readonly number[]): Promise<Ko
   );
 }
 
+// 4892: müşteri iadesi sevkin izini sorar; yapılmış sevk sorulduğundan kaldırılmış ve iptal edilmiş kayıt da okunur.
+export interface SevkIziSatiri { kalemId: number | null; isId: number | null; belgeNo: string | null; kalemFirmaId: number | null; noktaFirmaId: number | null; uretimEmriId: number | null; satisSatirId: number | null }
+export function sevkKalemiIzleri(db: Db, kalemIdler: readonly number[]): Promise<SevkIziSatiri[]> {
+  return db.sorgu<SevkIziSatiri>(
+    `SELECT b.id AS "kalemId", b.is_id AS "isId", i.belge_no AS "belgeNo", b.firma_id AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", b.uretim_emri_id AS "uretimEmriId",
+            b.satis_siparis_satiri_id AS "satisSatirId"
+       FROM ${KALEM_KAYNAKLARI} WHERE b.id = ANY($1::int[])`, [kalemIdler]);
+}
+export function sevkIsiIzleri(db: Db, isIdler: readonly number[]): Promise<SevkIziSatiri[]> {
+  return db.sorgu<SevkIziSatiri>(
+    `SELECT NULL::int AS "kalemId", i.id AS "isId", i.belge_no AS "belgeNo", NULL::int AS "kalemFirmaId", n.firma_id AS "noktaFirmaId", NULL::int AS "uretimEmriId", NULL::int AS "satisSatirId"
+       FROM sevkiyat_isi i LEFT JOIN sevkiyat_noktasi n ON n.id = i.birakis_noktasi_id WHERE i.id = ANY($1::int[])`, [isIdler]);
+}
+
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {
   if (kartlar.length === 0) return [];

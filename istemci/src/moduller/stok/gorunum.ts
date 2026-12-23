@@ -1,5 +1,5 @@
 import type {
-  AmbalajTuru, CikisNedeni, ElleKonumTuru, FisGonderimSekli, HareketKaynagi, HareketTuru, KonumTuru, ListeFisiTuru, LogoEslesmeDurumu, LogoFisDurumu, MalKabulBelgeTuru, MalKabulTuru, MalzemeFisiTuru, MalzemeIstegiDurumu, MalzemeTuru, Numaralama, RafTuru,
+  AmbalajTuru, CikisNedeni, ElleKonumTuru, FisGonderimSekli, HareketKaynagi, HareketTuru, IadeNedeni, KonumTuru, ListeFisiTuru, LogoEslesmeDurumu, LogoFisDurumu, MalKabulBelgeTuru, MalKabulTuru, MalzemeFisiTuru, MalzemeIstegiDurumu, MalzemeTuru, Numaralama, RafTuru,
   SifirlamaNedeni, StokDurumuSuzgeci, TeslimDurumu,
 } from '#paylasilan/sozlesme/stok.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
@@ -99,6 +99,8 @@ export const partiAlinirMi = (tur: MalzemeTuru | null): boolean => tur !== 'demi
 const anahtarlari = <K extends string>(r: Record<K, unknown>): K[] => Object.keys(r) as K[];
 // Belge türü etiketleri; başlangıç stoğu (3129) yalnız toplu yüklemeyle açılır, mal kabul formunda seçilmez (ELLE_MAL_KABUL_TURLERI).
 export const MAL_KABUL_TURU: Record<MalKabulBelgeTuru, string> = { satin_alma: 'Satın alma teslimi', iade: 'Müşteri iadesi', diger: 'Diğer', baslangic: 'Başlangıç stoğu' };
+// Sunucudaki adlarla aynıdır (stok musteri-iadesi-kurallar.ts IADE_NEDENI_ADI).
+export const IADE_NEDENI: Record<IadeNedeni, string> = { hatali: 'Hatalı', nakliye_hasari: 'Nakliye hasarı', yanlis_fazla: 'Yanlış ya da fazla gönderim', diger: 'Diğer' };
 const ELLE_MAL_KABUL_TURU: Record<MalKabulTuru, true> = { satin_alma: true, iade: true, diger: true };
 export const AMBALAJ_TURU: Record<AmbalajTuru, string> = { kasa: 'Plastik kasa', koli: 'Karton koli', palet: 'Palet', bidon: 'Bidon / varil', makara: 'Makara' };
 export const RAF_TURU: Record<RafTuru, string> = { palet: 'Palet rafı', celik: 'Hafif çelik raf', konsol: 'Konsol raf', zemin: 'Zemin istif alanı' };
@@ -107,6 +109,7 @@ export const ELLE_KONUM: Record<ElleKonumTuru, string> = { kabul: 'Mal kabul ala
 export const STOK_SUZGECI: Record<StokDurumuSuzgeci, string> = { kritik: 'Kritik', eksi: 'Eksi bakiye', kabulde: 'Kabulde bekleyen', statulu: 'Statülü' };
 export const MAL_KABUL_TURLERI = anahtarlari(MAL_KABUL_TURU);
 export const ELLE_MAL_KABUL_TURLERI = anahtarlari(ELLE_MAL_KABUL_TURU);
+export const IADE_NEDENLERI = anahtarlari(IADE_NEDENI);
 export const AMBALAJ_TURLERI = anahtarlari(AMBALAJ_TURU);
 export const RAF_TURLERI = anahtarlari(RAF_TURU);
 export const NUMARALAMALAR = anahtarlari(NUMARA);

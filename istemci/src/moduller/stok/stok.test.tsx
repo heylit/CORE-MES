@@ -600,6 +600,20 @@ describe('Mal kabul', () => {
     fireEvent.change(await screen.findByLabelText('Malzeme'), { target: { value: '901' } });
     fireEvent.change(await screen.findByLabelText(/Sayılan miktar \(kg\)/), { target: { value: '3' } });
   };
+  // 4892: iade müşterisiz, sevk ve neden seçilmeden kabul edilmez.
+  const IADE_CEVAPLARI = {
+    'GET /musteri-tedarikci/firmalar/secim': () => json(200, { firmalar: [{ id: 4, kod: 'ORN-M4', ad: 'ORN Müşteri' }] }),
+    'GET /stok/iade-sevkleri': () => json(200, { satirlar: [], sinirda: false }),
+  };
+  const iadeyiDoldur = async (): Promise<void> => {
+    fireEvent.change(screen.getByRole('combobox', { name: /^Müşteri/ }), { target: { value: 'ORN' } });
+    fireEvent.click(await screen.findByRole('option', { name: /ORN Müşteri/ }));
+    const sevk = screen.getByLabelText<HTMLSelectElement>(/^Hangi sevkten/);
+    await waitFor(() => expect(sevk.disabled).toBe(false));
+    fireEvent.change(sevk, { target: { value: 'yok' } });
+    fireEvent.change(screen.getByLabelText(/^İade nedeni/), { target: { value: 'hatali' } });
+    fireEvent.change(screen.getByLabelText(/^İade açıklaması/), { target: { value: 'etiketsiz geldi' } });
+  };
   const kabulSatiri = (istekler: { yontem: string; yol: string; govde?: unknown }[]) =>
     (istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')?.govde as { satirlar: Record<string, unknown>[] } | undefined)?.satirlar[0];
 
@@ -690,13 +704,14 @@ describe('Mal kabul', () => {
   });
 
   it("4682 b: GKK'ya dönen kalemde rafa yerleştirmenin reddedeceği yer (istasyon) hedefe geçmez, düşer", async () => {
-    const istekler = kalemKur(false, undefined, KONUM_3('istasyon'));
+    const istekler = kalemKur(false, undefined, { ...KONUM_3('istasyon'), ...IADE_CEVAPLARI });
     await digerdeRafSec();
     fireEvent.change(screen.getByLabelText('Tür'), { target: { value: 'iade' } });
     const hedef = await screen.findByLabelText('Hedef raf') as HTMLInputElement;
     // Alan karantina listesi okunmadan önce de boş görünür; yer ancak liste gelince (kodu ipucunda) düşer.
     expect(await screen.findByText('Önce karantina (ORN-KRN-1). İsteğe bağlı; onaydan sonra.')).toBeTruthy();
     expect(hedef.value).toBe('');
+    await iadeyiDoldur();
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(kabulSatiri(istekler)).toBeTruthy());
     expect(kabulSatiri(istekler)).not.toHaveProperty('hedefKonumId');

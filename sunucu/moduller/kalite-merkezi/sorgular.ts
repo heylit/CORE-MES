@@ -933,6 +933,17 @@ export async function girisKilidi(db: Db, malKabulSatirId: number): Promise<void
   await islemKilidiAl(db, 'kalite_merkezi_giris', malKabulSatirId);
 }
 
+// 4892: müşteri iadesi satırının uygunsuzluk kaydı.
+export const iadeBagiYaz = async (db: Db, b: { malKabulSatirId: number; ncrKimlik: string; kisiId: number }): Promise<void> => {
+  await db.sorgu('INSERT INTO kalite_merkezi_iade_bagi (mal_kabul_satiri_id, ncr_kimlik, kisi_id) VALUES ($1, $2, $3)', [b.malKabulSatirId, b.ncrKimlik, b.kisiId]);
+};
+export const iadeBaglari = (db: Db, satirIdler: readonly number[]): Promise<{ malKabulSatirId: number; ncrKimlik: string }[]> =>
+  db.sorgu('SELECT mal_kabul_satiri_id::int AS "malKabulSatirId", ncr_kimlik AS "ncrKimlik" FROM kalite_merkezi_iade_bagi WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY 1', [satirIdler]);
+export const ncrninIadeSatirlari = async (db: Db, ncrKimlik: string): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>('SELECT mal_kabul_satiri_id::int AS id FROM kalite_merkezi_iade_bagi WHERE ncr_kimlik = $1 ORDER BY 1', [ncrKimlik])).map((x) => x.id);
+export const kayitlar = (db: Db, koleksiyon: string, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown>; surum: number }[]> =>
+  db.sorgu('SELECT kimlik, govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND kimlik = ANY($2::text[]) AND govde IS NOT NULL', [koleksiyon, kimlikler]);
+
 export interface GirisKarariSatiri {
   malKabulSatirId: number; asama: 'gkk' | 'karar'; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null;
   ncrNo: string | null; aciklama: string | null; kisiId: number; zaman: string; gkkNo: string | null; kontrol: unknown;

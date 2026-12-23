@@ -286,6 +286,11 @@ export const kmGirisKaydi = z.object({
   malKabulNo: z.string(),
   // 4892: müşteriden dönen parça; tedarikçisi ve satın alma siparişi yoktur. Eski sunucu göndermez.
   iade: z.boolean().optional(),
+  // Asıl lot, kontrol edilen lot değildir: parçanın sevk edildiği lottur. asilLotEldeki: o lottan depoda duran miktar. Bilinmeyen alan null.
+  iadeBilgisi: z.object({
+    musteriAdi: z.string().nullable(), neden: z.string(), aciklama: z.string().nullable(), sevkZamani: zamanSemasi.nullable(), irsaliyeNo: z.string().nullable(),
+    siparisNo: z.string().nullable(), emirNo: z.string().nullable(), asilLot: z.string().nullable(), asilLotEldeki: ondalikMetinSemasi.nullable(), ncrNo: z.string().nullable(),
+  }).nullable().optional(),
   zaman: zamanSemasi,
   malzemeId: z.number().int(),
   malzemeKod: z.string().nullable(),
