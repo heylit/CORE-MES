@@ -692,6 +692,25 @@ export async function fasonHareketiEkle(
   return satir.id;
 }
 
+// 4827: dönüşte firmadaki açık adedi aşan ve stoğa girmeyen adet, kişinin bildirimi olarak yazılır; kayıt değişmez, silinmez.
+export interface FasonFazlaBildirimi { isEmriId: number; malKabulSatirId: number; firmadaAdet: number; girilenAdet: number; fazlaAdet: number; kisiId: number }
+export async function fasonFazlaBildirimiEkle(db: Db, g: FasonFazlaBildirimi): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO uretim_emirleri_fason_fazla_bildirimi (is_emri_id, mal_kabul_satiri_id, firmada_adet, girilen_adet, fazla_adet, kisi_id, zaman)
+     VALUES ($1, $2, $3, $4, $5, $6, now())`,
+    [g.isEmriId, g.malKabulSatirId, g.firmadaAdet, g.girilenAdet, g.fazlaAdet, g.kisiId],
+  );
+}
+// Mal kabul satırı -> bildirilen fazla; bildirimi olmayan satır haritada yoktur.
+export async function fasonFazlaBildirimleri(db: Db, malKabulSatirIdler: readonly number[]): Promise<Map<number, number>> {
+  if (malKabulSatirIdler.length === 0) return new Map();
+  const l = await db.sorgu<{ satirId: number; fazlaAdet: number }>(
+    'SELECT mal_kabul_satiri_id::int AS "satirId", fazla_adet AS "fazlaAdet" FROM uretim_emirleri_fason_fazla_bildirimi WHERE mal_kabul_satiri_id = ANY($1::bigint[])',
+    [[...malKabulSatirIdler]],
+  );
+  return new Map(l.map((x) => [x.satirId, x.fazlaAdet]));
+}
+
 // 4514 b: adımların stoğa yansıyanı (yalnız dolu olanlar; boş = sayılan).
 export async function stogaYansiyanlariGetir(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
   if (isEmriIdleri.length === 0) return new Map();

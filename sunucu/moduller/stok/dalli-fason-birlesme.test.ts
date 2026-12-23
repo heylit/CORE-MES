@@ -350,6 +350,42 @@ describe('5057 dalların birleştiği fason adımı (gerçek PostgreSQL)', () =>
     await donusYazildi(await urunIle(x), 9);
     await bitti(x);
   });
+  // 4827: birleştirmede girilen adet, işin açığı ve en az olan dalın firmadaki parçasıyla karşılaştırılır.
+  type Fazlasi = { mesaj?: string; ayrinti?: { fasonFazlasi?: { firmada: number; islenecek: number; fazla: number; tasinmamis: number }[] } };
+  const donusSor = async (x: FasonIsi, adet: number, onay: { fazlaBildirimi?: number; tasinmamisOnayi?: number }): Promise<void> => {
+    const u = await urunIle(x);
+    const once = [await firmadakiler(x), await urun(x)];
+    const ilk = await donus(u, adet);
+    const { ayrinti } = ilk.govde as Fazlasi;
+    assert.equal(ilk.durum, 409, JSON.stringify(ilk.govde));
+    assert.deepEqual(ayrinti?.fasonFazlasi?.map((f) => [f.firmada, f.islenecek, f.fazla, f.tasinmamis]),
+      [[9, adet - (onay.fazlaBildirimi ?? 0) - (onay.tasinmamisOnayi ?? 0), onay.fazlaBildirimi ?? 0, onay.tasinmamisOnayi ?? 0]]);
+    assert.deepEqual([await firmadakiler(x), await urun(x)], once, 'onaysız istek stok yazmaz');
+    const son = await donus(u, adet, { fasonIsi: { isEmriId: x.isEmriId, ...onay } });
+    assert.equal(son.durum, 200, JSON.stringify(son.govde));
+  };
+  test('4827: iki dalın 9 adedi firmada, 11 girilir; 2 fazla sorulur, onaylanınca 9 ürün girer, firmada artık kalmaz', async () => {
+    const x = await kurSay();
+    await gidis(x, 9);
+    await donusSor(x, 11, { fazlaBildirimi: 2 });
+    await bitti(x);
+  });
+  test('4827: iki dalın malzemesi elle verilmiş eski gidişte 11 girilir; elle verilenden yalnız 9 adetlik parça tamamlanır', async () => {
+    const x = await isKur({ adimlar: ROTA.map((a) => ({ ...a, ayriIstasyon: false })), fasonOp: 30 });
+    for (const [no, fazladan] of [[x.k.ham, 10], [x.k.ikinci, 4]]) await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar + $2 WHERE malzeme_id = $1 AND miktar > 0', [no, fazladan]);
+    await verildi(x.k, '55'); await verildi(bIle(x).k, '22');
+    await say(x.k.id, 9, 0, 10); await say(x.k.id, 9, 0, 20);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 9, $2, now())", [x.isEmriId, t.yonetici()]);
+    await donusSor(x, 11, { fazlaBildirimi: 2 });
+    assert.deepEqual([await firmadakiler(x), await urun(x)], [[[], []], 9]);
+  });
+  test('4827: bir dalın 2 adetlik parçası firmada görünmüyor; 9 girilir, o dalın yettiği 7 işlenir, 2 adet işin açığında kalır', async () => {
+    const x = await kurSay();
+    await gidis(x, 9);
+    await o().sahip.sorgu('UPDATE stok_bakiye b SET miktar = b.miktar - 4 FROM stok_konum k WHERE k.id = b.konum_id AND k.firma_id = $2 AND b.malzeme_id = $1 AND b.miktar > 4', [x.k.ikinci, x.firma]);
+    await donusSor(x, 9, { tasinmamisOnayi: 2 });
+    assert.deepEqual([await firmadakiler(x), await urun(x)], [[[[10, 10]], []], 7]);
+  });
   test('K27: tam giden gidiş "eksik gönderim" sayılmaz; bir dalın parçası taşınmamış eski gidiş sayılır', async () => {
     const eksik = async (): Promise<number> => (await istek<{ fasonEksikGonderimi: number }>('yonetici', 'GET', '/stok/is-kutusu')).govde.fasonEksikGonderimi;
     const x = await kurSay();
