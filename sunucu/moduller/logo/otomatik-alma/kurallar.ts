@@ -152,7 +152,7 @@ export function aynaAramaKalibi(ara: string): string | null {
   return m === '' ? null : `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
 }
 // Alınmayı durdurmayan kalem eksikleri (Logo'da sevk edilmiş ya da karşılanmış satır, teklifin kartsız kalemi): "Kalem eksik" kümesine girmez.
-export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı'];
+export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı', 'Malzeme dışı satır'];
 const KART_EKSIKLERI: ReadonlySet<string> = new Set(['CORE\'da yok', 'CORE\'da pasif']);
 
 // 4763 S2 (saf): listedeki "Eksik" sütunu. Kalem sayıları ayna kalemlerinin eksik adlarından; hiçbir başlığa girmeyen eksik "diger" olur.

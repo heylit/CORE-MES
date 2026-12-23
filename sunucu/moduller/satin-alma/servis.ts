@@ -685,8 +685,8 @@ async function kartBeklemesiniDenetle(db: Db, kalemler: readonly { katalogId: st
   throw cakisma(ILETILER.kartOnayBekliyor([...taslaklar.keys()].map(kod)));
 }
 
-// talepOnayisiz: sipariş Logo'da verilmiştir (logodanSiparisAc); talep onayı satın alma adımından öncedir, verilmiş siparişe uygulanmaz (4542).
-export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: FiyatIziYazici, secenek: { talepOnayisiz?: true } = {}): Promise<TalepCikisi> {
+// siparisNo: siparişe önceden ayrılmış numara (4763). talepOnayisiz: sipariş Logo'da verilmiştir (logodanSiparisAc); talep onayı satın alma adımından öncedir, verilmiş siparişe uygulanmaz (4542).
+export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: FiyatIziYazici, secenek: { talepOnayisiz?: true; siparisNo?: string } = {}): Promise<TalepCikisi> {
   if (!k.islemler.includes(ISLEM.yaz) && (!talepEdenDurumu(gelen.durum) || gelen.teklifler.length > 0 || gelen.karar !== null)) {
     throw yetkiYok(ILETILER.yalnizTaslak);
   }
@@ -706,7 +706,7 @@ export async function talepAc(db: Db, k: Kullanici, gelen: TalepYazimi, izYaz: F
   const no = await belgeNo(db, 'satin-alma.talep-no', (x) => s.talepNoVarMi(db, x));
   await kisitKorumali({}, () => s.talepEkle(db, t, no, talepEden, k.id), { CAKISMA: ILETILER.talepVar });
   await acilisGonderiminiYaz(db, k, t, no);
-  await s.altKayitlariYaz(db, t, siparisNoVerici(db), rfqNoVerici(db));
+  await s.altKayitlariYaz(db, t, secenek.siparisNo === undefined ? siparisNoVerici(db) : () => Promise.resolve(secenek.siparisNo!), rfqNoVerici(db));
   await istekSecimIziniYaz(db, k, t.id, t.teklifIstekleri, []);
   await siparisRevizyonlariniYaz(db, t.id);
   for (const h of t.hareketler) await s.hareketEkle(db, t.id, h.id, h.metin, k.id);
@@ -4815,7 +4815,11 @@ export const LOGODAN_TALEP_ILETILERI = { alinmis: 'Bu Logo talep fişi CORE\'a d
 // Çağıran transaction'ı açar; aynı Logo kaydı ikinci kez alınamaz (satin_alma_siparis_logo_kayit_no_tek).
 export interface LogodanSiparis {
   firmaId: number; logoKayitNo: number; logoNo: string; tarih: string; paraBirimi: 'TRY' | 'USD' | 'EUR'; kur: string | null; projeId: number | null;
-  satirlar: readonly { malzemeNo: number; miktar: string; birimFiyat: string; logoSatirRef: number; termin: string }[];
+  satirlar: readonly { malzemeNo: number; miktar: string; birimFiyat: string; logoSatirRef: number; termin: string | null }[];
+  // 4763: eksikli belgeye önceden ayrılan CORE sipariş numarası.
+  ayrilanNo?: string;
+  // Talebin notuna eklenir (ör. Logo'da belge indirimi var).
+  notlar?: readonly string[];
   // Harekete yazılır (ör. "Logo otomatik alma (anahtarı açan)").
   kaynak: string;
   // 4429: Logo kaydının firma ve dönemi (bağ damgası; aynadan).
@@ -4826,15 +4830,16 @@ export const LOGODAN_SIPARIS_ILETILERI = {
   satirYok: 'Logo siparişinde alınacak satır yok.',
   firmaYok: 'Tedarikçi CORE\'da bulunamadı.',
   kurYok: (para: string) => `${para} siparişte Logo kuru yok.`,
+  siparisYok: 'Sipariş bulunamadı ya da Logo\'dan alınmamış; Logo satırı eklenmez.',
+  teslimAlindi: 'Sipariş teslim alındı; kapanmış siparişe satır eklenmez.',
+  kapali: 'Sipariş açık değil; kapanmış siparişe satır eklenmez.',
+  faturali: 'Siparişe fatura bağlı; faturalı siparişe satır eklenmez.',
+  satirEklendi: (no: string, adlar: string, kaynak: string) => `Siparişe Logo'daki eksik satır eklendi: ${no}, ${adlar} (${kaynak}).`,
   hareket: (logoNo: string, kaynak: string) => `Logo'dan alındı: satın alma siparişi ${logoNo} (${kaynak}). Sipariş Logo'da verildi; CORE onayı yok, Logo'ya geri yazılmaz.`,
 } as const;
-export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, izYaz: FiyatIziYazici): Promise<{ talepId: string; talepNo: string; siparisId: number; siparisNo: string }> {
-  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
-  if (g.satirlar.length === 0) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.satirYok);
-  if (g.paraBirimi !== 'TRY' && !(g.kur !== null && Number(g.kur) > 0)) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.kurYok(g.paraBirimi));
-  const firma = await firmaOzeti(db, g.firmaId);
-  if (firma === null) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.firmaYok);
-  const nolar = [...new Set(g.satirlar.map((x) => x.malzemeNo))];
+// Logo satırlarının talep kalemleri (kart kopyası ve katalog bağıyla), satır sırasıyla.
+async function logodanKalemler(db: Db, k: Kullanici, satirlar: LogodanSiparis['satirlar']): Promise<TalepYazimi['kalemler']> {
+  const nolar = [...new Set(satirlar.map((x) => x.malzemeNo))];
   const kartlar = await malzemeOzetleri(db, nolar);
   for (const no of nolar) {
     const red = talepKartiReddi(kartlar.get(no), 'malzeme');
@@ -4845,14 +4850,28 @@ export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, 
   for (const no of nolar.filter((n) => !baglar.has(n))) {
     baglar.set(no, (await katalogKaydet(db, k, { id: randomUUID(), malzemeNo: no, ozellik: '', notlar: '', takmaAdlari: [], surum: null })).id);
   }
-  const kalemler: TalepYazimi['kalemler'] = g.satirlar.map((x) => {
+  return satirlar.map((x) => {
     const kopya = kartKopyasi(kartlar.get(x.malzemeNo)!);
     return { id: randomUUID(), katalogId: baglar.get(x.malzemeNo)!, ad: kopya.ad, ozellik: '', miktar: sade(x.miktar), birim: kopya.birim, kategori: kopya.kategori };
   });
+}
+// Terminsiz satır varsa siparişin beklenen teslimi boştur: boş satır termini siparişinkiyle okunur, başka satırın tarihi ona yazılmış olurdu.
+const logodanBeklenenTeslim = (terminler: readonly (string | null)[]): string | null =>
+  (terminler.some((x) => x === null) ? null : ([...terminler] as string[]).sort()[0] ?? null);
+// 4763: eksikli Logo siparişine ayrılan numara (siparişlerin ortak sayacından); sipariş açılınca bu numarayı alır.
+export const siparisNoAyir = (db: Db): Promise<string> => siparisNoVerici(db)();
+
+export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, izYaz: FiyatIziYazici): Promise<{ talepId: string; talepNo: string; siparisId: number; siparisNo: string }> {
+  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
+  if (g.satirlar.length === 0) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.satirYok);
+  if (g.paraBirimi !== 'TRY' && !(g.kur !== null && Number(g.kur) > 0)) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.kurYok(g.paraBirimi));
+  const firma = await firmaOzeti(db, g.firmaId);
+  if (firma === null) throw gecersiz(LOGODAN_SIPARIS_ILETILERI.firmaYok);
+  const kalemler = await logodanKalemler(db, k, g.satirlar);
   const teklifId = randomUUID();
   const bugun = await s.bugun(db);
-  const beklenenTeslim = [...g.satirlar.map((x) => x.termin)].sort()[0]!;
-  const notlar = `Logo'dan alındı: satın alma siparişi ${g.logoNo}, ${g.tarih.split('-').reverse().join('.')}.`;
+  const beklenenTeslim = logodanBeklenenTeslim(g.satirlar.map((x) => x.termin));
+  const notlar = `Logo'dan alındı: satın alma siparişi ${g.logoNo}, ${g.tarih.split('-').reverse().join('.')}.${(g.notlar ?? []).map((x) => ` ${x}`).join('')}`;
   const t: TalepYazimi = {
     id: randomUUID(), baslik: `Logo siparişi ${g.logoNo}`.slice(0, 160), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: null,
     notlar, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [],
@@ -4868,7 +4887,7 @@ export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, 
     },
     onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: null, projeId: g.projeId,
   };
-  const acilan = await talepAc(db, k, t, izYaz, { talepOnayisiz: true });
+  const acilan = await talepAc(db, k, t, izYaz, { talepOnayisiz: true, ...(g.ayrilanNo === undefined ? {} : { siparisNo: g.ayrilanNo }) });
   const o = (await talepOku(db, t.id))!;
   await s.altKayitlariYaz(db, {
     ...o, karar: { ...o.karar!, sabitKurlar: [{ paraBirimi: g.paraBirimi, kur: g.paraBirimi === 'TRY' ? '1' : sade(g.kur)!, aylikFaizYuzdesi: null }], kurKilidi: new Date().toISOString() },
@@ -4884,6 +4903,43 @@ export async function logodanSiparisAc(db: Db, k: Kullanici, g: LogodanSiparis, 
   await kartKopyalariniAl(db, t.id);
   await s.hareketEkle(db, t.id, randomUUID(), LOGODAN_SIPARIS_ILETILERI.hareket(g.logoNo, g.kaynak), k.id);
   return { talepId: t.id, talepNo: acilan.no, siparisId: p.id, siparisNo: p.no };
+}
+
+// 4763 (Risk K1, R2): eksiği giderilen Logo satırları verilmiş siparişe eklenir. Talep kilitlenir; siparişte olan Logo satırı ikinci kez
+// eklenmez (tekil dizin ikinci kattır). Teslim alınmış, kapanmış ya da faturası bağlı siparişe eklenmez. Kalem, fiyat ve sipariş satırı aynı
+// işlemdedir; plan gelişi, ödeme planı, alım satırları ve kart kopyası sipariş değişikliğindeki gibi yenilenir. ret: hiçbir satır eklenmedi.
+export interface LogodanSatirSonucu { siparisId: number; siparisNo: string; bagli: ReadonlySet<number>; eklenen: number[]; ret: string | null }
+export async function logodanSiparisSatiriEkle(
+  db: Db, k: Kullanici, siparisId: number, g: { satirlar: LogodanSiparis['satirlar']; paraBirimi: string | null; kaynak: string },
+): Promise<LogodanSatirSonucu> {
+  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
+  const p = await s.logodanAlinanSiparisiKilitle(db, siparisId);
+  if (p === null) throw cakisma(LOGODAN_SIPARIS_ILETILERI.siparisYok);
+  const bagli = new Set(p.logoSatirRefleri.map(Number));
+  const eklenecek = g.satirlar.filter((x) => !bagli.has(x.logoSatirRef));
+  const siparis = { talepId: p.talepId, teklifId: p.teklifId };
+  const faturali = p.faturali || ((await siparisPlanlari(db, [siparis])).get(`${p.talepId}:${p.teklifId}`)?.faturalar.length ?? 0) > 0;
+  const ret = p.paraBirimi !== g.paraBirimi ? 'para' : p.talepDurumu === 'teslim_alindi' ? LOGODAN_SIPARIS_ILETILERI.teslimAlindi
+    : p.talepDurumu !== 'siparis_verildi' || p.kapali ? LOGODAN_SIPARIS_ILETILERI.kapali : faturali ? LOGODAN_SIPARIS_ILETILERI.faturali : null;
+  const donus = (eklenen: number[]): LogodanSatirSonucu => ({ siparisId, siparisNo: p.no, bagli: new Set([...bagli, ...eklenen]), eklenen, ret });
+  if (ret !== null || eklenecek.length === 0) return donus([]);
+  const once = await gelisOncesi(db, p.talepId);
+  const oncekiSatirlar = await s.siparisSatirIdleri(db, p.talepId);
+  const kalemler = await logodanKalemler(db, k, eklenecek);
+  await s.logodanSiparisSatirlariniEkle(db, p.talepId, p.teklifId, kalemler.map((x, i) => ({
+    ...x, birimFiyat: sade(eklenecek[i]!.birimFiyat), termin: eklenecek[i]!.termin, logoSatirRef: String(eklenecek[i]!.logoSatirRef),
+  })));
+  // Kişinin CORE'da değiştirdiği beklenen teslim korunur; yalnız satırlardan gelen tarih yeniden hesaplanır.
+  if (p.beklenenTeslim === logodanBeklenenTeslim(p.terminler)) {
+    await s.siparisBeklenenTesliminiYaz(db, siparisId, logodanBeklenenTeslim([...p.terminler, ...eklenecek.map((x) => x.termin)]));
+  }
+  await siparisRevizyonlariniYaz(db, p.talepId, oncekiSatirlar);
+  await kartKopyalariniAl(db, p.talepId);
+  await gelisFarkiniBildir(db, p.talepId, once);
+  await otomatikPlanlariYenile(db, k, p.talepId, 'eklenen Logo satırına göre');
+  await alimlariBildir(db, k, p.talepId);
+  await s.hareketEkle(db, p.talepId, randomUUID(), LOGODAN_SIPARIS_ILETILERI.satirEklendi(p.no, kalemler.map((x) => x.ad).join(', '), g.kaynak).slice(0, 2000), k.id);
+  return donus(eklenecek.map((x) => x.logoSatirRef));
 }
 
 // 2614 1/2 a: idari talepten kalemsiz taslak satın alma talebi. Açan çevirendir (K3); talep eden idari talebi açandır ve harekete yazılır.

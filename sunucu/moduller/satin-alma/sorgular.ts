@@ -3420,6 +3420,47 @@ export async function siparisiLogodanIsaretle(
   return p;
 }
 
+// 4763: Logo'dan alınmış siparişin satır ekleme bilgisi; önce talep kilitlenir (teslim, fatura ve kayıtla aynı sıra), sonra okunur.
+export interface LogodanAlinanSiparisOkuma {
+  talepId: string; teklifId: string; no: string; talepDurumu: string; paraBirimi: string; beklenenTeslim: string | null; kapali: boolean; faturali: boolean;
+  terminler: (string | null)[]; logoSatirRefleri: string[];
+}
+export async function logodanAlinanSiparisiKilitle(db: Db, siparisId: number): Promise<LogodanAlinanSiparisOkuma | null> {
+  const p = await db.tek<{ talepId: string }>('SELECT talep_id AS "talepId" FROM satin_alma_siparis WHERE id = $1 AND logodan_alindi', [siparisId]);
+  if (p === null || !(await talepKilitle(db, p.talepId))) return null;
+  await siparisleriKilitle(db, p.talepId);
+  return db.tek<LogodanAlinanSiparisOkuma>(
+    `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", coalesce(p.no, p.siparis_no) AS no, t.durum AS "talepDurumu", q.para_birimi::text AS "paraBirimi",
+            p.beklenen_teslim::text AS "beklenenTeslim", (p.logo_kapatma_durumu IS NOT NULL OR p.logo_iptal_durumu IS NOT NULL) AS kapali,
+            EXISTS (SELECT 1 FROM satin_alma_fatura_eslemesi e JOIN satin_alma_siparis_satiri s ON s.id = e.siparis_satiri_id
+              WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id AND e.kaldirilma IS NULL) AS faturali,
+            ARRAY(SELECT s.beklenen_teslim::text FROM satin_alma_siparis_satiri s WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id ORDER BY s.id) AS terminler,
+            ARRAY(SELECT s.logo_satir_ref FROM satin_alma_siparis_satiri s WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
+              AND s.logo_satir_ref IS NOT NULL) AS "logoSatirRefleri"
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+      WHERE p.id = $1 AND p.logodan_alindi`, [siparisId]);
+}
+export async function logodanSiparisSatirlariniEkle(db: Db, talepId: string, teklifId: string, satirlar: readonly {
+  id: string; katalogId: string | null; ad: string; miktar: string | null; birim: string; kategori: string; birimFiyat: string | null; termin: string | null; logoSatirRef: string;
+}[]): Promise<void> {
+  const idler = satirlar.map((x) => x.id);
+  await db.sorgu(
+    `INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, katalog_id, ad, ozellik, miktar, birim, kategori)
+     SELECT $1, u.id, (SELECT coalesce(max(sira), 0) FROM satin_alma_talep_kalemi WHERE talep_id = $1) + u.sira, u.katalog, u.ad, '', u.miktar, u.birim, u.kategori
+       FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::numeric[], $6::text[], $7::text[]) WITH ORDINALITY AS u(id, katalog, ad, miktar, birim, kategori, sira)`,
+    [talepId, idler, satirlar.map((x) => x.katalogId), satirlar.map((x) => x.ad), satirlar.map((x) => x.miktar), satirlar.map((x) => x.birim), satirlar.map((x) => x.kategori)]);
+  await db.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) SELECT $1, $2, * FROM unnest($3::uuid[], $4::numeric[])',
+    [talepId, teklifId, idler, satirlar.map((x) => x.birimFiyat)]);
+  await db.sorgu(
+    `INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim, beklenen_teslim, logo_satir_ref)
+     SELECT $1, $2, u.* FROM unnest($3::uuid[], $4::numeric[], $5::text[], $6::date[], $7::text[]) AS u(kalem, miktar, birim, termin, ref)`,
+    [talepId, teklifId, idler, satirlar.map((x) => x.miktar), satirlar.map((x) => x.birim), satirlar.map((x) => x.termin), satirlar.map((x) => x.logoSatirRef)]);
+  await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
+}
+export async function siparisBeklenenTesliminiYaz(db: Db, siparisId: number, termin: string | null): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE id = $1 AND beklenen_teslim IS DISTINCT FROM $2::date', [siparisId, termin]);
+}
+
 // 4419 S1: Logo'dan alınan talep doğrudan siparişe geçer (onaysız, Madde 3 a); geçiş tablosu bu yolu tanımaz, yalnız bu işlev yazar.
 export async function talebiLogodanSipariseGecir(db: Db, talepId: string): Promise<void> {
   await db.sorgu(`UPDATE satin_alma_talep SET durum = 'siparis_verildi', durum_zamani = now(), surum = surum + 1, guncelleme = now()
