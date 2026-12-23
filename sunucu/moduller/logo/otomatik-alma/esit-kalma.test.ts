@@ -418,6 +418,27 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     assert.deepEqual([(await goruldu(son.okuma)).statusCode, await farki('satin-alma-siparisi', 811)], [200, []]);
   });
 
+  test('EK-11 Logo\'da sonradan girilen termin ödeme planını yeniler; kapatılmış ya da teslim alınmış siparişin termini dolmaz, fark kalır', async () => {
+    const refler = [871, 872, 873];
+    for (const ref of refler) alisYaz(ref, [{ ref: ref * 10 + 1, kod, termin: null }]);
+    await tur('satin-alma-siparisi');
+    const [acik, kapali, gelmis] = [await alim(871), await alim(872), await alim(873)];
+    await ortam.sahip.sorgu("UPDATE satin_alma_siparis SET logo_kapatma_durumu = 'bekliyor' WHERE id = $1", [kapali.id]);
+    await ortam.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'teslim_alindi' WHERE id = $1", [gelmis.talep_id]);
+    const vadeler = async () => (await ortam.sahip.sorgu<{ vade: string }>('SELECT vade::text FROM finans_siparis_odemesi WHERE satin_alma_talep_id = $1', [acik.talep_id])).map((x) => x.vade);
+    const once = await vadeler();
+    for (const ref of refler) {
+      alisYaz(ref, [{ ref: ref * 10 + 1, kod, termin: '2027-03-10' }]);
+      degisti('satin-alma-siparisi', ref);
+    }
+    await tur('satin-alma-siparisi');
+    assert.deepEqual([(await alim(871)).satirlar, (await alim(872)).satirlar, (await alim(873)).satirlar], [['2027-03-10'], [null], [null]]);
+    assert.deepEqual([await farki('satin-alma-siparisi', 871), await farki('satin-alma-siparisi', 872), await farki('satin-alma-siparisi', 873)],
+      [[], [['termin', null, '2027-03-10']], [['termin', null, '2027-03-10']]]);
+    assert.equal(once.length, 1);
+    assert.notDeepEqual(await vadeler(), once);
+  });
+
   test('EK-9 satın alma: Logo\'da iptal ya da silinen siparişten mal kabulü olmayan iptal olur, olan kalır ve uyarır; Logo\'ya iptal yazılmaz', async () => {
     for (const ref of [821, 822, 823]) alisYaz(ref, [{ ref: ref * 10 + 1, kod }]);
     await tur('satin-alma-siparisi');

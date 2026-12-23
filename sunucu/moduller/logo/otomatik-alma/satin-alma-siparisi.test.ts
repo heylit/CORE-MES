@@ -604,4 +604,27 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual([(await satirlari(a.core_id!)).map((x) => x.termin), await eksikSatir(499)], [['2026-12-28', '2026-12-30'], 0]);
     assert.equal((await siparis(a.core_id!))?.beklenen_teslim, '2027-03-01');
   });
+
+  test('SE-5 (4763) dövizi Logo\'dakinden farklı ya da kapatılmış siparişe satır eklenmez, nedeniyle bekler; düzelince eklenir', async () => {
+    cokSatirli(580, 'ORN-SE-80', [[kartKodu, 15, 100, '2026-12-28'], ['SA-00010', 2, 10, '2026-12-28']]);
+    cokSatirli(581, 'ORN-SE-81', [[kartKodu, 16, 100, '2026-12-28'], ['SA-00010', 3, 10, '2026-12-28']]);
+    await tur(acanId, sonra(T0 + 500));
+    const [a, b] = [(await ayna(580))!, (await ayna(581))!];
+    assert.deepEqual([a.durum, b.durum, await eksikSatir(580), await eksikSatir(581)], ['alindi', 'alindi', 1, 1]);
+    const dovizYaz = (d: string) => ortam.sahip.sorgu(
+      'UPDATE satin_alma_teklif f SET para_birimi = $2, kur = 1 FROM satin_alma_siparis p WHERE p.id = $1 AND f.talep_id = p.talep_id AND f.id = p.teklif_id', [a.core_id, d]);
+    const kapatmaYaz = (d: string | null) => ortam.sahip.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = $2 WHERE id = $1', [b.core_id, d]);
+    await dovizYaz('USD');
+    await kapatmaYaz('bekliyor');
+    await kartEkle(10, 'sa-10');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00010'));
+    await uyanis(T0 + 501);
+    assert.deepEqual([await eksikSatir(580), (await ayna(580))?.nedenler, (await satirlari(a.core_id!)).length], [1, [SATIS_SIPARISI_ILETILERI.paraDegismis], 1]);
+    assert.deepEqual([await eksikSatir(581), (await ayna(581))?.nedenler, (await satirlari(b.core_id!)).length], [1, [LOGODAN_SIPARIS_ILETILERI.kapali], 1]);
+    await dovizYaz('TRY');
+    await kapatmaYaz(null);
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00010'));
+    await uyanis(T0 + 502);
+    assert.deepEqual([(await satirlari(a.core_id!)).length, (await satirlari(b.core_id!)).length], [2, 2]);
+  });
 });
