@@ -133,7 +133,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   // 4521: Onaya gönder, Onayla ve Yürürlüğe al aynı yerde tek düğmedir; ara satır açmaz. Notla gönderme, yalnızca onaylama ve geri
   // gönderme "⋯" menüsündedir.
   const anaIs = gonderir ? (
-    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} aria-label="Onaya gönder" onClick={gonder}><><span className="tc-rr1-genis-ad">Onaya gönder</span><span className="tc-rr1-dar-ad" aria-hidden="true">Gönder</span></></Dugme>
+    <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="next" disabled={duzen.mesgul} onClick={gonder}>Onaya gönder</Dugme>
   ) : onaylayabilir && V?.status === 'onay' ? (
     <Dugme className="tc-rr1-eylem-ana" tur="birincil" simge="check" disabled={duzen.mesgul} onClick={() => { onaylaSor(V); }}>Onayla</Dugme>
   ) : onaylayabilir && V?.status === 'onayli' ? (
@@ -159,12 +159,12 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const bantlar = agac.flatMap((id) => { const x = duzen.acilanTaslak(id); return x ? [{ id, ...x }] : []; });
   const banttaGeriAl = bantlar.some((x) => x.id === urunId);
   // Yinele yalnız geri alınmış değişiklik varken görünür; çoğu an satırda tek "Geri al" durur.
-  const geriAlDugmeleri = (id: string) => (duzen.duzenlenebilir(id) && (duzen.geriAlinabilir(id) || duzen.yinelenebilir(id)) ? (
+  const geriAlDugmeleri = (id: string, adli = false) => (duzen.duzenlenebilir(id) && (duzen.geriAlinabilir(id) || duzen.yinelenebilir(id)) ? (
     <span className="tc-rr1-geri-grup">
       <Dugme tur="ikincil" className="tc-rr1-kd" simge="back" aria-label="Geri al" disabled={!duzen.geriAlinabilir(id)} title="Geri al (Ctrl+Z)"
-        onClick={() => { duzen.geriAl(id, 'geri'); }} />
+        onClick={() => { duzen.geriAl(id, 'geri'); }}>{adli ? 'Geri al' : undefined}</Dugme>
       {duzen.yinelenebilir(id) && (
-        <Dugme tur="ikincil" className="tc-rr1-kd" simge="rotate" aria-label="Yinele" title="Yinele (Ctrl+Y)" onClick={() => { duzen.geriAl(id, 'ileri'); }} />
+        <Dugme tur="ikincil" className="tc-rr1-kd" simge="rotate" aria-label="Yinele" title="Yinele (Ctrl+Y)" onClick={() => { duzen.geriAl(id, 'ileri'); }}>{adli ? 'Yinele' : undefined}</Dugme>
       )}
     </span>
   ) : null);
@@ -217,9 +217,11 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
             <b>Rev {x.rev.no} taslağı açıldı</b>{x.kaynakNo !== null && x.kaynakNo !== x.yururlukteNo ? ` (Rev ${x.kaynakNo} içeriğinden)` : ''}
             {x.yururlukteNo !== null ? `, yürürlükteki Rev ${x.yururlukteNo} değişmedi.` : '.'}
           </span>
-          {geriAlDugmeleri(x.id)}
-          <Dugme tur="ikincil" className="tc-rr1-kd" simge="trash" disabled={duzen.mesgul} aria-label="Taslağı sil" title="Taslağı sil: değişikliklerin hepsinden vazgeç"
-            onClick={() => { silSor(x.id, x.rev); }}><span className="tc-rr1-genis-ad">Taslağı sil</span></Dugme>
+          <span className="tc-rr1-tbant-eylem">
+          {geriAlDugmeleri(x.id, true)}
+          <Dugme tur="ikincil" className="tc-rr1-kd" simge="trash" disabled={duzen.mesgul} title="Değişikliklerin hepsinden vazgeç"
+            onClick={() => { silSor(x.id, x.rev); }}>Taslağı sil</Dugme>
+          </span>
         </div>
       ))}
       {(duzen.sonDegisiklik || digerTaslaklar.length > 0 || durumNotu) && (
