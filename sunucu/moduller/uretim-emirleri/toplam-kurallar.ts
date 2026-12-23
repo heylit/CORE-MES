@@ -26,7 +26,9 @@ export const TOPLAM_NEDEN = 'Azaltmada neden zorunlu.';
 export const TOPLAM_URETEN = 'Eklenen üretim için üreteni seçin.';
 export const TOPLAM_KAPANIS_FARKLI = 'Kapanış adedi sayım toplamından farklı; bu operasyona buradan ekleme yapılmaz.';
 export const YENI_ENGEL = 'Kontrolden sonra yeni bir engel çıktı; listeyi yeniden onaylayın.';
-export const oncekiArtmali = (opNo: number): string => `Daha çoğu için önceki operasyonun (OP ${String(opNo)}) toplamı da artmalı; ikisi birlikte yazılabilir.`;
+export const oncekiArtmali = (opNo: number, kilit: string | null): string => (kilit === null
+  ? `Daha çoğu için önceki operasyonun (OP ${String(opNo)}) toplamı da artmalı; ikisi birlikte yazılabilir.`
+  : `Daha çoğu için önceki operasyonun toplamı da artmalı. OP ${String(opNo)}: ${kilit}`);
 export const acikKalacak = (opNo: number, neden: string): string => `OP ${String(opNo)} açık kalacak: ${neden}`;
 
 // Azaltma en yeni kayıttan geriye dağılır. engel: düzeltilemeyen kaydın nedeni; o kayıt atlanır.
