@@ -6,6 +6,8 @@
 // sürüyorsa çağıran onu sabit vermez: durdurulmuş sayılır, kalanı taşınır (3414-6 a). Taşınan iş elle
 // konduğu için donuk bölgede olabilir; sabit sayılması çağıranın kararıdır. Saf: takvim dışarıdan.
 
+import { tekIsKaynagi } from './girdi/kaynaklar-kurallar.ts';
+
 export type BagTuru = 'b' | 'o';
 export interface TasimaIsi {
   id: string; job: string; opNo: string; m: string; S: number; C: number; lot1: number;
@@ -54,9 +56,10 @@ export function tasimaItmesi(g: TasimaGirdisi, isId: string, m0: string, S0: num
     }
     return { bas, bit };
   };
-  // Tezgâhta öteki işlerin dolu aralıkları: yeri değişen iş yeni yerinde, öteki eski yerinde sayılır.
+  // Tezgâhta öteki işlerin dolu aralıkları: yeri değişen iş yeni yerinde, öteki eski yerinde sayılır. Kişinin bütün el tezgâhları tek kaynaktır:
+  // kişi aynı anda tek iş yapar (4840).
   const dolu = (m: string, haric: string) => [...g.isler.values()].filter((i) => i.id !== haric && !i.fas).map((i) => ({ id: i.id, ...yeri(i.id) }))
-    .filter((i) => i.m === m);
+    .filter((i) => tekIsKaynagi(i.m) === tekIsKaynagi(m));
   const carpan = (m: string, id: string, y: TasimaYeri) => dolu(m, id).find((a) => a.S < y.C - E && a.C > y.S + E);
   // t'den sonra tezgâhtaki en yakın boş yer (başka işi itmez); örtülü bağda öncülden önce bitmeyecek kadar geç başlar.
   const bosYer = (id: string, m: string, t: number, bitSiniri: number): TasimaYeri | 'uygunsuz' | 'ufuk' => {

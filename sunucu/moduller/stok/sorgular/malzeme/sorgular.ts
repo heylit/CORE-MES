@@ -115,16 +115,16 @@ export const belgeNoVarMi = async (db: Db, tablo: BelgeTablosu, no: string): Pro
   (await db.tek(`SELECT 1 FROM ${tablo} WHERE no = $1`, [no])) !== null;
 
 // ---- Mal kabul ------------------------------------------------------------------------------------------------------------------
-// 1246: GKK satırı, giriş hareketi karantinaya karar bekliyor yazılmış satın alma satırıdır (fason dönüşü mal kabul girişi değildir).
+// 1246: GKK satırı, giriş hareketi karantinaya karar bekliyor yazılmış satırdır (satın alma, "diğer", müşteri iadesi; fason dönüşü mal kabul girişi değildir).
 const GKK_SATIRI = `EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul'
   AND h.hedef_kalite_durumu = 'karar_bekliyor')`;
 export interface GirisKontroluHam {
-  id: number; malKabulNo: string; zaman: string; malzemeId: number; partiId: number; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null;
+  id: number; malKabulNo: string; malKabulTuru: string; zaman: string; malzemeId: number; partiId: number; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null;
   siparisSatirId: number | null; miktar: string; bekleyen: string;
 }
 // Düzeltilmemiş belgelerin GKK satırları; `bekleyen` partinin karantinadaki karar bekleyen bakiyesi. Kimlik verilmezse yalnız bekleyeni olanlar.
 export const girisKontroluSatirlari = (db: Db, idler: readonly number[] | null): Promise<GirisKontroluHam[]> => db.sorgu(
-  `SELECT s.id, m.no AS "malKabulNo", ${zamanMetni('m.zaman')} AS zaman, s.malzeme_id AS "malzemeId", s.parti_id AS "partiId", p.lot_no AS "lotNo",
+  `SELECT s.id, m.no AS "malKabulNo", m.tur AS "malKabulTuru", ${zamanMetni('m.zaman')} AS zaman, s.malzeme_id AS "malzemeId", s.parti_id AS "partiId", p.lot_no AS "lotNo",
           p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", s.siparis_satir_id AS "siparisSatirId", s.sayilan_miktar::text AS miktar,
           COALESCE((SELECT sum(b.miktar) FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
                      WHERE b.parti_id = s.parti_id AND k.tur = 'karantina' AND b.kalite_durumu = 'karar_bekliyor'), 0)::text AS bekleyen

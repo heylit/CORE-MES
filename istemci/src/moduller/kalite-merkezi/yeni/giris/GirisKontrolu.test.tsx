@@ -394,6 +394,23 @@ describe('GKK listesi ve formu (1246, 3117, 3118)', () => {
     expect(within(satir('MK-0001')).getByText('Satın alma')).toBeTruthy();
   });
 
+  it('4892: müşteri iadesi listede "Müşteri iadesi" kaynağıyla görünür; reddi müşteriye geri göndermedir, tedarikçi ve getiren yazılmaz', async () => {
+    const iade = { siparisNo: null, tedarikciAdi: null, iade: true } as const;
+    ac(MUHENDIS, 'giris-kontrolu', [{ ...GKK, malKabulSatirId: 14, malKabulNo: 'MK-0004', ...iade }]);
+    const satir = within(await screen.findByRole('table', { name: 'Bekleyen GKK' })).getByText('MK-0004').closest('tr')!;
+    expect(within(satir).getByText('Müşteri iadesi')).toBeTruthy();
+    expect(within(satir).queryByText('Siparişsiz giriş')).toBeNull();
+    cleanup();
+    ac(MUHENDIS, 'giris-kontrolu', [KARAR], {}, { tek: { ...KARAR, ...iade } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Karar bekleyen/ }));
+    fireEvent.click(await screen.findByText('MK-0002'));
+    const karar = await screen.findByLabelText(/^Karar/);
+    expect(within(karar).getByRole('option', { name: 'Red (müşteriye geri gönder)' })).toBeTruthy();
+    fireEvent.change(karar, { target: { value: 'red' } });
+    expect(screen.getByText(/müşteriye geri gönderme çıkışıyla/)).toBeTruthy();
+    expect(screen.queryByText(/tedarikçiye iade çıkışıyla|getirene iade çıkışıyla/)).toBeNull();
+  });
+
   it('Bugün: bekleyen satırın GKK düğmesi ve kısayol GKK sayfasına gider; Tümü listeyi açar', async () => {
     ac(MUHENDIS, '', [GKK]);
     const bolum = await screen.findByRole('region', { name: 'Kalite işleri' });

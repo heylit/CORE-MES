@@ -287,6 +287,7 @@ function compile(st){olcekKur(st.w);
     M[id].kisiler=PK.map((p,i)=>p.mk.has(id)?i:-1).filter(i=>i>=0);const kav=new Uint8Array(NS);for(const i of M[id].kisiler)for(let k=0;k<NS;k++)if(PK[i].av[k]>0)kav[k]=1;M[id].kav=kav;}
   for(const c of st.eksik||[]){const w=inst(c.gun,c.vardiya);if(!w)continue;
     if(c.grup==='ayar')addW(capAyar,w,-c.n);else{addW(capTot,w,-c.n);if(capG[c.grup])addW(capG[c.grup],w,-c.n);}}
+  kisiTezgahlariniBagla(M);
   const genW=[];for(let d=-1;d<HDAYS;d++)for(const sid of gun(d).vard){const w=inst(d,sid);if(w)genW.push(w);}
   const gen=merge(genW);
   const FS=Object.fromEntries((D.fasoncular||[]).map(f=>[f.id,f]));
@@ -575,8 +576,27 @@ function kilitYeri(o,lk,cx){if(!lk||lk.S==null||!isFinite(+lk.S)||+lk.S<cx.st.no
   const downHit=tezgahDuruslari(cx.st,c.m).some(d=>d.from<C-1e-9&&d.to>S+1e-9);
   return {id:o.id,job:o.job,m:c.m,S,Su,C,lot1:adv(M.rw,Su,Math.min(run,ilkRun(o,c,cx))),su,run,pin:1,kilit:1,why:{t:'kilit'},downHit,pay:c.pay||0};}
 /* Kilitli iş tezgâhın boş anını ilerletmez: önüne sığan iş kilitten önce yapılır, sığmayan kilitten sonra başlar (tMach). */
+/* 4840 a: kişinin her insanlı istasyonda ayrı el tezgâhı vardır (4300) ama kişi aynı anda tek işi yapar. Personel ve yetkinlik kısıtı açıkken
+   bunu kisiDagit sağlar ve plan ona bırakılır; biri kapalıyken kişinin kendi işleri burada sıraya girer, çünkü canlı plan da kişinin
+   işlerini tek kuyrukta dizer. Makinelerin operatör oranına dokunulmaz.
+   Aralık dakikasıyla tutulur: dilime yuvarlanırsa kısa işlerin arası açılır. Tek el tezgâhlı kişide tezgâhın kendi sırası yeter. */
+const EL_TEZGAHI=/^kisi-(\d+)(?:-\d+)?$/;
+/** @param {Record<string,any>} M */
+function kisiTezgahlariniBagla(M){/** @type {Record<string,string[]>} */const l={};
+  for(const id in M){const x=EL_TEZGAHI.exec(id);if(x)(l[x[1]]=l[x[1]]||[]).push(id);}
+  for(const k in l)if(l[k].length>1&&!l[k].every(id=>M[id].opOran>0&&M[id].kisiler))for(const id of l[k]){M[id].kisi=k;M[id].kisiTezgahlari=l[k];}}
+/* Aynı anda tek iş alan kaynak: tezgâh ya da birden çok el tezgâhı olan kişi. */
+/** @param {Derleme} cx @param {string} m @returns {string} */
+const tekIsKaynagi=(cx,m)=>cx.M[m]&&cx.M[m].kisi!==undefined?`kisi-${cx.M[m].kisi}`:m;
+/* Tezgâhta yer değişti: hızlı deneme önbelleği (evalOp) o tezgâhta, el tezgâhıysa kişinin öteki tezgâhlarında da geçersizdir. */
+/** @param {Derleme} cx @param {any} ctx @param {string} m */
+function yerDegisti(cx,ctx,m){for(const x of (cx.M[m]&&cx.M[m].kisiTezgahlari)||[m])ctx.ver[x]=(ctx.ver[x]||0)+1;}
+/** @param {Derleme} cx @param {any} ctx @param {any} r @param {boolean} [birak] */
+function kisiIsi(cx,ctx,r,birak){const k=cx.M[r.m]&&cx.M[r.m].kisi;if(k===undefined)return;const l=ctx.kisi[k]=ctx.kisi[k]||[];
+  if(!birak){l.push([r.S,r.C,r.id]);return;}
+  const i=l.findIndex((/** @type {any[]} */x)=>x[2]===r.id);if(i>=0)l.splice(i,1);}
 /** @param {Derleme} [cx] @param {any} [ctx] @param {any} [r] */
-function kilitKoy(cx,ctx,r){ctx.P[r.id]=r;(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);}
+function kilitKoy(cx,ctx,r){ctx.P[r.id]=r;(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);kisiIsi(cx,ctx,r);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);}
 function k0(t){return Math.max(0,Math.floor(t/SL+1e-9));}
 function k1(t){return Math.min(NS,Math.ceil(t/SL-1e-9));}
 /* Kayıtlı tezgâhın oranı dilimde açgözlü dağıtılır: en az yüklü kişi önce; kişinin oran toplamı 1'i, tezgâh sayısı enCok'u geçmez.
@@ -724,6 +744,7 @@ function tMach(o,c,cx,ctx,b,fast){
     const H0=UFUK*24,ufukDisi=C>H0+1e-9?workIn(M.rw,Math.max(Su,H0),C)+(Su>H0?workIn(M.sw,Math.max(s,H0),Su):0):0;
     if(b.fin>-Infinity&&C<b.fin+lastLot-1e-9){const need=b.fin+lastLot-C;s+=Math.max(need,SL);why={t:'rota',r:b.finRef,o:2};continue;}
     const kl=ctx.kilit&&ctx.kilit[c.m]&&ctx.kilit[c.m].find(([a,z])=>s<z-1e-9&&C>a+1e-9);if(kl){s=kl[1];why={t:'tezgah',r:kl[2]};continue;}
+    const ki=M.kisi!==undefined&&ctx.kisi[M.kisi]&&ctx.kisi[M.kisi].find(([a,z])=>s<z-1e-9&&C>a+1e-9);if(ki){s=ki[1];why={t:'kisi',r:ki[2]};continue;}
     /* 1310 a, 2513 a: kimlik ayarcı denetimi içindir (ayarciIster ayarsız adımı, ayarciBitis ayar süresini adımdan okur) */
     const r={id:o.id,S:s,Su,C,su};
     const bad=fast?null:checkUse(cx,ctx.u,M,r,o.aparat,o);
@@ -840,7 +861,7 @@ function zamanTanisi(z){
 function commit(cx,ctx,r){
   ctx.P[r.id]=r;
   if(r.fas){(ctx.fas[r.m.slice(1)]=ctx.fas[r.m.slice(1)]||[]).push([r.S,r.C]);return;}
-  const M=cx.M[r.m];ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;ctx.av[r.m]=Math.max(ctx.av[r.m]||0,r.C);ctx.lastFam[r.m]=cx.byId[r.id].aile;ctx.lastId[r.m]=r.id;
+  const M=cx.M[r.m];yerDegisti(cx,ctx,r.m);kisiIsi(cx,ctx,r);ctx.av[r.m]=Math.max(ctx.av[r.m]||0,r.C);ctx.lastFam[r.m]=cx.byId[r.id].aile;ctx.lastId[r.m]=r.id;
   addUse(cx,ctx.u,M,r,cx.byId[r.id].aparat);
   if(r.takim){ctx.omur=ctx.omur||{};for(const t of r.takim)ctx.omur[t.id]=t.sonra;}
 }
@@ -863,7 +884,7 @@ function yerineKoy(cx,ctx,r){
   if(r.fas||!ctx.dizi||!(ctx.dizi[r.m]||ctx.sirali.has(r.id))){commit(cx,ctx,r);return;}
   const l=ctx.dizi[r.m]=ctx.dizi[r.m]||[],o=cx.byId[r.id];let i=l.length;while(i>0&&l[i-1].S>r.S)i--;
   l.splice(i,0,{id:r.id,m:r.m,S:r.S,C:r.C,su:r.su,why:r.why,aile:o.aile});
-  ctx.P[r.id]=r;ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;addUse(cx,ctx.u,cx.M[r.m],r,o.aparat);
+  ctx.P[r.id]=r;yerDegisti(cx,ctx,r.m);kisiIsi(cx,ctx,r);addUse(cx,ctx.u,cx.M[r.m],r,o.aparat);
   if(r.takim){ctx.omur=ctx.omur||{};for(const t of r.takim)ctx.omur[t.id]=t.sonra;}
 }
 /* 4818: istasyonda elle sıradaki işler, listedeki yeriyle; once: o işten önce yerleşmesi gerekenler (listede kendinden hemen önceki). Listede
@@ -897,13 +918,13 @@ function elleSirasi(cx,U){
 /** @param {Derleme} cx @param {any} ctx @param {any} r */
 function yerAyir(cx,ctx,r){
   if(r.fas){commit(cx,ctx,r);return;}
-  ctx.P[r.id]=r;ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);
+  ctx.P[r.id]=r;yerDegisti(cx,ctx,r.m);kisiIsi(cx,ctx,r);(ctx.kilit[r.m]=ctx.kilit[r.m]||[]).push([r.S,r.C,r.id]);addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat);
 }
 /** @param {Derleme} cx @param {any} ctx @param {any} r */
 function yerBirak(cx,ctx,r){
   delete ctx.P[r.id];
   if(r.fas){const l=ctx.fas[r.m.slice(1)]||[],i=l.findIndex((/** @type {number[]} */x)=>x[0]===r.S&&x[1]===r.C);if(i>=0)l.splice(i,1);return;}
-  ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;const l=ctx.kilit[r.m],i=l.findIndex((/** @type {any[]} */x)=>x[2]===r.id);if(i>=0)l.splice(i,1);
+  yerDegisti(cx,ctx,r.m);kisiIsi(cx,ctx,r,true);const l=ctx.kilit[r.m],i=l.findIndex((/** @type {any[]} */x)=>x[2]===r.id);if(i>=0)l.splice(i,1);
   addUse(cx,ctx.u,cx.M[r.m],r,cx.byId[r.id].aparat,-1);
 }
 /* İşin, d anına kadar biten en geç yeri; erken verilirse en erken yeri. Bitiş başlangıçla birlikte ilerlediği için ikiye bölerek aranır; en
@@ -1014,7 +1035,7 @@ function takvimliCoz(st,mode,base,opt){
 function schedule(st,mode,base,opt={}){
   /* 3793: tek kaynağa düştüğü için bölünmeyen adım (st.tekPay) eski derlemede hâlâ paylıysa yeniden derlenir */
   const cx0=opt.cx||compile(st),cx=st.tekPay&&Object.keys(cx0.otoBolunen||{}).some(id=>st.tekPay[id])?compile(st):cx0;
-  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{},bitissiz:new Set()};
+  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},kisi:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{},bitissiz:new Set()};
   const all=cx.ops.filter(o=>o.c.length);let ps=0,ss=0,n=0;for(const o of all){const c=o.c.find(x=>!x.fas);if(c){ps+=c.su+c.run;ss+=c.su;n++;}}
   ctx.pbar=n?ps/n:4;ctx.sbar=n?Math.max(.1,ss/n):.5;
   const now=st.now,frz=now+(st.w.dondurma||0);
@@ -1257,6 +1278,9 @@ function siraUyarilari(plan,st,cx){
   /** @type {{j: string, id: string, txt: string}[]} */const out=[];const goruldu=new Set();
   /** @type {Map<string, {an:number, neden:string|null}>} */const anlar=new Map();
   const hazir=(/** @type {any} */r)=>{let h=anlar.get(r.id);if(!h){h=hazirAni(plan,st,cx,r);anlar.set(r.id,h);}return h;};
+  /* Kişi öteki el tezgâhında çalışıyorsa bu tezgâh boş beklemiyordur (4840). */
+  const baskaIste=(/** @type {string} */m,/** @type {number} */a,/** @type {number} */z)=>(cx.M[m].kisiTezgahlari||[]).filter((/** @type {string} */x)=>x!==m).flatMap((/** @type {string} */x)=>byM[x]||[])
+    .reduce((/** @type {number} */t,/** @type {any} */r)=>r.S<z&&r.C>a?t+workIn(cx.M[m].rw,Math.max(a,r.S),Math.min(z,r.C)):t,0);
   for(const m in byM){const l=byM[m].sort((a,b)=>a.S-b.S),ad=tezgahAdiPlan(cx,m);
     if(!l.some(r=>oyn(r)&&rk(r)!==Infinity))continue;
     let bos=st.now,enBuyuk=-Infinity;/** @type {{a:any,saat:number}[]} */const bekle=[];
@@ -1269,7 +1293,7 @@ function siraUyarilari(plan,st,cx){
             :on?`${on.id} işinden önceki boşluğa sığmıyor, ${b.id} sığdı`:`${ad}: kaynak (personel, aparat, ayar) o saatte uygun değil`}`});}}
       if(a.S<=onceBos+1e-6)continue;
       let bas=Infinity;for(let k=i+1;k<l.length;k++){const y=l[k];if(oyn(y)&&rk(y)>ra&&y.why&&y.why.t==='tezgah')bas=Math.min(bas,hazir(y).an);}
-      const M=cx.M[m],saat=M&&bas<a.S?workIn(M.rw,Math.max(bas,onceBos),a.S):0;if(saat>=0.1)bekle.push({a,saat});}
+      const M=cx.M[m],ilk=Math.max(bas,onceBos),saat=M&&bas<a.S?workIn(M.rw,ilk,a.S)-baskaIste(m,ilk,a.S):0;if(saat>=0.1)bekle.push({a,saat});}
     if(!bekle.length)continue;
     /* Makine başına tek satır: en uzun bekleme, ötekilerin sayısı ve toplamı. */
     bekle.sort((x,y)=>y.saat-x.saat);const {a,saat}=bekle[0],h=hazir(a),kalan=bekle.slice(1).reduce((t,x)=>t+x.saat,0),sa=(/** @type {number} */x)=>`${Math.round(x*10)/10} sa`;

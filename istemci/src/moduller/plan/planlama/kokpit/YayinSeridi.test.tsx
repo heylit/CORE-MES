@@ -322,6 +322,31 @@ describe('canlıya alma şeridi: kişinin taslağı', () => {
     expect(govdeler(post, ONIZLEME)).toHaveLength(0);
   });
 
+  it('4857: plan eskimişse şerit kaç işin geciktiğini söyler ve karar kapanır; Planı güncelle bütün işleri yeniden dizer, sonra karar açılır', async () => {
+    let l: unknown[] = [];
+    const ESKIMIS = { ...DENETIM, planEskidi: { adet: 4, baslangic: '2026-10-21T07:00:00Z', dakika: 60 }, itilen: [{ emirNo: 'ORN-E-1', opNo: 10, parca: null, k: '3.10', onizleme: '2026-10-21T07:00:00Z', yeni: '2026-10-21T08:00:00Z' }] };
+    const { post } = sunucu({
+      taslak: () => taslakCevabi(l), fark: () => farkKur({ gonderme: l.length > 0 ? TASLAKLI : GONDERME }), onizleme: () => (l.length > 0 ? { ...DENETIM, planEskidi: null } : ESKIMIS),
+      ek: { '/plan/taslagim/komut': () => { l = [satir('Plan yeniden planlandı'), DIZ]; return taslakCevabi(l); } },
+    });
+    ac(); const s = seritAc();
+    expect(await s.findByText(/Plan eskidi: başlama saati geçmiş 4 iş başlamadı \(en eskisi 21\.10 Çar 10:00\)/)).toBeTruthy();
+    expect(s.getByText('Plan güncellenince açılır.')).toBeTruthy();
+    for (const ad of ['Canlıya al', 'Onaya gönder']) expect((await kararDugmesi(ad)).disabled).toBe(true);
+    // İtilen işler güncellenince kalkar; eskimiş planda ayrıca listelenmez.
+    expect(s.queryByText(/ORN-E-1 OP 10.*yerleş/)).toBeNull();
+    // Veri güncel ama saatler geride: iki satır yan yana durmaz.
+    expect(s.queryByText('Plan güncel veriyle kuruldu')).toBeNull();
+    fireEvent.click(s.getByRole('button', { name: 'Planı güncelle' }));
+    await acikDugme();
+    expect(s.queryByText(/Plan eskidi/)).toBeNull();
+    expect(s.getByText('Plan güncel veriyle kuruldu')).toBeTruthy();
+    const komutlar = post.mock.calls.filter((x) => String(x[0]).startsWith('/plan/taslagim') && JSON.stringify(x[1]).includes('yeniden-planla'));
+    expect(komutlar).toHaveLength(1);
+    expect(JSON.stringify(komutlar[0]![1])).toContain('{"tur":"yeniden-planla","isler":["*"]}');
+    expect(govdeler(post)).toHaveLength(0);
+  });
+
   it('Değişiklikleri sil şeritte onay ister; Kalsın hiçbir şey yazmaz', async () => {
     let l: unknown[] = [satir('3.10 → T2'), DIZ];
     const { post } = sunucu({ taslak: () => taslakCevabi(l), fark: () => farkKur({ gonderme: l.length > 0 ? TASLAKLI : GONDERME }), ek: { '/plan/taslagim/vazgec': () => { l = []; return taslakCevabi([]); } } });

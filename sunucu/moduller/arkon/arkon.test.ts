@@ -362,6 +362,33 @@ describe('arkon (gerçek PostgreSQL)', () => {
     assert.equal((await istek(yonetici, 'POST', `/arkon/belgeler/gauges/${kimlik}/sil`, { kaynak: 'c1' })).durum, 403);
   });
 
+  test('4904: operatör yalnız seçebileceği ölçü aletini ve yalnız no, tür, vade alanlarıyla okur; geçmiş, sertifika ve kişi gitmez', async () => {
+    const sahip = ortam!.sahip;
+    const tur = await sahip.tek<{ id: number }>("SELECT id FROM olcu_aleti_turu WHERE ad = 'Kumpas'");
+    const ekle = async (no: string, gunOnce: number | null, disi = false) => {
+      const a = await sahip.tek<{ id: number }>("INSERT INTO olcu_aleti (no, tur_id, ad, yer, periyot_gun, kullanim_disi, kullanim_disi_nedeni) VALUES ($1, $2, 'Gizli ad', 'Gizli yer', 90, $3, $4) RETURNING id", [no, tur!.id, disi, disi ? 'kırık' : null]);
+      if (gunOnce !== null) await sahip.sorgu("INSERT INTO kalibrasyon_kaydi (alet_id, tarih, kisi_id, sonuc, sertifika_no) VALUES ($1, current_date - $2::int, $3, 'uygun', 'GIZLI-S')", [a!.id, gunOnce, operatorId]);
+      return `tmi-alet-${String(a!.id)}`;
+    };
+    const gecerli = await ekle('ARK-4904-1', 10);
+    const gorunmez = [await ekle('ARK-4904-2', 200), await ekle('ARK-4904-3', null), await ekle('ARK-4904-4', 10, true)];
+    const liste = (await istek<BelgelerCevabi>(operator, 'GET', '/arkon/belgeler/gauges')).govde.belgeler;
+    const govde = liste.find((b) => b.kimlik === gecerli)?.govde as Record<string, unknown>;
+    assert.deepEqual(Object.keys(govde).sort(), ['id', 'interval', 'last', 'no', 'status', 'type']);
+    assert.equal(govde['no'], 'ARK-4904-1');
+    for (const k of gorunmez) {
+      assert.equal(liste.some((b) => b.kimlik === k), false);
+      assert.equal((await istek<BelgeCevabi>(operator, 'GET', `/arkon/belgeler/gauges/${k}`)).govde.belge, null);
+    }
+    const tek = (await istek<BelgeCevabi>(operator, 'GET', `/arkon/belgeler/gauges/${gecerli}`)).govde.belge;
+    assert.deepEqual(tek?.govde, govde);
+    assert.equal(JSON.stringify(liste).includes('izli'), false);
+    assert.equal(JSON.stringify(liste).includes('GIZLI'), false);
+    const yoneticininki = (await istek<BelgelerCevabi>(yonetici, 'GET', '/arkon/belgeler/gauges')).govde.belgeler;
+    assert.equal(gorunmez.every((k) => yoneticininki.some((b) => b.kimlik === k)), true);
+    assert.equal((await istek(operator, 'POST', `/arkon/belgeler/gauges/${gecerli}/yaz`, { taban: tek?.surum ?? null, govde: { no: 'X' }, kaynak: 'c1' })).durum, 403);
+  });
+
   test('tesis, iş merkezi kısıtı CORE\'dan okunur; CORE ayarı Arkon\'dan yazılamaz, yönetici ayarını yalnız Arkon yöneticisi yazar', async () => {
     const t = await istasyonKur();
     const plant = await istek<BelgeCevabi>(operator, 'GET', '/arkon/belgeler/kv/plant');

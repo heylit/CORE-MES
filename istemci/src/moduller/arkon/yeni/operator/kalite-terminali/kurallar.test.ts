@@ -25,6 +25,8 @@ describe('karar kuyruğu', () => {
     expect(g.map((s) => s.deger)).toEqual(['kabul', 'sartli_kabul', 'red']);
     expect(g.every((s) => s.gerekce)).toBe(true);
     expect(g.filter((s) => s.tehlikeli).map((s) => s.deger)).toEqual(['sartli_kabul', 'red']);
+    const redAlti = (kayit: ReturnType<typeof giris>) => kararSecenekleri({ tur: 'giris', anahtar: 'g', kayit }).find((s) => s.deger === 'red')?.alt;
+    expect([redAlti(giris('karar_bekliyor')), redAlti({ ...giris('karar_bekliyor'), iade: true })]).toEqual(['Tedarikçiye iade; NCR açılır', 'Müşteriye geri gönderilir; NCR açılır']);
   });
 
   it('GKK bekleyen giriş önce miktar ister', () => {

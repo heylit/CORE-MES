@@ -104,6 +104,11 @@ export function kisiTezgahiCoz(m: string): { kisiId: number; istasyonId: number 
   const kisiId = Number(r[1]), istasyonId = r[2] === undefined ? null : Number(r[2]);
   return kisiId > 0 && (istasyonId === null || istasyonId > 0) ? { kisiId, istasyonId } : null;
 }
+// Aynı anda tek iş alan kaynak: kişinin bütün el tezgâhları tek kaynaktır (4840), makine kendisidir.
+export function tekIsKaynagi(m: string): string {
+  const k = kisiTezgahiCoz(m);
+  return k === null ? m : `${KISI_TEZGAH_ONEKI}${String(k.kisiId)}`;
+}
 function elKisileri(o: KaynakDilimiOkumasi): { id: number; ad: string; vardiya: string; gruplar: number[] }[] {
   if (o.istasyon === null || o.kisiler === null) return [];
   const insanli = new Set(o.istasyon.istasyonlar.filter((i) => i.insanli === true).map((i) => i.id));

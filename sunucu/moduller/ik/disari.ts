@@ -43,6 +43,7 @@ export { cumartesiIsGunu } from './servis.ts';
 
 // Kart #1322 (Arkon Operatör Özetim): kişinin fazla mesaisi, izinleri ve kalan yıllık izni. Kişi `ik_personel.kisi_id` ile eşleşir; bağı yoksa
 // null döner. Yetki ve kapsam çağıranın ucundadır. Tarihler YYYY-AA-GG, aralıklar iki ucu dahil.
+export { genelIzinTuru } from './kurallar.ts';
 export { kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from './servis.ts';
 // kisininIzinleri'nin toplu hâli (Vardiya takvimi, yük testi 2026-10-18): tek sorgu; personel kaydı olmayan kişi haritada yoktur.
 export { kisilerinIzinleri } from './servis.ts';

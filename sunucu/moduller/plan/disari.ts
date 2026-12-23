@@ -92,7 +92,7 @@ export const bekleyenSiralar = (db: Db, isEmriIdleri: readonly number[]): Promis
 // Yazılamayan (sunucuda olmayan ya da kapsam dışı makine, kullanımda olmayan vardiya) atlanır. sabitler (B-2500-1): çalışmada sabitlenen
 // işlerin `emirNo|opNo` anahtarı; önizlemedeki saatine konur ve kilitlenir.
 export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
-  ad: string; kuyruklar: unknown; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>;
+  ad: string; kuyruklar: unknown; planSurumu?: number; ekMesai?: readonly { makineId: number; gun: string; vardiyaId: number; personelId: number | null }[]; sabitler?: ReadonlySet<string>; simdi?: number;
 }): Promise<{ taslak: { id: number; surum: number }; yazilan: number; atlanan: number; ekMesai: { yazilan: number; atlanan: number }; itilen?: KuyrukYazCevabi['itilen']; yerlesmeyen?: KuyrukYazCevabi['yerlesmeyen']; yakinsamadi?: KuyrukYazCevabi['yakinsamadi'] }> {
   if (!islemVarMi(k, 'plan.studyo') || !islemVarMi(k, 'plan.yaz')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
   const ad = senaryoGovdesi.safeParse({ ad: g.ad });
@@ -100,7 +100,7 @@ export async function calismaTaslagiYaz(db: Db, k: Kullanici, g: {
   const govde = kuyrukYazGovdesi.omit({ taslak: true }).safeParse({ kuyruklar: g.kuyruklar, planSurumu: g.planSurumu });
   if (!govde.success) throw dogrulama(govde.error.issues[0]?.message ?? 'Geçersiz kuyruk.', 'kuyruklar');
   const id = await taslakAc(db, ad.data.ad, null, k.id);
-  const { cevap: y, ekMesai } = await kuyruklariYazIc(db, k, { ...govde.data, taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler);
+  const { cevap: y, ekMesai } = await kuyruklariYazIc(db, k, { ...govde.data, taslak: { id, surum: (await senaryo(db, id))!.surum }, ekMesai: [...(g.ekMesai ?? [])] }, true, g.sabitler, g.simdi);
   return { taslak: { id: y.taslak, surum: (await senaryo(db, y.taslak))!.surum }, yazilan: y.yazilan, atlanan: y.atlanan, ekMesai, ...(y.itilen ? { itilen: y.itilen } : {}), ...(y.yerlesmeyen ? { yerlesmeyen: y.yerlesmeyen } : {}), ...(y.yakinsamadi ? { yakinsamadi: y.yakinsamadi } : {}) };
 }
 

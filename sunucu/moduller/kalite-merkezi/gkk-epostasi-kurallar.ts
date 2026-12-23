@@ -4,11 +4,14 @@ import type { EpostaEki } from '../bildirim/disari.ts';
 
 // KM-EP-1 (4686): giriş kontrolü e-postasının ayrıntısı. Kontrol notu, NCR gerekçesi ve fiyat verilmez.
 type Ayrinti = NonNullable<EpostaEki['ayrinti']>;
-export type GkkLotu = Pick<KmGirisKaydi, 'gkkNo' | 'malKabulNo' | 'siparisNo' | 'tedarikciAdi' | 'malzemeKod' | 'malzemeAd' | 'birim' | 'partiEtiketi' | 'durum' | 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'ncrNo'>;
+export type GkkLotu = Pick<KmGirisKaydi, 'gkkNo' | 'malKabulNo' | 'iade' | 'siparisNo' | 'tedarikciAdi' | 'malzemeKod' | 'malzemeAd' | 'birim' | 'partiEtiketi' | 'durum' | 'kabulMiktar' | 'hataliMiktar' | 'karar' | 'ncrNo'>;
 
-export const GKK_KARARI_ADI: Readonly<Record<NonNullable<KmGirisKaydi['karar']>, string>> = {
+const GKK_KARARI_ADI: Readonly<Record<NonNullable<KmGirisKaydi['karar']>, string>> = {
   kabul: 'Olduğu gibi kabul', sartli_kabul: 'Şartlı kabul', red: 'Ret, tedarikçiye iade',
 };
+// 4892: müşteri iadesinin reddi tedarikçiye değil müşteriye gider.
+export const gkkKarariAdi = (x: Pick<GkkLotu, 'karar' | 'iade'>): string | null =>
+  (x.karar === null ? null : x.karar === 'red' && x.iade === true ? 'Ret, müşteriye geri gönderim' : GKK_KARARI_ADI[x.karar]);
 const tekil = (l: readonly (string | null)[]): string[] => [...new Set(l.filter((x): x is string => x !== null && x !== ''))];
 const hataliMi = (x: Pick<GkkLotu, 'hataliMiktar'>): boolean => Number(x.hataliMiktar ?? '0') > 0;
 const kabulluMu = (x: Pick<GkkLotu, 'kabulMiktar'>): boolean => Number(x.kabulMiktar ?? '0') > 0;
@@ -26,7 +29,7 @@ const kayitlar = (lotlar: readonly GkkLotu[], ek: readonly (string | null)[] = [
 export const hataliLotEpostasi = (x: GkkLotu, yapan: string | null): Ayrinti => ({ ...ortak([x], yapan), varyant: 'hatali', bagliKayit: kayitlar([x]), sonuc: 'Hatalı miktar var' });
 export const kararBekleyenEpostasi = (x: GkkLotu, yapan: string | null): Ayrinti => ({ ...ortak([x], yapan), bagliKayit: kayitlar([x]) });
 export const kararEpostasi = (x: GkkLotu, yapan: string | null): Ayrinti => ({
-  ...ortak([x], yapan), varyant: 'karar', bagliKayit: kayitlar([x], [x.ncrNo]), sonuc: x.karar === null ? null : GKK_KARARI_ADI[x.karar],
+  ...ortak([x], yapan), varyant: 'karar', bagliKayit: kayitlar([x], [x.ncrNo]), sonuc: gkkKarariAdi(x),
 });
 
 // Belgenin kontrolü bitti mi: bekleyen lot yok ve en az bir lottan kabul çıktı. Son biten lot hatalı olsa da kabul edilenler duyurulur.

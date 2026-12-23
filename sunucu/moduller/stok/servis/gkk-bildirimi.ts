@@ -8,7 +8,7 @@ import { gkkBekleyenEpostasi, malKabulEpostasi, type GirenKalem } from '../mal-k
 import * as sorgular from '../sorgular.ts';
 
 // 3596: stoğa giren satırın bildirim künyesi (mal kabul yapıldı, GKK bekliyor); yazım sonunda toplu gönderilir.
-export interface GirenSatir extends GirenKalem { satirId: number }
+export interface GirenSatir extends GirenKalem { satirId: number; iade: boolean }
 type Belge = Pick<sorgular.MalKabulHam, 'id' | 'no' | 'kisiId'>;
 
 // 3596: tek malzemeli belgede kod ve ad; çok malzemede "n kalem". Tedarikçi tek ise yazılır (siparişsiz satırda yok).
@@ -54,7 +54,7 @@ export async function gkkBekliyorBildir(db: Db, belge: Belge, girenler: readonly
   const ayrinti = await bekleyenAyrintisi(db, belge, bekleyen.map((x) => x.satirId));
   for (const [i, x] of bekleyen.entries()) {
     await bildirimGonder(db, {
-      tur: 'stok.gkk-bekliyor', kayitNo: belge.no, baslik: `GKK bekliyor: ${x.ad ?? x.kod ?? 'malzeme'}`.slice(0, 200),
+      tur: 'stok.gkk-bekliyor', kayitNo: belge.no, baslik: `GKK bekliyor${x.iade ? ' (müşteri iadesi)' : ''}: ${x.ad ?? x.kod ?? 'malzeme'}`.slice(0, 200),
       metin: `${x.miktar}${x.birim ? ` ${x.birim}` : ''} karantinada, ${belge.no}${x.tedarikci ? ` (${x.tedarikci})` : ''}.`,
       haric: belge.kisiId, kaynakKimlik: gkkKaynagi(x.satirId), alanlar: { tedarikci: x.tedarikci, malzeme_kodu: x.kod }, eposta: { ayrinti }, epostaYok: i > 0,
     });

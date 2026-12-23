@@ -172,11 +172,11 @@ const YALNIZ_YONETICI: readonly ArkonRolu[] = ['admin'];
 
 // Okuma: depoyu bugün okuyan ekranların rolleri (arkon/web/src/app: bakim-raporlar.ts MaintApp ve raporlar, pano-planlama.ts pano;
 // kalite.ts kalibrasyon uyarısı; hazirlik.ts ve cizim-studyosu.ts çizimler). Paket, sonuç, numune isteği, planlı duruş, malzeme isteği ve
-// kv ayarlarını operatör ekranı ve açılış da okur: herkese açıktır. gauges açılışta herkesçe istenir ama yalnız kalite ekranı kullanır
-// (ortak-ayarlar.ts:145 hatayı yutar). Tablo yazma tablosu gibi tabandır: kv/perms genişletse de sunucu bununla sınırlar.
+// kv ayarlarını operatör ekranı ve açılış da okur: herkese açıktır. gauges'u operatör kendi ölçüsünü aletle kaydetmek için okur (4904);
+// ona yalnız seçebileceği aletler sınırlı alanla gider (operatorAleti). Tablo yazma tablosu gibi tabandır: kv/perms genişletse de sunucu bununla sınırlar.
 const DEPO_OKUYUCULARI: Readonly<Partial<Record<ArkonDeposu, readonly ArkonRolu[]>>> = {
   maint: ['admin', 'plan', 'prep', 'quality', 'maint', 'lead'],
-  gauges: ['admin', 'plan', 'prep', 'quality', 'lead'],
+  gauges: ['admin', 'plan', 'prep', 'quality', 'lead', 'operator'],
   draws: ['admin', 'plan', 'prep'],
 };
 
@@ -2827,6 +2827,15 @@ export function arkonAletleri(aletler: readonly TmiAleti[]): Record<string, unkn
       ...(k.sertifikaNo === null ? {} : { cert: k.sertifikaNo }), ...(k.aciklama === null ? {} : { note: k.aciklama }),
     })),
   }));
+}
+
+// 4904: operatöre yalnız ölçümde seçebileceği alet gider: kullanımda ve kalibrasyonu geçerli (istemcide ortak/cizim/cekirdek/olcum-aleti.ts
+// aletGecerliMi). Kalibrasyon geçmişi, sertifika, kişi, yer ve ad gitmez. Seçemeyeceği alet için null.
+export function operatorAleti(alet: unknown, simdi: number): Record<string, unknown> | null {
+  const son = alanOku(alet, 'last');
+  const periyot = alanOku(alet, 'interval');
+  if (alanOku(alet, 'status') === 'out' || typeof son !== 'number' || typeof periyot !== 'number' || son + periyot * 86_400_000 < simdi) return null;
+  return { id: alanOku(alet, 'id'), no: alanOku(alet, 'no'), type: alanOku(alet, 'type'), interval: periyot, last: son, status: 'ok' };
 }
 
 // Rol panosu sayıları Arkon ekranlarının kendi süzgeçleridir: Hazırlık'ta yayına girmemiş paket (taslak ya da incelemede, hazirlik.ts PSTAT),

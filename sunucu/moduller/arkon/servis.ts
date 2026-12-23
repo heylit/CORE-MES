@@ -39,7 +39,7 @@ import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, e
 import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
-import { izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
+import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ekipCagrisiBildir } from '../bildirim/disari.ts';
 import { kayitlaraBagliBelgeler, yayindakiBelgeDosyasi, yayindakiBelgeler, yayindaOzetMi } from '../belge-merkezi/disari.ts';
@@ -67,7 +67,7 @@ import {
   KUYRUK_ILETILERI, SAHA_ATAMASI_ILETILERI, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, halAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri,
   plansizKaynak, rotaAnahtari, sablonPaket, tabanCoz, tmiAlanlariniYaz, tmiBirlesikSurum, hurdaNedenleriniCevir, stokaBagliMi, stokDurumuyla, stokIstegiKaynagi, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, numuneTeslimAlma, numuneTeslimAlindiDamgala, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariGirdisi, lotKarariKoru, lotPaketi, lotKarariDamgala, KALITE_KARARI_ROLLERI,
   icerikSurumu, planYokDamgala, eksikleReddi, gondermeDenetimi, yeniYayinMi, gondermeDurdurIletisi, gondermeIziniKoru, gondermeUyarisiDamgala, uyariBirlestir, baslatmaKaydiKarti, kayittakiKuralGecisi, KURAL_GECISI_ALANI, KURAL_GECISI_KAYDI_YOK, KURAL_GECISI_BASKASININ, KURAL_GECISI_COZULDU, guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hazirVeriyiBol, hazirVeriyiDoldur, hazirIsaretKaynagi, gelenIsaretiAt, acikIstekMi, alanOku, istekKmPlani, istekKarari, kmKarariniAynala, periyodikNumuneler, periyodikRetAcik, numuneTeslimKaynagi, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, ilkParcaGereksinimi, ilkParcaSecimiCoz, ilkParcaKuraliDegisti, ilkParcaKuraliOku, tmiAqlPlani, iletiKonumu, kapsamdaMiKisitli, konumBosMu, kayitKonumu, kayitSutunlari, konumKimlikleri, ikinciKontrolEksik, ilkParcaOlculeri, gizliYansimaTuru, gecikmeliSayimReddi, tmiRetIletisi, ilkParcaSayimiAsildi, kararBekleyenAdet, KARAR_BEKLIYOR_ALANI, yenidenIlkParcaTabani, ILK_PARCA_ADEDI, ilkParcaYenidenSorulur, yenidenIlkParcaAcik, yenidenKarariDamgala, yenidenKarariDegisti, kodlarAyir, konumCoz, okuyabilirMi, paketEmri, paketIstasyonuReddi, paketKonumu, paketMakinesi, tesisHaritasiKur, baskasininKaydi, kayitGovdesi, kayitReddi, gunlukSatirlari, iptalKapanisi, iptalKapanisiniKoru, IPTAL_KAPANIS_NEDENI, silmeCakisiyorMu, sunucuIletisiMi, tesisKur, tmiAyariMi, yazimCakisiyorMu, arkonVardiyalari, arkonTatilleri, arkonAletleri, TMI_AYARLARI,
-  BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
+  BITMIS_BITIR, DOSYA_KOTASI, olcumAletleri, operatorAleti, islemImzasi, yoklamaDenetimiGecerli, katilimYolu, tmidekiDurum, ZATEN_CALISIYOR, GIZLI_YANSIMA_TURLERI, SAYIM_BEKLIYOR_UYARISI, ILETI_HIZI, ISTEK_KILIT_BUTCESI_MS, KILIT_BEKLEME_MS, KUYRUK_DEGISIKLIK_YOK, HAZIRLIK_DEGISIKLIK_YOK, arizaCagrisi, SAYIM_ERTELEME, yansimaNedeni, yansimaSirasi, YANSIYAN_KAYITLAR, yansimaKarari, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, alanYetkisiReddi, belgeRoluReddi, eskiOnayiKoru, bekletmeAlaniniEkle, sayimKaynagiAlaniniEkle, smartesCalismaAlaniniEkle, type SmartesCalismaAlani, adayMakineleriAlaniniEkle, ayniIstasyonAdayKodlari, calisilanMakineKodlari, calisilanMakinelerAlaniniEkle, bitisYazilmadiAlaniniEkle, TEK_MAKINE, bitenEmirIsareti, bitmisIsReddi, hizSiniriAsildi, iletiReddi, kayitRoluReddi, kisiAlanlariniDoldur, yazmaReddi, yayinEksigi, yerelPaketReddi, yeniSurum, yetkiMatrisi, yuklemeKotasiHatasi,
   cizimRevizyonuReddi, malzemeCizimleri, merkezDosyaAdi, merkezDosyaTipi, merkezDurumu, paketMerkezDosyalari, merkezTuruMu, merkezdenAlabilirMi, merkezDurumunuOkuyabilirMi,
   HAZIRLIK_MADDESI_ILETILERI, hazirlikMaddesiOlayReddi, cihazBaglayabilir,
   KAYIT_YAZARLARI, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_MESGUL, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, kendiSayimYenidenReddi,
@@ -867,14 +867,25 @@ async function hazirVerisiyle<T extends { govde: unknown }>(db: Db, belgeler: re
   return belgeler.map((b) => (hazirIsaretKaynagi(b.govde) === null ? b : { ...b, govde: hazirVeriyiDoldur(b.govde, satirlar) }));
 }
 
-async function okuyabilir(db: Db, kullanici: Kullanici, depo: ArkonDeposu): Promise<void> {
-  if (!okuyabilirMi(depo, await rolGerekli(db, kullanici))) throw yetkiYok(ILETILER.okumaRolu);
+async function okuyabilir(db: Db, kullanici: Kullanici, depo: ArkonDeposu): Promise<ArkonRolu> {
+  const rol = await rolGerekli(db, kullanici);
+  if (!okuyabilirMi(depo, rol)) throw yetkiYok(ILETILER.okumaRolu);
+  return rol;
+}
+
+function operatorAletleri<T extends { surum: number; govde: unknown }>(aletler: readonly T[]): T[] {
+  const simdi = Date.now();
+  return aletler.flatMap((a) => {
+    const govde = operatorAleti(a.govde, simdi);
+    return govde === null ? [] : [{ ...a, surum: icerikSurumu(govde), govde }];
+  });
 }
 
 export async function belgeler(db: Db, kullanici: Kullanici, depo: ArkonDeposu, secim: { hazirsiz?: boolean } = {}) {
-  await okuyabilir(db, kullanici, depo);
+  const rol = await okuyabilir(db, kullanici, depo);
   const hazirsiz = depo === 'pkgs' && secim.hazirsiz === true;
-  const ham = await belgelerHam(db, depo);
+  const okunan = await belgelerHam(db, depo);
+  const ham = depo === 'gauges' && rol === 'operator' ? operatorAletleri(okunan) : okunan;
   const dolu = depo === 'pkgs' && !hazirsiz ? await hazirVerisiyle(db, ham) : ham;
   const tumu = dolu
     .map((b) => (hazirsiz ? { ...b, govde: hazirVeriyiAyikla(b.govde) } : b))
@@ -913,8 +924,9 @@ async function belgeBul(db: Db, depo: ArkonDeposu, kimlik: string) {
 }
 
 export async function belge(db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimlik: string) {
-  await okuyabilir(db, kullanici, depo);
+  const rol = await okuyabilir(db, kullanici, depo);
   let bulunan = await belgeBul(db, depo, kimlik);
+  if (bulunan !== null && depo === 'gauges' && rol === 'operator') bulunan = operatorAletleri([bulunan])[0] ?? null;
   if (bulunan === null || (depo === 'pkgs' && ((await iptalEmriMi(db, kimlik)) || (await silinmisAdimPaketiMi(db, kimlik))))) return null;
   // Kayıtlı iş emri paketinin TMI alanları ekrana giden okumada yazılır; iç denetimler (ilk parça, istek) kayıtlı satırla yetinir.
   const isEmriId = depo === 'pkgs' ? paketIsEmri(kimlik) : null;
@@ -3710,15 +3722,15 @@ export async function operatorOzeti(
     rozetler: ozetRozetleri(gunler, bugun),
     emekVerimi: emekOzeti((await emekVerimleri(db, [kisiId], baslangic, bugun, simdi)).get(kisiId)),
     yetkiler: await kisininYetkileri(db, kisiId, bugun),
-    ...(await kisininMesaiVeIzni(db, kisiId, bugun)),
+    ...(await kisininMesaiVeIzni(db, kisiId, bugun, kisiId === kullanici.id || islemVarMi(kullanici, 'ik.oku'))),
     ekip,
   };
 }
 
 // Mesai Vardiya takviminden (plan), fazla mesai ve izin İK'dan. Ortak terminal ayrımı yok (kullanıcı kararı): kişi kendi oturumunda, amir
-// kapsamındaki kişide görür; yetki operatorOzeti'nin başındadır. Fazla mesai yılı takvim yılıdır.
+// kapsamındaki kişide görür; yetki operatorOzeti'nin başındadır. Fazla mesai yılı takvim yılıdır. Rapor izninin türünü yalnız kişi ve İK görür (IK-90).
 async function kisininMesaiVeIzni(
-  db: Db, kisiId: number, bugun: string,
+  db: Db, kisiId: number, bugun: string, turuGorur: boolean,
 ): Promise<Pick<OperatorOzetiCevabi, 'mesailer' | 'fazlaMesai' | 'izinler'>> {
   // Dün de okunur: dün başlayan gece vardiyasının bugüne taşan parçası düne yazılsın, sonra dün atılır.
   const takvim = await calismaTakvimi(db, { tur: 'kisi', id: kisiId }, { baslangic: tarihEkle(bugun, -1), bitis: tarihEkle(bugun, 6) });
@@ -3737,7 +3749,7 @@ async function kisininMesaiVeIzni(
     },
     izinler: kalan === null ? null : {
       ...kalan,
-      yaklasan: (izinler ?? []).flatMap((i) => (i.durum === 'Beklemede' || i.durum === 'Onaylandı' ? [{ ...i, durum: i.durum }] : [])),
+      yaklasan: (izinler ?? []).flatMap((i) => (i.durum === 'Beklemede' || i.durum === 'Onaylandı' ? [{ ...i, tur: turuGorur ? i.tur : genelIzinTuru(i.tur), durum: i.durum }] : [])),
     },
   };
 }

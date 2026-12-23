@@ -449,9 +449,17 @@ export function duzeltmeEngeli(b: { duzeltildi: boolean }): string | null {
   return b.duzeltildi ? 'Bu belge zaten düzeltildi; son düzeltme belgesini düzeltin.' : null;
 }
 
-// 4477 (kullanıcı 14.12 a): kartın GKK ayarı satın almada ve siparişsiz "diğer" girişte geçerlidir; iade, açılış ve fason dönüşü kendi yolundadır.
+// 4477 (kullanıcı 14.12 a): kartın GKK ayarı satın almada ve siparişsiz "diğer" girişte geçerlidir; açılış ve fason dönüşü kendi yolundadır.
+// 4892 (kullanıcı 23.12 a): müşteriden dönen parçanın durumu bilinmez; iade kartın ayarına bakmadan giriş kontrolünden geçer.
 export const GKK_ISTEYEN_GIRIS_TURLERI: readonly string[] = ['satin_alma', 'diger'];
-export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_TURLERI.includes(tur);
+export const girisKontrolundenGecer = (tur: string, kartGkk: boolean): boolean => tur === 'iade' || (kartGkk && GKK_ISTEYEN_GIRIS_TURLERI.includes(tur));
+// İade her zaman yeni lot açar: var olan lota eklenseydi kalite kararı o lotun depodaki parçasına da uygulanırdı. Demirbaş lot almaz.
+export function iadeSatiriEngeli(tur: string, s: { malzemeTuru: string; partiSecili: boolean }): { ileti: string; alan: 'malzemeId' | 'partiId' } | null {
+  if (tur !== 'iade') return null;
+  if (partiGereksinimi(s.malzemeTuru as MalzemeTuru, 'mal_kabul') === 'yok') return { ileti: 'Demirbaş müşteri iadesiyle alınmaz; "Diğer" türünü seçin.', alan: 'malzemeId' };
+  if (s.partiSecili) return { ileti: 'Müşteri iadesi kendi lotuyla girer; var olan lot seçilmez.', alan: 'partiId' };
+  return null;
+}
 
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
 // Kalanı aşan miktar reddedilmez: önce onay sorulur (4820, kabul-asimi-kurallar), sonra depo saydığını yazar, fazlası siparişte "fazla teslim" görünür.

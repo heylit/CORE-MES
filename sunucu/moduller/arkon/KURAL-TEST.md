@@ -68,7 +68,8 @@ TB2 ve T5 mutasyonları (DOĞRULANDI, yerelde): yayın reddi çağrısı kalkın
 
 | Kural (bağımsız denetim, DN1) | İzinli test | Reddedilen test |
 |---|---|---|
-| B-005 depo okuması rol başınadır | guvenlik.test.ts "depo okuması rol başınadır" (tabloda olan rol 200) | aynı test: maint operatöre, gauges operatör ve bakıma, draws planlama, hazırlık ve yönetici dışına 403, gövde dönmez |
+| B-005 depo okuması rol başınadır | guvenlik.test.ts "depo okuması rol başınadır" (tabloda olan rol 200) | aynı test: maint operatöre, gauges bakıma, draws planlama, hazırlık ve yönetici dışına 403, gövde dönmez |
+| 4904 operatör ölçü aletini okur: yalnız seçebileceği alet; no, tür, vade | arkon.test.ts "4904" (geçerli alet, altı alan) | aynı test: vadesi geçmiş, kayıtsız ve kullanım dışı alet, geçmiş, sertifika, kişi gitmez; yazma 403 |
 
 B-005 kırmızı (DOĞRULANDI, yerelde): düzeltmeden önce aynı test "actual 200, expected 403" ile düştü.
 | B-006 ilk parça onayı olmadan ilk Başlat yok | guvenlik.test.ts "ilk parça kalite onayı olmadan ilk Başlat reddedilir" (kalite onayından sonra 200, yeniden başlatma 200), "ilk parça kapısı kapalı pakette..." (kapalı kural, montaj, tezgahta ölçüm, paketsiz kayıt); kurallar.test.ts "ilk parça ölçüleri", "ilk parça eksiği" | aynı testler: onaysız 403 ve kayıt yazılmaz, operatörün sonuç belgesine yazdığı ölçüm 403, operatörün onaylı istek yazması 403, son karar red ise eksik |

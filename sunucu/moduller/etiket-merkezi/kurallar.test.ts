@@ -10,7 +10,7 @@ import { seritEni } from './kod-yaz.ts';
 import { KOD_ALTI_EN_KUCUK_YAZI, KOD_MODUL_EN_AZ_MM, YAZI_EN_AZ_MM, enKucukOlcu, kopyaDegerleri, okunurluk, olcekle, kodAltiYeri, kodModulu } from './kurallar.ts';
 import { BEKLEYEN_GUN, HATALI_KARAR_SIMGESI, KALITE_KARAR_SIMGESI, REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_CIKIS_SATIRI, bekleyenBaslangici, bekleyenSirasi, kaliteBekleyenleri, kaliteDurumDegerleri, hataliBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, cikmadiIsaretlenebilir, defterKayitTuru, defterTuru, teslimBekleyenleri, teslimDegerleri, uretimEtiketiDegerleri } from './kurallar.ts';
 import { malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri, alanDegeri, baskiEngeli, dogrudanBaskiDurumu, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, kayitSablonTuru, malzemeDegerleri, metinGenisligi, noktaya, rafDegerleri, refakatDegerleri, refakatPartisiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, kodDikdortgenleri, sablonHatalari, sadelestir, SATIR_BASI, satirlaraBol, sigdirilmisYazi, yerlesim } from './kurallar.ts';
-import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
+import { BUYUK_KODLU_TABANLAR, DAR_BASMA_ILETISI, darAtlamaEngeli, darBasmaEngeli, darCikmadiEngeli } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { gkkSonucu, malzemeBandi, malzemeEtiketiDegerleri, type MalzemeEtiketiGirdisi, type MalzemeGirisOzeti } from './kurallar.ts';
 import { DENEME_KOD_SAYFALARI, DENEME_TURKCE, kodSayfasinda, pplb, pplbDenemesi, pplbKacir, pplbYaziSecimi, zpl, zplKacir } from './yazici-dili.ts';
@@ -1085,10 +1085,17 @@ describe('4404 k6: okuması olmayan basma işlemi', () => {
   test('yalnız malzeme etiketi (teslim) basılır; başka tür ve kayıtsız deneme reddedilir; okuyan kişi etkilenmez', () => {
     assert.equal(darBasmaEngeli(false, 'teslim'), null);
     assert.equal(darBasmaEngeli(false, 'uretim-etiketi'), null, '4570: sunucuda yazılmış üretim etiketi kaydı');
-    for (const tur of ['mal-kabul', 'lot', 'refakat-partisi', 'sevk-koli', 'hatali-parca', null] as const) {
+    for (const tur of ['mal-kabul', 'lot', 'refakat-partisi', 'sevk-koli', null] as const) {
       assert.equal(darBasmaEngeli(false, tur), DAR_BASMA_ILETISI, String(tur));
       assert.equal(darBasmaEngeli(true, tur), null, String(tur));
     }
+  });
+  test('4891 a: hatalı parça etiketini operatör basar ama listeden düşüremez; malzeme etiketini düşürür', () => {
+    assert.equal(darBasmaEngeli(false, 'hatali-parca'), null);
+    assert.match(darAtlamaEngeli(false, 'hatali-parca')!, /Etiket Merkezi izni/);
+    assert.equal(darAtlamaEngeli(true, 'hatali-parca'), null);
+    assert.equal(darAtlamaEngeli(false, 'teslim'), null);
+    assert.equal(darAtlamaEngeli(false, 'mal-kabul'), DAR_BASMA_ILETISI);
   });
   test('çıkmadı yalnız kendi baskısında; okuyan herkesinkini işaretler', () => {
     assert.equal(darCikmadiEngeli(false, 7, 7), null);

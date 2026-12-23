@@ -98,7 +98,7 @@ export const partiAlinirMi = (tur: MalzemeTuru | null): boolean => tur !== 'demi
 // İstemci sözleşmeden değer ithal etmez (zod pakete girmesin); listeler etiket tablosundan türer ve tip her değeri ister.
 const anahtarlari = <K extends string>(r: Record<K, unknown>): K[] => Object.keys(r) as K[];
 // Belge türü etiketleri; başlangıç stoğu (3129) yalnız toplu yüklemeyle açılır, mal kabul formunda seçilmez (ELLE_MAL_KABUL_TURLERI).
-export const MAL_KABUL_TURU: Record<MalKabulBelgeTuru, string> = { satin_alma: 'Satın alma teslimi', iade: 'İade', diger: 'Diğer', baslangic: 'Başlangıç stoğu' };
+export const MAL_KABUL_TURU: Record<MalKabulBelgeTuru, string> = { satin_alma: 'Satın alma teslimi', iade: 'Müşteri iadesi', diger: 'Diğer', baslangic: 'Başlangıç stoğu' };
 const ELLE_MAL_KABUL_TURU: Record<MalKabulTuru, true> = { satin_alma: true, iade: true, diger: true };
 export const AMBALAJ_TURU: Record<AmbalajTuru, string> = { kasa: 'Plastik kasa', koli: 'Karton koli', palet: 'Palet', bidon: 'Bidon / varil', makara: 'Makara' };
 export const RAF_TURU: Record<RafTuru, string> = { palet: 'Palet rafı', celik: 'Hafif çelik raf', konsol: 'Konsol raf', zemin: 'Zemin istif alanı' };

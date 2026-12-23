@@ -76,7 +76,7 @@ export function EkipTakvimi(o: IkEkranOzellikleri) {
         <ul className="tc-ikm-lejant">
           <li><i data-izin="onayli" />Onaylı izin</li>
           <li><i data-izin="bekliyor" />Onay bekliyor</li>
-          <li><i data-izin="rapor" />Rapor</li>
+          <li><i data-izin="rapor" />Raporunuz</li>
         </ul>
       </Kart>
     </>

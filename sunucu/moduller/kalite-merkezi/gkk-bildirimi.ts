@@ -7,7 +7,7 @@ import { gkkTalepBilgileri } from '../satin-alma/disari.ts';
 import { fasonGkkOzeti, girisKontroluSatirlari, type gkkBelgesi } from '../stok/disari.ts';
 import { fasonGkkAnahtari, fasonGkkBaglamlari, isEmriOzeti } from '../uretim-emirleri/disari.ts';
 import {
-  GKK_KARARI_ADI, fasonGkkEpostasi, hataliLotEpostasi, kabulEpostasi, kabulEpostasiGerekirMi, kabulKayitNo, kararBekleyenEpostasi, kararEpostasi, type GkkLotu,
+  fasonGkkEpostasi, gkkKarariAdi, hataliLotEpostasi, kabulEpostasi, kabulEpostasiGerekirMi, kabulKayitNo, kararBekleyenEpostasi, kararEpostasi, type GkkLotu,
 } from './gkk-epostasi-kurallar.ts';
 
 // 4686: giriş kontrolünün sonucu. Hatalı lot anında, kabul belgenin bekleyen lotu kalmayınca bir kez, kalite kararı verilince duyurulur;
@@ -49,7 +49,7 @@ export async function gkkKarariBildir(db: Db, kullanici: Kullanici, belge: Belge
   await bildirimKapat(db, { tur: 'kalite-merkezi.gkk-karar-bekliyor', kaynakKimlik: lotKaynagi(id, 'karar') });
   await bildirimGonder(db, {
     ...ortak(belge, kullanici), kayitNo: lot.gkkNo, baslik: `GKK kararı: ${malzemeAdi(lot)}`.slice(0, 200),
-    metin: `${lot.karar === null ? '' : `${GKK_KARARI_ADI[lot.karar]}: `}${lot.hataliMiktar ?? ''} ${lot.birim ?? ''}, ${lot.malKabulNo}.`, kaynakKimlik: lotKaynagi(id, 'karar'),
+    metin: `${lot.karar === null ? '' : `${gkkKarariAdi(lot)}: `}${lot.hataliMiktar ?? ''} ${lot.birim ?? ''}, ${lot.malKabulNo}.`, kaynakKimlik: lotKaynagi(id, 'karar'),
     kisiler: await talepEdenler(db, [id]), eposta: { ayrinti: kararEpostasi(lot, kullanici.ad) },
   });
 }
