@@ -110,6 +110,10 @@ export function adimlar(a: SiparisAkisiCevabi): Adim[] {
   ];
 }
 
+// Kapanış eksikleri sevki yalnız ölçülen kalemde arar; ölçülmeyen kalem varken "teslimat tamam" denmez.
+export const teslimatBiliniyor = (a: Pick<SiparisAkisiCevabi, 'kalemler'>): boolean => a.kalemler.every(sevkiIzlenir);
+export const SEVKI_BILINMEYEN = 'Sevki izlenmeyen kalem var; teslim edildiğini siz denetleyin.';
+
 export function AsamaRozeti({ asama, terminRiski = null }: { asama: SiparisAkisiCevabi['asama'] | undefined; terminRiski?: number | null }) {
   const a = asama === undefined ? undefined : SIPARIS_ASAMASI[asama];
   return (
