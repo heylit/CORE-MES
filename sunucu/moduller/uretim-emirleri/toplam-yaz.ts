@@ -23,6 +23,8 @@ export const TERMINAL_URETIM_YOK = 'Bitmiş operasyonu yeniden açmak için term
 
 type Girdi = Omit<UretimGirisiKontrolGirdisi, 'operasyonlar'>;
 type Adim = Awaited<ReturnType<typeof s.isEmirleriGetir>>[number];
+// Operasyon no'suna göre hücrenin kilit nedeni; yazılabilende null.
+type Kilitler = ReadonlyMap<number, string | null>;
 interface Degisen { adim: Adim; fark: Record<ToplamTuru, number>; simdi: Record<ToplamTuru, number>; yolu: AdimYolu; kapanisFarkli: boolean }
 export interface DusulenKayit { isEmriId: number; tur: ToplamTuru; kisiId: number; zaman: string; refakatPartisiId: number | null; eski: number; yeni: number }
 export interface ToplamSonucu { emirIdleri: number[]; engeller: ToplamEngeli[]; uyarilar: string[]; dusulen: DusulenKayit[]; yenidenAcilan: number[]; yazilan: number }
@@ -42,13 +44,14 @@ export async function toplamlariYaz(db: Db, kullanici: Kullanici, g: UretimGiris
   const sonuc: ToplamSonucu = { emirIdleri, engeller: [], uyarilar: [], dusulen: [], yenidenAcilan: [], yazilan: 0 };
   for (const emirId of emirIdleri) {
     const istenen = g.operasyonlar.filter((o) => yerler.some((y) => y.isEmriId === o.isEmriId && y.emirId === emirId));
-    await emriYaz(db, kullanici, emirId, await degisenler(db, emirId, istenen), g, kayitAdi, sonuc);
+    const { degisen, kilitler } = await degisenler(db, kullanici, emirId, istenen);
+    await emriYaz(db, kullanici, emirId, degisen, kilitler, g, kayitAdi, sonuc);
   }
   if (sonuc.yazilan === 0) throw dogrulama(TOPLAM_DEGISIKLIK_YOK, 'operasyonlar');
   return sonuc;
 }
 
-async function degisenler(db: Db, emirId: number, istenen: UretimGirisiKontrolGirdisi['operasyonlar']): Promise<Degisen[]> {
+async function degisenler(db: Db, kullanici: Kullanici, emirId: number, istenen: UretimGirisiKontrolGirdisi['operasyonlar']): Promise<{ degisen: Degisen[]; kilitler: Kilitler }> {
   const e = await s.ustEmirBul(db, emirId);
   if (e === null || e.malzemeNo === null || e.arsiv || !['planli', 'basladi', 'bitti'].includes(e.durum)) throw cakisma('Kapalı emrin toplamı değiştirilmez.');
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
@@ -56,14 +59,15 @@ async function degisenler(db: Db, emirId: number, istenen: UretimGirisiKontrolGi
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const smartesli = await smartesBagliAdimIdleri(db, [emirId]);
   const birlesen = new Set(dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).map((p) => p.birlesmeOpNo));
+  const kilitli = (a: Adim): string | null => toplamKilidi({
+    fason: fasonMu(a), smartes: smartesli.has(a.id), kontrol: kontrolAdimiMi(a), istasyonId: a.istasyonId, bag: adimBagi(hepsi, a), kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(a.opNo),
+  });
+  const kilitler: Kilitler = new Map(hepsi.map((a) => [a.opNo, kilitli(a) ?? (a.durum === 'tamam' && !islemVarMi(kullanici, 'terminal.uret') ? TERMINAL_URETIM_YOK : null)]));
   const sayac = new Map((await s.adimSayaclariGetir(db, istenen.map((o) => o.isEmriId))).map((x) => [x.isEmriId, x]));
-  return istenen.map((o): Degisen => {
+  const degisen = istenen.map((o): Degisen => {
     const adim = hepsi.find((a) => a.id === o.isEmriId)!;
     if (adim.durum === 'iptal') throw cakisma('İptal edilmiş operasyonun toplamı değiştirilmez.');
-    const kilit = toplamKilidi({
-      fason: fasonMu(adim), smartes: smartesli.has(adim.id), kontrol: kontrolAdimiMi(adim), istasyonId: adim.istasyonId, bag: adimBagi(hepsi, adim),
-      kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(adim.opNo),
-    });
+    const kilit = kilitli(adim);
     if (kilit !== null) throw cakisma(`OP ${String(adim.opNo)}: ${kilit}`);
     const x = sayac.get(adim.id);
     const bitmis = adim.durum === 'tamam';
@@ -78,9 +82,10 @@ async function degisenler(db: Db, emirId: number, istenen: UretimGirisiKontrolGi
     }
     return { adim, fark, simdi, yolu: adimYolu(bitmis, fark), kapanisFarkli: bitmis && (x?.saglam ?? 0) !== (adim.saglamAdet ?? 0) };
   }).filter((d) => d.fark.saglam !== 0 || d.fark.hurda !== 0).sort((a, b) => a.adim.sira - b.adim.sira);
+  return { degisen, kilitler };
 }
 
-async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: readonly Degisen[], g: Girdi, kayitAdi: KayitAdi, sonuc: ToplamSonucu): Promise<void> {
+async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: readonly Degisen[], kilitler: Kilitler, g: Girdi, kayitAdi: KayitAdi, sonuc: ToplamSonucu): Promise<void> {
   if (degisen.length === 0) return;
   const farklar = degisen.flatMap((d) => TOPLAM_TURLERI.map((t) => d.fark[t]));
   if (farklar.some((f) => f < 0) && (g.neden === null || g.neden === '')) throw dogrulama(TOPLAM_NEDEN, 'neden');
@@ -95,11 +100,11 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
       }
     }
     // Bitmiş operasyonların hepsi yazmadan önce açılır: emir, son yazılan operasyonla bir kez biter.
-    for (const d of degisen) if (d.yolu === 'yeniden-ac') await operasyonAdiyla(d.adim.opNo, () => yenidenAc(db, kullanici, emirId, d, sonuc));
+    for (const d of degisen) if (d.yolu === 'yeniden-ac') await operasyonAdiyla(d.adim.opNo, kilitler, () => yenidenAc(db, kullanici, emirId, d, sonuc));
     for (const d of degisen) {
       const artan = { saglam: Math.max(0, d.fark.saglam), hurda: Math.max(0, d.fark.hurda) };
       if (artan.saglam + artan.hurda === 0) continue;
-      await operasyonAdiyla(d.adim.opNo, () => (d.yolu === 'duzeltme' ? bitmiseEkle(db, kullanici, emirId, d, artan, g, dusen.get(d.adim.id) ?? null, sonuc) : ekle(db, kullanici, emirId, d, artan, g, sonuc)));
+      await operasyonAdiyla(d.adim.opNo, kilitler, () => (d.yolu === 'duzeltme' ? bitmiseEkle(db, kullanici, emirId, d, artan, g, dusen.get(d.adim.id) ?? null, sonuc) : ekle(db, kullanici, emirId, d, artan, g, sonuc)));
     }
   });
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
@@ -107,12 +112,12 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
 }
 
 // Elle girişin ve bitiş geri almanın ret iletileri tek operasyon içindir; burada birkaç operasyon birden yazılır, ileti hangisi olduğunu söyler.
-// Gelen aşıldıysa çare önceki operasyonun toplamıdır; ikisi aynı kayıtta yazılabilir.
-async function operasyonAdiyla<T>(opNo: number, is: () => Promise<T>): Promise<T> {
+// Gelen aşıldıysa çare önceki operasyonun toplamıdır; o da tablodan yazılabiliyorsa ikisi aynı kayıtta yazılır.
+async function operasyonAdiyla<T>(opNo: number, kilitler: Kilitler, is: () => Promise<T>): Promise<T> {
   try { return await is(); } catch (hata) {
     if (!(hata instanceof UygulamaHatasi) || (hata.kod !== 'CAKISMA' && hata.kod !== 'DOGRULAMA')) throw hata;
     const onceki = (hata.ayrinti as { artmasiGerekenOp?: number } | undefined)?.artmasiGerekenOp;
-    const ileti = `OP ${String(opNo)}: ${hata.message}${onceki === undefined ? '' : ` ${oncekiArtmali(onceki)}`}`;
+    const ileti = `OP ${String(opNo)}: ${hata.message}${onceki === undefined ? '' : ` ${oncekiArtmali(onceki, kilitler.get(onceki) ?? null)}`}`;
     throw new UygulamaHatasi(hata.kod, ileti, { ...(hata.alan === undefined ? {} : { alan: hata.alan }), ayrinti: hata.ayrinti, neden: hata });
   }
 }

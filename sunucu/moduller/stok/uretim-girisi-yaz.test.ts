@@ -417,6 +417,11 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     await reddedilir(govde([sag(e.ie[1]!, 50, 60)]), 409, /^OP 20: .*tamamı sayılmış.* önceki operasyonun \(OP 10\) toplamı da artmalı/);
     const r = await kontrol(govde([sag(e.ie[0]!, 50, 60), sag(e.ie[1]!, 50, 60)]));
     assert.equal(r.durum, 200, r.ham);
+    // Önceki operasyon tablodan yazılamıyorsa birlikte yazmak önerilmez, nedeni söylenir.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL, makine_id = NULL WHERE id = $1', [e.ie[0]]);
+    await reddedilir(govde([sag(e.ie[1]!, 50, 60)]), 409, /toplamı da artmalı\. OP 10: İstasyonu atanmamış operasyona/);
+    const biten = await kur({ sayilan: [50, 50], biten: 1 });
+    await reddedilir(govde([sag(biten.ie[1]!, 50, 60)]), 409, /toplamı da artmalı\. OP 10: Bitmiş operasyonu yeniden açmak/, 'planlama');
   });
 
   test('T36: sağlam 5 azalıp hurda 10 artar: boş yer yoksa 409, 5 varsa yazılır', async () => {
