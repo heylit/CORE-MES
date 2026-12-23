@@ -1476,7 +1476,11 @@ export async function emirBitir(
 // denetimi ardından gelen devamdadır (emirDevam). Çalışırken bitirilmiş adıma bitiş anıyla duraklatma yazılır: bitiş ile devam arası
 // çalışma ya da duruş süresi sayılmaz.
 // Son adımıyla bitmiş emir de açılır: kapanış kaydı onaysızsa durur, sevkiyat kalemi ve stok hareketleri silinmez.
-export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId: number): Promise<{ emir: Emir; uyari: string | null }> {
+// 4915: SmartES biten adımda yeni satır açınca da buradan açılır. Eksik adet ve telafi şartı kişinin kararı içindir: SmartES zaten
+// üretiyordur, açılmayan adımın adedi yalnız kaybolur; açık telafi emri çağırana döner.
+export async function bitisiGeriAl(
+  db: Db, kisiId: number, id: number, isEmriId: number,
+): Promise<{ emir: Emir; uyari: string | null; emirBitmisti: boolean; acikTelafi: string | null }> {
   await ustuOnceKilitle(db, id);
   const emir = await kilitliEmir(db, id, true, isEmriId);
   const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
@@ -1487,13 +1491,15 @@ export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId:
   const ust = await sorgular.ustEmirBul(db, id);
   const sayac = await sayaclar(db, id, adim.id);
   const hedef = await emirdenGiren(db, emir, hepsi, adim);
-  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim, { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
+  const smartesten = kayitKaynaklari.has(db);
+  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim,
+    smartesten ? null : { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
     emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);
   if (ihlal !== null) throw cakisma(ihlal);
   const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
   if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);
   const telafi = await sorgular.acikTelafi(db, id);
-  if (telafi !== null) throw cakisma(geriAlTelafi(telafi));
+  if (telafi !== null && !smartesten) throw cakisma(geriAlTelafi(telafi));
   const an = await komutAni(db, id);
   await sorgular.bitisGeriAlmaEkle(db, { isEmriId: adim.id, bitirKaydiId: kayit.id, kisiId, an, eskiBitis: adim.bitis, eskiSaglamAdet: adim.saglamAdet ?? 0 });
   // İzden sonra: çalışmanın sahibi (terminal, SmartES) ancak bitirme kaydı geri alınmış sayılınca okunur.
@@ -1514,7 +1520,8 @@ export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId:
   await adimYenidenAcildiBildir(db, { isEmriId: adim.id, uretimEmriId: id, kisiId });
   const biten = hepsi.filter((i) => i.sira > adim.sira && i.durum === 'tamam').sort((a, b) => a.sira - b.sira)[0];
   return { ...(await emirdenCevap(db, id, istasyonId)), uyari: uyarilariBirlestir(
-    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null) };
+    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null),
+  emirBitmisti: emir.durum === 'bitti', acikTelafi: telafi };
 }
 
 // Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan

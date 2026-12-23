@@ -22,8 +22,9 @@ import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '.
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
-  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, toplamEmirleriniKilitle, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
+import { bildirimGonder } from '../bildirim/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
 import {
@@ -41,7 +42,7 @@ import {
   hesapParametreleri, OEE_PENCERESI_GUN, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, zorlaOkunabilirMi, adetOnayFarklari, ONAY_ILETILERI, SAYIM_AKTARIMI_AYARI,
   SAYIM_YAZIMI_AYARI, sayimYazimiKipi, eksiFarkBekler, dogrudanKayitAni, yaslanmisAn, DOGRUDAN_SINIRI, beklemisSayimMi, CAKISAN_GORUNUR_MS, type SayimYazimiKipi,
   sayimYazilamamaTuru, type SayimYazilamamaTuru, yazilamayanOzetleri, type YazilamayanOzeti,
-  onayaGirerMi, koddanTekKayit, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi, ESLENMEMIS_KISI_AYARI, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
+  onayaGirerMi, koddanTekKayit, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi, ESLENMEMIS_KISI_AYARI, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, ADIM_YENIDEN_ACILDI_TURU, bitisiOnce, eskiSatirMi, yenidenAcilmaMetni, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureleriOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER, BOS_SURELER,
 } from './kurallar.ts';
@@ -3142,6 +3143,33 @@ async function ikiYerdeMi(db: Db, h: { isEmriNo: string | null; operasyonKodu: s
   return isEmriId !== null && (await adimCalismaSahibi(db, isEmriId)) === 'terminal';
 }
 
+// 4915: SmartES'te her satır ayrı başlar ve biter; satırın bitişi CORE'da adımı bitirir. Aynı adımda yeni satır açılınca adım yeniden açılır
+// (4695'in iziyle). SmartES'in bitirmediği adım, 12 saatten eski ya da ardından yenisi açılmış satır adımı açmaz. 'acik': adımı bu satırın
+// hazırlığı açmış, başlatma onu sürdürür. Hepsi hareketin ara noktasındadır: başlatma reddedilirse açılış da geri döner.
+async function adimiYenidenAc(
+  db: Db, kisiId: number, h: s.BekleyenHareket, kapsam: { uretimEmriId: number; isEmriId: number }, zaman: Date,
+): Promise<'gerekmez' | 'acik' | 'acildi'> {
+  const oku = async (): Promise<string | undefined> => (await isEmriOzeti(db, kapsam.isEmriId))?.durum;
+  if ((await oku()) === 'bekliyor') return 'gerekmez';
+  await toplamEmirleriniKilitle(db, [kapsam.isEmriId]);
+  const durum = await oku();
+  if (durum === 'calisiyor' && h.tur === 'baslat' && h.sira > 1 && await adimCalismaSahibi(db, kapsam.isEmriId) === 'smartes') return 'acik';
+  if (durum !== 'tamam') return 'gerekmez';
+  if (!(await s.adimiSmartesBitirdi(db, kapsam.isEmriId))) throw cakisma(HAREKET_ILETILERI.kisiBitirdi);
+  const k = isEmriDurumuOku(h.ham as Record<string, string>);
+  if (k === null || eskiSatirMi(k, h.sonOkuma, zaman) || (acikIsMi(k) && await s.dahaYeniSatirVar(db, k))) throw cakisma(HAREKET_ILETILERI.eskiSatir);
+  const r = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, { tur: 'yeniden-ac', an: h.an.toISOString() }, h.smartesId);
+  const metin = yenidenAcilmaMetni(r.emirBitmisti === true, r.acikTelafi ?? null);
+  if (metin !== null) {
+    const ie = (await isEmriOzeti(db, kapsam.isEmriId))!;
+    await bildirimGonder(db, {
+      tur: ADIM_YENIDEN_ACILDI_TURU, kayitNo: ie.emirNo, kaynakKimlik: `${String(kapsam.isEmriId)}:${String(h.smartesId)}`, yol: '/uretim-akisi',
+      baslik: `SmartES biten işi yeniden açtı: ${ie.emirNo}`, metin: `OP ${String(ie.opNo)}: ${metin}`,
+    });
+  }
+  return 'acildi';
+}
+
 // Bekleyen hareketler satır satır, sırayla yazılır. Kişi eşlenmemişse ayardaki yedek kişiyle yazılır (4676); o da
 // yoksa satır "kişi eşlemesi bekliyor"da durur (kişisiz yazım yok: hareket
 // tablolarında kişi zorunlu); eşleme gelince aynı anla yazılır. CORE reddederse hareket "hata"da kalır, satırın sonraki hareketleri bekler.
@@ -3152,7 +3180,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
   const kisiler = await kisiCozucu(db);
   const durusAdlari = new Map((await s.adEslemeleri(db, 'durus')).map((e) => [e.ad, e.nedenId]));
   const sonuc = { yazilan: 0, bekleyen: 0, hatali: 0 };
-  let siradakiler = await s.siradakiHareketler(db, secenek.smartesId);
+  let siradakiler = bitisiOnce(await s.siradakiHareketler(db, secenek.smartesId));
   const denenen = new Set<string>();
   while (siradakiler.length > 0) {
     const sonraki: number[] = [];
@@ -3198,10 +3226,11 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
           eslenmemis = durusNedeniId === null;
           durusNedeniId ??= await eslenmemisDurusNedeni(db, kisiId);
         }
+        const acilis = h.tur === 'baslat' || h.tur === 'ayar' ? await adimiYenidenAc(db, kisiId, h, kapsam, zaman) : 'gerekmez';
         const komut = h.tur === 'durdur' ? { tur: h.tur, an, durusNedeniId: durusNedeniId ?? 0 }
-          : h.tur === 'baslat' || h.tur === 'devam' ? { tur: h.tur, an, sonOkuma: h.sonOkuma, ...(makineIdleri ? { makineIdleri } : {}) }
+          : h.tur === 'baslat' || h.tur === 'devam' ? { tur: acilis === 'gerekmez' ? h.tur : 'devam' as const, an, sonOkuma: h.sonOkuma, ...(makineIdleri ? { makineIdleri } : {}) }
             : { tur: h.tur, an };
-        const yazilan = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, komut, h.smartesId);
+        const yazilan: { olayId?: number } = h.tur === 'ayar' && acilis === 'acildi' ? {} : await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, komut, h.smartesId);
         await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'yazildi', ...kisi, isEmriId: kapsam.isEmriId, durusNedeniId, eslenmemis, zaman, olayId: yazilan.olayId ?? null }, kullanici);
         // 4851: SmartES'te tezgâhtan çoktan ayrılmış işin geç yazılan başlatması ya da devamı tezgâhı geri almaz; aynı işlemde bırakılır.
         if (kapsam.makineId !== null && (h.tur === 'baslat' || h.tur === 'devam')) await tezgahlariBirak(db, zaman, kapsam.makineId);
@@ -3220,7 +3249,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
         sonuc.hatali++;
       }
     }
-    siradakiler = sonraki.length === 0 ? [] : (await s.siradakiHareketler(db)).filter((x) => sonraki.includes(x.smartesId));
+    siradakiler = sonraki.length === 0 ? [] : bitisiOnce((await s.siradakiHareketler(db)).filter((x) => sonraki.includes(x.smartesId)));
   }
   return sonuc;
 }

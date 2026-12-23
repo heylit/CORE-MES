@@ -1616,6 +1616,15 @@ export async function dahaYeniSatirVar(
   return r?.var === true;
 }
 
+// 4915: adımın süren çalışmasını SmartES mi bitirdi: hareketi yazılmış her satırın bitişi de yazılmıştır. Kişi bitirdiyse o an çalışan satırın
+// bitişi yazılamamış kalır.
+export async function adimiSmartesBitirdi(db: Db, isEmriId: number): Promise<boolean> {
+  const r = await db.tek<{ evet: boolean | null }>(
+    `SELECT bool_and(x.bitti) AS evet FROM (SELECT bool_or(tur = 'bitir') AS bitti FROM smartes_hareket
+       WHERE is_emri_id = $1 AND durum = 'yazildi' AND tur <> 'zaman-degisti' GROUP BY smartes_id) x`, [isEmriId]);
+  return r?.evet === true;
+}
+
 // 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).
 export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ smartesId: number; isEmriNo: string; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null }[]> {
   return db.sorgu(

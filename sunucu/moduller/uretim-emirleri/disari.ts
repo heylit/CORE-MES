@@ -190,13 +190,16 @@ export async function ustKayitPartiOzetleri(db: Db, ustKayitIdleri: readonly num
 // kartı istenmez (kart kuralı terminal içindir), SmartES engeli kalkar. Kişi, SmartES kullanıcısının eşlendiği kişidir. Tekillik çağıranın
 // hareket izindedir (satır kimliği ve sıra); komut reddedilirse ret aynen döner.
 export type SmartesHareketi =
+  // 4915: adım bitmişken gelen hazırlık adımı açıp duraklı bırakır, başlatma açıp sürdürür.
+  | { tur: 'yeniden-ac'; an: string }
   | { tur: 'ayar' | 'duraklat' | 'bitir'; an: string }
   | { tur: 'baslat' | 'devam'; an: string; makineIdleri?: readonly number[]; sonOkuma?: Date }
   | { tur: 'durdur'; an: string; durusNedeniId: number };
 export const smartesHareketi = (
   db: Db, kisiId: number, id: number, isEmriId: number, h: SmartesHareketi, kaynakKimligi: number,
-): Promise<{ emir: Emir; olayId?: number }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
+): Promise<{ emir: Emir; olayId?: number; emirBitmisti?: boolean; acikTelafi?: string | null }> => servis.smartesKaynagiyla(db, kaynakKimligi, () => servis.kayitAniyla(db, h.an, async () => {
   switch (h.tur) {
+    case 'yeniden-ac': return servis.bitisiGeriAl(db, kisiId, id, isEmriId);
     case 'ayar': return servis.emirAyar(db, kisiId, id, isEmriId);
     case 'baslat': return servis.emirBaslat(db, kisiId, id, h.makineIdleri, isEmriId);
     case 'duraklat': return servis.emirDuraklat(db, kisiId, id, isEmriId);
