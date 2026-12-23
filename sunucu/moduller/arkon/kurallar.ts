@@ -21,6 +21,9 @@ export const ILETILER = {
   cagriIletisiMetni: 'Çağrı mesajı boş ya da 200 karakterden uzun olamaz.',
   cagriAlicisiYok: 'Bu ekipte bildirim alacak kişi yok; başka yoldan haber verin.',
   cagriIletisiKapali: 'Çağrı kapanmış ya da bulunamadı; mesaj gönderilmedi.',
+  cagriKapandi: 'Çağrı kapanmış; üstlenilemez.',
+  cagriKaydiYok: 'Çağrının kaydı henüz gelmedi; biraz sonra yeniden deneyin.',
+  cagriEkibiDegil: 'Bu çağrı başka ekibe gitti.',
   cihazBagiYetkisi: 'Cihazı istasyona ve makineye yalnız istasyon yönetimi yetkisi olan bağlar.',
   cihazIstasyonuYok: 'Bu istasyon bulunamadı.',
   cihazMakinesiYok: 'Bu makine seçilen istasyonda değil.',
@@ -1167,6 +1170,8 @@ const OLCUM_KAYNAKLARI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<stri
 
 export type KayitRoluReddi = 'rolYetmez' | 'olcumKaynagi' | null;
 export function kayitRoluReddi(tur: ArkonKayitTuru, satir: Readonly<Record<string, unknown>>, rol: ArkonRolu): KayitRoluReddi {
+  // Üstlenen, çağrının gittiği ekiptir; ekip Bildirim yönetimi'nde herhangi bir rol olabilir (servis.ts `cagriUstlen`).
+  if (tur === 'calls' && satir['phase'] === 'ack') return null;
   if (!KAYIT_YAZARLARI[tur].includes(rol)) return 'rolYetmez';
   if (tur !== 'meas' || satir['src'] === undefined || satir['src'] === null) return null;
   const kaynak = typeof satir['src'] === 'string' ? OLCUM_KAYNAKLARI.get(satir['src']) : undefined;
@@ -1658,7 +1663,6 @@ const TUM_ROLLERI: readonly ArkonRolu[] = ['admin', 'plan', 'prep', 'quality', '
 const ILETI_GONDERENLERI: ReadonlyMap<string, readonly ArkonRolu[]> = new Map<string, readonly ArkonRolu[]>([
   ['cfg', ['admin', 'plan', 'lead']], // ayarlar (ayarlar-uretim.ts, giris-ayarlar-spc.ts:198,279,290,339,343), planlı duruş (pano-planlama.ts:288,291)
   ['call', TUM_ROLLERI], // operator.ts:298,324; bakim-raporlar.ts:272
-  ['call-ack', ['admin', 'quality', 'lead', 'maint']], // giris-ayarlar-spc.ts:62 (prod.ack)
   ['call-done', TUM_ROLLERI], // operator.ts:307
   ['maint', ['admin', 'lead', 'maint']], // giris-ayarlar-spc.ts:65, bakim-raporlar.ts putDoc('maint')
   ['pkg-draft', ['admin', 'prep', 'plan']], // cizim-studyosu.ts:93, pano-planlama.ts:264
@@ -1716,7 +1720,6 @@ const ARKON_VARSAYILAN_YETKILER: Readonly<Record<MatrisRolu, readonly string[]>>
 // gauge.edit yalnız salt okunur vardiya ve alet listesini açar; vardiya ve alet TMI'da yazılır.
 const IZIN_ESLEMESI: Readonly<Record<string, (rol: ArkonRolu) => boolean>> = {
   'prod.run': (r) => KAYIT_YAZARLARI.counts.includes(r) && KAYIT_YAZARLARI.events.includes(r),
-  'prod.ack': (r) => iletiGonderebilir('call-ack', r) && KAYIT_YAZARLARI.calls.includes(r),
   'logi.req': (r) => DEPO_YAZARLARI.logi.includes(r),
   'logi.handle': (r) => DEPO_YAZARLARI.logi.includes(r),
   'plan.edit': (r) => DEPO_YAZARLARI.pkgs.includes(r) && iletiGonderebilir('pkg-order', r),
@@ -1842,6 +1845,25 @@ export function cagriIletisi(govde: Readonly<Record<string, unknown>>, asamalar:
   const ustlenenler = [...new Set(oncekiler.filter((a) => a.asama === 'ack').map((a) => a.kisiId))];
   // Bilgi iletisi ("bekliyorum") üstlenen yokken bütün ekibe acil bildirim açmaz; kayıtta ve bantta kalır.
   return { cagri, metin, ustlenenler, bildirilir: ustlenenler.length > 0 || govde['sessiz'] !== true, kapandi: govde['phase'] === 'done', acilis: acilis.govde };
+}
+
+// 4911: çağrıyı gittiği ekip, amir ve yönetici üstlenir. Ekip ve makine açılış kaydındandır; üstlenen kişi başka ekip ya da makine yazarak
+// başkasının çağrısını alamaz. ekip null: tanınmayan ekip, yalnız amir ve yönetici.
+// Arkon rolü tektir ve kalite, bakım amirden önce gelir; hem kalite hem vardiya sorumlusu olan kişi de amirdir.
+export function cagriAmiriMi(roldenIslemler: readonly string[], tumIslemler: readonly string[]): boolean {
+  const kaynak = arkonRoluBul(roldenIslemler) === null ? tumIslemler : roldenIslemler;
+  return kaynak.includes('arkon.yonetici') || kaynak.includes('arkon.amir');
+}
+export interface CagriUstlenmesi { acilis: Readonly<Record<string, unknown>>; ekip: CagriEkibi | null; ekipSorulur: boolean }
+export function cagriUstlenmesi(govde: Readonly<Record<string, unknown>>, asamalar: readonly CagriAsamasi[], amir: boolean): CagriUstlenmesi | { ret: 'cagriKapandi' | 'cagriKaydiYok' } {
+  const oncekiler = asamalar.filter((a) => a.cid !== govde['cid']);
+  if (oncekiler.some((a) => a.asama === 'done' || a.asama === 'cancel')) return { ret: 'cagriKapandi' };
+  const acilis = oncekiler.find((a) => a.asama === 'open')?.govde;
+  const ekipSorulur = !amir;
+  // Çevrimdışı terminalin açılışı sonradan gelir: amirin üstlenmesi kalır, ekibin kim olduğu bilinmediği için ötekiler yeniden dener.
+  if (acilis === undefined) return ekipSorulur ? { ret: 'cagriKaydiYok' } : { acilis: govde, ekip: null, ekipSorulur };
+  if ((acilis['machine'] ?? null) !== (govde['machine'] ?? null)) return { ret: 'cagriKaydiYok' };
+  return { acilis, ekip: CAGRI_EKIPLERI.find((e) => e === acilis['team']) ?? null, ekipSorulur };
 }
 
 export const KONUMLU_KAYITLAR: ReadonlySet<ArkonKayitTuru> = new Set<ArkonKayitTuru>(['events', 'counts', 'meas', 'calls']);

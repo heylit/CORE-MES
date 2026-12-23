@@ -131,7 +131,7 @@ describe('A6 Ayarlar', () => {
 });
 
 describe('A6 Çağrı bandı', () => {
-  it('ekibine gelen çağrıyı gösterir; Üstlen üstlenme iletisini ve kaydını gönderir', async () => {
+  it('ekibine gelen çağrıyı gösterir; Üstlen kaydı gönderir, "aldı" iletisini sunucuya bırakır', async () => {
     const istekler = sunucuKur(YONETICI);
     arkonAc('/arkon/ayarlar');
     await altSekmeler(await bolum());
@@ -142,7 +142,7 @@ describe('A6 Çağrı bandı', () => {
     fireEvent.click(within(bant).getByRole('button', { name: 'Üstlen' }));
     await waitFor(() => { expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull(); });
     await waitFor(() => {
-      expect(istekler.some((i) => ileti(i, 'call-ack'))).toBe(true);
+      expect(istekler.some((i) => ileti(i, 'call-ack'))).toBe(false);
       expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/arkon/kayitlar/calls/ekle')).toBe(true);
     }, { timeout: 10000 });
   }, 30000);
@@ -154,6 +154,82 @@ describe('A6 Çağrı bandı', () => {
     const depo = await depoModulu();
     act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_001, k: 'kalite', l: 'Kalite', machine: 'IST-9', by: 'Deneme Op' }); });
     await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
+  }, 30000);
+
+  it('4911: ekip listesi okununca depo malzeme çağrısını görür ve üstlenir, başka ekibin çağrısını görmez', async () => {
+    const istekler = sunucuKur(OPERATOR, { uclar: { 'GET /bildirimler/cagri-yonlendirme/benim': { ekipler: ['malzeme'] } } });
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/bildirimler/cagri-yonlendirme/benim')).toBe(true); });
+    await waitFor(() => {
+      act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_011, k: 'malzeme', l: 'Malzeme', machine: 'IST-9', by: 'Deneme Op' }); });
+      expect(screen.queryByText(/IST-9 · Malzeme/)).not.toBeNull();
+    });
+    act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_012, k: 'kalite', l: 'Kalite', machine: 'IST-9', by: 'Deneme Op' }); });
+    expect(screen.queryByText(/IST-9 · Kalite/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }));
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull(); }, { timeout: 5000 });
+  }, 30000);
+
+  it.each([true, false])('4911: Arkon rolü kalite olan kişi bakım çağrısını yalnız amirse görür (amir: %s)', async (cagriAmiri) => {
+    const istekler = sunucuKur({ rol: 'quality', kullanici: { ...YONETICI.kullanici, id: cagriAmiri ? 31 : 32 }, cagriAmiri }, { uclar: { 'GET /bildirimler/cagri-yonlendirme/benim': { ekipler: ['kalite'] } } });
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/bildirimler/cagri-yonlendirme/benim')).toBe(true); });
+    await waitFor(() => { expect(depo.Auth.current()?.id).toBe(cagriAmiri ? '31' : '32'); }, { timeout: 5000 });
+    // Kendi ekibinin çağrısı görününce liste okunmuştur.
+    await waitFor(() => {
+      act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_041, k: 'kalite', l: 'Kalite', machine: 'IST-9', by: 'Deneme Op' }); });
+      expect(screen.queryByText(/IST-9 · Kalite/)).not.toBeNull();
+    });
+    act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_042, k: 'bakim', l: 'Bakım', machine: 'IST-9', by: 'Deneme Op' }); });
+    expect(screen.queryByText(/IST-9 · Bakım/) !== null).toBe(cagriAmiri);
+  }, 30000);
+
+  it('4911: reddedilen üstlenmede çağrı bantta kalır, neden yazılır, bakım arızası açılmaz; kabulde satır düşer ve arıza açılır', async () => {
+    const istekler = sunucuKur(YONETICI);
+    let cevap: () => Promise<Response> = async () => new Response(JSON.stringify({ kod: 'YETKI', mesaj: 'Bu çağrı başka ekibe gitti.' }), { status: 403 });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).endsWith('/arkon/kayitlar/calls/ekle') ? cevap() : asil(adres, istek)));
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    const cagri = { type: 'call', t0: 1_700_000_000_021, k: 'bakim', l: 'Bakım', machine: 'IST-9', by: 'Deneme Op' };
+    act(() => { depo.Bus.yerel(cagri); });
+    const arizaYazildi = () => istekler.some((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/belgeler/maint/'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Üstlen' }));
+    expect(await screen.findByText(/Çağrı üstlenilemedi: Bu çağrı başka ekibe gitti/, {}, { timeout: 5000 })).toBeTruthy();
+    expect((await screen.findByRole('button', { name: 'Üstlen' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(arizaYazildi()).toBe(false);
+    let birak: (r: Response) => void = () => undefined;
+    cevap = () => new Promise((c) => { birak = c; });
+    fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }));
+    // Cevap yoldayken çağrı yükseltilirse satır yenilenir ama üstlenme yolda kalır.
+    act(() => { depo.Bus.yerel({ ...cagri, esc: true }); });
+    expect((await screen.findByRole('button', { name: 'Gönderiliyor' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(arizaYazildi()).toBe(false);
+    act(() => { birak(new Response(JSON.stringify({ eklenen: 1 }), { status: 200 })); });
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull(); }, { timeout: 5000 });
+    await waitFor(() => { expect(arizaYazildi()).toBe(true); }, { timeout: 5000 });
+  }, 30000);
+
+  it('4911: bağlantı yokken üstlenme bekler; o arada başkası üstlenirse satır düşer', async () => {
+    sunucuKur(YONETICI);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).endsWith('/arkon/kayitlar/calls/ekle')) throw new TypeError('Failed to fetch');
+      return asil(adres, istek);
+    });
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    act(() => { depo.Bus.yerel({ type: 'call', t0: 1_700_000_000_031, k: 'kalite', l: 'Kalite', machine: 'IST-9', by: 'Deneme Op' }); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Üstlen' }));
+    expect(await screen.findByRole('button', { name: 'Gönderiliyor' })).toBeTruthy();
+    act(() => { depo.Bus.yerel({ type: 'call-ack', t0: 1_700_000_000_031, machine: 'IST-9', who: 'Deneme B' }); });
     expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
   }, 30000);
 
