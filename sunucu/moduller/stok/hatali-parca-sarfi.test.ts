@@ -23,7 +23,7 @@ import {
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimRotaYerleri, emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
 import { ilkAdimaGiren } from './kurallar.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, istasyonKonumuBul, rezerveKaldir, statuDegistir, uretimGirdiUyarisi } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, istasyonKonumuBul, rezerveKaldir, statuDegistir, teslimGonder, uretimGirdiUyarisi } from './servis.ts';
 import { emirMalzemesiHazirla, ilkAdimlar } from './servis/emir-isleri.ts';
 
 // 4641 (Risk ve Test plan bakışı 20.12): hatalı parça kola ayrılıp rework'le ana emre katılınca parçanın hammaddesi bir kez düşer. Kolun
@@ -1050,6 +1050,27 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     });
     assert.deepEqual([await bitis, (await sayim!).durum, (await sayim!).mesaj], ['bitti', 200, null]);
     assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['6.000', '1.000'], istasyonda: [{ statu: null, m: '5.000' }], mamul: '7.000' });
+  });
+
+  test('4742 kilit sırası: emre kartsız gönderme stoğu beklerken emrin sayımı gelir; ikisi de yazılır', async () => {
+    const x = await hazirla({ adim: 1 });
+    await baslat(x.e);
+    const b = await istasyon();
+    const depo = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('depo')!)))!;
+    let gonderme: Promise<unknown> | undefined;
+    let sayim: ReturnType<typeof terminal> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [x.hm]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      gonderme = o().vt.tx((t) => teslimGonder(t, depo, {
+        malzemeId: x.hm, miktar: '2', statuId: null, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: b.id }, uretimEmriId: x.e, kaynakKimligi: randomUUID(),
+      })).then(() => 'gönderildi', String);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      sayim = terminal(x.e, { tur: 'saglam', adet: 3 }).catch((n: unknown) => ({ durum: 0, mesaj: String(n), uyari: null }));
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    assert.deepEqual([await gonderme, (await sayim!).durum, (await sayim!).mesaj], ['gönderildi', 200, null]);
+    assert.deepEqual(await sonuc(x, [x.e]), { sarf: ['3.000'], istasyonda: [{ statu: null, m: '9.000' }], mamul: '3.000' });
   });
 
   test('D2 planlama bölmesi (OP20\'de 3, OP30\'da birleşir, statülü): OP10 parçası kola geçer, kol çevirir, birleşmede üste döner; ana OP30 durmaz', async () => {

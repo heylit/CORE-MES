@@ -6,7 +6,7 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
 import { revizyonKunyeleri } from '../../rota/disari.ts';
-import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { emirAdimlari, emirDurumlari, emirlerinIsEmriIdleri, emrinBirlesmisKollari, emriStoktanOnceKilitle, lotBirlesmesiIcinEmirleriKilitle, lotlarinSonAdimi, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
 import { EMIR_DURUMLARI, type HataliLotSecimi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { binde, bindenMetin, istekListeEngeli, lotlariSec } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -164,6 +164,7 @@ export async function hammaddeLotuKarti(db: Db, v: { partiId: number | null; mal
 // bölünür, depodaki lot doğar. null: bugünkü numarasız kart yolu. Kilit için stok satırından önce çağrılan `verisHazirla` sonucu verilir.
 export type VerisHazirligi = { tur: 'lot'; lot: RefakatPartisiHam; partiId: number } | { tur: 'dogum' } | null;
 export async function verisHazirla(db: Db, kisiId: number, v: Veris): Promise<VerisHazirligi> {
+  await emriStoktanOnceKilitle(db, v.uretimEmriId);
   const lotId = await hammaddeLotuKarti(db, v);
   if (lotId !== null) {
     const partiId = await lotTeslimPartisi(db, lotId, { malzemeId: v.malzemeId, partiId: undefined, uretimEmriId: v.uretimEmriId });
@@ -226,7 +227,7 @@ export async function uretimLotuKunyesi(db: Db, refakatPartisiId: number): Promi
 }
 
 // ---- D4: lot bazlı teslim et / teslim al (KURGU 4620 madde 9-12, T1, T4) ------------------------------------------------------------
-// Kilit sırası bütün lot yollarında (Risk D4 koşul B, D5 koşul 3): teslim satırı -> kök lot satırı -> lot satırı -> hazırlanan istek
+// Kilit sırası bütün lot yollarında (Risk D4 koşul B, D5 koşul 3): teslim satırı -> emir (emriStoktanOnceKilitle) -> kök lot satırı -> lot satırı -> hazırlanan istek
 // satırları -> bakiye. Kök, bölmenin harf sayacını taşır; hiçbir yolda bir lot satırından sonra alınmaz. Kök her zaman çocuğundan önce
 // doğar (kimlik artan).
 export async function lotKilitle(db: Db, lotId: number): Promise<RefakatPartisiHam | null> {
@@ -310,6 +311,7 @@ export async function bolmeOnizleme(db: Db, lotId: number): Promise<UretimLotuBo
 }
 // Elle bölme (POST /stok/uretim-lotlari/:id/bol): lot yolda değil, o malzemede tek yerde ve tek durumda; miktar serbest stoktan.
 export async function elleBol(db: Db, kisiId: number, lotId: number, g: { miktar: string; malzemeId?: number | undefined }): Promise<{ yeni: BolunenLot; ustKalan: string }> {
+  await emriStoktanOnceKilitle(db, (await sorgular.refakatPartisiBul(db, lotId))?.uretimEmriId ?? null);
   const ust = await lotKilitle(db, lotId);
   if (ust === null || ust.uretimLotNo === null) throw bulunamadi('Üretim lotu bulunamadı.');
   if (ust.birlestigiRefakatPartisiId !== null) throw dogrulama(BIRLESMIS_LOT, 'refakatPartisiId');

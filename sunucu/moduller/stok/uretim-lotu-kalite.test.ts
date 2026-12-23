@@ -17,9 +17,9 @@ import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import { type HataliLotSecimi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, hataliKayitlari, hataliLotlariCozucusuKaydet, isEmriKaynagiYaz, operatorTerminaliyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
-import { adimStatusuCozucusuKaydet, karantinaAdetFarki, reworkPayiYok } from './servis.ts';
-import { kilitlenmedeYinele } from '#cekirdek/kilitlenme.ts';
+import { adimStatusuCozucusuKaydet, elleBol, karantinaAdetFarki, reworkPayiYok, teslimAl, teslimGonder } from './servis.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
+import { verisHazirla, verisPartisi } from './servis/uretim-lotu.ts';
 import { BIRLESMIS_LOT, numaraDegismedi, reworkAyriSurer } from './uretim-lotu-kurallar.ts';
 import { emirBirlestiYansit, emirIptalYansit, etiketRefakatVerilisleri, hataliKayitLotlari, hataliSaglamLotu, hurdaSayimiYansit, refakatPartisi } from './disari.ts';
 
@@ -1059,6 +1059,39 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await basilacaklar(x.eski.id, '2026-01-01T00:00:00Z')).length, (await basilacaklar(x.ul.id, '2026-01-01T00:00:00Z')).length], [0, 1]);
   });
 
+  // 4742 D2: uçlar kilitlenmede yineler ve ters sırayı gizler; komutlar burada yinelemesiz koşar. Stok işlemi lotu beklerken sayım gelir:
+  // emir lottan önce kilitli olmasa sayım emri tutup lotu, stok işlemi lotu tutup emri beklerdi.
+  for (const ad of ['kısmi gönderme', 'teslim alma', 'elle bölme', 'kısmi verme'] as const) test(`4742 kilit sırası: lotun ${ad} işlemi lotu beklerken aynı lotun sayımı gelir; ikisi de yazılır`, async () => {
+    const x = await istasyondaLot('6');
+    await baslat(x.e, x.ul.id);
+    const b = await istasyon();
+    const [depo, alan] = await o().vt.tx(async (db) => [(await kullaniciYukle(db, kisiler.get('depo')!))!, (await kullaniciYukle(db, kisiler.get('operator')!))!] as const);
+    const gonderim = {
+      malzemeId: x.hm, miktar: '1', statuId: null, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: b.id }, refakatPartisiId: x.ul.id, kaynakKimligi: randomUUID(),
+    };
+    const yolda = ad !== 'teslim alma' ? null : (await o().vt.tx((db) => teslimGonder(db, depo, gonderim))).teslim;
+    let stok: Promise<unknown> | undefined;
+    let sayim: ReturnType<typeof terminal> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_refakat_partisi WHERE id = $1 FOR UPDATE', [x.ul.id]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      stok = o().vt.tx(async (t): Promise<unknown> => {
+        if (yolda !== null) return teslimAl(t, alan, yolda.id, { surum: yolda.surum, alinan: '1' });
+        if (ad === 'elle bölme') return elleBol(t, depo.id, x.ul.id, { miktar: '1', malzemeId: x.hm });
+        if (ad === 'kısmi gönderme') return teslimGonder(t, depo, gonderim);
+        const konumId = (await t.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE parti_id = $1 AND miktar > 0', [x.ulParti]))!.id;
+        const veris = { uretimEmriId: x.e, malzemeId: x.hm, partiId: x.ulParti, statuId: null, kalite: 'serbest' as const, konumId, miktar: 1000n };
+        return verisPartisi(t, depo.id, (await verisHazirla(t, depo.id, veris))!, veris);
+      }).then(() => 'yazıldı', String);
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      sayim = terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }).catch((h: unknown) => ({ durum: 0, mesaj: String(h), uyari: null }));
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    assert.deepEqual([await stok, (await sayim!).durum, (await sayim!).mesaj], ['yazıldı', 200, null]);
+    assert.equal(Number(await partiBakiyesi(x.ulParti)), 4, 'lot 6: biri ayrıldı, biri sayıldı');
+    assert.deepEqual(await defterFarki(x.hm), []);
+  });
+
   test('4694 b eşzamanlı: hatalı kaydı ile aynı lotun teslimi ve sayımı; hangisi önce girerse girsin parça kaybolmaz, kapanan numarada stok kalmaz', async () => {
     for (let i = 0; i < 4; i += 1) {
       const x = await istasyondaLot('6');
@@ -1069,8 +1102,7 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
         istek<Hata>('depo', 'POST', '/stok/teslimler/gonder', {
           malzemeId: x.hm, miktar: '1', statuId: null, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: b.id }, refakatPartisiId: x.ul.id, kaynakKimligi: randomUUID(),
         }),
-        // Sayım emri, bölerek gönderme bakiyeyi önce kilitler; sunucu birini düşürürse (numaradan bağımsız, eski sıra) sayım yinelenir.
-        kilitlenmedeYinele(o().vt, async (db) => emirSayim(db, (await kullaniciYukle(db, kisiler.get('operator')!))!, x.e, sayimGovdesi.parse({ tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }), { ilkParca: 'gerekmez' })),
+        o().vt.tx(async (db) => emirSayim(db, (await kullaniciYukle(db, kisiler.get('operator')!))!, x.e, sayimGovdesi.parse({ tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }), { ilkParca: 'gerekmez' })),
       ]);
       assert.equal(h.durum, 200, JSON.stringify(h.govde));
       assert.equal(s.uyari, null);

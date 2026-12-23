@@ -1016,7 +1016,7 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
   for (const { emirId, kolId } of await birlesmisKollar(db, emirIdleri)) m.set(emirId, [...(m.get(emirId) ?? []), kolId]);
   return m;
 }
-export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle } from './sorgular/ust-emir/sorgular.ts';
+export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
 

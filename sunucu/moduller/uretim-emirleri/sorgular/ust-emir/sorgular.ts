@@ -538,6 +538,12 @@ export async function emirleriPaylas(db: Db, emirIdler: readonly number[]): Prom
   if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE', [emirIdler]);
 }
 
+// Emre bağlı satır açan işlem emri yabancı anahtarla zaten kilitler; stok bunu lot ve bakiyeden önce alır, çünkü sayım ve hatalı kaydı da önce emri
+// kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
+export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
+  if (emirId !== null) await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR KEY SHARE', [emirId]);
+}
+
 // 4474: adet değişimi yalnız eklenir; emrin kayıt defteri sırayla okur.
 export async function adetDegisimiEkle(db: Db, g: { emirId: number; eski: number; yeni: number; neden: string; kisiId: number; an: string }): Promise<void> {
   await db.sorgu(
