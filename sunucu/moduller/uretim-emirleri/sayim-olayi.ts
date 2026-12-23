@@ -29,6 +29,8 @@ export interface SaglamSayimOlayi {
   // Yalnız kabul ve şartlı kabul kararı verir; anlamı HurdaSayimOlayi'ndaki gibidir.
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
+  // 4883: uzlaştırma (adım bitişi, fason dönüşü, kontrol) sayıyı düşüren bir istek değildir; istasyondan ayrılmış parça onu durdurmaz, uyarır.
+  ayrilanDurdurmaz?: true;
 }
 
 // Dinleyici sayımı reddetmeden operatörü yönlendirebilir (kart #157): dönen uyarı sayım cevabına başlat cevabındaki gibi tek
@@ -83,11 +85,11 @@ export function stokYansimasiDinle(dinleyici: SaglamSayimDinleyicisi): () => voi
 // Adım bitişi: sira'dan sonraki adımlar uzlaşır (terminal bitişinde biten adım dahil; fason ve kontrol bitişinde ardılları, onların
 // gireni değişir). Sınır yoksa ve sütun boşsa iş yok. İstasyonsuz bitişte (fason, kontrol) stok olayı adımın son sayım istasyonundadır.
 export const stokUzlastir = (db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number | null }, sira: number): Promise<string[]> =>
-  stokZinciri(db, olay, sira);
+  stokZinciri(db, olay, sira, true);
 
 // Sayımı değişen adımdan sonraki adımlar uzlaşır. Adım sırası bilinmiyorsa (sınır yok) zincir de yoktur: Uyarır'da ve sınıra hiç
 // girmemiş emirde stok bugünkü gibidir.
-async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number | null }, sira: number | null): Promise<string[]> {
+async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number; istasyonId: number | null }, sira: number | null, ayrilanDurdurmaz = false): Promise<string[]> {
   if (sira === null) return [];
   const sy = await import('./stok-yansimasi.ts');
   const { adimSonSaglamSayimi, adimSonSayimIstasyonu } = await import('./sorgular.ts');
@@ -99,7 +101,7 @@ async function stokZinciri(db: Db, olay: { uretimEmriId: number; kisiId: number;
     const o: SaglamSayimOlayi = {
       uretimEmriId: olay.uretimEmriId, isEmriId: y.isEmriId, istasyonId, kisiId: olay.kisiId, fark: '0',
       kaliteDurumu: son?.kararBekliyor === true ? 'karar_bekliyor' : 'serbest', refakatPartisiId: son?.refakatPartisiId ?? null,
-      stokFarki: String(y.fark), stokOncesi: String(y.once),
+      stokFarki: String(y.fark), stokOncesi: String(y.once), ...(ayrilanDurdurmaz ? { ayrilanDurdurmaz: true } : {}),
     };
     const parcalar: string[] = [];
     for (const d of [...stokYansimasiDinleyicileri]) { const r = await d(db, o); if (r?.uyari) parcalar.push(r.uyari); }

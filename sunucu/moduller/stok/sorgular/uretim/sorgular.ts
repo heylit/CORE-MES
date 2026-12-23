@@ -594,6 +594,30 @@ export async function emrinStatuCevirmeleri(
       WHERE ${kosul} AND h.kaynak_statu_id IS NOT DISTINCT FROM $6::int AND h.hedef_statu_id IS NOT DISTINCT FROM $5::int AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = $7`, p);
   return { ileri, geriCevrilen: geri!.m };
 }
+// 4883: konumda bu hâldeki parçadan her emrin payı: emrin buraya getirdiği (çevirme, taşıma, geri alma) eksi buradan çıkardığı ve yola verdiği.
+// Aynı lot birden çok emrin olabilir; bakiye payı söylemez. partiler: emrin buraya getirdiği partiler. Emirsiz hareket kimsenin payı değildir.
+export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: number; statuId: number | null }): Promise<{ uretimEmriId: number; miktar: string; partiler: (number | null)[] }[]> =>
+  db.sorgu(
+    `SELECT x.emir AS "uretimEmriId", sum(x.miktar)::text AS miktar, COALESCE(array_agg(DISTINCT x.parti::float8) FILTER (WHERE x.giren), '{}') AS partiler
+       FROM (SELECT h.uretim_emri_id AS emir, h.parti_id AS parti, h.miktar, true AS giren FROM stok_hareketi h
+              WHERE h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
+             UNION ALL
+             SELECT h.uretim_emri_id, h.parti_id, -h.miktar, false FROM stok_hareketi h
+              WHERE h.malzeme_id = $1 AND h.kaynak_konum_id = $2 AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
+             UNION ALL
+             SELECT t.uretim_emri_id, t.parti_id, -t.miktar, false FROM stok_teslim t
+              WHERE t.durum = 'yolda' AND t.malzeme_id = $1 AND t.kaynak_konum_id = $2 AND t.statu_id IS NOT DISTINCT FROM $3::int AND t.uretim_emri_id IS NOT NULL) x
+      GROUP BY x.emir`, [a.malzemeId, a.konumId, a.statuId]);
+// 4883: emrin adım hâline çevirdiği net miktar, istasyon başına.
+export const emrinNetCevirmeleri = (
+  db: Db, a: { uretimEmriId: number; malzemeId: number; kaynakStatuId: number | null; hedefStatuId: number | null },
+): Promise<{ konumId: number; miktar: string }[]> => db.sorgu(
+  `SELECT h.kaynak_konum_id AS "konumId", sum(CASE WHEN h.hedef_statu_id IS NOT DISTINCT FROM $4::int THEN h.miktar ELSE -h.miktar END)::text AS miktar
+     FROM stok_hareketi h
+    WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = h.hedef_konum_id
+      AND ((h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS NOT DISTINCT FROM $4::int)
+        OR (h.kaynak_statu_id IS NOT DISTINCT FROM $4::int AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int))
+    GROUP BY h.kaynak_konum_id`, [a.uretimEmriId, a.malzemeId, a.kaynakStatuId, a.hedefStatuId]);
 // Sayım düşünce geri alınabilecek çıkış; onayliEksi: istasyonda yetmeyen girdinin onaylı eksi çıkışı (4492: açık eksi önce kapanır).
 export interface GeriAlinacakCikis { id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; onayliEksi: boolean }
 // 4492: emrin bu istasyonda kaynak statüden adım statüsüne onaylı eksiyle çevirdiği partisiz miktar, aynı yerde partisiz geri çevrilen düşülmüş
