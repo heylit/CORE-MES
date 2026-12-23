@@ -5,3 +5,5 @@ export type { PersonelKartSatiri } from './sorgular.ts';
 // İK sayfasının kart listesi (1925 a): etkin personel kartları, yalnız kişi, son dört hane ve kayıt zamanı; kart özeti çıkmaz.
 // Yetki ve iş merkezi kapsamı İK ucunda.
 export { etkinPersonelKartlari } from './servis.ts';
+// Acil durum yoklamasının plan bilgisi vardiyadan ters bağla gelir (sunucu/kablolama/nizamiye.ts).
+export { yoklamaIsGunuCozucusu, yoklamaVardiyaCozucusu } from './servis.ts';

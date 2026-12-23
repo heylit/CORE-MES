@@ -27,7 +27,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'GET', yol: '/nizamiye/acil-durum', yetki: 'nizamiye.oku', cevap: acilDurumCevabi,
-    isle: ({ db, kullanici }) => servis.acilDurum(db, kullanici),
+    isle: ({ db, kullanici, gunluk }) => servis.acilDurum(db, kullanici, gunluk),
   }),
   uc({
     yontem: 'POST', yol: '/nizamiye/pdks/aktar', yetki: 'nizamiye.pdks-aktar',

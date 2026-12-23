@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   GERI_ALMA_SURESI_DK, PDKS_ICERIDE_EN_COK_SAAT, cikisHatasi, geriAlma, girisHatasi, iptalHatasi, kartBildirHatasi, kartVerilemezse, onKayitZamaniHatasi,
   CIHAZ_DAKIKA_ISTEK, CIHAZ_HATA_ESIGI, kapidanGec, kimlikDogru, kimlikHatasi, pdksCihazGovdesiniCoz, pdksDosyasiniCoz, pdksIcerideMi,
-  rafaAlmaHatasi, type KapiDurumu,
+  rafaAlmaHatasi, yoklamaGrubu, yoklamaPlani, type KapiDurumu, type KisiPlani,
 } from './kurallar.ts';
 
 const SIMDI = Date.parse('2026-10-19T10:00:00+03:00');
@@ -111,5 +111,46 @@ describe('nizamiye kuralları', () => {
     for (let i = 0; i < 20; i++) h = kimlikHatasi(h, SIMDI);
     assert.equal(h.blokBitis, SIMDI + 3_600_000);
     assert.equal(kapidanGec(kimlikDogru(h), SIMDI).izin, true);
+  });
+
+  // SIMDI pazartesi 10:00'dur.
+  const an = (metin: string) => Date.parse(`${metin}:00+03:00`);
+  const vardiyali = (...v: [string, string][]): KisiPlani => ({
+    vardiyalar: v.map(([b, s]) => ({ baslangic: an(b), bitis: an(s) })), isGunleri: ['2026-10-16', '2026-10-19'], izinliGunler: [],
+  });
+  const ofis = (isGunleri: string[], izinliGunler: string[] = []): KisiPlani => ({ vardiyalar: null, isGunleri, izinliGunler });
+
+  test('NIZ-1 plan: süren vardiya (dünden taşan gece dahil), iş günü, izin; düzeni olmayan kişi "bilinmiyor"', () => {
+    assert.deepEqual(yoklamaPlani(vardiyali(['2026-10-19T08:00', '2026-10-19T18:00']), SIMDI),
+      { durum: 'vardiyada', baslangic: '2026-10-19T05:00:00.000Z', bitis: '2026-10-19T15:00:00.000Z' });
+    assert.equal(yoklamaPlani(vardiyali(['2026-10-18T22:00', '2026-10-19T10:01']), SIMDI).durum, 'vardiyada');
+    assert.equal(yoklamaPlani(vardiyali(['2026-10-18T22:00', '2026-10-19T10:00']), SIMDI).durum, 'vardiya-disi');
+    assert.equal(yoklamaPlani(ofis(['2026-10-19']), SIMDI).durum, 'is-gunu');
+    assert.equal(yoklamaPlani(ofis(['2026-10-19'], ['2026-10-19']), SIMDI).durum, 'izinli');
+    assert.equal(yoklamaPlani(ofis([]), SIMDI).durum, 'vardiya-disi');
+    assert.equal(yoklamaPlani(null, SIMDI).durum, 'bilinmiyor');
+  });
+
+  test('NIZ-1 grup: kaydı olmayan ve eski girişi olan belirsiz; çıkıştan sonra vardiya ya da iş günü başladıysa çıkmış sayılmaz', () => {
+    const cikis = (metin: string) => ({ yon: 'cikis' as const, zaman: an(metin) });
+    const gunduz = vardiyali(['2026-10-16T08:00', '2026-10-16T18:00'], ['2026-10-19T08:00', '2026-10-19T18:00']);
+    assert.equal(yoklamaGrubu(null, gunduz, SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu(null, ofis([]), SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu({ yon: 'giris', zaman: SIMDI - dk(60) }, null, SIMDI), 'iceride');
+    assert.equal(yoklamaGrubu({ yon: 'giris', zaman: SIMDI - dk((PDKS_ICERIDE_EN_COK_SAAT * 60) + 1) }, null, SIMDI), 'belirsiz');
+
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), gunduz, SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T07:00'), gunduz, SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu(cikis('2026-10-16T18:05'), gunduz, SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu(cikis('2026-10-16T18:05'), gunduz, an('2026-10-18T12:00')), 'cikan');
+    // Vardiyası gelip geçmiş kişi o vardiyaya kaydı olmadan gelmiş olabilir.
+    assert.equal(yoklamaGrubu(cikis('2026-10-16T18:05'), gunduz, an('2026-10-19T19:00')), 'belirsiz');
+    assert.equal(yoklamaGrubu(cikis('2026-10-10T18:00'), vardiyali(), SIMDI), 'belirsiz');
+
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), ofis(['2026-10-19']), SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-16T18:00'), ofis(['2026-10-16', '2026-10-19']), SIMDI), 'belirsiz');
+    assert.equal(yoklamaGrubu(cikis('2026-10-16T18:00'), ofis(['2026-10-16', '2026-10-19'], ['2026-10-19']), SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-19T09:30'), null, SIMDI), 'cikan');
+    assert.equal(yoklamaGrubu(cikis('2026-10-18T18:00'), null, SIMDI), 'belirsiz');
   });
 });

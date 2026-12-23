@@ -17,13 +17,18 @@
 | Görevli, numara ve zaman sunucudan; gövdedeki kişi alanı yok sayılır | `görevli kimliği sunucudan` |
 | Geçmiş araması düz metin (LIKE işaretleri kaçırılır) | `geçmiş günün kayıtlarını verir` |
 | Acil durum listesi içeridekiler ve yazdıran | `acil durum listesi` |
+| NIZ-1 acil durum listesinde etkin her personel tam bir grupta; içeride olduğu bilinmeyen kişi adıyla, planı ve son kaydıyla | `acil-durum.test.ts` (3 test), `NIZ-1 grup` (kurallar.test.ts) |
+| NIZ-1 çıkış kaydından sonra vardiyası ya da iş günü başlayan kişi çıkmış sayılmaz; düzeni olmayanda plan "bilinmiyor" | `NIZ-1 plan`, `NIZ-1 grup` (kurallar.test.ts) |
+| Vardiya planı okunamazsa liste plansız gelir, kimse düşmez | `vardiya planı okunamazsa` (acil-durum.test.ts) |
+| Yazdırmada liste görünür, kabuk gizlenir, uzun liste sayfalara bölünür | `ekran-testleri/nizamiye-acil-durum-yazdir.spec.ts` |
+| Ekran: liste yenilenemezse son liste saatiyle ekranda kalır | `Nizamiye.test.tsx` `yenileme başarısız` |
 | Menü sayacı okumayana boş | `menü sayacı` |
 | Ekran: kimlik EVET denmeden giriş kapalı, seçili kart gider, geri al; kimlik görülünce tür zorunlu (NZM-5 a, K24 a'yı kapsar); atölye kask; kart okutunca çıkış, eşya kontrolü; yetkiye göre düğmeler; kart rafı; acil durum yazdır | `Nizamiye.test.tsx` (8 test) |
 | Ekran: Ziyaretçilerim üst çubukta oturuma açık; yalnız beklenen iptal; ön kayıt tesis saatiyle, ev sahibi alanı olmadan, istek kimliğiyle | `Ziyaretcilerim.test.tsx` (3 test) |
 | PDKS dosyası: başlık, boş satır, tesis saati; bozuk ve ileri zamanlı satır hatada | `kurallar.test.ts` `PDKS dosyası` |
 | PDKS: son hareketi giriş olan içeride, 24 saatten eski giriş sayılmaz | `kurallar.test.ts` `PDKS: son hareketi` |
 | PDKS aktarımı yalnız `nizamiye.pdks-aktar` (259 a); eşleşmeyen sicil raporlanır, ikinci aktarım hareket yazmaz, istek kimliği | `PDKS dosyasını yalnız aktarma yetkilisi aktarır` |
-| Ekran: PDKS yoksa personel "—"; personel listesi; dosya üst çubuktan aktarılır, sonuç görünür | `Nizamiye.test.tsx` (3 test) |
+| Ekran: PDKS yoksa personel "—" ve hepsi bilinmeyen grubunda; üç personel grubu ayrı başlıkta; dosya üst çubuktan aktarılır, sonuç görünür | `Nizamiye.test.tsx` (3 test) |
 | PDKS kart okuyucu: ağ, kayıtlı adres, anahtar, etkin cihaz; ham gövde saklanır; dosyadan gelmiş hareket ikinci kez yazılmaz; anahtar yenilenince eskisi geçmez | `PDKS kart okuyucu (289 b)` |
 | PDKS kart okuyucu ham gövdesi saklama süresinde silinir, 30 günden yenisi silinemez | `PDKS kart okuyucunun ham gövdesi` |
 | PDKS kart okuyucu gövdesi başlıksız, 24 saatten eski satır alınmaz | `kurallar.test.ts` `PDKS kart okuyucu gövdesi` |

@@ -150,9 +150,22 @@ export const gecmisCevabi = z.object({ gun: tarihSemasi, ziyaretler: z.array(ziy
 
 // Personel PDKS dosyasından (243 a): son hareketi giriş olan kişi içeride. Hiç aktarım yoksa pdksSonAktarim null; liste boş ama "bilinmiyor".
 export const pdksPersonelSemasi = z.object({ kisiId: z.number().int(), ad: z.string(), sicilNo: z.string().nullable(), giris: zamanSemasi });
+// Etkin her personel acil durum listesinde tam bir gruptadır: `personel` (içeride görünen), `belirsiz` (içeride olup olmadığı bilinmeyen) ya da
+// `cikan` (çıkış kaydı olan). Plan yalnız yoklamada önce kime bakılacağını gösterir; içeride olduğunun kanıtı değildir.
+export const YOKLAMA_PLANLARI = ['vardiyada', 'is-gunu', 'bilinmiyor', 'vardiya-disi', 'izinli'] as const;
+export const yoklamaPlaniSemasi = z.object({ durum: z.enum(YOKLAMA_PLANLARI), baslangic: zamanSemasi.nullable(), bitis: zamanSemasi.nullable() });
+export const belirsizPersonelSemasi = z.object({
+  kisiId: z.number().int(), ad: z.string(), sicilNo: z.string().nullable(),
+  sonHareket: z.object({ yon: z.enum(['giris', 'cikis']), zaman: zamanSemasi }).nullable(),
+  plan: yoklamaPlaniSemasi,
+});
+export const cikanPersonelSemasi = z.object({ kisiId: z.number().int(), ad: z.string(), sicilNo: z.string().nullable(), cikis: zamanSemasi });
 export const acilDurumCevabi = z.object({
   zaman: zamanSemasi, yazdiran: z.string(), ziyaretler: z.array(ziyaretSemasi),
-  personel: z.array(pdksPersonelSemasi), pdksSonAktarim: zamanSemasi.nullable(),
+  personel: z.array(pdksPersonelSemasi), belirsiz: z.array(belirsizPersonelSemasi), cikan: z.array(cikanPersonelSemasi),
+  // Vardiya planı okunamadıysa liste yine gelir; plan herkeste "bilinmiyor"dur.
+  planOkunamadi: z.boolean(),
+  pdksSonAktarim: zamanSemasi.nullable(),
 });
 
 // Dosya tarayıcıda okunur, metin olarak gelir (ağ bağlantısı yok). Sunucunun gövde sınırının altında kalır.
@@ -227,6 +240,9 @@ export type KartlarCevabi = z.output<typeof kartlarCevabi>;
 export type GecmisCevabi = z.output<typeof gecmisCevabi>;
 export type AcilDurumCevabi = z.output<typeof acilDurumCevabi>;
 export type PdksPersonel = z.output<typeof pdksPersonelSemasi>;
+export type BelirsizPersonel = z.output<typeof belirsizPersonelSemasi>;
+export type CikanPersonel = z.output<typeof cikanPersonelSemasi>;
+export type YoklamaPlani = z.output<typeof yoklamaPlaniSemasi>;
 export type PdksAktarGovdesi = z.input<typeof pdksAktarGovdesi>;
 export type PdksAktarCevabi = z.output<typeof pdksAktarCevabi>;
 export type PdksCihaz = z.output<typeof pdksCihazSemasi>;

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ATOLYE_NEDENLERI } from '#paylasilan/sozlesme/nizamiye.ts';
-import type { KartTuru, Neden, ZiyaretDurumu } from '#paylasilan/sozlesme/nizamiye.ts';
-import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import type { KartTuru, Neden, YoklamaPlani, ZiyaretDurumu } from '#paylasilan/sozlesme/nizamiye.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // Son giriş ya da çıkış bu süre içinde geri alınabilir (NZ-07): yanlış satıra basan görevli hemen düzeltir, eski kayıt değişmez.
 export const GERI_ALMA_SURESI_DK = 10;
@@ -195,6 +195,41 @@ export const kimlikDogru = (d: KapiDurumu): KapiDurumu => ({ ...d, ardArdaHata: 
 // Kişinin son hareketi giriş ve süre içindeyse içeride sayılır.
 export function pdksIcerideMi(son: { yon: PdksYonu; zaman: number } | null, simdi: number): boolean {
   return son !== null && son.yon === 'giris' && simdi - son.zaman <= PDKS_ICERIDE_EN_COK_SAAT * 3_600_000;
+}
+
+// Çıkıştan sonra vardiyası ya da iş günü başlamış mı diye bu kadar gün geriye bakılır; daha eski çıkış kaydı bir şey söylemez.
+export const YOKLAMA_GERI_GUN = 7;
+
+// Kişinin çalışma planı. `vardiyalar` null: saati bilinmez, yalnız iş günleri bilinir.
+export interface KisiPlani {
+  vardiyalar: readonly { baslangic: number; bitis: number }[] | null;
+  isGunleri: readonly string[];
+  izinliGunler: readonly string[];
+}
+
+// Plan bilinmiyorsa (vardiyası, departman ya da tesis düzeni yok) "bilinmiyor" yazılır, "çalışmıyor" denmez.
+export function yoklamaPlani(plan: KisiPlani | null, simdi: number): YoklamaPlani {
+  const saatsiz = (durum: YoklamaPlani['durum']): YoklamaPlani => ({ durum, baslangic: null, bitis: null });
+  if (plan === null) return saatsiz('bilinmiyor');
+  const suren = plan.vardiyalar?.find((v) => v.baslangic <= simdi && simdi < v.bitis);
+  if (suren) return { durum: 'vardiyada', baslangic: new Date(suren.baslangic).toISOString(), bitis: new Date(suren.bitis).toISOString() };
+  const bugun = tesisGunu(simdi);
+  if (plan.izinliGunler.includes(bugun)) return saatsiz('izinli');
+  return saatsiz(plan.vardiyalar === null && plan.isGunleri.includes(bugun) ? 'is-gunu' : 'vardiya-disi');
+}
+
+// NIZ-1: kimse listeden düşmez. Çıkış kaydı yalnız ondan sonra başlayan vardiya ya da iş günü yoksa "çıkmış" sayılır; başladıysa kişi
+// yeniden gelmiş, girişi kaydedilmemiş olabilir.
+export function yoklamaGrubu(son: { yon: PdksYonu; zaman: number } | null, plan: KisiPlani | null, simdi: number): 'iceride' | 'belirsiz' | 'cikan' {
+  if (pdksIcerideMi(son, simdi)) return 'iceride';
+  if (son === null || son.yon === 'giris') return 'belirsiz';
+  const [cikisGunu, bugun] = [tesisGunu(son.zaman), tesisGunu(simdi)];
+  if (cikisGunu === bugun && plan?.vardiyalar == null) return 'cikan';
+  if (plan === null || simdi - son.zaman > YOKLAMA_GERI_GUN * 86_400_000) return 'belirsiz';
+  const yenidenBeklendi = plan.vardiyalar === null
+    ? plan.isGunleri.some((g) => g > cikisGunu && g <= bugun && !plan.izinliGunler.includes(g))
+    : plan.vardiyalar.some((v) => v.baslangic > son.zaman && v.baslangic <= simdi);
+  return yenidenBeklendi ? 'belirsiz' : 'cikan';
 }
 
 // Personel kartı (1326, karar 1327 a). Okuyucu klavye gibi yazar: kartın numarasını (EM4100'de onluk, Mifare'de onaltılık UID) Enter
