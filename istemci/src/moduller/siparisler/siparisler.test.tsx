@@ -3014,6 +3014,42 @@ describe('Başlıkta cari Logo hazırlığı belgenin Logo durumunu bekler (3359
   }
 });
 
+// 4764: teklif formu ve sipariş ayrıntısı CRM durumunu gerçekten bağlar; kuralların kendisi musteri-crm.test.tsx'tedir.
+describe('Teklif formunda ve sipariş ayrıntısında müşterinin Logo CRM durumu (4764)', () => {
+  it('yeni teklifte müşteri aramasında "Yalnız CRM\'i olanlar" süzgeci vardır; yeni siparişte yoktur', async () => {
+    sunucuKur(FIYATCI);
+    ac('/siparisler/teklifler/yeni');
+    fireEvent.focus(await screen.findByRole('combobox', { name: /^Müşteri/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Yalnız CRM\'i olanlar' })).toBeTruthy();
+    cleanup();
+    ac('/siparisler/yeni');
+    fireEvent.focus(await screen.findByRole('combobox', { name: /^Müşteri/ }));
+    await screen.findByRole('option', { name: /Deneme Musteri A/ });
+    expect(screen.queryByRole('checkbox', { name: 'Yalnız CRM\'i olanlar' })).toBeNull();
+  });
+
+  const ARSIV = { an: '2026-11-18T09:20:00+03:00', kisi: 'Deneme Yonetici' };
+  for (const [ad, ek, yazar] of [
+    ['açık', {}, true], ['iptal', { durum: 'iptal', iptalNedeni: 'Deneme neden' }, false], ['arşivdeki', { durum: 'iptal', iptalNedeni: 'Deneme neden', arsiv: ARSIV }, false],
+    ['arşive kalkmış taslak', { arsiv: ARSIV }, false],
+  ] as const) {
+    it(`${ad} siparişte teklifi CRM bekliyorsa bant ${yazar ? 'yazar' : 'yazmaz'}`, async () => {
+      sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => {
+        if (yontem !== 'GET') return undefined;
+        if (yol === '/siparisler/5') return json(200, { ...AYRINTI_TASLAK, ...ek } satisfies SiparisAyrintisi);
+        if (yol.startsWith('/logo/belge-durumlari?')) return json(200, { durumlar: [{ id: 5, durum: 'sirada', kayitNo: null, neden: null, elle: false }] });
+        if (yol.startsWith('/logo/cari-hazirligi?')) return json(200, { durum: 'yok', neden: null, teklifGider: true, engel: null });
+        return undefined;
+      });
+      ac('/siparisler/5');
+      // Rozet aynı cevabı okur; göründüyse bandın verisi de gelmiştir.
+      expect(await screen.findByText('Logo: CRM bekliyor')).toBeTruthy();
+      const bant = screen.queryAllByRole('status').filter((e) => e.textContent.startsWith('Müşterinin CRM kaydı yok; teklif Logo\'ya gitmediği için'));
+      expect(bant).toHaveLength(yazar ? 1 : 0);
+    });
+  }
+});
+
 describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
   afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
   const rev = (yururlukte: boolean) => ({ etiket: yururlukte ? 'R02' : 'R01', yururlukte, yururluktekiNo: 42, yururluktekiKodu: 'ORN-MM-2', yururluktekiEtiketi: 'R02' });
