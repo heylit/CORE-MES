@@ -243,14 +243,14 @@ export async function elleHareketSecenekleri(db: Db, siparisOkur = false): Promi
 // olarak yazılır (sayım silinmez). Bitmiş adımda kapanış adedi kalite kararı sonrası yolla (bitmisSaglamaEkle) güncellenir; stok olayı
 // fark kadardır. Hurda nedeni değişirse eski nedenle eksi, yeni nedenle artı iki satır yazılır. Sonraki adım yeni girenden fazlasını
 // işlemişse ya da adım toplamı eksiye inerse düzeltme geri alınır (yazıp denetler; işlem bütün olarak düşer).
-async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, kilit: boolean) {
+async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, kilit: boolean, telafi = false) {
   const sayim = await duzeltilecekSayim(db, sayimId);
   if (sayim === null) throw bulunamadi(DUZELT_SAYIM_YOK);
   const e = await s.ustEmirBul(db, sayim.emirId, kilit);
   if (e === null) throw bulunamadi(EMIR_YOK);
   const kapanis = await s.kapanisBul(db, sayim.emirId);
   const kapanisKilitli = kapanis?.durum === 'tamam';
-  const engel = elleDuzeltmeIhlali(sayim, e) ?? (kapanisKilitli ? KAPANIS_KILITLI : null);
+  const engel = elleDuzeltmeIhlali(sayim, e, telafi) ?? (kapanisKilitli ? KAPANIS_KILITLI : null);
   const yetki = elleDuzeltmeYetkiIhlali(sayim.kaynak, islemVarMi(kullanici, 'uretim-emirleri.sayim-duzelt'));
   const son = await sayimSonDuzeltmesi(db, sayim.id);
   const etkin = son ?? { adet: sayim.adet, hurdaNedeniId: sayim.hurdaNedeniId };
@@ -284,13 +284,13 @@ export async function girenAsimlari(db: Db, emirId: number, hepsi: readonly IsEm
 
 export async function duzeltmeYaz(
   db: Db, sayim: Pick<DuzeltilecekSayim, 'emirId' | 'isEmriId' | 'istasyonId' | 'kisiId' | 'makineId' | 'refakatPartisiId'>, tur: 'saglam' | 'hurda', adet: number, hurdaNedeniId: number | null, an: string,
-  { yalnizKendiLotu = false, kararBekliyor = false }: { yalnizKendiLotu?: boolean; kararBekliyor?: boolean } = {},
+  { yalnizKendiLotu = false, kararBekliyor = false, telafi = false }: { yalnizKendiLotu?: boolean; kararBekliyor?: boolean; telafi?: boolean } = {},
 ): Promise<string | null> {
   const isEmriId = sayim.isEmriId;
   await s.sayimEkle(db, {
     // Terminaldeki gibi yalnız eksi fark düzeltme satırıdır (hurdada şema kuralı: düzeltme = eksi); artı fark olağan sayım gibi durur.
     emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur: kararBekliyor ? 'karar_bekliyor' : tur, adet, hurdaNedeniId, duzeltme: adet < 0, an,
-    refakatPartisiId: sayim.refakatPartisiId, isEmriId, makineId: sayim.makineId, kaynak: 'elle',
+    refakatPartisiId: sayim.refakatPartisiId, isEmriId, makineId: sayim.makineId, kaynak: telafi ? 'telafi' : 'elle',
   });
   const olay = { uretimEmriId: sayim.emirId, isEmriId, istasyonId: sayim.istasyonId, kisiId: sayim.kisiId, refakatPartisiId: sayim.refakatPartisiId };
   if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
@@ -311,8 +311,8 @@ export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: El
 
 type DuzeltmeHazirligi = Awaited<ReturnType<typeof duzeltmeBaglami>> & { isEmriId: number };
 
-export async function duzeltmeHazirla(db: Db, kullanici: Kullanici, id: number, sayimId: number): Promise<DuzeltmeHazirligi> {
-  const b = await duzeltmeBaglami(db, kullanici, sayimId, true);
+export async function duzeltmeHazirla(db: Db, kullanici: Kullanici, id: number, sayimId: number, telafi = false): Promise<DuzeltmeHazirligi> {
+  const b = await duzeltmeBaglami(db, kullanici, sayimId, true, telafi);
   if (b.sayim.emirId !== id) throw bulunamadi(DUZELT_SAYIM_YOK);
   if (b.yetki !== null) throw yetkiYok(b.yetki);
   if (b.engel !== null) throw cakisma(b.engel);
@@ -325,7 +325,7 @@ export async function duzeltmeHazirla(db: Db, kullanici: Kullanici, id: number, 
 // Düzeltmenin sayım, stok olayı ve defter yazması; adım toplamı ve sonraki adım denetimi çağıranda (netDenetle), Kaydı düzelt'te iki yazmanın
 // net sonucuyla.
 export async function duzeltmeUygula(
-  db: Db, kullanici: Kullanici, id: number, b: DuzeltmeHazirligi, g: Pick<ElleDuzeltmeGirdisi, 'adet' | 'hurdaNedeniId' | 'neden'>, yalnizKendiLotu = false,
+  db: Db, kullanici: Kullanici, id: number, b: DuzeltmeHazirligi, g: Pick<ElleDuzeltmeGirdisi, 'adet' | 'hurdaNedeniId' | 'neden'>, secenek: { yalnizKendiLotu?: boolean; telafi?: boolean } = {},
 ): Promise<{ hareketId: number; uyari: string | null }> {
   const { sayim, etkin, isEmriId } = b;
   const tur = sayim.tur === 'hurda' ? 'hurda' : 'saglam';
@@ -341,10 +341,10 @@ export async function duzeltmeUygula(
   const uyarilar: (string | null)[] = [];
   if (nedenDegisti) {
     // Ters yazılan, satırın etkin nedenidir (son düzeltmeninki); yenisi verilen nedenle.
-    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', -etkin.adet, etkin.hurdaNedeniId, an));
-    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', g.adet, yeniNeden, an));
+    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', -etkin.adet, etkin.hurdaNedeniId, an, secenek));
+    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', g.adet, yeniNeden, an, secenek));
   } else {
-    uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an, { yalnizKendiLotu }));
+    uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an, secenek));
   }
   const hareketId = await hareketEkle(db, {
     uretimEmriId: id, isEmriId, tur: 'duzeltme', baslangic: null, bitis: null,

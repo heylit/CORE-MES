@@ -1,19 +1,20 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { HUCRE_TURLERI, TOPLAM_TURLERI, type HucreTuru, type ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import { HUCRE_TURLERI, TOPLAM_TURLERI, type HucreTuru, type TelafiKipi, type ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
-import { ELLE_HURDA_NEDENI, elleDuzeltmeIhlali } from './elle-hareket-kurallar.ts';
+import { elleAsimIletisi, ELLE_HURDA_NEDENI, elleDuzeltmeIhlali } from './elle-hareket-kurallar.ts';
 import { duzeltmeHazirla, duzeltmeUygula, duzeltmeYaz, elleGirdiDenetle, elleHareketYaz, girenAsimlari, ilkParcaBekliyor, netDenetle } from './elle-hareket.ts';
-import { dogrudanAltPartiler, fasonaGidenleKoru, fasonOzeti } from './is-emri-servis.ts';
-import { fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kontrolAdimiMi, UST_KAYIT_ISLEM } from './kurallar.ts';
+import { adimaGiren, dogrudanAltPartiler, emirdenGiren, fasonaGidenleKoru, fasonOzeti, oncekiAdim } from './is-emri-servis.ts';
+import { adimTuketimi, fasonMu, IS_EMRI_YOK, KAPANIS_KILITLI, karantinaGkkFasonu, kontrolAdimiMi, UST_KAYIT_ISLEM } from './kurallar.ts';
 import * as servis from './servis.ts';
+import { smartesYazariyla } from './smartes-kaynagi.ts';
 import * as s from './sorgular.ts';
 import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
 import { adiminAsilSayimlari, adimlarinEmirleri, emirleriSiraylaKilitle, smartesBagliAdimIdleri } from './sorgular/uretim-girisi/sorgular.ts';
 import { fasonArtir, gideniAzalt, type FasonBaglari, type FasonDegisimi } from './toplam-fason.ts';
 import {
-  acikKalacak, adimYolu, azalisiDagit, donusKilitleri, enAzToplam, fasonArdiKapali, ilkParcaBekleyecek, oncekiArtmali, tasinanPaylar, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_DONEN_AZALMAZ, TOPLAM_GIDEN_FASONSUZ, TOPLAM_ILK_PARCA, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
+  acikKalacak, adimYolu, azalisiDagit, donusKilitleri, enAzToplam, fasonArdiKapali, ilkParcaBekleyecek, oncekiArtmali, tasinanPaylar, TOPLAM_DEGISIKLIK_YOK, TOPLAM_DEGISTI, TOPLAM_DONEN_AZALMAZ, TOPLAM_GIDEN_FASONSUZ, TOPLAM_ILK_PARCA, TOPLAM_KAPANIS_FARKLI, TOPLAM_NEDEN, TOPLAM_TELAFI_ILK_PARCA, TOPLAM_TELAFI_NEDEN, TOPLAM_URETEN, toplamKilidi, type AdimYolu, type ToplamEngeli,
 } from './toplam-kurallar.ts';
 import { adimBagi, fasonunYolu } from './uretim-girisi-okumasi.ts';
 
@@ -26,13 +27,15 @@ type Girdi = Omit<UretimGirisiKontrolGirdisi, 'operasyonlar'>;
 type Adim = Awaited<ReturnType<typeof s.isEmirleriGetir>>[number];
 // Operasyon no'suna göre hücrenin kilit nedeni; yazılabilende null.
 type Kilitler = ReadonlyMap<number, string | null>;
-// fason: yalnız fason operasyonunda dolu; yazması kendi yolundandır.
-interface Degisen { adim: Adim; fark: Record<ToplamTuru, number>; simdi: Record<ToplamTuru, number>; yolu: AdimYolu; kapanisFarkli: boolean; fason: FasonDegisimi | null }
+// fason: yalnız fason operasyonunda dolu; yazması kendi yolundandır. telafi: operasyonu SmartES sayar, fark telafi olarak yazılır.
+interface Degisen { telafi: { kip: TelafiKipi | null; emirBitti: boolean } | null; adim: Adim; fark: Record<ToplamTuru, number>; simdi: Record<ToplamTuru, number>; yolu: AdimYolu; kapanisFarkli: boolean; fason: FasonDegisimi | null }
 export interface DusulenKayit { isEmriId: number; tur: HucreTuru; kisiId: number; zaman: string; refakatPartisiId: number | null; eski: number; yeni: number }
 export interface ToplamSonucu { emirIdleri: number[]; engeller: ToplamEngeli[]; uyarilar: string[]; dusulen: DusulenKayit[]; yenidenAcilan: number[]; yazilan: number }
 // Azaltılamayan kaydın iletide okunan adı (kişi, zaman, lot).
 export type KayitAdi = (k: DusulenKayit) => Promise<string>;
-export interface ToplamBaglari extends FasonBaglari { kayitAdi: KayitAdi }
+// SmartES'in saydığı operasyonda değişen toplam: SmartES'e göre farkın defteri SmartES modülündedir, çağıran verir. Yazılamıyorsa hata atar.
+export interface TelafiIstegi { isEmriId: number; fark: Record<ToplamTuru, number>; kip: TelafiKipi | null; neden: string; kisiId: number; emirBitti: boolean }
+export interface ToplamBaglari extends FasonBaglari { kayitAdi: KayitAdi; telafiYaz: (g: TelafiIstegi) => Promise<void> }
 
 // Önce bütün üst emirler, sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
 export async function toplamEmirleriniKilitle(db: Db, isEmriIdleri: readonly number[]): Promise<{ yerler: Awaited<ReturnType<typeof adimlarinEmirleri>>; emirIdleri: number[] }> {
@@ -65,10 +68,10 @@ async function degisenler(db: Db, kullanici: Kullanici, emirId: number, istenen:
   const smartesli = await smartesBagliAdimIdleri(db, [emirId]);
   const birlesen = new Set(dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).map((p) => p.birlesmeOpNo));
   const kilitli = (a: Adim): string | null => toplamKilidi({
-    fason: fasonMu(a), smartes: smartesli.has(a.id), kontrol: kontrolAdimiMi(a), istasyonId: a.istasyonId, bag: adimBagi(hepsi, a), kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(a.opNo),
+    fason: fasonMu(a), kontrol: kontrolAdimiMi(a), istasyonId: a.istasyonId, bag: adimBagi(hepsi, a), kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(a.opNo),
     bitmis: a.durum === 'tamam', firmasiz: a.fasonFirmasiz,
   });
-  const kilitler: Kilitler = new Map(hepsi.map((a) => [a.opNo, kilitli(a) ?? (a.durum === 'tamam' && !islemVarMi(kullanici, 'terminal.uret') ? TERMINAL_URETIM_YOK : null)]));
+  const kilitler: Kilitler = new Map(hepsi.map((a) => [a.opNo, kilitli(a) ?? (a.durum === 'tamam' && !smartesli.has(a.id) && !islemVarMi(kullanici, 'terminal.uret') ? TERMINAL_URETIM_YOK : null)]));
   const sayac = new Map((await s.adimSayaclariGetir(db, istenen.map((o) => o.isEmriId))).map((x) => [x.isEmriId, x]));
   const hareketler = await s.fasonHareketleriGetir(db, istenen.map((o) => o.isEmriId));
   const donus = new Map<number, ReturnType<typeof donusKilitleri>>();
@@ -78,7 +81,7 @@ async function degisenler(db: Db, kullanici: Kullanici, emirId: number, istenen:
     if (adim.durum === 'iptal') throw cakisma('İptal edilmiş operasyonun toplamı değiştirilmez.');
     const kilit = kilitli(adim);
     if (kilit !== null) throw cakisma(`OP ${String(adim.opNo)}: ${kilit}`);
-    if (fasonMu(adim)) return { adim, fark: { saglam: 0, hurda: 0 }, simdi: { saglam: 0, hurda: 0 }, yolu: 'acik', kapanisFarkli: false, fason: fasonDegisimi(emirId, adim, o, hareketler.filter((h) => h.isEmriId === adim.id), donus.get(adim.id)!) };
+    if (fasonMu(adim)) return { telafi: null, adim, fark: { saglam: 0, hurda: 0 }, simdi: { saglam: 0, hurda: 0 }, yolu: 'acik', kapanisFarkli: false, fason: fasonDegisimi(emirId, adim, o, hareketler.filter((h) => h.isEmriId === adim.id), donus.get(adim.id)!) };
     if (o.giden !== undefined) throw cakisma(`OP ${String(adim.opNo)}: ${TOPLAM_GIDEN_FASONSUZ}`);
     const x = sayac.get(adim.id);
     const bitmis = adim.durum === 'tamam';
@@ -91,7 +94,8 @@ async function degisenler(db: Db, kullanici: Kullanici, emirId: number, istenen:
       if (t.eski !== gorunen[tur]) throw cakisma(TOPLAM_DEGISTI, { degisen: { isEmriId: adim.id } });
       fark[tur] = t.yeni - simdi[tur];
     }
-    return { adim, fark, simdi, yolu: adimYolu(bitmis, fark), kapanisFarkli: bitmis && (x?.saglam ?? 0) !== (adim.saglamAdet ?? 0), fason: null };
+    const telafi = smartesli.has(adim.id) ? { kip: o.telafi ?? null, emirBitti: e.durum === 'bitti' } : null;
+    return { telafi, adim, fark, simdi, yolu: telafi !== null ? (bitmis ? 'duzeltme' : 'acik') : adimYolu(bitmis, fark), kapanisFarkli: bitmis && (x?.saglam ?? 0) !== (adim.saglamAdet ?? 0), fason: null };
   }).filter((d) => degisenHucreler(d) > 0).sort((a, b) => a.adim.sira - b.adim.sira);
   return { degisen, kilitler };
 }
@@ -118,10 +122,13 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
   if (degisen.length === 0) return;
   const farklar = degisen.flatMap((d) => TOPLAM_TURLERI.map((t) => d.fark[t]));
   if ((farklar.some((f) => f < 0) || degisen.some((d) => (d.fason?.fark.giden ?? 0) < 0)) && (g.neden === null || g.neden === '')) throw dogrulama(TOPLAM_NEDEN, 'neden');
+  if (degisen.some((d) => d.telafi !== null) && (g.neden === null || g.neden === '')) throw dogrulama(TOPLAM_TELAFI_NEDEN, 'neden');
   if (farklar.some((f) => f > 0) && g.operatorId === null) throw dogrulama(TOPLAM_URETEN, 'operatorId');
   if (degisen.some((d) => d.fark.hurda > 0) && g.hurdaNedeniId === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
   const adiyla = <T>(adim: Adim, is: () => Promise<T>): Promise<T> => operasyonAdiyla(db, emirId, adim, kilitler, is);
   const once = await girenAsimlari(db, emirId, await s.isEmirleriGetir(db, [emirId]));
+  // SmartES'e göre fark, sayım yazılmadan önceki toplamdan hesaplanır.
+  for (const d of degisen) if (d.telafi !== null) await adiyla(d.adim, () => bag.telafiYaz({ isEmriId: d.adim.id, fark: d.fark, kip: d.telafi!.kip, neden: g.neden!, kisiId: kullanici.id, emirBitti: d.telafi!.emirBitti }));
   await fasonaGidenleKoru(db, emirId, async () => {
     const dusen: DusulenKayit[] = [];
     for (const d of [...degisen].reverse()) {
@@ -158,7 +165,7 @@ async function emriYaz(db: Db, kullanici: Kullanici, emirId: number, degisen: re
         if (paylar.length > 0) await adiyla(d.adim, () => tasi(db, kullanici, emirId, d, tur, paylar, g, sonuc));
         artan[tur] = kalan;
       }
-      if (artan.saglam + artan.hurda > 0) await adiyla(d.adim, () => ekle(db, kullanici, emirId, d, artan, g, sonuc));
+      if (artan.saglam + artan.hurda > 0) await adiyla(d.adim, () => (d.telafi !== null ? telafiEkle : ekle)(db, kullanici, emirId, d, artan, g, sonuc));
     }
   });
   await netDenetle(db, emirId, degisen.map((d) => d.adim.id), once);
@@ -173,7 +180,8 @@ async function operasyonAdiyla<T>(db: Db, emirId: number, adim: Adim, kilitler: 
     const onceki = (hata.ayrinti as { artmasiGerekenOp?: number } | undefined)?.artmasiGerekenOp;
     const ek = onceki === undefined ? '' : ` ${await fasonArdi(db, emirId, adim, onceki) ?? oncekiArtmali(onceki, kilitler.get(onceki) ?? null)}`;
     // Parçanın döneceği yer kendiliğinden bulunamadı: pencere yeri sorar.
-    const ayrinti = hata.alan === 'hedefKonumId' ? { secim: { tur: 'yer', isEmriId: adim.id } satisfies UretimGirisiSecimi } : hata.ayrinti;
+    // Farkın SmartES'e girilip girilmeyeceği seçilmemiş: pencere sorar.
+    const ayrinti = hata.alan === 'telafi' ? { secim: { tur: 'telafi', isEmriId: adim.id } satisfies UretimGirisiSecimi } : hata.alan === 'hedefKonumId' ? { secim: { tur: 'yer', isEmriId: adim.id } satisfies UretimGirisiSecimi } : hata.ayrinti;
     throw new UygulamaHatasi(hata.kod, `OP ${String(adim.opNo)}: ${hata.message}${ek}`, { ...(hata.alan === undefined ? {} : { alan: hata.alan === 'bitis' ? 'tarih' : hata.alan }), ayrinti, neden: hata });
   }
 }
@@ -190,15 +198,15 @@ async function fasonArdi(db: Db, emirId: number, adim: Adim, oncekiOp: number): 
 async function azalt(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, tur: ToplamTuru, neden: string, kayitAdi: KayitAdi): Promise<DusulenKayit[]> {
   const sayimlar = await adiminAsilSayimlari(db, d.adim.id, tur);
   const { yazilacak, eksik, engel } = azalisiDagit(
-    sayimlar.map((x) => ({ sayimId: x.sayimId, etkin: x.etkin, engel: elleDuzeltmeIhlali(x, { durum: 'basladi', arsiv: false }) })), -d.fark[tur]);
+    sayimlar.map((x) => ({ sayimId: x.sayimId, etkin: x.etkin, engel: elleDuzeltmeIhlali(x, { durum: 'basladi', arsiv: false }, d.telafi !== null) })), -d.fark[tur]);
   if (eksik > 0) throw cakisma(enAzToplam(d.adim.opNo, tur, d.simdi[tur] + d.fark[tur] + eksik, engel));
   const sonuc: DusulenKayit[] = [];
   for (const y of yazilacak) {
     const x = sayimlar.find((k) => k.sayimId === y.sayimId)!;
     const kayit: DusulenKayit = { isEmriId: d.adim.id, tur, kisiId: x.kisiId, zaman: x.zaman, refakatPartisiId: x.refakatPartisiId, eski: y.eski, yeni: y.yeni };
-    const b = await duzeltmeHazirla(db, kullanici, emirId, y.sayimId);
+    const b = await duzeltmeHazirla(db, kullanici, emirId, y.sayimId, d.telafi !== null);
     try {
-      await duzeltmeUygula(db, kullanici, emirId, b, { adet: y.yeni, hurdaNedeniId: null, neden }, true);
+      await telafiKapsami(db, d, () => duzeltmeUygula(db, kullanici, emirId, b, { adet: y.yeni, hurdaNedeniId: null, neden }, { yalnizKendiLotu: true, telafi: d.telafi !== null }));
     } catch (hata) {
       // Stok bu kaydın parçasını geri vermiyorsa (sevk edilmiş, tüketilmiş) başka kayda geçilmez: hangi lotun azalacağını kişi görür.
       if (hata instanceof UygulamaHatasi && (hata.kod === 'CAKISMA' || hata.kod === 'DOGRULAMA')) throw cakisma(`OP ${String(d.adim.opNo)}: ${await kayitAdi(kayit)} azaltılamadı. ${hata.message}`);
@@ -207,6 +215,37 @@ async function azalt(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, t
     sonuc.push(kayit);
   }
   return sonuc;
+}
+
+// SmartES emrinin kapısı yalnız telafi yazılırken ve yalnız telafinin yazdığı tablolarda açılır.
+const telafiKapsami = <T>(db: Db, d: Degisen, is: () => Promise<T>): Promise<T> => (d.telafi === null ? is() : smartesYazariyla(db, is, 'telafi'));
+
+// Operasyonu SmartES yürütür: telafi onu başlatmaz, bitirmez; bitmişse kapanış adedi sağlamla yürür. Lotu terminal sayımındaki kural seçer.
+async function telafiEkle(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, artan: Record<ToplamTuru, number>, g: Girdi, sonuc: ToplamSonucu): Promise<void> {
+  const asim = await gelenAsimi(db, emirId, d.adim.id, artan.saglam + artan.hurda);
+  if (asim !== null) throw cakisma(asim.ileti, asim.oncekiOp === null ? undefined : { artmasiGerekenOp: asim.oncekiOp });
+  const lot = await servis.sayiminLotu(db, emirId, d.adim.istasyonId!, g.operatorId!, null);
+  if (lot.uyari !== null) sonuc.uyarilar.push(`OP ${String(d.adim.opNo)}: ${lot.uyari}`);
+  for (const tur of TOPLAM_TURLERI) if (artan[tur] > 0) await tasi(db, kullanici, emirId, d, tur, [{ refakatPartisiId: lot.refakatPartisiId, adet: artan[tur] }], g, sonuc);
+}
+// Eklenecek adet operasyonun gelenini aşıyorsa elle girişin iletisi.
+async function gelenAsimi(db: Db, emirId: number, isEmriId: number, eklenen: number): Promise<{ ileti: string; oncekiOp: number | null } | null> {
+  const { giren, islenen, oncekiOp } = await gelenDurumu(db, emirId, isEmriId);
+  return islenen + eklenen > giren ? { ileti: elleAsimIletisi(giren, islenen, oncekiOp), oncekiOp } : null;
+}
+async function gelenDurumu(db: Db, emirId: number, isEmriId: number): Promise<{ giren: number; islenen: number; oncekiOp: number | null }> {
+  const hepsi = await s.isEmirleriGetir(db, [emirId]);
+  const adim = hepsi.find((a) => a.id === isEmriId)!;
+  const e = (await s.ustEmirBul(db, emirId))!;
+  return {
+    giren: (await adimaGiren(db, emirId, hepsi, adim)) ?? await emirdenGiren(db, e, hepsi, adim),
+    islenen: adimTuketimi((await s.adimSayaclariGetir(db, [isEmriId]))[0]), oncekiOp: oncekiAdim(hepsi, adim)?.opNo ?? null,
+  };
+}
+// SmartES'in yeni sayımı operasyonun gelenini ne kadar aşar (aşmıyorsa 0). Yetki denetlemez.
+export async function adimGelenAsimi(db: Db, emirId: number, isEmriId: number, eklenen: number): Promise<number> {
+  const { giren, islenen } = await gelenDurumu(db, emirId, isEmriId);
+  return Math.max(0, islenen + eklenen - giren);
 }
 
 async function yenidenAc(db: Db, kullanici: Kullanici, emirId: number, d: Degisen, sonuc: ToplamSonucu): Promise<void> {
@@ -241,15 +280,16 @@ async function tasi(
   const { zaman } = await elleGirdiDenetle(db, giris);
   const an = new Date(zaman.sayim).toISOString();
   const kararBekliyor = tur === 'saglam' && await ilkParcaBekliyor(db, emirId, d.adim);
-  if (kararBekliyor && d.yolu === 'duzeltme') throw cakisma(TOPLAM_ILK_PARCA);
-  const oneCekilen = await s.baslamayiOneCek(db, emirId, d.adim.id, an);
+  if (kararBekliyor && d.yolu === 'duzeltme') throw cakisma(d.telafi !== null ? TOPLAM_TELAFI_ILK_PARCA : TOPLAM_ILK_PARCA);
+  // SmartES'in saydığı operasyonun başlangıcı SmartES'ten gelir.
+  const oneCekilen = d.telafi !== null ? null : await s.baslamayiOneCek(db, emirId, d.adim.id, an);
   for (const p of paylar) {
     const satir = { emirId, isEmriId: d.adim.id, istasyonId, kisiId: giris.operatorId, makineId: d.adim.makineId, refakatPartisiId: p.refakatPartisiId };
-    const uyari = await duzeltmeYaz(db, satir, tur, p.adet, hurdaNedeniId, an, { kararBekliyor });
+    const uyari = await telafiKapsami(db, d, () => duzeltmeYaz(db, satir, tur, p.adet, hurdaNedeniId, an, { kararBekliyor, telafi: d.telafi !== null }));
     if (uyari !== null) sonuc.uyarilar.push(uyari);
   }
-  await hareketEkle(db, {
+  await telafiKapsami(db, d, () => hareketEkle(db, {
     uretimEmriId: emirId, isEmriId: d.adim.id, tur: 'uretim', baslangic: null, bitis: null, saglamAdet: giris.saglam, hurdaAdet: giris.hurda, hurdaNedeniId,
     operatorId: giris.operatorId, makineId: d.adim.makineId, neden: g.neden, duzeltilenId: null, girenId: kullanici.id, bitisGun: g.tarih, kayitAni: an, oneCekilen,
-  });
+  }));
 }

@@ -1,29 +1,19 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { DevreyeDurumu, DevreyeListeSatiri } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import { adimSaglamlari, devreyeEmirleri, type DevreyeEmriKaydi } from '../uretim-emirleri/disari.ts';
-import { sayimFarki, TABAN_YOK } from './devreye-alma-kurallar.ts';
-import { bekleyenIstekler, type DevreyeAynaSatiri, devreyeAynasi, devreyeBekleyenleri, kapananGirdiler, sonDevreyeAlmalar } from './sorgular/devreye-alma/sorgular.ts';
+import { devreyeEmirleri, type DevreyeEmriKaydi } from '../uretim-emirleri/disari.ts';
+import { adimFarklari, type AdimFarki } from './adim-farki.ts';
+import { TABAN_YOK } from './devreye-alma-kurallar.ts';
+import { bekleyenIstekler, kapananGirdiler, sonDevreyeAlmalar } from './sorgular/devreye-alma/sorgular.ts';
 
 // 4760: emirlerin SmartES farkı ve devreye alma bekleyip beklemediği. Liste ve üretim emri tablosundaki hücre aynı ölçütü okur.
-export interface AdimFarki { smartes: number | null; core: number; bekleyen: number; reddedilen: number; fark: number | null; engel: string | null }
 export interface EmirFarklari { tabansiz: boolean; adimlar: Map<number, AdimFarki> }
 
 // Emirlerin adım farkları; sorgu sayısı emir sayısıyla büyümez.
 export async function emirFarklari(db: Db, emirler: readonly DevreyeEmriKaydi[]): Promise<Map<number, EmirFarklari>> {
-  const idler = emirler.flatMap((e) => e.adimlar.map((a) => a.id));
-  const ayna = new Map<number, DevreyeAynaSatiri>((await devreyeAynasi(db, idler)).map((x) => [x.isEmriId, x]));
-  const core = await adimSaglamlari(db, idler);
-  const bekleyenler = await devreyeBekleyenleri(db, idler);
+  const farklar = await adimFarklari(db, emirler.map((e) => e.adimlar.map((a) => a.id)));
   return new Map(emirler.map((e) => {
-    const tabansiz = e.adimlar.some((a) => ayna.get(a.id)?.tabanli === false);
-    return [e.emir.id, { tabansiz, adimlar: new Map(e.adimlar.map((a) => {
-      const x = ayna.get(a.id);
-      const b = bekleyenler.get(a.id) ?? { bekleyen: 0, reddedilen: 0 };
-      const ortak = { smartes: x?.uretilen ?? null, core: core.get(a.id) ?? 0, ...b };
-      const f = sayimFarki({ ...ortak, gecmisBitti: x?.gecmisBitti ?? false, gecmisHata: x?.gecmisHata ?? null, sayimGuncel: x?.sayimGuncel ?? false });
-      // Açılıştan önceki adedi SmartES alımı yazacaktır; fark şimdi yazılırsa aynı adet iki kez sayılır.
-      return [a.id, { ...ortak, ...f, engel: tabansiz && f.fark !== null && f.fark !== 0 ? TABAN_YOK : f.engel }];
-    })) }];
+    const adimlar = new Map(e.adimlar.map((a) => [a.id, farklar.get(a.id)!]));
+    return [e.emir.id, { tabansiz: [...adimlar.values()].some((a) => a.tabansiz), adimlar }];
   }));
 }
 

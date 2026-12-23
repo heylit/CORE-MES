@@ -225,7 +225,7 @@ export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
 // 4770: Üretim girişi tablosunun emir ve adım okuması ve bir adımın kayıtları; toplu, yetki denetlemez.
 export { uretimGirisiEmirleri, uretimGirisiKayitlari, type GirisAdimi, type GirisEmri } from './uretim-girisi-okumasi.ts';
-export { toplamEmirleriniKilitle, toplamlariYaz, type DusulenKayit, type ToplamSonucu } from './toplam-yaz.ts';
+export { adimGelenAsimi, toplamEmirleriniKilitle, toplamlariYaz, type DusulenKayit, type TelafiIstegi, type ToplamSonucu } from './toplam-yaz.ts';
 export type { FasonDonusu } from './toplam-fason.ts';
 export { firmadaYetmez } from './toplam-kurallar.ts';
 export { donusHucresiKilitleri } from './uretim-girisi-okumasi.ts';

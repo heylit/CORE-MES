@@ -14,6 +14,10 @@ export { sayimYazilamamaNedeni } from './servis.ts';
 // 4770: adımın CORE'a yazılmamış SmartES sayımları (yazılamayan, bekleyen, okunmakta olan geçmiş); Üretim girişi tablosu okur.
 export { takiliSayimlar } from './takili-sayim.ts';
 export type { TakiliSayim } from './takili-sayim-kurallar.ts';
+// 4770 D4: SmartES'in saydığı adımda CORE'dan yazılan fark (telafi); Üretim girişi yazar ve okur. Yetki denetlemez.
+export { telafiYaz } from './telafi.ts';
+export { smartesFarklari } from './adim-farki.ts';
+export { telafiKayitlari, telafiNetleri, type TelafiKaydi } from './sorgular/telafi/sorgular.ts';
 // 4676: eşlenmemiş SmartES kullanıcısının ayardaki kişiyle yazılan kayıtları (Üretim akışının notu); yedek kişi ayarının denetimi.
 export { yedekliHareketler, yedekliSayimlar, type YedekliHareket } from './uretim-akisi/sorgular.ts';
 export { eslenmemisKisiDenetle } from './servis.ts';

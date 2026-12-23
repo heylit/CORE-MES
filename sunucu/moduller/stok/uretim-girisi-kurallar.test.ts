@@ -171,6 +171,16 @@ describe('4770 üretim girişi: sorun kuralları', () => {
     assert.deepEqual([g!.sorun!.tur, g!.sorun!.metin], ['smartes-gecmis', 'Geçmiş sayım okunuyor'], 'adedi bilinmeyen geçmişte artan yazılmaz');
   });
 
+  test('D4 (T1): SmartES farkı takılı sayımdan sonra, zincirin sorunlarından önce gelir; önerilen toplam farkı kapatır, zincire katılmaz', () => {
+    const fark = { smartes: 58, fark: 8 };
+    const l = zincir({ saglam: 50, smartesFarki: fark }, { saglam: 60 });
+    const [ilk, ikinci] = adimDurumlari(l, ADET);
+    assert.deepEqual([ilk!.sorun?.tur, ilk!.sorun?.oneri, ilk!.sorun?.bilgi, ikinci!.sorun], ['smartes-farki', 58, false, null]);
+    assert.deepEqual(turler(zincir({ saglam: 50 }, { saglam: 60 })), ['eksik-girilmis', null], 'fark kapanınca kalan eksik yazar');
+    const takili = { tur: 'bekliyor' as const, saglam: 8, hatali: 0, duzeltme: 0, metin: 'ORN', ayrinti: 'ORN', kendiliginden: true };
+    assert.equal(turler(zincir({ saglam: 50, smartesFarki: fark, takili }))[0], 'smartes-bekliyor');
+  });
+
   test('kalan, firmada ve işlenen; bağımsızda kalan yoktur', () => {
     const [a, f, b] = zincir({ saglam: 50, hurda: 2, ayrilan: 3 }, { fason: true, giden: 30, saglam: 10, hurda: 1 }, { bag: 'bagimsiz', gelen: null });
     assert.deepEqual([islenen(a!), kalan(a!), firmada(a!)], [55, 45, 0]);

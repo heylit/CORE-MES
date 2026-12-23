@@ -4,7 +4,7 @@ import { HUCRE_TURLERI, type HucreTuru } from '#paylasilan/sozlesme/uretim-giris
 // 4770 D2: hücrelere yazılan, henüz kaydedilmemiş doğru toplamlar. Operasyonun adını da taşır: satır başka süzgeçte ya da sayfadayken de
 // kontrol penceresinde yazılır. eski, ekranda görülen sayıdır; ilk, yazmaya başlarken görülen (arada değiştiyse kişi farkı görsün).
 export interface TaslakToplam { ilk: number | null; eski: number | null; yeni: number }
-export interface TaslakAdimi { emirId: number; emirNo: string; parca: string | null; isEmriId: number; opNo: number; ad: string; fason: boolean; giden?: TaslakToplam; saglam?: TaslakToplam; hurda?: TaslakToplam }
+export interface TaslakAdimi { emirId: number; emirNo: string; parca: string | null; isEmriId: number; opNo: number; ad: string; fason: boolean; smartes: boolean; giden?: TaslakToplam; saglam?: TaslakToplam; hurda?: TaslakToplam }
 export type Taslak = Readonly<Record<number, TaslakAdimi>>;
 
 const bosMu = (a: TaslakAdimi): boolean => HUCRE_TURLERI.every((t) => a[t] === undefined);
@@ -14,7 +14,7 @@ export const farki = (t: TaslakToplam): number => t.yeni - (t.eski ?? 0);
 // yeni null ya da görülen sayının aynısıysa hücre eski hâline döner. Hiç sayılmamış hücreye 0 yazmak değişiklik değildir.
 export function taslagaYaz(t: Taslak, emir: Pick<UretimGirisiEmri, 'emirId' | 'emirNo' | 'parca'>, op: UretimGirisiOperasyonu, tur: HucreTuru, yeni: number | null): Taslak {
   const { [op.isEmriId]: once, ...kalan } = t;
-  const { [tur]: hucre, ...a }: TaslakAdimi = once ?? { emirId: emir.emirId, emirNo: emir.emirNo, parca: emir.parca, isEmriId: op.isEmriId, opNo: op.opNo, ad: op.ad, fason: op.fason };
+  const { [tur]: hucre, ...a }: TaslakAdimi = once ?? { emirId: emir.emirId, emirNo: emir.emirNo, parca: emir.parca, isEmriId: op.isEmriId, opNo: op.opNo, ad: op.ad, fason: op.fason, smartes: op.smartes };
   const adim: TaslakAdimi = yeni === null || yeni === (op[tur] ?? 0) ? a : { ...a, [tur]: { ilk: hucre === undefined ? op[tur] : hucre.ilk, eski: op[tur], yeni } };
   return bosMu(adim) ? kalan : { ...kalan, [op.isEmriId]: adim };
 }

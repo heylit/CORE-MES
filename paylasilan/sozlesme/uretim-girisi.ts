@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ELLE_NEDEN_EN_COK } from './elle-hareket.ts';
-import { HUCRE_TURLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUNLARI, URETIM_GIRISI_SUZGECLERI } from './uretim-girisi-sabitleri.ts';
+import { HUCRE_TURLERI, TELAFI_KIPLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUNLARI, URETIM_GIRISI_SUZGECLERI } from './uretim-girisi-sabitleri.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Emir ve altında operasyonları; her operasyonda gelen, giden, sağlam, hurda ve varsa tek sorun.
 // Yalnız okur. Fiyat, müşteri ve sipariş taşımaz.
@@ -48,6 +48,8 @@ export const uretimGirisiOperasyonu = z.strictObject({
   // Yalnız fasonda: dönen ya da hasarlı hücresi tek başına yazılamıyorsa neden.
   donenKilidi: z.string().nullable(),
   hasarliKilidi: z.string().nullable(),
+  // SmartES'in saydığı operasyonda CORE'un SmartES'ten farkı olarak yazılmış, SmartES'e girilmesi beklenen net sağlam ve hurda; yoksa null.
+  acikTelafi: z.strictObject({ saglam: SAYI, hurda: SAYI }).nullable(),
 });
 export const uretimGirisiEmri = z.strictObject({
   emirId: KIMLIK,
@@ -76,7 +78,7 @@ export const uretimGirisiKaydi = z.strictObject({
   tur: z.enum(URETIM_GIRISI_KAYIT_TURLERI),
   adet: SAYI,
   duzeltme: z.boolean(),
-  kaynak: z.enum(['terminal', 'elle', 'smartes', 'gecmis', 'fason']).nullable(),
+  kaynak: z.enum(['terminal', 'elle', 'smartes', 'gecmis', 'telafi', 'fason']).nullable(),
   kisi: z.string(),
   zaman: zamanSemasi,
 });
@@ -84,6 +86,12 @@ export const uretimGirisiKayitlariCevabi = z.strictObject({
   emirNo: z.string(), opNo: SAYI, ad: z.string(),
   // En yeni üstte.
   kayitlar: z.array(uretimGirisiKaydi),
+  // SmartES'in saydığı operasyonda CORE'dan yazılan farklar ve hangi sayımla kapandıkları; en yeni üstte.
+  telafiler: z.array(z.strictObject({
+    id: KIMLIK, tur: z.enum(['saglam', 'hurda']), adet: SAYI, acik: SAYI, kip: z.enum(TELAFI_KIPLERI), neden: z.string(), kisi: z.string(), zaman: zamanSemasi,
+    // sayim: kapatan SmartES sayımı; null ise kişi toplamı sonradan ters yönde değiştirmiştir.
+    kapanislar: z.array(z.strictObject({ adet: SAYI, sayim: SAYI.nullable(), zaman: zamanSemasi })),
+  })),
 });
 
 // D2: hücrelere yazılan doğru toplamlar. eski, kişinin ekranda gördüğü sayıdır (sayım yoksa null): değiştiyse 409, hiçbir şey yazılmaz.
@@ -96,12 +104,14 @@ export const uretimGirisiKontrolGovdesi = z.strictObject({
     isEmriId: KIMLIK, giden: toplam.optional(), saglam: toplam.optional(), hurda: toplam.optional(),
     // Dönüşün hizmet siparişi satırı ve gideni azalan parçanın döneceği yer: kendiliğinden bulunamıyorsa kişi seçer (uretimGirisiSecimi).
     siparisSatirId: KIMLIK.optional(), hedefKonumId: KIMLIK.optional(),
+    // SmartES'in saydığı operasyonda fark SmartES'e sonra girilecek mi, hiç girilmeyecek mi; hazır seçim yoktur, gerekiyorsa sorulur.
+    telafi: z.enum(TELAFI_KIPLERI).optional(),
   }).refine((o) => HUCRE_TURLERI.some((t) => o[t] !== undefined), { message: 'Toplam yazın.' })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
   // Sağlam ya da hurda artışında zorunlu; fasonda sorulmaz.
   operatorId: KIMLIK.nullable(),
   // Tesis günü; boşsa kayıt anı.
   tarih: tarihSemasi.nullable(),
-  // Azaltmada zorunlu.
+  // Azaltmada ve SmartES'in saydığı operasyonda zorunlu.
   neden: z.string().trim().max(ELLE_NEDEN_EN_COK).nullable(),
   hurdaNedeniId: KIMLIK.nullable(),
 }).refine((g) => new Set(g.operasyonlar.map((o) => o.isEmriId)).size === g.operasyonlar.length, { message: 'Operasyon bir kez yazılır.', path: ['operasyonlar'] });
@@ -130,6 +140,7 @@ export const uretimGirisiKontrolCevabi = z.strictObject({
 export const uretimGirisiSecimi = z.discriminatedUnion('tur', [
   z.strictObject({ tur: z.literal('siparis'), isEmriId: KIMLIK, secenekler: z.array(z.strictObject({ id: KIMLIK, ad: z.string() })) }),
   z.strictObject({ tur: z.literal('yer'), isEmriId: KIMLIK }),
+  z.strictObject({ tur: z.literal('telafi'), isEmriId: KIMLIK }),
 ]);
 export const uretimGirisiKaydetCevabi = z.strictObject({ yazilan: SAYI, uyarilar: z.array(z.string()) });
 

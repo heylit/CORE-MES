@@ -5,6 +5,7 @@ import type { UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiK
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { telafiYaz } from '../../smartes/disari.ts';
 import { toplamEmirleriniKilitle, toplamlariYaz, uretimGirisiEmirleri, YENI_ENGEL, yeniEngeller, type DusulenKayit, type GirisEmri, type ToplamSonucu } from '../../uretim-emirleri/disari.ts';
 import { refakatEtiketi } from '../kurallar.ts';
 import { emirlerinNetDegisimi, ertelenenKisitlariKos, refakatPartileriBul, sonHareketNo } from '../sorgular.ts';
@@ -24,6 +25,7 @@ async function yaz(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi, 
   };
   const sonuc = await toplamlariYaz(db, kullanici, g, {
     kayitAdi, donusYaz: (d) => donusYaz(db, kullanici, belgeler.get(d.isEmriId), d), donulenYer: (d) => donulenYer(db, d),
+    telafiYaz: (d) => telafiYaz(db, d),
   });
   await ertelenenKisitlariKos(db);
   return sonuc;

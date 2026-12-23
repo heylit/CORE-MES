@@ -3,7 +3,7 @@ import { ISO } from '../ortak/sorgular.ts';
 
 export interface AdimSayimKaydi {
   id: string; tur: 'saglam' | 'hurda' | 'karar_bekliyor' | 'red' | 'hatali'; adet: number; duzeltme: boolean;
-  kaynak: 'terminal' | 'smartes' | 'gecmis' | 'elle' | null; kisiId: number; zaman: string;
+  kaynak: 'terminal' | 'smartes' | 'gecmis' | 'elle' | 'telafi' | null; kisiId: number; zaman: string;
 }
 // 4770: bir adımın toplamını oluşturan kayıtlar: sayım satırları (düzeltmeler eksi adetle) ve iptal edilmemiş hatalı parça kayıtları.
 export function adimSayimKayitlari(db: Db, isEmriId: number): Promise<AdimSayimKaydi[]> {

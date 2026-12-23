@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydi, UretimGirisiKayitlariCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
-import { URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUN_ADLARI, type HucreTuru, type UretimGirisiSuzgeci } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import { TOPLAM_TURLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUN_ADLARI, type HucreTuru, type UretimGirisiSuzgeci } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import { Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, useTelefon, Yenile, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
@@ -24,7 +24,7 @@ const DURUM: Readonly<Record<UretimGirisiOperasyonu['durum'], readonly [string, 
 const KAYIT_ADI: Readonly<Record<UretimGirisiKaydi['tur'], string>> = {
   saglam: 'Sağlam', hurda: 'Hurda', 'karar-bekliyor': 'Kalite kararı bekliyor', red: 'Reddedildi', hatali: 'Hatalı ayrıldı', giden: 'Fasona giden', donen: 'Fasondan dönen', 'donen-hurda': 'Hasarlı dönen',
 };
-const KAYNAK_ADI: Readonly<Record<NonNullable<UretimGirisiKaydi['kaynak']>, string>> = { terminal: 'Terminal', elle: 'Elle', smartes: 'SmartES', gecmis: 'Geçmiş giriş', fason: 'Fason' };
+const KAYNAK_ADI: Readonly<Record<NonNullable<UretimGirisiKaydi['kaynak']>, string>> = { terminal: 'Terminal', elle: 'Elle', smartes: 'SmartES', gecmis: 'Geçmiş giriş', telafi: 'SmartES telafisi', fason: 'Fason' };
 const ARAMA_BEKLEME_MS = 300;
 
 interface Satir { emir: UretimGirisiEmri; op: UretimGirisiOperasyonu | null }
@@ -33,6 +33,8 @@ const BOS = <span />;
 const YOK = <span className="ug-yok">—</span>;
 const adet = (n: number | null): ReactNode => (n === null ? YOK : sayiYaz(n));
 const firmada = (o: UretimGirisiOperasyonu): number => (o.fason ? Math.max(0, (o.giden ?? 0) - (o.saglam ?? 0) - (o.hurda ?? 0)) : 0);
+const isaretli = (n: number): string => (n > 0 ? `+${sayiYaz(n)}` : sayiYaz(n));
+const telafiMetni = (t: { saglam: number; hurda: number }): string => TOPLAM_TURLERI.filter((x) => t[x] !== 0).map((x) => `${isaretli(t[x])} ${hucreAdi(false, x)}`).join(', ');
 const denetlenmeyen = (e: UretimGirisiEmri): number => (e.operasyonlar.length === 0 ? 1 : e.operasyonlar.filter((o) => o.denetlenmedi !== null).length);
 const yerMetni = (o: UretimGirisiOperasyonu): string => [o.yer ?? (o.fason ? 'Firma seçilmedi' : 'İstasyon yok'), o.makine, o.smartes ? 'SmartES' : null].filter(Boolean).join(' · ');
 
@@ -127,9 +129,10 @@ function SorunYazisi({ emirId, sorun, smartesGorur }: { emirId: number; sorun: N
 }
 
 // Bitmiş operasyona ekleme onu yeniden açar; uç bunun için terminalde üretim yetkisi de ister. Yetkisi olmayan bunu yazdıktan sonra öğrenmesin.
+// SmartES'in saydığı operasyon açılmaz, yetki istemez.
 const BITMIS_KILIDI = 'Operasyon bitmiş; toplamını değiştirmek için terminalde üretim yetkisi gerekir.';
 const bitmisiKilitle = (e: UretimGirisiEmri): UretimGirisiEmri => ({
-  ...e, operasyonlar: e.operasyonlar.map((o) => (o.durum !== 'tamam' || o.kilit !== null ? o : { ...o, kilit: BITMIS_KILIDI, sorun: o.sorun === null ? null : { ...o.sorun, oneri: null } })),
+  ...e, operasyonlar: e.operasyonlar.map((o) => (o.durum !== 'tamam' || o.smartes || o.kilit !== null ? o : { ...o, kilit: BITMIS_KILIDI, sorun: o.sorun === null ? null : { ...o.sorun, oneri: null } })),
 });
 
 // yaz null: kişinin üretim ekleme yetkisi yoktur, sayılar düz yazıdır.
@@ -169,10 +172,11 @@ const SUTUNLAR = (b: SutunBaglami): Sutun<Satir>[] => [
       if (b.taslak[op.isEmriId] !== undefined) return <span className="ug-sorun"><small>Yazdınız, henüz kaydedilmedi</small></span>;
       const oneri = op.sorun?.oneri ?? null;
       const yaz = b.yaz;
-      return op.sorun === null && op.denetlenmedi === null ? BOS : (
+      return op.sorun === null && op.denetlenmedi === null && op.acikTelafi === null ? BOS : (
         <span className="ug-sorun">
           {op.sorun !== null && <SorunYazisi emirId={emir.emirId} sorun={op.sorun} smartesGorur={b.yetkiVar('sayfa.smartes')} />}
           {oneri !== null && yaz !== null && <Dugme simge="edit" onClick={(o) => { o.stopPropagation(); yaz(emir, op, 'saglam', oneri); }}>Sağlamı {sayiYaz(oneri)} yap</Dugme>}
+          {op.acikTelafi !== null && <small>SmartES’e girilmesi beklenen: {telafiMetni(op.acikTelafi)}</small>}
           {op.denetlenmedi !== null && <small>Denetlenmedi: {op.denetlenmedi}</small>}
         </span>
       );
@@ -197,6 +201,27 @@ function farkNotu(op: UretimGirisiOperasyonu, kayitlar: readonly UretimGirisiKay
   ].filter((x) => x !== null);
 }
 
+const KIP_ADI = { gelecek: 'SmartES’e sonra girilecek', kalici: 'SmartES’e girilmeyecek' } as const;
+function Telafiler({ telafiler }: { telafiler: UretimGirisiKayitlariCevabi['telafiler'] }) {
+  return (
+    <section className="ug-telafiler">
+      <h3>SmartES’ten farklı yazılanlar</h3>
+      <ul className="ug-kayitlar">
+        {telafiler.map((t) => (
+          <li key={t.id}>
+            <span className="ug-kayit-adet">{isaretli(t.adet)}</span>
+            <span className="ug-kayit-ne">
+              <b>{KAYIT_ADI[t.tur]}, {KIP_ADI[t.kip]}{t.acik === t.adet ? '' : t.acik === 0 ? '; kapandı' : `; ${isaretli(t.acik)} açık`}</b>
+              <small>{[zamanMetni(t.zaman), t.kisi, t.neden].join(' · ')}</small>
+              {t.kapanislar.map((k) => <small key={k.zaman}>{zamanMetni(k.zaman)}: {isaretli(k.adet)} {k.sayim === null ? 'toplam yeniden değiştirilince geri alındı' : `SmartES’in ${isaretli(k.sayim)} adetlik sayımıyla kapandı`}</small>)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function KayitPenceresi({ secili, kilitler, kapat }: { secili: UretimGirisiOperasyonu; kilitler: readonly string[]; kapat: () => void }) {
   const { isEmriId } = secili;
   const sorgu = useQuery({
@@ -219,6 +244,7 @@ function KayitPenceresi({ secili, kilitler, kapat }: { secili: UretimGirisiOpera
           ))}
         </ul>
       )}
+      {c !== undefined && c.telafiler.length > 0 && <Telafiler telafiler={c.telafiler} />}
       {c !== undefined && farkNotu(secili, c.kayitlar, kilitler).map((x) => <p key={x} className="ug-not">{x}</p>)}
     </Pencere>
   );

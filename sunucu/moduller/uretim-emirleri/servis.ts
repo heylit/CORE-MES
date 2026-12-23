@@ -197,7 +197,7 @@ export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: ()
 
 // 4620 D7a (KURGU T2; Risk D7a koşul 1): lotlu emrin sayımı lotu taşır. Operatör reddi yalnız sunucunun belirlediği kanaldan gelir
 // (Üretim Terminali operatör kaynağı); gövdede bunu değiştiren alan yoktur.
-async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
+export async function sayiminLotu(db: Db, emirId: number, istasyonId: number, kisiId: number, refakatPartisiId: number | null) {
   const c = sayimLotuBagli();
   if (c === null) return { refakatPartisiId, uyari: null };
   const emir = await onbellekte(db, `sayim-lotu:${emirId}`, () => c.emir(db, emirId));

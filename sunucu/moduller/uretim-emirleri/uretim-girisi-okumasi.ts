@@ -74,7 +74,7 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
         giden: f?.gonderilen ?? null, saglam: saglami(i),
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
         kilit: toplamKilidi({
-          fason: fasonMu(i), smartes: bagli.has(i.id), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(i.opNo),
+          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(i.opNo),
           bitmis: i.durum === 'tamam', firmasiz: i.fasonFirmasiz,
         }),
         ayrilan: fasonMu(i) || x === undefined ? null : adimTuketimi(x) - x.saglam - x.hurda + x.red,

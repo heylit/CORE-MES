@@ -4,7 +4,7 @@ import type { TakiliSayim } from '../smartes/disari.ts';
 import type { GirisAdimi, GirisEmri } from '../uretim-emirleri/disari.ts';
 
 // 4770: üretim girişi tablosunun sorun kuralları. Saf: sayılar okumadan gelir, burada yalnız karşılaştırılır.
-type Adim = Pick<GirisAdimi, 'opNo' | 'durum' | 'fason' | 'kontrol' | 'bag' | 'gelen' | 'giden' | 'saglam' | 'hurda' | 'ayrilan'> & { takili?: TakiliSayim | null };
+type Adim = Pick<GirisAdimi, 'opNo' | 'durum' | 'fason' | 'kontrol' | 'bag' | 'gelen' | 'giden' | 'saglam' | 'hurda' | 'ayrilan'> & { takili?: TakiliSayim | null; smartesFarki?: { smartes: number; fark: number } | null };
 export interface AdimDurumu { sorun: UretimGirisiSorunu | null; denetlenmedi: string | null }
 
 const NEDENLER: Readonly<Record<Exclude<GirisAdimi['bag'], 'ilk' | 'onceki'>, string>> = {
@@ -61,7 +61,7 @@ export function adimDurumlari(adimlar: readonly Adim[], emirAdedi: number): Adim
     const eksik: Istenen | null = istenen !== null && istenen.adet > saglam ? istenen : null;
     const tavan = enCok[i] ?? null;
     const fazla = tavan !== null && islenen(a) > tavan;
-    sonuc[i]!.sorun = a.takili != null ? takiliSorun(a, a.takili, nedenler[i] === null ? istenen : null, fazla ? tavan : null) : gidisEksigi(a) ?? (eksik !== null && !a.kontrol ? eksikGiris(a, eksik) : null) ?? (fazla ? fazlaGiris(a, tavan) : null)
+    sonuc[i]!.sorun = a.takili != null ? takiliSorun(a, a.takili, nedenler[i] === null ? istenen : null, fazla ? tavan : null) : smartesFarki(a) ?? gidisEksigi(a) ?? (eksik !== null && !a.kontrol ? eksikGiris(a, eksik) : null) ?? (fazla ? fazlaGiris(a, tavan) : null)
       ?? (nedenler[i] === null ? eksikBitis(a) : null);
     const kendi: Istenen = { adet: islenen(a), opNo: a.opNo };
     const devreden: Istenen = eksik === null ? kendi : { adet: eksik.adet + kayip(a), opNo: eksik.opNo };
@@ -79,6 +79,11 @@ function takiliSorun(a: Adim, t: TakiliSayim, istenen: Istenen | null, asilan: n
     : artan > 0 ? `. Yazılsa da OP ${String(istenen!.opNo)} için ${String(artan)} adet eksik kalır` : '';
   const birlesik = (m: string): string => (ek === '' ? m : `${m.replace(/\.$/, '')}${ek}`);
   return { tur: TAKILI_TURU[t.tur], metin: birlesik(t.metin), ayrinti: t.ayrinti === t.metin ? null : birlesik(t.ayrinti), bilgi: t.kendiliginden && ek === '', oneri: null };
+}
+// Zincirden önce gelir: SmartES'in saydığı adet CORE'da yoksa eksik odur; sağlam SmartES'inkine çekilince geri kalan sorun yeniden hesaplanır.
+function smartesFarki(a: Adim): UretimGirisiSorunu | null {
+  const x = a.smartesFarki ?? null;
+  return x === null ? null : { tur: 'smartes-farki', metin: `SmartES ${String(x.smartes)} saymış; ${String(x.fark)} adedi CORE'a gelmemiş`, ayrinti: null, bilgi: false, oneri: (a.saglam ?? 0) + x.fark };
 }
 function gidisEksigi(a: Adim): UretimGirisiSorunu | null {
   const donen = (a.saglam ?? 0) + (a.hurda ?? 0);

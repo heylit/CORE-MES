@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const op = (x: Partial<UretimGirisiOperasyonu> & { opNo: number }): UretimGirisiOperasyonu => ({
   isEmriId: x.opNo, ad: `ORN adım ${String(x.opNo)}`, yer: 'ORN Freze', makine: 'ORN Tezgâh', fason: false, smartes: false, kilit: null, donenKilidi: null, hasarliKilidi: null, durum: 'calisiyor',
-  gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, sorun: null, denetlenmedi: null, ...x,
+  gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, sorun: null, acikTelafi: null, denetlenmedi: null, ...x,
 });
 const emir = (x: Partial<UretimGirisiEmri> & { emirId: number }): UretimGirisiEmri => ({
   emirNo: `ORN-UE-${String(x.emirId)}`, parca: 'ORN Flanş', adet: 100, smartes: false, kapanista: false, biten: null, sorunSayisi: 0, operasyonlar: [], ...x,
@@ -121,7 +121,7 @@ describe('4770 Üretim girişi ekranı', () => {
   });
 
   it('operasyona basınca yalnız onun kayıtları açılır; kayıt yoksa söyler', async () => {
-    const kayitlar: UretimGirisiKayitlariCevabi = { emirNo: 'ORN-UE-1', opNo: 10, ad: 'ORN adım 10', kayitlar: [
+    const kayitlar: UretimGirisiKayitlariCevabi = { emirNo: 'ORN-UE-1', opNo: 10, ad: 'ORN adım 10', telafiler: [], kayitlar: [
       { anahtar: 's2', tur: 'saglam', adet: -2, duzeltme: true, kaynak: 'elle', kisi: 'ORN Kişi', zaman: '2026-12-02T08:00:00.000Z' },
       { anahtar: 'h1', tur: 'hatali', adet: 1, duzeltme: false, kaynak: null, kisi: 'ORN Kişi', zaman: '2026-12-01T08:00:00.000Z' },
     ] };
@@ -196,7 +196,7 @@ describe('4770 D2 doğru toplamı yazma', () => {
   });
 
   it('K19c, K24 (yetki): kilitli hücre yazılmaz, nedeni satırın penceresinde de okunur; öneri hücreyi doldurur; yetkisizde sayı düz yazıdır', async () => {
-    const kayitlar: UretimGirisiKayitlariCevabi = { emirNo: 'ORN-UE-1', opNo: 30, ad: 'ORN adım 30', kayitlar: [] };
+    const kayitlar: UretimGirisiKayitlariCevabi = { emirNo: 'ORN-UE-1', opNo: 30, ad: 'ORN adım 30', telafiler: [], kayitlar: [] };
     const yollar = { [UC]: () => json(200, cevap([IKI])), 'GET /stok/uretim-girisi-tablosu/30/kayitlar': () => json(200, kayitlar) };
     sunucuKur(YAZAN, yollar);
     acEkran(<UretimGirisi ara="" />);
@@ -333,7 +333,7 @@ describe('4770 D2 doğru toplamı yazma', () => {
   it('N2: kayıtların toplamı satırdan ayrılınca nedeni yazar', async () => {
     const satiri = emir({ emirId: 1, operasyonlar: [op({ opNo: 10, durum: 'tamam', saglam: 74, ayrilan: 0, kalan: 26 })] });
     const k = (tur: 'saglam' | 'hatali', adedi: number) => ({ anahtar: tur, tur, adet: adedi, duzeltme: false, kaynak: null, kisi: 'ORN Kişi', zaman: '2026-12-01T08:00:00.000Z' });
-    sunucuKur(OKUYUCU, { [UC]: () => json(200, cevap([satiri])), 'GET /stok/uretim-girisi-tablosu/10/kayitlar': () => json(200, { emirNo: 'ORN-UE-1', opNo: 10, ad: 'x', kayitlar: [k('saglam', 70), k('hatali', 2)] }) });
+    sunucuKur(OKUYUCU, { [UC]: () => json(200, cevap([satiri])), 'GET /stok/uretim-girisi-tablosu/10/kayitlar': () => json(200, { emirNo: 'ORN-UE-1', opNo: 10, ad: 'x', telafiler: [], kayitlar: [k('saglam', 70), k('hatali', 2)] }) });
     acEkran(<UretimGirisi ara="" />);
     fireEvent.click(await screen.findByText('OP 10 ORN adım 10'));
     expect(await screen.findByText(/^Kayıtların sağlam toplamı 70, tabloda 74 yazar/)).toBeTruthy();
@@ -383,7 +383,7 @@ describe('4770 D2 doğru toplamı yazma', () => {
       [eksik('stok.fason-donus'), {}, ['giden'], ['Dönen ve hasarlı dönen tablodan yazılmaz: Döneni yazmak için stok girişi ya da fason dönüşü yetkisi gerekir.']],
     ];
     for (const [kisi, x, acik, nedenler] of durumlar) {
-      sunucuKur(kisi, { [UC]: () => json(200, cevap([fasonEmri(x)])), 'GET /stok/uretim-girisi-tablosu/20/kayitlar': () => json(200, { emirNo: 'ORN-UE-1', opNo: 20, ad: 'ORN adım 20', kayitlar: [] }) });
+      sunucuKur(kisi, { [UC]: () => json(200, cevap([fasonEmri(x)])), 'GET /stok/uretim-girisi-tablosu/20/kayitlar': () => json(200, { emirNo: 'ORN-UE-1', opNo: 20, ad: 'ORN adım 20', telafiler: [], kayitlar: [] }) });
       acEkran(<UretimGirisi ara="" />);
       const tr = await satir('OP 20 ORN adım 20');
       expect(within(tr).queryAllByRole('textbox').map((k) => k.getAttribute('aria-label'))).toEqual(acik.map(FASON));
@@ -428,5 +428,58 @@ describe('4770 D2 doğru toplamı yazma', () => {
     expect(await screen.findByText('2 değişiklik kaydedildi.')).toBeTruthy();
     expect((istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde as { operasyonlar: unknown[] }).operasyonlar).toEqual([
       { isEmriId: 20, giden: { eski: 40, yeni: 30 }, saglam: { eski: 10, yeni: 25 }, siparisSatirId: 6, hedefKonumId: 9 }]);
+  });
+
+  const smartesEmri = (x: Partial<UretimGirisiOperasyonu> = {}) => emir({ emirId: 1, smartes: true, operasyonlar: [op({ opNo: 10, saglam: 50, hurda: 0, kalan: 50, smartes: true, ...x })] });
+
+  it('D4 K29, T11, T21: SmartES operasyonunda artışta da neden zorunludur; fark SmartES’e girilecek mi sorulur, hazır seçim yoktur, seçilen kayıtla gider', async () => {
+    const istekler = sunucuKur(YAZAN, { ...SECENEKLER, [UC]: () => json(200, cevap([smartesEmri()])), [KAYDET]: () => json(200, { yazilan: 1, uyarilar: [] }), [KONTROL]: (g) => (
+      (g as { operasyonlar: { telafi?: string }[] }).operasyonlar[0]!.telafi === undefined
+        ? json(400, { kod: 'DOGRULAMA', mesaj: 'OP 10: ORN fark sorusu', alan: 'telafi', ayrinti: { secim: { tur: 'telafi', isEmriId: 10 } } }) : json(200, sonuc())) });
+    acEkran(<UretimGirisi ara="" />);
+    await yaz(SAGLAM10, '60');
+    const p = await kontrolEt();
+    await sec(p, /Üreten/, 'ORN Üreten');
+    const soru = await p.findByRole('combobox', { name: /^OP 10, SmartES’ten farkı/ }) as HTMLSelectElement;
+    expect([soru.value, p.queryByText('Bu hâliyle kaydedilemez'), (p.getByRole('button', { name: 'Hepsini kaydet' }) as HTMLButtonElement).disabled]).toEqual(['', null, true]);
+    await sec(p, /SmartES’ten farkı/, 'SmartES’e girilmeyecek');
+    expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
+    expect(p.getByText(/^SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir/)).toBeTruthy();
+    await sec(p, /SmartES’ten farkı/, 'Sonra SmartES’e de girilecek');
+    expect(await p.findByText(/SmartES’e girilmezse, sonraki üretimin bu kadarı eksik sayılır\.$/)).toBeTruthy();
+    expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Hepsini kaydet' }));
+    expect(p.getByRole('combobox', { name: /^Neden/ }).getAttribute('aria-invalid')).toBe('true');
+    expect(istekler.some((i) => i.yol.endsWith('/kaydet'))).toBe(false);
+    await sec(p, /^Neden/, 'Sayım yapıldı');
+    fireEvent.click(p.getByRole('button', { name: 'Hepsini kaydet' }));
+    await screen.findByText('1 değişiklik kaydedildi.');
+    expect(istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde).toMatchObject({ operasyonlar: [{ isEmriId: 10, saglam: { eski: 50, yeni: 60 }, telafi: 'gelecek' }], neden: 'Sayım yapıldı', operatorId: 7 });
+    expect(istekler.filter((i) => i.yol.endsWith('/kontrol')).map((i) => (i.govde as { neden: string }).neden)).toEqual(['Kontrol', 'Kontrol', 'Kontrol']);
+  });
+
+  it('D4 K32b, K32c: SmartES farkı önerisiyle yazılır; beklenen telafi satırda, hangi sayımla kapandığı kayıtlarda okunur; bitmiş SmartES operasyonu terminal yetkisi istemez', async () => {
+    const telafiler: UretimGirisiKayitlariCevabi['telafiler'] = [
+      { id: 2, tur: 'hurda', adet: -3, acik: -3, kip: 'kalici', neden: 'ORN neden', kisi: 'ORN Kişi', zaman: '2026-12-02T08:00:00.000Z', kapanislar: [] },
+      { id: 1, tur: 'saglam', adet: 10, acik: 4, kip: 'gelecek', neden: 'ORN sayaç', kisi: 'ORN Kişi', zaman: '2026-12-01T08:00:00.000Z', kapanislar: [
+        { adet: 5, sayim: 20, zaman: '2026-12-01T09:00:00.000Z' }, { adet: 1, sayim: null, zaman: '2026-12-01T10:00:00.000Z' }] },
+    ];
+    const sorun = { tur: 'smartes-farki' as const, metin: 'ORN fark', ayrinti: null, bilgi: false, oneri: 58 };
+    const yollar = { [UC]: () => json(200, cevap([smartesEmri({ durum: 'tamam', sorun, acikTelafi: { saglam: 4, hurda: -3 } })])),
+      'GET /stok/uretim-girisi-tablosu/10/kayitlar': () => json(200, { emirNo: 'ORN-UE-1', opNo: 10, ad: 'ORN adım 10', kayitlar: [], telafiler }) };
+    sunucuKur({ ...YAZAN, islemler: YAZAN.islemler.filter((x) => x !== 'terminal.uret') }, yollar);
+    acEkran(<UretimGirisi ara="" />);
+    const tr = await satir('OP 10 ORN adım 10');
+    expect(hucre(tr, 'sorun')).toBe('SmartES farkı. ORN farkSağlamı 58 yapSmartES’e girilmesi beklenen: +4 sağlam, -3 hurda');
+    fireEvent.click(screen.getByText('OP 10 ORN adım 10'));
+    const p = within(await screen.findByRole('dialog'));
+    await p.findByText('SmartES’ten farklı yazılanlar');
+    expect(p.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
+      '-3Hurda, SmartES’e girilmeyecek02.12 11:00 · ORN Kişi · ORN neden',
+      '+10Sağlam, SmartES’e sonra girilecek; +4 açık01.12 11:00 · ORN Kişi · ORN sayaç01.12 12:00: +5 SmartES’in +20 adetlik sayımıyla kapandı01.12 13:00: +1 toplam yeniden değiştirilince geri alındı',
+    ]);
+    fireEvent.click(p.getByText('Kapat'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sağlamı 58 yap' }));
+    expect((await kutu(SAGLAM10)).value).toBe('58');
   });
 });

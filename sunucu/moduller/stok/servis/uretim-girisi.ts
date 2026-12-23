@@ -7,7 +7,7 @@ import { URETIM_GIRISI_SUZGECLERI, type UretimGirisiSuzgeci } from '#paylasilan/
 import { istasyonAdlari, makineler } from '../../istasyonlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
-import { takiliSayimlar } from '../../smartes/disari.ts';
+import { smartesFarklari, takiliSayimlar, telafiKayitlari, telafiNetleri } from '../../smartes/disari.ts';
 import { donusHucresiKilitleri, uretimGirisiEmirleri, uretimGirisiKayitlari as adimKayitlari } from '../../uretim-emirleri/disari.ts';
 import { adimDurumlari, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from '../uretim-girisi-kurallar.ts';
 
@@ -15,8 +15,9 @@ import { adimDurumlari, kalan, sorunMu, suzgectenGecer, type DurumluEmir } from 
 export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): Promise<UretimGirisiCevabi> {
   const emirler = await uretimGirisiEmirleri(db);
   const takili = await takiliSayimlar(db, emirler.flatMap((e) => e.adimlar.map((a) => ({ isEmriId: a.isEmriId, emirKapali: e.kapanista }))));
+  const fark = await smartesFarklari(db, emirler.filter((e) => e.smartes).map((e) => e.adimlar.filter((a) => a.smartes).map((a) => a.isEmriId)));
   const hepsi = emirler.map((emir): DurumluEmir =>
-    ({ emir, durumlar: adimDurumlari(emir.adimlar.map((a) => ({ ...a, takili: takili.get(a.isEmriId) ?? null })), emir.adet) }));
+    ({ emir, durumlar: adimDurumlari(emir.adimlar.map((a) => ({ ...a, takili: takili.get(a.isEmriId) ?? null, smartesFarki: fark.get(a.isEmriId) ?? null })), emir.adet) }));
   const adimlar = hepsi.flatMap((x) => x.emir.adimlar);
   const istasyon = await istasyonAdlari(db, adimlar.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])));
   const firma = await firmaAdlari(db, adimlar.flatMap((a) => (a.fasonFirmaId === null ? [] : [a.fasonFirmaId])));
@@ -35,6 +36,7 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
     satirlar: ({ sinir, atla }) => Promise.resolve(secilen.slice(atla, atla + sinir)),
   });
   const donus = await donusHucresiKilitleri(db, liste.satirlar.filter((x) => x.emir.adimlar.some((a) => a.fason)).map((x) => x.emir.id));
+  const telafi = await telafiNetleri(db, liste.satirlar.flatMap((x) => x.emir.adimlar.filter((a) => a.smartes).map((a) => a.isEmriId)));
   return {
     ...liste,
     satirlar: liste.satirlar.map(({ emir, durumlar: d }) => ({
@@ -42,7 +44,7 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
       biten: emir.adimlar.at(-1)?.saglam ?? null, sorunSayisi: d.filter(sorunMu).length,
       operasyonlar: emir.adimlar.map((a, i) => ({
         isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, yer: yer(a), makine: makinesi(a), fason: a.fason, smartes: a.smartes, durum: a.durum,
-        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, donenKilidi: donus.get(a.isEmriId)?.saglam ?? null, hasarliKilidi: donus.get(a.isEmriId)?.hurda ?? null, denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
+        gelen: a.gelen, giden: a.giden, saglam: a.saglam, hurda: a.hurda, ayrilan: a.ayrilan, kalan: kalan(a), kilit: a.kilit, donenKilidi: donus.get(a.isEmriId)?.saglam ?? null, hasarliKilidi: donus.get(a.isEmriId)?.hurda ?? null, acikTelafi: beklenenTelafi(telafi.get(a.isEmriId)?.beklenen), denetlenmedi: d[i]!.denetlenmedi, sorun: a.kilit === null || d[i]!.sorun === null ? d[i]!.sorun : { ...d[i]!.sorun, oneri: null },
       })),
     })),
     sayilar: Object.fromEntries(URETIM_GIRISI_SUZGECLERI.map((z) => [z, uyan.filter((x) => suzgectenGecer(z, x)).length])) as Record<UretimGirisiSuzgeci, number>,
@@ -51,11 +53,14 @@ export async function uretimGirisiTablosu(db: Db, sorgu: UretimGirisiSorgusu): P
   };
 }
 
+const beklenenTelafi = (t: { saglam: number; hurda: number } | undefined): { saglam: number; hurda: number } | null => (t === undefined || (t.saglam === 0 && t.hurda === 0) ? null : t);
+
 const SAYIM_TURU = { saglam: 'saglam', hurda: 'hurda', karar_bekliyor: 'karar-bekliyor', red: 'red', hatali: 'hatali' } as const;
 export async function uretimGirisiKayitlari(db: Db, isEmriId: number): Promise<UretimGirisiKayitlariCevabi> {
   const k = await adimKayitlari(db, isEmriId);
   if (k === null) throw bulunamadi('Operasyon bulunamadı.');
-  const kisi = await kisiAdlari(db, [...k.sayimlar, ...k.fason].map((x) => x.kisiId));
+  const telafiler = await telafiKayitlari(db, isEmriId);
+  const kisi = await kisiAdlari(db, [...k.sayimlar, ...k.fason, ...telafiler].map((x) => x.kisiId));
   const ad = (id: number): string => kisi.get(id) ?? `#${String(id)}`;
   const fason = k.fason.flatMap((h): UretimGirisiKaydi[] => {
     const ortak = { duzeltme: h.ters, kaynak: 'fason' as const, kisi: ad(h.kisiId), zaman: h.zaman };
@@ -72,5 +77,6 @@ export async function uretimGirisiKayitlari(db: Db, isEmriId: number): Promise<U
       ...k.sayimlar.map((x): UretimGirisiKaydi => ({ anahtar: x.id, tur: SAYIM_TURU[x.tur], adet: x.adet, duzeltme: x.duzeltme, kaynak: x.kaynak, kisi: ad(x.kisiId), zaman: x.zaman })),
       ...fason,
     ].sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman)),
+    telafiler: telafiler.map(({ kisiId, kapanan, ...t }) => ({ ...t, acik: t.adet - kapanan, kisi: ad(kisiId) })),
   };
 }

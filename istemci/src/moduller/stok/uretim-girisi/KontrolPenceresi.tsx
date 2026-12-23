@@ -18,6 +18,7 @@ const DIGER = 'Diğer';
 const NEDENLER = ['Terminalde girilmedi', 'Yanlış adet girildi', 'İki kez girildi', 'Sayım yapıldı', DIGER].map((x) => ({ deger: x, baslik: x }));
 const EN_COK_NEDEN = 500;
 const secenek = (l: readonly { id: number; ad: string }[] | undefined) => (l ?? []).map((x) => ({ deger: String(x.id), baslik: x.ad }));
+const TELAFI_SECENEKLERI = [{ id: 1, kip: 'gelecek', ad: 'Sonra SmartES’e de girilecek' }, { id: 2, kip: 'kalici', ad: 'SmartES’e girilmeyecek' }] as const;
 const kimlik = (m: string): number | null => (m === '' ? null : Number(m));
 const ondalik = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 
@@ -42,9 +43,11 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const artis = l.some((d) => !d.adim.fason && farki(d.toplam) > 0);
   const azalis = l.some((d) => farki(d.toplam) < 0);
   const hurdaArtisi = l.some((d) => !d.adim.fason && d.tur === 'hurda' && farki(d.toplam) > 0);
+  // SmartES'in saydığı operasyonda SmartES'ten ayrılmanın nedeni artışta da yazılır.
+  const nedenli = azalis || l.some((d) => d.adim.smartes && !d.adim.fason);
   const nedenMetni = neden === DIGER ? aciklama.trim() : neden;
   // Azalma eski kaydı düzeltir ve kayıt anıyla yazılır; gün yalnız eklenenindir.
-  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: azalis && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: gunlu && (tarih === '' || tarih > bugun) };
+  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: nedenli && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: gunlu && (tarih === '' || tarih > bugun) };
   const hata = (kosul: boolean, metin = 'Seçin.') => (denendi && kosul ? { hata: metin } : {});
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
@@ -56,7 +59,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const kontrol = useQuery({
     queryKey: ['uretim-girisi-kontrolu', govde], enabled: denenir, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
     // Her deneme kendi kimliğiyle gider: aynı kimlik, araya giren kayıttan önceki sonucu geri verirdi.
-    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: azalis ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, istekKimligi: yeniIstekKimligi() }),
+    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: nedenli ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, istekKimligi: yeniIstekKimligi() }),
   });
   const k = denenir ? kontrol.data : undefined;
 
@@ -65,7 +68,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const degisen = ayrinti?.degisen;
   // Ret, kişinin seçmesi gerekeni söylüyorsa hata değil sorudur; seçilen alan sonraki denemelerde de değiştirilebilsin diye durur.
   const sorulan = ayrinti?.secim;
-  const secimler = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
+  const secimler = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer, x.telafi]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
     ...(sorulan === undefined ? [] : [{ secim: sorulan, deger: null }])];
   const sec = (secim: UretimGirisiSecimi, deger: KonumSecimi | null): void => {
     secilenYaz((e) => { const { [secim.tur]: _, ...oteki } = e[secim.isEmriId] ?? {}; return { ...e, [secim.isEmriId]: deger === null ? oteki : { ...oteki, [secim.tur]: { secim, deger } } }; });
@@ -108,7 +111,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
           {gunlu && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
           {hurdaArtisi && <Secim etiket="Hurda nedeni" required value={hurdaNedeni} onChange={(o) => { hurdaNedeniYaz(o.target.value); }} secenekler={secenek(secenekler.data?.hurdaNedenleri)} bosSecenek="Seçin" {...hata(eksik.hurda)} />}
           {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} opNo={taslak[secim.isEmriId]!.opNo} sec={(y) => { sec(secim, y); }} />)}
-          <Secim etiket={azalis ? 'Neden' : 'Neden (isteğe bağlı)'} required={azalis} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
+          <Secim etiket={nedenli ? 'Neden' : 'Neden (isteğe bağlı)'} required={nedenli} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}
         </div>
         {secenekler.isError && <DurumKutusu durum="hata" hata={secenekler.error} mesaj="Üreten ve hurda nedenleri alınamadı." yenile={() => { void secenekler.refetch(); }} />}
@@ -129,16 +132,23 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   );
 }
 
-interface Secilen { siparis?: { secim: UretimGirisiSecimi; deger: KonumSecimi }; yer?: { secim: UretimGirisiSecimi; deger: KonumSecimi } }
+type Secilen = Partial<Record<UretimGirisiSecimi['tur'], { secim: UretimGirisiSecimi; deger: KonumSecimi }>>;
 const ayniSecim = (a: UretimGirisiSecimi, b: UretimGirisiSecimi | undefined): boolean => a.tur === b?.tur && a.isEmriId === b.isEmriId;
-const secimGovdesi = (s: Secilen | undefined): { siparisSatirId?: number; hedefKonumId?: number } => ({
+const secimGovdesi = (s: Secilen | undefined): Pick<UretimGirisiKontrolGirdisi['operasyonlar'][number], 'siparisSatirId' | 'hedefKonumId' | 'telafi'> => ({
   ...(s?.siparis === undefined ? {} : { siparisSatirId: s.siparis.deger.id }), ...(s?.yer === undefined ? {} : { hedefKonumId: s.yer.deger.id }),
+  ...(s?.telafi === undefined ? {} : { telafi: TELAFI_SECENEKLERI.find((x) => x.id === s.telafi!.deger.id)!.kip }),
 });
 function EksikSecim({ secim, deger, opNo, sec }: { secim: UretimGirisiSecimi; deger: KonumSecimi | null; opNo: number; sec: (y: KonumSecimi | null) => void }) {
   if (secim.tur === 'yer') return <KonumSecici etiket={`OP ${String(opNo)}, parçanın döneceği yer`} zorunlu deger={deger} degistir={sec} />;
+  const telafi = secim.tur === 'telafi';
+  const secenekler = telafi ? TELAFI_SECENEKLERI : secim.secenekler;
   return (
-    <Secim etiket={`OP ${String(opNo)}, dönüşün siparişi`} required value={deger === null ? '' : String(deger.id)} secenekler={secenek(secim.secenekler)} bosSecenek="Seçin"
-      onChange={(o) => { const x = secim.secenekler.find((y) => String(y.id) === o.target.value); sec(x === undefined ? null : { id: x.id, etiket: x.ad }); }} />
+    <>
+      <Secim etiket={`OP ${String(opNo)}, ${telafi ? 'SmartES’ten farkı' : 'dönüşün siparişi'}`} required value={deger === null ? '' : String(deger.id)} secenekler={secenek(secenekler)} bosSecenek="Seçin"
+        onChange={(o) => { const x = secenekler.find((y) => String(y.id) === o.target.value); sec(x === undefined ? null : { id: x.id, etiket: x.ad }); }} />
+      {telafi && deger?.id === 1 && <p className="ug-not">SmartES bu adedi sayınca ikinci kez yazılmaz. SmartES’e girilmezse, sonraki üretimin bu kadarı eksik sayılır.</p>}
+      {telafi && deger?.id === 2 && <p className="ug-not">SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir; gelen adedi aşarsa yazılmaz.</p>}
+    </>
   );
 }
 

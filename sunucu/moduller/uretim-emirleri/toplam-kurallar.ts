@@ -8,15 +8,13 @@ export const TOPLAM_FASON_FIRMASIZ = 'Fason firması seçilmemiş.';
 export const TOPLAM_FASON_BITTI = 'Fason operasyonu kapanmış; gideni ve döneni değiştirilmez.';
 export const TOPLAM_FASON_DONMEZ = 'Parça buradan doğrudan sonraki firmaya gidiyor; atölyeye dönüş yazılmaz.';
 export const TOPLAM_FASON_HASARLI = 'Hatalı kararını kalite kontrol verir; hasarlı adet buradan girilmez.';
-export const TOPLAM_SMARTES = "Bu operasyonu SmartES sayar; toplamı CORE'dan değiştirilmez.";
 export const TOPLAM_KONTROL = 'Kontrol operasyonunun adedi kalite kararıyla yazılır.';
 export const TOPLAM_ISTASYONSUZ = 'İstasyonu atanmamış operasyona üretim girilmez; önce operasyonun kaynağını seçin.';
 export const TOPLAM_KOL = 'Bölünmüş emrin kolu; adedi buradan değiştirilmez.';
 export const TOPLAM_DAL = 'Dallı rotada adet buradan değiştirilmez.';
 export const TOPLAM_BIRLESME = 'Kolların birleştiği operasyon; adedi buradan değiştirilmez.';
-export function toplamKilidi(a: { fason: boolean; smartes: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; birlesme: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
+export function toplamKilidi(a: { fason: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; birlesme: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
   if (a.kol) return TOPLAM_KOL;
-  if (!a.fason && a.smartes) return TOPLAM_SMARTES;
   if (!a.fason && a.kontrol) return TOPLAM_KONTROL;
   if (a.bag === 'dal') return TOPLAM_DAL;
   if (a.birlesme) return TOPLAM_BIRLESME;
@@ -69,6 +67,8 @@ export function gidisAzalisi(gidisler: readonly AzaltilacakGidis[], azalis: numb
 export const TOPLAM_DEGISTI = 'Bu arada değişti; yeni sayılara bakıp yeniden deneyin.';
 export const TOPLAM_DEGISIKLIK_YOK = 'Yazılan toplam bugünküyle aynı; değişiklik yok.';
 export const TOPLAM_NEDEN = 'Azaltmada neden zorunlu.';
+export const TOPLAM_TELAFI_NEDEN = "SmartES'in saydığı operasyonda neden zorunlu.";
+export const TOPLAM_TELAFI_ILK_PARCA = 'İlk parçası onaylanmamış bitmiş operasyona sağlam yazılmaz; önce ilk parça kararı verilmeli.';
 export const TOPLAM_URETEN = 'Eklenen üretim için üreteni seçin.';
 export const TOPLAM_KAPANIS_FARKLI = 'Kapanış adedi sayım toplamından farklı; bu operasyona buradan ekleme yapılmaz.';
 export const TOPLAM_ILK_PARCA = 'İlk parçası onaylanmamış bitmiş operasyona sağlam yazılmaz; önce bitişi geri alın.';

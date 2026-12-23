@@ -3,10 +3,15 @@ import { describe, test } from 'node:test';
 import { bitmisSecimi, CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 
 describe('devreye alma: sayım farkı (4760)', () => {
-  const g = { smartes: 130, core: 100, bekleyen: 12, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
+  const g = { smartes: 130, core: 100, telafi: 0, bekleyen: 12, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
   test('fark SmartES eksi CORE eksi bekleyendir', () => {
     assert.deepEqual(sayimFarki(g), { fark: 18, engel: null });
     assert.deepEqual(sayimFarki({ ...g, smartes: null }), { fark: null, engel: null }, 'SmartES satırı olmayan adım');
+  });
+  test('4770 K31b: telafi SmartES farkı sayılmaz; azı ve fazlası', () => {
+    assert.deepEqual(sayimFarki({ ...g, smartes: 50, core: 45, telafi: -5, bekleyen: 0 }), { fark: 0, engel: null });
+    assert.deepEqual(sayimFarki({ ...g, smartes: 50, core: 60, telafi: 10, bekleyen: 0 }), { fark: 0, engel: null });
+    assert.deepEqual(sayimFarki({ ...g, smartes: 52, core: 60, telafi: 10, bekleyen: 0 }), { fark: 2, engel: null });
   });
   test('yazılamayan farkın nedeni; geçmiş okuması hatası kendi metniyle, eski okuma eksi farktan önce söylenir', () => {
     assert.deepEqual(sayimFarki({ ...g, gecmisBitti: false }), { fark: 18, engel: GECMIS_OKUNUYOR });

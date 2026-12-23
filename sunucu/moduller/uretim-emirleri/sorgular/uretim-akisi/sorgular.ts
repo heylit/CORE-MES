@@ -80,7 +80,7 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
                       WHEN s.duzeltme THEN 'duzeltme' ELSE 'saglam' END,
                  s.emir_id, s.is_emri_id, s.istasyon_id, s.makine_id, s.kisi_id, s.adet, NULL, s.hurda_nedeni_id, s.kaynak, NULL,
                  COALESCE(s.karar_zamani, s.zaman), NULL, NULL, NULL, NULL, NULL,
-                 s.kaynak = 'elle' AND EXISTS (SELECT 1 FROM uretim_emirleri_elle_hareket h
+                 s.kaynak IN ('elle', 'telafi') AND EXISTS (SELECT 1 FROM uretim_emirleri_elle_hareket h
                    WHERE h.uretim_emri_id = s.emir_id AND h.is_emri_id = s.is_emri_id AND h.kayit_ani = s.zaman AND h.baslangic IS NULL AND h.bitis IS NULL)
             FROM uretim_sayimi s WHERE s.tur IN ('saglam', 'hurda', 'red') AND ${AKIS_KOLU('COALESCE(s.karar_zamani, s.zaman)', "'s' || s.id")})
          UNION ALL

@@ -6,12 +6,13 @@ export const CORE_FAZLA = 'CORE adedi SmartES’ten fazla; sayım düzeltmesiyle
 export const TABAN_YOK = 'Açılıştan önceki adet henüz CORE’a yazılmadı; SmartES alımı bitince yeniden açın.';
 
 export interface FarkGirdisi {
-  smartes: number | null; core: number; bekleyen: number; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
+  // telafi: core'un içinde, kişinin SmartES'ten bilerek ayırdığı net adet (4770 D4).
+  smartes: number | null; core: number; telafi: number; bekleyen: number; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
 }
-// fark: SmartES eksi CORE eksi bekleyen. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
+// fark: SmartES eksi CORE (telafisiz) eksi bekleyen. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
 export function sayimFarki(g: FarkGirdisi): { fark: number | null; engel: string | null } {
   if (g.smartes === null) return { fark: null, engel: null };
-  const fark = g.smartes - g.core - g.bekleyen;
+  const fark = g.smartes - (g.core - g.telafi) - g.bekleyen;
   if (fark === 0) return { fark, engel: null };
   if (!g.gecmisBitti) return { fark, engel: g.gecmisHata ?? GECMIS_OKUNUYOR };
   if (!g.sayimGuncel) return { fark, engel: SAYIM_ESKI };
