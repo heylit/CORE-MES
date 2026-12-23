@@ -112,13 +112,16 @@ function OgeOzellikleri({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
   );
 }
 
-function RolSecimi({ etiket, secili, yaz }: { etiket: string; secili: readonly number[]; yaz: (r: number[]) => void }) {
+function RolSecimi({ etiket, secili, yaz, aciklama = 'Hiçbiri seçili değilse yetkisi olan her rol.', herkes }: {
+  etiket: string; secili: readonly number[]; yaz: (r: number[]) => void; aciklama?: string; herkes?: { secili: boolean; yaz: (h: boolean) => void };
+}) {
   const roller = useRoller();
   return (
     <fieldset className="tc-frm-kume">
       <legend>{etiket}</legend>
-      <p className="tc-frm-soluk">Hiçbiri seçili değilse yetkisi olan her rol.</p>
-      {roller.data === undefined
+      <p className="tc-frm-soluk">{aciklama}</p>
+      {herkes && <IsaretKutusu etiket="Herkes" checked={herkes.secili} onChange={(e) => herkes.yaz(e.target.checked)} />}
+      {herkes?.secili !== true && (roller.data === undefined
         ? <p className="tc-frm-soluk">{roller.isError ? 'Roller alınamadı.' : 'Roller yükleniyor.'}</p>
         : (
           <div className="tc-frm-roller">
@@ -127,7 +130,7 @@ function RolSecimi({ etiket, secili, yaz }: { etiket: string; secili: readonly n
                 onChange={(e) => yaz(e.target.checked ? [...secili, r.id] : secili.filter((x) => x !== r.id))} />
             ))}
           </div>
-        )}
+        ))}
     </fieldset>
   );
 }
@@ -373,6 +376,9 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
               onChange={(e) => { const g = GIZLILIK_DERECELERI.find((x) => x === e.target.value) ?? null; icerikYaz({ ...icerik, gizlilik: g }); }} />
             <RolSecimi etiket="Kim doldurur" secili={bilgi.dolduranRoller} yaz={(r) => bilgiYaz({ ...bilgi, dolduranRoller: r })} />
             <RolSecimi etiket="Kim onaylar" secili={bilgi.onaylayanRoller} yaz={(r) => bilgiYaz({ ...bilgi, onaylayanRoller: r })} />
+            <RolSecimi etiket="Kim görür" secili={bilgi.gorenRoller} yaz={(r) => bilgiYaz({ ...bilgi, gorenRoller: r })}
+              aciklama={`Doldurulan formu dolduran, onaylayabilen ve yönetici her zaman görür.${bilgi.onaylayanRoller.length === 0 ? ' Onaylayan seçilmediği için onay yetkisi olan bütün roller görür.' : ''} Başkaları için seçin; seçim daha önce doldurulmuş formları da açar.`}
+              herkes={{ secili: bilgi.herkesGorur, yaz: (h) => bilgiYaz({ ...bilgi, herkesGorur: h }) }} />
           </div>
         </Kart>
       </section>
@@ -409,7 +415,7 @@ function YeniSablon({ bolum, kaynak, sablonlar, acildi }: { bolum: number | null
   const siradaki = useSiradakiNo(bilgi.kategoriId);
   const ekle = useMutation({
     mutationFn: () => api.post<SablonTasarimCevabi>('/formlar/tasarim/ekle', {
-      bilgi: { ...bilgi, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [] }, kaynak: kaynakOku(baslangic),
+      bilgi: { ...bilgi, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [], herkesGorur: false, gorenRoller: [] }, kaynak: kaynakOku(baslangic),
     }, { istekKimligi: yeniIstekKimligi() }),
     onSuccess: (c) => {
       istemci.setQueryData(anahtarlar.tasarim(c.id), c);
