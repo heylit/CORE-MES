@@ -127,7 +127,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     await giris('ek-yonetici');
     const yoneticiRolu = await ortam.vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
     const kisi = async (ad: string, islemler: string[]): Promise<number> => {
-      const rol = await ortam.vt.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`gecici_${ad.replace('-', '_')}`]);
+      const rol = await ortam.vt.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`gecici_${ad.replaceAll('-', '_')}`]);
       for (const i of islemler) await ortam.vt.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol!.id, i]);
       const id = await ortam.vt.tx(async (db) => {
         const k = await yoneticiOlustur(db, { ad: `ORN Kisi ${ad}`, kullaniciAdi: ad, parola: PAROLA });
@@ -140,6 +140,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     };
     acanId = await kisi('ek-acan', ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku', 'satin-alma.oku', 'satin-alma.yaz']);
     await kisi('ek-fiyatsiz', ['siparisler.oku', 'siparisler.yaz']);
+    await kisi('ek-satin-alma-okur', ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku']);
     await kisi('ek-okur', ['siparisler.oku', 'siparisler.fiyat-oku', 'satin-alma.oku']);
     const { sahip } = ortam;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('EK-', 0) ON CONFLICT DO NOTHING");
@@ -339,6 +340,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     assert.equal((await iste('ek-acan', 'POST', 'satis-siparisi/761/bagla', { siparisId: baska.id })).statusCode, 409);
     const sayi = async () => (await ortam.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM siparisler_siparis'))!.n;
     const once = await sayi();
+    assert.equal((await iste('ek-fiyatsiz', 'POST', 'satis-siparisi/761/bagla', { siparisId: 1 })).statusCode, 403);
     const r = await iste('ek-acan', 'POST', 'satis-siparisi/761/bagla', { siparisId: ayni.id });
     assert.deepEqual([r.statusCode, r.json()], [200, { coreId: ayni.id, coreNo: ayni.no }]);
     const a = await ayna('satis-siparisi', 761);
@@ -360,9 +362,9 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     const satir = await ortam.sahip.tek<{ m: string; f: string }>(
       'SELECT s.miktar::float8::text AS m, t.birim_fiyat::float8::text AS f FROM satin_alma_siparis_satiri s JOIN satin_alma_teklif_satiri t USING (talep_id, teklif_id, kalem_id) WHERE s.talep_id = $1', [p.talep_id]);
     assert.deepEqual(satir, { m: '10', f: '100' });
-    // Yalnız satışı yazan kişi satın almanın uyarısını kapatamaz.
+    // Satın almayı okuyan ama yazamayan kişi uyarıyı görür, kapatamaz.
     const uyari = (await eksik('ek-acan', 'satin-alma-siparisi', p.id)).fark!;
-    assert.equal((await iste('ek-fiyatsiz', 'POST', `satin-alma-siparisi/siparis/${String(p.id)}/fark-goruldu`, { okuma: uyari.okuma })).statusCode, 403);
+    assert.equal((await iste('ek-satin-alma-okur', 'POST', `satin-alma-siparisi/siparis/${String(p.id)}/fark-goruldu`, { okuma: uyari.okuma })).statusCode, 403);
     // Terminlerin okunamadığı turda bilinen terminler ezilmez: sonraki turda değişen termin yine fark olur.
     alisYaz(811, [{ ref: 8111, kod, miktar: 8, fiyat: 110, termin: '2027-02-20' }]);
     const dis = kopru.disSiparisler.get('ORN-EK-811')!;

@@ -303,5 +303,10 @@ describe('Satın alma siparişi: Logo\'da değişen ve toplu malzeme (4763 S5)',
     fireEvent.click(cubuk.getByRole('button', { name: 'Malzemeleri ekle' }));
     expect(await screen.findByText('ORN toplu pencere')).toBeTruthy();
     expect(gelen[0]).toEqual([...new Set([...BELGE.kalemler.filter((x) => x.eksik === 'CORE\'da yok').map((x) => x.kod!), 'ORN-K-8', 'ORN-K-9'])].sort());
+    cleanup();
+    ac('liste', '/satin-alma/siparisler', ['satin-alma.oku', 'satin-alma.fiyat-oku']);
+    await screen.findByText('ORN-SA-0070');
+    fireEvent.click(cip(/^Eksiği olanlar 2$/));
+    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
   });
 });
