@@ -73,8 +73,10 @@ jobs:
       TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
       TMIV2_ROBOT_DENETCI_PAROLASI: gece-denetci-parolasi
       TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot
-      # Senaryonun kendi açtığı yerel taklit; gerçek servise istek gitmez.
+      # Senaryonun kendi açtığı yerel taklitler; gerçek servise istek gitmez.
       TMIV2_SMARTES_ADRESI: http://127.0.0.1:4197/Servis.asmx
+      TMIV2_LOGO_KOPRU_ADRESI: http://127.0.0.1:4198
+      TMIV2_LOGO_KOPRU_ANAHTARI: gece-deneme-anahtari
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:18
