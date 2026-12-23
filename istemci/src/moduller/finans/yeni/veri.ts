@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { BeklenenTahsilatlarCevabi, OnayTalebi, SatisSevkleriCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import type { KurumCevabi } from '#paylasilan/sozlesme/ayarlar.ts';
 import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
@@ -130,6 +130,8 @@ export const satisSiparisleriOku = (firmaId: number): Promise<SatisSiparisleriCe
   api.get<SatisSiparisleriCevabi>(yolKur('/finans/satis-siparisleri', {}, { firmaId }));
 export const satisSevkleriOku = (siparisId: number): Promise<SatisSevkleriCevabi> =>
   api.get<SatisSevkleriCevabi>(yolKur('/finans/satis-sevkleri', {}, { siparisId }));
+
+export const beklenenTahsilatlariOku = (): Promise<BeklenenTahsilatlarCevabi> => api.get<BeklenenTahsilatlarCevabi>('/finans/beklenen-tahsilatlar');
 
 // Ekran yalnız gizler; asıl denetim uçtadır. Firma kapsamı (yalnız musteri-tedarikci.oku) rakam görmez.
 export interface FinansYetkisi {
