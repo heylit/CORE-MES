@@ -55,8 +55,6 @@
 .tc-mk-grup-kat[data-kategorisiz] { color: var(--muted); font-weight: 600; }
 /* 4350: kod hücresi tek satırdır (seçim, tür şeridi, simge ya da küçük resim, kod); ad ve öteki bilgiler kendi sütunlarında. */
 .tc-mk-ana .tc-tablo-kap[data-kaydir] .tc-mk-malzeme { white-space: nowrap; }
-/* Uzun katalog sayfayla kayar: tablo kabı yalnız yatay kayar, tekerlek içerik alanını kaydırır (kendi dikey kaydırması yok). */
-.tc-mk-ana .tc-tablo-kap[data-kaydir] { max-height: none; }
 .tc-mk-sutun { display: flex; align-items: center; gap: var(--b-2); min-height: var(--isaret-boy); }
 .tc-mk-malzeme { display: flex; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-mk-malzeme > .tc-simge { flex: none; color: var(--muted); }

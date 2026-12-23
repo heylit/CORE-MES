@@ -1,10 +1,12 @@
-/* Kayan tablo: sığmayan tablo kart kipine geçmez, kendi kabında kayar. Başlık kabın üstünde; seçim ve 'sol' sütun
-   solda, 'sag' sütun sağda kalır. Yapışık hücre, altından geçen hücreyi örtsün diye dolu zemin alır. */
-/* Kap konumlu: hücredeki mutlak konumlu öğe (gizli etiket) kabın dışındaki ataya göre yerleşip kabı aşarak sayfayı yatay kaydırmasın. */
-.tc-tablo-kap[data-kaydir] { position: relative; overflow: auto; max-height: var(--ekran-boy-70); overscroll-behavior-x: contain; }
+/* Kayan tablo: sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; yukarı aşağı sayfa kayar (4802). Başlık görünen
+   alanın üstünde; seçim ve 'sol' sütun solda, 'sag' sütun sağda kalır. Yapışık hücre, altından geçen hücreyi örtsün diye dolu zemin alır. */
+/* Kap konumlu: hücredeki mutlak konumlu öğe (gizli etiket) kabın dışındaki ataya göre yerleşip kabı aşarak sayfayı yatay kaydırmasın.
+   Dikeyde `clip`: kap dikey kaydırma kabı olmaz, başlık sayfanın kaydırma alanına yapışır (Chrome ve Edge 156 ve sonrası). Eski tarayıcı
+   `clip`i `hidden` sayar: yine tek dikey kaydırma vardır, yalnız başlık tabloyla birlikte gider. */
+.tc-tablo-kap[data-kaydir] { position: relative; overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
 .tc-tablo-kap[data-kaydir] .tc-tablo { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
 .tc-tablo-kap[data-kaydir] .tc-tablo th, .tc-tablo-kap[data-kaydir] .tc-tablo td { white-space: nowrap; background: var(--panel-solid); }
-.tc-tablo-kap[data-kaydir] .tc-tablo thead th { position: sticky; top: 0; z-index: 2; }
+.tc-tablo-kap[data-kaydir] .tc-tablo thead th { position: sticky; top: calc(-1 * var(--tablo-ust-pay, 0px)); z-index: 2; }
 .tc-tablo-kap[data-kaydir] .tc-tablo .tc-tablo-sec {
   position: sticky; left: 0; z-index: 1; box-sizing: border-box; width: var(--dokunma); min-width: var(--dokunma); max-width: var(--dokunma);
   padding-inline: 0; text-align: center;
@@ -70,3 +72,10 @@
 .tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo tbody tr > td:first-child:not(.tc-tablo-sec) { position: static; border-right: 0; }
 .tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead th.tc-tablo-sabit-sol,
 .tc-tablo-kap[data-kaydir][data-sabit-akar] .tc-tablo thead tr > th:first-child:not(.tc-tablo-sec) { left: auto; z-index: 2; }
+
+/* Yatay kaydırma çubuğu görünen alanın altında durur (TabloYanCubuk); kabın tablonun sonundaki çubuğunun yerine geçer. */
+.tc-tablo-yan-cubuk { display: none; }
+.tc-tablo-kap[data-kaydir][data-yan-cubuk] { scrollbar-width: none; }
+.tc-tablo-kap[data-yan-cubuk] > .tc-tablo-yan-cubuk { display: block; position: sticky; bottom: calc(-1 * var(--tablo-alt-pay, 0px)); z-index: 3; }
+.tc-tablo-yan-cubuk > div { position: sticky; left: 0; overflow-x: auto; overflow-y: hidden; background: var(--panel-solid); }
+.tc-tablo-yan-cubuk > div > div { block-size: var(--cizgi-ince); }
