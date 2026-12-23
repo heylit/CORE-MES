@@ -11,7 +11,7 @@ import { belgeAcVeBagla, kaydaBagla } from '../../belge-merkezi/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
+import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, siparisTeslimleriniKilitle, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
@@ -564,6 +564,8 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
     const [s] = await sorgular.girisKontroluSatirlari(db, [g.malKabulSatirId]);
     if (s !== undefined) {
       const y = s.siparisSatirId === null ? undefined : (await siparisSatirlarininRezerveSecimi(db, [s.siparisSatirId])).get(s.siparisSatirId);
+      // 4829: aynı işlemde red kararı da verilirse siparişe iade yazılır; mal kabuldeki sırayla sipariş, malzemenin ayırma kilidinden önce kilitlenir.
+      if (s.siparisSatirId !== null) await siparisTeslimleriniKilitle(db, [s.siparisSatirId]);
       // 4638: giriş kontrolünden serbest kalan lotun ayırması da numaralı Rezerve fişidir.
       await bekleyenlereDagit(db, kisiId, [s.malzemeId], rezerveSecimi(y === undefined ? [] : [{ malzemeId: s.malzemeId, ...y }]), rezerveFisiAc(db));
     }

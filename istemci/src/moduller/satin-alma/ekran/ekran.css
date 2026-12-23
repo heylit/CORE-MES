@@ -45,6 +45,8 @@
 :is(.sa-ekran-siparisler, .sa-ekran-teklifler) [data-kip="kart"][data-kompakt] td[data-kart-rozet] { order: -1; }
 /* Kodlar (sipariş ve talep no, miktar) tireden bölünmez; ad kırılabilir. */
 .sa-sp-kod > *, .sa-sp-nowrap { white-space: nowrap; }
+/* Kartta ikinci rozet (iade, puan) büyük yazıda alt satıra iner; tek satırda kalınca kartı taşırıp listeyi yana kaydırıyordu. */
+.sa-ekran-siparisler [data-kip="kart"] .sa-sp-nowrap { white-space: normal; }
 /* 4419: Logo'dan alınan siparişin kaynağı sipariş no altında; bilgi rengi, kalın. */
 .sa-ekran-govde > .sa-sp-logo-no { color: var(--sa-muted); }
 .sa-sp-logo-hata { align-items: flex-start; }
