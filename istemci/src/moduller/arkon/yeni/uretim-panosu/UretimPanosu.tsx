@@ -179,4 +179,5 @@ const dalSatiri = (l: readonly Satir[], anahtar: string): Satir | undefined => {
 const SIRA: Readonly<Record<string, (s: Satir) => string | number | null>> = {
   baslar: (s) => s.is?.baslar ?? null, biter: (s) => s.is?.biter ?? null, termin: (s) => s.is?.termin ?? null, adet: (s) => (s.is === null ? null : s.is.adet - s.is.biten),
   sure: (s) => (s.ust.durum?.beri == null ? null : -Date.parse(s.ust.durum.beri)), hazirlik: (s) => (s.hazirlik === null ? null : -s.hazirlik.eksik * 100 - s.hazirlik.uyari), sapma: (s) => s.sapma?.dakika ?? null,
+  yapilan: (s) => s.hedef?.yapilan ?? null,
 };

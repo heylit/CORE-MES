@@ -22,7 +22,7 @@ const CEVAP: GunlukHedefCevabi = {
   kaynaklar: [
     kaynak(),
     kaynak({ id: 2, kod: 'ORN-M2', ad: 'ORN Makine 2', vardiya: null, vardiyaDk: null, planlanan: null, kesin: null, yapilan: 0, planaGore: null, doluluk: null, isler: [], neden: 'Vardiya tanımlı değil' }),
-    kaynak({ tur: 'kisi', id: 7, kod: 'ORN-7', ad: 'ORN Kişi', istasyon: null, makineler: ['ORN-M1'], planaGore: 3 }),
+    kaynak({ tur: 'kisi', id: 7, kod: 'ORN-7', ad: 'ORN Kişi', istasyon: null, makineler: ['ORN-M1'], planaGore: 3, isler: [is({ planaGore: 3 })] }),
   ],
 };
 const bolum = async (ad: string) => screen.findByRole('region', { name: ad }, { timeout: 10000 });
@@ -48,6 +48,24 @@ describe('Günlük hedef (4640)', () => {
     expect(istekler.filter((i) => i.yontem === 'POST' && i.yol.startsWith('/arkon/gunluk'))).toEqual([]);
   }, 20000);
 
+  it('4953: plan dışı işin adedi hedefle karşılaştırılmaz, satırda ve özette ayrı yazılır; hedefi yalnız iş listesindedir', async () => {
+    const disi = is({ isEmriId: 12, emirNo: 'ORN-UE-2', planBaslangic: null, planBitis: null, planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, planDisi: true });
+    const cevap = { ...CEVAP, kaynaklar: [kaynak({ kesin: 179, yapilan: 92, planaGore: 36, isler: [is(), disi] }), kaynak({ id: 3, kod: 'ORN-M3', planlanan: null, kesin: 95, yapilan: 90, planaGore: 40, isler: [disi] })] };
+    sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': cevap } });
+    arkonAc('/arkon/uretim?bolum=hedef');
+    const b = await bolum('Günlük hedef');
+    const tablo = await within(b).findByRole('table', { name: 'Makine hedefleri' }, { timeout: 10000 });
+    const satir = (kod: string) => within(tablo).getByText(kod).closest('tr')!;
+    expect(satir('ORN-M1').querySelector('.tc-gh-hedef')?.textContent).toBe('84Kesin · plan 96');
+    expect(satir('ORN-M1').querySelector('.tc-gh-yapilan')?.textContent).toBe('290 plan dışı');
+    expect(within(satir('ORN-M1')).getByText('4 geride')).toBeTruthy();
+    expect(satir('ORN-M3').querySelector('.tc-gh-hedef')?.textContent).toBe('—');
+    expect(satir('ORN-M3').querySelector('.tc-gh-yapilan')?.textContent).toBe('90 plan dışı');
+    const yapilan = within(b.querySelector<HTMLElement>('.tc-gh-ozet')!).getByText('Yapılan').parentElement!;
+    expect([...yapilan.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['2', '180 plan dışı']);
+    expect(within(b.querySelector<HTMLElement>('.tc-gh-ozet')!).getByText('Geride kalan makine').parentElement!.querySelector('dd')!.textContent).toBe('1');
+  }, 20000);
+
   // Test bakışı (D3): gün seçimi ucu yeni tarihle okur; plana göre 0 "Planda"dır, geride sayılmaz.
   it('Bugün, Yarın ve tarih seçimi ucu o günün tarihiyle okur', async () => {
     // Yalnız tarih sabit (tesis saatiyle 2026-12-21 10:00); zamanlayıcılar gerçek kalır, bekleyişler çalışır.
@@ -67,7 +85,7 @@ describe('Günlük hedef (4640)', () => {
   }, 20000);
 
   it('plana göre 0 olan satır "Planda" görünür ve geride sayılmaz', async () => {
-    const cevap = { ...CEVAP, kaynaklar: [...CEVAP.kaynaklar, kaynak({ id: 3, kod: 'ORN-M3', ad: 'ORN Makine 3', planaGore: 0 })] };
+    const cevap = { ...CEVAP, kaynaklar: [...CEVAP.kaynaklar, kaynak({ id: 3, kod: 'ORN-M3', ad: 'ORN Makine 3', planaGore: 0, isler: [is({ isEmriId: 13, planaGore: 0 })] })] };
     sunucuKur(YONETICI, { uclar: { 'GET /arkon/gunluk-hedefler': cevap } });
     arkonAc('/arkon/uretim?bolum=hedef');
     const b = await bolum('Günlük hedef');

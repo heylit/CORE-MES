@@ -11,11 +11,13 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { anomaliCevabi, anomaliIstatistikCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { AnomaliCevabi, AnomaliIstatistikCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { hedefSayaci, panoOzeti } from '#paylasilan/uretim-hedefi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { gunlukHedefKaydet, gunlukHedefleri } from './gunluk-hedef.ts';
 import { gunEkle } from './kurallar.ts';
 import { anomaliGunuKaydet, anomaliler } from './servis.ts';
 
@@ -532,6 +534,38 @@ describe('arkon üretim anomalisi (gerçek PostgreSQL)', () => {
     assert.deepEqual([kayitli.beklenen, kayitli.uretilen, kayitli.planDisi], [60, 30, 25]);
     assert.deepEqual([v.istasyonlar.find((i) => i.istasyonId === yalniz.istasyonId)!.planDisi], [12]);
     assert.ok((v.gunler[0]?.planDisi ?? 0) >= 37);
+  });
+
+  // 4953: aynı günün üretimi iki ekranda aynı sayıdır. Gün içinde plandan kalkan iş iki yerde de plandadır, plan dışı iş iki yerde de ayrıdır.
+  test('4953: Üretim tablosu, Günlük hedef ve Sapmalar plandaki ve plan dışı üretimi aynı sayar', async () => {
+    const o = await ortamKur(3);
+    const planli = await isEmriKur(o.makineler[0]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    const disi = await isEmriKur(o.makineler[1]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [disi.isEmriId]);
+    const kalkan = await isEmriKur(o.makineler[2]!, { birimSureDk: '2', bas: 8, bit: 12 });
+    await kaydet();
+    await vt().tx((db) => gunlukHedefKaydet(db, simdi));
+    await sahip().sorgu(
+      `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+       VALUES ($1, $2, $3, $4, $5, to_timestamp($6::double precision / 1000))`, [disi.emirId, disi.isEmriId, o.istasyonId, o.makineler[1]!, yoneticiId, gunBasi]);
+    await sayimYaz(planli.emirId, yoneticiId, o.istasyonId, 9, 3);
+    await sayimYaz(disi.emirId, yoneticiId, o.istasyonId, 9, 90);
+    await sayimYaz(kalkan.emirId, yoneticiId, o.istasyonId, 9, 12);
+    await sahip().sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = $1', [kalkan.isEmriId]);
+    // Aynı işin kesin kaydı gün başı planının yerine geçmez.
+    await sahip().sorgu(`INSERT INTO arkon_gunluk_hedef (tarih, kaynak_tur, kaynak_id, is_emri_id, tur, hedef) VALUES ($1::date, 'makine', $2, $3, 'kesin', 7)`, [tesisGunu(simdi), o.makineler[2]!, kalkan.isEmriId]);
+
+    const ist = (await hesapla()).istasyonlar.find((i) => i.istasyonId === o.istasyonId)!;
+    assert.deepEqual([ist.uretilen, ist.planDisi], [15, 90]);
+    const kaynaklar = (await vt().tx((db) => gunlukHedefleri(db, {}, simdi))).kaynaklar.filter((k) => k.tur === 'makine' && o.makineler.includes(k.id));
+    const ozet = panoOzeti({ makine: null, sapma: null, hazirlik: null, bakim: null, hedef: { kaynaklar } }).hedef!;
+    assert.deepEqual([ozet.yapilan, ozet.planDisi, ozet.hedefsiz], [ist.uretilen, ist.planDisi, 0]);
+    assert.equal(ozet.planlanan, 240, 'plandan kalkan işin hedefi gün başındakidir; plan dışı işin hedefi yoktur');
+    const say = hedefSayaci(kaynaklar, 'makine');
+    assert.deepEqual(o.makineler.map((id) => { const t = say(kaynaklar.find((k) => k.id === id)!.isler); return [t.planlanan, t.yapilan, t.planDisi]; }), [[120, 3, 0], [null, 0, 90], [120, 12, 0]]);
+    // Yarının planı bugünün gün başı kaydından etkilenmez.
+    const yarin = (await vt().tx((db) => gunlukHedefleri(db, { tarih: gunEkle(tesisGunu(simdi), 1) }, simdi))).kaynaklar.find((k) => k.tur === 'makine' && k.id === o.makineler[2])!;
+    assert.deepEqual(yarin.isler, []);
   });
 
   test('4830: kabul edilen hatalı parça makinede ve istasyonunda aynı adettir, plan dışı değildir; Kalite istasyonunda ve kararı verende yoktur', async () => {
