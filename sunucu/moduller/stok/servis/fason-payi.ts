@@ -26,7 +26,7 @@ export const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> =>
 // Adımın parçasının partisi emrin, üste katılmış kollarının ya da (kolun ilk adımında) parçayı bırakan üst emrin olabilir.
 export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
 
-// Fasona giden ve firmadan dönen kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
+// İstasyondan fasona giden kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
 export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
 const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_bekliyor', 'red'];
 
@@ -73,6 +73,15 @@ export async function fasonYariSatirlari(
       .map(([partiId, pay]) => ({ ...bu.find((b) => b.partiId === partiId)!, pay: bindenMetin(pay) })));
   }
   return l;
+}
+// Emrin firmada duran parçası, kalitesine bakılmadan: firmanın bütün konumları (yolda, fason) birlikte, en iyi kalite önce. Konum başına
+// sıralansaydı ilk konumdaki red, ikincideki serbestten önce çıkardı.
+export async function firmadakiYariSatirlari(
+  db: Db, konumlar: readonly number[], p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi,
+): Promise<(Satir & { konumId: number })[]> {
+  const l: (Satir & { konumId: number })[] = [];
+  for (const konumId of konumlar) l.push(...(await fasonYariSatirlari(db, konumId, p, a, BUTUN_KALITELER)).map((b) => ({ ...b, konumId })));
+  return l.sort((x, y) => kaliteSirasi(x.kaliteDurumu, y.kaliteDurumu));
 }
 // İstasyondaki şartlı satırdan emrin alabileceği: emirsiz partide kendi parçası ve sahipsiz kalan (sepetle aynı bölme), kendi partisinde hepsi.
 async function kaliteliPaylar(

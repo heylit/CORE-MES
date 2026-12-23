@@ -33,10 +33,12 @@ export async function donusYaz(db: Db, k: Kullanici, no: string | undefined, g: 
   if (satir === undefined && uygun.length > 0) {
     throw dogrulama(DONUS_SATIR_SEC, 'siparisSatirId', { secim: { tur: 'siparis', isEmriId: g.isEmriId, secenekler: uygun.map((x) => ({ id: x.id, ad: donusSiparisi(x) })) } satisfies UretimGirisiSecimi });
   }
+  let baglanir = false;
   if (satir !== undefined) {
     if (satir.uygulananMalzemeNo !== null && satir.uygulananMalzemeNo !== malzemeId) throw cakisma(DONUS_FARKLI_KART);
     const adet = BigInt(g.saglam) * 1000n;
     const t = await fasonTeslimi(db, satir.birim, malzemeId, { adet, miktar: (await fasonDonusMiktari(db, g.isEmriId, adet)) ?? adet }, undefined, 'siparisSatirId');
+    baglanir = !('eksik' in t);
     if (!('eksik' in t) && binde(t.miktar) > binde(satir.kalanMiktar)) throw cakisma(donusSiparisAsimi(satir, t.miktar));
   }
   const c = await malKabulYap(db, k, {
@@ -46,9 +48,8 @@ export async function donusYaz(db: Db, k: Kullanici, no: string | undefined, g: 
       fasonIsi: { isEmriId: g.isEmriId, ...(g.hasarli > 0 ? { hasarAdet: g.hasarli } : {}) },
     }],
   }, () => undefined, { ...(no === undefined ? {} : { no }), donus: { an: g.an } });
-  const bagsiz = (c.uyarilar ?? []).length > 0;
   return [
-    satir === undefined ? DONUS_SIPARISSIZ : bagsiz ? null : `Dönüş ${donusSiparisi(satir)} siparişine yazılır.`, ...(c.uyarilar ?? []),
+    satir === undefined ? DONUS_SIPARISSIZ : baglanir ? `Dönüş ${donusSiparisi(satir)} siparişine yazılır.` : null, ...(c.uyarilar ?? []),
     tesisGunu(Date.parse(g.an)) === tesisGunu(Date.now()) ? null : DONUS_BELGESI_BUGUN,
   ].filter((x) => x !== null);
 }

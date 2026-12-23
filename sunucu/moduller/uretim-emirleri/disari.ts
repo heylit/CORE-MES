@@ -882,7 +882,7 @@ export const karantinaGkkAdimiMi = isEmri.karantinaGkkAdimiMi;
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).
 export {
-  fasonEmriniKilitle, fasonGkkKarariniIsle, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
+  fasonEmriniKilitle, fasonGkkKarariniIsle, fasonKarariAcikMi, fasonSaglaminiYaz, kaynaktaMuayeneOnayla, kaynaktaMuayeneGorevleri, fasonGkkBaglamlari, fasonGkkAnahtari,
   type KaynaktaMuayeneGorevi, type FasonGkkBaglami,
 } from './kontrol-adimi.ts';
 // Satın alma dış operasyonlar (#542 U3); yetki denetlemez, çağıran korur.

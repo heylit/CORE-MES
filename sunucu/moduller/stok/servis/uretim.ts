@@ -2795,7 +2795,7 @@ export async function rezerveKaldir(db: Db, kisiId: number, g: RezerveKaldirKomu
 
 // Statü değişimi, istenirse konum değişimiyle birlikte (önceki adımın çıktısı başka istasyondan alınır). Emir kimliği hareketi emre
 // bağlar: Akış Süresi statüde kalışı emrin hareketlerinden okur (tedarikçi partisi emre ait değildir).
-async function statuTasi(db: Db, kisiId: number, d: {
+export async function statuTasi(db: Db, kisiId: number, d: {
   malzemeId: number; partiId: number | null; kaynakKonumId: number; hedefKonumId: number; kaynakStatuId: number | null; hedefStatuId: number | null;
   kaynakKalite?: KaliteDurumu; hedefKalite?: KaliteDurumu; miktar: bigint; aciklama: string; uretimEmriId?: number;
 }): Promise<number> {

@@ -27,9 +27,9 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
+import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -304,6 +304,7 @@ async function karantinayaAl(
   db: Db, kisiId: number, kimlik: string, govde: Govde, istek: { lotNo: string | null; emirNo: string | null },
 ): Promise<void> {
   const { partiler, uretimEmriId } = await ncrPartileri(db, { ...istek, parcaNo: metinAlani(govde.parcaNo) });
+  const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
   let kalan = ncrKarantinaMiktari(govde.miktar);
   for (const partiId of partiler) {
     if (kalan !== null && kalan <= 0n) break;
@@ -315,6 +316,14 @@ async function karantinayaAl(
       if (kalan !== null) kalan -= ncrKarantinaMiktari(d.miktar) ?? 0n;
     }
   }
+  for (const id of fasonAdimlari) await fasonDonusunuIsle(db, kisiId, id);
+}
+// 4825: fasondan dönmüş partinin kalitesi değişince fason adımının hesabı da değişir (karar bekleyen kalmayabilir). Emir stoktan önce
+// kilitlenir: dönüş ve GKK kararı da bu sırayla kilitler.
+async function fasonAdimlariniKilitle(db: Db, partiler: readonly number[]): Promise<number[]> {
+  const adimlar = await partilerinFasonAdimlari(db, partiler);
+  for (const id of adimlar) await fasonEmriniKilitle(db, id);
+  return adimlar;
 }
 
 // KM-K90: kapanan NCR'nin partileri (defterindekiler ile lotunun ya da emrinin partileri) serbest olur. Partinin bugünkü redini
@@ -328,20 +337,26 @@ async function karantinadanSerbestBirak(
   const miktarlar = new Map(serbestMiktarlar.map((m) => [m.partiId, m.miktar]));
   if ([...miktarlar.keys()].some((p) => !partiler.includes(p))) throw dogrulama(ILETILER.serbestMiktarParti, 'serbestMiktarlar');
   const aciklama = `Uygunsuzluk ${ncrNo(kimlik, govde)} MRB kararı: ${metinAlani(govde.mrb) ?? ''}`;
+  const fasonAdimlari = await fasonAdimlariniKilitle(db, partiler);
+  let kontrolsuz = false;
   const redler = miktarlar.size === 0 ? new Map() : await partilerinRedBakiyeleri(db, [...miktarlar.keys()]);
   for (const partiId of partiler) {
     const miktar = miktarlar.get(partiId);
     if (miktar === undefined) {
-      await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama });
-      await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama });
+      kontrolsuz = (await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama, fasonDonusu: true })).some((t) => t.fason?.kontrolsuz === true) || kontrolsuz;
+      await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama, fasonBekleyeniKalsin: true });
       continue;
     }
     // 320 a: yalnız verilen miktar serbest olur; önce karantina konumundan çıkar, kalanı yerinde duran redden çevrilir.
     const plan = serbestBirakmaPlani(redler.get(partiId) ?? [], miktar);
     if ('ret' in plan) throw dogrulama(ILETILER[plan.ret], 'serbestMiktarlar');
-    const tasinan = plan.karantinadan === null ? [] : await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama, miktar: plan.karantinadan, kaliteDurumu: 'red' });
-    await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama, satirlar: kaliteSatirlari(tasinan, plan.yerinde) });
+    const tasinan = plan.karantinadan === null ? [] : await karantinadanBirak(db, kisiId, { partiId, hedefKonumId, aciklama, miktar: plan.karantinadan, kaliteDurumu: 'red', fasonDonusu: true });
+    kontrolsuz = tasinan.some((t) => t.fason?.kontrolsuz === true) || kontrolsuz;
+    // Fason dönüşünden çıkan bölüm karantinadan serbest çıkmıştır.
+    await partiKaliteDurumuYap(db, kisiId, { partiId, hedef: 'serbest', aciklama, satirlar: kaliteSatirlari(tasinan.filter((t) => t.fason === undefined), plan.yerinde) });
   }
+  for (const id of fasonAdimlari) await fasonDonusunuIsle(db, kisiId, id);
+  if (kontrolsuz) kalanlar.add(ILETILER.fasonKontrolYerine);
   return kalanlar.size === 0 ? null : [...kalanlar].join(' ');
 }
 

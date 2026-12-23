@@ -13,6 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleIlkParcaCozucusu, emirBaslat, emirBitir, emirSayim, sayimKanaliyla, testAcilisKontrolModeli, uretimEmriAc, type IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4770 D3: tabloda yazılan fason giden ve dönen. Emirler gerçek komutlarla açılır, sayılır ve biter; stok gerçek hareketlerdir. Veriler uydurmadır (ORN-).
@@ -250,6 +251,21 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     assert.ok(k.uyarilar.some((u) => u.includes('Sipariş bağı bekliyor')), k.uyarilar.join(' | '));
     assert.ok(!k.uyarilar.some((u) => u.includes('siparişine yazılır')), k.uyarilar.join(' | '));
     assert.deepEqual([await teslimler(kilo.id), (await oplar(kg.id))[1]!.saglam], [[], 8]);
+  });
+
+  test('4825: firmadayken red olan parça dönüşte sipariş bağını gizlemez; ikisi de söylenir', async () => {
+    const e = await kur({ sablon: ['m', 'f'], sayilan: [20] });
+    const f = e.ie[1]!;
+    const sp = await siparisAc(f, 100);
+    await yaz(govde([{ isEmriId: f, giden: t(null, 20) }]));
+    const b = (await o().sahip.tek<{ konumId: number; partiId: number | null; statuId: number | null }>(
+      `SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", b.statu_id AS "statuId" FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+         JOIN uretim_emirleri_is_emri i ON i.fason_firma_id = k.firma_id WHERE i.id = $1 AND b.miktar > 0`, [f]))!;
+    await o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, { malzemeId: hm, ...b, kaynak: 'serbest', hedef: 'red', miktar: 200n, uretimEmriId: e.id, aciklama: 'ORN kalite' }));
+    const k = await yaz(govde([{ isEmriId: f, saglam: t(0, 20) }]));
+    assert.ok(k.uyarilar.includes(`OP 20: Dönüş ${sp.no} (kalan 100 adet) siparişine yazılır.`), k.uyarilar.join(' | '));
+    assert.ok(k.uyarilar.some((u) => /2 .*red/.test(u)), k.uyarilar.join(' | '));
+    assert.deepEqual(await teslimler(sp.id), [20]);
   });
 
   test('T12, T12i: giden en yeniden azalır, firmada kalanın altına inmez; azalış aynı kayıttaki dönüşten önce yazılır', async () => {

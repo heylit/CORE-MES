@@ -1562,7 +1562,7 @@ export async function adimaGiren(
   const girisli = fasonMu(isEmri) && onculler.length === 1 && rotaKontrollu(model)
     ? girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkkTipiDegeri)) : undefined;
   if (girisli !== undefined) {
-    return fasonOzeti(await okuma.fasonHareketleri(girisli.id)).donenSaglam + (await birlesen()) - (await bolunenler());
+    return (girisli.gkkKabulAdet ?? fasonOzeti(await okuma.fasonHareketleri(girisli.id)).donenSaglam) + (await birlesen()) - (await bolunenler());
   }
   const sayac = await okuma.saglamlar(onculler.filter((o) => o.durum !== 'tamam').map((o) => o.id));
   const oncekiSaglam = gkk
@@ -1972,9 +1972,10 @@ export async function fasonTamamla(db: Db, kullanici: Kullanici, emirId: number,
   const { e, isEmri, durum } = await fasonBaglami(db, emirId, isEmriId);
   const ihlal = fasonTamamIhlali(durum);
   if (ihlal !== null) throw cakisma(ihlal);
-  // 4477: GKK'ya dönen fasonun sağlamı kararın kabulüdür; karar bekleyen varsa Kalite Merkezi tamamlamayı reddeder (aynı işlem geri alınır).
+  // 4477: GKK'ya dönen fasonun sağlamı kararın kabulüdür; GKK'sız dönüşte red parça geldiyse kabul onu düşer (4825). Karar
+  // bekleyen varsa Kalite Merkezi tamamlamayı reddeder (aynı işlem geri alınır).
   const karantina = karantinaGkkFasonu(e.kontrolModeli, await s.isEmirleriGetir(db, [emirId]), isEmri);
-  await fasonAdiminiBitir(db, kisiId, e, isEmri, karantina ? (isEmri.gkkKabulAdet ?? 0) : durum.donenSaglam);
+  await fasonAdiminiBitir(db, kisiId, e, isEmri, isEmri.gkkKabulAdet ?? (karantina ? 0 : durum.donenSaglam));
 }
 
 // 4477: fason adımı GKK'ya mı dönüyor ('karantina' emir, dış kontrol ardılı yok, dönüşte kontrol GKK). Okuma yoludur.
