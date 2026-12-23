@@ -31,16 +31,16 @@ const GUN = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'];
 const HAFTA = Object.fromEntries(GUN.map((g, i) => [g, i < 5 ? ['V1'] : []]));
 // Emir: [kimlik, aday tezgâhlar, parça başı dakika, adet (yoksa 1)]. Tek adımlıdır; adım kimliği '<emir>.10'.
 type Emir = [string, string[], number, number?];
-const veri = (emirler: readonly Emir[]) => ({
-  meta: { ad: 'Ornek', baslangic: '2026-01-05' }, ayarlar: {}, vardiyalar: [{ id: 'V1', bas: '08:00', bit: '16:00' }], calismaGunleri: HAFTA, tatiller: [],
+const veri = (emirler: readonly Emir[], molalar: { bas: string; bit: string }[] = []) => ({
+  meta: { ad: 'Ornek', baslangic: '2026-01-05' }, ayarlar: {}, vardiyalar: [{ id: 'V1', bas: '08:00', bit: '16:00', molalar }], calismaGunleri: HAFTA, tatiller: [],
   tezgahlar: [{ id: 'kisi-5', ad: 'ORN-Montaj', grup: 'A', vardiyalar: ['V1'] }, { id: 'kisi-5-21', ad: 'ORN-Capak', grup: 'B', vardiyalar: ['V1'] }, { id: 'kisi-6', ad: 'ORN-Capak 2', grup: 'B', vardiyalar: ['V1'] }, { id: 'T1', grup: 'G', opOran: 1 }, { id: 'T2', grup: 'G', opOran: 1 }],
   personel: [{ id: '5', vardiya: 'V1', gruplar: ['A', 'B'], ayar: true, makineler: ['kisi-5', 'kisi-5-21'] }, { id: '6', vardiya: 'V1', gruplar: ['B'], makineler: ['kisi-6'] },
     { id: '4', vardiya: 'V1', gruplar: ['G'], makineler: ['T1', 'T2'] }],
   malzemeler: [], urunler: emirler.map(([id, t, dk]) => ({ id: `U${id}`, rota: [{ k: '10', ad: 'OP 10', transfer: 1, bag: [], tezgahlar: t.map((m) => ({ id: m, cevrim: dk, ayar: 0 })) }] })),
   siparisler: emirler.map(([id, , , adet]) => ({ id, urun: `U${id}`, adet: adet ?? 1, termin: '2026-01-30 16:00' })),
 });
-function durum(m: Ic, emirler: readonly Emir[], kapali: readonly string[], ek: Kayit = {}) {
-  const st = m.stHazirla({ D: veri(emirler), now: 8, down: [], ekMesai: [], eksik: [], locks: {}, pref: {}, boost: {}, gercek: {}, sapma: {}, saGecik: {}, ogren: {}, ...ek, w: { ...m.W0, tampon: false } });
+function durum(m: Ic, emirler: readonly Emir[], kapali: readonly string[], ek: Kayit = {}, molalar: { bas: string; bit: string }[] = []) {
+  const st = m.stHazirla({ D: veri(emirler, molalar), now: 8, down: [], ekMesai: [], eksik: [], locks: {}, pref: {}, boost: {}, gercek: {}, sapma: {}, saGecik: {}, ogren: {}, ...ek, w: { ...m.W0, tampon: false } });
   for (const k of kapali) m.GEVSEK[k]!(st);
   return st;
 }
@@ -114,6 +114,13 @@ describe('motor: kişi aynı anda tek iş yapar (4840)', () => {
     assert.deepEqual(kesisen(p, KISI5), []);
     assert.equal(l[1]!.S, l[0]!.C);
     assert.equal(l[1]!.C, 34);
+  });
+  test('T11: öğle arası bugünkü gibi düşer: araya gelen iş aradan sonra sürer, sıradaki onun bitişinde başlar', () => {
+    const st = durum(m, [['E1', ['kisi-5'], 300], ['E2', ['kisi-5-21'], 60]], ['personel'], {}, [{ bas: '12:00', bit: '12:30' }]);
+    const l = Object.values(m.schedule(st, 'yeni', null).ops).sort((a, b) => a.S - b.S);
+    assert.deepEqual(kesisen({ ops: Object.fromEntries(l.map((r) => [r.id, r])), fail: [] }, KISI5), []);
+    // Toplam 6 saat iş ve yarım saat ara: 08:00-14:30.
+    assert.deepEqual([l[0]!.S, l[0]!.C === l[1]!.S, l[1]!.C], [8, true, 14.5]);
   });
   test('T12: istasyonda başka yetkin kişi varsa iş ona gider; herkes doluysa bekler, yerleşmeyen iş olmaz', () => {
     const ikisi = ['kisi-5-21', 'kisi-6'];

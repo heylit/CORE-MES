@@ -80,6 +80,9 @@ interface KaynakBilgisi extends PlanKaynagi { isMerkeziId: number | null; verim:
 type Is = Omit<PlanIsEmri, 'durum'> & { durum: 'planli' | 'basladi' | 'bitti' | 'iptal'; taslakEmir: boolean; urunKodu: string; urunAdi: string; rotaKaynaklari: Kaynak[]; sureDk: number | null; ayarDk: number | null; devirDk: number | null; devirAyarDk: number | null; devirSonDk: number | null; motorOnculleri?: MotorOnculu[]; numune?: PlanNumunesi };
 interface Baglam {
   simdi: number;
+  // Okunduğu an, simdi'ye göre dakika. Canlı yazımda simdi planın kurulduğu ana çekilir (yazimAni); süren işin ileriye sıralanıp
+  // sıralanmadığı yine gerçek şimdiye göre sorulur, yoksa arada başlamış iş eski bitişiyle gider.
+  okumaDk: number;
   // Bugünün başı (UTC), simdi'ye göre dakika: günler ve matris buradan sayılır.
   gun0: number;
   hedef: Hedef;
@@ -527,6 +530,8 @@ export function istekBellegi<T>(db: Db, anahtar: string, oku: () => Promise<T>):
 // Paylaşılan okumayı değiştiren bağlam kendi kopyasını alır (senaryodaki makine arızası kaynak haritasını değiştirir).
 interface BaglamOrtak {
   simdi: number;
+  // Gerçek şimdi; yazan simdi'yi geriye çekse de değişmez.
+  okumaAni: number;
   okumalar: Map<string, Promise<unknown>>;
   rotalar: RotaOnbellek;
   urunler: Map<number, { kod: string; ad: string }>;
@@ -534,7 +539,7 @@ interface BaglamOrtak {
   istasyonMakineleri: IstasyonMakineleri;
 }
 const baglamOrtagi = (): BaglamOrtak =>
-  ({ simdi: Date.now(), okumalar: new Map(), rotalar: new Map(), urunler: new Map(), dugumler: dugumOnbellegi(), istasyonMakineleri: new Map() });
+  ({ simdi: Date.now(), okumaAni: Date.now(), okumalar: new Map(), rotalar: new Map(), urunler: new Map(), dugumler: dugumOnbellegi(), istasyonMakineleri: new Map() });
 function ortakOku<T>(ortak: BaglamOrtak | undefined, anahtar: string, oku: () => Promise<T>): Promise<T> {
   if (ortak === undefined) return oku();
   if (!ortak.okumalar.has(anahtar)) ortak.okumalar.set(anahtar, oku());
@@ -574,7 +579,7 @@ async function baglamKur(db: Db, kullanici: Kullanici | null, hedef: Hedef, orta
     else isler.set(i.id, await isKur(db, adimDurumuyla(i), rotalar, urunler, istasyonMakineleri, dugumler, kapali, oranlar.get(i.id)));
   }
   const b: Baglam = {
-    simdi, gun0, hedef, ayar, isler, rotaEksik, eskiRota: new Map(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari, bedelAyari: await s.bedelAyariOku(db, hedef),
+    simdi, okumaDk: ((ortak?.okumaAni ?? simdi) - simdi) / DK, gun0, hedef, ayar, isler, rotaEksik, eskiRota: new Map(), motorNo: new Map(), kaynaklar, defter, kapaliGunler: [], siparisSatirlari, bedelAyari: await s.bedelAyariOku(db, hedef),
     finansmanOraniGun: await bir('finansman', () => planFinansmanOrani(db, tesisGunu(simdi))), kurlar: await bir('kurlar', () => planKurlari(db, tesisGunu(simdi))),
     yetkinlik: await bir('yetkinlik', () => yetkinlikOku(db)),
     kisiIstasyonu: await bir('kisi-istasyonu', async () => new Map((await istasyonKisileri(db)).map((x) => [x.kisiId, x.istasyonId]))), yersiz: await s.yersizBolmeler(db, hedef), istasyonMakineleri,
@@ -885,7 +890,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   }
   const yerlesimler = await s.yerlesimler(db, taslakId);
   // Plan bölünmüş ya da ileriye sıralanmış çalışan işi saklı yerinde tutar (gerceklesenAralik); motora da o yerle sabit gider.
-  const sakli = new Set(yerlesimler.filter((y) => !yeniden.has(y.isEmriId) && !kisiye.has(y.isEmriId) && (bolunmus(y) || dk(b, y.baslangic) > ILERI_SIRA_DK)).map((y) => anahtarOf(y.isEmriId)));
+  const sakli = new Set(yerlesimler.filter((y) => !yeniden.has(y.isEmriId) && !kisiye.has(y.isEmriId) && (bolunmus(y) || ileriSirali(b, y))).map((y) => anahtarOf(y.isEmriId)));
   const calisanlar = (await calisanAdimlar(db)).map((c) => ({ ...c, anahtar: motoraCevir.get(c.anahtar) ?? c.anahtar })).filter((c) => !sakli.has(c.anahtar));
   const calisan = new Set(calisanlar.map((c) => c.anahtar));
   const sabitParcalar = yerlesimler.flatMap((y) => {
@@ -1160,7 +1165,7 @@ const yerOf = (b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Yer & { ki
 // Kalan süre son sayımdan sayılır, şimdiden değil: aynı veriyle her okuma aynı planı verir. Bölünmüş çalışan iş saklı parçalarıyla kalır
 // (parça başına gerçekleşen yok); planlamacının ileriye sıraladığı çalışan iş (A4) saklı yerinde kalır.
 function gerceklesenAralik(b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Aralik | null {
-  if (!('gercek' in b) || y.parcalar?.length || dk(b, y.baslangic) > ILERI_SIRA_DK) return null;
+  if (!('gercek' in b) || y.parcalar?.length || ileriSirali(b, y)) return null;
   return calisanAraligi(b, y.isEmriId, kaynakOf(b, y), dk(b, y.baslangic));
 }
 // Çalışan işin şimdiye uzanan yeri: başladığı an (yoksa yedek başlangıç), bitişi son sayımdan kalan verimli süre kadar sonra, kaynağın takvimiyle.
@@ -1173,6 +1178,7 @@ function calisanAraligi(b: Baglam, isEmriId: number, kaynak: Kaynak, yedekBaslan
 }
 // Motor çalışan işi şimdiye koyar; bundan ileride başlayan çalışan iş elle arkaya sıralanmıştır.
 const ILERI_SIRA_DK = 1;
+const ileriSirali = (b: Pick<Baglam, 'simdi' | 'okumaDk'>, y: Pick<YerlesimSatiri, 'baslangic'>): boolean => dk(b, y.baslangic) > b.okumaDk + ILERI_SIRA_DK;
 const cevapAraligi = (b: Baglam, y: YerlesimSatiri): { baslangic: string; bitis: string } => {
   const a = gerceklesenAralik(b, y);
   if (a === null) return { baslangic: y.baslangic.toISOString(), bitis: y.bitis.toISOString() };

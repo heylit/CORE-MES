@@ -388,3 +388,28 @@ describe('plan (gerçek PostgreSQL): üst sınırda öncülünden önce biten ak
     assert.equal(r.statusCode, 409, r.body);
   });
 });
+
+describe('plan (gerçek PostgreSQL): sahada süren iş canlıya kalan süresiyle yazılır, plandaki eski bitişiyle değil (4840)', () => {
+  const { vt, calismaOku, planKur, planiKaydet, kur, baslat, taslakYaz, canliyaAl } = ortam();
+  saatiSabitle(SABIT_AN + DK);
+  test('plandaki başlangıcı çeyreğin başı ile şimdi arasında olan süren iş ardılını geciktirmez; ileriye sıralanmış olan yerinde kalır', async () => {
+    const k = await kur('GZU', 2);
+    const D = (await calismaOku()).calisma['D'] as { meta: Record<string, unknown> };
+    const r = await canliyaAl(await planiKaydet(await planKur({ D: { ...D, meta: { ...D.meta, baslangic: '2026-03-04' } } })));
+    assert.equal(r.statusCode, 200, r.body);
+    await baslat(k);
+    await vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET baslama = '2026-03-04T08:00:00+03:00' WHERE id = $1", [k.a10]));
+    mock.timers.setTime(SABIT_AN + 14 * DK);
+    const yaz = async (dk: number) => {
+      const an = SABIT_AN + dk * DK;
+      await vt().tx((db) => db.sorgu("UPDATE plan_yerlesimi SET baslangic = $2::timestamptz, bitis = $2::timestamptz + interval '30 hours' WHERE is_emri_id = $1", [k.a10, new Date(an).toISOString()]));
+      const t = await taslakYaz(await planiKaydet(await planKur()));
+      return { suren: ms(satirlari(t, [k.a10])[0]!.bitis), ardil: ms(satirlari(t, [k.b[0]!])[0]!.baslangic) };
+    };
+    const once = await yaz(-20);
+    assert.ok(once.ardil >= once.suren - DK, 'ardıl süren işin arkasındadır');
+    for (const dk of [5, 12]) assert.deepEqual(await yaz(dk), once, `plandaki başlangıç 10:${String(dk).padStart(2, '0')}`);
+    // Şimdiden bir saat ileriye alınmış süren iş plandaki bitişini korur.
+    assert.equal((await yaz(74)).suren, SABIT_AN + (74 + 30 * 60) * DK);
+  });
+});

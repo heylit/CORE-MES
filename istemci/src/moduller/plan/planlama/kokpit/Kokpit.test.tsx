@@ -2832,7 +2832,7 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
 
 // 4302: personel ya da yetkinlik kısıtı kapalıyken planın üstünde uyarı ve kısıtı açma kısayolu; yalnız plan yazanda.
 describe('Kokpit personel kısıtı uyarısı (4302)', () => {
-  const UYARI = 'Personel kısıtı kapalı: makine başındaki kişi sayılmaz, aynı saatte başka işe de düşebilir.';
+  const UYARI = 'Personel kısıtı kapalı: makine başındaki kişi meşgul sayılmaz; aynı saatte ona başka iş de verilebilir.';
   const kapaliCalisma = (kapali: string[]) => ({ ...ornekCalisma(), kapali });
   function sunucu(kapali: string[]) {
     let gorunum = { ...kapaliCalisma(kapali), bekleyen: [] };
