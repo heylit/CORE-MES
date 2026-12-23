@@ -474,9 +474,34 @@ export function bugunIzindekiler(izinler: readonly Govde[], gun: string): { izin
   return { izinli: izinli.size, raporlu: raporlu.size };
 }
 
-// IK-31: çalışan devam ve mesai kayıtlarından yalnız kendisininkini görür (IK-35: ekibininkini değil).
+// IK-31: çalışan devam ve mesai kayıtlarından yalnız kendisininkini görür (ekibinkini değil; bekleyen mesai: IK-91).
 export function devamGorunurMu(empId: string | null, benimPersonel: string | null): boolean {
   return empId !== null && benimPersonel !== null && empId === benimPersonel;
+}
+
+// IK-90: izin açıklaması ve rapor izninin türü yalnız kişinin kendisine ve İK'ya döner; öteki okuyan raporda "İzinli", tarih ve gün görür.
+export const RAPOR_IZNI = 'Hastalık / rapor';
+export const GENEL_IZIN_ADI = 'İzinli';
+export const genelIzinTuru = (tur: string): string => (tur === RAPOR_IZNI ? GENEL_IZIN_ADI : tur);
+export function izniSuz(g: Govde): Govde {
+  if (g['tur'] !== RAPOR_IZNI) return Object.fromEntries(Object.entries(g).filter(([alan]) => alan !== 'aciklama'));
+  return { ...alanlariSec(g, ['id', 'kind', 'empId', 'baslangic', 'bitis', 'gun', 'durum', 'talepTarihi', 'karar', 'onaylayanId']), tur: GENEL_IZIN_ADI };
+}
+
+// IK-91 (karar modul-test K4 a): devam onaycısı ekibinin onay bekleyen mesaisini, kadro onaycısı ekibinin onay bekleyen kadro talebini görür.
+export function onaylanacakMesaiMi(g: Govde, islemler: readonly string[], ekip: ReadonlySet<string>): boolean {
+  return islemler.includes('ik.devam-onay') && g['onay'] !== 'Onaylandı' && (FAZLA_MESAI_TURLERI as readonly string[]).includes(metin(g['tur'])) && ekip.has(metin(g['empId']));
+}
+export const KADRO_ONAY_ALANLARI = ['id', 'kind', 'baslik', 'departmanId', 'adet', 'gerekce', 'talepEdenId', 'durum'] as const;
+export function onaylanacakKadroMu(g: Govde, islemler: readonly string[], ekip: ReadonlySet<string>, benim: string | null, departmanlarim: ReadonlySet<string>): boolean {
+  if (!islemler.includes('ik.pozisyon-onay') || benim === null || g['durum'] !== 'Onay bekliyor') return false;
+  const talepEden = metin(g['talepEdenId']);
+  if (talepEden === benim) return false; // kendi talebini başka onaycı onaylar
+  return ekip.has(talepEden) || departmanlarim.has(metin(g['departmanId']));
+}
+// IK-91: İK olmayan onaycı yalnız ekibinin kaydını onaylar (IK-8'in devam karşılığı).
+export function devamOnayKapsami(g: Govde, rol: string, ekip: ReadonlySet<string>): KuralHatasi | null {
+  return rol === 'ik' || ekip.has(metin(g['empId'])) ? null : yetki('Yalnız ekibinizdeki çalışanların mesaisini onaylayabilirsiniz.');
 }
 
 /* ---------------- ayarlar ve parametre dönemleri: IK-20 ---------------- */
@@ -617,7 +642,7 @@ export function ozelVeriyiKoru(onceki: Govde | null, yeni: Govde, islemler: read
 // İzin "Beklemede"ye girince onaylayanlara haber gider; bekleyen talebin düzeltilmesi yeni haber değildir.
 export function izinOnayBildirimi(onceki: Govde | null, yeni: Govde, kisiAdi: string): { baslik: string; metin: string } | null {
   if (yeni['durum'] !== 'Beklemede' || onceki?.['durum'] === 'Beklemede') return null;
-  const parcalar = [kisiAdi, yeni['tur'], `${String(yeni['baslangic'] ?? '')} - ${String(yeni['bitis'] ?? '')}`].filter((p) => dolu(p)).map(String);
+  const parcalar = [kisiAdi, genelIzinTuru(metin(yeni['tur'])), `${String(yeni['baslangic'] ?? '')} - ${String(yeni['bitis'] ?? '')}`].filter((p) => dolu(p)).map(String);
   return { baslik: 'İzin talebi onay bekliyor', metin: parcalar.join(' · ') };
 }
 

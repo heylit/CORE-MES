@@ -28,7 +28,7 @@ import type { Deger, Satirlar } from './eslesme.ts';
 import type { Govde, IzinUcu, KuralHatasi } from './kurallar.ts';
 import {
   EKIP_ALANLARI, FAZLA_MESAI_TURLERI, IS_GUNU_IZIN_TURLERI, GIZLI_AYARLAR, IK_ALANLARI, IK_YAZMA_ISLEMLERI, ILETISIM_ALANLARI, YONETICI_ALANLARI, alanlariSec, ayarDegisikligiDenetle,
-  bordroKaydi, bordroKimligi, bordroOnayDenetle, boyutDenetle, bugunIzindekiler, degisiklikler, devamGorunurMu, devamOnayDenetle, devamOnayiKur, ekipKimlikleri, enErkenDonemBaslangici, etiket, govdeKimligiDenetle, ikRolu,
+  bordroKaydi, bordroKimligi, bordroOnayDenetle, boyutDenetle, bugunIzindekiler, degisiklikler, devamGorunurMu, devamOnayDenetle, devamOnayKapsami, devamOnayiKur, genelIzinTuru, izniSuz, KADRO_ONAY_ALANLARI, onaylanacakKadroMu, onaylanacakMesaiMi, ekipKimlikleri, enErkenDonemBaslangici, etiket, govdeKimligiDenetle, ikRolu,
   adayGecisiDenetle, GORUSMECI_ADAY_ALANLARI, GORUSMECI_POZISYON_ALANLARI, gorusmeAdayiDenetle, gorusmeciMi, iletisimDenetle, istemciAlanlariniAyikla, kimlikIbanDenetle, izinBakiyeUyarisi, izinCakismasiDenetle, izinGecisiDenetle, izinTarihiDenetle, izinGunuDenetle, izinIcerigiDegistiMi, izinIsGunu, katilimciIsMerkezleri, kayitIsMerkezi, kesinlestirmeDenetle, personelBul,
   besHareketDenetle, besIsareti, korunanBesIsareti, ozelVeriDenetle, ozelVeriyiAyikla, ozelVeriyiKoru, OZEL_VERI_ISLEMI, gecmisteGizliMi, pozisyonGecisiDenetle, turDenetle, ucretDenetle, yillikMesaiSiniri,
   OZLUK_SON_YONETICI_UYARISI, YENI_KISI_SICIL_CAKISMASI, ozlukItmesi, yeniPersonelKisiAdi, calismaAraligi, calismaHesabi, cikisZimmetUyarisi, fazlaTuru, izinKarari, izinOnayBildirimi, izinOnayKapanirMi, haftalikVardiyaPlani, puantajGunuDenetle, puantajKilidiDenetle, puantajTarihiDenetle,
@@ -137,6 +137,25 @@ function kapsamDenetle(tur: IkTuru, g: Govde, d: Durum): void {
 
 /* ---------------- okuma ---------------- */
 
+const departmanlarim = (d: Durum): Set<string> =>
+  new Set(etkinler(d, 'dept').filter((k) => d.ben.personelKimlik !== null && k.govde['yoneticiId'] === d.ben.personelKimlik).map((k) => k.kimlik));
+
+// Yazma cevabı da okuma gibi süzülür (IK-90, IK-91): onaycı, kararını verdiği kaydın kendisine kapalı alanlarını cevapta almaz.
+async function yazCevabi(db: Db, r: { kayit: Kayit; gecmis: s.GecmisSatiri }, d: Durum): Promise<IkYazCevabi> {
+  const { kayitlar, gecmis } = await topluYazCevabi(db, [r], d);
+  return { kayit: kayitlar[0]!, gecmis };
+}
+
+async function topluYazCevabi(db: Db, yazilan: readonly { kayit: Kayit; gecmis: s.GecmisSatiri }[], d: Durum): Promise<IkTopluCevabi> {
+  const tamGorur = (k: Kayit): boolean => d.ben.rol === 'ik' || k.kimlik === d.ben.personelKimlik || k.govde['empId'] === d.ben.personelKimlik;
+  const kayitlar = yazilan.map(({ kayit: k }) => {
+    const c = kayitCevabi(k, d);
+    if (tamGorur(k)) return c;
+    return { ...c, govde: c.tur === 'leave' ? izniSuz(c.govde) : c.tur === 'job' ? alanlariSec(c.govde, KADRO_ONAY_ALANLARI) : c.govde };
+  });
+  return { kayitlar, gecmis: await gecmisCevaplari(db, yazilan.filter((r) => tamGorur(r.kayit)).map((r) => r.gecmis), d) };
+}
+
 async function gecmisCevaplari(db: Db, satirlar: readonly s.GecmisSatiri[], { harita, ozelGorur }: { harita: ReadonlyMap<string, Kayit>; ozelGorur: boolean }): Promise<IkGecmis[]> {
   const adlar = await kisiAdlari(db, satirlar.map((g) => g.kisiId));
   const coz = (v: string | null): unknown => (v === null ? null : JSON.parse(v) as unknown);
@@ -206,16 +225,19 @@ export async function veriGetir(db: Db, kullanici: Kullanici): Promise<IkVeriCev
         if (d.ekip.has(k.kimlik)) return { ...c, govde: alanlariSec(c.govde, EKIP_ALANLARI) };
         if (k.kimlik === yoneticim) return { ...c, govde: alanlariSec(c.govde, YONETICI_ALANLARI) };
         return null;
-      case 'leave': case 'perf': return p !== null && (p === benim || d.ekip.has(p)) ? c : null;
+      case 'leave': return p === null ? null : p === benim ? c : d.ekip.has(p) ? { ...c, govde: izniSuz(c.govde) } : null;
+      case 'perf': return p !== null && (p === benim || d.ekip.has(p)) ? c : null;
       case 'pay': return p !== null && p === benim ? c : null;
-      case 'att': return devamGorunurMu(p, benim) ? c : null;
+      case 'att': return devamGorunurMu(p, benim) || onaylanacakMesaiMi(k.govde, kullanici.islemler, d.ekip) ? c : null;
       case 'train': {
         const katilan = Array.isArray(c.govde['katilimcilar']) ? (c.govde['katilimcilar'] as unknown[]).filter((x) => x === benim || d.ekip.has(String(x))) : [];
         return katilan.length ? { ...c, govde: { ...c.govde, katilimcilar: katilan } } : null;
       }
       case 'intv': return adaylarim.has(String(k.govde['candId'])) && gorusmeciMi(k.govde, benim) ? c : null;
       case 'cand': return adaylarim.has(k.kimlik) ? { ...c, govde: alanlariSec(c.govde, GORUSMECI_ADAY_ALANLARI) } : null;
-      case 'job': return pozisyonlarim.has(k.kimlik) ? { ...c, govde: alanlariSec(c.govde, GORUSMECI_POZISYON_ALANLARI) } : null;
+      case 'job':
+        if (onaylanacakKadroMu(k.govde, kullanici.islemler, d.ekip, benim, departmanlarim(d))) return { ...c, govde: alanlariSec(c.govde, KADRO_ONAY_ALANLARI) };
+        return pozisyonlarim.has(k.kimlik) ? { ...c, govde: alanlariSec(c.govde, GORUSMECI_POZISYON_ALANLARI) } : null;
       default: return null;
     }
   };
@@ -228,7 +250,11 @@ export async function menuSayaclari(db: Db, kullanici: Kullanici): Promise<Recor
   const bekleyen = etkinler(d, 'leave').filter((k) => k.govde['durum'] === 'Beklemede');
   return {
     izin: d.ben.rol === 'ik' ? bekleyen.filter((k) => kapsamdaGorunurMu(k, d)).length : null,
-    onay: kullanici.islemler.includes('ik.izin-onay') && d.ben.personelKimlik !== null ? bekleyen.filter((k) => d.ekip.has(String(k.govde['empId']))).length : null,
+    onay: kullanici.islemler.includes('ik.izin-onay') && d.ben.personelKimlik !== null
+      ? bekleyen.filter((k) => d.ekip.has(String(k.govde['empId']))).length
+        + etkinler(d, 'att').filter((k) => onaylanacakMesaiMi(k.govde, kullanici.islemler, d.ekip)).length
+        + etkinler(d, 'job').filter((k) => onaylanacakKadroMu(k.govde, kullanici.islemler, d.ekip, d.ben.personelKimlik, departmanlarim(d))).length
+      : null,
   };
 }
 
@@ -378,7 +404,7 @@ async function yaz(db: Db, kullanici: Kullanici, g: YazGirdisi, d: Durum): Promi
     if (karar !== null && typeof sahibi === 'number') {
       await bildirimGonder(db, {
         tur: karar === 'onaylandi' ? 'ik.izin-onaylandi' : 'ik.izin-reddedildi', kayitNo: null, baslik: karar === 'onaylandi' ? 'İzin talebin onaylandı' : 'İzin talebin reddedildi',
-        metin: [kayit.govde['tur'], `${String(kayit.govde['baslangic'] ?? '')} - ${String(kayit.govde['bitis'] ?? '')}`].filter((p) => typeof p === 'string' && p !== '').join(' · '),
+        metin: [genelIzinTuru(String(kayit.govde['tur'] ?? '')), `${String(kayit.govde['baslangic'] ?? '')} - ${String(kayit.govde['bitis'] ?? '')}`].filter((p) => typeof p === 'string' && p !== '').join(' · '),
         yol: '/ik-islemlerim', kaynakKimlik: g.kimlik, kisiler: [sahibi], haric: kullanici.id,
       });
     }
@@ -424,20 +450,17 @@ function adHaritasi(d: Durum): Map<string, string> {
 export async function kaydet(db: Db, kullanici: Kullanici, alan: IkAlani, kimlik: string, govde: Govde, surum: number | null, uc: IzinUcu = 'kaydet'): Promise<IkYazCevabi> {
   const d = await durumOku(db, kullanici);
   const r = await yaz(db, kullanici, { tur: IK_ALANLARI[alan].tur, kimlik, govde, surum, uc }, d);
-  return { kayit: kayitCevabi(r.kayit, d), gecmis: await gecmisCevaplari(db, [r.gecmis], d), ...(r.uyari === null ? {} : { uyari: r.uyari }) };
+  return { ...await yazCevabi(db, r, d), ...(r.uyari === null ? {} : { uyari: r.uyari }) };
 }
 
 export async function topluKaydet(db: Db, kullanici: Kullanici, alan: IkAlani, kayitlar: readonly { kimlik: string; govde: Govde; surum: number | null }[]): Promise<IkTopluCevabi> {
   if (new Set(kayitlar.map((k) => k.kimlik)).size !== kayitlar.length) throw dogrulama('Aynı kayıt iki kez gönderildi.', 'kayitlar');
   const d = await durumOku(db, kullanici);
-  const sonuc: Kayit[] = [];
-  const gecmis: s.GecmisSatiri[] = [];
+  const yazilan: Awaited<ReturnType<typeof yaz>>[] = [];
   for (const k of kayitlar) {
-    const r = await yaz(db, kullanici, { tur: IK_ALANLARI[alan].tur, kimlik: k.kimlik, govde: k.govde, surum: k.surum, uc: 'kaydet' }, d);
-    sonuc.push(r.kayit);
-    gecmis.push(r.gecmis);
+    yazilan.push(await yaz(db, kullanici, { tur: IK_ALANLARI[alan].tur, kimlik: k.kimlik, govde: k.govde, surum: k.surum, uc: 'kaydet' }, d));
   }
-  return { kayitlar: sonuc.map((k) => kayitCevabi(k, d)), gecmis: await gecmisCevaplari(db, gecmis, d) };
+  return topluYazCevabi(db, yazilan, d);
 }
 
 // IK-18: kayıt silinmez, iptal edilir; satırında durur ve geri getirilebilir.
@@ -461,7 +484,7 @@ export async function iptalEt(db: Db, kullanici: Kullanici, alan: IkAlani, kimli
   if (tur === 'emp') await ozluguKisiyeIt(db, kullanici, kayitli.govde, null);
   if (tur === 'leave') await bildirimKapat(db, { tur: 'ik.izin-onay-bekliyor', kaynakKimlik: kimlik });
   const gecmis = await s.gecmisYaz(db, { kimlik, tur, islem: 'sil', etiket: etiket(tur, kayitli.govde, adHaritasi(d)), degisiklikler: [], notu: null, kisiId: kullanici.id });
-  return { kayit: kayitCevabi(kayit, d), gecmis: await gecmisCevaplari(db, [gecmis], d) };
+  return yazCevabi(db, { kayit, gecmis }, d);
 }
 
 export async function izinKarar(db: Db, kullanici: Kullanici, kimlik: string, karar: 'Onaylandı' | 'Reddedildi', surum: number): Promise<IkYazCevabi> {
@@ -478,6 +501,7 @@ export async function devamOnayla(db: Db, kullanici: Kullanici, kimlik: string, 
   const k = kayitKur(satir);
   const d = await durumOku(db, kullanici);
   firlat(devamOnayDenetle(k.govde, d.ben.personelKimlik));
+  firlat(devamOnayKapsami(k.govde, d.ben.rol, d.ekip));
   return kaydet(db, kullanici, 'devam', kimlik, { ...k.govde, onay: durum }, surum, 'onay');
 }
 
@@ -972,13 +996,15 @@ export async function puantajYaz(db: Db, kullanici: Kullanici, gunler: readonly 
 
 
 // Takvim (891): aralıkla kesişen izinler (1816, TKV-3: önce başlayan da gelir), ilk ve son günüyle, personelin adıyla. Yetki denetlemez; çağıran seçer (1191 a): ik.oku ya da
-// ik.izin-oku olana bütün personel (kisiId null), öteki kişiye yalnız kendi personel kaydının izinleri.
-export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, kisiId: number | null = null): Promise<TakvimKaydi[]> {
+// ik.izin-oku olana bütün personel (kisiId null), öteki kişiye yalnız kendi personel kaydının izinleri. `turuGorur` false ise rapor izni
+// "İzinli" döner (IK-90).
+export async function takvimKayitlari(db: Db, baslangic: string, bitis: string, kisiId: number | null = null, turuGorur = true): Promise<TakvimKaydi[]> {
   return (await s.takvimIzinSatirlari(db, baslangic, bitis, kisiId)).map((r): TakvimKaydi => {
     const gun = r.gun === null ? null : Number(r.gun);
+    const tur = turuGorur || kisiId !== null ? r.tur : genelIzinTuru(r.tur);
     return {
       kaynak: 'izin', kimlik: r.kimlik, tarih: r.baslangic, no: null,
-      baslik: gun === null ? r.tur : `${r.tur} (${String(gun)} gün)`, ilgili: `${r.ad} ${r.soyad}`.trim(),
+      baslik: gun === null ? tur : `${tur} (${String(gun)} gün)`, ilgili: `${r.ad} ${r.soyad}`.trim(),
       durum: r.durum, bitti: r.durum === 'Onaylandı' && r.gecti,
       ...(r.bitis > r.baslangic ? { bitis: r.bitis } : {}),
     };

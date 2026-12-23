@@ -39,7 +39,7 @@ import { malzemeIstegiAc, malzemeIstekleri, numuneKarariYansit, numuneTeslimi, e
 import { bekleyenSiralar, canliSira, kuyruguSirala, taslaktakiler } from '../plan/disari.ts';
 import { adimEtkinSureleriToplu, adimIlkParcaSecimleri, gecerliTalimatlarToplu, girdisiEksikRevizyonlar, patlatmaDugumleri, revizyonGetir, revizyonlarinOperasyonKimlikleri } from '../rota/disari.ts';
 import { basladigiGunTakvimi, basladigiGunTakvimleri, calismaTakvimi, calismaTakvimleri, takvimGunleri, vardiyaMatrisi, vardiyaTanimlari } from '../vardiya/disari.ts';
-import { izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
+import { genelIzinTuru, izinliKisiler, kisininFazlaMesaisi, kisininIzinleri, kisininKalanIzni } from '../ik/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { ekipCagrisiBildir } from '../bildirim/disari.ts';
 import { kayitlaraBagliBelgeler, yayindakiBelgeDosyasi, yayindakiBelgeler, yayindaOzetMi } from '../belge-merkezi/disari.ts';
@@ -3683,15 +3683,15 @@ export async function operatorOzeti(
     rozetler: ozetRozetleri(gunler, bugun),
     emekVerimi: emekOzeti((await emekVerimleri(db, [kisiId], baslangic, bugun, simdi)).get(kisiId)),
     yetkiler: await kisininYetkileri(db, kisiId, bugun),
-    ...(await kisininMesaiVeIzni(db, kisiId, bugun)),
+    ...(await kisininMesaiVeIzni(db, kisiId, bugun, kisiId === kullanici.id || islemVarMi(kullanici, 'ik.oku'))),
     ekip,
   };
 }
 
 // Mesai Vardiya takviminden (plan), fazla mesai ve izin İK'dan. Ortak terminal ayrımı yok (kullanıcı kararı): kişi kendi oturumunda, amir
-// kapsamındaki kişide görür; yetki operatorOzeti'nin başındadır. Fazla mesai yılı takvim yılıdır.
+// kapsamındaki kişide görür; yetki operatorOzeti'nin başındadır. Fazla mesai yılı takvim yılıdır. Rapor izninin türünü yalnız kişi ve İK görür (IK-90).
 async function kisininMesaiVeIzni(
-  db: Db, kisiId: number, bugun: string,
+  db: Db, kisiId: number, bugun: string, turuGorur: boolean,
 ): Promise<Pick<OperatorOzetiCevabi, 'mesailer' | 'fazlaMesai' | 'izinler'>> {
   // Dün de okunur: dün başlayan gece vardiyasının bugüne taşan parçası düne yazılsın, sonra dün atılır.
   const takvim = await calismaTakvimi(db, { tur: 'kisi', id: kisiId }, { baslangic: tarihEkle(bugun, -1), bitis: tarihEkle(bugun, 6) });
@@ -3710,7 +3710,7 @@ async function kisininMesaiVeIzni(
     },
     izinler: kalan === null ? null : {
       ...kalan,
-      yaklasan: (izinler ?? []).flatMap((i) => (i.durum === 'Beklemede' || i.durum === 'Onaylandı' ? [{ ...i, durum: i.durum }] : [])),
+      yaklasan: (izinler ?? []).flatMap((i) => (i.durum === 'Beklemede' || i.durum === 'Onaylandı' ? [{ ...i, tur: turuGorur ? i.tur : genelIzinTuru(i.tur), durum: i.durum }] : [])),
     },
   };
 }

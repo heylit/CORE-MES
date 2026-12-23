@@ -149,6 +149,11 @@ describe('takvim (gerçek PostgreSQL)', () => {
     assert.deepEqual(await izinler(), ['leave_izleyici']);
     await islemVer('izleyici', 'ik.izin-oku');
     assert.deepEqual(await izinler(), ['leave_izleyici', 'leave_operator']);
+    // IK-90: bütün izinleri gören ama İK okuması olmayan kişi rapor türünü almaz.
+    const turler = async (cerez: string) => (await oku(cerez)).govde.kayitlar.filter((k) => k.kimlik === 'leave_operator').map((k) => k.baslik.replace(/ \(.*/, ''));
+    await vt().sorgu("UPDATE ik_izin SET tur = 'Hastalık / rapor', surum = surum + 1 WHERE kimlik = 'leave_operator'");
+    assert.deepEqual(await turler(c.izleyici), ['İzinli']);
+    assert.deepEqual(await turler(c.yonetici), ['Hastalık / rapor']);
     const y = (await oku(c.yonetici)).govde.kayitlar.filter((k) => k.kaynak === 'izin');
     assert.equal(y.length, 2);
   });
