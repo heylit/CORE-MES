@@ -11,6 +11,7 @@ import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { LOGODAN_SIPARIS_ILETILERI, logoBagliAcikSiparisler, malzemeGelisTarihleri, siparisLogoDevriniBagla } from '../../satin-alma/disari.ts';
+import { bekleyenler } from './bekleyen.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
 import { LOGODAN_SATIN_ALMA_ILETILERI, SATIN_ALMA_SIPARISI_ILETILERI } from '../logodan-satin-alma-kurallari.ts';
@@ -524,6 +525,8 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual([await eksikSatir(491), (await ayna(491))?.nedenler, (await ayna(491))?.satirlar[1]?.eksik], [1, [LOGODAN_SIPARIS_ILETILERI.teslimAlindi], SATIR_BEKLIYOR]);
     assert.deepEqual([await eksikSatir(492), (await ayna(492))?.nedenler], [1, [LOGODAN_SIPARIS_ILETILERI.faturali]]);
     assert.deepEqual([(await satirlari(a.core_id!)).length, (await satirlari(b.core_id!)).length], [1, 1]);
+    const { eksikler } = await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', true));
+    assert.equal(eksikler.find((x) => x.siparisId === b.core_id)?.eksik.eklenecek, 1);
     await ortam.sahip.sorgu('UPDATE finans_belge SET satin_alma_talep_id = NULL, satin_alma_teklif_id = NULL WHERE id = $1', [belgeId]);
     await ortam.sahip.sorgu(
       'INSERT INTO satin_alma_fatura_eslemesi (belge_id, siparis_satiri_id, tutar, ekleyen_kisi_id) SELECT $2, s.id, 1, $3 FROM satin_alma_siparis_satiri s WHERE s.talep_id = $1', [pb.talep_id, belgeId, yoneticiId]);
@@ -540,6 +543,16 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.equal((await siparis(b.core_id!))?.beklenen_teslim, '2026-12-28');
   });
 
+  test('SE-0 (4763) bekleyenler ucu: satın alma okuyan alır, yalnız satışı okuyan alamaz', async () => {
+    const giris = async (ad: string) => {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: ad, parola: PAROLA } });
+      return String(g.headers['set-cookie']).split(';')[0] ?? '';
+    };
+    await kisi('sa-satis', ['siparisler.oku']);
+    const al = async (ad: string, tur: string) => (await app.inject({ method: 'GET', url: `/api/logo/ayna/${tur}/bekleyenler`, headers: { cookie: await giris(ad) } })).statusCode;
+    assert.deepEqual([await al('sa-okur', 'satin-alma-siparisi'), await al('sa-satis', 'satin-alma-siparisi'), await al('sa-satis', 'satis-siparisi')], [200, 403, 200]);
+  });
+
   test('SE-3 (4763) tedarikçisi eksik fiş ayrılmış numarayla bekler, sipariş ve gelecek malzeme doğurmaz; firma gelince aynı numarayla açılır; iptal edilen numaralı kalır', async () => {
     cokSatirli(493, 'ORN-SE-4', [[kartKodu, 13, 100, '2026-12-28']], { arpCode: 'ORN-T-SE' });
     cokSatirli(494, 'ORN-SE-5', [[kartKodu, 14, 100, '2026-12-28']], { arpCode: 'ORN-T-SE', cancelled: false, status: 1 });
@@ -551,6 +564,13 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     const malzemeNo = (await ortam.sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'sa-1'"))!.no;
     const gelisler = await ortam.vt.tx((db) => malzemeGelisTarihleri(db, [malzemeNo]));
     assert.equal([...gelisler.values()].flat().some((x) => Number(x.miktar) === 13 || Number(x.miktar) === 14), false);
+    // Listenin bekleyenleri: para, tutar ve termin içerikten; fiyat görmeyene fiyatsız. Açılmış siparişin eksiği siparişin kimliğiyle.
+    const liste1 = await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', true));
+    const b493 = liste1.belgeler.find((x) => x.logoKayitNo === 493)!;
+    assert.deepEqual([b493.no, b493.hal, b493.termin, b493.paraBirimi, Number(b493.net), b493.eksik.firma, b493.coreFirma], [ayrilan, 'eksik', '2026-12-28', 'TRY', 1560, true, null]);
+    assert.equal(liste1.belgeler.find((x) => x.logoKayitNo === 494)?.hal, 'oneri');
+    const fiyatsiz = (await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', false))).belgeler.find((x) => x.logoKayitNo === 493)!;
+    assert.deepEqual([fiyatsiz.net, fiyatsiz.paraBirimi, fiyatsiz.kalemler.map((k) => [k.birimFiyat, k.tutar])], [null, null, [[null, null]]]);
     const f = await app.inject({
       method: 'POST', url: '/api/musteri-tedarikci/firmalar/ekle', headers: { cookie: yoneticiCerezi, 'istek-kimligi': randomUUID() },
       payload: { ad: 'ORN tedarikci uc', tur: 'tedarikci', logoCariKodu: 'ORN-T-SE' },

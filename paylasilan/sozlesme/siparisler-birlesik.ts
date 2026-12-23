@@ -66,6 +66,13 @@ export const birlesikSiparisCevabi = listeCevapSemasi(birlesikSiparisSatiriSemas
 });
 export type BirlesikSiparisCevabi = z.output<typeof birlesikSiparisCevabi>;
 
+// 4763 S4: satın alma siparişi listesi istemcide süzülür; bekleyen belgeler ve siparişlerin Logo'da kalan satırları ona ayrı gelir.
+export const logoBekleyenlerCevabi = z.object({
+  belgeler: z.array(logoBekleyenBelgeSemasi), senkronOncesi: z.number().int().nonnegative(),
+  eksikler: z.array(z.object({ siparisId: z.number().int().positive(), eksik: logoEksigiSemasi })),
+});
+export type LogoBekleyenlerCevabi = z.output<typeof logoBekleyenlerCevabi>;
+
 // Tek belge: bekleyen belgenin ayrıntısı. Belge bu arada sipariş olduysa `siparisId` dolu gelir, ekran siparişe gider.
 export const logoBelgeAyrintisiCevabi = z.object({ siparisId: z.number().int().positive().nullable(), belge: logoBekleyenBelgeSemasi.nullable() });
 export type LogoBelgeAyrintisiCevabi = z.output<typeof logoBelgeAyrintisiCevabi>;

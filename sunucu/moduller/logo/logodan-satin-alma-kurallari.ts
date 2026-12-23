@@ -205,6 +205,24 @@ export function logodanSatinAlmaDegerlendir(
   });
 }
 
+// 4763 (saf): bekleyen fişin ekranda görünen para birimi, tutarı, fiyatları ve termini. Ayna Logo'nun TL tutarını taşır; dövizli fişte alırken
+// yazılacak döviz fiyatı gösterilir, tutar boş kalır (TL tutar döviz diye gösterilmez). termin: açık malzeme satırlarının en erkeni.
+export function satinAlmaGosterimi(
+  f: SatinAlmaIcerigi, terminler: Readonly<Record<string, string | null>> | null,
+): { paraBirimi: string | null; net: string | null; termin: string | null; satirlar: { birimFiyat: string | null; tutar: string | null }[] } {
+  const paraBirimi = satinAlmaParaBirimi(f.dovizTuru);
+  const tl = paraBirimi === 'TRY';
+  const termin = f.satirlar.flatMap((s, i) => {
+    if (f.satirTurleri[i] !== LOGO_SATIR_MALZEME || kalanMiktar(s.miktar, s.karsilanan ?? '0') === '0') return [];
+    const t = terminler?.[String(s.logoKayitNo)] ?? null;
+    return t !== null && (f.tarih === null || t >= f.tarih) ? [t] : [];
+  }).sort()[0] ?? null;
+  return {
+    paraBirimi, net: tl ? f.net : null, termin,
+    satirlar: f.satirlar.map((s) => ({ birimFiyat: tl ? s.fiyat : paraBirimi === null ? null : logoBirimFiyati(paraBirimi, f.dovizTuru, s, f.kur).fiyat, tutar: tl ? s.tutar : null })),
+  };
+}
+
 // 4419 S1: otomatik alma (logo-senkron satın alma türü) iletileri ve satır termini.
 const KALEM_EKSIGI: Readonly<Record<SatinAlmaSatirDurumu, string | null>> = {
   eslesti: null, 'kart-yok': 'CORE\'da yok', 'kart-pasif': 'CORE\'da pasif', 'birim-farkli': 'Birim farklı', kodsuz: 'Kodsuz', fiyatsiz: 'Fiyat yok',

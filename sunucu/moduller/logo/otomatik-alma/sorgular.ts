@@ -310,11 +310,13 @@ export interface BekleyenKaydi {
   logoDurumu: number | null; durum: LogoAlinamayanDurumu; nedenler: string[]; satirlar: LogoAynaKalemi[]; ayrilanNo: string | null; musteriSiparisNo: string | null;
   // Belgenin Logo'dan okunan içeriği; hiç okunamadıysa null.
   icerik: unknown;
+  // Satın alma siparişinde satır terminleri (Logo satır kaydı -> gün).
+  terminler: unknown;
 }
 const BEKLEYEN_SECIMI = `SELECT a.logo_kayit_no::float8 AS "logoKayitNo", a.logo_no AS "logoNo", a.tarih, a.cari_kodu AS "cariKodu",
             COALESCE(a.cari_adi, a.ek->'icerik'->>'cariAdi') AS "cariAdi", a.net::text AS net, a.para_birimi AS "paraBirimi", a.logo_durumu AS "logoDurumu",
             a.durum, a.nedenler, a.satirlar, a.ayrilan_no AS "ayrilanNo", a.ek->'icerik'->>'musteriSiparisNo' AS "musteriSiparisNo",
-            a.ek->'icerik' AS icerik FROM logo_ayna a`;
+            a.ek->'icerik' AS icerik, a.ek->'terminler' AS terminler FROM logo_ayna a`;
 export function bekleyenler(db: Db, tur: LogoOtomatikAlmaTuru, g: { kalip: string | null; ilkGun: string | null }): Promise<BekleyenKaydi[]> {
   return db.sorgu<BekleyenKaydi>(
     `${BEKLEYEN_SECIMI}
@@ -334,9 +336,9 @@ export async function senkronOncesiSayisi(db: Db, tur: LogoOtomatikAlmaTuru, ilk
 // Açılmış ama Logo satırı eksik kalmış siparişler (core_id verilirse yalnız o).
 export function eksikliSiparisler(
   db: Db, tur: LogoOtomatikAlmaTuru, coreId: number | null,
-): Promise<{ coreId: number; logoKayitNo: number; logoNo: string; paraBirimi: string | null; nedenler: string[]; satirlar: LogoAynaKalemi[]; icerik: unknown }[]> {
+): Promise<{ coreId: number; logoKayitNo: number; logoNo: string; paraBirimi: string | null; nedenler: string[]; satirlar: LogoAynaKalemi[]; icerik: unknown; terminler: unknown }[]> {
   return db.sorgu(
-    `SELECT core_id AS "coreId", logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", para_birimi AS "paraBirimi", nedenler, satirlar, ek->'icerik' AS icerik
+    `SELECT core_id AS "coreId", logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", para_birimi AS "paraBirimi", nedenler, satirlar, ek->'icerik' AS icerik, ek->'terminler' AS terminler
        FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND eksik_satir > 0 AND ($2::int IS NULL OR core_id = $2)`, [tur, coreId]);
 }
 

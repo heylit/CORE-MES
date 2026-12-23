@@ -24,8 +24,8 @@ import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCeva
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi, logoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { bekleyenAyrintisi, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
-import { logoBelgeAyrintisiCevabi, siparisinLogoEksigiCevabi, siparisinLogoEksigiParametresi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { bekleyenAyrintisi, bekleyenler, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
+import { logoBekleyenlerCevabi, logoBelgeAyrintisiCevabi, siparisinLogoEksigiCevabi, siparisinLogoEksigiParametresi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi, sipariseEkle } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
@@ -398,6 +398,14 @@ export const uclar = [
     parametre: logoAynaAlParametresi,
     cevap: logoBelgeAyrintisiCevabi,
     isle: ({ db, kullanici, parametre }) => bekleyenAyrintisi(db, parametre.tur, parametre.logoKayitNo, turunFiyatiniGorur(kullanici, parametre.tur)),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna/:tur/bekleyenler',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: logoOtomatikAlmaSorgusu,
+    cevap: logoBekleyenlerCevabi,
+    isle: ({ db, kullanici, parametre }) => bekleyenler(db, parametre.tur, turunFiyatiniGorur(kullanici, parametre.tur)),
   }),
   uc({
     yontem: 'GET',
