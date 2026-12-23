@@ -44,6 +44,17 @@ export async function malzemeKartlari(db: Db, idler: readonly number[]): Promise
   }
   return sonuc;
 }
+// 4871: malzemeKartlari'nın vermediği lotların numarası ve nedeni; olmayan ya da lot numarasız kimlik sonuçta yoktur.
+export async function malzemeKartiEngelleri(db: Db, idler: readonly number[]): Promise<Map<number, { no: string; neden: string }>> {
+  const sonuc = new Map<number, { no: string; neden: string }>();
+  for (const id of new Set(idler)) {
+    const l = await sorgular.refakatPartisiBul(db, id);
+    if (l === null || l.uretimLotNo === null) continue;
+    if (l.birlestigiRefakatPartisiId !== null) sonuc.set(id, { no: l.uretimLotNo, neden: 'başka lota birleşti' });
+    else if (l.durum !== 'acik') sonuc.set(id, { no: l.uretimLotNo, neden: 'iptal edildi' });
+  }
+  return sonuc;
+}
 async function yoldakiLot(db: Db, teslimId: number): Promise<Kart> {
   const [e] = await teslimEtiketleri(db, [teslimId]);
   const t = (await sorgular.teslimBul(db, teslimId))!;

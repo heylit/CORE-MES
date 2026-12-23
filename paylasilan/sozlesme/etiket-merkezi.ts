@@ -263,14 +263,25 @@ export const basGovdesi = z.object({
   kayit: kayitSecimiSemasi.optional(),
   // Verilmezse şablonun varsayılan ölçüsü (3306 a), o da yoksa tasarım ölçüsü.
   olcu: olcuSemasi.optional(),
+  // 4871: kayıt az önce basıldıysa hiçbiri basılmaz, 409 ONAY_GEREKLI döner (ayrıntısı azOnceAyrintisi). Verilmezse sorulmadan basılır.
+  azOnceSor: z.boolean().optional(),
 });
+// Son bu kadar dakikada basılmış kayıt "az önce basıldı" sayılır.
+export const AZ_ONCE_DAKIKA = 10;
+export const azOnceAyrintisi = z.object({
+  azOnce: z.array(z.object({ id: z.number().int(), baslik: z.string(), zaman: z.string(), kisi: z.string().nullable(), yazici: z.string().nullable() })),
+});
+export type AzOnceAyrintisi = z.infer<typeof azOnceAyrintisi>;
+// Seçilip basılamayan kayıt: numarası (bilinmiyorsa null) ve nedeni ("iptal edildi", "başka lota birleşti", "bulunamadı").
+export const basilmayanSemasi = z.object({ id: z.number().int(), baslik: z.string().nullable(), neden: z.string() });
+export type Basilmayan = z.infer<typeof basilmayanSemasi>;
 export type BasGovdesi = z.output<typeof basGovdesi>;
-export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable() });
+export const basCevabi = z.object({ baskiId: z.number().int(), sonuc: z.enum(['gonderildi', 'hata']), ileti: z.string().nullable(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type BasCevabi = z.infer<typeof basCevabi>;
 
 // Dosya yazıcısına (USB ya da Windows yazıcısı) komut dosyası iner; indirme de baskı defterine "indirildi" diye yazılır.
 export const indirGovdesi = basGovdesi;
-export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string() });
+export const indirCevabi = z.object({ baskiId: z.number().int(), dosyaAdi: z.string(), komut: z.string(), basilmayanlar: z.array(basilmayanSemasi).optional() });
 export type IndirCevabi = z.infer<typeof indirCevabi>;
 
 // Tarayıcıdan vektörel yazdırma (kart 2904): etiket gerçek mm ölçüsünde SVG sayfası olarak Windows sürücüsüyle basılır, yazıcı seçimi
@@ -287,6 +298,7 @@ export const yazdirCevabi = z.object({
   sayfalar: z.array(z.array(onizlemeOgesiSemasi)),
   kayitlar: z.array(z.object({ id: z.number().int(), baslik: z.string() })).nullable(),
   eksikler: z.array(z.number().int()),
+  basilmayanlar: z.array(basilmayanSemasi).optional(),
 });
 export type YazdirCevabi = z.infer<typeof yazdirCevabi>;
 

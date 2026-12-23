@@ -105,13 +105,13 @@ describe('4404 teslim etiketi değerleri (gerçek PostgreSQL)', () => {
     assert.equal(ist!.hedef.depo, false, 'istasyon konumu depo sayılmaz');
   });
 
-  test("Basılacaklar'a yalnız istasyona yolda giden teslim düşer; iptal ve depoya giden düşmez, pencereden eski düşmez", async () => {
+  test("4871: istasyona ve depoya yolda giden teslim Basılacaklar'a düşer; iptal düşmez, pencereden eski düşmez", async () => {
     const yolda = await teslim({ hedef: istasyonKonumu });
     const iptal = await teslim({ hedef: istasyonKonumu, iptal: true });
     const depoya = await teslim({});
     const idler = async (baslangic: string): Promise<number[]> =>
       (await o().vt.tx((db) => etiketTeslimleri(db, baslangic))).map((t) => t.id).filter((i) => [yolda, iptal, depoya].includes(i));
-    assert.deepEqual(await idler('2026-10-14T00:00:00Z'), [yolda]);
+    assert.deepEqual((await idler('2026-10-14T00:00:00Z')).sort((a, b) => a - b), [yolda, depoya]);
     assert.deepEqual(await idler('2026-10-15T00:00:00Z'), []);
   });
 });
