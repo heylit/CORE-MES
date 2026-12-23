@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
@@ -254,6 +254,10 @@ export interface BelgeListeSatiri {
   sonSira: number;
   dosyaTuru: DosyaTuru;
   bagSayisi: number;
+  yayindakiRevizyonId: number | null;
+  sonRevizyonId: number;
+  yuklendi: string;
+  yukleyenId: number;
   guncellendi: string;
   surum: number;
   kullanim: Kullanim | null;
@@ -268,12 +272,16 @@ export interface BelgeListeSatiri {
 // orijinalin kimliğidir, grupta önce orijinal sonra türevler ada göre gelir (`GRUP_ICI`, yönden bağımsız; satır sırası tekildir).
 export type BelgeSiralamasi = NonNullable<BelgeListesiSorgusu['sirala']>;
 const ORIJINAL = 'COALESCE(k.id, b.id)';
+// Listede yazılan malzeme bağıyla aynı seçim (`ilkBaglar`): ilk bağlanan kart.
+const ORIJINALIN_MALZEMESI = `(SELECT g.hedef_id FROM belge_merkezi_bag g WHERE g.belge_id = ${ORIJINAL} AND g.hedef_modul = 'malzemeler' ORDER BY g.eklendi, g.hedef_id LIMIT 1)`;
 export const SIRALAMA: SiralamaTanimi<BelgeSiralamasi> = {
   sutunlar: {
     ad: { sql: 'COALESCE(k.ad, b.ad)', tur: 'metin' }, tur: durumSirasi('COALESCE(k.tur, b.tur)', BELGE_TURLERI),
     dosya: { sql: `(SELECT o.dosya_turu FROM belge_merkezi_revizyon o WHERE o.belge_id = ${ORIJINAL} ORDER BY o.sira DESC LIMIT 1)`, tur: 'metin' },
     // Yayında revizyonu olmayan belge (yalnız taslak) sondadır.
     revizyon: { sql: `(SELECT o.sira FROM belge_merkezi_revizyon o WHERE o.belge_id = ${ORIJINAL} AND o.durum = 'yayinda')`, tur: 'sayi', bosOlabilir: true },
+    malzeme: adSirasi('malzeme'),
+    yuklendi: `(SELECT o.yuklendi FROM belge_merkezi_revizyon o WHERE o.belge_id = ${ORIJINAL} ORDER BY o.sira DESC LIMIT 1)`,
     guncellendi: 'COALESCE(k.guncellendi, b.guncellendi)',
   },
   ikincil: ORIJINAL,
@@ -304,22 +312,45 @@ export async function belgeSay(db: Db, s: BelgeSuzgeci): Promise<number> {
   return satir?.toplam ?? 0;
 }
 
-export function belgeSatirlari(db: Db, s: BelgeSuzgeci, siralama: SiralamaIstegi<BelgeSiralamasi>, dilim: Dilim): Promise<BelgeListeSatiri[]> {
+// `malzemeSirasi`: malzemeye göre sıralamada kart numaraları koduna göre sıralı gelir (sahibi malzemeler); öteki sıralamada boştur.
+export function belgeSatirlari(
+  db: Db, s: BelgeSuzgeci, siralama: SiralamaIstegi<BelgeSiralamasi>, dilim: Dilim, malzemeSirasi: readonly number[] = [],
+): Promise<BelgeListeSatiri[]> {
   return db.sorgu<BelgeListeSatiri>(
     `SELECT b.id, b.ad, b.tur, b.aktif, b.surum, ${zamanMetni('b.guncellendi')} AS guncellendi,
-            y.sira AS "yayindakiSira", s.sira AS "sonSira", s.dosya_turu AS "dosyaTuru",
+            y.sira AS "yayindakiSira", s.sira AS "sonSira", s.dosya_turu AS "dosyaTuru", y.id AS "yayindakiRevizyonId", s.id AS "sonRevizyonId",
+            ${zamanMetni('s.yuklendi')} AS yuklendi, s.yukleyen_id AS "yukleyenId",
             (SELECT count(*)::int FROM belge_merkezi_bag g WHERE g.belge_id = b.id) AS "bagSayisi",
             b.kullanim, b.kaynak_belge_id AS "kaynakBelgeId", k.ad AS "kaynakAd", kr.sira AS "kaynakSira", kr.durum AS "kaynakDurumu",
             (SELECT count(*)::int FROM belge_merkezi_belge t WHERE t.kaynak_belge_id = b.id) AS "turevSayisi"
        FROM belge_merkezi_belge b
-       JOIN LATERAL (SELECT r.sira, r.dosya_turu FROM belge_merkezi_revizyon r WHERE r.belge_id = b.id ORDER BY r.sira DESC LIMIT 1) s ON true
+       JOIN LATERAL (SELECT r.id, r.sira, r.dosya_turu, r.yuklendi, r.yukleyen_id FROM belge_merkezi_revizyon r WHERE r.belge_id = b.id ORDER BY r.sira DESC LIMIT 1) s ON true
        LEFT JOIN belge_merkezi_revizyon y ON y.belge_id = b.id AND y.durum = 'yayinda'
        LEFT JOIN belge_merkezi_belge k ON k.id = b.kaynak_belge_id
        LEFT JOIN belge_merkezi_revizyon kr ON kr.id = b.kaynak_revizyon_id
+       ${adSirasiBirlesimi('malzeme', 8, ORIJINALIN_MALZEMESI)}
      ${KOSUL}
       ORDER BY ${siralamaSql(SIRALAMA, siralama)}, ${GRUP_ICI} LIMIT $6 OFFSET $7`,
-    [...kosulParametreleri(s), dilim.sinir, dilim.atla],
+    [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...malzemeSirasi]],
   );
+}
+
+// 4854: belge başına listede yazılan tek bağ: malzeme, makine, sonra ötekiler; eşitse ilk bağlanan.
+export function ilkBaglar(db: Db, belgeIdler: readonly number[]): Promise<{ belgeId: number; hedefModul: BagModulu; hedefId: number }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT ON (g.belge_id) g.belge_id AS "belgeId", g.hedef_modul AS "hedefModul", g.hedef_id AS "hedefId"
+       FROM belge_merkezi_bag g WHERE g.belge_id = ANY($1::int[])
+      ORDER BY g.belge_id, (g.hedef_modul = 'malzemeler') DESC, (g.hedef_modul = 'istasyonlar') DESC, g.eklendi, g.hedef_id`,
+    [[...belgeIdler]],
+  );
+}
+
+// 4854: verilen revizyonlardan ilk önizleme karesi olanlar.
+export async function karesiOlanlar(db: Db, revizyonIdler: readonly number[]): Promise<ReadonlySet<number>> {
+  const satirlar = await db.sorgu<{ id: number }>(
+    'SELECT o.revizyon_id AS id FROM belge_merkezi_onizleme o WHERE o.revizyon_id = ANY($1::int[]) AND o.kare = 0', [[...revizyonIdler]],
+  );
+  return new Set(satirlar.map((s) => s.id));
 }
 
 // İkinci menü sayacı: etkin belgeler türüne göre, arşiv ayrı.

@@ -331,6 +331,11 @@ export async function kartAlanSatirlari(db: Db, nolar: readonly number[]): Promi
        FROM malzeme_katalog_karti k WHERE k.no = ANY($1::int[]) AND jsonb_typeof(k.kayit -> 'g') = 'object'`, [nolar]);
 }
 
+// Silinmiş kart da sıradadır: başka modülün listesinde bağı duran kart kodunun yerinde görünür.
+export async function malzemeKodSirasi(db: Db): Promise<number[]> {
+  return (await db.sorgu<{ no: number }>('SELECT no FROM malzeme_katalog_karti ORDER BY stok_kodu COLLATE public.tr, no')).map((k) => k.no);
+}
+
 export function katalogMalzemeOzetleri(db: Db, nolar: number[]): Promise<KatalogMalzemeOzeti[]> {
   return db.sorgu<KatalogMalzemeOzeti>(`SELECT ${OZET_SECIMI} WHERE k.no = ANY($1::int[])`, [nolar]);
 }

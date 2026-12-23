@@ -216,6 +216,61 @@ describe('çizim türevleri (3468-2, gerçek PostgreSQL)', () => {
     for (const alan of ['tur', 'dosya', 'guncellendi']) assert.deepEqual((await sira(alan, 'azalan')).toSorted((a, b) => a - b), [on.id, iki.id, turev.id, taslak.id, resim.id].toSorted((a, b) => a - b), alan);
   });
 
+  test('CZ-28 (4854) listede bağ, önizleme ve yükleme: malzeme önce, türev kaynağın bağını taşır, eski revizyonun resmi verilmez', async () => {
+    await ortam!.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('CZ-LST-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = async (sira: number) => (await ortam!.sahip.tek<{ no: number; kod: string }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'mamul', 'CZ-LST-', $2, 'aktif', $3, $4, $4) RETURNING no, stok_kodu AS kod`,
+      [`cz-lst-${sira}`, sira, JSON.stringify({ id: `cz-lst-${sira}`, com: { ad: `ORN mil ${sira}` } }), yonetici.id],
+    ))!;
+    // Kart numarası koda ters: sıra numaraya değil koda göre olmalı.
+    const buyuk = await kart(20);
+    const kucuk = await kart(3);
+    const im = await ortam!.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('CZLSTM', 'Deneme Merkezi') RETURNING id");
+    const ist = await ortam!.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('CZLSTI', 'Deneme Tezgah', $1, true) RETURNING id", [im!.id]);
+    let a = await orijinal('ORN-Liste A');
+    const b = await orijinal('ORN-Liste B');
+    const bagsiz = await acTamam('ORN-Liste C');
+    const makineli = await orijinal('ORN-Liste D');
+    const turev = await acTamam('ORN-Liste A kalite', { kaynakBelgeId: a.id, kaynakRevizyonId: a.revizyonlar[0]!.id, kullanim: 'kalite' });
+    const kisi = { id: yonetici.id, ad: 'Deneme', islemler: [] } as unknown as Kullanici;
+    await vt().tx(async (db) => {
+      await kaydaBagla(db, kisi, a.id, 'istasyonlar', ist!.id);
+      await kaydaBagla(db, kisi, a.id, 'malzemeler', buyuk.no);
+      await kaydaBagla(db, kisi, b.id, 'malzemeler', kucuk.no);
+      await kaydaBagla(db, kisi, makineli.id, 'istasyonlar', ist!.id);
+    });
+    const yol = `/cizimler?ara=${encodeURIComponent('ORN-Liste')}`;
+    const satirlar = async (ek = '') => (await oku<BelgeListesiCevabi>(yonetici, yol + ek)).satirlar;
+    const satir = async (id: number) => (await satirlar()).find((s) => s.id === id)!;
+    assert.deepEqual((await satir(a.id)).bag, { hedefModul: 'malzemeler', hedefId: buyuk.no, kod: buyuk.kod, ad: 'ORN mil 20', kaynaktan: false });
+    assert.equal((await satir(a.id)).bagSayisi, 2);
+    assert.deepEqual((await satir(turev.id)).bag, { hedefModul: 'malzemeler', hedefId: buyuk.no, kod: buyuk.kod, ad: 'ORN mil 20', kaynaktan: true });
+    assert.deepEqual((await satir(makineli.id)).bag, { hedefModul: 'istasyonlar', hedefId: ist!.id, kod: null, ad: 'Deneme Tezgah', kaynaktan: false });
+    assert.equal((await satir(bagsiz.id)).bag, null);
+    // Malzemeye göre sıra: 3, 20 (türevi altında), malzemesizler iki yönde de sonda.
+    const sira = async (alan: string, yon: string) => (await satirlar(`&sirala=${alan}&yon=${yon}`)).map((s) => s.id);
+    assert.deepEqual((await sira('malzeme', 'artan')).slice(0, 3), [b.id, a.id, turev.id]);
+    assert.deepEqual((await sira('malzeme', 'azalan')).slice(0, 3), [a.id, turev.id, b.id]);
+    // Önizleme: yayındaki revizyonun karesi; yeni revizyon yayına girince eskisinin resmi gösterilmez.
+    const kare = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(1000)]);
+    assert.equal((await satir(a.id)).onizleme, null);
+    const ilk = a.revizyonlar[0]!.id;
+    a = await ayrinti(a.id);
+    const c = await gonder(yonetici, `/cizimler/${a.id}/revizyonlar/${ilk}/onizleme`, { kareler: [{ kare: 0, ozet: await yukle(kare) }] });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual((await satir(a.id)).onizleme, { revizyonId: ilk, taslak: false });
+    const once = (await satir(a.id)).yuklendi!;
+    a = await yeniRevizyonYayinla(await ayrinti(a.id));
+    assert.equal((await satir(a.id)).onizleme, null);
+    // Yüklenme son revizyonundur; sıra da ona göredir.
+    const sonra = await satir(a.id);
+    assert.ok(Date.parse(sonra.yuklendi!) > Date.parse(once));
+    assert.match(sonra.yukleyenAd ?? '', /^Deneme /);
+    assert.deepEqual((await sira('yuklendi', 'azalan')).slice(0, 2), [a.id, turev.id]);
+    assert.equal((await sira('yuklendi', 'artan'))[0], b.id);
+  });
+
   test('TV-5 var olan belge türev olarak bağlanır ve bağı kaldırılır; operatör bağlayamaz', async () => {
     const o = await orijinal('ORN-Kapak');
     const ayri = await acTamam('ORN-Kapak düzenlenmiş');
