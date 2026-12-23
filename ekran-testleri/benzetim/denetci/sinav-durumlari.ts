@@ -760,6 +760,18 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda 3')] },
   },
   {
+    ad: 'K12: firmanın kendi aldığı 3 adedin sevkiyat işi yoktur, sevk sayılır (Z13)',
+    boz(v) {
+      ekle(v, 'siparisler_siparis', { id: 2, no: 'SIP-2', para_birimi: 'TRY', durum: 'onayli' });
+      ekle(v, 'siparisler_siparis_satiri', { id: 3, siparis_id: 2, sira: 1, malzeme_no: 3, miktar: 3, birim_fiyat: 10 });
+      ekle(v, 'sevkiyat_bekleyen', { id: 3, kaynak: 'siparis', yon: 'gidis', malzeme_no: 3, adet: 3, depo_zamani: '2026-01-06T08:00:00Z', satis_siparis_satiri_id: 3 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 3, onayli_eksi: false },
+        { id: 102, tur: 'cikis', cikis_nedeni: 'sevk', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 3, onayli_eksi: false });
+    },
+    cevap(c) { c['/api/akis/siparis-asamalari']?.['asamalar']?.push({ kalemler: [{ satirId: 3, sevkEdilen: 3 }] }); },
+    yanan: {},
+  },
+  {
     ad: 'K17: kararın yazdığı sayım makineye ve istasyona ikinci kez yazıldı (4830, 4831)',
     boz: () => undefined,
     cevap(c) {

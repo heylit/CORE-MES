@@ -21,8 +21,9 @@ export default kural({
       FROM finans_belge b CROSS JOIN LATERAL (SELECT (COALESCE((SELECT sum(d.belge_tutari) FROM finans_odeme_dagilimi d WHERE d.belge_id = b.id AND d.iptal_zamani IS NULL), 0)
         + COALESCE((SELECT sum(CASE WHEN m.satis_belge_id = b.id THEN m.satis_tutari ELSE m.alis_tutari END) FROM finans_mahsup m WHERE b.id IN (m.satis_belge_id, m.alis_belge_id) AND m.iptal_zamani IS NULL), 0))::numeric(18,2) AS kapanan) k
       WHERE b.durum <> 'iptal' ORDER BY b.id`);
+    // Firmanın kendi aldığı parçanın sevkiyat işi yoktur; depodan çıkınca sevk edilmiştir.
     const sevkler = await vt.sorgu<SevkSatiri>(`
-      SELECT s.siparis_id, s.id AS satir_id, 'sipariş ' || p.no || ' satır ' || s.sira AS yer, trim_scale(COALESCE(sum(b.adet) FILTER (WHERE i.durum = 'tamamlandi' AND i.iptal_edildi IS NULL), 0))::text AS sevk
+      SELECT s.siparis_id, s.id AS satir_id, 'sipariş ' || p.no || ' satır ' || s.sira AS yer, trim_scale(COALESCE(sum(b.adet) FILTER (WHERE (i.durum = 'tamamlandi' AND i.iptal_edildi IS NULL) OR (b.is_id IS NULL AND b.depo_zamani IS NOT NULL)), 0))::text AS sevk
       FROM siparisler_siparis_satiri s JOIN siparisler_siparis p ON p.id = s.siparis_id
         LEFT JOIN uretim_emri e ON e.siparis_satiri_id = s.id
         LEFT JOIN sevkiyat_bekleyen b ON b.yon = 'gidis' AND b.kaldirildi IS NULL AND ((b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = s.id) OR (b.kaynak = 'urun' AND b.uretim_emri_id = e.id))
