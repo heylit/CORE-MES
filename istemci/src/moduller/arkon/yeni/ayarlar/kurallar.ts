@@ -61,6 +61,8 @@ export interface Cagri {
   kapandi?: boolean;
   // Üstlenme kaydının kimliği: sunucu cevaplayana kadar satır bantta bekler.
   ustlenmeKaydi?: string | undefined;
+  // Son üstlenmenin ret nedeni; yeniden denenince ekrandaki ret bildirimi bununla kaldırılır.
+  ustlenmeReti?: string | undefined;
 }
 
 // Çağrı iletisini yalnız sunucu yayar. alici: üstlenenlerin kimlikleri; boşsa çağrı üstlenilmemiştir ve ekibe gider.
@@ -104,8 +106,8 @@ export function cagriEkle<C extends Pick<Cagri, 't0' | 'ileti'>>(liste: readonly
   return l.filter((_, i) => i !== Math.max(0, iletisiz));
 }
 // Üstlenmenin sonucu: kabulde satır düşer, retle Üstlen düğmesi geri gelir.
-export const cagriUstlenmeSonucu = <C extends Pick<Cagri, 'ustlenmeKaydi'>>(liste: readonly C[], cid: string, kabul: boolean): C[] =>
-  liste.flatMap((x) => (x.ustlenmeKaydi !== cid ? [x] : kabul ? [] : [{ ...x, ustlenmeKaydi: undefined }]));
+export const cagriUstlenmeSonucu = <C extends Pick<Cagri, 'ustlenmeKaydi' | 'ustlenmeReti'>>(liste: readonly C[], cid: string, kabul: boolean, neden: string | null = null): C[] =>
+  liste.flatMap((x) => (x.ustlenmeKaydi !== cid ? [x] : kabul ? [] : [{ ...x, ustlenmeKaydi: undefined, ustlenmeReti: neden ?? undefined }]));
 export const cagriCikar = <C extends Pick<Cagri, 't0'>>(liste: readonly C[], t0: unknown): C[] => liste.filter((x) => x.t0 !== t0);
 // Başkası üstlenince ya da çağrı kapanınca satır düşer; üstlenenin henüz görmediği ileti ("çözüldü") o kapatana kadar kalır.
 export const cagriSonlandi = <C extends Pick<Cagri, 't0' | 'ustlendim' | 'kapandi'>>(liste: readonly C[], tur: 'call-ack' | 'call-done', t0: unknown): C[] =>
