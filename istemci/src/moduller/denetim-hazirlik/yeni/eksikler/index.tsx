@@ -101,6 +101,7 @@ export function Eksikler() {
           <FiltreCipleri etiket="Belge" secenekler={SUZGEC} secili={belge} sec={belgeYaz} />
           <BelgeDenetimleri belgeler={sorgu.data.belgeler.filter((b) => belge === 'hepsi' || b.belge === belge)} />
           <p className="tc-dhe-not">Kayıtlardan okunur, elle işaretlenmez. Kayıt düzelince satır kalkar.</p>
+          <p className="tc-dhe-not">Madde numaraları standart metninden henüz kontrol edilmedi; Kalite kontrol edene kadar kesin saymayın.</p>
           {eksik.length + okunamadi.length > 0
             ? <Liste etiket="Eksikler" satirlar={[...eksik, ...okunamadi]} />
             : <p>Okunan kayıtlarda eksik yok. Programın göremediği konulara elle bakın.</p>}

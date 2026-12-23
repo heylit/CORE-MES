@@ -33,6 +33,7 @@ describe('Eksikler', () => {
     expect(within(s).getByText('ve 4 kayıt daha')).toBeTruthy();
     expect(within(s).getByRole('link', { name: /^Ölçü Aletleri sayfasını aç/ }).getAttribute('href')).toBe('/kalibrasyon');
     expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText(/^Madde numaraları standart metninden henüz kontrol edilmedi/)).toBeTruthy();
   });
 
   it('belge seçilince yalnız o belgenin satırları ve sayıları kalır; okunamayan kaynak eksik sayılmaz ama listededir', async () => {
