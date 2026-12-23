@@ -9,7 +9,7 @@ import { uretimEmirleriBaglari } from '../../kablolama/uretim-emirleri.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { adimliEmirCevabi, hataliCevabi, hataliIptalAdayiCevabi, hataliIptalCevabi, hataliListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimliEmirCevabi, hataliCevabi, hataliIptalAdayiCevabi, hataliIptalCevabi, hataliListeCevabi, terminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimliEmirAyrintisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -277,5 +277,76 @@ describe('uretim-emirleri hatalı kaydı iptali (4637 D6; gerçek PostgreSQL)', 
       [b.kayitId, yoneticiId]);
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET iptal_zamani = now(), iptal_kisi_id = $2 WHERE id = $1', [b.kayitId, op().id]), /iptal_kararsiz|yalnız kararsız/);
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_hatali_kaydi SET adet = 2, iptal_zamani = now(), iptal_kisi_id = $2 WHERE id = $1', [b.kayitId, op().id]));
+  });
+
+  // 4876: terminalin hatalı kutusu ve vardiya hedefinin başı kayıttan okunur; her terminalde aynıdır.
+  const vardiya = async (istasyonId: number, baslangic: string, ie?: number, kimle = 'operator') => {
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM istasyon WHERE id = $1', [istasyonId]))!.kod;
+    return istek(kimle, 'GET', `/uretim-emirleri/terminal-vardiyasi?istasyon=${kod}&baslangic=${encodeURIComponent(baslangic)}${ie === undefined ? '' : `&isEmriId=${ie}`}`);
+  };
+  const an = async (): Promise<string> => (await o().sahip.tek<{ an: Date }>("SELECT date_trunc('milliseconds', clock_timestamp()) + interval '1 millisecond' AS an"))!.an.toISOString();
+  const bekle = () => new Promise((r) => { setTimeout(r, 5); });
+
+  test('4876 hatalı adedi: istasyonun bu vardiyadaki kayıtları; geri alınan, önceki vardiyanınki ve başka istasyonunki girmez; ikinci kişi aynısını görür', async () => {
+    const bas = await an();
+    const { id, ie2 } = await ikinciAdimda();
+    const ist = (await o().sahip.tek<{ ist: number }>('SELECT istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE id = $1', [ie2]))!.ist;
+    const hatalisi = async (b: string, kimle = 'operator') => terminalVardiyaCevabi.parse((await vardiya(ist, b, undefined, kimle)).govde).hatali;
+    assert.equal(await hatalisi(bas), 0);
+    await hatali(id, 2);
+    await bekle();
+    const ara = await an();
+    await bekle();
+    const son = await hatali(id, 1);
+    assert.deepEqual([await hatalisi(bas), await hatalisi(bas, 'operator2'), await hatalisi(ara)], [3, 3, 1]);
+    assert.equal((await iptal(id, son.kayitId)).durum, 200);
+    assert.deepEqual([await hatalisi(bas), await hatalisi(ara)], [2, 0]);
+    const baska = await istasyon();
+    assert.equal(terminalVardiyaCevabi.parse((await vardiya(baska.ist, bas)).govde).hatali, 0);
+  });
+
+  test('4876 hatalı adedi: makinesi yazılmış kayıt makinenin istasyonundadır', async () => {
+    const bas = await an();
+    const { id, ie2 } = await ikinciAdimda();
+    const ist = (await o().sahip.tek<{ ist: number }>('SELECT istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE id = $1', [ie2]))!.ist;
+    const k = await hatali(id, 2);
+    const makine = (await o().sahip.tek<{ m: number | null }>('SELECT makine_id AS m FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [k.kayitId]))!.m;
+    assert.notEqual(makine, null);
+    const baska = await istasyon();
+    await o().sahip.sorgu('UPDATE makine SET istasyon_id = $1 WHERE id = $2', [baska.ist, makine]);
+    const adet = async (i: number) => terminalVardiyaCevabi.parse((await vardiya(i, bas)).govde).hatali;
+    assert.deepEqual([await adet(ist), await adet(baska.ist)], [0, 2]);
+  });
+
+  test('4876 işin vardiya başı: bu vardiyada başlayan işte ilk kayıt, önceden sürende vardiya başı; iyi adet başın öncesi; başlamayan işte null', async () => {
+    const once = await an();
+    await bekle();
+    const { id, ie2 } = await ikinciAdimda();
+    await bekle();
+    const ist = (await o().sahip.tek<{ ist: number }>('SELECT istasyon_id AS ist FROM uretim_emirleri_is_emri WHERE id = $1', [ie2]))!.ist;
+    const isi = async (b: string) => { const c = await vardiya(ist, b, ie2); assert.equal(c.durum, 200, JSON.stringify(c.govde)); return terminalVardiyaCevabi.parse(c.govde).is; };
+    const ilk = (await o().sahip.tek<{ an: Date }>("SELECT min(zaman) AS an FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat'", [ie2]))!.an.getTime();
+    const y = await isi(once);
+    assert.deepEqual([Date.parse(y!.baslama), y!.iyi], [ilk, 0]);
+    const sonra = await an();
+    await bekle();
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 2 }));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: -1 }));
+    assert.deepEqual([Date.parse((await isi(sonra))!.baslama), (await isi(sonra))!.iyi], [Date.parse(sonra), 3], 'vardiya başından önceki üç adet yapılan sayılmaz');
+    assert.deepEqual([Date.parse((await isi(once))!.baslama), (await isi(once))!.iyi], [ilk, 0], 'sayım başı kaydırmaz');
+    const bekleyen = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1', [id]))!.id;
+    assert.equal(terminalVardiyaCevabi.parse((await vardiya(ist, once, bekleyen)).govde).is, null);
+  });
+
+  test('4876 okuma kapsamı: kişinin iş merkezi dışındaki istasyon 403, bilinmeyen istasyon 404, saatsiz başlangıç 400', async () => {
+    const a = await istasyon();
+    const b = await istasyon();
+    const im = (await o().sahip.tek<{ im: number }>('SELECT is_merkezi_id AS im FROM istasyon WHERE id = $1', [a.ist]))!.im;
+    await kisiEkle('operator3', 'operator');
+    const bas = await an();
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim('operator3').id, im]);
+    assert.deepEqual([(await vardiya(a.ist, bas, undefined, 'operator3')).durum, (await vardiya(b.ist, bas, undefined, 'operator3')).durum], [200, 403]);
+    assert.equal((await istek('operator', 'GET', `/uretim-emirleri/terminal-vardiyasi?istasyon=YOK-1&baslangic=${encodeURIComponent(bas)}`)).durum, 404);
+    assert.equal((await vardiya(a.ist, '2026-12-23')).durum, 400);
   });
 });

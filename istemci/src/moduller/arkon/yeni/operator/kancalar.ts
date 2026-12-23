@@ -1,5 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
+import { api } from '../../../../ortak/veri/api.ts';
 import { merkezKontrolIstegi, merkezUyarilari, type MerkezDosyasi } from '../../../../ortak/cizim/cekirdek/cizim-merkezi.ts';
+import type { TerminalVardiyaCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kayitIlgili, seyrelt } from '../../../../../../arkon/web/src/data/log-tepki.ts';
 import type { DurumOlayi, SayimKaydi } from '../cekirdek/oee.ts';
 import { anlikVardiya, type AnlikVardiya } from '../cekirdek/vardiya.ts';
@@ -7,7 +9,8 @@ import { ArkonDarAlanKaynagi, useArkon } from '../veri/baglam.ts';
 
 // Operatör ekranının veri kancaları (operator-parcalar.ts useShiftLog, cizim-merkezi.ts useMerkezUyarilari, baslat.ts useFit).
 
-export interface VardiyaKaydi { ev: DurumOlayi[]; cn: SayimKaydi[]; sh: AnlikVardiya; ok: boolean }
+type YerliSayim = SayimKaydi & { at: number; orderNo?: string | null; pkgId?: string | null };
+export interface VardiyaKaydi { ev: DurumOlayi[]; cn: YerliSayim[]; sh: AnlikVardiya; ok: boolean }
 
 // Bu vardiyanın durum ve sayım kayıtları: kayıt eklenince çeyrek saniye içinde, yoksa yarım dakikada bir tazelenir.
 // Durum kayıtları yedi gün geriden okunur: vardiya başındaki durumu vardiyadan önceki son kayıt söyler.
@@ -23,7 +26,7 @@ export function useVardiyaKaydi(istasyon: string, kapali: boolean): VardiyaKaydi
         depo.Log.query('events', { machine: istasyon, from: sh.s - 7 * 864e5, to: sh.e }),
         depo.Log.query('counts', { machine: istasyon, from: sh.s, to: sh.e }),
       ]);
-      dYaz({ ev: ev as unknown as DurumOlayi[], cn: cn as unknown as SayimKaydi[], sh, ok: true });
+      dYaz({ ev: ev as unknown as DurumOlayi[], cn: cn as unknown as YerliSayim[], sh, ok: true });
     } catch { /* okunamadı: önceki okuma kalır */ }
   }, [depo, istasyon, kapali, vardiyalar, tatiller]);
   useEffect(() => {
@@ -34,6 +37,30 @@ export function useVardiyaKaydi(istasyon: string, kapali: boolean): VardiyaKaydi
     return () => { birak(); s.birak(); clearInterval(t); };
   }, [oku, depo, istasyon]);
   return d;
+}
+
+// Vardiyanın sunucudaki sayıları: `hatali` okunamadıysa ya da daha okunmadıysa null; `is` okunmadıysa undefined, adım kayıtta başlamadıysa null.
+// Vardiya kaydı her tazelendiğinde (`tazele`) yeniden okunur. Geç gelen eski cevap yenisini ezmez.
+export interface TerminalVardiyasi { hatali: number | null; is: TerminalVardiyaCevabi['is'] | undefined; oku: () => void }
+export function useTerminalVardiyasi(istasyon: string, baslangic: number | null, isEmriId: number | null, tazele: unknown): TerminalVardiyasi {
+  const yer = `${istasyon}|${String(baslangic)}`;
+  const isYeri = `${yer}|${String(isEmriId)}`;
+  const [hatali, hataliYaz] = useState<{ yer: string; adet: number | null }>({ yer: '', adet: null });
+  const [is, isYaz] = useState<{ yer: string; bas: TerminalVardiyaCevabi['is'] } | null>(null);
+  const sira = useRef(0);
+  const oku = useCallback(() => {
+    const no = ++sira.current;
+    if (baslangic === null) return;
+    api.get<TerminalVardiyaCevabi>(`/uretim-emirleri/terminal-vardiyasi?istasyon=${encodeURIComponent(istasyon)}&baslangic=${encodeURIComponent(new Date(baslangic).toISOString())}${isEmriId === null ? '' : `&isEmriId=${String(isEmriId)}`}`)
+      .then((c) => {
+        if (no !== sira.current) return;
+        hataliYaz({ yer, adet: c.hatali });
+        isYaz({ yer: isYeri, bas: c.is });
+      }, () => { if (no === sira.current) hataliYaz({ yer, adet: null }); });
+  }, [istasyon, baslangic, isEmriId, yer, isYeri]);
+  useEffect(() => { oku(); }, [oku, tazele]);
+  useEffect(() => () => { sira.current++; }, []);
+  return { hatali: hatali.yer === yer ? hatali.adet : null, is: is?.yer === isYeri ? is.bas : undefined, oku };
 }
 
 const MERKEZ_YENILEME_MS = 60000;
