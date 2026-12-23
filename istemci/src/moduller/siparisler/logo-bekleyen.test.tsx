@@ -389,7 +389,7 @@ describe('Terminsiz sipariş (4763 S3)', () => {
 
 describe('Sipariş açıldıktan sonra Logo\'da değişen (4763 S5)', () => {
   const FARK: NonNullable<SiparisinLogoEksigiCevabi['fark']> = {
-    logoKayitNo: 702, logoNo: 'ORN-LS-702', okuma: '2026-12-20T08:00:00.000Z', iptal: null, farklar: [
+    logoKayitNo: 702, logoNo: 'ORN-LS-702', okuma: '2026-12-20T08:00:00.000Z', iptal: null, paraBirimi: 'EUR', farklar: [
       { ref: 1, kod: 'ORN-K-9', alan: 'miktar', eski: '20.000', yeni: '1250.5' }, { ref: 1, kod: 'ORN-K-9', alan: 'termin', eski: null, yeni: '2027-01-15' },
       { ref: 1, kod: 'ORN-K-9', alan: 'fiyat', eski: null, yeni: null }, { ref: 2, kod: 'ORN-K-8', alan: 'satir', eski: null, yeni: 'eklendi' },
       { ref: null, kod: null, alan: 'durum', eski: null, yeni: 'oneri' },

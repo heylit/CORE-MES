@@ -37,6 +37,8 @@ export interface SiparisEmriGirdisi {
   onaylayan: { ad: string; zaman: number } | null;
   /** 4763: Logo'dan eksik gelen belgede neyin eksik olduğu; doluysa kâğıt "EKSİK BELGE" ibaresi taşır. */
   eksik?: string | null;
+  /** Kalem termini bilinmeyen belgede "Teslim tarihi" satırı; verilmezse tarihler tabloda yazar. */
+  teslimTarihi?: string;
 }
 
 export interface SiparisEmriToplami { satirlar: { tutar: number | null; kdv: number | null }[]; ara: number | null; kdv: number | null; genel: number | null }
@@ -88,7 +90,7 @@ export function siparisEmriHTML(g: SiparisEmriGirdisi, a: SiparisEmriAyari, logo
     <div class="ekf-iki">${kutu("Tedarikçi", satirlar(g.tedarikci.ad, [g.tedarikci.kod ? `Cari kodu: ${g.tedarikci.kod}` : "", g.tedarikci.eposta ? `E-posta: ${g.tedarikci.eposta}` : ""]))}
       ${kutu("Siparişi veren", satirlar(g.veren.kurum, [[g.veren.birim, g.veren.hazirlayan].filter(Boolean).join(" · "), g.veren.eposta ? `E-posta: ${g.veren.eposta}` : ""]))}</div>
     <div class="ekf-iki">${kutu("Ödeme ve fiyat", bilgi([["Ödeme planı", g.odeme], ["Para birimi", para]]))}
-      ${kutu("Teslimat", bilgi([["Teslim yeri", g.teslimYeri], ["Teslim tarihi", "Kalem bazında, tabloda belirtilmiştir"]]))}</div>
+      ${kutu("Teslimat", bilgi([["Teslim yeri", g.teslimYeri], ["Teslim tarihi", g.teslimTarihi ?? "Kalem bazında, tabloda belirtilmiştir"]]))}</div>
     <p class="ekf-giris">Aşağıda belirtilen malzeme ve hizmetlerin, yazılı fiyat, miktar ve teslim tarihlerine uygun olarak teslim edilmesini rica ederiz.</p>
     <table class="ekf-kalem ekf-sip">
       <thead><tr><th class="c">No</th><th>Malzeme / hizmet tanımı ve kodu</th><th class="r">Miktar</th><th class="c">Birim</th><th class="r">Birim fiyat</th><th class="c">KDV %</th><th class="r">Tutar</th><th class="c">Teslim tarihi</th></tr></thead>

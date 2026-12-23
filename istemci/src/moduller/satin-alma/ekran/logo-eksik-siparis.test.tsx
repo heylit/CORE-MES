@@ -216,6 +216,9 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
     // Üç ondalıklı miktar binlik sayılmaz: 12,375 x 10 = 123,75.
     expect(p.getByText('12,375')).toBeTruthy();
     expect(p.getAllByText('123,75').length).toBeGreaterThan(0);
+    // Hangi kalemin termini olduğu bilinmez: belgeninki üstte yazar, kalem sütunu boş kalır.
+    expect(p.getByText('En erken 08.12.2099')).toBeTruthy();
+    expect(p.queryByText('Kalem bazında, tabloda belirtilmiştir')).toBeNull();
     fireEvent.click(p.getAllByRole('button', { name: 'Kapat' })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'ORN-SP-2 sipariş emri PDF' }));
     expect(await screen.findByText(/EKSİK BELGE: Logo'dan eksik geldi \(2 satır\)/)).toBeTruthy();
@@ -223,6 +226,12 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
     fireEvent.click(screen.getByRole('button', { name: 'ORN-SP-1 sipariş emri PDF' }));
     await screen.findByText('SATINALMA SİPARİŞ EMRİ');
     expect(screen.queryByText(/EKSİK BELGE/)).toBeNull();
+    expect(screen.getByText('Kalem bazında, tabloda belirtilmiştir')).toBeTruthy();
+    cleanup();
+    bekleyenler = { ...BEKLEYENLER, belgeler: [{ ...BELGE, termin: null }] };
+    ac('liste', '/satin-alma/siparisler', ['satin-alma.oku', 'satin-alma.fiyat-oku']);
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-SA-0070 eksik belge PDF' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Satınalma Sipariş Emri' })).getByText('Termin yok')).toBeTruthy();
   });
 
   it('fiyat görmeyende tutar ve PDF yok, eksik ve satır görünür', async () => {
@@ -304,7 +313,8 @@ describe('Satın alma: Logo belgesinin sayfası (4763 S4)', () => {
 describe('Satın alma siparişi: Logo\'da değişen ve toplu malzeme (4763 S5)', () => {
   it('listede "Logo\'da değişti" yazar, eksiği olanlara girer; sipariş sayfasında fark uyarısı çıkar', async () => {
     bekleyenler = { ...BEKLEYENLER, eksikler: [{ siparisId: 12, eksik: { ...EKSIK_YOK, logodaDegisti: true } }] };
-    kalan = { eksik: null, fark: { logoKayitNo: 405, logoNo: 'ORN-LSA-405', okuma: '2026-12-20T08:00:00.000Z', iptal: 'ORN iptal nedeni', farklar: [{ ref: 1, kod: 'ORN-K-8', alan: 'miktar', eski: '10', yeni: '8' }] } };
+    kalan = { eksik: null, fark: { logoKayitNo: 405, logoNo: 'ORN-LSA-405', okuma: '2026-12-20T08:00:00.000Z', iptal: 'ORN iptal nedeni', paraBirimi: 'EUR', farklar: [
+      { ref: 1, kod: 'ORN-K-8', alan: 'miktar', eski: '10', yeni: '8' }, { ref: 1, kod: 'ORN-K-8', alan: 'fiyat', eski: '100', yeni: '110.5' }] } };
     ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olanlar 2' }));
     fireEvent.click(satir('ORN-SP-2').getByRole('button', { name: 'ORN-SP-2 eksiği: Logo\'da değişti' }));
@@ -314,7 +324,14 @@ describe('Satın alma siparişi: Logo\'da değişen ve toplu malzeme (4763 S5)',
     ac('sayfa');
     const b = within(await screen.findByRole('region', { name: 'Logo\'da değişenler' }));
     expect(b.getByRole('button', { name: 'Gördüm' })).toBeTruthy();
-    expect(within(b.getAllByRole('row')[1]!).getAllByRole('cell').map((h) => h.textContent)).toEqual(['ORN-K-8', 'Miktar', '10', '8']);
+    expect(b.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((h) => h.textContent)))
+      .toEqual([['ORN-K-8', 'Miktar', '10', '8'], ['ORN-K-8', 'Birim fiyat', '100,00 EUR', '110,50 EUR']]);
+    // Dövizin kendisi değiştiyse eski fiyat eski, yeni fiyat yeni dövizle yazar.
+    cleanup();
+    kalan = { ...kalan, fark: { ...kalan.fark!, farklar: [{ ref: null, kod: null, alan: 'para', eski: 'USD', yeni: 'EUR' }, { ref: 1, kod: 'ORN-K-8', alan: 'fiyat', eski: '100', yeni: '90' }] } };
+    ac('sayfa');
+    const d = within(await screen.findByRole('region', { name: 'Logo\'da değişenler' }));
+    expect(d.getByRole('row', { name: 'ORN-K-8 Birim fiyat 100,00 USD 90,00 EUR' })).toBeTruthy();
   });
 
   it('başka sayfadan açılan sipariş emri de satırı Logo\'da kalıyorsa "EKSİK BELGE" taşır', async () => {

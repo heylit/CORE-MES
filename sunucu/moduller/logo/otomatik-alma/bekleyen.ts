@@ -104,7 +104,7 @@ export async function siparisinLogoEksigi(db: Db, tur: LogoOtomatikAlmaTuru, sip
   // Fiyatı görmeyen fiyatın değiştiğini görür, değerlerini görmez.
   const farklar = x.farklar.map((f) => (f.alan === 'fiyat' && !fiyatGorur ? { ...f, eski: null, yeni: null } : f));
   const fark = (farklar.length === 0 && x.iptalUyarisi === null) || x.okuma === null ? null
-    : { logoKayitNo: x.logoKayitNo, logoNo: x.logoNo, okuma: x.okuma, iptal: x.iptalUyarisi, farklar };
+    : { logoKayitNo: x.logoKayitNo, logoNo: x.logoNo, okuma: x.okuma, iptal: x.iptalUyarisi, paraBirimi: x.paraBirimi, farklar };
   if (x.eksikSatir === 0) return { fark, eksik: null };
   const eksikler = x.satirlar.filter((k) => { const e = belgeEksigi([k], { firma: false, termin: false, fiyat: 0, bekler: false }); return e.malzeme + e.satir + e.eklenecek > 0; });
   return {

@@ -27,7 +27,7 @@ const FARK_ADI: Readonly<Record<LogoSiparisFarki['alan'], string>> = {
   durum: 'Durum', firma: 'Firma kodu', para: 'Döviz', malzeme: 'Malzeme kodu', miktar: 'Miktar', fiyat: 'Birim fiyat', termin: 'Termin', satir: 'Satır',
 };
 const SATIR_OLAYI: Readonly<Record<string, string>> = { eklendi: 'Logo\'da eklendi', silindi: 'Logo\'da silindi', iptal: 'Logo\'da iptal edildi' };
-function farkDegeri(f: LogoSiparisFarki, d: string | null): string {
+function farkDegeri(f: LogoSiparisFarki, d: string | null, paraBirimi: string | null): string {
   if (f.alan === 'satir') return d === null ? '—' : SATIR_OLAYI[d] ?? d;
   if (f.alan === 'durum') return d === 'oneri' ? 'Öneri' : '—';
   // Fiyatı görmeyen kişiye değer gelmez; değiştiğini yine görür.
@@ -35,7 +35,7 @@ function farkDegeri(f: LogoSiparisFarki, d: string | null): string {
   if (d === null) return f.alan === 'termin' ? 'Termin yok' : '—';
   if (f.alan === 'termin') return tarihMetni(d);
   if (f.alan === 'miktar') return aynaMiktarMetni({ miktar: d, birim: null }) ?? '—';
-  return f.alan === 'fiyat' ? aynaParaMetni(d, null) : d;
+  return f.alan === 'fiyat' ? aynaParaMetni(d, paraBirimi) : d;
 }
 
 export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
@@ -50,6 +50,8 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
     onError: (h) => { bildir('hata', hataIletisi(h, 'Uyarı kapatılamadı')); },
     onSettled: tazele,
   });
+  const para = fark.farklar.find((f) => f.alan === 'para');
+  const [eskiPara, yeniPara] = para === undefined ? [fark.paraBirimi, fark.paraBirimi] : [para.eski, para.yeni];
   return (
     <section className="tc-ayna-ayrinti" aria-label="Logo'da değişenler">
       <Bant ton={kapali ? 'bilgi' : 'uyari'} rol="note" baslik={`Logo ${fark.logoNo}: sipariş açıldıktan sonra Logo'da değişti`}
@@ -64,7 +66,7 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
             <tbody>{fark.farklar.map((f) => (
               <tr key={`${f.alan}-${String(f.ref)}`}>
                 <td data-baslik="Malzeme">{f.kod ?? (f.ref === null ? 'Sipariş' : '—')}</td><td data-baslik="Değişen">{FARK_ADI[f.alan]}</td>
-                <td data-baslik="Alındığında">{farkDegeri(f, f.eski)}</td><td data-baslik="Logo'da şimdi"><b>{farkDegeri(f, f.yeni)}</b></td>
+                <td data-baslik="Alındığında">{farkDegeri(f, f.eski, eskiPara)}</td><td data-baslik="Logo'da şimdi"><b>{farkDegeri(f, f.yeni, yeniPara)}</b></td>
               </tr>
             ))}</tbody>
           </table>

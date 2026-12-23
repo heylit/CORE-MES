@@ -90,7 +90,9 @@ export const siparisinLogoEksigiCevabi = z.object({
   // Logo'daki son hali siparişten farklıysa; iptal: Logo'da iptal ya da silindi ama CORE siparişi iptal edilemedi (nedeni). okuma: "Gördüm"
   // komutu bu anı geri gönderir, arada yeniden değiştiyse reddedilir.
   fark: z.object({
-    logoKayitNo: z.number().int().positive(), logoNo: z.string(), okuma: z.string(), iptal: z.string().nullable(), farklar: z.array(logoSiparisFarkiSemasi),
+    logoKayitNo: z.number().int().positive(), logoNo: z.string(), okuma: z.string(), iptal: z.string().nullable(),
+    // Birim fiyatların dövizi; dövizin kendisi değiştiyse farkın 'para' satırı eskisini ve yenisini taşır.
+    paraBirimi: z.string().nullable(), farklar: z.array(logoSiparisFarkiSemasi),
   }).nullable(),
   // Açılmış siparişe girmemiş Logo satırları; sipariş Logo'dan alınmadıysa ya da eksiği yoksa null.
   eksik: z.object({ logoKayitNo: z.number().int().positive(), logoNo: z.string(), paraBirimi: z.string().nullable(), ozet: logoEksigiSemasi, nedenler: z.array(z.string()), satirlar: z.array(logoAynaKalemi) }).nullable(),

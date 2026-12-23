@@ -91,6 +91,8 @@ export function logoBelgesininEmri(b: LogoBekleyenBelge, logo: string | null): H
         ad: k.ad ?? k.kod ?? 'Adı okunamadı', kod: k.kod ?? '', ek: k.eksik === null ? [] : [k.eksik], miktar: sayiya(k.miktar), birim: k.birim ?? '', net: sayiya(k.birimFiyat), teslim: '',
       })),
       nakliye: null, kdvOrani: null, onaylayan: null, eksik: eksikOzeti(b.eksik) ?? BEKLEYEN_HALI[b.hal].metin,
+      // Hangi kalemin olduğu bilinmediği için tabloya yazılmaz.
+      teslimTarihi: b.termin === null ? 'Termin yok' : `En erken ${tarihMetni(b.termin)}`,
     }, ayar, logo),
   };
 }
