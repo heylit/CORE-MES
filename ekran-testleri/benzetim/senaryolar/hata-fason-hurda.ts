@@ -16,7 +16,7 @@ export default senaryo({
     const p = await a.parca(ist, { fasonOp: { opNo: 20, firmaId }, donusKontrolu: 'adet_hasar' });
     const e = await a.emirAc(p, ist, 10);
     await a.malzemeVer(e, await a.malzemeGelsin(p.hammaddeNo, 10));
-    const [op10, op20] = e.isler as [IsEmri, IsEmri, IsEmri];
+    const [op10, op20, op30] = e.isler as [IsEmri, IsEmri, IsEmri];
     await a.tamamla(e, op10, 10);
     await a.tamam(PLANLAMA, 'fasona 10 gönder', 'POST', `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op20.id)}/fason-gidis`, { adet: 10 });
 
@@ -36,9 +36,10 @@ export default senaryo({
     });
     await a.tamam(PLANLAMA, 'fasonu tamamla', 'POST', `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op20.id)}/fason-tamamla`);
     await a.sayilar(DEPO, 'Y16: 10 = 8 + 2 + 0, satır kapanır', '4731 S5: firmada hurda dönmüş sayılır, satır onu beklemez',
-      { giden: 10, donen: 8, hurda: 2, firmada: 0, durum: 'tamam', donecek: 0 }, async () => {
+      { giden: 10, donen: 8, hurda: 2, firmada: 0, durum: 'tamam', donecek: 0, siradakiBekler: 8 }, async () => {
         const kalan = liste(await a.oku(DEPO, `/api/stok/fason-isleri?isEmriId=${String(op20.id)}`), 'isler').filter((x) => alan(x, 'isEmriId') === op20.id);
-        return { ...await oku(), donecek: kalan.length };
+        const giren = await a.oku(PLANLAMA, `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op30.id)}/giren-siniri`);
+        return { ...await oku(), donecek: kalan.length, siradakiBekler: sayi(giren, 'giren') };
       });
   }),
 });
