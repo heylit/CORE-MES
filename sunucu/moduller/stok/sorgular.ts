@@ -54,7 +54,7 @@ export {
   istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emirlerinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, emrinDepodakiKonumlari, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, geriAlinmamisSevkAdedi, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, kartPartiKaynaklari, gozdekiKullanilamazKalite,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emirlerinIstasyonEksileri, emirlerinIstasyonArtilari, emrinKonumdakiNeti, emrinStatuCevirmeleri, emrinEksiCevirmesi, type GeriAlinacakCikis, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi, emirlerinElleAkisi,
-  geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
+  geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, emrinStatudenTukettigi, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, fasonGidisKaynaklari, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
 export { type EmirParcaYeri, emirlerinParcaYerleri } from './sorgular/uretim/sorgular.ts';

@@ -30,7 +30,7 @@ export {
 // 4677: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type AcikSmartesAdimi, acikSmartesAdimlari, emrinSmartesSatirlari, smartesEmriKapandiMi, uretimIziVarMi } from './sorgular/emir/sorgular.ts';
 export { bekleyenIsEmriIceriginiYaz } from './sorgular/is-emri/sorgular.ts';
-export { emirAlanlariYaz } from './sorgular/ust-emir/sorgular.ts';
+export { emirAlanlariYaz, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // 4477: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { gkkKabulAdediYaz, stogaYansiyanlariGetir, stogaYansiyanYaz, adimSonSaglamSayimi, adimSonSayimIstasyonu, bolunmusMu } from './sorgular/is-emri/sorgular.ts';
 // 4298: ayrı satırda; uzun ithal listesi her trende çakışmasın.

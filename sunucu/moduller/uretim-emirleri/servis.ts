@@ -1508,6 +1508,7 @@ type SayimSecenegi = { kararBekliyor?: boolean; duzeltebilir?: boolean; isEmriId
 // 4657 (kart madde 5, Risk k1-k2): eksi sağlam (terminal, SmartES, elle) öncülün sağlamını fasona gidenin altına indiremez. Ölçüm emir
 // kilidi altında, gidişle aynı kilit.
 export async function emirSayim(db: Db, kisiId: number, id: number, govde: SayimKaydi, secenek: SayimSecenegi = {}): Promise<{ emir: Emir; uyari: string | null }> {
+  if (govde.adet > 0) await sorgular.ustleriPaylas(db, id);
   if (govde.tur !== 'saglam' || govde.adet >= 0) return emirSayimYaz(db, kisiId, id, govde, secenek);
   await ustuOnceKilitle(db, id);
   await sorgular.emirKilitle(db, id);

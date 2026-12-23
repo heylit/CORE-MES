@@ -551,6 +551,17 @@ export async function emirleriPaylas(db: Db, emirIdler: readonly number[]): Prom
   if (emirIdler.length > 0) await db.sorgu('SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) ORDER BY id FOR SHARE', [emirIdler]);
 }
 
+// 4756: kolun sayımı üst emrin ayrılanından pay alır (kol-payi). Üstler kolu kilitlemeden önce kimlik sırasıyla paylaşımlı kilitlenir; bölme,
+// katılma ve iptal de üstten kola kilitler.
+export async function ustleriPaylas(db: Db, emirId: number): Promise<void> {
+  await db.sorgu(
+    `WITH RECURSIVE u(id, derinlik) AS (
+       SELECT e.ust_emir_id, 1 FROM uretim_emri e WHERE e.id = $1
+       UNION ALL
+       SELECT e.ust_emir_id, u.derinlik + 1 FROM u JOIN uretim_emri e ON e.id = u.id WHERE u.derinlik < 20)
+     SELECT e.id FROM uretim_emri e WHERE e.id IN (SELECT u.id FROM u) ORDER BY e.id FOR KEY SHARE`, [emirId]);
+}
+
 // Emre bağlı satır açan işlem emri yabancı anahtarla zaten kilitler; stok bunu lot ve bakiyeden önce alır, çünkü sayım ve hatalı kaydı da önce emri
 // kilitler. Aynı emre yazan stok işlemleri birbirini beklemez.
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
