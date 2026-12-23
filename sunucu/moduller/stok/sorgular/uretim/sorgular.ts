@@ -599,6 +599,26 @@ export const emrinLotsuzUrunleri = (db: Db, a: { uretimEmriId: number; malzemeId
       WHERE b.malzeme_id = $2 AND b.parti_id IS NULL AND b.statu_id IS NOT NULL AND b.statu_id IS DISTINCT FROM $3::int AND b.miktar > 0 AND n.net > 0
         AND k.tur NOT IN ('fason', 'yolda')
       ORDER BY (b.konum_id = $4) DESC, b.id`, [a.uretimEmriId, a.malzemeId, a.haricStatuId, a.onceKonumId]);
+// 4748 D1b: emrin lotsuz ürününün geri alınmamış üretime sarfı ve hurdası, en yenisi önce: verilen statüden bu emrin lotsuz çevirmeleriyle
+// (geri çevrilen düşülmüş) ulaşılan statüler; önceki adımın çıkışı girmez. Elle yazılan (iş emirsiz), devreye alma sarfı ve lot bekleyen
+// kartın düşümü sayımın değildir.
+export interface LotsuzCikis {
+  hareketId: number; konumId: number; statuId: number; kaliteDurumu: KaliteDurumu; miktar: string; onayliEksi: boolean; neden: 'uretime_sarf' | 'fire'; isEmriId: number; aciklama: string | null;
+}
+export const emrinLotsuzCikislari = (db: Db, a: { uretimEmriId: number; malzemeId: number; statuId: number | null }): Promise<LotsuzCikis[]> =>
+  db.sorgu(
+    `WITH RECURSIVE h AS (SELECT * FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND parti_id IS NULL),
+       y AS (SELECT kaynak_statu_id AS k, hedef_statu_id AS v, sum(miktar) AS m FROM h
+              WHERE tur = 'transfer' AND kaynak_statu_id IS DISTINCT FROM hedef_statu_id GROUP BY 1, 2),
+       n AS (SELECT y.k, y.v FROM y LEFT JOIN y t ON t.k IS NOT DISTINCT FROM y.v AND t.v IS NOT DISTINCT FROM y.k WHERE y.m > COALESCE(t.m, 0)),
+       ileri(statu) AS (SELECT n.v FROM n WHERE n.k IS NOT DISTINCT FROM $3::int UNION SELECT n.v FROM ileri i JOIN n ON n.k IS NOT DISTINCT FROM i.statu)
+     SELECT h.id AS "hareketId", h.kaynak_konum_id AS "konumId", h.kaynak_statu_id AS "statuId", COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu", h.miktar::text AS miktar,
+            h.onayli_eksi AS "onayliEksi", h.cikis_nedeni AS neden, h.is_emri_id AS "isEmriId", h.aciklama
+       FROM h WHERE h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND h.is_emri_id IS NOT NULL
+        AND h.kaynak_statu_id IN (SELECT statu FROM ileri WHERE statu IS DISTINCT FROM $3::int)
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT EXISTS (SELECT 1 FROM stok_refakat_istisna_dusumu i WHERE i.hareket_id = h.id)
+        AND NOT ${devreyeFisiSql('h')}
+      ORDER BY h.id DESC`, [a.uretimEmriId, a.malzemeId, a.statuId]);
 // Emre yazılmış, geri alınmamış üretime sarflar (en yenisi önce): sayım düşünce sarf bunlardan geri alınır.
 // Elle sarf (iş emirsiz) ve devreye almanın sarfı (4760) sayımla geri alınmaz (denetim #1): sayım onu düşmemiştir.
 export const geriAlinmamisSarflar = (db: Db, uretimEmriId: number, malzemeId: number): Promise<GeriAlinacakCikis[]> =>
