@@ -599,7 +599,7 @@ export async function emrinStatuCevirmeleri(
 export const statudekiEmirPaylari = (db: Db, a: { malzemeId: number; konumId: number; statuId: number | null }): Promise<{ uretimEmriId: number; miktar: string; partiler: (number | null)[] }[]> =>
   db.sorgu(
     `SELECT x.emir AS "uretimEmriId", sum(x.miktar)::text AS miktar, COALESCE(array_agg(DISTINCT x.parti::float8) FILTER (WHERE x.giren), '{}') AS partiler
-       FROM (SELECT h.uretim_emri_id AS emir, h.parti_id AS parti, h.miktar, true AS giren FROM stok_hareketi h
+       FROM (SELECT h.uretim_emri_id AS emir, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.miktar, true AS giren FROM stok_hareketi h
               WHERE h.malzeme_id = $1 AND h.hedef_konum_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.uretim_emri_id IS NOT NULL
              UNION ALL
              SELECT h.uretim_emri_id, h.parti_id, -h.miktar, false FROM stok_hareketi h
