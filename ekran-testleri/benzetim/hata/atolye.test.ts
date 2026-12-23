@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
-import { ATOLYE_ROLLERI, DEPO, OPERATOR, hataKos } from './atolye.ts';
-import type { Atolye, Emir, Istasyon } from './atolye.ts';
+import { ATOLYE_ROLLERI, Atolye, DEPO, OPERATOR, hataKos } from './atolye.ts';
+import type { Emir, Istasyon } from './atolye.ts';
 import { reddet, sahteKos, tamam } from './sahte-sunucu.ts';
 import type { Sahte } from './sahte-sunucu.ts';
 import { senaryo } from '../senaryo.ts';
@@ -61,5 +61,18 @@ describe('hata atölyesi', () => {
     assert.equal(await acilan(async (a, [t, f]) => { await basla(a, t!, 7); await basla(a, t!, 8); await a.bitir(isAc(t!, 8)); await basla(a, f!, 9); }), 6);
     assert.equal(await acilan(async (a, ist) => { ist.forEach((x) => { a.tut(x); }); await Promise.resolve(); }), 6);
     assert.equal(await acilan(async (a) => { await a.tamam(DEPO, 'düşen', 'GET', '/api/x'); }, { yanit: (c) => (c.yol === '/api/x' ? reddet(500, 'x') : undefined) }), 6);
+  });
+  it('ertesi güne kalan tezgâh o gün yalnız bir kopyaya verilir', async () => {
+    const verilen: string[] = [];
+    await sahteKos(senaryo({ ad: 'hata-deneme', kopya: 2, roller: ATOLYE_ROLLERI, kos: (b) => hataKos(b, async (a) => {
+      for (const x of await a.istasyonlar(['torna', 'freze'])) verilen.push(`${String(b.gun)}/${x.kod}`);
+    }) }), {}, 2);
+    assert.equal(verilen.length, 8);
+    assert.equal(new Set(verilen).size, 8);
+  });
+  it('gece yarısından sonra atölyenin günü tesis günüdür', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T22:30:00Z') });
+    const b = { rastgele: { aralik: () => 0 } } as unknown as ConstructorParameters<typeof Atolye>[0];
+    assert.equal(new Atolye(b).bugun, '2026-12-24');
   });
 });

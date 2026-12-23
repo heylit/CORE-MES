@@ -12,10 +12,15 @@ const hal = (a: number, b: number, hamA = 5, hamB = 0): Lotlar => [
 const yazilan = (k: Kurulum): number => k.cagrilar.filter((c) => c.yol.endsWith('/kaydet') && c.yol.includes('uretim-girisi') && c.rol === 'ornek.yonetici'
   && JSON.stringify(c.govde).includes('"hurda"')).length;
 
-function sunucu(o: { duzelmis?: Lotlar; donmus?: Lotlar; yetkisiz?: true; eskiSekme?: true } = {}): Sahte {
+// Ret aldığı hâlde yazan sunucu: kaydı geri çevrilen kişinin sayısı yine de işlenmiştir.
+const retli = (k: Kurulum, rol: string, hurdasiz: boolean): boolean => k.cagrilar.some((c) => c.yol.endsWith('tablosu/kaydet') && c.rol === rol
+  && JSON.stringify(c.govde).includes('"hurda"') !== hurdasiz);
+
+function sunucu(o: { izBirakan?: 'mudur' | 'sekme'; duzelmis?: Lotlar; donmus?: Lotlar; yetkisiz?: true; eskiSekme?: true } = {}): Sahte {
   const sayi = (k: Kurulum): { saglam: number; hurda: number } => (yazilan(k) === 1 ? { saglam: 5, hurda: 5 } : { saglam: 10, hurda: 0 });
   return {
-    bakiye: (k) => [hal(6, 4), o.duzelmis ?? hal(5, 0), o.donmus ?? hal(6, 4)][yazilan(k)] ?? [],
+    bakiye: (k) => (o.izBirakan === 'mudur' && yazilan(k) === 0 && retli(k, 'ornek.mudur', false)) || (o.izBirakan === 'sekme' && yazilan(k) === 1 && retli(k, 'ornek.yonetici', true))
+      ? hal(1, 1) : [hal(6, 4), o.duzelmis ?? hal(5, 0), o.donmus ?? hal(6, 4)][yazilan(k)] ?? [],
     is: (k) => ({ 10: { sayim: { ...sayi(k), hatali: 0 } } }),
     yanit: (c, _sira, k) => {
       if (c.yol.endsWith('/elle-hareket/secenekler')) return tamam({ operatorler: [{ id: 8 }], hurdaNedenleri: [{ id: 7 }] });
@@ -45,5 +50,9 @@ describe('Y7: üretim masasından düzeltme', () => {
   it('yetkisiz müdürün ya da eski sekmenin kaydı kabul edilirse düşer', async () => {
     assert.match((await sahteKos(senaryo, sunucu({ yetkisiz: true }))).dusen.join(), /yetkisi olmayan müdür.*: 200/);
     assert.match((await sahteKos(senaryo, sunucu({ eskiSekme: true }))).dusen.join(), /eski sekmeden gelen kayıt reddedilir: 200/);
+  });
+  it('reddedilen kayıt yine de yazmışsa düşer', async () => {
+    assert.match((await sahteKos(senaryo, sunucu({ izBirakan: 'mudur' }))).dusen.join(), /yetkisiz kayıt hiçbir şey yazmaz/);
+    assert.match((await sahteKos(senaryo, sunucu({ izBirakan: 'sekme' }))).dusen.join(), /reddedilen kayıt iz bırakmaz/);
   });
 });
