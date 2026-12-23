@@ -619,14 +619,25 @@
 .tc-rr1-ftab-kok { border-top: var(--b-1) solid var(--hazard); }
 .tc-rr1-ftab-hd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); margin-bottom: var(--b-2); }
 .tc-rr1-ftlink { text-align: center; font-weight: 700; color: var(--muted); font-size: var(--yazi-s); margin: calc(var(--b-2) * -1) 0; }
-.tc-rr1-ftab > .tc-rr1-add { align-self: flex-start; }
+.tc-rr1-ekle-satiri { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--b-2); }
+/* Hızlı ekleme: kutu ve altında yazılanın ne olacağı. */
+.tc-rr1-hizli { display: flex; flex-direction: column; gap: var(--b-1); scroll-margin-block: var(--b-6); flex: 1 1 calc(var(--b-6) * 8); min-width: 0; max-width: calc(var(--b-6) * 18); }
+.tc-rr1-hizli-kutu { position: relative; display: flex; align-items: center; }
+.tc-rr1-hizli-kutu > svg { position: absolute; left: var(--b-2); color: var(--done); pointer-events: none; }
+.tc-rr1-hizli-kutu > .tc-rr1-metin { width: 100%; min-height: var(--dokunma); padding-left: calc(var(--b-6) + var(--b-1)); }
+.tc-rr1-hizli > small { font-size: var(--yazi-xs); overflow-wrap: anywhere; }
+.tc-rr1-hizli-liste {
+  list-style: none; margin: 0; padding: var(--b-1); overflow-y: auto; inline-size: min(calc(var(--b-6) * 12), calc(100vw - 2 * var(--b-2)));
+  background: var(--panel-solid); border: 1px solid var(--edge2); border-radius: var(--yari-2); box-shadow: var(--shadow);
+}
+.tc-rr1-hizli-liste > .tc-ksecici-secenek { align-items: center; min-block-size: var(--alan-boy); }
 .tc-rr1-ftutamak { display: inline-flex; flex: none; color: var(--muted); cursor: grab; }
 /* Satır bir adımdır. Kutular düz yazı gibi durur, çerçeve üstüne gelince ve odakta çıkar: 24 adım bir bakışta okunur. */
 .tc-rr1-at { width: 100%; border-collapse: collapse; font-size: var(--yazi-s); }
 .tc-rr1-at th { padding: var(--b-1); font-size: var(--yazi-xs); font-weight: 600; color: var(--muted); text-align: left; white-space: nowrap; border-bottom: var(--pay-ince) solid var(--edge2); }
 .tc-rr1-at td { padding: var(--pay-ince) var(--b-1); border-bottom: 1px solid var(--edge); vertical-align: middle; }
 .tc-rr1-at tbody tr:hover td { background: var(--panel2); }
-.tc-rr1-at tr[data-secili] td { background: color-mix(in srgb, var(--done) 12%, var(--panel-solid)); }
+.tc-rr1-at tbody tr[data-secili] td { background: color-mix(in srgb, var(--done) 12%, var(--panel-solid)); }
 .tc-rr1-at tr.tc-rr1-birak td { box-shadow: inset 0 var(--pay-ince) 0 var(--done); }
 .tc-rr1-at-isaret { width: var(--isaret-boy); }
 .tc-rr1-at-isaret label { display: inline-flex; align-items: center; justify-content: center; min-width: var(--isaret-boy); min-height: var(--isaret-boy); cursor: pointer; }
@@ -698,7 +709,7 @@
     display: grid; grid-template-columns: auto minmax(0, 1fr) repeat(2, calc(var(--b-6) * 2.25)); align-items: end; padding-bottom: var(--b-1); border-top: 1px solid var(--edge);
   }
   .tc-rr1-at tbody tr:hover { background: var(--panel2); }
-  .tc-rr1-at tr[data-secili] { background: color-mix(in srgb, var(--done) 12%, var(--panel-solid)); }
+  .tc-rr1-at tbody tr[data-secili] { background: color-mix(in srgb, var(--done) 12%, var(--panel-solid)); }
   .tc-rr1-at tbody tr td, .tc-rr1-at tbody tr:hover td, .tc-rr1-at tbody tr[data-secili] td { background: transparent; border-bottom: 0; }
   .tc-rr1-at-ad:focus-visible { outline-offset: calc(-1 * var(--pay-ince)); }
   .tc-rr1-at-opic { flex-wrap: wrap; }
@@ -1294,9 +1305,10 @@
   background: var(--panel-solid); color: var(--ink); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1);
 }
 .tc-rr1-opserit-sec:hover, .tc-rr1-opserit-sec[aria-expanded='true'] { border-color: var(--ink); }
+/* Telefonda hızlı ekleme kutusu kendi satırındadır. */
+@media (max-width: 767px) { .tc-rr1-opserit { flex-wrap: wrap; } .tc-rr1-opserit > .tc-rr1-hizli { flex-basis: 100%; max-width: none; } }
 /* Satır sürüklenirken liste hattı örtmez. */
 .tc-rr1-ekle-suruk { opacity: 0; pointer-events: none; }
-.tc-rr1-opserit-hedef { flex: none; color: var(--muted); font-size: var(--yazi-xs); white-space: nowrap; }
 /* 4631: panelin temel satırı (operasyon, istasyon, hazırlık, işlem) ve tek satırlık girdi/çıktı. */
 .tc-rr1-temel-akis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); margin: var(--b-1) 0 var(--b-2); font-size: var(--yazi-s); color: var(--ink); }
 .tc-rr1-temel-akis small { color: var(--muted); font-weight: 600; }

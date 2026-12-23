@@ -246,11 +246,14 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   // 4631: paletten dokunulan operasyon seçili adımın ardına, seçim yoksa ana hattın son adımının ardına girer.
   const paletYeri = seciliAdimi ?? [...liste].reverse().find((x) => adimDali(x) === null) ?? liste.at(-1);
   const paletHedefi = paletYeri ? `${adimAdi(paletYeri)} ardına` : 'rotanın başına';
-  const paletEkle = (op: Operasyon) => {
-    const yeni = yeniAdim(op, yeniKimlik());
+  const adimiEkle = (yeni: Adim, op: Operasyon): boolean => {
     const l2 = kolaEkle(r.duzen.adimlar(kok.id), paletYeri?.id ?? null, yeni);
-    if (r.duzen.degistir(kok.id, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) {
-      r.sec({ tur: 'adim', urunId: kok.id, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: kok.miktar });
+    if (!r.duzen.degistir(kok.id, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) return false;
+    r.sec({ tur: 'adim', urunId: kok.id, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: kok.miktar });
+    return true;
+  };
+  const paletEkle = (op: Operasyon) => {
+    if (adimiEkle(yeniAdim(op, yeniKimlik()), op)) {
       bildir('tamam', `${op.name} eklendi.`, { eylem: { etiket: 'Geri al', yap: () => { r.duzen.geriAl(kok.id, 'geri'); } } });
     }
   };
@@ -305,7 +308,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
       {liste.length > 0 && !kok.dongu && (
         <div className="tc-rr1-hat-cubuk">
           {/* 4631: seçili adımın hızlı satırı yerine operasyon seçimi (4688: açılır liste); istasyon ve süre alttaki panelin temel satırındadır. */}
-          {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} />
+          {duzen ? <OperasyonSeridi r={r} yer={{ urunId: kok.id, sonraId: paletYeri?.id ?? null }} hedef={paletHedefi} ekle={paletEkle} hizliEkle={adimiEkle} />
             : <span className="tc-rr1-ipucu tc-rr1-hat-surukipucu"><Simge ad="lock" boyut="k" /> {r.duzen.kilitNedeni(kok.id)}</span>}
           <HatHaritasi hat={kap} hatId={hatId} kutular={haritaKutulari} kolon={Math.max(1, y.kolonSayisi)} satir={Math.max(1, ymBantlari.length + y.seritler.length)}
             imza={`${String(liste.length)}|${String(ymBantlari.length)}`} />
