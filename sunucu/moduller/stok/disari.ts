@@ -76,6 +76,9 @@ export const musteriIadesiDinle = (d: servis.MusteriIadesiDinleyicisi | null): v
 export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]) => servis.partilerinIadeSatirlari(db, partiIdler);
 // Kararı bitmemiş iade lotları; karantinadan elle çıkış onları almaz.
 export const iadeKarariBekleyenCozucusu = (c: servis.IadeKarariBekleyenCozucusu | null): void => servis.iadeKarariBekleyenCozucusuKaydet(c);
+// Müşterinin açık şikâyetleri ve iadenin bağlandığı şikâyet Kalite Merkezi'ndendir.
+export const acikSikayetCozucusu = (c: servis.AcikSikayetCozucusu | null): void => servis.acikSikayetCozucusuKaydet(c);
+export const iadeSikayetBagiCozucusu = (c: servis.IadeSikayetBagiCozucusu | null): void => servis.iadeSikayetBagiCozucusuKaydet(c);
 export type { IadeSatiri, IadeUygunsuzlugu, MusteriIadesiOlayi } from './servis.ts';
 // 4686: kontrol satırının mal kabul belgesi ve kontrol satırları; belge kilitlenir (belge, sonra lot). Yetkiyi çağıran korur.
 export { gkkBelgesi } from './servis/gkk-bildirimi.ts';

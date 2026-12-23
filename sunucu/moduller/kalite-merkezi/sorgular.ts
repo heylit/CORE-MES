@@ -944,6 +944,12 @@ export const iadeBaglari = (db: Db, satirIdler: readonly number[]): Promise<{ ma
 export const ncrninIadeSatirlari = async (db: Db, ncrKimlik: string): Promise<number[]> => (await db.sorgu<{ id: number }>(
   `SELECT mal_kabul_satiri_id::int AS id FROM kalite_merkezi_iade_bagi WHERE ncr_kimlik = $1
     UNION SELECT mal_kabul_satiri_id::int FROM kalite_merkezi_iade_karari WHERE ncr_kimlik = $1 ORDER BY 1`, [ncrKimlik])).map((x) => x.id);
+// Verilen kaynaktan açık uygunsuzluklar; parça nosu boş olan ya da verilen koda uyanlar, yenisi önde.
+export const acikKaynakliNcrler = (db: Db, kaynak: string, kapali: string, parcaNo: string | null): Promise<{ kimlik: string; govde: Record<string, unknown> }[]> => db.sorgu(
+  `SELECT kimlik, govde FROM kalite_merkezi_belge
+    WHERE koleksiyon = 'ncr' AND govde IS NOT NULL AND coalesce(govde->>'arsiv', '') <> 'true' AND btrim(coalesce(govde->>'kaynak', '')) = $1 AND btrim(coalesce(govde->>'durum', '')) <> $2
+      AND upper(btrim(coalesce(govde->>'parcaNo', ''))) IN ('', upper(btrim(coalesce($3::text, ''))))
+    ORDER BY govde->>'tarih' DESC NULLS LAST, surum DESC LIMIT 50`, [kaynak, kapali, parcaNo]);
 export interface IadeKarariHam extends IadeKararSatiri { id: number; malKabulSatirId: number; ncrKimlik: string; ncrNo: string; kisiId: number; zaman: string }
 export const iadeKararlari = (db: Db, satirIdler: readonly number[]): Promise<IadeKarariHam[]> => satirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
   `SELECT id::int AS id, mal_kabul_satiri_id::int AS "malKabulSatirId", asama, karar, miktar::text AS miktar, saglam_miktar::text AS saglam, hatali_miktar::text AS hatali,

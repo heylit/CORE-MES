@@ -6,8 +6,9 @@ import type { KmGirisCevabi, KmGirisKaydi, KmIadeKarari, KmIadeKarariIstegi, KmI
 import { gkkBelgesi, girisKontroluUygula, type GirisKontroluSonucu } from '../stok/disari.ts';
 import { gkkKarariBildir } from './gkk-bildirimi.ts';
 import { hataliToplami, iadeKarariAsimi, iadeNcrSurdur, kararSatiriMetni, yenidenKontrolEngeli } from './iade-karari-kurallar.ts';
+import { iadeninActigiMi, sikayetNotu } from './iade-sikayeti-kurallar.ts';
 import { UYGUNSUZLUK_KOLEKSIYONU, girisNcrGovdesi, iadeNcrKimligi } from './kurallar.ts';
-import { girisAciklamasi, girisCevabi, girisDurumlari, girisKaydi, iadeninAcikNcrsi, ncrNo, onayla, yeniNcrNo } from './servis.ts';
+import { girisAciklamasi, girisCevabi, girisDurumlari, girisKaydi, iadeninAcikNcrsi, ncrNo, onayla, sistemNcrYaz, yeniNcrNo } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 4892: müşteri iadesinin hatalı adedine adetli karar ve yeniden işlenenin yeniden kontrolü. Karar, stok hareketi ve uygunsuzluk aynı
@@ -31,6 +32,11 @@ async function uygunsuzluguSurdur(db: Db, kullanici: Kullanici, ncr: Uygunsuzluk
   const satirlar = await sorgular.ncrninIadeSatirlari(db, ncr.kimlik);
   const bitti = [...(await girisDurumlari(db, satirlar)).values()].every((d) => d === 'kapandi');
   const hatali = hataliToplami((await sorgular.girisKararlari(db, satirlar)).map((x) => x.hataliMiktar));
+  // Elle açılmış şikâyetin kararı ve kapanışı kalitecinindir; iadenin kararı yalnız not düşer.
+  if (!iadeninActigiMi(ncr.kimlik)) {
+    await sistemNcrYaz(db, kullanici, { ...ncr, govde: sikayetNotu(ncr.govde, ek) });
+    return;
+  }
   const govde = iadeNcrSurdur(ncr.govde, await sorgular.iadeKararlari(db, satirlar), { ek, ciddiyet, bitti, hatali });
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, ncr.kimlik, govde, ncr.surum, null, [], null);
 }

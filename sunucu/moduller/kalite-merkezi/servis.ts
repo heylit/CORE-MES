@@ -27,7 +27,7 @@ import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri }
 import { gkkTalepBilgileri, siparisSatirlari, type GkkTalepBilgisi } from '../satin-alma/disari.ts';
 import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, iadeSatirlari, type MusteriIadesiOlayi, partilerinIadeSatirlari } from '../stok/disari.ts';
+import { fasonDonusunuIsle, partilerinFasonAdimlari, gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri, iadeSatirlari, partilerinIadeSatirlari } from '../stok/disari.ts';
 import {
   acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri, fasonEmriniKilitle,
 } from '../uretim-emirleri/disari.ts';
@@ -40,7 +40,7 @@ import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarik
 import { HAZIR_OLCU_SINIRI, hataliIncelemeEngeli, hataliNcrGovdesi, hazirOlculer, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, iadeNcrDuzeltmeGovdesi, iadeNcrGovdesi, iadeNcrKimligi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
+import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKartFoyu, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { iadeKararMetni, iadeKararOzeti, iadeKarariDurumu } from './iade-karari-kurallar.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar } from './kurallar.ts';
@@ -785,28 +785,9 @@ export async function iadeKarariBekleyenPartiler(db: Db, partiIdler: readonly nu
   const durumlar = await girisDurumlari(db, [...satirlar.keys()]);
   return new Set([...satirlar].flatMap(([satir, parti]) => ((durumlar.get(satir) ?? 'kapandi') === 'kapandi' ? [] : [parti])));
 }
-// Stok mal kabul ve düzeltmeyle aynı işlemde çağırır (kablolama). Kabul eden depocunun kalite yazma yetkisi aranmaz: kaydı sistem açar,
-// metni sunucu kurar.
-export async function musteriIadesiYansit(db: Db, kullanici: Kullanici, olay: MusteriIadesiOlayi): Promise<void> {
-  if (olay.tur === 'duzeltildi') {
-    const baglar = await sorgular.iadeBaglari(db, olay.satirIdler);
-    if (baglar.length === 0) return;
-    await sorgular.yazmaKilidi(db);
-    for (const k of await sorgular.kayitlar(db, UYGUNSUZLUK_KOLEKSIYONU, baglar.map((b) => b.ncrKimlik))) {
-      if (kapanmisKayitMi(UYGUNSUZLUK_KOLEKSIYONU, k.govde)) continue;
-      await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, k.kimlik, iadeNcrDuzeltmeGovdesi(k.govde, olay), k.surum, true, null, [], null, false);
-    }
-    return;
-  }
-  for (const s of olay.satirlar) {
-    const kimlik = iadeNcrKimligi(s.malKabulSatirId);
-    const govde = iadeNcrGovdesi({
-      ...s, sevk: s.sevk === null ? null : { gun: tesisGunu(Date.parse(s.sevk.zaman)), asilLot: s.sevk.partiEtiketi, siparisNo: s.sevk.siparisNo, irsaliyeNo: s.sevk.irsaliyeNo, emirNo: s.sevk.emirNo },
-    }, await yeniNcrNo(db), kullanici.ad, tesisGunu(Date.now()));
-    await kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, kimlik, govde, null, false, null, [], null, false);
-    await sorgular.iadeBagiYaz(db, { malKabulSatirId: s.malKabulSatirId, ncrKimlik: kimlik, kisiId: kullanici.id });
-  }
-}
+// Uygunsuzluğu sistem yazar (iadenin kabulü, düzeltmesi, kararı): metni sunucu kurar, kabul eden depocunun kalite yetkisi aranmaz.
+export const sistemNcrYaz = (db: Db, kullanici: Kullanici, k: { kimlik: string; govde: Govde; surum: number | null }): Promise<KmOnaylaCevabi> =>
+  kayitYaz(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, k.kimlik, k.govde, k.surum, k.surum !== null, null, [], null, false);
 // Satırın açık uygunsuzluğu; bağı olmayan ya da kaydı artık durmayan satırda null (karar kendi kaydını açar).
 export async function iadeninAcikNcrsi(db: Db, malKabulSatirId: number): Promise<{ kimlik: string; govde: Govde; surum: number } | null> {
   const adaylar = [...(await sorgular.iadeBaglari(db, [malKabulSatirId])).map((b) => b.ncrKimlik), ...(await sorgular.iadeKararlari(db, [malKabulSatirId])).map((k) => k.ncrKimlik)];

@@ -31,6 +31,7 @@ const SUTUNLAR: Sutun<Satiri>[] = [
   { anahtar: 'irsaliyede', baslik: 'İrsaliyede', hizala: 'sag', hucre: (s) => (s.logoIrsaliyeMiktari === null ? null : miktarMetni(s.logoIrsaliyeMiktari)) },
 ];
 // 4892: yalnız müşteri iadesi belgesinde; bilgisi yazılmamış eski iadede hücre boş kalır. Partiden sonra gelir: ilk bakışta görünsün.
+const SIKAYET_SUTUNU: Sutun<Satiri> = { anahtar: 'iade-sikayeti', baslik: 'Şikâyet', hucre: (s) => s.iade?.sikayet?.no ?? null };
 const IADE_SUTUNLARI: Sutun<Satiri>[] = [
   { anahtar: 'iade-nedeni', baslik: 'İade nedeni', kes: true, hucre: (s) => (s.iade ? [IADE_NEDENI[s.iade.neden], s.iade.aciklama].filter(Boolean).join(': ') : null) },
   { anahtar: 'iade-sevki', baslik: 'Geldiği sevk', kes: true, hucre: (s) => (!s.iade ? null : s.iade.sevk ? `${zamanMetni(s.iade.sevk.zaman)} · ${sevkBilgisi(s.iade.sevk)}` : 'Sevk bulunamadı') },
@@ -99,7 +100,7 @@ export function MalKabulAyrinti() {
     setMusteri(b.data.belge.musteri ?? null);
     setSatirlar(b.data.satirlar.map((s) => ({ ...bosSatir(), kart: String(s.malzemeId), miktar: miktarMetni(s.sayilanMiktar).replace(/\./g, ''),
       ...(s.hedefKonum === null ? {} : { hedefKonumId: String(s.hedefKonum.konumId) }),
-      ...(s.iade ? { iadeNedeni: s.iade.neden, iadeSevki: s.iade.sevk === null ? SEVK_YOK : String(s.iade.sevk.hareketId), iadeAciklama: s.iade.aciklama ?? '' } : {}),
+      ...(s.iade ? { iadeNedeni: s.iade.neden, iadeSevki: s.iade.sevk === null ? SEVK_YOK : String(s.iade.sevk.hareketId), iadeAciklama: s.iade.aciklama ?? '', iadeSikayeti: s.iade.sikayet?.kimlik ?? '' } : {}),
       ...(s.siparisSatirId === null ? {} : { siparisSatirId: String(s.siparisSatirId), siparisEtiketi: `Sipariş satırı ${s.siparisSatirId}` }),
       ...(s.hareketId === null ? { hizmetKarti: String(s.malzemeId), donus: 'hizmet' as const } : {}),
       ...(s.fason ? { hizmetKarti: s.fason.hizmetMalzemeId === null ? '' : String(s.fason.hizmetMalzemeId), donus: 'fason' as const, gidenKart: String(s.fason.malzemeId), fasonKonumId: String(s.fason.konumId), gidenMiktar: miktarMetni(s.fason.miktar).replace(/\./g, '') } : {}) })));
@@ -135,7 +136,7 @@ export function MalKabulAyrinti() {
       {belge.tur === 'baslangic' && belge.duzeltilenId !== null && <p className="tc-stok-not">Bu belge <Link to={`/stok/mal-kabul/${belge.duzeltilenId}`}>başlangıç stoğu belgesini</Link> geri alır.</p>}
       {belge.tur !== 'baslangic' && belge.duzeltilenId !== null && <p className="tc-stok-not">Bu belge <Link to={`/stok/mal-kabul/${belge.duzeltilenId}`}>önceki belgeyi</Link> düzeltir.</p>}
       <IrsaliyeBelgeleri malKabulId={id} />
-      <Kart baslik="Satırlar"><Tablo etiket="Mal kabul satırları" kip="kaydir" sutunlar={iade ? [...SUTUNLAR.slice(0, 4), ...IADE_SUTUNLARI, ...SUTUNLAR.slice(4)] : SUTUNLAR} satirlar={b.data.satirlar} satirAnahtari={(s) => s.sira} /></Kart>
+      <Kart baslik="Satırlar"><Tablo etiket="Mal kabul satırları" kip="kaydir" sutunlar={iade ? [...SUTUNLAR.slice(0, 4), ...(b.data.satirlar.some((s) => s.iade?.sikayet) ? [SIKAYET_SUTUNU] : []), ...IADE_SUTUNLARI, ...SUTUNLAR.slice(4)] : SUTUNLAR} satirlar={b.data.satirlar} satirAnahtari={(s) => s.sira} /></Kart>
       <Pencere acik={acik} kapat={() => setAcik(false)} baslik={`${belge.no} düzeltmesi`} tur="yan"
         alt={<>
           <Dugme tur="tehlike" simge="trash" yukleniyor={komut.isPending} onClick={() => komut.mutate({ satirlar: [] })}>Belgeyi tamamen iptal et</Dugme>

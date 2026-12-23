@@ -679,7 +679,8 @@ const malKabulSatirGirdisi = z.object({
   sonKullanma: tarihSemasi.optional(),
   // 4892: yalnız müşteri iadesinde ve orada zorunlu. sevkHareketId: parçanın geldiği sevk çıkışı (`GET /stok/iade-sevkleri`); null: sevk bulunamadı,
   // açıklama ister. "Diğer" nedeni de açıklama ister.
-  iade: z.object({ neden: z.enum(IADE_NEDENLERI), sevkHareketId: buyukKimlik.nullable(), aciklama: bosOlabilir(500) }).strict().optional(),
+  // sikayetKimligi: müşterinin parçadan önce açılmış şikâyeti (`GET /stok/iade-sikayetleri`); verilirse yeni uygunsuzluk açılmaz.
+  iade: z.object({ neden: z.enum(IADE_NEDENLERI), sevkHareketId: buyukKimlik.nullable(), aciklama: bosOlabilir(500), sikayetKimligi: z.string().trim().min(1).max(200).nullable().optional() }).strict().optional(),
 });
 export type MalKabulSatirGirdisi = z.input<typeof malKabulSatirGirdisi>;
 // Mal kabulün fason kutusundaki açık fason işleri (kart #1289): rotaya göre dönecek kart; statülüyse yarı parça adımın statüsüne geçer.
@@ -813,7 +814,19 @@ export type IadeSevki = z.output<typeof iadeSevki>;
 export const iadeSevkleriSorgusu = z.object({ malzemeId: kimlik, firmaId: kimlik, duzeltilenId: kimlik.optional() });
 export const iadeSevkleriCevabi = z.object({ satirlar: z.array(iadeSevki), sinirda: z.boolean() });
 export type IadeSevkleriCevabi = z.output<typeof iadeSevkleriCevabi>;
-export const iadeBilgisi = z.object({ neden: z.enum(IADE_NEDENLERI), aciklama: z.string().nullable(), sevk: iadeSevki.nullable() });
+// 4892: müşterinin açık şikâyeti (Kalite Merkezi uygunsuzluğu). musteriBelli false: kayıtta müşteri yazmaz, kişi tanımından tanır.
+export const iadeSikayeti = z.object({
+  kimlik: z.string(), no: z.string(), tarih: z.string().nullable(), parcaNo: z.string().nullable(), miktar: z.number().nullable(), tanim: z.string(), musteriBelli: z.boolean(),
+});
+export type IadeSikayeti = z.output<typeof iadeSikayeti>;
+export const iadeSikayetleriSorgusu = iadeSevkleriSorgusu;
+export const iadeSikayetleriCevabi = z.object({ satirlar: z.array(iadeSikayeti) });
+export type IadeSikayetleriCevabi = z.output<typeof iadeSikayetleriCevabi>;
+export const iadeBilgisi = z.object({
+  neden: z.enum(IADE_NEDENLERI), aciklama: z.string().nullable(), sevk: iadeSevki.nullable(),
+  // Seçilmiş şikâyet; kabulün kendi açtığı uygunsuzluk burada yazmaz.
+  sikayet: z.object({ kimlik: z.string(), no: z.string() }).nullable().optional(),
+});
 export type IadeBilgisi = z.output<typeof iadeBilgisi>;
 export const malKabulOzeti = z.object({
   id: z.number().int(),

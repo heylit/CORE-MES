@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import type { AcikSiparisSatirlariCevabi, IadeSevki, IadeSevkleriCevabi, KonumlarCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, IadeSevki, IadeSevkleriCevabi, IadeSikayeti, IadeSikayetleriCevabi, KonumlarCevabi, MalKabulAyrintiCevabi, MalKabulCevabi, MalKabullerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { iadeEksigi, iadeGirdisi } from './MusteriIadesi.tsx';
 import { DEPOCU, MUDUR, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -13,6 +13,7 @@ const SEVK: IadeSevki = {
   uretimEmriId: 120, emirNo: 'ORN-UE-120', siparisNo: 'ORN-SS-9', irsaliyeNo: 'ORN-IRS-5', musteriBelli: true,
 };
 const ELLE: IadeSevki = { ...SEVK, hareketId: 72, partiEtiketi: 'ORN-LT-41', sonKullanma: null, kalan: '3', siparisNo: null, irsaliyeNo: null, musteriBelli: false };
+const SIKAYET: IadeSikayeti = { kimlik: 'ncr-a1', no: 'NCR-2026-0031', tarih: '2026-11-18', parcaNo: 'ORN-MM-1', miktar: 3, tanim: 'Müşteri çapı büyük bildirdi', musteriBelli: false };
 const BOS = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
 const OZET = { id: 950, tur: 'mamul', kod: 'ORN-MM-1', ad: 'Örnek mil', onayDurumu: 'aktif', kullanilabilir: true, birim: 'adet' };
 const FIRMALAR = { firmalar: [{ id: 4, kod: 'ORN-M4', ad: 'ORN Müşteri A' }, { id: 8, kod: 'ORN-M8', ad: 'ORN Müşteri B' }] } as unknown as FirmaSecimCevabi;
@@ -27,6 +28,7 @@ function kur(ek: Record<string, (g: unknown) => Response> = {}, kisi = DEPOCU) {
     'GET /stok/malzemeler/950/ozet': () => json(200, { ozet: OZET }),
     'GET /musteri-tedarikci/firmalar/secim': () => json(200, FIRMALAR),
     'GET /stok/iade-sevkleri': () => json(200, { satirlar: [SEVK, ELLE], sinirda: false } satisfies IadeSevkleriCevabi),
+    'GET /stok/iade-sikayetleri': () => json(200, { satirlar: [] } satisfies IadeSikayetleriCevabi),
     'POST /stok/mal-kabul': () => json(200, { belge: { id: 5, no: 'MK-000005' }, hareketIdler: [] } as unknown as MalKabulCevabi),
     ...ek,
   });
@@ -126,6 +128,40 @@ describe('4892 müşteri iadesi formu', () => {
     expect(g.satirlar[0]!.iade).toBeUndefined();
   });
 
+  it('açık şikâyet varsa sorulur ama zorunlu değildir; seçilince gövdede gider, yeni uygunsuzluk açılmayacağı yazar', async () => {
+    const istekler = kur({ 'GET /stok/iade-sikayetleri': () => json(200, { satirlar: [SIKAYET, { ...SIKAYET, kimlik: 'ncr-a2', no: 'NCR-2026-0032', parcaNo: null, musteriBelli: true }] } satisfies IadeSikayetleriCevabi) });
+    await iadeFormu();
+    const alan = await screen.findByLabelText<HTMLSelectElement>('Bu iade için açılmış müşteri şikâyeti');
+    expect(istekler.some((i) => i.yol === '/stok/iade-sikayetleri?malzemeId=950&firmaId=4')).toBe(true);
+    expect(within(alan).getAllByRole('option').map((x) => x.textContent)).toEqual([
+      'Yok', 'NCR-2026-0031 · 18.11.2026 · 3 adet · Müşteri çapı büyük bildirdi', 'NCR-2026-0032 · 18.11.2026 · 3 adet · parça no yazılmamış · Müşteri çapı büyük bildirdi']);
+    yaz(sevkAlani(), '71');
+    yaz(screen.getByLabelText(/^İade nedeni/), 'hatali');
+    await waitFor(() => expect(kabulDugmesi().disabled).toBe(false));
+    yaz(alan, 'ncr-a2');
+    expect(screen.queryByText(/bu müşterinin olduğundan emin olun/)).toBeNull();
+    yaz(alan, 'ncr-a1');
+    expect(screen.getByText(/bu müşterinin olduğundan emin olun/)).toBeTruthy();
+    expect(screen.getByText(/yeni uygunsuzluk açılmaz/)).toBeTruthy();
+    expect(screen.queryByText('Uygunsuzluk kaydı kabulle birlikte açılır.')).toBeNull();
+    fireEvent.click(kabulDugmesi());
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')).toBe(true));
+    expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')!.govde).toMatchObject({ satirlar: [{ iade: { neden: 'hatali', sevkHareketId: 71, sikayetKimligi: 'ncr-a1' } }] });
+  });
+
+  it('açık şikâyet yoksa alan çıkmaz; liste okunamazsa söylenir ve kabul durmaz', async () => {
+    kur();
+    await iadeFormu();
+    expect(screen.queryByLabelText('Bu iade için açılmış müşteri şikâyeti')).toBeNull();
+    cleanup();
+    kur({ 'GET /stok/iade-sikayetleri': () => json(400, { kod: 'DOGRULAMA', mesaj: 'ORN hata' }) });
+    await iadeFormu();
+    yaz(sevkAlani(), '71');
+    yaz(screen.getByLabelText(/^İade nedeni/), 'hatali');
+    expect(await screen.findByText(/^Açık müşteri şikâyetleri okunamadı/)).toBeTruthy();
+    await waitFor(() => expect(kabulDugmesi().disabled).toBe(false));
+  });
+
   it('taslak müşteriyi ve iade alanlarını taşır; iade alanı olmayan eski taslak da açılır', async () => {
     const satir = { kart: '950', miktar: '2', elleMiktar: true, konumId: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', sonKullanma: '', sertifikaAdi: '', ambalajTur: '', ambalajOlcu: '', ambalajSayisi: '', ambalajIci: '',
       siparisSatirId: '', siparisEtiketi: '', hizmetKarti: '', fasonIsEmriId: '', sevkKalemiId: '' };
@@ -159,6 +195,7 @@ describe('4892 iade belgesinin ayrıntısı ve düzeltmesi', () => {
     ac('/stok/mal-kabul/5');
     expect(await screen.findByText(/müşteri iadesi: ORN Müşteri A/)).toBeTruthy();
     expect(screen.getByText('Hatalı: çap büyük')).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Şikâyet' })).toBeNull();
     expect(screen.getByText(/Lot ORN-LT-40/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Düzelt' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/iade-sevkleri?malzemeId=950&firmaId=4&duzeltilenId=5')).toBe(true));
@@ -166,6 +203,27 @@ describe('4892 iade belgesinin ayrıntısı ve düzeltmesi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabuller/5/duzelt')).toBe(true));
     expect(istekler.find((i) => i.yol === '/stok/mal-kabuller/5/duzelt')!.govde).toMatchObject({ musteriFirmaId: 4, satirlar: [{ miktar: '1', iade: { neden: 'hatali', sevkHareketId: 71, aciklama: 'çap büyük' } }] });
+  });
+
+  it('şikâyete bağlı iadenin düzeltmesi bağı taşır; şikâyet artık seçilemiyorsa bağ düşer', async () => {
+    const bagli = belge({}, { ...SATIR, iade: { ...SATIR.iade, sikayet: { kimlik: 'ncr-a1', no: 'NCR-2026-0031' } } });
+    const duzelt = async (satirlar: IadeSikayeti[]) => {
+      const istekler = kur({ 'GET /stok/mal-kabuller/5': () => json(200, bagli), 'GET /stok/iade-sikayetleri': () => json(200, { satirlar } satisfies IadeSikayetleriCevabi),
+        'POST /stok/mal-kabuller/5/duzelt': () => json(200, { belge: { id: 6, no: 'MK-000006' }, hareketIdler: [] }) }, MUDUR);
+      ac('/stok/mal-kabul/5');
+      expect(await screen.findByRole('columnheader', { name: 'Şikâyet' })).toBeTruthy();
+      expect(screen.getByText('NCR-2026-0031')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Düzelt' }));
+      await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/iade-sikayetleri?malzemeId=950&firmaId=4&duzeltilenId=5')).toBe(true));
+      if (satirlar.length > 0) await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>('Bu iade için açılmış müşteri şikâyeti').value).toBe('ncr-a1'));
+      else await waitFor(() => expect(screen.getByText('Uygunsuzluk kaydı kabulle birlikte açılır.')).toBeTruthy());
+      fireEvent.click(screen.getByRole('button', { name: 'Düzeltme belgesi aç' }));
+      await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/mal-kabuller/5/duzelt')).toBe(true));
+      cleanup();
+      return (istekler.find((i) => i.yol === '/stok/mal-kabuller/5/duzelt')!.govde as { satirlar: { iade: { sikayetKimligi?: string } }[] }).satirlar[0]?.iade.sikayetKimligi;
+    };
+    expect(await duzelt([SIKAYET])).toBe('ncr-a1');
+    expect(await duzelt([])).toBeUndefined();
   });
 
   it('bilgisi yazılmamış eski iadede düzeltme müşteriyi ister; tamamen iptal istemez', async () => {

@@ -31,7 +31,7 @@ import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emir
 import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
-import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
+import { type IadeSatiri, iadeDuzeltmesiniBildir, iadeMusterisiniDenetle, iadeSatiriniDenetle, iadeSatirlari, iadeSevkleriniKilitle, iadeSikayetBaglari, iadeUygunsuzluklariniAc } from './musteri-iadesi.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
 import { fasonDonusunuIsle } from './fason-gkk.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
@@ -195,7 +195,7 @@ async function malKabulSatirlariniYaz(
     // SH1 a: teslim satın almaya aynı işlemde yazılır; kalanı aşan miktar reddedilmez (önce sorulur, 4820), satın almada fazla teslim görünür.
     if (teslim !== null) await teslimIle(teslim, yazilan.satirId, miktar, s.siparisMiktari === undefined);
     await sevkKalemiKabulu(db, kisiId, s, alan, yazilan.satirId);
-    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade',
+    girenler.push({ satirId: yazilan.satirId, kod: o.kod ?? null, ad: o.ad ?? null, birim: o.birim ?? null, miktar, gkk, tedarikci: ss?.tedarikciAdi ?? null, iade: tur === 'iade', sikayetKimligi: s.iade?.sikayetKimligi ?? null,
       siparisNo: ss?.siparisNo ?? null, siparisMiktari: ss?.miktar ?? null, siparisBirimi: ss?.birim ?? null });
     idler.push(yazilan.id, ...(yazilan.fasonCikisHareketId === null ? [] : [yazilan.fasonCikisHareketId]));
   }
@@ -266,7 +266,7 @@ export async function malKabulYap(
   const teslimler: KabulTeslimi[] = [];
   const uyarilar: string[] = [];
   const hareketIdler = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId);
-  if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler.map((x) => x.satirId));
+  if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
   await kabulAsiminiDenetle(db, teslimler, g.asimOnayi);
   // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
   // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
@@ -332,7 +332,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   hareketIdler.push(...(await malKabulSatirlariniYaz(db, yeni, eski.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, [], duzeltme, undefined, musteriFirmaId)));
   if (eski.tur === 'iade') {
     await iadeDuzeltmesiniBildir(db, k, { satirIdler: satirlar.map((s) => s.id), eskiNo: eski.no, yeniNo: (await sorgular.malKabulBul(db, yeni))!.no });
-    await iadeUygunsuzluklariniAc(db, k, girenler.map((x) => x.satirId));
+    await iadeUygunsuzluklariniAc(db, k, girenler);
   }
   await kabulAsiminiDenetle(db, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
   await teslimDuzeltmesiniBitir(db, k, duzeltme);
@@ -446,7 +446,8 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
   const belgeler = await partiBelgeleri(db, s.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   const nolar = await emirNoHaritasi(db, s.map((x) => x.partiEmirId));
   const iadeler = b.tur === 'iade' ? await iadeSatirlari(db, s.map((x) => x.id)) : new Map<number, IadeSatiri>();
-  const iadesi = (satirId: number) => { const i = iadeler.get(satirId); return i === undefined ? null : { neden: i.neden, aciklama: i.aciklama, sevk: i.sevk }; };
+  const sikayetler = await iadeSikayetBaglari(db, [...iadeler.keys()]);
+  const iadesi = (satirId: number) => { const i = iadeler.get(satirId); return i === undefined ? null : { neden: i.neden, aciklama: i.aciklama, sevk: i.sevk, sikayet: sikayetler.get(satirId) ?? null }; };
   return {
     belge: await malKabulOzetiCevir(db, b),
     baslangic: b.tur === 'baslangic' ? await baslangicAyrintisi(db, id) : null,

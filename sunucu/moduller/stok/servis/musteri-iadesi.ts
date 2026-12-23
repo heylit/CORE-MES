@@ -2,7 +2,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { IadeBilgisi, IadeSevki, IadeSevkleriCevabi, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
+import type { IadeBilgisi, IadeSevki, IadeSevkleriCevabi, IadeSikayeti, IadeSikayetleriCevabi, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { sevkIzleri } from '../../sevkiyat/disari.ts';
@@ -69,7 +69,7 @@ export async function iadeSatiriniDenetle(db: Db, tur: string, musteriFirmaId: n
 
 // Mal kabul satırının iade bilgisi; iade bilgisi olmayan satır haritada yoktur.
 export interface IadeSatiri extends IadeBilgisi {
-  malKabulSatirId: number; malKabulId: number; malKabulNo: string; malzemeId: number; miktar: string; lotNo: string | null; musteriAdi: string | null; asilLotEldeki: string | null;
+  malKabulSatirId: number; malKabulId: number; malKabulNo: string; malzemeId: number; miktar: string; lotNo: string | null; musteriFirmaId: number | null; musteriAdi: string | null; asilLotEldeki: string | null;
 }
 export async function iadeSatirlari(db: Db, satirIdler: readonly number[]): Promise<Map<number, IadeSatiri>> {
   const l = await sorgular.iadeSatirlari(db, satirIdler);
@@ -80,7 +80,7 @@ export async function iadeSatirlari(db: Db, satirIdler: readonly number[]): Prom
   return new Map(l.map((x) => {
     const sevk = x.sevkHareketId === null ? null : sevkler.get(x.sevkHareketId) ?? null;
     return [x.satirId, {
-      malKabulSatirId: x.satirId, malKabulId: x.malKabulId, malKabulNo: x.malKabulNo, malzemeId: x.malzemeId, miktar: bindenMetin(binde(x.miktar)), lotNo: x.lotNo,
+      malKabulSatirId: x.satirId, malKabulId: x.malKabulId, malKabulNo: x.malKabulNo, malzemeId: x.malzemeId, miktar: bindenMetin(binde(x.miktar)), lotNo: x.lotNo, musteriFirmaId: x.musteriFirmaId,
       musteriAdi: x.musteriFirmaId === null ? null : musteriler.get(x.musteriFirmaId) ?? null, neden: x.neden, aciklama: x.aciklama, sevk,
       asilLotEldeki: sevk === null || sevk.partiId === null ? null : bindenMetin(binde(eldeki.get(sevk.partiId) ?? '0')),
     }];
@@ -88,26 +88,45 @@ export async function iadeSatirlari(db: Db, satirIdler: readonly number[]): Prom
 }
 
 // Uygunsuzluk Kalite Merkezi'nindir; stok onu ithal edemez, bağı sunucu/kablolama/stok.ts kurar. Olay kabulle aynı işlemde gelir.
-export interface IadeUygunsuzlugu extends IadeSatiri { nedenAdi: string; malzemeKod: string | null; malzemeAd: string | null; birim: string | null }
+export interface IadeUygunsuzlugu extends IadeSatiri { sikayetKimligi: string | null; nedenAdi: string; malzemeKod: string | null; malzemeAd: string | null; birim: string | null }
 export type MusteriIadesiOlayi =
   | { tur: 'acildi'; satirlar: IadeUygunsuzlugu[] }
   | { tur: 'duzeltildi'; satirIdler: number[]; eskiNo: string; yeniNo: string };
 export type MusteriIadesiDinleyicisi = (db: Db, k: Kullanici, olay: MusteriIadesiOlayi) => Promise<void>;
 let dinleyici: MusteriIadesiDinleyicisi | null = null;
 export function musteriIadesiDinleyicisiKaydet(d: MusteriIadesiDinleyicisi | null): void { dinleyici = d; }
-export async function iadeUygunsuzluklariniAc(db: Db, k: Kullanici, satirIdler: readonly number[]): Promise<void> {
-  if (dinleyici === null || satirIdler.length === 0) return;
-  const satirlar = [...(await iadeSatirlari(db, satirIdler)).values()].filter((x) => uygunsuzlukAcilirMi(x.neden));
+// Şikâyet seçildiyse neden ne olursa olsun iade ona bağlanır; seçilmediyse kayıt yalnız kusurlu dönende açılır.
+export async function iadeUygunsuzluklariniAc(db: Db, k: Kullanici, girenler: readonly { satirId: number; sikayetKimligi: string | null }[]): Promise<void> {
+  if (dinleyici === null || girenler.length === 0) return;
+  const sikayetler = new Map(girenler.map((x) => [x.satirId, x.sikayetKimligi]));
+  const satirlar = [...(await iadeSatirlari(db, girenler.map((x) => x.satirId))).values()].filter((x) => sikayetler.get(x.malKabulSatirId) != null || uygunsuzlukAcilirMi(x.neden));
   if (satirlar.length === 0) return;
   const kartlar = await malzemeOzetleri(db, satirlar.map((x) => x.malzemeId));
   await dinleyici(db, k, { tur: 'acildi', satirlar: satirlar.map((x) => {
     const m = kartlar.get(x.malzemeId);
-    return { ...x, nedenAdi: IADE_NEDENI_ADI[x.neden], malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null };
+    return { ...x, sikayetKimligi: sikayetler.get(x.malKabulSatirId) ?? null, nedenAdi: IADE_NEDENI_ADI[x.neden], malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null, birim: m?.birim ?? null };
   }) });
 }
 export async function iadeDuzeltmesiniBildir(db: Db, k: Kullanici, a: { satirIdler: number[]; eskiNo: string; yeniNo: string }): Promise<void> {
   if (dinleyici !== null && a.satirIdler.length > 0) await dinleyici(db, k, { tur: 'duzeltildi', ...a });
 }
+
+// Parçadan önce açılmış şikâyetler; kaydı Kalite Merkezi verir (bağ kablolamada). haricSatirIdler: düzeltilen belgenin satırları, onların
+// kendi açtığı kayıt düzeltmeyle kapanacağından seçilemez.
+export type AcikSikayetCozucusu = (db: Db, a: { malzemeKod: string | null; musteriFirmaId: number; haricSatirIdler: readonly number[] }) => Promise<IadeSikayeti[]>;
+export type IadeSikayetBagiCozucusu = (db: Db, satirIdler: readonly number[]) => Promise<ReadonlyMap<number, { kimlik: string; no: string }>>;
+let acikSikayetCozucu: AcikSikayetCozucusu | null = null;
+let sikayetBagiCozucu: IadeSikayetBagiCozucusu | null = null;
+export function acikSikayetCozucusuKaydet(c: AcikSikayetCozucusu | null): void { acikSikayetCozucu = c; }
+export function iadeSikayetBagiCozucusuKaydet(c: IadeSikayetBagiCozucusu | null): void { sikayetBagiCozucu = c; }
+export async function iadeSikayetleri(db: Db, a: { malzemeId: number; firmaId: number; duzeltilenId: number | null }): Promise<IadeSikayetleriCevabi> {
+  if (acikSikayetCozucu === null) return { satirlar: [] };
+  const kod = (await malzemeOzetleri(db, [a.malzemeId])).get(a.malzemeId)?.kod ?? null;
+  const haricSatirIdler = a.duzeltilenId === null ? [] : (await sorgular.malKabulSatirlari(db, a.duzeltilenId)).map((s) => s.id);
+  return { satirlar: await acikSikayetCozucu(db, { malzemeKod: kod, musteriFirmaId: a.firmaId, haricSatirIdler }) };
+}
+export const iadeSikayetBaglari = async (db: Db, satirIdler: readonly number[]): Promise<ReadonlyMap<number, { kimlik: string; no: string }>> =>
+  (sikayetBagiCozucu === null || satirIdler.length === 0 ? new Map() : sikayetBagiCozucu(db, satirIdler));
 
 // Sevk çıkışı geri alınırken: iadesi duran sevk geri alınmaz, yoksa parça hem müşteride hem depoda sayılır.
 export async function iadeliSevkDenetle(db: Db, h: { id: number; tur: string; cikisNedeni: string | null }): Promise<void> {

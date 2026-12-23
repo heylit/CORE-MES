@@ -1549,17 +1549,19 @@ export interface IadeNcrGirdisi {
   sevk: { gun: string; asilLot: string | null; siparisNo: string | null; irsaliyeNo: string | null; emirNo: string | null } | null;
 }
 export const iadeNcrKimligi = (malKabulSatirId: number): string => `ncr-iade-${String(malKabulSatirId)}`;
-export function iadeNcrGovdesi(g: IadeNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> {
+export function iadeKunyesi(g: IadeNcrGirdisi): string {
   const s = g.sevk;
   const izler = s === null ? ['geldiği sevk bulunamadı']
     : [`sevk ${s.gun}`, ...(s.siparisNo === null ? [] : [`sipariş ${s.siparisNo}`]), ...(s.irsaliyeNo === null ? [] : [`irsaliye ${s.irsaliyeNo}`]), ...(s.emirNo === null ? [] : [`emir ${s.emirNo}`]), `asıl lot ${s.asilLot ?? '-'}`];
+  return `${g.malKabulNo}, müşteri ${g.musteriAdi ?? '-'}, neden ${g.nedenAdi}, ${g.miktar} ${g.birim ?? 'adet'}, iade lotu ${g.lotNo ?? '-'}; ${izler.join(', ')}.${g.aciklama === null ? '' : ` Not: ${g.aciklama}`}`;
+}
+export function iadeNcrGovdesi(g: IadeNcrGirdisi, ncrNo: string, sorumlu: string, gun: string): Record<string, unknown> {
   return {
     no: ncrNo, tarih: gun, kaynak: MUSTERI_NCR_KAYNAGI, ciddiyet: 'Majör', parcaNo: g.malzemeKod ?? '', parcaAdi: g.malzemeAd ?? '', rev: '', lot: '', proje: '', emir: '', miktar: Number(g.miktar), hataTipi: '', sorumlu, durum: 'Açık',
-    tanim: `Müşteri iadesi (mal kabulde sistem açtı): ${g.malKabulNo}, müşteri ${g.musteriAdi ?? '-'}, neden ${g.nedenAdi}, ${g.miktar} ${g.birim ?? 'adet'}, iade lotu ${g.lotNo ?? '-'}; ${izler.join(', ')}.${g.aciklama === null ? '' : ` Not: ${g.aciklama}`}`,
-    mrb: 'Karar bekliyor', mrbGerekce: '',
+    tanim: `Müşteri iadesi (mal kabulde sistem açtı): ${iadeKunyesi(g)}`, mrb: 'Karar bekliyor', mrbGerekce: '',
   };
 }
-const tanimaEkle = (g: Record<string, unknown>, ek: string): string => [metin(g.tanim), ek].filter((x) => x !== '').join(' ');
+export const tanimaEkle = (g: Record<string, unknown>, ek: string): string => [metin(g.tanim), ek].filter((x) => x !== '').join(' ');
 // Düzeltilen iade belgesinin kaydı kapanır, silinmez. Kişi kayda lot ya da emir yazdıysa kayıt o parçayı da tutuyordur: yalnız not eklenir.
 export function iadeNcrDuzeltmeGovdesi(onceki: Record<string, unknown>, d: { eskiNo: string; yeniNo: string }): Record<string, unknown> {
   const tanim = tanimaEkle(onceki, `İade belgesi düzeltildi: ${d.eskiNo}, yeni belge ${d.yeniNo}.`);

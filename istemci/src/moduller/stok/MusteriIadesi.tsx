@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
-import type { IadeNedeni, IadeSevki, IadeSevkleriCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { IadeNedeni, IadeSevki, IadeSevkleriCevabi, IadeSikayeti, IadeSikayetleriCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Girdi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni } from '../../ortak/veri/liste-durumu.ts';
@@ -13,15 +13,15 @@ import { hataMetni } from './ortak.tsx';
 
 // Müşteri iadesi (4892): belge müşterisiyle, kalem parçanın geldiği sevkle ve nedeniyle girer; asıl lot, emir ve sipariş sevkten okunur.
 export interface IadeMusterisi { id: number; ad: string }
-// iadeSevki: '' seçilmedi, SEVK_YOK "sevk bulunamadı", yoksa sevk çıkışının kimliği.
-export interface IadeAlanlari { iadeNedeni?: '' | IadeNedeni; iadeSevki?: string; iadeAciklama?: string }
+// iadeSevki: '' seçilmedi, SEVK_YOK "sevk bulunamadı", yoksa sevk çıkışının kimliği. iadeSikayeti: önceden açılmış şikâyetin kimliği; '' yok.
+export interface IadeAlanlari { iadeNedeni?: '' | IadeNedeni; iadeSevki?: string; iadeAciklama?: string; iadeSikayeti?: string }
 export const SEVK_YOK = 'yok';
-export const IADE_ALANLARI_BOS = { iadeNedeni: '', iadeSevki: '', iadeAciklama: '' } as const satisfies IadeAlanlari;
+export const IADE_ALANLARI_BOS = { iadeNedeni: '', iadeSevki: '', iadeAciklama: '', iadeSikayeti: '' } as const satisfies IadeAlanlari;
 
 export function iadeGirdisi(s: IadeAlanlari): Pick<MalKabulGovdesi['satirlar'][number], 'iade'> {
   if (!s.iadeNedeni || !s.iadeSevki) return {};
   const aciklama = s.iadeAciklama?.trim() ?? '';
-  return { iade: { neden: s.iadeNedeni, sevkHareketId: s.iadeSevki === SEVK_YOK ? null : Number(s.iadeSevki), ...(aciklama ? { aciklama } : {}) } };
+  return { iade: { neden: s.iadeNedeni, sevkHareketId: s.iadeSevki === SEVK_YOK ? null : Number(s.iadeSevki), ...(aciklama ? { aciklama } : {}), ...(s.iadeSikayeti ? { sikayetKimligi: s.iadeSikayeti } : {}) } };
 }
 const aciklamaGerekMi = (s: IadeAlanlari): boolean => s.iadeSevki === SEVK_YOK || s.iadeNedeni === 'diger';
 
@@ -66,6 +66,32 @@ export function sevkBilgisi(x: IadeSevki): string {
   return [`Lot ${x.partiEtiketi ?? 'bilinmiyor'}`, x.parcaRevizyonu && `Rev ${x.parcaRevizyonu}`, x.emirNo && `Emir ${x.emirNo}`, x.siparisNo && `Sipariş ${x.siparisNo}`, x.irsaliyeNo && `İrsaliye ${x.irsaliyeNo}`].filter(Boolean).join(' · ');
 }
 
+const sikayetEtiketi = (x: IadeSikayeti, birim: string | null): string => [
+  x.no, x.tarih && tarihMetni(x.tarih), x.miktar !== null && birimliMiktar(String(x.miktar), birim), x.parcaNo === null && 'parça no yazılmamış', x.tanim,
+].filter(Boolean).join(' · ');
+
+// Müşteri parçadan önce şikâyet ettiyse iade o kayda bağlanır. Açık şikâyet yoksa alan çıkmaz: kabulde ek soru olmasın.
+function SikayetSecimi({ s, sorgu, acik, birim, degistir }: {
+  s: IadeAlanlari; sorgu: { malzemeId: number; firmaId: number; duzeltilenId?: number }; acik: boolean; birim: string | null; degistir: (d: IadeAlanlari) => void;
+}) {
+  const q = useQuery({ queryKey: anahtarlar.liste('iade-sikayetleri', sorgu), queryFn: () => api.get<IadeSikayetleriCevabi>(`/stok/iade-sikayetleri${sorguMetni(sorgu)}`), enabled: acik });
+  const l = q.data?.satirlar;
+  const secili = l?.find((x) => x.kimlik === s.iadeSikayeti);
+  const dustu = l !== undefined && !!s.iadeSikayeti && secili === undefined;
+  useEffect(() => { if (dustu) degistir({ iadeSikayeti: '' }); }, [dustu]);
+  if (q.isError) return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Açık müşteri şikâyetleri okunamadı: {hataMetni(q.error)}</p>;
+  if (l === undefined || l.length === 0) return null;
+  return (
+    <div className="tc-stok-tam">
+      <Secim etiket="Bu iade için açılmış müşteri şikâyeti" value={dustu ? '' : s.iadeSikayeti ?? ''} onChange={(e) => degistir({ iadeSikayeti: e.target.value })}
+        bosSecenek="Yok" ipucu={secili ? 'İade bu kayda bağlanır, yeni uygunsuzluk açılmaz. Kaydı kalite kapatır.' : `${String(l.length)} açık şikâyet var; bu parça içinse seçin.`}
+        secenekler={l.map((x) => ({ deger: x.kimlik, baslik: sikayetEtiketi(x, birim) }))} />
+      {secili && <p className="tc-stok-bilgi">{secili.tanim || 'Şikâyetin tanımı yazılmamış.'}</p>}
+      {secili && !secili.musteriBelli && <p className="tc-stok-bilgi tc-stok-bilgi-uyari">Şikâyetin müşterisi kayıtta ayrı yazmaz; bu müşterinin olduğundan emin olun.</p>}
+    </div>
+  );
+}
+
 export function IadeKalemi({ s, malzemeId, birim, musteri, duzeltilenId, degistir }: {
   s: IadeAlanlari & { miktar: string; sonKullanma: string }; malzemeId: number; birim: string | null; musteri: IadeMusterisi | null; duzeltilenId: number | null;
   degistir: (d: IadeAlanlari & { sonKullanma?: string }) => void;
@@ -98,10 +124,11 @@ export function IadeKalemi({ s, malzemeId, birim, musteri, duzeltilenId, degisti
       )}
       {fazla && <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Bu sevkten en çok {birimliMiktar(secili.kalan, birim)} iade alınabilir; ötesi başka sevkten geldiyse ayrı kalem girin.</p>}
       <Secim etiket="İade nedeni" required value={s.iadeNedeni ?? ''} onChange={(e) => degistir({ iadeNedeni: e.target.value as '' | IadeNedeni })} bosSecenek="Seçin"
-        ipucu={s.iadeNedeni === 'yanlis_fazla' ? 'Uygunsuzluk yalnız kontrolde kusur çıkarsa açılır.' : s.iadeNedeni ? 'Uygunsuzluk kaydı kabulle birlikte açılır.' : undefined}
+        ipucu={s.iadeSikayeti ? undefined : s.iadeNedeni === 'yanlis_fazla' ? 'Uygunsuzluk yalnız kontrolde kusur çıkarsa açılır.' : s.iadeNedeni ? 'Uygunsuzluk kaydı kabulle birlikte açılır.' : undefined}
         secenekler={IADE_NEDENLERI.map((n) => ({ deger: n, baslik: IADE_NEDENI[n] }))} />
       <Girdi etiket="İade açıklaması" value={s.iadeAciklama ?? ''} maxLength={500} required={aciklamaGerekMi(s)} onChange={(e) => degistir({ iadeAciklama: e.target.value })}
         ipucu={s.iadeSevki === SEVK_YOK ? 'Nereden geldiğini ve etiketindeki bilgiyi yazın.' : undefined} />
+      <SikayetSecimi s={s} sorgu={sorgu} acik={malzemeId > 0 && musteri !== null} birim={birim} degistir={degistir} />
     </div>
   );
 }
