@@ -96,7 +96,7 @@ import {
 import {
   IstasyonEylemi, IstasyonKarti,
 } from './Cark.tsx';
-import { SiraOnizleme } from './SiraOnizleme.tsx';
+import { SiraOnizleme, YazilanIs } from './SiraOnizleme.tsx';
 import { durusOnerisi, durusSorulur, tezgahCagrisiAcilir, eylemGorunur, iyiDusReddi, sayimAdi, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
@@ -2647,6 +2647,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       <TekTus pasif={!!o.empty || smartesIs} iyi={iyiTusu} hurda={hurdaTusu} eylem={(d) => act(d.eylem)} erken={erkenBirakti}
         bilgi={smartesIs ? 'Üretim SmartES’ten' : smartesSayimi(o) ? 'Sayım SmartES’ten' : undefined} not={bekletmeNedeni} duzen={tekTus} />
     ) : null;
+    // Bitmiş işte alttaki düğme işi değiştirir ("Sıradaki İş"), yazmaz; eksik bitmişte Devam et yalnız tam ekrandadır.
+    const yazanDugmeVar = uretir && !smartesIs && !o.empty && (gor === 'prod' ? cubuk !== null && (o.state !== 'done' || eksikBitti) : o.state !== 'done');
     return (
       <div className="tc-ay1 tc-ay1-dar" data-durum={IS_DURUM_RENGI(o.state)} data-dokunmatik="" data-cubuk={cubuk || depoIsi ? '' : undefined} data-uygulama="">
         {(() => { const ust = (<header className="tc-ay1-mobil-ust">
@@ -2719,6 +2721,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         ) : null}
         {/* 3388 a: depo işi kendi eylem çubuğunu ve görünümlerini çizer (DepoTerminali). */}
         {depoIsi ? null : <div className="tc-ay1-alt" ref={altOlc}>
+          {b && yazanDugmeVar ? <YazilanIs is={o} /> : null}
           {cubuk}
           {gor !== 'prod' && !o.empty ? simdikiIs : null}
           {/* 4294: dört sekme, hepsinin adı yazar; Daha'dan açılan görünümde Daha o görünümün adını taşır. */}
