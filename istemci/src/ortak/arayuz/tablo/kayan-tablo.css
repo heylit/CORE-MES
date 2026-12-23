@@ -1,9 +1,10 @@
 /* Kayan tablo: sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; yukarı aşağı sayfa kayar (4802). Başlık görünen
    alanın üstünde; seçim ve 'sol' sütun solda, 'sag' sütun sağda kalır. Yapışık hücre, altından geçen hücreyi örtsün diye dolu zemin alır. */
 /* Kap konumlu: hücredeki mutlak konumlu öğe (gizli etiket) kabın dışındaki ataya göre yerleşip kabı aşarak sayfayı yatay kaydırmasın.
-   Dikeyde `clip`: kap dikey kaydırma kabı olmaz, başlık sayfanın kaydırma alanına yapışır (Chrome ve Edge 156 ve sonrası). Eski tarayıcı
-   `clip`i `hidden` sayar: yine tek dikey kaydırma vardır, yalnız başlık tabloyla birlikte gider. */
+   Dikeyde `clip`: kap dikey kaydırma kabı olmaz, başlık sayfanın kaydırma alanına yapışır. Bunu bilmeyen tarayıcıda (TabloYanCubuk ölçer)
+   başlık sayfaya yapışamaz: kap kendi içinde kayar ki başlık uzun listede yerinde kalsın. */
 .tc-tablo-kap[data-kaydir] { position: relative; overflow-x: auto; overflow-y: clip; overscroll-behavior-x: contain; }
+.tc-tablo-kap[data-kaydir][data-ic-kayar] { overflow-y: auto; max-height: var(--ekran-boy-70); }
 .tc-tablo-kap[data-kaydir] .tc-tablo { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
 .tc-tablo-kap[data-kaydir] .tc-tablo th, .tc-tablo-kap[data-kaydir] .tc-tablo td { white-space: nowrap; background: var(--panel-solid); }
 .tc-tablo-kap[data-kaydir] .tc-tablo thead th { position: sticky; top: calc(-1 * var(--tablo-ust-pay, 0px)); z-index: 2; }

@@ -66,4 +66,16 @@ describe('kayan tablonun yatay çubuğu (4802)', () => {
     expect(kap.style.getPropertyValue('--tablo-ust-pay')).toBe('24px');
     expect(kap.style.getPropertyValue('--tablo-alt-pay')).toBe('16px');
   });
+
+  it('tek eksenli kırpmayı bilmeyen tarayıcıda kap kendi içinde kayar: başlık yerinde kalır', () => {
+    expect(ciz().kap.hasAttribute('data-ic-kayar')).toBe(false);
+    cleanup();
+    const asil = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((e, sozde) => {
+      const b = asil(e, sozde);
+      if (e.classList.contains('tc-tablo-kap')) Object.defineProperty(b, 'overflowY', { value: 'hidden' });
+      return b;
+    });
+    expect(ciz().kap.hasAttribute('data-ic-kayar')).toBe(true);
+  });
 });

@@ -68,3 +68,27 @@ test('penceredeki kayan tablo da kendi içinde dikey kaymaz; pencere kayar', asy
   expect(await kap.evaluate((e) => ({ tasma: getComputedStyle(e).overflowY, sinir: getComputedStyle(e).maxHeight }))).toEqual({ tasma: 'clip', sinir: 'none' });
   expect(ag.hatalar).toEqual([]);
 });
+
+test('tek eksenli kırpmayı bilmeyen tarayıcıda başlık uzun listede yine yerinde kalır', async ({ page, ag, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, 'telefonda liste karttır, başlık yoktur');
+  // Eski tarayıcı `clip`i `hidden` hesaplar; aynı sonuç burada daha öncelikli bir kuralla kurulur.
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const s = document.createElement('style');
+      s.textContent = ':root .tc-tablo-kap[data-kaydir]:not([data-ic-kayar]) { overflow-y: hidden; }';
+      document.head.append(s);
+    });
+  });
+  await uzunListe(page);
+  await ac('/stok');
+  const tablo = page.getByRole('table', { name: TABLO });
+  await expect(tablo.locator('tbody tr')).toHaveCount(60);
+  const sonuc = await tablo.evaluate((t) => {
+    const kap = t.closest<HTMLElement>('.tc-tablo-kap')!;
+    kap.scrollTop = 600;
+    return { kaydi: kap.scrollTop, baslik: Math.round(t.querySelector('thead th')!.getBoundingClientRect().top - kap.getBoundingClientRect().top) };
+  });
+  expect(sonuc.kaydi).toBe(600);
+  expect(sonuc.baslik).toBeLessThanOrEqual(1);
+  expect(ag.hatalar).toEqual([]);
+});
