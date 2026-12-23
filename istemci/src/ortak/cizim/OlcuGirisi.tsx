@@ -7,7 +7,7 @@ import './olcu-girisi.css';
 // ölçü gerçekten mi sınır dışı. Kaydın nereye yazılacağını ve ölçü aletini çağıran bilir.
 export interface OlcuKarari { v: number | string; ok: boolean }
 export interface OlcuGirisiOzellikleri {
-  olcu: Pick<Balon, 'gauge' | 'min' | 'max'>;
+  olcu: Pick<Balon, 'gauge' | 'min' | 'max'> & Partial<Pick<Balon, 'nom'>>;
   // Kaydı durduran neden (ölçü aleti seçilmedi gibi); yoksa null. Sorudan önce ve kayıttan hemen önce okunur.
   engel: () => string | null;
   kaydet: (k: OlcuKarari) => void;
@@ -15,7 +15,7 @@ export interface OlcuGirisiOzellikleri {
 }
 
 // Çift basışın ikincisi, birincisinin açtığı soruya ya da sonraki ölçüye düşebilir; bu yüzden aralık parçaya değil ekrana aittir ve hem
-// kayıttan hem sorunun açılmasından sonra işler. Cihaz saati geri alınınca kilitlenmesin diye duvar saati okunmaz.
+// kayıttan hem sorunun açılmasından ve kapanmasından sonra işler. Cihaz saati geri alınınca kilitlenmesin diye duvar saati okunmaz.
 const CIFT_BASIS_MS = 400;
 let sonBasis = Number.NEGATIVE_INFINITY;
 const erkenBasis = (): boolean => performance.now() - sonBasis < CIFT_BASIS_MS;
@@ -53,6 +53,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiO
   };
   const yanlis = () => {
     if (erkenBasis()) return;
+    sonBasis = performance.now();
     soruYaz(null); hataYaz(null); degerYaz(''); yenidenYaz(true);
   };
 
@@ -61,7 +62,7 @@ export function OlcuGirisi({ olcu, engel, kaydet, odaklan = false }: OlcuGirisiO
     <div className="tc-olcu-giris">
       {soru ? (
         <div className="tc-olcu-soru" role="alert" tabIndex={-1} ref={kutu}>
-          <p><Simge ad="alert" /><span><b>{yazi(soru.v)}</b> {olcu.gauge ? 'işaretlendi' : 'sınır dışında'}{!olcu.gauge && sinir ? ` (${yazi(sinir)})` : ''}. Doğru mu?</span></p>
+          <p><Simge ad="alert" /><span>{olcu.nom ? `${olcu.nom}: ` : ''}<b>{yazi(soru.v)}</b> {olcu.gauge ? 'işaretlendi' : 'sınır dışında'}{!olcu.gauge && sinir ? ` (${yazi(sinir)})` : ''}. Doğru mu?</span></p>
           <div className="tc-olcu-dugmeler">
             {soru.alt === null ? null : <Dugme tur="birincil" simge="check" onClick={() => yaz({ v: soru.alt!, ok: true })}>{yazi(soru.alt)} yaz</Dugme>}
             <Dugme simge="edit" onClick={yanlis}>{olcu.gauge ? 'Yanlış bastım' : 'Yanlış yazdım'}</Dugme>

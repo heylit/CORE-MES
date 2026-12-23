@@ -94,6 +94,23 @@ describe('OlcuGirisi', () => {
     expect(m.kaydet).toHaveBeenCalledTimes(1);
   });
 
+  it('"Yanlış bastım" üstündeki çift dokunuş Geçer ya da Geçmez yazmaz', () => {
+    const p = kur({ olcu: { min: null, max: null, gauge: true } });
+    bas('Geçmez');
+    bas('Yanlış bastım');
+    saat += 150;
+    hemenBas('Geçer');
+    expect(p.kaydet).not.toHaveBeenCalled();
+    bas('Geçer');
+    expect(p.kaydet).toHaveBeenCalledTimes(1);
+  });
+
+  it('soru ölçünün adını yazar', () => {
+    kur({ olcu: { ...CAP, nom: 'Ø20' } });
+    yaz('20,3');
+    expect(screen.getByRole('alert').textContent).toContain('Ø20: 20,3 sınır dışında');
+  });
+
   it('cihaz saati geri alınınca kayıt sürer', () => {
     const p = kur();
     yaz('20,02');
