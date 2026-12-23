@@ -10,16 +10,20 @@ import { eldekiMalzeme, malzemeYetiyor, malzemeYetmesi, TESLIM_KUTUSU, useIsMalz
 import { useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { adetToplami, gelenMetni, girenAdet, kalanAdet, kartHali, kartinSatiri, parcaGirdileri, terminalAdresi, yerMetni, type KartAdimi, type KartEkranCevabi, type KartEylemi, type KartHali } from './kart-ekrani-kurallar.ts';
 import { useKartGonder } from './kart-gonder.ts';
-import { kaliteAdi, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
+import { useKontrol } from './kontrol.tsx';
+import { kaliteAdi, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { paneliAc } from './panel-olayi.ts';
+import { isMetni, type KontrolIsi } from './kontrol-kurallar.ts';
 import { usePaneldenGit } from './panelden-git.ts';
 import { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
-import { GelenTeslim, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, useOncekiCek } from './sepet-satirlari.tsx';
+import { cekIsi, GelenTeslim, gonderIsi, OncekiSepetSatiri, SepetSatiri, sonrakiYokIletisi, teslimAlIsi, useOncekiCek } from './sepet-satirlari.tsx';
 import { TeslimZinciri } from './TeslimZinciri.tsx';
 import './kart-ekrani.css';
 
 type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 interface EylemMetni { simge: SimgeAdi; ad: string; alt: string | null }
+// Kontrol kutusu bu ekranda yalnız sorar; yazan ekranın kendi komutudur.
+const kendiKomutu = (): Promise<never> => Promise.reject(new Error('Kart ekranı kontrol kutusundan yazmaz'));
 const opAdi = (a: KartAdimi): string => `OP ${String(a.opNo)} · ${a.ad}`;
 const birlestir = (...m: (string | null | undefined)[]): string => m.filter(Boolean).join(' · ');
 
@@ -77,7 +81,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
     try {
       for (const t of gelenler) {
         if (alinanlar.current.has(t.id)) continue;
-        await api.post<TeslimCevabi>(`/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...ek });
+        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${String(t.id)}/teslim-al`, { surum: t.surum, alinan: t.miktar, ...ek });
         alinanlar.current.add(t.id);
         ek = {};
       }
@@ -91,9 +95,23 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
   const gonder = useKartGonder(emir.uretimEmriId, c.tur === 'teslim' ? kapat : undefined);
   const { cek, cekGonder } = useOncekiCek(istasyonId);
 
+  // Düğme yazmadan önce ne, kaç, nereden nereye sorulur (4843); alma ve gönderme yine bu ekranın komutlarıyla yazılır.
+  const [sorulan, setSorulan] = useState<KartEylemi['tur']>('al');
+  const birimle = (malzemeId: number, kod: string | null, miktar: string): string => birimliMiktar(miktar, birimi(malzemeId, kod));
+  const kontrolIsleri = (tur: KartEylemi['tur']): KontrolIsi[] => {
+    const bu = { is: isMetni({ urunAd: emir.parcaAd }) };
+    if (tur === 'gonder') return !benim ? [] : [{ ...gonderIsi(benim, benim.miktar, adim.istasyon!.ad, benim.sonraki?.ad ?? depoYeri?.ad ?? depoYeri?.kod ?? 'Depo'), ...bu, miktar: birimle(benim.malzemeId, benim.kod, benim.miktar), yaz: kendiKomutu }];
+    if (tur === 'onceki-al') return !bekleyen ? [] : [{ ...cekIsi(bekleyen, bekleyen.miktar, adim.istasyon!.ad, kendiKomutu), ...bu, miktar: birimle(bekleyen.malzemeId, bekleyen.kod, bekleyen.miktar) }];
+    return gelenler.filter((t) => !alinanlar.current.has(t.id)).map((t) => ({ ...teslimAlIsi(t, t.miktar, kendiKomutu), ...bu, miktar: birimle(t.malzemeId, null, t.miktar) }));
+  };
+  const kontrol = useKontrol({ baslik: sorulan === 'gonder' ? 'Gönderiyor musun?' : 'Teslim alıyor musun?', dugme: sorulan === 'gonder' ? 'Etiket bas ve teslim et' : sorulan === 'al-ac' ? 'Teslim al ve işi aç' : 'Teslim al', isler: kontrolIsleri(sorulan) });
   const yap = (e: KartEylemi) => {
+    if (e.tur === 'isi-ac') { isiAc(e.adim!); return; }
+    setSorulan(e.tur);
+    kontrol.sor(kontrolIsleri(e.tur), () => yazdir(e));
+  };
+  const yazdir = (e: KartEylemi) => {
     if (e.tur === 'al' || e.tur === 'al-ac') al.komut.mutate({ ac: e.tur === 'al' ? null : e.adim });
-    else if (e.tur === 'isi-ac') isiAc(e.adim!);
     else if (e.tur === 'onceki-al') cekGonder(bekleyen!, bekleyen!.miktar);
     else gonder.gonder(benim!, istasyonId, benim!.sonraki ? { istasyonId: benim!.sonraki.istasyonId } : { konumId: depoYeri!.id });
   };
@@ -176,7 +194,7 @@ export function KartEkrani({ c, islemler, sepet, kapat }: { c: KartEkranCevabi; 
         {islemler && <AcilirBolum baslik="Kart, lot ve diğer işlemler" simge="tag"><div className="tc-stok-form">{islemler}</div></AcilirBolum>}
       </div>
       {hal.ana.length > 0 && <div className="tc-ke-eylem">{hal.ana[0]!.tur === 'gonder' && depoSecimi}{hal.ana.map((e) => dugme(e, true))}</div>}
-      {al.onayPenceresi}{gonder.onayPenceresi}{cek.onayPenceresi}
+      {kontrol.pencere}{al.onayPenceresi}{gonder.onayPenceresi}{cek.onayPenceresi}
     </article>
   );
 }

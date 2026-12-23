@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiSatiri, IstasyonSepetleriCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { json, sec, secimDugmesiBekle, secimMetinleri, secimYok, sunucuKur } from './test-ortak.tsx';
+import { json, onayla, sec, secimDugmesiBekle, secimMetinleri, secimYok, sunucuKur } from './test-ortak.tsx';
 import { CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari } from './disari.ts';
 import { adimMalzemeSayilari, sepetAdetleri } from './IstasyonSepetleri.tsx';
 import { SepetSatiri } from './sepet-satirlari.tsx';
@@ -61,9 +61,11 @@ describe('iki sepet (745)', () => {
     });
     ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 }, statuId: 7 }));
     const gelen = screen.getByRole('list', { name: 'Gelen' });
     fireEvent.click(within(gelen).getByRole('button', { name: 'Teslim al, 1' }));
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslim-kutusu/sepet/cek')?.govde).toMatchObject({ istasyonId: 2, kaynakIstasyonId: 1, malzemeId: 901, statuId: 7, uretimEmriId: 30 }));
   });
 
@@ -171,6 +173,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     });
     tek();
     fireEvent.click(await screen.findByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     expect(screen.queryByRole('list', { name: 'Gelen' })).toBeNull();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 } }));
   });
@@ -193,6 +196,7 @@ describe('çıkan sepet tek başına (1337 a)', () => {
     fireEvent.change(screen.getByLabelText(/Teslim edilecek adet/), { target: { value: '1' } });
     expect(dugme.disabled).toBe(false);
     fireEvent.click(dugme);
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ uretimEmriId: 30, miktar: '1', kaynak: { istasyonId: 2 }, hedef: { konumId: 55 } }));
   });
   it('4475 D7: fason ve rota disi satirda (sonraki yok, son adim degil) "Etiket bas ve teslim et" yok', async () => {
@@ -355,12 +359,14 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     expect(adet.value).toBe('3');
     fireEvent.change(adet, { target: { value: '2' } });
     fireEvent.click(cikan.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['1.000']));
     await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('1'));
     fireEvent.click(screen.getByRole('button', { name: 'Eksik geldi' }));
     expect((await kutu('Alınan miktar')).value).toBe('9');
     fireEvent.change(await kutu('Alınan miktar'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'Bu miktarı al' }));
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['4.000']));
   });
   it('parça olmayan hammadde birimiyle yazılır: elde 30 kg, yolda 4 kg; sayılan kutusu kg ister', async () => {
@@ -375,6 +381,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Eksik geldi' }));
     fireEvent.change(await kutu('Alınan miktar (kg)'), { target: { value: '3,5' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Bu miktarı al' })[1]!);
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['3.5']));
   });
   it('kg hammaddeli parça: gelen teslimde sayılan adet kg olarak gider, fazlası adetle söylenir; üretim etiketi de adetle', async () => {
@@ -401,6 +408,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     await tazele(cikanla({ miktar: '18.000' }));
     await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('18'));
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['18.000']));
   });
   it('Teslim et: kişinin yazdığı adet tazelenmede kalır; gönderince kutu kalan adedi yazar', async () => {
@@ -410,6 +418,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     await screen.findByText('Deneme mil · 18');
     expect((await kutu('Teslim edilecek adet')).value).toBe('3');
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslimler/gonder')).toEqual(['3']));
     await waitFor(async () => expect((await kutu('Teslim edilecek adet')).value).toBe('15'));
   });
@@ -428,6 +437,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     await tazele(cikanla({ miktar: '3.000', sonraki: { istasyonId: 5, kod: 'TS5', ad: 'Taşlama 5', opNo: 30 } }));
     await screen.findByText(/Taşlama 5/);
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(istekler.mock.calls.some(([, s]) => typeof s?.body === 'string' && s.body.includes('"hedef":{"istasyonId":5}'))).toBe(true));
   });
   // Okut > Elimdekiler ve Etiketler penceresinin kartı: kutu katlıdır, eski adet görünmeden giderdi.
@@ -441,6 +451,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     rerender(kart('18.000'));
     fireEvent.click(screen.getByRole('button', { name: 'Etiket bas ve teslim et' }));
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '18.000', hedef: { istasyonId: 3 } }));
   });
   it('Üretim etiketi: etiketlenecek adet kalanı izler; hepsi etiketlenip yeni parça gelince eski adet durmaz', async () => {
@@ -471,6 +482,7 @@ describe('4698: miktar kutusu tazelenen satırı izler', () => {
     expect((await kutu('Sayılan adet')).value).toBe('4');
     fireEvent.change(await kutu('Alınan miktar'), { target: { value: '6' } });
     fireEvent.click(screen.getByRole('button', { name: 'Bu miktarı al' }));
+    await onayla();
     await waitFor(() => expect(gonderilen('/stok/teslim-kutusu/sepet/cek')).toEqual(['6']));
     await waitFor(async () => expect((await kutu('Alınan miktar')).value).toBe('9'));
   });

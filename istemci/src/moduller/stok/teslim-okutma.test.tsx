@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
+import { json, onayla, ornekTeslim, sunucuKur } from './test-ortak.tsx';
 import { OkutmaSonucu } from './OkutmaSonucu.tsx';
 import { teslimOkutIletisi } from './okut-akisi.ts';
 
@@ -47,6 +47,7 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
     const { istekler, kapat } = ac(okutma());
     expect(screen.getByRole('status').textContent).toBe('TS-000124: etiketli, sizi bekliyor; teslim alın.');
     fireEvent.click(screen.getByRole('button', { name: 'Teslim al, 40' }));
+    await onayla();
     await waitFor(() => expect(kapat).toHaveBeenCalledTimes(1));
     expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '40.000' });
     expect(await screen.findByText('TS-000124 teslim alındı.')).toBeTruthy();
@@ -76,6 +77,7 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
     fireEvent.change(girdi, { target: { value: '42' } });
     expect(screen.getByText(/Gönderilenden 2 fazla: gönderenin yerinde serbestse oradan düşülür ve gönderene bildirilir\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Fazlayla al' }));
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '42', fazlaOnayi: true }));
   });
 
@@ -84,6 +86,7 @@ describe('4404 malzeme etiketi okutma sonucu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sayıyı düzelt' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Sayılan adet' }), { target: { value: '38' } });
     fireEvent.click(screen.getByRole('button', { name: 'Bu adedi al' }));
+    await onayla();
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '38' }));
   });
 
@@ -124,6 +127,7 @@ describe('4475 D4 ortak malzeme etiketi işi açar (refakat kartı gibi, başlat
     expect(ana.classList.contains('tc-dugme-birincil')).toBe(true);
     expect(screen.getByRole('button', { name: 'Teslim al, 40' })).toBeTruthy();
     fireEvent.click(ana);
+    await onayla();
     expect(await screen.findByText('Adres /uretim-terminali?emir=30')).toBeTruthy();
     expect(istekler.find((i) => i.yol === '/stok/teslimler/124/teslim-al')?.govde).toEqual({ surum: 3, alinan: '40.000' });
     expect(istekler.some((i) => /baslat/.test(i.yol))).toBe(false);

@@ -60,7 +60,8 @@ test('Okut paneli: kamera önce, kutucuklar görünür ve ekranlarını açar', 
   const g = await gezinme.boundingBox();
   expect(k !== null && g !== null && k.y + k.height <= g.y, 'gezinme okuyucunun altında').toBe(true);
   expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'panel yana taşmaz').toBeLessThanOrEqual(0);
-  for (const [ad, baslik] of [[/^Bana gelen/, 'Bana gelen'], [/^Elimdekiler/, 'Elimdekiler'], [/^Malzeme iste/, 'Malzeme iste']] as const) {
+  // Depocuda çubuk depo işidir (4843); Malzeme iste ve Başka yere teslim et ilk ekranın düğmeleridir.
+  for (const [ad, baslik] of [[/^Benden istenenler/, 'Benden istenenler'], [/^Bana gelen/, 'Bana gelen'], [/^Gönderdiklerim/, 'Gönderdiklerim'], [/^Malzeme iste$/, 'Malzeme iste'], [/^Başka yere teslim et$/, 'Elimdekiler']] as const) {
     await panel.getByRole('button', { name: ad }).click();
     await expect(page.getByRole('dialog', { name: baslik })).toBeVisible();
     await page.getByRole('navigation', { name: 'Okut görünümleri' }).getByRole('button', { name: 'Okut' }).click();
@@ -123,7 +124,7 @@ test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşm
   await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
   await page.getByRole('dialog', { name: 'Okut' }).getByRole('button', { name: /^Bana gelen/ }).click();
   const panel = page.getByRole('dialog', { name: 'Bana gelen' });
-  const satir = panel.getByRole('list', { name: 'İşlerin malzemeleri' }).getByRole('listitem').first();
+  const satir = panel.getByRole('region', { name: 'Bana gelenler' }).locator('.tc-mi-kartlar > .tc-stok-kart').filter({ hasText: uzun });
   await expect(satir.getByText(uzun, { exact: false }).first()).toBeVisible();
   const al = satir.getByRole('button', { name: new RegExp(`${uzun} istasyonundan al`) });
   await expect(al).toBeVisible();

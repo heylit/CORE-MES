@@ -97,3 +97,24 @@ export async function sec(etiket: string, deger: string, kap: Kap = screen) {
   });
   fireEvent.click(satir);
 }
+
+// Kontrol kutusu (4843): Al, Gönder ve İste düğmeleri önce ne, kaç, nereden nereye gösterir; yazma bu kutunun onayıyla başlar.
+export const kontrolKutusu = async (): Promise<HTMLElement> => (await screen.findByRole('list', { name: 'Kontrol et' })).closest<HTMLElement>('[role="dialog"]')!;
+export const kontrolSatirlari = (kutu: HTMLElement): (string | null)[][] => within(kutu).getAllByRole('listitem').map((li) =>
+  ['.tc-stok-kontrol-ne strong', '.tc-stok-kontrol-ne small', '.tc-stok-kontrol-kac', '.tc-stok-kontrol-yer'].map((c) => li.querySelector(c)?.textContent?.replace(' , gideceği yer ', ' → ') ?? null));
+export async function onayla(dugme?: string | RegExp) {
+  const kutu = await kontrolKutusu();
+  fireEvent.click(dugme === undefined ? within(kutu).getAllByRole('button').at(-1)! : within(kutu).getByRole('button', { name: dugme }));
+}
+// İş iş liste (4843): kapalı bölüm ve satırlar açılır; büyük kartlar satırın içindedir.
+export async function isleriAc(ad: string): Promise<HTMLElement> {
+  const bolge = await screen.findByRole('region', { name: ad });
+  for (const s of ['.tc-mi-kapali', '.tc-mi-ac[aria-expanded="false"]']) for (const d of bolge.querySelectorAll<HTMLElement>(s)) fireEvent.click(d);
+  return bolge;
+}
+export const kartlari = (bolge: HTMLElement): HTMLElement[] => [...bolge.querySelectorAll<HTMLElement>('.tc-mi-kartlar > li.tc-stok-kart')];
+export function kartiBul(bolge: HTMLElement, metin: string): HTMLElement {
+  const bulunan = kartlari(bolge).filter((k) => k.querySelector('.tc-stok-kart-ad')?.textContent?.includes(metin));
+  if (bulunan.length !== 1) throw new Error(`"${metin}" kartı ${String(bulunan.length)} tane`);
+  return bulunan[0]!;
+}

@@ -1,0 +1,114 @@
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { OnayPenceresi, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
+import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
+import { kontrolFarki, type KontrolIsi } from './kontrol-kurallar.ts';
+import { hataMetni, ikinciOnayMi } from './ortak.tsx';
+
+type Sonuc = { durum: 'yazildi' } | { durum: 'red' | 'belirsiz'; metin: string };
+interface Acik { isler: readonly KontrolIsi[]; kimlikler: ReadonlyMap<string, string>; yap: (() => void) | null }
+
+const ac = (isler: readonly KontrolIsi[], yap: Acik['yap']): Acik => ({ isler, yap, kimlikler: new Map(isler.map((x) => [x.anahtar, yeniIstekKimligi()])) });
+
+// Teslim al, gönder ve iste düğmeleri doğrudan yazmaz (4843, kullanıcı): önce ne, kaç, nereden nereye gösterilir, tek dokunuşla onaylanır.
+// `isler` ekranın güncel hâlidir. Kutu açıkken sayı ya da yer değişirse gösterilen sayı sessizce değişmez ve eskisi yazılmaz; kişi yeni hâli görüp
+// onaylar. Toplu yazmada her satırın sonucu kutuda kalır, yeniden deneme yalnız kalanları gönderir.
+export function useKontrol({ baslik, dugme, isler, bitti }: {
+  baslik: string; dugme: string; isler: readonly KontrolIsi[]; bitti?: (yazilan: number) => void;
+}) {
+  const istemci = useQueryClient();
+  const [acik, setAcik] = useState<Acik | null>(null);
+  const [sonuclar, setSonuclar] = useState<ReadonlyMap<string, Sonuc>>(new Map());
+  const [suruyor, setSuruyor] = useState(false);
+  // İki hızlı dokunuş aynı çizimde gelirse durum henüz değişmemiştir.
+  const yaziliyor = useRef(false);
+  const kapat = () => { setAcik(null); setSonuclar(new Map()); };
+  // Toplu düğme yalnız kendi satırlarını sorar; verilmezse hepsi. `yap` satırları tek komutta yazan ekranındır (okutulan kart: hepsini al, sonra
+  // işi aç): onaylanınca kutu kapanır, sıra ve sonuç o komuttadır.
+  const sor = (secilen: readonly KontrolIsi[] = isler, yap: Acik['yap'] = null) => { setSonuclar(new Map()); setAcik(ac(secilen, yap)); };
+  // Satır kutu açıkken listeden düşerse (gönderen geri çekti, başkası aldı) kutu da kalkar; sessizce kaybolmasın.
+  const { bildir } = useBildirim();
+  const dusunce = useRef<(() => void) | null>(null);
+  dusunce.current = acik !== null && !yaziliyor.current ? () => { bildir('hata', `${acik.isler.map((x) => x.ad).join(', ')}: artık bu listede değil. Kaydedilmedi.`); } : null;
+  useEffect(() => () => { dusunce.current?.(); }, []);
+  // Düğmeye çift dokunulunca ikinci dokunuş kutunun onayına (yazar) ya da perdesine (kutuyu kapatır) düşebilir; tarayıcı onu aynı
+  // dokunuşun ikincisi sayar.
+  const kutuAcik = acik !== null;
+  useEffect(() => {
+    if (!kutuAcik) return undefined;
+    const yut = (e: MouseEvent) => { if (e.detail > 1) { e.stopPropagation(); e.preventDefault(); } };
+    for (const tur of ['mousedown', 'click'] as const) document.addEventListener(tur, yut, true);
+    return () => { for (const tur of ['mousedown', 'click'] as const) document.removeEventListener(tur, yut, true); };
+  }, [kutuAcik]);
+  const gosterilen = acik?.isler ?? [];
+  const kalanlar = gosterilen.filter((x) => sonuclar.get(x.anahtar)?.durum !== 'yazildi');
+  // Sonucu bilinmeyen satır yazılmış olabilir; listeden düşmesi değişiklik sayılmaz, aynı kimlikle yeniden sorulur.
+  const farklar = new Map(suruyor ? [] : kalanlar.filter((x) => sonuclar.get(x.anahtar)?.durum !== 'belirsiz')
+    .flatMap((x) => { const f = kontrolFarki(x, isler); return f === null ? [] : [[x.anahtar, f] as const]; }));
+  const yeniler = kalanlar.filter((x) => farklar.get(x.anahtar)?.tur !== 'yok');
+  const hepsiYok = farklar.size > 0 && yeniler.length === 0;
+
+  const yaz = async () => {
+    if (yaziliyor.current || acik === null) return;
+    if (hepsiYok) { kapat(); return; }
+    if (farklar.size > 0) {
+      const guncel = yeniler.map((x) => isler.find((y) => y.anahtar === x.anahtar) ?? x);
+      setSonuclar(new Map());
+      setAcik(ac(guncel, acik.yap));
+      return;
+    }
+    if (acik.yap !== null) { const { yap } = acik; kapat(); yap(); return; }
+    yaziliyor.current = true;
+    setSuruyor(true);
+    const yeni = new Map(sonuclar);
+    let yazilan = 0;
+    let digerPencere = false;
+    for (const x of kalanlar) {
+      // Görünen hâli aynı kalan satırın komutu güncel sürümle gider.
+      const is = yeni.get(x.anahtar)?.durum === 'belirsiz' ? x : isler.find((y) => y.anahtar === x.anahtar) ?? x;
+      try {
+        await is.yaz(acik.kimlikler.get(x.anahtar)!);
+        yeni.set(x.anahtar, { durum: 'yazildi' });
+        yazilan += 1;
+      } catch (h) {
+        if (ikinciOnayMi(h) && gosterilen.length === 1) { digerPencere = true; break; }
+        yeni.set(x.anahtar, ikinciOnayMi(h) ? { durum: 'red', metin: 'Onay istiyor; kendi kartından yapın.' }
+          : { durum: yenidenDenenebilirMi(h) ? 'belirsiz' : 'red', metin: hataMetni(h) });
+      }
+      setSonuclar(new Map(yeni));
+    }
+    const hepsi = gosterilen.every((x) => yeni.get(x.anahtar)?.durum === 'yazildi');
+    if (hepsi || digerPencere) kapat();
+    yaziliyor.current = false;
+    setSuruyor(false);
+    if (yazilan > 0) bitti?.(yazilan);
+    if (!digerPencere) await istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
+  };
+
+  const denendi = sonuclar.size > 0 && !suruyor;
+  const metin = hepsiYok ? 'Tamam' : farklar.size > 0 ? 'Yeni hâlini göster'
+    : `${denendi ? 'Yeniden dene' : dugme}${gosterilen.length > 1 ? ` (${String(kalanlar.length)})` : ''}`;
+  const pencere = acik && (
+    <OnayPenceresi acik baslik={baslik} onayMetni={metin} yukleniyor={suruyor} vazgec={() => { if (!yaziliyor.current) kapat(); }} vazgecMetni={denendi ? 'Kapat' : 'Vazgeç'} onayla={() => { void yaz(); }}>
+      <ul className="tc-stok-kontrol" aria-label="Kontrol et" key={gosterilen.map((x) => x.miktar).join('|')}>
+        {gosterilen.map((x) => {
+          const s = sonuclar.get(x.anahtar);
+          const f = farklar.get(x.anahtar);
+          return (
+            <li key={x.anahtar} data-durum={s?.durum}>
+              <span className="tc-stok-kontrol-ne"><strong>{x.ad}</strong>{x.is && <small>{x.is}</small>}</span>
+              <b className="tc-stok-kontrol-kac">{x.miktar}</b>
+              <span className="tc-stok-kontrol-yer">{x.nereden} <Simge ad="chev-right" boyut="k" /><span className="tc-gizli-etiket">, gideceği yer </span>{x.nereye}</span>
+              {x.not && <span className="tc-stok-kontrol-not">{x.not}</span>}
+              {s?.durum === 'yazildi' && gosterilen.length > 1 && <Rozet ton="tamam">Tamam</Rozet>}
+              {f ? <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="alert">{f.metin}</span>
+                : s && s.durum !== 'yazildi' && <span className="tc-stok-kontrol-not tc-stok-bilgi-uyari" role="alert">{s.metin}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </OnayPenceresi>
+  );
+  return { sor, pencere, suruyor };
+}

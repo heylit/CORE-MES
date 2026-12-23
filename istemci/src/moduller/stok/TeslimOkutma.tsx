@@ -1,10 +1,10 @@
 import type { OkutCozCevabi, TeslimAlGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, Rozet } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
 import { teslimOkutIletisi } from './okut-akisi.ts';
-import { useStokKomutu } from './ortak.tsx';
+import { useKontrol } from './kontrol.tsx';
+import { korumaliPost, useStokKomutu } from './ortak.tsx';
 import { usePaneldenGit } from './panelden-git.ts';
-import { GelenTeslim } from './sepet-satirlari.tsx';
+import { GelenTeslim, teslimAlIsi } from './sepet-satirlari.tsx';
 import { TeslimSatiri } from './TeslimSatiri.tsx';
 
 // 4404 D4 (A2): malzeme etiketi okutulunca. Alan istasyon tek dokunuşla alır ("Teslim al, 40"), eksik gelirse miktarı yazar ya da reddeder;
@@ -17,7 +17,8 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
   const eski = c.eylem === 'kapandi';
   const git = usePaneldenGit();
   const isiAc = () => { if (t.uretimEmriId !== null) git(`/uretim-terminali?emir=${String(t.uretimEmriId)}`); };
-  const alVeAc = useStokKomutu((g: TeslimAlGovdesi) => api.post(`/stok/teslimler/${String(t.id)}/teslim-al`, g), `${t.no} teslim alındı; iş açılıyor.`, () => { kapat(); isiAc(); });
+  const alVeAc = useStokKomutu((g: TeslimAlGovdesi) => korumaliPost(`/stok/teslimler/${String(t.id)}/teslim-al`, g), `${t.no} teslim alındı; iş açılıyor.`, () => { kapat(); isiAc(); });
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al ve işi aç', isler: [teslimAlIsi(t, t.miktar, (g) => alVeAc.komut.mutateAsync(g))] });
   const adimMetni = `${c.adim ? `OP ${String(c.adim.opNo)} · ` : ''}${t.hedef.ad ?? t.hedef.kod}`;
   const emirli = t.uretimEmriId !== null && !salt;
   return (
@@ -32,7 +33,7 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
         <p className={eski ? 'tc-stok-bilgi tc-stok-bilgi-uyari' : 'tc-stok-bilgi'} role="status">{teslimOkutIletisi(c)}</p>
         {emirli && c.adim && c.eylem === 'teslim-al' && (
           <>
-            <Dugme tur="birincil" simge="next" boyut="ana" yukleniyor={alVeAc.komut.isPending} onClick={() => alVeAc.komut.mutate({ surum: t.surum, alinan: t.miktar })}>
+            <Dugme tur="birincil" simge="next" boyut="ana" yukleniyor={alVeAc.komut.isPending} onClick={() => kontrol.sor()}>
               Teslim al ve işi aç · {adimMetni}
             </Dugme>
             <span className="tc-stok-not">İş terminalde açılır, başlatılmaz. Yalnız teslim almak, sayıyı düzeltmek ya da reddetmek için aşağıdaki düğmeler.</span>
@@ -46,6 +47,7 @@ export function TeslimOkutmaSonucu({ c, salt, kapat }: { c: Extract<OkutCozCevab
         <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Malzeme etiketinin teslimi">
           {c.eylem === 'teslim-al' && !salt ? <GelenTeslim t={t} bitti={kapat} /> : <TeslimSatiri t={t} />}
         </ul>
+        {kontrol.pencere}
         {alVeAc.onayPenceresi}
       </div>
     </section>
