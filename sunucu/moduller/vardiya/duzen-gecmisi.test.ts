@@ -232,6 +232,24 @@ describe('4888: vardiya düzeni bugün değişince geçmiş gün değişmez (ger
     assert.equal((await app.inject({ method: 'GET', url: `/api/oee/rapor?sinirlar=${sinirlar}&vardiya=Olmayan`, headers: { cookie: cerez } })).statusCode, 400);
   });
 
+  test('K5, K7, K8: değişim gününü içeren tek aralıkta her gün kendi düzenindedir (kişi takvimi, iş günü, süzgeçli rapor)', async () => {
+    await o().sahip.sorgu('INSERT INTO vardiya_kisi (kisi_id, vardiya_id) VALUES ($1, $2)', [kisi, gunduz]);
+    await o().sahip.sorgu("UPDATE vardiya SET bitis = '22:00' WHERE id = $1", [aksam]);
+    await o().sahip.sorgu('INSERT INTO vardiya_varsayilani (tek, vardiya_id) VALUES (true, $1)', [gunduz]);
+    await komut(`/kisi-vardiyalari/${kisi}/belirle`, { vardiyaId: aksam });
+    const aralik = { baslangic: tarihEkle(bugun, -2), bitis: bugun };
+    const t = await vt().tx((db) => calismaTakvimi(db, { tur: 'kisi', id: kisi }, aralik));
+    assert.deepEqual(t!.gunler.map((g) => g.dakika), [480, 480, 360]);
+    assert.deepEqual((await vt().tx((db) => kisilerinIsGunleri(db, [kisi], aralik))).get(kisi)!.gunler, [aralik.baslangic, dun, bugun]);
+    assert.deepEqual(await vt().tx((db) => tesisIsGunleri(db, aralik)), [aralik.baslangic, dun, bugun]);
+
+    const temel = await kayit(dun);
+    await gecmiseYaz(tarihEkle(bugun, -4), { ...temel, vardiyalar: temel.vardiyalar.map((v) => (v.id === aksam ? { ...v, bitis: '23:00' } : v)) });
+    const sinirlar = [tarihEkle(bugun, -6), dun].map((g) => tesisGunBasi(g)).join(',');
+    const y = await app.inject({ method: 'GET', url: `/api/oee/rapor?${new URLSearchParams({ sinirlar, vardiya: 'Akşam' }).toString()}`, headers: { cookie: cerez } });
+    assert.equal((y.json() as RaporCevabi).tesis.planliDk, 3 * 420 + 2 * 360, y.body);
+  });
+
   test('K9: reddedilen komut kayıt bırakmaz', async () => {
     const dene = async (url: string, payload: unknown, kim = cerez) =>
       (await app.inject({ method: 'POST', url: `/api${url}`, headers: { cookie: kim, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() }, payload: payload as object })).statusCode;
