@@ -125,8 +125,8 @@ describe('denetim eksikleri: denetim defteri', () => {
     assert.ok(d);
     const l = defterSatirlari(d, BUGUN);
     assert.deepEqual(ozet(l), [
-      ['denetim-sonucsuz', 'eksik', '1. gözetim 10.01.2030'], ['son-gun-gecen', 'gorulemiyor', 'Örnek yanıt 14 gün geçti'],
-      ['son-gun-yaklasan', 'yaklasan', 'Örnek teslim 5 gün kaldı'], ['ic-denetim-plansiz', 'gorulemiyor', ''],
+      ['denetim-sonucsuz', 'eksik', '1. gözetim 10.01.2030'], ['son-gun-gecen', 'gorulemiyor', 'AS9100 Örnek yanıt 01.01.2030, 14 gün geçti'],
+      ['son-gun-yaklasan', 'yaklasan', 'EYDEP Örnek teslim 20.01.2030, 5 gün kaldı'], ['ic-denetim-plansiz', 'gorulemiyor', ''],
     ]);
     assert.deepEqual(l[0]?.maddeler, [{ belge: 'as9100', madde: null }]);
     assert.deepEqual(belgeDurumlari(d, BUGUN).map((b) => [b.belge, b.denetim?.kalanGun ?? null]), [['iso9001', 0], ['as9100', null], ['iso27001', null], ['eydep', null]]);
