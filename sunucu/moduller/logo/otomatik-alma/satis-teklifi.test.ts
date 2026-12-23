@@ -169,12 +169,12 @@ describe('4422 D4: Logo satış teklifi otomatik alma, sahte köprüyle (gerçek
     assert.deepEqual(rozet.durumlar.map((d) => [d.durum, d.neden]), [['logoda', LOGODAN_OTOMATIK_ALINDI]]);
   });
 
-  test('TK-2 firması CORE\'da olmayan ve iptal teklif salt kalır, nedeni yazar', async () => {
+  test('TK-2 firması CORE\'da olmayan ve iptal teklif açılmaz, nedeni yazar', async () => {
     const a2 = await ayna(402);
     assert.equal(a2?.durum, 'salt');
     assert.ok(a2.nedenler.some((n) => n.includes('ORN-C-YOK')), JSON.stringify(a2.nedenler));
     const a3 = await ayna(403);
-    assert.equal(a3?.durum, 'salt');
+    assert.equal(a3?.durum, 'iptal');
     assert.ok(a3.nedenler.includes(SATIS_TEKLIFI_ILETILERI.iptal));
   });
 

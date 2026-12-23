@@ -51,10 +51,10 @@ export async function logodaKalkti(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: numb
       const kayit = await s.aynaKaydi(db, id);
       if (kayit === null || kayit.durum !== 'alindi' || kayit.coreId === null) return;
       const { engel } = await iptalEt(db, { ...kayit, coreId: kayit.coreId }, a.kisiId, olay);
-      await s.logoIptaliYaz(db, id, { uyari: engel === null ? null : LOGO_IPTAL_ILETILERI.kaldi(olay, engel), silindi: a.silindi, simdi: a.simdi });
+      await s.logoIptaliYaz(db, id, { uyari: engel === null ? null : LOGO_IPTAL_ILETILERI.kaldi(k.tur, olay, engel), silindi: a.silindi, simdi: a.simdi });
     });
   } catch (e) {
-    await vt.tx((db) => s.logoIptaliYaz(db, id, { uyari: LOGO_IPTAL_ILETILERI.kaldi(olay, hataNedeni(e)), silindi: a.silindi, simdi: a.simdi }));
+    await vt.tx((db) => s.logoIptaliYaz(db, id, { uyari: LOGO_IPTAL_ILETILERI.kaldi(k.tur, olay, hataNedeni(e)), silindi: a.silindi, simdi: a.simdi }));
   }
 }
 

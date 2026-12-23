@@ -3440,15 +3440,42 @@ export async function logodanAlinanSiparisiKilitle(db: Db, siparisId: number): P
        FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
       WHERE p.id = $1 AND p.logodan_alindi`, [siparisId]);
 }
-export async function logodanSiparisSatirlariniEkle(db: Db, talepId: string, teklifId: string, satirlar: readonly {
-  id: string; katalogId: string | null; ad: string; miktar: string | null; birim: string; kategori: string; birimFiyat: string | null; termin: string | null; logoSatirRef: string;
-}[]): Promise<void> {
-  const idler = satirlar.map((x) => x.id);
+interface LogodanKalem { id: string; katalogId: string | null; ad: string; miktar: string | null; birim: string; kategori: string; logoSatirRef: string }
+async function kalemleriSonaEkle(db: Db, talepId: string, satirlar: readonly Omit<LogodanKalem, 'logoSatirRef'>[]): Promise<void> {
   await db.sorgu(
     `INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, katalog_id, ad, ozellik, miktar, birim, kategori)
      SELECT $1, u.id, (SELECT coalesce(max(sira), 0) FROM satin_alma_talep_kalemi WHERE talep_id = $1) + u.sira, u.katalog, u.ad, '', u.miktar, u.birim, u.kategori
        FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::numeric[], $6::text[], $7::text[]) WITH ORDINALITY AS u(id, katalog, ad, miktar, birim, kategori, sira)`,
-    [talepId, idler, satirlar.map((x) => x.katalogId), satirlar.map((x) => x.ad), satirlar.map((x) => x.miktar), satirlar.map((x) => x.birim), satirlar.map((x) => x.kategori)]);
+    [talepId, satirlar.map((x) => x.id), satirlar.map((x) => x.katalogId), satirlar.map((x) => x.ad), satirlar.map((x) => x.miktar), satirlar.map((x) => x.birim), satirlar.map((x) => x.kategori)]);
+}
+// 4763: Logo'dan alınan taslak talebe sonradan tamamlanan kalemler, Logo satır bağıyla.
+export async function logodanTalepKalemleriniEkle(db: Db, talepId: string, kalemler: readonly LogodanKalem[]): Promise<void> {
+  await kalemleriSonaEkle(db, talepId, kalemler);
+  await db.sorgu('UPDATE satin_alma_talep_kalemi k SET logo_satir_ref = u.ref FROM unnest($2::uuid[], $3::text[]) AS u(id, ref) WHERE k.talep_id = $1 AND k.id = u.id',
+    [talepId, kalemler.map((x) => x.id), kalemler.map((x) => x.logoSatirRef)]);
+  await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
+}
+export async function logodanAlinanTalebiKilitle(db: Db, sayiId: number): Promise<{ id: string; no: string; durum: TalepDurumu; logoSatirRefleri: string[] } | null> {
+  if ((await db.tek('SELECT 1 FROM satin_alma_talep WHERE sayi_id = $1 AND logo_kayit_no IS NOT NULL FOR UPDATE', [sayiId])) === null) return null;
+  return db.tek(
+    `SELECT t.id, t.no, t.durum, ARRAY(SELECT k.logo_satir_ref FROM satin_alma_talep_kalemi k WHERE k.talep_id = t.id AND k.logo_satir_ref IS NOT NULL) AS "logoSatirRefleri"
+       FROM satin_alma_talep t WHERE t.sayi_id = $1`, [sayiId]);
+}
+// 4763: Logo fişine bağlanabilecek talepler: Logo kaydı olmayan, iptal edilmemiş ve başka talepte birleştirilmemiş; yeni önce.
+const LOGO_BAGSIZ_TALEP = "logo_kayit_no IS NULL AND durum <> 'iptal' AND birlesen_talep_id IS NULL AND NOT EXISTS (SELECT 1 FROM satin_alma_siparis p WHERE p.talep_id = t.id AND p.logodan_alindi)";
+export function logoBagsizTalepler(db: Db): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT t.sayi_id AS "siparisId", t.no, (t.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, t.baslik AS aciklama
+       FROM satin_alma_talep t WHERE ${LOGO_BAGSIZ_TALEP} ORDER BY t.olusturma DESC, t.sayi_id DESC LIMIT 200`);
+}
+export async function logoBagsizTalebiKilitle(db: Db, sayiId: number): Promise<{ id: string; no: string } | null> {
+  return db.tek(`SELECT t.id, t.no FROM satin_alma_talep t WHERE t.sayi_id = $1 AND ${LOGO_BAGSIZ_TALEP} FOR UPDATE`, [sayiId]);
+}
+export async function logodanSiparisSatirlariniEkle(db: Db, talepId: string, teklifId: string, satirlar: readonly {
+  id: string; katalogId: string | null; ad: string; miktar: string | null; birim: string; kategori: string; birimFiyat: string | null; termin: string | null; logoSatirRef: string;
+}[]): Promise<void> {
+  const idler = satirlar.map((x) => x.id);
+  await kalemleriSonaEkle(db, talepId, satirlar);
   await db.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) SELECT $1, $2, * FROM unnest($3::uuid[], $4::numeric[])',
     [talepId, teklifId, idler, satirlar.map((x) => x.birimFiyat)]);
   await db.sorgu(

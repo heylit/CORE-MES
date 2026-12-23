@@ -3,6 +3,10 @@ import { LOGO_SATIS_ONERI } from './kurallar.ts';
 import { belgeGosterimi } from '../logodan-alma-kurallari.ts';
 import { LOGO_SATIR_MALZEME, LOGO_SIPARIS_ONERI, satinAlmaGosterimi, type SatinAlmaIcerigi } from '../logodan-satin-alma-kurallari.ts';
 import type { SatisSiparisiIcerigi } from '../satis-siparisi-sozlesmesi.ts';
+import { LOGO_TALEP_SATIRI } from '../logodan-talep-alma-kurallari.ts';
+import { teklifGosterimi } from './kurallar.ts';
+import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
+import type { LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 
 // 4763 S5 (saf): sipariş olmuş Logo belgesinin Logo'da sonradan değişen yerleri. Siparişe geçmiş satır değiştirilmez, yalnız fark yazılır.
 export interface FarkSatiri { ref: number; kod: string | null; miktar: string | null; fiyat: string | null; termin: string | null; iptal: boolean; malzeme: boolean }
@@ -28,6 +32,24 @@ export function satinAlmaFarkBelgesi(i: SatinAlmaIcerigi, terminler: Readonly<Re
     satirlar: i.satirlar.map((r, n) => ({
       ref: r.logoKayitNo, kod: r.kod, miktar: r.miktar, fiyat: g.satirlar[n]?.birimFiyat ?? null, termin: gecerliTermin(terminler?.[String(r.logoKayitNo)] ?? null, i.tarih),
       iptal: false, malzeme: i.satirTurleri[n] === LOGO_SATIR_MALZEME,
+    })),
+  };
+}
+
+// Teklif ve talepte satır termini izlenmez; talepte firma ve fiyat yoktur.
+export function teklifFarkBelgesi(i: LogoBelgeIcerigi): FarkBelgesi {
+  const g = teklifGosterimi(i);
+  return {
+    paraBirimi: g.paraBirimi, cariKodu: i.cariKodu, iptal: i.iptal, oneri: false, terminBilinir: true,
+    satirlar: i.satirlar.map((r, n) => ({ ref: r.logoKayitNo, kod: r.kod, miktar: r.miktar, fiyat: g.satirlar[n]?.birimFiyat ?? null, termin: null, iptal: false, malzeme: true })),
+  };
+}
+export function talepFarkBelgesi(i: LogoBelgeIcerigi): FarkBelgesi {
+  return {
+    paraBirimi: null, cariKodu: null, iptal: i.iptal, oneri: false, terminBilinir: true,
+    satirlar: i.satirlar.map((r) => ({
+      ref: r.logoKayitNo, kod: r.kod, miktar: r.miktar, fiyat: null, termin: null, iptal: false,
+      malzeme: r.satirTuru === LOGO_TALEP_SATIRI.malzeme || r.satirTuru === LOGO_TALEP_SATIRI.hizmet,
     })),
   };
 }
@@ -86,8 +108,11 @@ export function farklariBul(
 export const terminiDolanlariDus = (farklar: readonly LogoSiparisFarki[], dolan: ReadonlySet<number>): LogoSiparisFarki[] =>
   farklar.filter((f) => !(f.alan === 'termin' && f.eski === null && f.ref !== null && dolan.has(f.ref)));
 
+const CORE_BELGESI: Readonly<Record<LogoOtomatikAlmaTuru, string>> = {
+  'satis-siparisi': 'siparişi', 'satin-alma-siparisi': 'siparişi', 'satin-alma-talebi': 'talebi', 'satis-teklifi': 'teklifi',
+};
 export const LOGO_IPTAL_ILETILERI = {
   iptal: 'Logo\'da iptal edildi.',
   silindi: 'Logo\'da silindi.',
-  kaldi: (olay: string, engel: string) => `${olay} CORE siparişi iptal edilmedi: ${engel}`,
+  kaldi: (tur: LogoOtomatikAlmaTuru, olay: string, engel: string) => `${olay} CORE ${CORE_BELGESI[tur]} iptal edilmedi: ${engel}`,
 } as const;

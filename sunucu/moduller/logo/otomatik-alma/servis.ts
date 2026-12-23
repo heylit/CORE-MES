@@ -81,9 +81,10 @@ export interface OtomatikAlmaTurKaydi {
   siparisSatirlari?: (db: Db, siparisId: number) => Promise<ReadonlySet<number>>;
   terminDoldur?: (db: Db, k: AynaKaydi & { coreId: number }, terminler: ReadonlyMap<number, string>, kisiId: number) => Promise<ReadonlySet<number>>;
   iptalEt?: (db: Db, k: AynaKaydi & { coreId: number }, kisiId: number, neden: string) => Promise<{ engel: string | null }>;
-  // 4763 S5: çift sayım şüphesinde kişinin kararı: aynı firmanın Logo kaydı olmayan siparişleri ve birine bağlama. Yoksa tür bu kararı vermez.
-  bagAdaylari?: (db: Db, firmaId: number) => Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]>;
-  varOlanaBagla?: (db: Db, kullanici: Kullanici, k: AynaKaydi, siparisId: number, firmaId: number, simdi: Date) => Promise<{ siparisNo: string }>;
+  // 4763 S5: çift sayım şüphesinde kişinin kararı: aynı firmanın Logo kaydı olmayan kayıtları ve birine bağlama. Yoksa tür bu kararı vermez.
+  // firmaId: carinin CORE firması; talebin carisi yoktur.
+  bagAdaylari?: (db: Db, firmaId: number | null) => Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]>;
+  varOlanaBagla?: (db: Db, kullanici: Kullanici, k: AynaKaydi, siparisId: number, firmaId: number | null, simdi: Date) => Promise<{ siparisNo: string }>;
   // Logo yardımcısında okuma ucu yoksa tur koşmaz, şerit "yardımcı güncel değil" der.
   yardimcidaYok?: () => boolean;
   // 4515: anahtardan önceki tarihli fiş aynaya başlıkla girer ve "CORE'a al" ile alınır. Yoksa bu fişler okunmaz (bugünkü gibi).
@@ -485,7 +486,7 @@ async function supheliBelge(db: Db, tur: LogoOtomatikAlmaTuru, logoKayitNo: numb
 }
 export async function bagAdaylari(db: Db, tur: LogoOtomatikAlmaTuru, logoKayitNo: number): Promise<LogoBagAdaylariCevabi> {
   const { k, firmaId } = await supheliBelge(db, tur, logoKayitNo, false);
-  return { adaylar: firmaId === null ? [] : await k.bagAdaylari?.(db, firmaId) ?? [] };
+  return { adaylar: await k.bagAdaylari?.(db, firmaId) ?? [] };
 }
 // "Yeni sipariş olarak al": kişi aynı sipariş olmadığını söyledi; karar belgede kalır, belge eksikliyse sonraki turlar da şüpheyi sormaz.
 export async function yeniSiparisOlarakAl(db: Db, tur: LogoOtomatikAlmaTuru, logoKayitNo: number, a: { kisiId: number; simdi: Date }): Promise<LogoAynaAlCevabi> {
@@ -499,7 +500,6 @@ export async function varOlanaBagla(
   db: Db, tur: LogoOtomatikAlmaTuru, logoKayitNo: number, siparisId: number, kullanici: Kullanici, simdi: Date,
 ): Promise<{ coreId: number; coreNo: string }> {
   const { k, kayit, firmaId } = await supheliBelge(db, tur, logoKayitNo);
-  if (firmaId === null) throw cakisma(CIFT_SAYIM_ILETILERI.firmaYok);
   const { siparisNo } = await k.varOlanaBagla!(db, kullanici, kayit, siparisId, firmaId, simdi);
   await s.ciftSayimOnayiYaz(db, kayit.id, kullanici.id, simdi);
   await s.bagliYaz(db, kayit.id, { coreId: siparisId, coreNo: siparisNo }, simdi);

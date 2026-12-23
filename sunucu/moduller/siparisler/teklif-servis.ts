@@ -117,20 +117,34 @@ export async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | n
 }
 
 // Talepte kart isteğe bağlıdır; verilen kart SIP-02'ye uymalı ve adet birimli kartta miktar tam sayıdır (SIP-4 a).
-export async function kartlariDenetle(
-  db: Db, satirlar: readonly { malzemeNo: number | null; miktar: string }[], alan: (i: number, ad: 'malzemeNo' | 'miktar') => string,
-): Promise<void> {
+async function kartRetleri(db: Db, satirlar: readonly { malzemeNo: number | null; miktar: string }[]): Promise<({ alan: 'malzemeNo' | 'miktar'; ret: string } | null)[]> {
   const nolar = satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo]));
   const kartlar = await malzemeOzetleri(db, nolar);
   const logoTaslaklari = await logoTaslakKartDurumlari(db, nolar);
-  satirlar.forEach((s, i) => {
-    if (s.malzemeNo === null) return;
+  return satirlar.map((s) => {
+    if (s.malzemeNo === null) return null;
     const kart = kartlar.get(s.malzemeNo) ?? null;
     const ret = malzemeReddi(kart, logoTaslaklari.get(s.malzemeNo) ?? null);
-    if (ret !== null) throw dogrulama(ret, alan(i, 'malzemeNo'));
+    if (ret !== null) return { alan: 'malzemeNo', ret };
     const miktar = miktarReddi(kart?.birim ?? null, s.miktar);
-    if (miktar !== null) throw dogrulama(miktar, alan(i, 'miktar'));
+    return miktar === null ? null : { alan: 'miktar', ret: miktar };
   });
+}
+
+export async function kartlariDenetle(
+  db: Db, satirlar: readonly { malzemeNo: number | null; miktar: string }[], alan: (i: number, ad: 'malzemeNo' | 'miktar') => string,
+): Promise<void> {
+  (await kartRetleri(db, satirlar)).forEach((r, i) => { if (r !== null) throw dogrulama(r.ret, alan(i, r.alan)); });
+}
+
+// 4763: teklifi açmadan önce firma ve kartların teklife girip giremeyeceği (teklifEkle'nin aynı kuralları); atmaz, nedeni döner.
+export async function teklifRetleri(
+  db: Db, firmaId: number | null, satirlar: readonly { malzemeNo: number | null; miktar: string }[],
+): Promise<{ firma: string | null; satirlar: (string | null)[] }> {
+  return {
+    firma: firmaId === null ? null : firmaReddi(await firmaOzeti(db, firmaId), firmaId, null),
+    satirlar: (await kartRetleri(db, satirlar)).map((r) => r?.ret ?? null),
+  };
 }
 
 // 3400-2/3: kalemin yazılacak birimi ve yerlilik oranı; kartsız kalemin birimi aktif listede olmalı. 4341: satış birimi seçilen
@@ -155,12 +169,18 @@ const alanlar = (g: TeklifEkleVerisi): TeklifAlanlari => ({
 const projeleriKur = (db: Db, kullanici: Kullanici, g: TeklifEkleVerisi, mevcut: { baslikProjesi: number | null; kalemler: ReadonlySet<number> }) =>
   satisProjeleriniKur(db, kullanici.id, { ...g, belgeAdi: g.baslik }, mevcut);
 
-export async function teklifEkle(db: Db, kullanici: Kullanici, g: TeklifEkleVerisi): Promise<TeklifAyrintisi> {
+const yeniTeklifNo = (db: Db, firmaKodu: string | null): Promise<string> =>
+  numaraAl(db, 'siparisler.teklif-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.teklifNoVarMi(db, n) });
+// 4763: Logo'dan eksik gelen teklife kaydı açılmadan numara ayrılır (varsayılan firma koduyla, tekliflerin ortak sayacından).
+export const teklifNoAyir = async (db: Db): Promise<string> => yeniTeklifNo(db, await firmaKoduSecimi(db, undefined, 'firmaKodu'));
+
+// ayrilanNo: Logo'dan alınan teklife önceden ayrılmış numara (4763).
+export async function teklifEkle(db: Db, kullanici: Kullanici, g: TeklifEkleVerisi, ayrilanNo?: string): Promise<TeklifAyrintisi> {
   await firmayiDenetle(db, g.firmaId, null);
   const kalemler = await talepKalemleri(db, g.satirlar);
   // 3399 a: seçilmediyse varsayılan kod; numara bu kodla verilir.
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu');
-  const no = await numaraAl(db, 'siparisler.teklif-no', { alanlar: { FIRMA: firmaKodu }, varMi: (n) => sorgular.teklifNoVarMi(db, n) });
+  const no = ayrilanNo ?? await yeniTeklifNo(db, firmaKodu);
   const id = await kisitKorumali(KISITLAR, () => sorgular.teklifEkle(db, no, { ...alanlar(g), firmaKodu }, kullanici.id));
   const projeler = await projeleriKur(db, kullanici, g, { baslikProjesi: null, kalemler: new Set() });
   await sorgular.teklifProjeYaz(db, id, projeler.baslik);

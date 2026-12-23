@@ -70,6 +70,8 @@ export { logodanAlinanSiparis, logodanSatirEkle, type LogoSatirSonucu, type Logo
 // 4763 S5: açılmış siparişin Logo'daki değişikliğe, iptale ve silinmeye eşlenmesi; çift sayım şüphesinde var olan siparişe bağlama.
 export { logoBagsizSiparisler, logodanAlinanSatirlar, logodanSiparisIptal, logodanTerminDoldur, logoKaydinaBagla } from './logodan-alma.ts';
 export { siparisNoAyir, siparisRetleri } from './servis.ts';
+export { logoBagsizTeklifler, logodanAlinanTeklifSatirlari, teklifiLogoKaydinaBagla } from './logodan-alma.ts';
+export { teklifNoAyir, teklifRetleri } from './teklif-servis.ts';
 // 4422 D2 (Logo senkronu, çift sayım koruması): CORE'da bu numaralı sipariş var mı; Logo sırası kimliklerinin siparişlerinin firmaları.
 export { logoSiraFirmalari, logoTeklifSiraFirmalari, siparisNoVarMi, teklifNoVarMi } from './sorgular.ts';
 // 4515 R1: Logo'dan geçmiş fiş alınırken aynı firmanın açık kaydında aynı kart ve miktar (olası çift sayım).

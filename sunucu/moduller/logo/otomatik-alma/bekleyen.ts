@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
+import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogoAynaKalemi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBekleyenBelge, LogoBekleyenlerCevabi, LogoBelgeAyrintisiCevabi, LogoEksigi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
@@ -7,7 +8,7 @@ import { kartlar } from '../logodan-alma.ts';
 import { belgeGosterimi, LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { LOGODAN_SATIN_ALMA_ILETILERI, satinAlmaGosterimi, type SatinAlmaIcerigi } from '../logodan-satin-alma-kurallari.ts';
 import type { SatisSiparisiIcerigi } from '../satis-siparisi-sozlesmesi.ts';
-import { aynaAramaKalibi, bekleyenHali, belgeEksigi, CORE_A_AL_ILETILERI, firmaYokMu } from './kurallar.ts';
+import { aynaAramaKalibi, bekleyenHali, belgeEksigi, CORE_A_AL_ILETILERI, firmaYokMu, teklifGosterimi } from './kurallar.ts';
 import { senkronIlkGunu } from './servis.ts';
 import * as s from './sorgular.ts';
 
@@ -25,10 +26,11 @@ async function adlariTamamla<T extends { satirlar: LogoAynaKalemi[] }>(db: Db, b
   return belgeler.map((b) => ({ ...b, satirlar: b.satirlar.map((k) => (k.ad === null && k.kod !== null ? { ...k, ad: adlar.get(k.kod)?.ad ?? null } : k)) }));
 }
 
-// Siparişte para birimi, tutar, fiyat ve termin okunan içerikten gelir; öteki türler ayna kaydındaki değerleri gösterir.
+// Para birimi, tutar, fiyat ve termin okunan içerikten gelir; talepte bunların hiçbiri yoktur.
 function gosterimli<T extends { satirlar: LogoAynaKalemi[]; paraBirimi: string | null; icerik: unknown; terminler: unknown }>(tur: LogoOtomatikAlmaTuru, x: T): T & { termin: string | null } {
-  if ((tur !== 'satis-siparisi' && tur !== 'satin-alma-siparisi') || x.icerik === null || typeof x.icerik !== 'object') return { ...x, termin: null };
+  if (tur === 'satin-alma-talebi' || x.icerik === null || typeof x.icerik !== 'object') return { ...x, termin: null };
   const g = tur === 'satis-siparisi' ? belgeGosterimi(x.icerik as SatisSiparisiIcerigi)
+    : tur === 'satis-teklifi' ? { ...teklifGosterimi(x.icerik as LogoBelgeIcerigi), termin: null }
     : satinAlmaGosterimi(x.icerik as SatinAlmaIcerigi, x.terminler !== null && typeof x.terminler === 'object' ? x.terminler as Record<string, string | null> : null);
   return { ...x, ...('net' in x ? { net: g.net } : {}), paraBirimi: g.paraBirimi, termin: g.termin, satirlar: x.satirlar.map((k, i) => ({ ...k, ...(g.satirlar[i] ?? {}) })) };
 }
@@ -41,8 +43,8 @@ async function cevir(db: Db, tur: LogoOtomatikAlmaTuru, kayitlar: readonly s.Bek
     const f = x.cariKodu === null ? undefined : firmalar.get(x.cariKodu.trim().toUpperCase());
     // Firma bağlanınca "CORE'da yok" nedeni yeniden değerlendirmeyi beklemeden düşer.
     const nedenler = f === undefined ? x.nedenler : x.nedenler.filter((n) => !firmaYokMu(n, x.cariKodu ?? ''));
-    const firmaEksik = f === undefined || !f.aktif || nedenler.some((n) => n.startsWith(`${f.ad}: `));
-    const hal = bekleyenHali(x);
+    const firmaEksik = tur !== 'satin-alma-talebi' && (f === undefined || !f.aktif || nedenler.some((n) => n.startsWith(`${f.ad}: `)));
+    const hal = bekleyenHali(tur, x);
     const bekler = hal === 'eksik' || hal === 'oneri';
     return {
       logoKayitNo: x.logoKayitNo, no: x.ayrilanNo, logoNo: x.logoNo, tarih: x.tarih, termin: x.termin, hal, nedenler,

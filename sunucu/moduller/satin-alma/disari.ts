@@ -129,6 +129,8 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
 // 4268: Logo'dan talep alma (logo modülü çağırır).
 export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export { logodanAlinanTalepSatirlari, logodanTalepIptal, logodanTalepKalemiEkle, talebiLogoKaydinaBagla, talepNoAyir } from './servis.ts';
+export const logoBagsizTalepler = sorgu.logoBagsizTalepler;
 export type { LogoTalepBagi } from './servis.ts';
 export type { LogodanTalep } from './servis.ts';
 // 4419 S1: Logo'dan otomatik alma (logo modülü tür kaydı) satın alma siparişini bu işlevle açar; bağlı ve CORE numaralı fişi bu okumalarla ayırır.

@@ -5,7 +5,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { LogodanSiparisVerisi, SiparisAyrintisi, TeklifAyrintisi, TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { kalemEklemeReddi } from './kurallar.ts';
 import { durumDegistir, type EklenecekKalem, siparisAyrintisi, siparisEkle, siparisKalemEkle, siparisKilitliAyrinti, taslakTerminleriDoldur } from './servis.ts';
-import { logoBaglamaSirasi, satisSiparisiLogoSonucu } from './logo-gonderim.ts';
+import { logoBaglamaSirasi, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu } from './logo-gonderim.ts';
 import { surumVer, teklifEkle } from './teklif-servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -156,9 +156,11 @@ export async function logodanTeklifAc(
   g: {
     teklif: TeklifEkleVerisi; birimFiyatlar: readonly string[]; kdvOrani: string | null; gecerlilik: string | null; aciklama: string | null;
     logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[];
+    // 4763: eksikli belgeye önceden ayrılan CORE teklif numarası.
+    ayrilanNo?: string;
   },
 ): Promise<{ teklif: TeklifAyrintisi; siraId: number }> {
-  const acilan = await teklifEkle(db, kullanici, g.teklif);
+  const acilan = await teklifEkle(db, kullanici, g.teklif, g.ayrilanNo);
   const fiyatlar = acilan.satirlar.map((s, i) => ({ satirId: s.id, birimFiyat: g.birimFiyatlar[i] ?? '0' }));
   const teklif = await surumVer(db, kullanici, acilan.id, {
     surum: acilan.surum, fiyatlar, iskontoOrani: '0', kdvOrani: g.kdvOrani, teslimGun: null, odemeKosulu: null, gecerlilik: g.gecerlilik,
@@ -170,4 +172,20 @@ export async function logodanTeklifAc(
     () => sorgular.logodanAlinanTeklifSirasiYaz(db, acilan.id, surumNo, g.logoKayitNo, refler, g.logoYeri ?? null));
   if (sira === null) throw cakisma(LOGODAN_ALINMIS);
   return { teklif, siraId: sira.id };
+}
+
+// 4763: açılmış teklifte olan Logo satırları (Logo satır kaydı).
+export const logodanAlinanTeklifSatirlari = async (db: Db, teklifId: number): Promise<Set<number>> =>
+  new Set((await sorgular.logodanAlinanTeklifSatirRefleri(db, teklifId)).map(Number));
+
+// 4763: çift sayım şüphesinde kişi Logo kaydını var olan teklife bağlar; Logo'ya gitmemiş son sürümünün sırasına gönderim sonucu gibi yazılır.
+export const LOGO_TEKLIF_BAGI_YOK = 'Teklif bu firmanın Logo kaydı olmayan tekliflerinden değil; listeyi yenileyin.';
+export const logoBagsizTeklifler = sorgular.logoBagsizTeklifler;
+export async function teklifiLogoKaydinaBagla(db: Db, teklifId: number, g: { firmaId: number; logoKayitNo: string }): Promise<{ no: string; siraId: number }> {
+  await sorgular.teklifKilitle(db, teklifId);
+  const teklif = (await sorgular.logoBagsizTeklifler(db, g.firmaId)).find((x) => x.siparisId === teklifId);
+  const sira = teklif === undefined ? null : await logoBaglamaSirasi(db, 'teklif', teklifId);
+  if (teklif === undefined || sira === null) throw cakisma(LOGO_TEKLIF_BAGI_YOK);
+  await satisTeklifiLogoSonucu(db, sira.siraId, { kayitNo: g.logoKayitNo, satirlar: [] });
+  return { no: teklif.no, siraId: sira.siraId };
 }

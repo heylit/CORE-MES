@@ -1389,6 +1389,20 @@ export function logoBagsizSiparisler(db: Db, firmaId: number): Promise<{ siparis
       ORDER BY s.siparis_tarihi DESC, s.id DESC LIMIT 200`, [firmaId]);
 }
 
+// 4763: teklifte aynısı. Logo sırası olmayan teklifin (sürümü verilmemiş) bağlanacak kaydı yoktur.
+export function logoBagsizTeklifler(db: Db, firmaId: number): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT t.id AS "siparisId", t.no, (t.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, t.baslik AS aciklama FROM siparisler_teklif t
+      WHERE t.firma_id = $1 AND t.durum <> 'red' AND t.arsiv_an IS NULL AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.teklif_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.teklif_id = t.id AND g.durum = 'gonderildi')
+      ORDER BY t.id DESC LIMIT 200`, [firmaId]);
+}
+export async function logodanAlinanTeklifSatirRefleri(db: Db, teklifId: number): Promise<string[]> {
+  return (await db.sorgu<{ ref: string }>(
+    `SELECT r.value AS ref FROM siparisler_logo_gonderim g CROSS JOIN LATERAL jsonb_each_text(g.satir_refleri) r
+      WHERE g.tur = 'teklif' AND g.teklif_id = $1 AND g.logodan_alindi`, [teklifId])).map((x) => x.ref);
+}
+
 // 4763 S5: Logo'dan alınan taslağın boş terminleri dolar; dolu termine dokunulmaz. Siparişin kendi termini boşsa kalemlerin en erkeni olur
 // (açılıştaki gibi). Döner: termini dolan kalemler.
 export async function bosTerminleriDoldur(db: Db, id: number, terminler: ReadonlyMap<number, string>, kisiId: number): Promise<number[]> {

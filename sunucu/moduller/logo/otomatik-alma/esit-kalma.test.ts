@@ -242,7 +242,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     await tur('satis-siparisi');
     const s1 = await siparis(721);
     assert.deepEqual([s1.durum, s1.neden, (await ayna('satis-siparisi', 721)).uyari], ['iptal', LOGO_IPTAL_ILETILERI.iptal, null]);
-    const uyari = LOGO_IPTAL_ILETILERI.kaldi(LOGO_IPTAL_ILETILERI.iptal, ONAYLI_ENGELI);
+    const uyari = LOGO_IPTAL_ILETILERI.kaldi('satis-siparisi', LOGO_IPTAL_ILETILERI.iptal, ONAYLI_ENGELI);
     assert.deepEqual([(await siparis(722)).durum, (await ayna('satis-siparisi', 722)).uyari], ['onayli', uyari]);
     assert.equal((await eksik('ek-okur', 'satis-siparisi', (await siparis(722)).id)).fark?.iptal, uyari);
     b['cancelled'] = false;
@@ -272,7 +272,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     await tur('satis-siparisi', GUN + 1);
     assert.deepEqual([(await siparis(731)).durum, (await siparis(731)).neden, (await ayna('satis-siparisi', 731)).yok], ['iptal', LOGO_IPTAL_ILETILERI.silindi, true]);
     assert.deepEqual([(await siparis(732)).durum, (await ayna('satis-siparisi', 732)).uyari],
-      ['onayli', LOGO_IPTAL_ILETILERI.kaldi(LOGO_IPTAL_ILETILERI.silindi, ONAYLI_ENGELI)]);
+      ['onayli', LOGO_IPTAL_ILETILERI.kaldi('satis-siparisi', LOGO_IPTAL_ILETILERI.silindi, ONAYLI_ENGELI)]);
     assert.deepEqual([(await siparis(733)).durum, (await ayna('satis-siparisi', 733)).yok, (await ayna('satis-siparisi', 733)).uyari], ['taslak', false, null]);
     assert.deepEqual([(await siparis(734)).durum, (await ayna('satis-siparisi', 734)).yok, (await ayna('satis-siparisi', 734)).uyari], ['taslak', false, null]);
     const icerikIstegi = () => kopru.istekler.filter((i) => i.yol === '/api/SalesOrder/ORN-EK-732/content').length;

@@ -1,12 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
-import { islemVarMi } from '#cekirdek/yetki.ts';
+import { cakisma } from '#cekirdek/hata.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import type { TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { kullaniciYukle } from '../../kisiler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../../musteri-tedarikci/disari.ts';
-import { acikTeklifEslesmesi, logoTeklifSiraFirmalari, logodanTeklifAc, teklifNoVarMi } from '../../siparisler/disari.ts';
+import {
+  acikTeklifEslesmesi, logoBagsizTeklifler, logoTeklifSiraFirmalari, logodanAlinanTeklifSatirlari, logodanTeklifAc, teklifiLogoKaydinaBagla, teklifNoAyir, teklifNoVarMi, teklifRetleri,
+} from '../../siparisler/disari.ts';
 import { belgeIceriginiAyikla } from '../belge-icerigi.ts';
 import { BOS_DEGISEN_SAYFASI, degisenOku, satisTeklifListesiOku, type DegisenBasligi } from '../degisen-sozlesmesi.ts';
 import type { KopruIstemcisi } from '../kopru.ts';
@@ -14,8 +17,9 @@ import { kartlar, teklifCorelari } from '../logodan-alma.ts';
 import { LOGODAN_ALMA_ILETILERI } from '../logodan-alma-kurallari.ts';
 import { LOGO_DOVIZ_TURLERI } from '../kurallar.ts';
 import * as ls from '../sorgular.ts';
+import { teklifFarkBelgesi } from './fark-kurallari.ts';
 import {
-  LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, SATIS_TEKLIFI_ILETILERI, coreNumarasi, degisenImleci, logoDegismesi, logoTeklifiDegerlendir,
+  CIFT_SAYIM_ILETILERI, LogodaYokHatasi, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, SATIS_TEKLIFI_ILETILERI, coreNumarasi, degisenImleci, logoDegismesi, logoTeklifiDegerlendir,
 } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
@@ -65,7 +69,7 @@ async function degisenleriOku(kopru: KopruIstemcisi, a: { after: string; since: 
 async function icerikOku(kopru: KopruIstemcisi, b: LogoBasligi): Promise<AynaIcerigi> {
   const r = await kopru.ekOku<LogoBelgeIcerigi | null>(`/api/Document/teklif/${String(b.logoKayitNo)}`, (g) => belgeIceriginiAyikla(g, 'teklif', true), null);
   if (r.tur !== 'basarili') throw new LogoOkumaHatasi(r.ileti);
-  if (r.veri === null) throw new LogoOkumaHatasi(SATIS_TEKLIFI_ILETILERI.logodaYok);
+  if (r.veri === null) throw new LogodaYokHatasi(SATIS_TEKLIFI_ILETILERI.logodaYok);
   const satirlar: LogoAynaKalemi[] = r.veri.satirlar.map((x) => ({
     kod: x.kod, ad: x.ad, miktar: x.miktar, birim: x.birim, birimFiyat: x.fiyat, tutar: x.tutar, eksik: null,
   }));
@@ -81,36 +85,48 @@ const icerigi = (a: AynaKaydi): LogoBelgeIcerigi => {
 async function baglam(db: Db, t: LogoBelgeIcerigi) {
   const firmalar = t.cariKodu === null ? new Map() : await logoCarisiOlanFirmalar(db, [t.cariKodu]);
   const firma = t.cariKodu === null ? null : firmalar.get(t.cariKodu.trim().toUpperCase()) ?? null;
-  const firmaEksigi = t.cariKodu === null ? LOGODAN_ALMA_ILETILERI.cariYok
-    : firma === null ? LOGODAN_ALMA_ILETILERI.firmaYok(t.cariKodu) : firma.aktif ? null : LOGODAN_ALMA_ILETILERI.firmaPasif(firma.ad);
   const paraBirimi = t.dovizTuru === null || t.dovizTuru === 0 ? 'TRY' : PARA[t.dovizTuru] ?? null;
   const kartHaritasi = await kartlar(db, t.satirlar.flatMap((x) => (x.kod === null ? [] : [x.kod])));
+  const retler = await teklifRetleri(db, firma?.id ?? null, t.satirlar.map((x) => ({ malzemeNo: x.kod === null ? null : kartHaritasi.get(x.kod)?.no ?? null, miktar: x.miktar })));
+  const kartsizSatirlar = new Set(retler.satirlar.flatMap((r, i) => (r === null ? [] : [i])));
+  const firmaEksigi = t.cariKodu === null ? LOGODAN_ALMA_ILETILERI.cariYok
+    : firma === null ? LOGODAN_ALMA_ILETILERI.firmaYok(t.cariKodu)
+      : !firma.aktif ? LOGODAN_ALMA_ILETILERI.firmaPasif(firma.ad) : retler.firma === null ? null : `${firma.ad}: ${retler.firma}`;
   const d = logoTeklifiDegerlendir(
     { no: t.no, iptal: t.iptal, dovizTuru: t.dovizTuru, kur: t.kur, satirlar: t.satirlar },
-    { firmaVar: firma !== null && firma.aktif, firmaEksigi, kartlar: kartHaritasi, paraBirimi, paraEksigi: paraBirimi === null ? LOGODAN_ALMA_ILETILERI.para(t.dovizTuru ?? 0) : null },
+    { firmaVar: firma !== null && firma.aktif, firmaEksigi, kartlar: kartHaritasi, kartsizSatirlar, paraBirimi, paraEksigi: paraBirimi === null ? LOGODAN_ALMA_ILETILERI.para(t.dovizTuru ?? 0) : null },
   );
-  return { firmaId: firma === null ? null : firma.id as number, d, kartHaritasi };
+  return { firmaId: firma === null ? null : firma.id as number, d, kartHaritasi, kartsizSatirlar };
 }
 
+// 4763: eksiği giderilebilecek teklif CORE numarasıyla bekler; teklif müşteriye tek belge olarak verildiğinden kısmen açılmaz.
 async function degerlendir(db: Db, a: AynaKaydi): Promise<AynaDegerlendirmesi> {
   const t = icerigi(a);
-  const { firmaId, d, kartHaritasi } = await baglam(db, t);
+  const { firmaId, d, kartHaritasi, kartsizSatirlar } = await baglam(db, t);
   // 4552: kartsız kalem teklifi durdurmaz (tanım satırı olur); listede yine de "kart yok" görünür, satırdan CORE'a alınabilsin.
   await s.icerikYaz(db, a.id, {
     satirlar: a.satirlar.map((k, i) => ({
-      ...k, eksik: d.kalemEksikleri[i] ?? (k.kod !== null && kartHaritasi.get(k.kod)?.aktif !== true ? SATIS_TEKLIFI_ILETILERI.kartYokTanim : null),
+      ...k,
+      eksik: d.kalemEksikleri[i] ?? (k.kod !== null && kartHaritasi.get(k.kod)?.aktif !== true ? SATIS_TEKLIFI_ILETILERI.kartYokTanim
+        : kartsizSatirlar.has(i) ? SATIS_TEKLIFI_ILETILERI.kartGirmezTanim : null),
     })),
   });
+  if (t.iptal) return { alinir: false, durum: 'iptal', nedenler: [SATIS_TEKLIFI_ILETILERI.iptal] };
+  if (!d.bekler) return { alinir: false, durum: 'salt', nedenler: d.eksikler };
+  const suphe = a.ciftSayimOnayli ? [] : await cifteSayim(db, t, firmaId);
+  if (suphe.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: suphe };
+  return d.taslak !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: d.eksikler, numaraAyrilir: true };
+}
+// Numara CORE'da bir teklifin numarası ya da firmaya sonucu bilinmeyen teklif gönderimi var: kişi karar verene kadar alınmaz.
+async function cifteSayim(db: Db, t: LogoBelgeIcerigi, firmaId: number | null): Promise<string[]> {
   const numaralar = [t.no, t.belgeNo].flatMap((n) => (n === null ? [] : [coreNumarasi(n)]));
   let numaraCoreda = false;
   for (const n of numaralar) if (await teklifNoVarMi(db, n)) numaraCoreda = true;
   const bilinmeyen = firmaId === null ? [] : await logoTeklifSiraFirmalari(db, await s.sonucuBilinmeyenGidenler(db, GIDEN_TURU));
-  const bekler = [
+  return [
     ...(numaraCoreda ? [SATIS_TEKLIFI_ILETILERI.numaraCoreda] : []),
     ...(firmaId !== null && bilinmeyen.includes(firmaId) ? [SATIS_TEKLIFI_ILETILERI.bilinmeyenGonderim] : []),
   ];
-  if (bekler.length > 0) return { alinir: false, durum: 'bekliyor', nedenler: bekler };
-  return d.taslak !== null ? { alinir: true } : { alinir: false, durum: 'salt', nedenler: d.eksikler };
 }
 
 // Teklif "verildi" açılır (tek sürüm, Logo fiyatlarıyla), anahtarı son açan kişi adına; kişinin teklif yazma ve fiyat görme yetkisi yoksa alınmaz.
@@ -130,6 +146,7 @@ async function ac(db: Db, a: AynaKaydi, kisiId: number): Promise<{ coreId: numbe
     },
     birimFiyatlar: d.taslak.birimFiyatlar, kdvOrani: d.taslak.kdvOrani, gecerlilik: null, aciklama: `Logo'dan alındı: ${a.logoNo}.`,
     logoKayitNo: String(a.logoKayitNo), logoYeri: { firma: a.firma, donem: null }, satirKayitNolari: t.satirlar.map((x) => x.logoKayitNo),
+    ...(a.ayrilanNo === null ? {} : { ayrilanNo: a.ayrilanNo }),
   });
   const simdi = new Date();
   await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kisiId, simdi, { firma: a.firma, donem: null });
@@ -154,6 +171,13 @@ async function olasiEslesme(db: Db, a: AynaKaydi): Promise<string | null> {
   return acikTeklifEslesmesi(db, firmaId, kalemler);
 }
 
+async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, teklifId: number, firmaId: number | null, simdi: Date): Promise<{ siparisNo: string }> {
+  if (firmaId === null) throw cakisma(CIFT_SAYIM_ILETILERI.firmaYok);
+  const r = await teklifiLogoKaydinaBagla(db, teklifId, { firmaId, logoKayitNo: String(a.logoKayitNo) });
+  await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, { firma: a.firma, donem: null });
+  return { siparisNo: r.no };
+}
+
 export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   tur: 'satis-teklifi',
   yeniOku: listeOku,
@@ -164,6 +188,16 @@ export const SATIS_TEKLIFI_TURU: OtomatikAlmaTurKaydi = {
   },
   degerlendir,
   ac,
+  numaraAyir: teklifNoAyir,
+  farkBelgesi: (ek) => {
+    const i = ek['icerik'];
+    return i === null || typeof i !== 'object' ? null : teklifFarkBelgesi(i as LogoBelgeIcerigi);
+  },
+  siparisSatirlari: logodanAlinanTeklifSatirlari,
+  // Teklifin "iptal" durumu yoktur; reddedildi saymak satış sonucunu değiştirirdi. Teklif değişmez, kişi uyarılır.
+  iptalEt: () => Promise.resolve({ engel: SATIS_TEKLIFI_ILETILERI.verilmis }),
+  bagAdaylari: async (db, firmaId) => (firmaId === null ? [] : logoBagsizTeklifler(db, firmaId)),
+  varOlanaBagla,
   gecmisAlinir: true,
   olasiEslesme,
   degisenleriOku,

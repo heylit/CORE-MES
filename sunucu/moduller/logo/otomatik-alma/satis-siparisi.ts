@@ -203,7 +203,8 @@ async function iptalEt(db: Db, a: AynaKaydi & { coreId: number }, kisiId: number
   if (r.engel === null) await eslemeDenetimi(db, a, kisiId, { islem: 'iptal', neden });
   return r;
 }
-async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, siparisId: number, firmaId: number, simdi: Date): Promise<{ siparisNo: string }> {
+async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, siparisId: number, firmaId: number | null, simdi: Date): Promise<{ siparisNo: string }> {
+  if (firmaId === null) throw cakisma(CIFT_SAYIM_ILETILERI.firmaYok);
   const yer = { firma: a.firma, donem: a.donem };
   const r = await logoKaydinaBagla(db, siparisId, { firmaId, logoKayitNo: String(a.logoKayitNo), yer });
   if (!(await ls.suphedenBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, yer))) throw cakisma(CIFT_SAYIM_ILETILERI.gonderiliyor);
@@ -234,7 +235,7 @@ export const SATIS_SIPARISI_TURU: OtomatikAlmaTurKaydi = {
   siparisSatirlari: logodanAlinanSatirlar,
   terminDoldur,
   iptalEt,
-  bagAdaylari: logoBagsizSiparisler,
+  bagAdaylari: async (db, firmaId) => (firmaId === null ? [] : logoBagsizSiparisler(db, firmaId)),
   varOlanaBagla,
   // 4635: fiş ve satır bazında Logo onay, sevk ve kapanma durumu.
   logoSatirDurumlari: (ek) => {
