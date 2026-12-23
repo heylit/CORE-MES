@@ -107,10 +107,13 @@ const BAG_BEKLIYOR = `s.fason_is_emri_id IS NOT NULL AND s.siparis_satir_id IS N
   AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul d WHERE d.duzeltilen_id = s.mal_kabul_id)`;
 export interface SiparisBagiBekleyenHam {
   satirId: number; malKabulId: number; malKabulNo: string; zaman: string; malzemeId: number; miktar: string; isEmriId: number; konumId: number | null;
+  // Belgede aynı işin kaçıncı satırı olduğu (0'dan).
+  isSirasi: number;
 }
 export const siparisBagiBekleyenler = (db: Db, satirId: number | null): Promise<SiparisBagiBekleyenHam[]> => db.sorgu(
   `SELECT s.id AS "satirId", m.id AS "malKabulId", m.no AS "malKabulNo", ${zamanMetni('m.zaman')} AS zaman, s.malzeme_id AS "malzemeId",
-      s.sayilan_miktar::text AS miktar, s.fason_is_emri_id AS "isEmriId", s.konum_id AS "konumId"
+      s.sayilan_miktar::text AS miktar, s.fason_is_emri_id AS "isEmriId", s.konum_id AS "konumId",
+      (SELECT count(*)::int FROM stok_mal_kabul_satiri o WHERE o.mal_kabul_id = s.mal_kabul_id AND o.fason_is_emri_id = s.fason_is_emri_id AND o.sira < s.sira) AS "isSirasi"
      FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
     WHERE ${BAG_BEKLIYOR} AND ($1::int IS NULL OR s.id = $1)
     ORDER BY m.zaman, s.id LIMIT 500`, [satirId]);

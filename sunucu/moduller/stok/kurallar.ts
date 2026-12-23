@@ -2454,6 +2454,17 @@ export function siparisBirimineCevir(stokMiktari: string, siparisBirimi: string,
   if (kart.alisBirimi !== null && kart.alisKatsayisi !== null && birimAdi(kart.alisBirimi) === siparis && Number(kart.alisKatsayisi) > 0) return dortHane(m / Number(kart.alisKatsayisi));
   return null;
 }
+// 4828: fason dönüşünün siparişe yazılan teslimi. Fason siparişi parça sayar: adet siparişte dönen adet yazılır; başka birimde dönen kartın
+// stok miktarı çevrilir. Dönüşüm bilinmiyorsa null: kg siparişe adet yazmak da, adet siparişe kg yazmak gibi, siparişi yanlış kapatır.
+export function fasonTeslimMiktari(g: { adet: string; stokMiktari: string; siparisBirimi: string; kart: KartDonusumBilgisi | undefined }): string | null {
+  if (birimAdi(g.siparisBirimi) === 'adet') return g.adet;
+  return birimAdi(g.kart?.stokBirimi) === '' ? null : siparisBirimineCevir(g.stokMiktari, g.siparisBirimi, g.kart);
+}
+export const SIPARIS_BAGI_ADET_YOK = 'Bu dönüşün adet kaydı bulunamadı.';
+export const siparisBagiBirimYok = (siparisBirimi: string, stokBirimi: string | null): string =>
+  `Sipariş ${siparisBirimi}, dönen parça ${stokBirimi ?? 'birimsiz'}; kartta dönüşüm yok.`;
+export const siparisMiktariYazin = (siparisBirimi: string): string => `Siparişe teslim edilen miktarı (${siparisBirimi}) yazın.`;
+export const donusBaglanmadi = (kart: string, neden: string): string => `${kart}: siparişe bağlanmadı. ${neden} Mal kabul > Sipariş bağı bekliyor'dan bağlayın.`;
 
 // 3337-3 a: kart adedi açılışta bir kez yazılır. Öneri, lot miktarının karşıladığı parça (miktar ÷ parça başı girdi), emrin bu
 // malzemede karta yazılmamış kalanıyla sınırlı; miktar ya da girdi bilinmezse kalan. Pozitif değilse null: kart adetsiz açılır.

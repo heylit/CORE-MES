@@ -7,7 +7,7 @@ import {
   sonrakiIstasyon, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
-  logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
+  logoEslesmeDurumu, fasonTeslimMiktari, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, tasinanAdet, birikimliMiktar, kalanAdimAdedi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
@@ -1642,4 +1642,18 @@ test('4750 işlenmemiş girdi: teslim alınmış, statüsüz ve ürün olmayan s
     islenmemisGirdi(x, 5, adimlar, 1), islenmemisGirdi(x, 9, adimlar, 2), islenmemisGirdi(x, 9, adimlar, 3)], [false, false, false, false, false, false]);
   const reworklu = [...adimlar, { sira: 4, opNo: 21, istasyonId: 1, statuId: null, ugramaz: true }];
   assert.equal(islenmemisGirdi(x, 9, reworklu, 1), true, 'uğranmayan rework adımı istasyonun son adımı değildir');
+});
+
+describe('fason dönüşünün siparişe teslimi (4828)', () => {
+  const kart = { stokBirimi: 'kg', kgBasina: 1, birimKg: null, alisBirimi: 'Boy', alisKatsayisi: '10' };
+  const teslim = (siparisBirimi: string, k: Parameters<typeof fasonTeslimMiktari>[0]['kart'] = kart) => fasonTeslimMiktari({ adet: '2', stokMiktari: '5', siparisBirimi, kart: k });
+  test('adet siparişe dönen adet, öteki birime kartın karşılığı; bilinmeyen birim null', () => {
+    assert.deepEqual(['adet', ' ADET ', 'kg', 'boy', 'm2'].map((b) => teslim(b)), ['2', '2', '5', '0.5', null]);
+  });
+  test('parça başına birden çok birim giden adetli kartta da sipariş adedi dönen adettir', () => {
+    assert.equal(teslim('adet', { ...kart, stokBirimi: 'adet', kgBasina: null }), '2');
+  });
+  test('kartı ya da stok birimi bilinmeyen dönüş yalnız adet siparişe yazılır', () => {
+    assert.deepEqual([teslim('adet', undefined), fasonTeslimMiktari({ adet: '2', stokMiktari: '5', siparisBirimi: 'kg', kart: undefined }), teslim('kg', { ...kart, stokBirimi: null })], ['2', null, null]);
+  });
 });

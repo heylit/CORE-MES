@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ElleDuzeltmeBilgisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
-import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, MalKabulCevabi, MalKabulGovdesi } from '#paylasilan/sozlesme/stok.ts';
 import type { FasonHareketiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
@@ -429,7 +429,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
           fasonIsi: { isEmriId: a.id, ...(n.hurda > 0 ? { hasarAdet: n.hurda } : {}) }, ambalaj: null,
         }],
       };
-      await tekrarKorumaliGonder((d) => api.post('/stok/mal-kabul', govde, d), { istekKimligi: f.donusKimligi });
+      const kabul = await tekrarKorumaliGonder((d) => api.post<MalKabulCevabi>('/stok/mal-kabul', govde, d), { istekKimligi: f.donusKimligi });
+      for (const u of kabul.uyarilar ?? []) bildirim.bildir('uyari', `${e.no}: ${u}`);
       // Sunucu dönüşü firmada kalana indirir; yazılan, işin dönen sayacındaki artıştır (iş listeden düştüyse firmada kalanın hepsi).
       const sonra = (await api.get<FasonIsleriCevabi>(`/stok/fason-isleri?isEmriId=${String(a.id)}`).catch(() => null))?.isler.find((x) => x.isEmriId === a.id);
       const kalan = Math.max(0, is.gonderilen - is.donen - is.hurda);

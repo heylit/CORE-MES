@@ -649,9 +649,9 @@ export async function gidisNetAdedi(db: Db, gidisId: number): Promise<number | n
 
 // Gidişi yazan işlemin kimliği: satır yalnız eklenir (değişmez tetikleyicisi), xmin yazan işlemindir ve dondurmada korunur.
 // 4708: dönüşlerin yazan işlemi (fasonHareketiIslemi'nin toplu hâli): mal kabul satırı aynı işlemde yazılır, belge bu eşlikten bulunur.
-export function fasonDonusIslemleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; isEmriId: number; islem: string }[]> {
+export function fasonDonusIslemleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ id: number; isEmriId: number; adet: number; islem: string }[]> {
   return db.sorgu(
-    `SELECT id, is_emri_id AS "isEmriId", xmin::text AS islem FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = ANY($1::int[]) AND yon = 'donus' ORDER BY id`,
+    `SELECT id, is_emri_id AS "isEmriId", adet, xmin::text AS islem FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = ANY($1::int[]) AND yon = 'donus' ORDER BY id`,
     [[...isEmriIdleri]]);
 }
 export async function fasonHareketiIslemi(db: Db, id: number): Promise<string | null> {
