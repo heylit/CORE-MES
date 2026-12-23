@@ -16,7 +16,7 @@ const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, h
 type Satir = { state?: string; delta?: number; kind?: string };
 
 function kur() {
-  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false };
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0 };
   const paket = () => ({
     id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
@@ -49,6 +49,7 @@ function kur() {
       return cevap({ istasyon: { id: 4, kod: 'IST-1', ad: 'Deneme tezgah' }, gelen: { bekleyen: [], yolda: [] }, cikan: h.saglam > 0 ? [parca] : [], edilen: [] });
     }
     if (h.kopuk && yol === '/arkon/kayitlar/counts/ekle') throw new TypeError('Failed to fetch');
+    if (h.sayimReddi && yol === '/arkon/kayitlar/counts/ekle') { h.reddedilen++; return new Response(JSON.stringify({ kod: 'GECERSIZ', mesaj: 'Deneme reddi' }), { status: 422 }); }
     if (yol === '/stok/teslim-kutusu/kod-coz') return cevap({ tur: 'malzeme', malzeme: { id: 1, kod: null, ad: null, birim: 'adet' }, parti: null, yerler: [], refakat: { id: 4, qr: 'RP:4', etiket: 'UE-DENEME-72-P4', uretimEmriId: 72 }, gelenler: h.gelenler, kartSatirlari: [] });
     if (yol === '/stok/teslimler/70/teslim-al') { istekler.push({ yontem: 'POST', yol, govde: null }); h.gelenler = []; h.kartlar = [KART]; return cevap({ teslim: TESLIM }); }
     if (yol === '/uretim-emirleri/terminal-kurallari') {
@@ -198,6 +199,58 @@ describe('4727 işin CORE’daki hâli', () => {
     ileti(ID);
     await waitFor(() => { expect(durum().queryByRole('button', { name: /Durdur/ })).toBeNull(); }, ARA);
     expect(satirlar(istekler, 'events')).toEqual([]);
+  }, 40000);
+});
+
+describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
+  // CORE 13 saymış, belge 13; bağlantı yokken bir adet basılır ve terminal belge yazılmadan yeniden açılır.
+  const yenidenAc = async () => {
+    const k = kur();
+    k.h.saglam = 13;
+    k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 13, scrap: 0, state: 'running', at: 1 };
+    await ac(k.istekler);
+    expect(sayi()).toBe('13');
+    k.h.kopuk = true;
+    arti();
+    await waitFor(() => { expect(sayi()).toBe('14'); });
+    await bekle(300);
+    cleanup();
+    // Kapanırken yazılan sonuç belgesi sunucuya varmamış sayılır.
+    await waitFor(() => { expect(yazilanSonuclar(k.istekler)).toHaveLength(1); });
+    await bekle(300);
+    k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 13, scrap: 0, state: 'running', at: 1 };
+    await ac(k.istekler);
+    return k;
+  };
+
+  it('ekran bekleyen adedi gösterir; kayıt gidince sayı aynı kalır, ikinci sayım yazılmaz', async () => {
+    const { h, istekler } = await yenidenAc();
+    expect(sayi()).toBe('14');
+    expect(h.saglam).toBe(13);
+    h.kopuk = false;
+    await waitFor(() => { expect(h.saglam).toBe(14); }, { timeout: 15000 });
+    await bekle(2500);
+    expect(sayi()).toBe('14');
+    expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1]);
+  }, 40000);
+
+  it('kuyruk gidince öteki cihazın saydığı da görünür', async () => {
+    const { h } = await yenidenAc();
+    h.saglam = 16;
+    h.kopuk = false;
+    await waitFor(() => { expect(h.saglam).toBe(17); }, { timeout: 15000 });
+    await waitFor(() => { expect(sayi()).toBe('17'); }, ARA);
+  }, 40000);
+
+  it('bekleyen kayıt reddedilirse sayı CORE’un saydığına döner', async () => {
+    const { h, istekler } = await yenidenAc();
+    h.sayimReddi = true;
+    h.kopuk = false;
+    await waitFor(() => { expect(h.reddedilen).toBe(1); }, { timeout: 15000 });
+    await waitFor(() => { expect(sayi()).toBe('13'); }, ARA);
+    await bekle(2500);
+    expect(sayi()).toBe('13');
+    expect(satirlar(istekler, 'counts')).toEqual([]);
   }, 40000);
 });
 

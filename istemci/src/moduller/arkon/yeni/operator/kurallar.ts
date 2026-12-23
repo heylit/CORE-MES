@@ -63,6 +63,32 @@ export function sunucuSaglami(p: Pkg | null | undefined): number | null {
 }
 const acilisIyisi = (yerel: number | undefined, p: Pkg | null | undefined): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
 
+// 4754: bu cihazda gönderilmeyi bekleyen sayımlar. Sonuç belgesi gecikmeli yazılır; sayfa erken yenilenince basılan adet belgede yoktur ama
+// kayıt kuyruktadır ve CORE'a gidecektir: ekran onu göstermezse operatör ikinci kez girer. Karar bekleyenin adedi ekrandan zaten düşmüştür.
+export interface BekleyenSayim { pkgId: string; tur: 'good' | 'scrap'; fark: number; at: number }
+export const gitmemisSayimVar = (kuyruk: Parameters<typeof bekleyenSayimlar>[0], pkgId: string | null): boolean => bekleyenSayimlar(kuyruk).some((b) => b.pkgId === pkgId);
+export const bekleyenSayimlar = (kuyruk: readonly { tur: string; satir: Record<string, unknown>; durum: string }[]): BekleyenSayim[] =>
+  kuyruk.flatMap(({ tur, satir: x, durum }) => (tur === 'counts' && (durum === 'bekliyor' || durum === 'gonderiliyor') && typeof x['pkgId'] === 'string'
+    && (x['kind'] === 'good' || x['kind'] === 'scrap') && Number.isSafeInteger(x['delta']) && typeof x['at'] === 'number'
+    ? [{ pkgId: x['pkgId'], tur: x['kind'], fark: x['delta'] as number, at: x['at'] }] : []));
+
+// Belgeden sonra basılan bekleyen adet belgeye eklenir, CORE'un sayısına eklenmez: sunucu kaydı yazmış ama cevabı kaybolmuş olabilir, toplansa
+// aynı parça iki kez görünürdü. Azaltmada büyük olandan düşülür: CORE henüz azalmadıysa sayı yukarıda kalmasın.
+export function acilisSayisi(belge: number, core: number, bekleyen: number): number {
+  return bekleyen > 0 ? Math.max(belge + bekleyen, core) : Math.max(0, Math.max(belge, core) + bekleyen);
+}
+function acilisSayilari(x: { good?: number; scrap?: number }, belgeAni: number | null, p: Pkg, bekleyen: readonly BekleyenSayim[]): { good: number; scrap: number } {
+  const topla = (tur: BekleyenSayim['tur']) => bekleyen.reduce((t, b) => (b.pkgId === p.id && b.tur === tur && (belgeAni === null || b.at > belgeAni) ? t + b.fark : t), 0);
+  return { good: acilisSayisi(x.good || 0, sunucuSaglami(p) ?? 0, topla('good')), scrap: acilisSayisi(x.scrap || 0, 0, topla('scrap')) };
+}
+
+// Kuyruk boşalınca CORE'dan yeniden okunacak iş: yalnız sayısını CORE'un tuttuğu. CORE'un tutmadığı sayı ve hurda sonuç belgesinde eskidir;
+// okunsa bekleyenden eklenen adet ekrandan silinirdi.
+export function kuyrukSonrasiOkunur(p: Pkg, bekleyen: readonly BekleyenSayim[]): boolean {
+  const b = bekleyen.filter((x) => x.pkgId === p.id);
+  return b.length > 0 && b.every((x) => x.tur === 'good') && sunucuSaglami(p) !== null;
+}
+
 // İşin açılışta görüneceği hâl: CORE'un bildirdiği (`tmi.hal`). Sonuç belgesi durum değişince gecikmeli yazılır, tarayıcı erken kapanırsa eski
 // kalır. Belgedeki hâl geçerliyse null: CORE hâl bildirmiyorsa, işin bu cihazdan gitmemiş kaydı varsa, iş terminalde bitmişse, hazırlıktaysa
 // (CORE'da ayrı bir hâl değildir) ya da kişi ara vermişken iş başkalarıyla sürüyorsa (CORE'da çalışıyor, belgede duraklamış).
@@ -92,6 +118,7 @@ export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
   vardiyaBasi: number | null = null, makine: string | null = null, gitmemis: ReadonlySet<string> = new Set(),
+  bekleyen: readonly BekleyenSayim[] = [],
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -100,14 +127,15 @@ export function paketleriBirlestir(
     const taban = { no: p.no, part: p.part, op: p.op, due: p.due || '—', urgent: p.priority === 'urgent', target: p.target, cycle: p.cycle, pkg: p };
     const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
     const hal = onizleme ? null : coreHali(r, p, gitmemis.has(p.id));
+    const acilis = (x: { good?: number; scrap?: number }) => acilisSayilari(x, typeof r?.at === 'number' ? r.at : null, p, bekleyen);
     if (i >= 0) {
       const once = cikti[i]!;
       cikti[i] = {
         ...once, ...taban,
         fresh: onizleme ? false : once.pkg ? (once.pkg.version !== p.version || !!once.fresh) : true,
         baseGood: once.pkg ? once.baseGood : once.good,
-        ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, good: acilisIyisi(r.good, p), scrap: r.scrap } : null),
-        ...(!r && !once.pkg && !onizleme ? { good: acilisIyisi(once.good, p) } : null),
+        ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, ...acilis(r) } : null),
+        ...(!r && !once.pkg && !onizleme ? acilis(once) : null),
         ...(hal !== null && !once.pkg ? { state: hal } : null),
         ...(r && once.pkg ? { pins: r.pins || once.pins || [] } : null),
         // 4695: bitiş CORE'da geri alınmışsa bu ekranda biten iş de açılır. Yalnız görülmemiş geri alma açar: Bitir'den hemen sonra okunan
@@ -117,7 +145,7 @@ export function paketleriBirlestir(
       } as Is;
     } else {
       const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...(hal === null ? null : { state: hal }), ...taban } as Is;
-      cikti = [onizleme ? yeni : { ...yeni, good: acilisIyisi(yeni.good, p) }, ...cikti];
+      cikti = [onizleme ? yeni : { ...yeni, ...acilis(yeni) }, ...cikti];
     }
   }
   // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer. 4695: geri alma işareti görülmemiş

@@ -2209,8 +2209,8 @@ describe('A1 Üretim Terminali vardiya hedefi (4637)', () => {
 
 // 3703: depo istasyonunda adım "Mal kabul (giriş)" modundaysa Kabul +1 sayar, Bitir "Kabulü yaz" penceresini açar; ara stokta Stok'a kayıt yazılmaz.
 describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
-  const kabulIsi = (hedef: number, kimlik = 97, ortak = false) => {
-    const tmi = { ...PAKET, id: `tmi-ie-${String(kimlik)}`, no: `UE-DENEME-${String(kimlik)}`, opType: 'depo', st: { mode: 'receive' }, target: hedef, malzemeNo: 305, tmi: { emirId: kimlik, isEmriId: kimlik } };
+  const kabulIsi = (hedef: number, kimlik = 97, ortak = false, fasonDonusu?: boolean) => {
+    const tmi = { ...PAKET, id: `tmi-ie-${String(kimlik)}`, no: `UE-DENEME-${String(kimlik)}`, opType: 'depo', st: { mode: 'receive' }, target: hedef, malzemeNo: 305, tmi: { emirId: kimlik, isEmriId: kimlik, ...(fasonDonusu === undefined ? {} : { fasonDonusu }) } };
     const deneme = { ...ISTASYONLU, kullanici: { ...ISTASYONLU.kullanici, islemler: [...ISTASYONLU.kullanici.islemler, 'stok.giris'] } } as Deneme;
     const istekler = sunucuKur(deneme, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
     const asil = globalThis.fetch;
@@ -2263,6 +2263,26 @@ describe('A1 Üretim Terminali mal kabul adımı (3703)', () => {
     fireEvent.click(await within(p).findByRole('button', { name: 'Kabulü onayla' }, { timeout: 10000 }));
     await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'done')).toBe(true); }, { timeout: 10000 });
     expect(istekler.some((i) => i.yol === '/stok/mal-kabul')).toBe(false);
+  }, 60000);
+
+  it('fason dönüşünde gönderilmemiş sayım varken kabul yazılmaz; sayım gidince pencere kabule döner (4754)', async () => {
+    kabulIsi(2, 99, false, true);
+    const grup = await baslat();
+    const asil = globalThis.fetch;
+    let kopuk = true;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (kopuk && String(adres).includes('/arkon/kayitlar/counts/ekle')) throw new TypeError('Failed to fetch');
+      return asil(adres, istek);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kabul +1' }, { timeout: 10000 }));
+    const bitir = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+    fireEvent.click(bitir);
+    fireEvent.click(bitir);
+    const p = await screen.findByRole('dialog', { name: 'Kabulü yaz' }, { timeout: 10000 });
+    expect(await within(p).findByText(/Son sayım henüz gönderilmedi/, undefined, { timeout: 10000 })).toBeTruthy();
+    kopuk = false;
+    await waitFor(() => { expect(within(p).queryByText(/Son sayım henüz gönderilmedi/)).toBeNull(); }, { timeout: 15000 });
+    expect(within(p).getByText(/fason dönüş satırı bulunamadı/)).toBeTruthy();
   }, 60000);
 
   it('eksik adette kayıt yazılır ama iş açık kalır; sayaç sıfırlanmaz', async () => {
