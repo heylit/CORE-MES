@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
+import type { BirimKilidi } from '../sayfa/BirimKilidi.tsx';
 import type { SonKullanilan } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import type { Dispatch, SetStateAction } from 'react';
@@ -18,6 +19,8 @@ export interface EkranSecimi {
   cokluKayit: { ok: number; skip: number } | null;
   // Sunucunun kategori reddi: kategori açmaya yönlendirir; tür ya da kategori değişince düşer.
   katUyari: { mesaj: string; tur: string; kat: string | undefined } | null;
+  // 4946: kaydedilemeyen birim değişikliği; penceresi açıkken dolu.
+  birimKilidi?: BirimKilidi | null;
   // Katalogda aranan metin kaliteye ayrılamadıysa ilk adımdaki arama kutusu bu metinle açılır.
   baslangicMetni: string;
   // Varsayılan ölçüye "Bu ölçü doğru" denen form; ölçü varsayılandan çıkınca düşer.

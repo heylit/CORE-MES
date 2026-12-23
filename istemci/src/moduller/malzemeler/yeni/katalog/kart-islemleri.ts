@@ -4,7 +4,8 @@ import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import type { KartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
-import { kayitHatasi, kullanimHatasi, useKartIptal, useKartKaydet } from '../veri.ts';
+import type { BirimKilidi } from '../sayfa/BirimKilidi.tsx';
+import { birimKilidiHatasi, kayitHatasi, kullanimHatasi, useKartIptal, useKartKaydet } from '../veri.ts';
 import type { OnayIslemi, TalepIslemi } from './paneller.tsx';
 
 // Kartın yazma işlemleri katalogda (toplu onay) ve malzeme sayfasında (onay, talep, birleştir, sil) aynıdır: iletiler ve yetki
@@ -30,11 +31,20 @@ export function useKartIslemleri(b: KuralBaglami) {
     if (await yaz(it)) bildir('tamam', `${it.com.kod}: ${ONAY[K.onayDurum(it, b)].ad}.`);
   };
 
-  const talepIslemi = async (x: KartKaydi, islem: TalepIslemi, neden?: string) => {
-    if (!K.talepVar(x, b)) return;
-    if (islem === 'onayla' && !K.talepYetkili(x, b)) { bildir('hata', 'Bu talebi onaylama yetkin yok.'); return; }
+  // Kart talep açıkken kullanılmaya başladıysa talepteki birim artık yazılamaz (4946); dönen kilidi çağıran pencerede gösterir.
+  const talepIslemi = async (x: KartKaydi, islem: TalepIslemi, neden?: string): Promise<BirimKilidi | null> => {
+    if (!K.talepVar(x, b)) return null;
+    if (islem === 'onayla' && !K.talepYetkili(x, b)) { bildir('hata', 'Bu talebi onaylama yetkin yok.'); return null; }
     const y = K.talepUygula(x, islem, neden ?? '', b);
-    if (await yaz(y)) bildir('tamam', islem === 'onayla' ? `${y.com.kod} güncellendi.` : islem === 'geri' ? 'Talep geri çekildi.' : 'Talep reddedildi.');
+    try {
+      await kaydet.mutateAsync({ kayit: y, ozet: K.kartOzeti(y, b) });
+      bildir('tamam', islem === 'onayla' ? `${y.com.kod} güncellendi.` : islem === 'geri' ? 'Talep geri çekildi.' : 'Talep reddedildi.');
+    } catch (e) {
+      const kullanim = birimKilidiHatasi(e);
+      if (kullanim !== null) return { kod: x.com.kod, eski: x.com.birim ?? '', yeni: y.com.birim ?? '', kullanim };
+      bildir('hata', kayitHatasi(e).ileti);
+    }
+    return null;
   };
 
   // true: bütün kartlar yazıldı; çağıran asıl kartı açar.
