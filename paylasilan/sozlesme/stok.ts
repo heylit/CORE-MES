@@ -1540,7 +1540,10 @@ export const istekAcGovdesi = z.object({
 export type IstekAcGovdesi = z.input<typeof istekAcGovdesi>;
 // 4638 D3: depo emir satırından "Malzeme hazırla": emrin ilk hammadde adımı için istek açılır ve hazırlanır (tek işlem). Kimlik istemcinin
 // her basışta ürettiği anahtardır; aynı anahtarla tekrar aynı istekleri döner, iptalden sonra yeni basış yeni istek açar.
-export const emirMalzemeHazirlaGovdesi = z.object({ kaynakKimligi: z.string().trim().min(3).max(80) });
+// 4746: adım verilirse o adımın, malzeme de verilirse yalnız o malzemenin isteği açılır; verilmezse ilk hammadde adımının.
+export const emirMalzemeHazirlaGovdesi = z.object({
+  kaynakKimligi: z.string().trim().min(3).max(80), opNo: z.number().int().positive().optional(), malzemeId: z.number().int().positive().optional(),
+});
 export type EmirMalzemeHazirlaGovdesi = z.input<typeof emirMalzemeHazirlaGovdesi>;
 export const emirMalzemeHazirlaCevabi = z.object({ istekler: z.array(z.object({ id: z.number().int(), no: z.string(), malzemeId: z.number().int() })) });
 export type EmirMalzemeHazirlaCevabi = z.output<typeof emirMalzemeHazirlaCevabi>;
@@ -2739,3 +2742,33 @@ export const emirYoluSatiri = z.object({
 export type EmirYoluSatiri = z.output<typeof emirYoluSatiri>;
 export const uretimEmriIsleriCevabi = z.object({ satirlar: z.array(emirYoluSatiri), okunamayanlar: z.array(z.enum(['malzeme', 'siparis', 'sevk', 'konum', 'depo'])) });
 export type UretimEmriIsleriCevabi = z.output<typeof uretimEmriIsleriCevabi>;
+// 4746: Üretim emri işlerinde bir emrin ayrıntısı: adım adım yapılacak işler, malzemenin ve parçanın yeri, siparişler. Fiyat yoktur.
+// Elle yapılacak iş o an yapılamıyorsa nedeniyle döner; ekran gizlemez, soluk çizer.
+const yapilamayanIs = z.object({ eylem: z.enum(IS_EYLEMLERI), neden: z.string() });
+export const emirDetayiCevabi = z.object({
+  emirId: z.number().int(),
+  adimlar: z.array(z.object({
+    isEmriId: z.number().int(),
+    // Adıma verilecek malzemeler (hepsi verilen gelmez). `eylem` yoksa `neden` yazar; yolda bekleyende ikisi de boştur.
+    malzemeler: z.array(z.object({
+      malzemeId: z.number().int(), ad: z.string().nullable(), birim: z.string().nullable(), ihtiyac: ondalikMetinSemasi, verilen: ondalikMetinSemasi, rezerve: ondalikMetinSemasi,
+      durum: z.string(), ton: emirYoluTonu, istek: z.object({ id: z.number().int(), no: z.string() }).nullable(),
+      eylem: z.enum(['malzeme-hazirla', 'teslim-et']).nullable(), neden: z.string().nullable(),
+    })),
+    // Adımın Depo işlerindeki satırları: aynı kayıt, aynı eylem.
+    isler: islerCevabi.shape.satirlar, yapilamayan: z.array(yapilamayanIs),
+  })),
+  sevk: z.object({ durum: z.string(), ton: emirYoluTonu, isler: islerCevabi.shape.satirlar, yapilamayan: z.array(yapilamayanIs) }),
+  // Emre verilmiş malzeme ve emrin parçaları, durdukları yer başına; eksik malzemenin depodaki lotları da (verildi: false). Yoldaki miktar
+  // gönderen yerin içindedir.
+  malzemeler: z.array(z.object({
+    anahtar: z.string(), ad: z.string().nullable(), hal: z.string(), yer: z.string(), lotNo: z.string().nullable(), miktar: ondalikMetinSemasi, birim: z.string().nullable(),
+    kalite: z.enum(KALITE_DURUMLARI), yolda: ondalikMetinSemasi.nullable(), verildi: z.boolean(),
+  })),
+  siparisler: z.array(z.object({
+    anahtar: z.string(), tur: z.enum(['satis', 'malzeme', 'fason']), no: z.string().nullable(), firma: z.string().nullable(), kalem: z.string().nullable(), birim: z.string().nullable(),
+    miktar: ondalikMetinSemasi.nullable(), gelen: ondalikMetinSemasi.nullable(), kalan: ondalikMetinSemasi.nullable(), termin: z.string().nullable(), durum: z.string(), ton: emirYoluTonu,
+  })),
+  okunamayanlar: uretimEmriIsleriCevabi.shape.okunamayanlar,
+});
+export type EmirDetayiCevabi = z.output<typeof emirDetayiCevabi>;

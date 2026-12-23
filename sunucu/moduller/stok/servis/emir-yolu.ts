@@ -25,8 +25,8 @@ type Konum = { yer: string; adet: number };
 // Emir ve adım okuması zorunludur, düşerse uç düşer. Malzeme, konum, sipariş (firma) ve sevk kaynakları ayrı okunur: biri düşerse
 // "okunamadı" listesine girer, sütunu boş gelir, sıfır uydurulmaz. Okuma işleminde ara nokta açılamaz (kayitNoktasi okumada yasak):
 // zorunlu okumalar önce, isteğe bağlılar sonra koşar; veritabanı hatası işlemi iptal ederse sonraki kaynaklar da okunamadı diye gelir.
-// Cevapta fiyat ve tutar yoktur (sipariş satırının yalnız firması okunur).
-export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, tedarikOku: typeof emirTedarikDurumlari = emirTedarikDurumlari, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi> = IS_OKUYUCULARI): Promise<UretimEmriIsleriCevabi> {
+// Cevapta fiyat ve tutar yoktur (sipariş satırının yalnız firması okunur). emirId verilirse yalnız o emrin satırı (yoksa boş).
+export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, tedarikOku: typeof emirTedarikDurumlari = emirTedarikDurumlari, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi> = IS_OKUYUCULARI, emirId?: number): Promise<UretimEmriIsleriCevabi> {
   const okunamayanlar: Okunamayan[] = [];
   const oku = async <T>(tur: Okunamayan, is: () => Promise<T>, bos: T): Promise<T> => {
     try { return await is(); } catch (hata) {
@@ -35,9 +35,9 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
       return bos;
     }
   };
-  const kimlikler = await acikEmirKimlikleri(db);
+  const kimlikler = await acikEmirKimlikleri(db, emirId);
   // Biten emir ürünü sevkiyatta tamamlanana kadar satırda kalır (açıklardan sonra); iptal emir gelmez.
-  const sevkBekleyen = await oku('sevk', () => sevkiTamamlanmamisUrunEmirleri(db), []);
+  const sevkBekleyen = (await oku('sevk', () => sevkiTamamlanmamisUrunEmirleri(db), [])).filter((id) => emirId === undefined || id === emirId);
   const sira = new Map([...kimlikler.map((e) => e.id), ...sevkBekleyen].map((id, i) => [id, i] as const));
   const emirler = (await emirYoluEmirleri(db, [...sira.keys()])).filter((e) => e.durum !== 'iptal').sort((a, b) => sira.get(a.id)! - sira.get(b.id)!);
   const adimlar = emirler.flatMap((e) => e.adimlar.map((a) => ({ e, a })));
