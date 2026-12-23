@@ -16,9 +16,8 @@ export const BILDIRIM_IKINCI_MENU = {
   gruplar: [
     {
       maddeler: [
-        { anahtar: 'gelenler', baslik: 'Gelenler', yol: '/bildirim-merkezi', simge: 'bell', islem: 'sayfa.bildirim-merkezi' },
-        { anahtar: 'gecikenlerim', baslik: 'Gecikenlerim', yol: '/bildirim-merkezi/gecikenlerim', simge: 'clock', islem: 'sayfa.bildirim-merkezi' },
-        // 3456-2 a: Arşiv Gelenler'de cip, yeni duyuru Duyurular sayfasında düğmedir.
+        { anahtar: 'gelenler', baslik: 'Bildirimlerim', yol: '/bildirim-merkezi', simge: 'bell', islem: 'sayfa.bildirim-merkezi' },
+        // 4875 a: geciken iş ve arşiv Bildirimlerim'in içindedir; yeni duyuru Duyurular sayfasında düğmedir.
         {
           anahtar: 'yayinlar', baslik: 'Duyurular', yol: '/bildirim-merkezi/yayinlar', simge: 'eye', islem: 'bildirim.yayinla',
           veya: ['bildirim.yayin-oku'], okur: ['/bildirimler/yayinlar'],
