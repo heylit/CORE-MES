@@ -10,6 +10,8 @@ const LISTELER = [
   { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
   { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
   { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
+  { yol: '/finans/firmalar', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'tur', 'il'], acilis: 'Ad' },
+  { yol: '/uretim-emirleri?gorunum=bitenler', uc: '/api/uretim-emirleri/bitenler', tablo: 'Biten üretim emirleri', alanlar: ['emirNo', 'parca', 'termin', 'adet', 'saglam'] },
   { yol: '/stok/malzemeler', uc: '/api/stok/malzemeler', tablo: 'Malzeme stokları', alanlar: ['serbest', 'toplam', 'kritik', 'son'] },
   { yol: '/stok/depo', uc: '/api/stok/konumlar', tablo: 'Konumlar', alanlar: ['kod', 'tur', 'ad', 'satir', 'sayim'] },
   { yol: '/stok/mal-kabul?sekme=yapilanlar', uc: '/api/stok/mal-kabul-satirlari', tablo: 'Mal kabulü yapılanlar', alanlar: ['zaman', 'kisi', 'irsaliye', 'lot', 'tedarikciParti', 'gkk', 'belge', 'tur'] },
@@ -19,7 +21,7 @@ const LISTELER = [
 ] as const;
 
 for (const l of LISTELER) {
-  test(`${l.tablo}: her sıralanan sütun sunucudan istenir ve kabul edilir`, async ({ page, ag, ac }) => {
+  test(`${l.tablo} (${l.yol}): her sıralanan sütun sunucudan istenir ve kabul edilir`, async ({ page, ag, ac }) => {
     test.skip((page.viewportSize()?.width ?? 0) < 1280, 'sütun başlıkları geniş ekrandadır');
     await ac(l.yol);
     const tablo = page.getByRole('table', { name: l.tablo, exact: true });
@@ -28,6 +30,8 @@ for (const l of LISTELER) {
     const basliklar = tablo.locator('thead .tc-tablo-sirala');
     const sayi = await basliklar.count();
     for (let i = 0; i < sayi; i++) {
+      // Açılıştaki sıra zaten istenmiştir; önbellekten gelir, yeni istek çıkmaz.
+      if ('acilis' in l && (await basliklar.nth(i).textContent()) === l.acilis) continue;
       const cevap = page.waitForResponse((c) => new URL(c.url()).pathname === l.uc && new URL(c.url()).searchParams.has('sirala') && !istenen.has(new URL(c.url()).searchParams.get('sirala')!));
       await basliklar.nth(i).click();
       const c = await cevap;
