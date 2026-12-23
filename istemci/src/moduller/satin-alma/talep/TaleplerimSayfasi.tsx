@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { SayfaBasligi, Sekmeler, useBildirim, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, SayfaBasligi, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
-import { LogoAynaTablosu, LogoSenkronDugmesi, logoEksikSayisi, useLogoAyna } from '../../logo/disari.ts';
+import { LogoSenkronDugmesi, useLogoBekleyenleri } from '../../logo/disari.ts';
+import { useLogoDegisinceYenile } from '../ekran/logo-satiri.tsx';
+import { LogoTalepBelgesi } from './LogoTalepBelgesi.tsx';
 import { useOnTalepYoksay } from './OnTalepler.tsx';
-import { TalepListesi } from './TalepListesi.tsx';
+import { TalepListesi, type Durum } from './TalepListesi.tsx';
 import { TalepSayfasi } from './TalepSayfasi.tsx';
 import { useSilinenTalepler } from './silinen-talep.ts';
 import { useTalepFormu } from './TalepFormu.tsx';
@@ -15,12 +17,8 @@ import './talep.css';
 
 // 4414 (kullanıcı yazısı 12.12): Taleplerim ayrı sayfa değildir; Satın Alma'nın Talepler maddesi herkesin tek sayfasıdır. Ön talepler ve
 // bütün talepler tek tabloda (TalepListesi); yeni talep ve düzenleme form penceresinde açılır.
-// Talebe basınca talebin sayfası listenin yerine gelir ("Taleplere dön" ile geri).
-const logoSekmeleri = (n: number): readonly Sekme<'talepler' | 'logo'>[] => [
-  { anahtar: 'talepler', baslik: 'Talepler' },
-  { anahtar: 'logo', baslik: 'Logo\'da eksik', sayi: n },
-];
-
+// Talebe basınca talebin sayfası listenin yerine gelir ("Taleplere dön" ile geri). 4763: Logo'dan gelip eksiği yüzünden talep olmamış belge
+// aynı listededir; sayfası ?logo=<Logo kayıt no> adresindedir.
 export function TaleplerimSayfasi() {
   const [secili, seciliYaz] = useState<string | null>(null);
   // 4665: Onaylar'dan, bildirimden ya da e-postadan gelinen talep sayfası kararla ya da geri tuşuyla Onaylar'a döner.
@@ -54,10 +52,9 @@ export function TaleplerimSayfasi() {
   const { bildir } = useBildirim();
   const yazar = islemler.includes('satin-alma.yaz');
   const okur = islemler.some((i) => i === 'satin-alma.oku' || i === 'satin-alma.yaz' || i === 'satin-alma.onayla');
-  // 4515 (A, 1 a): Logo'dan gelip CORE'a alınamayan talepler "Logo'da eksik" sekmesinde salt okunur; geçmiş talebi yazan "CORE'a al" ile alır.
-  // Senkron kapalıysa ya da kişi Logo durumunu okuyamıyorsa sekme yoktur. "Logo'da ara" kalktı; talepler senkronla gelir.
-  const [logoSekme, logoSekmeYaz] = useState(false);
-  const logoEksik = logoEksikSayisi(useLogoAyna('satin-alma-talebi', false, okur).data);
+  const bekleyenler = useLogoBekleyenleri('satin-alma-talebi', okur);
+  // Durum süzgeci burada durur: eksiği tamamlamak için belgeye gidip dönen kişi aynı süzgeçte kalır.
+  const [durum, durumYaz] = useState<Durum>('acik');
   const birlestir = (l: readonly { id: string }[]) => {
     void cagri.post('/satin-alma-talepleri/birlestir', { govde: { id: yeniIstekKimligi(), talepIdleri: l.map((t) => t.id) }, ...SURE })
       .then((c) => { bildir('tamam', `${c.no} birleşik talebi açıldı.`); void istemci.invalidateQueries({ queryKey: anahtarlar.taleplerim(HEPSI) }); })
@@ -69,6 +66,8 @@ export function TaleplerimSayfasi() {
     void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satin-alma-talebi'] });
   }, [istemci]);
   const talepleriTazele = useCallback(() => istemci.invalidateQueries({ queryKey: anahtarlar.taleplerimHepsi }), [istemci]);
+  useLogoDegisinceYenile(bekleyenler.data === undefined ? undefined
+    : JSON.stringify([bekleyenler.data.belgeler.map((b) => b.logoKayitNo), bekleyenler.data.eksikler]), talepleriTazele);
   const silinenler = useSilinenTalepler(talepleriTazele);
   const okunan = talepler.data?.talepler;
   const liste = useMemo(() => (okunan ?? []).filter((t) => !silinenler.has(t.id)), [okunan, silinenler]);
@@ -79,6 +78,7 @@ export function TaleplerimSayfasi() {
   useEffect(() => {
     if (hedefTalep !== undefined) adresYaz({ talep: hedefTalep }, { replace: true });
   }, [hedefTalep, adresYaz]);
+  const talebeGit = useCallback((id: string) => { adresYaz({ talep: id }, { replace: true }); }, [adresYaz]);
   const acik = secili === null ? null : liste.find((t) => t.id === secili) ?? null;
   // Bağlantısıyla gelinen talep silinmiş ya da listenin sınırından eski olabilir; sessizce listede kalınmaz.
   const bulunamadi = secili !== null && acik === null && talepler.isSuccess && !talepler.isFetching && !silinenler.has(secili);
@@ -96,20 +96,27 @@ export function TaleplerimSayfasi() {
       </div>
     );
   }
+  const logoKayitNo = Number(adres.get('logo') ?? '');
+  if (okur && Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0) {
+    return (
+      <div className="sa-talep">
+        <LogoTalepBelgesi key={logoKayitNo} logoKayitNo={logoKayitNo} talepler={liste} okunuyor={talepler.isFetching} tazele={listeyiTazele}
+          talebeGit={talebeGit} listeye={() => { adresYaz({}); }} />
+      </div>
+    );
+  }
   return (
     <div className="sa-talep">
       <SayfaBasligi baslik="Talepler" simge="list"
         {...(talepAcar ? { birincil: { etiket: 'Yeni talep', simge: 'plus' as const, yap: () => form.yeni() } } : {})}
         {...(okur ? {
-          ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => logoSekmeYaz(true)} />,
+          ek: <LogoSenkronDugmesi tur="satin-alma-talebi" turIster={yazar} tazeleniyor={talepler.isFetching} yenilendi={listeyiTazele} tabloda={() => { durumYaz('logo-eksik'); }} />,
         } : {})} />
-      {logoEksik !== null && (
-        <div className="tc-ayna-sekmeler">
-          <Sekmeler etiket="Talep kaynağı" sekmeler={logoSekmeleri(logoEksik)} secili={logoSekme ? 'logo' : 'talepler'} sec={(d) => logoSekmeYaz(d === 'logo')} />
-        </div>
-      )}
-      {logoSekme && logoEksik !== null ? <LogoAynaTablosu tur="satin-alma-talebi" alabilir={yazar} /> : <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending}
-        sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />}
+      {bekleyenler.isError && <DurumKutusu durum="hata" mesaj="Logo'dan eksik gelen talepler alınamadı" hata={bekleyenler.error} yenile={() => { void bekleyenler.refetch(); }} />}
+      <TalepListesi talepler={liste} onTalepler={onTalepGorur ? (onTalepler.data?.onTalepler ?? []) : []} yukleniyor={talepler.isPending}
+        durum={durum} durumYaz={durumYaz}
+        logo={bekleyenler.data ? { veri: bekleyenler.data, belgeAc: (b) => { adresYaz({ logo: String(b.logoKayitNo) }); }, tazele: listeyiTazele } : null}
+        sec={(t) => seciliYaz(t.id)} cevir={onTalepGorur ? (l) => form.yeni(l) : null} yoksay={onTalepGorur ? yoksay.ac : null} birlestir={yazar ? birlestir : null} />
       {form.pencere}
       {yoksay.pencere}
     </div>

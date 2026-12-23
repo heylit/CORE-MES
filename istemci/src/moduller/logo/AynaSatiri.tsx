@@ -17,17 +17,18 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
   iptal: { ton: 'bilgi', metin: 'Logo\'da iptal' },
 };
 
-// baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
+const SIPARIS_EKLERI = { e: 'siparişe', de: 'siparişte', i: 'siparişi' } as const;
+// e, de, i: belge adının ekli hâlleri ("siparişe eklenir"). baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
 export const AYNA_TURU: Readonly<Record<LogoOtomatikAlmaTuru, {
-  cogul: string; firma: string | null; yol: string; belge: string; belgeyi: string; baglanti?: (a: { coreId: number; coreNo: string }) => string;
+  cogul: string; e: string; de: string; i: string; firma: string | null; yol: string; belge: string; belgeyi: string; baglanti?: (a: { coreId: number; coreNo: string }) => string;
 }>> = {
-  'satis-siparisi': { cogul: 'sipariş', firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi', belgeyi: 'Siparişi' },
-  'satis-teklifi': { cogul: 'teklif', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif', belgeyi: 'Teklifi' },
+  'satis-siparisi': { cogul: 'sipariş', ...SIPARIS_EKLERI, firma: 'Müşteri', yol: '/siparisler/', belge: 'satış siparişi', belgeyi: 'Siparişi' },
+  'satis-teklifi': { cogul: 'teklif', e: 'teklife', de: 'teklifte', i: 'teklifi', firma: 'Müşteri', yol: '/siparisler/teklifler/', belge: 'teklif', belgeyi: 'Teklifi' },
   // Satın alma siparişinin ayrıntısı talebindedir; liste ?siparis= ile o siparişin talebini açar.
-  'satin-alma-siparisi': { cogul: 'sipariş', firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi', belgeyi: 'Siparişi' },
+  'satin-alma-siparisi': { cogul: 'sipariş', ...SIPARIS_EKLERI, firma: 'Tedarikçi', yol: '/satin-alma/siparisler?siparis=', belge: 'satın alma siparişi', belgeyi: 'Siparişi' },
   // Talep istemcide yalnız uzun kimlik ve numarasıyla bilinir; liste ?talepNo= ile o talebi açar.
   'satin-alma-talebi': {
-    cogul: 'talep', firma: null, yol: '/satin-alma/talepler', belge: 'talep', belgeyi: 'Talebi',
+    cogul: 'talep', e: 'talebe', de: 'talepte', i: 'talebi', firma: null, yol: '/satin-alma/talepler', belge: 'talep', belgeyi: 'Talebi',
     baglanti: (a) => `/satin-alma/talepler?talepNo=${encodeURIComponent(a.coreNo)}`,
   },
 };
@@ -235,3 +236,5 @@ export function AynaKalemTablosu({ a, kalemDegisti, eylemsiz = false }: { a: Pic
     </div>
   );
 }
+
+export const basHarf = (m: string): string => `${m.charAt(0).toLocaleUpperCase('tr')}${m.slice(1)}`;

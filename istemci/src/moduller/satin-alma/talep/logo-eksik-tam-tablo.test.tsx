@@ -9,7 +9,7 @@ import { BildirimSaglayici, malzemeLogoParcalariniKur } from '../../../ortak/ara
 import { MALZEME_LOGO_PARCALARI } from '../../malzemeler/disari.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
-// 4540 (1, karar a): "Logo'da eksik" talepleri tam tablo (talep tarihi, talep eden, kalemler); kalemleri okunmamış geçmiş fiş görünen sayfada
+// 4540 (1, karar a): senkron öncesi Logo talepleri tam tablo (talep tarihi, talep eden, kalemler); kalemleri okunmamış geçmiş fiş görünen sayfada
 // bir kez Logo'dan okunur; kartı CORE'da olmayan kalemde "CORE'a al" ve "Eşleştir" çıkar. Sunucu cevapları sahte (ORN-).
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
 type Satir = LogoAynaListesiCevabi['satirlar'][number];
@@ -44,6 +44,7 @@ function ciz(islemler: readonly string[]) {
     const yol = adres.replace('/api', '');
     if (yol.startsWith('/satin-alma-taleplerim?')) return json({ talepler: [], toplam: 0 });
     if (yol.startsWith('/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: [GECMIS, EKSIK(eslendi ? null : 'CORE\'da yok')], toplam: 2, sayfa: 1, sayfaBoyu: 25 });
+    if (yol === '/logo/ayna/satin-alma-talebi/bekleyenler') return json({ belgeler: [], senkronOncesi: 2, eksikler: [] });
     if (yol === '/logo/ayna?tur=satin-alma-talebi') return json(SERIT);
     if (yol === '/logo/ayna/satin-alma-talebi/icerik-oku') return json({ okunan: 1, okunamayan: 0 });
     if (yol === '/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
@@ -71,11 +72,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const kalemSatiri = (tablo: HTMLElement, kod: string): HTMLElement =>
   within(tablo).getAllByText(kod).find((e) => e.closest('td')?.dataset['baslik'] === 'Logo kodu')!.closest('tr')!;
 async function tabloyuAc() {
-  fireEvent.click(await screen.findByRole('tab', { name: "Logo'da eksik (2)" }, { timeout: 5000 }));
-  return screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
+  fireEvent.click(await screen.findByRole('button', { name: 'Senkron öncesi 2' }, { timeout: 5000 }));
+  return screen.findByRole('table', { name: 'Senkron öncesi Logo talepleri' });
 }
 
-describe('4540 (1) Logo\'da eksik talepler tam tablo', () => {
+describe('4540 (1) Senkron öncesi Logo talepleri tam tablo', () => {
   it('sütunlar talep tarihi, talep eden, proje ve kalemler; okunmamış geçmiş fiş bir kez Logo\'dan okunur', async () => {
     const istenen = ciz(['satin-alma.oku']);
     const tablo = await tabloyuAc();

@@ -472,7 +472,7 @@ function SiparisListesi() {
       {bolum === 'logo-gecmis' ? (
         <>
           <div><Dugme simge="chev-left" onClick={() => { bolumYaz('acik'); }}>Siparişlere dön</Dugme></div>
-          <LogoAynaTablosu tur="satin-alma-siparisi" alabilir={yazar} sabitKume="gecmis" />
+          <LogoAynaTablosu tur="satin-alma-siparisi" alabilir={yazar} />
         </>
       ) : <>
       {kilit && <KilitliSutunNotu ne="Fiyat sütunları" yetki={YETKI_ADI.satinAlmaFiyati} />}

@@ -34,9 +34,8 @@
 .tc-oa-kutu { display: inline-flex; align-items: stretch; border: 1px solid var(--edge); border-radius: var(--yari-2); }
 .tc-oa-kutu > .tc-oa-dugme, .tc-oa-kutu > .tc-oa-yenile { border: 0; border-radius: 0; background: transparent; }
 .tc-oa-kutu > .tc-oa-dugme + .tc-oa-yenile { border-inline-start: 1px solid var(--edge); }
-/* 4515: listedeki "Logo'da eksik" sekmesi; satırlar salt okunur, neden kırılır, Logo kalemleri dar ekranda kart olur. */
+/* 4515: senkron öncesi Logo belgelerinin tablosu; neden kırılır, Logo kalemleri dar ekranda kart olur. */
 .tc-ayna-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
-.tc-ayna-sekmeler { display: flex; }
 .tc-ayna-ayrinti > * { min-inline-size: 0; max-inline-size: 100%; }
 .tc-ayna-kaydir { max-inline-size: 100%; overflow-x: auto; }
 .tc-ayna-no { display: grid; gap: var(--b-1); justify-items: start; }

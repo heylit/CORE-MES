@@ -30,14 +30,14 @@ describe('4420 talep edenin ekranı', () => {
 
   it('Talepler tablosunda Durum rozeti statüyü yazar', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, {})));
-    sar(<MemoryRouter><TalepListesi talepler={[talep({ talepOnayiReddi: 'birim yok' })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
+    sar(<MemoryRouter><TalepListesi talepler={[talep({ talepOnayiReddi: 'birim yok' })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
     await waitFor(() => expect(screen.getAllByText('Reddedildi, sahibinde').length).toBeGreaterThan(0));
   });
 
   it('4642: Teklif onaylandı rozeti tamamlanmış adım tonunda; Teklif onayında uyarı tonunda kalır', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, {})));
     const t2 = talep({ id: '00000000-0000-4000-8000-000000000002', no: 'ST-2026-002', durum: 'onayda', statu: 'secim_onayinda' });
-    sar(<MemoryRouter><TalepListesi talepler={[talep({ durum: 'onayda', statu: 'teklif_onaylandi' }), t2]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
+    sar(<MemoryRouter><TalepListesi talepler={[talep({ durum: 'onayda', statu: 'teklif_onaylandi' }), t2]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} /></MemoryRouter>);
     await waitFor(() => expect(screen.getAllByText('Teklif onaylandı').length).toBeGreaterThan(0));
     expect(screen.getAllByText('Teklif onaylandı')[0]!.closest('.tc-rozet')?.className).toContain('tc-rozet-tamam');
     expect(screen.getAllByText('Teklif onayında')[0]!.closest('.tc-rozet')?.className).toContain('tc-rozet-uyari');
@@ -134,7 +134,7 @@ const onayciIle = (cocuk: React.ReactNode) => {
 describe('4665 (T11, Risk 1) İncele ve onayla', () => {
   it('Talepler tablosunda tek tuş talebin sayfasına gider; satırda Onayla ve Reddet yok, karar yazılmaz', async () => {
     const l = yazilan();
-    onayciIle(<TalepListesi talepler={[talep({ benim: false })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+    onayciIle(<TalepListesi talepler={[talep({ benim: false })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'İncele ve onayla' }))[0]!);
     expect(screen.getByTestId('adres').textContent).toBe('/satin-alma/talepler?talep=00000000-0000-4000-8000-000000000001');
     expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)/ })).toEqual([]);
@@ -166,7 +166,7 @@ const degerlendirme = {
 describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
   it('kendi talebinde düğme yok; onay işlemi olmayan görmez', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
-    onayciIle(<TalepListesi talepler={[talep({ benim: true })]} onTalepler={[]} yukleniyor={false} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
+    onayciIle(<TalepListesi talepler={[talep({ benim: true })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined} sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     await screen.findAllByText('ST-2026-001');
     expect(screen.queryAllByRole('button', { name: /talebi (onayla|reddet)|İncele ve onayla/ })).toEqual([]);
   });
@@ -178,7 +178,7 @@ describe('4557 Talepler tablosunda Onayla ve Reddet', () => {
       gonderilen.push({ adres, govde: JSON.parse(String(i?.body ?? 'null')) });
       return json(200, {});
     }));
-    onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false })]} onTalepler={[]} yukleniyor={false}
+    onayciIle(<TalepListesi talepler={[talep({ benim: false, durum: 'onayda', statu: undefined, kararOnayli: false })]} onTalepler={[]} yukleniyor={false} durum="acik" durumYaz={() => undefined}
       sec={() => undefined} cevir={null} yoksay={null} birlestir={null} />);
     fireEvent.click((await screen.findAllByRole('button', { name: 'ST-2026-001 fiyatı reddet' }))[0]!);
     const pencere = await screen.findByRole('dialog');

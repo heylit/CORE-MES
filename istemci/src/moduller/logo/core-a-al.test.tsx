@@ -13,7 +13,7 @@ import { olasiEslesme } from './TopluAlma.tsx';
 const csvIndirSahte = vi.hoisted(() => vi.fn());
 vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<typeof CsvModulu>(), csvIndir: csvIndirSahte }));
 
-// 4515 D3a: "Logo'da eksik" tablosunda geçmiş fişin "CORE'a al" düğmesi; olası eşleşmede (R1) aday numarası onaylanınca yeniden gönderilir.
+// 4515 D3a: "Senkron öncesi" tablosunda fişin "CORE'a al" düğmesi; olası eşleşmede (R1) aday numarası onaylanınca yeniden gönderilir.
 // Sunucu cevapları sahte (ORN-).
 const satir = (n: number, gecmis: boolean): LogoAynaListesiCevabi['satirlar'][number] => ({
   logoKayitNo: n, logoNo: `ORN-${String(n)}`, tarih: '2026-10-10', cariKodu: 'ORN-C-1', firmaAdi: 'ORN Firma', durum: 'salt',
@@ -22,14 +22,14 @@ const satir = (n: number, gecmis: boolean): LogoAynaListesiCevabi['satirlar'][nu
 const LISTE: LogoAynaListesiCevabi = { satirlar: [satir(1, true), satir(2, false)], toplam: 2, sayfa: 1, sayfaBoyu: 25 };
 const OLASI = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN olası', ayrinti: { olasiEslesme: 'SS-2026-001' } });
 
-function ciz(alabilir: boolean, liste: LogoAynaListesiCevabi = LISTE, o: { tur?: LogoOtomatikAlmaTuru; sabitKume?: 'gecmis'; islemler?: string[] } = {}) {
+function ciz(alabilir: boolean, liste: LogoAynaListesiCevabi = LISTE, o: { tur?: LogoOtomatikAlmaTuru; islemler?: string[] } = {}) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler: o.islemler ?? [] });
   const gecersiz = vi.spyOn(istemci, 'invalidateQueries');
   vi.spyOn(api, 'get').mockResolvedValue(liste as never);
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-      <LogoAynaTablosu tur={o.tur ?? 'satis-siparisi'} alabilir={alabilir} sabitKume={o.sabitKume} />
+      <LogoAynaTablosu tur={o.tur ?? 'satis-siparisi'} alabilir={alabilir} />
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
   );
   return { gecersiz };
@@ -66,14 +66,15 @@ describe('4515 D3a "CORE\'a al"', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('teklifte engelleyen kalem eksiğinde açma düğmesi kapalı; siparişte eksik belge de alınır (4763), sevkli satır durdurmaz (4540 D4)', async () => {
+  it('eksik belge de alınır (4763), sevkli satır durdurmaz (4540 D4)', async () => {
     const kalem = (eksik: string | null) => ({ kod: 'ORN-K', ad: 'ORN mil', miktar: '4', birim: 'adet', birimFiyat: null, tutar: null, eksik });
     const eksikli = { ...LISTE, satirlar: [{ ...satir(1, true), coreFirma: null, satirlar: [kalem(null), kalem("CORE'da yok")] }] };
-    ciz(true, { ...eksikli, satirlar: [{ ...eksikli.satirlar[0]!, coreFirma: { id: 4, ad: 'ORN' } }] }, { tur: 'satis-teklifi' });
-    fireEvent.click(await screen.findByRole('button', { name: "Teklifi CORE'a al" }));
+    // Talepte cari yoktur: firması olmadığı eksik sayılmaz.
+    ciz(true, eksikli, { tur: 'satin-alma-talebi' });
+    fireEvent.click(await screen.findByRole('button', { name: "Talebi CORE'a al" }));
     let ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
-    expect(within(ozet).getByRole('alert').textContent).toContain('eksik giderilmeden alınmaz');
-    expect((within(ozet).getByRole('button', { name: 'Teklif aç' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(ozet).getByRole('alert').textContent).toBe('1 kalemde eksik var. Belge yine de alınır; eksiği giderilince tamamlanır.');
+    expect((within(ozet).getByRole('button', { name: 'Talep aç' }) as HTMLButtonElement).disabled).toBe(false);
     cleanup();
     ciz(true, eksikli);
     fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
@@ -173,30 +174,24 @@ describe('4552 firma sütunu ve kalem satırları', () => {
   });
 });
 
-describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () => {
-  const KUMELI: LogoAynaListesiCevabi = {
-    ...LISTE, toplam: 30, kumeler: [{ deger: '', sayi: 30 }, { deger: 'firma', sayi: 4 }, { deger: 'kalem', sayi: 0 }, { deger: 'gecmis', sayi: 12 }],
-  };
+describe('4605 tam ortak tablo: arama bütün listede (sunucu)', () => {
+  const COK: LogoAynaListesiCevabi = { ...LISTE, toplam: 30 };
   const yollar = (get: { mock: { calls: unknown[][] } }): string[] => get.mock.calls.map((c) => String(c[0])).filter((y) => y.startsWith('/logo/ayna/liste'));
 
-  it('arama ve çip isteğe gider, sayfa 1\'e döner; sayısı sıfır çip gösterilmez; sayaç süzülmüş toplam', async () => {
+  it('yalnız senkron öncesi küme istenir (4763); arama isteğe gider, sayfa 1\'e döner; sayaç süzülmüş toplam', async () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const get = vi.spyOn(api, 'get').mockResolvedValue(KUMELI as never);
+    const get = vi.spyOn(api, 'get').mockResolvedValue(COK as never);
     render(
       <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
         <LogoAynaTablosu tur="satis-siparisi" />
       </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
     );
-    expect(await screen.findByRole('button', { name: 'Firma eksik 4' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Senkron öncesi 12' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Kalem eksik/ })).toBeNull();
-    expect(screen.getByText('30 sipariş', { selector: '[role=status]' })).toBeTruthy();
-    expect(screen.getByText(/arama ve çipler bütün listede/)).toBeTruthy();
+    expect(await screen.findByText('30 sipariş', { selector: '[role=status]' })).toBeTruthy();
+    expect(yollar(get).every((y) => y.includes('kume=gecmis'))).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Nedene göre süz' })).toBeNull();
+    expect(screen.getByText(/arama bütün listede/)).toBeTruthy();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş içinde ara' }), { target: { value: 'ORN-C-1' } });
     await waitFor(() => expect(yollar(get).some((y) => y.includes('ara=ORN-C-1') && y.includes('sayfa=1&'))).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: 'Firma eksik 4' }));
-    await waitFor(() => expect(yollar(get).some((y) => y.includes('ara=ORN-C-1') && y.includes('kume=firma'))).toBe(true));
-    expect(screen.getByRole('button', { name: 'Firma eksik 4' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   // Sahte sunucu: isteğin sayfa ve sayfa boyuna göre `toplam` kadar fişten o sayfayı verir.
@@ -206,7 +201,7 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     const boy = Number(q.get('sayfaBoyu'));
     const ilk = (sayfa - 1) * boy;
     const satirlar = Array.from({ length: Math.max(0, Math.min(boy, toplam - ilk)) }, (_x, i) => satir(ilk + i + 1, false));
-    return Promise.resolve({ ...KUMELI, satirlar, toplam, sayfa, sayfaBoyu: boy } as never);
+    return Promise.resolve({ ...COK, satirlar, toplam, sayfa, sayfaBoyu: boy } as never);
   });
   const ciz4605 = () => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><MemoryRouter>
@@ -215,7 +210,7 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
   );
   const sonIstek = (get: { mock: { calls: unknown[][] } }) => new URL(yollar(get).at(-1) ?? '', 'http://orn').searchParams;
 
-  it('ikinci sayfadayken arama ya da çip isteği sayfa 1\'e döndürür', async () => {
+  it('ikinci sayfadayken arama isteği sayfa 1\'e döndürür', async () => {
     const get = sayfali(30);
     ciz4605();
     await screen.findByText('ORN-1');
@@ -223,11 +218,6 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     await waitFor(() => expect(sonIstek(get).get('sayfa')).toBe('2'));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş içinde ara' }), { target: { value: 'ORN-C-1' } });
     await waitFor(() => expect(sonIstek(get).get('ara')).toBe('ORN-C-1'));
-    expect(sonIstek(get).get('sayfa')).toBe('1');
-    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
-    await waitFor(() => expect(sonIstek(get).get('sayfa')).toBe('2'));
-    fireEvent.click(screen.getByRole('button', { name: 'Firma eksik 4' }));
-    await waitFor(() => expect(sonIstek(get).get('kume')).toBe('firma'));
     expect(sonIstek(get).get('sayfa')).toBe('1');
   });
 
@@ -238,19 +228,17 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     await screen.findByText('ORN-1');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Sipariş içinde ara' }), { target: { value: 'ORN-C-1' } });
     await waitFor(() => expect(sonIstek(get).get('ara')).toBe('ORN-C-1'));
-    fireEvent.click(screen.getByRole('button', { name: 'Firma eksik 4' }));
-    await waitFor(() => expect(sonIstek(get).get('kume')).toBe('firma'));
     const once = yollar(get).length;
     fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
     await waitFor(() => expect(csvIndirSahte).toHaveBeenCalledTimes(1));
     const csvIstekleri = yollar(get).slice(once).map((y) => new URL(y, 'http://orn').searchParams).filter((q) => q.get('sayfaBoyu') === '100');
-    expect(csvIstekleri.map((q) => [q.get('sayfa'), q.get('ara'), q.get('kume')])).toEqual([['1', 'ORN-C-1', 'firma'], ['2', 'ORN-C-1', 'firma']]);
+    expect(csvIstekleri.map((q) => [q.get('sayfa'), q.get('ara'), q.get('kume')])).toEqual([['1', 'ORN-C-1', 'gecmis'], ['2', 'ORN-C-1', 'gecmis']]);
     expect((csvIndirSahte.mock.calls[0]?.[2] as unknown[]).length).toBe(150);
   });
 
   it('4605 d2: CSV Malzeme sütunu fişin bütün kalemlerini yazar', async () => {
     const kalem = (kod: string, ad: string) => ({ kod, ad, miktar: '1', birim: 'adet', birimFiyat: null, tutar: null, eksik: null });
-    vi.spyOn(api, 'get').mockResolvedValue({ ...KUMELI, toplam: 1, satirlar: [{ ...satir(1, false), satirlar: [kalem('ORN-K-1', 'ORN mil'), kalem('ORN-K-2', 'ORN pim')] }] } as never);
+    vi.spyOn(api, 'get').mockResolvedValue({ ...COK, toplam: 1, satirlar: [{ ...satir(1, false), satirlar: [kalem('ORN-K-1', 'ORN mil'), kalem('ORN-K-2', 'ORN pim')] }] } as never);
     csvIndirSahte.mockClear();
     ciz4605();
     await screen.findByText('ORN-1');
@@ -260,16 +248,15 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     expect(satirlar[0]?.[basliklar.indexOf('Malzeme')]).toBe('ORN-K-1 ORN mil; ORN-K-2 ORN pim');
   });
 
-  it('talepte firma çipi ve cari sütunları yok', async () => {
+  it('talepte cari sütunları yok', async () => {
     const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    vi.spyOn(api, 'get').mockResolvedValue(KUMELI as never);
+    vi.spyOn(api, 'get').mockResolvedValue(COK as never);
     render(
       <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
         <LogoAynaTablosu tur="satin-alma-talebi" />
       </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
     );
-    expect(await screen.findByRole('button', { name: 'Senkron öncesi 12' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /^Firma eksik/ })).toBeNull();
+    expect(await screen.findByText('ORN-1')).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: /kodu/ })).toBeNull();
   });
 });
@@ -288,27 +275,22 @@ describe('4763 S5: senkron öncesi belgelerde toplu iş', () => {
   };
   const cubuk = () => within(screen.getByRole('toolbar'));
 
-  it('seçim yalnız "Senkron öncesi" tablosunda ve yetkisi olanda', async () => {
-    ciz(true, UC);
+  it('seçim yalnız yetkisi olanda; teklif ve talepte de vardır (S6)', async () => {
+    ciz(false, UC, {});
     await screen.findByText('ORN-1');
     expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
     cleanup();
-    ciz(false, UC, { sabitKume: 'gecmis' });
-    await screen.findByText('ORN-1');
-    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+    ciz(true, UC, { tur: 'satis-teklifi' });
+    expect(await screen.findByRole('checkbox', { name: 'Tümünü seç' })).toBeTruthy();
     cleanup();
-    ciz(true, UC, { sabitKume: 'gecmis', tur: 'satis-teklifi' });
-    await screen.findByText('ORN-1');
-    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
-    cleanup();
-    ciz(true, UC, { sabitKume: 'gecmis' });
+    ciz(true, UC, {});
     await hepsiniSec();
     expect(cubuk().getByRole('button', { name: "CORE'a al" })).toBeTruthy();
     expect(cubuk().queryByRole('button', { name: 'Malzemeleri ekle' })).toBeNull();
   });
 
   it("toplu CORE'a al: onaylanmadan istek gitmez; belgeler sırayla alınır, biri alınamazsa ötekiler sürer ve nedeni yazılır", async () => {
-    const { gecersiz } = ciz(true, UC, { sabitKume: 'gecmis' });
+    const { gecersiz } = ciz(true, UC, {});
     const post = vi.spyOn(api, 'post').mockImplementation((async (yol: string) => {
       if (yol.endsWith('/1/al')) throw OLASI;
       return yol.endsWith('/2/al') ? { coreId: 5, coreNo: 'SS-2026-005', nedenler: [] } : { coreId: null, coreNo: 'SS-2026-006', nedenler: ['ORN firma yok'] };
@@ -331,7 +313,7 @@ describe('4763 S5: senkron öncesi belgelerde toplu iş', () => {
 
   it('pencere kapatılınca sıradaki belgeler alınmaz; 50\'den fazlası sonraya kalır', async () => {
     const cok = Array.from({ length: 52 }, (_, i) => ({ ...satir(i + 1, true) }));
-    ciz(true, { ...LISTE, satirlar: cok, toplam: 52, sayfaBoyu: 100 }, { sabitKume: 'gecmis' });
+    ciz(true, { ...LISTE, satirlar: cok, toplam: 52, sayfaBoyu: 100 }, {});
     let birak: (() => void) | undefined;
     const post = vi.spyOn(api, 'post').mockImplementation((() => new Promise((ol) => { birak = () => { ol({ coreId: 5, coreNo: 'SS-2026-005', nedenler: [] }); }; })) as never);
     await screen.findByText('ORN-1');
@@ -351,7 +333,7 @@ describe('4763 S5: senkron öncesi belgelerde toplu iş', () => {
     const gelen: (readonly string[])[] = [];
     malzemeLogoParcalariniKur({ TopluKalemler: ({ kodlar }: { kodlar: readonly string[] }) => { gelen.push(kodlar); return <p>ORN toplu pencere</p>; } } as never);
     try {
-      ciz(true, UC, { sabitKume: 'gecmis', islemler: ['malzemeler.yaz'] });
+      ciz(true, UC, { islemler: ['malzemeler.yaz'] });
       await hepsiniSec();
       fireEvent.click(cubuk().getByRole('button', { name: 'Malzemeleri ekle' }));
       expect(await screen.findByText('ORN toplu pencere')).toBeTruthy();

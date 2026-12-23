@@ -8,7 +8,7 @@ import { tarihMetni } from '../../ortak/arayuz/LogoBelgeAramasi.tsx';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
-import { AYNA_TURU, aynaMiktarMetni, aynaParaMetni } from './AynaSatiri.tsx';
+import { AYNA_TURU, aynaMiktarMetni, aynaParaMetni, basHarf } from './AynaSatiri.tsx';
 
 // 4763 S5: Logo ile CORE ayrışınca kişinin kararı. Sipariş olduktan sonra Logo'da değişen, silinen ya da iptal edilen siparişte uyarı ve
 // "Gördüm"; çift sayım şüphesinde "Var olanla bağla" ya da "Yeni sipariş olarak al".
@@ -42,11 +42,12 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
   tur: LogoOtomatikAlmaTuru; siparisId: number; fark: NonNullable<SiparisinLogoEksigiCevabi['fark']>; kapali: boolean; tazele: () => void;
 }) {
   const { yazar } = useIzinler(tur);
+  const t = AYNA_TURU[tur];
   const { bildir } = useBildirim();
   const istemci = useQueryClient();
   const goruldu = useMutation({
     mutationFn: () => api.post<SiparisinLogoEksigiCevabi>(`/logo/ayna/${tur}/siparis/${String(siparisId)}/fark-goruldu`, { okuma: fark.okuma }),
-    onSuccess: (c) => { istemci.setQueryData(['logo', 'ayna', tur, 'siparis', siparisId], c); bildir('tamam', 'Uyarı kapatıldı; sipariş değişmedi.'); },
+    onSuccess: (c) => { istemci.setQueryData(['logo', 'ayna', tur, 'siparis', siparisId], c); bildir('tamam', `Uyarı kapatıldı; ${t.cogul} değişmedi.`); },
     onError: (h) => { bildir('hata', hataIletisi(h, 'Uyarı kapatılamadı')); },
     onSettled: tazele,
   });
@@ -54,10 +55,10 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
   const [eskiPara, yeniPara] = para === undefined ? [fark.paraBirimi, fark.paraBirimi] : [para.eski, para.yeni];
   return (
     <section className="tc-ayna-ayrinti" aria-label="Logo'da değişenler">
-      <Bant ton={kapali ? 'bilgi' : 'uyari'} rol="note" baslik={`Logo ${fark.logoNo}: sipariş açıldıktan sonra Logo'da değişti`}
+      <Bant ton={kapali ? 'bilgi' : 'uyari'} rol="note" baslik={`Logo ${fark.logoNo}: ${t.cogul} açıldıktan sonra Logo'da değişti`}
         eylem={yazar ? <Dugme simge="check" yukleniyor={goruldu.isPending} onClick={() => { goruldu.mutate(); }}>Gördüm</Dugme> : undefined}>
         {fark.iptal !== null && <p><b>{fark.iptal}</b></p>}
-        <p>CORE siparişi kendiliğinden değiştirilmedi.{yazar && ' Gerekeni siparişte siz düzeltin; "Gördüm" yalnız bu uyarıyı kapatır.'}</p>
+        <p>{`CORE ${t.i} kendiliğinden değiştirilmedi.${yazar ? ` Gerekeni ${t.de} siz düzeltin; "Gördüm" yalnız bu uyarıyı kapatır.` : ''}`}</p>
       </Bant>
       {fark.farklar.length > 0 && (
         <div className="tc-ayna-kaydir">
@@ -65,7 +66,7 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
             <thead><tr><th>Malzeme</th><th>Değişen</th><th>Alındığında</th><th>Logo'da şimdi</th></tr></thead>
             <tbody>{fark.farklar.map((f) => (
               <tr key={`${f.alan}-${String(f.ref)}`}>
-                <td data-baslik="Malzeme">{f.kod ?? (f.ref === null ? 'Sipariş' : '—')}</td><td data-baslik="Değişen">{FARK_ADI[f.alan]}</td>
+                <td data-baslik="Malzeme">{f.kod ?? (f.ref === null ? basHarf(t.cogul) : '—')}</td><td data-baslik="Değişen">{FARK_ADI[f.alan]}</td>
                 <td data-baslik="Alındığında">{farkDegeri(f, f.eski, eskiPara)}</td><td data-baslik="Logo'da şimdi"><b>{farkDegeri(f, f.yeni, yeniPara)}</b></td>
               </tr>
             ))}</tbody>
@@ -78,6 +79,7 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
 
 export function CiftSayimKarari({ tur, belge, tazele }: { tur: LogoOtomatikAlmaTuru; belge: LogoBekleyenBelge; tazele: () => void }) {
   const { alir } = useIzinler(tur);
+  const t = AYNA_TURU[tur];
   const { bildir } = useBildirim();
   const [soru, soruYaz] = useState<'bagla' | 'yeni' | null>(null);
   const [secilen, secilenYaz] = useState('');
@@ -88,27 +90,28 @@ export function CiftSayimKarari({ tur, belge, tazele }: { tur: LogoOtomatikAlmaT
   const bitir = { onSettled: () => { soruYaz(null); tazele(); } };
   const bagla = useMutation({
     mutationFn: (siparisId: number) => tekrarKorumaliGonder((deneme) => api.post<LogoVarOlanaBaglaCevabi>(`${yol}/bagla`, { siparisId }, deneme)),
-    onSuccess: (c) => { bildir('tamam', `Logo ${belge.logoNo}, ${c.coreNo} siparişine bağlandı.`); },
+    onSuccess: (c) => { bildir('tamam', `Logo ${belge.logoNo}, ${c.coreNo} ${tur === 'satin-alma-talebi' ? 'talebine' : tur === 'satis-teklifi' ? 'teklifine' : 'siparişine'} bağlandı.`); },
     onError: (h) => { bildir('hata', hataIletisi(h, 'Bağlanamadı')); },
     ...bitir,
   });
   const yeni = useMutation({
     mutationFn: () => tekrarKorumaliGonder((deneme) => api.post<LogoAynaAlCevabi>(`${yol}/yeni-siparis`, {}, deneme)),
     onSuccess: (c) => { bildir('tamam', alinanMetni(tur, c)); },
-    onError: (h) => { bildir('hata', hataIletisi(h, 'Yeni sipariş olarak alınamadı')); },
+    onError: (h) => { bildir('hata', hataIletisi(h, `Yeni ${t.cogul} olarak alınamadı`)); },
     ...bitir,
   });
   if (!alir) return null;
-  const firma = AYNA_TURU[tur].firma?.toLocaleLowerCase('tr') ?? 'firma';
+  const firma = t.firma === null ? '' : `Bu ${t.firma.toLocaleLowerCase('tr')} için `;
+  const kayitsiz = `Logo kaydı olmayan CORE ${t.i} yok.`;
   const liste = adaylar.data?.adaylar ?? [];
   return (
     <section className="tc-ayna-firma-eylem" aria-label="Çift sayım kararı">
-      <p>Bu Logo belgesi CORE'daki bir siparişle aynı mı? Aynıysa ona bağlayın, değilse yeni sipariş olarak alın.</p>
+      <p>{`Bu Logo belgesi CORE'da zaten olan bir ${t.cogul} mi? Aynıysa ona bağlayın, değilse yeni ${t.cogul} olarak alın.`}</p>
       <div className="tc-ayna-kalem-eksik">
         <Dugme simge="tag" onClick={() => { secilenYaz(''); soruYaz('bagla'); }}>Var olanla bağla</Dugme>
-        <Dugme simge="plus" onClick={() => { soruYaz('yeni'); }}>Yeni sipariş olarak al</Dugme>
+        <Dugme simge="plus" onClick={() => { soruYaz('yeni'); }}>{`Yeni ${t.cogul} olarak al`}</Dugme>
       </div>
-      <Pencere acik={soru === 'bagla'} kapat={() => { soruYaz(null); }} baslik={`Logo ${belge.logoNo}: var olan siparişe bağla`}
+      <Pencere acik={soru === 'bagla'} kapat={() => { soruYaz(null); }} baslik={`Logo ${belge.logoNo}: var olan ${t.e} bağla`}
         alt={(
           <>
             <Dugme onClick={() => { soruYaz(null); }}>Vazgeç</Dugme>
@@ -116,19 +119,19 @@ export function CiftSayimKarari({ tur, belge, tazele }: { tur: LogoOtomatikAlmaT
           </>
         )}>
         {adaylar.isPending ? <DurumKutusu durum="yukleniyor" />
-          : adaylar.isError ? <DurumKutusu durum="hata" mesaj="Siparişler alınamadı" hata={adaylar.error} yenile={() => { void adaylar.refetch(); }} />
-            : liste.length === 0 ? <DurumKutusu durum="bos" mesaj={`Bu ${firma} için Logo kaydı olmayan CORE siparişi yok.`} />
+          : adaylar.isError ? <DurumKutusu durum="hata" mesaj={`${basHarf(t.cogul)} listesi alınamadı`} hata={adaylar.error} yenile={() => { void adaylar.refetch(); }} />
+            : liste.length === 0 ? <DurumKutusu durum="bos" mesaj={firma === '' ? kayitsiz : `${firma}${kayitsiz}`} />
               : (
                 <div className="tc-ayna-ayrinti">
-                  <Secim etiket="CORE siparişi" bosSecenek="Seçin" value={secilen} onChange={(o) => { secilenYaz(o.target.value); }}
+                  <Secim etiket={`CORE ${t.i}`} bosSecenek="Seçin" value={secilen} onChange={(o) => { secilenYaz(o.target.value); }}
                     secenekler={liste.map((x) => ({ deger: String(x.siparisId), baslik: [x.no, tarihMetni(x.tarih), x.aciklama].filter(Boolean).join(' · ') }))} />
-                  <Bant ton="uyari" baslik="Bu bağ geri alınmaz">Sipariş değişmez, yalnız bu Logo belgesinin kaydı olur. Doğru siparişi seçtiğinizden emin olun.</Bant>
+                  <Bant ton="uyari" baslik="Bu bağ geri alınmaz">{`${basHarf(t.cogul)} değişmez, yalnız bu Logo belgesinin kaydı olur. Doğru ${t.i} seçtiğinizden emin olun.`}</Bant>
                 </div>
               )}
       </Pencere>
-      <OnayPenceresi acik={soru === 'yeni'} baslik={`Logo ${belge.logoNo}: yeni sipariş olarak al`} onayMetni="Yeni sipariş olarak al" yukleniyor={yeni.isPending}
+      <OnayPenceresi acik={soru === 'yeni'} baslik={`Logo ${belge.logoNo}: yeni ${t.cogul} olarak al`} onayMetni={`Yeni ${t.cogul} olarak al`} yukleniyor={yeni.isPending}
         vazgec={() => { soruYaz(null); }} onayla={() => { yeni.mutate(); }}>
-        CORE'daki siparişten ayrı, yeni bir sipariş açılır. Aynı siparişse iki kez sayılır; o durumda vazgeçip "Var olanla bağla"yı kullanın.
+        {`CORE'dakinden ayrı, yeni bir ${t.cogul} açılır. Aynı ${t.cogul}se iki kez sayılır; o durumda vazgeçip "Var olanla bağla"yı kullanın.`}
       </OnayPenceresi>
     </section>
   );

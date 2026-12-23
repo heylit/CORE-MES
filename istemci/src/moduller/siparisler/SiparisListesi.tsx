@@ -12,6 +12,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
+import { LogoCipleri } from './LogoCipleri.tsx';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
@@ -27,7 +28,7 @@ const SIRALAMA_ALANLARI = ['no', 'siparisTarihi', 'termin'] as const;
 // CSV bütün listeyi sayfa sayfa toplar; üst sınır 10.000 satır.
 const CSV_SAYFA_BOYU = 200;
 const CSV_SAYFA_SINIRI = 50;
-// 4763: Logo'dan eksik gelenlerin çipleri. Senkron öncesi belgeler listede yoktur; çipi ayrı tabloyu açar, sunucu kümesi değildir.
+// 4763: Logo'dan eksik gelenlerin çipleri.
 type Cip = SiparisKumesi | 'gecmis';
 const CIPLER: readonly { deger: Cip; baslik: string }[] = [
   { deger: 'eksik', baslik: 'Eksiği olan' }, { deger: 'oneri', baslik: 'Logo\'da öneri' }, { deger: 'cift-sayim', baslik: 'Çift sayım şüphesi' }, { deger: 'gecmis', baslik: 'Senkron öncesi' },
@@ -133,19 +134,8 @@ export function SiparisListesi() {
     <Sekmeler etiket="Sipariş durumu" sekmeler={SIPARIS_SEKMELERI} secili={sekme}
       sec={(d) => { liste.suzgecDegistir({ durum: d === 'tumu' ? '' : d, ...(gecmiste ? { kume: '' as const } : {}) }); }} />
   );
-  const cipSayisi = (d: Cip): number => (d === 'gecmis' ? sayilar.senkronOncesi : sayilar.kumeler.find((k) => k.deger === d)?.sayi ?? 0);
-  const gorunenCipler = CIPLER.filter((c) => c.deger === kume || cipSayisi(c.deger) > 0);
-  const cipler = gorunenCipler.length > 0 && (
-    <div className="tc-tablo-cipler" role="group" aria-label="Logo'dan eksik gelenler">
-      {gorunenCipler.map((c) => (
-        <Dugme key={c.deger} aria-pressed={kume === c.deger} onClick={() => { liste.suzgecDegistir({ kume: kume === c.deger ? '' : c.deger }); }}>
-          {`${c.baslik} ${String(cipSayisi(c.deger))}`}
-        </Dugme>
-      ))}
-    </div>
-  );
   // Çipler sekmelerin altındadır: yan yana dururken orta ekranda durum sekmeleri kesiliyordu.
-  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}{cipler}</div>;
+  const sol = <div className="tc-sp-sekme-cip">{sekmeSecici}<LogoCipleri cipler={CIPLER} secili={kume} sec={(d) => { liste.suzgecDegistir({ kume: d }); }} {...sayilar} /></div>;
   // CSV süzülmüş bütün listedir: sayfalar sunucudan sırayla toplanır, ekrandaki sütun süzgeci hepsine uygulanır.
   const csvSuruyor = useRef(false);
   const csvAl = async () => {
@@ -191,7 +181,7 @@ export function SiparisListesi() {
         {gecmiste ? (
           <>
             <div className="tc-tablo-arac">{sol}</div>
-            <LogoAynaTablosu tur="satis-siparisi" alabilir={yazabilir && fiyatGorur} sabitKume="gecmis" />
+            <LogoAynaTablosu tur="satis-siparisi" alabilir={yazabilir && fiyatGorur} />
           </>
         ) : siparisler.isError ? (
           <DurumKutusu durum="hata" mesaj={hataIletisi(siparisler.error, 'Siparişler alınamadı')} yenile={() => { void siparisler.refetch(); }} />

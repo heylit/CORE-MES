@@ -11,27 +11,24 @@ import { AYNA_DURUMU, AYNA_TURU, aynaParaMetni, useLogoAyna, type LogoAynaSatiri
 import './otomatik-alma.css';
 
 // 4434: Logo senkronu liste başında satır kaplamaz; başlığın kenarında küçük düğme, rengi senkronun güncelliğini söyler, basınca ayrıntı
-// yan pencerede açılır. İş birkaç dakikada bir Logo'daki yeni fişleri okur, eşleşeni CORE'a açar; alınamayan salt okunur ayna satırı olarak
-// bekler, eksik giderilince sonraki turda alınır. Sipariş hep taslak açılır (onaylayan onaylar); teklif Logo'daki fiyatlarla verilmiş açılır.
+// yan pencerede açılır. İş birkaç dakikada bir Logo'daki yeni fişleri okur, eşleşeni CORE'a açar; eksiği olan listede kendi
+// numarasıyla bekler ve orada tamamlanır (4763). Sipariş hep taslak açılır (onaylayan onaylar); teklif Logo'daki fiyatlarla verilmiş açılır.
 // 4419 Madde 3 a: satın alma siparişi Logo'da verilmiştir, CORE'da onaysız sipariş olarak açılır.
 const ACILIS: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
-  'satis-siparisi': 'taslak açılır, eksiği olan listede bekler', 'satis-teklifi': 'Logo fiyatlarıyla verilmiş teklif açılır',
-  'satin-alma-siparisi': 'onaysız sipariş olarak açılır (Logo\'da verildi), eksiği olan listede bekler', 'satin-alma-talebi': 'taslak talep açılır',
+  'satis-siparisi': 'taslak açılır, eksiği olan listede bekler', 'satis-teklifi': 'Logo fiyatlarıyla verilmiş teklif açılır, eksiği olan listede bekler',
+  'satin-alma-siparisi': 'onaysız sipariş olarak açılır (Logo\'da verildi), eksiği olan listede bekler', 'satin-alma-talebi': 'taslak talep açılır, eksiği olan listede bekler',
 };
 const ONERI: Partial<Record<LogoOtomatikAlmaTuru, string>> = {
   'satis-siparisi': 'Logo\'da öneri durumundaki sipariş sevk edilebilir yapılınca açılır.',
   'satin-alma-siparisi': 'Logo\'da öneri durumundaki sipariş sevk edilebilir yapılınca açılır.',
 };
-// 4763: siparişte (satış ve satın alma) alınamayan belge sipariş listesinde görünür ve orada tamamlanır; öteki türlerde salt okunur satırdır.
-const LISTEDE_BEKLER: ReadonlySet<LogoOtomatikAlmaTuru> = new Set(['satis-siparisi', 'satin-alma-siparisi']);
-const BEKLEYEN_ADI = (tur: LogoOtomatikAlmaTuru): string => (LISTEDE_BEKLER.has(tur) ? 'bekliyor' : 'salt okunur');
 // Tur beş dakikada birdir (sunucu logo/otomatik-alma OTOMATIK_ALMA_ARALIGI_MS); üç tur kaçınca senkron "gecikti" sayılır.
 export const SENKRON_GECIKME_MS = 15 * 60_000;
 
 export type SenkronTonu = 'tamam' | 'uyari' | 'hata' | 'kapali';
 export interface SenkronOzeti { ton: SenkronTonu; kisa: string; gecikti: boolean }
 
-export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number, bekleyenAdi = 'salt okunur'): SenkronOzeti {
+export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number): SenkronOzeti {
   if (d.durum === 'kapali') return { ton: 'kapali', kisa: 'kapalı', gecikti: false };
   if (d.durum === 'durdu') return { ton: 'hata', kisa: 'durdu', gecikti: false };
   if (d.durum === 'yardimci-eski') return { ton: 'uyari', kisa: 'yardımcı güncel değil', gecikti: false };
@@ -39,7 +36,7 @@ export function senkronOzeti(d: LogoOtomatikAlmaCevabi, simdi: number, bekleyenA
   if (gecikti) return { ton: 'uyari', kisa: d.sonTur === null ? 'henüz tur yok' : `son tur ${saatMetni(d.sonTur)}, gecikti`, gecikti };
   const n = d.alinamayanSayisi ?? d.alinamayanlar.length;
   return n > 0
-    ? { ton: 'uyari', kisa: `açık, ${String(n)} ${bekleyenAdi}`, gecikti }
+    ? { ton: 'uyari', kisa: `açık, ${String(n)} bekliyor`, gecikti }
     : { ton: 'tamam', kisa: `açık, son tur ${saatMetni(d.sonTur)}`, gecikti };
 }
 
@@ -48,7 +45,7 @@ const YENILEME_BEKLEMESI_MS = 60_000;
 
 // 4515: yenilendi verilirse durum düğmesi ve yenile tek kutudadır. Yenile, tur istenebiliyorsa (senkron çalışıyor ya da durdu ve kişi türün
 // kaydını açabiliyor: turIster, verilmezse evet) Logo turunu ister ve dönünce listeyi tazeler; istenemiyorsa yalnız listeyi tazeler (yenilendi).
-// tabloda verilirse alınamayanlar listenin kendisindedir (sekme ya da siparişlerde çip): ayrıntı onları tekrar dökmez, düğme oraya götürür.
+// tabloda verilirse alınamayanlar listenin kendisindedir (çip): ayrıntı onları tekrar dökmez, düğme oraya götürür.
 export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyor = false, tabloda }: {
   tur: LogoOtomatikAlmaTuru; yenilendi?: () => void; turIster?: boolean; tazeleniyor?: boolean; tabloda?: () => void;
 }) {
@@ -59,7 +56,7 @@ export function LogoSenkronDugmesi({ tur, yenilendi, turIster = true, tazeleniyo
       <span className="tc-oa-kutu"><Dugme className="tc-oa-yenile" simge="rotate" aria-label="Yenile" title="Yenile" yukleniyor={tazeleniyor} onClick={yenilendi} /></span>
     );
   }
-  const o = senkronOzeti(d, Date.now(), BEKLEYEN_ADI(tur));
+  const o = senkronOzeti(d, Date.now());
   const n = d.durum === 'calisiyor' ? d.alinamayanSayisi ?? d.alinamayanlar.length : 0;
   const ad = `Logo senkronu: ${o.kisa}`;
   const durumDugmesi = (
@@ -158,7 +155,7 @@ function SenkronAyrintisi({ tur, d, gecikti, tabloda }: { tur: LogoOtomatikAlmaT
   return (
     <div className="tc-oa">
       <Bant ton={gecikti || (n > 0 && tabloda === undefined) ? 'uyari' : 'tamam'} rol="status">
-        {`Logo senkronu açık · son tur ${saatMetni(d.sonTur)} · bugün ${String(d.bugunAlinan)} alındı · ${String(n)} ${BEKLEYEN_ADI(tur)}`}
+        {`Logo senkronu açık · son tur ${saatMetni(d.sonTur)} · bugün ${String(d.bugunAlinan)} alındı · ${String(n)} bekliyor`}
       </Bant>
       {gecikti && <p className="tc-oa-soluk">Son turdan bu yana 15 dakikadan uzun geçti; Logo yardımcısına ya da sunucuya ulaşılamıyor olabilir.</p>}
       <p className="tc-oa-soluk tc-oa-son">
@@ -166,9 +163,9 @@ function SenkronAyrintisi({ tur, d, gecikti, tabloda }: { tur: LogoOtomatikAlmaT
         {d.sonAlinanlar.length > 0 && <>Son alınanlar: {d.sonAlinanlar.map((a, i) => (
           <span key={a.coreId}>{i > 0 && ', '}<Link to={ad.baglanti?.(a) ?? `${ad.yol}${String(a.coreId)}`}>{a.coreNo}</Link></span>
         ))}. </>}
-        {n > 0 && `Eksik giderilince (${firma === null ? 'kart' : 'firma ya da kart'} CORE'a alınınca) ${LISTEDE_BEKLER.has(tur) ? 'birkaç saniye içinde kendiliğinden sipariş olur' : 'sonraki turda kendiliğinden alınır'}. ${ONERI[tur] ?? ''}`}
+        {n > 0 && `Eksik giderilince (${firma === null ? 'kart' : 'firma ya da kart'} CORE'a alınınca) birkaç saniye içinde kendiliğinden ${ad.cogul} olur. ${ONERI[tur] ?? ''}`}
       </p>
-      {n > 0 && tabloda !== undefined && <Dugme simge="list" onClick={tabloda}>{LISTEDE_BEKLER.has(tur) ? 'Eksiği olanları göster' : `Tabloda göster (${String(n)})`}</Dugme>}
+      {n > 0 && tabloda !== undefined && <Dugme simge="list" onClick={tabloda}>Eksiği olanları göster</Dugme>}
       {n > 0 && tabloda === undefined && <Tablo etiket={`Logo'dan alınamayan ${ad.cogul}ler`} sutunlar={sutunlar} satirlar={d.alinamayanlar} satirAnahtari={(a) => a.logoKayitNo} />}
     </div>
   );

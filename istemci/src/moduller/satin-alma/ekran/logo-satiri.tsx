@@ -97,12 +97,12 @@ export function logoBelgesininEmri(b: LogoBekleyenBelge, logo: string | null): H
   };
 }
 
-// Siparişler merkezin açılış verisinden gelir: Logo tarafı değişince (belge sipariş oldu, satır siparişe girdi) o veri de tazelenir.
-export function useLogoDegisinceYenile(imza: string | undefined): void {
+// Logo tarafı değişince (belge CORE kaydı oldu, satır kayda girdi) listenin kendi verisi de tazelenir; Siparişler'inki merkezin açılış verisidir.
+export function useLogoDegisinceYenile(imza: string | undefined, tazele: () => unknown = yenile): void {
   const onceki = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (imza === undefined) return;
-    if (onceki.current !== undefined && onceki.current !== imza) void yenile();
+    if (onceki.current !== undefined && onceki.current !== imza) void tazele();
     onceki.current = imza;
-  }, [imza]);
+  }, [imza, tazele]);
 }
