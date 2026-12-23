@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { yemekGunu } from './servis.ts';
+
+// IDR-18: yemek kadrosu Vardiya ve İK'nın gerçek kayıtlarından. 2099-10-05 pazartesi, 2099-10-11 pazardır; veriler uydurmadır.
+const [PAZARTESI, SALI, CARSAMBA, CUMARTESI, PAZAR] = ['2099-10-05', '2099-10-06', '2099-10-07', '2099-10-10', '2099-10-11'];
+
+describe('idari-isler yemek kadrosu (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let sayac = 0;
+  let merkez = 0;
+  let istasyon = 0;
+  let yazan = 0;
+  const k = { atanan: 0, yetkin: 0, ofis: 0, ofisMuhasebe: 0, kayitsiz: 0 };
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const tek = async (sql: string, p: unknown[] = []): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+  const kisi = () => tek('INSERT INTO kisi (ad) VALUES ($1) RETURNING id', [`Deneme yemek ${(sayac += 1)}`]);
+  const personel = (kisiId: number) => o().sahip.sorgu(
+    `INSERT INTO ik_personel (kimlik, ad, soyad, kisi_id, is_merkezi_id, olusturan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, 'Ad', 'Deneme', $2, $3, $4, $4)`, [`dnm_ymk_${(sayac += 1)}`, kisiId, merkez, yazan]);
+  const devam = (kisiId: number, tarih: string, tur: string) => o().sahip.sorgu(
+    `INSERT INTO ik_devam (kimlik, personel_no, tarih, tur, saat, onay, olusturan_kisi_id, guncelleyen_kisi_id)
+     SELECT $1, no, $2::date, $3, 7.5, 'Onaylandı', $5, $5 FROM ik_personel WHERE kisi_id = $4`, [`dnm_dvm_${(sayac += 1)}`, tarih, tur, kisiId, yazan]);
+  const say = async (tarih: string) => {
+    const { kadro, izinli, fazlaMesai } = await yemekGunu(o().vt, tarih);
+    return { kadro, izinli, fazlaMesai };
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('idari_isler_yemek_kadrosu');
+    yazan = await kisi();
+    merkez = await tek("INSERT INTO is_merkezi (kod, ad) VALUES ('YMK1', 'Deneme merkez') RETURNING id");
+    istasyon = await tek("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('YMI1', 'Deneme istasyon', $1) RETURNING id", [merkez]);
+    const vardiya = await tek("INSERT INTO vardiya (ad, baslangic, bitis) VALUES ('YM gunduz', '08:00', '16:00') RETURNING id");
+    // Atölye pazartesi ve cumartesi çalışır: ofisin gününden ayrı düştüğü günler sınanır.
+    for (const gun of [1, 6]) await o().sahip.sorgu('INSERT INTO vardiya_matrisi (is_merkezi_id, gun, vardiya_id) VALUES ($1, $2, $3)', [merkez, gun, vardiya]);
+    for (const ad of Object.keys(k) as (keyof typeof k)[]) k[ad] = await kisi();
+    await o().sahip.sorgu("INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2000-01-01', 100)", [istasyon, k.atanan]);
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2)', [k.yetkin, istasyon]);
+    for (const id of [k.atanan, k.yetkin, k.ofis, k.ofisMuhasebe]) await personel(id);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('IDR-18 ofis: iş merkezi olmayan personel kendi iş gününde kadrodadır; İK kaydı olmayan hesap sayılmaz', async () => {
+    assert.deepEqual(await say(PAZARTESI), { kadro: 4, izinli: 0, fazlaMesai: 0 }, 'atölye ve ofis birlikte');
+    assert.deepEqual(await say(SALI), { kadro: 2, izinli: 0, fazlaMesai: 0 }, 'atölye kapalı, ofis açık');
+    assert.deepEqual(await say(CUMARTESI), { kadro: 2, izinli: 0, fazlaMesai: 0 }, 'ofis kapalı, atölye açık');
+    assert.deepEqual(await say(PAZAR), { kadro: 0, izinli: 0, fazlaMesai: 0 });
+  });
+
+  test('IDR-18 izin: izinli ofis çalışanı kadrodan düşülür', async () => {
+    await o().sahip.sorgu(
+      `INSERT INTO ik_izin (kimlik, personel_no, tur, baslangic, bitis, gun, durum, olusturan_kisi_id, guncelleyen_kisi_id)
+       SELECT 'dnm_ymk_izin', no, 'Yıllık izin', $2::date, $2::date, 1, 'Onaylandı', $3, $3 FROM ik_personel WHERE kisi_id = $1`, [k.ofisMuhasebe, SALI, yazan]);
+    assert.deepEqual(await say(SALI), { kadro: 2, izinli: 1, fazlaMesai: 0 });
+  });
+
+  test('IDR-18 pazar çalışması hem Vardiya planında hem İK kaydında olan kişi bir kez sayılır; yalnız İK kaydı olan da sayılır', async () => {
+    const plan = await tek(
+      `INSERT INTO vardiya_fazla_mesai (tarih, baslangic, bitis, kapsam, is_merkezi_id, yazan_id)
+       VALUES ($1::date, '08:00', '16:00', 'is-merkezi', $2, $3) RETURNING id`, [PAZAR, merkez, yazan]);
+    await o().sahip.sorgu('INSERT INTO vardiya_fazla_mesai_kisi (fazla_mesai_id, kisi_id) VALUES ($1, $2)', [plan, k.atanan]);
+    await devam(k.atanan, PAZAR, 'Hafta tatili çalışması');
+    assert.deepEqual(await say(PAZAR), { kadro: 1, izinli: 0, fazlaMesai: 0 });
+    await devam(k.ofis, PAZAR, 'Hafta tatili çalışması');
+    assert.deepEqual(await say(PAZAR), { kadro: 1, izinli: 0, fazlaMesai: 1 });
+  });
+
+  test('IDR-18 iş gününde fazla mesaiye kalan kişi ikinci kez sayılmaz', async () => {
+    await devam(k.ofis, PAZARTESI, 'Fazla mesai');
+    assert.deepEqual(await say(PAZARTESI), { kadro: 4, izinli: 0, fazlaMesai: 0 });
+  });
+
+  test('IDR-18 düzeni girilmemiş iş merkezindeki personel ofis gibi sayılır (VR-32); kapalı günde kimse sayılmaz', async () => {
+    const bosMerkez = await tek("INSERT INTO is_merkezi (kod, ad) VALUES ('YMK2', 'Deneme düzensiz merkez') RETURNING id");
+    const bosIstasyon = await tek("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('YMI2', 'Deneme düzensiz istasyon', $1) RETURNING id", [bosMerkez]);
+    const oncekiCarsamba = (await say(CARSAMBA)).kadro;
+    const duzensiz = await kisi();
+    await o().sahip.sorgu("INSERT INTO istasyon_kisi (istasyon_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, '2000-01-01', 100)", [bosIstasyon, duzensiz]);
+    await personel(duzensiz);
+    assert.equal((await say(CARSAMBA)).kadro, oncekiCarsamba + 1);
+    assert.equal((await say(PAZAR)).kadro, 1, 'pazar iş günü değildir');
+    await o().sahip.sorgu("INSERT INTO vardiya_takvim_gunu (tarih, tur, ad) VALUES ($1::date, 'kapali', 'Deneme kapalı')", [CARSAMBA]);
+    assert.equal((await say(CARSAMBA)).kadro, 0, 'tesis kapalı');
+  });
+
+  test('IDR-18 iş merkezi bütün gün planlı duruştaysa vardiyalı kişi iş gününden sayılmaz, ofis sayılır', async () => {
+    await o().sahip.sorgu(
+      `INSERT INTO vardiya_planli_durus (baslik, kapsam, is_merkezi_id, baslangic, bitis, yazan_id)
+       VALUES ('Deneme duruş', 'is-merkezi', $1, '2099-10-12 00:00+03', '2099-10-13 00:00+03', $2)`, [merkez, yazan]);
+    assert.equal((await say('2099-10-12')).kadro, 3, 'iki ofis ve düzensiz merkezdeki kişi');
+  });
+});
