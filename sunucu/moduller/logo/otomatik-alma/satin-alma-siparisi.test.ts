@@ -583,4 +583,25 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual([(await ayna(494))?.durum, (await no(494)) !== null, await siparisSayisi(494)], ['iptal', true, 0]);
     assert.deepEqual(yazmalar(), []);
   });
+
+  test('SE-4 (4763) terminleri okunamayan fişte eksik satır terminsiz eklenmez, nedeniyle bekler; termin okununca terminiyle eklenir', async () => {
+    cokSatirli(499, 'ORN-SE-9', [[kartKodu, 13, 100, '2026-12-28'], ['SA-00009', 5, 10, '2026-12-30']]);
+    await tur(acanId, sonra(T0 + 400));
+    const a = (await ayna(499))!;
+    assert.deepEqual([a.durum, await eksikSatir(499)], ['alindi', 1], JSON.stringify(a));
+    const terminYaz = (t: Record<string, string> | null) => ortam.sahip.sorgu(
+      "UPDATE logo_ayna SET ek = jsonb_set(ek, '{terminler}', $2::jsonb) WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1", [499, JSON.stringify(t)]);
+    await terminYaz(null);
+    await kartEkle(9, 'sa-9');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00009'));
+    await uyanis(T0 + 401);
+    assert.deepEqual([(await satirlari(a.core_id!)).length, await eksikSatir(499), (await ayna(499))?.nedenler], [1, 1, [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi]]);
+    await terminYaz({ 4991: '2026-12-28', 4992: '2026-12-30' });
+    // Kişinin CORE'da yazdığı beklenen teslim, eklenen satırın tarihiyle ezilmez.
+    await ortam.sahip.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2027-03-01' WHERE id = $1", [a.core_id]);
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00009'));
+    await uyanis(T0 + 402);
+    assert.deepEqual([(await satirlari(a.core_id!)).map((x) => x.termin), await eksikSatir(499)], [['2026-12-28', '2026-12-30'], 0]);
+    assert.equal((await siparis(a.core_id!))?.beklenen_teslim, '2027-03-01');
+  });
 });

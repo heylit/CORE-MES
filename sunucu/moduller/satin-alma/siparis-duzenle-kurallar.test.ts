@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { GECISLER, SIPARIS_DUZENLEME_ILETILERI as I, iptalIziUyarisi, siparisDuzenlemeReddi, siparisDuzenlemeUyarilari, type SiparisDuzenlemeOlgusu } from './kurallar.ts';
+import { GECISLER, LOGODAN_IPTAL_ENGELLERI, SIPARIS_DUZENLEME_ILETILERI as I, iptalIziUyarisi, logodanIptalEngeli, siparisDuzenlemeReddi, siparisDuzenlemeUyarilari, type SiparisDuzenlemeOlgusu } from './kurallar.ts';
 
 // 4658 D2: "Düzenlemeye aç" durdurma ve uyarı kuralları (Risk plan koşul 2, 3, 4; göç koşul 2).
 const temiz = (no: string, ek: Partial<SiparisDuzenlemeOlgusu> = {}): SiparisDuzenlemeOlgusu => ({
@@ -39,4 +39,15 @@ describe('4658 D2 sipariş düzenleme kuralları', () => {
     assert.ok(GECISLER.siparis_verildi.includes('degerlendirme'));
     assert.deepEqual(GECISLER.teslim_alindi, []);
   });
+});
+
+// Logo'da iptal edilen ya da silinen siparişin CORE'da kendiliğinden iptali: gerçek bir iz varsa durur ve nedenini söyler.
+test('4763 S5 Logo\'dan alınan bağsız sipariş iptal edilir; mal kabul, fatura, ödeme, değerlendirme, grup, kapatma ve fason durdurur', () => {
+  assert.equal(logodanIptalEngeli('siparis_verildi', [temiz('SP-1', { logodanAlindi: true, logoKayitli: true, epostaGitti: true })]), null);
+  const E = LOGODAN_IPTAL_ENGELLERI;
+  for (const alan of ['teslimVar', 'faturaVar', 'alacakVar', 'degerlendirildi', 'grupta', 'kapatmaVeyaBekletme', 'fasonGitti'] as const) {
+    assert.equal(logodanIptalEngeli('siparis_verildi', [temiz('SP-1', { logodanAlindi: true, [alan]: true })]), E[alan], alan);
+  }
+  assert.equal(logodanIptalEngeli('teslim_alindi', [temiz('SP-1')]), E.durum);
+  assert.equal(logodanIptalEngeli('siparis_verildi', []), E.durum);
 });

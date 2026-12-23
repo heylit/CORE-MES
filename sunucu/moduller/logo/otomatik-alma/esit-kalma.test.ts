@@ -239,7 +239,7 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
   });
 
   test('EK-4 Logo\'da silinme günlük tam okumada görülür; listede eksik gelen ama Logo\'da duran belgenin siparişine dokunulmaz', async () => {
-    for (const ref of [731, 732, 733]) satisEkle(ref, [{ ref: ref * 10 + 1, kod: mamul }]);
+    for (const ref of [731, 732, 733, 734]) satisEkle(ref, [{ ref: ref * 10 + 1, kod: mamul }]);
     await tur('satis-siparisi');
     await ortam.sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onaylayan_id = $2, onay_zamani = now() WHERE id = $1", [(await siparis(732)).id, acanId]);
     const cikar = (ref: number) => satis.siparisler.splice(satis.siparisler.findIndex((o) => o['logicalRef'] === ref), 1)[0]!;
@@ -247,6 +247,11 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     // 733 listeye düşmez (tarihi okuma aralığının dışında döner) ama içeriği Logo'da durur.
     const o733 = satis.siparisler.find((o) => o['logicalRef'] === 733)!;
     o733['date'] = '1999-01-01';
+    // 734 de listeye düşmez ve içeriği okunamaz (aynı numarada iki kayıt): okunamayan belge silinmiş sayılmaz.
+    const o734 = satis.siparisler.find((o) => o['logicalRef'] === 734)!;
+    o734['date'] = '1999-01-01';
+    const ikiz = { ...o734, logicalRef: 7349 };
+    satis.siparisler.push(ikiz);
     await tur('satis-siparisi');
     assert.equal((await siparis(731)).durum, 'taslak', 'artımlı turda silinme aranmaz');
     await tur('satis-siparisi', GUN + 1);
@@ -254,11 +259,14 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     assert.deepEqual([(await siparis(732)).durum, (await ayna('satis-siparisi', 732)).uyari],
       ['onayli', LOGO_IPTAL_ILETILERI.kaldi(LOGO_IPTAL_ILETILERI.silindi, ONAYLI_ENGELI)]);
     assert.deepEqual([(await siparis(733)).durum, (await ayna('satis-siparisi', 733)).yok, (await ayna('satis-siparisi', 733)).uyari], ['taslak', false, null]);
+    assert.deepEqual([(await siparis(734)).durum, (await ayna('satis-siparisi', 734)).yok, (await ayna('satis-siparisi', 734)).uyari], ['taslak', false, null]);
     const icerikIstegi = () => kopru.istekler.filter((i) => i.yol === '/api/SalesOrder/ORN-EK-732/content').length;
     const once = icerikIstegi();
     await tur('satis-siparisi', GUN + 1);
     assert.equal(icerikIstegi(), once, 'silindiği yazılan belge her gün yeniden sorulmaz');
+    satis.siparisler.splice(satis.siparisler.indexOf(ikiz), 1);
     o733['date'] = '2026-11-25';
+    o734['date'] = '2026-11-25';
   });
 
   test('EK-5 değişen belgenin içeriği o tur okunamazsa sonraki tur yeniden okunur ve fark yazılır', async () => {
@@ -297,6 +305,13 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     const iki = await iste('ek-acan', 'POST', 'satis-siparisi/752/yeni-siparis');
     assert.equal(iki.statusCode, 409);
     assert.equal((await iste('ek-acan', 'POST', 'satis-siparisi/9999/yeni-siparis')).statusCode, 404);
+    // Şüpheli olmayan bekleyen belge (öneri) bu yolla alınmaz.
+    satisEkle(754, [{ ref: 7541, kod: mamul }], { status: 1 });
+    await tur('satis-siparisi');
+    for (const [yol, govde] of [['yeni-siparis', {}], ['bagla', { siparisId: c.coreId }]] as const) {
+      const ret = await iste('ek-acan', 'POST', `satis-siparisi/754/${yol}`, govde);
+      assert.deepEqual([ret.statusCode, ret.json<{ mesaj: string }>().mesaj], [409, CIFT_SAYIM_ILETILERI.supheYok]);
+    }
     // Firması eksik belgede karar kalır: numara ayrılır, sonraki değerlendirme şüpheyi yeniden sormaz.
     satisEkle(753, [{ ref: 7531, kod: mamul }], { docode: c.coreNo, status: 1 });
     await tur('satis-siparisi');
@@ -345,6 +360,20 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     const satir = await ortam.sahip.tek<{ m: string; f: string }>(
       'SELECT s.miktar::float8::text AS m, t.birim_fiyat::float8::text AS f FROM satin_alma_siparis_satiri s JOIN satin_alma_teklif_satiri t USING (talep_id, teklif_id, kalem_id) WHERE s.talep_id = $1', [p.talep_id]);
     assert.deepEqual(satir, { m: '10', f: '100' });
+    // Yalnız satışı yazan kişi satın almanın uyarısını kapatamaz.
+    const uyari = (await eksik('ek-acan', 'satin-alma-siparisi', p.id)).fark!;
+    assert.equal((await iste('ek-fiyatsiz', 'POST', `satin-alma-siparisi/siparis/${String(p.id)}/fark-goruldu`, { okuma: uyari.okuma })).statusCode, 403);
+    // Terminlerin okunamadığı turda bilinen terminler ezilmez: sonraki turda değişen termin yine fark olur.
+    alisYaz(811, [{ ref: 8111, kod, miktar: 8, fiyat: 110, termin: '2027-02-20' }]);
+    const dis = kopru.disSiparisler.get('ORN-EK-811')!;
+    kopru.disSiparisler.delete('ORN-EK-811');
+    degisti('satin-alma-siparisi', 811);
+    await tur('satin-alma-siparisi');
+    assert.deepEqual((await farki('satin-alma-siparisi', 811)).map(([alan]) => alan), ['miktar', 'fiyat']);
+    kopru.disSiparisler.set('ORN-EK-811', dis);
+    degisti('satin-alma-siparisi', 811);
+    await tur('satin-alma-siparisi');
+    assert.deepEqual((await farki('satin-alma-siparisi', 811)).at(-1), ['termin', '2027-01-10', '2027-02-20']);
   });
 
   test('EK-9 satın alma: Logo\'da iptal ya da silinen siparişten mal kabulü olmayan iptal olur, olan kalır ve uyarır; Logo\'ya iptal yazılmaz', async () => {
@@ -380,6 +409,9 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     assert.equal((await ayna('satin-alma-siparisi', 832)).durum, 'bekliyor');
     const adaylar = async () => { const r = await iste('ek-acan', 'GET', 'satin-alma-siparisi/832/bag-adaylari'); assert.equal(r.statusCode, 200, r.body); return r.json<LogoBagAdaylariCevabi>().adaylar; };
     assert.deepEqual((await adaylar()).map((x) => [x.siparisId, x.no]), [[p.id, no]]);
+    for (const [yontem, yol] of [['GET', 'bag-adaylari'], ['POST', 'bagla'], ['POST', 'yeni-siparis']] as const) {
+      assert.equal((await iste('ek-fiyatsiz', yontem, `satin-alma-siparisi/832/${yol}`, { siparisId: p.id })).statusCode, 403, yol);
+    }
     const r = await iste('ek-acan', 'POST', 'satin-alma-siparisi/832/bagla', { siparisId: p.id });
     assert.deepEqual([r.statusCode, r.json()], [200, { coreId: p.id, coreNo: no }]);
     assert.deepEqual([(await ayna('satin-alma-siparisi', 832)).durum, (await ayna('satin-alma-siparisi', 832)).core_id], ['bagli', p.id]);
@@ -387,5 +419,15 @@ describe('4763 S5: Logo ile eşit kalma ve çift sayım kararı (gerçek Postgre
     assert.deepEqual(son, { kayit: '832', durum: 'gonderildi' });
     await tur('satin-alma-siparisi', 31);
     assert.equal((await ayna('satin-alma-siparisi', 832)).durum, 'bagli');
+    // Kişi "yeni sipariş olarak al" derse aynı şüphe yeniden sorulmaz, ayrı sipariş açılır.
+    alisYaz(833, [{ ref: 8331, kod }]);
+    belge.belgeler.find((x) => x['logicalRef'] === 833)!['docNumber'] = no;
+    await tur('satin-alma-siparisi');
+    assert.equal((await ayna('satin-alma-siparisi', 833)).durum, 'bekliyor');
+    assert.equal((await iste('ek-acan', 'POST', 'satin-alma-siparisi/833/bagla', { siparisId: p.id })).statusCode, 409, 'Logo kaydı olan siparişe ikinci belge bağlanmaz');
+    const y = await iste('ek-acan', 'POST', 'satin-alma-siparisi/833/yeni-siparis');
+    assert.equal(y.statusCode, 200, y.body);
+    assert.notEqual(y.json<LogoAynaAlCevabi>().coreId, p.id);
+    assert.deepEqual([(await ayna('satin-alma-siparisi', 833)).durum, (await alim(833)).talep], ['alindi', 'siparis_verildi']);
   });
 });
