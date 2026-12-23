@@ -3,7 +3,7 @@ import type { SayimKaydi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { bildirimGonder } from '../bildirim/disari.ts';
 import { adimGelenAsimi, isEmriOzeti, smartesSayimi, toplamEmirleriniKilitle } from '../uretim-emirleri/disari.ts';
 import { acikTelafileriKilitle, telafiIsaretle, telafiKapanislariYaz } from './sorgular/telafi/sorgular.ts';
-import { sayimdanDus } from './telafi-kurallar.ts';
+import { sayimdanDus, telafiKapat } from './telafi-kurallar.ts';
 
 export const TELAFI_FAZLA_TURU = 'smartes.telafi-fazla' as const;
 
@@ -31,4 +31,14 @@ export async function sayimiTelafiyleYaz(db: Db, kisiId: number, emirId: number,
     });
   }
   return { isaret: isaretlenen.length > 0 };
+}
+
+// SmartES'te azalan hurda CORE'da kendiliğinden geri alınmaz; kişi azaltmayı önceden yazıp sonra girileceğini söylediyse aynı azalma telafiyi
+// kapatır, hiçbir şey yazılmaz. Tamamı karşılanmıyorsa false döner ve telafi değişmez.
+export async function eksiHurdayiTelafidenDus(db: Db, isEmriId: number, adet: number, onayId: number): Promise<boolean> {
+  await toplamEmirleriniKilitle(db, [isEmriId]);
+  const { paylar, kalan } = telafiKapat((await acikTelafileriKilitle(db, isEmriId, 'hurda')).filter((t) => t.kip === 'gelecek'), adet);
+  if (kalan !== 0) return false;
+  await telafiKapanislariYaz(db, paylar, onayId);
+  return true;
 }

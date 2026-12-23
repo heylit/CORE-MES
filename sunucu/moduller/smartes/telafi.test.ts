@@ -244,6 +244,14 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual((await kuyruk(g, 1)).map((x) => [x.adet, x.elle]), [[49, false], [10, true], [5, false]], 'yalnız ilk sayım işaretlenir');
   });
 
+  test('T15: iki tür birlikte: sonra girilecek kapandıktan sonra gelene sığan artan yazılır, girilmeyecek denen kapanmaz', async () => {
+    const k = await kur([64, 50]);
+    await yaz(k, { saglam: [50, 55], telafi: 'gelecek' }, 1);
+    await yaz(k, { saglam: [55, 60], telafi: 'kalici' }, 1);
+    await say(k, 58, 1);
+    assert.deepEqual([await saglam(k, 1), await acik(k, 1)], [63, [0, 5]]);
+  });
+
   test('T16: hurda telafisi yalnız SmartES firesiyle kapanır, sağlam sayımla kapanmaz', async () => {
     const k = await kur([50]);
     await yaz(k, { hurda: [0, 4], telafi: 'gelecek' });
@@ -254,6 +262,41 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual([(await op(k)).hurda, (await op(k)).acikTelafi], [4, { saglam: 0, hurda: 1 }]);
     await fire(k, id, 6);
     assert.deepEqual([(await op(k)).hurda, (await op(k)).acikTelafi], [6, null]);
+  });
+
+  test('T16, K30a: hurda azaltması SmartES firesi azalınca kapanır; karşılanmayan azalma yine kararı bekler ve telafiyi bozmaz', async () => {
+    const k = await kur([50]);
+    const id = yeniId();
+    await fire(k, id, 6);
+    await yaz(k, { hurda: [6, 4], telafi: 'gelecek' });
+    await fire(k, id, 4);
+    assert.deepEqual([(await op(k)).hurda, await acik(k), (await op(k)).sorun], [4, [0], null]);
+    await yaz(k, { saglam: [50, 55], telafi: 'gelecek' });
+    const g = await kur([50]);
+    const no2 = yeniId();
+    await fire(g, no2, 6);
+    await yaz(g, { hurda: [6, 5], telafi: 'gelecek' });
+    await fire(g, no2, 3);
+    assert.deepEqual([(await op(g)).hurda, await acik(g), (await op(g)).sorun?.tur], [5, [-1], 'smartes-yazilamadi']);
+    const h = await kur([50]);
+    const no3 = yeniId();
+    await fire(h, no3, 6);
+    await yaz(h, { hurda: [6, 4], telafi: 'kalici' });
+    await fire(h, no3, 4);
+    assert.deepEqual([(await op(h)).hurda, await acik(h), (await op(h)).sorun?.tur], [4, [-2], 'smartes-yazilamadi'], 'girilmeyecek denen kendiliğinden kapanmaz');
+  });
+
+  test('T16: onay kipinde de hurda azaltması onay anında kapanır', async () => {
+    const k = await kur([50]);
+    const id = yeniId();
+    await fire(k, id, 6);
+    await yaz(k, { hurda: [6, 4], telafi: 'gelecek' });
+    await ayar('smartes.sayim-yazimi', 'onayla');
+    await fire(k, id, 4);
+    const { onay } = (await o().sahip.tek<{ onay: number }>('SELECT max(id)::int AS onay FROM smartes_adet_onayi WHERE red_id = $1', [id]))!;
+    const c = await tamam<{ islenen: number }>('POST', '/smartes/adet-onaylari/onayla', { idler: [onay] });
+    await ayar('smartes.sayim-yazimi', 'dogrudan');
+    assert.deepEqual([c.islenen, (await op(k)).hurda, await acik(k)], [1, 4, [0]]);
   });
 
   test('T17, T42: azaltma: girilmeyecek denen 45, 50 yeniden okununca 45 kalır ve fark sayılmaz; sonra girilecek denen, SmartES 45\'e inince kapanır', async () => {

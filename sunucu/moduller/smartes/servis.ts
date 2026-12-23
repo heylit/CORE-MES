@@ -57,7 +57,7 @@ import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
 import { devreyeDurumlari } from './devreye-alma-farklari.ts';
-import { sayimiTelafiyleYaz } from './telafi-dus.ts';
+import { eksiHurdayiTelafidenDus, sayimiTelafiyleYaz } from './telafi-dus.ts';
 import { kapanacakEmirler, kapananEmirleriKapat } from './emir-kapanisi.ts';
 import { tezgahBirakmaTuru, tezgahlariBirak } from './tezgah-kilidi.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
@@ -2783,12 +2783,13 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
           isaret = (await sayimiTelafiyleYaz(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: satir.adet, ...makine }, yer)).isaret;
         } else {
           tur = hurdaOnayTuru(fire.sonuc);
-          if (satir.adet < 0 && tur !== 'sayim-duzeltme') throw cakisma(ONAY_ILETILERI.eksiFire);
+          const telafiden = satir.adet < 0 && tur === 'hurda' && await eksiHurdayiTelafidenDus(db, ie.id, satir.adet, id);
+          if (satir.adet < 0 && tur !== 'sayim-duzeltme' && !telafiden) throw cakisma(ONAY_ILETILERI.eksiFire);
           if (tur === 'sayim-duzeltme') {
             isaret = (await sayimiTelafiyleYaz(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: -satir.adet, ...makine }, yer)).isaret;
-          } else if (tur === 'hurda') {
+          } else if (tur === 'hurda' && !telafiden) {
             isaret = (await sayimiTelafiyleYaz(db, kisiId, ie.uretimEmriId, { tur: 'hurda', adet: satir.adet, hurdaNedeniId: fire.nedenId, ...makine }, yer)).isaret;
-          } else {
+          } else if (tur !== 'hurda') {
             const kod = hurdaKodlari.get(fire.nedenId);
             if (kod === undefined) throw cakisma(ONAY_ILETILERI.fireEslenmemis);
             // Hatalı parça kaydı anı komutun anıdır (kalite kararı bekleyen kayıt; sayım sırasına girmez).
@@ -2887,12 +2888,13 @@ export async function adetOnayla(
         // Onaylayanın gördüğü tür yazılacak türdür; arada fire eşlemesi değiştiyse onay yazılmaz.
         const gorulen = beklenen[String(id)];
         if (gorulen !== undefined && gorulen !== tur) throw cakisma(ONAY_ILETILERI.fireTuruDegisti);
-        if (satir.adet < 0 && tur !== 'sayim-duzeltme') throw cakisma(ONAY_ILETILERI.eksiFire);
+        const telafiden = satir.adet < 0 && tur === 'hurda' && await eksiHurdayiTelafidenDus(db, ie.id, satir.adet, id);
+        if (satir.adet < 0 && tur !== 'sayim-duzeltme' && !telafiden) throw cakisma(ONAY_ILETILERI.eksiFire);
         if (tur === 'sayim-duzeltme') {
           await sayimiTelafiyleYaz(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: -satir.adet, ...makine }, kaynak);
-        } else if (tur === 'hurda') {
+        } else if (tur === 'hurda' && !telafiden) {
           await sayimiTelafiyleYaz(db, kisiId, ie.uretimEmriId, { tur: 'hurda', adet: satir.adet, hurdaNedeniId: fire.nedenId, ...makine }, kaynak);
-        } else {
+        } else if (tur !== 'hurda') {
           const kod = hurdaKodlari.get(fire.nedenId);
           if (kod === undefined) throw cakisma(ONAY_ILETILERI.fireEslenmemis);
           await smartesHataliKaydi(db, kisiId, ie.uretimEmriId, { isEmriId: ie.id, hurdaNedeniKodu: kod, adet: satir.adet, aciklama: null }, id);
