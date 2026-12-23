@@ -62,6 +62,9 @@ describe('4754 açılışta bekleyen sayım', () => {
     const bekleyen = [kayit('a', 1, 101, { onceki: 24 }), kayit('a', 2, 102, { onceki: 25 })];
     expect([24, 25, 27].map((core) => iyi(ac(bekleyen, [P('a', core)], r), 'a'))).toEqual([27, 27, 27]);
     expect(iyi(ac([kayit('a', -1, 101, { onceki: 24 })], [P('a', 24)], r), 'a')).toBe(23);
+    // Hurdanın önceki sayısı kendi türündendir; sağlamınki ona, onunki sağlama karışmaz.
+    const l = ac([kayit('a', 1, 101, { onceki: 24 }), kayit('a', 2, 102, { onceki: 5, kind: 'scrap' })], [P('a', 24)], { a: { ...R('a', 23), scrap: 3, at: 100 } });
+    expect([iyi(l, 'a'), l.find((x) => x.pkg?.id === 'a')?.scrap]).toEqual([25, 7]);
   });
 
   it('sonuç belgesi hiç yazılmamış işte bekleyenin tamamı görünür; ekranda açık işin sayısına dokunulmaz', () => {

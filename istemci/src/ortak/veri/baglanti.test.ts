@@ -135,4 +135,17 @@ describe('baglanti durumu', () => {
     b.birak();
     expect(baglantiDurumu()).toMatchObject({ kuyrukta: 0, ulasan: 0 });
   });
+
+  it('silinecek bilgisi bekleyeni olan bildirimlerin en agiridir; bekleyen bitince kalkar (4754)', () => {
+    const a = kuyrukKaynagi('arkon');
+    const b = kuyrukKaynagi('baska');
+    a.bildir(1, 'belge');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('belge');
+    b.bildir(1, 'hepsi');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('hepsi');
+    b.bildir(0, 'hepsi');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('belge');
+    a.bildir(2);
+    expect(baglantiDurumu().kuyrukSilinir).toBe('yok');
+  });
 });

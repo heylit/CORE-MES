@@ -648,9 +648,11 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('başka kişinin girdiği kayıt bu oturumla yazılmaz; sahibininki yazılır, aynı kimlik ikinci kez eklenmez (4754)', async () => {
     const satir = { cid: 'sahip-1', machine: 'TZG-04', wc: 'TAL', orderNo: 'UE-1', kind: 'good', delta: 1 };
-    const ekle = (userId: string) => istek<{ eklenen: number }>(operator, 'POST', '/arkon/kayitlar/counts/ekle', { satirlar: [{ ...satir, userId }], kaynak: 'c1' });
+    const ekle = (userId: string | null, cid = satir.cid) => istek<{ eklenen: number }>(operator, 'POST', '/arkon/kayitlar/counts/ekle', { satirlar: [{ ...satir, cid, userId }], kaynak: 'c1' });
     assert.equal((await ekle(String(operatorId + 100000))).durum, 403);
     assert.deepEqual([(await ekle(String(operatorId))).govde.eklenen, (await ekle(String(operatorId))).govde.eklenen], [1, 0]);
+    // Kimliği boş kayıt oturumdakinindir.
+    assert.equal((await ekle(null, 'sahip-2')).govde.eklenen, 1);
   });
 
   test('durum kaydı okuması paket süzgecini uygular: başka paketin daha yeni kaydı dönmez, counts da süzülür (4479 D1)', async () => {

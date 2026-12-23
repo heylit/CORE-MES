@@ -98,7 +98,7 @@ function fetchKur(): void {
     if (url.pathname === '/api/logout') return don(200, { ok: true });
     if (url.pathname === '/api/login') return don(200, { token: 't2', user: { id: '1', name: 'Ali', role: 'prep', wcs: [] } });
     if (url.pathname.startsWith('/api/doc/pkgs/') && yontem === 'PUT') return don(200, { u: 1 });
-    if (url.pathname === '/api/log/counts') return don(200, { ok: true });
+    if (/^\/api\/log\/(events|counts|meas)$/.test(url.pathname)) return don(200, { ok: true });
     return don(404, null);
   }));
 }
@@ -303,6 +303,33 @@ describe('Kişisel cihazda gönderilmemiş üretim kaydı (4754)', () => {
     expect(disk()).toEqual([]);
     expect(y.status().pending).toBe(0);
     expect(await (await yenile()).Log.bekleyenler()).toEqual([]);
+  });
+
+  it.each([
+    ['durum', 'events', { state: 'stopped', reason: 'D-15', pkgId: 'tmi-ie-1' }],
+    ['ölçüm', 'meas', { bal: 3, value: 12.5, pkgId: 'tmi-ie-1' }],
+  ])('bağlantı yokken girilen %s kaydı da yenilemeden sonra durur, bir kez gider ve cihazdan silinir', async (_ad, tur, satir) => {
+    const d = await depo('kisisel');
+    sunucuAcik = false;
+    await d.Log.add(tur, satir);
+    expect(d.status()).toMatchObject({ pending: 1, silinir: 'yok' });
+    expect(disk().map((o) => [o.op, o.kind, 'userName' in o.row])).toEqual([['log', tur, false]]);
+    const y = await yenile();
+    expect(await y.Log.bekleyenler()).toMatchObject([{ tur, satir, neden: null }]);
+    sunucuAcik = true;
+    const giden = () => istekler.filter((i) => i.yol === '/api/log/' + tur).flatMap((i) => i.govde as Record<string, unknown>[]);
+    await vi.waitFor(async () => { await y.Server.flush(); expect(giden()).toEqual([expect.objectContaining(satir)]); });
+    await vi.waitFor(() => expect(y.status().pending).toBe(0));
+    expect(disk()).toEqual([]);
+    expect(giden()).toHaveLength(1);
+  });
+
+  it('kayıtlı cihazda bekleyen belge de sayım da saklıdır: silinecek bir şey bildirilmez', async () => {
+    const d = await depo('ortak');
+    sunucuAcik = false;
+    await d.Log.add('counts', SAYIM);
+    await d.DB.put('pkgs', { id: 'p9', no: 'belge' });
+    await vi.waitFor(() => expect(d.status()).toMatchObject({ pending: 2, silinir: 'yok' }));
   });
 
   it('bağlantı varken gönderilen sayım cihazda iz bırakmaz', async () => {
