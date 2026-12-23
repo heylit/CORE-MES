@@ -284,6 +284,8 @@ test('TOP-28 (4129-5): kopya yalnız yapılmış toplantıda; dosya adı çizim,
     ['ORN-PRC-1042 Rev C - Genel - 2026-12-01 ORN (işaretli).pdf', 'ORN-PRC-1042 3B Rev C - Genel - 2026-12-01 ORN (işaretli).pdf']);
   assert.deepEqual([adi('ORN', pdf, [ikinci]), adi('ORN', ikinci, [pdf])],
     ['ORN-PRC-1042 (7) Rev C - Genel - 2026-12-01 ORN (işaretli).pdf', 'orn-prc-1042 (8) Rev C - Genel - 2026-12-01 ORN (işaretli).pdf']);
+  // ı/i farkı da aynı ad sayılır.
+  assert.match(adi('ORN', ciz(12, 'ORN-KAPI'), [ciz(13, 'ORN-kapi')]), /^ORN-KAPI \(12\) /);
   assert.equal(adi('ORN', pdf, [ciz(9, 'ORN-PRC-1042', 'D'), ciz(10, 'ORN-PRC-1042', 'C', 1)]), 'ORN-PRC-1042 Rev C - Genel - 2026-12-01 ORN (işaretli).pdf');
   // Klasör ana kayıttandır (4142 ilgili listesinin başı); öteki kayıtlar yer seçmez.
   const i = (tur: IlgiliKayitTuru, kayitId: number, ana = false) => ({ tur, kayitId, ana });
