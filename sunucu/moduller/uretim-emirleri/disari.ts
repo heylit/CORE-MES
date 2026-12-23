@@ -737,6 +737,7 @@ export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
 export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
+export type { AcikAdimKalani } from './is-emri-servis.ts';
 // Önceki çözücüyü döner (test geri yükler).
 export const operasyonKoduCozucusu = isEmri.operasyonKoduCozucusuKaydet;
 export const planlananKaynakCozucusu = isEmri.planlananKaynakCozucusuKaydet;

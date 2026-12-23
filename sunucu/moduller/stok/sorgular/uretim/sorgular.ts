@@ -868,3 +868,23 @@ export const uretimGirdiKaynaklariToplu = async (
   for (const { sira, ...x } of satirlar) l[sira - 1]!.push(x);
   return l;
 };
+
+// 4826: yerden elle çıkan parça: üretim sayımının yazmadığı fire çıkışı ve hurda alanına taşıma; hurda alanından aynı yere dönen eksi
+// yazılır. Geri alınan hareket sayılmaz. Yalnız serbest stoktan çıkan: ekranın istasyonda gördüğü odur. Emir hareketinkidir, elle taşıma
+// emir yazmadığından partininki okunur; ikisi de yoksa emir bilinmez. baslangic: yerin ilk sorulan anı.
+export interface ElleCikan { konumId: number; malzemeId: number; statuId: number | null; emirId: number | null; miktar: string; zaman: string }
+export const elleCikanlar = (db: Db, yerler: readonly { konumId: number; malzemeId: number; baslangic: string }[]): Promise<ElleCikan[]> =>
+  yerler.length === 0 ? Promise.resolve([]) : db.sorgu<ElleCikan>(
+    `SELECT y.konum_id AS "konumId", y.malzeme_id AS "malzemeId", h.statu_id AS "statuId", COALESCE(h.uretim_emri_id, p.uretim_emri_id) AS "emirId", h.miktar::text AS miktar, ${zamanMetni('h.zaman')} AS zaman
+       FROM unnest($1::int[], $2::int[], $3::timestamptz[]) AS y(konum_id, malzeme_id, baslangic)
+       CROSS JOIN LATERAL (
+         SELECT c.id, c.zaman, c.parti_id, c.uretim_emri_id, c.kaynak_statu_id AS statu_id, c.miktar FROM stok_hareketi c
+          WHERE c.kaynak_konum_id = y.konum_id AND c.malzeme_id = y.malzeme_id AND c.zaman >= y.baslangic AND c.is_emri_id IS NULL AND COALESCE(c.kaynak_kalite_durumu, 'serbest') = 'serbest'
+            AND ((c.tur = 'cikis' AND c.cikis_nedeni = 'fire') OR (c.tur = 'transfer' AND EXISTS (SELECT 1 FROM stok_konum k WHERE k.id = c.hedef_konum_id AND k.tur = 'hurda')))
+         UNION ALL
+         SELECT d.id, d.zaman, d.parti_id, d.uretim_emri_id, d.hedef_statu_id, -d.miktar FROM stok_hareketi d JOIN stok_konum k ON k.id = d.kaynak_konum_id AND k.tur = 'hurda'
+          WHERE d.hedef_konum_id = y.konum_id AND d.malzeme_id = y.malzeme_id AND d.zaman >= y.baslangic AND d.tur = 'transfer') h
+       LEFT JOIN stok_parti p ON p.id = h.parti_id
+      WHERE NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      ORDER BY h.zaman, h.id`,
+    [yerler.map((y) => y.konumId), yerler.map((y) => y.malzemeId), yerler.map((y) => y.baslangic)]);
