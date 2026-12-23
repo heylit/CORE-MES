@@ -133,6 +133,7 @@ export function TumIsler() {
     if (r.kalemId === null) return;
     cikis.mutate(r.kalemId, {
       onSuccess: (c) => {
+        if (c === null) return;
         bildir('tamam', `Son çıkış${r.adet === null ? '' : ` · ${miktarMetni(r.adet, r.birim)}`} ${r.kaynak === 'fason' ? `${r.firmaAd ?? 'firma'} konumuna geçti` : r.kaynak === 'urun' ? 'stoktan düştü' : 'depodan çıktı'}.`);
         for (const u of c.uyarilar ?? []) bildir('bilgi', u);
       },
@@ -522,6 +523,7 @@ export function TumIsler() {
 
       {elleAcik && <ElleIsFormu bugun={bugun} kapat={() => setElleAcik(false)} acildi={() => { setElleAcik(false); gorunumSec('sevkiyat'); }} />}
       {fazlaSevk.pencere}
+      {cikis.pencere}
       {digerSatir && (
         <DigerPenceresi r={digerSatir} erkenZorlar={yetki.onayla} calisiyor={komut.isPending} kapat={() => setDiger(null)}
           serbestBirak={(tasima, gerekce) => serbestBirak([digerSatir.anahtar], tasima, gerekce, () => setDiger(null))}

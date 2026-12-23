@@ -8,7 +8,7 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
-import { IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
+import { fazlaSevkOnayi, IS_DURUMU, KALEM_KAYNAGI, TASIMA } from './sevkiyat.ts';
 import { kartEmriSemasi, refakatKartiCevabi } from './uretim-emirleri.ts';
 
 // ---- Sabitler -------------------------------------------------------------------------------------------------
@@ -762,8 +762,8 @@ export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
 // 4699, 4708, 4746: fason gidişinde ve ürün çıkışında çıkacak adet (gidecekten az olabilir, kalan sonraki çıkıştır); verilmezse o an
-// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir.
-export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional() }).strict().optional();
+// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir. fazlaOnayi: çıkan adet satış siparişini aşıyorsa görülen fazla (4819).
+export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional(), fazlaOnayi: fazlaSevkOnayi }).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
 export const depoCikisCevabi = z.object({ kalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });

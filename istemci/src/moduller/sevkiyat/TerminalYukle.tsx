@@ -111,7 +111,7 @@ export function CikisOnayi({ kalem, vazgec, yazildi }: { kalem: TumIsSatiri; vaz
     if (kalem.kalemId === null || kilit.current) return;
     kilit.current = true;
     cikis.mutate(kalem.kalemId, {
-      onSuccess: (c) => yazildi([`${kalemAdi(kalem)} çıkış yazıldı.`, ...(c.uyarilar ?? [])].join(' ')),
+      onSuccess: (c) => { if (c !== null) yazildi([`${kalemAdi(kalem)} çıkış yazıldı.`, ...(c.uyarilar ?? [])].join(' ')); },
       onError: (h) => hataYaz(hataIletisi(h, 'Çıkış yapılamadı')),
       onSettled: () => { kilit.current = false; },
     });
@@ -125,6 +125,7 @@ export function CikisOnayi({ kalem, vazgec, yazildi }: { kalem: TumIsSatiri; vaz
         <Dugme onClick={vazgec} disabled={cikis.isPending}>Vazgeç</Dugme>
         <Dugme tur="birincil" boyut="ana" simge="upload" yukleniyor={cikis.isPending} onClick={yaz}>Çıkışı yaz</Dugme>
       </div>
+      {cikis.pencere}
     </div>
   );
 }
