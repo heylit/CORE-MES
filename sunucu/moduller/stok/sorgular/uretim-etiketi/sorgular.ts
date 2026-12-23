@@ -59,6 +59,10 @@ export const konumEmirUretimEtiketleri = (db: Db, konumId: number, uretimEmriId:
 // Satırın etiketleri açık paylarıyla (eski önce); payı biten etiket de döner (sıfır), dağıtım onu atlar.
 export const satirinAcikEtiketPaylari = (db: Db, a: UretimEtiketiAnahtari): Promise<AcikEtiketPayi[]> =>
   db.sorgu(`${ACIK} WHERE ${ANAHTAR} ORDER BY e.id`, anahtarDegerleri(a));
+// 4862: partisiz satırda birden çok emrin (birbirine katılmış) etiketleri birlikte.
+export const lotsuzSatirinAcikEtiketleri = (db: Db, a: { konumId: number; malzemeId: number; statuId: number; emirler: readonly number[] }): Promise<AcikEtiketPayi[]> =>
+  db.sorgu(`${ACIK} WHERE e.konum_id = $1 AND e.malzeme_id = $2 AND e.parti_id IS NULL AND e.statu_id = $3 AND e.uretim_emri_id = ANY($4::int[]) ORDER BY e.id`,
+    [a.konumId, a.malzemeId, a.statuId, [...a.emirler]]);
 // Sepet okuması için konumdaki bütün etiketler; satırlar istemcide değil serviste anahtarla toplanır.
 export const konumunAcikEtiketPaylari = (db: Db, konumId: number): Promise<AcikEtiketPayi[]> =>
   db.sorgu(`${ACIK} WHERE e.konum_id = $1 ORDER BY e.id`, [konumId]);

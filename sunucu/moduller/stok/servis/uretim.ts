@@ -1227,15 +1227,14 @@ export async function teslimAl(db: Db, k: Kullanici, id: number, g: TeslimAlGovd
 export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar: string, surum: number, alan: string, fazla?: { onay: boolean }): Promise<void> {
   const id = t.id;
   await korumali(async () => {
-    await emriStoktanOnceKilitle(db, t.uretimEmriId);
-    const kollar = await teslimdenAlanKollariKilitle(db, t);
+    const alanlar = await teslimdenAlanKollariKilitle(db, t);
     // 4620 D4 (T4): lotun teslimi lot satırını bakiyeden önce kilitler (Risk D4 koşul B).
     const lot = await lotuKilitle(db, t.partiId);
     const hazirlik = lot === null ? null : await hazirlikIstekleriniKilitle(db, t.partiId, t.kaynakKonumId);
     const istek = t.istekId === null ? null : await sorgular.istekBul(db, t.istekId, true);
     const fazlaNotu = istek === null ? null : istenenFazlaNotu(istek.miktar, miktar);
     const q = t.kaliteDurumu;
-    const eksi = await eksiKapanisiHazirla(db, t, kollar, async (kol) => (await adimGirdiPayi(db, kol.emirId, kol.isEmriId, 1) ?? []).some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId));
+    const eksi = await eksiKapanisiHazirla(db, t, alanlar, async (kol) => (await adimGirdiPayi(db, kol.adimEmriId, kol.isEmriId, 1) ?? []).some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId));
     await siraliKilitle(db, ...eksiKapanisiKilitleri(t, eksi), { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q },
       { malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q });
     // 4580: itiraz iadesi alınınca hedef satırın etiketli payı geri açılır; eşzamanlı etiket basımı payı eksik okumasın diye satır kilitlenir.

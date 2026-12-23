@@ -567,6 +567,18 @@ export async function ustleriPaylas(db: Db, emirId: number): Promise<void> {
 export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Promise<void> {
   if (emirId !== null) await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR KEY SHARE', [emirId]);
 }
+// 4862: emirler, üstleri ve katıldıkları emirlerle (zincirle) birlikte tek sırada kilitlenir; birleşme ve sayım da üstten kola kilitler. Kolun
+// parçasını katıldığı emir kullanır: kolun eksisi kapanırken o emrin çıkışı yeniden yazılabilir. Dönen: kilitlenen emir ve katıldığı.
+export async function ustleriyleStoktanOnceKilitle(db: Db, emirIdler: readonly number[]): Promise<Map<number, number | null>> {
+  if (emirIdler.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; katildigi: number | null }>(
+    `WITH RECURSIVE z(id) AS (
+       SELECT unnest($1::int[])
+       UNION
+       SELECT k.id FROM z JOIN uretim_emri e ON e.id = z.id CROSS JOIN LATERAL (VALUES (e.ust_emir_id), (e.birlestigi_emir_id)) k(id) WHERE k.id IS NOT NULL)
+     SELECT e.id, e.birlestigi_emir_id AS katildigi FROM uretim_emri e WHERE e.id IN (SELECT z.id FROM z) ORDER BY e.id FOR KEY SHARE`, [[...emirIdler]]);
+  return new Map(r.map((x) => [x.id, x.katildigi]));
+}
 
 // 4474: adet değişimi yalnız eklenir; emrin kayıt defteri sırayla okur.
 export async function adetDegisimiEkle(db: Db, g: { emirId: number; eski: number; yeni: number; neden: string; kisiId: number; an: string }): Promise<void> {

@@ -268,7 +268,10 @@ export const adimdanKolaAyrilanlar = (db: Db, isEmriId: number): Promise<{ kisiI
 
 // 4748: önceki adımın parçasını bu emirden alan kollar ve o adımları: kolun ilk adımı, bölünen adımın işidir (adimKokleri'nin tersi). Aynı adımdan
 // yeniden bölünen kol da girer; katılmış ya da kapanmış kol da kendi adına yazdığı kaydı taşır.
-export const parcayiUsttenAlanKollar = (db: Db, emirId: number): Promise<{ emirId: number; isEmriId: number }[]> =>
+// 4862: hatalı ayrılan parçanın kolu da (kararı bekleyen dahil) parçayı bu emirden almıştır; kararı onu hatalı adımdan geçirir ya da düşer.
+// Parçayı hatalı adım alır: adım, adimEmriId'nindir. bolunenler false ise yalnız hatalı kolları gelir.
+export interface UsttenAlanKol { emirId: number; adimEmriId: number; isEmriId: number }
+export const parcayiUsttenAlanKollar = (db: Db, emirId: number, bolunenler: boolean): Promise<UsttenAlanKol[]> =>
   db.sorgu(
     `WITH RECURSIVE z(emir, adim, derinlik) AS (
        SELECT $1::int, NULL::int, 0
@@ -276,8 +279,29 @@ export const parcayiUsttenAlanKollar = (db: Db, emirId: number): Promise<{ emirI
        SELECT e.id, i.id, z.derinlik + 1 FROM z JOIN uretim_emri e ON e.ust_emir_id = z.emir
          JOIN uretim_emirleri_is_emri u ON u.uretim_emri_id = z.emir AND u.sira = e.bolunme_sira AND (z.adim IS NULL OR u.id = z.adim)
          JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id AND i.op_no = u.op_no
+        WHERE $2 AND z.derinlik < 20),
+     k(emir) AS (
+       SELECT emir FROM z
+       UNION
+       SELECT h.hedef_emir_id FROM k JOIN uretim_emirleri_hatali_kaydi h ON h.uretim_emri_id = k.emir WHERE h.iptal_zamani IS NULL)
+     SELECT emir AS "emirId", emir AS "adimEmriId", adim AS "isEmriId" FROM z WHERE derinlik > 0
+     UNION
+     SELECT h.hedef_emir_id, h.uretim_emri_id, h.is_emri_id FROM k JOIN uretim_emirleri_hatali_kaydi h ON h.uretim_emri_id = k.emir
+      WHERE h.iptal_zamani IS NULL AND h.hedef_emir_id <> h.uretim_emri_id
+     ORDER BY 1, 3`, [emirId, bolunenler]);
+// 4862: emrin parçasını bırakmış olabilecek emirler, yakından uzağa: kendisi, üstleri ve hatalı ayrıldığı emir (kardeş açılan kolda o emir üst
+// değildir) ile üstleri.
+export const parcayiBirakanEmirler = async (db: Db, emirId: number): Promise<number[]> =>
+  (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE z(id, derinlik) AS (
+       SELECT $1::int, 0
+       UNION
+       SELECT k.id, z.derinlik + 1 FROM z CROSS JOIN LATERAL (
+         SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = z.id AND e.ust_emir_id IS NOT NULL
+         UNION
+         SELECT h.uretim_emri_id FROM uretim_emirleri_hatali_kaydi h WHERE h.hedef_emir_id = z.id AND h.uretim_emri_id <> z.id AND h.iptal_zamani IS NULL) k
         WHERE z.derinlik < 20)
-     SELECT emir AS "emirId", adim AS "isEmriId" FROM z WHERE derinlik > 0 ORDER BY emir`, [emirId]);
+     SELECT id FROM z GROUP BY id ORDER BY min(derinlik), id`, [emirId])).map((x) => x.id);
 
 // 4728: bölünerek birbirinden doğan bütün emirler (üst, kollar, kolun kolları), verilen emir dahil. birimId: emre katılmış kolun parçası
 // katıldığı emrindir; katılmamış emirde kendisi.
