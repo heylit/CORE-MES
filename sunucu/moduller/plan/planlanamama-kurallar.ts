@@ -15,10 +15,9 @@ export function hedef(tur: PlanlanamamaHedefi['tur'], id: unknown, ad: string | 
 
 // 3050 a: bekletme durum değil işarettir; bekleyen emrin yeri olan adımı yerinde kalır, yeri olmayanı motor yerleştirmez.
 export const EMIR_BEKLEMEDE = yerlesmemeNedeni('emir-beklemede', 'Emir beklemede; bekletme kaldırılınca motor yerleştirir.');
-// 4730: hedefi 0 olan adımın hazırlığı da yoksa süresi 0 dakikadır; plana yazılamaz (bitiş başlangıçtan sonra olmalı), ötekileri durdurmadan
+// 4730: hedefi 0 olan adımın işleyeceği parça yoktur; hazırlık süresi yazılı olsa da makineyi tutmaz, plana yazılmaz, ötekileri durdurmadan
 // yerleşmemiş kalır. Hedef sağlam yazıldıkça her okumada yeniden hesaplanır: adım kendiliğinden plana döner.
-export const hedefsizMi = (i: { durum: string; adet: number; adimAdedi?: number; sureDk: number | null }): boolean =>
-  i.durum === 'planli' && (i.adimAdedi ?? i.adet) === 0 && i.sureDk === 0;
+export const hedefsizMi = (i: { durum: string; adet: number; adimAdedi?: number }): boolean => i.durum === 'planli' && (i.adimAdedi ?? i.adet) === 0;
 export const hedefYok = (sifirlayanOp: number | null | undefined) => yerlesmemeNedeni('hedef-yok', sifirlayanOp == null
   ? 'Adımın işleyeceği parça yok (hedef 0); parça gelince plana girer.'
   : `Önceki adım (OP ${String(sifirlayanOp)}) sağlam parça vermeden bitti, işlenecek parça yok (hedef 0); sağlam yazılınca plana girer.`);

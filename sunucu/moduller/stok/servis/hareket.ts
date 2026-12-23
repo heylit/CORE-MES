@@ -5,9 +5,12 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { KaliteDurumu, CikisKomutu, HareketCevabi, SayimCevabi, SayimFarklariCevabi, SayimKomutu, TasimaKomutu, StatuDegistirKomutu, TopluGeriAlKomutu } from '#paylasilan/sozlesme/stok.ts';
+import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { acikSevkFaturaNolari } from '../../finans/disari.ts';
+import { emirDurumlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
@@ -381,6 +384,12 @@ export async function sayimFarklari(db: Db): Promise<SayimFarklariCevabi> {
   const ad = await adlar(db, l.map((f) => f.malzemeId));
   const kisiler = await kisiAdlari(db, [...new Set(l.flatMap((f) => (f.kararKisiId === null ? [f.sayanKisiId] : [f.sayanKisiId, f.kararKisiId])))]);
   const nolar = await emirNoHaritasi(db, l.map((f) => f.partiEmirId));
+  const emirDurumu = await emirDurumlari(db, l.flatMap((f) => (f.durum === 'bekliyor' && f.partiEmirId !== null ? [f.partiEmirId] : [])));
+  const acikEmirNo = (f: sorgular.SayimFarkiHam): string | null => {
+    const durum = f.partiEmirId === null ? undefined : emirDurumu.get(f.partiEmirId);
+    if (durum === undefined || !(ACIK_EMIR_DURUMLARI as readonly string[]).includes(durum)) return null;
+    return emirNoDe(nolar, f.partiEmirId) ?? `#${String(f.partiEmirId)}`;
+  };
   return {
     farklar: l.map((f) => ({
       id: f.id, konumId: f.konumId, konumKod: f.konumKod, depoId: f.depoId, malzemeId: f.malzemeId, malzemeAd: ad.get(f.malzemeId) ?? null, partiId: f.partiId,
@@ -388,15 +397,17 @@ export async function sayimFarklari(db: Db): Promise<SayimFarklariCevabi> {
       sistemMiktar: f.sistemMiktar, sayilanMiktar: f.sayilanMiktar, fark: bindenMetin(binde(f.sayilanMiktar) - binde(f.sistemMiktar)), guncelMiktar: f.guncelMiktar,
       sayanKisiId: f.sayanKisiId, sayanAd: kisiler.get(f.sayanKisiId) ?? null, sayimZamani: f.sayimZamani, durum: f.durum,
       kararAd: f.kararKisiId === null ? null : kisiler.get(f.kararKisiId) ?? null, kararZamani: f.kararZamani, kararNotu: f.kararNotu, hareketId: f.hareketId, surum: f.surum,
-      kaynak: f.kaynak, neden: f.neden, aciklama: f.aciklama,
+      kaynak: f.kaynak, neden: f.neden, aciklama: f.aciklama, dortGozsuz: f.dortGozsuz, acikEmirNo: acikEmirNo(f),
     })),
+    dortGoz: await sistemAyariOku(db, 'stok.sayim-dort-goz'),
     esikler: await sorgular.sayimEsikleri(db),
   };
 }
 async function bekleyenSayimFarki(db: Db, kisiId: number, id: number): Promise<sorgular.SayimFarkiHam> {
   const f = await sorgular.sayimFarkiBul(db, id, true);
   if (!f) throw bulunamadi('Sayım farkı bulunamadı.');
-  const engel = sayimKarariEngeli(f, kisiId);
+  // Karar anındaki ayar geçerlidir (4745): fark kilitlendikten sonra, kararla aynı işlemde okunur.
+  const engel = sayimKarariEngeli(f, kisiId, await sistemAyariOku(db, 'stok.sayim-dort-goz'));
   if (engel !== null) throw f.sayanKisiId === kisiId && f.durum === 'bekliyor' ? yetkiYok(engel) : cakisma(engel);
   return f;
 }
@@ -430,7 +441,7 @@ export async function sayimFarkiOnayYaz(db: Db, kisiId: number, id: number, g: {
     const yon = fark > 0n ? { tur: 'sayim_fazla' as const, hedefKonumId: f.konumId } : { tur: 'sayim_eksik' as const, kaynakKonumId: f.konumId };
     const hareketId = await sorgular.hareketYaz(db, hareket({
       ...yon, malzemeId: f.malzemeId, miktar: bindenMetin(fark < 0n ? -fark : fark), kisiId, partiId: f.partiId, partiSecimi: f.partiId === null ? null : 'kisi',
-      aciklama: f.kaynak === 'sifirlama' ? `Sıfırlama #${f.id} onayı` : `Sayım farkı #${f.id} onayı`,
+      aciklama: `${f.kaynak === 'sifirlama' ? 'Sıfırlama' : 'Sayım farkı'} #${f.id} onayı${f.sayanKisiId === kisiId ? ' (dört gözsüz)' : ''}`,
     }));
     await bakiyeDegistir(db, { malzemeId: f.malzemeId, konumId: f.konumId, partiId: f.partiId, fark });
     await surumluGuncelle({

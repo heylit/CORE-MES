@@ -125,7 +125,7 @@ function islemMetni(matris: YetkiMatrisi, islem: string): string {
 }
 
 // Dört göz kuralları: işi açan ve onaylayan işlemler, sunucudaki denetimin okuduğu ayar. ayar null: kodda her zaman açık
-// (finans onay talebi finans/servis.ts onayKararVer, sayım farkı stok/kurallar.ts). Ortak Dosyalar silmesi klasör düzeyiyle
+// (finans onay talebi finans/servis.ts onayKararVer). Ortak Dosyalar silmesi klasör düzeyiyle
 // yürür (ADR 0030): işlem çifti yoktur, kişi listesi verilmez.
 export interface DortGozKurali {
   ad: string;
@@ -143,7 +143,7 @@ export const DORT_GOZ_KURALLARI: readonly DortGozKurali[] = [
   { ad: 'Teklif iskontosu', ayar: 'siparisler.iskonto-dort-goz', acan: ['siparisler.yaz'], onaylayan: ['siparisler.iskonto-onayla'] },
   { ad: 'Teklif termini', ayar: 'siparisler.termin-dort-goz', acan: ['siparisler.yaz'], onaylayan: ['siparisler.termin-onayla'] },
   { ad: 'Finans onay talebi', ayar: null, acan: ['finans.yaz'], onaylayan: ['finans.onay'] },
-  { ad: 'Sayım farkı', ayar: null, acan: ['stok.sayim'], onaylayan: ['stok.sayim-onayla'] },
+  { ad: 'Sayım farkı', ayar: 'stok.sayim-dort-goz', acan: ['stok.sayim'], onaylayan: ['stok.sayim-onayla'] },
   { ad: 'Ortak Dosyalar kalıcı silme', ayar: 'ortak-dosyalar.silme-dort-goz', acan: [], onaylayan: [] },
 ];
 

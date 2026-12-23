@@ -87,6 +87,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   emirYerleriniEkle(st.D, durum.emirler, k);
   const kisiYeri = kisiTezgahlariniEkle(k, st.D, istek, opOf, durum.emirler);
   const adayliEkler = ekAdimlariEkle(k, st.D, istek, opOf, kisiYeri);
+  hedefsizAyarsiz(st);
   kuyrukMakineleriniEkle(k, st.D, istek, opOf);
   kuyruktanKisiTezgahiniCikar(st.D, istek, opOf);
   fasonBeklemeleriniEkle(st.D, istek, opOf);
@@ -308,7 +309,7 @@ function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
     if (i >= 0) u.rota[i + 1] = Object.assign({}, u.rota[i + 1], { bag: [...(u.rota[i + 1].bag || []).filter(([q]) => String(q) !== on), [yeni, 'b']] });
     const id = sid + '.' + yeni;
     opOf[e.anahtar] = id;
-    if (isFinite(+e.adet) && +e.adet > 0) D.opAdet = Object.assign({}, D.opAdet, { [id]: +e.adet });
+    if (e.adet != null && +e.adet >= 0) D.opAdet = Object.assign({}, D.opAdet, { [id]: +e.adet });
     if (!m) adayli.push({ anahtar: e.anahtar, adaylar: adaylar.map(a => a.id) });
   }
   return adayli;

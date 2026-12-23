@@ -8,8 +8,8 @@ import { planAni } from './planlama-kurallar.ts';
 import { acikEkAdimlar } from './servis.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
-// 4730: önceki adım sağlam vermeden bitince sonraki adımın hedefi 0'dır; hazırlığı da yoksa süresi 0 dakikadır ve plana yazılamaz. Tek böyle
-// iş bütün planın yazımını durduruyordu. Veriler uydurmadır.
+// 4730: önceki adım sağlam vermeden bitince sonraki adımın hedefi 0'dır; işleyeceği parça olmadığından hazırlık süresi olsa da plana girmez,
+// açık kalır ve nedeni yazar. Tek böyle iş bütün planın yazımını durduruyordu. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayınını durdurmaz', () => {
   const { c, vt, tamam, istek, yeniAdim, isEmirleriAc, isEmriDurumu, planOku, durum, tip } = planTestOrtami();
   type Op = { m: string; S: number; C: number; job?: string };
@@ -53,16 +53,16 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
   const plan = () => tamam<PlanCevabi>(c.planlama, 'GET', '/plan');
   const fark = () => tamam<CanliFarkiCevabi>(c.planlama, 'GET', '/plan/planlama-calismasi/canli-farki');
   const makine = (id: number) => ({ tur: 'makine' as const, id });
-  // OP20'nin hazırlığı yok (süresi yalnız adetten gelir), OP30'un var. Öteki emir OP20'nin tezgâhındadır.
-  const kur = async () => {
+  // Öteki emir OP20'nin tezgâhındadır; OP20'nin hazırlığı (dakika) istenen kadardır.
+  const kur = async (ayarSuresiDk = 0) => {
     const { makineA, makineB } = durum();
-    const [op10, op20, op30] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineB), ayarSuresiDk: 0 }), yeniAdim({ kaynak: makine(makineA) })], 10) as [number, number, number];
+    const [op10, op20, op30] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineB), ayarSuresiDk }), yeniAdim({ kaynak: makine(makineA) })], 10) as [number, number, number];
     const [oteki] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineB) })], 10) as [number];
     return { op10, op20, op30, oteki };
   };
 
-  test('canlıda yeri olan adımın hedefi 0 olunca öteki işler yayınlanır, adım nedeniyle yerinden kalkar; sağlam yazılınca plana döner', async () => {
-    const { op10, op20, op30, oteki } = await kur();
+  for (const ayar of [0, 120]) test(`canlıda yeri olan adımın hedefi 0 olunca öteki işler yayınlanır, adım nedeniyle yerinden kalkar; sağlam yazılınca plana döner (hazırlık ${String(ayar)} dk)`, async () => {
+    const { op10, op20, op30, oteki } = await kur(ayar);
     await yayinla(await planla());
     const ilk = await plan();
     assert.deepEqual([op10, op20, op30, oteki].map((x) => yerli(ilk, x)), [true, true, true, true]);
@@ -72,15 +72,16 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     const surum = await planla();
     const o = await onizle(surum);
     assert.equal(o.statusCode, 200, o.body);
-    const uyari = `${await adi(op20)} plana yazılmadı. ${NEDEN}`;
-    assert.deepEqual(o.json<CanliyaAlOnizlemesiCevabi>().uyarilar, [uyari]);
+    // OP30'un hedefi de aynı kayıpla 0'dır.
+    const uyarilar = [`${await adi(op20)} plana yazılmadı. ${NEDEN}`, `${await adi(op30)} plana yazılmadı. ${NEDEN}`];
+    assert.deepEqual(o.json<CanliyaAlOnizlemesiCevabi>().uyarilar?.toSorted(), uyarilar);
     assert.equal(yerli(await plan(), op20), true, 'önizleme canlıyı değiştirmez');
     const y = await yayinla(surum);
-    assert.deepEqual([y.uyarilar, y.yazilamaz, y.atlanan], [[uyari], [], 0]);
-    assert.equal(y.yazilan, 2, 'yazılmayan iş yazılan sayısına girmez');
+    assert.deepEqual([y.uyarilar?.toSorted(), y.yazilamaz, y.atlanan], [uyarilar, [], 0]);
+    assert.equal(y.yazilan, 1, 'yazılmayan iş yazılan sayısına girmez');
     const p = await plan();
-    assert.deepEqual([yerli(p, op20), yerli(p, op30), yerli(p, oteki)], [false, true, true]);
-    assert.deepEqual(p.yerlesmemis.map((x) => [x.isEmriId, x.adet, x.neden]), [[op20, 0, NEDEN]]);
+    assert.deepEqual([yerli(p, op20), yerli(p, op30), yerli(p, oteki)], [false, false, true]);
+    assert.deepEqual(p.yerlesmemis.map((x) => [x.isEmriId, x.adet, x.neden]), [[op20, 0, NEDEN], [op30, 0, NEDEN]]);
     const f = await fark();
     assert.deepEqual([f?.ayni, f?.isler], [true, []], 'yazılmayan iş canlıyla fark sayılmaz');
 
@@ -89,17 +90,17 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     const o2 = await onizle(donen);
     assert.equal(o2.statusCode, 200, o2.body);
     assert.equal(o2.json<CanliyaAlOnizlemesiCevabi>().uyarilar, undefined);
-    assert.equal((await fark())?.isler.length, 1, 'dönen adım canlıda yok');
+    assert.equal((await fark())?.isler.length, 2, 'dönen iki adım canlıda yok');
     await yayinla(donen);
     const s = await plan();
     const yer = s.yerlesimler.find((x) => x.isEmriId === op20);
     assert.ok(yer, 'adım plana döndü');
-    assert.deepEqual([yer.adet, (Date.parse(yer.bitis) - Date.parse(yer.baslangic)) / 60_000, s.yerlesmemis.length], [4, 8, 0]);
+    assert.deepEqual([yer.adet, (Date.parse(yer.bitis) - Date.parse(yer.baslangic)) / 60_000, s.yerlesmemis.length], [4, 8 + ayar, 0]);
     for (const x of [op20, op30, oteki]) await bitir(x, 0);
   });
 
-  test('motor yerleşimi, planlanabilirlik ve elle yerleştirme aynı nedeni söyler; kilitli adım da yayını durdurmaz', async () => {
-    const { op10, op20, op30, oteki } = await kur();
+  for (const ayar of [0, 120]) test(`motor yerleşimi, planlanabilirlik ve elle yerleştirme aynı nedeni söyler; kilitli adım da yayını durdurmaz (hazırlık ${String(ayar)} dk)`, async () => {
+    const { op10, op20, op30, oteki } = await kur(ayar);
     // Adım gerçek komutla (geçmiş giriş) bütün parçaları hurda biter.
     const gun = '2026-12-01';
     const hurdaNedeniId = (await vt().tx((db) => db.tek<{ id: number }>('SELECT min(id) AS id FROM hurda_nedeni WHERE aktif')))!.id;
@@ -108,21 +109,22 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
       adimlar: [{ opNo: 10, saglam: 0, hurda: 10, hurdaNedeniId, operatorId: null, baslama: null, bitis: null }],
     });
     const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
-    assert.deepEqual(m.yerlesmeyen.map((x) => [x.isEmriId, x.nedenKodu, x.neden]), [[op20, 'hedef-yok', NEDEN]]);
+    assert.deepEqual(m.yerlesmeyen.map((x) => [x.isEmriId, x.nedenKodu, x.neden]), [[op20, 'hedef-yok', NEDEN], [op30, 'hedef-yok', NEDEN]]);
     assert.ok(m.yerlesimler.some((x) => x.isEmriId === oteki));
     const e = (await tamam<PlanlanabilirlikCevabi>(c.planlama, 'GET', '/plan/planlanabilirlik')).emirler;
-    assert.deepEqual(e.map((x) => x.adimlar.map((a) => [a.opNo, a.kok])), [[[20, 'hedef-yok']]]);
+    assert.deepEqual(e.map((x) => x.adimlar.map((a) => [a.opNo, a.kok])), [[[20, 'hedef-yok'], [30, 'hedef-yok']]]);
     const elle = await istek(c.planlama, 'POST', '/plan/yerlestir', { taslak: null, isEmriId: op20, kaynak: makine(durum().makineB), baslangic: ileriAn(1, 9).toISOString() });
     assert.deepEqual([elle.statusCode, elle.json<{ mesaj: string }>().mesaj], [422, `${await adi(op20)} plana yazılamaz. ${NEDEN}`]);
 
     const s1 = await planla();
     const { calisma } = await calismaOku();
     const k = Object.keys(calisma.plan!.ops).find((x) => calisma.plan!.ops[x]!.S === calisma.plan!.ops[x]!.C)!;
+    assert.ok(k, 'Kokpit de adımın hazırlığını makinede yer saymaz');
     const op = calisma.plan!.ops[k]!;
     const s2 = await calismaKaydet({ ...calisma, locks: { [k]: { m: op.m, S: op.S } } }, s1);
     const o = await onizle(s2);
     assert.equal(o.statusCode, 200, o.body);
-    assert.deepEqual(o.json<CanliyaAlOnizlemesiCevabi>().uyarilar, [`${await adi(op20)} plana yazılmadı. ${NEDEN}`]);
+    assert.deepEqual(o.json<CanliyaAlOnizlemesiCevabi>().uyarilar?.toSorted(), [`${await adi(op20)} plana yazılmadı. ${NEDEN}`, `${await adi(op30)} plana yazılmadı. ${NEDEN}`]);
     await calismaKaydet({ ...(await calismaOku()).calisma, locks: {} }, s2);
 
     await tamam(c.yonetici, 'POST', `/adimli-emirler/${String((await kimlik(op10)).emirId)}/gecmis-giris/geri-al`, { surum: (await kimlik(op10)).surum });
@@ -354,10 +356,10 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     for (const x of [op10, op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
   });
 
-  test('kişi kuyruğundaki 0 hedefli adım da yazılmaz ve nedeniyle döner; aynı kuyruktaki öteki iş yazılır', async () => {
+  for (const ayar of [0, 120]) test(`kişi kuyruğundaki 0 hedefli adım da yazılmaz ve nedeniyle döner; aynı kuyruktaki öteki iş yazılır (hazırlık ${String(ayar)} dk)`, async () => {
     const { operatorId, makineA } = durum();
     await operatoruHazirla();
-    const [op10, op20] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineA), ayarSuresiDk: 0 })], 10) as [number, number];
+    const [op10, op20] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineA), ayarSuresiDk: ayar })], 10) as [number, number];
     const [oteki] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) })], 10) as [number];
     await bitir(op10, 0);
     const [a, b] = [await kimlik(op20), await kimlik(oteki)];
@@ -370,7 +372,67 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     assert.deepEqual(r.yerlesmeyen, [{ emirNo: a.emirNo, opNo: a.opNo, neden: NEDEN, nedenKodu: 'hedef-yok', hedef: null }]);
     const p = await planOku(r.taslak);
     assert.deepEqual([yerli(p, op20), yerli(p, oteki)], [false, true]);
+    // Yazılmayan adımın hazırlığı kuyrukta boşluk bırakmaz: öteki iş kuyrukta tek başınaymış gibi başlar.
+    const tek = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
+      planSurumu: (await plan()).surum,
+      kuyruklar: [{ kaynak: { tur: 'kisi', id: operatorId }, baslangic: simdi, isler: [{ emirNo: b.emirNo, opNo: b.opNo, dondurulmus: false, elle: false }] }],
+    });
+    const basi = (x: PlanCevabi) => Date.parse(x.yerlesimler.find((y) => y.isEmriId === oteki)!.baslangic);
+    assert.ok(Math.abs(basi(p) - basi(await planOku(tek.taslak))) <= 5 * 60_000);
     for (const x of [op20, oteki]) await bitir(x, 0);
+  });
+
+  test('hedefi 0 kalan rework de plana girmez ve Kokpit makinesini dolu göstermez; nedeni yazar, öteki işler yayınlanır', async () => {
+    const { op10, op20, op30, oteki } = await kur(120);
+    await bitir(op10, 10);
+    const [tamir, rework, tekrar] = await kolAc(op10, [{ opNo: 11, tur: 'tamir', ad: 'Deneme tamir' }]) as [number, number, number];
+    for (const x of [tamir, rework]) await reworkDoldur(x);
+    // Rework öteki işlerin makinesinde, uzun hazırlıkla.
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1, istasyon_id = $2, ayar_suresi_dk = 600 WHERE id = $3', [durum().makineB, durum().istasyonB, rework]));
+    const anahtar = async (id: number) => { const k = await kimlik(id); return `${k.emirNo}|${String(k.opNo)}`; };
+    const ekler = async () => (await vt().tx(async (db) => acikEkAdimlar(db, (await kullaniciYukle(db, durum().yoneticiId))!))).map((x) => x.anahtar);
+    assert.deepEqual(await ekler(), [await anahtar(tamir), await anahtar(rework)]);
+    await bitir(tamir, 0);
+    assert.deepEqual(await ekler(), []);
+    await yayinla(await planla());
+    const p = await plan();
+    assert.deepEqual([op20, oteki, rework, tekrar].map((x) => yerli(p, x)), [true, true, false, false]);
+    assert.equal(p.yerlesmemis.find((x) => x.isEmriId === rework)?.neden, NEDEN.replace('OP 10', 'OP 11'));
+    // Motor kuyruğunda da yer almaz.
+    const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+    assert.deepEqual([m.yerlesimler.some((x) => x.isEmriId === rework), m.yerlesmeyen.find((x) => x.isEmriId === rework)?.nedenKodu], [false, 'hedef-yok']);
+    // Makine kuyruğunda önünde rework olan iş, rework yokmuş gibi başlar.
+    const simdi = new Date().toISOString(); // saat-serbest: kuyruğun başı
+    const basi = async (idler: number[]) => {
+      const isler = await Promise.all(idler.map(kimlik));
+      const r = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
+        planSurumu: (await plan()).surum,
+        kuyruklar: [{ kaynak: makine(durum().makineB), baslangic: simdi, isler: isler.map((x) => ({ emirNo: x.emirNo, opNo: x.opNo, dondurulmus: false, elle: false })) }],
+      });
+      return Date.parse((await planOku(r.taslak)).yerlesimler.find((y) => y.isEmriId === oteki)!.baslangic);
+    };
+    assert.ok(Math.abs(await basi([rework, oteki, op20]) - await basi([oteki, op20])) <= 5 * 60_000, 'reworkün hazırlığı makinede yer tutmaz');
+    for (const x of [op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
+  test('bölünmüş planlanan adımın hedefi sonradan 0 olursa payları da yazılmaz', async () => {
+    const { op10, op20, op30, oteki } = await kur(120);
+    await planla();
+    const { calisma, surum } = await calismaOku();
+    const { ops } = calisma.plan!;
+    const k = Object.keys(ops).find((x) => x.endsWith('.20'))!;
+    const o = ops[k]!;
+    const pay = (o.C - o.S) / 2;
+    const bolunmus = { ...ops, [k]: { ...o, C: o.S + pay }, [`${k}~2`]: { ...o, S: o.S + pay } };
+    const s2 = await calismaKaydet({ ...calisma, plan: { ...calisma.plan!, ops: bolunmus } }, surum);
+    await bitir(op10, 0);
+    const r = await onizle(s2);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.ok(r.json<CanliyaAlOnizlemesiCevabi>().uyarilar?.includes(`${await adi(op20)} plana yazılmadı. ${NEDEN}`), r.body);
+    await yayinla(s2);
+    const p = await plan();
+    assert.deepEqual([op20, op30, oteki].map((x) => yerli(p, x)), [false, false, true]);
+    for (const x of [op20, op30, oteki]) await bitir(x, 0);
   });
 
   test('hedefi olan ama süresi dakikanın altında kalan işler yazımı adlarıyla durdurur', async () => {
