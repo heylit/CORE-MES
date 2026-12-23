@@ -520,8 +520,10 @@ export interface MakineSayimAni {
   zaman: string;
   saglam: number;
   hurda: number;
-  // Kalite kararıyla reddedilen adet (karar bekleyen sayılmaz).
+  // Kalite kararıyla reddedilen adet.
   red: number;
+  // Kalite kararı bekleyen adet: sağlam, hurda ya da ret değildir.
+  kararBekleyen: number;
   standartSaniye: number;
   suresizSaglam: number;
 }

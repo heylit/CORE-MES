@@ -156,12 +156,13 @@ export interface MakineSayimAniSatiri {
   saglam: number;
   hurda: number;
   red: number;
+  kararBekleyen: number;
   standartSaniye: number;
   suresizSaglam: number;
 }
 
-// Makine kırılımlı sayım, makine ve an başına (aralikAdetleriGetir ve standartSureleriGetir ile aynı yere düşer); kalite reddi ayrı
-// sütundur, karar bekleyen sayılmaz. Standart süre yuvarlanmaz: toplayan taraf toplamı yuvarlar.
+// Makine kırılımlı sayım, makine ve an başına (aralikAdetleriGetir ve standartSureleriGetir ile aynı yere düşer); kalite reddi ve
+// karar bekleyen ayrı sütundur; kararın düşen satırı üretim anına yazıldığından karara bağlanan parça beklemez. Standart süre yuvarlanmaz: toplayan taraf toplamı yuvarlar.
 export function makineSayimAnlariGetir(
   db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string,
 ): Promise<MakineSayimAniSatiri[]> {
@@ -170,10 +171,11 @@ export function makineSayimAnlariGetir(
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda,
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS red,
+            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS "kararBekleyen",
             COALESCE(sum(s.adet * i.birim_sure_dk * 60) FILTER (WHERE s.tur = 'saglam' AND i.birim_sure_dk IS NOT NULL), 0)::float8 AS "standartSaniye",
             COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam' AND i.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
        FROM ${MAKINE_SAYIMI} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
-      WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
+      WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
       GROUP BY s.makine_id, s.zaman
       ORDER BY s.makine_id, s.zaman`,
     [[...makineIdleri], baslangic, bitis],
