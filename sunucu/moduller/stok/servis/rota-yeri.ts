@@ -13,6 +13,8 @@ import * as sorgular from '../sorgular.ts';
 //   yalnız emrin partisi alınır (4338 Risk r1; aynı istasyondaki başka emrin partisiz parçası bu emre düşülmez).
 //   Kolun ilk adımı ve tekrar adımı başka adımın işini sürdürür (4728): parça o adımın öncüllerinde de aranır; ustEmirler parçayı
 //   bırakan üst emirlerdir, onların partisi ve bıraktığı miktar da bu adımın girdisidir.
+//   oncekiAdimlar: parçayı bu adıma bırakan adımlar; istasyonunda, parçanın onun istasyonunda arandığını söyler. O adım parçanın hâlini
+//   değiştirmediyse parça ondan öncekinin yerindedir (4743, tasinanEkKonumlari).
 // - Rota içi hedefler: çıkış yeri seçiliyse yalnız o (4248 R); değilse Nereye ve sonraki (fason olmayan) adımın girişi ya da istasyonu.
 // Kopya okunurken konum bugün kullanımda ve türü izinli değilse yok sayılır, bugünkü kurala düşülür (Risk j).
 export interface AdimRotaYeri {
@@ -23,6 +25,7 @@ export interface AdimRotaYeri {
   oncekiIstasyonKonumlari: number[];
   rotaIciHedefler: number[];
   ustEmirler: number[];
+  oncekiAdimlar: { isEmriId: number; uretimEmriId: number; istasyonunda: boolean }[];
 }
 const TUKETIM_TURLERI: readonly string[] = ['istasyon', 'ara_alan'];
 
@@ -69,6 +72,7 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
     const cikis = yer(kopya.get(a.isEmriId)?.cikisKonumId);
     const kendi = istasyonu(a);
     const oncekiCikis = (p: EmirAdimi): number | null => yer(kopya.get(p.isEmriId)?.cikisKonumId);
+    const istasyonunda = (p: EmirAdimi): boolean => giris === null && !p.fason && oncekiCikis(p) === null;
     const sonrakiSecili = sonraki === undefined || sonraki.fason ? null : yer(kopya.get(sonraki.isEmriId)?.girisKonumId);
     const nereye = cikis ?? (sonraki === undefined || sonraki.fason ? null : sonrakiSecili ?? kendi);
     const sonrakiYeri = sonraki === undefined || sonraki.fason ? null : sonrakiSecili ?? istasyonu(sonraki);
@@ -77,9 +81,10 @@ export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: numb
       nereyeKonumId: nereye,
       sonrakiFasonIsEmriId: cikis === null && sonraki?.fason === true ? sonraki.isEmriId : null,
       tuketimKonumlari: [...new Set([giris, ...kaynaklar.map(oncekiCikis)].filter(tuketilir))],
-      oncekiIstasyonKonumlari: giris !== null ? [] : [...new Set(kaynaklar.flatMap((p) => (p.fason || oncekiCikis(p) !== null ? [] : istasyonu(p) ?? [])))].filter((k) => k !== kendi),
+      oncekiIstasyonKonumlari: [...new Set(kaynaklar.flatMap((p) => (istasyonunda(p) ? istasyonu(p) ?? [] : [])))].filter((k) => k !== kendi),
       rotaIciHedefler: [...new Set((cikis !== null ? [cikis] : [nereye, sonrakiYeri]).filter((x): x is number => x !== null))],
       ustEmirler: [...new Set(kendiKokleri.map((k) => k.kokEmirId))].filter((id) => id !== a.uretimEmriId),
+      oncekiAdimlar: kaynaklar.map((p) => ({ isEmriId: p.isEmriId, uretimEmriId: p.uretimEmriId, istasyonunda: istasyonunda(p) })),
     });
   });
   return sonuc;
