@@ -17,15 +17,14 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
         {emir.fai.length === 0 ? <p className="dy-not">Bu değişiklik için FAI gerekmiyor veya henüz yayınlanmadı.</p> : (
           <div className="tc-tablo-kap">
             <table className="tc-tablo" aria-label="İlk parça kontrolleri">
-              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota</th><th scope="col">Tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th><th scope="col" aria-label="Eylem" /></tr></thead>
+              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota ve tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th><th scope="col" aria-label="Eylem" /></tr></thead>
               <tbody>
                 {emir.fai.map((f) => {
                   const kalem = emir.kalemler.find((k) => k.id === f.kalemId);
                   return (
                     <tr key={f.id}>
                       <td className="dy-kod">{kalem?.malzeme.kod ?? `Kalem ${f.kalemId}`}</td>
-                      <td className="dy-kod">{kalem?.yeniRotaRevizyonu?.etiket ?? '—'}</td>
-                      <td>{f.tur === 'tam' ? 'Tam FAI' : 'Kısmi FAI'}</td>
+                      <td><span className="dy-kod">{kalem?.yeniRotaRevizyonu?.etiket ?? '—'}</span> {f.tur === 'tam' ? 'Tam FAI' : 'Kısmi FAI'}</td>
                       <td className={f.kanitVar ? undefined : 'dy-silik'}>{kanitMetni(f.kanitVar)}</td>
                       <td>
                         {f.durum === 'onaylandi' ? <><Rozet ton="tamam">Onaylandı</Rozet>
@@ -45,7 +44,7 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
           </div>
         )}
         <p className="dy-not dy-silik">
-          Yeni rotanın ilk operasyonu tamamlanınca o emirdeki sonraki operasyonlar FAI onayına kadar kilitlenir. Yeni parça numarasında tam,
+          Yeni revizyonla ilk operasyon tamamlanınca o emirdeki sonraki operasyonlar FAI onayına kadar kilitlenir. Yeni parça numarasında tam,
           revizyonda ve proses değişikliğinde kısmi FAI uygulanır.
         </p>
       </Kart>
