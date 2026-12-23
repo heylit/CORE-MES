@@ -99,9 +99,9 @@ function YemekHesabi({ gun, yenile }: { gun: YemekGunuCevabi; yenile: () => void
     <div className="tc-ii-yemek">
       <section className="tc-ii-yigin" aria-label="Hesap">
         <dl className="tc-ii-hesap">
-          <div><dt>Günün vardiya kadrosu <span className="tc-ii-soluk">(Vardiya)</span></dt><dd className="mono">{gun.kadro}</dd></div>
+          <div><dt>Günün kadrosu, ofis dahil <span className="tc-ii-soluk">(Vardiya)</span></dt><dd className="mono">{gun.kadro}</dd></div>
           <div><dt>İzinli <span className="tc-ii-soluk">(İK)</span></dt><dd className="mono">− {gun.izinli}</dd></div>
-          <div><dt>Fazla mesaiye kalan <span className="tc-ii-soluk">(İK)</span></dt><dd className="mono">+ {gun.fazlaMesai}</dd></div>
+          <div><dt>Fazla mesaiyle ek gelen <span className="tc-ii-soluk">(İK)</span></dt><dd className="mono">+ {gun.fazlaMesai}</dd></div>
         </dl>
         <Girdi etiket="Yemeğe kalacak ziyaretçi" inputMode="numeric" value={ziyaretci} disabled={!yazar}
           onChange={(e) => ziyaretciYaz(e.target.value)} />
