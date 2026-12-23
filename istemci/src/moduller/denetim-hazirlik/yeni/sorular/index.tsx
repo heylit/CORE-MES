@@ -66,7 +66,7 @@ function ListePenceresi({ acik, kapat, kayit, departmanlar, kaydedildi, yenile }
 
 function YapistirPenceresi({ acik, kapat, ekle }: { acik: boolean; kapat: () => void; ekle: (l: SoruFormu[]) => void }) {
   const [metin, metinYaz] = useState('');
-  const { sorular, atlanan, baslik } = yapistirilaniOku(metin);
+  const { sorular, atlanan, baslik, taninmayan } = yapistirilaniOku(metin);
   const bitir = () => { metinYaz(''); kapat(); };
   return (
     <Pencere
@@ -80,9 +80,10 @@ function YapistirPenceresi({ acik, kapat, ekle }: { acik: boolean; kapat: () => 
     >
       <CokSatir
         etiket="Sorular" rows={8} value={metin} onChange={(e) => { metinYaz(e.target.value); }}
-        ipucu={`Her satır bir soru. Sütun sırası: soru, ${BELGELER.map((b) => b.ad).join(', ')} maddesi. Madde sütunları boş kalabilir.`}
+        ipucu={`Her satır bir soru. Sütun sırası: soru, ${BELGELER.map((b) => b.ad).join(', ')} maddesi. Başlık satırı da yapıştırılırsa sütunlar adına göre yerleşir.`}
       />
       {baslik && <Bant ton="bilgi" rol="status">Başlık satırı eklenmeyecek.</Bant>}
+      {taninmayan.length > 0 && <Bant ton="uyari" rol="status">{`Şu sütunlar okunmayacak: ${taninmayan.join(', ')}.`}</Bant>}
       {atlanan > 0 && <Bant ton="uyari" rol="status">{`İlk sütunu boş ${String(atlanan)} satır eklenmeyecek.`}</Bant>}
     </Pencere>
   );
@@ -254,7 +255,7 @@ export function SoruListeleri() {
         sag={yetki.yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Yeni liste</Dugme>}
       >
         <div className="tc-dhs-icerik">
-          <p className="tc-dhs-not">İç denetimde sorulacak sorular. Denetimi programda yürütme ekranı hazırlanıyor; o gelene kadar iç denetim eski bölümden yürür.</p>
+          <p className="tc-dhs-not">İç denetimde sorulacak sorular. Denetim, listenin yayındaki sürümüyle başlar.</p>
           {listeler.length === 0 ? <p>Soru listesi yok.</p> : (
             <ul className="tc-dhs-liste" aria-label="Soru listeleri">
               {listeler.map((l) => (

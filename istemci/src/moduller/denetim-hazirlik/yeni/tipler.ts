@@ -209,7 +209,7 @@ export interface Depo {
 
 export type GorunumKodu =
   | 'eksik' | 'home' | 'dash' | 'rehber' | 'sim' | 'kontrol' | 'hazirlik' | 'sorular' | 'rapor'
-  | 'soru' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
+  | 'icy' | 'soru' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
 
 // Ekran durumu kişinin tarayıcısında kalır, ortak kayda yazılmaz (204 a). Açılışta kayıttaki son değerden başlar.
 export interface ProgramEkrani {

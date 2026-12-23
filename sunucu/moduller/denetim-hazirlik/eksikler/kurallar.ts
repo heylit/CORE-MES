@@ -212,7 +212,7 @@ const DENETIM_KOKU = '/denetim-hazirlik/yeni';
 
 export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[] {
   const buAy = bugun.slice(0, 7);
-  const icOrtak = { maddeler: MADDELER.icDenetim, sayfa: { ad: 'İç denetim', yol: `${DENETIM_KOKU}/ic-denetim` } };
+  const icOrtak = { maddeler: MADDELER.icDenetim, sayfa: { ad: 'İç denetim', yol: `${DENETIM_KOKU}/ic-denetimler` } };
   const ic = (l: readonly PlanliIcDenetim[]): Kayit[] => l.map((x) => ({ ad: x.surec, aciklama: gunMetni(x.ay), yol: null }));
   const geciken = d.bekleyen.filter((x) => x.ay < buAy);
   const surenKaydi = (l: readonly SurenIcDenetim[]): Kayit[] => l.map((x) => ({ ad: x.surec, aciklama: `${gunMetni(x.tarih)} tarihinde başladı`, yol: null }));
