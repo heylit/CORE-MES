@@ -151,6 +151,25 @@ describe('Takım önerisi penceresi (4409)', () => {
     expect(uygula).toHaveBeenCalledWith({ k: 'a', opNo: '10', takim: 'yeni', takimNotu: 'ORN özel freze alınacak; ORN-1 Ø8' });
   });
 
+  it('"Yenisiyle değiştir" kararı başka operasyona taşınmaz: onun notu ayrıca sorulur', async () => {
+    kur([opr('a', 10, 1, { takim: 'mevcut', takimNotu: 'a notu' }), opr('b', 20, 2, { takim: 'mevcut', takimNotu: 'b notu' })], () => cevap([takim('ORN-1')]));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN-1 · Ø8 seç' }));
+    sec('Yazılacak operasyon', 'a');
+    sec('Şimdiki not ne olsun', 'degistir');
+    expect(yazDugmesi().disabled).toBe(false);
+    sec('Yazılacak operasyon', 'b');
+    expect((screen.getByLabelText('Şimdiki not ne olsun') as HTMLSelectElement).value).toBe('');
+    expect(yazDugmesi().disabled).toBe(true);
+  });
+
+  it('kesici sayısı yazılmamış frezede ilerleme hızı yerine nedeni yazar', async () => {
+    const deger = { ...DEGER, ilerlemeHizi: null };
+    kur([opr('a', 10, 1)], () => cevap([], { gereksinimler: [{ tur: 'freze', radyusMm: 5, gosterilmeyen: 0, takimlar: [takim('ORN-F', { farkMm: null, kesme: [deger] })] }] }));
+    malzemeSec(await screen.findByLabelText<HTMLSelectElement>('ORN-F takımın malzemesi'), /^Karbür/);
+    expect(screen.getByText('100 m/dk · 0,2 mm/diş')).toBeTruthy();
+    expect(screen.getByText('Hesap: 3979 dev/dk, kesici sayısı yazılı değil, ilerleme hızı hesaplanamadı')).toBeTruthy();
+  });
+
   it('sığmayan not yazılmaz ve söylenir', async () => {
     kur([opr('a', 10, 1, { takim: 'mevcut', takimNotu: 'x'.repeat(195) })], () => cevap([takim('ORN-1')]));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'ORN-1 · Ø8 seç' }));

@@ -13,6 +13,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { cncKimligiBagla } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { onerilecekTakimlar } from '../takimhane/disari.ts';
+import { takimOkuyucusuKaydet } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -215,6 +217,15 @@ describe('proses: takım önerisi ucu (4409; gerçek PostgreSQL)', () => {
     assert.deepEqual(await durum('hatali'), ['analiz-hatali', 0]);
     assert.deepEqual(await durum('yuzsuz'), ['ozellik-yok', 0]);
     assert.deepEqual(await durum('duz'), ['tamam', 0]);
+  });
+
+  test('takımhane bağı kurulmamışsa hata döner, "takım yok" gibi boş liste değil', async () => {
+    takimOkuyucusuKaydet(null);
+    try {
+      assert.equal((await istek('proses', 'GET', `/proses/takim-onerileri?malzemeNo=${String(kart.delikli!)}`)).durum, 500);
+    } finally {
+      takimOkuyucusuKaydet(onerilecekTakimlar);
+    }
   });
 
   test('yalnız okur: öneri stok hareketi, teslim ve ön rota yazmaz', async () => {

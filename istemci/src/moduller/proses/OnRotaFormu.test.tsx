@@ -5,6 +5,7 @@ import type { BenzerParcalarCevabi } from '#paylasilan/sozlesme/proses-benzer.ts
 import type { OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { SureOnerileriCevabi } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
+import type { TakimOnerileriCevabi } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 
@@ -64,6 +65,13 @@ const SURE: SureOnerileriCevabi = {
     birim: { dk: 4.5, olcumAdedi: 5, azOlcum: false, kaynaklar: [{ malzeme: { id: 11, kod: 'ORN-PRC-11', ad: null }, benzerlik: 0.9, opNo: 10, olcumDk: 4.5, olcumAdedi: 5 }] } }],
 };
 
+// 4409: takım önerisi; biçim takim-onerisi.test.ts cevabından.
+const TAKIM: TakimOnerileriCevabi = {
+  sekil: 'tamam', olcusuzKart: 0,
+  gereksinimler: [{ tur: 'matkap', capMm: 8, derinlikMm: 20, gecis: false, ldOrani: 2.5, disAdayi: null, adet: 1, gosterilmeyen: 0,
+    takimlar: [{ kod: 'ORN-MTK-8', ad: 'ORN matkap', capMm: 8, farkMm: 0, raf: 2, grupYazili: true, bilenmisOlabilir: false, kesme: [] }] }],
+};
+
 const istenen: string[] = [];
 const govdeler: unknown[] = [];
 function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
@@ -73,6 +81,7 @@ function cizdir(onRota: OnRotaCevabi['onRota'] | null = null) {
     const yol = adres.replace('/api', '');
     istenen.push(`${istek?.method ?? 'GET'} ${yol}`);
     if (istek?.method === 'POST') { govdeler.push(JSON.parse(String(istek.body))); return new Response(JSON.stringify({ id: 10, surum: 3 }), { status: 200 }); }
+    if (yol.startsWith('/proses/takim-onerileri')) return new Response(JSON.stringify(TAKIM), { status: 200 });
     if (yol.startsWith('/proses/sure-onerileri')) return new Response(JSON.stringify(SURE), { status: 200 });
     if (yol.startsWith('/proses/operasyon-onerileri')) return new Response(JSON.stringify(ONERI), { status: 200 });
     if (yol === '/proses/on-rota-secenekleri') return new Response(JSON.stringify(SECENEKLER), { status: 200 });
@@ -234,5 +243,25 @@ describe('Ön rota formu: süre öner (4407)', () => {
     expect(screen.queryByRole('dialog', { name: 'Süre önerisi · ORN-PRC-1001' })).toBeNull();
     expect((within(await op()).getByLabelText(/Birim \(dk\/adet\)/) as HTMLInputElement).value).toBe('');
     expect(istenen.some((x) => x.startsWith('POST '))).toBe(false);
+  });
+});
+
+describe('Ön rota formu: takım öner (4409)', () => {
+  it('seçilen takım formun takım durumuna ve notuna yazılır, Kaydet gövdesinde gider; kartsız formda düğme pasif', async () => {
+    cizdir({ ...ON_ROTA, operasyonlar: ON_ROTA.operasyonlar.map((o) => ({ ...o, takim: null, takimNotu: null })) });
+    await op();
+    fireEvent.click(screen.getByRole('button', { name: 'Takım öner' }));
+    const p = within(await screen.findByRole('dialog', { name: 'Takım önerisi · ORN-PRC-1001' }));
+    fireEvent.click(await p.findByRole('checkbox', { name: 'ORN-MTK-8 · Ø8 seç' }));
+    fireEvent.click(p.getByRole('button', { name: 'Takım notuna yaz' }));
+    expect(screen.getByText('OP 10 takım notu yazıldı; kaydetmeden saklanmaz.')).toBeTruthy();
+    expect(govdeler).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await vi.waitFor(() => { expect(govdeler).toHaveLength(1); });
+    expect(govdeler[0]).toMatchObject({ operasyonlar: [{ opNo: 10, takim: 'mevcut', takimNotu: 'ORN-MTK-8 Ø8' }] });
+    cleanup();
+    cizdir();
+    await op();
+    expect((screen.getByRole('button', { name: 'Takım öner' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

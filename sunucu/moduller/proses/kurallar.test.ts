@@ -458,6 +458,11 @@ describe('proses: takım önerisi (4409, PRS-K5-2..5)', () => {
     assert.deepEqual(g!.takimlar.map((t) => [t.kod, t.farkMm]), [['c', 0], ['b', -0.05], ['d', 0.05]]);
   });
 
+  test('rafta olmayan tam çaplı matkap, rafta olan 0,05 mm farklıdan sonra gelir', () => {
+    const [g] = oner([delik(8)], null, [takim('tam', 8, { raf: 0 }), takim('farkli', 8.05)]);
+    assert.deepEqual(g!.takimlar.map((t) => t.kod), ['farkli', 'tam']);
+  });
+
   test('T16 iç köşe R5: en çok Ø10 freze; büyük üstte, rafta olmayan sonda; matkap freze yerine önerilmez', () => {
     const [g] = oner([], 5, [freze('8', 8), freze('10', 10, { raf: 0 }), freze('10,001', 10.001), freze('6', 6), takim('m8', 8)]);
     assert.deepEqual([g!.tur, g!.takimlar.map((t) => [t.kod, t.raf])], ['freze', [['8', 1], ['6', 1], ['10', 0]]]);
