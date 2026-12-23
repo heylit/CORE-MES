@@ -354,7 +354,7 @@ function AcikEkran({
           else if (siradakiGecis !== null) gecisOnayi.mutate({ red: siradakiGecis, gerekce });
         }}
         vazgec={() => {
-          if (siradakiGecis !== null && gecisHatasi === null) bildir('bilgi', `CORE: ${siradakiGecis.ileti} İşiniz başlatılmadı.`);
+          if (siradakiGecis !== null && gecisHatasi === null) bildir('uyari', `CORE: ${siradakiGecis.ileti} İşiniz başlatılmadı.`);
           gecisKapat();
         }}
       />
@@ -364,7 +364,7 @@ function AcikEkran({
         yukleniyor={devral.isPending}
         onayla={() => { if (siradaki !== null) devral.mutate({ red: siradaki }); }}
         vazgec={() => {
-          if (siradaki !== null) bildir('bilgi', `CORE: ${devralMetni(siradaki, kisi?.id ?? null)} İşiniz başlatılmadı.`);
+          if (siradaki !== null) bildir('uyari', `CORE: ${devralMetni(siradaki, kisi?.id ?? null)} İşiniz başlatılmadı.`);
           siradakiniKapat();
         }}
       />

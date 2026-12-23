@@ -11,9 +11,11 @@ import './is-kimligi.css';
 // Ekrandaki işin tek kartı: önce ne üretildiği (parça adı), sonra hangi emir ve operasyon, sonra adet; kod, Rev ve proje ikincil
 // satırdadır. Telefonda işler ve rota alttaki düğmelerde, hedef sayacın yanında olduğundan kartta tekrarlanmaz; sayaç aynı kartın
 // içindedir (children).
-export function IsKimligi({ is, oz, since, ac, rota, adim = null, sira = null, sag = null, telefon = false, children }: {
+export function IsKimligi({ is, oz, since, ac, rota, adim = null, sira = null, sag = null, telefon = false, bildirimYeri, children }: {
   is: Is; oz: DurumOzeti; since: number | null; ac: () => void;
   rota: { metin: string | null; ac: () => void }; adim?: { sira: number; toplam: number } | null; sira?: { n: number; ac: () => void } | null; sag?: ReactNode; telefon?: boolean; children?: ReactNode;
+  // Telefonda yüzen bildirimin yeri (4749): emir ve operasyon satırının üstü. Orada düğme yoktur; parça adı ve sayaç açık kalır.
+  bildirimYeri?: (el: HTMLElement | null) => void;
 }) {
   const pkg = is.pkg;
   const rev = pkg?.rev ? (/^rev\b/i.test(pkg.rev.trim()) ? pkg.rev.trim() : `Rev ${pkg.rev}`) : null;
@@ -53,6 +55,7 @@ export function IsKimligi({ is, oz, since, ac, rota, adim = null, sira = null, s
             {telefon ? null : <Isaret ad={rota.metin ? `Rota ${rota.metin}` : 'Rota'} simge="route" ac={rota.ac} />}
           </div>
           {telefon ? null : <div className="tc-ik-alan"><small>Hedef</small><b>{is.target > 0 || hedefiSifirMi(is) ? `${sayi(is.target)} adet` : '—'}</b></div>}
+          {bildirimYeri ? <div className="tc-ay1-yuzen-yuva" ref={bildirimYeri} /> : null}
         </div>
       </div>
       {children}

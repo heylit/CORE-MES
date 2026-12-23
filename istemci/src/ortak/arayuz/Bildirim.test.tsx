@@ -285,3 +285,72 @@ describe('İç sağlayıcı ile dıştaki (4485)', () => {
     expect(screen.getByRole('alert').textContent).toContain('İş başlamadı');
   });
 });
+
+// 4749: üst çubuktaki pencereler terminalin sağlayıcısının dışındadır; iletileri köşede terminal düğmelerini örtüyordu.
+describe('Sayfa kabuğun bildirimlerini üstlenir (4749)', () => {
+  function Kabuk() {
+    const { bildir, kaldir } = useBildirim();
+    const no = useRef(0);
+    return (
+      <>
+        <button type="button" onClick={() => { no.current = bildir('hata', 'Okutma reddedildi'); }}>kabuk hata</button>
+        <button type="button" onClick={() => { no.current = bildir('bilgi', 'Okutuldu'); }}>kabuk bilgi</button>
+        <button type="button" onClick={() => kaldir(no.current)}>kabuk geri cek</button>
+      </>
+    );
+  }
+  const Sayfa = ({ yerinde, gorunur }: { yerinde: boolean; gorunur: boolean }) => (
+    <BildirimSaglayici><Kabuk /><BildirimSaglayici yerinde={yerinde} distakiler={gorunur}><Tetik geriAl={vi.fn()} /><Satir /></BildirimSaglayici></BildirimSaglayici>
+  );
+  const satir = () => [...screen.getByRole('list', { name: 'satır' }).querySelectorAll('li')].map((l) => l.firstChild?.textContent);
+  const kose = () => [...document.querySelectorAll('.tc-bildirimler .tc-bildirim')].map((k) => k.querySelector('.tc-bildirim-mesaj')?.textContent ?? k.textContent);
+  const bas = (ad: string) => fireEvent.click(screen.getByRole('button', { name: ad }));
+
+  it('sayfa ekrandayken kabuğun iletisi köşeye değil sayfanın satırına düşer; kabuk numarasıyla geri çeker', () => {
+    render(<Sayfa yerinde gorunur />);
+    bas('kabuk hata');
+    expect(satir()).toEqual(['Okutma reddedildi']);
+    expect(kose()).toEqual([]);
+    bas('kabuk geri cek');
+    expect(satir()).toEqual([]);
+  });
+
+  it('sayfa ekranda değilken kabuğun iletisi köşededir; sayfaya girince satıra taşınmaz', () => {
+    const { rerender } = render(<Sayfa yerinde gorunur={false} />);
+    bas('kabuk hata');
+    expect(satir()).toEqual([]);
+    expect(kose()).toHaveLength(1);
+    rerender(<Sayfa yerinde gorunur />);
+    expect(satir()).toEqual([]);
+    expect(kose()).toHaveLength(1);
+  });
+
+  it('sayfadan çıkınca kabuktan gelen hata kalkar, sayfanın kendi hatası ve bilgi kalır', () => {
+    const { rerender } = render(<Sayfa yerinde gorunur />);
+    bas('kabuk hata'); bas('kabuk bilgi'); bas('hata');
+    rerender(<Sayfa yerinde gorunur={false} />);
+    expect(satir()).toEqual(['Silinemedi', 'Okutuldu']);
+  });
+
+  it('satırsız kipten dönünce köşedekiler satıra alınır; kabuğun ve sayfanın elindeki numara geçerli kalır', () => {
+    const { rerender } = render(<Sayfa yerinde gorunur />);
+    bas('kabuk hata');
+    rerender(<Sayfa yerinde={false} gorunur />);
+    expect(kose()).toHaveLength(1);
+    rerender(<Sayfa yerinde gorunur />);
+    expect(kose()).toEqual([]);
+    expect(satir()).toEqual(['Okutma reddedildi']);
+    bas('kabuk geri cek');
+    expect(satir()).toEqual([]);
+  });
+
+  it('üstlenilen bilgi satırın süresince durur, sonra kalkar', () => {
+    vi.useFakeTimers();
+    render(<Sayfa yerinde gorunur />);
+    bas('kabuk bilgi');
+    act(() => { vi.advanceTimersByTime(BILDIRIM_SURESI_MS); });
+    expect(satir()).toEqual(['Okutuldu']);
+    act(() => { vi.advanceTimersByTime(YERINDE_BILDIRIM_SURESI_MS); });
+    expect(satir()).toEqual([]);
+  });
+});

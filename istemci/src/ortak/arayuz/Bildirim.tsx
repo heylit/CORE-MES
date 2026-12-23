@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode,
 } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
@@ -27,6 +27,8 @@ export interface BildirimKaydi {
   ton: BildirimTonu;
   mesaj: string;
   eylem?: BildirimEylemi;
+  // Sayfanın dışından, kabuktan (üst çubuktaki pencere gibi) gelen bildirim.
+  distan?: true;
 }
 
 interface Baglam {
@@ -36,6 +38,9 @@ interface Baglam {
 }
 
 const BildirimBaglami = createContext<Baglam | null>(null);
+// Sağlayıcılar arası bağ: içteki sağlayıcı dıştakinin iletilerini üstlenir ya da kendi kayıtlarını ona taşır.
+interface SaglayiciBagi { ustlen: (ic: Baglam) => () => void; tasi: (k: BildirimKaydi) => void; bosalt: () => readonly BildirimKaydi[] }
+const SaglayiciBagiBaglami = createContext<SaglayiciBagi | null>(null);
 // Yerinde gösterilen bildirimler (4485): sayfa iletileri kendi satırında gösterir; köşede yüzen yığın çizilmez.
 interface Yerinde { kayitlar: readonly BildirimKaydi[]; kaldir: (no: number) => void }
 const YerindeBaglami = createContext<Yerinde | null>(null);
@@ -56,35 +61,76 @@ let sonNo = 0;
 // İç sağlayıcı (4485): yerinde iken altındaki bildir çağrıları burada kalır, yüzen yığın çizilmez; sayfa kayıtları useYerindeBildirimler
 // ile kendi satırında gösterir. Yerinde değilken çağrılar dıştaki sağlayıcıya geçer (köşede yüzer). Satır sayacın üstünü örtmediği için
 // yerindeki eylemsiz bildirim daha uzun kalır (yerindeSure).
-export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YERINDE_BILDIRIM_SURESI_MS }: {
-  children: ReactNode; yerinde?: boolean; yerindeSure?: number;
+// distakiler (4749): sayfa ekrandayken kabuğun iletileri de (Okut, Malzeme teslim) sayfanın yerindedir; köşe yığını sayfanın düğmelerini
+// örtmez. Sayfadan çıkılınca kabuktan gelen hata kalkar (hata üretildiği sayfaya aittir).
+export function BildirimSaglayici({ children, yerinde = false, distakiler = false, yerindeSure = YERINDE_BILDIRIM_SURESI_MS }: {
+  children: ReactNode; yerinde?: boolean; distakiler?: boolean; yerindeSure?: number;
 }) {
   const ust = useContext(BildirimBaglami);
+  const ustBag = useContext(SaglayiciBagiBaglami);
   const [kayitlar, kayitYaz] = useState<BildirimKaydi[]>([]);
   const zamanlayicilar = useRef(new Map<number, ReturnType<typeof setTimeout>>());
-  // Satırsız kipe geçerken dıştakine taşınan kaydın yeni numarası: çağıran eski numarayla kaldırınca köşedeki kalkar.
-  const tasinan = useRef(new Map<number, number>());
+  const ustlenen = useRef<Baglam | null>(null);
+  const sonKayitlar = useRef<readonly BildirimKaydi[]>([]);
+  sonKayitlar.current = kayitlar;
 
-  const kaldir = useCallback((no: number) => {
+  const yerelKaldir = useCallback((no: number) => {
     const z = zamanlayicilar.current.get(no);
     if (z) clearTimeout(z);
     zamanlayicilar.current.delete(no);
     kayitYaz((onceki) => onceki.filter((k) => k.no !== no));
-    const yeni = tasinan.current.get(no);
-    tasinan.current.delete(no);
-    ust?.kaldir(yeni ?? no);
-  }, [ust]);
+  }, []);
+  const kaldir = useCallback((no: number) => {
+    yerelKaldir(no);
+    ustlenen.current?.kaldir(no);
+    ust?.kaldir(no);
+  }, [ust, yerelKaldir]);
 
   // Hata kullanıcı kapatana kadar kalır: okunmadan kaybolan hata tekrar işe yol açar.
-  const bildir = useCallback((ton: BildirimTonu, mesaj: string, secenek?: BildirimSecenegi) => {
-    if (ust && !yerinde) return ust.bildir(ton, mesaj, secenek);
+  const ekle = useCallback((k: BildirimKaydi, sure: number) => {
+    kayitYaz((onceki) => [...onceki, k]);
+    if (k.ton !== 'hata') zamanlayicilar.current.set(k.no, setTimeout(() => yerelKaldir(k.no), sure));
+  }, [yerelKaldir]);
+  const yerelBildir = useCallback((ton: BildirimTonu, mesaj: string, secenek: BildirimSecenegi | undefined, distan: boolean) => {
     const no = ++sonNo;
     const eylem = secenek?.eylem;
-    kayitYaz((onceki) => [...onceki, { no, ton, mesaj, eylem }]);
-    const sure = secenek?.sure ?? (eylem ? EYLEMLI_BILDIRIM_SURESI_MS : yerinde ? yerindeSure : BILDIRIM_SURESI_MS);
-    if (ton !== 'hata') zamanlayicilar.current.set(no, setTimeout(() => kaldir(no), sure));
+    ekle({ no, ton, mesaj, eylem, ...(distan ? { distan: true } : {}) },
+      secenek?.sure ?? (eylem ? EYLEMLI_BILDIRIM_SURESI_MS : yerinde ? yerindeSure : BILDIRIM_SURESI_MS));
     return no;
-  }, [kaldir, ust, yerinde, yerindeSure]);
+  }, [ekle, yerinde, yerindeSure]);
+  const bildir = useCallback((ton: BildirimTonu, mesaj: string, secenek?: BildirimSecenegi) => {
+    if (ust && !yerinde) return ust.bildir(ton, mesaj, secenek);
+    return ustlenen.current?.bildir(ton, mesaj, secenek) ?? yerelBildir(ton, mesaj, secenek, !ust);
+  }, [ust, yerinde, yerelBildir]);
+
+  const bag = useMemo<SaglayiciBagi>(() => ({
+    ustlen: (ic) => {
+      ustlenen.current = ic;
+      return () => { if (ustlenen.current === ic) ustlenen.current = null; };
+    },
+    tasi: (k) => ekle(k, k.eylem ? EYLEMLI_BILDIRIM_SURESI_MS : BILDIRIM_SURESI_MS),
+    bosalt: () => {
+      const l = sonKayitlar.current;
+      for (const k of l) yerelKaldir(k.no);
+      return l;
+    },
+  }), [ekle, yerelKaldir]);
+
+  // Yerleşim etkisi: kabuğun aynı anda çizilen bileşeni ilk iletisini köşeye yazmadan üstlenilir.
+  useLayoutEffect(() => {
+    if (!ustBag || !yerinde || !distakiler) return undefined;
+    return ustBag.ustlen({ bildir: (ton, mesaj, secenek) => yerelBildir(ton, mesaj, secenek, true), kaldir: yerelKaldir });
+  }, [ustBag, yerinde, distakiler, yerelBildir, yerelKaldir]);
+  // Sayfanın satırı geri gelince (uzak moddan dönüş) köşede duranlar da satıra alınır. Sayfaya yeni girilmişse alınmaz: köşedeki hata
+  // önceki sayfanındır.
+  const sayfadaydi = useRef(false);
+  useEffect(() => {
+    if (sayfadaydi.current && distakiler && yerinde && ustBag) for (const k of ustBag.bosalt()) ekle(k, yerindeSure);
+    sayfadaydi.current = distakiler;
+  }, [distakiler, yerinde, ustBag, ekle, yerindeSure]);
+  useEffect(() => {
+    if (!distakiler) kayitYaz((onceki) => (onceki.some((k) => k.distan && k.ton === 'hata') ? onceki.filter((k) => !(k.distan && k.ton === 'hata')) : onceki));
+  }, [distakiler]);
 
   // Hata, onu üreten sayfaya aittir: başka sayfada kalırsa o sayfanın hatası sanılır.
   const sayfaDegisti = useCallback(() => {
@@ -96,17 +142,18 @@ export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YER
     return () => { for (const z of acik.values()) clearTimeout(z); };
   }, []);
 
-  // Sayfa satırını kaldırınca (yerinde değil) satırda duran kayıtlar dıştakinin köşesine taşınır; hata da görünür kalır.
+  // Sayfa satırını kaldırınca (yerinde değil) satırda duran kayıtlar dıştakinin köşesine taşınır; hata da görünür kalır. Numara
+  // değişmez: çağıran elindeki numarayla kaldırınca köşedeki kalkar.
   useEffect(() => {
-    if (yerinde || !ust || kayitlar.length === 0) return;
+    if (yerinde || !ustBag || kayitlar.length === 0) return;
     for (const k of kayitlar) {
       const z = zamanlayicilar.current.get(k.no);
       if (z) clearTimeout(z);
       zamanlayicilar.current.delete(k.no);
-      tasinan.current.set(k.no, ust.bildir(k.ton, k.mesaj, k.eylem ? { eylem: k.eylem } : undefined));
+      ustBag.tasi(k);
     }
     kayitYaz([]);
-  }, [yerinde, ust, kayitlar]);
+  }, [yerinde, ustBag, kayitlar]);
 
   const deger = useMemo(() => ({ bildir, kaldir }), [bildir, kaldir]);
   const yerindeDeger = useMemo(() => ({ kayitlar, kaldir }), [kayitlar, kaldir]);
@@ -114,9 +161,11 @@ export function BildirimSaglayici({ children, yerinde = false, yerindeSure = YER
   // Ağaç iki kipte de aynıdır: kip değişince (sayfa satırını çizdi ya da kaldırdı) altındaki sayfa yeniden kurulmaz.
   return (
     <BildirimBaglami.Provider value={deger}>
-      <SayfaDegistiBaglami.Provider value={sayfaDegisti}>
-        <YerindeBaglami.Provider value={yerinde ? yerindeDeger : null}>{children}</YerindeBaglami.Provider>
-      </SayfaDegistiBaglami.Provider>
+      <SaglayiciBagiBaglami.Provider value={bag}>
+        <SayfaDegistiBaglami.Provider value={sayfaDegisti}>
+          <YerindeBaglami.Provider value={yerinde ? yerindeDeger : null}>{children}</YerindeBaglami.Provider>
+        </SayfaDegistiBaglami.Provider>
+      </SaglayiciBagiBaglami.Provider>
       {yerinde || ust ? null : (
         <div className="tc-bildirimler" role="region" aria-label="Bildirimler">
           {kayitlar.map((k) => <BildirimKutusu key={k.no} kayit={k} kaldir={kaldir} />)}

@@ -1,19 +1,45 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { YUZEN_BILDIRIM_MS, yuzenKimligi, yuzenler, yuzenSureliMi } from './kurallar.ts';
 import type { TerminalUyarisi } from './Parcalar.tsx';
 import './yuzen-bildirimler.css';
 
-// 4696: işin bildirimleri yerleşimi itmeyen yüzen kartlardır; tuşların üstüne gelmez, hiçbir tuş bildirimle yer değiştirmez. Engel
-// kapatılana kadar durur, uyarı kendiliğinden çekilir; ikisi de Bildirimler listesinde ve sayısında kalır. Pencere bağlı kaldığı
-// sürece kapatılan bildirim aynı işte yeniden açılmaz; durum kalkıp geri gelirse açılır.
-const EN_COK = { ust: 1, alt: 2 } as const;
+// 4696: işin bildirimleri yerleşimi itmeyen yüzen karttır; hiçbir tuş bildirimle yer değiştirmez. 4749: kart, düğmesi olmayan yerdedir (yuva:
+// genişte sayı panelinin alt kenarı, telefonda iş kartının emir satırı); orada tek kartlık yer vardır, gerisi "+n" ile listede açılır. Engel
+// kapatılana kadar durur, uyarı kendiliğinden çekilir; ikisi de Bildirimler listesinde ve sayısında kalır. Pencere bağlı kaldığı sürece
+// kapatılan bildirim aynı işte yeniden açılmaz; durum kalkıp geri gelirse açılır.
 
-export function YuzenBildirimler({ liste, is, ac, yer, geriAlTusta, gizli = false }: {
-  liste: readonly TerminalUyarisi[]; is: string; ac: () => void; yer: 'ust' | 'alt'; geriAlTusta: boolean;
+// Pencere açıkken yuva perdenin ardındadır: kart pencerenin üstünde, kabuğun bildirim köşesinde durur (bildirim.css yeri pencereye göre seçer).
+const pencereAcikMi = (): boolean => document.querySelector('body > .tc-perde') !== null;
+function pencereAboneligi(degisti: () => void): () => void {
+  const gozcu = new MutationObserver(degisti);
+  gozcu.observe(document.body, { childList: true });
+  return () => { gozcu.disconnect(); };
+}
+// Telefonda sayfa kayınca ya da ekran alçalınca yuva görünmez olur; kart o sürece görünür alanın üstünde durur.
+const GORUNUR_ORAN = 0.9;
+function useGorunurde(el: HTMLElement | null): boolean {
+  const [gorunurde, gorunurdeYaz] = useState(true);
+  useEffect(() => {
+    gorunurdeYaz(true);
+    if (el === null || typeof IntersectionObserver === 'undefined') return undefined;
+    const gozcu = new IntersectionObserver((l) => { gorunurdeYaz((l[l.length - 1]?.intersectionRatio ?? 0) >= GORUNUR_ORAN); }, { threshold: [0, GORUNUR_ORAN] });
+    gozcu.observe(el);
+    return () => { gozcu.disconnect(); };
+  }, [el]);
+  return gorunurde;
+}
+
+export function YuzenBildirimler({ liste, is, ac, yuva, geriAlTusta, gizli = false }: {
+  liste: readonly TerminalUyarisi[]; is: string; ac: () => void; geriAlTusta: boolean;
+  // Yerin çizilmediği görünümde null olur ve kart bulunduğu düzenin kendi yerinde çizilir.
+  yuva: HTMLElement | null;
   // Bildirimler sekmesi açıkken kart çizilmez; süre ve kapatılanlar işlemeye devam eder.
   gizli?: boolean;
 }) {
+  const pencerede = useSyncExternalStore(pencereAboneligi, pencereAcikMi);
+  const yuvaGorunurde = useGorunurde(yuva);
   const [kapatilan, kapatilanYaz] = useState<ReadonlySet<string>>(new Set());
   const sayaclar = useRef(new Map<string, number>());
   const kapat = (kimlik: string) => kapatilanYaz((k) => new Set(k).add(kimlik));
@@ -36,25 +62,23 @@ export function YuzenBildirimler({ liste, is, ac, yer, geriAlTusta, gizli = fals
     return () => { for (const z of s.values()) window.clearTimeout(z); s.clear(); };
   }, []);
 
-  if (gizli || acik.length === 0) return null;
-  const gorunen = acik.slice(0, EN_COK[yer]);
-  const kalan = acik.length - gorunen.length;
-  return (
-    <div className="tc-ay1-yuzen" data-yer={yer} role="region" aria-label="Yeni bildirimler">
-      {gorunen.map((u) => {
-        const kimlik = yuzenKimligi(is, u);
-        const kapa = u.kapat ?? (() => kapat(kimlik));
-        return (
-          <div key={kimlik} className="tc-ay1-yuzen-kart" data-durum={u.ton} data-ileti={u.kapat ? '' : undefined} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
-            <button type="button" className="tc-ay1-yuzen-metin" title={u.metin} onClick={() => { if (!u.kapat) kapat(kimlik); (u.ac ?? ac)(); }}>
-              <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
-            </button>
-            {u.eylem ? <button type="button" className="tc-ay1-yuzen-eylem" onClick={() => { kapa(); u.eylem?.yap(); }}>{u.eylem.etiket}</button> : null}
-            <button type="button" className="tc-ay1-yuzen-kapat" onClick={kapa} aria-label="Bildirimi kapat" title="Kapat"><Simge ad="x" boyut="k" /></button>
-          </div>
-        );
-      })}
-      {kalan > 0 ? <button type="button" className="tc-ay1-yuzen-kalan" onClick={ac}>+{kalan} bildirim daha</button> : null}
+  const u = acik[0];
+  if (gizli || u === undefined) return null;
+  const kalan = acik.length - 1;
+  const kimlik = yuzenKimligi(is, u);
+  const kapa = u.kapat ?? (() => kapat(kimlik));
+  const kart = (
+    <div className={pencerede ? 'tc-bildirimler tc-ay1-yuzen' : 'tc-ay1-yuzen'} data-yuvada={!pencerede && yuva !== null && yuvaGorunurde ? '' : undefined} role="region" aria-label="Yeni bildirimler">
+      <div key={kimlik} className="tc-ay1-yuzen-kart" data-durum={u.ton} data-ileti={u.kapat ? '' : undefined} role={u.ton === 'durdu' ? 'alert' : 'status'} aria-label={u.aria ?? u.metin}>
+        <button type="button" className="tc-ay1-yuzen-metin" title={u.metin} onClick={() => { if (!u.kapat) kapat(kimlik); (u.ac ?? ac)(); }}>
+          <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>
+        </button>
+        {u.eylem ? <button type="button" className="tc-ay1-yuzen-eylem" onClick={() => { kapa(); u.eylem?.yap(); }}>{u.eylem.etiket}</button> : null}
+        {kalan > 0 ? <button type="button" className="tc-ay1-yuzen-kalan" data-durum={acik.slice(1).some((x) => x.ton === 'durdu') ? 'durdu' : undefined} onClick={ac} aria-label={`+${String(kalan)} bildirim daha`} title="Bütün bildirimler"><b>+{kalan}</b></button> : null}
+        <button type="button" className="tc-ay1-yuzen-kapat" onClick={kapa} aria-label="Bildirimi kapat" title="Kapat"><Simge ad="x" boyut="k" /></button>
+      </div>
     </div>
   );
+  const yer = pencerede ? document.body : yuvaGorunurde ? yuva : null;
+  return yer === null ? kart : createPortal(kart, yer);
 }
