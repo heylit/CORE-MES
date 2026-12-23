@@ -114,6 +114,13 @@ export class Atolye {
 
   async istasyonlar(adlar: readonly string[]): Promise<Istasyon[]> {
     const im = await this.tamam(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', { kod: this.kod('him'), ad: this.kod('merkez'), aciklama: null });
+    // Vardiyasız tezgâhta süren iş motorda sonsuza biter ve başka emirlerin de plan yazımını reddettirir.
+    const vardiyaAdi = this.kod('hvardiya');
+    const vardiyalar = await this.tamam(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
+    const vardiyaId = sayi(liste(vardiyalar, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
+    for (let gun = 1; gun <= 7; gun += 1) {
+      await this.tamam(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', { isMerkeziId: sayi(im, 'id'), gun, vardiyaId, acik: true });
+    }
     const sonuc: Istasyon[] = [];
     for (const ad of adlar) {
       const ist = await this.tamam(MUDUR, `${ad} istasyonu aç`, 'POST', '/api/istasyonlar',

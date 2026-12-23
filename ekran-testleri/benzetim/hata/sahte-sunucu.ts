@@ -147,6 +147,7 @@ function sahteSunucu(t: Sahte): { istemci: (h: Hesap) => RolIstemcisi; cagrilar:
       const q = new URLSearchParams(c.yol.split('?')[1]);
       return { cikan: [{ uretimEmriId: Number(q.get('uretimEmriId')), malzemeId: 5, partiId: 900, statuId: 61 }] };
     }
+    if (/^POST \/api\/vardiyalar$/.test(y)) return { vardiyalar: [{ id: yeni(), ad: g['ad'] }] };
     if (/^POST \/api\/istasyonlar$/.test(y)) { k.istasyonlar.push(yeni()); return { id: sira, kod: g['kod'] }; }
     if (/refakat-partileri$/.test(y)) return { partiler: kabuller.map((_, i) => ({ id: 70 + i, partiId: 900 + i })) };
     if (/arkon\/kayitlar\//.test(y)) return { eklenen: 1, reddedilen: [] };
