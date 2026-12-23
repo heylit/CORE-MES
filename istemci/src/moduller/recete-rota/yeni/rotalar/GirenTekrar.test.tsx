@@ -27,8 +27,6 @@ const adimPaneli = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   // 2558 b/5: sayfa görüntüleme kipinde açılır; yazma yetkisi olan test "Düzenle" ile düzenleme kipine geçer.
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle) fireEvent.click(duzenle);
   fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
   const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
   // 3844 a: girenler Malzeme sekmesindedir.
@@ -73,8 +71,6 @@ describe('823 Aynı giren bir adıma iki kez eklenmez', () => {
     const istekler = kur();
     rrAc('/recete-rota/schema');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    // 2558 b/5: düzenleme kipine geçilir.
-    fireEvent.click(await within(bolge).findByRole('button', { name: 'Düzenle' }));
     fireEvent.click(await within(bolge).findByRole('button', { name: /Giren$/ }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     fireEvent.click(await within(panel).findByRole('option', { name: /HM-0012/ }));

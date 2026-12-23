@@ -804,6 +804,11 @@ const kimlik = (v: string, s: Adim, ne: string): number => {
 };
 const BAGIMLILIK_SUNUCU: Readonly<Record<Bagimlilik, string>> = { bagimli: 'bekleyen', ortulu: 'akisli', bagimsiz: 'bagimsiz' };
 
+// 4878: iki rota aynı mı. Adım kimliği ve OP numarası sayılmaz: yeni adımın kimliğini kayıttan sonra sunucu verir; kaydedilecek içerik karşılaştırılır.
+export function ayniIcerik(a: readonly Adim[], b: readonly Adim[], operasyon: (id: string) => Operasyon | undefined): boolean {
+  try { return JSON.stringify(kaydetGovdesi(a, [], operasyon)) === JSON.stringify(kaydetGovdesi(b, [], operasyon)); } catch { return false; }
+}
+
 // Taslak rota modülünün kaydet gövdesine çevrilir (prototipte rotaGovdesi). OP numarası yalnız revizyonda zaten varsa gider; yeni adım
 // numarasını sunucudan alır. Sunucuya gidemeyecek adım (katalogda olmayan operasyon, eski kimlik) açıklamayla durur.
 export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly number[], operasyon: (id: string) => Operasyon | undefined): Record<string, unknown>[] {

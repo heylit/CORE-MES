@@ -48,18 +48,16 @@ describe('4878 eksikler', () => {
     const { bolge } = await ac();
     const kart = bolge.querySelector<HTMLElement>('[data-hk="o20"]')!;
     fireEvent.click(kart);
-    expect(within(bolge).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    expect(odakAdi()).not.toBe('İstasyon');
     fireEvent.click(kart.querySelector<HTMLElement>('[data-eksik="istasyon"]')!);
     await waitFor(() => { expect(odakAdi()).toBe('İstasyon'); });
-    expect(within(bolge).queryByRole('button', { name: 'Düzenle' })).toBeNull();
   });
 
-  it('talimatı olmayan adım sayılır; seçilince Belgeler açılır, düzenleme kipi açılmaz', async () => {
+  it('talimatı olmayan adım sayılır; seçilince Belgeler açılır', async () => {
     const { bolge } = await ac(YONETICI, { yazmalar: talimatli });
     await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Eksikler: 5' })).toBeTruthy(); });
     await eksikSec(bolge, /OP 20 .*talimat yok/);
     await waitFor(() => { expect(document.activeElement?.id).toBe('tc-rr1-sekme-bg'); });
-    expect(within(bolge).getByRole('button', { name: 'Düzenle' })).toBeTruthy();
   });
 
   it('dikey şemada kapalı panel açılır ve imleç alana gider', async () => {
@@ -71,11 +69,11 @@ describe('4878 eksikler', () => {
     await waitFor(() => { expect(odakAdi()).toBe('İstasyon'); });
   });
 
-  it('reddedilen: yazamayan kişi eksiği görür, düzenleme açılmaz, imleç bölüm başlığındadır', async () => {
+  it('reddedilen: yazamayan kişi eksiği görür, alanlar kapalıdır, imleç bölüm başlığındadır', async () => {
     const { bolge } = await ac(OKUYAN);
     await eksikSec(bolge, /işlem süresi yok/);
     await waitFor(() => { expect(document.activeElement?.id).toBe('tc-rr1-sekme-op'); });
-    expect(within(bolge).queryByRole('button', { name: 'Bitir' })).toBeNull();
+    expect((within(bolge).getByLabelText('İstasyon') as HTMLSelectElement).disabled).toBe(true);
   });
 
   it('yürürlükte revizyonu olmayan taslak "Rev –" yazmaz', async () => {

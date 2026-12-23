@@ -80,7 +80,7 @@ describe('4358-2 ürün seçici ve rota listesi', () => {
     kur(OKUYAN);
     const bolge = await bolumAc();
     expect(within(bolge).getByRole('button', { name: 'Rota listesi' })).toBeTruthy();
-    expect(within(bolge).queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    expect(within(bolge).queryByRole('button', { name: 'Adım ekle' })).toBeNull();
   }, 30000);
 
   it('rotası olabilecek ürün yoksa seçici ve Rota listesi düğmesi görünmez', async () => {

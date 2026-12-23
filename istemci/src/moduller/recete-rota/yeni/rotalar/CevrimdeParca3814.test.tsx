@@ -11,8 +11,6 @@ const BEKLE = { timeout: 4000 };
 const bolumAc = async () => {
   const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
   await waitFor(() => { expect(bolge.querySelector('.tc-rr1-rcol, .tc-rr1-emptycv, .tc-rr1-ftab')).not.toBeNull(); });
-  const duzenle = within(bolge).queryByRole('button', { name: 'Düzenle' });
-  if (duzenle) fireEvent.click(duzenle);
   return bolge;
 };
 const yaz = (alan: HTMLElement, deger: string) => { fireEvent.change(alan, { target: { value: deger } }); fireEvent.blur(alan); };

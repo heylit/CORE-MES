@@ -5,7 +5,7 @@ import { Dugme, IsaretKutusu, Menu, Simge, useBildirim, type MenuOgesi } from '.
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
   operasyonKodu, adimYeriBasligi, adimYeriYaz, girisVarsayilani,
-  seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
+  seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
   beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
@@ -398,7 +398,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               ] satisfies MenuOgesi[]),
               { anahtar: 'ekle', baslik: 'Sonrasına adım', simge: 'plus', sec: () => { r.sec({ tur: 'adimEkle', urunId: s.urunId, sonraId: a.id }); r.paletAc(); } },
               { anahtar: 'sil', baslik: 'Adımı sil', simge: 'trash', ton: 'tehlike',
-                sec: () => { if (dz.degistir(s.urunId, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`)) r.sec(null); } },
+                sec: () => { if (dz.adimiSil(s.urunId, a)) r.sec(null); } },
             ] satisfies MenuOgesi[]} />}
           </span>
         )} />
@@ -437,7 +437,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           </span>
         )}
       </p>
-      {!duzen && r.yetki.rotaYaz && <p className="tc-rr1-ipucu">Bu revizyon salt gösteriliyor; değiştirmek için açık taslağı seç.</p>}
+      {!duzen && r.yetki.rotaYaz && <p className="tc-rr1-ipucu">{dz.kilitNedeni(s.urunId)}</p>}
       {eksik && <div className="tc-rr1-warnbox" role="alert">{eksik.metin}. Eksik rota onaya gönderilemez ve emri plana alınmaz.</div>}
       <AdimSekmeleri secili={sekme.sekme} sec={sekme.sec} sekmeler={[
         { k: 'op', baslik: fason ? 'Firma ve termin' : 'Ayrıntı', kisa: 'Ayrıntı', simge: 'gear', ozet: ozetOp, uyari: eksikSekmede('op'), icerik: (<>
