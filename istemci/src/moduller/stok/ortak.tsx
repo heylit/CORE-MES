@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { KabulAsimi, KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -13,6 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.ts';
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
+import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { receteDisiMi } from './KartsizTeslim.tsx';
 import { EmirSecimiPenceresi, emirSecimiBilgisi, type EmirSecimi } from './EmirSecimi.tsx';
 
@@ -117,8 +118,10 @@ export function useIzleyenGirdi(guncel: string): [deger: string, yaz: (deger: st
   return [yazilan ?? guncel, setYazilan, () => setYazilan(null)];
 }
 
+const KAYDEDILEMEDI = 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.';
 // Yetersiz stokta sunucu ONAY_GEREKLI döner (DEP-02); kullanıcı onaylarsa aynı komut `eksiOnay: true` ile yinelenir (DEP-03).
 // Emre giden malzemenin kartı (632 a) aynı yolla sorulur; onay `kartOnayi: true` ile yinelenir.
+// 4820: siparişi aşan mal kabul de sorulur; onay görülen sayıyla (`asimOnayi`) yinelenir. asimBekliyor: komut hatayla değil soruyla durdu.
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.
 // Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
 export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
@@ -133,6 +136,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   // 2099-5 a: SKT'si geçmiş lot; onayı yalnız stok.skt-onayla taşıyan verir, öteki kişiye yalnız neden gösterilir.
   const [skt, setSkt] = useState<{ govde: G; sonKullanma: string | null } | null>(null);
   const sktOnaylayabilir = useIslem('stok.skt-onayla');
+  const [asim, setAsim] = useState<{ govde: G; asimlar: readonly KabulAsimi[] } | null>(null);
   const komut = useMutation({
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
@@ -141,12 +145,19 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       setKartOnayi(null);
       setEmirSecimi(null);
       setSkt(null);
+      setAsim(null);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', basarili);
       for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },
     onError: (hata, govde) => {
+      const asimlar = kabulAsimiBilgisi(hata);
+      if (asimlar) { setOnay(null); setAsim({ govde, asimlar }); return; }
+      // Onaylı kabulün sonucu bilinmiyorsa (bağlantı koptu) pencere açık kalır: yeniden basış aynı gövdeyi aynı kimlikle gönderir, kabul iki
+      // kez yazılmaz.
+      if ('asimOnayi' in govde && yenidenDenenebilirMi(hata)) { hataBildirimi.current = bildir('hata', hataIletisi(hata, KAYDEDILEMEDI)); return; }
+      setAsim(null);
       const kart = kartOnayiBilgisi(hata);
       if (kart) { setKartOnayi({ govde, bilgi: kart }); return; }
       setKartOnayi(null);
@@ -162,7 +173,7 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       // 4348 A1: reçete dışı lot uyarısını pencere kendi gösterir ("Yine de aç"); üst bildirim çıkmaz.
       if (receteDisiMi(hata)) return;
       if (sessiz?.() === true) return;
-      hataBildirimi.current = bildir('hata', hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
+      hataBildirimi.current = bildir('hata', hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, KAYDEDILEMEDI));
     },
   });
   const onayPenceresi = (
@@ -204,7 +215,11 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
       <p>Lotun son kullanma tarihi <strong>{skt?.sonKullanma ?? '—'}</strong>. {sktOnaylayabilir ? 'Onaylarsanız çıkış yazılır ve onay hareketle kalır.' : 'Bu çıkışı müdür onaylar.'}</p>
     </OnayPenceresi>
   );
-  return { komut, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}</> };
+  const asimPenceresi = (
+    <KabulAsimiPenceresi asimlar={asim?.asimlar ?? null} yukleniyor={komut.isPending}
+      onayla={(asimOnayi) => { if (asim) komut.mutate({ ...asim.govde, asimOnayi }); }} vazgec={() => { setAsim(null); komut.reset(); }} />
+  );
+  return { komut, asimBekliyor: asim !== null, onayPenceresi: <>{onayPenceresi}{kartPenceresi}{emirSecimiPenceresi}{sktPenceresi}{asimPenceresi}</> };
 }
 
 export const hataMetni = (hata: unknown): string =>

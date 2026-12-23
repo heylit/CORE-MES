@@ -844,6 +844,62 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye('k.id', krn, e.id), 9, 'karantinaya dokuz adet girer, iki kez değil');
   });
 
+  // 4820: fason dönüşü siparişi aşarsa önce sorulur; onaysız istek emir adımını, karantinayı ve teslimi yazmaz. Karşılaştırılan, firmada
+  // kalana indirilen adettir. Siparişsiz dönüş sorulmaz.
+  test('4820: siparişi aşan fason dönüşü onay ister, onaylanınca bir kez yazılır; firmada olandan fazla yazılan adet aşım sayılmaz', async () => {
+    const f = await fasonFirmaKur(false);
+    const e = await fasonluEmir(f.firmaId);
+    const gidis = await istek('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 9 });
+    assert.equal(gidis.durum, 200, JSON.stringify(gidis.govde));
+    const [sip, tam] = [await hizmetSiparisi(f.firmaId), await hizmetSiparisi(f.firmaId)];
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = 3 WHERE id = $1', [sip.siparisSatirId]);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = 2 WHERE id = $1', [tam.siparisSatirId]);
+    const krn = await karantina();
+    const donus = (siparisSatirId: number | null, adet: number, ek: object = {}) => istek<{ kod?: string; ayrinti?: { kabulAsimi?: { onceki: string; simdiki: string; fazla: string }[] } }>('planlama_proje', 'POST', '/stok/mal-kabul',
+      { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: String(adet), konumId: krn, fasonIsi: { isEmriId: e.fasonIsEmriId }, ...(siparisSatirId === null ? {} : { siparisSatirId }) }], ...ek });
+    const donen = async () => (await o().sahip.tek<{ n: number }>(
+      "SELECT COALESCE(sum(adet), 0)::int AS n FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = 'donus'", [e.fasonIsEmriId]))!.n;
+    const teslim = async (id: number) => Number((await o().sahip.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM satin_alma_teslim WHERE siparis_satiri_id = $1', [id]))!.m ?? '0');
+    const c = await donus(sip.siparisSatirId, 4);
+    assert.deepEqual([c.durum, c.govde.kod, c.govde.ayrinti?.kabulAsimi?.map((x) => [Number(x.onceki), Number(x.simdiki), Number(x.fazla)])], [409, 'ONAY_GEREKLI', [[0, 4, 1]]], JSON.stringify(c.govde));
+    assert.deepEqual([await donen(), await bakiye('k.id', krn, e.id), await teslim(sip.siparisSatirId)], [0, 0, 0]);
+    const r = await donus(sip.siparisSatirId, 4, { asimOnayi: [{ siparisSatirId: sip.siparisSatirId, fazla: '1', tekrar: false }] });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual([await donen(), await bakiye('k.id', krn, e.id), await teslim(sip.siparisSatirId)], [4, 4, 4]);
+    assert.equal((await donus(null, 3)).durum, 200, 'siparişsiz dönüş sorulmaz');
+    const fazla = await donus(tam.siparisSatirId, 10);
+    assert.equal(fazla.durum, 200, JSON.stringify(fazla.govde));
+    assert.deepEqual([await donen(), await teslim(tam.siparisSatirId)], [9, 2], 'firmada 2 kalmıştı');
+  });
+  // Dönen kart kg tutulur (adet başına 2,5 kg); karşılaştırılan sayı siparişin birimindedir, stok miktarı değil.
+  test('4820: fason dönüşünün aşımı sipariş biriminde sayılır; siparişe bağlanamayan dönüş sorulmaz', async () => {
+    const f = await fasonFirmaKur(false);
+    try {
+      const e = await donenliEmir(f.firmaId, 10, false);
+      assert.equal((await fason(e.id, e.op20, 'fason-gidis', { adet: 10 })).durum, 200);
+      const siparis = async (miktar: number, birim: string) => {
+        const { siparisSatirId: id } = await hizmetSiparisi(f.firmaId);
+        await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = $2, birim = $3 WHERE id = $1', [id, miktar, birim]);
+        return id;
+      };
+      const don = async (siparisSatirId: number, adet: number) => {
+        const c = await istek<{ ayrinti?: { kabulAsimi?: { birim: string; simdiki: string; fazla: string }[] }; uyarilar?: string[] }>('depo', 'POST', '/stok/mal-kabul', {
+          tur: 'satin_alma', satirlar: [{ malzemeId: e.hm, miktar: String(adet), fasonIsi: { isEmriId: e.op20 }, siparisSatirId }],
+        });
+        return [c.durum, c.govde.ayrinti?.kabulAsimi?.map((x) => [x.birim, Number(x.simdiki), Number(x.fazla)]), c.govde.uyarilar?.length];
+      };
+      const [adetli, kilolu, metreli] = [await siparis(2, 'adet'), await siparis(5, 'kg'), await siparis(1, 'm')];
+      assert.deepEqual(await don(adetli, 3), [409, [['adet', 3, 1]], undefined]);
+      assert.deepEqual(await don(adetli, 2), [200, undefined, undefined], '2 adet 5 kg gelir, 2 adetlik siparişi aşmaz');
+      assert.deepEqual(await don(kilolu, 3), [409, [['kg', 7.5, 2.5]], undefined]);
+      assert.deepEqual(await don(kilolu, 2), [200, undefined, undefined]);
+      assert.deepEqual(await don(metreli, 2), [200, undefined, 1], 'karşılığı bilinmeyen dönüş bağsız yazılır');
+    } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
   // 4560 D3 (karar tur 2 a): hizmet sipariş satırı yokken fason dönüşü yine yazılır ve "Sipariş bağı bekliyor" kalır; bağ Mal kabul'de sonradan
   // kurulur. Bağlama atomiktir (eşzamanlı ikinci 409), iş/firma/hizmet denetlenir, düzeltilmiş belgenin satırı beklemez; tetikleyici yalnız
   // bu geçişe izin verir.

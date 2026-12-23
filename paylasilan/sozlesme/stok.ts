@@ -731,6 +731,18 @@ export const siparisBagiGovdesi = z.object({
 }).strict();
 export type SiparisBagiGovdesi = z.input<typeof siparisBagiGovdesi>;
 export const siparisBagiCevabi = z.object({ satirId: z.number().int(), siparisSatirId: z.number().int() });
+// 4820: siparişi aşan ya da belgede kopya görünen kalem ONAY_GEREKLI cevabının ayrıntısında döner; miktarlar sipariş birimindedir.
+// fazla null: sipariş aşılmadı, yalnız kopya. tekrar: aynı lot ve aynı miktar birden çok satırda.
+export const kabulAsimi = z.object({
+  siparisSatirId: z.number().int(), siparisNo: z.string().nullable(), kalemAdi: z.string(), birim: z.string(),
+  siparis: ondalikMetinSemasi, onceki: ondalikMetinSemasi, simdiki: ondalikMetinSemasi, fazla: ondalikMetinSemasi.nullable(), tekrar: z.boolean(),
+});
+export type KabulAsimi = z.output<typeof kabulAsimi>;
+export const kabulAsimiAyrintisi = z.object({ kabulAsimi: z.array(kabulAsimi).min(1) });
+// Kişinin onayladığı fazla; kabul anında fazla bundan büyükse yeniden sorulur.
+export const asimOnayi = z.object({ siparisSatirId: kimlik, fazla: ondalikMetinSemasi.nullable(), tekrar: z.boolean() }).strict();
+export type AsimOnayi = z.output<typeof asimOnayi>;
+const asimOnaylari = z.array(asimOnayi).max(50).optional();
 export const malKabulGovdesi = z.object({
   tur: z.enum(MAL_KABUL_TURLERI),
   irsaliyeNo: bosOlabilir(30),
@@ -741,6 +753,7 @@ export const malKabulGovdesi = z.object({
   eksiOnay: z.boolean().optional(),
   // 3091 a: form taslaktan devam ettiyse ya da taslağı kendisi yazdıysa kişinin taslağı aynı işlemde silinir.
   taslakSil: z.boolean().optional(),
+  asimOnayi: asimOnaylari,
 });
 export type MalKabulGovdesi = z.input<typeof malKabulGovdesi>;
 
@@ -774,6 +787,7 @@ export type DepoCikisCevabi = z.output<typeof depoCikisCevabi>;
 export const malKabulDuzeltGovdesi = z.object({
   satirlar: z.array(malKabulSatirGirdisi.extend({ miktar: sifirOlabilirMiktar })).max(50),
   eksiOnay: z.boolean().optional(),
+  asimOnayi: asimOnaylari,
 });
 export type MalKabulDuzeltGovdesi = z.input<typeof malKabulDuzeltGovdesi>;
 

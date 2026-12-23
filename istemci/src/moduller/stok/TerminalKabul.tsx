@@ -8,6 +8,7 @@ import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar } from './gorunum.ts';
+import { KabulAsimiPenceresi, kabulAsimiBilgisi } from '../../ortak/arayuz/KabulAsimi.tsx';
 import { hataMetni, korumaliPost } from './ortak.tsx';
 import { EslesmeDurumu, IslenenBlogu, bosSatir, farkliOnaysiz, siparistenSatir } from './MalKabul.tsx';
 import { PanelMalKabul, type YazilanKabul } from './PanelMalKabul.tsx';
@@ -79,6 +80,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
   const kalan = is.hedef ?? 0;
   const kartAdi = f ? [f.donenKart.kod, f.donenKart.ad].filter(Boolean).join(' · ') : '—';
   const gonder = (g: MalKabulGovdesi) => kilitli(() => yaz.mutateAsync(g));
+  const asimlar = kabulAsimiBilgisi(yaz.error);
   const eslesme = { ...siparistenSatir(bosSatir(), is.satir), kart: f ? String(f.donenKart.malzemeId) : '', farkliOnay: onayliKart };
   const onaysiz = f !== null && farkliOnaysiz(eslesme);
   return (
@@ -95,7 +97,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
       {!f ? <p className="tc-stok-not tc-stok-uyari-yazi" role="alert">Bu işin firmada parçası bulunamadı; yalnız "Malzeme dönmedi" yazılabilir.</p> : null}
       {kabul > kalan && f ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />Firmada {kalan} adet var; en çok {kalan} kabul edilir.</p> : null}
       {onaysiz ? <p id="tc-kabul-neden" className="tc-stok-fd-uyari" role="status"><Simge ad="alert" />Dönen kart {kartAdi} farklı; kabul için onay bekleniyor.</p> : null}
-      {yaz.isError ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
+      {yaz.isError && !asimlar ? <p className="tc-stok-fd-uyari" role="alert"><Simge ad="alert" />{hataMetni(yaz.error)}</p> : null}
       <div className="tc-stok-fd-alt">
         <Dugme onClick={vazgec} disabled={yaz.isPending}>Vazgeç</Dugme>
         <Dugme disabled={yaz.isPending} onClick={() => { if (!donmedi) { donmediYaz(true); return; } gonder(fasonDonusGovdesi(is.satir, 'donmedi', null, '')); }}>
@@ -104,6 +106,8 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
         <Dugme tur="birincil" boyut="ana" simge="check" yukleniyor={yaz.isPending} disabled={!f || kabul <= 0 || kabul > kalan || yaz.isPending || onaysiz} {...(onaysiz ? { 'aria-describedby': 'tc-kabul-neden' } : {})}
           onClick={() => gonder(fasonDonusGovdesi(is.satir, 'dondu', f, String(kabul), eslesme.farkliOnay !== '' && eslesme.farkliOnay === eslesme.kart))}>Kabulü yaz</Dugme>
       </div>
+      <KabulAsimiPenceresi asimlar={asimlar} yukleniyor={yaz.isPending} vazgec={() => yaz.reset()}
+        onayla={(asimOnayi) => { if (yaz.variables) gonder({ ...yaz.variables, asimOnayi }); }} />
     </div>
   );
 }

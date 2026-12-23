@@ -3292,7 +3292,8 @@ export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: numb
 }
 
 // Mal kabul düzeltilince (stok DEP-53) eski satırın teslimi ters kayıtla geri alınır; kayıt silinmez.
-export async function teslimGeriAl(db: Db, k: Kullanici, g: { malKabulSatirId: number }): Promise<void> {
+// Dönen değer geri alınan net teslimdir (sipariş satırı başına, sipariş biriminde).
+export async function teslimGeriAl(db: Db, k: Kullanici, g: { malKabulSatirId: number }): Promise<{ siparisSatirId: number; miktar: string }[]> {
   const netler = await s.malKabulNetleri(db, g.malKabulSatirId);
   if (netler.length === 0) throw gecersiz(ILETILER.teslimGeriAlinacakYok);
   const talepler = new Map<string, Set<number>>();
@@ -3307,6 +3308,11 @@ export async function teslimGeriAl(db: Db, k: Kullanici, g: { malKabulSatirId: n
     await otomatikPlanlariYenile(db, k, t); await kapaliAlacaklariYenile(db, k, t);
     await degerlendirmeGorevleriniEsitle(db, t, bekleyenler);
   }
+  return netler.map((n) => ({ siparisSatirId: n.siparisSatiriId, miktar: n.net }));
+}
+// 4820: sipariş satırlarının net teslimi (sipariş biriminde); teslimi olmayan satır haritada yok.
+export async function siparisNetTeslimleri(db: Db, siparisSatirIdler: readonly number[]): Promise<Map<number, string>> {
+  return new Map((await s.teslimToplamlari(db, siparisSatirIdler)).map((x) => [x.siparisSatiriId, x.toplam]));
 }
 
 // Kart 1474 (1259 c): sipariş satırının teslimi tedarikçi karnesine olay olarak, aynı işlemde gider; olay satır başına tektir ve
