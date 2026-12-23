@@ -40,7 +40,7 @@ export const DEVREYE_SAYIM_ONAYI = 'Dönecek malzeme devreye almadan sonra sayı
 export const DEVREYE_ONAY_GEREKLI = 'Devreye alma ikinci kişinin onayına bağlı; hazırladığınızı onaya gönderin.';
 export const DEVREYE_ONAY_KAPALI = 'İkinci kişi onayı kapalı; onaya göndermeden yazabilirsiniz.';
 export const DEVREYE_ISTEK_VAR = 'Bu emirde onay bekleyen devreye alma var; önce o onaylanmalı, reddedilmeli ya da geri çekilmeli.';
-export const DEVREYE_ISTEK_ESKI = 'Hazırlandığından beri değişti, yeniden hazırlayın. Hiçbir şey yazılmadı.';
+export const DEVREYE_ISTEK_ESKI = 'Hazırlandığından beri değişti; hiçbir şey yazılmadı. Hazırlayan geri çekip yeniden hazırlasın ya da isteği reddedin.';
 export const DEVREYE_ISTEK_KAPANDI = 'Bu istek artık beklemiyor; sayfayı yenileyin.';
 export const DEVREYE_KENDI_ISTEGI = 'Kendi hazırladığınız devreye almayı onaylayamaz ya da reddedemezsiniz; geri çekebilirsiniz.';
 export const DEVREYE_BASKASININ_ISTEGI = 'Yalnız hazırlayan geri çeker; onaylamıyorsanız nedenini yazıp reddedin.';
@@ -266,7 +266,7 @@ export async function devreyeGeriAlmaOnizle(db: Db, k: Kullanici, uretimEmriId: 
   const fark = await devreyeFarkGeriAlmaHesabi(db, { uretimEmriId, farklar: farklariOf(alma) });
   const stok = await devreyeStokGeriAlmaHesabi(db, { devreyeAlmaId: alma.id, almaZamani: alma.zaman });
   return {
-    devreyeAlmaId: alma.id, emirNo: kayit.emir.no, engeller: [...fark.engeller, ...stok.engeller], uyarilar: [...(stok.rezerveBilinmiyor ? [REZERVE_BILINMIYOR] : []), ...fark.uyarilar], sayilanlar: stok.sayilanlar,
+    devreyeAlmaId: alma.id, emirNo: kayit.emir.no, engeller: [...fark.engeller, ...stok.engeller], uyarilar: [...stok.uyarilar, ...(stok.rezerveBilinmiyor ? [REZERVE_BILINMIYOR] : []), ...fark.uyarilar], sayilanlar: stok.sayilanlar,
   };
 }
 

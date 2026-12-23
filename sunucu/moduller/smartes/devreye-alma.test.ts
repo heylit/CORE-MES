@@ -12,14 +12,14 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
-import type { EmirFisleriCevabi, EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeDuzeltGovdesi, DevreyeHareketiCevabi, EmirFisleriCevabi, EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirlerinNetSarfi, kapanisStokDurumlari as stokDurumlari, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
+import { emirlerinNetSarfi, kapanisStokDurumlari as stokDurumlari, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { devreyeFarkYaz, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import {
@@ -696,7 +696,7 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.equal((await gonder(e, g)).statusCode, 409);
   });
 
-  test('kabul 12: devreye fişi emrin Fişler listesinde ayrı karttır; Belgeler listesinde, tek fiş okumasında ve Logo akışında yoktur; olağan sarf fişi açılmaz', async () => {
+  test('kabul 12: devreye fişi emrin Fişler listesinde ayrı karttır; Belgeler listesinde, tek fiş okumasında ve istenmeden Logo akışında yoktur; olağan sarf fişi açılmaz', async () => {
     const u = await kendiUrunu('ORN-Y-10');
     const e = await al('ORN-Y10', u.kod, DUZ);
     await depoda(u.hm, '80');
@@ -710,7 +710,6 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.deepEqual(await o().sahip.sorgu("SELECT b.hareket_id FROM stok_malzeme_fisi f JOIN stok_malzeme_fisi_hareketi b ON b.fis_id = f.id WHERE f.uretim_emri_id = $1 AND f.tur IN ('sarf', 'fire')", [e.id]), []);
     const akis = await o().vt.tx((db) => malzemeFisiDegisiklikleri(db, { zaman: null, id: 0, sinir: 1000 }));
     assert.ok(!akis.some((x) => x.id === fis), 'Logo değişim akışında yok');
-    assert.equal((await o().vt.tx((db) => logoIcinMalzemeFisleri(db, [fis]))).size, 0);
     assert.notEqual((await istek(c.yazan, 'GET', `/stok/malzeme-fisleri/${String(fis)}`)).statusCode, 200);
   });
 
@@ -1077,6 +1076,7 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     const id = await yaz(e);
     assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [30, 0]);
     // Ara parça girişlerinden biri başka yolla geri alınmış.
+
     const ara = (await almaHareketleri(id)).find((h) => h.fis === 'devreye_ara')!;
     await fissiz(() => o().sahip.tx(async (db) => {
       await db.sorgu(`INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, miktar, uretim_emri_id, geri_alinan_id, kisi_id, kaynak_statu_id, kaynak_kalite_durumu, is_emri_id)
@@ -1175,6 +1175,199 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     const raf = await rafAc('ORN-RG35');
     const id = await yaz(e, { hammadde: 'dusme', bitmis: `12:${String(raf)}`, bitmisKarari: 'gir' });
     assert.equal((await o().sahip.tek<{ k: number }>("SELECT konum_id AS k FROM smartes_devreye_alma_satiri WHERE devreye_alma_id = $1 AND tur = 'bitmis'", [id]))?.k, raf);
+  });
+
+  // ---- Fiş düzeltmesi (D4) -----------------------------------------------------------------------------------------------------------
+  const satirYolu = (id: number, ek = '') => `/stok/devreye-hareketleri/${String(id)}${ek}`;
+  const satirDuzelt = (id: number, g: Partial<DevreyeDuzeltGovdesi>, cerez = c.yazan) => istek(cerez, 'POST', `${satirYolu(id)}/duzelt`, { miktar: '1', kaynak: null, gerekce: 'ORN sayıldı', ...g });
+  const duzeltildi = async (id: number, g: Partial<DevreyeDuzeltGovdesi>): Promise<number> => { const r = await satirDuzelt(id, g); assert.equal(r.statusCode, 200, r.body); return (r.json() as { hareketId: number }).hareketId; };
+  const satirReddi = async (id: number, g: Partial<DevreyeDuzeltGovdesi>, durum: number, kalip: RegExp, cerez = c.yazan): Promise<void> => {
+    const once = await yazilanlar();
+    const r = await satirDuzelt(id, g, cerez);
+    assert.equal(r.statusCode, durum, r.body);
+    assert.match(r.body, kalip);
+    assert.deepEqual(await yazilanlar(), once, 'hiçbir şey yazılmaz');
+  };
+  const satiri = async (almaId: number, fis: string): Promise<number> => (await almaHareketleri(almaId)).find((h) => h.fis === fis && h.tur !== 'geri_alma')!.id;
+
+  test('T54: hammadde satırı düzeltilir: eski hareket geri alınır, yenisi aynı fişe yazılır, gerekçe ve kişi izde kalır; yetkisiz 403, gerekçesiz 400, stok yetmezse 409 ve eski satır yerinde', async () => {
+    const u = await kendiUrunu('ORN-F-1');
+    const e = await al('ORN-F1', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const id = await yaz(e);
+    const h = await satiri(id, 'devreye_sarf');
+    assert.equal(await stokta(u.hm), 30);
+    const oku = await tamam<DevreyeHareketiCevabi>(c.yazan, 'GET', satirYolu(h));
+    assert.deepEqual([oku.miktar, oku.yon, oku.enCok, oku.kaynakSecilir, oku.adaylar.map((a) => a.eldeki)], ['50', 'cikis', null, true, ['80']], 'satırın kendi miktarı da seçilebilir');
+    for (const [yontem, yol] of [['GET', satirYolu(h)], ['POST', `${satirYolu(h)}/duzelt`]] as const) {
+      const r = await istek(c.ayarci, yontem, yol, yontem === 'POST' ? { miktar: '45', kaynak: null, gerekce: 'ORN' } : undefined);
+      assert.equal(r.statusCode, 403);
+      assert.match(r.body, /yalnız yönetici/);
+    }
+    await satirReddi(h, { miktar: '45', gerekce: '  ' }, 400, /Gerekçe yazın/);
+    await satirReddi(h, { miktar: '50' }, 400, /değişen bir şey yok/);
+    await satirReddi(h, { miktar: '80.001' }, 409, /./);
+    await satirReddi(999_999, { miktar: '1' }, 404, /bulunamadı/);
+    const yeni = await duzeltildi(h, { miktar: '45.5' });
+    assert.equal(await stokta(u.hm), 34.5);
+    assert.deepEqual((await almaHareketleri(id)).map((x) => [x.id === yeni, x.tur, x.miktar, x.fis]), [[false, 'cikis', 50, 'devreye_sarf'], [false, 'geri_alma', 50, 'devreye_sarf'], [true, 'cikis', 45.5, 'devreye_sarf']]);
+    const f = await tamam<EmirFisleriCevabi>(c.yazan, 'GET', `/stok/uretim-emirleri/${String(e.id)}/fisler`);
+    assert.deepEqual(f.devreyeFisleri.map((x) => x.satirlar.map((s) => s.miktar)), [['45.5']]);
+    assert.deepEqual(f.hareketler.filter((x) => x.tur === 'devreye').map((x) => [x.miktar, x.duzeltilebilir, x.aciklama]).sort(), [['-50', false, null], ['45.5', true, 'ORN sayıldı'], ['50', false, null]]);
+    await satirReddi(h, { miktar: '40' }, 409, /arada düzeltilmiş/);
+    // Karara bağlanan adet değişmez: emir yeniden önerilmez.
+    assert.deepEqual((await onizle(e)).girdiler, []);
+    assert.equal(await listede(e), undefined);
+    assert.deepEqual(await o().sahip.sorgu('SELECT eski_hareket_id::int AS eski, yeni_hareket_id::int AS yeni, asil_hareket_id::int AS asil, gerekce, kisi_id AS kisi FROM stok_devreye_duzeltmesi WHERE asil_hareket_id = $1', [h]),
+      [{ eski: h, yeni, asil: h, gerekce: 'ORN sayıldı', kisi: yoneticiId }]);
+  });
+
+  test('T54: iki kişi aynı satırı aynı anda düzeltirse biri yazar, öteki 409 alır', async () => {
+    const u = await kendiUrunu('ORN-F-2');
+    const e = await al('ORN-F2', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const h = await satiri(await yaz(e), 'devreye_sarf');
+    const r = await kilitBeklerken(e.id, 2, () => [satirDuzelt(h, { miktar: '40' }), satirDuzelt(h, { miktar: '30' }, c.onayci)]);
+    assert.deepEqual(r.map((x) => x.statusCode).sort(), [200, 409], r.map((x) => x.body).join());
+    assert.ok([40, 50].includes(await stokta(u.hm)));
+  });
+
+  test('T54: hammadde başka lottan ya da başka malzemeden düzeltilir; stokta olmayan yer, girişte kaynak seçimi alınmaz', async () => {
+    const u = await kendiUrunu('ORN-F-3');
+    const e = await al('ORN-F3', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const id = await yaz(e, { bitmisKarari: 'gir' });
+    const h = await satiri(id, 'devreye_sarf');
+    const baska = await kartAc(null, 'ORN lama', 'hammadde');
+    await o().sahip.sorgu('UPDATE malzeme_katalog_karti SET gkk_gerekli = false WHERE no = $1', [baska]);
+    const bos = await tamam<DevreyeHareketiCevabi>(c.yazan, 'GET', satirYolu(h, `?malzemeId=${String(baska)}`));
+    assert.deepEqual(bos.adaylar, []);
+    const konumId = await istasyonKonumu(istasyon.a);
+    await satirReddi(h, { miktar: '10', kaynak: { malzemeId: baska, konumId, partiId: null } }, 400, /kullanılabilir stoğu yok/);
+    await depoda(baska, '20');
+    const a = (await tamam<DevreyeHareketiCevabi>(c.yazan, 'GET', satirYolu(h, `?malzemeId=${String(baska)}`))).adaylar[0]!;
+    assert.equal(a.eldeki, '20');
+    await satirReddi(h, { miktar: '21', kaynak: { malzemeId: baska, konumId: a.konumId, partiId: a.partiId } }, 409, /./);
+    await duzeltildi(h, { miktar: '12', kaynak: { malzemeId: baska, konumId: a.konumId, partiId: a.partiId } });
+    assert.deepEqual([await stokta(u.hm), await stokta(baska)], [80, 8]);
+    const g = await satiri(id, 'devreye_giris');
+    await satirReddi(g, { miktar: '10', kaynak: { malzemeId: u.urun, konumId, partiId: null } }, 400, /yalnız miktar düzeltilir/);
+    assert.equal((await istek(c.yazan, 'GET', satirYolu(g, `?malzemeId=${String(baska)}`))).statusCode, 400);
+  });
+
+  test('T56, T73: düzeltilmiş devreye alma bütün geri alınır: düzeltilmiş miktar döner, her fişin neti 0 olur; ayrılana yalnız düzeltmeden sonra gerçekten düşen geri verilir', async () => {
+    const u = await kendiUrunu('ORN-F-4');
+    const e = await al('ORN-F4', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await ayir(u.hm, e.id, 30);
+    const id = await yaz(e, { bitmisKarari: 'gir' });
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [30, 0]);
+    const h = await duzeltildi(await satiri(id, 'devreye_sarf'), { miktar: '20' });
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [60, 10], '30 geri verilir, 20 düşer');
+    await duzeltildi(h, { miktar: '25' });
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [55, 5], 'zincirin ikinci düzeltmesi');
+    const g = await satiri(id, 'devreye_giris');
+    await duzeltildi(g, { miktar: '15' });
+    assert.equal(await stokta(u.urun), 15);
+    assert.equal((await onizle(e)).bitmis?.onerilen ?? 0, 0, 'karara bağlanan adet değişmez');
+    await geriAlindi(e, id);
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id), await stokta(u.urun)], [80, 30, 0]);
+    assert.ok((await fisNeti(id)).every((x) => x.m === 0), JSON.stringify(await fisNeti(id)));
+    await satirReddi(g, { miktar: '10' }, 409, /geri alınmış/);
+  });
+
+  test('T69: bitmiş ve ara parça girişi karara bağlanan miktarı aşamaz, düşürülüp yeniden o miktara çıkabilir; yerinde olmayan parça düşürülemez', async () => {
+    const u = await kendiUrunu('ORN-F-5');
+    const e = await al('ORN-F5', u.kod, DUZ);
+    await devirsiz(e);
+    const id = await yaz(e, { hammadde: 'dusme', bitmisKarari: 'gir' });
+    let g = await satiri(id, 'devreye_giris');
+    assert.deepEqual((await tamam<DevreyeHareketiCevabi>(c.yazan, 'GET', satirYolu(g))).enCok, '20');
+    await satirReddi(g, { miktar: '20.001' }, 400, /20 .*değerini aşamaz/);
+    g = await duzeltildi(g, { miktar: '12' });
+    await satirReddi(g, { miktar: '21' }, 400, /aşamaz/);
+    g = await duzeltildi(g, { miktar: '20' });
+    assert.equal(await stokta(u.urun), 20);
+    const ara = (await almaHareketleri(id)).find((h) => h.fis === 'devreye_ara')!.id;
+    await satirReddi(ara, { miktar: '21' }, 400, /aşamaz/);
+    await duzeltildi(ara, { miktar: '19' });
+    // Parçanın 15'i başka emre ayrılmış: en çok 5'i geri çekilebilir.
+    const diger = await al('ORN-F5B', await duzUrun('ORN-DZ-F5'), DUZ);
+    await ayir(u.urun, diger.id, 15);
+    await satirReddi(g, { miktar: '14' }, 400, /ayrılmamış 5 var/);
+    await duzeltildi(g, { miktar: '15' });
+    assert.equal(await stokta(u.urun), 15);
+    // Düzeltilen miktar yeniden önerilmez: karara bağlanan adet değişmemiştir.
+    const y = await onizle(e);
+    assert.deepEqual([y.girdiler, y.araParcalar, y.bitmis, await listede(e)], [[], [], null, undefined]);
+  });
+
+  test('T69: girilen parçanın bir kısmı taşınmışsa yalnız yerinde duran kadar azaltılır', async () => {
+    const u = await kendiUrunu('ORN-F-10');
+    const e = await al('ORN-F10', u.kod, DUZ);
+    await devirsiz(e);
+    const id = await yaz(e, { hammadde: 'dusme', bitmisKarari: 'gir' });
+    const g = await satiri(id, 'devreye_giris');
+    const { parti } = (await o().sahip.tek<{ parti: number }>('SELECT parti_id::int AS parti FROM stok_hareketi WHERE id = $1', [g]))!;
+    await tamam(c.yazan, 'POST', '/stok/tasima', { malzemeId: u.urun, kaynakKonumId: await istasyonKonumu(istasyon.a), partiId: parti, hedefKonumId: await rafAc('ORN-RF10'), miktar: '15', aciklama: 'ORN rafa' });
+    await satirReddi(g, { miktar: '14' }, 409, /Hiçbir şey yazılmadı|değişti/);
+    await duzeltildi(g, { miktar: '15' });
+    assert.equal(await stokta(u.urun), 15);
+  });
+
+  test('T69: kapanmış emirde düzeltme yapılır; kapalı emre yeniden stok ayrılmaz', async () => {
+    const u = await kendiUrunu('ORN-F-6');
+    const e = await al('ORN-F6', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await ayir(u.hm, e.id, 50);
+    const id = await yaz(e);
+    await smartesYazari(`UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 20, istasyon_id = ${String(istasyon.a)} WHERE id = ${String(e.id)}`);
+    await duzeltildi(await satiri(id, 'devreye_sarf'), { miktar: '40' });
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [40, 0]);
+  });
+
+  test('T69: düzeltme emir kilidini beklerken emir kapanırsa kapanmış hâlini görür, yeniden stok ayırmaz', async () => {
+    const u = await kendiUrunu('ORN-F-9');
+    const e = await al('ORN-F9', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    await ayir(u.hm, e.id, 50);
+    const id = await yaz(e);
+    const h = await satiri(id, 'devreye_sarf');
+    const { istem } = await o().sahip.tx(async (db) => {
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]))!;
+      const istem = satirDuzelt(h, { miktar: '40' });
+      await kilitteBekleyenler(o().sahip, pid, 1);
+      await db.sorgu("SELECT set_config('tmiv2.smartes_yazar', 'evet', true)");
+      await db.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 20, istasyon_id = $2 WHERE id = $1", [e.id, istasyon.a]);
+      return { istem };
+    });
+    const r = await istem;
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual([await stokta(u.hm), await ayrilan(u.hm, e.id)], [40, 0]);
+  });
+
+  test('T45: Logo’ya gitmiş fişi olan devreye almada geri alma penceresi uyarır, geri alma durmaz', async () => {
+    const u = await kendiUrunu('ORN-F-7');
+    const e = await al('ORN-F7', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const id = await yaz(e);
+    const fis = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_malzeme_fisi WHERE devreye_alma_id = $1', [id]))!.id;
+    await o().sahip.sorgu("INSERT INTO logo_malzeme_fisi_giden (belge_turu, belge_no, logo_kayit_no, son_sonuc, son_deneme) VALUES ('devreye-sarf', $1, '71', 'gonderildi', now())", [fis]);
+    assert.deepEqual((await pencere(e)).uyarilar, [`DS-${String(fis).padStart(6, '0')}: Logo'daki fiş durur; geri aldıktan sonra fişten güncelleyin.`]);
+    await geriAlindi(e, id);
+  });
+
+  test('T46: düzeltme bağı değişmez, boş gerekçe ve aynı hareketin ikinci düzeltmesi yazılmaz', async () => {
+    const u = await kendiUrunu('ORN-F-8');
+    const e = await al('ORN-F8', u.kod, DUZ);
+    await depoda(u.hm, '80');
+    const h = await satiri(await yaz(e), 'devreye_sarf');
+    const yeni = await duzeltildi(h, { miktar: '40' });
+    const ekle = (eski: number, yenisi: number, gerekce: string) => o().sahip.sorgu('INSERT INTO stok_devreye_duzeltmesi (eski_hareket_id, yeni_hareket_id, asil_hareket_id, gerekce, kisi_id) VALUES ($1, $2, $3, $4, $5)', [eski, yenisi, h, gerekce, yoneticiId]);
+    await assert.rejects(ekle(yeni, h, ' '), /stok_devreye_duzeltmesi_gerekce/);
+    await assert.rejects(ekle(yeni, yeni, 'ORN'), /stok_devreye_duzeltmesi_sira/);
+    await assert.rejects(ekle(h, h - 1, 'ORN'), /stok_devreye_duzeltmesi_eski_tek/);
+    for (const sql of ["UPDATE stok_devreye_duzeltmesi SET gerekce = 'x'", 'DELETE FROM stok_devreye_duzeltmesi', 'TRUNCATE stok_devreye_duzeltmesi']) await assert.rejects(o().sahip.sorgu(sql), /ekleme|değiş|silin/i);
   });
 
   test('T66: hammadde sonradan sayıldıysa onay işareti ister; adet azalınca sonraki adımla çelişki yazılır ama durdurmaz', async () => {
@@ -1375,6 +1568,36 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       } finally {
         await ikinciOnay(true);
       }
+    });
+
+    test('istek beklerken eşitlenecek bir şey kalmasa da emir listede "onay bekliyor" durur; geri çekilince düşer', async () => {
+      const u = await kendiUrunu('ORN-I-9');
+      const e = await al('ORN-I9', u.kod, DUZ);
+      await onaylaYazan(e, await istegi(e, { hammadde: 'dusme' }));
+      const satiri = async () => (await listesi()).satirlar.find((x) => x.uretimEmriId === e.id);
+      assert.equal(await satiri(), undefined);
+      await ilerlet(e, [125, 60, 20]);
+      const id = await istegi(e, { hammadde: 'dusme' });
+      await ilerlet(e, [100, 60, 20]);
+      const s = await satiri();
+      assert.deepEqual([s?.onayBekliyor, s?.fark, s?.gecmis, s?.kalan, s?.engel], [true, 0, 0, false, null]);
+      assert.equal((await istekte(e, id, 'geri-cek', {}, c.yazan)).statusCode, 200);
+      assert.equal(await satiri(), undefined);
+    });
+
+    test('ret nedeni, ardından tek kişiyle yazılan devreye almayla kalkar', async () => {
+      const u = await kendiUrunu('ORN-I-10');
+      const e = await al('ORN-I10', u.kod, DUZ);
+      const id = await istegi(e, { hammadde: 'dusme' });
+      assert.equal((await istekte(e, id, 'reddet', { gerekce: 'ORN adet yanlış' })).statusCode, 200);
+      assert.equal((await onizle(e)).sonRet?.neden, 'ORN adet yanlış');
+      await ikinciOnay(false);
+      try {
+        await yaz(e, { hammadde: 'dusme' });
+      } finally {
+        await ikinciOnay(true);
+      }
+      assert.equal((await onizle(e)).sonRet, null);
     });
 
     test('aynı anda iki onaydan, onay ile geri çekmeden ve iki istekten yalnız biri geçer', async () => {

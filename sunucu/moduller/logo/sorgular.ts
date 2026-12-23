@@ -194,11 +194,13 @@ export interface GidenIzlemeSatiri {
 const IZLEME_ALANLARI = `belge_turu AS "belgeTuru", belge_no AS "belgeNo", deneme_sayisi AS "denemeSayisi", son_deneme AS "sonDeneme",
   son_sonuc AS "sonSonuc", son_hata AS "sonHata", sonraki_deneme AS "sonrakiDeneme"`;
 const IZLEME_KOSULU = `(son_sonuc IS NULL OR son_sonuc NOT IN ('gonderildi', 'zaten-vardi'))`;
+// 4760: kişinin göndermediği ya da vazgeçtiği devreye alma fişi bekleyen belge değildir.
+const FIS_IZLEME_KOSULU = `${IZLEME_KOSULU} AND (belge_turu NOT IN ('devreye-sarf', 'devreye-giris') OR istek_bekliyor OR son_sonuc <> 'silindi')`;
 export function gidenIzlemeSatirlari(db: Db, sinir: number): Promise<GidenIzlemeSatiri[]> {
   return db.sorgu<GidenIzlemeSatiri>(
     `SELECT * FROM (
        SELECT ${IZLEME_ALANLARI}, islem FROM logo_giden WHERE ${IZLEME_KOSULU}
-       UNION ALL SELECT ${IZLEME_ALANLARI}, 'gonder' AS islem FROM logo_malzeme_fisi_giden WHERE ${IZLEME_KOSULU}
+       UNION ALL SELECT ${IZLEME_ALANLARI}, 'gonder' AS islem FROM logo_malzeme_fisi_giden WHERE ${FIS_IZLEME_KOSULU}
        UNION ALL SELECT ${IZLEME_ALANLARI}, 'gonder' AS islem FROM logo_irsaliye_giden WHERE ${IZLEME_KOSULU}
      ) g ORDER BY "sonDeneme" NULLS FIRST, "belgeTuru", "belgeNo" LIMIT $1`,
     [sinir],
@@ -535,6 +537,23 @@ export async function fisIstegiKapat(db: Db, tur: FisTuru, id: number): Promise<
   await db.sorgu('UPDATE logo_malzeme_fisi_giden SET istek_bekliyor = false WHERE belge_turu = $1 AND belge_no = $2 AND istek_bekliyor', [tur, id]);
 }
 
+// 4760 D4: gönderim isteğinden vazgeçilir. Tek ifadedir: tur aynı satırı okuyorsa biri diğerini bekler. Satır henüz yoksa isteği işlenmiş olarak
+// açılır; yoksa isteği akıştan o sırada okuyan tur vazgeçilen fişi sıraya alırdı. Fiş Logo'ya gitmiş olabilirse (niyet) hiçbir şey değişmez ve false
+// döner; logodakiDurur: Logo'da kaydı olan fişin bekleyen yenilemesi de bırakılmaz.
+export async function fisIstegindenVazgec(db: Db, tur: FisTuru, id: number, istek: string, logodakiDurur: boolean): Promise<boolean> {
+  return (await db.sorgu(
+    `INSERT INTO logo_malzeme_fisi_giden AS g (belge_turu, belge_no, son_istek) VALUES ($1, $2, $3)
+     ON CONFLICT (belge_turu, belge_no) DO UPDATE SET istek_bekliyor = false, son_istek = EXCLUDED.son_istek
+       WHERE g.niyet_zamani IS NULL AND ($4 OR g.logo_kayit_no IS NULL)
+     RETURNING 1 AS x`, [tur, id, istek, !logodakiDurur])).length === 1;
+}
+
+// Elle istekle giden fişin niyeti yalnız istek hâlâ bekliyorsa yazılır: tur satırı okuduktan sonra vazgeçildiyse false, o tur istek atmaz.
+export async function istekliNiyetYaz(db: Db, tur: FisTuru, id: number, zaman: Date): Promise<boolean> {
+  return (await db.sorgu(
+    'UPDATE logo_malzeme_fisi_giden SET niyet_zamani = $3 WHERE belge_turu = $1 AND belge_no = $2 AND istek_bekliyor RETURNING 1 AS x', [tur, id, zaman])).length === 1;
+}
+
 // Logo'yla eşitlenecek fişler: otomatik türde bekleyen her fiş, elle türde yalnız isteği olan. Zamanı gelenler önce, sonra eski fiş.
 export function malzemeFisiKuyrugu(db: Db, a: { otomatik: readonly FisTuru[]; elle: readonly FisTuru[]; sinir: number }): Promise<{ tur: FisTuru; id: number }[]> {
   return db.sorgu<{ tur: FisTuru; id: number }>(
@@ -553,7 +572,7 @@ export async function fisGidenDurumlari(db: Db, fisler: readonly { tur: FisTuru;
   const satirlar = await db.sorgu<FisGidenDurumu & { tur: FisTuru; id: number }>(
     `SELECT belge_turu AS tur, belge_no AS id, kaynak_degisiklik AS "kaynakDegisiklik", bekleyen_degisiklik AS bekleyen, istek_bekliyor AS "istekBekliyor",
             logo_kayit_no AS "logoKayitNo", son_sonuc AS "sonSonuc", son_hata AS "sonHata", son_deneme AS "sonDeneme", sonraki_deneme AS "sonrakiDeneme",
-            deneme_sayisi AS "denemeSayisi", ardisik_hata AS "ardisikHata"
+            deneme_sayisi AS "denemeSayisi", ardisik_hata AS "ardisikHata", ${zamanMetni('son_istek')} AS "sonIstek", niyet_zamani IS NOT NULL AS "niyetVar"
        FROM logo_malzeme_fisi_giden g
        JOIN unnest($1::text[], $2::int[]) AS q (tur, id) ON q.tur = g.belge_turu AND q.id = g.belge_no`,
     [fisler.map((f) => f.tur), fisler.map((f) => f.id)],

@@ -12,6 +12,7 @@ import { App } from './App.tsx';
 import { HataSiniri } from './ortak/arayuz/HataSiniri.tsx';
 import { firmaLogoParcalariniKur } from './ortak/arayuz/firma-logo-yuvasi.tsx';
 import { malzemeLogoParcalariniKur } from './ortak/arayuz/malzeme-logo-yuvasi.tsx';
+import { devreyeFisiParcalariniKur } from './ortak/arayuz/devreye-fisleri-yuvasi.tsx';
 import { uretimGirisiEkraniniKur } from './ortak/arayuz/uretim-girisi-yuvasi.tsx';
 import { servisCalisaniKaydet } from './ortak/pwa/kayit.ts';
 import { cihazNabziniBaslat } from './ortak/veri/cihaz-nabzi.ts';
@@ -25,6 +26,11 @@ firmaLogoParcalariniKur(FIRMA_LOGO_PARCALARI);
 firmaParcalariniKur(KALITE_FIRMA_PARCALARI, SATIN_ALMA_FIRMA_PARCALARI);
 // 4770: Üretim akışı > Üretim girişi stoktan gelir (aynı kat kuralı); yalnız açılınca iner.
 uretimGirisiEkraniniKur(lazy(() => import('./moduller/stok/uretim-girisi/UretimGirisi.tsx').then((m) => ({ default: m.UretimGirisi }))));
+// 4760 D4: emrin Fişler sekmesindeki devreye alma fişleri de stoktan gelir (aynı kat kuralı).
+devreyeFisiParcalariniKur({
+  Fisler: lazy(() => import('./moduller/stok/DevreyeFisleri.tsx').then((m) => ({ default: m.DevreyeFisleri }))),
+  DuzeltPenceresi: lazy(() => import('./moduller/stok/DevreyeFisleri.tsx').then((m) => ({ default: m.DevreyeDuzeltPenceresi }))),
+});
 
 const kok = document.getElementById('kok');
 if (!kok) throw new Error('#kok bulunamadı');

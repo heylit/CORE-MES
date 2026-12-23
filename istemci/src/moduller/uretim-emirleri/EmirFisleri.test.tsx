@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import type { MrpIhtiyaciCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { EmirFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeFisi, EmirFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { devreyeFisiParcalariniKur } from '../../ortak/arayuz/index.ts';
 import { EmirFisleri } from './EmirFisleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
@@ -11,7 +12,7 @@ const kart = (tur: EmirFisleriCevabi['kartlar'][number]['tur'], p: Partial<EmirF
 });
 const hareket = (id: number, tur: 'sarf' | 'fire', kaynak: 'terminal' | 'elle', miktar = '4') => ({
   id, zaman: '2030-01-02T08:00:00Z', tur, geriAlma: false, belgeNo: tur === 'sarf' ? 'SR-000101' : 'FR-000102', malzemeId: 7, malzemeKod: 'ORN-HM-01',
-  malzemeAd: 'Örnek çubuk', birim: 'adet', partiEtiketi: 'ORN-LOT-1', miktar, kaynakKonumKod: 'ORN-A1', hedefKonumKod: null, opNo: 10, kaynak, kisiAd: 'Örnek Kişi', aciklama: null,
+  malzemeAd: 'Örnek çubuk', birim: 'adet', partiEtiketi: 'ORN-LOT-1', miktar, kaynakKonumKod: 'ORN-A1', hedefKonumKod: null, opNo: 10, kaynak, kisiAd: 'Örnek Kişi', aciklama: null, duzeltilebilir: false,
 });
 const rezerve = (id: number, miktar: string, aciklama: string) => ({
   ...hareket(id, 'sarf', 'elle', miktar), tur: 'rezerve' as const, belgeNo: null, partiEtiketi: null, kaynakKonumKod: null, opNo: null, kaynak: 'emir' as const, aciklama,
@@ -25,6 +26,7 @@ const cevap = (dolu: boolean): EmirFisleriCevabi => ({
     kart('rezerve', dolu ? { belgeSayisi: 0, satirSayisi: 2, toplam: '0', birim: 'adet', sonHareket: '2030-01-03T08:00:00Z' } : {}),
   ],
   hareketler: dolu ? [hareket(1, 'sarf', 'terminal'), hareket(2, 'fire', 'elle', '1'), rezerve(1, '6', 'Emir açılışı'), rezerve(2, '-6', 'Emir iptal edildi')] : [],
+  devreyeFisleri: [],
 });
 const mrp: MrpIhtiyaciCevabi = {
   hesaplanan: '2030-01-02T08:00:00Z', stokGorunur: false, satinAlmaGorunur: false, urunsuzEmir: 0,
@@ -53,7 +55,7 @@ describe('Emrin fişleri (3175)', () => {
   it('devreye alma kartı ve süzgeci yalnız devreye alınmış emirde; satırlarına süzülür (4760)', async () => {
     const dolu = cevap(true);
     const devreye: EmirFisleriCevabi['hareketler'][number] = { ...hareket(9, 'sarf', 'elle', '7'), tur: 'devreye', belgeNo: 'DS-000009' };
-    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, { kartlar: [...dolu.kartlar, kart('devreye', { no: 'DS-000009', belgeSayisi: 1, satirSayisi: 1 })], hareketler: [...dolu.hareketler, devreye] }) });
+    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, { ...dolu, kartlar: [...dolu.kartlar, kart('devreye', { no: 'DS-000009', belgeSayisi: 1, satirSayisi: 1 })], hareketler: [...dolu.hareketler, devreye] }) });
     ac(ekran(false), '/e/3');
     fireEvent.click(await screen.findByRole('button', { name: /Devreye alma.*DS-000009/ }));
     const tablo = screen.getByRole('table', { name: 'ORN-E1 malzeme hareketleri' });
@@ -142,5 +144,56 @@ describe('Emrin fişleri (3175)', () => {
     ac(ekran(false), '/e/3');
     await screen.findByText('Stok okuma yetkiniz yok.');
     expect(screen.queryByRole('region', { name: 'Emrin fişleri' })).toBeNull();
+  });
+});
+
+describe('Devreye alma fişleri bölümü (4760 D4)', () => {
+  const FIS: DevreyeFisi = {
+    id: 9, no: 'DS-000009', tur: 'devreye_sarf', acilis: '2030-01-02T08:00:00Z', satirlar: [], logodaEski: false, istekBekliyor: false, gonderilebilir: true, vazgecilebilir: false, surum: 4,
+    logo: { durum: 'gonderilmez', gonderimSekli: 'elle', neden: null, kayitNo: null, sonDeneme: null, sonrakiDeneme: null, denemeSayisi: 0, ardisikHata: 0 },
+  };
+  const YONETICI = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'ayarlar.yaz' as const] };
+  const veri = (devreyeFisleri: DevreyeFisi[]): EmirFisleriCevabi => ({
+    ...cevap(false), devreyeFisleri,
+    hareketler: [{ ...hareket(41, 'sarf', 'elle', '50'), tur: 'devreye', duzeltilebilir: true }, { ...hareket(42, 'sarf', 'elle', '45'), tur: 'devreye', aciklama: 'ORN yanlış lot' }],
+  });
+  const kur = () => {
+    devreyeFisiParcalariniKur({ Fisler: ({ fisler }) => <p>ORN fişler: {fisler.map((f) => f.no).join()}</p>, DuzeltPenceresi: ({ hareketId, kapat }) => <button type="button" onClick={kapat}>ORN pencere {hareketId}</button> });
+  };
+  afterEach(() => { devreyeFisiParcalariniKur(null); });
+
+  it('bölüm yalnız devreye alınmış emirde; Düzelt yalnız düzeltilebilir satırda, ayar yazana', async () => {
+    kur();
+    sunucuKur(YONETICI, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, veri([FIS])) });
+    ac(ekran(false), '/e/3');
+    expect(await screen.findByText('ORN fişler: DS-000009')).toBeTruthy();
+    // Ayrı sütun geniş ekranda tabloyu karta düşürüyordu: düğme not hücresinde durur.
+    expect(screen.queryByRole('columnheader', { name: 'İşlem' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Düzelt' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN pencere 41' }));
+    expect(screen.queryByRole('button', { name: /ORN pencere/ })).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, veri([])) });
+    ac(ekran(false), '/e/3');
+    await screen.findByRole('table', { name: 'ORN-E1 malzeme hareketleri' });
+    expect(screen.queryByRole('region', { name: 'Devreye alma fişleri' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Düzelt' })).toBeNull();
+  });
+
+  it('devreye alma kartında Logo rozeti yoktur; durum fiş başına kendi listesindedir', async () => {
+    const v = veri([FIS]);
+    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, { ...v, kartlar: [...v.kartlar, kart('devreye', { no: 'DS-000009', belgeSayisi: 1, satirSayisi: 1, sonHareket: '2030-01-02T08:00:00Z' })] }) });
+    ac(ekran(false), '/e/3');
+    const devreye = await screen.findByRole('button', { name: /DS-000009/ });
+    expect(devreye.textContent).not.toContain('Logo');
+    expect(screen.getByRole('button', { name: /^.*Rezerve.*Logo'ya gitmez/ })).toBeTruthy();
+  });
+
+  it('parçalar kurulmamışsa bölüm de düğme de yoktur', async () => {
+    sunucuKur(YONETICI, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, veri([FIS])) });
+    ac(ekran(false), '/e/3');
+    await screen.findByRole('table', { name: 'ORN-E1 malzeme hareketleri' });
+    expect(screen.queryByRole('region', { name: 'Devreye alma fişleri' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Düzelt' })).toBeNull();
   });
 });

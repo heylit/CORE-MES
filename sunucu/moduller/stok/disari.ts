@@ -11,6 +11,7 @@ import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
+import * as devreyeFisi from './devreye-fisi.ts';
 import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
@@ -447,6 +448,9 @@ export type { FisDegisikligi, LogoDurumuSorusu, LogoIcinFis, MalzemeFisiLogoCozu
 export const malzemeFisiDegisiklikleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }) => malzemeFisi.malzemeFisiDegisiklikleri(db, a);
 export const logoIcinMalzemeFisleri = (db: Db, idler: readonly number[]) => malzemeFisi.logoIcinFisler(db, idler);
 export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => malzemeFisi.emirlerinFisKimlikleri(db, emirIdler);
+// 4760 D4: devreye alma fişinin Logo durumu ve bekleyen gönderimin kapatılması.
+export const devreyeLogoCozucusu = (c: devreyeFisi.DevreyeLogoCozucusu): void => devreyeFisi.devreyeLogoCozucusuKaydet(c);
+export const devreyeLogoVazgecici = (c: devreyeFisi.DevreyeLogoVazgecici): void => devreyeFisi.devreyeLogoVazgeciciKaydet(c);
 export const malzemeFisiLogoCozucusu = (cozucu: malzemeFisi.MalzemeFisiLogoCozucusu): void => malzemeFisi.malzemeFisiLogoCozucusuKaydet(cozucu);
 
 // Depo çıkışında fason gidiş kaydını üretim emri yazar; bağ sunucu/kablolama.ts'de kurulur.

@@ -32,6 +32,7 @@ import { statulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { akisDuzeltGovdesi, akisDuzeltYerleriCevabi, akisDuzeltYerleriSorgusu } from '#paylasilan/sozlesme/stok-akis-duzelt.ts';
 import { STOK_ESLEME_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
+import { devreyeDuzeltCevabi, devreyeDuzeltGovdesi, devreyeFisi, devreyeHareketiCevabi, devreyeHareketiSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { defterFarklariCevabi, malzemeFisiAyrintiCevabi, malzemeFisiGonderGovdesi, malzemeFisiOzeti, malzemeFisleriCevabi, malzemeFisleriSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { malKabulSatirlariCevabi, malKabulSatirlariSorgusu } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
 import { irsaliyeBelgeleriCevabi, irsaliyeBelgeParametresi, irsaliyeEkleGovdesi, irsaliyeParametresi } from '#paylasilan/sozlesme/stok-irsaliye.ts';
@@ -50,6 +51,7 @@ import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
 import { emrinFisleri } from './emir-fisleri.ts';
+import { devreyeFisiGonder, devreyeFisindenVazgec } from './devreye-fisi.ts';
 import { emirMalzemesiHazirla } from './servis/emir-isleri.ts';
 import { parcaHazirla, parcaHazirlaBilgisi } from './servis/parca-hazirla.ts';
 import { uretimeVerBilgisi } from './servis/uretime-ver.ts';
@@ -368,6 +370,15 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/malzeme-fisleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: malzemeFisiAyrintiCevabi, isle: ({ db, parametre }) => s.malzemeFisiAyrintisiOku(db, parametre.id) }),
   uc({ yontem: 'POST', yol: '/stok/malzeme-fisleri/:id/gonder', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: malzemeFisiGonderGovdesi, cevap: malzemeFisiOzeti,
     isle: ({ db, kullanici, parametre, govde }) => mf.malzemeFisiGonder(db, kullanici.id, parametre.id, govde) }),
+  // 4760 D4: devreye alma fişi yalnız kişi gönderince Logo'ya gider; satırını devreye alan gibi yalnız yönetici düzeltir (sunucu rolü ayrıca denetler).
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/devreye-fisleri/:id/gonder', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: surumGovdesi, cevap: devreyeFisi,
+    isle: ({ db, kullanici, parametre, govde }) => devreyeFisiGonder(db, kullanici.id, parametre.id, govde) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, yol: '/stok/devreye-fisleri/:id/vazgec', yetki: 'stok.malzeme-fisi-gonder', parametre: kimlikParametresi, govde: surumGovdesi, cevap: devreyeFisi,
+    isle: ({ db, parametre, govde }) => devreyeFisindenVazgec(db, parametre.id, govde) }),
+  uc({ yontem: 'GET', yol: '/stok/devreye-hareketleri/:id', yetki: 'ayarlar.yaz', parametre: kimlikParametresi, sorgu: devreyeHareketiSorgusu, cevap: devreyeHareketiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => s.devreyeHareketi(db, kullanici.id, parametre.id, sorgu.malzemeId ?? null) }),
+  uc({ yontem: 'POST', tekrarKorumali: true, kilitlenmedeYinele: true, yol: '/stok/devreye-hareketleri/:id/duzelt', yetki: 'ayarlar.yaz', parametre: kimlikParametresi, govde: devreyeDuzeltGovdesi,
+    cevap: devreyeDuzeltCevabi, isle: ({ db, kullanici, parametre, govde }) => s.devreyeHareketiDuzelt(db, kullanici.id, parametre.id, govde) }),
   uc({ yontem: 'GET', yol: '/stok/fisler/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: fisAyrintiCevabi, isle: ({ db, parametre }) => s.fisAyrintisi(db, parametre.id) }),
 
   // Toplama: liste açılınca en eski girişten gözlere ayrılır ve rotaya dizilir; her adım toplanınca çıkış yazılır.

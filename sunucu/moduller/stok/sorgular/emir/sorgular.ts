@@ -216,6 +216,8 @@ export interface EmirHareketiHam {
   partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;
   kaynakKonumKod: string | null; hedefKonumKod: string | null; isEmriId: number | null; akis: string | null; kisiId: number;
   malzemeFisiId: number | null; devreyeFisi: DevreyeFisiTuru | null; teslimNo: string | null;
+  // Devreye alma satırında: geri alınmış mı ve düzeltmeyle yazıldıysa gerekçesi (4760).
+  geriAlindi: boolean; duzeltme: string | null;
 }
 export const emrinHareketleri = (db: Db, emirId: number): Promise<EmirHareketiHam[]> => db.sorgu(
   `SELECT h.id, ${zamanMetni('h.zaman')} AS zaman, h.tur, a.tur AS "asilTur", a.cikis_nedeni AS "cikisNedeni", a.giris_kaynagi AS "girisKaynagi",
@@ -223,6 +225,7 @@ export const emrinHareketleri = (db: Db, emirId: number): Promise<EmirHareketiHa
      p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", kk.kod AS "kaynakKonumKod", hk.kod AS "hedefKonumKod", a.is_emri_id AS "isEmriId",
      (SELECT f.akis FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id WHERE hs.hareket_id = h.id) AS akis, h.kisi_id AS "kisiId",
      mf.id AS "malzemeFisiId", CASE WHEN mf.devreye_alma_id IS NOT NULL THEN mf.tur END AS "devreyeFisi",
+     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi", (SELECT d.gerekce FROM stok_devreye_duzeltmesi d WHERE d.yeni_hareket_id = h.id) AS duzeltme,
      (SELECT t.no FROM stok_teslim t WHERE t.hareket_id = a.id) AS "teslimNo"
    FROM stok_hareketi h
    JOIN stok_hareketi a ON a.id = COALESCE(h.geri_alinan_id, h.id)

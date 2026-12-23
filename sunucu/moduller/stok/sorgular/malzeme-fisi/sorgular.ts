@@ -3,7 +3,7 @@ import type { Dilim, SiralamaIstegi } from '#cekirdek/liste.ts';
 import { siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { KaliteDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
+import type { DevreyeFisiTuru, DevreyeLogoFisi, KaliteDurumu, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { FIS_DEGISTI, HAREKET_BAGLARI, HAREKET_SECIMI, MAL_KABUL_SECIMI, etkinAmbarSql } from '../ortak/sorgular.ts';
 import type { HareketHam, MalKabulHam } from '../depo/sorgular.ts';
 
@@ -24,7 +24,7 @@ const MALZEME_FISI_SECIMI = `SELECT f.id, f.tur, f.uretim_emri_id AS "uretimEmri
   ${zamanMetni('f.degisiklik_zamani')} AS "degisiklikZamani", ${zamanMetni('f.gonderim_istegi')} AS "gonderimIstegi", f.surum FROM stok_malzeme_fisi f`;
 export const MALZEME_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'f.acilis' }, ikincil: 'f.id', varsayilan: { sutun: 'f.acilis', yon: 'azalan' } };
 export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined; malzemeId?: number | undefined }
-// 4760: devreye alma fişi yalnız emrin Fişler sekmesindedir; Belgeler listesi, kimlikle okuma ve Logo'ya giden değişiklik akışı görmez.
+// 4760: devreye alma fişi yalnız emrin Fişler sekmesindedir; Belgeler listesi ve kimlikle okuma görmez.
 const DEVREYE_DISI = 'f.devreye_alma_id IS NULL';
 function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; degerler: unknown[] } {
   const kosullar: string[] = [DEVREYE_DISI];
@@ -107,9 +107,9 @@ export const malKabullerBul = (db: Db, idler: readonly number[]): Promise<MalKab
   db.sorgu(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = ANY($1::int[]) ORDER BY m.id`, [[...idler]]);
 export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]): Promise<MalzemeFisiHam[]> =>
   db.sorgu(`${MALZEME_FISI_SECIMI} WHERE f.uretim_emri_id = ANY($1::int[]) ORDER BY f.id`, [[...emirIdler]]);
-// Değişiklik akışı: (zaman, kimlik) sırasıyla verilen noktadan sonra değişen fişler.
-export const degisenMalzemeFisleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<MalzemeFisiHam[]> =>
-  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE ${DEVREYE_DISI} AND ($1::timestamptz IS NULL OR (f.degisiklik_zamani, f.id) > ($1::timestamptz, $2::int))
+// Değişiklik akışı: (zaman, kimlik) sırasıyla verilen noktadan sonra değişen fişler. Devreye alma fişi yalnız kişi göndermişse akışa girer (4760).
+export const degisenMalzemeFisleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<(Omit<MalzemeFisiHam, 'tur'> & { tur: MalzemeFisiTuru | DevreyeLogoFisi })[]> =>
+  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE (${DEVREYE_DISI} OR (f.tur <> 'devreye_ara' AND f.gonderim_istegi IS NOT NULL)) AND ($1::timestamptz IS NULL OR (f.degisiklik_zamani, f.id) > ($1::timestamptz, $2::int))
     ORDER BY f.degisiklik_zamani, f.id LIMIT $3`, [a.zaman, a.id, a.sinir]);
 
 // Fişin net satırları: hareketler geri almalarıyla birlikte toplanır, sıfır satır düşer. Ambar fişinde satır depo çiftine göre ayrılır
@@ -135,6 +135,23 @@ export const malzemeFisininHareketleri = (db: Db, fisId: number): Promise<Hareke
 export const gonderimIstegiYaz = (db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> => db.tek(
   `UPDATE stok_malzeme_fisi f SET gonderim_istegi = now(), gonderim_isteyen_kisi_id = $3, ${FIS_DEGISTI}, surum = f.surum + 1
    WHERE f.id = $1 AND f.surum = $2 RETURNING f.id`, [id, surum, kisiId]);
+// Bekleyen istek geri çekilir; satırlar değişmediği için değişiklik sayılmaz.
+export const gonderimIstegiKapat = (db: Db, id: number, surum: number): Promise<{ id: number } | null> => db.tek(
+  'UPDATE stok_malzeme_fisi SET gonderim_istegi = NULL, gonderim_isteyen_kisi_id = NULL, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id', [id, surum]);
+
+// 4760 D4: devreye alma fişleri. Fiş emre değil devreye almaya bağlıdır; emir fişin hareketlerinden okunur.
+export type DevreyeFisiHam = Omit<MalzemeFisiHam, 'tur'> & { tur: DevreyeFisiTuru };
+const DEVREYE_FISI_SECIMI = MALZEME_FISI_SECIMI.replace('f.uretim_emri_id AS',
+  '(SELECT h.uretim_emri_id FROM stok_malzeme_fisi_hareketi l JOIN stok_hareketi h ON h.id = l.hareket_id WHERE l.fis_id = f.id AND h.uretim_emri_id IS NOT NULL LIMIT 1) AS');
+export const devreyeFisleriBul = (db: Db, idler: readonly number[]): Promise<DevreyeFisiHam[]> =>
+  db.sorgu(`${DEVREYE_FISI_SECIMI} WHERE f.devreye_alma_id IS NOT NULL AND f.id = ANY($1::int[]) ORDER BY f.id`, [[...idler]]);
+export const devreyeFisleriKilitle = (db: Db, idler: readonly number[]): Promise<DevreyeFisiHam[]> =>
+  db.sorgu(`${DEVREYE_FISI_SECIMI} WHERE f.devreye_alma_id IS NOT NULL AND f.id = ANY($1::int[]) ORDER BY f.id FOR UPDATE OF f`, [[...idler]]);
+export const almaninDevreyeFisleri = (db: Db, devreyeAlmaId: number): Promise<DevreyeFisiHam[]> =>
+  db.sorgu(`${DEVREYE_FISI_SECIMI} WHERE f.devreye_alma_id = $1 ORDER BY f.id`, [devreyeAlmaId]);
+export const emrinDevreyeFisleri = (db: Db, emirId: number): Promise<DevreyeFisiHam[]> =>
+  db.sorgu(`${DEVREYE_FISI_SECIMI} WHERE f.devreye_alma_id IS NOT NULL AND EXISTS (SELECT 1 FROM stok_malzeme_fisi_hareketi l JOIN stok_hareketi h ON h.id = l.hareket_id
+    WHERE l.fis_id = f.id AND h.uretim_emri_id = $1) ORDER BY f.id`, [emirId]);
 export const malzemeFisiVarMi = async (db: Db, id: number): Promise<boolean> =>
   (await db.tek('SELECT 1 AS var FROM stok_malzeme_fisi WHERE id = $1', [id])) !== null;
 
