@@ -42,6 +42,18 @@ describe('Stoka tamamla', () => {
     expect(screen.getByText('Atanmamış')).toBeTruthy();
   });
 
+  it('4760: devreye alırken “girme” denen parça varsa neden önerilmediği yazar; yoksa cümle yok', async () => {
+    const yetkili = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris' as const, 'stok.cikis' as const] };
+    const uc = (girmeyen: number) => ({ ...yollar, 'GET /stok/uretim-emirleri/3/tamamlama': () => { const t = tamamlama('3'); return json(200, { ...t, cikti: { ...t.cikti, girmeyen } }); } });
+    sunucuKur(yetkili, uc(4));
+    ac(ev, '/ev/3');
+    expect((await screen.findByText(/girecek 3 adet/)).textContent).toContain('Devreye alırken 4 parça için “girme” denmiş (zaten kayıtlı ya da sevk edilmiş); yeniden girilmez.');
+    cleanup();
+    sunucuKur(yetkili, uc(0));
+    ac(ev, '/ev/3');
+    expect((await screen.findByText(/girecek 3 adet/)).textContent).not.toContain('girme');
+  });
+
   it('3437: alternatifle ikame edilen bileşende "Alternatif: <kod> (istenen <kod>)" notu çıkar; ikamesiz bileşende not yok', async () => {
     const ikameli = { ...SARF, malzemeId: 602, malzemeAd: 'Deneme alternatif çubuk', ikame: { kod: 'ORN-HM-002-A1', istenenKod: 'ORN-HM-002' } };
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris', 'stok.cikis'] }, {

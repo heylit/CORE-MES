@@ -3,6 +3,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { CikisNedeni, DevreyeFisiTuru, HareketTuru, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { devreyeFisiSql } from '../ortak/sorgular.ts';
 import { SMARTES_DEVRI } from '../smartes-devri/sorgular.ts';
+import { URETIM_SAYIMI } from '../uretim/sorgular.ts';
 
 // 4760: SmartES'te ilerlemiş emrin devreye almasının stok okumaları.
 const GERI_ALINMAMIS = 'NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)';
@@ -28,7 +29,6 @@ export const emrinStatuNeti = async (db: Db, g: { uretimEmriId: number; malzemeI
 
 // Emrin ürününün depoya sayım dışı yolla girmiş, geri alınmamış miktarı: elle giriş, doğrudan sevkin girişi, açılış devri. Canlı sayımın
 // girişi kendi sayımının karşılığıdır, devreye almanınki karara bağlanan adettedir; ikisi de burada sayılmaz.
-const URETIM_SAYIMI = 'Üretim sayımı · emir ';
 export const sayimDisiUrunGirisi = async (db: Db, g: { uretimEmriId: number; malzemeId: number }): Promise<string> =>
   (await db.tek<{ m: string }>(
     `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h

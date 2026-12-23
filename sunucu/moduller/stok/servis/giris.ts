@@ -21,6 +21,7 @@ import {
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, malKabulDonusumu, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
+import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
@@ -557,7 +558,7 @@ export async function uretimGirisi(db: Db, kisiId: number, g: UretimGirisiKomutu
   const kesir = uretimGirisiKesirEngeli(miktar, o.birim?.toLocaleLowerCase('tr') === 'adet' || e?.malzemeNo === malzemeId);
   if (kesir) throw dogrulama(kesir, 'miktar');
   if (e !== null && e.malzemeNo === malzemeId) {
-    const asim = uretimGirisiEngeli(uretimGirisiHedefi(e.durum, e.saglamAdet, e.adet), await sorgular.emirUretimGirisi(db, emir, malzemeId), miktar);
+    const asim = uretimGirisiEngeli(uretimGirisiHedefi(e.durum, e.saglamAdet, e.adet), await sorgular.emirUretimGirisi(db, emir, malzemeId), miktar, await girmeyenBitmis(db, emir));
     if (asim) throw dogrulama(asim, 'miktar');
   }
   return korumali(async () => {

@@ -66,6 +66,14 @@ export const kapananBitmis = async (db: Db, uretimEmriId: number): Promise<numbe
   `SELECT COALESCE(sum(s.adet), 0)::int AS adet FROM smartes_devreye_alma a JOIN smartes_devreye_alma_satiri s ON s.devreye_alma_id = a.id AND s.tur = 'bitmis'
     WHERE a.uretim_emri_id = $1 AND ${GERI_ALINMAMIS('a.id')}`, [uretimEmriId]))!.adet;
 
+// "girme" denen bitmiş parça, emir başına: depoya bu emrin üretim girişi olarak girmeyecek adet. Olmayan emir haritada yoktur.
+export async function girmeyenBitmisler(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+  if (emirIdleri.length === 0) return new Map();
+  return new Map((await db.sorgu<{ emir: number; adet: number }>(
+    `SELECT a.uretim_emri_id AS emir, sum(s.adet)::int AS adet FROM smartes_devreye_alma a JOIN smartes_devreye_alma_satiri s ON s.devreye_alma_id = a.id AND s.tur = 'bitmis'
+      WHERE a.uretim_emri_id = ANY($1::int[]) AND a.bitmis_karari = 'girme' AND ${GERI_ALINMAMIS('a.id')} GROUP BY 1`, [[...emirIdleri]])).map((x) => [x.emir, x.adet]));
+}
+
 // Emrin geri alınmamış son devreye alması.
 export async function sonDevreyeAlmalar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { kalan: boolean; gecmisAdet: number; bitmisSoruldu: boolean }>> {
   if (emirIdleri.length === 0) return new Map();

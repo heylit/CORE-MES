@@ -62,11 +62,12 @@ export function eksiKaliteEngeli(kalite: readonly { kaliteDurumu: KaliteDurumu; 
   return `Bu gözdeki parça serbest değil: ${neden}. Eksi onayı kalite kararını aşmaz; serbest bırakma Kalite Merkezi kararıyla olur.`;
 }
 // 21.4: üretim girişi emrin sağlam adedini (bitmemiş emirde adedini) aşmaz. Girilen, emrin bütün üretim girişleridir: terminal sayımı,
-// tamamlama ve elle giriş; geri alınanlar düşülmüştür.
-export function uretimGirisiEngeli(hedefAdet: number, girilen: string, miktar: string): string | null {
-  const kalan = BigInt(hedefAdet) * 1000n - binde(girilen);
+// tamamlama ve elle giriş; geri alınanlar düşülmüştür. girmeyen: devreye alırken "girme" denen parça (4760); o da kalandan düşer.
+export function uretimGirisiEngeli(hedefAdet: number, girilen: string, miktar: string, girmeyen = 0): string | null {
+  const kalan = BigInt(hedefAdet - girmeyen) * 1000n - binde(girilen);
   if (binde(miktar) <= kalan) return null;
-  return `Üretim girişi emrin girilmemiş adedini (${bindenMetin(kalan > 0n ? kalan : 0n)}) aşamaz.`;
+  const neden = girmeyen === 0 ? '' : `; devreye alırken ${String(girmeyen)} parça için “girme” denmiş`;
+  return `Üretim girişi emrin girilmemiş adedini (${bindenMetin(kalan > 0n ? kalan : 0n)}) aşamaz${neden}.`;
 }
 
 // K14 a: başlamamış emirde üretim yoktur; giriş yalnız kayıtlı sağlam adet kadar olur. Başlamış emirde sağlam adet yazılana kadar
@@ -2141,15 +2142,16 @@ export interface IstasyonEksisi { malzeme: string; konum: string; miktar: bigint
 // taşıma ya da fire çıkışıyla (ikisi de fişli) kapatılır. Sağlamsız emirde giriş gerekmez ama istasyonda kalan bakiye yine kapatılır.
 export interface IstasyonArtisi { malzeme: string; konum: string; miktar: bigint; statulu: boolean }
 export function kapanisStoguIslendi(g: {
-  adet: number; saglamAdet: number | null; girilen: bigint; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
+  adet: number; saglamAdet: number | null; girilen: bigint; girmeyen?: number; istasyonEksileri: readonly IstasyonEksisi[]; istasyonArtilari: readonly IstasyonArtisi[];
 }): KapanisMaddeBilgisi {
   // 3992: statülü stok taşımaya ve çıkışa kapalıdır (STK-S3); kapatmanın ilk adımı statüyü serbeste çevirmektir, metin bunu söyler.
   const yol = g.istasyonArtilari.some((x) => x.statulu) ? 'statülüyü önce Stok > malzeme ayrıntısında Serbeste çevir ile Serbest\'e çevirin, sonra depoya taşıyın ya da fire çıkışı yapın' : 'depoya taşıyın ya da fire çıkışı yapın';
   const artilar = g.istasyonArtilari.length === 0 ? [] : [`istasyonda kalan: ${g.istasyonArtilari.map((x) => `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ' (statülü)' : ''}`).join(', ')} (${yol})`];
   if (g.saglamAdet === 0) return artilar.length === 0 ? { durum: 'gerekmez', ayrinti: 'Sağlam parça yok' } : { durum: 'eksik', ayrinti: ['Sağlam parça yok', ...artilar].join('; ') };
   const hedef = BigInt(g.saglamAdet ?? g.adet) * 1000n;
-  const giris = `${bindenMetin(g.girilen)} / ${bindenMetin(hedef)} stoğa girdi`;
-  if (g.girilen >= hedef && g.istasyonEksileri.length === 0 && artilar.length === 0) return { durum: 'tamam', ayrinti: giris };
+  const girmeyen = g.girmeyen ?? 0;
+  const giris = `${bindenMetin(g.girilen)} / ${bindenMetin(hedef)} stoğa girdi${girmeyen === 0 ? '' : `, ${String(girmeyen)} parça devreye alırken girilmedi (zaten kayıtlı ya da sevk edilmiş)`}`;
+  if (g.girilen + BigInt(girmeyen) * 1000n >= hedef && g.istasyonEksileri.length === 0 && artilar.length === 0) return { durum: 'tamam', ayrinti: giris };
   const eksi = (x: IstasyonEksisi): string => {
     const yer = x.karsiliklar.length === 0 ? '' : `; aynı statüde ${x.karsiliklar.map((k) => `${k.konum}: ${bindenMetin(k.miktar)}`).join(', ')}`;
     return `${x.konum} ${x.malzeme} ${bindenMetin(x.miktar)}${x.statulu ? ` (statülü${yer})` : ''}`;

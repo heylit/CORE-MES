@@ -3,6 +3,7 @@ import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import * as receteRota from '../moduller/recete-rota/disari.ts';
+import { girmeyenBitmisler } from '../moduller/smartes/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Bag } from './bag.ts';
@@ -20,6 +21,7 @@ export function stokBaglari(): Bag[] {
     bag('statü listesi -> stok', stok.statuListesiCozucusu, receteRota.receteRotaStatuleri),
     bag('parça revizyonu -> stok partisi', stok.parcaRevizyonuCozucusu, yururluktekiParcaRevizyonlari),
     bag('logo durumu -> stok malzeme fişi', stok.malzemeFisiLogoCozucusu, logo.malzemeFisiLogoDurumlari),
+    bag('SmartES devreye almada girilmeyen bitmiş parça -> stok üretim girişi sınırı (4760)', stok.girmeyenBitmisCozucusu, girmeyenBitmisler),
     bag('logo ambar stok aynası -> stok açılış sayımı farkı (4596)', stok.acilisLogoAynaCozucusu, logo.logoAmbarStokAynasi),
     bag('etiket basımı -> stok açılış sayımı basılmamış etiket (4596 M10)', stok.acilisBasimCozucusu, etiketMerkezi.acilisBasilmisSatirlar),
     bag('etiket basımı -> stok üretim lotunun malzeme kartı basıldı mı (4706)', stok.malzemeKartiBasimCozucusu, etiketMerkezi.kartiBasilmisLotlar),

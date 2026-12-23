@@ -11,14 +11,14 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { DevreyeGeriAlGovdesi, DevreyeGeriAlmaOnizlemesi, DevreyeKayitlariCevabi, DevreyeListeCevabi, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import type { EmirFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { EmirFisleriCevabi, EmirTamamlamaCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { smartesBaglari } from '../../kablolama/smartes.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirlerinNetSarfi, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
+import { emirlerinNetSarfi, kapanisStokDurumlari as stokDurumlari, logoIcinMalzemeFisleri, malzemeFisiDegisiklikleri } from '../stok/disari.ts';
 import { devreyeFarkYaz, smartesHareketi } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import {
@@ -952,6 +952,35 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.deepEqual((await kayitlari(e)).map((k) => [k.bitmisKarari, k.satirlar.map((x) => [x.tur, x.opNo, x.adet])]), [['girme', [['bitmis', 30, 8]]], ['gir', [['girdi', 10, 100], ['bitmis', 30, 12]]]]);
   });
 
+  test('T74: “girme” denen bitmiş parça sonradan “Stokta tamamla” ya da elle girişle ikinci kez girmez, kapanış maddesi eksik saymaz; geri alınmış “girme” sayılmaz', async () => {
+    const u = await kendiUrunu('ORN-G-74');
+    const e = await al('ORN-G74', u.kod, [['TRX10', 100], ['ORNFB10', 100], ['TRX20', 60]]);
+    await yaz(e, { hammadde: 'dusme', bitmis: '20', bitmisKarari: 'gir' });
+    const girmeyen = await yaz(e, { hammadde: null, bitmisKarari: 'girme' });
+    const oku = () => tamam<EmirTamamlamaCevabi>(c.yazan, 'GET', `/stok/uretim-emirleri/${String(e.id)}/tamamlama`);
+    const bitir = (saglam: number) => smartesYazari(`UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = ${String(saglam)}, istasyon_id = ${String(istasyon.a)} WHERE id = ${String(e.id)}`);
+    const kapanis = async () => (await stokDurumlari(o().sahip, [e.id])).get(e.id)?.ayrinti?.split(';')[0];
+    await bitir(65);
+    const kismi = await oku();
+    assert.deepEqual([kismi.cikti, kismi.engel], [{ girilen: '20', kalan: '5', girmeyen: 40 }, null]);
+    assert.equal(await kapanis(), '20 / 65 stoğa girdi, 40 parça devreye alırken girilmedi (zaten kayıtlı ya da sevk edilmiş)');
+    const raf = await rafAc('ORN-RG74');
+    const fazla = await istek(c.yazan, 'POST', '/stok/uretim-girisi', { uretimEmriId: e.id, malzemeId: u.urun, miktar: '6', konumId: raf });
+    assert.equal(fazla.statusCode, 400, fazla.body);
+    assert.ok(fazla.body.includes('girilmemiş adedini (5) aşamaz; devreye alırken 40 parça için'), fazla.body);
+    await tamam(c.yazan, 'POST', `/stok/uretim-emirleri/${String(e.id)}/tamamla`, {});
+    assert.equal(await stokta(u.urun), 25);
+    const son = await oku();
+    assert.deepEqual([son.cikti.kalan, son.engel], ['0', 'Bu emir stokta zaten tamamlandı.']);
+    assert.equal((await istek(c.yazan, 'POST', `/stok/uretim-emirleri/${String(e.id)}/tamamla`, {})).statusCode, 409);
+    assert.equal(await kapanis(), '25 / 65 stoğa girdi, 40 parça devreye alırken girilmedi (zaten kayıtlı ya da sevk edilmiş)');
+    assert.equal(await stokta(u.urun), 25);
+    await smartesYazari(`UPDATE uretim_emri SET durum = 'basladi', bitis = NULL, saglam_adet = NULL WHERE id = ${String(e.id)}`);
+    await tamam(c.yazan, 'POST', `/smartes/devreye-alma/${String(e.id)}/geri-al`, { devreyeAlmaId: girmeyen, gerekce: 'ORN yanlış cevap', sayimOnayi: false });
+    await bitir(65);
+    assert.deepEqual((await oku()).cikti, { girilen: '25', kalan: '40', girmeyen: 0 });
+  });
+
   test('T35, T67, T70: elle, düzeltmeyle ya da sevk akışıyla girmiş ürün önerilenden düşülür; devreye almanın kendi girişi iki kez düşülmez', async () => {
     const u = await kendiUrunu('ORN-G-7');
     const e = await al('ORN-G7', u.kod, [['TRX10', 100], ['ORNFB10', 100], ['TRX20', 60]]);
@@ -1085,6 +1114,64 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     await reddedildi(e, id, /emre ayrılmış/);
     await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [baska.id]);
     await geriAlindi(e, id);
+  });
+
+  test('T67 eki: geri alınan elle giriş önerilenden düşülmez', async () => {
+    const u = await kendiUrunu('ORN-G-31');
+    const f = await al('ORN-G31', u.kod, DUZ);
+    await smartesYazari(`UPDATE uretim_emri SET durum = 'basladi', baslama = now() WHERE id = ${String(f.id)}`);
+    const raf = await rafAc('ORN-RG31');
+    await tamam(c.yazan, 'POST', '/stok/uretim-girisi', { uretimEmriId: f.id, malzemeId: u.urun, miktar: '6', konumId: raf });
+    assert.deepEqual([(await onizle(f)).bitmis?.onerilen, (await onizle(f)).bitmis?.girilmis], [14, 6]);
+    const h = (await o().sahip.tek<{ id: number }>("SELECT max(id)::int AS id FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'giris'", [u.urun]))!.id;
+    await tamam(c.yazan, 'POST', `/stok/hareketler/${String(h)}/geri-al`, {});
+    assert.deepEqual([(await onizle(f)).bitmis?.onerilen, (await onizle(f)).bitmis?.girilmis], [20, 0]);
+  });
+
+  test('T30 eki: yoldaki teslime ayrılmış bitmiş parça geri almayı durdurur', async () => {
+    const u = await kendiUrunu('ORN-G-32');
+    const e = await al('ORN-G32', u.kod, DUZ);
+    const id = await yaz(e, { hammadde: 'dusme', bitmisKarari: 'gir' });
+    const giris = (await almaHareketleri(id)).find((h) => h.fis === 'devreye_giris')!;
+    const raf = await rafAc('ORN-RG32');
+    await o().sahip.sorgu(`INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, parti_id, kaynak_konum_id, hedef_konum_id, gonderen_kisi_id)
+      SELECT 'ORN-T32', 'orn-t32', malzeme_id, 4, parti_id, hedef_konum_id, $2, $3 FROM stok_hareketi WHERE id = $1`, [giris.id, raf, yoneticiId]);
+    await reddedildi(e, id, /kalan 16.*yoldaki bir teslime ayrılmış/);
+    await o().sahip.sorgu("DELETE FROM stok_teslim WHERE no = 'ORN-T32'");
+    await geriAlindi(e, id);
+  });
+
+  test('T61 eki: kapanış adedi farkın altına indirilmişse geri alma 409', async () => {
+    const u = await kendiUrunu('ORN-G-33');
+    const f = await al('ORN-G33', u.kod, DUZ);
+    await ilerlet(f, [125, 60, 20]);
+    await bitmisAdim(f, 10, 100);
+    const id = await yaz(f, { hammadde: 'dusme' });
+    await bitmisAdim(f, 10, 24);
+    await reddedildi(f, id, /OP 10 adedi 24.*25 geri alınamaz/);
+    await bitmisAdim(f, 10, 25);
+    await geriAlindi(f, id);
+    assert.equal(await kapanis(f, 10), 0);
+  });
+
+  test('T66 eki: devreye almadan önceki sayım onay istemez', async () => {
+    const u = await kendiUrunu('ORN-G-34');
+    const e = await al('ORN-G34', u.kod, DUZ);
+    await devirsiz(e);
+    await depoda(u.hm, '80');
+    await o().sahip.sorgu("UPDATE stok_konum SET son_sayim = now() - interval '1 hour' WHERE istasyon_id = $1", [istasyon.a]);
+    const id = await yaz(e);
+    assert.deepEqual((await pencere(e)).sayilanlar, []);
+    await geriAlindi(e, id);
+    await o().sahip.sorgu('UPDATE stok_konum SET son_sayim = NULL WHERE istasyon_id = $1', [istasyon.a]);
+  });
+
+  test('T34 eki: bitmiş satırında seçilen konum izde kalır', async () => {
+    const u = await kendiUrunu('ORN-G-35');
+    const e = await al('ORN-G35', u.kod, DUZ);
+    const raf = await rafAc('ORN-RG35');
+    const id = await yaz(e, { hammadde: 'dusme', bitmis: `12:${String(raf)}`, bitmisKarari: 'gir' });
+    assert.equal((await o().sahip.tek<{ k: number }>("SELECT konum_id AS k FROM smartes_devreye_alma_satiri WHERE devreye_alma_id = $1 AND tur = 'bitmis'", [id]))?.k, raf);
   });
 
   test('T66: hammadde sonradan sayıldıysa onay işareti ister; adet azalınca sonraki adımla çelişki yazılır ama durdurmaz', async () => {
@@ -1278,6 +1365,21 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
       await duraklat(e, 10);
     });
 
+    test('T75: son adımın istasyonuna elle girilmiş parça, canlı sayım düşünce sayım girişine dönmez; devreye alma onu bir daha önermez', async () => {
+      const u = await kendiUrunu('ORN-C-10');
+      const e = await al('ORN-C10', u.kod, [['TRX10', 100], ['ORNFB10', 100], ['TRX20', 60]]);
+      await baslat(e, 30);
+      await oku('ORN-C10', [{ id: 47_701, op: 'TRX20', makine: 'a', ok: 10 }]);
+      const yer = (await o().sahip.tek<{ k: number }>("SELECT hedef_konum_id AS k FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND tur = 'giris'", [e.id, u.urun]))!.k;
+      await tamam(c.yazan, 'POST', '/stok/uretim-girisi', { uretimEmriId: e.id, malzemeId: u.urun, miktar: '4', konumId: yer });
+      const oneri = async (): Promise<(number | undefined)[]> => { const b = (await onizle(e)).bitmis; return [await stokta(u.urun), b?.onerilen, b?.girilmis]; };
+      assert.deepEqual(await oneri(), [14, 56, 4]);
+      await oku('ORN-C10', [{ id: 47_701, op: 'TRX20', makine: 'a', ok: 8 }]);
+      assert.deepEqual(await oneri(), [12, 56, 4]);
+      await yaz(e, { hammadde: 'dusme', bitmisKarari: 'gir' });
+      assert.equal(await stokta(u.urun), (await core(e))[2]![1], 'stok emrin adedini aşmaz');
+      await duraklat(e, 30);
+    });
     test('T35, T59: devreye alma ile canlı sayım aynı bitmiş parçayı bir kez girer; canlı girişin düzeltmesi devreye almanın girişine dokunmaz', async () => {
       const u = await kendiUrunu('ORN-C-8');
       const e = await al('ORN-C8', u.kod, [['TRX10', 100], ['ORNFB10', 100], ['TRX20', 60]]);
