@@ -1401,13 +1401,17 @@ export const hazirlikCevabi = z.object({
   // Madde başına: sahibi bağlı değilse 'bilinmiyor'; emirde aranmıyorsa 'gerekmez'; eksikse 'eksik', muafsa 'muaf'. Uyaran maddenin
   // 'eksik' hâli başlatmayı durdurmaz (hazirlikUyarirMi).
   // 4273: etki maddenin başlatmadaki etkisidir (Durdurur, Gerekçeyle geç, Uyarır); yokluğu kod listesiyle aynı sayılır.
+  // 4960: elle "hazır değil" yazılan durduran madde ayar ne olursa olsun Durdurur gelir; ekranlar etkiyi yalnız buradan okur.
   maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, muafTutulur: z.boolean(), isEmriDuzeyi: z.boolean(), etki: z.enum(TERMINAL_ETKILERI).optional() })),
   muafiyetler: z.array(hazirlikMuafiyeti),
   // Matris (2060 a): emrin bütün iş emirleri sırasıyla; yalnız iş emri düzeyindeki maddeler (CNC, malzeme, takım ömrü, makine) satırda, ötekiler emir genelidir.
   // Biten iş emri de listelenir; emir görünümündeki madde hâli onu saymaz.
   isEmirleri: z.array(z.object({
     isEmriId: KIMLIK, opNo: z.number().int(), ad: z.string(), bitti: z.boolean(),
-    maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi })),
+    maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, etki: z.enum(TERMINAL_ETKILERI).optional() })),
+    // 4960: emir geneli maddenin (çizim, rota) bu iş emrindeki hâli. Üstteki emir satırı en kötü iş emrini söyler; elle "hazır değil" ise iş emri
+    // başınadır ve yalnız onu durdurur.
+    emirMaddeleri: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, etki: z.enum(TERMINAL_ETKILERI) })).optional(),
   })),
 });
 // Üretim Hazırlık listesi (2227) birçok emrin hazırlığını tek okumada alır. Bulunamayan ya da malzemesiz emir cevapta yoktur.

@@ -2,7 +2,7 @@ import { ARKON_SEKME_KAPILARI } from '#paylasilan/arkon-sekmeleri.ts';
 import type {
   BakimBolumu, HazirlikBolumu, IS_DIKKATLERI, MAKINE_DIKKATLERI, MakineBolumu, PanoIsi, PanoMakineDurumu, SapmaBolumu,
 } from '#paylasilan/sozlesme/uretim-panosu.ts';
-import { hazirlikUyarirMi, type HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi, TerminalEtkisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 import type { PanoBolumleri } from '#paylasilan/uretim-hedefi.ts';
 
@@ -132,9 +132,9 @@ export function sapmaBolumuKur(olaylar: SapmaBolumu['olaylar'], eksikIsler: Sapm
 /* ---------------- Hazırlık ---------------- */
 type IsHazirligi = HazirlikBolumu['isler'][number];
 export type MaddeHali = 'tamam' | 'eksik' | 'muaf' | 'bilinmiyor' | 'gerekmez';
-// Durdurmayan maddenin eksiği uyarıdır (Hazırlık tablosundaki ile aynı ayrım). Gerekli: gerekmeyen ve muaf tutulan dışındakiler.
-export function hazirlikSay(haller: Iterable<readonly [HazirlikMaddesi, MaddeHali]>): Pick<IsHazirligi, 'maddeler' | 'eksik' | 'uyari' | 'tamam' | 'gerekli'> {
-  const maddeler = [...haller].map(([madde, hal]) => ({ madde, hal: hal === 'eksik' && hazirlikUyarirMi(madde) ? 'uyari' as const : hal }));
+// Durdurmayan maddenin eksiği uyarıdır; durdurup durdurmadığını Ayarlar'daki etki söyler (Hazırlık listesi ve terminalle aynı). Gerekli: gerekmeyen ve muaf tutulan dışındakiler.
+export function hazirlikSay(haller: Iterable<readonly [HazirlikMaddesi, { hal: MaddeHali; etki: TerminalEtkisi }]>): Pick<IsHazirligi, 'maddeler' | 'eksik' | 'uyari' | 'tamam' | 'gerekli'> {
+  const maddeler = [...haller].map(([madde, { hal, etki }]) => ({ madde, hal: hal === 'eksik' && etki !== 'durdur' ? 'uyari' as const : hal }));
   const say = (h: string): number => maddeler.filter((m) => m.hal === h).length;
   return { maddeler, eksik: say('eksik'), uyari: say('uyari'), tamam: say('tamam'), gerekli: maddeler.length - say('gerekmez') - say('muaf') };
 }

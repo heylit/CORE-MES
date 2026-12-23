@@ -5,7 +5,7 @@ import { MADDE_SIRASI } from './HazirlikTakibi.tsx';
 import { eksikMaddeler } from './TakipTablosu.tsx';
 import type { HazirlikSatiri } from '../operator/HazirlikListesi.tsx';
 
-const satir = (madde: HazirlikMaddesi, hal: HazirlikSatiri['hal'], uyarir = false): HazirlikSatiri => ({ madde, hal, isEmriDuzeyi: false, muafTutulur: false, uyarir, muaf: null });
+const satir = (madde: HazirlikMaddesi, hal: HazirlikSatiri['hal'], uyarir = false): HazirlikSatiri => ({ madde, hal, isEmriDuzeyi: false, muafTutulur: false, uyarir, etki: null, terminalde: true, muaf: null });
 
 describe('3606-2: listede eksik madde çipleri', () => {
   it('sıra kaydı madde bilgisindeki bütün maddeleri kapsar; durduranlar önce', () => {

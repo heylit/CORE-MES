@@ -141,7 +141,7 @@ async function hazirlikBolumu(db: Db, isler: readonly AcikIs[], istasyonById: Re
     isler: isler.map((i) => {
       const paket = paketler.get(i.id);
       return {
-        isEmriId: i.id, ...hazirlikSay([...haller.get(i.id) ?? []].map(([m, h]) => [m, h.hal] as const)), paket: paketDurumu(paket?.durum),
+        isEmriId: i.id, ...hazirlikSay(haller.get(i.id) ?? []), paket: paketDurumu(paket?.durum),
         kontrolPlani: !Array.isArray(paket?.plan) || paket.plan.length === 0 ? null : kmPlaniBagli(paket.plan) ? 'bagli' : 'bagsiz',
         ilkParca: kararlar.get(i.id)?.karar ?? (isteyen.has(i.id) ? 'bekliyor' : null),
       };

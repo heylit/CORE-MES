@@ -25,6 +25,10 @@ describe('4236 K2 hazırlık rozeti', () => {
     expect(rozetYazisi(u)).toBe('1 uyarı (iş uyarıyla başlar)');
     expect(hazirlikRozeti(cevap({ cnc: 'tamam', malzeme: 'muaf' }))).toBeNull();
     expect(hazirlikRozeti(undefined)).toBeNull();
+    // 4960: durdurup durdurmadığını Ayarlar'daki etki söyler.
+    const c = cevap({ cnc: 'eksik', malzeme: 'eksik' });
+    expect(hazirlikRozeti({ ...c, maddeler: c.maddeler.map((m) => ({ ...m, etki: m.madde === 'malzeme' ? 'durdur' as const : 'gec' as const })) }))
+      .toMatchObject({ tur: 'durduran', durduran: 1, uyari: 1, eksikler: [{ madde: 'malzeme', durdurur: true }, { madde: 'cnc', durdurur: false }] });
   });
   it('plan siparişinin kimliği üretim emri kimliğidir; ek atılır', () => {
     expect(uretimEmriKimligi('11')).toBe(11);
