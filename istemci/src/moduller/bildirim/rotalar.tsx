@@ -1,8 +1,9 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
-import { Gelenler, YayinlarSayfasi } from './Bildirimler.tsx';
-import { AcikTakipler, Gecikenlerim } from './Kademe.tsx';
+import { YayinlarSayfasi } from './Bildirimler.tsx';
+import { AcikTakipler } from './Kademe.tsx';
+import { Merkez } from './merkez/Merkez.tsx';
 import { BekleyenOnaylar, OnayGecmisi, OnayVekaletleri } from './Onaylar.tsx';
 
 // Bildirim Merkezi (3405-4 a): bildirim, duyuru ve kademeli takip tek sayfada. Bildirim yönetimi ve E-posta ayarları da bu menüdedir;
@@ -20,14 +21,15 @@ function OnaylarKoku() {
 }
 
 export const rotalar: ModulRotasi[] = [
-  { yol: '/bildirim-merkezi', ekran: Gelenler },
-  { yol: '/bildirim-merkezi/gecikenlerim', ekran: Gecikenlerim },
+  { yol: '/bildirim-merkezi', ekran: Merkez },
+  // 4875 a: geciken işler bekleyen işlerin ilk bölümüdür; eski adres o süzgece gider.
+  { yol: '/bildirim-merkezi/gecikenlerim', ekran: () => <Navigate to="/bildirim-merkezi?goster=gecikti" replace /> },
   // 4455: Onaylar ve Vekaletler ayrı sayfadır; ekranları bildirim modülündedir (kaynak kişinin onay görevleri).
   { yol: '/onaylar', ekran: OnaylarKoku },
   { yol: '/onaylar/gecmis', ekran: OnayGecmisi },
   { yol: '/onaylar/vekaletler', ekran: OnayVekaletleri },
-  // 3456-2 a: Arşiv Gelenler'de cip oldu; eski adres oraya gider.
-  { yol: '/bildirim-merkezi/arsiv', ekran: () => <Navigate to="/bildirim-merkezi?durum=arsiv" replace /> },
+  // Arşiv Geçmiş sekmesindedir; eski adres oraya gider.
+  { yol: '/bildirim-merkezi/arsiv', ekran: () => <Navigate to="/bildirim-merkezi?sekme=gecmis&goster=arsiv" replace /> },
   // Kişide yalnız telefon bildirimi anahtarı kalır, o da Profilim'dedir; eski Tercihlerim adresleri oraya gider.
   ...(['cihaz', 'tercihler'] as const).map((a) => ({ yol: `/bildirim-merkezi/${a}`, ekran: () => <Navigate to="/profil" replace /> })),
   { yol: '/bildirim-merkezi/hazirla', ekran: () => <Navigate to="/bildirim-merkezi/yayinlar?yeni=1" replace /> },

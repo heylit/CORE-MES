@@ -11,6 +11,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { merkezAnahtarlari } from './merkez/veri.ts';
 
 // 4319 a: gecikme kaydı. Kök neden ve açıklama, alınan aksiyonlar (ne, kim, ne zamana; yapıldı), eskalasyon geçmişi (kademe defteri).
 // Yazma yalnız iş açıkken ve satırı görene; sunucu yeniden denetler.
@@ -60,7 +61,7 @@ export function GecikmePenceresi({ kaynak, kayit, kapat }: { kaynak: KademeKayna
   const guncelle = (v: GecikmeKaydiCevabi) => {
     istemci.setQueryData(anahtar, v);
     void istemci.invalidateQueries({ queryKey: anahtarlar.acikTakipler });
-    void istemci.invalidateQueries({ queryKey: anahtarlar.gecikenlerim });
+    void istemci.invalidateQueries({ queryKey: merkezAnahtarlari.bekleyen });
   };
   const nedenKaydet = useMutation({
     mutationFn: (govde: GecikmeNedenYazGovdesi) => api.post<GecikmeKaydiCevabi>('/bildirim-kademe/gecikme/neden-yaz', govde),

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { GecikenlerimCevabi, KademeAyarlariCevabi, KademeAyarSatiri } from '#paylasilan/sozlesme/bildirim-kademe.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { AcikTakipler, Gecikenlerim, KademeliUyari, KademeSeridi } from './Kademe.tsx';
+import { AcikTakipler, KademeliUyari, KademeSeridi } from './Kademe.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -148,13 +148,6 @@ describe('Kademeli uyarı (3405)', () => {
     expect(within(pencere).getByLabelText(/iş günlerinde kaç saat/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(c.find((x) => x.yontem === 'POST')?.govde).toMatchObject({ k3Gun: 2, k3Birim: 'saat' }); });
-  });
-
-  it('Gecikenlerim kaydı kademe adıyla ve kaydın ekranına bağlantıyla verir', async () => {
-    kur(<Gecikenlerim />, (yol) => (yol === '/bildirim-kademe/gecikenlerim' ? json(200, { kayitlar: [KAYIT] }) : json(404, {})));
-    const bag = await screen.findByRole('link', { name: 'ORN-ALET-7' });
-    expect(bag.getAttribute('href')).toBe('/kalibrasyon/7');
-    expect(screen.getAllByText(/K4 Yöneticide/).length).toBeGreaterThan(0);
   });
 
   it('Açık takipler işin kimde olduğunu yazar', async () => {

@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { GecikmeKaydiCevabi } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
-import type { AcikTakiplerCevabi, GecikenlerimCevabi } from '#paylasilan/sozlesme/bildirim-kademe.ts';
+import type { AcikTakiplerCevabi } from '#paylasilan/sozlesme/bildirim-kademe.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { AcikTakipler, Gecikenlerim } from './Kademe.tsx';
+import { AcikTakipler } from './Kademe.tsx';
 
 // 4319: gecikme tablosu sütunları (Neden, Aksiyon). Veriler uydurmadır.
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -26,15 +26,15 @@ function kur(oge: React.ReactNode, cevap: (yol: string, yontem: string, govde: u
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-type Satir = GecikenlerimCevabi['kayitlar'][number];
+type Satir = AcikTakiplerCevabi['kayitlar'][number];
 const satir = (kayit: string, ek: Partial<Satir>): Satir => ({
   kaynak: 'malzemeler.kart-onay', kayit, no: `ORN-MK-${kayit}`, baslik: 'Kart onayı', yol: '/malzemeler', sonGun: null, baslangic: '2030-01-02', kademe: 3,
-  gecikmeGun: 1, kokNeden: null, aksiyon: null, ...ek,
+  gecikmeGun: 1, kokNeden: null, aksiyon: null, kimde: [], ...ek,
 });
 
 describe('gecikme tablosu sütunları (4319)', () => {
-  it('Gecikenlerim: nedensiz geciken satırda "Girilmedi", yaklaşan satırda boş; neden adı ve aksiyon özeti görünür', async () => {
-    kur(<Gecikenlerim />, (yol) => (yol === '/bildirim-kademe/gecikenlerim' ? json(200, { kayitlar: [
+  it('Açık takipler: nedensiz geciken satırda "Girilmedi", yaklaşan satırda boş; neden adı ve aksiyon özeti görünür', async () => {
+    kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, { kesik: false, kapaliKaynak: 0, kayitlar: [
       satir('a', {}),
       satir('b', { kademe: 2, gecikmeGun: null }),
       satir('c', { kokNeden: 'makine', aksiyon: { metin: 'Yedek takım siparişi', sorumlu: 'ORN-Kişi', hedef: '2030-01-10', digerAcik: 2 } }),
@@ -64,8 +64,8 @@ describe('gecikme tablosu sütunları (4319)', () => {
     defter: [{ kademe: 3, an: '2030-01-03T05:00:00.000Z', bildirildi: true, aliciSayisi: 2 }],
     sorumlular: [{ id: 5, ad: 'ORN-Kişi' }, { id: 6, ad: 'ORN-Yönetici' }], yazabilir: true,
   };
-  const gecikenlerimle = (k: GecikmeKaydiCevabi) => kur(<Gecikenlerim />, (yol, yontem) => {
-    if (yol === '/bildirim-kademe/gecikenlerim') return json(200, { kayitlar: [satir('a', { kademe: 4 })] });
+  const takiplerle = (k: GecikmeKaydiCevabi) => kur(<AcikTakipler />, (yol, yontem) => {
+    if (yol === '/bildirim-kademe/acik-takipler') return json(200, { kesik: false, kapaliKaynak: 0, kayitlar: [satir('a', { kademe: 4 })] });
     if (yol.startsWith('/bildirim-kademe/gecikme?')) return json(200, k);
     if (yontem === 'POST') return json(200, { ...k, surum: (k.surum ?? 0) + 1 });
     return json(404, {});
@@ -73,7 +73,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   const ac = async () => { fireEvent.click(await screen.findByText('Kart onayı')); return screen.findByRole('dialog'); };
 
   it('pencere: satıra basınca açılır; neden sürümle kaydedilir; "Diğer" açıklamasız kaydedilmez', async () => {
-    const cagrilar = gecikenlerimle(KAYIT);
+    const cagrilar = takiplerle(KAYIT);
     const p = await ac();
     await within(p).findByText('Hedef geçti');
     expect(within(p).getByText(/2 kişiye gitti/)).toBeTruthy();
@@ -89,7 +89,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   });
 
   it('aksiyon ekle istek kimliğiyle gider; yapıldı işareti aksiyonun sürümüyle', async () => {
-    const cagrilar = gecikenlerimle(KAYIT);
+    const cagrilar = takiplerle(KAYIT);
     const p = await ac();
     fireEvent.click(await within(p).findByRole('button', { name: 'Aksiyon ekle' }));
     fireEvent.change(within(p).getByLabelText('Ne yapılacak'), { target: { value: ' Yedek tedarikçi ' } });
@@ -105,7 +105,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   });
 
   it('kapanmış iş yalnız okunur: alanlar kapalı, aksiyon eklenmez', async () => {
-    gecikenlerimle({ ...KAYIT, acik: false, kademe: null, yazabilir: false });
+    takiplerle({ ...KAYIT, acik: false, kademe: null, yazabilir: false });
     const p = await ac();
     await within(p).findByText('İş kapandı; kayıt yalnız okunur.');
     expect((within(p).getByLabelText('Kök neden') as HTMLSelectElement).disabled).toBe(true);

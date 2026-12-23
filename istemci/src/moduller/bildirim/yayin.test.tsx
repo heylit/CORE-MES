@@ -6,6 +6,7 @@ import type {
   Bildirim, BildirimListeCevabi, BildirimYayini, BildirimYayinAlicilariCevabi, BildirimYayinHedefleriCevabi, BildirimYayinListeCevabi,
   OrtadakiBildirim, OrtadakiBildirimlerCevabi,
 } from '#paylasilan/sozlesme/bildirim.ts';
+import type { BekleyenIs } from '#paylasilan/sozlesme/bildirim-is.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OrtadakiPencere } from './OrtadakiPencere.tsx';
 import { rotalar } from './rotalar.tsx';
@@ -110,21 +111,21 @@ describe('Ekran ortası', () => {
 });
 
 describe('Merkez listesi', () => {
-  it('yayın satırı gönderenle görünür; onay bekleyende arşiv yerine onay düğmesi; Onay bekleyen süzgeci sunucuya gider', async () => {
-    const istekler = sunucuKur({
-      'GET /oturum': oturum([]),
-      'GET /bildirimler': () => json(200, liste([B({}), B({ id: 22, baslik: 'Geri çekilen', onayIstenir: false, yayin: { ...B({}).yayin!, geriCekildi: '2026-11-05T10:00:00+03:00' } })])),
-      'POST /bildirimler/21/onayla': () => json(200, { id: 21, okundu: 'x', onaylandi: 'x' }),
+  it('onay isteyen duyuru gönderenle bekleyen iştedir; geri çekilen duyuru bilgide üstü çizilidir', async () => {
+    const onayli: BekleyenIs = {
+      anahtar: 'bildirim:21', bolum: 'onay', baslik: B({}).baslik, metin: null, yol: null, kaynakModul: 'bildirim', onem: 'uyari', sinif: 'bilgi', kademe: null, gecikmeGun: null,
+      sonGun: null, gecikme: null, kokNeden: null, aksiyon: null, okunmamis: true, onayBekleyen: [21], son: B({}).olusturuldu, olaylar: [B({})],
+    };
+    sunucuKur({
+      'GET /bildirimler/bekleyen': () => json(200, { isler: [onayli], toplam: 1 }),
+      'GET /bildirimler/bilgi': () => json(200, liste([B({ id: 22, baslik: 'Geri çekilen', onayIstenir: false, yayin: { ...B({}).yayin!, geriCekildi: '2026-11-05T10:00:00+03:00' } })])),
     });
     ac('/bildirim-merkezi');
-    expect(await screen.findByText('Uyarı · Deneme Yönetici · onay bekliyor')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Arşive kaldır: Kompresör bakımı' })).toBeNull();
+    expect(await screen.findByText('Uyarı · Deneme Yönetici')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Okudum, anladım: Kompresör bakımı' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Bilgin olsun' }));
+    expect((await screen.findByText('Geri çekilen')).className).toContain('bm-geri');
     expect(screen.getByText(/geri çekildi/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Okudum, anladım: Kompresör bakımı' }));
-    await waitFor(() => expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/bildirimler/21/onayla')).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: 'Onay bekleyen' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/bildirimler?durum=onay-bekleyen'))).toBe(true));
-    expect(screen.getByRole('option', { name: 'Duyuru' })).toBeTruthy();
   });
 });
 
