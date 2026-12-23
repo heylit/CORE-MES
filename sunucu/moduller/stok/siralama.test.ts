@@ -106,12 +106,14 @@ describe('stok listelerinin sıralaması (gerçek PostgreSQL)', () => {
     }
     assert.equal((await d('tur')).artan[0], 'ORN Çiğdem', 'iade, diğer');
     const gkk = await siralar<{ gkk: boolean }>('/mal-kabul-satirlari', 'gkk', (s) => s.gkk);
-    assert.deepEqual(gkk, { artan: [true, false, false], azalan: [true, false, false] });
+    // Hangi girişin kontrole girdiği kabul türünün kuralıdır; burada yalnız sıra denenir. Kontrolsüz giriş boş değerdir, iki yönde de sondadır.
+    assert.ok(gkk.artan.includes(true) && gkk.artan.includes(false));
+    for (const l of [gkk.artan, gkk.azalan]) assert.deepEqual(l, [...l].sort((a, b) => Number(b) - Number(a)));
   });
 
   test('mal kabulü yapılanlar: düzeltilmiş belge girişi kontrollü sayılmaz, sırada boş değerlerin yanına düşer', async () => {
-    const satirlar = (await oku<{ id: number; malKabulId: number; gkk: boolean }>('/mal-kabul-satirlari', { sayfaBoyu: 50 })).satirlar;
-    const kontrollu = satirlar.find((s) => s.gkk)!;
+    const satirlar = (await oku<{ id: number; malKabulId: number; kisiAd: string; gkk: boolean }>('/mal-kabul-satirlari', { sayfaBoyu: 50 })).satirlar;
+    const kontrollu = satirlar.find((s) => s.gkk && s.kisiAd === 'ORN Zafer')!;
     await istek<MalKabulCevabi>('orn-zafer', 'POST', `/mal-kabuller/${String(kontrollu.malKabulId)}/duzelt`, { satirlar: [{ malzemeId: kartlar[1], miktar: '4', parti: { tedarikciPartiNo: 'P-10' } }] });
     const s = await oku<{ id: number; malKabulId: number }>('/mal-kabul-satirlari', { sirala: 'gkk', yon: 'artan', sayfaBoyu: 50 });
     assert.notEqual(s.satirlar[0]!.malKabulId, kontrollu.malKabulId);
