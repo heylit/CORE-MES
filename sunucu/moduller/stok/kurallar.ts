@@ -1170,19 +1170,23 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
-// 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; hiçbiri almıyorsa buradaki
+// 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; rotada hiçbiri almıyorsa buradaki
 // ilk adım); sonraki yer o adımla başlayan aynı istasyondaki kesintisiz sıranın ardıdır. İstasyona rotada ikinci kez dönülüyorsa ilk
 // işlemden sonraki fason adım böyle görünür. Buradaki yer istasyon değilse (depo) sonraki yer o adımın kendisidir.
 export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number | null, girdiOpNolari: ReadonlySet<number>): SonrakiIstasyon {
   const yol = adimlar.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
   const aday = buradakiIstasyonId === null ? yol : yol.filter((a) => a.istasyonId === buradakiIstasyonId);
-  const ilk = aday.find((a) => girdiOpNolari.has(a.opNo)) ?? aday[0];
-  if (ilk === undefined) return { yok: 'rota-disi' };
+  if (aday.length === 0) return { yok: 'rota-disi' };
+  const alir = (a: SepetAdimi): boolean => girdiOpNolari.has(a.opNo);
+  // Buradaki adımlar almıyor ama rotada alan varsa (burada çıkan yarı mamul, başka adımın malzemesi) gideceği yer o adımdır.
+  const baskaAlan = aday.some(alir) ? undefined : yol.find(alir);
+  const ilk = baskaAlan ?? aday.find(alir) ?? aday[0]!;
+  const dogrudan = buradakiIstasyonId === null || baskaAlan !== undefined;
   let i = yol.indexOf(ilk);
-  if (buradakiIstasyonId !== null) while (yol[i + 1]?.istasyonId === buradakiIstasyonId) i += 1;
-  const sonraki = buradakiIstasyonId === null ? ilk : yol[i + 1];
+  if (!dogrudan) while (yol[i + 1]?.istasyonId === buradakiIstasyonId) i += 1;
+  const sonraki = dogrudan ? ilk : yol[i + 1];
   if (sonraki === undefined) return { yok: 'son-adim' };
-  return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[i]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.

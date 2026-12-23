@@ -1718,6 +1718,9 @@ test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; onda
   assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(20, 1), a(30, 2)], 1, ops(10)), { istasyonId: 2, opNo: 30 }, 'aynı istasyondaki ardışık adım atlanır');
   assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(15, 9, { ugramaz: true }), a(20, 1)], 1, ops(10)), { yok: 'son-adim' });
   assert.deepEqual(hammaddeninSonrakiYeri(donen, 7, ops(10)), { yok: 'rota-disi' });
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(40)), { istasyonId: 2, opNo: 40 }, 'buradaki adımlar almıyorsa alan adımın istasyonu');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(20, 3), a(30, 1), a(40, 2)], 1, ops(40)), { istasyonId: 2, opNo: 40 }, 'geriye, OP20ye önerilmez');
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(20)), fason, 'alan adım fason');
   // Depodan: malzemenin gideceği yer onu alan adımdır.
   const once = [a(10, null), a(20, 2), a(30, 3)];
   assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(10)), { yok: 'fason', adim: { opNo: 10, ad: 'Adım 10' }, cikisOpNo: 10 });

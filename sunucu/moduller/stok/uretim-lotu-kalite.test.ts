@@ -1295,6 +1295,22 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
       return y.hedef?.istasyonId ?? null;
     };
     assert.equal(await buradan(), null);
+    // Malzemeyi yalnız OP40 alıyorsa yeri OP40'ın istasyonudur, buradaki ilk işlemin ardı değil.
+    const girdiyiTasi = (op: number) => o().sahip.sorgu(`UPDATE uretim_emirleri_is_emri_bileseni SET is_emri_id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $3)
+      WHERE malzeme_no = $2 AND is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)`, [x.e, x.hm, op]);
+    await girdiyiTasi(40);
+    assert.equal(await buradan(), x.c.id);
+    assert.deepEqual(await satir(), [[x.c.id, null, null]]);
+    await girdiyiTasi(10);
+    // Malzemeyi OP10 ve OP40 alıyorsa kart fason yazar; C'nin Teslim al listesi yazılandan değil stokun ardından okunur, satır orada kalır.
+    const cdeBekleyen = async () => (await istek<{ satirlar: { malzemeId: number; uretimEmriId: number | null }[] }>('operator', 'GET', `/stok/teslim-kutusu/sepet/gelecek?istasyonId=${String(x.c.id)}`))
+      .govde.satirlar.filter((s) => s.uretimEmriId === x.e).map((s) => s.malzemeId);
+    assert.deepEqual(await cdeBekleyen(), []);
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar)
+      SELECT i.id, $2, 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1 AND i.op_no = 40`, [x.e, x.hm]);
+    assert.deepEqual(await satir(), [[null, 'fason', 20]]);
+    assert.deepEqual(await cdeBekleyen(), [x.hm]);
+    await o().sahip.sorgu(`DELETE FROM uretim_emirleri_is_emri_bileseni b USING uretim_emirleri_is_emri i WHERE i.id = b.is_emri_id AND i.uretim_emri_id = $1 AND i.op_no = 40`, [x.e]);
     await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [x.e, x.hm]);
     assert.equal(await buradan(), x.c.id);
     await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [x.e, x.mm]);
