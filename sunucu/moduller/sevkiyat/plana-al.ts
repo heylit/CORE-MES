@@ -8,7 +8,9 @@ import { isGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { PlanaAlCevabi, PlanaAlGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { isDegistirilebilir } from './kurallar.ts';
 import { bekleyeniIseCevir, bekleyenleriListele } from './servis.ts';
-import { fazlaSevkUyarilari } from './fazla-sevk.ts';
+import { emirlerinSatisSatirlari, fazlaSevkDenetle, kalemlerinSatisSatirlari, satisSatirlariniKilitle } from './fazla-sevk.ts';
+import { takvimSatirininKalemi } from '../siparisler/disari.ts';
+import { ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import * as sorgu from './sorgular.ts';
 import { serbestBirak } from './tum-isler.ts';
 import type { Yazan } from './tum-isler.ts';
@@ -24,6 +26,8 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
   // Gün planı kilitlenir: onay bu komutla aynı anda koşmaz; onaylı güne iş açılmaz (K4, K6).
   const plan = await sorgu.planKilitle(db, tarih);
   if (plan !== null && !isDegistirilebilir(plan.onaylandi !== null)) throw gecersiz(ONAYLI_GUN);
+
+  await anahtarSatirlariniKilitle(db, govde.anahtarlar);
 
   // Ürün anahtarının (emir) kök kalemi varsa serbest bırakma o kalemi yazar; o da aynı denetimden geçer (K5, K8; Risk D3 m1):
   // firma taşımalı kök kalem 'biz'e çevrilmez, işli kök kalem ikinci işe dönmez.
@@ -66,7 +70,22 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
     isIdleri.push((await bekleyeniIseCevir(db, id, isGovdesi.parse(is))).id);
     iseGiren.push(id);
   }
-  // 4370 madde 5: fazla sevk uyarısı; kayıt durmaz.
-  const uyarilar = [...birakis.uyarilar, ...await fazlaSevkUyarilari(db, iseGiren)];
+  // 4819: bütün kalemlerin fazlası birlikte sorulur; onaysız fazlada hiçbir kalem yazılmaz.
+  await fazlaSevkDenetle(db, yazan.kisiId, iseGiren, govde.fazlaOnayi);
+  const uyarilar = birakis.uyarilar;
   return uyarilar.length > 0 ? { isIdleri, noktasiz, uyarilar } : { isIdleri, noktasiz };
+}
+
+// Satış satırları kalemlerden önce kilitlenir (fazla-sevk.ts). Üst kaydın partileri başka satıra bağlı olabilir; açılan partiler de kilitlenir.
+async function anahtarSatirlariniKilitle(db: Db, anahtarlar: readonly string[]): Promise<void> {
+  const kimlikler = (tur: string): number[] => anahtarlar.flatMap((a) => (a.startsWith(`${tur}:`) ? [Number(a.slice(tur.length + 1))] : []));
+  const satirlar = kimlikler('siparis');
+  for (const id of kimlikler('takvim')) {
+    const satirId = await takvimSatirininKalemi(db, id);
+    if (satirId !== null) satirlar.push(satirId);
+  }
+  const emirler = kimlikler('urun');
+  const partiler = [...(await ustKayitPartileri(db, emirler)).values()].flat();
+  satirlar.push(...await emirlerinSatisSatirlari(db, [...emirler, ...partiler]), ...await kalemlerinSatisSatirlari(db, kimlikler('kalem')));
+  await satisSatirlariniKilitle(db, satirlar);
 }

@@ -343,7 +343,7 @@ function GunPlani() {
         <CokSatir etiket="Neden (isteğe bağlı)" maxLength={400} value={yapilamadi?.not ?? ''} placeholder="Ör. müşteri kapalı, yük hazır değil"
           onChange={(e) => setYapilamadi((x) => (x ? { ...x, not: e.target.value } : x))} />
       </Pencere>
-      {form && <IsFormu key={form.is?.id ?? (form.bekleyen ? `bekleyen-${String(form.bekleyen.id)}` : 'yeni')} is={form.is} bekleyen={form.bekleyen ?? null} tarih={tarih} noktalar={veri.noktalar} araclar={veri.araclar} kapat={() => setForm(null)} />}
+      {form && <IsFormu key={form.is?.id ?? (form.bekleyen ? `bekleyen-${String(form.bekleyen.id)}` : 'yeni')} is={form.is} bekleyen={form.bekleyen ?? null} kalemler={form.is === null ? undefined : kalemler.get(form.is.id)} tarih={tarih} noktalar={veri.noktalar} araclar={veri.araclar} kapat={() => setForm(null)} />}
 
       {acikAdim === 'dagit' && !onayli && sevkeHazir > 0 && (
         <details className="tc-sevkiyat-plana-alinacak" open={eskiHazirla || toplamIs === 0 || undefined}>

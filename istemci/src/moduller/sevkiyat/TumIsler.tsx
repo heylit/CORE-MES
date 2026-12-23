@@ -9,6 +9,7 @@ import '../../ortak/arayuz/sayfa-basligi.css';
 import '../../ortak/arayuz/tablo.css';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun as bugunGetir, miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
+import { fazlaOnayiSatirlari, useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import {
   ASAMALAR, ASAMA_SIRASI, DONEMLER, GIDIS_CIKMADI, KALEM_SAHIBI, KAYNAK, KAYNAKLAR, OZETLER, adayMi, depoDurumu, donemAraligi, fark, farkYaz,
   geciktiMi, gecKalacakMi, gidisCiktiMi, gorunumde, gunu, kapali, kisaTarih, rozetOf, serbestKapaliNedeni, suz, uzunTarih,
@@ -58,6 +59,7 @@ export function TumIsler() {
   const yetki = useYetki();
   const komut = useKalemKomutu();
   const isKomutu = useIsKomutu();
+  const fazlaSevk = useFazlaSevkOnayi();
   const cikis = useDepoCikisi();
   const { bildir } = useBildirim();
   const yonlendir = useNavigate();
@@ -256,16 +258,18 @@ export function TumIsler() {
     );
   }
 
-  const guneAl = (r: TumIsSatiri) => {
+  const guneAl = async (r: TumIsSatiri) => {
     const govde = guneAlGovdesi(r, bugun);
-    if (!govde || r.kalemId === null) return;
-    isKomutu.mutate({ tur: 'ise-cevir', bekleyenId: r.kalemId, govde }, {
-      onSuccess: (c) => {
-        bildir('tamam', `${parcaAdi(r)} bugünün sevk planına alındı; şimdi araca verin.`);
-        for (const u of c.uyarilar ?? []) bildir('uyari', u);
-      },
-      onError: (h) => bildir('hata', hataIletisi(h, 'Güne alınamadı')),
-    });
+    const bekleyenId = r.kalemId;
+    if (!govde || bekleyenId === null) return;
+    try {
+      const c = await fazlaSevk.sor((fazlaOnayi) => isKomutu.mutateAsync({ tur: 'ise-cevir', bekleyenId, govde: { ...govde, fazlaOnayi } }));
+      if (c === null) return;
+      bildir('tamam', `${parcaAdi(r)} bugünün sevk planına alındı; şimdi araca verin.`);
+      for (const u of c.uyarilar ?? []) bildir('uyari', u);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Güne alınamadı'));
+    }
   };
 
   // Sevkiyat taşımayı seçer (Bizim araç / Firma alır / Firma getirir, ⋯); kalem plan onayıyla depoya düşer (3348 a).
@@ -288,7 +292,7 @@ export function TumIsler() {
         {guneAlGovdesi(r, bugun) ? (
           <Dugme tur="birincil" simge="plus" className="tc-ti-tetik" title="Talebi onayla: bugünün Sevk planı havuzuna iş olarak girer"
             yukleniyor={isKomutu.isPending && isKomutu.variables?.tur === 'ise-cevir' && isKomutu.variables.bekleyenId === r.kalemId}
-            onClick={durdur(() => guneAl(r))}>Bugüne al</Dugme>
+            onClick={durdur(() => { void guneAl(r); })}>Bugüne al</Dugme>
         ) : r.is === null ? (
           <Dugme tur="birincil" simge="list" className="tc-ti-tetik" title="Sevk noktası olmayan kalem Sevk planındaki bekleme listesinden işe çevrilir"
             onClick={durdur(() => { void yonlendir('/sevkiyat'); })}>İşe çevir</Dugme>
@@ -517,6 +521,7 @@ export function TumIsler() {
       </div>
 
       {elleAcik && <ElleIsFormu bugun={bugun} kapat={() => setElleAcik(false)} acildi={() => { setElleAcik(false); gorunumSec('sevkiyat'); }} />}
+      {fazlaSevk.pencere}
       {digerSatir && (
         <DigerPenceresi r={digerSatir} erkenZorlar={yetki.onayla} calisiyor={komut.isPending} kapat={() => setDiger(null)}
           serbestBirak={(tasima, gerekce) => serbestBirak([digerSatir.anahtar], tasima, gerekce, () => setDiger(null))}
@@ -566,6 +571,7 @@ export function TumIsler() {
     ];
     const baglar = bagAdaylari.filter((x): x is readonly [string, ReactNode] => Boolean(x));
     const noktasiz = !kapali(r) && r.firmaId !== null && r.noktaId === null && r.tasima !== 'firma';
+    const onaylar = fazlaOnayiSatirlari(r);
     return <>
       {satirlar([
         [adayMi(r) ? 'Hazır olma' : 'Gün', g ? <><span className="mono">{r.asama === 'hazir-degil' ? '~' : ''}{tarihMetni(g)}</span> · {farkYaz(g, bugun)}</> : '—'],
@@ -585,12 +591,13 @@ export function TumIsler() {
         <h3 className="tc-ti-alt-baslik">Bağlar</h3>
         {satirlar(baglar)}
       </>}
-      {(r.sonYazan || r.erken || r.depo) && <>
+      {(r.sonYazan || r.erken || r.depo || onaylar.length > 0) && <>
         <h3 className="tc-ti-alt-baslik">İz</h3>
         {satirlar([
           r.sonYazan !== null && ['Taşımayı son yazan', <>{r.sonYazan.kisiAd ?? '—'} · {tarihMetni(r.sonYazan.zaman.slice(0, 10))}<span className="tc-ti-yol-alt">{YER_ADI[r.sonYazan.yer]}</span></>],
           r.erken !== null && ['Erken çıkış', <>{r.erken.kisiAd ?? '—'} · {tarihMetni(r.erken.zaman.slice(0, 10))}<span className="tc-ti-yol-alt">{r.erken.gerekce}</span></>],
           r.depo !== null && [r.yon === 'gidis' ? 'Son çıkış' : 'Kabul', <>{r.depo.kisiAd ?? '—'}{r.depo.zaman ? ` · ${tarihMetni(r.depo.zaman.slice(0, 10))}` : ''}{r.depo.kabulAdet !== null ? <span className="tc-ti-yol-alt">gelen {sayiMetni(r.depo.kabulAdet)}</span> : null}</>],
+          onaylar.length > 0 && ['Fazla sevk onayı', onaylar.map((x) => <Fragment key={x.zaman}><b className="mono">{x.adet}</b> · {x.kisi} · {x.zaman}<span className="tc-ti-yol-alt">sipariş {x.siparis}</span></Fragment>)],
         ])}
       </>}
       <h3 className="tc-ti-alt-baslik">Yol</h3>
