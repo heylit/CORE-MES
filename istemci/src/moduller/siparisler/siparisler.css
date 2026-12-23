@@ -139,7 +139,8 @@
 /* 4764: müşteri alanının altında CRM süzgeci ve uyarısı. */
 .tc-sp-crm-suzgec { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; }
 .tc-sp-crm-not { color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
-.tc-sp-crm-uyari { margin-block-start: var(--b-2); }
+/* Kaydırma payı: yapışkan alt şeridin (tutar ve düğmeler) yüksekliği. */
+.tc-sp-crm-uyari { margin-block-start: var(--b-2); scroll-margin-block-end: calc(var(--b-6) * 6); }
 .tc-sp-arama-not { padding: var(--b-2) var(--b-3); color: var(--muted); font-size: var(--yazi-s); }
 
 /* SIP-40 (3427-4 a): onaylı siparişin sürüm geçmişi, yeniden eskiye. */

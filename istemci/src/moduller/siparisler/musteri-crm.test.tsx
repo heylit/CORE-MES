@@ -9,7 +9,7 @@ import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { FIRMA_LOGO_PARCALARI } from '../musteri-tedarikci/disari.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { MusteriArama } from './MusteriArama.tsx';
-import { SiparisCrmUyarisi } from './MusteriCrm.tsx';
+import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 
 // 4764: teklifte müşteri ararken ve seçince Logo CRM durumu. Firmalar uydurmadır (ORN-).
 const firma = (id: number, ad: string, logoCrm: FirmaCrmDurumu) => ({ id, kod: `ORN-${String(id)}`, ad, tur: 'musteri', paraBirimi: 'TRY', vadeGunu: null, logoCrm });
@@ -176,6 +176,31 @@ describe('4764 seçimde CRM uyarısı', () => {
   });
 });
 
+describe('4764 uyarı alt şeridin altında kalmaz', () => {
+  it('kişi müşteri kutusundayken uyarı görünür yere kayar; başka alana geçtiyse sayfa oynamaz', async () => {
+    const kaydir = vi.fn();
+    const onceki = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = kaydir;
+    try {
+      for (const kutuda of [true, false]) {
+        kaydir.mockClear();
+        let birak: () => void = () => undefined;
+        const bekle = new Promise<void>((r) => { birak = r; });
+        sunucu({ hazirlik: async () => { await bekle; return { ...HAZIR, durum: 'yok' }; } });
+        ciz('teklif');
+        kutu().focus();
+        yaz('ORN');
+        await sec(/ORN Bora/);
+        if (!kutuda) kutu().blur();
+        birak();
+        await screen.findByText(/Logo'ya gitmez/);
+        expect(kaydir).toHaveBeenCalledTimes(kutuda ? 1 : 0);
+        cleanup();
+      }
+    } finally { Element.prototype.scrollIntoView = onceki; }
+  });
+});
+
 describe('4764 siparişte CRM uyarısı', () => {
   const band = (hazirlik: LogoCariHazirlikCevabi, logoda: boolean | null = false) => {
     const yollar = sunucu({ hazirlik: () => hazirlik });
@@ -189,6 +214,31 @@ describe('4764 siparişte CRM uyarısı', () => {
     cleanup();
     band({ ...HAZIR, engel: 'ORN kod artık bağlı değil.' });
     expect(await screen.findByText('ORN kod artık bağlı değil. Teklif Logo\'ya gitmediği için bu sipariş de gitmez.')).toBeTruthy();
+  });
+  it('CRM engeli varken "Sırada" rozeti neyi beklediğini yazar; engel yokken ve başka durumlarda rozet değişmez; istek uyarıyla ortaktır', async () => {
+    const ciz2 = (hazirlik: LogoCariHazirlikCevabi, durum: 'sirada' | 'durdu') => {
+      const yollar = sunucu({ hazirlik: () => hazirlik });
+      const ortak = { firmaId: 2, siparisId: 12, logoda: false };
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <SiparisLogoRozeti {...ortak} hata={false} bilgi={{ id: 12, durum, kayitNo: null, neden: null, elle: false }} /><SiparisCrmUyarisi {...ortak} />
+        </QueryClientProvider>,
+      );
+      return yollar;
+    };
+    const yollar = ciz2({ ...HAZIR, durum: 'yok' }, 'sirada');
+    expect(await screen.findByText('Logo: CRM bekliyor')).toBeTruthy();
+    expect(screen.queryByText('Logo: Sırada')).toBeNull();
+    expect(yollar).toHaveLength(1);
+    cleanup();
+    ciz2({ ...HAZIR, durum: 'yok' }, 'durdu');
+    await screen.findByRole('status');
+    expect(screen.getByText('Logo: Durdu')).toBeTruthy();
+    cleanup();
+    const sorulan = ciz2(HAZIR, 'sirada');
+    await waitFor(() => { expect(sorulan).toHaveLength(1); });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByText('Logo: Sırada')).toBeTruthy();
   });
   it('teklif beklemiyorsa ya da CRM varsa yazmaz; sipariş Logo\'daysa sorulmaz', async () => {
     for (const h of [{ ...HAZIR, durum: 'yok' as const, teklifGider: false }, HAZIR, { ...HAZIR, durum: 'cari-yok' as const }]) {
