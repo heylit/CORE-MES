@@ -8,8 +8,8 @@ import { projeninHazirlikGorevleri } from '../projeler/disari.ts';
 import { rfqToplantiOzeti, type RfqToplantiOzeti } from '../siparisler/disari.ts';
 import { istasyonOeeleri } from '../oee/disari.ts';
 import { acikDuruslar, acikIsEmirleri, istasyonDurusSureleri } from '../uretim-emirleri/disari.ts';
-import { vardiyaTanimlari } from '../vardiya/disari.ts';
-import { IS_SATIR_EN_COK, adet, blokGorurMu, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, hazirlikGoruntuBlogu, projeHazirlikBlogu, projesizHazirlikBlogu, rfqBloguMu, rfqDosyaBlogu, rfqGoruntuIsareti, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, rfqYokBlok, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
+import { gunlerinVardiyaTanimlari } from '../vardiya/disari.ts';
+import { IS_SATIR_EN_COK, adet, blokGorurMu, devirGunleri, devredenVardiya, gorenKisi, isEtiketi, isleriAyir, mesajSatiri, oeeTonu, okunamayanBlok, oncekiGun, hazirlikGoruntuBlogu, projeHazirlikBlogu, projesizHazirlikBlogu, rfqBloguMu, rfqDosyaBlogu, rfqGoruntuIsareti, rfqOnTeknikBlogu, rfqOzetBlogu, rfqsizBlok, rfqYokBlok, sureMetni, yetkisizBlok, yuzde, type OncekiSatir } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3842 a: şablonun sistemden girdileri. Her blok kaynak modülün disari.ts'inden okunur; okuyanın kaynak işlemi yoksa blok "yetkisiz"
@@ -64,7 +64,9 @@ const durusBlogu = (b: Baglam, liste: readonly IstasyonOeesi[]): Promise<GirdiBl
 
 // Devir-teslim (TOP-16): devreden vardiyanın saat aralığındaki duruşlar; ilk satır vardiyanın adı ve saatidir.
 async function vardiyaDurusBlogu(b: Baglam): Promise<GirdiBloguVerisi> {
-  const v = devredenVardiya(await vardiyaTanimlari(b.db), Date.parse(b.baslangic));
+  const baslangic = Date.parse(b.baslangic);
+  const tanimlar = await gunlerinVardiyaTanimlari(b.db, devirGunleri(baslangic));
+  const v = devredenVardiya((gun) => tanimlar.get(gun) ?? [], baslangic);
   if (v === null) {
     return { kod: 'vardiya-durus', durum: 'tamam', ozet: null, ton: 'notr', satirlar: [mesajSatiri('Devreden vardiya bulunamadı')] };
   }

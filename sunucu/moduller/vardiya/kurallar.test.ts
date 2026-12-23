@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  isGunleriniSec, isGunuBagi,
+  duzenDonemleri, duzeniPaketle, gununDuzeni, isGunleriniSec, isGunuBagi,
   aralik, araliklardanCikar, atamaPayi, ayrildiMi, durusAraliklari, fazlaMesaiKisiHatasi, sonCalismaGunu, fazlaMesaiHatasi, fazlaMesaiUyanlar, fazlaMesaiVardiyasi, gunNetDakikasiEk, izinliKisim, onayliIzinGunleri, durusHatasi, durusuDuzenle, gecmisMi, gunFarki, gunNetDakikasi, gununCalismaAraliklari, gununMolaAraliklari, gununSonDakikasi, kaynagaUyanlar, gunlukDakika, gununVardiyalari, haftaGunu, haftaKopyasi, kisininIstasyonu, topluMatris, molaDenetle, netDakika, netSureHatasi, takvimGunleriniBirlestir,
   kisiTakvimiGorunur, takvimAraliklari, tarihEkle, vardiyaKadrosu, vardiyaParcalari, araliklarCakisir, fazlaMesaiDakikaAraligi, vardiyaDakikaAraligi,
 } from './kurallar.ts';
+import type { Duzen } from './kurallar.ts';
 
 const GUNDUZ = { id: 1, baslangic: '08:00', bitis: '16:00', aktif: true, molalar: [{ baslangic: '12:00', bitis: '12:30' }], netDakika: 450 };
 const GECE = { id: 2, baslangic: '22:00', bitis: '06:00', aktif: true, molalar: [{ baslangic: '02:00', bitis: '02:30' }], netDakika: 450 };
@@ -399,4 +400,28 @@ describe('2452: iş günü bağı (saf)', () => {
     assert.deepEqual(isGunleriniSec('2099-10-05', '2099-10-11', pztCum, new Set(['2099-10-06']), '2099-10-08'), ['2099-10-05', '2099-10-07', '2099-10-08']);
     assert.deepEqual(isGunleriniSec('2099-10-10', '2099-10-11', pztCum, new Set(), null), []);
   });
+});
+
+const DUZEN: Duzen = {
+  vardiyalar: new Map([[1, { id: 1, ad: 'Gündüz', baslangic: '08:00', bitis: '16:00', aktif: true, molalar: [] }]]),
+  matris: [{ isMerkeziId: 10, gun: 1, vardiyaId: 1 }], kisiVardiyasi: new Map([[5, 1]]), vardiyaGunleri: [{ vardiyaId: 1, gun: 1 }],
+  departmanVardiyasi: new Map([[7, 1]]), varsayilanVardiya: 1,
+};
+const BOS_DUZEN: Duzen = { vardiyalar: new Map(), matris: [], kisiVardiyasi: new Map(), vardiyaGunleri: [], departmanVardiyasi: new Map(), varsayilanVardiya: null };
+
+test('VR-34: paketlenen düzen açılınca aynısıdır; tarih son günü dahil kendi dönemine düşer', () => {
+  const donemler = duzenDonemleri([{ sonGun: '2026-03-10', duzen: duzeniPaketle(DUZEN, null) }], { ...DUZEN, matris: [], varsayilanVardiya: null });
+  assert.deepEqual(gununDuzeni(donemler, '2026-03-10'), DUZEN);
+  assert.deepEqual(gununDuzeni(donemler, '2020-01-01'), DUZEN);
+  assert.deepEqual(gununDuzeni(donemler, '2026-03-11').matris, []);
+});
+
+test('VR-34: hiç tanımlanmamış düzen ilk tanımıyla okunur; bilerek kaldırılan boş kalır', () => {
+  const bos = duzeniPaketle(BOS_DUZEN, null);
+  assert.deepEqual(gununDuzeni(duzenDonemleri([{ sonGun: '2026-03-10', duzen: bos }], DUZEN), '2026-03-10'), DUZEN);
+  const kaldirildi = duzeniPaketle(BOS_DUZEN, duzeniPaketle(DUZEN, null));
+  const d = gununDuzeni(duzenDonemleri([{ sonGun: '2026-03-10', duzen: kaldirildi }], DUZEN), '2026-03-10');
+  assert.deepEqual([d.matris, [...d.kisiVardiyasi], d.vardiyaGunleri, [...d.departmanVardiyasi], d.varsayilanVardiya], [[], [], [], [], null]);
+  // Kaldırma sonraki kayıtlarda da taşınır.
+  assert.deepEqual(duzeniPaketle(BOS_DUZEN, kaldirildi), kaldirildi);
 });

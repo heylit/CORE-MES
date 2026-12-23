@@ -542,3 +542,86 @@ export function isGunuSonrasi(gunler: readonly string[], tarih: string, n: numbe
   if (!Number.isInteger(n) || n < 1) return null;
   return gunler.filter((g) => g > tarih)[n - 1] ?? null;
 }
+
+// 4888: vardiya düzeni (takvimin tarihe bağlı olmayan kısmı). Bugünün düzeni tablolardadır; geçmiş gün, düzen değişmeden önce saklanan
+// düzenle hesaplanır.
+export interface DuzenVardiyasi extends VardiyaTanimi { ad: string }
+export interface Duzen {
+  vardiyalar: ReadonlyMap<number, DuzenVardiyasi>;
+  matris: readonly MatrisSatiri[];
+  kisiVardiyasi: ReadonlyMap<number, number>;
+  vardiyaGunleri: readonly { vardiyaId: number; gun: number }[];
+  departmanVardiyasi: ReadonlyMap<number, number>;
+  varsayilanVardiya: number | null;
+}
+// Saklanan düzen. Anahtarı olmayan iş merkezi (kişi, departman) o güne dek hiç tanımlanmamıştır; boş liste ya da null bilerek kaldırılmıştır.
+export interface SakliDuzen {
+  vardiyalar: DuzenVardiyasi[];
+  matris: Record<string, { gun: number; vardiyaId: number }[]>;
+  kisiler: Record<string, number | null>;
+  vardiyaGunleri: Record<string, number[]>;
+  departmanlar: Record<string, number | null>;
+  varsayilan?: number | null;
+}
+// sonGun dahil geçerli düzen; bugünkü düzenin son günü yoktur (null).
+export interface DuzenDonemi { sonGun: string | null; duzen: Duzen }
+
+const grupla = <T, D>(liste: readonly T[], anahtar: (t: T) => number, deger: (t: T) => D): Record<string, D[]> => {
+  const sonuc: Record<string, D[]> = {};
+  for (const x of liste) (sonuc[String(anahtar(x))] ??= []).push(deger(x));
+  return sonuc;
+};
+// Önceki kayıtta tanımlı olup şimdi olmayan anahtar "kaldırıldı" değeriyle taşınır: hiç tanımlanmamış olandan ayrılır.
+const kaldirilanlarla = <D>(simdi: Record<string, D>, onceki: Record<string, D> | undefined, kaldirildi: D): Record<string, D> =>
+  ({ ...Object.fromEntries(Object.keys(onceki ?? {}).map((k) => [k, kaldirildi])), ...simdi });
+
+export function duzeniPaketle(d: Duzen, onceki: SakliDuzen | null): SakliDuzen {
+  const varsayilan = d.varsayilanVardiya ?? (onceki?.varsayilan === undefined ? undefined : null);
+  return {
+    vardiyalar: [...d.vardiyalar.values()].map(({ id, ad, baslangic, bitis, aktif, molalar }) =>
+      ({ id, ad, baslangic, bitis, aktif, molalar: molalar.map((m) => ({ baslangic: m.baslangic, bitis: m.bitis })) })),
+    matris: kaldirilanlarla(grupla(d.matris, (m) => m.isMerkeziId, ({ gun, vardiyaId }) => ({ gun, vardiyaId })), onceki?.matris, []),
+    kisiler: kaldirilanlarla<number | null>(Object.fromEntries(d.kisiVardiyasi), onceki?.kisiler, null),
+    vardiyaGunleri: kaldirilanlarla(grupla(d.vardiyaGunleri, (v) => v.vardiyaId, (v) => v.gun), onceki?.vardiyaGunleri, []),
+    departmanlar: kaldirilanlarla<number | null>(Object.fromEntries(d.departmanVardiyasi), onceki?.departmanlar, null),
+    ...(varsayilan === undefined ? {} : { varsayilan }),
+  };
+}
+
+const atananlar = (k: Record<string, number | null>): Map<number, number> =>
+  new Map(Object.entries(k).flatMap(([id, v]) => (v === null ? [] : [[Number(id), v] as const])));
+
+// Saklanan düzenler (son güne göre artan) ve bugünkü düzen, dönem dönem. İlk tanım değişiklik değildir: düzeni sonradan girilen iş
+// merkezinin (kişinin, vardiyanın) daha eski günleri ilk tanımıyla okunur, yoksa düzeni geç girilen yerin geçmişi hep boş kalırdı.
+export function duzenDonemleri(saklananlar: readonly { sonGun: string; duzen: SakliDuzen }[], bugunku: Duzen): DuzenDonemi[] {
+  const donemler: DuzenDonemi[] = [{ sonGun: null, duzen: bugunku }];
+  let sonraki = duzeniPaketle(bugunku, null);
+  for (const { sonGun, duzen } of [...saklananlar].reverse()) {
+    const vardiyalar = new Map([...sonraki.vardiyalar, ...duzen.vardiyalar].map((v) => [v.id, v]));
+    const varsayilan = duzen.varsayilan === undefined ? sonraki.varsayilan : duzen.varsayilan;
+    const tam: SakliDuzen = {
+      vardiyalar: [...vardiyalar.values()],
+      matris: { ...sonraki.matris, ...duzen.matris },
+      kisiler: { ...sonraki.kisiler, ...duzen.kisiler },
+      vardiyaGunleri: { ...sonraki.vardiyaGunleri, ...duzen.vardiyaGunleri },
+      departmanlar: { ...sonraki.departmanlar, ...duzen.departmanlar },
+      ...(varsayilan === undefined ? {} : { varsayilan }),
+    };
+    donemler.unshift({
+      sonGun,
+      duzen: {
+        vardiyalar,
+        matris: Object.entries(tam.matris).flatMap(([m, l]) => l.map((x) => ({ isMerkeziId: Number(m), ...x }))),
+        kisiVardiyasi: atananlar(tam.kisiler),
+        vardiyaGunleri: Object.entries(tam.vardiyaGunleri).flatMap(([v, l]) => l.map((gun) => ({ vardiyaId: Number(v), gun }))),
+        departmanVardiyasi: atananlar(tam.departmanlar),
+        varsayilanVardiya: varsayilan ?? null,
+      },
+    });
+    sonraki = tam;
+  }
+  return donemler;
+}
+
+export const gununDuzeni = (donemler: readonly DuzenDonemi[], tarih: string): Duzen =>
+  donemler.find((d) => d.sonGun === null || d.sonGun >= tarih)!.duzen;

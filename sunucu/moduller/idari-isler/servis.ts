@@ -285,7 +285,7 @@ export async function firmaSecenekleri(db: Db, ara: string): Promise<FirmaSecene
 
 // IDR-18: kadro Vardiya'dan (vardiya kadrosundaki ve o gün vardiyası başlayan kişiler), izinli ve fazla mesai İK'dan.
 async function gununKadrosu(db: Db, tarih: string): Promise<YemekHesabi> {
-  const kisiler = [...new Set((await vardiyaKadrosu(db)).flatMap((s) => s.kisiIdleri))];
+  const kisiler = [...new Set((await vardiyaKadrosu(db, tarih)).flatMap((s) => s.kisiIdleri))];
   const takvim = kisiler.length === 0
     ? new Map()
     : await basladigiGunTakvimleri(db, kisiler.map((id) => ({ tur: 'kisi' as const, id })), { baslangic: tarih, bitis: tarih });
