@@ -1871,10 +1871,11 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     if (miktar <= 0n) continue;
     // 4865: hurdaya ayrılan parça adıma gelen hâldedir; kendi hâlindeki, sayılmış başka bir parçadır. Kendi hâlinden yalnız gelen hâldeki payı
     // aşan kadar alınır (sayılmış parça sonradan hurda çıkmıştır); kalite kararında o da yalnız ayrılmamış serbest parçadan (elle çevrilmiş).
+    // 4866: ilk adıma gelen hâl hammaddedir; payı emrin adıyla yola çıkmış, henüz sayılmamış olanıdır.
     const gelen = p.statuler[0] ?? null;
     const kendiAyri = statuId !== null && gelen !== statuId;
     const adaylar = havuzdan !== null ? [havuz ?? null] : [...new Set(p.statuler)];
-    const kendiHali = havuzdan === null && kendiAyri && gelen !== null ? { gelen, kendi: statuId, karar: parca !== undefined } : null;
+    const kendiHali = havuzdan === null && kendiAyri ? { gelen, kendi: statuId, karar: parca !== undefined } : null;
     await korumali(async () => {
       if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan, kendiHali);
       else { await hurdaHmGeriAl(db, y, isEmriId, miktar); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); }
@@ -1900,11 +1901,13 @@ async function hurdaElleMahsubuOku(
   return tasinanMahsubu({ istenen, elle, oncekiTasinan, ihtiyac });
 }
 async function hurdaHmDus(
-  db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[], tasinan: boolean, kendiHali: { gelen: number; kendi: number; karar: boolean } | null,
+  db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[], tasinan: boolean, kendiHali: { gelen: number | null; kendi: number; karar: boolean } | null,
 ): Promise<void> {
   let kalan = miktar;
   if (tasinan) await ustPayiniGecir(db, kolunAdimi(y), statuAdaylari.map((statuId) => ({ malzemeId: y.malzemeId, statuId, miktar })));
-  const gelenPayi = kendiHali === null || !statuAdaylari.includes(kendiHali.kendi) ? 0n : await kalanAyrilan(db, y.malzemeId, kendiHali.gelen, y.uretimEmriId);
+  const gelenPayi = kendiHali === null || !statuAdaylari.includes(kendiHali.kendi) ? 0n
+    : kendiHali.gelen === null ? binde(await sorgular.emreYoldakiHam(db, { malzemeId: y.malzemeId, konumId: y.konumId, uretimEmriId: y.uretimEmriId }))
+    : await kalanAyrilan(db, y.malzemeId, kendiHali.gelen, y.uretimEmriId);
   for (const statuId of statuAdaylari) {
     const kendi = kendiHali !== null && statuId === kendiHali.kendi;
     const ayrilmamis = kendi && kendiHali.karar;

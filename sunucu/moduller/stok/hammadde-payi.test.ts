@@ -40,6 +40,8 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
   const surumu = async (id: number): Promise<number> => (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
   const hazirlik = async (e: Emir): Promise<UretimHazirligiCevabi> => olur(istek<UretimHazirligiCevabi>('operator', 'POST', '/stok/uretim-hazirligi', { istasyonId: e.ist.id, uretimEmriId: e.id }));
 
+  const adet = (id: number, n: number) => o().sahip.sorgu('UPDATE uretim_emri SET adet = $2 WHERE id = $1', [id, n]);
+
   test('Z11: B, A için getirilen hammaddeyi harcayamaz, eksiye düşer; kendi teslimiyle kapanır, A kendi dördünü harcar', async () => {
     const [a, b] = await emirler(4, 3) as [Emir, Emir];
     await getir(a, 4);
@@ -204,6 +206,45 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await basla(b.id);
     await say(b.id, 1);
     assert.deepEqual(await ham(ist), [10, -2], 'A nın on kilosu durur, yarım kilo ortaktır');
+  });
+  test('hammadde yoldayken ilk adımda sayılan hurda sağlam sayılmış parçayı azaltmaz; hammadde bitince sayılmış parçadan gider', async () => {
+    const [a] = await emirler(3) as [Emir];
+    const islenmis = async (): Promise<number> => (await o().vt.tek<{ m: number }>(
+      'SELECT COALESCE(sum(miktar), 0)::float AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL', [yer.hm]))!.m;
+    const t = await yola(a, 3);
+    await basla(a.id);
+    await say(a.id, 2);
+    await say(a.id, 1, 'hurda');
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [2, [0, -3]]);
+    await alindi(t, 3);
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [2, [0, 0]]);
+    await say(a.id, 1, 'hurda');
+    assert.deepEqual([await islenmis(), await ham(a.ist)], [1, [0, 0]], 'sayılmış parça sonradan hurda çıktı');
+  });
+  test('emrin adedi değişince payı kalan ihtiyacına göre yeniden bulunur; ortaktan harcanan geri istenmez', async () => {
+    const [a, b] = await emirler(4, 2) as [Emir, Emir];
+    await getir(a, 4);
+    await adet(a.id, 2);
+    await basla(b.id);
+    await say(b.id, 2);
+    assert.deepEqual(await ham(a.ist), [2, 0], 'A iki parçaya indi, ikisi ortaktır');
+    await adet(a.id, 4);
+    await basla(a.id);
+    await say(a.id, 4);
+    assert.deepEqual(await ham(a.ist), [0, -2]);
+  });
+  test('hatalı ayrılan parçanın kolu ana emrin hammaddesini harcar, başka emrinkini harcamaz', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await getir(a, 4);
+    await getir(b, 1);
+    await basla(b.id);
+    await say(b.id, 1);
+    await karar(await ayir(b.id, 1), 'kabul');
+    assert.deepEqual(await ham(a.ist), [4, -1]);
+    await bitir(b.id);
+    await basla(a.id);
+    await karar(await ayir(a.id, 1), 'kabul');
+    assert.deepEqual(await ham(a.ist), [3, -1]);
   });
   test('sorgu sayısı istasyondaki emir ve satır sayısıyla artmaz', async () => {
     const olc = async (oteki: number): Promise<number> => {
