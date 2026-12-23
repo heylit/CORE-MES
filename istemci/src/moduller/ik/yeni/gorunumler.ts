@@ -9,7 +9,7 @@ export type IkKoku = '/ik' | '/ik-islemlerim';
 
 // Görünüm anahtarları çerçevedekilerle aynıdır; adres parçası ikinci menüdeki yoldur (paylasilan/sayfalar/ik.ts).
 export const IK_GORUNUMLERI = [
-  'pano', 'gorev', 'personel', 'calisan', 'org', 'bes', 'izin', 'devam', 'bordro', 'performans', 'egitim', 'isealim', 'aday', 'pozisyon',
+  'bugun', 'personel', 'calisan', 'org', 'bes', 'izin', 'devam', 'bordro', 'performans', 'egitim', 'isealim', 'aday', 'pozisyon',
   'rapor', 'plan', 'hesap', 'log', 'ayarlar',
 ] as const;
 export const ISLEMLERIM_GORUNUMLERI = ['benim', 'izinlerim', 'bordrolarim', 'mesailerim', 'onay', 'ekip', 'uye', 'ekiptakvim'] as const;
@@ -23,7 +23,8 @@ export interface IkEkranOzellikleri {
   ben: Personel | null;
   // Ayrıntı sayfasının kaydı (calisan, aday, pozisyon, uye).
   kimlik: string | null;
-  git: (gorunum: IkGorunum, kimlik?: string) => void;
+  // bolum: çalışan kartının açılacak bölümü (`?bolum=belge`).
+  git: (gorunum: IkGorunum, kimlik?: string, bolum?: string) => void;
   motor: IkMotoru | null;
 }
 export type IkEkrani = ComponentType<IkEkranOzellikleri>;
@@ -44,8 +45,7 @@ const bes = () => import('./bes/index.tsx');
 export interface GorunumTanimi { kok: IkKoku; adres: string; ekran: LazyExoticComponent<IkEkrani>; ust?: IkGorunum }
 
 export const GORUNUMLER: Readonly<Record<IkGorunum, GorunumTanimi>> = {
-  pano: { kok: '/ik', adres: '', ekran: parca(analiz, 'Pano') },
-  gorev: { kok: '/ik', adres: 'yapilacaklar', ekran: parca(analiz, 'Yapilacaklar') },
+  bugun: { kok: '/ik', adres: '', ekran: parca(analiz, 'Bugun') },
   personel: { kok: '/ik', adres: 'personel', ekran: parca(personel, 'Personel') },
   calisan: { kok: '/ik', adres: 'calisan', ekran: parca(personel, 'Calisan'), ust: 'personel' },
   org: { kok: '/ik', adres: 'organizasyon', ekran: parca(personel, 'Organizasyon') },
@@ -73,10 +73,10 @@ export const GORUNUMLER: Readonly<Record<IkGorunum, GorunumTanimi>> = {
   ekiptakvim: { kok: '/ik-islemlerim', adres: 'ekip-takvimi', ekran: parca(islemlerim, 'EkipTakvimi') },
 };
 
-export function gorunumAdresi(gorunum: IkGorunum, kimlik?: string): string {
+export function gorunumAdresi(gorunum: IkGorunum, kimlik?: string, bolum?: string): string {
   const t = GORUNUMLER[gorunum];
   const parcalar = [t.kok, t.adres, kimlik === undefined ? '' : encodeURIComponent(kimlik)].filter((p) => p !== '');
-  return parcalar.join('/');
+  return parcalar.join('/') + (bolum === undefined ? '' : `?bolum=${encodeURIComponent(bolum)}`);
 }
 
 // Adresteki parçadan görünüm; bilinmeyen adres kökün ilk görünümüne düşer.

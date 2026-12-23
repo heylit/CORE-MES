@@ -26,7 +26,6 @@ const BORC: Readonly<Record<string, number>> = {
   '/plan/kapasite': 2,
   '/plan/sevkiyat': 2,
   '/recete-rota/plan': 3,
-  '/ik': 3,
   '/degisiklik-yonetimi': 2,
   '/recete-rota': 2,
   '/recete-rota/schema': 2,
@@ -38,6 +37,8 @@ const BORC: Readonly<Record<string, number>> = {
 const HARIC: Readonly<Record<string, string>> = {
   // Finans yapılacaklar listesi: her satırda bir birincil (Tahsilat gir, Ödeme gir, Tahsil edildi, Ödendi).
   '/finans': '.tc-fa-is-eylem',
+  // İK'nın Bugün ekranı (4879 a): her işin satırında bir birincil (Onayla, Değerlendir, Bildirge verildi).
+  '/ik': '.tc-ikr-is-eylem',
   // Depo işleri (4470): her satırda yapılacak işin bir birincili (Kabul et, Sevk et, Teslim et, Say); eski adresler /stok'a yönlenir.
   '/stok': '.tc-stok-eylem',
   '/stok/mal-kabul': '.tc-stok-eylem',

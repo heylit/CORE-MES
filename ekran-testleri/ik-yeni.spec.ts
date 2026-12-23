@@ -1,16 +1,27 @@
+import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // İK'nın TS ekranı (199 b, 209 a; 1614 ile /ik ve /ik-islemlerim adresinde, eski çerçeve kalktı). Her parça (P1-P6)
 // kendi ana akışını aşağıda kendi `test.describe` bloğuna ekler; bloklar birbirine dokunmaz.
 
+// Alanın alt sayfası: sekmenin altındaki düğme.
+const sayfa = (page: Page, alan: string, ad: string) => page.getByRole('group', { name: `${alan} sayfaları` }).getByRole('button', { name: ad, exact: true });
+
 test.describe('Y0 iskelet', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('İK yeni ekranı açılır, sekmeler ikinci menünün maddeleridir, ağ hatası yok', async ({ page, ag, ac }) => {
+  test('İK yeni ekranı açılır, altı alan sekmedir, ağ hatası yok', async ({ page, ag, ac }) => {
     await ac('/ik');
-    await expect(page.getByRole('tab', { name: 'Pano', selected: true })).toBeVisible();
-    await page.getByRole('tab', { name: 'İzinler' }).click();
+    await expect(page.getByRole('tab', { name: 'Bugün', selected: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Zaman' }).click();
     await expect(page).toHaveURL(/\/ik\/izinler$/);
+    const zaman = page.getByRole('group', { name: 'Zaman sayfaları' });
+    await zaman.getByRole('button', { name: 'Vardiyalar ve tatiller' }).click();
+    await expect(page).toHaveURL(/\/ik\/vardiya$/);
+    await expect(page.getByRole('tab', { name: 'Zaman', selected: true })).toBeVisible();
+    await zaman.getByRole('button', { name: 'PDKS aktar' }).click();
+    await expect(page).toHaveURL(/\/ik\/pdks$/);
+    await expect(zaman.getByRole('button', { name: 'PDKS aktar', pressed: true })).toBeVisible();
     await ac('/ik-islemlerim');
     await expect(page.getByRole('tab', { name: 'Benim sayfam', selected: true })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
@@ -33,7 +44,7 @@ test.describe('P1 personel', () => {
     expect((await tasmaOlc(page)).belge, 'yeni personel formu yatay taşması').toBe(0);
     await pencere.getByRole('button', { name: 'Vazgeç' }).click();
     await expect(pencere).toBeHidden();
-    await page.getByRole('tab', { name: 'Organizasyon' }).click();
+    await sayfa(page, 'Çalışanlar', 'Organizasyon').click();
     await expect(page).toHaveURL(/\/ik\/organizasyon$/);
     await expect(page.getByRole('heading', { name: 'Organizasyon', exact: true })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'organizasyon yatay taşması').toBe(0);
@@ -50,7 +61,7 @@ test.describe('P2 izin ve devam', () => {
     await expect(page.getByRole('heading', { name: 'İzinler' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Talepler', selected: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Takvim' }).click();
-    await expect(page.getByRole('group', { name: 'Ay' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Ay', exact: true })).toBeVisible();
     await ac('/ik/devam');
     await expect(page.getByRole('heading', { name: 'Devam ve mesai' })).toBeVisible();
     await page.getByRole('tab', { name: 'Puantaj' }).click();
@@ -68,15 +79,16 @@ test.describe('P3 bordro', () => {
     await ac('/ik/bordro');
     await expect(page.getByRole('heading', { name: 'Bordro', level: 2, exact: true })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'bordro yatay taşması').toBe(0);
-    await page.getByRole('tab', { name: 'Hesaplamalar' }).click();
+    await sayfa(page, 'Bordro', 'Hesaplamalar').click();
     await expect(page).toHaveURL(/\/ik\/hesaplamalar$/);
     await expect(page.getByRole('heading', { name: 'Hesaplamalar', level: 2, exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Net → brüt' }).click();
     await expect(page.getByRole('button', { name: 'Net → brüt', pressed: true })).toBeVisible();
-    await page.getByRole('tab', { name: 'Maliyet planı' }).click();
+    await sayfa(page, 'Bordro', 'Maliyet planı').click();
     await expect(page).toHaveURL(/\/ik\/maliyet-plani$/);
     await expect(page.getByRole('heading', { name: 'Maliyet planı', level: 2, exact: true })).toBeVisible();
-    await page.getByRole('tab', { name: 'Ayarlar' }).click();
+    await page.getByRole('tab', { name: 'Yönetim' }).click();
+    await sayfa(page, 'Yönetim', 'Ayarlar').click();
     await expect(page).toHaveURL(/\/ik\/ayarlar$/);
     await expect(page.getByRole('heading', { name: 'Ayarlar', level: 2, exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Ücret, vergi ve SGK' }).click();
@@ -94,10 +106,10 @@ test.describe('P4 ise alim, performans ve egitim', () => {
     await ac('/ik/performans');
     await expect(page.getByRole('heading', { name: 'Performans', level: 2, exact: true })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'performans yatay taşması').toBe(0);
-    await page.getByRole('tab', { name: 'Eğitim' }).click();
+    await sayfa(page, 'Gelişim', 'Eğitim').click();
     await expect(page).toHaveURL(/\/ik\/egitim$/);
     await expect(page.getByRole('heading', { name: 'Eğitim', level: 2, exact: true })).toBeVisible();
-    await page.getByRole('tab', { name: 'İşe alım' }).click();
+    await sayfa(page, 'Gelişim', 'İşe alım').click();
     await expect(page).toHaveURL(/\/ik\/ise-alim$/);
     await expect(page.getByRole('heading', { name: 'İşe alım', level: 2, exact: true })).toBeVisible();
     for (const sekme of ['Görüşmeler', 'Aday karşılaştırma', 'Pozisyonlar', 'Soru bankası', 'Aday süreci']) {
@@ -113,14 +125,16 @@ test.describe('P4 ise alim, performans ve egitim', () => {
 test.describe('P5 analiz', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('Pano, Yapılacaklar, Raporlar ve Değişiklik günlüğü açılır; okurken yazma ve ağ hatası yok', async ({ page, ag, ac }) => {
+  test('Bugün, Raporlar ve Değişiklik günlüğü açılır; okurken yazma ve ağ hatası yok', async ({ page, ag, ac }) => {
     await ac('/ik');
-    await expect(page.getByRole('heading', { name: 'Pano' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Yapılacaklar' }).click();
-    await expect(page.getByRole('heading', { name: 'Yapılacaklar' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Raporlar' }).click();
+    await expect(page.getByRole('heading', { name: 'Bugün', level: 2, exact: true })).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'Bugün yatay taşması').toBe(0);
+    await ac('/ik/yapilacaklar');
+    await expect(page).toHaveURL(/\/ik$/);
+    await page.getByRole('tab', { name: 'Yönetim' }).click();
+    await expect(page).toHaveURL(/\/ik\/raporlar$/);
     await expect(page.getByRole('heading', { name: 'Raporlar' })).toBeVisible();
-    await page.getByRole('tab', { name: 'Değişiklik günlüğü' }).click();
+    await sayfa(page, 'Yönetim', 'Değişiklik günlüğü').click();
     await expect(page).toHaveURL(/\/ik\/gunluk$/);
     await page.getByRole('searchbox', { name: 'Günlükte ara' }).fill('bu metin hiçbir kayıtta yok');
     await expect(page.getByText(/Bu ölçütlerde değişiklik yok/)).toBeVisible();

@@ -57,7 +57,7 @@ function islemler(g: AramaGirdisi): AramaSonucu[] {
     s('Hesaplama', 'Fazla mesai ücreti hesapla', gorunum('hesap', 'mesai')),
     s('İşlem', 'Personel aktar (Excel / CSV)', y.personel ? islem('personel-aktar') : gorunum('personel')),
     s('Sayfa', 'Maliyet planı ve kıdem yükümlülüğü', gorunum('plan')),
-    s('Sayfa', 'Yapılacaklar', gorunum('gorev')),
+    s('Sayfa', 'Yapılacaklar', gorunum('bugun')),
     s('İşlem', 'Toplu ücret güncelle (zam)', y.zam ? islem('toplu-zam') : gorunum('bordro')),
     s('İşlem', 'Yeni parametre dönemi', y.ayar ? islem('yeni-donem') : gorunum('ayarlar')),
     s('Sayfa', 'Mülakat soru bankası', gorunum('isealim')),

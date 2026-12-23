@@ -62,9 +62,8 @@ describe('yeni ekranda kabuğun ikinci menü şeridi (soru 315 a)', () => {
 
   it('yeni ekran adresi ve alt yolları sayılır; benzer adlı ya da eski adres sayılmaz', () => {
     for (const yol of YENI_EKRAN_YOLLARI) expect(yeniEkranAdresiMi(yol), yol).toBe(true);
-    // İK ve İK İşlemlerim eski çerçevesi kalkınca kendi kökünde açılır (1614); PDKS aktarımı Nizamiye ekranıdır, şerit durur.
-    for (const yol of ['/ik', '/ik/izinler', '/ik/calisan/emp_b', '/ik-islemlerim', '/ik-islemlerim/onaylar']) expect(yeniEkranAdresiMi(yol), yol).toBe(true);
-    expect(yeniEkranAdresiMi('/ik/pdks')).toBe(false);
+    // İK ve İK İşlemlerim eski çerçevesi kalkınca kendi kökünde açılır (1614); İK adresindeki PDKS ve vardiya ekranı da İK'nın gezinmesiyle açılır (4879 a).
+    for (const yol of ['/ik', '/ik/izinler', '/ik/calisan/emp_b', '/ik/pdks', '/ik/vardiya', '/ik-islemlerim', '/ik-islemlerim/onaylar']) expect(yeniEkranAdresiMi(yol), yol).toBe(true);
     expect(yeniEkranAdresiMi('/iklim')).toBe(false);
     expect(yeniEkranAdresiMi('/recete-rota/plan')).toBe(false);
     expect(yeniEkranAdresiMi('/plan/veri')).toBe(false);
@@ -97,11 +96,6 @@ describe('yeni ekranda kabuğun ikinci menü şeridi (soru 315 a)', () => {
     expect(within(menu as HTMLElement).getByRole('link', { name: /^Plan verisi$/ }).getAttribute('aria-current')).toBe('page');
     // Adı ve adresi benzeyen komşu sayfa seçili sayılmaz.
     expect(within(menu as HTMLElement).getByRole('link', { name: /^Raporlar/ }).getAttribute('aria-current')).toBeNull();
-  });
-
-  it('kökün altındaki başka modül ekranında (PDKS aktar) şerit durur', () => {
-    adreste('/ik/pdks');
-    expect(serit('İnsan Kaynakları')).not.toBeNull();
   });
 });
 

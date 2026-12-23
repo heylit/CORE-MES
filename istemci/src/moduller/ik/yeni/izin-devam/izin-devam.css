@@ -99,6 +99,8 @@
   .tc-iki-ikili { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
 }
 @media (max-width: 767px) {
+  /* Ay ve yıl kutusu satırı paylaşır: yılın son hanesi kesilmez. */
+  .tc-iki-ay { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--b-1); width: 100%; }
   .tc-iki-belge-dl, .tc-iki-imzalar { grid-template-columns: 1fr; }
   .tc-iki-takvim-gun { min-height: var(--dokunma); }
 }

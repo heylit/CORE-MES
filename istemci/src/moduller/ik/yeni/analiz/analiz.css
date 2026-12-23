@@ -1,4 +1,4 @@
-/* İK analiz parçası: Pano, Yapılacaklar, Raporlar, Değişiklik günlüğü ve kullanım kılavuzu. */
+/* İK analiz parçası: Bugün, Raporlar, Değişiklik günlüğü ve kullanım kılavuzu. */
 
 /* Kılavuz paneli */
 .tc-ikr-yardim { display: grid; grid-template-rows: auto auto 1fr; min-height: 0; height: 100%; background: var(--panel-solid); border-left: var(--cizgi-ince) solid var(--edge); }
@@ -89,7 +89,7 @@
 .tc-ikr { display: grid; gap: var(--b-4); min-width: 0; }
 .tc-ikr-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--acilir-enaz)), 1fr)); gap: var(--b-3); }
 .tc-ikr-izgara { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--b-4); align-items: start; }
-/* Sayı şeridi bugünkü gibi tek satır (Pano ve Raporlar 6, Yapılacaklar 4); dar ekranda ikişer. */
+/* Raporlar'ın sayı şeritleri tek satırdır; dar ekranda ikişer. */
 .tc-ikr-sayilar[data-adet] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* Sayfa başlığı bugünkü gibi: ad ve açıklama solda, bütün düğmeler sağda görünür. */
@@ -124,17 +124,9 @@
 .tc-ikr-liste li:last-child { border-bottom: 0; }
 .tc-ikr-ne-zaman { flex: none; display: grid; width: var(--dokunma-x20); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ikr-ne-zaman b { color: var(--ink); font-size: var(--yazi-s); }
-.tc-ikr-isaret { flex: none; width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--hold); }
-.tc-ikr-isaret-kotu { background: var(--stop); }
 
-/* Pano */
-.tc-ikr-serit {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3); width: 100%; min-height: var(--dokunma);
-  padding: var(--b-3) var(--b-4); border: var(--cizgi-ince) solid var(--edge); border-left: var(--b-1) solid var(--hold); border-radius: var(--yari-2);
-  background: var(--panel2); color: var(--ink); font: inherit; text-align: left; cursor: pointer;
-}
-.tc-ikr-serit-gec { border-left-color: var(--stop); }
-.tc-ikr-serit-git { color: var(--grafik); font-weight: 600; }
+/* Bugün: işler solda, durum ve yaklaşanlar sağda. */
+.tc-ikr-bugun { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: start; }
 .tc-ikr-karsilama { display: grid; gap: var(--b-3); max-width: var(--pencere-genis); }
 .tc-ikr-karsilama h3 { margin: 0; font-size: var(--yazi-xl); }
 .tc-ikr-karsilama p { margin: 0; color: var(--muted); }
@@ -176,33 +168,29 @@
 .tc-ikr-akis th:first-child, .tc-ikr-akis td:first-child { text-align: left; }
 .tc-ikr-akis thead th { color: var(--muted); font-weight: 500; }
 
-/* Yapılacaklar */
-.tc-ikr-secim { display: flex; flex-wrap: wrap; gap: var(--b-1); }
-.tc-ikr-secim button {
-  min-height: var(--dokunma); padding: 0 var(--b-3); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-tam);
-  background: var(--panel-solid); color: var(--ink); font: inherit; font-size: var(--yazi-s); cursor: pointer;
-}
-.tc-ikr-secim button[aria-pressed='true'] { border-color: var(--grafik); background: var(--panel2); font-weight: 600; }
+/* İş satırları */
 .tc-ikr-is-grubu { display: grid; gap: var(--b-2); }
 .tc-ikr-is-grubu h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-m); }
-.tc-ikr-is-grubu-gec { color: var(--stop); }
-.tc-ikr-is-grubu-bugun { color: var(--hazard-ink); }
 .tc-ikr-sayi { padding: 0 var(--b-2); border-radius: var(--yari-tam); background: var(--panel2); color: var(--muted); font-size: var(--yazi-xs); font-weight: 600; }
 .tc-ikr-isler, .tc-ikr-loglar { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 /* Günlük satırları bugünkü gibi tek kartta, çizgiyle ayrılır. */
 .tc-ikr-loglar { gap: 0; overflow: hidden; border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid); }
+.tc-ikr-isler { gap: 0; }
 .tc-ikr-is {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-3); padding: var(--b-3);
-  border: var(--cizgi-ince) solid var(--edge); border-left: var(--b-1) solid var(--edge2); border-radius: var(--yari-1); background: var(--panel-solid);
+  display: grid; grid-template-columns: calc(var(--dokunma) * 3) minmax(0, 1fr) auto auto; align-items: center; gap: var(--b-1) var(--b-3);
+  padding: var(--b-2) 0; border-top: var(--cizgi-ince) solid var(--edge2);
 }
-.tc-ikr-is-warn { border-left-color: var(--hold); }
-.tc-ikr-is-bad, .tc-ikr-is-gec { border-left-color: var(--stop); }
-.tc-ikr-is-ana { flex: 1 1 var(--acilir-enaz); display: grid; gap: var(--b-1); min-width: 0; }
+.tc-ikr-is:first-child { border-top: 0; }
+.tc-ikr-is-ana { grid-column: 2; display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
 .tc-ikr-is-ana small { color: var(--muted); font-size: var(--yazi-s); }
-.tc-ikr-is-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
-.tc-ikr-is-son { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ikr-is-son { grid-column: 3; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
 .tc-ikr-is-son-late { color: var(--stop); font-weight: 600; }
 .tc-ikr-is-son-today { color: var(--hazard-ink); font-weight: 600; }
+.tc-ikr-is-eylem { grid-column: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-1); }
+.tc-ikr-is-belgeler { display: flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
+.tc-ikr-is-eksik { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto; }
+.tc-ikr-is-eksik .tc-ikr-is-ana { grid-column: 1; }
+.tc-ikr-is-eksik .tc-ikr-is-eylem { grid-column: 3; }
 
 /* Değişiklik günlüğü */
 .tc-ikr-log { display: flex; gap: var(--b-3); padding: var(--b-3); border-top: var(--cizgi-ince) solid var(--edge); }
@@ -219,10 +207,18 @@
 .tc-ikr-log-tablo .tc-ikr-soluk { display: inline; margin: 0; }
 
 @media (min-width: 768px) {
+  .tc-ikr-sayilar[data-adet="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tc-ikr-sayilar[data-adet="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tc-ikr-sayilar[data-adet="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* Tablette üç sütun ada birkaç harf bırakıyordu: ad ve düğmesi üstte, belgeler altta. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tc-ikr-is-eksik { grid-template-columns: minmax(0, 1fr) auto; }
+  .tc-ikr-is-eksik .tc-ikr-is-eylem { grid-column: 2; }
+  .tc-ikr-is-eksik .tc-ikr-is-belgeler { grid-column: 1 / -1; grid-row: 2; }
+}
 @media (min-width: 1024px) {
+  .tc-ikr-bugun { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
   .tc-ikr-sayilar[data-adet="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
@@ -232,6 +228,11 @@
 }
 @media (max-width: 767px) {
   .tc-ikr-liste li { flex-wrap: wrap; }
+  /* Kişinin adı düğmelerinin üstünde kalır: ad sonraki satırın düğmelerine başlık gibi okunmasın. */
+  .tc-ikr-is, .tc-ikr-is-eksik { grid-template-columns: minmax(0, 1fr) auto; }
+  .tc-ikr-is-son { grid-column: 2; grid-row: 1; }
+  .tc-ikr-is-ana, .tc-ikr-is-belgeler, .tc-ikr-is-eylem, .tc-ikr-is-eksik .tc-ikr-is-ana, .tc-ikr-is-eksik .tc-ikr-is-eylem { grid-column: 1 / -1; }
+  .tc-ikr-is-eylem > .tc-dugme:not([aria-haspopup]) { flex: 1 1 auto; }
   .tc-ikr-suzgec .tc-alan-kutu { flex: 1 1 calc(50% - var(--b-2)); min-width: 0; }
   .tc-ikr-suzgec .tc-ikr-log-ara { flex-basis: 100%; }
   .tc-ikr-cubuk-satir { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }

@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rotalariTopla } from '../../../ortak/rota/kesif.ts';
 import { rotalar } from '../rotalar.tsx';
+import { menuAlanlari } from './menu.ts';
 import { GORUNUMLER, adrestenGorunum, gorunumAdresi } from './gorunumler.ts';
 import { ikBicimi, ikSabitleri, motorKur } from './motor.ts';
 import { CALISAN, IK_OKUYAN, IK_YONETICI, MUDUR, ikAc, ornekVeri } from './test-ortak.tsx';
@@ -12,19 +13,24 @@ beforeAll(async () => { await Promise.all([import('./IkYeni.tsx'), import('./per
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const sekme = (ad: string) => screen.queryByRole('tab', { name: ad });
+const sekmeAdlari = () => within(screen.getByRole('tablist', { name: 'İnsan Kaynakları' })).getAllByRole('tab').map((s) => s.textContent);
+// Alanın sayfaları: seçili olanı `cip` ile, hepsini `cipler` ile okur.
+const cip = (alan: string, ad: string) => within(screen.getByRole('group', { name: `${alan} sayfaları` })).getByRole('button', { name: ad });
+const seciliCip = (alan: string, ad: string) => waitFor(() => { expect(cip(alan, ad).getAttribute('aria-pressed')).toBe('true'); });
 
 describe('İK yeni ekran: rotalar ve adresler', () => {
   it('yollar birbiriyle ve PDKS yoluyla çakışmaz', () => {
     expect(() => rotalariTopla({ 'ik/rotalar.tsx': { rotalar } })).not.toThrow();
   });
 
-  it('her görünümün adresi geri aynı görünüme çözülür; kök adres Pano ve Benim sayfam', () => {
+  it('her görünümün adresi geri aynı görünüme çözülür; kök adres Bugün ve Benim sayfam', () => {
     for (const g of Object.keys(GORUNUMLER) as (keyof typeof GORUNUMLER)[]) {
       const t = GORUNUMLER[g];
       expect(adrestenGorunum(t.kok, t.adres === '' ? undefined : t.adres)).toBe(g);
     }
-    expect(gorunumAdresi('pano')).toBe('/ik');
+    expect(gorunumAdresi('bugun')).toBe('/ik');
     expect(gorunumAdresi('calisan', 'emp_b')).toBe('/ik/calisan/emp_b');
+    expect(gorunumAdresi('calisan', 'emp_b', 'belge')).toBe('/ik/calisan/emp_b?bolum=belge');
     expect(gorunumAdresi('ekiptakvim')).toBe('/ik-islemlerim/ekip-takvimi');
     expect(adrestenGorunum('/ik', 'yok')).toBeNull();
   });
@@ -58,17 +64,63 @@ describe('İK yeni ekran: rotalar ve adresler', () => {
 });
 
 describe('İK yeni ekran: gezinme', () => {
-  it('İK sayfası ikinci menünün maddelerini sekme olarak verir; PDKS Nizamiye ekranına gider', async () => {
+  it('altı alan sekmedir; alanın sayfaları altında durur ve her biri kendi adresini açar', async () => {
     ikAc('/ik/izinler');
-    expect(await screen.findByRole('tab', { name: 'İzinler', selected: true })).toBeTruthy();
-    for (const ad of ['Pano', 'Yapılacaklar', 'Personel', 'Bordro', 'İşe alım', 'Değişiklik günlüğü', 'Ayarlar', 'PDKS aktar']) expect(sekme(ad)).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Zaman', selected: true })).toBeTruthy();
+    expect(sekmeAdlari()).toEqual(['Bugün', 'Çalışanlar', 'Zaman', 'Bordro', 'Gelişim', 'Yönetim']);
+    await seciliCip('Zaman', 'İzinler');
+    fireEvent.click(cip('Zaman', 'Devam ve mesai'));
+    expect(await screen.findByRole('heading', { name: 'Devam ve mesai' })).toBeTruthy();
+    await seciliCip('Zaman', 'Devam ve mesai');
     fireEvent.click(sekme('Bordro') as HTMLElement);
     expect(await screen.findByRole('tab', { name: 'Bordro', selected: true })).toBeTruthy();
+    await seciliCip('Bordro', 'Bordro');
   });
 
-  it('ayrıntı sayfasında üst madde seçili görünür', async () => {
+  it('eski on yedi sayfanın hepsi altı alandan birindedir; tek sayfalı alan alt sıra çizmez', async () => {
+    const alanlar = menuAlanlari('/ik').map((a) => [a.baslik, a.maddeler.map((m) => m.baslik)]);
+    expect(alanlar).toEqual([
+      ['Bugün', ['Bugün']], ['Çalışanlar', ['Personel', 'Organizasyon']], ['Zaman', ['İzinler', 'Devam ve mesai', 'PDKS aktar', 'Vardiyalar ve tatiller']],
+      ['Bordro', ['Bordro', 'BES takibi', 'Hesaplamalar', 'Maliyet planı']], ['Gelişim', ['Performans', 'Eğitim', 'İşe alım']],
+      ['Yönetim', ['Raporlar', 'Değişiklik günlüğü', 'Ayarlar']],
+    ]);
+    ikAc('/ik');
+    expect(await screen.findByRole('tab', { name: 'Bugün', selected: true })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Bugün sayfaları' })).toBeNull();
+  });
+
+  it('başka modülün sayfası (PDKS) aynı çatıyla açılır: başlığı, Ara ve Yardım yerinde; İK kaydını okuyamayana araçlar çizilmez', async () => {
+    ikAc('/ik/pdks', { kullanici: IK_YONETICI });
+    expect(await screen.findByRole('heading', { name: 'PDKS aktar' })).toBeTruthy();
+    await seciliCip('Zaman', 'PDKS aktar');
+    fireEvent.click(await screen.findByRole('button', { name: 'Ara' }));
+    expect(await screen.findByRole('dialog', { name: 'Ara' })).toBeTruthy();
+    cleanup();
+    ikAc('/ik/pdks', { kullanici: { ...IK_YONETICI, islemler: IK_YONETICI.islemler.filter((i) => i !== 'ik.oku') } });
+    expect(await screen.findByRole('heading', { name: 'PDKS aktar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ara' })).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.filter(([adres]) => String(adres).includes('/ik/veri'))).toEqual([]);
+  });
+
+  it('kişinin açamadığı sayfa alt sırada çıkmaz: PDKS aktarımı ve vardiya kendi yetkisini ister', async () => {
+    ikAc('/ik/izinler', { kullanici: IK_OKUYAN });
+    expect(await screen.findByRole('tab', { name: 'Zaman', selected: true })).toBeTruthy();
+    const adlar = within(screen.getByRole('group', { name: 'Zaman sayfaları' })).getAllByRole('button').map((d) => d.textContent);
+    expect(adlar).toEqual(['İzinler', 'Devam ve mesai']);
+  });
+
+  it('eski Pano ve Yapılacaklar adresleri Bugün ekranını açar', async () => {
+    for (const yol of ['/ik/pano', '/ik/yapilacaklar']) {
+      ikAc(yol);
+      expect(await screen.findByRole('heading', { name: 'Bugün' }), yol).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('ayrıntı sayfasında alanı ve üst sayfası seçili görünür', async () => {
     ikAc('/ik/calisan/emp_b');
-    expect(await screen.findByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Çalışanlar', selected: true })).toBeTruthy();
+    await seciliCip('Çalışanlar', 'Personel');
   });
 
   it('İK okuması olmayan kişi İK sayfasının görünümlerini açamaz', async () => {
@@ -105,7 +157,7 @@ describe('İK yeni ekran: salt okunur', () => {
   });
   it('yazabilen kişide şerit yok', async () => {
     ikAc('/ik', { kullanici: IK_YONETICI });
-    expect(await screen.findByRole('tab', { name: 'Pano', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Bugün', selected: true })).toBeTruthy();
     expect(screen.queryByText('Bu kayıtları yalnızca görüntüleyebilirsiniz.')).toBeNull();
   });
 });
@@ -126,7 +178,7 @@ describe('İK yeni ekran: eski ekrandan taşınan araçlar (1614)', () => {
     fireEvent.change(kutu, { target: { value: 'mehmet' } });
     expect(screen.getByRole('option', { name: /Mehmet Deneme/ })).toBeTruthy();
     fireEvent.keyDown(kutu, { key: 'Enter' });
-    expect(await screen.findByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Çalışanlar', selected: true })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Ara' })).toBeNull();
   });
 
@@ -139,12 +191,12 @@ describe('İK yeni ekran: eski ekrandan taşınan araçlar (1614)', () => {
   });
 
   it('Yardım ve F1 kılavuzu içeriğin yanında panel olarak açar (1617 a); sayfa kullanılır kalır', async () => {
-    ikAc('/ik/yapilacaklar');
+    ikAc('/ik');
     fireEvent.click(await screen.findByRole('button', { name: /Yardım/ }));
     const kilavuz = await screen.findByRole('complementary', { name: 'Kullanım kılavuzu' });
     expect(within(kilavuz).getByText('Bu sayfa hakkında')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Yapılacaklar', selected: true })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Bugün', selected: true })).toBeTruthy();
     fireEvent.click(within(kilavuz).getByRole('button', { name: 'Kılavuzu kapat' }));
     expect(screen.queryByRole('complementary', { name: 'Kullanım kılavuzu' })).toBeNull();
     fireEvent.keyDown(window, { key: 'F1' });
@@ -159,7 +211,7 @@ describe('İK yeni ekran: eski ekrandan taşınan araçlar (1614)', () => {
     const kilavuz = await screen.findByRole('complementary', { name: 'Kullanım kılavuzu' });
     fireEvent.click(within(kilavuz).getByRole('button', { name: /SGK teşvikleri/ }));
     fireEvent.click(within(kilavuz).getByRole('button', { name: 'İlgili sayfayı aç' }));
-    expect(await screen.findByRole('tab', { name: 'Ayarlar', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Yönetim', selected: true })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Teşvikler', pressed: true })).toBeTruthy();
     expect(screen.getByRole('complementary', { name: 'Kullanım kılavuzu' })).toBeTruthy();
   });
@@ -177,11 +229,11 @@ describe('İK yeni ekran: aramadan doğrudan form (1617 a)', () => {
   it('Görüşme planla ve Aday ekle formu sayfa değiştirmeden açar', async () => {
     await ara('/ik/personel', 'Görüşme planla');
     expect(await screen.findByRole('dialog', { name: /görüşme/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Çalışanlar', selected: true })).toBeTruthy();
     cleanup();
     await ara('/ik/personel', 'Aday ekle');
     expect(await screen.findByRole('dialog', { name: /aday/i })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Çalışanlar', selected: true })).toBeTruthy();
   });
 
   it('Toplu zam bordroya geçip formu, Personel aktar personele geçip aktarmayı açar', async () => {
@@ -191,7 +243,7 @@ describe('İK yeni ekran: aramadan doğrudan form (1617 a)', () => {
     expect(await screen.findByRole('tab', { name: 'Bordro', selected: true })).toBeTruthy();
     cleanup();
     await ara('/ik', 'Personel aktar');
-    expect(await screen.findByRole('tab', { name: 'Personel', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'Çalışanlar', selected: true })).toBeTruthy();
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 

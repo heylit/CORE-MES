@@ -6,7 +6,7 @@ import { ikAra, type AramaGirdisi } from './kurallar.ts';
 const p = (id: string, g: Partial<Personel>): Personel => ({ id, kind: 'emp', ...g });
 const GIRDI: AramaGirdisi = {
   rol: 'ik',
-  sayfalar: [{ gorunum: 'pano', baslik: 'Pano' }, { gorunum: 'izin', baslik: 'İzinler' }, { gorunum: 'bordro', baslik: 'Bordro' }],
+  sayfalar: [{ gorunum: 'bugun', baslik: 'Bugün' }, { gorunum: 'izin', baslik: 'İzinler' }, { gorunum: 'bordro', baslik: 'Bordro' }],
   personeller: [
     p('emp_a', { ad: 'Ayşe', soyad: 'Örnek', pozisyon: 'Operatör', departmanId: 'dept_u', sicilNo: '17' }),
     p('emp_b', { ad: 'Mehmet', soyad: 'Deneme', yoneticiId: 'emp_a' }),
@@ -25,7 +25,7 @@ describe('İK\'da ara', () => {
   it('boş sorguda ilk aktif kişiler, ilk dört işlem ve ilk üç sayfa', () => {
     const s = ikAra(GIRDI, '');
     expect(s.filter((x) => x.tur === 'Personel').map((x) => x.baslik)).toEqual(['Ayşe Örnek', 'Mehmet Deneme']);
-    expect(s.filter((x) => x.tur !== 'Personel').map((x) => x.baslik)).toEqual(['Personel ekle', 'İzin talebi gir', 'Görüşme planla', 'Aday ekle', 'Pano', 'İzinler', 'Bordro']);
+    expect(s.filter((x) => x.tur !== 'Personel').map((x) => x.baslik)).toEqual(['Personel ekle', 'İzin talebi gir', 'Görüşme planla', 'Aday ekle', 'Bugün', 'İzinler', 'Bordro']);
   });
 
   it('kişi sicil ve departmanla bulunur; ayrılan ayrı türdedir; Türkçe büyük harf eşleşir', () => {

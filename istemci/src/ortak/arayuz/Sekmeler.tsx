@@ -41,7 +41,11 @@ export function Sekmeler<A extends string>({ etiket, sekmeler, secili, sec, kiml
       const sekme = kap.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
       if (!sekme || sekme.offsetWidth === 0) { kap.removeAttribute('data-cizgi'); return; }
       // Dar ekranda seçili sekme şeridin görünen alanında kalır: kullanıcı hangi sekmede olduğunu görür (3175).
-      if (sekme.offsetLeft < kap.scrollLeft || sekme.offsetLeft + sekme.offsetWidth > kap.scrollLeft + kap.clientWidth) kap.scrollLeft = sekme.offsetLeft;
+      // Kaydırma oku şeridin üstünde durur; okun altında kalan sekme de kesik okunur.
+      const ok = kap.querySelector<HTMLElement>('.tc-sekmeler-ok')?.offsetWidth ?? 0;
+      const kesik = kap.scrollWidth > kap.clientWidth
+        && (sekme.offsetLeft < kap.scrollLeft + ok || sekme.offsetLeft + sekme.offsetWidth > kap.scrollLeft + kap.clientWidth - ok);
+      if (kesik) kap.scrollLeft = sekme.offsetLeft - ok;
       c.style.setProperty('--cizgi-x', `${String(sekme.offsetLeft)}px`);
       c.style.setProperty('--cizgi-en', `${String(sekme.offsetWidth)}px`);
       if (!kap.hasAttribute('data-cizgi')) {
