@@ -60,7 +60,7 @@ import { TalimatListesi, acikGrup, degerIster, useTalimatlar, zorunluEksikler } 
 import { acikSinirDisiOlculer, ayrilanParcaninOlculeri, gorevKimligi, simdiGorevleri, tekilGorevler } from './simdi.ts';
 import { ondalikYazi } from '../../../../ortak/cizim/kurallar.ts';
 import { bip } from '../cekirdek/ses.ts';
-import { istasyonBul, istasyonListesi, kayitGecerli, makineBul, tabletIstasyonu } from '../cekirdek/tesis.ts';
+import { istasyonBul, istasyonListesi, makineBul, tabletIstasyonu } from '../cekirdek/tesis.ts';
 import type { Perm } from '../cekirdek/tipler.ts';
 import { isMerkezinde } from '../cekirdek/yetki.ts';
 import { anlikVardiya, durusPencereleri, siradakiDurus, suankiDurus } from '../cekirdek/vardiya.ts';
@@ -420,8 +420,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (pv || !istasyonListesi(tesis).length) return;
     const k = MACHINE === '' && yetkiVar('prod.run') ? 'sor' : ilkAcilis(yerel.oku<string>('station'), kisi?.st, MACHINE, yetkiVar('prod.run'));
     if (k === 'kaydet') yerel.yaz('station', MACHINE);
-    // 3568: yönetimsiz kişide geçersiz sayılan cihaz kaydı açılan istasyonla değiştirilir; kayıt, olay ve sayım cihaz istasyonuna gider.
-    else if (MACHINE && yetkiVar('prod.run') && !kayitGecerli(yerel.oku<string>('station'), kisi, yetkiVar('prod.station'))) yerel.yaz('station', MACHINE);
+    // 4807: bağlı istasyonda yetkisi olmayan kişi kendi istasyonunda açılır ama cihazın bağını değiştirmez; bağ sonraki kişi içindir.
     // Bağlama yetkisi olan kişi ilk açılışta cihazı yere bağlar (3392 a madde 1); istasyon tek başına seçilmez.
     else if (k === 'sor') ovYaz(yetkiVar('prod.station') ? 'yerbagla' : 'station');
   }, []); // eslint olmayan bağımlılık: yalnız ilk açılışta

@@ -101,6 +101,23 @@ describe('A3 sayfaları', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 30000);
 
+  // 4807: cihazın bağı kişinin istasyonuna çevrilmez; telefonda en üstte bağ değil, kişinin çalıştığı istasyon durur.
+  it('Plan Kuyruğu telefonda kişinin açılan istasyonunu en üste koyar', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
+    try {
+      // İstasyon yönetimi varsayılan amirde vardır (bağ önce gelir); yetki tablosundan kaldırılınca kişinin istasyonu.
+      const yetkiler = { kimlik: 'perms', surum: 1, govde: { v: { lead: ['page.op', 'page.board', 'page.plan'] } } };
+      for (const [kv, ilk] of [[belgeler.kv, 'S1'], [[...belgeler.kv, yetkiler], 'S2']] as const) {
+        sunucuKur({ ...AMIR, istasyon: 'S2' }, { belgeler: { ...belgeler, kv: [...kv] } });
+        window.localStorage.setItem('arkon:station', JSON.stringify('S1'));
+        arkonAc('/arkon/planlama');
+        await within(await bolum('Üretim')).findByText('E-1', { exact: false }, { timeout: 10000 });
+        await waitFor(() => { expect(document.querySelector('.tc-ay3-seritler')?.textContent).toMatch(new RegExp(`^${ilk}`)); });
+        cleanup();
+      }
+    } finally { Reflect.deleteProperty(window, 'innerWidth'); }
+  }, 30000);
+
   it('Plan Kuyruğu (kart 527): Hazırlık kuyruğu sıralar, plan kartta referans görünür; sıra plana değil kuyruk ucuna gider', async () => {
     const tp = (id: number, plan: number, kuyruk: number) => ({ kimlik: `tmi-ie-${id}`, surum: 1, govde: {
       id: `tmi-ie-${id}`, no: `E-${id}0`, part: `Parça ${id}`, machine: 'S1', status: 'published', target: 4, cycle: 30, plan: [], steps: [], files: [], due: '',
