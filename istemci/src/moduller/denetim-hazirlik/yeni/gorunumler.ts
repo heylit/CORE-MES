@@ -8,12 +8,13 @@ import { Kalibrasyon } from './kalibrasyon/index.tsx';
 import { Kys } from './kys/index.tsx';
 import { Performans } from './performans/index.tsx';
 import { Aksiyonlar, GenelBakis, HaftalikProgram, MulakatKartlari, OzDegerlendirme, Rehber, Simulasyon } from './program/index.tsx';
+import { SoruListeleri } from './sorular/index.tsx';
 import { Takvim } from './takvim/index.tsx';
 import type { GorunumKodu } from './tipler.ts';
 
 // Görünüm kaydı: prototip görünüm kodu (state.view), adres parçası, başlık, bölüm ve ekran. Parçalar bu dosyaya dokunmaz (PARCA-SOZLESMESI).
 
-export type Bolum = 'eksik' | 'bugun' | 'denetim' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
+export type Bolum = 'eksik' | 'bugun' | 'denetim' | 'kys' | 'icd' | 'soru' | 'kalib' | 'takvim' | 'perf' | 'profil';
 // Program görünümünün beş sekmesi (prototip PTABS).
 export type ProgramSekmesi = 'dash' | 'deg' | 'haz' | 'rapor' | 'rehber';
 
@@ -38,6 +39,7 @@ export const GORUNUMLER: readonly Gorunum[] = [
   { kod: 'rehber', yol: 'rehber', baslik: 'Denetim rehberi', bolum: 'denetim', sekme: 'rehber', ekran: Rehber },
   { kod: 'kys', yol: 'kys', baslik: 'Kalite yönetim sistemi', bolum: 'kys', ekran: Kys },
   { kod: 'icd', yol: 'ic-denetim', baslik: 'İç denetim', bolum: 'icd', ekran: IcDenetim },
+  { kod: 'soru', yol: 'soru-listeleri', baslik: 'Soru listeleri', bolum: 'soru', ekran: SoruListeleri },
   { kod: 'kalib', yol: 'kalibrasyon', baslik: 'Kalibrasyon', bolum: 'kalib', ekran: Kalibrasyon },
   { kod: 'takvim', yol: 'takvim', baslik: 'Takvim', bolum: 'takvim', ekran: Takvim },
   { kod: 'perf', yol: 'performans', baslik: 'Performans', bolum: 'perf', ekran: Performans },
@@ -57,6 +59,7 @@ export const BOLUMLER: readonly { anahtar: Bolum; baslik: string; simge: SimgeAd
   { anahtar: 'denetim', baslik: 'Denetimler', simge: 'target', acilis: 'dash' },
   { anahtar: 'kys', baslik: 'KYS', simge: 'layers', acilis: 'kys' },
   { anahtar: 'icd', baslik: 'İç denetim', simge: 'clipboard-check', acilis: 'icd' },
+  { anahtar: 'soru', baslik: 'Soru listeleri', simge: 'list', acilis: 'soru' },
   { anahtar: 'kalib', baslik: 'Kalibrasyon', simge: 'ruler', acilis: 'kalib' },
   { anahtar: 'takvim', baslik: 'Takvim', simge: 'clock', acilis: 'takvim' },
   { anahtar: 'perf', baslik: 'Performans', simge: 'chart', acilis: 'perf' },

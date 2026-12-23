@@ -33,6 +33,8 @@ export interface SahteSunucuSecenegi {
   okunamaz?: boolean;
   // Her belge okumasından önce çalışır; araya giren yazma ya da kişinin yazması taklit edilir.
   okumadan?: () => void;
+  // Bölümün kendi uçları: cevap dönerse o kullanılır, null dönerse ortak uçlara bakılır.
+  ek?: (yontem: string, yol: string, govde: unknown) => { durum: number; govde: unknown } | null;
 }
 
 export interface SahteSunucu {
@@ -60,6 +62,8 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
     const yol = adres.replace('/api', '');
     const yontem = secenek?.method ?? 'GET';
     sonuc.istekler.push(`${yontem} ${yol}`);
+    const ek = s.ek?.(yontem, yol, secenek?.body ? JSON.parse(String(secenek.body)) as unknown : null) ?? null;
+    if (ek) return json(ek.durum, ek.govde);
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol === '/kurum') return json(200, { ad: null });
     if (yontem === 'GET' && yol === '/denetim-hazirlik/ben') {
