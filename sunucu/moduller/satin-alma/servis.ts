@@ -52,8 +52,9 @@ import { resmiTatilGunleri } from '../ik/disari.ts';
 import { projeGetir, projeSecenekleri } from '../projeler/disari.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
+import { iadeDusumu, iadeSonucu, type IadeLotu } from '#paylasilan/iade-beklentisi.ts';
 import {
-  ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
+  IADE_ILETILERI, iadeBeklemeEngeli, teslimKaydiVarMi, ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
   KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanIptalEngeli, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, type KalemEmirHali, emirIptaliGosterilirMi, emirleKapatilirMi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, sebepSec, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
@@ -191,6 +192,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       const miktar = sade(r.miktar);
       return {
         id: r.id, kalemId: r.kalemId, miktar, birim: r.birim, teslimAlinan,
+        iadeEdilen: t?.iade == null ? null : sade(t.iade), iadeBekleme: t?.iadeBekleme ?? null,
         sonTeslimTarihi: t?.sonTarih ?? null, fazlaTeslim: fazlalar.get(r.id)?.ozet.fazla ?? null, fazla: fazlalar.get(r.id)?.ozet ?? null, parcaRevizyonu: r.parcaRevizyonu,
         beklenenTeslim: r.beklenenTeslim, notlar: r.notlar,
       };
@@ -2204,7 +2206,7 @@ async function degisecekSiparis(db: Db, t: Talep, teklifId: string): Promise<Deg
       const f = q.fiyatlar.find((x) => x.kalemId === r.kalemId);
       return {
         kalemId: r.kalemId, kalemAdi: t.kalemler.find((x) => x.id === r.kalemId)?.ad ?? r.kalemId, miktar: r.miktar, birim: r.birim,
-        birimFiyat: f?.birimFiyat ?? null, beklenenTeslim: r.beklenenTeslim ?? null, notlar: r.notlar ?? '', teslimAlinan: r.teslimAlinan,
+        birimFiyat: f?.birimFiyat ?? null, beklenenTeslim: r.beklenenTeslim ?? null, notlar: r.notlar ?? '', teslimAlinan: r.teslimAlinan, iadeEdilen: r.iadeEdilen ?? null,
         faturali: faturali.has(r.kalemId), kademeli: (f?.basamaklar?.length ?? 0) > 0,
       };
     }),
@@ -3402,6 +3404,42 @@ export async function teslimDuzeltmesiniBitir(db: Db, k: Kullanici, d: TeslimDuz
     await kapaliAlacaklariYenile(db, k, t);
     await degerlendirmeGorevleriniEsitle(db, t, bekleyenler);
   }
+}
+// 4829: tedarikçiye iade edilen lotun siparişteki karşılığı; siparişe bağlı teslimi olmayan mal kabul satırı haritada yoktur.
+export async function iadeBeklentileri(db: Db, malKabulSatirIdleri: readonly number[]): Promise<Map<number, IadeLotu>> {
+  if (malKabulSatirIdleri.length === 0) return new Map();
+  return new Map((await s.iadeLotlari(db, malKabulSatirIdleri)).map((l) => [l.malKabulSatirId, {
+    siparisMiktari: sade(l.siparisMiktari), siparisNeti: sade(l.siparisNeti), lotNeti: sade(l.lotNeti), lotStogu: sade(l.lotStogu), birim: l.birim, engel: iadeBeklemeEngeli(l),
+  }]));
+}
+// İadenin siparişe yazılışı iki adımdır: önce sipariş kilitlenip seçim denetlenir, sonra kalite kararı yazılır, en son eksi teslim. Karne ve
+// değerlendirme görevi sonda okunduğunda karar da eksi teslim de yerindedir. Çağıranın işlemindedir; yetkiyi çağıran korur.
+export interface IadeYazimi { secim: boolean | null; yaz: (() => Promise<void>) | null }
+export async function iadeHazirla(db: Db, k: Kullanici, g: { malKabulSatirId: number; hatali: string; yenisiBeklenir: boolean | null }): Promise<IadeYazimi> {
+  const [n] = await s.malKabulNetleri(db, g.malKabulSatirId);
+  if (n === undefined) {
+    if (g.yenisiBeklenir !== null) throw dogrulama(IADE_ILETILERI.siparissiz, 'yenisiBeklenir');
+    return { secim: null, yaz: null };
+  }
+  const hedef = await s.teslimHedefiKilitle(db, n.siparisSatiriId);
+  await s.siparisSatirininAyrilanGrubu(db, n.siparisSatiriId);
+  const lot = (await iadeBeklentileri(db, [g.malKabulSatirId])).get(g.malKabulSatirId);
+  if (hedef === null || lot === undefined) return { secim: null, yaz: null };
+  const { hal } = iadeSonucu(lot, g.hatali);
+  if (hal === 'engel' && g.yenisiBeklenir === true) throw cakisma(lot.engel!);
+  if (hal === 'sorulur' && g.yenisiBeklenir === null) throw dogrulama(IADE_ILETILERI.secimYok, 'yenisiBeklenir');
+  const dusum = iadeDusumu(lot, g.hatali, g.yenisiBeklenir ?? true);
+  return {
+    secim: hal === 'sorulur' ? g.yenisiBeklenir : null,
+    yaz: dusum === null ? null : async () => {
+      const d = yeniTeslimDuzeltmesi();
+      d.talepler.set(hedef.talepId, await degerlendirmeBekleyenleri(db, hedef.talepId));
+      d.satirlar.add(n.siparisSatiriId);
+      await s.teslimEkle(db, { siparisSatirId: n.siparisSatiriId, malKabulSatirId: g.malKabulSatirId, miktar: `-${dusum.miktar}`, kisiId: k.id, an: n.an, iade: true,
+        stokMiktar: ondalikKiyas(dusum.stokMiktar, dusum.miktar) === 0 ? null : `-${dusum.stokMiktar}` });
+      await teslimDuzeltmesiniBitir(db, k, d);
+    },
+  };
 }
 // 4820: sipariş satırlarının net teslimi (sipariş biriminde); teslimi olmayan satır haritada yok.
 export async function siparisNetTeslimleri(db: Db, siparisSatirIdler: readonly number[]): Promise<Map<number, string>> {
@@ -5310,7 +5348,7 @@ async function siparisDuzenlemeOlgulari(db: Db, t: Talep): Promise<SiparisDuzenl
     const logo = x.logo;
     olgular.push({
       no: x.no ?? x.siparisNo,
-      teslimVar: x.satirlar.some((r) => r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0),
+      teslimVar: x.satirlar.some(teslimKaydiVarMi),
       faturaVar: eslemeli.has(x.teklifId) || (planlar.get(`${t.id}:${x.teklifId}`)?.faturalar.length ?? 0) > 0,
       alacakVar: alacakli.has(x.teklifId), degerlendirildi: degerlendirilmis.has(x.teklifId),
       logodanAlindi: logo?.logodanAlindi === true, grupta: x.grup !== null,

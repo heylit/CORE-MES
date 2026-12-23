@@ -185,6 +185,10 @@ export const siparisSatiriSemasi = z.object({
   // Stoktaki mal kabulde yazılan net teslim ve son teslim günü; teslim yoksa boş.
   teslimAlinan: ondalikMetinSemasi.nullable(),
   sonTeslimTarihi: z.string().nullable(),
+  // 4829: kalite kararıyla tedarikçiye iade edildiği için teslimden düşen miktar; yoksa boş. iadeBekleme: bütün mal gelmişti, yalnız iade
+  // edilenin yenisi bekleniyor; bekleme bu günden sayılır. Yalnız çıkışta.
+  iadeEdilen: ondalikMetinSemasi.nullable().optional(),
+  iadeBekleme: z.string().nullable().optional(),
   // Kalanı aşan teslim reddedilmez; sipariş miktarını aşan kısım. Aşma yoksa boş.
   fazlaTeslim: ondalikMetinSemasi.nullable(),
   // 4827: fazlanın durumu, kabulü ve fason dönüşünde bildirilen adet; fazla yoksa boş. Yalnız çıkışta.

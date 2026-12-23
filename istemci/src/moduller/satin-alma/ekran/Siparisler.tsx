@@ -19,7 +19,7 @@ import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
 import { siparisAc, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
-import { KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
+import { IadeBekliyor, iadeBekleyenMetni, KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
 import { siparisKalemBilgileri, type KalemBilgisi } from './SatirAyrintisi.tsx';
 import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { dayDiff, fiyatKilitli, fmtDate, money, nfx, norm, todayStr } from '../merkez/util.ts';
@@ -27,7 +27,7 @@ import { islemSutunu } from './islem-sutunu.tsx';
 import { saSirala, useSaIzgara } from './izgara.tsx';
 import { useKurumLogosu } from '../../../ortak/veri/kurum-logosu.ts';
 import { S, backend, settings, yenile } from '../merkez/store.ts';
-import { awardOrders, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
+import { awardOrders, iadeliBekleme, orderDue, payText, siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { siparisEmriAyari, siparisEmriGirdisi, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { BelgeEpostasiPenceresi, useBelgeEpostasiAcik, type BelgeEpostasiIstegi } from './BelgeEpostasiPenceresi.tsx';
 import { BelgePenceresi } from './BelgePenceresi.tsx';
@@ -76,7 +76,10 @@ type ListeSatiri = CoreSatiri | LogoSatiri;
 const kalemMiktari = (k: KalemBilgisi, x: number | null) => (x === null ? '–' : `${nfx.format(x)} ${k.birim}`.trim());
 const fasonAdedi = (s: SiparisSatiri, alan: 'giden' | 'donen') => (s.fason === null ? null
   : <span {...(s.fason.ortak ? { title: 'Adımın toplamı; bu adımın birden çok siparişi var.' } : {})}>{nfm.format(s.fason[alan])}</span>);
-const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => (k.termin && k.termin < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(k.termin, bugun) : null);
+const kalemGecikmesi = (k: KalemBilgisi, bugun: string) => {
+  const gun = iadeliBekleme(k.termin, k.iadeBekleme);
+  return gun && gun < bugun && (k.gelen ?? 0) < (k.miktar ?? 0) ? dayDiff(gun, bugun) : null;
+};
 // 3798: Görünüm menüsünden gruplama; varsayılan Yok.
 const GRUPLAR: TabloGrupSecenegi<ListeSatiri>[] = [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi', yol: (s) => [logoSatiriMi(s) ? logoFirmaAdi(s) : s.tedarikci] },
@@ -305,10 +308,11 @@ function SiparisListesi() {
       hucre: (s) => (s.siparisTarihi ? fmtDate(s.siparisTarihi) : null) },
     {
       anahtar: 'durum', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true,
-      csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', puanMetni(s)].filter(Boolean).join(' · '),
+      csv: (s) => [s.degerlendirme?.bekliyor ? 'Değerlendirme bekliyor' : s.onaylandi ? 'Onaylandı' : s.teslim ? 'Geldi' : kismi(s) ? 'Kısmi geldi' : 'Bekleniyor', s.iadeler.length > 0 ? iadeBekleyenMetni(s.iadeler) : '', puanMetni(s)].filter(Boolean).join(' · '),
       hucre: (s) => (s.degerlendirme?.bekliyor ? <span className="sa-sd-durum"><Rozet ton="uyari">Değerlendirme bekliyor</Rozet></span> : (
         <span className="sa-sp-nowrap">
           {s.onaylandi ? <Rozet ton="bilgi">Onaylandı</Rozet> : s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : kismi(s) ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Bekleniyor</Rozet>}
+          {s.iadeler.length > 0 && <>{' '}<IadeBekliyor iadeler={s.iadeler} /></>}
           {s.degerlendirme?.kayit ? <>{' '}<Rozet ton="bilgi" gorunum="cizgi">{puanMetni(s)}</Rozet></> : null}
         </span>
       )),
@@ -388,7 +392,7 @@ function SiparisListesi() {
   // Kalem satırında yalnız kaleme ait hücreler dolar; ötekiler boş kalır (tire değil: siparişin değeri üstteki satırdadır).
   const kalemHucresi: Record<string, (k: KalemBilgisi) => ReactNode> = {
     no: (k) => <span className="sa-sp-kalem-no">{`${String(k.sira)}. kalem`}</span>,
-    durum: (k) => (k.miktar !== null && (k.gelen ?? 0) >= k.miktar ? <Rozet ton="tamam">Geldi</Rozet> : (k.gelen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null),
+    durum: (k) => (k.miktar !== null && (k.gelen ?? 0) >= k.miktar ? <Rozet ton="tamam">Geldi</Rozet> : k.iade !== null ? <IadeBekliyor iadeler={[k.iade]} /> : (k.gelen ?? 0) > 0 ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : null),
     fazla: (k) => (k.fazla === null ? null : <KalemFazlasi f={k.fazla} />),
     konu: (k) => k.ad,
     beklenen: (k) => (k.termin ? fmtDate(k.termin) : null),

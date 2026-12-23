@@ -880,6 +880,22 @@ function ondalikMetni(t: bigint): string {
   const sonuc = `${m.slice(0, -OLCEK)}.${m.slice(-OLCEK)}`.replace(/0+$/, '').replace(/\.$/, '');
   return eksi ? `-${sonuc}` : sonuc;
 }
+// 4829: satırda teslim kaydı var mı. Tamamı iade edilen satırın neti sıfırdır ama mal gelmiş, irsaliyesi yazılmıştır: sipariş kilitleri sürer.
+export const teslimKaydiVarMi = (r: { teslimAlinan: string | null; iadeEdilen?: string | null | undefined }): boolean =>
+  (r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0) || (r.iadeEdilen ?? null) !== null;
+// Yenisi beklenemeyen siparişin nedeni; mal kabulün yazılamadığı durumlarla aynıdır (teslimIsle).
+export const IADE_ILETILERI = {
+  siparissiz: 'Siparişe bağlı olmayan girişte yenisi beklenmez.',
+  secimYok: 'İade edilenin yenisi beklenir mi seçilmedi; sayfayı yenileyip yeniden seçin.',
+  kapali: 'Siparişin kalanı kapatılmış; yenisi beklenmez.',
+  durum: 'Sipariş açık değil; yenisi beklenmez.',
+  ayriliyor: (no: string, grupNo: string): string => `${no} siparişi ${grupNo} grubundan ayrılıyor; ayrılma bitince yenisi beklenir seçilebilir.`,
+} as const;
+export function iadeBeklemeEngeli(s: { talepDurumu: string; kapali: boolean; ayrilan: { no: string; grupNo: string } | null }): string | null {
+  if (s.kapali) return IADE_ILETILERI.kapali;
+  if (s.talepDurumu !== 'siparis_verildi') return IADE_ILETILERI.durum;
+  return s.ayrilan === null ? null : IADE_ILETILERI.ayriliyor(s.ayrilan.no, s.ayrilan.grupNo);
+}
 export const ondalikTopla = (l: readonly string[]): string => ondalikMetni(l.reduce((s, d) => s + tamSayiya(d), 0n));
 
 // Kalanı aşan teslim reddedilmez (kullanıcı kararı, 09.10.2026); sipariş satırında fazlası görünür. Fazla yoksa boş.
@@ -1043,11 +1059,11 @@ export function kartsizSiparisReddi(eski: TalepDurumu, yeni: TalepDurumu, kaleml
 // Borç 36: sipariş satırı kalemin miktar ve biriminden yazılır; sipariş verilmiş talepte ya da teslimi alınmış satırda kalem değişirse
 // var olan satır aynı kimlikle değişir ve teslim hesabı bozulur. Siparişteyken siparişli kalem, her durumda teslimli kalem kilitlidir.
 type KilitliKalem = { id: string; ad: string; miktar: string | null; birim: string };
-export function siparisliKalemReddi(eski: { durum: TalepDurumu; kalemler: readonly KilitliKalem[]; karar: { siparisler: readonly { satirlar: readonly { kalemId: string; teslimAlinan: string | null }[] }[] } | null },
+export function siparisliKalemReddi(eski: { durum: TalepDurumu; kalemler: readonly KilitliKalem[]; karar: { siparisler: readonly { satirlar: readonly { kalemId: string; teslimAlinan: string | null; iadeEdilen?: string | null | undefined }[] }[] } | null },
   yeniKalemler: readonly KilitliKalem[]): string | null {
   const siparisteMi = eski.durum === 'siparis_verildi' || eski.durum === 'teslim_alindi';
   const kilitli = new Set((eski.karar?.siparisler ?? []).flatMap((x) => x.satirlar)
-    .filter((r) => siparisteMi || (r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0)).map((r) => r.kalemId));
+    .filter((r) => siparisteMi || teslimKaydiVarMi(r)).map((r) => r.kalemId));
   const yeni = new Map(yeniKalemler.map((k) => [k.id, k]));
   const degisen = eski.kalemler.filter((k) => kilitli.has(k.id)).filter((k) => {
     const y = yeni.get(k.id);
@@ -1068,7 +1084,7 @@ export function siparisKalemiDegisikligiReddi(eski: Pick<Talep, 'durum' | 'kalem
   if (kilitli.length > 0) return ILETILER.logoyaGitmisSiparis(kilitli.map((x) => x.no ?? x.teklifId));
   if (kalem.birim === g.birim && kalem.miktar !== null && ondalikKiyas(kalem.miktar, g.miktar) === 0) return ILETILER.siparisDegisikligiYok;
   const teslim = satirlar.map((r) => r.teslimAlinan ?? '0').reduce((a, b) => (ondalikKiyas(a, b) >= 0 ? a : b));
-  if (ondalikKiyas(teslim, '0') > 0 && kalem.birim !== g.birim) return ILETILER.teslimliBirimDegismez;
+  if (satirlar.some(teslimKaydiVarMi) && kalem.birim !== g.birim) return ILETILER.teslimliBirimDegismez;
   return ondalikKiyas(g.miktar, teslim) < 0 ? ILETILER.teslimdenAz(teslim) : null;
 }
 // #205 karar 1, S2 b: Logo'ya gitmiş siparişin değişikliği Logo'ya düzenleme olarak gider. Tedarikçi ve para birimi değişmez, sipariş
@@ -1242,7 +1258,7 @@ type LogoSiparisi = {
   teklifId: string; no: string | null; logo: {
     kayitNo: string | null; iptalDurumu: string | null; kapatmaDurumu?: string | null; bekletmeIstegi?: string | null; bekletmeDurumu?: string | null; logodanAlindi?: boolean;
   } | null;
-  satirlar: readonly { miktar?: string; teslimAlinan: string | null }[];
+  satirlar: readonly { miktar?: string; teslimAlinan: string | null; iadeEdilen?: string | null | undefined }[];
 };
 const logodaMi = (x: LogoSiparisi) => (x.logo?.kayitNo ?? null) !== null;
 const logodanMi = (x: LogoSiparisi) => x.logo?.logodanAlindi === true;
@@ -1287,7 +1303,7 @@ function grupFisBasligi(t: LogoKiyas, teklifId: string): string {
 export function grupBasligiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {
   return teklifIdler.filter((t) => grupFisBasligi(eski, t) !== grupFisBasligi(yeni, t));
 }
-const irsaliyeliMi = (x: LogoSiparisi) => x.satirlar.some((r) => r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0);
+const irsaliyeliMi = (x: LogoSiparisi) => x.satirlar.some(teslimKaydiVarMi);
 // Kalanı kapatılmış sipariş irsaliyeli gibi kilitlidir: Logo'da kapanmış satır düzenlenmez.
 const kilitliMi = (x: LogoSiparisi) => irsaliyeliMi(x) || (x.logo?.kapatmaDurumu ?? null) !== null;
 export function logoSiparisDegisikligiReddi(eski: LogoKiyas & { karar: { siparisler: readonly LogoSiparisi[] } | null }, yeni: LogoKiyas): string | null {

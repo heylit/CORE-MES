@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS } from './constants.ts';
 import { S, V, bump } from './store.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from './siparis-penceresi.ts';
 import { siparisListesi } from './calc.ts';
+import { degisiklikTaslagiKur } from './siparis-degistir.ts';
 import { render } from './views.ts';
 import { setRole } from './roles.ts';
 import { ekranCiz, ekranKaldir, talepSatiri, testOturumuYaz } from './test-ekrani.ts';
@@ -102,6 +103,37 @@ describe('Siparişler (2430)', () => {
     fireEvent.click(logo);
     expect(screen.getByRole('dialog').textContent).toContain('Deneme hata');
     expect(k.textContent).not.toMatch(/undefined|NaN/);
+  });
+
+  it('4829: iade edilip yenisi beklenen sipariş durumunda yazar, gecikme iade gününden sayılır; yenisi gelince kalkar', () => {
+    kur();
+    const t1 = S.requests['t1']!;
+    const satir = (ek: object) => { S.requests['t1'] = { ...t1, award: { ...t1.award!, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 40, unit: 'adet', ...ek }] } }; bump(); };
+    const oku = () => { const s = siparisListesi(BUGUN).find((x) => x.anahtar === 't1:q1')!; return [s.gecikme, s.buHafta, s.termin === gun(-3), s.iadeler.map((x) => x.miktar)]; };
+    satir({ received: 30, iade: 10, iadeBekleme: BUGUN });
+    expect(oku()).toEqual([null, true, true, [10]]);
+    V.page = 'orders'; V.id = null; V.tab = null;
+    const k = ekranCiz();
+    expect(talepSatiri(k, 't1:q1')!.querySelector('td[data-baslik="Durum"]')?.textContent).toContain('İade edildi, 10 adet bekleniyor');
+    expect(talepSatiri(k, 't1:q1')!.textContent).not.toContain('gecikti');
+    satir({ received: 30, iade: 10, iadeBekleme: gun(-1) });
+    expect(oku()).toEqual([1, false, true, [10]]);
+    // Hiç gelmemiş mal da bekleniyorsa sunucu gün vermez, gecikme terminden sayılır; bekleyen iade açık kalanı aşmaz.
+    satir({ received: 38, iade: 10, iadeBekleme: null });
+    expect(oku()).toEqual([3, false, true, [2]]);
+    satir({ received: 40, iade: 10, iadeBekleme: null });
+    expect(oku()[3]).toEqual([]);
+  });
+
+  it('4829: gelen malın tamamı iade edilmiş satır "Siparişi değiştir"de silinmez ve Logo\'daki sipariş kilitli sayılır', () => {
+    kur();
+    const t1 = S.requests['t1']!;
+    const taslak = (ek: object, kayitNo: string | null) => {
+      S.requests['t1'] = { ...t1, award: { ...t1.award!, logo: kayitNo === null ? null : { ...t1.award!.logo!, hata: null, kayitNo }, lines: [{ id: 1, itemId: 'k1', quoteId: 'q1', qty: 40, unit: 'adet', received: 0, ...ek }] } };
+      const d = degisiklikTaslagiKur(S.requests['t1'], 'q1')!;
+      return [d.satirlar[0]!.iade, d.irsaliyeli];
+    };
+    expect([taslak({ iade: 40 }, '5'), taslak({ iade: 40 }, null), taslak({}, '5')]).toEqual([[true, true], [true, false], [false, false]]);
   });
 
   // Hata: 7'lik siparişe 14 gelince liste "7 / 7" yazıyordu. Kapanmış siparişte de gerçekten gelen yazılır; kalan eksiye düşmez.
