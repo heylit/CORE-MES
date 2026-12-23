@@ -221,7 +221,9 @@ export function DevreyeAlmaEmri() {
       {veri.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(veri.error, 'Önizleme okunamadı')} yenile={() => { sifirla(); void veri.refetch(); }} />}
       {d !== undefined && bolum !== null && !veri.isError && (
         <>
-          <Bant ton="bilgi" rol="note">Bu bir önizlemedir. Onaylamadan adetlere ve stoğa hiçbir şey yazılmaz.</Bant>
+          <Bant ton="bilgi" rol="note">
+            {yaz.isSuccess ? 'Aşağıdaki, yazdıktan sonra kalanın önizlemesidir. Kalan satırlar yeniden onaylamadan yazılmaz.' : 'Bu bir önizlemedir. Onaylamadan adetlere ve stoğa hiçbir şey yazılmaz.'}
+          </Bant>
           {d.engel !== null && <Bant ton="uyari" rol="note">{d.engel}</Bant>}
           <Kart>
             <BilgiListesi satirlar={[

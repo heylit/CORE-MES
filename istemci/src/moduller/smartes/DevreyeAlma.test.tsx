@@ -153,6 +153,9 @@ describe('Devreye alma önizlemesi (4760)', () => {
     fireEvent.click(pencere.getByRole('button', { name: 'Yaz' }));
     expect(await screen.findByText(/Bekleyen 20 SmartES kaydından 18 tanesi yazıldı, 2 tanesi bekliyor/)).toBeTruthy();
     expect(screen.getByText('2 kayıt: ORN girdi yok')).toBeTruthy();
+    // Az önce yazan kişiye "hiçbir şey yazılmaz" denmez.
+    expect(screen.queryByText(/Bu bir önizlemedir/)).toBeNull();
+    expect(screen.getByText(/yazdıktan sonra kalanın önizlemesidir/)).toBeTruthy();
     expect(yazilan()).toEqual([
       { yol: '/smartes/devreye-alma/7/yaz', yontem: 'POST', govde: { farklar: '72:25', girdiler: '', onler: '', ozet: 'a'.repeat(64), hammadde: 'dus', gerekce: 'ORN gerekçe' } },
       { yol: '/smartes/devreye-alma/7/sayimlari-dene', yontem: 'POST', govde: {} },
