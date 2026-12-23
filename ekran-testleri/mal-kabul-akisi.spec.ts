@@ -83,3 +83,85 @@ test('telefonda çıkışta girdiler silinsin mi sorulur', async ({ page, ac }) 
   await soru.getByRole('button', { name: 'Sil ve çık' }).click();
   await expect(akis).toHaveCount(0);
 });
+
+test('4820: telefonda akış siparişi aşan kabulü kaydetmeden önce sorar; Düzelt akışı olduğu yerde bırakır', async ({ page, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, 'akış yalnız telefonda');
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [satir(9001, 'ORN kalem A', '10')] } }));
+  const govdeler: { asimOnayi?: unknown }[] = [];
+  await page.route('**/api/stok/mal-kabul', async (r) => {
+    if (r.request().method() !== 'POST') { await r.fallback(); return; }
+    const g = r.request().postDataJSON() as (typeof govdeler)[number];
+    govdeler.push(g);
+    if (g.asimOnayi === undefined) {
+      await r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { kabulAsimi: [
+        { siparisSatirId: 9001, siparisNo: 'ORN-SIP-9001', kalemAdi: 'ORN kalem A', birim: 'adet', siparis: '10.0000', onceki: '0.0000', simdiki: '12.0000', fazla: '2.0000', tekrar: false }] } } });
+      return;
+    }
+    await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] } });
+  });
+  await ac('/stok/mal-kabul');
+  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
+  const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
+  for (const t of ['1', '2']) await akis.getByRole('button', { name: t, exact: true }).click();
+  await akis.getByRole('button', { name: 'Özete geç' }).click();
+  await akis.getByRole('button', { name: 'Kabul et' }).click();
+  const soru = page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' });
+  const duzelt = soru.getByRole('button', { name: 'Düzelt' });
+  const kaydet = soru.getByRole('button', { name: 'Yine de kaydet' });
+  await expect(duzelt).toBeFocused();
+  await expect(kaydet).toBeInViewport();
+  // Pencere akışın üstündedir ve odak ondan çıkmaz; soru hata gibi yazılmaz.
+  for (let i = 0; i < 4; i += 1) { await page.keyboard.press('Tab'); expect(await soru.evaluate((e) => e.contains(document.activeElement))).toBe(true); }
+  await expect(page.getByText('Kabul kaydedilemedi')).toHaveCount(0);
+  await duzelt.click();
+  await expect(soru).toHaveCount(0);
+  await expect(akis.getByText('1 kalem kabul edilecek')).toBeVisible();
+  await expect(akis.getByText('12 adet')).toBeVisible();
+  await expect(page.getByText('Kabul kaydedilemedi')).toHaveCount(0);
+  // Esc yalnız soruyu kapatır; akışın "Girdiler silinsin mi?" sorusu açılmaz.
+  await akis.getByRole('button', { name: 'Kabul et' }).click();
+  await expect(duzelt).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(soru).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Girdiler silinsin mi?' })).toHaveCount(0);
+  await akis.getByRole('button', { name: 'Kabul et' }).click();
+  await kaydet.click();
+  await expect(akis.getByText('Mal kabul kaydedildi')).toBeVisible();
+  expect(govdeler.map((g) => g.asimOnayi)).toEqual([undefined, undefined, undefined, [{ siparisSatirId: 9001, fazla: '2.0000', tekrar: false }]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test('4820: formda siparişi aşan kabul sayılarıyla sorulur; Düzelt formu bırakır, onay bir kez kaydeder', async ({ page, ac }) => {
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [satir(9001, 'ORN kalem A', '10')] } }));
+  const govdeler: { asimOnayi?: unknown }[] = [];
+  await page.route('**/api/stok/mal-kabul', async (r) => {
+    if (r.request().method() !== 'POST') { await r.fallback(); return; }
+    const g = r.request().postDataJSON() as (typeof govdeler)[number];
+    govdeler.push(g);
+    if (g.asimOnayi === undefined) {
+      await r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { kabulAsimi: [
+        { siparisSatirId: 9001, siparisNo: 'ORN-SIP-9001', kalemAdi: 'ORN kalem A', birim: 'adet', siparis: '10.0000', onceki: '0.0000', simdiki: '12.0000', fazla: '2.0000', tekrar: false }] } } });
+      return;
+    }
+    await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 1, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1] } });
+  });
+  await ac('/stok/mal-kabul');
+  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  const miktar = page.getByLabel(/Sayılan miktar/).first();
+  await miktar.fill('12');
+  const kabulEt = page.getByRole('button', { name: 'Kabul et', exact: true });
+  await kabulEt.click();
+  const soru = page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' });
+  await expect(soru.getByRole('definition')).toHaveText(['10', '0', '12', '2 adet']);
+  await expect(soru.getByRole('button', { name: 'Düzelt' })).toBeFocused();
+  await expect(soru.getByRole('button', { name: 'Yine de kaydet' })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await soru.getByRole('button', { name: 'Düzelt' }).click();
+  await expect(soru).toHaveCount(0);
+  await expect(miktar).toHaveValue('12');
+  await kabulEt.click();
+  await soru.getByRole('button', { name: 'Yine de kaydet' }).click();
+  await expect(page.getByText('ORN-MK-1 kaydedildi.')).toBeVisible();
+  expect(govdeler.map((g) => g.asimOnayi)).toEqual([undefined, undefined, [{ siparisSatirId: 9001, fazla: '2.0000', tekrar: false }]]);
+});

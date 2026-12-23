@@ -451,7 +451,7 @@ export const GKK_ISTEYEN_GIRIS_TURLERI: readonly string[] = ['satin_alma', 'dige
 export const gkkIsteyenGirisTuru = (tur: string): boolean => GKK_ISTEYEN_GIRIS_TURLERI.includes(tur);
 
 // Sipariş bağı (SH1 a): yalnız satın alma kabulünün satırı siparişe bağlanır; teslim bilgisini satın alma bu bağla tutar.
-// Kalanı aşan miktar reddedilmez: depo saydığını yazar, fazlası siparişte "fazla teslim" görünür (kullanıcı kararı).
+// Kalanı aşan miktar reddedilmez: önce onay sorulur (4820, kabul-asimi-kurallar), sonra depo saydığını yazar, fazlası siparişte "fazla teslim" görünür.
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.
 // 4560 D3 (tur 2 a): fason işinden dönüş sipariş satırı olmadan da yazılır; satır "Sipariş bağı bekliyor" kalır, bağ Mal kabul'de sonradan kurulur.
 export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false): string | null {
