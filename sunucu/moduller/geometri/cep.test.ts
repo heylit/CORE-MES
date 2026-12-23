@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { GEOMETRI_CEP_TURLERI, GEOMETRI_TEMEL_OZELLIK_TURLERI } from '#paylasilan/sozlesme/geometri.ts';
 import type { GeometriOzellikTuru } from '#paylasilan/sozlesme/geometri.ts';
+import { islemeYonuSayisi } from './kurallar.ts';
 import type { Ozellik } from './kurallar.ts';
 import { geometriSureciKur } from './surec.ts';
 import type { GeometriSureci } from './surec.ts';
@@ -59,6 +60,17 @@ describe('geometri: STEP\'ten cep ve kanal tanıma (4408; gerçek hesap süreci)
     assert.deepEqual(ozetle(await oku(u.kes(u.birles(u.silindir([0, 0, 0], 50, 12), u.silindir([0, 0, 12], 20, 25)), u.silindir([0, 0, -1], 8, 60)))), []);
   });
 
+  test('T5 dibi radyüslü kör delik ve kademe de cep değildir; aynı parçadaki gerçek cep yine bulunur', async () => {
+    const dip = (z: number) => (k: { x: readonly number[]; z: readonly number[] }) => Math.abs(k.z[0]! - z) < 1e-3 && Math.abs(k.z[1]! - z) < 1e-3;
+    const mil = (): unknown => u.silindir([0, 0, 0], 30, 60);
+    const kor = await oku(u.radyus(u.kes(mil(), u.silindir([0, 0, 30], 15, 40)), 2, dip(30)));
+    assert.deepEqual([ozetle(kor), adet(kor, 'delik')], [[], 1]);
+    const kademeli = u.kes(mil(), u.silindir([0, 0, -1], 8, 80), u.silindir([0, 0, 40], 15, 40));
+    assert.deepEqual(ozetle(await oku(u.radyus(kademeli, 1, (k) => dip(40)(k) && Math.abs(k.x[1] - 15) < 0.01))), []);
+    const ikisi = u.kes(u.kutu([0, 0, 0], [100, 60, 30]), u.yuvarlakKutu([5, 10, 22], [40, 30, 20], 4), u.silindir([75, 30, 10], 12, 40));
+    assert.deepEqual(ozetle(await oku(u.radyus(ikisi, 2, dip(10)))), [['cep', 8, null, null, 4, false]]);
+  });
+
   test('T7 çıkıntı cep değildir; boydan boya kaburganın iki yanı basamaktır', async () => {
     assert.deepEqual(ozetle(await oku(u.birles(plaka(), u.kutu([10, 10, 20], [10, 10, 10])))), []);
     assert.deepEqual(ozetle(await oku(u.birles(plaka(), u.kutu([50, 0, 20], [5, 60, 8])))).map((x) => x.slice(0, 2)), [['basamak', 8], ['basamak', 8]]);
@@ -71,6 +83,37 @@ describe('geometri: STEP\'ten cep ve kanal tanıma (4408; gerçek hesap süreci)
     const kama = await oku(u.kes(u.silindir([0, 0, 0], 20, 100, [1, 0, 0]), u.uzunDelik([20, -4, 15], [30, 8, 20])));
     assert.deepEqual(ozetle(kama).map((x) => [x[0], x[2], x[3]]), [['kanal', 8, 30]]);
     assert.ok(adet(kama, 'radyus') > 0, 'K1: yarım silindir uçların iç radyüs satırları bugünkü gibi kalır');
+  });
+
+  test('T27 göbek deliğindeki kama kanalı "delik içinde"dir ve işleme yönü eklemez; mildeki kama ve oluk dibindeki kanal dışarıdandır', async () => {
+    const yon = (o: readonly Ozellik[]): number => islemeYonuSayisi(o.map((x, i) => ({ ...x, sira: i + 1 })));
+    const satir = (o: readonly Ozellik[]) => yeniler(o).map((x) => [x.tur, x.genislikMm, x.ic]);
+    const gobek = (): unknown => u.kes(u.silindir([0, 0, 0], 40, 40), u.silindir([0, 0, -1], 12, 60));
+    const kama = (): unknown => u.kutu([-4, 0, -1], [8, 15, 60]);
+    const duz = await oku(gobek()), ic = await oku(u.kes(gobek(), kama()));
+    assert.deepEqual(satir(ic), [['kanal', 8, true]]);
+    assert.equal(yeniler(ic)[0]!.derinlikMm, 3.6863, 'derinlik kanal ağzından');
+    assert.ok(yon(ic) <= yon(duz), 'kama kanalı yön eklemez');
+    const pahli = await oku(u.kes(u.pah(gobek(), 1, (k) => k.x[0] === -12 && k.x[1] === 12), kama()));
+    assert.deepEqual(satir(pahli), [['kanal', 8, true]], 'ağzı pahlı göbek');
+    const agziPahli = await oku(u.pah(u.kes(gobek(), kama()), 0.5, (k) => Math.abs(k.x[0]) === 4 && k.x[0] === k.x[1] && k.y[1] < 12 && k.z[0] === 0 && k.z[1] === 40));
+    assert.deepEqual(satir(agziPahli), [['kanal', 8, true]], 'kanal ağzı pahlı');
+    assert.deepEqual(satir(await oku(u.kes(gobek(), kama(), u.kutu([-4, -15, -1], [8, 15, 60])))), [['kanal', 8, true], ['kanal', 8, true]], 'karşılıklı iki kama');
+    const kapali = await oku(u.kes(gobek(), u.kutu([-4, 0, 10], [8, 15, 20])));
+    assert.deepEqual([satir(kapali), yon(kapali)], [[['cep', null, true]], yon(duz)], 'boydan boya olmayan iç kama yuvası');
+    const korlu = await oku(u.kes(gobek(), kama(), u.silindir([25, 0, 30], 3, 20), u.silindir([-25, 0, -10], 3, 20)));
+    assert.equal(yon(korlu), 2, 'ön ve arka yüzde kör delik');
+    const mil = await oku(u.kes(u.silindir([0, 0, 0], 20, 100, [1, 0, 0]), u.uzunDelik([20, -4, 15], [30, 8, 20])));
+    assert.deepEqual([satir(mil), yon(mil)], [[['kanal', 8, false]], 1]);
+    const oluklu = u.kes(plaka(), u.silindir([50, -1, 20], 10, 80, [0, 1, 0]), u.kutu([46, -1, 5], [8, 80, 10]));
+    assert.deepEqual(satir(await oku(oluklu)), [['kanal', 8, false]], 'yarım yuvarlak oluğun dibindeki kanala dışarıdan girilir');
+    const delikli = u.kes(plaka(), u.kutu([30, -1, 8], [8, 80, 20]), u.silindir([-1, 30, 14], 3, 120, [1, 0, 0]));
+    assert.deepEqual(satir(await oku(delikli)), [['kanal', 8, false]], 'duvarını çapraz delik kesen kanal');
+  });
+
+  test('T28 mildeki anahtar ağzı: derinlik mil yüzeyinden ölçülür', async () => {
+    const o = await oku(u.kes(u.silindir([0, 0, 0], 20, 60), u.kutu([16, -30, 20], [20, 60, 10]), u.kutu([-36, -30, 20], [20, 60, 15])));
+    assert.deepEqual(yeniler(o).map((x) => [x.tur, x.derinlikMm, x.genislikMm, x.ic]).sort(), [['acik-cep', 4, null, false], ['kanal', 4, 10, false]]);
   });
 
   test('T9 kısa ve geniş boşluk açık ceptir; boy genişliğin tam iki katıysa kanaldır (sınır dahil)', async () => {

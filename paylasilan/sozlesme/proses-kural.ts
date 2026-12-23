@@ -56,7 +56,7 @@ export const SEKIL_DURUMLARI = ['tamam', 'kartsiz', 'model-yok', 'analiz-bekliyo
 
 // Kuralın neden bakılamadığı (4408): sekil modelin kendisi yok ya da okunmadı; yeniden-okunuyor ve okunamadi yalnız cep, kanal ve yön
 // koşullarında (eski model); iges serbest yüzeyde (düz yüz de eğri yazılmış olabilir); olcu cep ölçülemedi.
-export const BAKILMAMA_NEDENLERI = ['sekil', 'yeniden-okunuyor', 'okunamadi', 'iges', 'olcu'] as const;
+export const BAKILMAMA_NEDENLERI = ['sekil', 'yeniden-okunuyor', 'okunamadi', 'iges', 'olcu', 'duz-yuz-yok'] as const;
 export type BakilmamaNedeni = (typeof BAKILMAMA_NEDENLERI)[number];
 
 export const operasyonOnerisi = z.object({

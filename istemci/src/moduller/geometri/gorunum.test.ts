@@ -16,6 +16,7 @@ describe('cepMetni (4408)', () => {
     expect(cepMetni(o({ tur: 'kanal', genislikMm: 8, derinlikMm: 4, boyMm: 60, eksen: [0, 0, 1], keskin: true }))).toEqual({
       ust: 'Kanal 8 mm · derinlik 4 mm', alt: 'Alt yüz (Z) · boy 60 mm · köşe keskin',
     });
+    expect(cepMetni(o({ tur: 'kanal', genislikMm: 8, derinlikMm: 3.69, boyMm: 40, ic: true, eksen: [0, 1, 0] })).alt).toBe('delik içinde · boy 40 mm');
     expect(cepMetni(o({ tur: 'cevresel-kanal', genislikMm: 2, derinlikMm: 1.5, capMm: 27, ic: false, eksen: [0, 0, 1] }))).toEqual({
       ust: 'Çevresel kanal 2 mm · derinlik 1,5 mm', alt: 'dış çapta · dip Ø27',
     });

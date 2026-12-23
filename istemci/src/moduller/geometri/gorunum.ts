@@ -124,7 +124,7 @@ export function cepMetni(o: GeometriOzellik): { ust: string; alt: string } {
     .filter((x) => x !== null).join(' · ');
   const cevresel = o.tur === 'cevresel-kanal';
   const alt = [
-    cevresel ? (o.ic === true ? 'delik içinde' : 'dış çapta') : girisYuzu(o.eksen),
+    cevresel ? (o.ic === true ? 'delik içinde' : 'dış çapta') : o.ic === true ? 'delik içinde' : girisYuzu(o.eksen),
     cevresel && o.capMm !== null ? `dip Ø${uzunluk(o.capMm)}` : null,
     o.boyMm === null ? null : `boy ${uzunluk(o.boyMm)} mm`,
     o.keskin === true ? 'köşe keskin' : o.yaricapMm === null ? null : `köşe R${uzunluk(o.yaricapMm)}`,

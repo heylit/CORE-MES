@@ -945,7 +945,8 @@ function cepleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonly YuzKenari
         // Torus köşesinin duvarı köşe silindiridir; onu düz kenarların radyüsü de getirir.
         if (ust.length === 0) return;
         radyusler.add(k.diger);
-        for (const u of ust) duvarlar.add(u);
+        // Dibi radyüslü kör delik ve kademe: duvar deliğin kendi silindiridir, düz dipteki gibi cep değildir.
+        for (const u of ust) if (!delikYuzleri.has(u)) duvarlar.add(u);
       } else return;
     }
     if (duvarlar.size === 0) return;
@@ -967,7 +968,14 @@ function cepleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonly YuzKenari
     // Ağız pahı ve ağız radyüsü derinliğe girer: derinlik parça yüzünden ölçülür.
     const agiz = (w: number): number[] => komsu[w]!.filter((k) => agizYuzleri.has(k.diger)).map((k) => k.diger);
     const ustu = Math.max(...[...duvarlar].flatMap((w) => [w, ...agiz(w)]).map((w) => uzanim(yuzler[w]!.koseler ?? [], n)[1]));
-    const derinlik = Number.isFinite(ustu) && ustu - t0 > UZ_TOL ? r4(ustu - t0) : null;
+    // Mildeki anahtar ağzı: yan duvar daire parçasıdır, köşeleri tabandadır; tepesi milin yüzeyidir.
+    const milUstu = (): number => Math.max(...[...duvarlar].flatMap((w) => [w, ...agiz(w)].flatMap((x) => komsu[x]!).flatMap((k) => {
+      const d = yuzler[k.diger]!, e = d.yan === 'dis' ? eksenYonu(d) : null, dn = yuzler[w]!.normal;
+      return e === null || dn === null || d.yuz.tur !== 'silindir' || d.yuz.konum === null || Math.abs(ic(e, birim(dn))) < 1 - DIK_TOL
+        ? [] : [ic(d.yuz.konum, n) + d.yuz.yaricapMm!];
+    })));
+    const yukseklik = Number.isFinite(ustu) && ustu - t0 > UZ_TOL ? ustu - t0 : milUstu() - t0;
+    const derinlik = Number.isFinite(yukseklik) && yukseklik > UZ_TOL ? r4(yukseklik) : null;
 
     // Karşılıklı duvar: birbirine bakan iki paralel düzlem; yarım tur iç silindir kendi karşısıdır.
     const duzler = [...duvarlar].filter((w) => yuzler[w]!.yuz.tur === 'duzlem');
@@ -992,6 +1000,23 @@ function cepleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonly YuzKenari
       }
       cift = { genislik, boy: Number.isFinite(en) ? ust - en : 0, ikiUcYuvarlak: bas && son };
     }
+    // Delik içindeki kama kanalı: karşılıklı iki duvarın ağzı aynı yöndeki iç silindirdedir ve o silindir ağzın karşısını da kapatır; takım
+    // taban yönünden giremez. Ağzın karşısı açıksa (oluk dibindeki kanal) dışarıdan işlenir.
+    // Silindire kırılan ağız pahı "pah" satırı olmaz (iki yanı düzlem değildir); eğik düzlem komşu burada ağız sayılır.
+    const egikAgiz = (w: number): number[] => komsu[w]!.filter((k) => { const d = yuzler[k.diger]!; return k.tur === 'disbukey' && d.yuz.tur === 'duzlem' && d.normal !== null && ic(birim(d.normal), n) > DIK_TOL; }).map((k) => k.diger);
+    const delikteMi = (w: number): boolean => [w, ...agiz(w), ...egikAgiz(w)].flatMap((x) => komsu[x]!).some((k) => {
+      const d = yuzler[k.diger]!, e = d.yan === 'ic' && d.yuz.tur === 'silindir' && !duvarlar.has(k.diger) && !radyusler.has(k.diger) ? eksenYonu(d) : null;
+      if (e === null || d.yuz.konum === null || Math.abs(ic(e, n)) > DIK_TOL || Math.abs(ic(e, birim(yuzler[w]!.normal!))) > DIK_TOL) return false;
+      // Silindir dikişten bölünmüş olabilir: teğet komşu iç silindirler aynı deliktir.
+      const m = ic(d.yuz.konum, n), delik = new Set([k.diger]);
+      for (const j of delik) for (const b of komsu[j]!) {
+        const s = yuzler[b.diger]!;
+        if (b.tur === 'teget' && s.yan === 'ic' && s.yuz.tur === 'silindir' && Math.abs(s.yuz.yaricapMm! - d.yuz.yaricapMm!) < UZ_TOL && Math.abs(ic(eksenYonu(s)!, e)) > 1 - DIK_TOL) delik.add(b.diger);
+      }
+      return [...delik].some((j) => { const { u, koseler } = yuzler[j]!; return (u !== null && u[1] - u[0] > Math.PI + DIK_TOL) || (koseler ?? []).some((p) => ic(p, n) > m + UZ_TOL); });
+    });
+    const deliktekiler = duzler.filter(delikteMi);
+    const delikIcinde = deliktekiler.some((p, i2) => deliktekiler.slice(i2 + 1).some((q) => ic(birim(yuzler[p]!.normal!), birim(yuzler[q]!.normal!)) < -(1 - DIK_TOL)));
     const ucSilindiri = (w: number): boolean => cift !== null && Math.abs(yuzler[w]!.yuz.yaricapMm! - cift.genislik / 2) < UZ_TOL;
     // Paralel olmayan ama birbirine bakan duvarlar (daralan boşluk) kanal değil açık ceptir; dik iki duvar köşe basamağıdır.
     const bakisan = duzler.some((p, i2) => duzler.slice(i2 + 1).some((q) => ic(birim(yuzler[p]!.normal!), birim(yuzler[q]!.normal!)) < -DIK_TOL));
@@ -1007,7 +1032,7 @@ function cepleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonly YuzKenari
       ...bos(tur, [...new Set([...taban, ...radyusler, ...duvarlar])].sort((a, b) => a - b).map((j) => j + 1)),
       derinlikMm: derinlik, eksen: v8([-n[0], -n[1], -n[2]]), konum: orta === null ? null : v4(orta),
       ...(tur === 'basamak' ? {} : { yaricapMm: keskin || koseR.length === 0 ? null : r4(Math.min(...koseR)), keskin }),
-      ...(kanal ? { genislikMm: r4(cift!.genislik), boyMm: r4(cift!.boy) } : {}),
+      ...(kanal ? { genislikMm: r4(cift!.genislik), boyMm: r4(cift!.boy) } : {}), ic: delikIcinde,
     };
     adaylar.push({ ozellik, taban, duvarlar, oncelik: [acik ? 1 : 0, cift === null ? 1 : 0, derinlik ?? Infinity, i] });
   });
@@ -2078,22 +2103,22 @@ export function parcaTipi(ham: { donel: unknown; formlar: readonly { form: strin
 }
 
 // ---- Cep, kanal, yön ve serbest yüzey özeti (4408, CAPP K4) ----
-export interface OzetCebi { derinlikMm: number | null; koseRadyusuMm: number | null; keskin: boolean; kapali: boolean }
-export interface OzetKanali { genislikMm: number | null; derinlikMm: number | null }
+export interface OzetCebi { derinlikMm: number | null; koseRadyusuMm: number | null; keskin: boolean; kapali: boolean; delikIcinde: boolean }
+export interface OzetKanali { genislikMm: number | null; derinlikMm: number | null; delikIcinde: boolean }
 export interface CepSayimi { cepler: OzetCebi[]; kanallar: OzetKanali[]; cevreselKanallar: OzetKanali[]; islemeYonu: number }
 
 // İşleme yönü 5 eksen kararına girer: 5 derecelik eğik delik ayrı yöndür, bu yüzden bağlama sayısının geniş açısı kullanılmaz.
 const ISLEME_YONU_KOSINUS = Math.cos(Math.PI / 180);
-type YonOzelligi = Pick<GrupOzelligi, 'sira' | 'tur' | 'ust' | 'gecis' | 'eksen'>;
+type YonOzelligi = Pick<GrupOzelligi, 'sira' | 'tur' | 'ust' | 'gecis' | 'eksen' | 'ic'>;
 // Farklı işleme yönü sayısı (zıt yön ayrı): delik, cep ve kanaldan. Düz geçiş deliği iki yandan da delinir: var olan yönlerden biri
-// uyuyorsa yeni yön eklemez, hiçbiri uymuyorsa bir yön ekler. Basamak ve çevresel kanal sayılmaz.
+// uyuyorsa yeni yön eklemez, hiçbiri uymuyorsa bir yön ekler. Basamak, çevresel kanal ve delik içindeki kanal sayılmaz.
 export function islemeYonuSayisi(ozellikler: readonly YonOzelligi[]): number {
   const bagli = new Set(ozellikler.flatMap((o) => (o.ust === null ? [] : [o.ust])));
   const yonler: V3[] = [];
   const ayni = (a: V3, b: V3): boolean => ic(a, b) > ISLEME_YONU_KOSINUS;
   const duzGecis: V3[] = [];
   for (const o of ozellikler) {
-    if (o.eksen === null || !['delik', 'cep', 'acik-cep', 'kanal'].includes(o.tur)) continue;
+    if (o.eksen === null || !['delik', 'cep', 'acik-cep', 'kanal'].includes(o.tur) || (o.tur !== 'delik' && o.ic === true)) continue;
     const e = v3(o.eksen);
     if (!(Math.hypot(...e) > 0)) continue;
     const y = birim(e);
@@ -2105,10 +2130,10 @@ export function islemeYonuSayisi(ozellikler: readonly YonOzelligi[]): number {
 }
 
 export function cepSayimi(ozellikler: readonly GrupOzelligi[]): CepSayimi {
-  const kanal = (tur: GeometriOzellikTuru): OzetKanali[] => ozellikler.filter((o) => o.tur === tur).map((o) => ({ genislikMm: o.genislikMm, derinlikMm: o.derinlikMm }));
+  const kanal = (tur: GeometriOzellikTuru): OzetKanali[] => ozellikler.filter((o) => o.tur === tur).map((o) => ({ genislikMm: o.genislikMm, derinlikMm: o.derinlikMm, delikIcinde: o.ic === true }));
   return {
     cepler: ozellikler.filter((o) => o.tur === 'cep' || o.tur === 'acik-cep')
-      .map((o) => ({ derinlikMm: o.derinlikMm, koseRadyusuMm: o.yaricapMm, keskin: o.keskin === true, kapali: o.tur === 'cep' })),
+      .map((o) => ({ derinlikMm: o.derinlikMm, koseRadyusuMm: o.yaricapMm, keskin: o.keskin === true, kapali: o.tur === 'cep', delikIcinde: o.ic === true })),
     kanallar: kanal('kanal'), cevreselKanallar: kanal('cevresel-kanal'), islemeYonu: islemeYonuSayisi(ozellikler),
   };
 }

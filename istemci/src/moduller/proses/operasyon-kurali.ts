@@ -38,6 +38,7 @@ const BAKILMAMA_ILETISI: Readonly<Record<Exclude<BakilmamaNedeni, 'sekil'>, stri
   okunamadi: 'Bu modelde cep ve kanal okunamadı',
   iges: 'IGES dosyasında serbest yüzey payı bilinmez',
   olcu: 'Cebin ölçüsü okunamadı',
+  'duz-yuz-yok': 'Modelde düz yüz tanınmadı; cep ve kanal aranamadı',
 };
 export const bakilmayanMetni = (b: OperasyonOnerileriCevabi['bakilmayanlar'][number]): string | null =>
   (b.neden === 'sekil' ? null

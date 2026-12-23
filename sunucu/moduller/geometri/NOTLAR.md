@@ -24,7 +24,10 @@
   yüzün köşe noktaları (derinlik ve boy bunların izdüşümüdür). Satırlar eski beş türden sonra yazılır; süre, kalibrasyon ve imza yalnız
   `temelOzellikler`'i okur, yeni tür eklenince de öyle kalmalıdır. Tanıma değişirse `TANIMA_SURUMU` artırılır: eski modeller kuyruk boşken
   yeniden okunur, analiz ve yüz satırları değişmez (yüzey işaretleri yüz sırasına bağlıdır). 5.436 yüzlü sentetik parçada toplam okuma
-  yaklaşık yüzde 3 uzadı. Tanınmayan: boydan boya cep, eğimli duvar, eğri taban, T kanal. Gerçek dosyada oran bilinmiyor.
+  yaklaşık yüzde 3 uzadı. Tanınmayan: boydan boya cep, eğimli duvar, eğri ya da pahlı taban, T kanal,
+  bütün yüzleri bspline yazılmış dosya (özet null döner). `ic` cep ve kanalda "delik içinde"dir (göbekteki kama kanalı): karşılıklı iki
+  duvarın ağzı iç silindirde ve silindir ağzın karşısını kapatıyor. Konik delik bunun dışındadır. Aynı eksende iki uçtan kör delik eski
+  tanımada tek geçiş deliği okunur; işleme yönü o parçada bir eksik çıkar. Gerçek dosyada oran bilinmiyor.
 - Montaj ağacı (kart 2109, M1; 2101-1 b): occt-import-js'in aynı okumasından (`root`), ek okuma ve paket yok. Düğümler montajdır, parçalar
   düğümün ağlarıdır; ağ konumları dünya koordinatındadır (yerleşim uygulanmış; paketin CAx-IF as1 örneğiyle ve `montajStep` ile denendi).
   Alt düğümü olmayan tek ağlı düğüm parçanın kendisidir: bazı yazıcılar parçayı düğüm yapar ve ağa genel ad verir (as1_pe_203'te ağ adı

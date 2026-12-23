@@ -730,28 +730,30 @@ const cepOlcusu = (x: OzetCebi): string => {
     .filter((m) => m !== null);
   return p.length === 0 ? '' : ` ${p.join(', ')}`;
 };
+// Delik içindeki kanal broş, vargel ya da erozyon işi olabilir: kural tutar ama neden yerini söyler.
+const yeri = (x: { delikIcinde: boolean }): string => (x.delikIcinde ? ' (delik içinde)' : '');
 function kanalSonucu(ad: string, kanallar: readonly OzetKanali[]): KuralSonucu {
   const d = enUc(kanallar, (x) => x.genislikMm ?? Infinity, false);
   if (d === undefined) return tutmadi;
-  return tuttu(`${ad}${d.genislikMm === null ? '' : ` ${sayiMetni(d.genislikMm)} mm`}${d.derinlikMm === null ? '' : `, derinlik ${sayiMetni(d.derinlikMm)}`}${toplamAdet(kanallar.length, 'en darı')}`);
+  return tuttu(`${ad}${yeri(d)}${d.genislikMm === null ? '' : ` ${sayiMetni(d.genislikMm)} mm`}${d.derinlikMm === null ? '' : `, derinlik ${sayiMetni(d.derinlikMm)}`}${toplamAdet(kanallar.length, 'en darı')}`);
 }
 
 // Cep, kanal ve yön koşulları (4408): tanıma eski modelde yoksa sonuç "tutmadı" değil, nedeniyle bakılmadı.
 function cepKosulu(kosul: 'cep' | 'cep-derinlik-orani' | 'kanal' | 'cevresel-kanal' | 'isleme-yonu', esik: number, sekil: OneriSekli): KuralSonucu {
   const c = sekil.cep;
-  if (c === null) return bakilmadi(sekil.tanima === 'okunamadi' ? 'okunamadi' : 'yeniden-okunuyor');
+  if (c === null) return bakilmadi(sekil.tanima === 'okunamadi' ? 'okunamadi' : sekil.tanima === 'guncel' ? 'duz-yuz-yok' : 'yeniden-okunuyor');
   switch (kosul) {
     case 'cep': {
       const d = enUc(c.cepler, (x) => x.derinlikMm ?? -1, true);
-      return d === undefined ? tutmadi : tuttu(`Cep${cepOlcusu(d)}${toplamAdet(c.cepler.length, 'en derini')}`);
+      return d === undefined ? tutmadi : tuttu(`Cep${yeri(d)}${cepOlcusu(d)}${toplamAdet(c.cepler.length, 'en derini')}`);
     }
     case 'cep-derinlik-orani': {
       // Köşesi olmayan açık cepte oran aranmaz; ölçüsü okunamayan cep "tutmadı" sayılmaz.
       const oran = (x: OzetCebi): number | null => (x.derinlikMm === null || x.koseRadyusuMm === null || x.koseRadyusuMm <= 0 ? null : x.derinlikMm / x.koseRadyusuMm);
       const keskin = c.cepler.find((x) => x.keskin);
-      if (keskin !== undefined) return tuttu(`Cep${keskin.derinlikMm === null ? '' : `: derinlik ${sayiMetni(keskin.derinlikMm)}`}, köşe keskin`);
+      if (keskin !== undefined) return tuttu(`Cep${yeri(keskin)}${keskin.derinlikMm === null ? '' : `: derinlik ${sayiMetni(keskin.derinlikMm)}`}, köşe keskin`);
       const d = enUc(c.cepler.filter((x) => (oran(x) ?? 0) >= esik), (x) => oran(x) ?? 0, true);
-      if (d !== undefined) return tuttu(`Cep${cepOlcusu(d)}: oran ${sayiMetni(oran(d) ?? 0, 1)} ≥ ${sayiMetni(esik, 1)}`);
+      if (d !== undefined) return tuttu(`Cep${yeri(d)}${cepOlcusu(d)}: oran ${sayiMetni(oran(d) ?? 0, 1)} ≥ ${sayiMetni(esik, 1)}`);
       return c.cepler.some((x) => oran(x) === null && (x.kapali || x.koseRadyusuMm !== null)) ? bakilmadi('olcu') : tutmadi;
     }
     case 'kanal': return kanalSonucu('Kanal', c.kanallar);

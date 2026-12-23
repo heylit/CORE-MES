@@ -837,7 +837,8 @@ export async function benzerMalzemeler(db: Db, malzemeNo: number, enCok: number)
 // Ön rotaya operasyon önerisinin şekil girdisi. Model seçimi malzemeGeometrisi ile aynı (kapak, yoksa son yayına giren). "Tanıma yapıldı"
 // ozellikCevabi ile aynı kaynaktan (Risk k1): analiz bu dosyanın ve yüz özeti var. Tanıma yoksa ozellik null (0 adet değil), durum ayrı.
 export type OzellikOzetiDurumu = 'tamam' | 'model-yok' | 'analiz-bekliyor' | 'analiz-hatali' | 'ozellik-yok';
-// cep (4408) yalnız tanıma güncelse dolu: eski modelde "cep yok" denmez, tanima nedenini söyler. serbestYuzeyYuzde kayıtlı yüzlerden
+// cep (4408) yalnız tanıma güncelse ve modelde düzlem yüz varsa dolu: eski modelde ve bütün yüzleri serbest yazılmış dosyada "cep yok"
+// denmez, tanima nedenini söyler (guncel ama null: düzlem yüz yok). serbestYuzeyYuzde kayıtlı yüzlerden
 // hesaplanır, yeniden okuma beklemez; IGES'te null.
 export interface MalzemeOzellikOzeti {
   durum: OzellikOzetiDurumu; revizyonId: number | null; tip: GeometriTipi | null; ozellik: OzellikSayimi | null;
@@ -856,10 +857,11 @@ export async function malzemeOzellikOzeti(db: Db, malzemeNo: number): Promise<Ma
   const tip = parcaTipi(await hamCevabi(db, m, {}));
   const oz = await ozellikCevabi(db, m);
   if (oz.ozellikler === null || oz.gruplar === null) return { ...bos, durum: 'ozellik-yok', revizyonId: m.revizyonId, tip };
+  const yuzler = await sorgular.yuzler(db, m.revizyonId);
   return {
     durum: 'tamam', revizyonId: m.revizyonId, tip, ozellik: ozellikSayimi(oz.ozellikler, oz.gruplar), tanima: oz.tanima,
-    cep: oz.tanima === 'guncel' ? cepSayimi(oz.ozellikler) : null,
-    serbestYuzeyYuzde: serbestYuzeyYuzdesi(await sorgular.yuzler(db, m.revizyonId), m.dosyaTuru),
+    cep: oz.tanima === 'guncel' && yuzler.some((y) => y.tur === 'duzlem') ? cepSayimi(oz.ozellikler) : null,
+    serbestYuzeyYuzde: serbestYuzeyYuzdesi(yuzler, m.dosyaTuru),
   };
 }
 

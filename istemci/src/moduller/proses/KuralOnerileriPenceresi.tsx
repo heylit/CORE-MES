@@ -104,7 +104,7 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
           )}
         {d !== undefined && d.sekil === 'tamam' && d.kuralSayisi > 0 && (
           <p className="tc-proses-not">
-            Şekiller 3B modelden okunur. Boydan boya ve eğimli duvarlı cep, T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz; bunlar için öneri çıkmaz.
+            Şekiller 3B modelden okunur. Boydan boya, eğimli duvarlı ve tabanı pahlı cep, T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz; bunlar için öneri çıkmaz.
           </p>
         )}
       </div>

@@ -461,7 +461,7 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
                       </>
                     )}
                     <p className="tc-g3b-soluk tc-g3b-oz-not">
-                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Boydan boya ve eğimli duvarlı cep, T kanal ve tolerans tanınmaz.
+                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Boydan boya, eğimli duvarlı ve tabanı pahlı cep, T kanal ve tolerans tanınmaz.
                     </p>
                   </>
                 )}
