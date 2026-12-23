@@ -1216,7 +1216,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     autoRef.current.state = false;
     lastNoteRef.current = null;
     schedAutoCall(why);
-  }, [o.state, o.no]);
+  }, [o.state, siraAnahtari(o)]);
   // Nedeni bir ekibe bağlıysa (ör. mekanik arıza → bakım) belirlenen süre sonra kendiliğinden çağrılır.
   const schedAutoCall = (why: string | null) => {
     clearTimeout(autoCallT.current);
@@ -1263,7 +1263,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       void depo.Log.add('counts', { kind: 'scrap', delta: o.scrap - p.scrap, cycleMs: o.scrap > p.scrap && !toplu ? cyc : null, reason: o.scrap > p.scrap ? scrapWhy.current : null, ...isaret, ...base });
       scrapWhy.current = null;
     }
-  }, [o.good, o.scrap, o.no]);
+  }, [o.good, o.scrap, siraAnahtari(o)]); // o.no yetmez: aynı emrin iki operasyonu aynı numarayı taşır, sayaçları eşitken geçiş görülmez
   /* sunucu sayımı ya da başlatmayı reddetti: sayı ya da durum geri döner, ret metni gösterilir; geri alma yeni kayıt yazmaz */
   useEffect(() => {
     const f = (e: Event) => {

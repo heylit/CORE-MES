@@ -357,6 +357,61 @@ describe('A1 Üretim Terminali', () => {
   }, 40000);
 
 
+  // 4747: aynı emrin iki operasyonu aynı istasyonda aynı emir numarasını taşır; geçişte sayaç ya da durum değişmese de ekrandaki iş değişmiştir.
+  const ikiOperasyon = (ad: string, durum: 'queued' | 'running', good: number) => {
+    const isler = [10, 20].map((op) => ({ ...PAKET, id: `pk-${ad}-${String(op)}`, no: `IE-${ad}`, op: `Op ${String(op)} · Torna`, publishedAt: op }));
+    const istekler = sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: isler.map((govde) => ({ kimlik: govde.id, surum: 1, govde })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      results: durum === 'queued' ? [] : isler.map((p) => ({ kimlik: p.id, surum: 1, govde: { id: p.id, no: p.no, state: durum, good, scrap: 0, at: Date.now() } })),
+    } });
+    const satirlar = (tur: string) => istekler.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`)
+      .flatMap((i) => (i.govde as { satirlar?: { pkgId?: string; state?: string; kind?: string; delta?: number }[] }).satirlar ?? []);
+    const belgeler = (id: string) => istekler.filter((i) => i.yol === `/arkon/belgeler/results/${id}/yaz`).map((i) => (i.govde as { govde: { state?: string; good?: number } }).govde);
+    const acik = async () => (/Op (\d+)/i.exec((await ekran()).textContent ?? '')?.[1] ?? '');
+    const gec = async () => {
+      const once = await acik();
+      await baskaIseGec();
+      const soru = screen.queryByRole('button', { name: /devam etsin/i });
+      if (soru) fireEvent.click(soru);
+      await waitFor(async () => { expect(await acik()).not.toBe(once); }, { timeout: 10000 });
+      return `pk-${ad}-${await acik()}`;
+    };
+    return { satirlar, belgeler, gec };
+  };
+  const topluIyi = async (adet: number) => {
+    fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
+    const p = await screen.findByRole('dialog', { name: 'Toplu giriş' });
+    fireEvent.change(within(p).getByLabelText('Toplu sağlam'), { target: { value: String(adet) } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+  };
+
+  it('4747: aynı emrin sayacı eşit öteki operasyonuna geçince ilk sayım kaydedilir, dönünce de; geçiş kayıt yazmaz', async () => {
+    const t = ikiOperasyon('SAYAC', 'running', 5);
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const ikinci = await t.gec();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(t.satirlar('counts')).toEqual([]);
+    await topluIyi(3);
+    await waitFor(() => { expect(t.belgeler(ikinci).some((b) => b.good === 8)).toBe(true); }, { timeout: 10000 });
+    expect(t.satirlar('counts')).toMatchObject([{ pkgId: ikinci, kind: 'good', delta: 3 }]);
+    const ilk = await t.gec();
+    await topluIyi(2);
+    await waitFor(() => { expect(t.belgeler(ilk).some((b) => b.good === 7)).toBe(true); }, { timeout: 10000 });
+    expect(t.satirlar('counts')).toMatchObject([{ pkgId: ikinci, delta: 3 }, { pkgId: ilk, kind: 'good', delta: 2 }]);
+    expect(t.satirlar('events')).toEqual([]);
+  }, 40000);
+
+  it('4747: aynı emrin durumu aynı öteki operasyonuna geçince başlatma kaydedilir', async () => {
+    const t = ikiOperasyon('DURUM', 'queued', 0);
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const ikinci = await t.gec();
+    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(t.belgeler(ikinci).some((b) => b.state === 'running')).toBe(true); }, { timeout: 10000 });
+    expect(t.satirlar('events')).toMatchObject([{ pkgId: ikinci, state: 'running' }]);
+  }, 40000);
+
   // 3298: üst şerit sade; tema kabuğun Hesap menüsünde, öteki Arkon sayfaları ana menüde, Vardiya özeti Hesap menüsündedir.
   it.each([['geniş ekranda', false], ['telefonda', true]] as const)('3298: %s üst şeritte Tema, Menü ve vardiya kişi düğmesi yok', async (_ad, dar) => {
     if (dar) {
