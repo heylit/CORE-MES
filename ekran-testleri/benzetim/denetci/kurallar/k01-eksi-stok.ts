@@ -1,13 +1,15 @@
 import { kural } from '../kural.ts';
 
 // Satır satır bakılır (istasyon, lot, statü, kalite): malzeme toplamı sıfırken frezede bir lotta +10, ötekinde -10 kalabilir.
+// Onaylı eksi yalnız kişinin emre bağlı olmayan çıkışıdır. Terminal sayımının kendiliğinden yazdığı eksi (emri dolu) iş durulunca
+// kapanmış olmalıdır; onaylı sayılırsa 4748 ve 4756 hiç görünmez.
 export default kural({
   no: 'K1', ad: 'Onaylı eksi dışında hiçbir istasyon, lot ve statü satırı eksi değil', an: 'durulunca', dayanak: '4748, 4756',
   async kos(vt) {
     const satirlar = await vt.sorgu<{ yer: string; miktar: string; onayli: boolean }>(`
       SELECT concat_ws(', ', COALESCE(m.stok_kodu, m.no::text), k.kod, 'lot ' || p.lot_no, 'statü ' || b.statu_id, b.kalite_durumu) AS yer, b.miktar::text AS miktar,
         EXISTS (SELECT FROM stok_hareketi h
-                WHERE h.onayli_eksi AND h.malzeme_id = b.malzeme_id AND h.kaynak_konum_id = b.konum_id
+                WHERE h.onayli_eksi AND h.uretim_emri_id IS NULL AND h.malzeme_id = b.malzeme_id AND h.kaynak_konum_id = b.konum_id
                   AND h.parti_id IS NOT DISTINCT FROM b.parti_id AND h.kaynak_statu_id IS NOT DISTINCT FROM b.statu_id
                   AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = b.kalite_durumu
                   AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)) AS onayli

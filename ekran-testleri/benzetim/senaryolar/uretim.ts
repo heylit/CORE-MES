@@ -57,10 +57,11 @@ export type KartTuru = 'hammadde' | 'mamul';
 const MUKERRER_GEREKCESI = 'Test robotunun kendi hammadde kartı';
 
 // Malzeme sihirbazının zorunlu alanları: hammaddede aile, kalite ve ölçü; mamulde ad ve operasyonlar.
-export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: string, durum: string, surum: number | null): Kayit {
+const IKI_OPERASYON = [{ no: 10, kod: 'TRN', ad: 'Torna (CNC)' }, { no: 20, kod: 'FRZ', ad: 'Freze (CNC)' }];
+export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: string, durum: string, surum: number | null, ops: readonly Kayit[] = IKI_OPERASYON): Kayit {
   const ozel = tur === 'hammadde'
     ? { grade: 'S235', form: 'cubuk', dims: { d: 50, l: 6000 } }
-    : { g: { ad }, ops: [{ no: 10, kod: 'TRN', ad: 'Torna (CNC)' }, { no: 20, kod: 'FRZ', ad: 'Freze (CNC)' }] };
+    : { g: { ad }, ops };
   return {
     kayit: { id: kimlik, tur, fam: 'metal', com: { kod, ad, birim: 'adet' }, onay: { durum }, ...ozel },
     ozet: { stok_kodu: kod, tur, onay_durumu: durum, benzersiz_anahtar: `${tur}|benzetim|${kimlik}`, mukerrer_gerekcesi: tur === 'hammadde' ? MUKERRER_GEREKCESI : null },
@@ -70,11 +71,11 @@ export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: stri
 
 export interface RotaMakinesi { makineId: number; istasyonId: number; istasyonKod: string }
 
-export function rotaAdimi(opNo: number, operasyonTipiId: number, ad: string, makineId: number, giren: number | null): Kayit {
+export function rotaAdimi(opNo: number, operasyonTipiId: number, ad: string, makineId: number, giren: number | null, girenMiktar = 1): Kayit {
   return {
     opNo, operasyonTipiId, ad, kaynak: { tur: 'makine', id: makineId }, ayarSuresiDk: 30, birimSureDk: 3,
     bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true,
-    adaylar: [], bilesenler: giren === null ? [] : [{ malzemeId: giren, miktar: 1, fireYuzde: 0 }], yanUrunler: [],
+    adaylar: [], bilesenler: giren === null ? [] : [{ malzemeId: giren, miktar: girenMiktar, fireYuzde: 0 }], yanUrunler: [],
   };
 }
 
@@ -164,7 +165,7 @@ async function planlamaKaydi(b: SenaryoBaglami): Promise<boolean> {
 }
 
 // Arkon kayıt ucu reddi 200 ile döner; reddedilen satır varsa adım düşer.
-async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts', satir: Kayit): Promise<boolean> {
+export async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts', satir: Kayit): Promise<boolean> {
   const yol = `/api/arkon/kayitlar/${tur}/ekle`;
   return b.adim(OPERATOR, ad, async () => {
     const c = await b.rol(OPERATOR).istek('POST', yol, { satirlar: [satir], kaynak: 'y1' });
@@ -177,17 +178,17 @@ async function arkonKaydi(b: SenaryoBaglami, ad: string, tur: 'events' | 'counts
 }
 
 // Kartı planlama yazar ve onaya gönderir, kalite onaylar; kart numarası aramadan okunur.
-async function kartAc(b: SenaryoBaglami, tur: KartTuru): Promise<number | null> {
+export async function kartAc(b: SenaryoBaglami, tur: KartTuru, ops?: readonly Kayit[]): Promise<number | null> {
   const kimlik = kod(b, 'kart').toLowerCase();
   const ad = kod(b, tur === 'mamul' ? 'parca' : 'cubuk');
   const yol = `/api/malzeme-katalogu-kartlari/${kimlik}/kaydet`;
   // Stok kodunu sunucu verir; istemci yalnız öneki (tür-grup) gönderir.
-  const taslak = await b.bekle(PLANLAMA, `${tur} kartı taslak`, 'POST', yol, 200, kartGovdesi(tur, kimlik, tur === 'mamul' ? 'MM-BNZ-00001' : 'HM-BNZ-00001', ad, 'taslak', null));
+  const taslak = await b.bekle(PLANLAMA, `${tur} kartı taslak`, 'POST', yol, 200, kartGovdesi(tur, kimlik, tur === 'mamul' ? 'MM-BNZ-00001' : 'HM-BNZ-00001', ad, 'taslak', null, ops));
   if (taslak === null) return null;
   const stokKodu = String(alan(taslak, 'stok_kodu'));
-  const onayda = await b.bekle(PLANLAMA, `${tur} kartı onaya gönder`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'onayda', sayi(taslak, 'surum')));
+  const onayda = await b.bekle(PLANLAMA, `${tur} kartı onaya gönder`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'onayda', sayi(taslak, 'surum'), ops));
   if (onayda === null) return null;
-  if (await b.bekle(KALITE, `${tur} kartını onayla`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'aktif', sayi(onayda, 'surum'))) === null) return null;
+  if (await b.bekle(KALITE, `${tur} kartını onayla`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'aktif', sayi(onayda, 'surum'), ops)) === null) return null;
   const arama = await b.bekle(PLANLAMA, `${tur} kartını ara`, 'GET', `/api/malzemeler/secim-ara?q=${encodeURIComponent(stokKodu)}`, 200);
   if (arama === null) return null;
   const bulunan = liste(arama, 'sonuclar').find((s) => alan(s, 'kod') === stokKodu);
