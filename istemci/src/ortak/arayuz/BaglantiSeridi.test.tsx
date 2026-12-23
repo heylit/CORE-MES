@@ -31,6 +31,22 @@ describe('BaglantiSeridi', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('kuyruk yalniz bellekteyse silinecegini soyler, cihazda sakliysa soylemez (4754)', () => {
+    render(<BaglantiSeridi />);
+    const k = kuyrukKaynagi('deneme');
+    act(() => { ulasilamadi(null); k.bildir(1); });
+    expect(screen.getByRole('alert').textContent).not.toContain('silinir');
+    act(() => { k.bildir(1, 'belge'); });
+    expect(screen.getByRole('alert').textContent).toContain('sayım kalır, ölçüm ve notlar silinir');
+    act(() => { k.bildir(1, 'hepsi'); });
+    expect(screen.getByRole('alert').textContent).toContain('bekleyenler silinir');
+    act(() => { cevapGeldi(); });
+    expect(screen.getByRole('status').textContent).toContain('silinir');
+    act(() => { k.bildir(0, 'hepsi'); });
+    expect(screen.getByRole('status').textContent).not.toContain('silinir');
+    k.birak();
+  });
+
   it('belirsiz kayit yoksa donus iletisi kisa surede kapanir', () => {
     vi.useFakeTimers();
     render(<BaglantiSeridi />);

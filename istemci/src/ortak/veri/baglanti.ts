@@ -5,6 +5,9 @@ import { vekilCevabiMi } from './vekil.ts';
 // her cevapta ve her ulaşılamamada buraya bildirir; kabuk şeridi buradan okur. Tarayıcının çevrim içi bilgisi VPN ve
 // kurum ağında yanıltıcıdır (ağ var, sunucu yok): asıl ölçü sunucudan cevap gelip gelmediğidir.
 
+// Sayfa kapanırsa ya da yenilenirse bekleyenlerden ne silinir: hiçbiri (cihazda saklı), üretim kaydı dışındakiler, hepsi.
+export type KuyrukSilinmesi = 'yok' | 'belge' | 'hepsi';
+
 export interface BaglantiDurumu {
   kopuk: boolean;
   // Kopukken gönderilmiş, sunucuya ulaşıp ulaşmadığı bilinmeyen yazma sayısı. Aynı istek kimliğiyle yeniden gönderilip
@@ -13,13 +16,14 @@ export interface BaglantiDurumu {
   // Kendi gönderim kuyruğu olan modülün (Arkon) bu cihazda bekleyen kaydı: sonucu bilinmeyen değildir, kuyruk bağlantı
   // gelince aynı kimlikle gönderir. Bu kayıtlar yazma isteğinde sayılmaz (`arkaPlan`), modül sayıyı buraya bildirir.
   kuyrukta: number;
+  kuyrukSilinir: KuyrukSilinmesi;
   // Kuyruktan çıkıp sunucuya ulaşan kayıt; şerit kapanınca sıfırlanır.
   ulasan: number;
   // Kopukluk bitti ve henüz kapatılmadı.
   geriGeldi: boolean;
 }
 
-const BASLANGIC: BaglantiDurumu = { kopuk: false, bilinmeyenYazma: 0, kuyrukta: 0, ulasan: 0, geriGeldi: false };
+const BASLANGIC: BaglantiDurumu = { kopuk: false, bilinmeyenYazma: 0, kuyrukta: 0, kuyrukSilinir: 'yok', ulasan: 0, geriGeldi: false };
 
 let durum: BaglantiDurumu = BASLANGIC;
 const bilinmeyenler = new Set<string>();
@@ -27,17 +31,22 @@ const dinleyiciler = new Set<() => void>();
 let kimliksizSayac = 0;
 // Kaynak adı -> o kaynağı bildiren her bağlantının sayısı. Aynı modülün kuyruğunu ekranda birden çok parça bildirebilir;
 // kuyruk tektir, kaynak başına en büyüğü alınır.
-const kuyruklar = new Map<string, Map<number, number>>();
+const kuyruklar = new Map<string, Map<number, { bekleyen: number; silinir: KuyrukSilinmesi }>>();
 let kuyrukSayac = 0;
 
 function kuyruktaSay(): number {
   let toplam = 0;
-  for (const bildirenler of kuyruklar.values()) toplam += Math.max(0, ...bildirenler.values());
+  for (const bildirenler of kuyruklar.values()) toplam += Math.max(0, ...[...bildirenler.values()].map((b) => b.bekleyen));
   return toplam;
 }
 
+function kuyrukSilinmesi(): KuyrukSilinmesi {
+  const hepsi = [...kuyruklar.values()].flatMap((m) => [...m.values()]).filter((b) => b.bekleyen > 0).map((b) => b.silinir);
+  return hepsi.includes('hepsi') ? 'hepsi' : hepsi.includes('belge') ? 'belge' : 'yok';
+}
+
 function yaz(yeni: Partial<BaglantiDurumu>): void {
-  const sonraki = { ...durum, ...yeni, bilinmeyenYazma: bilinmeyenler.size, kuyrukta: kuyruktaSay() };
+  const sonraki = { ...durum, ...yeni, bilinmeyenYazma: bilinmeyenler.size, kuyrukta: kuyruktaSay(), kuyrukSilinir: kuyrukSilinmesi() };
   if ((Object.keys(sonraki) as (keyof BaglantiDurumu)[]).every((k) => sonraki[k] === durum[k])) return;
   durum = sonraki;
   for (const d of dinleyiciler) d();
@@ -62,14 +71,15 @@ export function yazmaBelirsiz(istekKimligi?: string): void {
 }
 
 // Modülün gönderim kuyruğu. `bildir` bekleyen sayısını verir; sayı düşerse düşen kayıt sunucuya ulaşmıştır (kuyruk
-// kaydı ancak sunucu cevap verince bırakır; reddedileni modül ayrıca bildirir). `birak` ekran kapanınca çağrılır.
-export function kuyrukKaynagi(kaynak: string): { bildir(bekleyen: number): void; birak(): void } {
+// kaydı ancak sunucu cevap verince bırakır; reddedileni modül ayrıca bildirir). `silinir`: cihaza yazılmayan bekleyen. `birak`
+// ekran kapanınca çağrılır.
+export function kuyrukKaynagi(kaynak: string): { bildir(bekleyen: number, silinir?: KuyrukSilinmesi): void; birak(): void } {
   const anahtar = ++kuyrukSayac;
   return {
-    bildir(bekleyen) {
+    bildir(bekleyen, silinir = 'yok') {
       const onceki = durum.kuyrukta;
-      const bildirenler = kuyruklar.get(kaynak) ?? new Map<number, number>();
-      bildirenler.set(anahtar, Math.max(0, bekleyen));
+      const bildirenler = kuyruklar.get(kaynak) ?? new Map<number, { bekleyen: number; silinir: KuyrukSilinmesi }>();
+      bildirenler.set(anahtar, { bekleyen: Math.max(0, bekleyen), silinir });
       kuyruklar.set(kaynak, bildirenler);
       const simdi = kuyruktaSay();
       yaz(simdi < onceki ? { ulasan: durum.ulasan + onceki - simdi } : {});

@@ -188,7 +188,7 @@ export function baslatmaGeriUygula<T extends DurumluIs>(isler: readonly T[], g: 
 // gönderilmez. `yazildi`: sunucu kaydı yazmış ama CORE'a işlememiştir; aynı kimlik sunucuda elendiğinden cihazdan yeniden denenemez.
 // `yenidenDenendi`: kişi bir kez yeniden denedi ve yine kesinleşmedi; aynı kayıt ikinci kez denenmez.
 export interface KuyrukReddi { ileti: string; at: number; yazildi: boolean; yenidenDenendi?: boolean; cozum?: 'vazgecildi' | 'duzeltildi'; cozumAt?: number }
-interface KuyrukKaydi { op?: unknown; kind?: unknown; row?: unknown; at?: unknown; uid?: unknown; red?: KuyrukReddi }
+interface KuyrukKaydi { op?: unknown; kind?: unknown; row?: unknown; at?: unknown; uid?: unknown; red?: KuyrukReddi; onceki?: unknown }
 
 export const KUYRUK_BITTI_OLAYI = 'arkon-kuyruk-bitti';
 // Yeniden denenen sayım yazıldı ya da sunucuda yeniden sıraya girdi: ret anında geri alınan adet ekranda yeniden eklenir.
@@ -216,6 +216,8 @@ export type BekleyenDurumu = 'bekliyor' | 'gonderiliyor' | 'karar' | 'vazgecildi
 export interface BekleyenKayit<A = unknown> {
   anahtar: A; tur: string; satir: Record<string, unknown>; zaman: number | null; durum: BekleyenDurumu;
   neden: string | null; yenidenDenenir: boolean;
+  // Sayım basılmadan önce ekrandaki sayı: açılışta bekleyen adet bunun üstüne eklenir (4754). Sunucuya gitmez.
+  onceki?: number;
 }
 
 // Sunucuda yazılmamış kayıt kuyruktan yeniden gönderilir; sunucuda yazılmış ama CORE'un reddettiği kayıttan yalnız sayım yeniden denenir (3167 b).
@@ -242,6 +244,7 @@ export function bekleyenKayitlar<A>(
     liste.push({
       anahtar, tur: o.kind, satir: o.row as Record<string, unknown>, zaman: typeof o.at === 'number' ? o.at : null, durum,
       neden: red ? red.ileti : null, yenidenDenenir: yenidenDenenir(o.kind, red),
+      ...(typeof o.onceki === 'number' ? { onceki: o.onceki } : {}),
     });
   }
   return liste;

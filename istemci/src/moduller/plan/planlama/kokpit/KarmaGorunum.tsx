@@ -18,6 +18,9 @@ export interface KarmaOzellikleri {
   m: KokpitModeli;
   kartlar: readonly SiraKarti[];
   bilgiler?: ReadonlyMap<string, EmirBilgisi>;
+  // 4766: hazır satırlar (Makine ve kişi) ve üstteki ek not; verilmezse tezgâh ya da emir satırları.
+  satirYap?: (isler: readonly IsSatiri[]) => KarmaSatiri[];
+  not?: string | null;
   zaman: (t: number) => string;
   secIs: string | null;
   sec: (emir: string | null, isId: string | null) => void;
@@ -56,7 +59,7 @@ function useDarEkran(): boolean {
 const MOD_ADI: Readonly<Record<SeritTuru, string>> = { kart: 'tablo ve kanban', zaman: 'tablo ve Gantt' };
 
 export function KarmaGorunum(o: KarmaOzellikleri) {
-  const ad = o.tur === 'tezgah' ? 'Tezgâhlar' : 'Siparişler';
+  const ad = o.satirYap ? 'Makine ve kişi' : o.tur === 'tezgah' ? 'Tezgâhlar' : 'Siparişler';
   return (
     <section className="tc-pyq-bolum tc-pyq-km" aria-label={`${ad}: ${MOD_ADI[o.serit]}`} data-serit={o.serit}>
       <TabloKarma o={o} />
@@ -75,10 +78,10 @@ function TabloKarma({ o: gelen }: { o: KarmaOzellikleri }) {
   const bas = pencereBasi(m.simdi, aralik, kayma);
   const pencere = useMemo((): Pencere => [bas, bas + aralik], [bas, aralik]);
   const isler = useMemo(() => isSatirlari(m, o.kartlar), [m, o.kartlar]);
-  const satirlar = useMemo(() => (o.tur === 'tezgah' ? tezgahSatirlari(m, isler) : emirSatirlari(o.kartlar, isler)), [o.tur, o.kartlar, m, isler]);
+  const satirlar = useMemo(() => (o.satirYap ? o.satirYap(isler) : o.tur === 'tezgah' ? tezgahSatirlari(m, isler) : emirSatirlari(o.kartlar, isler)), [o.satirYap, o.tur, o.kartlar, m, isler]);
   const sutunlar = useMemo(() => (o.tur === 'tezgah' ? tezgahSutunlari(o, pencere) : emirSutunlari(o, pencere)), [o, pencere]);
   const izgara = useIzgaraListesi({
-    anahtar: `kokpit-karma-${o.tur}-${o.serit}`, sutunlar, satirlar, degerListesi: true,
+    anahtar: `kokpit-karma-${o.satirYap ? 'kaynak' : o.tur}-${o.serit}`, sutunlar, satirlar, degerListesi: true,
     siraDegeri: { yuk: (s) => s.yuk ?? null, sayi: (s) => s.isler.length, termin: (s) => s.termin ?? null, durum: (s) => (s.durum ? DURUM_SIRASI[s.durum] : null) },
   });
   const say = useMemo(() => { const y = new Map<IsAsamasi, number>(); for (const s of isler) y.set(s.asama, (y.get(s.asama) ?? 0) + 1); return y; }, [isler]);
@@ -99,16 +102,16 @@ function TabloKarma({ o: gelen }: { o: KarmaOzellikleri }) {
           <button type="button" aria-label="Sonraki aralık" onClick={() => { setKayma(kayma + 1); }}><Simge ad="chev-right" boyut="k" /></button>
         </span>
       )}
-      <p className="tc-pyq-ig-not">{tasimaNotu(o, dar)}</p>
+      <p className="tc-pyq-ig-not">{tasimaNotu(o, dar)}{o.not ? ` ${o.not}` : ''}</p>
     </div>
   );
   if (m.tezgahlar.length === 0 && isler.length === 0) return <p className="tc-pyq-ig-bos" role="status">Plan kurulmamış; önce planı kurun.</p>;
   return (
     <div className="tc-pyq-km-tablo">
-      <Tablo etiket={o.tur === 'tezgah' ? 'Tezgâhlar' : 'Emirler'} kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar}
+      <Tablo etiket={o.satirYap ? 'Makine ve kişi' : o.tur === 'tezgah' ? 'Tezgâhlar' : 'Emirler'} kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(s) => s.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
         serit={(s) => (s.durum ? DURUM_TONU[s.durum] : s.suan === 'durus' ? 'hata' : null)}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: `kokpit-karma-${o.tur}`, satirlar: izgara.satirlar }, sol: ust }}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: `kokpit-karma-${o.satirYap ? 'kaynak' : o.tur}`, satirlar: izgara.satirlar }, sol: ust }}
         grup={o.tur === 'siparis'
           ? { yol: (s: KarmaSatiri) => (s.siparis ? [s.siparis] : []), baslik: (y: readonly string[]) => siparisBasligi(satirlar.find((x) => x.siparis === y[0]), y[0] ?? '') }
           : { yol: (s: KarmaSatiri) => (s.grup ? [s.grup] : []), baslik: (y: readonly string[]) => grupBasligi(satirlar.filter((x) => x.grup === y[0]), y[0] ?? '') }}
@@ -124,7 +127,7 @@ function tasimaNotu(o: Ozellik, dar: boolean): string {
   if (o.serit === 'kart') return o.tur === 'tezgah' ? (dar ? 'Taşımak için kartta Taşı\'ya basın; Geri al ile döner.' : 'Kartı başka tezgâhın şeridine sürükleyin ya da Taşı\'ya basın; Geri al ile döner.') : 'Sıra ve tezgâh Tezgâhlar\'da değişir.';
   if (dar) return 'Taşımak için çubuğa basın; adım panosundan taşıyın.';
   return o.tur === 'tezgah'
-    ? 'Çubuğu sağa sola sürükleyin: saat değişir; başka tezgâhın satırına: tezgâh değişir. Geri al ile döner.'
+    ? `Çubuğu sağa sola sürükleyin: saat değişir; ${o.satirYap ? 'başka satıra: makinesi ya da kişisi değişir' : 'başka tezgâhın satırına: tezgâh değişir'}. Geri al ile döner.`
     : 'Çubuğu sağa sola sürükleyin: saat değişir. Geri al ile döner.';
 }
 
@@ -250,15 +253,15 @@ function emirSutunlari(o: Ozellik, p: Pencere): Sutun<KarmaSatiri>[] {
 function tezgahSutunlari(o: Ozellik, p: Pencere): Sutun<KarmaSatiri>[] {
   return [
     {
-      anahtar: 'ad', baslik: 'Tezgâh', sabit: 'sol', sirala: true,
+      anahtar: 'ad', baslik: o.satirYap ? 'Makine / kişi' : 'Tezgâh', sabit: 'sol', sirala: true,
       hucre: (s) => <span className="tc-pyq-ig-is"><b>{s.baslik}</b>{s.alt && <small>{s.alt}</small>}<span className="tc-pyq-km-dar">{s.suan && <Rozet ton={SU_AN_TONU[s.suan]}>{SU_AN_ADI[s.suan]}</Rozet>}<small>{s.isler.length} iş</small></span></span>,
       csv: (s) => `${s.baslik}${s.alt ? ` ${s.alt}` : ''}`,
     },
     { anahtar: 'suan', baslik: 'Şu an', sirala: true, kartRozet: true, hucre: (s) => (s.suan ? <Rozet ton={SU_AN_TONU[s.suan]}>{SU_AN_ADI[s.suan]}</Rozet> : null), csv: (s) => (s.suan ? SU_AN_ADI[s.suan] : null) },
     {
       anahtar: 'yuk', baslik: '7 gün yük', hizala: 'sag', sirala: true, kartta: true,
-      hucre: (s) => (s.yuk == null ? null : <span className="tc-pyq-km-yuk" data-dolu={s.yuk > 0.9 ? '' : undefined}><i ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, s.yuk ?? 0))); }} />{yuzde(s.yuk)}</span>),
-      csv: (s) => (s.yuk == null ? null : yuzde(s.yuk)),
+      hucre: (s) => (s.yuk == null ? null : <span className="tc-pyq-km-yuk" data-dolu={s.yuk > 0.9 ? '' : undefined}><i ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, s.yuk ?? 0))); }} />{yuzde(s.yuk)}{s.yukToplam && <small>toplam</small>}</span>),
+      csv: (s) => (s.yuk == null ? null : `${yuzde(s.yuk)}${s.yukToplam ? ' toplam' : ''}`),
     },
     { anahtar: 'sayi', baslik: 'İş', hizala: 'sag', sirala: true, kartta: true, hucre: (s) => String(s.isler.length), csv: (s) => s.isler.length },
     serit(o, p, 'İşler (plan sırasıyla)'),
@@ -324,9 +327,9 @@ function Cubuk({ x, o, a, span }: { x: IsSatiri; o: Ozellik; a: number; span: nu
   const { harita } = useHazirlik();
   const ham = o.m.isler[x.isId];
   const eksik = ham !== undefined && x.asama === 'yakin' && isHazirligi(harita, ham) !== null;
-  const ad = `${x.emirNo} ${String(x.adimNo)}. ${x.adimAd}${x.S !== null && x.C !== null ? ` · ${tarihSaat(o.zaman, x.S)} · ${sureYaz(x.C - x.S)}` : ''}`;
+  const ad = `${x.uyari ? `${x.uyari} · ` : ''}${x.emirNo} ${String(x.adimNo)}. ${x.adimAd}${x.S !== null && x.C !== null ? ` · ${tarihSaat(o.zaman, x.S)} · ${sureYaz(x.C - x.S)}` : ''}`;
   return (
-    <button type="button" role="listitem" className="tc-pyq-km-cubuk" data-asama={x.asama} data-d={x.emirDurumu} data-secili={o.secIs === x.isId ? '' : undefined} data-hz={eksik ? '' : undefined}
+    <button type="button" role="listitem" className="tc-pyq-km-cubuk" data-asama={x.asama} data-uyari={x.uyari ? '' : undefined} data-d={x.emirDurumu} data-secili={o.secIs === x.isId ? '' : undefined} data-hz={eksik ? '' : undefined}
       title={eksik ? `${ad} · hazırlık eksik` : ad} aria-label={ad} draggable={tasinir}
       ref={(el) => { oran(el, '--x', (S - a) / span); oran(el, '--w', Math.max(0, C - S) / span); }}
       onDragStart={(ev) => {

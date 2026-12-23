@@ -1167,6 +1167,15 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
+// İstasyondaki son adım parçaya statü veriyorsa statüsüz satır işlenmemiştir; vermiyorsa işlenmiş parça da statüsüz kalır, ayırt edilemez.
+// Emrin ürünü statüsüz de bitmiş parçadır. Parçanın uğramadığı kalite ve rework adımı son adım sayılmaz (sonrakiIstasyon ile aynı).
+export function islenmemisGirdi(x: { koken: 'uretim' | 'teslim' | null; malzemeId: number; statuId: number | null }, urunId: number, adimlar: readonly SepetAdimi[], buradakiIstasyonId: number): boolean {
+  if (x.koken !== 'teslim' || x.statuId !== null || x.malzemeId === urunId) return false;
+  const son = (l: readonly SepetAdimi[]) => l.filter((a) => a.istasyonId === buradakiIstasyonId).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo).at(-1);
+  return ((son(adimlar.filter((a) => a.ugramaz !== true)) ?? son(adimlar))?.statuId ?? null) !== null;
+}
+
 // 4570: teslimsiz üretim etiketinin adedi satırın etiketsiz kalanıdır (sepetteki eksi açık etiketli pay). Açık pay sepeti aşarsa (sayım
 // düzeltmesi) kalan sıfırdır, fazlası satırda "etiketi fazla" diye görünür; otomatik silinmez. İstenen kalanı aşarsa ileti döner.
 export const URETIM_ETIKETI_KALANI = (kalan: string): string => `Bu satırın etiketsiz kalanı ${kalan}.`;

@@ -14,7 +14,7 @@ describe('baglanti durumu', () => {
   it('ulasilamayan okuma kopuk yapar ama belirsiz yazma saymaz', async () => {
     agKopuk();
     await api.get('/x').catch(() => undefined);
-    expect(baglantiDurumu()).toEqual({ kopuk: true, bilinmeyenYazma: 0, kuyrukta: 0, ulasan: 0, geriGeldi: false });
+    expect(baglantiDurumu()).toEqual({ kopuk: true, bilinmeyenYazma: 0, kuyrukta: 0, kuyrukSilinir: 'yok', ulasan: 0, geriGeldi: false });
   });
 
   it('ulasilamayan yazma sonucu bilinmeyen sayilir', async () => {
@@ -37,7 +37,7 @@ describe('baglanti durumu', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     await api.get('/x').catch(() => undefined);
     await api.post('/x', {}).catch(() => undefined);
-    expect(baglantiDurumu()).toEqual({ kopuk: true, bilinmeyenYazma: 1, kuyrukta: 0, ulasan: 0, geriGeldi: false });
+    expect(baglantiDurumu()).toEqual({ kopuk: true, bilinmeyenYazma: 1, kuyrukta: 0, kuyrukSilinir: 'yok', ulasan: 0, geriGeldi: false });
   });
 
   it('ayni kimlikle yeniden gonderilip cevap alan yazma belirsizlikten duser', async () => {
@@ -56,7 +56,7 @@ describe('baglanti durumu', () => {
     await api.post('/x', {});
     expect(baglantiDurumu().bilinmeyenYazma).toBe(1);
     bildirimiKapat();
-    expect(baglantiDurumu()).toEqual({ kopuk: false, bilinmeyenYazma: 0, kuyrukta: 0, ulasan: 0, geriGeldi: false });
+    expect(baglantiDurumu()).toEqual({ kopuk: false, bilinmeyenYazma: 0, kuyrukta: 0, kuyrukSilinir: 'yok', ulasan: 0, geriGeldi: false });
   });
 
   it('suresi dolan yazma belirsizdir, baglantiyi kopuk saymaz; cagiranin iptali saymaz', async () => {
@@ -134,5 +134,18 @@ describe('baglanti durumu', () => {
     expect(baglantiDurumu().kuyrukta).toBe(2);
     b.birak();
     expect(baglantiDurumu()).toMatchObject({ kuyrukta: 0, ulasan: 0 });
+  });
+
+  it('silinecek bilgisi bekleyeni olan bildirimlerin en agiridir; bekleyen bitince kalkar (4754)', () => {
+    const a = kuyrukKaynagi('arkon');
+    const b = kuyrukKaynagi('baska');
+    a.bildir(1, 'belge');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('belge');
+    b.bildir(1, 'hepsi');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('hepsi');
+    b.bildir(0, 'hepsi');
+    expect(baglantiDurumu().kuyrukSilinir).toBe('belge');
+    a.bildir(2);
+    expect(baglantiDurumu().kuyrukSilinir).toBe('yok');
   });
 });

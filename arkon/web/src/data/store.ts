@@ -17,7 +17,7 @@ import { BUDANAN_DEPOLAR, budanacakAnahtarlar, yerelKayitBudanir } from './kayit
 import { sunucuyaGonderilir } from './kayit-gonderimi';
 import { KAYIT_REDDI_OLAYI, gonderimSonucu, iletiHataKarari } from './gonderim-hatasi';
 import { baskasininKayitSayisi } from './bekleyen-kayit';
-import { bekleyenKararla, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir, type KararliOge } from './kuyruk';
+import { bekleyenKararla, diskKopyasi, diskteDurur, kararKuyrukta, karariAyir, kayitsizKarar, kuyrukGonderilir, silinecekler, suresiGecti, SURESI_GECTI_ILETISI, type KararliOge, type Silinme } from './kuyruk';
 import { bekleyenKayitlar, cozulmusEskidi, gecikmeliRet, KAYIT_SONUCU_OLAYI, kararBekler, kararBekleyenKayitMi, KUYRUK_BITTI_OLAYI, logRetleri, SAYIM_YENIDEN_YAZILDI_OLAYI, type BekleyenKayit, type KuyrukReddi } from './biten-is';
 import { oturumKisisi } from './oturum-kisisi';
 import { ORTAK_CIHAZDA_KALAN_DEPOLAR, anahtarKalir, bekleyenKuyrukVar, yerelVeriyiTemizle, type KuyrukOgesi } from './yerel-temizlik';
@@ -34,7 +34,7 @@ export type BusIn = BusMsg & Record<string, any>;
 export interface MerkezBelgesi { id: number; ad: string; tur: string; harf: string; revKodu?: string | null; tip: 'pdf' | 'model'; dosyaAdi: string; ozet: string; malzemeninMi?: boolean }
 export interface ApiOpts { timeout?: number; noAuth?: boolean; raw?: boolean }
 export interface LogQuery { machine?: string | null; wc?: string | null; from?: number | null; to?: number | null; order?: string | null; pkg?: string | null; item?: number | string | null; limit?: number | null }
-type OutboxItem = { at?: number; uid?: string; red?: KuyrukReddi; yeniden?: boolean } & ({ op: 'put'; store: string; id: string; karar?: unknown } | { op: 'del'; store: string; id: string; base?: number } | { op: 'log'; kind: string; row: Record<string, unknown> });
+type OutboxItem = { at?: number; uid?: string; red?: KuyrukReddi; yeniden?: boolean } & ({ op: 'put'; store: string; id: string; karar?: unknown } | { op: 'del'; store: string; id: string; base?: number } | { op: 'log'; kind: string; row: Record<string, unknown>; onceki?: number });
 interface LocalUser { id: string; name: string; role: Role; wcs?: string[]; active?: boolean; pin: string }
 export interface UserSave { id: string; name: string; role: Role; wcs?: string[]; active?: boolean; pin?: string }
 /** sunucu / bağlantı hatası: offline = sunucuya ulaşılamadı (kuyruğa alınır), status = HTTP kodu, body = sunucunun yanıtı */
@@ -47,7 +47,7 @@ export interface TmiAdim {
 }
 export interface TmiKanit { olcum?: number; secim?: string }
 export class ApiError extends Error { offline?: boolean; status?: number; body?: any }
-export interface Status { mode: 'server' | 'local'; base: string | null; online: boolean; pending: number; baskasi: number; user: User | null; err: string; memory: boolean; kip: CihazKipi | null }
+export interface Status { mode: 'server' | 'local'; base: string | null; online: boolean; pending: number; baskasi: number; user: User | null; err: string; memory: boolean; silinir: Silinme; kip: CihazKipi | null }
 /* Arkon — veri katmanı
    Yerel mod: her şey cihazdaki IndexedDB'de (tek dosya HTML / APK, sunucusuz).
    Sunucu modu: Arkon MES sunucusu (Node + PostgreSQL) ortak veridir; cihazdaki IndexedDB aynası ve gönderim kuyruğu
@@ -72,19 +72,40 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   async function tx(store: string, mode: IDBTransactionMode, fn: (o: IDBObjectStore) => unknown): Promise<any> {
     const d = await open();
     if (!d || useMem) return fn(null as unknown as IDBObjectStore);
-    return new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(typeof IDBRequest !== 'undefined' && r instanceof IDBRequest ? r.result : r); t.onerror = () => rej(t.error); });
+    return islem(d, store, mode, fn);
   }
+  const islem = (d: IDBDatabase, store: string, mode: IDBTransactionMode, fn: (o: IDBObjectStore) => unknown): Promise<any> =>
+    new Promise((res, rej) => { const t = d.transaction(store, mode), s = t.objectStore(store); const r = fn(s); t.oncomplete = () => res(typeof IDBRequest !== 'undefined' && r instanceof IDBRequest ? r.result : r); t.onerror = () => rej(t.error); });
   const isMem = async () => useMem || !(await open());
+  // Kişisel cihazda bellek kipindeki kuyruğun cihazdaki kopyası (4754, bkz. kuyruk.ts). Cihaza yazılan öğenin anahtarı cihazınkidir (sayı),
+  // bellekte kalanınki metindir: ikisi çakışmaz. Yazılamayan öğe bellekte sürer, kişi uyarılır (status().silinir).
+  let kuyrukDiskte = false;
+  const DiskKuyrugu = {
+    async ekle(v: Doc): Promise<Key> {
+      const d = diskteDurur(v) ? await open() : null;
+      const k = d ? await islem(d, 'outbox', 'readwrite', o => o.add(diskKopyasi(v))).catch(() => null) : null;
+      return typeof k === 'number' ? k : 'bellek-' + ++memSeq;
+    },
+    async yaz(k: Key, v: Doc): Promise<void> {
+      const d = typeof k === 'number' ? await open() : null;
+      if (d) await islem(d, 'outbox', 'readwrite', o => diskteDurur(v) ? o.put(diskKopyasi(v), k) : o.delete(k)).catch(() => {});
+    },
+    async sil(k: Key): Promise<void> {
+      const d = typeof k === 'number' ? await open() : null;
+      if (d) await islem(d, 'outbox', 'readwrite', o => o.delete(k)).catch(() => {});
+    },
+  };
+  const kuyrukKopyali = (s: string): boolean => kuyrukDiskte && s === 'outbox';
   const L = {
     async all(s: string): Promise<Doc[]> { if (await isMem()) return Array.from(mem[s].values()); return tx(s, 'readonly', o => o.getAll()); },
     async keys(s: string): Promise<Key[]> { if (await isMem()) return Array.from(mem[s].keys()); return tx(s, 'readonly', o => o.getAllKeys()); },
     async entries(s: string): Promise<[Key, Doc][]> { if (await isMem()) return Array.from(mem[s].entries()); const keys = await tx(s, 'readonly', o => o.getAllKeys()), vals = await tx(s, 'readonly', o => o.getAll()); return keys.map((k: Key, i: number) => [k, vals[i]]); },
     async get(s: string, k: Key): Promise<Doc> { if (await isMem()) return mem[s].get(k); return tx(s, 'readonly', o => o.get(k)); },
-    async put(s: string, v: Doc, k?: Key): Promise<unknown> { if (await isMem()) { mem[s].set(k !== undefined ? k : v.id, v); return; } return tx(s, 'readwrite', o => k !== undefined ? o.put(v, k) : o.put(v)); },
-    async add(s: string, v: Doc): Promise<unknown> { if (await isMem()) { mem[s].set(++memSeq, v); return memSeq; } return tx(s, 'readwrite', o => o.add(v)); },
-    async del(s: string, k: Key): Promise<unknown> { if (await isMem()) { mem[s].delete(k); return; } return tx(s, 'readwrite', o => o.delete(k)); },
+    async put(s: string, v: Doc, k?: Key): Promise<unknown> { if (await isMem()) { mem[s].set(k !== undefined ? k : v.id, v); if (kuyrukKopyali(s) && k !== undefined) await DiskKuyrugu.yaz(k, v); return; } return tx(s, 'readwrite', o => k !== undefined ? o.put(v, k) : o.put(v)); },
+    async add(s: string, v: Doc): Promise<unknown> { if (await isMem()) { const k = kuyrukKopyali(s) ? await DiskKuyrugu.ekle(v) : ++memSeq; mem[s].set(k, v); return k; } return tx(s, 'readwrite', o => o.add(v)); },
+    async del(s: string, k: Key): Promise<unknown> { if (await isMem()) { mem[s].delete(k); if (kuyrukKopyali(s)) await DiskKuyrugu.sil(k); return; } return tx(s, 'readwrite', o => o.delete(k)); },
     async clear(s: string): Promise<unknown> { if (await isMem()) { mem[s].clear(); return; } return tx(s, 'readwrite', o => o.clear()); },
-    async delMany(s: string, keys: Key[]): Promise<unknown> { if (!keys.length) return; if (await isMem()) { keys.forEach(k => mem[s].delete(k)); return; } return tx(s, 'readwrite', o => { keys.forEach(k => o.delete(k)); }); }
+    async delMany(s: string, keys: Key[]): Promise<unknown> { if (!keys.length) return; if (await isMem()) { for (const k of keys) await L.del(s, k); return; } return tx(s, 'readwrite', o => { keys.forEach(k => o.delete(k)); }); }
   };
 
   /* ── kodlama yardımcıları ── */
@@ -122,12 +143,12 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   export interface Tasiyici { fetch: (adres: string, ayar?: RequestInit) => Promise<Response>; EventSource: new (adres: string) => EventSource }
   let tasiyici: Tasiyici | null = null;
   const getir = (adres: string, ayar?: RequestInit): Promise<Response> => (tasiyici ? tasiyici.fetch(adres, ayar) : fetch(adres, ayar));
-  interface Srv { on: boolean; base: string | null; online: boolean; cid: string; pending: number; es: EventSource | null; lastErr: string }
-  const SRV: Srv = { on: false, base: null, online: false, cid: uid(), pending: 0, es: null, lastErr: '' };
+  interface Srv { on: boolean; base: string | null; online: boolean; cid: string; pending: number; silinir: Silinme; es: EventSource | null; lastErr: string }
+  const SRV: Srv = { on: false, base: null, online: false, cid: uid(), pending: 0, silinir: 'yok', es: null, lastErr: '' };
   let session: Session | null = LS.get('session'); // { token, user: { id, name, role }, srv }
   const statusSubs = new Set<(s: Status) => void>();
   const emit = () => statusSubs.forEach(f => { try { f(status()); } catch (e: any) {} });
-  const status = (): Status => ({ mode: SRV.on ? 'server' : 'local', base: SRV.base, online: SRV.online, pending: SRV.pending, baskasi: baskasininKayitSayisi(kuyrukSahipleri, oturumSahibi()), user: session && session.user || null, err: SRV.lastErr, memory: useMem, kip: cihazKipi });
+  const status = (): Status => ({ mode: SRV.on ? 'server' : 'local', base: SRV.base, online: SRV.online, pending: SRV.pending, baskasi: baskasininKayitSayisi(kuyrukSahipleri, oturumSahibi()), user: session && session.user || null, err: SRV.lastErr, memory: useMem, silinir: SRV.silinir, kip: cihazKipi });
   const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('zaman aşımı')), ms))]);
   async function api(method: string, p: string, body?: unknown, opt: ApiOpts = {}): Promise<any> {
     if (!SRV.on) throw new Error('Sunucu modu kapalı');
@@ -156,7 +177,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   }
   /* Cihaz kipi (karar 738 a, kart #739). Sunucuda ortak diye kayıtlı cihaz çizimleri cihazda tutar ve çıkışta da tutar. Kayıtsız ya da
      kaydı iptal edilmiş cihaz kişiseldir: açılışta önceki veri silinir, veri yalnız bellekte durur, dosya cihaza yazılmaz ve arka planda
-     indirilmez. Gönderilmemiş kayıt bulunan kişisel cihaz o oturumda cihaz deposunu açık tutar ki kayıt gönderilsin (çıkışta yine silinir).
+     indirilmez; yalnız gönderilmemiş üretim kaydı cihazda durur (4754). Gönderilmemiş belge yazımı bulunan cihaz (kaydı yeni iptal
+     edilmiş olabilir) o oturumda cihaz deposunu açık tutar ki belge gönderilsin (çıkışta yine silinir).
      init'ten önce çağrılır; çağrılmazsa (eski çerçeve) bugünkü davranış sürer. */
   let cihazKipi: CihazKipi | null = null;
   const kalici = (): boolean => cihazKipi !== 'kisisel';
@@ -165,9 +187,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     if (k === 'ortak') return;
     const idb = typeof indexedDB === 'undefined' ? undefined : indexedDB;
     try { await yerelVeriyiTemizle(localStorage, idb); } catch (e: any) { console.warn('yerel veri temizlenemedi', e); }
-    let bekleyen = false;
-    try { bekleyen = !!idb && await bekleyenKuyrukVar(idb); } catch (e: any) { bekleyen = false; }
-    if (!bekleyen) useMem = true;
+    let kayitlar: [Key, Doc][] = [];
+    try { if (idb && !useMem && await bekleyenKuyrukVar(idb)) kayitlar = await L.entries('outbox'); } catch (e: any) { kayitlar = []; }
+    if (kayitlar.some(([, it]) => it && it.op !== 'log')) return;
+    useMem = true; kuyrukDiskte = true;
+    for (const [a, it] of kayitlar) mem.outbox.set(a, it);
   }
   function setSession(s: Session | null): void { session = s; LS.set('session', s); emit(); if (SRV.on) openBus(); }
 
@@ -230,6 +254,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     // Karar bekleyen kayıt gönderilmeyi beklemez: kişi çözene kadar kuyrukta durur, bekleyen sayısına girmez.
     const bekleyen = (await L.entries('outbox')).filter(([k, it]) => !yolda.has(k) && !kararBekler(it));
     kuyrukSahipleri = bekleyen.map(([, it]) => it && it.uid);
+    SRV.silinir = useMem ? silinecekler(bekleyen.map(([k, oge]) => ({ oge, diskte: kuyrukDiskte && typeof k === 'number' }))) : 'yok';
     return bekleyen.length;
   };
   // Reddedilen belge yazımı sessiz kalmaz: kayıt düşer, ekranlar KAYIT_REDDI_OLAYI ile iletiyi gösterir.
@@ -248,7 +273,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       await L.del('outbox', k).catch(() => {});
       if (item.op === 'put') belgeRedBildir(item.store, item.id, e);
       throw e;
-    } finally { yolda.delete(k); const n = await bekleyenSay(); if (n !== SRV.pending) { SRV.pending = n; emit(); } }
+    } finally { yolda.delete(k); const once = SRV.silinir, n = await bekleyenSay(); if (n !== SRV.pending || once !== SRV.silinir) { SRV.pending = n; emit(); } }
   }
   // Kayıt yazıldı ama CORE'a işlenmedi: ret ekrana döner (sayım ise terminaldeki sayı geri alınır).
   // `bekledi`: kayıt bağlantı yokken kuyrukta beklemişti; ret kaybolmaz, kuyrukta "karar bekliyor" olarak kalır (ekran kısa bildirim yerine listeyi gösterir).
@@ -305,6 +330,11 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       for (const [k, it] of await L.entries('outbox')) {
         // başka kişinin kuyruğa aldığı öğe: o kişi yeniden girene kadar bekler (sıra kişi başına korunur)
         if (yolda.has(k) || kararBekler(it) || !kuyrukGonderilir(it, session && session.user ? session.user.id : null)) continue;
+        if (kuyrukDiskte && suresiGecti(it, Date.now())) {
+          await L.put('outbox', Object.assign({}, it, { red: { ileti: SURESI_GECTI_ILETISI, at: Date.now(), yazildi: false, yenidenDenendi: true } }), k); karar++;
+          if (!it.yeniden) { try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { kind: it.kind, row: it.row, msg: SURESI_GECTI_ILETISI, cid: it.row.cid, bekledi: true } })); } catch (x) {} }
+          continue;
+        }
         try {
           if (it.op === 'put') { const v = it.store === 'kv' ? await L.get('kv', it.id) : await L.get(it.store, it.id); if (v !== undefined) await sirayla(tabanAnahtari(it.store, it.id), () => remotePut(it.store, it.id, it.karar === undefined ? v : { ...v, lotKarari: it.karar })); }
           else if (it.op === 'del') await remoteDel(it.store, it.id, it.base);
@@ -484,7 +514,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
   const logSorgusu = (f: LogQuery & { since?: number | null; cursor?: number }): string => Object.entries({ machine: f.machine, wc: f.wc, from: f.from, to: f.to, order: f.order, pkg: f.pkg, item: f.item, limit: f.limit, since: f.since, cursor: f.cursor }).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(String(v))).join('&');
   const logSubs = new Set<(kind: string, row: any) => void>();
   const Log = {
-    async add(kind: string, row: Record<string, unknown>): Promise<Record<string, any>> {
+    // `onceki`: sayımdan önce ekrandaki sayı; yalnız kuyrukta durur, sunucuya gitmez.
+    async add(kind: string, row: Record<string, unknown>, onceki?: number): Promise<Record<string, any>> {
       const u = session && session.user;
       const r = Object.assign({ cid: uid(), at: Date.now(), userId: u ? u.id : null, userName: u ? u.name : (LS.get('opName') || null) }, row);
       await L.add('log_' + kind, r).catch(() => {});
@@ -492,7 +523,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         // Sonuç kayıt kuyruktan düştükten sonra bildirilir; cevap gelmediyse (kuyrukta kaldı) bildirilmez.
         const sonuc: { ret?: { ileti: string } | null } = {};
         try {
-          await gonder({ op: 'log', kind, row: r }, u ? u.id : undefined, async () => {
+          await gonder({ op: 'log', kind, row: r, ...(onceki === undefined ? {} : { onceki }) }, u ? u.id : undefined, async () => {
             const cevap = await api('POST', '/log/' + kind, [r]);
             retleriBildir(kind, [r], cevap);
             sonuc.ret = logRetleri(cevap).find(x => x.cid === r.cid) || null;

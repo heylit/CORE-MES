@@ -9,7 +9,7 @@ beforeEach(() => { baglantiSifirla(); });
 afterEach(() => { baglantiSifirla(); });
 
 function sahteDepo(ilk: Partial<ArkonDurumu>) {
-  let durum = { mode: 'server', base: null, online: true, pending: 0, baskasi: 0, user: null, err: '', memory: false, kip: 'ortak', ...ilk } as ArkonDurumu;
+  let durum = { mode: 'server', base: null, online: true, pending: 0, baskasi: 0, user: null, err: '', memory: false, silinir: 'yok', kip: 'ortak', ...ilk } as ArkonDurumu;
   const dinleyiciler = new Set<(d: ArkonDurumu) => void>();
   return {
     depo: { status: () => durum, onStatus: (f: (d: ArkonDurumu) => void) => { dinleyiciler.add(f); return () => { dinleyiciler.delete(f); }; } },
@@ -30,6 +30,15 @@ describe('BaglantiDurumu', () => {
     expect(baglantiDurumu()).toMatchObject({ kuyrukta: 0, ulasan: 2 });
     ekran.unmount();
     expect(baglantiDurumu().kuyrukta).toBe(0);
+  });
+
+  it('kuyruk yalnız bellekteyse kabuk şeridi silineceğini bilir (4754)', () => {
+    const s = sahteDepo({ online: false, pending: 1, memory: true, silinir: 'belge', kip: 'kisisel' });
+    const ekran = ac(s.depo);
+    expect(baglantiDurumu().kuyrukSilinir).toBe('belge');
+    act(() => { s.yaz({ pending: 0 }); });
+    expect(baglantiDurumu().kuyrukSilinir).toBe('yok');
+    ekran.unmount();
   });
 
   it('yerel kipte kuyruk bildirilmez', () => {
