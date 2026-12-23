@@ -41,7 +41,9 @@ describe('2685 insanlı istasyonda makine seçimi', () => {
     expect(alan?.querySelector('.tc-rr1-lbl')?.textContent).toBe('İstasyon');
     const bolge = screen.getByRole('region', { name: 'Ürün ve rotalar' });
     fireEvent.click(within(bolge).getByRole('button', { name: 'Akış tablosu' }));
-    await within(bolge).findByText('İnsanlı istasyon: makine seçilmez.');
+    const tablo = await within(bolge).findByRole('region', { name: 'MM-0001 rotası' });
+    expect(within(tablo).getByRole('combobox', { name: 'OP 10 İstasyon' })).toBeTruthy();
+    expect(within(tablo).queryByText(/Makine/)).toBeNull();
     expect(within(bolge).queryByRole('combobox', { name: 'Makine' })).toBeNull();
   });
 

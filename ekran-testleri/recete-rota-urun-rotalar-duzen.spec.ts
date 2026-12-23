@@ -147,11 +147,11 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   const kutuKapali = panel.locator('.tc-isaret input:disabled').first();
   if (await kutuKapali.count()) expect(await kutuKapali.evaluate((e) => getComputedStyle(e).appearance)).toBe('none');
 
-  // 4: akis tablosunda giren kodu kisalmaz.
+  // 4: akis tablosunda operasyon adi kelime ortasindan bolunmez, kisalmaz.
   await gorunum.getByRole('button', { name: 'Akış tablosu' }).click();
-  const kod = sema.locator('.tc-rr1-fc-in .tc-rr1-fct b').first();
-  await expect(kod).toBeVisible();
-  expect(await kod.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  const opAd = sema.locator('.tc-rr1-at-ad').first();
+  await expect(opAd).toBeVisible();
+  expect(await opAd.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await gorunum.getByRole('button', { name: 'Yatay hat' }).click();
   if (dar) expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 
@@ -345,4 +345,41 @@ test('4878 uzun menude satirlar ezilmez', async ({ page, ac }) => {
   for (const oge of await menu.getByRole('menuitem').all()) {
     expect(await oge.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
   }
+});
+
+// 4878-3: adim tablosu. Yazma yok: imlec gezer, adimlar yalniz ekranda isaretlenir; acilistaki urunun adim sayisi ornek veriye baglidir.
+test('4878 adim tablosu yogun, Enter alt satira gecer, isaretliler birlikte degisir', async ({ page, ac }) => {
+  const en = page.viewportSize()?.width ?? 0;
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
+  const tablo = sema.getByRole('region', { name: / rotası$/ }).first();
+  const satirlar = tablo.locator('tbody tr');
+  await expect(satirlar.nth(1)).toBeVisible();
+  const adet = await satirlar.count();
+  const boylar = await satirlar.evaluateAll((l) => l.map((x) => x.getBoundingClientRect().height).sort((a, b) => a - b));
+  expect(boylar[Math.floor((adet - 1) / 2)]).toBeLessThanOrEqual(en >= 1280 ? 40 : en >= 768 ? 56 : 150);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+
+  const hazirlik = tablo.getByLabel(/^OP \d+ Hazırlık dk$/);
+  await hazirlik.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(hazirlik.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(hazirlik.first()).toBeFocused();
+
+  const isaretler = tablo.getByLabel(/^OP \d+ işaretle$/);
+  await isaretler.first().click();
+  await isaretler.last().click({ modifiers: ['Shift'] });
+  const cubuk = tablo.getByRole('group', { name: 'İşaretli adımlar' });
+  await expect(cubuk).toContainText(`${adet} adım işaretli`);
+  if (en < 768) await cubuk.getByRole('button', { name: 'Değiştir' }).click();
+  await expect(cubuk.getByLabel('Toplu istasyon')).toBeVisible();
+  // Tablonun sonuna kaydirinca cubuk gorunur kalir.
+  await satirlar.last().scrollIntoViewIfNeeded();
+  await expect(cubuk.getByRole('button', { name: 'Uygula' })).toBeInViewport();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cubuk.getByRole('button', { name: 'İşareti kaldır' }).click();
+  await expect(cubuk).toHaveCount(0);
 });

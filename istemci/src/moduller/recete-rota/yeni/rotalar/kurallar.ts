@@ -343,7 +343,7 @@ export interface RotaEksigi { adimId: string; metin: string }
 // Eksiğin düzeltildiği alan: seçilince imleç oraya gider.
 export type EksikAlani = 'giren' | 'dal' | 'ayar' | 'sure' | 'istasyon' | 'firma' | 'termin' | 'talimat';
 export interface AdimEksigi extends RotaEksigi { alan: EksikAlani }
-const adimBasligi = (s: Adim, opAdi: (opId: string) => string | null): string => { const ad = opAdi(s.opId); return `OP ${String(statuNo(s))}${ad ? ` ${ad}` : ''}`; };
+export const adimBasligi = (s: Adim, opAdi: (opId: string) => string | null): string => { const ad = opAdi(s.opId); return `OP ${String(statuNo(s))}${ad ? ` ${ad}` : ''}`; };
 // Terminal adımda neyi tüketip neyi üreteceğini rotadan okur: ilk adımda ve bağımsız adımda en az bir giren zorunludur. Eksik rota onaya
 // gidemez, onaylanamaz, yürürlüğe alınamaz; taslak kaydı sürer.
 export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string) => boolean, opAdi: (opId: string) => string | null): RotaEksigi[] {
@@ -600,6 +600,26 @@ export function seritteKaydir(adimlar: readonly Adim[], id: string, yon: -1 | 1)
   return seritteYerlestir(adimlar, id, yon === 1 ? k.id : seritKomsusu(adimlar, k.id, -1)?.id ?? null);
 }
 export const adimSil = (adimlar: readonly Adim[], id: string): Adim[] => yenidenNumarala(sirali(adimlar).filter((x) => x.id !== id));
+// Toplu değişiklik (tablo): atölye dışındaki adımın (fason, dış kontrol) istasyonu ve süresi yoktur, o adımlar olduğu gibi kalır.
+// Verilmeyen alan değişmez; istasyon tek adımdaki kuralla yazılır (makine seçimi yeni istasyonda kalkar).
+export interface TopluDegisim { istasyonId?: string; setup?: number; proc?: number }
+export const icerideMi = (a: Adim): boolean => !fasonMu(a) && !disKontrolMu(a);
+export const topluGuncelle = (adimlar: readonly Adim[], idler: ReadonlySet<string>, d: TopluDegisim): Adim[] => adimlar.map((a) => {
+  if (!idler.has(a.id) || !icerideMi(a)) return a;
+  let b = d.istasyonId === undefined ? a : istasyonYaz(a, d.istasyonId);
+  if (d.setup !== undefined) b = sureYaz(b, 'setup', d.setup);
+  return d.proc === undefined ? b : sureYaz(b, 'proc', d.proc);
+});
+// Seçili adımlar birlikte bir sıra kayar: aralarındaki sıra korunur, uca dayanan blok yerinde kalır.
+export function topluTasi(adimlar: readonly Adim[], idler: ReadonlySet<string>, yon: -1 | 1): Adim[] {
+  const l = yon === -1 ? sirali(adimlar) : sirali(adimlar).reverse();
+  for (let i = 1; i < l.length; i++) {
+    const a = l[i]; const once = l[i - 1];
+    if (a && once && idler.has(a.id) && !idler.has(once.id)) { l[i - 1] = a; l[i] = once; }
+  }
+  return yenidenNumarala(yon === -1 ? l : l.reverse());
+}
+export const topluSil = (adimlar: readonly Adim[], idler: ReadonlySet<string>): Adim[] => yenidenNumarala(sirali(adimlar).filter((x) => !idler.has(x.id)));
 export const adimGuncelle = (adimlar: readonly Adim[], id: string, f: (a: Adim) => Adim): Adim[] => adimlar.map((a) => (a.id === id ? f(a) : a));
 
 export function sonrakiBagimlilik(d: Bagimlilik): Bagimlilik {

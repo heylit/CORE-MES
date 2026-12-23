@@ -60,13 +60,29 @@ describe('4878 eksikler', () => {
     await waitFor(() => { expect(document.activeElement?.id).toBe('tc-rr1-sekme-bg'); });
   });
 
-  it('dikey şemada kapalı panel açılır ve imleç alana gider', async () => {
+  it('talimat okunamadıysa adım "talimat yok" sayılmaz', async () => {
+    const { bolge, istekler } = await ac(YONETICI, { yazmalar: { ...talimatli, 'GET /rota/urunler/11/talimat-ozeti': () => json(500, {}) } });
+    await waitFor(() => { expect(istekler.some((x) => x.yol === '/rota/urunler/11/talimat-ozeti')).toBe(true); });
+    await waitFor(() => { expect(istekler.some((x) => x.yol === '/rota/talimat-sablonlari')).toBe(true); });
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(within(bolge).getByRole('button', { name: 'Eksikler: 4' })).toBeTruthy();
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Eksikler: 4' }));
+    expect(screen.queryByText(/talimat yok/)).toBeNull();
+  });
+
+  it('akış tablosunda imleç satırdaki hücreye gider, panel açılmaz; dikey şemada panel açılır', async () => {
     localStorage.setItem('tc-rr1-gorunum', 'tablo');
     sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [adimOrnegi(), uc])])) });
     rrAc('/recete-rota/schema?urun=11');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+    const panelAcik = () => within(bolge).getByRole('button', { name: 'Düzenleme paneli' }).getAttribute('aria-expanded');
+    await eksikSec(bolge, /istasyon yok/);
+    await waitFor(() => { expect(odakAdi()).toBe('OP 20 İstasyon'); });
+    expect(panelAcik()).toBe('false');
+    fireEvent.click(within(bolge).getByRole('button', { name: /Akış şeması/ }));
     await eksikSec(bolge, /istasyon yok/);
     await waitFor(() => { expect(odakAdi()).toBe('İstasyon'); });
+    expect(panelAcik()).toBe('true');
   });
 
   it('reddedilen: yazamayan kişi eksiği görür, alanlar kapalıdır, imleç bölüm başlığındadır', async () => {
