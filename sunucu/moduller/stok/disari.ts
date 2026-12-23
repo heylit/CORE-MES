@@ -15,17 +15,7 @@ import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
 import { uretimLotuKunyesi, type UretimLotuKunyesi } from './servis/uretim-lotu.ts';
-import { yururluktekiRevizyonlar } from './servis/ortak.ts';
-
-// Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
-// bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
-type Akis = 'terminal' | 'fason' | 'sevk' | 'kalite' | 'cnc' | 'emir';
-async function akistan<T>(db: Db, akis: Akis, yaz: () => Promise<T>): Promise<T> {
-  await sorgular.akisAyarla(db, akis);
-  const sonuc = await yaz();
-  await sorgular.akisAyarla(db, '');
-  return sonuc;
-}
+import { akistan, yururluktekiRevizyonlar } from './servis/ortak.ts';
 
 // Malzeme başına stok: toplam, kullanılabilir (raf, kabul, depo zemini) ve üretim çıkış alanında bekleyen. Miktarlar numeric metin.
 // Stoğu olmayan malzeme haritada yoktur (sıfır uydurulmaz).
@@ -371,6 +361,7 @@ export const fasonSevkiYansit = (db: Db, olay: Ilk<typeof servis.fasonSevkiYansi
 // 4708: siparişin fason sekmesi (kablolama): dönüş kaydının mal kabul numarası; yetki denetlemez.
 export { fasonDonusBelgeleri } from './servis/fason-gidis.ts';
 export { kalemdenCikanAdet } from './servis/dis-akis.ts';
+export { gonderiminSiparisKarsiligi } from './servis/giris.ts';
 export { FASON_TERS_HEDEF_FIRMA, FASON_TERS_HEDEF_YOK, FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
 export const fasonGidisiDuzeltildiYansit = (db: Db, olay: Ilk<typeof servis.fasonGidisiDuzeltildiYansit>): Promise<void> =>
   akistan(db, 'fason', () => servis.fasonGidisiDuzeltildiYansit(db, olay));

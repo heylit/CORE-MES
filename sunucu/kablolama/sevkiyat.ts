@@ -9,6 +9,7 @@ export function sevkiyatBaglari(): Bag[] {
     bag('fason sevki -> stok', sevkiyat.fasonSevkiDinle, stok.fasonSevkiYansit),
     bag('ürün sevki -> stok', sevkiyat.urunSevkiDinle, stok.urunSevkiYansit),
     bag('ürün kaleminden çıkan adet -> sevkiyat', sevkiyat.cikanAdetCozucusuKaydet, stok.kalemdenCikanAdet),
+    bag('fasona giden miktar -> sipariş birimi', sevkiyat.siparisKarsiligiCozucusuKaydet, stok.gonderiminSiparisKarsiligi),
     bag('lot no -> sevkiyat adres araması', sevkiyat.lotEmriCozucusuKaydet, stok.lotunEmri),
   ];
 }
