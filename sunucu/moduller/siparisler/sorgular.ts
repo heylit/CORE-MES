@@ -557,6 +557,37 @@ export function teklifSatirlari(db: Db, s: TeklifSuzgeci, siralama: SiralamaIste
   );
 }
 
+// 4763 S6: gerçek teklifler ile henüz teklif olmamış Logo teklifleri tek sıralama ve sayfada; anahtar kuralı siparişlerdeki gibidir.
+export interface BirlesikTeklifKaynagi {
+  suzgec: TeklifSuzgeci;
+  // null: bütün teklifler; dizi: yalnız Logo'da sonradan değişmiş olanlar.
+  degisenler: readonly number[] | null;
+  tekliflerDahil: boolean;
+  belgeler: readonly { logoKayitNo: number; no: string; tarih: string }[];
+}
+const BIRLESIK_TEKLIF = `WITH b AS (
+  SELECT t.id::bigint AS anahtar, t.no, t.olusturma FROM siparisler_teklif t ${TEKLIF_KOSULU} AND $6::boolean AND ($7::int[] IS NULL OR t.id = ANY($7::int[]))
+  UNION ALL
+  SELECT -x."logoKayitNo", x.no, x.tarih::timestamp AT TIME ZONE 'Europe/Istanbul' FROM jsonb_to_recordset($8::jsonb) AS x("logoKayitNo" bigint, no text, tarih date)
+)`;
+const BIRLESIK_TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
+  sutunlar: { no: 'b.no', olusturma: 'b.olusturma' }, ikincil: 'b.anahtar', varsayilan: { sutun: 'b.olusturma', yon: 'azalan' },
+};
+const birlesikTeklifParametreleri = (k: BirlesikTeklifKaynagi): unknown[] =>
+  [...teklifParametreleri(k.suzgec), k.tekliflerDahil, k.degisenler === null ? null : [...k.degisenler], JSON.stringify(k.belgeler)];
+export async function birlesikTeklifSay(db: Db, k: BirlesikTeklifKaynagi): Promise<number> {
+  return (await db.tek<{ n: number }>(`${BIRLESIK_TEKLIF} SELECT count(*)::int AS n FROM b`, birlesikTeklifParametreleri(k)))?.n ?? 0;
+}
+export async function birlesikTeklifAnahtarlari(db: Db, k: BirlesikTeklifKaynagi, siralama: SiralamaIstegi<TeklifSiralamasi>, dilim: Dilim): Promise<number[]> {
+  return (await db.sorgu<{ anahtar: number }>(
+    `${BIRLESIK_TEKLIF} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_TEKLIF_SIRALAMASI, siralama)} LIMIT $9 OFFSET $10`,
+    [...birlesikTeklifParametreleri(k), dilim.sinir, dilim.atla],
+  )).map((r) => r.anahtar);
+}
+export function tekliflerKimlikle(db: Db, idler: readonly number[]): Promise<TeklifBaslikSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TeklifBaslikSatiri>(`${TEKLIF_SECIMI} WHERE t.id = ANY($1::int[])`, [idler]);
+}
+
 export function teklifDurumlariniBul(db: Db, idler: number[]): Promise<{ id: number; durum: TeklifDurumu }[]> {
   return db.sorgu<{ id: number; durum: TeklifDurumu }>('SELECT id, durum FROM siparisler_teklif WHERE id = ANY($1::int[])', [idler]);
 }

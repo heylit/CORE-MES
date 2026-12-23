@@ -3,7 +3,7 @@ import { listeCevapSemasi } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { tarihSemasi } from '../zaman.ts';
 import { LOGO_OTOMATIK_ALMA_TURLERI, logoAynaKalemi } from './logo.ts';
-import { siparisListeSatiriSemasi, siparisListesiSorgusu } from './siparisler.ts';
+import { siparisListeSatiriSemasi, siparisListesiSorgusu, teklifListesiSorgusu, teklifSemasi } from './siparisler.ts';
 
 // 4763 S2: satış siparişleri tek listede. "core" gerçek siparişdir; "logo" eksiği yüzünden henüz sipariş olmamış, ayrılmış CORE numarasıyla
 // bekleyen Logo belgesidir (stok, plan ve sevkiyat onu okumaz). Senkron açılmadan önceki tarihli belge listede yoktur, yalnız sayısı gelir.
@@ -67,6 +67,22 @@ export const birlesikSiparisCevabi = listeCevapSemasi(birlesikSiparisSatiriSemas
   senkronOncesi: z.number().int().nonnegative(),
 });
 export type BirlesikSiparisCevabi = z.output<typeof birlesikSiparisCevabi>;
+
+// 4763 S6: teklifler ile henüz teklif olmamış Logo teklifleri tek listede. Logo'da teklifin öneri hâli ayrıca süzülmez.
+export const TEKLIF_KUMELERI = ['eksik', 'cift-sayim'] as const;
+export type TeklifKumesi = (typeof TEKLIF_KUMELERI)[number];
+export const birlesikTeklifSorgusu = teklifListesiSorgusu.omit({ malzemeNo: true }).extend({ kume: z.enum(TEKLIF_KUMELERI).optional() });
+export type BirlesikTeklifSuzgeci = z.output<typeof birlesikTeklifSorgusu>;
+export const birlesikTeklifSatiriSemasi = z.discriminatedUnion('kaynak', [
+  teklifSemasi.extend({ kaynak: z.literal('core'), eksik: logoEksigiSemasi.nullable() }),
+  logoBekleyenBelgeSemasi.extend({ kaynak: z.literal('logo') }),
+]);
+export type BirlesikTeklifSatiri = z.output<typeof birlesikTeklifSatiriSemasi>;
+export const birlesikTeklifCevabi = listeCevapSemasi(birlesikTeklifSatiriSemasi).extend({
+  kumeler: z.array(z.object({ deger: z.enum(TEKLIF_KUMELERI), sayi: z.number().int().nonnegative() })),
+  senkronOncesi: z.number().int().nonnegative(),
+});
+export type BirlesikTeklifCevabi = z.output<typeof birlesikTeklifCevabi>;
 
 // 4763 S4: satın alma siparişi listesi istemcide süzülür; bekleyen belgeler ve siparişlerin Logo'da kalan satırları ona ayrı gelir.
 export const logoBekleyenlerCevabi = z.object({

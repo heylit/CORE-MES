@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { LogoAynaAlCevabi } from '#paylasilan/sozlesme/logo.ts';
-import type { LogoBagAdaylariCevabi, LogoBekleyenlerCevabi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { BirlesikTeklifCevabi, LogoBagAdaylariCevabi, LogoBekleyenlerCevabi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -357,5 +357,33 @@ describe('4763 S6: eksik Logo talebi ve teklifi (gerçek PostgreSQL)', () => {
     assert.equal(yeni.statusCode, 200, yeni.body);
     const y = yeni.json<LogoAynaAlCevabi>();
     assert.deepEqual([(await teklif(y.coreId)).durum, y.coreId === c2.core_id], ['verildi', false]);
+  });
+
+  test('TT-11 bekleyen teklif, teklifler listesinde tarihine göre teklifle aynı sıradadır; çip, sekme, arama, firma ve fiyat yetkisi süzer', async () => {
+    const liste = async (kim: string, sorgu = '') => {
+      const r = await app.inject({ method: 'GET', url: `/api/siparisler/teklifler/birlesik?sayfaBoyu=200${sorgu}`, headers: { cookie: cerez.get(kim) ?? '' } });
+      assert.equal(r.statusCode, 200, r.body);
+      return r.json<BirlesikTeklifCevabi>();
+    };
+    const logolar = (c: BirlesikTeklifCevabi): number[] => c.satirlar.flatMap((x) => (x.kaynak === 'logo' ? [x.logoKayitNo] : [])).sort((a, b) => a - b);
+    const hepsi = await liste('tt-acan');
+    assert.deepEqual(logolar(hepsi), [702, 703, 704, 719, 721]);
+    assert.deepEqual([hepsi.satirlar.length, hepsi.toplam], [hepsi.toplam, hepsi.satirlar.length]);
+    // Belge tarihi 28 Kasım'dır; bugün açılan tekliflerin altında, ilk sırada değil sondadır.
+    assert.deepEqual(hepsi.satirlar.slice(-5).map((x) => x.kaynak), ['logo', 'logo', 'logo', 'logo', 'logo']);
+    assert.deepEqual((await liste('tt-acan', '&sirala=no&yon=artan')).satirlar.map((x) => (x.kaynak === 'logo' ? x.no ?? x.logoNo : x.no)),
+      (await ortam.sahip.sorgu<{ no: string }>('SELECT no FROM (SELECT unnest($1::text[]) AS no) x ORDER BY no', [hepsi.satirlar.map((x) => (x.kaynak === 'logo' ? x.no ?? x.logoNo : x.no))])).map((x) => x.no));
+    assert.deepEqual(hepsi.kumeler, [{ deger: 'eksik', sayi: 4 }, { deger: 'cift-sayim', sayi: 1 }]);
+    const eksik = await liste('tt-acan', '&kume=eksik');
+    const degisen = [(await ayna('satis-teklifi', 705)).core_id, (await ayna('satis-teklifi', 706)).core_id].sort((a, b) => a! - b!);
+    assert.deepEqual([logolar(eksik), eksik.satirlar.flatMap((x) => (x.kaynak === 'core' ? [x.id] : [])).sort((a, b) => a - b)], [[702, 721], degisen]);
+    assert.deepEqual(eksik.satirlar.flatMap((x) => (x.kaynak === 'core' ? [x.eksik?.logodaDegisti] : [])), [true, true]);
+    assert.deepEqual(logolar(await liste('tt-acan', '&kume=cift-sayim')), [719]);
+    for (const s of ['&durum=verildi', '&arsiv=evet']) assert.deepEqual(logolar(await liste('tt-acan', s)), [], s);
+    assert.deepEqual(logolar(await liste('tt-acan', '&ara=TT-702')), [702]);
+    const firmaId = (await bekleyen('tt-acan', 'satis-teklifi', 721))!.coreFirma!.id;
+    assert.deepEqual(logolar(await liste('tt-acan', `&firmaId=${String(firmaId)}`)), [721]);
+    const fiyatsiz = (await liste('tt-fiyatsiz')).satirlar.find((x) => x.kaynak === 'logo' && x.logoKayitNo === 721);
+    assert.deepEqual(fiyatsiz?.kaynak === 'logo' ? [fiyatsiz.net, fiyatsiz.kalemler[0]?.birimFiyat] : null, [null, null]);
   });
 });
