@@ -93,6 +93,15 @@ describe('denetim soru listeleri (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().sorgu('UPDATE denetim_hazirlik_soru SET surum_id = $2, sira = 9 WHERE surum_id = $1', [taslakId, surumId]), { code: '23514' });
   });
 
+  test('kısaltılan taslakta çıkarılan soru kalmaz; yayımlayan kişi kayda geçer', async () => {
+    const uc = liste(await taslak(await ac('Kısalan liste'), [soru('A'), soru('B'), soru('C')]));
+    const kisa = liste(await taslak(uc, [soru('C')]));
+    assert.deepEqual([kisa.taslakSorular, kisa.taslak?.soruSayisi], [[soru('C')], 1]);
+    liste(await yayimla(kisa));
+    const y = await vt().tek<{ ad: string }>('SELECT k.ad FROM denetim_hazirlik_soru_surumu v JOIN kisi k ON k.id = v.yayimlayan_id WHERE v.liste_id = $1', [kisa.id]);
+    assert.equal(y?.ad, 'Deneme yazar');
+  });
+
   test('iki kişi aynı taslağı aynı anda kaydederse biri yazar, öteki "eski sürüm" alır', async () => {
     const l = await ac('Yarış listesi');
     const [a, b] = await Promise.all([taslak(l, [soru('A')]), taslak(l, [soru('B')])]);

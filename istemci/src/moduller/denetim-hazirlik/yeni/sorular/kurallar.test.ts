@@ -23,12 +23,19 @@ describe('soru taslağı kuralları', () => {
       { metin: 'Birinci soru', maddeler: [{ belge: 'iso9001', madde: '8.4' }, { belge: 'eydep', madde: 'Altyapı' }] }, { metin: 'İki satırlı soru', maddeler: [] },
     ]);
     expect(r.atlanan).toBe(1);
-    expect(yapistirilaniOku('')).toEqual({ sorular: [], atlanan: 0, baslik: false });
+    expect(yapistirilaniOku('')).toEqual({ sorular: [], atlanan: 0, baslik: false, taninmayan: [] });
   });
 
   it('Excel\'in başlık satırı soru olmaz; başlığa benzeyen soru cümlesi eklenir', () => {
     const r = yapistirilaniOku('SORU\tISO 9001\nSoru listesi güncel mi?\t8.4');
     expect([r.baslik, r.atlanan, r.sorular.map((x) => x.metin)]).toEqual([true, 0, ['Soru listesi güncel mi?']]);
+  });
+
+  it('başlıkta belge adı varsa sütun sırası önemsizdir; tanınmayan sütun söylenir, belge adı yoksa sıra geçerlidir', () => {
+    const r = yapistirilaniOku('Soru\tAS 9100 D\tNot\tISO 9001:2015\nBir\t8.1.4\taçıklama\t8.4');
+    expect(govdeyeCevir(r.sorular)).toEqual([{ metin: 'Bir', maddeler: [{ belge: 'iso9001', madde: '8.4' }, { belge: 'as9100', madde: '8.1.4' }] }]);
+    expect(r.taninmayan).toEqual(['Not']);
+    expect(govdeyeCevir(yapistirilaniOku('Soru\tMadde\nBir\t8.4').sorular)[0]?.maddeler).toEqual([{ belge: 'iso9001', madde: '8.4' }]);
   });
 
   it('taşıma komşuyla yer değiştirir, uçta bir şey yapmaz', () => {

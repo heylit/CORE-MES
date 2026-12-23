@@ -208,8 +208,10 @@ export async function icDenetimFotografi(db: Db, id: number, soruId: number, oze
 // Takvim ve Eksikler bu kayıtları eski denetim kaydının yanında okur; iptal edilen görünmez.
 export interface IcDenetimOzeti { id: number; no: string; bolum: string; planTarihi: string; durum: 'planli' | 'suruyor' | 'bitti'; baslamaGunu: string | null }
 export async function icDenetimOzetleri(db: Db): Promise<IcDenetimOzeti[]> {
+  const kayitlar = await sorgular.denetimKayitlari(db);
+  if (kayitlar.length === 0) return [];
   const bolumler = await bolumAdlari(db);
-  return (await sorgular.denetimKayitlari(db)).flatMap((d) => (d.durum === 'iptal' ? [] : [{
+  return kayitlar.flatMap((d) => (d.durum === 'iptal' ? [] : [{
     id: d.id, no: no(d), bolum: d.departmanAd ?? bolumler.get(d.departmanNo) ?? 'Kapanmış departman', planTarihi: d.planTarihi, durum: d.durum,
     baslamaGunu: d.baslama === null ? null : tesisGunu(new Date(d.baslama)),
   }]));

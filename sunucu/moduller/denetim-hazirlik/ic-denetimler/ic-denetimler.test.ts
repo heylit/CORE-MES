@@ -91,7 +91,7 @@ describe('iç denetimin yürütülmesi (gerçek PostgreSQL)', () => {
 
   test('baştan sona: planla, başlat, cevapla, bitir; numara sırayla verilir, uygun değil sayılır', async () => {
     const p = await planla();
-    assert.match(p.no, new RegExp(`^DNT-${tesisGunu(new Date()).slice(0, 4)}-\\d{3}$`));
+    assert.match(p.no, new RegExp(`^DNT-${tesisGunu(new Date()).slice(0, 4)}-\\d{3}$`)); // saat-serbest: numaradaki yıl sunucunun gerçek saatindendir
     assert.deepEqual([p.durum, p.soruSayisi, p.sorular, p.yazmaEngeli], ['planli', null, [], null]);
     const s = tamam(await komut(p.id, 'baslat', { surum: p.surum }));
     assert.deepEqual([s.durum, s.soruSayisi, s.sorular.map((x) => [x.metin, x.maddeler[0]?.madde, x.cevap])], ['suruyor', 2, [['Birinci örnek soru', '8.4', null], ['İkinci örnek soru', '8.4', null]]]);
