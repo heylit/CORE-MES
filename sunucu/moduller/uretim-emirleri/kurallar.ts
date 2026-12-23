@@ -2452,12 +2452,34 @@ export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): str
 export interface AdimSayimi { saglam: number; kararBekliyor: number; hurda: number; hataliEmirde: number }
 export const adimTuketimi = (s: AdimSayimi | undefined): number => (s === undefined ? 0 : s.saglam + s.kararBekliyor + s.hurda + s.hataliEmirde);
 
-// 4772: adımda daha işlenecek adet. raftaHatali: kalite kararı bekleyen ya da red kararlı hatalı parça; adımda işlenmiş sayılır ama stok
-// hareketi yazılmamıştır, malzemesi istasyonun stoğunda görünür ve kalan işe yetmez. Kararı bekleyenin önceki adımdan gelen parçası
-// kola ayrılıdır; redde kol kapanır, parça sahipsiz kalır ve yeniden emrin alabileceği görünür (redHatali).
-export interface AdimKalani { kalan: number; raftaHatali: number; redHatali: number }
-export const adimKalani = (hedef: number, s: (AdimSayimi & { kalitede: number; hataliRed: number }) | undefined): AdimKalani =>
-  ({ kalan: Math.max(0, hedef - adimTuketimi(s)), raftaHatali: (s?.kalitede ?? 0) + (s?.hataliRed ?? 0), redHatali: s?.hataliRed ?? 0 });
+// 4772: adımda daha işlenecek adet.
+export const adimKalani = (hedef: number, s: AdimSayimi | undefined): number => Math.max(0, hedef - adimTuketimi(s));
+
+// 4772, 4826: adımda işlenmiş sayılan ama malzemesi stoktan düşmediği için istasyonun rafında görünen hatalı parça; kalan işe yetmez.
+// Kararı bekleyen ve red kararlı parçanın tamamı raftadır; reworkte parça hatalı adımı yeniden geçtikçe malzemesi düşer, orada yeniden
+// hatalı olan kendi kaydıyla izlenir. Hurda ve kabul kararı malzemeyi düşürmüştür.
+// redler: red kararlı kayıtlar. Parçayı hiçbir emir işlemez, raftan ancak elle çıkar; zaman karar anıdır.
+export interface HataliIzKaydi { id: number; adet: number; karar: string | null; kararZamani: string | null }
+export interface HataliIzi { kayitId: number | null; islenen: number; kayitlar: readonly HataliIzKaydi[] }
+export interface RedParca { kayitId: number; adet: number; zaman: string }
+export interface RaftakiHatali { raftaHatali: number; redler: RedParca[] }
+export function raftakiHatali(adimlar: readonly HataliIzi[]): RaftakiHatali {
+  const redler: RedParca[] = [];
+  const rafta = (k: HataliIzKaydi): number => {
+    if (k.karar === null) return k.adet;
+    if (k.karar === 'red') {
+      if (k.kararZamani !== null) redler.push({ kayitId: k.id, adet: k.adet, zaman: k.kararZamani });
+      return k.adet;
+    }
+    if (k.karar !== 'rework') return 0;
+    const tekrar = adimlar.filter((a) => a.kayitId === k.id);
+    const yeniden = tekrar.flatMap((a) => a.kayitlar);
+    const islenmeyen = Math.max(0, k.adet - tekrar.reduce((t, a) => t + a.islenen, 0) - yeniden.reduce((t, x) => t + x.adet, 0));
+    return islenmeyen + yeniden.reduce((t, x) => t + rafta(x), 0);
+  };
+  const raftaHatali = adimlar.filter((a) => a.kayitId === null).flatMap((a) => a.kayitlar).reduce((t, k) => t + rafta(k), 0);
+  return { raftaHatali, redler };
+}
 
 // 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
 // adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
