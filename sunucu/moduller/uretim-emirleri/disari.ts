@@ -894,6 +894,9 @@ export type { EmirHurdasi } from './is-emri-servis.ts';
 export const fasonHareketiOzeti = isEmri.fasonHareketiOzeti;
 export const donmusFasonGidisleri = isEmri.donmusFasonGidisleri;
 export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
+// 4827: dönüşte firmadaki açık adedi aşan girişin bildirimi. Sahibi fason sayacıyla aynı yerdir; stok, dönüşü yazdığı işlemde yazar.
+export const fasonDonusAcigi = isEmri.fasonDonusAcigi;
+export { fasonFazlaBildirimiEkle as fasonFazlaBildir, fasonFazlaBildirimleri } from './sorgular.ts';
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;

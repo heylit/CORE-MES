@@ -11,12 +11,12 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusAcigi, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli } from '../kurallar.ts';
+import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, fasondaRedVar, fasonRedDondu, karantinaYokIletisi, kaliteSirasi, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli, adetleSayilirMi, uretimGirisiKesirEngeli, fasonDonusPayi, type FasonDonusPayi } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { siparisAyirmasiniTeslimEt, siparisAyirmaTesliminiGeriAl } from './kontrol.ts';
@@ -504,13 +504,15 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
 // emrine buradan yazılır. 1205, 1207 c: mal kabul sağlam ve hurda ayırmaz; dönen adedin hepsi karantinaya karar bekliyor girer, kabul ve
 // hatalı kararını GKK adımı verir (gelmeyen parça da orada hatalı sayılır). Parça firmadan (fason, sonra yolda) gelir ve fason adımının
 // sayımı gibi yansır; rotadaki seçim belirler: adımın çıkanı varsa (YM, MM; son adımda ürün) o girer ve yarı parça emre sarf edilir, yoksa
-// yarı parça adımın statüsüne çevrilir. Girdisiz rotada emrin ürünü olduğu gibi döner. Satırın kartı dönen karttır; firmada olandan
-// fazlası gelmez, eksik firmada kalır. Dönen stok miktarı ve satırın hareketi döner.
+// yarı parça adımın statüsüne çevrilir. Girdisiz rotada emrin ürünü olduğu gibi döner. Satırın kartı dönen karttır.
 // 4825: firmada kalan, parçanın bugünkü kalitesine bakılmadan sayılır. En iyi kalite önce gelir; red parça karantinaya red girer (önceki
 // kalite kararı ve uygunsuzluk bağı silinmez), yeni karar beklemez ve ürüne çevrilmez. saglam: red olmayan adet.
+// 4827: firmada görünenden çok girilen adet sessizce kesilmez: işlenen adet yazılır, artanı `pay` ile çağırana döner ve orada sorulur
+// (fason-fazlasi.ts). Belgede aynı işin önceki satırı firmadakini bitirdiyse bu satır stok yazmaz, hepsi artandır (hareketId null). Önceki satırların
+// stokta görünmeyen adedi sayaca yazılmadığı için açıkta durur; bu satır onu yeniden açık saymaz, yoksa iki satırda fazla tek satırdakinden az çıkar.
 export async function fasonIsindenDonus(
-  db: Db, kisiId: number, d: { isEmriId: number; malzemeId: number; adet: bigint; konumId: number; alan: string; hasarAdet?: number; dogrudanSevk?: boolean; tam?: { an: string } },
-): Promise<{ miktar: bigint; hareketId: number; adet: bigint; saglam: bigint; uyarilar: string[]; lotsuzKart: number | null }> {
+  db: Db, kisiId: number, d: { isEmriId: number; malzemeId: number; adet: bigint; konumId: number; alan: string; hasarAdet?: number; dogrudanSevk?: boolean; onceki?: { tasinmamis: number }; tam?: { an: string } },
+): Promise<{ miktar: bigint; hareketId: number | null; adet: bigint; saglam: bigint; uyarilar: string[]; lotsuzKart: number | null; firmada: number; pay: FasonDonusPayi }> {
   const is = await isEmriOzeti(db, d.isEmriId);
   if (!is || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', `${d.alan}.fasonIsi`);
   // 4394 madde 12: aynı işe iki dönüş (Mal kabul ve Üretim akışı, iki kişi) aynı anda gelirse ikincisi birincinin bitmesini bekler ve
@@ -525,18 +527,29 @@ export async function fasonIsindenDonus(
   }
   const aciklama = `Fason dönüşü · emir ${is.emirNo} · OP ${String(is.opNo)}`;
   const konumlar = await firmaKonumlari(db, is.kaynak.id);
-  // Firmada olandan fazlası gelmez: dönen adet firmada kalan tam adede indirilir (kalan firmada eksik görünür).
   const adim: FasonAdimi = { uretimEmriId: is.uretimEmriId, isEmriId: d.isEmriId };
   const birAdet = adetMiktari(1000n, plan.yari.birim);
   const tamAdet = (l: readonly { pay: string }[]): bigint => (birAdet > 0n ? (l.reduce((t, b) => t + binde(b.pay), 0n) / birAdet) * 1000n : 0n);
-  const firmada = tamAdet(await firmadakiYariSatirlari(db, konumlar, plan.yari, adim));
-  const adet = d.adet < firmada ? d.adet : firmada;
-  if (adet <= 0n) {
+  const olan = Number(tamAdet(await firmadakiYariSatirlari(db, konumlar, plan.yari, adim)) / 1000n);
+  if (olan <= 0 && d.onceki === undefined) {
     const o = (await fasonIsEmirleri(db)).find((x) => x.isEmriId === d.isEmriId);
     const acik = (o?.gonderilen ?? 0) - (o?.donen ?? 0) - (o?.hurda ?? 0);
     throw dogrulama(acik > 0 ? FASON_DONUS_PARCA_GITMEDI : FASON_DONUS_HEPSI_DONDU, `${d.alan}.fasonIsi`);
   }
-  if (d.tam !== undefined && adet < d.adet) throw cakisma(firmadaYetmez(Number(adet / 1000n)));
+  const girilen = Number(d.adet / 1000n);
+  const sayacAcigi = await fasonDonusAcigi(db, is.uretimEmriId, d.isEmriId);
+  const acik = sayacAcigi === null ? null : sayacAcigi - (d.onceki?.tasinmamis ?? 0);
+  // Adım dönüşe kapalıysa ya da açık yalnız hasarlıya yetiyorsa soru yoktur: reddi aşağıda `fasonDonusuKaydet` verir.
+  const kapali = acik === null || (acik <= (d.hasarAdet ?? 0) && (d.onceki === undefined || (d.hasarAdet ?? 0) > 0));
+  const pay = kapali ? { islenen: Math.min(girilen, olan), fazla: 0, tasinmamis: 0 } : fasonDonusPayi({ girilen, hasar: d.hasarAdet ?? 0, acik, stok: olan });
+  const firmada = Math.max(0, acik ?? 0);
+  if (pay.islenen === 0) {
+    if (d.onceki !== undefined && (d.hasarAdet ?? 0) === 0 && !kapali) return { miktar: 0n, hareketId: null, adet: 0n, saglam: 0n, uyarilar: [], lotsuzKart: null, firmada, pay };
+    throw dogrulama(d.onceki !== undefined && sayacAcigi !== null && sayacAcigi <= 0 ? FASON_DONUS_HEPSI_DONDU : FASON_DONUS_PARCA_GITMEDI, `${d.alan}.fasonIsi`);
+  }
+  // 4770: üretim girişi tablosu soru sormaz; fazlası mal kabulden girilir.
+  if (d.tam !== undefined && pay.islenen < girilen) throw cakisma(firmadaYetmez(pay.islenen));
+  const adet = BigInt(pay.islenen) * 1000n;
   // 3708: kaynağında muayeneli fasonda dönüş yalnız adet ve hasar kontrolüyle girer: parça kendi kalitesiyle girer (GKK yok); yalnız red
   // parça karantinaya ayrılır.
   const yol = await fasonYoluOku(db, is.uretimEmriId, d.isEmriId);
@@ -578,9 +591,9 @@ export async function fasonIsindenDonus(
     });
   }
   const tasimaId = t.sonHareketId ?? r?.sonHareketId ?? null;
-  const tasima = (): { miktar: bigint; hareketId: number; adet: bigint; saglam: bigint; uyarilar: string[]; lotsuzKart: number | null } => {
+  const tasima = (): { miktar: bigint; hareketId: number; adet: bigint; saglam: bigint; uyarilar: string[]; lotsuzKart: number | null; firmada: number; pay: FasonDonusPayi } => {
     if (tasimaId === null) throw dogrulama('Firmada bu işin parçası yok.', `${d.alan}.fasonIsi`);
-    return { miktar: t.tasinan + (r?.tasinan ?? 0n), hareketId: tasimaId, adet, saglam, uyarilar, lotsuzKart };
+    return { miktar: t.tasinan + (r?.tasinan ?? 0n), hareketId: tasimaId, adet, saglam, uyarilar, lotsuzKart, firmada, pay };
   };
   if (plan.uretim === null) return tasima();
   const toplam = red === 0n ? null : await fasonDonusMiktari(db, d.isEmriId, adet);
@@ -590,7 +603,7 @@ export async function fasonIsindenDonus(
   if (p.giris === null && p.cevirme === null && p.sarflar.length === 0 && t.sonHareketId !== null) return tasima();
   const hareketId = await uretimAdiminiYaz(db, { uretimEmriId: is.uretimEmriId, kisiId, konumId: d.konumId, malzemeId: plan.urun, aciklama, kalite: gkkli ? 'karar_bekliyor' : 'serbest' }, p);
   if (hareketId === null) throw dogrulama('Bu fason işinin adımı stoğa parça çıkarmıyor.', `${d.alan}.fasonIsi`);
-  return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart };
+  return { miktar: toplam ?? (p.giris !== null ? p.giris.miktar : (p.cevirme?.miktar ?? adetMiktari(adet, plan.yari.birim))), hareketId, adet, saglam, uyarilar, lotsuzKart, firmada, pay };
 }
 // Dönüşün red bölümü firmada kalandan karantinaya red girer. Adım parçayı statüye çeviriyorsa red parça da işlenmiştir, o statüye geçer; adımın
 // çıktı kartı varsa ürüne çevrilmez, girdi kartı olarak kalır (yeni lot önceki uygunsuzluğun defterinde olmazdı).
@@ -1167,7 +1180,8 @@ export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: num
 }
 
 // Mal kabul satırının sevkiyat kalemi (944, 957 a): yalnız geliş; fason dönüşünde aynı fason adımı, alımda aynı sipariş satırı.
-export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number): Promise<void> {
+// miktar: kalemin kabul edilen adedi, stoğa işlenendir; girilenden az olabilir (4827).
+export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu['satirlar'][number], alan: string, malKabulSatirId: number, miktar = binde(s.miktar)): Promise<void> {
   if (s.sevkKalemiId === undefined) return;
   const k = await depoKalemiAl(db, Number(s.sevkKalemiId), 'kabul');
   if (k.kaynak === 'fason-donus' && (s.fasonIsi === undefined || Number(s.fasonIsi.isEmriId) !== k.isEmriId)) {
@@ -1176,5 +1190,5 @@ export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu
   if (k.kaynak === 'alim' && k.siparisSatiriId !== null && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
     throw dogrulama('Bu kalem başka bir sipariş satırının alımıdır.', `${alan}.sevkKalemiId`);
   }
-  await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(binde(s.miktar)), malKabulSatirId, s.siparisSatirId === undefined ? undefined : Number(s.siparisSatirId));
+  await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(miktar), malKabulSatirId, s.siparisSatirId === undefined ? undefined : Number(s.siparisSatirId));
 }

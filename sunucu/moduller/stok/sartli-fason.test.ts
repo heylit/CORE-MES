@@ -9,7 +9,7 @@ import { FASON_TERS_LOT_YOK } from './servis/dis-akis.ts';
 // 4800: hatalı ayrılıp şartlı kabul edilen parça sıradaki fason adımına serbest parça bitince gider, firmada ve dönüşte kalitesini korur.
 // Girdili rotada parça emirsiz satın alma lotundaki hammaddedir (adet başına 2,5), girdisiz rotada emrin ürünüdür. Veriler uydurmadır (ORN-).
 describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (gerçek PostgreSQL)', { timeout: 240_000 }, () => {
-  const { d, o, ekle, istek, kisi, kisiler, emir, uretilen, urunGir, cevir, firma, firmaKonumu, gidis, gonder, duzelt, olur, donus, muayene, yerde, istasyonda, denge, gorevMetni, oda, rafaKoy, statu } = sartliFasonOrtami('stok_sartli_fason');
+  const { d, o, ekle, istek, kisi, kisiler, emir, uretilen, urunGir, cevir, firma, firmaKonumu, gidis, gonder, duzelt, olur, donus, hizmetSiparisi, muayene, yerde, istasyonda, denge, gorevMetni, oda, rafaKoy, statu } = sartliFasonOrtami('stok_sartli_fason');
 
   const DORT = { serbest: 7.5, sartli: 2.5 };
   const DORT_URUN = { serbest: 3, sartli: 1 };
@@ -78,6 +78,23 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     await cevir(y, yolda, 'karar_bekliyor', 'serbest', 3);
     await olur(donus(y, 3));
     assert.equal(await gorevMetni(y), '3 adet karantinada, kalite kararı bekliyor. Önceki dönüşlerle birlikte 1 adedi şartlı kabulle gitmişti.');
+    await denge();
+  });
+
+  test('4827: firmada serbest ve şartlı birlikte durur; fazla dönüş ikisinin toplamına göre sorulur, onaylanınca ikisi de döner', async () => {
+    const f = await firma();
+    const e = await uretilen({ firma: f }, 3, 1);
+    await gonder(e, 4);
+    const satir = { malzemeId: e.malzeme, miktar: '6', siparisSatirId: await hizmetSiparisi() };
+    const kabul = (fasonIsi: object) => istek<{ ayrinti?: { fasonFazlasi?: { firmada: number; islenecek: number; fazla: number; tasinmamis: number }[] } }>(
+      'yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ ...satir, fasonIsi: { isEmriId: e.op20, ...fasonIsi } }] });
+    const soru = await kabul({});
+    const [x] = soru.govde.ayrinti?.fasonFazlasi ?? [];
+    assert.deepEqual([soru.durum, x?.firmada, x?.islenecek, x?.fazla, x?.tasinmamis], [409, 4, 4, 2, 0]);
+    assert.deepEqual(await yerde(e, { firma: f }), DORT, 'sorulurken parça yerindedir');
+    await olur(kabul({ fazlaBildirimi: 2 }));
+    assert.deepEqual([await yerde(e, { firma: f }), await yerde(e, { tur: 'karantina' })], [{}, { karar_bekliyor: 10 }]);
+    assert.equal(await gorevMetni(e), '4 adet karantinada, kalite kararı bekliyor. 1 adedi şartlı kabulle gitmişti.');
     await denge();
   });
 
@@ -294,7 +311,9 @@ describe('stok: şartlı kabul edilen parçanın fason gidiş ve dönüşü (ger
     const b = await uretilen({ firma: f, ist: a.ist, parti: a.parti }, 1, 0, { karar_bekliyor: 1 });
     assert.deepEqual([(await gonder(a, 3))[0], (await gonder(b, 2))[0]], [0, 1]);
     await cevir(a, await firmaKonumu(f, 'yolda'), 'serbest', 'sartli', 1, true);
-    await olur(donus(b, 2));
+    // 4827: stokta firmada görünmeyen adet sessizce kesilmez, sorulur.
+    assert.equal((await donus(b, 2)).durum, 409);
+    await olur(donus(b, 2, b.malzeme, b.op20, { tasinmamisOnayi: 1 }));
     assert.deepEqual(await yerde(a, { firma: f }), { serbest: 5, sartli: 2.5 }, 'B yalnız kendi gönderdiği 1 adedi alır');
     await olur(donus(a, 3));
     assert.deepEqual([await yerde(a, { firma: f }), await yerde(a, { tur: 'karantina' })], [{}, { karar_bekliyor: 10 }]);

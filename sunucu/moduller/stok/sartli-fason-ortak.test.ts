@@ -157,8 +157,8 @@ export function sartliFasonOrtami(sema: string) {
     await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
     return ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
   }
-  const donus = async (e: Emir, adet: number, malzemeId = e.malzeme, isEmriId = e.op20) => istek('yonetici', 'POST', '/stok/mal-kabul', {
-    tur: 'satin_alma', satirlar: [{ malzemeId, miktar: String(adet), siparisSatirId: await hizmetSiparisi(), fasonIsi: { isEmriId } }],
+  const donus = async (e: Emir, adet: number, malzemeId = e.malzeme, isEmriId = e.op20, onay: { tasinmamisOnayi?: number } = {}) => istek('yonetici', 'POST', '/stok/mal-kabul', {
+    tur: 'satin_alma', satirlar: [{ malzemeId, miktar: String(adet), siparisSatirId: await hizmetSiparisi(), fasonIsi: { isEmriId, ...onay } }],
   });
   const muayene = async (e: Emir, saglam: number, red = 0): Promise<void> => {
     const m = await ekle("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND ek_aciklama = 'Otomatik kaynağında muayene'", [e.id]);

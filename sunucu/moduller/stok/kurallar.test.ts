@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1983,5 +1983,19 @@ describe('istasyondan ayrılmış parçanın sınırı (4883)', () => {
     assert.match(ayrilanEngeli(10, { ayrilan: 7n }), /^OP 10: 7 adet bu istasyondan ayrıldı/u);
     assert.match(ayrilanEngeli(null, { buradan: 4n }), /^bu istasyondan en çok 4 adet/u);
     assert.match(ayrilanUyarisi(20, { ayrilan: 7n }), /^OP 20: 7 adet istasyondan ayrıldığı/u);
+  });
+});
+
+describe('4827: fason dönüşünde girilen adedin ayrılışı', () => {
+  const pay = (girilen: number, acik: number, stok: number, hasar = 0) => { const p = fasonDonusPayi({ girilen, hasar, acik, stok }); return [p.islenen, p.fazla, p.tasinmamis]; };
+  test('açığa sığmayan fazla, sığıp stokta görünmeyen taşınmamıştır; hasarlı ikisinden de düşer; üçünün toplamı girilendir', () => {
+    assert.deepEqual([pay(10, 10, 10), pay(8, 10, 10), pay(12, 10, 10)], [[10, 0, 0], [8, 0, 0], [10, 2, 0]]);
+    assert.deepEqual([pay(10, 10, 8), pay(12, 10, 8), pay(8, 10, 8)], [[8, 0, 2], [8, 2, 2], [8, 0, 0]]);
+    assert.deepEqual(pay(12, 10, 13), [10, 2, 0], 'stokta çok görünen başka parça sayacı aşırmaz');
+    assert.deepEqual([pay(12, 10, 10, 1), pay(9, 10, 10, 1), pay(9, 10, 10, 2)], [[9, 3, 0], [9, 0, 0], [8, 1, 0]]);
+    assert.deepEqual([pay(3, 0, 0), pay(3, 2, 0)], [[0, 3, 0], [0, 1, 2]], 'belgede önceki satır firmadakini bitirdi');
+  });
+  test('yazılan sipariş miktarı işlenen adede oranlanır; hepsi işlendiyse ya da yazılmadıysa aynen kalır', () => {
+    assert.deepEqual([islenenPayi('24', 10n, 12n), islenenPayi('24', 12n, 12n), islenenPayi(undefined, 10n, 12n)].map((x) => (x === undefined ? null : Number(x))), [20, 24, null]);
   });
 });

@@ -1,0 +1,10 @@
+.tc-fason-fazlasi-yazilan { margin: 0 0 var(--b-3); }
+.tc-fason-fazlasi { display: grid; gap: var(--b-3); margin: 0; padding: 0; list-style: none; min-width: 0; }
+.tc-fason-fazlasi > li { display: grid; gap: var(--b-2); min-width: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
+.tc-fason-fazlasi p { margin: 0; overflow-wrap: anywhere; }
+.tc-fason-fazlasi-is span, .tc-fason-fazlasi-not { color: var(--muted); font-size: var(--yazi-s); }
+.tc-fason-fazlasi-sayilar { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-fason-fazlasi-sayilar dt { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-fason-fazlasi-sayilar dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tc-fason-fazlasi-sayilar [data-fazla] dd { color: var(--stop); font-weight: 700; }
+@media (max-width: 479px) { .tc-fason-fazlasi-sayilar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

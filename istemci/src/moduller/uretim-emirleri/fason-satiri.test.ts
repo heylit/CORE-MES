@@ -15,11 +15,14 @@ describe('Üretim akışı fason satırı (4560)', () => {
     expect(fasonSatiriHatalari(d('2,5', '', '-1'), F)).toEqual({ giden: 'Tam sayı girin', hurda: 'Tam sayı girin' });
     expect(fasonSatiriHatalari(d('', '', ''), F)).toEqual({ giden: 'Giden ya da dönen girin' });
   });
-  it('gönderilebilir aşımı hata değil (sunucu onay ister); dönüş firmada kalan + bu satırda gideni aşamaz (toplam korunur)', () => {
+  it('gönderilebilir aşımı ve firmada kalandan çok dönen sağlam hata değil (sunucu sorar); hurda firmada kalan + bu satırda gideni aşamaz', () => {
     expect(fasonSatiriHatalari(d('30', '38', ''), F)).toEqual({});
     expect(fasonSatiriHatalari(d('31', '', ''), F)).toEqual({});
-    expect(fasonSatiriHatalari(d('', '7', '2'), F)).toEqual({ saglam: 'Dönen en çok 8 (firmada 8)' });
-    expect(fasonSatiriHatalari(d('5', '12', '2'), F)).toEqual({ saglam: 'Dönen en çok 13 (firmada 8 + giden 5)' });
+    expect(fasonSatiriHatalari(d('', '7', '2'), F)).toEqual({});
+    expect(fasonSatiriHatalari(d('5', '14', ''), F)).toEqual({});
+    expect(fasonSatiriHatalari(d('', '1', '9'), F)).toEqual({ hurda: 'Hurda en çok 8 (firmada 8)' });
+    expect(fasonSatiriHatalari(d('5', '', '14'), F)).toEqual({ hurda: 'Hurda en çok 13 (firmada 8 + giden 5)' });
+    expect(fasonSatiriHatalari(d('', '1', ''), { ...F, donen: 10 })).toEqual({ saglam: 'Firmada dönecek parça yok' });
   });
 });
 

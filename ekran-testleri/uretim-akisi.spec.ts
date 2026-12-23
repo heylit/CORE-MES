@@ -1492,30 +1492,50 @@ const fasonIsiCevabi = (donen: number) => ({ isler: [{
   isEmriId: 32, emirNo: 'ORN-UE-7', opNo: 40, adim: 'ORN Kaplama', gonderilen: 10, donen, hurda: 0,
   donenKart: { malzemeId: 77, kod: 'ORN-YM-1', ad: 'ORN Flanş kaplı', birim: 'adet' }, statulu: false, donusYolu: 'gkk',
 }] });
-test('Üretim akışı 4560: dönüş yalnız işin açık hizmet satırıyla; sunucu firmada kalana indirirse yazılanı söyler', async ({ page, ac }) => {
+// 4827: firmada görünenden çok dönen yazmadan sorulur; onayda yalnız dönüş gider (gidiş yazılmıştır), aynı istek kimliğiyle.
+test('Üretim akışı 4827: firmada görünenden çok dönen önceden sorulur; Adedi düzelt taslağı korur, onayda yalnız dönüş gider', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(501, 32), hizmetSatiri(502, 99)] } }));
-  let donen = 2;
-  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(donen) }));
-  const govdeler: unknown[] = [];
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  const komutlar: [string, unknown, string | undefined][] = [];
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => {
+    komutlar.push(['gidis', r.request().postDataJSON(), r.request().headers()['istek-kimligi']]);
+    return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } });
+  });
+  const kalem = { satir: 0, isEmriId: 32, emirNo: 'ORN-UE-7', opNo: 40, firmaAd: 'ORN Kaplamacı', firmada: 13, girilen: 15, islenecek: 13, fazla: 2, tasinmamis: 0 };
   await page.route('**/api/stok/mal-kabul', (r) => {
-    govdeler.push(r.request().postDataJSON());
-    // Sunucu firmada kalana indirir: 8 istendi, firmada 3 vardı.
-    donen += 3;
-    return r.fulfill({ json: { hareketIdler: [9] } });
+    const g = r.request().postDataJSON() as { satirlar: { fasonIsi: { fazlaBildirimi?: number } }[] };
+    komutlar.push(['donus', g, r.request().headers()['istek-kimligi']]);
+    return g.satirlar[0]!.fasonIsi.fazlaBildirimi === 2 ? r.fulfill({ json: { hareketIdler: [9], fasonFazlalari: [kalem] } })
+      : r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'ORN-UE-7 OP 40: firmada 13 adet görünüyor, 15 girdiniz. 2 adet fazla. İşlenecek: 13.', ayrinti: { fasonFazlasi: [kalem] } } });
   });
   await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
   await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
-  await hucreYaz(page, '', 'Tab');
-  await hucreYaz(page, '8', 'Enter');
+  await hucreYaz(page, '5', 'Tab');
+  await hucreYaz(page, '15', 'Enter');
   // Tek uygun satır (öbürü başka işin) kendiliğinden seçilir; seçim kutusu çıkmaz.
   await expect(page.getByRole('combobox', { name: /hizmet sipariş satırı/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Kaydet (1)' }).click();
-  await expect(page.getByText('ORN-UE-7: 8 dönen istendi, 3 yazıldı: firmada kalan buydu.')).toBeVisible();
-  expect(govdeler).toEqual([{ tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '8', parti: null, siparisSatirId: 501, fasonIsi: { isEmriId: 32 }, ambalaj: null }] }]);
+  const p = page.getByRole('dialog', { name: 'Firmadakinden fazla girdiniz' });
+  await expect(p.getByText('Gidiş yazıldı. Dönüş henüz kaydedilmedi.')).toBeVisible();
+  await expect(p.getByText('Firmada 13 görünüyor, 15 girdiniz.')).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Adedi düzelt' })).toBeFocused();
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-fason-fazlasi.png') });
+  await p.getByRole('button', { name: 'Adedi düzelt' }).click();
+  await expect(p).toHaveCount(0);
+  await expect(tablo.getByText(/Gidiş yazıldı, dönüş yazılmadı/)).toBeVisible();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await p.getByRole('button', { name: '13 işle, 2 fazlayı bildir' }).click();
+  await expect(page.getByText('ORN-UE-7 OP 40: 13 adet yazıldı, 2 fazla bildirildi.')).toBeVisible();
+  const donus = (fasonIsi: object) => ({ tur: 'satin_alma', satirlar: [{ malzemeId: 77, miktar: '15', parti: null, siparisSatirId: 501, fasonIsi, ambalaj: null }] });
+  expect(komutlar.map(([t, g]) => [t, g])).toEqual([['gidis', { adet: 5, engelOnayi: false }], ['donus', donus({ isEmriId: 32 })], ['donus', donus({ isEmriId: 32 })], ['donus', donus({ isEmriId: 32, fazlaBildirimi: 2 })]]);
+  expect(new Set(komutlar.slice(1).map(([, , kimlik]) => kimlik)).size).toBe(1);
+  expect(komutlar[0]![2]).not.toBe(komutlar[1]![2]);
 });
 
 test('Üretim akışı 4560: işin açık hizmet satırı yoksa dönüş siparişsiz yazılır ve bağ bekler (D3); çoksa satırda seçilir', async ({ page, ac }) => {
@@ -1789,18 +1809,34 @@ test('Üretim akışı 4820: onaylı dönüşün cevabı yitirilirse yeniden kay
   for (const d of donusler.slice(2)) expect(d).toEqual(donusler[1]);
 });
 
-test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz', async ({ page, ac }) => {
+test('Üretim akışı 4827 ve 4820: iki soru art arda gelince ikinci onay ilkini düşürmez', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32)] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(0) }));
+  const kalem = { satir: 0, isEmriId: 32, emirNo: 'ORN-UE-7', opNo: 40, firmaAd: null, firmada: 10, girilen: 12, islenecek: 10, fazla: 2, tasinmamis: 0 };
+  const onaylar: [number | undefined, string | undefined][] = [];
+  await page.route('**/api/stok/mal-kabul', (r) => {
+    const g = r.request().postDataJSON() as { satirlar: { fasonIsi: { fazlaBildirimi?: number } }[]; asimOnayi?: { fazla: string }[] };
+    const fazla = g.satirlar[0]!.fasonIsi.fazlaBildirimi;
+    onaylar.push([fazla, g.asimOnayi?.[0]?.fazla]);
+    if (fazla === undefined) return r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'ORN fason sorusu', ayrinti: { fasonFazlasi: [kalem] } } });
+    if (g.asimOnayi === undefined) return r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'ORN sipariş sorusu', ayrinti: { kabulAsimi: [
+      { siparisSatirId: 71, siparisNo: 'ORN-SA-71', kalemAdi: 'ORN Kaplama hizmeti', birim: 'adet', siparis: '8.0000', onceki: '0.0000', simdiki: '10.0000', fazla: '2.0000', tekrar: false }] } } });
+    return r.fulfill({ json: { hareketIdler: [9], fasonFazlalari: [kalem] } });
+  });
   await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
-  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
   await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
   await hucreYaz(page, '', 'Tab');
-  await hucreYaz(page, '9', 'Enter');
-  await expect(tablo.getByText('Dönen en çok 8 (firmada 8)')).toBeVisible();
+  await hucreYaz(page, '12', 'Enter');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await page.getByRole('dialog', { name: 'Firmadakinden fazla girdiniz' }).getByRole('button', { name: '10 işle, 2 fazlayı bildir' }).click();
+  await page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' }).getByRole('button', { name: 'Yine de kaydet' }).click();
+  await expect(page.getByText('ORN-UE-7 OP 40: 10 adet yazıldı, 2 fazla bildirildi.')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(onaylar).toEqual([[undefined, undefined], [2, undefined], [2, '2.0000']]);
 });
 
 // 4560 D2 (karar 17.12 madde 3): gönderilebilir adedi aşan Giden hücrede hata değildir; sunucu Uyarıyla geç'te 409 elleEngelleri döner, satır

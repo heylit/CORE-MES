@@ -22,7 +22,8 @@ const SUTUNLAR: Sutun<Satiri>[] = [
     <Link to={`/stok/malzemeler/${s.malzemeId}`}>{s.malzemeAd ?? `Kart ${s.malzemeId}`}</Link>
   ) },
   { anahtar: 'sira', baslik: '#', hizala: 'sag', hucre: (s) => s.sira },
-  { anahtar: 'miktar', baslik: 'Sayılan', hizala: 'sag', hucre: (s) => miktarMetni(s.sayilanMiktar) },
+  { anahtar: 'miktar', baslik: 'Sayılan', hizala: 'sag', csv: (s) => miktarMetni(s.sayilanMiktar), hucre: (s) => (s.fazlaBildirimi == null ? miktarMetni(s.sayilanMiktar)
+    : <>{miktarMetni(s.sayilanMiktar)} <Rozet ton="uyari">{s.fazlaBildirimi} fazla bildirildi</Rozet></>) },
   { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (s) => (s.hareketId === null ? '—' : s.partiEtiketi ?? 'Parti bilinmiyor') },
   { anahtar: 'belgeler', baslik: 'Belgeler', hucre: (s) => (s.partiId === null || s.partiBelgeleri.length === 0 ? null : <PartiBelgeleri partiId={s.partiId} belgeler={s.partiBelgeleri} />) },
   { anahtar: 'konum', baslik: 'Konum', mono: true, hucre: (s) => (s.konumKod === null ? 'Hizmet: stoğa girmez' : s.hedefKonum ? `${s.konumKod}, hedef ${s.hedefKonum.kod}` : s.konumKod) },

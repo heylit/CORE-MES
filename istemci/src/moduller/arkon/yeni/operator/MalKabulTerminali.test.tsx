@@ -7,7 +7,7 @@ import { cihazYazicisiKaydet } from '../../../etiket-merkezi/disari.ts';
 import { depoDugmeleri, sabitDepoDugmeleri, sayimEklenir } from './DepoTerminali.tsx';
 import { MalKabulTerminali, adetKalani } from './MalKabulTerminali.tsx';
 
-// 3388 a: mal kabul üretim terminalinin düzeninde; Kabul +1 en çok firmada kalan kadar, Bitir'de tek kayıt. Değerler uydurmadır.
+// 3388 a: mal kabul üretim terminalinin düzeninde; Kabul +1 sayar, Bitir'de tek kayıt; firmada kalandan fazlası yazarken sorulur (4827). Değerler uydurmadır.
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const json = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
@@ -64,7 +64,7 @@ describe('mal kabul terminali (3388 a)', () => {
     expect(sayimEklenir(500, null)).toBe(true);
   });
 
-  it('bekleyen kabuller şeritte; Başlat ile Kabulde, Kabul +1 firmada kalanda durur, ret tuşu yok (ret GKK işidir); Bitir tek kayıt yazar', async () => {
+  it('bekleyen kabuller şeritte; Başlat ile Kabulde, Kabul +1 firmada kalanı aşabilir (4827), ret tuşu yok (ret GKK işidir); Bitir tek kayıt yazar', async () => {
     const istekler = ac();
     const serit = await seritHazir('Bekleyen kabuller');
     expect(within(serit).getAllByRole('listitem')).toHaveLength(2);
@@ -73,9 +73,9 @@ describe('mal kabul terminali (3388 a)', () => {
     fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
     expect(screen.getByRole('status', { name: /Kabulde/ })).toBeTruthy();
     for (let i = 0; i < 4; i += 1) fireEvent.click(tus('Kabul +1'));
-    // Firmada 5 - 1 - 1 = 3 adet: dördüncü dokunuş sayılmaz.
-    expect(screen.getByRole('status', { name: /3 \/ 3/ })).toBeTruthy();
-    expect(tus('Kabul +1').disabled).toBe(true);
+    // Firmada 5 - 1 - 1 = 3 adet: fazlası sayılır, yazmayı sunucu sorar.
+    expect(screen.getByRole('status', { name: /4 \/ 3/ })).toBeTruthy();
+    expect(tus('Kabul +1').disabled).toBe(false);
     expect(screen.queryByRole('button', { name: /Ret/ })).toBeNull();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     const bitir = within(durum()).getByRole('button', { name: /Bitir/ });
@@ -86,8 +86,50 @@ describe('mal kabul terminali (3388 a)', () => {
     fireEvent.click(yaz);
     fireEvent.click(yaz);
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
-    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '3', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77 }, ambalaj: null }] });
-    expect(await screen.findByText(/3 adet karantinaya girdi/)).toBeTruthy();
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ tur: 'satin_alma', satirlar: [{ malzemeId: 960, miktar: '4', parti: null, siparisSatirId: 41, fasonIsi: { isEmriId: 77 }, ambalaj: null }] });
+    expect(await screen.findByText(/4 adet karantinaya girdi/)).toBeTruthy();
+  });
+
+  it('4827: Kabul −1 yanlış basılan artıyı geri alır, sıfırın altına inmez; satın almada kapalı', async () => {
+    ac();
+    const serit = await seritHazir('Bekleyen kabuller');
+    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
+    expect(tus('Kabul eksi bir').disabled).toBe(true);
+    for (let i = 0; i < 4; i += 1) fireEvent.click(tus('Kabul +1'));
+    fireEvent.click(tus('Kabul eksi bir'));
+    expect(screen.getByRole('status', { name: /3 \/ 3/ })).toBeTruthy();
+    for (let i = 0; i < 3; i += 1) fireEvent.click(tus('Kabul eksi bir'));
+    expect(screen.getByRole('status', { name: /0 \/ 3/ })).toBeTruthy();
+    expect(tus('Kabul eksi bir').disabled).toBe(true);
+    fireEvent.click(within(serit).getByRole('button', { name: /ORN-S-31/ }));
+    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
+    expect(tus('Kabul eksi bir').disabled).toBe(true);
+  });
+
+  it('4827: telefonda Kabul −1 sayacın altında, çubukta Kabul +1 tek başına', async () => {
+    ac(true);
+    await seritHazir('Bekleyen kabuller');
+    const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' });
+    expect(within(cubuk).queryByRole('button', { name: 'Kabul eksi bir' })).toBeNull();
+    fireEvent.click(within(cubuk).getByRole('button', { name: /Kabulü başlat/ }));
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Kabul +1' }));
+    fireEvent.click(tus('Kabul eksi bir'));
+    expect(screen.getByRole('status', { name: /0 \/ 3/ })).toBeTruthy();
+  });
+
+  it('4827: stokta görünmeyen adet açıkta kalınca iş bu cihazda Tamamlandı olmaz, sıraya döner', async () => {
+    const kalem = { satir: 0, isEmriId: 77, emirNo: 'ORN-UE-1', opNo: 20, firmaAd: null, firmada: 3, girilen: 3, islenecek: 2, fazla: 0, tasinmamis: 1 };
+    ac(false, ['stok.giris'], (yol) => (yol === '/stok/mal-kabul' ? json({ belge: BELGE, hareketIdler: [1], fasonFazlalari: [kalem] }) : null));
+    await seritHazir('Bekleyen kabuller');
+    fireEvent.click(within(durum()).getByRole('button', { name: /Kabulü başlat/ }));
+    for (let i = 0; i < 3; i += 1) fireEvent.click(tus('Kabul +1'));
+    const bitir = within(durum()).getByRole('button', { name: /Bitir/ });
+    fireEvent.click(bitir);
+    fireEvent.click(bitir);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Fason dönüşünü bitir' })).getByRole('button', { name: /Kabulü yaz/ }));
+    expect(await screen.findByText(/1 adet firmada açık kaldı/)).toBeTruthy();
+    expect(document.querySelectorAll('li[data-bitti]')).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'ORN-UE-1' })).toBeTruthy();
   });
 
   it('sayım cihazda saklanır: ekran yeniden açılınca iş Kabulde ve sayısıyla gelir', async () => {
