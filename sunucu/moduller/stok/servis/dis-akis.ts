@@ -10,12 +10,12 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { fasondaAdet, dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { bekleyenDonusler, binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli } from '../kurallar.ts';
+import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
@@ -915,15 +915,14 @@ export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
   const firmalar = await firmaAdlari(db, [...new Set(kalemler.flatMap((k) => (k.firmaId === null ? [] : [k.firmaId])))]);
   const fasonIsler = kalemler.some((k) => k.isEmriId !== null) ? await fasonIsEmirleri(db) : [];
   const adimlar = new Map(fasonIsler.map((f) => [f.isEmriId, f.opNo]));
-  const fasonda = new Map(fasonIsler.map((f) => [f.isEmriId, fasondaAdet({ gonderilen: f.gonderilen ?? 0, donen: f.donen ?? 0, hurda: f.hurda ?? 0 }, 0)]));
   return {
-    satirlar: bekleyenDonusler(kalemler.map((k): DepoSevkSatiri => ({
+    satirlar: kalemler.map((k): DepoSevkSatiri => ({
       kalemId: k.kalemId, is: k.is, kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
       isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
       malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo) ?? null, adet: k.adet, kabulAdet: k.kabulAdet,
       firmaId: k.firmaId, firmaAd: k.firmaId === null ? null : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
       siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}),
-    })), fasonda),
+    })),
   };
 }
 

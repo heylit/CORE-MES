@@ -6,9 +6,9 @@ import {
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
   depoGeriAlIhlali, elleKalemIhlalleri, kapanisSevki, serbestBirakmaIhlali, tasimaIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
-  teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL,
+  teslimDepoIhlali, TESLIM_CIKISSIZ, TESLIM_DEPOSUZ, TESLIM_HAZIRSIZ, depoIhlali, KALEM_DEPODA_DEGIL, kabulluAsama, kalemsizKabuller,
 } from './kurallar.ts';
-import type { AracGirdisi, AsamaGirdisi, IsGirdisi } from './kurallar.ts';
+import type { AracGirdisi, AsamaGirdisi, DonusKalemi, IsGirdisi } from './kurallar.ts';
 
 const IS: IsGirdisi = {
   tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: 5, agirlikKilogram: 100, paletSayisi: 1, durakSuresiDakika: null,
@@ -233,6 +233,30 @@ test('tüm işler aşaması: bırakılmamış kalem hazırlığıyla, bırakıla
   assert.equal(asama({ serbest: true, tasima: 'firma' }), 'depoda');
   assert.equal(asama({ hazir: false, serbest: true, tasima: 'firma' }), 'bekliyor');
   assert.equal(asama({ serbest: true, tasima: 'biz', depoTamam: true, is: { durum: 'yolda', tetiklendi: true } }), 'tamamlandi');
+});
+
+test('4767: kalemi seçilmeden kabul edilen dönüş kalemlere eskiden yeniye yazılmış sayılır; gönderilmemiş gidişin dönüşü ve kalemsiz eski kabul sayılmaz', () => {
+  const d = (id: number, adet: string | null, kabulAdet: string | null = null, kapali = false, isEmriId = 77): DonusKalemi => ({ id, isEmriId, adet, kabulAdet, kapali });
+  const sayilan = (l: DonusKalemi[], fasonda: number, donen: number) => [...kalemsizKabuller(l, new Map([[77, { fasonda, donen }]]))].map(([id, k]) => [id, k.kabulAdet, k.tamam]);
+  // 5 + 5 gitti; sıra kalemin numarasıdır, listedeki yeri değil.
+  const iki = [d(2, '5.0000'), d(1, '5.0000')];
+  assert.deepEqual([[10, 0], [5, 5], [3, 7], [0, 10]].map(([f, n]) => sayilan(iki, f!, n!)),
+    [[], [[1, '5', true]], [[1, '5', true], [2, '2', false]], [[1, '5', true], [2, '5', true]]]);
+  assert.deepEqual(sayilan([d(1, '5', '3')], 2, 3), [], 'kalemden kabul edilen iki kez düşülmez');
+  assert.deepEqual(sayilan([d(1, '5'), d(2, '5', '1')], 20, 1), [], 'firmada bekleyenden fazlası varken kalem aynen kalır');
+  assert.deepEqual(sayilan([d(1, '5', '3')], 0, 5), [[1, '5', true]], 'kalan kısmı siparişten gelince kalem tamamdır');
+  assert.deepEqual(sayilan([d(1, '5', '5', true), d(2, '5')], 0, 5), [], 'kapanmış kalemin kabulü, gidişi henüz çıkmamış yeni kaleme sayılmaz');
+  assert.deepEqual(sayilan([d(1, '5', null, true), d(2, '5')], 0, 5), [], 'adedi yazılmadan kapanmış kalem bütün adediyle sayılır');
+  assert.deepEqual(sayilan(iki, 0, 5), [[1, '5', true]], 'ikinci gidiş daha gönderilmedi: dönüşü beklenir');
+  assert.deepEqual(sayilan([d(2, '5')], 5, 5), [], 'kalem açılmadan dönen adet sonra açılan kalemi kapatmaz');
+  assert.deepEqual(sayilan([d(1, null), d(2, '5', null, false, 78)], 0, 5), [], 'adedi ya da işi bilinmeyen kalem olduğu gibi kalır');
+});
+
+test('4767: kabul edilmiş dönüş tamamlanır; aracı yola çıkmamış iş planda kalır', () => {
+  assert.equal(kabulluAsama('havuzda', false, true), 'tamamlandi');
+  assert.equal(kabulluAsama('depoda', true, true), 'tamamlandi');
+  assert.equal(kabulluAsama('planlandi', true, true), 'planlandi');
+  assert.equal(kabulluAsama('depoda', false, false), 'depoda', 'kısmi kabulde kalan beklenir');
 });
 
 test('serbest bırakma: sahibin işlemi ya da sevkiyat.is-yaz; erken çıkış yalnız sevkiyat.onayla ile', () => {

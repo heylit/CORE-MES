@@ -34,7 +34,7 @@ import {
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import * as sorgu from './sorgular.ts';
-import { fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
+import { donusKabulleri, fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
@@ -709,7 +709,10 @@ async function musteriliSatirlar<T extends { kaynak: string; uretimEmriId: numbe
 }
 
 export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
-  const satirlar = await musteriliSatirlar(db, await sorgu.acikBekleyenler(db));
+  const bekleyenler = await sorgu.acikBekleyenler(db);
+  // 4767: dönüşü kabul edilmiş kaleme araç planlanmaz.
+  const kabuller = await donusKabulleri(db, bekleyenler);
+  const satirlar = await musteriliSatirlar(db, bekleyenler.filter((b) => kabuller.get(b.id)?.tamam !== true));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((b) => b.malzemeNo)));
