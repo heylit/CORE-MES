@@ -135,9 +135,9 @@ export const SAYI_EKSI = 'Bildirilecek sayı sıfırdan küçük olamaz.';
 
 export interface YemekHesabi { kadro: number; izinli: number; fazlaMesai: number }
 
-// IDR-18: günün kadrosu, vardiya kadrosunda olup o gün vardiyası başlayan kişilerdir; izinli, bu kişilerden o gün onaylı izinde olanlardır.
-// Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olan tekil kişilerdir; izinde görünen sayılmaz (ikisi birden olamaz,
-// izin daha yeni karardır).
+// IDR-18: günün kadrosu o gün çalışan kişilerdir (vardiyalı ve ofis); izinli, bu kişilerden o gün onaylı izinde olanlardır.
+// Fazla mesai, o gün İK'da fazla mesai ya da tatil çalışması kaydı olup kadroda olmayan kişilerdir: kişi günde bir kez sayılır. İzinde
+// görünen sayılmaz (ikisi birden olamaz, izin daha yeni karardır).
 export function yemekKadrosu(
   calisanlar: readonly number[], izinliler: readonly number[], fazlaMesaililer: readonly number[] = [],
 ): YemekHesabi {
@@ -146,7 +146,7 @@ export function yemekKadrosu(
   return {
     kadro: kadro.size,
     izinli: new Set(izinliler.filter((k) => kadro.has(k))).size,
-    fazlaMesai: new Set(fazlaMesaililer.filter((k) => !izinde.has(k))).size,
+    fazlaMesai: new Set(fazlaMesaililer.filter((k) => !izinde.has(k) && !kadro.has(k))).size,
   };
 }
 
