@@ -1,0 +1,72 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
+import type { Browser, PlaywrightWorkerArgs } from '@playwright/test';
+import { robotAyariOku } from '../ayar.ts';
+import { denetciAc } from '../denetci/denetci.ts';
+import { denetle } from '../denetci/robot-adimi.ts';
+import { KosuKaydi } from '../kayit.ts';
+import { altTohum, rastgeleUret } from '../tohum.ts';
+import { planlamaKaydiAc, tesisGunu, tesisKur, yetkinlikVer } from './hazirlik.ts';
+import { istemciAc } from './istemci.ts';
+import { Sahne } from './sahne.ts';
+import type { TiklamaSenaryosu } from './sahne.ts';
+import { senaryoSec, sinirli } from './tur.ts';
+
+const DEPO_KOKU = fileURLToPath(new URL('../../../', import.meta.url));
+const SENARYO_SURESI = 8 * 60_000;
+
+function taban(): string | null {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: DEPO_KOKU, encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
+}
+
+export const TUR_SURESI = 20 * 60_000;
+
+// Bir tur tek test ve tek kayıttır; senaryolar kendi tesisleriyle aynı anda koşar.
+export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwright, browser }: { playwright: PlaywrightWorkerArgs['playwright']; browser: Browser }): Promise<void> {
+  const ayar = robotAyariOku(process.env, DEPO_KOKU);
+  const secilen = senaryoSec(senaryolar, process.env['TMIV2_ROBOT_SENARYO']);
+  const kosuId = `tiklama-${new Date().toISOString().replace(/[:.]/g, '-')}-t${String(ayar.tohum)}`;
+  const kayit = new KosuKaydi({
+    kok: ayar.sonucKlasoru, kosuId, taban: taban(), tohum: ayar.tohum, gunSayisi: 1, roller: ['tiklama'], senaryolar: secilen.map((s) => s.ad), model: { kip: 'kapali', ustSinir: 0 },
+  });
+  kayit.ilerlemeKur(Object.fromEntries(secilen.map((s) => [s.ad, 1])));
+  console.log(`Koşu klasörü: ${kayit.klasor}`);
+  const i = istemciAc(playwright);
+  const denetci = await denetciAc(process.env);
+  try {
+    const bugun = tesisGunu();
+    // Yetkinlik bütün olarak yazıldığından tesislerin hepsi önce kurulur.
+    const kurulumlar = [];
+    for (const senaryo of secilen) {
+      // Kodda senaryonun adı da durur: iki senaryo aynı heceleri çekerse kodları çakışmaz.
+      const r = rastgeleUret(altTohum(ayar.tohum, 1, senaryo.ad));
+      const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d\d(\d{3})$/, `${senaryo.ad.replace('Ö', 'O')}$1`) }, bugun };
+      const tesisler = [];
+      for (let n = 0; n < senaryo.tesis; n += 1) tesisler.push(await tesisKur(kurulum));
+      kurulumlar.push({ senaryo, kurulum, tesisler });
+    }
+    await yetkinlikVer(i, kurulumlar.flatMap((k) => k.tesisler));
+    await planlamaKaydiAc(i, bugun);
+    await Promise.all(kurulumlar.map(async ({ senaryo, kurulum, tesisler }) => {
+      const sahne = new Sahne({ senaryo, kayit, tarayici: browser, playwright, kurulum, tesisler });
+      if (!await sinirli(sahne.kos(), SENARYO_SURESI)) await sahne.kapat(`süre doldu (${String(SENARYO_SURESI / 60_000)} dk)`);
+      kayit.senaryoBitti(senaryo.ad);
+    }));
+    await denetle({ kayit, denetci, gun: 1, an: 'her-adim' });
+    kayit.bitir('bitti');
+  } catch (h) {
+    kayit.bitir('durdu', h instanceof Error ? h.message : String(h));
+    throw h;
+  } finally {
+    await denetci.kapat();
+    await i.kapat();
+  }
+  const { sayac } = kayit.ozet;
+  console.log(`Geçti ${String(sayac.gecti)}, düştü ${String(sayac.dustu)}, denenmedi ${String(sayac.denenmedi)}`);
+  expect({ dustu: sayac.dustu, denenmedi: sayac.denenmedi }).toEqual({ dustu: 0, denenmedi: 0 });
+}
