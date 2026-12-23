@@ -32,13 +32,17 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
   it('konumda kör sayım: sistem miktarı sayım kipinde gizlenir, gövde beklenen miktar taşımaz; onaya giden fark bildirilir', async () => {
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/konumlar/41': () => json(200, KONUM),
+      'GET /stok/hareketler': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 }),
       'POST /stok/sayim': () => json(200, { hareketIdler: [], farkSayisi: 0, onayaGiden: 1 }),
     });
     ac('/stok/konumlar/41');
     const tablo = await screen.findByRole('table', { name: 'Gözdeki stok' });
     expect(within(tablo).getByText('10')).toBeTruthy();
     expect(within(tablo).queryByLabelText(/^Sayılan/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Kör sayım/ }));
+    // 4927: miktarın yanında sayım başlamaz; Sayım bölümünde miktar yazmaz.
+    expect(screen.queryByRole('button', { name: /Kör sayım/ })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Sayım/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kör sayım/ }));
     const sayim = await screen.findByRole('table', { name: 'Gözdeki stok' });
     expect(within(sayim).queryByText('10')).toBeNull();
     expect(within(sayim).queryByText('Sistemde')).toBeNull();

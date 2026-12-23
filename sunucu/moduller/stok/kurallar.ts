@@ -1166,6 +1166,12 @@ export function sayimAzalisPlani(
 
 // ---- Hazırlık (toplama ve istek birleşik) ----------------------------------------------------------------------------------
 // STK-H1: açık hazırlık listesindeki istek tek başına teslim edilmez ve başka listeye girmez.
+// 4927: kapanan emrin isteği düşer. Üstüne ya da başka partiye katılan emrin parçası orada sürer, isteği açık kalır (4673); elle üst
+// emrine dönen partininki düşer. Elle dönen parti yarım adımla kapanır, kendiliğinden katılan kolun adımları bitmiştir.
+export function kapananEmrinIstegiDuserMi(e: { durum: string; ustEmirId: number | null; siradakiIsEmriId: number | null }, katildigiEmirId: number | null): boolean {
+  if (e.durum !== 'bitti' && e.durum !== 'iptal') return false;
+  return katildigiEmirId === null || (katildigiEmirId === e.ustEmirId && e.siradakiIsEmriId !== null);
+}
 export function istekListeEngeli(istek: { toplamaNo?: string | null; toplamaDurumu?: string | null }): string | null {
   return istek.toplamaDurumu === 'topluyor' ? `İstek ${istek.toplamaNo ?? 'bir'} hazırlık listesinde; liste karşılar.` : null;
 }
@@ -3269,7 +3275,9 @@ export function istekIsi(i: MalzemeIstegi): IsSatiri {
 }
 export function toplamaIsi(t: ToplamaOzeti): IsSatiri {
   return {
-    anahtar: `toplama:${t.id}`, tur: 'transfer', no: t.no, ozet: t.ad, malzeme: null, miktar: null, birim: null, nereden: 'Depo', nereye: null,
+    anahtar: `toplama:${t.id}`, tur: 'transfer', no: t.no, ozet: t.ad,
+    malzeme: t.malzemeAd === null ? null : t.malzemeSayisi > 1 ? `${t.malzemeAd} +${t.malzemeSayisi - 1} malzeme` : t.malzemeAd,
+    miktar: t.istenen, birim: t.birim, nereden: 'Depo', nereye: null,
     aciklama: `${t.toplanan}/${t.adimSayisi} adım toplandı${t.eksikVar ? '; eksik var' : ''}.`, durum: 'Topluyor', ton: t.eksikVar ? 'uyari' : 'bilgi', zaman: t.acilis,
     eylemler: [{ anahtar: 'incele', kayitId: t.id }],
     etiket: null,
