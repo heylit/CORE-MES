@@ -38,7 +38,7 @@ const TUM_ISLER = {
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler, reddet: { fazla?: readonly number[]; hata?: readonly number[] } = {}, birakisUyarisi?: string) {
+function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler, reddet: { fazla?: readonly number[]; hata?: readonly number[]; noktasiz?: readonly number[] } = {}, birakisUyarisi?: string) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -50,7 +50,7 @@ function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleye
     if (istek.yol.startsWith('/sevkiyat/tum-isler?')) return json(200, TUM_ISLER);
     if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [51], ...(birakisUyarisi ? { uyarilar: [birakisUyarisi] } : {}) });
     const onayli = (istek.govde as { fazlaOnayi?: unknown } | undefined)?.fazlaOnayi !== undefined;
-    if (istek.yol === '/sevkiyat/tum-isler/plana-al') return onayli ? json(200, { isIdleri: reddet.fazla ?? [], noktasiz: [] }) : json(409, fazlaSevkSorusu({ simdiki: 14, fazla: 4 }));
+    if (istek.yol === '/sevkiyat/tum-isler/plana-al') return onayli ? json(200, { isIdleri: (reddet.fazla ?? []).filter((id) => !reddet.noktasiz?.includes(id)), noktasiz: reddet.noktasiz ?? [] }) : json(409, fazlaSevkSorusu({ simdiki: 14, fazla: 4 }));
     const cevrilen = /\/bekleyenler\/(\d+)\/ise-cevir$/.exec(istek.yol);
     if (cevrilen) {
       if (reddet.hata?.includes(Number(cevrilen[1]))) return json(409, { kod: 'CAKISMA', mesaj: 'Kayıt işe çevrilmiş.' } satisfies HataGovdesi);
@@ -181,6 +181,16 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     const kutular = within(screen.getByRole('region', { name: 'Sevke hazır' })).getAllByRole('checkbox') as HTMLInputElement[];
     expect(kutular.map((k) => k.checked)).toEqual([false, true, false, true, false]);
     expect(document.body.textContent).not.toMatch(/onay ister|eklenemedi/);
+    cleanup();
+
+    // Noktası arada silinen kaleme iş açılmaz: sayıya girmez, seçili kalır ve nedeni yazılır.
+    sunucuKur(PLANCI, KAYITLAR, { fazla: [22, 24], noktasiz: [24] });
+    ac();
+    fireEvent.click(within(await ekle()).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/4 iş .* sevkiyatına eklendi/)).toBeTruthy();
+    expect(screen.getByText(/^1 kalemin firmasının sevk noktası yok/)).toBeTruthy();
+    const kalan = within(screen.getByRole('region', { name: 'Sevke hazır' })).getAllByRole('checkbox') as HTMLInputElement[];
+    expect(kalan.map((k) => k.checked)).toEqual([false, false, false, true, false]);
   });
 
   it('4819: İşe çevir formu siparişi aşan kaydı önce sorar; vazgeçilince form açık kalır ve hata yazmaz, onaylanınca aynı gövde onayla gider', async () => {

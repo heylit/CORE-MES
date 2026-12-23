@@ -552,6 +552,7 @@ export const urunKalemiTasinabilir = (k: { kaldirildi: string | null; isId: numb
 export const UST_KAYIT_KALEMI = 'Emir partilere dağıtıldı; bu kalem dolmaz, kaldırın.';
 export const ustKayitBirakildi = (emirNo: string | null): string => `${emirNo ?? 'Emir'} partilere dağıtılmış; yerine partileri bırakıldı.`;
 export const ANA_KALEMI_ACIK = 'Ana emrin kalemi partilere geçemedi; çift sevke dikkat.';
+export const CIKAN_ADET_GEREKLI = 'Bu ürünün stoğu izlenmiyor ve emri bitmedi; siparişe sayılacak adet bilinmiyor. Çıkan adedi Depo sevk ekranında yazın.';
 export const UST_KAYIT_PARTISIZ = 'Emir partilere dağıtılmış ve bırakılacak açık partisi yok; listeyi yenileyin.';
 
 // G8: ayrı "Sevk et" / "Al" düğmesi yoktur (3348 a); kalem bizim taşımamızda plan onayıyla, firma taşımasında serbest bırakılınca depoya düşer.

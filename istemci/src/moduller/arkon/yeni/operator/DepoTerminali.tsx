@@ -180,8 +180,8 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
                       <span className="tc-ay1-cip" data-durum={DURUM_RENGI[d]}><i aria-hidden="true" />{d === 'queued' ? 'Sırada' : durumKelimesi(d, metin)}</span>
                       {x === is ? <span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span> : null}
                     </span>
-                    <b className="tc-ay1-mono">{x.no}</b>
-                    <span className="tc-ay1-tcark-ad">{x.ad}</span>
+                    <b className="tc-ay1-mono" title={x.no}>{x.no}</b>
+                    <span className="tc-ay1-tcark-ad" title={x.ad}>{x.ad}</span>
                     {/* 3584: termin satırı addan hemen sonra; kart kısa pencerede kesilirse önce alttaki tür ve adet gider. */}
                     {x.kartSatiri ? <span className="tc-ay1-tcark-satir">{x.kartSatiri}</span> : null}
                     <small>{x.tur}</small>
@@ -203,7 +203,7 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
           {is.alanlar.map((a, i) => (
             <span key={a.etiket} className={a.mono ? 'tc-ay1-is-alan tc-ay1-mono' : 'tc-ay1-is-alan'}>
               <span className="tc-ay1-ust-yazi">{a.etiket}</span>
-              {i === 0 ? <h2 className="tc-ay1-is-baslik">{a.deger || '—'}</h2> : <b>{a.deger || '—'}</b>}
+              {i === 0 ? <h2 className="tc-ay1-is-baslik" title={a.deger ?? undefined}>{a.deger || '—'}</h2> : <b title={a.deger ?? undefined}>{a.deger || '—'}</b>}
             </span>
           ))}
           {bos ? <span className="tc-ay1-is-alan"><span className="tc-ay1-ust-yazi">Aktif iş</span><h2 className="tc-ay1-is-baslik">—</h2></span> : null}
@@ -286,7 +286,7 @@ export function DepoTerminali({ kip, dar, metin, isler, yukleniyor, hata, yenile
                 <button type="button" className="tc-ay1-is-satiri" disabled={bos} onClick={() => gorunumYaz('bilgi')} aria-label={bos ? 'Aktif iş yok' : `Aktif iş: ${is.no} · ${is.ad} · bilgileri aç`}>
                   <span>
                     <span className="tc-ay1-ust-yazi">Aktif iş</span>
-                    <b className="tc-ay1-is-ozet-satir">{bos ? '—' : [is.no, is.ad].join(' · ')}</b>
+                    <b className="tc-ay1-is-ozet-satir" title={bos ? undefined : [is.no, is.ad].join(' · ')}>{bos ? '—' : [is.no, is.ad].join(' · ')}</b>
                   </span>
                   <Simge ad="layers" boyut="k" />
                 </button>

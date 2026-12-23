@@ -8,6 +8,7 @@ import type { SerbestBirakCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DepoCikisCevabi, DepoSevkSatiri, IsSatiri } from '#paylasilan/sozlesme/stok.ts';
 import { BilgiListesi, Dugme, Girdi, Pencere, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../ortak/veri/api.ts';
+import { useFazlaSevkOnayi } from '../sevkiyat/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { korumaliPost, useIslem } from './ortak.tsx';
 
@@ -46,6 +47,8 @@ export function useFasonGonder(): { ac: (g: FasonGonderimi) => void; pencere: Re
 type Tasima = 'biz' | 'firma';
 // Bırakma yazılıp çıkış yazılamadıysa satır artık son çıkış bekler; kişi bunu bilmeden yeniden bırakmaya çalışmasın.
 class CikisYazilamadi extends Error {}
+// vazgecildi: siparişten fazla çıkış sorusunda vazgeçildi, çıkış yazılmadı.
+interface GonderimSonucu { cikis: DepoCikisCevabi | null; vazgecildi?: true }
 const kayitHatasi = (h: unknown): string => hataIletisi(h, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.');
 
 function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => void }) {
@@ -59,15 +62,25 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   const yazilan = /^\d+$/.test(metin.trim()) ? Number(metin) : null;
   const gecerli = !adetYazilir || (enCok === null && metin.trim() === '') || (yazilan !== null && yazilan >= 1 && (enCok === null || yazilan <= enCok));
   const cikacak = adetYazilir ? yazilan : enCok;
+  const fazla = useFazlaSevkOnayi(g.kalemId === null ? 'Vazgeçerseniz çıkış yapılmaz; parça sevkiyata bırakılmış kalır.' : 'Vazgeçerseniz çıkış yapılmaz.');
   const k = useMutation({
-    mutationFn: async (tasima: Tasima | null): Promise<DepoCikisCevabi | null> => {
-      const cikis = (kalemId: number) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, cikacak === null ? {} : { adet: cikacak });
+    mutationFn: async (tasima: Tasima | null): Promise<GonderimSonucu> => {
+      // Onaydan sonra yalnız çıkış yinelenir; bırakma yazılmıştır.
+      const cikis = async (kalemId: number): Promise<GonderimSonucu> => {
+        const c = await fazla.sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, { ...(cikacak === null ? {} : { adet: cikacak }), ...(fazlaOnayi ? { fazlaOnayi } : {}) }));
+        return c === null ? { cikis: null, vazgecildi: true } : { cikis: c };
+      };
       if (g.kalemId !== null) return cikis(g.kalemId);
       const { kalemIdleri: [kalemId] } = await korumaliPost<SerbestBirakCevabi>('/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [g.birak], tasima });
-      if (tasima !== 'firma' || !cikisYapar || kalemId === undefined) return null;
+      if (tasima !== 'firma' || !cikisYapar || kalemId === undefined) return { cikis: null };
       return cikis(kalemId).catch((h: unknown) => { throw new CikisYazilamadi(`Sevkiyata bırakıldı, ${h instanceof ApiHatasi ? `çıkış yazılamadı: ${kayitHatasi(h)}` : 'çıkışın yazıldığı doğrulanamadı.'} Satırda Gönder duruyorsa oradan deneyin.`); });
     },
-    onSuccess: (c) => {
+    onSuccess: ({ cikis: c, vazgecildi }) => {
+      if (vazgecildi) {
+        // Son çıkışta pencere açık kalır: kişi adedi azaltıp yeniden deneyebilir. Bırakılan kalemin penceresi eskidi, satırdan yeniden açılır.
+        if (g.kalemId === null) { bildir('bilgi', 'Sevkiyata bırakıldı, çıkış yapılmadı. Satırdaki "Sevk et" ile çıkarabilirsiniz.'); kapat(); }
+        return;
+      }
       bildir('tamam', c === null ? 'Sevkiyata bırakıldı.' : [urun ? (cikacak === null ? 'Son çıkış yapıldı' : `${cikacak} adet sevk edildi`) : cikacak === null ? 'Fasona gönderildi' : `${cikacak} adet fasona gönderildi`, g.firma].filter(Boolean).join(' · '));
       for (const u of c?.uyarilar ?? []) bildir('bilgi', u);
       kapat();
@@ -112,6 +125,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
             : <Dugme tur="birincil" simge="upload" yukleniyor={k.isPending} disabled={!gecerli || !cikisYapar} onClick={() => k.mutate(null)}>{urun ? 'Sevk et' : 'Gönder'}</Dugme>}
         </div>
       </div>
+      {fazla.pencere}
     </Pencere>
   );
 }

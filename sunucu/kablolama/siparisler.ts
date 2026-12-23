@@ -70,6 +70,9 @@ export function siparislerBaglari(): Bag[] {
     bag('sipariş onaylandı -> proje ve emir açılışı', siparisOnaylandiDinle, uretimEmirleri.siparisOnaylandiAc),
     bag('sipariş onayı geri alındı -> emirler kalemden çözülür', siparisOnayiGeriAlindiDinle, uretimEmirleri.siparisOnayiGeriAlindiCoz),
     bag('sipariş iptal edildi -> dokunulmamış emirler iptal', siparisIptalEdildiDinle, uretimEmirleri.siparisIptalEdildiIptal),
+    // 4819: ayırma eşitlemesinden önce: satış satırı kilidi ayırma kilidinden önce alınır, depo çıkışı da bu sırayladır; ters sıra ikisini
+    // birbirine kilitlerdi.
+    bag('sipariş değişti -> sevkiyat sipariş kalemi', siparisDegistiDinle, sevkiyat.siparisDegistiYansit),
     // 3429-3 F2: "Stoktan" kalemin depoya ayırma isteği siparişin her değişikliğinde (açılış, düzenleme, her durum geçişi) eşitlenir: onayda açılır,
     // onay geri alınınca, iptalde ve kapanışta kapanır. Yeni sürüm (SIP-40) kalem, miktar ve yolu değiştirmez. Eşitleme tekrarlanabilir.
     bag('sipariş değişti -> stok ayırma isteği', siparisDegistiDinle, siparisStokAyirmasi),
@@ -88,7 +91,6 @@ export function siparislerBaglari(): Bag[] {
       ]))),
     // 4323 a: parti emri teslim takvimi satırına bağlıdır; bağlı satırın adedi sipariş düzenlemesinde değişmez.
     bag('emre bağlı teslim takvimi satırları -> sipariş düzenleme', takvimEmirCozucusu, uretimEmirleri.emreBagliTakvimSatirlari),
-    bag('sipariş değişti -> sevkiyat sipariş kalemi', siparisDegistiDinle, sevkiyat.siparisDegistiYansit),
     bag('talebe bağlı kalemler -> sipariş iptali', bagliTalepCozucusu, satisSatiriAcikTalepleriKilitle),
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
     bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),

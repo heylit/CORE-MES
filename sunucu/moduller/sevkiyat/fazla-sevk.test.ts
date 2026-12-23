@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -241,6 +242,47 @@ describe('sevkiyat: siparişten fazla sevkin onayı (4819, gerçek PostgreSQL)',
     assert.deepEqual(ters.map((r) => r.durum).sort(), [200, 409], JSON.stringify(ters.map((r) => r.govde)));
     assert.equal(sorulan(ters.find((r) => r.durum === 409)!).length, 2);
     assert.deepEqual((await Promise.all([x1, x2, y1, y2].map(isteMi))).filter(Boolean).length, 2);
+  });
+
+  // Satış satırının kilidini tutar, istekleri sırayla kuyruğa sokar, sonra bırakır: önce giren istek ötekinin elindeki kilidi isterken
+  // öteki de onunkini bekler, PostgreSQL birini keser. Kesilen komut yinelenmezse 503 döner.
+  const kilitlenmeKur = async (satirId: number, istekler: readonly (() => Promise<Yanit>)[]): Promise<Yanit[]> => {
+    const giden: Promise<Yanit>[] = [];
+    await o().sahip.tx(async (db) => {
+      await islemKilidiAl(db, 'sevkiyat-siparis-kalemi', satirId);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      const n = async () => (await o().sahip.tek<{ n: number }>(
+        `WITH RECURSIVE z(pid) AS (SELECT $1::int UNION SELECT a.pid FROM pg_stat_activity a JOIN z ON z.pid = ANY(pg_blocking_pids(a.pid))) SELECT count(*)::int - 1 AS n FROM z`, [pid]))!.n;
+      for (const g of istekler) {
+        giden.push(g());
+        for (let i = 0; i < 400 && await n() < giden.length; i += 1) await new Promise((r) => { setTimeout(r, 25); });
+        assert.equal(await n(), giden.length, 'istek kilitte beklemeli');
+      }
+    });
+    return Promise.all(giden);
+  };
+
+  test('Risk K2: kalemi satış satırından önce kilitleyen serbest bırakma ve iş iptali, fazla sevk denetimiyle kilitlenince yinelenir', async () => {
+    const [s, ikinci] = [await siparis(10), await siparis(10)];
+    const a = await kalem(s, 4);
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET serbest_zamani = NULL, tasima = NULL WHERE id = $1', [a]);
+    const anahtarlar = [`kalem:${a}`, `siparis:${ikinci.satirId}`];
+    const [plan, birak] = await kilitlenmeKur(ikinci.satirId, [
+      () => istek('POST', '/sevkiyat/tum-isler/plana-al', { anahtarlar, tarih: gun(1), erkenGerekce: null }),
+      () => istek('POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar, tasima: 'biz', erkenGerekce: null }),
+    ]);
+    assert.equal(tamam(plan!).isIdleri?.length, 2);
+    assert.equal(birak!.durum, 409, JSON.stringify(birak!.govde));
+
+    const t = await siparis(10);
+    const k = await kalem(t, 4);
+    const isId = tamam(await iseCevir(k)).is!.id;
+    const [cevir, iptal] = await kilitlenmeKur(t.satirId, [() => iseCevir(k), () => istek('POST', `/sevkiyat/isler/${isId}/iptal-et`)]);
+    tamam(iptal!);
+    assert.equal(cevir!.durum, 409, JSON.stringify(cevir!.govde));
+    // İptal edilen işin yükü tek yeni açık kalemdir.
+    const acik = await o().sahip.sorgu('SELECT id FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL', [t.satirId]);
+    assert.equal(acik.length, 1);
   });
 
   test('K10, T11: firmanın aldığı ve firmaya bırakılmış kalem araç yolunda sayılır; bırakılmamış ya da kaldırılmış kalem sayılmaz', async () => {

@@ -11,6 +11,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { tasimaGovdesi } from './hafta-gorunumu.ts';
 
 // Sunucuda tekrar korumalı komut (kayıt açan ve durum değiştiren uçlar): cevabı yitirilen gönderim aynı kimlikle yeniden
@@ -204,16 +205,19 @@ export function useKalemKomutu() {
 }
 
 // Depo son çıkışı stok ucudur (960, 965 a); stok modülü sevkiyatı ithal ettiği için çağrı burada, döngü olmasın diye.
-// Kabul stoktaki mal kabul ekranında kalemle açılır.
+// Kabul stoktaki mal kabul ekranında kalemle açılır. 4819: çıkan adet siparişi aşıyorsa önce sorulur; çağıran `pencere`yi çizer, vazgeçilen
+// çıkışın sonucu null'dır.
 export const kabulYolu = (kalemId: number): string => `/stok/mal-kabul?sevkKalemi=${kalemId}`;
 export function useDepoCikisi() {
   const istemci = useQueryClient();
-  return useMutation({
-    mutationFn: (kalemId: number) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, {}),
+  const { sor, pencere } = useFazlaSevkOnayi('Vazgeçerseniz çıkış yapılmaz.');
+  const komut = useMutation({
+    mutationFn: (kalemId: number) => sor((fazlaOnayi) => korumaliPost<DepoCikisCevabi>(`/stok/depo-sevk/${kalemId}/cikis`, fazlaOnayi ? { fazlaOnayi } : {})),
     onSuccess: () => {
       for (const anahtar of [['sevkiyat', 'tum-isler'], ['stok']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });
+  return { ...komut, pencere };
 }
 
 export function useNoktaKomutu() {

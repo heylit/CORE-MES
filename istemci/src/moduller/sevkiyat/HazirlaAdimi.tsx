@@ -57,7 +57,11 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
     if (fazlalilar.length > 0) {
       try {
         const c = await fazlaSevk.sor((fazlaOnayi) => planaAl.mutateAsync({ anahtarlar: fazlalilar.map((b) => `kalem:${String(b.id)}`), tarih, erkenGerekce: null, fazlaOnayi }));
-        if (c !== null) for (const b of fazlalilar) eklenen.add(b.id);
+        if (c !== null) {
+          // Noktası arada silinen firmanın kalemine iş açılmaz; eklenmiş sayılmaz, seçili kalır.
+          for (const b of fazlalilar) if (!c.noktasiz.includes(b.id)) eklenen.add(b.id);
+          if (c.noktasiz.length > 0) hatalar.push(`${String(c.noktasiz.length)} kalemin firmasının sevk noktası yok; noktayı tanımlayıp yeniden ekleyin.`);
+        }
       } catch (h) {
         hatalar.push(hataIletisi(h, 'İş eklenemedi'));
       }

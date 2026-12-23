@@ -85,6 +85,30 @@ describe('Depo sevk', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depo-sevk/33/cikis')?.govde).toEqual({ adet: 15 }));
   });
 
+  it('4819: satış kaleminin çıkışı siparişi aşarsa önce sorulur; vazgeçilince hiçbir ileti çıkmaz, onaylanınca görülen fazlayla yazılır', async () => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/depo-sevk': () => json(200, { satirlar: [satir({ kalemId: 35, is: 'cikis', kaynak: 'siparis' })] } satisfies DepoSevkCevabi),
+      'POST /stok/depo-sevk/35/cikis': (govde) => ((govde as { fazlaOnayi?: unknown }).fazlaOnayi ? json(200, { kalemId: 35, hareketIdler: [7] }) : json(409, {
+        kod: 'ONAY_GEREKLI', mesaj: 'Siparişten fazla sevk onay ister.', ayrinti: { fazlaSevk: [{
+          satirId: 31, takvimId: 4, siparisNo: 'ORN-SIP-1', kalemSira: 1, teslimSira: 2, teslimSayisi: 3, birim: 'adet', siparis: 30, onceki: 0, simdiki: 40, satirdaSayilan: 0, fazla: 10,
+        }] },
+      })),
+    });
+    ac('/stok/depo-sevk');
+    const dugme = within(await screen.findByRole('table', { name: 'Son çıkış bekleyen' })).getByRole('button', { name: 'Çıkışı yap' });
+    fireEvent.click(dugme);
+    const p = await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' });
+    expect(p.textContent).toContain('Teslim 2/3');
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(dugme.hasAttribute('disabled')).toBe(false));
+    expect(screen.queryByRole('dialog', { name: 'Siparişten fazla sevk' })).toBeNull();
+    expect(screen.queryByText(/Son çıkış yapıldı|onay ister/)).toBeNull();
+    fireEvent.click(dugme);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText('Son çıkış yapıldı · Örnek Firma B.')).toBeTruthy();
+    expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([{}, {}, { fazlaOnayi: [{ satirId: 31, takvimId: 4, fazla: 10 }] }]);
+  });
+
   it('yetkisiz okuyucu listeyi görür, çıkış ve kabul düğmesi görmez', async () => {
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler] }, { 'GET /stok/depo-sevk': () => json(200, LISTE) });
     ac('/stok/depo-sevk');

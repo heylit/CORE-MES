@@ -66,7 +66,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
   const cikisYap = (k: TumIsSatiri) => {
     if (k.kalemId === null) return;
     cikis.mutate(k.kalemId, {
-      onSuccess: (c) => { bildir('tamam', 'Son çıkış yapıldı.'); for (const u of c.uyarilar ?? []) bildir('bilgi', u); },
+      onSuccess: (c) => { if (c === null) return; bildir('tamam', 'Son çıkış yapıldı.'); for (const u of c.uyarilar ?? []) bildir('bilgi', u); },
       onError: (h) => bildir('hata', hataIletisi(h, 'Çıkış yapılamadı')),
     });
   };
@@ -142,6 +142,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
         </section>
       )}
       <p className="tc-sevkiyat-ince"><Link to="/stok/depo-sevk">Stok › Depo sevk</Link> bütün günlerin çıkış ve kabullerini gösterir.</p>
+      {cikis.pencere}
       <Pencere acik={irsaliye !== null} kapat={() => setIrsaliye(null)} baslik="İrsaliye no"
         alt={<><Dugme onClick={() => setIrsaliye(null)}>Vazgeç</Dugme><Dugme tur="birincil" yukleniyor={isKomutu.isPending} onClick={irsaliyeYaz}>Kaydet</Dugme></>}>
         <p><b>{irsaliye ? isBasligi(irsaliye.is, noktalar) : ''}</b> durağının irsaliye numarası. Logo'daki satış irsaliyesiyle bu numarayla eşleşir.</p>

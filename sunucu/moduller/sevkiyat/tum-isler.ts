@@ -4,7 +4,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { ElleKalemGovdesi, SerbestBirakGovdesi, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { ElleKalemGovdesi, FazlaSevkOnayi, SerbestBirakGovdesi, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { acikSevkFaturaNolari } from '../finans/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -18,7 +18,8 @@ import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
   kalanSevk, sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type SevkKalani,
 } from './kurallar.ts';
-import { ANA_KALEMI_ACIK, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
+import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
+import { ANA_KALEMI_ACIK, CIKAN_ADET_GEREKLI, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
@@ -583,14 +584,18 @@ export const urunKalemininEmri = (db: Db, id: number): Promise<number | null> =>
 export const hareketsizFasonAdimi = (db: Db, id: number): Promise<number | null> => sorgu.hareketsizFasonAdimi(db, id);
 // cikan: ürün kaleminde stoktan düşen adet (4726). Erken çıkışta kalemin adedinden az olabilir ya da kalemin adedi yoktur; kalem çıkan
 // adedi taşır, adedi bilinen kalemin kalanı yeni kalemde bekler. Verilmezse (stoğu izlenmeyen ürün) adet değişmez.
-export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null): Promise<void> {
+// 4819: siparişten fazla sevk çıkan adetle denetlenir; araçla giden kalem de, çünkü erken bırakılanın adedi işe girdikten sonra belli olur.
+// Adedi bilinmeden çıkan ürün emir bitince bütün sağlamı alır ve fazlası hiç sorulmazdı; siparişe bağlıysa adet istenir.
+export async function depoCikisiYaz(db: Db, kisiId: number, id: number, cikan: string | null = null, fazlaOnayi?: FazlaSevkOnayi): Promise<void> {
   const k = await depoKalemiAl(db, id, 'cikis');
+  if (k.kaynak === 'urun' && k.adet === null && cikan === null && (await kalemlerinSatisSatirlari(db, [id])).length > 0) throw dogrulama(CIKAN_ADET_GEREKLI, 'adet');
   if (k.kaynak === 'urun' && cikan !== null) {
     const kalan = k.adet === null ? null : kalanSevk(k.adet, [{ adet: cikan }]);
     await sorgu.kalemAdediYaz(db, id, cikan);
     if (kalan !== null) await sorgu.kalanKalemiAc(db, id, kalan);
   }
   await sorgu.depoYaz(db, id, kisiId, null, true);
+  await fazlaSevkDenetle(db, kisiId, [id], fazlaOnayi);
 }
 // Çıkışın geri alınması: stok hareketini geri alan çağırır, kalem yeniden depoda bekler (tetik durur). Emri süren ürünün adedi yeniden
 // bilinmez olur; emir bitince dolar.
