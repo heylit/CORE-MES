@@ -323,8 +323,9 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     });
     const pencere = await pencereAc();
     await okut(pencere, 'MLZ:901');
+    expect(await within(pencere).findByText('Okunuyor')).toBeTruthy();
     await okut(pencere, 'T2');
-    expect(await within(pencere).findByText('1 okutma sırada')).toBeTruthy();
+    expect(await within(pencere).findByText('Okunuyor · 1 okutma sırada')).toBeTruthy();
     fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
     expect(await screen.findByText('1 okutma işlenmedi, yeniden okut: T2')).toBeTruthy();
     await act(async () => { birak(); await Promise.resolve(); });
