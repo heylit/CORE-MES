@@ -18,6 +18,8 @@ export { siparisNetTeslimleri, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGe
 // 4839: yanlış birimle yazılmış eski fason teslimleri (stok, Eski kayıtlar).
 export { siparisTeslimleriniKilitle, teslimKayitlari, teslimleriDuzelt } from './servis.ts';
 export type { TeslimKaydi } from './sorgular.ts';
+// 4829: Kalite Merkezi'nin Red kararı iade edilen lotun siparişteki karşılığını okur ve eksi teslimi yazar.
+export { iadeBeklentileri, iadeHazirla, type IadeYazimi } from './servis.ts';
 // 4827: siparişten fazla gelen satırlar, fazlayı oluşturan teslimler ve "Fazla doğru" kaydı.
 export { ayniBildirimler, onaylananFazlalariYaz, siparisFazlalari, siparisFazlasiniKabulEt, type SiparisFazlasi } from './fazla.ts';
 export { FAZLA_DEGISTI, FAZLA_YOK } from './fazla-kurallar.ts';

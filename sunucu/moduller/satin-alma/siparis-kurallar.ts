@@ -1,7 +1,7 @@
 // 3574-1: sipariş satırları. Sipariş verilirken her kalem bir ya da birden çok firmaya pay olarak gider; firma, miktar, birim fiyat
 // ve satır termini siparişte girilir. Saf kurallar: talebin yeni hâlini kurar, onay gerekip gerekmediğini söyler (S1 a).
 import type { SiparisDegisikligiOgesi, SiparisDegistirYazimi, SiparisVerYazimi, Talep, TalepYazimi } from '#paylasilan/sozlesme/satin-alma.ts';
-import { kararGecerliOnayliMi } from './kurallar.ts';
+import { kararGecerliOnayliMi, teslimKaydiVarMi } from './kurallar.ts';
 
 export const SIPARIS_ILETILERI = {
   // SAT-3574-1 K1
@@ -294,6 +294,7 @@ export const DEGISIKLIK_ILETILERI = {
   degisiklikYok: 'Değişiklik yok.',
   irsaliyeli: (no: string, alanlar: string) => `${no}: Logo'da irsaliyeli siparişte ${alanlar} değişmez; yalnız notlar, teslim yeri, yöntemi ve şekli. Kalan için "Kalanı kapat".`,
   teslimdenAz: (ad: string, teslim: string) => `${ad}: miktar teslim alınan ${teslim} altına inmez.`,
+  iadeliIptal: (ad: string) => `${ad}: gelen mal tedarikçiye iade edildi, teslim kaydı durduğu için satır silinmez. Yenisi gelmeyecekse sipariş Logo'dayken "Kalanı kapat" kullanılır.`,
   teslimliBirim: (ad: string) => `${ad}: teslim alınmış satırın birimi değişmez.`,
   faturaliFiyat: (ad: string) => `${ad}: faturası eşlenmiş satırın birim fiyatı değişmez.`,
   faturaliIptal: (ad: string) => `${ad}: faturası eşlenmiş satır iptal edilemez; kalanı düşürülebilir.`,
@@ -308,7 +309,7 @@ export const DEGISIKLIK_ILETILERI = {
 
 export interface DegisecekSatir {
   kalemId: string; kalemAdi: string; miktar: string; birim: string; birimFiyat: string | null; beklenenTeslim: string | null; notlar: string;
-  teslimAlinan: string | null; faturali: boolean; kademeli: boolean;
+  teslimAlinan: string | null; iadeEdilen?: string | null; faturali: boolean; kademeli: boolean;
 }
 export interface DegisecekSiparis {
   no: string; talepDurumu: Talep['durum'];
@@ -341,7 +342,7 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
   if ((s.logo?.iptalDurumu ?? null) !== null || (s.logo?.kapatmaDurumu ?? null) !== null) return DEGISIKLIK_ILETILERI.kapali(s.no);
   const gelen = new Map(g.satirlar.map((x) => [x.kalemId, x]));
   if (gelen.size !== g.satirlar.length || gelen.size !== s.satirlar.length || s.satirlar.some((x) => !gelen.has(x.kalemId))) return DEGISIKLIK_ILETILERI.satirlarEksik;
-  const irsaliyeli = (s.logo?.kayitNo ?? null) !== null && s.satirlar.some((x) => say(x.teslimAlinan) > 0);
+  const irsaliyeli = (s.logo?.kayitNo ?? null) !== null && s.satirlar.some(teslimKaydiVarMi);
   const ozet: SiparisDegisikligiOgesi[] = [];
   const nedenler: string[] = [];
   const kilitli: string[] = [];
@@ -357,6 +358,8 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
       if (say(teslim) > 0) {
         oge('iptal', r, sade(r.miktar), sade(teslim));
         satirlar.push({ kalemId: r.kalemId, miktar: teslim, birim: r.birim, birimFiyat: r.birimFiyat ?? '0', beklenenTeslim: r.beklenenTeslim, notlar: r.notlar });
+      } else if (teslimKaydiVarMi(r)) {
+        return DEGISIKLIK_ILETILERI.iadeliIptal(r.kalemAdi);
       } else {
         oge('iptal', r, sade(r.miktar), null);
         silinecekKalemler.push(r.kalemId);
@@ -376,7 +379,7 @@ export function siparisDegisikligiKur(s: DegisecekSiparis, g: DegistirGovdesi): 
       if (irsaliyeli) kilitli.push('miktar');
     }
     if (y.birim !== r.birim) {
-      if (say(teslim) > 0) return DEGISIKLIK_ILETILERI.teslimliBirim(r.kalemAdi);
+      if (teslimKaydiVarMi(r)) return DEGISIKLIK_ILETILERI.teslimliBirim(r.kalemAdi);
       oge('birim', r, r.birim, y.birim, true);
       nedenler.push(`Birim değişikliği: ${r.kalemAdi} ${r.birim} → ${y.birim}`);
       if (irsaliyeli) kilitli.push('birim');

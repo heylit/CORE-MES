@@ -37,9 +37,9 @@ export type FazlaHedefi = z.output<typeof fazlaSorgusu>;
 export const satisFazlaSorgusu = z.object({ satisSatirId: kimlik });
 export type SatisFazlaSorgusu = z.input<typeof satisFazlaSorgusu>;
 
-// Fazlayı oluşturan hareketler, en yenisi üstte. `engel` belgenin neden düzeltilemediğidir; düzeltilebiliyorsa null.
+// Fazlayı oluşturan hareketler, en yenisi üstte. İade, kalite kararıyla tedarikçiye giden ve teslimden düşen miktardır (artı yazılır). `engel` belgenin neden düzeltilemediğidir; düzeltilebiliyorsa null.
 export const fazlaHareketi = z.object({
-  anahtar: z.string(), tur: z.enum(['teslim', 'bildirim', 'sevk']), belgeNo: z.string().nullable(), malKabulId: z.number().int().nullable(),
+  anahtar: z.string(), tur: z.enum(['teslim', 'iade', 'bildirim', 'sevk']), belgeNo: z.string().nullable(), malKabulId: z.number().int().nullable(),
   miktar: ondalikMetinSemasi, birim: z.string(), zaman: zamanSemasi, kisiAd: z.string().nullable(), engel: z.string().nullable(),
   // Yalnız sevkte: işinin günü ve durumu (işsizse null), ürünün emri ve bağlı olduğu teslim ("1/2").
   sevk: z.object({

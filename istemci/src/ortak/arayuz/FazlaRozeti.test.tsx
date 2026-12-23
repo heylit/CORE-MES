@@ -105,6 +105,16 @@ describe('fazla rozeti ve penceresi (4827)', () => {
     expect(satir).not.toHaveBeenCalled();
   });
 
+  it('4829: tedarikçiye iade eksi satırla yazılır ve "düzeltin" yolu sayılmaz', async () => {
+    const iade = { ...AYRINTI.hareketler[1]!, anahtar: 'iade:1', tur: 'iade' as const, miktar: '3', engel: null };
+    goster({ ayrinti: { ...AYRINTI, hareketler: [iade, { ...AYRINTI.hareketler[1]! }] } });
+    const p = await ac();
+    const [bir] = within(p.getByRole('list', { name: 'Fazlayı oluşturan kayıtlar' })).getAllByRole('listitem');
+    expect(bir!.textContent).toContain('-3 adet');
+    expect(bir!.textContent).toContain('tedarikçiye iade');
+    expect(p.queryByText(/düzelt/i)).toBeNull();
+  });
+
   it('"Fazla doğru" kişinin gördüğü sayıyı ve notu gönderir; ekran verisini yeniden okur', async () => {
     const { istekler, degisti } = goster();
     const p = await ac();

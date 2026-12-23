@@ -15,7 +15,7 @@ import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.t
 import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
-import { KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
+import { IadeBekliyor, KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 import { gidisFazlasiMetni } from '#paylasilan/fazla-miktari.ts';
@@ -86,7 +86,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
       <SayfaBasligi
         baslik={s.orderNo || 'Sipariş'}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}<SiparisFazlasi fazlalar={s.fazlalar} />{(d?.fason?.adimlar ?? []).map((a) => a.gidisFazlasi && <Rozet key={a.isEmriId} ton={a.gidisFazlasi.onay === null ? 'uyari' : 'pasif'}>{gidisFazlasiMetni(a.gidisFazlasi)}</Rozet>)}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
+        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}<IadeBekliyor iadeler={s.iadeler} /><SiparisFazlasi fazlalar={s.fazlalar} />{(d?.fason?.adimlar ?? []).map((a) => a.gidisFazlasi && <Rozet key={a.isEmriId} ton={a.gidisFazlasi.onay === null ? 'uyari' : 'pasif'}>{gidisFazlasiMetni(a.gidisFazlasi)}</Rozet>)}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.
@@ -99,7 +99,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
       />
       <OzetSeridi etiket={`${s.orderNo || 'Sipariş'} özeti`}>
         <SayiKarti baslik="Teslim" simge="truck" metin={`${String(s.gelenKalem)}/${String(s.kalem)} kalem`} altMetin={s.teslim ? `Tamamlandı ${fmtDate(s.teslim)}` : s.teslimVar ? 'Kısmi teslim var' : 'Teslim yok'} />
-        <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? kalanGun(dayDiff(todayStr(), s.termin)) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
+        <SayiKarti baslik="Beklenen teslim" simge="calendar" {...(s.termin ? { metin: fmtDate(s.termin) } : { sayi: null })} altMetin={s.teslim ? 'Teslim edildi' : s.gecikme !== null ? `${String(s.gecikme)} gün gecikti` : s.termin ? (s.iadeler.length > 0 && s.termin < todayStr() ? 'İade edilenin yenisi bekleniyor' : kalanGun(dayDiff(todayStr(), s.termin))) : 'Termin yok'} {...(s.gecikme !== null && !s.teslim ? { ton: 'hata' as const, sayi: s.gecikme } : {})} />
         {fiyatGorur && <SayiKarti baslik="Tutar" simge="lira" {...(s.tutar === null ? { sayi: null } : { metin: money(s.tutar, 'TRY', 0) })} altMetin="KDV hariç" />}
         <SayiKarti baslik="Ödeme" simge="clock" {...(d ? { metin: d.o.q.payDays ? `${String(d.o.q.payDays)} gün` : 'Peşin', altMetin: `${d.o.q.payDays ? 'Vade' : 'Teslimde'}, ${d.o.q.advancePct ? `%${String(d.o.q.advancePct)} avans` : 'avanssız'}` } : { sayi: null })} />
       </OzetSeridi>
