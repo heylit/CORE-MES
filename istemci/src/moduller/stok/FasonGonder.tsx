@@ -1,4 +1,5 @@
 // 4708: fasona gönderme penceresi. Depo işleri, Üretim emri işleri ve Depo sevk listesi aynı pencereyi açar; adet burada yazılır.
+// 4746: biten ürünün son çıkışı da bu penceredir; az yazılan adedin kalanı sevkiyata bırakılacak olarak bekler.
 // Bırakılmamış gidişte taşıma da seçilir: firma alırsa yazılan adet aynı hamlede çıkar, biz götürürsek araç beklenir.
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -18,6 +19,8 @@ export interface FasonGonderimi {
   siparis?: string | null;
   // null: gidecek adet bilinmiyor; alan çizilmez, sunucu o an gidecek adedi yazar.
   adet: number | null; adetSabit: boolean; erken: boolean;
+  // Ürün çıkışı: adet bilinmiyorsa (bitmemiş emrin erken çıkışı) boş bırakılabilir, eldeki kadarı çıkar.
+  urun?: boolean;
 }
 
 const emirAdi = (no: string | null, opNo: number | null): string | null => (no === null ? null : opNo === null ? no : isEmriNumarasi(no, opNo));
@@ -27,12 +30,12 @@ export function isSatirindanGonderim(s: IsSatiri, kalemId: number | null): Fason
   if (kalemId === null && s.birak == null) return null;
   return {
     birak: kalemId === null ? s.birak ?? null : null, kalemId, emir: s.emir ? emirAdi(s.emir.no, s.emir.opNo) : null, parca: s.malzeme, firma: s.nereye,
-    siparis: s.no === s.emir?.no ? null : s.no, adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
+    ...(s.urunCikisi === true ? { urun: true } : { siparis: s.no === s.emir?.no ? null : s.no }), adet: adetSayisi(s.miktar), adetSabit: s.adetSabit === true, erken: s.durum === 'Erken',
   };
 }
 export const sevkSatirindanGonderim = (s: DepoSevkSatiri): FasonGonderimi => ({
   birak: null, kalemId: s.kalemId, emir: emirAdi(s.emirNo, s.opNo), parca: s.malzemeAd, firma: s.firmaAd,
-  adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken,
+  adet: adetSayisi(s.adet), adetSabit: s.adetSabit === true, erken: s.erken, ...(s.kaynak === 'urun' ? { urun: true } : {}),
 });
 
 export function useFasonGonder(): { ac: (g: FasonGonderimi) => void; pencere: ReactNode } {
@@ -51,9 +54,10 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
   const cikisYapar = useIslem('stok.cikis');
   const [metin, setMetin] = useState(g.adet === null ? '' : String(g.adet));
   const enCok = g.adet;
-  const adetYazilir = cikisYapar && enCok !== null && !g.adetSabit;
+  const urun = g.urun === true;
+  const adetYazilir = cikisYapar && (enCok !== null || urun) && !g.adetSabit;
   const yazilan = /^\d+$/.test(metin.trim()) ? Number(metin) : null;
-  const gecerli = !adetYazilir || (yazilan !== null && yazilan >= 1 && yazilan <= enCok);
+  const gecerli = !adetYazilir || (enCok === null && metin.trim() === '') || (yazilan !== null && yazilan >= 1 && (enCok === null || yazilan <= enCok));
   const cikacak = adetYazilir ? yazilan : enCok;
   const k = useMutation({
     mutationFn: async (tasima: Tasima | null): Promise<DepoCikisCevabi | null> => {
@@ -64,7 +68,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
       return cikis(kalemId).catch((h: unknown) => { throw new CikisYazilamadi(`Sevkiyata bırakıldı, ${h instanceof ApiHatasi ? `çıkış yazılamadı: ${kayitHatasi(h)}` : 'çıkışın yazıldığı doğrulanamadı.'} Satırda Gönder duruyorsa oradan deneyin.`); });
     },
     onSuccess: (c) => {
-      bildir('tamam', c === null ? 'Sevkiyata bırakıldı.' : [cikacak === null ? 'Fasona gönderildi' : `${cikacak} adet fasona gönderildi`, g.firma].filter(Boolean).join(' · '));
+      bildir('tamam', c === null ? 'Sevkiyata bırakıldı.' : [urun ? (cikacak === null ? 'Son çıkış yapıldı' : `${cikacak} adet sevk edildi`) : cikacak === null ? 'Fasona gönderildi' : `${cikacak} adet fasona gönderildi`, g.firma].filter(Boolean).join(' · '));
       for (const u of c?.uyarilar ?? []) bildir('bilgi', u);
       kapat();
     },
@@ -78,13 +82,15 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
     },
   });
-  const ipucu = enCok !== null && yazilan !== null && gecerli && yazilan < enCok ? `Kalan ${enCok - yazilan} adet bu listede bekler.`
+  const ipucu = urun ? (enCok === null ? 'Emir bitmedi. Boş bırakılırsa eldeki kadarı çıkar.'
+    : yazilan !== null && gecerli && yazilan < enCok ? `Kalan ${enCok - yazilan} adet "Sevkiyata bırakılacak" olarak bu listede bekler.` : `Çıkmayı bekleyen ${enCok} adet. Azaltabilirsiniz.`)
+    : enCok !== null && yazilan !== null && gecerli && yazilan < enCok ? `Kalan ${enCok - yazilan} adet bu listede bekler.`
     : g.erken ? `Erken bırakılan ${enCok ?? 0} adet. Azaltabilirsiniz.` : `Üretilip henüz gönderilmeyen ${enCok ?? 0} adet. Azaltabilirsiniz.`;
   const secenek = (tasima: Tasima, simge: 'truck' | 'building', ad: string) => (
     <Dugme simge={simge} yukleniyor={k.isPending && k.variables === tasima} disabled={k.isPending || (tasima === 'firma' && !gecerli)} onClick={() => k.mutate(tasima)}>{ad}</Dugme>
   );
   return (
-    <Pencere acik kapat={kapat} baslik="Fasona gönder">
+    <Pencere acik kapat={kapat} baslik={urun ? 'Sevk et' : 'Fasona gönder'}>
       <div className="tc-stok-form">
         <BilgiListesi satirlar={[
           ['Emir', g.emir], ['Parça', g.parca], ['Firma', g.firma],
@@ -92,8 +98,8 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
           ...(!adetYazilir && enCok !== null ? [['Gidecek adet', String(enCok)] as const] : []),
         ]} />
         {adetYazilir && (
-          <Girdi etiket="Gidecek adet" inputMode="numeric" value={metin} onChange={(e) => setMetin(e.target.value)} required
-            ipucu={ipucu} hata={gecerli ? undefined : `1 ile ${enCok} arasında tam sayı yazın.`} />
+          <Girdi etiket="Gidecek adet" inputMode="numeric" value={metin} onChange={(e) => setMetin(e.target.value)} required={enCok !== null}
+            ipucu={ipucu} hata={gecerli ? undefined : enCok === null ? 'Tam sayı yazın ya da boş bırakın.' : `1 ile ${enCok} arasında tam sayı yazın.`} />
         )}
         {g.adetSabit && <p className="tc-stok-bilgi">Bu gidiş daha önce yazılmış; aynı adetle çıkar.</p>}
         {g.kalemId === null && (
@@ -103,7 +109,7 @@ function FasonGonderPenceresi({ g, kapat }: { g: FasonGonderimi; kapat: () => vo
           {/* Taşımanın varsayılanı yok: iki seçenek eşit ağırlıkta (yanlış seçim sevkiyatı yanıltır). */}
           {g.kalemId === null
             ? <>{secenek('biz', 'truck', 'Biz götürürüz')}{secenek('firma', 'building', 'Firma alır')}</>
-            : <Dugme tur="birincil" simge="upload" yukleniyor={k.isPending} disabled={!gecerli || !cikisYapar} onClick={() => k.mutate(null)}>Gönder</Dugme>}
+            : <Dugme tur="birincil" simge="upload" yukleniyor={k.isPending} disabled={!gecerli || !cikisYapar} onClick={() => k.mutate(null)}>{urun ? 'Sevk et' : 'Gönder'}</Dugme>}
         </div>
       </div>
     </Pencere>

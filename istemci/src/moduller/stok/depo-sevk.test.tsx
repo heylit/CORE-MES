@@ -69,6 +69,22 @@ describe('Depo sevk', () => {
     expect(govde.satirlar).toEqual([expect.objectContaining({ malzemeId: 922, miktar: '15', siparisSatirId: 5, sevkKalemiId: 32 })]);
   });
 
+  it('4746: ürün çıkışında adet pencerede yazılır; elle iş tek basışla çıkar', async () => {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/depo-sevk': () => json(200, { satirlar: [satir({ kalemId: 33, is: 'cikis', kaynak: 'urun', uretimEmriId: 12, emirNo: 'DENEME-UE-12' }), satir({ kalemId: 34, is: 'cikis', kaynak: 'elle' })] } satisfies DepoSevkCevabi),
+      'POST /stok/depo-sevk/33/cikis': () => json(200, { kalemId: 33, hareketIdler: [7] }), 'POST /stok/depo-sevk/34/cikis': () => json(200, { kalemId: 34, hareketIdler: [] }),
+    });
+    ac('/stok/depo-sevk');
+    const [urun, elle] = within(await screen.findByRole('table', { name: 'Son çıkış bekleyen' })).getAllByRole('button', { name: 'Çıkışı yap' });
+    fireEvent.click(elle!);
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/depo-sevk/34/cikis')).toBe(true));
+    fireEvent.click(urun!);
+    const pencere = await screen.findByRole('dialog', { name: 'Sevk et' });
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Gidecek adet/ }), { target: { value: '15' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sevk et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/depo-sevk/33/cikis')?.govde).toEqual({ adet: 15 }));
+  });
+
   it('yetkisiz okuyucu listeyi görür, çıkış ve kabul düğmesi görmez', async () => {
     sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler] }, { 'GET /stok/depo-sevk': () => json(200, LISTE) });
     ac('/stok/depo-sevk');

@@ -35,7 +35,7 @@ import './stok.css';
 export type IsPenceresi = 'mal-kabul' | 'transfer' | 'rafa' | 'uretime' | 'parca' | 'sevk' | 'teslim' | 'komut-karti' | 'sayim' | 'seri-listeler' | 'istekler' | 'deger' | 'belgeler' | 'akis';
 export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'rafa', 'uretime', 'parca', 'sevk', 'teslim', 'komut-karti', 'sayim', 'seri-listeler', 'istekler', 'deger', 'belgeler', 'akis'];
 // Pencerenin adres parametreleri; pencere kapanınca hepsi silinir.
-export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
+export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
 // Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
 const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
@@ -63,12 +63,13 @@ export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {
 export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   // Sevkin gelen kalemi mal kabulde kalem numarasıyla dolar; sipariş satırı satırın siparişiyle.
   'kabul-et': { etiket: 'Kabul et', simge: 'truck', birincil: true, hedef: (s, id): IsHedefi => {
-    const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : id === null ? {} : { kabulSatiri: String(id) };
+    // 4746: siparişi ve sevkiyat kalemi olmayan dönüş, satırın fason işiyle.
+    const ek: Record<string, string> = s.anahtar.startsWith('sevk:') ? { sevkKalemi: s.anahtar.slice(5) } : s.anahtar.startsWith('fasonda:') ? { fasonIsEmri: s.anahtar.slice(8) } : id === null ? {} : { kabulSatiri: String(id) };
     return { pencere: 'mal-kabul', ek };
   } },
   'sevk-et': { etiket: 'Sevk et', simge: 'route', birincil: true, hedef: (s, id) => {
-    // 4708: fason gidişinde adet yazılır; ürün ve elle iş Depo sevk listesinden çıkar.
-    const g = s.tur === 'fason' && id !== null ? isSatirindanGonderim(s, id) : null;
+    // 4708, 4746: fason gidişinde ve ürün çıkışında adet yazılır; sipariş kalemi ve elle iş Depo sevk listesinden çıkar.
+    const g = (s.tur === 'fason' || s.urunCikisi === true) && id !== null ? isSatirindanGonderim(s, id) : null;
     return g === null ? { pencere: 'sevk' } : { birak: { fason: g } };
   } },
   'transfer-et': { etiket: 'Taşı', simge: 'pallet', birincil: true, hedef: () => ({ pencere: 'transfer' }) },

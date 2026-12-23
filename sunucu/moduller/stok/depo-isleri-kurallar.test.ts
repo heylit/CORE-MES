@@ -5,7 +5,7 @@ import {
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
   uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  bekleyenDonusler, emirIsi, emreVerilen, fasonaIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  bekleyenDonusler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -33,7 +33,8 @@ test('T4: her kaynağın satırı türü ve bütün alanlarıyla; fiyat ya da tu
     ...panoIsleri({ eksiBakiye: 1, kritik: 0, logoFarki: 1, logoHatasi: 0, fasondaEksik: 1 }),
     rafaYerlestirIsi(lot, null, 'ORN-A-02'),
   ];
-  for (const s of satirlar) assert.deepEqual(Object.keys(s), ALANLAR, s.anahtar);
+  // 4746: yalnız biten ürünün çıkışı işaretlidir; pencerede adet yazılır.
+  for (const s of satirlar) assert.deepEqual(Object.keys(s), [...ALANLAR, ...(s.anahtar === 'sevk:9' ? ['urunCikisi'] : [])], s.anahtar);
   assert.deepEqual(satirlar.map((s) => s.tur), ['mal_kabul', 'fason', 'sevk', 'istek', 'transfer', 'teslim', 'sayim', 'sayim', 'uyari', 'fason', 'uyari', 'uyari', 'mal_kabul']);
   assert.equal(new Set(satirlar.map((s) => s.anahtar)).size, satirlar.length, 'anahtar tekil');
   // Beklenen teslim günü geçen sipariş gecikmiştir; teslim tarihi yoksa gecikme uydurulmaz.
@@ -302,6 +303,20 @@ test('4699: gidecek kadar satır; sipariş no, firma ve adet; siparişsiz ve fir
   assert.equal(fasonaIsi(gidis4699({ asama: 'sevkiyatta', birak: null }))!.durum, 'Sevk bekliyor');
   assert.equal(fasonaIsi(gidis4699({ asama: 'depoda', birak: null })), null, 'depoda son çıkış bekleyen sevk satırıdır, ikinci satır yok');
   assert.equal(fasonaIsi(gidis4699({ gonderilen: 5, gidecek: 0, fasonda: 5, asama: null, birak: null })), null, 'hepsi gitti: satır yok');
+});
+test('4746: firmadaki parça kendi "Fasondan dönecek" satırıdır; dönüşü siparişte ya da sevkiyat kaleminde duruyorsa ikinci satır olmaz, gidiş satırı onu düşürmez', () => {
+  assert.equal(fasondanDonecekIsi(gidis4699({})), null, 'firmada parça yoksa satır yok');
+  const g = gidis4699({ gonderilen: 9, gidecek: 2, fasonda: 4, siparisler: [] });
+  const s = fasondanDonecekIsi(g)!;
+  assert.deepEqual([s.tur, s.no, s.miktar, s.nereden, s.nereye, s.aciklama, s.eylemler], ['fason', 'ORN-UE-9', '4', 'ORN Kaplama', 'Depo', 'Sipariş yok', [{ anahtar: 'kabul-et', kayitId: null }]]);
+  const anahtarlar = (l: Parameters<typeof fasonSatirlariniBirlestir>[0]) => fasonSatirlariniBirlestir(l).map((x) => x.anahtar);
+  assert.deepEqual(anahtarlar([fasonaIsi(g)!, s]), ['fasona:77', 'fasonda:77']);
+  assert.deepEqual(anahtarlar([donus4699(108), s]), ['siparis:108']);
+  const sevk = (is: 'cikis' | 'kabul', kaynak: 'fason' | 'fason-donus') => ({ ...sevkIsi({ kalemId: 56, is, kaynak, uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1, malzemeAd: 'ORN Flanş', adet: '4.0000',
+    kabulAdet: null, firmaId: 3, firmaAd: 'ORN Kaplama', tasima: 'firma', tetiklendi: Z, erken: false, siparisSatirId: null }), isEmriId: 77, fasonGidisi: is === 'cikis' });
+  assert.deepEqual(anahtarlar([sevk('kabul', 'fason-donus'), s]), ['sevk:56']);
+  assert.deepEqual(anahtarlar([sevk('cikis', 'fason'), s]), ['sevk:56', 'fasonda:77'], 'çıkmayı bekleyen gidiş dönüş değildir');
+  assert.deepEqual(anahtarlar([{ ...donus4699(109), isEmriId: 78 }, s]), ['siparis:109', 'fasonda:77'], 'başka adımın dönüşü bu adımı kapatmaz');
 });
 test('4699: depoda son çıkış bekleyen gidiş siparişin nosunu, firmasını ve adedini taşır; erken bırakılan "Erken" kalır', () => {
   const sevk = (erken: boolean) => sevkIsi({ kalemId: 55, is: 'cikis', kaynak: 'fason', uretimEmriId: 9, emirNo: 'ORN-UE-9', isEmriId: 77, opNo: 30, malzemeId: 1, malzemeAd: 'ORN Flanş', adet: '5.0000',

@@ -761,8 +761,8 @@ export const depoSevkSatiri = z.object({
 export type DepoSevkSatiri = z.output<typeof depoSevkSatiri>;
 export const depoSevkCevabi = z.object({ satirlar: z.array(depoSevkSatiri) });
 export type DepoSevkCevabi = z.output<typeof depoSevkCevabi>;
-// 4699, 4708: fason gidişinde gönderilecek adet (gidecekten az olabilir, kalan sonraki gidiştir); verilmezse o an gidecek adet yazılır.
-// Öteki kalemlerde okunmaz.
+// 4699, 4708, 4746: fason gidişinde ve ürün çıkışında çıkacak adet (gidecekten az olabilir, kalan sonraki çıkıştır); verilmezse o an
+// gidecek adet yazılır. Öteki kalemler bölünmez; farklı adet reddedilir.
 export const depoCikisGovdesi = z.object({ adet: z.number().int().positive().optional() }).strict().optional();
 export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
@@ -2542,6 +2542,8 @@ export const islerCevabi = z.object({
     birak: z.string().nullable().optional(),
     // 4708: 'sevk-et' eylemindeki fason gidişinin adedi değiştirilemez (depoSevkSatiri.adetSabit).
     adetSabit: z.boolean().optional(),
+    // 4746: 'sevk-et' biten ürünün son çıkışıdır; pencerede çıkacak adet yazılır.
+    urunCikisi: z.boolean().optional(),
   })),
   sayilar: z.record(z.enum(IS_TURLERI), z.number().int()),
   okunamayanlar: z.array(z.enum(IS_TURLERI)),
