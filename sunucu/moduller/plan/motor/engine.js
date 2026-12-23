@@ -884,7 +884,7 @@ function yerineKoy(cx,ctx,r){
   if(r.fas||!ctx.dizi||!(ctx.dizi[r.m]||ctx.sirali.has(r.id))){commit(cx,ctx,r);return;}
   const l=ctx.dizi[r.m]=ctx.dizi[r.m]||[],o=cx.byId[r.id];let i=l.length;while(i>0&&l[i-1].S>r.S)i--;
   l.splice(i,0,{id:r.id,m:r.m,S:r.S,C:r.C,su:r.su,why:r.why,aile:o.aile});
-  ctx.P[r.id]=r;ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;addUse(cx,ctx.u,cx.M[r.m],r,o.aparat);
+  ctx.P[r.id]=r;yerDegisti(cx,ctx,r.m);kisiIsi(cx,ctx,r);addUse(cx,ctx.u,cx.M[r.m],r,o.aparat);
   if(r.takim){ctx.omur=ctx.omur||{};for(const t of r.takim)ctx.omur[t.id]=t.sonra;}
 }
 /* 4818: istasyonda elle sıradaki işler, listedeki yeriyle; once: o işten önce yerleşmesi gerekenler (listede kendinden hemen önceki). Listede
@@ -1278,6 +1278,9 @@ function siraUyarilari(plan,st,cx){
   /** @type {{j: string, id: string, txt: string}[]} */const out=[];const goruldu=new Set();
   /** @type {Map<string, {an:number, neden:string|null}>} */const anlar=new Map();
   const hazir=(/** @type {any} */r)=>{let h=anlar.get(r.id);if(!h){h=hazirAni(plan,st,cx,r);anlar.set(r.id,h);}return h;};
+  /* Kişi öteki el tezgâhında çalışıyorsa bu tezgâh boş beklemiyordur (4840). */
+  const baskaIste=(/** @type {string} */m,/** @type {number} */a,/** @type {number} */z)=>(cx.M[m].kisiTezgahlari||[]).filter((/** @type {string} */x)=>x!==m).flatMap((/** @type {string} */x)=>byM[x]||[])
+    .reduce((/** @type {number} */t,/** @type {any} */r)=>r.S<z&&r.C>a?t+workIn(cx.M[m].rw,Math.max(a,r.S),Math.min(z,r.C)):t,0);
   for(const m in byM){const l=byM[m].sort((a,b)=>a.S-b.S),ad=tezgahAdiPlan(cx,m);
     if(!l.some(r=>oyn(r)&&rk(r)!==Infinity))continue;
     let bos=st.now,enBuyuk=-Infinity;/** @type {{a:any,saat:number}[]} */const bekle=[];
@@ -1290,7 +1293,7 @@ function siraUyarilari(plan,st,cx){
             :on?`${on.id} işinden önceki boşluğa sığmıyor, ${b.id} sığdı`:`${ad}: kaynak (personel, aparat, ayar) o saatte uygun değil`}`});}}
       if(a.S<=onceBos+1e-6)continue;
       let bas=Infinity;for(let k=i+1;k<l.length;k++){const y=l[k];if(oyn(y)&&rk(y)>ra&&y.why&&y.why.t==='tezgah')bas=Math.min(bas,hazir(y).an);}
-      const M=cx.M[m],saat=M&&bas<a.S?workIn(M.rw,Math.max(bas,onceBos),a.S):0;if(saat>=0.1)bekle.push({a,saat});}
+      const M=cx.M[m],ilk=Math.max(bas,onceBos),saat=M&&bas<a.S?workIn(M.rw,ilk,a.S)-baskaIste(m,ilk,a.S):0;if(saat>=0.1)bekle.push({a,saat});}
     if(!bekle.length)continue;
     /* Makine başına tek satır: en uzun bekleme, ötekilerin sayısı ve toplamı. */
     bekle.sort((x,y)=>y.saat-x.saat);const {a,saat}=bekle[0],h=hazir(a),kalan=bekle.slice(1).reduce((t,x)=>t+x.saat,0),sa=(/** @type {number} */x)=>`${Math.round(x*10)/10} sa`;

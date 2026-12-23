@@ -15,6 +15,7 @@ type Plan = { ops: Record<string, Yer>; fail: string[] };
 interface Ic {
   W0: Kayit; stHazirla: (st: unknown) => Kayit; compile: (st: unknown) => unknown;
   schedule: (st: unknown, kip: string, taban: unknown) => Plan;
+  evaluate: (p: Plan, st: unknown, ref: null) => { warn: { t: string; txt: string }[] };
   lnsDecode: (st: unknown, taban: unknown, hamle: unknown[], cx: unknown, serbest: boolean) => Plan;
   tutulamayaniOnar: (p: Plan, st: unknown, cx: unknown, serbest: boolean) => Plan;
   cakisanIsler: (p: Plan, cx: unknown) => { t: string; id: string; txt: string }[];
@@ -25,7 +26,7 @@ function motor(degistir?: string): Ic {
   const b = vm.createContext({ GIRDI_SAAT_DILIMI: TESIS_SAAT_DILIMI }); b['self'] = b;
   vm.runInContext(degerlendirmeKodu(), b);
   if (degistir !== undefined) vm.runInContext(degistir, b);
-  return vm.runInContext('({ W0, stHazirla, compile, schedule, lnsDecode, tutulamayaniOnar, cakisanIsler, GEVSEK })', b) as Ic;
+  return vm.runInContext('({ W0, stHazirla, compile, schedule, evaluate, lnsDecode, tutulamayaniOnar, cakisanIsler, GEVSEK })', b) as Ic;
 }
 const GUN = ['pzt', 'sal', 'car', 'per', 'cum', 'cmt', 'paz'];
 const HAFTA = Object.fromEntries(GUN.map((g, i) => [g, i < 5 ? ['V1'] : []]));
@@ -79,8 +80,8 @@ describe('motor: kişi aynı anda tek iş yapar (4840)', () => {
   test('kişinin bir tezgâhı dolunca öteki tezgâhının önceki denemesi de yenilenir: plan her deneme taze yapılmış gibi çıkar', () => {
     const taze = motor('yerDegisti = (cx, ctx) => { for (const x in cx.M) ctx.ver[x] = (ctx.ver[x] || 0) + 1; }');
     for (let tohum = 1; tohum <= 15; tohum += 1) {
-      const kos = (z: Ic) => JSON.stringify(Object.values(z.schedule(durum(z, karisik(tohum), ['personel']), 'dagit', null).ops).map((r) => [r.id, r.m, r.S, r.C]));
-      assert.equal(kos(m), kos(taze), `tohum ${String(tohum)}`);
+      const kos = (z: Ic, ek: Kayit) => JSON.stringify(Object.values(z.schedule(durum(z, karisik(tohum), ['personel'], ek), 'dagit', null).ops).map((r) => [r.id, r.m, r.S, r.C]));
+      for (const ek of [{}, { sira: { E12: 0, E19: 1, E26: 2 }, siraKur: 1 }]) assert.equal(kos(m, ek), kos(taze, ek), `tohum ${String(tohum)} ${JSON.stringify(ek)}`);
     }
   });
   test('T6: kısıt açıkken plan kişi bağı olmadan kurulanla aynıdır; kapalıyken ayrılır', () => {
@@ -121,6 +122,43 @@ describe('motor: kişi aynı anda tek iş yapar (4840)', () => {
     assert.deepEqual(kesisen({ ops: Object.fromEntries(l.map((r) => [r.id, r])), fail: [] }, KISI5), []);
     // Toplam 6 saat iş ve yarım saat ara: 08:00-14:30.
     assert.deepEqual([l[0]!.S, l[0]!.C === l[1]!.S, l[1]!.C], [8, true, 14.5]);
+  });
+  describe('elle sıra (4824) ile birlikte', () => {
+    // geç: emrin en erken başlangıcı (serbest bırakma).
+    const kur = (emirler: readonly Emir[], sira: readonly string[], gec: Record<string, string> = {}) => {
+      const st = durum(m, emirler, ['personel'], { sira: Object.fromEntries(sira.map((j, i) => [j, i])), siraKur: 1 });
+      // Dondurma süresi tabandaki işleri yerinde tutardı; ölçülen sıradır.
+      (st['w'] as Kayit)['dondurma'] = 0;
+      for (const s of (st['D'] as { siparisler: (Kayit & { id: string })[] }).siparisler) if (gec[s.id]) s['serbest'] = gec[s.id];
+      return st;
+    };
+    const kos = (kip: 'dagit' | 'sabit', st: Kayit) => {
+      const taban = kip === 'sabit' ? m.schedule({ ...st, sira: {}, siraKur: 0 }, 'dagit', null) : null;
+      const p = m.schedule(st, kip, taban);
+      return { p, saat: Object.fromEntries(Object.values(p.ops).map((r) => [r.id.split('.')[0]!, [r.S, r.C]])), bekleme: m.evaluate(p, st, null).warn.filter((w) => w.t === 'sira').map((w) => w.txt) };
+    };
+    for (const kip of ['dagit', 'sabit'] as const) {
+      test(`öne alınan iş öteki istasyondaki işten önce gelir, ikisi üst üste binmez (${kip})`, () => {
+        const E: Emir[] = [['E1', ['kisi-5'], 60], ['E2', ['kisi-5-21'], 90]];
+        assert.deepEqual(kos(kip, kur(E, ['E2'])).saat, { E2: [8, 9.5], E1: [9.5, 10.5] });
+        assert.deepEqual(kos(kip, kur(E, ['E1'])).saat, { E1: [8, 9], E2: [9, 10.5] });
+      });
+      test(`geç hazır olan öndeki işin önüne yalnız sığan iş girer, öteki istasyondan da (${kip})`, () => {
+        const E: Emir[] = [['E1', ['kisi-5'], 60], ['E2', ['kisi-5-21'], 120], ['E3', ['kisi-5-21'], 180], ['E4', ['kisi-5'], 120]];
+        const { p, saat } = kos(kip, kur(E, ['E1', 'E2', 'E3', 'E4'], { E1: '2026-01-05 12:00' }));
+        assert.deepEqual(kesisen(p, KISI5), []);
+        assert.deepEqual(saat, { E1: [12, 13], E2: [8, 10], E3: [13, 16], E4: [10, 12] });
+      });
+      test(`kişi öteki istasyonda çalışırken tezgâh sırayı boş bekliyor sayılmaz (${kip})`, () => {
+        const gec = { E1: '2026-01-05 12:00' };
+        // E3 arkada hazır ve sığmıyor: kişi 08:00-12:00 arası öteki istasyonda ise beklemiyordur, işi yoksa 4 saat bekler.
+        const dolu = kos(kip, kur([['E1', ['kisi-5'], 60], ['E2', ['kisi-5-21'], 240], ['E3', ['kisi-5'], 300]], ['E1', 'E2', 'E3'], gec));
+        assert.deepEqual([dolu.saat['E2'], dolu.saat['E1'], dolu.bekleme.length], [[8, 12], [12, 13], 0]);
+        const bos = kos(kip, kur([['E1', ['kisi-5'], 60], ['E3', ['kisi-5'], 300]], ['E1', 'E3'], gec));
+        assert.equal(bos.bekleme.length, 1);
+        assert.match(bos.bekleme[0]!, /4 sa boş bekliyor/);
+      });
+    }
   });
   test('T12: istasyonda başka yetkin kişi varsa iş ona gider; herkes doluysa bekler, yerleşmeyen iş olmaz', () => {
     const ikisi = ['kisi-5-21', 'kisi-6'];
