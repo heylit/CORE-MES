@@ -6,7 +6,9 @@ import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { VARSAYILAN_TAZELIK_MS } from '../../ortak/veri/sorgu-istemcisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
-import { KaliteRozeti, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
+import { useKontrol } from './kontrol.tsx';
+import { teslimAlIsi } from './sepet-satirlari.tsx';
+import { KaliteRozeti, korumaliPost, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { KartRotasi } from './KartRotasi.tsx';
 import { RefakatAcPenceresi, RefakatKartPenceresi, refakatLotSatiri, refakatMalzemeSatiri } from './RefakatKarti.tsx';
 import { IsEmriniAc, KartSatirlari } from './KartSatirlari.tsx';
@@ -123,12 +125,12 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
   const git = usePaneldenGit();
   const istemci = useQueryClient();
   const uretir = useIslem('terminal.uret');
-  const al = useStokKomutu((t: Teslim) => api.post<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar })
+  const al = useStokKomutu((t: Teslim) => korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar })
     .then((c) => { setAlinan((l) => [...l, t.id]); return c; }), 'Teslim alındı.');
   const alVeAc = useMutation({
     mutationFn: async (l: Teslim[]) => {
       for (const t of l) {
-        await api.post<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar });
+        await korumaliPost<TeslimCevabi>(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar });
         setAlinan((x) => [...x, t.id]);
       }
     },
@@ -141,13 +143,14 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
   // Onay isteyen teslim (yetersiz stok, emre giden kart, SKT) onay penceresi olan tek tek yoldan alınır; tek düğme onaysız yazmaz.
   const onayIster = alVeAc.error instanceof ApiHatasi && alVeAc.error.govde.kod === 'ONAY_GEREKLI';
   const kalan = gelenler.filter((t) => !alinan.includes(t.id));
+  const kontrol = useKontrol({ baslik: 'Teslim alıyor musun?', dugme: 'Teslim al', isler: kalan.map((t) => teslimAlIsi(t, t.miktar, () => al.komut.mutateAsync(t))) });
   if (kalan.length === 0) return alinan.length > 0 ? <p className="tc-stok-bilgi" role="status">Kartla gelen teslim alındı.</p> : null;
   const tekDugme = uretir && refakat !== null && refakat.durum === 'acik';
   return (
     <>
       {tekDugme && (
         <div className="tc-stok-eylem tc-stok-al-ac">
-          <Dugme tur="birincil" simge="play" yukleniyor={alVeAc.isPending} onClick={() => alVeAc.mutate(kalan)}>Al ve işi aç</Dugme>
+          <Dugme tur="birincil" simge="play" yukleniyor={alVeAc.isPending} onClick={() => kontrol.sor(undefined, () => alVeAc.mutate(kalan))}>Al ve işi aç</Dugme>
           {alVeAc.isError && <p className="tc-stok-not" role="alert">{onayIster
             ? 'Bu teslim onay istiyor; iş açılmadı. "Yalnız teslim al" ile onaylayıp alın, sonra işi açın.'
             : `Teslim alınamadı; iş açılmadı. ${alVeAc.error instanceof Error ? alVeAc.error.message : ''}`}</p>}
@@ -157,11 +160,12 @@ function KartlaGelenler({ gelenler, refakat }: { gelenler: Teslim[]; refakat: Re
       <ul className="tc-stok-isler tc-stok-teslim-liste" aria-label="Kartla sana gelenler">
         {kalan.map((t) => (
           <TeslimSatiri key={t.id} t={t}>
-            <Dugme {...(tekDugme ? {} : { tur: 'birincil' as const })} simge="download" yukleniyor={al.komut.isPending && al.komut.variables?.id === t.id} onClick={() => al.komut.mutate(t)}>{tekDugme ? 'Yalnız teslim al' : 'Teslim al'}</Dugme>
+            <Dugme {...(tekDugme ? {} : { tur: 'birincil' as const })} simge="download" yukleniyor={al.komut.isPending && al.komut.variables?.id === t.id} onClick={() => kontrol.sor([teslimAlIsi(t, t.miktar, () => al.komut.mutateAsync(t))])}>{tekDugme ? 'Yalnız teslim al' : 'Teslim al'}</Dugme>
           </TeslimSatiri>
         ))}
-        {al.onayPenceresi}
       </ul>
+      {kontrol.pencere}
+      {al.onayPenceresi}
     </>
   );
 }

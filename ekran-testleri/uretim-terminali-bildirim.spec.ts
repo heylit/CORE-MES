@@ -1,4 +1,4 @@
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, kontrolKutusu, kontroluOnayla, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4696, 4749: bildirim yerleşimi itmez, düğme örtmez. Uyarı ve ret, sayı panelinin alt kenarında (telefonda iş kartının emir satırında) yüzen karttadır; sayı rıhtımdaki Bildirim
@@ -202,14 +202,17 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
       await alan.press('Enter');
       const al = panel.getByRole('button', { name: /^Teslim al/ }).filter({ visible: true }).first();
       const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: KENDI });
+      await al.click();
       for (const n of [1, 2]) {
-        await al.click();
+        await kontroluOnayla(page);
         await expect.poll(() => ret).toBe(n);
         await expect(kart).toHaveCount(1);
       }
       // Pencere açıkken kart perdenin ardında kalmaz: ortasındaki öğe kendisidir.
       expect(await kart.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); }), 'kart pencerenin üstünde').toBe(true);
       await goruntu(page, `okut-ret-acik-${bilgi.project.name}${buyuk ? '-130' : ''}`);
+      await expect(kontrolKutusu(page).getByRole('alert')).toHaveText(KENDI);
+      await kontrolKutusu(page).locator('.tc-pencere-alt').getByRole('button', { name: 'Kapat' }).click();
       await panel.getByRole('button', { name: 'Kapat' }).first().click();
       await expect(panel).toHaveCount(0);
       await expect(kart).toHaveCount(1);

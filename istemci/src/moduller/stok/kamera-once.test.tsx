@@ -5,7 +5,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { IstasyonSepetiCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { MALZEME_TESLIM_AC } from './disari.ts';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { isleriAc, json, kartiBul, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 // Kamera önce (809): panel kamerayla açılır, altında iki büyük kutucuk; kutucuk kendi ekranını açar, alttaki gezinmede Okut geri getirir (4562).
@@ -86,7 +86,7 @@ describe('Malzeme · Teslim kamera önce (809)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Bana gelen, 1' }));
     const ekran = await screen.findByRole('dialog', { name: 'Bana gelen' });
-    expect(within(await within(ekran).findByRole('list', { name: 'Bana gelenler' })).getByText(/Deneme mil/)).toBeTruthy();
+    expect(kartiBul(await isleriAc('Bana gelenler'), 'Deneme mil')).toBeTruthy();
     expect(within(ekran).queryByRole('textbox', { name: /Kod/ })).toBeNull();
     fireEvent.click(within(within(ekran).getByRole('navigation', { name: 'Okut görünümleri' })).getByRole('button', { name: 'Okut' }));
     expect(await screen.findByRole('dialog', { name: 'Okut' })).toBeTruthy();

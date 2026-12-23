@@ -6,7 +6,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, RefakatPartisi, Teslim } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OkutmaSonucu } from './OkutmaSonucu.tsx';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { json, onayla, sunucuKur } from './test-ortak.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -57,6 +57,7 @@ describe('Üretim lotu kartında üç seçenek (4620 D4b)', () => {
     expect(screen.getAllByText('Lot yolda; önce teslim alınsın.')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Al ve işi aç' })).toBeNull();
     fireEvent.click(dugme('Teslim al'));
+    await onayla();
     expect(await screen.findByText('Lot teslim alındı.')).toBeTruthy();
     expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ surum: 3, alinan: '10' });
   });
