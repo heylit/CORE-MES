@@ -23,7 +23,8 @@ export { yedekliHareketler, yedekliSayimlar, type YedekliHareket } from './ureti
 export { eslenmemisKisiDenetle } from './servis.ts';
 export { smartesYedekKisiNotu } from './kurallar.ts';
 // 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
-export { acikIsMakineleri, makineninEmirsizIsi } from './servis.ts';
+// 4851 D6: tezgâh şeridinin "SmartES bu tezgâhta başka iş gösteriyor" uyarısı.
+export { acikIsMakineleri, makineninEmirsizIsi, terminaldekindenBaskaIs } from './servis.ts';
 // 4760: devreye alırken depoya girilmeyecek denen bitmiş parça (kablolama stok kancasına bağlar).
 export { girmeyenBitmisler } from './sorgular/devreye-alma/sorgular.ts';
 // 4677: SmartES emrinin iptal ve arşiv kapısı (kablolama.ts uretim-emirleri çözücüsüne bağlar).

@@ -43,6 +43,10 @@ export function smartesEmirsizMetni(e: { isEmriNo: string; baslangic: string | n
   return [`SmartES’te ${e.isEmriNo} çalışıyor`, 'CORE’da emri yok', e.baslangic === null ? null : saat(e.baslangic)].filter((p): p is string => p !== null).join(' · ');
 }
 
+// 4851: makinede terminal işi çalışırken SmartES'in gösterdiği başka iş; terminal işi durmaz, kişi SmartES'teki seçimi düzeltir.
+export const smartesBaskaIsMetni = (e: { isEmriNo: string; emirNo: string | null; opNo: number | null }): string =>
+  `SmartES bu tezgâhta başka iş gösteriyor: ${e.emirNo === null ? e.isEmriNo : `${e.emirNo}${e.opNo === null ? '' : ` OP ${e.opNo}`}`}`;
+
 export const BITMIS_IS_ILETISI = 'Bu iş bitti · sayı değişmez';
 export const BASLAMAMIS_IS_ILETISI = 'İş başlamadı · önce başlat';
 export const DURUSTA_SAYIM_ILETISI = 'Duruşta sayım yapılmaz · önce devam et';

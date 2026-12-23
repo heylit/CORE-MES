@@ -116,7 +116,9 @@ export const makineDevral = (
 // 4851: SmartES'in başlattığı adımı makineden (verilmezse bütün makinelerinden) ayırır; üretim kaydı, sayım ve duruş yazmaz, adımın durumunu
 // değiştirmez. Yetki denetlemez.
 export const smartesTezgahiniBirak = servis.smartesTezgahiniBirak;
-export { araliktakiTerminalIsi, smartesKullanimlari } from './sorgular.ts';
+// D6: terminal işi bitince SmartES'in hâlâ gösterdiği iş tezgâhına döner. Yetki denetlemez.
+export const smartesTezgahinaDon = servis.smartesTezgahinaDon;
+export { araliktakiTerminalIsi, donebilecekIsler, smartesKullanimlari } from './sorgular.ts';
 import { tezgahsizAraliklarGetir } from './sorgular.ts';
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';

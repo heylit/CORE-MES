@@ -1181,9 +1181,9 @@ export const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN 
 // Bütün tezgâhlar tek sorguda; sira: istenen tezgâhın dizideki yeri.
 export function tezgahSatirlari(
   db: Db, istenen: readonly { isEmriId: number; makineKodu: string; enEski: Date }[],
-): Promise<(TezgahSatiri & { sira: number })[]> {
+): Promise<(TezgahSatiri & { sira: number; isEmriNo: string; operasyonKodu: string | null })[]> {
   return db.sorgu(
-    `SELECT i.sira::int AS sira, coalesce(g.is_emri_id = i.is_emri_id, false) AS kendi, d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma",
+    `SELECT i.sira::int AS sira, coalesce(g.is_emri_id = i.is_emri_id, false) AS kendi, d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma",
             (SELECT max(h.an) FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.tur IN ('baslat', 'devam')) AS "sonHareket"
        FROM unnest($1::int[], $2::text[], $3::timestamptz[]) WITH ORDINALITY AS i (is_emri_id, makine_kodu, en_eski, sira)
        JOIN smartes_is_emri_durumu d ON d.makine_kodu = i.makine_kodu AND d.son_okuma >= i.en_eski ${TEK_GIDEN}
@@ -1638,6 +1638,14 @@ export function emirsizAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: s
       ORDER BY d.baslangic DESC NULLS LAST, d.smartes_id DESC`,
     [enEski],
   );
+}
+
+// 4851 D6: tezgâhta SmartES'in şimdi gösterdiği iş (taze okunmuş, bitmemiş, en son başlayan) ve CORE adımı.
+export function tezgahinSmartesIsi(db: Db, makineKodu: string, enEski: Date): Promise<{ isEmriNo: string; isEmriId: number | null; baslangic: Date | null } | null> {
+  return db.tek(
+    `SELECT d.is_emri_no AS "isEmriNo", g.is_emri_id AS "isEmriId", d.baslangic FROM smartes_is_emri_durumu d ${TEK_GIDEN}
+      WHERE d.makine_kodu = $1 AND d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $2
+      ORDER BY d.baslangic DESC NULLS LAST, d.smartes_id DESC LIMIT 1`, [makineKodu, enEski]);
 }
 
 export function hareketIzi(db: Db, smartesId: number): Promise<HareketIzi[]> {

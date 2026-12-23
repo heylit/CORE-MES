@@ -59,7 +59,7 @@ import * as s from './sorgular.ts';
 import { devreyeDurumlari } from './devreye-alma-farklari.ts';
 import { eksiHurdayiTelafidenDus, sayimiTelafiyleYaz } from './telafi-dus.ts';
 import { kapanacakEmirler, kapananEmirleriKapat } from './emir-kapanisi.ts';
-import { tezgahBirakmaTuru, tezgahlariBirak } from './tezgah-kilidi.ts';
+import { tezgahaDonusTuru, tezgahBirakmaTuru, tezgahlariBirak, type KapsamSorusu } from './tezgah-kilidi.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
 // 4549 D5
@@ -238,6 +238,7 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
       const baslayan = new Set<number>();
       await tezgahBirakmaTuru(vt, o.saat());
       await vt.tx((db) => hareketleriYaz(db, o.saat(), { baslayan }));
+      await tezgahaDonusTuru(vt, o.saat(), smartestenMi(o.saat()));
       // 4676: kişi beklerken biriken iş ilk yazımda sayımından sonra başlar (sayım "adım çalışmıyor" diye geri döner); adımı bu turda
       // başlayan satırların sayımı ve firesi aynı turda, "bitir"den önce yeniden denenir.
       if (baslayan.size > 0) {
@@ -293,6 +294,7 @@ export async function acikIsTuru(vt: Veritabani, o: TurOrtami): Promise<AcikIsSo
   o.okumalar.set(ACIK_IS_AKISI, { ardisikHata: 0, atlananSon: null });
   await tezgahBirakmaTuru(vt, o.saat());
   await vt.tx((db) => hareketleriYaz(db, o.saat()));
+  await tezgahaDonusTuru(vt, o.saat(), smartestenMi(o.saat()));
   return { tur: 'okundu', okunan: r.deger.length, acik };
 }
 
@@ -3015,6 +3017,8 @@ async function hareketKapsami(
   return { isEmriId, uretimEmriId: ie.uretimEmriId, makineId };
 }
 
+const smartestenMi = (zaman: Date): KapsamSorusu => async (db, k) => await hareketKapsami(db, k, zaman) !== null;
+
 // 4623 B (Risk k4): adımın SmartES'te açık ama CORE'a yazılmamış işinin makineleri (eşlenmemiş makine null). Hareket yazacak satırlarla
 // aynı kapsam (etkin kaynak, geçerlilik) kullanılır; 5 dakikadan eski bilgi sayılmaz. uretim-emirleri terminal başlatmasında Uyarır.
 // Yalnız okur: çağıran emri kilitlemiştir, burada aktarım sırasını beklerse emri bekleyen sayım yazımıyla kilitlenirdi.
@@ -3051,6 +3055,18 @@ export async function adimSmartesCalismalari(db: Db, isEmriIdleri: readonly numb
     });
   }
   return new Map([...sonuc].map(([id, { bas: _bas, ...c }]) => [id, c]));
+}
+
+export interface BaskaSmartesIsi { isEmriNo: string; emirNo: string | null; opNo: number | null }
+// 4851 D6: tezgâhta terminalin başlattığı iş çalışırken SmartES'in aynı tezgâhta gösterdiği başka iş; yoksa null.
+export async function terminaldekindenBaskaIs(db: Db, makineId: number, simdi: Date): Promise<BaskaSmartesIsi | null> {
+  const tezgahta = (await makinelerdekiIsler(db, [makineId])).get(makineId);
+  if (tezgahta === undefined || await adimCalismaSahibi(db, tezgahta.isEmriId) === 'smartes') return null;
+  const kodlar = (await s.eslemeler(db, 'makine')).filter((e) => e.tmiId === makineId).map((e) => e.smartesKod);
+  const is = kodlar.length !== 1 ? null : await s.tezgahinSmartesIsi(db, kodlar[0]!, new Date(simdi.getTime() - ACIK_IS_ESKI_MS));
+  if (is === null || is.isEmriId === tezgahta.isEmriId) return null;
+  const core = is.isEmriId === null ? null : await isEmriOzeti(db, is.isEmriId);
+  return { isEmriNo: is.isEmriNo, emirNo: core?.emirNo ?? null, opNo: core?.opNo ?? null };
 }
 
 // 4623 B4b: makinede SmartES'te çalışan ama CORE'da emri olmayan iş (tezgâh şeridi "CORE'da emri yok"). Makine SmartES kodundan onaylı
