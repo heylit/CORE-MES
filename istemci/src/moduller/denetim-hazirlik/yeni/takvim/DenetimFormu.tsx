@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Dugme, Girdi, Kart, Secim } from '../../../../ortak/arayuz/index.ts';
 import { useForm, type AlanHatalari } from '../../../../ortak/veri/form.ts';
 import { useDenetim } from '../baglam.tsx';
@@ -43,8 +43,9 @@ const sinirli = (v: string): number | null => (v === '' || Number.isNaN(Number(v
 // Kaydı değiştirecek profil: açık profilse geri alınabilir değişiklik, değilse bütün kayıt.
 export function useProfilDegistir() {
   const d = useDenetim();
-  return (pid: string, etiket: string | null, f: (p: Profil) => void, bildirim?: string) => {
-    if (pid === d.depo.active) { d.degistir(etiket, f, bildirim ? { bildirim } : undefined); return; }
+  return (pid: string, etiket: string | null, f: (p: Profil) => void, secenek: { bildirim?: string; temel?: Profil } = {}) => {
+    if (pid === d.depo.active) { d.degistir(etiket, f, secenek); return; }
+    if (!etiket) { d.profilDegistir(pid, f, secenek.temel); return; }
     d.depoDegistir(etiket, (t) => { const p = t.data[pid]; if (p) f(p); });
   };
 }
@@ -78,6 +79,8 @@ export function DenetimFormu({ acilis, kapat, kaydedildi }: { acilis: FormAcilis
   const st = d.depo.data[acilis.pid] ?? d.profil;
   const a = acilis.id ? st.audits.find((x) => x.id === acilis.id) : undefined;
   const sonGun = a?.kind === 'deadline';
+  // Kişinin formu açarken gördüğü hâl: kaydederken yalnız ondan farklı olan yazılır.
+  const [temel] = useState(st);
   const kip = acilis.mode;
   const sonuc = kip === 'done';
 
@@ -121,7 +124,7 @@ export function DenetimFormu({ acilis, kapat, kaydedildi }: { acilis: FormAcilis
           }
           dofSonGunuEsitle(x, p);
           s = devamiVar({ pid: acilis.pid, a: x, st: p }) ? { sonra: 'yok' } : { sonra: 'oneri', pid: acilis.pid, id: x.id };
-        });
+        }, { temel });
         d.bildir('Sonuç kaydedildi');
       } else if (kip === 'new') {
         profilDegistir(acilis.pid, null, (p) => {
@@ -129,7 +132,7 @@ export function DenetimFormu({ acilis, kapat, kaydedildi }: { acilis: FormAcilis
           p.audits.push(n);
           belgeSonGunuEsitle(n, p);
           if ((n.end || n.date) <= bugunTarihi()) s = { sonra: 'sonuc', pid: acilis.pid, id: n.id, prog: n.prog };
-        });
+        }, { temel });
         d.bildir(s.sonra === 'sonuc' ? 'Kaydedildi; şimdi sonucu girin' : 'Takvime kaydedildi');
       } else {
         profilDegistir(acilis.pid, null, (p) => {
@@ -141,7 +144,7 @@ export function DenetimFormu({ acilis, kapat, kaydedildi }: { acilis: FormAcilis
           e.cb = v.cb;
           e.note = v.note;
           if (e.kind === 'audit') { belgeSonGunuEsitle(e, p); dofSonGunuEsitle(e, p); }
-        });
+        }, { temel });
         d.bildir('Takvime kaydedildi');
       }
       return Promise.resolve(s);

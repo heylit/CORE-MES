@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
-import { Dugme, DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { DenetimSaglayici, useDenetim } from './baglam.tsx';
+import { Cakismalar } from './Cakismalar.tsx';
 import { ALT_BASLIK, BOLUMLER, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
 import { PROGRAMLAR, PROGRAM_SIRASI } from './icerik/programlar.ts';
 import { DenetimKomutlari } from './komutlar.tsx';
@@ -71,7 +72,6 @@ const KAYIT: Record<KayitDurumu, { metin: string; ton: RozetTonu }> = {
   kayitli: { metin: 'Kaydedildi', ton: 'tamam' },
   bekliyor: { metin: 'Kaydediliyor', ton: 'bilgi' },
   hata: { metin: 'Kaydedilemedi, yeniden denenecek', ton: 'uyari' },
-  catisma: { metin: 'Başka biri değiştirdi', ton: 'hata' },
   yetkisiz: { metin: 'Son değişiklik kaydedilmedi', ton: 'uyari' },
 };
 
@@ -93,7 +93,8 @@ function Kabuk() {
   const programSekmeleri: Sekme<ProgramKodu>[] = PROGRAM_SIRASI.map((k) => ({ anahtar: k, baslik: PROGRAMLAR[k].s }));
   const sekme = PROGRAM_SEKMELERI.find((s) => s.anahtar === g.sekme);
   const altlar = sekme && sekme.gorunumler.length > 1 ? sekme.gorunumler : null;
-  const kayit = KAYIT[d.kayit];
+  const yazilmayan = d.cakismalar.filter((c) => c.tur !== 'kaldi').length;
+  const kayit = d.kayit === 'kayitli' && yazilmayan > 0 ? { metin: `${String(yazilmayan)} cevabınız yazılmadı`, ton: 'uyari' as const } : KAYIT[d.kayit];
   const Ekran = g.ekran;
   const eylemler: MenuOgesi[] = [
     ...(d.yetki.yazabilir ? [{ anahtar: 'geri-al', baslik: 'Geri al (Ctrl Z)', simge: 'rotate' as const, sec: d.geriAl, pasif: !d.geriAlinabilir, pasifNedeni: 'Geri alınacak işlem yok' }] : []),
@@ -115,12 +116,7 @@ function Kabuk() {
         eylemler={eylemler}
       />
       <OrnekFirmaBandi />
-      {d.kayit === 'catisma' && (
-        <div className="tc-dhy-bant" role="alert">
-          <span>Bu kayıt başka bir kişi tarafından değiştirildi. Son hâli okuyun; bu ekrandaki kaydedilmemiş değişiklik bırakılır.</span>
-          <Dugme simge="rotate" onClick={d.yenidenOku}>Son hâli oku</Dugme>
-        </div>
-      )}
+      <Cakismalar />
       <nav className="tc-dhy-gezinme" aria-label="Denetim bölümleri">
         <Sekmeler etiket="Bölümler" sekmeler={bolumSekmeleri} secili={g.bolum} sec={bolumSec} />
         {g.bolum === 'denetim' && (
