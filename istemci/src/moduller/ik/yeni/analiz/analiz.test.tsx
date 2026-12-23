@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { IkGecmis } from '#paylasilan/sozlesme/ik.ts';
-import { IK_OKUYAN, ikAc, ornekVeri } from '../test-ortak.tsx';
+import { IK_OKUYAN, IK_YONETICI, ikAc, ornekVeri } from '../test-ortak.tsx';
 import type { Personel } from '../tipler.ts';
 import { gunlukSuzgeciniSifirla } from './Gunluk.tsx';
 
@@ -11,13 +11,13 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABI
 afterEach(() => { vi.useRealTimers(); });
 
 // Motor kararı (211 a) gelene kadar motor yoktur; parçanın ekranı sahte motor ve sabitlerle sınanır.
-const durum = vi.hoisted(() => ({ motorVar: true }));
+const durum = vi.hoisted(() => ({ motorVar: true, eksik: [] as string[] }));
 vi.mock('../motor.ts', async (asil) => {
   const m = await asil<object>();
   const yaka = (p: Personel) => (p.departmanId === 'dept_u' ? 'Mavi yaka' : 'Beyaz yaka');
   const sabitler = { COLLARS: ['Beyaz yaka', 'Mavi yaka'], LEVELS: ['Uzman'], collarOf: yaka, levelOf: () => 'Uzman' };
   const islevler: Record<string, (...a: never[]) => unknown> = {
-    isActive: (p: Personel) => !p.cikisTarihi, leaveBalance: () => ({ kalan: 5, nextDays: 14 }), missingDocs: () => [], curBrut: (p: Personel) => p.brutMaas ?? 0,
+    isActive: (p: Personel) => !p.cikisTarihi, leaveBalance: () => ({ kalan: 5, nextDays: 14 }), missingDocs: () => durum.eksik, curBrut: (p: Personel) => p.brutMaas ?? 0,
     employedInMonth: (p: Personel) => !p.cikisTarihi, periods: () => [{ baslangic: '2026-01-01' }], S: () => ({}),
   };
   return {
@@ -30,26 +30,102 @@ vi.mock('../motor.ts', async (asil) => {
 // Rota IkYeni'yi, IkYeni de parçayı tembel yükler; ilk testin findBy beklemesi (1 sn) soğuk dönüşümü de ödemesin diye
 // modüller testlerden önce yüklenir.
 beforeAll(async () => { await Promise.all([import('../IkYeni.tsx'), import('./index.tsx')]); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); durum.motorVar = true; gunlukSuzgeciniSifirla(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); durum.motorVar = true; durum.eksik = []; gunlukSuzgeciniSifirla(); });
 
 const dugme = (ad: string) => screen.queryByRole('button', { name: ad });
 
-describe('P5 Pano', () => {
-  it('sayılar, bekleyen izin ve karar düğmesi; onay izin kaydını yazar', async () => {
+const satir = (metin: RegExp) => screen.getByText(metin).closest('li') as HTMLElement;
+const satirDugmesi = (metin: RegExp, ad: string) => within(satir(metin)).queryByRole('button', { name: ad });
+
+describe('Bugün ekranı', () => {
+  it('izin, mesai ve kadro onayı listede biter; her düğme kendi kaydını yazar', async () => {
     const { yazmalar } = ikAc('/ik');
     expect(await screen.findByText('Aktif çalışan')).toBeTruthy();
-    expect(screen.getByText('Onay bekleyen izinler')).toBeTruthy();
-    fireEvent.click(dugme('Onayla') as HTMLElement);
-    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
-    expect(yazmalar[0]?.yol).toBe('/ik/izinler/leave_1/kaydet');
-    expect(yazmalar[0]?.govde).toMatchObject({ govde: { durum: 'Onaylandı' }, surum: 3 });
+    for (const [i, metin, yol, govde] of [
+      [1, /Yıllık izin talebi/, '/ik/izinler/leave_1/kaydet', { govde: { durum: 'Onaylandı' }, surum: 3 }],
+      [2, /Fazla mesai, 2 saat/, '/ik/devam/att_1/kaydet', { govde: { onay: 'Onaylandı' }, surum: 2 }],
+      [3, /kadro talebi/, '/ik/pozisyonlar/job_1/kaydet', { govde: { durum: 'Açık' }, surum: 4 }],
+    ] as const) {
+      await waitFor(() => { expect((satirDugmesi(metin, 'Onayla') as HTMLButtonElement).disabled).toBe(false); });
+      fireEvent.click(satirDugmesi(metin, 'Onayla') as HTMLElement);
+      await waitFor(() => { expect(yazmalar).toHaveLength(i); });
+      expect(yazmalar[i - 1]?.yol).toBe(yol);
+      expect(yazmalar[i - 1]?.govde).toMatchObject(govde);
+    }
   });
 
-  it('salt okuyan karar ve ekleme düğmesi görmez', async () => {
+  it('"Bildirge verildi" ayrılış adımını günün tarihiyle işaretler; personel yazamayan kişi düğmeyi ve belge düğmelerini görmez', async () => {
+    durum.eksik = ['Örnek belge'];
+    const { yazmalar } = ikAc('/ik');
+    const ayrilis = /Can Sınama: SGK işten ayrılış bildirgesi/;
+    expect(await screen.findByText(ayrilis)).toBeTruthy();
+    fireEvent.click(satirDugmesi(ayrilis, 'Bildirge verildi') as HTMLElement);
+    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
+    expect(yazmalar[0]).toMatchObject({ yol: '/ik/personel/emp_c/kaydet', govde: { govde: { cikisListesi: { sgk: '2026-03-04' } } } });
+    cleanup();
     ikAc('/ik', { kullanici: IK_OKUYAN });
-    expect(await screen.findByText('Aktif çalışan')).toBeTruthy();
-    expect(dugme('Onayla')).toBeNull();
+    expect(await screen.findByText(ayrilis)).toBeTruthy();
+    expect(satirDugmesi(ayrilis, 'Bildirge verildi')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Eksik belge/ }));
+    expect(satir(/^Mehmet Deneme$/)).toBeTruthy();
+    expect(satirDugmesi(/^Mehmet Deneme$/, 'Örnek belge')).toBeNull();
+  });
+
+  it('izin yazan ama onaylamayan kişi karar düğmesi görmez: sunucu kararda onay yetkisi ister', async () => {
+    ikAc('/ik', { kullanici: { ...IK_YONETICI, islemler: IK_YONETICI.islemler.filter((i) => i !== 'ik.izin-onay') } });
+    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
+    expect(satirDugmesi(/Yıllık izin talebi/, 'Onayla')).toBeNull();
+    expect(satirDugmesi(/Fazla mesai, 2 saat/, 'Onayla')).toBeTruthy();
+  });
+
+  it('kişinin kendi izin talebinde karar düğmesi yoktur', async () => {
+    ikAc('/ik', { veri: ornekVeri({ personelKimlik: 'emp_b' }) });
+    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
+    expect(satirDugmesi(/Yıllık izin talebi/, 'Onayla')).toBeNull();
+    expect(satirDugmesi(/Fazla mesai, 2 saat/, 'Onayla')).toBeNull();
+    expect(satirDugmesi(/kadro talebi/, 'Onayla')).toBeTruthy();
+  });
+
+  it('salt okuyan karar, ekleme ve erteleme düğmesi görmez; işleri görür', async () => {
+    ikAc('/ik', { kullanici: IK_OKUYAN });
+    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: 'Onayla' })).toHaveLength(0);
     expect(dugme('Personel ekle')).toBeNull();
+    expect(dugme('İzin gir')).toBeNull();
+    expect(screen.queryByRole('button', { name: /diğer işlemler/ })).toBeNull();
+  });
+
+  it('eksik belgeler kişi başına değil tek kapalı satırdır; açılınca belge tek dokunuşla işaretlenir', async () => {
+    durum.eksik = ['Örnek belge', 'İkinci belge'];
+    const { yazmalar } = ikAc('/ik');
+    const bolum = await screen.findByText('Eksik özlük belgeleri');
+    expect((bolum.closest('details') as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Eksik belge (2 kişi)' }));
+    expect((screen.getByText('Eksik özlük belgeleri').closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(screen.queryByText('Onay bekleyenler')).toBeNull();
+    fireEvent.click(satirDugmesi(/^Mehmet Deneme$/, 'Örnek belge') as HTMLElement);
+    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
+    expect(yazmalar[0]).toMatchObject({ yol: '/ik/personel/emp_b/kaydet', govde: { govde: { belgeler: { 'Örnek belge': { ok: true } } } } });
+  });
+
+  it('ertele ayarlara yazar; ertelenen iş kendi bölümünden geri alınır', async () => {
+    const { yazmalar } = ikAc('/ik');
+    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
+    fireEvent.click(within(satir(/Yıllık izin talebi/)).getByRole('button', { name: /diğer işlemler/ }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: '1 hafta ertele' }));
+    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
+    expect(yazmalar[0]?.yol).toBe('/ik/ayarlar/kaydet');
+    expect(yazmalar[0]?.govde).toMatchObject({ surum: 7 });
+    expect(JSON.stringify(yazmalar[0]?.govde)).toContain('"leave:leave_1":{"ertele":"2026-03-11"}');
+    cleanup();
+    const v = ornekVeri();
+    const ertelenmis = { ...v, ayarlar: { ...v.ayarlar, govde: { ...v.ayarlar.govde, gorevler: { 'leave:leave_1': { ertele: '2026-03-11' } } } } };
+    const ikinci = ikAc('/ik', { veri: ertelenmis });
+    fireEvent.click(await screen.findByRole('button', { name: 'Ertelenen (1)' }));
+    expect(satir(/Yıllık izin talebi/).textContent).toContain('11.03.2026 tarihine ertelendi');
+    fireEvent.click(dugme('Listeye geri al') as HTMLElement);
+    await waitFor(() => { expect(ikinci.yazmalar).toHaveLength(1); });
+    expect(JSON.stringify(ikinci.yazmalar[0]?.govde)).not.toContain('leave:leave_1');
   });
 
   it('motor yokken hesap yeri "hazırlanıyor" der, sıfır uydurmaz', async () => {
@@ -57,22 +133,6 @@ describe('P5 Pano', () => {
     ikAc('/ik');
     expect(await screen.findByText('Hesap motoru hazırlanıyor')).toBeTruthy();
     expect(screen.queryByText('Aktif çalışan')).toBeNull();
-  });
-});
-
-describe('P5 Yapılacaklar', () => {
-  it('ertele ayarlara yazar; okuyan ertele ve gizle görmez', async () => {
-    const { yazmalar } = ikAc('/ik/yapilacaklar');
-    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Ertele' })[0] as HTMLElement);
-    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
-    expect(yazmalar[0]?.yol).toBe('/ik/ayarlar/kaydet');
-    expect(yazmalar[0]?.govde).toMatchObject({ surum: 7 });
-    cleanup();
-    ikAc('/ik/yapilacaklar', { kullanici: IK_OKUYAN });
-    expect(await screen.findByText(/Yıllık izin talebi/)).toBeTruthy();
-    expect(dugme('Ertele')).toBeNull();
-    expect(dugme('Onayla')).toBeNull();
   });
 });
 

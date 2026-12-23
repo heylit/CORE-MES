@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 
 const YENI_EKRANLAR = [
   '/finans',
-  '/ik', '/ik-islemlerim', '/denetim-hazirlik', '/cnc-kurulum/yeni', '/cnc-kurulum',
+  '/ik', '/ik/pdks', '/ik/vardiya', '/ik-islemlerim', '/denetim-hazirlik', '/cnc-kurulum/yeni', '/cnc-kurulum',
 ].filter((yol) => !kapaliModulYoluMu(yol));
 
 // Ekran başına ayrı test: her açılış kendi süresini alır (tek testte art arda açılış 360'ta sınırı aşıyordu).
@@ -28,12 +28,6 @@ test('Planlama ekranında kabuğun Planlama şeridi durur, seçili madde görün
   // 4246: eski Terminler sayfası Malzeme maddesinin sekmesidir.
   await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Malzeme/);
   await expect(page.locator('.tc-ikinci')).toHaveCount(1);
-});
-
-// /ik yeni ekrandır (1614); İK'nın eski sayfası PDKS aktarma kabuk şeridiyle açılır.
-test('eski ekranda kabuğun ikinci menü şeridi durur', async ({ page, ac }) => {
-  await ac('/ik/pdks');
-  await expect(page.getByRole('navigation', { name: 'İnsan Kaynakları menüsü' })).toBeVisible();
 });
 
 // Reçete ve Rota'nın yeni ekranı kendi sekmesini çizmez, kabuğun şeridi durur (553 1 a).

@@ -223,8 +223,8 @@ export function komutlariKur(istemci: Istemci, depo: () => IkDeposu | undefined,
 
 /* ---------------- kancalar ---------------- */
 
-export function useIkDeposu() {
-  return useQuery({ queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
+export function useIkDeposu({ acik = true }: { acik?: boolean } = {}) {
+  return useQuery({ enabled: acik, queryKey: ikAnahtarlari.veri, queryFn: async () => depoKur(await api.get<IkVeriCevabi>('/ik/veri')) });
 }
 
 export function useIkKomutu(): IkKomutlari & { calisiyor: boolean } {

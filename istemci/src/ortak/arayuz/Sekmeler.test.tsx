@@ -80,6 +80,25 @@ describe('Sekmeler kaydırma işareti', () => {
   });
 });
 
+describe('Sekmeler dar şerit', () => {
+  it('kaydırma okunun altında kalan seçili sekme okun dışına çekilir; tam görünen sekme şeridi oynatmaz', () => {
+    const ciz2 = (secili: 'a' | 'b' | 'c') => <Sekmeler etiket="Dar" sekmeler={SEKMELER} secili={secili} sec={() => undefined} />;
+    const { rerender } = render(ciz2('a'));
+    const serit = screen.getByRole('tablist', { name: 'Dar' });
+    olcu(serit, { kap: 300, icerik: 500, kaydirma: 0 });
+    for (const ok of serit.querySelectorAll('.tc-sekmeler-ok')) Object.defineProperty(ok, 'offsetWidth', { configurable: true, value: 40 });
+    ['Birinci', 'İkinci', 'Üçüncü'].forEach((ad, i) => {
+      const sekme = screen.getByRole('tab', { name: ad });
+      Object.defineProperty(sekme, 'offsetLeft', { configurable: true, value: i * 90 });
+      Object.defineProperty(sekme, 'offsetWidth', { configurable: true, value: 90 });
+    });
+    rerender(ciz2('b'));
+    expect(serit.scrollLeft).toBe(0);
+    rerender(ciz2('c'));
+    expect(serit.scrollLeft).toBe(140);
+  });
+});
+
 describe('Sekmeler kayan alt çizgi (kart 2090, karar 2081-13)', () => {
   it('ölçülemeyen ortamda çizgi kurulmaz; ölçülünce seçili sekmenin yerine ve genişliğine oturur, seçim değişince kayar', () => {
     render(<Sekmeler etiket="Ölçüsüz" sekmeler={SEKMELER} secili="a" sec={() => undefined} />);
