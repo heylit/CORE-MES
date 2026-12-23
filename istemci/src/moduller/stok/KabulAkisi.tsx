@@ -52,6 +52,8 @@ export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder,
   const kalem = liste[adim];
   const guncel = kalem ? kalemler.find((k) => k.anahtar === kalem.anahtar) : undefined;
   const miktar = guncel?.miktar ?? '';
+  // Aynı siparişin öteki lotu sayıldıkça kalan değişir; gönderimden sonra liste boşalınca ilk kalan geçerlidir.
+  const kalani = (k: AkisKalemi): string => kalemler.find((x) => x.anahtar === k.anahtar)?.kalan ?? k.kalan;
   const girilen = liste.filter((k) => !atlanan.includes(k.anahtar) && sayiOf(kalemler.find((x) => x.anahtar === k.anahtar)?.miktar ?? '') > 0);
   const girdiVar = girilen.length > 0 || atlanan.length > 0;
   const katman = useKatman<HTMLDivElement>(true, () => { if (sonuc === 'basarili') kapat(); else soruluyorYaz(true); });
@@ -74,7 +76,7 @@ export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder,
     miktarYaz(kalem.anahtar, '');
     ileri();
   };
-  const fazla = kalem ? sayiOf(miktar) - Number(kalem.kalan) : 0;
+  const fazla = kalem ? sayiOf(miktar) - Number(kalani(kalem)) : 0;
 
   const icerik = (
     <div ref={katman} className="tc-kabul-akisi" role="dialog" aria-modal="true" aria-label="Kalem kalem mal kabul">
@@ -99,9 +101,9 @@ export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder,
           <div className="tc-kabul-akisi-orta">
             <p className="tc-kabul-akisi-siparis">{kalem.siparis}</p>
             <h3>{kalem.ad}</h3>
-            <p className="tc-kabul-akisi-bilgi">Beklenen {miktarMetni(kalem.beklenen)} · Kalan {miktarMetni(kalem.kalan)} {kalem.birim}</p>
+            <p className="tc-kabul-akisi-bilgi">Beklenen {miktarMetni(kalem.beklenen)} · Kalan {miktarMetni(kalani(kalem))} {kalem.birim}</p>
             <p className="tc-kabul-akisi-sayi" role="status" aria-live="polite">{miktar === '' ? '—' : miktar}<span>{kalem.birim}</span></p>
-            <Dugme tur="ikincil" onClick={() => { miktarYaz(kalem.anahtar, miktarMetni(kalem.kalan).replace(/\./g, '')); }}>Kalan {miktarMetni(kalem.kalan)} {kalem.birim} ile doldur</Dugme>
+            {Number(kalani(kalem)) > 0 && <Dugme tur="ikincil" onClick={() => { miktarYaz(kalem.anahtar, miktarMetni(kalani(kalem)).replace(/\./g, '')); }}>Kalan {miktarMetni(kalani(kalem))} {kalem.birim} ile doldur</Dugme>}
             {fazla > 1e-9 && <p className="tc-kabul-akisi-uyari" role="alert">Siparişten {miktarMetni(String(Math.round(fazla * 1000) / 1000))} {kalem.birim} fazla; fazla teslim olarak yazılır.</p>}
             {miktar === '' && <p className="tc-kabul-akisi-ipucu">Miktar girin ya da kalem gelmediyse atlayın</p>}
           </div>
@@ -122,13 +124,13 @@ export function KabulAkisi({ kalemler, miktarYaz, irsaliye, irsaliyeYaz, gonder,
               {liste.map((k, i) => {
                 const m = kalemler.find((x) => x.anahtar === k.anahtar)?.miktar ?? '';
                 const gitmez = atlanan.includes(k.anahtar) || sayiOf(m) <= 0;
-                const f = sayiOf(m) - Number(k.kalan);
+                const f = sayiOf(m) - Number(kalani(k));
                 return (
                   <li key={k.anahtar}>
                     <button type="button" className="tc-kabul-akisi-satir" aria-label={`${k.ad} düzelt`} disabled={sonuc === 'gonderiyor'} onClick={() => { ozeteDonYaz(true); adimYaz(i); }}>
                       <span>{k.ad}</span>
                       {gitmez ? <span className="tc-kabul-akisi-satir-sag"><Rozet ton="pasif">Gelmedi</Rozet><small>Sipariş açık kalır</small></span>
-                        : <span className="tc-kabul-akisi-satir-sag"><strong>{m} {k.birim}</strong><small>Beklenen {miktarMetni(k.kalan)}{f > 1e-9 ? ` · +${miktarMetni(String(Math.round(f * 1000) / 1000))} fazla` : ''}</small></span>}
+                        : <span className="tc-kabul-akisi-satir-sag"><strong>{m} {k.birim}</strong><small>Beklenen {miktarMetni(kalani(k))}{f > 1e-9 ? ` · +${miktarMetni(String(Math.round(f * 1000) / 1000))} fazla` : ''}</small></span>}
                     </button>
                   </li>
                 );

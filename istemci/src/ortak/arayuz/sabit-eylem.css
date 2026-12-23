@@ -1,7 +1,7 @@
 .tc-sabit-eylem { display: flex; justify-content: flex-end; }
 .tc-sabit-eylem-kutu { display: flex; align-items: center; gap: var(--b-3); }
 
-/* Telefon: kutu alt gezinmenin üstünde sabit. İçeriğin son satırı örtülmesin diye kabuk içeriğe alttan boşluk verir (kabuk.css). */
+/* Telefon: kutu alt gezinmenin üstünde sabit. İçeriğin son satırı örtülmesin diye kabuk (kabuk.css) ve pencere gövdesi alttan boşluk verir. */
 @media (max-width: 767px) {
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu {
     position: fixed; z-index: var(--z-ust);
@@ -9,4 +9,5 @@
   }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu > * { flex: 1; }
   .tc-sabit-eylem[data-sabit] .tc-sabit-eylem-kutu :is(.tc-dugme, button) { min-block-size: var(--dokunma-ana); box-shadow: var(--shadow); }
+  .tc-pencere .tc-pencere-govde[data-sabit-eylem] { padding-block-end: calc(var(--alt-cubuk) + env(safe-area-inset-bottom, 0px) + var(--dokunma-ana) + var(--b-6)); }
 }

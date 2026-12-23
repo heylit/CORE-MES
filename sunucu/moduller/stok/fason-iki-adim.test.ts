@@ -893,6 +893,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.deepEqual(await don(adetli, 2), [200, undefined, undefined], '2 adet 5 kg gelir, 2 adetlik siparişi aşmaz');
       assert.deepEqual(await don(kilolu, 3), [409, [['kg', 7.5, 2.5]], undefined]);
       assert.deepEqual(await don(kilolu, 2), [200, undefined, undefined]);
+      const yuvarlanan = await siparis(4.99, 'kg');
+      assert.deepEqual(await don(yuvarlanan, 2), [200, undefined, undefined], 'karttan çevrimin yuvarlama farkı aşım değildir');
       assert.deepEqual(await don(metreli, 2), [200, undefined, 1], 'karşılığı bilinmeyen dönüş bağsız yazılır');
     } finally {
       adimStatusuCozucusuKaydet(async () => null);
