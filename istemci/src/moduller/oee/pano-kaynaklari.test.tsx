@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OeeCevabi } from '#paylasilan/sozlesme/oee.ts';
-import { bilesenSatirlari, dusukMakineSatirlari, isMerkeziSatirlari, oeeOlculeri } from './pano-kaynaklari.tsx';
+import { bilesenAltYazisi, bilesenSatirlari, dusukMakineSatirlari, isMerkeziSatirlari, oeeOlculeri } from './pano-kaynaklari.tsx';
 
 describe('oee pano kaynagi (kart 1585)', () => {
   it('tesis OEE yuzde; hesaplanamayan null ve dagilima girmez', () => {
@@ -23,5 +23,12 @@ describe('oee grafikleri (kart 1773)', () => {
     expect(isMerkeziSatirlari(c)).toEqual([{ etiket: 'Freze', deger: 70, yol: '/oee' }]);
     expect(bilesenSatirlari(c).map((s) => s.etiket)).toEqual(['Kullanılabilirlik', 'Kalite', 'OEE']);
     expect(dusukMakineSatirlari(c).map((s) => [s.etiket, s.deger])).toEqual([['M1 A', 30], ['M2 B', 60]]);
+  });
+
+  it('4804: karar bekleyen parça bileşen grafiğinin alt yazısında söylenir; yoksa yazılmaz', () => {
+    const c = (kararBekleyen: number) => ({ tesis: { kararBekleyen } }) as unknown as OeeCevabi;
+    expect(bilesenAltYazisi(30, c(3))).toBe('Son 30 gün; OEE üçünün çarpımıdır; 3 parça karar bekliyor, kaliteye girmedi');
+    expect(bilesenAltYazisi(30, c(0))).toBe('Son 30 gün; OEE üçünün çarpımıdır');
+    expect(bilesenAltYazisi(30, undefined)).toBe('Son 30 gün; OEE üçünün çarpımıdır');
   });
 });

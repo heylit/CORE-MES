@@ -7,7 +7,7 @@ import { Oee, donemiUnut } from './Oee.tsx';
 
 // Biçim sunucunun cevabından (oee.test.ts, 1 kişi 3 makine): üretimsiz planlı makine ve maliyet yetkilisi.
 const olcu = (o: Partial<OeeOlcusu> = {}): OeeOlcusu => ({
-  planliDk: 480, takvimDk: 2880, calismaDk: 420, standartDk: 384, saglam: 98, hurda: 2, red: 0, suresizSaglam: 0,
+  planliDk: 480, takvimDk: 2880, calismaDk: 420, standartDk: 384, saglam: 98, hurda: 2, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kullanilabilirlik: 0.875, veriEksik: false, performans: 0.9329, kalite: 0.98, oee: 0.8, teep: 0.1333, kisiPayi: 0.333,
   makineMaliyeti: 4800, iscilikMaliyeti: 800, birimMaliyet: 57.14, ...o,
@@ -147,6 +147,18 @@ describe('OEE ekranı', () => {
     cizdir(<Oee />);
     expect(await screen.findByText('OEE (vardiyaya göre)')).toBeTruthy();
     expect(screen.queryByText('Vardiya dışı', { selector: '.tc-sayi-baslik' })).toBeNull();
+  });
+
+  it('4804: karar bekleyen adet kalitenin altında yazılır; yoksa yazılmaz', async () => {
+    const c = cevap(true);
+    c.tesis = { ...c.tesis, kararBekleyen: 3 };
+    sunucuKur(() => json(200, c));
+    cizdir(<Oee />);
+    expect(await screen.findByText('98 sağlam, 2 hurda; 3 karar bekliyor')).toBeTruthy();
+    cleanup();
+    sunucuKur(() => json(200, cevap(true)));
+    cizdir(<Oee />);
+    expect(await screen.findByText('98 sağlam, 2 hurda')).toBeTruthy();
   });
 
   it('okuma hatasında yeniden dene kutusu çıkar', async () => {

@@ -44,6 +44,9 @@ export function bilesenSatirlari(c: OeeCevabi): KategoriSatiri[] {
   return ([['Kullanılabilirlik', t.kullanilabilirlik], ['Performans', t.performans], ['Kalite', t.kalite], ['OEE', t.oee]] as const)
     .flatMap(([etiket, v]) => (v === null ? [] : [{ etiket, deger: yuzde(v) ?? 0 }]));
 }
+// Karar bekleyen parça kalite çubuğuna girmez; varsa alt yazıda söylenir.
+export const bilesenAltYazisi = (gun: number, c: OeeCevabi | undefined): string =>
+  `Son ${String(gun)} gün; OEE üçünün çarpımıdır${(c?.tesis.kararBekleyen ?? 0) > 0 ? `; ${grafikSayi(c!.tesis.kararBekleyen)} parça karar bekliyor, kaliteye girmedi` : ''}`;
 // En düşük OEE'li makineler: iyileştirme nereden başlar sorusunun cevabı.
 export function dusukMakineSatirlari(c: OeeCevabi, sinir = 8): KategoriSatiri[] {
   return c.makineler.filter((m) => m.oee !== null).sort((a, b) => (a.oee ?? 0) - (b.oee ?? 0)).slice(0, sinir)
@@ -60,7 +63,7 @@ function IsMerkeziGrafigi({ gun = 7 }: GrafikOzellikleri) {
 function BilesenGrafigi({ gun = 30 }: GrafikOzellikleri) {
   const s = useOeeDonemi(gun);
   return (
-    <YatayCubukKarti baslik="OEE bileşenleri, tesis" alt={`Son ${gun} gün; OEE üçünün çarpımıdır`} simge="gauge" tavan={100} siralama={false} bicim={yuzdeBicimi}
+    <YatayCubukKarti baslik="OEE bileşenleri, tesis" alt={bilesenAltYazisi(gun, s.data)} simge="gauge" tavan={100} siralama={false} bicim={yuzdeBicimi}
       hata={s.isError} yuklendi={s.data !== undefined} satirlar={s.data === undefined ? [] : bilesenSatirlari(s.data)} />
   );
 }
