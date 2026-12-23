@@ -125,9 +125,9 @@ describe('4363: elle sıra dizmeye girer', () => {
     for (const x of Object.values(r.ops)) assert.ok(x.S >= simdi - 1e-6, `${x.job} ${String(x.S)} >= ${String(simdi)}`);
   });
 
-  test('T6: planı kur tezgâhı boş bekletmez; öncülü geç biten emrin sırası tutulamaz, plan nedenini söyler', async () => {
+  test('T6: öncülü geç biten emrin önündeki boşluğa sığan iş girer; emrin sırası tutulamaz, plan nedenini söyler', async () => {
     // O9: freze 2 x 120 dk sonra torna. Sıra O9 > O1, ama O9 tornaya 4 saat sonra hazır; O1 tornada önce başlar.
-    // (Değişikliği uygula kayıtlı planın sırasını izler: orada sıra kesindir, tezgâh öncülü bekler.)
+    // O1 (2 saat) o boşluğa sığar; sığmasaydı tezgâh O9'u beklerdi (4824, emir-sirasi-yollari.test.ts; üç yolda aynı kural).
     const K = kayit([emir('O1', '50', 2, '2026-10-20'), emir('O9', '51', 2, '2026-10-22')]);
     const c = { ...planli(K, { sira: ['O9', 'O1'] }), plan: null };
     const r = await uygula(c, K, null);
