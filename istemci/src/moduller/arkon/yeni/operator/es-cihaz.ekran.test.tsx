@@ -16,16 +16,16 @@ const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, h
 type Satir = { state?: string; delta?: number; kind?: string };
 
 function kur() {
-  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0 };
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0, coresuz: false };
   const paket = () => ({
     id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }) },
+    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: h.coresuz ? undefined : { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }) },
   });
   const belgeler = {
     get pkgs() { return [{ kimlik: ID, surum: h.surum, govde: paket() }]; },
     get results() { return h.sonuc === null ? [] : [{ kimlik: ID, surum: h.surum, govde: h.sonuc }]; },
-    kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+    kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
   };
   const istekler = sunucuKur(ISTASYONLU, {
     belgeler,
@@ -247,6 +247,33 @@ describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
     await bekle(2500);
     expect(sayi()).toBe('14');
     expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1]);
+  }, 40000);
+
+  // Hurda sayımı yalnız CORE'a bağlı olmayan işte terminalden yazılır; CORE işinde Hatalı kalite kolunu açar.
+  it('belge ekrandan gerideyken bekleyen sağlam ve hurda, basılmadan önce ekranda görünen sayının üstüne eklenir', async () => {
+    const { h, istekler } = kur();
+    const belge = (good: number, scrap: number) => ({ id: ID, no: 'UE-DENEME-72', good, scrap, state: 'running', at: 1 });
+    const hurda = () => document.querySelector('.tc-sp-yan')?.textContent;
+    const terminaliAc = async () => { arkonAc('/uretim-terminali'); expect(await screen.findByRole('heading', { name: /UE-DENEME-72/ }, ARA)).toBeTruthy(); await bekle(500); };
+    h.coresuz = true;
+    h.sonuc = belge(13, 4);
+    await terminaliAc();
+    expect([sayi(), hurda()]).toEqual(['13', 'Hurda4']);
+    h.kopuk = true;
+    fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
+    const p = within(await screen.findByRole('dialog', { name: 'Toplu giriş' }));
+    fireEvent.change(p.getByLabelText('Toplu sağlam'), { target: { value: '2' } });
+    fireEvent.change(p.getByLabelText('Toplu hurda'), { target: { value: '1' } });
+    fireEvent.click(p.getAllByRole('radio')[0]!);
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect([sayi(), hurda()]).toEqual(['15', 'Hurda5']); });
+    await bekle(300);
+    cleanup();
+    await waitFor(() => { expect(yazilanSonuclar(istekler)).toHaveLength(1); });
+    await bekle(300);
+    h.sonuc = belge(11, 1);
+    await terminaliAc();
+    expect([sayi(), hurda()]).toEqual(['15', 'Hurda5']);
   }, 40000);
 
   it('kuyruk gidince öteki cihazın saydığı da görünür', async () => {
