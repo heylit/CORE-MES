@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ayrilanEngeli, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { ayrilanEngeli, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1487,15 +1487,81 @@ describe('4666 teslimin adımı parçanın rotadaki yerinden', () => {
 
 // 4481 D2: emirsiz partinin statülü satırları emirlerin rezervine bölünür; rezerv konumsuzdur, bir kez dağıtılır.
 describe('sartliSatirPaylari (4762)', () => {
-  const p = (serbest: number, netler: [number, number, number][]) => sartliSatirPaylari(BigInt(serbest), netler.map(([uretimEmriId, net, yolda]) => ({ uretimEmriId, net: BigInt(net), yolda: BigInt(yolda) })))
-    .map((x) => [x.uretimEmriId, Number(x.miktar)]);
-  test('her emir oradaki kendi parçasını alır; yola çıkardığı düşülür, eksi net pay vermez', () => {
-    assert.deepEqual(p(5, [[7, 2, 0], [3, 3, 1]]), [[3, 2], [7, 2]]);
-    assert.deepEqual(p(5, [[7, -2, 0], [3, 1, 1]]), []);
+  const p = (serbest: number, l: [number, number][]) => sartliSatirPaylari(BigInt(serbest), l.map(([uretimEmriId, m]) => ({ uretimEmriId, miktar: BigInt(m) }))).map((x) => [x.uretimEmriId, Number(x.miktar)]);
+  test('paylar satırın serbestini aşmaz; boş pay yazılmaz', () => {
+    assert.deepEqual(p(5, [[7, 2], [3, 2], [9, 0]]), [[3, 2], [7, 2]]);
+    assert.deepEqual(p(2, [[3, 3], [7, 2]]), [[3, 2]]);
+    assert.deepEqual(p(0, [[3, 3]]), []);
   });
-  test('paylar toplamı satırın serbestini aşmaz', () => {
-    assert.deepEqual(p(2, [[3, 3, 0], [7, 2, 0]]), [[3, 2]]);
-    assert.deepEqual(p(0, [[3, 3, 0]]), []);
+});
+
+describe('sartliHareketPaylari (4835)', () => {
+  type H = [emir: number | null, miktar: number];
+  const g = (l: readonly H[], kapali: readonly number[] = []) => sartliHareketPaylari(l.map(([emirId, m]) => ({ emirId, miktar: BigInt(m) })), new Set(kapali));
+  const s = (...l: H[]) => k([], ...l);
+  const k = (kapali: readonly number[], ...l: H[]) => { const r = g(l, kapali); return [Object.fromEntries([...r.kesin].map(([k, v]) => [k, Number(v)])), Number(r.emirsiz)]; };
+  test('T1: emirsiz çıkış tek seferde ya da parça parça aynı sonucu verir', () => {
+    for (const cikis of [[-3], [-2, -1], [-1, -1, -1]]) assert.deepEqual(s([1, 3], [2, 2], ...cikis.map((m): H => [null, m])), [{ 1: 0, 2: 0 }, 2], String(cikis));
+  });
+  test('K3, K4, K7, K12: kesin kalan pay, sahipsizin önce gitmesi, sonradan gelen parça', () => {
+    assert.deepEqual(s([1, 3], [2, 2], [null, -2]), [{ 1: 1, 2: 0 }, 2]);
+    assert.deepEqual(s([1, 3], [null, -2]), [{ 1: 1 }, 0], 'tek emirde belirsiz yok');
+    assert.deepEqual(s([1, 3], [2, 2], [null, -5], [2, 2]), [{ 1: 0, 2: 2 }, 0]);
+    assert.deepEqual(s([1, 1], [null, 2], [null, -2]), [{ 1: 1 }, 0]);
+    assert.deepEqual(s([null, 2], [3, -2], [3, 2]), [{ 3: 2 }, 0]);
+  });
+  test('T2, T3: emirli çıkış önce kendi payından, sonra sahipsizden, sonra belirsizden, en son ötekilerden', () => {
+    assert.deepEqual(s([1, 3], [2, 2], [null, -2], [2, -2]), [{ 1: 1, 2: 0 }, 0]);
+    assert.deepEqual(s([1, 3], [3, -1]), [{ 1: 2, 3: 0 }, 0]);
+    assert.deepEqual(s([1, 2], [2, 2], [2, -3]), [{ 1: 1, 2: 0 }, 0]);
+  });
+  test('T10: kapanmış emrin artığı açık emirlerin payından önce gider; iki kapalıdan hangisinin gittiği bilinmeyen pay sahipsizdir', () => {
+    assert.deepEqual(k([9], [1, 3], [9, 2], [null, -2]), [{ 1: 3, 9: 0 }, 0]);
+    assert.deepEqual(k([9], [1, 3], [9, 2], [null, -3]), [{ 1: 2, 9: 0 }, 0]);
+    assert.deepEqual(k([9], [1, 1], [9, 2], [3, -2]), [{ 1: 1, 9: 0, 3: 0 }, 0]);
+    assert.deepEqual(k([8, 9], [1, 3], [8, 2], [9, 2], [null, -1], [null, -1]), [{ 1: 3, 8: 1, 9: 1 }, 0]);
+  });
+  test('satır eksideyken giriş önce açığı kapatır', () => {
+    assert.deepEqual(s([1, -2], [2, 3]), [{ 1: 0, 2: 1 }, 0]);
+    assert.deepEqual(s([1, -2]), [{ 1: 0 }, -2]);
+  });
+  test('T4: rastgele dizilerde paylar ile emirsiz satırın toplamıdır, eksi olmaz, kesin pay gerçek paydan büyük değildir', () => {
+    let t = 7;
+    const r = (n: number): number => { t = (t * 48_271) % 2_147_483_647; return t % n; };
+    let kesinGorulen = 0;
+    for (let d = 0; d < 1500; d += 1) {
+      const gercek = [0, 0, 0, 0]; // 0: sahipsiz
+      const l: H[] = [];
+      for (let i = 0; i < 12; i += 1) {
+        const e = r(4);
+        const emir = e === 0 ? null : e;
+        const toplam = gercek.reduce((a, b) => a + b, 0);
+        if (r(2) === 0 || toplam === 0) {
+          const m = 1 + r(4);
+          gercek[e]! += m;
+          l.push([emir, m]);
+        } else {
+          const m = 1 + r(toplam);
+          let k = m;
+          const al = (x: number, enCok: number) => { const a = Math.min(Math.max(0, enCok), k); gercek[x]! -= a; k -= a; };
+          if (e !== 0) al(e, gercek[e]!);
+          al(0, gercek[0]!);
+          // Çekme sınırı: emir öteki emrin kesin payını ancak başka parça kalmayınca alır.
+          const { kesin } = g(l);
+          if (e !== 0) for (const x of [1, 2, 3]) al(x, gercek[x]! - Number(kesin.get(x) ?? 0n));
+          while (k > 0) { const x = 1 + r(3); al(x, Math.min(1, gercek[x]!)); }
+          l.push([emir, -m]);
+        }
+        const p = g(l);
+        assert.ok(p.emirsiz >= 0n);
+        for (const [x, v] of p.kesin) {
+          assert.ok(v >= 0n && Number(v) <= gercek[x]!, JSON.stringify([l, gercek]));
+          if (v > 0n) kesinGorulen += 1;
+        }
+        assert.equal([...p.kesin.values()].reduce((a, b) => a + b, p.emirsiz), BigInt(gercek.reduce((a, b) => a + b, 0)));
+      }
+    }
+    assert.ok(kesinGorulen > 5000, String(kesinGorulen));
   });
 });
 

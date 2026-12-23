@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { depoBekleyenleri } from '../../sevkiyat/disari.ts';
 import { emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
+import { bindenMetin, YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
+import { sartliPaylari } from './sartli-pay.ts';
 import { emirlerinParcaBirimleri, parcaBirimi } from './uretim.ts';
 
 // 4746: emrin parçaları nerede. Depo işlerinin "Nereden"i ile Üretim emri işlerinin "Adetlerin yeri" aynı okumadandır. Birleşmiş kolun
@@ -14,11 +15,22 @@ export async function emirYerleri(db: Db, emirIdleri: readonly number[]): Promis
   if (idler.length === 0) return new Map();
   const ust = new Map([...await emirlerinBirlesmisKollari(db, idler)].flatMap(([ana, kollar]) => kollar.map((kol) => [kol, ana] as const)));
   const sonuc = new Map<number, EmirParcaYeri[]>();
-  for (const y of await sorgular.emirlerinParcaYerleri(db, [...idler, ...ust.keys()])) {
+  for (const y of await sartliPayiyla(db, await sorgular.emirlerinParcaYerleri(db, [...idler, ...ust.keys()]))) {
     const emir = ust.get(y.uretimEmriId) ?? y.uretimEmriId;
     sonuc.set(emir, [...(sonuc.get(emir) ?? []), y]);
   }
   return sonuc;
+}
+
+// Emirsiz lottaki statülü şartlı parça, istasyon ekranındaki payla aynı hesaptan (4835); payı kalmayan satır düşer.
+async function sartliPayiyla(db: Db, yerler: readonly EmirParcaYeri[]): Promise<EmirParcaYeri[]> {
+  const sartliMi = (y: EmirParcaYeri): boolean => y.emirsizLot && y.kalite === 'sartli' && y.statuId !== null;
+  const p = await sartliPaylari(db, yerler.filter(sartliMi).map((y) => y.malzemeId));
+  return yerler.flatMap((y) => {
+    if (!sartliMi(y)) return [y];
+    const duran = p.satirda(y)?.find((x) => x.uretimEmriId === y.uretimEmriId)?.duran ?? 0n;
+    return duran > 0n ? [{ ...y, miktar: bindenMetin(duran) }] : [];
+  });
 }
 
 // Biten ürünün yeri, emir başına. Firmaya bağlı yerdeki (yolda, fason) ürün depodan çıkacak ürün değildir.

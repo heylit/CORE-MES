@@ -1295,18 +1295,70 @@ export function emirsizStatuPaylari(
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
 }
 
-// Şartlı satırın emir payları: emrin orada duran şartlı parçası (net), yola çıkardığı düşülmüş. Paylar toplamı satırın serbestini aşmaz;
-// artan parça hiçbir emrin değildir.
-export function sartliSatirPaylari(serbest: bigint, netler: readonly { uretimEmriId: number; net: bigint; yolda: bigint }[]): EmirPayi[] {
-  let kalan = serbest;
-  const paylar: EmirPayi[] = [];
-  for (const n of [...netler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
-    const pay = n.net - n.yolda < kalan ? n.net - n.yolda : kalan;
-    if (pay <= 0n) continue;
-    kalan -= pay;
-    paylar.push({ uretimEmriId: n.uretimEmriId, miktar: pay });
+// 4835: emirsiz lottaki şartlı satırın hareketleri sırayla okunur; emri yazılmamış çıkış da payları değiştirir. Üç torba tutulur: her emrin
+// kesin payı, kesin sahipsiz, belirsiz (hangi açık emrin olduğu bilinmeyen); toplamları satırın bakiyesidir, belirsiz ile sahipsiz tek
+// "emirsiz"dir. Emrin çıkışı kendi payından başlar; sonra sahipsiz, kapanmış emrin artığı, en son açık emirlerin payı gider.
+export interface SartliHareket { emirId: number | null; miktar: bigint }
+export function sartliHareketPaylari(hareketler: Iterable<SartliHareket>, kapali: ReadonlySet<number> = new Set()): { kesin: Map<number, bigint>; emirsiz: bigint } {
+  const kesin = new Map<number, bigint>();
+  let [sahipsiz, belirsiz, acik] = [0n, 0n, 0n];
+  const enCok = (eldeki: bigint, istenen: bigint): bigint => (eldeki < istenen ? eldeki : istenen);
+  // Kimin parçasının gittiği bilinmeyen çıkış: gruptaki her emirde en az kalabilecek olan kesindir, gerisi belirsizdir.
+  const belirsizCikis = (grup: 'kapali' | 'acik', eldeki: bigint, m: bigint): { giden: bigint; belirsiz: bigint } => {
+    const emirler = [...kesin].filter(([e]) => kapali.has(e) === (grup === 'kapali'));
+    const toplam = emirler.reduce((t, [, x]) => t + x, eldeki);
+    const giden = enCok(toplam, m);
+    let kalan = toplam - giden;
+    if (giden > 0n) {
+      for (const [e, x] of emirler) kesin.set(e, x - enCok(x, giden));
+    }
+    for (const [e] of emirler) kalan -= kesin.get(e)!;
+    return { giden, belirsiz: kalan };
+  };
+  for (const { emirId, miktar } of hareketler) {
+    if (emirId !== null && !kesin.has(emirId)) kesin.set(emirId, 0n);
+    if (miktar >= 0n) {
+      const kapanan = enCok(acik, miktar);
+      acik -= kapanan;
+      if (emirId === null) sahipsiz += miktar - kapanan;
+      else kesin.set(emirId, kesin.get(emirId)! + miktar - kapanan);
+      continue;
+    }
+    let kalan = -miktar;
+    if (emirId !== null) {
+      const kendi = enCok(kesin.get(emirId)!, kalan);
+      kesin.set(emirId, kesin.get(emirId)! - kendi);
+      kalan -= kendi;
+    }
+    const s = enCok(sahipsiz, kalan);
+    sahipsiz -= s;
+    kalan -= s;
+    // Kapanmış emrin artığında kimin olduğu bilinmeyen pay hiçbir açık emrin değildir: sahipsizdir.
+    const k = belirsizCikis('kapali', 0n, kalan);
+    sahipsiz += k.belirsiz;
+    kalan -= k.giden;
+    if (emirId !== null) {
+      const b = enCok(belirsiz, kalan);
+      belirsiz -= b;
+      kalan -= b;
+    }
+    const a = belirsizCikis('acik', belirsiz, kalan);
+    belirsiz = a.belirsiz;
+    acik += kalan - a.giden;
   }
-  return paylar;
+  return { kesin, emirsiz: sahipsiz + belirsiz - acik };
+}
+// Payların satırın serbestini aşmayan hâli (bakiye ile hareketler ayrı okunur); artan parça hiçbir emrin değildir.
+export function sartliSatirPaylari(serbest: bigint, paylar: readonly EmirPayi[]): EmirPayi[] {
+  let kalan = serbest;
+  const sonuc: EmirPayi[] = [];
+  for (const p of [...paylar].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
+    const miktar = p.miktar < kalan ? p.miktar : kalan;
+    if (miktar <= 0n) continue;
+    kalan -= miktar;
+    sonuc.push({ uretimEmriId: p.uretimEmriId, miktar });
+  }
+  return sonuc;
 }
 
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------
