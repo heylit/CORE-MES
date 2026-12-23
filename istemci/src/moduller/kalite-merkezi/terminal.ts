@@ -16,6 +16,7 @@ import { formListesi, terminalFormlari, type ListedekiForm } from './yeni/formla
 import { bugun } from './yeni/kurallar.ts';
 import type { FormKaydi } from './yeni/tipler.ts';
 import { useKmKomutu, useKmVerisi, yeniKimlik } from './yeni/veri.ts';
+import { yenisiAlani } from './yeni/giris/YenisiBeklenir.tsx';
 import { useKmYetkisi } from './yeni/yetki.ts';
 
 // 2196: Üretim Terminali'nin kalite istasyonu Kalite Merkezi'nin "Bugün" kararlarını ve terminalde işaretli formlarını buradan alır.
@@ -77,7 +78,8 @@ export interface KaliteKarari {
   ilkParca: (emir: IlkParcaBekleyeni, karar: 'onay' | 'ret', gerekce?: string) => Promise<KmIlkParcaCevabi>;
   hatali: (kayit: HataliBekleyeni, k: GerekceliKarar<HataliKarari>) => Promise<KmHataliKararCevabi>;
   gkk: (kayit: GirisBekleyeni, miktar: { kabul: string; hatali: string; not: string }) => Promise<KmGirisCevabi>;
-  giris: (kayit: GirisBekleyeni, k: GerekceliKarar<KmGirisKarari>) => Promise<KmGirisCevabi & { ncrNo: string | null }>;
+  // yenisi: Red'de "yenisi beklenir mi" cevabı; sorulmadıysa gövdeye girmez.
+  giris: (kayit: GirisBekleyeni, k: GerekceliKarar<KmGirisKarari> & { yenisi: boolean }) => Promise<KmGirisCevabi & { ncrNo: string | null }>;
   // Müşteri iadesi: kararı bekleyen adedin tamamına tek karar.
   iade: (kayit: GirisBekleyeni, k: GerekceliKarar<KmIadeKarari>) => Promise<KmGirisCevabi>;
   formOnayi: (kayit: FormKaydi, onay: boolean, not: string) => Promise<void>;
@@ -116,7 +118,8 @@ export function useKaliteKarari(): KaliteKarari {
       return c;
     }),
     giris: (kayit, k) => calistir(async () => {
-      const govde = { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not.trim() || null, ncrKimlik: yeniKimlik('ncr') };
+      const govde = { karar: k.karar, ciddiyet: k.ciddiyet, not: k.not.trim() || null, ncrKimlik: yeniKimlik('ncr'),
+        ...(k.karar === 'red' ? yenisiAlani(kayit.iadeLotu, kayit.hataliMiktar ?? '0', k.yenisi) : {}) };
       const c = await tekrarKorumaliGonder((d) => api.post<KmGirisCevabi>(`/kalite-merkezi/giris/${String(kayit.malKabulSatirId)}/karar`, govde, secenek(d)));
       yenile(GIRIS_ANAHTARI);
       return { ...c, ncrNo: c.kayit.ncrNo };

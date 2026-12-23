@@ -81,7 +81,7 @@ describe('Kalite Merkezi karne geri doldurma göçü (gerçek PostgreSQL)', () =
   const gkk = async (id: number, kabul: string, hatali: string) =>
     assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${id}/gkk`, { kabul, hatali })).statusCode, 200);
   const karar = async (id: number, k: string) => assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${id}/karar`, {
-    karar: k, ncrKimlik: `ncr-kgd-${id}`, ncrNo: `NCR-KGD-${id}`, ciddiyet: 'Minör', not: 'deneme şartı',
+    karar: k, ncrKimlik: `ncr-kgd-${id}`, ncrNo: `NCR-KGD-${id}`, ciddiyet: 'Minör', not: 'deneme şartı', ...(k === 'red' ? { yenisiBeklenir: true } : {}),
   })).statusCode, 200);
   const olaylar = async () => o().sahip.sorgu<{ anahtar: string; firma: number; karar: string; zaman: string }>(
     `SELECT anahtar, firma_id AS firma, lot_karari AS karar, zaman::text AS zaman FROM musteri_tedarikci_karne_olayi

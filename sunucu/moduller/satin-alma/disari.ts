@@ -15,6 +15,8 @@ export type { SiparisSatiriOkuma as SiparisSatiri } from './sorgular.ts';
 // SH1 a: stok mal kabul işleminin içinde teslimi yazar, mal kabul düzeltilince geri alır. Çağıranın işlemini kullanır, yetki
 // denetlemez (stok ucunda); hata UygulamaHatasi'dır (422 geçersiz, 409 aynı mal kabul satırı ikinci kez), stok işlemi geri sarar.
 export { siparisNetTeslimleri, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi } from './servis.ts';
+// 4829: Kalite Merkezi'nin Red kararı iade edilen lotun siparişteki karşılığını okur ve eksi teslimi yazar.
+export { iadeBeklentileri, iadeHazirla, type IadeYazimi } from './servis.ts';
 // 4827: siparişten fazla gelen satırlar, fazlayı oluşturan teslimler ve "Fazla doğru" kaydı.
 export { ayniBildirimler, onaylananFazlalariYaz, siparisFazlalari, siparisFazlasiniKabulEt, type SiparisFazlasi } from './fazla.ts';
 export { FAZLA_DEGISTI, FAZLA_YOK } from './fazla-kurallar.ts';

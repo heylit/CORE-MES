@@ -78,13 +78,14 @@ function SevkHareketi({ h, sevk, siparisNo, acilir }: { h: FazlaHareketi; sevk: 
     </li>
   );
 }
+const HAREKET_ADI = { teslim: 'mal kabul', iade: 'tedarikçiye iade', bildirim: 'fason dönüşünde fazla bildirildi', sevk: 'sevk' } as const satisfies Record<FazlaHareketi['tur'], string>;
 function Hareket({ h, siparisNo, belgeAcilir }: { h: FazlaHareketi; siparisNo: string | null; belgeAcilir: boolean }) {
   if (h.sevk !== undefined) return <SevkHareketi h={h} sevk={h.sevk} siparisNo={siparisNo} acilir={belgeAcilir} />;
   return (
     <li>
       <div className="tc-fazla-hareket">
-        <strong>{sayi(h.miktar)} {h.birim}</strong>
-        <span>{h.tur === 'teslim' ? 'mal kabul' : 'fason dönüşünde fazla bildirildi'}</span>
+        <strong>{h.tur === 'iade' ? '-' : ''}{sayi(h.miktar)} {h.birim}</strong>
+        <span>{HAREKET_ADI[h.tur]}</span>
         {h.belgeNo !== null && h.malKabulId !== null && belgeAcilir ? <Link to={`/stok/mal-kabul/${String(h.malKabulId)}`}>{h.belgeNo} belgesini aç</Link> : h.belgeNo !== null && <span>{h.belgeNo}</span>}
       </div>
       <p className="tc-fazla-not">{[tarihSaatMetni(h.zaman), h.kisiAd].filter(Boolean).join(' · ')}</p>
@@ -112,7 +113,7 @@ function Icerik({ c, taraf, belgeAcilir, onaylar }: { c: FazlaAyrintisiCevabi; t
       {o.durum === 'kabul' && o.kabul !== null && <p>Fazla kabul edildi: {[o.kabul.kisiAd, tarihSaatMetni(o.kabul.zaman)].filter(Boolean).join(', ')}.{o.kabul.aciklama === null ? '' : ` Not: ${o.kabul.aciklama}`}</p>}
       <ul className="tc-fazla-hareketler" aria-label="Fazlayı oluşturan kayıtlar">{c.hareketler.map((h) => <Hareket key={h.anahtar} h={h} siparisNo={c.belgeNo} belgeAcilir={belgeAcilir} />)}</ul>
       {o.durum === 'acik' && !onaylar && <p className="tc-fazla-not">{taraf.yetkisiz}</p>}
-      {o.durum === 'acik' && onaylar && <p className="tc-fazla-not">{c.hareketler.some((h) => h.engel === null) ? `${taraf.duzelt} ` : ''}{taraf.dogruysa}</p>}
+      {o.durum === 'acik' && onaylar && <p className="tc-fazla-not">{c.hareketler.some((h) => h.tur !== 'iade' && h.engel === null) ? `${taraf.duzelt} ` : ''}{taraf.dogruysa}</p>}
     </>
   );
 }

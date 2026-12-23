@@ -971,10 +971,10 @@ export const kayitlar = (db: Db, koleksiyon: string, kimlikler: readonly string[
 
 export interface GirisKarariSatiri {
   malKabulSatirId: number; asama: 'gkk' | 'karar'; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null;
-  ncrNo: string | null; aciklama: string | null; kisiId: number; zaman: string; gkkNo: string | null; kontrol: unknown;
+  ncrNo: string | null; aciklama: string | null; kisiId: number; zaman: string; gkkNo: string | null; kontrol: unknown; yenisiBeklenir: boolean | null;
 }
 const GIRIS_KARARI_SECIMI = `SELECT mal_kabul_satiri_id::int AS "malKabulSatirId", asama, kabul_miktar::text AS "kabulMiktar", hatali_miktar::text AS "hataliMiktar",
-  karar, ncr_no AS "ncrNo", aciklama, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, gkk_no AS "gkkNo", kontrol FROM kalite_merkezi_giris_karari`;
+  karar, ncr_no AS "ncrNo", aciklama, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman, gkk_no AS "gkkNo", kontrol, yenisi_beklenir AS "yenisiBeklenir" FROM kalite_merkezi_giris_karari`;
 
 export function girisKararlari(db: Db, malKabulSatirIdleri: readonly number[]): Promise<GirisKarariSatiri[]> {
   return db.sorgu(`${GIRIS_KARARI_SECIMI} WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY id`, [[...malKabulSatirIdleri]]);
@@ -1008,13 +1008,13 @@ export async function gkkVerilenGirisler(db: Db, a: { baslangic: string; bitis: 
 
 export async function girisKarariYaz(db: Db, k: {
   malKabulSatirId: number; asama: 'gkk' | 'karar'; kabulMiktar: string | null; hataliMiktar: string | null; karar: 'kabul' | 'sartli_kabul' | 'red' | null;
-  ncrKimlik: string | null; ncrNo: string | null; aciklama: string | null; kisiId: number; gkkNo?: string | null; kontrol?: unknown;
+  ncrKimlik: string | null; ncrNo: string | null; aciklama: string | null; kisiId: number; gkkNo?: string | null; kontrol?: unknown; yenisiBeklenir?: boolean | null;
 }): Promise<void> {
   await db.sorgu(
-    `INSERT INTO kalite_merkezi_giris_karari (mal_kabul_satiri_id, asama, kabul_miktar, hatali_miktar, karar, ncr_kimlik, ncr_no, aciklama, kisi_id, gkk_no, kontrol)
-     VALUES ($1, $2, $3::numeric, $4::numeric, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+    `INSERT INTO kalite_merkezi_giris_karari (mal_kabul_satiri_id, asama, kabul_miktar, hatali_miktar, karar, ncr_kimlik, ncr_no, aciklama, kisi_id, gkk_no, kontrol, yenisi_beklenir)
+     VALUES ($1, $2, $3::numeric, $4::numeric, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`,
     [k.malKabulSatirId, k.asama, k.kabulMiktar, k.hataliMiktar, k.karar, k.ncrKimlik, k.ncrNo, k.aciklama, k.kisiId, k.gkkNo ?? null,
-      k.kontrol === undefined || k.kontrol === null ? null : JSON.stringify(k.kontrol)],
+      k.kontrol === undefined || k.kontrol === null ? null : JSON.stringify(k.kontrol), k.yenisiBeklenir ?? null],
   );
 }
 

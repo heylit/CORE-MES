@@ -148,6 +148,17 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
       } finally { kapat(); document.body.innerHTML = ''; vi.useRealTimers(); }
     }
   });
+  it('4829: malın hepsi gelip bir kısmı iade edildiyse Beklenen teslim kartı geçmiş termine "Bugün" ya da gecikme yazmaz, yenisinin beklendiğini yazar', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-25T09:00:00+03:00'));
+    const s = TALEP.karar!.siparisler[0]!;
+    const { kok, kapat } = await siparisiAc({ talep: { ...TALEP, karar: { ...TALEP.karar!, siparisler: [{ ...s, satirlar: [
+      { ...s.satirlar[0]!, teslimAlinan: '7', iadeEdilen: '3', iadeBekleme: '2026-10-25' }, { ...s.satirlar[1]!, teslimAlinan: '4' }] }] } } });
+    try {
+      expect(kart(kok, 'Beklenen teslim').dataset.ton).toBeUndefined();
+      expect(altMetin(kok, 'Beklenen teslim')).toBe('İade edilenin yenisi bekleniyor');
+      expect(within(kok).getAllByText('İade edildi, 3 adet bekleniyor').length).toBeGreaterThan(0);
+    } finally { kapat(); vi.useRealTimers(); }
+  });
   it('4545: Ödeme kartı vade ve avansı tekliften okur: vadesiz teklif Peşin, avanssız teklif "avanssız"', async () => {
     const pesin: Talep = { ...TALEP, teklifler: [{ ...TALEP.teklifler[0]!, vadeGun: 0, avansYuzdesi: '20' }] };
     let a = await siparisiAc({ talep: pesin });

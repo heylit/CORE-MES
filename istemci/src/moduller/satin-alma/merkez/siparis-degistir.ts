@@ -9,7 +9,7 @@ import { awardOrders, orderDue, siparisEtiketi, supName } from "./calc.ts";
 import { esc, fmtDate, isNum, money, numIn } from "./util.ts";
 
 export interface DSatir {
-  itemId: string; name: string; qty: number; unit: string; price: number | null; exp: string; note: string; received: number; iptal: boolean;
+  itemId: string; name: string; qty: number; unit: string; price: number | null; exp: string; note: string; received: number; /** 4829: gelen mal iade edildi; teslim kaydı durduğundan satır silinmez, birimi değişmez. */ iade: boolean; iptal: boolean;
   /** 3802: satırın kayıtlı termini boştu (siparişinki geçiyordu); pencere siparişin terminiyle doldurur, değişmezse boş gönderir. */
   terminSiparisin: boolean;
   ilk: { qty: number; unit: string; price: number | null; exp: string; note: string };
@@ -54,14 +54,14 @@ export function degisiklikTaslagiKur(r: PurchaseRequest, quoteId: string): DTasl
     // 3802: termin zorunlu; kayıtlı satır termini yoksa siparişin termini görünür ve denetlenir.
     const exp = l.expectedDate || orderDue(o);
     const note = l.note ?? "";
-    return { itemId: l.itemId, name: it?.name ?? "Kalem", qty, unit, price, exp, note, received: l.received ?? 0, iptal: false, terminSiparisin: !l.expectedDate, ilk: { qty, unit, price, exp, note } };
+    return { itemId: l.itemId, name: it?.name ?? "Kalem", qty, unit, price, exp, note, received: l.received ?? 0, iade: (l.iade ?? 0) > 0, iptal: false, terminSiparisin: !l.expectedDate, ilk: { qty, unit, price, exp, note } };
   });
   const baslik: DBaslik = { payDays: o.q.payDays ?? 0, kdv: g?.kdvOrani ?? "", teslimYeri: ord.teslimYeri ?? "", teslimSekli: (o.q.deliveryTerm ?? "").trim(), tedarikciNotu: ord.tedarikciNotu ?? "", icNot: ord.icNot ?? "" };
   const logo = o.logo;
   return {
     talepId: r.id, quoteId, etiket: siparisEtiketi(o) || "Sipariş", firma: supName(o.q), currency: o.q.currency, no: g?.no ?? 0, siparisTarihi: o.orderDate,
     satirlar, baslik, ilkBaslik: { ...baslik }, gerekce: "", teyitKisi: "", teyitTarihi: "",
-    irsaliyeli: !!logo?.kayitNo && satirlar.some((x) => x.received > 0),
+    irsaliyeli: !!logo?.kayitNo && satirlar.some((x) => x.received > 0 || x.iade),
     kapali: logo && (logo.iptalDurumu || logo.kapatmaDurumu) ? KAPALI_SIPARIS : null,
     hata: "", gonderiliyor: false,
   };

@@ -342,6 +342,12 @@ export const kmGirisKaydi = z.object({
   kartTuru: z.string().nullable().optional(),
   istenenSertifikalar: z.array(z.string()).optional(),
   sablonKodu: z.string().nullable().optional(),
+  // 4829: karar bekleyen lotun siparişteki karşılığı (iadeSonucu bununla sorar); siparişsizde ve kapanmışta boş. yenisiBeklenir verilmiş
+  // Red kararının cevabıdır; sorulmadıysa boş.
+  iadeLotu: z.object({
+    siparisMiktari: ondalikMetinSemasi, siparisNeti: ondalikMetinSemasi, lotNeti: ondalikMetinSemasi, lotStogu: ondalikMetinSemasi, birim: z.string(), engel: z.string().nullable(),
+  }).nullable().optional(),
+  yenisiBeklenir: z.boolean().nullable().optional(),
 });
 export type KmGirisKaydi = z.output<typeof kmGirisKaydi>;
 // 4590: GKK formundaki talep ve sipariş bilgisi (satın alma modülünden, fiyatsız). Kabul sınırı talep kaleminin daraltmasıdır.
@@ -470,7 +476,9 @@ export const kmGirisKararGovdesi = z.object({
   ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40).optional(),
   ciddiyet: z.enum(KM_CIDDIYETLER),
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
-}).strict();
+  // 4829: iade edilenin yenisi beklenir mi. Siparişe bağlı Red'de zorunludur (sunucu denetler), başka kararda gönderilmez.
+  yenisiBeklenir: z.boolean().optional(),
+}).strict().refine((g) => g.karar === 'red' || g.yenisiBeklenir === undefined, { message: 'Yenisi beklenir yalnız red kararında seçilir.', path: ['yenisiBeklenir'] });
 // 3118: GKK ve isteğe bağlı olarak hatalının kararı tek istekte yazılır (Kısmi kabul, Şartlı kabul, Ret aynı sayfada); karar
 // verilmezse hatalı Karar bekleyen'e düşer (1252). Sonuç adı miktar ve karardan çıkar, ayrı tutulmaz.
 export const kmGirisGkkGovdesi = z.object({

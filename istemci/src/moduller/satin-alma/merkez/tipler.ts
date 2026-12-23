@@ -292,7 +292,7 @@ export interface Award {
 
 /** Sipariş satırı; miktar ve stokta kabul edilen miktar Siparişler sayfası (2430) içindir, sunucuya geri gitmez. */
 /** parcaRevizyonu: sipariş anında sabitlenen parça revizyonu (2881); yalnız okunur. */
-export interface OrderLine { id: number; itemId: string; quoteId: string; qty?: number; unit?: string; received?: number | null; parcaRevizyonu?: string | null; malzeme?: MalzemeOzelligi;
+export interface OrderLine { id: number; itemId: string; quoteId: string; qty?: number; unit?: string; received?: number | null; /** 4829: tedarikçiye iade edilen; bekleme günü yalnız iadenin yenisi bekleniyorsa. */ iade?: number | null; iadeBekleme?: string | null; parcaRevizyonu?: string | null; malzeme?: MalzemeOzelligi;
   /** 3574-1: satırın kendi termini (boşsa siparişin) ve notu; yalnız okunur. */
   expectedDate?: string | null; note?: string }
 

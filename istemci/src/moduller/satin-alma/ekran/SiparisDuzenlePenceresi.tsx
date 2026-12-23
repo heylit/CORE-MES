@@ -94,7 +94,8 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
       ayrinti={(s, i) => (
         <span className="sa-sv-notlar">
           <Girdi etiket="Satır notu" name={`sd-n-${String(i)}`} maxLength={500} value={s.note} disabled={ro || s.iptal} onChange={(e) => degis(() => { s.note = e.target.value; })} />
-          {!kilit && (
+          {!kilit && s.received <= 0 && s.iade && <small>Gelen mal iade edildi; satır silinmez. Yenisi gelmeyecekse sipariş Logo'dayken "Kalanı kapat" kullanılır.</small>}
+          {!kilit && (s.received > 0 || !s.iade) && (
             <Dugme tur={s.iptal ? 'ikincil' : 'tehlike'} simge={s.iptal ? 'rotate' : 'x'} onClick={() => degis(() => {
               s.iptal = !s.iptal;
               if (!s.iptal) Object.assign(s, { qty: s.ilk.qty, price: s.ilk.price, exp: s.ilk.exp, note: s.ilk.note });

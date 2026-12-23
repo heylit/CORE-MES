@@ -76,13 +76,15 @@ export async function isFazlaOzetleri(db: Db, isEmriIdler: readonly number[]): P
 async function hareketler(db: Db, birim: string, teslimler: SiparisFazlasi['teslimler'], bildirimler: readonly FasonFazlaKaydi[]): Promise<FazlaHareketi[]> {
   const satirlar = new Map((await sorgular.kabulSatirlarininBelgeleri(db, [...teslimler.map((t) => t.malKabulSatirId), ...bildirimler.map((b) => b.malKabulSatirId)])).map((x) => [x.satirId, x]));
   const engeller = await malKabulDuzeltmeEngelleri(db, [...new Set([...satirlar.values()].map((x) => x.malKabulId))]);
-  const kisiler = await kisiAdlari(db, [...new Set([...teslimler, ...bildirimler].map((x) => x.kisiId))]);
+  const kisiler = await kisiAdlari(db, [...new Set([...teslimler, ...teslimler.flatMap((t) => (t.iade === null ? [] : [t.iade])), ...bildirimler].map((x) => x.kisiId))]);
   const ortak = (satirId: number, kisiId: number) => {
     const b = satirlar.get(satirId);
     return { belgeNo: b?.no ?? null, malKabulId: b?.malKabulId ?? null, kisiAd: kisiler.get(kisiId) ?? null, engel: b === undefined ? null : engeller.get(b.malKabulId) ?? null };
   };
   return [
-    ...teslimler.map((t): FazlaHareketi => ({ anahtar: `teslim:${String(t.malKabulSatirId)}`, tur: 'teslim', miktar: t.net, birim, zaman: t.zaman, ...ortak(t.malKabulSatirId, t.kisiId) })),
+    ...teslimler.map((t): FazlaHareketi => ({ anahtar: `teslim:${String(t.malKabulSatirId)}`, tur: 'teslim', miktar: t.gelen, birim, zaman: t.zaman, ...ortak(t.malKabulSatirId, t.kisiId) })),
+    ...teslimler.flatMap((t): FazlaHareketi[] => (t.iade === null ? []
+      : [{ anahtar: `iade:${String(t.malKabulSatirId)}`, tur: 'iade', miktar: t.iade.miktar, birim, zaman: t.iade.zaman, ...ortak(t.malKabulSatirId, t.iade.kisiId), engel: null }])),
     ...bildirimler.map((b): FazlaHareketi => ({ anahtar: `bildirim:${String(b.id)}`, tur: 'bildirim', miktar: String(b.fazlaAdet), birim: 'adet', zaman: b.zaman, ...ortak(b.malKabulSatirId, b.kisiId) })),
   ].sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));
 }

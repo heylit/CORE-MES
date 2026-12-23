@@ -105,7 +105,7 @@ describe('Kalite Merkezi GKK özetleri (gerçek PostgreSQL)', () => {
     const temizNo = await gkk(temiz, { kabul: '2', hatali: '0' });
     const kismiNo = await gkk(kismi, { kabul: '3', hatali: '2', not: 'yüzey çizik' });
     const redNo = await gkk(redli, { kabul: '1', hatali: '3' });
-    const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${redli}/karar`, { karar: 'red', ncrKimlik: 'ncr-gko-1', ncrNo: 'NCR-GKO-1', ciddiyet: 'Majör', not: 'ölçü dışı' });
+    const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${redli}/karar`, { karar: 'red', ncrKimlik: 'ncr-gko-1', ncrNo: 'NCR-GKO-1', ciddiyet: 'Majör', not: 'ölçü dışı', yenisiBeklenir: false });
     assert.equal(r.statusCode, 200, r.body);
 
     const m = await o().vt.tx((db) => girisOzetleri(db, [bekleyen, temiz, kismi, redli, redli, 987654321]));

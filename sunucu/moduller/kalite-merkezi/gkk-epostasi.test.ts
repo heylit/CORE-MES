@@ -115,7 +115,7 @@ describe('KM-EP-2 (4686): GKK yapıldı ve karar bekliyor e-postası (gerçek Po
     const c = await istek('kalite', 'POST', `/kalite-merkezi/giris/${String(id)}/gkk`, { kabul, hatali, ...ek });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
-  const karar = (id: number, k: string) => ({ karar: k, ncrKimlik: `ncr-gep-${String(id)}`, ncrNo: `NCR-GEP-${String(id)}`, ciddiyet: 'Minör', not: 'ORN gizli gerekçe' });
+  const karar = (id: number, k: string) => ({ karar: k, ncrKimlik: `ncr-gep-${String(id)}`, ncrNo: `NCR-GEP-${String(id)}`, ciddiyet: 'Minör', not: 'ORN gizli gerekçe', ...(k === 'red' ? { yenisiBeklenir: true } : {}) });
   const mailler = async (tur: string): Promise<Mail[]> => (await o().sahip.sorgu<Omit<Mail, 'kisi'> & { kisiId: number }>(
     `SELECT q.tur, q.kisi_id AS "kisiId", q.kayit_no AS "kayitNo", q.baslik, q.yol, q.ayrinti FROM bildirim_eposta_kuyrugu q JOIN bildirim_kaydi b ON b.id = q.bildirim_id
       WHERE q.tur = $1 AND b.id > $2 ORDER BY q.id`, [tur, taban])).map(({ kisiId, ...m }) => ({ ...m, kisi: [...kisiler].find(([, id]) => id === kisiId)?.[0] ?? '?' }));
