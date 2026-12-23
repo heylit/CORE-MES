@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
+import type { DevreyeKaydi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { AdimliEmirAyrintisi, Emir, EmirAyrintiCevabi, EmirIlerlemesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -118,7 +119,7 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
   });
 
   it("devreye alma izi SmartES'ten alınan emrin Kayıtlar sekmesindedir (4760)", async () => {
-    const kayit = { id: 3, zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: null, satirlar: [] };
+    const kayit: DevreyeKaydi = { id: 3, zaman: '2030-01-02T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: null, bitmisKarari: null, geriAlma: null, satirlar: [] };
     await sayfa({
       smartes: [{ emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }],
       uclar: { 'GET /smartes/devreye-alma/5/kayitlar': () => json(200, { kayitlar: [kayit] }) }, adres: '?sekme=kayitlar',

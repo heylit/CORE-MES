@@ -14,6 +14,8 @@ export const anahtarlar = {
   devreyeListesi: (sayfa: number, ara: string) => ['smartes', 'devreye-alma', 'liste', sayfa, ara] as const,
   devreyeOnizlemesi: (emirId: number, secim: string) => ['smartes', 'devreye-alma', emirId, secim] as const,
   devreyeKayitlari: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'kayitlar'] as const,
+  devreyeGeriAlma: (emirId: number) => ['smartes', 'devreye-alma', emirId, 'geri-alma'] as const,
+  devreyeKonumlari: (ara: string) => ['smartes', 'devreye-alma', 'konumlar', ara] as const,
   gecis: ['smartes', 'gecis'] as const,
   onay: (gorunum: 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan', emir: string | null = null) => ['smartes', 'adet-onaylari', gorunum, emir] as const,
   liste: (ad: string, sayfa: number) => ['smartes', 'liste', ad, sayfa] as const,

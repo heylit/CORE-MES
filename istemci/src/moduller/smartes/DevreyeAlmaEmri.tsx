@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { DevreyeAdimi, DevreyeAraParca, DevreyeGirdisi, DevreyeHammadde, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import { Bant, BilgiListesi, CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, SayfaBasligi, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { DevreyeAdimi, DevreyeAraParca, DevreyeBitmisKarari, DevreyeBitmisParca, DevreyeGirdisi, DevreyeHammadde, DevreyeOnizlemesi, DevreyeSayimCevabi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { KonumlarCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { AramaliSecim, Bant, BilgiListesi, CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, SayfaBasligi, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { icerikBasinaKaydir } from '../../ortak/arayuz/icerik-basi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  BOS_SECIM, type DevreyeSecimi, farkiDegistir, gecerliAdet, girdiAnahtari, girdiNotlari, girdiyiDegistir, kaynakMetni, malzemeMetni, miktarMetni, onAnahtari, oniDegistir, onIslemi, onNotlari,
-  sayimNotlari, sayimSonucu, secilebilir, secimSorgusu, yazGovdesi, yazilacakGirdiler, yazmaEngeli, yazmaOzeti, yerSecenekleri,
+  bitmisNotlari, bitmisYerleri, type BitmisSecimi, BOS_SECIM, CEVAPSIZ, type DevreyeCevaplari, type DevreyeSecimi, farkiDegistir, gecerliAdet, girdiAnahtari, girdiNotlari, girdiyiDegistir, kaynakMetni, malzemeMetni, miktarMetni, onAnahtari, oniDegistir, onIslemi, onNotlari,
+  sayimNotlari, sayimSonucu, secilebilir, secimSorgusu, yazGovdesi, yazilacakBitmis, yazilacakGirdiler, yazmaEngeli, yazmaOzeti, yerSecenekleri,
 } from './devreye-alma.ts';
 import { YOK, sayiMetni } from './gosterim.ts';
 import './smartes.css';
 
 const HESAP_ARALIGI_MS = 400;
 const GEREKCE_AZAMI = 200;
+const KONUM_SAYFASI = 200;
 const op = (x: { opNo: number; ad: string }): string => `OP ${String(x.opNo)} ${x.ad}`;
 
 function Notlar({ notlar }: { notlar: readonly string[] }) {
@@ -46,6 +48,24 @@ function AdetSecici({ isaretAdi, adetAdi, onerilen, enCok, adet, degistir, gecer
 }
 
 interface BolumOzellikleri { veri: DevreyeOnizlemesi; secim: DevreyeSecimi; sec: (s: DevreyeSecimi) => void; gecersizYaz: (anahtar: string, varMi: boolean) => void }
+
+// Önerisi olmayan soru: kişi seçmeden yazma açılmaz.
+function Soru<T extends string>({ ad, metin, secenekler, cevap, cevapla }: { ad: string; metin: string; secenekler: readonly (readonly [T, string])[]; cevap: T | null; cevapla: (deger: T) => void }) {
+  return (
+    <fieldset className="tc-da-soru">
+      <legend>{metin}</legend>
+      {secenekler.map(([deger, baslik]) => (
+        <label key={deger}><input type="radio" name={ad} checked={cevap === deger} onChange={() => { cevapla(deger); }} /> <span>{baslik}</span></label>
+      ))}
+    </fieldset>
+  );
+}
+const HAMMADDE_SECENEKLERI: readonly (readonly [DevreyeHammadde, string])[] = [
+  ['dus', 'Hammadde CORE stoğunda hâlâ duruyor, düş.'], ['dusme', 'Depo sayımı sonradan yapıldı, zaten eksik; düşme.'],
+];
+const BITMIS_SECENEKLERI: readonly (readonly [DevreyeBitmisKarari, string])[] = [
+  ['gir', 'Bu parçalar CORE stoğunda yok, depoya gir.'], ['girme', 'Zaten kayıtlı ya da sevk edildi; girme.'],
+];
 
 function Adetler({ veri, secim, sec, gecersizYaz }: BolumOzellikleri) {
   const sutunlar: readonly Sutun<DevreyeAdimi>[] = [
@@ -105,20 +125,10 @@ function Hammadde({ veri, secim, sec, gecersizYaz, cevap, cevapla }: BolumOzelli
       hucre: (g) => <Notlar notlar={[...sayimNotlari(g), ...girdiNotlari(g)]} />,
     },
   ];
-  const secenekler: readonly [DevreyeHammadde, string][] = [
-    ['dus', 'Hammadde CORE stoğunda hâlâ duruyor, düş.'], ['dusme', 'Depo sayımı sonradan yapıldı, zaten eksik; düşme.'],
-  ];
   return (
     <Kart baslik="Hammadde">
       <Tablo etiket="Düşülecek hammadde" sutunlar={sutunlar} satirlar={veri.girdiler} satirAnahtari={girdiAnahtari} bosMesaj="Düşülecek hammadde yok." />
-      {yazilacakGirdiler(veri).length > 0 && (
-        <fieldset className="tc-da-soru">
-          <legend>Bu hammadde CORE stoğundan düşülsün mü?</legend>
-          {secenekler.map(([deger, metin]) => (
-            <label key={deger}><input type="radio" name="devreye-hammadde" checked={cevap === deger} onChange={() => { cevapla(deger); }} /> <span>{metin}</span></label>
-          ))}
-        </fieldset>
-      )}
+      {yazilacakGirdiler(veri).length > 0 && <Soru ad="devreye-hammadde" metin="Bu hammadde CORE stoğundan düşülsün mü?" secenekler={HAMMADDE_SECENEKLERI} cevap={cevap} cevapla={cevapla} />}
     </Kart>
   );
 }
@@ -152,6 +162,47 @@ function AraParca({ veri, secim, sec, gecersizYaz }: BolumOzellikleri) {
   );
 }
 
+// Bitmiş parçanın gireceği yer. bos: seçilmezse gireceği yer; son adımın istasyonu bilinmiyorsa yoktur, kişi seçer.
+function YerSecici({ konum, bos, sec }: { konum: BitmisSecimi['konum']; bos: string | undefined; sec: (k: BitmisSecimi['konum']) => void }) {
+  const [ara, araYaz] = useState('');
+  const aranan = ara.trim();
+  const konumlar = useQuery({
+    queryKey: anahtarlar.devreyeKonumlari(aranan), placeholderData: keepPreviousData,
+    queryFn: () => api.get<KonumlarCevabi>(`/stok/konumlar?sayfaBoyu=${String(KONUM_SAYFASI)}&metin=${encodeURIComponent(aranan)}`),
+  });
+  const secenekler = bitmisYerleri(konumlar.data?.satirlar ?? [], konum);
+  return (
+    <div className="tc-alan">
+      <span className="tc-alan-etiket" aria-hidden="true">Gireceği yer</span>
+      <AramaliSecim etiket="Gireceği yer" secenekler={secenekler} deger={konum === null ? '' : String(konum.id)} bos={bos} yerTutucu="Yer seçin"
+        araDegisti={araYaz} ek={konumlar.isError ? hataIletisi(konumlar.error, 'Konumlar okunamadı') : undefined}
+        sec={(v) => { const x = secenekler.find((k) => k.deger === v); sec(x === undefined ? null : { id: Number(x.deger), etiket: x.baslik }); }} />
+    </div>
+  );
+}
+
+function BitmisParca({ b, veri, secim, sec, gecersizYaz, cevap, cevapla }: BolumOzellikleri & { b: DevreyeBitmisParca; cevap: DevreyeBitmisKarari | null; cevapla: (k: DevreyeBitmisKarari) => void }) {
+  const konum = secim.bitmis?.konum ?? null;
+  const adet = secim.bitmis?.adet ?? b.adet;
+  // Yeri bulunamayan parçanın engeli konum seçilince kalkar.
+  const bos = konum !== null ? 'Son adımın istasyonu' : b.konum === null ? undefined : `${b.konum} (önerilen)`;
+  const yerSecilir = b.engel === null ? adet > 0 && cevap === 'gir' : b.konum === null;
+  return (
+    <Kart baslik="Bitmiş parça">
+      <div className="tc-smartes">
+        <p className="tc-smartes-aciklama">{`OP ${String(b.opNo)} ${b.adimAd} adımından ${sayiMetni(b.onerilen)} parça bitmiş, stoğa yansımamış: ${malzemeMetni(b)}.`}</p>
+        {bitmisNotlari(b).map((n) => <span key={n} className="tc-sm-not">{n}</span>)}
+        {b.engel === null && (
+          <AdetSecici isaretAdi="Bitmiş parça: hesaba kat" adetAdi="Bitmiş parça adedi" onerilen={b.onerilen} enCok={b.onerilen} adet={adet}
+            degistir={(n) => { sec({ ...secim, bitmis: { adet: n, konum } }); }} gecersizYaz={gecersizYaz} />
+        )}
+        {yazilacakBitmis(veri) !== null && <Soru ad="devreye-bitmis" metin="Bu parçalar depoya girsin mi?" secenekler={BITMIS_SECENEKLERI} cevap={cevap} cevapla={cevapla} />}
+        {yerSecilir && <YerSecici konum={konum} bos={bos} sec={(k) => { sec({ ...secim, bitmis: { adet, konum: k } }); }} />}
+      </div>
+    </Kart>
+  );
+}
+
 // Yazdıktan sonra emrin bekleyen SmartES sayımları denenir; sonucu ekranda kalır.
 function SayimSonucu({ sonuc, hata, yukleniyor, dene }: { sonuc: DevreyeSayimCevabi | undefined; hata: unknown; yukleniyor: boolean; dene: () => void }) {
   if (yukleniyor) return <Bant ton="bilgi" rol="status">Devreye alındı. Bekleyen SmartES sayımları deneniyor.</Bant>;
@@ -176,7 +227,7 @@ export function DevreyeAlmaEmri() {
   const [secim, secimYaz] = useState<DevreyeSecimi>(BOS_SECIM);
   const [sorgu, sorguYaz] = useState('');
   const [gecersizler, gecersizlerYaz] = useState<ReadonlySet<string>>(new Set());
-  const [hammadde, hammaddeYaz] = useState<DevreyeHammadde | null>(null);
+  const [cevap, cevapYaz] = useState<DevreyeCevaplari>(CEVAPSIZ);
   const [onayda, onaydaYaz] = useState(false);
   const [gerekce, gerekceYaz] = useState('');
   const [gerekceHatasi, gerekceHatasiYaz] = useState<string | undefined>(undefined);
@@ -191,13 +242,13 @@ export function DevreyeAlmaEmri() {
     queryFn: () => api.get<DevreyeOnizlemesi>(`/smartes/devreye-alma/${String(emirId)}${sorgu}`),
   });
   const d = veri.data;
-  const sifirla = () => { secimYaz(BOS_SECIM); sorguYaz(''); hammaddeYaz(null); turYaz((n) => n + 1); };
+  const sifirla = () => { secimYaz(BOS_SECIM); sorguYaz(''); cevapYaz(CEVAPSIZ); turYaz((n) => n + 1); };
   const dene = useKorumaliKomut<undefined, DevreyeSayimCevabi>({
     gonder: (_, x) => api.post<DevreyeSayimCevabi>(`/smartes/devreye-alma/${String(emirId)}/sayimlari-dene`, {}, x),
     onSettled: () => { void istemci.invalidateQueries({ queryKey: anahtarlar.kok }); },
   });
   const yaz = useKorumaliKomut<DevreyeOnizlemesi, { id: number }>({
-    gonder: (o, x) => api.post<{ id: number }>(`/smartes/devreye-alma/${String(emirId)}/yaz`, yazGovdesi(o, secim, hammadde, gerekce.trim()), x),
+    gonder: (o, x) => api.post<{ id: number }>(`/smartes/devreye-alma/${String(emirId)}/yaz`, yazGovdesi(o, secim, cevap, gerekce.trim()), x),
     onSuccess: () => { onaydaYaz(false); gerekceYaz(''); sifirla(); dene.mutate(undefined); icerikBasinaKaydir(); },
     onError: (x) => { onaydaYaz(false); bildir('hata', hataIletisi(x, 'Yazılamadı')); sifirla(); void istemci.invalidateQueries({ queryKey: anahtarlar.kok }); },
   });
@@ -205,7 +256,7 @@ export function DevreyeAlmaEmri() {
     gecersizlerYaz((l) => { if (l.has(ad) === varMi) return l; const y = new Set(l); if (varMi) y.add(ad); else y.delete(ad); return y; });
   }, []);
   const hesaplaniyor = veri.isFetching || sorgu !== secimSorgusu(secim);
-  const engel = d === undefined ? null : gecersizler.size > 0 ? 'Hatalı adedi düzeltin.' : yazmaEngeli(d, hammadde);
+  const engel = d === undefined ? null : gecersizler.size > 0 ? 'Hatalı adedi düzeltin.' : yazmaEngeli(d, cevap);
   const onayla = () => {
     if (d === undefined) return;
     if (gerekce.trim() === '') { gerekceHatasiYaz('Gerekçe yazın.'); return; }
@@ -234,13 +285,10 @@ export function DevreyeAlmaEmri() {
           <Adetler key={`adet:${String(tur)}`} {...bolum} />
           {d.engel === null && (
             <>
-              <Hammadde key={`girdi:${String(tur)}`} {...bolum} cevap={hammadde} cevapla={hammaddeYaz} />
+              <Hammadde key={`girdi:${String(tur)}`} {...bolum} cevap={cevap.hammadde} cevapla={(h) => { cevapYaz((c) => ({ ...c, hammadde: h })); }} />
               <AraParca key={`on:${String(tur)}`} {...bolum} />
-              <Kart baslik="Bitmiş parça">
-                <p className="tc-smartes-aciklama">
-                  {d.bitmis === null ? 'Stoğa yansımamış bitmiş parça yok.' : `OP ${String(d.bitmis.opNo)} ${d.bitmis.adimAd} adımından ${sayiMetni(d.bitmis.adet)} parça bitmiş, stoğa yansımamış. Bu ekrandan henüz yazılmaz.`}
-                </p>
-              </Kart>
+              {d.bitmis === null ? <Kart baslik="Bitmiş parça"><p className="tc-smartes-aciklama">Stoğa yansımamış bitmiş parça yok.</p></Kart>
+                : <BitmisParca key={`bitmis:${String(tur)}`} {...bolum} b={d.bitmis} cevap={cevap.bitmis} cevapla={(k) => { cevapYaz((c) => ({ ...c, bitmis: k })); }} />}
             </>
           )}
           <div className="tc-da-yaz">
@@ -249,7 +297,7 @@ export function DevreyeAlmaEmri() {
           </div>
           <OnayPenceresi acik={onayda} baslik={`${d.emirNo} devreye alınsın mı?`} onayMetni="Yaz" yukleniyor={yaz.isPending} onayla={onayla} vazgec={() => { onaydaYaz(false); }}>
             <div className="tc-smartes">
-              <ul className="tc-da-ozet">{yazmaOzeti(d, hammadde).map((m) => <li key={m}>{m}</li>)}</ul>
+              <ul className="tc-da-ozet">{yazmaOzeti(d, cevap).map((m) => <li key={m}>{m}</li>)}</ul>
               <p>Hareketler bugünün tarihiyle yazılır. SmartES’e ve Logo’ya hiçbir şey gitmez.</p>
               <CokSatir etiket="Gerekçe" required maxLength={GEREKCE_AZAMI} value={gerekce} hata={gerekceHatasi} onChange={(o) => { gerekceYaz(o.target.value); gerekceHatasiYaz(undefined); }} />
             </div>
