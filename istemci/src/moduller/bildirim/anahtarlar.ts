@@ -1,9 +1,11 @@
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
+
 export const anahtarlar = {
   kok: ['bildirim'] as const,
   sayac: ['bildirim', 'sayac'] as const,
   liste: (durum: string, sayfa: number) => ['bildirim', 'liste', durum, sayfa] as const,
   ortada: ['bildirim', 'ortada'] as const,
-  yayinlar: (sayfa: number) => ['bildirim', 'yayinlar', sayfa] as const,
+  yayinlar: (sayfa: number, siralama: Siralama | null) => ['bildirim', 'yayinlar', sayfa, siralama] as const,
   alicilar: (id: number) => ['bildirim', 'yayinlar', 'alicilar', id] as const,
   hedefler: ['bildirim', 'yayinlar', 'hedefler'] as const,
   kademeKaynaklari: ['bildirim', 'kademe', 'kaynaklar'] as const,

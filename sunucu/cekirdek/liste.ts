@@ -1,6 +1,7 @@
 import { AZAMI_SAYFA_BOYU, VARSAYILAN_SAYFA_BOYU } from '#paylasilan/liste.ts';
 import type { SayfaliListe, SiralamaYonu } from '#paylasilan/liste.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { turkceKarsilastir } from '#paylasilan/siralama.ts';
 import { yetkiYok } from './hata.ts';
 
 // Sayfalı listenin sunucu yarısı. SQL metni modülün `sorgular.ts` dosyasında kalır; buradan yalnız sınır, atlama,
@@ -65,7 +66,7 @@ export interface SiralamaTanimi<A extends string> {
   // sayfada görünür, bir başkası hiç görünmez. Her sıralamanın sonuna aynı yönle eklenir.
   ikincil: string;
   // İstek sıralama vermediğinde uygulanır; verilmezse yalnız ikincil sütun, artan.
-  varsayilan?: { sutun: string; yon: SiralamaYonu };
+  varsayilan?: { sutun: string | SiralamaSutunu; yon: SiralamaYonu };
 }
 
 export interface SiralamaIstegi<A extends string> {
@@ -99,6 +100,21 @@ export function siralamaSql<A extends string>(tanim: SiralamaTanimi<A>, istek: S
   // Nesnenin kalıtılan adları (constructor, toString) eşleme sayılmaz.
   if (!Object.hasOwn(tanim.sutunlar, istek.sirala)) throw new Error('Sıralama alanı modülün eşlemesinde yok');
   return parca(tanim.sutunlar[istek.sirala], istek.yon ?? 'artan');
+}
+
+// Satırları bellekte kurulan (hesaplanan ya da başka modülden gelen) listenin sıralaması; kuralı SQL'dekiyle aynıdır: metin Türkçe ve sayı
+// değeriyle, boş değer iki yönde de sonda, eşit değerli satırlar geldikleri sırada. Sıra istenmemişse liste olduğu gibi döner.
+export function bellekteSirala<T, A extends string>(
+  satirlar: readonly T[], istek: SiralamaIstegi<A>, degerler: Readonly<Record<A, (satir: T) => string | number | null>>,
+): readonly T[] {
+  if (istek.sirala === undefined) return satirlar;
+  if (!Object.hasOwn(degerler, istek.sirala)) throw new Error('Sıralama alanı modülün eşlemesinde yok');
+  const isaret = istek.yon === 'azalan' ? -1 : 1;
+  const oku = degerler[istek.sirala];
+  return satirlar.map((satir) => ({ satir, d: oku(satir) })).sort((a, b) => {
+    if (a.d === null || b.d === null) return Number(a.d === null) - Number(b.d === null);
+    return isaret * (typeof a.d === 'number' && typeof b.d === 'number' ? a.d - b.d : turkceKarsilastir(String(a.d), String(b.d)));
+  }).map((x) => x.satir);
 }
 
 export interface ListeKaynagi<T> {

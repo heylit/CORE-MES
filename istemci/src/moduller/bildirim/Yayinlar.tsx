@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { BildirimYayini, BildirimYayinAlicilariCevabi, BildirimYayinListeCevabi } from '#paylasilan/sozlesme/bildirim.ts';
 import { DurumKutusu, Dugme, Kart, OnayPenceresi, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { YAYIN_TURU, gecenZaman } from './gorunum.ts';
 import { BosListe } from './ortak.tsx';
@@ -78,11 +79,13 @@ export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number |
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [sayfa, sayfaYaz] = useState(1);
+  const [siralama, siralamaYaz] = useState<Siralama | null>(null);
   const [secili, seciliYaz] = useState<number | null>(ilkSecili ?? null);
   const [geriSor, geriSorYaz] = useState<BildirimYayini | null>(null);
   const liste = useQuery({
-    queryKey: anahtarlar.yayinlar(sayfa),
-    queryFn: () => api.get<BildirimYayinListeCevabi>(`/bildirimler/yayinlar?sayfa=${String(sayfa)}`),
+    queryKey: anahtarlar.yayinlar(sayfa, siralama),
+    queryFn: () => api.get<BildirimYayinListeCevabi>(`/bildirimler/yayinlar?sayfa=${String(sayfa)}${siralama === null ? '' : `&sirala=${siralama.alan}&yon=${siralama.yon}`}`),
+    placeholderData: keepPreviousData,
   });
   const geriCek = useMutation({
     mutationFn: (id: number) => api.post<BildirimYayini>(`/bildirimler/yayinlar/${String(id)}/geri-cek`),
@@ -118,7 +121,7 @@ export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number |
       anahtar: 'onayladi', baslik: 'Onayladı', csv: (y) => (y.onayIstenir ? sayi(y.onaylayanSayisi, y.aliciSayisi) : ''),
       hucre: (y) => (y.onayIstenir ? <OkunmaCubugu n={y.onaylayanSayisi} toplam={y.aliciSayisi} ad="Onayladı" /> : <span className="tc-bildirim-kaynak">Onay istenmedi</span>),
     },
-    { anahtar: 'zaman', baslik: 'Zaman', kirilmaz: true, csv: (y) => y.yayinZamani, hucre: (y) => <span className="tc-bildirim-zaman">{gecenZaman(y.yayinZamani, new Date())}</span> },
+    { anahtar: 'zaman', baslik: 'Zaman', sirala: true, kirilmaz: true, csv: (y) => y.yayinZamani, hucre: (y) => <span className="tc-bildirim-zaman">{gecenZaman(y.yayinZamani, new Date())}</span> },
   ];
   return (
     <>
@@ -131,6 +134,9 @@ export function Yayinlar({ kisiId, secili: ilkSecili, yeni }: { kisiId: number |
         bosMesaj="Henüz duyuru yok."
         bosEylem={yeni}
         arac={{ sag: yeni, csv: { ad: 'duyurular' } }}
+        mesgul={liste.isPlaceholderData}
+        siralama={siralama}
+        siralamaDegistir={(s) => { siralamaYaz(s); sayfaYaz(1); }}
         sayfalama={{ sayfa: v.sayfa, sayfaBoyu: v.sayfaBoyu, toplam: v.toplam, degistir: sayfaYaz }}
       />
       {acik !== undefined && (

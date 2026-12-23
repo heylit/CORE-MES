@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { GENEL_PROJE_EKI, PROJE_KATEGORI_KODLARI } from './proje-kategorileri.ts';
-import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, listeSorguAlanlari, siralamaSorguAlanlari } from '../liste.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { KATEGORI_AGACI_TURLERI } from './kategori-agaci-sabitleri.ts';
@@ -593,6 +593,7 @@ export const logoCariListeSorgusu = z.object({
   suzgec: z.enum([...LOGO_CARI_LISTE_DURUMLARI, 'tumu']).prefault('tumu'),
   ara: z.string().trim().min(2, 'En az 2 karakter yazın.').max(100).optional(),
   sayfa: z.coerce.number<number>().int().min(0).max(100_000).prefault(0),
+  ...siralamaSorguAlanlari(['logo', 'core']),
 });
 export type LogoCariListeSorgusu = z.input<typeof logoCariListeSorgusu>;
 export const logoCariListeAdayi = z.object({

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
+import { listeCevapSemasi, sayfaSorguAlanlari, siralamaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { surumSemasi } from '../surum.ts';
 import { durumSemasi as aletDurumu } from './kalibrasyon.ts';
@@ -411,6 +411,7 @@ export const logoGecisSorgusu = z.object({
   suzgec: z.enum(LOGO_GECIS_SUZGECLERI).optional(),
   ara: z.string().trim().min(2, 'En az 2 karakter yazın.').max(100).optional(),
   sayfa: z.coerce.number<number>().int().min(0).max(100_000).prefault(0),
+  ...siralamaSorguAlanlari(['logo', 'durum', 'core']),
   // 3319: katalogdaki canlı aramanın bulduğu kartlar (virgüllü Logo kayıt no, en çok 20); verilirse süzgeç uygulanmaz.
   kayitlar: z.string().regex(/^\d{1,10}(,\d{1,10}){0,19}$/, 'Kayıt numaraları virgülle, en çok 20.')
     .transform((d) => d.split(',').map(Number)).optional(),

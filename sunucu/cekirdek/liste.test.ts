@@ -7,12 +7,27 @@ import { AZAMI_SAYFA_BOYU, VARSAYILAN_SAYFA_BOYU, listeCevapSemasi, listeSorguAl
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type { Db } from './db.ts';
 import { UygulamaHatasi } from './hata.ts';
-import { sayfaDilimi, sayfaliListe, siralamaSql, uygulananSayfaBoyu } from './liste.ts';
+import { bellekteSirala, sayfaDilimi, sayfaliListe, siralamaSql, uygulananSayfaBoyu } from './liste.ts';
 import type { Dilim, SiralamaTanimi } from './liste.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 import { uc, uclariKaydet } from './uc.ts';
 import { hataYonetiminiKur } from './uygulama.ts';
+
+test('bellekte sıralama SQL sıralamasıyla aynı kuraldadır: Türkçe ve sayı değeriyle, boş değer iki yönde de sonda, eşitler geldikleri sırada', () => {
+  const satirlar = [{ id: 1, ad: 'Zımba', kod: 'ORN-10', adet: 9 }, { id: 2, ad: null, kod: 'ORN-2', adet: 10 }, { id: 3, ad: 'Çelik', kod: 'ORN-2', adet: null }];
+  const degerler = { ad: (s: (typeof satirlar)[number]) => s.ad, kod: (s: (typeof satirlar)[number]) => s.kod, adet: (s: (typeof satirlar)[number]) => s.adet };
+  const sira = (istek: Parameters<typeof bellekteSirala<(typeof satirlar)[number], keyof typeof degerler>>[1]) => bellekteSirala(satirlar, istek, degerler).map((s) => s.id);
+  assert.deepEqual(sira({}), [1, 2, 3]);
+  assert.deepEqual(sira({ sirala: 'ad' }), [3, 1, 2]);
+  assert.deepEqual(sira({ sirala: 'ad', yon: 'azalan' }), [1, 3, 2]);
+  assert.deepEqual(sira({ sirala: 'kod' }), [2, 3, 1]);
+  assert.deepEqual(sira({ sirala: 'kod', yon: 'azalan' }), [1, 2, 3]);
+  assert.deepEqual(sira({ sirala: 'adet' }), [1, 2, 3]);
+  assert.deepEqual(sira({ sirala: 'adet', yon: 'azalan' }), [2, 1, 3]);
+  assert.throws(() => sira({ sirala: 'constructor' as 'ad' }), /eşlemesinde yok/);
+  assert.deepEqual(satirlar.map((s) => s.id), [1, 2, 3], 'verilen dizi değişmez');
+});
 
 test('sayfa boyu: verilmezse varsayılan, üst sınırı aşarsa üst sınır, arada ise istenen uygulanır', () => {
   assert.equal(uygulananSayfaBoyu(undefined), VARSAYILAN_SAYFA_BOYU);

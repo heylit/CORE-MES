@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { Dilim } from '#cekirdek/liste.ts';
+import { siralamaSql } from '#cekirdek/liste.ts';
+import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import type { DenetimGirdisi } from '#cekirdek/uc.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 
@@ -39,6 +40,8 @@ function saymaSorgusu(suzgec: string, degerler: unknown[], ust: number | undefin
   return [`SELECT count(*)::int AS toplam FROM (SELECT 1 ${suzgec} LIMIT $${String(degerler.length + 1)}) x`, [...degerler, ust]];
 }
 
+// Defter büyüktür: yalnız dizinli zaman sütunu, iki yönde.
+const ZAMAN_SIRALAMASI: SiralamaTanimi<'zaman'> = { sutunlar: { zaman: 'd.zaman' }, ikincil: 'd.id', varsayilan: { sutun: 'd.zaman', yon: 'azalan' } };
 const suzgecDegerleri = (s: KayitSuzgeci) => [s.kisi, s.baslangic, s.bitis, s.yontem, s.yol, s.modul, s.yolKalibi];
 
 export async function kayitSay(db: Db, s: KayitSuzgeci, ust?: number): Promise<number> {
@@ -57,10 +60,10 @@ export interface KayitSatiriHam {
 }
 
 // Gövde bu sorguda seçilmez: liste onu hiçbir yoldan taşımaz.
-export function kayitlar(db: Db, s: KayitSuzgeci, dilim: Dilim): Promise<KayitSatiriHam[]> {
+export function kayitlar(db: Db, s: KayitSuzgeci, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim): Promise<KayitSatiriHam[]> {
   return db.sorgu<KayitSatiriHam>(
     `SELECT d.id, ${zamanMetni('d.zaman')} AS zaman, d.kisi_id, d.yontem, d.yol, d.modul, d.yetki, d.parametre ${SUZGEC}
-      ORDER BY d.zaman DESC, d.id DESC LIMIT $8 OFFSET $9`,
+      ORDER BY ${siralamaSql(ZAMAN_SIRALAMASI, siralama)} LIMIT $8 OFFSET $9`,
     [...suzgecDegerleri(s), dilim.sinir, dilim.atla],
   );
 }
@@ -151,11 +154,11 @@ export interface DegisiklikSatiriHam {
 }
 
 // Değerler bu sorguda seçilmez: liste yalnız alan adlarını taşır.
-export function degisiklikler(db: Db, s: DegisiklikSuzgeci, dilim: Dilim): Promise<DegisiklikSatiriHam[]> {
+export function degisiklikler(db: Db, s: DegisiklikSuzgeci, siralama: SiralamaIstegi<'zaman'>, dilim: Dilim): Promise<DegisiklikSatiriHam[]> {
   return db.sorgu<DegisiklikSatiriHam>(
     `SELECT d.id, ${zamanMetni('d.zaman')} AS zaman, d.kisi_id, d.tablo, d.anahtar, d.islem,
             ARRAY(SELECT k FROM jsonb_object_keys(d.alanlar) AS k ORDER BY k) AS alan_adlari ${DEGISIKLIK_SUZGECI}
-      ORDER BY d.zaman DESC, d.id DESC LIMIT $6 OFFSET $7`,
+      ORDER BY ${siralamaSql(ZAMAN_SIRALAMASI, siralama)} LIMIT $6 OFFSET $7`,
     [...degisiklikSuzgecDegerleri(s), dilim.sinir, dilim.atla],
   );
 }
