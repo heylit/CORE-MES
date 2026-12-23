@@ -169,6 +169,43 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
       GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
 }
 
+// 4823: adımda hatalı ayrılıp kararı bekleyen ya da reworke giden, kolu (ya da emrin kendisi) açık parça: kararı lot kararı değil kendi kararıdır.
+export interface AyrilanHatali { id: number; hedefEmirId: number; adet: number; kararli: boolean; zaman: string }
+export const adimdaAyrilanHatalilar = (db: Db, isEmriId: number): Promise<AyrilanHatali[]> =>
+  db.sorgu(
+    `SELECT h.id, h.hedef_emir_id AS "hedefEmirId", h.adet, h.karar IS NOT NULL AS kararli, h.zaman::text AS zaman
+       FROM uretim_emirleri_hatali_kaydi h JOIN uretim_emri k ON k.id = h.hedef_emir_id
+      WHERE h.is_emri_id = $1 AND h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND k.durum IN ('taslak', 'planli', 'basladi')
+      ORDER BY h.id`, [isEmriId]);
+
+// 4823: verilen kollar ve onlardan ayrılanlar: kolun kolu ya da kolda yine hatalı çıkanın kolu (son adımda kardeş açılır, üstü kol değildir).
+export const kollarVeAltlari = async (db: Db, kollar: readonly number[]): Promise<number[]> =>
+  kollar.length === 0 ? [] : (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE z(id) AS (
+       SELECT unnest($1::int[])
+       UNION
+       SELECT k.id FROM z CROSS JOIN LATERAL (
+         SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = z.id
+         UNION ALL
+         SELECT h.hedef_emir_id FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = z.id AND h.iptal_zamani IS NULL) k)
+     SELECT id FROM z ORDER BY id`, [[...kollar]])).map((x) => x.id);
+
+// 4823: kararı bekleyen ya da reworkteki hatalı parçanın kolu ve parçanın ayrıldığı emir (kol kolundan ayrıldıysa ilk emir); kol olmayan emir gelmez.
+export const hataliKolKokleri = (db: Db, emirIdleri: readonly number[]): Promise<{ emirId: number; kokEmirId: number }[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE z(emir, kok, derinlik) AS (
+       SELECT id, id, 0 FROM unnest($1::int[]) AS x(id)
+       UNION ALL
+       SELECT z.emir, h.uretim_emri_id, z.derinlik + 1 FROM z JOIN uretim_emirleri_hatali_kaydi h ON h.hedef_emir_id = z.kok AND h.uretim_emri_id <> h.hedef_emir_id
+        WHERE h.iptal_zamani IS NULL AND (h.karar IS NULL OR h.karar = 'rework') AND z.derinlik < 20)
+     SELECT DISTINCT ON (emir) emir AS "emirId", kok AS "kokEmirId" FROM z WHERE derinlik > 0 ORDER BY emir, derinlik DESC`, [[...emirIdleri]]);
+
+// 4823: adımdan kola ayrılan hatalı, ayıran kişi ve makine başına (kararından bağımsız); bölünmüş işte payın hatalısı bundan bulunur.
+export const adimdanKolaAyrilanlar = (db: Db, isEmriId: number): Promise<{ kisiId: number; makineId: number | null; adet: number }[]> =>
+  db.sorgu(
+    `SELECT kisi_id AS "kisiId", makine_id AS "makineId", sum(adet)::int AS adet FROM uretim_emirleri_hatali_kaydi
+      WHERE is_emri_id = $1 AND iptal_zamani IS NULL AND hedef_emir_id <> uretim_emri_id GROUP BY kisi_id, makine_id`, [isEmriId]);
+
 // 4748: önceki adımın parçasını bu emirden alan kollar ve o adımları: kolun ilk adımı, bölünen adımın işidir (adimKokleri'nin tersi). Aynı adımdan
 // yeniden bölünen kol da girer; katılmış ya da kapanmış kol da kendi adına yazdığı kaydı taşır.
 export const parcayiUsttenAlanKollar = (db: Db, emirId: number): Promise<{ emirId: number; isEmriId: number }[]> =>

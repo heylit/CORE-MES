@@ -6,7 +6,8 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { emirBaslat, payIlerlemeleri, uretimEmriAc } from './disari.ts';
+import { emirBaslat, payinKolaAyrilani, payIlerlemeleri, uretimEmriAc } from './disari.ts';
+import { hataliKaydet } from './hatali-parca.ts';
 import * as servis from './servis.ts';
 import type { PlanPayi } from './kurallar.ts';
 import type { IsEmriGirdisi } from './disari.ts';
@@ -169,6 +170,20 @@ describe('uretim-emirleri plan payları terminalde (gerçek PostgreSQL)', () => 
     assert.deepEqual(plan.get(ie)!.map((x) => [x.makineId, x.sayilan]), [[makineId, 2], [ikinci, 4]]);
     paylar = [];
     assert.equal((await tx((db) => payIlerlemeleri(db, [ie]))).size, 0);
+  });
+
+  test('4823: payın kola ayrılan hatalısı kendi sahibinindir; plan payı küçültüldüyse ikinci kez düşülmez', async () => {
+    const { id, ie, makineId, ikinci } = await calisanIs();
+    const ayrilanlar = () => tx(async (db) => [await payinKolaAyrilani(db, ie, 1), await payinKolaAyrilani(db, ie, 2)]);
+    paylar = [{ no: 1, adet: 6, makineId, kisiId: null }, { no: 2, adet: 4, makineId: ikinci, kisiId: null }];
+    assert.deepEqual(await ayrilanlar(), [0, 0]);
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('PPY-HN', 'Deneme neden', 995)");
+    await tx((db) => hataliKaydet(db, ali.id, id, { isEmriId: ie, payNo: 1, hurdaNedeniKodu: 'PPY-HN', adet: 2, aciklama: null }));
+    assert.deepEqual(await ayrilanlar(), [2, 0]);
+    paylar = [{ no: 1, adet: 4, makineId, kisiId: null }, { no: 2, adet: 4, makineId: ikinci, kisiId: null }];
+    assert.deepEqual(await ayrilanlar(), [0, 0], 'plan payı emrin adedine indirdi');
+    paylar = [];
+    assert.deepEqual(await ayrilanlar(), [0, 0]);
   });
 
   test('reddedilen parça makine payında sayılmaz; karar satırları sayımın makinesini taşır', async () => {
