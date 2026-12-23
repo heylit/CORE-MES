@@ -389,6 +389,58 @@ describe('stok malzeme fişleri (gerçek PostgreSQL)', () => {
     assert.equal((await yon('GET', '/stok/malzeme-fisleri/2147483000')).durum, 404);
   });
 
+  test('4927 boş fiş süzgeci: hiç işlenmemiş fiş listede ve toplamda yok; hareketi geri alınan, yalnız hurdası olan ve Logo\'da izi olan görünür; aranan fiş saklanmaz', async () => {
+    const e = await emir();
+    await o().vt.tx((db) => emirAcildiYansit(db, { uretimEmriId: e, kisiId: yoneticiId, stoktanRezerve: false }));
+    const [sarf, giris, fire] = [await emirFisi(e, 'sarf'), await emirFisi(e, 'uretim_girisi'), await emirFisi(e, 'fire')];
+    const oku = async (sorgu: string) => {
+      const c = await fisler(`${sorgu}${sorgu ? '&' : ''}sayfaBoyu=200`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return { idler: c.govde.satirlar.filter((f) => !['mal_kabul', 'teslim_fisi', 'toplama', 'hareket_fisi'].includes(f.tur)).map((f) => f.id), satir: c.govde.satirlar.length, toplam: c.govde.toplam };
+    };
+    const bizim = [sarf.id, giris.id, fire.id];
+    const gorunen = async (sorgu: string) => (await oku(sorgu)).idler.filter((id) => bizim.includes(id)).sort((a, b) => a - b);
+    malzemeFisiLogoCozucusu(async () => new Map());
+    assert.deepEqual(await gorunen(''), bizim, 'süzgeç istenmeden bugünkü gibi');
+    assert.deepEqual(await gorunen('bosHaric=1'), []);
+    const [hepsi, dolu] = [await oku(''), await oku('bosHaric=1')];
+    assert.equal(hepsi.toplam! - dolu.toplam!, hepsi.satir - dolu.satir, 'toplam da saymaz');
+    const [hepsiSarf, doluSarf] = [await oku('tur=sarf'), await oku('tur=sarf&bosHaric=1')];
+    assert.equal(doluSarf.idler.includes(sarf.id), false);
+    assert.equal(doluSarf.toplam, doluSarf.satir);
+    assert.ok(hepsiSarf.toplam! > doluSarf.toplam!);
+    for (const aranan of [`uretimEmriId=${e}`, `metin=${sarf.no}&tur=sarf`]) assert.ok((await gorunen(`${aranan}&bosHaric=1`)).includes(sarf.id), aranan);
+
+    // Yalnız hurdası sayılan üretimden giriş: satırı stok hareketinde değil emirdedir; eski kayıtta fişin değişiklik sayacı da 0 kalmıştır.
+    const mamul = await kart('mamul');
+    await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [e, mamul]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id)
+       VALUES ($1, $2, (SELECT min(id) FROM istasyon), 'hurda', 2, (SELECT min(id) FROM hurda_nedeni))`, [e, yoneticiId]);
+    assert.equal((await emirFisi(e, 'uretim_girisi')).satirSayisi, 1, 'ön koşul: hurda satırı');
+    assert.equal(await degisiklik(giris.id), 0, 'ön koşul: fiş değişmedi');
+    assert.deepEqual(await gorunen('bosHaric=1'), [giris.id]);
+
+    // Logo'ya gitmiş ya da denenmiş boş fiş görünür; sırasını bekleyen boş fiş gizlenir.
+    const iz = (ek: Partial<LogoFisBilgisi>): LogoFisBilgisi => ({ durum: 'bekliyor', gonderimSekli: 'otomatik', neden: null, kayitNo: null, sonDeneme: null, sonrakiDeneme: null, denemeSayisi: 0, ardisikHata: 0, ...ek });
+    for (const [bilgi, gorunur] of [[iz({}), false], [iz({ durum: 'gonderildi' }), true], [iz({ kayitNo: '55' }), true], [iz({ durum: 'hata' }), true], [iz({ sonDeneme: '2026-11-01T09:00:00+03:00' }), true]] as const) {
+      malzemeFisiLogoCozucusu(async (_db, l) => new Map(l.map((x) => [x.id, x.id === fire.id ? bilgi : iz({})])));
+      assert.equal((await gorunen('bosHaric=1')).includes(fire.id), gorunur, JSON.stringify(bilgi));
+    }
+    assert.ok((await gorunen('logoDurumu=bekliyor&bosHaric=1')).includes(sarf.id), 'Logo durumu seçiliyken gizleme yok');
+    malzemeFisiLogoCozucusu(async () => new Map());
+
+    // Hareketi geri alınan fişin satırı yoktur ama işlenmiştir.
+    const k = await kart();
+    await malKabul(k, '3');
+    const cikis = await yon<{ hareket: { id: number } }>('POST', '/stok/cikis', { malzemeId: k, konumId: await konumId('KABUL'), miktar: '1', cikisNedeni: 'uretime_sarf', uretimEmriId: e });
+    assert.equal(cikis.durum, 200, JSON.stringify(cikis.govde));
+    const h = (await o().vt.tek<{ id: number }>('SELECT hareket_id AS id FROM stok_malzeme_fisi_hareketi WHERE fis_id = $1', [sarf.id]))!.id;
+    assert.equal((await yon('POST', `/stok/hareketler/${h}/geri-al`, { neden: 'Deneme' })).durum, 200);
+    assert.equal((await emirFisi(e, 'sarf')).satirSayisi, 0, 'ön koşul: satırı kalmadı');
+    assert.ok((await gorunen('bosHaric=1')).includes(sarf.id));
+  });
+
   // 515 a: mal kabul belgesi listede ayrı türdür; Logo'ya giden fiş açılmaz, yetki listeninkidir.
   test('mal kabul listede görünür: türle süzülür, MK- ile aranır, Logo ve emir süzgecinde çıkmaz, fiş açmaz', async () => {
     malzemeFisiLogoCozucusu(async () => new Map());

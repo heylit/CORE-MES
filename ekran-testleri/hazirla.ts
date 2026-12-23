@@ -3,10 +3,13 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { ayarOku } from '#cekirdek/ayar.ts';
 import { uygulamaHavuzuAc } from '#cekirdek/db.ts';
 import { CANLI_RED, modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
+import { kablola } from '../sunucu/kablolama.ts';
 import { CALISMA_KLASORU, HESAP_DOSYASI } from './yollar.ts';
 
 // Ekran testlerinin verisi: göçleri uygulanmış boş veritabanına modüllerin örnek verisi (yalnız ORN- kayıtları) yüklenir.
+// Modüller arası bağlar sunucudaki gibi kurulur: örnek veri emir bitirir, stok bunu duymazsa biten emrin isteği açık kalır.
 // Bütün örnek hesaplar bu koşuya özel tek parolayı alır; parola depoya girmez, yalnız işletim sisteminin geçici klasöründe durur.
+kablola();
 const ayar = ayarOku();
 if (ayar.ortam === 'canli') {
   console.error(CANLI_RED);
