@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
+import { gocleriUygula } from '#cekirdek/goc.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -15,6 +20,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { adimStatusuCozucusuKaydet } from './servis.ts';
+import { sepetLotuTasi } from './sorgular.ts';
 
 // 4703: aynı satın alma lotundan birden çok emre verilen malzemede numarasız refakat kartı yalnız kendi emrinin payını ve kalanını gösterir.
 // Veriler uydurmadır (ORN-).
@@ -214,21 +220,6 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     assert.equal(not!.a, 'Sepet · kartın kalanından 30 fazla (kalan 10)');
   });
 
-  test('sepetteki lot başka emrin kartıyla okutulunca ilk kartın miktarı silinmez (yasak)', async () => {
-    const k = await kurulum('40');
-    const [r1, r2] = [await kartAc(await emir(k), k.lotNo), await kartAc(await emir(k), k.lotNo)];
-    tamam(await sepeteAt(k, r1.id, '10'));
-    const c = await sepeteAt(k, r2.id, '10');
-    assert.deepEqual([c.durum, c.govde.mesaj], [400, `Bu gözdeki lot sepetinizde ${r1.etiket} kartıyla duruyor; önce onu bırakın ya da sepetten çıkarın.`]);
-    assert.deepEqual((await sepetim()).map((s) => [Number(s.miktar), s.refakat?.id]), [[10, r1.id]]);
-    await sepetiBosalt();
-    // Kartsız (lot etiketi) satır karta dönüşür, bugünkü gibi.
-    tamam(await sepeteAt(k, null, '10'));
-    tamam(await sepeteAt(k, r2.id, '10'));
-    assert.deepEqual((await sepetim()).map((s) => [Number(s.miktar), s.refakat?.id]), [[10, r2.id]]);
-    await sepetiBosalt();
-  });
-
   test('aynı lottan iki emir: herkes istasyonda yalnız kendi payını görür, başkasınınkini gönderemez ve alamaz (yasak)', async () => {
     const k = await kurulum('40');
     const [e1, e2] = [await emir(k), await emir(k)];
@@ -362,5 +353,251 @@ describe('stok: refakat kartının payı ve kalanı (gerçek PostgreSQL)', { tim
     const a = await Promise.all(['operator', 'operator2'].map((kim) => istek<TeslimCevabi>(kim, 'POST', `/stok/refakat-partileri/${r3.id}/serbest-al`,
       { konumId: k3.a.konum, partiId: k3.lot, statuId: null, miktar: '6', istasyonId: k3.b.id, kaynakKimligi: randomUUID() })));
     assert.deepEqual(a.map((x) => x.durum).sort(), [200, 400], JSON.stringify(a.map((x) => x.govde.mesaj)));
+  });
+
+  // 4817: her kart sepette kendi satırıdır; lotun gözdeki miktarını satırlar paylaşır.
+  const sepetteki = async (k: Kurulum) => (await sepetim()).filter((s) => s.malzemeId === k.hm).map((s) => [s.refakat?.id ?? null, Number(s.miktar)]);
+  const satiri = async (k: Kurulum, kartId: number | null) => (await sepetim()).find((s) => s.malzemeId === k.hm && (s.refakat?.id ?? null) === kartId)!;
+  const degistir = async (satirId: number, miktar: string): Promise<void> => { tamam(await istek('depo', 'POST', `/stok/sepet/satirlar/${satirId}/degistir`, { miktar })); };
+  const gonderSepet = async (satirIdler: number[], ek: object = {}) =>
+    tamam(await istek<SepetTeslimEtCevabi>('depo', 'POST', '/stok/sepet/gonder', { satirlar: satirIdler.map((satirId) => ({ satirId, ...ek })), kaynakKimligi: randomUUID() }));
+  async function kartli(miktar: string, ...adetler: number[]) {
+    const k = await kurulum(miktar);
+    const emirler: number[] = [], kartlar: Awaited<ReturnType<typeof kartAc>>[] = [];
+    for (const adet of adetler) { emirler.push(await emir(k, { adet })); kartlar.push(await kartAc(emirler.at(-1)!, k.lotNo)); }
+    return { k, e: emirler, r: kartlar };
+  }
+  const SEPETTE = [400, 'Bu lotun gözdeki tamamı sepetinizde.'];
+  const reddi = (c: Cevap) => [c.durum, c.govde.mesaj];
+
+  test('4817 aynı lot iki kartla iki satırdır; ikinci kart lotun kalanını alır, kalan yoksa nedeniyle reddedilir (yasak)', async () => {
+    const { k, r: [a, b] } = await kartli('100', 60, 40);
+    tamam(await sepeteAt(k, a!.id, '60'));
+    tamam(await sepeteAt(k, b!.id, '40'));
+    tamam(await sepeteAt(k, a!.id, '60'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 60], [b!.id, 40]], 'aynı kartın ikinci okutması katlamaz');
+    await sepetiBosalt();
+    const { k: k2, r: [c, d] } = await kartli('100', 60, 60);
+    tamam(await sepeteAt(k2, c!.id, '60'));
+    tamam(await sepeteAt(k2, d!.id, '60'));
+    assert.deepEqual(await sepetteki(k2), [[c!.id, 60], [d!.id, 40]]);
+    // İlk satır silinince ikincinin tavanı açılır; ilki elle büyütülünce daralır.
+    tamam(await istek('depo', 'POST', `/stok/sepet/satirlar/${(await satiri(k2, c!.id)).id}/sil`, {}));
+    tamam(await sepeteAt(k2, d!.id, '60'));
+    assert.deepEqual(await sepetteki(k2), [[d!.id, 60]]);
+    await degistir((await satiri(k2, d!.id)).id, '100');
+    assert.deepEqual(reddi(await sepeteAt(k2, c!.id, '60')), SEPETTE);
+    assert.deepEqual(await sepetteki(k2), [[d!.id, 100]]);
+    await sepetiBosalt();
+  });
+
+  test('4817 lot etiketi: tek satıra eklenir, iki kartın yanında kalanı kartsız satır olur; ikinci okutma büyütmez, kalan yoksa reddedilir (yasak)', async () => {
+    const { k, r: [a, b, c] } = await kartli('100', 60, 20, 10);
+    tamam(await sepeteAt(k, a!.id, '60'));
+    tamam(await sepeteAt(k, null, '5'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 65]]);
+    await degistir((await satiri(k, a!.id)).id, '60');
+    tamam(await sepeteAt(k, b!.id, '20'));
+    for (let i = 0; i < 2; i += 1) tamam(await sepeteAt(k, null, '100'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 60], [b!.id, 20], [null, 20]]);
+    // Üçüncü kart kartsız satıra bağlanır, ötekiler değişmez; sonraki lot etiketine yer kalmaz.
+    tamam(await sepeteAt(k, c!.id, '10'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 60], [b!.id, 20], [c!.id, 20]]);
+    assert.deepEqual(reddi(await sepeteAt(k, null, '1')), SEPETTE);
+    await sepetiBosalt();
+    // Kartsız satırın yanında kartın kendi satırı da varsa kart kendi satırına eklenir.
+    tamam(await sepeteAt(k, a!.id, '30'));
+    tamam(await sepeteAt(k, b!.id, '20'));
+    tamam(await sepeteAt(k, null, '20'));
+    tamam(await sepeteAt(k, a!.id, '30'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 60], [b!.id, 20], [null, 20]]);
+    await sepetiBosalt();
+  });
+
+  test('4817 yolda ayrılan: ilk okutma lotun serbesti kadar yazılır; ikinci kartın tavanı yoldakini bir kez düşer; hepsi yoldaysa satır açılmaz (yasak)', async () => {
+    const { k, r: [a, b] } = await kartli('100', 100, 60);
+    tamam(await gonder('depo', k, null, '30', { konumId: kabul }, { istasyonId: k.a.id }));
+    tamam(await sepeteAt(k, null, '100'));
+    assert.deepEqual(await sepetteki(k), [[null, 70]]);
+    await sepetiBosalt();
+    tamam(await sepeteAt(k, a!.id, '60'));
+    const c = await istek<SepetTeslimEtCevabi>('depo', 'POST', '/stok/sepet/gonder', { satirlar: [{ satirId: (await satiri(k, a!.id)).id, miktar: '20' }], kaynakKimligi: randomUUID() });
+    assert.equal(tamam(c).teslimler.length, 1);
+    tamam(await sepeteAt(k, b!.id, '60'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 40], [b!.id, 10]], '100 - 30 - 20 yolda - 40');
+    await sepetiBosalt();
+    tamam(await gonder('depo', k, null, '50', { konumId: kabul }, { istasyonId: k.a.id }));
+    assert.deepEqual(reddi(await sepeteAt(k, a!.id, '10')), [400, 'Bu lotun gözdeki tamamı yolda; sepete eklenecek miktar yok.']);
+    assert.deepEqual(await sepetteki(k), []);
+  });
+
+  test('4817 sepeti teslim et: her satır kendi emrine gider; ikinciye yetmeyen lotta ikinci satır nedeniyle sepette kalır', async () => {
+    const { k, e, r } = await kartli('100', 60, 60);
+    for (const x of r) tamam(await sepeteAt(k, x.id, '60'));
+    await degistir((await satiri(k, r[1]!.id)).id, '60');
+    const c = await gonderSepet([(await satiri(k, r[0]!.id)).id, (await satiri(k, r[1]!.id)).id]);
+    assert.deepEqual([c.teslimler.length, c.kalanlar.length], [1, 1]);
+    assert.match(c.kalanlar[0]!.neden, /40/);
+    assert.deepEqual(await sepetteki(k), [[r[1]!.id, 60]]);
+    await degistir((await satiri(k, r[1]!.id)).id, '40');
+    assert.equal((await gonderSepet([(await satiri(k, r[1]!.id)).id])).teslimler.length, 1);
+    const t = await o().vt.sorgu<{ e: number; m: string }>('SELECT uretim_emri_id::int AS e, miktar::float8::text AS m FROM stok_teslim WHERE malzeme_id = $1 ORDER BY id', [k.hm]);
+    assert.deepEqual(t.map((x) => [x.e, x.m]), [[e[0], '60'], [e[1], '40']]);
+  });
+
+  test('4817 teslim fişi: aynı bakiyeden düşen satırlar birlikte denetlenir; onaysız hiçbir şey yazılmaz (yasak)', async () => {
+    sira += 1;
+    const zemin = await ekle("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'depo_zemini' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`KPZ${sira}`]);
+    const teslimEt = (ek: object = {}) => istek<{ ayrinti?: { eksikler: { mevcut: string; istenen: string }[] } }>('depo', 'POST', '/stok/sepet/teslim-et', { hedefKonumId: zemin, ...ek });
+    const stok = async (k: Kurulum) => (await o().vt.sorgu<{ k: number; m: string }>("SELECT konum_id AS k, miktar::float8::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'serbest' AND miktar <> 0 ORDER BY id", [k.hm])).map((x) => [x.k, x.m]);
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.eksi-onayla' FROM rol WHERE kod = 'depo'");
+    const { k, r } = await kartli('100', 60, 60);
+    for (const x of r) tamam(await sepeteAt(k, x.id, '60'));
+    await degistir((await satiri(k, r[1]!.id)).id, '60');
+    const c = await teslimEt();
+    assert.deepEqual([c.durum, c.govde.ayrinti?.eksikler.map((x) => [x.mevcut, x.istenen])], [409, [['100', '120']]], JSON.stringify(c.govde));
+    assert.deepEqual([await stok(k), (await sepetteki(k)).length], [[[kabul, '100']], 2]);
+    tamam(await teslimEt({ eksiOnay: true }));
+    assert.deepEqual(await stok(k), [[kabul, '-20'], [zemin, '120']]);
+    assert.deepEqual((await o().vt.sorgu<{ x: boolean }>('SELECT onayli_eksi AS x FROM stok_hareketi WHERE malzeme_id = $1 AND hedef_konum_id = $2 ORDER BY id', [k.hm, zemin])).map((x) => x.x), [false, true]);
+
+    // Yeri seçilmemiş satır da aynı bakiyeden düşer; önce eklenmiş olsa bile yeri belli satırdan kalanı, varsa başka lotu alır.
+    const { k: k2, r: [a] } = await kartli('100', 60);
+    tamam(await istek('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: k2.hm, miktar: '60' }));
+    tamam(await sepeteAt(k2, a!.id, '60'));
+    const c2 = await teslimEt();
+    assert.deepEqual([c2.durum, c2.govde.ayrinti?.eksikler.map((x) => [x.mevcut, x.istenen])], [409, [['100', '120']]], JSON.stringify(c2.govde));
+    const lot2 = await malKabul(k2.hm, '20');
+    tamam(await teslimEt());
+    const cikan = await o().vt.sorgu<{ p: number; m: string }>('SELECT parti_id::int AS p, miktar::float8::text AS m FROM stok_hareketi WHERE malzeme_id = $1 AND hedef_konum_id = $2 ORDER BY parti_id, miktar', [k2.hm, zemin]);
+    assert.deepEqual(cikan.map((x) => [x.p, x.m]), [[k2.lot, '40'], [k2.lot, '60'], [lot2, '20']]);
+
+    // Lotu bütünüyle öteki satır tüketmişse eksi yine o lottadır, mal kabule partisiz yazılmaz.
+    const { k: k3, r: [b] } = await kartli('60', 60);
+    tamam(await sepeteAt(k3, b!.id, '60'));
+    tamam(await istek('depo', 'POST', '/stok/sepet/satir-ekle', { malzemeId: k3.hm, miktar: '5' }));
+    tamam(await teslimEt({ eksiOnay: true }));
+    assert.deepEqual((await o().vt.sorgu<{ p: number | null; m: string }>("SELECT parti_id::int AS p, miktar::float8::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2", [k3.hm, kabul])).map((x) => [x.p, x.m]), [[k3.lot, '-5']]);
+
+    // Gözde red parça varken satırların toplamı serbesti aşıyorsa eksi onayı da geçmez (16.1).
+    const { k: k4, r: [d, f] } = await kartli('100', 60, 60);
+    for (const x of [d!, f!]) tamam(await sepeteAt(k4, x.id, '60'));
+    await degistir((await satiri(k4, f!.id)).id, '60');
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'red', 5, now())", [k4.hm, kabul, k4.lot]);
+    assert.equal((await teslimEt({ eksiOnay: true })).durum, 422);
+    await o().sahip.sorgu("DELETE FROM rol_islemi WHERE islem = 'stok.eksi-onayla' AND rol_id = (SELECT id FROM rol WHERE kod = 'depo')");
+    await sepetiBosalt();
+  });
+
+  test('4817 karta dönüştür: kartın satırı varsa iki satır birleşir; kartın hedefi kalır, boşsa ötekininki gelir; istek bağı yalnız aynıysa kalır', async () => {
+    const { k, e, r: [a, b] } = await kartli('100', 50, 10);
+    const donustur = (satirId: number) => istek('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e[0]!, sepetSatirId: satirId });
+    const kur = async (g: { kartinHedefi: number | null; istekler?: [number | null, number | null] }) => {
+      await sepetiBosalt();
+      tamam(await sepeteAt(k, a!.id, '50'));
+      tamam(await sepeteAt(k, b!.id, '10'));
+      tamam(await sepeteAt(k, null, '30'));
+      const [kartin, kartsiz] = [await satiri(k, a!.id), await satiri(k, null)];
+      await o().sahip.sorgu('UPDATE stok_sepet_satiri SET hedef_konum_id = $2, istek_id = $3 WHERE id = $1', [kartin.id, g.kartinHedefi, g.istekler?.[0] ?? null]);
+      await o().sahip.sorgu('UPDATE stok_sepet_satiri SET hedef_konum_id = $2, istek_id = $3 WHERE id = $1', [kartsiz.id, k.b.konum, g.istekler?.[1] ?? null]);
+      tamam(await donustur(kartsiz.id));
+      assert.deepEqual(await sepetteki(k), [[a!.id, 80], [b!.id, 10]]);
+      const s = await satiri(k, a!.id);
+      return [s.hedef?.konumId ?? null, s.istekId ?? null];
+    };
+    const istekAc = async (miktar: string) => tamam(await istek<{ istek: { id: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac',
+      { malzemeId: k.hm, miktar, istasyonId: k.a.id, uretimEmriId: e[0]!, not: null, kaynakKimligi: randomUUID() })).istek.id;
+    const [i1, i2] = [await istekAc('10'), await istekAc('11')];
+    assert.deepEqual(await kur({ kartinHedefi: k.a.konum }), [k.a.konum, null]);
+    assert.deepEqual(await kur({ kartinHedefi: null, istekler: [i1, i1] }), [k.b.konum, i1]);
+    assert.deepEqual(await kur({ kartinHedefi: k.a.konum, istekler: [i1, i2] }), [k.a.konum, null]);
+    await sepetiBosalt();
+  });
+
+  test('4817 istekten gelen satırın bağı ikinci kartla karışmaz; aynı kartta başka istek gelirse bağ düşer', async () => {
+    const { k, e, r: [a, b] } = await kartli('100', 40, 40);
+    const ac = async (emirId: number, miktar: string) => tamam(await istek<{ istek: { id: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac',
+      { malzemeId: k.hm, miktar, istasyonId: k.a.id, uretimEmriId: emirId, not: null, kaynakKimligi: randomUUID() })).istek.id;
+    const at = (kartId: number, miktar: string, istekId?: number) => istek('depo', 'POST', '/stok/sepet/satir-ekle',
+      { malzemeId: k.hm, miktar, kaynakKonumId: kabul, partiId: k.lot, refakatPartisiId: kartId, ...(istekId === undefined ? {} : { istekId }) });
+    const [i1, i2] = [await ac(e[0]!, '20'), await ac(e[0]!, '10')];
+    tamam(await at(a!.id, '20', i1));
+    tamam(await at(b!.id, '40'));
+    const baglar = async () => (await sepetim()).filter((s) => s.malzemeId === k.hm).map((s) => [s.refakat?.id, s.istekId ?? null]);
+    assert.deepEqual(await baglar(), [[a!.id, i1], [b!.id, null]]);
+    tamam(await at(a!.id, '10', i2));
+    assert.deepEqual(await baglar(), [[a!.id, null], [b!.id, null]]);
+    await sepetiBosalt();
+  });
+
+  test('4817 birleşen kart: yeni kart okutulunca eski kartın satırına eklenir; ikisinin de satırı varsa kendininkine, hata vermez', async () => {
+    const { k, r: [a, b] } = await kartli('100', 60, 25);
+    tamam(await sepeteAt(k, a!.id, '20'));
+    tamam(await sepeteAt(k, b!.id, '20'));
+    await o().sahip.sorgu('UPDATE stok_refakat_partisi SET birlestigi_refakat_partisi_id = $2, birlesme_zamani = now() WHERE id = $1', [a!.id, b!.id]);
+    tamam(await sepeteAt(k, b!.id, '5'));
+    assert.deepEqual(await sepetteki(k), [[a!.id, 20], [b!.id, 25]]);
+    tamam(await istek('depo', 'POST', `/stok/sepet/satirlar/${(await satiri(k, b!.id)).id}/sil`, {}));
+    tamam(await sepeteAt(k, b!.id, '5'));
+    assert.deepEqual(await sepetteki(k), [[b!.id, 25]], 'tek satır, geçerli kartla');
+    await sepetiBosalt();
+  });
+
+  test('4817 aynı anda okutma: aynı kart tek satırdır; iki kartın toplamı aşsa da gönderimde lottan fazlası gitmez', async () => {
+    for (let tur = 0; tur < 3; tur += 1) {
+      const { k, r: [a, b] } = await kartli('100', 60, 60);
+      assert.deepEqual((await Promise.all([1, 2, 3].map(() => sepeteAt(k, a!.id, '60')))).map((c) => c.durum), [200, 200, 200]);
+      assert.deepEqual(await sepetteki(k), [[a!.id, 60]]);
+      await sepetiBosalt();
+      assert.deepEqual((await Promise.all([a!, b!].map((x) => sepeteAt(k, x.id, '60')))).map((c) => c.durum), [200, 200]);
+      await gonderSepet((await sepetim()).map((s) => s.id));
+      const yolda = await o().vt.tek<{ m: string }>('SELECT sum(miktar)::text AS m FROM stok_teslim WHERE malzeme_id = $1', [k.hm]);
+      assert.ok(Number(yolda!.m) <= 100 && Number(yolda!.m) >= 60, yolda!.m);
+      await sepetiBosalt();
+    }
+  });
+
+  test('4817 numarası değişen lotun kartlı ve kartsız satırları birlikte yeni partiye geçer', async () => {
+    const { k, r: [a, b] } = await kartli('100', 60, 20);
+    tamam(await sepeteAt(k, a!.id, '60'));
+    tamam(await sepeteAt(k, b!.id, '20'));
+    tamam(await sepeteAt(k, null, '20'));
+    const yeni = await malKabul(k.hm, '1');
+    await o().vt.tx((db) => sepetLotuTasi(db, { eskiParti: k.lot, yeniParti: yeni, eskiKart: a!.id, yeniKart: b!.id })).then(() => assert.fail('iki kart tek satıra düşerse tekillik durdurur'), () => undefined);
+    const yeniKart = await ekle('INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id) SELECT uretim_emri_id, 9, malzeme_id, $2, acan_kisi_id FROM stok_refakat_partisi WHERE id = $1 RETURNING id', [a!.id, yeni]);
+    await o().vt.tx((db) => sepetLotuTasi(db, { eskiParti: k.lot, yeniParti: yeni, eskiKart: a!.id, yeniKart }));
+    const s = await o().vt.sorgu<{ p: number; r: number | null }>('SELECT parti_id::int AS p, refakat_partisi_id::int AS r FROM stok_sepet_satiri WHERE malzeme_id = $1 ORDER BY id', [k.hm]);
+    assert.deepEqual(s.map((x) => [x.p, x.r]), [[yeni, yeniKart], [yeni, b!.id], [yeni, null]]);
+    await sepetiBosalt();
+  });
+
+  test('4817 göç dolu tabloda satırları değiştirmez; aynı kart ve kartsız satır yine tekildir (yasak)', async () => {
+    const { k, r: [a, b] } = await kartli('100', 60, 20);
+    const GOC = '20261223181801_stok_sepet_kart_satiri.sql';
+    const yaz = (konum: number | null, parti: number | null, kartId: number | null) => o().sahip.sorgu(
+      'INSERT INTO stok_sepet_satiri (kisi_id, malzeme_id, kaynak_konum_id, parti_id, refakat_partisi_id, miktar) VALUES ($1, $2, $3, $4, $5, 3)', [kisiler.get('depo'), k.hm, konum, parti, kartId]);
+    const hepsi = () => o().vt.sorgu('SELECT * FROM stok_sepet_satiri ORDER BY id');
+    await o().sahip.sorgu('ALTER TABLE stok_sepet_satiri DROP CONSTRAINT stok_sepet_satiri_tek, ADD CONSTRAINT stok_sepet_satiri_tek UNIQUE NULLS NOT DISTINCT (kisi_id, malzeme_id, kaynak_konum_id, parti_id)');
+    await yaz(kabul, k.lot, a!.id);
+    await yaz(k.a.konum, k.lot, null);
+    await yaz(kabul, null, null);
+    await yaz(null, null, null);
+    await assert.rejects(yaz(kabul, k.lot, b!.id), 'eski tekillik');
+    const once = await hepsi();
+    // Bu göçten sonra gelenler klasörde ve kayıtta yok: göç, son göç olduğu andaki gibi koşar.
+    const klasor = mkdtempSync(join(tmpdir(), 'kart-satiri-'));
+    try {
+      const gocler = fileURLToPath(new URL('../../gocler/', import.meta.url));
+      cpSync(gocler, klasor, { recursive: true, filter: (yol) => !yol.endsWith('.sql') || basename(yol) <= GOC });
+      await o().sahip.sorgu('DELETE FROM goc_kaydi WHERE ad >= $1', [GOC]);
+      assert.deepEqual(await gocleriUygula(o().ayar, klasor, { sema: o().sema }), [GOC]);
+    } finally {
+      rmSync(klasor, { recursive: true, force: true });
+    }
+    assert.deepEqual(await hepsi(), once);
+    await yaz(kabul, k.lot, b!.id);
+    await yaz(kabul, k.lot, null);
+    for (const [konum, parti, kartId] of [[kabul, k.lot, b!.id], [kabul, k.lot, null], [kabul, null, null], [null, null, null]] as const) await assert.rejects(yaz(konum, parti, kartId));
+    await sepetiBosalt();
   });
 });

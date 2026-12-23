@@ -20,21 +20,26 @@ export const sepetSatirlari = (db: Db, kisiId: number, kilit = false): Promise<S
   db.sorgu(`${SEPET_SECIMI} WHERE s.kisi_id = $1 ORDER BY s.id${kilit ? ' FOR UPDATE OF s' : ''}`, [kisiId]);
 // Aynı satır yeniden eklenince miktar toplanır; yeni kart ve hedef verilmişse onlar geçer, verilmemişse eskisi kalır.
 // İstek (3924): satır zaten başka isteğe bağlıysa ya da bağsız miktar taşıyorsa bağ düşer (istek açık kalır, fazlası karşılanmış sayılmaz).
-// `tavan` (lotlu satır): lotun gözdeki serbest miktarı. Aynı etiket ikinci kez okutulunca toplam bunu aşmaz (lot iki kez sayılmaz);
+// `tavan` (lotlu satır): lotun gözdeki serbestinden bu satıra kalan. Aynı etiket ikinci kez okutulunca toplam bunu aşmaz (lot iki kez sayılmaz);
 // satır zaten tavanın üstündeyse (stok sonradan azaldı) eski miktar kalır, bırakırken sunucu yeniden denetler. Boşsa sınır yok.
-export const sepeteEkle = async (db: Db, s: {
-  kisiId: number; malzemeId: number; kaynakKonumId: number | null; partiId: number | null; miktar: string; refakatPartisiId?: number | null; hedefKonumId?: number | null;
-  tavan?: string | null; istekId?: number | null;
-}): Promise<number> =>
+interface SepetEki { kisiId: number; miktar: string; refakatPartisiId: number | null; hedefKonumId: number | null; tavan: string | null; istekId: number | null }
+export const sepeteEkle = async (db: Db, s: SepetEki & { malzemeId: number; kaynakKonumId: number | null; partiId: number | null }): Promise<number> =>
   (await db.tek<{ id: number }>(
-    `INSERT INTO stok_sepet_satiri (kisi_id, malzeme_id, kaynak_konum_id, parti_id, miktar, refakat_partisi_id, hedef_konum_id, istek_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $9)
-     ON CONFLICT ON CONSTRAINT stok_sepet_satiri_tek DO UPDATE SET miktar = CASE WHEN $8::numeric IS NULL THEN stok_sepet_satiri.miktar + EXCLUDED.miktar
-         ELSE GREATEST(stok_sepet_satiri.miktar, LEAST(stok_sepet_satiri.miktar + EXCLUDED.miktar, $8::numeric)) END,
-       refakat_partisi_id = COALESCE(EXCLUDED.refakat_partisi_id, stok_sepet_satiri.refakat_partisi_id),
+    `INSERT INTO stok_sepet_satiri (kisi_id, malzeme_id, kaynak_konum_id, parti_id, miktar, refakat_partisi_id, hedef_konum_id, istek_id)
+     VALUES ($1, $2, $3, $4, LEAST($5::numeric, $8::numeric), $6, $7, $9)
+     ON CONFLICT ON CONSTRAINT stok_sepet_satiri_tek DO UPDATE SET miktar = CASE WHEN $8::numeric IS NULL THEN stok_sepet_satiri.miktar + $5::numeric
+         ELSE GREATEST(stok_sepet_satiri.miktar, LEAST(stok_sepet_satiri.miktar + $5::numeric, $8::numeric)) END,
        hedef_konum_id = COALESCE(EXCLUDED.hedef_konum_id, stok_sepet_satiri.hedef_konum_id),
        istek_id = CASE WHEN stok_sepet_satiri.istek_id IS NOT DISTINCT FROM EXCLUDED.istek_id THEN EXCLUDED.istek_id ELSE NULL END RETURNING id`,
-    [s.kisiId, s.malzemeId, s.kaynakKonumId, s.partiId, s.miktar, s.refakatPartisiId ?? null, s.hedefKonumId ?? null, s.tavan ?? null, s.istekId ?? null],
+    [s.kisiId, s.malzemeId, s.kaynakKonumId, s.partiId, s.miktar, s.refakatPartisiId, s.hedefKonumId, s.tavan, s.istekId],
   ))!.id;
+// Kart tekilliğin parçasıdır: kartsız satıra kart bağlamak ve kartı birleşmiş satırı bulmak ON CONFLICT ile olmaz, satır numarasıyla olur.
+export const sepetSatirinaEkle = (db: Db, id: number, s: SepetEki): Promise<unknown> =>
+  db.sorgu(
+    `UPDATE stok_sepet_satiri SET miktar = CASE WHEN $4::numeric IS NULL THEN miktar + $3::numeric ELSE GREATEST(miktar, LEAST(miktar + $3::numeric, $4::numeric)) END,
+       refakat_partisi_id = COALESCE($5, refakat_partisi_id), hedef_konum_id = COALESCE($6, hedef_konum_id),
+       istek_id = CASE WHEN istek_id IS NOT DISTINCT FROM $7 THEN istek_id ELSE NULL END WHERE id = $1 AND kisi_id = $2`,
+    [id, s.kisiId, s.miktar, s.tavan, s.refakatPartisiId, s.hedefKonumId, s.istekId]);
 // 3088: lotun gözdeki serbest miktarı, bütün statülerin toplamı (sepet satırı statü taşımaz); yoldaki teslimler düşülür. Lot orada yoksa null.
 export const lotunGozdekiSerbesti = async (db: Db, malzemeId: number, konumId: number, partiId: number): Promise<string | null> =>
   (await db.tek<{ serbest: string | null }>(
@@ -45,11 +50,10 @@ export const lotunGozdekiSerbesti = async (db: Db, malzemeId: number, konumId: n
 export const sepetMiktari = (db: Db, id: number, kisiId: number, miktar: string): Promise<{ id: number } | null> =>
   db.tek('UPDATE stok_sepet_satiri SET miktar = $3 WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, kisiId, miktar]);
 // 3337: sepet satırı refakat kartına dönüşür; satır sepette kalır, kartla teslim edilir. Hedef verilmişse eski hedefin yerine geçer.
-export const sepetSatirinaKartBagla = (db: Db, id: number, kisiId: number, refakatPartisiId: number, hedefKonumId: number | null): Promise<{ id: number } | null> =>
-  db.tek('UPDATE stok_sepet_satiri SET refakat_partisi_id = $3, hedef_konum_id = COALESCE($4, hedef_konum_id) WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, kisiId, refakatPartisiId, hedefKonumId]);
-// Sepetteki lot emre ayrılınca satır üretim lotunun partisini taşır.
-export const sepetPartisi = (db: Db, id: number, kisiId: number, partiId: number): Promise<unknown> =>
-  db.sorgu('UPDATE stok_sepet_satiri SET parti_id = $3 WHERE id = $1 AND kisi_id = $2', [id, kisiId, partiId]);
+// Lot emre ayrıldıysa satır üretim lotunun partisini taşır; parti ve kart tek yazmada geçer, ara durum tekilliğe çarpmaz.
+export const sepetSatirinaKartBagla = (db: Db, id: number, kisiId: number, refakatPartisiId: number, partiId: number | null, hedefKonumId: number | null): Promise<{ id: number } | null> =>
+  db.tek('UPDATE stok_sepet_satiri SET refakat_partisi_id = $3, parti_id = $4, hedef_konum_id = COALESCE($5, hedef_konum_id) WHERE id = $1 AND kisi_id = $2 RETURNING id',
+    [id, kisiId, refakatPartisiId, partiId, hedefKonumId]);
 export const sepettenSil = (db: Db, id: number, kisiId: number): Promise<{ id: number } | null> =>
   db.tek('DELETE FROM stok_sepet_satiri WHERE id = $1 AND kisi_id = $2 RETURNING id', [id, kisiId]);
 export const sepetiBosalt = (db: Db, kisiId: number, idler: number[]): Promise<unknown[]> =>

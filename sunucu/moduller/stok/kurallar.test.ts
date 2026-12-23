@@ -13,7 +13,7 @@ import {
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
-  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir,
+  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec,
 } from './kurallar.ts';
 
 describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
@@ -1613,6 +1613,26 @@ describe('4494 D2: kartın lotu emrin tek mal kabul lotu', () => {
     assert.equal(kartLotuSec([{ id: 7, uretimEmriId: null }, { id: 8, uretimEmriId: null }]), null);
     assert.equal(kartLotuSec([{ id: 7, uretimEmriId: 3 }]), null);
     assert.equal(kartLotuSec([]), null);
+  });
+});
+
+describe('4817: gözdeki lotun sepet satırı', () => {
+  const s = (id: number, refakatPartisiId: number | null, kart = refakatPartisiId) => ({ id, refakatPartisiId, kart });
+  const sec = (kart: number | null, ...l: ReturnType<typeof s>[]) => sepetSatiriSec(l, kart)?.id ?? null;
+  test('kart kendi satırına, yoksa kartsız satıra; başka kartın satırına düşmez', () => {
+    assert.equal(sec(5, s(1, null), s(2, 5)), 2);
+    assert.equal(sec(5, s(1, 4), s(2, null)), 2);
+    assert.equal(sec(5, s(1, 4)), null);
+    assert.equal(sec(5), null);
+  });
+  test('birleşen kartın satırı bulunur; kartın kendi numarasını taşıyan satır önce gelir', () => {
+    assert.equal(sec(5, s(1, 4, 5)), 1);
+    assert.equal(sec(5, s(1, 4, 5), s(2, 5)), 2);
+  });
+  test('kartsız okutma kartsız satıra, yoksa tek satıra; iki kart varsa hiçbirine', () => {
+    assert.equal(sec(null, s(1, 4), s(2, null)), 2);
+    assert.equal(sec(null, s(1, 4)), 1);
+    assert.equal(sec(null, s(1, 4), s(2, 5)), null);
   });
 });
 
