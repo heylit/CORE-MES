@@ -13,7 +13,8 @@ export function yerlesimKusurlari(sayfa: Page): Promise<string[]> {
       for (let u = e.parentElement; u !== null && u !== ana; u = u.parentElement) if (/auto|scroll/.test(getComputedStyle(u)[eksen])) return u;
       return null;
     };
-    for (const e of ana.querySelectorAll<HTMLElement>('*')) {
+    // İstasyon ağacı telefonda bilerek kendi içinde kayar: yoksa uzun ağaç, altındaki listeyi ekranın dışına iter (4867).
+    for (const e of ana.querySelectorAll<HTMLElement>('*:not(.tc-ist-agac-liste)')) {
       if (e.tagName === 'TEXTAREA' || e.scrollHeight <= e.clientHeight + 1 || !/auto|scroll/.test(getComputedStyle(e).overflowY) || !e.checkVisibility()) continue;
       // Yalnız sayfa da kayıyorsa iki kaydırma iç içedir; sayfası sabit duran ekranın içi kayabilir.
       if (ana.scrollHeight > ana.clientHeight + 1) kusur.push(`ikinci dikey kaydırma: ${ad(e)}`);
