@@ -280,6 +280,7 @@ export const smartesFasonOnuYaz = (db: Db, g: Parameters<typeof servis.smartesFa
 // 4760: SmartES'te ilerlemiş emrin devreye alınması: girdi, ara parça ve bitmiş parça hesabı (salt okunur), onaylanan satırların yazımı ve
 // yazılanın bütün olarak geri alması.
 export const devreyeStokHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokHesabi>[1]) => servis.devreyeStokHesabi(db, g);
+export { girmeyenBitmisCozucusuKaydet as girmeyenBitmisCozucusu } from './devreye-girmeyen.ts';
 export const devreyeStokKilidi = (db: Db, uretimEmriId: number): Promise<void> => servis.devreyeStokKilidi(db, uretimEmriId);
 export const devreyeStokYaz = (db: Db, g: Parameters<typeof servis.devreyeStokYaz>[1]) => akistan(db, 'emir', () => servis.devreyeStokYaz(db, g));
 export const devreyeStokGeriAlmaHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokGeriAlmaHesabi>[1]) => servis.devreyeStokGeriAlmaHesabi(db, g);

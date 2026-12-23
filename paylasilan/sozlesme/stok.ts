@@ -907,7 +907,8 @@ export type UretimGirisiGovdesi = z.input<typeof uretimGirisiGovdesi>;
 // Önizleme ile komut aynı hesabı yapar; engel varsa komut reddeder. Çıktı emrin girilmemiş sağlam adedidir; `miktar` daha azını girer.
 export const emirTamamlamaCevabi = z.object({
   emir: z.object({ id: z.number().int(), emirNo: z.string(), durum: z.string(), adet: z.number().int(), malzemeId: z.number().int(), malzemeAd: z.string().nullable() }),
-  cikti: z.object({ girilen: z.string(), kalan: z.string() }),
+  // girmeyen: SmartES'ten devreye alırken depoya girilmeyecek denen parça (4760). İsteğe bağlı: sunucu her zaman yazar.
+  cikti: z.object({ girilen: z.string(), kalan: z.string(), girmeyen: z.number().int().optional() }),
   bilesenler: z.array(z.object({
     malzemeId: z.number().int(), malzemeAd: z.string().nullable(), hizmet: z.boolean(),
     brut: z.string(), verilen: z.string(), kalan: z.string(), mevcut: z.string(), eksik: z.string(),

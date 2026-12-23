@@ -95,7 +95,8 @@ function Kart({ emir, islenir, ikincil }: { emir: { id: number; emirNo: string }
       )}
       <p className="tc-emir-not">
         Çıktı ({c.emir.malzemeAd ?? 'ürün'}): stoğa girilen {sayiMetni(c.cikti.girilen)}, girecek {k.tur === 'gonder' ? sayiMetni(k.girecek) : '0'} adet.
-        Hizmet satırları stoktan düşülmez.
+        {(c.cikti.girmeyen ?? 0) > 0 && ` Devreye alırken ${sayiMetni(String(c.cikti.girmeyen))} parça için “girme” denmiş (zaten kayıtlı ya da sevk edilmiş); yeniden girilmez.`}
+        {' '}Hizmet satırları stoktan düşülmez.
       </p>
     </section>
   );

@@ -324,15 +324,17 @@ const ESKI_PARTILERIYLE = `WITH RECURSIVE soy(lot) AS (
         WHERE e.malzeme_id = (SELECT malzeme_id FROM stok_parti WHERE id = $1))`;
 export const eskiPartileriyle = async (db: Db, partiId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(`${ESKI_PARTILERIYLE} SELECT id::int FROM partiler ORDER BY id`, [partiId])).map((p) => p.id);
-// Konumda emrin partisine (ve lotunun eski partilerine) yazılmış, geri alınmamış üretim girişleri, yeniden eskiye (düzeltme en son girişten
-// geri alır). Devreye almanın girişi sayımın değildir: yalnız devreye almanın kendisi geri alınınca döner (4760).
+// Canlı sayımın yazdığı giriş açıklamasıyla ayrılır.
+export const URETIM_SAYIMI = 'Üretim sayımı · emir ';
+// Konumda emrin partisine (ve lotunun eski partilerine) yazılmış, geri alınmamış üretim girişleri. Düzeltme önce sayımın kendi girişlerinden,
+// en yeniden eskiye geri alır: elle girilen parça sayım girişine dönerse devreye alma onu bir daha önerirdi. Devreye almanın girişi sayımın değildir: yalnız devreye almanın kendisi geri alınınca döner (4760).
 export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: number, statuId: number | null): Promise<{ id: number; miktar: string; partiId: number }[]> =>
   db.sorgu(
     `${ESKI_PARTILERIYLE}
      SELECT h.id, h.miktar::text AS miktar, h.parti_id::int AS "partiId" FROM stok_hareketi h
       WHERE h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.hedef_konum_id = $2 AND h.parti_id IN (SELECT id FROM partiler) AND h.hedef_statu_id IS NOT DISTINCT FROM $3
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND NOT ${devreyeFisiSql('h')}
-      ORDER BY h.id DESC`, [partiId, konumId, statuId]);
+      ORDER BY (COALESCE(h.aciklama, '') LIKE '${URETIM_SAYIMI}%') DESC, h.id DESC`, [partiId, konumId, statuId]);
 
 // ---- Fason firma konumları (kart #1310) ---------------------------------------------------------------------------------
 // Firmanın "Yolda" ve fason konumu firmadan kendiliğinden açılır; eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
