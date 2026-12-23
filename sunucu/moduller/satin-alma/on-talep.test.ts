@@ -9,8 +9,9 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { planIhtiyaclariniYaz, planlananGidisCozucusu } from './disari.ts';
+import { planIhtiyaciCozucusu, planIhtiyaclariniYaz, planlananGidisCozucusu } from './disari.ts';
 import { planlananGidisCozucusuKaydet } from './servis.ts';
+import { planIhtiyaclariOku } from './sorgular.ts';
 import { ILETILER } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -89,6 +90,8 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
   }
 
   before(async () => {
+    // 4890: bu dosyada ihtiyaç testin yazdığı listedir; canlı plandan okuma plan/on-talep-stok.test.ts'tedir.
+    planIhtiyaciCozucusu(planIhtiyaclariOku);
     ortam = await testVeritabaniKur('satin_alma_on_talep');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
