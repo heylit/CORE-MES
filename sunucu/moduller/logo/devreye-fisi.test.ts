@@ -198,6 +198,17 @@ describe('devreye alma fişi ve Logo (4760, gerçek PostgreSQL, sahte köprü)',
     const h = await o().vt.tx((db) => devreyeStokGeriAlmaHesabi(db, { devreyeAlmaId: a.id, almaZamani: new Date(0).toISOString() }));
     assert.deepEqual(h.engeller, []);
     assert.ok(h.uyarilar.some((x) => x.includes(f.no) && x.includes('kontrol edin')), h.uyarilar.join());
+    await o().vt.tx((db) => devreyeStokGeriAl(db, { devreyeAlmaId: a.id, uretimEmriId: a.emir, almaZamani: new Date(0).toISOString(), kisiId: kisi, aciklama: 'ORN geri alma' }));
+    assert.deepEqual((await fis(a)).satirlar.map((x) => x.miktar).filter((m) => m !== '0'), []);
+  });
+
+  test('Logo\'daki fiş düzeltilince Logo işi koşmadan da eski görünür ve yeniden gönderilebilir', async () => {
+    const a = await devreyeAl();
+    await gonder(a);
+    await turla();
+    assert.equal((await duzelt(a, '40')).statusCode, 200);
+    const f = await fis(a);
+    assert.deepEqual([f.logodaEski, f.gonderilebilir, f.istekBekliyor], [true, true, false]);
   });
 
   test('T43: vazgeçilen fişin kutudaki isteği de kapanır ve tur istek atmaz; yeniden gönderilebilir; niyet yazılmışsa 409', async () => {

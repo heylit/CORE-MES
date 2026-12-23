@@ -1675,7 +1675,7 @@ export function devreyeFisiDurumu(
   const [durum, neden] = ((): [LogoFisDurumu, string | null] => {
     if (istekBekliyor) return ['bekliyor', !o.kanalAcik ? 'Logo bağlantısı ya da malzeme fişi gönderimi kapalı; açılınca gider.' : o.bekleme ?? (logoda ? 'Logo\'daki fiş yenilenecek.' : null)];
     if (hata) return ['hata', g.niyetVar ? `${g.sonHata ?? 'Logo\'ya gidip gitmediği bilinmiyor.'} ${LOGODA_KONTROL}` : g.sonHata];
-    if (eski) return ['bekliyor', q.satirVar ? 'Logo\'da fişin eski hâli var; yeniden gönderilene kadar değişmez.' : 'Logo\'daki fiş duruyor, CORE\'da satırı kalmadı; elle silinir.'];
+    if (eski) return ['bekliyor', q.satirVar ? 'Logo\'da fişin eski hâli var; yeniden gönderilene kadar değişmez.' : 'Logo\'daki fiş duruyor, CORE\'da satırı kalmadı; kendiliğinden silinmez.'];
     if (logoda) return ['gonderildi', null];
     if (!q.satirVar) return ['gonderilmez', 'Fişte satır yok; boş fiş Logo\'ya gitmez.'];
     if (o.sekil === 'kapali') return ['gonderilmez', 'Bu fiş türünün Logo gönderimi kapalı.'];
