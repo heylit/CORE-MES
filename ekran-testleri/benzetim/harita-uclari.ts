@@ -1,3 +1,7 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
 // `npm run harita` metninden uç listesi: robot uçları elle yazmaz, sunucu kodunu da ithal etmez. Metnin biçimi
 // araclar/harita.ts haritaMetni'dir; biçim kayarsa okuyucu sessizce eksik liste vermez, başlıktaki sayıyla tutmazsa hata atar.
 export type Yontem = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -69,6 +73,14 @@ export function haritaUclariniOku(metin: string): HaritaUcu[] {
   }
   bolumuKapat();
   return uclar;
+}
+
+let haritaSozu: Promise<HaritaUcu[]> | null = null;
+// Süreç başına bir kez, haritanın kendi çıktısından: sunucu kodu ithal edilmez, liste elle yazılmaz.
+export function haritaUclari(): Promise<HaritaUcu[]> {
+  haritaSozu ??= promisify(execFile)(process.execPath, ['araclar/harita.ts'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), maxBuffer: 64 * 1024 * 1024 })
+    .then(({ stdout }) => haritaUclariniOku(stdout));
+  return haritaSozu;
 }
 
 export const yazmaUcuMu = (u: HaritaUcu): boolean => u.yontem !== 'GET';

@@ -27,7 +27,7 @@ env:
   TMIV2_PG_PASSWORD: tmiv2-uygulama
   TMIV2_PG_GOC_USER: tmiv2_goc
   TMIV2_PG_GOC_PASSWORD: tmiv2-goc
-  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_DATABASE: tmiv2_robot
   TMIV2_PG_TEST_DATABASE: tmiv2_test
   TMIV2_PG_BAGLANTI_SURE_MS: 5000
   TMIV2_PG_SORGU_SURE_MS: 10000
@@ -47,13 +47,15 @@ jobs:
       TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
       TMIV2_ROBOT_DENETCI_PAROLASI: gece-denetci-parolasi
       TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot
+      # Senaryonun kendi açtığı yerel taklit; gerçek servise istek gitmez.
+      TMIV2_SMARTES_ADRESI: http://127.0.0.1:4197/Servis.asmx
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: tmiv2
+          POSTGRES_DB: tmiv2_robot
         ports:
           - 5432:5432
         options: >-
@@ -87,6 +89,9 @@ jobs:
           psql -X -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
             -v denetci_parola="$TMIV2_ROBOT_DENETCI_PAROLASI" -f ekran-testleri/benzetim/denetci/kullanici.sql
       - run: npm run goc
+      # Elle hesaplı veri ve bozmaları: denetçi kendi sınavını geçmeden sonucu okunmaz.
+      - name: Denetçinin sınavı
+        run: node ekran-testleri/benzetim/denetci/sinav.ts
       - run: npm run ekran:hazirla
       - run: npm run derle:istemci
       # Süre dolarsa ya da robot çökerse sonraki adım yarım koşuyu "tamamlanmadı" diye yazar.

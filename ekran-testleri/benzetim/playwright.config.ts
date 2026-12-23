@@ -20,8 +20,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list']],
+  // Açık kalan sunucuya bağlanılmaz: başka veritabanının sunucusu sessizce sınanırdı.
   // Temel ayardaki göreli cwd yapılandırma klasörüne göredir; sunucu depo kökünden açılır.
-  webServer: { ...temel.webServer, cwd: fileURLToPath(new URL('../../', import.meta.url)) } as NonNullable<typeof temel.webServer>,
+  webServer: { ...temel.webServer, reuseExistingServer: false, cwd: fileURLToPath(new URL('../../', import.meta.url)) } as NonNullable<typeof temel.webServer>,
   projects: [
     { name: 'oturum', testMatch: 'oturum.kurulum.ts' },
     { name: 'robot', testMatch: 'benzetim/kosu.benzetim.ts', dependencies: ['oturum'] },

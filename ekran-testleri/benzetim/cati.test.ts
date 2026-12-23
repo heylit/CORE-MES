@@ -1,17 +1,19 @@
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { kosuEngeli, robotAyariOku } from './ayar.ts';
 import { gunleriKos, sinirli } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { modelKoprusuKur } from './model.ts';
-import { senaryo } from './senaryo.ts';
+import { kolBaglami, senaryo } from './senaryo.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import { altTohum, rastgeleUret } from './tohum.ts';
 import { yorumIstemi } from './yorum.ts';
-import type { Cevap, RolIstemcisi } from './senaryo.ts';
+import type { Cevap, RolIstemcisi, SenaryoBaglami } from './senaryo.ts';
 import type { AdimSatiri } from './sozlesme.ts';
 
 const DEPO = '/depo';
@@ -25,33 +27,52 @@ const kayitAc = (kosuId: string): KosuKaydi => new KosuKaydi({
 const satirlar = (k: KosuKaydi): AdimSatiri[] => readFileSync(join(k.klasor, DOSYA.adimlar), 'utf8').split('\n')
   .filter((s) => s !== '').map((s) => { const a = adimSatiriOku(s); assert.notEqual(typeof a, 'string', String(a)); return a as AdimSatiri; });
 
+const ORTAM = { TMIV2_ORTAM: 'test', TMIV2_PG_DATABASE: 'tmiv2_robot' };
 describe('ayar', () => {
   it('canlı ortamda ve ortam yokken başlamaz', () => {
     assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'canli' }, DEPO), /canlı olmayan/);
     assert.throws(() => robotAyariOku({}, DEPO), /canlı olmayan/);
   });
   it('başka makinedeki veritabanına koşmaz', () => {
-    assert.throws(() => { kosuEngeli({ TMIV2_ORTAM: 'test', TMIV2_PG_HOST: 'sunucu.ornek' }); }, /yalnız bu makinedeki/);
-    assert.doesNotThrow(() => { kosuEngeli({ TMIV2_ORTAM: 'test', TMIV2_PG_HOST: '127.0.0.1' }); });
+    assert.throws(() => { kosuEngeli({ ...ORTAM, TMIV2_PG_HOST: 'sunucu.ornek' }); }, /yalnız bu makinedeki/);
+    assert.doesNotThrow(() => { kosuEngeli({ ...ORTAM, TMIV2_PG_HOST: '127.0.0.1' }); });
+  });
+  it('asıl kurulumun veritabanına ve adı bilinmeyene koşmaz', () => {
+    for (const ad of ['tmiv2', 'tmi', '', undefined]) assert.throws(() => { kosuEngeli({ ...ORTAM, TMIV2_PG_DATABASE: ad }); }, /tmiv2_<ek>/, String(ad));
+  });
+  it('yapılandırma yüklenirken durur: sunucu canlı ortamda ya da asıl veritabanında açılmaz', () => {
+    // .env bulunan ağaçta ortamdan verilen değer çelişki sayılır; yapılandırma .env'siz kopyada yüklenir.
+    const asil = fileURLToPath(new URL('../../', import.meta.url));
+    const kok = join(gecici, 'agac');
+    for (const ad of ['araclar', 'sunucu', 'paylasilan', 'ekran-testleri', 'package.json']) cpSync(join(asil, ad), join(kok, ad), { recursive: true });
+    symlinkSync(join(asil, 'node_modules'), join(kok, 'node_modules'), 'junction');
+    const yukle = (ek: Record<string, string>): string => {
+      const c = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(join(kok, 'ekran-testleri/benzetim/playwright.config.ts')).href)})`],
+        { cwd: kok, encoding: 'utf8', env: { ...process.env, ...ORTAM, ...ek } });
+      return c.status === 0 ? 'açıldı' : c.stderr;
+    };
+    assert.match(yukle({ TMIV2_ORTAM: 'canli' }), /canlı olmayan/);
+    assert.match(yukle({ TMIV2_PG_DATABASE: 'tmiv2' }), /tmiv2_<ek>/);
+    assert.equal(yukle({}), 'açıldı');
   });
   it('model varsayılan olarak kapalıdır, sınırlar doludur', () => {
-    const a = robotAyariOku({ TMIV2_ORTAM: 'test' }, DEPO);
+    const a = robotAyariOku({ ...ORTAM }, DEPO);
     assert.equal(a.model.kip, 'kapali');
     assert.equal(a.model.anahtar, null);
     assert.equal(a.gunSayisi, 22);
   });
   it('sonuç klasörü depo içinde olamaz', () => {
-    assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_SONUC: '/depo/sonuc' }, DEPO), /depo içinde/);
-    assert.doesNotThrow(() => robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_SONUC: '/baska/sonuc' }, DEPO));
+    assert.throws(() => robotAyariOku({ ...ORTAM, TMIV2_ROBOT_SONUC: '/depo/sonuc' }, DEPO), /depo içinde/);
+    assert.doesNotThrow(() => robotAyariOku({ ...ORTAM, TMIV2_ROBOT_SONUC: '/baska/sonuc' }, DEPO));
   });
   it('api kipi anahtarsız reddedilir, anahtar başka kipte tutulmaz', () => {
-    assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_MODEL: 'api' }, DEPO), /ANAHTARI/);
-    const a = robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_MODEL: 'claude-kod', TMIV2_ROBOT_MODEL_ANAHTARI: 'x' }, DEPO);
+    assert.throws(() => robotAyariOku({ ...ORTAM, TMIV2_ROBOT_MODEL: 'api' }, DEPO), /ANAHTARI/);
+    const a = robotAyariOku({ ...ORTAM, TMIV2_ROBOT_MODEL: 'claude-kod', TMIV2_ROBOT_MODEL_ANAHTARI: 'x' }, DEPO);
     assert.equal(a.model.anahtar, null);
   });
   it('bozuk değer sessizce varsayılana dönmez', () => {
-    assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_GUN: 'otuz' }, DEPO), /tam sayı/);
-    assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'test', TMIV2_ROBOT_MODEL: 'bulut' }, DEPO), /geçersiz/);
+    assert.throws(() => robotAyariOku({ ...ORTAM, TMIV2_ROBOT_GUN: 'otuz' }, DEPO), /tam sayı/);
+    assert.throws(() => robotAyariOku({ ...ORTAM, TMIV2_ROBOT_MODEL: 'bulut' }, DEPO), /geçersiz/);
   });
 });
 
@@ -61,6 +82,27 @@ describe('tohum', () => {
     assert.deepEqual([a.sayi(), a.kod('firma')], [b.sayi(), b.kod('firma')]);
     assert.notEqual(altTohum(42, 1, 'ornek.depo'), altTohum(42, 1, 'ornek.kalite'));
     assert.match(rastgeleUret(1).kod('firma'), /^BNZ-FIRMA-[A-Z]+-00001$/);
+  });
+});
+
+describe('yan yana kollar', () => {
+  // Cevap süresi yer değiştirince de her kol aynı veriyi üretir; ortak akışta sıra cevaba göre kayardı.
+  it('cevap sırası değişse de aynı tohum aynı adımları verir', async () => {
+    const uret = async (id: string, gecikme: Record<string, number>): Promise<string[]> => {
+      const kayit = kayitAc(id);
+      const kol = async (b: SenaryoBaglami, ad: string): Promise<void> => {
+        for (let i = 0; i < 4; i += 1) {
+          await new Promise((c) => setTimeout(c, gecikme[ad]));
+          await b.adim('ornek.depo', `${ad} ${b.rastgele.kod('x')}`, () => Promise.resolve({}));
+        }
+      };
+      const sn = senaryo({ ad: 's', roller: ['ornek.depo'], async kos(b) { await Promise.all(['a', 'b'].map((ad) => kol(kolBaglami(b, ad), ad))); } });
+      await gunleriKos({ kayit, senaryolar: [sn], istemci: () => { throw new Error('istek yok'); }, tohum: 5, gunSayisi: 1, esZamanli: 1 });
+      return satirlar(kayit).map((x) => x.adim).sort();
+    };
+    const ilk = await uret('kol1', { a: 1, b: 6 });
+    assert.deepEqual(ilk, await uret('kol2', { a: 6, b: 1 }));
+    assert.equal(new Set(ilk.map((x) => x.slice(2))).size, 8, 'kollar birbirinin kodunu üretmez');
   });
 });
 
