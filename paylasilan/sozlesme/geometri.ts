@@ -104,7 +104,11 @@ export type GeometriAnalizCevabi = z.output<typeof geometriAnalizCevabi>;
 // Özellik tanıma (kart 2044; 1923 b): kesin B-rep yüzlerinden delik, kademe (havşa başı), havşa (koni), pah ve radyüs. Sonuç yalnız
 // öneridir; rotaya, karta ya da Kalite Merkezi'ne kendiliğinden yazılmaz. Türün taşımadığı ölçü null'dır. ust: bağlı olduğu deliğin
 // listedeki sırası (kademe ve havşa için). yuzler: özelliği oluşturan yüzlerin analizdeki sıra numaraları.
-export const GEOMETRI_OZELLIK_TURLERI = ['delik', 'kademe', 'havsa', 'pah', 'radyus'] as const;
+// Cep ve kanal türleri (4408): cep her yanı duvarlı, acik-cep en az bir yanı açık, kanal iki paralel duvar arası, cevresel-kanal dönel
+// parçada eksen çevresinde, basamak tek yanlı boşaltma. Süre tahmini ve şekil imzası yalnız ilk beş türü sayar.
+export const GEOMETRI_TEMEL_OZELLIK_TURLERI = ['delik', 'kademe', 'havsa', 'pah', 'radyus'] as const;
+export const GEOMETRI_CEP_TURLERI = ['cep', 'acik-cep', 'kanal', 'cevresel-kanal', 'basamak'] as const;
+export const GEOMETRI_OZELLIK_TURLERI = [...GEOMETRI_TEMEL_OZELLIK_TURLERI, ...GEOMETRI_CEP_TURLERI] as const;
 export type GeometriOzellikTuru = (typeof GEOMETRI_OZELLIK_TURLERI)[number];
 export const GEOMETRI_DELIK_DIPLERI = ['duz', 'matkap'] as const;
 export type GeometriDelikDibi = (typeof GEOMETRI_DELIK_DIPLERI)[number];
@@ -124,6 +128,8 @@ export const geometriOzellikSemasi = z.object({
   dip: z.enum(GEOMETRI_DELIK_DIPLERI).nullable(),
   // Radyüste: iç köşe (içbükey) ise true, dış kenar ise false.
   ic: z.boolean().nullable(),
+  // Cepte ve kanalda: duvarlar radyüssüz birleşiyorsa true (yaricapMm o zaman null); ölçülemeyen köşede ikisi de null ya da false kalır.
+  keskin: z.boolean().nullable(),
   // Delikte eksen girişten içeri doğrudur, konum girişteki eksen noktasıdır.
   eksen: yon3.nullable(),
   konum: yon3.nullable(),
