@@ -236,7 +236,8 @@ test('tüm işler aşaması: bırakılmamış kalem hazırlığıyla, bırakıla
 });
 
 test('4767: kalemi seçilmeden kabul edilen dönüş kalemlere eskiden yeniye yazılmış sayılır; gönderilmemiş gidişin dönüşü ve kalemsiz eski kabul sayılmaz', () => {
-  const d = (id: number, adet: string | null, kabulAdet: string | null = null, kapali = false, isEmriId = 77): DonusKalemi => ({ id, isEmriId, adet, kabulAdet, kapali });
+  const d = (id: number, adet: string | null, kabulAdet: string | null = null, kapali = false, isEmriId = 77): DonusKalemi => ({ id, isEmriId, adet, kabulAdet, kapali, gidisBekliyor: false });
+  const cikmamis = (k: DonusKalemi): DonusKalemi => ({ ...k, gidisBekliyor: true });
   const sayilan = (l: DonusKalemi[], fasonda: number, donen: number) => [...kalemsizKabuller(l, new Map([[77, { fasonda, donen }]]))].map(([id, k]) => [id, k.kabulAdet, k.tamam]);
   // 5 + 5 gitti; sıra kalemin numarasıdır, listedeki yeri değil.
   const iki = [d(2, '5.0000'), d(1, '5.0000')];
@@ -249,6 +250,8 @@ test('4767: kalemi seçilmeden kabul edilen dönüş kalemlere eskiden yeniye ya
   assert.deepEqual(sayilan([d(1, '5', null, true), d(2, '5')], 0, 5), [], 'adedi yazılmadan kapanmış kalem bütün adediyle sayılır');
   assert.deepEqual(sayilan(iki, 0, 5), [[1, '5', true]], 'ikinci gidiş daha gönderilmedi: dönüşü beklenir');
   assert.deepEqual(sayilan([d(2, '5')], 5, 5), [], 'kalem açılmadan dönen adet sonra açılan kalemi kapatmaz');
+  assert.deepEqual(sayilan([cikmamis(d(1, '5'))], 0, 5), [], 'kalemsiz gidip dönen adet, gidişi depodan çıkmamış kalemi kapatmaz');
+  assert.deepEqual(sayilan([cikmamis(d(1, '5')), d(2, '5')], 0, 5), [[2, '5', true]], 'eski kalemin gidişi çıkmadıysa dönen adet gidip dönen kalemindir');
   assert.deepEqual(sayilan([d(1, null), d(2, '5', null, false, 78)], 0, 5), [], 'adedi ya da işi bilinmeyen kalem olduğu gibi kalır');
 });
 

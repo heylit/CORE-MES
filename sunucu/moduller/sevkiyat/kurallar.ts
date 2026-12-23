@@ -478,15 +478,15 @@ export function tumIsAsamasi(k: AsamaGirdisi): TumIsAsamasi {
 
 // 4767: dönüş sipariş satırından ya da Üretim akışından da kabul edilir; o kabul kalemi seçmez. Firmadan dönen adedin kalemlere yazılmayan
 // kısmı, kalemlerin firmada kalandan fazla beklediği kadar, eskiden yeniye kabul edilmiş sayılır. İki sınır birlikte aranır: gönderilmemiş
-// gidişin dönüşü dönmüş sayılmaz, kalemi açılmadan dönen adet yeni kalemi kapatmaz. Kapanmış kalem yalnız kabulüyle sayılır; adedi ya da
+// gidişin dönüşü dönmüş sayılmaz (gidişi depodan çıkmamış kalem hiç katılmaz), kalemi açılmadan dönen adet yeni kalemi kapatmaz. Kapanmış kalem yalnız kabulüyle sayılır; adedi ya da
 // işi bilinmeyen kalem değişmez. Dönen yalnız değişen kalemlerdir.
-export interface DonusKalemi { id: number; isEmriId: number; adet: string | null; kabulAdet: string | null; kapali: boolean }
+export interface DonusKalemi { id: number; isEmriId: number; adet: string | null; kabulAdet: string | null; kapali: boolean; gidisBekliyor: boolean }
 export interface KalemsizKabul { kabulAdet: string | null; tamam: boolean }
 export function kalemsizKabuller(kalemler: readonly DonusKalemi[], isler: ReadonlyMap<number, { fasonda: number; donen: number }>): Map<number, KalemsizKabul> {
   const sonuc = new Map<number, KalemsizKabul>();
   for (const [isEmriId, is] of isler) {
     const kendi = kalemler.filter((k) => k.isEmriId === isEmriId);
-    const acik = kendi.filter((k) => !k.kapali && k.adet !== null).map((k) => ({ id: k.id, kabul: Number(k.kabulAdet ?? 0), bekleyen: Number(k.adet) - Number(k.kabulAdet ?? 0) }))
+    const acik = kendi.filter((k) => !k.kapali && !k.gidisBekliyor && k.adet !== null).map((k) => ({ id: k.id, kabul: Number(k.kabulAdet ?? 0), bekleyen: Number(k.adet) - Number(k.kabulAdet ?? 0) }))
       .filter((k) => k.bekleyen > 0).sort((a, b) => a.id - b.id);
     const yazili = kendi.reduce((t, k) => t + Number(k.kabulAdet ?? (k.kapali ? k.adet ?? 0 : 0)), 0);
     let kalan = Math.min(is.donen - yazili, acik.reduce((t, k) => t + k.bekleyen, 0) - is.fasonda);

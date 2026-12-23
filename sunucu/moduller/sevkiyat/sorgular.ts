@@ -865,8 +865,9 @@ export function tumIsKalemleri(db: Db, aralik: { baslangic: string; bitis: strin
 export function fasonDonusKalemleri(db: Db, isEmriIdleri: readonly number[]): Promise<DonusKalemi[]> {
   return db.sorgu<DonusKalemi>(
     `SELECT b.id, b.is_emri_id AS "isEmriId", b.adet::text AS adet, b.kabul_adet::text AS "kabulAdet",
-            (b.depo_zamani IS NOT NULL OR (i.durum = 'tamamlandi' AND i.tetiklendi IS NULL)) IS TRUE AS kapali
-       FROM ${KALEM_KAYNAKLARI}
+            (b.depo_zamani IS NOT NULL OR (i.durum = 'tamamlandi' AND i.tetiklendi IS NULL)) IS TRUE AS kapali,
+            (g.id IS NOT NULL AND g.depo_zamani IS NULL) AS "gidisBekliyor"
+       FROM ${KALEM_KAYNAKLARI} LEFT JOIN sevkiyat_bekleyen g ON g.id = b.gidis_bekleyen_id
       WHERE b.is_emri_id = ANY($1::int[]) AND b.kaynak IN ('alim', 'fason-donus') AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)`,
     [[...new Set(isEmriIdleri)]],
   );

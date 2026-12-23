@@ -1215,7 +1215,28 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       // Kalanı kalemden kabul edilse de siparişten gelen 2 ile birlikte tamamdır.
       await kabulEt(3, yol === 'alım' ? donus![0]! : undefined);
       assert.deepEqual(await ucYer(donus![0]!), ['tamamlandi', '5', false, null], yol);
+      // Fason adımı tamamlanınca fason dönüşü kalkar, satın almanın alımı kalır: gelmiş mal yeniden beklenmez.
+      assert.equal((await terminal(e.id, 'bitir', {})).durum, 200);
+      const tamam = await fason(e.id, e.fasonIsEmriId, 'fason-tamamla', {});
+      assert.equal(tamam.durum, 200, `${yol}: ${JSON.stringify(tamam.govde)}`);
+      const kalkti = (await o().sahip.tek<{ x: boolean }>('SELECT kaldirildi IS NOT NULL AS x FROM sevkiyat_bekleyen WHERE id = $1', [donus![0]!]))!.x;
+      assert.equal(kalkti, yol === 'bırakma', yol);
+      if (!kalkti) assert.deepEqual(await ucYer(donus![0]!), ['tamamlandi', '5', false, null], `${yol}: adım tamamlandı`);
     }
+
+    // Kalemsiz gidip dönen 5, sonra bırakılan ve gidişi depodan çıkmamış kalemi kapatmaz.
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2 WHERE id = $1', [siparisSatirId, e.fasonIsEmriId]);
+    assert.equal((await fason(e.id, e.fasonIsEmriId, 'fason-gidis', { adet: 5 })).durum, 200);
+    assert.equal((await fasonKabulu(siparisSatirId, urunNo, 5, e.fasonIsEmriId)).durum, 200);
+    await e.uret(5);
+    const gidis = (await birakFirma(`fason:${String(e.fasonIsEmriId)}`)).govde.kalemIdleri[0]!;
+    const donus = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE gidis_bekleyen_id = $1', [gidis]))!.id;
+    assert.deepEqual(await ucYer(donus), ['bekliyor', null, false, null], 'gidişi çıkmadı');
+    assert.equal((await cikisYap(gidis)).durum, 200);
+    assert.deepEqual(await ucYer(donus), ['depoda', null, false, 0], 'gidişi çıktı, dönüşü beklenir');
   });
 
   test('4769: malzeme siparişinin alımı bütün satırları teslim alınınca kapanır; kısmi teslim ne satırdan ne kalemden kapatır, düzeltme yeniden açar', async () => {

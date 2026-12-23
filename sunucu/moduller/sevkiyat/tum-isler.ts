@@ -12,7 +12,7 @@ import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { alimSatirKalanlari, siparisSatirlari } from '../satin-alma/disari.ts';
 import { sevkEdilecekKalemler, siparisSatiriOzetleri, takvimSatirininKalemi } from '../siparisler/disari.ts';
 import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
-import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
+import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonHareketleriGetir, fasonIsEmirleri, fasonOzeti, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
@@ -70,16 +70,18 @@ const asamaOf = (k: KalemSatiri, h: Hazirlik): TumIsAsamasi => tumIsAsamasi({
 type GelenKalem = AlimKalemi & Pick<KalemSatiri, 'kaynak' | 'isEmriId' | 'depoZamani'>;
 const alimKabulleriOku = async (db: Db, kalemler: readonly AlimKalemi[]): Promise<Map<number, KalemsizKabul>> =>
   alimKabulleri(kalemler, await alimSatirKalanlari(db, varolan(kalemler.map((k) => k.talepId))));
-export async function gelenKabulleri(db: Db, kalemler: readonly GelenKalem[], hepsi?: readonly FasonIsEmri[]): Promise<Map<number, KalemsizKabul>> {
+export async function gelenKabulleri(db: Db, kalemler: readonly GelenKalem[]): Promise<Map<number, KalemsizKabul>> {
   const acik = kalemler.filter((k) => k.depoZamani === null && (k.kaynak === 'fason-donus' || k.kaynak === 'alim'));
   const alimlar = await alimKabulleriOku(db, acik.filter((k) => k.kaynak === 'alim' && k.isEmriId === null));
-  const istenen = new Set(varolan(acik.map((k) => k.isEmriId)));
-  if (istenen.size === 0) return alimlar;
-  const isler = new Map((hepsi ?? await fasonIsEmirleri(db)).filter((f) => istenen.has(f.isEmriId)).map((f) => {
-    const h = { gonderilen: f.gonderilen ?? 0, donen: f.donen ?? 0, hurda: f.hurda ?? 0 };
-    return [f.isEmriId, { fasonda: fasondaAdet(h, 0), donen: h.donen + h.hurda }] as const;
+  const isEmriIdleri = [...new Set(varolan(acik.map((k) => k.isEmriId)))];
+  if (isEmriIdleri.length === 0) return alimlar;
+  // Adımın durumuna bakılmaz: tamamlanan adımın alım kalemi açık kalır, kabulü sayılmasa yeniden beklenirdi.
+  const hareketler = await fasonHareketleriGetir(db, isEmriIdleri);
+  const isler = new Map(isEmriIdleri.map((id) => {
+    const { gonderilen, donenSaglam: donen, donenHurda: hurda } = fasonOzeti(hareketler.filter((h) => h.isEmriId === id));
+    return [id, { fasonda: fasondaAdet({ gonderilen, donen, hurda }, 0), donen: donen + hurda }] as const;
   }));
-  return new Map([...alimlar, ...kalemsizKabuller(await sorgu.fasonDonusKalemleri(db, [...isler.keys()]), isler)]);
+  return new Map([...alimlar, ...kalemsizKabuller(await sorgu.fasonDonusKalemleri(db, isEmriIdleri), isler)]);
 }
 const kabulluKalem = (k: KalemSatiri, h: Hazirlik, kabuller: ReadonlyMap<number, KalemsizKabul>): { asama: TumIsAsamasi; kabulAdet: string | null } => {
   const kabul = kabuller.get(k.id);
@@ -133,7 +135,7 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
   const donus = new Map((await sorgu.donusleri(db, kalemler.map((k) => k.id))).map((d) => [d.gidisId, d.id]));
   const fasonIsler = fasonlar ?? (kalemler.some((k) => k.isEmriId !== null) ? await fasonIsEmirleri(db) : []);
   const adimlar = new Map(fasonIsler.map((f) => [f.isEmriId, f]));
-  const kabuller = await gelenKabulleri(db, kalemler, fasonIsler);
+  const kabuller = await gelenKabulleri(db, kalemler);
   const kisiIdleri = kalemler.flatMap((k) => [k.sonYazanKisiId, k.erkenKisiId, k.depoKisiId]);
   const kisiler = await kisiAdlari(db, varolan(kisiIdleri));
   const ad = (id: number | null) => (id === null ? null : kisiler.get(id) ?? null);
