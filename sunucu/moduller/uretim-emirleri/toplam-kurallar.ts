@@ -45,6 +45,18 @@ export function azalisiDagit(kayitlar: readonly AzaltilacakKayit[], azalis: numb
   }
   return { yazilacak, eksik: kalan, engel: kalan === 0 ? null : kayitlar.find((k) => k.engel !== null && k.etkin > 0)?.engel ?? null };
 }
+// Aynı operasyonda sağlamdan hurdaya (ya da tersi) geçen adet, düştüğü lotlara aynı paylarla döner: başka lota yazılsa birinin hammaddesi
+// kullanılmamış görünür, ötekininki iki kez düşer. kalan, yer değiştirmeyen artıştır (yeni üretim).
+export function tasinanPaylar(dusen: readonly { refakatPartisiId: number | null; adet: number }[], artan: number): { paylar: { refakatPartisiId: number | null; adet: number }[]; kalan: number } {
+  const paylar = new Map<number | null, number>();
+  let kalan = artan;
+  for (const d of dusen) {
+    const pay = Math.min(kalan, d.adet);
+    if (pay > 0) paylar.set(d.refakatPartisiId, (paylar.get(d.refakatPartisiId) ?? 0) + pay);
+    kalan -= pay;
+  }
+  return { paylar: [...paylar].map(([refakatPartisiId, adet]) => ({ refakatPartisiId, adet })), kalan };
+}
 const TUR_ADI: Readonly<Record<ToplamTuru, string>> = { saglam: 'sağlam', hurda: 'hurda' };
 export const enAzToplam = (opNo: number, tur: ToplamTuru, enAz: number, neden: string | null): string =>
   `OP ${String(opNo)}: ${TUR_ADI[tur]} en az ${String(enAz)} yazılabilir. ${neden ?? 'Kalan adet düzeltilebilir bir kayda bağlı değil.'}`;

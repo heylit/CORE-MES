@@ -9,7 +9,7 @@ import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliI
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_NOTR_ZATEN, DUZELT_SAYIM_YOK, YENIDEN_YAZ_SURE_ESKIDE, YENIDEN_YAZ_TUR, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
-  elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali,
+  elleAdimIhlali, elleAsimIletisi, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleZamanlari, sonrakiAsimIhlali, type ElleZamanlari,
 } from './elle-hareket-kurallar.ts';
 import { grupla, adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { adimaGiren, adimliListe, emirdenGiren, fasonaGidenleKoru, fasonSayaclari, oncekiAdim, topluGirenOkumasi } from './is-emri-servis.ts';
@@ -48,6 +48,24 @@ export async function elleHareketGir(
   return { hareketId, uyari };
 }
 
+// Girişin emirden bağımsız denetimi: günü, adedi, hurda nedeni ve üreteni.
+export async function elleGirdiDenetle(
+  db: Db, g: Pick<ElleHareketGirdisi, 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'hurdaNedeniId' | 'operatorId'>,
+): Promise<{ zaman: ElleZamanlari; ureten: { id: number; ad: string } }> {
+  const zaman = elleZamanlari(Date.parse(await s.anAl(db)), g.baslangic, g.bitis);
+  if ('ileti' in zaman) throw dogrulama(zaman.ileti, zaman.alan);
+  const adet = elleAdetIhlali(g);
+  if (adet !== null) throw dogrulama(adet.ileti, adet.alan);
+  if (g.hurdaNedeniId !== null) {
+    const n = hurdaNedeniIhlali(await hurdaNedeniGetir(db, g.hurdaNedeniId));
+    if (n !== null) throw dogrulama(n, 'hurdaNedeniId');
+  }
+  // Seçenek listesindeki gibi yalnız etkin kişi üretir (pasif kişi API'den de giremez; Risk bakışı).
+  const ureten = (await kisiSecenekleri(db)).find((k) => k.id === g.operatorId);
+  if (ureten === undefined) throw dogrulama(ELLE_OPERATOR, 'operatorId');
+  return { zaman, ureten };
+}
+
 // 4770 D2: girişin yazması. bitir: adım giren adede ulaşmasa da biter (bitişi geri alınmış adım yeniden bitirilir). engeller: geçilenler;
 // acikKaldi: bitmesi gereken adım bitmediyse nedeni.
 export async function elleHareketYaz(
@@ -66,17 +84,7 @@ export async function elleHareketYaz(
   const adimIhlali = elleAdimIhlali({ durum: adim.durum, fason: fasonMu(adim), istasyonId: adim.istasyonId });
   if (adimIhlali !== null) throw cakisma(adimIhlali);
   if (adim.istasyonId !== null) await servis.kapsaminda(db, kullanici.id, adim.istasyonId);
-  const zaman = elleZamanlari(Date.parse(await s.anAl(db)), g.baslangic, g.bitis);
-  if ('ileti' in zaman) throw dogrulama(zaman.ileti, zaman.alan);
-  const adet = elleAdetIhlali(g);
-  if (adet !== null) throw dogrulama(adet.ileti, adet.alan);
-  if (g.hurdaNedeniId !== null) {
-    const n = hurdaNedeniIhlali(await hurdaNedeniGetir(db, g.hurdaNedeniId));
-    if (n !== null) throw dogrulama(n, 'hurdaNedeniId');
-  }
-  // Seçenek listesindeki gibi yalnız etkin kişi üretir (pasif kişi API'den de giremez; Risk bakışı).
-  const ureten = (await kisiSecenekleri(db)).find((k) => k.id === g.operatorId);
-  if (ureten === undefined) throw dogrulama(ELLE_OPERATOR, 'operatorId');
+  const { zaman, ureten } = await elleGirdiDenetle(db, g);
   const giren = (await adimaGiren(db, id, hepsi, adim)) ?? await emirdenGiren(db, e, hepsi, adim);
   const once = adimTuketimi((await s.adimSayaclariGetir(db, [adim.id]))[0]) - (dusulen?.isEmriId === adim.id ? dusulen.adet : 0);
   // Aşım, başlatmanın kendi reddinden (kaynak, kapsam, yetkinlik) sonra söylenir: asıl engel önce görünsün.
