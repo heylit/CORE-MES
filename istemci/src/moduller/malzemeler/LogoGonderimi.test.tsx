@@ -92,7 +92,7 @@ describe('LogoGonderimi (kart #232)', () => {
     expect(within(satirlar[3]!).getByText('Hizmet kartı bağlantısı bekliyor')).toBeTruthy();
     expect(within(satirlar[3]!).queryByText('Bekliyor')).toBeNull();
     expect(within(satirlar[4]!).getByText('Hata')).toBeTruthy();
-    expect(within(tablo).queryByRole('button')).toBeNull();
+    expect(tablo.querySelector('tbody button')).toBeNull();
     for (const s of satirlar) expect(s.getAttribute('tabindex')).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('LogoGonderimi (kart #232)', () => {
     expect(within(satirlar[0]!).getByText('Logo listesi')).toBeTruthy();
     expect(within(satirlar[1]!).getByText('Geçersiz')).toBeTruthy();
     expect(within(satirlar[2]!).getByText('Logo listesi, Elle')).toBeTruthy();
-    expect(within(tablo).queryByRole('button')).toBeNull();
+    expect(tablo.querySelector('tbody button')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Birim seti ekle' })).toBeNull();
   });
 

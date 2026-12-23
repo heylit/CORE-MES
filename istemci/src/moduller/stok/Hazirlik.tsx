@@ -551,7 +551,7 @@ function ListeAyrintisi({ id }: { id: number }) {
       {acik && sira && yetkili && <SiradakiAdim key={sira.id} id={id} t={t.data} gecmis={gecmis} />}
       {acik && !sira && <DurumKutusu durum="bos" mesaj="Bütün adımlar toplandı; listeyi bitirebilirsin." />}
       <Kart baslik="Rota">
-        <Tablo etiket="Toplama adımları" kip="kaydir" satirlar={adimlar} satirAnahtari={(a) => a.id}
+        <Tablo etiket="Toplama adımları" sabitSira kip="kaydir" satirlar={adimlar} satirAnahtari={(a) => a.id}
           sutunlar={[
             { anahtar: 's', baslik: '#', hizala: 'sag', hucre: (a) => a.sira },
             { anahtar: 'k', baslik: 'Konum', mono: true, hucre: (a) => <Link to={`/stok/konumlar/${a.konumId}`}>{a.konumKod}</Link> },

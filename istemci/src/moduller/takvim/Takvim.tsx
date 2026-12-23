@@ -177,7 +177,7 @@ function Gundem({ kayitlar, bugun, ac }: { kayitlar: TakvimKaydi[]; bugun: strin
   );
 }
 
-type SiralamaAlani = 'tarih' | 'kaynak' | 'no' | 'ilgili' | 'durum';
+type SiralamaAlani = 'tarih' | 'kaynak' | 'no' | 'ilgili' | 'durum' | 'kalan';
 const KAYNAK_SIRASI = Object.keys(KAYNAK_BILGISI);
 // "Kayıt" sütunu başlığı gösterir, başlığa göre sıralanır; metinler Türkçe harf sırasıyla (TKV-4).
 const SIRALAMA_DEGERI: Record<SiralamaAlani, (k: TakvimKaydi) => string | number> = {
@@ -186,6 +186,7 @@ const SIRALAMA_DEGERI: Record<SiralamaAlani, (k: TakvimKaydi) => string | number
   no: (k) => k.baslik,
   ilgili: (k) => k.ilgili ?? '',
   durum: (k) => k.durum,
+  kalan: (k) => k.tarih,
 };
 const karsilastir = (x: string | number, y: string | number): number =>
   (typeof x === 'string' && typeof y === 'string' ? turkceKarsilastir(x, y) : x < y ? -1 : x > y ? 1 : 0);
@@ -211,7 +212,7 @@ function TabloGorunumu({ kayitlar, bugun, ac, ara, araYaz }: { kayitlar: TakvimK
     { anahtar: 'no', baslik: 'Kayıt', sirala: true, hucre: (k) => k.baslik, csv: (k) => k.baslik },
     { anahtar: 'ilgili', baslik: 'İlgili', sirala: true, hucre: (k) => k.ilgili ?? '—', csv: (k) => k.ilgili },
     { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (k) => k.durum },
-    { anahtar: 'kalan', baslik: 'Kalan', kirilmaz: true, hucre: (k) => <KalanRozeti kayit={k} bugun={bugun} />, csv: (k) => kalanMetni(k, bugun).metin },
+    { anahtar: 'kalan', baslik: 'Kalan', kirilmaz: true, sirala: true, hucre: (k) => <KalanRozeti kayit={k} bugun={bugun} />, csv: (k) => kalanMetni(k, bugun).metin },
   ];
   return (
     <Tablo etiket="Takvim kayıtları" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={kayitAnahtari} satirSec={ac}

@@ -775,17 +775,6 @@ export function altDugumAdimlari(d: Pick<Durum, 'routes'>, o: Pick<Emir, 'duguml
 export type SahipsizSatir = SahipsizStatuluCevabi['satirlar'][number];
 const KULLANILABILIR: ReadonlySet<string> = new Set(['serbest', 'sartli']);
 
-// Atölye notu: tablo son harekete ya da sahipsiz miktara göre sıralanabilir; boş değer her yönde sonda kalır. Sıralama yoksa satırlar olduğu gibi.
-export function stokSurecSirala(satirlar: readonly StokSurecSatiri[], siralama: { alan: string; yon: 'artan' | 'azalan' } | null): StokSurecSatiri[] {
-  if (siralama === null || (siralama.alan !== 'sonHareket' && siralama.alan !== 'sahipsiz')) return [...satirlar];
-  const deger = (s: StokSurecSatiri): string | number | null => (siralama.alan === 'sonHareket' ? s.sonHareket ?? null : s.sahipsiz ?? null);
-  const yon = siralama.yon === 'artan' ? 1 : -1;
-  return [...satirlar].sort((a, b) => {
-    const x = deger(a); const y = deger(b);
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return (x < y ? -1 : x > y ? 1 : 0) * yon;
-  });
-}
 export function sahipsizEkle(satirlar: readonly StokSurecSatiri[], sahipsiz: readonly SahipsizSatir[] | null, okuma: StokOkumasi | null): StokSurecSatiri[] {
   if (sahipsiz === null) return satirlar.map((s) => ({ ...s, sahipsiz: null, kararBekleyen: null, kaynakEmir: null, sonHareket: null }));
   const kullanilan = new Set<number>();

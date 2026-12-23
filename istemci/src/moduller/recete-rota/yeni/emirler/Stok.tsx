@@ -10,7 +10,7 @@ import type { EkranOzellikleri } from '../sekmeler.ts';
 import { anahtarlar, useSahipsizStatulu, useStokOkumasi, type RrDurumu } from '../veri.ts';
 import { useEmirKomutu } from './komut.ts';
 import {
-  AZAMI_STOK_KARTI, miktarOku, sahipsizEkle, statuAdi, stokSurecSirala, statuluSatirlar, stokKartiIdleri, stokSatirlari, stokVeSurec, type StokSatiri, type StokSurecSatiri,
+  AZAMI_STOK_KARTI, miktarOku, sahipsizEkle, statuAdi, statuluSatirlar, stokKartiIdleri, stokSatirlari, stokVeSurec, type StokSatiri, type StokSurecSatiri,
 } from './kurallar.ts';
 
 const AZAMI_HAREKET = 40;
@@ -111,7 +111,6 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
   const okunan = stokDurumu === null && stok !== null ? stok : null;
   const sahipsizOkuma = useSahipsizStatulu(yetki.stokOku);
   const sahipsiz = sahipsizOkuma.data?.satirlar ?? null;
-  const [siralama, setSiralama] = useState<{ alan: string; yon: 'artan' | 'azalan' } | null>(null);
   const birlesik = sahipsizEkle(stokVeSurec(d, okunan ? statuluSatirlar(kalemler, okunan) : null, stok), okunan ? sahipsiz : null, okunan);
   const kart = (id: string | null) => (id === null ? null : d.items?.find((i) => i.id === id) ?? null);
   const fark = (s: StokSurecSatiri) => (s.fark === null ? YOK : <span className="tc-rr3-plan-t" data-ton={Math.abs(s.fark) > 1e-6 ? 'uyari' : undefined}>{`${s.fark > 0 ? '+' : ''}${sayi(s.fark)}`}</span>);
@@ -123,12 +122,12 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
     { anahtar: 'statu', baslik: 'Statü', hucre: (s) => (s.kart && s.urunId ? <>{s.statu} <small>{kart(s.urunId)?.code}</small></> : s.statu) },
     { anahtar: 'depoda', baslik: 'Depoda', hizala: 'sag', hucre: (s) => (s.depoda === null ? YOK : sayi(s.depoda)) },
     { anahtar: 'emirlere', baslik: 'Emirlere göre', hizala: 'sag', hucre: (s) => (s.emirlere === null ? YOK : sayi(s.emirlere)) },
-    { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', hucre: fark },
+    { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', siraDegeri: (s) => s.fark, hucre: fark },
     { anahtar: 'birim', baslik: 'Birim', hucre: (s) => (s.kart ?? kart(s.urunId))?.unit ?? YOK },
     { anahtar: 'emirler', baslik: 'Emirler', hucre: (s) => s.emirler || YOK },
     // 2547 eki, 2561 a: açık hiçbir emre ayrılmamış miktar; statüye son sokan emir ve son hareket (stoktan, yalnız okunur).
     {
-      anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', sirala: true,
+      anahtar: 'sahipsiz', baslik: 'Sahipsiz', hizala: 'sag', siraDegeri: (s) => s.sahipsiz,
       hucre: (s) => ((s.sahipsiz ?? null) === null ? YOK : (
         <>
           <span className="tc-rr3-plan-t" data-ton={(s.sahipsiz ?? 0) > 1e-6 ? 'uyari' : undefined}>{sayi(s.sahipsiz ?? null)}</span>
@@ -137,7 +136,7 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
       )),
     },
     { anahtar: 'kaynakEmir', baslik: 'Kaynak emir', hucre: (s) => (s.kaynakEmir ? <span className="mono">{s.kaynakEmir.no ?? `#${String(s.kaynakEmir.id)}`}</span> : YOK) },
-    { anahtar: 'sonHareket', baslik: 'Son hareket', sirala: true, hucre: (s) => (s.sonHareket ? zaman(s.sonHareket) : YOK) },
+    { anahtar: 'sonHareket', baslik: 'Son hareket', siraDegeri: (s) => s.sonHareket, hucre: (s) => (s.sonHareket ? zaman(s.sonHareket) : YOK) },
   ];
   const kesildi = kalemSayisi > AZAMI_STOK_KARTI;
   const ust = (
@@ -162,8 +161,7 @@ function StatuluStok({ durum: d, yetki, idler, okuma, kalemSayisi }: {
         <p className="tc-rr3-ipucu" role="status">Sahipsiz statülü stok okunamadı; Sahipsiz, Kaynak emir ve Son hareket sütunları boş.</p>
       )}
       <Tablo
-        etiket="Statülü stok ve süreçteki malzeme" sutunlar={ortak} satirlar={stokSurecSirala(birlesik, siralama)} satirAnahtari={(s) => s.anahtar}
-        siralama={siralama} siralamaDegistir={setSiralama}
+        etiket="Statülü stok ve süreçteki malzeme" sutunlar={ortak} satirlar={birlesik} satirAnahtari={(s) => s.anahtar}
         bosMesaj="Statülü stok ve süreçte bekleyen malzeme yok."
       />
     </>

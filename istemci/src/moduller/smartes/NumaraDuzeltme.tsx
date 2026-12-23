@@ -58,7 +58,7 @@ export function NumaraDuzeltme() {
         SmartES bu iş emirlerine kendi numarasını verdi; düzeltilene kadar güncellenmez. Çevir, tek kayıtla eşleşenleri CORE numarasına çevirir.
       </p>
       {v.ileti !== null && <p className="tc-smartes-aciklama">{v.ileti}</p>}
-      <Tablo etiket="SmartES numara düzeltmesi" kip="uyarlanir" sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />
+      <Tablo etiket="SmartES numara düzeltmesi" sabitSira kip="uyarlanir" sutunlar={sutunlar} satirlar={v.adimlar} satirAnahtari={(a) => a.isEmriId} bosMesaj="Adım yok." />
       <div className="tc-sga-ust">
         <Dugme simge="rotate" disabled={!v.hazir || secilen.length === 0} yukleniyor={cevir.isPending} onClick={() => { cevir.mutate(secilen); }}>
           {`Çevir (${secilen.length})`}
