@@ -88,7 +88,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
   const KAPALI: SayimFarklariCevabi = {
     ...LISTE, dortGoz: false,
     farklar: [
-      fark({}), fark({ id: 10, sayanKisiId: 7, sayanAd: 'Deneme Müdür', malzemeAd: 'Deneme mil', acikEmirNo: 'ORN-UE-10' }),
+      fark({ sayilanMiktar: '12.000', fark: '2' }), fark({ id: 10, sayanKisiId: 7, sayanAd: 'Deneme Müdür', malzemeAd: 'Deneme mil', acikEmirNo: 'ORN-UE-10' }),
       fark({ id: 3, durum: 'reddedildi', kararAd: 'Deneme Müdür', surum: 2, sayanKisiId: 7, dortGozsuz: true }), fark({ id: 4, durum: 'onaylandi', kararAd: 'Deneme Müdür', surum: 2, sayanKisiId: 7, dortGozsuz: true }),
       fark({ id: 5, durum: 'onaylandi', kararAd: 'Deneme Müdür', surum: 2 }),
     ],
@@ -129,6 +129,7 @@ describe('Kör sayım ve sayım onayları (1279 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Seçilenleri onayla/ }));
     const pencere = await screen.findByRole('dialog', { name: '2 farkı onaylıyorsunuz' });
     expect(within(pencere).getAllByRole('listitem')).toHaveLength(2);
+    for (const m of ['2 eklenecek', '3 düşecek']) expect(within(pencere).getByText(m)).toBeTruthy();
     expect(within(pencere).getByText(/^1 farkı siz gönderdiniz/)).toBeTruthy();
     expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
     fireEvent.click(within(pencere).getByRole('button', { name: /Onayla/ }));
