@@ -10,8 +10,9 @@ import { emirRotaHazirliklari } from '../rota/disari.ts';
 import { isEmriMalzemeHazirliklari } from '../stok/disari.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
+import { hazirlikElleEksik } from './adim-durumu.ts';
 import { baslatmaDenetimi } from './baslatma-denetimi.ts';
-import { hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, hazirlikUyarilari, muafiyetVer, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
+import { emirlerinHazirliklari, hazirlik, hazirlikCozucusuKaydet, hazirlikDenetimi, hazirlikEngelBilgisi, hazirlikUyarilari, muafiyetVer, operasyonaOzguCozuculeriKaldir } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
 import { MUAF_MADDE_YOK, MUAF_TUTULUR, hazirlikEngeli, hazirlikUyarisi, makineHazirligi, talimatHazirligi } from './kurallar.ts';
 
@@ -179,6 +180,73 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
       assert.deepEqual(await makine(), ['tamam', ...bos]);
     } finally {
       await makineDurumu('calisir');
+    }
+  });
+
+  test('4960: ekranın okuduğu etki başlatma kapısının uyguladığıdır; elle "hazır değil" her ayarda durdurur, yalnız o iş emrinde', async () => {
+    const { uretimEmriId: id, isEmriIdleri: [ie1, ie2] } = await emirAc(eskiRev, [adim(1), adim(2)]);
+    const onceki = hazirlikCozucusuKaydet('cnc', async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'yok', secildi: true } as const])));
+    const etkiYaz = (etki: string) => o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $1 WHERE kod = 'cnc'", [etki]);
+    const ilk = (await o().sahip.tek<{ etki: string }>("SELECT etki FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'cnc'"))!.etki;
+    // Kapının cevabı: engel yok sayılan (gec), gerekçeyle geçilen (sor) ya da geçilmeyen (durdur).
+    const kapi = async (isEmriId: number) => {
+      const b = await o().vt.okumaTx((db) => hazirlikEngelBilgisi(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId: yoneticiId }));
+      return b === null ? 'yok' : b.gecilecekler === null ? 'durdur' : b.gecilecekler.find((x) => x.madde === 'cnc')!.etki;
+    };
+    const ekran = async () => {
+      const h = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id)));
+      const pano = await o().vt.okumaTx((db) => emirlerinHazirliklari(db, new Map([[id, [ie1!, ie2!]]])));
+      const hucre = h.isEmirleri.map((i) => i.maddeler.find((m) => m.madde === 'cnc')!);
+      assert.deepEqual(hucre.map((m) => m.durum), ['eksik', 'eksik']);
+      assert.deepEqual([ie1!, ie2!].map((i) => pano.get(i)!.get('cnc')!.etki), hucre.map((m) => m.etki), 'Üretim tablosu ile Hazırlık listesi aynı etkiyi okur');
+      return [h.maddeler.find((m) => m.madde === 'cnc')!.etki, ...hucre.map((m) => m.etki)];
+    };
+    try {
+      for (const e of ['gec', 'sor', 'durdur'] as const) {
+        await etkiYaz(e);
+        assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], [e, e]);
+        assert.deepEqual(await ekran(), [e, e, e]);
+      }
+      await etkiYaz('gec');
+      await o().vt.tx((db) => hazirlikElleEksik(db, mudur, id, ie1!, { madde: 'cnc', sistemHali: 'eksik', gerekce: 'Deneme gerekçesi' }));
+      assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], ['durdur', 'gec']);
+      assert.deepEqual(await ekran(), ['durdur', 'durdur', 'gec'], 'emir satırı en kötüsüdür');
+    } finally {
+      await etkiYaz(ilk);
+      hazirlikCozucusuKaydet('cnc', onceki);
+    }
+  });
+
+  test('4960: emir geneli maddede (çizim, rota) elle "hazır değil" yalnız o iş emrini durdurur; öteki iş emri ekranda da serbesttir', async () => {
+    const { uretimEmriId: id, isEmriIdleri: [ie1, ie2] } = await emirAc(eskiRev, [adim(1), adim(2)]);
+    const tamam = async (_db: unknown, idler: readonly number[]) => new Map(idler.map((x) => [x, { durum: 'tamam', secildi: true } as const]));
+    const oncekiler = (['cizim', 'rota'] as const).map((m) => [m, hazirlikCozucusuKaydet(m, tamam)] as const);
+    const ilk = (await o().sahip.tek<{ etki: string }>("SELECT etki FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'rota'"))!.etki;
+    const kapi = (isEmriId: number) => o().vt.okumaTx(async (db) => (await hazirlikEngelBilgisi(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId: yoneticiId })) !== null);
+    const ekran = async (madde: 'cizim' | 'rota') => {
+      const h = hazirlikCevabi.parse(await o().vt.okumaTx((db) => hazirlik(db, id)));
+      const pano = await o().vt.okumaTx((db) => emirlerinHazirliklari(db, new Map([[id, [ie1!, ie2!]]])));
+      const satirlar = h.isEmirleri.map((i) => i.emirMaddeleri!.find((m) => m.madde === madde)!).map((m) => [m.durum, m.etki]);
+      assert.deepEqual([ie1!, ie2!].map((i) => { const x = pano.get(i)!.get(madde)!; return [x.hal, x.etki]; }), satirlar, 'Üretim tablosu ile Hazırlık listesi aynı');
+      assert.equal(h.maddeler.find((m) => m.madde === madde)!.durum, 'eksik', 'emir satırı en kötüsüdür');
+      return satirlar;
+    };
+    try {
+      // Kodda uyaran madde Uyarır'dayken elle işaret de yalnız uyarır.
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = 'gec' WHERE kod = 'rota'");
+      await o().vt.tx((db) => hazirlikElleEksik(db, mudur, id, ie1!, { madde: 'rota', sistemHali: 'tamam', gerekce: 'Deneme gerekçesi' }));
+      assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], [false, false]);
+      assert.deepEqual(await ekran('rota'), [['eksik', 'gec'], ['tamam', 'gec']]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = 'sor' WHERE kod = 'rota'");
+      assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], [true, false]);
+      assert.deepEqual(await ekran('rota'), [['eksik', 'durdur'], ['tamam', 'sor']]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = 'gec' WHERE kod = 'rota'");
+      await o().vt.tx((db) => hazirlikElleEksik(db, mudur, id, ie1!, { madde: 'cizim', sistemHali: 'tamam', gerekce: 'Deneme gerekçesi' }));
+      assert.deepEqual([await kapi(ie1!), await kapi(ie2!)], [true, false]);
+      assert.deepEqual(await ekran('cizim'), [['eksik', 'durdur'], ['tamam', 'durdur']]);
+    } finally {
+      await o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $1 WHERE kod = $2', [ilk, 'rota']);
+      for (const [m, c] of oncekiler) hazirlikCozucusuKaydet(m, c);
     }
   });
 

@@ -125,8 +125,13 @@ describe('üretim panosu: çağrı, bakım, sapma, hazırlık', () => {
     assert.deepEqual([s.olaylar.length, s.eksikIsler.length], [2, 3]);
   });
   test('hazırlık: durduran maddenin eksiği eksik, öbürününki uyarı; gerekmeyen ve muaf paydaya girmez', () => {
-    const h = hazirlikSay([['cnc', 'eksik'], ['malzeme', 'eksik'], ['cizim', 'tamam'], ['aparat', 'gerekmez'], ['makine', 'bilinmiyor'], ['rota', 'muaf']]);
+    const say = (cnc: 'durdur' | 'sor' | 'gec') => hazirlikSay([
+      ['cnc', { hal: 'eksik', etki: cnc }], ['malzeme', { hal: 'eksik', etki: 'gec' }], ['cizim', { hal: 'tamam', etki: 'durdur' }],
+      ['aparat', { hal: 'gerekmez', etki: 'gec' }], ['makine', { hal: 'bilinmiyor', etki: 'gec' }], ['rota', { hal: 'muaf', etki: 'gec' }]]);
+    const h = say('durdur');
     assert.deepEqual([h.eksik, h.uyari, h.tamam, h.gerekli], [1, 1, 1, 4]);
+    // 4960: Uyarır ve Gerekçeyle geç başlatmayı durdurmaz.
+    for (const e of ['gec', 'sor'] as const) assert.deepEqual([say(e).eksik, say(e).uyari], [0, 2]);
     assert.deepEqual(h.maddeler.slice(0, 2), [{ madde: 'cnc', hal: 'eksik' }, { madde: 'malzeme', hal: 'uyari' }]);
   });
 });
