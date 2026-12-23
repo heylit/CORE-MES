@@ -10,7 +10,7 @@ const ARAMA: MalzemeAramaCevabi = {
 };
 const V360: Malzeme360Cevabi = {
   kart: { id: 9, kod: 'HM-000009', ad: 'Deneme çubuk', tur: 'hammadde', birim: 'kg', onayDurumu: 'aktif' },
-  stok: { toplam: '880', kullanilabilir: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'kalite', miktar: '60' }] },
+  stok: { toplam: '880', serbest: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'kalite', miktar: '60' }] },
   gelecek: [{ siparisNo: 'SA-000412', tarih: '2026-11-04', miktar: '700', birim: 'kg' }, { siparisNo: 'SA-000418', tarih: null, miktar: '500', birim: 'kg' }],
   partiler: [
     { partiId: 1, lotNo: 'LT-000001', tedarikciPartiNo: 'TP-1', kayitZamani: '2026-10-28T11:20:00.000Z', acikNcr: true },
@@ -74,7 +74,7 @@ describe('Malzeme 360 (kart 1296)', () => {
     ac('/malzeme-izi/9');
     expect(await screen.findByRole('heading', { name: 'Deneme çubuk' })).toBeTruthy();
     const serit = screen.getByRole('list', { name: 'Malzemenin hâli' });
-    expect(within(serit).getByText('Kullanılabilir').closest('li')?.textContent).toContain('820 kg');
+    expect(within(serit).getByText('Depoda').closest('li')?.textContent).toContain('820 kg');
     expect(within(serit).getByText('Kalite bekleyen / red').closest('li')?.textContent).toContain('60 kg');
     expect(within(serit).getByText('Siparişte (gelecek)').closest('li')?.textContent).toContain('1.200 kg');
     expect(screen.getByText('Tarihsiz')).toBeTruthy();
@@ -99,7 +99,7 @@ describe('Malzeme 360 (kart 1296)', () => {
     const satir = { siparisNo: 'SA-000600', tarih: null, miktar: '5', birim: 'kg' };
     sunucuKur({
       ...V360,
-      stok: { toplam: '900', kullanilabilir: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'hurda', miktar: '80' }] },
+      stok: { toplam: '900', serbest: '820', gruplar: [{ grup: 'kullanilabilir', miktar: '820' }, { grup: 'hurda', miktar: '80' }] },
       gelecek: [satir, satir],
       para: { ortalamaAlis: { tryBirimFiyat: null, teslimSayisi: 0 }, sonAlis: null, kg: null },
     });

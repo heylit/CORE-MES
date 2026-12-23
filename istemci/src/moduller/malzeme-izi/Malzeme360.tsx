@@ -128,7 +128,7 @@ export function Malzeme360() {
       <div className="tc-miz-izgara">
         <Kart baslik="Elde" simge="box">
           {d.stok === null ? <p className="tc-miz-not">Bu kartın stok bakiyesi yok.</p> : (
-            <p className="tc-miz-not">Toplam {miktarMetni(d.stok.toplam, k.birim)}{d.stok.gruplar.some((g) => g.grup === 'hurda') ? ' (hurda dahil)' : ''} · kullanılabilir {miktarMetni(d.stok.kullanilabilir, k.birim)}. Konum ve lot kırılımı Stok ekranında.</p>
+            <p className="tc-miz-not">Toplam {miktarMetni(d.stok.toplam, k.birim)}{d.stok.gruplar.some((g) => g.grup === 'hurda') ? ' (hurda dahil)' : ''} · serbest {miktarMetni(d.stok.serbest, k.birim)}. Konum ve lot kırılımı Stok ekranında.</p>
           )}
         </Kart>
         <Kart baslik="Gelecek" simge="truck">

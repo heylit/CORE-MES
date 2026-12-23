@@ -244,18 +244,20 @@ export function MalzemeAyrinti() {
   // Statülü stok çıkışa, taşımaya ve sepete kapalıdır (STK-S3); statülü satırda yalnız "Statü değiştir" vardır (3999 b, 4105 a).
   const serbestBakiyeler = m.data.bakiyeler.filter((b) => b.statuId === null);
   // Rota tanımında açılmış ama stoğu olmayan statü salt okunur satırdır: miktar uydurulmaz, işlem yoktur.
+  // Hurdadaki ve karantinadaki de içindedir; "serbest" yalnız başlıktaki sayının adıdır (4889).
+  const STATUSUZ = 'Statüsüz';
   type Kirilim = { statuId: number | null; miktar: string | null; ilkGiris: string | null };
   const kirilim: Kirilim[] = [...m.data.statuKirilimi, ...m.data.tanimliStatuler.map((t) => ({ statuId: t.statuId, miktar: null, ilkGiris: null }))];
   const statuluVar = kirilim.some((k) => k.statuId !== null);
   const statuHedefleri: (number | null)[] = [null, ...new Set(kirilim.flatMap((k) => (k.statuId === null ? [] : [k.statuId])))];
   const kirilimSutunlari: Sutun<Kirilim>[] = [
-    { anahtar: 'statu', baslik: 'Statü', sabit: 'sol', csv: (k) => statuAdi(k.statuId), hucre: (k) => (k.statuId === null ? 'Serbest' : statuHucresi(k.statuId)) },
+    { anahtar: 'statu', baslik: 'Statü', sabit: 'sol', csv: (k) => (k.statuId === null ? STATUSUZ : statuAdi(k.statuId)), hucre: (k) => (k.statuId === null ? STATUSUZ : statuHucresi(k.statuId)) },
     { anahtar: 'giris', baslik: 'Statüye giriş', kirilmaz: true, hucre: (k) => (k.ilkGiris === null ? '—' : zamanMetni(k.ilkGiris)) },
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (k) => (k.miktar === null ? <span className="tc-stok-alt">Tanımlı, stok yok</span> : <strong>{miktarMetni(k.miktar)}</strong>) },
     { anahtar: 'rezerve', baslik: 'Rezerve', hizala: 'sag', hucre: (k) => (k.miktar === null ? '—' : miktarMetni(String(rezerveToplami(m.data.rezerveler, k.statuId)))) },
   ];
   const rezerveSutunlari: Sutun<Rezerve>[] = [
-    { anahtar: 'statu', baslik: 'Statü', sabit: 'sol', hucre: (r) => (r.statuId === null ? 'Serbest' : statuHucresi(r.statuId)), csv: (r) => statuAdi(r.statuId) },
+    { anahtar: 'statu', baslik: 'Statü', sabit: 'sol', hucre: (r) => (r.statuId === null ? STATUSUZ : statuHucresi(r.statuId)), csv: (r) => (r.statuId === null ? STATUSUZ : statuAdi(r.statuId)) },
     { anahtar: 'emir', baslik: 'Üretim emri', mono: true, hucre: (r) => r.emirNo ?? `#${r.uretimEmriId}` },
     { anahtar: 'miktar', baslik: 'Ayrılan', hizala: 'sag', hucre: (r) => <strong>{miktarMetni(r.miktar)}</strong> },
     ...(ayirabilir ? [{ anahtar: 'eylem', baslik: '', sabit: 'sag' as const, hucre: (r: Rezerve) => <Dugme simge="x" onClick={() => setIslem({ tur: 'rezerve-kaldir', r })}>Rezerveyi kaldır</Dugme> }] : []),
@@ -271,8 +273,8 @@ export function MalzemeAyrinti() {
     // Miktar Konum'un yanında: uzun statü adı ve sağdaki sabit eylem sütunu 1280'de sondaki sütunu örtüyordu (4105 Arayüz 2).
     { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', hucre: (b) => <strong className={b.miktar.startsWith('-') ? 'tc-stok-eksi' : ''}>{miktarMetni(b.miktar)}</strong> },
     { anahtar: 'zemin', baslik: 'Zemin', mono: true, hucre: (b) => b.zemin ?? '—' },
-    // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satır "Serbest" değildir; durumunu Kalite sütunu söyler.
-    ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? 'Serbest' : '—') }] : []),
+    // 3877: kalite kararı bekleyen ya da reddedilen statüsüz satırın durumunu Kalite sütunu söyler.
+    ...(statuluVar ? [{ anahtar: 'statu', baslik: 'Statü', hucre: (b: BakiyeSatiri) => (b.statuId !== null ? <Rozet>{statuAdi(b.statuId)}</Rozet> : (b.kaliteDurumu ?? 'serbest') === 'serbest' ? STATUSUZ : '—') }] : []),
     { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (b) => (b.partiId === null ? 'Parti bilinmiyor' : <Link to={`/stok?bolum=yapilanlar&partiId=${b.partiId}`}>{b.partiEtiketi}</Link>), csv: (b) => (b.partiId === null ? 'Parti bilinmiyor' : b.partiEtiketi) },
     { anahtar: 'kalite', baslik: 'Kalite', hucre: (b) => <KaliteRozeti durum={b.kaliteDurumu} />, csv: false },
     { anahtar: 'giris', baslik: 'İlk giriş', kirilmaz: true, hucre: (b) => zamanMetni(b.ilkGiris) },
@@ -293,7 +295,7 @@ export function MalzemeAyrinti() {
   return (
     <section className="tc-stok">
       <SayfaBasi baslik={s.ad ?? `Kart ${s.malzemeId}`}
-        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · kullanılabilir {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet></>}
+        alt={<>{s.stokKodu ?? `no ${s.malzemeId}`} · {s.tur ? MALZEME_TURU[s.tur] : '—'} · <strong>{birimliMiktar(s.toplam, s.birim)}</strong>{Number(s.serbest) !== Number(s.toplam) && <> · serbest {birimliMiktar(s.serbest, s.birim)}</>} <Rozet ton={DURUM_ETIKETI[s.durum].ton}>{DURUM_ETIKETI[s.durum].etiket}</Rozet></>}
         sag={<>
           {girebilir && (s.tur === 'mamul' || s.tur === 'yarimamul') && <Dugme tur="birincil" onClick={() => setIslem({ tur: 'uretim' })}>Üretimden giriş</Dugme>}
           {sepetYetkisi && <Dugme simge="box" onClick={() => setIslem({ tur: 'sepet' })}>Sepete ekle</Dugme>}

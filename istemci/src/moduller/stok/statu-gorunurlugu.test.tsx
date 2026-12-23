@@ -68,7 +68,7 @@ describe('Statü görünürlüğü', () => {
     expect(within(satir).queryByRole('button')).toBeNull();
     expect(within(kirilim).getByText('OP 10 ✓ Torna bitti · MM-950 için')).toBeTruthy();
   });
-  it('3877: başlıkta toplamın yanında kullanılabilir yazar; kalite kararı bekleyen statüsüz satır "Serbest" görünmez', async () => {
+  it('3877: başlıkta toplamın yanında serbest yazar; kalite kararı bekleyen statüsüz satırda çizgi görünür', async () => {
     const bakiye = (id: number, x: Partial<BakiyeSatiri>): BakiyeSatiri => ({
       id, malzemeId: 901, malzemeAd: 'Deneme gövde', konumId: 3, konumKod: `KABUL-${id}`, partiId: id, partiEtiketi: `LT-${id}`,
       miktar: '2.000', ilkGiris: '2026-10-01T08:00:00+03:00', ambalaj: null, statuId: null, ...x,
@@ -82,9 +82,9 @@ describe('Statü görünürlüğü', () => {
       'GET /stok/statuler': () => json(200, { statuler: STATULER }),
     });
     ac('/stok/malzemeler/901');
-    expect((await screen.findByText(/kullanılabilir/)).textContent).toMatch(/kullanılabilir 5/);
+    expect((await screen.findByText(/· serbest/)).textContent).toMatch(/serbest 5/);
     const statu = (kod: string) => screen.getByText(kod).closest('tr')?.querySelector('td[data-baslik="Statü"]')?.textContent;
-    expect([statu('KABUL-21'), statu('KABUL-22')]).toEqual(['—', 'Serbest']);
+    expect([statu('KABUL-21'), statu('KABUL-22')]).toEqual(['—', 'Statüsüz']);
   });
   // 3090 a: malzemenin kendi sayfasında statü rozet değil iki satırdır; malzeme no yazılmaz, satırlar mamül ve OP ile ayrılır.
   it('ayrıntıda statü üstte mamül · OP, altta revizyon; malzeme no yazılmaz, rozet yoktur', async () => {
