@@ -149,13 +149,30 @@ export class Atolye {
     return sayi(liste(arama, 'sonuclar').find((s) => alan(s, 'kod') === stokKodu), 'id');
   }
 
+  // Onaylanan kartın ilk rota taslağını dakikalık tarama da açar (#688); araya girdiyse planlamacı açılmış taslakla sürer.
+  private async rotaTaslagi(mamulNo: number): Promise<number> {
+    const ad = 'rota taslağı aç', yol = `/api/rota/urunler/${String(mamulNo)}/taslak-ac`;
+    let revId: number | null = null;
+    await this.b.adim(PLANLAMA, ad, async () => {
+      const c = await this.b.rol(PLANLAMA).istek('POST', yol, { kaynak: { tur: 'kart' } });
+      const ortak = { yontem: 'POST', yol, beklenen: '200 ya da kendiliğinden açılmış taslak', gelen: String(c.durum) };
+      if (c.durum === 200) { revId = sayi(c.govde, 'id'); return ortak; }
+      const acik = c.durum === 409 ? liste(await this.oku(PLANLAMA, `/api/rota/urunler/${String(mamulNo)}`), 'revizyonlar').find((r) => alan(r, 'durum') === 'taslak') : undefined;
+      if (acik === undefined) return { ...ortak, sonuc: 'dustu' as const, ileti: metin(c.govde).slice(0, 400) };
+      revId = sayi(acik, 'id');
+      return { ...ortak, ileti: 'Taslağı dakikalık tarama açmış.' };
+    });
+    if (revId === null) throw new Durdu(ad);
+    return revId;
+  }
+
   // Rota OP 10, 20, 30...: her operasyon kendi istasyonunda, hammadde ilk adıma girer.
   async parca(ist: readonly Istasyon[], ek: RotaEki = {}): Promise<Parca> {
     const mamulNo = await this.kart('mamul', ist.length);
     const hammaddeNo = await this.kart('hammadde');
     const secenek = await this.tamam(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler');
     const tip = (k: string): number => sayi(liste(secenek, 'operasyonTipleri').find((x) => alan(x, 'kod') === k), 'id');
-    const revId = sayi(await this.tamam(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamulNo)}/taslak-ac`, { kaynak: { tur: 'kart' } }), 'id');
+    const revId = await this.rotaTaslagi(mamulNo);
     const rev = await this.tamam(PLANLAMA, 'rota taslağını oku', 'GET', `/api/rota/revizyonlar/${String(revId)}`);
     const adimlar = ist.map((x, i) => ({
       ...rotaAdimi((i + 1) * 10, tip(i === 0 ? 'TRN' : 'FRZ'), `Adım ${String((i + 1) * 10)}`, x.makineId, null),

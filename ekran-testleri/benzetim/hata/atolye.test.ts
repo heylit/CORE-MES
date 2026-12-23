@@ -30,6 +30,17 @@ describe('hata atölyesi', () => {
     const s = await kos((a) => a.sayilar(DEPO, 'sayı', 'x', { n: 1 }, oku(() => Promise.reject(new Error('503')))));
     assert.deepEqual(s.adimlar.map((x) => x.sonuc), ['gecti']);
   });
+  it('rota taslağını tarama açmışsa açık taslakla sürer; açık taslak yoksa ret düşer', async () => {
+    const IST = [{ id: 1, kod: 'BNZ-T', makineId: 2 }];
+    const sunucu = (durum: string): Sahte => ({
+      yanit: (c) => (c.yol.endsWith('/taslak-ac') ? reddet(409, 'Bu rotanın açık bir revizyonu var.')
+        : /rota\/urunler\/\d+$/.test(c.yol) ? tamam({ revizyonlar: [{ id: 41, durum: 'iptal' }, { id: 42, durum }] }) : undefined),
+    });
+    let revId = 0;
+    const s = await kos(async (a) => { ({ revId } = await a.parca(IST)); }, sunucu('taslak'));
+    assert.deepEqual([s.dusen, revId], [[], 42]);
+    assert.match((await kos(async (a) => { await a.parca(IST); }, sunucu('yururlukte'))).dusen.join(), /^rota taslağı aç: 409/);
+  });
   it('kurulumda düşen adım yarıda bırakır; senaryonun kendi yanlışı yutulmaz', async () => {
     const s = await kos(async (a) => { await a.tamam(DEPO, 'ilk', 'POST', '/api/x', {}); await a.tamam(OPERATOR, 'ikinci', 'GET', '/api/y'); }, { yanit: () => reddet(500, 'x') });
     assert.deepEqual(s.adimlar.map((x) => [x.adim, x.sonuc]), [['ilk', 'dustu']]);
