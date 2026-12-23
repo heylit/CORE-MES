@@ -37,7 +37,7 @@ import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
 
 // ---- Düşüm: çıkış ve taşıma (DEP-02…DEP-06, DEP-09, DEP-23) ---------------------------------------------------------------------
-export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, istenen: number | null | undefined, alan = 'partiId', kalite: KaliteDurumu = 'serbest') {
+export async function kaynakPartisi(db: Db, malzemeId: number, konumId: number, istenen: number | null | undefined, alan = 'partiId', kalite: KaliteDurumu | null = 'serbest') {
   const s = partiSec(await sorgular.gozdekiPartiler(db, malzemeId, konumId, kalite), istenen);
   if (s.tur === 'secim-gerekli') throw dogrulama('Bu gözde birden çok parti var; partiyi seçin.', alan, { partiler: s.partiler });
   return s;

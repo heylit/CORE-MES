@@ -109,8 +109,10 @@ export const belgeNoVarMi = async (db: Db, tablo: BelgeTablosu, no: string): Pro
 
 // ---- Mal kabul ------------------------------------------------------------------------------------------------------------------
 // 1246: GKK satırı, giriş hareketi karantinaya karar bekliyor yazılmış satırdır (satın alma, "diğer", müşteri iadesi; fason dönüşü mal kabul girişi değildir).
+// 4731: firmadayken kararı düşen parça kendi lotuyla dönerse karar eski yerinde verilir, GKK satırı olmaz.
 const GKK_SATIRI = `EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.tur = 'giris' AND h.giris_kaynagi = 'mal_kabul'
-  AND h.hedef_kalite_durumu = 'karar_bekliyor')`;
+  AND h.hedef_kalite_durumu = 'karar_bekliyor'
+  AND NOT EXISTS (SELECT 1 FROM stok_hareketi c WHERE c.id = s.fason_cikis_hareket_id AND c.parti_id IS NOT DISTINCT FROM h.parti_id))`;
 export interface GirisKontroluHam {
   id: number; malKabulNo: string; malKabulTuru: string; zaman: string; malzemeId: number; partiId: number; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null;
   siparisSatirId: number | null; miktar: string; bekleyen: string;

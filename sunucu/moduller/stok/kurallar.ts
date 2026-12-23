@@ -2252,6 +2252,23 @@ export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üret
 export const EMIRSIZ_FASON_NCR = 'Bu partinin açık uygunsuzluk (NCR) kaydı var; fasona çıkamaz.';
 export const EMIRSIZ_FASON_BAKIYE_YOK = 'fasona çıkamaz';
 export const FASONDA_KAYITLI = 'Bu parça fasonda kayıtlı; çıkışı geri alın ya da dönüşü kabul edin';
+// Firmadayken kalite kararı düşen parçada karar en sıkıdan başlayarak dağıtılır: karışık satırdan bir bölümü dönünce hangisinin döndüğü
+// bilinmez, serbest sayılmaz. Toplam yetmezse null.
+const KALITE_SIKILIGI: Readonly<Record<KaliteDurumu, number>> = { red: 0, karar_bekliyor: 1, sartli: 2, serbest: 3 };
+export function kaliteyeDagit(satirlar: readonly { kaliteDurumu: KaliteDurumu; miktar: string }[], miktar: bigint): { kaliteDurumu: KaliteDurumu; miktar: bigint }[] | null {
+  const paylar: { kaliteDurumu: KaliteDurumu; miktar: bigint }[] = [];
+  let kalan = miktar;
+  for (const s of [...satirlar].sort((a, b) => KALITE_SIKILIGI[a.kaliteDurumu] - KALITE_SIKILIGI[b.kaliteDurumu])) {
+    const eldeki = binde(s.miktar);
+    const pay = eldeki < kalan ? eldeki : kalan;
+    if (pay <= 0n) continue;
+    paylar.push({ kaliteDurumu: s.kaliteDurumu, miktar: pay });
+    kalan -= pay;
+  }
+  return kalan > 0n ? null : paylar;
+}
+export const KALITE_DURUMU_ADI: Readonly<Record<KaliteDurumu, string>> = { serbest: 'serbest', karar_bekliyor: 'karar bekliyor', sartli: 'şartlı', red: 'red' };
+export const kaliteDokumu = (paylar: readonly { kaliteDurumu: KaliteDurumu; miktar: bigint }[]): string => paylar.map((p) => `${bindenMetin(p.miktar)} ${KALITE_DURUMU_ADI[p.kaliteDurumu]}`).join(', ');
 export const EMIRSIZ_FASON_DUZELTILMEZ = 'Bu hareket fason gönderiminin; Depo işleri\'nden geri alınır.';
 // Hareketin gönderimi açıklamasından bulunur (depo çıkışının öbür kalemlerindeki gibi).
 export const emirsizFasonAciklamasi = (kalemId: number): string => `Depo çıkışı · kalem ${String(kalemId)} · emirsiz fason`;
