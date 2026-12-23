@@ -27,7 +27,7 @@ const HEPSI = ['sayfa.etiket-merkezi', 'etiket-merkezi.oku', 'etiket-merkezi.bas
 const json = (v: unknown, durum = 200) => new Response(JSON.stringify(v), { status: durum });
 interface Post { yol: string; govde: Record<string, unknown>; kimlik: string | null }
 
-function kur({ adres = '/etiket-merkezi', islemler = HEPSI, bekleyenler = BEKLEYENLER, baskilar = [baski(1)], bul = {}, dar = false, bas = () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null }) }: {
+function kur({ adres = '/etiket-merkezi', islemler = HEPSI, bekleyenler = BEKLEYENLER, baskilar = [baski(1)], bul = {}, dar = false, bas = () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 }) }: {
   adres?: string; islemler?: string[]; bekleyenler?: Bekleyen[]; baskilar?: Baski[]; bul?: Record<string, BulCevabi>; dar?: boolean; bas?: (n: number, govde: Record<string, unknown>) => Response | Promise<Response>;
 } = {}) {
   const postlar: Post[] = [];
@@ -90,10 +90,13 @@ describe('Etiket bas: liste ve basım', () => {
     expect(screen.queryByRole('button', { name: 'Kalite durumu: hepsini bas' })).toBeNull();
   });
 
-  it('mal kabulün sonucu kayıt değil etiket sayısını söyler', async () => {
-    kur();
+  it('mal kabulde düğme çıkacak kâğıdı, sonuç yazıcıya giden etiketi sayar', async () => {
+    kur({ bas: () => json({ baskiId: 77, sonuc: 'gonderildi', ileti: null, etiketSayisi: 7 }) });
+    const bas = await screen.findByRole('button', { name: 'MK-000005 bas' });
+    expect(bas.textContent).toContain('Bas (3)');
+    expect(screen.getByRole('button', { name: 'Teslim etiketi: hepsini bas' }).textContent).toContain('Hepsini bas (2 etiket)');
     await tikla('MK-000005 bas');
-    expect(await screen.findByText(/3 etiket ORN Depo/)).toBeTruthy();
+    expect(await screen.findByText(/7 etiket ORN Depo/)).toBeTruthy();
   });
 
   it('panel seçili etiketi gösterir, adet gider; "Basılmayacak" kaydı listeden düşürür', async () => {
@@ -133,7 +136,7 @@ describe('Etiket bas: liste ve basım', () => {
 
 describe('az önce basıldı sorusu', () => {
   it('sormadan ikinci etiket çıkmaz; "Yine de bas" sorusuz gönderir', async () => {
-    const { postlar } = kur({ bas: (_n, g) => (g.azOnceSor ? AZ_ONCE([11]) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null })) });
+    const { postlar } = kur({ bas: (_n, g) => (g.azOnceSor ? AZ_ONCE([11]) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 })) });
     await tikla('TS-000011 bas');
     const p = await screen.findByRole('dialog', { name: 'Bu etiket az önce basıldı' });
     expect(within(p).getByText(/TS-000011: .*Örnek Depocu, ORN Usta/)).toBeTruthy();
@@ -143,7 +146,7 @@ describe('az önce basıldı sorusu', () => {
   });
 
   it('"Bunu atla, ötekileri bas" basılanı listeden düşürür, kalanı basar', async () => {
-    const { postlar } = kur({ bas: (n) => (n === 1 ? AZ_ONCE([11]) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null })) });
+    const { postlar } = kur({ bas: (n) => (n === 1 ? AZ_ONCE([11]) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 })) });
     await tikla('Teslim etiketi: hepsini bas');
     await tikla('Bunu atla, ötekileri bas');
     await screen.findByText(/1 etiket ORN Depo/);
@@ -162,7 +165,7 @@ describe('az önce basıldı sorusu', () => {
 
 describe('sonuç', () => {
   it('yazıcı hata verirse neden ve etiketin beklediği söylenir; "Yeniden dene" yeni istekle gider', async () => {
-    const { postlar } = kur({ bas: (n) => json(n === 1 ? { baskiId: 77, sonuc: 'hata', ileti: 'Yazıcı kapalı.' } : { baskiId: 78, sonuc: 'gonderildi', ileti: null }) });
+    const { postlar } = kur({ bas: (n) => json(n === 1 ? { baskiId: 77, sonuc: 'hata', ileti: 'Yazıcı kapalı.' } : { baskiId: 78, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 }) });
     await tikla('TS-000011 bas');
     expect((await screen.findByRole('alert')).textContent).toContain("Yazıcı kapalı. Etiket basılmadı, Basılacaklar'da bekliyor.");
     await tikla('Yeniden dene');
@@ -177,7 +180,7 @@ describe('sonuç', () => {
   });
 
   it('bağlantı koparsa bilinmiyor der; yeniden deneme aynı istek kimliğiyle gider, ikinci etiket çıkmaz', async () => {
-    const { postlar } = kur({ bas: (n) => (n === 1 ? Promise.reject(new TypeError('ağ')) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null })) });
+    const { postlar } = kur({ bas: (n) => (n === 1 ? Promise.reject(new TypeError('ağ')) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 })) });
     await tikla('TS-000011 bas');
     await screen.findByText(/çıktı mı bilinmiyor/);
     expect(screen.queryByRole('button', { name: 'Başka yazıcı' })).toBeNull();
@@ -185,6 +188,25 @@ describe('sonuç', () => {
     await screen.findByText(/gönderildi/);
     expect(basildi(postlar)[0]?.kimlik).toBeTruthy();
     expect(basildi(postlar)[1]?.kimlik).toBe(basildi(postlar)[0]?.kimlik);
+  });
+
+  it('bilinmeyen sonuçta yazıcı değişse de yeniden deneme ilk yazıcıya aynı kimlikle gider', async () => {
+    const { postlar } = kur({ bas: (n) => (n === 1 ? Promise.reject(new TypeError('ağ')) : json({ baskiId: 78, sonuc: 'gonderildi', ileti: null, etiketSayisi: 1 })) });
+    await tikla('TS-000011 bas');
+    await screen.findByText(/çıktı mı bilinmiyor/);
+    olcuYazicisiKaydet('100x100', { yaziciId: 3, yaziciAd: 'ORN Usta', baglanti: 'ag' });
+    await tikla('Yeniden dene');
+    await screen.findByText(/gönderildi/);
+    expect(basildi(postlar)[1]).toEqual(basildi(postlar)[0]);
+  });
+
+  it('bir baskının sınırını aşan türde düğme ilk 200 kaydı basar', async () => {
+    const { postlar } = kur({ bekleyenler: Array.from({ length: 201 }, (_, i) => b('teslim', i + 1, `TS-${String(i + 1)}`)) });
+    const d = await screen.findByRole('button', { name: 'Teslim etiketi: hepsini bas' });
+    expect(d.textContent).toContain('İlk 200 kaydı bas');
+    fireEvent.click(d);
+    await waitFor(() => expect(basildi(postlar)).toHaveLength(1));
+    expect((basildi(postlar)[0]?.govde['kayit'] as { idler: number[] }).idler).toHaveLength(200);
   });
 
   it('basılmayan kayıt nedeniyle yazılır; "Çıkmadı" defteri işaretler', async () => {
@@ -242,9 +264,9 @@ describe('arama, geçmiş ve adres', () => {
     await waitFor(() => expect(basildi(postlar)[0]?.govde).toMatchObject({ adet: 1, kayit: { tur: 'sevk-koli', idler: [60], koli: { sayi: 3, ici: 12.5 } } }));
   });
 
-  it('eski geçmiş adresi Son basılanlar sekmesini açar; deneme satırı yoktur, çıkmayan işaretlidir', async () => {
+  it('eski geçmiş adresi Basılanlar sekmesini açar; deneme satırı yoktur, çıkmayan işaretlidir', async () => {
     kur({ adres: '/etiket-merkezi/baskilar', baskilar: [baski(1), baski(2, { kayitTuru: null, kayitIdler: [], kayitSayisi: 0 }), baski(3, { kayitIdler: [8], kayitBasliklari: ['TS-000008'], dusum: 'cikmadi' })] });
-    expect((await screen.findByRole('tab', { name: 'Son basılanlar' })).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByRole('tab', { name: 'Basılanlar' })).getAttribute('aria-selected')).toBe('true');
     const satirlar = await screen.findAllByRole('button', { name: /etiketini göster/ });
     expect(satirlar).toHaveLength(2);
     expect(screen.getByText('Çıkmadı', { selector: 'span' })).toBeTruthy();

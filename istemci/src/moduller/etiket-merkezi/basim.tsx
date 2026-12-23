@@ -15,7 +15,7 @@ import { eslesmisYazici, usbHatasi, usbyeGonder } from './web-usb.ts';
 export interface Basim { sablonAnahtar: string; adet: number; kayit?: KayitSecimi; yazici: OlcuYazicisi }
 export type AzOnceBasilan = AzOnceAyrintisi['azOnce'][number];
 export type BasimCevabi =
-  | { durum: 'gitti'; baskiId: number; basilmayanlar: Basilmayan[] }
+  | { durum: 'gitti'; baskiId: number; etiketSayisi: number | null; basilmayanlar: Basilmayan[] }
   | { durum: 'gitmedi'; neden: string }
   // Yazıcıya gidip gitmediği bilinmiyor (süre doldu, bağlantı koptu): yeniden deneme aynı istek kimliğiyle gider, ikinci etiket çıkmaz.
   | { durum: 'belirsiz' }
@@ -52,7 +52,7 @@ export function useBasim() {
     const istek = yol + JSON.stringify(govde);
     if (kimlik.current?.istek !== istek) kimlik.current = { istek, deger: yeniIstekKimligi() };
     const secenek = { istekKimligi: kimlik.current.deger, zamanAsimiMs: 15000 };
-    const gitti = (c: { baskiId: number; basilmayanlar?: Basilmayan[] | undefined }): BasimCevabi => ({ durum: 'gitti', baskiId: c.baskiId, basilmayanlar: c.basilmayanlar ?? [] });
+    const gitti = (c: { baskiId: number; etiketSayisi?: number | undefined; basilmayanlar?: Basilmayan[] | undefined }): BasimCevabi => ({ durum: 'gitti', baskiId: c.baskiId, etiketSayisi: c.etiketSayisi ?? null, basilmayanlar: c.basilmayanlar ?? [] });
     if (y.baglanti === 'ag') {
       const c = await api.post<BasCevabi>(yol, govde, secenek);
       return c.sonuc === 'hata' ? { durum: 'gitmedi', neden: c.ileti ?? 'Yazıcı hata verdi.' } : gitti(c);
