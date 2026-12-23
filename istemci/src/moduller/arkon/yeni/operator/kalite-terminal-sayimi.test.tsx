@@ -26,12 +26,12 @@ let bagli = true;
 let kararReddi = false;
 let giren: number | null = null;
 const yazilanlar: Sonuc[] = [];
-function kur(kip: 'gec' | 'sor' | 'durdur' = 'gec'): Istek[] {
+function kur(kip: 'gec' | 'sor' | 'durdur' = 'gec', hatali = 0): Istek[] {
   bagli = true;
   kararReddi = false;
   giren = null;
   yazilanlar.length = 0;
-  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'perms', surum: 1, govde: YETKI }] } });
+  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: { ...PAKET, tmi: { ...PAKET.tmi, hatali } } }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'perms', surum: 1, govde: YETKI }] } });
   const asil = globalThis.fetch;
   let sonuc: { surum: number; govde: Sonuc | null } = { surum: 900_000_000, govde: null };
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -97,6 +97,17 @@ describe('4718 kalite istasyonunda sayım ve bitirme', () => {
     await bitir();
     expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
     expect(sayimlar(istekler)).toHaveLength(1);
+  }, 40000);
+
+  // 4740: ayrılmış hatalı hedeften düşmüştür; sayımda ve bitirmenin eksiğinde bir daha düşülürse kalan parça sessizce kaybolur.
+  it('ayrılmış hatalı varken kalan hedefin tamamıdır; biri eksik bitirilince sorulur', async () => {
+    const istekler = kur('sor', 2);
+    await baslat(istekler);
+    await lotKabul('4');
+    await waitFor(() => { expect(sayimlar(istekler).at(-1)?.delta).toBe(4); }, { timeout: 10000 });
+    expect(await bolum('Sayım').findByText('1 parça yazılmadı', undefined, { timeout: 10000 })).toBeTruthy();
+    await bitir();
+    expect((await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).textContent).toContain('4 / 5 adet · 1 adet eksik.');
   }, 40000);
 
   it('kısmi kabulden sonra elle yazılan sağlam kendi kimliğini alır, karar kimliği sonraki kayda geçmez', async () => {

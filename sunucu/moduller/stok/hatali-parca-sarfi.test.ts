@@ -863,6 +863,26 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await hedefler(), [9, 9]);
   });
 
+  // 4740: terminal hatalı adedi hedef eksi sağlamla sınırlar ve ayrılmış hatalıyı bir daha düşmez; sunucunun sınırı da odur.
+  for (const op of [10, 20]) test(`4740: OP${op}'da ayrılan hatalı hedefi düşürür; hedef eksi sağlam kadar hatalı daha girer, fazlası reddedilir`, async () => {
+    const x = await hazirla({ adim: 3 });
+    if (op === 20) { await baslat(x.e); await bitir(x.e, 9); await bekleyenlereMakine(x.e, x.a.makine); }
+    const id = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.e, op]))!.id;
+    const hedef = async () => (await o().vt.tx((db) => planlanacakIsEmirleri(db))).find((i) => i.id === id)?.adimAdedi;
+    const bas = op === 20 ? 9 : 10;
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: bas - 3 })).durum, 200);
+    assert.equal(await hedef(), bas);
+    const ilk = await hatali(x.e, 1);
+    assert.equal(await hedef(), bas - 1);
+    await karar(ilk.kayit, 'hurda');
+    assert.equal(await hedef(), bas - 1, 'karar hedefi değiştirmez');
+    const fazla = await istek<Hata>('operator', 'POST', `/uretim-emirleri/${x.e}/hatali`, { hurdaNedeniKodu: 'HPS-HN', adet: 3 });
+    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [400, 'Hatalı adet bu adımda henüz sayılmamış adedi aşamaz.']);
+    await hatali(x.e, 2);
+    assert.equal(await hedef(), bas - 3);
+  });
+
   // 4694: kalite adımı kalite istasyonunda açılır, hatalı parça ise işlendiği yerdedir. Karar parçayı orada arar; kalite istasyonunun tanımlı
   // olması ve parçanın sonraki istasyona henüz taşınmamış olması kararı durdurmaz.
   describe('kalite istasyonu tanımlıyken', () => {

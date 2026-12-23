@@ -84,7 +84,7 @@ import {
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, acilirSekmeAdi, vardiyaKalaniMetni, kararOzeti, kontrolTakvimi, mobilGorunumler, numuneAraligi, etkinIsSirasi, bittiIsaretiniKaldir, paketleriBirlestir, siradakiGorev, simgeSec, bekletmeGorevi, bekletmeNotu, BEKLEMEDE_KAPALI,
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, sayilmamisAdet, sayimKaydiKimligi, sayimsizBitirme, fazlaMetni, FAZLA_ARTI, HEDEF_DOLDU_BITIR, hedefDoluMu, tmiIlkParcaGerekli,
   type EkranSekmesi,
-  hataliNedenleri, hataliUstSiniri, sekmeKarari,
+  hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
   acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, yuzenBildirimVarMi,
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
@@ -1466,7 +1466,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // toplamı değişince (ya da iş değişince) ek düşer. Toplam bilinmiyorsa sayı yoktur (null), ek de uydurulmaz.
   const sunucuHatali = hataliAdet(o.pkg);
   const hataliAnahtari = `${siraAnahtari(o)}|${String(sunucuHatali)}`;
-  const hataliSayisi = !hataliTmi ? undefined : sunucuHatali === null ? null : sunucuHatali + (hataliEk.anahtar === hataliAnahtari ? hataliEk.adet : 0);
+  const gonderilenHatali = hataliEk.anahtar === hataliAnahtari ? hataliEk.adet : 0;
+  const hataliSayisi = !hataliTmi ? undefined : sunucuHatali === null ? null : sunucuHatali + gonderilenHatali;
+  const hedefteHatali = !hataliTmi ? undefined : hedefteDuranHatali(o.state, { sunucu: sunucuHatali, gonderilen: gonderilenHatali });
   // 4637 D6b (Hatalı −1, 20.12 a): operatörün son hatalı kaydı kalite karar vermeden geri alınır. Aday sunucudan okunur (sayfa yenilense de
   // doğru); hatalı gönderilince ya da geri alınınca yeniden okunur. Koşul sunucunundur, tuş yalnız onu gösterir.
   const iptalYeri = hataliTmi ? hataliIptalYeri(o.pkg) : null;
@@ -1574,10 +1576,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     }
     if (a === 'finish' && kabulAdimi && !kabulBitirme.current) { ovYaz('kabul'); return; }
     kabulBitirme.current = false;
-    if (a === 'finish' && !warned && bitirmeEksigi(o, hataliSayisi) > 0) {
-      if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
+    if (a === 'finish' && !warned && bitirmeEksigi(o, hedefteHatali) > 0) {
+      if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
       if (eksikBitirmeKipi === 'sor' || sayimsizBitirme(kaliteIstasyonu, o.good, hataliSayisi)) { ovYaz('bitir'); return; }
-      say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik`, 'alert', 'hazard');
+      say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik`, 'alert', 'hazard');
     }
     if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
     if (a === 'yeniden-ac') { yenidenAc(); return; }
@@ -2172,7 +2174,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       kaydet={(g) => { const tamam = topluKaydet(g); if (tamam) ovYaz(null); return tamam; }} />
   ) : null;
   const kaliteSayimi: KaliteSayimi = {
-    iyi: o.good, kalan: sayilmamisAdet(o, hataliSayisi), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
+    iyi: o.good, kalan: sayilmamisAdet(o, hedefteHatali), hatali: hataliSayisi === undefined ? o.scrap : hataliSayisi,
     hataliAdi: hataliTmi ? 'Hatalı' : 'Hurda', ayrilan: (hataliSayisi ?? 0) + o.scrap, kapali: iyiKapaliNedeni,
     yaz: !eylemVar('toplu') ? null : (adet, kimlik) => topluKaydet({ saglam: adet, hurda: 0, neden: null, ...(kimlik === undefined ? {} : { kimlik }) }),
     hataliAyir: !eylemVar('hatali') || kapali || hataliGidiyor ? null : addScrap,
@@ -2464,7 +2466,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'station' ? <IstasyonSecici simdiki={MACHINE} kapat={() => ovYaz(null)} sec={(id) => { if (pv) yerel.yaz('pvStation', id); else yerel.yaz('station', id); yenidenKur(); }} /> : null}
       {warnShow ? <UyariPenceresi liste={warnShow.list} {...(warnShow.title ? { baslik: warnShow.title } : {})} okudum={() => { const w = warnShow; ackWarns(w.list); warnShowYaz(null); bip('ok'); if (w.then) setTimeout(w.then, 50); }} /> : null}
       {ov === 'numune' ? <NumunePenceresi istasyon={MACHINE} numune={{ hazir: !!o.pkg, bekliyor: !!o.pendingReq, gonder: (g) => { void sendSample(g); }, okut: pv ? null : numuneKartiniKameraylaOkut }} kapat={() => ovYaz(null)} /> : null}
-      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hataliSayisi)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} kapat={() => { ovYaz(null); hataliLotSorusuYaz(null); }} kaydet={hataliGonder} /> : null}
+      {ov === 'scrap' && hataliTmi ? <HataliPenceresi nedenler={hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg)} enCok={hataliUstSiniri(o, hedefteHatali)} yukleniyor={hataliGidiyor} lotlar={hataliLotSorusu?.lotlar ?? null} ilk={hataliLotSorusu?.g} kapat={() => { ovYaz(null); hataliLotSorusuYaz(null); }} kaydet={hataliGonder} /> : null}
       {ov === 'scrap' && !hataliTmi ? <HurdaPenceresi nedenler={ayarlar.hurdaNedenleri} kapat={() => ovYaz(null)} sec={(code) => { ovYaz(null); doScrap(code); }} /> : null}
       {ov === 'reason' ? (
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)}
@@ -2568,15 +2570,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'bitir' ? (
         <GerekceliOnay baslik="Hedefe ulaşılmadı" kapat={() => ovYaz(null)} onayEtiketi="Bitir" simge="flag"
-          gecis={!gerekceIster(EKSIK_BITIRME_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'eksik-bitirme', eylem: 'bitir', ayrinti: `${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.` }}
+          gecis={!gerekceIster(EKSIK_BITIRME_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'eksik-bitirme', eylem: 'bitir', ayrinti: `${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik.` }}
           devam={() => { ovYaz(null); act('finish', undefined, true); }}>
           {/* 4637 F2 a: Bitir özeti (iyi, hatalı, eksik) eksik bitirmede; eksiksiz işte basılı tutma onaydır, özet bitince çıkar. */}
           <dl className="tc-ay1-bitir-ozet">
             <div><dt>İyi</dt><dd className="tc-ay1-mono">{sayi(o.good)}</dd></div>
             <div data-tur="hurda"><dt>{hataliTmi ? 'Hatalı' : 'Hurda'}</dt><dd className="tc-ay1-mono">{hataliSayisi === null ? '—' : sayi(hataliSayisi ?? o.scrap)}</dd></div>
-            <div data-tur="eksik"><dt>Eksik</dt><dd className="tc-ay1-mono">{sayi(bitirmeEksigi(o, hataliSayisi))}</dd></div>
+            <div data-tur="eksik"><dt>Eksik</dt><dd className="tc-ay1-mono">{sayi(bitirmeEksigi(o, hedefteHatali))}</dd></div>
           </dl>
-          <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.`} Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
+          <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik.`} Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
         </GerekceliOnay>
       ) : null}
       {yerPenceresi}

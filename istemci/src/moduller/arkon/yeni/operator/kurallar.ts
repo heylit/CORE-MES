@@ -691,10 +691,18 @@ export function hurdaUyarisi(o: Pick<Is, 'good' | 'scrap'>, kurallar: { scrapPct
 export const hataliNedenleri = (nedenler: readonly ScrapReason[], pkg: Pick<Pkg, 'opType'> | null | undefined): readonly ScrapReason[] =>
   (isTuru(pkg) === 'cnc' ? nedenler.filter((r) => !r.fason) : nedenler);
 
+// 4740: kaliteye ayrılan parça kola geçer ve açık adımın hedefi o kadar düşer. Hedeften bir de hatalı toplamı düşülürse sayılmamış parça
+// kaybolur; yalnız hedefe daha yansımamış hatalı (paket yenilenene kadar gönderilen) düşülür. Biten adımın paketi yayındaki hedefini
+// taşır, onda toplam düşülür. Toplam bilinmiyorsa null.
+export function hedefteDuranHatali(durum: Is['state'], hatali: { sunucu: number | null; gonderilen: number }): number | null {
+  if (hatali.sunucu === null) return null;
+  return durum === 'done' ? hatali.sunucu + hatali.gonderilen : hatali.gonderilen;
+}
+
 // Hatalı adet adımda henüz sayılmamış adedi aşamaz (TMI kuralı). Hatalı toplamı bilinmiyorsa sınır da bilinmez.
-export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hatali: number | null | undefined): number | null {
-  if (hatali === null || hatali === undefined) return null;
-  return Math.max(0, o.target - o.good - hatali);
+export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: number | null | undefined): number | null {
+  if (hedefteHatali === null || hedefteHatali === undefined) return null;
+  return Math.max(0, o.target - o.good - hedefteHatali);
 }
 
 // Sonuç belgesi (saveResult): işin tabletteki son durumu paket başına yazılır.
@@ -803,8 +811,8 @@ export function lotKarariOku(sonuc: unknown): LotKarari | null {
 
 // 4718: kalite istasyonunda sayaç yoktur; adıma sağlam yazılacak adet, işin henüz sağlam ya da hatalı yazılmamış kalanıdır. Sunucunun
 // saydığı sağlam (`tmi.saglam`) ekrandakinden büyükse o esastır: aynı adım başka terminalde de sayılmış olabilir.
-export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hatali: number | null | undefined): number {
-  return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hatali ?? 0));
+export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hedefteHatali: number | null | undefined): number {
+  return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hedefteHatali ?? 0));
 }
 // Muayenede bulunup henüz ayrılmamış kusurlu, kabul edilen adedin önerisinden düşer. Bir parça iki sınıfta sayılmış olabilir; öneri değiştirilir.
 export function kabulAdediOnerisi(kalan: number, bulunan: Record<LotSinifi, number | null | 'hata'>, ayrilan: number): number {
@@ -827,9 +835,9 @@ export const sayimsizBitirme = (kaliteIstasyonu: boolean, iyi: number, hatali: n
 // kalite adımında lot kararı parça saymaz, stoğa yalnız kaydedilen parça girer; kabul edilen lotta kayıtsız parça sessiz kayboluyordu (3988).
 // Depo ve öteki istasyonların bitişi toplama listesiyle gelir, adet hedefi orada aynı anlamı taşımaz.
 const ADET_SORULAN_TURLER: ReadonlySet<OpType> = new Set<OpType>(['cnc', 'kalite']);
-export function bitirmeEksigi(o: Pick<Is, 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): number {
+export function bitirmeEksigi(o: Pick<Is, 'target' | 'good' | 'pkg'>, hedefteHatali: number | null | undefined): number {
   if (!o.pkg || !ADET_SORULAN_TURLER.has(isTuru(o.pkg))) return 0;
-  return Math.max(0, kalanAdet(o.target, o.good) - (hatali ?? 0));
+  return Math.max(0, kalanAdet(o.target, o.good) - (hedefteHatali ?? 0));
 }
 
 export const tmiIsEmriId = (p: unknown): number | null => {
