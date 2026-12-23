@@ -36,10 +36,11 @@ const SEVKLER = { sevkler: [
   { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000' },
 ] };
 
-function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '') {
+function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', tahsilatlar: object[] = []) {
   const istekler = sunucuKur(YAZAN, {
     'GET /finans/satis-siparisleri': () => json(200, SIPARISLER),
     'GET /finans/satis-sevkleri': () => json(200, SEVKLER),
+    'GET /finans/beklenen-tahsilatlar': () => json(200, { tahsilatlar }),
     'POST /finans/belgeler/ekle': () => json(200, { belge: {} }),
   }, ham);
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -121,6 +122,48 @@ describe('iade ve sipariş seçimi (260 a)', () => {
     await waitFor(() => expect(sevk2.textContent).toContain('Firma aldı'));
     expect([...sevk2.options].map((o) => o.disabled)).toEqual([false, false, false, true]);
     expect(sevk2.options[3]!.textContent).toBe('10 Eki · Firma aldı · 4 adet · Faturalandı (SF-3)');
+  });
+
+  describe('4803: KDV iki kez eklenmesin', () => {
+    const KALAN = { siparisId: 3, paraBirimi: 'TRY', tutar: '122.40', faturalanan: '0.00', kalan: '122.40' };
+    async function doldur(tahsilatlar: object[], tutar: string) {
+      const r = ac(hamVeri(), 'satis', FIRMA, tahsilatlar);
+      const siparis = within(r.p).getByLabelText(/Sipariş/) as HTMLSelectElement;
+      await waitFor(() => expect(siparis.textContent).toContain('SS-2026-001'));
+      fireEvent.change(siparis, { target: { value: '3' } });
+      fireEvent.change(within(r.p).getByLabelText(/^Tutar/), { target: { value: tutar } });
+      await waitFor(() => expect(r.istekler.some((i) => i.yol.includes('/finans/beklenen-tahsilatlar'))).toBe(true));
+      return r;
+    }
+    it('alan neyin yazılacağını söyler; siparişin KDV dahil toplamı hariç gibi yazılınca uyarır, kutu işaretlenince uyarı kalkar ve fatura 122,40 olur', async () => {
+      const { istekler, p } = await doldur([KALAN], '122.40');
+      expect(within(p).getByLabelText(/^Tutar \(KDV hariç\)/)).toBeTruthy();
+      const uyari = await within(p).findByText('Siparişi aşıyor');
+      expect(uyari.closest('p')!.textContent).toMatch(/146,88.*122,40.*KDV dahilse kutuyu işaretleyin/);
+      fireEvent.click(within(p).getByLabelText('Girdiğim tutar KDV dahil'));
+      expect(within(p).getByLabelText(/^Tutar \(KDV dahil\)/)).toBeTruthy();
+      expect(within(p).queryByText('Siparişi aşıyor')).toBeNull();
+      fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+      await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+      expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, tutar: 102, kdvOrani: 20 });
+    });
+    it('uyarı kaydı durdurmaz; tutar KDV dahil de kalanı aşıyorsa kutu önerilmez', async () => {
+      const { istekler, p } = await doldur([KALAN], '200');
+      const uyari = await within(p).findByText('Siparişi aşıyor');
+      expect(uyari.closest('p')!.textContent).not.toContain('kutuyu işaretleyin');
+      fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+      await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+      expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, tutar: 200 });
+    });
+    it('kalana eşit fatura, başka para birimi ve kalanı bilinmeyen siparişte uyarı yok', async () => {
+      for (const [satirlar, tutar] of [[[KALAN], '102'], [[{ ...KALAN, paraBirimi: 'EUR' }], '500'], [[{ ...KALAN, siparisId: 4 }], '500']] as const) {
+        const { p } = await doldur([...satirlar], tutar);
+        await waitFor(() => expect(within(p).getByText(/KDV hariç .*KDV dahil/)).toBeTruthy());
+        await new Promise((r) => { setTimeout(r, 0); });
+        expect(within(p).queryByText('Siparişi aşıyor'), tutar).toBeNull();
+        cleanup();
+      }
+    });
   });
 
   it('iptal edilmemiş satış faturası olan sevk "Faturalandı" yazar ve seçilemez (FNS-68)', async () => {
