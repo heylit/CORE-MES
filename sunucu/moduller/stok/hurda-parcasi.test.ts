@@ -8,13 +8,14 @@ import { kaliteDegistir } from './servis/hareket.ts';
 import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
 
 // 4865: teslim alınmadan sayılan işte hurdanın parçası adıma gelen hâldedir. Sayılmış, şartlı ya da başka emrin parçası yerinde kalır.
-describe('stok: hurda yalnız hurda edilen parçayı düşürür (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami('stok_hurda_parcasi');
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['gelen', 'sinir'] as const) describe(`stok: hurda yalnız hurda edilen parçayı düşürür, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+  const { yer, alindi, ayir, basla, bitir, denge, durum, ekle, emirAc, gonder, hareketleri, istasyon, karar, kisi, kisiler, kolAyir, makineEkle, o, op10, op30, say, statu, tx, yeniFreze } = kararEksisiOrtami(`stok_hurda_parcasi_${paket}`);
 
-  // Freze istasyonunda duran: hâl/kalite=miktar. eksi: gelen hâlin lotsuz eksisi.
+  // Freze istasyonunda duran: hâl/kalite=miktar. eksi: gelen hâlin lotsuz eksisi. Sıra veritabanının harf sıralamasına bağlı değildir.
   const duran = async (konum = yer.freze.konum): Promise<string> => (await o().vt.sorgu<{ s: string }>(
     `SELECT COALESCE((SELECT 'OP' || replace(kaynak_adim, 'orn-ke-', '') FROM recete_rota_statu WHERE id = statu_id), 'ham') || CASE WHEN miktar < 0 THEN '/eksi=' ELSE '/' || kalite_durumu || '=' END || sum(miktar)::float AS s
-       FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0 GROUP BY statu_id, kalite_durumu, miktar < 0 ORDER BY 1`, [yer.hm, konum])).map((x) => x.s).join(' ');
+       FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0 GROUP BY statu_id, kalite_durumu, miktar < 0`, [yer.hm, konum])).map((x) => x.s).sort().join(' ');
   const hurdaCikisi = async () => (await durum()).cikis.filter((c) => c[0] === 'fire').map((c) => c.slice(3));
   // Aynı lotu ve istasyonları paylaşan iki emir; OP 10'ları bitmiştir.
   const ikiEmir = async (adet = 3): Promise<[Emir, Emir]> => {
@@ -37,6 +38,7 @@ describe('stok: hurda yalnız hurda edilen parçayı düşürür (gerçek Postgr
     await tx((db) => emirSayim(db, op, id, sayimGovdesi.parse({ tur, adet, ...neden }), { ilkParca: 'gerekmez' }));
   };
 
+  if (paket === 'gelen') {
   for (const yol of ['karar', 'terminal'] as const) for (const ne of ['sartli_kabul', 'kabul'] as const) {
     test(`${yol}: teslim alınmadan hurda, ${ne} edilmiş parça ve sağlam parça duruyor; yalnız hurdanın parçası düşer`, async () => {
       for (const baska of [false, true]) {
@@ -144,6 +146,9 @@ describe('stok: hurda yalnız hurda edilen parçayı düşürür (gerçek Postgr
       assert.equal(await duran(), 'OP10/sartli=2 OP20/sartli=1', `kapalı ${String(kapali)}`);
     }
   });
+  }
+
+  if (paket === 'sinir') {
   test('aynı lotun serbest ve şartlı satırı ayrı emirlerinse herkes kendi satırından harcar', async () => {
     for (const once of ['x', 'y'] as const) {
       const [x, y] = await ikiEmir();
@@ -323,4 +328,5 @@ describe('stok: hurda yalnız hurda edilen parçayı düşürür (gerçek Postgr
     assert.ok(bir > 0);
     assert.equal(dort, bir);
   });
+  }
 });
