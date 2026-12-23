@@ -1629,7 +1629,7 @@ export async function adimiSmartesBitirdi(db: Db, isEmriId: number): Promise<boo
     `WITH satir AS (
        SELECT bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
               min(yazilma) FILTER (WHERE tur = 'bitir') AS bitis
-         FROM smartes_hareket WHERE is_emri_id = $1 AND durum = 'yazildi' AND tur <> 'zaman-degisti' GROUP BY smartes_id)
+         FROM smartes_hareket WHERE is_emri_id = $1 AND durum = 'yazildi' GROUP BY smartes_id)
      SELECT bool_and(x.bitti) AS evet FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b)))`, [isEmriId]);
   return r?.evet === true;
 }

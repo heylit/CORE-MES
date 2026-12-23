@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { ADIM_BASLAMIS, emirAkisKaydi, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirNolari, makineDevral, makinelerdekiIsler, planlanacakIsEmirleri, smartesEmriAc, smartesTezgahiniBirak, sureOzetiHesapla, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { HAREKET_ILETILERI, listeKayitlari, tezgahBirakmaAni, type RedKaydi, type TezgahSatiri } from './kurallar.ts';
@@ -357,8 +357,12 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
         await oku([st(k, y, a, 3, bas), st(k, oteki, b, 0, bBas, null, { ACTIVITY: '2' })]);
         // A hazırlığa dönüp duraklar, B üretime geçer: işi A sürdürüyor sayılır, bitişi de yazılır.
         if (!eskiKayit) {
+          await oku([st(k, y, a, 3, bas, null, { ACTIVITY: '2' })]);
+          assert.equal((await olaylar(y)).at(-1), 'duraklat');
           await oku([st(k, y, a, 3, bas, null, { ACTIVITY: '2' }), st(k, oteki, b, 4, bBas)]);
-          assert.match(String((await hareketler(b)).at(-1)), /^baslat:hata/);
+          assert.equal((await hareketler(b)).at(-1), `baslat:hata:${ADIM_BASLAMIS}`);
+          await oku([st(k, y, a, 3, bas)]);
+          assert.equal((await hareketler(a)).at(-1), 'devam:yazildi');
         }
         await oku([st(k, y, a, 3, bas, simdi)]);
         assert.equal((await hareketler(a)).at(-1), 'bitir:yazildi');
@@ -443,7 +447,39 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.deepEqual([await hareketler(b), (await adim(y)).durum], [['baslat:yazildi'], 'calisiyor']);
     });
 
-    test('K13, A6: 12 saattir okunmayan açık satır ve 12 saatten önce bitmiş satır açmaz', async () => {
+    test('K13: 12 saattir okunmayan açık satır adımı açmaz', async () => {
+      const k = await kur();
+      const y = await op10(k);
+      const [a, b, bas] = [yeniId(), yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      await oku([st(k, y, a, 3, bas), st(k, { ...y, kod: k.makineKodu }, b, 0, simdi)]);
+      assert.deepEqual(await hareketler(b), [`baslat:hata:${ADIM_BASLAMIS}`]);
+      simdi += 13 * 60 * DK;
+      await oku([st(k, y, a, 3, bas, simdi)]);
+      await oku([]);
+      await reddedilir(y, b, HAREKET_ILETILERI.eskiSatir);
+    });
+
+    test('A6: aynı tezgâhta ardından yenisi açılmış açık satır, yeni okunmuş olsa da adımı açmaz', async () => {
+      const k = await kur();
+      const y = await op10(k);
+      const oteki = { ...y, kod: k.makineKodu };
+      const [a, b, c, bas] = [yeniId(), yeniId(), yeniId(), simdi];
+      await oku([st(k, y, a, 3, bas)]);
+      await onay(y);
+      const bBas = simdi;
+      await oku([st(k, y, a, 3, bas), st(k, oteki, b, 0, bBas)]);
+      await oku([st(k, y, a, 3, bas, simdi), st(k, oteki, b, 0, bBas)]);
+      assert.deepEqual([(await adim(y)).durum, await hareketler(b)], ['tamam', [`baslat:hata:${ADIM_BASLAMIS}`]]);
+      // Dakikalık okuma C'yi yalnız saklar (adım bitmiş), ama bekleyen B'yi yeniden dener.
+      sahte.isleyiciler.set('WorkOrdersStatusList', () => tablo([st(k, oteki, b, 0, bBas), st(k, oteki, c, 0, simdi)]));
+      simdi += DK;
+      assert.equal((await acikIsTuru(vt(), turOrtami())).tur, 'okundu');
+      await reddedilir(y, b, HAREKET_ILETILERI.eskiSatir);
+    });
+
+    test('A6: 12 saatten önce bitmiş satır adımı açmaz', async () => {
       const k = await kur();
       const y = await op10(k);
       const { bitis } = await biten(k, y);
