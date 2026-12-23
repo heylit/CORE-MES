@@ -3,7 +3,7 @@ import { bolunmeAilesi, emriStoktanOnceKilitle, parcayiUsttenAlanKollar } from '
 import { binde, bindenMetin, eksiKapanisPayi, etiketsizKalan } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { TeslimHam } from '../sorgular.ts';
-import { bakiyeDegistir, hareket, siraliKilitle } from './ortak.ts';
+import { bakiyeDegistir, hareket, type siraliKilitle } from './ortak.ts';
 
 // 4748: teslim alınmadan sayılan parça istasyonda emrin adına lotsuz eksiye düşer; teslim alınınca lotlu satıra yazılır ve ikisi birbirini
 // görmez. Açık kalırsa sayılmış parça sonraki emre boşta görünür. Emrin parçası istasyona alınırken emrin aynı malzeme ve statüdeki açık eksisi
