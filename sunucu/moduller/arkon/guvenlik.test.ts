@@ -827,10 +827,11 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.ok((sutun?.zaman.getTime() ?? 0) <= sonra);
     });
 
-    test('kişi alanlarının hepsi oturumdan gelir: istemcinin yazdığı userId, userName, by ve benzerleri atılır', async () => {
+    test('kişi alanlarının hepsi oturumdan gelir: istemcinin yazdığı userName, by ve benzerleri atılır, başka kişinin kimliği reddedilir (4754)', async () => {
       assert.equal((await ekle(cerezler.operator, 'events', [{
-        cid: 'kz-1', state: 'running', userId: '999', userName: 'Sahte Kişi', by: 'Sahte', who: 'Sahte', userRole: 'admin', operatorName: 'Sahte',
+        cid: 'kz-1', state: 'running', userName: 'Sahte Kişi', by: 'Sahte', who: 'Sahte', userRole: 'admin', operatorName: 'Sahte',
       }])).govde.eklenen, 1);
+      assert.equal((await ekle(cerezler.operator, 'events', [{ cid: 'kz-2', state: 'running', userId: '999' }])).durum, 403);
       const satir = (await kayitlar(cerezler.admin, 'events')).govde.satirlar.find((s) => s['cid'] === 'kz-1');
       assert.equal(satir?.['userId'], String(kisiIdleri.operator));
       assert.equal(satir?.['userName'], 'Deneme k_operator');

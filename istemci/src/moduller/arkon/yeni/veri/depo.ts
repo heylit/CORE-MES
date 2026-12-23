@@ -1,6 +1,7 @@
 import type { ArkonKisi } from '#paylasilan/sozlesme/arkon.ts';
 import type { CihazDurumu } from '#paylasilan/sozlesme/oturum.ts';
 import { api } from '../../../../ortak/veri/api.ts';
+import type { KuyrukSilinmesi } from '../../../../ortak/veri/baglanti.ts';
 import { tohumla } from '../../baglanti.ts';
 import type { AnomaliDonemi, AnomaliIstatistigi, AnomaliOlaylari, Anomaliler, EksikIsler, EksikIslerim } from '../../../../../../arkon/web/src/data/anomali.ts';
 import type { BekleyenKayit } from '../../../../../../arkon/web/src/data/biten-is.ts';
@@ -20,7 +21,7 @@ import type { Tasiyici } from './tasiyici.ts';
 // ek kuralları (noUncheckedIndexedAccess) eski dosyaya uygulanmaz. Yüz ile dosyanın eşliğini depo.test.ts gerçek modülle sınar.
 
 export interface ArkonDurumu {
-  mode: 'server' | 'local'; base: string | null; online: boolean; pending: number; baskasi: number; user: User | null; err: string; memory: boolean; kip: CihazKipi | null;
+  mode: 'server' | 'local'; base: string | null; online: boolean; pending: number; baskasi: number; user: User | null; err: string; memory: boolean; silinir: KuyrukSilinmesi; kip: CihazKipi | null;
 }
 export type CihazKipi = 'ortak' | 'kisisel';
 export type Ileti = BusMsg & Record<string, unknown>;
@@ -51,7 +52,8 @@ export interface ArkonDeposu {
   };
   Bus: { send(m: BusMsg): void; yerel(m: BusMsg): void; on(f: (m: Ileti) => void): () => void };
   Log: {
-    add(tur: string, satir: Record<string, unknown>): Promise<Record<string, unknown>>;
+    // `onceki`: sayımdan önce ekrandaki sayı; kayıt kuyrukta beklerse açılış sayısı ondan kurulur.
+    add(tur: string, satir: Record<string, unknown>, onceki?: number): Promise<Record<string, unknown>>;
     query(tur: string, sorgu?: KayitSorgusu): Promise<Record<string, unknown>[]>;
     on(f: (tur: string, satir: Record<string, unknown> | null) => void): () => void;
     bekleyenler(): Promise<BekleyenKayit<number | string>[]>;
@@ -157,5 +159,20 @@ export async function depoyuBaslat(g: BaslatmaGirdisi): Promise<ArkonDeposu> {
   depo.tembelKur();
   depo.tasiyiciKur(g.tasiyici);
   await depo.init();
+  kapanisSorusuKur(depo);
   return depo;
+}
+
+// Bekleyenin bir kısmı yalnız bellekteyken (kişisel cihaz, karar 738 a) sayfa kapanır ya da yenilenirse tarayıcı sorar: o kısım sayfayla
+// birlikte silinir. Terminalden başka sayfaya geçince de kuyruk bellekte sürer; dinleyici bu yüzden ekranda değil buradadır.
+const sorusuKurulu = new WeakSet<object>();
+export function kapanisSorusuKur(depo: Pick<ArkonDeposu, 'status'>): void {
+  if (sorusuKurulu.has(depo)) return;
+  sorusuKurulu.add(depo);
+  window.addEventListener('beforeunload', (e) => {
+    const d = depo.status();
+    if (d.silinir === 'yok' || d.mode !== 'server' || d.pending === 0) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 }

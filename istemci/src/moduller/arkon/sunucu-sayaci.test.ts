@@ -46,8 +46,8 @@ describe('4754 açılışta bekleyen sayım', () => {
     ['sıfırın altına inmez', 0, 0, -2, 0],
   ])('%s', (_ad, belge, core, bekleyen, ekran) => { expect(acilisSayisi(belge, core, bekleyen)).toBe(ekran); });
 
-  const kayit = (pkgId: string, delta: number, at: number, ek: { kind?: string; durum?: string; tur?: string } = {}) =>
-    ({ tur: ek.tur ?? 'counts', durum: ek.durum ?? 'bekliyor', satir: { pkgId, delta, at, kind: ek.kind ?? 'good' } });
+  const kayit = (pkgId: string, delta: number, at: number, ek: { kind?: string; durum?: string; tur?: string; onceki?: number } = {}) =>
+    ({ ...(ek.onceki === undefined ? {} : { onceki: ek.onceki }), tur: ek.tur ?? 'counts', durum: ek.durum ?? 'bekliyor', satir: { pkgId, delta, at, kind: ek.kind ?? 'good' } });
   const ac = (kuyruk: ReturnType<typeof kayit>[], p: Pkg[], r: Record<string, Result>) => paketleriBirlestir([], p, r, 'ORN-IST', null, null, null, new Set(), bekleyenSayimlar(kuyruk));
 
   it('yalnız belgeden sonra basılmış, bu işin, gönderilmeyi bekleyen adedi eklenir; hurda ayrı toplanır', () => {
@@ -55,6 +55,13 @@ describe('4754 açılışta bekleyen sayım', () => {
     const l = ac([kayit('a', 1, 101), kayit('a', 2, 102, { durum: 'gonderiliyor' }), kayit('a', 4, 100), kayit('a', 8, 103, { durum: 'karar' }), kayit('a', 16, 104, { tur: 'events' }), kayit('a', 1, 105, { kind: 'scrap' })],
       [P('a', 13), P('b', 5)], r);
     expect([iyi(l, 'a'), l.find((x) => x.pkg?.id === 'a')?.scrap, iyi(l, 'b')]).toEqual([16, 2, 5]);
+  });
+
+  it('belge CORE’dan gerideyken bekleyen, basılırken ekrandaki sayının üstüne eklenir; CORE yazdıysa iki kez sayılmaz', () => {
+    const r = { a: { ...R('a', 23), at: 100 } };
+    const bekleyen = [kayit('a', 1, 101, { onceki: 24 }), kayit('a', 2, 102, { onceki: 25 })];
+    expect([24, 25, 27].map((core) => iyi(ac(bekleyen, [P('a', core)], r), 'a'))).toEqual([27, 27, 27]);
+    expect(iyi(ac([kayit('a', -1, 101, { onceki: 24 })], [P('a', 24)], r), 'a')).toBe(23);
   });
 
   it('sonuç belgesi hiç yazılmamış işte bekleyenin tamamı görünür; ekranda açık işin sayısına dokunulmaz', () => {

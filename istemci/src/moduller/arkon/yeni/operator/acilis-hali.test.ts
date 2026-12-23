@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uzakHal } from './es-cihaz.ts';
-import { coreHali, paketleriBirlestir } from './kurallar.ts';
+import { bekleyenHaller, coreHali, paketleriBirlestir } from './kurallar.ts';
 import type { Is, Pkg, Result } from './tipler.ts';
 
 // 4727: terminal açılışta işin CORE'daki hâlini gösterir; sonuç belgesi gecikmeli yazıldığından eski kalabilir. Kimlikler uydurmadır.
@@ -24,6 +24,15 @@ describe('4727 açılışta işin hâli', () => {
     expect(ac(paket('running'), sonuc('done')).state).toBe('done');
     for (const hal of ['queued', 'running']) expect(ac(paket(hal), sonuc('setup')).state).toBe('setup');
     expect(ac(paket('running'), sonuc('paused')).state).toBe('paused');
+  });
+  it('gönderilmeyi bekleyen son durum kaydı belgeden yeniyse iş o hâlle açılır (4754)', () => {
+    const k = (state: string, at: number, ek: { pkgId?: string; durum?: string; tur?: string } = {}) => ({ tur: ek.tur ?? 'events', durum: ek.durum ?? 'bekliyor', satir: { pkgId: ek.pkgId ?? 'p1', state, at } });
+    const hal = (kuyruk: ReturnType<typeof k>[], belge: Result | null = { ...sonuc('running'), at: 100 } as Result) =>
+      paketleriBirlestir([], [paket('running')], belge === null ? {} : { p1: belge }, 'IST-1', null, null, null, new Set(['p1']), [], bekleyenHaller(kuyruk))[0]!.state;
+    expect(hal([k('paused', 101), k('stopped', 102)])).toBe('stopped');
+    expect(hal([k('stopped', 102, { durum: 'gonderiliyor' })])).toBe('stopped');
+    expect(hal([k('stopped', 1)], null)).toBe('stopped');
+    for (const x of [k('stopped', 100), k('stopped', 102, { pkgId: 'p2' }), k('stopped', 102, { durum: 'karar' }), k('stopped', 102, { tur: 'counts' }), k('x', 102)]) expect(hal([x])).toBe('running');
   });
   it('CORE hâl bildirmiyorsa ya da bilinmeyen hâl geldiyse belgedeki geçerlidir', () => {
     for (const hal of [undefined, null, 'done', 'x']) expect(ac(paket(hal), sonuc('stopped')).state).toBe('stopped');

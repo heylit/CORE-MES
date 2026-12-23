@@ -731,7 +731,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
   test('yetki yalnız oturumdan: terminal.uret yoksa yansıma "reddedildi: yetki" olur ve Arkon kaydı yazılır; istemcinin kişi alanı yansımayı etkilemez', async () => {
     await yeniIstasyon();
     const emir = await emirAc();
-    const r = olay(emir, 'running', { userId: String(yoneticiId), userName: 'Deneme Yönetici', by: 'Deneme Yönetici' });
+    const r = olay(emir, 'running', { userName: 'Deneme Yönetici', by: 'Deneme Yönetici' });
     assert.equal((await ekle(yetkisiz, 'events', r)).durum, 200);
     assert.equal(await kayitSayisi(String(r['cid'])), 1);
     const y = await yansima(String(r['cid']));
@@ -739,12 +739,12 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.match(y?.neden ?? '', /yetki/i);
     assert.equal((await emirOku(emir)).durum, 'planli');
     // aynı olay yetkili kişiyle kabul
-    const k = olay(emir, 'running', { userId: String(yoneticiId), userName: 'Deneme Yönetici', by: 'Deneme Yönetici' });
+    const k = olay(emir, 'running', { userName: 'Deneme Yönetici', by: 'Deneme Yönetici' });
     assert.equal((await ekle(operator, 'events', k)).durum, 200);
     assert.equal((await yansima(String(k['cid'])))?.sonuc, 'yazildi');
     assert.equal((await emirOku(emir)).durum, 'basladi');
     // TMI kaydındaki kişi oturumdaki kişidir
-    // gövdede başkasının kimliği olsa da TMI kaydındaki kişi oturumdaki kişidir (TMI ucunun cevabından okunur)
+    // gövdede başkasının adı olsa da TMI kaydındaki kişi oturumdaki kişidir (TMI ucunun cevabından okunur)
     const kayitlar = (await istek<EmirAyrintiCevabi>(yonetici, 'GET', `/uretim-emirleri/${emir}`)).govde.kayitlar;
     assert.ok(kayitlar.length > 0);
     assert.deepEqual([...new Set(kayitlar.map((x) => x.kisi.ad))], ['Deneme op1']);

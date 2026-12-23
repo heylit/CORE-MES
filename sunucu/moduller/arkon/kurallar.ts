@@ -57,6 +57,7 @@ export const ILETILER = {
   kmNumuneYok: 'Bu numune Kalite Merkezi\'ne bağlı değil: ölçüm buradan girilmez.',
   numuneYok: 'Numune isteği bulunamadı.',
   kayitRolYetmez: 'Rolünüz bu kayıt türünü ya da kaynağı yazamaz.',
+  kayitSahibi: 'Bu kaydı başka biri girdi; onun oturumuyla gönderilir.',
   olcumKaynagi: 'Ölçüm kaynağı tanınmıyor.',
   isEmriYok: 'Bu paketin CORE iş emri açık değil.',
   yerelPaket: 'Yeni paket CORE\'da emir açılınca oluşur (Rota > Üretim emirleri); emir dışı paket açılmaz.',
@@ -801,6 +802,11 @@ export function kayitSutunlari(satir: Readonly<Record<string, unknown>>, simdi: 
 // ham zaman her durumda istemciZamani alanında saklanır. Kişi sunucudandır: kişiyi anlatan her alan (userId, userName, by, who, user*,
 // operator*, kisi*) atılır ve oturumdaki kişi yazılır.
 const KISI_ALANI = /^(by|who|user\w*|operator\w*|kisi\w*)$/i;
+
+// Cihazda beklemiş kayıt, onu giren kişinin oturumuyla gelir (4754). Başkasının oturumuyla gelirse kişi oturumdan yazıldığı için sayım yanlış
+// kişiye geçerdi; istemci göndermez, sunucu da kabul etmez. Kişi taşımayan kayıt oturumdakinindir.
+export const baskasininKaydi = (satir: Readonly<Record<string, unknown>>, kisiId: number): boolean =>
+  satir['userId'] !== undefined && satir['userId'] !== null && String(satir['userId']) !== String(kisiId);
 
 export function kayitGovdesi(satir: Readonly<Record<string, unknown>>, kisi: { id: number; ad: string }, simdi: number): Record<string, unknown> {
   const istemci = satir['at'];
