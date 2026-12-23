@@ -81,13 +81,13 @@ describe('Siparişler (2430)', () => {
     expect(bul('SP-DEN-003')).toMatchObject({ gecikme: null, buHafta: false, teslim: gun(-1), gelenKalem: 1 });
   });
 
-  it('varsayılan Açık: biten sipariş görünmez, geciken üstte; Durum seçiminde her durumun sayısı; sayı kartı ve sekme yok', () => {
+  it('varsayılan Açık: biten sipariş görünmez, son sipariş üstte (4812); Durum seçiminde her durumun sayısı; sayı kartı ve sekme yok', () => {
     kur();
     V.page = 'orders'; V.id = null; V.tab = null;
     render();
     const k = ekranCiz();
     const satirlar = [...k.querySelectorAll('tbody tr[data-satir]')].map((tr) => tr.getAttribute('data-satir'));
-    expect(satirlar).toEqual(['t1:q1', 't2:qa']);
+    expect(satirlar).toEqual(['t2:qa', 't1:q1']);
     expect(secenekler(k)).toEqual(['Onaylandı 0', 'Değerlendirme bekliyor 0', 'Açık 2', 'Geciken 1', 'Bu hafta gelecek 1', 'Tamamlanan 2', 'Tümü 4']);
     expect(k.querySelector('.sa-ekran-sayilar, [role="tablist"][aria-label="Sipariş durumu"]')).toBeNull();
     expect(k.textContent).toContain('3 gün gecikti');
@@ -245,7 +245,7 @@ describe('4435: her bilgi kendi sütununda', () => {
     const k = ekranCiz();
     const t1 = talepSatiri(k, 't1:q1')!;
     expect([...t1.querySelectorAll('td[data-sutun]')].map((td) => td.getAttribute('data-baslik'))).toEqual([
-      'Sipariş no', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no', 'İşlem',
+      'Sipariş no', 'Sipariş tarihi', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Kalan', 'RFQ no', 'İşlem',
     ]);
     expect([hucre(t1, 'Sipariş no'), hucre(t1, 'Durum'), hucre(t1, 'Talep'), hucre(t1, 'Konu')]).toEqual(['SP-DEN-001', 'Kısmi geldi', 'ST-DEN-001', 'Deneme rulman']);
     expect([hucre(t1, 'Beklenen teslim'), hucre(t1, 'Sipariş tarihi')]).toEqual([fmtDate(gun(-3)), fmtDate(gun(-13))]);
@@ -299,6 +299,58 @@ describe('4435: her bilgi kendi sütununda', () => {
   });
 });
 
+describe('4812: Siparişler sıralaması', () => {
+  // Metin gibi sıralanınca ters düşen değerler: numara 9, 10, 100; tarih 31.01 ile 02.11; tutar 900 ile 20.000; kalan 5 ile 1.800; ı, ç, z harfleri. d bu hafta gelecek, ötekiler gecikmiş.
+  const DUZEN = [
+    ['a', 'SP-DEN-9', '2026-02-10', 'Deneme çelik', 900, 40, 30], ['b', 'SP-DEN-10', '2026-11-02', 'Deneme cıvata', 1000, 2000, 200],
+    ['c', 'SP-DEN-100', '2026-01-31', 'Deneme zımba', 20000, 5, 0], ['d', 'SP-DEN-101', '2026-11-02', 'Deneme ısıl', 50, 8, 8],
+  ] as const;
+  const siraliKur = () => {
+    onayliKur();
+    S.requests = { t5: S.requests['t5']! };
+    for (const [id, no, tarih, konu, tutar, miktar, gelen] of DUZEN) {
+      S.requests[id] = {
+        id, no: `ST-DEN-${no.slice(7)}`, title: konu, department: '', requester: '', priority: 'normal', needDate: '', notes: '', status: 'ordered', items: [kalem(`k-${id}`, konu, miktar)], rfqs: [],
+        quotes: [teklif(`q-${id}`, 'f1', { [`k-${id}`]: tutar / miktar })], log: [], createdAt: 1,
+        award: { mode: 'single', quoteId: `q-${id}`, reason: '', by: '', decidedAt: tarih, orderNo: no, orderDate: tarih, expectedDate: id === 'c' ? '2026-01-15' : id === 'd' ? gun(2) : tarih,
+          lines: [{ id: 1, itemId: `k-${id}`, quoteId: `q-${id}`, qty: miktar, unit: 'adet', received: gelen }] },
+      } as PurchaseRequest;
+    }
+    bump();
+    V.page = 'orders'; V.id = null; V.tab = null;
+    render();
+    const k = ekranCiz();
+    durumSec(k, 'hepsi');
+    return k;
+  };
+  const sira = (k: HTMLElement) => satirlar(k).map((a) => a!.split(':')[0]).join('');
+  const basligaBas = (k: HTMLElement, baslik: string) => { fireEvent.click(within(k).getByRole('button', { name: baslik })); };
+
+  it('açılışta son sipariş üstte; aynı gün verilende numarası büyük olan; tarihi olmayan onaylanmış karar sonda; başlık azalan işaretli', () => {
+    const k = siraliKur();
+    expect(sira(k)).toBe('dbact5');
+    const th = [...k.querySelectorAll('th')].find((h) => h.textContent?.includes('Sipariş tarihi'))!;
+    expect(th.getAttribute('aria-sort')).toBe('descending');
+  });
+
+  it('PDF ve İşlem dışında her sütun sıralanır', () => {
+    const k = siraliKur();
+    const siralanmayan = [...k.querySelectorAll<HTMLElement>('thead th')].filter((h) => !h.hasAttribute('aria-sort')).map((h) => h.textContent?.trim()).filter(Boolean);
+    expect(siralanmayan).toEqual(['Ayrıntı', 'PDF', 'İşlem']);
+  });
+
+  it.each([
+    ['Sipariş no', 'abcdt5', 'dcbat5'], ['Konu', 'badt5c', 'ct5dab'], ['Beklenen teslim', 'cabdt5', 'dbact5'], ['Tutar', 'dt5abc', 'cbat5d'],
+    ['Gelen / sipariş', 'ct5bad', 'dabct5'], ['Kalan', 'dcabt5', 'bacdt5'], ['Termin', 'dbact5', 'cabdt5'],
+  ])('%s: sayı büyüklüğe, tarih zamana, metin Türkçe harfe göre; boş değer iki yönde de sonda', (baslik, artan, azalan) => {
+    const k = siraliKur();
+    basligaBas(k, baslik);
+    const bir = sira(k);
+    basligaBas(k, baslik);
+    expect([bir, sira(k)]).toEqual([artan, azalan]);
+  });
+});
+
 describe('4435: CSV ve Onaylandı satırının termini', () => {
   it('CSV: Durum sütunu dört durumun adını, Termin yalnız gecikmeyi taşır', () => {
     onayliKur();
@@ -348,7 +400,7 @@ describe('4418 D6: Onaylandı satırı ve Sipariş Emri', () => {
     render();
     const k = ekranCiz();
     expect(secenekler(k)).toEqual(['Onaylandı 1', 'Değerlendirme bekliyor 0', 'Açık 2', 'Geciken 1', 'Bu hafta gelecek 1', 'Tamamlanan 2', 'Tümü 5']);
-    expect(satirlar(k)).toEqual(['t1:q1', 't2:qa']);
+    expect(satirlar(k)).toEqual(['t2:qa', 't1:q1']);
     durumSec(k, 'onaylandi');
     expect(satirlar(k)).toEqual(['t5:q5']);
     const t5 = talepSatiri(k, 't5:q5')!;

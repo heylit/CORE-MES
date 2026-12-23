@@ -21,7 +21,7 @@ test.describe('4435 Siparişler tek liste', () => {
     // Telefonda kayıt kartı başlık satırı çizmez; başlık sırası tablo kipinde ölçülür.
     if (page.viewportSize()!.width >= 768) {
       const basliklar = (await page.locator('thead th').allTextContents()).map((t) => t.trim()).filter(Boolean);
-      const sira = ['Sipariş no', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Sipariş tarihi', 'Kalan', 'RFQ no', 'İşlem'];
+      const sira = ['Sipariş no', 'Sipariş tarihi', 'Durum', 'Tedarikçi', 'Sipariş sebebi', 'Konu', 'Talep', 'Beklenen teslim', 'Termin', 'Gelen / sipariş', 'Tutar', 'Logo', 'PDF', 'Kalan', 'RFQ no', 'İşlem'];
       expect(basliklar.filter((b) => sira.some((s) => b.startsWith(s)))).toEqual(sira.map((s) => expect.stringMatching(new RegExp(`^${s.replace('/', '\\/')}`))));
     }
     const satir = page.locator('tbody tr', { hasText: 'SP-ORN-0105' }).first();

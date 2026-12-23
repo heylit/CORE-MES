@@ -1,9 +1,10 @@
 import { useContext, useState, type ReactNode } from 'react';
 import { QueryClientContext } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import { csvHucresi, GorunumSekmeleri, suzgecSecenekleri, sutunSuzgeciUygula, type Sutun, type TabloIzgarasi } from '../../../ortak/arayuz/index.ts';
+import { csvHucresi, GorunumSekmeleri, sutunaGoreSirala, suzgecSecenekleri, sutunSuzgeciUygula, type SiraDegeri, type Sutun, type TabloIzgarasi } from '../../../ortak/arayuz/index.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { duzenCoz, useGizliSutunlar, useKayitliGorunumler, useTabloDuzeni } from '../../../ortak/veri/tablo-tercihi.ts';
+import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import './izgara.css';
 
 // 3906 b: Satın Alma listeleri Malzeme Kataloğu'nun veri ızgarasıyla çizilir (3881): sütun başı menüsü, sütun genişliği,
@@ -22,6 +23,14 @@ export interface IzgaraDurumu<S> {
   araclar: ReactNode;
   // 4547: "Görünümü kaydet" Tablo seçenekleri menüsündedir (4424); şerit açıkken verilmez.
   gorunumKaydet?: () => void;
+}
+
+// 4812: başlıktan sıralama. Sayı büyüklüğe, tarih zamana, metin Türkçe harf sırasına göre; `degerler`de olmayan sütun CSV değeriyle.
+// Eşitlikte ve sıralama yokken satırlar verildiği sırada kalır.
+export function saSirala<S>(satirlar: readonly S[], sutunlar: readonly Sutun<S>[], siralama: Siralama | null, degerler: Readonly<Record<string, (satir: S) => SiraDegeri>>): readonly S[] {
+  const sutun = siralama === null ? undefined : sutunlar.find((s) => s.anahtar === siralama.alan && s.sirala);
+  if (!sutun || siralama === null) return satirlar;
+  return sutunaGoreSirala(satirlar, degerler[sutun.anahtar] ?? ((satir) => csvHucresi(sutun, satir)), siralama.yon);
 }
 
 export function useSaIzgara<S>(
