@@ -730,7 +730,7 @@ const AKIS = {
 } satisfies SiparisAkisiCevabi;
 
 describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
-  const akisli = (akis: SiparisAkisiCevabi, kapat?: (govde: unknown) => Response | undefined) => sunucuKur(YONETICI, (yontem, yol, govde) => {
+  const akisli = (akis: SiparisAkisiCevabi, kapat?: (govde: unknown) => Response | undefined, kisi = YONETICI) => sunucuKur(kisi, (yontem, yol, govde) => {
     // Örnek ayrıntının kimliği 5'tir (taslaktan türer); sayfa adresi 6.
     if (yontem === 'GET' && /^\/akis\/siparisler\/[56]$/.test(yol)) return json(200, akis);
     if (yontem === 'GET' && yol.startsWith('/akis/siparis-asamalari?')) return json(200, { asamalar: [{ siparisId: 6, asama: akis.asama, terminRiski: akis.terminRiski }] } satisfies SiparisAsamalariCevabi);
@@ -944,6 +944,50 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ govde: { surum: 3 } });
     expect((yazmalar(istekler)[0]?.govde as { neden?: string }).neden).toBeUndefined();
+  });
+
+  it('4899: teslimat ve fatura tamamsa sayfa kapatmayı önerir; biri eksikse önermez; onaylayamayana kimin kapatacağını yazar', async () => {
+    const TAMAM = { ...AKIS, asama: 'faturalandi', fatura: 'tam', faturaSayisi: 1, kapanisEksikleri: [] } satisfies SiparisAkisiCevabi;
+    akisli(TAMAM);
+    ac('/siparisler/6');
+    expect(await screen.findByText(/ile kapatılabilir/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tamamlandı olarak kapat' })).toBeTruthy();
+    for (const eksik of [{ ...TAMAM, kapanisEksikleri: ['Kalem 1: teslim edilen 60 / 100.'] }, { ...TAMAM, fatura: 'kismi' as const }]) {
+      cleanup();
+      akisli(eksik);
+      ac('/siparisler/6');
+      await screen.findByText('Faturalandı');
+      expect(screen.queryByText(/ile kapatılabilir|Teslimat ve fatura tamam/)).toBeNull();
+    }
+    cleanup();
+    akisli(TAMAM, undefined, YAZAR);
+    ac('/siparisler/6');
+    expect(await screen.findByText(/onay yetkisi olan kişi kapatır/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tamamlandı olarak kapat' })).toBeNull();
+  });
+
+  it('4899: kapanmış ve arşivdeki siparişte kapatma önerisi çıkmaz; sevki izlenmeyen kalem varsa "teslimat tamam" denmez', async () => {
+    const TAMAM = { ...AKIS, asama: 'faturalandi', fatura: 'tam', faturaSayisi: 1, kapanisEksikleri: [] } satisfies SiparisAkisiCevabi;
+    const kur = (s: Partial<SiparisAyrintisi>) => sunucuKur(YONETICI, (yontem, yol) => (yontem !== 'GET' ? undefined
+      : yol === '/siparisler/6' ? json(200, { ...AYRINTI_ONAYLI, ...s })
+        : /^\/akis\/siparisler\/[56]$/.test(yol) ? json(200, TAMAM) : undefined));
+    kur({ durum: 'kapandi' });
+    ac('/siparisler/6');
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Üretim/ }).textContent).toMatch(/^Üretim1/));
+    expect(screen.queryByText('Teslimat ve fatura tamam')).toBeNull();
+    cleanup();
+    kur({ arsiv: { an: '2026-10-05T10:00:00+03:00', kisi: 'Deneme Yonetici' } });
+    ac('/siparisler/6');
+    await screen.findByText('Faturalandı');
+    expect(screen.queryByText('Teslimat ve fatura tamam')).toBeNull();
+    cleanup();
+    akisli({ ...TAMAM, kalemler: [{ ...AKIS_KALEMI, uretilir: false }] });
+    ac('/siparisler/6');
+    expect(await screen.findByText('Fatura tamam')).toBeTruthy();
+    expect(screen.getByText(/Sevki izlenmeyen kalem var/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tamamlandı olarak kapat' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' })).getByText(/Sevki izlenmeyen kalem var/)).toBeTruthy();
+    expect(screen.queryByText('Teslimat ve fatura tamam')).toBeNull();
   });
 
   it('sunucu gerekçe isterse ileti pencerede görünür', async () => {
