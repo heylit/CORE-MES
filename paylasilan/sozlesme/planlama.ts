@@ -497,6 +497,10 @@ export const taslakKomutu = z.discriminatedUnion('tur', [
   // kendisinden sonra gelenden önce dağıtılır (kesin sıra; termin ve öncelik kuralının önüne geçer). Boş liste elle sırayı kaldırır. isler
   // sırası değişen ve aradaki emirlerdir; dizme yalnız onları yeniden dizer, öteki işler yerinde kalır.
   z.object({ tur: z.literal('sira'), sira: z.array(taslakKimlik).max(5000).refine((l) => new Set(l).size === l.length, { message: 'Sırada aynı emir iki kez var.' }), isler: z.array(taslakKimlik).min(1).max(5000) }).strict(),
+  // 4818: istasyonda elle verilen kalıcı sıra. isId taşınan iş, tezgah bırakıldığı tezgâh; sira o tezgâhın elle sırasıdır (iş kimlikleri, baştan
+  // sona, taşınan iş dahil). Saat kilitlenmez; iş o tezgâha bağlanır ve başka tezgâhın sırasından çıkar. Kaldırma yalnız verilen tezgâhların.
+  z.object({ tur: z.literal('istasyon-sira'), tezgah: taslakKimlik, isId: taslakKimlik, sira: z.array(taslakKimlik).min(1).max(5000).refine((l) => new Set(l).size === l.length, { message: 'Sırada aynı iş iki kez var.' }) }).strict(),
+  z.object({ tur: z.literal('istasyon-sira-kaldir'), tezgahlar: z.array(taslakKimlik).min(1).max(500) }).strict(),
   // 3335-2: kişinin yeniden planlama isteği. isler emir kimlikleridir; tek başına '*' bütün plandır. Veri değişmez, dizme işleri yeniden dizer.
   // baslamisDiz (3600): başlamış işlerin kalanı da dizilir; yalnız plan.baslamis-diz taşıyan yazabilir (komut yazılırken ve Uygula'da denetlenir).
   // kilitKaldir (3600): istenen emirlerin başlamamış işlerindeki elle kilitler kalkar ve dizme geçici (denge) kilidi tutmaz; Geri al kilitleri getirir.

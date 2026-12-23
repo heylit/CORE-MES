@@ -147,6 +147,7 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
   test('TS-05: plan.yaz olmayan taslak açamaz; vazgeç taslağı siler, ortak çalışma değişmez', async () => {
     await istek(okur, 'GET', '/plan/taslagim', undefined, 403);
     await istek(okur, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: ayar({ dondurma: 1 }) }, 403);
+    await istek(okur, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: { tur: 'istasyon-sira', tezgah: '1', isId: 'S1.10', sira: ['S1.10'] } }, 403);
     const once = await ortak();
     const t = await istek<TaslakCevabi>(a, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: ayar({ dondurma: 2 }) });
     const v = await istek<TaslakCevabi>(a, 'POST', '/plan/taslagim/vazgec', { taslakSurumu: t.taslak!.surum });

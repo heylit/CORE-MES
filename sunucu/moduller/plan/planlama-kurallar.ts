@@ -330,10 +330,11 @@ function enUzunArtan(a: readonly number[]): Set<number> {
 // başlangıcı şimdiden önce olamaz; saat önizlemedir. B-2500-1: çalışmada sabitlenen işin (kaydın locks'u; motorun geçici kilidi sayılmaz)
 // anahtarı sabitler'dedir: plan modülü onu önizlemedeki saatine koyar. 4403: yalnız planlamacının elle kararı "elle" taşır, öteki işler
 // motorun önerisidir ve sonraki öneri hesabı onları yeniden yerleştirebilir. Kilit (Kokpit'te sürükleme de kilit yazar) yeri ve sırayı,
-// elle bölme ya da birleştirme tezgâhı, elle plan sırası (w.sira) emrin işlerinin sırasını elle yapar.
+// elle bölme ya da birleştirme tezgâhı, elle plan sırası (w.sira) emrin işlerinin
+// sırasını, istasyon sırası (w.istSira) yalnız listedeki işin sırasını ve tezgâhını elle yapar.
 export function calismaKuyruklari(
   baslangic: string, isler: readonly CalismaIsi[], simdi: number, kilitler: ReadonlySet<string> = new Set(),
-  elleBol: ReadonlySet<string> = new Set(), elleSiraliEmirler: ReadonlySet<string> = new Set(),
+  elleBol: ReadonlySet<string> = new Set(), elleSiraliEmirler: ReadonlySet<string> = new Set(), istasyonElle: ReadonlySet<string> = new Set(),
 ) {
   const gruplar = new Map<string, { kaynak: CalismaKaynagi; l: CalismaIsi[] }>();
   for (const i of isler) {
@@ -345,8 +346,9 @@ export function calismaKuyruklari(
   const sabitler = new Set(isler.filter((i) => kilitler.has(i.k) && !i.parca).map((i) => i.anahtar));
   const elleIzi = (i: CalismaIsi) => {
     const kilitli = kilitler.has(i.k);
-    const elleKaynak = kilitli || (elleBol.has(i.k) && !i.parca?.motorBolmesi);
-    return { elle: kilitli || elleSiraliEmirler.has(isinEmri(i.k)), elleKaynak };
+    const istasyonda = istasyonElle.has(i.k);
+    const elleKaynak = kilitli || istasyonda || (elleBol.has(i.k) && !i.parca?.motorBolmesi);
+    return { elle: kilitli || istasyonda || elleSiraliEmirler.has(isinEmri(i.k)), elleKaynak };
   };
   const kuyruklar = [...gruplar.values()].map(({ kaynak, l }) => {
     const sirali = [...l].sort((p, q) => p.S - q.S);
@@ -372,6 +374,34 @@ export function calismaElleSirasi(kayit: unknown): Set<string> {
   const l = nesne(nesne(kayit)?.['w'])?.['sira'];
   return new Set(Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []);
 }
+
+// 4818: istasyonda elle verilen sıra (w.istSira: tezgâh -> iş kimlikleri baştan sona; motor girdi.js ile aynı okuma): metin olmayan satır ve
+// işin ikinci satırı atlanır.
+export function istasyonSiralari(w: unknown): Map<string, string[]> {
+  const x = nesne(nesne(w)?.['istSira']), y = new Map<string, string[]>(), goruldu = new Set<string>();
+  for (const [m, l] of Object.entries(x ?? {})) {
+    const idler = (Array.isArray(l) ? l : []).filter((id): id is string => typeof id === 'string' && id !== '' && !goruldu.has(id) && goruldu.add(id) !== undefined);
+    if (idler.length > 0) y.set(m, idler);
+  }
+  return y;
+}
+// Boş liste yazılmaz; hiç liste kalmazsa alan kalkar (sırasız çalışma ile aynı kayıt).
+export function istasyonSirasiYaz(w: Record<string, unknown>, siralar: ReadonlyMap<string, readonly string[]>): Record<string, unknown> {
+  const { istSira: _, ...kalan } = w;
+  const dolu = [...siralar].filter(([, l]) => l.length > 0);
+  return dolu.length === 0 ? kalan : { ...kalan, istSira: Object.fromEntries(dolu.map(([m, l]) => [m, [...l]])) };
+}
+// İşin tezgâhı başka yoldan (Gantt'ta taşıma) değişince eski tezgâhın sırasından düşer. Düşen yoksa null.
+export function istasyonSirasindanDus(w: Record<string, unknown>, yerler: ReadonlyMap<string, string>): Record<string, unknown> | null {
+  const eski = istasyonSiralari(w);
+  const yeni = new Map([...eski].map(([m, l]) => [m, l.filter((id) => (yerler.get(id) ?? m) === m)] as const));
+  return [...eski].some(([m, l]) => yeni.get(m)!.length !== l.length) ? istasyonSirasiYaz(w, yeni) : null;
+}
+// Elle sıradaki yerinde duran işler: planda listesindeki tezgâhta olanlar.
+export const istasyonElleIsleri = (kayit: unknown, ops: readonly { id: string; m: string }[]): Set<string> => {
+  const l = istasyonSiralari(nesne(kayit)?.['w']), yer = new Map(ops.map((o) => [o.id, o.m]));
+  return new Set([...l].flatMap(([m, idler]) => idler.filter((id) => yer.get(id) === m)));
+};
 
 // 3414-6 a: planlamacının durdurup kalanını taşıdığı işler (kaydın w.durdurulan'ı, işlem kimliğiyle).
 export function calismaDurdurulanlari(kayit: unknown): string[] {

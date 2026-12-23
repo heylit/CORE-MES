@@ -6,7 +6,7 @@ import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi,
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
+import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, istasyonElleIsleri, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
@@ -17,7 +17,7 @@ import type { YerlesimSatiri } from './sorgular.ts';
 // Çalışma planı plan modülünün diliyle (499 a, 503 a, 505 a, 506 a). Çeviri sayfanınkidir (motor/calisma.betik); kaynak okuması çağıranın
 // yetkisiyledir (planlama çalışması ucundaki gibi). Okumalar yazmaz.
 
-async function calismaOku(db: Db, kullanici: Kullanici, simdi: number): Promise<{ surum: number | null; plan: CalismaPlani | null; kilitler: Set<string>; elleBol: ReturnType<typeof calismaElleBolmeleri>; durdurulan: string[]; elleSira: Set<string> }> {
+async function calismaOku(db: Db, kullanici: Kullanici, simdi: number): Promise<{ surum: number | null; plan: CalismaPlani | null; kilitler: Set<string>; elleBol: ReturnType<typeof calismaElleBolmeleri>; durdurulan: string[]; elleSira: Set<string>; istasyonElle: Set<string> }> {
   const k = await planlamaGirdisi(db, kullanici);
   const motorPlani = k.girdi === null ? null : calismaPlani({ ...k.girdi, bugun: tesisGunu(simdi) }, simdi);
   // 3615: motorun kimliği rotanın numarasıyla gelir; plan modülü ve ekran işi emrin numarasıyla bilir.
@@ -32,6 +32,7 @@ async function calismaOku(db: Db, kullanici: Kullanici, simdi: number): Promise<
     elleBol: calismaElleBolmeleri(k.girdi?.calisma ?? null),
     durdurulan: calismaDurdurulanlari(k.girdi?.calisma ?? null),
     elleSira: calismaElleSirasi(k.girdi?.calisma ?? null),
+    istasyonElle: istasyonElleIsleri(k.girdi?.calisma ?? null, motorPlani?.ops ?? []),
   };
 }
 
@@ -132,7 +133,7 @@ export const calismaTaslagi = async (db: Db, kullanici: Kullanici, g: CalismaTas
 // takilan: yazımın üst sınırında öncülünden önce kalan adımın iletisi (4821); taslakta uyarıdır, onaya ve canlıya gitmeyi durdurur.
 async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number): Promise<{ cevap: CalismaTaslagiCevabi; takilan: string | null }> {
   if (!islemVarMi(kullanici, 'plan.studyo')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
-  const { surum, plan, kilitler, elleBol, durdurulan, elleSira } = await calismaOku(db, kullanici, simdi);
+  const { surum, plan, kilitler, elleBol, durdurulan, elleSira, istasyonElle } = await calismaOku(db, kullanici, simdi);
   if (surum !== g.calismaSurumu) throw eskiSurum();
   if (plan === null || plan.ops === null) throw cakisma('Çalışmada plan yok; önce planı kurup kaydedin.');
   const acik = await planlanacakIsler(db, { taslakDahil: true });
@@ -142,7 +143,7 @@ async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovde
   uyarilar.push(...durdurmaBekleyenler(durdurulan, plan.kimlik, calisanAdimlar(acik)));
   if (yazilacak.length === 0) throw cakisma('Plana yazılacak iş yok: sunucuda iş emri ve makinesi olan, bitmemiş iş gerekir.');
   const ek = calismaEkMesaisi(plan.baslangic, plan.ekMesai);
-  const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, await ekAdimlarla(db, kullanici, acik, yazilacak, plan, simdi), simdi, kilitler, new Set(elleBol.keys()), elleSira);
+  const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, await ekAdimlarla(db, kullanici, acik, yazilacak, plan, simdi), simdi, kilitler, new Set(elleBol.keys()), elleSira, istasyonElle);
   const y = await calismaTaslagiYaz(db, kullanici, {
     ad: g.ad, kuyruklar, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler,
   });
