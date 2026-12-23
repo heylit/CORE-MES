@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdimSartnameleriGovdesi, KomutCevabi, TalimatTaslakKaydetGovdesi, TalimatTaslakKomutGovdesi, RevizyonSartnameleriCevabi, SartnameCevabi, SartnameEkleGovdesi, SartnameKopyalaGovdesi, SartnameKunyeGovdesi, SartnamelerCevabi, SartnameTaslakGovdesi, StandartCevabi,
   SeceneklerCevabi, StandartEkleGovdesi, TalimatSablonEkleGovdesi, TalimatSablonKaydetGovdesi, TalimatSablonlariCevabi, TalimatSablonuCevabi,
@@ -49,11 +49,14 @@ export const useSablon = (id: number | null) => useQuery({
 });
 
 // 4472: adım listesinin talimat işareti için ekrandaki revizyonda yayında talimatı olan OP'ler (tek okuma; adım başına istek yok).
-export const useTalimatOzeti = (urunId: number, revizyonId: number | null) => useQuery({
+const talimatOzetiSorgusu = (urunId: number, revizyonId: number | null) => queryOptions({
   queryKey: anahtarlar.talimatOzeti(urunId, revizyonId),
   enabled: revizyonId !== null,
   queryFn: () => api.get<TalimatOzetiCevabi>(`/rota/urunler/${String(urunId)}/talimat-ozeti${revizyonEki(revizyonId)}`),
 });
+export const useTalimatOzeti = (urunId: number, revizyonId: number | null) => useQuery(talimatOzetiSorgusu(urunId, revizyonId));
+export const useTalimatOzetleri = (kalemler: readonly { urunId: number; revizyonId: number | null }[]) =>
+  useQueries({ queries: kalemler.map((x) => talimatOzetiSorgusu(x.urunId, x.revizyonId)) });
 // 4472: yürürlükteki rotalarda emre gelen şablonu olmayan operasyon tipleri (Talimat şablonları ekranının üst satırı).
 export const useEksikTipler = () => useQuery({
   queryKey: anahtarlar.eksikTipler,

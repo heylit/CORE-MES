@@ -216,16 +216,16 @@ test.describe('R2 kaynaklar', () => {
 // 3273 a (D): boş rotada hazır şablon seçici ve Rota şablonları sayfası. Yazan rol (planlama) seçiciyi ve düzenlemeyi görür;
 // rota yazamayan rol (müdür) sayfayı salt okur, boş rotada seçici görmez. Pencere vazgeçilerek kapanır: yazma gitmez.
 const bosRotaAc = async (page: Page): Promise<boolean> => {
-  // 4358: ürün seçici aranabilir listedir (AramaliSecim); seçenekler sırayla açılıp seçilir.
+  // 4878: son kullanılanlar üste geçtiği için sıra değişir; seçenekler sırayla değil koduyla seçilir.
   const sec = page.getByRole('button', { name: 'Şemadaki ürün' });
   await sec.waitFor({ timeout: 15_000 });
   const secenekler = page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option');
   await sec.click();
-  const adet = await secenekler.count();
+  const kodlar = await secenekler.locator('b').allInnerTexts();
   await page.keyboard.press('Escape');
-  for (let i = 0; i < adet; i += 1) {
+  for (const kod of kodlar) {
     await sec.click();
-    await secenekler.nth(i).click();
+    await secenekler.filter({ has: page.getByText(kod, { exact: true }) }).click();
     if (await page.getByRole('region', { name: 'Rotaya başla' }).isVisible().catch(() => false)) return true;
     if (await page.getByText('Rota yok.', { exact: true }).first().isVisible().catch(() => false)) return true;
   }

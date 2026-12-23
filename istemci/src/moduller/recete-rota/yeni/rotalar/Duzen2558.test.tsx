@@ -159,13 +159,13 @@ describe('Ürün ve rotalar düzeni: tek satır, görüntüleme kipi, rozet, sor
     expect(bolge.querySelectorAll('.tc-rr1-cip-arahal').length).toBeGreaterThan(0);
   });
 
-  it('"Sorunlar (n)": istasyonsuz ve süresiz adımı sayar; seçilince adım seçilir; sorun yoksa nötr', async () => {
+  it('"Eksikler: n": istasyonu ve süresi olmayan adımın eksiklerini sayar; seçilince adım seçilir; eksik yoksa nötr', async () => {
     const bolge = await ac(rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, [
       adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [], stationId: null, proc: null }),
     ])]));
     const ozet = within(bolge).getByRole('group', { name: 'Rota özeti' });
-    fireEvent.click(within(ozet).getByRole('button', { name: 'Sorunlar: 1' }));
-    const oge = screen.getByRole('menuitem', { name: 'OP 20 Tornalama: işlem süresi yok, istasyon yok' });
+    fireEvent.click(within(ozet).getByRole('button', { name: 'Eksikler: 2' }));
+    const oge = screen.getByRole('menuitem', { name: 'OP 20 Tornalama: işlem süresi yok' });
     fireEvent.click(oge);
     expect(kutu(bolge, 20).classList.contains('tc-rr1-secili')).toBe(true);
   });

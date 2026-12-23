@@ -30,9 +30,9 @@ export interface Duzenleme {
   sablonEkle: (() => void) | null; sablonSakla: (() => void) | null; panelDugmesi: ReactNode;
 }
 
-// 4521: sayfanın üst alanı revizyon satırıyla tek satırdır. bas ürün seçimi, orta görünüm ve miktar, son özet ve emir düğmesidir;
-// ekMenu sayfanın seyrek işleri, rota işleriyle tek "⋯" menüsünde durur.
-export interface UstSatir { bas: ReactNode; orta: ReactNode; son: ReactNode; ekMenu: readonly MenuOgesi[] }
+// 4878: üst alan iki satırdır; tek satırda ürün adı ve düğme adları sığmıyordu. bas ürün seçimi, son emir düğmesi (ilk satır); alt
+// görünüm, miktar ve özettir (ikinci satır). ekMenu sayfanın seyrek işleri, rota işleriyle tek "⋯" menüsünde durur.
+export interface UstSatir { bas: ReactNode; son: ReactNode; alt: ReactNode; ekMenu: readonly MenuOgesi[] }
 
 // Revizyon satırında sarı (birincil) eylem var mı: üstteki "Üretim emri oluştur" o zaman ikincil kalır (2155-9 a, tek birincil).
 export function revizyonAnaEylemiVar(r: RotaEkrani, urunId: string): boolean {
@@ -157,7 +157,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
   const durumNotu = V && V.status !== 'yururlukte'
     ? `${V.status === 'onayli'
       ? `Rev ${V.no} gösteriliyor (onaylı, yürürlükte değil).${O || taslak ? ` Açık taslak Rev ${O?.no ?? ''} var; değiştirmek için onu seç.` : ' Değiştirirsen bundan yeni bir taslak açılır.'}`
-      : `Rev ${V.no} ${V.status === 'onay' ? 'onay bekliyor' : 'taslak'}: plan yürürlükteki Rev ${A?.no ?? '–'} ile devam ediyor.`}${V.note ? ` Not: ${V.note}` : ''}`
+      : `Rev ${V.no} ${V.status === 'onay' ? 'onay bekliyor' : 'taslak'}: ${A ? `plan yürürlükteki Rev ${A.no} ile devam ediyor` : 'bu rotanın yürürlükte revizyonu henüz yok'}.`}${V.note ? ` Not: ${V.note}` : ''}`
     : V?.status === 'yururlukte' && (O || taslak) ? `Yürürlükteki Rev ${V.no} gösteriliyor; açık taslağı düzenlemek için onu seç.` : null;
   const digerTaslaklar = taslaklar.filter((x) => x !== urunId);
   // 3482 a: uyarılar tek açılır satırda; eksik (kırmızı) varsa açık gelir, yalnız bilgi (mavi) varsa kapalı.
@@ -185,7 +185,6 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
         {!ust && !rotalar.satir && agac.length <= 1 && <span><b className="tc-rr1-rv-t">{m.code}</b> {m.name}</span>}
         {revSecimi}
         {duzenleniyor && <span className="tc-rr1-ekran-okuyucu" role="status">{O ? `Rev ${O.no} taslak` : taslak ? 'Yeni taslak' : 'Taslak'} düzenleniyor</span>}
-        {ust?.orta}
         <span className="tc-rr1-grow" />
         {duzenleniyor && duzen.duzenlenebilir(urunId) && gosterilenAcik && (
           // Yinele yalnız geri alınmış değişiklik varken görünür; çoğu an satırda tek "Geri al" durur.
@@ -207,6 +206,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
           {anaIs}
           {islemMenusu}
         </span>
+        {ust && <span className="tc-rr1-altsatir">{ust.alt}</span>}
       </div>
       {(duzen.sonDegisiklik || digerTaslaklar.length > 0 || durumNotu) && (
         <div className="tc-rr1-rv-row tc-rr1-rv-status">
@@ -263,7 +263,7 @@ export function RevizyonCubugu({ r, agac, urunId, urunSec, duzenleme = null, ust
       )}
       {panel === 'fark' && (
         <div className="tc-rr1-rv-panel">
-          <p className="tc-rr1-ipucu">{V ? `Rev ${V.no}` : 'Yeni taslak'}, yürürlükteki Rev {A?.no ?? '–'} ile karşılaştırılıyor:</p>
+          <p className="tc-rr1-ipucu">{V ? `Rev ${V.no}` : 'Yeni taslak'}{A ? `, yürürlükteki Rev ${A.no} ile karşılaştırılıyor:` : ': yürürlükte revizyon yok, bütün adımlar yeni sayılıyor:'}</p>
           {fark.length > 0 ? <ul className="tc-rr1-liste">{fark.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="tc-rr1-ipucu">Fark yok.</p>}
         </div>
       )}

@@ -1,10 +1,10 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { SekmeAnahtari } from '../sekmeler.ts';
 import type { RrYetkisi } from '../yetki.ts';
 import { sayi } from '../bicim.ts';
 import { AramaliSecim, Simge, type AramaliSecenek } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
-import { sayiGirisi, SURE_BIRIM_ADI, SURE_BIRIM_DK, uygunBirim, type Adim, type Bagimlilik, type SureBirimi } from './kurallar.ts';
+import { sayiGirisi, SURE_BIRIM_ADI, SURE_BIRIM_DK, uygunBirim, type Adim, type Bagimlilik, type EksikAlani, type SureBirimi } from './kurallar.ts';
 import type { Haritalar, RotaDuzeni } from './useRotaDuzeni.ts';
 
 // Seçim düzenleme panelinin konusudur. Giren ve yan ürünün kimliği yoktur: adımdaki sırasıyla bulunur.
@@ -33,6 +33,10 @@ export interface RotaEkrani {
   // 2558 b/9: odak kipi. Odaktaki adım ortalanır ve yakınlaşır, öteki adımlar solar; Düzenleme paneli onun için açılır. null: odak yok.
   odak: { urunId: string; adimId: string } | null;
   odakla: (o: { urunId: string; adimId: string } | null) => void;
+  // Eksiğe gitme: adım seçilir, gerekiyorsa düzenleme açılır ve imleç eksik alana gider. İstek alana varınca düşer.
+  eksigeGit: (urunId: string, adimId: string, alan: EksikAlani) => void;
+  alanIstegi: { adimId: string; alan: EksikAlani } | null;
+  alanaGidildi: () => void;
   // 2558 b/6: ara (statülü) kart kutuları varsayılan olarak gizli; operasyon kutusu "Statülü" rozetini taşır.
   araKartlar: boolean;
   // Sürükleme sürerken şemada bırakma şeritleri görünür.
@@ -191,7 +195,7 @@ const KATLAR: readonly KatAnahtari[] = ['op', 'mz', 'ak', 'ay', 'bg'];
 const katMi = (v: string): v is KatAnahtari => (KATLAR as readonly string[]).includes(v);
 export function useAdimSekmesi() {
   const [sekme, setSekme] = useState<KatAnahtari>(() => { const v = tercihOku('adim-sekme', 'op'); return katMi(v) ? v : 'op'; });
-  const sec = (k: KatAnahtari) => { setSekme(k); tercihYaz('adim-sekme', k); };
+  const sec = useCallback((k: KatAnahtari) => { setSekme(k); tercihYaz('adim-sekme', k); }, []);
   return { sekme, sec };
 }
 export interface AdimSekmesi {
