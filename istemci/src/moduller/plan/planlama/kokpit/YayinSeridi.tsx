@@ -335,6 +335,8 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
   }), [taslak, taslakVar, hataBildir]);
 
   const catismalar = onizleme.tur === 'secim' ? onizleme.catismalar : [];
+  // 4857: başlama saati geçmiş, başlamamış iş varken canlıya yazılan saatler Kokpit'tekinden ayrılır; karar plan güncellenince açılır.
+  const eskidi = onizleme.tur === 'hazir' ? onizleme.veri.planEskidi ?? null : null;
   const eksikGerekce = gerekceIster !== null && metin.trim() === '';
   const neden = p === null ? 'Plan kurulmadı; önce planı kurun.'
     : kilit !== null ? kilit
@@ -344,8 +346,9 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
             : fark.hata !== null ? 'Değişenler okunamadığı için kapalı.'
               : !fark.guncel ? 'Liste yenilenince açılır.'
                 : g?.secim === true || catismalar.length > 0 ? 'Seçimi uygulayınca açılır.'
-                  : paRedVar(kontrol) ? 'Kontroldeki engel giderilince açılır.'
-                    : onizlemeEngeli(onizleme, etkin) ?? (eksikGerekce ? 'Gerekçe yazınca açılır.' : null);
+                  : eskidi !== null ? 'Plan güncellenince açılır.'
+                    : paRedVar(kontrol) ? 'Kontroldeki engel giderilince açılır.'
+                      : onizlemeEngeli(onizleme, etkin) ?? (eksikGerekce ? 'Gerekçe yazınca açılır.' : null);
   const kapali = gidiyor !== null || neden !== null;
 
   const gonder = async (hedef: GonderHedefi): Promise<void> => {
@@ -365,7 +368,7 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
       if (engel === 'gerekce') setGerekceIster(gonderHataIletisi(e));
       else if (engel === 'canli-degisti') setCanliUyarisi(await canliDegistiOku());
       else setHata(gonderHataIletisi(e));
-      if (engel !== 'gerekce') { taslak?.yenile(); fark.yenile(); if (engel !== null) o.yenile(); }
+      if (engel !== 'gerekce') { taslak?.yenile(); fark.yenile(); if (engel !== null) o.yenile(); else yenidenDene(); }
     } finally { gonderiliyor.current = false; setGidiyor(null); }
   };
   const geciken = sen?.canli?.geciken ?? null;
@@ -400,9 +403,15 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
                 {!ustteGuncelle && <Dugme simge="rotate" disabled={bekle} onClick={() => { void taslak.diz(); }}>Planı güncelle</Dugme>}
               </span></p>
             )}
+            {eskidi !== null && (
+              <p className="ypn-hata" role="alert"><Simge ad="clock" boyut="k" /><span>
+                {`Plan eskidi: başlama saati geçmiş ${String(eskidi.adet)} iş başlamadı (en eskisi ${gunSaat(eskidi.baslangic)}). Güncelleyince saatler şimdiden sayılır, iş sırası değişmez. `}
+                {taslak !== null && <Dugme simge="rotate" disabled={bekle} onClick={() => { setHata(null); void taslak.yaz({ tur: 'yeniden-planla', isler: ['*'] }); }}>Planı güncelle</Dugme>}
+              </span></p>
+            )}
             <Kontrol K={kontrol} />
             {bekleyen.length > 0 && !oz.bayat && <Bekleyenler c={c} l={bekleyen} karar={karar} gidiyor={gidiyor !== null} />}
-            {yazP && !canliKayit && onizleme.tur !== 'secim' && <CanliOnizleme o={o} c={c} p={p} durum={onizleme} yenidenDene={yenidenDene} etkin={etkin} taslak={kilitler} />}
+            {yazP && !canliKayit && onizleme.tur !== 'secim' && eskidi === null && <CanliOnizleme o={o} c={c} p={p} durum={onizleme} yenidenDene={yenidenDene} etkin={etkin} taslak={kilitler} />}
           </section>
         )}
         {alti}

@@ -363,6 +363,19 @@ export function yazimAni(simdi: number, baslangic: string, isler: readonly Pick<
   const taze = isler.map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t >= ceyrek - CEYREK_MS);
   return Math.min(ceyrek, ...taze);
 }
+// 4857: başlaması gereken saat yazım anından önce kalmış, başlamamış iş canlıda şimdiye çekilir ve arkasındakileri iter; Kokpit eski saatleri
+// gösterir. Böyle iş varsa plan önce güncellenir (iş sırası kalır, saatler şimdiden sayılır). Elle kilitli ve sahada süren iş
+// güncellemede de yerinde kalır; onlar yüzünden plan eskimiş sayılsaydı güncellemek uyarıyı kaldırmazdı.
+export interface PlanEskiligi { adet: number; baslangic: string; dakika: number }
+export function planEskiligi(
+  simdi: number, an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>,
+): PlanEskiligi | null {
+  const l = isler.filter((i) => !kilitler.has(i.k) && !calisanlar.has(i.anahtar)).map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t < an);
+  if (l.length === 0) return null;
+  const ilk = Math.min(...l);
+  return { adet: l.length, baslangic: new Date(ilk).toISOString(), dakika: Math.round((simdi - ilk) / 60_000) };
+}
+export const eskiPlanUyarisi = (e: PlanEskiligi): string => `Plan eskidi: başlama saati geçmiş ${String(e.adet)} iş başlamadı. Önce planı güncelleyin; hiçbir şey gönderilmedi.`;
 
 // 503 a: yazılacak işler plan modülünün kuyruk diliyle (sayfanın soKuyruklari): kaynak başına çalışmadaki başlangıç sırasıyla, kuyruğun
 // başlangıcı şimdiden önce olamaz; saat önizlemedir. B-2500-1: çalışmada sabitlenen işin (kaydın locks'u; motorun geçici kilidi sayılmaz)
