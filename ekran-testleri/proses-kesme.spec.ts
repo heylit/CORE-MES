@@ -30,6 +30,7 @@ test.describe('ön rotayı yazan', () => {
       if (liste) await girdi.selectOption(deger); else await girdi.fill(deger);
       if (ad === 'Hız') {
         expect((await tasmaOlc(page)).belge, 'hücre açıkken yatay taşma').toBeLessThanOrEqual(0);
+        expect((await girdi.boundingBox())?.width ?? 0, 'yazılan sayı hücrede okunur').toBeGreaterThan(48);
         await page.screenshot({ path: bilgi.outputPath('kesme-taslak.png') });
       }
       await girdi.press('Tab');
