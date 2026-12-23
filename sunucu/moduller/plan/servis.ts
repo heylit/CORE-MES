@@ -499,12 +499,13 @@ const emirCarpani = (b: Pick<Baglam, 'bedelAyari'>, i: Pick<Is, 'oncelik'> | nul
 // Planlanacak iş emirleri bir okuma isteğinde birden çok yoldan istenir (motor yerleşimi bağlamı, çalışan adımları, canlı özeti ve
 // planlama girdisini tek istekte kurar; liste her seferinde bütün açık adımları okur). Okuma transaction'ı tek görüntüdür: aynı seçenekle
 // ikinci okuma aynı sonucu verir, bu yüzden istek boyunca bir kez okunur. Yazma transaction'ında bellek açılmaz: araya giren yazma
-// listeyi değiştirebilir. Sonuç paylaşılır; okuyan değiştirmez. Aynı bellek istekte birden çok kez kurulan başka okumaları da taşır
-// (istekBellegi: planlama kaynağı ve satın alma eki, planlama sayfasının açılışı).
+// listeyi değiştirebilir. Yalnız içinde hiç yazma olmayan okuma (yazmaz: sunucu motorunun girdisi) orada da kendi süresince bellek açar.
+// Sonuç paylaşılır; okuyan değiştirmez. Aynı bellek istekte birden çok kez kurulan başka okumaları da taşır (istekBellegi: planlama kaynağı
+// ve satın alma eki, planlama sayfasının açılışı).
 const okumaBellekleri = new WeakMap<Db, Map<string, Promise<unknown>>>();
-export async function okumaBellegiyle<T>(db: Db, is: () => Promise<T>): Promise<T> {
+export async function okumaBellegiyle<T>(db: Db, is: () => Promise<T>, yazmaz = false): Promise<T> {
   if (okumaBellekleri.has(db)) return is();
-  if (!await s.okumaTransactioniMi(db)) return is();
+  if (!yazmaz && !await s.okumaTransactioniMi(db)) return is();
   okumaBellekleri.set(db, new Map());
   try { return await is(); } finally { okumaBellekleri.delete(db); }
 }
@@ -1722,9 +1723,10 @@ export async function canliyaAlmaGecmisi(db: Db): Promise<CanliyaAlmaGecmisiCeva
 
 /* ---------------- yazma: hepsi taslağa (P6) ---------------- */
 
-// Ekran okuduğu canlı plan sürümünü gönderdiyse plan arada canlıya alınmamış olmalı; kilit, aynı anda canlıya almayı yazma bitene kadar bekletir.
+// Ekran okuduğu canlı plan sürümünü gönderdiyse plan arada canlıya alınmamış olmalı; kilit, aynı anda canlıya almayı yazma bitene kadar bekletir,
+// öteki taslak yazmalarını bekletmez.
 async function planSurumuDenetle(db: Db, okunan: number | undefined): Promise<void> {
-  if (okunan !== undefined && await s.planSurumu(db, true) !== okunan) throw eskiSurum();
+  if (okunan !== undefined && await s.planSurumu(db, 'ortak') !== okunan) throw eskiSurum();
 }
 
 interface Kayit { tur: string; ozet: string; isEmriIdleri: readonly number[]; veri?: unknown }
@@ -1752,6 +1754,14 @@ const ONAYDA = 'Taslak onayda; değiştirmek için önce onaydan çek.';
 async function taslagaYaz(
   db: Db, k: Kullanici, t: TaslakGirdisi, islem: (b: Baglam, id: number) => Promise<Kayit>, baglamDegisir = true,
 ): Promise<PlanCevabi> {
+  const { id, b, acildi } = await taslagaIsle(db, k, t, islem);
+  const sonra = baglamDegisir ? await baglamKur(db, k, id) : { ...b, defter: await s.degisiklikler(db, [id]), yersiz: await s.yersizBolmeler(db, id) };
+  return planOku(db, k, sonra, acildi);
+}
+// Yazma, plan cevabı kurulmadan: cevabında planı dönmeyen komut (kuyrukları yazma) planı boşuna yeniden okumaz.
+async function taslagaIsle(
+  db: Db, k: Kullanici, t: TaslakGirdisi, islem: (b: Baglam, id: number) => Promise<Kayit>,
+): Promise<{ id: number; surum: number; b: Baglam; acildi: boolean }> {
   let id: number;
   let acildi = false;
   if (t === null) {
@@ -1768,9 +1778,7 @@ async function taslagaYaz(
   const b = await baglamKur(db, k, id);
   const kayit = await islem(b, id);
   await s.degisiklikEkle(db, id, kayit, k.id);
-  await s.senaryoSurumArtir(db, id);
-  const sonra = baglamDegisir ? await baglamKur(db, k, id) : { ...b, defter: await s.degisiklikler(db, [id]), yersiz: await s.yersizBolmeler(db, id) };
-  return planOku(db, k, sonra, acildi);
+  return { id, surum: await s.senaryoSurumArtir(db, id), b, acildi };
 }
 
 // 507 2 a: ek vardiya kullanımdaki vardiyadır, makine kişinin kapsamındadır; saat vardiyanın süresidir (molalar düşülmez). 3282 2a-2:
@@ -2112,7 +2120,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
   let yakinsamadi: KuyrukYazCevabi['yakinsamadi'];
   const itilen: NonNullable<KuyrukYazCevabi['itilen']> = [];
   if (g.kuyruklar.length > 0) {
-    const p = await taslagaYaz(db, k, taslak, async (b0, id) => {
+    const { id, surum } = await taslagaIsle(db, k, taslak, async (b0, id) => {
       let b = b0;
       if (g.ekMesai !== undefined) {
         const { gecerli, hatali } = await ekMesaiSatirlari(db, b0, g.ekMesai);
@@ -2599,7 +2607,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
       if (hedefsizler.length > 0) yerlesmeyen = [...yerlesmeyen ?? [], ...hedefsizler.map((is) => ({ emirNo: is.emirNo, opNo: is.opNo, ...nedenAlanlari(hedefYok(is.hedefiSifirlayanOp)) }))];
       return { tur: 'sirala', ozet: `Reçete ve Rota kuyrukları yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş)`, isEmriIdleri: [...new Set(idler)] };
     });
-    taslak = { id: p.taslak!.id, surum: p.taslak!.surum };
+    taslak = { id, surum };
   }
   if (taslak === null) throw dogrulama('Yazılacak kuyruk yok.', 'kuyruklar');
   return { cevap: { taslak: taslak.id, canli: false, yazilan, atlanan, ...(motorFarki === undefined ? {} : { motorFarki }), ...(yerlesmeyen?.length ? { yerlesmeyen } : {}), ...(itilen.length > 0 ? { itilen } : {}), ...(yakinsamadi === undefined ? {} : { yakinsamadi }) }, ekMesai };
@@ -3632,7 +3640,7 @@ export async function canliyaAlOnizlemesi(db: Db, k: Kullanici, id: number): Pro
 export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: number; cakismalariKabul: boolean; acilMusteriler?: readonly { degisiklikId: number; firmaId: number }[]; baslayanlar?: 'sabitle'; dortSaatGerekcesi?: string | null }): Promise<CanliyaAlCevabi> {
   // Kilit sırası: önce plan sürümü, sonra taslak (502 a). Eşzamanlı ikinci canlıya alma birincinin bitmesini bekler; birinci onun taslağını
   // kardeş olarak kapattıysa ikinci anlamlı 409 alır. Ters sıra kilitlenme ya da zamanlamaya bağlı sonuç verirdi.
-  await s.planSurumu(db, true);
+  await s.planSurumu(db, 'tek');
   const once = await s.senaryo(db, id, true);
   if (once?.durum === 'vazgecildi' && once.tabanPlanSurumu !== await s.planSurumu(db)) {
     throw cakisma('Bu taslak, aynı canlı plandan açılmış başka bir taslak canlıya alındığı için kapandı; canlı planla yeni taslak açın.');
@@ -3652,7 +3660,7 @@ export async function canliyaAl(db: Db, k: Kullanici, id: number, g: { surum: nu
   if (bekleyen.length > 0) {
     throw gecersiz(`Bu taslakta sahibi modül bağlanınca canlıya alınabilecek ${bekleyen.length} deneme var (${bekleyen.map((d) => d.ozet).join('; ')}); önce onları kaldır.`);
   }
-  const surum = await s.planSurumu(db, true);
+  const surum = await s.planSurumu(db, 'tek');
   if (surum !== x.tabanPlanSurumu && !g.cakismalariKabul) {
     throw cakisma('Senaryo açıldıktan sonra canlı plan değişti; onaylayarak canlıya al.',
       { neden: CANLI_DEGISTI, tabanSurumu: x.tabanPlanSurumu, canliSurumu: surum } satisfies CanliDegistiAyrintisi);

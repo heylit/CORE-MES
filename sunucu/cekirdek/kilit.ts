@@ -15,6 +15,12 @@ export async function islemKilidiAl(db: Db, ad: string, kimlik?: number): Promis
   else await db.sorgu(`SELECT pg_advisory_xact_lock(${ANAHTAR}, $2::int4)`, [ad, kimlik]);
 }
 
+// Aynı adı ortak alanlar birbirini beklemez; islemKilidiAl ile alan onların bitmesini bekler. Sıra geliş sırasıdır: islemKilidiAl beklerken
+// gelen ortak istek onun arkasında bekler. Ortak tutan işlem aynı adı islemKilidiAl ile istemez (aynı anda yükselten iki işlem kilitlenir).
+export async function ortakIslemKilidiAl(db: Db, ad: string): Promise<void> {
+  await db.sorgu(`SELECT pg_advisory_xact_lock_shared(${ANAHTAR})`, [ad]);
+}
+
 // Beklemeden yoklar: başka transaction tutuyorsa false.
 export async function islemKilidiDene(db: Db, ad: string, kimlik?: number): Promise<boolean> {
   const r = kimlik === undefined
