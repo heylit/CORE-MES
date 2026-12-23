@@ -22,6 +22,8 @@ import {
 import { BenzerParcalarPenceresi } from './BenzerParcalarPenceresi.tsx';
 import { KuralOnerileriPenceresi, oneriBildirimi } from './KuralOnerileriPenceresi.tsx';
 import { SureOnerisiPenceresi } from './SureOnerisiPenceresi.tsx';
+import { TakimOnerisiPenceresi } from './TakimOnerisiPenceresi.tsx';
+import { takimBildirimi, takimlariUygula } from './takim-onerisi.ts';
 import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
 import './proses.css';
 
@@ -109,6 +111,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const [benzerAcik, benzerAcikYaz] = useState(false);
   const [oneriAcik, oneriAcikYaz] = useState(false);
   const [sureAcik, sureAcikYaz] = useState(false);
+  const [takimAcik, takimAcikYaz] = useState(false);
   const [opKimlik, opKimlikYaz] = useState(yeniIstekKimligi);
   const [maddeKimlik, maddeKimlikYaz] = useState(yeniIstekKimligi);
   const opListe = ops ?? ilk.operasyonlar;
@@ -360,8 +363,10 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
           <Dugme simge="bolt" onClick={() => { oneriAcikYaz(true); }}>Kurallardan öner</Dugme>
           <Dugme simge="clock" disabled={r.malzeme === null} onClick={() => { sureAcikYaz(true); }}
             {...(r.malzeme === null ? { title: 'Parça kartı olmayan ön rotada süre önerilmez.' } : {})}>Süre öner</Dugme>
+          <Dugme simge="takim" disabled={r.malzeme === null} onClick={() => { takimAcikYaz(true); }}
+            {...(r.malzeme === null ? { title: 'Parça kartı olmayan ön rotada takım önerilmez.' } : {})}>Takım öner</Dugme>
           {/* Pasif düğmenin ipucu dokunmatikte görünmez (Arayüz ön bakışı): neden yanında yazılır. */}
-          {r.malzeme === null && <small>Parça kartı yok: benzer parça ve süre önerisi kartın 3B modelinden bulunur.</small>}
+          {r.malzeme === null && <small>Parça kartı yok: benzer parça, süre ve takım önerisi kartın 3B modelinden bulunur.</small>}
           {kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
           <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
             {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
@@ -436,6 +441,11 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
         <SureOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={opListe} tipler={s.operasyonTipleri} salt={false}
           kapat={() => { sureAcikYaz(false); }}
           uygula={(u) => { opDegistir((l) => sureleriUygula(l, u)); bildirim.bildir('tamam', sureBildirimi(u)); }} />
+      )}
+      {takimAcik && r.malzeme !== null && (
+        <TakimOnerisiPenceresi baslik={r.malzeme.kod} malzemeNo={r.malzeme.id} operasyonlar={opListe} tipler={s.operasyonTipleri} salt={false}
+          kapat={() => { takimAcikYaz(false); }}
+          uygula={(u) => { opDegistir((l) => takimlariUygula(l, u)); bildirim.bildir('tamam', takimBildirimi(u)); }} />
       )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}

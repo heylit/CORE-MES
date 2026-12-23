@@ -7,7 +7,8 @@ import { bip } from '../cekirdek/ses.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { useArkon, useIleti } from '../veri/baglam.ts';
 import type { Ileti } from '../veri/depo.ts';
-import { cagriBanaGelir, cagriCikar, cagriEkle, cagriMi, tazeCagrilar, yanitsizDakika, type Cagri } from './kurallar.ts';
+import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
+import { cagriBanaGelir, cagriCikar, cagriEkle, cagriMesajiIsle, cagriMesajiMi, cagriMi, cagriSonlandi, tazeCagrilar, yanitsizDakika, type Cagri } from './kurallar.ts';
 
 // Başka istasyondan gelen çağrılar (giris-ayarlar-spc.ts CallBanner): kök her sayfanın altında çizer. Kime gideceğini TMI bildirim
 // yönlendirmesi söyler (cagri-ekiplerim); üstlenen kişi kayda ve bakım çağrısında arıza kaydına yazılır.
@@ -30,8 +31,8 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
     return () => { bitti = true; clearInterval(t); };
   }, [depo, kisiId]);
 
-  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa });
-  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa };
+  const alici = useRef({ ustlenebilir: false, rol: kisi?.role ?? null, sayfa, kisiId: kisi?.id ?? null });
+  alici.current = { ustlenebilir: yetkiVar('prod.ack'), rol: kisi?.role ?? null, sayfa, kisiId: kisi?.id ?? null };
   const [dinleyici] = useState(() => (m: Ileti) => {
     if (cagriMi(m)) {
       const a = alici.current;
@@ -40,7 +41,13 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
         listeYaz((l) => cagriEkle(l, m));
       }
     }
-    if (m.type === 'call-ack' || m.type === 'call-done') listeYaz((l) => cagriCikar(l, m['t0']));
+    if (cagriMesajiMi(m)) {
+      const a = alici.current;
+      const banaGelir = cagriBanaGelir({ k: m.k, machine: m.machine ?? null }, { ...a, istasyon: yerel.oku<string>('station'), ekiplerim: ekiplerim.current });
+      listeYaz((l) => cagriMesajiIsle(l, m, a.kisiId, CAGRI_EKIPLERI.find((e) => e.k === m.k)?.l ?? m.k, banaGelir));
+      if (a.kisiId !== null && m.alici.includes(a.kisiId) || (m.alici.length === 0 && banaGelir && m.kapandi !== true)) bip('call');
+    }
+    if (m.type === 'call-ack' || m.type === 'call-done') { const tur = m.type; listeYaz((l) => cagriSonlandi(l, tur, m['t0'])); }
   });
   useIleti(dinleyici);
 
@@ -74,8 +81,10 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
             <small>
               {m.by} · {saatDakika(m.t0)}{m.note ? ` · ${m.note}` : ''}{m.esc ? ` · ${yanitsizDakika(m.t0, Date.now())} dk yanıtsız` : ''}
             </small>
+            {m.ileti ? <p className="tc-ay6-cagri-ileti">{m.kapandi ? 'Çağrı kapandı · ' : ''}{m.ileti}{m.iletiAni ? ` · ${saatDakika(m.iletiAni)}` : ''}</p> : null}
           </div>
-          <Dugme tur="birincil" onClick={() => { void ustlen(m); }}>Üstlen</Dugme>
+          {m.ustlendim ? <Dugme tur="birincil" onClick={() => listeYaz((l) => cagriCikar(l, m.t0))}>Tamam</Dugme>
+            : <Dugme tur="birincil" onClick={() => { void ustlen(m); }}>Üstlen</Dugme>}
           <Dugme simge="x" aria-label="Kapat" onClick={() => listeYaz((l) => cagriCikar(l, m.t0))} />
         </div>
       ))}

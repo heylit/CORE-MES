@@ -10,6 +10,7 @@ import {
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { benzerParcalarCevabi, benzerParcalarSorgusu } from '#paylasilan/sozlesme/proses-benzer.ts';
 import { sureOnerileriCevabi, sureOnerileriSorgusu } from '#paylasilan/sozlesme/proses-sure-onerisi.ts';
+import { takimOnerileriCevabi, takimOnerileriSorgusu } from '#paylasilan/sozlesme/proses-takim-onerisi.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
 import {
   operasyonKuraliEkleGovdesi, operasyonKuraliKaydetGovdesi, operasyonKuraliParametresi, operasyonKuraliYazmaCevabi, operasyonKurallariCevabi,
@@ -24,6 +25,7 @@ import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi }
 import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
 import { sureOnerileri } from './sure-onerisi.ts';
+import { takimOnerileri } from './takim-onerisi.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
   onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
@@ -73,6 +75,16 @@ export const uclar = [
     sorgu: sureOnerileriSorgusu,
     cevap: sureOnerileriCevabi,
     isle: ({ db, kullanici, sorgu }) => sureOnerileri(db, kullanici, sorgu.malzemeNo, sorgu.tip === undefined ? [] : Array.isArray(sorgu.tip) ? sorgu.tip : [sorgu.tip]),
+  }),
+  // Takım önerisi (4409, CAPP K5): modeldeki delik ve iç köşeye uyan takımlar. Takımhane'yi göremeyen rol de okur; cevap takımın yalnız
+  // kodunu, adını, çapını ve raftaki adedini taşır.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/takim-onerileri',
+    yetki: 'proses.oku',
+    sorgu: takimOnerileriSorgusu,
+    cevap: takimOnerileriCevabi,
+    isle: ({ db, sorgu }) => takimOnerileri(db, sorgu.malzemeNo, sorgu.malzemeGrubu ?? null),
   }),
   // Operasyon kuralları (4406, CAPP K2): atölyenin özellikten operasyon kural tablosu. Okuma proses.oku; yazma ön rotayı yazanın işidir
   // (kural ön rota formuna öneri getirir), yeni işlem açılmaz.

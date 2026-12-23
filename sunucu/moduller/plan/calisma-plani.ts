@@ -193,10 +193,16 @@ async function taslagiKat<G extends CalismaGonderGovdesi>(db: Db, kullanici: Kul
   };
 }
 
-export async function calismayiOnayaGonder(db: Db, kullanici: Kullanici, istek: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CalismaGonderSonucu> {
+export const calismayiOnayaGonder = (db: Db, kullanici: Kullanici, istek: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CalismaGonderSonucu> =>
+  onayaGotur(db, kullanici, istek, simdi, false);
+
+async function onayaGotur(db: Db, kullanici: Kullanici, istek: CalismaGonderGovdesi, simdi: number, yayin: boolean): Promise<CalismaGonderSonucu> {
   const h = await taslagiKat(db, kullanici, istek, simdi);
   if (h.durum === 'secim') return h;
   const { g } = h;
+  // Taslak yazması ortak kilit alır, canlıya alma tek kilit ister: aynı işlemde yükseltmek iki yayını birbirine kilitlerdi. Çalışma kaydının
+  // kilidi her gönderimde önce alınır; sıra değişse onaya gönderen ile canlıya alan birbirini beklerdi.
+  if (yayin) await sorgular.planSurumu(db, 'tek');
   const { cevap: y, takilan } = await taslagaCevir(db, kullanici, g, simdi);
   if (takilan !== null) throw cakisma(takilan);
   const senaryolar = await onayaGonder(db, kullanici, y.taslak.id, { surum: y.taslak.surum, not: g.not ?? null });
@@ -204,7 +210,7 @@ export async function calismayiOnayaGonder(db: Db, kullanici: Kullanici, istek: 
 }
 
 export async function calismayiCanliyaAl(db: Db, kullanici: Kullanici, g: CalismaCanliyaAlGovdesi, simdi: number = Date.now()): Promise<CalismaGonderSonucu> {
-  const y = await calismayiOnayaGonder(db, kullanici, g, simdi);
+  const y = await onayaGotur(db, kullanici, g, simdi, true);
   if ('durum' in y) return y;
   const senaryolar = await canliyaAl(db, kullanici, y.taslak.id, canliyaAlSecenekleri(y.taslak.surum, g));
   return { ...y, taslak: { id: y.taslak.id, surum: taslakSurumu(senaryolar, y.taslak) }, senaryolar };

@@ -9,10 +9,10 @@ export const MALZEME_GRUBU_ADI: Readonly<Record<KesmeMalzemeGrubu, string>> = {
   P: 'P · Çelik', M: 'M · Paslanmaz', K: 'K · Dökme demir', N: 'N · Alüminyum / demir dışı', S: 'S · Süper alaşım / titanyum', H: 'H · Sertleştirilmiş',
 };
 const TAKIM_SINIFI_ADI: Readonly<Record<KesmeTakimSinifi, string>> = { matkap: 'Matkap', rayba: 'Rayba', freze: 'Freze', 'kesici-uc': 'Kesici uç' };
-const TAKIM_MALZEMESI_ADI: Readonly<Record<TakimMalzemesi, string>> = {
+export const TAKIM_MALZEMESI_ADI: Readonly<Record<TakimMalzemesi, string>> = {
   hss: 'HSS', karbur: 'Karbür', 'kaplamali-karbur': 'Kaplamalı karbür', seramik: 'Seramik', cbn: 'CBN', pcd: 'PCD',
 };
-const ISLEME_ADI: Readonly<Record<KesmeIslemesi, string>> = { ayrimsiz: 'Ayrımsız', kaba: 'Kaba', finis: 'Finiş' };
+export const ISLEME_ADI: Readonly<Record<KesmeIslemesi, string>> = { ayrimsiz: 'Ayrımsız', kaba: 'Kaba', finis: 'Finiş' };
 
 // Hücrelerin metni; yazılan yanlış metin de satırda kalır ki kullanıcı düzeltebilsin.
 export interface KesmeHucreleri {
@@ -68,8 +68,8 @@ export const hucreKapali = (s: KesmeSatiri, sutun: string): boolean => (sutun ==
 export function hucreYaz(s: KesmeSatiri, sutun: KesmeSutunu, deger: string): KesmeSatiri {
   const hucreler = { ...s.hucreler, [sutun]: deger.trim() };
   if (capsiz(hucreler.takimSinifi)) { hucreler.capAlt = ''; hucreler.capUst = ''; }
-  // Değer yazıldığı takımındır: matkabın mm/dev'i frezede mm/diş sayılır, karbürün hızı HSS'yi yakar.
-  if ((sutun === 'takimSinifi' || sutun === 'takimMalzemesi') && s.hucreler[sutun] !== '') { hucreler.vc = ''; hucreler.ilerleme = ''; }
+  // Değer ve kaynağı yazıldığı takımındır: matkabın mm/dev'i frezede mm/diş sayılır, karbürün hızı HSS'yi yakar.
+  if ((sutun === 'takimSinifi' || sutun === 'takimMalzemesi') && s.hucreler[sutun] !== '') { hucreler.vc = ''; hucreler.ilerleme = ''; hucreler.kaynak = ''; }
   return { ...s, hucreler };
 }
 

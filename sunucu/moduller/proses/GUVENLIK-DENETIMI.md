@@ -14,6 +14,7 @@ Uçlar `uclar.ts`'te `uc({...})` ile. Kural yazma yeni işlem açmaz: ön rotay�
 | `GET /proses/operasyon-onerileri` | `proses.oku` | yalnız okuma, hiçbir şey yazmaz; olmayan kart 404; sorgu metinleri 120/500/1000 harf ve sertifika listeyle sınırlı (Risk k4) | `oneri.test.ts` "yetki ve kart: ..." | aynı test (operatör 403, oturumsuz 401, olmayan kart 404); "metin ve sertifika sorgudan" (bilinmeyen sertifika 400) |
 
 | `GET /proses/sure-onerileri` | `proses.oku` | yalnız okuma, hiçbir şey yazmaz; olmayan kart 404; tip listesi en çok ön rota operasyon sınırı kadar; ölçüm ve kaynak parça (kod, OP, ölçüm) `recete-rota.oku` ister, yoksa öneri null ve neden `yetki-yok`; talaştan tahmin `geometri.oku` ister, yoksa null | `sure-onerisi.test.ts` "öneri ucu: ...", "hesap: ..." | "öneri ucu: ..." (operatör 403, oturumsuz 401, olmayan kart 404); "yetki (T8): ..." |
+| `GET /proses/takim-onerileri` | `proses.oku` | yalnız okuma, hiçbir şey yazmaz; olmayan kart 404, tanınmayan malzeme grubu 400; takımın yalnız kodu, adı, çapı, raftaki kullanılabilir adedi, malzeme grubu yazılı mı ve bilenir mi bilgisi döner; Takımhane uçları kapalı kalır (4409 D2, kullanıcı 23.12) | `takim-onerisi.test.ts` "T27 cevap ..." (proses mühendisi) | "yetki: ..." (403, oturumsuz 401); "T27 ..." Takımhane ucu 403 |
 
 Önerilen süre (`onerilenAyarDk`, `onerilenBirimDk`) ön rota kaydet ve ekle gövdesinde istemci beyanıdır (4407 Risk 3): sunucu yalnız biçim ve sınır
 denetler, yeniden hesaplamaz; yetki ön rotayı yazanınkidir (`proses.on-rota-yaz`), yeni işlem yok.

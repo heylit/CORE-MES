@@ -60,7 +60,7 @@ import { adimSmartesCalismalari } from '../smartes/disari.ts';
 import { planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz } from '../vardiya/disari.ts';
 import type { ArkonDurusHedefi, PlanliDurusKaydi } from '../vardiya/disari.ts';
 import {
-  ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
+  ILETILER, ILETI_YENIDEN_YUKLE, cagriBildirimi, cagriIletisi, cagriIletisiMi, belgedenDurusa, durusBelgeKimligi, durusBelgeKimligindenId, durustenBelgeye, iletiBasi, iletiKacirildi, KONUMLU_DEPOLAR, KONUMLU_KAYITLAR, KONUMSUZ, arkonRoluSec, belgeBicimiHatasi, belgeKonumu, kayitBicimiHatasi, durusNedenleriniCevir,
   GERI_ALMA_NEDENI, yenidenAcilanSonuc,
   adimEmirDurumu, emirPaketKimligi, hazirlikEksigi, parcaPaketKimligi, paketParcasi, butunPaketSablonu, parcaYayini, parcaSayimReddi, parcaOlayKarari, emirdenTaslakPaket, isEmriPaketKimligi, isEmrindenTaslakPaket, depoArdiliVar, paketTuru, paketinEmri, paketIsEmri, PAKET_ADIM_SIRASI, ROTALI_EMIR_PAKETI,
   ISTASYONSUZ_YAYIN, PLANSIZ, partiKomutu, planBaslatmaReddi, yayinDenetlenir, yayinKapali, cizimOnayiGecer, planDurumlari, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari,
@@ -2464,6 +2464,32 @@ function parcaOkuyucu(db: Db) {
   };
 }
 
+// Bildirim ve bant aynı alıcı kuralını kullanır; ileti kayıtla aynı işlemde yazılır, kayıt reddedilirse ikisi de gitmez. Kimseye
+// ulaşmayan ileti yazılmaz: terminal onu gönderilmiş gösteremez.
+async function cagriIletisiGonder(
+  db: Db, kullanici: Kullanici, govde: Record<string, unknown>, sinir: KapsamSiniri | null, kaynak: string, alan: string,
+): Promise<void> {
+  const cagriNo = govde['callId'];
+  const c = cagriIletisi(govde, typeof cagriNo === 'string' ? await sorgular.cagriAsamalari(db, cagriNo) : [], Date.now());
+  if ('ret' in c) {
+    // Kapanışın notu gönderilemese de çağrı kapanır.
+    if (govde['phase'] === 'done') return;
+    throw c.ret === 'cagriIletisiMetni' ? dogrulama(ILETILER[c.ret], alan) : cakisma(ILETILER[c.ret]);
+  }
+  if (sinir !== null) await sinir.reddet(kayitKonumu(c.acilis));
+  const bildir = (kisiler?: readonly number[]): Promise<number> => ekipCagrisiBildir(db, {
+    ...c.cagri, not: c.metin, cagriKimligi: `${c.cagri.cagriKimligi}:${String(govde['cid'])}`, haric: kullanici.id, ...(kisiler === undefined ? {} : { kisiler }),
+  });
+  // Üstlenen artık giriş yapamıyorsa ya da iletiyi yazan kendisiyse ileti ekibe düşer.
+  const ustleneneGitti = c.ustlenenler.length > 0 && await bildir(c.ustlenenler) > 0;
+  if (!ustleneneGitti && c.bildirilir && await bildir() === 0 && !c.kapandi) throw cakisma(ILETILER.cagriAlicisiYok);
+  const { machine = null, mc = null, wc = null } = c.acilis;
+  await sorgular.iletiEkle(db, kaynak, {
+    type: 'call-msg', t0: Number(c.cagri.cagriKimligi), k: c.cagri.ekip, machine, mc, wc, by: kullanici.ad, text: c.metin, at: Date.now(),
+    alici: ustleneneGitti ? c.ustlenenler.map(String) : [], ...(c.kapandi ? { kapandi: true } : {}),
+  });
+}
+
 export async function kayitEkle(
   db: Db, kullanici: Kullanici, tur: ArkonKayitTuru, satirlar: readonly Record<string, unknown>[], kaynak: string, gunluk: Gunluk,
 ): Promise<KayitEkleCevabi> {
@@ -2541,7 +2567,8 @@ export async function kayitEkle(
     yazilanlar.push(kayitId);
     yazilanCidler.add(sutunlar.cid);
     const cagri = tur === 'calls' ? cagriBildirimi(govde) : null;
-    if (cagri !== null) await ekipCagrisiBildir(db, { ...cagri, haric: kullanici.id });
+    if (tur === 'calls' && cagriIletisiMi(govde)) await cagriIletisiGonder(db, kullanici, govde, sinir, kaynak, `satirlar.${sira}.note`);
+    if (cagri !== null && await ekipCagrisiBildir(db, { ...cagri, haric: kullanici.id }) === 0) ekler.set(sutunlar.cid, { ...ekler.get(sutunlar.cid), uyari: ILETILER.cagriAlicisiYok });
     // Sayımın kararı kaydedilen gövdeden yeniden kurulur: karar bekleyen kısmı yalnız sunucu yazar (istemcinin alanı `kayitGovdesi`nde atılır).
     let karar = kararlar[sira] !== undefined && tur === 'counts' ? yansimaKarari(tur, govde) : kararlar[sira];
     if (karar !== undefined && tur === 'events' && parca?.no != null) {

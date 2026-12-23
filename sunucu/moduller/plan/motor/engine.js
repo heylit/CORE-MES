@@ -120,6 +120,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {Record<string, number>} [bekleKalan]
     @property {any} [wipP]
     @property {any} [sabitYer]
+    @property {Record<string, string>} [yersiz] 4869: sunucuda vardiyası tanımsız tezgâhın kuyruğundaki iş -> tezgâhı
     @property {Record<string, number>} [tekPay]
     @property {number} [siraKur] 4824: 1 ise elle sıra plana dayatılır (planı kuran, uygulayan ve iyileştiren hesap)
     @property {Record<string, {m: string, n: number}>} [istYer] 4818: istasyonda elle sıradaki iş -> tezgâhı ve sırası (w.istSira)
@@ -934,7 +935,7 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
     /** @type {(id:string,son:number)=>boolean} */
     const yetisir=(id,son)=>{const yerli=ctx.P[id];
       if(yerli)return yerli.C+(yerli.fas?0:tas)<=son+1e-6;
-      const o=cx.byId[id],b=o&&predBound(o,cx,ctx);if(!b)return false;
+      const o=cx.byId[id],b=o&&!ctx.bitissiz.has(id)&&predBound(o,cx,ctx);if(!b)return false;
       const enGec=(/** @type {any[]} */l)=>{let en=null;for(const c of l){const r=sonaYasla(o,c,cx,ctx,b,son-(c.fas?0:tas));if(r&&(!en||r.S>en.S))en=r;}return en;};
       // 4818: istasyonda elle sıradaki öncül kendi makinesinde kalır; kilide orada yetişmiyorsa öteki makineler denenir.
       const adaylar=candM(o,st,opt,base),y=istYeri(st,o),en=(y&&enGec(adaylar.filter((/** @type {any} */c)=>c.m===y.m)))||enGec(adaylar);
@@ -985,7 +986,9 @@ function rng(seed){let a=seed>>>0||1;const u=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Ma
 /** @param {any} p @param {Derleme} cx */
 function takvimDarMi(p, cx) {
   for (const id of p.fail || []) {
-    const x = (p.failNeden || {})[id]; if (x && x.kod !== 'zaman') continue; const o = cx.byId[id]; if (!o) continue;
+    const x = (p.failNeden || {})[id]; if (x && x.kod !== 'zaman') continue;
+    if (x && x.tani) { if (x.tani.alt === 'sure') return true; continue; }
+    const o = cx.byId[id]; if (!o) continue;
     const z = zamanOlcusu(cx, o, p), alt = zamanTanisi(z).alt;
     if (alt === 'sure' || alt === 'dolu' || (alt === 'malzeme' && isFinite(z.malzemeHazirSaat))) return true;
     if (alt === 'bilinmiyor' && (o.c || []).some(c => { const f = c.fas && cx.FS[c.m.slice(1)]; return f && !f.hemen && (f.cikisGunleri || []).length > 0; })) return true;
@@ -1011,7 +1014,7 @@ function takvimliCoz(st,mode,base,opt){
 function schedule(st,mode,base,opt={}){
   /* 3793: tek kaynağa düştüğü için bölünmeyen adım (st.tekPay) eski derlemede hâlâ paylıysa yeniden derlenir */
   const cx0=opt.cx||compile(st),cx=st.tekPay&&Object.keys(cx0.otoBolunen||{}).some(id=>st.tekPay[id])?compile(st):cx0;
-  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{}};
+  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{},bitissiz:new Set()};
   const all=cx.ops.filter(o=>o.c.length);let ps=0,ss=0,n=0;for(const o of all){const c=o.c.find(x=>!x.fas);if(c){ps+=c.su+c.run;ss+=c.su;n++;}}
   ctx.pbar=n?ps/n:4;ctx.sbar=n?Math.max(.1,ss/n):.5;
   const now=st.now,frz=now+(st.w.dondurma||0);
@@ -1020,11 +1023,20 @@ function schedule(st,mode,base,opt={}){
   const pins=[],kilitler=[],gecmis=new Set();/** @type {Record<string,number>} */const surenBitis={};
   /** @type {Record<string,{id:string,S:number,C:number}>} */const suren={};
   const surenKoy=(/** @type {any} */r)=>{const x=suren[r.m];if(!x||r.C>x.C)suren[r.m]={id:r.id,S:r.S,C:r.C};};
+  /* 4869: süren işin tezgâhında kalanına yetecek çalışma saati yoksa (vardiyası tanımsız ya da kurulu takvim kısa) bitişi bilinmez ve
+     uydurulmaz: iş nedeniyle yerleşmeyenlere yazılır, ardılı onu bekler, tezgâhına başka iş konmaz; öteki işler olağan dizilir. */
+  const bitissizKoy=(/** @type {any} */o,/** @type {any} */M)=>{const acik=M.rw.length>0;ctx.bitissiz.add(o.id);gecmis.add(o.id);ctx.fail.push(o.id);ctx.av[M.id]=Infinity;
+    ctx.neden[o.id]={kod:'zaman',tani:{alt:acik?'sure':'vardiya',m:String(M.id),ad:M.ad==null?null:String(M.ad),gerek:null,mevcut:acik?null:0,ufukGun:HDAYS}};};
+  /* sunucu: vardiyası tanımsız tezgâhın kuyruktaki işi de yerleşmez, ardılı onu bekler (st.yersiz, emirler.js) */
+  const yersiz=st.yersiz||{};
   for(const o of cx.ops){const b=base&&base.ops[o.id],a=g[o.id];
+    if(yersiz[o.id]){bitissizKoy(o,cx.M[yersiz[o.id]]);continue;}
     if(a&&a.S!=null){const src=b||{m:a.m,su:0,run:1,lot1:a.lot1!=null?a.lot1:a.S};const M=cx.M[a.m||src.m];
       let r={...src,id:o.id,job:o.job,m:a.m||src.m,S:a.S,pin:1,act:1};
       if(a.C!=null){r.C=a.C;r.Su=Math.min(a.C,src.Su!=null?a.S+(src.Su-src.S):a.S);r.lot1=Math.min(r.C,src.lot1||r.C);r.done=1;}
-      else if(M){r.Su=adv(M.sw,a.S,src.su||0);const kb=kalanBitis(M,a);if(kb!=null){r.C=kb;r.Su=Math.min(r.Su,kb);}else r.C=adv(M.rw,Math.max(r.Su,now),Math.max(0,(src.run||0)-workIn(M.rw,r.Su,now)));r.lot1=Math.max(r.Su,src.lot1||r.Su);
+      else if(M){r.Su=adv(M.sw,a.S,src.su||0);const kb=kalanBitis(M,a);if(kb!=null){r.C=kb;r.Su=Math.min(r.Su,kb);}else r.C=adv(M.rw,Math.max(r.Su,now),Math.max(0,(src.run||0)-workIn(M.rw,r.Su,now)));
+        if(!isFinite(r.C)){bitissizKoy(o,M);continue;}
+        r.lot1=Math.max(r.Su,src.lot1||r.Su);
         if(r.C>now+1e-9)surenKoy(r);}
       pins.push(r);continue;}
     const kr=kilitYeri(o,st.locks&&st.locks[o.id],cx);if(kr){kilitler.push(kr);continue;}
@@ -1044,11 +1056,11 @@ function schedule(st,mode,base,opt={}){
       /* 3519-1 a: plana göre süren iş yerinde ve başlangıcında kalır, işleme süresi adımın bugünkü verisinden yenilenir. Tabandaki süre
          planın kurulduğu andaki adedindir: emir bölününce ya da adedi düzeltilince iş eski süresiyle kalır, plan bitişi yanlış gösterirdi.
          Ayar yapılmış sayılır, tabandaki süresiyle kalır. Yenilenen bitiş şimdiyi aşmıyorsa iş bitmiş sayılmaz (kaydı yok): saati geçmiş
-         iş gibi şimdiden sonraya yeniden dizilir. */
+         iş gibi şimdiden sonraya yeniden dizilir; tezgâhında süresine yetecek çalışma saati kalmamış iş de öyle (4869). */
       const M=cx.M[b.m],c=M&&o.c.find(x=>x.m===b.m&&!x.fas);
       const run=c?(o.fai?Math.max(0,c.run-c.cyc):c.run):b.run,yeni=Math.abs(run-b.run)>1e-6;
       if(M&&(hit||yeni||uzar)){const Su=adv(M.sw,b.S,b.su),C=adv(M.rw,Su,run);
-        if(yeni&&!(C>now+1e-9)){gecmis.add(o.id);continue;}
+        if(!isFinite(C)||(yeni&&!(C>now+1e-9))){gecmis.add(o.id);continue;}
         const r={...b,run,Su,C,lot1:yeni?Math.min(C,adv(M.rw,Su,Math.min(run,ilkRun(o,c,cx)))):Math.min(C,b.lot1),pin:1};
         if(hit||(uzar&&!yeni))r.kesik=1;
         surenBitis[b.m]=Math.max(surenBitis[b.m]||0,C);surenKoy(r);
@@ -1089,7 +1101,9 @@ function schedule(st,mode,base,opt={}){
     kilitKoy(cx,ctx,{id,job:cx.byId[id].job,m:a.m,S:a.S,Su:a.S,C:a.C,lot1:a.lot1!=null?Math.min(a.C,a.lot1):a.C,su:0,run:a.C-a.S,pin:1,kilit:1,why:{t:'sabit'}});}
   /* Tabandaki sırayı izleyen kiplerde iş zaten kilitten önceki yerindedir; yeri yalnız baştan dağıtımda ayrılır. */
   if(mode==='dagit')kilitZincirleri(cx,ctx,kilitler,opt,base);
-  const U=new Set(cx.ops.filter(o=>!ctx.P[o.id]&&o.c.length).map(o=>o.id));
+  const U=new Set(cx.ops.filter(o=>!ctx.P[o.id]&&!ctx.bitissiz.has(o.id)&&o.c.length).map(o=>o.id));
+  /* 4869: bitişi bilinmeyen işin ardılları baştan düşer; tezgâh sırasının başında kalsalardı arkalarındaki işler sırasını yitirirdi */
+  if(ctx.bitissiz.size){const l=[...ctx.bitissiz];for(let i=0;i<l.length;i++)for(const [id] of cx.succ[l[i]]||[])if(U.delete(id)){ctx.fail.push(id);ctx.neden[id]={kod:'oncul',oncul:l[i]};l.push(id);}}
   /* 3793: otomatik bölmenin payı önceki payı yerleşince (ya da yerleşemeyince) hazırdır; sıra predBound'da */
   const ready=o=>o.pr.every(([p])=>ctx.P[p])&&(!o.oncekiPay||!!ctx.P[o.oncekiPay]||!U.has(o.oncekiPay));
   /* 763: adaylardan birinin bedeli bilinmiyorsa (saat ücreti ya da fason fiyatı boş) o adımda bedel kıyaslanmaz; boş bedel 0 sayılsaydı

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import type { Db } from './db.ts';
-import { islemKilidiAl, islemKilidiDene, ozetliKilitAl, ozetliKilitDene, semaliKilitAnahtariSql } from './kilit.ts';
+import { islemKilidiAl, islemKilidiDene, ortakIslemKilidiAl, ozetliKilitAl, ozetliKilitDene, semaliKilitAnahtariSql } from './kilit.ts';
 import { testSemasiAc } from './test-vt.ts';
 import type { TestVeritabani } from './test-vt.ts';
 
@@ -70,6 +70,19 @@ describe('işlem kilidi şema kapsamlıdır', () => {
       assert.equal(await dene(ka, 'deneme'), true);
     });
     assert.equal(await ozetliDene(ka, 'deneme'), true);
+  });
+
+  test('ortak kilit ortak alanı bekletmez, tek alanla birbirini dışlar; başka şemayı engellemez', async () => {
+    if (!a || !b) throw new Error('kurulum yok');
+    const [ka, kb] = [a, b];
+    await tutarken(ka, (db) => ortakIslemKilidiAl(db, 'deneme'), async () => {
+      await ka.vt.tx((db) => ortakIslemKilidiAl(db, 'deneme'));
+      assert.equal(await dene(ka, 'deneme'), false);
+      assert.equal(await dene(kb, 'deneme'), true);
+    });
+    await tutarken(ka, (db) => islemKilidiAl(db, 'deneme'), async () => {
+      await assert.rejects(ka.vt.tx(async (db) => { await db.sorgu("SET LOCAL lock_timeout = '200ms'"); await ortakIslemKilidiAl(db, 'deneme'); }));
+    });
   });
 
   test('anahtar ifadesi pg_locks satırıyla eşleşir (testlerin bekleyen kilidi bulması için)', async () => {

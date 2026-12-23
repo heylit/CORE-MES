@@ -102,6 +102,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const sira = new Set();
   /* 168 b: vardiyası tanımsız tezgâhın işi yerleşmez ama komutu durdurmaz; plan uyarıyla boş bırakır */
   const vardiyasiz = [];
+  /* 4869: yerleşmeyen bu iş bitmiş sayılmaz; ardılı onu bekler (981 a-1). İşlem kimliği -> tezgâh */
+  const yersiz = {};
   /* arıza denemesindeki makine vardiyasız değildir: 'yeni' kipte işi başka adaya gider, 'sabit' kipte yerleşmez */
   const arizali = new Set((istek.kapaliMakineler || []).map(String));
   const takvimsiz = m => { const M = cx.M[String(m)]; return !arizali.has(String(m)) && !!M && M.rw.length === 0; };
@@ -111,7 +113,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     const id = opOf[a]; if (kalaniYok.has(id)) return;
     if (!id || !cx.byId[id]) { yerlesmeyen.push(a); return; }
     const m = q.m(a);
-    if (takvimsiz(m)) { vardiyasiz.push(a); return; }
+    if (takvimsiz(m)) { vardiyasiz.push(a); yersiz[id] = m; return; }
     const S = frz + 1 + i * 1e-3 + mi * 1e-7;
     ops[id] = { id, job: cx.byId[id].job, m, S, C: S + 1e-7 };
     sira.add(id);
@@ -153,9 +155,12 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   }
   for (const id in yeri) { const y = Object.assign({}, yeri[id], { lot1: Math.min(yeri[id].C, lotu[id]) }); if (y.S < st.now - 1e-9) st.gercek[id] = y; else sabitYer[id] = y; }
   st.sabitYer = sabitYer;
+  st.yersiz = yersiz;
   /* istekte geçmeyen adım: şimdi bitmiş; motor onu yalnız ardılının öncülü olarak görür. Fason adım ise (CA-2) öncülünden sonra döner:
      kuyruktaki ardılı onu bekler. */
   for (const o of cx.ops) {
+    if (o.asil && yersiz[o.asil]) yersiz[o.id] = yersiz[o.asil];
+    if (yersiz[o.id]) continue;
     /* 1952 iş 2b: kuyruktaki adımın motorca açılan payları (engine.js compile, o.asil) kuyruktadır; bitmiş sayılmaz */
     if (sira.has(o.id) || (o.asil && sira.has(o.asil)) || st.gercek[o.id] || sabitYer[o.id] || !o.c.length) continue;
     if (o.c.every(x => x.fas) && (cx.FS[o.c[0].m.slice(1)] || {}).hemen) {

@@ -582,6 +582,7 @@ export const emirAparatCikislari = (db: Db, malzemeIdler: readonly number[]) => 
 export type { AlanTeslimOlayi } from './sorgular.ts';
 export const alanTeslimOlaylari = (db: Db, malzemeIdler: readonly number[]) => sorgular.alanTeslimOlaylari(db, malzemeIdler);
 export const takimKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[]) => sorgular.malzemeKonumTurToplamlari(db, malzemeIdler);
+export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.kullanilabilirRafAdetleri(db, malzemeIdler);
 export const alandakiTakimlar = (db: Db, malzemeIdler: readonly number[]) => sorgular.alandakiTakimlar(db, malzemeIdler);
 export const takimEsikleri = (db: Db, malzemeIdler: readonly number[]) => sorgular.takimEsikleri(db, malzemeIdler);
 export type { TakimCikisi, TakimIadesi } from './servis/takim.ts';

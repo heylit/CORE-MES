@@ -18,6 +18,9 @@ import { SABIT_HURDA_KODLARI } from '../durus-nedenleri/disari.ts';
 // Rol retlerinde modül adı geçmez: Üretim Terminali'ndeki operatör "Üretim Hazırlık rolünüz" sözünü kendi rolünün adı sanar (G1).
 export const ILETILER = {
   rolYok: 'Üretim için rolünüz yok.',
+  cagriIletisiMetni: 'Çağrı mesajı boş ya da 200 karakterden uzun olamaz.',
+  cagriAlicisiYok: 'Bu ekipte bildirim alacak kişi yok; başka yoldan haber verin.',
+  cagriIletisiKapali: 'Çağrı kapanmış ya da bulunamadı; mesaj gönderilmedi.',
   cihazBagiYetkisi: 'Cihazı istasyona ve makineye yalnız istasyon yönetimi yetkisi olan bağlar.',
   cihazIstasyonuYok: 'Bu istasyon bulunamadı.',
   cihazMakinesiYok: 'Bu makine seçilen istasyonda değil.',
@@ -1795,6 +1798,28 @@ export function cagriBildirimi(govde: Readonly<Record<string, unknown>>): CagriB
   const metin = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
   const yer = metin(mc) ?? metin(machine);
   return yer === null ? null : { ekip, yer, not: metin(note), cagriKimligi: callId };
+}
+
+// 4876: açık çağrıya operatörün iletisi: ayrı kayıt (phase 'msg') ya da kapanışın notu (tek kayıt olduğu için kapanışla yarışmaz). Ekip ve yer
+// istemciden değil açılış kaydından gelir. Kapanmış ya da vardiyadan eski çağrının alıcısı kalmamıştır; ileti sessiz kaybolmasın diye reddedilir.
+export const AZAMI_CAGRI_ILETISI = 200;
+const CAGRI_ILETISI_OMRU_MS = 12 * 3_600_000;
+export interface CagriAsamasi { cid: string | null; asama: string | null; kisiId: number; zaman: Date; govde: Readonly<Record<string, unknown>> }
+export interface CagriIletisi { cagri: CagriBildirimi; metin: string; ustlenenler: number[]; bildirilir: boolean; kapandi: boolean; acilis: Readonly<Record<string, unknown>> }
+export const cagriIletisiMi = (govde: Readonly<Record<string, unknown>>): boolean =>
+  govde['phase'] === 'msg' || (govde['phase'] === 'done' && typeof govde['note'] === 'string' && govde['note'].trim() !== '');
+export function cagriIletisi(govde: Readonly<Record<string, unknown>>, asamalar: readonly CagriAsamasi[], simdi: number): CagriIletisi | { ret: 'cagriIletisiMetni' | 'cagriIletisiKapali' } {
+  const metin = typeof govde['note'] === 'string' ? govde['note'].trim() : '';
+  if (metin === '' || metin.length > AZAMI_CAGRI_ILETISI) return { ret: 'cagriIletisiMetni' };
+  const oncekiler = asamalar.filter((a) => a.cid !== govde['cid']);
+  const acilis = oncekiler.find((a) => a.asama === 'open');
+  const cagri = acilis === undefined ? null : cagriBildirimi(acilis.govde);
+  if (acilis === undefined || cagri === null || simdi - acilis.zaman.getTime() >= CAGRI_ILETISI_OMRU_MS || oncekiler.some((a) => a.asama === 'done' || a.asama === 'cancel')) {
+    return { ret: 'cagriIletisiKapali' };
+  }
+  const ustlenenler = [...new Set(oncekiler.filter((a) => a.asama === 'ack').map((a) => a.kisiId))];
+  // Bilgi iletisi ("bekliyorum") üstlenen yokken bütün ekibe acil bildirim açmaz; kayıtta ve bantta kalır.
+  return { cagri, metin, ustlenenler, bildirilir: ustlenenler.length > 0 || govde['sessiz'] !== true, kapandi: govde['phase'] === 'done', acilis: acilis.govde };
 }
 
 export const KONUMLU_KAYITLAR: ReadonlySet<ArkonKayitTuru> = new Set<ArkonKayitTuru>(['events', 'counts', 'meas', 'calls']);

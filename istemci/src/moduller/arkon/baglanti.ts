@@ -399,6 +399,7 @@ export function reddiBildirimi(yontem: string, yol: string, cevap: Cevap): strin
   if (ilk === 'blob' && ikinci === 'missing') return null;
   const hata = (cevap.govde as { error?: unknown } | undefined)?.error;
   const neden = typeof hata === 'string' && hata !== '' ? hata : `HTTP ${cevap.durum}`;
+  if (ilk === 'log' && ikinci === 'calls') return `Çağrı iletilemedi: ${neden}`;
   return `${NE_YAZILDI[ilk]} kaydedilmedi${ikinci === undefined ? '' : ` (${ikinci})`}: ${neden}`;
 }
 

@@ -376,7 +376,7 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     cizdir();
     await tablo();
     expect((screen.getByRole('button', { name: 'Süre öner' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Parça kartı yok: benzer parça ve süre önerisi kartın 3B modelinden bulunur.')).toBeTruthy();
+    expect(screen.getByText('Parça kartı yok: benzer parça, süre ve takım önerisi kartın 3B modelinden bulunur.')).toBeTruthy();
   });
 
   it('Süre öner: elle ayar korunur, seçilen birim hücreye yazılır ve değişti sayılır; Kaydet önerilen değeri taşır; kaydetmeden istek yok', async () => {

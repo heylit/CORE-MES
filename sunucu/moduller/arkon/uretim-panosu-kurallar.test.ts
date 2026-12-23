@@ -97,6 +97,8 @@ describe('üretim panosu: çağrı, bakım, sapma, hazırlık', () => {
       k('iptal', 'open', -50), k('iptal', 'cancel', -40), k('acilissiz', 'ack', -10), k('bayat', 'open', -12 * 60),
     ], yerler, SIMDI);
     assert.deepEqual(l.map((c) => [c.id, c.makineId, c.ustlenildi, c.yukseltildi]), [['eski', 11, true, true], ['yeni', 11, false, false]]);
+    const temel = [{ ...k('yeni', 'open', -5), note: 'Takım kırıldı' }];
+    assert.deepEqual(acikCagrilar([{ ...k('yeni', 'msg', -6), note: 'Acil' }, ...temel, { ...k('yeni', 'msg', -1), note: 'Acil' }], yerler, SIMDI), acikCagrilar(temel, yerler, SIMDI), '4876: mesaj çağrının hâlini ve notunu değiştirmez');
   });
   test('bakım: kapanan arıza ve kapalı plan gelmez; hiç yapılmamış plan gecikmiştir ve tarihi yazılmaz', () => {
     const gun = 86_400_000;

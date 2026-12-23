@@ -189,6 +189,41 @@ describe('bağlantı yokken verilen lot kararı (4724)', () => {
     expect(yazimlar.filter((y) => y.lotKarari && !y.lotKarari['kayit'])).toHaveLength(1);
   });
 
+  it('karar gittikten sonra süren ilerleme yazımı sırasında okunan kopyada karar yoktur; yazım bitince kayıtlı karar gelir (4907)', async () => {
+    let birak = (): void => {}, kararYolda = (): void => {};
+    const kapi = new Promise<void>((r) => { birak = r; }), yolda = new Promise<void>((r) => { kararYolda = r; });
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (girdi: string, ayar?: { method?: string; body?: string }) => {
+      if (ayar?.method === 'PUT') { if ((JSON.parse(ayar.body!) as Belge).lotKarari) kararYolda(); else await kapi; }
+      return asil(girdi, ayar);
+    }));
+    const d = await ac();
+    await oku(d);
+    const karar = d.DB.put('results', { id: 'r1', state: 'running', lotKarari: KARAR });
+    await yolda;
+    const ilerleme = d.DB.put('results', { id: 'r1', state: 'done' });
+    await karar;
+    expect(sunucu.d.lotKarari).toMatchObject({ kayit: { no: 'LOT-DENEME-1' } });
+    expect((await oku(d)).lotKarari).toBeUndefined();
+    birak();
+    await ilerleme;
+    expect((await oku(d)).lotKarari).toMatchObject({ at: 7, kayit: { no: 'LOT-DENEME-1' } });
+  });
+
+  it.each([['kararın', true], ['ilerlemenin', false]] as const)('%s reddi: ret olayı yalnız düşen yazım kararı taşıyorsa kararı söyler (4907)', async (_ad, karar) => {
+    const olaylar: Record<string, unknown>[] = [];
+    const f = (e: Event): void => { olaylar.push((e as CustomEvent<Record<string, unknown>>).detail); };
+    window.addEventListener('arkon-kayit-reddedildi', f);
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (girdi: string, ayar?: { method?: string; body?: string }) =>
+      (ayar?.method === 'PUT' ? new Response(JSON.stringify({ error: 'Deneme reddi' }), { status: 400 }) : asil(girdi, ayar))));
+    const d = await ac();
+    await oku(d);
+    await expect(d.DB.put('results', { id: 'r1', state: 'running', ...(karar ? { lotKarari: KARAR } : {}) })).rejects.toThrow('Deneme reddi');
+    window.removeEventListener('arkon-kayit-reddedildi', f);
+    expect(olaylar).toEqual([{ store: 'results', id: 'r1', msg: 'Deneme reddi', ...(karar ? { kararAt: 7 } : {}) }]);
+  });
+
   it('araya başka kişi girerse onun oturumuyla gönderilmez, kaybolmaz; kararı veren dönünce gider', async () => {
     await karardanSonraIlerle();
     bagli = true;
