@@ -569,14 +569,19 @@ export async function emriStoktanOnceKilitle(db: Db, emirId: number | null): Pro
 }
 // 4862: emirler, üstleri ve katıldıkları emirlerle (zincirle) birlikte tek sırada kilitlenir; birleşme ve sayım da üstten kola kilitler. Kolun
 // parçasını katıldığı emir kullanır: kolun eksisi kapanırken o emrin çıkışı yeniden yazılabilir. Dönen: kilitlenen emir ve katıldığı.
-export async function ustleriyleStoktanOnceKilitle(db: Db, emirIdler: readonly number[]): Promise<Map<number, number | null>> {
+// katilanlar: verilen emirlere katılmış kollar da kilitlenir.
+export async function ustleriyleStoktanOnceKilitle(db: Db, emirIdler: readonly number[], g: { katilanlar?: true } = {}): Promise<Map<number, number | null>> {
   if (emirIdler.length === 0) return new Map();
   const r = await db.sorgu<{ id: number; katildigi: number | null }>(
-    `WITH RECURSIVE z(id) AS (
+    `WITH RECURSIVE a(id) AS (
        SELECT unnest($1::int[])
        UNION
+       SELECT e.id FROM a JOIN uretim_emri e ON e.birlestigi_emir_id = a.id WHERE $2::boolean),
+     z(id) AS (
+       SELECT a.id FROM a
+       UNION
        SELECT k.id FROM z JOIN uretim_emri e ON e.id = z.id CROSS JOIN LATERAL (VALUES (e.ust_emir_id), (e.birlestigi_emir_id)) k(id) WHERE k.id IS NOT NULL)
-     SELECT e.id, e.birlestigi_emir_id AS katildigi FROM uretim_emri e WHERE e.id IN (SELECT z.id FROM z) ORDER BY e.id FOR KEY SHARE`, [[...emirIdler]]);
+     SELECT e.id, e.birlestigi_emir_id AS katildigi FROM uretim_emri e WHERE e.id IN (SELECT z.id FROM z) ORDER BY e.id FOR KEY SHARE`, [[...emirIdler], g.katilanlar === true]);
   return new Map(r.map((x) => [x.id, x.katildigi]));
 }
 
