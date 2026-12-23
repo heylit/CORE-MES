@@ -15,7 +15,8 @@ const uc = [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, ins: [] }),
 const fason = adimOrnegi({ id: 'o40', seq: 40, opNo: 40, ins: [], stationId: null, fasonId: '5', fason: true, setup: null, proc: null, cycle: null, terminGun: null });
 
 // Sunucu yeni adıma OP numarası verir ve kimliğini `o<OP no>` yapar. taslakta: açılışta taslak revizyon vardır.
-const kur = (adimlar: Adim[], { taslakta = false, kisi = YONETICI } = {}) => {
+// numarala: gerçek sunucu gibi her kayıtta OP numarası (ve kimlik) sıradan yeniden dizilir.
+const kur = (adimlar: Adim[], { taslakta = false, kisi = YONETICI, numarala = false } = {}) => {
   const kayitlar: Govde[] = [];
   let taslak: Adim[] | null = taslakta ? adimlar : null;
   let surum = 1;
@@ -33,7 +34,7 @@ const kur = (adimlar: Adim[], { taslakta = false, kisi = YONETICI } = {}) => {
         kayitlar.push(govde);
         surum += 1;
         taslak = govde.adimlar.map((x, i) => {
-          const opNo = (x.opNo as number | undefined) ?? 100 + i;
+          const opNo = numarala ? (i + 1) * 10 : (x.opNo as number | undefined) ?? 100 + i;
           return adimOrnegi({ id: `o${String(opNo)}`, seq: (i + 1) * 10, opNo, setup: x.ayarSuresiDk as number, proc: x.islemSuresiDk as number, ins: i === 0 ? uc[0]!.ins : [] });
         });
         return json(200, { id: 72, durum: 'taslak', surum });
@@ -197,6 +198,30 @@ describe('4878 adım tablosu: toplu değişiklik', () => {
     expect(sureler(tablo)).toEqual(['6', '7', '5']);
   });
 
+  it('taşıma kaydedilip OP numaraları yeniden dizilince işaret aynı adımda kalır', async () => {
+    const { kayitlar } = kur([uc[0]!, { ...uc[1]!, proc: 6 }, { ...uc[2]!, proc: 7 }], { taslakta: true, numarala: true });
+    const { tablo } = await tabloAc();
+    const isaretliSure = () => [...tablo.querySelectorAll('tbody tr')].filter((x) => x.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked)
+      .map((x) => x.querySelector<HTMLInputElement>('[data-alan="proc"]')?.value);
+    isaretle(tablo, 20);
+    for (const [n, yon, sira] of [[1, 'yukarı', ['6', '5', '7']], [2, 'aşağı', ['5', '6', '7']], [3, 'aşağı', ['5', '7', '6']], [4, 'yukarı', ['5', '6', '7']]] as const) {
+      fireEvent.click(within(cubuk(tablo)).getByRole('button', { name: `İşaretli adımları ${yon} taşı` }));
+      await waitFor(() => { expect(kayitlar).toHaveLength(n); }, BEKLE);
+      await sessiz(150);
+      expect(sureler(tablo)).toEqual(sira);
+      expect(isaretliSure(), `${String(n)}. kayıt`).toEqual(['6']);
+    }
+    fireEvent.click(within(cubuk(tablo)).getByRole('button', { name: 'İşaretli adımları yukarı taşı' }));
+    await waitFor(() => { expect(kayitlar).toHaveLength(5); }, BEKLE);
+    await sessiz(150);
+    fireEvent.keyDown(tablo, { key: 'z', ctrlKey: true });
+    await waitFor(() => { expect(sureler(tablo)).toEqual(['5', '6', '7']); }, BEKLE);
+    expect(isaretliSure(), 'geri alma').toEqual(['6']);
+    await waitFor(() => { expect(kayitlar).toHaveLength(6); }, BEKLE);
+    // Sunucuda OP 10 artık 6 dakikalık adımdır: geri alma numaraları adımlarıyla gönderir.
+    expect(kayitlar[5]?.adimlar.map((x) => [x.opNo, x.islemSuresiDk])).toEqual([[20, 5], [10, 6], [30, 7]]);
+  }, 20000);
+
   it('reddedilen: yürürlükteyken toplu silme yazmaz, taslak ister', async () => {
     const { istekler } = kur(uc);
     const { tablo } = await tabloAc();
@@ -204,6 +229,18 @@ describe('4878 adım tablosu: toplu değişiklik', () => {
     fireEvent.click(within(cubuk(tablo)).getByRole('button', { name: 'Sil' }));
     expect(await screen.findByText(/önce taslak aç/)).toBeTruthy();
     expect(sureler(tablo)).toHaveLength(3);
+    await sessiz(1000);
+    expect(rotaYazmalari(istekler)).toEqual([]);
+  });
+
+  it('reddedilen: yürürlükteyken toplu taşıma yazmaz, taslak ister', async () => {
+    const { istekler } = kur([uc[0]!, { ...uc[1]!, proc: 6 }, uc[2]!]);
+    const { tablo } = await tabloAc();
+    const once = sureler(tablo);
+    isaretle(tablo, 20);
+    fireEvent.click(within(cubuk(tablo)).getByRole('button', { name: 'İşaretli adımları yukarı taşı' }));
+    expect(await screen.findByText(/önce taslak aç/)).toBeTruthy();
+    expect(sureler(tablo)).toEqual(once);
     await sessiz(1000);
     expect(rotaYazmalari(istekler)).toEqual([]);
   });

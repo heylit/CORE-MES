@@ -72,6 +72,21 @@ describe('taşıma kaydedilince adımın kimliği', () => {
     expect(cift(s.taslak)).toEqual(['bir:5', 'uc:7']);
   }, 20000);
 
+  it('kayıt sürerken panelde yazılan yarım değer ve imleç kalır', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 20); tasi(b, 'ArrowLeft');
+    const alan = islem(b);
+    alan.focus();
+    fireEvent.change(alan, { target: { value: '12' } });
+    await kaydi(s, 1);
+    expect(document.activeElement).toBe(alan);
+    expect(alan.value).toBe('12');
+    fireEvent.blur(alan);
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['iki:12', 'bir:5', 'uc:7']);
+  }, 20000);
+
   it('kayıtta silinen adım geri alınınca başka adımın yerine geçmez', async () => {
     const s = kur(true);
     const b = await ac();
