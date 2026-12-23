@@ -105,7 +105,7 @@ describe('4878 geniş ürün seçimi', () => {
     const { bolge } = await ac(YONETICI, { durum: urunlu() });
     fireEvent.keyDown(bolge, { key: '/' });
     const liste = await screen.findByRole('listbox', { name: 'Şemadaki ürün' });
-    expect(within(liste).getByRole('option', { name: /ORN-0013/ }).textContent).toMatch(/1 adım2 eksik/);
+    expect(within(liste).getByRole('option', { name: /ORN-0013/ }).textContent).toMatch(/1 adım2 rota eksiği/);
     fireEvent.click(screen.getByRole('button', { name: 'Eksiği olan' }));
     expect(within(liste).getAllByRole('option')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Taslak ve onayda' }));

@@ -119,7 +119,6 @@ function UrunSecimListesi({ urunler, duzen, deger, sec }: { urunler: readonly Ma
       </ul>
       {liste.length === 0 && <p className="tc-ksecici-ipucu">Aramaya uyan yok.</p>}
       {sonlar.length + gerisi.length > liste.length && <p className="tc-ksecici-ipucu">İlk {EN_COK_SATIR} gösteriliyor; aramayı daraltın.</p>}
-      {satirlar.some((s) => s.eksik > 0) && <p className="tc-ksecici-ipucu tc-rr1-urunsec-not">Eksik sayısına talimat girmez; talimat ürün açılınca sayılır.</p>}
     </>
   );
 }
@@ -137,7 +136,7 @@ function UrunSatiri({ s, kimlik, secili, etkin, baslik, sec, uzerinde }: {
         <Rozet ton={s.ton} gorunum="cizgi">{s.durum}</Rozet>
         <small className="tc-ksecici-ipucu">{s.adim > 0 ? `${String(s.adim)} adım` : ''}</small>
         <small className={s.eksik > 0 ? 'tc-rr1-urunsec-eksik' : 'tc-ksecici-ipucu'}>
-          {s.eksik > 0 ? `${String(s.eksik)} eksik` : ''}
+          {s.eksik > 0 ? `${String(s.eksik)} rota eksiği` : ''}
         </small>
       </li>
     </>
