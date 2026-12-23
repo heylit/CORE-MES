@@ -19,6 +19,11 @@ import { kodDizisi } from './tesis.ts';
 import { ESKI_SURUM_UYARISI } from './tesisVerisi.ts';
 import { rotalar } from './rotalar.tsx';
 
+// Excel dosyasını okuyan pencerenin kendi testi ortaktadır; burada yalnız bölümün yazma işlevi çağrılır.
+vi.mock('../../ortak/excel/ExcelPenceresi.tsx', () => ({
+  ExcelPenceresi: ({ yaz }: { yaz: (satirlar: [], kimlik: string) => Promise<unknown> }) => <button type="button" onClick={() => { void yaz([], 'k'); }}>Dosyayı yaz</button>,
+}));
+
 const YONETICI: Kullanici = { id: 1, ad: 'Deneme Yönetici', islemler: ['sayfa.istasyonlar', ...ISTASYON_YAZMA_ISLEMLERI] };
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['sayfa.istasyonlar'] };
 
@@ -1682,12 +1687,51 @@ describe('yetkinlik matrisi', () => {
     expect(sutun.getAttribute('title')).toBe('T-01 Torna Bir');
     expect(within(tablo).getByRole('columnheader', { name: /Torna Hattı/ }).getAttribute('title')).toBe('TORNA Torna Hattı');
     fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+    const soru = await screen.findByRole('dialog', { name: 'T-01 Torna Bir: 1 kişiye yetkinlik verilsin mi?' });
+    expect(within(soru).getByText('Deneme Yeni')).toBeTruthy();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Yetkinlik ver' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toEqual({ yontem: 'POST', yol: '/kisi-yetkinlikleri/toplu', govde: { degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: true }] } });
     await waitFor(() => { expect(screen.getByRole('table', { name: 'Yetkinlik matrisi' }).getAttribute('aria-busy')).toBe('false'); });
     fireEvent.click(within(tablo).getByLabelText('Deneme Usta T-01 yetkinliği'));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
     expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 5, istasyonId: 10, yetkin: false }] });
+  });
+
+  it('4964: vazgeçilen toplu değişiklik yazılmaz; yapılan "Geri al" ile döner, arada hücre değişince geri alma kalkar', async () => {
+    const cagrilar = sunucuKur(YONETICI);
+    goster(<Istasyonlar />, '/istasyonlar/yetkinlik');
+    const tablo = await screen.findByRole('table', { name: 'Yetkinlik matrisi' });
+    const sutun = async (dugme: string) => {
+      fireEvent.click(within(tablo).getByLabelText('T-01 sütununun hepsi'));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: dugme }));
+    };
+    await sutun('Vazgeç');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(POSTLAR(cagrilar)).toHaveLength(0);
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByText('T-01 Torna Bir: 1 kişiye yetkinlik verildi.')).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
+    await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(2); });
+    expect(POSTLAR(cagrilar)[1]?.govde).toEqual({ degisiklikler: [{ kisiId: 7, istasyonId: 10, yetkin: false }], makineler: [] });
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+    expect(await screen.findByText('Geri alındı.')).toBeTruthy();
+
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    fireEvent.click(within(tablo).getByLabelText('Deneme Usta T-01 yetkinliği'));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
+
+    await waitFor(() => { expect(tablo.getAttribute('aria-busy')).toBe('false'); });
+    await sutun('Yetkinlik ver');
+    expect(await screen.findByRole('button', { name: 'Geri al' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yetkinlik: diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Excel ile toplu giriş' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dosyayı yaz' }));
+    await waitFor(() => { expect(screen.queryByRole('button', { name: 'Geri al' })).toBeNull(); });
   });
 
   it('563 c: makine düzeyinde yalnız istasyonda yetkin kişinin makine hücresi açılır; değişiklik toplu uca makine olarak gider', async () => {

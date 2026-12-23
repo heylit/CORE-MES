@@ -356,8 +356,12 @@ export const panoOzetiCevabi = z.object({
 export const yetkinlikGovdesi = z.object({ istasyonIdleri: z.array(kimlik).max(500) });
 // 565 a: yetkinlik matrisinde toplu aç ve kapat (satır ya da sütun); her kişinin listesi tek uçtaki gibi fark olarak yazılır, hepsi ya da hiçbiri.
 // 563 c: makine sütunları da aynı uçtan gider; istasyon değişiklikleri önce uygulanır (istasyonu ve makinesi birlikte açılabilsin).
+// 4964: bitiş ve dayanak yalnız yeni verilen yetkinliğe yazılır (toplu kaldırma geri alınınca kaybolmasın); zaten var olanın ayrıntısı değişmez.
 export const yetkinlikTopluGovdesi = z.object({
-  degisiklikler: z.array(z.object({ kisiId: kimlik, istasyonId: kimlik, yetkin: z.boolean() })).max(2000).prefault([]),
+  degisiklikler: z.array(z.object({
+    kisiId: kimlik, istasyonId: kimlik, yetkin: z.boolean(),
+    gecerlilikBitis: tarihSemasi.nullable().optional(), dayanak: z.string().trim().max(300).nullable().optional(),
+  })).max(2000).prefault([]),
   makineler: z.array(z.object({ kisiId: kimlik, makineId: kimlik, yetkin: z.boolean() })).max(2000).prefault([]),
 }).refine((g) => g.degisiklikler.length + g.makineler.length > 0, 'En az bir değişiklik gerekli.');
 // 563 c: kişinin bakabildiği makineler; yalnız yetkin olduğu istasyonun makineleri. Liste tümden yazılır, fark deftere girer.

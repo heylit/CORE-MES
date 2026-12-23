@@ -755,14 +755,15 @@ export async function yetkinlikBelirle(db: Db, verenKisiId: number, kisiId: numb
 // 565 a: matristen toplu değişiklik. Kişi başına mevcut liste değişiklikle birleşir ve tek kişi ucunun yolundan yazılır (aynı denetim, aynı defter);
 // biri reddedilirse transaction hepsini geri alır.
 export async function yetkinlikleriTopluBelirle(
-  db: Db, verenKisiId: number, degisiklikler: readonly { kisiId: number; istasyonId: number; yetkin: boolean }[],
+  db: Db, verenKisiId: number, degisiklikler: readonly ({ kisiId: number; istasyonId: number; yetkin: boolean } & YeniYetkinlikAyrintisi)[],
   makineler: readonly { kisiId: number; makineId: number; yetkin: boolean }[] = [],
 ): Promise<({ kisiId: number } & KisiYetkinligi)[]> {
   const bayrakli = await kisiBayrakliMi(db, verenKisiId);
   for (const [kisiId, l] of yetkinlikDegisiklikleri(degisiklikler)) {
     if (!kendiKisitiniYazabilirMi(verenKisiId, kisiId, bayrakli)) throw yetkiYok();
     const mevcut = (await sorgular.yetkinlikAyrintilari(db, kisiId)).map((s) => s.istasyonId);
-    await yetkinlikYaz(db, verenKisiId, kisiId, yetkinlikUygula(mevcut, l));
+    const ayrintilar = new Map(degisiklikler.filter((d) => d.kisiId === kisiId).map((d) => [d.istasyonId, d]));
+    await yetkinlikYaz(db, verenKisiId, kisiId, yetkinlikUygula(mevcut, l), ayrintilar);
   }
   for (const [kisiId, l] of kisiBasinaDegisiklik(makineler.map((d) => ({ kisiId: d.kisiId, hedefId: d.makineId, yetkin: d.yetkin })))) {
     if (!kendiKisitiniYazabilirMi(verenKisiId, kisiId, bayrakli)) throw yetkiYok();
@@ -772,8 +773,12 @@ export async function yetkinlikleriTopluBelirle(
   return yetkinlikler(db);
 }
 
+interface YeniYetkinlikAyrintisi { gecerlilikBitis?: string | null | undefined; dayanak?: string | null | undefined }
+
 // Örnek veri yükleyicisi bir kullanıcı adına yazmaz; kurulumdaki sorumlu kendisine de yetkinlik verir.
-export async function yetkinlikYaz(db: Db, verenKisiId: number, kisiId: number, istenen: readonly number[]): Promise<KisiYetkinligi> {
+export async function yetkinlikYaz(
+  db: Db, verenKisiId: number, kisiId: number, istenen: readonly number[], ayrintilar: ReadonlyMap<number, YeniYetkinlikAyrintisi> = new Map(),
+): Promise<KisiYetkinligi> {
   if (!(await kisiVarMi(db, kisiId))) throw bulunamadi(KISI_YOK);
   const idler = tekrarsiz(istenen);
   const mevcutSatirlar = await sorgular.kisiYetkinlikleriniKilitle(db, kisiId);
@@ -783,8 +788,9 @@ export async function yetkinlikYaz(db: Db, verenKisiId: number, kisiId: number, 
   }
   const { eklenen, kaldirilan } = yetkinlikFarki(mevcut, idler);
   for (const istasyonId of eklenen) {
-    await sorgular.yetkinlikEkle(db, kisiId, istasyonId, verenKisiId);
-    await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'ver', gecerlilikBitis: null, dayanak: null, degistirenKisiId: verenKisiId });
+    const ayrinti = { gecerlilikBitis: ayrintilar.get(istasyonId)?.gecerlilikBitis ?? null, dayanak: ayrintilar.get(istasyonId)?.dayanak || null };
+    await sorgular.yetkinlikEkle(db, kisiId, istasyonId, verenKisiId, ayrinti);
+    await sorgular.yetkinlikGecmisiYaz(db, { kisiId, istasyonId, islem: 'ver', ...ayrinti, degistirenKisiId: verenKisiId });
   }
   for (const istasyonId of kaldirilan) {
     const s = mevcutSatirlar.find((m) => m.istasyonId === istasyonId)!;
