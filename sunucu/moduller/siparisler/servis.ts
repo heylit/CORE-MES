@@ -105,10 +105,20 @@ const kalemRevizyonu = (no: number, r: RevizyonBilgisi | undefined): KalemRevizy
   etiket: r.etiket, yururlukte: r.yururlukteki.no === no, yururluktekiNo: r.yururlukteki.no, yururluktekiKodu: r.yururlukteki.stokKodu, yururluktekiEtiketi: r.yururlukteki.etiket,
 });
 
+// 4827: fazlayı sevkiyat hesaplar ve siparişleri ithal eder; okuma çözücüyle gelir (kablolama).
+export type FazlaliSiparisCozucusu = (db: Db) => Promise<number[]>;
+let fazlaliSiparisler: FazlaliSiparisCozucusu | null = null;
+export const fazlaliSiparisCozucusu = (c: FazlaliSiparisCozucusu | null): void => { fazlaliSiparisler = c; };
+async function fazlalilar(db: Db): Promise<number[]> {
+  if (fazlaliSiparisler === null) throw new Error('Fazla süzgeci için sevkiyat çözücüsü kayıtlı değil (kablolama/siparisler.ts).');
+  return fazlaliSiparisler(db);
+}
+
 export async function siparisListesi(db: Db, sorgu: SiparisListesiSuzgeci): Promise<SayfaliListe<Siparis>> {
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: sorgu.malzemeNo ?? null,
+    yalniz: sorgu.fazla === undefined ? null : await fazlalilar(db),
   };
   return sayfaliListe(sorgu, {
     say: () => sorgular.siparisSay(db, suzgec),
@@ -162,9 +172,11 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
   const suzgec = {
     kalip: aramaKalibi(sorgu.ara), durum: sorgu.durum ?? null, firmaId: sorgu.firmaId ?? null, gizli: await denemeIsaretliKimlikler(db, 'siparis'),
     arsiv: sorgu.arsiv === undefined ? null : sorgu.arsiv === 'evet', malzemeNo: null,
+    yalniz: sorgu.fazla === undefined ? null : await fazlalilar(db),
   };
   const { belgeler: hepsi, senkronOncesi, eksikler } = await logoBekleyenleri(db, 'satis-siparisi', { ara: sorgu.ara ?? '', firmaId: suzgec.firmaId, fiyatGorur });
-  const sekmede = hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
+  // Sipariş olmamış belgenin sevki yoktur; fazla süzgecinde görünmez.
+  const sekmede = sorgu.fazla !== undefined ? [] : hepsi.filter((b) => bekleyenSekmede(b, suzgec.durum, suzgec.arsiv === true));
   const kaynak = (kume: SiparisKumesi | null): sorgular.BirlesikKaynak => ({
     suzgec, siparislerDahil: kume === null || kume === 'eksik', eksikliler: kume === 'eksik' ? [...eksikler.keys()] : null,
     belgeler: sekmede.filter((b) => kume === null || bekleyenKumede(b, kume)).map((b) => ({ logoKayitNo: b.logoKayitNo, no: b.no ?? b.logoNo, tarih: b.tarih, termin: b.termin })),

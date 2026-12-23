@@ -74,13 +74,16 @@ export interface SiparisSuzgeci {
   arsiv: boolean | null;
   // 3854: null süzmez; verilirse yalnız bu kartı kaleminde taşıyanlar.
   malzemeNo: number | null;
+  // 4827: null süzmez; verilirse yalnız bu siparişler.
+  yalniz: readonly number[] | null;
 }
 
 const KOSUL = `WHERE ($1::text IS NULL OR s.no ILIKE $1 OR s.musteri_siparis_no ILIKE $1)
                  AND ($2::text IS NULL OR s.durum = $2) AND ($3::int IS NULL OR s.firma_id = $3) AND NOT (s.id = ANY($4::int[]))
                  AND ($5::boolean IS NULL OR (s.arsiv_an IS NOT NULL) = $5)
-                 AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))`;
-const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo];
+                 AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))
+                 AND ($7::int[] IS NULL OR s.id = ANY($7::int[]))`;
+const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo, s.yalniz === null ? null : [...s.yalniz]];
 
 export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_siparis s ${KOSUL}`, kosulParametreleri(s));
@@ -101,9 +104,9 @@ const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisle
   AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
 const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin FROM siparisler_siparis s ${KOSUL}
-     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
+     AND $8::boolean AND ($9::int[] IS NULL OR s.id = ANY($9::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
   UNION ALL
-  SELECT -x."logoKayitNo", x.no, x.tarih, x.termin FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date)
+  SELECT -x."logoKayitNo", x.no, x.tarih, x.termin FROM jsonb_to_recordset($10::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date)
 )`;
 const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
   sutunlar: { no: 'b.no', siparisTarihi: 'b.siparis_tarihi', termin: 'b.termin IS NULL, b.termin' },
@@ -117,7 +120,7 @@ export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
 }
 export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama)} LIMIT $10 OFFSET $11`,
+    `${BIRLESIK} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama)} LIMIT $11 OFFSET $12`,
     [...birlesikParametreleri(k), dilim.sinir, dilim.atla],
   )).map((r) => r.anahtar);
 }
@@ -132,7 +135,7 @@ export async function logodanAlinanlar(db: Db, idler: readonly number[]): Promis
 
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<SiparisSatiri[]> {
   return db.sorgu<SiparisSatiri>(
-    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $7 OFFSET $8`,
+    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $8 OFFSET $9`,
     [...kosulParametreleri(s), dilim.sinir, dilim.atla],
   );
 }

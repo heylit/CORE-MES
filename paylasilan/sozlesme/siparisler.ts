@@ -154,6 +154,8 @@ export const siparisListesiSorgusu = z.object({
   arsiv: z.enum(['evet', 'hayir']).optional(),
   // 3854: malzeme sayfasının Satış sekmesi; verilirse yalnız bu kartı kaleminde taşıyan siparişler.
   malzemeNo: z.coerce.number<number>().int().positive().max(2147483647).optional(),
+  // 4827: yalnız siparişten fazla sevke alınmış kalemi olanlar (kabul edilmiş fazla dahil).
+  fazla: z.literal('evet').optional(),
 });
 
 // 3438 a: kart ailesinin yürürlükteki kartı; kalem yürürlükteki kartla değilse seçim ona yönlenir.

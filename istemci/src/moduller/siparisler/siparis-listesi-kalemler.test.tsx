@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { SiparisListeKalemi, SiparisListeSatiri } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -164,5 +165,35 @@ describe('Satış siparişleri kalem kalem (4457 D4)', () => {
     await screen.findByText('SS-2026-0012');
     await waitFor(() => expect(screen.getByText('ORN-KOD-1 · ORN Parça 1')).toBeTruthy());
     expect(satir('SS-2026-0012').queryByText(/\/ 90 adet/)).toBeNull();
+  });
+
+  const fazla = (n: string, durum: FazlaOzeti['durum'] = 'acik'): FazlaOzeti => ({ istenen: '20', gerceklesen: String(20 + Number(n)), birim: 'adet', fazla: n, bildirilen: 0, durum, kabul: null });
+  const fazlali = (...f: [number, FazlaOzeti][]) => () => new Response(JSON.stringify({ asamalar: ASAMALAR.asamalar.map((a) => ({ ...a, kalemler: a.kalemler?.map((k) => ({ ...k, fazla: f.find(([id]) => id === k.satirId)?.[1] ?? null })) })) } satisfies SiparisAsamalariCevabi), { status: 200 });
+
+  it('4827: fazla yoksa "Fazla" sütunu çizilmez; tek kalemde sayı, çok kalemde kalem sayısı ve açılan satırda kalemin kendi rozeti', async () => {
+    ciz(KOK, [TEK, COK]);
+    await waitFor(() => expect(satir('SS-2026-0012').getByText('0 / 90 adet')).toBeTruthy());
+    expect(screen.queryByRole('columnheader', { name: /Fazla/ })).toBeNull();
+    cleanup();
+    ciz(KOK, [TEK, COK], fazlali([4, fazla('5')], [1, fazla('2')], [2, fazla('1', 'kabul')]));
+    expect(await screen.findByRole('button', { name: 'ORN-KOD-1 · ORN Parça 1: Fazla +5 adet. Ayrıntı' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: /Fazla/ })).toBeTruthy();
+    expect(satir('SS-2026-0011').getByText('Fazla: 2 kalem')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Aç: SS-2026-0011/ }));
+    expect(satir('1. kalem').getByText('Fazla +2 adet')).toBeTruthy();
+    expect(satir('2. kalem').getByText('Fazla +1 adet, kabul edildi')).toBeTruthy();
+    expect(satir('3. kalem').queryByText(/Fazla/)).toBeNull();
+  });
+
+  it('4827: "Fazla olanlar" sekmesi sunucudan süzer, arşivdekileri getirmez; fazla sütunu sipariş numarasının yanına gelir', async () => {
+    const istekler = ciz(KOK, [TEK], fazlali([4, fazla('5')]));
+    const basliklar = () => screen.getAllByRole('columnheader').map((b) => b.dataset['sutun'] ?? b.textContent ?? '');
+    await waitFor(() => expect(basliklar().findIndex((b) => /fazla/i.test(b))).toBeGreaterThan(3));
+    fireEvent.click(screen.getByRole('tab', { name: 'Fazla olanlar' }));
+    await waitFor(() => expect(istekler.some((y) => /[?&]fazla=evet/.test(y))).toBe(true));
+    const son = istekler.filter((y) => y.startsWith('/siparisler/birlesik?')).at(-1)!;
+    expect(son).toMatch(/arsiv=hayir/);
+    expect(son).not.toMatch(/durum=/);
+    await waitFor(() => expect(basliklar().findIndex((b) => /fazla/i.test(b)) - basliklar().findIndex((b) => /^(no$|sipariş)/i.test(b))).toBe(1));
   });
 });

@@ -750,6 +750,19 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     expect(screen.getAllByText('Kısmi sevk').length).toBeGreaterThan(0);
   });
 
+  it('4827: siparişten fazla sevke alınan kalem başlıkta ve kalem tablosunda görünür; fazla yoksa rozet yok', async () => {
+    const fazla = { istenen: '100', gerceklesen: '103', birim: 'adet', fazla: '3', bildirilen: 0, durum: 'acik' as const, kabul: null };
+    akisli(AKIS);
+    ac('/siparisler/6');
+    await screen.findAllByText('Kısmi sevk');
+    expect(screen.queryByText(/^Fazla \+/)).toBeNull();
+    cleanup();
+    akisli({ ...AKIS, kalemler: [{ ...AKIS_KALEMI, fazla }] });
+    ac('/siparisler/6');
+    await waitFor(() => expect(screen.getAllByText('Fazla +3 adet')).toHaveLength(2));
+    expect(screen.getAllByText('Fazla +3 adet')[1]!.closest('td')?.dataset['baslik']).toBe('Kalem');
+  });
+
   it('4391 madde 8: partilere dağıtılmış ana emir durum yerine "N parti, X adet" başlığıdır, partileri hemen ardından gelir', async () => {
     const parti = (id: number, durum: 'planli' | 'basladi') => ({ id, no: `UE-ORN-0080/${String(id - 80)}`, durum, adet: 50, planBitis: null, saglam: null, ustKayit: false, ustEmirId: 80, partiOzeti: null });
     akisli({ ...AKIS, kalemler: [{ ...AKIS_KALEMI, emirler: [
