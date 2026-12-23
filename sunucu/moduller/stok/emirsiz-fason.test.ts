@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { DepoCikisCevabi, DepoSevkCevabi, EmirsizFasonCevabi, EmirsizFasonSecenekleriCevabi, FasonHurdaCevabi, IslerCevabi, KaliteDurumu, MalKabulAyrintiCevabi, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { AraCevabi, DepoCikisCevabi, DepoSevkCevabi, EmirsizFasonCevabi, EmirsizFasonSecenekleriCevabi, FasonHurdaCevabi, IslerCevabi, KaliteDurumu, MalKabulAyrintiCevabi, MalKabulCevabi, SepetCevabi, SepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { BekleyenlerCevabi, TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -16,10 +16,10 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { alimYansit, siparisKarsiligiCozucusuKaydet } from '../sevkiyat/disari.ts';
-import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, partiKaliteDurumuYap, partilerinRedGirisleri } from './disari.ts';
+import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, karantinadanBirak, partiKaliteDurumuYap, partilerinRedGirisleri } from './disari.ts';
 import { acikNcrPartiCozucusuKaydet, bakiyeDegistir, hareket } from './servis.ts';
 import { hareketYaz } from './sorgular.ts';
-import { EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI, EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_DUZELTILMEZ, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, FASONDA_KAYITLI } from './kurallar.ts';
+import { EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_DUZELTILMEZ, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, FASONA_ELLE_KAPALI, FASONDA_KAYITLI, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 const ACILIS = 'ORN başlangıç';
@@ -461,7 +461,12 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     const depo = g.konumId;
     await koy({ ...g, konumId: depo }, 5);
     // Bu özellikten önceki gibi elle taşınan 5: kayıtsız fazla.
-    const elle = tamam(await istek<{ hareketIdler: number[] }>('POST', '/stok/tasima', { malzemeId: g.malzemeId, partiId: g.partiId, miktar: '5', kaynakKonumId: depo, hedefKonumId: g.fasonKonumId })).hareketIdler[0]!;
+    const elle = await o().vt.tx(async (db) => {
+      const id = await hareketYaz(db, hareket({ tur: 'transfer', malzemeId: g.malzemeId, partiId: g.partiId, partiSecimi: 'kisi', kaynakKonumId: depo, hedefKonumId: g.fasonKonumId, miktar: '5', kisiId: yoneticiId }));
+      await bakiyeDegistir(db, { ...g, konumId: depo, fark: -5000n });
+      await bakiyeDegistir(db, { ...g, konumId: g.fasonKonumId, fark: 5000n });
+      return id;
+    });
     const tasi = (m: string) => istek('POST', '/stok/tasima', { malzemeId: g.malzemeId, partiId: g.partiId, miktar: m, kaynakKonumId: g.fasonKonumId, hedefKonumId: depo });
     const cik = (m: string) => istek('POST', '/stok/cikis', { malzemeId: g.malzemeId, partiId: g.partiId, konumId: g.fasonKonumId, miktar: m, cikisNedeni: 'diger' });
     const say = (m: string) => istek<{ onayaGiden: number }>('POST', '/stok/sayim', { konumId: g.fasonKonumId, satirlar: [{ malzemeId: g.malzemeId, partiId: g.partiId, sayilanMiktar: m }] });
@@ -485,6 +490,65 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     // Kalite kararı parçayı yerinden oynatmaz.
     tamam({ durum: 200, govde: await o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: g.partiId!, hedef: 'sartli', aciklama: 'ORN' })) as object });
     assert.equal(await miktar(g.malzemeId, g.fasonKonumId), 10);
+  });
+
+  // Elle hedef seçilen her yol: fason konumu aynı iletiyle reddedilir, stok yerinde kalır; akışın kendi gidişi (T3) ve kabul geçer.
+  describe('fason konumuna elle taşıma kapalıdır', () => {
+    const kaynak = async (): Promise<{ p: Parca; fason: number; kabul: number }> => {
+      const p = await parca(10);
+      return { p, fason: await konum('fason', await firma()), kabul: await tek("SELECT id FROM stok_konum WHERE tur = 'kabul' AND aktif ORDER BY id LIMIT 1") };
+    };
+    const satirEkle = async (p: Parca, ek: object = {}): Promise<Cevap<SepetCevabi>> => istek<SepetCevabi>('POST', '/stok/sepet/satir-ekle', { malzemeId: p.malzemeId, miktar: '4', kaynakKonumId: p.konumId, partiId: p.partiId, ...ek });
+    const sepetSatiri = async (p: Parca): Promise<number> => tamam(await satirEkle(p)).satirlar.find((s) => s.malzemeId === p.malzemeId)!.id;
+    const yollar: [string, (p: Parca, fason: number) => Promise<Cevap>][] = [
+      ['taşı', (p, f) => istek('POST', '/stok/tasima', { malzemeId: p.malzemeId, partiId: p.partiId, miktar: '4', kaynakKonumId: p.konumId, hedefKonumId: f })],
+      ['sepete ekle', (p, f) => satirEkle(p, { hedef: { konumId: f } })],
+      ['sepeti taşı, ortak hedef', async (p, f) => { await sepetSatiri(p); return istek('POST', '/stok/sepet/teslim-et', { hedefKonumId: f, aciklama: '' }); }],
+      ['sepeti taşı, satır hedefi', async (p, f) => { const satirId = await sepetSatiri(p); return istek('POST', '/stok/sepet/teslim-et', { hedefKonumId: p.konumId, satirHedefleri: [{ satirId, hedefKonumId: f }], aciklama: '' }); }],
+      ['teslim et', (p, f) => istek('POST', '/stok/teslimler/gonder', { malzemeId: p.malzemeId, partiId: p.partiId, statuId: null, miktar: '4', kaynak: { konumId: p.konumId }, hedef: { konumId: f }, kaynakKimligi: randomUUID() })],
+      ['toplama hedefi', (p, f) => istek('POST', '/stok/toplamalar', { ad: 'ORN toplama', kalemler: [{ malzemeId: p.malzemeId, miktar: '4' }], hedef: { konumId: f } })],
+    ];
+    for (const [ad, dene] of yollar) {
+      test(ad, async () => {
+        const { p, fason } = await kaynak();
+        red(await dene(p, fason), 400, FASONA_ELLE_KAPALI);
+        assert.deepEqual([await miktar(p.malzemeId, p.konumId), await miktar(p.malzemeId, fason)], [10, 0]);
+        await o().sahip.sorgu('DELETE FROM stok_sepet_satiri WHERE malzeme_id = $1', [p.malzemeId]);
+      });
+    }
+    test('önceden açılmış toplama listesi fason konumuna toplanmaz', async () => {
+      const { p, fason } = await kaynak();
+      const hedef = await konum();
+      const t = tamam(await istek<{ toplama: { id: number; surum: number }; adimlar: { id: number }[] }>('POST', '/stok/toplamalar', { ad: 'ORN toplama', kalemler: [{ malzemeId: p.malzemeId, miktar: '4' }], hedef: { konumId: hedef } }));
+      await o().sahip.sorgu('UPDATE stok_toplama_hedefi SET konum_id = $2 WHERE toplama_id = $1', [t.toplama.id, fason]);
+      red(await istek('POST', `/stok/toplamalar/${String(t.toplama.id)}/adimlar/${String(t.adimlar[0]!.id)}/topla`, { surum: t.toplama.surum }), 400, FASONA_ELLE_KAPALI);
+      assert.deepEqual([await miktar(p.malzemeId, p.konumId), await miktar(p.malzemeId, fason)], [10, 0]);
+    });
+    test('sepetten Teslim et: satır nedeniyle sepette kalır', async () => {
+      const { p, fason } = await kaynak();
+      const satirId = await sepetSatiri(p);
+      const c = tamam(await istek<SepetTeslimEtCevabi>('POST', '/stok/sepet/gonder', { satirlar: [{ satirId, hedef: { konumId: fason } }], kaynakKimligi: randomUUID() }));
+      assert.deepEqual([c.teslimler, c.kalanlar], [[], [{ satirId, neden: FASONA_ELLE_KAPALI }]]);
+      assert.equal(await miktar(p.malzemeId, fason), 0);
+      await o().sahip.sorgu('DELETE FROM stok_sepet_satiri WHERE malzeme_id = $1', [p.malzemeId]);
+    });
+    test('rafa yerleştir ve karantinadan bırakma', async () => {
+      const { p, fason, kabul } = await kaynak();
+      await koy({ ...p, konumId: kabul }, 3);
+      const bakiyeId = await tek('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [p.malzemeId, kabul]);
+      red(await istek('POST', '/stok/rafa-yerlestir', { bakiyeId, hedefKonumId: fason, miktar: '3' }), 400, FASONA_ELLE_KAPALI);
+      await koy({ ...p, konumId: await konum('karantina') }, 2, 'red');
+      const birak = (hedefKonumId: number) => o().vt.tx((db) => karantinadanBirak(db, yoneticiId, { partiId: p.partiId!, hedefKonumId, aciklama: 'ORN karar' }));
+      await assert.rejects(birak(fason), { message: FASONA_ELLE_KAPALI });
+      assert.equal(await miktar(p.malzemeId, fason), 0);
+      assert.equal((await birak(p.konumId)).length, 1);
+    });
+    test('elle hedef araması fason konumunu önermez, olağan arama bulur', async () => {
+      const { fason } = await kaynak();
+      const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [fason]))!.kod;
+      const bul = async (ek: string) => tamam(await istek<AraCevabi>('GET', `/stok/ara?q=${kod}${ek}`)).sonuclar.some((s) => s.tur === 'konum' && s.konumId === fason);
+      assert.deepEqual([await bul(''), await bul('&elleHedef=1')], [true, false]);
+    });
   });
 
   test('T14 siparişli gönderim listede tek satırdır; kısmi gönderimde aday kalanı gösterir, birim kartın dönüşümüyle çevrilir', async () => {

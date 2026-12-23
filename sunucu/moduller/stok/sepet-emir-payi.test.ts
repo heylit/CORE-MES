@@ -1173,7 +1173,8 @@ export const sepetTakimi = (paket: SepetPaketi): void => void describe(`stok: is
       const c = await istek('yonetici', 'POST', `/stok/${yol}`, { malzemeId: hm, miktar: '3', ...govde });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
     };
-    const kutu = await ekle("SELECT id FROM stok_konum WHERE tur = 'fason' AND firma_id = $1", [firma]);
+    // 4731: fason konumuna elle taşıma kapalıdır; bu yol dönüş iletisinin söylediği gibi firmanın Yolda konumunadır.
+    const kutu = await ekle("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, 'YLD-' || $1::text, 'yolda', $1::bigint FROM stok_depo WHERE kod = 'ANA' RETURNING id", [firma]);
     await elle('rezerve-kaldir', { statuId: statu.get(10), uretimEmriId: ana.id, neden: 'Deneme' });
     await elle('statu-degistir', { konumId: ana.ist.konum, partiId: ana.parti, kaynakStatuId: statu.get(10), hedefStatuId: null });
     await elle('tasima', { kaynakKonumId: ana.ist.konum, partiId: ana.parti, hedefKonumId: kutu });

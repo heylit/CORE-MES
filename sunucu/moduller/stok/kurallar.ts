@@ -2266,6 +2266,9 @@ export function karantinaEngeli(kaynakTuru: KonumTuru, g: { cikisNedeni: string 
   return ('cikisNedeni' in g ? g.cikisNedeni === 'fire' : g.hedefTuru === 'hurda') ? null : KARANTINA_ENGELI;
 }
 // ---- Emirsiz fason (4731) --------------------------------------------------------------------------------------------------------
+// Fasona gidiş kaydı olmayan parçanın dönüşü hiçbir listede beklemez; bu yüzden elle seçilen hedef fason konumu olamaz.
+export const FASONA_ELLE_KAPALI = "Fasona gidecek parçayı Depo işleri'nden gönderin; elle taşınırsa dönüşü listede beklemez.";
+export const elleHedefEngeli = (tur: KonumTuru): string | null => (tur === 'fason' ? FASONA_ELLE_KAPALI : null);
 export const EMIRSIZ_FASON_KAYNAK = 'Parça zaten firmanın konumunda; çıkacağı depo yerini seçin.';
 export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; kalite kararını bekleyin.';
 export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';

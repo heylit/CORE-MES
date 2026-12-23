@@ -485,7 +485,7 @@ export const uclar = [
   // Depo yerleşimi: düzenleyici tek komutla kaydeder (raf tanımı işlemi). Kare adı dama tahtası içindir.
   uc({ yontem: 'GET', yol: '/stok/yerlesim', yetki: OKUMA, cevap: yerlesimCevabi, isle: ({ db }) => s.yerlesimOku(db) }),
   uc({ yontem: 'POST', yol: '/stok/yerlesim/kaydet', yetki: 'stok.harita-yaz', govde: yerlesimKaydetGovdesi, cevap: yerlesimCevabi, isle: ({ db, govde }) => s.yerlesimKaydet(db, govde) }),
-  uc({ yontem: 'GET', yol: '/stok/ara', yetki: OKUMA, sorgu: araSorgusu, cevap: araCevabi, isle: ({ db, sorgu }) => s.ara(db, sorgu.q) }),
+  uc({ yontem: 'GET', yol: '/stok/ara', yetki: OKUMA, sorgu: araSorgusu, cevap: araCevabi, isle: ({ db, sorgu }) => s.ara(db, sorgu.q, sorgu.elleHedef === '1') }),
   uc({ yontem: 'GET', yol: '/stok/sayim-bekleyenler', yetki: OKUMA, cevap: sayimBekleyenlerCevabi, isle: ({ db }) => s.sayimBekleyenler(db) }),
   // 3398-2: teklif öncesi satın alma kalemleri stokla; fiyat yok. Satın almayı okuyan da görür.
   uc({ yontem: 'GET', yol: '/stok/kontrol-ihtiyaclari', yetki: { biri: [...KONTROL_OKUMA.biri, 'satin-alma.oku'] }, cevap: ihtiyaclarCevabi, isle: ({ db }) => s.ihtiyaclar(db) }),

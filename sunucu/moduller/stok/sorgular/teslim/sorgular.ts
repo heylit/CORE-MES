@@ -279,9 +279,9 @@ export const kodDenetiminiAc = (db: Db): Promise<unknown[]> => db.sorgu('SET CON
 // ---- Arama ----------------------------------------------------------------------------------------------------------------
 // $1 sade metin (tam eşleşme), $2 baştan, $3 içinde, $4 kaçırılmış sade metin ("-" ile biten kod sonu için).
 const aramaDesenleri = (q: string): [string, string, string, string] => [aramaSade(q), basDeseni(q), icindeDeseni(q), icindeDeseni(q).slice(1, -1)];
-export const konumAra = (db: Db, q: string): Promise<{ konumId: number; kod: string; ad: string | null; satirSayisi: number }[]> => db.sorgu(
+export const konumAra = (db: Db, q: string, fasonsuz = false): Promise<{ konumId: number; kod: string; ad: string | null; satirSayisi: number }[]> => db.sorgu(
   `SELECT k.id AS "konumId", k.kod, k.ad, (SELECT count(*)::int FROM stok_bakiye b WHERE b.konum_id = k.id) AS "satirSayisi"
-   FROM stok_konum k WHERE k.aktif AND (${S('k.kod')} LIKE $2 OR ${S('k.kod')} LIKE '%-' || $4 OR ${S('k.ad')} LIKE $3)
+   FROM stok_konum k WHERE k.aktif ${fasonsuz ? "AND k.tur <> 'fason' " : ''}AND (${S('k.kod')} LIKE $2 OR ${S('k.kod')} LIKE '%-' || $4 OR ${S('k.ad')} LIKE $3)
    ORDER BY (${S('k.kod')} = $1) DESC, k.kod LIMIT 6`, aramaDesenleri(q));
 export const rafAra = (db: Db, q: string): Promise<{ rafId: number; kod: string; rafTuru: 'palet' | 'celik' | 'konsol' | 'zemin' }[]> =>
   db.sorgu(`SELECT id AS "rafId", kod, tur AS "rafTuru" FROM stok_raf WHERE aktif AND (${S('kod')} = $1 OR ${S("'RAF ' || kod")} = $1) ORDER BY id LIMIT 3`, [aramaSade(q)]);

@@ -46,7 +46,7 @@ import { zeminDurumu, say, anaDepo } from './depo.ts';
 import { kaynakPartisi, sevkCikisiniDenetle, eksiKaliteDenetle, tersCevir } from './hareket.ts';
 import { emirleriyle, katildigiEmir, kollarinLotlari, lotuEmriyle } from './kol-emri.ts';
 import { STOKLANIR_TURLER } from './malzeme.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, bakiyeSatiri, gozBakiyeleri, hareketleriCevir, aktifKonum, elleHedefKonumu, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { refakatPartileriCevir, refakatPartisiAc, refakatPartisiOku } from './refakat.ts';
 import { eksisiDuranKapaliIsler, kapaliEmrinPayi, kapaliIslerinHammaddesiyle, kapaliIslerleBol } from './kapali-is.ts';
@@ -179,7 +179,7 @@ export async function sepeteEkle(db: Db, k: Kullanici, g: SepetEkleKomutu): Prom
     istekId = istek.id;
     hedefKonumId = await istasyonKonumuBul(db, istek.istasyonId, 'hedef');
   }
-  if (g.hedef) hedefKonumId = 'istasyonId' in g.hedef ? await istasyonKonumuBul(db, g.hedef.istasyonId, 'hedef') : (await aktifKonum(db, g.hedef.konumId, 'hedef')).id;
+  if (g.hedef) hedefKonumId = 'istasyonId' in g.hedef ? await istasyonKonumuBul(db, g.hedef.istasyonId, 'hedef') : (await elleHedefKonumu(db, g.hedef.konumId, 'hedef')).id;
   if (hedefKonumId !== null && hedefKonumId === g.kaynakKonumId) hedefKonumId = null;
   const ek = { kisiId, miktar: bindenMetin(binde(g.miktar)), refakatPartisiId, hedefKonumId, istekId };
   // 3088: lotlu satırda aynı etiketin ikinci okutması lotu iki kez saymaz; partisiz satır art arda sayılarak toplanır (1919 a).
@@ -350,7 +350,7 @@ async function fisOzetiCevir(db: Db, f: sorgular.FisHam): Promise<FisOzeti> {
 // Taşı: satırın hedefi verilmişse o, verilmemişse ortak hedef; her hedef için ayrı fiş (fiş tek hedeflidir). Hepsi tek işlemde.
 export async function teslimEt(db: Db, kisiId: number, g: TeslimKomutu): Promise<SepetTeslimCevabi> {
   const satirHedefi = new Map((g.satirHedefleri ?? []).map((x) => [Number(x.satirId), Number(x.hedefKonumId)]));
-  for (const h of new Set([...satirHedefi.values(), ...(g.hedefKonumId === undefined ? [] : [Number(g.hedefKonumId)])])) await aktifKonum(db, h, 'hedefKonumId');
+  for (const h of new Set([...satirHedefi.values(), ...(g.hedefKonumId === undefined ? [] : [Number(g.hedefKonumId)])])) await elleHedefKonumu(db, h, 'hedefKonumId');
   const { satirIdler, ayirmalar } = await sepetiAyir(db, kisiId, g.eksiOnay === true);
   if ([...satirHedefi.keys()].some((id) => !satirIdler.includes(id))) throw dogrulama('Sepet satırı bulunamadı; sayfayı yenileyin.', 'satirHedefleri');
   const hedefi = (satirId: number): number | null => satirHedefi.get(satirId) ?? (g.hedefKonumId === undefined ? null : Number(g.hedefKonumId));
@@ -774,7 +774,7 @@ export async function yerCoz(db: Db, k: Kullanici, yer: TeslimYeri, alan: string
     return istasyonKonumuBul(db, istasyonId, alan);
   }
   const konumId = Number(yer.konumId);
-  const konum = await aktifKonum(db, konumId, alan, takimhane);
+  const konum = await (kaynakMi ? aktifKonum : elleHedefKonumu)(db, konumId, alan, takimhane);
   // Okutulan istasyon etiketi konum kodu taşır: istasyon olarak çözülür, kapsam denetimi aynı yoldan geçer.
   if (konum.tur === 'istasyon') {
     const istasyonId = await sorgular.konumIstasyonu(db, konumId);
