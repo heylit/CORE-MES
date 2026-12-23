@@ -46,12 +46,13 @@ import { adimParcasi } from './dis-akis.ts';
 import { lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { elleKanalindaMi, gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec } from '../../uretim-emirleri/disari.ts';
+import { eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle } from './eksi-kapat.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
 import { kaynakPaylari, TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
 import {
-  kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelen, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
+  kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
 
 // ---- Emir tamamlama (EK "Stok ve tamamlama"): bitmiş emrin kalan sarfı ve çıktısı tek işlemde ------------------------------------
@@ -759,7 +760,7 @@ export async function gelenTeslimSayisi(db: Db, k: Kullanici): Promise<number> {
   const kapsam = await kapsamOku(db, k.id);
   const istasyonlar = await kapsamdakiIstasyonlar(db, kapsam);
   const sinirsiz = kapsamSuzgeci(kapsam) === null;
-  return (await sorgular.yoldakiGelenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id), islemVarMi(k, 'stok.transfer'))).filter((t) => banaGelen(t, k.id)).length;
+  return (await sorgular.yoldakiGelenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id), islemVarMi(k, 'stok.transfer')).then((l) => banaGelenler(db, k, l))).length;
 }
 
 // Emre giden malzeme kartla gider (615-2 a, 633 b). Bu yol kartı kendisi açar: emir ve lotun açık kartı yoksa kart açılır (lotsuzda
@@ -1105,7 +1106,7 @@ const birakmaNotu = (elden: boolean): string => (elden ? 'Elden teslim, alıcı 
 async function teslimAlaniDenetle(db: Db, k: Kullanici, t: TeslimHam): Promise<void> {
   const hedef = (await sorgular.teslimUclari(db, [t.hedefKonumId]))[0];
   let alan: Parameters<typeof teslimAlmaEngeli>[1];
-  // Kişiye (zimmet) giden teslimi yalnız o kişi alır (3613 K3); gönderen alamaz kuralı teslimAlmaEngeli'nde kalır.
+  // Kişiye (zimmet) giden teslimi yalnız o kişi alır (3613 K3); gönderenin alıp alamayacağı teslimAlmaEngeli'ndedir.
   const hedefKisiId = hedef?.tur === 'kisi' ? await sorgular.konumKisisi(db, t.hedefKonumId) : null;
   if (hedefKisiId !== null) alan = { tur: 'kisi', benimMi: hedefKisiId === k.id };
   else if (hedef?.istasyonId != null) {
@@ -1118,8 +1119,8 @@ async function teslimAlaniDenetle(db: Db, k: Kullanici, t: TeslimHam): Promise<v
 // Kişiye refakat kartıyla gelen lotu kişi lot etiketiyle değil kartla alır (kullanıcı akışı 14:16): lot okutulursa kart söylenir.
 export async function kartaBagliYoldakiler(db: Db, k: Kullanici, partiId: number): Promise<{ etiket: string | null; teslimNo: string; miktar: string }[]> {
   const sonuc = [];
-  for (const t of await sorgular.kartliYoldakiTeslimler(db, partiId)) {
-    if (!banaGelen(t, k.id) || !(await teslimAlabilir(db, k, t))) continue;
+  for (const t of await banaGelenler(db, k, await sorgular.kartliYoldakiTeslimler(db, partiId))) {
+    if (!(await teslimAlabilir(db, k, t))) continue;
     const r = await sorgular.acikRefakatPartisi(db, t.uretimEmriId!, partiId);
     sonuc.push({ etiket: r === null ? null : (await refakatPartileriCevir(db, [r]))[0]!.etiket, teslimNo: t.no, miktar: bindenMetin(binde(t.miktar)) });
   }
@@ -1155,13 +1156,15 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
   const id = t.id;
   await korumali(async () => {
     await emriStoktanOnceKilitle(db, t.uretimEmriId);
+    const kollar = await teslimdenAlanKollariKilitle(db, t);
     // 4620 D4 (T4): lotun teslimi lot satırını bakiyeden önce kilitler (Risk D4 koşul B).
     const lot = await lotuKilitle(db, t.partiId);
     const hazirlik = lot === null ? null : await hazirlikIstekleriniKilitle(db, t.partiId, t.kaynakKonumId);
     const istek = t.istekId === null ? null : await sorgular.istekBul(db, t.istekId, true);
     const fazlaNotu = istek === null ? null : istenenFazlaNotu(istek.miktar, miktar);
     const q = t.kaliteDurumu;
-    await siraliKilitle(db, { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q },
+    const eksi = await eksiKapanisiHazirla(db, t, kollar, async (kol) => (await adimGirdiPayi(db, kol.emirId, kol.isEmriId, 1) ?? []).some((x) => x.malzemeId === t.malzemeId && x.statuId === t.statuId));
+    await siraliKilitle(db, ...eksiKapanisiKilitleri(t, eksi), { malzemeId: t.malzemeId, konumId: t.kaynakKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q },
       { malzemeId: t.malzemeId, konumId: t.hedefKonumId, partiId: t.partiId, statuId: t.statuId, kaliteDurumu: q });
     // 4580: itiraz iadesi alınınca hedef satırın etiketli payı geri açılır; eşzamanlı etiket basımı payı eksik okumasın diye satır kilitlenir.
     if (t.uretimEmriId !== null && t.kaynakKimligi.startsWith('itiraz:')) {
@@ -1185,6 +1188,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
       guncelle: () => sorgular.teslimKapat(db, id, surum, { durum: 'teslim', alinan: miktar, redNedeni: null, hareketId, kisiId }),
       varMi: () => sorgular.teslimVarMi(db, id), bulunamadiIletisi: 'Teslim bulunamadı.',
     });
+    if (eksi !== null) await eksiyiKapat(db, kisiId, t, binde(miktar), eksi);
     if (istek) await istegiTeslimlerleKapat(db, kisiId, istek);
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   });
@@ -2093,7 +2097,7 @@ async function eksikGirdiReddi(db: Db, y: UretimYazimi, malzemeId: number, statu
 }
 // Kart "a" (4275 D2c, Risk D2c R1; kullanıcı 08.12 07:35: önceki adımın parçası da aynı kural): elle girişte Uyarıyla geçilen eksik girdi
 // (hammadde ya da önceki adımın statülü parçası) istasyonda kendi statüsünde partisiz eksiye düşer (onaylı eksi, kişi sayan). Eksi bakiye
-// stok iş kutusunda kalır; parti sonradan insanca bağlanır (otomatik kapama yok). Onaysız istekte de yazılır: giriş 409 ile bütün işlemi
+// stok iş kutusunda kalır; emrin parçası istasyona teslim alınınca kapanır (4748, eksi-kapat.ts). Onaysız istekte de yazılır: giriş 409 ile bütün işlemi
 // geri alır. 4390: Üretim Terminali'nde terminal satırı Uyarır iken aynı yol yürür. Öteki yollarda (SmartES, tezgâh) false: ret sürer.
 async function elleEksiyeDus(
   db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire', ilkAdim: boolean,

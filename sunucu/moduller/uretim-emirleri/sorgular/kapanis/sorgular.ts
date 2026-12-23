@@ -169,6 +169,19 @@ export function kardeseAyrilanHatalilar(db: Db, isEmriIdleri: readonly number[])
       GROUP BY h.is_emri_id`, [[...isEmriIdleri]]);
 }
 
+// 4748: önceki adımın parçasını bu emirden alan kollar ve o adımları: kolun ilk adımı, bölünen adımın işidir (adimKokleri'nin tersi). Aynı adımdan
+// yeniden bölünen kol da girer; katılmış ya da kapanmış kol da kendi adına yazdığı kaydı taşır.
+export const parcayiUsttenAlanKollar = (db: Db, emirId: number): Promise<{ emirId: number; isEmriId: number }[]> =>
+  db.sorgu(
+    `WITH RECURSIVE z(emir, adim, derinlik) AS (
+       SELECT $1::int, NULL::int, 0
+       UNION ALL
+       SELECT e.id, i.id, z.derinlik + 1 FROM z JOIN uretim_emri e ON e.ust_emir_id = z.emir
+         JOIN uretim_emirleri_is_emri u ON u.uretim_emri_id = z.emir AND u.sira = e.bolunme_sira AND (z.adim IS NULL OR u.id = z.adim)
+         JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = e.id AND i.op_no = u.op_no
+        WHERE z.derinlik < 20)
+     SELECT emir AS "emirId", adim AS "isEmriId" FROM z WHERE derinlik > 0 ORDER BY emir`, [emirId]);
+
 // 4728: bölünerek birbirinden doğan bütün emirler (üst, kollar, kolun kolları), verilen emir dahil. birimId: emre katılmış kolun parçası
 // katıldığı emrindir; katılmamış emirde kendisi.
 export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number; birimId: number }[]> =>
