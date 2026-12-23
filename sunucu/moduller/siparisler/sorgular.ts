@@ -303,6 +303,20 @@ export async function kalemleriYaz(
     await db.sorgu('UPDATE siparisler_siparis_satiri SET termin = $3 WHERE id = $1 AND siparis_id = $2', [k.id, siparisId, k.termin]);
     if (k.teslimTakvimi !== undefined) await takvimiYerindeYaz(db, k.id, k.teslimTakvimi);
   }
+  await kalemleriEkle(db, siparisId, yazilacak);
+}
+
+// 4763: kalemler siparişin sonuna eklenir; var olan kalemlerin kimliği ve sırası değişmez. Çağıran siparişi kilitlemiştir.
+export async function kalemleriSonaEkle(db: Db, siparisId: number, kalemListesi: readonly KalemAlanlari[]): Promise<void> {
+  const son = await db.tek<{ sira: number }>('SELECT COALESCE(max(sira), 0)::int AS sira FROM siparisler_siparis_satiri WHERE siparis_id = $1', [siparisId]);
+  await kalemleriEkle(db, siparisId, kalemListesi.map((k, i) => ({ ...k, sira: (son?.sira ?? 0) + i + 1 })));
+}
+
+export async function surumIlerlet(db: Db, id: number, kisiId: number): Promise<void> {
+  await db.sorgu('UPDATE siparisler_siparis SET surum = surum + 1, guncelleyen_id = $2, guncelleme = now() WHERE id = $1', [id, kisiId]);
+}
+
+async function kalemleriEkle(db: Db, siparisId: number, yazilacak: readonly (KalemAlanlari & { sira: number })[]): Promise<void> {
   if (yazilacak.length === 0) return;
   await db.sorgu(
     `INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, eski_revizyon_gerekcesi,
@@ -1317,6 +1331,16 @@ export function logodanAlinanSiraYaz(
      VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true, $4, $5) RETURNING id`,
     [siparisId, kayitNo, JSON.stringify(refler), yer?.firma ?? null, yer?.donem ?? null],
   );
+}
+
+// 4763: Logo'dan alınan siparişin Logo satır bağları, satır kilitli (iki ekleme aynı Logo satırını iki kez yazamaz). Değerler Logo satır
+// kayıtlarıdır; anahtardaki kalem kimliği taslak düzenlenince eskiyebilir.
+export function logodanAlinanBaglar(db: Db, siparisId: number): Promise<{ id: number; satir_refleri: Record<string, string> } | null> {
+  return db.tek<{ id: number; satir_refleri: Record<string, string> }>(
+    `SELECT id, satir_refleri FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND siparis_id = $1 AND logodan_alindi ORDER BY id LIMIT 1 FOR UPDATE`, [siparisId]);
+}
+export async function logodanAlinanBagEkle(db: Db, id: number, refler: Record<string, string>): Promise<void> {
+  await db.sorgu('UPDATE siparisler_logo_gonderim SET satir_refleri = satir_refleri || $2::jsonb WHERE id = $1', [id, JSON.stringify(refler)]);
 }
 
 // 4422: Logo'dan alınan teklifin verilmiş sürümünün sırası "gönderildi, Logo'dan alındı" olur (sürüm verilirken açılan bekleyen sıranın yerine).

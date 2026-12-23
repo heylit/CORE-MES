@@ -316,6 +316,11 @@ export const REVIZYON_DEGISIKLIK_YOK = 'Değişiklik yok; yeni sürüm açılmad
 export const REVIZYON_SABIT_ALAN = 'Onaylı siparişte bu alan değişmez; değiştirmek için önce onayı geri alın.';
 export const REVIZYON_KALEM_SABIT = 'Onaylı siparişte kalem eklenmez, silinmez; malzeme ve miktar değişmez. Değiştirmek için önce onayı geri alın.';
 
+// 4763: Logo'dan alınan siparişe sonradan tamamlanan Logo satırı eklenir; kapanmış, iptal ya da arşivdeki siparişe eklenmez.
+export const KAPANMISA_KALEM_EKLENMEZ = 'Kapanmış ya da iptal edilmiş siparişe satır eklenmez.';
+export const kalemEklemeReddi = (durum: SiparisDurumu, arsivde: boolean): string | null =>
+  ((durum === 'taslak' || durum === 'onayli') && !arsivde ? null : KAPANMISA_KALEM_EKLENMEZ);
+
 export function revizyonReddi(durum: SiparisDurumu, arsivde: boolean): string | null {
   return durum === 'onayli' && !arsivde ? null : REVIZYON_YALNIZ_ONAYLI;
 }

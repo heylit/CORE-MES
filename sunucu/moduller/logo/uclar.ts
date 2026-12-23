@@ -23,8 +23,8 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi } from '#paylasilan/sozlesme/logo.ts';
-import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi, logoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi, sipariseEkle } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { logoProjeAynasi } from './proje-aynasi.ts';
@@ -407,6 +407,18 @@ export const uclar = [
       if (kullanici === null || !CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       return coreaAl(db, ortamKoprusu, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, onay: govde.onay, simdi: new Date() });
     },
+  }),
+  // 4763: eksiği sonradan giderilen Logo satırlarını açılmış siparişe ekle. Onaylı siparişe satır eklemek onay sayılır: yetki onaylama işlemidir.
+  // Taslağa senkron kendiliğinden ekler. Logo'ya istek atmaz.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/:logoKayitNo/siparise-ekle',
+    yetki: 'siparisler.onayla',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: logoAynaAlParametresi,
+    cevap: logoSipariseEkleCevabi,
+    isle: ({ db, kullanici, parametre }) => sipariseEkle(db, parametre.tur, parametre.logoKayitNo, kullanici, new Date()),
   }),
   // 4540 (1): görünen sayfadaki geçmiş fişlerin kalemlerini Logo'dan okut; yalnız aynaya yazar, fiş alınmaz. Listeyi görebilen ister.
   uc({

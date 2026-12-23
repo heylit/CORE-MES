@@ -216,19 +216,28 @@ describe('4515 D3b: değişen ve silinen Logo satış siparişi (gerçek Postgre
     assert.deepEqual([(await durumu(502))?.satirlar, (await durumu(502))?.logo_iptal], [null, null], 'boş: Logo\'da bilinmiyor');
   });
 
-  test('DG-5 tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış ve listede kalan satır durur', async () => {
+  test('DG-5 tam okumada Logo\'da silinen alınmamış fiş: CORE numarası ayrılmışsa iptal olur (4763), numarasızsa aynadan kalkar; alınmış ve listede kalan satır durur', async () => {
     veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 504), 1);
     veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 503), 1);
     await tur(sonra(20));
-    assert.ok((await ayna(504)) !== null, 'artımlı turda silinmez');
+    assert.equal((await ayna(504))?.durum, 'salt', 'artımlı turda dokunulmaz');
+    const no = await ortam.sahip.tek<{ no: string }>("SELECT ayrilan_no AS no FROM logo_ayna WHERE tur = 'satis-siparisi' AND logo_kayit_no = 504");
+    assert.ok(no?.no != null, 'eksikli belge numarasıyla bekliyordu');
     await tur(sonra(24 * 60 + 1));
-    assert.equal(await ayna(504), null);
+    const a4 = await ayna(504);
+    assert.deepEqual([a4?.durum, a4?.nedenler], ['iptal', [LOGODA_YOK_ILETISI]]);
+    veri.siparisler.push(siparis(506, '2026-10-30', kartKodu));
+    await tur(sonra(24 * 60 + 5));
+    assert.equal((await ayna(506))?.durum, 'salt', 'anahtardan önceki tarihli, numarasız');
+    veri.siparisler.splice(veri.siparisler.findIndex((o) => o['logicalRef'] === 506), 1);
+    await tur(sonra(2 * 24 * 60 + 10));
+    assert.equal(await ayna(506), null);
     assert.equal((await ayna(503))?.durum, 'alindi', 'alınmış satır Logo\'da silinse de kalır');
     assert.equal((await ayna(502))?.durum, 'salt');
     assert.equal((await imlec())?.son_hata, null);
     // Silinen satır denetim kaydında (Risk 4515 D3b notu 2).
     const d = await ortam.sahip.tek<{ govde: { silinen: { logoKayitNo: number }[]; neden: string } }>(
-      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'logoda-yok' ORDER BY id DESC LIMIT 1");
+      "SELECT govde FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'logoda-yok' ORDER BY id LIMIT 1");
     assert.deepEqual(d?.govde.silinen.map((x) => x.logoKayitNo), [504]);
     assert.equal(d?.govde.neden, LOGODA_YOK_ILETISI);
   });

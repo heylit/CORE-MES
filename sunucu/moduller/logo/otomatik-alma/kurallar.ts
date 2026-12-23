@@ -19,6 +19,8 @@ export const TAM_OKUMA_ARALIGI_MS = 24 * 3_600_000;
 // Eksikli fiş bu aralıkla yeniden denenir; bu kadar gün sonra yalnız listede kalır, denenmez.
 export const YENIDEN_DENEME_MS = 30 * 60_000;
 export const DENEME_SURESI_GUN = 30;
+// 4763: CORE'da numarasıyla bekleyen belge (numara ayrılan tür) süre dolunca bırakılmaz, günde bir denenir.
+export const SEYREK_DENEME_MS = 24 * 3_600_000;
 // 4552 Risk notu: Logo satır açıklaması tabloda gösterilir; çok uzun metin listeyi şişirmesin diye bu kadar karakterde kesilir ("…" ile).
 export const AYNA_ACIKLAMA_EN_COK = 500;
 
@@ -62,11 +64,19 @@ export function elleTurReddi(d: { durum: OtomatikAlmaDurumu; siradaMi: boolean; 
   return null;
 }
 
-// Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez.
-export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date): boolean {
-  if (s.durum === 'alindi' || s.durum === 'bagli') return false;
-  if (simdi.getTime() - s.ilkGorulme.getTime() > DENEME_SURESI_GUN * 24 * 3_600_000) return false;
-  return simdi.getTime() - s.sonDeneme.getTime() >= YENIDEN_DENEME_MS;
+// Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez (sürekli türde günde bir).
+// Logo'da iptal fiş denenmez; iptali kalkarsa değişenler yolundan gelir.
+export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date, surekli = false): boolean {
+  if (s.durum === 'alindi' || s.durum === 'bagli' || s.durum === 'iptal') return false;
+  const { sonDeneme, ilkGorulme, seyrekDeneme } = denemeSinirlari(simdi, surekli);
+  if (s.sonDeneme > sonDeneme) return false;
+  return s.ilkGorulme >= ilkGorulme || (seyrekDeneme !== null && s.sonDeneme <= seyrekDeneme);
+}
+// Aynı kuralın sınırları (sorgu zamanı gelmeyen satırı okumasın): son deneme en geç sonDeneme; ilk görülme ilkGorulme'den eskiyse son deneme en
+// geç seyrekDeneme (null: hiç denenmez).
+export function denemeSinirlari(simdi: Date, surekli: boolean): { sonDeneme: Date; ilkGorulme: Date; seyrekDeneme: Date | null } {
+  const once = (ms: number): Date => new Date(simdi.getTime() - ms);
+  return { sonDeneme: once(YENIDEN_DENEME_MS), ilkGorulme: once(DENEME_SURESI_GUN * 24 * 3_600_000), seyrekDeneme: surekli ? once(SEYREK_DENEME_MS) : null };
 }
 
 // Okunacak ilk kayıt no: imleçten geri pencere kadar önce; günlük tam okuma zamanı geldiyse baştan.
@@ -84,7 +94,10 @@ export const SATIS_SIPARISI_ILETILERI = {
   yetkisiz: 'Anahtarı açan kişinin satış siparişi açma ve fiyat görme yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
   logodaYok: 'Logo\'da bu numarayla satış siparişi bulunamadı.',
   icerikYok: 'Logo içeriği aynada yok; sonraki turda yeniden okunur.',
+  paraDegismis: 'Siparişin para birimi Logo\'dakinden farklı; satır eklenmez.',
 } as const;
+// Eksiği giderilmiş ama siparişe henüz girmemiş Logo satırının kısa adı.
+export const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
 
 // Çift sayım şüphesi (SENKRON kesin cevaplar 2): ikisinden biri varsa alınmaz, "bekliyor".
 export function satisSiparisiBekler(d: { numaraCoreda: boolean; bilinmeyenGonderimVar: boolean }): string[] {
@@ -242,4 +255,11 @@ export function degisenImleci(m: string | null): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 23);
 }
 export const degisenAfter = (imlec: string): string => `${imlec}Z`;
+export const SIPARISE_EKLE_ILETILERI = {
+  turYok: 'Bu belge türünde satır siparişe elle eklenmez.',
+  kapali: 'Logo senkronu kapalı; Logo\'daki son hali bilinmeden satır eklenmez. Açmak için Sistem Ayarları > Logo.',
+  acilmadi: 'Bu Logo siparişi CORE\'da henüz açılmadı; önce eksikleri giderin.',
+  eksikYok: 'Siparişte eksik satır yok.',
+  eklenemedi: 'Eklenecek satır yok.',
+} as const;
 export const LOGODA_YOK_ILETISI = 'Logo\'da artık yok (silinmiş).';

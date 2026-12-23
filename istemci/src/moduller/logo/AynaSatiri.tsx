@@ -14,6 +14,7 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
   salt: { ton: 'uyari', metin: 'Salt okunur' },
   bekliyor: { ton: 'uyari', metin: 'Bekliyor' },
   hata: { ton: 'hata', metin: 'Alınamadı' },
+  iptal: { ton: 'bilgi', metin: 'Logo\'da iptal' },
 };
 
 // baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
@@ -129,6 +130,7 @@ const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
   salt: 'Logo\'dan geldi, CORE\'da eşleşmesi eksik',
   bekliyor: 'Bekliyor: çift sayılmasın diye alınmadı',
   hata: 'Logo\'dan okunamadı',
+  iptal: 'Logo\'da iptal edildi; alınmaz',
 };
 
 // Sunucunun "kart yok" kalem eksiği (logo talep alma kuralı TALEP_KALEM_EKSIGI); yalnız bu kalemde CORE'a al ve Eşleştir çıkar.

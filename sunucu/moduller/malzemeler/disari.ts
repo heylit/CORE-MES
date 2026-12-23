@@ -124,6 +124,7 @@ export type { TakimKartiAcimi } from './servis.ts';
 // Ters yöndeki bağ (2114c): Arşiv kartın başka modüllerdeki izini sorar; modüllerin malzemeKartiIzleri işlevlerini sunucu/kablolama.ts bağlar.
 export { kartIzleriCozucusuKaydet as kartIzleriCozucusu } from './servis.ts';
 // 4596 D2: kart onayı dinleyicisi (açılış sayımının bekleyen satırları stoğa girer); kablolamada bağlanır.
+export { logoKartiHazirDinleyicisiKaydet as logoKartiHazirDinleyicisi } from './servis.ts';
 export { kartOnayiDinleyicisiKaydet as kartOnayiDinleyicisi, type KartOnayiDinleyicisi } from './servis.ts';
 // 4359: silinemeyen kartın kullanıldığı yerler; her modülün okuyucusunu sunucu/kablolama/malzemeler.ts bağlar.
 export { kartKullanimiCozucusuKaydet as kartKullanimiCozucusu } from './servis.ts';
