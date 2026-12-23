@@ -68,7 +68,8 @@ const m = vm.runInContext(workerData.kod, b, { filename: 'plan-motoru.js' });
 const { durum, kip, taban, olcu } = workerData.istek;
 const p = m.takvimliCoz(m.stHazirla({ ...durum, w: { ...m.W0, ...(durum.w || {}) } }), kip, taban, { buyumeSonu: Date.now() + workerData.buyumeMs });
 const fail = p.fail || [], takvimGun = m.takvimGunu();
-parentPort.postMessage({ ops: p.ops, fail, takvimGun, ...(p.buyumeKesildi ? { buyumeKesildi: true } : {}), ...(olcu && fail.length > 0 ? { olcu: olc(durum, fail.map(String), takvimGun) } : {}) });
+const vardiyasizSuren = fail.map(String).filter((id) => { const n = (p.failNeden || {})[id]; return n && n.tani && n.tani.alt === 'vardiya'; });
+parentPort.postMessage({ ops: p.ops, fail, takvimGun, ...(vardiyasizSuren.length > 0 ? { vardiyasizSuren } : {}), ...(p.buyumeKesildi ? { buyumeKesildi: true } : {}), ...(olcu && fail.length > 0 ? { olcu: olc(durum, fail.map(String), takvimGun) } : {}) });
 // Ölçü yeni bağlamda, çözümün kurduğu takvimle (3501 a) derlenir; çözümün bağlamındaki durum ölçüye taşınmaz. Malzeme hazır olma anı
 // (525 4 a, engine.js matAlloc) yalnız katı malzeme kipinde okunur; zaman ölçüsü motorun zamanOlcusu'dur (3457).
 function olc(durum, idler, takvimGun) {

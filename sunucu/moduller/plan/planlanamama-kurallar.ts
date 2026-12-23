@@ -28,6 +28,9 @@ export const istasyonPasif = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni(
 export const makineYok = (istasyon: PlanlanamamaHedefi) => yerlesmemeNedeni('makine-yok', `${istasyon.ad} istasyonunda aktif makine yok.`, istasyon);
 export const yetkinKisiYok = (istasyon: PlanlanamamaHedefi) =>
   yerlesmemeNedeni('yetkin-kisi-yok', `${istasyon.ad} insanlı istasyonunda yetkin kişi tanımlı değil.`, istasyon);
+// 4869: önceki adım vardiyası tanımsız tezgâhta sürüyor; bitişi bilinmediği için ardıl bekler.
+export const surenOncul = (adim: string) =>
+  yerlesmemeNedeni('oncul', `Önceki adım (${adim}) vardiyası tanımsız tezgâhta sürüyor; bitişi bilinmediği için bekliyor.`);
 export const istasyonKisiVardiyasiz = (istasyon: PlanlanamamaHedefi) =>
   yerlesmemeNedeni('kisi-vardiyasiz', `${istasyon.ad} istasyonundaki yetkin kişilerin hiçbirinin vardiyası seçilmemiş.`, istasyon);
 // B-2482-33: adımda insanlı istasyonun makinesi seçili; motor o makineye istasyonun vardiyalı yetkin kişisini ister. Düzeltme kişidedir

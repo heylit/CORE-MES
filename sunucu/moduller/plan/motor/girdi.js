@@ -920,6 +920,8 @@ function calisanBirlestir(S, y, cx) {
     /* 3681 (Risk S1): bölünmüş adımda sunucunun kalanı adımın bütünüdür; kayıtlı plandaki çalışan payın bitişi derlemedeki gibi payın kalan adedine oranlanır (payKalani) */
     const bk = bolunmusKalan(S, id, o, yeni, m);
     const C = kalanBitis(M, bk.yeni);
+    /* 4869: tezgâhının vardiyası tanımsızsa kalanın bitişi yoktur; plandaki yeri olduğu gibi kalır, yeniden dizmede nedeniyle yerleşmez */
+    if (C != null && !isFinite(C)) continue;
     const Su = Math.min(adv(M.sw, yeni.S, (c && c.su) || 0), C);
     const ops0 = bk.paylar ? payKayitlariniYenile(S.plan.ops, id, bk.paylar) : S.plan.ops;
     S.plan = { ...S.plan, ops: { ...ops0, [id]: { ...ops0[id], m, S: yeni.S, Su, C, lot1: Math.min(C, Math.max(Su, r.lot1 || Su)), act: 1, pin: 1, adetN: yeni.n } } };

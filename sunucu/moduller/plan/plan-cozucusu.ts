@@ -4,7 +4,7 @@ import { hedefMotorAyari } from './motor-ayari.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
 import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
-import { hedef, istasyonKisiVardiyasiz, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
+import { hedef, istasyonKisiVardiyasiz, surenOncul, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 import { cozumGirdisi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
 import { planCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
 import { hesapSuresiMs } from './hesap-suresi.ts';
@@ -86,6 +86,7 @@ export async function coz(
   const plan = await cozucu({ durum: g.st, kip: istek.kip, taban: g.taban, olcu: true, ...(istek.sonAn === undefined ? {} : { sonAn: istek.sonAn }) }, istek.sureMs);
   const basarisiz = new Set((plan.fail ?? []).map(String));
   const gelmeyen = new Set(plan.olcu?.gelmeyen ?? []);
+  const vardiyasizSuren = new Set((plan.vardiyasizSuren ?? []).filter((id) => !vardiyasiz.includes(g.kimlik[id] ?? '')));
   const neden = (id: string): MotorNedeni | undefined => (plan.failNeden ?? {})[id];
   // Motorun 'zaman' nedeni aday tezgâhların ölçüsüyle ayrılır; ölçüyü iş parçacığı yerleşmeyen iş varken alır (3724), burada yalnız okunur.
   const zamanli = new Set([...basarisiz].filter((id) => neden(id)?.kod === 'zaman' || neden(id) === undefined));
@@ -108,7 +109,7 @@ export async function coz(
       });
       if (parcalar.length !== paylar.length) {
         yerlesmeyen.push(anahtar);
-        nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman);
+        nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman, vardiyasizSuren);
         continue;
       }
       parcaliYerlesimler.push({ anahtar, parcalar });
@@ -119,7 +120,7 @@ export async function coz(
     if (basarisiz.has(id) && gelmeyen.has(id.slice(0, id.lastIndexOf('.')))) { malzemeBekleyen.push(anahtar); continue; }
     if (r === undefined || basarisiz.has(id) || !(Number.isInteger(makineId) || Number.isInteger(kisiId)) || !Number.isFinite(r.S) || !Number.isFinite(r.C)) {
       yerlesmeyen.push(anahtar);
-      nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman);
+      nedenler[anahtar] = yerlesmemeNedeniOf(g, id, (p) => plan.ops[p] !== undefined && !basarisiz.has(p), neden(id), kaynak.kaynak, zaman, vardiyasizSuren);
       continue;
     }
     const yer = { anahtar, baslangic: planAni(g.baslangic, r.S), bitis: planAni(g.baslangic, r.C) };
@@ -176,7 +177,7 @@ const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım ürünün yürürlükte
 // değil 'zaman' çıkar, gerçek sebep yine kaynaktadır. 2780: 'zaman' aday tezgâhların ölçüsüyle tek nedene iner (zamanNedeni).
 function yerlesmemeNedeniOf(
   g: { oncul: Record<string, string[]>; kimlik: Record<string, string> }, id: string, yerlesti: (p: string) => boolean,
-  neden: MotorNedeni | undefined, kaynak: AdayKaynagi | null, zaman: (id: string) => ZamanOlcumu | null,
+  neden: MotorNedeni | undefined, kaynak: AdayKaynagi | null, zaman: (id: string) => ZamanOlcumu | null, vardiyasizSuren: ReadonlySet<string>,
 ): YerlesmemeNedeni {
   const p = (g.oncul[id] ?? []).find((x) => !yerlesti(x));
   if (p === undefined) {
@@ -187,6 +188,7 @@ function yerlesmemeNedeniOf(
     return z === null ? NEDEN_OLCULEMEDI : zamanNedeni(z);
   }
   const a = g.kimlik[p];
+  if (a !== undefined && vardiyasizSuren.has(p)) return surenOncul(a.replace('|', ' OP '));
   return yerlesmemeNedeni('oncul', a === undefined ? 'Önceki adım yerleşmedi.' : `Önceki adım (${a.replace('|', ' OP ')}) yerleşmedi.`);
 }
 

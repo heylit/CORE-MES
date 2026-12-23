@@ -19,7 +19,7 @@ import type { Makine } from '../istasyonlar/disari.ts';
 import type { AcikEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
-  emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
+  emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, surenOncul, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
   type KontrolOlcusu, type KontrolYuvasi, type PlanlanamamaHedefi, type YerlesmemeNedeni,
 } from './planlanamama-kurallar.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -1030,6 +1030,8 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
       : yerlesmeme('kisi-pasif', `${k.ad} kullanımda değil.`, hedef('kisi', k.id, k.ad));
   }
   if (eskiRotadaVar(b, i) === false) return yerlesmeme('rotada-yok', 'Adım ürünün yürürlükteki rotasında yok; emir eski rota revizyonundan açıldı.');
+  const suren = icOnculler(b.isler, i).find((o) => surenVardiyasiz(b, o.is));
+  if (suren !== undefined) return surenOncul(`OP ${String(suren.is.opNo)}`);
   const once = icOnculler(b.isler, i).find((o) => planlanacak(o.is) && !yerlesmis.has(o.is.id));
   if (once !== undefined) return yerlesmeme('oncul', `Önceki adım (OP ${once.is.opNo}) yerleşmedi.`);
   if ((partiBaglariOf(b).get(i.id) ?? []).some((o) => { const x = b.isler.get(o); return x !== undefined && planlanacak(x) && !yerlesmis.has(o); })) return BAGLI_PARTI;
@@ -1059,6 +1061,12 @@ function ekAdimlari(
       }];
     });
 }
+// 4869: vardiyası tanımsız tezgâhta süren işin bitişi bilinmez; motor yerini vermez, sonraki adımı bekler.
+const surenVardiyasiz = (b: Baglam, i: Is): boolean => {
+  const k = b.fiili.get(i.id) ?? i.kaynak;
+  return planMotoru !== null && (b.gercek.get(i.id)?.kalanDk ?? 0) > 0 && k?.tur === 'makine' && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
+};
+const SUREN_VARDIYASIZ = 'Tezgâhın vardiyası tanımsız; iş sürüyor, bitişi bilinmediği için sonraki adımı yerleşmez.';
 const vardiyasizTezgahta = (b: Baglam, i: Is): boolean =>
   planMotoru !== null && (i.kaynak?.tur === 'makine' || i.kaynak?.tur === 'kisi') && (b.takvimler.get(kaynakAnahtari(i.kaynak)) ?? null) === null;
 
@@ -1272,6 +1280,7 @@ function uyariListesi(b: Baglam, y: Yer, yerler: readonly Yer[]): string[] {
   // 2511 a: vardiyası seçilmemiş kişiye yerleşen iş uyarı alır; motor kayıtlıyken kişinin çalışma zamanı yoktur (anahtarTakvimi), uyarı
   // yalnız önceden yerleşmiş ya da motorsuz kurulumdaki iş içindir. Kapasiteye girmez.
   if ([y.kaynak, ...(y.parcalar ?? []).map((p) => p.kaynak)].some((x) => x.tur === 'kisi' && (b.takvimler.get(kaynakAnahtari(x)) ?? null) === null)) u.push(KISI_VARDIYASIZ);
+  if (!y.parcalar?.length && surenVardiyasiz(b, is)) u.push(SUREN_VARDIYASIZ);
   if (is.taslakEmir) u.push('Taslak emir: plana alınınca kesinleşir.');
   const ilk = ilkTeslimGecikmesi(b, is, y);
   if (ilk !== null) u.push(ilk);
