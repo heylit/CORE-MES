@@ -2,6 +2,7 @@ import type { OkutCozCevabi, OkutYeri, TasimaGovdesi, TeslimGonderGovdesi } from
 import {
   OKUT_BASI, kisiHedefiMi, okutYolu, okutuldu, tasimaGovdesi, teslimGovdesi, type KisiHedefi, type OkutHedefi, type OkutKaynagi, type OkutYolu,
 } from './okut-akisi.ts';
+import { teslimeUygun } from './sepet-kalitesi.ts';
 
 // 2920 a: Okut tek iş listesidir. Malzeme okutmak satır ekler, yer ya da kişi okutmak hedef seçer; sistem her satıra hedefi ve yolu
 // (taşıma ya da teslim, bugünkü okutYolu kuralı) önerir, kullanıcı yalnız istisnayı düzeltir, tek Kaydet. Okutma sırası serbesttir:
@@ -39,7 +40,7 @@ export type OkutmaSonucu =
   | { tur: 'ileti'; liste: IsListesi; ileti: string };
 
 const kaynakAnahtari = (k: OkutKaynagi): string =>
-  [k.malzemeId, k.yer.konumId, k.partiId ?? 0, k.statuId ?? 0, k.refakatPartisiId ?? 0].join('-');
+  [k.malzemeId, k.yer.konumId, k.partiId ?? 0, k.statuId ?? 0, k.refakatPartisiId ?? 0, ...(k.kaliteDurumu === undefined || k.kaliteDurumu === 'serbest' ? [] : [k.kaliteDurumu])].join('-');
 
 const ayniYer = (a: OkutYeri, b: OkutYeri): boolean => a.konumId === b.konumId || (a.istasyonId !== null && a.istasyonId === b.istasyonId);
 const hedefYeri = (h: OkutHedefi): OkutYeri | null => (kisiHedefiMi(h) ? null : h);
@@ -85,7 +86,7 @@ export function isListesiOkut(liste: IsListesi, c: OkutCozCevabi): OkutmaSonucu 
     const { liste: yeni, atanan } = hedefAta(liste, hedef);
     // Liste boşken okutulan yer kaynak da olabilir: oradaki stok "buradan al" diye sunulur (bugünkü Al ve Otomatik).
     const d = c.tur === 'yer' && liste.satirlar.length === 0 ? okutuldu(OKUT_BASI, c) : null;
-    const buradakiler = d === null ? [] : d.adim === 'nereye' ? [d.kaynak] : d.adim === 'kaynak-sec' ? d.secenekler : [];
+    const buradakiler = d === null ? [] : d.adim === 'nereye' ? [d.kaynak] : d.adim === 'kaynak-sec' ? d.secenekler.filter(teslimeUygun) : [];
     return { tur: 'hedef', liste: yeni, hedef, atanan, buradakiler };
   }
   const d = okutuldu(OKUT_BASI, c);

@@ -30,6 +30,23 @@ export function onerilenMiktar(d: SiparisDonusumu): string {
   // Çevrilen adet tam sayıya yuvarlanır (kesirli adet önerilmez); aynı birimde kalan olduğu gibi kalır.
   return (birimFarkli(d) && ad(d.stokBirimi) === 'adet' ? String(Math.round(Number(m))) : m).replace('.', ',');
 }
+// 4841: bir kalemin siparişten düştüğü miktar, sipariş biriminde. Tartılıp yazılan sipariş miktarı çevrilenin önüne geçer;
+// yazılmamış, belirsiz ya da çevrilemeyen miktar null'dır.
+export function siparistenDusen(miktar: string, siparisMiktari: string, d: SiparisDonusumu): number | null {
+  if (birimFarkli(d) && siparisMiktari !== '') return sayi(siparisMiktari);
+  const n = sayi(miktar);
+  if (n === null || n <= 0) return null;
+  if (!birimFarkli(d)) return n;
+  const kg = kgSiparis(d);
+  const k = Number(d.donusum?.siparisKatsayisi ?? 0);
+  return kg !== null ? n * kg : k > 0 ? n / k : null;
+}
+// Kalan, aynı siparişin öteki kalemleri düşülmüş haliyle; çevirme artığı (binde birden az) kalan sayılmaz.
+export function kalandanDus(d: SiparisDonusumu, dusen: number): SiparisDonusumu {
+  if (dusen === 0) return d;
+  const kalan = Math.round((Number(d.kalanMiktar) - dusen) * 10000) / 10000;
+  return { ...d, kalanMiktar: kalan < 0.001 ? '0' : String(kalan) };
+}
 // Stok birimindeki bir miktarın öbür birimleri: sipariş birimi (farklıysa), kg (stok kg değilse) ya da parça (kg stokta).
 export function digerBirimler(miktar: number, d: SiparisDonusumu): string[] {
   const c: string[] = [];
@@ -78,7 +95,7 @@ export function BirimKarsiligi({ d, girilen }: { d: SiparisDonusumu; girilen: st
   const n = sayi(girilen);
   const karsilik = n !== null && n > 0 ? digerBirimler(n, d) : [];
   // Girilen kalandan az ya da fazlaysa fark stok biriminde (kısmi ya da fazla teslim görünür olsun).
-  const kalanStok = stokKarsiligi(d.kalanMiktar, d);
+  const kalanStok = Number(d.kalanMiktar) === 0 ? '0' : stokKarsiligi(d.kalanMiktar, d);
   const fark = n !== null && n > 0 && kalanStok !== null ? Math.round((n - Number(kalanStok)) * 1000) / 1000 : 0;
   const farkMetni = fark === 0 ? '' : ` · kalandan ${birimliMiktar(metin(Math.abs(fark)), stok)} ${fark < 0 ? 'az' : 'fazla'}`;
   // Aynı birimde ve kartta ağırlık yokken söylenecek karşılık yoktur.

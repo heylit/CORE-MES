@@ -58,6 +58,10 @@ describe('4820 mal kabul aşımı ve kopya kuralı', () => {
     assert.deepEqual(duzelt(['7'], ['5'], 7), []);
     assert.deepEqual(duzelt(['7'], ['8'], 7), [[1, 7, 8, 8, false]]);
     assert.deepEqual(duzelt(['7'], ['3', '3']), [[1, 0, 6, null, true]], 'düzeltmede yeni açılan kopya');
+    // Eski belgede kopya başka siparişteydi: bu siparişte açılan kopya yeni sayılır.
+    const [bir, iki] = [teslim('7', { siparis: '14' }), teslim('3', { siparisSatirId: 2 })];
+    const eski = { geriAlinan: [], satirlar: [{ siparisSatirId: 1, sayilanMiktar: '7' }, { siparisSatirId: 1, sayilanMiktar: '7' }, { siparisSatirId: 2, sayilanMiktar: '6' }] };
+    assert.deepEqual(sonuc(kabulAsimlari([bir, bir, iki, iki], new Map([[1, '14'], [2, '6']]), eski)), [[2, 0, 6, null, true]]);
   });
 
   test('onay görülen fazlaya bağlıdır: küçülen geçer, büyüyen ve yeni aşan kalem yeniden sorulur', () => {

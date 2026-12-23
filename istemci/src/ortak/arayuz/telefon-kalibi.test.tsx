@@ -92,6 +92,14 @@ describe('telefon kalıbı (kart 3676)', () => {
     expect(container.querySelector('.tc-sabit-eylem')?.hasAttribute('data-sabit')).toBe(false);
   });
 
+  it('pencere içindeki sabit eylem pencerenin gövdesini de işaretler, kapanınca kaldırır', () => {
+    const govde = (eylem: boolean) => <div className="tc-pencere-govde">{eylem && <SabitEylem><button type="button">Kabul et</button></SabitEylem>}</div>;
+    const { container, rerender } = render(govde(true));
+    expect(container.querySelector('.tc-pencere-govde')?.hasAttribute('data-sabit-eylem')).toBe(true);
+    rerender(govde(false));
+    expect(container.querySelector('.tc-pencere-govde')?.hasAttribute('data-sabit-eylem')).toBe(false);
+  });
+
   it('Geri al şeridi 6 sn sonra kapanır', () => {
     vi.useFakeTimers();
     function Deneme() {

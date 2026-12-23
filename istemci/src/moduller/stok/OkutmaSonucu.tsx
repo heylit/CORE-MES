@@ -6,7 +6,7 @@ import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import { VARSAYILAN_TAZELIK_MS } from '../../ortak/veri/sorgu-istemcisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { birimliMiktar, KONUM_ETIKETI, MALZEME_TURU, miktarMetni, zamanMetni } from './gorunum.ts';
-import { useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
+import { KaliteRozeti, useIslem, useStokKomutu, useStokOkur } from './ortak.tsx';
 import { KartRotasi } from './KartRotasi.tsx';
 import { RefakatAcPenceresi, RefakatKartPenceresi, refakatLotSatiri, refakatMalzemeSatiri } from './RefakatKarti.tsx';
 import { IsEmriniAc, KartSatirlari } from './KartSatirlari.tsx';
@@ -293,7 +293,7 @@ function SonucKarti({ okunan, sec, kapat, salt = false, ust = null, sepette = fa
         {refakat && malzeme?.kartSatirlari && (!tekKart || baskaAcik) && <KartSatirlari r={refakat} satirlar={malzeme.kartSatirlari} kalan={malzeme.kartKalani} />}
         {stokCevabi ? <StokAyrintisi c={stokCevabi} /> : malzeme && malzeme.yerler.length > 0 && (
           <ul className="tc-stok-satirlar" aria-label="Alabileceğin yerler">
-            {malzeme.yerler.map((y) => <li key={`${y.konumId}-${y.partiId ?? 0}-${y.statuId ?? 0}`}><span>{y.ad ?? y.kod}</span><strong>{miktarMetni(y.miktar)}</strong></li>)}
+            {malzeme.yerler.map((y) => <li key={`${y.konumId}-${y.partiId ?? 0}-${y.statuId ?? 0}-${y.kaliteDurumu ?? ''}`}><span>{y.ad ?? y.kod} <KaliteRozeti durum={y.kaliteDurumu} /></span><strong>{miktarMetni(y.miktar)}</strong></li>)}
           </ul>
         )}
         <BaskaIstasyonlar satirlar={digerleri} />

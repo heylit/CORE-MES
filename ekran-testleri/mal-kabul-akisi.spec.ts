@@ -165,3 +165,48 @@ test('4820: formda siparişi aşan kabul sayılarıyla sorulur; Düzelt formu b�
   await expect(page.getByText('ORN-MK-1 kaydedildi.')).toBeVisible();
   expect(govdeler.map((g) => g.asimOnayi)).toEqual([undefined, undefined, [{ siparisSatirId: 9001, fazla: '2.0000', tekrar: false }]]);
 });
+
+test('4841: aynı sipariş kalemi iki lotla tek kabulde girilir; telefonda akış kalanı lotlara böler', async ({ page, ac }) => {
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [satir(9001, 'ORN kalem A', '7')] } }));
+  const govdeler: { satirlar: { siparisSatirId?: number; miktar: string; parti: { tedarikciPartiNo: string } | null }[] }[] = [];
+  await page.route('**/api/stok/mal-kabul', async (r) => {
+    if (r.request().method() !== 'POST') { await r.fallback(); return; }
+    govdeler.push(r.request().postDataJSON() as (typeof govdeler)[number]);
+    await r.fulfill({ json: { belge: { id: 1, no: 'ORN-MK-1', tur: 'satin_alma', irsaliyeNo: null, irsaliyeTarihi: null, zaman: '2026-12-23T10:00:00+03:00', kisiAd: null, satirSayisi: 2, farkSayisi: 0, duzeltilenId: null, duzeltenId: null }, hareketIdler: [1, 2] } });
+  });
+  await ac('/stok/mal-kabul');
+  await page.getByRole('button', { name: 'Ekle', exact: true }).first().click();
+  const baskaLot = page.getByRole('button', { name: 'Kalem 1: başka lot ekle' });
+  // Sona kaydırınca düğme telefondaki sabit "Kabul et"in altında kalmaz; dokunuş kendisine gider.
+  await expect(baskaLot).toBeVisible();
+  await page.locator('.tc-pencere-govde').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await expect.poll(() => baskaLot.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+  await baskaLot.click();
+  const [bir, iki] = [page.getByRole('group', { name: 'Kalem 1', exact: true }), page.getByRole('group', { name: 'Kalem 2', exact: true })];
+  const lot = iki.getByLabel('Tedarikçi parti no');
+  await expect(lot).toBeFocused();
+  await expect(iki.getByLabel(/Sayılan miktar/)).toHaveValue('');
+  await bir.getByLabel(/Sayılan miktar/).fill('4');
+  await expect(iki.getByLabel(/Sayılan miktar/)).toHaveValue('3');
+  await expect(iki.getByText('2. lot', { exact: false }).first()).toBeVisible();
+  await bir.getByLabel('Tedarikçi parti no').fill('ORN-LOT-A');
+  await lot.fill('ORN-LOT-B');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    await page.getByRole('button', { name: 'Kalem kalem say ve kabul et' }).click();
+    const akis = page.getByRole('dialog', { name: 'Kalem kalem mal kabul' });
+    await expect(akis.getByText('ORN kalem A · ORN-LOT-A')).toBeVisible();
+    await akis.getByRole('button', { name: '4', exact: true }).click();
+    await akis.getByRole('button', { name: 'Sonraki', exact: true }).click();
+    await expect(akis.getByText('ORN kalem A · ORN-LOT-B')).toBeVisible();
+    await akis.getByRole('button', { name: 'Kalan 3 adet ile doldur' }).click();
+    await akis.getByRole('button', { name: 'Özete geç' }).click();
+    await expect(akis.getByText('fazla', { exact: false })).toHaveCount(0);
+    await akis.getByRole('button', { name: 'Kabul et' }).click();
+    await expect(akis.getByText('Mal kabul kaydedildi')).toBeVisible();
+  } else {
+    await page.getByRole('button', { name: 'Kabul et', exact: true }).click();
+    await expect(page.getByText('ORN-MK-1 kaydedildi.')).toBeVisible();
+  }
+  expect(govdeler.map((g) => g.satirlar.map((s) => [s.siparisSatirId, s.miktar, s.parti?.tedarikciPartiNo]))).toEqual([[[9001, '4', 'ORN-LOT-A'], [9001, '3', 'ORN-LOT-B']]]);
+});

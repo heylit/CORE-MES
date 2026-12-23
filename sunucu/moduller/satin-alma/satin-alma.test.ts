@@ -4681,6 +4681,12 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual([await vadeler(s.id, a), await karneGunu(satirA)], [[], null]);
   });
 
+  test('4859: siparişten önce gelen mal sonradan bağlanınca karne günü ve vade malın geldiği gündendir', async () => {
+    const { s, a, satirA } = await terminliSiparis();
+    await vt().tx((db) => teslimIsle(db, depocu(), { siparisSatirId: satirA, miktar: '2', malKabulSatirId: 485901, an: '2026-08-20T09:00:00+03:00' }));
+    assert.equal(await karneGunu(satirA), '2026-08-20');
+    assert.deepEqual(await vadeler(s.id, a), [['2026-09-19', 24], ['2026-12-05', 24]]);
+  });
   test('4853: iki partili siparişte ilk belge düzeltilince öteki partinin vadesi değişmez; iptal edilen belgenin günü karneye yazılmaz', async () => {
     const { s, a, satirA, satirB } = await terminliSiparis();
     await teslimEt(satirA, '1', 485311);

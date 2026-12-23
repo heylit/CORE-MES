@@ -20,16 +20,16 @@ const MIL: FormGeregi[] = [
 ];
 
 describe('modelden ham önerisi (3243 a, 3321-1)', () => {
-  it('mil: kesit standarda yukarı yuvarlanır, kesim boyu sunucudan, en az talaş önce', () => {
+  it('mil: kesit standarda yukarı yuvarlanır, boy stok boyu değil kesim boyudur (4856), en az talaş önce', () => {
     const l = modelHamOnerileri(MIL, 142000, HEPSI, gruplar);
     expect(l.map((o) => o.form)).toEqual(['cubuk', 'altigen', 'lama', 'blok']);
     const [cubuk, altigen, lama, blok] = l;
-    expect(cubuk).toMatchObject({ dims: { d: 50, l: 3000 }, kesimBoyuMm: 125, standartDisi: false });
+    expect(cubuk).toMatchObject({ dims: { d: 50, l: 125 }, kesimBoyuMm: 125, standartDisi: false });
     expect(cubuk!.hamHacimMm3).toBeCloseTo(Math.PI * 625 * 125, 6);
     expect(cubuk!.talas).toBeCloseTo(1 - 142000 / (Math.PI * 625 * 125), 6);
-    expect(altigen!.dims).toEqual({ s: 50, l: 3000 });
+    expect(altigen!.dims).toEqual({ s: 50, l: 125 });
     // 50 × 50 kesit 60 × 50'den küçük; ikisi de sığar, küçüğü seçilir.
-    expect(lama!.dims).toEqual({ a: 50, b: 50, l: 6000 });
+    expect(lama!.dims).toEqual({ a: 50, b: 50, l: 125 });
     // Blok 5 mm'ye yukarı yuvarlanır.
     expect(blok).toMatchObject({ dims: { a: 125, b: 50, h: 50 }, kesimBoyuMm: null });
   });
@@ -38,7 +38,7 @@ describe('modelden ham önerisi (3243 a, 3321-1)', () => {
     const FLANS = [fg('cubuk', { d: 104 }, 17), fg('levha', null), fg('disk', { d: 104, t: 14 })];
     const l = modelHamOnerileri(FLANS, 67700, HEPSI, gruplar);
     expect(l.map((o) => o.form)).toEqual(['cubuk']);
-    expect(l[0]).toMatchObject({ dims: { d: 105, l: 3000 }, kesimBoyuMm: 17 });
+    expect(l[0]).toMatchObject({ dims: { d: 105, l: 17 }, kesimBoyuMm: 17 });
   });
 
   it('listede sığan yoksa 1 mm yukarı yuvarlanır ve standart dışı işaretlenir', () => {

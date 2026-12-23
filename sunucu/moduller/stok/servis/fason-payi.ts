@@ -1,19 +1,20 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { emrinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin } from '../kurallar.ts';
+import { binde, bindenMetin, kaliteSirasi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { kaynakPaylari } from './rezerv-emri.ts';
 import { adimParcasininEmirleri, emrinAlabilecekleri } from './uretim.ts';
 
 // 4758: fasona giden, firmadan dönen, aktarılan ve hurdaya düşen parça yalnız fason adımının emrinindir. Aynı kart ve statü bir istasyonda ya
 // da firmada başka emirle yan yana durabilir; satın alma lotunda emri partiden okunmaz.
 export interface FasonAdimi { uretimEmriId: number; isEmriId: number }
-interface Satir { partiId: number | null; miktar: string; ayrilan: string; pay: string }
+interface Satir { partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string; pay: string }
 
 // Firmaya giriş ve çıkış hep emriyle yazılır: satırdan öteki emirlerin orada duranı düşülür. Emirsiz taşınan (elle düzeltme) alınabilir; öteki
-// emrin kaydı bakiyeden büyük kalmışsa emrin kendi girdiği kadar yine alınır.
-async function firmadakiPay(
-  db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }, serbest: bigint, emirler: readonly number[],
+// emrin kaydı bakiyeden büyük kalmışsa emrin kendi girdiği kadar yine alınır. Kalite null: lotun bütün kaliteleri birlikte.
+export async function firmadakiPay(
+  db: Db, b: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu | null }, serbest: bigint, emirler: readonly number[],
 ): Promise<bigint> {
   const netler = await sorgular.yerdekiEmirNetleri(db, b);
   const topla = (kendi: boolean): bigint => netler.filter((n) => emirler.includes(n.uretimEmriId) === kendi).reduce((t, n) => t + binde(n.net), 0n);
@@ -21,34 +22,70 @@ async function firmadakiPay(
   const pay = kalan > kendi ? kalan : kendi;
   return pay < serbest ? pay : serbest;
 }
-const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await emrinBirlesmisKollari(db, a.uretimEmriId)];
+export const kendiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await emrinBirlesmisKollari(db, a.uretimEmriId)];
 // Adımın parçasının partisi emrin, üste katılmış kollarının ya da (kolun ilk adımında) parçayı bırakan üst emrin olabilir.
 export const fasonPartiEmirleri = async (db: Db, a: FasonAdimi): Promise<number[]> => [a.uretimEmriId, ...await adimParcasininEmirleri(db, a.uretimEmriId, a.isEmriId)];
 
-// Yarı parçanın konumdaki satırları: istasyonda emrin payı ve hiçbir emre ayrılmamış kalan (sayımla aynı bölme, 4719); firmada emrin orada
-// duranı. Başka emrin partisi hiç girmez.
+// Fasona giden ve firmadan dönen kalite: serbest, sonra şartlı kabul. Karar bekleyen ve red parça girdili rotada fasona gitmez.
+export const FASON_KALITELERI: readonly KaliteDurumu[] = ['serbest', 'sartli'];
+const BUTUN_KALITELER: readonly KaliteDurumu[] = [...FASON_KALITELERI, 'karar_bekliyor', 'red'];
+
+// Yarı parçanın konumdaki satırları, istenen kalitelerin sırasıyla: istasyonda emrin payı ve hiçbir emre ayrılmamış kalan (sayımla aynı
+// bölme, 4719); firmada emrin orada duranı. Başka emrin partisi hiç girmez.
 export async function fasonYariSatirlari(
-  db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi,
+  db: Db, konumId: number, p: { malzemeId: number; statuId: number | null; emirPartisi: boolean }, a: FasonAdimi, kaliteler: readonly KaliteDurumu[] = FASON_KALITELERI,
 ): Promise<Satir[]> {
   const emirler = await fasonPartiEmirleri(db, a);
-  const satirlar = (await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId))
+  const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
+  const hepsi = (await sorgular.konumdakiParcaBakiyeleri(db, konumId, p.malzemeId, p.statuId, firmada ? BUTUN_KALITELER : kaliteler))
     .filter((b) => (b.partiEmriId === null ? !p.emirPartisi : emirler.includes(b.partiEmriId)));
+  const satirlar = hepsi.filter((b) => kaliteler.includes(b.kaliteDurumu));
   const serbest = (b: (typeof satirlar)[number]): bigint => binde(b.miktar) - binde(b.ayrilan);
   if (satirlar.length === 0) return [];
-  if (await sorgular.konumFirmasi(db, konumId) !== null) {
+  if (firmada) {
+    // Kalitesi firmadayken değişen parça yeni kalitesinde emirsiz görünür; satır başına pay, öteki emrin parçasını da verirdi. Lotun
+    // kaliteler toplamındaki pay sınırdır.
     const kendi = await kendiEmirleri(db, a);
+    const lotPayi = new Map<number | null, bigint>();
     const l: Satir[] = [];
-    for (const b of satirlar) l.push({ ...b, pay: bindenMetin(await firmadakiPay(db, { malzemeId: p.malzemeId, konumId, partiId: b.partiId, statuId: p.statuId, kaliteDurumu: 'serbest' }, serbest(b), kendi)) });
+    for (const b of satirlar) {
+      const yer = { malzemeId: p.malzemeId, konumId, partiId: b.partiId, statuId: p.statuId };
+      const lot = lotPayi.get(b.partiId)
+        ?? await firmadakiPay(db, { ...yer, kaliteDurumu: null }, hepsi.filter((x) => x.partiId === b.partiId).reduce((t, x) => t + serbest(x), 0n), kendi);
+      const kendiPayi = await firmadakiPay(db, { ...yer, kaliteDurumu: b.kaliteDurumu }, serbest(b), kendi);
+      const pay = kendiPayi < lot ? kendiPayi : lot;
+      lotPayi.set(b.partiId, pay > 0n ? lot - pay : lot);
+      l.push({ ...b, pay: bindenMetin(pay) });
+    }
     return l;
   }
-  const alinabilir = await emrinAlabilecekleri(db, p.malzemeId, p.statuId, emirler,
-    satirlar.map((b) => ({ konumId, partiId: b.partiId, partiEmriId: b.partiEmriId, donen: false, kaliteDurumu: 'serbest', serbest: bindenMetin(serbest(b)) })));
   // Kolun payı üstün ürettiği lotta değil, en eski ayrılmamış lotta görünebilir; sayımla aynı biçimde emrin oraya bıraktığı lot önce gider (4753).
   const kendi = new Set((await sorgular.emrinKonumdakiNeti(db, emirler, [], konumId, p.malzemeId, p.statuId)).map((n) => n.partiId));
-  return [...alinabilir].sort(([x], [y]) => Number(kendi.has(y)) - Number(kendi.has(x)))
-    .map(([partiId, pay]) => ({ ...satirlar.find((b) => b.partiId === partiId)!, pay: bindenMetin(pay) }));
+  const l: Satir[] = [];
+  for (const kaliteDurumu of kaliteler) {
+    const bu = satirlar.filter((b) => b.kaliteDurumu === kaliteDurumu);
+    if (bu.length === 0) continue;
+    const alinabilir = kaliteDurumu === 'serbest'
+      ? await emrinAlabilecekleri(db, p.malzemeId, p.statuId, emirler,
+        bu.map((b) => ({ konumId, partiId: b.partiId, partiEmriId: b.partiEmriId, donen: false, kaliteDurumu, serbest: bindenMetin(serbest(b)) })))
+      : await kaliteliPaylar(db, { konumId, malzemeId: p.malzemeId, statuId: p.statuId, kaliteDurumu }, emirler, bu.map((b) => ({ partiId: b.partiId, partiEmriId: b.partiEmriId, serbest: serbest(b) })));
+    l.push(...[...alinabilir].sort(([x], [y]) => Number(kendi.has(y)) - Number(kendi.has(x)))
+      .map(([partiId, pay]) => ({ ...bu.find((b) => b.partiId === partiId)!, pay: bindenMetin(pay) })));
+  }
+  return l;
 }
-// Emrin ürünü (girdisiz rota) emrin partisindedir; kolla üstün parçası aynı partide aynı firmada durabilir.
+// İstasyondaki şartlı satırdan emrin alabileceği: emirsiz partide kendi parçası ve sahipsiz kalan (sepetle aynı bölme), kendi partisinde hepsi.
+async function kaliteliPaylar(
+  db: Db, yer: { konumId: number; malzemeId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }, emirler: readonly number[],
+  satirlar: readonly { partiId: number | null; partiEmriId: number | null; serbest: bigint }[],
+): Promise<Map<number | null, bigint>> {
+  const bolunur = (b: (typeof satirlar)[number]): boolean => yer.statuId !== null && b.partiEmriId === null && b.serbest > 0n;
+  const kaynak = (b: (typeof satirlar)[number]) => ({ ...yer, partiId: b.partiId, serbest: bindenMetin(b.serbest) });
+  const pay = await kaynakPaylari(db, satirlar.filter(bolunur).map(kaynak));
+  return new Map(satirlar.map((b) => [b.partiId, !bolunur(b) ? b.serbest
+    : pay(kaynak(b)).filter((x) => x.uretimEmriId === null || emirler.includes(x.uretimEmriId)).reduce((t, x) => t + x.miktar, 0n)]));
+}
+// Emrin ürünü (girdisiz rota) emrin partisindedir; kolla üstün parçası aynı partide aynı firmada durabilir. Firmadan önce serbest çıkar.
 export async function fasonUrunSatirlari(db: Db, konumId: number, malzemeId: number, a: FasonAdimi) {
   const satirlar = await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, await fasonPartiEmirleri(db, a));
   const firmada = await sorgular.konumFirmasi(db, konumId) !== null;
@@ -58,5 +95,5 @@ export async function fasonUrunSatirlari(db: Db, konumId: number, malzemeId: num
     const serbest = binde(b.miktar) - binde(b.ayrilan);
     l.push({ ...b, pay: bindenMetin(firmada ? await firmadakiPay(db, { malzemeId, konumId, partiId: b.partiId, statuId: b.statuId, kaliteDurumu: b.kaliteDurumu }, serbest, kendi) : serbest) });
   }
-  return l;
+  return firmada ? l.sort((x, y) => kaliteSirasi(x.kaliteDurumu, y.kaliteDurumu)) : l;
 }

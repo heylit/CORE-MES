@@ -1,5 +1,6 @@
-import type { KartKalani, KonumTuru, OkutCozCevabi, OkutYeri, SepetEkleGovdesi, SepetSatiri, TasimaGovdesi, TeslimGonderGovdesi, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KartKalani, KonumTuru, OkutCozCevabi, OkutYeri, SepetEkleGovdesi, SepetSatiri, TasimaGovdesi, TeslimGonderGovdesi, TeslimYeri } from '#paylasilan/sozlesme/stok.ts';
 import { miktarMetni } from './gorunum.ts';
+import { kaliteGovdesi, teslimeUygun } from './sepet-kalitesi.ts';
 
 // QR Okut paneli (karar 91 a, 93): önce ne (malzeme, lot ya da alınacak yer), sonra nereye (istasyon, konum ya da harita kutusu).
 // Saf: okuma cevabını adıma çevirir; gönderimi panel yapar.
@@ -11,6 +12,8 @@ export interface OkutKaynagi {
   partiId: number | null;
   partiEtiketi: string | null;
   statuId: number | null;
+  // Aynı lotun iki kalitesi iki ayrı kaynaktır; karar bekleyen ve red görünür ama alınmaz.
+  kaliteDurumu?: KaliteDurumu | undefined;
   // Alınabilecek serbest miktar (yoldaki düşülmüş); numarasız refakat kartında depodan kartın kalanı kadar (4703).
   miktar: string;
   // Refakat kartı okutulduysa (kart #123): teslim kartla, emre gider.
@@ -86,6 +89,8 @@ export function kartFazlalari(satirlar: readonly (Pick<SepetSatiri, 'refakat' | 
     .map(([id, t]) => [id, `Kartta kalan ${miktarMetni(String(t.kalan / 1000))}; ${miktarMetni(String((t.giden - t.kalan) / 1000))} fazla gidiyor.`]));
 }
 
+const ALINMAZ_ILETISI = (ne: string, l: readonly { kaliteDurumu?: KaliteDurumu | undefined }[]): string =>
+  (l.every((x) => x.kaliteDurumu === 'red') ? `${ne}: parça kalitece reddedildi; alınamaz.` : `${ne}: parça kalite kararı bekliyor; karar verilince alınır.`);
 function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'bilinmiyor') return `Kod tanınmadı: ${c.kod}`;
   if (c.tur === 'kisi') return KISI_ILETISI;
@@ -94,17 +99,18 @@ function kaynaklar(c: OkutCozCevabi): OkutKaynagi[] | string {
   if (c.tur === 'teslim') return teslimOkutIletisi(c);
   if (c.tur === 'malzeme') {
     const ad = c.malzeme.ad ?? c.malzeme.kod ?? `Malzeme #${c.malzeme.id}`;
-    if (c.yerler.length === 0) {
+    if (!c.yerler.some(teslimeUygun)) {
       if ((c.gelenler?.length ?? 0) > 0) return `${c.refakat?.etiket ?? ad}: sana gelen teslim var; aşağıdan teslim al.`;
-      return `${ad}: alabileceğin bir yerde serbest stok yok.`;
+      return c.yerler.length === 0 ? `${ad}: alabileceğin bir yerde serbest stok yok.` : ALINMAZ_ILETISI(ad, c.yerler);
     }
     const kart = c.refakat ? { refakatPartisiId: c.refakat.id } : {};
-    return c.yerler.map(({ partiId, partiEtiketi, statuId, miktar, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: ad, birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), ...kart }));
+    return c.yerler.map(({ partiId, partiEtiketi, statuId, kaliteDurumu, miktar, ...yer }) => ({ malzemeId: c.malzeme.id, malzemeAd: ad, birim: c.malzeme.birim, yer, partiId, partiEtiketi, statuId, kaliteDurumu, miktar: kartinKaynakMiktari(yer.tur, statuId, miktar, c.kartKalani), ...kart }));
   }
   if (c.satirlar === null) return `${yerAdi(c.yer)} yerinden alamazsın; önce malzemeyi okut.`;
   if (c.satirlar.length === 0) return `${yerAdi(c.yer)} yerinde serbest stok yok.`;
+  if (!c.satirlar.some(teslimeUygun)) return ALINMAZ_ILETISI(yerAdi(c.yer), c.satirlar);
   return c.satirlar.map((s) => ({
-    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, miktar: s.miktar,
+    malzemeId: s.malzemeId, malzemeAd: s.ad ?? s.kod ?? `Malzeme #${s.malzemeId}`, birim: null, yer: c.yer, partiId: s.partiId, partiEtiketi: s.partiEtiketi, statuId: s.statuId, kaliteDurumu: s.kaliteDurumu, miktar: s.miktar,
   }));
 }
 
@@ -125,15 +131,18 @@ export function okutuldu(d: OkutDurumu, c: OkutCozCevabi): OkutDurumu {
   const k = kaynaklar(c);
   if (typeof k === 'string') return { adim: 'ne', ileti: k };
   if (c.tur === 'malzeme' && c.kartKalani && Number(c.kartKalani.kalan) <= 0) return { adim: 'kaynak-sec', secenekler: k, ileti: KART_VERILMIS_ILETISI(c.kartKalani) };
-  return k.length === 1 ? { adim: 'nereye', kaynak: k[0]!, ileti: null } : { adim: 'kaynak-sec', secenekler: k, ileti: null };
+  const alinir = k.filter(teslimeUygun);
+  return alinir.length === 1 ? { adim: 'nereye', kaynak: alinir[0]!, ileti: null } : { adim: 'kaynak-sec', secenekler: k, ileti: null };
 }
 
 // Depo işlemi olan, serbest stoğu istasyon dışı yerler arasında doğrudan taşır (Yerleştir). Öteki her durum teslim kaydıdır: ara alana
 // bırakılan hemen kapanır, istasyona ve depo konumuna giden alan taraf onaylayınca.
+const serbestMi = (k: OkutKaynagi): boolean => k.kaliteDurumu === undefined || k.kaliteDurumu === 'serbest';
 export type OkutYolu = 'tasima' | 'teslim';
-// Refakat kartıyla okutulan malzeme her zaman teslim kaydıyla emre gider; taşımada kartın emri kaybolur.
+// Refakat kartıyla okutulan malzeme her zaman teslim kaydıyla emre gider; taşımada kartın emri kaybolur. Taşıma yalnız serbest satırdan
+// çeker: şartlı parça da teslimle gider.
 export function okutYolu(kaynak: OkutKaynagi, hedef: OkutHedefi, depocu: boolean): OkutYolu {
-  return depocu && kaynak.refakatPartisiId === undefined && !kisiHedefiMi(hedef) && kaynak.statuId === null && kaynak.yer.tur !== 'istasyon' && hedef.tur !== 'istasyon' ? 'tasima' : 'teslim';
+  return depocu && kaynak.refakatPartisiId === undefined && !kisiHedefiMi(hedef) && kaynak.statuId === null && serbestMi(kaynak) && kaynak.yer.tur !== 'istasyon' && hedef.tur !== 'istasyon' ? 'tasima' : 'teslim';
 }
 
 const teslimYeri = (y: OkutYeri): TeslimYeri => (y.istasyonId !== null ? { istasyonId: y.istasyonId } : { konumId: y.konumId });
@@ -154,7 +163,7 @@ export function tasimaGovdesi(kaynak: OkutKaynagi, hedef: OkutYeri, miktar: stri
 export function teslimGovdesi(kaynak: OkutKaynagi, hedef: OkutHedefi, miktar: string, kaynakKimligi: string, birak = false): TeslimGonderGovdesi {
   const ortak = {
     ...(birak ? { birak: true } : {}),
-    malzemeId: kaynak.malzemeId, miktar, partiId: kaynak.partiId, statuId: kaynak.statuId, kaynak: teslimYeri(kaynak.yer), not: 'QR okut', kaynakKimligi,
+    malzemeId: kaynak.malzemeId, miktar, partiId: kaynak.partiId, statuId: kaynak.statuId, ...kaliteGovdesi(kaynak), kaynak: teslimYeri(kaynak.yer), not: 'QR okut', kaynakKimligi,
     ...(kaynak.refakatPartisiId === undefined ? {} : { refakatPartisiId: kaynak.refakatPartisiId }),
   };
   return kisiHedefiMi(hedef) ? { ...ortak, hedef: { istasyonId: hedef.istasyon.id }, aliciKodu: hedef.alici.kod } : { ...ortak, hedef: teslimYeri(hedef) };
@@ -170,9 +179,9 @@ export function panelOkutuldu(d: OkutDurumu, c: OkutCozCevabi): PanelOkutmasi {
 }
 
 // Taşıma sepeti (1338 a): statüsüz kaynak ilk okutmada kişinin sepetine atılır; sepet doluyken okutulan yer ya da kişi bırakma hedefidir.
-// Statülü parça sepete girmez (sunucu da reddeder), eski "nereye, onay" akışıyla gider. Sepet stok ayırmaz (1342 a).
+// Statülü parça sepete girmez (sunucu da reddeder), şartlı parça da (sepet satırı kaliteyi tutmaz); eski "nereye, onay" akışıyla gider. Sepet stok ayırmaz (1342 a).
 export type SepetliOkutma = PanelOkutmasi | { tur: 'sepete-at'; kaynak: OkutKaynagi } | { tur: 'birak'; hedef: OkutHedefi };
-export const sepeteAtilir = (k: OkutKaynagi): boolean => k.statuId === null;
+export const sepeteAtilir = (k: OkutKaynagi): boolean => k.statuId === null && serbestMi(k);
 export function sepetliOkutuldu(d: OkutDurumu, c: OkutCozCevabi, sepetDolu: boolean): SepetliOkutma {
   if (d.adim === 'ne' && sepetDolu) {
     if (c.tur === 'kisi') return { tur: 'birak', hedef: { alici: { kod: c.kod, ad: c.kisi.ad }, istasyon: c.istasyon } };

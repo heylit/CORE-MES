@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { focusManager } from '@tanstack/react-query';
-import type { CikisOnerisiCevabi, LotBekleyenKartlarCevabi, MalzemeIstegi, TeslimKutusuCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { CikisOnerisiCevabi, KaliteDurumu, LotBekleyenKartlarCevabi, MalzemeIstegi, TeslimKutusuCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { DEPOCU, OKUYUCU, ac, json, ornekTeslim, sunucuKur } from './test-ortak.tsx';
@@ -167,6 +167,87 @@ describe('Hazırlık: malzeme istekleri', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ partiId: 9, kaynak: { konumId: 5 }, istekId: 31 }));
     focusManager.setFocused(undefined);
+  });
+
+  // 4845: aynı lotun kaliteleri ayrı satırdır.
+  const lotSatiri = (kaliteDurumu: KaliteDurumu, miktar: string): YerdekiStokCevabi['satirlar'][number] => ({ malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 8, partiEtiketi: 'TP-8', statuId: null, kaliteDurumu, miktar });
+  async function lotluPencere(istek: MalzemeIstegi, yerdeki: () => YerdekiStokCevabi['satirlar']) {
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/malzeme-istekleri': () => json(200, liste([istek])),
+      'GET /stok/toplamalar': () => json(200, BOS_LISTELER),
+      'GET /stok/ara': KABUL_ARA,
+      'GET /stok/teslim-kutusu': () => json(200, KUTU),
+      'GET /stok/teslim-kutusu/yerdeki-stok': () => json(200, { satirlar: yerdeki() }),
+      'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }),
+      'POST /stok/malzeme-istekleri/32/teslim-et': () => json(200, {}),
+    });
+    ac('/stok/hazirlik');
+    fireEvent.click(within((await screen.findByText(istek.no)).closest('tr')!).getByRole('button', { name: 'Teslim et' }));
+    const pencere = await elleAc();
+    await konumSec(pencere, 'Hangi konumdan', 'KAB', 'KABUL');
+    return { istekler, pencere };
+  }
+  const secenekler = (p: HTMLSelectElement) => [...p.options].slice(1).map((x) => x.textContent);
+  const verilemeyen = (p: HTMLElement) => within(within(p).getByRole('list', { name: 'Verilemeyen parça' })).getAllByRole('listitem').map((x) => x.textContent);
+  const gonderilen = (l: { yontem: string; govde: unknown }[]) => l.find((i) => i.yontem === 'POST')?.govde;
+
+  it('4845: aynı lotun serbest ve şartlı satırı ayrı seçilir; şartlı kendi kalitesiyle, serbest bugünkü gövdeyle gider', async () => {
+    for (const [sec, kalite] of [[/Şartlı/, 'sartli'], [/^5 · .*TP-8$/, undefined]] as const) {
+      const { istekler, pencere } = await lotluPencere(ISTEK, () => [lotSatiri('serbest', '5'), lotSatiri('sartli', '2')]);
+      const parti = await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement;
+      expect(parti.value).toBe('');
+      expect(secenekler(parti)).toEqual([expect.stringMatching(/^5 · .*TP-8$/), '2 · TP-8 · Şartlı']);
+      expect(within(pencere).queryByRole('list', { name: 'Verilemeyen parça' })).toBeNull();
+      fireEvent.change(parti, { target: { value: within(parti).getByRole('option', { name: sec }).getAttribute('value') } });
+      expect(parti.selectedOptions[0]?.textContent).toMatch(sec);
+      fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+      await waitFor(() => expect(gonderilen(istekler)).toMatchObject({ partiId: 8, statuId: null, miktar: '3', kaynak: { konumId: 5 } }));
+      expect((gonderilen(istekler) as { kaliteDurumu?: string }).kaliteDurumu).toBe(kalite);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
+  });
+  it('4845: karar bekleyen ve red satır seçenek değildir, nedeniyle altta durur; serbest satır tek kalınca kendiliğinden seçilir', async () => {
+    const { istekler, pencere } = await lotluPencere(ISTEK, () => [lotSatiri('serbest', '5'), lotSatiri('karar_bekliyor', '3'), lotSatiri('red', '1')]);
+    const parti = await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement;
+    await waitFor(() => expect(parti.value).toBe('8:-'));
+    expect(secenekler(parti)).toEqual([expect.stringMatching(/^5 · /)]);
+    expect(verilemeyen(pencere)).toEqual(['3 · TP-8 Karar bekliyorKarar verilince teslim edilir.', '1 · TP-8 RedTeslim edilmez.']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    await waitFor(() => expect(gonderilen(istekler)).toMatchObject({ partiId: 8 }));
+    expect(gonderilen(istekler)).not.toHaveProperty('kaliteDurumu');
+  });
+  it('4845: konumda yalnız karar bekleyen varsa hiçbir satır seçilmez, nedeni yazar, teslim gitmez', async () => {
+    const { istekler, pencere } = await lotluPencere(ISTEK, () => [lotSatiri('karar_bekliyor', '3')]);
+    expect(await within(pencere).findByText('Bu konumda verilebilir malzeme yok')).toBeTruthy();
+    expect(within(pencere).queryByRole('combobox', { name: /Parti ve statü/ })).toBeNull();
+    expect(verilemeyen(pencere)).toHaveLength(1);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    await new Promise((r) => { setTimeout(r, 30); });
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+  });
+  it('4845: liste yenilenince seçili satırın kalitesi değiştiyse seçim düşer, eski kaliteyle gönderilmez', async () => {
+    let satirlar = [lotSatiri('serbest', '5'), lotSatiri('sartli', '2')];
+    const { istekler, pencere } = await lotluPencere(ISTEK, () => satirlar);
+    const parti = await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement;
+    fireEvent.change(parti, { target: { value: within(parti).getByRole('option', { name: /Şartlı/ }).getAttribute('value') } });
+    satirlar = [lotSatiri('serbest', '5'), { ...lotSatiri('serbest', '1'), partiId: 9, partiEtiketi: 'TP-9' }, lotSatiri('red', '2')];
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(verilemeyen(pencere)).toHaveLength(1));
+    expect((within(pencere).getByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement).value).toBe('');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim et' }));
+    expect((await within(pencere).findAllByRole('alert')).map((a) => a.textContent)).toContain('Parti ve statüyü seçin.');
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    focusManager.setFocused(undefined);
+  });
+  it('4845: kişiye teslimde yalnız serbest satır seçilir; şartlı satır nedeniyle altta durur', async () => {
+    const { istekler, pencere } = await lotluPencere(KISIYE, () => [lotSatiri('sartli', '2'), lotSatiri('serbest', '5')]);
+    const parti = await within(pencere).findByRole('combobox', { name: /Parti ve statü/ }) as HTMLSelectElement;
+    await waitFor(() => expect(parti.value).toBe('8:-'));
+    expect(verilemeyen(pencere)).toEqual(['2 · TP-8 ŞartlıKişiye verilmez; istasyona teslim edilir.']);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Teslim edildi' }));
+    await waitFor(() => expect(gonderilen(istekler)).toMatchObject({ kaynakKonumId: 5, partiId: 8, statuId: null }));
   });
 
   it('istasyonsuz istek seçilen konumdan kişinin istasyonuna taşınarak kapanır; istasyon seçilmezse sunucu bulur', async () => {

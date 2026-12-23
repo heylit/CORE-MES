@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -1705,4 +1705,46 @@ describe('fason dönüşünün siparişe teslimi (4828)', () => {
 
 test('4825: firma konumu yalnız yolda ve fasondur', () => {
   assert.deepEqual((['fason', 'yolda', 'kabul', 'raf_gozu', 'karantina', 'istasyon'] as const).filter((x) => firmaKonumuMu(x)), ['fason', 'yolda']);
+});
+
+test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; ondan sonra fason varsa daha sonraki istasyon yazılmaz', () => {
+  const a = (opNo: number, istasyonId: number | null, ek: object = {}) => ({ sira: opNo / 10, opNo, istasyonId, statuId: null, ad: `Adım ${String(opNo)}`, ...ek });
+  const ops = (...n: number[]) => new Set(n);
+  const donen = [a(10, 1), a(20, null), a(30, 1), a(40, 2)];
+  const fason = { yok: 'fason', adim: { opNo: 20, ad: 'Adım 20' }, cikisOpNo: 10 };
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(10)), fason);
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops()), fason, 'girdi alan adım bilinmiyorsa ilk adım');
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(30)), { istasyonId: 2, opNo: 40 }, 'yalnız OP30 alıyorsa OP30dan sonrası');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(20, 1), a(30, 2)], 1, ops(10)), { istasyonId: 2, opNo: 30 }, 'aynı istasyondaki ardışık adım atlanır');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(15, 9, { ugramaz: true }), a(20, 1)], 1, ops(10)), { yok: 'son-adim' });
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 7, ops(10)), { yok: 'rota-disi' });
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(40)), { istasyonId: 2, opNo: 40 }, 'buradaki adımlar almıyorsa alan adımın istasyonu');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(20, 3), a(30, 1), a(40, 2)], 1, ops(40)), { istasyonId: 2, opNo: 40 }, 'geriye, OP20ye önerilmez');
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(20)), fason, 'alan adım fason');
+  // Depodan: malzemenin gideceği yer onu alan adımdır.
+  const once = [a(10, null), a(20, 2), a(30, 3)];
+  assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(10)), { yok: 'fason', adim: { opNo: 10, ad: 'Adım 10' }, cikisOpNo: 10 });
+  assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(30)), { istasyonId: 3, opNo: 30 });
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 5), a(20, null)], null, ops()), { istasyonId: 5, opNo: 10 });
+  assert.deepEqual(hammaddeninSonrakiYeri([], null, ops()), { yok: 'rota-disi' });
+});
+
+describe('fason gidiş düzeltmesinde geri gelen miktar (4844)', () => {
+  // Kayıt ve düzeltme adet, taşınan stok miktarıdır; kayıt gidişteki adetten yeni adede düzeltilir.
+  const geri = (tasinan: string, onceki: number, yeni: number, birim = '1'): string => {
+    const m = (adet: number) => adetMiktari(BigInt(adet) * 1000n, birim);
+    return bindenMetin(gidisGeriMiktari({ tasinan: binde(tasinan), oncekiKayit: m(onceki), yeniKayit: m(yeni), duzeltilen: m(onceki - yeni) }));
+  };
+  test('önce taşınmamış adet düşer; kalan kaydın üstündeki parça döner', () => {
+    assert.deepEqual([3, 2, 0].map((yeni) => geri('3', 4, yeni)), ['0', '1', '3']);
+    assert.equal(geri('0', 4, 0), '0');
+    assert.equal(geri('6', 4, 2, '2.5'), '1', 'taşınan tam adet tutmaz');
+  });
+  test('tam taşınan gidişte düzeltilen adedin miktarı döner; yuvarlanan birimde de', () => {
+    assert.deepEqual([geri('4', 4, 3), geri('10', 4, 3, '2.5'), geri('1', 3, 2, '0.3333')], ['1', '2.5', '0.334']);
+    assert.equal(geri('5', 4, 3), '1', 'kayıttan fazlası taşınmışsa da yalnız düzeltilen döner');
+  });
+  test('birim gidişten sonra büyüdüyse firmada yeni kaydın miktarı kalır', () => {
+    assert.equal(geri('10', 4, 3, '3'), '1');
+  });
 });

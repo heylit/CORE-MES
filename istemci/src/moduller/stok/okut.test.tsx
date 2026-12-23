@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { DEPOCU, json, secimDegeri, sunucuKur } from './test-ortak.tsx';
+import { DEPOCU, json, ornekTeslim, secimDegeri, sunucuKur } from './test-ortak.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -32,6 +32,11 @@ const KODLAR: Record<string, OkutCozCevabi> = {
   'LOC:A-02-02': { tur: 'yer', yer: { konumId: 33, kod: 'A-02-02', ad: null, tur: 'raf_gozu', istasyonId: null }, satirlar: [
     { malzemeId: 903, kod: 'YM-1', ad: 'Statülü parça', partiId: 6, partiEtiketi: 'TP-6', statuId: 2, miktar: '4.000' },
   ] },
+  // Aynı lotun üç kalitesi; biri statülü.
+  'LOC:A-03-01': { tur: 'yer', yer: { konumId: 34, kod: 'A-03-01', ad: null, tur: 'raf_gozu', istasyonId: null }, satirlar: (['serbest', 'sartli', 'karar_bekliyor', 'red'] as const).map((kaliteDurumu, i) => (
+    { malzemeId: 901, kod: 'HM-1', ad: 'Deneme sac', partiId: 4, partiEtiketi: 'TP-4', statuId: null, kaliteDurumu, miktar: `${String(5 - i)}.000` })) },
+  'LOT:5': { tur: 'malzeme', malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'kg' }, parti: { id: 4, etiket: 'TP-4' }, yerler: (['serbest', 'sartli', 'red'] as const).map((kaliteDurumu, i) => (
+    { konumId: 34, kod: 'A-03-01', ad: null, tur: 'raf_gozu', istasyonId: null, partiId: 4, partiEtiketi: 'TP-4', statuId: null, kaliteDurumu, miktar: `${String(5 - i)}.000` })) },
   'LOC:A-01-01': { tur: 'yer', yer: { konumId: 30, kod: 'A-01-01', ad: null, tur: 'raf_gozu', istasyonId: null }, satirlar: [] },
   // Katalog etiketi (DEP-64) sunucuda karta çevrilir; ekran için malzeme cevabıdır.
   'MK:HM-1': { tur: 'malzeme', malzeme: { id: 901, kod: 'HM-1', ad: 'Deneme sac', birim: 'kg' }, parti: null,
@@ -386,6 +391,38 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     fireEvent.click(within(goz).getByRole('button', { name: 'Teslim et' }));
     const nereye = await within(pencere).findByRole('group', { name: 'Nereye' });
     expect(within(nereye).getAllByRole('button').map((b) => b.querySelector('strong')?.textContent)).toEqual(['Rafa koy', 'İstasyona ver', 'Kişiye ver']);
+  });
+
+  it('4845: gözde aynı lotun kaliteleri ayrı satırdır; şartlı kendi kalitesiyle teslim edilir, karar bekleyen ve redde düğme yok', async () => {
+    const istekler = ciz(DEPOCU, { 'POST /stok/teslimler/gonder': () => json(200, { teslim: ornekTeslim() }) });
+    const pencere = await pencereAc();
+    await okut(pencere, 'LOC:A-03-01');
+    const goz = await within(pencere).findByRole('generic', { name: 'Göz A-03-01 içeriği' });
+    const satirlar = within(goz).getAllByRole('listitem');
+    expect(satirlar.map((x) => [x.querySelector('.tc-rozet')?.textContent ?? null, within(x).queryByRole('button')?.textContent ?? null])).toEqual([
+      [null, 'Al'], ['Şartlı', 'Teslim et'], ['Karar bekliyor', null], ['Red', null],
+    ]);
+    expect(satirlar.map((x) => x.textContent?.includes('Serbest'))).toEqual([true, false, false, false]);
+    fireEvent.click(within(satirlar[1]!).getByRole('button', { name: 'Teslim et' }));
+    await within(pencere).findByRole('group', { name: 'Nereye' });
+    await okut(pencere, 'LOC:A-01-01');
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Teslim et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')).toMatchObject({
+      yol: '/stok/teslimler/gonder', govde: { malzemeId: 901, partiId: 4, kaliteDurumu: 'sartli', miktar: '4', kaynak: { konumId: 34 }, hedef: { konumId: 30 } },
+    }));
+    expect(istekler.some((i) => i.yol === '/stok/tasima')).toBe(false);
+  });
+  it('4845: lot okutulunca serbest ve şartlı satır ayrı seçilir; red görünür ama seçilemez', async () => {
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'LOT:5');
+    const liste = await within(pencere).findByRole('list', { name: 'Nereden alınacak' });
+    const satirlar = within(liste).getAllByRole('listitem');
+    expect(satirlar.map((x) => [x.querySelector('.tc-rozet')?.textContent ?? null, within(x).queryByRole('button')?.textContent ?? null])).toEqual([[null, 'Sepete at'], ['Şartlı', 'Bunu al'], ['Red', null]]);
+    expect(satirlar.map((x) => x.textContent?.includes('Serbest'))).toEqual([true, false, false]);
+    fireEvent.click(within(satirlar[1]!).getByRole('button', { name: 'Bunu al' }));
+    expect(await within(pencere).findByRole('group', { name: 'Nereye' })).toBeTruthy();
+    expect(istekler.some((i) => i.yol === '/stok/sepet/satir-ekle')).toBe(false);
   });
 
   it('3085: "Geri al" sepete eklenen satırı siler', async () => {

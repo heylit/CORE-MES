@@ -1751,6 +1751,44 @@ test('Üretim akışı 4820: fason dönüşü siparişi aşınca aynı pencere s
   await sayfaTasmaz(page);
 });
 
+test('Üretim akışı 4820: onaylı dönüşün cevabı yitirilirse yeniden kaydetmek aynı kimlikle aynı onayı gönderir, bir daha sormaz', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
+  await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32)] } }));
+  await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
+  await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }));
+  // İstemci yitirilen cevabı kendiliğinden de yineler; bağlantı kişi yeniden kaydedene kadar kopuktur.
+  let kopuk = true;
+  const donusler: { govde: { asimOnayi?: unknown }; kimlik: string | undefined }[] = [];
+  await page.route('**/api/stok/mal-kabul', (r) => {
+    donusler.push({ govde: r.request().postDataJSON() as (typeof donusler)[number]['govde'], kimlik: r.request().headers()['istek-kimligi'] });
+    if (donusler.length > 1) return kopuk ? r.abort('failed') : r.fulfill({ json: { hareketIdler: [9] } });
+    return r.fulfill({ status: 409, json: { kod: 'ONAY_GEREKLI', mesaj: 'Mal kabul onay bekliyor.', ayrinti: { kabulAsimi: [
+      { siparisSatirId: 71, siparisNo: 'ORN-SA-71', kalemAdi: 'ORN Kaplama hizmeti', birim: 'adet', siparis: '10.0000', onceki: '2.0000', simdiki: '25.0000', fazla: '17.0000', tekrar: false }] } } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
+  await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
+  await hucreYaz(page, '20', 'Tab');
+  await hucreYaz(page, '25', 'Tab');
+  await hucreYaz(page, '', 'Escape');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  const soru = page.getByRole('dialog', { name: 'Siparişten fazla mal kabul' });
+  await soru.getByRole('button', { name: 'Yine de kaydet' }).click();
+  await expect(soru).toHaveCount(0);
+  const kaydet = page.getByRole('button', { name: 'Kaydet (1)' });
+  await expect(kaydet).toBeEnabled();
+  const kopan = donusler.length;
+  expect(kopan).toBeGreaterThan(1);
+  kopuk = false;
+  await kaydet.click();
+  await expect(page.getByText('1 fason satırı yazıldı.')).toBeVisible();
+  expect(donusler).toHaveLength(kopan + 1);
+  expect(donusler[1]!.govde.asimOnayi).toEqual([{ siparisSatirId: 71, fazla: '17.0000', tekrar: false }]);
+  for (const d of donusler.slice(2)) expect(d).toEqual(donusler[1]);
+});
+
 test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));

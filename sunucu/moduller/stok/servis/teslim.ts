@@ -28,7 +28,7 @@ import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, ma
 import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, adimUretimBilgileri, emirlerinAdimIstasyonlari, emirlerinIsEmriIdleri, parcaninUgramadigiAdimlar } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
-  istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
+  istekKalani, yoldaKismi, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
   istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu, refakatEtiketi, refakatTeslimEngeli, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, parcaninSiradakiAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, AYRILMIS_KONUM_TURLERI,
   kartPayliSatir, SEPETTE_BASKA_KART, islenenLotunAdimi, type KartKalani, planaSayilirMi,
 } from '../kurallar.ts';
@@ -107,8 +107,9 @@ async function sepetHedefOnerisi(db: Db, malzemeId: number, kaynakKonumId: numbe
   const ugramaz = await parcaninUgramadigiAdimlar(db, [r.uretimEmriId]);
   const rota: SepetAdimi[] = e.isEmirleri.map((i) => ({ sira: i.sira, opNo: i.opNo, istasyonId: i.istasyon?.id ?? null, statuId: null, ugramaz: ugramaz.has(i.id) }));
   const buradaki = kaynakKonumId === null ? null : await sorgular.konumIstasyonu(db, kaynakKonumId);
-  if (buradaki === null) return [...rota].sort((a, b) => a.sira - b.sira || a.opNo - b.opNo).find((a) => a.istasyonId !== null)?.istasyonId ?? null;
-  const sonraki = sonrakiIstasyon(rota, buradaki, null);
+  // 4842: ilk adım fasonsa hammadde ondan sonraki istasyona önerilmez; öneri boş kalır, yeri kişi seçer.
+  const sonraki = malzemeId === e.urun.id && buradaki !== null ? sonrakiIstasyon(rota, buradaki, null)
+    : hammaddeninSonrakiYeri(rota, buradaki, new Set(e.isEmirleri.filter((i) => i.bilesenler.some((b) => b.malzeme.id === malzemeId)).map((i) => i.opNo)));
   return 'yok' in sonraki ? null : sonraki.istasyonId;
 }
 export async function sepeteEkle(db: Db, kisiId: number, g: SepetEkleKomutu): Promise<SepetCevabi> {
@@ -1170,6 +1171,11 @@ export async function sepetSatiriniBul(db: Db, ist: { id: number; kod: string; a
   const i = cevap.satirlar.findIndex((x) => x.malzemeId === a.malzemeId && x.partiId === a.partiId && x.statuId === a.statuId && x.uretimEmriId === a.uretimEmriId && x.kaliteDurumu === undefined);
   return i < 0 || konumId === null ? null : { satir: cevap.satirlar[i]!, sonraki: sonuclar[i]!, konumId };
 }
+const sonrakiAlanlari = (s: SonrakiIstasyon, adlar: ReadonlyMap<number, { kod: string | null; ad: string }>): Pick<IstasyonSepetiSatiri, 'sonraki' | 'sonrakiYok' | 'sonrakiAdim'> => {
+  if ('yok' in s) return { sonraki: null, sonrakiYok: s.yok, sonrakiAdim: 'adim' in s ? s.adim : null };
+  const ad = adlar.get(s.istasyonId);
+  return { sonraki: { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo }, sonrakiYok: null, sonrakiAdim: null };
+};
 async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }, bellek: SepetBellegi): Promise<{ cevap: IstasyonSepetiCevabi; sonuclar: SonrakiIstasyon[]; islenmemisler: boolean[]; konumId: number | null }> {
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
   const istasyon = { id: ist.id, kod: ist.kod, ad: ist.ad };
@@ -1208,7 +1214,6 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
       const s: SonrakiIstasyon = rota === undefined ? { yok: 'rota-disi' } : sonrakiIstasyon(rota, ist.id, x.statuId);
       sonuclar.push(s);
-      const ad = 'yok' in s ? undefined : adlar.get(s.istasyonId);
       // Ara adımdaki parça ham malzeme kartında durur; operatör onu emrin ürünüyle tanır. Satır zaten ürün kartındaysa ad tekrar edilmez.
       const urunId = x.uretimEmriId === null ? null : bellek.adimlar.get(x.uretimEmriId)?.urunId ?? null;
       const urunAd = urunId === null || urunId === x.malzemeId ? null : kartlar.get(urunId)?.ad ?? null;
@@ -1216,9 +1221,7 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
       return {
         malzemeId: x.malzemeId, kod: m?.kod ?? null, ad: m?.ad ?? null, partiId: x.partiId, partiEtiketi: partiEtiketi(x.partiId === null ? null : x, emirNoDe(nolar, x.uretimEmriId)), statuId: x.statuId,
         ...(x.kaliteDurumu === 'serbest' ? {} : { kaliteDurumu: x.kaliteDurumu }), miktar: x.miktar, yolda: x.yolda, uretimEmriId: x.uretimEmriId, emirNo: emirNoDe(nolar, x.uretimEmriId), ...(urunAd === null ? {} : { urunAd }), getiren: g === undefined ? null : kisiler.get(g.kisiId) ?? null, gelis: g?.zaman ?? null, koken: g?.koken ?? null,
-        sonraki: 'yok' in s ? null : { istasyonId: s.istasyonId, kod: ad?.kod ?? null, ad: ad?.ad ?? `#${s.istasyonId}`, opNo: s.opNo },
-        sonrakiYok: 'yok' in s ? s.yok : null,
-        sonrakiAdim: 'adim' in s ? s.adim : null,
+        ...sonrakiAlanlari(s, adlar),
         ...(x.rezervPayi ? { rezervPayi: true } : {}),
         ...(x.baskaYerde ? { baskaYerde: x.baskaYerde } : {}),
         ...(etiket.length > 0 ? { etiketlenen: bindenMetin(etiket.reduce((t, e) => t + binde(e.acik), 0n)), sonEtiketId: etiket.at(-1)!.etiketId } : {}),
@@ -1229,6 +1232,14 @@ async function sepetiOkuHam(db: Db, ist: { id: number; kod: string; ad: string }
     const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
     return rota !== undefined && islenmemisGirdi({ koken: x.koken ?? null, malzemeId: x.malzemeId, statuId: x.statuId }, bellek.adimlar.get(x.uretimEmriId!)!.urunId, rota, ist.id);
   });
+  // 4842: işlenmemiş satırın yazılan sonraki yeri işleneceği adımdandır; istasyonların birbirinden çektiği (sonuclar) değişmez.
+  for (const [i, x] of cevap.satirlar.entries()) {
+    const rota = x.uretimEmriId === null ? undefined : adimlar.get(x.uretimEmriId);
+    if (!islenmemisler[i]! || rota === undefined || rota.filter((a) => a.istasyonId === ist.id && a.ugramaz !== true).length < 2) continue;
+    const girdiler = await emrinAdimGirdileri(db, x.uretimEmriId!);
+    const s = hammaddeninSonrakiYeri(rota, ist.id, new Set(girdiler.filter((g) => g.malzemeler.includes(x.malzemeId)).map((g) => g.opNo)));
+    Object.assign(x, sonrakiAlanlari(s, adlar));
+  }
   return { cevap, sonuclar, islenmemisler, konumId };
 }
 async function istasyonEmirleri(db: Db, istasyonId: number, bellek?: SepetBellegi): Promise<{ id: number; emirNo: string }[]> {
@@ -1260,9 +1271,10 @@ export async function gelecekSepet(db: Db, k: Kullanici, istasyonId: number, bel
   for (const kaynakId of kaynaklar) {
     const kaynak = istasyonlar.get(kaynakId);
     if (!kaynak) continue;
-    const { cevap: sepet, islenmemisler } = await sepetiOkuHam(db, kaynak, bellek);
+    const { cevap: sepet, sonuclar, islenmemisler } = await sepetiOkuHam(db, kaynak, bellek);
     for (const [i, x] of sepet.satirlar.entries()) {
-      if (x.sonraki?.istasyonId !== ist.id || binde(x.miktar) <= 0n || !planaSayilirMi(x.kaliteDurumu ?? 'serbest')) continue;
+      const s = sonuclar[i]!;
+      if ('yok' in s || s.istasyonId !== ist.id || binde(x.miktar) <= 0n || !planaSayilirMi(x.kaliteDurumu ?? 'serbest')) continue;
       if (!islenmemisler[i]! || await buradaGirdi(x.uretimEmriId!, x.malzemeId)) satirlar.push({ ...x, kaynak: sepet.istasyon });
     }
   }
@@ -1270,9 +1282,12 @@ export async function gelecekSepet(db: Db, k: Kullanici, istasyonId: number, bel
 }
 async function istasyondakiAdimlarinGirdileri(db: Db, emirId: number, istasyonId: number, bellek: SepetBellegi): Promise<ReadonlySet<number>> {
   const buradakiler = new Set((bellek.adimlar.get(emirId)?.adimlar ?? []).filter((i) => i.istasyon?.id === istasyonId).map((i) => i.opNo));
+  return new Set((await emrinAdimGirdileri(db, emirId)).filter((a) => buradakiler.has(a.opNo)).flatMap((a) => a.malzemeler));
+}
+async function emrinAdimGirdileri(db: Db, emirId: number): Promise<{ opNo: number; malzemeler: number[] }[]> {
   const [ilk] = (await emirlerinIsEmriIdleri(db, [emirId])).get(emirId) ?? [];
   const adimlar = ilk === undefined ? [] : (await adimUretimBilgileri(db, [ilk])).get(ilk)?.emirAdimlari ?? [];
-  return new Set(adimlar.filter((a) => buradakiler.has(a.opNo)).flatMap((a) => a.girdiler.map((g) => g.malzemeNo)));
+  return adimlar.map((a) => ({ opNo: a.opNo, malzemeler: a.girdiler.map((g) => g.malzemeNo) }));
 }
 export async function bekleyenSepet(db: Db, k: Kullanici, istasyonId: number): Promise<GelecekSepetCevabi> {
   return { satirlar: await satirlariOlc(db, (await gelecekSepet(db, k, istasyonId)).satirlar) };

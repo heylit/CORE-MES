@@ -893,6 +893,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       assert.deepEqual(await don(adetli, 2), [200, undefined, undefined], '2 adet 5 kg gelir, 2 adetlik siparişi aşmaz');
       assert.deepEqual(await don(kilolu, 3), [409, [['kg', 7.5, 2.5]], undefined]);
       assert.deepEqual(await don(kilolu, 2), [200, undefined, undefined]);
+      const yuvarlanan = await siparis(4.99, 'kg');
+      assert.deepEqual(await don(yuvarlanan, 2), [200, undefined, undefined], 'karttan çevrimin yuvarlama farkı aşım değildir');
       assert.deepEqual(await don(metreli, 2), [200, undefined, 1], 'karşılığı bilinmeyen dönüş bağsız yazılır');
     } finally {
       adimStatusuCozucusuKaydet(async () => null);
@@ -903,7 +905,7 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
   // 4560 D3 (karar tur 2 a): hizmet sipariş satırı yokken fason dönüşü yine yazılır ve "Sipariş bağı bekliyor" kalır; bağ Mal kabul'de sonradan
   // kurulur. Bağlama atomiktir (eşzamanlı ikinci 409), iş/firma/hizmet denetlenir, düzeltilmiş belgenin satırı beklemez; tetikleyici yalnız
   // bu geçişe izin verir.
-  test('4560 D3: siparişsiz fason dönüşü bağ bekler, sonradan bir kez bağlanır ve teslim o an yazılır', async () => {
+  test('4560 D3: siparişsiz fason dönüşü bağ bekler, sonradan bir kez bağlanır ve teslim malın geldiği günle yazılır', async () => {
     await kisiEkle('uretimmuduru3', 'uretim_muduru');
     const f = await fasonFirmaKur(false);
     const baska = await fasonFirmaKur(false);
@@ -986,11 +988,33 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     assert.equal((await teslim(sb)).n, 0);
     assert.equal((await bagla('depo', sb, { siparisSatirId: farkliSip.siparisSatirId, farkliKartOnayi: true })).durum, 200);
     assert.equal((await teslim(sb)).n, 1);
+    // 4859: istek, başka bağlamanın henüz bitmemiş işine denk gelirse onu bekler ve "beklemiyor" der. Sipariş tablosu da kilitlidir:
+    // satırı kilitlemeden okuyan istek orada durur, bağ yazılınca dönüş kaydını bulamaz.
+    const d4 = await istek<MalKabulCevabi>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '1', konumId: krn, fasonIsi: { isEmriId: e3.fasonIsEmriId } }] });
+    assert.equal(d4.durum, 200, JSON.stringify(d4.govde));
+    const sc = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1', [d4.govde.belge.id]))!.id;
+    let geciken: ReturnType<typeof bagla> | undefined;
+    await o().sahip.tx(async (db) => {
+      const { pid } = (await db.tek<{ pid: number }>('UPDATE stok_mal_kabul_satiri SET siparis_satir_id = $1 WHERE id = $2 RETURNING pg_backend_pid() AS pid', [baskaSip.siparisSatirId, sc]))!;
+      await db.sorgu('LOCK TABLE satin_alma_siparis_satiri IN ACCESS EXCLUSIVE MODE');
+      geciken = bagla('depo', sc, { siparisSatirId: baskaSip.siparisSatirId });
+      await kilitteBekleyenler(o().sahip, pid, 1);
+    });
+    const gec = await geciken!;
+    assert.deepEqual([gec.durum, gec.govde.mesaj], [409, SIPARIS_BAGI_BEKLEMIYOR]);
+    // 4859 a: mal 20 gün önce geldi, bugün bağlanıyor. Belge değişmez tablodur, eski gün tetikleyicisiz kurulur.
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE stok_mal_kabul DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE stok_mal_kabul SET zaman = zaman - interval '20 days' WHERE id = $1", [s1.mk]);
+      await db.sorgu('ALTER TABLE stok_mal_kabul ENABLE TRIGGER USER');
+    });
     // Eşzamanlı iki bağlama: biri bağlar, öteki 409; teslim bir kez.
     const iki = await Promise.all([bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId }), bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId })]);
     assert.deepEqual(iki.map((r) => r.durum).sort(), [200, 409], JSON.stringify(iki.map((r) => r.govde)));
     assert.equal(iki.find((r) => r.durum === 409)?.govde.mesaj, SIPARIS_BAGI_BEKLEMIYOR);
     assert.deepEqual(await teslim(s1.id), { n: 1, m: '4.0000' });
+    assert.equal((await o().sahip.tek<{ ayni: boolean }>('SELECT t.zaman = b.zaman AS ayni FROM satin_alma_teslim t, stok_mal_kabul b WHERE t.mal_kabul_satiri_id = $1 AND b.id = $2', [s1.id, s1.mk]))!.ayni,
+      true, 'teslim, malın geldiği andadır');
     assert.equal((await bagla('depo', s1.id, { siparisSatirId: sip.siparisSatirId })).durum, 409, 'bağlı satır ikinci kez bağlanmaz');
     const sonra = await istek<SiparisBagiBekleyenlerCevabi>('depo', 'GET', '/stok/fason-siparis-bekleyenler');
     assert.deepEqual(sonra.govde.satirlar.filter((x) => x.isEmriId === e.fasonIsEmriId).map((x) => x.satirId), [s2.id]);

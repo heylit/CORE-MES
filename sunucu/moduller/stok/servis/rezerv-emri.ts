@@ -265,17 +265,17 @@ export async function emirsizSatirlariBol<T extends BakiyeHam & { yolda: string 
     return serbest > 0n || binde(x.yolda) > 0n ? [...emirli, { ...x, miktar: ucHane(serbest) }] : emirli;
   });
 }
-// 4716: emirsiz partinin statülü serbest satırları emirlere sepetteki gibi bölünür; `uretimEmriId` null olan pay hiçbir emre ayrılmamıştır. Teslim
+// 4716: emirsiz partinin statülü serbest ve şartlı satırları emirlere sepetteki gibi bölünür (kalite verilmezse serbest); `uretimEmriId` null olan pay hiçbir emre ayrılmamıştır. Teslim
 // listesi, alma ve iş panosu aynı bölmeyi okur. Sorgu malzemeyle artar, emir ve konumla artmaz.
-export interface EmirsizKaynak { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; serbest: string }
+export interface EmirsizKaynak { malzemeId: number; statuId: number | null; konumId: number; partiId: number | null; kaliteDurumu?: KaliteDurumu; serbest: string }
 export type KaynakPaylari = (k: EmirsizKaynak) => { uretimEmriId: number | null; miktar: bigint }[];
 export async function kaynakPaylari(db: Db, kaynaklar: readonly EmirsizKaynak[]): Promise<KaynakPaylari> {
-  const anahtar = (x: Omit<EmirsizKaynak, 'serbest'>): string => [x.malzemeId, x.konumId, x.partiId, x.statuId].join(':');
+  const anahtar = (x: Omit<EmirsizKaynak, 'serbest'>): string => [x.malzemeId, x.konumId, x.partiId, x.statuId, x.kaliteDurumu ?? 'serbest'].join(':');
   const serbestler = new Map(kaynaklar.map((k) => [anahtar(k), binde(k.serbest)]));
   const satirlar: (BakiyeHam & { yolda: string })[] = [];
   for (const malzemeId of new Set(kaynaklar.map((k) => k.malzemeId))) {
     for (const x of await sorgular.malzemeBakiyeleri(db, malzemeId)) {
-      const serbest = x.kaliteDurumu === 'serbest' ? serbestler.get(anahtar(x)) : undefined;
+      const serbest = serbestler.get(anahtar(x));
       if (serbest !== undefined) satirlar.push({ ...x, miktar: ucHane(serbest), yolda: ucHane(binde(x.miktar) - serbest) });
     }
   }

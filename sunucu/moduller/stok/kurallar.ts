@@ -1064,6 +1064,31 @@ const KALITE_SIRASI: readonly KaliteDurumu[] = ['serbest', 'sartli', 'karar_bekl
 export function enKotuKalite(...durumlar: readonly KaliteDurumu[]): KaliteDurumu {
   return durumlar.reduce<KaliteDurumu>((a, b) => (KALITE_SIRASI.indexOf(b) > KALITE_SIRASI.indexOf(a) ? b : a), 'serbest');
 }
+export const kaliteSirasi = (a: KaliteDurumu, b: KaliteDurumu): number => KALITE_SIRASI.indexOf(a) - KALITE_SIRASI.indexOf(b);
+// Fason gidişinin lot ve kalite başına henüz geri dönmemiş taşıması. Kalitesi firmadayken değişen parça gidişteki satırından değil bugünkü
+// kalitesinden döner; o miktar aynı lotun gidiş satırlarından düşülür, yoksa sonraki düzeltme parçayı ikinci kez arar.
+export interface GidisLotMiktari { malzemeId: number; partiId: number | null; statuId: number | null; giden: string; donen: string }
+export function gidisLotKalanlari<T extends GidisLotMiktari>(lotlar: readonly T[]): (T & { kalan: bigint })[] {
+  const lot = (l: GidisLotMiktari): string => [l.malzemeId, l.partiId, l.statuId].join(':');
+  const fark = (l: GidisLotMiktari): bigint => binde(l.giden) - binde(l.donen);
+  const fazla = new Map<string, bigint>();
+  for (const l of lotlar) if (fark(l) < 0n) fazla.set(lot(l), (fazla.get(lot(l)) ?? 0n) - fark(l));
+  return lotlar.flatMap((l) => {
+    const f = fark(l), dusulecek = fazla.get(lot(l)) ?? 0n;
+    if (f <= 0n) return [];
+    const dusen = dusulecek < f ? dusulecek : f;
+    fazla.set(lot(l), dusulecek - dusen);
+    return f > dusen ? [{ ...l, kalan: f - dusen }] : [];
+  });
+}
+// Fason gidişi düzeltilince firmadan geri taşınacak miktar. Gidiş kaydı istasyonda parça yetmeyince taşınandan fazla olabilir; düzeltme önce o
+// taşınmamış adedi düşürür, yalnız kalan kaydın üstündeki parça geri gelir. Tam taşınmış gidişte düzeltilen adedin kendi miktarı döner:
+// iki yuvarlanmış toplamın farkı alınmaz.
+export function gidisGeriMiktari(g: { tasinan: bigint; oncekiKayit: bigint; yeniKayit: bigint; duzeltilen: bigint }): bigint {
+  if (g.tasinan >= g.oncekiKayit) return g.duzeltilen;
+  const fazla = g.tasinan - g.yeniKayit;
+  return fazla <= 0n ? 0n : fazla < g.duzeltilen ? fazla : g.duzeltilen;
+}
 // STK-U1: sağlam artışı önce istasyondaki emrin başka statüdeki (önceki adımdan gelen) parçasını adımın statüsüne çevirir; yoldaki
 // teslime ayrılan çevrilmez. Kalan yeni üretim girişidir (ilk adımda girdi parça yoktur). Çevrilen parça sayımın ve kendi kalite
 // durumunun kötüsünü alır (karar bekleyen sayım, 131 b; miras, 138 a).
@@ -1168,6 +1193,25 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   const cikisOpNo = sirali[eslesen]!.opNo;
   if (sonraki.istasyonId === buradakiIstasyonId) return { yok: 'ayni-istasyon', adim, cikisOpNo };
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; rotada hiçbiri almıyorsa buradaki
+// ilk adım); sonraki yer o adımla başlayan aynı istasyondaki kesintisiz sıranın ardıdır. İstasyona rotada ikinci kez dönülüyorsa ilk
+// işlemden sonraki fason adım böyle görünür. Buradaki yer istasyon değilse (depo) sonraki yer o adımın kendisidir.
+export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number | null, girdiOpNolari: ReadonlySet<number>): SonrakiIstasyon {
+  const yol = adimlar.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const aday = buradakiIstasyonId === null ? yol : yol.filter((a) => a.istasyonId === buradakiIstasyonId);
+  if (aday.length === 0) return { yok: 'rota-disi' };
+  const alir = (a: SepetAdimi): boolean => girdiOpNolari.has(a.opNo);
+  // Buradaki adımlar almıyor ama rotada alan varsa (burada çıkan yarı mamul, başka adımın malzemesi) gideceği yer o adımdır.
+  const baskaAlan = aday.some(alir) ? undefined : yol.find(alir);
+  const ilk = baskaAlan ?? aday.find(alir) ?? aday[0]!;
+  const dogrudan = buradakiIstasyonId === null || baskaAlan !== undefined;
+  let i = yol.indexOf(ilk);
+  if (!dogrudan) while (yol[i + 1]?.istasyonId === buradakiIstasyonId) i += 1;
+  const sonraki = dogrudan ? ilk : yol[i + 1];
+  if (sonraki === undefined) return { yok: 'son-adim' };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[baskaAlan === undefined ? i : Math.max(0, i - 1)]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
