@@ -162,22 +162,29 @@ export interface MakineSayimAniSatiri {
 }
 
 // Makine kırılımlı sayım, makine ve an başına (aralikAdetleriGetir ve standartSureleriGetir ile aynı yere düşer); kalite reddi ve
-// karar bekleyen ayrı sütundur; kararın düşen satırı üretim anına yazıldığından karara bağlanan parça beklemez. Standart süre yuvarlanmaz: toplayan taraf toplamı yuvarlar.
+// karar bekleyen ayrı sütundur; kararın düşen satırı üretim anına yazıldığından karara bağlanan parça beklemez. Hatalı ayrılan parça sayım
+// yazmaz, hatalı kaydında bekler: kararı verilene ya da geri alınana kadar kendi makinesinde ve anında karar bekleyendir (4804).
+// Standart süre yuvarlanmaz: toplayan taraf toplamı yuvarlar.
 export function makineSayimAnlariGetir(
   db: Db, makineIdleri: readonly number[], baslangic: string, bitis: string,
 ): Promise<MakineSayimAniSatiri[]> {
   return db.sorgu<MakineSayimAniSatiri>(
-    `SELECT s.makine_id AS id, ${ISO('s.zaman')} AS zaman,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam'), 0)::int AS saglam,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'hurda'), 0)::int AS hurda,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'red'), 0)::int AS red,
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'karar_bekliyor'), 0)::int AS "kararBekleyen",
-            COALESCE(sum(s.adet * i.birim_sure_dk * 60) FILTER (WHERE s.tur = 'saglam' AND i.birim_sure_dk IS NOT NULL), 0)::float8 AS "standartSaniye",
-            COALESCE(sum(s.adet) FILTER (WHERE s.tur = 'saglam' AND i.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
-       FROM ${MAKINE_SAYIMI} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
-      WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
-      GROUP BY s.makine_id, s.zaman
-      ORDER BY s.makine_id, s.zaman`,
+    `SELECT a.makine_id AS id, ${ISO('a.zaman')} AS zaman,
+            COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'saglam'), 0)::int AS saglam,
+            COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'hurda'), 0)::int AS hurda,
+            COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'red'), 0)::int AS red,
+            COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'karar_bekliyor'), 0)::int AS "kararBekleyen",
+            COALESCE(sum(a.adet * a.birim_sure_dk * 60) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NOT NULL), 0)::float8 AS "standartSaniye",
+            COALESCE(sum(a.adet) FILTER (WHERE a.tur = 'saglam' AND a.birim_sure_dk IS NULL), 0)::int AS "suresizSaglam"
+       FROM (SELECT s.makine_id, s.zaman, s.tur, s.adet, i.birim_sure_dk
+               FROM ${MAKINE_SAYIMI} LEFT JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id
+              WHERE s.makine_id = ANY($1::int[]) AND s.tur IN ('saglam', 'hurda', 'red', 'karar_bekliyor') AND s.zaman >= $2::timestamptz AND s.zaman < $3::timestamptz
+             UNION ALL
+             SELECT h.makine_id, h.zaman, 'karar_bekliyor', h.adet, NULL
+               FROM uretim_emirleri_hatali_kaydi h
+              WHERE h.karar IS NULL AND h.iptal_zamani IS NULL AND h.makine_id = ANY($1::int[]) AND h.zaman >= $2::timestamptz AND h.zaman < $3::timestamptz) a
+      GROUP BY a.makine_id, a.zaman
+      ORDER BY a.makine_id, a.zaman`,
     [[...makineIdleri], baslangic, bitis],
   );
 }

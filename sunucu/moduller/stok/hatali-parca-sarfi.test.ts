@@ -18,7 +18,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  acikEmirKimlikleri, adimKokleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, planlanacakIsEmirleri, uretimEmriAc,
+  acikEmirKimlikleri, adimKokleri, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirSayim, hataliKarariVer, isEmriKaynagiYaz, operatorTerminaliyle, planlanacakIsEmirleri, uretimEmriAc, makineSayimAnlari,
 } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { adimRotaYerleri, emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
@@ -505,6 +505,17 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await x.cikanOzeti(kol), [[x.e, 1, 'uretim', 30]], 'orada kalandan fazlası gösterilmez');
     await gonder('1');
     assert.deepEqual((await x.cikan(kol)).filter((s) => Number(s.miktar) > 0), []);
+  });
+
+  for (const k of ['hurda', 'red', 'rework', 'kabul'] as const) test(`4804: terminalde girilen hatalı parça karar beklerken makinenin karar bekleyenidir; ${k} kararından sonra değildir`, async () => {
+    const x = await ayriKur();
+    const bekleyen = async () => [...(await o().vt.tx((db) => makineSayimAnlari(db, [x.a.makine], '2020-01-01T00:00:00Z', '2099-01-01T00:00:00Z'))).values()].flat().reduce((t, a) => t + a.kararBekleyen, 0);
+    await x.basla(x.e);
+    await x.say(x.e, 5);
+    const h = await hatali(x.e, 3);
+    assert.equal(await bekleyen(), 3);
+    await karar(h.kayit, k);
+    assert.equal(await bekleyen(), 0);
   });
 
   test('4728 planlamanın böldüğü kol: ilk adımı parçayı üst emrin bıraktığı istasyondan çeker', async () => {
