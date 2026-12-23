@@ -113,6 +113,11 @@ export const makineDevral = (
   servis.kayitAniyla(db, an, async () => servis.makineDevral(
     db, uretenKisi(kullanici), id, kullanimId, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart), kuralGecisi,
   ));
+// 4851: SmartES'in başlattığı adımı makineden (verilmezse bütün makinelerinden) ayırır; üretim kaydı, sayım ve duruş yazmaz, adımın durumunu
+// değiştirmez. Yetki denetlemez.
+export const smartesTezgahiniBirak = servis.smartesTezgahiniBirak;
+export { smartesKullanimlari } from './sorgular.ts';
+import { tezgahsizAraliklarGetir } from './sorgular.ts';
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';
 // 4248 G6: Üretim akışının "Engel aşıldı" kaynağı (parti ve imleçle).
@@ -962,6 +967,8 @@ export interface EmirAkisKaydi {
   olaylar: AkisOlaySatiri[];
   sayimlar: AkisSayimSatiri[];
   fason: AkisFasonSatiri[];
+  // 4851: SmartES'in başlattığı adımın tezgâhta olmadığı aralıklar (süre özeti bunları düşer).
+  tezgahsiz: { isEmriId: number; bas: string; bitis: string | null }[];
 }
 // İş emri süre özetinin saf hesabı: Akış Süresi refakat kartının adımdaki penceresini ve sayımlarını aynı kuralla ölçer (kart #708).
 export { isEmriSureOzeti as sureOzetiHesapla } from './kurallar.ts';
@@ -975,6 +982,7 @@ export async function emirAkisKaydi(db: Db, emirId: number): Promise<EmirAkisKay
   return {
     emir: { ...satir, durum, baslama }, isEmirleri, olaylar: await akisOlaylariGetir(db, emirId),
     sayimlar: await akisSayimlariGetir(db, emirId), fason: await akisFasonGetir(db, emirId),
+    tezgahsiz: await tezgahsizAraliklarGetir(db, isEmirleri.map((i) => i.id)),
   };
 }
 

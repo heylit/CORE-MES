@@ -11,7 +11,7 @@ import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { EMIR_PARAMETRESI, IS_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, reddiBildirimi, tmiRetMetni, devralEngelleri, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
-import { MakineDevralPenceresi, devralMetni } from '../MakineDevralPenceresi.tsx';
+import { MakineDevralPenceresi, devralMetni, smartesIsiMi } from '../MakineDevralPenceresi.tsx';
 import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
 import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
@@ -229,7 +229,8 @@ function AcikEkran({
         ...(red.devralIsEmriId == null ? {} : { isEmriId: red.devralIsEmriId }), ...(red.doluOlan.isEmriId == null ? {} : { durdurulanIsEmriId: red.doluOlan.isEmriId }), ...(kuralGecisi ? { kuralGecisi } : {}),
       } satisfies MakineDevralGovdesi)),
     onSuccess: (_c, { red }) => {
-      bildir('tamam', red.tur === 'calisma' ? 'İş devralındı; çalışma sizin adınıza sürüyor.' : `${red.doluOlan.emir.emirNo} durduruldu; işiniz başlatıldı.`);
+      bildir('tamam', red.tur === 'calisma' ? 'İş devralındı; çalışma sizin adınıza sürüyor.' : smartesIsiMi(red) ? `${red.doluOlan.emir.emirNo} tezgâhtan ayrıldı; işiniz başlatıldı.`
+        : `${red.doluOlan.emir.emirNo} durduruldu; işiniz başlatıldı.`);
       devralKapat();
     },
     onError: (hata, { red, kuralGecisi }) => {

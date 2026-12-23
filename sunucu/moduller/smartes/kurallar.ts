@@ -1933,6 +1933,23 @@ export function yaslanmisAn(an: Date, sonAn: string | null): Date {
   return Number.isNaN(son) || son <= an.getTime() ? an : new Date(son);
 }
 
+// 4851: tezgâhı tutan SmartES işinin (kendi) ve aynı tezgâhtaki öteki işlerin okunan satırları; sonHareket: satırın SmartES'teki son başlat ya da devam
+// anı (CORE'a yazılmamış da olsa).
+export interface TezgahSatiri { kendi: boolean; baslangic: Date; bitis: Date | null; bitti: boolean; sonOkuma: Date; sonHareket: Date | null }
+
+// İşin tezgâhı bıraktığı an; bırakmadıysa null. İş SmartES'te bittiyse bitişi (arada başka iş başladıysa onun başlangıcı), bitmediyse ondan sonra
+// başlamış ve süren başka işin başlangıcı. Aynı işin yeni satırı ve devamı iş değişimi değildir. Kendi satırı okunmamış iş bırakılmaz.
+export function tezgahBirakmaAni(satirlar: readonly TezgahSatiri[], simdi: Date): Date | null {
+  const kendi = satirlar.filter((x) => x.kendi).sort((a, b) => b.baslangic.getTime() - a.baslangic.getTime());
+  const son = kendi[0];
+  if (son === undefined) return null;
+  const kendiAn = Math.max(...kendi.flatMap((x) => [x.baslangic.getTime(), x.sonHareket?.getTime() ?? 0]));
+  const sonraki = satirlar.filter((x) => !x.kendi && x.baslangic.getTime() > kendiAn && x.baslangic.getTime() <= simdi.getTime());
+  const bitis = son.bitis ?? (son.bitti ? son.sonOkuma : null);
+  if (bitis === null && !sonraki.some((x) => x.bitis === null && !x.bitti)) return null;
+  return new Date(Math.min(simdi.getTime(), ...sonraki.map((x) => x.baslangic.getTime()), ...(bitis === null ? [] : [bitis.getTime()])));
+}
+
 // Tur başına deneme sınırları (Risk k4): hiç denenmemiş satırlar önce; kalıcı hatalar yeni farkları aç bırakmasın.
 // 4277 D4: yazılamayan doğrudan sayımın nedeni türüyle akışa çıkar; CORE'un ham iletisi (kısıt, tablo adı taşıyabilir) çıkmaz.
 export type SayimYazilamamaTuru = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'adim-calismiyor' | 'emir-kapali' | 'is-emri-yok' | 'kaynak-degisti' | 'eksi-fire' | 'diger';

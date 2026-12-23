@@ -293,6 +293,55 @@ export function kullanimKapat(db: Db, id: number, kapatanId: number, an: string)
   );
 }
 
+// 4851: adımın açık makine kullanımları, kimliğiyle.
+export const adiminAcikKullanimlari = (db: Db, isEmriId: number): Promise<{ id: number; makineId: number | null }[]> =>
+  db.sorgu('SELECT id, makine_id AS "makineId" FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND bitis IS NULL ORDER BY id', [isEmriId]);
+
+// 4851: makinelerin, adımı son olarak SmartES'in başlattığı açık kullanımları.
+// 4851: SmartES'in başlattığı adımların hiçbir makinede açık olmadığı aralıklar: bir kullanımın bitişinden sonrakinin başlamasına, son kullanımdan
+// sonra bitiş boş. Makine kullanımı hiç açılmamış adım gelmez (makinesiz ya da eşlenmemiş makine).
+export function tezgahsizAraliklarGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; bas: string; bitis: string | null }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT x."isEmriId", ${ISO('x.bas')} AS bas, ${NULLU_ISO('x.sonraki')} AS bitis
+       FROM (SELECT k.is_emri_id AS "isEmriId", max(COALESCE(k.bitis, 'infinity')) OVER (PARTITION BY k.is_emri_id ORDER BY k.baslama, k.id) AS bas,
+                    lead(k.baslama) OVER (PARTITION BY k.is_emri_id ORDER BY k.baslama, k.id) AS sonraki
+               FROM uretim_emirleri_makine_kullanimi k
+              WHERE k.is_emri_id = ANY($1::int[]) AND k.makine_id IS NOT NULL
+                AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = k.is_emri_id AND u.olay = 'baslat'
+                      ORDER BY u.zaman DESC, u.id DESC LIMIT 1) = 'smartes') x
+      WHERE x.bas < 'infinity' AND (x.sonraki IS NULL OR x.sonraki > x.bas) ORDER BY x."isEmriId", x.bas`,
+    [[...isEmriIdleri]],
+  );
+}
+
+export interface SmartesKullanimi { emirId: number; isEmriId: number; makineId: number; kisiId: number; baslama: Date }
+export function smartesKullanimlari(db: Db, makineIdleri: readonly number[]): Promise<SmartesKullanimi[]> {
+  if (makineIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<SmartesKullanimi>(
+    `SELECT k.emir_id AS "emirId", k.is_emri_id AS "isEmriId", k.makine_id AS "makineId", k.kisi_id AS "kisiId", k.baslama
+       FROM uretim_emirleri_makine_kullanimi k
+       JOIN LATERAL (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = k.is_emri_id AND u.olay = 'baslat'
+                      ORDER BY u.zaman DESC, u.id DESC LIMIT 1) b ON b.baslatan_kaynak = 'smartes'
+      WHERE k.makine_id = ANY($1::int[]) AND k.bitis IS NULL ORDER BY k.emir_id, k.id`,
+    [[...makineIdleri]],
+  );
+}
+
+// 4851: adım bu makineden ayrılmış (kullanımı kapanmış) ve makinede sonradan terminal işi açılmamış mı. Terminal işi açıldıysa SmartES'in
+// geç gelen adedi o işin parçası olabilir.
+export async function makinedenAyrilmisMi(db: Db, isEmriId: number, makineId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT s.son IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM uretim_emirleri_makine_kullanimi x WHERE x.makine_id = $2 AND x.is_emri_id IS DISTINCT FROM $1 AND COALESCE(x.bitis, 'infinity') > s.son
+                 AND (SELECT u.baslatan_kaynak FROM uretim_kaydi u WHERE u.is_emri_id = x.is_emri_id AND u.olay = 'baslat' AND u.zaman <= x.baslama
+                       ORDER BY u.zaman DESC, u.id DESC LIMIT 1) IS DISTINCT FROM 'smartes') AS var
+       FROM (SELECT max(bitis) AS son FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND makine_id = $2) s`,
+    [isEmriId, makineId],
+  );
+  return r?.var === true;
+}
+
 // Devamda iş, son kapanan makinelerinde sürer: aynı anda kapanan (son duraklatma ya da durdurmanın kapattığı) satırlar.
 export async function sonKapananMakineler(db: Db, emirId: number, isEmriId: number | null): Promise<number[]> {
   const satirlar = await db.sorgu<{ makineId: number }>(

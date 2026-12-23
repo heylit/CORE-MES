@@ -180,6 +180,7 @@ const emirUclari = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/uretim-emirleri/:id/makine-devral',
     yetki: 'terminal.uret',
     parametre: emirParametresi,
@@ -1330,6 +1331,7 @@ const adimKomutUclari = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/makine-devral',
     yetki: 'terminal.uret',
     parametre: isEmriParametresi,

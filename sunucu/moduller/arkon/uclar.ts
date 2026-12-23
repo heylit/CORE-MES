@@ -164,6 +164,7 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/arkon/makine-devral',
     yetki: ARKON_SAYFASI,
     govde: makineDevralGovdesi,

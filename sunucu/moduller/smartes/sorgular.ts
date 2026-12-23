@@ -4,7 +4,7 @@ import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type {
   AlarmKaydi, AmbarKaydi, CozulenKullanici, DurusKaydi, EslemeTuru, HareketIzi, YeniHareket, IlerlemeKaydi, IsEmriDurumuKaydi, KaliteKaydi, ListeKaydi, ListeTuru, MakineDurumu, MakineOkumasi,
-  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri, KapanisSatiri,
+  OkumaKaynagi, RedKaydi, TanimIzi, TanimKaydi, TanimTuru, CevrimKaydi, HesapTuru, OeeKaydi, AynaDurumu, AynaOkumaDurumu, AynaSatiri, AlimSatiri, KapanisSatiri, TezgahSatiri,
 } from './kurallar.ts';
 
 /* ---------------- eşleme ---------------- */
@@ -1154,6 +1154,21 @@ const adimKaynaklari = (no: string, operasyon: string) => `SELECT x.is_emri_id A
                             OR (SELECT count(*) FROM smartes_is_emri a2 WHERE a2.adim_id IS NOT NULL AND a2.smartes_no = ${no}) = 1)`;
 export const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(k.id) END AS is_emri_id
                     FROM (${adimKaynaklari('d.is_emri_no', 'd.operasyon_kodu')}) k) g ON true`;
+
+// 4851: tezgâhın, kullanım açıldıktan sonra okunmuş satırları; kendi: satır tezgâhı tutan adımın (no ve operasyondan, TEK_GIDEN).
+// Bütün tezgâhlar tek sorguda; sira: istenen tezgâhın dizideki yeri.
+export function tezgahSatirlari(
+  db: Db, istenen: readonly { isEmriId: number; makineKodu: string; enEski: Date }[],
+): Promise<(TezgahSatiri & { sira: number })[]> {
+  return db.sorgu(
+    `SELECT i.sira::int AS sira, coalesce(g.is_emri_id = i.is_emri_id, false) AS kendi, d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma",
+            (SELECT max(h.an) FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.tur IN ('baslat', 'devam')) AS "sonHareket"
+       FROM unnest($1::int[], $2::text[], $3::timestamptz[]) WITH ORDINALITY AS i (is_emri_id, makine_kodu, en_eski, sira)
+       JOIN smartes_is_emri_durumu d ON d.makine_kodu = i.makine_kodu AND d.son_okuma >= i.en_eski ${TEK_GIDEN}
+      WHERE d.is_emri_no IS NOT NULL AND d.baslangic IS NOT NULL ORDER BY i.sira, d.baslangic`,
+    [istenen.map((x) => x.isEmriId), istenen.map((x) => x.makineKodu), istenen.map((x) => x.enEski)],
+  );
+}
 
 // Anahtarın açık görüldüğü ilk an saklanır, kapalı görülünce silinir; açıkken dönen değer o andır.
 export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Promise<Date | null> {

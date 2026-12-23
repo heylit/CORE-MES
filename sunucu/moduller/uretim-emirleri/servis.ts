@@ -21,7 +21,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, tezgahKaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
+  MAKINEDE_SMARTES_ISI, ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali, kararBekleyenBitisUyarisi,
   bolunmusAdetAsimiUyarisi, emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, adimIlerlemeleri, emirIlerlemesi, ILERLEME_ESASI, katilanKollar,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -210,9 +210,12 @@ async function komutAni(db: Db, emirId: number): Promise<string> {
   const an = kayitAnlari.get(db);
   if (an === undefined) return simdi;
   const sonAn = elleKapsamlari.has(db) ? null : await sorgular.emrinSonAni(db, emirId);
-  const ihlal = kayitAniIhlali(an, sonAn, simdi);
+  // 4851: SmartES kaydı geç okunur; emre arada kayıt yazıldıysa (tezgâhın bırakılması gibi) reddedilmez, son ana yaslanır. Gerçek an SmartES
+  // hareketinde ve onay satırında kalır.
+  const yazilacak = kayitKaynaklari.has(db) && sonAn !== null && Date.parse(sonAn) > Date.parse(an) ? sonAn : an;
+  const ihlal = kayitAniIhlali(yazilacak, sonAn, simdi);
   if (ihlal !== null) throw dogrulama(ihlal, 'an');
-  return new Date(an).toISOString();
+  return new Date(yazilacak).toISOString();
 }
 
 function onbellekte<T>(db: Db, anahtar: string, oku: () => Promise<T>): Promise<T> {
@@ -1058,6 +1061,7 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
   const ihlal = makineDoluIhlali(acik?.emirId ?? null, emirId, yer.makineler.length > 0, acik?.isEmriId ?? null, isEmriId);
   if (ihlal === null || acik === undefined) return;
+  const smartesIsi = ihlal !== MAKINEDE_AYNI_IS && !kayitKaynaklari.has(db) ? await smartesCalismasi(db, acik.isEmriId) : null;
   const makine = acik.makineId === null ? null : await makineGetir(db, acik.makineId);
   const ayrinti: MakineDoluAyrintisi = {
     kullanimId: acik.id,
@@ -1066,8 +1070,32 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
     isEmriId: acik.isEmriId,
     kisi: adli((await adlariAl(db)).kisi, acik.kisiId, 'Kişi'),
     baslama: acik.baslama,
+    ...(smartesIsi === null ? {} : { smartes: { opNo: smartesIsi.opNo } }),
   };
-  throw cakisma(ihlal, ayrinti);
+  throw cakisma(smartesIsi === null ? ihlal : MAKINEDE_SMARTES_ISI, ayrinti);
+}
+
+// 4851: yeri tutan çalışmayı SmartES başlattıysa adımı. Emrin nereden geldiğine bakılmaz: CORE'da açılıp SmartES'in başlattığı iş de
+// SmartES'te sürer ve duruş yazılırsa SmartES'in sonraki adedi reddedilirdi.
+async function smartesCalismasi(db: Db, isEmriId: number | null): Promise<IsEmriSatiri | null> {
+  if (isEmriId === null || (await sorgular.adimCalismaSahibi(db, isEmriId)) !== 'smartes') return null;
+  return (await sorgular.isEmirleriBul(db, [isEmriId]))[0] ?? null;
+}
+
+// 4851: SmartES'in başlattığı adım makineden ayrılır: açık kullanımı, adımda başka kullanım kalmazsa katılımları kapanır. Üretim kaydı, sayım
+// ve duruş yazılmaz, adımın durumu değişmez; SmartES saymayı sürdürür. Kapanan kullanım sayısını döner. hala: karar emir
+// kilitlenince yeniden sorulur (kararla kilit arasında iş SmartES'te devam etmiş olabilir); false ise dokunulmaz.
+export async function smartesTezgahiniBirak(
+  db: Db, kisiId: number, g: { emirId: number; isEmriId: number; makineId?: number; an: string }, hala?: () => Promise<boolean>,
+): Promise<number> {
+  await kilitliEmir(db, g.emirId, false);
+  if (hala !== undefined && !(await hala())) return 0;
+  const acik = (await sorgular.adiminAcikKullanimlari(db, g.isEmriId)).filter((k) => g.makineId === undefined || k.makineId === g.makineId);
+  for (const k of acik) await sorgular.kullanimKapat(db, k.id, kisiId, g.an);
+  if (acik.length > 0 && (await sorgular.emrinAcikKullanimSayisi(db, g.emirId, g.isEmriId)) === 0) {
+    await sorgular.emrinKatilimlariniKapat(db, g.emirId, g.an, g.isEmriId);
+  }
+  return acik.length;
 }
 
 // 4401 D2: Kaydı düzelt'te eski girişin (hâlâ etkin sayımı olan) kullanımları; yeni girişin aralık denetimi bunları yok sayar ve yeni
@@ -1306,7 +1334,7 @@ export async function isEmriSureOzeti(db: Db, isEmriId: number, emirId?: number)
     baslama: isEmri.baslama, bitis: isEmri.bitis, simdi: await sorgular.anAl(db),
     ayarlar: olaylar.filter((o) => o.olay === 'ayar').map((o) => o.zaman),
     olaylar: olaylar.flatMap((o) => (o.olay === 'ayar' ? [] : [{ olay: o.olay, zaman: o.zaman }])),
-    sayimlar,
+    sayimlar, tezgahsiz: (await sorgular.tezgahsizAraliklarGetir(db, [isEmriId])).map(({ bas, bitis }) => ({ bas, bitis })),
   });
   return { isEmriId, baslama: isEmri.baslama, bitis: isEmri.bitis, ...ozet };
 }
@@ -1492,6 +1520,8 @@ async function sayimMakinesiSec(db: Db, adimId: number | null, kisiId: number, i
   const acik = adimId === null ? [] : await sorgular.adiminAcikMakineleri(db, adimId);
   const kisiPayli = istenen === null && acik.length > 0 && payiVarMi(await adiminPaylari(db, adimId), { kisiId });
   const secim = sayimMakinesi(acik, kisiId, istenen, kisiPayli);
+  // 4851: SmartES'in adedi, adım makineden ayrılmışsa da o makinenindir.
+  if ('ihlal' in secim && kayitKaynaklari.has(db) && adimId !== null && istenen !== null && await sorgular.makinedenAyrilmisMi(db, adimId, istenen)) return istenen;
   if ('ihlal' in secim) throw cakisma(secim.ihlal);
   return secim.makineId;
 }
@@ -1744,10 +1774,13 @@ export async function makineDevral(
   if (acik === null || (acik.istasyonId !== istasyonId && acik.istasyonId !== yetkiIstasyonu(adim, istasyonId))) throw cakisma(DEVRAL_DEGISTI);
   const adimId = adim?.id ?? null;
   if (acik.emirId === id && (acik.isEmriId === null || adimId === null || acik.isEmriId === adimId)) throw cakisma(MAKINEDE_AYNI_IS);
-  const oteki = acik.emirId === id ? emir : await kilitliEmir(db, acik.emirId);
+  const smartesIsi = await smartesCalismasi(db, acik.isEmriId);
+  const oteki = acik.emirId === id ? emir : await kilitliEmir(db, acik.emirId, smartesIsi === null);
   const an = await komutAni(db, id);
-  await sorgular.kullanimKapat(db, acik.id, kisiId, an);
-  if ((await sorgular.emrinAcikKullanimSayisi(db, oteki.id, acik.isEmriId)) === 0) {
+  if (smartesIsi !== null) {
+    await smartesTezgahiniBirak(db, kisiId, { emirId: oteki.id, isEmriId: smartesIsi.id, an, ...(acik.makineId === null ? {} : { makineId: acik.makineId }) });
+  } else await sorgular.kullanimKapat(db, acik.id, kisiId, an);
+  if (smartesIsi === null && (await sorgular.emrinAcikKullanimSayisi(db, oteki.id, acik.isEmriId)) === 0) {
     const otekiCalisma = acik.isEmriId === null
       ? calismaDurumu(((await sorgular.sonOlaylariGetir(db, [oteki.id]))[0] ?? null)?.olay ?? null)
       : calismaDurumu((await sorgular.adimSonOlayi(db, oteki.id, acik.isEmriId))?.olay ?? null);

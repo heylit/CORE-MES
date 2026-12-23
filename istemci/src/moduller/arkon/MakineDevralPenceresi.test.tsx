@@ -46,6 +46,20 @@ describe('makine devralma sorusu', () => {
     expect(devralMetni(RED, 5)).toContain('Deneme Operatör, ');
   });
 
+  it('4851: tezgâhı SmartES işi tutuyorsa tek soru sorulur; durdurmaktan söz edilmez', () => {
+    const onayla = vi.fn();
+    const vazgec = vi.fn();
+    const red: MakineDoluRedi = { ...RED, doluOlan: { ...RED.doluOlan, smartes: { opNo: 20 } } };
+    render(<MakineDevralPenceresi red={red} benim="4" yukleniyor={false} onayla={onayla} vazgec={vazgec} />);
+    expect(screen.getByText('SmartES bu tezgâhta UE-000009 OP 20 gösteriyor. Şimdi tezgâhta sizin işiniz mi çalışıyor?')).toBeTruthy();
+    expect(screen.queryByText(/durdurul/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Durdur ve başlat' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
+    expect([onayla.mock.calls.length, vazgec.mock.calls.length]).toEqual([0, 1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Evet, işimi başlat' }));
+    expect([onayla.mock.calls.length, vazgec.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('4727: makineyi aynı emrin öteki adımı tutuyorsa adımı söyler', () => {
     expect(devralMetni({ ...RED, devralEmirId: 9 })).toBe('Deneme Operatör, Torna 1 makinesinde UE-000009 emrinin öteki adımını başlattı, önce durdurulmalı.');
   });

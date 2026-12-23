@@ -121,6 +121,8 @@ export const makineDoluAyrintisi = z.object({
   isEmriId: KIMLIK.nullable().optional(),
   kisi: z.object({ id: KIMLIK, ad: z.string() }),
   baslama: z.string(),
+  // 4851: yeri SmartES'in başlattığı iş tutuyor. Devralma ona duruş yazmaz, yalnız tezgâhtan ayırır.
+  smartes: z.object({ opNo: z.number().int() }).optional(),
 });
 // 4213-2: kipli sunucu engelleri. Kip Durdur iken bugünkü 409 döner; Sorarak geç'te gerekçesiz başlatma 409 ve `kuralGecisi`
 // ayrıntısıyla döner (bütün sorulan engeller tek listede), terminal gerekçeyle onaylar; Direkt geç'te sorulmadan geçer. Gerekçe kartsız
