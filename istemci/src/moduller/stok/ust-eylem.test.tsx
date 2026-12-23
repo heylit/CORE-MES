@@ -990,7 +990,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(within(satir).getByRole('button', { name: /T1 istasyonundan al · bu emrin/ }));
     expect(kontrolSatirlari(await kontrolKutusu())).toEqual([['Deneme cubuk', 'UE-70', '5', 'T1 → Freze 2']]);
     await onayla();
-    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ istasyonId: 2, uretimEmriId: 70, opNo: 20, malzemeId: 902, kaynakKonumId: 12, buEmrin: true }));
+    await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ istasyonId: 2, uretimEmriId: 70, opNo: 20, malzemeId: 902, kaynakKonumId: 12, buEmrin: true, beklenenMiktar: '5.000' }));
     // 4595 a: almayla açılan uyarısız kart söylenmez (kayıt arka plandadır); kart okuması yapılmaz.
     await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(1));
     expect(screen.queryByText(/Refakat kayd/)).toBeNull();
@@ -999,7 +999,7 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     fireEvent.click(within(satir).getByRole('button', { name: /Depodan iste/ }));
     expect(kontrolSatirlari(await kontrolKutusu())).toEqual([['Deneme cubuk', 'UE-70', '10', 'Depo → Freze 2']]);
     await onayla();
-    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')[1]?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 11 }));
+    await waitFor(() => expect(istekler.filter((i) => i.yontem === 'POST')[1]?.govde).toMatchObject({ malzemeId: 902, kaynakKonumId: 11, beklenenMiktar: '10.000' }));
     expect(await screen.findByText('Malzeme istendi.')).toBeTruthy();
   });
 
