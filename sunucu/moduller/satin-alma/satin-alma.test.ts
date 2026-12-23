@@ -19,7 +19,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoKapatmaSonucu, logoyaBekletmeGidecekSiparisler, siparisLogoBekletmeSonucu, logoyaIptalGidecekSiparisler, malKabulFiyatlari, malzemeGelisTarihleri, ortalamaAlisFiyatlari, siparisSatiriBelgeleri, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoSonucu, siparisSatirlari, sonAlisFiyatlari, talepLogoSonucu, teslimGeriAl, teslimIsle, siparisSatirlarininEmri, isEmriFasonTutarlari, siparisBirimFiyatlari, talepLogoyaGonderilmeyecek,
+  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoKapatmaSonucu, logoyaBekletmeGidecekSiparisler, siparisLogoBekletmeSonucu, logoyaIptalGidecekSiparisler, malKabulFiyatlari, malzemeGelisTarihleri, ortalamaAlisFiyatlari, siparisSatiriBelgeleri, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoSonucu, siparisSatirlari, sonAlisFiyatlari, talepLogoSonucu, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, siparisSatirlarininEmri, isEmriFasonTutarlari, siparisBirimFiyatlari, talepLogoyaGonderilmeyecek,
 } from './disari.ts';
 import { uclar } from './uclar.ts';
 import * as servis from './servis.ts';
@@ -1573,7 +1573,13 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
   const depocu = (): Kullanici => ({ id: kisi.depo!, ad: 'Deneme depo', islemler: [] });
   const teslimEt = (siparisSatirId: number, miktar: string, malKabulSatirId: number) =>
     vt().tx((db) => teslimIsle(db, depocu(), { siparisSatirId, miktar, malKabulSatirId }));
-  const geriAl = (malKabulSatirId: number) => vt().tx((db) => teslimGeriAl(db, depocu(), { malKabulSatirId }));
+  // Mal kabul düzeltmesi (stok DEP-53): eski satırların teslimi geri alınır, doğru satırlar yazılır, sonda bitirilir; hepsi tek işlemde.
+  const duzelt = (eski: readonly number[], yeni: readonly { siparisSatirId: number; miktar: string; malKabulSatirId: number }[]) => vt().tx(async (db) => {
+    const d = await teslimleriGeriAl(db, depocu(), eski);
+    for (const y of yeni) await teslimIsle(db, depocu(), y, d);
+    await teslimDuzeltmesiniBitir(db, depocu(), d);
+  });
+  const geriAl = (malKabulSatirId: number) => duzelt([malKabulSatirId], []);
   const hataKodu = (kod: string) => (h: { kod?: string }) => h.kod === kod;
 
   test('stok değeri: malzemenin son teslim alınan satırının teklif fiyatı, para birimi ve TRY karşılığı; teslimi olmayan malzeme yok; geri alma son teslim sayılmaz', async () => {
@@ -3816,10 +3822,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // Reddedilen: geri alma olmadan yeni mal kabul satırı kapalı siparişe yazılmaz.
     await assert.rejects(teslimEt(satirA, '1', 940402), kapaliRed);
     // İzinli: düzeltme (stok DEP-53) aynı işlemde eski teslimi geri alır, doğru miktarı yeni satırla yazar; büyük miktar da yazılır.
-    await vt().tx(async (db) => {
-      await teslimGeriAl(db, depocu(), { malKabulSatirId: 940401 });
-      await teslimIsle(db, depocu(), { siparisSatirId: satirA, miktar: '1.5', malKabulSatirId: 940403 });
-    });
+    await duzelt([940401], [{ siparisSatirId: satirA, miktar: '1.5', malKabulSatirId: 940403 }]);
     assert.equal(Number(await net()), 1.5);
     assert.equal(siparisi(await acilistaki(s.id), a).logo?.kapatmaDurumu, 'bekliyor', 'düzeltme kapatmayı açmaz');
     // Reddedilen: geri alma önceki işlemde kaldıysa sonraki işlemdeki yazım düzeltme sayılmaz.
@@ -3828,10 +3831,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.equal(Number(await net()), 0);
     // Reddedilen: aynı işlemde başka sipariş satırının teslimini geri almak kapalı satıra yazım izni vermez.
     await teslimEt(satirB, '2', 940405);
-    await assert.rejects(vt().tx(async (db) => {
-      await teslimGeriAl(db, depocu(), { malKabulSatirId: 940405 });
-      await teslimIsle(db, depocu(), { siparisSatirId: satirA, miktar: '2', malKabulSatirId: 940406 });
-    }), kapaliRed);
+    await assert.rejects(duzelt([940405], [{ siparisSatirId: satirA, miktar: '2', malKabulSatirId: 940406 }]), kapaliRed);
   });
 
   test('#205 Kalanı kapat: irsaliyesiz kapatılan sipariş düzenlenmez; talep iptal edilince gitmemiş kapatma düşer, iptal gider; geç gelen kapatma sonucu yok sayılır', async () => {
@@ -4641,6 +4641,105 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.ok((await acilistaki(s.id)).hareketler.some((h) => h.metin.includes('ödeme planı kaldırıldı: gerçekleşen teslim değeri yok')));
   });
 
+  // 4853 yardımcıları: teslimi geçmiş güne al (eklenir kayıt; yalnız sahibin bağlantısıyla), planın vadeleri, satırın karne günü.
+  const teslimAni = (malKabulSatirId: number, an: string) => ortam!.sahip.tx(async (db) => {
+    await db.sorgu('ALTER TABLE satin_alma_teslim DISABLE TRIGGER USER');
+    await db.sorgu('UPDATE satin_alma_teslim SET zaman = $2 WHERE mal_kabul_satiri_id = $1', [malKabulSatirId, an]);
+    await db.sorgu('ALTER TABLE satin_alma_teslim ENABLE TRIGGER USER');
+  });
+  const vadeler = async (talepId: string, teklifId: string) => tamam<SiparisTakibiCevabi>(await istek(c.sa, 'GET', `/satin-alma-talepleri/${talepId}/siparis-takibi`))
+    .siparisler.find((x) => x.teklifId === teklifId)!.odemePlani.map((x) => [x.vade, Number(x.tutar)]);
+  const karneGunu = async (siparisSatirId: number) => (await vt().tx((db) => db.tek<{ gun: string }>(
+    "SELECT teslim_gunu::text AS gun FROM musteri_tedarikci_karne_olayi WHERE kaynak = 'satin-alma' AND anahtar = $1", [`siparis-satiri:${siparisSatirId}`])))?.gun ?? null;
+
+  // Karne olayı terminli satırda yazılır: iki siparişin de beklenen teslimi 5 Kasım.
+  const terminliSiparis = async () => {
+    const { s, a, b } = await bolunmusSiparis('10');
+    tamam<Talep>(await kaydet(c.sa, { ...govde(s), karar: { ...s.karar!, siparisler: s.karar!.siparisler.map((x) =>
+      ({ teklifId: x.teklifId, siparisNo: x.siparisNo, siparisTarihi: x.siparisTarihi, beklenenTeslim: '2026-11-05' })) } }));
+    return { s, a, b, satirA: siparisi(s, a).satirlar[0]!.id, satirB: siparisi(s, b).satirlar[0]!.id };
+  };
+
+  test('4853: kalanı kapatılmış siparişte mal kabul düzeltmesi ödeme planını silmez; vade ve karne günü malın geldiği gündür, plan yeni miktara iner', async () => {
+    // A: k2 4 x 10, KDV %20, vade 30 gün. 1 / 4 geldi, kalanı kapatıldı: gerçekleşen 10, KDV dahil 12.
+    const { s, a, b, satirA, satirB } = await terminliSiparis();
+    await logoyaGitti(s.id, a, satirA, '48530');
+    await logoyaGitti(s.id, b, satirB, '48531');
+    await teslimEt(satirA, '1', 485301);
+    await teslimAni(485301, '2026-11-02T09:00:00+03:00');
+    tamam<Talep>(await kapat(await acilistaki(s.id), a));
+    assert.deepEqual(await vadeler(s.id, a), [['2026-12-02', 12]]);
+    await duzelt([485301], [{ siparisSatirId: satirA, miktar: '2', malKabulSatirId: 485302 }]);
+    assert.deepEqual(await vadeler(s.id, a), [['2026-12-02', 24]]);
+    assert.equal(await karneGunu(satirA), '2026-11-02');
+    assert.equal((await acilistaki(s.id)).hareketler.some((h) => h.metin.includes('ödeme planı kaldırıldı')), false, 'arada teslim sıfır göründü diye plan kalkmaz');
+    // İkinci düzeltme de aynı günü taşır.
+    await duzelt([485302], [{ siparisSatirId: satirA, miktar: '3', malKabulSatirId: 485303 }]);
+    assert.deepEqual([await vadeler(s.id, a), await karneGunu(satirA)], [[['2026-12-02', 36]], '2026-11-02']);
+    // Belge bütünüyle iptal edilirse teslim kalmaz: plan bugünkü gibi kalkar, karne olayı düşer.
+    await duzelt([485303], []);
+    assert.deepEqual([await vadeler(s.id, a), await karneGunu(satirA)], [[], null]);
+  });
+
+  test('4853: iki partili siparişte ilk belge düzeltilince öteki partinin vadesi değişmez; iptal edilen belgenin günü karneye yazılmaz', async () => {
+    const { s, a, satirA, satirB } = await terminliSiparis();
+    await teslimEt(satirA, '1', 485311);
+    await teslimAni(485311, '2026-11-02T09:00:00+03:00');
+    await teslimEt(satirA, '1', 485312);
+    await teslimAni(485312, '2026-11-20T09:00:00+03:00');
+    // İlk belgede 1 yerine 2 gelmiş: 2 birim 2 Kasım'dan, 1 birim 20 Kasım'dan 30 gün; kalan 1 birim beklenen teslimden.
+    await duzelt([485311], [{ siparisSatirId: satirA, miktar: '2', malKabulSatirId: 485313 }]);
+    assert.deepEqual(await vadeler(s.id, a), [['2026-12-02', 24], ['2026-12-05', 12], ['2026-12-20', 12]]);
+    assert.equal(await karneGunu(satirA), '2026-11-20');
+    await duzelt([485312], []);
+    assert.equal(await karneGunu(satirA), '2026-11-02', 'iptal edilen belgenin günü sayılmaz');
+    // Yanlış siparişe yazılmış belge doğru siparişe taşınınca oraya belgenin gününü götürür.
+    await duzelt([485313], [{ siparisSatirId: satirB, miktar: '2', malKabulSatirId: 485314 }]);
+    assert.deepEqual([await karneGunu(satirA), await karneGunu(satirB)], [null, '2026-11-02']);
+  });
+
+  test('4853: miktar değişmeyen düzeltmede plan ve karne aynı kalır, not düşmez; aynı belgedeki kapalı ve açık sipariş karışmaz; elle plan değişmez', async () => {
+    const { s, a, b, satirA, satirB } = await terminliSiparis();
+    await logoyaGitti(s.id, a, satirA, '48532');
+    await logoyaGitti(s.id, b, satirB, '48533');
+    // Tek belge: A'dan 1 / 4 (kapatılacak), B'den 5 / 10 (açık kalır; 9 TL, KDV %20).
+    await teslimEt(satirA, '1', 485321);
+    await teslimEt(satirB, '5', 485322);
+    await teslimAni(485321, '2026-11-02T09:00:00+03:00');
+    await teslimAni(485322, '2026-11-02T09:00:00+03:00');
+    tamam<Talep>(await kapat(await acilistaki(s.id), a));
+    // Yalnız lot ya da raf düzeltmesi: miktarlar aynı.
+    await duzelt([485321, 485322], [{ siparisSatirId: satirA, miktar: '1', malKabulSatirId: 485323 }, { siparisSatirId: satirB, miktar: '5', malKabulSatirId: 485324 }]);
+    const planA = [['2026-12-02', 12]], planB = [['2026-12-02', 54], ['2026-12-05', 54]];
+    assert.deepEqual([await vadeler(s.id, a), await vadeler(s.id, b), await karneGunu(satirA), await karneGunu(satirB)], [planA, planB, '2026-11-02', '2026-11-02']);
+    const notSayisi = async () => (await acilistaki(s.id)).hareketler.filter((h) => h.metin.includes('ödeme planı')).length;
+    const once = await notSayisi();
+    await duzelt([485323, 485324], [{ siparisSatirId: satirA, miktar: '1', malKabulSatirId: 485325 }, { siparisSatirId: satirB, miktar: '5', malKabulSatirId: 485326 }]);
+    assert.deepEqual([await vadeler(s.id, a), await vadeler(s.id, b), await notSayisi()], [planA, planB, once]);
+    await duzelt([485325, 485326], [{ siparisSatirId: satirA, miktar: '2', malKabulSatirId: 485327 }, { siparisSatirId: satirB, miktar: '5', malKabulSatirId: 485328 }]);
+    assert.deepEqual([await vadeler(s.id, a), await vadeler(s.id, b)], [[['2026-12-02', 24]], planB], 'yalnız miktarı değişenin planı değişir');
+    tamam(await istek(c.sa, 'POST', `/satin-alma-talepleri/${s.id}/odeme-plani`, { teklifId: a, surum: (await acilistaki(s.id)).surum,
+      satirlar: [{ tur: 'vade', vade: '2027-01-15', yontem: 'banka', tutar: '24' }] }));
+    await duzelt([485327], [{ siparisSatirId: satirA, miktar: '3', malKabulSatirId: 485329 }]);
+    assert.deepEqual(await vadeler(s.id, a), [['2027-01-15', 24]]);
+  });
+
+  test('4853: eski belge düzeltilince son alış fiyatı en son gelen malın fiyatı olarak kalır', async () => {
+    const [ilk, son] = [await bolunmusSiparis('10'), await bolunmusSiparis('12')];
+    const m = (await vt().tx((db) => db.tek<{ n: number }>(
+      'SELECT c.malzeme_no AS n FROM satin_alma_talep_kalemi k JOIN satin_alma_katalog c ON c.id = k.katalog_id WHERE k.talep_id = $1 AND k.id = $2', [ilk.s.id, ilk.k2])))!.n;
+    const [satirIlk, satirSon] = [siparisi(ilk.s, ilk.a).satirlar[0]!.id, siparisi(son.s, son.a).satirlar[0]!.id];
+    await teslimEt(satirIlk, '1', 485331);
+    await teslimAni(485331, '2097-11-02T09:00:00+03:00');
+    await teslimEt(satirSon, '1', 485332);
+    await teslimAni(485332, '2097-11-20T09:00:00+03:00');
+    await duzelt([485331], [{ siparisSatirId: satirIlk, miktar: '2', malKabulSatirId: 485333 }]);
+    assert.equal((await vt().tx((db) => sonAlisFiyatlari(db, [m]))).get(m)?.birimFiyat, '12');
+    await geriAl(485332);
+    assert.equal((await vt().tx((db) => sonAlisFiyatlari(db, [m]))).get(m)?.birimFiyat, '10');
+    await geriAl(485333);
+  });
+
   test('2472 M2, 2132-6 a: avans gerçekleşen değeri aşarsa vadeli satır yazılmaz, fark KDV dahil sipariş dövizinde geçmişe düşer; elle plan değişmez, not düşer', async () => {
     // A: 4 x 10 = 40, avans %80 = 32; KDV dahil avans 38.40. 1 / 4 teslim: gerçekleşen 10, KDV dahil 12; aşım 26.40.
     const { s, a, b } = await bolunmusSiparis('10', { avansYuzdesi: '80' });
@@ -5035,10 +5134,7 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     // K5: kapatma ucundan yazılan alacağın defter satırında kişi kapatan satın almacıdır.
     assert.deepEqual((await defter('finans_tedarikci_alacagi', s.id)).map((x) => [x.islem, x.kisi]), [['ekle', kisi.sa]]);
     // Kapalı siparişte teslim düzeltmesi (aynı işlemde geri al ve yeniden yaz): 2 / 4 teslim, gerçekleşen 24, aşım 14.40; teyit bekleyen tutar güncellenir.
-    await vt().tx(async (db) => {
-      await teslimGeriAl(db, depocu(), { malKabulSatirId: 254001 });
-      await teslimIsle(db, depocu(), { siparisSatirId: satirA, miktar: '2', malKabulSatirId: 254002 });
-    });
+    await duzelt([254001], [{ siparisSatirId: satirA, miktar: '2', malKabulSatirId: 254002 }]);
     al = (await alacagi(s.id, a))!;
     assert.deepEqual([al.durum, al.tutar], ['teyit_bekliyor', '14.40']);
     // K2: izinsiz geçiş 422; gerekçesiz düşürme 422; eski sürüm 409.
@@ -5049,20 +5145,17 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     const acik = tamam<{ alacak: TedarikciAlacagi }>(await alacakDurumu(al.id, { surum: al.surum, durum: 'acik', aciklama: 'Avans ödendi' })).alacak;
     assert.deepEqual([acik.durum, acik.durumDegistirenAdi !== null, acik.durumZamani !== null], ['acik', true, true]);
     // Açılmış alacak teslim değişince değişmez; fark geçmişe not düşer.
-    await vt().tx(async (db) => {
-      await teslimGeriAl(db, depocu(), { malKabulSatirId: 254002 });
-      await teslimIsle(db, depocu(), { siparisSatirId: satirA, miktar: '3', malKabulSatirId: 254003 });
-    });
+    await duzelt([254002], [{ siparisSatirId: satirA, miktar: '3', malKabulSatirId: 254003 }]);
     assert.equal((await alacagi(s.id, a))!.tutar, '14.40');
     assert.ok((await acilistaki(s.id)).hareketler.some((h) => h.metin.includes('avans aşımı 2.4 TRY oldu; finanstaki alacak kaydı değişmedi')));
     assert.equal((await alacakDurumu(al.id, { surum: acik.surum, durum: 'dusuldu', aciklama: 'Deneme' })).statusCode, 422, 'açık alacak düşürülmez');
     const kapandi = tamam<{ alacak: TedarikciAlacagi }>(await alacakDurumu(al.id, { surum: acik.surum, durum: 'kapandi', aciklama: 'Mahsup edildi' })).alacak;
     assert.equal(kapandi.durum, 'kapandi');
     assert.equal((await alacakDurumu(al.id, { surum: kapandi.surum, durum: 'acik', aciklama: 'Yeniden' })).statusCode, 422, 'kapanan alacak yeniden açılmaz');
-    // Defter: ekle; düzeltmede geri alma ve yeniden yazım ayrı tutar güncellemesi; iki durum geçişi; uçtan gelen geçişlerde kişi finansçıdır.
+    // Defter: ekle; düzeltmede tek tutar güncellemesi (4853); iki durum geçişi; uçtan gelen geçişlerde kişi finansçıdır.
     const d = await defter('finans_tedarikci_alacagi', s.id);
-    assert.deepEqual(d.map((x) => x.islem), ['ekle', 'guncelle', 'guncelle', 'guncelle', 'guncelle']);
-    assert.ok(d.slice(3).every((x) => x.kisi !== null && x.kisi !== kisi.sa));
+    assert.deepEqual(d.map((x) => x.islem), ['ekle', 'guncelle', 'guncelle', 'guncelle']);
+    assert.ok(d.slice(2).every((x) => x.kisi !== null && x.kisi !== kisi.sa));
     // Veri 2: alacağı olan sipariş silinemez (FK RESTRICT); satın almanın kaydı bunu 409 ile önceden reddeder.
     await assert.rejects(ortam!.sahip.sorgu('DELETE FROM satin_alma_siparis WHERE talep_id = $1 AND teklif_id = $2', [s.id, a]));
   });
