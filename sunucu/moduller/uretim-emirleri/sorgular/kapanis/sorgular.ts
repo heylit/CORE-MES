@@ -186,6 +186,19 @@ export const bolunmeAilesi = (db: Db, emirId: number): Promise<{ emirId: number;
        SELECT b.id, e.birlestigi_emir_id, b.derinlik + 1 FROM b JOIN uretim_emri e ON e.id = b.birim WHERE e.birlestigi_emir_id IS NOT NULL AND b.derinlik < 20)
      SELECT DISTINCT ON (id) id AS "emirId", birim AS "birimId" FROM b ORDER BY id, derinlik DESC`, [emirId]);
 
+// 4746: verilen emirlerden bölünmüş olanların aileleri (üst, partiler, partinin partileri), tek sorguda; bölünmemiş emir gelmez.
+export interface BolunmeUyesi { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean }
+export const bolunmeAileleri = (db: Db, emirIdleri: readonly number[]): Promise<BolunmeUyesi[]> =>
+  emirIdleri.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `WITH RECURSIVE a(id) AS (
+       SELECT e.id FROM uretim_emri e WHERE e.id = ANY($1::int[]) AND e.ust_emir_id IS NOT NULL
+       UNION
+       SELECT k.id FROM a CROSS JOIN LATERAL (
+         SELECT e.ust_emir_id AS id FROM uretim_emri e WHERE e.id = a.id AND e.ust_emir_id IS NOT NULL
+         UNION ALL
+         SELECT e.id FROM uretim_emri e WHERE e.ust_emir_id = a.id) k)
+     SELECT e.id, e.ust_emir_id AS "ustId", e.ust_kayit AS "ustKayit", e.durum = 'iptal' AS iptal FROM a JOIN uretim_emri e ON e.id = a.id ORDER BY e.id`, [[...new Set(emirIdleri)]]);
+
 // 4694: inceleme yazılırken satır paylaşımlı kilitlenir: karar (FOR UPDATE) inceleme bitene kadar bekler, önce gelen karar burada görünür.
 export function hataliKaydiDurumuKilitle(db: Db, id: number): Promise<{ kararli: boolean; iptal: boolean } | null> {
   return db.tek('SELECT karar IS NOT NULL AS kararli, iptal_zamani IS NOT NULL AS iptal FROM uretim_emirleri_hatali_kaydi WHERE id = $1 FOR SHARE', [id]);

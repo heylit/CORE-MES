@@ -3272,6 +3272,27 @@ export function ilkHmAdimi(satirlar: readonly { malzemeNo: number; opNo: number 
 }
 // V2 (Risk 1): adıma verilen, emre teslim alınan ile net sarfın büyüğüdür; toplam değil (teslim edilip sarf edilen iki kez sayılmaz).
 export const emreVerilen = (teslimAlinan: bigint, netSarf: bigint): bigint => (teslimAlinan > netSarf ? teslimAlinan : netSarf);
+// 4746: bölünen emre verilen malzeme partilerindir, depo yeniden vermez. Üstün kendi ihtiyacından artanı (dağıtılmış üst kaydın kendi
+// ihtiyacı yoktur) doğrudan partilerine kimlik sırasıyla, her birine eksiği kadar geçer; toplam verilen artmaz. İptal parti pay almaz.
+export interface BolunenEmir { id: number; ustId: number | null; ustKayit: boolean; iptal: boolean; ihtiyac: bigint; verilen: bigint }
+export function bolunenVerilenler(l: readonly BolunenEmir[]): Map<number, bigint> {
+  const kimlikler = new Set(l.map((e) => e.id));
+  const sonuc = new Map(l.map((e) => [e.id, e.verilen]));
+  const sirali = [...l].sort((a, b) => a.id - b.id);
+  const paylastir = (ust: BolunenEmir): void => {
+    let artan = sonuc.get(ust.id)! - (ust.ustKayit || ust.iptal ? 0n : ust.ihtiyac);
+    for (const p of sirali.filter((e) => e.ustId === ust.id)) {
+      const eksik = p.iptal ? 0n : p.ihtiyac - p.verilen;
+      const pay = artan <= 0n || eksik <= 0n ? 0n : artan < eksik ? artan : eksik;
+      artan -= pay;
+      sonuc.set(p.id, p.verilen + pay);
+      sonuc.set(ust.id, sonuc.get(ust.id)! - pay);
+      paylastir(p);
+    }
+  };
+  for (const kok of sirali.filter((e) => e.ustId === null || !kimlikler.has(e.ustId))) paylastir(kok);
+  return sonuc;
+}
 // 4695 D5: ilk adıma giren parça sayısı: her hammaddenin net teslimi / parça başı miktarı (aşağı yuvarlanır), en az geleni sınırdır. Miktarların
 // ikisi de kartın stok birimindedir. Bir hammaddenin kaydı yoksa ya da eksikse giren bilinmez (null).
 export function ilkAdimaGiren(
@@ -3288,7 +3309,8 @@ export function ilkAdimaGiren(
   }
   return enAz === null || enAz === 0n ? null : Number(enAz);
 }
-export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint }
+// ustteIstenen: bölünmeden önce ana emre açılmış isteklerden bu partiye düşen, daha verilmemiş miktar.
+export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint; ustteIstenen?: bigint }
 export interface EmirIsiGirdisi {
   emirId: number; emirNo: string; acilma: string; opNo: number; istasyonAd: string | null; malzemeler: readonly EmirMalzemesi[];
   // Emrin ilk adım malzemelerinden açık (teslim edilmemiş, iptal edilmemiş) ilk istek.
@@ -3318,16 +3340,18 @@ export function emirIsi(g: EmirIsiGirdisi): IsSatiri | null {
   const yolda = g.istek?.yolda ?? 0n;
   const kalan = g.istek?.kalan ?? 0n;
   const yoldaMetni = yolda === 0n ? '' : kalan > 0n ? ` · ${kismiMetni({ yolda: bindenMetin(yolda), kalan: bindenMetin(kalan) })}` : ` · ${bindenMetin(yolda)} yolda`;
-  const durum = yolda > 0n ? (kalan > 0n ? 'Kısmen yolda' : 'Yolda') : g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
-  const verilenMetni = tek === null ? `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
+  // Bölünmeden önce ana emre açılan istek eksiği karşılıyorsa parti ayrıca istemez; o istek kendi satırında teslim edilir.
+  const ustte = g.istek === null && eksikler.every((m) => (m.ustteIstenen ?? 0n) >= m.ihtiyac - m.verilen);
+  const durum = yolda > 0n ? (kalan > 0n ? 'Kısmen yolda' : 'Yolda') : g.istek !== null ? ISTEKLI_DURUM[g.istek.durum] ?? 'İstek açık' : ustte ? 'Ana emirde istendi' : rezerve > 0n ? 'Rezerve var' : 'Malzeme bekliyor';
+  const verilenMetni = tek === null ? eksikler.length < g.malzemeler.length ? `Eksik: ${eksikler.map((m) => m.ad ?? '—').join(', ')}` : `${eksikler.length} malzeme bekliyor` : `Verilen ${bindenMetin(tek.verilen)}`;
   const rezerveMetni = rezerve === 0n ? '' : tek === null ? ' · Rezerve var' : ` · Rezerve ${bindenMetin(tek.rezerve)}${tek.birim ? ` ${tek.birim}` : ''}`;
   return {
     anahtar: `emir:${g.emirId}`, tur: 'uretim', no: g.emirNo, ozet: `İlk HM adımı OP ${g.opNo}`,
-    malzeme: tek === null ? `${g.malzemeler.length} malzeme` : tek.ad, miktar: tek === null ? null : bindenMetin(tek.ihtiyac), birim: tek?.birim ?? null,
+    malzeme: tek !== null ? tek.ad : eksikler.length < g.malzemeler.length ? eksikler.map((m) => m.ad ?? '—').join(', ') : `${g.malzemeler.length} malzeme`, miktar: tek === null ? null : bindenMetin(tek.ihtiyac), birim: tek?.birim ?? null,
     nereden: 'Depo', nereye: g.istasyonAd,
     aciklama: `${verilenMetni}${yoldaMetni}${rezerveMetni}${g.rezerveFisNo === null ? '' : ` (${g.rezerveFisNo})`}${(g.tedarik ?? []).length === 0 ? '' : ` · ${tedarikMetni(g.tedarik!)}`}.`,
     durum, ton: g.istek?.durum === 'stok_yok' ? 'uyari' : 'bilgi', zaman: g.acilma,
-    eylemler: g.istek === null ? [{ anahtar: 'malzeme-hazirla', kayitId: g.emirId }] : yolda > 0n && kalan <= 0n ? [] : [{ anahtar: 'teslim-et', kayitId: g.istek.id }],
+    eylemler: ustte ? [] : g.istek === null ? [{ anahtar: 'malzeme-hazirla', kayitId: g.emirId }] : yolda > 0n && kalan <= 0n ? [] : [{ anahtar: 'teslim-et', kayitId: g.istek.id }],
     etiket: null,
   };
 }
