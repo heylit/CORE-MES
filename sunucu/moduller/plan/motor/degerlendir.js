@@ -505,14 +505,14 @@ function partiBol(jid, dagitim, adetler) {
    motorun varsayılanıdır: "ilk" gecikme onunla ölçülür. Saat sabit adımlıdır, dizme saati ilerletmez: her ek dizmenin bedeli (saat adımı
    cinsinden) arama bütçesinden düşülür; bütçenin en çok ILK_PAY kadarı buna gider, kısa bütçede daha az ayar denenir. */
 const ILK_KATSAYILAR = [[W0.k1, W0.k2], [16, 2], [8, 4], [2, 2]], ILK_ADIM = 15, ILK_PAY = 0.3;
-/** @param {MotorDurumu} st @param {Derleme} cx @param {number} ms */
-function ilkYerlestirme(st, cx, ms) {
+/** @param {MotorDurumu} st @param {Derleme} cx @param {number} ms @param {any} [taban] */
+function ilkYerlestirme(st, cx, ms, taban = null) {
   const bedel1 = ILK_ADIM * saatAdimi(cx.ops.length);
   const n = st.w.rule === 'atcs' ? 1 + Math.max(0, Math.min(ILK_KATSAYILAR.length - 1, Math.floor(ILK_PAY * ms / bedel1))) : 1;
   let en = null, ilk = 0; const w0 = [st.w.k1, st.w.k2];
   for (const [k1, k2] of ILK_KATSAYILAR.slice(0, n)) {
     st.w.k1 = k1; st.w.k2 = k2;
-    const p = schedule(st, 'dagit', null, { cx }); slack(p, cx); const e = evaluate(p, st, null, true);
+    const p = schedule(st, 'dagit', taban, { cx }); slack(p, cx); const e = evaluate(p, st, null, true);
     if (!en) { ilk = e.wT; takvimYokla(p, cx); }
     if (!en || cmpEv(e, en.e) > 0) en = { p, e };
   }
@@ -635,14 +635,14 @@ function planUygula(isler) {
   const Y = yeniEmirler(), hepsi = isler.includes('*');
   const yeni = [...Y].filter(j => hepsi || isler.includes(j)), oteki = hepsi ? ['*'] : isler.filter(j => !Y.has(j));
   const ms = (+S.w.sure || 10) * 1000;
-  if (!yeni.length || !oteki.length) { const u = uygulaHesabi(isler, ms); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer } }; }
+  if (!yeni.length || !oteki.length) { const u = uygulaHesabi(isler, ms); return { plan: { ...planKaydi(u.cur, u.st, u.ref), ilk: u.ilk, dataVer: S.dataVer, ...(u.bastan ? { bastan: u.bastan } : {}) } }; }
   const D0 = S.D, plan0 = S.plan, cx0 = DG_CX;
   let a;
   try { S.D = { ...D0, siparisler: D0.siparisler.filter(s => !Y.has(s.id)) }; DG_CX = null; a = uygulaHesabi(oteki, ms / 2); } finally { S.D = D0; DG_CX = cx0; }
   const ops = {}; for (const id in a.cur.ops) ops[id] = { ...opKaydi(a.cur.ops[id]), ...payKaydi(a.cx.byId[id]) };
   let b;
   try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = uygulaHesabi(yeni, ms / 2); } finally { S.plan = plan0; }
-  return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer } };
+  return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer, ...(a.bastan ? { bastan: { ...a.bastan, yeni: yeni.filter(j => Object.values(b.cur.ops).some(r => r.job === j)).length } } : {}) } };
 }
 /* 4818: istenen emrin elle sıradaki işi (istasyon ya da emir sırası) tezgâhında uzar ya da kayarsa arkasındakiler de kayar. Onların geçici
    kilidi kalkar; yoksa öndeki iş yerine sığmaz, kilitlilerin arkasına düşer ve elle sıra bozulurdu. Elle kilit durur. */
@@ -689,9 +689,30 @@ function uygulaHesabi(isler, ms) {
     const L = lns(st, cur, ref, { ms: Math.max(250, Math.min(1500, ms - (Date.now() - t0))), seed: seed++, free: false });
     if (cmpEv(L.e, E) > 0) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
   }
+  let bastan = null;
+  if (hepsi && ks.has('*')) { const once = cur; cur = yeniSiraAra(st, cx, cur, ref, ms - (Date.now() - t0)); const gec = p => evaluate(p, st, null, true).late; bastan = { once: gec(once), sonra: gec(cur), siraAyni: cur === once }; }
   /* Arama serbest işi kilitli ardılının ötesine taşımış olabilir; son plan aynı ölçüyle bir kez daha bakılır. */
   cur = tutulamayaniOnar(cur, st, cx);
-  return { cur, st, cx, ref, ilk };
+  return { cur, st, cx, ref, ilk, bastan };
+}
+/* 4950: "Bütün planı baştan kur" sırayı da yeniden arar. Donuk, başlamış ve elle kilitli iş yerinde kalır (başvuru planı ref). Sıralama
+   kuralı geç kalmış büyük işi birkaç günü olan küçük işlerin önüne koyabilir ve ağırlıklı gecikme azalırken geciken sipariş çoğalabilir:
+   geciken ya da yerleşmeyen sayısını artıran sonuç alınmaz, daha iyisi yoksa verilen plan (aynı nesne) döner. */
+/** @param {MotorDurumu} st @param {Derleme} cx @param {any} cur @param {any} ref @param {number} ms */
+function yeniSiraAra(st, cx, cur, ref, ms) {
+  const t0 = Date.now(), olc = p => evaluate(p, st, null, true), E = olc(cur), ihlal = kilitliSiraIhlali(cur, st, cx);
+  const uygun = (p, e) => (p.fail || []).length <= (cur.fail || []).length && e.late <= E.late && kilitliSiraIhlali(p, st, cx) <= ihlal;
+  let en = null, enE = E;
+  const bak = (p, e) => { if (cmpEv(e, enE) > 0 && uygun(p, e)) { en = p; enE = e; } };
+  const b = ilkYerlestirme(st, cx, ms, { ...ref, downIds: durusDizini(st).ids }); bak(b.p, b.e);
+  for (const bas of cmpEv(b.e, E) > 0 ? [b.p, cur] : [cur, b.p]) {
+    let p = bas, e = olc(bas), durgun = 0, seed = 17; const son = bas === cur ? ms : ms / 2;
+    while (Date.now() - t0 < son && durgun < 4) {
+      const L = lns(st, p, null, { ms: Math.max(250, Math.min(1500, son - (Date.now() - t0))), seed: seed++, free: false });
+      if (cmpEv(L.e, e) > 0) { p = L.plan; e = olc(p); durgun = 0; bak(p, e); } else durgun++;
+    }
+  }
+  return en || cur;
 }
 
 /* ---------- önizlemeli hamleler (2129-1 b; sayfanın c-masa hamleDene, hamleKur, oneAlAdaylari) ----------

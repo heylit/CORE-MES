@@ -118,3 +118,14 @@ export function kilitIhlaliAyir(ileti: string): { emirNo: string; opNo: number }
 }
 
 export const BASTAN_KUR_SATIRI_EN_COK = 6;
+
+// Bütün planı baştan kurunca motorun plana yazdığı ölçü: geciken sayısının önceki ve sonraki hâli, sıranın değişip değişmediği. O adımda ilk kez
+// yerleşen siparişler (yeni) iki sayıya da girmez. Ölçü yoksa (seçili iş, eski plan) null.
+export function bastanOlcusu(plan: unknown): string | null {
+  const b = (plan as { bastan?: { once?: unknown; sonra?: unknown; siraAyni?: unknown; yeni?: unknown } } | null | undefined)?.bastan;
+  if (!b || typeof b.once !== 'number' || typeof b.sonra !== 'number') return null;
+  const once = String(b.once), sonra = String(b.sonra);
+  const yeni = typeof b.yeni === 'number' && b.yeni > 0 ? ` (yeni yerleşen ${String(b.yeni)} sipariş sayılmadı)` : '';
+  if (b.siraAyni === true) return `Daha iyi bir sıra bulunamadı; işlerin sırası korundu, geciken sipariş ${sonra}${yeni}.`;
+  return b.once === b.sonra ? `Sıra yeniden kuruldu; geciken sipariş sayısı değişmedi: ${sonra}${yeni}.` : `Sıra yeniden kuruldu; geciken sipariş ${once} yerine ${sonra}${yeni}.`;
+}

@@ -2352,6 +2352,16 @@ describe('Kokpit Plan menüsü (3335-2, 3504 b)', () => {
     expect(komutlar).toHaveLength(3);
   });
 
+  it.each([['tablo', { bakis: 'emir', kip: 'tablo' }], ['zaman çizelgesi', { bakis: 'emir', kip: 'gantt' }], ['kanban', { bakis: 'emir', kip: 'kanban' }]])('4950: baştan kurun sonucu %s görünümünde bir kez yazılır', async (_ad, gorunum) => {
+    localStorage.setItem(GORUNUM_ANAHTARI, JSON.stringify(gorunum));
+    const c = ornekCalisma();
+    kur({ ...c, plan: { ...c.plan, bastan: { once: 9, sonra: 2, siraAyni: false } } } as typeof c, SAHA);
+    fireEvent.click(satir(await menu(), /Baştan kur…/));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Planı baştan kur' })).getByRole('button', { name: 'Bütün planı baştan kur' }));
+    await waitFor(() => { expect(screen.getAllByRole('group', { name: 'Son baştan kur' })).toHaveLength(1); });
+    expect(screen.getByRole('group', { name: 'Son baştan kur' }).textContent).toContain('geciken sipariş 9 yerine 2.');
+  });
+
   // 3504 b: menüdeki Planı güncelle şeritteki düğmeyle aynı işi yapar: bekleyen veri değişikliklerini plana işler (önce taslak kaydedilir).
   it('menüdeki Planı güncelle (N) bekleyen değişiklikleri plana işletir; bekleyen yokken pasiftir ve nedenini yazar', async () => {
     const b = (id: string, isler: string[]): BekleyenDegisiklik => ({ id, ne: `Değişti ${id}`, ayrinti: '', kim: 'Deneme Kisi', t: 1, isler, geri: [] });
