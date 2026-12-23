@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CagriEkiplerim } from '../../../../../../arkon/web/src/data/cagri-ekiplerim.ts';
 import type { Perm, Role } from '../cekirdek/tipler.ts';
 import {
-  ayarGorunurlugu, cagriBanaGelir, cagriCikar, cagriEkle, gunlukSuz, ilkAyarSekmesi, kisiSirasi, tazeCagrilar, CAGRI_OMRU_MS,
+  ayarGorunurlugu, cagriBanaGelir, cagriCikar, cagriEkle, cagriMesajiIsle, cagriSonlandi, type Cagri, type CagriMesaji, gunlukSuz, ilkAyarSekmesi, kisiSirasi, tazeCagrilar, CAGRI_OMRU_MS,
   kuralFarki,
 } from './kurallar.ts';
 
@@ -58,6 +58,36 @@ describe('Çağrı listesi', () => {
     expect(l.map((x) => x.t0)).toEqual([2, 4, 5, 3]);
     expect(cagriCikar(l, 4).map((x) => x.t0)).toEqual([2, 5, 3]);
     expect(tazeCagrilar([{ t0: 0 }, { t0: 10 }], CAGRI_OMRU_MS + 5).map((x) => x.t0)).toEqual([10]);
+  });
+});
+
+describe('4876 Çağrıya gelen mesaj', () => {
+  const cagri = (t0: number): Cagri => ({ type: 'call', t0, k: 'bakim', l: 'Bakım', machine: 'IST-1', by: 'Deneme Op' });
+  const mesaj = (e: Partial<CagriMesaji> = {}): CagriMesaji => ({ type: 'call-msg', t0: 1, k: 'bakim', machine: 'IST-1', by: 'Deneme Op', text: 'Acil · makine durdu', at: 50, alici: [], ...e });
+  it('üstlenilmemiş çağrının satırında görünür; satırı düşmüş ekibe çağrı mesajla geri gelir; başkasına gelmez', () => {
+    expect(cagriMesajiIsle([cagri(1), cagri(2)], mesaj(), '7', 'Bakım', true).map((x) => [x.t0, x.ileti])).toEqual([[2, undefined], [1, 'Acil · makine durdu']]);
+    expect(cagriMesajiIsle([], mesaj(), '7', 'Bakım', true)).toMatchObject([{ t0: 1, l: 'Bakım', machine: 'IST-1', ileti: 'Acil · makine durdu' }]);
+    expect(cagriMesajiIsle([], mesaj(), '7', 'Bakım', false)).toEqual([]);
+  });
+  it('üstlenilmiş çağrıda yalnız üstlenen görür; çağrı kapanınca düşer, kapanış yazısı kapatılana kadar kalır', () => {
+    expect(cagriMesajiIsle([], mesaj({ alici: ['8'] }), '7', 'Bakım', true)).toEqual([]);
+    const l = cagriMesajiIsle([], mesaj({ alici: ['7'] }), '7', 'Bakım', false);
+    expect(l).toMatchObject([{ t0: 1, ustlendim: true }]);
+    expect(cagriSonlandi(l, 'call-ack', 1)).toHaveLength(1);
+    expect(cagriSonlandi(l, 'call-done', 1)).toEqual([]);
+    const k = cagriMesajiIsle(l, mesaj({ alici: ['7'], kapandi: true, text: 'Gerek kalmadı, çözüldü' }), '7', 'Bakım', false);
+    expect(cagriSonlandi(k, 'call-done', 1)).toMatchObject([{ ileti: 'Gerek kalmadı, çözüldü', kapandi: true }]);
+    expect(cagriMesajiIsle([], mesaj({ kapandi: true }), '7', 'Bakım', true)).toEqual([]);
+  });
+  it('süre son mesajdan sayılır; yer kalmayınca önce mesajsız satır düşer', () => {
+    const dk = 60_000;
+    const l = [{ t0: 0 }, { t0: 1, iletiAni: 31 * dk }];
+    expect(tazeCagrilar(l, 29 * dk)).toHaveLength(2);
+    expect(tazeCagrilar(l, 31 * dk)).toEqual([{ t0: 1, iletiAni: 31 * dk }]);
+    expect(tazeCagrilar(l, 61 * dk)).toEqual([]);
+    const dolu = [{ ...cagri(1), ileti: 'Acil' }, cagri(2), cagri(3), cagri(4)];
+    expect(cagriEkle(dolu, cagri(5)).map((x) => x.t0)).toEqual([1, 3, 4, 5]);
+    expect(cagriEkle(dolu.map((x) => ({ ...x, ileti: 'a' })), cagri(5)).map((x) => x.t0)).toEqual([2, 3, 4, 5]);
   });
 });
 

@@ -156,4 +156,25 @@ describe('A6 Çağrı bandı', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
   }, 30000);
+
+  it('4876: çağrının mesajı bantta görünür; üstlenene gelen mesaj yeniden üstlenme istemez, Tamam ile kalkar; başkasına üstlenilen görünmez', async () => {
+    const istekler = sunucuKur(YONETICI);
+    arkonAc('/arkon/ayarlar');
+    await altSekmeler(await bolum());
+    const depo = await depoModulu();
+    const kisiId = depo.Auth.current()?.id;
+    const mesaj = { type: 'call-msg', k: 'kalite', machine: 'IST-9', by: 'Deneme Op', text: 'Acil · makine durdu', at: Date.now() };
+    act(() => { depo.Bus.yerel({ ...mesaj, t0: 1, alici: ['baskasi'] }); });
+    expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
+    act(() => { depo.Bus.yerel({ ...mesaj, t0: 2, alici: [] }); });
+    const bant = await screen.findByRole('region', { name: 'Açık çağrılar' });
+    expect(within(bant).getByText(/^Acil · makine durdu/)).toBeTruthy();
+    expect(within(bant).getByRole('button', { name: 'Üstlen' })).toBeTruthy();
+    act(() => { depo.Bus.yerel({ ...mesaj, t0: 2, alici: [String(kisiId)], text: 'Malzeme / parça getir' }); });
+    expect(within(bant).getByText(/^Malzeme/)).toBeTruthy();
+    expect(within(bant).queryByRole('button', { name: 'Üstlen' })).toBeNull();
+    fireEvent.click(within(bant).getByRole('button', { name: 'Tamam' }));
+    expect(screen.queryByRole('region', { name: 'Açık çağrılar' })).toBeNull();
+    expect(istekler.some((i) => ileti(i, 'call-ack'))).toBe(false);
+  }, 30000);
 });

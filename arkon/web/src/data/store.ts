@@ -322,6 +322,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: ret })); } catch (x) {}
   }
   const kuyrukDegisti = (): void => { try { window.dispatchEvent(new CustomEvent(KUYRUK_BITTI_OLAYI, { detail: { kesin: 0, karar: 0 } })); } catch (x) {} };
+  // Çağrı iletisi üretim kaydı değildir: karar beklemez, düşer; terminal gönderilemediğini iletinin yanında yazar.
+  const cagriIletisiOgesi = (it: OutboxItem): it is Extract<OutboxItem, { op: 'log' }> => it.op === 'log' && it.kind === 'calls' && it.row.phase === 'msg';
   let flushing = false;
   async function flush() {
     if (!SRV.on || flushing || !session) return; flushing = true;
@@ -332,6 +334,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         // başka kişinin kuyruğa aldığı öğe: o kişi yeniden girene kadar bekler (sıra kişi başına korunur)
         if (yolda.has(k) || kararBekler(it) || !kuyrukGonderilir(it, session && session.user ? session.user.id : null)) continue;
         if (kuyrukDiskte && suresiGecti(it, Date.now())) {
+          if (cagriIletisiOgesi(it)) { await L.del('outbox', k); kayitSonucuBildir(it.row.cid, 'reddedildi', SURESI_GECTI_ILETISI); continue; }
           await L.put('outbox', Object.assign({}, it, { red: { ileti: SURESI_GECTI_ILETISI, at: Date.now(), yazildi: false, yenidenDenendi: true } }), k); karar++;
           if (!it.yeniden) { try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { kind: it.kind, row: it.row, msg: SURESI_GECTI_ILETISI, cid: it.row.cid, bekledi: true } })); } catch (x) {} }
           continue;
@@ -356,7 +359,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
           if (!(it.op === 'log' && it.yeniden)) { try { window.dispatchEvent(new CustomEvent('arkon-rejected', { detail: { store: it.store, id: it.id, kind: it.kind, row: it.row, msg: e.message, ...(it.op === 'log' ? { cid: it.row.cid, bekledi: true } : {}) } })); } catch (x) {} }
           if (it.op === 'put') belgeRedBildir(it.store, it.id, e, it.karar);
           // Bekleyen üretim kaydının reddi düşmez: kişi yeniden deneyene ya da vazgeçene kadar kuyrukta kalır (kayıt sunucuda yazılmadı).
-          if (it.op === 'log') { await L.put('outbox', Object.assign({}, it, { red: { ileti: String(e.message || ''), at: Date.now(), yazildi: false, yenidenDenendi: !!it.yeniden } }), k); karar++; continue; }
+          if (cagriIletisiOgesi(it)) kayitSonucuBildir(it.row.cid, 'reddedildi', e.message || null);
+          else if (it.op === 'log') { await L.put('outbox', Object.assign({}, it, { red: { ileti: String(e.message || ''), at: Date.now(), yazildi: false, yenidenDenendi: !!it.yeniden } }), k); karar++; continue; }
         }
         await L.del('outbox', k);
       }

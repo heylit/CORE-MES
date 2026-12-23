@@ -304,11 +304,13 @@ export interface EkipCagrisi {
   cagriKimligi: string;
   // Çağrıyı açan kişi: kendi çağrısını almaz.
   haric?: number | null;
+  // Verilirse ekibin rolleri yerine yalnız bu kişiler alır (çağrıyı üstlenenler).
+  kisiler?: readonly number[];
 }
 
 // BIL-7: çağıranın transaction'ında yazar; alıcı ekibin yönlendirmesindeki rollerden gelir, açan kendi çağrısını almaz. Yazılan alıcı sayısını döner.
 export async function ekipCagrisiBildir(db: Db, c: EkipCagrisi): Promise<number> {
-  const kisiler = await rollerdekiKisiler(db, await s.cagriEkibiRolleri(db, c.ekip));
+  const kisiler = c.kisiler ?? await rollerdekiKisiler(db, await s.cagriEkibiRolleri(db, c.ekip));
   if (kisiler.length === 0) return 0;
   return bildirimGonder(db, {
     tur: 'arkon.ekip-cagrisi', kayitNo: null, baslik: `${CAGRI_EKIP_ADLARI[c.ekip]} çağrısı: ${c.yer}`, metin: c.not ?? null, yol: null, eposta: { istasyon: c.yer },

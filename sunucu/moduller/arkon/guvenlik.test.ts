@@ -2049,6 +2049,15 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.equal((await ekle(cerezler.operator, 'counts', [{ cid: 'kp-b7', wc: B.merkez }])).govde.eklenen, 1);
     });
 
+    test('4876: kapsam dışındaki çağrıya mesaj yazılmaz; yer istemcinin satırından değil açılış kaydından okunur', async () => {
+      const ac = { callId: 'kp-cagri', team: 'bakim', phase: 'open', wc: B.merkez, machine: B.istasyon };
+      assert.equal((await ekle(cerezler.operator, 'calls', [{ ...ac, cid: 'kpc-ac' }])).durum, 200);
+      const mesaj = { callId: 'kp-cagri', team: 'bakim', phase: 'msg', note: 'Acil', wc: A.merkez, machine: A.istasyon };
+      const c = await ekle(kapsamliOp.cerez, 'calls', [{ ...mesaj, cid: 'kpc-m1' }]);
+      assert.equal(c.durum, 403, JSON.stringify(c.govde));
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_ileti WHERE govde->>'type' = 'call-msg' AND govde->>'text' = 'Acil'"))?.n, 0);
+    });
+
     test('kayıt listesinde kapsam dışı iş merkezinin satırları görünmez; kapsamsız kişi hepsini görür', async () => {
       await ekle(cerezler.operator, 'events', [
         { cid: 'ls-a', wc: A.merkez, machine: A.istasyon, state: 'running' },
