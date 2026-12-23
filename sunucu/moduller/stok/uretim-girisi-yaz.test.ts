@@ -247,6 +247,49 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await sayilar(e.id))[1], await emirSatiri(e.id), (await bitisler()).length], [[85, 70, 5, 'tamam'], { durum: 'bitti', saglam: 70 }, once + 1]);
   });
 
+  test('T33: kapanışı tamamlanan emir, iptal operasyon ve kapanış adedi sayımdan farklı operasyon yazılmaz', async () => {
+    const sorgu = (sql: string, d: unknown[]) => o().sahip.sorgu(sql, d);
+    const kapali = await kur({ sayilan: [50], biten: 1 });
+    await sorgu(`INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum, eski, tamamlanma) VALUES ($1, 'tamam', true, now())
+                 ON CONFLICT (uretim_emri_id) DO UPDATE SET durum = 'tamam', eski = true, tamamlanma = now()`, [kapali.id]);
+    await reddedilir(govde([sag(kapali.ie[0]!, 50, 45)]), 409, /^Emrin kapanışı tamamlandı/);
+    const farkli = await kur({ sayilan: [74], biten: 1 });
+    await sorgu('UPDATE uretim_emirleri_is_emri SET saglam_adet = 70 WHERE id = $1', [farkli.ie[0]]);
+    await reddedilir(govde([sag(farkli.ie[0]!, 70, 80)]), 409, /Kapanış adedi sayım toplamından farklı/);
+    const iptal = await kur({ sayilan: [50, null] });
+    await sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'iptal', baslama = now(), bitis = now() WHERE id = $1", [iptal.ie[1]]);
+    await reddedilir(govde([sag(iptal.ie[1]!, null, 5)]), 409, /^İptal edilmiş operasyonun/);
+  });
+
+  test('K19d (H4): önceki operasyonun sağlamı fasona gidenin altına inmez; karşılığı aynı kayıtta yazılırsa iner', async () => {
+    const e = await kur({ sayilan: [50, null] });
+    const firma = await no("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu', 'tedarikci', $1, true) RETURNING id", [kisiler.get('yonetici')]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = $2, istasyon_id = NULL, makine_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [e.ie[1], firma]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id) VALUES ($1, 'gidis', 40, $2)", [e.ie[1], kisiler.get('yonetici')]);
+    await reddedilir(govde([sag(e.ie[0]!, 50, 30)]), 409, /^OP 20 fasonuna 40 parça gitti; önceki adımın sağlamı 40 adedin altına inemez\.$/);
+    const r = await kaydet(govde([sag(e.ie[0]!, 50, 40)]));
+    assert.equal(r.durum, 200, r.ham);
+  });
+
+  test('K15 (H3): kontrolün eski sayıları emir kilidinden sonra okunur; araya giren kayıt bu kaydın etkisi görünmez', async () => {
+    const e = await kur({ sayilan: [50, null] });
+    let istegi: ReturnType<typeof kontrol> | undefined;
+    await o().sahip.tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM uretim_emri WHERE id = $1 FOR UPDATE', [e.id]);
+      istegi = kontrol(govde([sag(e.ie[0]!, 50, 60)]));
+      const { pid } = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!;
+      for (let n = 0; (await o().sahip.sorgu('SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))', [pid])).length === 0; n += 1) {
+        assert.ok(n < 200, 'kontrol kilidi beklemedi');
+        await new Promise((c) => { setTimeout(c, 25); });
+      }
+      await db.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id, kaynak) VALUES ($1, $2, $3, 'saglam', 5, false, $4, 'elle')",
+        [e.id, kisiler.get('yonetici'), e.ist[1], e.ie[1]]);
+    });
+    const k = await istegi!;
+    assert.equal(k.durum, 200, k.ham);
+    assert.deepEqual(k.govde.operasyonlar.map((x) => [x.opNo, x.once.saglam, x.sonra.saglam]), [[10, 50, 60], [20, 5, 5]]);
+  });
+
   test('T9, K22: ekrandaki eski sayı tutmuyorsa 409; aynı istek iki kez gelince tek kayıt; sayımı olmayanın eskisi boştur', async () => {
     const e = await kur({ sayilan: [50, null] });
     await reddedilir(govde([sag(e.ie[0]!, 49, 60)]), 409, /^Bu arada değişti/);
@@ -505,6 +548,7 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     await reddedilir(g({ hurdaNedeniId: pasifNeden }), 400, /^OP 10: /);
     await reddedilir(g({ tarih: '2099-01-01' }), 400, /^OP 10: /);
     await reddedilir(g({ tarih: '2020-01-01' }), 400, /^OP 10: /);
+    assert.equal((await kontrol(g({ tarih: '2020-01-01' }))).govde.alan, 'tarih');
     const gun = (await o().sahip.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - 1)::text AS g"))!.g;
     const r = await kaydet(g({ tarih: gun }));
     assert.equal(r.durum, 200, r.ham);

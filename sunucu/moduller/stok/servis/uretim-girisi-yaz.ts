@@ -5,7 +5,7 @@ import type { UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiK
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { adimlarinEmirIdleri, toplamlariYaz, uretimGirisiEmirleri, YENI_ENGEL, yeniEngeller, type DusulenKayit, type GirisEmri, type ToplamSonucu } from '../../uretim-emirleri/disari.ts';
+import { toplamEmirleriniKilitle, toplamlariYaz, uretimGirisiEmirleri, YENI_ENGEL, yeniEngeller, type DusulenKayit, type GirisEmri, type ToplamSonucu } from '../../uretim-emirleri/disari.ts';
 import { refakatEtiketi } from '../kurallar.ts';
 import { emirlerinNetDegisimi, ertelenenKisitlariKos, refakatPartileriBul, sonHareketNo } from '../sorgular.ts';
 import { kalan } from '../uretim-girisi-kurallar.ts';
@@ -39,8 +39,10 @@ const halleri = (emirler: readonly GirisEmri[]): Map<number, Hal> => new Map(emi
 export async function uretimGirisiniKontrolEt(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi): Promise<UretimGirisiKontrolCevabi> {
   let cevap: UretimGirisiKontrolCevabi | null = null;
   const r = await kayitNoktasi(db, async () => {
+    // Eski sayılar kilitten sonra okunur: araya giren başka kayıt bu kaydın etkisi gibi görünmesin.
+    const { emirIdleri } = await toplamEmirleriniKilitle(db, g.operasyonlar.map((o) => o.isEmriId));
     const hareket = await sonHareketNo(db);
-    const once = halleri(await uretimGirisiEmirleri(db, await adimlarinEmirIdleri(db, g.operasyonlar.map((o) => o.isEmriId))));
+    const once = halleri(await uretimGirisiEmirleri(db, emirIdleri));
     const x = await yaz(db, kullanici, g);
     const sonra = await uretimGirisiEmirleri(db, x.emirIdleri);
     const son = halleri(sonra);

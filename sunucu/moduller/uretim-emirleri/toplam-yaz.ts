@@ -31,16 +31,18 @@ export interface ToplamSonucu { emirIdleri: number[]; engeller: ToplamEngeli[]; 
 // Azaltılamayan kaydın iletide okunan adı (kişi, zaman, lot).
 export type KayitAdi = (k: DusulenKayit) => Promise<string>;
 
-export const adimlarinEmirIdleri = async (db: Db, isEmriIdleri: readonly number[]): Promise<number[]> =>
-  [...new Set((await adimlarinEmirleri(db, isEmriIdleri)).map((y) => y.emirId))];
-
-export async function toplamlariYaz(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi, kayitAdi: KayitAdi): Promise<ToplamSonucu> {
-  const yerler = await adimlarinEmirleri(db, g.operasyonlar.map((o) => o.isEmriId));
-  if (yerler.length !== g.operasyonlar.length) throw bulunamadi(IS_EMRI_YOK);
+// Önce bütün üst emirler, sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
+export async function toplamEmirleriniKilitle(db: Db, isEmriIdleri: readonly number[]): Promise<{ yerler: Awaited<ReturnType<typeof adimlarinEmirleri>>; emirIdleri: number[] }> {
+  const yerler = await adimlarinEmirleri(db, isEmriIdleri);
+  if (yerler.length !== isEmriIdleri.length) throw bulunamadi(IS_EMRI_YOK);
   const emirIdleri = [...new Set(yerler.map((y) => y.emirId))].sort((a, b) => a - b);
-  // Önce bütün üst emirler, sonra emirler, kimlik sırasıyla: adımı bitiren ve açan komutlar da üstü önce kilitler.
   await emirleriSiraylaKilitle(db, yerler.flatMap((y) => (y.ustEmirId === null ? [] : [y.ustEmirId])));
   await emirleriSiraylaKilitle(db, emirIdleri);
+  return { yerler, emirIdleri };
+}
+
+export async function toplamlariYaz(db: Db, kullanici: Kullanici, g: UretimGirisiKontrolGirdisi, kayitAdi: KayitAdi): Promise<ToplamSonucu> {
+  const { yerler, emirIdleri } = await toplamEmirleriniKilitle(db, g.operasyonlar.map((o) => o.isEmriId));
   const sonuc: ToplamSonucu = { emirIdleri, engeller: [], uyarilar: [], dusulen: [], yenidenAcilan: [], yazilan: 0 };
   for (const emirId of emirIdleri) {
     const istenen = g.operasyonlar.filter((o) => yerler.some((y) => y.isEmriId === o.isEmriId && y.emirId === emirId));
@@ -124,7 +126,7 @@ async function operasyonAdiyla<T>(opNo: number, kilitler: Kilitler, is: () => Pr
     if (!(hata instanceof UygulamaHatasi) || (hata.kod !== 'CAKISMA' && hata.kod !== 'DOGRULAMA')) throw hata;
     const onceki = (hata.ayrinti as { artmasiGerekenOp?: number } | undefined)?.artmasiGerekenOp;
     const ileti = `OP ${String(opNo)}: ${hata.message}${onceki === undefined ? '' : ` ${oncekiArtmali(onceki, kilitler.get(onceki) ?? null)}`}`;
-    throw new UygulamaHatasi(hata.kod, ileti, { ...(hata.alan === undefined ? {} : { alan: hata.alan }), ayrinti: hata.ayrinti, neden: hata });
+    throw new UygulamaHatasi(hata.kod, ileti, { ...(hata.alan === undefined ? {} : { alan: hata.alan === 'bitis' ? 'tarih' : hata.alan }), ayrinti: hata.ayrinti, neden: hata });
   }
 }
 
