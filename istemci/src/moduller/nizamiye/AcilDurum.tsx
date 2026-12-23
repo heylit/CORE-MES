@@ -98,7 +98,7 @@ export function AcilDurum() {
       {belirsiz.length > 0 && (
         <>
           <h2 className="tc-nz-panel-baslik"><Simge ad="alert" /> {`İçeride olup olmadığı bilinmeyen personel (${String(belirsiz.length)})`}</h2>
-          <p className="tc-nz-soluk">Bu kişiler için güvenilir giriş kaydı yok; içeride olabilirler. Vardiyada olması gerekenler üsttedir.</p>
+          <p className="tc-nz-soluk">{`Bu kişiler için güvenilir giriş kaydı yok; içeride olabilirler.${planOkunamadi ? '' : ' Vardiyada olması gerekenler üsttedir.'}`}</p>
           {planOkunamadi && <Bant ton="uyari">Vardiya planı okunamadı; sıralama yalnız ada göredir.</Bant>}
           <Liste basliklar={['Personel', 'Sicil', 'Plan', 'Son kayıt']} bos={null}>
             {belirsiz.map((p) => (

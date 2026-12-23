@@ -290,6 +290,7 @@ describe('Acil durum', () => {
     sunucuKur(['nizamiye.oku'], { ...ACIL_PDKS, planOkunamadi: true });
     ac(<AcilDurum />);
     expect(await screen.findByText('Vardiya planı okunamadı; sıralama yalnız ada göredir.')).toBeTruthy();
+    expect(screen.queryByText(/olması gerekenler üsttedir/)).toBeNull();
   });
 
   it('İK okunamayınca, aktarım bir günden eskiyse ve sicili eşleşmeyen kayıt varsa uyarı yazar; hesabı olmayan çalışan adıyla listededir', async () => {
