@@ -27,7 +27,7 @@ import { satirlariOlc } from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 import { BASLATMA_KARTI_BASKA, BASLATMA_KARTI_YOK, KARTSIZ_BASLATMA, bindenMetin } from './kurallar.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // Malzeme · Teslim (kart #1208): STK-T1 (stok yok), STK-T2 (yalnız yoldayken kapanır), STK-T3 (iptal gönderenin),
 // STK-T4 (alan taraf: istasyon kapsamı ya da depo işlemi), STK-T5 (isteğe bağlı teslim); Hazırlık (STK-H1..H4): listedeki istek,
@@ -669,22 +669,14 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const gonderilen = (miktar: string) => gonder('depo', { malzemeId: h, miktar, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, istekId: ist.id, kartOnayi: true });
     assert.equal((await gonderilen('30')).durum, 200);
     // İstek satırı dışarıda tutulur; iki gönderim de bekleyene kadar bakılır, sonra ikisi sırayla geçer.
-    let birak!: () => void;
-    let kilitte!: () => void;
-    const tutuluyor = new Promise<void>((r) => { birak = r; });
-    const alindi = new Promise<void>((r) => { kilitte = r; });
-    const tutan = o().vt.tx(async (db) => { await db.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE id = $1 FOR UPDATE', [ist.id]); kilitte(); await tutuluyor; });
-    await alindi;
-    const ikisi = [gonderilen('70'), gonderilen('70')];
-    let bekleyen = 0;
-    for (let i = 0; i < 2000 && bekleyen < 2; i += 1) {
-      bekleyen = (await o().sahip.tek<{ n: number }>("SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid WHERE NOT l.granted AND s.datname = current_database()"))!.n;
-      if (bekleyen < 2) await new Promise((r) => setTimeout(r, 10));
-    }
-    birak();
-    await tutan;
+    const ikisi = await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM stok_malzeme_istegi WHERE id = $1 FOR UPDATE', [ist.id]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      const basilan = [gonderilen('70'), gonderilen('70')];
+      await kilitteBekleyenler(o().sahip, pid, 2);
+      return basilan;
+    });
     assert.deepEqual((await Promise.all(ikisi)).map((c) => c.durum).sort(), [200, 400]);
-    assert.equal(bekleyen, 2, 'iki gönderim de istekte beklemeliydi');
     assert.equal(Number((await o().vt.tek<{ m: string }>("SELECT sum(miktar)::text AS m FROM stok_teslim WHERE istek_id = $1 AND durum = 'yolda'", [ist.id]))!.m), 100);
   });
 

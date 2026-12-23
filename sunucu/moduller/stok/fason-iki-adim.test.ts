@@ -28,7 +28,7 @@ import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { FASON_GIDIS_ASIMI, FASON_SIRASI_DEGIL, GIDIS_FIRMASI_DOLU, GIDIS_FIRMASI_ISARET_YETKISI, GIDIS_FIRMASI_ISARETSIZ } from '../uretim-emirleri/disari.ts';
 import { alimYansit, fasonGidisDurumlari } from '../sevkiyat/disari.ts';
 import { emirlerinMalzemeFisleri, malzemeFisiDegisiklikleri } from './disari.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -1901,12 +1901,11 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       await gitGel(f.firmaId, e, 4);
       await kaliteKarari(e.op20, { serbest: 4 });
       const b = await e.bakiyeId((await o().sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id);
-      const bekleyen = async () => (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks l JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND l.locktype = 'advisory' AND NOT l.granted"))!.n;
       const sonuc = await o().vt.tx(async (db) => {
         await islemKilidiAl(db, 'stok.parca-hazirla', e.id);
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
         const l = Promise.all([hazirla(e.id, b, '3'), hazirla(e.id, b, '3')]);
-        for (let i = 0; i < 200 && await bekleyen() < 2; i += 1) await new Promise((r) => { setTimeout(r, 25); });
-        assert.equal(await bekleyen(), 2, 'iki istek de kilidi bekliyor');
+        await kilitteBekleyenler(o().sahip, pid, 2);
         return { l };
       });
       assert.deepEqual((await sonuc.l).map((c) => c.durum).sort(), [200, 409]);
