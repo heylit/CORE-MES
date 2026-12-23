@@ -65,6 +65,8 @@ export class Sahne {
     const cihaz = await cihazAc(this.tarayici, hesap, secenek);
     this.cihazlar.push({ ad: `${String(this.cihazlar.length + 1)}-${hesap.replace('ornek.', '')}`, hesap, cihaz });
     this.sonHesap = hesap;
+    // Tıklanan uçlar da kapsama tablosuna girer.
+    cihaz.sayfa.on('response', (c) => { const { pathname } = new URL(c.url()); if (pathname.startsWith('/api/')) this.kayit.istek(c.request().method(), pathname, c.status()); });
     return cihaz;
   }
 
