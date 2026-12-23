@@ -45,6 +45,18 @@ const YER_ADLARI: Readonly<Record<string, string>> = {
   bildirim_cagri_alicisi: 'Çağrı alıcıları', bildirim_tur_rolu: 'Bildirim alıcıları', bildirim_eposta_yukselt_rolu: 'E-posta yükseltme alıcıları',
   bildirim_kademe_ayari: 'Kademeli uyarı ayarları', ortak_dosyalar_yetki: 'Klasör yetkileri',
   projeler_gorev: 'Proje görevleri', projeler_gorev_sablon_kalemi: 'Proje şablonu görevleri', projeler_hazirlik_kademe_ayari: 'Hazırlık kademe ayarları',
+  stok_bakiye: 'Stok bakiyeleri', stok_hareketi: 'Stok hareketleri', stok_parti: 'Partiler', stok_rezerve: 'Rezerveler', stok_rezerve_kaydi: 'Rezerve kayıtları',
+  stok_mal_kabul_satiri: 'Mal kabul satırları', stok_malzeme_ayari: 'Stok ayarı', stok_sayim_farki: 'Sayım farkları', stok_sepet_satiri: 'Depo sepeti',
+  stok_teslim: 'Depo teslimleri', stok_toplama_kalemi: 'Hazırlık listeleri', stok_uretim_etiketi: 'Üretim etiketleri', stok_artik_parca: 'Artık parçalar',
+  stok_ayirma_istegi: 'Ayırma istekleri', stok_acilis_goruntusu: 'Açılış sayımı', stok_acilis_satiri: 'Açılış sayımı',
+  uretim_emirleri_is_emri_bileseni: 'İş emri bileşenleri', uretim_emirleri_bilesen_ikamesi: 'Bileşen ikameleri', uretim_emirleri_dis_islem_emri: 'Dış işlem emirleri',
+  rota_bileseni: 'Rota bileşenleri', rota_yan_urunu: 'Rota yan ürünleri', rota_adim_ciktisi: 'Rota adımı çıktıları', rota_adim_ekipmani: 'Rota ekipmanları',
+  rota_is_emri_ekipmani: 'İş emri ekipmanları', rota_op_numarasi: 'Rota operasyonları', rota_patlamis_rota: 'Çok seviyeli rotalar', rota_patlatma: 'Çok seviyeli rotalar',
+  rota_revizyonu: 'Rota revizyonları', rota_tanimi: 'Rotalar', recete_rota_adim_bagi: 'Reçete adımları', recete_rota_giren_statusu: 'Reçete bileşenleri',
+  proses_on_rota: 'Ön rotalar', malzeme_alternatif_seti: 'Alternatif setleri', malzeme_alternatif_onayi: 'Alternatif onayları', takimhane_emir_takimi: 'Emir takımları', finans_malzeme_maliyet: 'Malzeme maliyeti',
+  satin_alma_on_talep_yoksay: 'Yok sayılan ön talepler', satin_alma_plan_ihtiyaci: 'Satın alma ihtiyacı', satin_alma_katalog: 'Satın alma kataloğu', satin_alma_siparis_kart_kopyasi: 'Satın alma siparişleri',
+  satin_alma_siparis_satiri: 'Satın alma siparişleri', satin_alma_teklif_satiri: 'Satın alma teklifleri', siparisler_rfq_kalemi: 'Müşteri teklif istekleri',
+  siparisler_siparis_satiri: 'Satış siparişleri', smartes_devreye_alma_satiri: 'Devreye alma fişleri',
   uretim_emirleri_hazirlik_sablonu_satir: 'Hazırlık şablonu maddeleri', uretim_emirleri_hazirlik_sablonu_ozel: 'Özel hazırlık maddeleri',
 };
 
@@ -74,18 +86,23 @@ const BAGLI_SUTUNLAR = `
 // Ret yolunda büyük tabloyu taramak isteği uzatmasın; aşılırsa sayım atlanır, ret yalın iletiyle döner.
 export const SAYIM_SURESI_MS = 2000;
 
-export async function kullanimYerleriniSay(db: Db, tablo: string, id: number | string): Promise<KullanimSayimi> {
-  const hepsi = await db.sorgu<BagliSutun>(BAGLI_SUTUNLAR, [tablo]);
-  const sutunlar = hepsi.filter((s) => s.sayilir);
-  const eksik = sutunlar.length < hepsi.length;
-  if (sutunlar.length === 0) return { yerler: [], eksik };
+async function sureliSay(db: Db, sutunlar: readonly { nitelikli: string; sutun: string }[], deger: number | string): Promise<{ sira: number; sayi: number }[]> {
   const parcalar = sutunlar.map((s, i) =>
     `SELECT ${String(i)} AS sira, count(*)::int AS sayi FROM (SELECT 1 FROM ${s.nitelikli} WHERE ${s.sutun} = $1 LIMIT ${String(SAYIM_TAVANI)}) t`);
   // SET LOCAL transaction sonuna kadar kalır: sayımdan sonra önceki değere dönülür. Hata olursa kayıt noktası onu da geri alır.
   const onceki = await db.tek<{ deger: string }>("SELECT current_setting('statement_timeout') AS deger");
   await db.sorgu("SELECT set_config('statement_timeout', $1, true)", [`${String(SAYIM_SURESI_MS)}ms`]);
-  const sayilar = await db.sorgu<{ sira: number; sayi: number }>(parcalar.join(' UNION ALL '), [id]);
+  const sayilar = await db.sorgu<{ sira: number; sayi: number }>(parcalar.join(' UNION ALL '), [deger]);
   await db.sorgu("SELECT set_config('statement_timeout', $1, true)", [onceki?.deger ?? '0']);
+  return sayilar;
+}
+
+export async function kullanimYerleriniSay(db: Db, tablo: string, id: number | string): Promise<KullanimSayimi> {
+  const hepsi = await db.sorgu<BagliSutun>(BAGLI_SUTUNLAR, [tablo]);
+  const sutunlar = hepsi.filter((s) => s.sayilir);
+  const eksik = sutunlar.length < hepsi.length;
+  if (sutunlar.length === 0) return { yerler: [], eksik };
+  const sayilar = await sureliSay(db, sutunlar, id);
   const yerler = new Map<string, number>();
   for (const { sira, sayi } of sayilar) {
     const sutun = sutunlar[sira];
@@ -98,6 +115,31 @@ export async function kullanimYerleriniSay(db: Db, tablo: string, id: number | s
       .sort((a, b) => b.sayi - a.sayi || a.yer.localeCompare(b.yer, 'tr')),
     eksik,
   };
+}
+
+export interface BagliTabloSayisi { tablo: string; sayi: number; enAz: boolean }
+
+// Kaydın birincil anahtarı dışındaki tekil sütununa bağlı tablolarda da sayar ve tabloları adlandırmadan, birleştirmeden döner:
+// çağıran hangi bağların sayıldığına kendisi karar verir. Süre aşımı ve okuma hatası fırlatılır; "kullanılmıyor" anlamına gelmez.
+const SUTUNA_BAGLI = `
+  SELECT c.relname AS tablo, k.conrelid::regclass::text AS nitelikli, quote_ident(a.attname) AS sutun
+  FROM pg_constraint k
+  JOIN pg_class c ON c.oid = k.conrelid
+  JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+  JOIN pg_attribute h ON h.attrelid = k.confrelid AND h.attnum = k.confkey[1] AND h.attname = $2
+  WHERE k.contype = 'f' AND k.confrelid = $1::regclass AND k.conparentid = 0 AND k.confdeltype IN ('a', 'r')
+    AND cardinality(k.conkey) = 1 AND c.relname <> ALL ($3::text[])
+  ORDER BY c.relname, a.attname`;
+
+export async function bagliTablolariSay(
+  db: Db, { tablo, sutun, deger, haric }: { tablo: string; sutun: string; deger: number | string; haric: readonly string[] },
+): Promise<BagliTabloSayisi[]> {
+  const sutunlar = await db.sorgu<{ tablo: string; nitelikli: string; sutun: string }>(SUTUNA_BAGLI, [tablo, sutun, [...haric]]);
+  if (sutunlar.length === 0) return [];
+  const sayilar = await sureliSay(db, sutunlar, deger);
+  const toplam = new Map<string, number>();
+  for (const { sira, sayi } of sayilar) if (sayi > 0) toplam.set(sutunlar[sira]!.tablo, (toplam.get(sutunlar[sira]!.tablo) ?? 0) + sayi);
+  return [...toplam].map(([ad, sayi]) => ({ tablo: ad, sayi: Math.min(sayi, SAYIM_TAVANI), enAz: sayi >= SAYIM_TAVANI }));
 }
 
 const BASKA_YER = 'başka yerlerde de olabilir';

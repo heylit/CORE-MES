@@ -7,6 +7,7 @@ import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { sonaEkle, useBirimSistemi, useSonKullanilanlar, useYarimAlternatif, useYarimTaslak, type YarimTaslak } from '../tercihler.ts';
 import type { OrtakAlternatifKarti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import { BirimKilidiPenceresi } from '../sayfa/BirimKilidi.tsx';
 import type { KatalogKarti, Sablon } from '../tipler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useKartlar, useSablonlar } from '../veri.ts';
@@ -332,6 +333,15 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
         >
           <p>Yarım kalan kart bu tarayıcıda saklanır; Yeni malzeme ile kaldığın yerden sürdürürsün. Kayıt yapılmaz.</p>
         </OnayPenceresi>
+        <BirimKilidiPenceresi
+          kilit={secim.birimKilidi ?? null} kapat={() => { secimYaz({ birimKilidi: null }); }}
+          geriAl={() => {
+            const eski = secim.birimKilidi?.eski;
+            if (eski !== undefined) degistir((t) => { t.com.birim = eski; });
+            secimYaz({ birimKilidi: null });
+          }}
+          {...(d.id ? { yeniKart: () => { secimYaz({ birimKilidi: null }); git.yeniKart({ kopya: d.id! }); } } : {})}
+        />
       </div>
     </SihirbazBaglami.Provider>
   );
