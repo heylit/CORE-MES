@@ -7,7 +7,7 @@ test.use({ hesap: 'ornek.yonetici' });
 
 const LISTELER = [
   { yol: '/siparisler', uc: '/api/siparisler/birlesik', tablo: 'Satış siparişleri', kayit: 'siparis', alanlar: ['no', 'firma', 'firmaKodu', 'siparisTarihi', 'termin', 'tutar', 'durum'] },
-  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler', tablo: 'Teklifler', kayit: 'teklif', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma'] },
+  { yol: '/siparisler/teklifler', uc: '/api/siparisler/teklifler/birlesik', tablo: 'Teklifler', kayit: 'teklif', alanlar: ['no', 'durum', 'firma', 'firmaKodu', 'istenen', 'surum', 'olusturma'] },
   { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', kayit: 'rfq', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
   { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', kayit: 'proje', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
   { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
