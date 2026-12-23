@@ -80,6 +80,23 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     ac('/stok?tur=fason&emir=11');
     expect(await screen.findByText('Bu emrin bekleyen depo işi yok.')).toBeTruthy();
   });
+  it('4746: biten ürün satırı yeriyle durur, Sevkiyata bırak satırdaki anahtarla gider; sevk bekleyende düğme yok', async () => {
+    const BIRAKILIR = isSatiri({ anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-11', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', nereden: 'ORN-A-01 2 · ORN-IST-3 3', nereye: 'ORN Alıcı', durum: 'Bırakılacak',
+      eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }], birak: 'kalem:71' });
+    const BEKLER = isSatiri({ anahtar: 'urun-sevki:72', tur: 'sevk', no: 'ORN-UE-12', malzeme: 'ORN Kapak', nereden: 'Yeri bilinmiyor', nereye: null, durum: 'Sevk bekliyor', eylemler: [] });
+    const istekler = sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([BIRAKILIR, BEKLER])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU),
+      'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [71] }) });
+    ac('/stok');
+    const satir = (await screen.findByText('ORN-UE-11')).closest('tr')!;
+    expect(satir.querySelector('td[data-sutun="nereden"]')?.textContent).toBe('ORN-A-01 2 · ORN-IST-3 3');
+    expect(within(screen.getByText('ORN-UE-12').closest('tr')!).queryByRole('button', { name: 'Sevkiyata bırak' })).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'Sevkiyata bırak' }));
+    const p = await screen.findByRole('dialog', { name: 'Sevkiyata bırak' });
+    expect(p.textContent).toContain('ORN-UE-11 · ORN Flanş → ORN Alıcı');
+    fireEvent.click(within(p).getByRole('button', { name: 'Biz götürürüz' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ anahtarlar: ['kalem:71'], tasima: 'biz' });
+  });
   it('4655 D5: emir satırı ve Üretim emri kartı yok; emre bağlı iş düz satırda kendi düğmesiyle', async () => {
     const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 20 } };
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });

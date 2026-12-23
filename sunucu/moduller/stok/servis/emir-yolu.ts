@@ -1,12 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { istasyonAdlari } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
-import { depoBirakilacaklari, fasonGidisDurumlari, emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri, type DepoBirakilacak } from '../../sevkiyat/disari.ts';
+import { fasonGidisDurumlari, emirlerinSevkDurumu, emirlerinSevkleri, sevkiTamamlanmamisUrunEmirleri } from '../../sevkiyat/disari.ts';
 import { siparisSatiriOzetleri } from '../../siparisler/disari.ts';
 import { acikEmirKimlikleri, emirlerinMalzemeIhtiyaci, emirYoluEmirleri, fasonGonderimleri, type EmirYoluEmri } from '../../uretim-emirleri/disari.ts';
 import { bindenMetin, emirIsi, emirSevkDurumu, emirYoluAdimDurumu, emirYoluAsamasi, fasonAdimMetni, fasonSatirlariniBirlestir, isEylemleriniSuz, isKaynagiOkunurMu, konumlariTopla, type FasonEsi } from '../kurallar.ts';
@@ -14,6 +14,7 @@ import * as sorgular from '../sorgular.ts';
 import { fasonAdimSiparisleri } from './fason-gidis.ts';
 import { ilkAdimlar, type IlkAdim } from './emir-isleri.ts';
 import { IS_OKUYUCULARI } from './isler.ts';
+import { emirAdetYerleri } from './parca-yeri.ts';
 import { lotSonAdimlari } from './uretim-lotu.ts';
 
 type Okunamayan = UretimEmriIsleriCevabi['okunamayanlar'][number];
@@ -49,7 +50,7 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
   // Satın alma okunamazsa malzeme aşaması yine gelir, yalnız sipariş bilgisi düşer (4638 D4 ile aynı).
   const tedarik: typeof emirTedarikDurumlari = (d, u, i) => oku('siparis', () => tedarikOku(d, u, i), []);
   const ilkler = await oku('malzeme', async () => new Map((await ilkAdimlar(db, kimlikler.filter((k) => emirler.some((e) => e.id === k.id)), tedarik)).map((x) => [x.girdi.emirId, x])), new Map<number, IlkAdim>());
-  const konumlar = await oku('konum', () => lotKonumlari(db, emirler.map((e) => e.id)), new Map<number, { op: Map<number, Konum[]>; emir: Konum[] }>());
+  const konumlar = await oku('konum', () => adetKonumlari(db, emirler), new Map<number, { op: Map<number, Konum[]>; emir: Konum[] }>());
   const firmalar = await oku('siparis', () => siparisFirmalari(db, emirler), new Map<number, string>());
   const fasonAdimlari = adimlar.filter(({ a }) => a.fason).map(({ a }) => a.isEmriId);
   const fasonSiparisleri = await oku('siparis', () => fasonAdimSiparisleri(db, fasonAdimlari), null);
@@ -57,8 +58,6 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
   const sevkDurumu = await oku('sevk', () => emirlerinSevkDurumu(db, emirler.map((e) => e.id)), null);
   const sevkler = sevkDurumu === null ? null : await oku('sevk', () => emirlerinSevkleri(db, emirler.map((e) => e.id)), null);
   const depo = await emreBagliIsler(db, k, okuyucular, (t) => { if (!okunamayanlar.includes(t)) okunamayanlar.push(t); }, gunluk);
-  // D4: bırakma düğmesi yalnız depoya (stok.transfer); komut kalem başına yeniden denetler.
-  const birakilacak = islemVarMi(k, 'stok.transfer') ? await oku('sevk', () => depoBirakilacaklari(db, emirler.map((e) => e.id)), [] as DepoBirakilacak[]) : [];
 
   return {
     okunamayanlar,
@@ -100,7 +99,6 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
         },
         operasyonlar,
         isler: urunSevkleri.map((x) => isSatiri(x, e)),
-        birak: birakilacak.find((b) => b.uretimEmriId === e.id)?.anahtar ?? null,
       };
     }),
   };
@@ -109,11 +107,11 @@ export async function uretimEmriIsleri(db: Db, k: Kullanici, gunluk?: Gunluk, te
 // D2: emre bağlı depo işleri Depo işlerinin kendi okuyucularından (fason dönüşü sipariş, gidiş ve ürün sevki depo sevk listesi); fason
 // gidişi ile dönüşü orada olduğu gibi birleşir, eylemler aynı yetki süzgecinden geçer. Okuma yetkisi olmayan kaynak okunmaz (satır yok);
 // okunamayan kaynak "depo" olarak bildirilir.
-type DepoKaynagi = 'siparis' | 'sevk' | 'fasona';
+type DepoKaynagi = 'siparis' | 'sevk' | 'urun-sevki' | 'fasona';
 type DepoIsi = IsSatiri & FasonEsi & { emirId?: number | null; opNo?: number | null };
 async function emreBagliIsler(db: Db, k: Kullanici, okuyucular: Pick<typeof IS_OKUYUCULARI, DepoKaynagi>, okunamadi: (t: Okunamayan) => void, gunluk?: Gunluk): Promise<DepoIsi[]> {
   const l: DepoIsi[] = [];
-  for (const kaynak of ['siparis', 'sevk', 'fasona'] as const) {
+  for (const kaynak of ['siparis', 'sevk', 'urun-sevki', 'fasona'] as const) {
     if (!isKaynagiOkunurMu(kaynak, k.islemler)) continue;
     try { l.push(...(await okuyucular[kaynak](db, k)) as DepoIsi[]); } catch (hata) {
       gunluk?.uyar(`üretim emri işleri: depo ${kaynak} okunamadı`, hata);
@@ -152,8 +150,13 @@ function malzemeOzeti(ilk: IlkAdim, islemler: readonly string[]): { bekliyor: bo
   };
 }
 
+// 4746: üretim lotlu emirde yer lotlardan, lotsuz emirde parçanın stoktaki yerinden okunur; bir emirde iki kaynak toplanmaz.
+async function adetKonumlari(db: Db, emirler: readonly EmirYoluEmri[]): Promise<Map<number, { op: Map<number, Konum[]>; emir: Konum[] }>> {
+  const lotlu = await lotKonumlari(db, emirler.map((e) => e.id));
+  return new Map([...await emirAdetYerleri(db, emirler.filter((e) => !lotlu.has(e.id))), ...lotlu]);
+}
 // Adetlerin yeri üretim lotlarından (4620): lotun stoktaki konumu ve yoldaki teslimi, lotun son biten adımının altında. Son adımı
-// olmayan ya da belirsiz lot yalnız emrin toplamında görünür. Eski (lotsuz) akıştaki emirde boş gelir.
+// olmayan ya da belirsiz lot yalnız emrin toplamında görünür. Lotsuz emir haritada yoktur.
 async function lotKonumlari(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { op: Map<number, Konum[]>; emir: Konum[] }>> {
   const lotlar = await sorgular.emirlerinAcikLotlari(db, emirIdleri);
   const idler = lotlar.map((l) => l.id);

@@ -9,7 +9,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { bekleyenlerCevabi, tumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { depoCikisCevabi, depoSevkCevabi, partiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { depoCikisCevabi, depoSevkCevabi, islerCevabi, partiIziCevabi, uretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import type { PartiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -427,6 +427,78 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual([await bakiye('k.tur', 'istasyon', id), await sevkCikisi(id), await kalemAsamasi(kalemId)], [5, 0, 'depoda']);
     assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${kalemId}/cikis`)).durum, 200);
     assert.equal(await sevkCikisi(id), 5);
+  });
+
+  // Aynı iş iki listede: Depo işleri satırı ve Üretim emri işlerinde emrin altındaki satır.
+  const ikiListede = async (emirId: number) => {
+    const depo = islerCevabi.parse((await istek('depo', 'GET', '/stok/isler')).govde).satirlar.filter((x) => x.emir?.id === emirId);
+    const emir = uretimEmriIsleriCevabi.parse((await istek('depo', 'GET', '/stok/uretim-emri-isleri')).govde).satirlar.find((x) => x.emirId === emirId);
+    return { depo, isler: emir?.isler ?? [], konumlar: emir?.konumlar };
+  };
+  const urunKalemi = async (emirId: number) => (await o().sahip.tek<{ id: number }>("SELECT id::int AS id FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1", [emirId]))!.id;
+  const istasyonAdi = async (emirId: number) => (await o().sahip.tek<{ ad: string }>(
+    'SELECT COALESCE(k.ad, k.kod) AS ad FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id WHERE p.uretim_emri_id = $1 AND b.miktar > 0', [emirId]))!.ad;
+
+  test('4746: biten ürün bırakılana ve depoya düşene kadar iki listede de yeriyle durur; bırakınca düğme kalkar, tetiklenince çıkış satırı olur', async () => {
+    const id = await bitenEmir(5);
+    const kalem = await urunKalemi(id);
+    const yer = `${await istasyonAdi(id)} 5`;
+    const once = await ikiListede(id);
+    const alanlar = (l: typeof once.depo) => l.map((x) => [x.anahtar, x.durum, x.nereden, x.miktar, x.birak, x.eylemler.map((e) => e.anahtar)]);
+    const birakilacak = [[`urun-sevki:${String(kalem)}`, 'Bırakılacak', yer, '5', `kalem:${String(kalem)}`, ['sevkiyata-birak']]];
+    assert.deepEqual([alanlar(once.depo), alanlar(once.isler)], [birakilacak, birakilacak]);
+    assert.deepEqual(once.konumlar, [{ yer: await istasyonAdi(id), adet: 5 }], 'lotsuz emirde de adetlerin yeri yazar');
+
+    assert.equal((await istek('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [once.depo[0]!.birak], tasima: 'biz' })).durum, 200);
+    const sonra = await ikiListede(id);
+    const bekleyen = [[`urun-sevki:${String(kalem)}`, 'Sevk bekliyor', yer, '5', null, []]];
+    assert.deepEqual([alanlar(sonra.depo), alanlar(sonra.isler)], [bekleyen, bekleyen]);
+    assert.match(sonra.depo[0]!.aciklama, /Araç planlanmadı/);
+
+    const firmaId = await musteriKur();
+    const nokta = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO sevkiyat_noktasi (ad, tur, enlem, boylam, firma_id) VALUES ('US İki Liste Noktası', 'musteri', 39.95, 32.75, $1) RETURNING id", [firmaId]))!.id;
+    const c = await istek<{ is: { id: number } }>('depo', 'POST', `/sevkiyat/bekleyenler/${kalem}/ise-cevir`, isGovdesi(await bugun(), nokta));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const planli = await ikiListede(id);
+    assert.match(planli.depo[0]!.aciklama, new RegExp(`Sevk günü ${await bugun()}`));
+    assert.equal((await istek('depo', 'POST', `/sevkiyat/isler/${c.govde.is.id}/tetikle`)).durum, 200);
+    const depoda = await ikiListede(id);
+    const cikis = [[`sevk:${String(kalem)}`, yer, ['sevk-et']]];
+    assert.deepEqual([depoda.depo, depoda.isler].map((l) => l.map((x) => [x.anahtar, x.nereden, x.eylemler.map((e) => e.anahtar)])), [cikis, cikis], 'aynı ürün iki satır olmaz');
+    assert.equal((await istek('depo', 'POST', `/stok/depo-sevk/${kalem}/cikis`)).durum, 200);
+    assert.deepEqual((await ikiListede(id)).depo, []);
+  });
+
+  test('4746: iptal edilen emrin ürünü bırakılacak iş olmaz', async () => {
+    const id = await bitenEmir(2);
+    assert.equal((await ikiListede(id)).depo.length, 1);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), baslama = NULL, bitis = NULL, saglam_adet = NULL WHERE id = $1", [id]);
+    assert.deepEqual((await ikiListede(id)).depo, []);
+  });
+
+  test('4746 Risk: iki listeden aynı anda "Sevkiyata bırak" tek kalem bırakır; ikincisi kilitte bekler ve reddedilir', async () => {
+    const id = await bitenEmir(3);
+    const kalem = await urunKalemi(id);
+    let birak!: () => void;
+    let kilitte!: () => void;
+    const tutuluyor = new Promise<void>((r) => { birak = r; });
+    const alindi = new Promise<void>((r) => { kilitte = r; });
+    const tutan = o().vt.tx(async (db) => { await db.sorgu('SELECT 1 FROM sevkiyat_bekleyen WHERE id = $1 FOR UPDATE', [kalem]); kilitte(); await tutuluyor; });
+    await alindi;
+    const basis = (anahtar: string) => istek('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [anahtar], tasima: 'firma' });
+    const ikisi = [basis(`kalem:${String(kalem)}`), basis(`urun:${String(id)}`)];
+    let bekleyen = 0;
+    for (let i = 0; i < 2000 && bekleyen < 2; i += 1) {
+      bekleyen = (await o().sahip.tek<{ n: number }>("SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid WHERE NOT l.granted AND s.datname = current_database()"))!.n;
+      if (bekleyen < 2) await new Promise((r) => setTimeout(r, 10));
+    }
+    birak();
+    await tutan;
+    assert.deepEqual((await Promise.all(ikisi)).map((c) => c.durum).sort(), [200, 409]);
+    assert.equal(bekleyen, 2, 'iki basış da kalemde beklemeliydi');
+    assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1", [id]))!.n, 1);
+    assert.deepEqual((await ikiListede(id)).depo.map((x) => x.anahtar), [`sevk:${String(kalem)}`], 'firma alır: doğrudan depo çıkışı');
   });
 
   test('945 a: erken çıkış eldeki kadarını uyarıyla çıkarır; firma taşımasında bırakma tetiktir; elle geliş mal kabulle kısmen, sonra tam kapanır', async () => {

@@ -141,16 +141,18 @@ const ISTEK_SECIMI = `SELECT i.id, i.no, i.kaynak_kimligi AS "kaynakKimligi", i.
   FROM stok_malzeme_istegi i LEFT JOIN stok_toplama_istegi ti ON ti.istek_id = i.id LEFT JOIN stok_toplama tl ON tl.id = ti.toplama_id`;
 export const toplamaIstekleri = (db: Db, toplamaId: number, kilit = false): Promise<IstekHam[]> =>
   db.sorgu(`${ISTEK_SECIMI} WHERE ti.toplama_id = $1 ORDER BY i.acilis, i.id${kilit ? ' FOR UPDATE OF i' : ''}`, [toplamaId]);
-// Aynı isteğe ikinci teslim açılmasın: yolda olan teslim varken istek yeniden gönderilmez.
-export const yoldaTeslimleri = (db: Db, istekIdler: number[]): Promise<{ istekId: number; id: number; no: string }[]> =>
+// Yolda teslimi olan istekler: ilk yoldaki teslim, yoldaki ve alınan toplam (isteğin kalanı bunlardan çıkar, kurallar istegeKalan).
+export const yoldaTeslimleri = (db: Db, istekIdler: number[]): Promise<{ istekId: number; id: number; no: string; yolda: string; alinan: string }[]> =>
   (istekIdler.length === 0 ? Promise.resolve([])
-    : db.sorgu(`SELECT DISTINCT ON (istek_id) istek_id AS "istekId", id, no FROM stok_teslim WHERE istek_id = ANY($1::int[]) AND durum = 'yolda' ORDER BY istek_id, id`, [istekIdler]));
+    : db.sorgu(`SELECT istek_id AS "istekId", min(id) FILTER (WHERE durum = 'yolda') AS id, (array_agg(no ORDER BY id) FILTER (WHERE durum = 'yolda'))[1] AS no,
+        sum(miktar) FILTER (WHERE durum = 'yolda')::text AS yolda, COALESCE(sum(alinan) FILTER (WHERE durum = 'teslim'), 0)::text AS alinan
+      FROM stok_teslim WHERE istek_id = ANY($1::int[]) GROUP BY istek_id HAVING bool_or(durum = 'yolda')`, [istekIdler]));
 export const yoldaTeslimVarMi = async (db: Db, istekId: number): Promise<boolean> =>
   (await db.tek("SELECT 1 FROM stok_teslim WHERE istek_id = $1 AND durum = 'yolda' LIMIT 1", [istekId])) !== null;
-// 1229 a: bölünen istekli teslimin parçaları: yolda kalan var mı ve alınanların toplamı.
-export const istegeTeslimler = async (db: Db, istekId: number): Promise<{ yolda: boolean; alinan: string }> =>
-  (await db.tek<{ yolda: boolean; alinan: string }>(
-    `SELECT bool_or(durum = 'yolda') IS TRUE AS yolda, COALESCE(sum(alinan) FILTER (WHERE durum = 'teslim'), 0)::text AS alinan FROM stok_teslim WHERE istek_id = $1`, [istekId]))!;
+// İsteğin teslimleri: yoldaki ve alınan toplam.
+export const istegeTeslimler = async (db: Db, istekId: number): Promise<{ yolda: string; alinan: string }> =>
+  (await db.tek<{ yolda: string; alinan: string }>(
+    `SELECT COALESCE(sum(miktar) FILTER (WHERE durum = 'yolda'), 0)::text AS yolda, COALESCE(sum(alinan) FILTER (WHERE durum = 'teslim'), 0)::text AS alinan FROM stok_teslim WHERE istek_id = $1`, [istekId]))!;
 // Aynı kaynak kimliğiyle eşzamanlı ikinci açılış ilkinin bitmesini bekler ve satır döndürmez; çağıran ilk kaydı okur.
 export const istekAc = async (db: Db, i: {
   no: string; kaynakKimligi: string; malzemeId: number; miktar: string; istasyonId: number | null; uretimEmriId: number | null; aciklama: string | null; kisiId: number;
@@ -190,7 +192,7 @@ export const acikIstekSayisi = async (db: Db, istasyonlar: number[] | null = nul
   (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_malzeme_istegi i WHERE i.durum IN ('acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi') AND ${ISTEK_KAPSAMI(1)}`, [istasyonlar]))?.n ?? 0;
 export const teslimBekleyenIstekSayisi = async (db: Db, istasyonlar: number[] | null): Promise<number> =>
   (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_malzeme_istegi i WHERE i.durum IN ('acik', 'stok_yok') AND ${ISTEK_KAPSAMI(1)}
-    AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.istek_id = i.id AND t.durum = 'yolda')`, [istasyonlar]))?.n ?? 0;
+    AND i.miktar > (SELECT COALESCE(sum(CASE t.durum WHEN 'yolda' THEN t.miktar WHEN 'teslim' THEN t.alinan END), 0) FROM stok_teslim t WHERE t.istek_id = i.id)`, [istasyonlar]))?.n ?? 0;
 // Depoya gelen, onay bekleyen teslimler (iade ve istasyondan geri gönderilen dahil); Teslim al'daki depo satırlarıyla aynı koşul.
 export const depoyaGelenTeslimSayisi = async (db: Db): Promise<number> =>
   (await db.tek<{ n: number }>(`SELECT count(*)::int AS n FROM stok_teslim t JOIN stok_konum h ON h.id = t.hedef_konum_id WHERE t.durum = 'yolda' AND h.istasyon_id IS NULL`))?.n ?? 0;

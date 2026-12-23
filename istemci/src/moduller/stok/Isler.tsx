@@ -81,6 +81,9 @@ export const EYLEM: Record<IsEylemiAnahtari, EylemTanimi> = {
   'uretime-ver': { etiket: 'Üretime ver', simge: 'box', hedef: (_s, id) => (id === null ? null : { pencere: 'uretime', ek: { bakiye: String(id) } }) },
   // 4699, 4708: önceki adımın ürettiği fasona gönderilir; adet yazılır, taşıma seçilir (Üretim emri işleriyle aynı pencere).
   'fasona-gonder': { etiket: 'Fasona gönder', simge: 'building', birincil: true, hedef: (s) => { const g = isSatirindanGonderim(s, null); return g === null ? null : { birak: { fason: g } }; } },
+  // 4746: biten ürün sevkiyat planlamayı beklemeden bırakılır; taşıma seçilir.
+  'sevkiyata-birak': { etiket: 'Sevkiyata bırak', simge: 'route', birincil: true, hedef: (s) => (s.birak == null ? null
+    : { birak: { urun: { anahtar: s.birak, baslik: `${s.no}${s.malzeme ? ` · ${s.malzeme}` : ''}${s.nereye ? ` → ${s.nereye}` : ''}` } } }) },
 };
 
 const TUR: Record<IsTuru, { ad: string; simge: SimgeAdi }> = {
@@ -248,7 +251,7 @@ function BilgiPanosu({ c, hata, tur, turSec }: { c: IslerCevabi | undefined; hat
 // 4699: fasona gidecek satırda önce firma (ve siparişi yoksa o): Nereye sütunu 1280'in ilk ekranına sığmaz.
 const malzemeAltYazisi = (s: IsSatiri): { metin: string; ipucu: string } | null => {
   const alt = malzemeKimligi(s);
-  if (s.tur !== 'fason' || s.nereden !== 'Depo') return alt;
+  if (!/^(fasona|fason|sevk):/.test(s.anahtar) || s.tur !== 'fason') return alt;
   const firma = `${s.nereye ?? 'Firma seçilmedi'}${s.aciklama === FASON_SIPARISI_YOK ? ' · sipariş yok' : ''}`;
   return { metin: [firma, alt?.metin].filter(Boolean).join(' · '), ipucu: [`Fason firması: ${firma}`, alt?.ipucu].filter(Boolean).join(' · ') };
 };

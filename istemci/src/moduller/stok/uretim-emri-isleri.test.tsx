@@ -12,7 +12,7 @@ const op = (x: Partial<EmirYoluSatiri['operasyonlar'][number]> & { opNo: number 
 });
 const satir = (x: Partial<EmirYoluSatiri> & { emirId: number }): EmirYoluSatiri => ({
   emirNo: `ORN-UE-${x.emirId}`, urun: 'ORN Flanş', firma: null, adet: 10, uretilen: null,
-  asama: { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' }, siradaki: null, konumlar: [], malzeme: null, sevk: null, operasyonlar: [], isler: [], birak: null, ...x,
+  asama: { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' }, siradaki: null, konumlar: [], malzeme: null, sevk: null, operasyonlar: [], isler: [], ...x,
 });
 const MALZEMELI = satir({
   emirId: 101, firma: 'ORN Müşteri', asama: { tur: 'malzeme', metin: 'Malzeme: Malzeme bekliyor', ton: 'bilgi' }, siradaki: { anahtar: 'malzeme-hazirla', kayitId: 101 },
@@ -180,7 +180,9 @@ describe('4655 Üretim emri işleri ekranı', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
   it('D4: Sevkiyata bırak: hazır ürün kalemi; bırakınca pencere kapanır, son çıkış listesi açılmaz', async () => {
-    const BIRAKILACAK = satir({ emirId: 107, urun: 'ORN Flanş', birak: 'kalem:71' });
+    const BIRAKILACAK = satir({ emirId: 107, urun: 'ORN Flanş', isler: [isSatiri({
+      anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-107', malzeme: 'ORN Flanş', nereden: 'ORN-IST-2 10', birak: 'kalem:71', eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }],
+    })] });
     const istekler = sunucuKur(DEPOCU, {
       'GET /stok/uretim-emri-isleri': () => json(200, cevap([BIRAKILACAK])),
       'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [71] }),
