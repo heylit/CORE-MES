@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { UretimHazirligiCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirSayim } from '../uretim-emirleri/disari.ts';
+import { emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler } from '../../test-ortak.ts';
 import { hamPaylariniOku } from './servis/ham-payi.ts';
 import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
@@ -10,7 +10,7 @@ import { kararEksisiOrtami, type Emir } from './karar-eksisi-ortak.test.ts';
 // 4866 (kullanıcı 23.12): bir emir için istasyona getirilen hammaddeyi başka emir harcayamaz; harcayan emir eksiye düşer. Emirsiz gelen,
 // ihtiyaç fazlası ve kapanmış emirden artan ortaktır.
 describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
-  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istasyon, istek, karar, kisi, makineEkle, o, olur, say, tx, yeniFreze } = kararEksisiOrtami('stok_ham_payi');
+  const { yer, alindi, ayir, basla, bitir, denge, emirAc, gonder, istasyon, istek, karar, kisi, kisiler, makineEkle, o, olur, say, tx, yeniFreze } = kararEksisiOrtami('stok_ham_payi');
   type Yer = Awaited<ReturnType<typeof istasyon>>;
 
   const ham = async (ist: Yer): Promise<[number, number]> => {
@@ -56,6 +56,32 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await say(a.id, 4);
     assert.deepEqual(await ham(a.ist), [0, 0]);
     await denge();
+  });
+  test('okutulan refakat kartının lotunda da başka emrin payı korunur', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await getir(a, 4);
+    await getir(b, 1);
+    const kart = (await olur(istek<{ refakat: { id: number } }>('yonetici', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: b.id, partiId: b.parti }))).refakat.id;
+    const op = await kisi('operator');
+    await basla(b.id);
+    await tx((db) => operatorTerminaliyle(db, () => emirSayim(db, op, b.id, sayimGovdesi.parse({ tur: 'saglam', adet: 3, refakatPartisiId: kart }), { ilkParca: 'gerekmez' })));
+    assert.deepEqual(await ham(a.ist), [4, -2]);
+  });
+  test('lotsuz hammaddede de paylar korunur; harcayanın eksisi aynı satırda durur, sonraki teslimle kapanır', async () => {
+    const [a, b] = await emirler(4, 3) as [Emir, Emir];
+    await o().sahip.sorgu(`WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('giris', pg_current_xact_id(), $3) RETURNING id),
+        h AS (INSERT INTO stok_hareketi (tur, malzeme_id, hedef_konum_id, miktar, giris_kaynagi, kisi_id) VALUES ('giris', $1, $2, 20, 'mal_kabul', $3) RETURNING id),
+        x AS (INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f)
+      INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, 20, now())`, [yer.hm, yer.depo.konum, kisiler.get('yonetici')]);
+    const lotsuz = (e: Emir, n: number) => gonder(e, n, { statuId: null, partiId: null, kaynak: { istasyonId: yer.depo.id }, hedef: { istasyonId: e.ist.id } });
+    await alindi(await lotsuz(a, 4), 4);
+    await basla(b.id);
+    await say(b.id, 3);
+    await alindi(await lotsuz(b, 3), 3);
+    await bitir(b.id);
+    await basla(a.id);
+    await say(a.id, 4);
+    assert.deepEqual(await ham(a.ist), [0, 0]);
   });
   test('ortak hammadde önce biter, sonra eksi; emir kendi payını ortaktan önce harcar', async () => {
     const [a, b] = await emirler(4, 6) as [Emir, Emir];
