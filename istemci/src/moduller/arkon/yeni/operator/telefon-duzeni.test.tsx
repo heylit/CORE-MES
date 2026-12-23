@@ -212,10 +212,17 @@ describe('4294 telefon uygulama düzeni', () => {
   it('başka işe bakılırken çubuk ve +1 aktif işindir; Bu işe geç sonrası çubuk ikinci iş', async () => {
     const [p1, p2] = [paket(1), paket(2)];
     const istekler = kur([p1, p2], [], { results: [sonuc(p1, 'running', 0)] });
+    const gorunen: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { if (this.classList.contains('tc-ik-onizleme')) gorunen.push(this); };
     await sekme('İşler');
     await waitFor(() => { expect(within(mini()!).getByText('Op 10 · Torna')).toBeTruthy(); }, { timeout: 10000 });
     fireEvent.click(await waitFor(() => { const b = screen.getAllByRole('button').find((x) => x.closest('.tc-ay1-gorunum') && /UE-TEL-2/.test(x.textContent ?? '')); expect(b).toBeTruthy(); return b!; }, { timeout: 10000 }));
-    expect(await screen.findByRole('button', { name: /Bu işe geç/ }, { timeout: 10000 })).toBeTruthy();
+    const kart = await screen.findByRole('region', { name: `Önizleme: ${p2.part}` }, { timeout: 10000 });
+    expect(gorunen, 'uzun listeden seçilince kart görünür yerde açılır').toEqual([kart]);
+    const onizleme = within(kart);
+    for (const yazi of [p2.part, 'UE-TEL-2', 'Op 20 · Torna', '10 adet']) expect(onizleme.getByText(yazi)).toBeTruthy();
+    expect(onizleme.getByRole('button', { name: 'Ekrandakine dön' })).toBeTruthy();
+    expect(onizleme.getByRole('button', { name: /Bu işe geç/ })).toBeTruthy();
     await sekme('Rota');
     expect(within(mini()!).getByText('Op 10 · Torna')).toBeTruthy();
     fireEvent.click(within(mini()!).getByRole('button', { name: 'İyi +1' }));

@@ -1675,38 +1675,12 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
    Kart üç satıra iner: rozet düşer (ekrandaki iş sarı çerçeveden belli), uyarılı kartta emir no düşer ve uyarı adetin yanına geçer. */
 @media (max-height: 700px) {
   .tc-ay1-genis .tc-ay1-sira { padding-block: var(--b-1); }
-  .tc-ay1-genis .tc-ay1-sira-eylem { gap: 0 var(--b-1); }
 }
 /* Şerit sabit yükseklikte kalır; içerik yüksekliği şeridi büyütmez, kartlar şeride sığar. */
 .tc-ay1-genis .tc-ay1-sira { grid-template-rows: minmax(0, 1fr); }
 .tc-ay1-genis .tc-ay1-sira-govde { block-size: 100%; min-block-size: 0; }
 .tc-ay1-genis .tc-ay1-sira ol { align-self: stretch; }
 
-/* 3714 Test K4 ve fark kartı: önizlemede "Ekrandakine dön / Bu işe geç" şeridin başlık sütununa geçer, altında "Önizleme · sayaç" ibaresi.
-   Şeridin dışına taşmaz, kimliği ve iş satırını örtmez, şeridin boyunu değiştirmez. Uzun pencerede düğmeler alt alta; kısa pencerede
-   (şerit 110 px) yan yana ve dön düğmesi kısa "Dön" yazar; telefonda alt alta ve kısa. */
-.tc-ay1-sira > .tc-ay1-sira-eylem { display: grid; align-content: center; gap: var(--b-1); min-width: 0; }
-.tc-ay1-sira-eylem > .tc-dugme { min-block-size: var(--dokunma); inline-size: 100%; min-width: 0; padding-inline: var(--b-2); white-space: normal; line-height: 1.1; text-wrap: balance; }
-.tc-ay1-sira-eylem-kisa { display: none; }
-.tc-ay1-sira-eylem-not { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--b-1); min-width: 0; color: var(--ink); font-size: var(--yazi-s); font-weight: 700; line-height: 1.2; text-align: center; }
-.tc-ay1-sira-eylem-sayac { color: var(--muted); }
-.tc-ay1-genis .tc-ay1-sira[data-eylem] { grid-template-columns: calc(var(--dokunma-ana) * 3.6) minmax(0, 1fr); }
-.tc-ay1-genis .tc-ay1-sira > .tc-ay1-sira-eylem { grid-column: auto; }
-@media (max-height: 820px) {
-  .tc-ay1-genis .tc-ay1-sira > .tc-ay1-sira-eylem { grid-template-columns: auto minmax(0, 1fr); }
-  .tc-ay1-genis .tc-ay1-sira-eylem-not { grid-column: 1 / -1; }
-  .tc-ay1-genis .tc-ay1-sira-eylem > .tc-dugme { padding-inline: var(--b-1); white-space: nowrap; }
-  .tc-ay1-genis .tc-ay1-sira-eylem > .tc-dugme:first-child .tc-ay1-sira-eylem-yazi { display: none; }
-  .tc-ay1-genis .tc-ay1-sira-eylem > .tc-dugme:first-child .tc-ay1-sira-eylem-kisa { display: inline; }
-}
-/* Telefonda sütun sabit dardır (büyük yazıda genişlerse bakılan kart daralıp proje ve uyarı kesilir; 3714 Test K5); düğme yazısı
-   satır kırar. Dokunmatikte ipucu görünmediğinden dön düğmesi kısa "Dön" yazar. */
-.tc-ay1-dar .tc-ay1-sira > .tc-ay1-sira-eylem { grid-column: auto; inline-size: calc(var(--dokunma) * 1.9); }
-.tc-ay1-dar .tc-ay1-sira-eylem > .tc-dugme { padding-inline: var(--b-1); font-size: var(--yazi-s); }
-.tc-ay1-dar .tc-ay1-sira-eylem .tc-ay1-sira-eylem-yazi { display: none; }
-.tc-ay1-dar .tc-ay1-sira-eylem-kisa { display: inline; }
-.tc-ay1-dar .tc-ay1-sira-eylem-not { font-size: var(--yazi-xs); }
-.tc-ay1-dar .tc-ay1-sira-eylem-not > .tc-simge { display: none; }
 /* 3759 a: beşli araç çubuğu tek sütun; araç 48 px, beşi 1366x768'deki en kısa resim bölmesine kaydırmasız sığar. Rota boy alınca
    öteki araçları alçaltan kural (44'ün altı) bu çubuğa uygulanmaz. */
 .tc-ay1-genis .tc-ay1-resim .tc-ay5-araclar.tc-ay5-besli {
