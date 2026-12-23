@@ -4,9 +4,10 @@ import type { SiparisAcilisiCevabi, SiparisAcilisiSatiri, SiparisAcilisiSonucu, 
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { EMIR_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere, Secim, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { logodaKalanSatir, useSiparisinLogoEksigi } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
 import { surumCakismasiMi, yazmaIletisi } from './yazma.ts';
@@ -89,6 +90,7 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   const [kod, kodYaz] = useState<string | null>(null);
   // 4020 c: proje yoksa yeni proje açılır ya da sipariş aynı firmanın var olan aktif projesine eklenir.
   const [hedef, hedefYaz] = useState('');
+  const logodaKalan = logodaKalanSatir(useSiparisinLogoEksigi('satis-siparisi', siparis.id).data?.eksik?.ozet ?? null);
   const c = acilis.data;
   const projesiz = c !== undefined && c.acik && c.proje.id === null;
   const varOlan = projesiz && hedef !== '' ? c.adayProjeler.find((p) => String(p.id) === hedef) ?? null : null;
@@ -131,6 +133,9 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
     >
       <div className="tc-sp-yigin">
         <p>{`${siparis.no}: Onaylanınca satırlar ve tutarlar değişmez.`}</p>
+        {logodaKalan > 0 && (
+          <Bant ton="uyari" rol="note">{`Logo siparişinin ${String(logodaKalan)} satırı eksiği yüzünden bu siparişte yok. Onaylarsanız sonradan "Siparişe ekle" ile girer.`}</Bant>
+        )}
         {acilis.isPending && <DurumKutusu durum="yukleniyor" />}
         {acilis.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(acilis.error, 'Açılacak proje ve emirler alınamadı')} yenile={() => { void acilis.refetch(); }} />}
         {c !== undefined && c.acik && (

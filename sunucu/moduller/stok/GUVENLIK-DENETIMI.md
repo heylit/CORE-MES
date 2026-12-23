@@ -157,6 +157,8 @@ Kart #99 (soru 104 a): `POST /stok/mal-kabul` (`stok.giris`) satın alma satır�
 |---|---|---|---|
 | `GET /stok/malzeme-fisleri`, `GET /stok/malzeme-fisleri/:id` (stok okuma) | yalnız okuma; fiş elle düzenlenmez, satır stok hareketinden | `malzeme-fisi.test.ts` liste ve ayrıntı 200 | olmayan fiş 404 |
 | `POST /stok/malzeme-fisleri/:id/gonder` (`stok.malzeme-fisi-gonder`) | sürüm; Logo durumu bilinmiyorsa 409; yalnız elle türde bekleyen ya da hatalı fişte (kapalı tür, satırsız fiş 409); zaman ve kişi sunucudan | sahte çözücüyle elle fiş 200 | kalite rolü 403, eski sürüm 409, Logo bağlı değil 409 |
+| `POST /stok/devreye-fisleri/:id/gonder`, `/vazgec` (`stok.malzeme-fisi-gonder`, 4760 D4) | sürüm, tekrar koruması; düğmenin koşulu kilit altında yeniden denetlenir: kapalı tür, satırsız ya da Logo’da güncel fiş 409; ara parça fişi gitmez; Logo’ya gitmiş ya da gidiyor olabilen fişten vazgeçilmez; zaman ve kişi sunucudan | `logo/devreye-fisi.test.ts` T41, T43 | yetkisiz 403, ikinci gönder 409, giden fişten vazgeçme 409 |
+| `GET /stok/devreye-hareketleri/:id`, `POST …/duzelt` (`ayarlar.yaz` ve sunucuda yönetici rolü, 4760 D4) | yalnız devreye almanın geri alınmamış satırı; stok ve emir kilidi altında yeniden okunur; yer yalnız sunucunun önerdiği adaylardan; tekrar koruması, kilitlenmede yineleme | `smartes/devreye-alma.test.ts` T54 | yetkisiz ve yönetici olmayan 403, düzeltilmiş satır 409, listede olmayan yer 400 |
 
 | Uç (kart 2099) | Sunucudaki kurallar | İzinli test | Reddeden test |
 |---|---|---|---|

@@ -17,6 +17,8 @@ export { eslenmemisKisiDenetle } from './servis.ts';
 export { smartesYedekKisiNotu } from './kurallar.ts';
 // 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
 export { acikIsMakineleri, makineninEmirsizIsi } from './servis.ts';
+// 4760: devreye alırken depoya girilmeyecek denen bitmiş parça (kablolama stok kancasına bağlar).
+export { girmeyenBitmisler } from './sorgular/devreye-alma/sorgular.ts';
 // 4677: SmartES emrinin iptal ve arşiv kapısı (kablolama.ts uretim-emirleri çözücüsüne bağlar).
 export { kapanisDurumu } from './emir-kapanisi.ts';
 // 4623 B3: terminal şeridinin "SmartES'te başladı / kişi eşlemesi bekliyor / bilgi eski" satırı (arkon paketi).

@@ -15,6 +15,7 @@ export const anahtarlar = {
   // Operasyon kuralları (4406): kural yazılınca öneriler de bu önekle tazelenir.
   // Öneri kural anahtarının altında: kural yazılınca öneriler de tazelenir (4406).
   operasyonKurallari: () => ['proses', 'operasyon-kurallari'] as const,
+  kesmeDegerleri: () => ['proses', 'kesme-degerleri'] as const,
   operasyonOnerileri: (sorgu: string) => ['proses', 'operasyon-kurallari', 'oneri', sorgu] as const,
   // Süre önerisi (4407): ölçüm defteri başka modülde yazılır; pencere her açılışta yeniden sorar (önbellek anahtarı sorgu metni).
   sureOnerileri: (sorgu: string) => ['proses', 'sure-onerileri', sorgu] as const,

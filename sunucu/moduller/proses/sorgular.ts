@@ -4,6 +4,7 @@ import type { NcDurumu, NcKontrolu } from '#paylasilan/sozlesme/proses.ts';
 import type {
   OnRotaAparati, OnRotaDisTuru, OnRotaDurumu, OnRotaOlcumAleti, OnRotaSertifikasi, OnRotaSinifi, OnRotaTakimi, OnRotaTeminTipi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import type { KesmeIslemesi, KesmeMalzemeGrubu, KesmeTakimSinifi, TakimMalzemesi } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 import type { KuralKosulu } from '#paylasilan/sozlesme/proses-kural.ts';
 
 export interface NcProgramSatiri {
@@ -677,4 +678,45 @@ export function operasyonKuraliGuncelle(
     `UPDATE proses_operasyon_kurali SET sira = $1, kosul = $2, esik = $3, deger = $4, operasyon_tipi_id = $5, tanim = $6, aktif = $7,
        guncelleyen_kisi_id = $8, guncelleme = now(), surum = surum + 1
      WHERE id = $9 AND surum = $10 RETURNING id, surum`, [...KURAL_YAZIMI(y), y.aktif, kisiId, id, surum]);
+}
+
+// Kesme değerleri (4409, CAPP K5).
+export interface KesmeDegeriYazimi {
+  malzemeGrubu: KesmeMalzemeGrubu; takimSinifi: KesmeTakimSinifi; capAlt: number | null; capUst: number | null; takimMalzemesi: TakimMalzemesi;
+  isleme: KesmeIslemesi; vc: number; ilerleme: number; kaynak: string;
+}
+export interface KesmeDegeriSatiri extends Omit<KesmeDegeriYazimi, 'capAlt' | 'capUst' | 'vc' | 'ilerleme'> {
+  id: number; capAlt: string | null; capUst: string | null; vc: string; ilerleme: string; aktif: boolean; surum: number; guncelleme: string; guncelleyenId: number;
+}
+export function kesmeDegerleri(db: Db): Promise<KesmeDegeriSatiri[]> {
+  return db.sorgu<KesmeDegeriSatiri>(
+    `SELECT id, malzeme_grubu AS "malzemeGrubu", takim_sinifi AS "takimSinifi", cap_alt::text AS "capAlt", cap_ust::text AS "capUst",
+       takim_malzemesi AS "takimMalzemesi", isleme, vc::text AS vc, ilerleme::text AS ilerleme, kaynak, aktif, surum,
+       ${zamanMetni('guncelleme')} AS guncelleme, guncelleyen_kisi_id AS "guncelleyenId"
+       FROM proses_kesme_degeri
+      ORDER BY array_position(ARRAY['P', 'M', 'K', 'N', 'S', 'H'], malzeme_grubu), takim_sinifi, cap_alt, cap_ust, takim_malzemesi, isleme, id`);
+}
+
+const KESME_YAZIMI = (y: KesmeDegeriYazimi) =>
+  [y.malzemeGrubu, y.takimSinifi, y.capAlt, y.capUst, y.takimMalzemesi, y.isleme, y.vc, y.ilerleme, y.kaynak];
+
+export async function kesmeDegeriSurumu(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ surum: number }>('SELECT surum FROM proses_kesme_degeri WHERE id = $1', [id]))?.surum ?? null;
+}
+
+export async function kesmeDegeriEkle(db: Db, y: KesmeDegeriYazimi, kisiId: number): Promise<{ id: number; surum: number }> {
+  const s = await db.tek<{ id: number; surum: number }>(
+    `INSERT INTO proses_kesme_degeri (malzeme_grubu, takim_sinifi, cap_alt, cap_ust, takim_malzemesi, isleme, vc, ilerleme, kaynak, olusturan_kisi_id, guncelleyen_kisi_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10) RETURNING id, surum`, [...KESME_YAZIMI(y), kisiId]);
+  if (!s) throw new Error('Kesme değeri eklenemedi.');
+  return s;
+}
+
+export function kesmeDegeriGuncelle(
+  db: Db, id: number, surum: number, y: KesmeDegeriYazimi & { aktif: boolean }, kisiId: number,
+): Promise<{ id: number; surum: number } | null> {
+  return db.tek<{ id: number; surum: number }>(
+    `UPDATE proses_kesme_degeri SET malzeme_grubu = $1, takim_sinifi = $2, cap_alt = $3, cap_ust = $4, takim_malzemesi = $5, isleme = $6, vc = $7,
+       ilerleme = $8, kaynak = $9, aktif = $10, guncelleyen_kisi_id = $11, guncelleme = now(), surum = surum + 1
+     WHERE id = $12 AND surum = $13 RETURNING id, surum`, [...KESME_YAZIMI(y), y.aktif, kisiId, id, surum]);
 }

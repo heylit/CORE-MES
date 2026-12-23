@@ -144,6 +144,9 @@ const gunNo = (t: string): number => {
 };
 
 // Kalan gün yalnız açık kayıt için anlamlıdır; kapanmış ya da iptal kayda yazılmaz.
+// 4763: Logo'dan terminsiz alınan siparişin termini boştur; tarih yerine bu yazar.
+export const TERMIN_YOK = 'Termin yok';
+export const terminMetni = (termin: string | null): string => (termin === null ? TERMIN_YOK : tarihMetni(termin));
 export function kalanGun(tarih: string): { metin: string; gecikti: boolean } {
   const fark = gunNo(tarih) - gunNo(bugun());
   if (fark === 0) return { metin: 'bugün', gecikti: false };

@@ -9,6 +9,7 @@ import { YOK, sayiMetni } from './gosterim.ts';
 import './smartes.css';
 
 const ARAMA_ARALIGI_MS = 300;
+const ONAY_BEKLIYOR = 'Onay bekliyor';
 
 const SUTUNLAR: readonly Sutun<DevreyeListeSatiri>[] = [
   {
@@ -18,10 +19,10 @@ const SUTUNLAR: readonly Sutun<DevreyeListeSatiri>[] = [
   { anahtar: 'smartes', baslik: 'SmartES no', kirilmaz: true, mono: true, hucre: (s) => s.smartesNo ?? YOK },
   { anahtar: 'urun', baslik: 'Ürün', hucre: (s) => [s.urunKod, s.urunAd].filter((x) => x !== null).join(' ') || YOK },
   { anahtar: 'fark', baslik: 'Sayım farkı', hizala: 'sag', mono: true, hucre: (s) => sayiMetni(s.fark) },
-  { anahtar: 'gecmis', baslik: 'Stoğu eşitlenmemiş üretim', hizala: 'sag', mono: true, hucre: (s) => sayiMetni(s.gecmis) },
+  { anahtar: 'gecmis', baslik: 'Stoğu eşitlenmemiş üretim', hizala: 'sag', mono: true, kartTamSatir: true, hucre: (s) => sayiMetni(s.gecmis) },
   {
-    anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, csv: (s) => s.engel ?? (s.kalan ? 'Kalanı var' : 'Hazır'),
-    hucre: (s) => (s.engel === null ? <Rozet ton={s.kalan ? 'uyari' : 'bilgi'}>{s.kalan ? 'Kalanı var' : 'Hazır'}</Rozet>
+    anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, csv: (s) => (s.onayBekliyor ? ONAY_BEKLIYOR : null) ?? s.engel ?? (s.kalan ? 'Kalanı var' : 'Hazır'),
+    hucre: (s) => (s.onayBekliyor ? <Rozet ton="uyari">{ONAY_BEKLIYOR}</Rozet> : s.engel === null ? <Rozet ton={s.kalan ? 'uyari' : 'bilgi'}>{s.kalan ? 'Kalanı var' : 'Hazır'}</Rozet>
       : <span className="tc-gd-islem"><Rozet ton="pasif">Bekliyor</Rozet><span className="tc-sm-not tc-sg-onarim-not">{s.engel}</span></span>),
   },
 ];

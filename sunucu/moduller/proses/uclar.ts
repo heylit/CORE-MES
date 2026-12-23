@@ -15,7 +15,11 @@ import {
   operasyonKuraliEkleGovdesi, operasyonKuraliKaydetGovdesi, operasyonKuraliParametresi, operasyonKuraliYazmaCevabi, operasyonKurallariCevabi,
   operasyonOnerileriCevabi, operasyonOnerileriSorgusu,
 } from '#paylasilan/sozlesme/proses-kural.ts';
+import {
+  kesmeDegeriEkleGovdesi, kesmeDegeriKaydetGovdesi, kesmeDegeriParametresi, kesmeDegeriYazmaCevabi, kesmeDegerleriCevabi,
+} from '#paylasilan/sozlesme/proses-kesme.ts';
 import { benzerParcalar } from './benzer.ts';
+import { kesmeDegeriEkle, kesmeDegeriKaydet, kesmeDegerleriListesi } from './kesme.ts';
 import { operasyonKuraliEkle, operasyonKuraliKaydet, operasyonKurallariListesi } from './kural.ts';
 import { operasyonOnerileri } from './oneri.ts';
 import { parcaSop } from './sop.ts';
@@ -107,6 +111,33 @@ export const uclar = [
     sorgu: operasyonOnerileriSorgusu,
     cevap: operasyonOnerileriCevabi,
     isle: ({ db, sorgu }) => operasyonOnerileri(db, sorgu),
+  }),
+  // Kesme değerleri (4409, CAPP K5): atölyenin kaynağıyla yazdığı tablo; yazma operasyon kurallarıyla aynı işlem.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/kesme-degerleri',
+    yetki: 'proses.oku',
+    cevap: kesmeDegerleriCevabi,
+    isle: ({ db }) => kesmeDegerleriListesi(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/kesme-degerleri/ekle',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    govde: kesmeDegeriEkleGovdesi,
+    cevap: kesmeDegeriYazmaCevabi,
+    isle: ({ db, kullanici, govde }) => kesmeDegeriEkle(db, kullanici.id, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/kesme-degerleri/:id/kaydet',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: kesmeDegeriParametresi,
+    govde: kesmeDegeriKaydetGovdesi,
+    cevap: kesmeDegeriYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => kesmeDegeriKaydet(db, kullanici.id, parametre.id, govde),
   }),
   // Parça SOP'si (3957 1 b): operasyonlar ve operatöre gidecek talimat adımları; yalnız okuma (talimat rota modülünde yazılır).
   uc({

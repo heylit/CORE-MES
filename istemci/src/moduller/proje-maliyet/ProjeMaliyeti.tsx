@@ -145,7 +145,7 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
       <div className="tc-pm-kartlar">
         {m.fiyatGorunur && (
           <SayiKarti baslik="Proje geliri" simge="lira" metin={tl(m.gelir)}
-            altMetin={m.siparis === null ? 'Siparişe bağlı değil' : `${m.siparis.no} · termin ${gunAy(m.siparis.termin)}`} />
+            altMetin={m.siparis === null ? 'Siparişe bağlı değil' : `${m.siparis.no} · ${m.siparis.termin === null ? 'termin yok' : `termin ${gunAy(m.siparis.termin)}`}`} />
         )}
         {m.fiyatGorunur && m.siparis !== null && m.siparis.paraBirimi !== 'TRY' && (
           <SayiKarti baslik="Kur farkı" simge="rotate" metin={m.kurFarki === null ? '—' : `${m.kurFarki > 0 ? '+' : ''}${tl(m.kurFarki)}`}

@@ -1,5 +1,6 @@
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati } from '../kurallar.ts';
 import type { LogoFiyatliSatir } from '../kurallar.ts';
 
@@ -19,6 +20,8 @@ export const TAM_OKUMA_ARALIGI_MS = 24 * 3_600_000;
 // Eksikli fiş bu aralıkla yeniden denenir; bu kadar gün sonra yalnız listede kalır, denenmez.
 export const YENIDEN_DENEME_MS = 30 * 60_000;
 export const DENEME_SURESI_GUN = 30;
+// 4763: CORE'da numarasıyla bekleyen belge (numara ayrılan tür) süre dolunca bırakılmaz, günde bir denenir.
+export const SEYREK_DENEME_MS = 24 * 3_600_000;
 // 4552 Risk notu: Logo satır açıklaması tabloda gösterilir; çok uzun metin listeyi şişirmesin diye bu kadar karakterde kesilir ("…" ile).
 export const AYNA_ACIKLAMA_EN_COK = 500;
 
@@ -62,11 +65,19 @@ export function elleTurReddi(d: { durum: OtomatikAlmaDurumu; siradaMi: boolean; 
   return null;
 }
 
-// Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez.
-export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date): boolean {
-  if (s.durum === 'alindi' || s.durum === 'bagli') return false;
-  if (simdi.getTime() - s.ilkGorulme.getTime() > DENEME_SURESI_GUN * 24 * 3_600_000) return false;
-  return simdi.getTime() - s.sonDeneme.getTime() >= YENIDEN_DENEME_MS;
+// Alınamayan fiş yeniden denenir mi: salt, bekleyen ve okunamayan; ilk görülmeden 30 gün geçmişse denenmez (sürekli türde günde bir).
+// Logo'da iptal fiş denenmez; iptali kalkarsa değişenler yolundan gelir.
+export function yenidenDenenirMi(s: { durum: LogoAlinamayanDurumu | 'alindi' | 'bagli'; ilkGorulme: Date; sonDeneme: Date }, simdi: Date, surekli = false): boolean {
+  if (s.durum === 'alindi' || s.durum === 'bagli' || s.durum === 'iptal') return false;
+  const { sonDeneme, ilkGorulme, seyrekDeneme } = denemeSinirlari(simdi, surekli);
+  if (s.sonDeneme > sonDeneme) return false;
+  return s.ilkGorulme >= ilkGorulme || (seyrekDeneme !== null && s.sonDeneme <= seyrekDeneme);
+}
+// Aynı kuralın sınırları (sorgu zamanı gelmeyen satırı okumasın): son deneme en geç sonDeneme; ilk görülme ilkGorulme'den eskiyse son deneme en
+// geç seyrekDeneme (null: hiç denenmez).
+export function denemeSinirlari(simdi: Date, surekli: boolean): { sonDeneme: Date; ilkGorulme: Date; seyrekDeneme: Date | null } {
+  const once = (ms: number): Date => new Date(simdi.getTime() - ms);
+  return { sonDeneme: once(YENIDEN_DENEME_MS), ilkGorulme: once(DENEME_SURESI_GUN * 24 * 3_600_000), seyrekDeneme: surekli ? once(SEYREK_DENEME_MS) : null };
 }
 
 // Okunacak ilk kayıt no: imleçten geri pencere kadar önce; günlük tam okuma zamanı geldiyse baştan.
@@ -77,6 +88,7 @@ export function okumaBaslangici(imlec: { sonRef: number; sonTamOkuma: Date | nul
 
 // 4422 D2 (SENKRON S2): satış siparişi. VARSAYIM (ölçülmedi, 4419 ile aynı): Logo sipariş STATUS 4 sevk edilebilir, 1 öneri.
 export const LOGO_SATIS_SEVK_EDILEBILIR = 4;
+export const LOGO_SATIS_ONERI = 1;
 export const SATIS_SIPARISI_ILETILERI = {
   oneri: 'Logo\'da öneri durumunda; sevk edilebilir yapılınca alınır.',
   numaraCoreda: 'Bu numara CORE\'da bir siparişin numarası: CORE\'un gönderdiği ama bağlanmamış fiş olabilir. Logo gönderimi sayfasında elle bağlayın.',
@@ -84,7 +96,12 @@ export const SATIS_SIPARISI_ILETILERI = {
   yetkisiz: 'Anahtarı açan kişinin satış siparişi açma ve fiyat görme yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
   logodaYok: 'Logo\'da bu numarayla satış siparişi bulunamadı.',
   icerikYok: 'Logo içeriği aynada yok; sonraki turda yeniden okunur.',
+  paraDegismis: 'Siparişin para birimi Logo\'dakinden farklı; satır eklenmez.',
 } as const;
+// Eksiği giderilmiş ama siparişe henüz girmemiş Logo satırının kısa adı.
+export const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
+// Onaylı siparişe fiyatsız satır eklenmez; "Siparişe ekle" bu satırı saymaz.
+export const SATIR_FIYATSIZ = 'Logo\'da fiyatı yok';
 
 // Çift sayım şüphesi (SENKRON kesin cevaplar 2): ikisinden biri varsa alınmaz, "bekliyor".
 export function satisSiparisiBekler(d: { numaraCoreda: boolean; bilinmeyenGonderimVar: boolean }): string[] {
@@ -135,7 +152,29 @@ export function aynaAramaKalibi(ara: string): string | null {
   return m === '' ? null : `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
 }
 // Alınmayı durdurmayan kalem eksikleri (Logo'da sevk edilmiş ya da karşılanmış satır, teklifin kartsız kalemi): "Kalem eksik" kümesine girmez.
-export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur'];
+export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı'];
+const KART_EKSIKLERI: ReadonlySet<string> = new Set(['CORE\'da yok', 'CORE\'da pasif']);
+
+// 4763 S2 (saf): listedeki "Eksik" sütunu. Kalem sayıları ayna kalemlerinin eksik adlarından; hiçbir başlığa girmeyen eksik "diger" olur.
+export function belgeEksigi(
+  satirlar: readonly { eksik: string | null }[], b: { firma: boolean; termin: boolean; fiyat: number; bekler: boolean },
+): LogoEksigi {
+  const say = (uyar: (e: string) => boolean): number => satirlar.filter((k) => k.eksik !== null && uyar(k.eksik)).length;
+  const malzeme = say((e) => KART_EKSIKLERI.has(e));
+  const eklenecek = say((e) => e === SATIR_BEKLIYOR);
+  const satir = say((e) => !KART_EKSIKLERI.has(e) && e !== SATIR_BEKLIYOR && !DURDURMAYAN_KALEM_EKSIKLERI.includes(e));
+  const bulunan = malzeme + eklenecek + satir + b.fiyat > 0 || b.firma || b.termin;
+  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan };
+}
+
+// Bekleyen belgenin hali. Numara yalnız tamamlanınca sipariş olacak belgeye ayrılır; numarasız "salt" belgenin alınacak satırı yoktur.
+export function bekleyenHali(a: { durum: LogoAlinamayanDurumu; logoDurumu: number | null; ayrilanNo: string | null }): LogoBekleyenHali {
+  if (a.durum === 'iptal') return 'iptal';
+  if (a.durum === 'hata') return 'okunamadi';
+  if (a.durum === 'bekliyor') return 'cift-sayim';
+  if (a.ayrilanNo === null) return 'alinmaz';
+  return a.logoDurumu === LOGO_SATIS_ONERI ? 'oneri' : 'eksik';
+}
 
 // Logo'daki belge no elle yazılır (boşluk, küçük harf); CORE numaraları büyük harf ve boşluksuzdur. Karşılaştırma bu biçimde.
 export const coreNumarasi = (no: string): string => no.trim().toUpperCase();
@@ -215,6 +254,9 @@ export function logoTeklifiDegerlendir(
 // "CORE'a al" ile tek tek alır. Okumanın alt sınırı yalnız tarihtir: Logo yardımcısı açık dönemin dışını zaten vermez.
 export const OKUMA_ILK_TARIHI = '2000-01-01';
 export const gecmisFisMi = (tarih: string, ilkGun: string): boolean => tarih < ilkGun;
+// 4763: numara ayrılmış belge, anahtar sonradan kapatılıp yeniden açılsa da geçmiş sayılmaz; yoksa numarasıyla sonsuza dek beklerdi.
+export const gecmisKayitMi = (a: { tarih: string; ayrilanNo: string | null }, ilkGun: string): boolean => a.ayrilanNo === null && gecmisFisMi(a.tarih, ilkGun);
+export const firmaYokMu = (neden: string, cari: string): boolean => neden.includes(`CORE'da yok (Logo cari ${cari})`);
 export const CORE_A_AL_ILETILERI = {
   gecmis: 'Senkron açılmadan önceki tarihli; "CORE\'a al" ile alınır.',
   turYok: 'Bu belge türü Logo\'dan elle alınamıyor.',
@@ -242,4 +284,12 @@ export function degisenImleci(m: string | null): string | null {
   return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 23);
 }
 export const degisenAfter = (imlec: string): string => `${imlec}Z`;
+export const SIPARISE_EKLE_ILETILERI = {
+  turYok: 'Bu belge türünde satır siparişe elle eklenmez.',
+  kapali: 'Logo senkronu kapalı; Logo\'daki son hali bilinmeden satır eklenmez. Açmak için Sistem Ayarları > Logo.',
+  acilmadi: 'Bu Logo siparişi CORE\'da henüz açılmadı; önce eksikleri giderin.',
+  eksikYok: 'Siparişte eksik satır yok.',
+  icerikEski: 'Sipariş Logo\'da değişti, içeriği henüz okunamadı; yeniden okununca eklenebilir.',
+  eklenemedi: 'Eklenecek satır yok.',
+} as const;
 export const LOGODA_YOK_ILETISI = 'Logo\'da artık yok (silinmiş).';

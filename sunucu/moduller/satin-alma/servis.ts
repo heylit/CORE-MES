@@ -1420,7 +1420,7 @@ async function kalemBagGorunumu(db: Db, talepIdleri: readonly string[]): Promise
     const terminler = new Map((await satisKalemCozucu(db)).map((x) => [x.siparisSatiriId, x.termin]));
     for (const [kalemId, satirId] of satisBaglari) {
       const musteriTermini = terminler.get(satirId);
-      if (musteriTermini !== undefined) m.set(kalemId, { ...m.get(kalemId)!, musteriTermini });
+      if (musteriTermini != null) m.set(kalemId, { ...m.get(kalemId)!, musteriTermini });
     }
   }
   const kendi = talepIdleri.length === 0 ? [] : await s.kalemTerminEmirleriOku(db, talepIdleri);
@@ -1491,7 +1491,7 @@ export async function onTalepleri(db: Db, k: Kullanici): Promise<OnTalepleriCeva
 }
 // 3429-3 F3: satış siparişinin "Satın al" kalemleri. Siparişler satın almayı ithal etmez, satın alma da siparişleri; kaynak kablolamada
 // kaydedilir. Kayıtsız süreçte satış ön talebi yoktur ve hızlı açma satış kalemini reddeder (ön talepte değil).
-export interface SatisSiparisiKalemi { siparisSatiriId: number; siparisId: number; siparisNo: string; firmaId: number; malzemeNo: number; miktar: string; termin: string }
+export interface SatisSiparisiKalemi { siparisSatiriId: number; siparisId: number; siparisNo: string; firmaId: number; malzemeNo: number; miktar: string; termin: string | null }
 export type SatisSiparisiKalemCozucusu = (db: Db) => Promise<readonly SatisSiparisiKalemi[]>;
 let satisKalemCozucu: SatisSiparisiKalemCozucusu | null = null;
 export function satisSiparisiKalemCozucusuKaydet(c: SatisSiparisiKalemCozucusu | null): void { satisKalemCozucu = c; }
@@ -1515,7 +1515,7 @@ async function siparisOnTalepleri(db: Db) {
     return [{
       kaynak: 'siparis' as const, siparisSatiriId: x.siparisSatiriId, siparisId: x.siparisId, siparisNo: x.siparisNo,
       musteriAdi: musteriler.get(x.firmaId) ?? null, malzeme: { no: x.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, miktar: sade(x.miktar),
-      birim: k.birim ?? '', gerekenTarih: null, musteriTermini: x.termin,
+      birim: k.birim ?? '', gerekenTarih: null, ...(x.termin === null ? {} : { musteriTermini: x.termin }),
     }];
   });
 }

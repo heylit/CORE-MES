@@ -23,8 +23,10 @@ import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, lo
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi } from '#paylasilan/sozlesme/logo.ts';
-import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi } from './otomatik-alma/servis.ts';
+import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi, logoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
+import { bekleyenAyrintisi, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
+import { logoBelgeAyrintisiCevabi, siparisinLogoEksigiCevabi, siparisinLogoEksigiParametresi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi, sipariseEkle } from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { logoProjeAynasi } from './proje-aynasi.ts';
@@ -107,6 +109,12 @@ const OTOMATIK_ALMA_FIYAT: Readonly<Record<LogoOtomatikAlmaTuru, readonly Islem[
   'satin-alma-siparisi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
   'satin-alma-talebi': SATIN_ALMA_FIYAT_GOREN_ISLEMLER,
 };
+
+// Türün belgelerini okuyamayan reddedilir; dönen değer fiyatını görüp görmediğidir.
+function turunFiyatiniGorur(kullanici: Kullanici | null, tur: LogoOtomatikAlmaTuru): boolean {
+  if (kullanici === null || !OTOMATIK_ALMA_YETKISI[tur].some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+  return OTOMATIK_ALMA_FIYAT[tur].some((i) => islemVarMi(kullanici, i));
+}
 
 const OTOMATIK_ALMA_YAZMA: Readonly<Record<LogoOtomatikAlmaTuru, Islem>> = {
   'satis-siparisi': 'siparisler.yaz',
@@ -382,6 +390,23 @@ export const uclar = [
       return aynaListesi(db, sorgu.tur, { fiyatGorur, sayfa: sorgu.sayfa, sayfaBoyu: sorgu.sayfaBoyu, ara: sorgu.ara, kume: sorgu.kume });
     },
   }),
+  // 4763 S2: bekleyen tek belge (kendi sayfası) ve açılmış siparişe girmemiş Logo satırları. Yetki ve fiyat listeyle aynı; Logo'ya istek atmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna/:tur/:logoKayitNo/belge',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: logoAynaAlParametresi,
+    cevap: logoBelgeAyrintisiCevabi,
+    isle: ({ db, kullanici, parametre }) => bekleyenAyrintisi(db, parametre.tur, parametre.logoKayitNo, turunFiyatiniGorur(kullanici, parametre.tur)),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna/:tur/siparis/:siparisId/eksik',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: siparisinLogoEksigiParametresi,
+    cevap: siparisinLogoEksigiCevabi,
+    isle: ({ db, kullanici, parametre }) => siparisinLogoEksigi(db, parametre.tur, parametre.siparisId, turunFiyatiniGorur(kullanici, parametre.tur)),
+  }),
   // 4458: "Logo'dan yenile"; türün turunu sıradaki uyanışa ister. Yazma yetkisi türün kaydını açan işlemdir; Logo'ya bu istek atmaz.
   uc({
     yontem: 'POST',
@@ -408,6 +433,18 @@ export const uclar = [
       if (kullanici === null || !CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
       return coreaAl(db, ortamKoprusu, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, onay: govde.onay, simdi: new Date() });
     },
+  }),
+  // 4763: eksiği sonradan giderilen Logo satırlarını açılmış siparişe ekle. Onaylı siparişe satır eklemek onay sayılır: yetki onaylama işlemidir.
+  // Taslağa senkron kendiliğinden ekler. Logo'ya istek atmaz.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/:logoKayitNo/siparise-ekle',
+    yetki: 'siparisler.onayla',
+    tekrarKorumali: true,
+    kilitlenmedeYinele: true,
+    parametre: logoAynaAlParametresi,
+    cevap: logoSipariseEkleCevabi,
+    isle: ({ db, kullanici, parametre }) => sipariseEkle(db, parametre.tur, parametre.logoKayitNo, kullanici, new Date()),
   }),
   // 4540 (1): görünen sayfadaki geçmiş fişlerin kalemlerini Logo'dan okut; yalnız aynaya yazar, fiş alınmaz. Listeyi görebilen ister.
   uc({

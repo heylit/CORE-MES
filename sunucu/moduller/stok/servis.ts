@@ -35,4 +35,5 @@ export * from './servis/uretim-girisi.ts';
 export { emirDetayi } from './servis/emir-detayi.ts';
 export * from './servis/smartes-devri.ts';
 export * from './servis/devreye-alma.ts';
+export * from './servis/devreye-duzeltme.ts';
 export { ilkAdimGireni, type IlkGirenIstegi } from './servis/emir-isleri.ts';

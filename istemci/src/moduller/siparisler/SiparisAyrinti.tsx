@@ -9,8 +9,9 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
+import { SiparisinLogoEksikleri } from '../logo/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { BAGLI_ROZETI, SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
+import { BAGLI_ROZETI, SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
@@ -137,7 +138,7 @@ export function SiparisAyrinti() {
   const s = siparis.data;
   const durum = SIPARIS_DURUMU[s.durum];
   const acik = s.durum === 'taslak' || s.durum === 'onayli';
-  const kalan = acik ? kalanGun(s.termin) : null;
+  const kalan = acik && s.termin !== null ? kalanGun(s.termin) : null;
 
   const ayriProjeli = s.satirlar.some((m) => (m.proje?.id ?? null) !== (s.proje?.id ?? null));
   const tumSutunlar: Sutun<SiparisSatiri>[] = [
@@ -184,8 +185,8 @@ export function SiparisAyrinti() {
       anahtar: 'termin', baslik: 'Termin', kirilmaz: true,
       hucre: (m) => (
         <span className="tc-sp-kalem-termin">
-          {tarihMetni(m.termin ?? s.termin)}
-          {m.termin === null || m.termin === s.termin ? <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet> : <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet>}
+          {terminMetni(m.termin ?? s.termin)}
+          {m.termin === null && s.termin === null ? null : m.termin === null || m.termin === s.termin ? <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet> : <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet>}
           {m.emreBagli && <Rozet ton="bilgi" gorunum="cizgi">{BAGLI_ROZETI[m.karsilama]}</Rozet>}
         </span>
       ),
@@ -328,7 +329,7 @@ export function SiparisAyrinti() {
           ['Müşteri sipariş no', s.musteriSiparisNo === null ? null : <span key="m" className="mono">{s.musteriSiparisNo}</span>],
           ['Proje', s.proje === null || s.proje === undefined ? null : <GitBaglantisi key="proje" to={`/projeler/${String(s.proje.id)}`}>{`${s.proje.kod} · ${s.proje.ad}`}</GitBaglantisi>],
           ['Sipariş tarihi', tarihMetni(s.siparisTarihi)],
-          ['Termin', <span key="t">{tarihMetni(s.termin)}{kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}> · {kalan.metin}</span>}</span>],
+          ['Termin', <span key="t">{terminMetni(s.termin)}{kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}> · {kalan.metin}</span>}</span>],
         ]} />
         <BilgiListesi satirlar={[
           ['Kalemler', `${s.satirlar.length} kalem${olculenKalem > 0 ? ` · ${sevkEdilenKalem} sevk edildi` : ''}`],
@@ -361,6 +362,8 @@ export function SiparisAyrinti() {
         <div className="tc-sp-yigin">
           {!fiyatGorur && <KilitliSutunNotu ne="Birim fiyat ve tutar sütunları" yetki={YETKI_ADI.siparisFiyati} />}
           <Tablo etiket="Sipariş kalemleri" sutunlar={kalemSutunlari} satirlar={s.satirlar} satirAnahtari={(m) => m.id} bosMesaj="Satır yok." />
+          {/* 4763: Logo siparişinin eksiği yüzünden bu siparişe girmemiş satırları; taslağa kendiliğinden, onaylıya "Siparişe ekle" ile girer. */}
+          <SiparisinLogoEksikleri tur="satis-siparisi" siparisId={s.id} durum={acik && !arsivde ? (s.durum === 'taslak' ? 'taslak' : 'onayli') : 'kapali'} onaylayabilir={onaylayabilir} />
           {!fiyatGorur ? (
             <dl className="tc-sp-toplamlar">
               <div className="tc-sp-genel"><dt>Genel toplam</dt><dd>{kilitli}</dd></div>

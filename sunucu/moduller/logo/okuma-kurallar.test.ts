@@ -121,9 +121,9 @@ describe('LOGO-O16 stoktaki fişten Logo fişi (293 a, 294 c)', () => {
     ...ek,
   });
 
-  test('tür eşlemesi altı türü kapsar; her türün TYPE kodu, uç adı ve gönderim ayarı vardır', () => {
-    assert.deepEqual([...LOGO_FIS_TURLERI].sort(), ['ambar-fisi', 'fire-fisi', 'sarf-fisi', 'sayim-eksigi', 'sayim-fazlasi', 'uretim-girisi']);
-    assert.deepEqual(MALZEME_FISI_TURU, { 'sarf-fisi': 12, 'uretim-girisi': 13, 'fire-fisi': 11, 'ambar-fisi': 25, 'sayim-fazlasi': 50, 'sayim-eksigi': 51 });
+  test('tür eşlemesi sekiz türü kapsar; her türün TYPE kodu, uç adı ve gönderim ayarı vardır', () => {
+    assert.deepEqual([...LOGO_FIS_TURLERI].sort(), ['ambar-fisi', 'devreye-giris', 'devreye-sarf', 'fire-fisi', 'sarf-fisi', 'sayim-eksigi', 'sayim-fazlasi', 'uretim-girisi']);
+    assert.deepEqual(MALZEME_FISI_TURU, { 'sarf-fisi': 12, 'uretim-girisi': 13, 'fire-fisi': 11, 'ambar-fisi': 25, 'sayim-fazlasi': 50, 'sayim-eksigi': 51, 'devreye-sarf': 12, 'devreye-giris': 13 });
     for (const t of LOGO_FIS_TURLERI) assert.match(MALZEME_FISI_UCU[t], /^[A-Z][A-Za-z]+$/);
     const ayarlar = LOGO_AYARLARI as Record<string, { tur: string; varsayilan: unknown }>;
     for (const [tur, anahtar] of Object.entries(FIS_GONDERIM_AYARI)) {
@@ -211,7 +211,7 @@ describe('LOGO-O16 stoktaki fişten Logo fişi (293 a, 294 c)', () => {
 
 describe('LOGO-O19 fişin Logo durumu (295 a, 298 a)', () => {
   const giden = (ek: Partial<FisGidenDurumu> = {}): FisGidenDurumu => ({
-    kaynakDegisiklik: 3, bekleyen: 0, istekBekliyor: false, logoKayitNo: null, sonSonuc: null, sonHata: null, sonDeneme: null, sonrakiDeneme: null, denemeSayisi: 0, ardisikHata: 0, ...ek,
+    kaynakDegisiklik: 3, bekleyen: 0, istekBekliyor: false, logoKayitNo: null, sonSonuc: null, sonHata: null, sonDeneme: null, sonrakiDeneme: null, denemeSayisi: 0, ardisikHata: 0, sonIstek: null, niyetVar: false, ...ek,
   });
   const ac = { sekil: 'otomatik' as const, fireSekli: 'kapali' as const, kanalAcik: true, enBuyukFisId: 10 };
   const soru = { id: 20, tur: 'sarf' as const, degisiklik: 3, satirVar: true };

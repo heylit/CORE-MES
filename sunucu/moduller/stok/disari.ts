@@ -11,6 +11,7 @@ import * as servis from './servis.ts';
 import { kollarinLotlari } from './servis/kol-emri.ts';
 import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
+import * as devreyeFisi from './devreye-fisi.ts';
 import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
 import * as akis from './uretim-akisi.ts';
@@ -277,9 +278,14 @@ export const smartesAcilisDevri = (db: Db, g: Parameters<typeof servis.smartesAc
 // 4679: aynı emrin fason önünde bekleyen parçası (uretim-emirleri çözücüsü; kablolama bağlar). Akış adı konmaz: giriş Stok Merkezi'nden
 // geri alınabilir. Yetki denetlemez.
 export const smartesFasonOnuYaz = (db: Db, g: Parameters<typeof servis.smartesFasonOnuYaz>[1]) => servis.smartesFasonOnuYaz(db, g);
-// 4760: SmartES'te ilerlemiş emrin devreye alınması: girdi ve ara parça hesabı (salt okunur) ile onaylanan satırların yazımı.
+// 4760: SmartES'te ilerlemiş emrin devreye alınması: girdi, ara parça ve bitmiş parça hesabı (salt okunur), onaylanan satırların yazımı ve
+// yazılanın bütün olarak geri alması.
 export const devreyeStokHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokHesabi>[1]) => servis.devreyeStokHesabi(db, g);
+export { girmeyenBitmisCozucusuKaydet as girmeyenBitmisCozucusu } from './devreye-girmeyen.ts';
+export const devreyeStokKilidi = (db: Db, uretimEmriId: number): Promise<void> => servis.devreyeStokKilidi(db, uretimEmriId);
 export const devreyeStokYaz = (db: Db, g: Parameters<typeof servis.devreyeStokYaz>[1]) => akistan(db, 'emir', () => servis.devreyeStokYaz(db, g));
+export const devreyeStokGeriAlmaHesabi = (db: Db, g: Parameters<typeof servis.devreyeStokGeriAlmaHesabi>[1]) => servis.devreyeStokGeriAlmaHesabi(db, g);
+export const devreyeStokGeriAl = (db: Db, g: Parameters<typeof servis.devreyeStokGeriAl>[1]) => akistan(db, 'emir', () => servis.devreyeStokGeriAl(db, g));
 // 4695 D5: emrin ilk adımına giren parça (net teslim alınan hammadde); uretim-emirleri çözücüsü, kablolama bağlar. Yalnız okur.
 export const ilkAdimGireni = (db: Db, g: servis.IlkGirenIstegi): ReturnType<typeof servis.ilkAdimGireni> => servis.ilkAdimGireni(db, g);
 export const lotluSayimMi = (db: Db, g: Parameters<typeof servis.lotluSayimMi>[1]): Promise<boolean> => servis.lotluSayimMi(db, g);
@@ -442,6 +448,9 @@ export type { FisDegisikligi, LogoDurumuSorusu, LogoIcinFis, MalzemeFisiLogoCozu
 export const malzemeFisiDegisiklikleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }) => malzemeFisi.malzemeFisiDegisiklikleri(db, a);
 export const logoIcinMalzemeFisleri = (db: Db, idler: readonly number[]) => malzemeFisi.logoIcinFisler(db, idler);
 export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]) => malzemeFisi.emirlerinFisKimlikleri(db, emirIdler);
+// 4760 D4: devreye alma fişinin Logo durumu ve bekleyen gönderimin kapatılması.
+export const devreyeLogoCozucusu = (c: devreyeFisi.DevreyeLogoCozucusu): void => devreyeFisi.devreyeLogoCozucusuKaydet(c);
+export const devreyeLogoVazgecici = (c: devreyeFisi.DevreyeLogoVazgecici): void => devreyeFisi.devreyeLogoVazgeciciKaydet(c);
 export const malzemeFisiLogoCozucusu = (cozucu: malzemeFisi.MalzemeFisiLogoCozucusu): void => malzemeFisi.malzemeFisiLogoCozucusuKaydet(cozucu);
 
 // Depo çıkışında fason gidiş kaydını üretim emri yazar; bağ sunucu/kablolama.ts'de kurulur.

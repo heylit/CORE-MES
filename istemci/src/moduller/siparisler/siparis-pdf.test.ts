@@ -40,6 +40,15 @@ describe('Sipariş onayı kâğıdı (4457)', () => {
     expect(siparisDosyaAdi(VERI)).toBe('Satış siparişi SS-2026-0007');
   });
 
+  it('4763: eksik belgenin kâğıdı başlıkta, girişte ve dosya adında "EKSİK" der; tam siparişte ibare yoktur', () => {
+    const eksik = { ...VERI, eksik: '2 malzeme, firma' };
+    const k = siparisKagidi(eksik, KURUM);
+    expect(k.baslik).toBe('EKSİK BELGE · SİPARİŞ ONAYI');
+    expect(kagitMetinleri(k)).toEqual(expect.arrayContaining(['EKSİK BELGE: Logo\'dan eksik geldi, müşteriye gönderilmez. Eksik: 2 malzeme, firma.']));
+    expect(siparisDosyaAdi(eksik)).toBe('EKSİK Satış siparişi SS-2026-0007');
+    expect(kagitMetinleri(siparisKagidi(VERI, KURUM)).join(' ')).not.toContain('EKSİK');
+  });
+
   it('sipariş açıklaması altta "Açıklama" kutusunda; boş müşteri sipariş no künyeye girmez; firmasız taslakta "Müşteri seçilmedi"', () => {
     const k = siparisKagidi({ ...VERI, aciklama: '  ORN teslim yeri depo  ', musteriSiparisNo: ' ', firma: null }, KURUM);
     const aciklama = k.alt.flatMap((x) => (x.tur === 'kutular' ? x.kutular : [])).find((x) => x.baslik === 'Açıklama');

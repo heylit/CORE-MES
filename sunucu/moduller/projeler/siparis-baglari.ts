@@ -21,7 +21,7 @@ export async function emreBagliSatirlarOku(db: Db, satirIdleri: readonly number[
 
 // Bağlı ve aktif projenin bitişi bütün siparişlerinin en geç terminine kayar (koşullar sorgudadır).
 export async function bagliBitisiYansit(db: Db, projeId: number, siparisIdleri: readonly number[], kisiId: number): Promise<void> {
-  const terminler: string[] = [];
+  const terminler: (string | null)[] = [];
   for (const id of siparisIdleri) terminler.push((await siparisAyrintisi(db, id)).termin);
   const termin = enGecTermin(terminler);
   if (termin !== null) await sorgular.bagliBitisiKaydir(db, projeId, termin, kisiId);

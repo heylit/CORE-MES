@@ -34,6 +34,7 @@ describe('onay bekleyen sipariş (3773 b)', () => {
     expect(bugun.baslik).toBe('SS-2026-0009 · Firma 7');
     expect(bugun.ayrinti).toContain('bugün açıldı');
     expect(onayBekleyenKalemleri([], simdi)).toEqual([]);
+    expect(onayBekleyenKalemleri([{ ...taslak, termin: null }], simdi)[0]).toMatchObject({ ayrinti: 'Onay bekleyen sipariş · termin yok · 1 gündür taslak', sonTarih: null });
   });
   it('kaynak yalnız onaylama yetkisinde görünür', () => {
     expect(anaSayfaKaynaklari.find((k) => k.anahtar === 'siparisler-onay-is')).toMatchObject({ tur: 'is', islem: 'siparisler.onayla' });

@@ -20,6 +20,7 @@ import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisList
 import * as servis from './servis.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
+import { birlesikSiparisCevabi, birlesikSiparisSorgusu } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import * as birimler from './birim-servis.ts';
 import * as odeme from './odeme/servis.ts';
 import * as toplu from './toplu-yukleme.ts';
@@ -88,6 +89,15 @@ export const uclar = [
       const liste = await servis.siparisListesiKalemli(db, sorgu);
       return fiyatGorur(kullanici) ? liste : { ...liste, satirlar: liste.satirlar.map(siparisListeSatiriFiyatsiz) };
     },
+  }),
+  // 4763 S2: siparişler ile henüz sipariş olmamış (eksiği olan, öneri, çift sayım şüphesi) Logo belgeleri tek listede.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/birlesik',
+    yetki: 'siparisler.oku',
+    sorgu: birlesikSiparisSorgusu,
+    cevap: birlesikSiparisCevabi,
+    isle: ({ db, kullanici, sorgu }) => servis.birlesikSiparisListesi(db, sorgu, fiyatGorur(kullanici)),
   }),
   // 4324 a (D1): teslim performansı (OTD, In-Full, OTIF) satırları ve dönem özeti; fiyat taşımaz.
   uc({

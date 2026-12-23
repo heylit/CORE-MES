@@ -1,5 +1,6 @@
 import { Navigate } from 'react-router-dom';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
+import { LogoBelgesi } from './LogoBelgesi.tsx';
 import { LogodanAl } from './LogodanAl.tsx';
 import { RfqKaydi } from './RfqKaydi.tsx';
 import { RfqListesi } from './RfqListesi.tsx';
@@ -38,6 +39,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/siparisler/teklifler/:id', ekran: TeklifAyrinti },
   { yol: '/siparisler/teklifler/:id/duzenle', ekran: TeklifDuzenle },
   { yol: '/siparisler/teklifler/:id/teklif-ver', ekran: YeniTeklif },
+  { yol: '/siparisler/logo/:logoKayitNo', ekran: LogoBelgesi },
   { yol: '/siparisler/:id', ekran: SiparisAyrinti },
   { yol: '/siparisler/:id/duzenle', ekran: SiparisDuzenle },
   { yol: '/siparisler/:id/yeni-surum', ekran: SiparisYeniSurum },

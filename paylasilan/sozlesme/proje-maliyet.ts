@@ -49,7 +49,7 @@ export const projeMaliyetCevabi = z.object({
   siparis: z.object({
     id: z.number().int().positive(),
     no: z.string(),
-    termin: tarihSemasi,
+    termin: tarihSemasi.nullable(),
     paraBirimi: z.string(),
     // Sipariş para birimiyle KDV hariç tutar; TRY karşılığı gelir alanındadır. Fiyat yetkisi yoksa null.
     tutar,

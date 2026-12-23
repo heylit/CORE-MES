@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { DevreyeHammadde } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { DevreyeBitmisKarari, DevreyeHammadde } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { DOGRUDAN_ACIK, TEK_GIDEN } from '../../sorgular.ts';
 
 // 4760: devreye almanın SmartES okumaları ve kendi kaydı; SmartES'e istek atılmaz.
@@ -34,45 +34,100 @@ export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[
 }
 
 // ---- Devreye alma kaydı ------------------------------------------------------------------------------------------------------------
-export interface DevreyeSatiri { tur: 'fark' | 'girdi' | 'eksik' | 'fazla'; isEmriId: number; malzemeId: number | null; oncekiOpNo: number | null; adet: number; onerilen: number | null; miktar: string | null }
+export interface DevreyeSatiri { tur: 'fark' | 'girdi' | 'eksik' | 'fazla' | 'bitmis'; isEmriId: number; malzemeId: number | null; oncekiOpNo: number | null; adet: number; onerilen: number | null; miktar: string | null; konumId: number | null }
 export async function devreyeAlmaYaz(
-  db: Db, g: { uretimEmriId: number; kisiId: number; gerekce: string; hammadde: DevreyeHammadde | null; kalan: boolean; gecmisAdet: number; satirlar: readonly DevreyeSatiri[] },
+  db: Db, g: {
+    uretimEmriId: number; kisiId: number; gerekce: string; hammadde: DevreyeHammadde | null; bitmisKarari: DevreyeBitmisKarari | null; kalan: boolean; gecmisAdet: number; satirlar: readonly DevreyeSatiri[];
+  },
 ): Promise<number> {
   const { id } = (await db.tek<{ id: number }>(
-    'INSERT INTO smartes_devreye_alma (uretim_emri_id, yazan_kisi_id, gerekce, hammadde, kalan, gecmis_adet) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-    [g.uretimEmriId, g.kisiId, g.gerekce, g.hammadde, g.kalan, g.gecmisAdet]))!;
+    `INSERT INTO smartes_devreye_alma (uretim_emri_id, yazan_kisi_id, gerekce, hammadde, kalan, gecmis_adet, bitmis_karari, bitmis_soruldu)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, true) RETURNING id`,
+    [g.uretimEmriId, g.kisiId, g.gerekce, g.hammadde, g.kalan, g.gecmisAdet, g.bitmisKarari]))!;
   await db.sorgu(
-    `INSERT INTO smartes_devreye_alma_satiri (devreye_alma_id, tur, is_emri_id, malzeme_id, onceki_op_no, adet, onerilen, miktar)
-     SELECT $1, x.* FROM unnest($2::text[], $3::int[], $4::int[], $5::int[], $6::int[], $7::int[], $8::numeric[]) AS x`,
+    `INSERT INTO smartes_devreye_alma_satiri (devreye_alma_id, tur, is_emri_id, malzeme_id, onceki_op_no, adet, onerilen, miktar, konum_id)
+     SELECT $1, x.* FROM unnest($2::text[], $3::int[], $4::int[], $5::int[], $6::int[], $7::int[], $8::numeric[], $9::int[]) AS x`,
     [id, g.satirlar.map((x) => x.tur), g.satirlar.map((x) => x.isEmriId), g.satirlar.map((x) => x.malzemeId), g.satirlar.map((x) => x.oncekiOpNo), g.satirlar.map((x) => x.adet),
-      g.satirlar.map((x) => x.onerilen), g.satirlar.map((x) => x.miktar)]);
+      g.satirlar.map((x) => x.onerilen), g.satirlar.map((x) => x.miktar), g.satirlar.map((x) => x.konumId)]);
   return id;
 }
 
-// Adım ve malzeme başına karara bağlanmış hammadde adedi: düşülen de "düşme" denen de. Önerilenden çok yazılan pay (hurda) sayılmaz.
+const GERI_ALINMAMIS = (alma: string): string => `NOT EXISTS (SELECT 1 FROM smartes_devreye_alma_geri_alma ga WHERE ga.devreye_alma_id = ${alma})`;
+// Adım ve malzeme başına karara bağlanmış hammadde adedi: düşülen de "düşme" denen de. Önerilenden çok yazılan pay (hurda) sayılmaz. Geri
+// alınan devreye alma hiçbir adedi karara bağlamaz.
 export async function kapananGirdiler(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeId: number; adet: number }[]> {
   if (isEmriIdleri.length === 0) return [];
   return db.sorgu(
     `SELECT is_emri_id AS "isEmriId", malzeme_id AS "malzemeId", sum(LEAST(adet, COALESCE(onerilen, adet)))::int AS adet
-       FROM smartes_devreye_alma_satiri WHERE tur = 'girdi' AND is_emri_id = ANY($1::int[]) GROUP BY 1, 2`, [[...isEmriIdleri]]);
+       FROM smartes_devreye_alma_satiri s WHERE tur = 'girdi' AND is_emri_id = ANY($1::int[]) AND ${GERI_ALINMAMIS('s.devreye_alma_id')} GROUP BY 1, 2`, [[...isEmriIdleri]]);
 }
+// Emrin karara bağlanmış bitmiş parçası: depoya giren de "girme" denen de.
+export const kapananBitmis = async (db: Db, uretimEmriId: number): Promise<number> => (await db.tek<{ adet: number }>(
+  `SELECT COALESCE(sum(s.adet), 0)::int AS adet FROM smartes_devreye_alma a JOIN smartes_devreye_alma_satiri s ON s.devreye_alma_id = a.id AND s.tur = 'bitmis'
+    WHERE a.uretim_emri_id = $1 AND ${GERI_ALINMAMIS('a.id')}`, [uretimEmriId]))!.adet;
 
-// Emrin son devreye alması.
-export async function sonDevreyeAlmalar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { kalan: boolean; gecmisAdet: number }>> {
+// "girme" denen bitmiş parça, emir başına: depoya bu emrin üretim girişi olarak girmeyecek adet. Olmayan emir haritada yoktur.
+export async function girmeyenBitmisler(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
   if (emirIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ emir: number; kalan: boolean; gecmisAdet: number }>(
-    `SELECT DISTINCT ON (uretim_emri_id) uretim_emri_id AS emir, kalan, gecmis_adet AS "gecmisAdet" FROM smartes_devreye_alma
-      WHERE uretim_emri_id = ANY($1::int[]) ORDER BY uretim_emri_id, id DESC`, [[...emirIdleri]]);
-  return new Map(r.map((x) => [x.emir, { kalan: x.kalan, gecmisAdet: x.gecmisAdet }]));
+  return new Map((await db.sorgu<{ emir: number; adet: number }>(
+    `SELECT a.uretim_emri_id AS emir, sum(s.adet)::int AS adet FROM smartes_devreye_alma a JOIN smartes_devreye_alma_satiri s ON s.devreye_alma_id = a.id AND s.tur = 'bitmis'
+      WHERE a.uretim_emri_id = ANY($1::int[]) AND a.bitmis_karari = 'girme' AND ${GERI_ALINMAMIS('a.id')} GROUP BY 1`, [[...emirIdleri]])).map((x) => [x.emir, x.adet]));
 }
 
-export interface DevreyeKaydiHam { id: number; zaman: string; kisiId: number; gerekce: string; hammadde: DevreyeHammadde | null; satirlar: DevreyeSatiri[] }
+// Emrin geri alınmamış son devreye alması.
+export async function sonDevreyeAlmalar(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { kalan: boolean; gecmisAdet: number; bitmisSoruldu: boolean }>> {
+  if (emirIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ emir: number; kalan: boolean; gecmisAdet: number; bitmisSoruldu: boolean }>(
+    `SELECT DISTINCT ON (a.uretim_emri_id) a.uretim_emri_id AS emir, a.kalan, a.gecmis_adet AS "gecmisAdet", a.bitmis_soruldu AS "bitmisSoruldu" FROM smartes_devreye_alma a
+      WHERE a.uretim_emri_id = ANY($1::int[]) AND ${GERI_ALINMAMIS('a.id')} ORDER BY a.uretim_emri_id, a.id DESC`, [[...emirIdleri]]);
+  return new Map(r.map(({ emir, ...x }) => [emir, x]));
+}
+
+export const devreyeGeriAlmaYaz = (db: Db, g: { devreyeAlmaId: number; kisiId: number; gerekce: string }): Promise<unknown> =>
+  db.sorgu('INSERT INTO smartes_devreye_alma_geri_alma (devreye_alma_id, geri_alan_kisi_id, gerekce) VALUES ($1, $2, $3)', [g.devreyeAlmaId, g.kisiId, g.gerekce]);
+
+// ---- İkinci kişi onayı isteği ------------------------------------------------------------------------------------------------------
+export interface BekleyenIstek {
+  id: number; zaman: string; hazirlayanId: number; gerekce: string; farklar: string; girdiler: string; onler: string; bitmis: string;
+  hammadde: DevreyeHammadde | null; bitmisKarari: DevreyeBitmisKarari | null; satirOzeti: string;
+}
+// kilitli: karar verilirken satır kilitlenir; aynı anda gelen ikinci karar ilkinin sonucunu görür.
+export const bekleyenIstek = async (db: Db, uretimEmriId: number, kilitli = false): Promise<BekleyenIstek | null> => (await db.tek<BekleyenIstek>(
+  `SELECT id, ${zamanMetni('zaman')} AS zaman, hazirlayan_kisi_id AS "hazirlayanId", gerekce, farklar, girdiler, onler, bitmis, hammadde, bitmis_karari AS "bitmisKarari", satir_ozeti AS "satirOzeti"
+     FROM smartes_devreye_alma_istegi WHERE uretim_emri_id = $1 AND durum = 'bekliyor' ${kilitli ? 'FOR UPDATE' : ''}`, [uretimEmriId])) ?? null;
+export async function bekleyenIstekler(db: Db, emirIdleri: readonly number[]): Promise<Set<number>> {
+  if (emirIdleri.length === 0) return new Set();
+  return new Set((await db.sorgu<{ emir: number }>(`SELECT uretim_emri_id AS emir FROM smartes_devreye_alma_istegi WHERE uretim_emri_id = ANY($1::int[]) AND durum = 'bekliyor'`, [[...emirIdleri]])).map((x) => x.emir));
+}
+export const devreyeIstegiYaz = async (db: Db, g: Omit<BekleyenIstek, 'id' | 'zaman' | 'hazirlayanId'> & { uretimEmriId: number; kisiId: number }): Promise<number> => (await db.tek<{ id: number }>(
+  `INSERT INTO smartes_devreye_alma_istegi (uretim_emri_id, hazirlayan_kisi_id, gerekce, farklar, girdiler, onler, bitmis, hammadde, bitmis_karari, satir_ozeti)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+  [g.uretimEmriId, g.kisiId, g.gerekce, g.farklar, g.girdiler, g.onler, g.bitmis, g.hammadde, g.bitmisKarari, g.satirOzeti]))!.id;
+export const devreyeIstegiKapat = (
+  db: Db, g: { id: number; durum: 'onaylandi' | 'reddedildi' | 'geri_cekildi'; kisiId: number; not: string | null; devreyeAlmaId: number | null },
+): Promise<unknown> => db.sorgu(
+  "UPDATE smartes_devreye_alma_istegi SET durum = $2, karar_kisi_id = $3, karar_zamani = now(), karar_notu = $4, devreye_alma_id = $5 WHERE id = $1 AND durum = 'bekliyor'",
+  [g.id, g.durum, g.kisiId, g.not, g.devreyeAlmaId]);
+// Son istek reddedildiyse ve ardından devreye alma yazılmadıysa nedeni.
+export const sonRet = async (db: Db, uretimEmriId: number): Promise<{ zaman: string; kisiId: number; neden: string } | null> => (await db.tek<{ zaman: string; kisiId: number; neden: string }>(
+  `SELECT ${zamanMetni('i.karar_zamani')} AS zaman, i.karar_kisi_id AS "kisiId", i.karar_notu AS neden FROM smartes_devreye_alma_istegi i
+    WHERE i.id = (SELECT max(x.id) FROM smartes_devreye_alma_istegi x WHERE x.uretim_emri_id = $1) AND i.durum = 'reddedildi'
+      AND NOT EXISTS (SELECT 1 FROM smartes_devreye_alma a WHERE a.uretim_emri_id = $1 AND a.zaman > i.karar_zamani)`, [uretimEmriId])) ?? null;
+
+// hazirlayanId: ikinci kişi onayıyla yazıldıysa isteği hazırlayan; kisiId onaylayandır.
+export interface DevreyeKaydiHam {
+  id: number; zaman: string; kisiId: number; hazirlayanId: number | null; gerekce: string; hammadde: DevreyeHammadde | null; bitmisKarari: DevreyeBitmisKarari | null;
+  geriAlma: { zaman: string; kisiId: number; gerekce: string } | null; satirlar: DevreyeSatiri[];
+}
 export async function devreyeKayitlari(db: Db, uretimEmriId: number): Promise<DevreyeKaydiHam[]> {
   const kayitlar = await db.sorgu<Omit<DevreyeKaydiHam, 'satirlar'>>(
-    `SELECT id, ${zamanMetni('zaman')} AS zaman, yazan_kisi_id AS "kisiId", gerekce, hammadde FROM smartes_devreye_alma WHERE uretim_emri_id = $1 ORDER BY id DESC`, [uretimEmriId]);
+    `SELECT a.id, ${zamanMetni('a.zaman')} AS zaman, a.yazan_kisi_id AS "kisiId", i.hazirlayan_kisi_id AS "hazirlayanId", a.gerekce, a.hammadde, a.bitmis_karari AS "bitmisKarari",
+            CASE WHEN g.id IS NOT NULL THEN json_build_object('zaman', ${zamanMetni('g.zaman')}, 'kisiId', g.geri_alan_kisi_id, 'gerekce', g.gerekce) END AS "geriAlma"
+       FROM smartes_devreye_alma a LEFT JOIN smartes_devreye_alma_geri_alma g ON g.devreye_alma_id = a.id LEFT JOIN smartes_devreye_alma_istegi i ON i.devreye_alma_id = a.id
+      WHERE a.uretim_emri_id = $1 ORDER BY a.id DESC`, [uretimEmriId]);
   if (kayitlar.length === 0) return [];
   const satirlar = await db.sorgu<DevreyeSatiri & { almaId: number }>(
-    `SELECT devreye_alma_id AS "almaId", tur, is_emri_id AS "isEmriId", malzeme_id AS "malzemeId", onceki_op_no AS "oncekiOpNo", adet, onerilen, miktar::text AS miktar
+    `SELECT devreye_alma_id AS "almaId", tur, is_emri_id AS "isEmriId", malzeme_id AS "malzemeId", onceki_op_no AS "oncekiOpNo", adet, onerilen, miktar::text AS miktar, konum_id AS "konumId"
        FROM smartes_devreye_alma_satiri WHERE devreye_alma_id = ANY($1::int[]) ORDER BY id`, [kayitlar.map((x) => x.id)]);
   return kayitlar.map((k) => ({ ...k, satirlar: satirlar.filter((x) => x.almaId === k.id).map(({ almaId: _, ...x }) => x) }));
 }

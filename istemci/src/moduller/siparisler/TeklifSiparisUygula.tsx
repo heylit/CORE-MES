@@ -102,7 +102,7 @@ export function TeklifSiparisUygula({ teklif, surumNo, logoda, acik, kapat, yeni
               {fark.odeme !== null && <div><dt>Ödeme koşulu</dt><dd>{`${fark.odeme.eski ?? '—'} → ${fark.odeme.yeni}`}</dd></div>}
             </dl>
             {fark.terminFarki !== null && (
-              <p className="tc-sp-ipucu">{`Sürümde termin ${tarihMetni(fark.terminFarki.surum)}, siparişte ${tarihMetni(fark.terminFarki.siparis)}. Termin siparişe geçmez; değiştirmek için siparişin "Düzenle" sürümünü kullanın.`}</p>
+              <p className="tc-sp-ipucu">{`Sürümde termin ${tarihMetni(fark.terminFarki.surum)}, siparişte ${fark.terminFarki.siparis === null ? 'termin yok' : tarihMetni(fark.terminFarki.siparis)}. Termin siparişe geçmez; değiştirmek için siparişin "Düzenle" sürümünü kullanın.`}</p>
             )}
             <CokSatir
               etiket="Gerekçe"

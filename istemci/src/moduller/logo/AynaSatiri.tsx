@@ -14,6 +14,7 @@ export const AYNA_DURUMU: Readonly<Record<LogoAlinamayanDurumu, { ton: RozetTonu
   salt: { ton: 'uyari', metin: 'Salt okunur' },
   bekliyor: { ton: 'uyari', metin: 'Bekliyor' },
   hata: { ton: 'hata', metin: 'Alınamadı' },
+  iptal: { ton: 'bilgi', metin: 'Logo\'da iptal' },
 };
 
 // baglanti: "son alınanlar"ın CORE kaydına giden adres; verilmezse yol + CORE kimliği. firma null: belgede cari yok (talep), firma ve tutar gösterilmez.
@@ -49,6 +50,10 @@ export function aynaParaMetni(t: string | null, paraBirimi: string | null): stri
   const [tam = '0', ondalik = ''] = (eksi ? t.slice(1) : t).split('.');
   return `${eksi ? '−' : ''}${tam.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${ondalik.padEnd(2, '0').slice(0, 2)}${paraBirimi === null ? '' : ` ${paraBirimi}`}`;
 }
+
+// Logo'nun okuduğu miktar ham ondalık metindir ("20.000" yirmi demektir); ekranda binlik nokta ve ondalık virgülle yazılır.
+export const aynaMiktarMetni = (k: { miktar: string | null; birim: string | null }): string | null =>
+  (k.miktar === null ? null : `${Number(k.miktar).toLocaleString('tr-TR', { maximumFractionDigits: 6 })}${k.birim === null ? '' : ` ${k.birim}`}`);
 
 // Liste hücreleri: modül kendi sütununa yerleştirir.
 export function AynaNo({ a }: { a: LogoAynaSatiri }) {
@@ -87,7 +92,7 @@ export function AynaTutar({ a }: { a: LogoAynaSatiri }) {
 
 // 4540 (1): listede kalemler tek satırda: ilk iki kalem (kod, ad, miktar) ve kalanların sayısı; tamamı satıra basınca yan pencerede.
 const kalemMetni = (k: LogoAynaSatiri['satirlar'][number]): string =>
-  [k.kod ?? '—', k.ad, k.miktar === null ? null : `${k.miktar}${k.birim === null ? '' : ` ${k.birim}`}`].filter(Boolean).join(' · ');
+  [k.kod ?? '—', k.ad, aynaMiktarMetni(k)].filter(Boolean).join(' · ');
 export function kalemOzeti(a: { satirlar: LogoAynaSatiri['satirlar'] }): string | null {
   if (a.satirlar.length === 0) return null;
   const ilk = a.satirlar.slice(0, 2).map(kalemMetni).join('; ');
@@ -122,6 +127,7 @@ export function AynaKalemSayisi({ a, okunuyor }: { a: LogoAynaSatiri & { icerikV
 // Kalem satırında CORE kartı durumu: var ya da eksiğin adı (Logo'da sevkli/karşılanmış kalem bilgi tonunda, alınmaz).
 export function KalemKarti({ k }: { k: LogoAynaSatiri['satirlar'][number] }) {
   if (k.eksik === null) return <Rozet ton="tamam">Var</Rozet>;
+  if (k.eksik === SATIR_BEKLIYOR) return <Rozet ton="uyari">{k.eksik}</Rozet>;
   return <Rozet ton={DURDURMAYAN_EKSIK.has(k.eksik) ? (k.eksik === KART_YOK_TANIM ? 'uyari' : 'bilgi') : 'hata'}>{k.eksik}</Rozet>;
 }
 
@@ -129,6 +135,7 @@ const BASLIK: Readonly<Record<LogoAlinamayanDurumu, string>> = {
   salt: 'Logo\'dan geldi, CORE\'da eşleşmesi eksik',
   bekliyor: 'Bekliyor: çift sayılmasın diye alınmadı',
   hata: 'Logo\'dan okunamadı',
+  iptal: 'Logo\'da iptal edildi; alınmaz',
 };
 
 // Sunucunun "kart yok" kalem eksiği (logo talep alma kuralı TALEP_KALEM_EKSIGI); yalnız bu kalemde CORE'a al ve Eşleştir çıkar.
@@ -137,7 +144,10 @@ export const KART_YOK = 'CORE\'da yok';
 export const KART_YOK_TANIM = 'CORE\'da yok, tanım olur';
 export const kartYokMu = (eksik: string | null): boolean => eksik === KART_YOK || eksik === KART_YOK_TANIM;
 // Logo'da tamamı sevk edilmiş sipariş satırı, karşılanmış talep satırı ve teklifin kartsız kalemi fişi durdurmaz.
-export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM]);
+// Sunucudaki DURDURMAYAN_KALEM_EKSIKLERI ile aynı liste (4763: iptal, kapalı ve hizmet satırı da eksik sayılmaz).
+export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM, 'İptal', 'Logo\'da kapalı', 'Hizmet satırı']);
+// 4763: eksiği giderilmiş, onaylı siparişe eklenmeyi bekleyen satır (sunucudaki SATIR_BEKLIYOR).
+const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
 
 export const GECMIS_FIS_ILETISI = 'Bu fiş kendiliğinden alınmaz; listeden "CORE\'a al" ile alın.';
 
@@ -188,7 +198,8 @@ export function AynaAyrintisi({ tur, a, kalemDegisti, firmaDegisti }: {
 const LOGO_HIZMET_SATIRI = 4;
 // 4552: fişin kalemleri (tablodaki açılır satır ve yan pencere aynı): Logo kodu, ad, açıklama, miktar, birim fiyat ve CORE kartı.
 // Kartı CORE'da olmayan kalemde CORE'a al ve Eşleştir (malzemeler.yaz); açıklama ve fiyat hiç yoksa sütun çizilmez.
-export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalemDegisti?: () => void }) {
+// eylemsiz: belge ya da satır artık tamamlanamıyorsa (iptal, kapanmış sipariş) kart eylemleri çizilmez.
+export function AynaKalemTablosu({ a, kalemDegisti, eylemsiz = false }: { a: Pick<LogoAynaSatiri, 'satirlar' | 'paraBirimi'>; kalemDegisti?: () => void; eylemsiz?: boolean }) {
   const aciklama = a.satirlar.some((s) => s.aciklama != null && s.aciklama !== '');
   const fiyat = a.satirlar.some((s) => s.birimFiyat !== null);
   return (
@@ -210,12 +221,12 @@ export function AynaKalemTablosu({ a, kalemDegisti }: { a: LogoAynaSatiri; kalem
               </span>
             </td><td data-baslik="Ad">{s.ad ?? '—'}</td>
             {aciklama && <td data-baslik="Açıklama">{s.aciklama ?? '—'}</td>}
-            <td className="tc-ayna-sag" data-baslik="Miktar">{s.miktar === null ? '—' : `${s.miktar}${s.birim === null ? '' : ` ${s.birim}`}`}</td>
+            <td className="tc-ayna-sag" data-baslik="Miktar">{aynaMiktarMetni(s) ?? '—'}</td>
             {fiyat && <td className="tc-ayna-sag" data-baslik="Birim fiyat">{aynaParaMetni(s.birimFiyat, a.paraBirimi)}</td>}
             <td data-baslik="CORE kartı">
               <span className="tc-ayna-kalem-eksik">
                 <KalemKarti k={s} />
-                {kartYokMu(s.eksik) && s.kod !== null && s.satirTuru !== LOGO_HIZMET_SATIRI && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
+                {!eylemsiz && kartYokMu(s.eksik) && s.kod !== null && s.satirTuru !== LOGO_HIZMET_SATIRI && <MalzemeLogoKalemEylemleri kod={s.kod} {...(kalemDegisti ? { bitti: kalemDegisti } : {})} />}
               </span>
             </td>
           </tr>

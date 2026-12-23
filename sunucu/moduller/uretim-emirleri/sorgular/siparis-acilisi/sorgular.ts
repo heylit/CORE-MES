@@ -55,7 +55,7 @@ export function kalemdenCoz(db: Db, idler: readonly number[]): Promise<unknown> 
 // Yeniden onayda çözülmüş emir eş partiye bağlanır; adedi ve teslimi kaleme uyar, teslim kalemin terminine bağlıdır (3244 b).
 export function kalemeBagla(db: Db, id: number, g: { satirId: number; partiId: number | null; adet: number; teslim: string | null }): Promise<unknown> {
   return db.sorgu(
-    `UPDATE uretim_emri SET siparis_satiri_id = $2, siparis_parti_id = $3, adet = $4, teslim = $5::date, teslim_bagli = $5::date IS NOT NULL,
+    `UPDATE uretim_emri SET siparis_satiri_id = $2, siparis_parti_id = $3, adet = $4, teslim = $5::date, teslim_bagli = true,
             surum = surum + 1 WHERE id = $1`,
     [id, g.satirId, g.partiId, g.adet, g.teslim],
   );

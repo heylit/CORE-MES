@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { SiparisListeKalemi, SiparisListeSatiri, SiparisListesiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisListeKalemi, SiparisListeSatiri } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirlesikSiparisCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
@@ -48,8 +49,10 @@ function ciz(islemler: Islem[], satirlar: SiparisListeSatiri[], asamalar: (yol: 
     const yol = a.replace('/api', '');
     istekler.push(yol);
     if (yol === '/oturum') return new Response(JSON.stringify({ kullanici: { id: 1, ad: 'ORN Kullanıcı', islemler } } satisfies OturumCevabi), { status: 200 });
-    if (yol.startsWith('/siparisler?')) {
-      return new Response(JSON.stringify({ satirlar, toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50 } satisfies SiparisListesiCevabi), { status: 200 });
+    if (yol.startsWith('/siparisler/birlesik?')) {
+      return new Response(JSON.stringify({
+        satirlar: satirlar.map((x) => ({ ...x, kaynak: 'core' as const, eksik: null })), toplam: satirlar.length, sayfa: 1, sayfaBoyu: 50, kumeler: [], senkronOncesi: 0,
+      } satisfies BirlesikSiparisCevabi), { status: 200 });
     }
     if (yol.startsWith('/akis/siparis-asamalari?')) return asamalar(yol);
     return new Response(JSON.stringify({ kod: 'BULUNAMADI', mesaj: 'Yok' }), { status: 404 });
@@ -127,6 +130,7 @@ describe('Satış siparişleri kalem kalem (4457 D4)', () => {
     kok.open = true;
     fireEvent(kok, new Event('toggle'));
     fireEvent.click(screen.getByRole('button', { name: 'CSV dışa aktar' }));
+    await waitFor(() => expect(csvIndir).toHaveBeenCalled());
     const [, basliklar, satirlar] = vi.mocked(csvIndir).mock.calls[0]!;
     const sevk = basliklar.indexOf('Sevk edilen');
     const no = basliklar.indexOf('Sipariş');

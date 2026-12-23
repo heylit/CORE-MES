@@ -16,6 +16,8 @@ Uçlar: `GET /smartes/menu-sayaclari` (oturum; sayfayı göremeyene boş), `GET 
 | Okuma uçları | `sayfa.smartes` | `SME-18` |
 | Devreye alma önizlemesi (`GET /smartes/devreye-alma`, `.../:uretimEmriId`) | `ayarlar.yaz` ve yönetici rolü; salt okunur işlemde, SmartES'e istek yok; fark seçimi sunucuda sınırlanır | `devreye-alma.test.ts` yetki ve fark testleri |
 | Devreye almayı yazma ve sayımı yeniden deneme (`POST .../yaz`, `.../sayimlari-dene`), izi (`GET .../kayitlar`) | yazma ve deneme `ayarlar.yaz` ve yönetici rolü; emir kilitlenir, liste kilit altında yeniden hesaplanıp özetle karşılaştırılır; kayıt değiştirilemez ve silinemez; izi üretim emrini okuyan görür | `devreye-alma.test.ts` "kabul 7", "kabul 10", göç testi |
+| Devreye almayı geri alma (`GET .../:uretimEmriId/geri-alma`, `POST .../geri-al`) | `ayarlar.yaz` ve yönetici rolü; emir kilitlenir, yalnız adı verilen son kayıt geri alınır, denetim kaydına gerekçeyle düşer; tekrar isteği ikinci kez yazmaz | `devreye-alma.test.ts` T31, T48 |
+| İkinci kişi onayı (`POST .../onaya-gonder`, `.../istekler/:istekId/onayla`, `/reddet`, `/geri-cek`) | `ayarlar.yaz` ve yönetici rolü; hazırlayan kendi isteğini onaylayamaz ve reddedemez, yalnız hazırlayan geri çeker (ayar sonradan kapansa da; kısıt veritabanında da var); onayda emir kilitlenir, satırlar yeniden hesaplanıp istektekiyle ve onaylayanın gördüğüyle karşılaştırılır | `devreye-alma.test.ts` T38, T39, T46, T52, T53 |
 | Hazırlık ve canlı deneme (`GET /smartes/hazirlik`, `.../kontrol`) | `saglik.ayrinti-oku` (yalnız yönetici); yazma metodu çağrılmaz, MES verisi değişmez; ileti adres taşımaz | `SME-H2`, uç testleri |
 
 ## Sonradan eklenen akışlar (kalite/ambar okuması, tanım gönderimi)

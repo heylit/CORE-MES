@@ -1057,6 +1057,8 @@ describe('stok kuralları: test bulguları 16.1, 21.4, 17.3 (saf)', () => {
     assert.equal(uretimGirisiEngeli(5, '5.000', '5'), 'Üretim girişi emrin girilmemiş adedini (0) aşamaz.');
     assert.equal(uretimGirisiEngeli(5, '2.000', '3.001'), 'Üretim girişi emrin girilmemiş adedini (3) aşamaz.');
     assert.equal(uretimGirisiEngeli(5, '7.000', '1'), 'Üretim girişi emrin girilmemiş adedini (0) aşamaz.');
+    assert.equal(uretimGirisiEngeli(5, '2.000', '1', 2), null, '4760: devreye almada girilmeyen parça kalandan düşer');
+    assert.equal(uretimGirisiEngeli(5, '2.000', '2', 2), 'Üretim girişi emrin girilmemiş adedini (1) aşamaz; devreye alırken 2 parça için “girme” denmiş.');
   });
   test('17.3 sevkTeslimIsi: yalnız ürün sevkinin teslim çıkışı işini verir; yola çıkış, elle sevk ve başka açıklama null', () => {
     const teslim = sevkAciklamasi(42, 'UE-2026-0007', 'teslim');

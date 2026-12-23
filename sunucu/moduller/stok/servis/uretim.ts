@@ -36,6 +36,7 @@ import {
 } from '../kurallar.ts';
 import { calisilanLotEngeli } from '../uretim-lotu-kurallar.ts';
 import { bugunkuLot, hammaddeLotuKarti, hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, kapananLotStogunuTasi, lotaDevret, lotGonderimiCoz, lotTeslimPartisi, lotuBol, lotuKilitle, numarasizKartAcilmaz, verisHazirla, verisLotDogurur, verisPartisi, veristeDogur, type BolunenLot } from './uretim-lotu.ts';
+import { girmeyenBitmis } from '../devreye-girmeyen.ts';
 import * as sorgular from '../sorgular.ts';
 import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import { type AdimRotaYeri, adimRotaYerleri } from './rota-yeri.ts';
@@ -136,7 +137,9 @@ async function tamamlamaPlani(db: Db, emirId: number, ciktiMiktari?: string, onb
   const { sarflar, bilesenler } = bilesenPlani(ihtiyac, verilen, ozet);
   const girilen = binde(await sorgular.emirUretimGirisi(db, emirId, emir.malzemeNo));
   // Çıktı emrin sağlam adedine göre girer (fire düşülmüş, bitmiş emirde dolu); bitmemiş emirde adet gösterilir, engel zaten vardır.
-  const hedef = BigInt(emir.saglamAdet ?? emir.adet) * 1000n;
+  // Devreye alırken "girme" denen parça yeniden önerilmez (4760).
+  const girmeyen = await girmeyenBitmis(db, emirId);
+  const hedef = BigInt(Math.max((emir.saglamAdet ?? emir.adet) - girmeyen, 0)) * 1000n;
   const kalanCikti = hedef > girilen ? hedef - girilen : 0n;
   // Sağlam adedi girmiş ve sarfı kalmamış emir tamamlanmıştır (hepsi fire olmuş emirde sağlam 0'dır).
   const tamam = girilen >= hedef && sarflar.length === 0;
@@ -150,7 +153,7 @@ async function tamamlamaPlani(db: Db, emirId: number, ciktiMiktari?: string, onb
     sarflar,
     cevap: {
       emir: { id: emir.id, emirNo: emir.emirNo, durum: emir.durum, adet: emir.adet, malzemeId: emir.malzemeNo, malzemeAd: urun?.ad ?? urun?.kod ?? null },
-      cikti: { girilen: bindenMetin(girilen), kalan: bindenMetin(girecek) }, bilesenler, engel,
+      cikti: { girilen: bindenMetin(girilen), kalan: bindenMetin(girecek), girmeyen }, bilesenler, engel,
     },
   };
 }
@@ -1604,7 +1607,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const gecilen = parca === undefined ? adim : await isEmriOzeti(db, parca.isEmriId);
   const statuId = gecilen === null || adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: malzemeId, opNo: gecilen.opNo, uretimEmriId: parcaEmri });
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
-  const aciklama = `Üretim sayımı · emir ${emir.emirNo}${adim ? ` · OP ${String(adim.opNo)}` : ''}${kararOpu(parca, gecilen?.opNo)}`;
+  const aciklama = `${sorgular.URETIM_SAYIMI}${emir.emirNo}${adim ? ` · OP ${String(adim.opNo)}` : ''}${kararOpu(parca, gecilen?.opNo)}`;
   const okunan = g.isEmriId === null ? null : await adimBilgisi(db, parca?.isEmriId ?? g.isEmriId);
   const bilgi = okunan !== null && parca?.sonAdim === true ? { ...okunan, sonAdim: true } : okunan;
   // 4641 D3 (Risk D3 koşul 1-2): hatalı parçanın kalite ve rework adımının sağlam sayımı parçanın hâlini değiştirmez; artış da geri alma

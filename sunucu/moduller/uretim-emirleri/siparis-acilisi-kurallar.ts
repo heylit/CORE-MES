@@ -41,7 +41,7 @@ const tamSayi = (m: string): number | null => {
   const n = Number(m);
   return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : null;
 };
-export function acilacakPartiler(kalemler: readonly AcilisKalemi[], siparisTermini: string, uretilir: (malzemeNo: number) => boolean): AcilisPartisi[] {
+export function acilacakPartiler(kalemler: readonly AcilisKalemi[], siparisTermini: string | null, uretilir: (malzemeNo: number) => boolean): AcilisPartisi[] {
   return [...kalemler].sort((a, b) => a.sira - b.sira).flatMap((k) => {
     const partiler = k.partiler.length === 0 ? [{ id: null, emirTuru: 'seri' as EmirTuru, adet: k.miktar, rotaId: null }] : k.partiler;
     return partiler.map((p) => {

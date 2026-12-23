@@ -16,7 +16,7 @@ export interface SiparisSatiri {
   firma_kodu: string | null;
   musteri_siparis_no: string | null;
   siparis_tarihi: string;
-  termin: string;
+  termin: string | null;
   para_birimi: string;
   kdv_orani: string;
   odeme_kosulu: string | null;
@@ -58,7 +58,8 @@ const SECIM = `SELECT s.id, s.no, s.durum, s.firma_id, s.firma_kodu, s.musteri_s
 
 export type SiparisSiralamasi = 'no' | 'siparisTarihi' | 'termin';
 export const SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
-  sutunlar: { no: 's.no', siparisTarihi: 's.siparis_tarihi', termin: 's.termin' },
+  // 4763: terminsiz sipariş iki yönde de sondadır.
+  sutunlar: { no: 's.no', siparisTarihi: 's.siparis_tarihi', termin: 's.termin IS NULL, s.termin' },
   ikincil: 's.id',
   varsayilan: { sutun: 's.siparis_tarihi', yon: 'azalan' },
 };
@@ -84,6 +85,49 @@ const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.kalip, s.durum, 
 export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
   const satir = await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam FROM siparisler_siparis s ${KOSUL}`, kosulParametreleri(s));
   return satir?.toplam ?? 0;
+}
+
+// 4763 S2: gerçek siparişler ile henüz sipariş olmamış Logo belgeleri tek sıralama ve sayfada. Anahtar siparişte kimlik, Logo belgesinde
+// eksi Logo kayıt numarasıdır. Belgeler çağırandan süzülmüş gelir; termini yoktur, termin sıralamasında iki yönde de sondadır.
+export interface BirlesikKaynak {
+  suzgec: SiparisSuzgeci;
+  // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar, Logo'dan alınıp fiyatı girilmemiş taslaklar ve açık terminsiz siparişler.
+  eksikliler: readonly number[] | null;
+  siparislerDahil: boolean;
+  belgeler: readonly { logoKayitNo: number; no: string; tarih: string; termin: string | null }[];
+}
+// Logo'dan alınmış taslağın fiyatı okunamayan kalemi.
+const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.tur = 'siparis' AND g.siparis_id = s.id AND g.logodan_alindi)
+  AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
+const BIRLESIK = `WITH b AS (
+  SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin FROM siparisler_siparis s ${KOSUL}
+     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
+  UNION ALL
+  SELECT -x."logoKayitNo", x.no, x.tarih, x.termin FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date)
+)`;
+const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
+  sutunlar: { no: 'b.no', siparisTarihi: 'b.siparis_tarihi', termin: 'b.termin IS NULL, b.termin' },
+  ikincil: 'b.anahtar',
+  varsayilan: { sutun: 'b.siparis_tarihi', yon: 'azalan' },
+};
+const birlesikParametreleri = (k: BirlesikKaynak): unknown[] =>
+  [...kosulParametreleri(k.suzgec), k.siparislerDahil, k.eksikliler === null ? null : [...k.eksikliler], JSON.stringify(k.belgeler)];
+export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
+  return (await db.tek<{ n: number }>(`${BIRLESIK} SELECT count(*)::int AS n FROM b`, birlesikParametreleri(k)))?.n ?? 0;
+}
+export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<number[]> {
+  return (await db.sorgu<{ anahtar: number }>(
+    `${BIRLESIK} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama)} LIMIT $10 OFFSET $11`,
+    [...birlesikParametreleri(k), dilim.sinir, dilim.atla],
+  )).map((r) => r.anahtar);
+}
+export function siparislerKimlikle(db: Db, idler: readonly number[]): Promise<SiparisSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<SiparisSatiri>(`${SECIM} WHERE s.id = ANY($1::int[])`, [idler]);
+}
+export async function logodanAlinanlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
+    "SELECT DISTINCT siparis_id AS id FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND logodan_alindi AND siparis_id = ANY($1::int[])", [idler])).map((r) => r.id));
 }
 
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<SiparisSatiri[]> {
@@ -144,7 +188,7 @@ export function kalemleriGetir(db: Db, idler: number[]): Promise<KalemSatiri[]> 
 
 // 3429-3 F3: onaylı, arşivde olmayan siparişlerin "Satın al" kalemleri (satın almanın ön talep kaynağı). Termin kalemin, yoksa siparişin.
 export interface SatinAlinacakKalemSatiri {
-  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string; karsilama: 'stok' | 'satin-al';
+  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string | null; karsilama: 'stok' | 'satin-al';
 }
 // Onaylı, arşivsiz siparişin emirsiz kalemleri (verilen yollar); idler verilirse yalnız onlar.
 export function emirsizKalemler(db: Db, yollar: readonly ('stok' | 'satin-al')[], idler: readonly number[] | null = null): Promise<SatinAlinacakKalemSatiri[]> {
@@ -234,7 +278,9 @@ export interface BaslikAlanlari {
   firmaKodu?: string | null;
   musteriSiparisNo: string | null;
   siparisTarihi: string;
-  termin: string;
+  termin: string | null;
+  // 4763: yalnız eklenirken yazılır; termini boş sipariş yalnız Logo'dan alınarak açılır (tablo kısıtı).
+  logoTerminsiz?: boolean;
   paraBirimi: string;
   kdvOrani: string;
   odemeKosulu: string | null;
@@ -247,10 +293,10 @@ export interface BaslikAlanlari {
 export async function siparisEkle(db: Db, no: string, a: BaslikAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO siparisler_siparis (no, firma_id, musteri_siparis_no, siparis_tarihi, termin, para_birimi, kdv_orani, odeme_kosulu, aciklama, olusturan_id,
-                                     gecikme_ceza_orani, ceza_tavani_orani, odeme_vadesi_gun, firma_kodu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+                                     gecikme_ceza_orani, ceza_tavani_orani, odeme_vadesi_gun, firma_kodu, logo_terminsiz)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
     [no, a.firmaId, a.musteriSiparisNo, a.siparisTarihi, a.termin, a.paraBirimi, a.kdvOrani, a.odemeKosulu, a.aciklama, kisiId, a.cezaOraniGun, a.cezaTavaniOrani,
-     a.odemeVadesiGun, a.firmaKodu ?? null],
+     a.odemeVadesiGun, a.firmaKodu ?? null, a.logoTerminsiz ?? false],
   );
   if (satir === null) throw new Error('Sipariş eklenemedi');
   return satir.id;
@@ -303,6 +349,20 @@ export async function kalemleriYaz(
     await db.sorgu('UPDATE siparisler_siparis_satiri SET termin = $3 WHERE id = $1 AND siparis_id = $2', [k.id, siparisId, k.termin]);
     if (k.teslimTakvimi !== undefined) await takvimiYerindeYaz(db, k.id, k.teslimTakvimi);
   }
+  await kalemleriEkle(db, siparisId, yazilacak);
+}
+
+// 4763: kalemler siparişin sonuna eklenir; var olan kalemlerin kimliği ve sırası değişmez. Çağıran siparişi kilitlemiştir.
+export async function kalemleriSonaEkle(db: Db, siparisId: number, kalemListesi: readonly KalemAlanlari[]): Promise<void> {
+  const son = await db.tek<{ sira: number }>('SELECT COALESCE(max(sira), 0)::int AS sira FROM siparisler_siparis_satiri WHERE siparis_id = $1', [siparisId]);
+  await kalemleriEkle(db, siparisId, kalemListesi.map((k, i) => ({ ...k, sira: (son?.sira ?? 0) + i + 1 })));
+}
+
+export async function surumIlerlet(db: Db, id: number, kisiId: number): Promise<void> {
+  await db.sorgu('UPDATE siparisler_siparis SET surum = surum + 1, guncelleyen_id = $2, guncelleme = now() WHERE id = $1', [id, kisiId]);
+}
+
+async function kalemleriEkle(db: Db, siparisId: number, yazilacak: readonly (KalemAlanlari & { sira: number })[]): Promise<void> {
   if (yazilacak.length === 0) return;
   await db.sorgu(
     `INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, termin, aciklama, karsilama, eski_revizyon_gerekcesi,
@@ -1087,7 +1147,7 @@ export async function terminKalanlari(db: Db, gizli: readonly number[]): Promise
     `WITH bugun AS (SELECT (now() AT TIME ZONE 'Europe/Istanbul')::date AS gun)
      SELECT (s.termin - bugun.gun)::int AS kalan, count(*)::int AS sayi
        FROM siparisler_siparis s, bugun
-      WHERE s.durum = 'onayli' AND NOT (s.id = ANY($1::int[]))
+      WHERE s.durum = 'onayli' AND s.termin IS NOT NULL AND NOT (s.id = ANY($1::int[]))
       GROUP BY 1`,
     [[...gizli]],
   );
@@ -1318,6 +1378,16 @@ export function logodanAlinanSiraYaz(
      VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true, $4, $5) RETURNING id`,
     [siparisId, kayitNo, JSON.stringify(refler), yer?.firma ?? null, yer?.donem ?? null],
   );
+}
+
+// 4763: Logo'dan alınan siparişin Logo satır bağları, satır kilitli (iki ekleme aynı Logo satırını iki kez yazamaz). Değerler Logo satır
+// kayıtlarıdır; anahtardaki kalem kimliği taslak düzenlenince eskiyebilir.
+export function logodanAlinanBaglar(db: Db, siparisId: number): Promise<{ id: number; satir_refleri: Record<string, string> } | null> {
+  return db.tek<{ id: number; satir_refleri: Record<string, string> }>(
+    `SELECT id, satir_refleri FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND siparis_id = $1 AND logodan_alindi ORDER BY id LIMIT 1 FOR UPDATE`, [siparisId]);
+}
+export async function logodanAlinanBagEkle(db: Db, id: number, refler: Record<string, string>): Promise<void> {
+  await db.sorgu('UPDATE siparisler_logo_gonderim SET satir_refleri = satir_refleri || $2::jsonb WHERE id = $1', [id, JSON.stringify(refler)]);
 }
 
 // 4422: Logo'dan alınan teklifin verilmiş sürümünün sırası "gönderildi, Logo'dan alındı" olur (sürüm verilirken açılan bekleyen sıranın yerine).

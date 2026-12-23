@@ -32,6 +32,7 @@ export function musteriTedarikciBaglari(): Bag[] {
     // 2133-1 b ve 2133-4 a: firma ya da fabrika ayarı kaydedilince sevkiyat noktası açılır ya da eşitlenir.
     bag('firma değişti -> sevkiyat noktası', firmaDegistiDinle, sevkiyat.firmaDegistiYansit),
     // 2067 (3288-2): kayıt yazılınca klasörü aynı işlemde açılır ya da adı eşitlenir; klasör açılamazsa kayıt sürer (KK-8).
+    bag('firma değişti -> bekleyen Logo belgeleri (4763)', firmaDegistiDinle, logo.firmaHazir && ((db: Db, o: { firmaId: number }) => logo.firmaHazir(db, o.firmaId))),
     bag('firma değişti -> ortak dosyalar müşteri klasörü', firmaDegistiDinle, (db: Db, o: { firmaId: number; kisiId: number }) => firmaEsitle(db, o.kisiId, o.firmaId)),
   ];
 }

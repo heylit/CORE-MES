@@ -6,6 +6,7 @@ import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { binde, bindenMetin, emirFisKartlari, emirHareketiTuru, hareketYazani, malzemeFisiNo, partiEtiketi, rezerveYazani } from './kurallar.ts';
+import { emrinDevreyeFisleri } from './devreye-fisi.ts';
 import { emrinFisOzetleri } from './malzeme-fisi.ts';
 import * as sorgular from './sorgular.ts';
 import { emirNoHaritasi, emirNoDe } from './servis/ortak.ts';
@@ -32,7 +33,7 @@ export async function emrinFisleri(db: Db, emirId: number): Promise<EmirFisleriC
       miktar: bindenMetin(geriAlma ? -binde(h.miktar) : binde(h.miktar)),
       kaynakKonumKod: h.kaynakKonumKod, hedefKonumKod: h.hedefKonumKod,
       opNo: h.isEmriId === null ? null : (adimlar.get(h.isEmriId)?.opNo ?? null),
-      kaynak: hareketYazani(h.akis), kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: null,
+      kaynak: hareketYazani(h.akis), kisiAd: kisiler.get(h.kisiId) ?? null, aciklama: h.duzeltme, duzeltilebilir: h.devreyeFisi !== null && !geriAlma && !h.geriAlindi,
     };
   });
   // 3179 a: rezerve satırı ayırma kaydıdır; ayırma artı, kaldırma eksi yazılır ki kartın toplamı emre ayrılı kalan olsun. 4638: mal kabulün
@@ -42,9 +43,13 @@ export async function emrinFisleri(db: Db, emirId: number): Promise<EmirFisleriC
     hareketler.push({
       id: r.id, zaman: r.zaman, tur: 'rezerve', geriAlma: false, belgeNo: r.belgeNo, malzemeId: r.malzemeId, malzemeKod: k?.kod ?? null, malzemeAd: k?.ad ?? null,
       birim: k?.birim ?? null, partiEtiketi: null, miktar: bindenMetin(r.tur === 'kaldir' ? -binde(r.miktar) : binde(r.miktar)), kaynakKonumKod: null, hedefKonumKod: null, opNo: null,
-      kaynak: rezerveYazani(r.neden), kisiAd: kisiler.get(r.kisiId) ?? null, aciklama: r.neden,
+      kaynak: rezerveYazani(r.neden), kisiAd: kisiler.get(r.kisiId) ?? null, aciklama: r.neden, duzeltilebilir: false,
     });
   }
   hareketler.sort((a, b) => (a.zaman > b.zaman ? -1 : a.zaman < b.zaman ? 1 : 0));
-  return { kartlar: emirFisKartlari(hareketler, fisler.map((f) => ({ tur: f.tur, no: f.no, logo: f.logo.durum }))), hareketler };
+  const devreyeFisleri = await emrinDevreyeFisleri(db, emirId);
+  return {
+    kartlar: emirFisKartlari(hareketler, [...fisler.map((f) => ({ tur: f.tur as string, no: f.no, logo: f.logo.durum })), ...devreyeFisleri.map((f) => ({ tur: 'devreye', no: f.no, logo: f.logo.durum }))]),
+    hareketler, devreyeFisleri,
+  };
 }

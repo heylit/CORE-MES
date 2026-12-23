@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { adimGecmisleri, type AdimGecmisi, type GecmisNeti, onFarklari, sonSayilanAdim } from './devreye-alma-kurallar.ts';
+import { adimGecmisleri, type AdimGecmisi, farkGeriAlmaDenetimi, type GecmisNeti, onFarklari, SON_ADIM_BELIRSIZ, sonSayilanAdim } from './devreye-alma-kurallar.ts';
 import { isEmirleriDegistiBildir } from './emir-olaylari.ts';
 import { fasonMu, kontrolAdimiMi } from './kurallar.ts';
 import { smartesYazariyla } from './smartes-kaynagi.ts';
@@ -15,9 +15,12 @@ export interface DevreyeAdimKaydi { id: number; opNo: number; ad: string; fason:
 export interface DevreyeEmriKaydi { emir: DevreyeEmri; adimlar: DevreyeAdimKaydi[]; gecmis: Map<number, GecmisNeti> }
 
 // Kişinin seçimi ve önceki devreye almaların karara bağladığı adet. kapanan ve girdiler "iş emri:malzeme", onler "iş emri:önceki OP" ile
-// aranır. Seçimde olmayan satır önerilen adediyle hesaplanır; adet 0 satırı çıkarır.
+// aranır. Seçimde olmayan satır önerilen adediyle hesaplanır; adet 0 satırı çıkarır. bitmis null: önerilen adet, son adımın istasyonu.
 export interface DevreyeGirdiSecimi { adet: number; yer: { konumId: number; partiId: number | null } | null }
-export interface DevreyeSatirSecimi { kapanan: ReadonlyMap<string, number>; girdiler: ReadonlyMap<string, DevreyeGirdiSecimi>; onler: ReadonlyMap<string, number> }
+export interface DevreyeBitmisSecimi { adet: number; konumId: number | null }
+export interface DevreyeSatirSecimi {
+  kapanan: ReadonlyMap<string, number>; girdiler: ReadonlyMap<string, DevreyeGirdiSecimi>; onler: ReadonlyMap<string, number>; kapananBitmis: number; bitmis: DevreyeBitmisSecimi | null;
+}
 
 // Stoğun hesaplayacağı işler. girdi: girdisi düşülmemiş adet; on: öncülün parçasından bu adımın önünde kalan (eksi: fazla).
 export interface DevreyeStokIstegi {
@@ -28,6 +31,8 @@ export interface DevreyeStokIstegi {
     // Fason önünün fazlası dönmüş parça olabilir: sonraki adımın önündeki parça da aranır.
     sonrakiIsEmriId: number | null;
   }[];
+  // Son adımdan geçmişte çıkan, karara bağlanmamış bitmiş parça; stok, sayım dışı yolla girmiş olanı düşer.
+  bitmis: { isEmriId: number; istasyonId: number | null; adet: number; engel: string | null } | null;
 }
 export interface DevreyeStokAdayi { konumId: number; konum: string; partiId: number | null; lotNo: string | null; eldeki: string }
 export interface DevreyeStokKaynagi extends DevreyeStokAdayi { malzemeId: number; statuId: number | null; miktar: string }
@@ -40,21 +45,45 @@ export interface DevreyeStokOnu {
   yon: 'eksik' | 'fazla'; onerilen: number | null; adet: number | null; miktar: string | null; olmali: number | null; var: number | null; konum: string | null;
   kaynaklar: DevreyeStokKaynagi[]; yetmeyen: string | null; uyarilar: string[]; engel: string | null;
 }
+export interface DevreyeStokBitmisi {
+  isEmriId: number; malzemeId: number; istasyonId: number | null; onerilen: number; adet: number; girilmis: number; miktar: string; konumId: number | null; konum: string | null; engel: string | null;
+}
 // neden: ürün stok izlemiyorsa; o zaman satır yoktur.
-export interface DevreyeStokHesabi { neden: string | null; girdiler: DevreyeStokGirdisi[]; onler: DevreyeStokOnu[] }
+export interface DevreyeStokHesabi { neden: string | null; girdiler: DevreyeStokGirdisi[]; onler: DevreyeStokOnu[]; bitmis: DevreyeStokBitmisi | null }
 export type DevreyeStokCozucusu = (db: Db, g: DevreyeStokIstegi) => Promise<DevreyeStokHesabi>;
 let stokCozucusu: DevreyeStokCozucusu | null = null;
 export function devreyeStokCozucusuKaydet(c: DevreyeStokCozucusu | null): void { stokCozucusu = c; }
 // Onaylanan satırları stoğa yazar; satırlar aynı işlemde hesaplanmış olmalıdır. Kaynakta istenen kalmadıysa hata verir, eksiye düşmez.
-export interface DevreyeStokYazimi { uretimEmriId: number; devreyeAlmaId: number; kisiId: number; girdiler: readonly DevreyeStokGirdisi[]; onler: readonly DevreyeStokOnu[] }
+export interface DevreyeStokYazimi { uretimEmriId: number; devreyeAlmaId: number; kisiId: number; girdiler: readonly DevreyeStokGirdisi[]; onler: readonly DevreyeStokOnu[]; bitmis: DevreyeStokBitmisi | null }
 export type DevreyeStokYazicisi = (db: Db, g: DevreyeStokYazimi) => Promise<void>;
 let stokYazicisi: DevreyeStokYazicisi | null = null;
 export function devreyeStokYazicisiKaydet(c: DevreyeStokYazicisi | null): void { stokYazicisi = c; }
 export async function devreyeStoguYaz(db: Db, g: DevreyeStokYazimi): Promise<void> {
-  if (g.girdiler.length === 0 && g.onler.length === 0) return;
+  if (g.girdiler.length === 0 && g.onler.length === 0 && g.bitmis === null) return;
   if (stokYazicisi === null) throw new Error('Devreye alma stok yazıcısı bağlı değil.');
   await stokYazicisi(db, g);
 }
+// Devreye almanın geri alınmamış stok hareketlerinin geri alması. engeller: parça yerinde değil ya da başka emre ayrılmış; rezerveBilinmiyor:
+// çıkışta ayrılandan ne düştüğü yazılmamış eski kayıt; uyarilar: Logo'ya gitmiş fişler; sayilanlar: devreye almadan sonra depoda sayılmış, geri dönecek malzemeler.
+export interface DevreyeStokGeriAlmaHesabi { engeller: string[]; uyarilar: string[]; rezerveBilinmiyor: boolean; sayilanlar: { malzeme: string; sonSayim: string }[] }
+export type DevreyeStokGeriAlmaCozucusu = (db: Db, g: { devreyeAlmaId: number; almaZamani: string }) => Promise<DevreyeStokGeriAlmaHesabi>;
+let stokGeriAlmaCozucusu: DevreyeStokGeriAlmaCozucusu | null = null;
+export function devreyeStokGeriAlmaCozucusuKaydet(c: DevreyeStokGeriAlmaCozucusu | null): void { stokGeriAlmaCozucusu = c; }
+export const devreyeStokGeriAlmaHesabi: DevreyeStokGeriAlmaCozucusu = async (db, g) => {
+  if (stokGeriAlmaCozucusu === null) throw new Error('Devreye alma stok geri alma hesabı bağlı değil.');
+  return stokGeriAlmaCozucusu(db, g);
+};
+// Hareketleri yeniden eskiye geri alır; kaynaklar kilitlendikten sonra engel çıkarsa hiçbiri yazılmaz.
+export type DevreyeStokGeriAlicisi = (db: Db, g: { devreyeAlmaId: number; uretimEmriId: number; almaZamani: string; kisiId: number; aciklama: string }) => Promise<void>;
+// Elle giriş ve "stokta tamamla" ile aynı kilit.
+let stokKilidi: ((db: Db, uretimEmriId: number) => Promise<void>) | null = null;
+export function devreyeStokKilidiKaydet(c: typeof stokKilidi): void { stokKilidi = c; }
+let stokGeriAlicisi: DevreyeStokGeriAlicisi | null = null;
+export function devreyeStokGeriAlicisiKaydet(c: DevreyeStokGeriAlicisi | null): void { stokGeriAlicisi = c; }
+export const devreyeStogunuGeriAl: DevreyeStokGeriAlicisi = async (db, g) => {
+  if (stokGeriAlicisi === null) throw new Error('Devreye alma stok geri alıcısı bağlı değil.');
+  await stokGeriAlicisi(db, g);
+};
 
 // Açık SmartES emirleri, adımları ve stoğa yansımamış geçmişleri. idler verilmezse bütün açık emirler; partilere dağıtılmış emir gelmez.
 export async function devreyeEmirleri(db: Db, idler: readonly number[] | null = null): Promise<DevreyeEmriKaydi[]> {
@@ -72,7 +101,10 @@ export async function devreyeEmirleri(db: Db, idler: readonly number[] | null = 
 }
 
 // Emir yazma için kilitlenir ve kilitten sonraki hâli okunur; sayım yazan yol da emri kilitlediği için adetler işlem bitene kadar değişmez.
+// Stok kilidi emirden önce alınır: elle giriş ve "stokta tamamla" da önce onu, sonra (parti açarken) emir satırını bekler; tersi kilitlenir.
 export async function devreyeEmriKilitle(db: Db, id: number): Promise<DevreyeEmriKaydi | null> {
+  if (stokKilidi === null) throw new Error('Devreye alma stok kilidi bağlı değil.');
+  await stokKilidi(db, id);
   if ((await s.ustEmirBul(db, id, true)) === null) return null;
   return (await devreyeEmirleri(db, [id]))[0] ?? null;
 }
@@ -94,8 +126,25 @@ export async function devreyeFarkYaz(db: Db, g: { uretimEmriId: number; kisiId: 
   await isEmirleriDegistiBildir(db, { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId });
 }
 
+// Sayım farkının geri alınması: aynı adımlara eksi geçmiş sayım. Adımın adedi (bitmiş adımda kapanış adedi de) eksiye düşecekse arada
+// düzeltilmiştir, geri alma durur. Adet azalınca sonraki adımda sayılanın ya da fasona gidenin altında kalabilir: devreye almadan önceki
+// hâl de buydu, durdurmaz, yazar.
+export async function devreyeFarkGeriAlmaHesabi(db: Db, g: { uretimEmriId: number; farklar: ReadonlyMap<number, number> }): Promise<{ engeller: string[]; uyarilar: string[] }> {
+  if (g.farklar.size === 0) return { engeller: [], uyarilar: [] };
+  const adimlar = (await s.isEmirleriGetir(db, [g.uretimEmriId])).sort((a, b) => a.sira - b.sira);
+  const sayaclar = new Map((await s.adimSayaclariGetir(db, adimlar.map((a) => a.id))).map((x) => [x.isEmriId, x]));
+  const fasonlar = await s.fasonHareketleriGetir(db, adimlar.filter((a) => fasonMu(a)).map((a) => a.id));
+  const giden = (id: number): number => fasonlar.filter((h) => h.isEmriId === id && h.yon === 'gidis').reduce((n, h) => n + h.adet, 0);
+  return farkGeriAlmaDenetimi(adimlar.map((a) => ({
+    ...a, kapanis: a.durum === 'tamam' ? a.saglamAdet ?? 0 : null, saglam: sayaclar.get(a.id)?.saglam ?? 0,
+    islenen: fasonMu(a) ? giden(a.id) : (sayaclar.get(a.id)?.saglam ?? 0) + (sayaclar.get(a.id)?.hurda ?? 0),
+  })), g.farklar);
+}
+export const devreyeFarkGeriAl = (db: Db, g: { uretimEmriId: number; kisiId: number; farklar: ReadonlyMap<number, number> }): Promise<void> =>
+  devreyeFarkYaz(db, { ...g, farklar: new Map([...g.farklar].map(([id, adet]) => [id, -adet])) });
+
 // Emrin stok önizlemesi. farklar: hesaba katılan sayım farkları (iş emri -> adet); onlar da geçmiş adet gibi yazılacaktır.
-export async function devreyeStogu(db: Db, k: DevreyeEmriKaydi, secim: DevreyeSatirSecimi & { farklar: ReadonlyMap<number, number> }): Promise<DevreyeStokHesabi & { bitmis: { isEmriId: number; adet: number } | null }> {
+export async function devreyeStogu(db: Db, k: DevreyeEmriKaydi, secim: DevreyeSatirSecimi & { farklar: ReadonlyMap<number, number> }): Promise<DevreyeStokHesabi> {
   const adimlar = (await s.isEmirleriGetir(db, [k.emir.id])).sort((a, b) => a.sira - b.sira);
   const netler = new Map<number, GecmisNeti>(adimlar.map((a) => {
     const n = k.gecmis.get(a.id) ?? { saglam: 0, hurda: 0 };
@@ -105,8 +154,14 @@ export async function devreyeStogu(db: Db, k: DevreyeEmriKaydi, secim: DevreyeSa
   const farklar = onFarklari(adimlar, gecmis);
   const hareketler = await s.fasonHareketleriGetir(db, adimlar.filter((a) => fasonMu(a)).map((a) => a.id));
   const son = sonSayilanAdim(adimlar);
-  const bitmisAdet = son === undefined || fasonMu(son) ? 0 : gecmis.get(son.id)?.cikan ?? 0;
-  const hesap = stokCozucusu === null ? { neden: null, girdiler: [], onler: [] } : await stokCozucusu(db, {
+  // Fason son adımın çıktısı 0'dır: dönen parçanın girişi fason kabulündedir.
+  const bitmisAdet = son === undefined ? 0 : (gecmis.get(son.id)?.cikan ?? 0) - secim.kapananBitmis;
+  // Canlı sayım bitmiş parçayı kendi son adımında girer. O adım bu değilse aynı parça iki kez girerdi.
+  const canli = son === undefined || bitmisAdet <= 0 ? null : await s.adimUretimSatiriGetir(db, son.id);
+  if (stokCozucusu === null) return { neden: null, girdiler: [], onler: [], bitmis: null };
+  return stokCozucusu(db, {
+    bitmis: son === undefined || bitmisAdet <= 0 ? null
+      : { isEmriId: son.id, istasyonId: son.istasyonId, adet: bitmisAdet, engel: canli?.sonAdim === true && !canli.zincirDisi ? null : SON_ADIM_BELIRSIZ },
     uretimEmriId: k.emir.id, acilma: k.emir.acilma, secim,
     girdiler: adimlar.filter((a) => !fasonMu(a) && !kontrolAdimiMi(a)).map((a) => ({ isEmriId: a.id, istasyonId: a.istasyonId, adet: gecmis.get(a.id)?.giren ?? 0 })),
     onler: farklar.map((f, i) => ({
@@ -116,5 +171,4 @@ export async function devreyeStogu(db: Db, k: DevreyeEmriKaydi, secim: DevreyeSa
         .map((h) => ({ id: h.id, net: h.adet + hareketler.filter((t) => t.tersHareketId === h.id).reduce((n, t) => n + t.adet, 0) })),
     })),
   });
-  return { ...hesap, bitmis: son === undefined || bitmisAdet <= 0 || hesap.neden !== null ? null : { isEmriId: son.id, adet: bitmisAdet } };
 }

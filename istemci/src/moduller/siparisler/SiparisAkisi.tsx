@@ -5,7 +5,7 @@ import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
 import { Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, tarihMetni, zamanMetni } from './gorunum.ts';
+import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, terminMetni, zamanMetni } from './gorunum.ts';
 
 // 3429-1 a (A): onaydan kapanışa siparişin akışı. Akış modülü emir, plan, sevk ve faturadan okur; ekran yalnız gösterir.
 // Taslakta akış yoktur; okuma siparişi okuyan işlemle açıktır (sunucu denetler).
@@ -64,7 +64,7 @@ const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [
       : <span className="tc-sp-akis-plan"><span>{zamanMetni(k.planBitis)}</span><span className="tc-sp-akis-risk">{`${String(k.terminRiski)} gün geç`}</span></span>),
     csv: (k) => k.planBitis ?? '',
   },
-  { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (k) => tarihMetni(k.termin) },
+  { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (k) => terminMetni(k.termin) },
   { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (k) => `${sayi(k.miktar)}${k.birim ? ` ${k.birim}` : ''}` },
   { anahtar: 'uretilen', baslik: 'Üretilen', hizala: 'sag', kirilmaz: true, hucre: (k) => sayi(k.uretilen) },
   {

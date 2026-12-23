@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
+import { bitmisSecimi, CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 
 describe('devreye alma: sayım farkı (4760)', () => {
   const g = { smartes: 130, core: 100, bekleyen: 12, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
@@ -31,6 +31,10 @@ describe('devreye alma: sayım farkı (4760)', () => {
     assert.deepEqual(onSecimi(''), new Map());
     assert.deepEqual(onSecimi('7:10:4,7:20:0'), new Map([['7:10', 4], ['7:20', 0]]));
     assert.equal(onSecimi('7:10:4,7:10:4'), null);
+  });
+  test('bitmiş parça seçimi: boş metin seçim değildir, 0 satırı çıkarır, yer verilmemişse null', () => {
+    assert.equal(bitmisSecimi(''), null);
+    assert.deepEqual(['0', '12', '12:5'].map(bitmisSecimi), [{ adet: 0, konumId: null }, { adet: 12, konumId: null }, { adet: 12, konumId: 5 }]);
   });
   test('yetmeyen satırın iletisi eksik miktarı ve birimi söyler', () => {
     assert.equal(yetmeyenIletisi({ opNo: 10, ad: 'ORN çubuk', eksik: '7.5', birim: 'kg' }), 'OP 10 · ORN çubuk: CORE stoğunda 7,5 kg eksik. Hiçbir şey yazılmadı.');

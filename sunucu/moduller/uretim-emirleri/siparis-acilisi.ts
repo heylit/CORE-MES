@@ -155,10 +155,14 @@ async function geriAlmaUyarilari(db: Db, emirler: readonly s.SiparisEmriSatiri[]
 
 // UE-SA-02, UE-SA-05, UE-SA-06: projesi yoksa açılır, eksik partilerin emri açılır ya da çözülmüş emir yeniden bağlanır. Onayla aynı
 // işlemdedir: bir emir açılamazsa onay da yazılmaz. Var olan proje ve emir ikinci kez açılmaz.
+// yalnizKalemler (4763): onaylı siparişe sonradan eklenen kalemler. Kişinin iptal ettiği emir yeniden açılmaz, siparişten çözülmüş emre dokunulmaz.
 interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undefined }
-async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen }: ProjeSecimi): Promise<SiparisAcilisiSonucu> {
+async function ac(
+  db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen, yalnizKalemler }: ProjeSecimi & { yalnizKalemler?: readonly number[] | undefined },
+): Promise<SiparisAcilisiSonucu> {
   const d = await durumOku(db, siparisId);
-  const eksikler = d.partiler.filter((p): p is AcilisPartisi & { adet: number } => p.atlama === null && p.adet !== null && partininEmri(d, p) === null);
+  const eksikler = d.partiler.filter((p): p is AcilisPartisi & { adet: number } => p.atlama === null && p.adet !== null && partininEmri(d, p) === null
+    && (yalnizKalemler === undefined || yalnizKalemler.includes(p.kalemId)));
   if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [] };
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
@@ -175,7 +179,7 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
     })).projeId;
   }
   const siparisProjeleri = new Set<number | null>([projeId, ...d.siparis.satirlar.map((k) => k.proje?.id ?? projeId)]);
-  const cozulmus = d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && siparisProjeleri.has(e.projeId));
+  const cozulmus = yalnizKalemler !== undefined ? [] : d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && siparisProjeleri.has(e.projeId));
   const esle = yenidenEsle(eksikler, cozulmus);
   const uyarilar: string[] = [];
   // 4370 madde 4: açılan ve bağlanan partiler kalemi aşarsa kalem başına uyarı (açılış durmaz); telafi ve rework partisi kaleme sayılmaz.
@@ -214,7 +218,7 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
 // Sipariş onaylandı olayı (kablolama.ts bağlar). Ayar kapalıysa hiçbir şey açılmaz.
 export async function siparisOnaylandiAc(db: Db, olay: SiparisOnaylandiOlayi): Promise<void> {
   if (!(await ayarAcik(db))) return;
-  await ac(db, olay.kullanici, olay.siparisId, { projeKodu: olay.projeKodu, projeId: olay.projeId });
+  await ac(db, olay.kullanici, olay.siparisId, { projeKodu: olay.projeKodu, projeId: olay.projeId, yalnizKalemler: olay.yalnizKalemler });
 }
 
 // Ayar kapalıyken ya da ayar açılmadan önce onaylanmış sipariş için aynı açılış; yalnız onaylı siparişte.

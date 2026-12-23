@@ -22,6 +22,8 @@ export interface KagitVerisi {
   kalemler: readonly KagitKalemi[];
   ozet: SiparisOzeti;
   fiyatGorur: boolean;
+  // 4763: Logo'dan eksik gelen belge ya da siparişte neyin eksik olduğu ("2 malzeme, firma"). Doluysa kâğıt "EKSİK BELGE" basılır.
+  eksik?: string | null;
 }
 
 const bosIse = (m: string): string => (m.trim() === '' ? '—' : m.trim());
@@ -48,6 +50,7 @@ const satir = (metin: string): KutuOgesi => ({ tur: 'satir', metin });
 // Firma bilgisi teklif formu ayarındandır; boşsa "Siparişi alan" kutusu basılmaz. Doküman kutusu şablondadır; boşsa bant hücreleri boş kalır.
 // 4516 a (M2): metin (başlık, giriş, şartlar, imza adları, alt bilgi, doküman kutusu) sipariş formu şablonundan ya da siparişe özel
 // kayıttan gelir; metinsiz çağrı bugünkü sabit düzeni basar. Giriş ve alt bilgide {SIPARIS_NO}, {MUSTERI}, {YETKILI} dolar. Etiketler Türkçedir.
+export const EKSIK_BELGE_UYARISI = 'EKSİK BELGE: Logo\'dan eksik geldi, müşteriye gönderilmez.';
 const ONAY_ADLARI = new Set(['müşteri onayı', 'firma onayı', 'onay', 'hazırlayan', 'customer confirmation', 'company confirmation', 'customer approval', 'prepared by']);
 const imzaAdi = (ad: string): string => (ONAY_ADLARI.has(ad.trim().toLocaleLowerCase('tr')) ? '' : ad.trim());
 
@@ -55,6 +58,7 @@ export function siparisKagidi(
   veri: KagitVerisi, kurum: SiparisKurumu = BOS_KURUM, logo: BelgeLogosu | null = null, metin: TeklifFormuMetni | null = null, ilgili = '',
 ): FormKagidi {
   const pb = bosIse(veri.paraBirimi.toUpperCase());
+  const eksik = veri.eksik ?? null;
   const no = veri.no ?? 'Taslak';
   const icerik = metin?.icerik ?? null;
   const doldur = (m: string): string => m
@@ -106,8 +110,8 @@ export function siparisKagidi(
   const firma = veri.firma ?? '';
   const aciklama = [veri.aciklama.trim(), altMetni].filter((x) => x !== '');
   return {
-    belgeAdi: `Sipariş onayı ${no}`,
-    baslik: icerik === null ? 'SİPARİŞ ONAYI' : icerik.baslik.toLocaleUpperCase('tr'),
+    belgeAdi: `${eksik === null ? '' : 'Eksik belge: '}Sipariş onayı ${no}`,
+    baslik: `${eksik === null ? '' : 'EKSİK BELGE · '}${icerik === null ? 'SİPARİŞ ONAYI' : icerik.baslik.toLocaleUpperCase('tr')}`,
     bant: {
       dokNo: belge?.no ?? '', revTarihi: belge?.revTarihi ?? '', revNo: belge?.revNo ?? '', gizlilik: icerik?.gizlilik?.trim() || 'TASNİF DIŞI',
       uyari: `${kurum.unvan.trim() === '' ? '' : `Bu doküman ${kurum.unvan.trim()} tarafından oluşturulmuştur. `}${no} · ${icerik?.uyari?.trim() || 'KONTROLSÜZ KOPYA'}`,
@@ -118,6 +122,7 @@ export function siparisKagidi(
       ...(veri.musteriSiparisNo.trim() === '' ? [] : [['Müşteri sipariş no', veri.musteriSiparisNo.trim()] as const]),
     ],
     giris: [
+      ...(eksik === null ? [] : [{ tur: 'paragraf' as const, parcalar: [{ metin: `${EKSIK_BELGE_UYARISI} Eksik: ${eksik}.`, kalin: true }] }]),
       { tur: 'kutular', kutular: [
         { baslik: 'Müşteri', ogeler: [{ tur: 'ad', metin: firma || 'Müşteri seçilmedi' }] },
         ...(kurumVar ? [{ baslik: 'Siparişi alan', ogeler: [{ tur: 'ad' as const, metin: kurum.unvan || ' ' }, ...kurumSatirlari.map(satir)] }] : []),
@@ -148,7 +153,7 @@ export function siparisKagidi(
   };
 }
 
-export const siparisDosyaAdi = (veri: KagitVerisi): string => `Satış siparişi ${veri.no ?? 'taslak'}`;
+export const siparisDosyaAdi = (veri: KagitVerisi): string => `${veri.eksik == null ? '' : 'EKSİK '}Satış siparişi ${veri.no ?? 'taslak'}`;
 
 // PDF parçası (pdf-lib, yazı tipleri) yalnız PDF istenince yüklenir; formun ilk açılışını ağırlaştırmaz.
 // Firma bilgisi ve logo okunamazsa (ör. ayarı göremeyen kişi) PDF onlarsız basılır.

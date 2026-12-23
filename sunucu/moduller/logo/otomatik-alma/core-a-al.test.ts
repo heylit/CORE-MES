@@ -214,6 +214,16 @@ describe('4515 D3a: geçmiş Logo satış siparişi ve "CORE\'a al" (gerçek Pos
     assert.equal((await ayna(403))?.durum, 'alindi');
   });
 
+  test('CA-4b (4763) bir satırı eksik geçmiş fiş tam satırıyla alınır; kalan satır aynada sayılır ve nedeni yazar', async () => {
+    veri.siparisler.push(siparis(406, 'ORN-CA-6', '2026-10-15', [satir(4061, kartKodu, { quantity: 9 }), satir(4062, 'ORN-YOK-9')]));
+    await tur(sonra(24 * 60 + 5));
+    const r = await al(406, alanId);
+    assert.ok(r.sonuc, r.hata?.message);
+    const a = await ortam.sahip.tek<{ eksik: number; nedenler: string[] }>(
+      "SELECT eksik_satir AS eksik, nedenler FROM logo_ayna WHERE tur = 'satis-siparisi' AND logo_kayit_no = 406");
+    assert.deepEqual([a?.eksik, a?.nedenler.length], [1, 1], JSON.stringify(a));
+  });
+
   test('CA-5 kesin eşleşme (Logo belge no CORE\'da): onay numarasıyla da alınmaz, 409 ve "bekliyor"', async () => {
     const r = await al(404, alanId, acikNo);
     assert.equal(r.hata?.kod, 'CAKISMA');

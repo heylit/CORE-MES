@@ -929,7 +929,8 @@ export type LogoOtomatikAlmaTuru = (typeof LOGO_OTOMATIK_ALMA_TURLERI)[number];
 // "kapali": anahtar kapalı ya da köprü yok; "yardimci-eski": Logo yardımcısında okuma ucu yok; "durdu": tur koşamıyor (neden yazar).
 export const LOGO_OTOMATIK_ALMA_DURUMLARI = ['calisiyor', 'kapali', 'durdu', 'yardimci-eski'] as const;
 // "salt": eşleşme bekliyor (listede salt okunur); "bekliyor": çift sayım şüphesi; "hata": okunamadı.
-export const LOGO_ALINAMAYAN_DURUMLARI = ['salt', 'bekliyor', 'hata'] as const;
+// iptal: CORE numarası ayrılmış belge Logo'da iptal edildi ya da silindi (4763); beklemez, yalnız görünür.
+export const LOGO_ALINAMAYAN_DURUMLARI = ['salt', 'bekliyor', 'hata', 'iptal'] as const;
 export type LogoAlinamayanDurumu = (typeof LOGO_ALINAMAYAN_DURUMLARI)[number];
 export const logoOtomatikAlmaSorgusu = z.object({ tur: z.enum(LOGO_OTOMATIK_ALMA_TURLERI) });
 // Ayna satırının Logo'daki kalemleri (okunduğu hali); fiyat ve tutar yalnız fiyat görebilene.
@@ -1046,6 +1047,12 @@ export const logoAynaIcerikGovdesi = z.object({ logoKayitNolari: z.array(z.numbe
 export const logoAynaIcerikCevabi = z.object({ okunan: z.number().int().nonnegative(), okunamayan: z.number().int().nonnegative() });
 export type LogoAynaIcerikCevabi = z.output<typeof logoAynaIcerikCevabi>;
 export type LogoAynaAlCevabi = z.output<typeof logoAynaAlCevabi>;
+// 4763: "Siparişe ekle": eksiği giderilen Logo satırları açılmış siparişe eklenir. eksikSatir ve nedenler geride kalanlardır.
+export const logoSipariseEkleCevabi = z.object({
+  siparisId: z.number().int().positive(), siparisNo: z.string(), eklenen: z.number().int().nonnegative(), eksikSatir: z.number().int().nonnegative(),
+  nedenler: z.array(z.string()),
+});
+export type LogoSipariseEkleCevabi = z.output<typeof logoSipariseEkleCevabi>;
 
 // 4636 A (3a): Logo'ya yazılacak teklif durumları (anahtar açılınca ilk turda gidenlerle aynı liste). Durum kodları: 1 onay bekliyor,
 // 2 onaylanmadı, 4 onaylandı (yardımcının varsayımı; Logo'da ölçülmedi). Gönderilen boşsa Logo'da açıldığı durum (1) sayılır.

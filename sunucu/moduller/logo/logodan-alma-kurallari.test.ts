@@ -93,9 +93,13 @@ describe('4174 Logo satış siparişi alma kuralı (saf)', () => {
     eksikli(siparis({ satirlar: [satir({ fiyat: null })] }), baglam(), I.fiyat('ORN-MLZ-1'));
     eksikli(siparis({ satirlar: [satir({ fiyat: '0' })] }), baglam(), I.fiyat('ORN-MLZ-1'));
   });
-  test('termin: sipariş tarihinden önce ya da hiç yok', () => {
-    eksikli(siparis({ satirlar: [satir({ termin: '2026-11-30' })] }), baglam(), I.terminOnce('ORN-MLZ-1'));
-    eksikli(siparis({ satirlar: [satir({ termin: null })] }), baglam(), I.terminYok);
+  test('termin: sipariş tarihinden önce ya da hiç yok; sipariş alınır, termini boş kalır ve bilgi yazar (4763)', () => {
+    const al = (termin: string | null) => logodanAlmaDegerlendir(siparis({ satirlar: [satir({ termin })] }), baglam(), false);
+    const once = al('2026-11-30');
+    assert.deepEqual([once.kayit.durum, once.kayit.eksikler, once.govde?.termin, once.govde?.satirlar[0]?.termin], ['alinabilir', [], null, null]);
+    assert.ok(once.kayit.bilgiler.includes(I.terminOnce('ORN-MLZ-1')) && once.kayit.bilgiler.includes(I.terminYok));
+    const yok = al(null);
+    assert.deepEqual([yok.kayit.durum, yok.govde?.termin, yok.kayit.bilgiler.includes(I.terminYok)], ['alinabilir', null, true]);
   });
   test('KDV farklı ya da okunamadı; döviz karşılıksız; müşteri sipariş no kullanılıyor', () => {
     eksikli(siparis({ satirlar: [satir(), satir({ logoKayitNo: 12, kdvOrani: '10' })] }), baglam(), I.kdvFarkli);

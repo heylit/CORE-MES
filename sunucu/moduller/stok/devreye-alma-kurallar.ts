@@ -1,3 +1,6 @@
+import type { CikisNedeni, DevreyeFisiTuru, HareketTuru, KonumTuru, MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeFisiNo } from './kurallar.ts';
+
 // 4760: devreye alma önizlemesinin saf hesapları. Miktarlar binde.
 
 // Önünde bekleyen parçanın farkı. gereken: geçmiş adedin işaretli plan miktarı (artı: önünde kalmalı, eksi: tüketilmiş); yazilmis: daha
@@ -33,3 +36,25 @@ export function kaynaktanSec<T extends KaynakAdayi>(adaylar: readonly T[], isten
   const toplam = secilen.reduce((t, x) => t + x.alinan, 0n);
   return { secilen, eksik: istenen > toplam ? istenen - toplam : 0n };
 }
+
+// Bitmiş parça bu yerlere girmez: karar bekleyen, hurdaya ayrılan, firmada ya da yolda olan parça depoda kullanılır görünmesin.
+export const BITMIS_KONUMU_OLMAYAN: readonly KonumTuru[] = ['karantina', 'hurda', 'yolda', 'fason', 'kabul', 'kisi'];
+export const BITMIS_KONUMU_OLMAZ = 'Bitmiş parça bu konuma girmez; raf, depo alanı ya da istasyon seçin.';
+
+// Geri almayı durduran nedenler: kişi neyi geri alması gerektiğini iletiden okur.
+const CIKIS_ADI: Record<CikisNedeni, string> = { uretime_sarf: 'üretime sarf', sevk: 'sevk', fire: 'fire', numune: 'numune', diger: 'çıkış', tedarikci_iade: 'tedarikçiye iade' };
+const HAREKET_ADI: Record<HareketTuru, string> = { giris: 'giriş', cikis: 'çıkış', transfer: 'taşıma ya da statü değişimi', sayim_fazla: 'sayım fazlası', sayim_eksik: 'sayım eksiği', geri_alma: 'geri alma' };
+const AN = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const birimli = (miktar: string, birim: string | null): string => `${String(Number(miktar)).replace('.', ',')}${birim === null ? '' : ` ${birim}`}`;
+interface EngelSatiri { malzeme: string; birim: string | null; miktar: string }
+export interface SonCikisBilgisi { tur: HareketTuru; cikisNedeni: CikisNedeni | null; zaman: string; miktar: string; aciklama: string | null; fisId: number | null; fisTuru: MalzemeFisiTuru | DevreyeFisiTuru | null }
+export function yerindeDegilEngeli(g: EngelSatiri & { konum: string; kalan: string; cikis: SonCikisBilgisi | null }): string {
+  const bas = `${g.konum}: devreye almanın girdiği ${birimli(g.miktar, g.birim)} ${g.malzeme} yerinde değil (kalan ${birimli(g.kalan, g.birim)}).`;
+  if (g.cikis === null) return `${bas} Parça yoldaki bir teslime ayrılmış; önce teslimi tamamlayın ya da iptal edin.`;
+  const c = g.cikis;
+  const ad = c.cikisNedeni === null ? HAREKET_ADI[c.tur] : CIKIS_ADI[c.cikisNedeni];
+  const fis = c.fisId === null || c.fisTuru === null ? [] : [malzemeFisiNo({ id: c.fisId, tur: c.fisTuru })];
+  return `${bas} Son hareket: ${[ad, ...fis, birimli(c.miktar, g.birim), AN.format(new Date(c.zaman)), ...(c.aciklama === null ? [] : [c.aciklama])].join(' · ')}. Önce onu geri alın.`;
+}
+export const ayrilmisEngeli = (g: EngelSatiri & { ayrilmamis: string }): string =>
+  `Devreye almanın girdiği ${birimli(g.miktar, g.birim)} ${g.malzeme} emre ayrılmış; ayrılmamış ${birimli(g.ayrilmamis, g.birim)} var. Önce ayrılanı Stok Merkezi'nde kaldırın.`;

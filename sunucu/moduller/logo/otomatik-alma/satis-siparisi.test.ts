@@ -127,7 +127,7 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
   });
   after(async () => { await kopru?.kapat(); await app?.close(); await ortam?.kaldir(); });
 
-  test('OS-1 ilk tur: eşleşen sipariş anahtarı açan adına taslak açılır ve elle bağı yazılır; eksikli olanlar nedeniyle salt kalır', async () => {
+  test('OS-1 ilk tur: eşleşen sipariş anahtarı açan adına taslak açılır ve elle bağı yazılır; eksikli olanlar CORE numarasıyla bekler (4763)', async () => {
     await tur(acanId, SIMDI);
     const a1 = await ayna(301);
     assert.equal(a1?.durum, 'alindi', JSON.stringify(a1));
@@ -155,7 +155,7 @@ describe('4422 D2: Logo satış siparişi otomatik alma, sahte köprüyle (gerç
     assert.equal(a3?.durum, 'salt');
     assert.ok(a3.nedenler.length > 0 && a3.core_id === null, 'firması CORE\'da olmayan sipariş açılmaz');
     const a4 = await ayna(304);
-    assert.equal(a4?.durum, 'salt');
+    assert.equal(a4?.durum, 'alindi', 'tam satırıyla açılır, eksik satır aynada bekler (4763)');
     assert.deepEqual(a4.satirlar.map((k) => k.eksik === null), [true, false], 'kartı olmayan kalemin eksiği ayna kaleminde');
   });
 

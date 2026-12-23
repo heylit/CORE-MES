@@ -785,9 +785,9 @@ export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: num
 // 4323 D4a: emirsiz satış kaleminin sevke kalanı. Takvimsiz kalemde tek aday (kalem miktarı - açık sevk kalemleri). Takvimli kalemde aday
 // satır başınadır: satıra bağlı açık kalemler o satırdan, satırsız (göç öncesi ya da satırı silinmiş) kalemler en erken satırlardan düşülür.
 // Satır kalanı eksiye inmez (Risk n2: satır adedi bağlı kalemlerin altına inmiş olabilir) ve adaylar toplamı kalemin kalanını geçmez.
-export interface SevkKalani { takvimId: number | null; sira: number | null; termin: string; kalan: number }
+export interface SevkKalani { takvimId: number | null; sira: number | null; termin: string | null; kalan: number }
 export function sevkKalanlari(
-  kalem: { miktar: string; termin: string; takvim: readonly { id: number; adet: string; termin: string }[] },
+  kalem: { miktar: string; termin: string | null; takvim: readonly { id: number; adet: string; termin: string }[] },
   acilan: readonly { takvimId: number | null; adet: number }[],
 ): SevkKalani[] {
   const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;

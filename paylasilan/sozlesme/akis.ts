@@ -331,7 +331,7 @@ export const siparisAkisKalemiSemasi = z.object({
   malzemeAdi: z.string().nullable(),
   birim: z.string().nullable(),
   miktar,
-  termin: tarihSemasi,
+  termin: tarihSemasi.nullable(),
   // Mamul ve yarı mamul, karşılama yolu "uret" ise üretilir; ticari mal ve öteki türler emirle karşılanmaz.
   uretilir: z.boolean(),
   // 3429-3 F: kalemin karşılama yolu (siparişler).

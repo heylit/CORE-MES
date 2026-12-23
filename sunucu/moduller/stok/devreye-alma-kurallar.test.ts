@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kaynaktanSec, miktarinAdedi, onFarki } from './devreye-alma-kurallar.ts';
+import { ayrilmisEngeli, kaynaktanSec, miktarinAdedi, onFarki, yerindeDegilEngeli } from './devreye-alma-kurallar.ts';
+
+const HAREKET = { tur: 'cikis', cikisNedeni: 'sevk', zaman: '2026-12-23T08:05:00Z', miktar: '3.500', aciklama: 'ORN sevk', fisId: null, fisTuru: null } as const;
+describe('devreye almanın geri alınmasını durduran nedenler (4760)', () => {
+  const satir = { konum: 'ORN raf', malzeme: 'ORN flanş', birim: 'adet', miktar: '20.000', kalan: '16.500' };
+  test('yerinde olmayan parçada son hareket türü, miktarı, anı ve açıklamasıyla söylenir', () => {
+    assert.equal(yerindeDegilEngeli({ ...satir, cikis: HAREKET }),
+      'ORN raf: devreye almanın girdiği 20 adet ORN flanş yerinde değil (kalan 16,5 adet). Son hareket: sevk · 3,5 adet · 23.12.2026 11:05 · ORN sevk. Önce onu geri alın.');
+    assert.match(yerindeDegilEngeli({ ...satir, birim: null, cikis: { ...HAREKET, tur: 'transfer', cikisNedeni: null, aciklama: null } }), /20 ORN flanş .*taşıma ya da statü değişimi · 3,5 · /);
+  });
+  test('çıkış hareketi yoksa parça yoldaki teslime ayrılmıştır', () => {
+    assert.match(yerindeDegilEngeli({ ...satir, cikis: null }), /yoldaki bir teslime ayrılmış/);
+  });
+  test('ayrılmış parçada ayrılmamış miktar söylenir', () => {
+    assert.match(ayrilmisEngeli({ ...satir, ayrilmamis: '15.000' }), /20 adet ORN flanş emre ayrılmış; ayrılmamış 15 adet var/);
+  });
+});
 
 describe('devreye alma: önündeki parça ve kaynak (4760)', () => {
   test('eksik: yazılmış devir ve elle çevrilen düşülür; elle çevrilen tek başına fazla doğurmaz', () => {

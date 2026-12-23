@@ -6,7 +6,7 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
 import type {
-  LogoFisBilgisi, MalzemeFisiAyrintiCevabi, MalzemeFisiGonderGovdesi, MalzemeFisiListeSatiri, MalzemeFisiOzeti, MalzemeFisiSatiri, MalzemeFisiTuru, MalzemeFisleriListesi,
+  DevreyeFisiTuru, DevreyeLogoFisi, LogoFisBilgisi, MalzemeFisiAyrintiCevabi, MalzemeFisiGonderGovdesi, MalzemeFisiListeSatiri, MalzemeFisiOzeti, MalzemeFisiSatiri, MalzemeFisiTuru, MalzemeFisleriListesi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
@@ -28,7 +28,7 @@ export type MalzemeFisiLogoCozucusu = (db: Db, fisler: readonly LogoDurumuSorusu
 let logoDurumu: MalzemeFisiLogoCozucusu | null = null;
 export function malzemeFisiLogoCozucusuKaydet(cozucu: MalzemeFisiLogoCozucusu): void { logoDurumu = cozucu; }
 
-const BILINMIYOR: LogoFisBilgisi = {
+export const BILINMIYOR: LogoFisBilgisi = {
   durum: 'bilinmiyor', gonderimSekli: null, neden: 'Logo bağlantısı bu sunucuda kurulu değil.', kayitNo: null, sonDeneme: null, sonrakiDeneme: null,
   denemeSayisi: 0, ardisikHata: 0,
 };
@@ -36,7 +36,8 @@ const BILINMIYOR: LogoFisBilgisi = {
 export interface FisSatiri { malzemeId: number; stokKodu: string | null; malzemeAd: string | null; birim: string | null; miktar: string; aciklama: string | null; kaynakAmbarNo: number | null; hedefAmbarNo: number | null }
 
 // Fişlerin net satırları; üretimden girişe emrin mamul hurdası eklenir. Kartı bulunamayan satır kodsuz kalır (Logo onu reddeder, düşmez).
-export async function fisSatirlariOku(db: Db, fisler: readonly MalzemeFisiHam[]): Promise<Map<number, FisSatiri[]>> {
+type FisKimligi = Pick<MalzemeFisiHam, 'id' | 'uretimEmriId'> & { tur: MalzemeFisiTuru | DevreyeFisiTuru };
+export async function fisSatirlariOku(db: Db, fisler: readonly FisKimligi[]): Promise<Map<number, FisSatiri[]>> {
   const sonuc = new Map(fisler.map((f) => [f.id, [] as FisSatiri[]]));
   if (fisler.length === 0) return sonuc;
   const ham = await sorgular.malzemeFisiSatirlari(db, fisler.map((f) => f.id));
@@ -196,7 +197,7 @@ export async function malzemeFisiGonder(db: Db, kisiId: number, id: number, g: M
 
 // ---- Logo modülüne (disari.ts) ------------------------------------------------------------------------------------------------------
 export interface LogoIcinFis {
-  id: number; tur: MalzemeFisiTuru; no: string; uretimEmriId: number | null; emirNo: string | null;
+  id: number; tur: MalzemeFisiTuru | DevreyeLogoFisi; no: string; uretimEmriId: number | null; emirNo: string | null;
   // Fişin açıldığı an, tesis saatiyle (Logo fiş tarihi ve saati).
   tarih: string; saat: string;
   degisiklik: number; gonderimIstegi: string | null;
@@ -204,7 +205,10 @@ export interface LogoIcinFis {
 }
 const saatBicimi = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 export async function logoIcinFisler(db: Db, idler: readonly number[]): Promise<Map<number, LogoIcinFis>> {
-  const fisler = await sorgular.malzemeFisleriBul(db, idler);
+  const devreye = (await sorgular.devreyeFisleriBul(db, idler)).flatMap((f) => (f.tur === 'devreye_ara' ? [] : [{ ...f, tur: f.tur }]));
+  return logoFisleri(db, [...await sorgular.malzemeFisleriBul(db, idler), ...devreye]);
+}
+export async function logoFisleri(db: Db, fisler: readonly (Omit<MalzemeFisiHam, 'tur'> & { tur: LogoIcinFis['tur'] })[]): Promise<Map<number, LogoIcinFis>> {
   const satirlar = await fisSatirlariOku(db, fisler);
   const nolar = await emirNolari(db, fisler.flatMap((f) => (f.uretimEmriId === null ? [] : [f.uretimEmriId])));
   return new Map(fisler.map((f) => {
@@ -216,7 +220,7 @@ export async function logoIcinFisler(db: Db, idler: readonly number[]): Promise<
     }];
   }));
 }
-export interface FisDegisikligi { id: number; tur: MalzemeFisiTuru; uretimEmriId: number | null; degisiklik: number; degisiklikZamani: string; gonderimIstegi: string | null }
+export interface FisDegisikligi { id: number; tur: MalzemeFisiTuru | DevreyeLogoFisi; uretimEmriId: number | null; degisiklik: number; degisiklikZamani: string; gonderimIstegi: string | null }
 export async function malzemeFisiDegisiklikleri(db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<FisDegisikligi[]> {
   return (await sorgular.degisenMalzemeFisleri(db, a)).map(({ id, tur, uretimEmriId, degisiklik, degisiklikZamani, gonderimIstegi }) => ({ id, tur, uretimEmriId, degisiklik, degisiklikZamani, gonderimIstegi }));
 }

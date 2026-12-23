@@ -53,7 +53,7 @@ describe('stok emrin fişleri kuralları (3175)', () => {
     assert.equal(emirHareketiTuru({ ...asil, asilTur: 'giris', devreyeFisi: null }), 'uretim_girisi');
     const satir = (belgeNo: string, miktar: string) => ({ tur: 'devreye' as const, belgeNo, miktar, birim: 'adet', zaman: '2030-01-01T08:00:00Z' });
     assert.equal(emirFisKartlari([], []).some((x) => x.tur === 'devreye'), false);
-    const k = emirFisKartlari([satir('DS-000001', '4'), satir('DA-000002', '3')], []).find((x) => x.tur === 'devreye');
+    const k = emirFisKartlari([satir('DS-000001', '4'), satir('DA-000002', '3')], [{ tur: 'devreye', no: 'DS-000001', logo: 'gonderildi' }]).find((x) => x.tur === 'devreye');
     assert.deepEqual([k?.no, k?.belgeSayisi, k?.satirSayisi, k?.toplam, k?.logo], [null, 2, 2, null, null]);
   });
 });
