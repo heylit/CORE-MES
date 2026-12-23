@@ -270,8 +270,10 @@ describe('Logo okuma akışları ve malzeme fişi, sahte köprüyle (gerçek Pos
     const kos = (): Promise<TurSonucu> => listeOkumaTuru(vt(), ortami(bellek));
     assert.deepEqual(await kos(), { tur: 'okuma', akis: 'cari', sonuc: 'okundu', sayi: 2 });
     assert.deepEqual(await kos(), { tur: 'okuma', akis: 'ambar', sonuc: 'okundu', sayi: 2 });
-    assert.deepEqual(await kos(), { tur: 'bos' }, 'iki liste de taze');
-    assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), ['GET /api/Arp/list', 'GET /api/Lookup/warehouses']);
+    kopru.satisMusterileri.add('C-DEN-1');
+    assert.deepEqual(await kos(), { tur: 'okuma', akis: 'cari-crm', sonuc: 'okundu', sayi: 1 });
+    assert.deepEqual(await kos(), { tur: 'bos' }, 'üç liste de taze');
+    assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), ['GET /api/Arp/list', 'GET /api/Lookup/warehouses', 'GET /api/Arp/crmCodes']);
     assert.deepEqual((await vt().sorgu<{ kod: string; ad: string | null }>('SELECT kod, ad FROM logo_cari ORDER BY kod')).map((x) => [x.kod, x.ad]),
       [['C-DEN-1', 'Deneme Cari 1'], ['C-DEN-2', 'Deneme Cari 2']]);
     assert.deepEqual((await vt().sorgu<{ kod: string; ad: string | null }>('SELECT kod, ad FROM logo_ambar ORDER BY kod')).map((x) => [x.kod, x.ad]), [['0', 'Merkez'], ['1', 'Yedek']]);

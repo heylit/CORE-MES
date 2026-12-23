@@ -29,7 +29,7 @@ const ADIMLI = { id: 5, emirNo: 'ORN-0005', surum: 4, isEmirleri: [
 ] };
 const SMARTES = { emirler: [{
   emirId: 5, toplam: { durum: 'durdu', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'ORN neden' },
-  adimlar: [{ isEmriId: 52, opNo: 20, ad: 'Freze', durum: 'durdu', gonderilmez: null, smartesNo: null, neden: 'ORN neden' }],
+  adimlar: [{ isEmriId: 52, opNo: 20, ad: 'Freze', durum: 'durdu', gonderilmez: null, smartesNo: null, neden: 'ORN neden', yazilamayan: null }],
 }] } satisfies SmartesEmirDurumlariCevabi;
 const yollar = {
   'GET /adimli-emirler/5/adim-durumu': () => json(200, DURUM),
@@ -202,5 +202,29 @@ describe('4678 emirde adımlar ortak tabloda', () => {
     const kutu = await screen.findByRole('region', { name: 'OP 10 iş emri' });
     expect([...kutu.querySelectorAll('dt')].map((x) => x.textContent)).toEqual(AYRINTILAR);
     expect([...kutu.querySelectorAll('dd')].slice(0, 4).map((x) => x.textContent)).toEqual(['ORN Tezgah 1', 'ORN Tezgah 1', '38', '1']);
+  });
+
+  it('4761: adımın yazılamayan sayımı SmartES bilgisinin altında, açılan ayrıntıda ve telefon kartında durumun altında nedeniyle yazar', async () => {
+    const yazilamayan = { saglam: 281, hatali: 0, duzeltme: 0, satir: 2, nedenler: [{ kisa: 'ORN kısa', metin: 'ORN kısa; 281 eksik.' }] };
+    const cevap = { emirler: [{ ...SMARTES.emirler[0]!, adimlar: [
+      { ...SMARTES.emirler[0]!.adimlar[0]!, isEmriId: 51, opNo: 10, durum: null, gonderilmez: 'core-adimi', neden: null, yazilamayan }, SMARTES.emirler[0]!.adimlar[0]!,
+    ] }] } satisfies SmartesEmirDurumlariCevabi;
+    const kurTakili = async () => {
+      sunucuKur(OKUYUCU, { ...yollar, 'GET /smartes/emir-durumlari': () => json(200, cevap) });
+      ac([{ yol: '/', ekran: () => <AdimTablosu emirId={5} satirlar={SATIRLAR} ustKayit={false} /> }], '/');
+      const tablo = await screen.findByRole('table', { name: 'Adımlar ve hazırlık' });
+      await screen.findAllByRole('note');
+      return tablo;
+    };
+    const METIN = 'Yazılamayan sayım: 281 adetORN kısa; 281 eksik.';
+    let tablo = await kurTakili();
+    expect(hucre(tablo, 10, 'smartes')?.textContent).toBe(`CORE'da sayılır${METIN}`);
+    expect(within(hucre(tablo, 20, 'smartes')!).queryByRole('note')).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: /^Aç: .*10/ }));
+    expect(within(await screen.findByRole('region', { name: 'OP 10 durum' })).getByRole('note').textContent).toBe(METIN);
+    cleanup();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    tablo = await kurTakili();
+    expect(within(hucre(tablo, 10, 'durum')!).getByRole('note').textContent).toBe(METIN);
   });
 });

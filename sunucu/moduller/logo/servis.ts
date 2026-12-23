@@ -31,6 +31,7 @@ import type { FisDurumSorusu, GonderilecekKarsilama, GonderilecekMalzemeFisi, St
 import * as s from './sorgular.ts';
 import { otomatikAlinanlar } from './otomatik-alma/sorgular.ts';
 import { BELGE_ARAMA_GIDEN_TURU, BELGE_ARAMA_TURU, gonderilemiyorDurumu, crmDurumu, crmKodlari, crmSorguyuKeser, crmSorunu, seciliCrmEngeli, crmSorulurMu, PROJE_AYARI, ROZET_BELGELERI, belgeRozetDurumu, teklifBeklerkenSiparisRozeti, bekleyenTaze, projeBekliyorMetni, projeBekliyorNedeni, projeliGovde, satisSiparisiProjesi } from './kurallar.ts';
+import { crmListesiAdimi, crmOkumaBaslangici, okunanCrmSakla } from './cari-crm/servis.ts';
 import { projeGetir, siparisinProjeleri } from '../projeler/disari.ts';
 import { logoSiraBelgeleri, logoSiralari, logoSiparisTeklifSiralari, siparisAyrintisi } from '../siparisler/disari.ts';
 import { aramayiHatirla, baglanacakBelge, baglanacakOzeti, bulguBaglamasi, satisElleEngeli } from './elle-bag.ts';
@@ -153,7 +154,7 @@ export type TurSonucu =
   | { tur: 'pasif-niyet'; no: number }
   | { tur: 'satis-kapali' }
   | { tur: 'mal-kabul-kapali' | 'liste-kapali' | 'fatura-kapali' | 'malzeme-fisi-kapali' | 'malzeme-karti-kapali' | 'stok-kapali' | 'kullanim-kapali' | 'irsaliye-kapali' | 'son-alis-kapali' | 'fatura-listesi-kapali' | 'cari-hareket-kapali' }
-  | { tur: 'okuma'; akis: 'mal-kabul' | 'cari' | 'ambar' | 'fatura' | 'malzeme-kodu' | 'malzeme-karti' | 'stok' | 'kullanim' | 'irsaliye' | 'son-alis' | 'fatura-listesi' | 'cari-hareket' | 'sozluk'; sonuc: 'okundu' | OkumaBasarisizligi['tur']; sayi: number; ileti?: string }
+  | { tur: 'okuma'; akis: 'mal-kabul' | 'cari' | 'ambar' | 'cari-crm' | 'fatura' | 'malzeme-kodu' | 'malzeme-karti' | 'stok' | 'kullanim' | 'irsaliye' | 'son-alis' | 'fatura-listesi' | 'cari-hareket' | 'sozluk'; sonuc: 'okundu' | OkumaBasarisizligi['tur']; sayi: number; ileti?: string }
   | { tur: 'malzeme-fisi-niyet'; no: number }
   | { tur: 'irsaliye-yazma-kapali' }
   | { tur: 'irsaliye-niyet'; no: number; belge: string }
@@ -1276,7 +1277,7 @@ export function malKabulTuru(vt: TxAcan, o: TurOrtami): Promise<TurSonucu> {
   });
 }
 
-// Cari ve ambar listesi saatte bir; turda eskimiş ilk liste okunur (köprüye aynı anda tek istek), diğeri sonraki turda.
+// Cari, ambar ve CRM bağı listesi saatte bir; turda eskimiş ilk liste okunur (köprüye aynı anda tek istek), ötekiler sonraki turlarda.
 export function listeOkumaTuru(vt: TxAcan, o: TurOrtami): Promise<TurSonucu> {
   return turuKos(vt, async (db) => {
     const kopru = await okumaKapisi(db, o, 'logo.liste-okumasi', 'liste-kapali');
@@ -1294,7 +1295,7 @@ export function listeOkumaTuru(vt: TxAcan, o: TurOrtami): Promise<TurSonucu> {
         };
       };
     }
-    return { tur: 'bos' };
+    return (await crmListesiAdimi(db, o, kopru)) ?? { tur: 'bos' };
   });
 }
 
@@ -1530,14 +1531,31 @@ const crmKapaliNedeni = (acik: boolean, kopru: KopruIstemcisi | null): string | 
   !acik ? 'Sistem Ayarları\'nda "Logo bağlantısı" kapalı; CRM durumu okunmuyor.' : kopru === null ? BEKLEME_NEDENLERI['ortam-degiskeni-yok'] : null;
 
 // 3359 ek: teklif ve satış siparişinin firması Logo'ya hazır mı; firma kartında cari kodu yoksa yardımcıya sorulmaz. Firma yoksa null (404).
-export async function cariHazirligi(vt: TxAcan, kopru: KopruIstemcisi | null, firmaId: number): Promise<LogoCariHazirlikCevabi | null> {
-  const { acik, firma } = await vt.tx(async (db) => ({ acik: (await sistemAyariOku(db, 'logo.baglanti')) === true, firma: await firmaOzeti(db, firmaId) }));
+// teklifGider: bu firmanın teklifi (siparisId verilirse o siparişin teklifi) Logo'ya gidecek mi; gitmeyecekse eksik CRM bir şeyi durdurmaz.
+export async function cariHazirligi(vt: TxAcan, kopru: KopruIstemcisi | null, firmaId: number, siparisId?: number): Promise<LogoCariHazirlikCevabi | null> {
+  const { acik, firma, teklifGider, baslangic } = await vt.tx(async (db) => ({
+    acik: (await sistemAyariOku(db, 'logo.baglanti')) === true, firma: await firmaOzeti(db, firmaId),
+    teklifGider: await teklifLogoyaGiderMi(db, siparisId), baslangic: await crmOkumaBaslangici(db),
+  }));
   if (firma === null) return null;
   const kod = (firma.logoCariKodu ?? '').trim();
-  if (kod === '') return { durum: 'cari-yok', neden: null };
+  if (kod === '') return { durum: 'cari-yok', neden: null, teklifGider, engel: null };
   const kapali = crmKapaliNedeni(acik, kopru);
-  if (kapali !== null || kopru === null) return { durum: 'okunamadi', neden: kapali };
-  return crmDurumu(await kopru.satisMusterisiVarMi(kod));
+  if (kapali !== null || kopru === null) return { durum: 'okunamadi', neden: kapali, teklifGider, engel: null };
+  const r = await kopru.satisMusterisiVarMi(kod);
+  const d = crmDurumu(r);
+  await vt.tx((db) => okunanCrmSakla(db, [{ kod, durum: d.durum }], baslangic));
+  return { ...d, teklifGider, engel: d.durum === 'var' ? seciliCrmEngeli(firma.logoCrmKodu, kod, r) : null };
+}
+
+// Teklif sırası "gönderilmeyecek" ise sipariş Logo'ya teklifsiz gider (4153), gönderilmişse CRM bağı artık aranmaz.
+async function teklifLogoyaGiderMi(db: Db, siparisId: number | undefined): Promise<boolean> {
+  for (const a of ['logo.baglanti', 'logo.satis-gonderimi', 'logo.satis-teklifi-gonderimi'] as const) {
+    if ((await sistemAyariOku(db, a)) !== true) return false;
+  }
+  if (siparisId === undefined) return true;
+  const [sira] = await logoSiparisTeklifSiralari(db, [siparisId]);
+  return sira !== undefined && !sira.teklifGonderilmeyecek && !sira.teklifGonderildi;
 }
 
 // 3391-2 a: firma kartında CRM kodu seçilirken carinin Logo'daki bağları (yalnız GET). Bağ yoksa veri null.
@@ -1625,11 +1643,13 @@ export async function cariKodCrmDurumlari(
 }
 
 export async function cariCrmDurumlari(vt: TxAcan, kopru: KopruIstemcisi | null, idler: readonly number[]): Promise<LogoCrmCevabi> {
-  const { acik, firmalar } = await vt.tx(async (db) => ({
+  const { acik, firmalar, baslangic } = await vt.tx(async (db) => ({
     acik: (await sistemAyariOku(db, 'logo.baglanti')) === true,
     firmalar: [...(await firmaOzetleri(db, [...idler])).values()].filter(crmSorulurMu),
+    baslangic: await crmOkumaBaslangici(db),
   }));
   if (firmalar.length === 0) return { durumlar: [] };
+  const okunan: { kod: string; durum: LogoCrmCevabi['durumlar'][number]['durum'] }[] = [];
   const kapali = crmKapaliNedeni(acik, kopru);
   const durumlar: LogoCrmCevabi['durumlar'] = [];
   let kesildi: string | null = kapali;
@@ -1639,7 +1659,9 @@ export async function cariCrmDurumlari(vt: TxAcan, kopru: KopruIstemcisi | null,
     const d = crmDurumu(r);
     if (crmSorguyuKeser(r)) kesildi = d.neden;
     durumlar.push({ firmaId: f.id, ...d, kodlar: crmKodlari(r) });
+    okunan.push({ kod: f.logoCariKodu ?? '', durum: d.durum });
   }
+  await vt.tx((db) => okunanCrmSakla(db, okunan, baslangic));
   return { durumlar };
 }
 

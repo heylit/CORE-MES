@@ -905,7 +905,7 @@ export {
 } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
-export { adimKokleri, bolunmeAilesi, hataliKolTekrarlari, parcaninUgramadigiAdimlar } from './sorgular/kapanis/sorgular.ts';
+export { adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolTekrarlari, parcaninUgramadigiAdimlar } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
 export const refakatKartiSayimlari = isEmri.refakatKartiSayimlari;

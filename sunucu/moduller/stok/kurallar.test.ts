@@ -46,8 +46,8 @@ describe('stok kuralları (saf)', () => {
   test('STK-H3 yolda teslimi olan isteğe ikinci teslim, listedeki isteğe tek teslim bağlanmaz', () => {
     const istek = { durum: 'acik' as const, malzemeId: 1, istasyonId: 7 };
     const teslim = { malzemeId: 1, hedefIstasyonId: 7, depoIslemi: true };
-    assert.equal(istekliTeslimEngeli(istek, { ...teslim, yoldaVar: false }), null);
-    assert.match(istekliTeslimEngeli(istek, { ...teslim, yoldaVar: true })!, /yolda/);
+    assert.equal(istekliTeslimEngeli(istek, { ...teslim, kalan: 1n }), null);
+    assert.match(istekliTeslimEngeli(istek, { ...teslim, kalan: 0n })!, /yolda/);
     assert.match(istekliTeslimEngeli({ ...istek, toplamaNo: 'TL-000004', toplamaDurumu: 'topluyor' }, teslim)!, /hazırlık listesinde/);
   });
   test('STK-H4 toplanan, aynı malzemenin isteklerine açılış sırasıyla dağıtılır; fazlası yazılmaz, kalmayan açık kalır', () => {

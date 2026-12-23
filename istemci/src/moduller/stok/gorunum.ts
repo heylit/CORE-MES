@@ -66,8 +66,8 @@ export const ISTEK_DURUMU: Record<MalzemeIstegiDurumu, { etiket: string; ton: Ro
 };
 export const ISTEK_ACIK: readonly MalzemeIstegiDurumu[] = ['acik', 'stok_yok', 'hazirlaniyor', 'hazirlandi'];
 // Açık isteğe gönderilmiş teslim yoldaysa depo ve isteyen aynı "Yolda" durumunu görür (Akış A provası D1, 2. tur Y2).
-export function istekDurumu(i: { durum: MalzemeIstegiDurumu; yoldaTeslim?: { no: string } | null | undefined }): { etiket: string; ton: RozetTonu } {
-  return i.yoldaTeslim && ISTEK_ACIK.includes(i.durum) ? { etiket: `Yolda · ${i.yoldaTeslim.no}`, ton: 'uyari' } : ISTEK_DURUMU[i.durum];
+export function istekDurumu(i: { durum: MalzemeIstegiDurumu; yoldaTeslim?: { no: string } | null | undefined; yoldaKismi?: { kalan: string } | null | undefined }): { etiket: string; ton: RozetTonu } {
+  return i.yoldaTeslim && ISTEK_ACIK.includes(i.durum) ? { etiket: `Yolda · ${i.yoldaTeslim.no}${i.yoldaKismi ? ` · ${miktarMetni(i.yoldaKismi.kalan)} kaldı` : ''}`, ton: 'uyari' } : ISTEK_DURUMU[i.durum];
 }
 export const TESLIM_DURUMU: Record<TeslimDurumu, { etiket: string; ton: RozetTonu }> = {
   yolda: { etiket: 'Yolda', ton: 'uyari' }, teslim: { etiket: 'Teslim alındı', ton: 'tamam' }, red: { etiket: 'Reddedildi', ton: 'hata' }, iptal: { etiket: 'Geri çekildi', ton: 'pasif' },

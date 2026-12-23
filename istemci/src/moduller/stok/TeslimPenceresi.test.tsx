@@ -43,12 +43,14 @@ function kur(yollar: Parameters<typeof sunucuKur>[1] = {}, kisi: Parameters<type
 // turu beklenir: Scheduler'ın önceden kurduğu tur önce koşar.
 const efektleriBekle = () => new Promise<void>((coz) => { setImmediate(coz); });
 const okut = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key }); };
+// Liste lotlar gelince boş çizilir, satırları sonraki çizimde dolar; yüklü makinede ikisinin arasına düşen test boş liste görür.
+const oneriListesi = async () => { const l = await screen.findByRole('list', { name: 'Teslim önerisi' }); await within(l).findAllByRole('listitem'); return l; };
 const teslimDugmesi = () => screen.getByRole('button', { name: /Teslim et/ });
 
 describe('teslim penceresi (3187 a, 3191 a)', () => {
   it('4682: "Üretime ver"den açılınca yalnız o lot seçili gelir; lot artık yoksa öneri ve nedeni', async () => {
     const { istekler } = kur({ 'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' } }) }, DEPOCU, ISTEK, { bakiyeId: 3, enFazla: '5' });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    const oneri = await oneriListesi();
     expect(within(oneri).getAllByRole('listitem').map((x) => /ORN-L-000\d/.exec(x.textContent ?? '')?.[0])).toEqual(['ORN-L-0003']);
     expect(screen.queryByText(/artık verilemiyor/)).toBeNull();
     // İstek 6, lottan verilebilecek 5: onaydan sonra eksikle gider.
@@ -66,7 +68,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
       'GET /stok/teslim-kutusu/kod-coz': () => json(200, { tur: 'malzeme', malzeme: { id: 12, kod: 'ORN-HM-0012', ad: 'Örnek çelik çubuk', birim: 'boy' }, parti: { id: 501, etiket: 'ORN-L-0001' }, yerler: [] }),
       'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }] }),
     });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    const oneri = await oneriListesi();
     expect(within(oneri).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('Teslim önerisi · FIFO')).toBeTruthy();
     expect(teslimDugmesi().textContent).toContain('6 boy');
@@ -90,7 +92,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
   it('yanlis okutma soylenir: konum etiketi, baska malzeme; oneride olmayan lot uyarir ama alinir', async () => {
     let cozum: unknown = { tur: 'malzeme', malzeme: { id: 99, kod: 'ORN-HM-0099', ad: 'Başka malzeme', birim: 'kg' }, parti: { id: 900, etiket: 'ORN-L-0900' }, yerler: [] };
     kur({ 'GET /stok/teslim-kutusu/kod-coz': () => json(200, cozum) });
-    await screen.findByRole('list', { name: 'Teslim önerisi' });
+    await oneriListesi();
     okut('LOC:ORN-A01');
     expect((await screen.findByRole('alert')).textContent).toMatch(/konum etiketi/);
     okut('LOT:ORN-L-0900');
@@ -103,7 +105,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
 
   it('hizli liste butun lotlari gosterir, secim cihazda hatirlanir; sira degisince oneri yeniden kurulur', async () => {
     const { istekler } = kur({ 'GET /stok/malzemeler/12/teslim-lotlari': () => json(200, LOTLAR) });
-    await screen.findByRole('list', { name: 'Teslim önerisi' });
+    await oneriListesi();
     fireEvent.click(screen.getByRole('button', { name: 'Hızlı liste' }));
     const liste = screen.getByRole('list', { name: 'Verilebilir lotlar' });
     expect(within(liste).getAllByRole('listitem')).toHaveLength(3);
@@ -138,7 +140,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
       'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1', partiId: 901 }, acilanKartlar: [{ id: 80, etiket: 'UL-2600002', uretimLotu: true }] }),
       'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [79, 80].map((id) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId: 501, durum: 'acik', birlestigi: null })) }),
     }, DEPOCU, { ...ISTEK, uretimEmriId: 7 });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    const oneri = await oneriListesi();
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     fireEvent.click(teslimDugmesi());
     expect(await screen.findByText(/Malzemeyle giden malzeme kartı: UL-2600002\.$/)).toBeTruthy();
@@ -152,7 +154,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
       'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [kart(70, 501), kart(69, 502)] }),
       'POST /etiket-merkezi/sablonlar/refakat-100x150/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
     }, { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'] }, { ...ISTEK, uretimEmriId: 7 });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    const oneri = await oneriListesi();
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     fireEvent.click(teslimDugmesi());
     expect(await screen.findByText(/Refakat kaydı: ORN-UE-7-P70, ORN-UE-7-P69\.$/)).toBeTruthy();
@@ -180,7 +182,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     const EMIRLI = { ...ISTEK, uretimEmriId: 70 };
     const op = (id: number, opNo: number, istasyonId: number, durum: string) => ({ id, opNo, ad: `Adım ${String(opNo)}`, istasyon: { id: istasyonId, ad: istasyonId === 4 ? 'Örnek torna' : 'Örnek freze' }, durum });
     const gonderilen = async (istekler: { yol: string; govde?: unknown }[]) => {
-      const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+      const oneri = await oneriListesi();
       for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
       await efektleriBekle();
       fireEvent.click(teslimDugmesi());
@@ -203,7 +205,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
 
   it('4475 D3: emirsiz istekte adim sorulmaz, gonderimde adim yok', async () => {
     const { istekler } = kur({ 'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' } }) });
-    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    const oneri = await oneriListesi();
     for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
     await efektleriBekle();
     fireEvent.click(teslimDugmesi());

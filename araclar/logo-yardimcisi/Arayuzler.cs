@@ -418,6 +418,8 @@ namespace LogoYardimcisi
         string SatisMusterisiKodu(string cariKod);
         // 3391: cariye bağlı CRM satış müşterileri, bağ kaydının oluşma sırasıyla; en çok SatisMusterisiSiniri kod ve bütün bağların sayısı.
         SatisMusterileri SatisMusterileri(string cariKod);
+        // 4764: en az bir kullanımdaki CRM satış müşterisine bağlı bütün cari kodları, kod sırasıyla (SatisMusterileri ile aynı bağ koşulu).
+        List<string> CrmCarileri();
         FisBasligi Teklif(string no);
         FisBasligi TeklifRefIle(int kayit);
         List<TeklifSatiri> TeklifSatirlari(int teklifRef);

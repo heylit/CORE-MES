@@ -39,6 +39,12 @@ export const istekStoklari = (db: Db, malzemeIdler: number[]): Promise<{ malzeme
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = ANY($1::int[]) AND k.tur IN ('raf_gozu', 'kabul', 'depo_zemini') AND b.miktar > 0 AND b.${KULLANILABILIR_SQL}
       GROUP BY b.malzeme_id, b.statu_id ORDER BY b.malzeme_id, b.statu_id NULLS FIRST`, [malzemeIdler]);
+// 4746: depoda durup kalite kararı bekleyen (verilemeyen) miktar, malzeme başına.
+export const depodakiKararBekleyen = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur <> 'istasyon' AND k.firma_id IS NULL AND b.miktar > 0 AND b.kalite_durumu = 'karar_bekliyor'
+      GROUP BY b.malzeme_id ORDER BY b.malzeme_id`, [[...malzemeIdler]]);
 
 export interface TeslimHam {
   id: number; no: string; kaynakKimligi: string; malzemeId: number; miktar: string; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; kaynakKonumId: number; hedefKonumId: number;

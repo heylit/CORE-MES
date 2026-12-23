@@ -2697,7 +2697,7 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   { anahtar: 'fatura', ad: 'Faturalar', ne: 'Siparişe bağlı alış faturaları', yon: 'okuma', acikAyari: 'logo.fatura-okumasi', siklikAyari: 'logo.fatura-sikligi', isAdi: 'logo-fatura-okumasi' },
   { anahtar: 'fatura-listesi', ad: 'Fatura listesi', ne: 'Satış ve alış faturaları, iadeler (başlık)', yon: 'okuma', acikAyari: 'logo.fatura-listesi-okumasi', siklikAyari: 'logo.fatura-listesi-sikligi', isAdi: 'logo-fatura-listesi-okumasi' },
   { anahtar: 'cari-hareket', ad: 'Cari hareketler', ne: 'Cari borç ve alacak hareketleri', yon: 'okuma', acikAyari: 'logo.cari-hareket-okumasi', siklikAyari: 'logo.cari-hareket-sikligi', isAdi: 'logo-cari-hareket-okumasi' },
-  { anahtar: 'liste', ad: 'Cari ve ambar listesi', ne: 'Cari kartlar, ambarlar', yon: 'okuma', acikAyari: 'logo.liste-okumasi', siklikAyari: 'logo.liste-sikligi', isAdi: 'logo-liste-okumasi' },
+  { anahtar: 'liste', ad: 'Cari ve ambar listesi', ne: 'Cari kartlar, CRM bağları, ambarlar', yon: 'okuma', acikAyari: 'logo.liste-okumasi', siklikAyari: 'logo.liste-sikligi', isAdi: 'logo-liste-okumasi', enAzTur: 3 },
   { anahtar: 'malzeme-kodu', ad: 'Malzeme kodları', ne: 'Logo\'da kullanılan stok kodları', yon: 'okuma', acikAyari: null, siklikAyari: 'logo.malzeme-kodu-sikligi', isAdi: 'logo-malzeme-kodu-okumasi' },
   { anahtar: 'son-alis', ad: 'Son alış kopyası', ne: 'Alış faturası satırları', yon: 'okuma', acikAyari: 'logo.son-alis-okumasi', siklikAyari: 'logo.son-alis-sikligi', isAdi: 'logo-son-alis-okumasi' },
   { anahtar: 'malzeme-karti', ad: 'Malzeme kartları', ne: 'Malzeme kartları (tam liste)', yon: 'okuma', acikAyari: 'logo.malzeme-okumasi', sayfali: 'malzeme-karti' },
@@ -2762,9 +2762,9 @@ export function gunlukSatiri(
   isAdi: string, r: { tur: string; sonuc?: string; sayi?: number; akis?: string; no?: number; ileti?: string },
 ): { akis: string; yon: 'okuma' | 'yazma'; sonuc: 'tamam' | 'hata'; sayi: number | null; ileti: string | null } | null {
   if (r.tur === 'okuma') {
-    const akis = r.akis === 'cari' || r.akis === 'ambar' ? 'liste' : (r.akis ?? 'okuma');
+    const akis = r.akis === 'cari' || r.akis === 'ambar' || r.akis === 'cari-crm' ? 'liste' : (r.akis ?? 'okuma');
     const tamam = r.sonuc === 'okundu';
-    const ileti = r.akis === 'cari' ? 'Cari listesi' : r.akis === 'ambar' ? 'Ambar listesi' : null;
+    const ileti = r.akis === 'cari' ? 'Cari listesi' : r.akis === 'ambar' ? 'Ambar listesi' : r.akis === 'cari-crm' ? 'Cari CRM durumu' : null;
     return { akis, yon: 'okuma', sonuc: tamam ? 'tamam' : 'hata', sayi: tamam ? (r.sayi ?? 0) : null, ileti: tamam ? ileti : okumaHataIletisi(r.sonuc, r.ileti) };
   }
   if (r.sonuc === undefined || r.no === undefined) return null;

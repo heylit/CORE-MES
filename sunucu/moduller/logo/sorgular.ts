@@ -334,8 +334,16 @@ export function cariAynasi(db: Db): Promise<{ kod: string; ad: string | null }[]
   return db.sorgu<{ kod: string; ad: string | null }>('SELECT kod, ad FROM logo_cari ORDER BY kod');
 }
 
-export function listeOkumasi(db: Db, liste: 'cari' | 'ambar' | 'malzeme'): Promise<{ sonOkumaAn: Date } | null> {
+export function listeOkumasi(db: Db, liste: 'cari' | 'ambar' | 'malzeme' | 'cari-crm'): Promise<{ sonOkumaAn: Date } | null> {
   return db.tek<{ sonOkumaAn: Date }>('SELECT son_okuma AS "sonOkumaAn" FROM logo_liste_okuma WHERE liste = $1', [liste]);
+}
+
+export async function listeOkumasiYaz(db: Db, liste: 'cari' | 'ambar' | 'cari-crm', zaman: Date, sayi: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO logo_liste_okuma (liste, son_okuma, sayi) VALUES ($1, $2, $3)
+     ON CONFLICT (liste) DO UPDATE SET son_okuma = EXCLUDED.son_okuma, sayi = EXCLUDED.sayi`,
+    [liste, zaman, sayi],
+  );
 }
 
 // Önbellek listenin aynasıdır: listede olmayan kod silinir; boş cevap (okuma kazası olabilir) önbelleği boşaltmaz.
@@ -348,11 +356,7 @@ export async function listeYaz(db: Db, liste: 'cari' | 'ambar', kayitlar: readon
     await db.sorgu(gir, [kodlar, kayitlar.map((k) => k.ad), zaman]);
     await db.sorgu(liste === 'cari' ? 'DELETE FROM logo_cari WHERE NOT (kod = ANY($1::text[]))' : 'DELETE FROM logo_ambar WHERE NOT (kod = ANY($1::text[]))', [kodlar]);
   }
-  await db.sorgu(
-    `INSERT INTO logo_liste_okuma (liste, son_okuma, sayi) VALUES ($1, $2, $3)
-     ON CONFLICT (liste) DO UPDATE SET son_okuma = EXCLUDED.son_okuma, sayi = EXCLUDED.sayi`,
-    [liste, zaman, kodlar.length],
-  );
+  await listeOkumasiYaz(db, liste, zaman, kodlar.length);
 }
 
 // Logo malzeme kodlarının aynası (2089-2 a); boş cevap (okuma kazası olabilir) aynayı boşaltmaz.
@@ -469,7 +473,7 @@ export async function okumaOzeti(db: Db): Promise<OkumaOzeti> {
   const r = await db.tek<OkumaOzeti>(
     `SELECT (SELECT count(*) FROM logo_mal_kabul_satiri)::int AS "malKabul",
             (SELECT ${zamanMetni('son_okuma')} FROM logo_mal_kabul_imleci) AS "malKabulSon",
-            (SELECT coalesce(sum(sayi), 0) FROM logo_liste_okuma)::int AS "cariAmbar",
+            (SELECT coalesce(sum(sayi), 0) FROM logo_liste_okuma WHERE liste <> 'cari-crm')::int AS "cariAmbar",
             (SELECT ${zamanMetni('max(son_okuma)')} FROM logo_liste_okuma) AS "cariAmbarSon",
             (SELECT count(*) FROM logo_fatura)::int AS "fatura",
             (SELECT ${zamanMetni('max(son_okuma)')} FROM logo_fatura_okuma) AS "faturaSon"`,

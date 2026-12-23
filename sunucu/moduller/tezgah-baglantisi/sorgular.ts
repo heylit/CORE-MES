@@ -115,19 +115,21 @@ export async function bosluklariTemizle(db: Db, sinir: Date): Promise<void> {
 }
 
 // Temizlik parçası: en çok `parca` satır silinir, silinen sayı döner (parçadan azsa iş bitmiştir).
+// Kimlikler ARRAY(...) ile bir kez toplanır: `id IN (alt sorgu)` biçiminde tablo boşken alınmış istatistik (satır 0, sayfa var)
+// planlayıcıya iç içe döngü seçtirir, alt sorgu her satır için yeniden koşar ve 150.000 satırda dakikalar sürer.
 export async function eskiGecmisParcasiniSil(db: Db, sinir: Date, parca: number): Promise<number> {
   const r = await db.tek<{ n: number }>(
-    `WITH silinen AS (DELETE FROM tezgah_deger_gecmisi WHERE id IN (SELECT id FROM tezgah_deger_gecmisi WHERE zaman < $1 LIMIT $2) RETURNING 1)
+    `WITH silinen AS (DELETE FROM tezgah_deger_gecmisi WHERE id = ANY (ARRAY(SELECT id FROM tezgah_deger_gecmisi WHERE zaman < $1 LIMIT $2)) RETURNING 1)
      SELECT count(*)::int AS n FROM silinen`,
     [sinir, parca],
   );
   return r?.n ?? 0;
 }
 
-// Satır sınırı: en eski satırlar silinir; silinenlerin en yenisinin zamanı döner (veri boşluğu o ana yazılır).
+// Satır sınırı: en eski satırlar silinir; silinenlerin en yenisinin zamanı döner (veri boşluğu o ana yazılır). ARRAY(...): yukarıdaki not.
 export async function enEskiGecmisParcasiniSil(db: Db, parca: number): Promise<{ silinen: number; sonZaman: string | null }> {
   const r = await db.tek<{ n: number; son: string | null }>(
-    `WITH silinen AS (DELETE FROM tezgah_deger_gecmisi WHERE id IN (SELECT id FROM tezgah_deger_gecmisi ORDER BY zaman, id LIMIT $1) RETURNING zaman)
+    `WITH silinen AS (DELETE FROM tezgah_deger_gecmisi WHERE id = ANY (ARRAY(SELECT id FROM tezgah_deger_gecmisi ORDER BY zaman, id LIMIT $1)) RETURNING zaman)
      SELECT count(*)::int AS n, ${zamanMetni('max(zaman)')} AS son FROM silinen`,
     [parca],
   );

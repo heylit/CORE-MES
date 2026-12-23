@@ -13,7 +13,7 @@ namespace LogoYardimcisi
     public sealed partial class Sorgular
     {
         public readonly string MalzemeRef, Malzeme, MalzemeRefIle, HizmetRefIle, MalzemeKodlari, MalzemeKartlari, StokToplamlari, MalzemeKullanimlari, MalzemeAra, CariAra, Cari, BirimSetleri, Ambarlar, Cariler, CariRef, Proje, Hizmet, Siparis, SiparisRefIle, SiparisSatirlari,
-            MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, Teklif, TeklifRefIle, TeklifProjeli, TeklifRefIleProjeli, TeklifSatirlari,
+            MalKabul, Faturalar, Talep, TalepSatirlari, Karsilamalar, KarsilamaBul, SatisMusterisi, SatisMusterileri, CrmCarileri, Teklif, TeklifRefIle, TeklifProjeli, TeklifRefIleProjeli, TeklifSatirlari,
             MalzemeFisi, MalzemeFisiSatirlari, IrsaliyeBasliklari, DegisenIrsaliyeler, IrsaliyeRefleriSorgusu, IrsaliyeSatirlari, MalzemeHareketleri, MalzemeHareketleriGeriye, SonAlisFiyatlari, TopluAlisFiyatlari, SiparisIcerikBasligi, SiparisIcerikSatirlari, SiparisSatirBirimleri,
             BelgeAraSatisSiparisi, BelgeAraSatinAlmaSiparisi, BelgeAraTeklif, BelgeAraTalep, BelgeAraProje, BelgeSatirSiparis, BelgeSatirTeklif, BelgeSatirTalep, BelgeAraTalepTursuz, BelgeSatirTalepTursuz,
             FaturaSatis, FaturaAlis, FaturaSatisIade, FaturaAlisIade, DegisenFaturalar, CariHareketleri;
@@ -137,10 +137,13 @@ namespace LogoYardimcisi
             KarsilamaBul = karsilama + "WHERE P.LINETYPE = 4 AND P.DEMANDLINEREF = @talep AND P.CHILDREF = @siparis";
             // 3391: bir cari birden fazla CRM müşterisine bağlı olabilir; teklif ilkini kullanır. 3391-2: Logo'da "varsayılan" işaretli bağ
             // (DEFAULTFLG) önce gelir, sonra bağ kaydının oluşma sırası; pasif CRM müşterisi (ACTIVE <> 0) listelenmez (EkoTigerAPI ile aynı).
-            var crmBagi = "FROM LG_CVARPASG A JOIN LG_CSTVND S ON S.LOGICALREF = A.CSTVNDREF JOIN " + f("CLCARD")
-                + " C ON C.LOGICALREF = A.ARPREF WHERE C.CODE = @kod AND A.FIRMNO = @firma AND S.ACTIVE = 0 ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF";
+            var crmBagliCari = "FROM LG_CVARPASG A JOIN LG_CSTVND S ON S.LOGICALREF = A.CSTVNDREF JOIN " + f("CLCARD")
+                + " C ON C.LOGICALREF = A.ARPREF WHERE A.FIRMNO = @firma AND S.ACTIVE = 0";
+            var crmBagi = crmBagliCari + " AND C.CODE = @kod ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF";
             SatisMusterisi = "SELECT TOP 1 S.CODE " + crmBagi;
             SatisMusterileri = "SELECT TOP " + LogoYardimcisi.SatisMusterileri.Sinir + " S.CODE, COUNT(*) OVER () " + crmBagi;
+            // 4764: CRM müşterisi olan bütün cari kodları tek okumada; bağ koşulu yukarıdakiyle aynıdır.
+            CrmCarileri = "SELECT DISTINCT C.CODE " + crmBagliCari + " ORDER BY C.CODE";
             var teklifBasligi = "SELECT T.LOGICALREF, T.FICHENO, T.STATUS, C.CODE, T.NETTOTAL, T.TRCURR, T.TRRATE, T.CANCELLED FROM " + f("PURCHOFFER") + " T LEFT JOIN "
                 + f("CLCARD") + " C ON C.LOGICALREF = T.CLIENTREF WHERE T.TRCODE = 1 AND ";
             Teklif = teklifBasligi + "T.FICHENO = @no";
@@ -1002,6 +1005,17 @@ namespace LogoYardimcisi
         {
             var l = Sorgula(q.SatisMusterisi, P("@kod", cariKod), P("@firma", firma));
             return l.Count == 0 ? null : Metin(l[0][0]);
+        }
+
+        public List<string> CrmCarileri()
+        {
+            var l = new List<string>();
+            foreach (var s in Sorgula(q.CrmCarileri, P("@firma", firma)))
+            {
+                var k = Metin(s[0]);
+                if (k != null) l.Add(k);
+            }
+            return l;
         }
 
         public SatisMusterileri SatisMusterileri(string cariKod)

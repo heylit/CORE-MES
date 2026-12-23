@@ -85,8 +85,8 @@ export type { SiparisSevki } from './servis.ts';
 
 // Depo son çıkışı ve kabulü (960, 962 a): stok listeyi okur, komutunu kendi işlemiyle aynı transaction'da yazar.
 export { depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, urunKalemininEmri } from './tum-isler.ts';
-// 4655 D4: emre bağlı, depo bırakabilecek hazır ürün ve fason gidişleri (anahtar Tüm işler serbest bırakma komutunundur).
-export { depoBirakilacaklari, type DepoBirakilacak } from './tum-isler.ts';
+// 4746: biten ürünün bırakılacak ve sevkiyatta bekleyen kalemleri (anahtar Tüm işler serbest bırakma komutunundur).
+export { urunSevkBekleyenleri, type UrunSevkBekleyeni } from './tum-isler.ts';
 // 4699: fasona gidecek, giden ve firmadaki adet (Depo işleri ve Üretim emri işleri).
 export { fasonGidisDurumlari, type FasonGidisDurumu } from './tum-isler.ts';
 // 4708: siparişin fason sekmesi (kablolama); yazılmış gidişlerin depoda bekleyen adedi ve belge numarası.

@@ -15,6 +15,7 @@ import {
 } from './servis.ts';
 import { hesapTuru } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
+import { yazilamayanBildirimTuru } from './yazilamayan-bildirimi.ts';
 
 // İşler her zaman koşar; istek ancak "SmartES bağlantısı" ayarı açık ve TMIV2_SMARTES_ADRESI varken çıkar (karar 3b: okuma ve yazma birlikte).
 // Kalite/ambar okuması ve tanım gönderimi ayrıca kendi anahtarlarıyla (varsayılan kapalı) açılır.
@@ -149,4 +150,6 @@ export const isler = [
   kapili('smartes-liste-okumasi', OKUMA_TIKI_MS, (vt, z) => listeTuru(vt, ortam, { zorla: z })),
   kapili('smartes-hesap-okumasi', OKUMA_TIKI_MS, (vt, z) => hesapTuru(vt, ortam, { zorla: z })),
   kapili('smartes-tanim-gonderimi', IS_ARALIKLARI_MS.tanim, (vt) => tanimTuru(vt, ortam)),
+  // 4761: yalnız CORE'daki kuyruğu okur; bağlantı kapalıyken de yazılamayan sayım bildirilir ve kapanır.
+  isTanimi({ ad: 'smartes-yazilamayan-bildirimi', aralikMs: 60_000, txDisi: async (vt, gunluk) => { await yazilamayanBildirimTuru(vt, new Date(), gunluk); } }),
 ];

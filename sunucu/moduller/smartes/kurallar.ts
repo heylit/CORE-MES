@@ -1947,6 +1947,56 @@ export function sayimYazilamamaTuru(
   return 'diger';
 }
 
+// 4761: ekrandaki kısa neden iletinin ilk yargısıdır (kod ve adet ayrıntısı düşer); tam metin yanında durur.
+export const kisaNeden = (metin: string): string =>
+  (metin.split(/;|\.(?=\s|$)/u)[0] ?? metin).replace(/\s*\([^)]*\)/gu, '').trim() || metin;
+
+interface YazilamayanGirdisi { isEmriId: number; tur: string; adet: number; bekleme: string | null; hata: string | null; kullaniciKodu: string | null }
+export interface YazilamayanOzeti { saglam: number; hatali: number; duzeltme: number; satir: number; nedenler: { kisa: string; metin: string }[] }
+
+function yazilamayanNedeni(s: YazilamayanGirdisi): { kisa: string; metin: string } {
+  if (s.hata !== null) return { kisa: kisaNeden(s.hata), metin: s.hata };
+  const kisa = `SmartES kullanıcısı eşlenmemiş${s.kullaniciKodu === null ? '' : `: ${s.kullaniciKodu}`}`;
+  return { kisa, metin: `${kisa}. SmartES > Eşlemeler > Kullanıcı’da CORE kişisine eşleyin.` };
+}
+
+// Adım başına yazılamayan adetler. Sağlam ve hatalı (hurda, hatalı parça) ayrı; sayım düzeltmesi sağlamdan düşeceği için kendi alanındadır.
+// Aynı kısa neden tek satırdır, metni en yeni kaydınkidir (eksik adedi her satırda değişir). Satırlar eskiden yeniye gelir.
+export function yazilamayanOzetleri(satirlar: readonly YazilamayanGirdisi[]): Map<number, YazilamayanOzeti> {
+  const sonuc = new Map<number, YazilamayanOzeti>();
+  for (const s of satirlar) {
+    const o = sonuc.get(s.isEmriId) ?? { saglam: 0, hatali: 0, duzeltme: 0, satir: 0, nedenler: [] };
+    sonuc.set(s.isEmriId, o);
+    o[s.tur === 'saglam' ? 'saglam' : s.tur === 'sayim-duzeltme' ? 'duzeltme' : 'hatali'] += s.adet;
+    o.satir += 1;
+    const neden = yazilamayanNedeni(s);
+    const ayni = o.nedenler.find((x) => x.kisa === neden.kisa);
+    if (ayni === undefined) o.nedenler.push(neden);
+    else ayni.metin = neden.metin;
+  }
+  return sonuc;
+}
+
+// Bildirim için emir toplamı: adetler, adıyla nedenler ("OP 40 …") ve en eski kaydın anı. Emri bilinmeyen adım atlanır.
+export interface EmirYazilamayani { emirNo: string; saglam: number; hatali: number; duzeltme: number; nedenler: string[]; enEski: number }
+export function emirYazilamayanlari(
+  satirlar: readonly (YazilamayanGirdisi & { olusma: string })[], adimlar: ReadonlyMap<number, { uretimEmriId: number; emirNo: string; opNo: number }>,
+): Map<number, EmirYazilamayani> {
+  const sonuc = new Map<number, EmirYazilamayani>();
+  for (const [isEmriId, o] of yazilamayanOzetleri(satirlar)) {
+    const a = adimlar.get(isEmriId);
+    if (a === undefined) continue;
+    const e = sonuc.get(a.uretimEmriId) ?? { emirNo: a.emirNo, saglam: 0, hatali: 0, duzeltme: 0, nedenler: [], enEski: Infinity };
+    sonuc.set(a.uretimEmriId, e);
+    e.saglam += o.saglam;
+    e.hatali += o.hatali;
+    e.duzeltme += o.duzeltme;
+    e.nedenler.push(`OP ${String(a.opNo)}: ${o.nedenler.map((n) => n.kisa).join(', ')}`);
+    e.enEski = Math.min(e.enEski, ...satirlar.filter((x) => x.isEmriId === isEmriId).map((x) => Date.parse(x.olusma)));
+  }
+  return sonuc;
+}
+
 export const DOGRUDAN_SINIRI = { yeni: 500, tekrar: 100 } as const;
 
 // 4676: okunduğu turda yazılan satır beklemiş sayılmaz; bekleyenin arkasından elle giriş yapılmış olabilir.

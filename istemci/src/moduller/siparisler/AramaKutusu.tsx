@@ -7,6 +7,8 @@ export interface AramaSecenegi {
   ad: string;
   // Sağda soluk yazılan bilgi (tür, birim, oran).
   ek?: string;
+  // Ek bilgiden sonra gelen durum (rozet).
+  durum?: ReactNode;
 }
 
 interface Ozellikler {
@@ -15,6 +17,8 @@ interface Ozellikler {
   yaz: (metin: string) => void;
   secenekler: readonly AramaSecenegi[];
   sec: (s: AramaSecenegi) => void;
+  // Kutu ile açılan liste arasında duran süzgeç: liste üstünü örtmez, işaretlemek listeyi kapatmaz.
+  suzgec?: ReactNode;
   // Listenin altında kalan not (sonuç yok, yükleniyor, seçilmezse ne olur).
   not?: ReactNode;
   hata?: string;
@@ -32,7 +36,7 @@ export const enterSecenegi = (metin: string, secenekler: readonly AramaSecenegi[
   return m === '' ? undefined : secenekler.find((s) => s.kod !== null && s.kod.toLocaleUpperCase('tr') === m);
 };
 
-export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, not, hata, ipucu, zorunlu = false, placeholder }: Ozellikler) {
+export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, suzgec, not, hata, ipucu, zorunlu = false, placeholder }: Ozellikler) {
   const [acik, acikYaz] = useState(false);
   const [etkin, etkinYaz] = useState(0);
   // Vurgu: okla gelinen ya da farenin üstündeki seçenek. Enter yalnız okla geleni seçer; fare yalnız tıklamayla seçer.
@@ -92,6 +96,8 @@ export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, not, hata, ip
         {...(hata === undefined ? {} : { hata })}
         {...(ipucu === undefined ? {} : { ipucu })}
       />
+      {/* Odak kutuda kalsın: işaret tıklamayla yine değişir. */}
+      {suzgec !== undefined && <div onMouseDown={(o) => o.preventDefault()}>{suzgec}</div>}
       {gorunur && (
         <ul ref={listeOgesi} id={liste} role="listbox" aria-label={`${etiket} sonuçları`} className={sagdan ? 'tc-sp-arama-liste tc-sp-arama-sagdan' : 'tc-sp-arama-liste'}>
           {secenekler.map((s, i) => (
@@ -109,6 +115,7 @@ export function AramaKutusu({ etiket, metin, yaz, secenekler, sec, not, hata, ip
               {s.kod !== null && <span className="tc-sp-arama-kod">{s.kod}</span>}
               <span className="tc-sp-arama-ad">{s.ad}</span>
               {s.ek !== undefined && <span className="tc-sp-arama-ek">{s.ek}</span>}
+              {s.durum}
             </li>
           ))}
           {not !== undefined && <li role="presentation" className="tc-sp-arama-not">{not}</li>}

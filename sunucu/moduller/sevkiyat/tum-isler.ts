@@ -12,7 +12,7 @@ import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
 import { sevkEdilecekKalemler, siparisSatiriOzetleri, takvimSatirininKalemi } from '../siparisler/disari.ts';
 import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
-import { adimliEmirListesi, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
+import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
@@ -26,7 +26,7 @@ import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
 const varolan = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !== null);
 const gun = (z: string | null): string | null => (z === null ? null : z.slice(0, 10));
 
-// Kalemin çıkabilirliği: ürün emri bitince (adet dolar), fason gidişi adımın sırası gelip gidecek parça varken (Dış operasyonlardan
+// Kalemin çıkabilirliği: ürün emri bitince (adet dolar), fason gidişi adımın sırası gelip gidecek parça varken (Üretim akışından
 // yazılmış gidişin hareketi zaten vardır), dönüş gidişi depodan çıkınca. Alım, elle gidiş ve sipariş kalemi hep hazırdır (stok depo
 // çıkışında görülür).
 // 4699: hareketi yazılmamış fason gidişinde gidecek, o an gönderilebilir adettir: kalem açıldığında yazılan adet önceki adım ürettikçe eskir.
@@ -212,14 +212,32 @@ export async function tumIsler(db: Db, aralik: { baslangic: string; bitis: strin
   return [...await kalemSatirlari(db, await sorgu.tumIsKalemleri(db, aralik), fasonlar), ...await adaylar(db, aralik.bitis, fasonlar)];
 }
 
-// 4655: Üretim emri işlerinde depo emre bağlı ürünü bırakır; yalnız hazır olan (erken çıkış sevkiyat.onayla'dır). Anahtar "kalem:<id>".
-// Fason gidişi fasonGidisDurumlari'ndan gelir.
-export interface DepoBirakilacak { uretimEmriId: number; anahtar: string }
-export async function depoBirakilacaklari(db: Db, emirIdleri: readonly number[]): Promise<DepoBirakilacak[]> {
-  if (emirIdleri.length === 0) return [];
-  const kalemler = (await sorgu.emirlerinKalemleri(db, emirIdleri, 10000)).filter((k) => k.kaynak === 'urun' && k.serbestZamani === null && k.depoZamani === null);
+// 4746: biten ürünün son çıkış listesine düşmemiş sevk kalemleri; Depo işleri ve Üretim emri işleri aynı okumadan yazar. 'birakilir': hazır,
+// serbest bırakma anahtarıyla ("kalem:<id>"); 'sevkiyatta': bırakıldı, araç ya da tetik bekler. Bitmemiş emrin ürünü (erken çıkış
+// sevkiyat.onayla'dır), iptal emir ve depoda çıkış bekleyen kalem (depoBekleyenleri) burada yoktur.
+export interface UrunSevkBekleyeni {
+  kalemId: number; uretimEmriId: number; malzemeNo: number | null; adet: string | null; firmaId: number | null; siparisNo: string | null;
+  asama: 'birakilir' | 'sevkiyatta'; birak: string | null; planGunu: string | null; bekliyor: string | null;
+}
+export async function urunSevkBekleyenleri(db: Db): Promise<UrunSevkBekleyeni[]> {
+  const kalemler = await sorgu.acikUrunKalemleri(db);
+  const emirIdleri = varolan(kalemler.map((k) => k.uretimEmriId));
   const h = await hazirliklar(db, kalemler);
-  return kalemler.filter((k) => asamaOf(k, h.get(k.id)!) === 'hazir').map((k) => ({ uretimEmriId: k.uretimEmriId!, anahtar: `kalem:${String(k.id)}` }));
+  const durumlar = await emirDurumlari(db, emirIdleri);
+  const siparisler = await urunKalemiSiparisleri(db, kalemler);
+  const urunler = await emirMalzemeleri(db, emirIdleri);
+  return kalemler.flatMap((k): UrunSevkBekleyeni[] => {
+    const asama = asamaOf(k, h.get(k.id)!);
+    if (k.uretimEmriId === null || durumlar.get(k.uretimEmriId) === 'iptal' || (asama !== 'hazir' && asama !== 'havuzda' && asama !== 'planlandi')) return [];
+    const birakilir = asama === 'hazir';
+    const siparis = siparisler.get(k.uretimEmriId);
+    return [{
+      kalemId: k.id, uretimEmriId: k.uretimEmriId, malzemeNo: k.malzemeNo ?? urunler.get(k.uretimEmriId)?.malzemeNo ?? null, adet: k.adet,
+      firmaId: k.firmaId ?? k.isNoktaFirmaId ?? siparis?.firmaId ?? null, siparisNo: siparis?.siparisNo ?? null,
+      asama: birakilir ? 'birakilir' : 'sevkiyatta', birak: birakilir ? `kalem:${String(k.id)}` : null,
+      planGunu: k.isTarih, bekliyor: k.serbestZamani ?? k.hazirZamani,
+    }];
+  });
 }
 
 // 4699: açık her fason adımının gidişi; Depo işleri ve Üretim emri işleri aynı okumadan yazar. gidecek: önceki adımın sağlamından henüz

@@ -134,6 +134,7 @@ namespace LogoYardimcisi
                 if (yol == "/api/Lookup/unitsets") return BirimSetleri();
                 if (yol == "/api/Lookup/warehouses") return Ambarlar();
                 if (yol == "/api/Arp/list") return Cariler();
+                if (yol == "/api/Arp/crmCodes") return CrmCarileri();
                 if ((m = CariBul.Match(yol)).Success) return Bul(oku.CariRef(Coz(m, 1)), "Arp not found");
                 if ((m = ProjeVarMi.Match(yol)).Success) return ProjeVarMiOku(Coz(m, 1));
                 if ((m = HizmetVarMi.Match(yol)).Success) return HizmetVarMiOku(m.Groups[1].Value == "Purchase", Coz(m, 2));
@@ -627,6 +628,16 @@ namespace LogoYardimcisi
                 l.Add(s);
             }
             return new Cevap(200, l);
+        }
+
+        // 4764: CORE teklifte müşteri ararken CRM durumunu buradan saklar. count, listenin yolda kesilip kesilmediğini anlamak içindir.
+        Cevap CrmCarileri()
+        {
+            var kodlar = oku.CrmCarileri();
+            var o = new Dictionary<string, object>();
+            o["codes"] = kodlar.ToArray();
+            o["count"] = kodlar.Count;
+            return new Cevap(200, o);
         }
 
         Cevap MalzemeEkle(Dictionary<string, object> g)

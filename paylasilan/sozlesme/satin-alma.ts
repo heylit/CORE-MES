@@ -1680,6 +1680,8 @@ export const disOperasyonSemasi = z.object({
   // 2426: mal kabul formu iş emriyle dolsun. Hizmet sipariş satırı ve firmanın stoktaki fason kutusu; bilinmiyorsa boş.
   siparisSatirId: z.number().int().nullable(),
   fasonKonumId: z.number().int().nullable(),
+  // 4708: takip tablosundaki bağlantı; adımın verilmiş siparişi yoksa boş. İsteğe bağlı: sunucu her zaman yazar.
+  siparis: z.object({ id: z.number().int(), no: z.string() }).nullable().optional(),
   // 1849: önceki iş emirleri bitti mi (fasona gönderilebilir mi); gidiş kaydıyla aynı kural.
   sirada: z.boolean(),
   // 2428: satırın dış işlem emri; canlıya geçiş göçünden önce açılmış ve göçe girmemiş iş için boş olabilir.

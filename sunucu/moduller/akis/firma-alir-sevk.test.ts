@@ -10,7 +10,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { siparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { belgeCevabi, satisSevkleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import { depoSevkCevabi, partiIziCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { IslerCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { bekleyenlerCevabi, haftaCevabi, tumIslerCevabi, urunSevkleriCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
@@ -101,7 +101,7 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
   }
   const birak = async (anahtar: string, tasima: 'biz' | 'firma', ek: object = {}): Promise<number> =>
     tamam(await istek<{ kalemIdleri: number[] }>('POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [anahtar], tasima, ...ek })).kalemIdleri[0]!;
-  const cikis = (kalemId: number) => istek('POST', `/stok/depo-sevk/${String(kalemId)}/cikis`);
+  const cikis = (kalemId: number, adet?: number) => istek('POST', `/stok/depo-sevk/${String(kalemId)}/cikis`, adet === undefined ? undefined : { adet });
   const geriAl = (kalemId: number) => istek('POST', `/stok/depo-sevk/${String(kalemId)}/geri-al`);
   const bugun = (): string => tesisGunu(Date.now()); // saat-serbest: iş ve belge tarihi sunucunun gerçek gününe göre denetlenir; ölçülen gün cikisGunu'dur
   const cikisGunu = async (kalemId: number): Promise<string> => (await o().sahip.tek<{ g: string }>(
@@ -486,6 +486,60 @@ describe('firma alır sevki: sipariş, depo satırı, fatura (gerçek PostgreSQL
       assert.deepEqual(await birakilacak(emirId), [], 'gidecek parça kalmadı');
     });
   }
+
+  // 4746: biten ürünün bir kısmı çıkar; sipariş ve fatura yalnız çıkan kalemi görür, kalan ayrı kalemde sevke hazır bekler.
+  for (const yol of ['firma', 'biz'] as const) {
+    test(`4746 Risk K3: 10 adetten 6 çıkar (${yol === 'firma' ? 'firma alır' : 'araçla'}): sevk ve fatura 6, kalan 4 iki listede bırakılmayı bekler; sonra çıkınca toplam 10`, async () => {
+      const { siparisId, emirId } = await bitenEmir(10);
+      const depoda = async (): Promise<number> => Number((await o().sahip.tek<{ m: string }>(
+        'SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.uretim_emri_id = $1', [emirId]))!.m);
+      const cikar = async (kalemId: number, adet: number): Promise<object> => {
+        if (yol === 'firma') { tamam(await cikis(kalemId, adet)); return { sevkKalemiId: kalemId }; }
+        const isId = tamam(await iseCevir(kalemId)).is.id;
+        tamam(await istek('POST', `/sevkiyat/isler/${String(isId)}/tetikle`));
+        tamam(await cikis(kalemId, adet));
+        tamam(await isDurumu(isId, 'tamamlandi'));
+        return { sevkiyatIsiId: isId };
+      };
+      const ilk = await birak(`urun:${String(emirId)}`, yol);
+      const bag = await cikar(ilk, 6);
+      const kalan = (await kalemler(emirId))[1]!;
+      assert.deepEqual((await kalemler(emirId)).map((k) => [k.adet, k.cikti, k.serbest]), [['6', true, true], ['4', false, false]]);
+      assert.deepEqual([(await akis(siparisId)).sevk, await sevkCikisi(emirId), await depoda()], [[6, 0], 6, 4]);
+      const faturadaki = (adet: string) => (yol === 'firma' ? adet : null); // araçlı sevk faturada işiyle seçilir, adet satırı yoktur
+      assert.deepEqual((await secim(siparisId)).map((x) => x.adet), [faturadaki('6.0000')], 'kalan faturaya girmez');
+      tamam(await faturala(siparisId, bag));
+      const depo = tamam(await istek<IslerCevabi>('GET', '/stok/isler')).satirlar.filter((s) => s.emir?.id === emirId);
+      const emir = tamam(await istek<UretimEmriIsleriCevabi>('GET', '/stok/uretim-emri-isleri')).satirlar.find((s) => s.emirId === emirId);
+      const satir = [[`urun-sevki:${String(kalan.id)}`, '4', ['sevkiyata-birak']]];
+      assert.deepEqual([depo, emir!.isler].map((l) => l.map((s) => [s.anahtar, s.miktar, s.eylemler.map((x) => x.anahtar)])), [satir, satir]);
+
+      const ikinci = await cikar(await birak(`kalem:${String(kalan.id)}`, yol), 4);
+      assert.deepEqual([(await akis(siparisId)).sevk, await sevkCikisi(emirId), await ozet(emirId), await depoda()], [[10, 0], 10, [['6', true], ['4', true]], 0]);
+      tamam(await faturala(siparisId, ikinci));
+    });
+  }
+
+  test('4746: ürün çıkışında gidecekten fazlası yazılamaz; aynı kaleme eşzamanlı iki çıkışın biri yazılır; geri alınan kısmi çıkışta toplam değişmez', async () => {
+    const { siparisId, emirId } = await bitenEmir(5);
+    const kalemId = await birak(`urun:${String(emirId)}`, 'firma');
+    red(await cikis(kalemId, 6), 409, /ekranda 6, şimdi 5/);
+    assert.deepEqual([await ozet(emirId), await sevkCikisi(emirId)], [[['5', false]], 0], 'reddedilen çıkış hiçbir şey yazmaz');
+    assert.deepEqual((await Promise.all([cikis(kalemId, 3), cikis(kalemId, 3)])).map((c) => c.durum).sort(), [200, 409]);
+    assert.deepEqual([await ozet(emirId), await sevkCikisi(emirId), (await akis(siparisId)).sevk], [[['3', true], ['2', false]], 3, [3, 0]]);
+    tamam(await geriAl(kalemId));
+    assert.deepEqual([await ozet(emirId), await sevkCikisi(emirId)], [[['3', false], ['2', false]], 0]);
+  });
+
+  test('4746: bitmemiş emrin erken çıkışında da adet yazılır; eldekinden fazlası reddedilir, emir bitince kalanın hepsi yeni kalemdedir', async () => {
+    const { emirId, kalemId } = await erkenKalem('firma');
+    red(await cikis(kalemId, 3), 409, /ekranda 3, şimdi 2/);
+    tamam(await cikis(kalemId, 1));
+    assert.deepEqual([await ozet(emirId), await sevkCikisi(emirId)], [[['1', true]], 1]);
+    await saglamEkle(emirId, 2);
+    await bitir(emirId);
+    assert.deepEqual(await ozet(emirId), [['1', true], ['3', false]]);
+  });
 
   test('erken çıkış emir sürerken geri alınır: adet yeniden boşalır, emir bitince bütün sağlam tek kalemde bekler', async () => {
     const { siparisId, emirId, kalemId } = await erkenKalem('firma');

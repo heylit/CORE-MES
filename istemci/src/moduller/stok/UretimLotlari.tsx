@@ -38,7 +38,7 @@ const revMetni = (l: UretimLotuSatiri): string =>
 const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'lot', baslik: 'Üretim lotu', mono: true, sabit: 'sol', kirilmaz: true, hucre: (l) => l.lotNo },
   { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, kirilmaz: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet>
-    : l.durum === 'birlesti' ? <Rozet ton="pasif">Birleşti</Rozet>
+    : l.durum === 'birlesti' ? <Rozet ton="pasif">{l.devredildigi === null ? 'Birleşti' : `Devredildi (${l.devredildigi})`}</Rozet>
     : l.kaliteLotu !== null ? <Rozet ton={KALITE_ROZETI[l.kaliteLotu].ton}>{KALITE_ROZETI[l.kaliteLotu].metin}</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
   { anahtar: 'operasyon', baslik: 'Operasyon', kartta: true, kes: true, hucre: operasyonMetni },
   { anahtar: 'kalite', baslik: 'Kalite', kartta: true, kirilmaz: true, hucre: (l) => {

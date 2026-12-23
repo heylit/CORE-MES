@@ -309,7 +309,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.elle-engel-fason-sira': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
     baslik: 'Elle üretim girişi: önceki adım başlamadan fasona gidiş',
-    aciklama: `Durdur: önceki adım başlamadan fasona gidiş yazılmaz. Uyarıyla geç: gidiş onayla yazılır ve geçiş defterine girer. Okut, Dış operasyonlar ve sevkiyatta kural değişmez.`,
+    aciklama: `Durdur: önceki adım başlamadan fasona gidiş yazılmaz. Uyarıyla geç: gidiş onayla yazılır ve geçiş defterine girer. Okut, Depo işleri ve sevkiyatta kural değişmez.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
   // 4471 (kullanıcı 14.12): Üretim Hazırlık'tan gönderirken eksik bilgi. Kurulumda Uyarır; hangi türde gerektiğini Hazırlık şablonu söyler.
