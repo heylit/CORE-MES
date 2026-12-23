@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
+import { depoBekleyenleri } from '../../sevkiyat/disari.ts';
 import { emirMalzemeleri, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
-import { YERI_BILINMIYOR, parcaYerleri, yerMetni } from '../kurallar.ts';
+import { YERI_BILINMIYOR, gidecekYerleri, parcaYerleri, yerMetni } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { EmirParcaYeri } from '../sorgular.ts';
 import { fasonYariParcasi } from './dis-akis.ts';
@@ -29,7 +30,7 @@ export async function urunYerMetinleri(db: Db, l: readonly { uretimEmriId: numbe
 
 // Fasona gidecek parçanın yeri, adım başına: gidişin aradığı parça (önceki adımın çıktı kartı ya da statüsü). Statüsü çözülemeyen satın
 // alma malında yer yazılmaz: ham malzemenin yeri parçanınmış gibi görünürdü.
-export async function fasonaGidecekYerMetinleri(db: Db, l: readonly { uretimEmriId: number; isEmriId: number }[]): Promise<Map<number, string>> {
+export async function fasonaGidecekYerMetinleri(db: Db, l: readonly { uretimEmriId: number; isEmriId: number; gidecek: number }[]): Promise<Map<number, string>> {
   if (l.length === 0) return new Map();
   const emirIdleri = [...new Set(l.map((x) => x.uretimEmriId))];
   const urunler = await emirMalzemeleri(db, emirIdleri);
@@ -41,10 +42,20 @@ export async function fasonaGidecekYerMetinleri(db: Db, l: readonly { uretimEmri
     const p = urun === null ? null : await fasonYariParcasi(db, x.uretimEmriId, urun, x.isEmriId) ?? { malzemeId: urun, statuId: null, emirPartisi: true, birim: '1' };
     if (p === null || (!p.emirPartisi && p.statuId === null)) { sonuc.set(x.isEmriId, YERI_BILINMIYOR); continue; }
     const birAdet = parcaBirimi(p, birimler.get(x.uretimEmriId) ?? []) ?? Number(p.birim);
-    sonuc.set(x.isEmriId, yerMetni((yerler.get(x.uretimEmriId) ?? [])
-      .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet }))));
+    sonuc.set(x.isEmriId, yerMetni(gidecekYerleri((yerler.get(x.uretimEmriId) ?? [])
+      .filter((y) => y.malzemeId === p.malzemeId && y.statuId === p.statuId && y.firmaId === null).map((y) => ({ ...y, birAdet })), x.gidecek)));
   }
   return sonuc;
+}
+
+// Gidişi yazılmış, depodan çıkmayı bekleyen fason kaleminin yeri, kalem başına: parçanın alındığı yer. Bakiyeden okunsaydı firmanın Yolda'sı
+// ya da emrin henüz gönderilmemiş öteki parçasının yeri yazardı.
+export async function yazilmisGidisYerleri(db: Db, kalemIdleri: readonly number[]): Promise<Map<number, string>> {
+  if (kalemIdleri.length === 0) return new Map();
+  const l = (await depoBekleyenleri(db)).flatMap((k) => (!kalemIdleri.includes(k.kalemId) || k.fasonHareketId === null || k.uretimEmriId === null ? []
+    : [{ kalemId: k.kalemId, gidisId: k.fasonHareketId, uretimEmriId: k.uretimEmriId }]));
+  const yerler = await sorgular.fasonGidisKaynaklari(db, l.map((x) => x.uretimEmriId), l.map((x) => x.gidisId));
+  return new Map(l.map((x) => [x.kalemId, yerler.filter((y) => y.gidisId === x.gidisId).map((y) => y.yer).join(' · ') || YERI_BILINMIYOR]));
 }
 
 // Emrin parçalarının yeri, emir toplamı ve son bitirdiği adım başına. Parça, emrin ürünü ya da bir adımın çıktısıdır; henüz işlenmemiş

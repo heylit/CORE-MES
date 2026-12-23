@@ -470,6 +470,15 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
     assert.deepEqual((await ikiListede(id)).depo, []);
   });
 
+  test('4746: firmanın Yolda konumundaki ürün, depodan çıkacak ürünün yerine yazılmaz', async () => {
+    const id = await bitenEmir(5);
+    await gecis({ isId: ++isNo, uretimEmriId: id, adet: '2.0000', firmaId: await musteriKur() }, 'planlandi', 'yolda');
+    const l = await ikiListede(id);
+    const istasyondaki = (await o().sahip.tek<{ ad: string }>(
+      "SELECT COALESCE(k.ad, k.kod) AS ad FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_konum k ON k.id = b.konum_id WHERE p.uretim_emri_id = $1 AND b.miktar > 0 AND k.tur = 'istasyon'", [id]))!.ad;
+    assert.deepEqual([l.depo, l.isler].map((x) => x.map((s) => s.nereden)), [[`${istasyondaki} 3`], [`${istasyondaki} 3`]]);
+  });
+
   test('4746: iptal edilen emrin ürünü bırakılacak iş olmaz', async () => {
     const id = await bitenEmir(2);
     assert.equal((await ikiListede(id)).depo.length, 1);

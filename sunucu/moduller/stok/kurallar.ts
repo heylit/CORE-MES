@@ -2716,6 +2716,13 @@ export function parcaYerleri(l: readonly ParcaYeri[]): { yer: string; adet: numb
 }
 export const yerMetni = (l: readonly ParcaYeri[]): string =>
   parcaYerleri(l).map((k) => `${k.yer} ${String(k.adet).replace('.', ',')}`).join(' · ') || YERI_BILINMIYOR;
+// Fason adımı parçanın hâlini değiştirmiyorsa dönen ile gidecek aynı görünür. Kabuldeki parça ancak başka yerdekiler gidecek adede
+// yetmiyorsa gidecektir; depocu dönmüş parçayı yeniden göndermesin.
+export function gidecekYerleri<T extends ParcaYeri & { konumTur: string }>(l: readonly T[], gidecek: number): T[] {
+  const disarida = l.filter((p) => p.konumTur !== 'kabul');
+  const adet = disarida.reduce((t, p) => t + Number(p.miktar) / (p.birAdet ?? 1), 0);
+  return adet + 0.001 >= gidecek ? disarida : [...l];
+}
 export interface UrunSevkiGirdisi {
   kalemId: number; emirNo: string; malzemeAd: string | null; adet: string | null; firmaAd: string | null; siparisNo: string | null;
   asama: 'birakilir' | 'sevkiyatta'; birak: string | null; planGunu: string | null; bekliyor: string | null;

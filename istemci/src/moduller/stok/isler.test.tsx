@@ -110,6 +110,15 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(await within(p).findByText(mesaj)).toBeTruthy();
     expect(within(p).getByRole<HTMLButtonElement>('button', { name: 'Etiket bas ve teslim et' }).disabled).toBe(true);
   });
+  it('4746: parçanın istasyonu yoksa pencere nedenini yazar; düğme kapalıdır', async () => {
+    const engel = 'Sıradaki adımın istasyonu seçilmemiş.';
+    const bilgi = { bakiyeId: 21, emirId: 9, emirNo: 'ORN-UE-11', malzemeAd: 'ORN Flanş', lotNo: null, yer: 'Mal kabul', kaliteDurumu: 'serbest', adet: '4', opNo: 30, adimAd: 'Taşlama', istasyonAd: null, engel } satisfies ParcaHazirlaCevabi;
+    sunucuKur({ ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.istek'] }, { 'GET /stok/isler': () => json(200, islerCevabi([])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU), 'GET /stok/parca-hazirla/21?emir=9': () => json(200, bilgi) });
+    ac('/stok?pencere=parca&bakiye=21&parcaEmri=9');
+    const p = await screen.findByRole('dialog', { name: 'Malzeme hazırla: ORN-UE-11' });
+    expect(within(p).getByRole('alert').textContent).toBe(engel);
+    expect(within(p).getByRole<HTMLButtonElement>('button', { name: 'Etiket bas ve teslim et' }).disabled).toBe(true);
+  });
   it('4746: biten ürün satırı yeriyle durur, Sevkiyata bırak satırdaki anahtarla gider; sevk bekleyende düğme yok', async () => {
     const BIRAKILIR = isSatiri({ anahtar: 'urun-sevki:71', tur: 'sevk', no: 'ORN-UE-11', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', nereden: 'ORN-A-01 2 · ORN-IST-3 3', nereye: 'ORN Alıcı', durum: 'Bırakılacak',
       eylemler: [{ anahtar: 'sevkiyata-birak', kayitId: null }], birak: 'kalem:71' });

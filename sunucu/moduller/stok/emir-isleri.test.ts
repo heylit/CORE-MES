@@ -443,6 +443,19 @@ describe('4638 D3 stok: emrin ilk adım malzemesi ve Malzeme hazırla (gerçek P
       }
     }
   });
+  test('4746: iki malzemeden birinin isteği tamamen yoldayken emrin düğmesi kalanı olan isteğe gider', async () => {
+    for (const yoldaki of [0, 1]) {
+      const ist = await istasyon();
+      const hm = [await kart('hammadde'), await kart('hammadde')];
+      const emir = await emirAc(await kart('yarimamul'), 4, ist.makine, hm.map((malzemeNo) => ({ malzemeNo, miktar: '1' })));
+      for (const m of hm) await malKabul(m, '10');
+      const l = (await hazirla(emir.id, randomUUID())).govde.istekler;
+      assert.equal(l.length, 2);
+      const g = await gonder(l[yoldaki]!.id, await lotu(l[yoldaki]!.malzemeId), '4');
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      assert.deepEqual((await emirSatiri(emir.id))?.eylemler, [{ anahtar: 'teslim-et', kayitId: l[1 - yoldaki]!.id }], `yoldaki ${String(yoldaki)}`);
+    }
+  });
   test('4746: bölünmeden önce açılan istek sürerken parti ikinci kez istemez; istek teslim alınınca satırlar düşer', async () => {
     const hm = await kart('hammadde');
     const ist = await istasyon();

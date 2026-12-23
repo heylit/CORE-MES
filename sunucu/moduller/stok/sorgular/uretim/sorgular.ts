@@ -644,6 +644,12 @@ export const fasonaTasinan = async (db: Db, uretimEmriId: number, malzemeId: num
                AND h.kaynak_konum_id IN (SELECT k.id FROM stok_konum k WHERE k.firma_id = (SELECT y.firma_id FROM stok_konum y WHERE y.id = $3))), 0))::text AS m
        FROM stok_hareketi h WHERE h.tur = 'transfer' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2`,
     [uretimEmriId, malzemeId, yoldaKonumId]))?.m ?? '0';
+// 4746: yazılmış fason gidişinin parçayı aldığı yer. Kayıtta parça firmanın Yolda'sına geçer; depodan çıkana kadar durduğu yer burasıdır.
+export const fasonGidisKaynaklari = (db: Db, emirIdleri: readonly number[], gidisIdleri: readonly number[]): Promise<{ gidisId: number; yer: string }[]> => db.sorgu(
+  `SELECT DISTINCT g.id::int AS "gidisId", COALESCE(k.ad, k.kod) AS yer
+     FROM stok_hareketi h CROSS JOIN LATERAL (SELECT substring(h.aciklama FROM '· gidis ([0-9]+)$') AS id) g JOIN stok_konum k ON k.id = h.kaynak_konum_id
+    WHERE h.tur = 'transfer' AND h.uretim_emri_id = ANY($1::int[]) AND h.aciklama LIKE '${FASON_GONDERIMI}%' AND g.id = ANY($2::text[])
+    ORDER BY yer`, [[...new Set(emirIdleri)], gidisIdleri.map(String)]);
 // Kartın verilen konumlardaki artı bakiyesi (lot ve statü fark etmez): gidişin lotu bulunamazsa firmada parça olup olmadığını söyler.
 export const konumlardakiKart = async (db: Db, malzemeId: number, konumlar: readonly number[]): Promise<string> =>
   (await db.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = ANY($2::int[]) AND miktar > 0',

@@ -20,7 +20,7 @@ import { fasonGidisleri } from './fason-gidis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
 import { parcaIsleri } from './parca-hazirla.ts';
-import { fasonaGidecekYerMetinleri, urunYerMetinleri } from './parca-yeri.ts';
+import { fasonaGidecekYerMetinleri, urunYerMetinleri, yazilmisGidisYerleri } from './parca-yeri.ts';
 import { rafaIsleri } from './rafa.ts';
 import { defterFarklari } from './refakat.ts';
 import { malzemeIstekleriListesi, yoldakiTeslimIsleri } from './teslim.ts';
@@ -47,12 +47,13 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const fasonGidisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'fason';
     const adimlar = new Map(satirlar.some(fasonGidisi) ? (await fasonGidisleri(db)).map((g) => [g.isEmriId, g] as const) : []);
     // 4746: depocu çıkacak parçanın durduğu yeri görür; emirsiz çıkışta yer çıkışta seçilir.
-    const fasonYeri = await fasonaGidecekYerMetinleri(db, satirlar.flatMap((d) => (fasonGidisi(d) && d.uretimEmriId !== null && d.isEmriId !== null ? [{ uretimEmriId: d.uretimEmriId, isEmriId: d.isEmriId }] : [])));
+    const fasonYeri = await fasonaGidecekYerMetinleri(db, satirlar.flatMap((d) => (fasonGidisi(d) && d.adetSabit !== true && d.uretimEmriId !== null && d.isEmriId !== null ? [{ uretimEmriId: d.uretimEmriId, isEmriId: d.isEmriId, gidecek: adimlar.get(d.isEmriId)?.gidecek ?? Number(d.adet ?? 0) }] : [])));
+    const gidisYeri = await yazilmisGidisYerleri(db, satirlar.filter((d) => d.adetSabit === true).map((d) => d.kalemId));
     const urunCikisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'urun';
     const urunYeri = await urunYerMetinleri(db, satirlar.filter(urunCikisi).map((d) => ({ uretimEmriId: d.uretimEmriId, malzemeNo: d.malzemeId })));
     return satirlar.map((d) => {
       const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
-      const s = sevkIsi(d, fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
+      const s = sevkIsi(d, d.adetSabit === true ? gidisYeri.get(d.kalemId) : fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d) };
     });
   },
