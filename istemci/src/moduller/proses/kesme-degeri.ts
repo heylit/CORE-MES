@@ -42,7 +42,7 @@ export const KESME_SUTUNLARI: readonly (DuzenSutunu & { anahtar: KesmeSutunu })[
 
 const sayiYaz = (x: number | null): string => (x === null ? '' : String(x).replace('.', ','));
 // Takım seçilmeden birim belli değildir; frezede diş başına yazılır.
-export const ilerlemeBirimi = ({ hucreler: h }: Pick<KesmeSatiri, 'hucreler'>): string => (h.takimSinifi === '' ? '' : h.takimSinifi === 'freze' ? 'mm/diş' : 'mm/dev');
+export const ilerlemeBirimi = ({ hucreler: h }: KesmeSatiri): string => (h.takimSinifi === '' ? '' : h.takimSinifi === 'freze' ? 'mm/diş' : 'mm/dev');
 const capsiz = (sinif: string): boolean => sinif !== '' && !capliSinif(sinif as KesmeTakimSinifi);
 
 export const satirYap = (d: KesmeDegeri, anahtar: string): KesmeSatiri => ({
@@ -68,9 +68,8 @@ export const hucreKapali = (s: KesmeSatiri, sutun: string): boolean => (sutun ==
 export function hucreYaz(s: KesmeSatiri, sutun: KesmeSutunu, deger: string): KesmeSatiri {
   const hucreler = { ...s.hucreler, [sutun]: deger.trim() };
   if (capsiz(hucreler.takimSinifi)) { hucreler.capAlt = ''; hucreler.capUst = ''; }
-  // Birim değişince sayı silinir: mm/dev değeri mm/diş sayılırsa ilerleme ağız sayısı kadar büyür.
-  const onceki = ilerlemeBirimi(s);
-  if (onceki !== '' && ilerlemeBirimi({ hucreler }) !== onceki) hucreler.ilerleme = '';
+  // Değer yazıldığı takımındır: matkabın mm/dev'i frezede mm/diş sayılır, karbürün hızı HSS'yi yakar.
+  if ((sutun === 'takimSinifi' || sutun === 'takimMalzemesi') && s.hucreler[sutun] !== '') { hucreler.vc = ''; hucreler.ilerleme = ''; }
   return { ...s, hucreler };
 }
 

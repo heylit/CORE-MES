@@ -137,28 +137,32 @@ describe('Kesme değerleri sayfası (4409)', () => {
     const gonderilen = cizdir([deger(1)]);
     await tablo();
     hucre(/^Matkap .* Takım: /, 'Kesici uç');
+    hucre(/Hız/, '150');
+    hucre(/İlerleme/, '0,25');
     await waitFor(() => { expect(gonderilen[0]).toMatchObject({ yol: '/proses/kesme-degerleri/1/kaydet', govde: { takimSinifi: 'kesici-uc', capAlt: null, capUst: null, surum: 1 } }); });
   });
 
-  it('freze ile öteki takım arasında geçince ilerleme boşalır ve satır kaydedilmez; birimi aynı takımda kalır', async () => {
-    const gonderilen = cizdir([deger(1), deger(2, { takimSinifi: 'freze', capAlt: 20, capUst: 30 })]);
-    const t = await tablo();
-    hucre(/^Matkap .* Takım: /, 'Freze');
-    expect(t.getByText('İlerleme girin')).toBeTruthy();
-    expect(t.getByText('Kaydedilmedi')).toBeTruthy();
-    expect(gonderilen).toEqual([]);
-    hucre(/^Freze Ø5-10 .*İlerleme/, '0,05');
-    await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { takimSinifi: 'freze', ilerleme: 0.05 } }); });
-    hucre(/^Freze Ø20-30 .* Takım: /, 'Rayba');
-    expect(await t.findByText('İlerleme girin')).toBeTruthy();
-    expect(gonderilen).toHaveLength(1);
-  });
+  it.each([['Takım', 'Freze', { takimSinifi: 'freze' }], ['Takım malzemesi', 'HSS', { takimMalzemesi: 'hss' }]])(
+    '%s değişince hız ve ilerleme boşalır; ikisi yeniden yazılana kadar istek gitmez', async (sutun, yeni, beklenen) => {
+      const gonderilen = cizdir([deger(1)]);
+      const t = await tablo();
+      hucre(new RegExp(`^Matkap .* ${sutun}: `), yeni);
+      expect(t.getByText('Hız girin')).toBeTruthy();
+      expect(t.getByText('İlerleme girin')).toBeTruthy();
+      hucre(/Hız/, '40');
+      expect(t.getByText('Kaydedilmedi')).toBeTruthy();
+      expect(gonderilen).toEqual([]);
+      hucre(/İlerleme/, '0,05');
+      await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { ...beklenen, vc: 40, ilerleme: 0.05 } }); });
+    });
 
-  it('matkap raybaya dönünce ilerleme kalır, birim aynıdır', async () => {
+  it('aynı takım yeniden seçilince değerler kalır', async () => {
     const gonderilen = cizdir([deger(1)]);
-    await tablo();
-    hucre(/^Matkap .* Takım: /, 'Rayba');
-    await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { takimSinifi: 'rayba', ilerleme: 0.15 } }); });
+    const t = await tablo();
+    hucre(/^Matkap .* Takım: /, 'Matkap');
+    expect(t.getByText('82,5')).toBeTruthy();
+    expect(t.queryByText('Kaydedilmedi')).toBeNull();
+    expect(gonderilen).toEqual([]);
   });
 
   it('ters aralık, sınır dışı ve okunamayan sayı gönderilmez; yazılan metin kalır, eski değere dönünce taslak kalkar', async () => {

@@ -9,41 +9,42 @@ test.describe('ön rotayı yazan', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
   test('hücrede ekle, aynı kapsamı reddet, düzelt, pasif yap; taşma yok', async ({ page, ag, ac }, bilgi) => {
-    const c = cap().replace('.', ','), kaynak = `ORN deneme ${randomUUID().slice(0, 8)}`;
+    const c = cap(), kaynak = `ORN deneme ${randomUUID().slice(0, 8)}`;
     await ac('/proses/kesme-degerleri');
+    const es = await page.request.post(`${ADRES}/api/proses/kesme-degerleri/ekle`, { headers: { 'istek-kimligi': randomUUID() }, data: {
+      malzemeGrubu: 'S', takimSinifi: 'freze', capAlt: Number(c), capUst: Number(c), takimMalzemesi: 'karbur', isleme: 'kaba', vc: 80, ilerleme: 0.05, kaynak: 'ORN eş satır' } });
+    expect(es.status()).toBe(200);
     await page.getByRole('tab', { name: /^S · Süper alaşım/ }).click();
     const tablo = page.getByRole('table', { name: 'Kesme değerleri' });
     const taslak = tablo.getByRole('row').filter({ hasText: 'Kaydedilmedi' });
+    const satir = tablo.getByRole('row').filter({ hasText: kaynak });
     const girdi = page.locator('.tc-dt-girdi');
     // Satır yalnız klavyeyle dolar: ilk hücre kendiliğinden açılır, Tab sağdaki hücreye geçer.
-    const doldur = async (vc: string) => {
-      await page.getByRole('button', { name: 'Satır ekle' }).click();
-      await expect(taslak.getByText('Kaynağı yazın')).toBeVisible();
-      const hucreler: [string, string, boolean][] = [['Takım', 'Freze', true], ['Çap en az', c, false], ['Çap en çok', c, false], ['Takım malzemesi', 'Karbür', true],
-        ['İşleme', 'Kaba', true], ['Hız', vc, false], ['İlerleme', '0,05', false], ['Kaynak', kaynak, false]];
-      for (const [ad, deger, liste] of hucreler) {
-        await expect(girdi).toHaveAttribute('aria-label', new RegExp(` ${ad}( \\(|$)`));
-        if (liste) await girdi.selectOption(deger); else await girdi.fill(deger);
-        if (ad === 'Hız') {
-          expect((await tasmaOlc(page)).belge, 'hücre açıkken yatay taşma').toBeLessThanOrEqual(0);
-          await page.screenshot({ path: bilgi.outputPath('kesme-taslak.png') });
-        }
-        await girdi.press('Tab');
+    await page.getByRole('button', { name: 'Satır ekle' }).click();
+    await expect(taslak.getByText('Kaynağı yazın')).toBeVisible();
+    const cap1 = c.replace('.', ',');
+    const hucreler: [string, string, boolean][] = [['Takım', 'Freze', true], ['Çap en az', cap1, false], ['Çap en çok', cap1, false], ['Takım malzemesi', 'Karbür', true],
+      ['İşleme', 'Kaba', true], ['Hız', '82,5', false], ['İlerleme', '0,05', false], ['Kaynak', kaynak, false]];
+    for (const [ad, deger, liste] of hucreler) {
+      await expect(girdi).toHaveAttribute('aria-label', new RegExp(` ${ad}( \\(|$)`));
+      if (liste) await girdi.selectOption(deger); else await girdi.fill(deger);
+      if (ad === 'Hız') {
+        expect((await tasmaOlc(page)).belge, 'hücre açıkken yatay taşma').toBeLessThanOrEqual(0);
+        await page.screenshot({ path: bilgi.outputPath('kesme-taslak.png') });
       }
-    };
-    await doldur('82,5');
-    const satir = tablo.getByRole('row').filter({ hasText: kaynak });
-    await expect(satir.getByRole('checkbox', { name: 'Aktif' })).toBeChecked();
-    await expect(taslak).toHaveCount(0);
+      await girdi.press('Tab');
+    }
 
-    await doldur('90');
-    await expect(taslak.getByRole('alert')).toContainText('için aktif bir satır var');
+    await expect(satir.getByRole('alert')).toContainText('için aktif bir satır var');
     // Reddin 409'u tarayıcı konsoluna düşer, beklenir.
     ag.sifirla();
-    await taslak.getByRole('button', { name: /yazılanı bırak$/ }).click();
-    await expect(satir).toHaveCount(1);
     // Telefonda ret bildirimi satırın düğmesini örter.
     await page.locator('.tc-bildirim').filter({ hasText: 'aktif bir satır var' }).getByRole('button', { name: 'Bildirimi kapat' }).click();
+    await satir.getByRole('button', { name: /Çap en çok/ }).click();
+    await girdi.fill(String(Number(c) + 1).replace('.', ','));
+    await girdi.press('Enter');
+    await expect(satir.getByRole('checkbox', { name: 'Aktif' })).toBeChecked();
+    await expect(taslak).toHaveCount(0);
 
     await satir.getByRole('button', { name: /Hız/ }).click();
     await girdi.fill('');
@@ -53,7 +54,7 @@ test.describe('ön rotayı yazan', () => {
     await girdi.fill('85');
     await girdi.press('Enter');
     await expect(taslak).toHaveCount(0);
-    // Freze mm/diş, matkap mm/dev: takım değişince eski sayı yeni birimle kaydedilmez.
+    // Hız ve ilerleme yazıldığı takımındır: takım değişince boşalır, satır kaydedilmez.
     await satir.getByRole('button', { name: / Takım: Freze/ }).press('Enter');
     await girdi.selectOption('Matkap');
     await girdi.press('Enter');

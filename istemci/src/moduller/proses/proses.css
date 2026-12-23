@@ -471,6 +471,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 /* Kesme değerleri (4409): kaydedilmemiş satırın durumu ve eylemleri; ilerlemenin birimi takıma göre değiştiği için hücrededir. */
 /* Kelime harf harf bölünmesin: sütun en uzun kelimesinden dar olmaz, sığmayınca tablo karta döner. */
 .tc-proses-kd .tc-dt-deger { overflow-wrap: break-word; }
+/* Açılan hücre sütunu genişletmez: kapanınca sütunlar kayar, basılan komşu hücre ya da düğme imlecin altından çıkar ve tıklama boşa gider. */
+.tc-proses-kd .tc-dt-girdi { inline-size: 0; min-inline-size: 100%; }
 .tc-proses-kd [data-kip="kart"] .tc-tablo td > .tc-dt-deger[data-acilir], .tc-proses-kd .tc-dt-deger[data-acilir] .tc-dt-metin { min-width: min-content; }
 .tc-proses-kd [data-kip="kart"] .tc-tablo td[data-sutun="takimMalzemesi"]::before { flex: 0 1 auto; overflow-wrap: normal; }
 .tc-proses-kd-durum > .tc-rozet, .tc-proses-kd-durum > .tc-dugme { margin: var(--b-1) var(--b-1) var(--b-1) 0; vertical-align: middle; }
