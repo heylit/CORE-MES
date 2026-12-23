@@ -30,6 +30,12 @@ export interface Emir { id: number; ist: Yer; parti: number }
 export interface Kayit { kayit: number; kol: number }
 export interface Teslim { id: number; surum: number }
 
+// Lotu üreten emir yalnız lot açılırken yazılır; test, var olan lotu sahibi değişmiş gibi kurar.
+export async function lotuBagla(sahip: TestVeritabani['sahip'], partiId: number, uretimEmriId: number): Promise<void> {
+  await sahip.sorgu('ALTER TABLE stok_parti DISABLE TRIGGER USER');
+  try { await sahip.sorgu('UPDATE stok_parti SET uretim_emri_id = $2 WHERE id = $1', [partiId, uretimEmriId]); } finally { await sahip.sorgu('ALTER TABLE stok_parti ENABLE TRIGGER USER'); }
+}
+
 // describe içinde bir kez çağrılır: before ve after'ı kendisi kurar.
 export function kararEksisiOrtami(onek: string) {
   let ortam: TestVeritabani | undefined;

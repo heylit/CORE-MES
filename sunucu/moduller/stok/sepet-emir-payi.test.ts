@@ -15,6 +15,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+import { lotuBagla } from './karar-eksisi-ortak.test.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { alinabilirDonenler, hareketYaz } from './sorgular.ts';
 import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
@@ -843,6 +844,28 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
     `SELECT b.parti_id AS p, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE k.firma_id = $1 AND b.malzeme_id = $2 AND b.miktar <> 0 GROUP BY b.parti_id ORDER BY b.parti_id`, [firmaId, hm])).map((x) => [x.p, Number(x.m)]);
   if (paket === 'kol') {
+  // X'in 4 şartlı parçası depodadır; gidiş onu oradan alır.
+  const sartliDepoda = async (g: { ilk?: Emir } = {}): Promise<Emir> => {
+    const x = await emir(4, g.ilk === undefined ? { hammadde: 40 } : { ist: { ...g.ilk.ist, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SMK${String(sira += 1)}`, 'Tezgah', g.ilk.ist.id]) }, parti: g.ilk.parti });
+    await sartliya(x, x.ist.konum, 'serbest', 'sartli', 4, x.id);
+    await teslimEt(x, 4, { kaliteDurumu: 'sartli' });
+    return x;
+  };
+  const sartliya = (e: Emir, konumId: number, kaynak: 'serbest' | 'sartli', hedef: 'sartli' | 'red', miktar: number, uretimEmriId: number | null) => o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+    malzemeId: hm, konumId, partiId: e.parti, statuId: statu.get(10)!, kaynak, hedef, miktar: BigInt(miktar * 1000), uretimEmriId, aciklama: 'ORN' }));
+  test('4835: lotu bir emrin olan şartlı parça depodan fasona gider', async () => {
+    await yeniIstasyon();
+    const x = await sartliDepoda();
+    await lotuBagla(o().sahip, x.parti, (await emir(1)).id);
+    assert.equal(await fasonaGonder(await kismiFason(x, 2, await fasonFirma()), 2), 0);
+  });
+  test('4835: şartlı parçası depodan emirsiz çıkan emir, öteki emrin parçasını fasona gönderemez', async () => {
+    await yeniIstasyon();
+    const x = await sartliDepoda();
+    await sartliDepoda({ ilk: x });
+    await sartliya(x, depo.konum, 'sartli', 'red', 3, null);
+    assert.equal(await fasonaGonder(await kismiFason(x, 2, await fasonFirma()), 2), 1);
+  });
   for (const once of [true, false]) {
     test(`4756: kol ${once ? 'üretimden önce' : 'teslim alındıktan sonra'} ayrılır; ana emrin teslim alınan parçasını görür ve düşer, hayalet stok kalmaz`, async () => {
       await yeniIstasyon();
