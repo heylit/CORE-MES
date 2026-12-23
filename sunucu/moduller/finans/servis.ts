@@ -391,7 +391,7 @@ async function iadeDenetle(db: Db, g: G<typeof belgeEkleGovdesi>): Promise<Belge
 export type SiparisOzetiCozucusu = (db: Db, id: number) => Promise<{ durum: string; firmaId: number } | null>;
 let siparisOzetiCozucu: SiparisOzetiCozucusu | null = null;
 export function siparisOzetiCozucusuKaydet(cozucu: SiparisOzetiCozucusu | null): void { siparisOzetiCozucu = cozucu; }
-export type SatisSiparisleriCozucusu = (db: Db, firmaId: number) => Promise<SatisSiparisi[]>;
+export type SatisSiparisleriCozucusu = (db: Db, firmaId: number) => Promise<Omit<SatisSiparisi, 'faturaKalani'>[]>;
 let satisSiparisleriCozucu: SatisSiparisleriCozucusu | null = null;
 export function satisSiparisleriCozucusuKaydet(cozucu: SatisSiparisleriCozucusu | null): void { satisSiparisleriCozucu = cozucu; }
 // Sevkiyat siparişler üzerinden aynı döngüye girer; sevk işi özeti de kablolamada kaydedilir.
@@ -412,7 +412,9 @@ export async function satisSevkleriOku(db: Db, siparisId: number): Promise<{ sev
 // Satış formundaki sipariş seçimi (FNS-66'nın kabul ettiği siparişler).
 export async function satisSiparisleri(db: Db, firmaId: number): Promise<{ siparisler: SatisSiparisi[] }> {
   if (satisSiparisleriCozucu === null) throw new Error('Satış siparişleri çözücüsü kayıtlı değil (kablolama).');
-  return { siparisler: await satisSiparisleriCozucu(db, firmaId) };
+  const siparisler = await satisSiparisleriCozucu(db, firmaId);
+  const kalanlar = new Map((await sorgular.siparisFaturaKalanlari(db, siparisler.map((s) => s.id))).map(({ siparisId, ...k }) => [siparisId, k]));
+  return { siparisler: siparisler.map((s) => ({ ...s, faturaKalani: kalanlar.get(s.id) ?? null })) };
 }
 
 // FNS-66: sipariş siparişler modülünden okunur; bulunmayan sipariş alan hatasıdır. Çözücü kayıtlı değilse bağ denetlenmeden yazılmaz.

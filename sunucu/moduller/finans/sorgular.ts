@@ -740,12 +740,12 @@ export interface BeklenenTahsilatSatiri {
   id: number; siparisId: number; siparisNo: string; firmaId: number; paraBirimi: string; tutar: string; faturalanan: string; kalan: string; kalanTl: string | null;
   sevkTarihi: string; sevkKaynagi: 'termin' | 'plan' | 'gercek'; vadeGun: number; vade: string; baskaParaBirimi: boolean;
 }
+const SIPARIS_FATURALANAN = `COALESCE((SELECT sum(CASE WHEN b.tur = 'iade' THEN -b.toplam ELSE b.toplam END) FROM finans_belge b
+                       WHERE b.siparis_id = t.siparis_id AND b.durum <> 'iptal' AND b.para_birimi = t.para_birimi
+                         AND ((b.yon = 'gelir' AND b.tur = 'fatura') OR (b.yon = 'gider' AND b.tur = 'iade'))), 0)`;
 export const beklenenTahsilatlar = (db: Db, bugun: string) => db.sorgu<BeklenenTahsilatSatiri>(
   `WITH f AS (
-     SELECT t.id,
-            COALESCE((SELECT sum(CASE WHEN b.tur = 'iade' THEN -b.toplam ELSE b.toplam END) FROM finans_belge b
-                       WHERE b.siparis_id = t.siparis_id AND b.durum <> 'iptal' AND b.para_birimi = t.para_birimi
-                         AND ((b.yon = 'gelir' AND b.tur = 'fatura') OR (b.yon = 'gider' AND b.tur = 'iade'))), 0) AS faturalanan,
+     SELECT t.id, ${SIPARIS_FATURALANAN} AS faturalanan,
             EXISTS (SELECT 1 FROM finans_belge b WHERE b.siparis_id = t.siparis_id AND b.durum <> 'iptal' AND b.para_birimi <> t.para_birimi) AS baska
        FROM finans_beklenen_tahsilat t)
    SELECT t.id, t.siparis_id AS "siparisId", t.siparis_no AS "siparisNo", t.firma_id AS "firmaId", rtrim(t.para_birimi) AS "paraBirimi", t.tutar::text AS tutar,
@@ -756,6 +756,10 @@ export const beklenenTahsilatlar = (db: Db, bugun: string) => db.sorgu<BeklenenT
      FROM finans_beklenen_tahsilat t JOIN f ON f.id = t.id
     WHERE t.tutar - f.faturalanan > 0
     ORDER BY t.vade, t.id LIMIT 500`, [bugun]);
+// Fatura formunun kalanı: yukarıdaki listenin aksine kalanı sıfır ya da eksi olan sipariş de döner.
+export const siparisFaturaKalanlari = (db: Db, siparisIdler: readonly number[]) => db.sorgu<{ siparisId: number; paraBirimi: string; kalan: string }>(
+  `SELECT t.siparis_id AS "siparisId", rtrim(t.para_birimi) AS "paraBirimi", (t.tutar - ${SIPARIS_FATURALANAN})::numeric(18,2)::text AS kalan
+     FROM finans_beklenen_tahsilat t WHERE t.siparis_id = ANY($1::int[])`, [siparisIdler]);
 // Borç B15: firmaya yapılmış, iptal edilmemiş ve faturaya dağıtılmamış ödemelerin TL toplamı (avans); firma başına.
 export const firmaAvanslari = (db: Db, firmaIdler: readonly number[]) => db.sorgu<{ firmaId: number; tl: string }>(
   `SELECT o.firma_id AS "firmaId",

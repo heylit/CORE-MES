@@ -15,7 +15,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { onayBekleyenSiparisler, siparisDegistiDinle, siparisinSatirOzetleri, siparisSatiriOzetleri } from './disari.ts';
-import type { BeklenenTahsilatlarCevabi } from '#paylasilan/sozlesme/finans.ts';
+import type { BeklenenTahsilatlarCevabi, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import { kablola } from '../../kablolama.ts';
 import { satisSevkleriCozucusu } from '../finans/disari.ts';
 import { siparisinSevkleri } from '../sevkiyat/disari.ts';
@@ -873,8 +873,20 @@ describe('siparisler (gerçek PostgreSQL, gerçek giriş)', () => {
     const f1 = await fatura(500);
     assert.equal(f1.statusCode, 200, f1.body);
     assert.deepEqual([(await satiri(a.id))?.faturalanan, (await satiri(a.id))?.kalan], ['600.00', '900.00']);
-    assert.equal((await fatura(750)).statusCode, 200);
+    // 4832: fatura formunun kalanı listeden farklı olarak tamamı faturalanan ve aşılan siparişte de gelir; toplamı bilinmeyende null.
+    const formKalani = async (id: number, firmaId = musteriId) =>
+      (await oku(yonetici, `/finans/satis-siparisleri?firmaId=${firmaId}`)).json<SatisSiparisleriCevabi>().siparisler.find((x) => x.id === id)?.faturaKalani;
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '900.00' });
+    const f2 = await fatura(750);
+    assert.equal(f2.statusCode, 200, f2.body);
     assert.equal(await satiri(a.id), undefined);
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '0.00' });
+    const f3 = await fatura(100);
+    assert.equal(f3.statusCode, 200, 'uyarı kaydı durdurmaz');
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '-120.00' });
+    const f3Belge = f3.json<{ belge: { id: number; surum: number } }>().belge;
+    assert.equal((await gonder(yonetici, `/finans/belgeler/${f3Belge.id}/iptal`, { surum: f3Belge.surum, neden: 'Deneme' })).statusCode, 200);
+    assert.deepEqual(await formKalani(a.id), { paraBirimi: 'TRY', kalan: '0.00' }, 'iptal edilen fatura düşülmez');
     // Kapanan sipariş kalır; iptal edilen siparişin satırı silinir.
     const k = await gonder(yonetici, `/siparisler/${b.id}/kapat`, { surum: b.surum, neden: 'Deneme kapanış (SIP-41)' });
     assert.equal(k.statusCode, 200, k.body);

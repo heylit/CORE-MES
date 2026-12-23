@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { Belge } from '#paylasilan/sozlesme/finans.ts';
+import type { Belge, SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -211,8 +211,9 @@ describe('finans satış faturası bağı ve iade (gerçek PostgreSQL)', () => {
     await siparis('taslak', f);
     await siparis('iptal', f);
     await siparis('onayli', baskaFirma);
-    const c = tamam(await istek<{ siparisler: { id: number; durum: string }[] }>('GET', `/finans/satis-siparisleri?firmaId=${f}`));
+    const c = tamam(await istek<SatisSiparisleriCevabi>('GET', `/finans/satis-siparisleri?firmaId=${f}`));
     assert.deepEqual(c.siparisler.map((x) => [x.id, x.durum]).sort((x, y) => Number(x[0]) - Number(y[0])), [[onayli, 'onayli'], [kapandi, 'kapandi']]);
+    assert.deepEqual(c.siparisler.map((x) => x.faturaKalani), [null, null], 'toplamı bilinmeyen siparişin kalanı sıfır değil boştur (4832)');
     assert.equal((await istek('GET', '/finans/satis-siparisleri')).durum, 400);
     // 302 a: siparişin sevkleri Sevkiyat'tan gelir; emri olmayan siparişte liste boştur, sipariş zorunludur.
     assert.deepEqual(tamam(await istek<{ sevkler: unknown[] }>('GET', `/finans/satis-sevkleri?siparisId=${onayli}`)), { sevkler: [] });
