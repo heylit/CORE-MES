@@ -52,7 +52,7 @@ export function Yapilacaklar(o: IkEkranOzellikleri) {
     if (e.tur === 'izin-karar') {
       const l = depo.al(e.izin) as Izin | null;
       if (l) void yaz(() => komut.kaydet({ ...l, durum: e.durum, karar: gunMetni(bugunGece()) }), e.durum === 'Onaylandı' ? 'İzin onaylandı.' : 'İzin reddedildi.');
-    } else if (e.tur === 'git') git(e.gorunum as IkGorunum, e.kimlik);
+    } else if (e.tur === 'git') git(e.gorunum as IkGorunum, e.kimlik ?? e.ay);
     else if (e.tur === 'gorusme-degerlendir') { const g = depo.al(e.gorusme); const aday = g?.['candId']; if (typeof aday === 'string') git('aday', aday); }
     else git('ayarlar');
   };
