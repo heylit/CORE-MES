@@ -1,6 +1,7 @@
 // 4640: üretim hedefi tek hesaptır. Üretim Terminali (vardiya hedefi, 4637) ve Üretim > Günlük Hedef sayfası (plan yerleşiminden
 // günlük hedef, iş başlayınca kesinleşen hedef) aynı fonksiyonu kullanır; iki ekranda aynı iş için farklı sayı çıkmasın (fark 4).
 // Saf ve deterministiktir: aynı girdiyle her açılışta aynı sayı; hedef kayda yazılmaz.
+import type { IsHedefi, KaynakHedefi } from './sozlesme/gunluk-hedef.ts';
 import type { PanoMakineDurumu, UretimPanosuCevabi } from './sozlesme/uretim-panosu.ts';
 
 export type An = string | number | Date;
@@ -100,15 +101,38 @@ const topla = (l: readonly (number | null)[]): number | null => {
   const dolu = l.filter((x): x is number => x !== null);
   return dolu.length === 0 ? null : dolu.reduce((a, b) => a + b, 0);
 };
+
+// Hedefle karşılaştırılan yapılan (4953): yalnız planda olup hedefi hesaplanan işler. Plan dışı işin ve planda olup hedefi çıkmayan işin
+// adedi ayrı döner, orana girmez (Sapmalar'ın AR-AN-10 ve haftalık raporun kuralı). İş, o gün herhangi bir kaynakta plan yeri varsa plandadır:
+// plandakinden başka makinede yapılan parça plan dışı sayılmaz. Plan dışı işin önde olması plandaki işin gerisini de gizlemez (planaGore).
+export interface HedefToplami { planlanan: number | null; kesin: number | null; yapilan: number; planDisi: number; hedefsiz: number; planaGore: number | null }
+export function hedefSayaci(
+  kaynaklar: readonly Pick<KaynakHedefi, 'tur' | 'isler'>[], tur: KaynakHedefi['tur'], hedefi: (i: IsHedefi) => number | null = (i) => i.planlanan,
+): (isler: readonly IsHedefi[]) => HedefToplami {
+  const planda = new Set(kaynaklar.flatMap((k) => k.isler).filter((i) => !i.planDisi || i.planlanan !== null).map((i) => i.isEmriId));
+  const hedefli = new Set(kaynaklar.filter((k) => k.tur === tur).flatMap((k) => k.isler).filter((i) => hedefi(i) !== null).map((i) => i.isEmriId));
+  const yapilan = (l: readonly IsHedefi[]): number => l.reduce((t, i) => t + i.yapilan, 0);
+  return (isler) => {
+    const plandaki = isler.filter((i) => planda.has(i.isEmriId));
+    return {
+      planlanan: topla(plandaki.map((i) => i.planlanan)), kesin: topla(plandaki.map((i) => i.kesin)),
+      yapilan: yapilan(plandaki.filter((i) => hedefli.has(i.isEmriId))),
+      planDisi: yapilan(isler.filter((i) => !planda.has(i.isEmriId))), hedefsiz: yapilan(plandaki.filter((i) => !hedefli.has(i.isEmriId))),
+      planaGore: topla(plandaki.map((i) => i.planaGore)),
+    };
+  };
+}
+
 export function panoOzeti(b: PanoBolumleri): UretimPanosuCevabi['ozet'] {
   const durumda = (d: PanoMakineDurumu): number => b.makine?.durumlar.filter((x) => x.durum === d).length ?? 0;
-  const makineHedefleri = b.hedef?.kaynaklar.filter((k) => k.tur === 'makine') ?? [];
+  const kaynaklar = b.hedef?.kaynaklar ?? [];
+  const hedef = hedefSayaci(kaynaklar, 'makine')(kaynaklar.filter((k) => k.tur === 'makine').flatMap((k) => k.isler));
   return {
     makine: b.makine === null ? null : {
       toplam: b.makine.durumlar.length, calisiyor: durumda('calisiyor'), plansizDurus: durumda('durdu'), planliDurus: durumda('planli-durus'),
       acikCagri: b.makine.cagrilar.length, yukseltilenCagri: b.makine.cagrilar.filter((c) => c.yukseltildi).length, arizali: b.makine.durumlar.filter((d) => d.hal === 'ariza').length,
     },
-    hedef: b.hedef === null ? null : { planlanan: topla(makineHedefleri.map((k) => k.planlanan)), yapilan: makineHedefleri.reduce((t, k) => t + k.yapilan, 0) },
+    hedef: b.hedef === null ? null : { planlanan: hedef.planlanan, yapilan: hedef.yapilan, planDisi: hedef.planDisi, hedefsiz: hedef.hedefsiz },
     sapma: b.sapma === null ? null : { is: b.sapma.isler.length, olay: b.sapma.olaylar.length + b.sapma.eksikIsler.length },
     hazirlik: b.hazirlik === null ? null : { eksikIs: b.hazirlik.isler.filter((i) => i.eksik > 0).length, uyariliIs: b.hazirlik.isler.filter((i) => i.eksik === 0 && i.uyari > 0).length },
     bakim: b.bakim === null ? null : { ariza: b.bakim.arizalar.length, geciken: b.bakim.planlar.filter((p) => p.durum === 'gecikti').length },

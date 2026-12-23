@@ -16,7 +16,7 @@ export const isHedefiSemasi = z.object({
   parcaAd: z.string().nullable(),
   opNo: z.number().int(),
   opAd: z.string(),
-  // Bu kaynakta o güne düşen plan yeri; plan dışı çalışan işte null.
+  // Bu kaynakta o güne düşen plan yeri; plan dışı çalışan işte ve gün içinde plandan kalkan işte null.
   planBaslangic: zamanSemasi.nullable(),
   planBitis: zamanSemasi.nullable(),
   durum: z.enum(IS_HEDEFI_DURUMLARI),

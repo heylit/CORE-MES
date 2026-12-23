@@ -33,6 +33,10 @@ const kaynak = (ek: Partial<KaynakHedefi>): KaynakHedefi => ({
   tur: 'makine', id: 1, kod: 'ORN-M1', ad: 'ORN', istasyon: null, isMerkeziId: null, vardiya: null, vardiyaDk: null, planlanan: 10, kesin: null, yapilan: 4, planaGore: null, doluluk: null,
   makineler: [], isler: [], neden: null, ...ek,
 });
+const pay = (isEmriId: number, planlanan: number | null, yapilan: number, ek: Partial<KaynakHedefi['isler'][number]> = {}): KaynakHedefi['isler'][number] => ({
+  isEmriId, emirNo: 'ORN-1', parcaNo: null, parcaAd: null, opNo: 10, opAd: 'Freze', planBaslangic: null, planBitis: null, durum: 'calisiyor', baslama: null,
+  planlanan, kesin: null, yapilan, planaGore: null, planDisi: false, neden: null, ...ek,
+});
 
 describe('üretim panosu: bölüm kapıları', () => {
   const bolumler = (islem: string): string[] => (['pano', 'sapma', 'hazirlik', 'bakim'] as const).filter((b) => bolumAcikMi(b, [islem]));
@@ -157,14 +161,14 @@ describe('üretim panosu: sıra, dikkat ve özet', () => {
     assert.deepEqual(panoOzeti({ makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null }), { makine: null, hedef: null, sapma: null, hazirlik: null, bakim: null });
     const o = panoOzeti({
       makine: makine([{ durum: 'calisiyor' }, { durum: 'durdu', hal: 'ariza' }, { durum: 'planli-durus' }, {}]), sapma, bakim: null, hazirlik: hazirlik({ uyari: 1 }),
-      hedef: { kaynaklar: [kaynak({}), kaynak({ id: 2, planlanan: null, yapilan: 1 }), kaynak({ tur: 'kisi', id: 3, planlanan: 10, yapilan: 4 })] },
+      hedef: { kaynaklar: [kaynak({ isler: [pay(5, 10, 4)] }), kaynak({ id: 2, isler: [pay(6, null, 1)] }), kaynak({ tur: 'kisi', id: 3, isler: [pay(5, 10, 4)] })] },
     });
     assert.deepEqual(o.makine, { toplam: 4, calisiyor: 1, plansizDurus: 1, planliDurus: 1, acikCagri: 0, yukseltilenCagri: 0, arizali: 1 });
-    assert.deepEqual([o.hedef, o.sapma, o.hazirlik, o.bakim], [{ planlanan: 10, yapilan: 5 }, { is: 1, olay: 1 }, { eksikIs: 0, uyariliIs: 1 }, null]);
-    assert.deepEqual(panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ planlanan: null, yapilan: 0 })] } }).hedef, { planlanan: null, yapilan: 0 });
+    assert.deepEqual([o.hedef, o.sapma, o.hazirlik, o.bakim], [{ planlanan: 10, yapilan: 4, planDisi: 0, hedefsiz: 1 }, { is: 1, olay: 1 }, { eksikIs: 0, uyariliIs: 1 }, null]);
+    assert.deepEqual(panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ planlanan: null, yapilan: 0 })] } }).hedef, { planlanan: null, yapilan: 0, planDisi: 0, hedefsiz: 0 });
   });
   test('günün neti eksiye düşse de özet cevap şemasından geçer', () => {
-    const o = panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ yapilan: 1 }), kaynak({ id: 2, yapilan: -3 })] } });
+    const o = panoOzeti({ makine: null, sapma: null, bakim: null, hazirlik: null, hedef: { kaynaklar: [kaynak({ isler: [pay(5, 10, 1)] }), kaynak({ id: 2, isler: [pay(6, 10, -3)] })] } });
     assert.equal(uretimPanosuCevabi.shape.ozet.parse(o).hedef?.yapilan, -2);
   });
 });
