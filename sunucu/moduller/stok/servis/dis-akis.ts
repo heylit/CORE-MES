@@ -1075,5 +1075,5 @@ export async function sevkKalemiKabulu(db: Db, kisiId: number, s: MalKabulKomutu
   if (k.kaynak === 'alim' && k.siparisSatiriId !== null && (s.siparisSatirId === undefined || Number(s.siparisSatirId) !== k.siparisSatiriId)) {
     throw dogrulama('Bu kalem başka bir sipariş satırının alımıdır.', `${alan}.sevkKalemiId`);
   }
-  await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(binde(s.miktar)), malKabulSatirId);
+  await depoKabuluYaz(db, kisiId, k.kalemId, bindenMetin(binde(s.miktar)), malKabulSatirId, s.siparisSatirId === undefined ? undefined : Number(s.siparisSatirId));
 }
