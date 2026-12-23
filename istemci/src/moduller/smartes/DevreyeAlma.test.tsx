@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { DevreyeAdimi, DevreyeAraParca, DevreyeGeriAlmaOnizlemesi, DevreyeGirdisi, DevreyeListeSatiri, DevreyeOnizlemesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { DevreyeAdimi, DevreyeAraParca, DevreyeGeriAlmaOnizlemesi, DevreyeGirdisi, DevreyeIstegi, DevreyeListeSatiri, DevreyeOnizlemesi } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DevreyeAlma } from './DevreyeAlma.tsx';
 import { DevreyeAlmaEmri } from './DevreyeAlmaEmri.tsx';
 import { DevreyeKayitlari } from './DevreyeKayitlari.tsx';
 import { BOS_SECIM, farkiDegistir, gecerliAdet, girdiyiDegistir, kayitSatirlari, oniDegistir, sayimSonucu, secimSorgusu, yazGovdesi, yazmaEngeli, yazmaOzeti, type DevreyeCevaplari } from './devreye-alma.ts';
 
-const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, kalan: false, engel: null };
+const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, kalan: false, onayBekliyor: false, engel: null };
 const ADIM: DevreyeAdimi = { isEmriId: 71, opNo: 10, ad: 'Torna', smartes: 100, core: 100, bekleyen: 0, fark: 0, reddedilen: 0, secilen: 0, engel: null };
 const GIRDI: DevreyeGirdisi = {
   isEmriId: 71, opNo: 10, adimAd: 'Torna', malzemeId: 3, kod: 'ORN-HM-1', ad: 'ORN çubuk', birim: 'kg', onerilen: 100, adet: 100, ihtiyac: '100', verilen: '12.5', miktar: '87.5',
@@ -29,14 +29,14 @@ const ONIZLEME: DevreyeOnizlemesi = {
   ],
   girdiler: [GIRDI], araParcalar: [ON, { ...ON, isEmriId: 73, opNo: 30, oncekiOpNo: 20, statuAd: null, yon: 'eksik', var: 40, olmali: 65, konum: 'ORN torna', kaynaklar: [] }],
   bitmis: { isEmriId: 73, opNo: 30, adimAd: 'Torna', onerilen: 20, adet: 20, girilmis: 5, malzemeId: 6, kod: 'ORN-DZ-1', ad: 'ORN flanş', birim: 'adet', konumId: null, konum: 'ORN torna', engel: null },
-  ozet: 'a'.repeat(64),
+  ozet: 'a'.repeat(64), ikinciOnay: false, istek: null, sonRet: null,
 };
 const BITMIS = ONIZLEME.bitmis!;
 const cevap = (hammadde: DevreyeCevaplari['hammadde'], bitmis: DevreyeCevaplari['bitmis'] = 'gir'): DevreyeCevaplari => ({ hammadde, bitmis });
 const TAMAM: DevreyeOnizlemesi = { ...ONIZLEME, girdiler: [{ ...GIRDI, eksik: null }] };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizlemesi; durum?: number; yaz?: Response; sayim?: () => Response; konumlar?: [kod: string, tur: string][] } = {}) {
+function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizlemesi; durum?: number; yaz?: Response; istek?: Response; sayim?: () => Response; konumlar?: [kod: string, tur: string][] } = {}) {
   const cagrilar: { yol: string; yontem: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -44,6 +44,7 @@ function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizleme
     if (g.durum !== undefined) return json(g.durum, { kod: 'YETKI_YOK', mesaj: 'Devreye almayı yalnız yönetici yapar.' });
     if (yol.startsWith('/smartes/devreye-alma?')) return json(200, { satirlar: g.satirlar ?? [SATIR], toplam: (g.satirlar ?? [SATIR]).length, sayfa: 1, sayfaBoyu: 50 });
     if (yol.startsWith('/stok/konumlar')) return json(200, { satirlar: (g.konumlar ?? []).map(([kod, tur], i) => ({ id: 31 + i, kod, ad: null, tur, satirSayisi: 0 })) });
+    if (/\/(onaya-gonder|onayla|reddet|geri-cek)$/.test(yol)) return g.istek ?? json(200, { id: 4 });
     if (yol.endsWith('/yaz')) return g.yaz ?? json(200, { id: 3 });
     if (yol.endsWith('/sayimlari-dene')) return g.sayim?.() ?? json(200, { toplam: 0, yazilan: 0, bekleyen: 0, nedenler: [] });
     return json(200, g.onizleme ?? ONIZLEME);
@@ -59,11 +60,12 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Devreye alma listesi (4760)', () => {
   it('emir, fark ve engel nedeni görünür; emir önizlemeyi açar; arama sunucuya gider', async () => {
-    const cagrilar = sunucu({ satirlar: [SATIR, { ...SATIR, uretimEmriId: 8, emirNo: 'ORN-00008', engel: 'ORN engel' }, { ...SATIR, uretimEmriId: 9, emirNo: 'ORN-00009', kalan: true }] });
+    const cagrilar = sunucu({ satirlar: [SATIR, { ...SATIR, uretimEmriId: 8, emirNo: 'ORN-00008', engel: 'ORN engel' }, { ...SATIR, uretimEmriId: 9, emirNo: 'ORN-00009', kalan: true },
+      { ...SATIR, uretimEmriId: 10, emirNo: 'ORN-00010', onayBekliyor: true, kalan: true, engel: 'ORN geçici engel' }] });
     ac('/smartes/devreye-alma');
     const tablo = await screen.findByRole('table', { name: 'Devreye alınacak emirler' });
     expect(within(tablo).getByText('ORN engel')).toBeTruthy();
-    for (const durum of ['Hazır', 'Bekliyor', 'Kalanı var']) expect(within(tablo).getAllByText(durum)).toHaveLength(1);
+    for (const durum of ['Hazır', 'Bekliyor', 'Kalanı var', 'Onay bekliyor']) expect(within(tablo).getAllByText(durum)).toHaveLength(1);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Emir ya da SmartES no ara' }), { target: { value: ' orn-s7 ' } });
     await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma?sayfa=1&ara=orn-s7'); });
     fireEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'ORN-00007' }));
@@ -78,6 +80,113 @@ describe('Devreye alma listesi (4760)', () => {
     sunucu({ durum: 403 });
     ac('/smartes/devreye-alma');
     expect(await screen.findByText(/yalnız yönetici/)).toBeTruthy();
+  });
+});
+
+describe('Devreye almanın ikinci kişi onayı (4760)', () => {
+  const ISTEK: DevreyeIstegi = { id: 4, zaman: '2026-12-23T08:00:00Z', hazirlayanAd: 'Örnek Hazırlayan', benim: false, gerekce: 'ORN gerekçe', hammadde: 'dus', bitmisKarari: 'gir', engel: null };
+  const ISTEKLI: DevreyeOnizlemesi = { ...TAMAM, ikinciOnay: true, istek: ISTEK };
+  const dugme = (ad: string) => screen.getByRole<HTMLButtonElement>('button', { name: ad });
+  const yazilan = (cagrilar: { yol: string; yontem: string; govde: unknown }[]) => cagrilar.filter((c) => c.yontem === 'POST').map(({ yol, govde }) => ({ yol, govde }));
+
+  it('ayar açıkken düğme onaya gönderir; pencere şimdi yazılmayacağını söyler, sayım denenmez', async () => {
+    const cagrilar = sunucu({ onizleme: { ...TAMAM, ikinciOnay: true } });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('radio', { name: /hâlâ duruyor, düş/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /depoya gir\./ }));
+    expect(screen.queryByRole('button', { name: 'Onayla ve yaz' })).toBeNull();
+    fireEvent.click(dugme('Onaya gönder'));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(pencere.getByText(/Şimdi hiçbir şey yazılmaz; başka bir yönetici onaylayınca/)).toBeTruthy();
+    fireEvent.change(pencere.getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN gerekçe' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Onaya gönder' }));
+    expect(await screen.findByText('Onaya gönderildi.')).toBeTruthy();
+    expect(yazilan(cagrilar)).toEqual([
+      { yol: '/smartes/devreye-alma/7/onaya-gonder', govde: { farklar: '72:25', girdiler: '', onler: '', bitmis: '', ozet: 'a'.repeat(64), hammadde: 'dus', bitmisKarari: 'gir', gerekce: 'ORN gerekçe' } },
+    ]);
+  });
+
+  it('onaylayan hazırlayanın seçimini görür, değiştiremez; onay kendi ekranının özetiyle gider ve bekleyen sayımlar denenir', async () => {
+    const cagrilar = sunucu({ onizleme: ISTEKLI });
+    ac('/smartes/devreye-alma/7');
+    expect(await screen.findByText(/Hazırlayan: Örnek Hazırlayan · /)).toBeTruthy();
+    expect(screen.getByText('Gerekçe: ORN gerekçe')).toBeTruthy();
+    expect([screen.queryAllByRole('checkbox'), screen.queryAllByRole('textbox'), screen.queryAllByRole('combobox')]).toEqual([[], [], []]);
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    for (const m of ['Hammadde CORE stoğunda hâlâ duruyor, düş.', 'Bu parçalar CORE stoğunda yok, depoya gir.', 'Hesaba katılan: 20 parça']) expect(screen.getByText(m)).toBeTruthy();
+    expect(screen.queryByText(/girme\./)).toBeNull();
+    expect(screen.getByText('Gireceği yer: ORN torna')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Geri çek' })).toBeNull();
+    fireEvent.click(dugme('Onayla ve yaz'));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(pencere.getByText('OP 20 adedine 25 eklenecek.')).toBeTruthy();
+    fireEvent.click(pencere.getByRole('button', { name: 'Onayla ve yaz' }));
+    expect(await screen.findByText(/Devreye alındı\./)).toBeTruthy();
+    expect(yazilan(cagrilar)).toEqual([{ yol: '/smartes/devreye-alma/7/istekler/4/onayla', govde: { ozet: 'a'.repeat(64) } }, { yol: '/smartes/devreye-alma/7/sayimlari-dene', govde: {} }]);
+  });
+
+  it('reddetmek neden ister; ret nedeni hazırlayana görünür', async () => {
+    const cagrilar = sunucu({ onizleme: ISTEKLI });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reddet' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    expect(await pencere.findByText('Nedenini yazın.')).toBeTruthy();
+    expect(yazilan(cagrilar)).toEqual([]);
+    fireEvent.change(pencere.getByRole('textbox', { name: /Neden/ }), { target: { value: ' ORN adet yanlış ' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Reddet' }));
+    expect(await screen.findByText('İstek reddedildi.')).toBeTruthy();
+    expect(yazilan(cagrilar)).toEqual([{ yol: '/smartes/devreye-alma/7/istekler/4/reddet', govde: { gerekce: 'ORN adet yanlış' } }]);
+    cleanup();
+    sunucu({ onizleme: { ...TAMAM, ikinciOnay: true, sonRet: { zaman: '2026-12-23T08:00:00Z', kisiAd: 'Örnek Onaylayan', neden: 'ORN adet yanlış' } } });
+    ac('/smartes/devreye-alma/7');
+    expect(await screen.findByText(/Son istek reddedildi: .* · Örnek Onaylayan · ORN adet yanlış/)).toBeTruthy();
+  });
+
+  it('hazırlayan yalnız geri çeker', async () => {
+    const cagrilar = sunucu({ onizleme: { ...ISTEKLI, istek: { ...ISTEK, benim: true } } });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Geri çek' }));
+    expect([screen.queryByRole('button', { name: 'Onayla ve yaz' }), screen.queryByRole('button', { name: 'Reddet' }), screen.queryByRole('button', { name: 'Onaya gönder' })]).toEqual([null, null, null]);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Geri çek' }));
+    expect(await screen.findByText('İstek geri çekildi.')).toBeTruthy();
+    expect(yazilan(cagrilar)).toEqual([{ yol: '/smartes/devreye-alma/7/istekler/4/geri-cek', govde: {} }]);
+  });
+
+  it('eskimiş istek ve yetmeyen stok onaylanamaz, nedeni yazar; reddetmek açık kalır', async () => {
+    sunucu({ onizleme: { ...ISTEKLI, istek: { ...ISTEK, engel: 'ORN değişti.' } } });
+    ac('/smartes/devreye-alma/7');
+    expect(await screen.findByText('Şu an onaylanamaz: ORN değişti.')).toBeTruthy();
+    expect([dugme('Onayla ve yaz').disabled, dugme('Reddet').disabled]).toEqual([true, false]);
+    cleanup();
+    sunucu({ onizleme: { ...ONIZLEME, ikinciOnay: true, istek: ISTEK } });
+    ac('/smartes/devreye-alma/7');
+    expect(await screen.findByText('OP 10 hammaddesi yetmiyor: 7,5 kg eksik. Stok girilince onaylanabilir; girilmeyecekse reddedin.')).toBeTruthy();
+    expect(dugme('Onayla ve yaz').disabled).toBe(true);
+  });
+
+  it('T63: açık duran ekran kendiliğinden tazelenir ve onay yeni özetle gider; isteksiz ekran tazelenmez', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const g = { onizleme: ISTEKLI };
+      const cagrilar = sunucu(g);
+      ac('/smartes/devreye-alma/7');
+      fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve yaz' }));
+      g.onizleme = { ...ISTEKLI, ozet: 'b'.repeat(64) };
+      const okunan = cagrilar.length;
+      await act(() => vi.advanceTimersByTimeAsync(16_000));
+      expect(cagrilar.length).toBeGreaterThan(okunan);
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Onayla ve yaz' }));
+      await waitFor(() => { expect(yazilan(cagrilar)[0]?.govde).toEqual({ ozet: 'b'.repeat(64) }); });
+      cleanup();
+      const isteksiz = sunucu({ onizleme: TAMAM });
+      ac('/smartes/devreye-alma/7');
+      await screen.findByRole('button', { name: 'Onayla ve yaz' });
+      await act(() => vi.advanceTimersByTimeAsync(40_000));
+      expect(isteksiz).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -278,7 +387,7 @@ describe('Devreye alma önizlemesi (4760)', () => {
 
 describe('Emrin devreye alma kayıtları (4760)', () => {
   const satir = { opNo: 20, oncekiOpNo: 10, adet: 25, miktar: '12.5', malzeme: 'ORN-HM-1', birim: 'kg' };
-  const kayit = { id: 3, zaman: '2026-12-23T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: 'dus' as const, bitmisKarari: 'gir' as const, geriAlma: null,
+  const kayit = { id: 3, zaman: '2026-12-23T08:00:00Z', kisiAd: 'Örnek Kişi', onayli: false, hazirlayanAd: null, gerekce: 'ORN gerekçe', hammadde: 'dus' as const, bitmisKarari: 'gir' as const, geriAlma: null,
     satirlar: [{ ...satir, tur: 'fark' as const }, { ...satir, tur: 'girdi' as const }, { ...satir, tur: 'eksik' as const }, { ...satir, tur: 'fazla' as const }, { ...satir, tur: 'bitmis' as const }] };
   const PENCERE: DevreyeGeriAlmaOnizlemesi = { devreyeAlmaId: 3, emirNo: 'ORN-00007', engeller: [], uyarilar: [], sayilanlar: [] };
   const goster = (kayitlar: unknown[], g: { islemler?: string[]; pencere?: DevreyeGeriAlmaOnizlemesi; geriAl?: Response } = {}) => {
@@ -336,6 +445,11 @@ describe('Emrin devreye alma kayıtları (4760)', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
+  it('ikinci kişi onayıyla yazılan kayıtta hazırlayan ve onaylayan birlikte görünür', async () => {
+    goster([{ ...kayit, onayli: true, hazirlayanAd: 'Örnek Hazırlayan' }]);
+    const metin = (await screen.findByRole('table', { name: 'Devreye almalar' })).textContent ?? '';
+    for (const m of ['Hazırlayan: Örnek Hazırlayan', 'Onaylayan: Örnek Kişi']) expect(metin).toContain(m);
+  });
   it('devreye alınmamış emirde bölüm çıkmaz', async () => {
     const { container } = goster([]);
     await waitFor(() => { expect(vi.mocked(fetch)).toHaveBeenCalled(); });

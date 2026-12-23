@@ -1,5 +1,5 @@
 import type {
-  DevreyeAraParca, DevreyeBitmisKarari, DevreyeBitmisParca, DevreyeGirdisi, DevreyeHammadde, DevreyeKaydi, DevreyeKaynagi, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeYazGovdesi,
+  DevreyeAraParca, DevreyeBitmisKarari, DevreyeBitmisParca, DevreyeGirdisi, DevreyeHammadde, DevreyeIstegi, DevreyeKaydi, DevreyeKaynagi, DevreyeOnizlemesi, DevreyeSayimCevabi, DevreyeYazGovdesi,
 } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import type { KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { zamanMetni } from './gosterim.ts';
@@ -101,16 +101,20 @@ const yazilacakOnler = (d: DevreyeOnizlemesi): (DevreyeAraParca & { adet: number
 export const yazilacakBitmis = (d: DevreyeOnizlemesi): DevreyeBitmisParca | null => (d.bitmis !== null && d.bitmis.engel === null && d.bitmis.adet > 0 ? d.bitmis : null);
 
 // Yazmayı durduran ilk neden; yoksa null.
-export function yazmaEngeli(d: DevreyeOnizlemesi, { hammadde, bitmis }: DevreyeCevaplari): string | null {
+export const EKSIK_COZUMU = 'Adedi azaltın ya da satırı çıkarın.';
+// Onaylayan seçimi değiştiremez.
+export const ISTEKTE_EKSIK_COZUMU = 'Stok girilince onaylanabilir; girilmeyecekse reddedin.';
+export const istekCevaplari = (i: DevreyeIstegi): DevreyeCevaplari => ({ hammadde: i.hammadde, bitmis: i.bitmisKarari });
+export function yazmaEngeli(d: DevreyeOnizlemesi, { hammadde, bitmis }: DevreyeCevaplari, cozum = EKSIK_COZUMU): string | null {
   const girdiler = yazilacakGirdiler(d);
   const onler = yazilacakOnler(d);
   if (girdiler.length + onler.length === 0 && yazilacakBitmis(d) === null && d.adimlar.every((a) => a.secilen === 0)) return 'Yazılacak satır yok.';
   if (girdiler.length > 0 && hammadde === null) return 'Hammadde sorusunu cevaplayın.';
   if (yazilacakBitmis(d) !== null && bitmis === null) return 'Bitmiş parça sorusunu cevaplayın.';
   const g = hammadde === 'dus' ? girdiler.find((x) => x.eksik !== null) : undefined;
-  if (g !== undefined) return `OP ${String(g.opNo)} hammaddesi yetmiyor: ${birimli(g.eksik ?? '', g.birim)} eksik. Adedi azaltın ya da satırı çıkarın.`;
+  if (g !== undefined) return `OP ${String(g.opNo)} hammaddesi yetmiyor: ${birimli(g.eksik ?? '', g.birim)} eksik. ${cozum}`;
   const a = onler.find((x) => x.yetmeyen !== null);
-  return a === undefined ? null : `OP ${String(a.opNo)} önündeki fazla parça stokta bulunamadı: ${birimli(a.yetmeyen ?? '', a.birim)} eksik. Adedi azaltın ya da satırı çıkarın.`;
+  return a === undefined ? null : `OP ${String(a.opNo)} önündeki fazla parça stokta bulunamadı: ${birimli(a.yetmeyen ?? '', a.birim)} eksik. ${cozum}`;
 }
 
 // Onay penceresinin düz cümleleri: basınca tam olarak ne yazılacağı.
@@ -143,3 +147,5 @@ export function kayitSatirlari(k: DevreyeKaydi): string[] {
   });
 }
 export const geriAlmaMetni = (g: NonNullable<DevreyeKaydi['geriAlma']>): string => `Geri alındı: ${zamanMetni(g.zaman)} · ${g.kisiAd ?? 'kişi okunamadı'} · ${g.gerekce}`;
+// İkinci kişi onayıyla yazılan kayıtta iki ad da görünür.
+export const kayitKisileri = (k: DevreyeKaydi): string[] => (k.onayli ? [`Hazırlayan: ${k.hazirlayanAd ?? 'kişi okunamadı'}`, `Onaylayan: ${k.kisiAd ?? 'kişi okunamadı'}`] : [k.kisiAd ?? '—']);

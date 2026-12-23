@@ -56,6 +56,7 @@ import type {
 import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
+import { devreyeDurumlari } from './devreye-alma-farklari.ts';
 import { kapanacakEmirler, kapananEmirleriKapat } from './emir-kapanisi.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
@@ -959,6 +960,7 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
   const istasyonKodu = await istasyonKoduCozucu(db);
   const baglantiAcik = baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik';
   const gidenler = new Map((await s.gidenSatirlari(db, adimlar.filter((a) => !smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
+  const devreye = await devreyeDurumlari(db, [...smartesten]);
   const yazilamayanlar = yazilamayanOzetleri(await s.yazilamayanSayimlar(db, adimlar.map((a) => a.isEmriId)));
   const emreGore = new Map<number, (AdimRozeti & { isEmriId: number; opNo: number; ad: string; yazilamayan: YazilamayanOzeti | null })[]>();
   const alinanEmre = new Map<number, SmartesEmirDurumlariCevabi['emirler'][number]['adimlar']>();
@@ -985,7 +987,7 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
       if (alinanlar !== undefined) {
         const bagli = alinanlar.filter((a) => a.durum === 'smartesten').length;
         const neden = alinanlar.find((a) => a.neden !== null);
-        return [{ emirId: id, toplam: { durum: 'smartesten' as const, gonderilmez: null, gonderilen: 0, toplam: bagli, opNo: neden?.opNo ?? null, neden: neden?.neden ?? null }, adimlar: alinanlar }];
+        return [{ emirId: id, toplam: { durum: 'smartesten' as const, gonderilmez: null, gonderilen: 0, toplam: bagli, opNo: neden?.opNo ?? null, neden: neden?.neden ?? null }, devreye: devreye.get(id) ?? null, adimlar: alinanlar }];
       }
       const liste = emreGore.get(id);
       if (liste === undefined) return [];
@@ -994,7 +996,7 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
       const takilan = liste.filter((a) => a.durum === 'durdu' || a.durum === 'yeniden-denenecek' || a.durum === 'guncelleme-bekliyor');
       const toplam = acik.has(emirDurumu.get(id) ?? '') ? emirRozeti(liste)
         : takilan.length > 0 ? emirRozeti(takilan) : { ...emirRozeti([]), gonderilmez: 'adim-disi' as const };
-      return [{ emirId: id, toplam, adimlar: liste }];
+      return [{ emirId: id, toplam, devreye: null, adimlar: liste }];
     }),
   };
 }

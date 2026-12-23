@@ -21,7 +21,7 @@ function sahteDurumlar(page: Page) {
           smartesNo: d === null ? null : `ORN-${String(emirId)}-${String(opNo)}`, neden: d === null || d === 'gonderildi' ? null : NEDEN[d] };
       });
       return {
-        emirId,
+        emirId, devreye: null,
         toplam: durum === null
           ? { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }
           : { durum, gonderilmez: null, gonderilen: durum === 'gonderildi' ? 2 : 1, toplam: 2, opNo: durum === 'gonderildi' ? null : 20, neden: NEDEN[durum] },

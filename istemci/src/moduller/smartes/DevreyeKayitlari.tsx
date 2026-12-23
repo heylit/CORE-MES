@@ -6,7 +6,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { geriAlmaMetni, kayitSatirlari } from './devreye-alma.ts';
+import { geriAlmaMetni, kayitKisileri, kayitSatirlari } from './devreye-alma.ts';
 import { YOK, zamanMetni } from './gosterim.ts';
 import './smartes.css';
 
@@ -14,7 +14,10 @@ const GEREKCE_AZAMI = 200;
 const satirlari = (k: DevreyeKaydi): string[] => [...(k.geriAlma === null ? [] : [geriAlmaMetni(k.geriAlma)]), ...kayitSatirlari(k)];
 const SUTUNLAR: readonly Sutun<DevreyeKaydi>[] = [
   { anahtar: 'zaman', baslik: 'Devreye alındı', sabit: 'sol', kirilmaz: true, hucre: (k) => zamanMetni(k.zaman) },
-  { anahtar: 'kisi', baslik: 'Kim', hucre: (k) => k.kisiAd ?? YOK },
+  {
+    anahtar: 'kisi', baslik: 'Kim', kartTamSatir: true, csv: (k) => kayitKisileri(k).join(' '),
+    hucre: (k) => (k.onayli ? <span className="tc-gd-islem">{kayitKisileri(k).map((m) => <span key={m}>{m}</span>)}</span> : k.kisiAd ?? YOK),
+  },
   { anahtar: 'gerekce', baslik: 'Gerekçe', kartTamSatir: true, hucre: (k) => k.gerekce },
   {
     anahtar: 'yazilan', baslik: 'Ne yazıldı', kartTamSatir: true, csv: (k) => satirlari(k).join(' '),
