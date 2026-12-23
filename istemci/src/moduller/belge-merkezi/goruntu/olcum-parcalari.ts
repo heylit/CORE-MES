@@ -20,6 +20,7 @@ interface Uretici {
   gp_Pnt: new (x: number, y: number, z: number) => object;
   gp_Dir: new (x: number, y: number, z: number) => object;
   Message_ProgressRange: new () => object;
+  Interface_Static: { SetCVal(ad: string, deger: string): boolean };
   STEPControl_Writer: new () => { Transfer(s: Sekil, tur: unknown, uyum: boolean, i: object): unknown; Write(ad: string): unknown };
   STEPControl_StepModelType: { STEPControl_AsIs: unknown };
   FS: { readFile(ad: string): Uint8Array; unlink(ad: string): void };
@@ -43,8 +44,9 @@ export function dondur(s: Sekil, derece: number, kayma: V3): Sekil {
   k.SetTranslation(new oc.gp_Vec(...kayma));
   return new oc.BRepBuilderAPI_Transform(new oc.BRepBuilderAPI_Transform(s, t, true).Shape(), k, true).Shape();
 }
-export function agOku(s: Sekil): OlcumAgi {
+export function agOku(s: Sekil, birim: 'MM' | 'INCH' = 'MM'): OlcumAgi {
   const y = new oc.STEPControl_Writer();
+  oc.Interface_Static.SetCVal('write.step.unit', birim);
   y.Transfer(s, oc.STEPControl_StepModelType.STEPControl_AsIs, true, new oc.Message_ProgressRange());
   y.Write('/olcum.stp');
   const m = occt.ReadStepFile(oc.FS.readFile('/olcum.stp'), MODEL_AYARI).meshes[0]!;

@@ -34,7 +34,7 @@ export type Secim =
   | { tur: 'kenar'; kenar: Kenar }
   | { tur: 'kose'; nokta: V3 };
 
-export interface OlcuSatiri { ad: string; deger: number; birim: 'mm' | 'derece'; on?: 'Ø' | 'R'; ana?: boolean; yaklasik?: boolean }
+export interface OlcuSatiri { ad: string; deger: number; birim: 'mm' | 'derece'; on?: 'Ø' | 'R'; ana?: boolean; yaklasik?: boolean; butunler?: boolean }
 export interface OlcuSonucu { satirlar: OlcuSatiri[]; not?: string; cizgi?: readonly [V3, V3] }
 
 export const cikar = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -457,14 +457,14 @@ export function ikiliOlcu(a: Secim, b: Secim): OlcuSonucu {
   }
   if (ya.tur === 'duzlem' && yb.tur === 'duzlem') {
     const aci = darAci(ya.n, yb.n);
-    if (aci > PARALEL_DERECE) return aciSonucu('Yüzeyler arası açı', aci);
+    if (aci > PARALEL_DERECE) return { satirlar: [aciSatiri('Yüzeyler arası açı', aci)] };
     return mesafe('Yüzeyler arası', ya.p, ekle(ya.p, ya.n, nokta(cikar(yb.p, ya.p), ya.n)));
   }
   if (ya.tur === 'duzlem' || yb.tur === 'duzlem') {
     const d = ya.tur === 'duzlem' ? ya : yb as Extract<Yer, { tur: 'duzlem' }>, o = ya.tur === 'duzlem' ? yb as Exclude<Yer, { tur: 'duzlem' }> : ya;
     if (o.tur === 'eksen') {
       const aci = 90 - darAci(o.yon, d.n);
-      if (aci > PARALEL_DERECE) return aciSonucu(`${buyuk(o.ad)} ile yüzey arası açı`, aci);
+      if (aci > PARALEL_DERECE) return { satirlar: [{ ad: `${buyuk(o.ad)} ile yüzey arası açı`, deger: aci, birim: 'derece', ana: true }] };
     }
     const ayak = ekle(o.p, d.n, nokta(cikar(d.p, o.p), d.n));
     return mesafe(`${buyuk(o.ad)} ile yüzey arası`, o.p, ayak, [], o.tur === 'nokta' && o.yaklasik);
@@ -477,12 +477,13 @@ export function ikiliOlcu(a: Secim, b: Secim): OlcuSonucu {
       return mesafe(ad, ya.p, ekle(ya.p, ekle(d, ya.yon, -nokta(d, ya.yon))));
     }
     const n = birim(capraz(ya.yon, yb.yon));
-    return { satirlar: [{ ad: `${ad} açı`, deger: aci, birim: 'derece', ana: true }, { ad: 'En kısa uzaklık', deger: Math.abs(nokta(cikar(yb.p, ya.p), n)), birim: 'mm' }] };
+    return { satirlar: [aciSatiri(`${ad} açı`, aci), { ad: 'En kısa uzaklık', deger: Math.abs(nokta(cikar(yb.p, ya.p), n)), birim: 'mm' }] };
   }
   const e = (ya.tur === 'eksen' ? ya : yb) as Extract<Yer, { tur: 'eksen' }>, n = (ya.tur === 'eksen' ? yb : ya) as Extract<Yer, { tur: 'nokta' }>;
   return mesafe(`${buyuk(n.ad)} ile ${e.ad} arası`, n.p, ekle(e.p, e.yon, nokta(cikar(n.p, e.p), e.yon)), [], n.yaklasik);
 }
-const aciSonucu = (ad: string, aci: number): OlcuSonucu => ({ satirlar: [{ ad, deger: aci, birim: 'derece', ana: true }] });
+// İki yüzey ya da iki doğru 180'e tamamlayan iki açı yapar; hangisinin parçanın iç açısı olduğu buradan bilinmez, ikisi de yazılır.
+const aciSatiri = (ad: string, aci: number): OlcuSatiri => ({ ad, deger: aci, birim: 'derece', ana: true, ...(90 - aci > PARALEL_DERECE ? { butunler: true } : {}) });
 
 export function ayniSecim(a: Secim, b: Secim): boolean {
   if (a.tur === 'yuz' && b.tur === 'yuz') return a.ag === b.ag && a.yuz === b.yuz && a.yuzey.tur !== 'egri';
@@ -490,17 +491,20 @@ export function ayniSecim(a: Secim, b: Secim): boolean {
   return a.tur === 'kose' && b.tur === 'kose' && uzaklik(a.nokta, b.nokta) < 1 / KAYNAK;
 }
 
-// Ana ölçünün modeldeki yazı yeri: ölçü çizgisinin ortası, çizgi yoksa son seçilen yer.
-export function etiketYeri(secimler: readonly Secim[], sonuc: OlcuSonucu): V3 | null {
+// Ana ölçünün modeldeki yazı yeri: ölçü çizgisinin ortası, çizgi yoksa son seçilen yer. ustunde: yazı bu noktaların hepsinin
+// yukarısında durur, seçilen halkaları örtmez.
+export function etiketYeri(secimler: readonly Secim[], sonuc: OlcuSonucu): { yer: V3; ustunde: readonly V3[] } | null {
   const s = secimler[secimler.length - 1];
   if (s === undefined || !sonuc.satirlar.some((x) => x.ana)) return null;
-  if (sonuc.cizgi) return ekle(sonuc.cizgi[0], cikar(sonuc.cizgi[1], sonuc.cizgi[0]), 0.5);
-  return s.tur === 'yuz' ? s.nokta : yeri(s, false).p;
+  const ustunde = secimler.flatMap((x) => (x.tur === 'kenar' && x.kenar.sekil.tur === 'cember' ? x.kenar.noktalar : []));
+  if (sonuc.cizgi) return { yer: ekle(sonuc.cizgi[0], cikar(sonuc.cizgi[1], sonuc.cizgi[0]), 0.5), ustunde: [...ustunde, ...sonuc.cizgi] };
+  return { yer: s.tur === 'yuz' ? s.nokta : yeri(s, false).p, ustunde };
 }
 
 // mm en çok üç, derece en çok iki basamak; yaklaşık değer iki basamakla ve işaretiyle.
 export function olcuMetni(s: OlcuSatiri): string {
   const basamak = s.birim === 'derece' || s.yaklasik ? 2 : 3;
   const d = (Math.abs(s.deger) < 5e-4 ? 0 : s.deger).toLocaleString('tr-TR', { minimumFractionDigits: s.birim === 'mm' ? 2 : 0, maximumFractionDigits: basamak });
+  if (s.butunler) return `${d}° (${(180 - s.deger).toLocaleString('tr-TR', { maximumFractionDigits: basamak })}°)`;
   return `${s.yaklasik ? '≈ ' : ''}${s.on ?? ''}${d}${s.birim === 'mm' ? ' mm' : '°'}`;
 }

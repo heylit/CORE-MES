@@ -21,7 +21,7 @@ interface Kurulum {
   isik: DirectionalLight;
   kare: number;
   // Ölçü etiketinin CAD koordinatındaki yeri; her karede ekrana izdüşürülür.
-  etiket: { ic: Object3D; yer: V3 } | null;
+  etiket: { ic: Object3D; yer: V3; ustunde: readonly V3[] } | null;
 }
 
 // Bu kadar pikselden çok kayan basış modeli çevirmektir, seçim değildir.
@@ -89,9 +89,11 @@ export function Model3B({ veri, bicim }: { veri: Uint8Array; bicim: ModelBicimi 
       cizer.render(sahne, kamera);
       const e = etiketRef.current;
       if (e !== null && k.etiket !== null) {
-        const p = k.etiket.ic.localToWorld(new Vector3(...k.etiket.yer)).project(kamera);
+        const { ic, yer, ustunde } = k.etiket;
+        const ekranda = (v: V3) => ic.localToWorld(new Vector3(...v)).project(kamera);
+        const p = ekranda(yer), ust = ustunde.reduce((y, v) => Math.max(y, ekranda(v).y), p.y);
         e.style.setProperty('--e-x', `${String(Math.round(((p.x + 1) / 2) * el.clientWidth))}px`);
-        e.style.setProperty('--e-y', `${String(Math.round(((1 - p.y) / 2) * el.clientHeight))}px`);
+        e.style.setProperty('--e-y', `${String(Math.round(((1 - ust) / 2) * el.clientHeight))}px`);
         e.hidden = p.z > 1;
       }
     };
@@ -158,7 +160,7 @@ export function Model3B({ veri, bicim }: { veri: Uint8Array; bicim: ModelBicimi 
     const s = secimSonucu(secimler), cizgi = s?.cizgi ?? null, yer = s === null ? null : etiketYeri(secimler, s);
     const g = vurguKur(olcumKaynagi, secimler, [renk(stil, '--sahne3b-vurgu', false), renk(stil, '--sahne3b-turuncu', false)], cizgi, renk(stil, '--sahne3b-kirmizi', false));
     olcumKaynagi.ic.add(g);
-    if (yer) k.etiket = { ic: olcumKaynagi.ic, yer };
+    if (yer) k.etiket = { ic: olcumKaynagi.ic, ...yer };
     return () => { k.etiket = null; olcumKaynagi.ic.remove(g); vurguBirak(g); };
   }, [olcumKaynagi, secimler]);
 

@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Page } from '@playwright/test';
-import { ozellikliParcaStep } from '../sunucu/moduller/geometri/test-ortak.ts';
+import { montajStep, ozellikliParcaStep } from '../sunucu/moduller/geometri/test-ortak.ts';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4855: Çizim Merkezi'nde STEP modelin üstünde ölçü alma. Belge ve dosya yanıtı yönlendirilir (ORN-); model sentetik parçadır (60x30x20,
@@ -20,11 +20,11 @@ const STL = 'solid orn\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 
 let step = '';
 test.beforeAll(async () => { step = await ozellikliParcaStep(); });
 
-async function ac(page: Page, tur: 'step' | 'stl' = 'step') {
+async function ac(page: Page, tur: 'step' | 'stl' = 'step', icerik = tur === 'step' ? step : STL) {
   await page.route('**/api/cizimler/10**', (r) => {
     const yol = new URL(r.request().url()).pathname.replace('/api', '');
     if (yol === '/cizimler/10') return r.fulfill({ json: belge(tur) });
-    if (yol === '/cizimler/10/revizyonlar/100/dosya') return r.fulfill({ body: tur === 'step' ? step : STL, contentType: 'application/octet-stream' });
+    if (yol === '/cizimler/10/revizyonlar/100/dosya') return r.fulfill({ body: icerik, contentType: 'application/octet-stream' });
     return r.fulfill({ status: 404, json: { kod: 'BULUNAMADI', mesaj: 'ORN yok' } });
   });
   await page.goto('/cizimler/belge/10');
@@ -32,18 +32,22 @@ async function ac(page: Page, tur: 'step' | 'stl' = 'step') {
 }
 
 // CAD noktasının sahnedeki yeri (Model3B cercevele ile aynı kamera).
-async function tikla(page: Page, p: readonly [number, number, number]) {
+async function ekranYeri(page: Page, p: readonly [number, number, number], [bx, by, bz]: readonly [number, number, number] = [60, 30, 20]) {
   const sahne = page.getByRole('img', { name: 'Üç boyutlu model' });
   await sahne.scrollIntoViewIfNeeded();
   const k = (await sahne.boundingBox())!;
   const kamera = new PerspectiveCamera(35, k.width / k.height, 0.1, 10000);
-  const merkez = new Vector3(30, 10, -15), r = new Vector3(60, 20, 30).length() / 2;
+  const merkez = new Vector3(bx / 2, bz / 2, -by / 2), r = new Vector3(bx, bz, by).length() / 2;
   const dikey = (35 * Math.PI) / 360, yatay = Math.atan(Math.tan(dikey) * kamera.aspect);
   kamera.position.copy(merkez).add(new Vector3(1.4, 1, 1.8).normalize().multiplyScalar((r / Math.sin(Math.min(dikey, yatay))) * 1.15));
   kamera.lookAt(merkez);
   kamera.updateMatrixWorld();
   const v = new Vector3(p[0], p[2], -p[1]).project(kamera);
-  await page.mouse.click(k.x + ((v.x + 1) / 2) * k.width, k.y + ((1 - v.y) / 2) * k.height);
+  return { x: k.x + ((v.x + 1) / 2) * k.width, y: k.y + ((1 - v.y) / 2) * k.height };
+}
+async function tikla(page: Page, p: readonly [number, number, number], kutu?: readonly [number, number, number]) {
+  const e = await ekranYeri(page, p, kutu);
+  await page.mouse.click(e.x, e.y);
 }
 
 test('tek yer kendi ölçüsünü, ikinci yer aradaki ölçüyü verir; üçüncü yer yeniden başlar', async ({ page }) => {
@@ -63,6 +67,9 @@ test('tek yer kendi ölçüsünü, ikinci yer aradaki ölçüyü verir; üçünc
   await expect(kutu.locator('.tc-cz-olcu-ana')).toContainText('20,00 mm');
   await expect(page.locator('.tc-cz-olcu-etiket')).toHaveText('20,00 mm');
   expect(await tasmaOlc(page)).toEqual({ belge: 0, cerceve: null });
+  // Etiket ikinci seçimin halkasını örtmez: Ø6 ağzın en uzak noktası etiketin altındadır.
+  const etiket = (await page.locator('.tc-cz-olcu-etiket').boundingBox())!;
+  expect(etiket.y + etiket.height).toBeLessThan((await ekranYeri(page, [40, 27, 20])).y);
 
   // Üçüncü yer: ön yan yüz (y = 0); yeni ölçü başlar.
   await tikla(page, [25, 0, 12]);
@@ -92,8 +99,21 @@ test('modeli çevirmek seçim yapmaz; kip kapanınca kutu gider', async ({ page 
   await page.mouse.move(k.x + k.width / 2 + 60, k.y + k.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('.tc-cz-olcu')).toContainText('Yüzey, kenar ya da köşe seçin.');
+  // Boşluğa tık (sahnenin sol üst köşesi) seçim yapmaz.
+  await page.mouse.click(k.x + 5, k.y + 5);
+  await expect(page.locator('.tc-cz-olcu')).toContainText('Yüzey, kenar ya da köşe seçin.');
   await olc.click();
   await expect(page.locator('.tc-cz-olcu')).toHaveCount(0);
+});
+
+test('montajda iki ayrı parçanın köşeleri arası ölçülür', async ({ page }) => {
+  await ac(page, 'step', montajStep());
+  await page.getByRole('button', { name: 'Ölç' }).click();
+  // Tabanın köşesi (100, 0, 10) ile üstündeki tutucunun köşesi (60, 0, 30).
+  await tikla(page, [100, 0, 10], [100, 60, 60]);
+  await expect(page.locator('.tc-cz-olcu')).toContainText('Köşe');
+  await tikla(page, [60, 0, 30], [100, 60, 60]);
+  await expect(page.locator('.tc-cz-olcu-ana')).toContainText('44,721 mm');
 });
 
 test('STL modelde ölçü düğmesi kapalıdır ve nedeni yazılıdır', async ({ page }) => {
