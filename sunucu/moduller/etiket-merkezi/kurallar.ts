@@ -1025,11 +1025,16 @@ export function uretimEtiketiBekleyenleri(
 
 // 4404 tur 3 a (Risk k6): Etiket Merkezi okuması olmayan kişi (operatör) yalnız malzeme etiketini (teslim kaydı) basar, indirir, yazdırır ve
 // atlar; 4570 üretim etiketi ve 4596 açılış sayımı satırı da sunucuda yazılmış kayıttır, aynı sınırdadır (sayan kendi paletini basar). Başka kayıt türü ve kayıtsız deneme etiketi değerleri okutmamak için reddedilir. Okuması olanın davranışı değişmez.
-export const DAR_BASMA_ILETISI = 'Yalnız malzeme etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
+export const DAR_BASMA_ILETISI = 'Yalnız malzeme ve hatalı parça etiketini basabilirsiniz; bu etiket için Etiket Merkezi izni gerekir.';
 // 4706: malzeme kartı lotla birlikte gezer; işi yapan kişi yırtılan ya da çıkmayan kartı kendisi yeniden basar.
-const DAR_BASILAN: ReadonlySet<KayitTuru> = new Set(['teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
+// 4891 a: hatalı parçayı ayıran operatör etiketini de basar.
+const DAR_BASILAN: ReadonlySet<KayitTuru> = new Set(['teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti', 'hatali-parca']);
 export function darBasmaEngeli(okur: boolean, kayitTuru: KayitTuru | null): string | null {
   return okur || (kayitTuru !== null && DAR_BASILAN.has(kayitTuru)) ? null : DAR_BASMA_ILETISI;
+}
+// Karar basmak içindir: hatalı parçanın etiketini "basılmayacak" diye düşürmek, etiketsiz parçayı listeden gizler; o yine okuma ister.
+export function darAtlamaEngeli(okur: boolean, kayitTuru: KayitTuru): string | null {
+  return !okur && kayitTuru === 'hatali-parca' ? 'Hatalı parça etiketini listeden düşürmek için Etiket Merkezi izni gerekir.' : darBasmaEngeli(okur, kayitTuru);
 }
 // "Çıkmadı" işareti okuması olmayan kişide yalnız kendi baskısındadır.
 export function darCikmadiEngeli(okur: boolean, baskiKisiId: number, kisiId: number): string | null {
