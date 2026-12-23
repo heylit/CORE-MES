@@ -547,19 +547,24 @@ describe('arkon üretim anomalisi (gerçek PostgreSQL)', () => {
       'INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama) VALUES ($1, $2, $3, $4, $5, $6::timestamptz)',
       [is.emirId, is.isEmriId, o.istasyonId, o.makineler[0], kisi.id, an(8)]);
     await sayimYaz(is.emirId, kisi.id, o.istasyonId, 9, 5);
+    let girisYokDk: number | null = null;
     const satirlar = async () => {
       const s = await hesapla();
       const ist = (id: number) => { const i = s.istasyonlar.find((x) => x.istasyonId === id); return i && [i.uretilen, i.hurda, i.planDisi]; };
       const m = s.makineler.find((x) => x.makineId === o.makineler[0])!;
+      girisYokDk = s.istasyonlar.find((x) => x.istasyonId === o.istasyonId)?.girisYokDk ?? null;
       return { makine: [m.uretilen, m.hurda], istasyon: ist(o.istasyonId), kalite: ist(k.istasyonId), kisi: s.kisiler!.find((x) => x.kisiId === kisi.id)?.uretilen };
     };
     assert.deepEqual(await satirlar(), { makine: [5, 0], istasyon: [5, 0, 0], kalite: undefined, kisi: 5 });
+    const once = girisYokDk;
+    assert.ok(once !== null && once > 0);
     await sahip().sorgu(
       `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id, makine_id, zaman, karar, karar_kisi_id, karar_zamani)
        SELECT $1, $2, $1, $3, min(id), 2, $4, $5, $6::timestamptz, 'kabul', $7, $8::timestamptz FROM hurda_nedeni`,
       [is.emirId, is.isEmriId, kalite.isEmriId, kisi.id, o.makineler[0], an(9.2), yoneticiId, an(9.5)]);
     await sayimYaz(kalite.emirId, yoneticiId, k.istasyonId, 9.5, 2);
     assert.deepEqual(await satirlar(), { makine: [7, 0], istasyon: [7, 0, 0], kalite: undefined, kisi: 7 });
+    assert.equal(girisYokDk, once, 'son giriş yazılan sayımdır: 09:12 kaydı giriş sayılmaz');
   });
 
   test('AR-AN-12: emek verimi standart süre / vardiya mesaisidir; üç makineye bakan kişide makine başına payın üç katı; izinli gün mesaiye girmez', async () => {
