@@ -228,11 +228,11 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
   });
 
   // B-005: okuma tablosu bugünkü tablet davranışıdır (hangi ekran hangi depoyu okur: bakim-raporlar.ts, pano-planlama.ts, kalite.ts, hazirlik.ts,
-  // cizim-studyosu.ts; açılışta herkes downs ve gauges okur ama gauges'u yalnız kalite ekranı kullanır, ortak-ayarlar.ts:145 hatayı yutar).
+  // cizim-studyosu.ts; açılışta herkes downs okur; gauges'u operatör de ölçüsü için okur, 4904).
   const OKUR: Record<string, readonly ArkonRolu[]> = {
     pkgs: ROLLER, results: ROLLER, requests: ROLLER, downs: ROLLER, logi: ROLLER, kv: ROLLER,
     maint: ['admin', 'plan', 'prep', 'quality', 'maint', 'lead'],
-    gauges: ['admin', 'plan', 'prep', 'quality', 'lead'],
+    gauges: ['admin', 'plan', 'prep', 'quality', 'lead', 'operator'],
     draws: ['admin', 'plan', 'prep'],
   };
 
