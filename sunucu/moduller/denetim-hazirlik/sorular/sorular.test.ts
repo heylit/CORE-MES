@@ -111,10 +111,10 @@ describe('denetim soru listeleri (gerçek PostgreSQL)', () => {
     await vt().tx(async (db) => {
       await db.sorgu("UPDATE denetim_hazirlik_soru_surumu SET durum = 'yayinda', yayim = now(), yayimlayan_id = $2 WHERE id = $1", [surumId, yoneticiId]);
       ekleme = assert.rejects(vt().sorgu("INSERT INTO denetim_hazirlik_soru (surum_id, sira, metin) VALUES ($1, 2, 'Geç')", [surumId]), { code: '23514' });
-      // Ekleme sürüm satırının kilidini beklesin.
-      for (let i = 0; i < 100; i++) {
-        if ((await db.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%denetim_hazirlik_soru (surum_id%'"))?.n) return;
-        await db.sorgu('SELECT pg_sleep(0.02)');
+      // Ekleme sürüm satırının kilidini beklesin. İşlemin dışından bakılır: açık işlem içinde pg_stat_activity ilk okunduğu hâliyle kalır.
+      for (let i = 0; i < 250; i++) {
+        if ((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%denetim_hazirlik_soru (surum_id%'"))?.n) return;
+        await vt().sorgu('SELECT pg_sleep(0.02)');
       }
       assert.fail('ekleme kilitte beklemedi');
     });
