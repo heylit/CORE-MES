@@ -70,8 +70,10 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(within(tablo()).getByText('ORN-SA-9')).toBeTruthy();
     expect(within(tablo()).queryByText('ORN-SA-10')).toBeNull();
     expect(within(tablo()).queryByText('MI-000005')).toBeNull();
+    expect(screen.queryByLabelText('Depo işleri özeti'), 'bütün deponun sayıları tek emirde yanıltır').toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Bütün işleri göster' }));
     expect(await within(tablo()).findByText('ORN-SA-10')).toBeTruthy();
+    expect(screen.getByLabelText('Depo işleri özeti')).toBeTruthy();
     expect(within(tablo()).getByText('MI-000005')).toBeTruthy();
     cleanup();
     kur();
