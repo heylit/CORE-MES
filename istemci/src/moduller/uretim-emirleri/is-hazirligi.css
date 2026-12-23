@@ -133,7 +133,7 @@
   .tc-ih-bolum ul > li > :is(.tc-dugme, .tc-ih-elle-dugmeler, .tc-ih-bekle) { grid-column: 2 / -1; }
   .tc-ih-bolum ul > li > .tc-dugme { min-block-size: var(--dokunma); }
 }
-@container tc-ih (max-width: 20em) {
+@container tc-ih (max-width: 24em) {
   .tc-ih-kart-ac:has(.tc-ih-zaman) { grid-template-columns: auto minmax(0, 1fr); }
   .tc-ih-kart-ac .tc-ih-zaman { grid-column: 2; justify-items: start; }
 }
