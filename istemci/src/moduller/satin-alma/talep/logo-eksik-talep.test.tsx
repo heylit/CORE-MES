@@ -48,6 +48,8 @@ function ciz(islemler: readonly string[], k: Kurulum = {}, adres = '/satin-alma/
     if (yol.startsWith('/satin-alma-taleplerim?')) { const l = k.talepler?.() ?? [talep(1), talep(2)]; return json({ talepler: l, toplam: l.length } satisfies TaleplerimCevabi); }
     if (yol === '/logo/ayna/satin-alma-talebi/bekleyenler') return bekleyenler === null ? json({ kod: 'HATA', mesaj: 'ORN hata' }, 500) : json(bekleyenler);
     if (yol === '/logo/ayna/satin-alma-talebi/502/belge') return json(k.belge ?? { siparisId: null, belge: BELGE } satisfies LogoBelgeAyrintisiCevabi);
+    if (yol === '/logo/ayna/satin-alma-talebi/502/bag-adaylari') return json({ adaylar: [{ siparisId: 1, no: 'ORN-ST-1', tarih: '2026-12-12', aciklama: null }] });
+    if (yol === '/logo/ayna/satin-alma-talebi/502/bagla') return json({ coreId: 1, coreNo: 'ORN-ST-1' });
     if (/^\/logo\/ayna\/satin-alma-talebi\/siparis\/\d+\/eksik$/.test(yol)) return json(yol.includes('/2/') ? KALAN : { fark: null, eksik: null });
     if (yol.startsWith('/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: [ESKI], toplam: 1, sayfa: 1, sayfaBoyu: 25 } satisfies LogoAynaListesiCevabi);
     if (yol === '/logo/ayna?tur=satin-alma-talebi') return json(SERIT);
@@ -146,6 +148,13 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-ST-70 eksiği: 2 malzeme' }, { timeout: 5000 }));
     const p = within(await screen.findByRole('dialog', { name: 'ORN-ST-70 eksiği' }));
     expect((await p.findByRole('link', { name: 'Talebi aç' })).getAttribute('href')).toBe('/satin-alma/talepler?talepNo=ORN-ST-70');
+    cleanup();
+    // Numarası olmayan belgenin talep numarası bilinmez: yanlış yere giden bağlantı çizilmez.
+    ciz(SATIN_ALMA, { bekleyenler: { ...BEKLEYENLER, belgeler: [{ ...BELGE, no: null }] }, belge: { siparisId: 44, belge: null } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN-LT-502 eksiği: 2 malzeme' }, { timeout: 5000 }));
+    const n = within(await screen.findByRole('dialog', { name: 'ORN-LT-502 eksiği' }));
+    expect(await n.findByText(/Bu belge artık CORE talebi/)).toBeTruthy();
+    expect(n.queryByRole('link')).toBeNull();
   });
 
   it('bekleyen belge talep olunca talepler yeniden okunur; ilk okumada okunmaz', async () => {
@@ -270,5 +279,15 @@ describe('Logo talebinin belge sayfası (4763 S6)', () => {
     cleanup();
     ciz(SATIN_ALMA, { belge: { siparisId: null, belge: null } }, '/satin-alma/talepler?logo=502');
     expect(await screen.findByText('Bu Logo belgesi artık beklemiyor.', {}, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it('çift sayım şüphesinde belge var olan talebe bağlanır; talebe bağlandığı yazılır', async () => {
+    const istenen = ciz(SATIN_ALMA, { belge: { siparisId: null, belge: { ...BELGE, hal: 'cift-sayim', eksik: EKSIK_YOK } } }, '/satin-alma/talepler?logo=502');
+    fireEvent.click(await screen.findByRole('button', { name: 'Var olanla bağla' }, { timeout: 5000 }));
+    const p = within(await screen.findByRole('dialog', { name: 'Logo ORN-LT-502: var olan talebe bağla' }));
+    fireEvent.change(await p.findByRole('combobox', { name: 'CORE talebi' }), { target: { value: '1' } });
+    fireEvent.click(p.getByRole('button', { name: 'Bağla' }));
+    expect(await screen.findByText('Logo ORN-LT-502, ORN-ST-1 talebine bağlandı.')).toBeTruthy();
+    expect(istenen.some((i) => i.yontem === 'POST' && i.yol === '/logo/ayna/satin-alma-talebi/502/bagla')).toBe(true);
   });
 });
