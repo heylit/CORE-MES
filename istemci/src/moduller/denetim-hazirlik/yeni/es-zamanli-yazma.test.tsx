@@ -27,6 +27,7 @@ function Deneme() {
       <button type="button" onClick={() => { d.degistir('Puan', (t) => { w(t).ans['c42'] = '2'; }); }}>c42</button>
       <button type="button" onClick={() => { d.degistir('Silme', (t) => { t.audits = []; }); }}>sil</button>
       <button type="button" onClick={() => { d.degistir('Form', (t) => { t.audits[0]!.res.items = [{ lvl: 'minor', g: '', c: '', t: 'iki' }]; t.audits[0]!.note = 'form notu'; }, { temel: acilis }); }}>form</button>
+      <button type="button" onClick={() => { d.degistir('Tur iptali', (t) => { w(t).oz.cur = null; }); }}>iptal</button>
       <button type="button" onClick={d.geriAl}>geri</button>
       <textarea aria-label="not" value={c.notes['c41'] ?? ''} onChange={(e) => { const v = e.target.value; d.degistir(null, (t) => { w(t).notes['c41'] = v; }); }} />
       <Cakismalar />
@@ -115,6 +116,20 @@ describe('iki kişi aynı anda yazar', () => {
     bas('Yine de sil');
     await ilerle();
     expect(etkin(sunucu.kayit()).audits).toHaveLength(0);
+  });
+
+  it('tur iptal edilirken öteki cevap yazdıysa tur kalır; "Yine de iptal et" kapatır', async () => {
+    const depo = degis(ornekDepo(), (p) => { w(p).oz.cur = { id: 't1', date: '2026-12-01', by: '', kind: 'rot', qids: ['c41', 'c42'], items: {} }; });
+    const { sunucu } = await ac({ depo });
+    sunucu.disaridanYaz(degis(depo, (p) => { w(p).oz.cur!.items['c42'] = { v: '3', n: 'önce' }; }));
+    bas('iptal');
+    await ilerle();
+    expect(w(etkin(sunucu.kayit())).oz.cur?.items['c42']).toEqual({ v: '3', n: 'önce' });
+    expect(satirlar()[0]?.textContent).toContain('İptal edilmedi: siz iptal ederken başkası bu tura cevap yazdı.');
+    expect(satirlar()[0]?.textContent).toContain('Tur kalsın');
+    bas('Yine de iptal et');
+    await ilerle();
+    expect([w(etkin(sunucu.kayit())).oz.cur, satirlar().length]).toEqual([null, 0]);
   });
 
   it('C6, C17 geri al başkasının cevabını silmez; başkasının değiştirdiği yer geri alınamaz ve söylenir', async () => {

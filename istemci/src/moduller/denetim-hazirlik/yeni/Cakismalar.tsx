@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Dugme } from '../../../ortak/arayuz/index.ts';
 import { CAKISMA_KIMLIGI, useDenetim } from './baglam.tsx';
-import { yazilabilirMi, type CakismaTuru } from './kurallar/birlestir.ts';
+import { turIptaliMi, yazilabilirMi, type Cakisma, type CakismaTuru } from './kurallar/birlestir.ts';
 import { cakismaMetni } from './kurallar/cakisma-adi.ts';
 
 // Başkası önce yazdığı için kayda girmeyen cevaplar: kişi kendi değerini ve kayıttakini görür, seçer.
@@ -13,7 +13,16 @@ const ACIKLAMA: Record<CakismaTuru, string | null> = {
   kaldi: 'Başkası bu kaydı sildi; değişikliğiniz olduğu için kayıt duruyor.',
   kapandi: 'Yazılamadı: bu arada kayıt bitirildi, iptal edildi ya da silindi. Gerekiyorsa değerinizi not alın.',
 };
+const TUR_IPTALI = 'İptal edilmedi: siz iptal ederken başkası bu tura cevap yazdı.';
+const TUR_KAPANDI = 'Bu tur zaten kapanmış; iptal edecek bir şey kalmadı.';
 const KAPAT: Record<CakismaTuru, string> = { alan: 'Kayıttaki kalsın', silinmedi: 'Kayıt kalsın', kaldi: 'Tamam', kapandi: 'Tamam' };
+
+function aciklama(c: Cakisma, yazilir: boolean): string | null {
+  if (turIptaliMi(c)) return yazilir ? TUR_IPTALI : TUR_KAPANDI;
+  return ACIKLAMA[c.tur] ?? (yazilir ? null : ACIKLAMA.kapandi);
+}
+const yazDugmesi = (c: Cakisma): string => (turIptaliMi(c) ? 'Yine de iptal et' : c.tur === 'silinmedi' ? 'Yine de sil' : 'Benimkini yaz');
+const kapatDugmesi = (c: Cakisma, yazilir: boolean): string => (turIptaliMi(c) && yazilir ? 'Tur kalsın' : yazilir || c.tur === 'kaldi' ? KAPAT[c.tur] : 'Tamam');
 
 export function Cakismalar() {
   const d = useDenetim();
@@ -28,10 +37,11 @@ export function Cakismalar() {
         {gorunen.map((c) => {
           const m = cakismaMetni(depo, c);
           const yazilir = yazilabilirMi(depo, c);
+          const not = aciklama(c, yazilir);
           return (
             <li key={c.anahtar}>
               <b className="tc-dhy-cakisma-yer">{m.yer}</b>
-              {(ACIKLAMA[c.tur] ?? (yazilir ? null : ACIKLAMA.kapandi)) && <p>{ACIKLAMA[c.tur] ?? ACIKLAMA.kapandi}</p>}
+              {not && <p>{not}</p>}
               {c.tur !== 'silinmedi' && c.tur !== 'kaldi' && (
                 <dl>
                   <div><dt>Sizin yazdığınız</dt><dd>{m.benim}</dd></div>
@@ -39,8 +49,8 @@ export function Cakismalar() {
                 </dl>
               )}
               <div className="tc-dhy-cakisma-dugmeler">
-                {yazilir && <Dugme simge="check" onClick={() => { d.cakismaCoz(c.anahtar, 'benim'); }}>{c.tur === 'silinmedi' ? 'Yine de sil' : 'Benimkini yaz'}</Dugme>}
-                <Dugme onClick={() => { d.cakismaCoz(c.anahtar, 'kayit'); }}>{yazilir || c.tur === 'kaldi' ? KAPAT[c.tur] : 'Tamam'}</Dugme>
+                {yazilir && <Dugme simge="check" onClick={() => { d.cakismaCoz(c.anahtar, 'benim'); }}>{yazDugmesi(c)}</Dugme>}
+                <Dugme onClick={() => { d.cakismaCoz(c.anahtar, 'kayit'); }}>{kapatDugmesi(c, yazilir)}</Dugme>
               </div>
             </li>
           );
