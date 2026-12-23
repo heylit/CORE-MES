@@ -9,14 +9,14 @@ import {
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
   beklemeYaz, birimliSure, ikiKezKontrolUyarisi, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
-  type Adim, type Malzeme,
+  type Adim, type Malzeme, type EksikAlani,
 } from './kurallar.ts';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
 import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
 import { IlkParcaSatiri, ilkParcaOzeti, useAqlKurali, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
 import { HamOnerisi } from './HamOnerisi.tsx';
-import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi } from './ortak.tsx';
+import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi, type KatAnahtari } from './ortak.tsx';
 import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
 import { HizliEkle, MalzemeListesi } from './MalzemeSecici.tsx';
 import { AdimCiktisi } from './AdimCiktisi.tsx';
@@ -30,6 +30,13 @@ const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzeme Kataloğu\'nda açılı
 const sahipEtiketi = (sahip: { code: string; type: string }, ek = ''): string | undefined => {
   const kod = sahip.type === 'mamul' ? '' : sahip.code;
   return [kod, ek.trim()].filter((x) => x !== '').join(' / ') || undefined;
+};
+
+// Eksiğin düzeltildiği bölüm ve alan.
+const ALAN_YERI: Readonly<Record<EksikAlani, readonly [KatAnahtari, string | null]>> = {
+  giren: ['mz', 'input[aria-label="Giren malzeme"]'], dal: ['ak', 'select[aria-label="Bu adımın dalı"]'], ayar: ['op', 'input[aria-label="Ayar / parti"]'],
+  sure: ['op', 'input[aria-label^="İşlem / "]'], istasyon: ['op', 'select[aria-label="İstasyon"]'], firma: ['op', 'select[aria-label="Fason firma"]'],
+  termin: ['op', 'input[aria-label="Termin (gün)"]'], talimat: ['bg', null],
 };
 
 function Baslik({ baslik, etiket, ek, kapat }: { baslik: string; etiket?: string; ek?: ReactNode; kapat: () => void }) {
@@ -241,6 +248,23 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
     if (serit && typeof serit.scrollIntoView === 'function') { serit.scrollIntoView({ block: 'start' }); return; }
     el.scrollIntoView({ block: k.height < window.innerHeight ? 'end' : 'start' });
   }, [hatli]);
+  const istek = r.alanIstegi !== null && r.alanIstegi.adimId === a?.id ? r.alanIstegi.alan : null;
+  const sekmeSec = sekme.sec;
+  const gidildi = r.alanaGidildi;
+  useEffect(() => {
+    if (istek === null) return;
+    const [kat, secici] = ALAN_YERI[istek];
+    sekmeSec(kat);
+    gidildi();
+    // Bölüm bir sonraki çizimde açılır; alan yoksa ya da kapalıysa (yetki yok) imleç bölümün başlığındadır.
+    window.requestAnimationFrame(() => {
+      const panel = document.getElementById('tc-rr1-duzen');
+      const alan = secici === null ? null : panel?.querySelector<HTMLElement>(secici);
+      const hedef = alan && !(alan as HTMLInputElement).disabled ? alan : document.getElementById(`tc-rr1-sekme-${kat}`);
+      hedef?.focus();
+      hedef?.scrollIntoView?.({ block: 'center' });
+    });
+  }, [istek, sekmeSec, gidildi]);
   if (!a || !sahip) return <BosPanel r={r} />;
   const kDegisti = kDegisenAdim === a.id;
   const kDegistiYaz = (v: boolean) => { kDegisenAdimYaz(v ? a.id : null); };

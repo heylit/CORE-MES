@@ -10,7 +10,7 @@ import { yeniKimlik } from './useRotaDuzeni.ts';
 import { bagMetni, fasonAdi, renkSinifi, type RotaEkrani } from './ortak.tsx';
 import { SablonSecici } from './SablonSecici.tsx';
 import { OperasyonSeridi } from './OperasyonSeridi.tsx';
-import type { Operasyon } from './kurallar.ts';
+import { istasyonBos, terminBos, type EksikAlani, type Operasyon } from './kurallar.ts';
 import { TalimatIsareti, useTalimatIsareti } from './AdimTalimati.tsx';
 import type { TalimatKaynagi } from '../sartnameler/kurallar.ts';
 import { SureSeridi, sureGirdisi, type YmSatiri } from './SureSeridi.tsx';
@@ -143,11 +143,18 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
   const miktar = d.adimlar.find((x) => x.a.id === a.id)?.miktar ?? d.miktar;
   const dk = sureGirdisi(r, d)(a).dk;
   const yer = fason ? `Fason: ${a.fasonId ? fasonAdi(r.duzen.durum.fasonFirms, a.fasonId) : 'firma seçilmedi'}` : ist ? `${ist.code} ${ist.name}` : 'İstasyon seçilmedi';
+  // Karttaki eksik yazısına dokunmak imleci doğrudan o alana götürür; klavyeden aynı yol "Eksikler" listesidir.
+  const yerEksigi: EksikAlani | undefined = fason ? (a.fasonId ? undefined : 'firma') : istasyonBos(a) ? 'istasyon' : undefined;
+  const sureEksigi: EksikAlani | undefined = terminBos(a) ? 'termin' : islemSuresiBos(a) ? 'sure' : istasyonBos(a) ? 'istasyon' : undefined;
   return (
     <button
       type="button" data-hk={a.id}
       className={`tc-rr1-hk ${ist ? renkSinifi(ist.id) : 'tc-rr1-renk-yok'}${secili ? ' tc-rr1-secili' : ''}${t?.kritik ? ' tc-rr1-hk-kritik' : ''}${fason ? ' tc-rr1-hk-fason' : ''}`}
-      onClick={() => { r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar }); }}
+      onClick={(e) => {
+        const alan = (e.target as HTMLElement).closest<HTMLElement>('[data-eksik]')?.dataset.eksik as EksikAlani | undefined;
+        if (alan) r.eksigeGit(d.id, a.id, alan);
+        else r.sec({ tur: 'adim', urunId: d.id, adimId: a.id, seq: a.seq, miktar });
+      }}
       aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`} aria-pressed={secili}
       draggable={suruk !== null}
       onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(a.id); } : undefined}
@@ -158,10 +165,10 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
         <span className="tc-rr1-oseq" title={a.opNo === null ? 'Yeni adım; numarayı sistem kayıtta verir' : undefined}>{a.opNo === null ? 'yeni' : `OP ${String(a.opNo)}`}</span>
       </span>
       <b className="tc-rr1-hk-ad">{op?.name ?? 'Operasyon seç'}</b>
-      <small className="tc-rr1-hk-ist" title={yer}>{yer}</small>
-      <small className="tc-rr1-hk-sure">
+      <small className="tc-rr1-hk-ist" title={yerEksigi ? `${yer}: girmek için dokun` : yer} data-eksik={yerEksigi}>{yer}</small>
+      <small className="tc-rr1-hk-sure" data-eksik={sureEksigi} title={sureEksigi ? 'Girmek için dokun' : undefined}>
         {fason ? `Termin ${a.terminGun !== null && a.terminGun > 0 ? `${String(a.terminGun)} gün` : 'girilmedi'}`
-          : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : islemSuresiBos(a) ? 'Süre yok' : 'Süre yok: istasyon yok'}
+          : islemSuresiBos(a) ? 'Süre yok' : dk !== null ? `${sayi(Math.round((dk / 60) * 10) / 10)} sa` : 'Süre yok: istasyon yok'}
         {a.rejectPct > 0 && `, ret %${sayi(a.rejectPct)}`}
       </small>
       <TalimatIsareti k={talimat} />

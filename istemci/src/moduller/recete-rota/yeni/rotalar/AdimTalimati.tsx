@@ -4,7 +4,7 @@ import { Dugme, GitBaglantisi, Simge, useBildirim } from '../../../../ortak/aray
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { ASAMA_ADLARI, emreGelenSablonu, girdiyeCevir, kontrolOzeti, talimatKaynagi, taslagaCevir, TALIMAT_KAYNAK_ADI, type TalimatKaynagi } from '../sartnameler/kurallar.ts';
-import { useSablon, useSablonlar, useTalimatKomutu, useTalimatlar, useTalimatOzeti } from '../sartnameler/veri.ts';
+import { useSablon, useSablonlar, useTalimatKomutu, useTalimatlar, useTalimatOzeti, useTalimatOzetleri } from '../sartnameler/veri.ts';
 import { Studyo } from '../sahne/Studyo.tsx';
 import { useRrYetkisi } from '../yetki.ts';
 import { Bolme } from './ortak.tsx';
@@ -33,9 +33,22 @@ export function useTalimatIsareti(urunId: number, revizyonId: number | null): (a
   };
 }
 
+// Eksikler listesi için şemadaki bütün ürünlerin talimatı: ürün ve revizyon başına bir okuma. Okunmayan ürünün adımı eksik sayılmaz.
+export function useTalimatYok(urunler: readonly { urunId: string; revizyonId: string | null }[]): (urunId: string, a: { opNo: number | null; opId: string }, fason: boolean) => boolean {
+  const ozetler = useTalimatOzetleri(urunler.map((x) => ({ urunId: Number(x.urunId), revizyonId: x.revizyonId === null ? null : Number(x.revizyonId) })));
+  const sablonlar = useSablonlar();
+  return (urunId, a, fason) => {
+    const i = urunler.findIndex((x) => x.urunId === urunId);
+    const ozet = ozetler[i]?.data;
+    if (fason || !sablonlar.data || i < 0 || (urunler[i]?.revizyonId !== null && !ozet)) return false;
+    const kendi = a.opNo !== null && (ozet?.adimlar.some((x) => x.opNo === a.opNo) ?? false);
+    return talimatKaynagi(kendi, emreGelenSablonu(sablonlar.data.sablonlar, Number(a.opId) || null)) === 'yok';
+  };
+}
+
 export function TalimatIsareti({ k }: { k: TalimatKaynagi | null }) {
   if (k === null) return null;
-  return <small className="tc-rr1-hk-tl" data-talimat={k}><Simge ad={k === 'yok' ? 'alert' : 'list'} boyut="k" />{TALIMAT_KAYNAK_ADI[k]}</small>;
+  return <small className="tc-rr1-hk-tl" data-talimat={k} {...(k === 'yok' ? { 'data-eksik': 'talimat', title: 'Talimat yazmak için dokun' } : {})}><Simge ad={k === 'yok' ? 'alert' : 'list'} boyut="k" />{TALIMAT_KAYNAK_ADI[k]}</small>;
 }
 
 const tarih = (z: string): string => new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });

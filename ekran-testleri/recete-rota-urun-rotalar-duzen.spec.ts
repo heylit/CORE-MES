@@ -1,8 +1,8 @@
 import type { Locator } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4098 c, 4521: Urun ve rotalar sayfasinin ust alani revizyon satiriyla tek satirdir (ayri ust kutu yok); kontroller tek yazi boyu ve
-// tek kontrol boyu kullanir; 1280'de goruntuleme ve duzenleme kipinde hepsi ayni satirdadir; dar ekranda satir kartin disina tasmaz.
+// 4098 c, 4878: Urun ve rotalar sayfasinin ust alani revizyon satirinin icindedir (ayri ust kutu yok); kontroller tek yazi boyu ve
+// tek kontrol boyu kullanir; 1280'de urun, revizyon ve eylemler ilk satirda, adiyla gorunen gorunumler ve ozet ikinci satirdadir; dar ekranda satir kartin disina tasmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
 const yaziBoyu = (l: Locator) => l.evaluate((e) => getComputedStyle(e).fontSize);
@@ -12,7 +12,7 @@ const kutu = async (l: Locator) => {
   return k;
 };
 
-test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, ac }) => {
+test('urun ve rotalar ust alani iki satir, tek olcek ve hizali', async ({ page, ac }) => {
   await ac('/recete-rota/schema');
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
@@ -54,7 +54,15 @@ test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, 
   };
   // Tek satir sozu tek rotali urun icindir; baska testin ekledigi ikinci rota (FAI vb.) sekme getirir, satir sarabilir ama eylemler sagda kalir.
   const tekRota = (await sema.getByRole('group', { name: 'Ürünün rotaları' }).locator('button[aria-pressed]').count()) === 0;
-  if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, duzenle, menu]);
+  const ozet = satir.getByRole('group', { name: 'Rota özeti' });
+  if (genislik >= 1280 && tekRota) {
+    await tekSatir([urun, revSec, duzenle, menu]);
+    await tekSatir([gorunumDugme, ozet]);
+  }
+  for (const d of await satir.getByRole('group', { name: 'Görünüm' }).getByRole('button').all()) {
+    expect((await d.innerText()).trim()).toBe(await d.getAttribute('aria-label'));
+    expect(await d.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  }
 
   // Duzenleme kipinde ayni yerde tek birincil dugme; satir yine tek ve tasmasiz. Dugmenin adi taslakta gonderilecek fark varsa
   // "Onaya gönder", yoksa "Bitir"dir; ayni ORN urununu paralel koşan baska test taslak birakabildigi icin ada degil tekligine bakilir.
@@ -65,7 +73,7 @@ test('urun ve rotalar ust alani tek satir, tek olcek ve hizali', async ({ page, 
   await expect(bitir).toBeVisible();
   await expect(bitir).toHaveText(/Bitir|Onaya gönder/);
   await tasma();
-  if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, gorunumDugme, bitir, menu]);
+  if (genislik >= 1280 && tekRota) await tekSatir([urun, revSec, bitir, menu]);
 });
 
 // 4353: Recete ve Rota gorunum toparlamasi. Olculer piksel sabiti degil, ogenin kendi satir yuksekligi ve komsu denetimidir.
@@ -185,8 +193,8 @@ test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
   await expect(sema.getByRole('region', { name: 'Ürün listesi' })).toBeVisible();
 });
 
-// 4521: degisiklikli duzenlemede (Geri al, ana dugme "Onaya gonder", sorunlar) de ust alan 1280'de tek satirdir. Degisiklik geri alinir.
-test('4521 degisiklikli duzenlemede ust alan tek satir', async ({ page, ac }) => {
+// 4521: degisiklikli duzenlemede (Geri al, ana dugme "Onaya gonder") de urun ile eylemler 1280'de ayni satirdadir. Degisiklik geri alinir.
+test('4521 degisiklikli duzenlemede urun ve eylemler tek satir', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   test.skip(genislik < 1280, 'tek satir 1280 ve ustunde olculur');
   await ac('/recete-rota/schema');
@@ -295,4 +303,25 @@ test('4688 operasyon listesi dugmenin altinda acilir, aranan operasyon kaydirmad
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(liste).toHaveCount(0);
+});
+
+// 4878: "/" genis urun secimini acar, secim tasmaz. Taslak degismez.
+test('4878 "/" urun secimini acar, liste ekrana sigar', async ({ page, ac }) => {
+  const genislik = page.viewportSize()?.width ?? 0;
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('/');
+  const ara = page.getByRole('combobox', { name: 'Şemadaki ürün ara' });
+  await expect(ara).toBeFocused();
+  const k = await kutu(page.locator('.tc-rr1-urunsec'));
+  expect(k.x).toBeGreaterThanOrEqual(0);
+  expect(k.x + k.width).toBeLessThanOrEqual(genislik);
+  if (genislik >= 1280) expect(k.width).toBeGreaterThanOrEqual(genislik * 0.5);
+  // Sozcukler hangi sirayla yazilirsa yazilsin bulunur.
+  await ara.fill('00003 mm-orn');
+  await expect(page.getByRole('option', { name: /MM-ORN-00003/ })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(sema.getByRole('button', { name: 'Şemadaki ürün' })).toBeFocused();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });

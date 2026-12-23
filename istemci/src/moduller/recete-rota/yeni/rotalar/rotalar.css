@@ -1129,9 +1129,11 @@
 .tc-rr1-alan-ic .tc-rr1-birim { flex: 0 0 auto; width: auto; min-height: var(--alan-boy); }
 .tc-rr1-sure4:has(.tc-rr1-birim) { grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 4), 1fr)); }
 
-/* 4521: üst alan revizyon satırıyla tek satırdır; sığmayan grup bütün olarak alt satıra iner, ara boşluk tektir. */
+/* 4878: üst alan revizyon satırıyla iki satırdır: ürün, revizyon ve eylemler; altında görünüm, miktar ve özet. Sığmayan grup bütün olarak iner. */
 .tc-rr1-revbar > .tc-rr1-tek-satir { flex: 1 1 100%; flex-wrap: wrap; row-gap: var(--b-2); min-width: 0; max-width: 100%; }
-.tc-rr1-tek-satir .tc-rr1-kok { flex: 1 1 calc(var(--b-6) * 5); min-width: calc(var(--b-6) * 5); max-width: var(--arama-genis); }
+.tc-rr1-tek-satir .tc-rr1-kok { flex: 1 1 calc(var(--b-6) * 8); min-width: calc(var(--b-6) * 5); max-width: calc(var(--arama-genis) * 1.6); }
+.tc-rr1-altsatir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); flex: 1 1 100%; min-width: 0; }
+.tc-rr1-gorunum-ad { white-space: nowrap; }
 .tc-rr1-tek-satir .tc-rr1-kok .tc-ksecici-metin { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-rr1-tek-satir .tc-ksecici-dugme { min-height: var(--alan-boy); }
 @media (min-width: 768px) { .tc-rr1-tek-satir .tc-ksecici-dugme { font-size: var(--yazi-s); } }
@@ -1157,12 +1159,17 @@
   /* Telefonda ürün seçimi tam satır; görünüm ve miktar ikinci, eylemler üçüncü satırda eşit genişlikte. */
   .tc-rr1-tek-satir .tc-rr1-kok { flex: 1 1 calc(100% - var(--alan-boy) - var(--b-3)); max-width: none; min-width: 0; }
   .tc-rr1-tek-satir .tc-rr1-revsec { flex: 1 1 calc(var(--b-6) * 4); min-width: calc(var(--b-6) * 4); }
-  .tc-rr1-tek-satir > .tc-rr1-grow { display: none; }
+  .tc-rr1-tek-satir > .tc-rr1-grow, .tc-rr1-altsatir > .tc-rr1-grow { display: none; }
   .tc-rr1-revbar .tc-rr1-tek-satir .tc-rr1-gorunum-seg { display: flex; flex: 1 1 100%; min-width: 0; width: auto; }
-  .tc-rr1-tek-satir .tc-rr1-gorunum-seg button { flex: 1 1 0; min-width: 0; }
-  .tc-rr1-tek-satir .tc-rr1-miktargrup { flex: 1 1 auto; min-width: 0; }
+  /* Dört görünüm tek satırda: ad simgenin altındadır. */
+  .tc-rr1-tek-satir .tc-rr1-gorunum-seg button { flex: 1 1 0; flex-direction: column; min-width: 0; gap: 0; padding: 0; font-size: var(--yazi-xs); line-height: 1.2; }
+  .tc-rr1-tek-satir .tc-rr1-ozetgrup { flex: 0 1 auto; margin-left: auto; gap: var(--b-1); }
+  .tc-rr1-altsatir { column-gap: var(--b-1); }
+  .tc-rr1-tek-satir .tc-rr1-ozetgrup .tc-dugme { padding-inline: var(--b-2); font-size: var(--yazi-s); }
+  .tc-rr1-tek-satir .tc-rr1-ozetgrup .tc-dugme > svg { display: none; }
+  .tc-rr1-tek-satir .tc-rr1-miktargrup { flex: 0 1 auto; min-width: 0; }
   .tc-rr1-tek-satir .tc-rr1-miktargrup .tc-rr1-seg { flex: 1 1 auto; }
-  .tc-rr1-tek-satir .tc-rr1-miktargrup .tc-rr1-seg button { flex: 1 1 0; justify-content: center; }
+  .tc-rr1-tek-satir .tc-rr1-miktargrup .tc-rr1-seg button { flex: 1 1 auto; justify-content: center; padding-inline: var(--b-2); font-size: var(--yazi-s); }
   .tc-rr1-tek-satir > .tc-rr1-eylemgrup { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
   .tc-rr1-tek-satir > .tc-rr1-eylemgrup .tc-dugme { flex: 1 1 auto; min-width: 0; justify-content: center; }
   .tc-rr1-tek-satir > .tc-rr1-eylemgrup > :last-child { flex: 0 0 auto; }
@@ -1180,15 +1187,35 @@
 @media (max-width: 767px) { .tc-rr1-eylem-ana .tc-rr1-genis-ad { position: static; width: auto; height: auto; overflow: visible; clip-path: none; } .tc-rr1-eylem-ana .tc-rr1-dar-ad { display: none; } }
 /* Ana eylem varken "+ Rota" menüdedir (RevizyonCubugu). */
 .tc-rr1-tek-satir[data-ana-eylem] .tc-rr1-rotayeni { display: none; }
-/* 768-1439: değişiklikli düzenlemede (Geri al, Gönder, sorunlar) de satır tek kalsın: ürün ve revizyon seçimi daralabilir. */
+/* 768-1439: değişiklikli düzenlemede (Geri al, Gönder) de ilk satır tek kalsın: ürün ve revizyon seçimi daralabilir. */
 @media (min-width: 768px) and (max-width: 1439px) {
-  .tc-rr1-tek-satir .tc-rr1-kok { flex-basis: calc(var(--b-6) * 4.5); min-width: calc(var(--b-6) * 4.5); }
   .tc-rr1-tek-satir .tc-rr1-ozetgrup { gap: var(--b-2); }
   /* Revizyon seçimi "Rev AP · taslak" okunacak kadar daralabilir; satır arası boşluk tek ölçüde biraz incelir. */
   .tc-rr1-tek-satir .tc-rr1-revsec { flex: 0 1 calc(var(--b-6) * 4.5); min-width: calc(var(--b-6) * 4.5); }
   .tc-rr1-revbar > .tc-rr1-tek-satir, .tc-rr1-tek-satir > .tc-rr1-eylemgrup { column-gap: var(--b-1); }
   .tc-rr1-tek-satir .tc-rr1-gorunum-seg, .tc-rr1-tek-satir .tc-rr1-miktargrup { margin-inline: var(--b-1); }
 }
+
+/* 4878: geniş ürün seçimi. Satır: ad, tür, rota durumu, adım ve eksik sayısı; dar ekranda ad kendi satırındadır. */
+.tc-rr1-urunsec { inline-size: min(calc(var(--b-6) * 27), calc(100vw - 2 * var(--b-2))); }
+.tc-rr1-urunsec-ust { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-rr1-urunsec-ust .tc-alan-kutu { flex: 1 1 calc(var(--b-6) * 8); min-inline-size: 0; }
+.tc-rr1-urunsec .tc-ksecici-liste { flex: 1 1 auto; max-block-size: calc(var(--b-6) * 14); }
+.tc-rr1-urunsec-satir { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--b-6) * 1.25) calc(var(--b-6) * 4.5) calc(var(--b-6) * 2) calc(var(--b-6) * 2); align-items: center; min-block-size: var(--alan-boy); }
+.tc-rr1-urunsec-satir .tc-rozet { justify-self: start; }
+.tc-rr1-urunsec-satir small { text-align: end; white-space: nowrap; }
+.tc-rr1-urunsec-not { margin: 0; }
+.tc-rr1-urunsec-ad { overflow-wrap: anywhere; font-weight: 400; }
+.tc-rr1-urunsec-eksik { color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; }
+@media (max-width: 767px) {
+  .tc-rr1-urunsec-ust .tc-rr1-seg { display: flex; flex: 1 1 100%; }
+  .tc-rr1-urunsec-ust .tc-rr1-seg button { flex: 1 1 auto; }
+  .tc-rr1-urunsec-satir { grid-template-columns: auto auto 1fr auto; gap: var(--pay-ince) var(--b-2); }
+  .tc-rr1-urunsec-ad { grid-column: 1 / -1; }
+}
+/* Hat kartındaki eksik yazısı dokunulabilir: imleç o alana gider. */
+.tc-rr1-hk [data-eksik] { color: var(--stop); font-weight: 700; text-decoration: underline dotted; text-underline-offset: var(--pay-ince); }
+.tc-rr1-hk .tc-rr1-hk-tl[data-eksik] { color: var(--hold); }
 
 /* 4631: yatay hattın üstündeki operasyon seçimi; 4688: tek düğme, liste altında açılır. */
 .tc-rr1-opserit {
