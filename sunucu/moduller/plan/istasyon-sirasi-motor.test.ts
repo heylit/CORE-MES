@@ -288,6 +288,25 @@ describe('4818: motorun yerleştirme sırası', () => {
     assert.ok(m.evaluate(p, st, null).warn.some((x) => x.t === 'sira' && x.txt === 'O2.10: T2 için elle verilen sırası uygulanmadı; tezgâhta çalışma saati bulunamadı, iş T tezgâhında'), JSON.stringify(m.evaluate(p, st, null).warn));
   });
 
+  test('T4: sonraki adımı elle kilitli iş "Planı kur"da da bırakıldığı makinede kalır; oraya yetişmiyorsa nedenini yazar', async () => {
+    // O1.10 A2'ye bırakıldı, O1.20 frezede elle kilitli; A2 boş, kilide yetişir.
+    const e = { O1: '11:120 20:60', O2: '11:60' }, c = tasi(planli(e), 'O1.10', ['O1.10'], '111');
+    const kilitli = { ...c, locks: { 'O1.20': { m: '200', S: 14 } } };
+    for (const yol of YOLLAR) {
+      const s = await kos(yol, kilitli, e);
+      assert.deepEqual([s.ops['O1.10']!.m, s.ops['O1.20']!.S, siraUyarilari(s)], ['111', 14, []], yol);
+    }
+    // Kilitli olmayan ikinci ardılı için öne çekilirken de makinesi değişmez.
+    const m = motor(), cat = { O1: [op('10', ['T', 'T2'], 120), op('20', 'T', 60, { bag: [['10', 'b']] }), op('30', 'T2', 60, { bag: [['10', 'b']] })] };
+    const on = m.schedule(durum(m, cat, { T2: ['O1.10'] }, { locks: { 'O1.20': { m: 'T', S: 16 } } }), 'dagit', null);
+    assert.deepEqual([on.ops['O1.10']!.m, on.ops['O1.10']!.S], ['T2', 8]);
+    // T2 15:00'e dek kapalı: iş 16:00'daki kilide orada yetişmez, öteki makineye gider.
+    const u = { O1: [op('10', ['T', 'T2'], 120), op('20', 'T', 60, { bag: [['10', 'b']] })] };
+    const st = durum(m, u, { T2: ['O1.10'] }, { locks: { 'O1.20': { m: 'T', S: 16 } }, down: [{ m: 'T2', a: 0, b: 15 }] }), p = m.schedule(st, 'dagit', null);
+    assert.deepEqual([p.ops['O1.10']!.m, p.ops['O1.20']!.S], ['T', 16]);
+    assert.deepEqual([...m.evaluate(p, st, null).warn].filter((x) => x.t === 'sira').map((x) => x.txt), ['O1.10: T2 için elle verilen sırası uygulanmadı; orada kilitli O1.20 işine yetişmiyor, iş T tezgâhında']);
+  });
+
   test('T18: istasyon sırası kurallardan, acil öne almadan ve gürültüden önce gelir', () => {
     const m = motor(), u = { O1: [op('10', 'T', 60)], O2: [op('10', 'T', 60)], O3: [op('10', 'T', 60)] };
     for (const rule of ['atcs', 'oncelik', 'edd', 'cr', 'spt', 'fifo']) {
