@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { yazilamayanAdedi } from '#paylasilan/smartes-yazilamayan.ts';
+import { yazilamayanAdedi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { Simge, useTelefon } from '../../ortak/arayuz/index.ts';
 import type { SmartesAdimBilgisi, SmartesEmirBilgisi } from './SmartesRozeti.tsx';
 
