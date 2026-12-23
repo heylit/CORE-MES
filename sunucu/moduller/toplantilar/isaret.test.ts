@@ -304,11 +304,11 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     await kapat(yazar, h.t.id);
     const r = await tamam<{ cizimId: number; klasorId: number; dosyaAdi: string; surumSirasi: number }>(yazar.cerez, 'POST', kopya, { ozet: await kendiYukle(yazar, pdf()) });
     const c = acik.cizimler.find((x) => x.id === h.pdfId)!;
-    assert.equal(r.dosyaAdi, `${gun(-1)} ORN-Teknik gözden geçirme - Madde 1 - ${c.ad}${c.revKodu === null ? '' : ` Rev ${c.revKodu}`} (işaretli).pdf`);
+    assert.equal(r.dosyaAdi, `${c.ad}${c.revKodu === null ? '' : ` Rev ${c.revKodu}`} - Madde 1 - ${gun(-1)} ORN-Teknik gözden geçirme (işaretli).pdf`);
     assert.deepEqual([r.cizimId, r.surumSirasi], [h.pdfId, 1]);
     // Model kopyası ayrı dosyadır (Genel madde).
     const m = await tamam<{ dosyaAdi: string; klasorId: number }>(yazar.cerez, 'POST', `${h.yol}/${String(h.modelId)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) });
-    assert.match(m.dosyaAdi, / - Genel - ORN-PRC-[0-9a-f]+ Model( Rev \S+)? \(işaretli\)\.pdf$/);
+    assert.match(m.dosyaAdi, /^ORN-PRC-[0-9a-f]+ Model 3B( Rev \S+)? - Genel - .* \(işaretli\)\.pdf$/);
     assert.equal(m.klasorId, r.klasorId);
     const l = await tamam<ToplantiCizimleriCevabi>(okuyanKatilimci.cerez, 'GET', h.yol);
     // Liste sırası çizim listesinin kendi sırasıdır; kopya çizimine göre eşlenir.
@@ -330,6 +330,23 @@ describe('toplantı çizim işaretleri (4129-3, gerçek PostgreSQL)', () => {
     // Defter yalnız eklenir.
     await assert.rejects(ortam.vt.sorgu('UPDATE toplantilar_cizim_kopya SET dosya_adi = $1 WHERE cizim_id = $2', ['x.pdf', h.pdfId]));
     await assert.rejects(ortam.vt.sorgu('DELETE FROM toplantilar_cizim_kopya WHERE cizim_id = $1', [h.pdfId]));
+  });
+
+  test('TOP-28: aynı adlı çizimlerin (iki PDF, bir 3B) kopyası ayrı dosyalardır; biri ötekinin yeni sürümü olmaz', async () => {
+    const t = await toplanti(yazar, GECMIS);
+    const yol = `/toplantilar/${String(t.id)}/cizimler`;
+    const ad = `ORN-PRC-${randomBytes(2).toString('hex')}`;
+    await tamam(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn.pdf'), gundemSira: null });
+    await tamam(yazar.cerez, 'POST', yol, { ...await belge(ad, 'teknik-resim', pdf(), 'orn2.pdf'), gundemSira: null });
+    const l = await tamam<ToplantiCizimleriCevabi>(yazar.cerez, 'POST', yol, { ...await belge(ad, '3b-model', step(), 'orn.step'), gundemSira: null });
+    await kapat(yazar, t.id);
+    const adlar: string[] = [];
+    for (const c of l.cizimler) {
+      const r = await tamam<{ dosyaAdi: string; surumSirasi: number }>(yazar.cerez, 'POST', `${yol}/${String(c.id)}/kopya`, { ozet: await kendiYukle(yazar, pdf()) });
+      assert.equal(r.surumSirasi, 1);
+      adlar.push(r.dosyaAdi);
+    }
+    assert.equal(new Set(adlar).size, 3);
   });
 
   test('TOP-28: kopya ana kaydın klasörü altında "Toplantılar" > "<gün> <başlık>"; ana kaydı olmayan toplantıda kök > yıl', async () => {

@@ -414,7 +414,7 @@ export const isaretDegistirirMi = (durum: ToplantiDurumu, yazanKisiId: number, k
 
 // TOP-28 (4129-5, KARAR 4129 md1 a): toplantı yapıldı denince her bağlı çizimin işaretli kopyası Ortak Dosyalar'a, toplantının kaydının
 // klasörüne sistemce yazılır. Kopyayı yazmak toplantilar.yaz ve çizim okuma işlemi ister; yalnız yapılmış toplantıda (açıkken işaret
-// değişebilir, iptalde tutanak yoktur). Dosya adı tarih, başlık, madde ve çizimdir: aynı çizim yeniden yazılınca yeni sürüm olur.
+// değişebilir, iptalde tutanak yoktur). Dosya adı çizim, madde, tarih ve başlıktır: aynı çizim yeniden yazılınca yeni sürüm olur.
 export const KOPYA_ACIK = 'İşaretli kopya toplantı yapıldı olunca yazılır.';
 export const kopyaYazilirMi = (durum: ToplantiDurumu): boolean => durum === 'yapildi';
 const dosyaAdiParcasi = (s: string): string => s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
@@ -427,9 +427,25 @@ export function kopyaKaydi(ilgililer: readonly { ana: boolean; tur: IlgiliKayitT
   if (ana === undefined || !KLASORLU_TURLER.includes(ana.tur)) return null;
   return { tur: ana.tur as 'rfq' | 'siparis' | 'proje' | 'firma', id: ana.kayitId };
 }
-export function kopyaDosyaAdi(t: { gun: string; baslik: string }, c: { gundemSira: number | null; ad: string; revKodu: string | null }): string {
+// Ad çizimle başlar: klasörün adı zaten tarih ve başlıktır, dar listede kesilen adın başı çizimi söylemelidir. Uzun çizim adı ve başlık
+// kendi yerinde kesilir ki revizyon, madde ve tarih hep kalsın.
+type KopyaCizimi = { id: number; gundemSira: number | null; ad: string; revKodu: string | null; dosyaTuru: string };
+const AZAMI_KOPYA_ADI = 240;
+const AZAMI_KOPYA_CIZIMI = 100;
+const kes = (s: string, n: number): string => [...s].slice(0, Math.max(0, n)).join('').trim();
+function kopyaAdi(t: { gun: string; baslik: string }, c: KopyaCizimi, no: string): string {
   const madde = c.gundemSira === null ? 'Genel' : `Madde ${String(c.gundemSira)}`;
-  const rev = c.revKodu === null ? '' : ` Rev ${c.revKodu}`;
-  const govde = dosyaAdiParcasi(`${t.gun} ${t.baslik} - ${madde} - ${c.ad}${rev} (işaretli)`).slice(0, 240);
-  return `${govde}.pdf`;
+  const rev = c.revKodu === null ? '' : ` Rev ${dosyaAdiParcasi(c.revKodu)}`;
+  const bas = `${kes(dosyaAdiParcasi(c.ad), AZAMI_KOPYA_CIZIMI)}${c.dosyaTuru === 'pdf' ? '' : ' 3B'}${no}${rev} - ${madde} - ${t.gun} `;
+  const son = ' (işaretli)';
+  return `${bas}${kes(dosyaAdiParcasi(t.baslik), AZAMI_KOPYA_ADI - [...bas].length - [...son].length)}${son}.pdf`;
+}
+// Aynı parçanın PDF'i ile 3B modeli aynı adı taşıyabilir: model "3B" ile ayrılır. Aynı türde iki belge de aynı adlıysa çizim numarası
+// eklenir; aynı dosya adı Ortak Dosyalar'da yeni sürüm sayılır ve biri ötekinin altında kalırdı. Karşılaştırma klasörün ad
+// kuralından gevşektir: fazla numara zararsızdır, çakışma değildir.
+const kopyaAnahtari = (ad: string): string => ad.toLocaleLowerCase('tr-TR').replaceAll('ı', 'i').normalize('NFKD').replace(/\p{M}/gu, '');
+export function kopyaDosyaAdi(t: { gun: string; baslik: string }, c: KopyaCizimi, cizimler: readonly KopyaCizimi[]): string {
+  const ad = kopyaAdi(t, c, '');
+  const esi = cizimler.some((x) => x.id !== c.id && kopyaAnahtari(kopyaAdi(t, x, '')) === kopyaAnahtari(ad));
+  return esi ? kopyaAdi(t, c, ` (${String(c.id)})`) : ad;
 }
