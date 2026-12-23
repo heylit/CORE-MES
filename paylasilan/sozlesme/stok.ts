@@ -2605,6 +2605,8 @@ export const uretimLotuSatiri = z.object({
   sonAdim: z.object({ opNo: z.number().int(), ad: z.string() }).nullable(),
   // Birleşmiş lotun üstleri farklı adımdaysa son adım belirsizdir (sonAdim null); sayımsız lottan ayrı yazılır.
   sonAdimBelirsiz: z.boolean(),
+  // 4771: lot başka emre devredildiyse (durum 'birlesti', soy 'devir') devraldığı lotun numarası; öteki lotlarda null.
+  devredildigi: z.string().nullable(),
 });
 export type UretimLotuSatiri = z.output<typeof uretimLotuSatiri>;
 

@@ -88,9 +88,11 @@ export function UretimLotuSoyu({ lotId }: { lotId: number }) {
   const q = useQuery({ queryKey: [...anahtarlar.hepsi, 'uretim-lotu-soyu', lotId], queryFn: () => api.get<UretimLotuSoyuCevabi>(`/stok/uretim-lotlari/${String(lotId)}/soy`) });
   const v = q.data;
   if (v === undefined) return <DurumKutusu durum={q.isError ? 'hata' : 'yukleniyor'} hata={q.error} yenile={() => void q.refetch()} />;
+  // 4771: başka emre devirde de eski lot "birleşti" kaydını taşır; soyda devraldığı lota 'devir' satırı varsa öyle yazılır.
+  const devredildi = v.birlestigi !== null && v.satirlar.some((x) => x.yon === 'alt' && x.tur === 'devir' && x.lotId === v.birlestigi?.id);
   return (
     <div className="tc-ulot-soy">
-      {v.birlestigi !== null && <p className="tc-stok-not">{`${v.lotNo}, ${v.birlestigi.lotNo ?? 'başka lot'} lotuna birleşti; kartı okutulunca o lot açılır.`}</p>}
+      {v.birlestigi !== null && <p className="tc-stok-not">{`${v.lotNo}, ${v.birlestigi.lotNo ?? 'başka lot'} lotuna ${devredildi ? 'devredildi' : 'birleşti'}; kartı okutulunca o lot açılır.`}</p>}
       <Tablo etiket={`${v.lotNo} soyu`} sutunlar={SOY_SUTUNLARI} satirlar={v.satirlar} satirAnahtari={(s) => `${s.yon}-${String(s.lotId)}-${s.tur}`} bosMesaj="Bu lot bölünmedi, birleşmedi" />
     </div>
   );
