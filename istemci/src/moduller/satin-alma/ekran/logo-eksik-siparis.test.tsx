@@ -17,6 +17,7 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import type * as UiModulu from '../merkez/ui.ts';
 import { setFiyatKilidi } from '../merkez/util.ts';
 import { siparisListesi } from '../merkez/calc.ts';
+import { KopruBelgePenceresi } from './KopruBelgePenceresi.tsx';
 import { SiparisSayfasi } from './SiparisSayfasi.tsx';
 import { Siparisler } from './Siparisler.tsx';
 
@@ -59,7 +60,7 @@ const SERIT: LogoOtomatikAlmaCevabi = { durum: 'calisiyor', sonTur: null, acanKi
 let bekleyenler: LogoBekleyenlerCevabi | null = BEKLEYENLER;
 let kalan: SiparisinLogoEksigiCevabi = { fark: null, eksik: KALAN };
 let belge: LogoBelgeAyrintisiCevabi = { siparisId: null, belge: BELGE };
-function ac(ekran: 'liste' | 'sayfa' = 'liste', adres = '/satin-alma/siparisler', islemler: readonly string[] = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.fiyat-oku']) {
+function ac(ekran: 'liste' | 'sayfa' | 'kopru' = 'liste', adres = '/satin-alma/siparisler', islemler: readonly string[] = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.fiyat-oku']) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
   vi.stubGlobal('fetch', vi.fn(async (a: string) => {
@@ -74,7 +75,7 @@ function ac(ekran: 'liste' | 'sayfa' = 'liste', adres = '/satin-alma/siparisler'
   const r = S.requests['b']!;
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}>
-      {ekran === 'liste' ? <Siparisler /> : <SiparisSayfasi r={r} s={siparisListesi().find((x) => x.talepId === 'b')!} />}<Yer />
+      {ekran === 'liste' ? <Siparisler /> : ekran === 'kopru' ? <KopruBelgePenceresi istek={{ tur: 'siparis-emri', talepId: 'b', firmaId: 5 }} kapat={() => undefined} /> : <SiparisSayfasi r={r} s={siparisListesi().find((x) => x.talepId === 'b')!} />}<Yer />
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return istemci;
 }
@@ -297,6 +298,15 @@ describe('Satın alma siparişi: Logo\'da değişen ve toplu malzeme (4763 S5)',
     const b = within(await screen.findByRole('region', { name: 'Logo\'da değişenler' }));
     expect(b.getByRole('button', { name: 'Gördüm' })).toBeTruthy();
     expect(within(b.getAllByRole('row')[1]!).getAllByRole('cell').map((h) => h.textContent)).toEqual(['ORN-K-8', 'Miktar', '10', '8']);
+  });
+
+  it('başka sayfadan açılan sipariş emri de satırı Logo\'da kalıyorsa "EKSİK BELGE" taşır', async () => {
+    ac('kopru');
+    expect(await screen.findByText('EKSİK BELGE · SATINALMA SİPARİŞ EMRİ')).toBeTruthy();
+    cleanup();
+    kalan = { fark: null, eksik: null };
+    ac('kopru');
+    expect(await screen.findByText('SATINALMA SİPARİŞ EMRİ')).toBeTruthy();
   });
 
   it('"Malzemeleri ekle" yalnız Eksiği olanlar\'da ve malzeme yazabilende; kodlar tekilleşir', async () => {

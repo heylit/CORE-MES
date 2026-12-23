@@ -390,6 +390,7 @@ describe('Sipariş açıldıktan sonra Logo\'da değişen (4763 S5)', () => {
     const b = await bolge();
     expect(b.getByText('ORN iptal nedeni')).toBeTruthy();
     expect(b.queryByRole('button', { name: 'Gördüm' })).toBeNull();
+    expect(screen.queryByText(/yalnız bu uyarıyı kapatır/)).toBeNull();
     expect(screen.getByRole('region', { name: 'Logo\'da kalan satırlar' })).toBeTruthy();
   });
 
