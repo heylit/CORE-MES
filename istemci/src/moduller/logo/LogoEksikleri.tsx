@@ -6,6 +6,7 @@ import { Bant, DurumKutusu, Dugme, FirmaLogoCariEylemleri, useBildirim, type Roz
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { AYNA_TURU, AynaKalemTablosu, useLogoAyna } from './AynaSatiri.tsx';
+import { CiftSayimKarari, LogoFarkUyarisi } from './LogoKarari.tsx';
 import './otomatik-alma.css';
 
 export { KalemKarti } from './AynaSatiri.tsx';
@@ -15,7 +16,7 @@ export { KalemKarti } from './AynaSatiri.tsx';
 export const BEKLEYEN_HALI: Readonly<Record<LogoBekleyenHali, { ton: RozetTonu; metin: string; baslik: string; sonra: string }>> = {
   eksik: { ton: 'uyari', metin: 'Eksik belge', baslik: 'Eksiği var, henüz sipariş değil', sonra: 'Eksik giderilince aynı numarayla sipariş olur.' },
   oneri: { ton: 'bilgi', metin: 'Logo\'da öneri', baslik: 'Logo\'da öneri durumunda', sonra: 'Logo\'da sevk edilebilir yapılınca ve eksiği kalmayınca aynı numarayla sipariş olur.' },
-  'cift-sayim': { ton: 'uyari', metin: 'Çift sayım şüphesi', baslik: 'Çift sayılmasın diye bekliyor', sonra: 'Logo gönderimi sayfasında CORE kaydına bağlanınca kalkar.' },
+  'cift-sayim': { ton: 'uyari', metin: 'Çift sayım şüphesi', baslik: 'Çift sayılmasın diye bekliyor', sonra: 'CORE\'da aynı sipariş olabilir; bağlanınca ya da yeni sipariş olarak alınınca kalkar.' },
   iptal: { ton: 'pasif', metin: 'Logo\'da iptal', baslik: 'Logo\'da iptal edildi ya da silindi', sonra: 'Sipariş olmaz.' },
   okunamadi: { ton: 'hata', metin: 'Okunamadı', baslik: 'Logo\'dan okunamadı', sonra: 'Sonraki turda yeniden okunur.' },
   alinmaz: { ton: 'pasif', metin: 'Açık satırı yok', baslik: 'Logo\'da açık satırı kalmadı', sonra: 'Sipariş olmaz.' },
@@ -30,6 +31,9 @@ export function eksikOzeti(e: LogoEksigi | null): string | null {
   ].filter((x) => x !== false);
   return p.length === 0 ? null : p.join(', ');
 }
+// Listenin Eksik sütunu: eksiği ve Logo'da sonradan değişmiş olması. Değişiklik eksik sayılmaz, kâğıda EKSİK ibaresi yazdırmaz.
+export const eksikHucreMetni = (e: LogoEksigi | null): string | null =>
+  [eksikOzeti(e), e?.logodaDegisti === true ? 'Logo\'da değişti' : null].filter((x) => x !== null).join(' · ') || null;
 // Listenin Eksik hücresi: basınca eksiği tamamlama penceresi açılır; satıra basış (belgeyi açma) tetiklenmez.
 export function EksikDugmesi({ no, metin, ipucu, ac }: { no: string; metin: string; ipucu: string | undefined; ac: () => void }) {
   return (
@@ -38,6 +42,8 @@ export function EksikDugmesi({ no, metin, ipucu, ac }: { no: string; metin: stri
   );
 }
 export const logodaKalanSatir = (e: LogoEksigi | null): number => (e === null ? 0 : e.malzeme + e.satir + e.eklenecek);
+// Yan pencerede gösterilecek bir şey var mı: Logo'da kalan satır ya da değişiklik; yoksa null, varsa düğmenin ipucu.
+export const logoPenceresiIpucu = (e: LogoEksigi | null): string | null => (logodaKalanSatir(e) > 0 ? 'Logo\'da kalan satırları göster' : e?.logodaDegisti === true ? 'Logo\'da değişeni göster' : null);
 
 export const useLogoBelgesi = (tur: LogoOtomatikAlmaTuru, logoKayitNo: number) => useQuery({
   queryKey: ['logo', 'ayna', tur, 'belge', logoKayitNo],
@@ -92,6 +98,7 @@ export function LogoBelgeEksikleri({ tur, belge }: { tur: LogoOtomatikAlmaTuru; 
         <p>{`${h.sonra} O zamana kadar plana, stoka ve toplamlara girmez.`}</p>
         {tamamlanir && <SenkronKapaliNotu tur={tur} />}
       </Bant>
+      {belge.hal === 'cift-sayim' && <CiftSayimKarari tur={tur} belge={belge} tazele={tazele} />}
       {tamamlanir && firma !== null && belge.coreFirma === null && belge.cariKodu !== null && (
         <section className="tc-ayna-firma-eylem" aria-label={`${firma} CORE'da yok`}>
           <p>{`${firma} ${belge.cariAdi ?? ''} (Logo ${belge.cariKodu}) CORE'da yok.`}</p>
@@ -109,7 +116,7 @@ export function LogoBelgePenceresi({ tur, logoKayitNo }: { tur: LogoOtomatikAlma
   if (s.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (s.isError) return <DurumKutusu durum="hata" mesaj="Logo belgesi alınamadı" hata={s.error} yenile={() => { void s.refetch(); }} />;
   if (s.data.siparisId !== null) {
-    return <Bant ton="tamam">Eksik giderildi, sipariş açıldı. <Link to={`${AYNA_TURU[tur].yol}${String(s.data.siparisId)}`}>Siparişi aç</Link></Bant>;
+    return <Bant ton="tamam">Bu belge artık CORE siparişi. <Link to={`${AYNA_TURU[tur].yol}${String(s.data.siparisId)}`}>Siparişi aç</Link></Bant>;
   }
   return s.data.belge === null ? <DurumKutusu durum="bos" mesaj="Bu Logo belgesi artık beklemiyor." /> : <LogoBelgeEksikleri tur={tur} belge={s.data.belge} />;
 }
@@ -135,6 +142,9 @@ export function SiparisinLogoEksikleri({ tur, siparisId, durum, onaylayabilir, b
     onSettled: tazele,
   });
   if (s.isError) return <DurumKutusu durum="hata" mesaj="Logo'da kalan satırlar alınamadı" hata={s.error} yenile={() => { void s.refetch(); }} />;
+  const fark = s.data?.fark ?? null;
+  const farkUyarisi = fark === null ? null : <LogoFarkUyarisi tur={tur} siparisId={siparisId} fark={fark} kapali={durum === 'kapali'} tazele={tazele} />;
+  if (e === null && farkUyarisi !== null) return farkUyarisi;
   if (e === null) return bosMetni === undefined ? null : s.isPending ? <DurumKutusu durum="yukleniyor" /> : <DurumKutusu durum="bos" mesaj={bosMetni} />;
   const n = e.satirlar.length;
   const eklenecek = e.ozet.eklenecek;
@@ -142,6 +152,8 @@ export function SiparisinLogoEksikleri({ tur, siparisId, durum, onaylayabilir, b
     : durum === 'taslak' ? 'Eksik giderilince siparişe kendiliğinden eklenir.'
       : onaylayabilir ? 'Sipariş onaylı: eksik giderilince "Siparişe ekle" ile eklenir.' : 'Sipariş onaylı: eksik giderilince siparişi onaylama yetkisi olan ekler.';
   return (
+    <>
+    {farkUyarisi}
     <section className="tc-ayna-ayrinti" aria-label="Logo'da kalan satırlar">
       <Bant
         ton={durum === 'kapali' ? 'bilgi' : 'uyari'} rol="note" baslik={`Logo ${e.logoNo}: ${String(n)} satır bu siparişte yok`}
@@ -155,5 +167,6 @@ export function SiparisinLogoEksikleri({ tur, siparisId, durum, onaylayabilir, b
       </Bant>
       <AynaKalemTablosu a={{ satirlar: e.satirlar, paraBirimi: e.paraBirimi }} kalemDegisti={tazele} eylemsiz={durum === 'kapali'} />
     </section>
+    </>
   );
 }

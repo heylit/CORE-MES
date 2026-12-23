@@ -15,11 +15,15 @@ import type { AlinacakLogoKarti } from './LogoMalzemeGecisi.tsx';
 // seçicideki gibi önce CORE'daki kopyaya yazılır. Yalnız malzemeler.yaz görür; bitti kalemi yeniden değerlendirtir.
 type LogoKarti = LogoSeciciAramaCevabi['kartlar'][number];
 
-async function logoKartiBul(kod: string): Promise<LogoKarti> {
+class LogoKartiHatasi extends Error {}
+// Kartın neden bulunamadığı kişiye yazılır; öteki hatalar genel iletiyle.
+export const logoKartiHataMetni = (e: unknown): string => (e instanceof LogoKartiHatasi ? e.message : hataIletisi(e, 'Logo kartı hazırlanamadı'));
+
+export async function logoKartiBul(kod: string): Promise<LogoKarti> {
   const c = await api.get<LogoSeciciAramaCevabi>(`/malzeme-secici-logo?${new URLSearchParams({ q: kod }).toString()}`);
-  if (c.durum !== 'tamam') throw new Error(c.ileti ?? 'Logo\'ya ulaşılamadı.');
+  if (c.durum !== 'tamam') throw new LogoKartiHatasi(c.ileti ?? 'Logo\'ya ulaşılamadı.');
   const k = c.kartlar.find((x) => x.kod === kod);
-  if (k === undefined) throw new Error(`Logo'da ${kod} kodlu kart bulunamadı.`);
+  if (k === undefined) throw new LogoKartiHatasi(`Logo'da ${kod} kodlu kart bulunamadı.`);
   await tekrarKorumaliGonder((deneme) => api.post<LogoMalzemeEkleCevabi>('/logo-gecisi/malzeme-ekle', { kartlar: [k.logoKayitNo] }, deneme));
   return k;
 }
@@ -37,7 +41,7 @@ export function LogoKalemEylemleri({ kod, bitti }: { kod: string; bitti?: () => 
       const k = await logoKartiBul(kod);
       if (ne === 'al') alinanYaz(k); else eslenenYaz(k);
     } catch (e) {
-      bildir('hata', hataIletisi(e, 'Logo kartı hazırlanamadı'));
+      bildir('hata', logoKartiHataMetni(e));
     } finally {
       hazirlananYaz(null);
     }

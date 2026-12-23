@@ -497,6 +497,17 @@ export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number,
   return eklenen.map((k) => k.id);
 }
 
+// 4763 S5: taslağın boş terminleri Logo'da sonradan girilen tarihle dolar. Onaylı sipariş onaysız değişmez; onda fark olarak gösterilir.
+export async function taslakTerminleriDoldur(db: Db, kullanici: Kullanici, id: number, terminler: ReadonlyMap<number, string>): Promise<number[]> {
+  const mevcut = await kilitle(db, id);
+  if (duzenlemeReddi(mevcut.durum) !== null || mevcut.arsivde) return [];
+  const { siparisTarihi } = await siparisAyrintisi(db, id);
+  const uygun = new Map([...terminler].filter(([, termin]) => tarihAraligiReddi(tesisGunu(Date.now()), { siparisTarihi, termin, satirlar: [] }) === null));
+  const dolan = uygun.size === 0 ? [] : await sorgular.bosTerminleriDoldur(db, id, uygun, kullanici.id);
+  if (dolan.length > 0) await siparisDegistiBildir(db, { siparisId: id, kullanici });
+  return dolan;
+}
+
 // 4763: kaydı açmadan önce firma ve kalemlerin siparişe girip giremeyeceği (siparisEkle'nin aynı kuralları); atmaz, nedeni döner.
 export async function siparisRetleri(
   db: Db, firmaId: number | null, kalemler: readonly { malzemeNo: number; miktar: string }[],

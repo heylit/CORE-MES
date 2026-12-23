@@ -439,7 +439,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     const r = await al(480);
     assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
     assert.deepEqual([(await ayna(480))?.durum, (await ayna(480))?.core_no], ['alindi', r.coreNo]);
-    const p = await siparis(r.coreId);
+    const p = await siparis(r.coreId!);
     assert.deepEqual([p?.logodan_alindi, p?.logo_kayit_no], [true, '480']);
     const satir = await ortam.sahip.tek<{ miktar: string }>('SELECT miktar::text FROM satin_alma_siparis_satiri WHERE talep_id = $1', [p!.talep_id]);
     assert.equal(satir?.miktar, '6.0000', 'yalnız Logo\'da sevk edilmemiş kalan alınır');

@@ -53,7 +53,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
   ILETILER, ISLEM, type KurKilidiIsi, emirAcikMi, kilitliDurum, formKalemiKilitliMi, basamakEsigiReddi, teklifIstegiKalemReddi, basamakKilidiReddi, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, oneriReddi, kurKilidiIsi, kurKilidiReddi, degisiklikReddi, gecikmeGunu, fasonKalani, sonDonusGecikmesi, agirlikliGecikme, degisiklikTuru, dortGozSonucu, onayKademesiReddi, talepOnayiHali, talepOnayindaKayitReddi, talepOnayiDortGozu, talepOnayiVekaletDortGozu, talepStatusu, tamTalepStatusu, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi, terminsizSiparisReddi, terminTakibi, fazlaTeslim, finanstanEklenenKurlar, aylikFaiz, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gorunenDurum, kararDegistiMi, kararGecerliOnayliMi, kayitsizFirmaReddi, kayitsizTeklifler, firmaBaglamaReddi, kararOnayliMi, talepFisiGiderMi,
-  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
+  KARTSIZ_KATEGORI, TALEP_TURU_KARTLARI, onaysizKartReddi, satinAlinabilirKartReddi, satinAlmaAdimiDegisti, kartBirimiReddi, hizliBaslik, hizliKalemReddi, kartKopyasi, kartsizSiparisReddi, katalogKartiReddi, logoGuncellenecekSiparisler, logoIptalGeriAlmaReddi, logodanIptalEngeli, logodanAlinanKayitReddi, logodanAlinanSiparisReddi, logoSiparisDegisikligiReddi, siparisliKalemReddi, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisKalemiDegisikligiReddi, siparisKapatmaReddi, siparisBekletmeReddi, talebinAlimlari, ondalikKiyas, siparisReddi, talebim, kalemSiparisTerminleri, kalemKarsiligi, talebimDuzenlenirMi, talebimKalemReddi, guncellemeReddi, guncellemeIptalleri, ikinciAlimRiski,
   fasonPlanGunleri, type FasonPlanGunleri, fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, uygulananKartReddi, type KalemBagi, baskasininTalebi, kalemGeleni, musteriTerminli, surecIzni, talepOlaylari, sebepSec, talepSebebi, teklifOzeti,
   fasonKirilimlari, fasonSureOrnekleri, fasonSuresiTahmini, fasonTerminUyumu, talepEdenDurumu, talepEdenGovdeDurumu, talepEdenGorunumu, avansAsimi, gerceklesenKosul, planGerceklesenFarki, talepKartiReddi, tamGorurMu, fiyatGorurMu, fiyatsizGorunum, talasFiyatiGorurMu, teklifKuru, teslimDurumu, gkkKalitesi, gkkSonucu, odemePlaniHedefi, varsayilanOdemePlani,
   askidakiTedarikciReddi, birimFiyati, kaliteSiparisReddi, teklifSecimIzi, karneTeslimOlayi, stokTutari, uygulananKgFiyati, yeniSiparisFirmalari,
@@ -1871,7 +1871,8 @@ async function askidakiTedarikciyiDenetle(db: Db, eski: Talep, yeni: TalepYazimi
 // 3574-1: sipariş verme komutu kaydı bu yoldan yazar. Kararı sunucu kurduğu için onaylı karar kilidi ve kayıt sınıfının yetkisi
 // komutun kendisinde denetlenmiştir; karar veren korunur; satır ayrıntısı alt kayıtlardan hemen sonra yazılır.
 // duzenlemeyeAcma (4658 D2): siparişteki talep değerlendirmeye döner; Logo'daki sipariş karardan çıkar (iptali izden gider).
-interface SiparisDuzeniSecenegi { altKayitlardanSonra: () => Promise<void>; duzenlemeyeAcma?: true }
+// logodaIptal (4763): sipariş Logo'da iptal edildi ya da silindi; Logo'dan alınan siparişi CORE'da yalnız bu yol iptal eder.
+interface SiparisDuzeniSecenegi { altKayitlardanSonra: () => Promise<void>; duzenlemeyeAcma?: true; logodaIptal?: true }
 export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKaydetYazimi, izYaz: FiyatIziYazici, iptaldenDonus?: TalepDurumu,
   siparisDuzeni?: SiparisDuzeniSecenegi): Promise<TalepCikisi> {
   if (g.id !== id) throw dogrulama('Kimlik adresle aynı olmalı.', 'id');
@@ -1931,7 +1932,7 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     ?? kartsizSiparisReddi(eski.durum, temel.durum, temel.kalemler)
     ?? terminsizSiparisReddi(eski, temel)
     ?? siparisliKalemReddi(eski, temel.kalemler)
-    ?? logodanAlinanKayitReddi(eski, temel)
+    ?? (siparisDuzeni?.logodaIptal === true ? null : logodanAlinanKayitReddi(eski, temel))
     ?? (siparisDuzeni?.duzenlemeyeAcma === true ? null : logoSiparisDegisikligiReddi(eski, temel))
     ?? logoIptalGeriAlmaReddi(eski, temel.durum)
     ?? alternatifKararReddi(temel);
@@ -4834,6 +4835,10 @@ export const LOGODAN_SIPARIS_ILETILERI = {
   teslimAlindi: 'Sipariş teslim alındı; kapanmış siparişe satır eklenmez.',
   kapali: 'Sipariş açık değil; kapanmış siparişe satır eklenmez.',
   faturali: 'Siparişe fatura bağlı; faturalı siparişe satır eklenmez.',
+  terminDoldu: (no: string, kaynak: string) => `Siparişin boş terminleri Logo'dan dolduruldu: ${no} (${kaynak}).`,
+  iptalEdildi: (no: string, neden: string, kaynak: string) => `Sipariş iptal edildi: ${no}. ${neden} (${kaynak}).`,
+  baglandi: (no: string, logoNo: string) => `Sipariş Logo kaydına bağlandı: ${no}, Logo numarası ${logoNo}.`,
+  bagYok: 'Sipariş bu tedarikçinin Logo kaydı olmayan siparişlerinden değil; listeyi yenileyin.',
   satirEklendi: (no: string, adlar: string, kaynak: string) => `Siparişe Logo'daki eksik satır eklendi: ${no}, ${adlar} (${kaynak}).`,
   hareket: (logoNo: string, kaynak: string) => `Logo'dan alındı: satın alma siparişi ${logoNo} (${kaynak}). Sipariş Logo'da verildi; CORE onayı yok, Logo'ya geri yazılmaz.`,
 } as const;
@@ -4940,6 +4945,58 @@ export async function logodanSiparisSatiriEkle(
   await alimlariBildir(db, k, p.talepId);
   await s.hareketEkle(db, p.talepId, randomUUID(), LOGODAN_SIPARIS_ILETILERI.satirEklendi(p.no, kalemler.map((x) => x.ad).join(', '), g.kaynak).slice(0, 2000), k.id);
   return donus(eklenecek.map((x) => x.logoSatirRef));
+}
+
+// 4763 S5: açılmış siparişte olan Logo satırları (Logo satır kaydı).
+export const logodanAlinanSatirlar = async (db: Db, siparisId: number): Promise<Set<number>> =>
+  new Set(((await s.logodanAlinanSiparisiKilitle(db, siparisId))?.logoSatirRefleri ?? []).map(Number));
+
+// 4763 S5: Logo'da sonradan girilen termin, verilmiş siparişin termini boş satırına yazılır; elle girilen termin ezilmez. Döner: dolan Logo satırları.
+export async function logodanSiparisTerminDoldur(db: Db, k: Kullanici, siparisId: number, terminler: ReadonlyMap<number, string>, kaynak: string): Promise<Set<number>> {
+  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
+  const p = await s.logodanAlinanSiparisiKilitle(db, siparisId);
+  if (p === null || p.talepDurumu !== 'siparis_verildi' || p.kapali || terminler.size === 0) return new Set();
+  const once = await gelisOncesi(db, p.talepId);
+  const dolan = await s.logodanBosTerminleriDoldur(db, p.talepId, p.teklifId, terminler);
+  if (dolan.length === 0) return new Set();
+  if (p.beklenenTeslim === logodanBeklenenTeslim(p.terminler)) {
+    await s.siparisBeklenenTesliminiYaz(db, siparisId, logodanBeklenenTeslim((await s.logodanAlinanSiparisiKilitle(db, siparisId))!.terminler));
+  }
+  await gelisFarkiniBildir(db, p.talepId, once);
+  await otomatikPlanlariYenile(db, k, p.talepId, 'Logo\'dan gelen termine göre');
+  await alimlariBildir(db, k, p.talepId);
+  await s.hareketEkle(db, p.talepId, randomUUID(), LOGODAN_SIPARIS_ILETILERI.terminDoldu(p.no, kaynak).slice(0, 2000), k.id);
+  return new Set(dolan);
+}
+
+// 4763 S5: Logo'da iptal edilen ya da silinen siparişin CORE karşılığı. Yalnız mal kabulü, faturası, ödemesi, değerlendirmesi, grubu ve
+// kapatması olmayan sipariş iptal edilir; ötekinde sipariş değişmez, engel nedenini söyler. Logo'ya bir şey yazılmaz (LOGOYA_YAZILIR).
+export async function logodanSiparisIptal(db: Db, k: Kullanici, siparisId: number, neden: string, kaynak: string): Promise<{ engel: string | null }> {
+  const p = await s.logodanAlinanSiparisiKilitle(db, siparisId);
+  const t = p === null ? null : await talepOku(db, p.talepId);
+  if (p === null || t === null) throw cakisma(LOGODAN_SIPARIS_ILETILERI.siparisYok);
+  if (t.durum === 'iptal') return { engel: null };
+  const engel = logodanIptalEngeli(t.durum, await siparisDuzenlemeOlgulari(db, t));
+  if (engel !== null) return { engel };
+  const hareket = { id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, metin: LOGODAN_SIPARIS_ILETILERI.iptalEdildi(p.no, neden, kaynak).slice(0, 1000) };
+  await talepKaydet(db, k, p.talepId, { ...t, durum: 'iptal', iptalNedeni: neden, hareketler: [...t.hareketler, hareket] } as TalepKaydetYazimi, () => undefined, undefined,
+    { altKayitlardanSonra: async () => {}, logodaIptal: true });
+  return { engel: null };
+}
+
+// 4763 S5: çift sayım şüphesinde kişi Logo kaydını var olan siparişe bağlar; gönderim sonucu gibi yazılır, CORE bu siparişi Logo'ya bir daha
+// göndermez.
+export async function logoKaydinaBagla(
+  db: Db, k: Kullanici, siparisId: number, g: { firmaId: number; logoKayitNo: string; logoNo: string; yer: s.LogoYeri },
+): Promise<{ siparisNo: string }> {
+  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
+  const talepId = await s.siparisTalebi(db, siparisId);
+  if (talepId !== null && (await s.talepleriKilitle(db, [talepId])).length > 0) await s.siparisleriKilitle(db, talepId);
+  const siparis = (await s.logoBagsizSiparisler(db, g.firmaId)).find((x) => x.siparisId === siparisId);
+  if (talepId === null || siparis === undefined) throw cakisma(LOGODAN_SIPARIS_ILETILERI.bagYok);
+  await kisitKorumali({}, () => siparisLogoSonucu(db, siparisId, { kayitNo: g.logoKayitNo, satirlar: [], yer: g.yer }), { CAKISMA: LOGODAN_SIPARIS_ILETILERI.alinmis });
+  await s.hareketEkle(db, talepId, randomUUID(), LOGODAN_SIPARIS_ILETILERI.baglandi(siparis.no, g.logoNo).slice(0, 2000), k.id);
+  return { siparisNo: siparis.no };
 }
 
 // 2614 1/2 a: idari talepten kalemsiz taslak satın alma talebi. Açan çevirendir (K3); talep eden idari talebi açandır ve harekete yazılır.

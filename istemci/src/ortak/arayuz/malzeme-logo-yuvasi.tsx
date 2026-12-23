@@ -16,6 +16,8 @@ export interface MalzemeLogoParcalari {
   AlmaPenceresi: ComponentType<{ satir: LogoKartOzeti; kapat: () => void; alindiSonra?: () => void }>;
   // 4540: Logo'dan gelen belgede CORE'da kartı olmayan kalemin eylemleri (CORE'a al, Eşleştir); yazamayan kişide çizilmez.
   KalemEylemleri?: ComponentType<{ kod: string; bitti?: () => void }>;
+  // 4763: seçili belgelerin CORE'da olmayan malzemelerini önizleyip birlikte açan pencere; yalnız malzemeler.yaz olana açılır.
+  TopluKalemler?: ComponentType<{ kodlar: readonly string[]; kapat: () => void; bitti?: () => void }>;
 }
 
 let parcalar: MalzemeLogoParcalari | null = null;
@@ -48,4 +50,9 @@ export function MalzemeLogoKalemEylemleri(o: { kod: string; bitti?: () => void }
   const E = parcalar?.KalemEylemleri;
   if (E === undefined) return null;
   return <Suspense fallback={null}><E {...o} /></Suspense>;
+}
+export function MalzemeLogoTopluEkleme(o: { kodlar: readonly string[]; kapat: () => void; bitti?: () => void }): ReactNode {
+  const T = parcalar?.TopluKalemler;
+  if (T === undefined) return null;
+  return <Suspense fallback={null}><T {...o} /></Suspense>;
 }

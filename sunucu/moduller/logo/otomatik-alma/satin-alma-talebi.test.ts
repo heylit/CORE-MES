@@ -311,7 +311,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
     const a = await ayna(990);
     assert.deepEqual([a?.durum, a?.core_no], ['alindi', r.coreNo]);
-    const t = await talep(r.coreId);
+    const t = await talep(r.coreId!);
     assert.deepEqual([t?.durum, t?.talep_eden, t?.logo_kayit_no], ['taslak', acanId, '990']);
     await assert.rejects(al(), (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.zatenAlindi(r.coreNo));
     assert.equal(await talepSayisi(990), 1);

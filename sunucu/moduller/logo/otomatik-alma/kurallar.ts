@@ -1,3 +1,5 @@
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { hataOzeti } from '#cekirdek/zamanlayici.ts';
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
@@ -120,6 +122,14 @@ export class LogoOkumaHatasi extends Error {
   constructor(ileti: string) { super(ileti); this.name = 'LogoOkumaHatasi'; this.ileti = ileti; }
 }
 
+// Belge Logo'da yok (silinmiş); okunamayan belgeden ayrılır.
+export class LogodaYokHatasi extends LogoOkumaHatasi {
+  constructor(ileti: string) { super(ileti); this.name = 'LogodaYokHatasi'; }
+}
+// Kural reddinin iletisi kullanıcı içindir, gösterilir (satır neyin eksik olduğunu söyler); beklenmeyen hatanın yalnız özeti yazılır.
+export const hataNedeni = (e: unknown): string =>
+  (e instanceof LogoOkumaHatasi ? e.ileti : e instanceof UygulamaHatasi && e.durum < 500 ? e.message : hataOzeti(e));
+
 // Ayna yalnız Logo'nun yerel saatini bölgesiz tutar (imleç karşılaştırması); yardımcının eklediği bölge ve eksik milisaniye düzeltilir,
 // tanınmayan biçim boş kalır (sıfır uydurulmaz).
 export function logoDegismesi(m: string | null): string | null {
@@ -164,7 +174,7 @@ export function belgeEksigi(
   const eklenecek = say((e) => e === SATIR_BEKLIYOR);
   const satir = say((e) => !KART_EKSIKLERI.has(e) && e !== SATIR_BEKLIYOR && !DURDURMAYAN_KALEM_EKSIKLERI.includes(e));
   const bulunan = malzeme + eklenecek + satir + b.fiyat > 0 || b.firma || b.termin;
-  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan };
+  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan, logodaDegisti: false };
 }
 
 // Bekleyen belgenin hali. Numara yalnız tamamlanınca sipariş olacak belgeye ayrılır; numarasız "salt" belgenin alınacak satırı yoktur.
@@ -267,6 +277,13 @@ export const CORE_A_AL_ILETILERI = {
   coredaVar: (no: string) => `Bu fiş CORE'da var: ${no}. Yeniden alınmadı (çift sayım).`,
   alinamadi: 'CORE\'a alınamadı; eksikler satırda yazılı.',
   olasi: (no: string) => `CORE'da aynı firmanın ${no} kaydında aynı kart ve miktar var; aynı kayıt değilse onaylayarak alın.`,
+} as const;
+export const CIFT_SAYIM_ILETILERI = {
+  turYok: 'Bu belge türünde çift sayım kararı verilmiyor.',
+  supheYok: 'Belgede çift sayım şüphesi yok; liste yenilenmiş olabilir.',
+  firmaYok: 'Logo carisi CORE\'da bir firmaya bağlı değil; önce firmayı bağlayın.',
+  farkDegisti: 'Belge bu arada Logo\'da yeniden değişti ya da fark kapandı; sayfayı yenileyin.',
+  musteriNoBos: (no: string, siparis: string) => `Müşteri sipariş no ${no} ${siparis} siparişinde kullanıldığı için boş bırakıldı.`,
 } as const;
 // R1 (4515 Risk): geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa olası eşleşmedir; kişi o numarayı onaylamadan alınmaz.
 export function olasiEslesmeReddi(olasi: string | null, onay: string | null): string | null {

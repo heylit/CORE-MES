@@ -133,6 +133,9 @@ export type { LogoTalepBagi } from './servis.ts';
 export type { LogodanTalep } from './servis.ts';
 // 4419 S1: Logo'dan otomatik alma (logo modülü tür kaydı) satın alma siparişini bu işlevle açar; bağlı ve CORE numaralı fişi bu okumalarla ayırır.
 export { LOGODAN_SIPARIS_ILETILERI, logodanSiparisAc, logodanSiparisSatiriEkle, siparisNoAyir } from './servis.ts';
+// 4763 S5: açılmış siparişin Logo'daki değişikliğe, iptale ve silinmeye eşlenmesi; çift sayım şüphesinde var olan siparişe bağlama.
+export { logodanAlinanSatirlar, logodanSiparisIptal, logodanSiparisTerminDoldur, logoKaydinaBagla } from './servis.ts';
+export const logoBagsizSiparisler = sorgu.logoBagsizSiparisler;
 export type { LogodanSiparis } from './servis.ts';
 export const logoKaydinaBagliSiparisler = (db: Db, logoKayitNolari: readonly number[]): Promise<sorgu.LogoBagi[]> =>
   sorgu.logoKaydinaBagliSiparisler(db, logoKayitNolari.map(String));

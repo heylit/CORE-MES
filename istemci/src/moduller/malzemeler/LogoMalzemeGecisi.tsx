@@ -1,5 +1,5 @@
 import './malzemeler.css';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type {
@@ -365,18 +365,26 @@ const tekKarsilik = (karsiliklar: readonly LogoKarsiligi[], cesit: 'tur' | 'biri
   return uyan.length === 1 ? uyan[0]!.tmiDegeri : '';
 };
 
+// Toplu işleme giremeyen satırın nedeni.
+export function topluAtlamaNedeni(tur: 'bagla' | 'al', k: Satir): string {
+  return k.durum === 'kod-cakismasi' ? 'Kod çakışması'
+    : k.kararNedeni !== null ? KARAR_NEDENI[k.kararNedeni] : tur === 'bagla' ? (k.durum === 'bagli' ? 'Zaten bağlı' : "CORE'da yok") : (k.durum === 'bagli' ? 'Zaten bağlı' : 'Aynı kod CORE\'da var');
+}
+
 // Toplu işlem: seçimden yalnız uygun satırlar işlenir, ötekiler nedeniyle sayılır. Alırken tür ve birim bir kez seçilir;
 // boş bırakılırsa her satıra kendi Logo karşılığı uygulanır (karşılığı olmayan satır atlanır).
-function TopluPencere({ tur, secili, turAdlari, karsiliklar, kapat, bitti }: {
+export function TopluPencere({ tur, secili, turAdlari, karsiliklar, kapat, bitti, onizleme }: {
   tur: 'bagla' | 'al'; secili: readonly Satir[]; turAdlari: Readonly<Record<string, string>>; karsiliklar: readonly LogoKarsiligi[];
   kapat: () => void; bitti: (s: TopluSonuc) => Promise<void>;
+  // 4763: Logo'dan gelen belgeden açılınca kartların listesi (geçiş sayfasında seçim zaten listededir).
+  onizleme?: ReactNode;
 }) {
   const uygun = secili.filter((k) => (tur === 'bagla' ? k.topluBaglanir : k.topluAlinir)).slice(0, TOPLU_AZAMI);
   const fazla = Math.max(0, secili.filter((k) => (tur === 'bagla' ? k.topluBaglanir : k.topluAlinir)).length - TOPLU_AZAMI);
   const disarida = secili.filter((k) => !(tur === 'bagla' ? k.topluBaglanir : k.topluAlinir));
   const nedenler = new Map<string, number>();
   for (const k of disarida) {
-    const n = k.durum === 'kod-cakismasi' ? 'Kod çakışması' : k.kararNedeni !== null ? KARAR_NEDENI[k.kararNedeni] : tur === 'bagla' ? (k.durum === 'bagli' ? 'Zaten bağlı' : "CORE'da yok") : (k.durum === 'bagli' ? 'Zaten bağlı' : 'Aynı kod CORE\'da var');
+    const n = topluAtlamaNedeni(tur, k);
     nedenler.set(n, (nedenler.get(n) ?? 0) + 1);
   }
   const [turSecim, turYaz] = useState('');
@@ -411,6 +419,7 @@ function TopluPencere({ tur, secili, turAdlari, karsiliklar, kapat, bitti }: {
       )}
     >
       <form id="logo-toplu" onSubmit={onayla} className="tc-lg-toplu">
+        {onizleme}
         <ul className="tc-lg-on-sonuc" aria-label="Ne olacak">
           <li><Simge ad="check" boyut="k" />{tur === 'bagla'
             ? `${sayi(islenecek)} kart CORE'daki aynı kodlu kartla bağlanacak. CORE'daki bilgiler değişmez.`
@@ -554,7 +563,7 @@ export function LogoyaGonderPenceresi({ secili, gonderim, kapat, bitti }: {
   );
 }
 
-function SonucPenceresi({ sonuc, kapat, geriAlindi }: { sonuc: TopluSonuc; kapat: () => void; geriAlindi: () => Promise<void> }) {
+export function SonucPenceresi({ sonuc, kapat, geriAlindi }: { sonuc: TopluSonuc; kapat: () => void; geriAlindi: () => Promise<void> }) {
   const { bildir } = useBildirim();
   const geriAl = useKorumaliKomut({
     gonder: (_: void, deneme) => api.post<LogoGeriAlCevabi>('/malzeme-logo-gecisi/geri-al', { islem: sonuc.islem }, deneme),

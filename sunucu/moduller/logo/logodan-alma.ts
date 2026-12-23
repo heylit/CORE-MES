@@ -20,7 +20,7 @@ import * as s from './sorgular.ts';
 // okuması), CORE siparişi açılır ve Logo kaydına elle bağ gibi bağlanır (giden kutusunda "zaten-vardi", Siparişler'in sırasında "gönderildi,
 // Logo'dan alındı"); CORE onu Logo'ya hiç göndermez. Yetki ucundadır (sipariş açma ve fiyat görme; onaylama yetkisi açılış durumunu seçer).
 
-const GIDEN_TURU = 'siparisler-siparisi';
+export const GIDEN_TURU = 'siparisler-siparisi';
 type Okunan = { tur: 'tamam'; icerik: SatisSiparisiIcerigi } | { tur: 'yok' } | { tur: 'kapali' | 'ortam-degiskeni-yok' | 'hata'; ileti: string };
 
 async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, no: string): Promise<Okunan> {
@@ -171,7 +171,7 @@ export async function eksikliBaglam(db: Db, icerik: SatisSiparisiIcerigi, yer: L
 // 4422 D2 (Logo senkronu): okunmuş içerikten CORE siparişi açar; bağı elle almayla aynıdır (giden kutusunda Logo kaydı), hep taslak (4422
 // Madde 1 b). 4763: yalnız tam satırlarla, belgeye ayrılmış numarayla açılır. Alınamazsa nedenle düşer; çağıran transaction'ı geri alır.
 export async function logodanSiparisAcOkunmus(
-  db: Db, kullanici: Kullanici, icerik: SatisSiparisiIcerigi, simdi: Date, yer: LogoDonemi, ayrilanNo: string | null = null,
+  db: Db, kullanici: Kullanici, icerik: SatisSiparisiIcerigi, simdi: Date, yer: LogoDonemi, ayrilanNo: string | null = null, ekNot: string | null = null,
 ): Promise<{ siparisId: number; siparisNo: string }> {
   const b = await eksikliBaglam(db, icerik, yer);
   if (b.core !== null) throw cakisma(`${LOGODAN_ALINMIS} CORE'daki sipariş: ${b.core.no}.`);
@@ -179,7 +179,8 @@ export async function logodanSiparisAcOkunmus(
   if (d.govde === null) throw cakisma(d.nedenler.join(' ') || 'Kayıt alınamaz.');
   const kayitNo = String(icerik.logoKayitNo);
   const acilan = await logodanSiparisAc(db, kullanici, {
-    siparis: await projeliGovde(db, kullanici.id, d, icerik.musteriSiparisNo ?? icerik.siparisNo), logoKayitNo: kayitNo, logoYeri: yer,
+    siparis: await projeliGovde(db, kullanici.id, ekNot === null ? d : { ...d, govde: { ...d.govde, aciklama: `${d.govde.aciklama} ${ekNot}` } }, icerik.musteriSiparisNo ?? icerik.siparisNo),
+    logoKayitNo: kayitNo, logoYeri: yer,
     satirKayitNolari: d.satirKayitNolari, onayla: false, ayrilanNo: ayrilanNo ?? undefined,
   });
   await s.elleBagYaz(db, GIDEN_TURU, acilan.siraId, kayitNo, kullanici.id, simdi, yer);

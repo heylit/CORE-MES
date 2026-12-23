@@ -3457,6 +3457,26 @@ export async function logodanSiparisSatirlariniEkle(db: Db, talepId: string, tek
     [talepId, teklifId, idler, satirlar.map((x) => x.miktar), satirlar.map((x) => x.birim), satirlar.map((x) => x.termin), satirlar.map((x) => x.logoSatirRef)]);
   await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
 }
+// 4763 S5: verilmiş Logo siparişinin boş satır terminleri dolar; dolu termine dokunulmaz. Döner: termini dolan Logo satırları.
+export async function logodanBosTerminleriDoldur(db: Db, talepId: string, teklifId: string, terminler: ReadonlyMap<number, string>): Promise<number[]> {
+  const dolan = await db.sorgu<{ ref: string }>(
+    `UPDATE satin_alma_siparis_satiri s SET beklenen_teslim = t.termin FROM unnest($3::text[], $4::date[]) AS t(ref, termin)
+      WHERE s.talep_id = $1 AND s.teklif_id = $2 AND s.logo_satir_ref = t.ref AND s.beklenen_teslim IS NULL RETURNING s.logo_satir_ref AS ref`,
+    [talepId, teklifId, [...terminler.keys()].map(String), [...terminler.values()]]);
+  if (dolan.length > 0) await db.sorgu('UPDATE satin_alma_talep SET surum = surum + 1, guncelleme = now() WHERE id = $1', [talepId]);
+  return dolan.map((x) => Number(x.ref));
+}
+// 4763 S5: Logo kaydına bağlanabilecek siparişler: tedarikçinin verilmiş, Logo kaydı olmayan ve grupta olmayan siparişleri, yeni tarih önce.
+export function logoBagsizSiparisler(db: Db, firmaId: number): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT p.id AS "siparisId", coalesce(p.no, p.siparis_no) AS no, p.siparis_tarihi::text AS tarih, t.baslik AS aciklama
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+      WHERE q.firma_id = $1 AND t.durum = 'siparis_verildi' AND p.logo_kayit_no IS NULL AND p.grup_id IS NULL AND p.logo_iptal_durumu IS NULL
+        AND p.siparis_tarihi IS NOT NULL ORDER BY p.siparis_tarihi DESC, p.id DESC LIMIT 200`, [firmaId]);
+}
+export async function siparisTalebi(db: Db, siparisId: number): Promise<string | null> {
+  return (await db.tek<{ id: string }>('SELECT talep_id AS id FROM satin_alma_siparis WHERE id = $1', [siparisId]))?.id ?? null;
+}
 export async function siparisBeklenenTesliminiYaz(db: Db, siparisId: number, termin: string | null): Promise<void> {
   await db.sorgu('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE id = $1 AND beklenen_teslim IS DISTINCT FROM $2::date', [siparisId, termin]);
 }

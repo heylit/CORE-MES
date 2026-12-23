@@ -8,5 +8,6 @@ export {
 export { LogoAynaTablosu, logoEksikSayisi } from './AynaTablosu.tsx';
 // 4763: eksiği yüzünden bekleyen Logo belgesi ve siparişe girmemiş Logo satırları; satış ve satın alma siparişi listesi, belge ve sipariş sayfası.
 export {
-  BEKLEYEN_HALI, EksikDugmesi, KalemKarti, LogoBelgeEksikleri, LogoBelgePenceresi, SiparisinLogoEksikleri, eksikOzeti, logodaKalanSatir, useLogoBekleyenleri, useLogoBelgesi, useSiparisinLogoEksigi,
+  BEKLEYEN_HALI, EksikDugmesi, KalemKarti, LogoBelgeEksikleri, LogoBelgePenceresi, SiparisinLogoEksikleri, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu, logodaKalanSatir, useLogoBekleyenleri, useLogoBelgesi, useSiparisinLogoEksigi,
 } from './LogoEksikleri.tsx';
+export { TopluMalzemePenceresi, type SeciliBelge } from './TopluAlma.tsx';

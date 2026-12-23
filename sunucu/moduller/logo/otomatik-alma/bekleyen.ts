@@ -64,16 +64,21 @@ export async function bekleyenBelgeler(db: Db, tur: LogoOtomatikAlmaTuru, g: Bek
   };
 }
 
-// Açılmış siparişlerin Logo'da kalmış satırları: sipariş kimliği -> eksiğin özeti.
+// Açılmış siparişin eksiği: Logo'da kalan satırları ve Logo'da sonradan değişip görülmemiş olması.
+const siparisEksigi = (x: { eksikSatir: number; satirlar: LogoAynaKalemi[]; farklar: readonly unknown[]; iptalUyarisi: string | null }): LogoEksigi => ({
+  ...belgeEksigi(x.eksikSatir === 0 ? [] : x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: x.eksikSatir > 0 }),
+  logodaDegisti: x.farklar.length > 0 || x.iptalUyarisi !== null,
+});
+// Açılmış siparişlerin Logo'da kalmış satırları ve görülmemiş farkları: sipariş kimliği -> özet.
 export async function siparislerinLogoEksikleri(db: Db, tur: LogoOtomatikAlmaTuru): Promise<Map<number, LogoEksigi>> {
-  return new Map((await s.eksikliSiparisler(db, tur, null)).map((x) => [x.coreId, belgeEksigi(x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: true })]));
+  return new Map((await s.eksikliSiparisler(db, tur, null)).map((x) => [x.coreId, siparisEksigi(x)]));
 }
 
 // Tek siparişin Logo'da kalan satır sayısı (kâğıdın ibaresi ve gönderim engeli).
 export async function siparisinLogodaKalanSatiri(db: Db, tur: LogoOtomatikAlmaTuru, siparisId: number): Promise<number> {
   const [x] = await s.eksikliSiparisler(db, tur, siparisId);
   if (x === undefined) return 0;
-  const e = belgeEksigi(x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: true });
+  const e = siparisEksigi(x);
   return e.malzeme + e.satir + e.eklenecek;
 }
 
@@ -95,12 +100,18 @@ export async function bekleyenAyrintisi(db: Db, tur: LogoOtomatikAlmaTuru, logoK
 
 export async function siparisinLogoEksigi(db: Db, tur: LogoOtomatikAlmaTuru, siparisId: number, fiyatGorur: boolean): Promise<SiparisinLogoEksigiCevabi> {
   const [x] = await adlariTamamla(db, (await s.eksikliSiparisler(db, tur, siparisId)).map((k) => gosterimli(tur, k)));
-  if (x === undefined) return { eksik: null };
+  if (x === undefined) return { fark: null, eksik: null };
+  // Fiyatı görmeyen fiyatın değiştiğini görür, değerlerini görmez.
+  const farklar = x.farklar.map((f) => (f.alan === 'fiyat' && !fiyatGorur ? { ...f, eski: null, yeni: null } : f));
+  const fark = (farklar.length === 0 && x.iptalUyarisi === null) || x.okuma === null ? null
+    : { logoKayitNo: x.logoKayitNo, logoNo: x.logoNo, okuma: x.okuma, iptal: x.iptalUyarisi, farklar };
+  if (x.eksikSatir === 0) return { fark, eksik: null };
   const eksikler = x.satirlar.filter((k) => { const e = belgeEksigi([k], { firma: false, termin: false, fiyat: 0, bekler: false }); return e.malzeme + e.satir + e.eklenecek > 0; });
   return {
+    fark,
     eksik: {
       logoKayitNo: x.logoKayitNo, logoNo: x.logoNo, paraBirimi: fiyatGorur ? x.paraBirimi : null, nedenler: x.nedenler, satirlar: fiyatsiz(eksikler, fiyatGorur),
-      ozet: belgeEksigi(x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: true }),
+      ozet: siparisEksigi(x),
     },
   };
 }

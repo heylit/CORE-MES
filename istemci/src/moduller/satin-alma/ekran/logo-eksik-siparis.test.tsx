@@ -41,7 +41,7 @@ function siparisli(id: string, no: string, siparisId: number, ek: Record<string,
     },
   } as unknown as PurchaseRequest;
 }
-const EKSIK_YOK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false };
+const EKSIK_YOK = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false, logodaDegisti: false };
 const kalem = (kod: string, eksik: string | null) => ({ kod, ad: `ORN ${kod}`, miktar: '20.000', birim: 'adet', birimFiyat: '10.00', tutar: '200.00', eksik });
 const BELGE: LogoBekleyenBelge = {
   logoKayitNo: 701, no: 'ORN-SA-0070', logoNo: 'ORN-LSA-701', tarih: '2026-12-20', termin: '2099-12-08', hal: 'eksik', eksik: { ...EKSIK_YOK, malzeme: 1, firma: true },
@@ -57,6 +57,7 @@ const KALAN: NonNullable<SiparisinLogoEksigiCevabi['eksik']> = {
 const SERIT: LogoOtomatikAlmaCevabi = { durum: 'calisiyor', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanSayisi: 3, alinamayanlar: [], sonAlinanlar: [] };
 
 let bekleyenler: LogoBekleyenlerCevabi | null = BEKLEYENLER;
+let kalan: SiparisinLogoEksigiCevabi = { fark: null, eksik: KALAN };
 let belge: LogoBelgeAyrintisiCevabi = { siparisId: null, belge: BELGE };
 function ac(ekran: 'liste' | 'sayfa' = 'liste', adres = '/satin-alma/siparisler', islemler: readonly string[] = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.fiyat-oku']) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -66,7 +67,7 @@ function ac(ekran: 'liste' | 'sayfa' = 'liste', adres = '/satin-alma/siparisler'
     const yanit = (g: unknown, durum = 200) => new Response(JSON.stringify(g), { status: durum });
     if (yol === '/logo/ayna/satin-alma-siparisi/bekleyenler') return bekleyenler === null ? yanit({ kod: 'HATA', mesaj: 'ORN hata' }, 500) : yanit(bekleyenler);
     if (yol === '/logo/ayna/satin-alma-siparisi/701/belge') return yanit(belge);
-    if (yol === '/logo/ayna/satin-alma-siparisi/siparis/12/eksik') return yanit({ eksik: KALAN } satisfies SiparisinLogoEksigiCevabi);
+    if (yol === '/logo/ayna/satin-alma-siparisi/siparis/12/eksik') return yanit(kalan satisfies SiparisinLogoEksigiCevabi);
     if (yol === '/logo/ayna?tur=satin-alma-siparisi') return yanit(SERIT);
     return yanit({});
   }));
@@ -84,7 +85,7 @@ const cip = (ad: RegExp) => screen.getByRole('button', { name: ad });
 
 beforeEach(() => {
   document.body.innerHTML = '<main id="main"></main>';
-  bekleyenler = BEKLEYENLER; belge = { siparisId: null, belge: BELGE };
+  kalan = { fark: null, eksik: KALAN }; bekleyenler = BEKLEYENLER; belge = { siparisId: null, belge: BELGE };
   S.requests = Object.fromEntries([siparisli('a', 'ORN-SP-1', 11), siparisli('b', 'ORN-SP-2', 12, { logo: LOGODAN })].map((r) => [r.id, r]));
   S.materials = {}; S.suppliers = { 5: { id: '5', name: 'ORN Tedarikçi A' } as never }; S.settings = { ...DEFAULT_SETTINGS };
   V.status = 'all'; V.view = 'list'; V.sort = ''; V.dir = 1; V.prio = ''; V.dept = ''; V.q = '';
@@ -179,8 +180,8 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
   it('belge gruplanmaz: neden söylenir, istek gitmez', async () => {
     ac();
     await screen.findByText('ORN-SA-0070');
-    fireEvent.click(satir('ORN-SA-0070').getByRole('checkbox'));
-    fireEvent.click(satir('ORN-SP-1').getByRole('checkbox'));
+    fireEvent.click(satir('ORN-SA-0070').getByRole('checkbox', { name: /^Seç: / }));
+    fireEvent.click(satir('ORN-SP-1').getByRole('checkbox', { name: /^Seç: / }));
     fireEvent.click(screen.getByRole('button', { name: 'Grupla' }));
     expect(cagri.iletiler).toEqual(['Logo\'dan eksik gelen belge henüz sipariş değil, gruplanmaz; seçimden çıkarın.']);
   });
@@ -266,5 +267,37 @@ describe('Satın alma: Logo belgesinin sayfası (4763 S4)', () => {
     S.requests['b'] = siparisli('b', 'ORN-SP-2', 12, { logo: LOGODAN, deliveredDate: '2026-12-01' });
     ac('sayfa');
     expect(await screen.findByText(/Sipariş kapandığı için eklenmez/)).toBeTruthy();
+  });
+});
+
+describe('Satın alma siparişi: Logo\'da değişen ve toplu malzeme (4763 S5)', () => {
+  it('listede "Logo\'da değişti" yazar, eksiği olanlara girer; sipariş sayfasında fark uyarısı çıkar', async () => {
+    bekleyenler = { ...BEKLEYENLER, eksikler: [{ siparisId: 12, eksik: { ...EKSIK_YOK, logodaDegisti: true } }] };
+    kalan = { eksik: null, fark: { logoKayitNo: 405, logoNo: 'ORN-LSA-405', okuma: '2026-12-20T08:00:00.000Z', iptal: 'ORN iptal nedeni', farklar: [{ ref: 1, kod: 'ORN-K-8', alan: 'miktar', eski: '10', yeni: '8' }] } };
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olanlar 2' }));
+    fireEvent.click(satir('ORN-SP-2').getByRole('button', { name: 'ORN-SP-2 eksiği: Logo\'da değişti' }));
+    const p = within(await screen.findByRole('dialog', { name: 'ORN-SP-2 eksiği' }));
+    expect(await p.findByText('ORN iptal nedeni')).toBeTruthy();
+    cleanup();
+    ac('sayfa');
+    const b = within(await screen.findByRole('region', { name: 'Logo\'da değişenler' }));
+    expect(b.getByRole('button', { name: 'Gördüm' })).toBeTruthy();
+    expect(within(b.getAllByRole('row')[1]!).getAllByRole('cell').map((h) => h.textContent)).toEqual(['ORN-K-8', 'Miktar', '10', '8']);
+  });
+
+  it('"Malzemeleri ekle" yalnız Eksiği olanlar\'da ve malzeme yazabilende; kodlar tekilleşir', async () => {
+    const gelen: (readonly string[])[] = [];
+    malzemeLogoParcalariniKur({ TopluKalemler: ({ kodlar }: { kodlar: readonly string[] }) => { gelen.push(kodlar); return <p>ORN toplu pencere</p>; } } as never);
+    ac('liste', '/satin-alma/siparisler', ['satin-alma.oku', 'satin-alma.fiyat-oku', 'malzemeler.yaz']);
+    await screen.findByText('ORN-SA-0070');
+    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+    fireEvent.click(cip(/^Eksiği olanlar 2$/));
+    for (const no of ['ORN-SA-0070', 'ORN-SP-2']) fireEvent.click(satir(no).getByRole('checkbox', { name: /^Seç: / }));
+    const cubuk = within(screen.getByRole('toolbar'));
+    expect(cubuk.queryByRole('button', { name: 'Grupla' })).toBeNull();
+    fireEvent.click(cubuk.getByRole('button', { name: 'Malzemeleri ekle' }));
+    expect(await screen.findByText('ORN toplu pencere')).toBeTruthy();
+    expect(gelen[0]).toEqual([...new Set([...BELGE.kalemler.filter((x) => x.eksik === 'CORE\'da yok').map((x) => x.kod!), 'ORN-K-8', 'ORN-K-9'])].sort());
   });
 });

@@ -416,11 +416,11 @@ describe('4763 eksikli Logo satış siparişi (gerçek PostgreSQL)', () => {
     const a = hepsi.satirlar.find((s) => s.kaynak === 'logo' && s.logoKayitNo === 620);
     assert.ok(a?.kaynak === 'logo');
     assert.deepEqual([a.no, a.hal, a.coreFirma, a.eksik], [
-      (await ayna(620)).ayrilan_no, 'eksik', null, { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false },
+      (await ayna(620)).ayrilan_no, 'eksik', null, { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 0, firma: true, termin: false, diger: false, logodaDegisti: false },
     ]);
     assert.deepEqual([a.termin, a.paraBirimi], ['2026-12-20', 'TRY'], 'termini Logo satırından');
     const b = hepsi.satirlar.find((s) => s.kaynak === 'core' && s.musteriSiparisNo === 'ORN-BL-621');
-    assert.deepEqual(b?.eksik, { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 1, firma: false, termin: false, diger: false });
+    assert.deepEqual(b?.eksik, { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 1, firma: false, termin: false, diger: false, logodaDegisti: false });
     const tam = hepsi.satirlar.find((s) => s.kaynak === 'core' && s.musteriSiparisNo === 'ORN-PO-602');
     assert.equal(tam?.eksik, null);
     assert.equal(hepsi.satirlar.some((s) => s.kaynak === 'logo' && s.logoKayitNo === 590), false);

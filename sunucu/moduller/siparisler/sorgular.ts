@@ -1380,6 +1380,28 @@ export function logodanAlinanSiraYaz(
   );
 }
 
+// 4763 S5: Logo kaydına bağlanabilecek siparişler: firmanın iptal ve arşiv dışındaki, Logo kaydı olmayan siparişleri, yeni tarih önce.
+export function logoBagsizSiparisler(db: Db, firmaId: number): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT s.id AS "siparisId", s.no, s.siparis_tarihi AS tarih, s.musteri_siparis_no AS aciklama FROM siparisler_siparis s
+      WHERE s.firma_id = $1 AND s.durum <> 'iptal' AND s.arsiv_an IS NULL
+        AND NOT EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.siparis_id = s.id AND g.durum = 'gonderildi')
+      ORDER BY s.siparis_tarihi DESC, s.id DESC LIMIT 200`, [firmaId]);
+}
+
+// 4763 S5: Logo'dan alınan taslağın boş terminleri dolar; dolu termine dokunulmaz. Siparişin kendi termini boşsa kalemlerin en erkeni olur
+// (açılıştaki gibi). Döner: termini dolan kalemler.
+export async function bosTerminleriDoldur(db: Db, id: number, terminler: ReadonlyMap<number, string>, kisiId: number): Promise<number[]> {
+  const dolan = await db.sorgu<{ id: number }>(
+    `UPDATE siparisler_siparis_satiri k SET termin = t.termin FROM unnest($2::int[], $3::date[]) AS t(id, termin)
+      WHERE k.id = t.id AND k.siparis_id = $1 AND k.termin IS NULL RETURNING k.id`, [id, [...terminler.keys()], [...terminler.values()]]);
+  if (dolan.length === 0) return [];
+  await db.sorgu(
+    `UPDATE siparisler_siparis SET termin = coalesce(termin, (SELECT min(termin) FROM siparisler_siparis_satiri WHERE siparis_id = $1)),
+                                   surum = surum + 1, guncelleyen_id = $2, guncelleme = now() WHERE id = $1`, [id, kisiId]);
+  return dolan.map((x) => x.id);
+}
+
 // 4763: Logo'dan alınan siparişin Logo satır bağları, satır kilitli (iki ekleme aynı Logo satırını iki kez yazamaz). Değerler Logo satır
 // kayıtlarıdır; anahtardaki kalem kimliği taslak düzenlenince eskiyebilir.
 export function logodanAlinanBaglar(db: Db, siparisId: number): Promise<{ id: number; satir_refleri: Record<string, string> } | null> {

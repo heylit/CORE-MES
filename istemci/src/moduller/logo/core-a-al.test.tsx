@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { LogoAynaListesiCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoAynaListesiCevabi, LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import type * as CsvModulu from '../../ortak/veri/csv.ts';
-import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
-import { LogoAynaTablosu, olasiEslesme } from './AynaTablosu.tsx';
+import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
+import { BildirimSaglayici, malzemeLogoParcalariniKur } from '../../ortak/arayuz/index.ts';
+import { LogoAynaTablosu } from './AynaTablosu.tsx';
+import { olasiEslesme } from './TopluAlma.tsx';
 
 const csvIndirSahte = vi.hoisted(() => vi.fn());
 vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<typeof CsvModulu>(), csvIndir: csvIndirSahte }));
@@ -20,13 +22,14 @@ const satir = (n: number, gecmis: boolean): LogoAynaListesiCevabi['satirlar'][nu
 const LISTE: LogoAynaListesiCevabi = { satirlar: [satir(1, true), satir(2, false)], toplam: 2, sayfa: 1, sayfaBoyu: 25 };
 const OLASI = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'ORN olası', ayrinti: { olasiEslesme: 'SS-2026-001' } });
 
-function ciz(alabilir: boolean, liste: LogoAynaListesiCevabi = LISTE) {
+function ciz(alabilir: boolean, liste: LogoAynaListesiCevabi = LISTE, o: { tur?: LogoOtomatikAlmaTuru; sabitKume?: 'gecmis'; islemler?: string[] } = {}) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler: o.islemler ?? [] });
   const gecersiz = vi.spyOn(istemci, 'invalidateQueries');
   vi.spyOn(api, 'get').mockResolvedValue(liste as never);
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter>
-      <LogoAynaTablosu tur="satis-siparisi" alabilir={alabilir} />
+      <LogoAynaTablosu tur={o.tur ?? 'satis-siparisi'} alabilir={alabilir} sabitKume={o.sabitKume} />
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
   );
   return { gecersiz };
@@ -63,13 +66,20 @@ describe('4515 D3a "CORE\'a al"', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it('engelleyen kalem eksiğinde açma düğmesi kapalı; yalnız sevkli satır durdurmaz (4540 D4)', async () => {
+  it('teklifte engelleyen kalem eksiğinde açma düğmesi kapalı; siparişte eksik belge de alınır (4763), sevkli satır durdurmaz (4540 D4)', async () => {
     const kalem = (eksik: string | null) => ({ kod: 'ORN-K', ad: 'ORN mil', miktar: '4', birim: 'adet', birimFiyat: null, tutar: null, eksik });
-    ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), satirlar: [kalem(null), kalem("CORE'da yok")] }] });
-    fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
+    const eksikli = { ...LISTE, satirlar: [{ ...satir(1, true), coreFirma: null, satirlar: [kalem(null), kalem("CORE'da yok")] }] };
+    ciz(true, { ...eksikli, satirlar: [{ ...eksikli.satirlar[0]!, coreFirma: { id: 4, ad: 'ORN' } }] }, { tur: 'satis-teklifi' });
+    fireEvent.click(await screen.findByRole('button', { name: "Teklifi CORE'a al" }));
     let ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
-    expect(within(ozet).getByRole('alert').textContent).toContain('1 kalemde eksik var');
-    expect((within(ozet).getByRole('button', { name: 'Satış siparişi aç' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(ozet).getByRole('alert').textContent).toContain('eksik giderilmeden alınmaz');
+    expect((within(ozet).getByRole('button', { name: 'Teklif aç' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    ciz(true, eksikli);
+    fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
+    ozet = await screen.findByRole('dialog', { name: /^CORE'a al: Logo / });
+    expect(within(ozet).getByRole('alert').textContent).toBe('Firma CORE\'da yok, 1 kalemde eksik var. Belge yine de alınır; eksiği giderilince tamamlanır.');
+    expect((within(ozet).getByRole('button', { name: 'Satış siparişi aç' }) as HTMLButtonElement).disabled).toBe(false);
     cleanup();
     ciz(true, { ...LISTE, satirlar: [{ ...satir(1, true), satirlar: [kalem(null), kalem('Sevk edilmiş')] }] });
     fireEvent.click(await screen.findByRole('button', { name: "Siparişi CORE'a al" }));
@@ -110,6 +120,13 @@ describe('4515 D3a "CORE\'a al"', () => {
     expect(post.mock.calls[2]?.[1]).toEqual({ onay: 'SS-2026-001' });
     expect(await screen.findByText('CORE satış siparişi açıldı: SS-2026-006.')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('eksiği yüzünden açılmayan belge numarasıyla bildirilir (4763)', async () => {
+    ciz(true);
+    vi.spyOn(api, 'post').mockResolvedValue({ coreId: null, coreNo: 'SS-2026-007', nedenler: ['ORN neden'] } as never);
+    await almayiOnayla();
+    expect(await screen.findByText('SS-2026-007 listeye alındı; eksiği giderilince satış siparişi olur.')).toBeTruthy();
   });
 
   it('başka ret (eksik, çift sayım) iletiyle bildirilir; onay penceresi açılmaz', async () => {
@@ -254,5 +271,93 @@ describe('4605 tam ortak tablo: arama ve çipler bütün listede (sunucu)', () =
     expect(await screen.findByRole('button', { name: 'Senkron öncesi 12' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Firma eksik/ })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: /kodu/ })).toBeNull();
+  });
+});
+
+describe('4763 S5: senkron öncesi belgelerde toplu iş', () => {
+  const k = (kod: string | null, eksik: string | null, satirTuru = 0) => ({ kod, ad: 'ORN mil', miktar: '4', birim: 'adet', birimFiyat: null, tutar: null, eksik, satirTuru });
+  const UC: LogoAynaListesiCevabi = {
+    ...LISTE, toplam: 3, satirlar: [
+      { ...satir(1, true), satirlar: [k('ORN-K-2', "CORE'da yok"), k('ORN-K-1', "CORE'da yok"), k('ORN-H-1', "CORE'da yok", 4)] },
+      { ...satir(2, true), satirlar: [k('ORN-K-2', "CORE'da yok"), k('ORN-K-3', null), k(null, "CORE'da yok")] }, satir(3, true),
+    ],
+  };
+  const hepsiniSec = async () => {
+    await screen.findByText('ORN-1');
+    for (const n of [1, 2, 3]) fireEvent.click(within(screen.getByText(`ORN-${String(n)}`).closest('tr')!).getByRole('checkbox', { name: /^Seç: / }));
+  };
+  const cubuk = () => within(screen.getByRole('toolbar'));
+
+  it('seçim yalnız "Senkron öncesi" tablosunda ve yetkisi olanda', async () => {
+    ciz(true, UC);
+    await screen.findByText('ORN-1');
+    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+    cleanup();
+    ciz(false, UC, { sabitKume: 'gecmis' });
+    await screen.findByText('ORN-1');
+    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+    cleanup();
+    ciz(true, UC, { sabitKume: 'gecmis', tur: 'satis-teklifi' });
+    await screen.findByText('ORN-1');
+    expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
+    cleanup();
+    ciz(true, UC, { sabitKume: 'gecmis' });
+    await hepsiniSec();
+    expect(cubuk().getByRole('button', { name: "CORE'a al" })).toBeTruthy();
+    expect(cubuk().queryByRole('button', { name: 'Malzemeleri ekle' })).toBeNull();
+  });
+
+  it("toplu CORE'a al: onaylanmadan istek gitmez; belgeler sırayla alınır, biri alınamazsa ötekiler sürer ve nedeni yazılır", async () => {
+    const { gecersiz } = ciz(true, UC, { sabitKume: 'gecmis' });
+    const post = vi.spyOn(api, 'post').mockImplementation((async (yol: string) => {
+      if (yol.endsWith('/1/al')) throw OLASI;
+      return yol.endsWith('/2/al') ? { coreId: 5, coreNo: 'SS-2026-005', nedenler: [] } : { coreId: null, coreNo: 'SS-2026-006', nedenler: ['ORN firma yok'] };
+    }) as never);
+    await hepsiniSec();
+    fireEvent.click(cubuk().getByRole('button', { name: "CORE'a al" }));
+    const p = within(await screen.findByRole('dialog', { name: "Toplu CORE'a al" }));
+    const alma = () => post.mock.calls.filter((c) => String(c[0]).endsWith('/al'));
+    expect(alma()).toHaveLength(0);
+    gecersiz.mockClear();
+    fireEvent.click(p.getByRole('button', { name: '3 belgeyi al' }));
+    expect(await p.findByText('3 / 3 belge: 1 açıldı, 1 eksikli alındı, 1 alınamadı.')).toBeTruthy();
+    expect(alma().map((c) => [c[0], c[1]])).toEqual([1, 2, 3].map((n) => [`/logo/ayna/satis-siparisi/${String(n)}/al`, { onay: null }]));
+    const sonuc = (no: string) => p.getByText(no).closest('tr')!.textContent;
+    expect(sonuc('ORN-1')).toContain('SS-2026-001 ile aynı olabilir');
+    expect(sonuc('ORN-2')).toContain('AçıldıSS-2026-005');
+    expect(sonuc('ORN-3')).toContain('SS-2026-006 · ORN firma yok');
+    expect(gecersiz).toHaveBeenCalledWith({ queryKey: ['logo', 'ayna', 'satis-siparisi'] });
+  });
+
+  it('pencere kapatılınca sıradaki belgeler alınmaz; 50\'den fazlası sonraya kalır', async () => {
+    const cok = Array.from({ length: 52 }, (_, i) => ({ ...satir(i + 1, true) }));
+    ciz(true, { ...LISTE, satirlar: cok, toplam: 52, sayfaBoyu: 100 }, { sabitKume: 'gecmis' });
+    let birak: (() => void) | undefined;
+    const post = vi.spyOn(api, 'post').mockImplementation((() => new Promise((ol) => { birak = () => { ol({ coreId: 5, coreNo: 'SS-2026-005', nedenler: [] }); }; })) as never);
+    await screen.findByText('ORN-1');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tümünü seç' }));
+    fireEvent.click(cubuk().getByRole('button', { name: "CORE'a al" }));
+    const p = within(await screen.findByRole('dialog', { name: "Toplu CORE'a al" }));
+    expect(p.getByText(/en çok 50 belge alınır; kalan 2 belgeyi sonra seçin/)).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: '50 belgeyi al' }));
+    await waitFor(() => expect(birak).toBeDefined());
+    fireEvent.click(p.getByRole('button', { name: 'Durdur' }));
+    birak?.();
+    expect(await p.findByText('1 / 50 belge, durduruldu: 1 açıldı, 0 eksikli alındı, 0 alınamadı.')).toBeTruthy();
+    expect(post.mock.calls.filter((c) => String(c[0]).endsWith('/al'))).toHaveLength(1);
+  });
+
+  it('Malzemeleri ekle: seçili belgelerin CORE\'da olmayan kodları bir kez, hizmet ve kodsuz satır olmadan gider', async () => {
+    const gelen: (readonly string[])[] = [];
+    malzemeLogoParcalariniKur({ TopluKalemler: ({ kodlar }: { kodlar: readonly string[] }) => { gelen.push(kodlar); return <p>ORN toplu pencere</p>; } } as never);
+    try {
+      ciz(true, UC, { sabitKume: 'gecmis', islemler: ['malzemeler.yaz'] });
+      await hepsiniSec();
+      fireEvent.click(cubuk().getByRole('button', { name: 'Malzemeleri ekle' }));
+      expect(await screen.findByText('ORN toplu pencere')).toBeTruthy();
+      expect(gelen[0]).toEqual(['ORN-K-1', 'ORN-K-2']);
+    } finally {
+      malzemeLogoParcalariniKur(null);
+    }
   });
 });

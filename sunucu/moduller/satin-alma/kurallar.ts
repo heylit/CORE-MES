@@ -3163,6 +3163,18 @@ export function siparisDuzenlemeReddi(durum: TalepDurumu, olgular: readonly Sipa
   }
   return null;
 }
+// 4763 S5: Logo'da iptal edilen ya da silinen siparişin CORE'da iptalini durduran ilk neden; yoksa null.
+export const LOGODAN_IPTAL_ENGELLERI = {
+  durum: 'sipariş açık değil.', teslimVar: 'siparişe mal kabul yapılmış.', faturaVar: 'siparişe fatura bağlı.', alacakVar: 'siparişin ödemesi ya da avansı var.',
+  degerlendirildi: 'sipariş değerlendirilmiş.', grupta: 'sipariş bir sipariş grubunda.', kapatmaVeyaBekletme: 'siparişin kalanı kapatılmış ya da bekletilmiş.',
+  fasonGitti: 'siparişin fason parçası tedarikçiye gönderilmiş.',
+} as const;
+export function logodanIptalEngeli(durum: TalepDurumu, olgular: readonly SiparisDuzenlemeOlgusu[]): string | null {
+  for (const alan of ['teslimVar', 'faturaVar', 'alacakVar', 'degerlendirildi', 'grupta', 'kapatmaVeyaBekletme', 'fasonGitti'] as const) {
+    if (olgular.some((x) => x[alan])) return LOGODAN_IPTAL_ENGELLERI[alan];
+  }
+  return durum === 'siparis_verildi' && olgular.length > 0 ? null : LOGODAN_IPTAL_ENGELLERI.durum;
+}
 export function siparisDuzenlemeUyarilari(olgular: readonly SiparisDuzenlemeOlgusu[]): string[] {
   const logoda = olgular.filter((x) => x.logoKayitli).map((x) => x.no);
   const eposta = olgular.filter((x) => x.epostaGitti).map((x) => x.no);

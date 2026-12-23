@@ -10,7 +10,8 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
-import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import { LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
@@ -46,6 +47,8 @@ export function SiparisListesi() {
   const fiyatGorur = useFiyatGorur();
   const onaylayabilir = useOnaylayabilir();
   const [eksigiAcik, eksigiAcikYaz] = useState<Satir | null>(null);
+  const malzemeYazar = useYetki().var('malzemeler.yaz');
+  const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly Satir[] | null>(null);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '' },
     suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
@@ -206,6 +209,7 @@ export function SiparisListesi() {
             }}
             satirAnahtari={satirAnahtari}
             altSatirlar={kalemSatirlari}
+            {...(kume === 'eksik' && malzemeYazar ? { toplu: { eylemler: [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }], buyukSecim: true } } : {})}
             satirTuru={(s) => (kalemSatiriMi(s) ? 'kalem' : undefined)}
             satirSec={(s) => { void gezin(satirAdresi(s)); }}
             mesgul={siparisler.isPending}
@@ -219,6 +223,11 @@ export function SiparisListesi() {
               ? { sayfalama: { sayfa: siparisler.data.sayfa, sayfaBoyu: siparisler.data.sayfaBoyu, toplam: siparisler.data.toplam, degistir: liste.sayfaDegistir, boy: izgara.sayfaBoyuSecimi } }
               : {})}
           />
+        )}
+        {malzemesiEklenecek !== null && (
+          <TopluMalzemePenceresi tur="satis-siparisi" kapat={() => { malzemesiEklenecekYaz(null); }}
+            secili={malzemesiEklenecek.map((s) => (s.kaynak === 'logo' ? { satirlar: s.kalemler } : { siparisId: s.id }))}
+            bitti={() => { void siparisler.refetch(); void istemci.invalidateQueries({ queryKey: ['logo', 'ayna', 'satis-siparisi'] }); }} />
         )}
         <Pencere
           acik={eksigi !== null} kapat={() => { eksigiAcikYaz(null); }} tur="yan" genis baslik={eksigi === null ? 'Eksik' : `${satirNo(eksigi)} eksiği`}

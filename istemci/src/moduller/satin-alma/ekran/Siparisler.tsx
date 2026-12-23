@@ -4,10 +4,11 @@ import { useSearchParams } from 'react-router-dom';
 import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BilgiListesi, type BilgiSatiri, Dugme, DurumKutusu, Pencere, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, Simge, Tablo, YETKI_ADI, type RozetTonu, type SiraDegeri, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import type { TopluEylem } from '../../../ortak/arayuz/Tablo.tsx';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
 import {
-  BEKLEYEN_HALI, EksikDugmesi, LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, eksikOzeti, logodaKalanSatir, useLogoBekleyenleri,
+  BEKLEYEN_HALI, EksikDugmesi, LogoAynaTablosu, LogoBelgePenceresi, LogoSenkronDugmesi, SiparisinLogoEksikleri, TopluMalzemePenceresi, eksikHucreMetni, eksikOzeti, logoPenceresiIpucu, logodaKalanSatir, useLogoBekleyenleri,
 } from '../../logo/disari.ts';
 import { LogoSiparisBelgesi } from './LogoSiparisBelgesi.tsx';
 import {
@@ -191,7 +192,7 @@ export function siparisEmriBelgesi(s: SiparisSatiri, logo: string | null, yazar 
   return { html, pdf, bosAyarlar: bosBantAyarlari(siparisEmriAyari(f?.icerik), logo) };
 }
 
-const EKSIK_YOK: LogoEksigi = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false };
+const EKSIK_YOK: LogoEksigi = { malzeme: 0, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false, logodaDegisti: false };
 const satirNo = (s: ListeSatiri): string => (logoSatiriMi(s) ? logoBelgeNo(s) : siparisEtiketi(s) || s.talepNo);
 
 // 4763: ?logo=<Logo kayıt no> henüz sipariş olmamış belgenin sayfasıdır.
@@ -233,6 +234,7 @@ function SiparisListesi() {
     return kalan === null && !terminsiz ? null : { ...EKSIK_YOK, ...kalan, termin: terminsiz };
   };
   const [eksigiAcik, eksigiAcikYaz] = useState<ListeSatiri | null>(null);
+  const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly ListeSatiri[] | null>(null);
   const istemci = useQueryClient();
   const [tazeleniyor, tazeleniyorYaz] = useState(false);
   // Logo durumu ve yenile tek kutu: yenile siparişleri ve Logo satırlarını tazeler, yazanda Logo turunu da ister.
@@ -388,13 +390,14 @@ function SiparisListesi() {
   // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
   const eksikHucresi = (s: ListeSatiri): ReactNode => {
     const e = eksigi(s);
-    const metin = eksikOzeti(e);
+    const metin = eksikHucreMetni(e);
+    const ipucu = logoPenceresiIpucu(e);
     if (logoSatiriMi(s)) return <EksikDugmesi no={satirNo(s)} metin={metin ?? BEKLEYEN_HALI[s.hal].metin} ipucu={s.nedenler.join('\n') || undefined} ac={() => { eksigiAcikYaz(s); }} />;
     if (metin === null) return null;
-    return logodaKalanSatir(e) > 0 ? <EksikDugmesi no={satirNo(s)} metin={metin} ipucu="Logo'da kalan satırları göster" ac={() => { eksigiAcikYaz(s); }} /> : metin;
+    return ipucu !== null ? <EksikDugmesi no={satirNo(s)} metin={metin} ipucu={ipucu} ac={() => { eksigiAcikYaz(s); }} /> : metin;
   };
   const eksikSutunu: Sutun<ListeSatiri> = {
-    anahtar: 'eksik', baslik: 'Eksik', sirala: true, bossaGizle: true, kirilmaz: true, kartta: true, csv: (s) => eksikOzeti(eksigi(s)) ?? '',
+    anahtar: 'eksik', baslik: 'Eksik', sirala: true, bossaGizle: true, kirilmaz: true, kartta: true, csv: (s) => eksikHucreMetni(eksigi(s)) ?? '',
     hucre: (s) => (logoSatiriMi(s) ? (s.logoKalemi === undefined ? eksikHucresi(s) : logoHucresi('eksik', s)) : s.kalemi ? null : eksikHucresi(s)),
   };
   const belgePdfDugmesi = (b: LogoSatiri): ReactNode => (b.logoKalemi !== undefined ? null : (
@@ -450,7 +453,11 @@ function SiparisListesi() {
     });
   };
   // Düğme her zaman görünür: gruplanmayan seçimde istek gitmez, neden bildirim olarak söylenir (ortak toplu çubukta pasif durum yok).
-  const toplu = yazar ? { eylemler: [{ anahtar: 'grupla', baslik: 'Grupla', simge: 'layers' as const, ton: 'birincil' as const, yap: grupla }], buyukSecim: true } : undefined;
+  const topluEylemler: TopluEylem<ListeSatiri>[] = [
+    ...(yazar ? [{ anahtar: 'grupla', baslik: 'Grupla', simge: 'layers' as const, ton: 'birincil' as const, yap: grupla }] : []),
+    ...(bolum === 'logo-eksik' && yetki.var('malzemeler.yaz') ? [{ anahtar: 'malzeme', baslik: 'Malzemeleri ekle', simge: 'box' as const, yap: malzemesiEklenecekYaz }] : []),
+  ];
+  const toplu = topluEylemler.length > 0 ? { eylemler: topluEylemler, buyukSecim: true } : undefined;
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
@@ -494,6 +501,10 @@ function SiparisListesi() {
       <Pencere acik={logoAyrinti !== null} kapat={() => { logoAyrintiYaz(null); }} baslik={`Logo: ${logoAyrinti ? siparisEtiketi(logoAyrinti) || logoAyrinti.talepNo : ''}`}>
         {logoAyrinti && <LogoAyrintisi s={logoAyrinti} o={ozet(logoAyrinti)} okuma={okuma} />}
       </Pencere>
+      {malzemesiEklenecek !== null && (
+        <TopluMalzemePenceresi tur="satin-alma-siparisi" kapat={() => { malzemesiEklenecekYaz(null); }} bitti={listeyiTazele}
+          secili={malzemesiEklenecek.map((s) => (logoSatiriMi(s) ? { satirlar: s.kalemler } : { siparisId: s.siparisId ?? undefined }))} />
+      )}
       <Pencere acik={eksigiAcik !== null} kapat={() => { eksigiAcikYaz(null); }} tur="yan" genis baslik={eksigiAcik === null ? 'Eksik' : `${satirNo(eksigiAcik)} eksiği`}
         alt={<Dugme simge="chev-right" onClick={() => { if (eksigiAcik !== null) satiriAc(eksigiAcik); }}>{eksigiAcik !== null && logoSatiriMi(eksigiAcik) ? 'Belgeyi aç' : 'Siparişi aç'}</Dugme>}>
         {eksigiAcik !== null && (logoSatiriMi(eksigiAcik) ? <LogoBelgePenceresi tur="satin-alma-siparisi" logoKayitNo={eksigiAcik.logoKayitNo} />
