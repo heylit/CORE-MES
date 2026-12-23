@@ -50,6 +50,7 @@ describe('GET /denetim-hazirlik/eksikler (gerçek PostgreSQL)', () => {
     tarihsizler: () => Promise.resolve({ dofler: [], ncrler: [] }),
     firmalar: () => Promise.resolve([
       { id: 1, ad: 'Örnek Kaplama', aktif: true, tur: 'tedarikci' }, { id: 2, ad: 'Örnek Müşteri', aktif: true, tur: 'musteri' }, { id: 3, ad: 'Örnek Pasif', aktif: false, tur: 'ikisi' },
+      { id: 4, ad: 'Örnek Isıl İşlem', aktif: true, tur: 'ikisi' },
     ]),
     degerlendirmeler: (_db, idler) => Promise.resolve(new Map(idler.map((id) => [id, { durum: 'onayli', kaynak: 'degerlendirme', sonrakiDegerlendirme: '2020-01-01' }]))),
   };
@@ -105,10 +106,10 @@ describe('GET /denetim-hazirlik/eksikler (gerçek PostgreSQL)', () => {
   test('K4: kalite yetkisi olmayan okur sayıyı görür, kayıt ve firma adını görmez; giriş işlemi yetmeyen 403', async () => {
     const tam = await satirlar(kaliteci);
     assert.equal(bul(tam, 'faaliyet-gecmis')?.kayitlar[0]?.ad, 'ORN-DOF-1');
-    assert.deepEqual(bul(tam, 'tedarikci-gecmis')?.kayitlar.map((k) => k.ad), ['Örnek Kaplama']);
+    assert.deepEqual(bul(tam, 'tedarikci-gecmis')?.kayitlar.map((k) => k.ad), ['Örnek Isıl İşlem', 'Örnek Kaplama']);
     const c = await oku(okur);
     assert.equal(c.statusCode, 200);
-    assert.equal(/ORN-DOF-1|Örnek Kaplama/.test(c.body), false);
+    assert.equal(/ORN-DOF-1|Örnek Kaplama|Örnek Isıl İşlem/.test(c.body), false);
     assert.match(bul((c.json() as EksiklerCevabi).satirlar, 'faaliyet-gecmis')?.metin ?? '', /^1 /);
     assert.equal((await oku(yetkisiz)).statusCode, 403);
   });

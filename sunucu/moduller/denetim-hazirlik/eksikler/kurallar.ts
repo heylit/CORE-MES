@@ -134,7 +134,9 @@ export function tedarikciSatirlari(firmalar: readonly TedarikciGirdisi[], bugun:
 export const ORNEK_PROFIL_ADI = 'Örnek: Anadolu Hassas İşleme A.Ş. (demo)';
 export interface BelgeDenetimi { belge: DenetimBelgesi; tur: string; tarih: string; bitis: string; dis: boolean; sonGun: boolean }
 export interface PlanliIcDenetim { surec: string; ay: string }
-export interface DenetimDefteri { denetimler: BelgeDenetimi[]; planVar: boolean; bekleyen: PlanliIcDenetim[] }
+export interface SurenIcDenetim { surec: string; tarih: string }
+// planVar yalnız bu yıla bakar: geçen yılın planı bu yılın denetimlerini göstermez.
+export interface DenetimDefteri { denetimler: BelgeDenetimi[]; planVar: boolean; bekleyen: PlanliIcDenetim[]; suren: SurenIcDenetim[] }
 
 const TARIH = /^\d{4}-\d{2}-\d{2}$/;
 const AY = /^\d{4}-\d{2}$/;
@@ -146,7 +148,7 @@ const metin = (d: unknown): string => (typeof d === 'string' ? d : '');
 const belgeMi = (d: string): d is DenetimBelgesi => (DENETIM_BELGELERI as readonly string[]).includes(d);
 
 export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | null {
-  const sonuc: DenetimDefteri = { denetimler: [], planVar: false, bekleyen: [] };
+  const sonuc: DenetimDefteri = { denetimler: [], planVar: false, bekleyen: [], suren: [] };
   if (veri === null) return sonuc;
   let depo: unknown;
   try { depo = JSON.parse(metin(veri['deger'])); } catch { return null; }
@@ -165,12 +167,16 @@ export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | n
     const ic = nesne(p['ic']);
     const surecler = new Map(nesneler(nesne(p['kys'])?.['procs']).map((s) => [metin(s['id']), metin(s['name'])]));
     const yurutmeler = nesneler(ic?.['runs']);
+    for (const y of yurutmeler) {
+      const tarih = metin(y['date']);
+      if (y['done'] !== true && TARIH.test(tarih)) sonuc.suren.push({ surec: surecler.get(metin(y['pid'])) || metin(y['pname']) || 'Adsız süreç', tarih });
+    }
     for (const r of nesneler(nesne(ic?.['plan'])?.['rows'])) {
       const pid = metin(r['pid']);
       const surec = surecler.get(pid);
       const aylar = (Array.isArray(r['months']) ? r['months'] : []).map(metin).filter((m) => AY.test(m));
       if (surec === undefined || aylar.length === 0) continue;
-      sonuc.planVar = true;
+      if (aylar.some((ay) => ay.slice(0, 4) === bugun.slice(0, 4))) sonuc.planVar = true;
       const buSurec = yurutmeler.filter((y) => y['pid'] === pid);
       if (buSurec.some((y) => y['done'] !== true)) continue;
       for (const ay of aylar) {
@@ -180,10 +186,12 @@ export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | n
   }
   sonuc.denetimler.sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
   sonuc.bekleyen.sort((a, b) => (a.ay < b.ay ? -1 : a.ay > b.ay ? 1 : 0));
+  sonuc.suren.sort((a, b) => (a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0));
   return sonuc;
 }
 
 const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
+const ACIK_KALAN_GUN = 30;
 const DENETIM_KOKU = '/denetim-hazirlik/yeni';
 
 export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[] {
@@ -191,6 +199,9 @@ export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[]
   const icOrtak = { maddeler: MADDELER.icDenetim, sayfa: { ad: 'İç denetim', yol: `${DENETIM_KOKU}/ic-denetim` } };
   const ic = (l: readonly PlanliIcDenetim[]): Kayit[] => l.map((x) => ({ ad: x.surec, aciklama: gunMetni(x.ay), yol: null }));
   const geciken = d.bekleyen.filter((x) => x.ay < buAy);
+  const surenKaydi = (l: readonly SurenIcDenetim[]): Kayit[] => l.map((x) => ({ ad: x.surec, aciklama: `${gunMetni(x.tarih)} tarihinde başladı`, yol: null }));
+  const acikKalan = d.suren.filter((x) => gunFarki(bugun, x.tarih) < -ACIK_KALAN_GUN);
+  const suren = d.suren.filter((x) => gunFarki(bugun, x.tarih) >= -ACIK_KALAN_GUN);
   const buAyki = d.bekleyen.filter((x) => x.ay === buAy);
   const sonucsuz = d.denetimler.filter((x) => !x.sonGun && x.bitis < bugun);
   const sonGunler = d.denetimler.filter((x) => x.sonGun && Math.abs(gunFarki(bugun, x.tarih)) <= YAKLASAN_GUN);
@@ -202,13 +213,15 @@ export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[]
   const yakinSonGun = sonGunler.filter((x) => x.tarih >= bugun);
   const sonGunKaydi = (x: BelgeDenetimi): Kayit => ({ ad: x.tur, aciklama: sureMetni(gunFarki(bugun, x.tarih)), yol: null });
   return [
-    ...(geciken.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-geciken', durum: 'eksik', metin: `Planlanan ${String(geciken.length)} iç denetim yapılmamış`, kayitlar: ic(geciken) })] : []),
+    ...(geciken.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-geciken', durum: 'eksik', metin: `${String(geciken.length)} iç denetim planlandığı ayda yapılmamış`, kayitlar: ic(geciken) })] : []),
+    ...(acikKalan.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-acik-kalan', durum: 'eksik', metin: `${String(acikKalan.length)} iç denetim ${String(ACIK_KALAN_GUN)} günden uzun süredir bitirilmemiş`, kayitlar: surenKaydi(acikKalan) })] : []),
     ...(sonucsuz.length > 0 ? [satir({ anahtar: 'denetim-sonucsuz', durum: 'eksik', maddeler: belgeleri(sonucsuz), metin: `Günü geçen ${String(sonucsuz.length)} denetimin sonucu girilmemiş`, kayitlar: sonucsuz.map((x) => ({ ad: x.tur, aciklama: gunMetni(x.tarih), yol: null })), sayfa: takvim })] : []),
     ...(gecenSonGun.length > 0 ? [satir({ anahtar: 'son-gun-gecen', durum: 'gorulemiyor', maddeler: belgeleri(gecenSonGun), metin: `Belge kuruluşuna son ${String(YAKLASAN_GUN)} günde ${String(gecenSonGun.length)} teslimin günü geçti`, aciklama: 'Teslim edilip edilmediği programda tutulmuyor.', kayitlar: gecenSonGun.map(sonGunKaydi), sayfa: takvim })] : []),
     ...(buAyki.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-bu-ay', durum: 'yaklasan', metin: `Bu ay ${String(buAyki.length)} iç denetim yapılacak`, kayitlar: ic(buAyki) })] : []),
+    ...(suren.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suren', durum: 'yaklasan', metin: `${String(suren.length)} iç denetim sürüyor`, kayitlar: surenKaydi(suren) })] : []),
     ...(yakinSonGun.length > 0 ? [satir({ anahtar: 'son-gun-yaklasan', durum: 'yaklasan', maddeler: belgeleri(yakinSonGun), metin: `Belge kuruluşuna ${String(yakinSonGun.length)} teslimin son günü yaklaşıyor`, kayitlar: yakinSonGun.map(sonGunKaydi), sayfa: takvim })] : []),
     ...(!d.planVar ? [satir({ ...icOrtak, anahtar: 'ic-denetim-plansiz', durum: 'gorulemiyor', metin: 'İç denetim planı', aciklama: 'Programda bu yılın planı yok; plan kağıttaysa elle bakın.' })] : []),
-    ...(d.planVar && geciken.length === 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suresinde', durum: 'tamam', metin: 'Geciken iç denetim yok' })] : []),
+    ...(d.planVar && geciken.length === 0 && d.suren.length === 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-suresinde', durum: 'tamam', metin: 'Geciken iç denetim yok' })] : []),
   ];
 }
 
