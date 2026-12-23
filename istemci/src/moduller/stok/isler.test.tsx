@@ -61,6 +61,23 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ anahtarlar: ['fason:77'], tasima: 'biz' });
     expect(istekler.filter((i) => i.yol === '/stok/isler').length).toBeGreaterThan(once);
   });
+  it('4708: ?emir= yalnız o emrin işlerini gösterir (türle birlikte); düğme hepsine döner; işi kalmayan emir yazıyla söylenir', async () => {
+    const F = (id: number, no: string) => isSatiri({ anahtar: `fasona:${String(id)}`, tur: 'fason', no, eylemler: [], emir: { id, no: `ORN-UE-${String(id)}`, urun: null, opNo: 20 } });
+    const kur = () => sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([F(9, 'ORN-SA-9'), F(10, 'ORN-SA-10'), { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: null, opNo: 10 } }])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });
+    kur();
+    ac('/stok?tur=fason&emir=9');
+    expect(await screen.findByText('Yalnız ORN-UE-9 emrinin fason işleri gösteriliyor.')).toBeTruthy();
+    expect(within(tablo()).getByText('ORN-SA-9')).toBeTruthy();
+    expect(within(tablo()).queryByText('ORN-SA-10')).toBeNull();
+    expect(within(tablo()).queryByText('MI-000005')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Bütün işleri göster' }));
+    expect(await within(tablo()).findByText('ORN-SA-10')).toBeTruthy();
+    expect(within(tablo()).getByText('MI-000005')).toBeTruthy();
+    cleanup();
+    kur();
+    ac('/stok?tur=fason&emir=11');
+    expect(await screen.findByText('Bu emrin bekleyen depo işi yok.')).toBeTruthy();
+  });
   it('4655 D5: emir satırı ve Üretim emri kartı yok; emre bağlı iş düz satırda kendi düğmesiyle', async () => {
     const ALT = { ...ISTEK, emir: { id: 9, no: 'ORN-UE-9', urun: 'ORN Flanş', opNo: 20 } };
     sunucuKur(DEPOCU, { 'GET /stok/isler': () => json(200, islerCevabi([ALT, KABUL])), 'GET /stok/is-kutusu': () => json(200, BOS_KUTU) });

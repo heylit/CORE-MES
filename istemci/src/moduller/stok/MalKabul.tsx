@@ -57,7 +57,7 @@ interface Satir {
   donusYolu?: '' | 'gkk' | 'adet-hasar' | 'aktarim'; hasarAdet?: string; sonrakiFirma?: string;
   // 4298 (madde 9): yeni kontrol modelli emirde dönüş sonraki firmaya doğrudan sevk edilebilir ('' edilemez); eski taslakta yok.
   yeniKontrol?: boolean; dogrudanSevkFirmasi?: string; dogrudanSevk?: boolean;
-  // Dış operasyonlardan gelişte (2426) kutunun işleri yüklenince seçilecek iş ('' yok).
+  // Fason işi adresle gelince (2426) kutunun işleri yüklenince seçilecek iş ('' yok).
   bekleyenFasonIsi: string;
   // 3990: hizmet sipariş satırının fason iş emri ('' yok; eski taslakta yok). Doluysa iş kutu beklemeden emriyle okunur ve seçilir:
   // firmanın fason kutusu sevkiyat teslimiyle açılır, dönüş ise kutusuz yazılır.
@@ -731,7 +731,7 @@ function SevkKalemi({ kalemId, doldur }: { kalemId: number; doldur: (s: Satir, s
   return <p className="tc-stok-tam tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{k ? 'Fason işi açık değil: adımı tamamlanmış ya da emri kapanmış olabilir.' : 'Sevkiyat kalemi kabul beklemiyor: kabul edilmiş ya da tetiği geri alınmış olabilir.'}</p>;
 }
 
-// Dış operasyonlardan "Mal kabulde gir" (2426): `?fasonIsEmri=&siparisSatiri=&konum=`. Hizmet sipariş satırı, firmanın fason kutusu ve
+// Fason işiyle açılan mal kabul adresi (2426, yer imi): `?fasonIsEmri=&siparisSatiri=&konum=`. Hizmet sipariş satırı, firmanın fason kutusu ve
 // fason işi bir kez doldurulur; satır açık siparişlerde yoksa (kapanmış ya da başka depoda) depocu elle seçer.
 export const fasonSiparisSatiri = (x: AcikSiparisSatiri, konumId: number | null, isEmriId: number): Satir => ({
   ...siparistenSatir(bosSatir(), x), miktar: '', elleMiktar: false,
