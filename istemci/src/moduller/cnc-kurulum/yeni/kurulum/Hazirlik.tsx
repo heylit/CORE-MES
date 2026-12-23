@@ -10,7 +10,7 @@ import { fmtT } from '../hesap/gkod.ts';
 import { PR, PR_GROUPS, PS, prFinalDone, prIsDone, prProgress, prStep, type HazirlikAdimi, type AdimSecimi } from '../hesap/hazirlik.ts';
 import { gecisSecenegiAl, useGorunum, useTuslar, type HazirlikGecisi } from '../gorunum.ts';
 import { Sahne } from '../sahne/Sahne.tsx';
-import { emirler, seciliEmir, useCncYetkisi, useHazirlikKaydi } from '../veri.ts';
+import { emirler, kisiEylemi, seciliEmir, useCncYetkisi, useHazirlikKaydi } from '../veri.ts';
 import { PRT, PRT_SPEEDS, prtApplyLife, prtFast, prtHedef, prtInit, prtSpeed, prtToggle } from './deneme.ts';
 import {
   PU, izinli, kilitli, prBadges, prConfirm, prCurStep, prEnter, prFlash, prGo, prLoadFile, prMove, prRail, prSelIdx, prSetOpt,
@@ -53,7 +53,7 @@ function Kart({ o, off, sp, on, chk, rozetler, tikla }: {
   return (
     <button type="button" ref={ref} className={`tc-ck-hz-kart${on ? ' on' : ''}${chk ? ' chk' : ''}`} tabIndex={on ? 0 : -1} onClick={tikla}>
       <div className="tc-ck-hz-resim"><KalemSimgesi o={o} /></div>
-      <b>{o.name}</b><small>{o.code ?? ''}</small>
+      <b title={o.name}>{o.name}</b><small title={o.code}>{o.code ?? ''}</small>
       <div className="tc-ck-hz-rozet">{rozetler.map(([m, t]) => <i key={m} className={t}>{m}</i>)}</div>
     </button>
   );
@@ -202,8 +202,8 @@ export function Hazirlik() {
       if (kilit && (Math.abs(dx) > Math.abs(dy) || e.shiftKey)) return;
       if (e.shiftKey && Math.abs(dx) < Math.abs(dy)) { dx = dy; dy = 0; }
       const now = performance.now();
-      if (Math.abs(dx) > Math.abs(dy)) { accX += dx; acc = 0; if (now - last > 70 && Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; } }
-      else { acc += dy; accX = 0; if (now - last > 160 && Math.abs(acc) >= 60) { prGo(PR.at + (acc > 0 ? 1 : -1)); acc = 0; last = now; } }
+      if (Math.abs(dx) > Math.abs(dy)) { accX += dx; acc = 0; if (now - last > 70 && Math.abs(accX) >= 40) { prMove(accX > 0 ? 1 : -1); accX = 0; last = now; kisiEylemi(); } }
+      else { acc += dy; accX = 0; if (now - last > 160 && Math.abs(acc) >= 60) { prGo(PR.at + (acc > 0 ? 1 : -1)); acc = 0; last = now; kisiEylemi(); } }
     };
     el.addEventListener('wheel', tekerlek, { passive: false });
     return () => { el.removeEventListener('wheel', tekerlek); };

@@ -67,6 +67,9 @@ const yazilinca = new Set<(anahtar: string) => void>();
 export function baglantiKur(b: Baglanti | null): void { baglanti = b; }
 // Kabuk yazma katmanının `yazildi` geri çağrısına bağlar.
 export function kayitYazildi(anahtar: string): void { for (const f of yazilinca) f(anahtar); }
+// Odak görünümün dışındayken (iş emri seçilince ekran yeniden kurulur, odak sayfa gövdesine düşer) basılan tuşu ve tekerleği kabuk
+// göremez; görünüm işlediği girdiyi buradan bildirir. Bildirilmeseydi verilen onaylar yazılmadan kaybolurdu.
+export function kisiEylemi(): void { baglanti?.yazici.eylem(); }
 function bag(): Baglanti {
   if (baglanti === null) throw new Error('CNC Kurulum bağlantısı kurulmadı.');
   return baglanti;
