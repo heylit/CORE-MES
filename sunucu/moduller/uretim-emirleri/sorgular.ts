@@ -66,7 +66,7 @@ export {
   type AkisEmirSatiri, type AkisIsEmriSatiri, type AkisOlaySatiri, type AkisSayimSatiri, type AkisFasonSatiri, akisEmriGetir, akisIsEmirleriGetir,
   akisOlaylariGetir, akisSayimlariGetir, akisFasonGetir, fasondakiAdetler, type AdimUretimSatiri, adimUretimSatiriGetir, type EmirAdimZinciriSatiri, emirAdimZinciriGetir,
   adimGirdileriGetir, tasinanGirdiGetir, type BitenIsEmriSatiri, bitenIsEmirleriGetir, type FasonGecmisSatiri, fasonGecmisiGetir, type ProjeIsEmriSatiri,
-  projeninIsEmirleriGetir, isEmriSureleriGetir, type MuafiyetSatiri, muafiyetler, emirlerinMuafiyetleri, muafiyetEkle, kartSayimlariGetir, type AdimSayaci, adimSayaclariGetir,
+  projeninIsEmirleriGetir, isEmriSureleriGetir, type MuafiyetSatiri, muafiyetler, emirlerinMuafiyetleri, muafiyetEkle, kartSayimlariGetir, type AdimSayaci, adimSayaclariGetir, andanOnceSayimVarMi,
   adimSonOlayi, emirIstasyonunuYaz, type AdimDurumSatiri, adimDurumlariGetir, type AsimSatiri, asimlarGetir, type TakvimEmirSatiri, takvimEmirSatirlari,
   type IsEmriDugumu, isEmriDugumleri, adimUretimSatirlariGetir, emirAdimZincirleriGetir, adimGirdileriTopluGetir, tasinanGirdileriGetir,
 } from './sorgular/akis/sorgular.ts';
@@ -104,3 +104,6 @@ export { projeyeBagliEmirVarMi } from './sorgular/emir/sorgular.ts';
 
 // 4620 D7a: lotun son biten adımı.
 export { type LotSonAdimiHam, lotlarinSonAdimi } from './sorgular/lot/sorgular.ts';
+// 4695: bitişi geri alma.
+export { bitisGeriAlmaEkle, isEmriniYenidenAc, sonBitirmeKaydi } from './sorgular/is-emri/sorgular.ts';
+export { acikTelafi, ustKaydiYenidenAc, yenidenBaslat } from './sorgular/ust-emir/sorgular.ts';

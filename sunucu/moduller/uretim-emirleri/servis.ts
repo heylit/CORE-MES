@@ -43,9 +43,10 @@ import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { gorunurUyari } from './operator-uyarilari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
-import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
-import { ustKaydiKapat } from './ust-kayit.ts';
+import { adimBittiBildir, adimYenidenAcildiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
+import { ustKaydiAc, ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
+import { bitisiGeriAlIhlali, GERI_AL_AYIRMA_KALKTI, GERI_AL_TERMINALDEN_DEGIL, geriAlSonrakiBitti, geriAlTelafi, type GeriAlinanKapanis } from './kurallar.ts';
 import { smartesEmriEngeli, smartesSenkronKapsami, smartesYazariyla } from './smartes-kaynagi.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -649,15 +650,15 @@ async function adimGirdisiUyarisi(db: Db, emir: EmirSatiri, hepsi: readonly IsEm
 }
 
 // 4672 madde 1 a: hedef aşımı her sayım yolunda (SmartES ve Üretim akışı elle girişi kendi kurallarıyla hariç). Öncüllü adımın girdi
-// aşımı adimGirdisiUyarisi'ndadır; burada yalnız Durdurur reddi ve öncülsüz adımın uyarısı eklenir.
+// aşımı adimGirdisiUyarisi'ndadır; burada yalnız Durdurur reddi ve öncülsüz adımın uyarısı eklenir. 4695: ret sınırı terminalin
+// gösterdiği hedeftir (adımın adedi); önceki adım geç sayılıyorsa haklı sayım reddedilmez, girdi aşımı uyarısı döner.
 async function hedefAsiminiDenetle(db: Db, emir: EmirSatiri, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri | null, fark: number): Promise<string | null> {
   if (fark <= 0 || adim === null || kayitKaynaklari.has(db) || elleKanalindaMi(db)) return null;
   const sayac = await sayaclar(db, emir.id, adim.id);
   const mevcut = sayac.saglam + sayac.kararBekliyor;
-  const giren = await adimGirisi(db, emir, hepsi, adim);
-  const hedef = giren ?? await emirdenGiren(db, emir, hepsi, adim);
+  const hedef = await emirdenGiren(db, emir, hepsi, adim);
   if (hedefAsimiDurdurur(await sistemAyariOku(db, HEDEF_ASIMI_AYARI), hedef, mevcut, fark)) throw cakisma(hedefAsimiIhlali(hedef, mevcut + fark, adim.opNo));
-  return giren === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
+  return (await adimGirisi(db, emir, hepsi, adim)) === null ? hedefAsimiUyarisi(hedef, mevcut, fark, adim.opNo) : null;
 }
 
 // 654 a: adım, sonraki adımın saydığından az sağlamla biterse uyarır. Sonraki adım bağımsızsa bu adıma bağlı değildir.
@@ -1062,6 +1063,7 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
     kullanimId: acik.id,
     makine: acik.makineId === null ? null : { id: acik.makineId, ad: makine?.ad ?? `#${acik.makineId}` },
     emir: { id: acik.emirId, emirNo: acik.emirNo },
+    isEmriId: acik.isEmriId,
     kisi: adli((await adlariAl(db)).kisi, acik.kisiId, 'Kişi'),
     baslama: acik.baslama,
   };
@@ -1398,6 +1400,61 @@ export async function emirBitir(
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: emirKapanis, kisiId });
   await ustKaydiKapat(db, id);
   return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...uyarilar, await emirEksiBitisUyarisi(db, emir)) };
+}
+
+// 4695: eksik adetle bitirilmiş adım yeniden açılır. Sayım, stok hareketi ve bitirme kaydı değişmez; iş duraklamış döner, makine ve kişi
+// denetimi ardından gelen devamdadır (emirDevam). Çalışırken bitirilmiş adıma bitiş anıyla duraklatma yazılır: bitiş ile devam arası
+// çalışma ya da duruş süresi sayılmaz.
+// Son adımıyla bitmiş emir de açılır: kapanış kaydı onaysızsa durur, sevkiyat kalemi ve stok hareketleri silinmez.
+export async function bitisiGeriAl(db: Db, kisiId: number, id: number, isEmriId: number): Promise<{ emir: Emir; uyari: string | null }> {
+  await ustuOnceKilitle(db, id);
+  const emir = await kilitliEmir(db, id, true, isEmriId);
+  const { hepsi, adim } = await komutAdimi(db, emir, isEmriId);
+  if (adim === null) throw bulunamadi(IS_EMRI_YOK);
+  if (kontrolAdimiMi(adim)) throw cakisma(KONTROL_ADIMI_KALITEDEN);
+  const istasyonId = komutIstasyonu(emir, adim, isEmriId);
+  await kapsaminda(db, kisiId, yetkiIstasyonu(adim, istasyonId), { emirId: id });
+  const ust = await sorgular.ustEmirBul(db, id);
+  const sayac = await sayaclar(db, id, adim.id);
+  const hedef = await emirdenGiren(db, emir, hepsi, adim);
+  const ihlal = bitisiGeriAlIhlali({ durum: emir.durum, arsiv: ust?.arsiv ?? false }, adim, { hedef, sayilan: sayac.saglam + sayac.kararBekliyor },
+    emir.durum === 'bitti' ? await geriAlinanKapanis(db, id, emir.bitis, hepsi, adim) : null);
+  if (ihlal !== null) throw cakisma(ihlal);
+  const kayit = await sorgular.sonBitirmeKaydi(db, adim.id);
+  if (kayit === null || adim.bitis === null || adim.baslama === null) throw cakisma(GERI_AL_TERMINALDEN_DEGIL);
+  const telafi = await sorgular.acikTelafi(db, id);
+  if (telafi !== null) throw cakisma(geriAlTelafi(telafi));
+  const an = await komutAni(db, id);
+  await sorgular.bitisGeriAlmaEkle(db, { isEmriId: adim.id, bitirKaydiId: kayit.id, kisiId, an, eskiBitis: adim.bitis, eskiSaglamAdet: adim.saglamAdet ?? 0 });
+  // İzden sonra: çalışmanın sahibi (terminal, SmartES) ancak bitirme kaydı geri alınmış sayılınca okunur.
+  await smartesUretiminiDenetle(db, istasyonId, () => adimMakineleri(db, id, adim), adim.id);
+  if ((await adimCalismasi(db, id, adim)) !== 'durakli') {
+    await sorgular.olayEkle(db, id, kisiId, istasyonId, 'duraklat', null, kayit.zaman, adim.id);
+  }
+  await sorgular.isEmriniYenidenAc(db, adim.id);
+  if (emir.durum !== 'basladi') {
+    await sorgular.yenidenBaslat(db, id, istasyonId, adim.baslama);
+    if (emir.durum === 'bitti') await ustKaydiAc(db, id);
+  }
+  else {
+    // Başka adım çalışıyor: emrin istasyonu bitirmedeki kuralla en küçük sıralı çalışan adımındır.
+    const onde = hepsi.filter((i) => i.durum === 'calisiyor' && !fasonMu(i) && i.istasyonId !== null).every((i) => i.sira > adim.sira);
+    if (onde && emir.istasyonId !== istasyonId) await sorgular.emirIstasyonunuYaz(db, id, istasyonId);
+  }
+  await adimYenidenAcildiBildir(db, { isEmriId: adim.id, uretimEmriId: id, kisiId });
+  const biten = hepsi.filter((i) => i.sira > adim.sira && i.durum === 'tamam').sort((a, b) => a.sira - b.sira)[0];
+  return { ...(await emirdenCevap(db, id, istasyonId)), uyari: uyarilariBirlestir(
+    biten === undefined ? null : geriAlSonrakiBitti(biten.opNo), emir.durum === 'bitti' ? GERI_AL_AYIRMA_KALKTI : null) };
+}
+
+// Kapanış kaydı kilitlenir ve sürümü artar: açık onay ekranı eski sürümle yazamaz. Emir son adımının bitiş anıyla bitmediyse planlamadan
+// kapatılmıştır.
+async function geriAlinanKapanis(db: Db, id: number, bitis: string | null, hepsi: readonly IsEmriSatiri[], adim: IsEmriSatiri): Promise<GeriAlinanKapanis> {
+  const k = await sorgular.kapanisBul(db, id, true);
+  const onayVar = k !== null && (k.durum === 'tamam' || k.kaliteKisiId !== null || k.mudurKisiId !== null);
+  if (k !== null && !onayVar) await sorgular.kapanisSurumuArtir(db, id, k.surum);
+  const kontrol = hepsi.find((i) => i.sira > adim.sira && i.durum === 'tamam' && kontrolAdimiMi(i));
+  return { onayVar, elleKapandi: !hepsi.some((i) => i.bitis === bitis), bitenKontrolOpNo: kontrol?.opNo ?? null };
 }
 
 // Sağlam sayım satırı yazılır, sonra aynı işlemde dinleyicilere bildirilir (kart #1289; stok girişi). Dinleyicilerin uyarısı döner.

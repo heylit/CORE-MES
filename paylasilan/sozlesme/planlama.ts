@@ -73,8 +73,8 @@ export const kaynakDegisikligi = z.object({
 // 499 a, 506 a: çalışma planı ile canlı plan farkı (atölyenin "canlı planla aynı" rozeti). k: motorun işlem kimliği (sipariş.k), anahtar plan
 // modülünün `emirNo|opNo`'su. Saat kıyaslanmaz (canlıya almada saati plan modülü kurar); kıyas tezgâh ve tezgâhtaki sıradır. yeni: canlıda
 // yeri yok; tezgah: canlıda başka tezgâhta; sira: aynı tezgâhta sırası değişen (en az iş); eksik: canlıda olup çalışmada yazılacak olmayan
-// iş; tasinan = tezgah + sira. Biten ve fason iş sayılmaz. ayni: hiç fark yok. guncel: plan çalışmanın güncel verisiyle çözülmüş (ayni'ya
-// karışmaz). yazilamaz: çalışmada olup plan modülünde karşılığı olmayan iş (kişi kaynağı, planlanacak iş emri değil); kıyasa girmez.
+// iş; tasinan = tezgah + sira. Biten ve fason iş sayılmaz; planlamacının durdurmadığı, sahada çalışan iş de sayılmaz (yazım ona dokunmaz).
+// ayni: hiç fark yok. guncel: plan çalışmanın güncel verisiyle çözülmüş (ayni'ya karışmaz). yazilamaz: çalışmada olup plan modülünde karşılığı olmayan iş (kişi kaynağı, planlanacak iş emri değil); kıyasa girmez.
 // Çalışma ya da çalışmada plan yoksa cevap null.
 export const CALISMA_FARKI_TURLERI = ['yeni', 'tezgah', 'sira', 'eksik'] as const;
 export const canliFarkiCevabi = z.object({

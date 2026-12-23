@@ -6,7 +6,7 @@ import type { EmirMalzemeHazirlaCevabi, EmirMalzemeHazirlaGovdesi, MalzemeIstegi
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirTedarikDurumlari } from '../../satin-alma/disari.ts';
 import { acikEmirKimlikleri, emirlerinAdimIstasyonlari, emirlerinMalzemeIhtiyaci, hataliKolTekrarlari, type AcikEmirKimligi } from '../../uretim-emirleri/disari.ts';
-import { binde, bindenMetin, emreVerilen, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
+import { binde, bindenMetin, emreVerilen, ilkAdimaGiren, ilkHmAdimi, istekAcilisDurumu, type EmirIsiGirdisi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { belgeNo } from './ortak.ts';
 import { depodakiMiktar, malzemeIstegiGecir } from './teslim.ts';
@@ -58,6 +58,21 @@ export async function ilkAdimlar(db: Db, emirler: readonly AcikEmirKimligi[], te
     });
   }
   return sonuc;
+}
+
+// 4695 D5: ilk adıma giren parça ve ilk teslim alımının anı; kayıt eksikse (teslim yok, yolda, açık istek) null. Yalnız okur.
+export interface IlkGirenIstegi { uretimEmriId: number; bilesenler: readonly { malzemeId: number; miktar: string }[] }
+export async function ilkAdimGireni(db: Db, g: IlkGirenIstegi): Promise<{ giren: number; ilkAlim: string } | null> {
+  if (g.bilesenler.length === 0) return null;
+  const kartlar = await malzemeOzetleri(db, g.bilesenler.map((b) => b.malzemeId));
+  const hammaddeler = g.bilesenler.filter((b) => kartlar.get(b.malzemeId)?.tur === 'hammadde');
+  if (hammaddeler.length === 0) return null;
+  const teslimler = await sorgular.emrinNetTeslimi(db, g.uretimEmriId, hammaddeler.map((b) => b.malzemeId));
+  const ilkAlim = teslimler.map((t) => t.ilkAlim).filter((z) => z !== null).sort()[0];
+  if (ilkAlim === undefined) return null;
+  const acik = new Set((await sorgular.emirIstekleri(db, [g.uretimEmriId])).filter((i) => ACIK_ISTEK.includes(i.durum)).map((i) => i.malzemeId));
+  const giren = ilkAdimaGiren(hammaddeler, teslimler, acik);
+  return giren === null ? null : { giren, ilkAlim };
 }
 
 // "Malzeme hazırla" (V3, Risk 2-3): ilk adımın eksik her malzemesi için istek depo kişisi adına açılır ve aynı işlemde hazırlanır; hazırlama

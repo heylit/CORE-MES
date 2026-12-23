@@ -6,11 +6,11 @@ import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi,
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { hedefsizCalismaIsi, yazilmayanUyarilari, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, YAKINSAMADI_UYARISI, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
+import { hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, YAKINSAMADI_UYARISI, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
-import { canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, plan as planOku, planlanacakIsler } from './servis.ts';
+import { canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { YerlesimSatiri } from './sorgular.ts';
 
@@ -38,6 +38,9 @@ async function calismaOku(db: Db, kullanici: Kullanici, simdi: number): Promise<
 // B-2482-14: işin adım adedi (dal ve kol adediyle), anahtar emir no|OP no; pay adetleri bunu aşmaz.
 const adimAdetleri = (l: readonly { emirNo: string; opNo: number; adet: number; adimAdedi?: number }[]): Map<string, number> =>
   new Map(l.map((i) => [`${i.emirNo}|${i.opNo}`, i.adimAdedi ?? i.adet]));
+// Sahada çalışan adımlar; durdurulmuş adım çalışan sayılmaz, kalanı yeniden planlanır.
+const calisanAdimlar = (l: readonly { emirNo: string; opNo: number; durum: string; adimDurumu?: string }[]): Set<string> =>
+  new Set(l.filter((i) => i.durum === 'basladi' && i.adimDurumu === 'calisiyor').map((i) => `${i.emirNo}|${i.opNo}`));
 const tersKimlik = (p: CalismaPlani | null): Map<string, string> => new Map(Object.entries(p?.kimlik ?? {}).map(([k, a]) => [a, k]));
 // Canlıdaki parçalar: bölünmüş işte her parça, değilse satırın kendisi.
 const parcalari = (y: YerlesimSatiri) => (y.parcalar && y.parcalar.length > 0 ? y.parcalar : [y]);
@@ -46,7 +49,7 @@ const planOkurMu = (k: Kullanici) => islemVarMi(k, 'plan.oku') || islemVarMi(k, 
 
 export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = Date.now()): Promise<CanliFarkiCevabi> {
   if (!planOkurMu(kullanici)) throw yetkiYok('Canlı planla farkı görmek plan okuma yetkisi de ister.');
-  const { plan, elleBol } = await calismaOku(db, kullanici, simdi);
+  const { plan, elleBol, durdurulan } = await calismaOku(db, kullanici, simdi);
   if (plan === null || plan.ops === null) return null;
   const acik = await planlanacakIsler(db, { taslakDahil: true });
   const anahtarlar = new Map(acik.map((i) => [i.id, `${i.emirNo}|${i.opNo}`]));
@@ -60,7 +63,20 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   const adetler = adimAdetleri(acik);
   const { yazilacak, yazilamaz, dokunulmaz } = calismaIsleri(plan.ops, plan.kimlik, new Set(anahtarlar.values()), elleBol, adetler);
   const ters = tersKimlik(plan);
-  const f = calismaFarki(yazilacak.filter((i) => !hedefsizCalismaIsi(i, adetler)), dokunulmaz, canli, (a) => ters.get(a) ?? null);
+  // Planlamacının durdurup kalanını taşıdığı iş farktır: operatör durdurunca canlıya geçer (3414-7 a).
+  const durdurulanlar = new Set(durdurulan.map((id) => plan.kimlik[id]));
+  const calisanlar = new Set([...calisanAdimlar(acik)].filter((a) => !durdurulanlar.has(a)));
+  let kiyaslanan = yazilacak.filter((i) => !hedefsizCalismaIsi(i, adetler) && !yazilmazCalisanIs(i, calisanlar, canli.get(i.anahtar)?.length ?? 0));
+  // Öncülü yerleşmediği için yazılmayan iş de fark değildir; bağlam okuması pahalı olduğundan yalnız canlıda yeri olmayan iş varsa bakılır.
+  if (kiyaslanan.some((i) => !canli.has(i.anahtar))) {
+    const kimlikler = new Map([...anahtarlar].map(([id, a]) => [a, id]));
+    const idleri = (l: Iterable<string>) => [...new Set([...l].flatMap((a) => kimlikler.get(a) ?? []))];
+    const bekleyen = await oncultenBekleyenler(db, kullanici, idleri(kiyaslanan.map((i) => i.anahtar)), idleri(canli.keys()));
+    kiyaslanan = kiyaslanan.filter((i) => canli.has(i.anahtar) || !bekleyen.has(kimlikler.get(i.anahtar)!));
+  }
+  // Ek adım (rework, tamir, ek) çalışmada hiç yoktur, yazım da canlıdaki yerine dokunmaz: orada olması "eksik" değildir.
+  const ekAdimlar = acik.filter((i) => (i.tur ?? 'rota') !== 'rota').map((i) => anahtarlar.get(i.id)!);
+  const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar]), canli, (a) => ters.get(a) ?? null);
   return {
     planSurumu, ayni: f.isler.length === 0, guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
     isler: f.isler, yazilamaz,
@@ -112,8 +128,7 @@ export async function calismaTaslagi(db: Db, kullanici: Kullanici, g: CalismaTas
   const anahtarlar = new Set(acik.map((i) => `${i.emirNo}|${i.opNo}`));
   const { yazilacak, yazilamaz, uyarilar } = calismaIsleri(plan.ops, plan.kimlik, anahtarlar, elleBol, adimAdetleri(acik));
   // 3414-7 a: durdurulup kalanı taşınan iş sahada hâlâ sürüyorsa canlıda yeri değişmez (plan modülü çalışan işi atlar); iş adıyla söylenir.
-  const suren = new Set(acik.filter((i) => i.durum === 'basladi' && i.adimDurumu === 'calisiyor').map((i) => `${i.emirNo}|${i.opNo}`));
-  uyarilar.push(...durdurmaBekleyenler(durdurulan, plan.kimlik, suren));
+  uyarilar.push(...durdurmaBekleyenler(durdurulan, plan.kimlik, calisanAdimlar(acik)));
   if (yazilacak.length === 0) throw cakisma('Plana yazılacak iş yok: sunucuda iş emri ve makinesi olan, bitmemiş iş gerekir.');
   const ek = calismaEkMesaisi(plan.baslangic, plan.ekMesai);
   const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, yazilacak, simdi, kilitler, new Set(elleBol.keys()), elleSira);

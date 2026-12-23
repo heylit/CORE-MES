@@ -104,7 +104,7 @@ export const KATILIM_YOK = 'Bu işte açık ya da duraklatılmış çalışmanı
 export const EKIP_DISI = 'Bu istasyonun ekibinde değilsiniz; işe katılamazsınız.';
 export const KATILIM_TEK_ACIK = 'uretim_emirleri_katilim_kiside_tek_acik';
 export const DURAKLI_DURDUR = 'Duraklamış iş durdurulamaz; önce devam ettirin.';
-export const MAKINE_DOLU = 'Bu makinede başka biri iş başlatmış; önce onun durdurulması gerek. Onaylarsanız o işi durdurup sizin için başlatabilirsiniz.';
+export const MAKINE_DOLU = 'Bu makinede başka bir iş açık; önce onun durdurulması gerek. Onaylarsanız o iş durdurulur ve sizinki başlatılır.';
 export const MAKINEDE_AYNI_IS = 'Bu iş bu makinede zaten çalışıyor.';
 export const MAKINE_SECILEMEZ = 'Seçilen makine bu istasyonda değil ya da çalışır durumda değil.';
 // 2055 a: makinesi olan istasyonda iş makinesiz başlamaz. Seçim ve plan ataması yoksa tek çalışır makine kendiliğinden alınır;
@@ -128,13 +128,38 @@ export const kendiligindenMakine = (insanli: boolean, calisir: readonly number[]
 };
 export const DEVRAL_DEGISTI = 'Makinedeki iş değişti; ekranı yenileyip yeniden deneyin.';
 export const DEVRAL_DURUMU = 'Makine devralınarak yalnız planlı, duraklamış ya da durmuş iş başlatılır.';
-export const ISTASYON_DOLU = 'Bu istasyonda başka biri iş başlatmış; önce onun durdurulması gerek. Onaylarsanız o işi durdurup sizin için başlatabilirsiniz.';
+export const ISTASYON_DOLU = 'Bu istasyonda başka bir iş açık; önce onun durdurulması gerek. Onaylarsanız o iş durdurulur ve sizinki başlatılır.';
 export const MAKINEDE_TEK = 'uretim_emirleri_makine_kullanimi_makinede_tek';
 export const ISTASYONDA_TEK = 'uretim_emirleri_makine_kullanimi_istasyonda_tek';
 
 // Kurallar ihlal iletisini döner (null: kural geçti); hata türünü servis seçer.
 export const baslatmaIhlali = (durum: EmirDurumu): string | null => (durum === 'planli' ? null : BASLATMA_DURUMU);
 export const bitirmeIhlali = (durum: EmirDurumu): string | null => (durum === 'basladi' ? null : BITIRME_DURUMU);
+
+// 4695: bitişi geri alma ("Devam et"). Yalnız terminalde, eksik adetle bitirilmiş adım yeniden açılır; iş duraklamış döner. Son adımı
+// bitince tamamlanan emir de açılır; kapanışında onay varsa, planlamadan kapatıldıysa ya da sonraki kontrol adımı bittiyse açılmaz.
+export interface GeriAlinanKapanis { onayVar: boolean; elleKapandi: boolean; bitenKontrolOpNo: number | null }
+export const GERI_AL_BITMEDI = 'Bu adım bitmiş değil; geri alınacak bir bitiş yok.';
+export const GERI_AL_KAPANIS_ONAYLI = 'Emrin kapanışında onay var; önce kapanış geri açılır ya da onay geri çekilir.';
+export const GERI_AL_ELLE_KAPANDI = 'Emir planlamadan kapatıldı; adım yeniden açılmaz.';
+export const geriAlKontrolBitti = (opNo: number): string => `Emrin kontrol adımı (OP ${opNo}) bitti; yeni parça kontrolden geçemez, adım yeniden açılmaz.`;
+export const GERI_AL_AYIRMA_KALKTI = 'Emir yeniden açıldı. Malzeme ayırması emir bitince kalkmıştı; gerekiyorsa malzemeyi yeniden isteyin.';
+export const GERI_AL_EMIR_KAPALI = 'İptal edilmiş ya da arşivdeki emrin adımı yeniden açılmaz.';
+export const GERI_AL_TERMINALDEN_DEGIL = 'Bu adım terminalden bitirilmedi; yeniden açılmaz.';
+export const geriAlTamam = (hedef: number): string => `Bu adım hedefini (${hedef} adet) tamamladı; devam edilecek eksik yok.`;
+export const geriAlTelafi = (emirNo: string): string => `Eksik adet için telafi emri açık (${emirNo}); adım yeniden açılırsa parça iki kez üretilir.`;
+export const geriAlSonrakiBitti = (opNo: number): string => `OP ${opNo} bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.`;
+export function bitisiGeriAlIhlali(
+  emir: { durum: EmirDurumu; arsiv: boolean }, adim: { durum: string }, sayi: { hedef: number; sayilan: number }, kapanis: GeriAlinanKapanis | null = null,
+): string | null {
+  if (emir.arsiv || emir.durum === 'iptal' || emir.durum === 'taslak') return GERI_AL_EMIR_KAPALI;
+  if (adim.durum !== 'tamam') return GERI_AL_BITMEDI;
+  if (sayi.sayilan >= sayi.hedef) return geriAlTamam(sayi.hedef);
+  if (kapanis === null) return null;
+  if (kapanis.onayVar) return GERI_AL_KAPANIS_ONAYLI;
+  if (kapanis.elleKapandi) return GERI_AL_ELLE_KAPANDI;
+  return kapanis.bitenKontrolOpNo === null ? null : geriAlKontrolBitti(kapanis.bitenKontrolOpNo);
+}
 export const ROTASIZ_EMIR_KAPALI = 'Rotasız üretim emri ayarlardan kapalı: emri Reçete ve Rota\'dan açın.';
 
 
@@ -1967,17 +1992,18 @@ export function kayitAniIhlali(an: string, sonAn: string | null, simdi: string):
 // Kartın bir adımdaki sınırı. Adımın girdisi kartın malzemesiyse sınır kartla verilen malzemeden çıkan parçadır; değilse önceki adımda
 // bu kartla sayılan sağlamdır (karar bekleyen ve red sonraki adıma geçmez). Sarf tanımsız ilk adımda ve dal başında sınır yoktur (null).
 // Öncül adetOnculleri'ndendir; birden çok öncülde en az gelen, dal çarpanıyla bu adımın birimine çevrilir.
-// Sınır yumuşaktır: dolunca ekran uyarır, sayım durmaz.
+// verilen null: kartla verilen miktar bilinmiyor (adetsiz üretim lotu), sınır da bilinmez. Sınır yumuşaktır: dolunca ekran uyarır, sayım durmaz.
 export function kartSiniri(
   adimlar: readonly { id: number; sira: number; onculler?: readonly { id: number }[] | null; adetCarpani?: number | null }[],
   adimId: number,
   girdiler: readonly { isEmriId: number; malzemeNo: number; miktar: number }[],
-  kart: { malzemeNo: number | null; verilen: number },
+  kart: { malzemeNo: number | null; verilen: number | null },
   oncekiSaglam: (isEmriId: number) => number,
 ): number | null {
   const girdi = kart.malzemeNo === null ? undefined : girdiler.find((g) => g.isEmriId === adimId && g.malzemeNo === kart.malzemeNo);
   // Ondalık bölmede 2,5 / 0,5 gibi tam sonuç 4,9999... çıkmasın: kuruşun altı yuvarlanır.
-  if (girdi !== undefined && girdi.miktar > 0) return Math.max(0, Math.floor(kart.verilen / girdi.miktar + 1e-9));
+  if (girdi !== undefined && kart.verilen === null) return null;
+  if (girdi !== undefined && kart.verilen !== null && girdi.miktar > 0) return Math.max(0, Math.floor(kart.verilen / girdi.miktar + 1e-9));
   const adim = adimlar.find((a) => a.id === adimId);
   const onculler = adim === undefined ? [] : adetOnculleri(adimlar, adim);
   return adim === undefined || onculler.length === 0 ? null : Math.min(...onculler.map((o) => onculdenGelen(oncekiSaglam(o.id), o, adim)));
@@ -2354,8 +2380,8 @@ export function oncekiBitmediIhlali<T extends SiraAdimi>(adimlar: readonly T[], 
 export const adimEksigi = (giren: number | null, sayilan: number): number | null => (giren === null ? null : giren - sayilan);
 
 // 647 a: sayım sınırı reddetmez, uyarır ve iz bırakır (aşan satır sayım defterinden okunur).
-// 4672 (karar 21.12 madde 1 a): "hedefi aşan sağlam sayım" satırı sunucuda da geçerlidir, yalnız ekranda değil. Hedef adıma giren,
-// öncülsüz adımda emrin (dalda çarpanlı) adedidir. Durdurur reddeder; Gerekçeyle geç'in gerekçesini terminal sorar, sunucu Uyarır gibi geçer.
+// 4672 (karar 21.12 madde 1 a): "hedefi aşan sağlam sayım" satırı sunucuda da geçerlidir, yalnız ekranda değil. Hedef
+// adımın adedidir (emrin adedi, dalda çarpanlı); terminal de aynı sayıyı gösterir. Durdurur reddeder; Gerekçeyle geç'in gerekçesini terminal sorar, sunucu Uyarır gibi geçer.
 export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi';
 const HEDEF_ASIMI_RET = 'Hedefi aşan sağlam sayılmaz (ayar Durdurur).';
 export const hedefAsimiIhlali = (hedef: number, toplam: number, opNo: number | null): string =>
@@ -2423,6 +2449,18 @@ export const uyarilariBirlestir = (...uyarilar: readonly (string | null)[]): str
 // yalnız kol açmadan emirde kalan hatalı girer, yoksa iki kez düşülür.
 export interface AdimSayimi { saglam: number; kararBekliyor: number; hurda: number; hataliEmirde: number }
 export const adimTuketimi = (s: AdimSayimi | undefined): number => (s === undefined ? 0 : s.saglam + s.kararBekliyor + s.hurda + s.hataliEmirde);
+
+// 4695 D5: adımın giren sınırı, insanın saydığı gibi: kola ayrılan hatalı iki tarafta da görünür (giren 11, 9 sağlam + 2 hatalı). İlk
+// adımda giren teslim alınan hammaddedir ve kola ayrılan ondan düşmez; öncüllü adımda adimaGiren kolu düşmüştür, geri eklenir.
+// kesin: giren artık artmaz (öncüller bitti ya da ilk adımın teslimi hedefi karşılıyor); aşan her sayım sorulur, değilse iş başına bir kez.
+export interface GirenSiniri { giren: number | null; sayilan: number; kesin: boolean }
+export const GIREN_BILINMIYOR: GirenSiniri = { giren: null, sayilan: 0, kesin: false };
+export function girenSiniri(g: { giren: number | null; ilkAdim: boolean; kesin: boolean }, sayim: (AdimSayimi & { hatali: number }) | undefined): GirenSiniri {
+  const kolda = sayim === undefined ? 0 : sayim.hatali - sayim.hataliEmirde;
+  return { giren: g.giren === null ? null : g.ilkAdim ? g.giren : g.giren + kolda, sayilan: adimTuketimi(sayim) + kolda, kesin: g.kesin };
+}
+export const girenAsimi = (g: GirenSiniri): { giren: number; sayilan: number } | null =>
+  (g.giren !== null && g.sayilan > g.giren ? { giren: g.giren, sayilan: g.sayilan } : null);
 
 export interface EksikAdimi extends ParalelAdim, AdimSayimi {
   saglamAdet: number | null;
@@ -2620,6 +2658,7 @@ export const reworkTermini = <T extends { kaynak: { tur: IsEmriKaynakTuru } | nu
 
 // Onaylı kapanış (UE-KP, 1072 a, 1074 a, 1075 a, 1076 a, 1077 b, 1079 a, 1080 a).
 export const KAPANIS_YOK = 'Bu emrin kapanış kaydı yok: emrin üretimi bitmemiş.';
+export const KAPANIS_EMIR_ACIK = 'Emrin bir adımı yeniden açıldı; kapanış emir bitince sürer.';
 export const KAPANIS_TAMAM = 'Kapanış tamamlandı; değişiklik için müdür gerekçeyle geri açar.';
 export const KAPANIS_TAMAM_DEGIL = 'Kapanış tamamlanmamış; geri açılacak bir şey yok.';
 export const KAPANIS_EKSIK = 'Eksik madde var: önce sahibi modülde tamamlanmalı ya da müdür gerekçeyle muaf tutmalı.';

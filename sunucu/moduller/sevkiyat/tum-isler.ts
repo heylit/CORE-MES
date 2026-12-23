@@ -20,6 +20,7 @@ import {
 } from './kurallar.ts';
 import { ANA_KALEMI_ACIK, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
+import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
 
 const varolan = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !== null);
@@ -115,17 +116,19 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
   const kisiler = await kisiAdlari(db, varolan(kisiIdleri));
   const ad = (id: number | null) => (id === null ? null : kisiler.get(id) ?? null);
   const satislar = await siparisSatiriOzetleri(db, varolan(kalemler.map((k) => k.satisSiparisSatiriId)));
+  const urunSiparisi = await urunKalemiSiparisleri(db, kalemler);
   const dagitim = await dagitimDurumu(db, varolan(kalemler.filter((k) => k.kaynak === 'urun').map((k) => k.uretimEmriId)));
   const satirlar = kalemler.map((k): TumIsSatiri => {
     const h = hazir.get(k.id)!;
     const adim = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    const siparis = k.kaynak === 'urun' && k.uretimEmriId !== null ? urunSiparisi.get(k.uretimEmriId) : undefined;
     const bagli = k.gidisBekleyenId ?? donus.get(k.id) ?? null;
     return bosSatir({
       anahtar: `kalem:${String(k.id)}`, kalemId: k.id, kaynak: k.kaynak, yon: k.yon, asama: asamaOf(k, h),
       istenenTarih: k.istenenTarih, uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, opNo: adim?.opNo ?? null, adim: adim?.adim ?? null,
       ilerleme: h.gidisCikti === false ? 'Gidiş henüz depodan çıkmadı' : dagitimUyarisi(k, dagitim) ?? (k.kaynak === 'urun' && k.adet === null ? 'Emir bitince düşer' : null),
-      malzemeNo: k.malzemeNo, adet: kalemAdedi(k, h), firmaId: k.firmaId ?? k.isNoktaFirmaId, tasima: k.tasima, elleTuru: k.elleTuru, aciklama: k.aciklama,
-      siparisNo: k.satisSiparisSatiriId === null ? null : satislar.get(k.satisSiparisSatiriId)?.siparisNo ?? null,
+      malzemeNo: k.malzemeNo, adet: kalemAdedi(k, h), firmaId: k.firmaId ?? k.isNoktaFirmaId ?? siparis?.firmaId ?? null, tasima: k.tasima, elleTuru: k.elleTuru, aciklama: k.aciklama,
+      siparisNo: k.satisSiparisSatiriId === null ? siparis?.siparisNo ?? null : satislar.get(k.satisSiparisSatiriId)?.siparisNo ?? null,
       is: k.isId === null || k.isDurumu === null || k.isTarih === null ? null : { id: k.isId, tarih: k.isTarih, durum: k.isDurumu, tetiklendi: k.isTetiklendi },
       depo: k.depoZamani === null && k.kabulAdet === null ? null : { zaman: k.depoZamani, kisiAd: ad(k.depoKisiId), kabulAdet: k.kabulAdet },
       erken: k.erkenZamani === null || k.erkenGerekce === null ? null : { zaman: k.erkenZamani, kisiAd: ad(k.erkenKisiId), gerekce: k.erkenGerekce },
@@ -542,7 +545,12 @@ const depoKalemi = (k: KalemSatiri, h: Pick<Hazirlik, 'gidecek'>): DepoKalemi =>
 export async function depoBekleyenleri(db: Db): Promise<DepoKalemi[]> {
   const kalemler = await sorgu.depodakiKalemler(db);
   const h = await hazirliklar(db, kalemler);
-  return kalemler.filter((k) => asamaOf(k, h.get(k.id)!) === 'depoda').map((k) => depoKalemi(k, h.get(k.id)!));
+  const depoda = kalemler.filter((k) => asamaOf(k, h.get(k.id)!) === 'depoda');
+  const siparisler = await urunKalemiSiparisleri(db, depoda);
+  return depoda.map((k) => {
+    const d = depoKalemi(k, h.get(k.id)!);
+    return { ...d, firmaId: d.firmaId ?? (k.kaynak === 'urun' && k.uretimEmriId !== null ? siparisler.get(k.uretimEmriId)?.firmaId ?? null : null) };
+  });
 }
 // Depo komutunun kalemi: kilitli, yönü ve aşaması denetlenmiş.
 export async function depoKalemiAl(db: Db, id: number, is: 'cikis' | 'kabul'): Promise<DepoKalemi> {

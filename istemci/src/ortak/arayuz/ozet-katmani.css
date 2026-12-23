@@ -1,7 +1,7 @@
 .tc-ozet-perde {
   position: fixed; inset: 0; z-index: var(--z-ozet); display: grid; place-items: center; padding: var(--b-4); overflow-y: auto;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  -webkit-backdrop-filter: var(--bulanik-ozet); backdrop-filter: var(--bulanik-ozet);
+  /* Mat: bulanıklık kapalı temada arkadaki sayaç ve yüzen bildirimler özetin yazılarına karışır. */
+  background: var(--bg);
   animation: tc-ozet-belir .3s;
 }
 .tc-ozet { display: grid; justify-items: center; gap: var(--b-4); width: 100%; min-width: 0; text-align: center; }

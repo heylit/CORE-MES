@@ -57,12 +57,13 @@ export const refakatPartisiAc = async (db: Db, r: { uretimEmriId: number; malzem
      ON CONFLICT (uretim_emri_id, parti_id) WHERE durum = 'acik' AND lot_no IS NULL DO NOTHING RETURNING id`,
     [r.uretimEmriId, r.malzemeId, r.partiId, r.kisiId, r.ustRefakatPartisiId ?? null, r.adet ?? null]))?.id ?? null;
 };
-// 3337-3 a: emrin bir malzemedeki açık, birleşmemiş kartlarına yazılmış adetlerin toplamı (adetsiz eski kartlar sayılmaz).
-export const emrinKartAdetleri = async (db: Db, uretimEmriId: number, malzemeId: number): Promise<number> =>
-  (await db.tek<{ n: number }>(
-    `SELECT COALESCE(sum(adet), 0)::int AS n FROM stok_refakat_partisi
-      WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL`,
-    [uretimEmriId, malzemeId]))!.n;
+// 3337-3 a: emrin bir malzemedeki açık, birleşmemiş kartları ve yazılmış adetleri (adetsiz eski kart sayılmaz). Üretim lotunun adedi doğum
+// adedidir; ondan ayrılanlar kendi satırındadır.
+export const emrinKartAdetleri = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ id: number; adet: number; uretimLotu: boolean }[]> =>
+  db.sorgu(
+    `SELECT id, adet, lot_no IS NOT NULL AS "uretimLotu" FROM stok_refakat_partisi
+      WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND durum = 'acik' AND birlestigi_refakat_partisi_id IS NULL AND adet IS NOT NULL`,
+    [uretimEmriId, malzemeId]);
 // 3337-3 a: kartların bölünmüş kollara giden parçası: alttaki açık, birleşmemiş kartların adetleri (adetsiz kart sayılmaz).
 export const kollardakiAdetler = async (db: Db, kartIdleri: readonly number[]): Promise<Map<number, number>> =>
   new Map((await db.sorgu<{ ust: number; n: number }>(

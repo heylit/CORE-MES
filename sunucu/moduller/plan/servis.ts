@@ -798,6 +798,20 @@ function bekleyenAdimlar(
   return yeni;
 }
 
+// 4737: yazım koşulsa öncülü yerleşmediği için yerleşmeyecek işler, sunucuMotoru'ndaki bekleme kuralıyla (motor koşmadan). yazilacak
+// çalışmanın yazacağı, yerli bugün canlıda yeri olan işlerdir; çalışan iş yerinde sayılır.
+export async function oncultenBekleyenler(db: Db, k: Kullanici, yazilacak: readonly number[], yerli: readonly number[]): Promise<Set<number>> {
+  const b = await baglamKur(db, k, null);
+  const yer = new Map(yazilacak.map((id) => [id, true]));
+  const sabit = new Set([...yerli.filter((id) => !yer.has(id)), ...[...b.isler.values()].filter((i) => i.durum === 'basladi').map((i) => i.id)].map(String));
+  const bekleyen = new Map<number, YerlesmemeNedeni>();
+  for (;;) {
+    const yeni = bekleyenAdimlar(b, yer, sabit, String, bekleyen);
+    if (yeni.size === 0) return new Set(bekleyen.keys());
+    for (const [id, neden] of yeni) { bekleyen.set(id, neden); yer.delete(id); }
+  }
+}
+
 // Son söz sunucuda (ADR 0018): kuyruklardaki işler sıraları korunarak sunucu motoruyla yeniden dizilir. Taslağın öteki makine yerleri
 // sabittir. Başka makineye konan, yinelenen ya da eksik iş komutu reddeder (plan yazılmaz); vardiyasız, malzeme bekleyen ve motorun
 // yerleştiremediği iş (981 a-1) yerlesmez'e düşer, öteki işler yazılır. yerlesmeyen motorun yerleştiremediği işler, nedeniyle.

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import type { KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { sevkAramaKaynagi } from './kayit-aramasi.ts';
-import { emirlerinMusterileri } from './servis.ts';
+import { emirSiparisleri } from './urun-musterisi.ts';
 import * as sorgu from './sorgular.ts';
 
 export type EmirSevkDurumu = Omit<sorgu.SevkDurumuSatiri, 'uretimEmriId'>;
@@ -33,8 +33,8 @@ export type EmirSevki = Omit<sorgu.EmirSevkiSatiri, 'uretimEmriId'> & { firmaAdi
 export async function emirlerinSevkleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirSevki[]>> {
   if (emirIdleri.length === 0) return new Map();
   const okunan = await sorgu.emirlerinSevkleri(db, emirIdleri);
-  const musteriler = await emirlerinMusterileri(db, [...new Set(okunan.flatMap((s) => (s.isId === null && s.firmaId === null ? [s.uretimEmriId] : [])))]);
-  const satirlar = okunan.map((s) => (s.isId === null && s.firmaId === null ? { ...s, firmaId: musteriler.get(s.uretimEmriId) ?? null } : s));
+  const musteriler = await emirSiparisleri(db, okunan.flatMap((s) => (s.isId === null && s.firmaId === null ? [s.uretimEmriId] : [])));
+  const satirlar = okunan.map((s) => (s.isId === null && s.firmaId === null ? { ...s, firmaId: musteriler.get(s.uretimEmriId)?.firmaId ?? null } : s));
   const adlar = await firmaAdlari(db, satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])));
   const sonuc = new Map<number, EmirSevki[]>();
   for (const { uretimEmriId, ...s } of satirlar) {

@@ -970,6 +970,27 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await kokunLotlari(eksi.ul.id), [':acik', 'H:acik']);
   });
 
+  // 4739: boşalan tek lot, onu taşıyan her cevabı 500 yapıyordu; kart listesi bütün emirler için açılmıyordu.
+  test('4739: parçalarının hepsi hatalıya ayrılan lot 0 adetle okunur; kart listesi, kart, iz ve okutma açılır', async () => {
+    const x = await istasyondaLot('6');
+    await baslat(x.e, x.ul.id);
+    await hataliYaz(x.e, x.ul.id, await dogumAdedi(x.ul.id));
+    const lt = (await o().vt.tek<{ id: number }>('SELECT parti_id AS id FROM stok_refakat_partisi WHERE id = $1', [x.ul.id]))!.id;
+    const h = (await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE lot_no = $1', [`${x.ul.lotNo}-H`]))!.id;
+    type Lotlu = { id?: number; adet?: unknown };
+    const lotunAdetleri = (g: unknown): unknown[] => (typeof g !== 'object' || g === null ? [] : [
+      ...((g as Lotlu).id === x.ul.id && 'verilen' in g ? [(g as Lotlu).adet] : []), ...Object.values(g).flatMap(lotunAdetleri)]);
+    for (const yol of [
+      '/stok/refakat-kartlari?durum=acik', '/stok/refakat-kartlari?durum=tumu', `/stok/uretim-emirleri/${x.e}/refakat-partileri`, `/stok/refakat-partileri/${x.ul.id}`,
+      `/stok/refakat-partileri/${x.ul.id}/kart`, `/stok/refakat-partileri/${x.ul.id}/iz`, `/stok/refakat-partileri/${h}/iz`, `/stok/partiler/${lt}/iz`, `/stok/teslim-kutusu/kod-coz?kod=RP:${x.ul.id}`,
+    ]) {
+      const c = await istek('depo', 'GET', yol);
+      assert.equal(c.durum, 200, `${yol}: ${JSON.stringify(c.govde)}`);
+      const adetler = lotunAdetleri(c.govde);
+      assert.ok(adetler.length > 0 && adetler.every((n) => n === 0), `${yol}: ${JSON.stringify(adetler)}`);
+    }
+  });
+
   test('4694 b: lotun bir kısmı hâlâ hazırlık yerindeyse hatalı lotu doğar, numara değişmez; neden uyarıda ve izde (KURGU madde 7)', async () => {
     const x = await istasyondaLot('6');
     await baslat(x.e, x.ul.id);

@@ -212,19 +212,20 @@ export const kmHataliIncelemeGovdesi = z.object({
 }).strict();
 
 // Hatalı parça kararı (1034, 1038 a): terminalde ayrılan parçaya kalite rework, hurda ya da red der; karar aynı işlemde uygunsuzluk
-// (NCR) kaydı açar. NCR kimliği ve numarası uygulamanın biçimindedir (NCR formuyla aynı, istemci verir); ciddiyet uygulamanın listesidir.
+// (NCR) kaydı açar. NCR kimliğini istemci verir; numara verilmezse sunucu sayacından alınır (ekrandaki liste eskiyse numara çakışırdı);
+// ciddiyet uygulamanın listesidir.
 export const KM_CIDDIYETLER = ['Kritik', 'Majör', 'Minör'] as const;
 export const kmHataliParametresi = z.object({ kayitId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const kmHataliKararGovdesi = z.object({
   karar: z.enum(HATALI_KARARLARI),
   ncrKimlik: kimlik,
-  ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40),
+  ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40).optional(),
   ciddiyet: z.enum(KM_CIDDIYETLER),
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
   // 4694: formdaki kaydedilmemiş inceleme kararla aynı işlemde yazılır; kısa yoldan (terminal) verilen kararda yoktur.
   inceleme: kmHataliIncelemeGovdesi.optional(),
 }).strict();
-export const kmHataliKararCevabi = z.object({ kayit: hataliKaydiSemasi, uyari: z.string().nullable() });
+export const kmHataliKararCevabi = z.object({ kayit: hataliKaydiSemasi, uyari: z.string().nullable(), ncrNo: z.string() });
 // inceleniyor: kayda en az bir inceleme yazılmış.
 export const kmHataliSatiri = hataliKaydiSemasi.extend({ inceleniyor: z.boolean().optional() });
 export const kmHataliBekleyenCevabi = z.object({ kayitlar: z.array(kmHataliSatiri) });
@@ -432,7 +433,7 @@ export type KmGirisKayitlariCevabi = z.output<typeof kmGirisKayitlariCevabi>;
 export const kmGirisKararGovdesi = z.object({
   karar: z.enum(KM_GIRIS_KARARLARI),
   ncrKimlik: kimlik,
-  ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40),
+  ncrNo: z.string().trim().min(1, 'NCR numarası zorunlu.').max(40).optional(),
   ciddiyet: z.enum(KM_CIDDIYETLER),
   not: z.string().trim().max(500, 'Gerekçe en çok 500 karakter olur.').nullish().transform((d) => (d ? d : null)),
 }).strict();

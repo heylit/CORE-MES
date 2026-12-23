@@ -69,6 +69,41 @@ describe('4711 hazırlık listesi', () => {
     expect(yazmalar()).toEqual([]);
   });
 
+  const kartli = (...basilacaklar: NonNullable<Emir['malzemeKartlari']>[number]['basilacak'][]) => () =>
+    veri().map((e) => (e.emirId === 1 ? { ...e, malzemeKartlari: basilacaklar.map((basilacak, n) => ({ lotNo: `ORN-UL-${String(n + 1)}`, basilacak })) } : e));
+
+  it('basılmamış malzeme kartı: hücredeki ve penceredeki "Kartı bas" o kartla açılır; satırın düğmesi değişmez', async () => {
+    kur({ islemler: [...YAZAR, 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'], emirler: kartli(null, { tur: 'malzeme-karti', id: 80 }) });
+    const yol = '/etiket-merkezi?tur=malzeme-karti&id=80';
+    const s = await satir(1);
+    expect(within(s).getByRole('link', { name: 'ORN-UE-1 OP 10: Kartı bas' }).getAttribute('href')).toBe(yol);
+    expect(within(s).getByRole('button', { name: /Bağlamayı onayla/ })).toBeTruthy();
+    fireEvent.click(within(s).getByRole('button', { name: 'ORN-UE-1' }));
+    const p = await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' });
+    expect(within(p).getByRole('region', { name: 'Malzeme kartı' }).textContent).toContain('ORN-UL-2');
+    // Başlığın sözü satırda yinelenmez.
+    expect(within(p).getByRole('region', { name: 'Öteki konular' }).querySelector('li')?.textContent).toBe('Malzeme');
+    expect(within(p).queryByText(/ORN-UL-1/)).toBeNull();
+    expect(within(p).getByRole('link', { name: 'ORN-UE-1 OP 10: Kartı bas' }).getAttribute('href')).toBe(yol);
+  });
+
+  it('kart basıldıysa "Kart basıldı" yazar; basamayan görür, düğmesi yoktur', async () => {
+    kur({ emirler: kartli(null) });
+    expect((await satir(1)).querySelector('.tc-ih-hal')?.textContent).toBe('Kart basıldı');
+    fireEvent.click(within(await satir(1)).getByRole('button', { name: 'ORN-UE-1' }));
+    const basili = await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' });
+    expect(within(basili).getByRole('region', { name: 'Öteki konular' }).textContent).toContain('Kart basıldı (ORN-UL-1)');
+    expect(within(basili).queryByRole('region', { name: 'Malzeme kartı' })).toBeNull();
+    cleanup();
+    kur({ emirler: kartli({ tur: 'malzeme-karti', id: 80 }) });
+    const s = await satir(1);
+    expect(s.querySelector('.tc-ih-hal')?.textContent).toBe('Kart basılmadı');
+    expect(within(s).queryByRole('link', { name: /Kartı bas/ })).toBeNull();
+    fireEvent.click(within(s).getByRole('button', { name: 'ORN-UE-1' }));
+    const p = await screen.findByRole('dialog', { name: 'ORN-UE-1 OP 10 CNC torna' });
+    expect(within(p).getByRole('region', { name: 'Malzeme kartı' }).textContent).toContain('Depo basar');
+  });
+
   it('Bağlamayı onayla: konunun iki maddesi o adıma yazılır, liste yeniden okunur; Geri al elle değerleri kaldırır', async () => {
     let onayli = false;
     const elle = { tur: 'hazir' as const, gerekce: null, kisiAdi: 'ORN-Kişi', zaman: '2026-12-22T09:00:00.000Z' };

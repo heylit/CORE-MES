@@ -190,6 +190,21 @@ describe('Kalite Merkezi giriş kontrolü (gerçek PostgreSQL)', () => {
     assert.ok(!(await bekleyenler()).some((x) => x.malKabulSatirId === k.malKabulSatirId));
   });
 
+  test('4733: numara verilmeyen karar NCR numarasını sunucudan alır; kayıt, karar ve cevap aynı numarayı taşır', async () => {
+    const nolar = [];
+    for (const n of [1, 2]) {
+      const k = await kabulEt(await kart('hammadde'), '2');
+      const karar = { karar: 'red', ncrKimlik: `ncr-sira-${n}`, ciddiyet: 'Minör', not: 'çatlak' };
+      const r = await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '0', hatali: '2', karar });
+      assert.equal(r.statusCode, 200, r.body);
+      const no = (r.json() as { kayit: { ncrNo: string } }).kayit.ncrNo;
+      assert.equal((await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', karar.ncrKimlik)))?.no, no);
+      nolar.push(no);
+    }
+    assert.match(nolar[0]!, /^NCR-\d{4}-\d{4}$/);
+    assert.notEqual(nolar[0], nolar[1]);
+  });
+
   test('karar: şartlı kabul hatalıyı mal kabul alanına şartlı geçirir ve NCR\'yi kapatır; GKK verilen belge düzeltilemez; elle iade çıkışı yok', async () => {
     const k = await kabulEt(await kart('hammadde'), '2');
     assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/giris/${k.malKabulSatirId}/gkk`, { kabul: '0', hatali: '2' })).statusCode, 200);

@@ -11,6 +11,8 @@ export interface RefakatKarti {
   istasyondaSatirVar: boolean; sayilan: number | null; sinir: number | null;
   // 3337-3 a: kartın sabit adedi ve bu adımdaki dağılımı; eski sunucu ve adetsiz kartta yok ya da null.
   adet?: number | null; dagilim?: { adet: number; saglam: number; hurda: number; kolda?: number; islemde: number } | null;
+  // Numaralı üretim lotunun kartı; eski sunucuda yok.
+  uretimLotu?: boolean;
 }
 
 // Terminal işin altında yalnız bu istasyonda satırı olan kartları gösterir.

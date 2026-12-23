@@ -7,6 +7,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { miktarMetni, zamanMetni } from './gorunum.ts';
+import { adetSayisi } from './parca-adedi.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { buradaUretilen, useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { hataMetni } from './ortak.tsx';
@@ -132,7 +133,7 @@ function BasilanEtiket({ e, basabilir }: { e: IstasyonEtiketleriCevabi['etiketle
     <li>
       <span className="tc-et-ana">
         <b className="tc-et-kod">{e.no}</b>
-        <small>{miktarMetni(e.miktar)} adet{e.hedef ? ` · ${e.hedef}` : ''} · {zamanMetni(e.zaman)}{e.kisiAd ? ` · ${e.kisiAd}` : ''}</small>
+        <small>{adetSayisi(e.miktar, e)} adet{e.hedef ? ` · ${e.hedef}` : ''} · {zamanMetni(e.zaman)}{e.kisiAd ? ` · ${e.kisiAd}` : ''}</small>
       </span>
       <span className="tc-et-eylem">
         <Rozet ton={d.ton}>{d.ad}</Rozet>

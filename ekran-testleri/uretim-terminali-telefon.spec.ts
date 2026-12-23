@@ -664,7 +664,7 @@ test.describe('tek tuş (M14)', () => {
   // Gözden geçirme 09.12: hedef dolunca geniş tuştaki Bitir öteki ana tuşlar gibi dolu renktir (çerçeveli değil).
   test('hedef dolunca geniş Bitir dolu renkte, yazısı zeminden ayrılır', async ({ page, ac: git }) => {
     await ac(page, git, false, { sonuc: { state: 'running', good: 40 } });
-    const bitir = grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: /Bitir/ });
+    const bitir = grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: /^Hedef doldu, işi bitir/ });
     await expect(bitir).toBeVisible({ timeout: 15_000 });
     const r = await bitir.evaluate((b) => { const c = getComputedStyle(b); return { zemin: c.backgroundColor, kenar: c.borderTopColor, yazi: c.color }; });
     expect(r.zemin, JSON.stringify(r)).toBe(r.kenar);

@@ -1,5 +1,6 @@
 import * as arkon from '../moduller/arkon/disari.ts';
 import * as cncKurulum from '../moduller/cnc-kurulum/disari.ts';
+import * as etiketMerkezi from '../moduller/etiket-merkezi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatFasonGidisiDuzeltildiYansit, bayatIsEmirleriDegistiYansit, canliKaynaklar, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
@@ -46,6 +47,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4620 D8: Kalite Merkezi listesinde hatalı kaydının lot numaraları (salt okunur).
     bag('hatalı kaydı lotları -> stok', uretimEmirleri.hataliLotlariCozucusuKaydet, stok.hataliKayitLotlari),
     // 4620 D5c2: üretim lotunda hurda sayımı kural geçişidir; lotu stok bilir (salt okunur).
+    // 4695 D5: ilk adıma giren parça (net teslim alınan hammadde), salt okunur.
+    bag('ilk adıma giren hammadde -> stok', uretimEmirleri.ilkGirenCozucusu, stok.ilkAdimGireni),
     bag('sayım üretim lotunda mı -> stok', uretimEmirleri.lotluSayimCozucusuKaydet, stok.lotluSayimMi),
     // 4620 D7a: kartsız sayımın lotunu stok seçer (sayım satırı ve stok yansıması aynı lot).
     bag('sayım emri lotlu mu -> stok', uretimEmirleri.sayimEmriCozucusuKaydet, stok.sayimEmri),
@@ -130,6 +133,10 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('fason gidişi düzeltildi -> sevkiyat kalemi', uretimEmirleri.fasonGidisiDuzeltildiDinle, sevkiyat.fasonGidisiDuzeltildiYansit),
     bag('fason gidişi düzeltildi -> plan bayat işareti', uretimEmirleri.fasonGidisiDuzeltildiDinle, bayatFasonGidisiDuzeltildiYansit),
     bag('adım bitti -> plan bayat işareti', uretimEmirleri.adimBittiDinle, bayatAdimBittiYansit),
+    // 4695: eksik bitirilmiş adım yeniden açıldı.
+    bag('adım yeniden açıldı -> arkon sonuç belgesi açılır', uretimEmirleri.adimYenidenAcildiDinle, arkon.adimYenidenAcildiSonucunuAc),
+    bag('adım yeniden açıldı -> plan bayat işareti', uretimEmirleri.adimYenidenAcildiDinle, bayatIsEmirleriDegistiYansit),
+    bag('adım yeniden açıldı -> SmartES gönderim tetiği', uretimEmirleri.adimYenidenAcildiDinle, smartesGonderimTetigi),
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
     // 4693 D3: emrin makinesi değişince açık terminal işi yeni makinesinde kendiliğinden gösterir.
     bag('iş emirleri değişti -> terminal paket iletisi', uretimEmirleri.isEmirleriDegistiDinle, arkon.isEmirleriPaketIletisiGonder),
@@ -164,6 +171,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('rota künyesi -> emir listesi ve Emir bilgileri', uretimEmirleri.rotaKunyeCozucusuKaydet, rotaEmirRotaKunyeleri),
     bag('aparat (rota adımı, stok) -> hazırlık uyarısı', uretimEmirleri.aparatHazirlikCozucusu, (db: Db, idler: readonly number[]) => isEmriAparatHazirliklari(db, idler, stok.malzemeStokDurumlari)),
     bag('açık tedarik (satın alma) -> adım durumu', uretimEmirleri.adimTedarikCozucusu, emirTedarikDurumlari),
+    bag('malzeme kartı basımı (Etiket Merkezi) -> hazırlık listesi (4711)', uretimEmirleri.emirMalzemeKartiCozucusu, etiketMerkezi.emirlerinMalzemeKartlari),
     bag('fason sipariş tedarikçisi (satın alma) -> Üretim akışı', uretimEmirleri.fasonSiparisCozucusu, fasonSiparisTedarikcileri),
     bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),
     bag('ölçü aleti (rota adımı, kalibrasyon) -> hazırlık uyarısı', uretimEmirleri.olcuAletiHazirlikCozucusu, isEmriOlcuAletiHazirliklari),

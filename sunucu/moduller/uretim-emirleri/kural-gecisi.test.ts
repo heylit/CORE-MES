@@ -553,12 +553,17 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
       await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, { ...g, isEmriId: baska! })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI');
       await o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g));
       assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip, x.gerekce]), [['hedef-asimi', 'sor', 'ORN fazla parça çıktı, onaylı']]);
+      // 4695 D5: Durdurur hedefi durdurur; adıma gireni aşan sayım gerekçeyle geçer.
+      await kip('uretim-emirleri.terminal-hedef-asimi', 'durdur');
+      await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g)), (h: unknown) => h instanceof UygulamaHatasi && h.message === GEREKCE_ISTENMIYOR);
+      await o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, { ...g, girenAsimi: true, ayrinti: 'Adıma giren 11, sayılan 12 olur.' }));
+      assert.equal((await hamIzler(emir)).length, 2);
     } finally { await kip('uretim-emirleri.terminal-hedef-asimi', 'gec'); }
     await assert.rejects(o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'CAKISMA');
     await kip('uretim-emirleri.terminal-kisi-karti', 'gec');
     try {
       await o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' }));
-      assert.deepEqual((await hamIzler(emir)).slice(1).map((x) => [x.kural, x.kip]), [['kisi-karti', 'gec']]);
+      assert.deepEqual((await hamIzler(emir)).slice(2).map((x) => [x.kural, x.kip]), [['kisi-karti', 'gec']]);
     } finally { await kip('uretim-emirleri.terminal-kisi-karti', 'durdur'); }
   });
 
@@ -908,16 +913,18 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
       [anahtar, JSON.stringify(deger), yoneticiId]);
     const izler = () => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; kisi: number; ayrinti: string }>(
       'SELECT kural, kip, eylem, kisi_id AS kisi, ayrinti FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emir]);
+    // 4719: eksik, istasyonda duran başka emrin parçasıysa makineden gelen yollar geçer.
+    let baskaEmrin = false;
     const yollar = {
-      operator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz)))),
-      kaynaksiz: () => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz))),
+      operator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin })))),
+      kaynaksiz: () => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin }))),
       // SmartES: operatör kaynağı ve terminal kanalı açıkken de geçmez (yalnız kaynak koşulu durdurur).
       smartes: () => o().vt.tx((db) => operatorTerminaliyle(db, () => sayimKanaliyla(db, 'terminal',
-        () => smartesKaynagiyla(db, 1, () => malzemeYokGec(db, 'ORN eksik', iz))))),
+        () => smartesKaynagiyla(db, 1, () => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin }))))),
       // Operatör kaynağı var, terminal kanalı yok: geçmez (yalnız kanal koşulu durdurur).
-      kanalsizOperator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => malzemeYokGec(db, 'ORN eksik', iz))),
-      kanalsiz: () => o().vt.tx((db) => malzemeYokGec(db, 'ORN eksik', iz)),
-      elle: () => o().vt.tx(async (db) => (await elleEngelleriyle(db, () => sayimKanaliyla(db, 'elle', () => malzemeYokGec(db, 'ORN eksik', iz)))).deger),
+      kanalsizOperator: () => o().vt.tx((db) => operatorTerminaliyle(db, () => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin }))),
+      kanalsiz: () => o().vt.tx((db) => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin })),
+      elle: () => o().vt.tx(async (db) => (await elleEngelleriyle(db, () => sayimKanaliyla(db, 'elle', () => malzemeYokGec(db, 'ORN eksik', iz, { baskaEmrinParcasi: async () => baskaEmrin })))).deger),
     };
     const sonuclar = async () => Object.fromEntries(await Promise.all(Object.entries(yollar).map(async ([ad, f]) => [ad, await f()] as const)));
     // Terminal satırı Durdurur (satırda seçilir); elle satırı Durdur.
@@ -936,6 +943,11 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     // Yalnız operatör yolu iz yazdı (elle iz giriş sonunda yazılır, burada yok); izsiz geçiş yok.
     assert.deepEqual((await izler()).map((x) => [x.kural, x.kip, x.eylem, x.kisi, x.ayrinti]),
       [['malzeme-yok', 'gec', 'sayim', operator.id, 'ORN eksik'], ['malzeme-yok', 'gec', 'sayim', operator.id, 'ORN eksik']]);
+    // Başka emrin parçası makineden gelen sayımı geçirir ve iz yazar; operatör ve elle giriş yine yalnız kendi satırını okur.
+    baskaEmrin = true;
+    await ayar(SATIR, 'durdur');
+    assert.deepEqual(await sonuclar(), { operator: null, kaynaksiz: 'makine', smartes: 'makine', kanalsizOperator: 'makine', kanalsiz: 'makine', elle: null });
+    assert.equal((await izler()).length, 6);
     // Göç (4390): malzeme-yok terminalden yalnız 'gec' kipiyle yazılır; 'sor' kısıta takılır.
     await assert.rejects(o().sahip.sorgu(
       `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'malzeme-yok', 'sor', 'sayim', 'ORN')`, [emir, operator.id]),

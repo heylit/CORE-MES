@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
-  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
+  refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
   sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
@@ -1322,6 +1322,14 @@ describe('3337-3 a: kart adedi önerisi', () => {
     assert.equal(kartAdediOnerisi({ emirAdet: 3, ayrilmis: 0, brut: 1.5, miktar: '1.5' }), 3, 'ondalık bölme tam çıkar');
     assert.equal(kartAdediOnerisi({ emirAdet: 10, ayrilmis: 10, brut: 20, miktar: '8' }), null);
     assert.equal(kartAdediOnerisi({ emirAdet: 10, ayrilmis: 0, brut: 20, miktar: '1' }), null, 'bir parçaya yetmeyen lot');
+  });
+  test('bölünen lottan ayrılan adet emrin kalanına bakmaz; üst lotun kalanını geçmez, bilinmeyende uydurulmaz', () => {
+    assert.equal(bolunenLotAdedi({ ustKalan: 10, miktar: '8.000', adetBasina: 2 }), 4);
+    assert.equal(bolunenLotAdedi({ ustKalan: 3, miktar: '8.000', adetBasina: 2 }), 3);
+    assert.equal(bolunenLotAdedi({ ustKalan: null, miktar: '8.000', adetBasina: 2 }), 4, 'üst lotun adedi bilinmese de ayrılanınki bellidir');
+    assert.equal(bolunenLotAdedi({ ustKalan: 10, miktar: '1.5', adetBasina: 0.5 }), 3, 'ondalık bölme tam çıkar');
+    assert.equal(bolunenLotAdedi({ ustKalan: 10, miktar: '1', adetBasina: 2 }), null, 'bir parçaya yetmeyen miktar');
+    assert.equal(bolunenLotAdedi({ ustKalan: 10, miktar: '8', adetBasina: null }), null);
   });
   test('depocunun adedi emrin adedini geçemez', () => {
     assert.equal(kartAdediEngeli(10, 10), null);

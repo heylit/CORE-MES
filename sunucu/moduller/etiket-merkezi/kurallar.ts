@@ -864,16 +864,28 @@ export function refakatBekleyenleri(
 
 // 4706: üretim lotunun malzeme kartı. Lotun kâğıdı bu kart, isteyen için refakat kartı ya da lotun sonraki teslim etiketidir: biri verilişten
 // sonra basıldıysa kart beklemez. Lotun teslim etiketi zaten bekliyorsa kart ikinci kez istenmez.
+interface KartVerilisi { refakatPartisiId: number; uretimLotNo: string | null; verilis: string; sonrakiTeslimler: readonly number[] }
+export interface KartBasimlari { kart: ReadonlyMap<number, string>; refakat: ReadonlyMap<number, string>; teslim: ReadonlyMap<number, string> }
+export type KartKagidi = { hal: 'basildi' | 'basilmayacak' } | { hal: 'bekliyor'; tur: 'malzeme-karti' | 'teslim'; id: number };
+export function malzemeKartiKagidi(v: KartVerilisi, basimlar: KartBasimlari, atlamalar: readonly ReadonlyMap<number, string>[], bekleyenTeslimler: ReadonlySet<number>): KartKagidi {
+  const id = v.refakatPartisiId;
+  const gecerli = (l: readonly (string | undefined)[]): boolean => l.some((z) => sonra(z, v.verilis));
+  // Bekleyen teslim etiketi lotun son hareketinin kâğıdıdır; önceki kâğıdın basılmış ya da atlanmış olması onu karşılamaz.
+  const teslim = v.sonrakiTeslimler.find((t) => bekleyenTeslimler.has(t));
+  if (teslim !== undefined) return { hal: 'bekliyor', tur: 'teslim', id: teslim };
+  if (gecerli([basimlar.kart.get(id), basimlar.refakat.get(id), ...v.sonrakiTeslimler.map((t) => basimlar.teslim.get(t))])) return { hal: 'basildi' };
+  if (gecerli(atlamalar.map((a) => a.get(id)))) return { hal: 'basilmayacak' };
+  return { hal: 'bekliyor', tur: 'malzeme-karti', id };
+}
 export function malzemeKartiBekleyenleri(
-  verilisler: readonly { refakatPartisiId: number; uretimLotNo: string | null; malzemeAd: string | null; emirNo: string | null; verilis: string; sonrakiTeslimler: readonly number[] }[],
-  basimlar: { kart: ReadonlyMap<number, string>; refakat: ReadonlyMap<number, string>; teslim: ReadonlyMap<number, string> },
-  atlamalar: readonly ReadonlyMap<number, string>[], bekleyenTeslimler: ReadonlySet<number>,
+  verilisler: readonly (KartVerilisi & { malzemeAd: string | null; emirNo: string | null })[],
+  basimlar: KartBasimlari, atlamalar: readonly ReadonlyMap<number, string>[], bekleyenTeslimler: ReadonlySet<number>,
 ): Bekleyen[] {
   return verilisler.flatMap((v) => {
-    const id = v.refakatPartisiId;
-    const basildi = [basimlar.kart.get(id), basimlar.refakat.get(id), ...atlamalar.map((a) => a.get(id)), ...v.sonrakiTeslimler.map((t) => basimlar.teslim.get(t))].some((z) => sonra(z, v.verilis));
-    if (v.uretimLotNo === null || basildi || v.sonrakiTeslimler.some((t) => bekleyenTeslimler.has(t))) return [];
-    return [{ tur: 'malzeme-karti' as const, id, baslik: v.uretimLotNo, ayrinti: birlestir([v.emirNo, v.malzemeAd]) ?? '', zaman: v.verilis, etiketSayisi: 1 }];
+    if (v.uretimLotNo === null) return [];
+    const k = malzemeKartiKagidi(v, basimlar, atlamalar, bekleyenTeslimler);
+    if (k.hal !== 'bekliyor' || k.tur !== 'malzeme-karti') return [];
+    return [{ tur: k.tur, id: k.id, baslik: v.uretimLotNo, ayrinti: birlestir([v.emirNo, v.malzemeAd]) ?? '', zaman: v.verilis, etiketSayisi: 1 }];
   });
 }
 

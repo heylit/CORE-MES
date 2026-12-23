@@ -164,6 +164,14 @@ export const emirIstekleri = (db: Db, uretimEmriIdler: readonly number[]): Promi
 export const emirlerinTeslimAlinani = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; malzemeId: number; miktar: string }[]> => db.sorgu(
   `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId", sum(alinan)::text AS miktar FROM stok_teslim
     WHERE uretim_emri_id = ANY($1::int[]) AND durum = 'teslim' GROUP BY uretim_emri_id, malzeme_id`, [[...emirIdler]]);
+// 4695 D5: emre istasyona teslim alınan net miktar, malzeme başına: istasyondan depoya dönen düşülür, istasyonlar arası taşıma sayıyı değiştirmez.
+export interface NetTeslimSatiri { malzemeId: number; net: string; yolda: boolean; ilkAlim: string | null }
+export const emrinNetTeslimi = (db: Db, emirId: number, malzemeIdler: readonly number[]): Promise<NetTeslimSatiri[]> => db.sorgu(
+  `SELECT t.malzeme_id AS "malzemeId",
+     COALESCE(sum((CASE WHEN hk.tur = 'istasyon' THEN t.alinan ELSE 0 END) - (CASE WHEN kk.tur = 'istasyon' THEN t.alinan ELSE 0 END)) FILTER (WHERE t.durum = 'teslim'), 0)::text AS net,
+     bool_or(t.durum = 'yolda') AS yolda, ${zamanMetni("min(t.kapanis) FILTER (WHERE t.durum = 'teslim' AND hk.tur = 'istasyon')")} AS "ilkAlim"
+   FROM stok_teslim t JOIN stok_konum kk ON kk.id = t.kaynak_konum_id JOIN stok_konum hk ON hk.id = t.hedef_konum_id
+   WHERE t.uretim_emri_id = $1 AND t.malzeme_id = ANY($2::int[]) AND t.durum IN ('teslim', 'yolda') GROUP BY t.malzeme_id`, [emirId, [...malzemeIdler]]);
 // 4638 D3: emirlerin mal kabul ayırmasından son Rezerve fişi numarası.
 export const emirlerinSonRezerveFisi = (db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; belgeNo: string }[]> => db.sorgu(
   `SELECT DISTINCT ON (uretim_emri_id) uretim_emri_id AS "emirId", belge_no AS "belgeNo" FROM stok_rezerve_kaydi

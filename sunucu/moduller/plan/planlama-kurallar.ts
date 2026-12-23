@@ -239,6 +239,11 @@ export function calismaIsleri(
 export const hedefsizCalismaIsi = (i: Pick<CalismaIsi, 'anahtar' | 'S' | 'C'>, adimAdetleri: ReadonlyMap<string, number>): boolean =>
   adimAdetleri.get(i.anahtar) === 0 && !(i.C > i.S);
 
+// 4737: yazım çalışan adıma dokunmaz (kuyruklariYazIc); çalışmadaki yeri canlıya hiç geçmeyeceği için fark sayılmaz. Tek istisna canlıda da
+// bölünmüş olan iştir: başlamamış payları yazımda yer değiştirebilir (3734-2).
+export const yazilmazCalisanIs = (i: Pick<CalismaIsi, 'anahtar' | 'parca'>, calisanlar: ReadonlySet<string>, canliParcalar: number): boolean =>
+  calisanlar.has(i.anahtar) && !(i.parca !== undefined && canliParcalar > 1);
+
 // 4730: çalışmada yeri olup yazımda yerleşmeyen işler (hedefi 0 olan adım, onu bekleyen bağlı parti) nedeniyle söylenir; ileti uzamasın diye
 // ilk YAZILMAYAN_ILETIDE iş adıyla, kalanı sayısıyla.
 export const YAZILMAYAN_ILETIDE = 10;

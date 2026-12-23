@@ -20,7 +20,7 @@ import { emirNolari, hataliKaydi, hataliKayitlari, refakatKarti, uretimEmriOzeti
 import { yaziciAgiOku } from './ag.ts';
 import { tcpGonder, type Gonderici } from './gonderici.ts';
 import {
-  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiDegerleri,
+  BEKLEYEN_GUN, cikmadiIsaretlenebilir, darBasmaEngeli, darCikmadiEngeli, defterKayitTuru, defterTuru, kodHazirla, baskiEngeli, enKucukOlcu, okunurluk, olcekle, bekleyenBaslangici, bekleyenSirasi, dogrudanBaskiDurumu, hataliBekleyenleri, kaliteBekleyenleri, malKabulBekleyenleri, refakatBekleyenleri, hataliParcaDegerleri, kaliteDurumDegerleri, koliHatasi, kopyaDegerleri, olculuAd, olcusuDegisirMi, sevkKoliDegerleri, indirmeEngeli, istasyonDegerleri, kayitUyumHatasi, konumDegerleri, lotDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, acilisSatiriDegerleri, rafDegerleri, refakatPartisiDegerleri, sablonHatalari, teslimBekleyenleri, teslimDegerleri, uretimEtiketiBekleyenleri, uretimEtiketiDegerleri, toplamEtiketHatasi, yaziciAdresHatasi, yerlesim, type AlanDegerleri, type MalzemeGirisOzeti, malzemeKartiBekleyenleri, malzemeKartiKagidi, malzemeKartiDegerleri,
 } from './kurallar.ts';
 import { ALANLAR, HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import {
@@ -641,6 +641,26 @@ export async function atla(db: Db, kullanici: Kullanici, g: AtlaGovdesi): Promis
 // 4596 M10: açılış sayımı paletlerinden etiketi en az bir kez basılmış olanlar (stok kablolamayla okur; "Çıkmadı" işaretli basım sayılmaz).
 export async function acilisBasilmisSatirlar(db: Db, satirIdler: readonly number[]): Promise<ReadonlySet<number>> {
   return new Set((await sonBasimlar(db, 'acilis-satiri', satirIdler)).keys());
+}
+
+// 4711: emirlerin üretim lotlarının kâğıdı, Basılacaklar'la aynı süre ve kuralla: orada bekleyen kart burada da bekler. "Basılmayacak"
+// işaretlenen ve süresi geçen kart sonuçta yoktur (basıldı denmez).
+export interface EmirMalzemeKarti { uretimEmriId: number; lotNo: string; basilacak: { tur: 'malzeme-karti' | 'teslim'; id: number } | null }
+export async function emirlerinMalzemeKartlari(db: Db, emirIdler: readonly number[], simdi: Date = new Date()): Promise<EmirMalzemeKarti[]> {
+  const baslangic = bekleyenBaslangici(simdi), emirler = new Set(emirIdler);
+  const lotlar = emirler.size === 0 ? [] : (await etiketRefakatVerilisleri(db, baslangic)).flatMap((v) => (v.uretimLotNo === null || !emirler.has(v.uretimEmriId) ? [] : [{ ...v, uretimLotNo: v.uretimLotNo }]));
+  if (lotlar.length === 0) return [];
+  const idler = lotlar.map((v) => v.refakatPartisiId), teslimIdler = new Set(lotlar.flatMap((v) => v.sonrakiTeslimler));
+  const teslim = await sonBasimlar(db, 'teslim', [...teslimIdler]);
+  const basimlar = { kart: await sonBasimlar(db, 'malzeme-karti', idler), refakat: await sonBasimlar(db, 'refakat-partisi', idler), teslim };
+  const atlamalar = [await sonAtlamalar(db, 'malzeme-karti', idler), await sonAtlamalar(db, 'refakat-partisi', idler)];
+  const teslimler = teslimIdler.size === 0 ? [] : (await etiketTeslimleri(db, baslangic)).filter((t) => teslimIdler.has(t.id));
+  const bekleyen = new Set(teslimBekleyenleri(teslimler.map((t) => ({ ...t, malzemeAd: null, emirNo: null })), teslim, await sonAtlamalar(db, 'teslim', [...teslimIdler])).map((t) => t.id));
+  return lotlar.flatMap((v) => {
+    const k = malzemeKartiKagidi(v, basimlar, atlamalar, bekleyen);
+    if (k.hal === 'basilmayacak') return [];
+    return [{ uretimEmriId: v.uretimEmriId, lotNo: v.uretimLotNo, basilacak: k.hal === 'bekliyor' ? { tur: k.tur, id: k.id } : null }];
+  });
 }
 
 // 4706: üretim lotlarından kâğıdı en az bir kez basılmış olanlar: malzeme kartı ya da isteyenin bastığı refakat kartı (stok kablolamayla okur).

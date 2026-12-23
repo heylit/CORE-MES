@@ -47,9 +47,11 @@ export const bosIs = (ist: Pick<IstasyonSatiri, 'l'>): Is =>
 export type SekmeKarari = 'baslangic' | 'sifirla' | 'koru';
 export const sekmeKarari = (onceki: { bos: boolean } | null): SekmeKarari => (onceki === null ? 'baslangic' : onceki.bos ? 'koru' : 'sifirla');
 
-const sonucAlanlari = (r: Result) => ({
+export const geriAlmaAni = (r: Result): number | null => (typeof r['geriAlma'] === 'number' ? r['geriAlma'] : null);
+export const sonucAlanlari = (r: Result) => ({
   state: r.state || 'queued', good: r.good || 0, scrap: r.scrap || 0, meas: r.meas || {}, pins: r.pins || [], baseGood: r.baseGood ?? 0,
   acks: r.acks || {}, toolsAt: r.toolsAt || {}, sr: r.sr || {}, kart: (r['kart'] as number | null | undefined) ?? null,
+  geriAlma: geriAlmaAni(r),
 });
 
 // 3894: sunucunun saydığı sağlam (karar bekleyen dahil, `tmi.saglam`). Yerel sonuç gecikmeli yazılır ve yalnız bu cihazdadır; açılışta
@@ -60,6 +62,17 @@ export function sunucuSaglami(p: Pkg | null | undefined): number | null {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
 const acilisIyisi = (yerel: number | undefined, p: Pkg | null | undefined): number => Math.max(yerel || 0, sunucuSaglami(p) ?? 0);
+
+// İşin açılışta görüneceği hâl: CORE'un bildirdiği (`tmi.hal`). Sonuç belgesi durum değişince gecikmeli yazılır, tarayıcı erken kapanırsa eski
+// kalır. Belgedeki hâl geçerliyse null: CORE hâl bildirmiyorsa, işin bu cihazdan gitmemiş kaydı varsa, iş terminalde bitmişse, hazırlıktaysa
+// (CORE'da ayrı bir hâl değildir) ya da kişi ara vermişken iş başkalarıyla sürüyorsa (CORE'da çalışıyor, belgede duraklamış).
+const ACIK_HALLER: readonly unknown[] = ['queued', 'running', 'paused', 'stopped'];
+export function coreHali(r: Pick<Result, 'state'> | null | undefined, p: Pkg | null | undefined, gitmemis = false): Is['state'] | null {
+  const hal = (p as { tmi?: { hal?: unknown } | null } | null | undefined)?.tmi?.hal;
+  const belgedeki = r?.state || 'queued';
+  if (!ACIK_HALLER.includes(hal) || gitmemis || belgedeki === 'done' || belgedeki === 'setup' || hal === belgedeki || (hal === 'running' && belgedeki === 'paused')) return null;
+  return hal as Is['state'];
+}
 
 // İstasyonun paketleri ekrandaki işlerle birleşir (operator.ts mergePkgs). Önizlemede yalnız önizlenen paket görünür, sonuç okunmaz.
 // 4059 a: biten iş vardiya bitene kadar listede görünür, vardiya değişince listeden kalkar; kayıt silinmez. Bitiş anı işin sonucunun son
@@ -78,7 +91,7 @@ export function gercekSonuc(r: Result | undefined, p: Pick<Pkg, 'tmi'>): Result 
 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
-  vardiyaBasi: number | null = null, makine: string | null = null,
+  vardiyaBasi: number | null = null, makine: string | null = null, gitmemis: ReadonlySet<string> = new Set(),
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -86,6 +99,7 @@ export function paketleriBirlestir(
     const i = cikti.findIndex((x) => (x.pkg && x.pkg.id === p.id) || (!x.pkg && x.no === p.no));
     const taban = { no: p.no, part: p.part, op: p.op, due: p.due || '—', urgent: p.priority === 'urgent', target: p.target, cycle: p.cycle, pkg: p };
     const r = !onizleme && sonuclar ? gercekSonuc(sonuclar[p.id], p) : undefined;
+    const hal = onizleme ? null : coreHali(r, p, gitmemis.has(p.id));
     if (i >= 0) {
       const once = cikti[i]!;
       cikti[i] = {
@@ -94,15 +108,21 @@ export function paketleriBirlestir(
         baseGood: once.pkg ? once.baseGood : once.good,
         ...(r && !once.pkg ? { ...sonucAlanlari(r), state: r.state || once.state, good: acilisIyisi(r.good, p), scrap: r.scrap } : null),
         ...(!r && !once.pkg && !onizleme ? { good: acilisIyisi(once.good, p) } : null),
+        ...(hal !== null && !once.pkg ? { state: hal } : null),
         ...(r && once.pkg ? { pins: r.pins || once.pins || [] } : null),
+        // 4695: bitiş CORE'da geri alınmışsa bu ekranda biten iş de açılır. Yalnız görülmemiş geri alma açar: Bitir'den hemen sonra okunan
+        // eski "duraklı" belge işi geri açmasın.
+        ...(r && once.pkg && geriAlmaAni(r) !== null && geriAlmaAni(r) !== (once.geriAlma ?? null)
+          ? { geriAlma: geriAlmaAni(r), ...(once.state === 'done' && r.state === 'paused' ? { state: 'paused' } : null) } : null),
       } as Is;
     } else {
-      const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...taban } as Is;
+      const yeni = { state: 'queued', good: 0, scrap: 0, meas: {}, pins: [], fresh: !r && !onizleme, baseGood: 0, ...(r ? sonucAlanlari(r) : null), ...(hal === null ? null : { state: hal }), ...taban } as Is;
       cikti = [onizleme ? yeni : { ...yeni, good: acilisIyisi(yeni.good, p) }, ...cikti];
     }
   }
-  // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer.
-  cikti = cikti.map((x) => (tmiBitti(x.pkg as { tmi?: { bitti?: unknown } } | undefined) && x.state !== 'done' ? { ...x, state: 'done' } : x));
+  // TMI'de biten emrin işi terminalde de biter (kart #1194): sayaç kapanır, iş biten işlere geçer. 4695: geri alma işareti görülmemiş
+  // sayılır; emir yeniden açılmış ama paket eski okunmuşsa sonraki yenileme işi açar.
+  cikti = cikti.map((x) => (tmiBitti(x.pkg as { tmi?: { bitti?: unknown } } | undefined) && x.state !== 'done' ? { ...x, state: 'done', geriAlma: null } : x));
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
@@ -450,7 +470,7 @@ export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[]
 /* ── durum düğmeleri (bilesenler.ts Orbs) ── */
 export interface DurumDugmesi { key: string; eylem: GorevEylemi; simge: SimgeAdi; etiket: string; ton: Ton; ana?: boolean; tut?: boolean; kapali?: true }
 // 3050 a: beklemedeki emirde adım başlamaz, hazırlığa geçilmez, duraklamış ya da durmuş adım sürmez; çalışan adım duraklatılır, durdurulur, biter.
-export const BEKLEMEDE_KAPALI: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['start', 'resume', 'restart', 'setup']);
+export const BEKLEMEDE_KAPALI: ReadonlySet<GorevEylemi> = new Set<GorevEylemi>(['start', 'resume', 'restart', 'setup', 'yeniden-ac']);
 export function durumDugmeleri(durum: string, beklemede = false): DurumDugmesi[] {
   const l = durumDugmeleriHam(durum);
   return beklemede ? l.map((d) => (BEKLEMEDE_KAPALI.has(d.eylem) ? { ...d, kapali: true as const } : d)) : l;
@@ -514,27 +534,37 @@ export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
 // SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
 export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
 export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
+// 4695: hedef dolunca terminal işi bitirmeye yönlendirir. Hedefsiz işte (0) dolu sayılmaz.
+export const hedefDoluMu = (o: Pick<Is, 'target' | 'good'>): boolean => o.target > 0 && o.good >= o.target;
+export const DEVAM_ET = 'Devam et';
+export const HEDEF_DOLDU_BITIR = 'Hedef doldu, işi bitir';
+export const FAZLA_ARTI = 'Fazla +1';
+// Hedefi aşan girişte (toplu giriş, sayı düzeltme) ikinci onaydan önce söylenen metin; aşmıyorsa null.
+export function fazlaMetni(yeniIyi: number, hedef: number): string | null {
+  return hedef > 0 && yeniIyi > hedef ? `Hedef ${sayi(hedef)}, bu girişle ${sayi(yeniIyi - hedef)} adet fazla olur.` : null;
+}
 // Hurda (hatalı) yalnız başlamış ve durmamış işte sayılır; hazırlık hurdası da sayılır (sayimKapaliNedeni).
 const HURDA_SAYILIR: ReadonlySet<string> = new Set(['running', 'paused', 'setup']);
 export function tekTusDuzeni(durum: string, s: {
-  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean;
+  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean; eksikBitti?: boolean;
 }): TekTusDuzeni {
   const l = durumDugmeleri(durum, s.beklemede);
   const bul = (e: GorevEylemi): DurumDugmesi | null => l.find((d) => d.eylem === e) ?? null;
   const ogeler = (...d: (DurumDugmesi | null)[]): TekTusOgesi[] => d.filter((x): x is DurumDugmesi => x !== null).map((x) => ({ tur: 'durum', d: x }));
   const hurda: TekTusOgesi[] = s.hurdaVar && HURDA_SAYILIR.has(durum) ? [{ tur: 'hurda' }] : [];
   const bitir = bul('finish'), durdur = bul('stop');
+  const yenidenAc: DurumDugmesi | null = durum === 'done' && s.eksikBitti ? { key: 'ya', eylem: 'yeniden-ac', simge: 'play', etiket: DEVAM_ET, ton: 'run', ...(s.beklemede ? { kapali: true as const } : {}) } : null;
   if (durum === 'running') {
     const yuvarlak = null;
     if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
     if (s.hedefDolu && bitir) {
       const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];
-      return { genis: { tur: 'durum', d: bitir }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
+      return { genis: { tur: 'durum', d: { ...bitir, etiket: HEDEF_DOLDU_BITIR } }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
     }
     return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
   }
   const ana = l.find((d) => d.ana) ?? null;
-  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(bitir, durdur, bul('setup'))] };
+  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(yenidenAc, bitir, durdur, bul('setup'))] };
 }
 // Şimdi bandının eylemi geniş tuşla aynıysa (Başlat, Devam Et, Yeniden Başlat) bant ikinci kez söylemez.
 export const simdiTekrariMi = (d: TekTusDuzeni, act: GorevEylemi | null | undefined): boolean =>
@@ -661,10 +691,18 @@ export function hurdaUyarisi(o: Pick<Is, 'good' | 'scrap'>, kurallar: { scrapPct
 export const hataliNedenleri = (nedenler: readonly ScrapReason[], pkg: Pick<Pkg, 'opType'> | null | undefined): readonly ScrapReason[] =>
   (isTuru(pkg) === 'cnc' ? nedenler.filter((r) => !r.fason) : nedenler);
 
+// 4740: kaliteye ayrılan parça kola geçer ve açık adımın hedefi o kadar düşer. Hedeften bir de hatalı toplamı düşülürse sayılmamış parça
+// kaybolur; yalnız hedefe daha yansımamış hatalı (paket yenilenene kadar gönderilen) düşülür. Biten adımın paketi yayındaki hedefini
+// taşır, onda toplam düşülür. Toplam bilinmiyorsa null.
+export function hedefteDuranHatali(durum: Is['state'], hatali: { sunucu: number | null; gonderilen: number }): number | null {
+  if (hatali.sunucu === null) return null;
+  return durum === 'done' ? hatali.sunucu + hatali.gonderilen : hatali.gonderilen;
+}
+
 // Hatalı adet adımda henüz sayılmamış adedi aşamaz (TMI kuralı). Hatalı toplamı bilinmiyorsa sınır da bilinmez.
-export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hatali: number | null | undefined): number | null {
-  if (hatali === null || hatali === undefined) return null;
-  return Math.max(0, o.target - o.good - hatali);
+export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: number | null | undefined): number | null {
+  if (hedefteHatali === null || hedefteHatali === undefined) return null;
+  return Math.max(0, o.target - o.good - hedefteHatali);
 }
 
 // Sonuç belgesi (saveResult): işin tabletteki son durumu paket başına yazılır.
@@ -679,12 +717,13 @@ export const kaliteYuzdesi = (o: Pick<Is, 'good' | 'scrap'>): string => (100 * o
 // Bitiş özetinin sayıları. TMI işinde operatör hurda yazmaz, hatalıyı kaliteye ayırır (1034): satır "Hatalı" olur, sayısı sunucunun
 // adım toplamıdır ve kalite oranına girer. Toplam bilinmiyorsa (null) sayı da oran da "—" kalır; sıfır uydurulmaz.
 export interface OzetSatiri { etiket: string; deger: string; ton?: 'durdu' }
-export function bitisOzeti(o: Pick<Is, 'good' | 'scrap'>, hatali: number | null | undefined, sayi: (n: number) => string, kararBekleyen = 0): OzetSatiri[] {
+export function bitisOzeti(o: Pick<Is, 'good' | 'scrap'>, hatali: number | null | undefined, sayi: (n: number) => string, kararBekleyen = 0, eksik = 0): OzetSatiri[] {
   // Karar bekleyen sağlam TMI'de henüz sağlam değildir (ilk parça kapısı): iyi parçanın kaçının beklediği aynı satırda söylenir.
   const iyi = { etiket: 'İyi parça', deger: kararBekleyen > 0 ? `${sayi(o.good)} (${sayi(kararBekleyen)} karar bekliyor)` : sayi(o.good) };
-  if (hatali === undefined) return [iyi, { etiket: 'Hurda', deger: String(o.scrap), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi(o)}` }];
-  if (hatali === null) return [iyi, { etiket: 'Hatalı', deger: '—', ton: 'durdu' }, { etiket: 'Kalite', deger: '—' }];
-  return [iyi, { etiket: 'Hatalı', deger: String(hatali), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi({ good: o.good, scrap: hatali })}` }];
+  const eksikSatiri: OzetSatiri[] = eksik > 0 ? [{ etiket: 'Eksik', deger: sayi(eksik), ton: 'durdu' }] : [];
+  if (hatali === undefined) return [iyi, ...eksikSatiri, { etiket: 'Hurda', deger: String(o.scrap), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi(o)}` }];
+  if (hatali === null) return [iyi, ...eksikSatiri, { etiket: 'Hatalı', deger: '—', ton: 'durdu' }, { etiket: 'Kalite', deger: '—' }];
+  return [iyi, ...eksikSatiri, { etiket: 'Hatalı', deger: String(hatali), ton: 'durdu' }, { etiket: 'Kalite', deger: `%${kaliteYuzdesi({ good: o.good, scrap: hatali })}` }];
 }
 
 
@@ -772,8 +811,8 @@ export function lotKarariOku(sonuc: unknown): LotKarari | null {
 
 // 4718: kalite istasyonunda sayaç yoktur; adıma sağlam yazılacak adet, işin henüz sağlam ya da hatalı yazılmamış kalanıdır. Sunucunun
 // saydığı sağlam (`tmi.saglam`) ekrandakinden büyükse o esastır: aynı adım başka terminalde de sayılmış olabilir.
-export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hatali: number | null | undefined): number {
-  return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hatali ?? 0));
+export function sayilmamisAdet(o: Pick<Is, 'target' | 'good' | 'scrap' | 'pkg'>, hedefteHatali: number | null | undefined): number {
+  return Math.max(0, kalanAdet(o.target, acilisIyisi(o.good, o.pkg)) - o.scrap - (hedefteHatali ?? 0));
 }
 // Muayenede bulunup henüz ayrılmamış kusurlu, kabul edilen adedin önerisinden düşer. Bir parça iki sınıfta sayılmış olabilir; öneri değiştirilir.
 export function kabulAdediOnerisi(kalan: number, bulunan: Record<LotSinifi, number | null | 'hata'>, ayrilan: number): number {
@@ -796,10 +835,25 @@ export const sayimsizBitirme = (kaliteIstasyonu: boolean, iyi: number, hatali: n
 // kalite adımında lot kararı parça saymaz, stoğa yalnız kaydedilen parça girer; kabul edilen lotta kayıtsız parça sessiz kayboluyordu (3988).
 // Depo ve öteki istasyonların bitişi toplama listesiyle gelir, adet hedefi orada aynı anlamı taşımaz.
 const ADET_SORULAN_TURLER: ReadonlySet<OpType> = new Set<OpType>(['cnc', 'kalite']);
-export function bitirmeEksigi(o: Pick<Is, 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): number {
+export function bitirmeEksigi(o: Pick<Is, 'target' | 'good' | 'pkg'>, hedefteHatali: number | null | undefined): number {
   if (!o.pkg || !ADET_SORULAN_TURLER.has(isTuru(o.pkg))) return 0;
-  return Math.max(0, kalanAdet(o.target, o.good) - (hatali ?? 0));
+  return Math.max(0, kalanAdet(o.target, o.good) - (hedefteHatali ?? 0));
 }
+
+export const tmiIsEmriId = (p: unknown): number | null => {
+  const t = p && typeof p === 'object' ? (p as { tmi?: { isEmriId?: unknown } | null }).tmi : null;
+  const id = t && typeof t === 'object' ? t.isEmriId : undefined;
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+// 4695 (kullanıcı 22.12): eksik adetle bitirilmiş CORE işine devam edilebilir; son adımıyla biten emir de açılır, kapanışı onaylıysa CORE reddeder.
+export const eksikBittiMi = (o: Pick<Is, 'state' | 'target' | 'good' | 'pkg'>, hatali: number | null | undefined): boolean =>
+  o.state === 'done' && tmiIsEmriId(o.pkg) !== null && bitirmeEksigi(o, hatali) > 0;
+// Emri de açılan işin paketi yeni okumaya kadar "bitti" işaretini taşır; işaret kalırsa iş yeniden kapanır.
+export const bittiIsaretiniKaldir = (pkg: Is['pkg']): Is['pkg'] => {
+  if (!pkg?.tmi || !tmiBitti(pkg as { tmi?: { bitti?: unknown } })) return pkg;
+  const tmi = { ...pkg.tmi, bitti: false };
+  return { ...pkg, tmi };
+};
 
 // Uzak mod üretilen adedi uzaktan okutur; kalite ve depo istasyonunda ekranın işi muayene, toplama, mal kabul ve yüklemedir, dev
 // sayaç o işi kapatır. Kendiliğinden açılma yalnız üretim istasyonunda ve yalnız operatörde (2031 a); elle düğme her yerde kalır.

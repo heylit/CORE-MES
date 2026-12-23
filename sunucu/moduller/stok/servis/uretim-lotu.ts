@@ -15,6 +15,7 @@ import {
   BIRLESMIS_LOT, hataliLotuMu, type KokSayaclari, numaraDegismedi, numaraDegismezNedeni, numaraDegisti, birlesmeEngeli, devirUyarisi, type DevredilecekLot, hedefDevirEngeli, lotDevirEngeli, birlesmeSoyMiktari, birlesmeUstu, type BirlesecekLot, type ReworkKatilimi, hurdaLotuMu, KALITE_KARARI_ADI, kaliteLotu, kaliteLotuEngeli, karantinaLotuMu, LOT_AKISI_ESKI_YOL, lotBolmeSatiri, lotDagilimi, lotGonderimi, lotNoEkli, sonrakiEk, uretimLotuTeslimEngeli, type LotAdimi, type LotBakiyesi, type LotIstegi,
 } from '../uretim-lotu-kurallar.ts';
 import { dusumDenetle } from './hareket.ts';
+import { ayrilanAdet } from './lot-adedi.ts';
 import { adlar, bakiyeDegistir, emirNoDe, emirNoHaritasi, hareket, partiRevizyonu, siraliKilitle, uretimPartisi } from './ortak.ts';
 import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartisiKarti } from './refakat.ts';
 import { serbestDenetle } from './teslim.ts';
@@ -277,7 +278,7 @@ export async function lotuBol(db: Db, kisiId: number, ust: RefakatPartisiHam, s:
   await sorgular.kokSayaclariYaz(db, kokId, ek.sayaclar);
   const lotNo = lotNoEkli(kok.lotNo, ek.ek);
   const miktar = bindenMetin(s.miktar);
-  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await kartAdedi(db, ust.uretimEmriId, s.malzemeId, miktar), uretimEmriId: ust.uretimEmriId });
+  const id = await sorgular.cocukLotAc(db, { ustId: ust.id, kokId, ek: ek.ek, lotNo, kisiId, adet: await ayrilanAdet(db, ust, { malzemeId: s.malzemeId, statuId: s.statuId, miktar }), uretimEmriId: ust.uretimEmriId });
   const partiId = await sorgular.lotPartisiAc(db, { malzemeId: s.malzemeId, uretimEmriId: ust.uretimEmriId, refakatPartisiId: id, kisiId, lotNo, parcaRevizyonu: await partiRevizyonu(db, s.malzemeId) });
   await lotaDevret(db, kisiId, { malzemeId: s.malzemeId, konumId: s.konumId, kaynakParti: s.partiId, hedefParti: partiId, miktar, uretimEmriId: ust.uretimEmriId, lotNo, statuId: s.statuId, kalite: s.kalite });
   await sorgular.soyYaz(db, { ustId: ust.id, altId: id, tur: 'bolme', miktar, kisiId });

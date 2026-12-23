@@ -11,6 +11,8 @@
   border-radius: var(--yari-tam); background: color-mix(in srgb, var(--sig) 16%, var(--panel-solid)); color: var(--ink); font-size: var(--yazi-s);
 }
 .tc-ik-hap svg { color: var(--sig-yazi); }
+/* Dar ekranda büyük yazıda süre alta iner; yoksa Çağır ekrandan taşar. */
+.tc-ay1-dar .tc-ik-durum:not(:has(> small)) > .tc-ik-hap { flex-shrink: 1; flex-wrap: wrap; row-gap: 0; min-width: 0; }
 .tc-ik-hap .tc-ay1-mono { font-variant-numeric: tabular-nums; }
 .tc-ik-acil { flex: none; padding: 0 var(--b-2); border-radius: var(--yari-tam); background: var(--stop); color: var(--panel-solid); font-size: var(--yazi-s); }
 /* Çağır satırın boyunu büyütmez: dokunma alanı üstteki ve alttaki boşluğu da alır. */

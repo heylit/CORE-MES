@@ -24,7 +24,7 @@ const sepetler = (cikan: IstasyonSepetiSatiri[], edilen: string | null): Istasyo
 });
 const ETIKETLER: IstasyonEtiketleriCevabi = { etiketler: [
   { tur: 'uretim-etiketi', id: 11, no: 'ET-000011', miktar: '10.000', zaman: '2026-12-17T09:40:00+03:00', kisiAd: 'ORN Operatör', hedef: 'OP 30 · ORN Taşlama', durum: 'sepette' },
-  { tur: 'teslim', id: 21, no: 'TS-000021', miktar: '80.000', zaman: '2026-12-17T08:10:00+03:00', kisiAd: 'ORN Operatör', hedef: 'ORN-TAS-1', durum: 'teslim' },
+  { tur: 'teslim', id: 21, no: 'TS-000021', miktar: '40.000', birAdet: 0.5, zaman: '2026-12-17T08:10:00+03:00', kisiAd: 'ORN Operatör', hedef: 'ORN-TAS-1', durum: 'teslim' },
 ] };
 
 function kur(kullanici: Kullanici, d: IstasyonSepetleriCevabi, ek: Record<string, (g: unknown) => Response> = {}) {

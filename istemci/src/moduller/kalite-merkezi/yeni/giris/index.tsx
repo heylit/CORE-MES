@@ -270,7 +270,7 @@ export function GirisKontrolu({ veri, yetki, gecis, gecisTamam }: EkranOzellikle
     return (
       <div className="tc-km-gkk">
         <SayfaBasligi baslik="Giriş kontrolü (GKK)" simge="clipboard-check" />
-        <GkkFormu id={acik} ncrler={veri.ncr} sablonlar={veri.tpl} kapat={() => { acikYaz(null); }} />
+        <GkkFormu id={acik} sablonlar={veri.tpl} kapat={() => { acikYaz(null); }} />
       </div>
     );
   }

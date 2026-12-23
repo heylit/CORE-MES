@@ -43,6 +43,8 @@ export interface AkisKaynakSatiri extends UretimAkisiImleci {
   saatsiz: boolean;
   // 4401 D1: sağlam ya da hurda sayımının son düzeltmesi adedi 0'a indirdiyse (nötr) o düzeltmenin nedeni; öteki satırlarda boş.
   notrNedeni: string | null;
+  // 4695: bitirme sonradan geri alındı (adım yeniden açıldı).
+  bitisGeriAlindi: boolean;
   // 4676: SmartES kaynaklı sayımda ve onun kalite kararı satırında onay kaydının kimliği; öteki satırlarda boş.
   kaynakKimligi: number | null;
 }
@@ -57,7 +59,8 @@ export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<A
             b.hurda_nedeni_id AS "hurdaNedeniId", b.kaynak, ${NULLU_ISO('b.baslangic')} AS baslangic, ${ISO('b.an')} AS zaman, ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId",
             b.ret_kodu AS "retKodu", b.ret_nedeni AS "retNedeni", b.ret_modulu AS "retModulu", b.ret_yolu AS "retYolu", b.ret_girilen AS "retGirilen",
             CASE WHEN i.durum = 'calisiyor' THEN ${NULLU_ISO('i.baslama')} END AS "adimBaslama", b.saatsiz,
-            CASE WHEN n.adet = 0 THEN n.neden END AS "notrNedeni", (CASE WHEN sk.kaynak = 'smartes' THEN sk.kaynak_kimligi ELSE kk.kaynak_kimligi END)::float8 AS "kaynakKimligi"
+            CASE WHEN n.adet = 0 THEN n.neden END AS "notrNedeni",
+            b.tur = 'bitir' AND EXISTS (SELECT 1 FROM uretim_emirleri_bitis_geri_alma ga WHERE left(b.id, 1) = 'k' AND ga.bitir_kaydi_id = substr(b.id, 2)::int) AS "bitisGeriAlindi", (CASE WHEN sk.kaynak = 'smartes' THEN sk.kaynak_kimligi ELSE kk.kaynak_kimligi END)::float8 AS "kaynakKimligi"
        FROM (
          (SELECT 'k' || k.id AS id, k.olay AS tur, k.emir_id, k.is_emri_id, k.istasyon_id, NULL::int AS makine_id, k.kisi_id,
                  k.saglam_adet AS adet, NULL::int AS durus_nedeni_id, NULL::int AS hurda_nedeni_id, NULL::text AS kaynak,

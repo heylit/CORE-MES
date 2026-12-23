@@ -13,7 +13,7 @@ import { emirBittiBildir, emirBittiDinle } from './emir-olaylari.ts';
 import { hataliDurdu } from './hatali-parca.ts';
 import { bekleyeniSil, ustuOnceKilitle } from './is-emri-servis.ts';
 import {
-  grupla, EMIR_YOK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
+  grupla, EMIR_YOK, KAPANIS_EMIR_ACIK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
   kapanisMuafIhlali, kapanisOnayIhlali, kapanisSonucu, fasonMu,
 } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
@@ -144,6 +144,7 @@ async function kilitli(db: Db, id: number, surum: number): Promise<KapanisEmirSa
   if (k.surum !== surum) throw eskiSurum();
   const e = await s.kapanisEmriBul(db, id);
   if (e === null) throw bulunamadi(KAPANIS_YOK);
+  if (!e.emirBitti) throw cakisma(KAPANIS_EMIR_ACIK);
   return e;
 }
 

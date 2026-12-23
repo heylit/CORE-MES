@@ -17,7 +17,7 @@ const PAKET = {
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar?: { state?: string }[] }).satirlar ?? []);
 
-type Kart = { id: number; malzemeKod: string };
+type Kart = { id: number; malzemeKod: string; uretimLotu?: boolean; sayilan?: number; sinir?: number };
 function kur(kip: 'durdur' | 'sor' | 'gec', kartlar: Kart[] = []): Istek[] {
   const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
   const asil = globalThis.fetch;
@@ -28,7 +28,7 @@ function kur(kip: 'durdur' | 'sor' | 'gec', kartlar: Kart[] = []): Istek[] {
     }
     if (String(adres).includes('/arkon/refakat-kartlari')) {
       return new Response(JSON.stringify({ kartlar: kartlar.map((k) => ({
-        ...k, uretimEmriId: 42, etiket: `ORN-UL-${String(k.id)}`, lotNo: 'ORN-LT', malzemeAd: null, birim: 'adet', verilen: '20', istasyondaSatirVar: true, sayilan: null, sinir: null,
+        uretimEmriId: 42, etiket: `ORN-UL-${String(k.id)}`, lotNo: 'ORN-LT', malzemeAd: null, birim: 'adet', verilen: '20', istasyondaSatirVar: true, sayilan: null, sinir: null, ...k,
       })) }), { status: 200 });
     }
     return asil(adres, istek);
@@ -81,8 +81,11 @@ describe('4213 kartsız başlatma kipi (Üretim Terminali)', () => {
     expect({ refakatPartisiId: kayit['refakatPartisiId'], kartSistemden: kayit['kartSistemden'] }).toEqual({ refakatPartisiId: undefined, kartSistemden: undefined, ...alan });
   }, 40000);
 
-  it('aynı malzemeden iki lot varsa Uyarır iken de "Hangi lotla?" sorulur; seçilen kişinin seçimi olarak gider', async () => {
-    const istekler = kur('gec', [{ id: 5, malzemeKod: 'ORN-A' }, { id: 6, malzemeKod: 'ORN-A' }]);
+  it.each([
+    { ad: 'aynı malzemeden iki lot varsa', ek: {} },
+    { ad: '4736: iki lotun da sınırı doluysa', ek: { uretimLotu: true, sayilan: 0, sinir: 0 } },
+  ])('$ad Uyarır iken de "Hangi lotla?" sorulur; seçilen kişinin seçimi olarak gider', async ({ ek }) => {
+    const istekler = kur('gec', [{ id: 5, malzemeKod: 'ORN-A', ...ek }, { id: 6, malzemeKod: 'ORN-A', ...ek }]);
     await baslataBas();
     const k = await screen.findByRole('dialog', { name: 'Hangi lotla?' }, { timeout: 10000 });
     fireEvent.click(within(k).getByRole('button', { name: /ORN-UL-6 ile başlat/ }));

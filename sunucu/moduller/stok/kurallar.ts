@@ -2433,6 +2433,14 @@ export function kartAdediOnerisi(g: { emirAdet: number; ayrilmis: number; brut: 
   const adet = lotunKarsiladigi === null ? kalan : Math.min(kalan, lotunKarsiladigi);
   return adet > 0 ? adet : null;
 }
+// 4736: bölünen lottan ayrılan parça, üst lotun parçasıdır: emrin karta yazılmamış kalanına bakılmaz. adetBasina bir parçanın bu malzemedeki
+// miktarıdır; bilinmiyorsa ya da ayrılan bir parçadan azsa null (adet uydurulmaz).
+export function bolunenLotAdedi(g: { ustKalan: number | null; miktar: string; adetBasina: number | null }): number | null {
+  if (g.adetBasina === null || g.adetBasina <= 0) return null;
+  const adet = Math.floor(Number(g.miktar) / g.adetBasina + 1e-9);
+  const sinirli = g.ustKalan === null ? adet : Math.min(adet, g.ustKalan);
+  return sinirli > 0 ? sinirli : null;
+}
 // 4348 A1: emre verilen lotun malzemesi emrin girdilerinde ya da onaylı ikamesinde (3437, ana ya da alternatif kart) yoksa reçete dışıdır.
 // Reçetesiz emirde (girdi okunamadı ya da yok) denetim yoktur: uyarı uydurulmaz.
 export function receteDisiLot(girdiler: readonly number[] | null, ikameler: readonly { anaMalzemeNo: number; alternatifMalzemeNo: number }[], malzemeId: number): boolean {
@@ -3070,6 +3078,22 @@ export function ilkHmAdimi(satirlar: readonly { malzemeNo: number; opNo: number 
 }
 // V2 (Risk 1): adıma verilen, emre teslim alınan ile net sarfın büyüğüdür; toplam değil (teslim edilip sarf edilen iki kez sayılmaz).
 export const emreVerilen = (teslimAlinan: bigint, netSarf: bigint): bigint => (teslimAlinan > netSarf ? teslimAlinan : netSarf);
+// 4695 D5: ilk adıma giren parça sayısı: her hammaddenin net teslimi / parça başı miktarı (aşağı yuvarlanır), en az geleni sınırdır. Miktarların
+// ikisi de kartın stok birimindedir. Bir hammaddenin kaydı yoksa ya da eksikse giren bilinmez (null).
+export function ilkAdimaGiren(
+  hammaddeler: readonly { malzemeId: number; miktar: string }[], teslimler: readonly { malzemeId: number; net: string; yolda: boolean }[], acikIstekli: ReadonlySet<number>,
+): number | null {
+  if (hammaddeler.length === 0) return null;
+  let enAz: bigint | null = null;
+  for (const h of hammaddeler) {
+    const t = teslimler.find((x) => x.malzemeId === h.malzemeId);
+    const miktar = onBinde(h.miktar);
+    if (t === undefined || t.yolda || t.net.startsWith('-') || acikIstekli.has(h.malzemeId) || miktar <= 0n) return null;
+    const parca = onBinde(t.net) / miktar;
+    if (enAz === null || parca < enAz) enAz = parca;
+  }
+  return enAz === null || enAz === 0n ? null : Number(enAz);
+}
 export interface EmirMalzemesi { malzemeId: number; ad: string | null; birim: string | null; ihtiyac: bigint; verilen: bigint; rezerve: bigint }
 export interface EmirIsiGirdisi {
   emirId: number; emirNo: string; acilma: string; opNo: number; istasyonAd: string | null; malzemeler: readonly EmirMalzemesi[];

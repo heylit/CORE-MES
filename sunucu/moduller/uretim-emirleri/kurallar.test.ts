@@ -233,6 +233,7 @@ describe('refakat kartı sınırı (Soru 132, 136 a)', () => {
     assert.equal(sinir(11, 7, 2.5), 5, 'ondalık bölme 4,999 vermez');
     assert.equal(sinir(11, 7, 2.4), 4);
     assert.equal(sinir(11, 7, 0), 0);
+    assert.equal(kartSiniri(adimlar, 11, girdiler, { malzemeNo: 7, verilen: null }, () => 0), null, 'verilen bilinmiyorsa sınır da bilinmez');
   });
   test('girdisi başka malzeme ya da girdisiz adımda önceki adımın kartlı sağlamı', () => {
     assert.equal(sinir(12, 7, 100), 40);

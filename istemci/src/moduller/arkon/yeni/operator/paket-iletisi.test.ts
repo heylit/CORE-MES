@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emirdeSeciliMakineler, kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir } from './kurallar.ts';
+import { bittiIsaretiniKaldir, eksikBittiMi, emirdeSeciliMakineler, kayitIletisiYenilemeIster, makineninIsiMi, paketIletisiYenilemeIster, paketleriBirlestir, tekTusDuzeni } from './kurallar.ts';
 
 // 3777: başka istasyonun paket iletisinde terminal bütün paketleri yeniden çekmez; paket önceden bu istasyonunsa çeker.
 describe('paket iletisinde liste yenileme', () => {
@@ -135,5 +135,53 @@ describe('4558 sırasız işlerin terminal sırası', () => {
     const planda = adim(12, 40, 9, { plan: { canli: true, sira: 3, eslesiyor: true, zorunlu: false, kaynak: { tur: 'makine', id: 1 } } });
     const l = paketleriBirlestir([], [...toplu.filter((p) => p.id !== '12-50' && p.id !== '12-40'), kuyrukta, planda], {}, 'ORN-IST', null);
     expect(l.map((x) => x.pkg?.id)).toEqual(['12-50', '12-40', '11-10', '11-20', '11-40', '11-50', '12-10', '12-20']);
+  });
+});
+
+describe('4695 D2: bitişi CORE\'da geri alınan iş', () => {
+  type Liste = Parameters<typeof paketleriBirlestir>[0];
+  const pk = { id: 'a', no: 'ORN-1', machine: 'ORN-IST', status: 'published', version: 1, target: 10, opType: 'cnc', plan: [], steps: [], files: [], tmi: { isEmriId: 5 } } as unknown as Parameters<typeof paketleriBirlestir>[1][number];
+  const birlestir = (once: Liste, sonuc: Record<string, unknown>) => paketleriBirlestir(once, [pk], { a: { id: 'a', good: 8, scrap: 0, ...sonuc } } as unknown as Parameters<typeof paketleriBirlestir>[2], 'ORN-IST', null)[0]!;
+  const bitmis = [{ ...birlestir([], { state: 'done' }) }];
+
+  it('ekranda biten iş yeni geri alma işaretiyle açılır; işaretsiz ya da görülmüş işaretli eski belge açmaz', () => {
+    expect(bitmis[0]!.state).toBe('done');
+    const acilan = birlestir(bitmis, { state: 'paused', geriAlma: 7 });
+    expect([acilan.state, acilan.geriAlma]).toEqual(['paused', 7]);
+    expect(birlestir(bitmis, { state: 'paused' }).state).toBe('done');
+    expect(birlestir([{ ...acilan, state: 'done' }], { state: 'paused', geriAlma: 7 }).state).toBe('done');
+    expect(birlestir([{ ...acilan, state: 'done' }], { state: 'paused', geriAlma: 9 }).state).toBe('paused');
+  });
+
+  it('D3 emri de biten iş: "bitti" işareti sürerken kapalı kalır, işaret kalkınca aynı geri alma işareti açar', () => {
+    const bitti = { ...pk, tmi: { isEmriId: 5, bitti: true } } as unknown as typeof pk;
+    const oku = (once: Liste, paket: typeof pk) => paketleriBirlestir(once, [paket], { a: { id: 'a', good: 8, scrap: 0, state: 'paused', geriAlma: 7 } } as unknown as Parameters<typeof paketleriBirlestir>[2], 'ORN-IST', null)[0]!;
+    const eskiPaket = oku(bitmis, bitti);
+    expect(eskiPaket.state).toBe('done');
+    expect(oku([eskiPaket], bitti).state).toBe('done');
+    expect(oku([eskiPaket], pk).state).toBe('paused');
+    // Bu cihaz açtıysa: yeni okuma gelene kadar işaret kaldırılır; önceden yola çıkmış eski okuma kapatsa da sonraki açar.
+    expect(bittiIsaretiniKaldir(bitti)).toEqual({ ...pk, tmi: { isEmriId: 5, bitti: false } });
+    expect(bittiIsaretiniKaldir(pk)).toBe(pk);
+    const acan = { ...bitmis[0]!, state: 'paused', geriAlma: 7 } as (typeof bitmis)[number];
+    expect(oku([oku([acan], bitti)], pk).state).toBe('paused');
+  });
+
+  it('"Devam et" yalnız CORE adımı bağlı, eksik biten işte; son adımıyla biten emirde de', () => {
+    const is = bitmis[0]!;
+    expect(eksikBittiMi(is, 0)).toBe(true);
+    expect(eksikBittiMi(is, 2), 'eksiği hatalı parça olan iş').toBe(false);
+    expect(eksikBittiMi({ ...is, good: 10 }, 0)).toBe(false);
+    expect(eksikBittiMi({ ...is, state: 'running' }, 0)).toBe(false);
+    expect(eksikBittiMi({ ...is, pkg: { ...pk, tmi: { isEmriId: 5, bitti: true } } as unknown as typeof pk }, 0)).toBe(true);
+    expect(eksikBittiMi({ ...is, pkg: { ...pk, tmi: undefined } as unknown as typeof pk }, 0)).toBe(false);
+  });
+
+  it('telefonda alt sırada durur, geniş tuş Sıradaki İş kalır; beklemede kapalıdır', () => {
+    const s = { hedefDolu: false, hedefKipi: 'sor' as const, iyiVar: true, hurdaVar: true, smartesSayim: false };
+    const alt = (g: Partial<Parameters<typeof tekTusDuzeni>[1]>) => { const d = tekTusDuzeni('done', { ...s, beklemede: false, ...g }); return [d.genis?.tur === 'durum' && d.genis.d.eylem, d.alt.map((x) => (x.tur === 'durum' ? [x.d.eylem, x.d.kapali ?? false] : x.tur))]; };
+    expect(alt({ eksikBitti: true })).toEqual(['next', [['yeniden-ac', false]]]);
+    expect(alt({ eksikBitti: true, beklemede: true })).toEqual(['next', [['yeniden-ac', true]]]);
+    expect(alt({})).toEqual(['next', []]);
   });
 });

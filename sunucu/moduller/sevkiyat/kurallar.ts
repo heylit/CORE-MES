@@ -399,6 +399,28 @@ export function kalanSevk(saglam: string, kalemler: readonly { adet: string | nu
   return kalan > 0n ? bindeMetni(kalan) : null;
 }
 
+// 4695: yeniden açılıp yeniden biten emrin ürün kalemleri yeni sağlama eşitlenir; ilk bitişte yazılan adet ikinci kez yazılmaz. Artış açık
+// (işe çevrilmemiş, depodan çıkmamış, kaldırılmamış) kaleme yazılır, açık kalem yoksa yeni kalem olur. Düşüş açık kalemlerden sondan başa
+// alınır; adedi biten kalem kalkar (null), gönderilmiş adet geri alınamaz. Kaldırılmış kalemin adedi yazılmış sayılır: planlamacının
+// kaldırdığı parça geri gelmez.
+export interface UrunKalemiAdedi { id: number; adet: string | null; acik: boolean }
+export interface UrunKalemiFarki { adetler: { id: number; adet: string | null }[]; yeni: string | null }
+export function urunKalemiFarki(kalemler: readonly UrunKalemiAdedi[], saglam: string): UrunKalemiFarki {
+  const adedi = (k: UrunKalemiAdedi): bigint => (k.adet === null ? 0n : binde(k.adet) ?? 0n);
+  let fark = kalemler.reduce((t, k) => t - adedi(k), binde(saglam) ?? 0n);
+  const acik = kalemler.filter((k) => k.acik);
+  const ilk = acik[0];
+  if (fark > 0n) return ilk === undefined ? { adetler: [], yeni: bindeMetni(fark) } : { adetler: [{ id: ilk.id, adet: bindeMetni(adedi(ilk) + fark) }], yeni: null };
+  const adetler: UrunKalemiFarki['adetler'] = [];
+  for (const k of acik.reverse()) {
+    if (fark === 0n) break;
+    const yeni = adedi(k) + fark;
+    adetler.push({ id: k.id, adet: yeni > 0n ? bindeMetni(yeni) : null });
+    fark = yeni > 0n ? 0n : yeni;
+  }
+  return { adetler, yeni: null };
+}
+
 // ---------- kısmi sevk (261 a) ----------
 const ADET_ONDALIK = 4;
 // numeric(18, 4) adet sayıya çevrilmeden karşılaştırılır: ölçek 10^4 ile tam sayı.

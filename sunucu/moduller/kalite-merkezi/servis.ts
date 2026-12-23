@@ -289,6 +289,12 @@ export async function acikNcrPartileri(db: Db, partiIdler: readonly number[]): P
   return acik;
 }
 
+// Kilit numaradan önce alınır: NCR formundan o anda elle yazılan numara da görülür ve atlanır.
+async function yeniNcrNo(db: Db): Promise<string> {
+  await sorgular.yazmaKilidi(db);
+  return numaraAl(db, 'kalite-merkezi.ncr-no', { varMi: (n) => sorgular.noVarMi(db, UYGUNSUZLUK_KOLEKSIYONU, n) });
+}
+
 const ncrNo = (kimlik: string, govde: Govde): string => (typeof govde.no === 'string' && govde.no.trim() !== '' ? govde.no.trim() : kimlik);
 
 // 229 a, KM-11 a (kart 1848): açık NCR'nin lotu ya da emri (ve parça nosu) stokta partiye uyarsa NCR'deki etkilenen miktar red olur,
@@ -456,11 +462,12 @@ export async function ilkParcaKarari(
 // emrine karantinasız bağlanır (1074 a-netleştirme).
 export async function hataliKarari(db: Db, kullanici: Kullanici, kayitId: number, g: KmHataliKararYazisi): Promise<KmHataliKararCevabi> {
   const sonuc = await hataliKarariVer(db, kullanici, kayitId, { karar: g.karar, not: g.not ?? null, ncrKimlik: g.ncrKimlik });
-  const ncr = hataliNcrGovdesi(sonuc.kayit, { karar: g.karar, ncrNo: g.ncrNo, ciddiyet: g.ciddiyet, not: g.not ?? null }, kullanici.ad, tesisGunu(Date.now()));
+  const no = g.ncrNo ?? await yeniNcrNo(db);
+  const ncr = hataliNcrGovdesi(sonuc.kayit, { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not ?? null }, kullanici.ad, tesisGunu(Date.now()));
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], sonuc.kayit.uretimEmri.id);
   // 4694: karar kaydı kilitli tutar; formdaki inceleme aynı işlemde yazılır, sırası tutmazsa karar ve NCR de geri alınır.
   if (g.inceleme !== undefined) await hataliIncelemeEkle(db, kullanici.id, kayitId, g.inceleme);
-  return sonuc;
+  return { ...sonuc, ncrNo: no };
 }
 
 async function hataliIncelemeEkle(db: Db, kisiId: number, kayitId: number, g: KmHataliIncelemeYazisi): Promise<void> {
@@ -773,16 +780,17 @@ export async function girisKarari(db: Db, kullanici: Kullanici, id: number, g: K
   if (gkk.hataliMiktar === null || Number(gkk.hataliMiktar) <= 0) throw cakisma('Bu lotta hatalı miktar yok; kalite kararı gerekmez.');
   if (g.karar === 'sartli_kabul' && g.not === null) throw dogrulama('Şartlı kabulde şart yazılır.', 'not');
   const k = await girisKaydi(db, id);
+  const no = g.ncrNo ?? await yeniNcrNo(db);
   const ncr = girisNcrGovdesi(
     { malKabulNo: k.malKabulNo, malzemeKod: k.malzemeKod, malzemeAd: k.malzemeAd, partiEtiketi: k.partiEtiketi, tedarikciAdi: k.tedarikciAdi, siparisNo: k.siparisNo, hataliMiktar: gkk.hataliMiktar, gkkNot: gkk.aciklama },
-    { karar: g.karar, ncrNo: g.ncrNo, ciddiyet: g.ciddiyet, not: g.not }, kullanici.ad, tesisGunu(Date.now()),
+    { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not }, kullanici.ad, tesisGunu(Date.now()),
   );
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], null);
-  const aciklama = girisAciklamasi(k, `Kalite kararı ${g.ncrNo}`, g.not);
+  const aciklama = girisAciklamasi(k, `Kalite kararı ${no}`, g.not);
   const sonuc = g.karar === 'kabul' ? 'serbest' : g.karar === 'sartli_kabul' ? 'sartli' : 'iade';
   await girisKontroluUygula(db, kullanici.id, { malKabulSatirId: id, partiId: k.partiId, kaynak: 'red', miktar: gkk.hataliMiktar, sonuc, aciklama });
   await sorgular.girisKarariYaz(db, {
-    malKabulSatirId: id, asama: 'karar', kabulMiktar: null, hataliMiktar: null, karar: g.karar, ncrKimlik: g.ncrKimlik, ncrNo: g.ncrNo, aciklama: g.not, kisiId: kullanici.id,
+    malKabulSatirId: id, asama: 'karar', kabulMiktar: null, hataliMiktar: null, karar: g.karar, ncrKimlik: g.ncrKimlik, ncrNo: no, aciklama: g.not, kisiId: kullanici.id,
   });
   await girisKarnesiniYaz(db, id, (await girisKontroluSatirlari(db, [id]))[0]?.siparisSatirId ?? null);
   if (belge !== null) await gkkKarariBildir(db, kullanici, belge, await girisKaydi(db, id));
@@ -893,7 +901,7 @@ export async function numuneKarariVer(
   const parca = emir?.malzemeNo == null ? undefined : (await malzemeOzetleri(db, [emir.malzemeNo])).get(emir.malzemeNo);
   const uygunsuz = new Set([...sonOlcumler(numune.olcumler).values()].filter((o) => !o.uygun).map((o) => o.balonId));
   const balonNolari = (await sorgular.etkinBalonlar(db, [...uygunsuz])).map((b) => b.no).sort((a, b) => a - b);
-  const no = await numaraAl(db, 'kalite-merkezi.ncr-no', { varMi: (n) => sorgular.noVarMi(db, UYGUNSUZLUK_KOLEKSIYONU, n) });
+  const no = await yeniNcrNo(db);
   const govde = numuneNcrGovdesi({
     numuneId: numune.id, opNo: numune.opNo, kritik: numune.kritik, neden: numune.neden, parcaSayisi: numune.parcaSayisi, not,
     emir: emir === null ? null : { emirNo: emir.emirNo, parcaNo: parca?.kod ?? '', parcaAd: parca?.ad ?? '' }, uygunsuzBalonlar: balonNolari,

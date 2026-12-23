@@ -17,8 +17,8 @@ const taslakOf = (is: Is | null, tarih: string): Taslak => ({
   alisEnErken: is?.alisEnErken ?? '', alisEnGec: is?.alisEnGec ?? '', birakisEnErken: is?.birakisEnErken ?? '', birakisEnGec: is?.birakisEnGec ?? '',
   belgeNo: is?.belgeNo ?? '', aciklama: is?.aciklama ?? '', sabitAracId: is?.sabitAracId?.toString() ?? '',
 });
-// Bekleme listesindeki kaydın işe çevrilirken ilk hâli: gidişte firmanın noktasına teslimat, gelişte firmadan alım; üründe noktayı
-// planlayıcı seçer. Yükü ve günü o verir. Liste okunduktan sonra firmaya açılan nokta da seçili gelir (3925): kaydın noktası
+// Bekleme listesindeki kaydın işe çevrilirken ilk hâli: gidişte firmanın noktasına teslimat, gelişte firmadan alım; ürünün firması
+// siparişin müşterisidir, siparişsiz üründe noktayı planlayıcı seçer. Yükü ve günü o verir. Liste okunduktan sonra firmaya açılan nokta da seçili gelir (3925): kaydın noktası
 // boşsa firmanın aktif noktası nokta listesinden alınır.
 export const bekleyenTaslagi = (b: Bekleyen, tarih: string, noktalar: readonly Nokta[]): Taslak => {
   const t = taslakOf(null, b.istenenTarih !== null && b.istenenTarih > tarih ? b.istenenTarih : tarih);

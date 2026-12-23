@@ -709,11 +709,11 @@ export function tmiAlanlariniYaz(kayitli: unknown, kaynak: unknown): unknown {
 }
 
 // Açık taslağı olmayan (bitmiş ya da plan dışı kalmış) iş emri paketinde plan durumu yoktur: kayıtlı `tmi.plan` yayın anındaki durumdur ve
-// bitmiş işte "Planlanmadı" diye takılı kalırdı. Paket `tmi.plan` taşımayınca ekran onu planla süzmez ve etiketlemez.
+// bitmiş işte "Planlanmadı" diye takılı kalırdı. Paket `tmi.plan` taşımayınca ekran onu planla süzmez ve etiketlemez. `tmi.hal` de öyledir.
 export function plansizKaynak(kayitli: unknown): unknown {
   const tmi = alanOku(kayitli, 'tmi');
-  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi)) return kayitli;
-  const { plan: _plan, ...kalan } = tmi;
+  if (!kayitMi(kayitli) || !kayitMi(tmi) || !('plan' in tmi || 'hal' in tmi)) return kayitli;
+  const { plan: _plan, hal: _hal, ...kalan } = tmi;
   return { ...kayitli, tmi: kalan };
 }
 
@@ -1604,6 +1604,13 @@ export function iptalKapanisi(govde: unknown): Record<string, unknown> | null {
 // Kapanmış sonuç belgesine sonradan gelen yazım (çevrimdışı tabletin eski "running" hâli) kapanışı açamaz; öteki alanlar yazılır.
 export function iptalKapanisiniKoru(yeni: unknown, onceki: unknown): unknown {
   return alanOku(onceki, 'iptal') === true && kayitMi(yeni) ? { ...yeni, state: 'stopped', iptal: true } : yeni;
+}
+
+// 4695: eksik bitirilmiş adım CORE'da yeniden açılınca terminalin "bitti" sonucu duraklamışa döner; sayımlar ve işaretler aynen kalır.
+// `geriAlma` (an) işi bitmiş gösteren açık terminallere bitişin geri alındığını söyler. Bitmemiş ya da emir iptaliyle kapanmış belge değişmez.
+export const GERI_ALMA_NEDENI = 'Bitiş geri alındı';
+export function yenidenAcilanSonuc(govde: unknown, an: number): Record<string, unknown> | null {
+  return kayitMi(govde) && govde['state'] === 'done' && govde['iptal'] !== true ? { ...govde, state: 'paused', geriAlma: an } : null;
 }
 
 // `$` ile başlayan ileti türlerini (belge ve kayıt değişikliği, cihazı yeniden yükleme) Arkon cihazları sunucudan gelmiş sayar
@@ -3485,6 +3492,16 @@ export function calisilanMakinelerAlaniniEkle(govde: Record<string, unknown>, ko
 export function bitisYazilmadiAlaniniEkle(govde: Record<string, unknown>, calisma: string | null | undefined): Record<string, unknown> {
   const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
   return { ...govde, tmi: { ...tmi, bitisYazilmadi: tmidekiDurum('basladi', calisma ?? null, 'acik') ?? 'paused' } };
+}
+
+// İşin CORE'daki hâli `tmi.hal`dedir. Terminalin sonuç belgesi durum değişince gecikmeli ve yalnız işi ekranında tutan cihazdan yazılır;
+// tarayıcı erken kapanırsa ya da iş başka yerden durdurulup başlatılırsa eski kalır. Terminal açılışta bu hâli gösterir. SmartES'in yürüttüğü
+// işte alan yazılmaz: terminal onu `smartesCalisma`dan gösterir ve düğmelerini kapatır.
+export function halAlaniniEkle(govde: Record<string, unknown>, adim: { durum: string; calisma: string | null } | null): Record<string, unknown> {
+  const tmi = kayitMi(govde['tmi']) ? govde['tmi'] : {};
+  const smartes = tmi['sayimKaynagi'] === 'smartes' || alanOku(tmi['smartesCalisma'], 'basladi') === true;
+  const hal = adim === null || smartes ? null : tmidekiDurum(adimEmirDurumu('basladi', adim.durum), adim.calisma, 'acik');
+  return hal === null ? govde : { ...govde, tmi: { ...tmi, hal } };
 }
 
 // 3173: sayımı SmartES'ten gelen istasyondaki işin paketi `tmi.sayimKaynagi: 'smartes'` taşır; terminal sayım tuşlarını kapatır ve nedenini

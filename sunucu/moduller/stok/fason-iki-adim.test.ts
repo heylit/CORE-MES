@@ -1678,6 +1678,10 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       });
       const teslimler = async () => (await o().sahip.sorgu<{ e: number; m: string }>('SELECT uretim_emri_id AS e, miktar::text AS m FROM stok_teslim WHERE malzeme_id = $1 ORDER BY id', [hm])).map((x) => [x.e, Number(x.m)]);
       assert.deepEqual([await satir(a.id), await satir(b.id)], [[0, [[kabul, true, 4]]], [0, []]], 'parça yalnız kendi emrinin satırında');
+      // Ayrılanı dönen parçadan azsa artık yine dönenin emrinin parçasıdır; öteki emre emirsiz kalan olarak görünür.
+      await o().sahip.sorgu('UPDATE stok_rezerve SET miktar = 1 WHERE uretim_emri_id = $1 AND statu_id = $2', [a.id, s10]);
+      assert.deepEqual([await satir(a.id), await satir(b.id)], [[0, [[kabul, true, 4]]], [0, [[kabul, false, 3]]]]);
+      await o().sahip.sorgu('UPDATE stok_rezerve SET miktar = 4 WHERE uretim_emri_id = $1 AND statu_id = $2', [a.id, s10]);
       const red = await al(b.id);
       assert.equal(red.durum, 400, JSON.stringify(red.govde));
       assert.deepEqual(await teslimler(), [], 'reddedilen alma teslim yazmaz');

@@ -697,6 +697,8 @@ export {
   type AcilisDevriCozucusu, type FasonOnuAdayi, type FasonOnuDurumu, type FasonOnuIstegi,
 } from './smartes-tabani.ts';
 export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
+// 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
+export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
 export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;
@@ -786,6 +788,8 @@ export const aparatHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { ha
 export const olcuAletiHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('olcu-aleti', c); };
 // 2893 D2: Adım Durumu'nun açık tedarik okuması (satın alma verir).
 export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
+// 4711: üretim lotlarının malzeme kartı basıldı mı (Etiket Merkezi verir); hazırlık listesi gösterir.
+export { malzemeKartiCozucusuKaydet as emirMalzemeKartiCozucusu } from './adim-durumu.ts';
 // 4668 D1: fason adımının verilmiş siparişi ve tedarikçisi (satın alma) -> Üretim akışı fason satırı önerisi.
 export { fasonSiparisCozucusuKaydet as fasonSiparisCozucusu } from './fason-siparis.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
@@ -922,7 +926,7 @@ export type {
 // Dinleyiciler kendini kaydeder; çağrı sayım olayıyla aynı yönde kurulur (modül döngüsü olmaz).
 export { emirAcildiDinle, emirBirlestiDinle, emirBittiDinle, emirBolunduDinle, kolGeriAlindiDinle, emirDagitildiDinle, emirIptalDinle, fasonHareketiDinle, hazirlikTamamlandiDinle, isEmirleriDegistiDinle, isEmriKopyalandiDinle } from './emir-olaylari.ts';
 // Adım bitti (2497): terminalde çalışan iş emri bitince aynı işlemde; dinleyicinin reddi bitirmeyi geri alır.
-export { adimBittiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
+export { adimBittiDinle, adimYenidenAcildiDinle, fasonTamamlandiDinle } from './emir-olaylari.ts';
 // 4410: fason gidişinin ters kaydı; stok, sevkiyat ve plan aynı işlemde yansıtır, reddi düzeltmeyi geri alır.
 export { fasonGidisiDuzeltildiDinle } from './emir-olaylari.ts';
 export type { FasonGidisiDuzeltildiDinleyicisi, FasonGidisiDuzeltildiOlayi } from './emir-olaylari.ts';

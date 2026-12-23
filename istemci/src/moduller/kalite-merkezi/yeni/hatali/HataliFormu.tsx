@@ -12,7 +12,7 @@ import { TELAFI_YETKISI, telafiAdresi } from '../../../uretim-emirleri/disari.ts
 import { YOK, zamanKisa } from '../bicim.ts';
 import { Ekler, belgeleri } from '../Ekler.tsx';
 import type { EkranOzellikleri } from '../sekmeler.ts';
-import { siradakiNo, yeniKimlik } from '../veri.ts';
+import { yeniKimlik } from '../veri.ts';
 import { Bilgi, OlcumTablosu, olcumSonucu, type OlcumSatiri } from '../giris/KontrolBolumleri.tsx';
 import { olcumSinirHatasi } from '../giris/ortak.ts';
 import {
@@ -103,7 +103,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     mutationFn: (g: KmHataliKararGovdesi) => gonder<KmHataliKararCevabi, KmHataliKararGovdesi>('karar', g),
     onSuccess: (cevap, g) => {
       onayYaz(false);
-      bildir('tamam', `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}, ${g.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
+      bildir('tamam', `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}, ${cevap.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
         eksikBirakir(g.karar) && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void gezin(telafiAdresi(k.uretimEmri.id)); } } } : undefined);
       yenile();
     },
@@ -131,7 +131,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
   const kararYazdir = () => {
     if (karar === null || ciddiyet === '') return;
     kararVer.mutate({
-      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'), ncrNo: siradakiNo(veri.ncr, 'NCR'),
+      karar, ciddiyet, not: gerekce.trim() || null, ncrKimlik: yeniKimlik('ncr'),
       ...(degisti ? { inceleme: { ...govde, beklenenSira: temel } } : {}),
     });
   };

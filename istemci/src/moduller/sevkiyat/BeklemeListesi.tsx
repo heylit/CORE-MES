@@ -53,7 +53,7 @@ export function BeklemeListesi({ bekleyenler, isYazabilir, iseCevir, secim, basl
                 <em>{ayrinti}</em>
                 <span className="tc-sevkiyat-rozetler">
                   <Rozet ton={b.kaynak === 'urun' ? 'tamam' : 'bilgi'}>{KAYNAK_ADI[b.kaynak]}</Rozet>
-                  {b.kaynak !== 'urun' && b.noktaId === null && <Rozet ton="uyari">Firmanın sevkiyat noktası yok</Rozet>}
+                  {(b.kaynak !== 'urun' || b.firmaId !== null) && b.noktaId === null && <Rozet ton="uyari">Firmanın sevkiyat noktası yok</Rozet>}
                 </span>
               </span>
               {isYazabilir && (

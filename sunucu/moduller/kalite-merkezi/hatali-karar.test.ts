@@ -139,6 +139,36 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.deepEqual([ncr2?.durum, ncr2?.mrb], ['Kapalı', 'Hurda']);
   });
 
+  // 4733: numarayı ekran eski listeden hesaplayınca arka arkaya ikinci karar "Bu numarayla başka bir kayıt var" ile reddediliyordu.
+  test('4733: numara verilmeyen karar sıradaki numarayı sunucudan alır; aynı anda verilen kararlar ayrı numara alır, elle yazılmış numara atlanır', async () => {
+    const e = await calisanEmir(10);
+    const idler = [await hatali(e, 1), await hatali(e, 1), await hatali(e, 1), await hatali(e, 1)];
+    const ver = async (n: number) => {
+      const r = await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${idler[n]!}/karar`, { karar: 'kabul', ncrKimlik: `ncr-sira-${n}`, ciddiyet: 'Minör' });
+      assert.equal(r.statusCode, 200, r.body);
+      const { ncrNo } = kmHataliKararCevabi.parse(r.json());
+      assert.equal((await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', `ncr-sira-${n}`)))?.no, ncrNo, 'cevap kayda yazılan numaradır');
+      return ncrNo;
+    };
+    const sayi = (no: string) => Number(/^NCR-\d{4}-(\d{4})$/.exec(no)?.[1]);
+    const ilk = await ver(0);
+    const elle = ilk.replace(/\d{4}$/, String(sayi(ilk) + 1).padStart(4, '0'));
+    const yeniId = await hatali(await calisanEmir(10), 1);
+    assert.equal((await istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${yeniId}/karar`, { karar: 'kabul', ncrKimlik: 'ncr-sira-elle', ncrNo: elle, ciddiyet: 'Minör' })).statusCode, 200);
+    const [iki, uc] = await Promise.all([ver(1), ver(2)]);
+    assert.deepEqual([iki, uc].map(sayi).sort((x, y) => x - y), [sayi(ilk) + 2, sayi(ilk) + 3]);
+    // NCR formundan elle yazılan kayıt sürerken verilen karar onu bekler ve numarasını atlar; beklemeseydi karar reddedilirdi.
+    let karar: Promise<string> | undefined;
+    await o().vt.tx(async (db) => {
+      await sorgular.yazmaKilidi(db);
+      await db.sorgu(`UPDATE kalite_merkezi_belge SET govde = govde || jsonb_build_object('no', $1::text) WHERE koleksiyon = 'ncr' AND kimlik = 'ncr-sira-elle'`,
+        [elle.replace(/\d{4}$/, String(sayi(ilk) + 4).padStart(4, '0'))]);
+      karar = ver(3);
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    assert.equal(sayi(await karar!), sayi(ilk) + 5);
+  });
+
   test('reddedilen: operatör 403; geçersiz karar ve kimlik 400; ikinci karar 409 ve NCR yazılmaz; var olan NCR kimliği kararı geri alır', async () => {
     const kayitId = await hatali(await calisanEmir(10), 1);
     const govde = { karar: 'red', ncrKimlik: 'ncr-hp-3', ncrNo: 'NCR-2026-903', ciddiyet: 'Majör' };

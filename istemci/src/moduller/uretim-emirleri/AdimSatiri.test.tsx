@@ -88,6 +88,17 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(within(await screen.findByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).queryByText('Bitmiş adımda gürültü')).toBeNull();
   });
 
+  it('4695 D5: girenden fazla sayılan adımda uyarı yazar, ötekilerde yoktur', async () => {
+    const asan = { ...ADIMLI, isEmirleri: ADIMLI.isEmirleri.map((i) => ({ ...i, girenAsimi: i.opNo === 30 ? { giren: 11, sayilan: 13 } : null })) };
+    sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: asan }) });
+    ac(ekran, '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    // Adımın yanında ve Bekleyen sütununda; öteki satırlarda yok.
+    const uyarilar = await within(tablo).findAllByText('Giren 11, sayılan 13');
+    expect(uyarilar).toHaveLength(2);
+    expect(new Set(uyarilar.map((u) => u.closest('tr')?.dataset['satir']))).toEqual(new Set(['30']));
+  }, 30000);
+
   it('1787c ve K21 a: karar bekleyen sayım ve eksik alt parça adımın yanında; fason adım yeriyle', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');
@@ -126,6 +137,33 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'OP 20 Adım 20 işlemleri' }));
     expect(screen.getByRole('menuitem', { name: 'Fasona al' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: "Adım Durumu'nda aç" })).toBeNull();
+  });
+
+  it('4695: eksik bitmiş adımın menüsünde "Bitişi geri al"; yalnız üretim yetkisiyle, adedi tamam ya da emri iptal adımda yok, biten emirde var', async () => {
+    const eksik = { ...DURUM, adimlar: DURUM.adimlar.map((a) => (a.opNo === 10 ? { ...a, yapilan: 32 } : a)) };
+    const uretici: typeof OKUYUCU = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'terminal.uret'] };
+    const menu = /OP 10 .* işlemleri/;
+    const kur = async (oturum: typeof OKUYUCU, durum: AdimDurumuCevabi, komut = () => json(200, { emir: EMIR, uyari: 'OP 20 bitmiş; yeni parçalar oradan geçecekse onu da yeniden açın.' })) => {
+      cleanup();
+      const istekler = sunucuKur(oturum, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, durum), 'POST /adimli-emirler/5/is-emirleri/51/bitisi-geri-al': komut });
+      ac(ekran, '/uretim-emirleri/5');
+      await screen.findByText('Malzeme bekliyor');
+      return istekler;
+    };
+    await kur(OKUYUCU, eksik);
+    expect(screen.queryByRole('button', { name: menu })).toBeNull();
+    await kur(uretici, DURUM);
+    expect(screen.queryByRole('button', { name: menu })).toBeNull();
+    await kur(uretici, { ...eksik, durum: 'iptal' });
+    expect(screen.queryByRole('button', { name: menu })).toBeNull();
+    await kur(uretici, { ...eksik, durum: 'bitti' });
+    expect(await screen.findByRole('button', { name: menu })).toBeTruthy();
+
+    const istekler = await kur(uretici, eksik);
+    fireEvent.click(await screen.findByRole('button', { name: menu }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Bitişi geri al (8 eksik)' }));
+    expect(await screen.findByText(/Terminalden devam edilir\. OP 20 bitmiş/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol.endsWith('/bitisi-geri-al'))).toHaveLength(1);
   });
 
   it('4298: rotadan gelen dış kontrol adımı köprü satırında türüyle ve beklemesiyle; menüde yer değiştirme pasif, nedeniyle', async () => {

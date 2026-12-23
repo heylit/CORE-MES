@@ -173,7 +173,7 @@ function NumuneVeLot({ istasyon, is: o, izinli, olcebilir, soyle, kuyrugaGec, ok
       </section>
       {olculen ? <NumuneOlcumu r={olculen} yazabilir={olcebilir} kapat={() => { olculenYaz(null); void yenile(); }} /> : null}
       {o.pkg && !o.empty ? <LotKarti key={pkgId} is={o} sonuc={sonuc} izinli={izinli} sayim={sayim} ver={(lk, adet) => { void lotKarariVer(lk, adet); }} /> : null}
-      {o.pkg && !o.empty && sayim ? <SayimBolumu key={`sayim-${o.pkg.id}`} s={sayim} bekler={gidiyor || kayitBekler} reddedildi={kayitli?.karar === 'ret'} kararOnce={izinli && kayitli === null && !lotDurduruldu(o)} /> : null}
+      {o.pkg && !o.empty && sayim ? <SayimBolumu key={`sayim-${o.pkg.id}-${String(sayim.iyi)}`} s={sayim} bekler={gidiyor || kayitBekler} reddedildi={kayitli?.karar === 'ret'} kararOnce={izinli && kayitli === null && !lotDurduruldu(o)} /> : null}
     </div>
   );
 }

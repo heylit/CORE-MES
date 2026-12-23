@@ -29,12 +29,13 @@ import type { CozucuAraci, CozucuIsi, CozucuNoktasi, CozumKipi, FiloPlani, FiloR
 import {
   AKTIF_FABRIKA_KALDIRILAMAZ, FABRIKA_KONUMU_AYARDA, AMACLAR, bolmeIhlali, kapanisSevki, DUZENLENEMEZ_IS, durumGecisiIhlali, firmaBaglanabilir, ileriSonucIhlali, isDuzenlenebilir, isIptalIhlali, kalanSevk, yeniIsDurumu, VARSAYILAN_MALIYET, fabrikaKaldirilir, onayliPlanIletisi, aracIhlalleri, araDonusleriTemizle, cozucuOgeleri, fabrikayaCevrilemez, gunTipi, ikinciFabrikaMi, isDegistirilebilir, isIhlalleri,
   ADRES_FIRMADA_YOK, ADRES_FIRMASIZ, fasonDonmusUyarisi, NOKTA_FIRMASI_GEREKIR, FABRIKA_NOKTASI_ADI, OTOMATIK_DURAK_SURESI, adresAramaMetinleri, firmaNoktaTuru, otomatikKonumSec, otomatikNoktaAdi, isNoktasiIhlali, noktaFirmasizMi, noktaKonumuSec, onayEngelleri, plandanCikarilmali, surumGuncel,
-  planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS,
+  planDegistirilebilir, planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi, korunanOranlar, COZUCU_SURE_SINIRI_MS, urunKalemiFarki,
 } from './kurallar.ts';
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import * as sorgu from './sorgular.ts';
 import { fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
+import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
   ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
@@ -516,13 +517,6 @@ export async function firmaSevkiOzeti(db: Db, kalemId: number): Promise<SevkIsiO
   const satir = satirId === null ? undefined : (await siparisSatiriOzetleri(db, [satirId])).get(satirId);
   return { tur: 'teslimat', firmaId: k.firmaId ?? satir?.firmaId ?? null, siparisId: satir?.siparisId ?? null, iptal: false };
 }
-// Firmanın aldığı ürünün müşterisi kalemde yazılı değildir (nokta seçilmez); emrin siparişinin müşterisidir.
-export async function emirlerinMusterileri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
-  if (emirIdleri.length === 0) return new Map();
-  const emirler = [...(await uretimEmriOzetleri(db, emirIdleri)).values()];
-  const satirlar = await siparisSatiriOzetleri(db, varolan(emirler.map((e) => e.siparisSatiriId)));
-  return new Map(emirler.flatMap((e) => { const s = e.siparisSatiriId === null ? undefined : satirlar.get(e.siparisSatiriId); return s === undefined ? [] : [[e.id, s.firmaId] as const]; }));
-}
 
 // Satış faturasına sevk seçilirken (302 a): siparişin satırlarına bağlı emirlerin ürününü taşıyan teslimat işleri, iptal edilenler işaretli.
 // Aynı iş birden çok emrin ürününü taşıyabilir; her emir ayrı satırdır. Siparişsiz ya da sevki olmayan siparişte boş liste.
@@ -568,23 +562,30 @@ export function cikanAdetCozucusuKaydet(cozucu: CikanAdetCozucusu | null): void 
 // bırakılmışsa (kalemin adedi boş) adet yazılır ve kalem kendiliğinden düşer. Sağlamı olmayan emir gönderilecek bir şey taşımaz.
 // 4726: emir bitmeden parçası depodan çıkmışsa çıkan kalem çıkan adediyle kalır, kalan yük yeni kalemde bekler. Çıkan adedi yazılmamış
 // kalemde (bu kuraldan önce çıkmış) adet stok hareketinden okunur; hareket yoksa çıkan bilinmez, bütün sağlam onundur.
+// 4695: adedi yazılmış kalemi olan emir yeniden bitmiştir; yalnız fark yazılır.
 export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<void> {
-  if (olay.saglamAdet <= 0) return;
   const emir = await uretimEmriOzeti(db, olay.uretimEmriId);
   if (emir === null) return;
   const istenenTarih = emir.teslim === null ? null : emir.teslim.slice(0, 10);
   const kalemler = await sorgu.emrinUrunKalemleri(db, emir.id);
-  const ilk = kalemler[0];
-  if (ilk !== undefined) {
-    for (const k of kalemler.filter((x) => x.cikti && x.adet === null)) {
-      k.adet = await cikanAdetCozucu?.(db, emir.id, k.id) ?? String(olay.saglamAdet);
-      await sorgu.kalemAdediYaz(db, k.id, k.adet);
-    }
+  for (const k of kalemler.filter((x) => x.cikti && x.adet === null)) {
+    k.adet = await cikanAdetCozucu?.(db, emir.id, k.id) ?? (olay.saglamAdet > 0 ? String(olay.saglamAdet) : null);
+    if (k.adet !== null) await sorgu.kalemAdediYaz(db, k.id, k.adet);
+  }
+  const bekleyen = kalemler.find((k) => !k.cikti && k.adet === null);
+  if (bekleyen !== undefined) {
     const kalan = kalanSevk(String(olay.saglamAdet), kalemler);
-    const acik = kalemler.find((k) => !k.cikti && k.adet === null);
-    if (kalan !== null) await (acik ? sorgu.kalemHazir(db, acik.id, kalan, istenenTarih) : sorgu.kalanKalemiAc(db, ilk.id, kalan));
+    if (kalan !== null) await sorgu.kalemHazir(db, bekleyen.id, kalan, istenenTarih);
     return;
   }
+  const ilk = kalemler[0];
+  if (ilk !== undefined) {
+    const f = urunKalemiFarki(kalemler, String(olay.saglamAdet));
+    for (const k of f.adetler) await (k.adet === null ? sorgu.bekleyeniKaldir(db, k.id, olay.kisiId) : sorgu.kalemAdediYaz(db, k.id, k.adet));
+    if (f.yeni !== null) await sorgu.kalanKalemiAc(db, ilk.id, f.yeni);
+    return;
+  }
+  if (olay.saglamAdet <= 0) return;
   await sorgu.bekleyenEkle(db, {
     kaynak: 'urun', yon: 'gidis', uretimEmriId: emir.id, fasonHareketId: null, talepId: null, firmaId: null, malzemeNo: emir.malzemeNo,
     adet: String(olay.saglamAdet), istenenTarih, isId: null, serbest: null,
@@ -701,8 +702,14 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
 
 const varolan = <T>(x: readonly (T | null)[]): T[] => x.filter((y): y is T => y !== null);
 
+// 4734: kaydında firması olmayan ürün kalemi emrin siparişindeki müşteriyle okunur; noktası da onunkidir.
+async function musteriliSatirlar<T extends { kaynak: string; uretimEmriId: number | null; firmaId: number | null }>(db: Db, satirlar: readonly T[]): Promise<T[]> {
+  const siparisler = await urunKalemiSiparisleri(db, satirlar.filter((b) => b.firmaId === null));
+  return satirlar.map((b) => (b.firmaId !== null || b.kaynak !== 'urun' || b.uretimEmriId === null ? b : { ...b, firmaId: siparisler.get(b.uretimEmriId)?.firmaId ?? null }));
+}
+
 export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
-  const satirlar = await sorgu.acikBekleyenler(db);
+  const satirlar = await musteriliSatirlar(db, await sorgu.acikBekleyenler(db));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const kartlar = await malzemeOzetleri(db, varolan(satirlar.map((b) => b.malzemeNo)));
@@ -723,7 +730,7 @@ export async function bekleyenleriListele(db: Db): Promise<Bekleyen[]> {
 // Okutulan ürünün sevkleri (kart #96): panel emri (lot okutulduysa) ya da kartı verir; ikisi birden ya da hiçbiri verilmez.
 export async function urunSevkleri(db: Db, s: { uretimEmriId?: number | undefined; malzemeNo?: number | undefined }): Promise<UrunSevki[]> {
   if ((s.uretimEmriId === undefined) === (s.malzemeNo === undefined)) throw dogrulama('Emir ya da kart verilir, ikisi birden değil.', 'uretimEmriId');
-  const satirlar = await sorgu.okutulanSevkler(db, { uretimEmriId: s.uretimEmriId ?? null, malzemeNo: s.malzemeNo ?? null });
+  const satirlar = await musteriliSatirlar(db, (await sorgu.okutulanSevkler(db, { uretimEmriId: s.uretimEmriId ?? null, malzemeNo: s.malzemeNo ?? null })).map((b) => ({ ...b, kaynak: 'urun' })));
   const emirler = await emirNolari(db, varolan(satirlar.map((b) => b.uretimEmriId)));
   const malzemeler = await malzemeAdlari(db, varolan(satirlar.map((b) => b.malzemeNo)));
   const firmalar = await firmaAdlari(db, varolan(satirlar.map((b) => b.firmaId)));

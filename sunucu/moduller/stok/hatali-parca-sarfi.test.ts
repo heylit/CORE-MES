@@ -20,6 +20,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
 import { emirIptalYansit, emirlerinNetSarfi, stokMiktarlari } from './disari.ts';
+import { ilkAdimaGiren } from './kurallar.ts';
 import { adimStatusuCozucusuKaydet, rezerveKaldir, statuDegistir } from './servis.ts';
 import { emirMalzemesiHazirla, ilkAdimlar } from './servis/emir-isleri.ts';
 
@@ -152,6 +153,14 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: makine }));
     }
   }
+  async function istasyonaVer(x: { hm: number; a: { id: number }; e: number }, miktar: string): Promise<void> {
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: x.hm, miktar, statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: x.a.id }, uretimEmriId: x.e, kartOnayi: true, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: miktar })).durum, 200);
+  }
   // Emir 10 adet; ilk adımın girdisi 1 HM/adet; istasyona emre 12 HM teslim edilir. statulu: statüsü olan op numaraları.
   async function hazirla(g: { adim: number; statulu?: number[]; stok?: string; teslim?: string; miktar?: string }) {
     const mm = await kart('mamul');
@@ -166,12 +175,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const a = await istasyon();
     const e = await emirAc(mm, hm, a.makine, g.adim, g.miktar);
     await malKabul(hm, g.stok ?? '20');
-    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
-    const t = await istek<{ teslim: { id: number; surum: number } } & Hata>('depo', 'POST', '/stok/teslimler/gonder', {
-      malzemeId: hm, miktar: g.teslim ?? '12', statuId: null, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, uretimEmriId: e, kartOnayi: true, kaynakKimligi: randomUUID(),
-    });
-    assert.equal(t.durum, 200, JSON.stringify(t.govde));
-    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${t.govde.teslim.id}/teslim-al`, { surum: t.govde.teslim.surum, alinan: g.teslim ?? '12' })).durum, 200);
+    await istasyonaVer({ hm, a, e }, g.teslim ?? '12');
     return { mm, hm, a, e, statu };
   }
   type Kurulum = Awaited<ReturnType<typeof hazirla>>;
@@ -229,6 +233,132 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     const x = await hazirla({ adim: 1 });
     const h = await kolYolu(x, 10, 1);
     assert.deepEqual(await sonuc(x, [x.e, h.kol]), { sarf: ['9.000', '1.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' });
+  });
+
+  // 4695 D2: eksik bitirilen adım geri alınıp tamamlanınca ilk 8 parçanın stok hareketi yinelenmez.
+  test('4695 bitişi geri alma: 8 ile bitir, geri al, 10 ile bitir: statüsüz ve statülü yolda 10 HM ve 10 mamul; geri alma stok yazmaz', async () => {
+    const hareketSayisi = async (e: number) => (await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_hareketi WHERE uretim_emri_id = $1', [e]))!.n;
+    for (const statulu of [[], [10]]) {
+      const x = await hazirla({ adim: 2, statulu });
+      const ie1 = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = 1', [x.e]))!.id;
+      await baslat(x.e);
+      await bitir(x.e, 8);
+      const once = [await hareketSayisi(x.e), await sonuc(x, [x.e])];
+      const c = await istek<Hata>('operator', 'POST', `/adimli-emirler/${x.e}/is-emirleri/${ie1}/bitisi-geri-al`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual([await hareketSayisi(x.e), await sonuc(x, [x.e])], once, 'geri alma hareket yazmaz, silmez');
+      await bitir(x.e, 10);
+      if (statulu.length > 0) {
+        const cevirme = await o().vt.tek<{ m: string }>(
+          "SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'transfer' AND uretim_emri_id = $2 AND hedef_statu_id = $3",
+          [x.hm, x.e, x.statu.get(10)]);
+        assert.equal(cevirme!.m, '10.000', 'yalnız kalan 2 parça çevrilir');
+      }
+      await baslat(x.e);
+      await bitir(x.e, 10);
+      assert.deepEqual(await sonuc(x, [x.e]), { sarf: ['10.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' }, statulu.join());
+    }
+  });
+
+  // 4695 D3 (Risk K3, K4): emir bittikten sonra geri alınan son adım.
+  test('4695 D3 biten emir: 8 ile bitir, geri al, 10 ile bitir: 10 HM ve 10 mamul; geri alma stok yazmaz, kalkan ayırma geri gelmez', async () => {
+    for (const adim of [1, 2]) {
+      const x = await hazirla({ adim });
+      for (let i = 1; i < adim; i += 1) { await baslat(x.e); await bitir(x.e, 10); }
+      await baslat(x.e);
+      await bitir(x.e, 8);
+      const son = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1', [x.e]))!.id;
+      const stok = async () => [await o().vt.sorgu('SELECT id, tur, miktar::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 ORDER BY id', [x.e]), await sonuc(x, [x.e]), await ayrilan(x, [x.e])];
+      const once = await stok();
+      const c = await istek<Hata>('operator', 'POST', `/adimli-emirler/${x.e}/is-emirleri/${son}/bitisi-geri-al`);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(await stok(), once, 'geri alma hareket ve ayırma yazmaz, silmez');
+      await bitir(x.e, 10);
+      assert.deepEqual(await sonuc(x, [x.e]), { sarf: ['10.000'], istasyonda: [{ statu: null, m: '2.000' }], mamul: '10.000' }, String(adim));
+    }
+  });
+
+  // 4695 D5: sayılan girenin üstüne çıkınca uyarı görünür; sunucu reddetmez, terminal sınırı okuyup sorar.
+  const adimlari = async (e: number) => (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e])).map((a) => a.id);
+  const sinir = async (e: number, isEmriId: number) => {
+    const c = await istek<{ giren: number | null; sayilan: number; kesin: boolean } & Hata>('operator', 'GET', `/adimli-emirler/${e}/is-emirleri/${isEmriId}/giren-siniri`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde;
+  };
+  const asimlar = async (e: number) => {
+    const c = await istek<{ emir: { isEmirleri: { girenAsimi?: { giren: number; sayilan: number } | null }[] } }>('planlama_proje', 'GET', `/adimli-emirler/${e}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.emir.isEmirleri.map((i) => i.girenAsimi);
+  };
+  test('4695 D5 ilk adım: giren teslim alınan hammaddedir; kola ayrılan hatalı da sayılır, bir fazlada uyarı çıkar, -1 ile kalkar', async () => {
+    const x = await hazirla({ adim: 2 });
+    const [op10] = await adimlari(x.e);
+    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 0, kesin: true });
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 8 })).durum, 200);
+    assert.equal((await hatali(x.e, 2)).kolAcildi, true);
+    await terminal(x.e, { tur: 'saglam', adet: 2 }, false);
+    assert.deepEqual(await sinir(x.e, op10!), { giren: 12, sayilan: 12, kesin: true });
+    assert.deepEqual(await asimlar(x.e), [null, null]);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1 })).durum, 200);
+    assert.deepEqual((await asimlar(x.e))[0], { giren: 12, sayilan: 13 });
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: -1 }, false)).durum, 200);
+    assert.deepEqual(await asimlar(x.e), [null, null]);
+  });
+
+  test('4695 D5 ilk adım: depoya dönen hammadde girenden düşer; yolda teslim, açık istek ya da teslimden önce sayım varsa giren bilinmez', async () => {
+    const x = await hazirla({ adim: 2 });
+    const [op10] = await adimlari(x.e);
+    const giren = async () => { const s = await sinir(x.e, op10!); return [s.giren, s.kesin]; };
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const gonder = async (kim: string, miktar: string, kaynak: object, hedef: object) => {
+      const t = await istek<{ teslim: { id: number; surum: number } } & Hata>(kim, 'POST', '/stok/teslimler/gonder', {
+        malzemeId: x.hm, miktar, statuId: null, kaynak, hedef, uretimEmriId: x.e, kartOnayi: true, kaynakKimligi: randomUUID() });
+      assert.equal(t.durum, 200, JSON.stringify(t.govde));
+      return t.govde.teslim;
+    };
+    const iade = await gonder('operator', '3', { istasyonId: x.a.id }, { konumId: kabul });
+    assert.deepEqual(await giren(), [null, false], 'yoldaki dönüş sonuçlanmadan bilinmez');
+    assert.equal((await istek('depo', 'POST', `/stok/teslimler/${iade.id}/teslim-al`, { surum: iade.surum, alinan: '3' })).durum, 200);
+    // Hedef 10, giren 9: devamı gelebilir, kesin değildir.
+    assert.deepEqual(await giren(), [9, false]);
+    const c = await istek<{ istek?: { id: number } } & Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: x.hm, miktar: '1', istasyonId: x.a.id, uretimEmriId: x.e, kaynakKimligi: randomUUID() });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await giren(), [null, false], 'açık istek');
+    await o().sahip.sorgu("UPDATE stok_malzeme_istegi SET durum = 'iptal', kapatan_kisi_id = $2 WHERE uretim_emri_id = $1", [x.e, kisiler.get('yonetici')]);
+    assert.deepEqual(await giren(), [9, false]);
+    await baslat(x.e);
+    await terminal(x.e, { tur: 'saglam', adet: 1 });
+    assert.deepEqual(await giren(), [9, false]);
+    await o().sahip.sorgu("UPDATE stok_teslim SET kapanis = now() + interval '1 hour' WHERE uretim_emri_id = $1 AND durum = 'teslim'", [x.e]);
+    assert.deepEqual(await giren(), [null, false], 'teslimden önce sayılmış');
+  });
+
+  test('4695 D5 ikinci adım: giren önceki adımın sağlamıdır; o bitince kesinleşir; bu adımın hatalısı iki kez düşmez', async () => {
+    const x = await hazirla({ adim: 2 });
+    const [op10, op20] = await adimlari(x.e);
+    await baslat(x.e);
+    await terminal(x.e, { tur: 'saglam', adet: 6 });
+    assert.deepEqual(await sinir(x.e, op20!), { giren: 6, sayilan: 0, kesin: false });
+    await bitir(x.e, 10);
+    await baslat(x.e);
+    await terminal(x.e, { tur: 'saglam', adet: 8 });
+    await hatali(x.e, 2);
+    assert.deepEqual(await sinir(x.e, op20!), { giren: 10, sayilan: 10, kesin: true });
+    assert.deepEqual(await asimlar(x.e), [null, null]);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1 }, false)).durum, 200);
+    assert.deepEqual(await asimlar(x.e), [null, { giren: 10, sayilan: 11 }]);
+    assert.equal((await istek('operator', 'GET', `/adimli-emirler/${x.e + 100000}/is-emirleri/${op10}/giren-siniri`)).durum, 404);
+  });
+
+  test('4695 D5 kural: birden çok hammaddede en az geleni, aşağı yuvarlanır; biri kayıtsızsa giren bilinmez', () => {
+    const t = (malzemeId: number, net: string, yolda = false) => ({ malzemeId, net, yolda });
+    const hm = [{ malzemeId: 1, miktar: '0.2500' }, { malzemeId: 2, miktar: '1.0000' }];
+    assert.equal(ilkAdimaGiren(hm, [t(1, '2.700'), t(2, '12.000')], new Set()), 10);
+    assert.equal(ilkAdimaGiren(hm, [t(1, '9.000'), t(2, '7.900')], new Set()), 7);
+    assert.equal(ilkAdimaGiren(hm, [t(1, '9.000')], new Set()), null);
+    assert.equal(ilkAdimaGiren(hm, [t(1, '9.000'), t(2, '-1.000')], new Set()), null);
+    assert.equal(ilkAdimaGiren([], [], new Set()), null);
   });
 
   test('geriye uyum: ortadaki adımda hatalı kol (E) ve kök yolu (C) bugünkü gibi 10 HM, 10 mamul', async () => {
@@ -733,6 +863,26 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await hedefler(), [9, 9]);
   });
 
+  // 4740: terminal hatalı adedi hedef eksi sağlamla sınırlar ve ayrılmış hatalıyı bir daha düşmez; sunucunun sınırı da odur.
+  for (const op of [10, 20]) test(`4740: OP${op}'da ayrılan hatalı hedefi düşürür; hedef eksi sağlam kadar hatalı daha girer, fazlası reddedilir`, async () => {
+    const x = await hazirla({ adim: 3 });
+    if (op === 20) { await baslat(x.e); await bitir(x.e, 9); await bekleyenlereMakine(x.e, x.a.makine); }
+    const id = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [x.e, op]))!.id;
+    const hedef = async () => (await o().vt.tx((db) => planlanacakIsEmirleri(db))).find((i) => i.id === id)?.adimAdedi;
+    const bas = op === 20 ? 9 : 10;
+    await baslat(x.e);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: bas - 3 })).durum, 200);
+    assert.equal(await hedef(), bas);
+    const ilk = await hatali(x.e, 1);
+    assert.equal(await hedef(), bas - 1);
+    await karar(ilk.kayit, 'hurda');
+    assert.equal(await hedef(), bas - 1, 'karar hedefi değiştirmez');
+    const fazla = await istek<Hata>('operator', 'POST', `/uretim-emirleri/${x.e}/hatali`, { hurdaNedeniKodu: 'HPS-HN', adet: 3 });
+    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [400, 'Hatalı adet bu adımda henüz sayılmamış adedi aşamaz.']);
+    await hatali(x.e, 2);
+    assert.equal(await hedef(), bas - 3);
+  });
+
   // 4694: kalite adımı kalite istasyonunda açılır, hatalı parça ise işlendiği yerdedir. Karar parçayı orada arar; kalite istasyonunun tanımlı
   // olması ve parçanın sonraki istasyona henüz taşınmamış olması kararı durdurmaz.
   describe('kalite istasyonu tanımlıyken', () => {
@@ -811,6 +961,23 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
       emreBagliStatu(x);
       await karar(h.kayit, 'hurda');
       assert.deepEqual(await fireler([x.hm]), [{ malzeme: x.hm, statu: x.statu.get(10), m: '1.000' }]);
+    });
+
+    // 4719: kolun kararında üst emrin payı da emrinkidir. Üstün payı eski lotta, kolunki yeni lotta kalır; karar eski lottan düşer.
+    for (const k of ['hurda', 'kabul'] as const) test(`${k}: OP10 parçası iki lottayken kolun kararı üst emrin payının durduğu eski lottan düşer`, async () => {
+      const x = await hazirla({ adim: 3, statulu: [10, 20], stok: '6', teslim: '6' });
+      await malKabul(x.hm, '4');
+      await istasyonaVer(x, '4');
+      await baslat(x.e); await bitir(x.e, 10);
+      await baslat(x.e);
+      assert.equal((await terminal(x.e, { tur: 'saglam', adet: 5 })).durum, 200);
+      const h = await hatali(x.e, 1);
+      const op10 = async () => (await o().vt.sorgu<{ m: string }>(
+        'SELECT miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 ORDER BY parti_id', [x.hm, x.statu.get(10)])).map((r) => Number(r.m)).filter((m) => m !== 0);
+      assert.deepEqual(await op10(), [1, 4], 'ön koşul: eski lotta 1, yeni lotta 4');
+      assert.deepEqual((await ayrilan(x, [x.e, h.kol])).filter((r) => r.s === x.statu.get(10)).map((r) => [r.e, r.m]), [[x.e, '4.000'], [h.kol, '1.000']]);
+      await karar(h.kayit, k);
+      assert.deepEqual(await op10(), [4]);
     });
 
     test('hurda: parça elle hatalı adımın statüsüne çevrilmişse o statüden düşer', async () => {

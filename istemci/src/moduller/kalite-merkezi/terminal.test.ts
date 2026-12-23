@@ -86,14 +86,14 @@ describe('terminal karar kuyruğu', () => {
     expect(fetch.mock.calls.some(([a]) => String(a).includes('/bekleyenler'))).toBe(false);
   });
 
-  it('hatalı parça kararı Bugün\'deki uca NCR numarası ve ciddiyetle gider', async () => {
+  it('hatalı parça kararı Bugün\'deki uca ciddiyetle gider, NCR numarasını sunucuya bırakır', async () => {
     const { result, yazmalar } = kanca(MUHENDIS, { ncr: [{ _id: 'n1', no: `NCR-${String(new Date().getFullYear())}-0004` }] }, () => useKaliteKarari());
     const kayit = { id: 7 } as unknown as HataliBekleyeni;
     await waitFor(() => expect(result.current).toBeTruthy());
     await act(async () => { await result.current.hatali(kayit, { karar: 'sartli_kabul', ciddiyet: 'Majör', not: 'Montajda seçilerek' }).catch(() => undefined); });
     const y = yazmalar.find((x) => x.yol === '/kalite-merkezi/hatali/7/karar');
     expect(y?.govde).toMatchObject({ karar: 'sartli_kabul', ciddiyet: 'Majör', not: 'Montajda seçilerek' });
-    expect(String((y?.govde as { ncrNo: string }).ncrNo)).toMatch(/^NCR-\d{4}-\d{4}$/);
+    expect(y?.govde).not.toHaveProperty('ncrNo');
   });
 
   it('ilk parça kararı iş emri adımıyla gider (2196-1 a)', async () => {

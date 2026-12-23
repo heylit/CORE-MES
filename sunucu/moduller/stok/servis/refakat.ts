@@ -71,6 +71,11 @@ export async function emrinRefakatPartileri(db: Db, uretimEmriId: number): Promi
 // Soru 116 b: emre ayırmada lot etiketi okutulur (ya da lot okutularak eklenmiş sepet satırı seçilir); kart etiketi kartı açmaz. Aynı emir ve lotun açık partisi
 // varsa o döner (aynı lotun kalanı aynı kartla gider); başka lot yeni parti açar. Sepet satırı sepette kalır; karta bağlanması
 // (3337) `sepetSatiriniKartaDonustur` işidir.
+// Emrin bu malzemeden brüt ihtiyacı; reçetede yoksa null.
+export async function emirBrutu(db: Db, uretimEmriId: number, malzemeId: number): Promise<number | null> {
+  const brut = ((await emirMalzemeIhtiyaci(db, uretimEmriId)) ?? []).filter((m) => m.malzemeNo === malzemeId).reduce((t, m) => t + Number(m.brut), 0);
+  return brut > 0 ? brut : null;
+}
 // 3337-3 a: kartın adedi. Depocu verdiyse o (emrin adedini geçemez); yoksa öneri. Emir yoksa null.
 export async function kartAdedi(db: Db, uretimEmriId: number, malzemeId: number, miktar: string | null, verilen?: number): Promise<number | null> {
   const e = await uretimEmriOzeti(db, uretimEmriId);
@@ -80,8 +85,11 @@ export async function kartAdedi(db: Db, uretimEmriId: number, malzemeId: number,
     if (engel) throw dogrulama(engel, 'adet');
     return verilen;
   }
-  const brut = ((await emirMalzemeIhtiyaci(db, uretimEmriId)) ?? []).filter((m) => m.malzemeNo === malzemeId).reduce((t, m) => t + Number(m.brut), 0);
-  return kartAdediOnerisi({ emirAdet: e.adet, ayrilmis: await sorgular.emrinKartAdetleri(db, uretimEmriId, malzemeId), brut: brut > 0 ? brut : null, miktar });
+  // Bölünen lotun doğum adedi ayrılanı da taşır; ikisi toplanınca aynı parça iki kez ayrılmış sayılırdı.
+  const kartlar = await sorgular.emrinKartAdetleri(db, uretimEmriId, malzemeId);
+  const kalanlar = await sorgular.lotKalanAdetleri(db, kartlar.filter((k) => k.uretimLotu).map((k) => k.id));
+  const ayrilmis = kartlar.reduce((t, k) => t + (kalanlar.get(k.id) ?? k.adet), 0);
+  return kartAdediOnerisi({ emirAdet: e.adet, ayrilmis, brut: await emirBrutu(db, uretimEmriId, malzemeId), miktar });
 }
 // 4348 A1: kartı açan ya da lota bağlayan her yol aynı denetimi çağırır (Risk r1). Reçete dışı değilse null; değilse metin ve ayarın kipi
 // (okunamayan değer Uyarır: varsayılan, 08.12 engel varsayılanı). Kol ve birleşme üst kartın lotunu taşır, denetlenmez.

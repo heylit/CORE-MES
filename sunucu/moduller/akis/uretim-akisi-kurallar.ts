@@ -43,6 +43,8 @@ export interface AkisKaynagi {
   saatsiz?: boolean;
   // 4401 D1: nötrlenmiş sayım satırının (son düzeltmesi adedi 0'a indirdi) düzeltme nedeni.
   notrNedeni?: string | null;
+  // 4695: bitirme satırının bitişi sonradan geri alındı.
+  bitisGeriAlindi?: boolean;
   // 4676: SmartES kullanıcısının CORE kişisi bulunamadığı için ayardaki kişiyle yazılan kaydın notu.
   yedekKisiNotu?: string | null;
   // Duruş ya da hurda nedeninin adı.
@@ -145,7 +147,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
   const notr = k.notrNedeni != null && (tur === 'saglam' || tur === 'hurda');
-  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, k.yedekKisiNotu ?? null, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null]
+  const geriAlindi = tur === 'bitir' && k.bitisGeriAlindi === true;
+  const nedenler = [gecmis ? 'Geçmiş giriş' : null, k.nedenAdi, k.yedekKisiNotu ?? null, notr ? `Nötrlendi: ${k.notrNedeni ?? ''}` : null, geriAlindi ? 'Bitiş geri alındı' : null]
     .filter((x): x is string => x !== null && x !== '');
   return {
     ...ortak,
@@ -155,7 +158,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     saglam: saglamTuru ? k.adet : null,
     hurda: hurdaTuru ? k.adet : null,
     // Nötrlenen satır silinmez: eski adedi ve kaydıyla kalır, sonucu "Geri alındı" olur.
-    sonuc: notr ? 'geri_alindi' : 'yazildi', sahip: null,
+    sonuc: notr || geriAlindi ? 'geri_alindi' : 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
     ...(k.saatsiz === true ? { saatsiz: true as const } : {}),
   };

@@ -385,7 +385,7 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/is-malzemeleri', yetki: 'stok.istek', sorgu: istasyonSepetiSorgusu, cevap: isMalzemeleriCevabi, isle: ({ db, kullanici, sorgu }) => s.isMalzemeleri(db, kullanici, sorgu.istasyonId) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/teslim-kutusu/is-malzemeleri/iste', yetki: 'stok.istek', govde: isMalzemesiIsteGovdesi, cevap: isMalzemeleriCevabi, isle: ({ db, kullanici, govde }) => s.isMalzemesiIste(db, kullanici, govde) }),
   // Teslim edilmeyen parçayı kullanacak istasyon görür ve "Teslim al" ile çeker (kart #1289); teslim almayla aynı işlem.
-  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/sepet/gelecek', yetki: 'stok.istek', sorgu: istasyonSepetiSorgusu, cevap: gelecekSepetCevabi, isle: ({ db, kullanici, sorgu }) => s.gelecekSepet(db, kullanici, sorgu.istasyonId) }),
+  uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/sepet/gelecek', yetki: 'stok.istek', sorgu: istasyonSepetiSorgusu, cevap: gelecekSepetCevabi, isle: ({ db, kullanici, sorgu }) => s.bekleyenSepet(db, kullanici, sorgu.istasyonId) }),
   // Terminalin iki sepeti (745): gelen ve çıkan, seçili emir için tek okuma.
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/istasyon-sepetleri', yetki: 'stok.istek', sorgu: istasyonSepetleriSorgusu, cevap: istasyonSepetleriCevabi, isle: ({ db, kullanici, sorgu }) => s.istasyonSepetleri(db, kullanici, sorgu.istasyonId, sorgu.uretimEmriId) }),
   uc({ yontem: 'GET', yol: '/stok/teslim-kutusu/istasyon-etiketleri', yetki: 'stok.istek', sorgu: istasyonSepetleriSorgusu, cevap: istasyonEtiketleriCevabi, isle: ({ db, kullanici, sorgu }) => s.istasyonEtiketleri(db, kullanici, sorgu.istasyonId, sorgu.uretimEmriId) }),

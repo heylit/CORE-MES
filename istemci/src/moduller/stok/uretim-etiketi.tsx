@@ -3,8 +3,8 @@ import type { IstasyonSepetiSatiri, UretimEtiketiCevabi, UretimEtiketiGovdesi } 
 import { Dugme, Girdi, useBildirim } from '../../ortak/arayuz/index.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
-import { miktarGirdisi, miktarMetni } from './gorunum.ts';
 import { korumaliPost, useIzleyenGirdi, useStokKomutu } from './ortak.tsx';
+import { adetGirdisi, adetMetni, adetSayisi, kutuAdi, stokMiktari } from './parca-adedi.ts';
 
 // 4570: sonraki adımı aynı istasyonda ya da fason olan üretim satırı teslim edilmez ama etiketlenir. Etiket teslim açmaz, sepet aynı kalır;
 // adet satırın etiketsiz kalanıyla sınırlıdır (varsayılan tamamı). Kalan sıfırsa "Yeniden bas" son etiketi aynı kayıtla yeniden basar.
@@ -21,7 +21,6 @@ export const teslimsizEtiketlenir = (x: IstasyonSepetiSatiri): boolean =>
 
 const binde = (m: string): number => Math.round(Number(m) * 1000);
 const metin = (b: number): string => (b / 1000).toFixed(3);
-const adetGirdisi = (miktar: string): string => miktarMetni(miktar).replace(/\./g, '');
 
 export function etiketDurumu(x: Pick<IstasyonSepetiSatiri, 'miktar' | 'etiketlenen'>): { etiketli: number; toplam: number; etiketsiz: string; fazla: string | null } {
   const etiketli = binde(x.etiketlenen ?? '0');
@@ -35,9 +34,9 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
   const basilamadi = useContext(EtiketBasilamadiMetni);
   const durum = etiketDurumu(x);
   const [kimlik, setKimlik] = useState(yeniIstekKimligi);
-  const [adet, setAdet, adediBirak] = useIzleyenGirdi(adetGirdisi(durum.etiketsiz));
+  const [adet, setAdet, adediBirak] = useIzleyenGirdi(adetGirdisi(durum.etiketsiz, x));
   const etiketsizVar = binde(durum.etiketsiz) > 0;
-  const girilen = adet.trim() === '' ? null : miktarGirdisi(adet);
+  const girilen = adet.trim() === '' ? null : stokMiktari(adet, durum.etiketsiz, x);
   const sinirDisi = girilen !== null && (!(Number(girilen) > 0) || binde(girilen) > binde(durum.etiketsiz));
   const bas = (c: UretimEtiketiCevabi) => {
     if (basim.yazici === null) {
@@ -61,14 +60,14 @@ export function UretimEtiketiEylemi({ istasyonId, x, kilitli = false }: { istasy
     <div className="tc-stok-dugmeler tc-stok-eylem-sar">
       {durum.etiketli > 0 && (
         <span className="tc-stok-etiketli" role="status">
-          Etiketli {miktarMetni(metin(Math.min(durum.etiketli, durum.toplam)))} / {miktarMetni(x.miktar)}{durum.fazla ? ` · etiketi fazla ${miktarMetni(durum.fazla)}` : ''}
+          Etiketli {adetSayisi(metin(Math.min(durum.etiketli, durum.toplam)), x)} / {adetMetni(x.miktar, x)}{durum.fazla ? ` · etiketi fazla ${adetMetni(durum.fazla, x)}` : ''}
         </span>
       )}
       {etiketsizVar && (
         <>
-          <Girdi etiket="Etiketlenecek adet" inputMode="decimal"
+          <Girdi etiket={kutuAdi('Etiketlenecek', x)} inputMode="decimal"
             {...(x.sonrakiYok === 'fason' ? { ipucu: 'Fasona gidecek parçanın etiketi; teslim açılmaz.' } : {})} value={adet} onChange={(o) => setAdet(o.target.value)}
-            {...(sinirDisi ? { hata: Number(girilen) > 0 ? `En çok ${miktarMetni(durum.etiketsiz)}.` : `Sıfırdan büyük olmalı; en çok ${miktarMetni(durum.etiketsiz)}.` } : {})} />
+            {...(sinirDisi ? { hata: Number(girilen) > 0 ? `En çok ${adetMetni(durum.etiketsiz, x)}.` : `Sıfırdan büyük olmalı; en çok ${adetMetni(durum.etiketsiz, x)}.` } : {})} />
           <Dugme tur="birincil" simge="tag" disabled={kilitli || adet.trim() === '' || sinirDisi} yukleniyor={komut.komut.isPending} onClick={etiketTikla}>Etiket bas</Dugme>
         </>
       )}

@@ -79,6 +79,22 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     expect(yazma.govde).toMatchObject({ tarih: TARIH, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1, agirlikKilogram: 0 });
   });
 
+  it('4734: siparişli ürün müşterisi ve noktasıyla seçilir, formda nokta dolu gelir; müşterinin noktası yoksa nedeni yazar, siparişsiz üründe yazmaz', async () => {
+    const urun = BEKLEYENLER.bekleyenler[0]!;
+    sunucuKur(PLANCI, [
+      { ...urun, id: 31, firmaId: 9, firmaAd: 'Örnek Müşteri', noktaId: 3 }, { ...urun, id: 32, firmaId: 10, firmaAd: 'Örnek Noktasız' }, urun,
+    ]);
+    ac();
+    const liste = await screen.findByRole('region', { name: 'Sevke hazır' });
+    const satirlar = within(liste).getAllByRole('listitem');
+    expect(satirlar.map((x) => (within(x).getByRole('checkbox') as HTMLInputElement).disabled)).toEqual([false, true, true]);
+    expect(satirlar.map((x) => within(x).queryByText('Firmanın sevkiyat noktası yok') !== null)).toEqual([false, true, false]);
+    expect(within(satirlar[0]!).getByText(/Örnek Müşteri/)).toBeTruthy();
+    fireEvent.click(within(satirlar[0]!).getByRole('button', { name: 'İşe çevir' }));
+    const form = await screen.findByRole('form', { name: 'İşe çevir' });
+    expect((within(form).getByLabelText(/Teslim noktası/) as HTMLSelectElement).value).toBe('3');
+  });
+
   it('Test T4, T5, T8: bırakılmamış hazır kalem "Sevkiyata al" ile bizim araca bırakılır; hazır olmayan nedeniyle görünür; Hazırla\'da dağıt ve onay yok', async () => {
     const istekler = sunucuKur(PLANCI);
     ac();

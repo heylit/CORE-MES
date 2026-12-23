@@ -1,0 +1,26 @@
+import type { Db } from '#cekirdek/db.ts';
+import { emirAdimlari, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import { binde, bolunenLotAdedi } from '../kurallar.ts';
+import * as sorgular from '../sorgular.ts';
+import type { RefakatPartisiHam } from '../sorgular.ts';
+import { adimParcasi } from './dis-akis.ts';
+import { emirBrutu } from './refakat.ts';
+
+// 4736: bölünen üretim lotunun adedi. Parça hangi adımdan çıktıysa miktarı o adımın parçasıyla, işlenmemiş malzemede reçeteyle adede çevrilir.
+interface AdimParcasi { malzemeId: number; statuId: number | null; adetBasina: number }
+async function adimParcalari(db: Db, uretimEmriId: number): Promise<AdimParcasi[]> {
+  const parcalar: AdimParcasi[] = [];
+  for (const a of await emirAdimlari(db, [uretimEmriId])) {
+    const p = await adimParcasi(db, uretimEmriId, a.isEmriId, binde('1'));
+    if (p !== null && p.miktar > 0n) parcalar.push({ malzemeId: p.malzemeId, statuId: p.statuId, adetBasina: Number(p.miktar) / 1000 });
+  }
+  return parcalar;
+}
+
+export async function ayrilanAdet(db: Db, ust: RefakatPartisiHam, s: { malzemeId: number; statuId: number | null; miktar: string }): Promise<number | null> {
+  const e = await uretimEmriOzeti(db, ust.uretimEmriId);
+  if (e === null || e.adet <= 0) return null;
+  const brut = s.statuId === null ? await emirBrutu(db, ust.uretimEmriId, s.malzemeId) : null;
+  const adetBasina = brut !== null ? brut / e.adet : (await adimParcalari(db, ust.uretimEmriId)).find((p) => p.malzemeId === s.malzemeId && p.statuId === s.statuId)?.adetBasina ?? null;
+  return bolunenLotAdedi({ ustKalan: (await sorgular.lotKalanAdetleri(db, [ust.id])).get(ust.id) ?? null, miktar: s.miktar, adetBasina });
+}

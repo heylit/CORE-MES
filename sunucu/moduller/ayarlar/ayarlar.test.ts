@@ -252,8 +252,9 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     });
   });
 
-  test('4213-3: terminalin hedef aşımı, eksik bitirme ve talimat eksiği kipleri varsayılan Direkt geç (kullanıcı kararı 07.12)', () => {
-    for (const a of ['uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi'] as const) {
+  test('4213-3: terminalin eksik bitirme ve talimat eksiği kipleri varsayılan Direkt geç (kullanıcı kararı 07.12); hedef aşımı gerekçeyle (4695 b, 22.12)', () => {
+    assert.equal(varsayilanDeger('uretim-emirleri.terminal-hedef-asimi'), 'sor');
+    for (const a of ['uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi'] as const) {
       assert.equal(varsayilanDeger(a), 'gec', a);
     }
   });

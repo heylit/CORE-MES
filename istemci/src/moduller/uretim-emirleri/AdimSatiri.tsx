@@ -6,6 +6,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { STATU, adimDurumuUcu } from './adim-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { useBitisiGeriAlOgesi } from './bitisi-geri-al.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from './gorunum.ts';
 import { useSmartesRozetleri, type SmartesAdimBilgisi, type SmartesEmirBilgisi } from './SmartesRozeti.tsx';
 import { YerPenceresi, degisimEngeli, fasonMu, kismiFasonBilgisi } from './UretimYerleri.tsx';
@@ -15,7 +16,7 @@ import { YerPenceresi, degisimEngeli, fasonMu, kismiFasonBilgisi } from './Ureti
 // ve SmartES bilgisi hazırlanır. Statü okunamazsa (yetki ya da iş emri yok) tablo satırın kendi durum rozetini (`yedek`) gösterir.
 export interface AdimSatirBilgisi {
   isEmri: IsEmri | null;
-  // Üretim yeri seçimi (iç/fason); yetkisiz ya da iş emri yoksa boş.
+  // Üretim yeri seçimi (iç/fason) ve eksik bitmiş adımın bitişini geri alma; yetkisiz ya da iş emri yoksa boş.
   menu: MenuOgesi[];
   smartes: SmartesAdimBilgisi | null;
 }
@@ -41,6 +42,7 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
   const durumOkur = adimliOkur || islemler.includes('sayfa.adim-durumu');
   const yerYazar = islemler.includes('uretim-emirleri.duzenle');
   const [secili, seciliYaz] = useState<IsEmri | null>(null);
+  const bitisiGeriAl = useBitisiGeriAlOgesi(emirId);
   const smartes = useSmartesRozetleri(emirId > 0 ? [emirId] : [], adimliOkur && emirId > 0);
   const smartesEmri = smartes.emir(emirId);
   const durum = useQuery({
@@ -61,6 +63,7 @@ export function useAdimSatirEki(emirId: number, malzemeNo?: number | null): Adim
       baslik: is.fasonFirmasiz === true ? 'Fason firma seç' : fasonMu(is) ? 'Nerede yapılır: değiştir' : 'Fasona al',
       pasif: engel !== null, pasifNedeni: engel ?? undefined,
     }] : [];
+    if (is) menu.push(...bitisiGeriAl(is, durum.data));
     return { isEmri: is, menu, smartes: smartesEmri?.adimlar.find((x) => x.opNo === opNo) ?? null };
   };
   const statu: AdimSatirEki['statu'] = (opNo) => {

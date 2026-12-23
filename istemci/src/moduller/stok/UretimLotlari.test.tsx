@@ -57,7 +57,7 @@ describe('Üretim lotları (4620 D1)', () => {
   });
   it('akış kapalıyken söyler; lot yokken boş iletisi', async () => {
     goster({ akisAcik: false, lotlar: [], sinirda: false });
-    expect(await screen.findByText(/Üretim lotu akışı kapalı/)).toBeTruthy();
+    expect((await screen.findByText(/Üretim lotu akışı kapalı/)).textContent).toContain('Sistem Ayarları > Genel > Üretim lotu akışı');
     expect(await screen.findByText('Henüz üretim lotu yok')).toBeTruthy();
   });
 });
