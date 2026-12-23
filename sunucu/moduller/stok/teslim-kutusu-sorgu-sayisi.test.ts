@@ -11,7 +11,7 @@ import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { istasyonlarinIsMalzemeleri, istasyonlaraYoldaki, istasyonlardanEmirTeslimleri } from './disari.ts';
 import { binde } from './kurallar.ts';
-import { cikisYap, isMalzemeleri, istasyonSepetleri, malKabulYap, teslimAl, teslimGonder, uretimHazirligi } from './servis.ts';
+import { cikisYap, isMalzemeleri, isMalzemesiIste, istasyonSepetleri, malKabulYap, malzemeIstekleriListesi, sonIslemlerim, teslimAl, teslimGonder, teslimKutusu, uretimHazirligi } from './servis.ts';
 import { emirlerinParcaBirimleri, satirlariOlc } from './servis/uretim.ts';
 import { emirsizSatirlariBol, kaynakPaylari, konumdakiSerbest, type EmirsizKaynak } from './servis/rezerv-emri.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -206,6 +206,75 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 7, now())', [b.malzemeId, konumId, b.partiId, b.statuId]);
     const [[sonra], n] = await olcum([kaynak, { ...kaynak, konumId, serbest: '7' }]);
     assert.deepEqual([sonra!.length, n], [paylar!.length + 1, once]);
+  });
+
+  // 4843: her malzemenin hangi işin olduğu satırda yazar; ad ve no listelerin tamamı için bir kez okunur.
+  const gonder = (malzemeId: number, uretimEmriId: number | null, miktar = '1') => tx(async (db) => (await teslimGonder(db, k, {
+    malzemeId, miktar, statuId: null, uretimEmriId, kaynak: { konumId: (await sorguKabul(db)) }, hedef: { istasyonId: x }, not: null, kaynakKimligi: randomUUID(), kartOnayi: true,
+  })).teslim.id);
+  const sorguKabul = async (db: Db) => (await db.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+  test('teslim kutusu ve istek listesi emir no ile parça adını taşır, emirsizde alan gelmez; emir eklenince sorgu sayısı değişmez', async () => {
+    const m = await kart('hammadde');
+    await malKabul(m, '100');
+    const kutu = (kisi: Kullanici) => sorguSay((db) => teslimKutusu(db, kisi));
+    const istekler = () => sorguSay((db) => malzemeIstekleriListesi(db, k, { sayfa: 1, sayfaBoyu: 100, sirala: 'acilis', yon: 'azalan' }));
+    const kimlik = async (emir: number) => ({
+      emirNo: (await tx((db) => isMalzemeleri(db, k, x))).isler.find((y) => y.uretimEmriId === emir)!.emirNo,
+      urunAd: (await o().sahip.tek<{ ad: string }>("SELECT c.kayit->'com'->>'ad' AS ad FROM uretim_emri e JOIN malzeme_katalog_karti c ON c.no = e.malzeme_no WHERE e.id = $1", [emir]))!.ad,
+    });
+    const ekle = async (): Promise<[number, number]> => { const e = await emirAc(true); return [e, await gonder(m, e)]; };
+    const emirsiz = await gonder(m, null);
+    const [e1, t1] = await ekle();
+    // Kişi kendi gönderdiğini gelende görmez; iki liste iki kişiden okunur.
+    const [ilk, n1] = await kutu(k);
+    const [alanin, a1] = await kutu(alan);
+    const [istekIlk, i1] = await istekler();
+    const beklenen = await kimlik(e1);
+    assert.ok(beklenen.urunAd.length > 0);
+    for (const l of [alanin.gelenler, ilk.gonderdiklerim]) {
+      const t = l.find((y) => y.id === t1)!, bos = l.find((y) => y.id === emirsiz)!;
+      assert.deepEqual({ emirNo: t.emirNo, urunAd: t.urunAd }, beklenen);
+      assert.deepEqual([Object.hasOwn(bos, 'emirNo'), Object.hasOwn(bos, 'urunAd')], [false, false], 'emirsizde uydurulmaz');
+    }
+    for (const l of [ilk.isteklerim, istekIlk.satirlar]) {
+      const i = l.find((y) => y.uretimEmriId === e1)!;
+      assert.deepEqual({ emirNo: i.emirNo, urunAd: i.urunAd }, beklenen);
+    }
+    const is = (await tx((db) => isMalzemeleri(db, k, x))).isler.find((y) => y.uretimEmriId === e1)!;
+    assert.deepEqual({ emirNo: is.emirNo, urunAd: is.urunAd }, beklenen);
+    for (let i = 0; i < 4; i += 1) await ekle();
+    const [, n5] = await kutu(k);
+    const [son, a5] = await kutu(alan);
+    const [, i5] = await istekler();
+    assert.equal(son.gelenler.length, alanin.gelenler.length + 4);
+    assert.deepEqual([n5, a5, i5], [n1, a1, i1], 'teslim kutusu ve istek listesi');
+  });
+
+  test('istek, kişinin onayladığı miktar yazılacak miktar değilse yazılmaz; aynıysa ve verilmemişse yazılır', async () => {
+    const e = await emirAc(true);
+    const oku = async () => (await tx((db) => isMalzemeleri(db, k, x))).isler.find((y) => y.uretimEmriId === e)!;
+    const m = (await oku()).malzemeler.find((y) => y.eksik)!;
+    await o().sahip.sorgu("DELETE FROM stok_malzeme_istegi WHERE uretim_emri_id = $1", [e]);
+    const eksik = Number(m.gereken) - Number(m.istasyonda) - Number(m.emreVerilen ?? 0);
+    assert.ok(eksik > 0);
+    const iste = (beklenenMiktar?: string) => tx((db) => isMalzemesiIste(db, k, {
+      istasyonId: x, uretimEmriId: e, opNo: 10, malzemeId: m.malzemeId, kaynakKonumId: null, buEmrin: null, kaynakKimligi: randomUUID(), ...(beklenenMiktar === undefined ? {} : { beklenenMiktar }),
+    }));
+    const acik = async () => (await o().sahip.sorgu<{ miktar: string }>("SELECT miktar::text FROM stok_malzeme_istegi WHERE uretim_emri_id = $1 AND malzeme_id = $2", [e, m.malzemeId])).map((y) => Number(y.miktar));
+    await assert.rejects(iste(String(eksik + 1)), /Miktar siz onaylarken değişti/);
+    assert.deepEqual(await acik(), []);
+    await iste(eksik.toFixed(3));
+    assert.deepEqual(await acik(), [eksik]);
+    await o().sahip.sorgu("DELETE FROM stok_malzeme_istegi WHERE uretim_emri_id = $1", [e]);
+    await iste();
+    assert.deepEqual(await acik(), [eksik]);
+  });
+
+  test('günün bütün işlemlerine ulaşılır: ondan sonrası da listede', async () => {
+    const m = await kart('hammadde');
+    await malKabul(m, '50');
+    for (let i = 0; i < 12; i += 1) await gonder(m, null);
+    assert.ok((await tx((db) => sonIslemlerim(db, k))).islemler.length > 10);
   });
 
   // 4698: istasyon sepeti ve teslim kutusu, satırların emirleri için bir parçanın stok miktarını okur; okuma emir sayısıyla büyümez.

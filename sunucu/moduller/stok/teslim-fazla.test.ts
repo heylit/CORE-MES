@@ -143,4 +143,24 @@ describe('4404 teslimde fazla alım (gerçek PostgreSQL)', () => {
     assert.equal((await al([t1, t2][yolda]!, '2')).durum, 200, 'reddedilen teslim gönderileniyle alınır');
     assert.equal(await bakiye(m, lot, kabul), null, 'satır boşaldı');
   });
+
+  // 4843: onaydan sonra cevabı kaybolan alım aynı kimlikle yeniden sorulur; ikinci kez yazılmaz, ilk cevap döner.
+  test('aynı istek kimliğiyle yinelenen alım bir kez yazılır; kimliksiz alım yazılmaz', async () => {
+    const m = await kart();
+    const lot = await malKabul(m, '10');
+    const t = await gonder(m, lot, '4');
+    const yolla = (kimlik: string | null) => app.inject({
+      method: 'POST', url: `/api/stok/teslimler/${String(t.id)}/teslim-al`, payload: { surum: t.surum, alinan: '4' },
+      headers: { cookie: cerezler.get('operator') ?? '', ...(kimlik === null ? {} : { [ISTEK_KIMLIGI_BASLIGI]: kimlik }) },
+    });
+    assert.equal((await yolla(null)).statusCode, 400);
+    assert.equal(await bakiye(m, lot, kabul), '10.000', 'kimliksiz istek stoğu değiştirmedi');
+    const kimlik = randomUUID();
+    const [ilk, ikinci] = [await yolla(kimlik), await yolla(kimlik)];
+    assert.deepEqual([ilk.statusCode, ikinci.statusCode], [200, 200], ikinci.body);
+    assert.deepEqual(ikinci.json(), ilk.json());
+    assert.equal(await bakiye(m, lot, await hedefKonum()), '4.000');
+    assert.equal((await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_hareketi WHERE malzeme_id = $1 AND tur = 'transfer'", [m]))!.n, 1);
+    assert.equal((await yolla(randomUUID())).statusCode, 409, 'yeni kimlikle ikinci alım kapanmış teslime takılır');
+  });
 });
