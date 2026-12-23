@@ -362,6 +362,10 @@ export const siparisAkisiCevabi = z.object({
   kapanisEksikleri: z.array(z.string()),
   // Kalemlerin en büyük termin riski (gün); yalnız onaylı siparişte, yoksa null.
   terminRiski: z.number().int().positive().nullable(),
+  // SIP-78: ürünü depodan çıkmış (sevk) ya da açık sevk işindeki (sevk-isi) sipariş iptal edilemez; engel yoksa null.
+  iptalEngeli: z.enum(['sevk', 'sevk-isi']).nullable(),
+  // 'sevk-isi' engelinde siparişin ürününü taşıyan açık işler; öteki hallerde boş.
+  iptalSevkIsleri: z.array(z.object({ isId: z.number().int().positive(), tarih: z.iso.date() })),
 });
 
 export const SIPARIS_ASAMA_SINIRI = 100;

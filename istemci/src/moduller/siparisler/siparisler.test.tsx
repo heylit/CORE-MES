@@ -730,11 +730,11 @@ const AKIS_KALEMI = {
 const AKIS = {
   siparisId: 6, asama: 'kismi-sevk', fatura: 'yok', faturaSayisi: 0,
   kalemler: [AKIS_KALEMI],
-  kapanisEksikleri: ['Kalem 1: teslim edilen 60 / 100.', 'Fatura kesilmedi.'], terminRiski: null,
+  kapanisEksikleri: ['Kalem 1: teslim edilen 60 / 100, 20 yolda.', 'Fatura kesilmedi.'], terminRiski: null, iptalEngeli: 'sevk', iptalSevkIsleri: [],
 } satisfies SiparisAkisiCevabi;
 
 describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
-  const akisli = (akis: SiparisAkisiCevabi, kapat?: (govde: unknown) => Response | undefined) => sunucuKur(YONETICI, (yontem, yol, govde) => {
+  const akisli = (akis: SiparisAkisiCevabi, kapat?: (govde: unknown) => Response | undefined, kisi: Kullanici = YONETICI) => sunucuKur(kisi, (yontem, yol, govde) => {
     // Örnek ayrıntının kimliği 5'tir (taslaktan türer); sayfa adresi 6.
     if (yontem === 'GET' && /^\/akis\/siparisler\/[56]$/.test(yol)) return json(200, akis);
     if (yontem === 'GET' && yol.startsWith('/akis/siparis-asamalari?')) return json(200, { asamalar: [{ siparisId: 6, asama: akis.asama, terminRiski: akis.terminRiski }] } satisfies SiparisAsamalariCevabi);
@@ -963,7 +963,7 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     ac('/siparisler/6');
     fireEvent.click(await screen.findByRole('button', { name: 'Tamamlandı olarak kapat' }));
     const pencere = await screen.findByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' });
-    expect(await within(pencere).findByText('Kalem 1: teslim edilen 60 / 100.')).toBeTruthy();
+    expect(await within(pencere).findByText('Kalem 1: teslim edilen 60 / 100, 20 yolda.')).toBeTruthy();
     expect(within(pencere).getByText('Fatura kesilmedi.')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Tamamlandı olarak kapat' }));
     expect(await within(pencere).findByText('Eksikle kapatmak için gerekçe zorunlu.')).toBeTruthy();
@@ -972,6 +972,45 @@ describe('Siparişin akışı ve kapatma kapısı (3429-1 a)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Tamamlandı olarak kapat' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/6/kapat', govde: { surum: 3, neden: 'Müşteri kalanı istemedi' } });
+  });
+
+  it('4929: ürünü sevk edilmiş sipariş iptalde neden sormaz, gideni yazar ve kapatmaya götürür', async () => {
+    const istekler = akisli(AKIS);
+    ac('/siparisler/6');
+    await menudenSec('Siparişi iptal et');
+    const engel = await screen.findByRole('dialog', { name: 'Sipariş iptal edilemez' });
+    expect(within(engel).getByText('Kalem 1: 80 / 100 adet depodan çıktı (60 teslim edildi, 20 yolda)')).toBeTruthy();
+    expect(within(engel).queryByRole('textbox')).toBeNull();
+    fireEvent.click(within(engel).getByRole('button', { name: 'Kapatma penceresini aç' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi tamamlandı olarak kapat' });
+    fireEvent.change(within(pencere).getByRole('textbox', { name: /Kapanış gerekçesi/ }), { target: { value: 'Müşteri kalanı istemedi' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Tamamlandı olarak kapat' }));
+    await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/siparisler/6/kapat']));
+  });
+
+  it('4929: ürünü sevk işindeyken iptal işi numarasıyla gösterir ve işe götürür; sevkiyat yetkisi yoksa düğme yerine kime söyleneceğini yazar', async () => {
+    const isli = { ...AKIS, iptalEngeli: 'sevk-isi' as const, iptalSevkIsleri: [{ isId: 14, tarih: '2026-10-07' }, { isId: 15, tarih: '2026-10-08' }] };
+    akisli(isli);
+    ac('/siparisler/6');
+    await menudenSec('Siparişi iptal et');
+    const yetkisiz = await screen.findByRole('dialog', { name: 'Sipariş şimdi iptal edilemez' });
+    expect(within(yetkisiz).getByText('Sevk işi #14, 07.10.2026')).toBeTruthy();
+    expect(within(yetkisiz).getByText('Sevk işi #15, 08.10.2026')).toBeTruthy();
+    expect(within(yetkisiz).getByText(/sevkiyat sorumlusundan isteyin/)).toBeTruthy();
+    expect(within(yetkisiz).queryByRole('button', { name: '#14 işine git' })).toBeNull();
+    cleanup();
+    akisli(isli, undefined, { ...YONETICI, islemler: [...YONETICI.islemler, 'sayfa.sevkiyat'] });
+    ac('/siparisler/6');
+    await menudenSec('Siparişi iptal et');
+    const engel = await screen.findByRole('dialog', { name: 'Sipariş şimdi iptal edilemez' });
+    expect(within(engel).queryByText(/sevkiyat sorumlusundan isteyin/)).toBeNull();
+    fireEvent.click(within(engel).getByRole('button', { name: '#14 işine git' }));
+    await waitFor(() => expect(screen.getByTestId('arama').textContent).toBe('?tarih=2026-10-07&is=14'));
+    cleanup();
+    akisli({ ...AKIS, iptalEngeli: null });
+    ac('/siparisler/6');
+    await menudenSec('Siparişi iptal et');
+    expect(within(await screen.findByRole('dialog', { name: 'Siparişi iptal et' })).getByRole('textbox', { name: /İptal nedeni/ })).toBeTruthy();
   });
 
   it('teslimat ve fatura tamamsa pencere bunu söyler ve gerekçesiz kapatır', async () => {
