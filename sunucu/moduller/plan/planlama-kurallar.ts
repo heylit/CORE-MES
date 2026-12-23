@@ -200,13 +200,15 @@ export function calismaIsleri(
       const { r } = paylar[n]!;
       yazilacak.push({ k: kok, anahtar, kaynak: kaynaklar[n]!, S: r.S, C: r.C, ...(parca ? { parca } : {}) });
     };
+    const adet = adimAdetleri.get(anahtar);
+    // 4730: hedefi 0 olan işin bölünecek parçası yoktur; bütün olarak gider, yazım onu nedeniyle plandan çıkarır.
+    if (adet === 0) { yaz(0); continue; }
     if (paylar.length === 1) {
       // 3681: kalanı 0'a inen başlamamış payı motor kasten plana almadı (fazla sayım); bu bölmenin uygulanmaması değildir.
       if (elleli && !(paylar[0]!.r.elenenPay !== undefined && paylar[0]!.r.elenenPay > 0)) uyarilar.push(`${opMetni(anahtar)}: motor elle bölmeyi uygulamadı; iş bütün yazıldı.`);
       yaz(0);
       continue;
     }
-    const adet = adimAdetleri.get(anahtar);
     if (adet === undefined || !Number.isInteger(adet) || adet < paylar.length) { yazilamaz.add(anahtar); continue; }
     // 3681: başlamış adımda çalışan kaynak 1. pay olur (motor onu öne alır); payla elle bölme tezgâhı üzerinden eşlenir, sırası aynı olmak zorunda değil.
     const kalanElle = elleli ? [...elle] : [];
@@ -235,9 +237,8 @@ export function calismaIsleri(
   return { yazilacak, yazilamaz: [...yazilamaz], dokunulmaz, uyarilar };
 }
 
-// 4730: hedefi 0 ve çalışmadaki süresi 0 olan iş plana yazılmaz (hedefsizMi); canlıda yeri olmaması fark değildir.
-export const hedefsizCalismaIsi = (i: Pick<CalismaIsi, 'anahtar' | 'S' | 'C'>, adimAdetleri: ReadonlyMap<string, number>): boolean =>
-  adimAdetleri.get(i.anahtar) === 0 && !(i.C > i.S);
+// 4730: hedefi 0 olan iş plana yazılmaz (hedefsizMi); canlıda yeri olmaması fark değildir.
+export const hedefsizCalismaIsi = (i: Pick<CalismaIsi, 'anahtar'>, adimAdetleri: ReadonlyMap<string, number>): boolean => adimAdetleri.get(i.anahtar) === 0;
 
 // 4737: yazım çalışan adıma dokunmaz (kuyruklariYazIc); çalışmadaki yeri canlıya hiç geçmeyeceği için fark sayılmaz. Tek istisna canlıda da
 // bölünmüş olan iştir: başlamamış payları yazımda yer değiştirebilir (3734-2).

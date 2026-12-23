@@ -998,6 +998,11 @@ function kapaliKisitlar(S) {
 }
 /* 776 b: kural motor ayarındandır (sunucu çalışmaya yazar, motor-ayari-kurallar.ts); tanınmayan ya da eski kayıttaki değer ATCS'ye düşer */
 const MOTOR_KURALI = new Set(['atcs', 'oncelik', 'edd', 'cr', 'spt', 'fifo']);
+/* 4730: hedefi 0 olan işlemin hazırlığı yapılmaz: tezgâhı tutmaz, ardılını bekletmez (süresi 0 yer alır, sunucu onu plana yazmaz). */
+function hedefsizAyarsiz(st) {
+  const a = st.D.opAdet || {};
+  for (const id in a) if (a[id] != null && +a[id] === 0) st.ayarsiz = Object.assign({}, st.ayarsiz, { [id]: 1 });
+}
 function stKur(S, ek = [], gevset = true) {
   const D = clone(S.D);
   D.ayarlar = D.ayarlar || {};
@@ -1040,6 +1045,7 @@ function stKur(S, ek = [], gevset = true) {
     delete st.gercek[id];
     if (kalan != null) D.opAdet = Object.assign({}, D.opAdet, { [id]: kalan });
   }
+  hedefsizAyarsiz(st);
   /* 3488 c: planlamacının elle bölmesi (çalışmanın elleBol'u: işlem -> [{ adet, m }]); motor derlemede payları ondan kurar (engine elleBolCoz) */
   if (S.elleBol && typeof S.elleBol === 'object' && !Array.isArray(S.elleBol) && Object.keys(S.elleBol).length) st.elleBol = clone(S.elleBol);
   const adimEk = S.w && S.w.adimEk && typeof S.w.adimEk === 'object' ? S.w.adimEk : {};

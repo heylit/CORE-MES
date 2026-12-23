@@ -336,12 +336,14 @@ async function isKur(
   // 3250 b: açık emir numarasını korur, kaynak revizyon yeniden dizilmiş olabilir; adım operasyon kimliğiyle, kimliksiz eski iş emrinde numarayla.
   const adim = rotalar.get(i.kaynakRotaRevizyonId)?.adimlar.find((a) => rotaAdimiMi(a, i)) ?? dugumAdimi(i, rotalar, dugumler);
   // 3669: 'ayar' kısıtı kapalıysa hazırlık süresi 0 sayılır (motor GEVSEK.ayar ile aynı).
-  const ayar = i.ayarSuresiDk === null ? null : kapali.has('ayar') ? 0 : Number(i.ayarSuresiDk);
+  // 4730: hedefi 0 olan adımın hazırlığı da yapılmaz; süresi 0'dır.
+  const durum = i.durum === 'taslak' ? 'planli' as const : i.durum;
+  const ayar = hedefsizMi({ ...i, durum }) ? 0 : i.ayarSuresiDk === null ? null : kapali.has('ayar') ? 0 : Number(i.ayarSuresiDk);
   const birim = i.birimSureDk === null ? null : Number(i.birimSureDk);
   // 1567 a: rotada fason olup emirde içeri alınan adım (fason iş emri plana gelmez) emrin istasyonunda yapılır; istasyonu yoksa kaynaksız kalır.
   const adimKaynagi = adim?.fason ? (i.istasyonId == null ? null : { tur: 'istasyon' as const, id: i.istasyonId }) : adim?.kaynak ?? null;
   return {
-    ...i, durum: i.durum === 'taslak' ? 'planli' : i.durum, taslakEmir: i.durum === 'taslak', urunKodu: urunler.get(i.malzemeNo)!.kod, urunAdi: urunler.get(i.malzemeNo)!.ad,
+    ...i, durum, taslakEmir: i.durum === 'taslak', urunKodu: urunler.get(i.malzemeNo)!.kod, urunAdi: urunler.get(i.malzemeNo)!.ad,
     rotaKaynaklari: adim ? await planKaynaklari(db, [...(adimKaynagi ? [adimKaynagi] : []), ...adim.adaylar.map((x) => x.kaynak)], istasyonMakineleri) : [],
     sureDk: isSuresi(ayar, birim, numuneliAdet(i.adimAdedi ?? i.adet, numune), i.cevrimdeParca), ayarDk: ayar, devirDk: null, devirAyarDk: null, devirSonDk: null,
     ...(numune === undefined ? {} : { numune }),
@@ -815,7 +817,7 @@ export async function acikEkAdimlar(db: Db, k: Kullanici): Promise<AcikEkAdim[]>
     const yer = canli.get(i.id);
     const kaynak = yer?.elleKaynak ? yer.kaynak : i.kaynak;
     const v = kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(kaynak));
-    if (kaynak?.tur !== 'makine' || i.sureDk === null || v === undefined || !v.aktif || !izinliMi(b, v) || b.bekleyenEmirler.has(i.uretimEmriId)) return [];
+    if (kaynak?.tur !== 'makine' || i.sureDk === null || hedefsizMi(i) || v === undefined || !v.aktif || !izinliMi(b, v) || b.bekleyenEmirler.has(i.uretimEmriId)) return [];
     const kilitli = yer !== undefined && (yer.kilitli || yer.dondurulmus || (yer.parcalar?.length ?? 0) > 1);
     const onculler = new Set(onculIdleri(i));
     return [{
@@ -909,9 +911,9 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
       ? [{ id, anahtar: anahtarOf(id)!, gun: i.motorBekleGun ?? i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
   });
   // 4730: motor hedefi 0 olan adıma sıfır süreli yer verir (ardılı onu beklemez); o yer yazılmaz, adım nedeniyle yerleşmemiş kalır.
-  const hedefsizYer = (id: number, baslangic: Date, bitis: Date): boolean => {
+  const hedefsizYer = (id: number): boolean => {
     const is = b.isler.get(id)!;
-    if (bitis.getTime() > baslangic.getTime() || !hedefsizMi(is)) return false;
+    if (!hedefsizMi(is)) return false;
     yerlesmez.add(id);
     yerlesmeyen.push({ isId: id, neden: hedefYok(is.hedefiSifirlayanOp) });
     return true;
@@ -959,7 +961,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
         || (adayli.has(id) && !adayli.get(id)!.includes(r.makineId)) || !(bitis.getTime() >= baslangic.getTime())) {
         throw cakisma(`Sunucu motoru ${anahtarMetni(r.anahtar)} için istenmeyen yer verdi. Plan yazılmadı.`);
       }
-      if (hedefsizYer(id, baslangic, bitis)) continue;
+      if (hedefsizYer(id)) continue;
       yer.set(id, { baslangic, bitis });
       makine.set(id, r.makineId);
     }
@@ -969,7 +971,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
       if (id === undefined || !kisiye.has(id) || yer.has(id) || yerlesmez.has(id) || !(bitis.getTime() >= baslangic.getTime())) {
         throw cakisma(`Sunucu motoru ${anahtarMetni(r.anahtar)} için istenmeyen yer verdi. Plan yazılmadı.`);
       }
-      if (hedefsizYer(id, baslangic, bitis)) continue;
+      if (hedefsizYer(id)) continue;
       yer.set(id, { baslangic, bitis });
       kisi.set(id, r.kisiId);
     }

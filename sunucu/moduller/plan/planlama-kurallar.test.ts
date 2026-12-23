@@ -71,10 +71,9 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual([f.tezgah, f.sira, f.yeni, f.eksik], [1, 1, 1, 1]);
     assert.deepEqual(calismaFarki([is('a', 1), is('b', 9)], new Set(), new Map([['A|10', [{ kaynak: m(5), baslangic: an(0) }]], ['B|10', [{ kaynak: m(5), baslangic: an(1) }]]]), () => null).isler, []);
   });
-  test('4730: hedefi 0 ve süresi 0 olan iş hedefsizdir; hedefi olan, hazırlığı olan ya da adedi bilinmeyen iş değildir', () => {
+  test('4730: hedefi 0 olan iş hedefsizdir; hedefi olan ya da adedi bilinmeyen iş değildir', () => {
     const adet = new Map([['E1|10', 0], ['E1|20', 1]]);
-    const is = (anahtar: string, C: number) => ({ anahtar, S: 5, C });
-    assert.deepEqual([is('E1|10', 5), is('E1|10', 5.5), is('E1|20', 5), is('E1|30', 5)].map((i) => hedefsizCalismaIsi(i, adet)), [true, false, false, false]);
+    assert.deepEqual(['E1|10', 'E1|20', 'E1|30'].map((anahtar) => hedefsizCalismaIsi({ anahtar }, adet)), [true, false, false]);
   });
   test('4730: yazılmayan iş adıyla ve nedeniyle söylenir; on işten sonrası sayıyla', () => {
     const l = Array.from({ length: 12 }, (_, i) => ({ emirNo: `ORN-${String(i + 1)}`, opNo: 20, neden: 'Neden.' }));
