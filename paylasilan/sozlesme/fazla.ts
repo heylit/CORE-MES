@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { olcekle, ondalikMetinSemasi } from '../ondalik.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // 4827: bir sipariş kaleminde (ya da fason işinde) istenenden fazla gerçekleşen miktar. Fazla saklanmaz, okunurken hesaplanır.
 // acik: kimse kabul etmedi; kabul: "Fazla doğru" dendi ya da kaydederken onaylandı; karsilastirilamadi: iki miktarın birimi tutmuyor.
@@ -25,10 +25,19 @@ export const fazlaSorgusu = z.object({ siparisSatirId: kimlik.optional(), isEmri
 export type FazlaSorgusu = z.input<typeof fazlaSorgusu>;
 export type FazlaHedefi = z.output<typeof fazlaSorgusu>;
 
+// Satış siparişi kalemi: istenen satırın adedi, gerçekleşen sevke alınan toplamdır; karşılığı sevkiyat modülündedir.
+export const satisFazlaSorgusu = z.object({ satisSatirId: kimlik });
+export type SatisFazlaSorgusu = z.input<typeof satisFazlaSorgusu>;
+
 // Fazlayı oluşturan hareketler, en yenisi üstte. `engel` belgenin neden düzeltilemediğidir; düzeltilebiliyorsa null.
 export const fazlaHareketi = z.object({
-  anahtar: z.string(), tur: z.enum(['teslim', 'bildirim']), belgeNo: z.string().nullable(), malKabulId: z.number().int().nullable(),
+  anahtar: z.string(), tur: z.enum(['teslim', 'bildirim', 'sevk']), belgeNo: z.string().nullable(), malKabulId: z.number().int().nullable(),
   miktar: ondalikMetinSemasi, birim: z.string(), zaman: zamanSemasi, kisiAd: z.string().nullable(), engel: z.string().nullable(),
+  // Yalnız sevkte: işinin günü ve durumu (işsizse null), ürünün emri ve bağlı olduğu teslim ("1/2").
+  sevk: z.object({
+    is: z.object({ id: z.number().int(), tarih: tarihSemasi, durum: z.enum(['havuzda', 'planlandi', 'yolda', 'tamamlandi']) }).nullable(),
+    cikti: z.boolean(), emirNo: z.string().nullable(), teslim: z.string().nullable(),
+  }).optional(),
 });
 export type FazlaHareketi = z.output<typeof fazlaHareketi>;
 export const fazlaAyrintisiCevabi = z.object({
@@ -36,7 +45,9 @@ export const fazlaAyrintisiCevabi = z.object({
   // Fazla kalmadıysa null (arada düzeltilmiştir).
   ozet: fazlaOzeti.nullable(),
   hareketler: z.array(fazlaHareketi),
-  // Kişinin gördüğü açık bildirimler; "Fazla doğru" bunları taşır ki arada eklenen bildirim görülmeden kabul edilmesin.
+  // Teslim takvimli satış kaleminde fazla teslim başına ölçülür: toplam aşılmadan bir teslim aşılabilir. Yalnız aşan teslimler.
+  teslimler: z.array(z.object({ teslim: z.string(), istenen: ondalikMetinSemasi, gerceklesen: ondalikMetinSemasi, fazla: ondalikMetinSemasi })).optional(),
+  // Kişinin gördüğü açık bildirimler (satışta sayılan sevk kalemleri); "Fazla doğru" bunları taşır ki arada eklenen görülmeden kabul edilmesin.
   bildirimIdler: z.array(z.number().int()),
 });
 export type FazlaAyrintisiCevabi = z.output<typeof fazlaAyrintisiCevabi>;
@@ -56,3 +67,8 @@ export function yuvarlamaPayi(miktar: string, stokMiktari: string): bigint {
   const stok = olcekle(stokMiktari, 3);
   return stok <= 0n ? 0n : (olcekle(miktar, FAZLA_BASAMAGI) * 10n) / stok;
 }
+export const satisFazlaDogruGovdesi = z.object({
+  satisSatirId: kimlik, fazla: ondalikMetinSemasi.nullable(), bildirimIdler: z.array(kimlik).max(500), aciklama: z.string().trim().max(500).optional(),
+});
+export type SatisFazlaDogruGovdesi = z.input<typeof satisFazlaDogruGovdesi>;
+export type SatisFazlaDogruKomutu = z.output<typeof satisFazlaDogruGovdesi>;

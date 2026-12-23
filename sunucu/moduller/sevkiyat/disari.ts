@@ -133,3 +133,5 @@ export { type SevkIzi, type SevkIziIstegi, sevkIzleri } from './sevk-izi.ts';
 
 // 4707: fabrikanın haritadaki yeri; stok, dışarıda işi olan firmalarla birlikte döner.
 export { fabrikaKonumu } from './servis.ts';
+// 4827: satış satırının siparişten fazla sevke alınan özeti (sipariş akışı) ve fazlası olan siparişler (sipariş listesinin süzgeci, kablolama).
+export { fazlaliSiparisler, satisFazlaOzetleri } from './fazla.ts';

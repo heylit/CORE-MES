@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { fazlaOzeti } from './fazla.ts';
 import { emirDurumu } from './uretim-emirleri.ts';
 import { KARSILAMA_YOLLARI } from './siparisler.ts';
 
@@ -344,6 +345,8 @@ export const siparisAkisKalemiSemasi = z.object({
   // Teslim edilen (tamamlanan) ve yoldaki teslimat işlerinin adedi; iptal edilen sayılmaz. Emirsiz sevk siparişe bağlı değildir.
   sevkEdilen: miktar,
   yolda: miktar,
+  // 4827: siparişten fazla sevke alınan (yola çıkmamış iş dahil); fazla yoksa null.
+  fazla: fazlaOzeti.nullable().optional(),
   // 3429-2 D: planlanan bitişin (tesis günü) kalem termininden kaç gün sonra olduğu; teslimi bitmemiş üretilen kalemde, geç değilse null.
   terminRiski: z.number().int().positive().nullable(),
 });
@@ -373,7 +376,7 @@ export const siparisAsamalariSorgusu = z.object({
 export const siparisAsamalariCevabi = z.object({
   asamalar: z.array(z.object({
     siparisId: KIMLIK, asama: z.enum(SIPARIS_ASAMALARI), terminRiski: z.number().int().positive().nullable(),
-    kalemler: z.array(z.object({ satirId: KIMLIK, sevkEdilen: miktar.nullable(), yolda: miktar })).optional(),
+    kalemler: z.array(z.object({ satirId: KIMLIK, sevkEdilen: miktar.nullable(), yolda: miktar, fazla: fazlaOzeti.nullable().optional() })).optional(),
   })),
 });
 
