@@ -1664,6 +1664,43 @@ export function kendiHaldenHurda(hurda: bigint, kalan: bigint, gelenPayi: bigint
   return asan < kalan ? asan : kalan;
 }
 
+// 4866: istasyondaki hâlsiz (hammadde) satırlar işlere bölünür. Sahip, birlikte bölünmüş emirlerin (aile) kimliğidir. Pay işin satıra
+// getirdiği eksi harcadığıdır; işin kalan ihtiyacını (null: bilinmez, sınır yok) satırların toplamında bir kez aşar. Paylar satırda duranı
+// aşarsa eski iş önce alır; hiçbir işin payı olmayan kalan ortaktır.
+export interface HamSatir { anahtar: string; miktar: bigint; sahibi: number | null; netler: ReadonlyMap<number, bigint> }
+export interface HamPay { paylar: ReadonlyMap<number, bigint>; ortak: bigint }
+export function hamPaylari(satirlar: readonly HamSatir[], kalanIhtiyac: ReadonlyMap<number, bigint | null>): Map<string, HamPay> {
+  const kucuk = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+  const sinir = new Map(kalanIhtiyac);
+  const sinirdan = (is: number, m: bigint): bigint => {
+    const kalan = sinir.get(is) ?? null;
+    if (kalan === null) return m;
+    const al = kucuk(kalan, m);
+    sinir.set(is, kalan - al);
+    return al;
+  };
+  // İşin kendi lotu zaten yalnız onundur: ihtiyacını önce o karşılar.
+  for (const x of satirlar) if (x.sahibi !== null && x.miktar > 0n) sinirdan(x.sahibi, x.miktar);
+  const l = new Map<string, HamPay>();
+  for (const x of satirlar) {
+    let kalan = x.miktar > 0n ? x.miktar : 0n;
+    const paylar = new Map<number, bigint>();
+    if (x.sahibi !== null) {
+      l.set(x.anahtar, { paylar: new Map([[x.sahibi, kalan]]), ortak: 0n });
+      continue;
+    }
+    for (const [is, net] of [...x.netler].sort(([a], [b]) => a - b)) {
+      if (net <= 0n || kalan === 0n) continue;
+      const m = sinirdan(is, kucuk(net, kalan));
+      if (m === 0n) continue;
+      paylar.set(is, m);
+      kalan -= m;
+    }
+    l.set(x.anahtar, { paylar, ortak: kalan });
+  }
+  return l;
+}
+
 // Rezerve sınırı: emir statüdeki toplamdan başka emirlere ayrılanı kullanamaz; istenen bunun üstündeyse kalan kadarı.
 export function rezerveSiniri(toplam: bigint, digerlerine: bigint, istenen: bigint): bigint {
   const serbest = toplam - digerlerine;

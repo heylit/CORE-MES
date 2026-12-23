@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1816,4 +1816,43 @@ test('4825 fasonRedBolumleri: karar bekleyen düşülür, önce red dönen adım
   assert.deepEqual(fasonRedBolumleri(3n, 3n, [a(3n, 0n), a(3n, 2n)]), [1n, 2n]);
   assert.deepEqual(fasonRedBolumleri(1n, 9n, [a(3n, 1n)]), [0n], 'bekleyende başka işin parçası da varsa eksiye inmez');
   assert.deepEqual(fasonRedBolumleri(1n, 0n, []), []);
+  });
+
+describe('4866: hamPaylari', () => {
+  const satir = (anahtar: string, miktar: bigint, netler: [number, bigint][], sahibi: number | null = null): HamSatir => ({ anahtar, miktar, sahibi, netler: new Map(netler) });
+  const bol = (satirlar: HamSatir[], ihtiyac: [number, bigint | null][] = []) => [...hamPaylari(satirlar, new Map(ihtiyac))].map(([a, x]) => [a, [...x.paylar], x.ortak]);
+  test('pay getirilen eksi harcanandır; kalan ihtiyacı aşan ortaktır, ihtiyacı bilinmeyende sınır yoktur', () => {
+    assert.deepEqual(bol([satir('x', 9n, [[1, 4n]])], [[1, 4n]]), [['x', [[1, 4n]], 5n]]);
+    assert.deepEqual(bol([satir('x', 10n, [[1, 10n]])], [[1, 4n]]), [['x', [[1, 4n]], 6n]]);
+    assert.deepEqual(bol([satir('x', 10n, [[1, 10n]])], [[1, null]]), [['x', [[1, 10n]], 0n]]);
+    assert.deepEqual(bol([satir('x', 10n, [[1, 10n]])], [[1, 0n]]), [['x', [], 10n]]);
+  });
+  test('sınır satırlara bir kez dağılır; işin kendi lotu ihtiyacını önce karşılar', () => {
+    assert.deepEqual(bol([satir('x', 4n, [[1, 4n]]), satir('y', 4n, [[1, 4n]])], [[1, 6n]]), [['x', [[1, 4n]], 0n], ['y', [[1, 2n]], 2n]]);
+    assert.deepEqual(bol([satir('x', 4n, [[1, 4n]]), satir('y', 3n, [], 1)], [[1, 4n]]), [['x', [[1, 1n]], 3n], ['y', [[1, 3n]], 0n]]);
+  });
+  test('paylar duranı aşarsa eski iş önce alır; eksiye düşmüş işin payı yoktur', () => {
+    assert.deepEqual(bol([satir('x', 1n, [[1, 4n], [2, -3n]])]), [['x', [[1, 1n]], 0n]]);
+    assert.deepEqual(bol([satir('x', 5n, [[7, 4n], [3, 4n], [9, -3n]])]), [['x', [[3, 4n], [7, 1n]], 0n]]);
+    assert.deepEqual(bol([satir('x', -2n, [[1, 4n]])]), [['x', [], 0n]]);
+  });
+  test('rastgele hareketlerde paylar ile ortağın toplamı duran kadardır, hiçbiri eksi değildir', () => {
+    let tohum = 4866;
+    const sayi = (n: number): number => { tohum = (tohum * 1103515245 + 12345) % 2147483648; return tohum % n; };
+    const miktar = new Map([['x', 0n], ['y', 0n]]);
+    const netler = new Map([['x', new Map<number, bigint>()], ['y', new Map<number, bigint>()]]);
+    for (let i = 0; i < 200; i += 1) {
+      const [yer, emir, m] = [sayi(2) === 0 ? 'x' : 'y', sayi(4), BigInt(sayi(9) - 4)];
+      if (miktar.get(yer)! + m < 0n) continue;
+      miktar.set(yer, miktar.get(yer)! + m);
+      if (emir > 0) netler.get(yer)!.set(emir, (netler.get(yer)!.get(emir) ?? 0n) + m);
+      const l = hamPaylari(['x', 'y'].map((a) => ({ anahtar: a, miktar: miktar.get(a)!, sahibi: null, netler: netler.get(a)! })), new Map([[1, 5n], [2, null], [3, 2n]]));
+      for (const [a, p] of l) {
+        const paylar = [...p.paylar.values()];
+        assert.equal(paylar.reduce((t, x) => t + x, p.ortak), miktar.get(a));
+        assert.ok([...paylar, p.ortak].every((x) => x >= 0n));
+      }
+      assert.ok([...l.values()].reduce((t, p) => t + (p.paylar.get(3) ?? 0n), 0n) <= 2n);
+    }
+  });
 });
