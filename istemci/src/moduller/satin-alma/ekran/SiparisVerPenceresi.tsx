@@ -1,13 +1,14 @@
 import { useReducer, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dugme, Girdi, KalemTablosu, Pencere, Rozet, Secim, CokSatir, Simge, type KalemSutunu } from '../../../ortak/arayuz/index.ts';
-import { S, backend } from '../merkez/store.ts';
+import { S, backend, scheduleRender } from '../merkez/store.ts';
 import { CURRENCIES, type Currency, type PurchaseRequest, type Quote } from '../merkez/tipler.ts';
 import { awardOrders, supName } from '../merkez/calc.ts';
 import {
-  beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, type Baslik, type Kosul, type Pay, type Taslak,
+  beklenenTeslim, firmaSec, payEkle, paySil, siparisGovdesi, siparisOzeti, taslagiBirak, taslak, teslimYontemiYazildi, type Baslik, type Kosul, type Pay, type Taslak,
 } from '../merkez/siparis-satirlari.ts';
 import { siparisEmriAyari } from '../merkez/siparis-emri.ts';
+import { sekilElleYazildi } from '../merkez/teslim-sekli.ts';
 import { SIPARIS_PENCERESI, siparisVerKapat } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiAc, belgeEpostasiVar, belgePenceresiAc, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { siparisAc } from '../merkez/ui.ts';
@@ -119,6 +120,17 @@ function Govde({ r }: { r: PurchaseRequest }) {
   const cokFirma = firmalar.length > 1;
   const degis = (f: () => void) => { f(); yenile(); };
   const baslikYaz = (h: Baslik, alan: 'poNo' | 'orderDate' | 'teslimYeri' | 'tedarikciNotu' | 'icNot', v: string) => degis(() => { h[alan] = v; });
+
+  const yontemYaz = (yontem: 'firma_getirir' | 'biz_alacagiz') => {
+    const uyariVardi = t.yenilendi === true;
+    void backend.teslimYontemi(r.id, yontem).then((ok) => {
+      const guncel = S.requests[r.id];
+      if (!ok || !guncel) return;
+      teslimYontemiYazildi(guncel, uyariVardi);
+      // Çizim depodan istenir: bu bileşen kendini çizerse elinde hâlâ eski sürümlü talep vardır ve taslak geriye kurulur.
+      scheduleRender();
+    });
+  };
 
   const kaydet = () => {
     denendiYaz(true);
@@ -248,8 +260,10 @@ function Govde({ r }: { r: PurchaseRequest }) {
           onChange={(e) => baslikYaz(h, 'teslimYeri', e.target.value)} />
         <Secim etiket="Teslim yöntemi" value={r.teslimYontemi ?? 'firma_getirir'}
           secenekler={[{ deger: 'firma_getirir', baslik: 'Tedarikçi getirir' }, { deger: 'biz_alacagiz', baslik: 'Biz alacağız' }]}
-          onChange={(e) => { void backend.teslimYontemi(r.id, e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
-        <Girdi etiket="Teslim şekli" maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni} onChange={(e) => kosulYaz('teslimSekli', e.target.value)} />
+          onChange={(e) => { yontemYaz(e.target.value as 'firma_getirir' | 'biz_alacagiz'); }} />
+        <Girdi etiket="Teslim şekli" maxLength={40} className={dk('teslimSekli')} value={f.teslimSekli} placeholder="Örn. DAP" disabled={!!h.yeni}
+          {...(sekilElleYazildi(h.kosul?.teslimSekli, f.q?.deliveryTerm ?? '') ? { ipucu: 'Elle yazıldı; yöntem değişince değişmez.' } : {})}
+          onChange={(e) => kosulYaz('teslimSekli', e.target.value)} />
         <Sabit etiket="Beklenen teslim" deger={beklenenTeslim(t, h.quoteId) ? fmtDate(beklenenTeslim(t, h.quoteId)) : ''} />
       </Bolum>
     );

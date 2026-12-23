@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DELIVERY } from './constants.ts';
-import { teslimSekliSecenekleri } from './teslim-sekli.ts';
+import { sekilElleYazildi, teslimSekliSecenekleri, yonteminSekli } from './teslim-sekli.ts';
 
 describe('teslim şekli seçimi', () => {
   it('değer doluyken bile bütün seçenekler listede durur ve değer seçili gelir', () => {
@@ -16,6 +16,21 @@ describe('teslim şekli seçimi', () => {
   });
   it('boş değerde hiçbir seçenek seçili işaretlenmez', () => {
     expect(teslimSekliSecenekleri('')).not.toContain(' selected');
+  });
+});
+
+describe('teslim yönteminin şekli (4801)', () => {
+  it('teklifteki şekil yönteme uyuyorsa kalır, uymuyorsa yöntemin metni yazılır', () => {
+    expect(yonteminSekli('biz_alacagiz', 'DAP')).toBe(DELIVERY[1]);
+    expect(yonteminSekli('biz_alacagiz', '')).toBe(DELIVERY[1]);
+    expect(yonteminSekli('biz_alacagiz', DELIVERY[3]!)).toBe(DELIVERY[3]);
+    expect(yonteminSekli('firma_getirir', 'DAP')).toBe('DAP');
+    expect(yonteminSekli('firma_getirir', DELIVERY[1]!)).toBe('Fabrikamıza teslim');
+    expect(yonteminSekli('firma_getirir', '')).toBe('Fabrikamıza teslim');
+  });
+  it('yalnız kullanıcının kendi cümlesi elle yazılmış sayılır', () => {
+    expect(sekilElleYazildi('ORN rampada teslim', 'DAP')).toBe(true);
+    for (const x of [undefined, '', ' ', 'DAP', 'Fabrikamıza teslim', ...DELIVERY]) expect(sekilElleYazildi(x, 'DAP')).toBe(false);
   });
 });
 
