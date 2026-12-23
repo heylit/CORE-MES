@@ -31,4 +31,17 @@ describe('useCanliFarki', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(FARK_BEKLEME_MS); });
     expect(result.current).toMatchObject({ var: true, say: 0, farkli: false });
   });
+
+  it('4837: canlı sürüm değişince beklemeden yeniden okur', async () => {
+    vi.useFakeTimers();
+    const get = vi.spyOn(api, 'get').mockResolvedValue(CEVAP as never);
+    const c = {} as PlanlamaCalismasi;
+    const { result, rerender } = renderHook(({ s }) => useCanliFarki(c, s), { initialProps: { s: 3 } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    get.mockResolvedValue({ ...CEVAP, planSurumu: 4, ayni: true, yayinda: true, tasinan: 0, tezgah: 0 } as never);
+    rerender({ s: 4 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ farkli: false, yayinda: true, planSurumu: 4 });
+  });
 });

@@ -28,10 +28,10 @@ const komut = { degistir: () => false, geriAl: () => true, geriAlinabilir: () =>
 // Plan veriyle günceldir; bekleyen değişiklik gönderme düğmelerini kapatırdı.
 const guncelCalisma = () => { const c = ornekCalisma(); return c.plan ? { ...c, plan: { ...c.plan, dataVer: c.dataVer } } : c; };
 
-// Sunucu sıradaki cevabı verir; liste bitince kabul eder.
-function sunucu(retler: ApiHatasi[]) {
+// Sunucu sıradaki cevabı verir; liste bitince kabul eder. fark: canlıyla farkın cevabı (verilmezse okunamaz).
+function sunucu(retler: ApiHatasi[], fark?: () => Promise<unknown>) {
   const kalan = [...retler];
-  vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/surum' ? Promise.resolve({ planSurumu: 4, sonCanliyaAlma: null }) : Promise.reject(new Error('yok')))) as never);
+  vi.spyOn(api, 'get').mockImplementation(((yol: string) => (yol === '/plan/planlama-calismasi/canli-farki' && fark ? fark() : yol === '/plan/surum' ? Promise.resolve({ planSurumu: 4, sonCanliyaAlma: null }) : Promise.reject(new Error('yok')))) as never);
   return vi.spyOn(api, 'post').mockImplementation(((yol: string) => {
     if (yol === '/plan/planlama-calismasi/gonderme-onizlemesi') return Promise.resolve({ kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] });
     if (yol !== CANLI) return Promise.reject(new Error(`beklenmeyen istek ${yol}`));
@@ -105,6 +105,31 @@ describe('Kokpit Onay ve canlı: çalışma planı tek komutla canlıya alınır
     expect(govdeler(post)[2]).toMatchObject({ dortSaatGerekcesi: 'Acil sevkiyat' });
     expect(govdeler(post)[2]).not.toHaveProperty('planSurumu');
     expect(await screen.findByText(/^Plan canlıda:/)).toBeTruthy();
+  });
+
+  const FARK = { planSurumu: 3, ayni: false, yayinda: false, guncel: true, tasinan: 2, tezgah: 1, sira: 1, yeni: 0, eksik: 0, isler: [], yazilamaz: [] };
+  const YAYINDA = { ...FARK, planSurumu: 4, ayni: true, yayinda: true, tasinan: 0, tezgah: 0, sira: 0 };
+  it('4837: canlıya alınınca düğme fark okunana kadar kapalıdır; canlı plan bu çalışmaysa düğme kalkar, yerine plan canlıda yazar', async () => {
+    let coz: (v: unknown) => void = () => undefined;
+    const sonraki = new Promise((t) => { coz = t; });
+    const post = sunucu([], () => (govdeler(post).length === 0 ? Promise.resolve(FARK) : sonraki));
+    await canliyaAlBas();
+    expect(await screen.findByText(/^Plan canlıda:/)).toBeTruthy();
+    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Canlı planla fark okunuyor.')).toBeTruthy();
+    coz(YAYINDA);
+    expect(await screen.findByText(/Bu plan canlıda; gönderilecek yeni değişiklik yok\./)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Canlıya al' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Onaya gönder' })).toBeNull();
+    expect(govdeler(post)).toHaveLength(1);
+  });
+
+  it('4837: sıra canlıyla aynı ama çalışma sonradan değiştiyse (kilit, saat, ek mesai) düğme açık kalır', async () => {
+    sunucu([], () => Promise.resolve({ ...YAYINDA, planSurumu: 3, yayinda: false }));
+    sayfayiAc();
+    expect(await screen.findByText('Canlıyla aynı')).toBeTruthy();
+    expect((await acikDugme()).hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText(/Bu plan canlıda/)).toBeNull();
   });
 
   // Gönderilen plan artık onay bekleyenler listesindedir; sayfa o sekmeye geçer ve plan seçili gelir.

@@ -121,9 +121,9 @@ describe('atölye kuralları', () => {
   it('elle sıra listeyi sıralar; canlı farkı sunucunun kıyasından özetlenir (tezgâh, sıra, yeni, eksik)', () => {
     const { c, p, cx, h } = kur();
     expect(siparisler({ ...c, tpSira: ['3', '2', 'yok'] } as PlanlamaCalismasi, p, cx, h).map((s) => s.id)).toEqual(['3', '2']);
-    const r = { planSurumu: 4, ayni: false, guncel: true, tasinan: 3, tezgah: 1, sira: 2, yeni: 1, eksik: 1, isler: [], yazilamaz: ['x'] };
-    expect(canliFarkOzeti(r)).toEqual({ var: true, say: 5, farkli: true, tasinan: 3, yeni: 1 });
-    expect(canliFarkOzeti({ ...r, ayni: true, tasinan: 0, tezgah: 0, sira: 0, yeni: 0, eksik: 0 })).toEqual({ var: true, say: 0, farkli: false, tasinan: 0, yeni: 0 });
+    const r = { planSurumu: 4, ayni: false, yayinda: false, guncel: true, tasinan: 3, tezgah: 1, sira: 2, yeni: 1, eksik: 1, isler: [], yazilamaz: ['x'] };
+    expect(canliFarkOzeti(r)).toEqual({ var: true, say: 5, farkli: true, tasinan: 3, yeni: 1, yayinda: false, planSurumu: 4 });
+    expect(canliFarkOzeti({ ...r, ayni: true, yayinda: true, tasinan: 0, tezgah: 0, sira: 0, yeni: 0, eksik: 0 })).toEqual({ var: true, say: 0, farkli: false, tasinan: 0, yeni: 0, yayinda: true, planSurumu: 4 });
     expect(canliFarkOzeti({ ...r, planSurumu: 0 })).toEqual({ var: false, say: 0, farkli: true });
     expect(canliFarkOzeti(null)).toEqual({ var: false, say: 0, farkli: true });
   });

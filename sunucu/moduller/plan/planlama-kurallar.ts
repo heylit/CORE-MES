@@ -301,8 +301,9 @@ export function calismaFarki(
     tezgahta.set(kaynakKodu(i.kaynak), [...(tezgahta.get(kaynakKodu(i.kaynak)) ?? []), { i, canliAn: Math.min(...ayni.map((p) => Date.parse(p.baslangic))) }]);
   }
   for (const l of tezgahta.values()) {
-    const calismaSirasi = [...l].sort((p, q) => p.i.S - q.i.S || p.i.k.localeCompare(q.i.k));
-    const canliSirasi = new Map([...l].sort((p, q) => p.canliAn - q.canliAn || p.i.k.localeCompare(q.i.k)).map((x, n) => [x.i.k, n]));
+    // Çalışmada aynı anda başlayan işlerin (aynı kişide) kendi sırası yoktur; canlı onları art arda dizer, o diziliş fark değildir.
+    const canliSirasi = new Map([...l].sort((p, q) => p.canliAn - q.canliAn || p.i.S - q.i.S || p.i.k.localeCompare(q.i.k)).map((x, n) => [x.i.k, n]));
+    const calismaSirasi = [...l].sort((p, q) => p.i.S - q.i.S || canliSirasi.get(p.i.k)! - canliSirasi.get(q.i.k)!);
     const yerinde = enUzunArtan(calismaSirasi.map((x) => canliSirasi.get(x.i.k)!));
     calismaSirasi.forEach((x, n) => { if (!yerinde.has(n)) ekle(x.i.k, x.i.anahtar, 'sira'); });
   }
