@@ -40,6 +40,7 @@ export class KosuKaydi {
       roller: a.roller,
       senaryolar: a.senaryolar,
       sayac: bosSayac(),
+      ilerleme: {},
       model: { kip: a.model.kip, cagri: 0, ustSinir: a.model.ustSinir },
       ileti: null,
     };
@@ -62,6 +63,17 @@ export class KosuKaydi {
 
   gunBasladi(gun: number): void {
     this.ozet.gun = gun;
+    this.ozetYaz();
+  }
+
+  ilerlemeKur(beklenen: Readonly<Record<string, number>>): void {
+    this.ozet.ilerleme = Object.fromEntries(Object.entries(beklenen).map(([ad, n]) => [ad, { biten: 0, beklenen: n }]));
+    this.ozetYaz();
+  }
+
+  senaryoBitti(ad: string): void {
+    const i = this.ozet.ilerleme[ad];
+    if (i !== undefined) i.biten += 1;
     this.ozetYaz();
   }
 

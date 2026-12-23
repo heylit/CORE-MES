@@ -2,8 +2,8 @@
 
 const icerik = document.getElementById('icerik');
 const YENILEME_MS = 3000;
-const SONUC_ADI = { gecti: 'Geçti', dustu: 'Düştü', 'ara-sira': 'Ara sıra', baglanmamis: 'Bağlanmamış' };
-const SONUC_IKONU = { gecti: 'i-gecti', dustu: 'i-dustu', 'ara-sira': 'i-ara', baglanmamis: 'i-baglanmamis' };
+const SONUC_ADI = { gecti: 'Geçti', dustu: 'Düştü', 'ara-sira': 'Ara sıra', denenmedi: 'Denenmedi', baglanmamis: 'Bağlanmamış' };
+const SONUC_IKONU = { gecti: 'i-gecti', dustu: 'i-dustu', 'ara-sira': 'i-ara', denenmedi: 'i-denenmedi', baglanmamis: 'i-baglanmamis' };
 const DURUM_ADI = { kosuyor: 'Koşuyor', bitti: 'Bitti', durdu: 'Durdu' };
 
 let zamanlayici = null;

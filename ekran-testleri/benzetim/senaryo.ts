@@ -65,6 +65,8 @@ export interface SenaryoBaglami {
   bekle(rol: Hesap, ad: string, yontem: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', yol: string, beklenen: number, govde?: unknown): Promise<unknown>;
   // Aşama 2'de bağlanacak adım: hata sayılmaz, ayrı sayılır.
   baglanmamis(rol: Hesap, ad: string, neden: string): void;
+  // Sınanacak kayıt bulunamadı: hata sayılmaz ama koşu da yeşil olmaz.
+  denenmedi(rol: Hesap, ad: string, neden: string): void;
 }
 
 export interface Senaryo {
@@ -72,6 +74,8 @@ export interface Senaryo {
   roller: readonly Hesap[];
   // Bir günde aynı anda koşan kopya sayısı (eşzamanlı kullanıcı). Varsayılan 1.
   kopya?: number;
+  // Akışın sonunu gösteren adım. O kopyada hiç koşmadıysa senaryonun kalanı "denenmedi" yazılır; yarıda kalan akış yeşil görünmez.
+  sonAdim?: (kopya: number) => string;
   kos(b: SenaryoBaglami): Promise<void>;
 }
 

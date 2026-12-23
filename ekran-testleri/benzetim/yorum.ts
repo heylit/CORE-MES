@@ -16,7 +16,7 @@ export function yorumIstemi(ozet: KosuOzeti, adimlar: readonly AdimSatiri[]): st
     '"Bağlanmamış" adımlar bilinen eksiktir; hata sayma, yalnız sayısını an.',
     '',
     `Koşu ${ozet.kosuId}, taban ${ozet.taban ?? 'bilinmiyor'}, tohum ${String(ozet.tohum)}, ${String(ozet.gun)}/${String(ozet.gunSayisi)} gün, durum ${ozet.durum}.`,
-    `Sayaç: geçti ${String(ozet.sayac.gecti)}, düştü ${String(ozet.sayac.dustu)}, ara sıra ${String(ozet.sayac['ara-sira'])}, bağlanmamış ${String(ozet.sayac.baglanmamis)}.`,
+    `Sayaç: geçti ${String(ozet.sayac.gecti)}, düştü ${String(ozet.sayac.dustu)}, ara sıra ${String(ozet.sayac['ara-sira'])}, denenmedi ${String(ozet.sayac.denenmedi)}, bağlanmamış ${String(ozet.sayac.baglanmamis)}.`,
     '',
     `Düşen ve ara sıra düşen adımlar (${String(secilen.length)}/${String(ilgili.length)}):`,
     ...(secilen.length === 0 ? ['- yok'] : secilen),

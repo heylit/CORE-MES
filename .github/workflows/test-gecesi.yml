@@ -1,0 +1,107 @@
+name: test-gecesi
+
+# Test robotu (ADR 0019, kart 4861) her gece ana dalda, boş veritabanı ve örnek veriyle bütün rollerin işini baştan sona yapar.
+# Birleştirmeyi durdurmaz; sonuç koşunun özet sayfasındadır. Düşen ya da denenmeyen adım varsa iş kırmızı olur. İstenince elle de başlar.
+on:
+  schedule:
+    # Her gece 01:47 UTC (tesis saatiyle 04:47): iş günü başlamadan sonuç hazırdır.
+    - cron: '47 1 * * *'
+  workflow_dispatch:
+    inputs:
+      gun:
+        description: 'Kaç iş günü koşsun (1-22)'
+        default: '5'
+      tohum:
+        description: 'Tohum (boşsa koşu numarası; düşen koşuyu yinelemek için raporundaki sayı)'
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  TMIV2_ORTAM: test
+  TMIV2_PORT: 4100
+  TMIV2_PG_HOST: 127.0.0.1
+  TMIV2_PG_PORT: 5432
+  TMIV2_PG_USER: tmiv2_uygulama
+  TMIV2_PG_PASSWORD: tmiv2-uygulama
+  TMIV2_PG_GOC_USER: tmiv2_goc
+  TMIV2_PG_GOC_PASSWORD: tmiv2-goc
+  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_TEST_DATABASE: tmiv2_test
+  TMIV2_PG_BAGLANTI_SURE_MS: 5000
+  TMIV2_PG_SORGU_SURE_MS: 10000
+  TMIV2_PG_OKUMA_SURE_MS: 5000
+  TMIV2_PG_HAVUZ: 30
+  TMIV2_PG_KILIT_SURE_MS: 5000
+  TMIV2_PG_BOS_TX_SURE_MS: 30000
+
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+      TMIV2_EKRAN_TARAYICI: /usr/bin/google-chrome
+      TMIV2_ROBOT_GUN: ${{ inputs.gun || '5' }}
+      TMIV2_ROBOT_TOHUM: ${{ inputs.tohum || github.run_number }}
+      TMIV2_ROBOT_SONUC: /tmp/tmiv2-robot
+    services:
+      postgres:
+        image: mirror.gcr.io/library/postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tmiv2
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: paketler
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.paketler.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Veritabanı kullanıcılarını aç
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      - run: npm run goc
+      - run: npm run ekran:hazirla
+      - run: npm run derle:istemci
+      # Süre dolarsa ya da robot çökerse sonraki adım yarım koşuyu "tamamlanmadı" diye yazar.
+      - name: Robot
+        timeout-minutes: 40
+        run: npm run robot > /tmp/robot-cikti.txt 2>&1 || { tail -n 40 /tmp/robot-cikti.txt; exit 1; }
+      - name: Rapor
+        if: always()
+        run: |
+          kod=0
+          node ekran-testleri/benzetim/rapor.ts "$TMIV2_ROBOT_SONUC" > /tmp/rapor.md || kod=$?
+          cat /tmp/rapor.md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$kod"
+      - name: Koşu klasörü
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-kosusu
+          path: /tmp/tmiv2-robot
+          if-no-files-found: ignore
+          retention-days: 14

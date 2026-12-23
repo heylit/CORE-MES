@@ -6,6 +6,12 @@ ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu d
 1. Boş test veritabanı (`TMIV2_PG_DATABASE`), `TMIV2_ORTAM=gelistirme` ya da `test`.
 2. `npm run goc`, `npm run ekran:hazirla`, `npm run derle:istemci`.
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
+4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun tablosu. Yeşil olmayan koşuda çıkış kodu 1.
+
+Her gece ana dalda kendiliğinden koşar (`.github/workflows/test-gecesi.yml`); GitHub'da "Run workflow" ile elle de başlar. Aynı
+veritabanında ikinci koşuya başka tohum verin: aynı tohum aynı kodları üretir ve kayıtlar çakışır.
+
+`.env` varsa bütün ayarlar (robotunkiler de) yalnız ondan okunur, yoksa süreç ortamından.
 
 Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2_ROBOT_TOHUM`, `TMIV2_ROBOT_GUN` (varsayılan 22),
 `TMIV2_ROBOT_ESZAMANLI` (aynı anda iş, varsayılan 4), `TMIV2_ROBOT_SENARYO` (virgüllü ad süzgeci),
@@ -17,7 +23,8 @@ Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2
 - `adimlar.jsonl`: her adım bir satır (gün, rol, senaryo, adım, sonuç, süre, istek, beklenen/gelen, ileti, ek).
 - `yorum.md`: model açıksa koşu sonu yorumu. `ekler/`: ekran görüntüsü ve iz.
 
-Sonuçlar: `gecti`, `dustu`, `ara-sira` (yan etkisiz adım ilk denemede düştü, ikincisinde geçti), `baglanmamis` (Aşama 2'de bağlanacak; hata değil).
+Sonuçlar: `gecti`, `dustu`, `ara-sira` (yan etkisiz adım ilk denemede düştü, ikincisinde geçti), `denenmedi` (denetlenecek
+kayıt yoktu, kaydın yalnız bir bölümü okundu ya da akış bu adıma varmadan durdu; geçti sayılmaz), `baglanmamis` (Aşama 2'de bağlanacak; hata değil).
 
 ## Senaryo yazmak
 - `senaryolar/<ad>.ts`, `export default senaryo({ ad, roller, kopya, kos })`. Liste yoktur; dosya bulunur.
@@ -25,3 +32,6 @@ Sonuçlar: `gecti`, `dustu`, `ara-sira` (yan etkisiz adım ilk denemede düştü
 - Veri `b.rastgele.kod('firma')` gibi BNZ- önekli üretilir; gerçek ad, parça no, firma yazılmaz.
 - Yazma adımı yeniden denenmez; tekrarlanabilir olan yalnız okumadır.
 - Bağlanmamış adım `b.baglanmamis(rol, ad, '<borç maddesi>')` ile işaretlenir.
+- Sonu olan akış `sonAdim` ile son adımının adını verir; o adıma varılmazsa kalan `denenmedi` yazılır.
+- Sınanacak kayıt yoksa `b.denenmedi(rol, ad, neden)`; sessizce dönülmez.
+- Kural reddi (409, 422) eşzamanlılık sayılıp geçilmez: beklenen ret nedeni cevaptan ayrıca aranır.

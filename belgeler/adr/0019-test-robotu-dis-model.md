@@ -30,3 +30,20 @@ bir aylık kullanım bir saat içinde koşmalı. Yorum dil modeli ister. CLAUDE.
 - Saat ileri alınmaz: "gün" döngü adımıdır; saate bağlı işler bu aşamada sınanmaz (gerçek saat kaydırma ayrıca sorulur).
 - Keşif kipi (model sıradaki adımı seçer, adımı robotun kendi Playwright kodu atar) ayrı yamadır; Playwright MCP girmez (karar 179 c).
 - DOĞRULANMADI: aboneliğin otomatik `claude -p` kullanımına kullanım şartlarının izin verdiği.
+
+## Ek 1 (23.12.2026, kart 4861): gece koşusu ve denetçinin veritabanını okuması
+
+Kullanıcı kararı: 4861 "a Hepsi kurulsun"; bu ek ve iş akışı için onay aynı gün yazıldı. "Günde bir ya da istendiğinde" sıklığı da oradandır.
+
+1. **Takvim.** `.github/workflows/test-gecesi.yml` robotu her gece ana dalda, boş veritabanı ve örnek veriyle koşar; elle de başlatılır.
+   Model bu koşuda kapalıdır, anahtar verilmez. İş akışı birleştirmenin koşulu değildir: önce yalnız haber verir, sürümü durduran bir
+   kapıya dönmesi ayrıca sorulur.
+2. **Yeşil ne demektir.** Koşu ancak her senaryo sona vardıysa, hiçbir adım düşmediyse ve her denetim gerçekten kayıt gördüyse geçer.
+   Boş veri, yarım okunan liste ya da varılmayan adım `denenmedi`, yarıda kesilen koşu `tamamlanmadı` yazılır; ikisi de geçti sayılmaz.
+3. **Denetçi veritabanını salt okunur okur.** Senaryolar kara kutu kalır: yalnız uçları çağırır, SQL yazmaz. Yalnız denetçi (gün sonu
+   ve senaryo sonu kuralları), uygulamanın ekranına ve uçlarına güvenmeden kayıtları kendi sorgusuyla sayar. Ayrı bir veritabanı
+   kullanıcısıyla bağlanır; bu kullanıcının yalnız okuma hakkı vardır, yazmayı veritabanı reddeder. Kullanıcı yalnız robotun geçici
+   veritabanında açılır; kurulum betiği (`araclar/vt/kurulum.sql`) ve canlı bundan etkilenmez.
+4. **Yalnız yerel.** Robot, `TMIV2_PG_HOST` bu makineyi göstermiyorsa sunucuyu açmadan durur (madde 3'teki ortam engeline ektir).
+
+Vazgeçilen: denetçinin de uçlardan okuması. Uç ile ekran aynı yanlış sorguyu paylaştığında yanlış sayı iki yerde de aynı görünür.

@@ -1,8 +1,14 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
+import { GOC_KIMLIGI, ortamiYukle } from '../../araclar/ortam.ts';
+import { kosuEngeli } from './ayar.ts';
 import temel from '../playwright.config.ts';
 import { CALISMA_KLASORU } from '../yollar.ts';
+
+// `.env` varsa robotun ayarları da ondan okunur; yoksa süreç ortamından. Engel, sunucu açılmadan önce sorulur.
+ortamiYukle(fileURLToPath(new URL('../../', import.meta.url)), process.env, undefined, GOC_KIMLIGI);
+kosuEngeli(process.env);
 
 // Test robotu ayrı yapılandırmayla koşar: `npm run ekran` ona hiç dokunmaz. Oturumlar ekran testlerinin kurulumundan gelir;
 // hazırlık aynıdır (npm run goc, npm run ekran:hazirla, npm run derle:istemci). Robot sonucu TMIV2_ROBOT_SONUC'a yazar.

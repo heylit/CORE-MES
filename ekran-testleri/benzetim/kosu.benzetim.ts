@@ -83,5 +83,5 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
     const cevap = await model.sor(yorumIstemi(kayit.ozet, adimlar));
     kayit.yorumYaz('metin' in cevap ? cevap.metin : `Yorum alınamadı: ${cevap.hata}\n`);
   }
-  console.log(`Geçti ${String(kayit.ozet.sayac.gecti)}, düştü ${String(kayit.ozet.sayac.dustu)}, ara sıra ${String(kayit.ozet.sayac['ara-sira'])}, bağlanmamış ${String(kayit.ozet.sayac.baglanmamis)}`);
+  console.log(`Geçti ${String(kayit.ozet.sayac.gecti)}, düştü ${String(kayit.ozet.sayac.dustu)}, ara sıra ${String(kayit.ozet.sayac['ara-sira'])}, denenmedi ${String(kayit.ozet.sayac.denenmedi)}, bağlanmamış ${String(kayit.ozet.sayac.baglanmamis)}`);
 });
