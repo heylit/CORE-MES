@@ -36,6 +36,8 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
   });
   kayit.ilerlemeKur(Object.fromEntries(secilen.map((s) => [s.ad, 1])));
   console.log(`Koşu klasörü: ${kayit.klasor}`);
+  // Denetçinin kaydı olmayan kuralı raporda "denenmedi" durur ama turu düşürmez: kısa turda geri alma gibi işler hiç yapılmaz.
+  let denenmedi = 0;
   const i = istemciAc(playwright);
   const denetci = await denetciAc(process.env);
   try {
@@ -53,11 +55,13 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     }
     await yetkinlikVer(i, kurulumlar.flatMap((k) => k.tesisler));
     await planlamaKaydiAc(i, bugun);
-    await Promise.all(kurulumlar.map(async ({ senaryo, kurulum, tesisler }) => {
+    const denenmeyenler = await Promise.all(kurulumlar.map(async ({ senaryo, kurulum, tesisler }) => {
       const sahne = new Sahne({ senaryo, kayit, tarayici: browser, playwright, kurulum, tesisler });
       if (!await sinirli(sahne.kos(), SENARYO_SURESI)) await sahne.kapat(`süre doldu (${String(SENARYO_SURESI / 60_000)} dk)`);
       kayit.senaryoBitti(senaryo.ad);
+      return sahne.denenmedi;
     }));
+    denenmedi = denenmeyenler.reduce((a, b) => a + b, 0);
     await denetle({ kayit, denetci, gun: 1, an: 'her-adim' });
     kayit.bitir('bitti');
   } catch (h) {
@@ -68,6 +72,6 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     await i.kapat();
   }
   const { sayac } = kayit.ozet;
-  console.log(`Geçti ${String(sayac.gecti)}, düştü ${String(sayac.dustu)}, denenmedi ${String(sayac.denenmedi)}`);
-  expect({ dustu: sayac.dustu, denenmedi: sayac.denenmedi }).toEqual({ dustu: 0, denenmedi: 0 });
+  console.log(`Geçti ${String(sayac.gecti)}, düştü ${String(sayac.dustu)}, denenmedi ${String(sayac.denenmedi)} (senaryolarda ${String(denenmedi)})`);
+  expect({ dustu: sayac.dustu, denenmedi }).toEqual({ dustu: 0, denenmedi: 0 });
 }
