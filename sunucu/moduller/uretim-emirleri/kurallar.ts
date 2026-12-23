@@ -2108,6 +2108,18 @@ export function adimOnculleri<T extends OnculluAdim>(adimlar: readonly T[], adim
   });
 }
 
+// 4852: verilen adımı doğrudan ya da arada başka adımla bekleyen adımların hepsi.
+export function adimArdillari<T extends OnculluAdim>(adimlar: readonly T[], adimId: number): number[] {
+  const gelen = new Set([adimId]);
+  const ardil: number[] = [];
+  for (const a of [...adimlar].sort((x, y) => x.sira - y.sira)) {
+    if (gelen.has(a.id) || !adimOnculleri(adimlar, a).some((o) => gelen.has(o.adim.id))) continue;
+    gelen.add(a.id);
+    ardil.push(a.id);
+  }
+  return ardil;
+}
+
 // 1346: fason adımı gidişe sırası gelince açılır. Öncül listeli (dallı) adımda öncüllerin hepsi bitince; paralel daldaki adım beklenmez.
 // Listesi null olan eski emirde sıradaki iş emri kuralı (siradakiIsEmri) aynen kalır.
 export function fasonSirasindaMi<T extends OnculluAdim & { durum: IsEmriDurumu }>(adimlar: readonly T[], adim: T): boolean {

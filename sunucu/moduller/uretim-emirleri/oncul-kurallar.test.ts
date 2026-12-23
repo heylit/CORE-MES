@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, raftakiHatali, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
+  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, raftakiHatali, adimArdillari, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
 } from './kurallar.ts';
 import type { OnculluAdim, ParalelAdim } from './kurallar.ts';
 
@@ -136,6 +136,13 @@ describe('1257 a: dal çarpanı', () => {
     assert.equal(adimKalani(10, s), 2);
     assert.equal(adimKalani(10, { ...s, hataliEmirde: 1 }), 1);
     assert.equal(adimKalani(4, s), 0);
+  });
+
+  test('4852: adımın ardılları aradaki adımlarla sürer; öteki dal ve öncekiler gelmez', () => {
+    const dali = (id: number) => ({ id, tur: 'bekleyen' as const, devirAdedi: null });
+    const a = [adim(1, { onculler: [] }), adim(2, { onculler: [dali(10)] }), adim(3, { onculler: [] }), adim(4, { onculler: [dali(20), dali(30)] }), adim(5, { onculler: [dali(40)] })];
+    assert.deepEqual([adimArdillari(a, 10), adimArdillari(a, 30), adimArdillari(a, 50)], [[20, 40, 50], [40, 50], []]);
+    assert.deepEqual(adimArdillari([adim(3), adim(1), adim(2)], 10), [20, 30], 'listesiz emir, sırasız gelse de');
   });
 
   describe('4826: rafta duran hatalı parça', () => {
