@@ -8,6 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { acikSiparisSatirlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { denetimYaz } from '../denetim/disari.ts';
+import { siparisOdemePlaniYaz, siparisPlanlari } from '../finans/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -90,6 +91,41 @@ describe('stok mal kabulde teslim sipariş biriminde (gerçek PostgreSQL)', () =
     assert.equal(await stok(m), 5);
     assert.deepEqual(await teslimler(ss), [[240, 10], [-240, -10], [120, 5]]);
     assert.equal(Number(await kalan(ss)), 120);
+  });
+
+  test('4853: kalanı kapatılmış siparişin belgesi düzeltilince ödeme planı ve vadesi kalır, karne günü malın geldiği gündür; yeni satırda hata olursa hiçbiri değişmez', async () => {
+    const sh = o().sahip;
+    const m = await kart({ birim: 'adet' });
+    const ss = await siparisSatiri(m, '10', 'adet');
+    const { t, tk } = (await sh.tek<{ t: string; tk: string }>('SELECT talep_id AS t, teklif_id AS tk FROM satin_alma_siparis_satiri WHERE id = $1', [ss]))!;
+    const firma = (await sh.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Celik 4853', 'tedarikci', $1) RETURNING id", [kisi]))!.id;
+    await sh.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1)', [firma]);
+    await sh.sorgu('UPDATE satin_alma_teklif SET firma_id = $3, vade_gun = 30 WHERE talep_id = $1 AND id = $2', [t, tk, firma]);
+    await sh.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) SELECT talep_id, teklif_id, kalem_id, 10 FROM satin_alma_siparis_satiri WHERE id = $1', [ss]);
+    await sh.sorgu("UPDATE satin_alma_siparis SET siparis_tarihi = '2026-10-20', beklenen_teslim = '2026-11-05' WHERE talep_id = $1 AND teklif_id = $2", [t, tk]);
+    await o().vt.tx((db) => siparisOdemePlaniYaz(db, kisi, { siparis: { talepId: t, teklifId: tk }, siparisNo: 'ORN-4853', firmaId: firma, paraBirimi: 'TRY', kaynak: 'otomatik',
+      satirlar: [{ tur: 'vade', vade: '2026-12-05', yontem: 'banka', tutar: '100' }] }));
+    const durum = async () => ({
+      plan: (await o().vt.tx((db) => siparisPlanlari(db, [{ talepId: t, teklifId: tk }]))).get(`${t}:${tk}`)?.satirlar.map((x) => [x.vade, Number(x.tutar)]) ?? [],
+      karne: (await sh.tek<{ gun: string }>('SELECT teslim_gunu::text AS gun FROM musteri_tedarikci_karne_olayi WHERE anahtar = $1', [`siparis-satiri:${ss}`]))?.gun ?? null,
+    });
+    const c = await kabul(m, ss, '4');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await sh.tx(async (db) => {
+      await db.sorgu('ALTER TABLE satin_alma_teslim DISABLE TRIGGER USER');
+      await db.sorgu("UPDATE satin_alma_teslim SET zaman = '2026-11-02T09:00:00+03:00' WHERE siparis_satiri_id = $1", [ss]);
+      await db.sorgu('ALTER TABLE satin_alma_teslim ENABLE TRIGGER USER');
+    });
+    await sh.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_kayit_no = '4853', logo_gonderim_zamani = now(), logo_kapatma_durumu = 'gonderildi' WHERE talep_id = $1 AND teklif_id = $2", [t, tk]);
+    const d = await post(`/stok/mal-kabuller/${c.govde.belge!.id}/duzelt`, { satirlar: [{ malzemeId: m, miktar: '5', siparisSatirId: ss }] });
+    assert.equal(d.durum, 200, JSON.stringify(d.govde));
+    const dogru = { plan: [['2026-12-02', 60]], karne: '2026-11-02' };
+    assert.deepEqual(await durum(), dogru);
+    assert.equal(await stok(m), 5);
+    // İkinci satır reddedilir (olmayan malzeme): geri alma da yazılmamış sayılır.
+    const r = await post(`/stok/mal-kabuller/${d.govde.belge!.id}/duzelt`, { satirlar: [{ malzemeId: m, miktar: '6', siparisSatirId: ss }, { malzemeId: 2147483000, miktar: '1' }] });
+    assert.equal(r.durum, 400, JSON.stringify(r.govde));
+    assert.deepEqual([await durum(), await teslimler(ss)], [dogru, [[4, null], [-4, null], [5, null]]]);
   });
 
   test('tartılan kg yazıldıysa teslim odur; aynı birimde stok karşılığı yazılmaz', async () => {

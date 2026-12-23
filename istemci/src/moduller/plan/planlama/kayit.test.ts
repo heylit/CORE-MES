@@ -396,6 +396,21 @@ describe('bekleyen değişiklikler (755 a)', () => {
     expect(b.calisma.w.sure).toBe(calisma().w.sure);
   });
 
+  it('4836: birden çok kilidi kaydıran komut tek geri alma adımıdır; Geri al hepsini eski saatine döndürür, önceki adımlar eskimez', () => {
+    const once = { 'S1.a1': { m: 'M1', S: 8 }, 'S1.a2': { m: 'M1', S: 10 }, 'S1.a3': { m: 'M1', S: 12 } };
+    const { y: a } = kur({ calisma: { ...calisma(), locks: once } });
+    a.degistir('Ağırlık değişti', (t) => { t.w.sure = 5; });
+    a.komutBasladi('Kilitli adımlar kaydırıldı');
+    const okunan = structuredClone(a.calisma);
+    okunan.locks = { 'S1.a1': { m: 'M1', S: 20 }, 'S1.a2': { m: 'M1', S: 22 }, 'S1.a3': { m: 'M1', S: 24 } };
+    okunan.dataVer = a.calisma.dataVer + 1;
+    const { y: b } = kur({ calisma: okunan, surum: 9, gecmis: a.gecmis() });
+    expect(b.geriAdimlari().map((g) => g.ne)).toEqual(['Kilitli adımlar kaydırıldı', 'Ağırlık değişti']);
+    expect(b.gecmis().geri.some((g) => g.eski === true)).toBe(false);
+    expect(b.geriAl()).toBe(true);
+    expect(b.calisma.locks).toEqual(once);
+  });
+
   it('2791: komut adımı yalnız komutun alanlarına bakar; yeniden okunan kayıttaki başka fark (sessiz yazma, birleşme) adım olmaz', () => {
     const { y: a } = kur();
     a.komutBasladi('İş taşındı');

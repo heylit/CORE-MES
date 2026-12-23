@@ -130,6 +130,12 @@ describe('4637 F (D4): bekleyen malzeme', () => {
     fireEvent.click(within(bolum).getByRole('button', { name: 'Teslim et' }));
     expect(screen.getByText('sepetler 7 42').dataset['once'], '4698: Teslim et çıkanı başta açar').toBe('cikan');
   });
+  it('4762: şartlı parça kendi satırında rozetiyle durur; kalite kararı bekleyen satırda Teslim et yoktur', () => {
+    durum.sepet = { ...SEPET, gelen: { bekleyen: [], yolda: [] }, cikan: [satir({ miktar: '9.000' }), satir({ miktar: '1.000', kaliteDurumu: 'sartli' }), satir({ miktar: '2.000', kaliteDurumu: 'karar_bekliyor' })] };
+    render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);
+    const satirlar = within(screen.getByRole('region', { name: 'Bekleyen malzeme' })).getAllByRole('row').slice(1).map((r) => Array.from(r.querySelectorAll('td')).slice(2).map((td) => td.textContent));
+    expect(satirlar).toEqual([['ORN-PRC-1', '9', '—', 'Teslim et'], ['ORN-PRC-1 Şartlı', '1', '—', 'Teslim et'], ['ORN-PRC-1 Karar bekliyor', '2', '—', '']]);
+  });
   it('4698: teslim alınıp burada bekleyen girdi çıkan satırı değildir', () => {
     durum.sepet = { ...SEPET, cikan: [satir({ miktar: '8.000', koken: 'teslim' })] };
     render(<BekleyenMalzeme istasyon="IST-1" emirId={42} />);

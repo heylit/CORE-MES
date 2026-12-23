@@ -121,6 +121,7 @@ const BEKLENEN: BeklenenYetkiler = {
   'POST /plan/planlama-calismasi/taslaktan-yaz': 'recete-rota.yaz',
   'POST /plan/planlama-calismasi/geri-al': 'recete-rota.yaz',
   'POST /plan/planlama-calismasi/is-tasi': 'plan.yaz',
+  'POST /plan/planlama-calismasi/isleri-kaydir': 'plan.yaz',
   'GET /plan/planlama-calismasi/is-tasi-onizlemesi': 'plan.yaz',
   'POST /plan/planlama-calismasi/plana-al': 'plan.yaz',
   'GET /plan/planlama-calismasi/plana-al-onizlemesi': 'plan.yaz',

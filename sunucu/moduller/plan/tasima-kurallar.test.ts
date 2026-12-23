@@ -154,6 +154,11 @@ describe('elle taşımada itme (2790, 2794)', () => {
     const r = tasimaItmesi(g, 'E1.10', 'M1', 6);
     assert.deepEqual(ozet(r), { 'E1.10': ['M1', 6, 'tasinan'], 'E1.30': ['M2', 34, 'itilen'] });
     assert.equal(r.ileti, 'OP 30 ileri itildi; OP 20 fason; süresi plan uygulanınca yeniden hesaplanır.');
+    // 4836: ardından gelen taşımanın hesabı kaymış fason adımı ve ilk devir partisini de görür.
+    const fason = r.gecerli ? r.yerler?.find((y) => y.isId === 'E1.20') : undefined;
+    const onceki = r.gecerli ? r.yerler?.find((y) => y.isId === 'E1.10') : undefined;
+    assert.ok(fason && onceki);
+    assert.deepEqual([fason.S, fason.C, fason.lot1], [onceki.C, onceki.C + 24, onceki.C + 24]);
   });
 
     test('Atölye N1: taşınan iş donuk bölgede başka işin yerine girerse operatör listesinin değiştiği söylenir', () => {

@@ -20,6 +20,8 @@ export { durumMetni, useIsMalzemeDurumu, useIsMalzemeleri, type IsMalzemeDurumu,
 export { buradaUretilen, CikanSepet, IstasyonSepetleri, useAdimMalzemeSayilari, useIstasyonSepetiSayilari, useIstasyonSepetleri, type AdimMalzemeSayilari } from './IstasyonSepetleri.tsx';
 export { EtiketSatiri } from './IstasyonEtiketleri.tsx';
 export { adetMetni } from './parca-adedi.ts';
+export { KaliteRozeti } from './ortak.tsx';
+export { satirAnahtari, teslimeUygun } from './sepet-kalitesi.ts';
 // Terminalin sayımı ve bitirmesi stoğu sunucuda değiştirir: sepet, girdi ve etiket sayıları, bir stok komutundan sonraki gibi yeniden okunur.
 export function useTerminalStokunuYenile(): () => void {
   const istemci = useQueryClient();

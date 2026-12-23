@@ -1872,6 +1872,8 @@ export const istasyonSepetiCevabi = z.object({
     malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), partiId: z.number().int().nullable(), partiEtiketi: z.string().nullable(),
     // miktar serbest olandır; yolda, gönderilip henüz alınmamış ve burada ayrılmış miktardır (kart #1410).
     statuId: z.number().int().nullable(), miktar: ondalikMetinSemasi, yolda: ondalikMetinSemasi, uretimEmriId: z.number().int().nullable(),
+    // Serbest satırda gelmez. Aynı lotun serbest ve şartlı parçası iki ayrı satırdır; gönderim satırın kalitesiyle yazılır.
+    kaliteDurumu: z.enum(KALITE_DURUMLARI).optional(),
     // 4494 D1: satırın emrinin numarası (Okut > Teslim et seçeneğinde yazılır); emirsiz satırda null.
     emirNo: z.string().nullable().optional(),
     // 4652 D3: emrin ürününün adı; satır emirsizse ya da satırın malzemesi zaten ürünse gelmez.
@@ -1949,6 +1951,8 @@ export const sepettenCekGovdesi = z.object({
   kaynakKimligi: z.string().trim().min(3).max(120),
   // 4481 D2: emirsiz partinin aynı satırı birden çok emrin rezervine bölünür; çekilen pay satırın emriyle seçilir. Verilmezse ilk satır.
   uretimEmriId: kimlik.nullable().optional(),
+  // Verilmezse serbest satır çekilir; karar bekleyen ve red parça çekilmez.
+  kaliteDurumu: z.enum(['serbest', 'sartli']).optional(),
 });
 export type SepettenCekGovdesi = z.input<typeof sepettenCekGovdesi>;
 

@@ -225,6 +225,14 @@ describe('arkon eksik iş olayları (gerçek PostgreSQL)', () => {
     const acikHatirlatma = await o().sahip.tek<{ n: number }>(
       "SELECT count(*)::int AS n FROM bildirim_kaydi WHERE tur = 'arkon.plansiz-is' AND yapildi IS NULL");
     assert.equal(acikHatirlatma?.n, 0);
+    // Yeniden kayıtsız kalan istasyonun son girişi de o yazılan sayımdır, parçanın ayrıldığı gün değil. Hesap geri alınır.
+    await assert.rejects(o().vt.tx(async (db) => {
+      await eksikIsleriYenile(db, simdi + 72 * SAAT);
+      const olay = await db.tek<{ ms: number }>(
+        "SELECT (extract(epoch FROM dayanak_ani) * 1000)::float8 AS ms FROM arkon_eksik_is_olayi WHERE tur = 'kayitsiz-gun' AND konu_id = $1 AND kapanis IS NULL", [istasyonId]);
+      assert.equal(olay?.ms, simdi - 26 * SAAT);
+      throw new Error('geri al');
+    }), /^Error: geri al$/);
   });
 
   test('AR-EK-8: sıra dışı başlayan adım, önceki adımın sayımı yetişene kadar açıktır; değer sayılmamış en az adettir; ayar kapanınca kapanır', async () => {

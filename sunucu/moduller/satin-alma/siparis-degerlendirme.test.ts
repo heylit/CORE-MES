@@ -15,7 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { BILDIRIM_TURLERI } from '#paylasilan/sozlesme/bildirim.ts';
-import { siparisAnlikPuanlari, siparisLogoSonucu, teslimGeriAl, teslimIsle } from './disari.ts';
+import { siparisAnlikPuanlari, siparisLogoSonucu, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl } from './disari.ts';
 import { degerlendirilmisSiparisVar, siparisiLogodanIsaretle } from './sorgular.ts';
 
 // 4509 D2: sipariş değerlendirmesi uçları (gerçek PostgreSQL): bekliyor koşulları, puan, düzeltme ve sürüm, retler, yetki, Geçmiş, anlık puan.
@@ -94,6 +94,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
   const depocu = (): Kullanici => ({ id: kisi.satinalma!, ad: 'Deneme depo', islemler: [] });
   const teslimEt = (siparisSatirId: number, miktar: string) =>
     vt().tx((db) => teslimIsle(db, depocu(), { siparisSatirId, miktar, malKabulSatirId: ++malKabul }));
+  const geriAl = (malKabulSatirId: number) => vt().tx(async (db) => teslimDuzeltmesiniBitir(db, depocu(), await teslimleriGeriAl(db, depocu(), [malKabulSatirId])));
   // Kalanı kapatma yalnız Logo'ya gitmiş siparişte: Logo sonucu doğrudan yazılır.
   let logoNo = 45090;
   const logoyaGitti = (id: number, satirlar: number[]) => {
@@ -233,7 +234,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
     await teslimEt(satirlar[0]!, '10');
     await teslimEt(satirlar[1]!, '4');
     tamam(await degerlendir(c.sa, id, {}));
-    await vt().tx((db) => teslimGeriAl(db, depocu(), { malKabulSatirId: malKabul }));
+    await geriAl(malKabul);
     const d = tamam<SiparisDegerlendirmesi>(await oku(c.sa, id));
     assert.deepEqual([d.bekliyor, d.kayit?.puan], [false, 100]);
     const teklifId = t.karar!.siparisler[0]!.teklifId;
@@ -340,7 +341,7 @@ describe('satin-alma sipariş değerlendirmesi 4509 (gerçek PostgreSQL)', () =>
     await teslimEt(s.satirlar[1]!, '4');
     const geriAlinan = malKabul;
     assert.equal((await gorev(s.id)).length, 1);
-    await vt().tx((db) => teslimGeriAl(db, depocu(), { malKabulSatirId: geriAlinan }));
+    await geriAl(geriAlinan);
     assert.deepEqual((await gorev(s.id)).map((x) => x.yapildi), [true]);
     await teslimEt(s.satirlar[1]!, '4');
     assert.deepEqual((await gorev(s.id)).map((x) => x.yapildi), [true, false]);

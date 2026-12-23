@@ -14,12 +14,12 @@ type Komut = { tur: string } & Record<string, unknown>;
 const ILK: Record<string, Is> = {
   'S1.a1': { job: 'S1', m: 'M1', S: 8, C: 16 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 }, 'S3.a1': { job: 'S3', m: 'M1', S: 16, C: 22 },
 };
-const calisma = (ops: Record<string, Is>, w: Record<string, unknown>) => ({
+const calisma = (ops: Record<string, Is>, w: Record<string, unknown>, s1Termin = '2026-10-21 17:00') => ({
   surum: 2, dataVer: 3, w: { dondurma: 4, ...w }, locks: {}, down: [], ekMesai: [],
   D: {
     meta: { baslangic: '2026-10-19' },
     siparisler: [
-      { id: 'S1', urun: 'U1', adet: 8, termin: '2026-10-21 17:00' }, { id: 'S2', urun: 'U1', adet: 8, termin: '2026-10-21 17:00' },
+      { id: 'S1', urun: 'U1', adet: 8, termin: s1Termin }, { id: 'S2', urun: 'U1', adet: 8, termin: '2026-10-21 17:00' },
       { id: 'S3', urun: 'U1', adet: 6, termin: '2026-10-20 12:00' }, { id: 'S4', urun: 'U1', adet: 4, termin: '2026-10-28 17:00' },
     ],
     urunler: [{ id: 'U1', ad: 'ORN-Deneme burc', rota: [{ k: 'a1', ad: 'Torna', tezgahlar: [{ id: 'M1', cevrim: 60 }, { id: 'M2', cevrim: 60 }] }] }],
@@ -51,7 +51,7 @@ const kaynak = (): DurumCevabi => {
 };
 
 // Taslak uydurmadır: sira komutu w.sira'ya yazar; dizme sıradakileri plan başına çeker (S3 elle önde ise S1 ve S2'den önce başlar).
-async function sunucu(page: Page) {
+async function sunucu(page: Page, s1Termin?: string) {
   const s = { komutlar: [] as Komut[], satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], surum: 0, dizme: 0 };
   const sira = (): string[] | null => {
     let l: string[] | null = null;
@@ -64,17 +64,27 @@ async function sunucu(page: Page) {
     for (const { komut: k } of s.satirlar) if (k.tur === 'tasi' && y[k['isId'] as string]) y[k['isId'] as string] = { ...y[k['isId'] as string]!, m: k['tezgah'] as string };
     return y;
   };
-  const ops = (): Record<string, Is> => {
+  // 4818: istasyon sırası w.istSira'ya yazar; saatler ancak dizince (etki hesabı ve Uygula) değişir: S3 öndeyse M1'de S1'den önce başlar.
+  const istSira = (): Record<string, string[]> => {
+    let y: Record<string, string[]> = {};
+    for (const { komut: k } of s.satirlar) {
+      if (k.tur === 'istasyon-sira') y = { ...Object.fromEntries(Object.entries(y).map(([m, l]) => [m, l.filter((x) => x !== k['isId'])])), [k['tezgah'] as string]: k['sira'] as string[] };
+      if (k.tur === 'istasyon-sira-kaldir') y = Object.fromEntries(Object.entries(y).filter(([m]) => !(k['tezgahlar'] as string[]).includes(m)));
+    }
+    return y;
+  };
+  const ops = (dizili = s.dizme > 0): Record<string, Is> => {
     const l = sira();
+    if (dizili && istSira()['M1']?.[0] === 'S3.a1') return { ...ILK, 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 } };
     if (l?.[0] !== 'S3') return tasinmis(ILK);
     return tasinmis({ 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 } });
   };
-  const gorunum = () => calisma(ops(), sira() === null ? {} : { sira: sira() });
+  const gorunum = (dizili?: boolean) => calisma(ops(dizili), { ...(sira() === null ? {} : { sira: sira() }), ...(Object.keys(istSira()).length === 0 ? {} : { istSira: istSira() }) }, s1Termin);
   const cevap = () => (s.satirlar.length === 0 ? { taslak: null, calisma: gorunum(), surum: 1 } : { taslak: { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: gorunum(), surum: 1 });
   await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynak()));
   await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
   await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
-  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma(ILK, {}), surum: 1 }));
+  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma(ILK, {}, s1Termin), surum: 1 }));
   await page.route('**/api/plan/taslagim', (r) => json(r, cevap()));
   await page.route('**/api/plan/taslagim/komut', (r) => {
     const k = (r.request().postDataJSON() as { komut: Komut }).komut;
@@ -87,7 +97,7 @@ async function sunucu(page: Page) {
   await page.route('**/api/plan/taslagim/diz', (r) => { s.dizme += 1; s.satirlar.push({ komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 0, hata: null }); s.surum += 1; return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/degerlendirme', (r) => json(r, { is: '00000000-0000-4000-8000-000000004211' }));
   await page.route('**/api/plan/planlama-degerlendirmesi/*', (r) => json(r, {
-    durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: gorunum().plan } },
+    durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: gorunum(true).plan } },
   }));
   return s;
 }
@@ -386,11 +396,12 @@ test('Kokpit 4662 D2: Siparişler ve Emirler kanbanında sürükleyerek sıra; s
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 4662 D3: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) Gantt taşıması taslağa yazılır; makine değişir.
-test('Kokpit 4662 D3: İstasyonlar kanbanında ve tablosunda işi taşıma; Taşı menüsü; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+// Kart 4662 D3, 4818: İstasyonlar bakışında iş sürüklenince (telefonda Taşı menüsüyle) istasyon sırası yazılır: etkisi Uygula'dan önce görünür, iş
+// işaretlenir ve kilitlenmez, yeniden taşınır; "Elle sırayı kaldır" sırayı kurala bırakır.
+test('Kokpit 4662 D3, 4818: İstasyonlar kanbanında ve tablosunda elle sıra; etki, işaret, kaldırma; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const proje = bilgi.project.name;
   test.setTimeout(90_000);
-  const s = await sunucu(page);
+  const s = await sunucu(page, '2026-10-19 18:00');
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
   const kokpit = page.locator('.tc-pyq');
@@ -401,20 +412,50 @@ test('Kokpit 4662 D3: İstasyonlar kanbanında ve tablosunda işi taşıma; Taş
   const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
   await bakisSec(kokpit, 'İstasyonlar');
   await kipSec(kokpit, 'Kanban');
+  const etki = liste.getByRole('region', { name: 'Sıranın etkisi' }), isaret = liste.getByText('Elle sırada');
+  const kartlar = async () => liste.locator('.tc-pyq-psb-sutun[data-sutun="t:M1"] .tc-pyq-psb-kart-ust .tc-pyq-mono').allTextContents();
 
-  // Kanban: S3 (M1) S2'nin (M2) üstüne bırakılır ya da telefonda Taşı menüsünden M2'ye.
+  // Kanban: S3, S1'in önüne (telefonda Taşı menüsünde Öne al). Vazgeç eski sırayı geri getirir.
   const s3 = liste.locator('[data-kanban-kart="S3.a1"]');
   await expect(s3).toBeVisible();
-  if (proje === 'g360') await s3.getByRole('combobox', { name: /ORN-EM-103 1\. adımı taşı/ }).selectOption({ label: 'ORN-T2 makinesine' });
-  else await s3.dragTo(liste.locator('[data-kanban-kart="S2.a1"]'), { targetPosition: { x: 20, y: 4 } });
-  await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
+  const oneAl = async () => {
+    if (proje !== 'g360') { await s3.dragTo(liste.locator('[data-kanban-kart="S1.a1"]'), { targetPosition: { x: 20, y: 4 } }); return; }
+    const menu = s3.getByRole('combobox', { name: /ORN-EM-103 1\. adımı taşı/ });
+    await menu.selectOption({ label: 'Öne al' });
+  };
+  await oneAl();
+  await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira', tezgah: 'M1', isId: 'S3.a1', sira: ['S3.a1'] }]);
+  await expect(etki).toBeVisible();
+  await expect(liste.getByText(/^Bu sırayla geç kalır: ORN-EM-101 /)).toBeVisible();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-etki-${proje}.png` });
   await tasma();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/4662-d3-istasyon-kanban-${proje}.png` });
+  await etki.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(isaret).toHaveCount(0);
+  expect((await kartlar())[0]).toBe('ORN-EM-101');
 
-  // Tablo: Taşı menüsü her genişlikte; bir iş öne alma aynı makinede.
+  await oneAl();
+  await etki.getByRole('button', { name: 'Uygula' }).click();
+  await expect(etki).toHaveCount(0);
+  await expect(isaret).toHaveCount(1);
+  expect((await kartlar())[0]).toBe('ORN-EM-103');
+  await expect(s3).toBeVisible();
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-istasyon-kanban-${proje}.png` });
+
+  // Tablo: işaret, kaldırma düğmesi ve Taşı menüsüyle öteki makine; telefon kartında da hangi emrin taşındığı okunur.
   await kipSec(kokpit, 'Tablo');
-  const satir = liste.locator('tr[data-satir="S1.a1"]');
-  await expect(satir.getByRole('combobox', { name: /ORN-EM-101 1\. adımı taşı/ })).toBeVisible();
+  await expect(isaret).toHaveCount(1);
+  await expect(liste.locator('tr[data-satir="S3.a1"]').getByText('ORN-EM-103', { exact: true })).toBeVisible();
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4818-istasyon-tablo-${proje}.png` });
+  s.komutlar.length = 0;
+  await liste.locator('tr[data-satir="S3.a1"]').getByRole('combobox', { name: /ORN-EM-103 1\. adımı taşı/ }).selectOption({ label: 'ORN-T2 makinesine' });
+  await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['istasyon-sira', 'S3.a1', 'M2']]);
+  await etki.getByRole('button', { name: 'Vazgeç' }).click();
+  s.komutlar.length = 0;
+  await liste.getByRole('button', { name: /elle sırayı kaldır/ }).first().click();
+  await expect.poll(() => s.komutlar).toEqual([{ tur: 'istasyon-sira-kaldir', tezgahlar: ['M1'] }]);
+  await expect(isaret).toHaveCount(0);
   await tasma();
   expect(ag.hatalar).toEqual([]);
 });

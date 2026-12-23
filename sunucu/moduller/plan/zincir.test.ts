@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { AtolyeKomutuCevabi, IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
@@ -106,5 +107,48 @@ describe('plan (gerçek PostgreSQL): planlama zinciri, emirden canlıya ve atöl
     assert.deepEqual(sonra.yerlesimler.find((x) => x.isEmriId === i1)?.baslangic, y1.baslangic);
     const tekrar = await istek(c.planlama, 'POST', '/plan/planlama-calismasi/is-tasi', { isId: ilkIs[0], tezgah: String(makineA), baslangic, calismaSurumu: s2 });
     assert.equal(tekrar.statusCode, 409, 'eski sürümle ikinci yazma reddedilir');
+
+    // 8. 4836: iki iş tek komutla kayar (sürüm bir kez artar), tek geri alma ikisini de döndürür; biri reddedilirse ikisi de yazılmaz ve ret
+    // adımı adıyla söyler. İlk iş kilitlidir, ikincisinin kilidi kaldırılır: geri alma kilitsiz adımı kilitsiz bırakmalıdır.
+    const ikisi = Object.entries(c3.plan!.ops).filter(([, r]) => r.m === String(makineA)).sort((a, b) => a[1].S - b[1].S).slice(0, 2);
+    assert.equal(ikisi.length, 2);
+    const ikinci = ikisi.find(([id]) => id !== ilkIs[0])![0];
+    const s0 = await calismaKaydet({ ...c3, locks: { [ilkIs[0]]: c3.locks[ilkIs[0]] } }, t.calismaSurumu);
+    const { calisma: once } = await calismaOku();
+    assert.deepEqual(Object.keys(once.locks), [ilkIs[0]]);
+    const ileri = ikisi.map(([isId, r]) => ({ isId, tezgah: String(makineA), baslangic: Math.ceil(Math.max(r.S, baslangic) * 4) / 4 + 24 }));
+    const kay = (adimlar: unknown[], calismaSurumu: number, kimlik?: string) => istek(c.planlama, 'POST', '/plan/planlama-calismasi/isleri-kaydir', { adimlar, calismaSurumu }, kimlik);
+    const yazilmadi = async (surumu: number) => { const x = await calismaOku(); assert.deepEqual([x.surum, x.calisma.locks], [surumu, once.locks]); };
+    const planda = await kay([...ileri, { isId: `${ikinci}x`, tezgah: String(makineA), baslangic: baslangic + 1 }], s0);
+    assert.equal(planda.statusCode, 409, planda.body);
+    assert.match(planda.body, /İş planda bulunamadı/);
+    await yazilmadi(s0);
+    const gecmis = await kay(ileri.map((a) => (a.isId === ilkIs[0] ? { ...a, baslangic: simdi - 1 } : a)), s0);
+    assert.equal(gecmis.statusCode, 400, gecmis.body);
+    assert.ok(gecmis.json<{ mesaj: string }>().mesaj.includes(`${y1.emirNo} OP ${String(y1.opNo)}: İş geçmiş bir saate taşınamaz.`), gecmis.body);
+    await yazilmadi(s0);
+    const kimlik = randomUUID();
+    const k = await kay(ileri, s0, kimlik);
+    assert.equal(k.statusCode, 200, k.body);
+    const kc = k.json() as AtolyeKomutuCevabi;
+    const { calisma: c4, surum: s4 } = await calismaOku();
+    assert.deepEqual([kc.oncekiSurum, kc.calismaSurumu], [s0, s4]);
+    for (const a of ileri) assert.ok((c4.locks[a.isId] as { S: number }).S >= a.baslangic, a.isId);
+    const uzunluk = (x: Calisma, alan: string) => (x[alan] as unknown[]).length;
+    assert.deepEqual([uzunluk(c4, 'iz'), uzunluk(c4, 'bekleyen')], [uzunluk(once, 'iz') + 1, uzunluk(once, 'bekleyen') + 1]);
+    // Aynı istek kimliği ikinci kez yazmaz, ilk cevabı döner.
+    const yine = await kay(ileri, s0, kimlik);
+    assert.deepEqual([yine.statusCode, yine.json()], [200, kc]);
+    assert.equal((await calismaOku()).surum, s4);
+    const g = await tamam<{ calismaSurumu: number }>(c.yonetici, 'POST', '/plan/planlama-calismasi/geri-al', { calismaSurumu: kc.calismaSurumu });
+    const { calisma: c5 } = await calismaOku();
+    assert.deepEqual([c5.locks, c5['elleBol'], c5['w']], [once.locks, once['elleBol'], once['w']]);
+
+    // Biten adım da adıyla reddedilir.
+    const s6 = await calismaKaydet({ ...c5, plan: { ...c5.plan!, ops: { ...c5.plan!.ops, [ilkIs[0]]: { ...c5.plan!.ops[ilkIs[0]]!, act: 1, done: 1 } as unknown as { m: string; S: number; C: number } } } }, g.calismaSurumu);
+    const biten = await kay(ileri, s6);
+    assert.equal(biten.statusCode, 409, biten.body);
+    assert.ok(biten.json<{ mesaj: string }>().mesaj.includes(`${y1.emirNo} OP ${String(y1.opNo)}: Biten iş taşınamaz.`), biten.body);
+    await yazilmadi(s6);
   });
 });

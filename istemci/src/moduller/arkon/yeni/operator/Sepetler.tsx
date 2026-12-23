@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
+import { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
 
 // Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
 // üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
@@ -154,17 +154,17 @@ export function AdimMalzemeIste({ istasyonId, emirId, opNo, urunKodu, bitti, eti
 // nereye ve satırın eylemi. Eylem (Teslim al / Teslim et) tüplerin açtığı sepet penceresini açar; komutlar ve okuma oradakiyle aynıdır
 // (yeni uç yok). Alçak pencerede yalnız özet satırı kalır ("Gelen n · Çıkan m"), tuşlar ilk ekranda kalsın diye.
 // Emir bağı, istasyon ya da bekleyen satır yoksa ya da okunamadıysa çizilmez.
-type BekleyenSatir = { anahtar: string; yon: 'gelen' | 'cikan'; etiket: string | null; malzeme: string; miktar: string; yer: string };
+type BekleyenSatir = { anahtar: string; yon: 'gelen' | 'cikan'; etiket: string | null; malzeme: string; miktar: string; yer: string; kalite?: ComponentProps<typeof KaliteRozeti>['durum'] };
 export function bekleyenSatirlari(d: IstasyonSepetleriCevabi): BekleyenSatir[] {
   const ad = (kod: string | null, ad: string | null) => kod ?? ad ?? '—';
   return [
-    ...d.gelen.yolda.map((t) => ({ anahtar: `y-${t.id}`, yon: 'gelen' as const, etiket: t.no, malzeme: t.malzemeAd ?? '—', miktar: adetMetni(t.miktar, t), yer: 'Yolda' })),
+    ...d.gelen.yolda.map((t) => ({ anahtar: `y-${t.id}`, yon: 'gelen' as const, etiket: t.no, malzeme: t.malzemeAd ?? '—', miktar: adetMetni(t.miktar, t), yer: 'Yolda', kalite: t.kaliteDurumu })),
     ...d.gelen.bekleyen.map((x) => ({
-      anahtar: `g-${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'gelen' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x), yer: x.kaynak.ad,
+      anahtar: `g-${x.kaynak.id}-${satirAnahtari(x)}`, yon: 'gelen' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x), yer: x.kaynak.ad, kalite: x.kaliteDurumu,
     })),
     ...d.cikan.filter(buradaUretilen).map((x) => ({
-      anahtar: `c-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'cikan' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x),
-      yer: x.sonraki ? `OP ${x.sonraki.opNo} · ${x.sonraki.ad}` : '—',
+      anahtar: `c-${satirAnahtari(x)}`, yon: 'cikan' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x),
+      yer: x.sonraki ? `OP ${x.sonraki.opNo} · ${x.sonraki.ad}` : '—', kalite: x.kaliteDurumu,
     })),
   ];
 }
@@ -189,10 +189,10 @@ export function BekleyenMalzeme({ istasyon, emirId }: { istasyon: string; emirId
             <tr key={x.anahtar} data-yon={x.yon}>
               <td><span className="tc-ay1-bekleyen-yon"><Simge ad={x.yon === 'gelen' ? 'download' : 'upload'} boyut="k" />{x.yon === 'gelen' ? 'Gelen' : 'Çıkan'}</span></td>
               <td className="tc-ay1-mono">{x.etiket ?? '—'}</td>
-              <td className="tc-ay1-mono">{x.malzeme}</td>
+              <td className="tc-ay1-mono">{x.malzeme}{x.kalite !== undefined && x.kalite !== 'serbest' && <> <KaliteRozeti durum={x.kalite} /></>}</td>
               <td className="tc-ay1-mono">{x.miktar}</td>
               <td>{x.yer}</td>
-              <td><button type="button" className="tc-ay1-bekleyen-eylem" onClick={() => setAcik(x.yon)}>{TUP_YONU[x.yon].eylem}</button></td>
+              <td>{x.yon === 'gelen' || teslimeUygun({ kaliteDurumu: x.kalite }) ? <button type="button" className="tc-ay1-bekleyen-eylem" onClick={() => setAcik(x.yon)}>{TUP_YONU[x.yon].eylem}</button> : null}</td>
             </tr>
           ))}
         </tbody>

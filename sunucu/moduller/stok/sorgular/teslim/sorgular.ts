@@ -16,26 +16,26 @@ export const istasyonKonumu = async (db: Db, istasyonId: number): Promise<number
 // Köken (soru 89, sepet süzgeci): giriş ve statü dönüşümü üretimdir (4728: sayım parçayı önceki istasyondan tek hareketle dönüştürerek
 // çeker); başka yerden statüsüyle gelen transfer teslim alınandır. Yerini ve statüsünü değiştirmeyen hareket (lot numarası ya da kalite
 // değişimi) giriş değildir: kişi, zaman ve köken, malın buraya önceki lotuyla son girişinden okunur (4750).
-export const konumaSonGirisler = (db: Db, konumId: number): Promise<{ malzemeId: number; partiId: number | null; statuId: number | null; kisiId: number; zaman: string; koken: 'uretim' | 'teslim' }[]> => db.sorgu(
+export const konumaSonGirisler = (db: Db, konumId: number): Promise<{ malzemeId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; kisiId: number; zaman: string; koken: 'uretim' | 'teslim' }[]> => db.sorgu(
   `WITH RECURSIVE son AS (
-     SELECT DISTINCT ON (h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id) h.*, COALESCE(h.hedef_parti_id, h.parti_id) AS son_parti_id
+     SELECT DISTINCT ON (h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest')) h.*, COALESCE(h.hedef_parti_id, h.parti_id) AS son_parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS son_kalite
      FROM stok_hareketi h WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma'
-     ORDER BY h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, h.zaman DESC, h.id DESC
+     ORDER BY h.malzeme_id, COALESCE(h.hedef_parti_id, h.parti_id), h.hedef_statu_id, COALESCE(h.hedef_kalite_durumu, 'serbest'), h.zaman DESC, h.id DESC
    ), zincir AS (
-     SELECT 0 AS derinlik, malzeme_id, son_parti_id, hedef_statu_id, id, zaman, kisi_id, parti_id, kaynak_konum_id, kaynak_statu_id FROM son
+     SELECT 0 AS derinlik, malzeme_id, son_parti_id, son_kalite, hedef_statu_id, id, zaman, kisi_id, parti_id, kaynak_konum_id, kaynak_statu_id, kaynak_kalite_durumu FROM son
      UNION ALL
-     SELECT z.derinlik + 1, z.malzeme_id, z.son_parti_id, z.hedef_statu_id, o.id, o.zaman, o.kisi_id, o.parti_id, o.kaynak_konum_id, o.kaynak_statu_id
+     SELECT z.derinlik + 1, z.malzeme_id, z.son_parti_id, z.son_kalite, z.hedef_statu_id, o.id, o.zaman, o.kisi_id, o.parti_id, o.kaynak_konum_id, o.kaynak_statu_id, o.kaynak_kalite_durumu
        FROM zincir z CROSS JOIN LATERAL (
          SELECT h.* FROM stok_hareketi h
           WHERE h.hedef_konum_id = $1 AND h.tur <> 'geri_alma' AND h.malzeme_id = z.malzeme_id AND h.hedef_statu_id IS NOT DISTINCT FROM z.hedef_statu_id
             AND (h.hedef_parti_id = z.parti_id OR (h.hedef_parti_id IS NULL AND h.parti_id = z.parti_id) OR (z.parti_id IS NULL AND h.hedef_parti_id IS NULL AND h.parti_id IS NULL))
-            AND (h.zaman, h.id) < (z.zaman, z.id)
+            AND COALESCE(h.hedef_kalite_durumu, 'serbest') = COALESCE(z.kaynak_kalite_durumu, 'serbest') AND (h.zaman, h.id) < (z.zaman, z.id)
           ORDER BY h.zaman DESC, h.id DESC LIMIT 1) o
       WHERE z.kaynak_konum_id = $1 AND z.kaynak_statu_id IS NOT DISTINCT FROM z.hedef_statu_id AND z.derinlik < 50
    )
-   SELECT DISTINCT ON (malzeme_id, son_parti_id, hedef_statu_id) malzeme_id AS "malzemeId", son_parti_id::int AS "partiId", hedef_statu_id AS "statuId", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman,
+   SELECT DISTINCT ON (malzeme_id, son_parti_id, hedef_statu_id, son_kalite) malzeme_id AS "malzemeId", son_parti_id::int AS "partiId", hedef_statu_id AS "statuId", son_kalite AS "kaliteDurumu", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman,
      CASE WHEN kaynak_konum_id IS NULL OR kaynak_konum_id = $1 OR kaynak_statu_id IS DISTINCT FROM hedef_statu_id THEN 'uretim' ELSE 'teslim' END AS koken
-   FROM zincir ORDER BY malzeme_id, son_parti_id, hedef_statu_id, derinlik DESC`, [konumId]);
+   FROM zincir ORDER BY malzeme_id, son_parti_id, hedef_statu_id, son_kalite, derinlik DESC`, [konumId]);
 export const istasyonKonumuAc = async (db: Db, k: { depoId: number; kod: string; ad: string; istasyonId: number }): Promise<number | null> =>
   (await db.tek<{ id: number }>(
     `INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) VALUES ($1, $2, 'istasyon', $3, $4)

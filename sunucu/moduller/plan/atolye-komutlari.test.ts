@@ -12,9 +12,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { DURUM_ANAHTARI } from '../recete-rota/disari.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
-import { IZ_SINIRI, ekMesaiEkle, isTasi, olayEkle, planaAl } from './atolye-komutlari-kurallar.ts';
+import { IZ_SINIRI, ekMesaiEkle, isleriKaydir, isTasi, olayEkle, planaAl } from './atolye-komutlari-kurallar.ts';
 import type { PlanaAlSonucu } from './plana-al-kurallar.ts';
 import type { TasimaSonucu } from './tasima-kurallar.ts';
+import { ISLERI_KAYDIR_EN_COK } from '#paylasilan/sozlesme/planlama-atolye-sabitleri.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { planAni } from './planlama-kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -198,6 +199,84 @@ describe('atölye komutlarının kuralı', () => {
     for (const g of [{ gun: 1, vardiya: 'V1' }, { gun: 1, vardiya: 'V2' }, { gun: 6, vardiya: 'V1' }]) assert.equal(alan({ tezgah: 'kisi-7', ...g }), 'tezgah');
   });
 
+  describe('4836: birden çok işin kaydırılması', () => {
+    // Üç kilitli adım; geri dönüş farkı ilk kilitleri taşımalıdır.
+    const KILIT = { 'J1.10': { m: 'T1', S: 12 }, 'J1.60': { m: 'T1', S: 14 }, 'J1.70': { m: 'T2', S: 16 } };
+    const uclu = (o: Record<string, unknown> = {}) => {
+      const c = planli({ locks: KILIT, ...o });
+      Object.assign(c.plan.ops, {
+        'J1.60': { id: 'J1.60', job: 'J1', m: 'T1', S: 14, C: 16, act: 0, done: 0, fas: 0 }, 'J1.70': { id: 'J1.70', job: 'J2', m: 'T2', S: 16, C: 18, act: 0, done: 0, fas: 0 },
+      });
+      return c;
+    };
+    const adimlar = [{ isId: 'J1.10', tezgah: 'T1', baslangic: 20 }, { isId: 'J1.60', tezgah: 'T1', baslangic: 22 }, { isId: 'J1.70', tezgah: 'T2', baslangic: 24 }];
+
+    test('iki ve üç adım tek değişikliktir: tek bekleyen satırı, tek iz, veri sürümü bir artar; geri dönüş farkı bütün eski kilitleri taşır', () => {
+      for (const n of [2, 3]) {
+        const c = uclu(), once = structuredClone(c);
+        const l = adimlar.slice(0, n);
+        const y = deger(isleriKaydir(c, l, KISI, yalniz));
+        // Gönderim sırası sonucu değiştirmez.
+        assert.deepEqual(deger(isleriKaydir(c, [...l].reverse(), KISI, yalniz)), y);
+        assert.deepEqual(y.locks, { ...KILIT, ...Object.fromEntries(l.map((a) => [a.isId, { m: a.tezgah, S: a.baslangic }])) });
+        assert.equal(y.dataVer, 4);
+        assert.equal((y.iz as unknown[]).length, 1);
+        const b = y.bekleyen as { ne: string; isler: string[]; geri: { yol: string[]; id: string; once: unknown }[] }[];
+        assert.equal(b.length, 1);
+        assert.equal(b[0]!.ne, 'Kilitli adımlar kaydırıldı');
+        assert.deepEqual([...b[0]!.isler].sort(), n === 2 ? ['J1'] : ['J1', 'J2']);
+        assert.deepEqual(Object.fromEntries(b[0]!.geri.map((g) => [g.id, g.once])), Object.fromEntries(l.map((a) => [a.isId, KILIT[a.isId as keyof typeof KILIT]])));
+        // Hesap için kaydırılan yerler plana yazılmaz ve girdi değişmez.
+        assert.deepEqual(y.plan, once.plan);
+        assert.deepEqual(c, once);
+      }
+    });
+
+    test('bir adım reddedilirse sonuç o adımın nedeni ve kimliğidir', () => {
+      const r = isleriKaydir(uclu(), [adimlar[2]!, { isId: 'J1.30', tezgah: 'T1', baslangic: 20 }], KISI, yalniz);
+      assert.deepEqual(r, { hata: { tur: 'cakisma', ileti: 'Biten iş taşınamaz.' }, reddedilen: 'J1.30' });
+    });
+
+    test('önceki taşımanın ittiği adım istenen saate geri çekilmez', () => {
+      const iten = (d: unknown, s: number, g: { isId: string; tezgah: string; baslangic: number }): TasimaSonucu => {
+        const r = yalniz(d, s, g);
+        if (r.gecerli && g.isId === 'J1.70') r.isler.push({ isId: 'J1.60', tezgah: 'T1', S: 26, C: 28, eskiTezgah: 'T1', eskiS: 14, tur: 'itilen' });
+        return r.gecerli ? { ...r, yerler: r.isler.map((i) => ({ ...i, lot1: i.C })) } : r;
+      };
+      const y = deger(isleriKaydir(uclu(), [adimlar[1]!, adimlar[2]!], KISI, iten));
+      assert.deepEqual((y.locks as Record<string, unknown>)['J1.60'], { m: 'T1', S: 26 });
+    });
+
+    test('komut içinde iki kez değişen kilidin geri dönüş farkı komuttan önceki değerdir', () => {
+      const iten = (d: unknown, s: number, g: { isId: string; tezgah: string; baslangic: number }): TasimaSonucu => {
+        const r = yalniz(d, s, g);
+        if (r.gecerli && g.isId === 'J1.70') r.isler.push({ isId: 'J1.60', tezgah: 'T1', S: 18, C: 20, eskiTezgah: 'T1', eskiS: 14, tur: 'itilen' });
+        return r.gecerli ? { ...r, yerler: r.isler.map((i) => ({ ...i, lot1: i.C })) } : r;
+      };
+      const y = deger(isleriKaydir(uclu(), [adimlar[1]!, adimlar[2]!], KISI, iten));
+      assert.deepEqual((y.locks as Record<string, unknown>)['J1.60'], { m: 'T1', S: 22 });
+      const geri = (y.bekleyen as { geri: { id: string; once: unknown }[] }[])[0]!.geri;
+      assert.deepEqual(geri.filter((g) => g.id === 'J1.60').map((g) => g.once), [KILIT['J1.60']]);
+    });
+
+    test('4818 ile: başka tezgâha geçen işler elle istasyon sırasından düşer; sıra boşalınca alan kalkar, geri dönüş farkı komuttan önceki sıradır', () => {
+      const W = { famK: 0.3, istSira: { T9: ['J1.10', 'J1.60'] } };
+      const y = deger(isleriKaydir(uclu({ w: W }), adimlar.slice(0, 2), KISI, yalniz));
+      assert.deepEqual(y.w, { famK: 0.3 });
+      const geri = (y.bekleyen as { geri: { yol: string[]; id: string; once?: unknown }[] }[])[0]!.geri;
+      assert.deepEqual(geri.filter((g) => g.yol[0] === 'w'), [{ yol: ['w'], id: 'istSira', once: W.istSira }]);
+      const biri = deger(isleriKaydir(uclu({ w: { ...W, istSira: { T9: ['J1.10', 'J1.60', 'J9.10'] } } }), adimlar.slice(0, 2), KISI, yalniz));
+      assert.deepEqual(biri.w, { famK: 0.3, istSira: { T9: ['J9.10'] } });
+    });
+
+    test('tek adım isTasi ile aynıdır; hiçbir kilit değişmiyorsa yazma olmaz', () => {
+      const tek = adimlar.slice(0, 1);
+      assert.deepEqual(isleriKaydir(uclu(), tek, KISI, yalniz), isTasi(uclu(), tek[0]!, KISI, yalniz));
+      const ayni = isleriKaydir(uclu(), [{ isId: 'J1.10', tezgah: 'T1', baslangic: 12 }, { isId: 'J1.60', tezgah: 'T1', baslangic: 14 }], KISI, yalniz);
+      assert.ok('deger' in ayni && !ayni.degisti);
+    });
+  });
+
   test('değişiklik izi sınırı korunur', () => {
     const iz = Array.from({ length: IZ_SINIRI }, (_, i) => ({ t: i, kim: '', rol: '', sayfa: '', ne: String(i), ayrinti: '' }));
     const y = deger(olayEkle(planli({ iz }), { tip: 'malzeme', kod: 'M1', gun: 1 }, KISI));
@@ -370,6 +449,27 @@ describe('atölye komut uçları (gerçek PostgreSQL)', () => {
     const gecmisSaat = await gonder(tam, 'is-tasi', { calismaSurumu: surum, isId: 'J1.10', tezgah: 'T1', baslangic: -1 }, 'ak-03-e');
     assert.equal(gecmisSaat.statusCode, 400, gecmisSaat.body);
     assert.equal((await vt().tx((db) => sorgular.planlamaKaydi(db, PLANLAMA_ANAHTARI)))?.surum, surum);
+  });
+
+  test('AK-06 (4836): birden çok işin kaydırılmasında yetkisiz, bozuk, eski sürümlü ve reddedilen istek hiçbir şey yazmaz', async () => {
+    const T0 = 24 * 400 - 200;
+    const kilit = { 'J1.10': { m: makineId, S: T0 }, 'J1.20': { m: makineId, S: T0 + 2 }, 'J1.30': { m: makineId, S: T0 + 4 } };
+    const adim = (id: string, S: number, ek: Record<string, unknown> = {}) => ({ id, job: 'J1', m: makineId, S, C: S + 2, act: 0, done: 0, fas: 0, ...ek });
+    const c = calisma();
+    const surum = await calismaYaz({ ...c, locks: kilit, plan: { dataVer: 1, ops: { 'J1.10': adim('J1.10', T0), 'J1.20': adim('J1.20', T0 + 2), 'J1.30': adim('J1.30', T0 + 4), 'J1.90': adim('J1.90', 1, { act: 1, done: 1 }) } } });
+    const kayit = () => vt().tx((db) => sorgular.planlamaKaydi(db, PLANLAMA_ANAHTARI));
+    const l = [{ isId: 'J1.10', tezgah: makineId, baslangic: T0 + 10 }, { isId: 'J1.20', tezgah: makineId, baslangic: T0 + 12 }, { isId: 'J1.30', tezgah: makineId, baslangic: T0 + 14 }];
+    for (const [cerez, ad] of [[okuyucu, 'o'], [receteYazari, 'r']] as const) assert.equal((await gonder(cerez, 'isleri-kaydir', { calismaSurumu: surum, adimlar: l }, `ak-06-y-${ad}`)).statusCode, 403);
+    for (const [adimlar, ad] of [[[], 'bos'], [[l[0], l[0]], 'cift'], [[{ isId: 'J1.10', tezgah: makineId }], 'eksik'], [[{ ...l[0], baslangic: 'x' }], 'sayi-degil'],
+      [Array.from({ length: ISLERI_KAYDIR_EN_COK + 1 }, (_, i) => ({ ...l[0]!, isId: `J1.${String(i)}` })), 'cok']] as const) {
+      assert.equal((await gonder(tam, 'isleri-kaydir', { calismaSurumu: surum, adimlar }, `ak-06-b-${ad}`)).statusCode, 400, ad);
+    }
+    assert.equal((await gonder(tam, 'isleri-kaydir', { calismaSurumu: surum - 1, adimlar: l }, 'ak-06-eski')).statusCode, 409);
+    const ret = await gonder(tam, 'isleri-kaydir', { calismaSurumu: surum, adimlar: [l[0], l[1], { isId: 'J1.90', tezgah: makineId, baslangic: T0 + 20 }] }, 'ak-06-ret');
+    assert.equal(ret.statusCode, 409, ret.body);
+    assert.match(ret.body, /Biten iş taşınamaz/);
+    assert.equal((await kayit())?.surum, surum);
+    assert.deepEqual(((await kayit())?.deger as { locks: unknown }).locks, kilit);
   });
 
   test('AK-04 (2790): taşıma önizlemesi plan.yaz ister, yazmaz; plansız çalışmada geçersiz ve nedenli; bozuk sorgu reddedilir', async () => {

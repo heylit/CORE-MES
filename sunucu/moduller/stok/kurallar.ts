@@ -1246,6 +1246,20 @@ export function emirsizStatuPaylari(
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
 }
 
+// Şartlı satırın emir payları: emrin orada duran şartlı parçası (net), yola çıkardığı düşülmüş. Paylar toplamı satırın serbestini aşmaz;
+// artan parça hiçbir emrin değildir.
+export function sartliSatirPaylari(serbest: bigint, netler: readonly { uretimEmriId: number; net: bigint; yolda: bigint }[]): EmirPayi[] {
+  let kalan = serbest;
+  const paylar: EmirPayi[] = [];
+  for (const n of [...netler].sort((a, b) => a.uretimEmriId - b.uretimEmriId)) {
+    const pay = n.net - n.yolda < kalan ? n.net - n.yolda : kalan;
+    if (pay <= 0n) continue;
+    kalan -= pay;
+    paylar.push({ uretimEmriId: n.uretimEmriId, miktar: pay });
+  }
+  return paylar;
+}
+
 // ---- Terminal üretim girişi: adımın girdisi ve çıktısı ------------------------------------------------------------------------
 // Bir adet için reçete miktarı (dört ondalık) x adet (binde); stoğun üç ondalığına yukarı yuvarlanır (eksik düşülmez).
 // bolen (1532 a, 1333 a): dal adımında reçete miktarı mamul başınadır, adım ise mamul başına çarpan kadar parça işler; bir parçanın
@@ -1686,6 +1700,46 @@ export function kaliteDegisimiEngeli(kaynak: KaliteDurumu, hedef: KaliteDurumu, 
   if (kaynak === hedef) return 'Kaynak ve hedef kalite durumu aynı.';
   if (binde(mevcut) < binde(miktar)) return `Bu kalite durumunda yeterli stok yok. Mevcut: ${bindenMetin(binde(mevcut))}.`;
   return null;
+}
+
+// 4823: kalite istasyonunun lot reddi ve kalkışı. Aranan her yer (adımın bir girdisi ya da sayılmış çıktısı) kendi miktarını satırlardan sırayla
+// alır; bir satır iki yere sayılmaz. statuler null: her statü.
+export interface LotReddiYeri { malzemeId: number; statuler: readonly (number | null)[] | null; adet: bigint; miktar: bigint }
+export function lotReddiDagit<S extends { malzemeId: number; statuId: number | null; miktar: string }>(
+  yerler: readonly LotReddiYeri[], satirlar: readonly S[],
+): { yer: LotReddiYeri; alinan: (S & { alinan: bigint })[] }[] {
+  const kalanlar = satirlar.map((s) => binde(s.miktar));
+  return yerler.map((yer) => {
+    let gereken = yer.miktar;
+    const alinan: (S & { alinan: bigint })[] = [];
+    satirlar.forEach((s, i) => {
+      if (gereken <= 0n || s.malzemeId !== yer.malzemeId || (yer.statuler !== null && !yer.statuler.includes(s.statuId))) return;
+      const m = kalanlar[i]! < gereken ? kalanlar[i]! : gereken;
+      if (m <= 0n) return;
+      alinan.push({ ...s, alinan: m });
+      kalanlar[i]! -= m;
+      gereken -= m;
+    });
+    return { yer, alinan };
+  });
+}
+// Lot reddinin dokunmadığı miktar satırlardan düşülür: en eski satırdan, kol da parçasını önce oradan alır.
+export function lotReddindenDus<S extends { malzemeId: number; statuId: number | null; miktar: string }>(satirlar: readonly S[], dokunulmaz: readonly LotReddiYeri[]): S[] {
+  const dusulen = new Map<S, bigint>();
+  const anahtarli = satirlar.map((s) => ({ ...s, satir: s }));
+  for (const x of lotReddiDagit(dokunulmaz, anahtarli).flatMap((p) => p.alinan)) dusulen.set(x.satir, (dusulen.get(x.satir) ?? 0n) + x.alinan);
+  return satirlar.flatMap((s) => {
+    const kalan = binde(s.miktar) - (dusulen.get(s) ?? 0n);
+    return kalan > 0n ? [{ ...s, miktar: bindenMetin(kalan) }] : [];
+  });
+}
+// Redde geçen parça adedi: sayılmış çıktı (ilk `cikti` yer) ile girdinin toplamı. Birleştirmede birden çok girdi aynı parçanındır: en çoğu sayılır.
+export function lotReddiAdedi(plan: readonly { yer: LotReddiYeri; alinan: readonly { alinan: bigint }[] }[], cikti: number): bigint {
+  const adetler = plan.map(({ yer, alinan }) => {
+    const m = alinan.reduce((t, x) => t + x.alinan, 0n);
+    return m >= yer.miktar ? (yer.miktar > 0n ? yer.adet : 0n) : m * yer.adet / yer.miktar;
+  });
+  return adetler.slice(0, cikti).reduce((t, x) => t + x, 0n) + adetler.slice(cikti).reduce((en, x) => (x > en ? x : en), 0n);
 }
 
 // ---- Ürün sevki (235 a) -------------------------------------------------------------------------------------------------------------

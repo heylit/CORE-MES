@@ -48,7 +48,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  bitmisAdimHedefleri, calismaDevral, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
+  bitmisAdimHedefleri, calismaDevral, payinKolaAyrilani, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
@@ -1215,7 +1215,8 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   if (girdi === 'lotKarariVar') throw yetkiYok(ILETILER.lotKarariVar);
   if (girdi === 'lotKarariGecersiz') throw dogrulama(ILETILER.lotKarariGecersiz, 'lotKarari');
   if (!KALITE_KARARI_ROLLERI.includes(rol)) throw yetkiYok(ILETILER.kaliteKarari);
-  const lot = lotPaketi((await sorgular.belge(db, 'pkgs', kimlik))?.govde);
+  const belge = await sorgular.belge(db, 'pkgs', kimlik);
+  const lot = lotPaketi(belge?.govde);
   const isEmriId = paketIsEmri(kimlik);
   const emirId = paketEmri(kimlik) ?? (isEmriId === null ? null : (await isEmriOzeti(db, isEmriId))?.uretimEmriId ?? null);
   const istasyon = lot === null ? undefined : (await istasyonlar(db, { pasiflerDahil: false })).find((i) => i.kod === lot.istasyonKodu);
@@ -1226,10 +1227,23 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
     ayar: null, bulunan: girdi.bulunan, not: girdi.not, ...(lot.op === null ? {} : { op: lot.op }),
   });
   if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
+  // Bölünmüş işin parçaları aynı adımın ayrı lotlarıdır: sayılan adımdan değil lotun kendi paketinden okunur (4823).
+  const payNo = paketParcasi(kimlik)?.no ?? null;
   const stoga = kayit.karar === 'Ret' && kayit.yeni
-    ? await istasyonLotKarari(db, { uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, karar: 'ret', adet: String(N), lotNo: kayit.no })
+    ? await istasyonLotKarari(db, {
+      uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, karar: 'ret', adet: String(await lottakiAdet(db, kimlik, belge, isEmriId, payNo, N)), lotNo: kayit.no,
+      ...(payNo !== null ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
+    })
     : null;
   return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar, ...(stoga === null ? {} : { redde: stoga }) });
+}
+
+// 4823: reddedilen adet, lotta bugün duran parçadır. Kayıtlı paketin hedefi yayının anındaki adettir; hatalı ayrılınca düşen adet terminalin
+// gösterdiği hedeften, bölünmüş işte payın kola ayrılanından okunur.
+async function lottakiAdet(db: Db, kimlik: string, belge: { surum: number; govde: unknown } | null, isEmriId: number | null, payNo: number | null, N: number): Promise<number> {
+  if (belge === null || isEmriId === null) return N;
+  const bugun = lotPaketi((await tmiyleOku(db, { kimlik, surum: belge.surum, govde: belge.govde }, await isEmriTaslagi(db, kimlik))).govde)?.N ?? N;
+  return payNo === null ? bugun : Math.max(0, bugun - await payinKolaAyrilani(db, isEmriId, payNo));
 }
 
 // İstek formunun malzeme seçicisi: stoklanan, aktif kartlar (hizmet stoklanmaz).

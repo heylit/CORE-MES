@@ -138,7 +138,7 @@ function adimSureOzeti(
   const ayarlar = olaylar.filter((o) => o.olay === 'ayar').map((o) => o.zaman);
   const duruslar = olaylar.flatMap((o) => (o.olay === 'duraklat' || o.olay === 'durdur' || o.olay === 'devam' ? [{ olay: o.olay, zaman: o.zaman }] : []));
   const p = pencere ?? { baslama: a.baslama, bitis: a.bitis, ayarlar: true, sayimlar: kayit.sayimlar.filter((s) => s.isEmriId === a.id) };
-  return sureOzetiHesapla({ baslama: p.baslama, bitis: p.bitis, simdi, ayarlar: p.ayarlar ? ayarlar : [], olaylar: duruslar, sayimlar: p.sayimlar });
+  return sureOzetiHesapla({ baslama: p.baslama, bitis: p.bitis, simdi, ayarlar: p.ayarlar ? ayarlar : [], olaylar: duruslar, sayimlar: p.sayimlar, tezgahsiz: kayit.tezgahsiz.filter((t) => t.isEmriId === a.id) });
 }
 
 export async function emirAkisiOku(db: Db, id: number): Promise<EmirAkisiCevabi> {

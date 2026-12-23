@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1484,6 +1484,19 @@ describe('4666 teslimin adımı parçanın rotadaki yerinden', () => {
 });
 
 // 4481 D2: emirsiz partinin statülü satırları emirlerin rezervine bölünür; rezerv konumsuzdur, bir kez dağıtılır.
+describe('sartliSatirPaylari (4762)', () => {
+  const p = (serbest: number, netler: [number, number, number][]) => sartliSatirPaylari(BigInt(serbest), netler.map(([uretimEmriId, net, yolda]) => ({ uretimEmriId, net: BigInt(net), yolda: BigInt(yolda) })))
+    .map((x) => [x.uretimEmriId, Number(x.miktar)]);
+  test('her emir oradaki kendi parçasını alır; yola çıkardığı düşülür, eksi net pay vermez', () => {
+    assert.deepEqual(p(5, [[7, 2, 0], [3, 3, 1]]), [[3, 2], [7, 2]]);
+    assert.deepEqual(p(5, [[7, -2, 0], [3, 1, 1]]), []);
+  });
+  test('paylar toplamı satırın serbestini aşmaz', () => {
+    assert.deepEqual(p(2, [[3, 3, 0], [7, 2, 0]]), [[3, 2]]);
+    assert.deepEqual(p(0, [[3, 3, 0]]), []);
+  });
+});
+
 describe('emirsizStatuPaylari (4481 D2)', () => {
   const p = (satirlar: [number, number][], rezervler: [number, number][]) => [...emirsizStatuPaylari(
     satirlar.map(([id, m]) => ({ id, miktar: BigInt(m) * 1000n })), rezervler.map(([e, m]) => ({ uretimEmriId: e, miktar: BigInt(m) * 1000n })),

@@ -51,7 +51,7 @@ export {
 export {
   type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
   calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, araliktakiKullanimlar, yeriKilitle, elleKatiliminiKapat, adimdaAcikCalismaVarMi, acikMakineleriGetir, isEmriMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc, girisKullanimlari, kullanimlariSifirla,
-  emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, type CalisilanMakine, calisilanMakineleriGetir, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
+  emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, adiminAcikKullanimlari, smartesKullanimlari, tezgahsizAraliklarGetir, makinedenAyrilmisMi, type CalisilanMakine, calisilanMakineleriGetir, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,
 } from './sorgular/kullanim/sorgular.ts';
 export {
@@ -73,7 +73,7 @@ export {
   type IsEmriDugumu, isEmriDugumleri, adimUretimSatirlariGetir, emirAdimZincirleriGetir, adimGirdileriTopluGetir, tasinanGirdileriGetir,
 } from './sorgular/akis/sorgular.ts';
 export {
-  type HataliKaydiSatiri, type HataliKaydiYazisi, hataliKaydiEkle, hataliKaydiBul, HATALI_LISTE_SINIRI, adimlarinHataliAdetleri, hataliKayitlariGetir, type BenzerHata, hataliBenzerleriGetir, hataliKaydiDurumuKilitle,
+  type HataliKaydiSatiri, type HataliKaydiYazisi, hataliKaydiEkle, hataliKaydiBul, HATALI_LISTE_SINIRI, adimlarinHataliAdetleri, adimdanKolaAyrilanlar, hataliKayitlariGetir, type BenzerHata, hataliBenzerleriGetir, hataliKaydiDurumuKilitle,
   hataliKarariYaz, acikKaliteAdimiMi, acikKaliteAdimlari, reworkAdimiKaydi, type KapanisSatiri, kapanisBul, kapanisAc, kapanisOnayYaz, kapanisTamamla, kapanisOnaylariniDusur,
   kapanisSurumuArtir, kapanisGeriAc, type KapanisMuafiyetSatiri, kapanisMuafiyetleri, kapanisMuafiyetiEkle, type KapanisDefterSatiri, kapanisDefteri,
   kapanisDefterineYaz, type KapanisEmirSatiri, kapanisEmriBul, acikKapanislar, tamamKapanisSay, tamamKapanislar, acikKolSayilari, kararsizHataliSayilari, emirlerinKapanisMuafiyetleri, saglamsizBitir,

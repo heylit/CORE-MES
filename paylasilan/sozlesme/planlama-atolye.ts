@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ISLERI_KAYDIR_EN_COK } from './planlama-atolye-sabitleri.ts';
 
 // Planlama atölyesinin elle düzenleme komutları (1982 a): her eylem kendi ucuyla sunucuya gider, sunucu çalışma kaydına yazar; plan motoru
 // (ADR 0018) değişikliği bir sonraki "bekleyen değişikliği uygula" ya da "planı kur" ile hesaba katar. Genel kayıt yazma ucu bu eylemleri taşımaz.
@@ -16,6 +17,15 @@ export const isTasiGovdesi = z.object({
   isId: kimlik,
   tezgah: kimlik,
   baslangic: saat,
+});
+
+// 4836: birden çok iş tek komutta taşınır (öncülünden önce kalan kilitli adımların kaydırılması): hepsi ya da hiçbiri yazılır, çalışma sürümü
+// bir kez artar.
+export const isleriKaydirGovdesi = z.object({
+  calismaSurumu: z.number().int(),
+  adimlar: z.array(z.strictObject({ isId: kimlik, tezgah: kimlik, baslangic: saat })).min(1)
+    .max(ISLERI_KAYDIR_EN_COK, { message: `Tek seferde en çok ${String(ISLERI_KAYDIR_EN_COK)} adım kaydırılır.` })
+    .refine((l) => new Set(l.map((a) => a.isId)).size === l.length, { message: 'Aynı adım iki kez verilemez.' }),
 });
 
 // Olay türleri motorun applyEvent türleridir (engine.betik); alanlar onun okuduğu adlardır.
@@ -99,6 +109,7 @@ export const planaAlOnizlemesiCevabi = z.object({
 });
 
 export type IsTasiGovdesi = z.output<typeof isTasiGovdesi>;
+export type IsleriKaydirGovdesi = z.output<typeof isleriKaydirGovdesi>;
 export type AtolyeOlayi = z.output<typeof atolyeOlayi>;
 export type OlayEkleGovdesi = z.output<typeof olayEkleGovdesi>;
 export type EkMesaiEkleGovdesi = z.output<typeof ekMesaiEkleGovdesi>;

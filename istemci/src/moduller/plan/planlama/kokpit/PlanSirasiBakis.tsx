@@ -3,6 +3,7 @@ import { Rozet, Simge, Tablo, useIzgaraListesi, type RozetTonu, type Sutun } fro
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import type { IsSatiri } from './is-gorunumu.ts';
+import { elleSiradaMi, type BirakmaYeri, type IstasyonSiralari } from './istasyon-sirasi.ts';
 import {
   PLANSIZ_ISTASYON, SIRA_ASAMALARI, SIRA_ASAMA_ADI, grupSayimi, istasyonlar, kaynaklar, satirAsamasi, siparisSatirlari, type Istasyon, type IstasyonIsi, type KaynakModeli, type PlanKisisi, type SiparisSatiri, type SiraAsamasi, type SiraBakisi,
 } from './plan-sirasi-bakis.ts';
@@ -34,8 +35,10 @@ export interface BakisOzellikleri {
   surukleme?: BakisSurukleme | null;
   // 4662 D4: emrin sütun bilgileri (proje, malzeme); İstasyonlar tablosunun operasyon sütunları için.
   bilgiler?: ReadonlyMap<string, EmirBilgisi>;
-  // 4662 D3: İstasyonlar bakışında işi taşıma (Gantt taşımasıyla aynı yol); yazamayan kişide ya da taslak yokken null.
+  // 4662 D3, 4818: İstasyonlar ve Makine ve kişi bakışında işi elle sıraya koyma; yazamayan kişide ya da taslak yokken null.
   istasyonTasima?: IstasyonTasimasi | null;
+  // 4818: elle sıra verilmiş tezgâhlar; işaret yazamayan kişide de görünür.
+  elleSiralar?: IstasyonSiralari;
   // 4662: tablonun araç satırının solu (ipucu, Elle sırayı kaldır).
   aracSol?: ReactNode;
 }
@@ -54,13 +57,19 @@ export interface BakisSurukleme {
   birakildi: (h: SiraHedefi) => void;
   tus: (ev: KeyboardEvent, h: SiraHedefi) => void;
 }
-// İstasyonda taşıma: iş bir makineye verilen başlangıçla taşınır (taslak, Geri al; yerleşmezse yapılmaz ve nedeni yazar).
+// İstasyonda taşıma: işin tezgâhtaki yeri yazılır, saati kilitlenmez (4818; önce etkisi, sonra taslak, Geri al).
 export interface IstasyonTasimasi {
   // Adımın yapılabileceği makineler ya da kişiler (tezgâh kimliği).
   adaylar: (isId: string) => readonly string[];
-  tasi: (isId: string, tezgah: string, baslangic: number) => void;
-  // Başka makineye: o makinede öncülden sonraki ilk boşluk (Emirler tablosundaki makine seçimiyle aynı).
+  birak: (isId: string, yer: BirakmaYeri) => void;
+  // Yer rotaya uyuyor mu (aynı emrin öncülünün önüne bırakılmaz).
+  uyar: (isId: string, yer: BirakmaYeri) => boolean;
+  // Aynı makinede yer değiştirebilen öndeki (-1) ya da arkadaki (1) iş.
+  komsu: (isId: string, adim: -1 | 1) => string | null;
+  // Başka makineye: o makinede öncülden sonraki ilk boşluğun sırasına.
   makineyeTasi: (isId: string, tezgah: string) => void;
+  // Verilen tezgâhların elle sırasını kaldırır.
+  kaldir: (tezgahlar: readonly string[]) => void;
 }
 // Taşınabilen iş: planda yeri var, başlamamış ve bitmemiş, fason değil (aşama sirada ya da yakın), kilitsiz, bölünmemiş.
 const tasinirMi = (x: IstasyonIsi): boolean => x.S !== null && x.C !== null && x.tezgah !== null && (x.asama === 'sirada' || x.asama === 'yakin') && !x.kilitli && x.pay === null;
@@ -293,9 +302,8 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
   );
 }
 
-// 4662 D3: istasyon sürüklemesi. Aynı makinedeki işin üstüne bırakılınca o işin başlangıcına (önüne) ya da bitişine (arkasına), başka
-// makinedeki işe bırakılınca o makineye taşınır; adımın adayı olmayan makineye bırakma yeri gösterilmez. ↑ ↓ aynı makinede bir iş öne ya da
-// arkaya alır. Yol Gantt'taki taşımadır.
+// 4662 D3, 4818: istasyon sürüklemesi. İş, üstüne bırakıldığı işin önüne ya da arkasına elle sıraya girer; o iş başka makinedeyse makinesi de
+// değişir. Adımın adayı olmayan makineye ve rotayı bozan yere bırakma yeri gösterilmez. ↑ ↓ aynı makinede bir iş öne ya da arkaya alır.
 interface IstasyonSuruklemesi { s: BakisSurukleme; sutuna: { kabul: (sutun: string) => boolean; birak: (sutun: string) => void }; hedef: (anahtar: string) => SiraHedefi | null; tasinir: (x: IstasyonIsi) => boolean; secenekler: (x: IstasyonIsi) => TasiSecenegi[] }
 interface TasiSecenegi { deger: string; ad: string; yap: () => void }
 const istasyonHedefi = (x: IstasyonIsi): SiraHedefi => ({ anahtar: x.anahtar, kart: x.isId, emir: null, sira: x.kuyruk === null ? null : String(x.kuyruk) });
@@ -303,42 +311,34 @@ function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | nu
   const [tutulan, setTutulan] = useState<string | null>(null);
   const [birak, setBirak] = useState<{ anahtar: string; once: boolean } | null>(null);
   const isler = useMemo(() => new Map(l.flatMap((s) => s.isler).map((x) => [x.anahtar, x])), [l]);
-  // Makine başına planlı işler, başlangıç sırasıyla (öne/arkaya almada komşu iş).
-  const makinede = useMemo(() => {
-    const k = new Map<string, IstasyonIsi[]>();
-    for (const x of isler.values()) {
-      if (x.tezgah === null || x.S === null) continue;
-      const y = k.get(x.tezgah); if (y) y.push(x); else k.set(x.tezgah, [x]);
-    }
-    for (const y of k.values()) y.sort((a, b) => (a.S ?? 0) - (b.S ?? 0));
-    return k;
-  }, [isler]);
   if (!t) return null;
-  const komsu = (x: IstasyonIsi, adim: -1 | 1): IstasyonIsi | null => {
-    const y = makinede.get(x.tezgah ?? '') ?? [], i = y.findIndex((z) => z.anahtar === x.anahtar);
-    return i < 0 ? null : y[i + adim] ?? null;
+  const komsuYeri = (x: IstasyonIsi, adim: -1 | 1): BirakmaYeri | null => {
+    const k = x.tezgah === null ? null : t.komsu(x.isId, adim);
+    if (k === null || x.tezgah === null) return null;
+    const yer = { tezgah: x.tezgah, komsu: k, once: adim < 0 };
+    return t.uyar(x.isId, yer) ? yer : null;
   };
-  const kaydir = (x: IstasyonIsi, adim: -1 | 1): void => {
-    const k = komsu(x, adim);
-    if (!k || k.S === null || k.C === null || x.tezgah === null) return;
-    t.tasi(x.isId, x.tezgah, adim < 0 ? k.S : k.C);
+  const kaydir = (x: IstasyonIsi, adim: -1 | 1): void => { const yer = komsuYeri(x, adim); if (yer) t.birak(x.isId, yer); };
+  const birakmaYeri = (x: IstasyonIsi, y: IstasyonIsi, once: boolean): BirakmaYeri | null => {
+    if (x.anahtar === y.anahtar || y.tezgah === null || y.S === null || !t.adaylar(x.isId).includes(y.tezgah)) return null;
+    const yer = { tezgah: y.tezgah, komsu: y.isId, once };
+    return t.uyar(x.isId, yer) ? yer : null;
   };
-  const kabul = (x: IstasyonIsi, y: IstasyonIsi): boolean => x.anahtar !== y.anahtar && y.tezgah !== null && y.S !== null && y.C !== null && t.adaylar(x.isId).includes(y.tezgah);
   const s: BakisSurukleme = {
     tutulan, birak, hedefler: () => undefined,
     basla: (h) => { setTutulan(h.anahtar); },
     bitir: () => { setTutulan(null); setBirak(null); },
     ustunde: (h, once) => {
       const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar);
-      if (!x || !y || !kabul(x, y)) return false;
+      if (!x || !y || birakmaYeri(x, y, once) === null) { if (birak !== null) setBirak(null); return false; }
       if (birak?.anahtar !== h.anahtar || birak.once !== once) setBirak({ anahtar: h.anahtar, once });
       return true;
     },
     birakildi: (h) => {
       const x = tutulan === null ? undefined : isler.get(tutulan), y = isler.get(h.anahtar), b = birak;
       setTutulan(null); setBirak(null);
-      if (!x || !y || !b || !kabul(x, y) || y.tezgah === null || y.S === null || y.C === null) return;
-      t.tasi(x.isId, y.tezgah, b.once ? y.S : y.C);
+      const yer = x && y && b?.anahtar === h.anahtar ? birakmaYeri(x, y, b.once) : null;
+      if (x && yer) t.birak(x.isId, yer);
     },
     tus: (ev, h) => {
       if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
@@ -361,8 +361,8 @@ function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | nu
     },
     s, hedef: (k) => { const x = isler.get(k); return x ? istasyonHedefi(x) : null; }, tasinir: tasinirMi,
     secenekler: (x) => [
-      ...(komsu(x, -1) ? [{ deger: 'once', ad: 'Öne al', yap: () => { kaydir(x, -1); } }] : []),
-      ...(komsu(x, 1) ? [{ deger: 'sonra', ad: 'Arkaya al', yap: () => { kaydir(x, 1); } }] : []),
+      ...(komsuYeri(x, -1) ? [{ deger: 'once', ad: 'Öne al', yap: () => { kaydir(x, -1); } }] : []),
+      ...(komsuYeri(x, 1) ? [{ deger: 'sonra', ad: 'Arkaya al', yap: () => { kaydir(x, 1); } }] : []),
       ...t.adaylar(x.isId).filter((m) => m !== x.tezgah).map((m) => ({ deger: `m:${m}`, ad: m.startsWith('kisi-') ? `${adlar.get(m) ?? m} yapsın` : `${adlar.get(m) ?? m} makinesine`, yap: () => { t.makineyeTasi(x.isId, m); } })),
     ],
   };
@@ -382,6 +382,16 @@ function TasiMenusu({ x, ss }: { x: IstasyonIsi; ss: IstasyonSuruklemesi }) {
   );
 }
 
+const ElleIsareti = () => <span title="Elle sırada: plan yeniden kurulsa da yeri kalır, saati plana göre kayar"><Rozet ton="bilgi" gorunum="cizgi">Elle sırada</Rozet></span>;
+const elleMi = (o: BakisOzellikleri, x: IstasyonIsi): boolean => o.elleSiralar !== undefined && elleSiradaMi(o.elleSiralar, x);
+const ElleKaldir = ({ o, s }: { o: BakisOzellikleri; s: Istasyon }) => {
+  const l = [...new Set(s.isler.flatMap((x) => (elleMi(o, x) && x.tezgah !== null ? [x.tezgah] : [])))], t = o.istasyonTasima;
+  return l.length === 0 || !t ? null : <button type="button" className="tc-pyq-kucuk" aria-label={`${s.ad}: elle sırayı kaldır`} onClick={() => { t.kaldir(l); }}>Elle sırayı kaldır</button>;
+};
+// Kilitli iş taşınmaz; nedeni ve çözümü taşıma yerinde yazar.
+const kilitNotuVar = (x: IstasyonIsi): boolean => x.kilitli && (x.asama === 'sirada' || x.asama === 'yakin') && x.pay === null;
+const KilitNotu = () => <small className="tc-pyq-psb-kilit">Kilitli; taşımak için Baştan kur&apos;da &quot;Kilitli işleri de diz&quot;</small>;
+
 const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: IstasyonSuruklemesi | null) => {
   const tasi = ss && ss.tasinir(x) ? { h: istasyonHedefi(x), s: ss.s } : null;
   return (
@@ -389,12 +399,14 @@ const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: Is
       <span className="tc-pyq-psb-kart-ust"><b className="tc-pyq-psb-no">{x.kuyruk ?? '—'}</b><b className="tc-pyq-mono" title={x.emirNo}>{x.emirNo}</b></span>
       {DURUM_TONU[x.emirDurumu] && <span className="tc-pyq-psb-satir"><DurumRozeti d={x.emirDurumu} gecikme={null} /></span>}
       <span className="tc-pyq-psb-satir"><small>{`${String(x.adimNo)}. ${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}`}</small>{x.kilitli && <Simge ad="lock" boyut="k" />}</span>
+      {elleMi(o, x) && <span className="tc-pyq-psb-satir"><ElleIsareti /></span>}
       <span className="tc-pyq-psb-satir">
         {x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}
         <small>{[makineYaz && x.tezgahAdi ? x.tezgahAdi.split(' · ')[0] : null, x.S === null ? null : tarihSaat(o.zaman, x.S), x.S !== null && x.C !== null ? sureYaz(x.C - x.S) : null].filter(Boolean).join(' · ')}</small>
       </span>
       {x.uyari && <span className="tc-pyq-psb-satir tc-pyq-psb-uyari"><Simge ad="alert" boyut="k" /><small>{x.uyari}</small></span>}
       {tasi && ss && <span className="tc-pyq-psb-satir tc-pyq-psb-tasi-yer"><TasiMenusu x={x} ss={ss} /></span>}
+      {ss && kilitNotuVar(x) && <span className="tc-pyq-psb-satir"><KilitNotu /></span>}
     </Kart>
   );
 };
@@ -418,7 +430,7 @@ function IstasyonKanbani({ o }: { o: BakisOzellikleri }) {
   const l = useMemo(() => kuyruklar(o.bakis, o.m, o.isler, o.kisiler ?? []), [o.bakis, o.m, o.isler, o.kisiler]);
   const adlar = useMemo(() => tezgahAdlari(o.m), [o.m]);
   const ss = useIstasyonSuruklemesi(l, o.istasyonTasima, adlar);
-  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, simge: s.kaynak?.tur === 'makine' ? 'cpu' : s.kaynak?.tur === 'kisi' ? 'user' : undefined, grup: s.kaynak?.grup, bilgi: <KuyrukBilgisi s={s} />, kartlar: s.isler.map((x) => isKarti(x, o, o.bakis === 'istasyon' && s.tezgahSayisi !== 1, ss)) }));
+  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, simge: s.kaynak?.tur === 'makine' ? 'cpu' : s.kaynak?.tur === 'kisi' ? 'user' : undefined, grup: s.kaynak?.grup, bilgi: <><KuyrukBilgisi s={s} /><ElleKaldir o={o} s={s} /></>, kartlar: s.isler.map((x) => isKarti(x, o, o.bakis === 'istasyon' && s.tezgahSayisi !== 1, ss)) }));
   if (sutunlar.length === 0) return <p className="tc-pyq-psb-bos" role="status">Yapılacak iş yok.</p>;
   return <Kanban etiket={o.bakis === 'kaynak' ? 'Makine ve kişi kuyrukları' : 'İstasyon kuyrukları'} sutunlar={sutunlar} bos="İş yok" gruplar={o.bakis === 'kaynak' ? grupListesi(l) : null} tasima={ss ? { s: ss.s, hedef: ss.hedef, capraz: true, ...(o.bakis === 'istasyon' ? {} : { sutuna: ss.sutuna }) } : null} />;
 }
@@ -446,9 +458,10 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
       );
     } },
     // Taşı tutamağın yanında: geniş tabloda da ilk ekranda görünür.
-    { anahtar: 'tasi', baslik: '', csv: false, kartta: true, hucre: (x) => (ss?.tasinir(x) ? <TasiMenusu x={x} ss={ss} /> : <span aria-hidden="true" />) },
+    { anahtar: 'tasi', baslik: '', csv: false, kartta: true, hucre: (x) => (ss?.tasinir(x) ? <TasiMenusu x={x} ss={ss} /> : ss && kilitNotuVar(x) ? <KilitNotu /> : <span aria-hidden="true" />) },
     // 4662 D4 (kullanıcının örnek tablosu): operasyon başına satır; Kokpit verisinde olan sütunlar. Boş sütun (sipariş, proje) gizlenir.
     { anahtar: 'kuyruk', baslik: 'Kuyruk', sirala: true, hizala: 'sag', csv: (x) => x.kuyruk ?? '', hucre: (x) => <b className="tc-pyq-mono">{x.kuyruk ?? '—'}</b> },
+    { anahtar: 'elle', baslik: 'Sıra', bossaGizle: true, kartRozet: true, csv: (x) => (elleMi(o, x) ? 'Elle' : ''), hucre: (x) => (elleMi(o, x) ? <ElleIsareti /> : null) },
     { anahtar: 'siparis', baslik: 'Sipariş', sirala: true, bossaGizle: true, kartta: true, csv: (x) => x.siparisNo ?? '', hucre: (x) => (x.siparisNo === null ? null : (
       <span className="tc-pyq-ps-ad"><b className="tc-pyq-mono">{x.siparisNo}</b>{x.musteri !== null && <small>{x.musteri}</small>}</span>
     )) },
@@ -459,7 +472,7 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
     } },
     { anahtar: 'op', baslik: 'Op.', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adimNo, hucre: (x) => <span className="tc-pyq-mono">{x.adimNo}</span> },
     { anahtar: 'adim', baslik: 'Operasyon', sirala: true, kartta: true, csv: (x) => x.adimAd, hucre: (x) => `${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}` },
-    { anahtar: 'emir', baslik: 'Üretim emri', sirala: true, csv: (x) => x.emirNo, hucre: (x) => <b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b> },
+    { anahtar: 'emir', baslik: 'Üretim emri', sirala: true, kartta: true, csv: (x) => x.emirNo, hucre: (x) => <b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b> },
     { anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adet, hucre: (x) => x.adet.toLocaleString('tr-TR') },
     { anahtar: 'tip', baslik: 'İşlem tipi', sirala: true, kartta: true, csv: (x) => (x.fason ? 'Fason' : 'Dahili'), hucre: (x) => (x.fason ? 'Fason' : 'Dahili') },
     { anahtar: 'merkez', baslik: 'İş merkezi / Firma', sirala: true, kartta: true, csv: (x) => merkez(x), hucre: (x) => merkez(x) },
@@ -513,7 +526,7 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
           baslik: (y) => {
             if (o.bakis === 'kaynak' && y.length === 1 && y[0] !== PLANSIZ_ISTASYON) { const g = l.filter((x) => x.kaynak?.grup === y[0]); return <span className="tc-pyq-ig-grup-bas"><b>{g[0]?.kaynak?.grupAdi}</b><small>{grupSayimi(g, false)}</small></span>; }
             const s = adlar.get(y.at(-1) ?? '');
-            return <span className="tc-pyq-ig-grup-bas"><b>{s?.kaynak && s.kaynak.tur !== 'plansiz' && <Simge ad={s.kaynak.tur === 'makine' ? 'cpu' : 'user'} boyut="k" />}{s?.ad ?? y[0]}</b>{s?.alt && <small>{s.alt}</small>}{s && <KuyrukBilgisi s={s} />}</span>;
+            return <span className="tc-pyq-ig-grup-bas"><b>{s?.kaynak && s.kaynak.tur !== 'plansiz' && <Simge ad={s.kaynak.tur === 'makine' ? 'cpu' : 'user'} boyut="k" />}{s?.ad ?? y[0]}</b>{s?.alt && <small>{s.alt}</small>}{s && <KuyrukBilgisi s={s} />}{s && <ElleKaldir o={o} s={s} />}</span>;
           },
         }}
         bosMesaj="Sütun süzgeciyle eşleşen iş yok" />

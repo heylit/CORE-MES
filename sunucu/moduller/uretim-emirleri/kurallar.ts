@@ -184,6 +184,9 @@ export const makineDoluIhlali = (
   return makineli ? MAKINE_DOLU : ISTASYON_DOLU;
 };
 
+// 4851: tezgâhı SmartES'in başlattığı iş tutuyor; o iş durdurulamaz, onayla yalnız tezgâhtan ayrılır.
+export const MAKINEDE_SMARTES_ISI = 'SmartES bu tezgâhta başka bir iş gösteriyor.';
+
 // 4274: geçmişe elle girilen çalışma aynı makinede kayıtlı başka çalışmayla üst üste binemez.
 export const elleAralikCakismasi = (makineAd: string | null, emirNo: string, baslama: string): string =>
   `${makineAd ?? 'Bu istasyon'} girilen aralıkta başka bir işte çalışıyor: ${emirNo} (başlangıç ${baslama}). Aralığı değiştirin.`;
@@ -1640,6 +1643,8 @@ export interface SureGirdisi {
   ayarlar: readonly string[];
   olaylar: readonly SureOlayi[];
   sayimlar: readonly SureSayimi[];
+  // 4851: iş SmartES'te sürerken tezgâhının başka işte olduğu aralıklar; net süreye girmez. Bitişi boş aralık pencere sonuna kadardır.
+  tezgahsiz?: readonly { bas: string; bitis: string | null }[];
 }
 
 export interface SureOzeti {
@@ -1669,6 +1674,17 @@ function durusAraliklari(olaylar: readonly SureOlayi[], son: number): [number, n
   return araliklar;
 }
 
+// Çakışan aralıklar bir kez düşülür (duruş ile tezgâhsız süre üst üste gelebilir).
+function birlesikAraliklar(araliklar: readonly [number, number][]): [number, number][] {
+  const sonuc: [number, number][] = [];
+  for (const [a, b] of [...araliklar].sort((x, y) => x[0] - y[0])) {
+    const onceki = sonuc.at(-1);
+    if (onceki !== undefined && a <= onceki[1]) onceki[1] = Math.max(onceki[1], b);
+    else sonuc.push([a, b]);
+  }
+  return sonuc;
+}
+
 // Aralığın duruşlar düşülmüş (net) uzunluğu.
 function netSure(bas: number, son: number, duruslar: readonly [number, number][]): number {
   const kesisen = duruslar.reduce((t, [a, b]) => t + Math.max(0, Math.min(b, son) - Math.max(a, bas)), 0);
@@ -1687,7 +1703,10 @@ export function isEmriSureOzeti(g: SureGirdisi): SureOzeti {
   const son = ms(g.bitis ?? g.simdi);
   const oncekiAyarlar = g.ayarlar.map(ms).filter((a) => a <= bas);
   const hazirlikDk = oncekiAyarlar.length === 0 ? null : dakika(bas - Math.max(...oncekiAyarlar));
-  const duruslar = durusAraliklari(g.olaylar, son);
+  const duruslar = birlesikAraliklar([
+    ...durusAraliklari(g.olaylar, son),
+    ...(g.tezgahsiz ?? []).map((t): [number, number] => [ms(t.bas), t.bitis === null ? son : ms(t.bitis)]),
+  ]);
   const adet = saglam + hurda;
   const tekliAraliklarDk: number[] = [];
   let onceki: number | null = bas;

@@ -1190,6 +1190,79 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.deepEqual(await x.cikan(), ['OP10 4 uretim', 'OP10 6 uretim']);
   });
 
+  // 4762: üretim lotu akışında şartlı parça bugünkü lotun ayrı satırıdır; lotun bir kısmı gibi bölünerek gider.
+  test('4762 lotta serbest ve şartlı parça: sonraki istasyon ikisini ayrı görür, her birini kendi kalitesiyle çeker; karar bekleyen ve red görünmez', async (t) => {
+    const x = await ucIstasyon(t);
+    await x.say(9, x.ul.id);
+    const h = await hataliAyir(x.e, x.ul.id, 1);
+    const satirlar = async (istasyonId: number, yon: 'cikan' | 'gelen') => {
+      const c = (await istek<IstasyonSepetleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(istasyonId)}&uretimEmriId=${String(x.e)}`)).govde;
+      return (yon === 'cikan' ? c.cikan : c.gelen.bekleyen).filter((s) => s.statuId === x.statu.get(10) && Number(s.miktar) > 0).sort((p, q) => Number(q.miktar) - Number(p.miktar));
+    };
+    const gelen = async () => (await satirlar(x.b.id, 'gelen')).map((s) => [s.kaliteDurumu ?? 'serbest', Number(s.miktar)]);
+    assert.deepEqual(await gelen(), [['serbest', 9]]);
+    await karar(h.kayit, 'sartli_kabul');
+    assert.deepEqual(await gelen(), [['serbest', 9], ['sartli', 1]]);
+    const cek = (s: { partiId: number | null }, miktar: string, kaliteDurumu?: string) => istek<Hata>('operator', 'POST', '/stok/teslim-kutusu/sepet/cek', {
+      istasyonId: x.b.id, kaynakIstasyonId: x.a.id, malzemeId: x.hm, partiId: s.partiId, statuId: x.statu.get(10), miktar, kaynakKimligi: randomUUID(), ...(kaliteDurumu === undefined ? {} : { kaliteDurumu }),
+    });
+    const [serbest, sartli] = await satirlar(x.b.id, 'gelen');
+    const bir = await cek(sartli!, '1', 'sartli');
+    assert.equal(bir.durum, 200, JSON.stringify(bir.govde));
+    assert.deepEqual([await gelen(), (await satirlar(x.b.id, 'cikan')).map((s) => [s.kaliteDurumu, Number(s.miktar)])], [[['serbest', 9]], [['sartli', 1]]]);
+    const dokuz = await cek(serbest!, '9');
+    assert.equal(dokuz.durum, 200, JSON.stringify(dokuz.govde));
+    assert.deepEqual([await gelen(), await defterFarki(x.hm)], [[], []]);
+  });
+
+  test('4762 istasyonda karar bekleyen ya da red duran lot sonraki istasyonun listesinde yoktur ve çekilemez', async (t) => {
+    const x = await ucIstasyon(t);
+    await x.say(9, x.ul.id);
+    assert.equal((await x.gelen()).length, 1);
+    const parti = (await o().vt.tek<{ p: number }>('SELECT parti_id::int AS p FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2 AND miktar > 0', [x.hm, x.statu.get(10)]))!.p;
+    for (const kalite of ['karar_bekliyor', 'red']) {
+      await o().sahip.sorgu('UPDATE stok_bakiye SET kalite_durumu = $1 WHERE malzeme_id = $2 AND statu_id = $3 AND miktar > 0', [kalite, x.hm, x.statu.get(10)]);
+      assert.deepEqual([await x.gelen(), (await x.cek(parti, x.statu.get(10)!, '1')).durum], [[], 400], kalite);
+    }
+  });
+
+  test('4762 serbest ve şartlı parçası olan lotun kartıyla kısmi gönderim nedenini söyleyerek reddedilir; kartsız gönderimde yalnız şartlı parça gider, aynı istek ikinci kez gelince tek teslim yazılır', async (t) => {
+    const x = await ucIstasyon(t);
+    await x.say(9, x.ul.id);
+    const h = await hataliAyir(x.e, x.ul.id, 1);
+    await karar(h.kayit, 'sartli_kabul');
+    const s = (await o().vt.sorgu<{ parti: number; lot: number }>(
+      "SELECT b.parti_id::int AS parti, p.refakat_partisi_id::int AS lot FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE b.malzeme_id = $1 AND b.kalite_durumu = 'sartli' AND b.miktar > 0", [x.hm]))[0]!;
+    const govde = { malzemeId: x.hm, miktar: '1', statuId: x.statu.get(10), partiId: s.parti, kaliteDurumu: 'sartli', uretimEmriId: x.e, kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: x.b.id }, kaynakKimligi: randomUUID() };
+    const kartla = await istek<Hata>('operator', 'POST', '/stok/teslimler/gonder', { ...govde, refakatPartisiId: s.lot, kaynakKimligi: randomUUID() });
+    assert.equal(kartla.durum, 400);
+    assert.match(kartla.govde.mesaj, /başka durumda \(statü ya da kalite\)/);
+    const g = await istek<{ teslim: { id: number; surum: number } } & Hata>('operator', 'POST', '/stok/teslimler/gonder', govde);
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    const ikinci = await istek<{ teslim: { id: number } }>('operator', 'POST', '/stok/teslimler/gonder', govde);
+    assert.equal(ikinci.govde.teslim.id, g.govde.teslim.id);
+    const al = await istek('operator', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: '1' });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+    const yerler = await o().vt.sorgu("SELECT k.istasyon_id AS ist, b.kalite_durumu AS q, b.miktar::float AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND b.statu_id = $2 AND b.miktar <> 0 ORDER BY 3", [x.hm, x.statu.get(10)]);
+    assert.deepEqual(yerler, [{ ist: x.b.id, q: 'sartli', m: 1 }, { ist: x.a.id, q: 'serbest', m: 9 }]);
+    assert.deepEqual(await defterFarki(x.hm), []);
+  });
+
+  test('4762 lotu bir emre ayrılmış şartlı parça ilgisiz emirle gönderilemez, kendi emriyle gider', async (t) => {
+    const x = await ucIstasyon(t);
+    await x.say(9, x.ul.id);
+    const h = await hataliAyir(x.e, x.ul.id, 1);
+    await karar(h.kayit, 'sartli_kabul');
+    const baska = await emirAc(x.mm, x.hm, x.a.makine, 3);
+    const parti = (await o().vt.tek<{ p: number }>("SELECT parti_id::int AS p FROM stok_bakiye WHERE malzeme_id = $1 AND kalite_durumu = 'sartli' AND miktar > 0", [x.hm]))!.p;
+    const y = await yonetici();
+    const gonder = (uretimEmriId: number) => o().vt.tx((db) => teslimGonder(db, y, {
+      malzemeId: x.hm, miktar: '1', statuId: x.statu.get(10)!, partiId: parti, kaliteDurumu: 'sartli', kaynak: { istasyonId: x.a.id }, hedef: { istasyonId: x.b.id }, uretimEmriId, kaynakKimligi: randomUUID(), kartOnayi: true,
+    })).then(() => null, (e: unknown) => (e instanceof UygulamaHatasi ? e.mesaj : String(e)));
+    assert.match(await gonder(baska) ?? '', /ayrılmamış|başka emr/);
+    assert.equal(await gonder(x.e), null);
+  });
+
   test('4750 adımı parçaya hâl vermeyen rotada işlenen parça ayırt edilemez: sonraki istasyon görür ve çeker; sonraki adımın kendi hammaddesi de çekilir (Risk K1)', async (t) => {
     const x = await ucIstasyon(t, false);
     assert.deepEqual(await x.gelen(), ['ham 10 teslim']);

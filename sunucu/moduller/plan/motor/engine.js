@@ -122,6 +122,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [sabitYer]
     @property {Record<string, number>} [tekPay]
     @property {number} [siraKur] 4824: 1 ise elle sıra plana dayatılır (planı kuran, uygulayan ve iyileştiren hesap)
+    @property {Record<string, {m: string, n: number}>} [istYer] 4818: istasyonda elle sıradaki iş -> tezgâhı ve sırası (w.istSira)
     @property {any} [saGecik]
     @property {any} [ggP]
     @property {any} [ayarsiz]
@@ -842,6 +843,10 @@ function commit(cx,ctx,r){
   addUse(cx,ctx.u,M,r,cx.byId[r.id].aparat);
   if(r.takim){ctx.omur=ctx.omur||{};for(const t of r.takim)ctx.omur[t.id]=t.sonra;}
 }
+/* 4818: işin istasyonda elle verilen yeri. Tezgâh adıma artık uygun değilse (rota değişti, tezgâh kapandı) yer yok sayılır; tezgâhta çalışma
+   saati yoksa da iş plansız kalmaz: kuralla başka tezgâha gider, plan uyarısı söyler (siraUyarilari). */
+/** @param {MotorDurumu} st @param {any} o @returns {{m: string, n: number}|null} */
+function istYeri(st,o){const y=st.istYer&&st.istYer[o.id];return y&&o.c.some((/** @type {any} */c)=>!c.fas&&c.m===y.m)?y:null;}
 /** @param {any} [o] @param {MotorDurumu} [st] @param {any} [opt] @param {any} [base] */
 function candM(o,st,opt,base){
   if(st.locks[o.id])return o.c.filter(c=>c.m===st.locks[o.id].m);
@@ -859,6 +864,21 @@ function yerineKoy(cx,ctx,r){
   l.splice(i,0,{id:r.id,m:r.m,S:r.S,C:r.C,su:r.su,why:r.why,aile:o.aile});
   ctx.P[r.id]=r;ctx.ver[r.m]=(ctx.ver[r.m]||0)+1;addUse(cx,ctx.u,cx.M[r.m],r,o.aparat);
   if(r.takim){ctx.omur=ctx.omur||{};for(const t of r.takim)ctx.omur[t.id]=t.sonra;}
+}
+/* 4818: istasyonda elle sıradaki işler, listedeki yeriyle; once: o işten önce yerleşmesi gerekenler (listede kendinden hemen önceki). Listede
+   olmayan öncül de katılır, kendi tezgâhının listesinden sonra gelir: yoksa ardılını bekleyen iş, o listeyi geciktirirdi. */
+/** @param {Derleme} cx @param {Set<string>} U @param {any} base @returns {{l: [string, number][], once: Map<string, string[]>}} */
+function istasyonSirasi(cx,U,base){
+  /** @type {Map<string, number>} */const no=new Map();/** @type {Map<string, string[]>} */const once=new Map();
+  /** @type {[string, {m: string, n: number}][]} */const l=[];/** @type {Record<string, string>} */const son={};
+  if(cx.st.istYer)for(const id of U){const y=istYeri(cx.st,cx.byId[id]);if(y)l.push([id,y]);}
+  l.sort((a,b)=>a[1].n-b[1].n);
+  for(const [id,y] of l){no.set(id,y.n);if(son[y.m])once.set(id,[son[y.m]]);son[y.m]=id;}
+  /** @type {(id: string, n: number) => void} */
+  const oncul=(id,n)=>{for(const [p] of cx.byId[id].pr)if(U.has(p)&&!no.has(p)){const t=base&&base.ops[p];no.set(p,n);
+    once.set(p,(t&&!t.fas?[t.m]:cx.byId[p].c.map((/** @type {any} */c)=>c.m)).flatMap((/** @type {string} */m)=>son[m]||[]));oncul(p,n);}};
+  for(const [id,y] of l)oncul(id,y.n);
+  return {l:[...no].sort((a,b)=>a[1]-b[1]),once};
 }
 /* Elle sıradaki emirlerin yerleşecek işleri, sıra numarasıyla. Sıradaki işin listede olmayan başka emirdeki öncülü onun sırasını alır:
    yoksa öne alınan emir, sırası olmayan işlerin arkasında beklerdi. */
@@ -915,7 +935,9 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
     const yetisir=(id,son)=>{const yerli=ctx.P[id];
       if(yerli)return yerli.C+(yerli.fas?0:tas)<=son+1e-6;
       const o=cx.byId[id],b=o&&predBound(o,cx,ctx);if(!b)return false;
-      let en=null;for(const c of candM(o,st,opt,base)){const r=sonaYasla(o,c,cx,ctx,b,son-(c.fas?0:tas));if(r&&(!en||r.S>en.S))en=r;}
+      const enGec=(/** @type {any[]} */l)=>{let en=null;for(const c of l){const r=sonaYasla(o,c,cx,ctx,b,son-(c.fas?0:tas));if(r&&(!en||r.S>en.S))en=r;}return en;};
+      // 4818: istasyonda elle sıradaki öncül kendi makinesinde kalır; kilide orada yetişmiyorsa öteki makineler denenir.
+      const adaylar=candM(o,st,opt,base),y=istYeri(st,o),en=(y&&enGec(adaylar.filter((/** @type {any} */c)=>c.m===y.m)))||enGec(adaylar);
       if(!en)return false;
       en.why={t:'kilit-oncul',r:kr.id};yerAyir(cx,ctx,en);konan.push(en);
       return o.pr.every((/** @type {[string,string]} */[pid])=>yetisir(pid,en.S));};
@@ -927,7 +949,7 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
     // Öncül ardılından önce bittiği için başlangıç sırası öncülü önce getirir.
     for(const r of konan.filter(x=>one[x.id]).sort((a,b)=>a.S-b.S||a.C-b.C)){
       yerBirak(cx,ctx,r);const o=cx.byId[r.id],b=predBound(o,cx,ctx);let en=null;
-      if(b)for(const c of candM(o,st,opt,base)){const y=sonaYasla(o,c,cx,ctx,b,r.C,true);if(y&&(!en||y.C<en.C))en=y;}
+      if(b)for(const c of candM(o,st,opt,base)){if(c.m!==r.m&&istYeri(st,o))continue;const y=sonaYasla(o,c,cx,ctx,b,r.C,true);if(y&&(!en||y.C<en.C))en=y;}
       // Öne gelen işin nedeni ayrıdır (o:1): ekran "en geç saate kondu" demesin.
       if(en&&(en.S<r.S-1e-6||en.C<r.C-1e-6)){en.why={...r.why,o:1};yerAyir(cx,ctx,en);}else yerAyir(cx,ctx,r);}
   }
@@ -1089,15 +1111,21 @@ function schedule(st,mode,base,opt={}){
      girer. Böylece önde olan iş arkadakinden hiç etkilenmez ve üç yol (baştan dağıtım, kayıtlı planı yeniden dizme, arama) aynı kuralla
      çalışır. Kayıtlı planı çözen yolda iş plandaki tezgâhında kalır. Elle taşıma ve kayıtlı planın yeniden okunması sırayı dayatmaz
      (st.siraKur yok): orada yalnız plandaki yeri olmayan iş sırayla yerleşir. */
-  /** @type {[string, number][]} */let bekleyen=[];
-  const siraKur=()=>{bekleyen=elleSirasi(cx,U);if(bekleyen.length){ctx.dizi={};ctx.sirali=new Set(bekleyen.map(x=>x[0]));}};
-  const siradakiler=()=>{for(;;){let en=null,ek=-1,no=null;
-      for(let i=0;i<bekleyen.length;i++){const [id,n]=bekleyen[i];if(no!==null&&n!==no)break;const o=cx.byId[id];if(!ready(o))continue;
-        const t=mode!=='dagit'&&base&&base.ops[id],c=t&&o.c.find(x=>x.m===t.m),r=(c&&timing(o,c,cx,ctx))||evalOp(o,false);
-        if(!r){ctx.fail.push(id);U.delete(id);bekleyen.splice(i--,1);continue;}
+  /** @type {[string, number][]} */let istBekleyen=[],bekleyen=[];/** @type {Map<string, string[]>} */let once=new Map();
+  const siraKur=()=>{const y=istasyonSirasi(cx,U,base);istBekleyen=y.l;once=y.once;const ist=new Set(y.l.map(x=>x[0]));
+    bekleyen=elleSirasi(cx,ist.size?new Set([...U].filter(id=>!ist.has(id))):U);
+    if(ist.size||bekleyen.length){ctx.dizi={};ctx.sirali=new Set([...ist,...bekleyen.map(x=>x[0])]);}};
+  /** @type {(l: [string, number][], uygun: (id: string) => boolean) => boolean} */
+  const siradaki=(l,uygun)=>{let en=null,ek=-1,no=null,dustu=false;
+      for(let i=0;i<l.length;i++){const [id,n]=l[i];if(no!==null&&n!==no)break;const o=cx.byId[id];if(!ready(o)||!uygun(id))continue;
+        const y=istYeri(st,o),t=y||(mode!=='dagit'&&base&&base.ops[id]),c=t&&o.c.find(x=>x.m===t.m),r=(c&&timing(o,c,cx,ctx))||evalOp(o,false);
+        if(!r){ctx.fail.push(id);U.delete(id);l.splice(i--,1);dustu=true;continue;}
         no=n;if(!en||r.S<en.S-1e-9){en=r;ek=i;}}
-      if(!en)return;
-      yerineKoy(cx,ctx,en);U.delete(en.id);bekleyen.splice(ek,1);}};
+      if(!en)return dustu;
+      yerineKoy(cx,ctx,en);U.delete(en.id);l.splice(ek,1);return true;};
+  /* 4818: istasyon sırası emir sırasından önce yerleşir. Tezgâhın listesinde önde olan yerleşmeden arkadaki yerleşmez; listeler birbirini
+     bekliyorsa (biri ötekinin öncülünü arkaya almış) düğüm, öncülü hazır olan en öndeki işle çözülür ve uyarı neden yazar. */
+  const siradakiler=()=>{while(siradaki(istBekleyen,id=>!(once.get(id)||[]).some(x=>U.has(x)))||siradaki(istBekleyen,()=>true));while(siradaki(bekleyen,()=>true));};
   if(st.siraKur){siraKur();siradakiler();}
   if((mode==='sabit'||mode==='sabit-mc')&&base){
     const seq={};Object.values(base.ops).filter(b=>U.has(b.id)&&!(ctx.sirali&&ctx.sirali.has(b.id))).sort((a,b)=>a.S-b.S).forEach(b=>{(seq[b.m]=seq[b.m]||[]).push(b.id);});
@@ -1124,7 +1152,7 @@ function schedule(st,mode,base,opt={}){
         else delete bek[o.id];
       }
       /* B-2483-72: tabandaki tezgâhında yeri yoksa (aday değil ya da zamanlanamıyor) iş düşmez, aşağıdaki dağıtıma kalır */
-      if(r){yerineKoy(cx,ctx,r);U.delete(o.id);if(bekleyen.length)siradakiler();}q.splice(bi,1);}
+      if(r){yerineKoy(cx,ctx,r);U.delete(o.id);if(bekleyen.length||istBekleyen.length)siradakiler();}q.splice(bi,1);}
   }
   if(!ctx.dizi){siraKur();siradakiler();}
   let guard=0;
@@ -1139,7 +1167,7 @@ function schedule(st,mode,base,opt={}){
     let bi=null,bv=-Infinity;for(const r of conf){const v=prio(r,cx,ctx,opt);if(v>bv){bv=v;bi=r;}}
     const fin=evalOp(cx.byId[bi.id],false);
     if(!fin){ctx.fail.push(bi.id);U.delete(bi.id);continue;}
-    fin.idx=bv;yerineKoy(cx,ctx,fin);U.delete(fin.id);if(bekleyen.length)siradakiler();
+    fin.idx=bv;yerineKoy(cx,ctx,fin);U.delete(fin.id);if(bekleyen.length||istBekleyen.length)siradakiler();
   }
   for(const id of U){ctx.fail.push(id);const p=(cx.byId[id].pr.find(([q])=>!ctx.P[q])||[])[0];if(p)ctx.neden[id]={kod:'oncul',oncul:p};}
   /* 4402: adayı (tezgâhı ya da fasoncusu) olmayan adım dağıtıma girmez; yerleşmeyenlere nedeniyle yazılır, yoksa plandan sessizce düşerdi
@@ -1205,11 +1233,12 @@ function hazirAni(plan,st,cx,r){
 }
 /* 4363: elle sıranın (st.sira) tezgâhta görünen sonucu, uyarı olarak. Sıra bozulması: yerinden oynayabilen (kilitsiz, başlamamış,
    dondurulmamış, fason olmayan) iki işten sırada önce gelen sonra başlıyor; listede olmayan emir her sıradakinden sonra sayılır; emir
-   başına ilki, nedeniyle. 4824: arkada hazır iş varken tezgâhın sıradaki işi boş beklemesi de çalışma saatiyle yazılır. */
+   başına ilki, nedeniyle. 4818: istasyonda elle sıradaki iş kendi tezgâhında emir sırasından önce gelir; sıra iş düzeyindedir. 4824: arkada hazır iş varken tezgâhın sıradaki işi boş beklemesi de çalışma saatiyle yazılır. */
 /** @param {any} plan @param {MotorDurumu} st @param {Derleme} cx @returns {{j: string, id: string, txt: string}[]} */
 function siraUyarilari(plan,st,cx){
-  const sr=st.sira;if(!sr||!Object.keys(sr).length)return [];
-  const rk=(/** @type {any} */r)=>Object.hasOwn(sr,r.job)?sr[r.job]:Infinity,oyn=(/** @type {any} */r)=>!r.done&&!r.act&&!r.pin&&!r.kilit&&!r.frz;
+  const sr=st.sira||{},iy=st.istYer||{},listeli=Object.keys(iy);if(!Object.keys(sr).length&&!listeli.length)return [];
+  const IST=1e6,ist=(/** @type {any} */r)=>!!iy[r.id]&&iy[r.id].m===r.m;
+  const rk=(/** @type {any} */r)=>ist(r)?iy[r.id].n:Object.hasOwn(sr,r.job)?IST+sr[r.job]:Infinity,oyn=(/** @type {any} */r)=>!r.done&&!r.act&&!r.pin&&!r.kilit&&!r.frz;
   /** @type {Record<string,any[]>} */const byM={};for(const r of Object.values(plan.ops))if(!r.fas&&isFinite(r.S))(byM[r.m]=byM[r.m]||[]).push(r);
   /** @type {{j: string, id: string, txt: string}[]} */const out=[];const goruldu=new Set();
   /** @type {Map<string, {an:number, neden:string|null}>} */const anlar=new Map();
@@ -1219,9 +1248,10 @@ function siraUyarilari(plan,st,cx){
     let bos=st.now,enBuyuk=-Infinity;/** @type {{a:any,saat:number}[]} */const bekle=[];
     for(let i=0;i<l.length;i++){const a=l[i],onceBos=bos;bos=Math.max(bos,a.C);if(!oyn(a))continue;
       const ra=rk(a),onde=enBuyuk;enBuyuk=Math.max(enBuyuk,ra);if(ra===Infinity)continue;
-      if(onde>ra&&!goruldu.has(a.job)){const b=l.find((x,k)=>k<i&&oyn(x)&&x.job!==a.job&&rk(x)>ra&&x.S<a.S-1e-6);
-        if(b){goruldu.add(a.job);const h=hazir(a),on=l.find(x=>x.S>b.S&&x.S<a.S&&(!oyn(x)||rk(x)<ra));
-          out.push({j:a.job,id:a.id,txt:`${a.job}: elle verilen sırada tutulamadı; ${h.neden&&h.an>b.S+1e-6?h.neden
+      const kim=ist(a)?a.id:a.job;
+      if(onde>ra&&!goruldu.has(kim)){const b=l.find((x,k)=>k<i&&oyn(x)&&(x.job!==a.job||(ist(a)&&ist(x)))&&rk(x)>ra&&x.S<a.S-1e-6);
+        if(b){goruldu.add(kim);const h=hazir(a),on=l.find(x=>x.S>b.S&&x.S<a.S&&(!oyn(x)||rk(x)<ra));
+          out.push({j:a.job,id:a.id,txt:`${kim}: ${ist(a)?'istasyonda ':''}elle verilen sırada tutulamadı; ${h.neden&&h.an>b.S+1e-6?h.neden
             :on?`${on.id} işinden önceki boşluğa sığmıyor, ${b.id} sığdı`:`${ad}: kaynak (personel, aparat, ayar) o saatte uygun değil`}`});}}
       if(a.S<=onceBos+1e-6)continue;
       let bas=Infinity;for(let k=i+1;k<l.length;k++){const y=l[k];if(oyn(y)&&rk(y)>ra&&y.why&&y.why.t==='tezgah')bas=Math.min(bas,hazir(y).an);}
@@ -1230,6 +1260,8 @@ function siraUyarilari(plan,st,cx){
     /* Makine başına tek satır: en uzun bekleme, ötekilerin sayısı ve toplamı. */
     bekle.sort((x,y)=>y.saat-x.saat);const {a,saat}=bekle[0],h=hazir(a),kalan=bekle.slice(1).reduce((t,x)=>t+x.saat,0),sa=(/** @type {number} */x)=>`${Math.round(x*10)/10} sa`;
     out.push({j:a.job,id:a.id,txt:`${ad}: elle verilen sıra için ${a.id} işini ${sa(saat)} boş bekliyor${h.neden?`; ${h.neden}`:''}${kalan>0?`; ${bekle.length-1} bekleme daha, toplam ${sa(kalan)}`:''}`});}
+  for(const id of listeli){const r=plan.ops[id],o=cx.byId[id];if(!r||!o||r.fas||!oyn(r)||r.m===iy[id].m)continue;
+    out.push({j:r.job,id,txt:`${id}: ${tezgahAdiPlan(cx,iy[id].m)} için elle verilen sırası uygulanmadı; ${!istYeri(st,o)?'tezgâh bu adıma artık uygun değil':r.why&&r.why.t==='kilit-oncul'?`orada kilitli ${r.why.r} işine yetişmiyor`:'tezgâhta çalışma saati bulunamadı'}, iş ${tezgahAdiPlan(cx,r.m)} tezgâhında`});}
   return out;
 }
 const tezgahAdiPlan=(cx,m)=>{const t=(cx.D.tezgahlar||[]).find(x=>String(x.id)===String(m));return String((t&&(t.kod||t.ad))||m);};
@@ -1616,7 +1648,7 @@ function lns(st,start,ref,opt={}){
   const ok=(p,e)=>(p.fail||[]).length<=failN&&e.chg<=maxChg&&(!elle.length||kilitliSiraIhlali(p,st,cx,elle)<=kilitliSiraIhlali(cur,st,cx,elle));
   { const p=lnsDecode(st,cur,[],cx,free),e=evaluate(p,st,ref);dec++;if(ok(p,e)&&cmpEv(e,E)>=0){slack(p,cx);cur=p;E=e;} }
   /* 4824: elle sıradaki işin tezgâhtaki yerini sıra belirler; aynı tezgâhta yalnız böyle işleri oynatan aday aynı planı verir, denenmez. */
-  const siraDisi=(/** @type {[string,string,number][]} */mods)=>!!st.siraKur&&!!st.sira&&mods.every(([id,m])=>Object.hasOwn(st.sira,cx.byId[id].job)&&cur.ops[id].m===m);
+  const siraDisi=(/** @type {[string,string,number][]} */mods)=>!!st.siraKur&&mods.every(([id,m])=>!!istYeri(st,cx.byId[id])||(!!st.sira&&Object.hasOwn(st.sira,cx.byId[id].job)&&cur.ops[id].m===m));
   const movable=r=>r&&!r.act&&!r.done&&(free||!r.pin)&&!r.fas&&r.S>=frz-1e-9&&!st.locks[r.id];
   let stale=0;const tried=new Set();const HT=lbHeadsTails(st,cx);
   const machQ=pl=>{const byM={};for(const r of Object.values(pl.ops))if(!r.fas)(byM[r.m]=byM[r.m]||[]).push(r);for(const m in byM)byM[m].sort((a,b)=>a.S-b.S);return byM;};

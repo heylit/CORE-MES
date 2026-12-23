@@ -21,7 +21,7 @@ export { MALZEME_TESLIM_AC } from '../stok/disari.ts';
 export { durumMetni, isMalzemesiniAc, useIsMalzemeDurumu } from '../stok/disari.ts';
 // Terminalin iki sepeti (745, 758 a): gelen ve çıkan, seçili emir için; okuma ve düğmeler stok modülündedir.
 // 4646 D2: rotadaki adımdan Malzeme iste (panel stok modülünde).
-export { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeleri, useIstasyonSepetiSayilari, useIstasyonSepetleri, useTerminalStokunuYenile } from '../stok/disari.ts';
+export { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, KaliteRozeti, satirAnahtari, teslimeUygun, useAdimMalzemeSayilari, useIsMalzemeleri, useIstasyonSepetiSayilari, useIstasyonSepetleri, useTerminalStokunuYenile } from '../stok/disari.ts';
 
 // Terminalin tezgâh şeridi (4399): okuma ve çizim tezgâh bağlantısı modülündedir.
 export { TezgahSeridi, type SmartesEmirsiz } from '../tezgah-baglantisi/disari.ts';

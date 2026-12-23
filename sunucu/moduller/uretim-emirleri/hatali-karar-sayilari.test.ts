@@ -130,8 +130,12 @@ describe('hatalı parçanın kararı makine, istasyon ve kişi sayılarında (ge
     return [saglam, hurda, t((x) => x.red), t((x) => x.kararBekleyen)];
   };
   const istasyonda = async (ist: number, bas = BAS, son = SON) => (await istasyonSayimAnlari(o().vt, [ist], bas, son)).get(ist) ?? [];
-  const kiside = async (kisi: Kullanici, k: Kurulum) => (await kisininIsEmirleri(o().vt, kisi.id, BAS, SON)).filter((x) => x.uretimEmriId === k.emir)
-    .map((x) => [x.isEmriId, x.saglam, x.hurda] as const);
+  const kiside = async (kisi: Kullanici, k: Kurulum) => {
+    // Süren işin saniyesi now() ile sayılır: iki okuma aynı işlemde aynı anı görür.
+    const [isler, gunluk] = await tx(async (db) => [await kisininIsEmirleri(db, kisi.id, BAS, SON), (await kisininGunlukIsEmirleri(db, kisi.id, [BAS, SON]))[0]] as const);
+    assert.deepEqual(gunluk, isler, 'gün kırılımlı iş listesi aynı');
+    return isler.filter((x) => x.uretimEmriId === k.emir).map((x) => [x.isEmriId, x.saglam, x.hurda] as const);
+  };
 
   before(async () => {
     ortam = await testVeritabaniKur('hatali_karar_sayilari');
@@ -183,7 +187,6 @@ describe('hatalı parçanın kararı makine, istasyon ve kişi sayılarında (ge
       assert.deepEqual(await adet('kisi', O.id), [kisiOnce![0] + b.makine[0] - 5, kisiOnce![1] + b.makine[1]]);
       assert.deepEqual(await kiside(O, x), [[x.op20, ...b.liste]], 'iş listesinde hatalı adım, Kalite adımı değil');
       assert.deepEqual(await kiside(q, x), []);
-      assert.deepEqual((await kisininGunlukIsEmirleri(o().vt, O.id, [BAS, SON]))[0]!.filter((i) => i.uretimEmriId === x.emir).map((i) => [i.isEmriId, i.saglam, i.hurda]), [[x.op20, ...b.liste]]);
       assert.equal((await kisininHurdaNedenleri(o().vt, O.id, BAS, SON)).reduce((t, n) => t + n.adet, 0) - nedenOnce, k === 'hurda' ? 2 : 0, 'neden yalnız hurdada');
 
       // İş emrinin, hedefin ve pay ilerlemesinin adedi yazılan sayımdır: karar Kalite adımında kalır.

@@ -276,13 +276,38 @@ describe('4824: sığma yalnız süre değildir', () => {
     for (const p of ikiKip(m, u, sira, mal(5, []), {}, sip)) assert.deepEqual(hat(p), ['F 8-9', 'O2 9-11', 'O1 11-16']);
   });
 
-  test('T14: malzeme ve serbest bırakma nedeni kendi adıyla yazılır', () => {
+  test('T14: serbest bırakma nedeni kendi adıyla yazılır', () => {
     const m = motor();
     const u = { O1: [op('10', 'T', 60)], F: [op('10', 'T', 60)] };
     const st = durum(m, u, ['F'], {}, {}, { F: { serbest: '2026-01-05 12:00' } });
     const w = m.evaluate(m.schedule(st, 'dagit', null), st, null).warn.filter((x) => x.t === 'sira');
     assert.equal(w.length, 1, JSON.stringify(w));
     assert.match(w[0]!.txt, /^F: elle verilen sırada tutulamadı; emir .* öncesi başlayamıyor \(serbest bırakma ya da geri planlama\)$/);
+  });
+
+  test('T14: malzemesi geç gelen sıradaki iş nedenini malzeme tarihiyle yazar', () => {
+    const m = motor(), u = { O1: [op('10', 'T', 60)], F: [op('10', 'T', 60)] };
+    const st = durum(m, u, ['F'], { malzemeler: [{ kod: 'H', stok: 0, birim: 'kg' }], satinalma: [{ kod: 'H', miktar: 5, gelis: '2026-01-06 08:00' }] }, {}, { F: { malzeme: [{ kod: 'H', miktar: 1 }] } });
+    const w = m.evaluate(m.schedule(st, 'dagit', null), st, null).warn.filter((x) => x.t === 'sira');
+    assert.equal(w.length, 1, JSON.stringify(w));
+    assert.match(w[0]!.txt, /^F: elle verilen sırada tutulamadı; malzemesi .* geliyor$/);
+  });
+
+  test('T17: kayıtlı planı yeniden dizen yolda sıradaki iş plandaki makinesinde kalır', () => {
+    // F kayıtlı planda yavaş makine T2'de; T onu daha erken bitirirdi. Yeniden dizme makineyi değiştirmez, yalnız sırayı öne alır.
+    const iki = [{ id: 'T', cevrim: 60, ayar: 0 }, { id: 'T2', cevrim: 480, ayar: 0 }];
+    const m = motor(), u = { O1: [op('10', 'T2', 120)], O2: [op('10', 'T', 60)], F: [op('10', 'T', 60, { tezgahlar: iki })] };
+    const taban = m.schedule(durum(m, u, []), 'dagit', null);
+    Object.assign(taban.ops['F.10']!, { m: 'T2', S: 10, C: 18 });
+    const p = m.schedule(durum(m, u, ['F']), 'sabit', taban, { liste: true });
+    assert.deepEqual([hat(p, 'T2'), hat(p)], [['F 8-16', 'O1 16-18'], ['O2 8-9']]);
+  });
+
+  test('T17: öncülün öncülü de (iki emir geriden) sırayı alır', () => {
+    const u = { O1: [op('10', 'T', 300)], PP: [op('10', 'T', 120)], P: [op('10', 'T2', 60)], F: [op('10', 'FR', 60)] };
+    for (const p of ikiKip(motor(), u, ['F'], {}, { ekOncul: [['F.10', 'P.10'], ['P.10', 'PP.10']] })) {
+      assert.deepEqual([hat(p), hat(p, 'T2'), hat(p, 'FR')], [['PP 8-10', 'O1 10-15'], ['P 10-11'], ['F 11-12']]);
+    }
   });
 
   test('T17: iki makineli aday: kural makine başınadır', () => {

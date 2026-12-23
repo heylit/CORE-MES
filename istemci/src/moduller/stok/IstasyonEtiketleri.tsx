@@ -11,6 +11,7 @@ import { adetSayisi } from './parca-adedi.ts';
 import { TESLIM_KUTUSU } from './is-malzeme-durumu.ts';
 import { buradaUretilen, useIstasyonSepetiSayilari, useIstasyonSepetleri } from './IstasyonSepetleri.tsx';
 import { hataMetni } from './ortak.tsx';
+import { satirAnahtari } from './sepet-kalitesi.ts';
 import { SepetSatiri } from './sepet-satirlari.tsx';
 import { EtiketBasilamadiMetni } from './uretim-etiketi.tsx';
 import './istasyon-etiketleri.css';
@@ -108,7 +109,7 @@ function EtiketlerPenceresi({ istasyonId, uretimEmriId, etiketli, toplam, basabi
         {sepet.isPending ? <DurumKutusu durum="yukleniyor" />
           : sepet.isError ? <DurumKutusu durum="hata" mesaj={hataMetni(sepet.error)} yenile={() => { void sepet.refetch(); }} />
           : basilacak.length === 0 ? <p className="tc-et-bos">{toplam === 0 ? 'Basılacak etiket yok.' : 'Bekleyen etiket yok; buradaki parçaların hepsi etiketli.'}</p>
-          : <ul className="tc-et-sepet">{basilacak.map((x) => <SepetSatiri key={`${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`} istasyonId={istasyonId} x={x} emirler={[]} emirli kilitli={!basabilir} sade />)}</ul>}
+          : <ul className="tc-et-sepet">{basilacak.map((x) => <SepetSatiri key={satirAnahtari(x)} istasyonId={istasyonId} x={x} emirler={[]} emirli kilitli={!basabilir} sade />)}</ul>}
       </section>
       <section aria-label="Basılan">
         <h3><Simge ad="check" boyut="k" />Basılan {liste.data ? <Rozet ton="tamam">{liste.data.etiketler.length}</Rozet> : null}</h3>

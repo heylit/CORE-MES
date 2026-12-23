@@ -101,9 +101,16 @@ describe('plan (gerçek PostgreSQL): 4403 canlıya almada elle işareti', () => 
     assert.deepEqual([k.elleSira !== null, k.elleKaynak, k.kilitli], [true, true, true], 'kilitli iş: sıra ve tezgâh elle, sabit');
     assert.deepEqual([q.elleSira !== null, q.elleKaynak, q.kilitli], [true, false, false], 'w.sira emri: yalnız sıra elle');
 
+    // 4818: istasyonda elle sıradaki iş sırasıyla ve tezgâhıyla planlamacının kararıdır, kilitlenmez; listesindeki tezgâhta değilse elle sayılmaz.
+    const c3 = await calismaOku();
+    const s3 = await kaydet({ ...c3.calisma, locks: {}, w: { ...c3.calisma.w, sira: [], istSira: { [mk2]: [sirali[0], kilitli[0]] } } }, c3.surum);
+    const y4 = await tamam<CalismaTaslagiCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/taslak-yaz', { ad: 'Deneme 4818', calismaSurumu: s3 });
+    const iz4 = new Map((await taslakIzi(y4.taslak.id, idler)).map((x) => [String(x.makineId), [x.elleSira !== null, x.elleKaynak, x.kilitli]]));
+    assert.deepEqual([iz4.get(String(mk2)), iz4.get(String(mk1))], [[true, true, false], [false, false, false]]);
+
     // Elle bölme planlamacının tezgâh kararıdır: payları elle_kaynak taşır, sırası elle değildir.
     const c2 = await calismaOku();
-    await kaydet({ ...c2.calisma, locks: {}, w: { ...c2.calisma.w, sira: [] }, elleBol: { [kilitli[0]]: [{ adet: 5, m: String(mk1) }, { adet: 5, m: String(mk2) }] } }, c2.surum);
+    await kaydet({ ...c2.calisma, locks: {}, w: { ...c2.calisma.w, sira: [], istSira: {} }, elleBol: { [kilitli[0]]: [{ adet: 5, m: String(mk1) }, { adet: 5, m: String(mk2) }] } }, c2.surum);
     await planiKurVeKaydet();
     const y3 = await tamam<CalismaTaslagiCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/taslak-yaz', { ad: 'Deneme 4403 c', calismaSurumu: (await calismaOku()).surum });
     const paylar = await sahip.sorgu<{ elleSira: number | null; elleKaynak: boolean; makineId: number }>(

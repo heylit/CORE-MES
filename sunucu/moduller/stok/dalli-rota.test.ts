@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { kapanisStokDurumu } from './disari.ts';
+import { istasyonLotKarari, kapanisStokDurumu } from './disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { malKabulAlaniCiz } from '../../test-ortak.ts';
@@ -166,6 +166,22 @@ describe('stok: dallı rota (gerçek PostgreSQL)', () => {
     const kapanis = await o().vt.tx((db) => kapanisStokDurumu(db, k.e));
     assert.doesNotMatch(kapanis?.ayrinti ?? '', /istasyonda eksi/);
     assert.match(kapanis?.ayrinti ?? '', /istasyonda kalan: \S+ \S+ 10 /);
+  });
+
+  test('4823: birleştirme adımında lot reddi her dalın parçasını kendi miktarıyla redde geçirir', async () => {
+    const k = await kur(2);
+    await malKabul(k.hm1, '6');
+    await malKabul(k.hm2, '10');
+    await teslimEt({ malzemeId: k.hm1, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.a } });
+    await teslimEt({ malzemeId: k.hm2, miktar: '10', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.b } });
+    await sayim(k, 10, k.ist.a, '10');
+    await sayim(k, 20, k.ist.b, '20');
+    await teslimEt({ malzemeId: k.hm1, statuId: k.s[10], miktar: '6', kaynak: { istasyonId: k.ist.a }, hedef: { istasyonId: k.ist.c }, uretimEmriId: k.e, kartOnayi: true });
+    await teslimEt({ malzemeId: k.hm2, statuId: k.s[20], miktar: '10', kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c }, uretimEmriId: k.e, kartOnayi: true });
+    const redde = await o().vt.tx((db) => istasyonLotKarari(db, { uretimEmriId: k.e, isEmriId: k.ie[30]!, istasyonId: k.ist.c, kisiId: kisiler.get('yonetici')!, karar: 'ret', adet: '4', lotNo: 'ORN' }));
+    assert.equal(redde, '4');
+    assert.deepEqual(await o().vt.sorgu('SELECT malzeme_id::int AS m, sum(miktar)::float AS red FROM stok_bakiye WHERE malzeme_id = ANY($1) AND kalite_durumu = $2 GROUP BY 1 ORDER BY 1', [[k.hm1, k.hm2], 'red']),
+      [{ m: k.hm1, red: 2.4 }, { m: k.hm2, red: 4 }]);
   });
 
   test('3309-1: statü satırı açılmamış dal parçası is malzemeleri okumasında aranmaz; okuma 200 döner, öteki dalın parçası kalır', async () => {

@@ -16,8 +16,9 @@ export const BASILACAKLARDA = "Etiket Basılacaklar'da bekliyor; satırdan da ye
 // Satır başka yerde (terminalin Etiketler penceresi) çizilince yeniden basma yolu oranın diliyle söylenir.
 export const EtiketBasilamadiMetni = createContext(ETIKET_BASILAMADI);
 
+// Etiket serbest satıra basılır; şartlı parçanın satırında eylem yoktur.
 export const teslimsizEtiketlenir = (x: IstasyonSepetiSatiri): boolean =>
-  x.koken === 'uretim' && (x.sonrakiYok === 'ayni-istasyon' || x.sonrakiYok === 'fason') && Number(x.miktar) > 0;
+  x.koken === 'uretim' && x.kaliteDurumu === undefined && (x.sonrakiYok === 'ayni-istasyon' || x.sonrakiYok === 'fason') && Number(x.miktar) > 0;
 
 const binde = (m: string): number => Math.round(Number(m) * 1000);
 const metin = (b: number): string => (b / 1000).toFixed(3);

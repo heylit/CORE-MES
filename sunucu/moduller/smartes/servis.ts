@@ -57,6 +57,7 @@ import { smartesTarihi } from './soap.ts';
 import type { Parametreler, TabloCevabi, TabloSatiri, WsdlParametresi, WsdlTanimi } from './soap.ts';
 import * as s from './sorgular.ts';
 import { kapanacakEmirler, kapananEmirleriKapat } from './emir-kapanisi.ts';
+import { tezgahBirakmaTuru, tezgahlariBirak } from './tezgah-kilidi.ts';
 import { tanimKaynagi } from './tanim-kaynagi.ts';
 import type { TanimKaynagi } from './tanim-kaynagi.ts';
 // 4549 D5
@@ -232,6 +233,7 @@ export async function okumaTuru(vt: Veritabani, kaynak: OkumaKaynagi, o: TurOrta
       await gecmisSayimOku(vt, o, istemci);
       await vt.tx((db) => sayimlariYaz(db, o.saat()));
       const baslayan = new Set<number>();
+      await tezgahBirakmaTuru(vt, o.saat());
       await vt.tx((db) => hareketleriYaz(db, o.saat(), { baslayan }));
       // 4676: kişi beklerken biriken iş ilk yazımda sayımından sonra başlar (sayım "adım çalışmıyor" diye geri döner); adımı bu turda
       // başlayan satırların sayımı ve firesi aynı turda, "bitir"den önce yeniden denenir.
@@ -285,6 +287,7 @@ export async function acikIsTuru(vt: Veritabani, o: TurOrtami): Promise<AcikIsSo
     return n;
   });
   o.okumalar.set(ACIK_IS_AKISI, { ardisikHata: 0, atlananSon: null });
+  await tezgahBirakmaTuru(vt, o.saat());
   await vt.tx((db) => hareketleriYaz(db, o.saat()));
   return { tur: 'okundu', okunan: r.deger.length, acik };
 }
@@ -3087,6 +3090,8 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
             : { tur: h.tur, an };
         const yazilan = await smartesHareketi(db, kisiId, kapsam.uretimEmriId, kapsam.isEmriId, komut, h.smartesId);
         await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'yazildi', ...kisi, isEmriId: kapsam.isEmriId, durusNedeniId, eslenmemis, zaman, olayId: yazilan.olayId ?? null }, kullanici);
+        // 4851: SmartES'te tezgâhtan çoktan ayrılmış işin geç yazılan başlatması ya da devamı tezgâhı geri almaz; aynı işlemde bırakılır.
+        if (kapsam.makineId !== null && (h.tur === 'baslat' || h.tur === 'devam')) await tezgahlariBirak(db, zaman, kapsam.makineId);
       });
       if (r.tamam) {
         sonuc.yazilan++;

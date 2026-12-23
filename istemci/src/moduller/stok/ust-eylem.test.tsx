@@ -148,6 +148,26 @@ describe('Malzeme · Teslim üst çubuk düğmesi', () => {
     expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/sepet?istasyonId=2')).toBe(true);
   });
 
+  for (const kaliteDurumu of ['sartli', 'karar_bekliyor', 'red'] as const) it(`4762: Teslim et panelinde ${kaliteDurumu} satır serbest parçayı göndermez`, async () => {
+    const satir = { malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4, partiEtiketi: 'TP-4', statuId: 7, yolda: '0', uretimEmriId: null, getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' as const };
+    const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [{ ...satir, miktar: '9' }, { ...satir, miktar: '2', kaliteDurumu }] };
+    const istekler = ciz({ 'GET /stok/teslim-kutusu/sepet': () => json(200, yerdeki), 'POST /stok/teslimler/gonder': () => json(200, { teslim: GELEN }) });
+    fireEvent.click(await screen.findByRole('button', { name: /^Okut(,|$)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Elimdekiler/ }));
+    await sec('Nereden', 'i:2');
+    await secimDugmesiBekle('Malzeme');
+    if (kaliteDurumu !== 'sartli' && secimMetinleri('Malzeme').length === 1) return;
+    await sec('Malzeme', '1');
+    fireEvent.change(screen.getByLabelText(/Miktar/), { target: { value: '2' } });
+    await sec('Nereye', 'k:5');
+    fireEvent.click(screen.getByRole('button', { name: 'Teslim et' }));
+    if (kaliteDurumu === 'sartli') await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST')?.govde).toMatchObject({ kaliteDurumu }));
+    else {
+      await new Promise((r) => { setTimeout(r, 50); });
+      expect(istekler.filter((i) => i.yontem === 'POST').map((i) => i.govde)).toEqual([]);
+    }
+  });
+
   it('4494 D1: emirli satir emir numarasiyla secenekte, gonderim satirin emriyle', async () => {
     const satir = { malzemeId: 901, kod: 'YM-1', ad: 'Deneme mil', partiId: 4, partiEtiketi: 'TP-4', statuId: 7, miktar: '3', yolda: '0', getiren: null, gelis: null, sonraki: null, sonrakiYok: 'rota-disi' as const };
     const yerdeki: IstasyonSepetiCevabi = { istasyon: { id: 2, kod: 'F2', ad: 'Freze 2' }, emirler: [], satirlar: [

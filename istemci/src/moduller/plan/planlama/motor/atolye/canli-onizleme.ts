@@ -5,7 +5,7 @@ import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { saatOku, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { calismayiGeriAl, isiTasi, otomatikUygulaIste } from './gonder.ts';
+import { isleriKaydir, otomatikUygulaIste } from './gonder.ts';
 
 // 3669: çalışma planı gönderilmeden önce sunucunun yazacağı yerleşimin sıra denetimi. Uç yazar ve geri alır (kalıcı iz yok); sonuç çalışmanın
 // sürümüne bağlıdır: sürüm değişince sonuç eskir ve yeniden okunur. Okunamazsa gönderme engellenmez, sunucu gönderirken yine denetler.
@@ -98,9 +98,8 @@ export function kaydirmaIsleri(c: PlanlamaCalismasi, p: OkunanPlan, oneri: NonNu
   }
   return l;
 }
-// Kilitler Kokpit'in kendi taşıma komutuyla kayar (iş yeni saate kilitlenir, plan yeniden dizilir). Hepsi ya da hiçbiri: bir adım reddedilirse
-// yazılanlar çalışma kaydının geri alma ucuyla tek tek geri alınır (her yazma bir sürümdür); geri alma da düşerse kişiye söylenir.
-// Başarıdan sonra tek Geri al Kokpit'in geri almasıdır (komut başında alınan hâle döner).
+// Kilitler tek sunucu komutuyla kayar (iş yeni saate kilitlenir, plan yeniden dizilir). Hepsi ya da hiçbiri: bir adım reddedilirse sunucu
+// hiçbirini yazmaz. Dönen: yazma oldu mu (adımlar zaten o saatlerdeyse olmaz, geri alınacak bir şey de kalmaz) ve sunucunun notu (itilen adımlar, istenenden başka saate oturan iş). Başarıdan sonra tek Geri al Kokpit'in geri almasıdır (komut başında alınan hâle döner).
 // Önerilen saat öncülün bitişinden sonraki en erken andır: çeyrek saate yukarı yuvarlanır (en yakına yuvarlamak 05:46'yı 05:45'e düşürüp adımı yine öncülden önce başlatırdı).
 export const kaydirmaSaati = (S: number, simdi: number): number => Math.max(Math.ceil(simdi * 4 - 1e-9) / 4, Math.ceil(S * 4 - 1e-9) / 4);
 // Kutuda kilide gerçekten yazılan saat gösterilir (çeyrek saate yukarı yuvarlanmış); öneri saati değil. Emir bitişi aynı emrin kayan adımlarının en büyük farkı kadar ileri alınır (yaklaşık).
@@ -137,30 +136,16 @@ export function komsuAdi(k: string, emirNo: (id: string) => string): string | nu
   const no = emirNo(emir);
   return no === emir || !/^\d+$/.test(adim) ? null : `${no} OP ${adim}`;
 }
-export class KaydirmaHatasi extends Error {}
-export async function kilitleriKaydir(komut: CalismaKomutu, c: PlanlamaCalismasi, isler: readonly KaydirmaIsi[], ne: string): Promise<void> {
+export async function kilitleriKaydir(komut: CalismaKomutu, c: PlanlamaCalismasi, isler: readonly KaydirmaIsi[], ne: string): Promise<{ degisti: boolean; not: string }> {
   const simdi = simdiSaati(c, Date.now());
   komut.komutBasladi?.(ne);
-  let yazilan = 0;
-  let surum = 0;
   try {
-    for (const i of isler) {
-      const r = await isiTasi(komut, { isId: i.k, tezgah: i.tezgah, baslangic: kaydirmaSaati(i.S, simdi) });
-      otomatikUygulaIste(r);
-      surum = r.calismaSurumu;
-      yazilan += 1;
-    }
-  } catch (h) {
-    let geriAlinamadi = false;
-    for (let n = 0; n < yazilan; n += 1) {
-      try { surum = (await calismayiGeriAl(surum)).calismaSurumu; } catch { geriAlinamadi = true; break; }
-    }
-    komut.komutDustu?.();
-    if (yazilan === 0) throw h;
-    throw new KaydirmaHatasi(geriAlinamadi
-      ? `Kaydırma yarıda kaldı ve ${String(yazilan)} adım geri alınamadı; Kokpit'te Geri al ile ya da elle düzeltin. (${hataIletisi(h, 'sunucu reddetti')})`
-      : `Kaydırma yarıda kaldı; yazılan ${String(yazilan)} adım geri alındı, plan eski hâlinde. (${hataIletisi(h, 'sunucu reddetti')})`);
-  }
+    const r = await isleriKaydir(komut, isler.map((i) => ({ isId: i.k, tezgah: i.tezgah, baslangic: kaydirmaSaati(i.S, simdi) })));
+    otomatikUygulaIste(r);
+    const degisti = r.calismaSurumu !== r.oncekiSurum;
+    if (!degisti) komut.komutDustu?.();
+    return { degisti, not: r.ileti ? ` ${r.ileti}` : '' };
+  } catch (h) { komut.komutDustu?.(); throw h; }
 }
 
 // Uyarının nedeni: canlıya alınınca öncül Kokpit'ten geç bitiyorsa farkı söyler; kilitli adım o saatte kalır (kilit onu öncülden bağımsız tutar).
