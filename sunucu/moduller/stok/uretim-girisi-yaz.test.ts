@@ -450,10 +450,24 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
       `SELECT k.istasyon_id AS istasyon, b.malzeme_id AS malzeme, b.miktar::float8 AS miktar FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = ANY($1) ORDER BY 1`, [e.ist]);
     assert.deepEqual(await yerdeki(), [{ istasyon: e.ist[0], malzeme: hm, miktar: 12 }, { istasyon: e.ist[1], malzeme: ym, miktar: 80 }]);
     // Yalnız önceki: parçası sonraki operasyonda kullanılmıştır.
-    await reddedilir(govde([sag(e.ie[0]!, 80, 75)]), 409, /azaltılamadı\. Bu lotun parçası istasyonda değil/);
+    await reddedilir(govde([sag(e.ie[0]!, 80, 75)]), 409, /azaltılamadı\. OP 10: 80 adet bu istasyondan ayrıldı/);
     const r = await kaydet(govde([sag(e.ie[0]!, 80, 75), sag(e.ie[1]!, 80, 75)]));
     assert.equal(r.durum, 200, r.ham);
     assert.deepEqual(await yerdeki(), [{ istasyon: e.ist[0], malzeme: hm, miktar: 12.5 }, { istasyon: e.ist[1], malzeme: ym, miktar: 75 }]);
+  });
+
+  test('T35: emrin başka lotu istasyonda dururken azalan kayıt kendi lotundan düşer; o lot ayrılmışsa ret', async () => {
+    await statuler();
+    const e = await kur({ sayilan: [null, null] });
+    const yonetici = await yukle('yonetici');
+    const say = (ie: number, adet: number, kart: number) => o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () =>
+      emirSayim(db, yonetici, e.id, { tur: 'saglam', adet, refakatPartisiId: kart }, { isEmriId: ie, ilkParca: 'gerekmez' })));
+    for (const ie of e.ie) await o().vt.tx((db) => emirBaslat(db, yonetici, e.id, undefined, undefined, ie));
+    await say(e.ie[0]!, 15, await kartAc(e, 1));
+    await hammaddeVer(e.ist[0]!, '5');
+    const kart = await kartAc(e, 2);
+    for (const ie of e.ie) await say(ie, 50, kart);
+    await reddedilir(govde([sag(e.ie[0]!, 65, 60)]), 409, /azaltılamadı\. Bu lotun parçası istasyonda değil/);
   });
 
   test('gelen yetmiyorsa ret önceki operasyonu da artırmayı söyler; ikisi birlikte yazılınca geçer', async () => {
