@@ -148,6 +148,33 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await say(b.id, 2);
     assert.deepEqual(await ham(a.ist), [2, -2], 'kalan ikisi A nın');
   });
+  test('iş bölününce payı kolların toplam ihtiyacına göre korunur; kapanan kolun harcadığı düşer, sonra gelen ortak başkasına açıktır', async () => {
+    const [a, b] = await emirler(4, 9) as [Emir, Emir];
+    await getir(a, 4);
+    const kol = (await olur(istek<{ altEmirId: number }>('yonetici', 'POST', `/adimli-emirler/${String(a.id)}/bol`, { adimSira: 1, adet: 2, surum: await surumu(a.id), birlesmeOpNo: 20 }))).altEmirId;
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE uretim_emri_id = $1 AND op_no = 10', [kol, await makineEkle(a.ist.id), a.ist.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [kol, a.ist.id]);
+    await basla(b.id);
+    await say(b.id, 1);
+    assert.deepEqual(await ham(a.ist), [4, -1], 'dördü de A nın işinindir');
+    await basla(kol);
+    await say(kol, 2);
+    await bitir(kol);
+    await getir(b, 4, false);
+    await say(b.id, 4);
+    assert.deepEqual(await ham(a.ist), [2, -1], 'kolun harcadığı A nın payından gitti, ortak dördü B harcadı');
+  });
+  test('ihtiyacından fazla getirilmiş işin saydığı kalan ihtiyacından düşer; artan ortaktır', async () => {
+    const [a, b] = await emirler(4, 5) as [Emir, Emir];
+    await getir(a, 8);
+    await basla(a.id);
+    await say(a.id, 2);
+    await basla(b.id);
+    await say(b.id, 4);
+    assert.deepEqual(await ham(a.ist), [2, 0]);
+    await say(b.id, 1);
+    assert.deepEqual(await ham(a.ist), [2, -1]);
+  });
   for (const yol of ['terminal', 'karar', 'makine'] as const) {
     test(`${yol}: hurda ve makine sayımı da başka emrin hammaddesini harcamaz; sayım yazılır`, async () => {
       const [a, b] = await emirler(4, 3) as [Emir, Emir];
@@ -201,24 +228,27 @@ describe('stok: istasyondaki hammaddenin emir payı (gerçek PostgreSQL)', { tim
     await say(a.id, 4);
     assert.deepEqual(await ham(a.ist), [0, -4]);
   });
-  test('iki emir aynı anda ortak kalanı isterse biri alır, öteki yeniden sayar; pay sahibi hata almaz', async () => {
-    const [a, b, c] = await emirler(4, 3, 3) as [Emir, Emir, Emir];
-    await getir(a, 4);
-    await getir(a, 2, false);
-    for (const e of [a, b, c]) await basla(e.id);
-    let isler: Promise<PromiseSettledResult<void>[]>;
-    await tx(async (db) => {
-      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [yer.hm]);
-      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
-      isler = Promise.allSettled([say(a.id, 4), say(b.id, 2), say(c.id, 2)]);
-      await kilitteBekleyenler(o().sahip, pid, 3);
+  for (const aSayar of [true, false]) {
+    test(`iki emir aynı anda ortak kalanı isterse biri alır, öteki yeniden sayar; pay sahibi ${aSayar ? 'aynı anda sayar, hata almaz' : 'saymıyorken de payı durur'}`, async () => {
+      const [a, b, c] = await emirler(4, 3, 3) as [Emir, Emir, Emir];
+      await getir(a, 4);
+      await getir(a, 2, false);
+      for (const e of [a, b, c]) await basla(e.id);
+      let isler: Promise<PromiseSettledResult<void>[]>;
+      await tx(async (db) => {
+        await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [yer.hm]);
+        const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+        const sayimlar = [say(b.id, 2), say(c.id, 2), ...(aSayar ? [say(a.id, 4)] : [])];
+        isler = Promise.allSettled(sayimlar);
+        await kilitteBekleyenler(o().sahip, pid, sayimlar.length);
+      });
+      const [bs, cs, as = 'tamam'] = (await isler!).map((r) => (r.status === 'rejected' ? String(r.reason) : 'tamam'));
+      assert.equal(as, 'tamam');
+      assert.deepEqual([bs, cs].filter((x) => x === 'tamam'), ['tamam'], JSON.stringify([bs, cs]));
+      assert.match([bs, cs].find((x) => x !== 'tamam')!, /yeniden sayın/u);
+      assert.deepEqual(await ham(a.ist), [aSayar ? 0 : 4, 0]);
     });
-    const sonuc = (await isler!).map((r) => (r.status === 'rejected' ? String(r.reason) : 'tamam'));
-    assert.equal(sonuc[0], 'tamam', sonuc[0]);
-    assert.equal(sonuc.filter((x) => x === 'tamam').length, 2, JSON.stringify(sonuc));
-    assert.match(sonuc.find((x) => x !== 'tamam')!, /yeniden sayın/u);
-    assert.deepEqual(await ham(a.ist), [0, 0]);
-  });
+  }
   test('kesirli hammadde ve bir hurdalı emir: hurda ihtiyacı düşürmez, artık ortaktır', async () => {
     await yeniFreze();
     const ist = await istasyon('talasli');
