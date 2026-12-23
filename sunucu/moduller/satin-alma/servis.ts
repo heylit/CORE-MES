@@ -1,4 +1,4 @@
-import type { Db } from '#cekirdek/db.ts';
+import type { Db, Veritabani } from '#cekirdek/db.ts';
 import { TD_DURUM_ADLARI, type TdDurumu } from '#paylasilan/sozlesme/kalite-merkezi-tedarikci-degerlendirmesi.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
@@ -32,6 +32,7 @@ import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/fina
 import { firmaAra, firmaKategoriAnahtarlari, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, onayBekleyenKartAra, onaysizKartDurumlari, type OnaysizKartDurumu, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
+import { denetimYaz } from '../denetim/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 import {
   bagliBelgelerinGuncelRevizyonlari, bagliBelgeninYayindakiCizimi, belgeAcVeBagla, kaydaBagliBelgeler, kayitlaraBagliBelgeler, kayittakiBelgeDosyasi, kayittanKaldir, kisininMalzemeCizimleri, kisininSecebildigiCizimler,
@@ -1657,6 +1658,27 @@ export async function onTalepYoksay(db: Db, k: Kullanici, g: OnTalepYoksayYazimi
   if (!(await acikFasonlar(db)).some((x) => x.isEmriId === g.isEmriId)) throw dogrulama(ILETILER.fasonOnTalepYok, 'isEmriId');
   await s.fasonYoksayEkle(db, { isEmriId: g.isEmriId, neden: g.neden, kisiId: k.id });
   return { tamam: true };
+}
+// 4905 a: plan ihtiyacı kalmayan malzemenin yoksayma kararı biter; ihtiyaç yeniden doğunca ön talepte tam görünür. Eksik sürerken açık talep ya da
+// siparişin kalanı sıfırlaması kararı bitirmez. Fason karar iş emrinindir, adım kapanınca listeden düşer.
+const bitenYoksaymalar = async (db: Db, ihtiyactakiler: Iterable<number>): Promise<s.PlanYoksaySatiri[]> => {
+  const kalan = new Set(ihtiyactakiler);
+  return (await s.planYoksaylari(db)).filter((y) => !kalan.has(y.malzemeNo));
+};
+const YOKSAYMA_BITISI_DENETIM_YOLU = '/is/satin-alma-yoksayma-bitisi';
+// Kararı kimin ne zaman verdiği uç denetiminde, sistemin bitirdiği burada: kişisiz satır, silinen kararın kendisiyle.
+async function yoksaymalariBitir(db: Db, bitenler: readonly s.PlanYoksaySatiri[], neden: 'canliya-alma' | 'ihtiyac-bitti'): Promise<void> {
+  const silinen = new Set(await s.planYoksaylariSil(db, bitenler));
+  if (silinen.size === 0) return;
+  await denetimYaz(db, {
+    kisiId: null, yontem: 'POST', yol: YOKSAYMA_BITISI_DENETIM_YOLU, modul: 'satin-alma', yetki: 'satin-alma.on-talep',
+    parametre: { neden }, govde: { silinen: bitenler.filter((y) => silinen.has(y.id)) },
+  });
+}
+// İhtiyaç tek görüntüden hesaplanır: arada taşınan stok ihtiyacı bir an bitmiş gösterip kararı silmesin. Yoksayma yoksa hesap yapılmaz.
+export async function bitenYoksaymalariKapat(vt: Pick<Veritabani, 'tx' | 'okumaTx'>): Promise<void> {
+  const bitenler = await vt.okumaTx(async (db) => ((await s.planYoksaylari(db)).length === 0 ? [] : bitenYoksaymalar(db, (await guncelPlanIhtiyaclari(db)).map((i) => i.malzemeNo))));
+  if (bitenler.length > 0) await vt.tx((db) => yoksaymalariBitir(db, bitenler, 'ihtiyac-bitti'));
 }
 export async function onTalepGeriAl(db: Db, k: Kullanici, id: number): Promise<{ tamam: true }> {
   if (!onTalepGorur(k.islemler)) throw yetkiYok(ILETILER.onTalepSatinAlmaya);
@@ -4383,6 +4405,7 @@ export async function planIhtiyaclariniYaz(db: Db, l: readonly s.PlanIhtiyaciYaz
   if (yok.length > 0) throw gecersiz(`${ILETILER.terminMalzemesiYok} (${yok.join(', ')})`);
   const degisenler = await s.ihtiyacIziniYaz(db, l);
   await s.planIhtiyaclariYaz(db, l);
+  await yoksaymalariBitir(db, await bitenYoksaymalar(db, nolar), 'canliya-alma');
   await ihtiyacKaymasiniBildir(db, degisenler);
 }
 // 4321 a (D3): satın almacıya termin takibi, malzemenin açık talebinin sahibine Taleplerim; iki tür ayrıdır çünkü bildirim yolu alıcının

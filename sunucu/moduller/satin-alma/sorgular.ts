@@ -2138,6 +2138,14 @@ export function planYoksaylari(db: Db): Promise<PlanYoksaySatiri[]> {
        FROM satin_alma_on_talep_yoksay WHERE kaynak = 'plan' ORDER BY zaman DESC, id DESC`,
   );
 }
+// 4905: okunduktan sonra yeniden yoksayılan kayıt (zamanı değişen) kalır. Silinenlerin kimliği döner.
+export async function planYoksaylariSil(db: Db, l: readonly Pick<PlanYoksaySatiri, 'id' | 'zaman'>[]): Promise<number[]> {
+  if (l.length === 0) return [];
+  return (await db.sorgu<{ id: number }>(
+    `DELETE FROM satin_alma_on_talep_yoksay y USING unnest($1::int[], $2::timestamptz[]) AS g(id, zaman) WHERE y.kaynak = 'plan' AND y.id = g.id AND y.zaman = g.zaman RETURNING y.id`,
+    [l.map((x) => x.id), l.map((x) => x.zaman)],
+  )).map((x) => x.id);
+}
 // Malzeme yeniden yoksayılırsa (ihtiyaç arttı) karar o anki miktarla yenilenir.
 export async function planYoksayYaz(db: Db, g: { malzemeNo: number; miktar: number; neden: string; kisiId: number }): Promise<void> {
   await db.sorgu(
