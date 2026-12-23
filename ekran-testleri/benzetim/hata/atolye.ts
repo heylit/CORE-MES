@@ -120,7 +120,13 @@ export class Atolye {
     return { saglam: n('saglam'), hurda: n('hurda'), hatali: n('hatali'), durum: String(alan(is, 'durum')) };
   }
 
-  async istasyonlar(adlar: readonly string[]): Promise<Istasyon[]> {
+  async istasyonlar(adlar: readonly string[], { vardiyali = true } = {}): Promise<Istasyon[]> {
+    if (!vardiyali) {
+      // Başka senaryo vardiyalı tezgâh bekler; vardiyasız açılan ortak havuza girmez.
+      const yeni = await this.istasyonAc(adlar, false);
+      for (const ist of yeni) this.tut(ist);
+      return yeni;
+    }
     const bosta = BOSTA.get(this.b.rol) ?? [];
     const eski = bosta.filter((x) => x.gun < this.b.gun).slice(0, adlar.length);
     const sonuc = eski.length === adlar.length ? eski.map((x) => x.ist) : await this.istasyonAc(adlar);
@@ -139,15 +145,10 @@ export class Atolye {
     BOSTA.set(this.b.rol, [...(BOSTA.get(this.b.rol) ?? []), ...bos]);
   }
 
-  private async istasyonAc(adlar: readonly string[]): Promise<Istasyon[]> {
+  private async istasyonAc(adlar: readonly string[], vardiyali = true): Promise<Istasyon[]> {
     const im = await this.tamam(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', { kod: this.kod('him'), ad: this.kod('merkez'), aciklama: null });
-    // Vardiyasız tezgâhta süren iş motorda sonsuza biter ve başka emirlerin de plan yazımını reddettirir.
-    const vardiyaAdi = this.kod('hvardiya');
-    const vardiyalar = await this.tamam(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
-    const vardiyaId = sayi(liste(vardiyalar, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
-    for (let gun = 1; gun <= 7; gun += 1) {
-      await this.tamam(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', { isMerkeziId: sayi(im, 'id'), gun, vardiyaId, acik: true });
-    }
+    // Vardiyasız tezgâhta süren iş başka emirlerin plan yazımını da etkiler (4869); yalnız onu sınayan senaryo vardiyasız açar.
+    if (vardiyali) await this.haftaKur(sayi(im, 'id'));
     const sonuc: Istasyon[] = [];
     for (const ad of adlar) {
       const ist = await this.tamam(MUDUR, `${ad} istasyonu aç`, 'POST', '/api/istasyonlar',
@@ -156,6 +157,15 @@ export class Atolye {
       sonuc.push({ id: sayi(ist, 'id'), kod: String(alan(ist, 'kod')), makineId: sayi(mak, 'id') });
     }
     return sonuc;
+  }
+
+  private async haftaKur(isMerkeziId: number): Promise<void> {
+    const vardiyaAdi = this.kod('hvardiya');
+    const vardiyalar = await this.tamam(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
+    const vardiyaId = sayi(liste(vardiyalar, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
+    for (let gun = 1; gun <= 7; gun += 1) {
+      await this.tamam(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', { isMerkeziId, gun, vardiyaId, acik: true });
+    }
   }
 
   private async kart(tur: 'hammadde' | 'mamul', adimSayisi = 0): Promise<number> {
