@@ -11,7 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirMalzemeIhtiyaci, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirMalzemeIhtiyaci, emirSayim, isEmriKaynagiYaz, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimNeredenYerleri, adimYerOzetleri, isEmriMalzemeHazirliklari } from './disari.ts';
 import {
@@ -445,5 +445,24 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET birim_carpani = 1.5 WHERE id = $1', [k.ie[1010]]);
     await o().sahip.sorgu('UPDATE uretim_emri SET adet = 3 WHERE id = $1', [k.e]);
     assert.equal(await kalan(), 5);
+  });
+
+  // İki adım da aynı istasyondadır; OP1020 parçanın hâlini değiştirmez.
+  test('4852: alt düğümün hâl değiştirmeyen adımı kendi sağlamını ve yalnız önceki adımdan geçeni sayar', async () => {
+    const k = await kur();
+    await hm2Teslim(k, k.ist.b, '20');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET bagimlilik = 'akisli', devir_adedi = 1 WHERE id = $1", [k.ie[1020]]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri_onculu SET tur = 'akisli', devir_adedi = 1 WHERE is_emri_id = $1", [k.ie[1020]]);
+    const [y, operator] = await o().vt.tx(async (db) => [(await kullaniciYukle(db, kisiler.get('yonetici')!))!, (await kullaniciYukle(db, kisiler.get('operator')!))!] as const);
+    const say = async (op: number, adet: number) => {
+      const makine = (await o().sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, 'Tezgah', $2) RETURNING id", [`M4852${String(op)}`, k.ist.b]))!.id;
+      await o().vt.tx((db) => isEmriKaynagiYaz(db, y, k.ie[op]!, { tur: 'makine', id: makine }));
+      await o().vt.tx((db) => emirBaslat(db, y, k.e, undefined, undefined, k.ie[op]!, { refakatPartisiId: null, gerekce: 'ORN gerekce' }));
+      await o().vt.tx((db) => emirSayim(db, y, k.e, { tur: 'saglam', adet }, { ilkParca: 'gerekmez', isEmriId: k.ie[op]! }));
+    };
+    await say(1010, 8);
+    await say(1020, 3);
+    const satirlar = (await o().vt.tx((db) => isMalzemeleri(db, operator, k.ist.b))).isler.filter((x) => x.uretimEmriId === k.e);
+    assert.deepEqual(satirlar.map((x) => [x.opNo, ...x.malzemeler.flatMap((m) => [m.malzemeId, m.istasyonda, m.gereken])]), [[1010, k.hm2, '12', '12'], [1020, k.hm2, '5', '17']]);
   });
 });

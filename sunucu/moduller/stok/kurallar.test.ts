@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, raftaKalanRedler, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1725,4 +1725,11 @@ describe('4826: raftaKalanRedler', () => {
     assert.deepEqual(kalan([red(1, 2n, 10), red(2, 2n, 10)], [cikan(3n, 20), cikan(-2n, 30)]), [[1, 1n], [2, 2n]]);
     assert.deepEqual(kalan([red(1, 2n, 10)], [cikan(1n, 20), cikan(-5n, 30)]), [[1, 2n]]);
   });
+});
+
+test('4852: işlenmiş parçadan ileri giden düşer, eksiye inmez; kullanılabilir girdi hatalıyı, işlenmişi ve önceki adımdan geçeni aşmaz', () => {
+  assert.deepEqual([yerindeKalan(5n, 0n), yerindeKalan(5n, 4n), yerindeKalan(5n, 6n)], [5n, 1n, 0n]);
+  const girdi = (istasyonda: bigint, hatali: bigint, islenmis: bigint, enCok: bigint | null = null) => kullanilabilirGirdi({ istasyonda, hatali, islenmis, enCok });
+  assert.deepEqual([girdi(7n, 0n, 5n), girdi(7n, 2n, 5n), girdi(7n, 2n, 6n), girdi(7n, 0n, 0n)], [2n, 0n, 0n, 7n]);
+  assert.deepEqual([girdi(7n, 0n, 3n, 2n), girdi(7n, 0n, 3n, 9n), girdi(7n, 0n, 3n, 0n), girdi(7n, 0n, 3n, -1n)], [2n, 4n, 0n, 0n]);
 });
