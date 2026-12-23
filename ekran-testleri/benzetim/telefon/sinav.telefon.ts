@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { sunucuTestMi } from './cihaz-gorunumu.ts';
+import { acilmamaNedeni, gorunenAlandaMi, olc } from './olcum.ts';
+
+// Ölçünün kendisi örnek sayfalarla, telefon benzetiminde sınanır: kör ölçü bütün turu sessizce yeşil gösterir.
+// Tarayıcı ve openssl istediği için birim testlerle değil, her turdan önce koşar.
+let sayfa: Page;
+test.beforeEach(async ({ browser }) => {
+  sayfa = await (await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true })).newPage();
+});
+test.afterEach(async () => { await sayfa.context().close(); });
+
+const ciz = (govde: string) => sayfa.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>*{box-sizing:border-box}body{margin:0}button{height:48px;width:120px}</style>${govde}`);
+const TEMIZ = { tasma: 0, ustUste: [], asili: [], kucuk: 0 };
+
+test('düzgün sayfa temizdir; sayfanın, ana içeriğin ve açık pencerenin taşması ayrı ayrı yakalanır', async () => {
+  await ciz('<main class="tc-kabuk-icerik"><button>Kaydet</button></main>');
+  assert.deepEqual(await olc(sayfa), TEMIZ);
+  await ciz('<div style="width:500px;height:10px"></div>');
+  assert.equal((await olc(sayfa)).tasma, 140);
+  await ciz('<main class="tc-kabuk-icerik" style="overflow:auto"><div style="width:450px;height:10px"></div></main>');
+  assert.equal((await olc(sayfa)).tasma, 90);
+  await ciz('<div role="dialog" style="position:fixed;inset:0"><div class="tc-pencere-govde" style="overflow:auto"><div style="width:600px;height:10px"></div></div></div>');
+  assert.equal((await olc(sayfa)).tasma, 240);
+});
+
+test('üst üste düğme, asılı düğme ve küçük hedef yakalanır; görünmeyen ve geçici olan sayılmaz', async () => {
+  const ust = (ek: string) => `<main class="tc-kabuk-icerik"><button>Bir</button><div ${ek}><button style="position:relative;top:-24px">İki</button></div></main>`;
+  await ciz(ust(''));
+  assert.deepEqual((await olc(sayfa)).ustUste, ['Bir x İki']);
+  await ciz(ust('role="status"'));
+  assert.deepEqual((await olc(sayfa)).ustUste, []);
+  await ciz(ust('style="opacity:0"'));
+  assert.deepEqual((await olc(sayfa)).ustUste, []);
+  const pencere = (alt: number) => `<div role="dialog" style="position:fixed;inset:0;overflow:auto"><div style="height:560px"></div><input aria-label="Miktar" style="height:120px;width:300px"><div style="position:fixed;left:0;right:0;bottom:${String(alt)}px"><button>Kabul et</button></div></div>`;
+  await ciz(pencere(40));
+  assert.deepEqual((await olc(sayfa)).asili, ['Kabul et > Miktar']);
+  await ciz(pencere(0));
+  assert.deepEqual((await olc(sayfa)).asili, []);
+  await ciz('<button style="height:20px">Küçük</button>');
+  assert.equal((await olc(sayfa)).kucuk, 1);
+});
+
+test('kaydırmadan görünen ve örtülmeyen öğe görünür sayılır', async () => {
+  await ciz('<b id="a">5</b><div style="height:900px"></div><b id="b">6</b>');
+  assert.deepEqual([await gorunenAlandaMi(sayfa, '#a'), await gorunenAlandaMi(sayfa, '#b'), await gorunenAlandaMi(sayfa, '#yok')], [true, false, false]);
+  await ciz('<b id="a">5</b><div style="position:fixed;inset:0;background:#fff"></div>');
+  assert.equal(await gorunenAlandaMi(sayfa, '#a'), false);
+});
+
+test('yetki yok, sayfa yok, hata kutusu ve boş içerik açılmış sayılmaz', async () => {
+  const ana = (ic: string) => ciz(`<main class="tc-kabuk-icerik">${ic}</main>`);
+  for (const [ic, neden] of [['<h2>Yetkiniz yok</h2>', /Yetkiniz yok/], ['<h2>Sayfa bulunamadı</h2>', /Sayfa bulunamadı/], ['<h2>Stok</h2><div class="tc-durum-hata">Veri alınamadı</div>', /Veri alınamadı/], ['', /boş/]] as const) {
+    await ana(ic);
+    assert.match(await acilmamaNedeni(sayfa) ?? '', neden);
+  }
+  await ciz('<p>giriş</p>');
+  assert.match(await acilmamaNedeni(sayfa) ?? '', /çizilmedi/);
+  await ana('<h2>Stok</h2><p>Henüz kayıt yok</p>');
+  assert.equal(await acilmamaNedeni(sayfa), null);
+});
+
+test('uygulama HTTPS konuşuyorsa kapı yalnız verilen sertifikaya güvenir', async () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'cihaz-'));
+  const uret = (ad: string): { key: Buffer; cert: Buffer } => {
+    const [key, cert] = [join(klasor, `${ad}.key`), join(klasor, `${ad}.crt`)];
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', `/CN=${ad}`, '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
+    return { key: readFileSync(key), cert: readFileSync(cert) };
+  };
+  const [kendi, baska] = [uret('kendi'), uret('baska')];
+  const uygulama = createServer(kendi, (_i, c) => { c.end(JSON.stringify({ ortam: 'test' })); });
+  const port = await new Promise<number>((c) => { uygulama.listen(0, '127.0.0.1', () => { c((uygulama.address() as AddressInfo).port); }); });
+  try {
+    await sunucuTestMi({ port, sertifika: kendi.cert }, new Map());
+    await assert.rejects(sunucuTestMi({ port, sertifika: baska.cert }, new Map()), /certificate/);
+    await assert.rejects(sunucuTestMi({ port }, new Map()));
+  } finally {
+    uygulama.close();
+    rmSync(klasor, { recursive: true });
+  }
+});

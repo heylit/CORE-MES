@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 // Ekranın telefonda kullanılıp kullanılamadığının ölçüsü; tarayıcının içinde, görünen kutulardan alınır. Karar kurallar.ts'tedir.
 export interface Olcum {
+  // Sayfanın, ana içeriğin ya da açık pencerenin yana taşması. Kendi kabında yana kayan tablo sayılmaz.
   tasma: number;
   // Aynı katmanda üst üste binen iki düğme: "ad x ad".
   ustUste: string[];
@@ -43,8 +44,10 @@ export function olc(sayfa: Page): Promise<Olcum> {
       return o !== null && (e.contains(o) || o.contains(e) || (e.closest('label')?.contains(o) ?? false));
     };
 
-    const ana = document.querySelector('main.tc-kabuk-icerik');
-    const tasma = Math.max(document.documentElement.scrollWidth - innerWidth, ana === null ? 0 : ana.scrollWidth - ana.clientWidth, 0);
+    // Telefon benzetiminde innerWidth taşan içerikle birlikte büyür; ekranın eni clientWidth'tir.
+    const tasan = (e: Element | null): number => (e === null ? 0 : e.scrollWidth - e.clientWidth);
+    const pencereKaplari = kok === document.body ? [] : [kok, ...kok.querySelectorAll('.tc-pencere-govde')];
+    const tasma = Math.max(0, ...[document.documentElement, document.querySelector('main.tc-kabuk-icerik'), ...pencereKaplari].map(tasan));
 
     // Kabın içinde kayıp görünmeyen parça çakışma sayılmaz: ikisi de aynı kayan kapta ve kabın görünen alanında olmalıdır.
     const kayan = (e: Element): Element => {
@@ -89,4 +92,17 @@ export async function gorunenAlandaMi(sayfa: Page, secici: string): Promise<bool
     const o = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return o !== null && (e.contains(o) || o.contains(e));
   }, undefined, { timeout: 2_000 }).catch(() => false);
+}
+
+// Sayfa gerçekten açıldı mı: yetki, adres ya da veri hatasında ölçülen şey sayfa değil hata kutusudur ve temiz görünür.
+export async function acilmamaNedeni(sayfa: Page): Promise<string | null> {
+  return sayfa.evaluate(() => {
+    const ana = document.querySelector('main.tc-kabuk-icerik');
+    if (ana === null) return 'ana içerik çizilmedi';
+    const baslik = [...ana.querySelectorAll('h1, h2, h3')].map((h) => (h as HTMLElement).innerText.trim()).find((m) => m === 'Yetkiniz yok' || m === 'Sayfa bulunamadı');
+    if (baslik !== undefined) return baslik;
+    const hata = ana.querySelector('.tc-durum-hata');
+    if (hata !== null) return `hata kutusu: ${(hata as HTMLElement).innerText.trim().slice(0, 80)}`;
+    return (ana as HTMLElement).innerText.trim() === '' && ana.querySelector('iframe') === null ? 'ana içerik boş' : null;
+  });
 }

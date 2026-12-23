@@ -52,19 +52,27 @@ export async function gorunumuAc(env: Record<string, string | undefined>, anaPor
   const hedef: Hedef = { port: Number(env['TMIV2_ARAYUZ_PORT']?.trim() || '4101'), ...(sertifika === '' ? {} : { sertifika: readFileSync(sertifika) }) };
   const { parola } = JSON.parse(readFileSync(HESAP_DOSYASI, 'utf8')) as { parola: string };
   await sunucuTestMi(hedef, await gir(hedef, 'ornek.yonetici', parola));
+  return await kapilariAc(hedef, parola, anaPort);
+}
+
+export async function kapilariAc(hedef: Hedef, parola: string, anaPort: number): Promise<Server[]> {
   const acilan: Server[] = [];
-  const cihazlar = [];
-  for (const [n, cihaz] of CIHAZLAR.entries()) {
-    const port = anaPort + 1 + n;
-    const kapi = kapiAc({ port, hedef, anaPort, cerezler: await gir(hedef, cihaz.hesap, parola) });
-    await dinle(kapi, port);
-    acilan.push(kapi);
-    cihazlar.push({ cihaz, port });
+  const ac = async (s: Server, port: number): Promise<void> => { await dinle(s, port); acilan.push(s); };
+  try {
+    const cihazlar = [];
+    for (const [n, cihaz] of CIHAZLAR.entries()) {
+      const port = anaPort + 1 + n;
+      await ac(kapiAc({ port, hedef, anaPort, cerezler: await gir(hedef, cihaz.hesap, parola) }), port);
+      cihazlar.push({ cihaz, port });
+    }
+    const sayfa = gorunumSayfasi(cihazlar);
+    await ac(createServer((_istek, cevap) => { cevap.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); cevap.end(sayfa); }), anaPort);
+    return acilan;
+  } catch (h) {
+    // Bir kapı doluysa öncekiler oturumla açık kalmaz.
+    for (const s of acilan) s.close();
+    throw h;
   }
-  const sayfa = gorunumSayfasi(cihazlar);
-  const ana = createServer((_istek, cevap) => { cevap.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); cevap.end(sayfa); });
-  await dinle(ana, anaPort);
-  return [...acilan, ana];
 }
 
 if (import.meta.main) {

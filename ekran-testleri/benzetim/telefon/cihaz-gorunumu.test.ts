@@ -1,18 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { createServer as createGizli } from 'node:https';
 import type { AddressInfo, Server } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import { gorunumuAc, sunucuTestMi } from './cihaz-gorunumu.ts';
+import { gorunumuAc, kapilariAc, sunucuTestMi } from './cihaz-gorunumu.ts';
 import { CIHAZLAR } from './cihazlar.ts';
 import { adres, cerezleriIsle, cevapBasliklari, istekBasliklari, istekKabulMu, kapiAc } from './kapi.ts';
 import { gorunumSayfasi } from './sayfa.ts';
 
-const dinle = (s: Pick<Server, 'listen' | 'address'>): Promise<number> => new Promise((c) => { s.listen(0, '127.0.0.1', () => { c((s.address() as AddressInfo).port); }); });
+const dinle = (s: Server): Promise<number> => new Promise((c) => { s.listen(0, '127.0.0.1', () => { c((s.address() as AddressInfo).port); }); });
 
 test('çerez kapıda tutulur: yenisi üstüne yazar, silinen çıkar', () => {
   const kap = new Map([['oturum', 'eski']]);
@@ -63,8 +58,9 @@ test('iki kapı iki kişidir: aynı sunucuya her biri kendi oturumuyla gider', a
 
 test('reddedilen: canlı, geliştirme ya da ortamı okunamayan sunucuda açılmaz', async (t) => {
   await assert.rejects(gorunumuAc({ TMIV2_ORTAM: 'canli' }), /canlı olmayan/);
-  await assert.rejects(gorunumuAc({ TMIV2_ORTAM: 'gelistirme' }), /TMIV2_ORTAM=test/);
+  await assert.rejects(gorunumuAc({ TMIV2_ORTAM: 'gelistirme', TMIV2_PG_DATABASE: 'tmiv2_deneme' }), /TMIV2_ORTAM=test/);
   await assert.rejects(gorunumuAc({ TMIV2_ORTAM: 'test', TMIV2_PG_HOST: '192.0.2.1' }), /bu makinedeki veritabanı/);
+  await assert.rejects(gorunumuAc({ TMIV2_ORTAM: 'test', TMIV2_PG_DATABASE: 'tmiv2' }), /kendi veritabanında/);
   let cevap: unknown = { ortam: 'canli' };
   const sunucu = createServer((_i, c) => { c.statusCode = cevap === null ? 403 : 200; c.end(JSON.stringify(cevap)); });
   const hedef = { port: await dinle(sunucu) };
@@ -76,21 +72,14 @@ test('reddedilen: canlı, geliştirme ya da ortamı okunamayan sunucuda açılma
   await sunucuTestMi(hedef, new Map());
 });
 
-test('uygulama HTTPS konuşuyorsa kapı yalnız verilen sertifikaya güvenir', async (t) => {
-  const klasor = mkdtempSync(join(tmpdir(), 'cihaz-'));
-  t.after(() => { rmSync(klasor, { recursive: true }); });
-  const uret = (ad: string): { key: Buffer; cert: Buffer } => {
-    const [key, cert] = [join(klasor, `${ad}.key`), join(klasor, `${ad}.crt`)];
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', `/CN=${ad}`, '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'ignore' });
-    return { key: readFileSync(key), cert: readFileSync(cert) };
-  };
-  const [kendi, baska] = [uret('kendi'), uret('baska')];
-  const uygulama = createGizli(kendi, (_i, c) => { c.end(JSON.stringify({ ortam: 'test' })); });
-  t.after(() => { uygulama.close(); });
-  const port = await dinle(uygulama);
-  await sunucuTestMi({ port, sertifika: kendi.cert }, new Map());
-  await assert.rejects(sunucuTestMi({ port, sertifika: baska.cert }, new Map()), /certificate/);
-  await assert.rejects(sunucuTestMi({ port }, new Map()));
+test('reddedilen: bir kapı doluysa açılmış olanlar oturumla açık kalmaz', async (t) => {
+  const uygulama = createServer((_i, c) => { c.setHeader('set-cookie', 'oturum=x'); c.end('{}'); });
+  const hedef = { port: await dinle(uygulama) };
+  const dolu = createServer();
+  const ucuncu = await dinle(dolu);
+  t.after(() => { uygulama.close(); dolu.close(); });
+  await assert.rejects(kapilariAc(hedef, 'x', ucuncu - 3), /EADDRINUSE/);
+  for (const port of [ucuncu - 2, ucuncu - 1]) await assert.rejects(fetch(adres(port)), `${String(port)} açık kaldı`);
 });
 
 test('sayfa her cihazı kendi kapısı ve boyuyla, dış kaynak olmadan çizer', () => {

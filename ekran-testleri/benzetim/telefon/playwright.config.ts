@@ -8,6 +8,7 @@ export default {
   outputDir: join(CALISMA_KLASORU, 'telefon-sonuc'),
   projects: [
     { name: 'oturum', testMatch: 'oturum.kurulum.ts' },
-    { name: 'telefon', testMatch: 'benzetim/telefon/kosu.telefon.ts', dependencies: ['oturum'] },
+    { name: 'sinav', testMatch: 'benzetim/telefon/sinav.telefon.ts' },
+    { name: 'telefon', testMatch: 'benzetim/telefon/kosu.telefon.ts', dependencies: ['oturum', 'sinav'] },
   ],
 };
