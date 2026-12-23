@@ -48,13 +48,21 @@ export function tasi<T>(l: readonly T[], i: number, yon: -1 | 1): T[] {
 }
 
 const BASLIKLAR = ['soru', 'sorular', 'soru metni'];
+const sade = (m: string) => m.toLocaleLowerCase('tr-TR').replace(/\s/g, '');
 
-// Her satır bir soru; ilk sütun soru, sonrakiler BELGELER sırasıyla madde. Metni olmayan satır atlanır ve sayılır, sessizce düşmez. Excel'in başlık satırı soru değildir.
-export function yapistirilaniOku(metin: string): { sorular: SoruFormu[]; atlanan: number; baslik: boolean } {
+export interface Yapistirilan { sorular: SoruFormu[]; atlanan: number; baslik: boolean; taninmayan: string[] }
+// Her satır bir soru; ilk sütun soru, sonrakiler BELGELER sırasıyla madde. Metni olmayan satır atlanır ve sayılır, sessizce düşmez.
+// Excel'in başlık satırı soru değildir; belge adı taşıyorsa sütunlar sırayla değil adla eşlenir, tanınmayan sütun söylenir.
+export function yapistirilaniOku(metin: string): Yapistirilan {
   const hepsi = tsvCoz(metin);
-  const baslik = BASLIKLAR.includes((hepsi[0]?.[0] ?? '').trim().toLocaleLowerCase('tr-TR'));
+  const ilk = hepsi[0] ?? [];
+  const baslik = BASLIKLAR.includes((ilk[0] ?? '').trim().toLocaleLowerCase('tr-TR'));
   const satirlar = baslik ? hepsi.slice(1) : hepsi;
+  const adlar = baslik ? ilk.slice(1).map((h) => h.trim()) : [];
+  const belgesi = (h: string) => BELGELER.find((b) => sade(h).includes(sade(b.ad)));
+  const adli = adlar.some((h) => belgesi(h) !== undefined);
+  const sutun = (b: (typeof BELGELER)[number], i: number) => (adli ? adlar.findIndex((h) => belgesi(h) === b) : i);
   const sorular = satirlar.filter((s) => (s[0] ?? '').trim() !== '')
-    .map((s) => bosSoru((s[0] ?? '').replace(/\s+/g, ' ').trim(), Object.fromEntries(BELGELER.map((b, i) => [b.anahtar, (s[i + 1] ?? '').trim()]))));
-  return { sorular, atlanan: satirlar.length - sorular.length, baslik };
+    .map((s) => bosSoru((s[0] ?? '').replace(/\s+/g, ' ').trim(), Object.fromEntries(BELGELER.map((b, i) => { const k = sutun(b, i); return [b.anahtar, k < 0 ? '' : (s[k + 1] ?? '').trim()]; }))));
+  return { sorular, atlanan: satirlar.length - sorular.length, baslik, taninmayan: adli ? adlar.filter((h) => h !== '' && belgesi(h) === undefined) : [] };
 }

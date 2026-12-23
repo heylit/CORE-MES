@@ -1,6 +1,6 @@
-import { DosyaHatasi } from '../belge-merkezi/disari.ts';
+import { DosyaHatasi } from './dosya-aktarimi.ts';
 
-// Sunucunun liste fotoğrafı sınırı (adim-durumu.ts FOTO_SINIRI); sunucu türü ve boyutu içerikten ayrıca denetler.
+// Kontrol listesi ve denetim cevabı fotoğrafının sınırı; sunucu türü ve boyutu içerikten ayrıca denetler.
 export const FOTO_AZAMI_BAYT = 10 * 1024 * 1024;
 export const FOTO_TURLERI = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export const FOTO_KABUL = FOTO_TURLERI.join(',');

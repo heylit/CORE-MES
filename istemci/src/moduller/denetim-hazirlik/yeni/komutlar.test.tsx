@@ -41,7 +41,7 @@ describe('Ctrl K katkısı', () => {
     const k = await kur();
     await waitFor(() => { expect(k.komutlar()).toContain('Hızlı tur başlat'); });
     expect(k.komutlar()).toEqual(expect.arrayContaining([
-      'Yeni denetim ekle', 'Yeni cihaz ekle', 'Öz değerlendirme turu başlat', 'İç denetim başlat', 'Tüm verileri yedekle', 'Örnek firmayı aç', 'Yardım',
+      'Yeni denetim ekle', 'Yeni cihaz ekle', 'Öz değerlendirme turu başlat', 'İç denetim başlat (eski kayıt)', 'Tüm verileri yedekle', 'Örnek firmayı aç', 'Yardım',
     ]));
     expect(k.komutlar().some((b) => b.startsWith('Saha turu: '))).toBe(true);
   });

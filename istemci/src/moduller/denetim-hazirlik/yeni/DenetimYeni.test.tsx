@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { eskiAdresHedefi } from './DenetimYeni.tsx';
@@ -19,6 +19,7 @@ vi.mock('./program/index.tsx', () => Object.fromEntries(
 ));
 vi.mock('./kys/index.tsx', () => ({ Kys: () => <p>parca:Kys</p> }));
 vi.mock('./ic-denetim/index.tsx', () => ({ IcDenetim: () => <p>parca:IcDenetim</p> }));
+vi.mock('./denetimler/index.tsx', () => ({ IcDenetimler: () => <p>parca:IcDenetimler</p> }));
 vi.mock('./takvim/index.tsx', () => ({ Takvim: () => <p>parca:Takvim</p> }));
 vi.mock('./performans/index.tsx', () => ({ Performans: () => <p>parca:Performans</p> }));
 vi.mock('./kalibrasyon/index.tsx', () => ({ Kalibrasyon: () => <p>parca:Kalibrasyon</p> }));
@@ -95,6 +96,18 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(await screen.findByRole('heading', { name: /Denetim rehberi/ })).toBeTruthy();
     expect(screen.getByText('parca:Rehber')).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Alt sekmeler' })).toBeNull();
+  });
+
+  it('İç denetim bölümü yeni denetimlerle açılır; soru listeleri ve eski kayıt sekmesindedir', async () => {
+    sahteSunucu();
+    ekraniAc('/denetim-hazirlik/yeni/soru-listeleri');
+    const sekmeler = await screen.findByRole('tablist', { name: 'İç denetim bölümleri' });
+    expect(within(sekmeler).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Denetimler', 'Soru listeleri', 'Eski kayıt']);
+    expect(within(sekmeler).getByRole('tab', { name: 'Soru listeleri', selected: true })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Bölümler' })).getByRole('tab', { name: 'İç denetim' }));
+    expect(await screen.findByText('parca:IcDenetimler')).toBeTruthy();
+    fireEvent.click(within(sekmeler).getByRole('tab', { name: 'Eski kayıt' }));
+    expect(await screen.findByText('parca:IcDenetim')).toBeTruthy();
   });
 
   it('bilinmeyen görünüm adresi Eksikler\'e döner', async () => {
