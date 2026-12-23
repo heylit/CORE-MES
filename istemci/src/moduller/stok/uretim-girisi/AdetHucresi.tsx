@@ -8,16 +8,25 @@ const eskisi = (t: TaslakToplam): string => (t.eski === null ? 'girilmemişti' :
 const isaretli = (n: number): string => (n > 0 ? `+${sayiYaz(n)}` : sayiYaz(n));
 
 // Doğru toplam yazılan hücre. Boş bırakmak sıfır değildir: hücreden çıkınca eski sayı geri gelir. Satır da tıklanabilir olduğundan hücrenin
-// tıklaması ve tuşları satıra geçmez. İlk değişiklikte alttaki çubuk çıkar; hücre onun altında kalmasın diye görünür yere kayar.
-export function AdetHucresi({ etiket, deger, taslak, yaz }: { etiket: string; deger: number | null; taslak: TaslakToplam | undefined; yaz: (yeni: number | null) => void }) {
-  const [bos, bosYaz] = useState(false);
+// tıklaması ve tuşları satıra geçmez. azalmaz: ekrandaki sayının altı yazılamıyorsa nedeni; yazılan taslağa girmez, hücreden çıkınca silinir. İlk değişiklikte alttaki çubuk çıkar; hücre onun altında kalmasın diye görünür yere kayar.
+export function AdetHucresi({ etiket, deger, taslak, azalmaz, yaz }: { etiket: string; deger: number | null; taslak: TaslakToplam | undefined; azalmaz: string | null; yaz: (yeni: number | null) => void }) {
+  // Taslağa girmeyen yazı: boş hücre ya da inilemeyen sayı.
+  const [ham, hamYaz] = useState<string | null>(null);
+  const [indi, indiYaz] = useState(false);
+  const yazildi = (r: string): void => {
+    const asagi = azalmaz !== null && r !== '' && Number(r) < (deger ?? 0);
+    indiYaz(asagi);
+    hamYaz(r === '' || asagi ? r : null);
+    yaz(r === '' || asagi ? null : Number(r));
+  };
   return (
     <span className="ug-adet" data-degisti={taslak === undefined ? undefined : ''}>
-      <input aria-label={etiket} inputMode="numeric" autoComplete="off" maxLength={EN_COK_HANE} placeholder="—" value={bos ? '' : String(taslak?.yeni ?? deger ?? '')}
-        onClick={(o) => { o.stopPropagation(); }} onFocus={(o) => { o.target.select(); }} onBlur={() => { bosYaz(false); }}
-        onChange={(o) => { o.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); const r = o.target.value.replace(/\D/g, ''); bosYaz(r === ''); yaz(r === '' ? null : Number(r)); }}
-        onKeyDown={(o) => { o.stopPropagation(); if (o.key === 'Escape') { bosYaz(false); yaz(null); } }} />
-      {taslak !== undefined && (
+      <input aria-label={etiket} inputMode="numeric" autoComplete="off" maxLength={EN_COK_HANE} placeholder="—" value={ham ?? String(taslak?.yeni ?? deger ?? '')} aria-invalid={indi && ham !== null ? true : undefined}
+        onClick={(o) => { o.stopPropagation(); }} onFocus={(o) => { o.target.select(); }} onBlur={() => { hamYaz(null); }}
+        onChange={(o) => { o.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); yazildi(o.target.value.replace(/\D/g, '')); }}
+        onKeyDown={(o) => { o.stopPropagation(); if (o.key === 'Escape') { hamYaz(null); indiYaz(false); yaz(null); } }} />
+      {indi && <small role="status">{azalmaz}</small>}
+      {!indi && taslak !== undefined && (
         <small>{eskisi(taslak)}, {isaretli(farki(taslak))}</small>
       )}
     </span>

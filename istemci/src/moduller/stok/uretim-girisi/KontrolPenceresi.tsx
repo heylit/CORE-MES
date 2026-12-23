@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
-import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiKontrolCevabi, UretimGirisiKontrolGirdisi } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiKontrolCevabi, UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
@@ -10,9 +10,10 @@ import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
+import { KonumSecici, type KonumSecimi } from '../KonumSecici.tsx';
+import { hucreAdi } from './hucre.ts';
 import { degisiklikler, farki, taslakGovdesi, type Degisiklik, type Taslak } from './taslak.ts';
 
-const TUR_ADI = { saglam: 'sağlam', hurda: 'hurda' } as const;
 const DIGER = 'Diğer';
 const NEDENLER = ['Terminalde girilmedi', 'Yanlış adet girildi', 'İki kez girildi', 'Sayım yapıldı', DIGER].map((x) => ({ deger: x, baslik: x }));
 const EN_COK_NEDEN = 500;
@@ -34,18 +35,21 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const [aciklama, aciklamaYaz] = useState('');
   const [hurdaNedeni, hurdaNedeniYaz] = useState('');
   const [denendi, denendiYaz] = useState(false);
+  const [secilen, secilenYaz] = useState<Readonly<Record<number, Secilen>>>({});
   const l = degisiklikler(taslak);
-  const artis = l.some((d) => farki(d.toplam) > 0);
+  // Üreten ve hurda nedeni yalnız sayılan operasyonundur; fason gidişinin ve dönüşünün günü seçilir.
+  const gunlu = l.some((d) => farki(d.toplam) > 0);
+  const artis = l.some((d) => !d.adim.fason && farki(d.toplam) > 0);
   const azalis = l.some((d) => farki(d.toplam) < 0);
-  const hurdaArtisi = l.some((d) => d.tur === 'hurda' && farki(d.toplam) > 0);
+  const hurdaArtisi = l.some((d) => !d.adim.fason && d.tur === 'hurda' && farki(d.toplam) > 0);
   const nedenMetni = neden === DIGER ? aciklama.trim() : neden;
-  // Azalma eski kaydı düzeltir ve kayıt anıyla yazılır; gün yalnız eklenen üretimindir.
-  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: azalis && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: artis && (tarih === '' || tarih > bugun) };
+  // Azalma eski kaydı düzeltir ve kayıt anıyla yazılır; gün yalnız eklenenindir.
+  const eksik = { ureten: artis && ureten === '', hurda: hurdaArtisi && hurdaNedeni === '', neden: azalis && neden === '', aciklama: neden === DIGER && nedenMetni === '', tarih: gunlu && (tarih === '' || tarih > bugun) };
   const hata = (kosul: boolean, metin = 'Seçin.') => (denendi && kosul ? { hata: metin } : {});
 
   const secenekler = useQuery({ queryKey: anahtarlar.liste('uretim-girisi-secenekleri', {}), queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler') });
   const govde: UretimGirisiKontrolGirdisi = {
-    operasyonlar: taslakGovdesi(taslak), operatorId: artis ? kimlik(ureten) : null, tarih: !artis || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
+    operasyonlar: taslakGovdesi(taslak).map((o) => ({ ...o, ...secimGovdesi(secilen[o.isEmriId]) })), operatorId: artis ? kimlik(ureten) : null, tarih: !gunlu || tarih === bugun ? null : tarih, neden: null, hurdaNedeniId: hurdaArtisi ? kimlik(hurdaNedeni) : null,
   };
   const denenir = !eksik.ureten && !eksik.hurda && !eksik.tarih;
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
@@ -57,7 +61,15 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   const k = denenir ? kontrol.data : undefined;
 
   // Sayı bu arada değiştiyse o emrin bugünkü sayıları okunur: yazılan toplam durur, altındaki eski sayı yenilenir. Satır ekranda olmayabilir.
-  const degisen = kontrol.error instanceof ApiHatasi ? (kontrol.error.govde.ayrinti as { degisen?: { isEmriId: number } } | undefined)?.degisen : undefined;
+  const ayrinti = kontrol.error instanceof ApiHatasi ? kontrol.error.govde.ayrinti as { degisen?: { isEmriId: number }; secim?: UretimGirisiSecimi } | undefined : undefined;
+  const degisen = ayrinti?.degisen;
+  // Ret, kişinin seçmesi gerekeni söylüyorsa hata değil sorudur; seçilen alan sonraki denemelerde de değiştirilebilsin diye durur.
+  const sorulan = ayrinti?.secim;
+  const secimler = [...Object.values(secilen).flatMap((x) => [x.siparis, x.yer]).filter((x) => x !== undefined).filter((x) => taslak[x.secim.isEmriId] !== undefined && !ayniSecim(x.secim, sorulan)),
+    ...(sorulan === undefined ? [] : [{ secim: sorulan, deger: null }])];
+  const sec = (secim: UretimGirisiSecimi, deger: KonumSecimi | null): void => {
+    secilenYaz((e) => { const { [secim.tur]: _, ...oteki } = e[secim.isEmriId] ?? {}; return { ...e, [secim.isEmriId]: deger === null ? oteki : { ...oteki, [secim.tur]: { secim, deger } } }; });
+  };
   const degisenAdim = degisen === undefined ? undefined : taslak[degisen.isEmriId];
   const yenile = async (): Promise<void> => {
     if (degisenAdim === undefined) { await kontrol.refetch(); return; }
@@ -93,25 +105,40 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
         {emirler.map((e) => <EmirDegisimi key={e.emirId} emirNo={e.emirNo} parca={e.parca} degisen={l.filter((d) => d.adim.emirId === e.emirId)} k={k} cikar={cikar} />)}
         <div className="ug-form">
           {artis && <Secim etiket="Üreten" required value={ureten} onChange={(o) => { uretenYaz(o.target.value); }} secenekler={secenek(secenekler.data?.operatorler)} bosSecenek="Seçin" {...hata(eksik.ureten)} />}
-          {artis && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
+          {gunlu && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
           {hurdaArtisi && <Secim etiket="Hurda nedeni" required value={hurdaNedeni} onChange={(o) => { hurdaNedeniYaz(o.target.value); }} secenekler={secenek(secenekler.data?.hurdaNedenleri)} bosSecenek="Seçin" {...hata(eksik.hurda)} />}
+          {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} opNo={taslak[secim.isEmriId]!.opNo} sec={(y) => { sec(secim, y); }} />)}
           <Secim etiket={azalis ? 'Neden' : 'Neden (isteğe bağlı)'} required={azalis} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}
         </div>
         {secenekler.isError && <DurumKutusu durum="hata" hata={secenekler.error} mesaj="Üreten ve hurda nedenleri alınamadı." yenile={() => { void secenekler.refetch(); }} />}
         {!denenir && <p className="ug-not">{eksik.tarih ? 'Tarihi' : eksik.ureten ? 'Üreteni' : 'Hurda nedenini'} seçince stokta ne değişeceği burada yazar.</p>}
         {hazirDegil && !kontrol.isError && <DurumKutusu durum="yukleniyor" />}
-        {denenir && kontrol.isError && !kontrol.isFetching && (
+        {denenir && kontrol.isError && !kontrol.isFetching && sorulan === undefined && (
           <Bant ton="hata" baslik="Bu hâliyle kaydedilemez" eylem={<Dugme simge="rotate" onClick={() => { void yenile(); }}>{degisenAdim === undefined ? 'Yeniden kontrol et' : 'Yeni sayıları getir'}</Dugme>}>
             {degisenAdim === undefined ? '' : `${degisenAdim.emirNo} OP ${String(degisenAdim.opNo)}: `}{hataIletisi(kontrol.error, 'Kontrol yapılamadı.')}
           </Bant>
         )}
+        {denenir && sorulan !== undefined && !kontrol.isFetching && <Bant ton="bilgi">{hataIletisi(kontrol.error, 'Seçim gerekiyor.')}</Bant>}
         {k !== undefined && <Etki k={k} emirler={emirler} />}
         {k !== undefined && k.engeller.length > 0 && <Bant ton="uyari" baslik="Kaydedilirse"><ul className="ug-liste">{k.engeller.map((x) => <li key={`${String(x.isEmriId)}${x.metin}`}>{x.metin}</li>)}</ul></Bant>}
         {k !== undefined && k.uyarilar.length > 0 && <Bant ton="bilgi"><ul className="ug-liste">{k.uyarilar.map((x) => <li key={x}>{x}</li>)}</ul></Bant>}
         <p className="ug-not">Hepsi tek işlemde yazılır: biri yazılamazsa hiçbiri yazılmaz.</p>
       </div>
     </Pencere>
+  );
+}
+
+interface Secilen { siparis?: { secim: UretimGirisiSecimi; deger: KonumSecimi }; yer?: { secim: UretimGirisiSecimi; deger: KonumSecimi } }
+const ayniSecim = (a: UretimGirisiSecimi, b: UretimGirisiSecimi | undefined): boolean => a.tur === b?.tur && a.isEmriId === b.isEmriId;
+const secimGovdesi = (s: Secilen | undefined): { siparisSatirId?: number; hedefKonumId?: number } => ({
+  ...(s?.siparis === undefined ? {} : { siparisSatirId: s.siparis.deger.id }), ...(s?.yer === undefined ? {} : { hedefKonumId: s.yer.deger.id }),
+});
+function EksikSecim({ secim, deger, opNo, sec }: { secim: UretimGirisiSecimi; deger: KonumSecimi | null; opNo: number; sec: (y: KonumSecimi | null) => void }) {
+  if (secim.tur === 'yer') return <KonumSecici etiket={`OP ${String(opNo)}, parçanın döneceği yer`} zorunlu deger={deger} degistir={sec} />;
+  return (
+    <Secim etiket={`OP ${String(opNo)}, dönüşün siparişi`} required value={deger === null ? '' : String(deger.id)} secenekler={secenek(secim.secenekler)} bosSecenek="Seçin"
+      onChange={(o) => { const x = secim.secenekler.find((y) => String(y.id) === o.target.value); sec(x === undefined ? null : { id: x.id, etiket: x.ad }); }} />
   );
 }
 
@@ -127,11 +154,11 @@ function EmirDegisimi({ emirNo, parca, degisen, k, cikar }: { emirNo: string; pa
           return (
             <li key={`${String(d.adim.isEmriId)}${d.tur}`}>
               <span>
-                <b>OP {d.adim.opNo} {d.adim.ad}, {TUR_ADI[d.tur]}: <span>{sayiYaz(d.toplam.eski ?? 0)} → {sayiYaz(d.toplam.yeni)}</span></b>
-                <small>{sayiYaz(Math.abs(f))} {TUR_ADI[d.tur]} {f > 0 ? 'eklenecek' : 'düşülecek'}{k?.yenidenAcilan.includes(d.adim.isEmriId) === true && '; bitmiş operasyon aynı işlemde açılıp yeniden biter'}</small>
+                <b>OP {d.adim.opNo} {d.adim.ad}, {hucreAdi(d.adim.fason, d.tur)}: <span>{sayiYaz(d.toplam.eski ?? 0)} → {sayiYaz(d.toplam.yeni)}</span></b>
+                <small>{sayiYaz(Math.abs(f))} {d.adim.fason ? 'adet' : hucreAdi(false, d.tur)} {f > 0 ? 'eklenecek' : 'düşülecek'}{k?.yenidenAcilan.includes(d.adim.isEmriId) === true && '; bitmiş operasyon aynı işlemde açılıp yeniden biter'}</small>
                 {kayitlar.map((x) => <small key={`${x.zaman}${String(x.eski)}`}>{zamanMetni(x.zaman)} {x.kisi}{x.lot === null ? '' : `, lot ${x.lot}`}: kayıt {sayiYaz(x.eski)} yerine {sayiYaz(x.yeni)} olur</small>)}
               </span>
-              <Dugme simge="x" aria-label={`${emirNo} OP ${String(d.adim.opNo)} ${TUR_ADI[d.tur]} değişikliğinden vazgeç`} onClick={() => { cikar(d); }}>Çıkar</Dugme>
+              <Dugme simge="x" aria-label={`${emirNo} OP ${String(d.adim.opNo)} ${hucreAdi(d.adim.fason, d.tur)} değişikliğinden vazgeç`} onClick={() => { cikar(d); }}>Çıkar</Dugme>
             </li>
           );
         })}

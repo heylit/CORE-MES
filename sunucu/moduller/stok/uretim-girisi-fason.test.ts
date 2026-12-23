@@ -214,6 +214,7 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
   test('T4, T12: giden ve dönen aynı kayıtta yazılır, fason kapanır, sonraki operasyon da yazılır; dönüş düşerse gidiş de yazılmaz', async () => {
     const e = await kur({ sablon: ['m', 'h', 'm'], sayilan: [100], biten: 1 });
     await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 50), saglam: t(null, 60) }]), 409, /^OP 20: Firmada 50 adet var; fazlasını Mal kabul'den girin\.$/);
+    await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 50), saglam: t(null, 48), hurda: t(null, 3) }]), 409, /^OP 20: Firmada 50 adet var/);
     const k = await yaz(govde([{ isEmriId: e.ie[1]!, giden: t(null, 100), saglam: t(null, 98), hurda: t(null, 2) }, { isEmriId: e.ie[2]!, saglam: t(null, 98) }], yonetici));
     assert.ok(k.uyarilar.includes('OP 20: Fason dönüşü sonradan azaltılamaz.'), k.uyarilar.join(' | '));
     assert.deepEqual(await sayilar(e.id), [[100, null, 100, 0, 'tamam'], [100, 100, 98, 2, 'tamam'], [98, null, 98, 0, 'tamam']]);
@@ -394,15 +395,6 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     await reddedilir(govde([{ isEmriId: h.ie[1]!, giden: t(null, 5), hurda: t(null, 2) }]), 409, /^OP 20: Hasarlı adet dönen sağlamla birlikte yazılır\.$/);
   });
 
-  test('T12j: istasyonda ve depoda bulunmayan parça tablodan gönderilmez, eksi bakiye doğmaz', async () => {
-    const e = await kur({ sablon: ['m', 'h'], sayilan: [20], adet: 20 });
-    // Yarımamulün statüsü hammaddenin birimiyle durur: 3 parça 0,3.
-    const bakiye = (m: number) => o().sahip.sorgu('UPDATE stok_bakiye b SET miktar = $2 FROM stok_konum k WHERE k.id = b.konum_id AND k.istasyon_id = $1 AND b.statu_id IS NOT NULL', [e.ist[0], m]);
-    await bakiye(0.3);
-    await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 5) }]), 409, /^OP 20: Gidecek parçanın 2 adedi önceki istasyonda ve depoda bulunamadı/);
-    await bakiye(2);
-  });
-
   test('T12k, K22: araya giren mal kabulden sonra eski sayıyla kayıt reddedilir; aynı istek iki kez tek gidiş ve tek belge yazar', async () => {
     const e = await kur({ sablon: ['m', 'h'], sayilan: [60] });
     const f = e.ie[1]!;
@@ -458,9 +450,7 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
         assert.ok(n < 200, 'kayıt emri beklemedi');
         await new Promise((c) => { setTimeout(c, 25); });
       }
-      const bekleyen = malKabul(f, 1).then((c) => c.durum);
-      assert.equal(await Promise.race([bekleyen, new Promise((c) => { setTimeout(() => c('bekliyor'), 400); })]), 'bekliyor');
-      assert.equal((await o().sahip.sorgu("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [pid])).length, 1, 'mal kabul emri değil sayacı bekler');
+      await assert.rejects(o().sahip.tx((d) => d.sorgu("SELECT 1 FROM ayar_numara_sayaci WHERE anahtar = 'stok.mal-kabul-no' FOR UPDATE NOWAIT")), { code: '55P03' });
     });
     assert.equal((await istegi!).durum, 200);
   });
@@ -476,9 +466,22 @@ describe('4770 D3 stok: fason giden ve dönen toplamı (gerçek PostgreSQL)', ()
     const f = e.ie[1]!;
     await reddedilir(govde([{ isEmriId: f, giden: t(null, 20) }]), 403, /./, fasonsuz);
     await yaz(govde([{ isEmriId: f, giden: t(null, 20) }]), donussuz);
+    await reddedilir(govde([{ isEmriId: f, giden: t(20, 15) }], { neden: 'ORN yanlış adet' }), 403, /stok geri alma yetkisi/, await kisi('geri-alamaz', 'stok.geri-al'));
     await reddedilir(govde([{ isEmriId: f, saglam: t(0, 20) }]), 403, /mal kabul ya da fason dönüşü yetkisi/, donussuz);
     const k = await yaz(govde([{ isEmriId: f, saglam: t(0, 20) }]), fasonsuz);
     assert.ok(k.uyarilar.some((u) => /açık kalacak.*fasonu kapatma yetkiniz yok/.test(u)), k.uyarilar.join(' | '));
     assert.deepEqual((await sayilar(e.id))[1], [20, 20, 20, 0, 'calisiyor']);
+  });
+
+  // Bakiyeyi elle azaltır: ayrılmış miktar stoktan büyük kalır, sonraki emirler istasyondan alamaz; bu yüzden en sondadır.
+  test('T12j: istasyonda ve depoda bulunmayan parça tablodan gönderilmez, eksi bakiye doğmaz', async () => {
+    const e = await kur({ sablon: ['m', 'h'], sayilan: [20], adet: 20 });
+    // Yarımamulün statüsü hammaddenin birimiyle durur: 3 parça 0,3.
+    await o().sahip.sorgu('UPDATE stok_bakiye b SET miktar = 0.3 FROM stok_konum k WHERE k.id = b.konum_id AND k.istasyon_id = $1 AND b.statu_id IS NOT NULL', [e.ist[0]]);
+    await reddedilir(govde([{ isEmriId: e.ie[1]!, giden: t(null, 5) }]), 409, /^OP 20: Gidecek parçanın 2 adedi önceki istasyonda ve depoda bulunamadı/);
+    // Üretim akışından yazılan stoksuz gidişin parçası firmada görünmez: dönüşü kırpılıp eksik yazılmaz.
+    const gidis = await istek('yonetici', 'POST', `/adimli-emirler/${e.id}/is-emirleri/${e.ie[1]}/fason-gidis`, { adet: 5 });
+    assert.equal(gidis.durum, 200, gidis.ham);
+    await reddedilir(govde([{ isEmriId: e.ie[1]!, saglam: t(0, 5) }]), 409, /^OP 20: Firmada 3 adet var; fazlasını Mal kabul'den girin\.$/);
   });
 });
