@@ -16,7 +16,7 @@ import { CALISMALAR, calismaOku, calismaYolu, KOK, type CalismaAdi } from './cal
 import { MalzemeSecimi } from './MalzemeSecimi.tsx';
 import { useHamSecimi } from './ham-secimi.ts';
 import {
-  agirlikKg, analizKatilari, donelMetni, formNedeni, hamKatisi, agirlikMetni, LEVHA_NOTU, talasYuzdesi, bagliMetni, buyukSayi, delikMetni, delikOzeti, desenMetni, DURUM_ADI, DURUM_TONU, DURUMLAR, FORM_ADI, FORM_NEDENI_ADI, grupSatirlari, kutuMetni, LD_UYARI, pahMetni, radyusMetni, stokOlcuMetni, suruyorMu,
+  agirlikKg, analizKatilari, donelMetni, formNedeni, hamKatisi, agirlikMetni, LEVHA_NOTU, talasYuzdesi, bagliMetni, buyukSayi, cepMetni, cepTuruMu, delikMetni, delikOzeti, desenMetni, DURUM_ADI, DURUM_TONU, DURUMLAR, FORM_ADI, FORM_NEDENI_ADI, grupSatirlari, kutuMetni, LD_UYARI, pahMetni, radyusMetni, stokOlcuMetni, suruyorMu, TANIMA_NOTU,
   uzunluk, yogunlukBicimi, yogunlukOku, type GrupSatiri, type Yon3,
 } from './gorunum.ts';
 import type { Onizleme, ParcaKutusu, ResimAl, Vurgu, YuzDurumu } from './Goruntu3B.tsx';
@@ -332,7 +332,7 @@ function HamKarti({ revizyonId, analizVar, hacimMm3, onizlemeYaz }: {
 
 // Özellikler (2044-2; 3281-1 A düzeni): sunucunun grupları satırdır (aynı ölçü ve yöndeki delikler tek satır, adet sağda); desen, diş adayı
 // ve derin delik rozeti; grup seçilince gruptaki bütün delikler modelde vurgulanır ve satır açılıp tek delikleri gösterir. Pah ve radyüs
-// gruplu bilgi satırıdır. Yalnız öneri. Analiz yenilenince (durum değişince) yeniden okunur.
+// gruplu bilgi satırıdır; cep ve kanal da (4408). Yalnız öneri. Analiz yenilenince (durum değişince) yeniden okunur.
 function OzellikKarti({ revizyonId, durum, secili, sec }: {
   revizyonId: number; durum: GeometriDurumu; secili: number | null; sec: (g: GrupSatiri | null) => void;
 }) {
@@ -345,7 +345,9 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
   const oz = sorgu.data?.ozellikler ?? null;
   const satirlar = useMemo(() => (oz === null ? [] : grupSatirlari(oz, sorgu.data?.gruplar ?? [])), [oz, sorgu.data?.gruplar]);
   const delikler = satirlar.filter((g) => g.grup.tur === 'delik');
-  const kenarlar = satirlar.filter((g) => g.grup.tur !== 'delik');
+  const cepler = satirlar.filter((g) => cepTuruMu(g.grup.tur));
+  const kenarlar = satirlar.filter((g) => g.grup.tur === 'pah' || g.grup.tur === 'radyus');
+  const tanimaNotu = sorgu.data?.tanima === 'bekliyor' || sorgu.data?.tanima === 'okunamadi' ? TANIMA_NOTU[sorgu.data.tanima] : null;
   const ozet = delikOzeti(satirlar);
   const toplam = satirlar.reduce((a, g) => a + g.grup.adet, 0);
   return (
@@ -356,7 +358,7 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
         : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={yetkiyse(sorgu.error, 'Özellikler okunamadı.')} />
             : oz === null ? <p className="tc-g3b-soluk">Bu modelin yüzleri okunamadı; özellik tanınamadı. Ölçüler Analiz kartında.</p>
-              : satirlar.length === 0 ? <p className="tc-g3b-soluk">Tanınan delik, pah ya da radyüs yok.</p>
+              : satirlar.length === 0 ? <p className="tc-g3b-soluk">{`Tanınan özellik yok.${tanimaNotu === null ? '' : ` ${tanimaNotu}`}`}</p>
                 : (
                   <>
                     {delikler.length > 0 && (
@@ -417,6 +419,27 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
                         </ul>
                       </>
                     )}
+                    {tanimaNotu !== null && <p className="tc-g3b-soluk tc-g3b-oz-not" role="status">{tanimaNotu}</p>}
+                    {cepler.length > 0 && (
+                      <>
+                        <h3 className="tc-g3b-oz-grup"><Simge ad="layers" /> Cep ve kanal</h3>
+                        <ul className="tc-g3b-oz-liste">
+                          {cepler.map((g) => {
+                            const m = cepMetni(g.ilk);
+                            return (
+                              <li key={g.ilk.sira} className="tc-g3b-oz-satir tc-g3b-oz-duz tc-g3b-oz-grupsatiri">
+                                <Simge ad="layers" />
+                                <span className="tc-g3b-oz-metin">
+                                  <strong>{m.ust}</strong>
+                                  {m.alt !== '' && <span className="tc-g3b-soluk">{m.alt}</span>}
+                                </span>
+                                <span className="tc-g3b-oz-adet">× {g.grup.adet}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </>
+                    )}
                     {kenarlar.length > 0 && (
                       <>
                         <h3 className="tc-g3b-oz-grup"><Simge ad="edit" /> Pah ve radyüs</h3>
@@ -438,7 +461,7 @@ function OzellikKarti({ revizyonId, durum, secili, sec }: {
                       </>
                     )}
                     <p className="tc-g3b-soluk tc-g3b-oz-not">
-                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Cep, kanal ve tolerans tanınmaz.
+                      Kesin yüzlerden tanındı; yalnız öneridir, rotaya ve karta yazılmaz. Diş STEP'te yoktur: "adayı" yalnız matkap çapından. Boydan boya ve eğimli duvarlı cep, T kanal ve tolerans tanınmaz.
                     </p>
                   </>
                 )}

@@ -7,7 +7,7 @@ import { DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Tablo, type Sutun } f
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { onerilerdenOperasyonlar, zatenVar, type OpSatiri } from './on-rota-taslak.ts';
-import { SEKIL_ILETISI } from './operasyon-kurali.ts';
+import { bakilmayanMetni, SEKIL_ILETISI } from './operasyon-kurali.ts';
 import { OPERASYON_KURALLARI_YOLU } from './yollar.ts';
 
 export interface OneriGirdisi {
@@ -82,6 +82,10 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
             {`${SEKIL_ILETISI[d.sekil]}: ${String(d.degerlendirilmeyen)} şekil kuralı değerlendirilmedi. Yalnız metin ve sertifika kuralları bakıldı.`}
           </p>
         )}
+        {d !== undefined && d.sekil === 'tamam' && d.bakilmayanlar.map((b) => {
+          const m = bakilmayanMetni(b);
+          return m === null ? null : <p key={b.neden} className="tc-proses-uyari" data-ton="uyari" role="status">{m}</p>;
+        })}
         {sigmayan > 0 && (
           <p className="tc-proses-uyari" data-ton="uyari" role="status">
             {`${String(sigmayan)} öneri sığmadı: ön rota en çok ${String(AZAMI_ON_ROTA_OPERASYONU)} operasyon ve OP 9999 taşır. Sığmayanlar eklenmez.`}
@@ -98,6 +102,11 @@ export function KuralOnerileriPenceresi({ baslik, girdi, mevcut, ekle, kapat }: 
             <Tablo etiket="Önerilen operasyonlar" sutunlar={sutunlar} satirlar={oneriler} satirAnahtari={(o) => o.kuralId}
               bosMesaj="Bu parçaya uyan kural yok." />
           )}
+        {d !== undefined && d.sekil === 'tamam' && d.kuralSayisi > 0 && (
+          <p className="tc-proses-not">
+            Şekiller 3B modelden okunur. Boydan boya ve eğimli duvarlı cep, T kanal, diş, tolerans ve yüzey pürüzlülüğü tanınmaz; bunlar için öneri çıkmaz.
+          </p>
+        )}
       </div>
     </Pencere>
   );

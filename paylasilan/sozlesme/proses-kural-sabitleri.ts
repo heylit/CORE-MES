@@ -2,8 +2,8 @@ import type { MALZEME_GRUPLARI, TAKIM_SINIFLARI } from './takimhane.ts';
 
 // Özellikten operasyon önerisinin (4406, CAPP K2) zod taşımayan sabitleri: istemci değer olarak ithal eder.
 
-export const KURAL_KOSULLARI = ['tip', 'delik-ld', 'delik-cap-alti', 'delik-cap-ustu', 'dis-adayi', 'ic-radyus-alti', 'pah', 'havsa', 'metin', 'sertifika',
-  'cep', 'cep-derinlik-orani', 'kanal', 'cevresel-kanal', 'isleme-yonu', 'serbest-yuzey'] as const;
+export const KURAL_KOSULLARI = ['tip', 'delik-ld', 'delik-cap-alti', 'delik-cap-ustu', 'dis-adayi', 'ic-radyus-alti', 'pah', 'havsa',
+  'cep', 'cep-derinlik-orani', 'kanal', 'cevresel-kanal', 'isleme-yonu', 'serbest-yuzey', 'metin', 'sertifika'] as const;
 export type KuralKosulu = (typeof KURAL_KOSULLARI)[number];
 export const ESIKLI_KOSULLAR: readonly KuralKosulu[] = ['delik-ld', 'delik-cap-alti', 'delik-cap-ustu', 'ic-radyus-alti', 'cep-derinlik-orani', 'isleme-yonu', 'serbest-yuzey'];
 export const DEGERLI_KOSULLAR: readonly KuralKosulu[] = ['tip', 'delik-ld', 'metin', 'sertifika'];
