@@ -109,6 +109,21 @@ describe('etiket-merkezi: basım güvenliği', () => {
     assert.equal(gonderilen.length, 1);
   });
 
+  test('kâğıtta kaçıncı basım yazar; hatalı ve "Çıkmadı" işaretli basım sayılmaz', async () => {
+    const a = await teslimAc();
+    const iz = () => /(\d+)\. basım \d{2}\.\d{2} \d{2}:\d{2}/.exec(gonderilen.at(-1) ?? '')?.[1] ?? null;
+    await basim([a]);
+    assert.equal(iz(), null, 'ilk basımda iz yok');
+    await basim([a], {}, () => Promise.reject(new Error('kapalı')));
+    const c = await basim([a]);
+    assert.equal(iz(), '2');
+    await o().vt.tx((db) => cikmadi(db, kisi, c.baskiId, { neden: 'cikmadi' }));
+    await basim([a]);
+    assert.equal(iz(), '2');
+    await basim([a]);
+    assert.equal(iz(), '3');
+  });
+
   test('basılmayan kayıt numarası ve nedeniyle döner; iptal teslimin etiketi basılmaz', async () => {
     const [a, iptal] = [await teslimAc(), await teslimAc('iptal')];
     const c = await basim([a, iptal, 2147483001]);

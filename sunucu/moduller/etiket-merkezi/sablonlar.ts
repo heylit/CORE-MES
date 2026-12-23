@@ -3,7 +3,7 @@ import type { Sablon, SablonTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts'
 import { FORM_SABLONLARI } from './form-sablonlari.ts';
 import { cm1Yaz } from './kod-yaz.ts';
 import { yerlesimleriUret } from './yerlesimler.ts';
-import { altSatir, ana, baslik as govdeBasligi, bant, kareSablonu, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
+import { altSatir, ana, baslik as govdeBasligi, bant, ozel, satir, seritSablonu, yanSatir, type SeritGirdisi } from './serit.ts';
 import { REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_SATIR_ARALIGI, SATIR_BASI, refakatAdimlari, type AlanDegerleri } from './kurallar.ts';
 
 // Hazır şablonlar kodda durur: kullanıcı şablonu gelince bunlar kopyalanıp değiştirilecek. Ölçüler mm.
@@ -12,6 +12,7 @@ import { REFAKAT_ADIM_SAYISI, REFAKAT_ALT_CIZGI, REFAKAT_SATIR_ARALIGI, SATIR_BA
 // lot (stok/LotEtiketi.tsx), refakat kartı (stok/RefakatKarti.tsx).
 
 const KOD_ALANLARI = [
+  { anahtar: 'basimIzi', ad: 'Kaçıncı basım ve zamanı (yalnız tekrar basımda)' },
   { anahtar: 'kodBaslik', ad: 'Kod başlığı (tür ve etiketi tanıtan değer)' }, { anahtar: 'kodBilgi', ad: 'Kod bilgi yazısı (tür, alanlar, basım)' },
   { anahtar: 'kodBilgiKisa', ad: 'Kod bilgi yazısı, kısa (tür ve basım)' }, { anahtar: 'kodBasim', ad: 'Kod basım tarihi (Basım GG.AA.YYYY)' },
 ];
@@ -28,6 +29,8 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'girisKaynagi', ad: 'Giriş günü, mal kabul ve sipariş no' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
     { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo kabul, depo konumu)' },
     { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
+    { anahtar: 'malzemeKod', ad: 'Malzeme kodu' }, { anahtar: 'malzemeAd', ad: 'Malzeme adı' }, { anahtar: 'cikanOp', ad: 'Çıktığı işlem (MAL KABUL, GKK, SAYIM)' }, { anahtar: 'cikanYer', ad: 'Çıktığı işlemin belgesi' },
+    { anahtar: 'sonrakiOp', ad: 'Sonraki işlem (GKK, DEPO, İADE)' }, { anahtar: 'sonrakiYer', ad: 'Sonraki yer' }, { anahtar: 'girisKisa', ad: 'Giriş günü, mal kabul ve sipariş no, kısa' }, { anahtar: 'gkkSonuc', ad: 'GKK sonucu (yalnız GKK yapıldıysa)' },
   ],
   refakat: [
     { anahtar: 'qr', ad: 'Kod (UE ya da RP)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'urunAd', ad: 'Ürün adı' }, { anahtar: 'urunKod', ad: 'Parça no' }, { anahtar: 'revizyon', ad: 'Revizyon kodu (Rev …)' },
@@ -49,15 +52,20 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'tedarikci', ad: 'Tedarikçi' }, { anahtar: 'girisKaynagi', ad: 'Giriş günü, mal kabul ve sipariş no' }, { anahtar: 'sertifika', ad: 'Sertifika, döküm, parti' }, { anahtar: 'girisSatiri', ad: 'Giriş, miktar, mal kabul' }, { anahtar: 'gkk', ad: 'GKK no ve sonucu' }, { anahtar: 'gkkOzet', ad: 'GKK tarihi ve sonucu' },
     { anahtar: 'turEtiketi', ad: 'Tür (MAL KABUL, GKK, DEPO)' }, { anahtar: 'yapildigi', ad: 'Çıktığı yer (mal kabul, GKK)' }, { anahtar: 'sonraki', ad: 'Sonraki yer (GKK, depo kabul, depo konumu)' },
     { anahtar: 'adet', ad: 'Bu etiketin miktarı' }, { anahtar: 'statu', ad: 'Kalite durumu (statü)' }, { anahtar: 'olcuKalite', ad: 'Ölçü, kalite, durum' },
+    { anahtar: 'malzemeKod', ad: 'Malzeme kodu' }, { anahtar: 'malzemeAd', ad: 'Malzeme adı' }, { anahtar: 'cikanOp', ad: 'Çıktığı işlem (MAL KABUL, GKK, SAYIM)' }, { anahtar: 'cikanYer', ad: 'Çıktığı işlemin belgesi' },
+    { anahtar: 'sonrakiOp', ad: 'Sonraki işlem (GKK, DEPO, İADE)' }, { anahtar: 'sonrakiYer', ad: 'Sonraki yer' }, { anahtar: 'girisKisa', ad: 'Giriş günü, mal kabul ve sipariş no, kısa' }, { anahtar: 'gkkSonuc', ad: 'GKK sonucu (yalnız GKK yapıldıysa)' },
   ],
   'hatali-parca': [
     { anahtar: 'qr', ad: 'Kod (UE, parçanın emri)' }, { anahtar: 'durum', ad: 'Durum (karar)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
     { anahtar: 'islem', ad: 'İşlem no ve adı' }, { anahtar: 'lot', ad: 'Hatalı parçanın lotu' }, { anahtar: 'adetNeden', ad: 'Adet ve hurda nedeni' }, { anahtar: 'ayiran', ad: 'Ayıran ve zaman' },
     { anahtar: 'karar', ad: 'Karar veren, zaman, NCR no, not' }, { anahtar: 'kararSimge', ad: 'Karar piktogramı' },
+    { anahtar: 'parcaNo', ad: 'Parça no' }, { anahtar: 'parcaAd', ad: 'Parça adı' }, { anahtar: 'parcaEmri', ad: 'Parçanın emri' }, { anahtar: 'kolEmri', ad: 'Kol emri' }, { anahtar: 'adetSayi', ad: 'Hatalı adet, sayı' },
+    { anahtar: 'neden', ad: 'Hurda nedeni' }, { anahtar: 'ayiranKisi', ad: 'Ayıran' }, { anahtar: 'ayiranZaman', ad: 'Ayırma zamanı' }, { anahtar: 'kararKisa', ad: 'NCR no ve karar veren' },
   ],
   'sevk-koli': [
     { anahtar: 'qr', ad: 'Kod (UE, kalemin emri)' }, { anahtar: 'musteri', ad: 'Müşteri' }, { anahtar: 'parca', ad: 'Parça no ve adı' },
     { anahtar: 'adet', ad: 'Koli içi adet' }, { anahtar: 'koli', ad: 'Koli sırası (n/N)' }, { anahtar: 'koliSira', ad: 'Koli sırası, kısa' }, { anahtar: 'adetSayi', ad: 'Koli içi adet, sayı' }, { anahtar: 'adetBaslik', ad: 'Adet başlığı (koli içi ya da kalem toplamı)' }, { anahtar: 'emirNo', ad: 'Emir no' }, { anahtar: 'sevk', ad: 'Sevk tarihi ve belge no' },
+    { anahtar: 'parcaNo', ad: 'Parça no' }, { anahtar: 'parcaAd', ad: 'Parça adı' },
   ],
   // Teslimde basılan malzeme etiketi (4404): değerler teslim kaydından; yapıldığı kaynak, sonraki seçilen hedef yer.
   teslim: [
@@ -67,6 +75,7 @@ const ALANLAR_TEMEL: Record<SablonTuru, { anahtar: string; ad: string }[]> = {
     { anahtar: 'kartAdi', ad: 'Etiketin adı (malzeme kartı ya da etiketi)' }, { anahtar: 'kartNo', ad: 'Üretim lotu no, yoksa teslim no' }, { anahtar: 'altNo', ad: 'Teslim no ya da lot, küçük' },
     { anahtar: 'cikanOp', ad: 'Çıktığı adım (OP) ya da DEPO' }, { anahtar: 'cikanYer', ad: 'Çıktığı yerin adı' }, { anahtar: 'sonrakiOp', ad: 'Sonraki adım (OP) ya da DEPO, SEVK' }, { anahtar: 'sonrakiYer', ad: 'Sonraki yerin adı' },
     { anahtar: 'statuUst', ad: 'Statü, ilk satır' }, { anahtar: 'statuAlt', ad: 'Statü, ikinci satır (sonrası)' }, { anahtar: 'gonderenKisi', ad: 'Gönderen' }, { anahtar: 'gonderenZaman', ad: 'Gönderme zamanı' },
+    { anahtar: 'parcaNo', ad: 'Parça no' }, { anahtar: 'parcaAd', ad: 'Parça adı' },
   ],
   deneme: [{ anahtar: 'qr', ad: 'Kod (DataMatrix)' }, { anahtar: 'kimlik', ad: 'Kod (QR, yalnız kimlik)' }, { anahtar: 'yazici', ad: 'Dil ve çözünürlük' }],
 };
@@ -111,8 +120,6 @@ const bandKutusu = (x: number, y: number, genislik: number, yukseklik: number, k
 type GirdiEki = Omit<SeritGirdisi, 'anahtar' | 'ad' | 'tur' | 'genislik' | 'yukseklik'>;
 const dene = (anahtar: string, ad: string, tur: SablonTuru, genislik: number, yukseklik: number, o: GirdiEki): Sablon =>
   seritSablonu({ anahtar, ad, tur, genislik, yukseklik, ...o });
-// 4602: 100x100 standart; aynı gövde blokları üst bantlı kare yerleşimde.
-const kare = (anahtar: string, ad: string, tur: SablonTuru, o: GirdiEki): Sablon => kareSablonu({ anahtar, ad, tur, genislik: 100, yukseklik: 100, ...o });
 // 4602: yer etiketleri uzaktan okutulur: ana değer büyük, kod 56 mm.
 const buyukKodKare = (anahtar: string, ad: string, tur: SablonTuru, turAdi: string, pikto: string, anaAlan: string, anaYazi: number, altAlan: string): Sablon => ({
   anahtar, ad, tur, genislik: 100, yukseklik: 100, ogeler: [
@@ -142,13 +149,6 @@ const malzemeUstu = [ortakBaslik('lotNo'), ana('malzeme', 4.4), rotaBandi, yanSa
 const malzemeBloklari = [
   ...malzemeUstu, yanSatir([['GKK', 'gkkOzet', 1]]), yanSatir([['ÖLÇÜ · KALİTE', 'olcuKalite', 1]]), yanSatir([['SERTİFİKA', 'sertifika', 1]]), yanSatir([['TEDARİKÇİ', 'tedarikci', 1]]),
 ];
-// 4647: 100x100 rafta duran malzemenin ne zaman ve kimden geldiğini (giriş günü, mal kabul ve sipariş no, tedarikçi) yazar; GKK no ÇIKTIĞI'ndadır.
-// 100x50'ye bir satır daha sığmaz, orada içerik aynı kalır.
-const malzemeKareBloklari = [
-  ...malzemeUstu, yanSatir([['GİRİŞ', 'girisKaynagi', 1]]), yanSatir([['TEDARİKÇİ', 'tedarikci', 1]]), yanSatir([['GKK', 'gkkOzet', 1]]),
-  yanSatir([['ÖLÇÜ · KALİTE', 'olcuKalite', 1]]), yanSatir([['SERTİFİKA', 'sertifika', 1]]),
-];
-
 // Refakat kartı: şerit ve gövde ilk 60 mm; işlem tablosu ve basım satırı bugünkü gibi tam enle (EM-27, 2907).
 const refakatGovdesi = [
   govdeBasligi('REFAKAT KARTI'),
@@ -196,50 +196,16 @@ const denemeBloklari = [
   ozel('piktogram yazısı', 3.2, (y, yer) => [metin(yer.bx, y, yer.bw, 2.8, 2.2, '=Piktogram 5,6 mm')]),
 ];
 
-// 4706 (karar A): malzeme kartı ve teslim etiketi çizgili form tablosudur. Hücrede küçük başlık üstte, değer altta; sonraki adım
-// siyah zeminde uzaktan okunur, kod sağ üstte kendi hücresindedir.
-const formHucresi = (x: number, y: number, genislik: number, yukseklik: number, ad: string, alan: string, yaziMm: number) =>
-  [metin(x + 2, y + 1.6, genislik - 4, 2.8, 2.3, `=${ad}`), metin(x + 2, y + 5.2, genislik - 3, yukseklik - 5.8, yaziMm, alan, true)];
-const malzemeFormu = [
-  kutu(3, 3, 94, 94, 0.6),
-  bandKutusu(3, 3, 94, 12), metin(5, 6.1, 48, 7, 4.8, 'kartAdi', true, { ters: true }), metin(53, 6.1, 42, 7, 4.8, 'kartNo', true, { ters: true, saga: true }),
-  ...formHucresi(3, 15, 62, 19, 'PARÇA', 'parca', 5), kutu(3, 34, 62, 0.3),
-  ...formHucresi(3, 34, 62, 15, 'EMİR NO', 'emirNo', 5), metin(20, 35.2, 43.5, 3.6, 2.8, 'altNo', true, { saga: true }),
-  kutu(65, 15, 0.3, 34), kodOge(67.5, 17, 27),
-  kutu(3, 49, 94, 0.6, 0.6),
-  metin(5, 50.6, 30, 2.8, 2.3, '=ÇIKTIĞI'), metin(5, 54.4, 31, 7, 5.8, 'cikanOp', true), metin(5, 63, 31, 15, 3.6, 'cikanYer', true),
-  bandKutusu(37, 49, 60, 31), metin(40, 50.6, 40, 2.8, 2.3, '=SONRAKİ', false, { ters: true }),
-  metin(40, 54, 55, 13, 10.6, 'sonrakiOp', true, { ters: true }), metin(40, 68, 55, 11.4, 5, 'sonrakiYer', true, { ters: true }),
-  kutu(3, 80, 94, 0.6, 0.6),
-  ...formHucresi(3, 80, 34, 17, 'ADET', 'adet', 6), kutu(37, 80, 0.3, 17), ...formHucresi(37, 80, 28, 17, 'STATÜ', 'statuUst', 3.8), metin(39, 89.9, 25, 4.8, 3.8, 'statuAlt', true), kutu(65, 80, 0.3, 17),
-  metin(67, 81.6, 28, 2.8, 2.3, '=GÖNDEREN'), metin(67, 85.2, 29, 7.3, 3, 'gonderenKisi', true), metin(67, 92.7, 29, 3.8, 2.8, 'gonderenZaman', true),
-];
-
 // 4602 (kullanıcı 18.12: bütün etiketler standart 100x100): her türün ilk şablonu 100x100'dür, böylece türün varsayılanı olur.
 // Refakat kartı (15 satırlık işlem tablosu) kendi ölçüsünde kalır.
-const KARE_SABLONLARI = (): Sablon[] => [
-  ...FORM_SABLONLARI,
+const KARE_SABLONLARI: readonly Sablon[] = [
   buyukKodKare('konum-100x100', 'Yer 100x100', 'konum', 'KONUM', 'konum', 'kod', 12, 'ad'),
-  buyukKodKare('malzeme-100x100', 'Malzeme 100x100', 'malzeme', 'MALZEME', 'malzeme', 'kod', 10, 'kart'),
   buyukKodKare('istasyon-100x100', 'Yer 100x100 · Teslim yeri', 'istasyon', 'TESLİM YERİ', 'tezgah', 'kod', 12, 'ad'),
-  kare('malzeme-etiketi-100x100', 'Lot etiketi 100x100', 'lot', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeKareBloklari }),
-  { anahtar: 'teslim-100x100', ad: 'Malzeme kartı ve etiketi 100x100', tur: 'teslim', genislik: 100, yukseklik: 100, ogeler: malzemeFormu },
-  kare('malzeme-durum-100x100', 'Malzeme etiketi 100x100', 'kalite-durum', { turAdi: 'MALZEME', simge: 'bantSimge', simgeAlani: true, cerceve: 'cerceve', bloklar: malzemeKareBloklari }),
-  kare('hatali-parca-100x100', 'Hatalı parça 100x100', 'hatali-parca', {
-    turAdi: 'HATALI PARÇA', simge: 'kararSimge', simgeAlani: true, cerceve: 'redCerceve',
-    bloklar: [
-      bant('durum', { buyuk: true }), ana('emirNo', 4.6, { baslik: 'EMİR', kosul: 'emirNo' }),
-      yanSatir([['PARÇA', 'parca', 1]]), yanSatir([['İŞLEM', 'islem', 1]]), yanSatir([['LOT', 'lot', 1]]), yanSatir([['ADET', 'adetNeden', 1]]), yanSatir([['AYIRAN', 'ayiran', 1]]), yanSatir([['KARAR', 'karar', 1]]),
-    ],
-  }),
-  kare('sevk-koli-100x100', 'Sevk kolisi 100x100', 'sevk-koli', {
-    turAdi: 'SEVK KOLİSİ', simge: 'siyah:koli',
-    bloklar: [ana('musteri', 6, { baslik: 'MÜŞTERİ', kosul: 'musteri' }), satir('PARÇA', 'parca', 3), sevkKutulari, satir('EMİR', 'emirNo', 3.2), satir('SEVK · BELGE', 'sevk', 2.8), ],
-  }),
+  ...FORM_SABLONLARI,
 ];
 
 const SERIT_SABLONLARI: readonly Sablon[] = [
-  ...KARE_SABLONLARI(),
+  ...KARE_SABLONLARI,
   dene('konum-50x25', 'Yer 50x25', 'konum', 50, 25, {
     turAdi: 'KONUM', simge: 'siyah:konum', bloklar: [ana('kod', 3.8, { satir: 2 }), satir('', 'yer', 2.2), satir('', 'ad', 2.2)],
   }),
@@ -348,9 +314,10 @@ const ozetOrnegi = (kimlik: string, alanlar: Record<string, string>, sira?: read
 };
 const MALZEME_ORNEGI = {
   durumBant: 'MAL KABUL', durumAlt: 'GKK bekliyor · kullanılamaz', bantSimge: 'cizgili:bekliyor', cerceve: null, bakiye: '120 kg · ORN-KRN-01', basimZamani: '18.10.2026 09:15',
-  tur: 'HAMMADDE', olcu: 'Ø50×3000 mm', kalite: '42CrMo4', temper: 'Islah (+QT)', islem: 'Gerilim giderme', tedarikci: 'Örnek Çelik A.Ş.', girisKaynagi: '18.10.2026 · MK-000045 · Sip. ORN-SA-000123',
+  tur: 'HAMMADDE', olcu: 'Ø20×3000 mm', kalite: '42CrMo4', temper: 'Islah (+QT)', islem: 'Gerilim giderme', tedarikci: 'Örnek Çelik A.Ş.', girisKaynagi: '18.10.2026 · MK-000045 · Sip. ORN-SA-000123',
   sertifika: 'S-01 · Döküm D-01 · Parti P-01', girisSatiri: '18.10.2026 · 120 kg · MK-000045', gkk: 'Bekliyor', gkkOzet: 'Bekliyor',
-  turEtiketi: 'MAL KABUL', yapildigi: 'MAL KABUL · MK-000045', sonraki: 'GKK', adet: '120 kg', statu: 'MAL KABUL', olcuKalite: 'Ø50×3000 mm · 42CrMo4 · Islah (+QT)',
+  turEtiketi: 'MAL KABUL', yapildigi: 'MAL KABUL · MK-000045', sonraki: 'GKK', adet: '120 kg', statu: 'MAL KABUL', olcuKalite: 'Ø20×3000 mm · 42CrMo4 · Islah (+QT)',
+  malzemeKod: 'ORN-HM-01', malzemeAd: 'Örnek çelik mil Ø20', cikanOp: 'MAL KABUL', cikanYer: 'MK-000045', sonrakiOp: 'GKK', sonrakiYer: 'Giriş kalite', girisKisa: 'Giriş 18.10.2026 · Sip. ORN-SA-000123', gkkSonuc: null,
 };
 // Önizleme ve deneme için uydurma örnek değerler; gerçek kayıt değildir.
 export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
@@ -378,19 +345,20 @@ export const ORNEK_DEGERLER: Record<SablonTuru, AlanDegerleri> = {
   },
   'sevk-koli': {
     qr: ozetOrnegi('UE:4512', { NN: '1-4', SVK: 'ORN-1', PRC: 'ORN-FL-01', ADT: '50' }, ['UE', 'NN', 'SVK', 'PRC', 'ADT', 'BT']), musteri: 'Örnek Müşteri', parca: 'ORN-FL-01 · Örnek flanş', adet: 'Koli içi 50 adet', koli: 'Koli 1/4', koliSira: '1/4', adetSayi: '50', adetBaslik: 'KOLİ İÇİ',
-    emirNo: 'UE-004512', sevk: '30.10.2026 · Belge ORN-1',
+    emirNo: 'UE-004512', sevk: '30.10.2026 · Belge ORN-1', parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş',
   },
   'hatali-parca': {
     qr: ozetOrnegi('UE:4513', { HP: '7', OP: '20', ADT: '2', KRR: 'BEKLIYOR' }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT']), durum: 'KARAR BEKLİYOR', emirNo: 'UE-004512 · kol UE-004513', parca: 'ORN-FL-01 · Örnek flanş', islem: 'OP 20 Örnek frezeleme',
     lot: 'UL-2600001-H', adetNeden: '2 adet · Örnek ölçü dışı', ayiran: 'Ayıran Örnek Operatör · 18.10.2026 10:42', karar: null,
     kararSimge: 'cizgili:bekliyor', redCerceve: null,
+    parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş', parcaEmri: 'UE-004512', kolEmri: 'Kol emri UE-004513', adetSayi: '2', neden: 'Örnek ölçü dışı', ayiranKisi: 'Örnek Operatör', ayiranZaman: '18.10.2026 10:42', kararKisa: null,
   },
   teslim: {
     qr: ozetOrnegi('TS:124', { UE: '4512', ADT: '40', OP: '30', LOT: 'UL-2600001' }), tsNo: 'TS-000124', parca: 'ORN-FL-01 · Örnek flanş',
     adet: '40 adet', statu: 'OP 20 sonrası', yapildigi: 'OP 20 Örnek Freze 1', sonraki: 'OP 30 Örnek Kontrol', emirNo: 'UE-004512',
     lot: 'UL-2600001', gonderen: 'Örnek Operatör · 11.12.2026 14:05', turEtiketi: 'OP ÇIKIŞI',
     kartAdi: 'MALZEME KARTI', kartNo: 'UL-2600001', altNo: 'Teslim TS-000124', cikanOp: 'OP 20', cikanYer: 'Örnek Freze 1', sonrakiOp: 'OP 30', sonrakiYer: 'Örnek Kontrol',
-    statuUst: 'OP 20', statuAlt: 'sonrası', gonderenKisi: 'Örnek Operatör', gonderenZaman: '11.12.2026 14:05',
+    statuUst: 'OP 20', statuAlt: 'sonrası', gonderenKisi: 'Örnek Operatör', gonderenZaman: '11.12.2026 14:05', parcaNo: 'ORN-FL-01', parcaAd: 'Örnek flanş',
   },
   // Deneme kodu genişletilmiş setin en uzunu kadardır (ORN- veri): yazıcı ve okuyucu en kötü durumda sınanır; ikinci kod eski QR'dır.
   deneme: {

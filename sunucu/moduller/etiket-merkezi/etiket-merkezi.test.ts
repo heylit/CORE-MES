@@ -693,7 +693,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // Basılacaklar'daki sayı çıkacak kâğıttır: tek lot, iki bakiye satırı, iki etiket; basım cevabı da aynı sayıyı söyler.
     const satir = ((await al(yonetici, '/etiket-merkezi/bekleyenler')).json() as BekleyenlerCevabi).bekleyenler.find((b) => b.tur === 'mal-kabul' && b.id === mkId);
     assert.deepEqual([satir?.etiketSayisi, satir?.ayrinti.startsWith('1/1 lot')], [2, true]);
-    assert.ok(metinler(kare).includes('SERBEST') && metinler(kare).includes('Gerekmez'), metinler(kare).join(' | '));
+    assert.ok(metinler(kare).includes('SERBEST') && metinler(kare).includes('DEPO') && metinler(kare).includes('Kabul bekliyor'), metinler(kare).join(' | '));
 
     const durum = async (id: number) => {
       const d = await al(yonetici, adres('malzeme-durum-100x50', 'kalite-durum', String(id)));
@@ -722,10 +722,10 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     // 4475 D6: ortak malzeme etiketi; GKK isteyen mal kabulde SONRAKİ GKK. 4645: GKK'ya girmeyen, kabul alanındaki kullanılabilir lot DEPO KABUL'e gider.
     assert.ok(gkkli.includes('MALZEME ETİKETİ') && gkkli.includes('SONRAKİ →') && gkkli.includes('GKK') && gkkli.some((m) => /^MAL KABUL · MK-/.test(m)), gkkli.join(' | '));
     assert.ok(ilk.includes('DEPO KABUL'), ilk.join(' | '));
-    // 4647: 100x100 nereden geldiğini siparişin numarasıyla basar (GİRİŞ: gün · mal kabul · sipariş no); 100x50'de bu satır yok.
+    // 4647, 4871: 100x100 nereden geldiğini siparişin numarasıyla basar (gün ve sipariş no; mal kabul no ÇIKTIĞI'nda); 100x50'de bu satır yok.
     const kareGkkli = metinler((await al(yonetici, adres('malzeme-etiketi-100x100', 'mal-kabul', String((alis.json() as { belge: { id: number } }).belge.id)))).json() as KayitCiktiCevabi);
-    assert.ok(kareGkkli.includes('GİRİŞ') && kareGkkli.some((m) => /^\d{2}\.\d{2}\.\d{4} · MK-\d+ · Sip\. SP-2099-083$/.test(m)) && kareGkkli.includes('Deneme Tedarikçi'), kareGkkli.join(' | '));
-    assert.ok(!gkkli.includes('GİRİŞ'), gkkli.join(' | '));
+    assert.ok(kareGkkli.some((m) => /^Giriş \d{2}\.\d{2}\.\d{4} · Sip\. SP-2099-083$/.test(m)) && kareGkkli.some((m) => /^MK-\d+$/.test(m)) && kareGkkli.includes('Giriş kalite') && kareGkkli.includes('Deneme Tedarikçi'), kareGkkli.join(' | '));
+    assert.ok(!gkkli.some((m) => m.includes('SP-2099-083')), gkkli.join(' | '));
     assert.equal((await al(yonetici, adres('malzeme-etiketi-100x50', 'kalite-durum', String(bekleyen)))).statusCode, 400, 'lot türündeki şablon bakiye basmaz');
     assert.equal((await al(yetkisiz, adres('malzeme-etiketi-100x50', 'mal-kabul', String(mkId)))).statusCode, 403);
 
@@ -1107,6 +1107,12 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     const sorarak = async (id: number) => (await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x50/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [id] }, azOnceSor: true })).statusCode;
     assert.equal(await sorarak(bekliyor), 200);
     assert.deepEqual([await sorarak(red), await sorarak(red)], [200, 409]);
+    // Kaçıncı basım kâğıtta karardan sonra baştan sayılır: karardan önceki basım başka etikettir.
+    await sahip.sorgu(
+      `WITH b AS (INSERT INTO etiket_merkezi_baski (yazici_id, sablon_anahtar, adet, kisi_id, sonuc, zaman) VALUES ($1, 'hatali-parca-100x100', 1, $2, 'indirildi', now() - interval '1 hour') RETURNING id)
+       INSERT INTO etiket_merkezi_baski_kaydi (baski_id, kaynak_tur, kaynak_id) SELECT id, 'hatali-parca', $3 FROM b`, [dosya.id, yoneticiId, kabul]);
+    const iz = async () => /(\d+)\. basım \d{2}\.\d{2}/.exec(((await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x100/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [kabul] } })).json() as IndirCevabi).komut)?.[1] ?? null;
+    assert.deepEqual([await iz(), await iz()], [null, '2']);
     // Okutulan kodda etiketin kendi kaydı bulunur: hatalı parçada HP, refakat kartında RP.
     const bulunan = async (q: string) => ((await al(yonetici, `/etiket-merkezi/bul?q=${encodeURIComponent(q)}`)).json() as BulCevabi).kayitlar.map((k) => [k.tur, k.id]);
     assert.deepEqual(await bulunan(`CM1/UE:1/HP:${bekliyor}`), [['hatali-parca', bekliyor]]);

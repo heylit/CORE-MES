@@ -11,7 +11,7 @@ import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import { simgeCoz } from '#paylasilan/etiket-piktogramlari.ts';
 import { KALIN_GENIS, NORMAL_GENIS, OLCULEN_HARFLER } from './harf-genislikleri.ts';
 import { YAZICI_AGI_DEGISKENI } from './ag.ts';
-import { FORM_SABLONLARI } from './form-sablonlari.ts';
+import { FORM_SABLONLARI, KOD_HUCRELI_TABANLAR } from './form-sablonlari.ts';
 import { kodMatrisi } from './kod-matrisi.ts';
 import { SERIT_KOD_BASLIGI, SERIT_KOD_EN_KUCUK, cm1Sigdir, cm1Yaz, kodUstSiniri, seritKodBasligiVar, seritKodYazisi } from './kod-yaz.ts';
 
@@ -276,7 +276,7 @@ export function kodAltiYeri(s: Sablon, qrOgesi: SablonOgesi): number {
 }
 // 4602: uzaktan okutulan yer etiketleri (raf, yer, teslim yeri, malzeme kodu) 100x100'de büyük kodludur; kodun altında kimlik
 // şerit kimliği gibi değil büyük kodun yazısıyla basılır. 4706: malzeme kartı da şeritsiz form tablosudur; kod kendi hücresindedir.
-export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', 'malzeme-100x100', 'teslim-100x100', ...FORM_SABLONLARI.map((s) => s.anahtar)]);
+export const BUYUK_KODLU_TABANLAR: ReadonlySet<string> = new Set(['raf-100x100', 'konum-100x100', 'istasyon-100x100', ...FORM_SABLONLARI.map((s) => s.anahtar)]);
 type QrYerlesimi = Extract<OnizlemeOgesi, { tur: 'kod' }>;
 function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   if (o.tur !== 'kod' || qr.veri === '') return [qr];
@@ -285,6 +285,7 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   const serit = (s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !BUYUK_KODLU_TABANLAR.has(s.taban ?? s.anahtar))) && o.alan === 'qr';
   const seritGenisligi = serit ? 2 * (o.x + o.boyut / 2) - SERIT_YAN_PAY : o.boyut;
   if (serit) return seritKodu(s, o, qr, yer, seritGenisligi);
+  if (KOD_HUCRELI_TABANLAR.has(s.taban ?? s.anahtar) && o.alan === 'qr' && yer >= KOD_HUCRESI_YAZI) return kodHucresi(o, qr);
   const istenen = serit ? (o.boyut >= 20 ? 2 : 1.8) : Math.min(KOD_ALTI_EN_BUYUK_YAZI, Math.max(KOD_ALTI_EN_KUCUK_YAZI, Math.round(o.boyut * KOD_ALTI_YAZI_ORANI * 10) / 10));
   const disari = yer >= KOD_ALTI_EN_KUCUK_YAZI;
   const yazi = disari ? Math.min(istenen, Math.floor(yer * 10) / 10) : istenen;
@@ -299,6 +300,21 @@ function qrVeKodu(s: Sablon, o: SablonOgesi, qr: QrYerlesimi): OnizlemeOgesi[] {
   return [kare, {
     tur: 'metin', x: o.x + (o.boyut - genislik) / 2, y: Math.round((o.y + boyut + KOD_ALTI_ARALIK) * 100) / 100, genislik, yaziMm, kalin: serit,
     satirlar: satirlaraBol(elYazisi, seritGenisligi, yaziMm, yaziMm, serit),
+  }];
+}
+
+// 4871: form etiketinde kodun hücresi kendi numarasına yer bırakır; kod küçülmez, elle yazılacak numara kalın ve şeritteki boydadır.
+const KOD_HUCRESI_YAZI = 2.6;
+const KOD_HUCRESI_YAN_PAY = 2;
+function kodHucresi(o: Extract<SablonOgesi, { tur: 'kod' }>, qr: QrYerlesimi): OnizlemeOgesi[] {
+  const ozet = cm1Coz(qr.veri);
+  const kod = ozet === null ? qr.veri : kimlikKodu(ozet);
+  const enCok = o.boyut + 2 * KOD_HUCRESI_YAN_PAY;
+  const yaziMm = sigdirilmisYazi(kod, enCok, KOD_HUCRESI_YAZI, KOD_HUCRESI_YAZI, true);
+  const genislik = Math.min(enCok, metinGenisligi(kod, yaziMm, true));
+  return [qr, {
+    tur: 'metin', x: yuvarla2(o.x + (o.boyut - genislik) / 2), y: yuvarla2(o.y + o.boyut + KOD_ALTI_ARALIK), genislik, yaziMm, kalin: true,
+    satirlar: satirlaraBol(kod, enCok, KOD_HUCRESI_YAZI, yaziMm, true),
   }];
 }
 
@@ -667,11 +683,16 @@ export function hataliParcaDegerleri(h: HataliKaydiOzeti, basim: Date, lotAkisin
     }, ['UE', 'HP', 'OP', 'ADT', 'KRR', 'BT'], basim),
     durum: h.karar === null ? 'KARAR BEKLİYOR' : HATALI_DURUM_ADLARI[h.karar],
     emirNo: birlestir([h.uretimEmri.emirNo, kol]),
+    parcaEmri: h.uretimEmri.emirNo, kolEmri: kol === null ? null : `Kol emri ${h.hedefEmir.emirNo}`,
     parca: birlestir([h.uretimEmri.parcaNo, h.uretimEmri.parcaAd]),
+    parcaNo: h.uretimEmri.parcaNo, parcaAd: h.uretimEmri.parcaAd,
     islem: `OP ${h.isEmri.opNo} ${h.isEmri.ad}`,
     lot: h.lot?.dogan ?? h.lot?.karantina ?? (lotAkisinda ? 'Lot ayrılmadı' : null),
     adetNeden: birlestir([`${h.adet} adet`, h.hurdaNedeni.ad]),
+    adetSayi: String(h.adet), neden: h.hurdaNedeni.ad,
     ayiran: birlestir([h.kisi.ad && `Ayıran ${h.kisi.ad}`, anYazisi(h.zaman)]),
+    ayiranKisi: h.kisi.ad, ayiranZaman: anYazisi(h.zaman),
+    kararKisa: h.karar === null ? null : birlestir([h.ncrKimlik && `NCR ${h.ncrKimlik}`, h.kararKisi?.ad ? `Karar: ${h.kararKisi.ad}` : null]),
     karar: h.karar === null ? null : birlestir([
       h.kararKisi?.ad ? `Karar ${h.kararKisi.ad}` : null, h.kararZamani && anYazisi(h.kararZamani), h.ncrKimlik && `NCR ${h.ncrKimlik}`, h.kararNotu,
     ]),
@@ -745,6 +766,9 @@ export function gkkSonucu(g: MalzemeGirisOzeti, birim: string | null): string {
   if (g.karar === 'kabul') return `hatalı kabul ${m(g.hataliMiktar)}`;
   return kabul > 0 ? `kısmi kabul ${miktarYazisi(g.kabulMiktar ?? '0')}/${m(String(kabul + hatali))}` : 'ret';
 }
+// Mal kabul no çıktığı yerde yazıyorsa giriş satırında yinelenmez.
+const girisYazisi = (e: Pick<MalzemeEtiketiGirdisi, 'giris' | 'belgeNo' | 'siparisNo'>, cikanYer: string | null): string | null =>
+  birlestir([`Giriş ${gunAyYil(tesisGunu(new Date(e.giris)))}`, cikanYer === e.belgeNo ? null : e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null]);
 const buyukHarf = (m: string) => m.toLocaleUpperCase('tr-TR');
 export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): AlanDegerleri {
   const bant = malzemeBandi(e.kaliteDurumu, e.gkkyeGirdi === true, e.gkk);
@@ -756,6 +780,7 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
   const gkkOzet = e.gkk === null ? gkk
     : birlestir([e.gkk.gkkZaman && gunAyYil(tesisGunu(new Date(e.gkk.gkkZaman))), gkkSonucu(e.gkk, e.birim), e.gkk.ncrNo]);
   const [gun, saat] = tesisSaati(basim).split(' ');
+  const rota = lotRotasi(e);
   return {
     ...lotDegerleri({ ...e, miktar: e.girisMiktar }, basim, e.kaliteDurumu === null ? null : KALITE_DURUM_KODLARI[e.kaliteDurumu].kod),
     durumBant: bant?.ad ?? null, durumAlt: bant?.alt ?? null, bantSimge: bant?.simge ?? null, cerceve: bant?.cerceve ? 'evet' : null,
@@ -768,7 +793,10 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
     girisKaynagi: birlestir([gunAyYil(tesisGunu(new Date(e.giris))), e.belgeNo, e.siparisNo ? `Sip. ${e.siparisNo}` : null]),
     gkk,
     gkkOzet,
-    ...lotRotasi(e),
+    ...rota,
+    malzemeKod: e.malzemeKod, malzemeAd: e.malzemeAd,
+    girisKisa: girisYazisi(e, rota.cikanYer),
+    gkkSonuc: e.gkk === null ? null : gkkOzet,
     adet: miktar(e.miktar),
     // Ortak etikette büyük bant yoktur: kalite durumu STATÜ'de, açıklaması ("kullanılamaz" dahil) altındaki DURUM satırında.
     statu: bant?.ad ?? null,
@@ -781,14 +809,18 @@ export function malzemeEtiketiDegerleri(e: MalzemeEtiketiGirdisi, basim: Date): 
 // GKK kaydı olmayan lot GKK'ya gider. Kullanılabilir lot depodaki konumuna gider; kabul alanındaki kullanılabilir lot "DEPO KABUL"a gider
 // (4645, kullanıcı 21.12: önerilen göz etikette hangi raf olduğunu söylemiyordu; yeri depo kabulde Depo işleri'ndeki rafa yerleştir satırı verir).
 export const DEPO_KABUL = 'DEPO KABUL';
-export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 'kaliteDurumu' | 'malKabulSatirId' | 'belgeNo' | 'konumKod' | 'konumTur'>): { turEtiketi: string; yapildigi: string | null; sonraki: string | null } {
-  const nereden = e.gkk !== null ? { turEtiketi: 'GKK', yapildigi: birlestir(['GKK', e.gkk.gkkNo]) }
-    : e.malKabulSatirId !== null ? { turEtiketi: 'MAL KABUL', yapildigi: birlestir(['MAL KABUL', e.belgeNo]) }
-    : { turEtiketi: 'DEPO', yapildigi: birlestir(['GİRİŞ', e.belgeNo]) };
+interface LotRotasi { turEtiketi: string; yapildigi: string | null; sonraki: string | null; cikanOp: string; cikanYer: string | null; sonrakiOp: string; sonrakiYer: string | null }
+export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 'kaliteDurumu' | 'malKabulSatirId' | 'belgeNo' | 'konumKod' | 'konumTur'>): LotRotasi {
+  const cikis = (turEtiketi: string, cikanOp: string, cikanYer: string | null) => ({ turEtiketi, yapildigi: birlestir([cikanOp, cikanYer]), cikanOp, cikanYer });
+  const nereden = e.gkk !== null ? cikis('GKK', 'GKK', e.gkk.gkkNo)
+    : e.malKabulSatirId !== null ? cikis('MAL KABUL', 'MAL KABUL', e.belgeNo)
+    : cikis('DEPO', 'GİRİŞ', e.belgeNo);
   const gkkBekler = e.gkk === null && e.gkkyeGirdi === true && e.kaliteDurumu === 'karar_bekliyor';
-  const rafa = e.konumTur === 'kabul' ? DEPO_KABUL : null;
-  const sonraki = e.kaliteDurumu === 'red' ? 'İADE' : gkkBekler ? 'GKK' : e.kaliteDurumu === 'karar_bekliyor' ? 'KALİTE KARARI' : rafa ?? birlestir(['DEPO', e.konumKod]);
-  return { ...nereden, sonraki };
+  if (e.kaliteDurumu === 'red') return { ...nereden, sonraki: 'İADE', sonrakiOp: 'İADE', sonrakiYer: 'Tedarikçiye' };
+  if (gkkBekler) return { ...nereden, sonraki: 'GKK', sonrakiOp: 'GKK', sonrakiYer: 'Giriş kalite' };
+  if (e.kaliteDurumu === 'karar_bekliyor') return { ...nereden, sonraki: 'KALİTE KARARI', sonrakiOp: 'KARAR', sonrakiYer: 'Kalite kararı' };
+  if (e.konumTur === 'kabul') return { ...nereden, sonraki: DEPO_KABUL, sonrakiOp: 'DEPO', sonrakiYer: 'Kabul bekliyor' };
+  return { ...nereden, sonraki: birlestir(['DEPO', e.konumKod]), sonrakiOp: 'DEPO', sonrakiYer: e.konumKod };
 }
 
 // 4596 (kart b, madde 4): açılış sayımı paleti ortak malzeme etiketidir; köşede SAYIM, ÇIKTIĞI "AÇILIŞ SAYIMI · PALET n", SONRAKİ yazılan
@@ -797,8 +829,9 @@ export function lotRotasi(e: Pick<MalzemeEtiketiGirdisi, 'gkk' | 'gkkyeGirdi' | 
 export function acilisSatiriDegerleri(e: Omit<MalzemeEtiketiGirdisi, 'kaliteDurumu' | 'malKabulSatirId' | 'tedarikci' | 'gkkyeGirdi' | 'gkk'> & { paletNo: number; bekliyor: boolean }, basim: Date): AlanDegerleri {
   const d = malzemeEtiketiDegerleri({ ...e, kaliteDurumu: e.bekliyor ? null : 'serbest', malKabulSatirId: null, tedarikci: null, gkkyeGirdi: null, gkk: null }, basim);
   return {
-    ...d, turEtiketi: 'SAYIM', yapildigi: `AÇILIŞ SAYIMI · PALET ${e.paletNo}`,
+    ...d, turEtiketi: 'SAYIM', yapildigi: `AÇILIŞ SAYIMI · PALET ${e.paletNo}`, cikanOp: 'SAYIM', cikanYer: `Palet ${e.paletNo}`, girisKisa: girisYazisi(e, null),
     sonraki: e.bekliyor ? 'KART ONAYI' : birlestir(['DEPO', e.konumKod]),
+    sonrakiOp: e.bekliyor ? 'ONAY' : 'DEPO', sonrakiYer: e.bekliyor ? 'Kart onayı' : e.konumKod,
     statu: e.bekliyor ? 'KART ONAYI BEKLİYOR' : d['statu'] ?? null,
   };
 }
@@ -817,6 +850,7 @@ export function sevkKoliDegerleri(k: {
     }, ['UE', 'NN', 'SVK', 'PRC', 'ADT', 'BT'], basim),
     musteri: k.firmaAdi,
     parca: malzeme === null ? k.aciklama : birlestir([malzeme.kod, malzeme.ad]),
+    parcaNo: malzeme?.kod ?? null, parcaAd: malzeme === null ? k.aciklama : malzeme.ad,
     adet: adet === null ? null : `${ici !== null ? 'Koli içi ' : ''}${adet} adet`,
     koli: `Koli ${sira}/${toplam}`,
     koliSira: `${sira}/${toplam}`,
@@ -975,6 +1009,7 @@ export function teslimDegerleri(t: TeslimEtiketiGirdisi, basim: Date): AlanDeger
     tsNo: t.no,
     turEtiketi: teslimTuru(t.kaynak),
     parca: birlestir([t.malzemeKod, t.malzemeAd]),
+    parcaNo: t.malzemeKod, parcaAd: t.malzemeAd,
     adet: adet === null ? null : [adet, t.birim].filter(Boolean).join(' '),
     statu: t.statuAd ?? 'Serbest', ...statuSatirlari(t.statuAd ?? 'Serbest'),
     yapildigi: adimYazisi(t.kaynak),

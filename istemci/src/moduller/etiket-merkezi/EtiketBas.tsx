@@ -291,7 +291,7 @@ function Sayfa() {
           <Dugme tur="birincil" onClick={() => { void calistir({ ...soru.is, sor: false }); }}>Yine de bas</Dugme>
         </>)}>
           <ul className="tc-etk-basilmayan">{soru.azOnce.map((a) => <li key={`${String(a.id)}-${a.baslik}`}>{`${a.baslik}: ${[kisaZaman(a.zaman), a.kisi, a.yazici].filter(Boolean).join(', ')}.`}</li>)}</ul>
-          <p>“Yine de bas” ikinci etiketi çıkarır. Pencereyi kapatırsanız hiçbir şey basılmaz.</p>
+          <p>“Yine de bas” ikinci etiketi çıkarır; üstünde kaçıncı basım olduğu yazar. Pencereyi kapatırsanız hiçbir şey basılmaz.</p>
         </Pencere>
       )}
       {sayfalar}

@@ -2,17 +2,17 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { KOD_KENAR_MODUL, type Sablon } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { seritEni, seritKodKenari } from './kod-yaz.ts';
-import { BUYUK_KODLU_TABANLAR, kodModulu, kodHazirla, sablonHatalari, yerlesim } from './kurallar.ts';
+import { kodModulu, kodHazirla, sablonHatalari, yerlesim } from './kurallar.ts';
+import { FORM_SABLONLARI, KOD_HUCRELI_TABANLAR } from './form-sablonlari.ts';
 import { HAZIR_SABLONLAR, ORNEK_DEGERLER } from './sablonlar.ts';
 import { pplb, zpl } from './yazici-dili.ts';
-import { ana, baslik, KARE_BANT, satir, seritSablonu, yanSatir } from './serit.ts';
+import { ana, baslik, satir, seritSablonu, yanSatir } from './serit.ts';
 
 // Kart 3562 (A, kod şeridi): şerit düzeninin kuralları.
 // Raf 100x100'ün tabanı büyük kodlu düzendir (kullanıcı kararı); şerit düzeni 'kod-seridi' yerleşimi olarak yanında sunulur.
-// 4602: 100x100 tabanlar kare düzenidir (üst bant + gövde), kuralları aşağıda ayrı.
+// 4602: 100x100 tabanlar form ya da büyük kodlu karedir, kuralları aşağıda ayrı.
 const kare = (s: Sablon) => s.yerlesim === 'serit' && s.genislik === 100 && s.yukseklik === 100;
 const seritler = HAZIR_SABLONLAR.filter((s) => s.yerlesim === 'kod-seridi' || (s.yerlesim === 'serit' && !kare(s)));
-const kareler = HAZIR_SABLONLAR.filter((s) => kare(s) && !BUYUK_KODLU_TABANLAR.has(s.anahtar));
 const metinler = (s: Sablon) => yerlesim(s, ORNEK_DEGERLER[s.tur], false).flatMap((o) => (o.tur === 'metin' ? [o] : []));
 const TERS_BASLIKLAR: Record<string, string> = { 'kalite-durum-100x50': 'KALİTE · LOT', 'hatali-parca-100x50': 'HATALI PARÇA' };
 
@@ -121,17 +121,19 @@ describe('4602: 100x100 kare düzeni', () => {
     }
   });
 
-  test('üst bantta kod, tür adı ve basım; kod küçültülmez (modül en az 0,5 mm); gövde örnek değerle kesilmez ve satır düşmez', () => {
-    assert.equal(kareler.length, 4);
-    for (const s of kareler) {
+  test('4871: form etiketinde kod küçültülmez (modül en az 0,5 mm), altında kalın numarası yazar; örnek değerle hiçbir alan kesilmez', () => {
+    assert.equal(FORM_SABLONLARI.length, 7);
+    for (const f of FORM_SABLONLARI) {
+      const s = HAZIR_SABLONLAR.find((x) => x.anahtar === f.anahtar)!;
       const o = yerlesim(s, ORNEK_DEGERLER[s.tur], false);
       const k = o.find((x) => x.tur === 'kod' && x.veri.startsWith('CM1'));
-      assert.ok(k?.tur === 'kod' && k.y + k.boyut <= KARE_BANT, s.anahtar);
-      assert.ok(kodModulu(k) >= 0.5 - 1e-9, `${s.anahtar} ${kodModulu(k)}`);
-      assert.equal(s.uyari, undefined, s.anahtar);
+      assert.ok(k?.tur === 'kod' && kodModulu(k) >= 0.5 - 1e-9, s.anahtar);
       assert.deepEqual(o.flatMap((x) => (x.tur === 'metin' ? x.satirlar.filter((m) => m.endsWith('...')) : [])), [], s.anahtar);
-      assert.ok(o.every((x) => x.x >= 0 && x.y >= 0 && x.x + (x.tur === 'kod' || x.tur === 'simge' ? x.boyut : x.genislik) <= s.genislik + 0.01), s.anahtar);
       assert.deepEqual(sablonHatalari(s), [], s.anahtar);
+      if (!KOD_HUCRELI_TABANLAR.has(s.anahtar)) continue;
+      const no = o[o.indexOf(k) + 1];
+      assert.ok(no?.tur === 'metin' && no.kalin && no.yaziMm === 2.6 && no.y >= k.y + k.boyut, `${s.anahtar} numara`);
+      assert.ok(!no.satirlar.join('').startsWith('CM1'), 'numara yalnız kimliktir');
     }
   });
 
@@ -142,8 +144,7 @@ describe('4602: 100x100 kare düzeni', () => {
       assert.ok(k?.tur === 'kod' && k.boyut >= 50 && Math.abs(k.x + k.boyut / 2 - 50) < 1.5, `${a} ${k?.tur === 'kod' && k.boyut}`);
       const no = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur]['kod']);
       assert.ok(no?.tur === 'metin' && no.x > 2 && no.genislik < 96 && Math.abs(no.x + no.genislik / 2 - 50) < 0.01, `${a} kod yazısı ortada (kaydırılmış)`);
-      const altAlan = a === 'malzeme-100x100' ? 'kart' : 'ad';
-      const alt = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur][altAlan]);
+      const alt = yerlesim(s, ORNEK_DEGERLER[s.tur], false).find((x) => x.tur === 'metin' && x.satirlar.join(' ') === ORNEK_DEGERLER[s.tur]['ad']);
       assert.ok(alt?.tur === 'metin' && alt.x > 2 && alt.genislik < 96 && Math.abs(alt.x + alt.genislik / 2 - 50) < 0.01, `${a} alt satır ortada (kaydırılmış)`);
     }
   });
