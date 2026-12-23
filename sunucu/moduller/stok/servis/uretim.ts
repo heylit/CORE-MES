@@ -2961,7 +2961,9 @@ async function emirKapandi(db: Db, uretimEmriId: number, kisiId: number, neden: 
   await emrinIstekleriniKapat(db, uretimEmriId, kisiId);
 }
 async function emrinIstekleriniKapat(db: Db, uretimEmriId: number, kisiId: number): Promise<void> {
-  for (const i of await sorgular.emrinAcikIstekleri(db, uretimEmriId)) {
+  // Kilitten sonra yeniden okunur: o arada kapanan listenin isteği artık listede değildir, açık kalmasın (4927).
+  await sorgular.emrinAcikIstekleri(db, uretimEmriId);
+  for (const i of await sorgular.emrinAcikIstekleri(db, uretimEmriId, false)) {
     // 4620 D2: hazırlanan isteğin lotu doğmuştur; istek lotun iadesiyle kapanır (D4), burada iptal lotu sahipsiz bırakır.
     if (istekListeEngeli(i) !== null || i.durum === 'hazirlandi') continue;
     await sorgular.istekGecir(db, i.id, i.surum, { kaynaklar: ISTEK_GECIS_KAYNAKLARI.iptal, durum: 'iptal', karsilanan: null, kapatanKisiId: kisiId });
