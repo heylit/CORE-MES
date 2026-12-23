@@ -16,7 +16,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { siparisKarsiligiCozucusuKaydet } from '../sevkiyat/disari.ts';
-import { gonderiminSiparisKarsiligi, partiKaliteDurumuYap } from './disari.ts';
+import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, partiKaliteDurumuYap, partilerinRedGirisleri } from './disari.ts';
 import { acikNcrPartiCozucusuKaydet, bakiyeDegistir, hareket } from './servis.ts';
 import { hareketYaz } from './sorgular.ts';
 import { EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_DUZELTILMEZ, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, FASONDA_KAYITLI } from './kurallar.ts';
@@ -381,7 +381,7 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     const q = await parca(20);
     const [a, b] = [await giden({ parca: q, firmaId }), await giden({ parca: q, firmaId })];
     red(await kabul(a, 12, { sevkKalemiId: a.donusId }), 409, /öteki gönderimindir/);
-    red(await kabulEt([kabulSatiri(a, 21, { sevkKalemiId: a.donusId })], { eksiOnay: true }), 409, /öteki gönderimindir/);
+    red(await kabulEt([kabulSatiri(a, 21, { sevkKalemiId: a.donusId })], { eksiOnay: true }), 409, /Firmada bu parçadan 20 var; 21 dönemez/);
     assert.deepEqual([(await kalem(a.donusId)).kabul, (await kalem(b.donusId)).kabul, await miktar(q.malzemeId, a.fasonKonumId)], [0, 0, 20]);
   });
 
@@ -511,6 +511,92 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     tamam(await kabul(g, 1));
     red(await geriAl(g.kalemId), 409, /./);
     assert.deepEqual([await miktar(g.malzemeId, g.fasonKonumId), await toplam(g.malzemeId)], [9, 10]);
+  });
+
+  // Risk K1: parça firmadayken lotun kalite kararı düşer. Kalite dökümü yer başına; karar hiçbir yolda serbeste dönmez, toplam değişmez.
+  const kaliteler = async (malzemeId: number, konumId: number): Promise<Record<string, number>> => Object.fromEntries((await o().sahip.sorgu<{ k: string; m: string }>(
+    'SELECT kalite_durumu AS k, sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 GROUP BY 1 ORDER BY 1', [malzemeId, konumId])).map((x) => [x.k, Number(x.m)]));
+  const kararVer = (g: Gonderim, hedef: KaliteDurumu, m?: number) => o().vt.tx((db) => partiKaliteDurumuYap(db, yoneticiId, { partiId: g.partiId!, hedef, aciklama: `ORN karar ${hedef}`, ...(m === undefined ? {} : { enCok: String(m) }) }));
+  const kabulYeri = (): Promise<number> => tek("SELECT id FROM stok_konum WHERE kod = 'KABUL'");
+  const redGirisleri = async (partiId: number): Promise<number[]> => (await o().vt.tx((db) => partilerinRedGirisleri(db, [partiId]))).get(partiId)!;
+
+  test('T23 firmadayken şartlı, red ya da karar bekliyor olan parça kendi kalitesiyle döner ve geri alınır', async () => {
+    for (const kalite of ['sartli', 'red', 'karar_bekliyor'] as const) {
+      const g = await giden();
+      await kararVer(g, kalite);
+      // Gövdede parti verilmese de parça kendi lotuyla girer: karar o lottadır.
+      const c = tamam(await kabul(g, 4, { partiId: undefined }));
+      assert.match(c.uyarilar?.join() ?? '', /kalite kararı değişmedi/, kalite);
+      assert.deepEqual([await kaliteler(g.malzemeId, await kabulYeri()), await kaliteler(g.malzemeId, g.fasonKonumId), await kalem(g.donusId), await toplam(g.malzemeId)],
+        [{ [kalite]: 4 }, { [kalite]: 6 }, { kabul: 4, kapali: false, kalkti: false }, 10], kalite);
+      red(await kabul(g, 1, { partiId: undefined, parti: { tedarikciPartiNo: 'ORN-YENI' } }), 400, /kendi lotuyla döner/);
+      const lotlar = await o().sahip.tek<{ n: number }>('SELECT count(DISTINCT parti_id)::int AS n FROM stok_bakiye WHERE malzeme_id = $1', [g.malzemeId]);
+      assert.equal(lotlar!.n, 1);
+      // Düzeltme parçayı aynı kaliteyle firmaya döndürür; ardından çıkış geri alınır ve kalite yine korunur.
+      tamam(await istek('POST', `/stok/mal-kabuller/${String(c.belge.id)}/duzelt`, { satirlar: [] }));
+      assert.deepEqual(await kaliteler(g.malzemeId, g.fasonKonumId), { [kalite]: 10 }, kalite);
+      tamam(await geriAl(g.kalemId));
+      assert.deepEqual([await kaliteler(g.malzemeId, g.konumId), await kaliteler(g.malzemeId, g.fasonKonumId), await toplam(g.malzemeId)], [{ [kalite]: 10 }, {}, 10], kalite);
+    }
+  });
+
+  test('T24 kalitesi karışık parça: tamamı kalitesiyle bölünür, bir bölümü en sıkı kalitenindir; giden ve dönen farklıysa ayrı satır istenir', async () => {
+    const g = await giden();
+    await kararVer(g, 'red', 4);
+    const c = tamam(await kabul(g, 10));
+    assert.deepEqual([await kaliteler(g.malzemeId, await kabulYeri()), await kaliteler(g.malzemeId, g.fasonKonumId), (await kalem(g.donusId)).kapali, await toplam(g.malzemeId)], [{ red: 4, serbest: 6 }, {}, true, 10]);
+    tamam(await istek('POST', `/stok/mal-kabuller/${String(c.belge.id)}/duzelt`, { satirlar: [kabulSatiri(g, 3)] }));
+    assert.deepEqual([await kaliteler(g.malzemeId, await kabulYeri()), await kaliteler(g.malzemeId, g.fasonKonumId)], [{ red: 3 }, { red: 1, serbest: 6 }], 'hangisinin döndüğü bilinmez; red parça serbest girmez');
+    red(await kabul(g, 6, {}, { miktar: '7' }), 409, /karışık \(1 red, 6 serbest\); bu miktarları ayrı satırlarda/);
+    red(await hurda(g.donusId, 7), 409, /karışık .*hurdayı her kalite için ayrı yazın/);
+    red(await kabul(g, 9), 409, /Firmada bu parçadan 7 var; 9 dönemez/);
+    assert.deepEqual(await kaliteler(g.malzemeId, g.fasonKonumId), { red: 1, serbest: 6 }, 'reddedilen istek hiçbir şey yazmaz');
+    const h = await giden();
+    await kararVer(h, 'red', 4);
+    tamam(await geriAl(h.kalemId));
+    assert.deepEqual([await kaliteler(h.malzemeId, h.konumId), await toplam(h.malzemeId)], [{ red: 4, serbest: 6 }, 10]);
+    red(await cikis(h.kalemId), 409, /./);
+    await kararVer(h, 'serbest');
+    tamam(await cikis(h.kalemId));
+    tamam(await geriAl(h.kalemId));
+    assert.deepEqual(await kaliteler(h.malzemeId, h.konumId), { serbest: 10 }, 'ikinci çıkış da geri alınır');
+  });
+
+  test('T25 başka kartla dönen kararlı parça serbest girmez: red ve karar bekleyen karantinada giriş kontrolünü bekler, şartlı şartlı girer', async () => {
+    await konum('karantina');
+    for (const [kalite, beklenen] of [['red', 'karar_bekliyor'], ['karar_bekliyor', 'karar_bekliyor'], ['sartli', 'sartli']] as const) {
+      const g = await giden();
+      await kararVer(g, kalite);
+      const kapli = await kart();
+      const c = tamam(await kabulEt([{ malzemeId: kapli, miktar: '10', fason: { malzemeId: g.malzemeId, konumId: g.fasonKonumId, partiId: g.partiId } }]));
+      const yer = await o().sahip.tek<{ tur: string; k: string; m: string }>(
+        'SELECT k.tur, b.kalite_durumu AS k, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1', [kapli]);
+      assert.deepEqual([yer!.k, Number(yer!.m), yer!.tur === 'karantina', await toplam(g.malzemeId)], [beklenen, 10, kalite !== 'sartli', 0], kalite);
+      const gkk = await o().vt.tx((db) => girisKontroluSatirlari(db, null));
+      assert.equal(gkk.some((x) => x.malzemeId === kapli), kalite !== 'sartli', `${kalite}: giriş kontrolü listesi`);
+      assert.match(c.uyarilar?.join() ?? '', kalite === 'sartli' ? /şartlı olarak girdi/ : /giriş kontrolünü bekliyor/);
+    }
+  });
+
+  test('T26 red parça fasondan dönünce, düzeltilince ya da firmada hurdası geri alınınca kararın sahibi değişmez; karar bekleyen dönüş giriş kontrolü satırı olmaz', async () => {
+    const g = await giden();
+    const [karar] = await kararVer(g, 'red');
+    const yalnizKarar = async (ne: string) => { assert.deepEqual(await redGirisleri(g.partiId!), [karar!.hareketId], ne); };
+    await yalnizKarar('karar');
+    const c = tamam(await kabul(g, 10));
+    await yalnizKarar('dönüş');
+    tamam(await istek('POST', `/stok/mal-kabuller/${String(c.belge.id)}/duzelt`, { satirlar: [] }));
+    await yalnizKarar('düzeltme');
+    const h = tamam(await hurda(g.donusId, 10));
+    tamam(await hurdaGeriAl(h.hareketId));
+    await yalnizKarar('hurda geri alındı');
+    tamam(await geriAl(g.kalemId));
+    await yalnizKarar('çıkış geri alındı');
+    const b = await giden();
+    await kararVer(b, 'karar_bekliyor');
+    const d = tamam(await kabul(b, 10));
+    assert.equal((await o().vt.tx((db) => girisKontroluSatirlari(db, null))).some((x) => x.partiId === b.partiId), false);
+    tamam(await istek('POST', `/stok/mal-kabuller/${String(d.belge.id)}/duzelt`, { satirlar: [] }));
   });
 
   test('T18 çıkmamış gönderim listeden kalkınca dönüşü de kalkar; dönüş tek başına kalkmaz; iş iptalinde ikisi listeye döner', async () => {

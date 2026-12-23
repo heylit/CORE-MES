@@ -3,7 +3,7 @@
 // denetimi (ortak.ts bakiyeDegistir) kalan kayıtlı miktarı o yazıdan sonra okur.
 import { type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
-import type { DepoCikisCevabi, EmirsizFasonCevabi, EmirsizFasonKomutu, FasonHurdaCevabi, FasonHurdaGovdesi, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
+import type { DepoCikisCevabi, EmirsizFasonCevabi, EmirsizFasonKomutu, FasonHurdaCevabi, FasonHurdaGovdesi, KaliteDurumu, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { malzemeKullanilabilirMi, malzemeOzeti } from '../../malzemeler/disari.ts';
 import { siparisSatirlari } from '../../satin-alma/disari.ts';
@@ -15,7 +15,7 @@ import type { DepoKalemi, EmirsizDonus } from '../../sevkiyat/disari.ts';
 import { emirDurumlari, emirNolari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_BAKIYE_YOK, EMIRSIZ_FASON_KARANTINA, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, emirsizFasonAciklamasi, emirsizHurdaAciklamasi,
-  firmaKonumuMu, serbestMiktarEngeli, sevkAdediBinde, stoklanirMi,
+  firmaKonumuMu, kaliteDokumu, kaliteyeDagit, serbestMiktarEngeli, sevkAdediBinde, stoklanirMi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { acikNcrPartileri, depoCikisiYap, firmaKonumuBul } from './dis-akis.ts';
@@ -105,6 +105,13 @@ export const emirsizFasonCikisi = (db: Db, kisiId: number, k: DepoKalemi): Promi
   await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   return { hareketIdler: [id], uyarilar };
 }));
+// Firmadaki parça kalitesine göre, kilitli: kayıtlı gönderimin dönüşü ve geri alınması serbest satırla sınırlı değildir (Risk K1), karar korunur.
+export async function firmadakiPaylar(db: Db, a: { malzemeId: number; konumId: number; partiId: number | null }, miktar: bigint, ne: string): Promise<{ kaliteDurumu: KaliteDurumu; miktar: bigint }[]> {
+  const satirlar = await sorgular.kaliteSatirlariniKilitle(db, a.malzemeId, a.konumId, a.partiId);
+  const paylar = kaliteyeDagit(satirlar, miktar);
+  if (paylar === null) throw cakisma(`Firmada bu parçadan ${bindenMetin(satirlar.reduce((t, x) => t + binde(x.miktar), 0n))} var; ${bindenMetin(miktar)} ${ne}.`);
+  return paylar;
+}
 // Çıkışın geri alınması: dönüşü başlamamış gönderimin parçası çıktığı konuma döner. Kalem önce yazılmıştır (depoCikisiniGeriAl).
 export const emirsizFasonCikisiniGeriAl = (db: Db, kisiId: number, k: DepoKalemi): Promise<number[]> => korumali(() => akistan(db, 'fason', async () => {
   const g = kaleminGonderimi(k);
@@ -112,9 +119,21 @@ export const emirsizFasonCikisiniGeriAl = (db: Db, kisiId: number, k: DepoKalemi
   if (id === null) throw cakisma('Bu gönderimin stok hareketi bulunamadı; geri alınamaz.');
   const fason = await firmaKonumuBul(db, g.firmaId, 'fason');
   await siraliKilitle(db, { malzemeId: g.malzemeId, konumId: g.konumId, partiId: g.partiId }, { malzemeId: g.malzemeId, konumId: fason, partiId: g.partiId });
-  const b = await sorgular.bakiyeKilitle(db, g.malzemeId, fason, g.partiId);
-  if (binde(b?.miktar ?? '0') < g.miktar) throw cakisma(`Firmanın konumunda ${b?.miktar ?? '0'} serbest var; ${bindenMetin(g.miktar)} geri alınamaz.`);
-  return [await tersCevir(db, kisiId, id, false, `Depo çıkışı geri alındı · kalem ${String(k.kalemId)} · emirsiz fason`)];
+  const paylar = await firmadakiPaylar(db, { malzemeId: g.malzemeId, konumId: fason, partiId: g.partiId }, g.miktar, 'geri alınamaz');
+  const aciklama = `Depo çıkışı geri alındı · kalem ${String(k.kalemId)} · emirsiz fason`;
+  if (paylar.every((p) => p.kaliteDurumu === 'serbest')) return [await tersCevir(db, kisiId, id, false, aciklama)];
+  // Firmadayken kalite kararı düştü: ters hareket parçayı serbest döndürürdü. Her kalite kendi satırıyla taşınır.
+  const idler: number[] = [];
+  for (const { kaliteDurumu, miktar } of paylar) {
+    const anahtar = { malzemeId: g.malzemeId, partiId: g.partiId, kaliteDurumu };
+    idler.push(await sorgular.hareketYaz(db, hareket({
+      tur: 'transfer', malzemeId: g.malzemeId, miktar: bindenMetin(miktar), kisiId, partiId: g.partiId, partiSecimi: g.partiId === null ? null : 'kisi',
+      kaynakKonumId: fason, hedefKonumId: g.konumId, kaynakKaliteDurumu: kaliteDurumu, hedefKaliteDurumu: kaliteDurumu, aciklama,
+    })));
+    await bakiyeDegistir(db, { ...anahtar, konumId: fason, fark: -miktar });
+    await bakiyeDegistir(db, { ...anahtar, konumId: g.konumId, fark: miktar });
+  }
+  return idler;
 }));
 
 // ---- Dönüş (mal kabul satırı) ----------------------------------------------------------------------------------------------------
@@ -130,7 +149,7 @@ export async function emirsizDonusBagi(db: Db, s: KabulSatiri, donenMiktar: stri
   }
   const firmaId = await sorgular.konumFirmasi(db, Number(s.fason.konumId));
   if (secilen === null && (firmaId === null || !(await emirsizDonusVarMi(db, { firmaId, malzemeNo: Number(s.fason.malzemeId) })))) return null;
-  const giden = await fasonGideni(db, s.fason, donenMiktar, `${alan}.fason`);
+  const giden = await fasonGideni(db, secilen !== null && s.fason.partiId === undefined ? { ...s.fason, partiId: secilen.partiId } : s.fason, donenMiktar, `${alan}.fason`, true);
   const siparisSatirId = s.siparisSatirId === undefined ? null : Number(s.siparisSatirId);
   const bag = (donus: EmirsizDonus): DonusBagi => ({ donus, giden, miktarVerildi: s.fason!.miktar !== undefined });
   if (secilen !== null) {
@@ -180,7 +199,11 @@ export const fasondaHurda = (db: Db, kisiId: number, kalemId: number, g: FasonHu
   // Firmadaki parçaya kalite kararı düşmüş olabilir: hurda kararı bekleyen ya da red parçayı da kapatır, serbest satır önce gelir.
   const satirlar = await sorgular.kaliteSatirlariniKilitle(db, donus.malzemeNo, konumId, donus.partiId);
   const satir = [...satirlar].sort((a, b) => Number(b.kaliteDurumu === 'serbest') - Number(a.kaliteDurumu === 'serbest')).find((x) => binde(x.miktar) >= miktar);
-  if (satir === undefined) throw cakisma('Firmanın konumunda bu miktar yok; stoğu düzeltip yeniden deneyin.');
+  if (satir === undefined) {
+    const firmada = satirlar.map((x) => ({ kaliteDurumu: x.kaliteDurumu, miktar: binde(x.miktar) }));
+    throw cakisma(firmada.reduce((t, x) => t + x.miktar, 0n) >= miktar ? `Firmadaki parçanın kalitesi karışık (${kaliteDokumu(firmada)}); hurdayı her kalite için ayrı yazın.`
+      : 'Firmanın konumunda bu miktar yok; stoğu düzeltip yeniden deneyin.');
+  }
   const hareketId = await sorgular.hareketYaz(db, hareket({
     tur: 'cikis', malzemeId: donus.malzemeNo, miktar: bindenMetin(miktar), kisiId, partiId: donus.partiId, partiSecimi: donus.partiId === null ? null : 'kisi', kaynakKonumId: konumId,
     kaynakKaliteDurumu: satir.kaliteDurumu, cikisNedeni: 'fire', aciklama: emirsizHurdaAciklamasi(kalemId, g.neden),

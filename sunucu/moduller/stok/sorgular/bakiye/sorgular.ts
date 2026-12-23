@@ -57,7 +57,8 @@ export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number):
 export const karantinaDisiKonumlar = (db: Db): Promise<{ id: number; kod: string; ad: string | null; tur: KonumTuru }[]> =>
   db.sorgu("SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('karantina', 'hurda', 'fason', 'yolda') ORDER BY kod, id");
 // Partinin şu anki red bakiyesini oluşturan redde giriş hareketleri: red bakiyesinin (hareket sırasıyla) en son sıfıra indiği andan
-// sonra parçayı red durumuna sokan, geri alınmamış hareketler. Red parçanın konum değiştirmesi giriş sayılmaz; boş kalite serbesttir.
+// sonra parçayı red durumuna sokan hareketler. Geri alınan hareket tersiyle birlikte hiç yazılmamış sayılır. Red parçanın konum değiştirmesi
+// ve fasondan kendi lotuyla red dönmesi (4731) giriş sayılmaz; boş kalite serbesttir.
 export async function partilerinRedGirisleri(db: Db, partiIdler: readonly number[]): Promise<Map<number, number[]>> {
   if (partiIdler.length === 0) return new Map();
   const idler = [...new Set(partiIdler)];
@@ -69,13 +70,15 @@ export async function partilerinRedGirisleri(db: Db, partiIdler: readonly number
               sum(CASE WHEN h.hedef_konum_id IS NOT NULL AND coalesce(h.hedef_kalite_durumu, 'serbest') = 'red' THEN h.miktar ELSE 0 END
                 - CASE WHEN h.kaynak_konum_id IS NOT NULL AND coalesce(h.kaynak_kalite_durumu, 'serbest') = 'red' THEN h.miktar ELSE 0 END)
                 OVER (PARTITION BY h.parti_id ORDER BY h.id) AS red
-         FROM stok_hareketi h WHERE h.parti_id = ANY($1::bigint[])),
+         FROM stok_hareketi h WHERE h.parti_id = ANY($1::bigint[]) AND h.geri_alinan_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)),
      son_sifir AS (SELECT parti_id, max(id) FILTER (WHERE red <= 0) AS id FROM h GROUP BY parti_id),
      simdiki AS (SELECT parti_id, sum(miktar) AS m FROM stok_bakiye WHERE parti_id = ANY($1::bigint[]) AND kalite_durumu = 'red' GROUP BY parti_id)
      SELECT h.parti_id AS "partiId", h.id
        FROM h JOIN son_sifir z ON z.parti_id = h.parti_id JOIN simdiki s ON s.parti_id = h.parti_id AND s.m > 0
       WHERE h.id > coalesce(z.id, 0) AND h.hedef_red AND NOT h.kaynak_red
-        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+        AND NOT EXISTS (SELECT 1 FROM stok_mal_kabul_satiri d JOIN stok_hareketi c ON c.id = d.fason_cikis_hareket_id
+                         WHERE d.hareket_id = h.id AND c.parti_id = h.parti_id AND c.kaynak_kalite_durumu = 'red')
       ORDER BY h.parti_id, h.id`, [idler]);
   const sonuc = new Map<number, number[]>(idler.map((p) => [p, []]));
   for (const x of l) sonuc.get(Number(x.partiId))!.push(Number(x.id));
@@ -130,9 +133,10 @@ export const malzemeBakiyeleri = (db: Db, malzemeId: number): Promise<BakiyeHam[
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 ORDER BY b.ilk_giris, b.id`, [malzemeId]);
 export const serbestBakiyeler = (db: Db, malzemeId: number): Promise<BakiyeHam[]> =>
   db.sorgu(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest' ORDER BY b.ilk_giris, b.id`, [malzemeId]);
-export const gozdekiPartiler = async (db: Db, malzemeId: number, konumId: number, kalite: KaliteDurumu = 'serbest'): Promise<(number | null)[]> =>
+export const gozdekiPartiler = async (db: Db, malzemeId: number, konumId: number, kalite: KaliteDurumu | null = 'serbest'): Promise<(number | null)[]> =>
   (await db.sorgu<{ partiId: number | null }>(
-    'SELECT parti_id AS "partiId" FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND kalite_durumu = $3 ORDER BY ilk_giris, id',
+    `SELECT parti_id AS "partiId" FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id IS NULL AND ($3::text IS NULL OR kalite_durumu = $3)
+      GROUP BY parti_id ORDER BY min(ilk_giris), min(id)`,
     [malzemeId, konumId, kalite])).map((r) => r.partiId);
 export interface BakiyeYeni { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ilkGiris: string | null; ambalajTur: string | null; ambalajOlcu: string | null; uzunluk: string | null; genislik: string | null; yukseklik: string | null; ambalajAdet: number | null }
 export const bakiyeEkle = (db: Db, b: BakiyeYeni): Promise<unknown[]> => db.sorgu(
