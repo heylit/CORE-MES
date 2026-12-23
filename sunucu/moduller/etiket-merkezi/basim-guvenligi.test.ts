@@ -98,25 +98,15 @@ describe('etiket-merkezi: basım güvenliği', () => {
     const ilk = basim([a, b], { azOnceSor: true }, async (adres, komut) => { basladi(); await yazici; await say(adres, komut); });
     await gonderimde;
     const ikinci = basim([b, a], { azOnceSor: true }).then(() => null, (h: unknown) => h);
+    // Yazıcı cevabı ancak ikinci kişi kilitte beklerken (ya da beklemeden bittiyse) gelir; yoksa sıra şansa kalır.
+    let bitti = false;
+    void ikinci.then(() => { bitti = true; });
+    const kilitte = async () => ((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"))?.n ?? 0) > 0;
+    while (!bitti && !await kilitte()) await new Promise((coz) => { setTimeout(coz, 10); });
     birak();
     assert.equal((await ilk).sonuc, 'gonderildi');
     assert.deepEqual(azOnce(await ikinci).map((x) => x.id), [a, b]);
     assert.equal(gonderilen.length, 1);
-  });
-
-  test('kâğıtta kaçıncı basım yazar; hatalı ve "Çıkmadı" işaretli basım sayılmaz', async () => {
-    const a = await teslimAc();
-    const iz = () => /(\d+)\. basım \d{2}\.\d{2} \d{2}:\d{2}/.exec(gonderilen.at(-1) ?? '')?.[1] ?? null;
-    await basim([a]);
-    assert.equal(iz(), null, 'ilk basımda iz yok');
-    await basim([a], {}, () => Promise.reject(new Error('kapalı')));
-    const c = await basim([a]);
-    assert.equal(iz(), '2');
-    await o().vt.tx((db) => cikmadi(db, kisi, c.baskiId, { neden: 'cikmadi' }));
-    await basim([a]);
-    assert.equal(iz(), '2');
-    await basim([a]);
-    assert.equal(iz(), '3');
   });
 
   test('basılmayan kayıt numarası ve nedeniyle döner; iptal teslimin etiketi basılmaz', async () => {

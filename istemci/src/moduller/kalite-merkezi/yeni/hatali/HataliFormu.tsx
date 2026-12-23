@@ -20,7 +20,7 @@ import { olcumSinirHatasi } from '../giris/ortak.ts';
 import { EtiketDugmesi } from './EtiketDugmesi.tsx';
 import {
   CIDDIYETLER, HATALI_KOKU, KARAR_ADI, KARAR_SONUCU, KARAR_TONU, KOK_NEDEN_ADI, adsizOlcumVar, eksikBirakir, gecmis, hataliKayitAnahtari, hataliPdfAdresi, incelemeBos, incelemeGovdesi, kararEtkisi,
-  kararSecenekleri, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
+  kararSecenekleri, sokmeUyarisi, makineMetni, olcumSatirlari, sayilmayanNedeni, type Ciddiyet, type HataliKarari,
 } from './ortak.ts';
 
 // Sözleşmedeki KM_GKK_OLCUM_SINIRI (istemci paylaşılan sözleşmeyi yalnız tip olarak ithal eder).
@@ -107,7 +107,7 @@ function Form({ c, sira, veri, yetki, git, kapat, yenidenYukle }: Ortak & { c: K
     mutationFn: (g: KmHataliKararGovdesi) => gonder<KmHataliKararCevabi, KmHataliKararGovdesi>('karar', g),
     onSuccess: (cevap, g) => {
       onayYaz(false);
-      bildir('tamam', `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}, ${cevap.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
+      bildir('tamam', `${k.uretimEmri.emirNo}: ${String(k.adet)} adet ${KARAR_SONUCU[g.karar]}. ${sokmeUyarisi(g.karar) === null ? '' : `${sokmeUyarisi(g.karar)!}. `}${cevap.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
         eksikBirakir(g.karar) && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void gezin(telafiAdresi(k.uretimEmri.id)); } } } : undefined);
       yenile();
     },
