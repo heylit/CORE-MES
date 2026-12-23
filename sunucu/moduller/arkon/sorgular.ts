@@ -142,6 +142,15 @@ export async function belgeSil(db: Db, depo: ArkonDeposu, kimlik: string): Promi
   await db.sorgu('DELETE FROM arkon_belge WHERE depo = $1 AND kimlik = $2', [depo, kimlik]);
 }
 
+// Son lot kararı ret olan paketler ve ret kaydının numarası (4816).
+export async function sonLotRetleri(db: Db, kimlikler: readonly string[]): Promise<Map<string, string>> {
+  if (kimlikler.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ kimlik: string; no: string }>(
+    `SELECT kimlik, govde #>> '{lotKarari,kayit,no}' AS no FROM arkon_belge
+      WHERE depo = 'results' AND kimlik = ANY($1::text[]) AND govde #>> '{lotKarari,kayit,karar}' = 'Ret'`, [kimlikler]);
+  return new Map(satirlar.map((x) => [x.kimlik, x.no]));
+}
+
 // Sonucu "bitti" yazılmış ama son kabul edilen olayı bitirme olmayan paketler (reddedilen bitirme kayda hiç girmez ya da reddedilmiş kalır).
 // Hiç olayı olmayan paket belirsizdir, dönmez.
 export async function bitisiYazilmamisPaketler(db: Db, kimlikler: readonly string[]): Promise<Set<string>> {

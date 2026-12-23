@@ -875,6 +875,8 @@ export interface LotKarariIstegi {
   ayar: MuayeneAqlAyari | null; bulunan: LotBulunani; not: string | null;
   // 4367: lotun parçası ve opu; ayar verilmezse opun AQL lot kuralı geçerlidir (terminal planı gösterirken aynı kuralı okur).
   op?: { malzemeNo: number; opNo: number };
+  // 4816: reddedilmiş lotun ayıklanıp yeniden sunulan kalanı; sıkılık geçişine sayılmaz (`lotSikiligi`) ve durdurulmuş muayenede de karara girer.
+  yenidenSunum?: true;
 }
 export const lotKimligi = (kaynak: string, kaynakAnahtari: string): string =>
   `lot-${createHash('sha256').update(`${kaynak}\n${kaynakAnahtari}`).digest('hex').slice(0, 40)}`;
@@ -1217,7 +1219,7 @@ export function lotGovdesi(
 ): Record<string, unknown> {
   return {
     no: d.no, tarih: d.gun, parcaNo: metin(i.parcaNo), parcaAdi: metin(i.parcaAdi), tedarikci: '', lotNo: '', emir: d.emirNo ?? '', N: d.plan.N,
-    seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: false,
+    seviye: d.plan.ayar.seviye, kr: d.plan.ayar.kr, mj: d.plan.ayar.mj, mn: d.plan.ayar.mn, muayeneci: d.muayeneci, yenidenSunum: i.yenidenSunum === true,
     bKr: i.bulunan.Kritik, bMj: i.bulunan.Majör, bMn: i.bulunan.Minör, not: metin(i.not), anahtar: lotAnahtari(i.parcaNo, ''), siddet: d.plan.siddet,
     plan: Object.fromEntries(d.plan.siniflar.map((s) => [s.sinif, { kod: s.kod, n: s.n, ac: s.ac, re: s.re, aql: s.aql }])),
     karar: d.karar, kaynak: i.kaynak, kaynakAnahtari: i.kaynakAnahtari, uretimEmriId: i.uretimEmriId,
