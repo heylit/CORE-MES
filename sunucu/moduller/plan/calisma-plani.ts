@@ -10,7 +10,7 @@ import { hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurd
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
-import { canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, plan as planOku, planlanacakIsler } from './servis.ts';
+import { canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { YerlesimSatiri } from './sorgular.ts';
 
@@ -66,8 +66,17 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   // Planlamacının durdurup kalanını taşıdığı iş farktır: operatör durdurunca canlıya geçer (3414-7 a).
   const durdurulanlar = new Set(durdurulan.map((id) => plan.kimlik[id]));
   const calisanlar = new Set([...calisanAdimlar(acik)].filter((a) => !durdurulanlar.has(a)));
-  const kiyaslanan = yazilacak.filter((i) => !hedefsizCalismaIsi(i, adetler) && !yazilmazCalisanIs(i, calisanlar, canli.get(i.anahtar)?.length ?? 0));
-  const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar]), canli, (a) => ters.get(a) ?? null);
+  let kiyaslanan = yazilacak.filter((i) => !hedefsizCalismaIsi(i, adetler) && !yazilmazCalisanIs(i, calisanlar, canli.get(i.anahtar)?.length ?? 0));
+  // Öncülü yerleşmediği için yazılmayan iş de fark değildir; bağlam okuması pahalı olduğundan yalnız canlıda yeri olmayan iş varsa bakılır.
+  if (kiyaslanan.some((i) => !canli.has(i.anahtar))) {
+    const kimlikler = new Map([...anahtarlar].map(([id, a]) => [a, id]));
+    const idleri = (l: Iterable<string>) => [...new Set([...l].flatMap((a) => kimlikler.get(a) ?? []))];
+    const bekleyen = await oncultenBekleyenler(db, kullanici, idleri(kiyaslanan.map((i) => i.anahtar)), idleri(canli.keys()));
+    kiyaslanan = kiyaslanan.filter((i) => canli.has(i.anahtar) || !bekleyen.has(kimlikler.get(i.anahtar)!));
+  }
+  // Ek adım (rework, tamir, ek) çalışmada hiç yoktur, yazım da canlıdaki yerine dokunmaz: orada olması "eksik" değildir.
+  const ekAdimlar = acik.filter((i) => (i.tur ?? 'rota') !== 'rota').map((i) => anahtarlar.get(i.id)!);
+  const f = calismaFarki(kiyaslanan, new Set([...dokunulmaz, ...calisanlar, ...ekAdimlar]), canli, (a) => ters.get(a) ?? null);
   return {
     planSurumu, ayni: f.isler.length === 0, guncel: plan.guncel, tasinan: f.tezgah + f.sira, tezgah: f.tezgah, sira: f.sira, yeni: f.yeni, eksik: f.eksik,
     isler: f.isler, yazilamaz,
