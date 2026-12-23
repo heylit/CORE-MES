@@ -619,6 +619,10 @@ export function emirDurumlariGetir(db: Db, idler: readonly number[]): Promise<{ 
   return db.sorgu(`SELECT id, durum FROM uretim_emri WHERE id = ANY($1::int[])`, [[...idler]]);
 }
 
+export function yeniBitenEmirleriGetir(db: Db, idler: readonly number[], gun: number): Promise<{ id: number }[]> {
+  return db.sorgu(`SELECT id FROM uretim_emri WHERE id = ANY($1::int[]) AND durum = 'bitti' AND bitis >= now() - make_interval(days => $2)`, [[...idler], gun]);
+}
+
 export function siparisSatiriEmirleriGetir(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; emirIdleri: number[] }[]> {
   return db.sorgu(
     `SELECT siparis_satiri_id AS "satirId", array_agg(id ORDER BY id) AS "emirIdleri"

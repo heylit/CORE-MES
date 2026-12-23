@@ -438,6 +438,15 @@ export function hataliAdimAdetleri(db: Db, emirIdleri: readonly number[]): Promi
   );
 }
 
+// Kola ayrılmadan emrin kendisinde kalan (adımın bütünü hatalı) kayıtların adedi, adım başına.
+export function emirdeKalanHataliAdetleri(db: Db, emirIdleri: readonly number[]): Promise<{ isEmriId: number; adet: number }[]> {
+  return db.sorgu(
+    `SELECT h.is_emri_id AS "isEmriId", sum(h.adet)::int AS adet
+       FROM ${HATALI_KAYNAK} WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_emir_id = h.uretim_emri_id AND h.iptal_zamani IS NULL GROUP BY 1`,
+    [[...emirIdleri]],
+  );
+}
+
 // 4081: listenin termin ve kapanış anı (tamamlanmış kapanış), emir başına tek sorguda.
 export function listeTarihleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; termin: string | null; kapanis: string | null }[]> {
   return db.sorgu(

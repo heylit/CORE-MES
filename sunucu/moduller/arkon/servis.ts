@@ -48,7 +48,7 @@ import type { BagSiniri, SaklananTur } from '../dosya/disari.ts';
 import { isEmriHazirlikDurumlari } from '../cnc-kurulum/disari.ts';
 import {
   acikEmir, acikEmirler, emirAyar, emirBaslat, emirBitir, emirDevam, emirDurdur, emirDuraklat, emirDurumlari, emirOzeti, emirSayim, isEmriOzeti, isEmriOzetleri, katil, katilimAyril, katilimDuraklat, katilimlar, operatorTerminaliyle,
-  calismaDevral, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
+  bitmisAdimHedefleri, calismaDevral, emirlerinBaskiRevizyonlari, hataliAdimToplamlari, yeniBitenEmirler, makineDevral, partiKomutuReddi, planlanacakIsEmirleri, rotasizIsEmirleri, uretimEmriOzeti, aralikAdetleri, katilimSureleri, sonGirisler,
   bitenIsEmirleri, gunlukAralikAdetleri, isEmriPlanBilgileri, kisininGunlukIsEmirleri, kisininHurdaNedenleri, kisininIsEmirleri, komutOnbellegiyle, standartSureler,
   makineAyrimlari as emrinMakineAyrimlari, kisininAcikIsleri, emirlerinMalzemeIhtiyaci, adimliEmirAyrintisi, emirlerinProjeleri, isEmriDugumleri, kararliSayimiSonuclandir, isEmriZamanlari,
   elleDurdurmaNedeni, adimOnculBilgileri, emirAdimlari, adimUretimBilgileri, adimSaglamlari,
@@ -589,28 +589,36 @@ async function hataliToplamlari(db: Db, emirIdleri: Iterable<number | null>): Pr
   return (emirId, isEmriId) => { const t = emirId === null ? undefined : toplamlar.get(emirId); return t === undefined ? undefined : (t.get(isEmriId) ?? 0); };
 }
 
-// Taslağı olmayan (bitmiş adımın) kayıtlı iş emri paketlerinin hatalı toplamı; yalnız açık (planlı ya da başlamış) emirde okunur, kapanmış
-// emrin paketi kayıtlı hâliyle kalır.
-async function bitmisAdimHatalilari(
-  db: Db, paketler: readonly KayitliPaket[], isEmri: ReadonlyMap<string, unknown>, acikEmirIdleri?: ReadonlySet<number>,
-): Promise<HataliToplami> {
-  const adaylar = paketler.flatMap((b) => {
+// Biten iş terminalde vardiya sonuna kadar görünür; kapanmış emrin sayıları bu kadar gün daha okunur, sonra paketi kayıtlı hâliyle kalır.
+const BITEN_EMIR_OKUMA_GUNU = 2;
+
+// Taslağı olmayan (bitmiş adımın) kayıtlı iş emri paketlerinin hatalı toplamı ve hedefi. Kayıtlı hedef yayının anındaki adettir; hatalı
+// ayrılınca ya da önceki adım eksik bitince düşen adedi bilmez ve tamamlanmış işi eksik gösterirdi (4732).
+interface BitmisAdimSayilari { hatali: HataliToplami; hedef: ReadonlyMap<number, number> }
+async function bitmisAdimSayilari(
+  db: Db, paketler: readonly KayitliPaket[], isEmri: ReadonlyMap<string, unknown>, bilinen?: { acik: ReadonlySet<number>; durumlar: ReadonlyMap<number, string> },
+): Promise<BitmisAdimSayilari> {
+  const adaylar = [...new Set(paketler.flatMap((b) => {
     const emirId = paketIsEmri(b.kimlik) === null || isEmri.has(b.kimlik) ? null : paketinEmri(b.kimlik, b.govde);
     return emirId === null ? [] : [emirId];
-  });
-  const acik = acikEmirIdleri ?? new Set([...(await emirDurumlari(db, adaylar))].flatMap(([id, d]) => (d === 'planli' || d === 'basladi' ? [id] : [])));
-  return hataliToplamlari(db, adaylar.filter((id) => acik.has(id)));
+  }))];
+  const durumlar = bilinen?.durumlar ?? await emirDurumlari(db, adaylar);
+  const acikMi = (id: number): boolean => bilinen?.acik.has(id) === true || durumlar.get(id) === 'planli' || durumlar.get(id) === 'basladi';
+  const okunan = [...adaylar.filter(acikMi), ...await yeniBitenEmirler(db, adaylar.filter((id) => durumlar.get(id) === 'bitti'), BITEN_EMIR_OKUMA_GUNU)];
+  return { hatali: await hataliToplamlari(db, okunan), hedef: await bitmisAdimHedefleri(db, okunan) };
 }
 
 const nesneMi = (d: unknown): d is Record<string, unknown> => d !== null && typeof d === 'object' && !Array.isArray(d);
 
 // Kayıtlı iş emri paketine TMI alanları yazılır; değiştiyse sürüm de değişir (kurallar.ts `tmiBirlesikSurum`).
-function tmiIleBirlestir<T extends KayitliPaket>(b: T, isEmri: ReadonlyMap<string, Record<string, unknown>>, hatali?: HataliToplami): T {
+function tmiIleBirlestir<T extends KayitliPaket>(b: T, isEmri: ReadonlyMap<string, Record<string, unknown>>, bitmis: BitmisAdimSayilari): T {
   const isEmriId = paketIsEmri(b.kimlik);
   if (isEmriId === null) return b;
   const kayitli = plansizKaynak(b.govde);
+  // Bölünmüş işin parçasının hedefi plandaki kendi adedidir.
+  const hedef = paketParcasi(b.kimlik)?.no == null ? bitmis.hedef.get(isEmriId) : undefined;
   const taslak = isEmri.get(b.kimlik)
-    ?? (nesneMi(kayitli) ? hataliAlaniniEkle(kayitli, hatali?.(paketinEmri(b.kimlik, b.govde), isEmriId)) : kayitli);
+    ?? (nesneMi(kayitli) ? hataliAlaniniEkle(hedef === undefined ? kayitli : { ...kayitli, target: hedef }, bitmis.hatali(paketinEmri(b.kimlik, b.govde), isEmriId)) : kayitli);
   const govde = tmiAlanlariniYaz(b.govde, taslak);
   return govde === b.govde ? b : { ...b, govde, surum: tmiBirlesikSurum(b.surum, b.govde, govde) };
 }
@@ -618,7 +626,7 @@ function tmiIleBirlestir<T extends KayitliPaket>(b: T, isEmri: ReadonlyMap<strin
 // Tek paketin okuması: liste okumasıyla aynı TMI alanları ve sürüm (yazım ve silme tabanı buna göre denetlenir).
 async function tmiyleOku<T extends KayitliPaket>(db: Db, b: T, taslak: Record<string, unknown> | null): Promise<T> {
   const kaynak = new Map(taslak === null ? [] : [[b.kimlik, taslak]]);
-  return tmiIleBirlestir(b, kaynak, await bitmisAdimHatalilari(db, [b], kaynak));
+  return tmiIleBirlestir(b, kaynak, await bitmisAdimSayilari(db, [b], kaynak));
 }
 
 // Rotasız işin plan durumu yoktur; saha ataması varsa yalnız izi taşıyan, zorunsuz durum olur (rozet için).
@@ -804,7 +812,7 @@ async function belgelerHam(db: Db, depo: ArkonDeposu) {
   if (depo === 'pkgs') {
     const acik = await acikEmirler(db);
     const acikKimlikler = new Set(acik.map((e) => e.id));
-    // Açık emir iptal değildir: yalnız kapanmış emirlerin durumu tek sorguda okunur.
+    // Açık emir iptal değildir: yalnız ötekilerin durumu tek sorguda okunur (sıradaki adımı istasyonsuz açık emir `acikEmirler`de yoktur).
     const kapanmis = kayitli.map((b) => paketinEmri(b.kimlik, b.govde)).filter((id): id is number => id !== null && !acikKimlikler.has(id));
     const durumlar = await emirDurumlari(db, kapanmis);
     const varOlanAdimlar = await isEmriOzetleri(db, kayitli.flatMap((b) => { const id = paketIsEmri(b.kimlik); return id === null ? [] : [id]; }));
@@ -815,8 +823,8 @@ async function belgelerHam(db: Db, depo: ArkonDeposu) {
       return emirId === null || durumlar.get(emirId) !== 'iptal';
     });
     const { yeni, isEmri } = await tmiTaslaklari(db, kayitli, acik);
-    const hatali = await bitmisAdimHatalilari(db, gorunen, isEmri, acikKimlikler);
-    return [...gorunen.map((b) => bitenIsaretle(b, tmiIleBirlestir(b, isEmri, hatali), durumlar.get(paketinEmri(b.kimlik, b.govde) ?? -1) === 'bitti')), ...yeni];
+    const bitmis = await bitmisAdimSayilari(db, gorunen, isEmri, { acik: acikKimlikler, durumlar });
+    return [...gorunen.map((b) => bitenIsaretle(b, tmiIleBirlestir(b, isEmri, bitmis), durumlar.get(paketinEmri(b.kimlik, b.govde) ?? -1) === 'bitti')), ...yeni];
   }
   if (depo === 'logi') return stokDurumlariyla(db, kayitli);
   if (depo === 'downs') return durusBelgeleri(db);

@@ -3069,6 +3069,40 @@ export const planlanacakIsEmirleri = (
 export type RotasizIsEmri = Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakRotaRevizyonId: null };
 export const rotasizIsEmirleri = (db: Db): Promise<RotasizIsEmri[]> => acikAdimlar(db, false, (r): r is null => r === null);
 
+// Emirlerin her adımının işleyeceği adet (emir -> sıra -> adet; adimAdetleri).
+async function emirlerinAdimAdetleri(
+  db: Db, adetler: ReadonlyMap<number, number>, butun: readonly IsEmriSatiri[],
+): Promise<Map<number, Map<number, number>>> {
+  const emirIdleri = [...adetler.keys()];
+  const agac = await s.altPartilerGetir(db, emirIdleri);
+  const kollar = new Map(emirIdleri.map((id) => [id, birlesmeSiralari(dogrudanAltPartiler(agac, id), butun.filter((i) => i.uretimEmriId === id))]));
+  // Kol, ayrılacağı adımdan önceki ve katıldığı adımdan sonraki adımlarda üstle birlikte işlenir.
+  // 4694-1 a: kalitede ya da rework'teki hatalı parça gelecek sayılmaz; sonraki adımların hedefi eldeki sağlamdır, parça katılınca artar.
+  const hataliKollar = new Set((await hataliKolKararlari(db, [...new Set(agac.map((a) => a.id))])).map((k) => k.kolId));
+  const taban = (emirId: number, adet: number) => (sira: number) => adet + (kollar.get(emirId) ?? [])
+    .filter((p) => p.bolunmeSira > sira || (p.birlesmeSira !== null && sira >= p.birlesmeSira && !hataliKollar.has(p.id))).reduce((t, p) => t + p.adet, 0);
+  const kararBekleyen = new Map((await s.adimKararSayaclariGetir(db, emirIdleri)).flatMap((k) => (k.isEmriId === null ? [] : [[k.isEmriId, k.kararBekliyor] as const])));
+  const katilmislar = grupla(await s.emirlereBirlesenKollar(db, emirIdleri), (k) => k.hedefId);
+  return new Map([...adetler].map(([id, adet]) => [id, adimAdetleri(
+    butun.filter((x) => x.uretimEmriId === id).map((x) => ({ ...x, kararBekleyen: kararBekleyen.get(x.id) ?? 0 })), taban(id, adet),
+    katilanKollar(id, butun.filter((x) => x.uretimEmriId === id), katilmislar.get(id) ?? []))]));
+}
+
+// 4732: bitmiş adım plan listesinde yoktur; işleyeceği adet aynı kuralla buradan okunur (isEmriId -> adet). Adımın bütünü hatalıysa parça
+// kola ayrılmaz ve emrin adedi düşmez: o adet burada düşer, adımın hedefi kola ayrılandaki gibi sağlam çıkabilecek adettir.
+export async function bitmisAdimHedefleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, number>> {
+  const idler = [...new Set(emirIdleri)];
+  if (idler.length === 0) return new Map();
+  const adetler = new Map((await s.ustEmirlerBul(db, idler)).map((e) => [e.id, e.adet]));
+  const butun = await s.isEmirleriGetir(db, [...adetler.keys()]);
+  const hedefler = await emirlerinAdimAdetleri(db, adetler, butun);
+  const emirdeKalan = new Map((await s.emirdeKalanHataliAdetleri(db, [...adetler.keys()])).map((x) => [x.isEmriId, x.adet]));
+  return new Map(butun.flatMap((i) => {
+    const h = i.durum === 'tamam' ? hedefler.get(i.uretimEmriId)?.get(i.sira) : undefined;
+    return h === undefined ? [] : [[i.id, Math.max(0, h - (emirdeKalan.get(i.id) ?? 0))] as const];
+  }));
+}
+
 async function acikAdimlar<R extends number | null>(
   db: Db, taslakDahil: boolean, revizyonUyar: (r: number | null) => r is R, fasonTahmini?: FasonTahmini, fasonSiparisTermini?: FasonSiparisTermini, fasonGun?: number,
 ): Promise<(Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakRotaRevizyonId: R })[]> {
@@ -3077,20 +3111,9 @@ async function acikAdimlar<R extends number | null>(
   // 4298: rotadan gelen dış kontrol adımı da girmez (kaynaksız, süresiz); günü fasonun beklemesine eklenir.
   const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikKontrolMu(i) && !i.kontrolDisi);
   const emirIdleri = [...new Set(satirlar.map((i) => i.emir.id))];
-  const agac = await s.altPartilerGetir(db, emirIdleri);
   const butun = await s.isEmirleriGetir(db, emirIdleri);
-  const kollar = new Map(emirIdleri.map((id) => [id, birlesmeSiralari(dogrudanAltPartiler(agac, id), butun.filter((i) => i.uretimEmriId === id))]));
-  // Kol, ayrılacağı adımdan önceki ve katıldığı adımdan sonraki adımlarda üstle birlikte işlenir.
-  // 4694-1 a: kalitede ya da rework'teki hatalı parça gelecek sayılmaz; sonraki adımların hedefi eldeki sağlamdır, parça katılınca artar.
-  const hataliKollar = new Set((await hataliKolKararlari(db, [...new Set(agac.map((a) => a.id))])).map((k) => k.kolId));
-  const taban = (emirId: number, adet: number) => (sira: number) => adet + (kollar.get(emirId) ?? [])
-    .filter((p) => p.bolunmeSira > sira || (p.birlesmeSira !== null && sira >= p.birlesmeSira && !hataliKollar.has(p.id))).reduce((t, p) => t + p.adet, 0);
   const adetler = new Map(satirlar.map((i) => [i.emir.id, i.emir.adet]));
-  const kararBekleyen = new Map((await s.adimKararSayaclariGetir(db, emirIdleri)).flatMap((k) => (k.isEmriId === null ? [] : [[k.isEmriId, k.kararBekliyor] as const])));
-  const katilmislar = grupla(await s.emirlereBirlesenKollar(db, emirIdleri), (k) => k.hedefId);
-  const adimAdedi = new Map([...adetler].map(([id, adet]) => [id, adimAdetleri(
-    butun.filter((x) => x.uretimEmriId === id).map((x) => ({ ...x, kararBekleyen: kararBekleyen.get(x.id) ?? 0 })), taban(id, adet),
-    katilanKollar(id, butun.filter((x) => x.uretimEmriId === id), katilmislar.get(id) ?? []))]));
+  const adimAdedi = await emirlerinAdimAdetleri(db, adetler, butun);
   // Termini olmayan bitmemiş fason adımlar tek çağrıda sorulur; anahtar emir ve sıra.
   const tahminler = new Map<string, number | null>();
   if (fasonTahmini) {

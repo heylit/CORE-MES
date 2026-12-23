@@ -169,6 +169,17 @@ describe('Kalite Merkezi hatalı parça kararı (gerçek PostgreSQL)', () => {
     assert.equal(sayi(await karar!), sayi(ilk) + 5);
   });
 
+  test('4733: elle yazılan numara doluysa karar 400 ile reddedilir; karar ve NCR yazılmaz', async () => {
+    const [ilk, ikinci] = [await hatali(await calisanEmir(10), 1), await hatali(await calisanEmir(10), 1)];
+    const ver = (id: number, ncrKimlik: string) =>
+      istek('kaliteci', 'POST', `/kalite-merkezi/hatali/${id}/karar`, { karar: 'kabul', ncrKimlik, ncrNo: 'NCR-2026-907', ciddiyet: 'Minör' });
+    assert.equal((await ver(ilk, 'ncr-dolu-1')).statusCode, 200);
+    const ret = await ver(ikinci, 'ncr-dolu-2');
+    assert.deepEqual([ret.statusCode, ret.json<{ mesaj: string }>().mesaj], [400, 'Bu numarayla başka bir kayıt var.']);
+    assert.equal((await o().vt.tek<{ karar: string | null }>('SELECT karar FROM uretim_emirleri_hatali_kaydi WHERE id = $1', [ikinci]))?.karar, null);
+    assert.equal(await o().vt.tx((db) => sorgular.kayitGovdesi(db, 'ncr', 'ncr-dolu-2')), null);
+  });
+
   test('reddedilen: operatör 403; geçersiz karar ve kimlik 400; ikinci karar 409 ve NCR yazılmaz; var olan NCR kimliği kararı geri alır', async () => {
     const kayitId = await hatali(await calisanEmir(10), 1);
     const govde = { karar: 'red', ncrKimlik: 'ncr-hp-3', ncrNo: 'NCR-2026-903', ciddiyet: 'Majör' };

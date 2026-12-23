@@ -15,7 +15,7 @@ import type { EmirAyrintiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts'
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
-import { baslatmaDenetle, emirBaslat, emirDevam, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
+import { baslatmaDenetle, emirBaslat, emirDevam, hataliKarariVer, kararSayaclari, kararliSayimiSonuclandir, uretimEmriAc, type BaslatmaKarti } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from '../plan/disari.ts';
 import { isler } from './isler.ts';
@@ -3195,6 +3195,81 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const yaz = await paketYaz(k1, tek!.surum, { ...tek!.govde, note: 'not' });
     assert.equal(yaz.govde.sonuc, 'yazildi', JSON.stringify(yaz.govde));
     assert.equal(hatali(await paketOku(k1)), 2);
+  });
+
+  // 4732: biten adımın paketi yayındaki adedi taşırsa hurdası çıkmış tamam iş terminalde eksik görünür.
+  const sayilar = (p: { govde: Paket } | null | undefined) => [p?.govde['target'], (p?.govde['tmi'] as { hatali?: number } | undefined)?.hatali];
+  const hataliAyir = async (emirId: number, isEmriId: number, adet: number): Promise<number> => {
+    const h = await istek<{ kayitId: number }>(yonetici, 'POST', `/uretim-emirleri/${emirId}/hatali`, { isEmriId, hurdaNedeniKodu: hurdaKodu, adet, aciklama: null });
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    return h.govde.kayitId;
+  };
+  const hurdaKarari = (kayitId: number) => vt().tx(async (db) => {
+    await hataliKarariVer(db, (await kullaniciYukle(db, yoneticiId))!, kayitId, { karar: 'hurda', not: null, ncrKimlik: null });
+  });
+  const terminaldenYaz = async (k: string, makine: string, tur: 'events' | 'counts', ek: Record<string, unknown>): Promise<void> => {
+    assert.equal((await ekle(operator, tur, { cid: cid(), pkgId: k, machine: makine, ...ek })).durum, 200);
+  };
+
+  test('4732: hurda çıkmış işte biten adımın hedefi eldeki sağlamdır; emir bitince de, listede ve tek okumada aynı', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    const [k1, k2] = [ieKimligi(ie1!), ieKimligi(ie2!)];
+    await yayinla(k1, k2);
+    await terminaldenYaz(k1, r.ilk, 'events', { state: 'running' });
+    await terminaldenYaz(k1, r.ilk, 'counts', { kind: 'good', delta: 19 });
+    await hurdaKarari(await hataliAyir(r.emirId, ie1!, 1));
+    await terminaldenYaz(k1, r.ilk, 'events', { state: 'done' });
+    let liste = await paketler();
+    assert.deepEqual([sayilar(liste.get(k1)), sayilar(liste.get(k2))], [[19, 1], [19, 0]], 'OP10 bitti, OP20 sırada');
+    await terminaldenYaz(k2, r.ikinci, 'events', { state: 'running' });
+    await terminaldenYaz(k2, r.ikinci, 'counts', { kind: 'good', delta: 19 });
+    await ilkParcaOnay(r.emirId);
+    await terminaldenYaz(k2, r.ikinci, 'events', { state: 'done' });
+    assert.equal((await emirOku(r.emirId)).durum, 'bitti');
+    liste = await paketler();
+    const tek = await paketOku(k2);
+    assert.deepEqual([sayilar(liste.get(k1)), sayilar(liste.get(k2)), sayilar(tek)], [[19, 1], [19, 0], [19, 0]], 'emir bitti');
+    // Emir çoktan bittiyse sayılar okunmaz: iş terminalde artık görünmez, paket kayıtlı hâliyle kalır.
+    await ortam!.sahip.sorgu("UPDATE uretim_emri SET baslama = baslama - interval '3 days', bitis = bitis - interval '3 days' WHERE id = $1", [r.emirId]);
+    assert.equal(sayilar((await paketler()).get(k1))[0], 20);
+  });
+
+  test('4732: adımın bütünü hatalıysa parça kola ayrılmaz, adımın hedefi yine sağlam çıkabilecek adettir; karar değiştirmez', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const k1 = ieKimligi(ie1!);
+    await yayinla(k1);
+    await terminaldenYaz(k1, r.ilk, 'events', { state: 'running' });
+    const kayit = await hataliAyir(r.emirId, ie1!, 20);
+    assert.deepEqual([sayilar((await paketler()).get(k1)), sayilar(await paketOku(k1))], [[0, 20], [0, 20]], 'karar bekliyor');
+    await hurdaKarari(kayit);
+    assert.deepEqual(sayilar((await paketler()).get(k1)), [0, 20]);
+  });
+
+  test('4732: elle bölünmüş işin parçasında hedef plandaki parça adedidir; hatalı ayrılınca ve iş bitince değişmez', async () => {
+    const r = await rotaliEmirKur({ ilkParcasizOp: 10 });
+    const [ie1, ie2] = await isEmriIdleri(r.emirId);
+    const m1 = (await makinesi(ie1!)).id, m2 = (await makinesi(ie2!)).id;
+    await ortam!.sahip.sorgu(
+      `WITH p AS (INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES
+       ($1, 1, 12, $2, now() + interval '10 minutes', now() + interval '30 minutes'), ($1, 2, 8, $3, now() + interval '12 minutes', now() + interval '25 minutes'))
+       UPDATE plan_yerlesimi SET baslangic = now() + interval '10 minutes', bitis = now() + interval '30 minutes' WHERE is_emri_id = $1`,
+      [ie1, m1, m2]);
+    const p1 = `${ieKimligi(ie1!)}-p1`, p2 = `${ieKimligi(ie1!)}-p2`;
+    await yayinla(p1, p2);
+    await terminaldenYaz(p1, r.ilk, 'events', { state: 'running' });
+    await terminaldenYaz(p2, r.ikinci, 'events', { state: 'running' });
+    await terminaldenYaz(p1, r.ilk, 'counts', { kind: 'good', delta: 11 });
+    await hurdaKarari(await hataliAyir(r.emirId, ie1!, 1));
+    let liste = await paketler();
+    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 1]], 'sürerken');
+    await terminaldenYaz(p2, r.ikinci, 'counts', { kind: 'good', delta: 8 });
+    await terminaldenYaz(p2, r.ikinci, 'events', { state: 'done' });
+    await terminaldenYaz(p1, r.ilk, 'events', { state: 'done' });
+    assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [ie1]))?.d, 'tamam');
+    liste = await paketler();
+    assert.deepEqual([sayilar(liste.get(p1)), sayilar(liste.get(p2))], [[12, 1], [8, 1]], 'bitince');
   });
 
   test('iş emri paketi kaydedilince Hazırlık ekleri kalır, CORE alanları istemciden alınmaz; iş emri değişince CORE alanları ve sürüm yenilenir, yeni sürümle yazım çakışmaz', async () => {
