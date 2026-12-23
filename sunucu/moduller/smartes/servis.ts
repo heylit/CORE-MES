@@ -22,7 +22,7 @@ import { projeGetir, projeKodAdlari, projeKoduIleBul, projeSecenekleri } from '.
 import { malzemeOzetleri, smartesIcinKart, smartesKodlari, smartesKodu, smartesKodundanKart, smartesKoduBosaYaz, smartesKoduYaz } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, emirNolari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi,
-  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
+  araliktakiTerminalIsi, emirlerinProjeleri, elleSayimVar, emrinSonAni, sahipReddiMetni, adimCalismaSahibi, emirUretimIzleri, ADIM_BASLAMIS, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesAdimlari, smartesKaynakliEmirler, smartesTabaniYaz,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri, kullaniciYukle } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
@@ -3111,7 +3111,8 @@ async function ikiYerdeMi(db: Db, h: { isEmriNo: string | null; operasyonKodu: s
 // Bekleyen hareketler satır satır, sırayla yazılır. Kişi eşlenmemişse ayardaki yedek kişiyle yazılır (4676); o da
 // yoksa satır "kişi eşlemesi bekliyor"da durur (kişisiz yazım yok: hareket
 // tablolarında kişi zorunlu); eşleme gelince aynı anla yazılır. CORE reddederse hareket "hata"da kalır, satırın sonraki hareketleri bekler.
-// yeniden: "hata"daki hareket de yeniden denenir (izlemedeki düğme). baslayan: adımı bu çağrıda çalışmaya başlayan satırlar buraya yazılır.
+// 4851 D7: "hata"daki hareket emrinde bir şey değiştiyse (bitiş, sayım, kalite kararı) kendiliğinden bir kez daha denenir; değişmediyse
+// denenmez. yeniden: değişmese de denenir (izlemedeki düğme). baslayan: adımı bu çağrıda çalışmaya başlayan satırlar buraya yazılır.
 export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?: number; yeniden?: boolean; baslayan?: Set<number> } = {}): Promise<{ yazilan: number; bekleyen: number; hatali: number }> {
   await s.aktarimSirasiAl(db);
   const kisiler = await kisiCozucu(db);
@@ -3121,14 +3122,18 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
   const denenen = new Set<string>();
   while (siradakiler.length > 0) {
     const sonraki: number[] = [];
+    // İz denemeden önce okunur: bu turda sonradan değişen emir sonraki turda yeniden denenir.
+    const izler = await emirUretimIzleri(db, siradakiler.flatMap((h) => (h.adimId === null ? [] : [h.adimId])));
     for (const h of siradakiler) {
       const anahtar = `${String(h.smartesId)}:${String(h.sira)}`;
-      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden)) continue;
+      const adim = h.adimId;
+      const iz = (adim === null ? undefined : izler.get(adim)) ?? '-';
+      if (denenen.has(anahtar) || (h.durum === 'hata' && !secenek.yeniden && h.denemeIzi === iz)) continue;
       denenen.add(anahtar);
-      // 4677: kapanmış SmartES emrinin hareketi yazılmaz ve yeniden denenmez (hareket adet ve stok taşımaz).
-      const adim = await s.tekGidenIsEmri(db, h.isEmriNo, h.operasyonKodu);
+      // 4677: kapanmış SmartES emrinin hareketi yazılmaz (hareket adet ve stok taşımaz).
       if (adim !== null && await smartesEmriKapandiMi(db, adim)) {
         await s.hareketleriKapat(db, h.smartesId, HAREKET_ILETILERI.emirKapandi);
+        await s.denemeIziYaz(db, h.smartesId, h.sira, iz);
         sonuc.hatali++;
         continue;
       }
@@ -3177,6 +3182,7 @@ export async function hareketleriYaz(db: Db, zaman: Date, secenek: { smartesId?:
           || (h.tur === 'baslat' && r.hata.message === ADIM_BASLAMIS && await ikiYerdeMi(db, h));
         const ileti = ikiYerde ? HAREKET_ILETILERI.ikiYerde : r.hata.message || HAREKET_ILETILERI.bilinmeyen;
         await s.hareketDurumuYaz(db, h.smartesId, h.sira, { durum: 'hata', hata: kirp(ileti) }, kullanici);
+        await s.denemeIziYaz(db, h.smartesId, h.sira, iz);
         sonuc.hatali++;
       }
     }

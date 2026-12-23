@@ -1252,7 +1252,8 @@ export { SMARTES_URETIMI, hedefAsimiReddiMi } from './kurallar.ts';
 export { tezgahSayimReddi } from './servis.ts';
 export { ADIM_BASLAMIS, TERMINAL_KAYNAK, TEZGAH_SAHIP_BILINMIYOR, TEZGAH_SMARTES_BASLATTI, sahipReddiMetni } from './kurallar.ts';
 // 4623 B7: adımdaki çalışmayı başlatan kanal (Terminal + SmartES'te sahip); kayıt yoksa null.
-export { adimCalismaSahibi } from './sorgular/emir/sorgular.ts';
+// 4851 D7: emirUretimIzleri, reddedilen SmartES hareketinin ne zaman yeniden denenmeye değer olduğunu söyler.
+export { adimCalismaSahibi, emirUretimIzleri } from './sorgular/emir/sorgular.ts';
 
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';

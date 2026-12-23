@@ -1683,22 +1683,31 @@ export interface BekleyenHareket {
   operasyonKodu: string | null;
   makineKodu: string | null;
   baslangic: Date | null;
+  adimId: number | null;
+  // Son reddedildiği andaki emir izi (4851 D7).
+  denemeIzi: string | null;
 }
 
 // Satır başına yalnız sıradaki ilk bekleyen hareket: önceki yazılmadan sonraki yazılmaz. "hata"daki satır bekler (yeniden deneme ayrı).
 export function siradakiHareketler(db: Db, smartesId?: number): Promise<BekleyenHareket[]> {
   return db.sorgu<BekleyenHareket>(
-    `SELECT DISTINCT ON (h.smartes_id) h.smartes_id AS "smartesId", h.sira, h.durum, h.tur, h.an, h.aktivite_adi AS "aktiviteAdi",
+    `SELECT h.smartes_id AS "smartesId", h.sira, h.durum, h.tur, h.an, h.aktivite_adi AS "aktiviteAdi", h.deneme_izi AS "denemeIzi", g.is_emri_id AS "adimId",
             h.smartes_kullanici AS "smartesKullanici", h.smartes_kullanici_adi AS "smartesKullaniciAdi", d.ham, d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
-       FROM smartes_hareket h JOIN smartes_is_emri_durumu d USING (smartes_id)
-      WHERE h.durum IN ('bekliyor', 'kisi-bekliyor', 'hata') AND ($1::bigint IS NULL OR h.smartes_id = $1)
-      ORDER BY h.smartes_id, h.sira`,
+       FROM (SELECT DISTINCT ON (x.smartes_id) x.* FROM smartes_hareket x
+              WHERE x.durum IN ('bekliyor', 'kisi-bekliyor', 'hata') AND ($1::bigint IS NULL OR x.smartes_id = $1)
+              ORDER BY x.smartes_id, x.sira) h
+       JOIN smartes_is_emri_durumu d USING (smartes_id) ${TEK_GIDEN}
+      ORDER BY h.smartes_id`,
     [smartesId ?? null],
   );
 }
 
 export async function hareketKilitle(db: Db, smartesId: number, sira: number): Promise<{ durum: string } | null> {
   return db.tek<{ durum: string }>('SELECT durum FROM smartes_hareket WHERE smartes_id = $1 AND sira = $2 FOR UPDATE', [smartesId, sira]);
+}
+
+export async function denemeIziYaz(db: Db, smartesId: number, sira: number, iz: string): Promise<void> {
+  await db.sorgu('UPDATE smartes_hareket SET deneme_izi = $3 WHERE smartes_id = $1 AND sira = $2', [smartesId, sira, iz]);
 }
 
 export async function hareketDurumuYaz(
