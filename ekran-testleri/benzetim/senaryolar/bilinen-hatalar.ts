@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
-import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, sayi, yetkinlikBirlesimi } from './uretim.ts';
+import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, rotaTaslagiAc, sayi, yetkinlikBirlesimi } from './uretim.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
@@ -49,7 +49,7 @@ async function hazirla(b: SenaryoBaglami): Promise<Hazirlik> {
 
   const tipler = liste(gerek(await b.bekle(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler', 200)), 'operasyonTipleri');
   const tip = (k: string): number => sayi(tipler.find((t) => alan(t, 'kod') === k), 'id');
-  const rota = sayi(gerek(await b.bekle(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamul)}/taslak-ac`, 200, { kaynak: { tur: 'kart' } })), 'id');
+  const rota = gerek(await rotaTaslagiAc(b, mamul));
   const yol = `/api/rota/revizyonlar/${String(rota)}`;
   const taslak = gerek(await b.bekle(PLANLAMA, 'rota taslağını oku', 'GET', yol, 200));
   const kayit = gerek(await b.bekle(PLANLAMA, 'rotayı kaydet', 'POST', `${yol}/kaydet`, 200, {

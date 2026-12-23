@@ -111,6 +111,23 @@ export async function haftayiKur(b: SenaryoBaglami, isMerkeziId: number): Promis
   return true;
 }
 
+// Onaylanan kartın ilk taslağını sunucunun dakikalık taraması da açar. O araya girerse açma 409 alır; ekrandaki gibi açık taslakla sürülür.
+// Yalnız bu ret nedeni beklenir ve taslak gerçekten aranır.
+export async function rotaTaslagiAc(b: SenaryoBaglami, urunNo: number): Promise<number | null> {
+  const yol = `/api/rota/urunler/${String(urunNo)}`;
+  const kutu: { id: number | null; acik: boolean } = { id: null, acik: false };
+  await b.adim(PLANLAMA, 'rota taslağı aç', async () => {
+    const c = await b.rol(PLANLAMA).istek('POST', `${yol}/taslak-ac`, { kaynak: { tur: 'kart' } });
+    const ortak = { yontem: 'POST', yol: `${yol}/taslak-ac`, beklenen: '200 ya da açık taslak 409', gelen: String(c.durum) };
+    if (c.durum === 200) { kutu.id = sayi(c.govde, 'id'); return ortak; }
+    kutu.acik = c.durum === 409 && String(alan(c.govde, 'mesaj')).includes('açık bir revizyonu var');
+    return kutu.acik ? { ...ortak, ileti: 'Taslağı sunucunun taraması açtı.' } : { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
+  });
+  if (!kutu.acik) return kutu.id;
+  const urun = await b.bekle(PLANLAMA, 'açık rota taslağını bul', 'GET', yol, 200);
+  return urun === null ? null : sayi(liste(urun, 'revizyonlar').find((r) => alan(r, 'durum') === 'taslak'), 'id');
+}
+
 async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<RotaMakinesi[][] | null> {
   const im = await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null });
   if (im === null) return null;
@@ -290,9 +307,8 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     return sayi(t, 'id');
   };
 
-  const rev = await b.bekle(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamulNo)}/taslak-ac`, 200, { kaynak: { tur: 'kart' } });
-  if (rev === null) return;
-  const revId = sayi(rev, 'id');
+  const revId = await rotaTaslagiAc(b, mamulNo);
+  if (revId === null) return;
   const revOku = await b.bekle(PLANLAMA, 'rota taslağını oku', 'GET', `/api/rota/revizyonlar/${String(revId)}`, 200);
   if (revOku === null) return;
   const kayit = await b.bekle(PLANLAMA, 'rotayı kaydet', 'POST', `/api/rota/revizyonlar/${String(revId)}/kaydet`, 200, {

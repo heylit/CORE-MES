@@ -45,6 +45,7 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
     if (y === 'GET /api/kisi-yetkinlikleri') return { yetkinlikler: [{ kisiId: 4, istasyonIdleri: [1, 2] }] };
     if (y === 'GET /api/rota/secenekler') return { operasyonTipleri: [{ id: 1, kod: 'TRN' }, { id: 2, kod: 'FRZ' }] };
     if (/taslak-ac$/.test(y)) return { id: 5 };
+    if (/^GET \/api\/rota\/urunler\/\d+$/.test(y)) return { revizyonlar: [{ id: 4, durum: 'iptal' }, { id: 5, durum: 'taslak' }] };
     if (y === 'GET /api/rota/revizyonlar/5') return { revizyon: { surum: 1 } };
     if (y === 'POST /api/siparisler/ekle') return { id: 7, surum: 1 };
     if (y === 'GET /api/siparisler/7') return { satirlar: [{ id: 8 }] };
@@ -238,6 +239,16 @@ describe('üretim senaryosu: akış', () => {
     const a = await kos('u6d', s);
     assert.deepEqual(a.filter((x) => x.adim === 'emrin iki işi canlı planda').map((x) => [x.sonuc, x.gelen]), [['dustu', '0'], ['dustu', '0'], ['dustu', '0']]);
     assert.equal(sayac(s.cagrilar, /pkgs\/.*\/yaz$/), 0);
+  });
+
+  it('taslağı sunucunun taraması açtıysa açık taslakla sürer; başka 409 düşer', async () => {
+    const tarama = sahteSunucu((c) => (c.yol.endsWith('/taslak-ac') ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Bu rotanın açık bir revizyonu var; önce onu bitirin ya da iptal edin.' } } : undefined));
+    const a = await kos('u6e', tarama);
+    assert.deepEqual(a.filter((x) => x.sonuc === 'dustu'), []);
+    assert.ok(sayac(tarama.cagrilar, /revizyonlar\/5\/kaydet$/) > 0);
+    const baska = sahteSunucu((c) => (c.yol.endsWith('/taslak-ac') ? { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'Kart onaylı değil.' } } : undefined));
+    const b = (await kos('u6f', baska)).filter((x) => x.adim === 'rota taslağı aç');
+    assert.deepEqual([...new Set(b.map((x) => x.sonuc))], ['dustu']);
   });
 
   it('kural reddi (409) eşzamanlılık sayılmaz; başka hata da düşer', async () => {
