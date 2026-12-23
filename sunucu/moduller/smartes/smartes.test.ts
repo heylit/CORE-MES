@@ -525,6 +525,25 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await temizle(uretimEmriId);
   });
 
+  test("4850: SmartES'ten devralınan emirden bölünen parti SmartES'e gönderilmez; CORE emrinden bölünen gönderilir", async () => {
+    const [kok, parti] = [await emirKur(), await emirKur()];
+    const bagla = (acilis: string) => ortam!.sahip.tx(async (db) => {
+      await db.sorgu('ALTER TABLE uretim_emri DISABLE TRIGGER USER');
+      await db.sorgu(`UPDATE uretim_emri SET ${acilis} WHERE id = $1`, [kok.uretimEmriId]);
+      await db.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [parti.uretimEmriId, kok.uretimEmriId]);
+      await db.sorgu('ALTER TABLE uretim_emri ENABLE TRIGGER USER');
+    });
+    const giden = () => ortam!.sahip.sorgu('SELECT is_emri_id FROM smartes_giden WHERE is_emri_id = ANY($1::int[])', [[kok.ilk, kok.ikinci, parti.ilk, parti.ikinci]]);
+    await bagla("acilis_kaynagi = 'smartes', smartes_no = 'ORN-4850', smartes_yonetim = 'core', smartes_sayimi = 'durdur'");
+    sahte.cagrilar.length = 0;
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 0, kapanan: 0, hatali: 0 });
+    assert.deepEqual([await giden(), sahte.cagrilar.some((c) => c.metot === 'WorkOrdersCreateUpdate')], [[], false]);
+    await bagla("acilis_kaynagi = NULL, smartes_no = NULL, smartes_yonetim = NULL, smartes_sayimi = NULL");
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 2, kapanan: 0, hatali: 0 });
+    await temizle(parti.uretimEmriId);
+    await temizle(kok.uretimEmriId);
+  });
+
   test('3705: bitmiş adımın durmuş kaydı yeniden gönderilemez (409), kayıt yerinde kalır; numaralı tip kodunun birleşik kodu SmartES listesindeyse gönderilir', async () => {
     const saat = simdi;
     const { uretimEmriId, ilk, tipKodu } = await emirKur();

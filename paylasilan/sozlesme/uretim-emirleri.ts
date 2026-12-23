@@ -930,7 +930,7 @@ export const adimliEmirOzeti = z.object({
   projeId: KIMLIK.nullable().optional(),
   // İsteğe bağlı: sunucu her zaman yazar; sipariş satırına bağlı olmayan emirde null.
   siparisSatiriId: KIMLIK.nullable().optional(),
-  // 4549 D4: SmartES'ten açılmış emir; içeriği yalnız senkron değiştirir, ekran düzenlemeyi göstermez. İsteğe bağlı: sunucu her zaman yazar.
+  // 4549 D4: SmartES'in yönettiği emir; içeriği yalnız senkron değiştirir, ekran düzenlemeyi göstermez. CORE'a devralınan emirde false. İsteğe bağlı: sunucu her zaman yazar.
   smartesKaynakli: z.boolean().optional(),
   // 3244 b: teslim satırın terminine bağlı mı (bağlı ve başlamamış emirde termin kayınca teslim de kayar); emrin açıldığı parti.
   // İsteğe bağlı: sunucu her zaman yazar.

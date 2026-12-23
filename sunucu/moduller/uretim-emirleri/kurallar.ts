@@ -1496,6 +1496,7 @@ export const ROTALI_EMIR_ADIMI = 'Rotalı emrin adımları rotadan gelir.';
 export const ROTASIZ_ADIM_BASLAMIS = 'Yalnız başlamamış adım düzenlenir ya da silinir.';
 export const IS_EMRI_SIPARISE_BAGLI = 'Bu iş emri bir satın alma siparişine bağlı; önce siparişteki iş emri bağını kaldırın.';
 export const IS_EMRI_STOK_HAREKETLI = 'Bu iş emrinin stok hareketi var, silinemez.';
+export const IS_EMRI_SMARTESE_BAGLI = "SmartES'teki iş emrine bağlı adım silinmez; SmartES adedi bu adıma yazılır.";
 export const IS_EMRI_MALIYETI_DONDURULMUS = 'Bu iş emrinin maliyeti projede dondurulmuş, silinemez.';
 export const IS_EMRI_BAGLI_KAYIT = 'Bu iş emrine başka bir kayıt bağlı; önce o bağı kaldırın.';
 

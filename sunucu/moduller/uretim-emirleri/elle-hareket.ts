@@ -81,7 +81,7 @@ export async function elleHareketYaz(
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   // 4282 Risk p2: partilere dağıtılmış ana emre elle üretim girilmez; partiye girilir.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  await smartesEmriEngeli(db, id, e.acilisKaynagi === 'smartes', g.isEmriId);
+  await smartesEmriEngeli(db, id, e.smartesYonetiyor, g.isEmriId);
   if ((await s.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const hepsi = await s.isEmirleriGetir(db, [id]);
   const adim = hepsi.find((a) => a.id === g.isEmriId);

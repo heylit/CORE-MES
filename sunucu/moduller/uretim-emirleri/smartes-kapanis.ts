@@ -10,10 +10,10 @@ export type SmartesKapanisCozucusu = (db: Db, smartesIdleri: readonly number[], 
 let cozucu: SmartesKapanisCozucusu | null = null;
 export function smartesKapanisCozucusuKaydet(c: SmartesKapanisCozucusu | null): void { cozucu = c; }
 
-// İptal ve arşivin SmartES kapısı: önizleme ile komut aynı metni verir. CORE emrinde ek sorgu yok. Kapanmış emrin nedenini çağıranın
+// İptal ve arşivin SmartES kapısı: önizleme ile komut aynı metni verir. CORE'un yönettiği emirde ek sorgu yok. Kapanmış emrin nedenini çağıranın
 // kendi kuralı söyler. Bağ yoksa kapalı sayılmaz.
-export async function smartesKapanisEngeli(db: Db, e: Pick<UstEmirSatiri, 'id' | 'durum' | 'arsiv' | 'acilisKaynagi'>, kilit: boolean): Promise<string | null> {
-  if (e.acilisKaynagi !== 'smartes' || acikEmirIhlali(e.durum, e.arsiv) !== null) return null;
+export async function smartesKapanisEngeli(db: Db, e: Pick<UstEmirSatiri, 'id' | 'durum' | 'arsiv' | 'smartesYonetiyor'>, kilit: boolean): Promise<string | null> {
+  if (!e.smartesYonetiyor || acikEmirIhlali(e.durum, e.arsiv) !== null) return null;
   const satirlar = await emrinSmartesSatirlari(db, e.id);
   return smartesKapanisIhlali(cozucu === null ? { kapali: false, bekleyenSayim: 0 } : await cozucu(db, satirlar, kilit));
 }

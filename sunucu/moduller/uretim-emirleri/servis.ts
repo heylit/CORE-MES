@@ -522,9 +522,9 @@ async function emirdenCevap(db: Db, id: number, yedekIstasyonId: number | null =
 async function kilitliEmir(db: Db, id: number, uretim = true, isEmriId: number | null = null): Promise<EmirSatiri> {
   const kilitli = await sorgular.emirKilitle(db, id);
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
-  const { smartesKaynakli, ...satir } = kilitli;
+  const { smartesYonetiyor, ...satir } = kilitli;
   if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
-  if (uretim) await smartesEmriEngeli(db, id, smartesKaynakli, isEmriId);
+  if (uretim) await smartesEmriEngeli(db, id, smartesYonetiyor, isEmriId);
   return satir;
 }
 
@@ -1664,7 +1664,7 @@ export async function kararliSayimiSonuclandir(
   if (kilitli === null) throw bulunamadi(EMIR_YOK);
   // 4531: ilk parça kararı yeni parça saymaz, sayılmış parçayı sağlam ya da ret diye sınıflar; SmartES'ten gelen emirde de kalite
   // kararını CORE verir (senkron SmartES'ten ilk parça kararı okumaz), kapı yalnız bu iş için açılır.
-  return kilitli.smartesKaynakli ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
+  return kilitli.smartesYonetiyor ? smartesYazariyla(db, () => kararliSonuclandir(db, kisiId, id, karar, isEmriId)) : kararliSonuclandir(db, kisiId, id, karar, isEmriId);
 }
 async function kararliSonuclandir(db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null): Promise<{ emir: Emir; adet: number }> {
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.

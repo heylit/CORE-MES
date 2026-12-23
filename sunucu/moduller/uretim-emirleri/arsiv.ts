@@ -29,7 +29,7 @@ async function durum(db: Db, e: UstEmirSatiri, kilit: boolean) {
   const fasonda = await fasondaKalanlar(db, e.id);
   const fasondaAdet = fasonda.reduce((t, f) => t + f.adet, 0);
   const engel = await smartesKapanisEngeli(db, e, kilit)
-    ?? arsivIhlali({ durum: e.durum, arsiv: e.arsiv, baslamisAdimVar: adimlar.some((a) => a.durum !== 'bekliyor'), acikKolVar, smartesKaynakli: e.acilisKaynagi === 'smartes' });
+    ?? arsivIhlali({ durum: e.durum, arsiv: e.arsiv, baslamisAdimVar: adimlar.some((a) => a.durum !== 'bekliyor'), acikKolVar, smartesKaynakli: e.smartesYonetiyor });
   return { adimlar, fasonda, fasondaAdet, hataliAcik: hatalilar.length, hataliKollari, engel };
 }
 
@@ -69,7 +69,7 @@ export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: 
   const { engel, hataliKollari } = await durum(db, e, true);
   if (engel !== null) throw cakisma(engel);
   // 4677: kapıdan geçen SmartES emri senkronun işaretiyle yazılır.
-  if (e.acilisKaynagi === 'smartes') await smartesYazariyla(db, () => arsivle(db, kullanici, e, hataliKollari));
+  if (e.smartesYonetiyor) await smartesYazariyla(db, () => arsivle(db, kullanici, e, hataliKollari));
   else await arsivle(db, kullanici, e, hataliKollari);
 }
 

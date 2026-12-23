@@ -39,6 +39,8 @@ export interface UstEmirSatiri {
   siparisPartiId: number | null;
   // 3272: sipariş onayıyla kendiliğinden açıldı mı; yürürlükte rotası olmadığı için adımsız mı bekliyor.
   acilisKaynagi: 'siparis_onayi' | 'smartes' | null;
+  // 4850: emri SmartES mi yönetiyor (kilit buna bakar); CORE'a devralınan SmartES emrinde false, acilisKaynagi 'smartes' kalır.
+  smartesYonetiyor: boolean;
   rotaBekliyor: boolean;
   // 3755: emre sabitlenen parça (çizim) revizyonu; seçilmemiş emirde üçü de null.
   parcaRevizyonKodu: string | null;
@@ -65,7 +67,7 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.ust_emir_id AS "ustEmirId", e.bolunme_sira AS "bolunmeSira", e.birlestigi_emir_id AS "birlestigiEmirId",
   e.birlesme_op_no AS "birlesmeOpNo", e.emir_turu AS "emirTuru", e.proje_id AS "projeId", e.siparis_satiri_id AS "siparisSatiriId",
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId", e.siparis_takvim_id AS "siparisTakvimId",
-  e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
+  e.acilis_kaynagi AS "acilisKaynagi", uretim_emri_smartes_yonetir_mi(e.acilis_kaynagi, e.smartes_yonetim) AS "smartesYonetiyor", e.rota_bekliyor AS "rotaBekliyor",
   e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit",
   e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.besledigi_emir_id AS "besledigiEmirId", e.besledigi_dugum AS "besledigiDugum", e.kontrol_modeli AS "kontrolModeli", e.surum`;
 
