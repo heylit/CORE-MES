@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { SiparisAyrintisi, SiparisEkleVerisi, TeklifAyrintisi, TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { LogodanSiparisVerisi, SiparisAyrintisi, TeklifAyrintisi, TeklifEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { kalemEklemeReddi } from './kurallar.ts';
 import { durumDegistir, type EklenecekKalem, siparisAyrintisi, siparisEkle, siparisKalemEkle, siparisKilitliAyrinti } from './servis.ts';
 import { surumVer, teklifEkle } from './teklif-servis.ts';
@@ -18,11 +18,11 @@ export type LogoYeri = { firma: number; donem: number | null } | null;
 export async function logodanSiparisAc(
   db: Db, kullanici: Kullanici,
   g: {
-    siparis: SiparisEkleVerisi; ayrilanNo?: string | undefined; logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number;
+    siparis: LogodanSiparisVerisi; ayrilanNo?: string | undefined; logoKayitNo: string; logoYeri?: LogoYeri; satirKayitNolari: readonly number[]; onayla: boolean; projeKodu?: string; projeId?: number;
   },
 ): Promise<{ siparis: SiparisAyrintisi; siraId: number }> {
   // Taslak açılan sipariş bugünkü gibi "onay bekleyen sipariş" bildirimini gönderir; onaylı açılanda bildirim yok.
-  const acilan = await siparisEkle(db, kullanici, { ...g.siparis, ayrilanNo: g.ayrilanNo }, true, null, g.onayla);
+  const acilan = await siparisEkle(db, kullanici, { ...g.siparis, ayrilanNo: g.ayrilanNo, logodan: true }, true, null, g.onayla);
   const refler = Object.fromEntries(acilan.satirlar.map((s, i) => [String(s.id), String(g.satirKayitNolari[i])]));
   const sira = await kisitKorumali({ siparisler_logo_gonderim_alinan_kayit: LOGODAN_ALINMIS }, () => sorgular.logodanAlinanSiraYaz(db, acilan.id, g.logoKayitNo, refler, g.logoYeri ?? null));
   if (sira === null) throw cakisma(LOGODAN_ALINMIS);

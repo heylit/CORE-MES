@@ -143,7 +143,7 @@ export function devirBagAdayi<T extends DevirBagAdayi>(
 // Fiyatı Logo'da okunamayan kalem fiyatsızdır (null); sıfır uydurulmaz.
 export interface AlmaKalemi { malzemeNo: number; miktar: string; birimFiyat: string | null; termin: string | null; aciklama: string | null }
 export interface AlmaGovdesi {
-  firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string; paraBirimi: string; kdvOrani: string; aciklama: string;
+  firmaId: number; musteriSiparisNo: string | null; siparisTarihi: string; termin: string | null; paraBirimi: string; kdvOrani: string; aciklama: string;
   satirlar: AlmaKalemi[];
 }
 export interface AlmaSonucu {
@@ -174,12 +174,12 @@ export const LOGODAN_ALMA_ILETILERI = {
   hizmet: (kod: string) => `${kod} hizmet satırı; CORE siparişi yalnız malzeme kalemi tutar.`,
   birim: (kod: string, logo: string | null, core: string | null) => `Malzeme ${kod}: Logo birimi ${logo ?? '-'}, CORE kartının birimi ${core ?? '-'}; birimler aynı olmalı.`,
   fiyat: (kod: string) => `Malzeme ${kod}: Logo'da birim fiyat yok.`,
-  terminOnce: (kod: string) => `Malzeme ${kod}: termin sipariş tarihinden önce.`,
+  terminOnce: (kod: string) => `Malzeme ${kod}: termin sipariş tarihinden önce; boş alınır.`,
   acikSatirYok: 'Siparişte açık satır yok (hepsi kapalı, iptal ya da sevk edilmiş).',
   sevkEdildi: (kod: string) => `${kod} satırının tamamı Logo'da sevk edilmiş; alınmaz.`,
   kismenSevk: (kod: string, toplam: string, sevk: string, kalan: string, birim: string | null) =>
     `${kod}: Logo'da toplam ${toplam}, sevk ${sevk}${birim === null ? '' : ` ${birim}`}; CORE'a kalan ${kalan} alınır.`,
-  terminYok: 'Logo siparişinde termin yok.',
+  terminYok: 'Logo siparişinde termin yok; CORE\'da girilir.',
   para: (tur: number) => `Logo döviz türü ${tur} CORE'da karşılıksız (yalnız TL, USD, EUR).`,
   kdvFarkli: 'Satırların KDV oranı farklı; CORE siparişi tek KDV oranı tutar.',
   kdvYok: 'Logo satırında KDV oranı okunamadı.',
@@ -188,6 +188,8 @@ export const LOGODAN_ALMA_ILETILERI = {
 } as const;
 
 export const paraBirimiBul = (dovizTuru: number | null): string | null => (dovizTuru === null ? 'TRY' : PARA[dovizTuru] ?? null);
+// Sipariş tarihinden önceki termin hatalıdır; satırın termini boş kalır, tarih uydurulmaz.
+const gecerliTermin = (r: SatisSiparisiSatiri, siparisTarihi: string): string | null => (r.termin !== null && r.termin >= siparisTarihi ? r.termin : null);
 
 // 4763 (saf): ekranda görünen Logo belgesinin para birimi, tutarı, fiyatları ve termini. Ayna kalemi Logo'nun TL fiyatını taşır; dövizli
 // belgede alırken yazılacak döviz fiyatı gösterilir, okunamıyorsa boş kalır (TL fiyat döviz diye gösterilmez). termin: açık satırların en
@@ -195,7 +197,7 @@ export const paraBirimiBul = (dovizTuru: number | null): string | null => (doviz
 export interface BelgeGosterimi { paraBirimi: string | null; net: string | null; termin: string | null; satirlar: { birimFiyat: string | null; tutar: string | null }[] }
 export function belgeGosterimi(s: SatisSiparisiIcerigi): BelgeGosterimi {
   const paraBirimi = paraBirimiBul(s.dovizTuru);
-  const termin = s.satirlar.flatMap((r) => (r.iptal || r.kapali || r.termin === null || r.termin < s.tarih ? [] : [r.termin])).sort()[0] ?? null;
+  const termin = s.satirlar.flatMap((r) => (r.iptal || r.kapali ? [] : [gecerliTermin(r, s.tarih)])).filter((t) => t !== null).sort()[0] ?? null;
   if (paraBirimi === 'TRY') return { paraBirimi, net: s.net, termin, satirlar: s.satirlar.map((r) => ({ birimFiyat: r.fiyat, tutar: r.tutar })) };
   return {
     paraBirimi, net: paraBirimi !== null && sifirdanBuyuk(s.dovizNet) ? s.dovizNet : null, termin,
@@ -243,7 +245,7 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
     else if (bf.eksik !== null) { durum = 'fiyat-yok'; eksikler.push(DOVIZ_FIYATI_ILETILERI[bf.eksik](r.kod, paraBirimi ?? '')); }
     else if (!sifirdanBuyuk(bf.fiyat)) { durum = 'fiyat-yok'; eksikler.push(LOGODAN_ALMA_ILETILERI.fiyat(r.kod)); }
     else {
-      if (r.termin !== null && r.termin < s.tarih) eksikler.push(LOGODAN_ALMA_ILETILERI.terminOnce(r.kod));
+      if (r.termin !== null && r.termin < s.tarih) bilgiler.push(LOGODAN_ALMA_ILETILERI.terminOnce(r.kod));
       if (Number(r.sevkEdilen) > 0) bilgiler.push(LOGODAN_ALMA_ILETILERI.kismenSevk(r.kod, r.miktar, r.sevkEdilen, kalan, r.birim));
       alinan.push({ r, kart, kalan, birimFiyat: bf.fiyat ?? '0' });
     }
@@ -258,9 +260,8 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
   if (paraBirimi === null && s.dovizTuru !== null) eksikler.push(LOGODAN_ALMA_ILETILERI.para(s.dovizTuru));
   const acik = s.satirlar.filter((r) => !r.iptal && !r.kapali && kalanMiktar(r.miktar, r.sevkEdilen) !== '0');
   if (acik.length === 0) eksikler.push(LOGODAN_ALMA_ILETILERI.acikSatirYok);
-  const terminler = alinan.map((x) => x.r.termin).filter((t): t is string => t !== null).sort();
-  const termin = terminler[0] ?? null;
-  if (acik.length > 0 && termin === null) eksikler.push(LOGODAN_ALMA_ILETILERI.terminYok);
+  const termin = alinan.flatMap((x) => gecerliTermin(x.r, s.tarih) ?? []).sort()[0] ?? null;
+  if (alinan.length > 0 && termin === null) bilgiler.push(LOGODAN_ALMA_ILETILERI.terminYok);
   const kdvler = [...new Set(alinan.map((x) => x.r.kdvOrani))];
   if (kdvler.length > 1) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvFarkli);
   else if (kdvler.length === 1 && kdvler[0] === null) eksikler.push(LOGODAN_ALMA_ILETILERI.kdvYok);
@@ -277,13 +278,13 @@ export function logodanAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami, 
     musteriSiparisNo: s.musteriSiparisNo, paraBirimi, net: paraBirimi === 'TRY' ? s.net : s.dovizNet ?? s.net, projeKodu: s.proje, durum, core: b.core,
     eksikler, bilgiler: durum === 'alinabilir' ? bilgiler : [], satirlar,
   };
-  if (durum !== 'alinabilir' || b.firma === null || termin === null || paraBirimi === null) {
+  if (durum !== 'alinabilir' || b.firma === null || paraBirimi === null) {
     return { kayit, govde: null, satirKayitNolari: [], projeId: null, projeKodu: null };
   }
   const govde: AlmaGovdesi = {
     firmaId: b.firma.id, musteriSiparisNo: s.musteriSiparisNo, siparisTarihi: s.tarih, termin, paraBirimi, kdvOrani: kdvler[0] ?? '0',
     aciklama: `Logo'dan alındı: ${s.siparisNo}.`,
-    satirlar: alinan.map(({ r, kart, kalan, birimFiyat }) => almaKalemi(r, kart, kalan, birimFiyat, r.termin)),
+    satirlar: alinan.map(({ r, kart, kalan, birimFiyat }) => almaKalemi(r, kart, kalan, birimFiyat, gecerliTermin(r, s.tarih))),
   };
   return { kayit, govde, satirKayitNolari: alinan.map((x) => x.r.logoKayitNo), projeId, projeKodu };
 }
@@ -353,9 +354,7 @@ export function eksikliSatirlar(
     if (ret !== null) return eksik('Siparişe girmez', `Malzeme ${r.kod}: ${ret}`);
     const bf = paraBirimi === null ? null : logoBirimFiyati(paraBirimi, s.dovizTuru, r, s.kur);
     const fiyat = bf !== null && bf.eksik === null && sifirdanBuyuk(bf.fiyat) ? bf.fiyat : null;
-    // Sipariş tarihinden önceki termin hatalıdır, boş kalır.
-    const termin = r.termin !== null && r.termin >= s.tarih ? r.termin : null;
-    return { sonuc: 'tam', etiket: null, neden: null, kalem: almaKalemi(r, kart, kalan, fiyat, termin) };
+    return { sonuc: 'tam', etiket: null, neden: null, kalem: almaKalemi(r, kart, kalan, fiyat, gecerliTermin(r, s.tarih)) };
   };
   const adaylar = s.satirlar.map(aday);
   const kdvOrani = siparisKdv ?? siparisKdvOrani(s.satirlar.flatMap((r, i) => (adaylar[i]!.sonuc === 'tam' ? [r.kdvOrani] : [])));
@@ -392,10 +391,10 @@ export function eksikliAlmaDegerlendir(s: SatisSiparisiIcerigi, b: AlmaBaglami):
   else if (b.retler?.firma != null) baslik.push(`${b.firma.ad}: ${b.retler.firma}`);
   if (paraBirimi === null && s.dovizTuru !== null) baslik.push(LOGODAN_ALMA_ILETILERI.para(s.dovizTuru));
   if (tam.length > 0 && kdvOrani === null) baslik.push(LOGODAN_ALMA_ILETILERI.kdvYok);
-  if (tam.length > 0 && termin === null) baslik.push(LOGODAN_ALMA_ILETILERI.terminYok);
   if (tam.length === 0 && eksik.length === 0) baslik.push(EKSIKLI_ALMA_ILETILERI.yalnizBilgi);
-  const nedenler = [...baslik, ...satirNedenleri];
-  if (baslik.length > 0 || b.firma === null || paraBirimi === null || kdvOrani === null || termin === null) return donus('bekler', nedenler);
+  // Termini olmayan sipariş beklemez, termini boş açılır; belge başka nedenle bekliyorsa eksiği de yazılır.
+  const nedenler = [...baslik, ...(tam.length > 0 && termin === null ? [LOGODAN_ALMA_ILETILERI.terminYok] : []), ...satirNedenleri];
+  if (baslik.length > 0 || b.firma === null || paraBirimi === null || kdvOrani === null) return donus('bekler', nedenler);
   const { projeId, projeKodu } = almaProjesi(s, b);
   return {
     ...donus('acilir', nedenler), satirKayitNolari: tam.map((x) => x.ref), projeId, projeKodu,

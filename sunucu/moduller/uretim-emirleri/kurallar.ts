@@ -688,9 +688,10 @@ export function siparisSatiriIhlali(
 }
 
 // UE-TB (3244 b): kalemden açılan emrin teslimi kalemin terminidir; boş ya da termine eşit teslim bağlı açılır, başka tarih bağsızdır.
-// Kalemsiz emirde teslim girildiği gibidir, bağ yoktur.
-export function kalemTeslimi(teslim: string | null, termin: string | null): { teslim: string | null; bagli: boolean } {
-  if (termin === null) return { teslim, bagli: false };
+// Kalemsiz emirde teslim girildiği gibidir, bağ yoktur. Terminsiz kalemde (4763) teslim boş ve bağlıdır; termin girilince dolar.
+export function kalemTeslimi(teslim: string | null, kalem: { termin: string | null } | null): { teslim: string | null; bagli: boolean } {
+  if (kalem === null) return { teslim, bagli: false };
+  const { termin } = kalem;
   if (teslim === null || teslim === termin) return { teslim: termin, bagli: true };
   return { teslim, bagli: false };
 }
@@ -717,17 +718,19 @@ export const TESLIM_BASLAMIS = 'Başlamış emrin teslimi termine bağlanmaz; el
 // Bağlı ve başlamamış emrin teslimi olayla kendiliğinden kayar (3244 b, 3254 a); bu yine de farklı kalmışsa (başlangıcı yeni terminden
 // sonra) öneri çıkar. Arşivdeki, biten ve iptal emir öneri vermez.
 // 4323 a: takvim satırına bağlı partinin termini satırınkidir, yoksa kalemin.
-export const kalemTermini = (satir: { termin: string; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string =>
+// Sipariş Logo'dan terminsiz alındıysa null (4763).
+export const kalemTermini = (satir: { termin: string | null; teslimTakvimi: readonly { id: number; termin: string }[] }, takvimId: number | null): string | null =>
   satir.teslimTakvimi.find((t) => t.id === takvimId)?.termin ?? satir.termin;
 // 4702: emrin yanında gösterilen müşteri termini siparişten okunur, emre yazılmaz; iptal siparişin termini yoktur.
 export const musteriTermini = (
-  satir: { termin: string; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
+  satir: { termin: string | null; siparisDurumu: string; teslimTakvimi: readonly { id: number; termin: string }[] } | undefined, takvimId: number | null,
 ): string | null => (satir === undefined || satir.siparisDurumu === 'iptal' ? null : kalemTermini(satir, takvimId));
+export const TESLIM_TERMINSIZ = 'Siparişin termini boş; teslim bağlanamaz.';
 export const TERMIN_ONERISI_YOK = 'Bu emir için termin önerisi yok (termin değişmiş ya da karar verilmiş); sayfayı yenileyin.';
 export const terminKarariAnahtari = (termin: string, teslim: string | null): string => `${termin}|${teslim ?? ''}`;
 export function terminOnerisiVarMi(
   e: { durum: string; arsiv: boolean; teslim: string | null }, termin: string | null, kararlar: ReadonlySet<string>,
-): boolean {
+): termin is string {
   if (termin === null || e.arsiv || (e.durum !== 'taslak' && e.durum !== 'planli' && e.durum !== 'basladi')) return false;
   return e.teslim !== termin && !kararlar.has(terminKarariAnahtari(termin, e.teslim));
 }

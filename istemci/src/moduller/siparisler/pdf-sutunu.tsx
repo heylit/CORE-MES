@@ -46,7 +46,7 @@ export function kayittanKagit(s: SiparisAyrintisi, fiyatGorur: boolean, eksik: s
   const kdvOrani = girdiMetni(s.kdvOrani);
   return {
     no: s.no, firma: s.firmaAd ?? `Firma ${String(s.firmaId)}`, musteriSiparisNo: s.musteriSiparisNo ?? '', siparisTarihi: s.siparisTarihi,
-    termin: s.termin, paraBirimi: s.paraBirimi, kdvOrani, odemeKosulu: s.odemeKosulu ?? '',
+    termin: s.termin ?? '', paraBirimi: s.paraBirimi, kdvOrani, odemeKosulu: s.odemeKosulu ?? '',
     odemeVadesiGun: s.odemeVadesiGun === null ? '' : String(s.odemeVadesiGun), aciklama: s.aciklama ?? '',
     kalemler, ozet: siparisOzeti(kalemler, kdvOrani), fiyatGorur, eksik,
   };

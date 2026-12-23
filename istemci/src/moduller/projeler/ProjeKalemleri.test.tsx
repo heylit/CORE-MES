@@ -106,6 +106,19 @@ describe('Projede sipariş kalemleri (3244)', () => {
     expect(within(tablo).getByText('Seri')).toBeTruthy();
   });
 
+  it('4763: terminsiz siparişin kalemi "Termin yok" yazar, "Sipariş termini" rozeti çıkmaz', async () => {
+    const [s] = KALEMLER.siparisler;
+    sunucuKur(YAZAR, proje({ bitis: null, bitisBagli: true }), { enGecTermin: null, siparisler: [{ ...s!, termin: null, kalemler: [{ ...s!.kalemler[0]!, termin: null }] }] }, { emirler: [{ ...EMIRLER.emirler[0]!, teslim: null }] });
+    sar(<ProjeAyrinti />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Siparişler/ }));
+    const tablo = await screen.findByRole('table', { name: 'SS-2026-0021 kalemleri' });
+    expect(within(tablo).getByText('Termin yok')).toBeTruthy();
+    expect(within(tablo).queryByText('Sipariş termini')).toBeNull();
+    expect(await within(tablo).findByText('ORN-EMR-11')).toBeTruthy();
+    expect(within(tablo).queryByText('Teslim termin dışı')).toBeNull();
+    expect(screen.getByText('termin yok')).toBeTruthy();
+  });
+
   it('4323 D4b: takvimli kalemin teslim satırları Termin sütununda; satıra bağlı parti satırın termininden ölçülür, bağsız farklı teslim işaretlenir', async () => {
     const [k1] = KALEMLER.siparisler[0]!.kalemler;
     const takvim = [{ id: 501, sira: 1, adet: '10.000', termin: '2026-11-05' }, { id: 502, sira: 2, adet: '90.000', termin: '2026-11-15' }];

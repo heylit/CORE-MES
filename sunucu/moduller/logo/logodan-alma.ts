@@ -3,7 +3,7 @@ import { cakisma, gecersiz } from '#cekirdek/hata.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { type LogodanSiparisAlCevabi, type LogodanSiparisAlmaCevabi, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
-import { siparisEkleGovdesi, type SiparisEkleVerisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { logodanSiparisGovdesi, type LogodanSiparisVerisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { logoTaslakKartDurumlari, malzemeNoKoddan, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { logoCarisiOlanFirmalar } from '../musteri-tedarikci/disari.ts';
 import { projeKoduIleBul, satisProjesiAc } from '../projeler/disari.ts';
@@ -131,10 +131,10 @@ export async function baglamlar(db: Db, icerikler: readonly SatisSiparisiIcerigi
 
 // 4612 D4: siparişin projesi gövdeye girer (sipariş kaydı projesiz açılmaz). CORE'da olmayan CORE biçimli Logo kodu bu kodla açılır; proje
 // yoksa sipariş kaydı müşterinin projesini otomatik kodla açar.
-async function projeliGovde(db: Db, kisiId: number, d: Pick<AlmaSonucu, 'govde' | 'projeId' | 'projeKodu'>, adi: string): Promise<SiparisEkleVerisi> {
+async function projeliGovde(db: Db, kisiId: number, d: Pick<AlmaSonucu, 'govde' | 'projeId' | 'projeKodu'>, adi: string): Promise<LogodanSiparisVerisi> {
   const govde = d.govde!;
   const projeId = d.projeId ?? (d.projeKodu === null ? null : await satisProjesiAc(db, { firmaId: govde.firmaId, ad: adi, kisiId, kod: d.projeKodu }));
-  return siparisEkleGovdesi.parse({ ...govde, ...(projeId === null ? {} : { projeId }) });
+  return logodanSiparisGovdesi.parse({ ...govde, ...(projeId === null ? {} : { projeId }) });
 }
 
 // Önizleme (yalnız okur): Logo'da arar, bulunan her siparişin içeriğini okur ve eşleşmeyi, eksikleri gösterir. Transaction dışında koşar.

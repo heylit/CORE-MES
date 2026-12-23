@@ -21,7 +21,7 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { logoTaslakKartDurumlari, malzemeOzetleri, malzemeSatinAlmaAyrintilari, malzemeYerlilikOranlari, satisBirimleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
-  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
+  ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, UYGULA_TERMINSIZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
   formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiMi, kabulSonrasiPlanReddi, yenidenKabulReddi, kabulKalemReddi, kalemKumesiDegisir, siparisUygulaReddi, teklifGecisReddi, teklifHedefi, kabulGeriAlmaReddi, kabulGeriAlmaHedefi,
   siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
@@ -521,6 +521,7 @@ export async function siparisUygula(
   const gerekce = `${teklif.no} sürüm ${String(g.surumNo)}: ${g.gerekce}`;
   const paraBirimi = paraBirimiSemasi.safeParse(siparis.paraBirimi);
   if (!paraBirimi.success) throw dogrulama(PARA_BIRIMI_LISTEDE_YOK, 'paraBirimi');
+  if (siparis.termin === null) throw gecersiz(UYGULA_TERMINSIZ);
   await siparisRevizeEt(db, kullanici, siparisId, {
     firmaId: siparis.firmaId, musteriSiparisNo: siparis.musteriSiparisNo, siparisTarihi: siparis.siparisTarihi, termin: siparis.termin,
     paraBirimi: paraBirimi.data, kdvOrani: surum.kdvOrani ?? siparis.kdvOrani, odemeKosulu: surum.odemeKosulu ?? siparis.odemeKosulu,

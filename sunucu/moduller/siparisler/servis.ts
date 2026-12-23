@@ -6,13 +6,13 @@ import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { SayfaliListe } from '#paylasilan/liste.ts';
-import { type KarsilamaYolu, SIPARIS_OZETI_AY, YAKLASAN_TERMIN_GUN, siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import { type KarsilamaYolu, SIPARIS_OZETI_AY, YAKLASAN_TERMIN_GUN, logodanSiparisGovdesi, siparisEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { type BirlesikSiparisCevabi, type BirlesikSiparisSuzgeci, type LogoBekleyenBelge, type LogoEksigi, SIPARIS_KUMELERI, type SiparisKumesi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type {
-  BirimSecenekleriCevabi, KalemRevizyonu, MalzemeSecenekleriCevabi, Siparis, SiparisAyrintisi, SiparisOzetiCevabi, SiparisDurumu, TerminDagilimiCevabi, SiparisEkleVerisi, SiparisGuncelleVerisi, SiparisListesiSuzgeci, SiparisListeSatiri, SiparisRevizyonlariCevabi, SiparisRevizyonVerisi, SiparisSatiri,
+  BirimSecenekleriCevabi, KalemRevizyonu, MalzemeSecenekleriCevabi, Siparis, LogodanSiparisVerisi, SiparisAyrintisi, SiparisOzetiCevabi, SiparisDurumu, TerminDagilimiCevabi, SiparisEkleVerisi, SiparisGuncelleVerisi, SiparisListesiSuzgeci, SiparisListeSatiri, SiparisRevizyonlariCevabi, SiparisRevizyonVerisi, SiparisSatiri,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import { denemeIsaretliKimlikler, firmaKoduSecimi, numaraAl } from '../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat, kalanGun } from '../bildirim/disari.ts';
@@ -177,7 +177,7 @@ export async function birlesikSiparisListesi(db: Db, sorgu: BirlesikSiparisSuzge
     const s = siparisler.get(a);
     if (s === undefined) return [];
     const fiyatsiz = fiyatGorur && s.durum === 'taslak' && logodan.has(s.id) ? (s.kalemler ?? []).filter((k) => k.birimFiyat === null).length : 0;
-    return [{ ...(fiyatGorur ? s : siparisListeSatiriFiyatsiz(s)), kaynak: 'core', eksik: siparisEksigi(eksikler.get(s.id) ?? null, fiyatsiz) }];
+    return [{ ...(fiyatGorur ? s : siparisListeSatiriFiyatsiz(s)), kaynak: 'core', eksik: siparisEksigi(eksikler.get(s.id) ?? null, fiyatsiz, s.termin === null && (s.durum === 'taslak' || s.durum === 'onayli')) }];
   });
   const kumeler = [];
   for (const deger of SIPARIS_KUMELERI) kumeler.push({ deger, sayi: await sorgular.birlesikSay(db, kaynak(deger)) });
@@ -205,7 +205,7 @@ async function firmayiDenetle(db: Db, firmaId: number, mevcut: number | null): P
 // `kayitliKartlar`: siparişte zaten kayıtlı kalemlerin kartları; onlar sonradan eskiye düşse de kalemi durdurmaz (3438 a).
 // Kalemleri yazılacak haliyle döner: karşılama yolu kart türüne göre tamamlanır (SIP-43); yürürlükteki karttaki gerekçe silinir (eski gerekçe yeni kartla kalmaz).
 async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>(
-  db: Db, g: Omit<SiparisEkleVerisi, 'satirlar'> & { satirlar: T[] }, kayitliKartlar: ReadonlySet<number> = new Set(),
+  db: Db, g: Omit<LogodanSiparisVerisi, 'satirlar'> & { satirlar: T[] }, kayitliKartlar: ReadonlySet<number> = new Set(),
 ): Promise<T[]> {
   const kartlar = await malzemeOzetleri(db, g.satirlar.map((s) => s.malzemeNo));
   const revizyonlar = await revizyonBilgileri(db, g.satirlar.map((s) => s.malzemeNo));
@@ -238,7 +238,7 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
   });
 }
 
-const baslik = (g: SiparisEkleVerisi): BaslikAlanlari => ({
+const baslik = (g: LogodanSiparisVerisi): BaslikAlanlari => ({
   firmaId: g.firmaId, musteriSiparisNo: g.musteriSiparisNo, siparisTarihi: g.siparisTarihi, termin: g.termin,
   paraBirimi: g.paraBirimi, kdvOrani: g.kdvOrani, odemeKosulu: g.odemeKosulu, aciklama: g.aciklama,
   cezaOraniGun: g.cezaOraniGun, cezaTavaniOrani: g.cezaTavaniOrani, odemeVadesiGun: g.odemeVadesiGun,
@@ -251,11 +251,13 @@ const kayitliTicariSart = (m: SiparisKilidi) => ({ cezaOraniGun: m.gecikme_ceza_
 // `bildirimsiz`: toplu yükleme (3455-3) yüzlerce siparişte "onay bekliyor" bildirimi göndermez.
 // 4341 D5: tekliften dönüşte kalem satış birimini (teklifBirimi) taşır; uçtan gelen gövdede bu alan yoktur (sözleşme bilinmeyeni atar).
 // 4612 a: tekliften dönüşte teklifin başlık ve kalem projeleri (kalem sırasıyla) sürer; yeni proje açılmaz.
-type EklenecekSiparis = Omit<SiparisEkleVerisi, 'satirlar'> & {
+type EklenecekSiparis = Omit<LogodanSiparisVerisi, 'satirlar'> & {
   satirlar: (SiparisEkleVerisi['satirlar'][number] & { teklifBirimi?: TeklifBirimi | null })[];
   devralinanProjeler?: { baslik: number | null; kalemler: readonly (number | null)[] } | undefined;
   // 4763: belge beklerken ayrılmış numara; bu arada kullanıldıysa sipariş yeni numara alır.
   ayrilanNo?: string | undefined;
+  // 4763: yalnız Logo'dan alma açar; termini boş olabilen tek yol.
+  logodan?: boolean;
 };
 
 // 4612 a: siparişin projesinin adı verilmezse müşterinin sipariş numarası, yoksa siparişin numarası; kalem ayrı projesi kalem sırasıyla.
@@ -281,7 +283,7 @@ export async function siparisEkle(
   const firmaKodu = await firmaKoduSecimi(db, g.firmaKodu, 'firmaKodu', devralinanFirmaKodu);
   const ayrilan = g.ayrilanNo === undefined || await sorgular.siparisNoVarMi(db, g.ayrilanNo) ? null : g.ayrilanNo;
   const no = ayrilan ?? await yeniSiparisNo(db, firmaKodu);
-  const id = await kisitKorumali(KISITLAR, () => sorgular.siparisEkle(db, no, { ...baslik(g), firmaKodu }, kullanici.id));
+  const id = await kisitKorumali(KISITLAR, () => sorgular.siparisEkle(db, no, { ...baslik(g), firmaKodu, logoTerminsiz: g.logodan === true && g.termin === null }, kullanici.id));
   const projeler = g.devralinanProjeler !== undefined && g.devralinanProjeler.baslik !== null
     ? { baslik: g.devralinanProjeler.baslik, kalemler: satirlar.map((_, i) => g.devralinanProjeler?.kalemler[i] ?? g.devralinanProjeler?.baslik ?? null) }
     : await satisProjeleriniKur(db, kullanici.id, {
@@ -466,7 +468,7 @@ export async function siparisKalemEkle(db: Db, kullanici: Kullanici, id: number,
   const onayli = mevcut.durum === 'onayli';
   const fiyatRet = onayli ? fiyatEksikReddi(yeniler) : null;
   if (fiyatRet !== null) throw cakisma(fiyatRet);
-  const g = siparisEkleGovdesi.parse({
+  const g = logodanSiparisGovdesi.parse({
     firmaId: once.firmaId, siparisTarihi: once.siparisTarihi, termin: once.termin, paraBirimi: once.paraBirimi, kdvOrani: once.kdvOrani, satirlar: yeniler,
   });
   const denetli = await kalemleriDenetle(db, { ...g, satirlar: await kalemBirimleriniUygula(db, g.satirlar) });
@@ -611,7 +613,8 @@ export async function siparisRevizyonlari(db: Db, id: number, fiyatGorur: boolea
 // Kapanan sipariş tahsil edilmemiş olabilir: satır kalır, fatura bağlanınca kalanı düşer.
 async function tahsilatiFinansaYaz(db: Db, kisiId: number, id: number): Promise<void> {
   const s = await siparisAyrintisi(db, id);
-  if (s.genelToplam === null || Number(s.genelToplam) <= 0) { await beklenenTahsilatKaldir(db, id); return; }
+  // 4763: termini boş siparişin sevk günü bilinmez, tahsilat günü uydurulmaz; termin girilince (yeni sürüm) yazılır.
+  if (s.genelToplam === null || Number(s.genelToplam) <= 0 || s.termin === null) { await beklenenTahsilatKaldir(db, id); return; }
   const vadeGun = s.odemeVadesiGun ?? (await firmaOzeti(db, s.firmaId))?.vadeGunu ?? 0;
   await beklenenTahsilatYaz(db, kisiId, {
     siparisId: id, siparisNo: s.no, firmaId: s.firmaId, paraBirimi: s.paraBirimi, tutar: s.genelToplam, sevkTarihi: s.termin, sevkKaynagi: 'termin', vadeGun,
@@ -662,7 +665,9 @@ export async function siparisKilitliAyrinti(db: Db, id: number): Promise<Siparis
 // Plan önceliği (177-179 a) satır tutarını (KDV hariç), para birimini ve siparişin ceza alanlarını da buradan okur; ceza boşsa null.
 export interface SiparisSatiriOzeti {
   id: number; siparisId: number; siparisNo: string; siparisDurumu: SiparisDurumu; firmaId: number;
-  sira: number; malzemeNo: number; miktar: string; termin: string;
+  sira: number; malzemeNo: number; miktar: string;
+  // Kalemin, yoksa siparişin termini; Logo'dan terminsiz alınan siparişte null (4763).
+  termin: string | null;
   // 225: emrin payı birim fiyat × emir adedidir; fiyat yetkisi çağıranın ucundadır, fiyatsız satırda null.
   birimFiyat: string | null; tutar: string | null; paraBirimi: string; cezaOraniGun: string | null; cezaTavaniOrani: string | null;
   // 205 a: proje maliyeti finansmanı bu vadeden hesaplar, boşsa eksik sayar; plan vadeyi okumaz.
@@ -711,7 +716,7 @@ export async function siparisinSatirOzetleri(db: Db, siparisId: number): Promise
 }
 
 // 3429-3 F3: satın almanın ön talep kaynağı; onaylı siparişin "Satın al" kalemleri. Yetki denetlemez; çağıran satın alma okumasını denetler.
-export interface SatinAlinacakKalem { siparisSatiriId: number; siparisId: number; siparisNo: string; firmaId: number; malzemeNo: number; miktar: string; termin: string }
+export interface SatinAlinacakKalem { siparisSatiriId: number; siparisId: number; siparisNo: string; firmaId: number; malzemeNo: number; miktar: string; termin: string | null }
 const emirsizKalem = (k: sorgular.SatinAlinacakKalemSatiri): SatinAlinacakKalem => ({
   siparisSatiriId: k.id, siparisId: k.siparis_id, siparisNo: k.siparis_no, firmaId: k.firma_id, malzemeNo: k.malzeme_no, miktar: k.miktar, termin: k.termin,
 });

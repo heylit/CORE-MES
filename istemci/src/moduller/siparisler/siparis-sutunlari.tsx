@@ -6,7 +6,7 @@ import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birl
 import { Dugme, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
-import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, zamanMetni } from './gorunum.ts';
+import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
 
@@ -84,13 +84,13 @@ const SUTUNLAR: Sutun<Siparis>[] = [
     anahtar: 'termin',
     baslik: 'Termin',
     sirala: true,
-    csv: (s) => tarihMetni(s.termin),
+    csv: (s) => (s.termin === null ? '' : tarihMetni(s.termin)),
     hucre: (s) => {
       const acik = s.durum === 'taslak' || s.durum === 'onayli';
-      const kalan = acik ? kalanGun(s.termin) : null;
+      const kalan = acik && s.termin !== null ? kalanGun(s.termin) : null;
       return (
         <span className="tc-sp-ad tc-sp-termin-hucre">
-          <span>{tarihMetni(s.termin)}</span>
+          <span className={s.termin === null ? 'tc-sp-soluk' : undefined}>{terminMetni(s.termin)}</span>
           {kalan && <span className={kalan.gecikti ? 'tc-sp-gecikme' : 'tc-sp-soluk'}>{kalan.metin}</span>}
         </span>
       );
@@ -181,7 +181,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
     tutar: (k, s) => (k.tutar === null ? null : `${paraMetni(k.tutar, s.paraBirimi)} + KDV`),
     sevk: (k, s) => sevkHucresi(s, k),
     kalan: (k, s) => kalanHucresi(s, k),
-    termin: (k, s) => tarihMetni(k.termin ?? s.termin),
+    termin: (k, s) => terminMetni(k.termin ?? s.termin),
     durum: (k, s) => {
       const v = kalemSevki(s, k);
       if (v === null) return null;

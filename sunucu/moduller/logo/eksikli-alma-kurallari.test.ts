@@ -59,7 +59,6 @@ describe('4763 eksikli alma kuralı (saf)', () => {
     bekler(siparis(), baglam({ retler: { firma: 'müşteri değil', satirlar: new Map() } }), 'ORN Makine: müşteri değil');
     bekler(siparis(undefined, { cariKodu: null }), baglam({ firma: null }), I.cariYok);
     bekler(siparis(undefined, { dovizTuru: 99 }), baglam(), I.para(99));
-    bekler(siparis([satir({ termin: null })]), baglam(), I.terminYok);
     bekler(siparis([satir({ kdvOrani: null })]), baglam(), I.kdvYok);
   });
 
@@ -88,6 +87,15 @@ describe('4763 eksikli alma kuralı (saf)', () => {
     assert.equal(r.sonuc, 'acilir');
     assert.deepEqual(r.govde?.satirlar.map((x) => [x.birimFiyat, x.termin]), [[null, '2026-12-20'], [null, null]]);
     assert.equal(r.govde?.termin, '2026-12-20');
+  });
+
+  test('EK-7b termini olmayan ya da hepsi sipariş tarihinden önce olan sipariş beklemez, termini boş açılır; başka nedenle bekliyorsa eksiği de yazar', () => {
+    for (const termin of [null, '2026-11-30']) {
+      const r = eksikliAlmaDegerlendir(siparis([satir({ termin })]), baglam());
+      assert.deepEqual([r.sonuc, r.nedenler, r.govde?.termin, r.govde?.satirlar[0]?.termin], ['acilir', [I.terminYok], null, null]);
+      assert.deepEqual(eksikliAlmaDegerlendir(siparis([satir({ termin })]), baglam({ firma: null })).nedenler, [I.firmaYok('ORN-ALICI-1'), I.terminYok]);
+    }
+    assert.equal(eksikliAlmaDegerlendir(siparis([satir({ termin: '2026-12-01' })]), baglam()).govde?.termin, '2026-12-01', 'sipariş gününün kendisi geçerlidir');
   });
 
   test('EK-8 hizmet satırı bilgidir; belge indirimi açıklamada tutarsız anılır; yalnız hizmet satırlı sipariş bekler', () => {

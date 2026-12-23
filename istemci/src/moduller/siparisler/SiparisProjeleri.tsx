@@ -92,7 +92,7 @@ function ProjeAcmaFormu({ siparis, kapat }: { siparis: SiparisAyrintisi; kapat: 
   const [kod, kodYaz] = useState('');
   const [ad, adYaz] = useState('');
   const [baslangic, baslangicYaz] = useState('');
-  const [bitis, bitisYaz] = useState(siparis.termin);
+  const [bitis, bitisYaz] = useState(siparis.termin ?? '');
   const [aciklama, aciklamaYaz] = useState('');
   const komut = useMutation({
     mutationFn: () => api.post<Proje>(`/projeler/siparisten/${siparis.id}/ac`, {

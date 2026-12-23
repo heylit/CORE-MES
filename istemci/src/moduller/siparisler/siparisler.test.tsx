@@ -1520,6 +1520,23 @@ describe('Yeni satış siparişi', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ partiler: [{ emirTuru: 'fai', adet: '10', rotaId: 2 }, { emirTuru: 'seri', adet: '90', rotaId: null }] }] });
   });
 
+  it('4763: Logo\'dan terminsiz alınan sipariş formda boş terminle açılır, termin girilmeden kaydedilmez, girilince gider', async () => {
+    const terminsiz = { ...AYRINTI_TASLAK, termin: null } satisfies SiparisAyrintisi;
+    const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/5' ? json(200, terminsiz)
+      : yontem === 'POST' && yol === '/siparisler/5/guncelle' ? json(200, AYRINTI_TASLAK) : undefined));
+    ac('/siparisler/5/duzenle');
+    await screen.findByText('Düzenle: SS-2026-0005');
+    const termin = screen.getByLabelText<HTMLInputElement>(/^Termin/, { selector: 'input[type="date"]' });
+    expect(termin.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText('Termin zorunlu.')).toBeTruthy();
+    expect(yazmalar(istekler)).toHaveLength(0);
+    fireEvent.change(termin, { target: { value: '2026-11-20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ termin: '2026-11-20' });
+  });
+
   it('4515 D5b (2 a): Logo\'dan alınmış onay bekleyen kartlı kalem formda uyarıyla açılır, kayıt durmaz', async () => {
     const uyarili = { ...AYRINTI_TASLAK, satirlar: [{ ...SATIR, kartUyarisi: 'Kart onay bekliyor (Logo\'dan alındı).' }] } satisfies SiparisAyrintisi;
     const istekler = sunucuKur(FIYATCI, (yontem, yol) => (yontem === 'GET' && yol === '/siparisler/5' ? json(200, uyarili)

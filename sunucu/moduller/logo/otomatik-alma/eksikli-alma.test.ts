@@ -499,6 +499,117 @@ describe('4763 eksikli Logo satış siparişi (gerçek PostgreSQL)', () => {
     assert.doesNotMatch(b.nedenler.join(' '), /Logo cari ORN-C-YOK/);
   });
 
+  // Terminsiz sipariş (S3): 640 termini hiç yok, 641 bütün terminleri sipariş tarihinden önce.
+  const tarih = (sql: string, id: number | null) => ortam.sahip.tek<{ t: string | null; bagli: boolean }>(sql, [id]);
+  const projeBitisi = (id: number | null) => tarih("SELECT to_char(p.bitis, 'YYYY-MM-DD') AS t, p.bitis_bagli AS bagli FROM projeler_proje p WHERE p.siparis_id = $1 AND p.kod = 'ORN-PRJ-640'", id);
+  const emirTeslimi = (id: number | null) => tarih("SELECT to_char(e.teslim, 'YYYY-MM-DD') AS t, e.teslim_bagli AS bagli FROM uretim_emri e JOIN siparisler_siparis_satiri k ON k.id = e.siparis_satiri_id WHERE k.siparis_id = $1", id);
+  const tahsilat = (id: number | null) => ortam.sahip.tek<{ sevk: string }>("SELECT to_char(sevk_tarihi, 'YYYY-MM-DD') AS sevk FROM finans_beklenen_tahsilat WHERE siparis_id = $1", [id]);
+
+  test('TS-1 termini olmayan ya da sipariş tarihinden önce olan sipariş termini boş açılır; listede eksiği "termin"dir ve iki yönde de sonda durur', async () => {
+    veri.siparisler.push(
+      siparis(640, [satir(6401, kod[1]!, { dueDate: null })]),
+      siparis(641, [satir(6411, kod[1]!, { dueDate: '2026-11-01' })]),
+      siparis(642, [satir(6421, kod[1]!, { dueDate: null }), satir(6422, kod[2]!)]),
+    );
+    await tur(sonra(2 * GUN + 41));
+    const [yok, once, birinde] = [await ayna(640), await ayna(641), await ayna(642)];
+    assert.deepEqual([yok.durum, once.durum, birinde.durum], ['alindi', 'alindi', 'alindi'], JSON.stringify([yok, once, birinde]));
+    const terminler = await ortam.sahip.sorgu<{ t: string | null; logo_terminsiz: boolean }>(
+      "SELECT to_char(termin, 'YYYY-MM-DD') AS t, logo_terminsiz FROM siparisler_siparis WHERE id = ANY($1::int[]) ORDER BY id", [[yok.core_id, once.core_id, birinde.core_id]]);
+    assert.deepEqual(terminler, [{ t: null, logo_terminsiz: true }, { t: null, logo_terminsiz: true }, { t: '2026-12-20', logo_terminsiz: false }]);
+    const eksik = (await liste('sayfaBoyu=200&kume=eksik')).satirlar;
+    const satiri = eksik.find((s) => s.kaynak === 'core' && s.id === yok.core_id);
+    assert.deepEqual([satiri?.eksik?.termin, satiri?.eksik?.malzeme, eksik.some((s) => s.kaynak === 'core' && s.id === birinde.core_id)], [true, 0, false]);
+    for (const yon of ['artan', 'azalan']) {
+      const sira = (await liste(`sayfaBoyu=200&sirala=termin&yon=${yon}`)).satirlar.map((s) => s.termin);
+      assert.ok(sira.indexOf(null) > 0 && sira.slice(sira.indexOf(null)).every((t) => t === null), yon);
+    }
+    const ham = (await oku<{ satirlar: { termin: string | null }[] }>('/siparisler?sayfaBoyu=200&sirala=termin&yon=azalan')).govde.satirlar;
+    assert.ok(ham[0]!.termin !== null && ham.at(-1)!.termin === null);
+  });
+
+  test('TS-2 onaylanan terminsiz sipariş: emir teslimsiz, siparişten açılan proje bitişsiz ama bağlıdır, tahsilat yazılmaz, gecikmiş ya da yaklaşan sayılmaz, okuyan bütün ekranlar açılır', async () => {
+    const id = (await ayna(640)).core_id;
+    interface Ozet { yaklasanTermin: number; gecikenSiparis: number }
+    const ozet = async () => { const o = (await oku<Ozet>('/siparisler/ozet')).govde; return [o.yaklasanTermin, o.gecikenSiparis]; };
+    const dagilim = async () => (await oku<{ araliklar?: unknown }>('/siparisler/termin-dagilimi')).govde;
+    const [ozetOnce, dagilimOnce] = [await ozet(), await dagilim()];
+    await onayla(id);
+    const proje = await istek(`/projeler/siparisten/${String(id)}/ac`, { kod: 'ORN-PRJ-640', ad: 'ORN terminsiz', baslangic: null, bitis: null, aciklama: null });
+    assert.equal(proje.statusCode, 200, proje.body);
+    assert.deepEqual([await emirTeslimi(id), await projeBitisi(id)], [{ t: null, bagli: true }, { t: null, bagli: true }]);
+    const emir = (await ortam.sahip.tek<{ id: number; surum: number }>('SELECT e.id, e.surum FROM uretim_emri e JOIN siparisler_siparis_satiri k ON k.id = e.siparis_satiri_id WHERE k.siparis_id = $1', [id]))!;
+    const bagla = await istek(`/adimli-emirler/${String(emir.id)}/teslim-bagla`, { surum: emir.surum });
+    assert.deepEqual([bagla.statusCode, /termini boş/.test(bagla.body)], [409, true], bagla.body);
+    assert.equal(await tahsilat(id), null);
+    assert.deepEqual([await ozet(), await dagilim()], [ozetOnce, dagilimOnce]);
+    const projeId = (await ortam.sahip.tek<{ p: number }>('SELECT proje_id AS p FROM siparisler_siparis WHERE id = $1', [id]))!.p;
+    const yollar = [
+      `/siparisler/${String(id)}`, `/akis/siparisler/${String(id)}`, `/akis/siparis-asamalari?idler=${String(id)}`, `/projeler/siparis/${String(id)}`, `/projeler/${String(projeId)}`,
+      `/projeler/${String(projeId)}/siparis-kalemleri`, '/projeler/siparis-secenekleri?ara=', `/proje-maliyet/${String(projeId)}`, '/siparisler?durum=onayli&sayfaBoyu=200',
+      '/sevkiyat/tum-isler?baslangic=2026-01-01&bitis=2027-12-31', '/siparisler/teslim-performansi?baslangic=2026-01-01&bitis=2027-12-31', '/takvim?baslangic=2026-12-01&bitis=2026-12-31',
+      '/takvim/gecikenler', '/plan', '/plan/plan-sagligi', '/plan/analiz', '/plan/mrp-ihtiyaci', '/satin-alma-on-talepleri',
+    ];
+    for (const yol of yollar) { const c = await oku(yol); assert.equal(c.kod, 200, `${yol}: ${JSON.stringify(c.govde)}`); }
+    const akis = (await oku<{ kalemler: { termin: string | null; terminRiski: number | null }[] }>(yollar[1]!)).govde;
+    assert.deepEqual(akis.kalemler.map((k) => [k.termin, k.terminRiski]), [[null, null]]);
+    // Stoktan karşılanan terminsiz kalem sevkiyatın aday listesinde tarihsiz durur.
+    const stoktan = await ayna(641);
+    await ortam.sahip.sorgu("UPDATE siparisler_siparis_satiri SET karsilama = 'stok' WHERE siparis_id = $1", [stoktan.core_id]);
+    await onayla(stoktan.core_id);
+    const isler = (await oku<{ satirlar: { siparisNo: string | null; istenenTarih: string | null; hazirTarihi: string | null }[] }>('/sevkiyat/tum-isler?baslangic=2026-01-01&bitis=2027-12-31')).govde.satirlar;
+    assert.deepEqual(isler.filter((x) => x.siparisNo === stoktan.core_no).map((x) => [x.istenenTarih, x.hazirTarihi]), [[null, null]]);
+  });
+
+  test('TS-3 termin CORE\'da girilince bağlı proje bitişi, emrin teslimi ve beklenen tahsilat dolar; termin yeniden boşaltılamaz', async () => {
+    const id = (await ayna(640)).core_id;
+    interface Kayit { firmaId: number; siparisTarihi: string; musteriSiparisNo: string | null; paraBirimi: string; kdvOrani: string; surum: number; satirlar: { id: number; malzemeNo: number; miktar: string; birimFiyat: string | null }[] }
+    const s = (await oku<Kayit>(`/siparisler/${String(id)}`)).govde;
+    const govde = (termin: string | null, surum: number) => ({
+      firmaId: s.firmaId, siparisTarihi: s.siparisTarihi, musteriSiparisNo: s.musteriSiparisNo, paraBirimi: s.paraBirimi, kdvOrani: s.kdvOrani, termin, surum, gerekce: 'ORN termin geldi',
+      satirlar: s.satirlar.map((k) => ({ id: k.id, malzemeNo: k.malzemeNo, miktar: k.miktar, birimFiyat: k.birimFiyat })),
+    });
+    assert.equal((await istek(`/siparisler/${String(id)}/yeni-surum`, govde(null, s.surum))).statusCode, 400);
+    const c = await istek(`/siparisler/${String(id)}/yeni-surum`, govde('2027-01-15', s.surum));
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual([await emirTeslimi(id), await projeBitisi(id), await tahsilat(id)], [{ t: '2027-01-15', bagli: true }, { t: '2027-01-15', bagli: true }, { sevk: '2027-01-15' }]);
+    const satiri = (await liste('sayfaBoyu=200')).satirlar.find((x) => x.kaynak === 'core' && x.id === id);
+    assert.equal(satiri?.eksik ?? null, null);
+  });
+
+  test('TS-4 terminsiz siparişe sonradan satır eklenir; satırın termini kendi satırında kalır', async () => {
+    await logoKarti(9040, 'ORN-LG-T');
+    veri.siparisler.push(siparis(643, [satir(6431, kod[1]!, { dueDate: null }), satir(6432, 'ORN-LG-T')]));
+    await tur(sonra(2 * GUN + 42));
+    await eslestir(9040, kod[9]!);
+    await uyan(sonra(2 * GUN + 43));
+    const a = await ayna(643);
+    assert.deepEqual([a.eksik_satir, (await kalemler(a.core_id)).length], [0, 2], JSON.stringify(a));
+  });
+
+  test('TS-5 terminsiz siparişin onayı geri alınıp yeniden verilince aynı emir bağlanır, teslimi boş ama termine bağlı kalır', async () => {
+    veri.siparisler.push(siparis(644, [satir(6441, kod[1]!, { dueDate: null })]));
+    await tur(sonra(2 * GUN + 44));
+    const id = (await ayna(644)).core_id;
+    const emirler = () => ortam.sahip.sorgu<{ id: number }>('SELECT e.id FROM uretim_emri e JOIN siparisler_siparis_satiri k ON k.id = e.siparis_satiri_id WHERE k.siparis_id = $1', [id]);
+    await onayla(id);
+    const once = await emirler();
+    const s = await ortam.sahip.tek<{ surum: number }>('SELECT surum FROM siparisler_siparis WHERE id = $1', [id]);
+    const geri = await istek(`/siparisler/${String(id)}/onay-geri-al`, { surum: s!.surum, neden: 'ORN yeniden bakılacak' });
+    assert.equal(geri.statusCode, 200, geri.body);
+    assert.deepEqual(await emirler(), []);
+    await onayla(id);
+    assert.equal(once.length, 1);
+    assert.deepEqual([await emirler(), await emirTeslimi(id)], [once, { t: null, bagli: true }]);
+  });
+
+  test('TS-6 elle açılan siparişte termin zorunludur: uç reddeder, tablo kısıtı da tutar', async () => {
+    const firmaId = (await ortam.sahip.tek<{ id: number }>("SELECT id FROM musteri_tedarikci_firma WHERE ad = 'ORN alici'"))!.id;
+    const c = await istek('/siparisler/ekle', { firmaId, siparisTarihi: '2026-12-01', termin: null, kdvOrani: '20', satirlar: [{ malzemeNo: await kartNo(kod[1]!), miktar: '1', birimFiyat: '5' }] });
+    assert.equal(c.statusCode, 400, c.body);
+    await assert.rejects(ortam.sahip.sorgu('UPDATE siparisler_siparis SET termin = NULL WHERE id = $1', [(await ayna(642)).core_id]), /siparisler_siparis_termin/);
+  });
+
   // Logo'da değişen belge: değişenler ucu başlığı verir, içerik "bozuk" iken okunamaz.
   const degisti = (ref: number, saat: string) => { deg.basliklar['satis-siparisi'].push({
     logicalRef: ref, number: `ORN-EA-${String(ref)}`, date: '2026-11-28', arpCode: 'ORN-C-EA', status: 4, cancelled: false, netAmount: 1000, modifiedAt: `2026-12-14T${saat}:00.000+03:00`,

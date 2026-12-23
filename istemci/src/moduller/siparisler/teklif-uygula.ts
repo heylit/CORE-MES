@@ -10,7 +10,7 @@ export interface UygulamaFarki {
   kdv: { eski: string; yeni: string } | null;
   odeme: { eski: string | null; yeni: string } | null;
   // Termin siparişe geçmez; sürümde farklı bir termin varsa ayrıca söylenir.
-  terminFarki: { surum: string; siparis: string } | null;
+  terminFarki: { surum: string; siparis: string | null } | null;
   toplam: { eski: string | null; yeni: string | null };
   genel: { eski: string | null; yeni: string | null } | null;
 }

@@ -157,9 +157,10 @@ export function projeIlerlemesi(gorevler: readonly { durum: string; ilerleme: nu
 
 // PRJ-18 (3244 b): siparişten açılan projede bitiş girilmezse ya da siparişin terminine eşitse bitiş termindir ve ona bağlı kalır;
 // başka tarih girilirse bağsızdır. Başlangıç terminden sonraysa bitiş boş ve bağsız kalır (PRJ-04 bozulmaz).
-export function acilisBitisi(girilen: string | null, baslangic: string | null, termin: string): { bitis: string | null; bagli: boolean } {
+export function acilisBitisi(girilen: string | null, baslangic: string | null, termin: string | null): { bitis: string | null; bagli: boolean } {
   if (girilen !== null && girilen !== termin) return { bitis: girilen, bagli: false };
-  if (baslangic !== null && baslangic > termin) return { bitis: girilen, bagli: false };
+  // 4763: terminsiz siparişte bitiş boş ve bağlıdır; siparişin termini girilince dolar.
+  if (termin !== null && baslangic !== null && baslangic > termin) return { bitis: girilen, bagli: false };
   return { bitis: termin, bagli: true };
 }
 
@@ -193,17 +194,19 @@ export function siparisCikarReddi(
 }
 
 // Bitiş termine bağlıysa projenin bütün siparişlerinin en geç terminidir; sipariş yoksa null.
-export function enGecTermin(terminler: readonly string[]): string | null {
-  return terminler.length === 0 ? null : terminler.reduce((a, b) => (b > a ? b : a));
+export function enGecTermin(terminler: readonly (string | null)[]): string | null {
+  return terminler.reduce<string | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null);
 }
 
 export const SIPARISSIZ_BAGLANMAZ = 'Bu proje siparişten açılmadı; bitiş bir termine bağlanamaz.';
+export const TERMINSIZ_BAGLANMAZ = 'Siparişin termini boş; bitiş bağlanamaz.';
 export const KAPALI_BAGLANMAZ = 'Kapanmış projenin bitişi termine bağlanmaz.';
 export const BASLANGIC_TERMINDEN_SONRA = 'Başlangıç sipariş termininden sonra; bitiş termine bağlanamaz.';
 // PRJ-18: bitiş yalnız siparişten açılan aktif projede ve başlangıç terminden sonra değilse yeniden bağlanır.
 export function bitisBaglaReddi(p: { siparisId: number | null; durum: string; baslangic: string | null }, termin: string | null): string | null {
-  if (p.siparisId === null || termin === null) return SIPARISSIZ_BAGLANMAZ;
+  if (p.siparisId === null) return SIPARISSIZ_BAGLANMAZ;
   if (p.durum !== 'aktif') return KAPALI_BAGLANMAZ;
+  if (termin === null) return TERMINSIZ_BAGLANMAZ;
   return p.baslangic !== null && p.baslangic > termin ? BASLANGIC_TERMINDEN_SONRA : null;
 }
 

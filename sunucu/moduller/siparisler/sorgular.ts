@@ -16,7 +16,7 @@ export interface SiparisSatiri {
   firma_kodu: string | null;
   musteri_siparis_no: string | null;
   siparis_tarihi: string;
-  termin: string;
+  termin: string | null;
   para_birimi: string;
   kdv_orani: string;
   odeme_kosulu: string | null;
@@ -58,7 +58,8 @@ const SECIM = `SELECT s.id, s.no, s.durum, s.firma_id, s.firma_kodu, s.musteri_s
 
 export type SiparisSiralamasi = 'no' | 'siparisTarihi' | 'termin';
 export const SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
-  sutunlar: { no: 's.no', siparisTarihi: 's.siparis_tarihi', termin: 's.termin' },
+  // 4763: terminsiz sipariş iki yönde de sondadır.
+  sutunlar: { no: 's.no', siparisTarihi: 's.siparis_tarihi', termin: 's.termin IS NULL, s.termin' },
   ikincil: 's.id',
   varsayilan: { sutun: 's.siparis_tarihi', yon: 'azalan' },
 };
@@ -90,7 +91,7 @@ export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
 // eksi Logo kayıt numarasıdır. Belgeler çağırandan süzülmüş gelir; termini yoktur, termin sıralamasında iki yönde de sondadır.
 export interface BirlesikKaynak {
   suzgec: SiparisSuzgeci;
-  // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar ile Logo'dan alınıp fiyatı girilmemiş taslaklar.
+  // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar, Logo'dan alınıp fiyatı girilmemiş taslaklar ve açık terminsiz siparişler.
   eksikliler: readonly number[] | null;
   siparislerDahil: boolean;
   belgeler: readonly { logoKayitNo: number; no: string; tarih: string; termin: string | null }[];
@@ -100,7 +101,7 @@ const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisle
   AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
 const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin FROM siparisler_siparis s ${KOSUL}
-     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}))
+     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih, x.termin FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date)
 )`;
@@ -187,7 +188,7 @@ export function kalemleriGetir(db: Db, idler: number[]): Promise<KalemSatiri[]> 
 
 // 3429-3 F3: onaylı, arşivde olmayan siparişlerin "Satın al" kalemleri (satın almanın ön talep kaynağı). Termin kalemin, yoksa siparişin.
 export interface SatinAlinacakKalemSatiri {
-  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string; karsilama: 'stok' | 'satin-al';
+  id: number; siparis_id: number; siparis_no: string; firma_id: number; malzeme_no: number; miktar: string; termin: string | null; karsilama: 'stok' | 'satin-al';
 }
 // Onaylı, arşivsiz siparişin emirsiz kalemleri (verilen yollar); idler verilirse yalnız onlar.
 export function emirsizKalemler(db: Db, yollar: readonly ('stok' | 'satin-al')[], idler: readonly number[] | null = null): Promise<SatinAlinacakKalemSatiri[]> {
@@ -277,7 +278,9 @@ export interface BaslikAlanlari {
   firmaKodu?: string | null;
   musteriSiparisNo: string | null;
   siparisTarihi: string;
-  termin: string;
+  termin: string | null;
+  // 4763: yalnız eklenirken yazılır; termini boş sipariş yalnız Logo'dan alınarak açılır (tablo kısıtı).
+  logoTerminsiz?: boolean;
   paraBirimi: string;
   kdvOrani: string;
   odemeKosulu: string | null;
@@ -290,10 +293,10 @@ export interface BaslikAlanlari {
 export async function siparisEkle(db: Db, no: string, a: BaslikAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO siparisler_siparis (no, firma_id, musteri_siparis_no, siparis_tarihi, termin, para_birimi, kdv_orani, odeme_kosulu, aciklama, olusturan_id,
-                                     gecikme_ceza_orani, ceza_tavani_orani, odeme_vadesi_gun, firma_kodu)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+                                     gecikme_ceza_orani, ceza_tavani_orani, odeme_vadesi_gun, firma_kodu, logo_terminsiz)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
     [no, a.firmaId, a.musteriSiparisNo, a.siparisTarihi, a.termin, a.paraBirimi, a.kdvOrani, a.odemeKosulu, a.aciklama, kisiId, a.cezaOraniGun, a.cezaTavaniOrani,
-     a.odemeVadesiGun, a.firmaKodu ?? null],
+     a.odemeVadesiGun, a.firmaKodu ?? null, a.logoTerminsiz ?? false],
   );
   if (satir === null) throw new Error('Sipariş eklenemedi');
   return satir.id;
@@ -1144,7 +1147,7 @@ export async function terminKalanlari(db: Db, gizli: readonly number[]): Promise
     `WITH bugun AS (SELECT (now() AT TIME ZONE 'Europe/Istanbul')::date AS gun)
      SELECT (s.termin - bugun.gun)::int AS kalan, count(*)::int AS sayi
        FROM siparisler_siparis s, bugun
-      WHERE s.durum = 'onayli' AND NOT (s.id = ANY($1::int[]))
+      WHERE s.durum = 'onayli' AND s.termin IS NOT NULL AND NOT (s.id = ANY($1::int[]))
       GROUP BY 1`,
     [[...gizli]],
   );

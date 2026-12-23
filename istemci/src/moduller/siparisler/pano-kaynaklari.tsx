@@ -47,8 +47,8 @@ export function onayBekleyenKalemleri(satirlar: readonly TaslakSatiri[], simdi: 
     const gun = Math.max(0, Math.floor((simdi - Date.parse(s.olusturma)) / GUN_MS));
     return {
       anahtar: `taslak-${s.id}`, baslik: `${s.no} · ${s.firmaAd ?? `Firma ${s.firmaId}`}`,
-      ayrinti: `Onay bekleyen sipariş · termin ${tarihMetni(s.termin)} · ${gun === 0 ? 'bugün açıldı' : `${sayi(gun)} gündür taslak`}`,
-      aciliyet: 'bekliyor', sonTarih: `${s.termin}T00:00:00+03:00`, yol: `/siparisler/${s.id}`, eylem: 'Aç', neden: 'Onaylanmadan proje ve üretim emri açılmaz.',
+      ayrinti: `Onay bekleyen sipariş · ${s.termin === null ? 'termin yok' : `termin ${tarihMetni(s.termin)}`} · ${gun === 0 ? 'bugün açıldı' : `${sayi(gun)} gündür taslak`}`,
+      aciliyet: 'bekliyor', sonTarih: s.termin === null ? null : `${s.termin}T00:00:00+03:00`, yol: `/siparisler/${s.id}`, eylem: 'Aç', neden: 'Onaylanmadan proje ve üretim emri açılmaz.',
     };
   });
 }

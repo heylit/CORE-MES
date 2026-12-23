@@ -12,6 +12,7 @@ import { firmaLogoParcalariniKur } from '../../ortak/arayuz/firma-logo-yuvasi.ts
 import { malzemeLogoParcalariniKur } from '../../ortak/arayuz/malzeme-logo-yuvasi.tsx';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
+import { kayittanKagit } from './pdf-sutunu.tsx';
 import { rotalar } from './rotalar.tsx';
 
 // 4763: Logo'dan gelip eksiği yüzünden sipariş olmamış belge, sipariş listesinde numarasıyla görünür ve orada tamamlanır. Veri ORN-.
@@ -220,7 +221,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
   });
 
   it('CSV bütün listeyi sayfa sayfa toplar; belge satırı eksiği ve haliyle yazılır', async () => {
-    const istekler = ac('/siparisler?kume=eksik', FIYATLI, { satirlar: [LOGO, CORE], ek: { toplam: 4, sayfaBoyu: 2 } });
+    const istekler = ac('/siparisler?kume=eksik', FIYATLI, { satirlar: [LOGO, { ...CORE, termin: null }], ek: { toplam: 4, sayfaBoyu: 2 } });
     await screen.findByText('SS-2026-0070');
     const kok = screen.getByTitle('Tablo seçenekleri').closest('details')!;
     kok.open = true;
@@ -233,6 +234,7 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     expect(satirlar).toHaveLength(4);
     const s = (ad: string) => satirlar[0]![basliklar.indexOf(ad)];
     expect([s('Sipariş'), s('Eksik'), s('Durum'), s('Kalem'), s('Termin')]).toEqual(['SS-2026-0070 (Logo ORN-LS-701) ORN-PO-9', '2 malzeme, firma', 'Eksik belge', '3 kalem', '08.01.2027']);
+    expect(satirlar[1]![basliklar.indexOf('Termin')]).toBe('');
   });
 
   it('fiyatı görmeyen belgede tutar ve birim fiyat sütununu görmez', async () => {
@@ -328,5 +330,28 @@ describe('Siparişte olmayan Logo satırları (4763)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
     const p = within(await screen.findByRole('dialog', { name: 'Siparişi onayla' }));
     expect(await p.findByText(/Logo siparişinin 2 satırı eksiği yüzünden bu siparişte yok/)).toBeTruthy();
+  });
+});
+
+describe('Terminsiz sipariş (4763 S3)', () => {
+  const KALEM: SiparisAyrintisi['satirlar'][number] = {
+    id: 1, sira: 1, malzemeNo: 5, malzemeKodu: 'ORN-K-9', malzemeAdi: 'ORN Mil', birim: 'adet', aciklamalar: [], miktar: '20.000', birimFiyat: '10.0000', tutar: '200.00', termin: null,
+    aciklama: null, partiler: [], karsilama: 'uret', emreBagli: false, revizyon: null, eskiRevizyonGerekcesi: null, siparisBirimi: null,
+  };
+  it('listede "Termin yok" yazar ve eksiği "termin"dir; gecikme ya da kalan gün, bozuk tarih yazmaz', async () => {
+    ac('/siparisler', FIYATLI, { satirlar: [{ ...CORE, termin: null, eksik: { ...EKSIK_YOK, termin: true } }] });
+    await screen.findByText('SS-2026-0011');
+    const s = satir('SS-2026-0011');
+    expect(s.getByText('Termin yok')).toBeTruthy();
+    expect(s.getByText('termin')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/gecikti|gün kaldı|NaN|null|Invalid|1970/);
+  });
+
+  it('sipariş sayfasında başlıkta ve kalemde "Termin yok"; kalemde "Sipariş termini" rozeti çıkmaz; kâğıtta termin satırı yoktur', async () => {
+    ac('/siparisler/12', FIYATLI, { ayrinti: { ...AYRINTI, termin: null, satirlar: [KALEM] } });
+    expect(await screen.findAllByText('Termin yok')).toHaveLength(2);
+    expect(screen.queryByText('Sipariş termini')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/gecikti|gün kaldı|NaN|Invalid|1970/);
+    expect(kayittanKagit({ ...AYRINTI, termin: null, satirlar: [KALEM] }, true)).toMatchObject({ termin: '', kalemler: [{ termin: null }] });
   });
 });

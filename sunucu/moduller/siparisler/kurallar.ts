@@ -215,11 +215,11 @@ export const SIPARIS_TARIHI_ARALIK_DISI = 'Sipariş tarihi bugünden en çok iki
 export const TERMIN_COK_UZAK = 'Termin sipariş tarihinden en çok beş yıl sonra olabilir.';
 const yilEkle = (tarih: string, yil: number): string => `${String(Number(tarih.slice(0, 4)) + yil).padStart(4, '0')}${tarih.slice(4)}`;
 export function tarihAraligiReddi(
-  bugun: string, g: { siparisTarihi: string; termin: string; satirlar: readonly { termin: string | null }[] },
+  bugun: string, g: { siparisTarihi: string; termin: string | null; satirlar: readonly { termin: string | null }[] },
 ): { mesaj: string; alan: string } | null {
   if (g.siparisTarihi < yilEkle(bugun, -2) || g.siparisTarihi > yilEkle(bugun, 1)) return { mesaj: SIPARIS_TARIHI_ARALIK_DISI, alan: 'siparisTarihi' };
   const sinir = yilEkle(g.siparisTarihi, 5);
-  if (g.termin > sinir) return { mesaj: TERMIN_COK_UZAK, alan: 'termin' };
+  if (g.termin !== null && g.termin > sinir) return { mesaj: TERMIN_COK_UZAK, alan: 'termin' };
   const i = g.satirlar.findIndex((r) => r.termin !== null && r.termin > sinir);
   return i < 0 ? null : { mesaj: TERMIN_COK_UZAK, alan: `satirlar.${i}.termin` };
 }
@@ -325,10 +325,10 @@ export function bekleyenKumede(b: { hal: LogoBekleyenHali; eksik: LogoEksigi }, 
   return b.hal === 'eksik' || (b.hal === 'oneri' && eksikVarMi(b.eksik));
 }
 export const eksikVarMi = (e: LogoEksigi): boolean => e.malzeme + e.satir + e.eklenecek + e.fiyat > 0 || e.firma || e.termin || e.diger;
-// Gerçek siparişin eksiği: Logo'da kalan satırları ve fiyatı girilmemiş kalemleri; ikisi de yoksa null.
-export function siparisEksigi(logo: LogoEksigi | null, fiyatsiz: number): LogoEksigi | null {
-  if (logo === null && fiyatsiz === 0) return null;
-  return { malzeme: 0, satir: 0, eklenecek: 0, firma: false, termin: false, diger: false, ...logo, fiyat: fiyatsiz };
+// Gerçek siparişin eksiği: Logo'da kalan satırları, fiyatı girilmemiş kalemleri ve boş termini; hiçbiri yoksa null.
+export function siparisEksigi(logo: LogoEksigi | null, fiyatsiz: number, terminsiz: boolean): LogoEksigi | null {
+  if (logo === null && fiyatsiz === 0 && !terminsiz) return null;
+  return { malzeme: 0, satir: 0, eklenecek: 0, firma: false, diger: false, ...logo, termin: terminsiz, fiyat: fiyatsiz };
 }
 
 // 4763: Logo'dan alınan siparişe sonradan tamamlanan Logo satırı eklenir; kapanmış, iptal ya da arşivdeki siparişe eklenmez.
@@ -341,7 +341,7 @@ export function revizyonReddi(durum: SiparisDurumu, arsivde: boolean): string | 
 }
 
 export interface RevizyonBasligi {
-  firmaId: number; siparisTarihi: string; paraBirimi: string; musteriSiparisNo: string | null; termin: string; kdvOrani: string;
+  firmaId: number; siparisTarihi: string; paraBirimi: string; musteriSiparisNo: string | null; termin: string | null; kdvOrani: string;
   odemeKosulu: string | null; aciklama: string | null; cezaOraniGun: string | null; cezaTavaniOrani: string | null; odemeVadesiGun: number | null;
 }
 export interface RevizyonKalemi {
@@ -566,6 +566,7 @@ export function kabulGeriAlmaHedefi(sonSurumIskontoBekler: boolean): TeklifDurum
 export const UYGULA_SIPARIS_YOK = 'Teklif siparişe dönüşmemiş; önce siparişe dönüştürün.';
 export const UYGULA_KABULSUZ = 'Yalnız müşterinin kabul ettiği sürüm siparişe uygulanır; önce kabulü kaydedin.';
 export const UYGULA_ZATEN = 'Bu sürümün fiyatları zaten siparişte.';
+export const UYGULA_TERMINSIZ = 'Siparişin termini boş; önce siparişi düzenleyip termin girin.';
 export const UYGULA_KALEM_UYUMSUZ = 'Siparişin kalemleri teklif satırlarıyla eşleşmiyor; sipariş elle düzenlenmeli.';
 export function siparisUygulaReddi(t: { durum: TeklifDurumu; siparisId: number | null; kabulSurumu: number | null }, surumNo: number, siparisteki: number | null): string | null {
   if (t.durum !== 'siparis' || t.siparisId === null) return UYGULA_SIPARIS_YOK;

@@ -78,7 +78,7 @@ function SiparisEkle({ proje, bagli, kapat }: { proje: Proje; bagli: readonly nu
     queryFn: () => api.get<SiparisSecenekleriCevabi>(`/projeler/siparis-secenekleri?ara=${encodeURIComponent(gecikmeli)}${firma}`),
   });
   const secenekler = (siparisler.data?.siparisler ?? []).filter((s) => !bagli.includes(s.id)).map((s) => ({
-    deger: String(s.id), baslik: `${s.no} · termin ${tarihMetni(s.termin)}`,
+    deger: String(s.id), baslik: `${s.no} · ${s.termin === null ? 'termin yok' : `termin ${tarihMetni(s.termin)}`}`,
   }));
   const ekle = useMutation({
     mutationFn: () => api.post<Proje>(`/projeler/${proje.id}/siparisler/ekle`, { siparisId: Number(secili), surum: proje.surum } satisfies ProjeSiparisEkleGovdesi),
@@ -161,9 +161,9 @@ export function ProjeKalemleri({ proje, emirleriGorur, yazabilir }: { proje: Pro
       hucre: (k) => (
         <span className="tc-prj-termin">
           <span className="tc-prj-bag">
-            <span className="tc-prj-tarih">{tarihMetni(k.termin)}</span>
+            <span className="tc-prj-tarih">{k.termin === null ? 'Termin yok' : tarihMetni(k.termin)}</span>
             {takvimli(k) !== null ? <Rozet ton="bilgi" gorunum="cizgi">{`${String(takvimli(k)!.length)} teslim`}</Rozet>
-              : k.terminElle ? <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>}
+              : k.termin === null ? null : k.terminElle ? <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>}
           </span>
           {takvimli(k) !== null && (
             <ul className="tc-prj-takvim" aria-label={`Kalem ${String(k.sira)} teslim takvimi`}>
@@ -220,7 +220,7 @@ export function ProjeKalemleri({ proje, emirleriGorur, yazabilir }: { proje: Pro
                   <span className="tc-prj-bag">
                     <Link to={`/siparisler/${String(s.id)}`} className="tc-prj-sip-no">{s.no}</Link>
                     {s.ana && <Rozet ton="bilgi" gorunum="cizgi">Ana sipariş</Rozet>}
-                    <span className="tc-prj-soluk">termin <span className="tc-prj-tarih">{tarihMetni(s.termin)}</span></span>
+                    <span className="tc-prj-soluk">{s.termin === null ? 'termin yok' : <>termin <span className="tc-prj-tarih">{tarihMetni(s.termin)}</span></>}</span>
                   </span>
                   {ekleyebilir && !s.ana && <SiparisCikar proje={proje} siparis={s} />}
                 </header>

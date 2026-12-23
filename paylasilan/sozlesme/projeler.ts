@@ -188,7 +188,7 @@ export const projeSiparisKalemiSemasi = z.object({
   malzemeAdi: z.string().nullable(),
   birim: z.string().nullable(),
   miktar: z.string(),
-  termin: tarihSemasi,
+  termin: tarihSemasi.nullable(),
   terminElle: z.boolean(),
   partiler: z.array(z.object({ id: z.number().int(), emirTuru: z.enum(EMIR_TURLERI), adet: z.string() })),
   // 4323 D4b: kalemin teslim takvimi (adet + termin, sırasıyla); boşsa kalem tek terminlidir. İsteğe bağlı: sunucu her zaman yazar.
@@ -198,7 +198,7 @@ export const projeSiparisKalemiSemasi = z.object({
 export const projeSiparisiSemasi = z.object({
   id: z.number().int(),
   no: z.string(),
-  termin: tarihSemasi,
+  termin: tarihSemasi.nullable(),
   durum: z.string(),
   ana: z.boolean(),
   emirli: z.boolean(),
@@ -233,7 +233,7 @@ export const siparisSecenekleriSorgusu = z.object({
   bagsiz: z.enum(['1']).optional(),
 });
 export const siparisSecenekleriCevabi = z.object({
-  siparisler: z.array(z.object({ id: z.number().int(), no: z.string(), firmaAd: z.string().nullable(), termin: tarihSemasi })),
+  siparisler: z.array(z.object({ id: z.number().int(), no: z.string(), firmaAd: z.string().nullable(), termin: tarihSemasi.nullable() })),
 });
 
 export const firmaSecenekleriSorgusu = z.object({ ara: z.string().trim().max(80).prefault('') });

@@ -96,7 +96,7 @@ interface Baglam {
   izinli: number[];
   kapaliGunler: number[];
   // 196 a: emrin sipariş satırının gecikme bedeli verisi (tutar, para birimi, ceza oranı); satırsız emir yok.
-  siparisSatirlari: Map<number, BedelSatiri & { siparisId: number; cezaTavaniOrani: string | null; miktar: string; termin: string }>;
+  siparisSatirlari: Map<number, BedelSatiri & { siparisId: number; cezaTavaniOrani: string | null; miktar: string; termin: string | null }>;
   // 180: planın TL toplamını yalnız fiyatı görebilen görür.
   fiyatGorur: boolean;
   // Emrin katkı payı (kâr riskinin tabanı, 227 a), üretim emri kimliğiyle; çözücüler kayıtsızken boş. Fiyatı görmeyen kişide de okunur:
