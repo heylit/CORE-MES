@@ -318,7 +318,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   };
 
   const copeBirak = (v: string) => {
-    const s = surukleCoz(v);
+    const s = surukleCoz(duzen, v);
     if (s?.tur !== 'adim') return;
     const a = duzen.adimlar(s.urunId).find((x) => x.id === s.adimId);
     if (!a || !duzen.adimiSil(s.urunId, a)) return;

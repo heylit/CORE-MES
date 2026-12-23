@@ -77,7 +77,7 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
   const tuketenKod = s.tuketen ? h.malzeme.get(s.tuketen.urunId)?.code ?? '?' : null;
   const birak = (hedef: Adim, v: string) => {
     r.surukleBitti();
-    const c = surukleCoz(v);
+    const c = surukleCoz(r.duzen, v);
     if (!c) return;
     if (c.tur === 'adim' && c.urunId === urunId && c.adimId !== hedef.id) {
       r.duzen.tasi(urunId, (l) => adimSurukle(l, c.adimId, hedef.id), 'Adım taşındı');
@@ -169,7 +169,7 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
           <span className="tc-rr1-at-opic">
             {duzen && (
               <span className="tc-rr1-ftutamak" draggable title="Sürükleyerek taşı"
-                onDragStart={(e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(urunId, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); }}
+                onDragStart={(e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, urunId, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); }}
                 onDragEnd={r.surukleBitti}>
                 <Simge ad="more" boyut="k" />
               </span>

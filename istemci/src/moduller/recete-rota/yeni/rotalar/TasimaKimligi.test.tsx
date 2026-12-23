@@ -13,7 +13,7 @@ interface Govde { adimlar: { opNo: number | null; islemSuresiDk: number }[] }
 
 const kur = (taslakta: boolean) => {
   const A: Kayit[] = [{ bag: 'bir', sure: 5 }, { bag: 'iki', sure: 6 }, { bag: 'uc', sure: 7 }];
-  const s = { taslak: taslakta ? A : null as Kayit[] | null, kayit: 0, iptal: 0, surum: 1, no: 72 };
+  const s = { taslak: taslakta ? A : null as Kayit[] | null, kayit: 0, iptal: 0, surum: 1, no: 72, kayitta: null as (() => void) | null };
   const adimlar = (l: Kayit[]) => l.map((x, i) => { const n = (i + 1) * 10; return adimOrnegi({ id: `o${String(n)}`, seq: n, opNo: n, proc: x.sure, ins: [] }); });
   const yazmalar: Record<string, (g: unknown) => Response> = {
     'POST /rota/urunler/11/taslak-ac': () => { s.taslak = A; s.surum = 1; s.no += 1; return json(200, { id: s.no, durum: 'taslak', surum: 1 }); },
@@ -23,6 +23,7 @@ const kur = (taslakta: boolean) => {
       const eski = s.taslak!;
       s.taslak = (g as Govde).adimlar.map((x) => ({ bag: x.opNo === null ? 'yeni' : eski[x.opNo / 10 - 1]!.bag, sure: x.islemSuresiDk }));
       s.kayit += 1; s.surum += 1;
+      const f = s.kayitta; s.kayitta = null; f?.();
       return json(200, { id: no, durum: 'taslak', surum: s.surum });
     };
     yazmalar[`POST /rota/revizyonlar/${String(no)}/iptal`] = () => { s.taslak = null; s.iptal += 1; return json(200, { id: no, durum: 'iptal', surum: s.surum + 1 }); };
@@ -111,6 +112,33 @@ describe('taşıma kaydedilince adımın kimliği', () => {
     await sessiz(150);
     tus(b, 'y', { ctrlKey: true }); tus(b, 'y', { ctrlKey: true });
     await kaydi(s, 3);
+    expect(cift(s.taslak)).toEqual(['iki:9', 'bir:5', 'uc:7']);
+  }, 20000);
+
+  // Tarayıcı bırakılana dek sürüklenen adımın adını taşır; arada biten kayıt o adı başka adıma vermiş olabilir.
+  it('hatta kayıt bitmeden tutulup sonra bırakılan adım kendisidir', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 20); tasi(b, 'ArrowLeft');
+    const veri = new Map<string, string>();
+    const dataTransfer = { setData: (t: string, v: string) => { veri.set(t, v); }, getData: (t: string) => veri.get(t) ?? '', effectAllowed: '', dropEffect: '' };
+    const kart = (sira: number) => [...b.querySelectorAll<HTMLElement>('[draggable="true"]')].filter((x) => x.closest('[role="group"]')?.getAttribute('aria-label') === 'Yatay hat')[sira]!;
+    // Hat şimdi iki, bir, uc; "bir" (ortadaki) kayıt gitmeden tutulur.
+    fireEvent.dragStart(kart(1), { dataTransfer });
+    await kaydi(s, 1);
+    expect(cift(s.taslak)).toEqual(['iki:6', 'bir:5', 'uc:7']);
+    const uc = kart(2).closest<HTMLElement>('.tc-rr1-hat-hucre')!;
+    fireEvent.dragOver(uc, { dataTransfer }); fireEvent.drop(uc, { dataTransfer });
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['iki:6', 'uc:7', 'bir:5']);
+  }, 20000);
+
+  it('kayıt sürerken yapılan değişiklik sıradaki kayıtta aynı adıma yazılır', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 20); tasi(b, 'ArrowLeft');
+    s.kayitta = () => { fireEvent.change(islem(b), { target: { value: '9' } }); fireEvent.blur(islem(b)); };
+    await kaydi(s, 2);
     expect(cift(s.taslak)).toEqual(['iki:9', 'bir:5', 'uc:7']);
   }, 20000);
 });

@@ -222,6 +222,24 @@ describe('4878 adım tablosu: toplu değişiklik', () => {
     expect(kayitlar[5]?.adimlar.map((x) => [x.opNo, x.islemSuresiDk])).toEqual([[20, 5], [10, 6], [30, 7]]);
   }, 20000);
 
+  // Tarayıcı bırakılana dek sürüklenen satırın adını taşır; arada biten kayıt o adımın numarasını başka adıma verir.
+  it.each([['başka satıra', false, ['6', '7', '5']], ['çöp alanına', true, ['6', '7']]] as const)('kayıt bitmeden tutulup sonra bırakılan satır kendisidir: %s', async (_ad, cop, sonuc) => {
+    const { kayitlar } = kur([uc[0]!, { ...uc[1]!, proc: 6 }, { ...uc[2]!, proc: 7 }], { taslakta: true, numarala: true });
+    const { tablo } = await tabloAc();
+    isaretle(tablo, 20);
+    fireEvent.click(within(cubuk(tablo)).getByRole('button', { name: 'İşaretli adımları yukarı taşı' }));
+    expect(sureler(tablo)).toEqual(['6', '5', '7']);
+    const veri = new Map<string, string>();
+    const dataTransfer = { setData: (t: string, v: string) => { veri.set(t, v); }, getData: (t: string) => veri.get(t) ?? '', effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(tablo.querySelectorAll('tbody [draggable="true"]')[1]!, { dataTransfer });
+    await waitFor(() => { expect(kayitlar).toHaveLength(1); }, BEKLE);
+    await sessiz(150);
+    const hedef = cop ? await screen.findByRole('region', { name: 'Adımı silmek için buraya sürükle' })
+      : [...tablo.querySelectorAll('tbody tr')].find((x) => x.querySelector<HTMLInputElement>('[data-alan="proc"]')?.value === '7')!;
+    fireEvent.dragOver(hedef, { dataTransfer }); fireEvent.drop(hedef, { dataTransfer });
+    await waitFor(() => { expect(sureler(tablo)).toEqual(sonuc); }, BEKLE);
+  }, 20000);
+
   it('reddedilen: yürürlükteyken toplu silme yazmaz, taslak ister', async () => {
     const { istekler } = kur(uc);
     const { tablo } = await tabloAc();
