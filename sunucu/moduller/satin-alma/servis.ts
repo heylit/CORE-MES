@@ -3267,11 +3267,12 @@ export async function ayarlarKaydet(db: Db, k: Kullanici, g: AyarlarKaydetYazimi
 
 // SAT-37: stokun mal kabul belgesi için teslim bekleyen sipariş satırları (fiyatsız). Kimlik verilirse yalnız o satırlar.
 // Kalıp `kisiAdlari` ile aynı: boş dizide sorgu yok, olmayan kimlik sonuçta yok.
-// SH1 a: stok mal kabul işleminin içinde çağırır (çağıranın işlemi; yetki stok ucundadır). Kişi oturumdan, zaman sunucudan.
+// SH1 a: stok mal kabul işleminin içinde çağırır (çağıranın işlemi; yetki stok ucundadır). Kişi oturumdan, zaman sunucudan. an: malın daha önce
+// geldiği an; yalnız sonradan siparişe bağlanan dönüşte verilir (4859).
 // Kalanı aşan miktar reddedilmez, sipariş satırında fazla teslim görünür. Aynı mal kabul satırı ikinci kez yazılmaz.
 // Kalanı kapatılmış siparişe yalnız aynı işlemde geri alınmış teslimin düzeltmesi yazılır (B-5).
 // 3332-2 a: miktar sipariş satırının birimindedir; stokMiktar mal kabulün stok birimindeki miktarıdır (birimler aynıysa verilmez).
-export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: number; miktar: string; malKabulSatirId: number; stokMiktar?: string }, duzeltme: TeslimDuzeltmesi | null = null): Promise<void> {
+export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: number; miktar: string; malKabulSatirId: number; stokMiktar?: string; an?: string }, duzeltme: TeslimDuzeltmesi | null = null): Promise<void> {
   if (!ondalikMetinSemasi.safeParse(g.miktar).success || ondalikKiyas(g.miktar, '0') <= 0) throw gecersiz(ILETILER.teslimMiktari);
   if (g.stokMiktar !== undefined && (!ondalikMetinSemasi.safeParse(g.stokMiktar).success || ondalikKiyas(g.stokMiktar, '0') <= 0)) throw gecersiz(ILETILER.teslimMiktari);
   const hedef = await s.teslimHedefiKilitle(db, g.siparisSatirId);
@@ -3286,7 +3287,7 @@ export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: numb
   const d = duzeltme ?? yeniTeslimDuzeltmesi();
   if (!d.talepler.has(hedef.talepId)) d.talepler.set(hedef.talepId, await degerlendirmeBekleyenleri(db, hedef.talepId));
   d.satirlar.add(g.siparisSatirId);
-  await s.teslimEkle(db, { siparisSatirId: g.siparisSatirId, malKabulSatirId: g.malKabulSatirId, miktar: g.miktar, kisiId: k.id, an: asilAn ?? duzeltme?.belgeAni ?? null,
+  await s.teslimEkle(db, { siparisSatirId: g.siparisSatirId, malKabulSatirId: g.malKabulSatirId, miktar: g.miktar, kisiId: k.id, an: g.an ?? asilAn ?? duzeltme?.belgeAni ?? null,
     stokMiktar: g.stokMiktar === undefined || ondalikKiyas(g.stokMiktar, g.miktar) === 0 ? null : g.stokMiktar });
   if (duzeltme === null) await teslimDuzeltmesiniBitir(db, k, d);
 }

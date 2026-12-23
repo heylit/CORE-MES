@@ -15,7 +15,7 @@ import { fasonDonusBelgeleri } from './fason-gidis.ts';
 import { fasonTeslimi } from './giris.ts';
 
 // 4560 D3 (karar tur 2 a, 17.12): hizmet siparişi olmadan yazılmış fason dönüşleri. Stok girişi kabul anında yazıldı; teslim ve maliyet
-// bağlama anında yazılır (teslim tarihi bağlama tarihidir).
+// bağlama anında yazılır; teslim günü malın geldiği gündür (4859 a): vade ve karne geç bağlamayla kaymaz.
 export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekleyenlerCevabi> {
   const l = await sorgular.siparisBagiBekleyenler(db, null);
   const isler = await isEmriOzetleri(db, l.map((x) => x.isEmriId));
@@ -78,7 +78,7 @@ export async function siparisBagla(
   if ('eksik' in teslim) throw dogrulama(`${teslim.eksik} ${siparisMiktariYazin(ss.birim)}`, 'siparisMiktari');
   // Atomik: bu arada düzeltilen belge burada düşer; teslim yalnız bağ yazılınca.
   if (!(await sorgular.siparisBagiYaz(db, satirId, siparisSatirId))) throw cakisma(SIPARIS_BAGI_BEKLEMIYOR);
-  await teslimIsle(db, k, { siparisSatirId, ...teslim, malKabulSatirId: satirId });
+  await teslimIsle(db, k, { siparisSatirId, ...teslim, malKabulSatirId: satirId, an: b.zaman });
   denetimEki([{ malKabulSatirId: satirId, eskiSiparisSatirId: null, yeniSiparisSatirId: siparisSatirId, malKabulNo: b.malKabulNo }]);
   return { satirId, siparisSatirId };
 }
