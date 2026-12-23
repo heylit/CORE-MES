@@ -15,6 +15,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri } from './disari.ts';
+import { FASONA_ELLE_KAPALI } from './kurallar.ts';
 import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
 import { BASKA_YERE_AKIS_DEGIL, BASKA_YERE_KAPALI, istasyonKonumuBul } from './servis/teslim.ts';
 import * as sorgular from './sorgular.ts';
@@ -768,6 +769,9 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     assert.deepEqual([ayni.durum, ayni.govde.alan], [400, 'hedef'], JSON.stringify(ayni.govde));
     const cikis = await baskaYere('yonetici', y.hareketId, { hedef: { istasyonId: x.a } });
     assert.deepEqual([cikis.durum, cikis.govde.alan], [400, 'hedef'], JSON.stringify(cikis.govde));
+    const fsn = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, $1, 'fason' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-FSN-${String(x.e)}`, x.ka]))!.id;
+    const fasona = await baskaYere('yonetici', y.hareketId, { hedef: { konumId: fsn } });
+    assert.deepEqual([fasona.durum, fasona.govde.mesaj], [400, FASONA_ELLE_KAPALI]);
     // Atomiklik: geri alma yazıldıktan sonra yeni gönderim reddedilir (rota dışı, gerekçesiz); ikisi de geri döner.
     const ara2 = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, $1, 'ara_alan', 'ORN ara alan 2' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-ARA2-${String(x.e)}`, x.ka]))!.id;

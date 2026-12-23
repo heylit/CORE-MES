@@ -12,7 +12,7 @@ import { binde, bindenMetin, cikisOnerisi, partiEtiketi, rotaSirala, ISTEK_GECIS
 import * as sorgular from '../sorgular.ts';
 import type { IstekHam } from '../sorgular.ts';
 import { dusumDenetle } from './hareket.ts';
-import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { belgeNo, korumali, adlar, emirNoDe, emirNoHaritasi, elleHedefKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { ISTASYON_ISTEGI, kalaniAc, istekIstasyonlari, istekKapsaminiDenetle, istasyonKonumuBul, toplamaHedefiGoster, type IstekKisisi } from './teslim.ts';
 import { rezerveyiAsmasin } from './uretim.ts';
 import { LOT_HEDEFI_ISTASYON, LOT_KARISIK_LISTE } from '../uretim-lotu-kurallar.ts';
@@ -28,7 +28,7 @@ async function toplamaOzetiCevir(db: Db, t: sorgular.ToplamaHam): Promise<Toplam
 // yerine toplanır; istekler listeye bağlanır ve hazırlanıyor olur.
 async function toplamaHedefiCoz(db: Db, hedef: NonNullable<ToplamaAcKomutu['hedef']>): Promise<number> {
   if ('istasyonId' in hedef) return istasyonKonumuBul(db, Number(hedef.istasyonId), 'hedef');
-  const k = await aktifKonum(db, Number(hedef.konumId), 'hedef');
+  const k = await elleHedefKonumu(db, Number(hedef.konumId), 'hedef');
   if (k.tur === 'istasyon') throw dogrulama('İstasyonu istasyon olarak seçin.', 'hedef');
   return k.id;
 }
@@ -152,6 +152,8 @@ export async function adimTopla(db: Db, k: IstekKisisi, toplamaId: number, adimI
   const engel = adimMiktarEngeli(a.miktar, miktar);
   if (engel) throw dogrulama(engel, 'miktar');
   const hedef = await sorgular.toplamaHedefi(db, toplamaId);
+  // Kapanıştan önce açılmış listenin hedefi fason konumu olabilir.
+  if (hedef !== null) await elleHedefKonumu(db, hedef.konumId, 'hedef');
   await siraliKilitle(db, a, ...(hedef === null ? [] : [{ ...a, konumId: hedef.konumId }]));
   await korumali(async () => {
     const b = await sorgular.bakiyeKilitle(db, a.malzemeId, a.konumId, a.partiId);

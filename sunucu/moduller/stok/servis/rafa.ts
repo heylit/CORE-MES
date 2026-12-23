@@ -9,7 +9,7 @@ import {
   type RafaGkkOzeti,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { aktifKonum, bakiyeDegistir, hareket, korumali, siraliKilitle } from './ortak.ts';
+import { bakiyeDegistir, elleHedefKonumu, hareket, korumali, siraliKilitle } from './ortak.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 
@@ -113,7 +113,7 @@ export async function rafaYerlestir(db: Db, kisiId: number, g: { bakiyeId: numbe
   const yerEngeli = await kaynakEngeli(db, once);
   if (yerEngeli) throw gecersiz(yerEngeli);
   const hedef = Number(g.hedefKonumId);
-  const hedefKonum = await aktifKonum(db, hedef, 'hedefKonumId');
+  const hedefKonum = await elleHedefKonumu(db, hedef, 'hedefKonumId');
   if (!rafaHedefOlurMu(hedefKonum.tur)) throw dogrulama(RAFA_HEDEF_GECERSIZ, 'hedefKonumId');
   const anahtar = { malzemeId: once.malzemeId, partiId: once.partiId, statuId: once.statuId, kaliteDurumu: once.kaliteDurumu };
   const miktar = binde(g.miktar);

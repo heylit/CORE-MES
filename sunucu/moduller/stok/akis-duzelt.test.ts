@@ -13,6 +13,7 @@ import { KAPANIS_KILITLI, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import type { TeslimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { tasimaYap } from './servis.ts';
+import { FASONA_ELLE_KAPALI } from './kurallar.ts';
 import { bakiyeDegistir, hareket } from './servis/ortak.ts';
 import { AKIS_DUZELT_AKISTA_DEGIL, AKIS_DUZELT_AYNI_YER, AKIS_DUZELT_CIKTIGI_YER, AKIS_DUZELT_YER_YOK } from './servis/akis-duzelt.ts';
 import * as sorgular from './sorgular.ts';
@@ -376,6 +377,9 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
   const pasifKonum = async (kod: string) => (await o().sahip.tek<{ id: number }>(
     'INSERT INTO stok_konum (depo_id, kod, tur, ad, aktif) SELECT depo_id, $1, $2, $1, false FROM stok_konum WHERE id = $3 RETURNING id', [kod, 'ara_alan', yer.kabul]))!.id;
 
+  const fasonYeri = async (kod: string) => (await o().sahip.tek<{ id: number }>(
+    "INSERT INTO stok_konum (depo_id, kod, tur) SELECT depo_id, $1, 'fason' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-FSN-${kod}`, yer.kabul]))!.id;
+
   test('V1 (T21): sarf satırını stok.cikis olmadan düzeltemez; stok.cikis eklenince geçer', async () => {
     const s = await istek<{ hareketIdler: number[] }>('yonetici', 'POST', '/stok/cikis',
       { malzemeId: malzeme, konumId: yer.istasyon, miktar: '1', cikisNedeni: 'uretime_sarf', uretimEmriId: await emirKur(), aciklama: null });
@@ -422,7 +426,7 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
   test('V10-V12: Hedefi düzelt aynı hedef, teslimin kaynağı ve listede olmayan yer 400', async () => {
     const t = await yoldaGonder();
     const pasif = await pasifKonum('ORN-PASIF-T');
-    for (const [konumId, mesaj] of [[yer.istasyon, AKIS_DUZELT_AYNI_YER], [yer.depo, 'Bu yer teslimin çıktığı yer; Geri çek yeter.'], [pasif, AKIS_DUZELT_YER_YOK]] as const) {
+    for (const [konumId, mesaj] of [[yer.istasyon, AKIS_DUZELT_AYNI_YER], [yer.depo, 'Bu yer teslimin çıktığı yer; Geri çek yeter.'], [pasif, AKIS_DUZELT_YER_YOK], [await fasonYeri('T'), FASONA_ELLE_KAPALI]] as const) {
       const c = await teslimDuzelt(t.id, { eylem: 'nereye', konumId });
       assert.deepEqual([c.durum, c.govde.mesaj], [400, mesaj], String(konumId));
     }
@@ -434,7 +438,7 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
     const h = await tasi(yer.depo, yer.ara, '1');
     const pasif = await pasifKonum('ORN-PASIF-H');
     for (const [eylem, konumId, mesaj] of [['nereye', yer.depo, AKIS_DUZELT_CIKTIGI_YER], ['nereden', yer.depo, AKIS_DUZELT_AYNI_YER],
-      ['nereden', yer.ara, AKIS_DUZELT_CIKTIGI_YER], ['nereye', pasif, AKIS_DUZELT_YER_YOK]] as const) {
+      ['nereden', yer.ara, AKIS_DUZELT_CIKTIGI_YER], ['nereye', pasif, AKIS_DUZELT_YER_YOK], ['nereye', await fasonYeri('H'), FASONA_ELLE_KAPALI]] as const) {
       const c = await duzelt('yonetici', h, { eylem, konumId });
       assert.deepEqual([c.durum, c.govde.mesaj], [400, mesaj], `${eylem} ${String(konumId)}`);
     }

@@ -10,7 +10,7 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirsizFasonKalani } from '../../sevkiyat/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
-import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, kayitliFasonEngeli, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
+import { MAL_KABUL_ALANI_YOK, binde, bindenMetin, elleHedefEngeli, etiketPayiDagit, ilkGirisBirlesik, kalanAmbalajAdedi, kayitliFasonEngeli, partiEtiketi, stoklanirMi, teslimAdimiBul } from '../kurallar.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam, BelgeTablosu, HareketHam, HareketYeni } from '../sorgular.ts';
@@ -118,6 +118,13 @@ export async function aktifKonum(db: Db, id: number, alan: string) {
   const k = await sorgular.konumBul(db, id);
   if (!k) throw dogrulama('Konum bulunamadı.', alan);
   if (!k.aktif) throw gecersiz('Konum pasif; stok yazılamaz.');
+  return k;
+}
+// 4731: kişinin elle seçtiği hedef. Fason gidişi ve dönüşü hareketini kendi akışı yazar, buradan geçmez.
+export async function elleHedefKonumu(db: Db, id: number, alan: string) {
+  const k = await aktifKonum(db, id, alan);
+  const engel = elleHedefEngeli(k.tur);
+  if (engel !== null) throw dogrulama(engel, alan);
   return k;
 }
 // 4684: konuma açık iş bağlanmadan önce; aynı anda pasife alınan konuma teslim, sayım farkı ya da toplama hedefi yazılmaz.

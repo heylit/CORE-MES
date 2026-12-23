@@ -19,7 +19,7 @@ import {
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
-import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
+import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, elleHedefKonumu, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { hazirlikIstekleriniKapat, hazirlikIstekleriniKilitle, lotuKilitle } from './uretim-lotu.ts';
 import { kalanKimligi } from './teslim.ts';
 import { sarfEmriDenetle, statuler, rezerveyiAsmasin, rezerveDegistir } from './uretim.ts';
@@ -122,7 +122,7 @@ export async function tasimaYap(db: Db, kisiId: number, g: TasimaKomutu): Promis
   const hedef = Number(g.hedefKonumId);
   if (kaynak === hedef) throw dogrulama('Kaynak ve hedef konum aynı.', 'hedefKonumId');
   const kaynakKonum = await aktifKonum(db, kaynak, 'kaynakKonumId');
-  const hedefKonum = await aktifKonum(db, hedef, 'hedefKonumId');
+  const hedefKonum = await elleHedefKonumu(db, hedef, 'hedefKonumId');
   const karantina = karantinaEngeli(kaynakKonum.tur, { hedefTuru: hedefKonum.tur });
   if (karantina) throw gecersiz(karantina);
   const p = await kaynakPartisi(db, malzemeId, kaynak, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId));
@@ -286,7 +286,7 @@ export async function karantinadanBirak(db: Db, kisiId: number, g: { partiId: nu
     satirlar.push({ ...s, hedefKonumId });
   }
   for (const id of new Set(satirlar.map((s) => s.hedefKonumId).concat(g.hedefKonumId ?? []))) {
-    const hedef = await aktifKonum(db, id, 'hedefKonumId');
+    const hedef = await elleHedefKonumu(db, id, 'hedefKonumId');
     if (hedef.tur === 'karantina') throw gecersiz('Serbest bırakılan parça karantina dışında bir konuma gider.');
   }
   await siraliKilitle(db, ...satirlar.flatMap((s) => [s, { ...s, konumId: s.hedefKonumId }].map((x) => ({ ...x, partiId: g.partiId }))));
