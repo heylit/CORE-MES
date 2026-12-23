@@ -181,6 +181,14 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 4822: statülü partisiz satırda duran eksiye düşmüş emirler. Ayrılanı sıfırlanmış emir rezervlerden bulunamaz.
+export const eksiliEmirler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number; uretimEmriId: number }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT a.malzeme AS "malzemeId", a.statu AS "statuId", a.emir AS "uretimEmriId"
+       FROM (${EMIRLI_AKIS_SQL}) a
+       JOIN stok_bakiye b ON b.malzeme_id = a.malzeme AND b.konum_id = a.konum AND b.parti_id IS NULL AND b.statu_id = a.statu AND b.kalite_durumu = 'serbest' AND b.miktar < 0
+      WHERE a.parti IS NULL AND a.kalite = 'serbest' AND a.id IS NOT NULL
+      GROUP BY a.malzeme, a.konum, a.statu, a.emir HAVING sum(a.m) < 0 ORDER BY 1, 2, 3`, [malzemeIdler]);
 // 4746: emirlerin parçaları durdukları yerde (firmadaki, istasyondaki, raftaki; hurda alanı hariç). Emrin partisindeki parça bakiyeden,
 // emirsiz partideki (satın alma lotu ya da partisiz) parça emre yazılmış hareketlerin netinden okunur ve bakiyeyi aşmaz. yolda: oradan
 // çıkmış, alınmamış teslim; hedefi ayrıca yazılır.

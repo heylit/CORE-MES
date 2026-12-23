@@ -223,4 +223,35 @@ describe('teslim kutusu sorgu sayısı (gerçek PostgreSQL)', () => {
     const satir = (malzemeId: number) => ({ malzemeId, statuId: null, uretimEmriId: null });
     assert.deepEqual(await tx((db) => satirlariOlc(db, [satir(cubuk), satir(civata)])), [{ ...satir(cubuk), birim: 'kg' }, satir(civata)]);
   });
+
+  // 4822: ayrılanı sıfırlanmış, açık eksili emirler: parçası lotta durur, partisiz satırda eksidedir.
+  test('açık eksili emirler artınca bölmenin sorgu sayısı değişmez', async () => {
+    const malzemeId = await kart('hammadde');
+    const statuId = (await o().sahip.tek<{ id: number }>("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('TKS', 'OP 20', 'tks-op20', '#2F6FDE', 'HM') RETURNING id"))!.id;
+    const parti = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id) VALUES ($1, 'ORN-LOT-TKS2', $2) RETURNING id", [malzemeId, k.id]))!.id;
+    const konumId = (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [x]))!.id;
+    await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 50, now())', [malzemeId, konumId, parti, statuId]);
+    const bol = async (): Promise<[number, number]> => {
+      const [satirlar, n] = await sorguSay(async (db) => emirsizSatirlariBol(db, (await konumdakiSerbest(db, konumId)).filter((s) => s.malzemeId === malzemeId)));
+      return [satirlar.filter((s) => s.rezervPayi === true).length, n];
+    };
+    const eksiliEmir = async (): Promise<void> => {
+      const e = await emirAc(true);
+      for (const [partiId, kaynak, hedef] of [[parti, 'karar_bekliyor', 'serbest'], [null, 'serbest', 'karar_bekliyor']] as const) {
+        await o().sahip.sorgu(
+          `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu)
+             VALUES ('transfer', $1, $2, $2, 2, $3, $4, $5, $6, $7, $7, $8, $9) RETURNING id),
+           f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $3) RETURNING id)
+           INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [malzemeId, konumId, k.id, e, partiId, partiId === null ? null : 'kisi', statuId, kaynak, hedef]);
+      }
+      await o().sahip.sorgu(
+        `INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, NULL, $3, -2, now())
+         ON CONFLICT ON CONSTRAINT stok_bakiye_tek DO UPDATE SET miktar = stok_bakiye.miktar - 2`, [malzemeId, konumId, statuId]);
+    };
+    await eksiliEmir();
+    const [ilk, eksili] = await bol();
+    assert.equal(ilk, 1);
+    for (let i = 0; i < 4; i += 1) await eksiliEmir();
+    assert.deepEqual(await bol(), [5, eksili], '5 eksili emrin payı aynı sayıda sorguyla');
+  });
 });
