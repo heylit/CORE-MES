@@ -100,6 +100,13 @@ export async function sec(ne: string, l: Locator, deger: string | { label: strin
   await dokun(ne, async () => { await o.selectOption(deger); });
 }
 
+// Ekrandaki tutar: kuruşun yazılıp yazılmadığı biçimdir, karşılaştırılan sayıdır.
+export function tutarOku(ne: string, metin: string | undefined): number {
+  const n = Number(metin?.replace(/\./g, '').replace(',', '.') || NaN);
+  if (Number.isNaN(n)) throw new EskimisSenaryo(`"${ne}" okunamadı`);
+  return n;
+}
+
 export const dugme = (kok: Page | Locator, ad: string | RegExp): Locator =>
   kok.getByRole('button', typeof ad === 'string' ? { name: ad, exact: true } : { name: ad });
 

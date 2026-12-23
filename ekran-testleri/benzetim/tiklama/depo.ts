@@ -59,9 +59,12 @@ export class DepoIsleri {
   async sevkEt(emirNo: string, adet: number): Promise<void> {
     await sayfaAc(this.sayfa, '/stok?tur=sevk');
     await tikla('Sevk et', this.satirDugmesi(emirNo, 'Sevk et'), 30_000);
-    const p = await bekleGorunsun('Sevk et penceresi', this.sayfa.getByRole('dialog', { name: 'Sevk et' }));
-    await sayiyiBekle('Gidecek adet', String(adet), () => p.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
-    await yazmayiBekle('Sevk et', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Sevk et', dugme(p, 'Sevk et')));
+    // Eski sürüm adet sormaz, sevk listesini açar; kısa tur eski sürümde de aynı senaryoyu koşar (E1).
+    const acilan = await bekleGorunsun('Sevk et penceresi', this.sayfa.getByRole('dialog', { name: /^(Sevk et|Depo sevk)$/ }));
+    const sorar = await acilan.getByRole('textbox', { name: /Gidecek adet/ }).count() > 0;
+    if (sorar) await sayiyiBekle('Gidecek adet', String(adet), () => acilan.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
+    const cikis = sorar ? dugme(acilan, 'Sevk et') : dugme(acilan.locator('tr').filter({ hasText: emirNo }), 'Çıkışı yap');
+    await yazmayiBekle('Sevk et', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Sevk et', cikis));
   }
 
   async fasondanKabul(emirNo: string, adet: number): Promise<void> {

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, tikla, yaz, yazmayiBekle } from './ekran.ts';
+import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, tikla, tutarOku, yaz, yazmayiBekle } from './ekran.ts';
 import { alan } from '../senaryolar/uretim.ts';
 
 const kimlik = (g: unknown, ne: string): number => {
@@ -37,7 +37,7 @@ export class Siparis {
   }
 
   // Tek kalemli siparişin ekrandaki sevk durumu ve KDV dahil tutarı.
-  async durum(siparisId: number): Promise<{ sevkEdilen: number; kalan: number; tutar: string; fatura: string }> {
+  async durum(siparisId: number): Promise<{ sevkEdilen: number; kalan: number; tutar: number; fatura: string }> {
     await sayfaAc(this.sayfa, `/siparisler/${String(siparisId)}`);
     const tablo = await bekleGorunsun('Sipariş kalemleri', this.sayfa.locator('table').filter({ has: this.sayfa.getByRole('columnheader', { name: /^Sevk edilen/ }) }), 30_000);
     const hucreler = await tablo.evaluate((t) => {
@@ -50,7 +50,7 @@ export class Siparis {
     const metin = (await this.sayfa.locator('main').innerText()).replace(/\s+/g, ' ');
     return {
       sevkEdilen: Number(sevkEdilen), kalan: Number(kalan),
-      tutar: /Genel toplam ([\d.,]+)/.exec(metin)?.[1] ?? 'okunamadı', fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/i.exec(metin)?.[1] ?? 'okunamadı',
+      tutar: tutarOku('Genel toplam', /Genel toplam ([\d.,]+)/.exec(metin)?.[1]), fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/i.exec(metin)?.[1] ?? 'okunamadı',
     };
   }
 }

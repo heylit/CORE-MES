@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, sec, tikla, yaz, yazmayiBekle } from './ekran.ts';
+import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, sec, tikla, tutarOku, yaz, yazmayiBekle } from './ekran.ts';
 
 // Finans ve Muhasebe: muhasebecinin satış faturasını kaydettiği pencere.
 export class Muhasebe {
@@ -18,7 +18,7 @@ export class Muhasebe {
   }
 
   // Tutar KDV hariç yazılır; ekranın hesapladığı KDV dahil tutar döner. Firma senaryonun kendisinindir, tek siparişi ve tek sevki vardır.
-  async satisFaturasi(firmaAd: string, tutar: number): Promise<string> {
+  async satisFaturasi(firmaAd: string, tutar: number): Promise<number> {
     await sayfaAc(this.sayfa, '/finans');
     await tikla('Satış', dugme(this.sayfa, 'Satış'), 30_000);
     const p = await bekleGorunsun('Satış yaptım penceresi', this.sayfa.getByRole('dialog', { name: 'Satış yaptım' }));
@@ -26,9 +26,9 @@ export class Muhasebe {
     await this.sayfa.keyboard.press('Tab');
     await this.bagliyiSec('Sipariş (isteğe bağlı)');
     await this.bagliyiSec('Sevk (isteğe bağlı)');
-    await yaz('Tutar (KDV hariç) *', p.getByLabel('Tutar (KDV hariç) *'), String(tutar));
+    await yaz('Tutar (KDV hariç) *', p.getByLabel(/^Tutar( \(KDV hariç\))? \*/), String(tutar));
     const ozet = await (await bekleGorunsun('KDV dahil tutar', p.getByText(/KDV dahil ₺/))).innerText();
     await yazmayiBekle('Satışı kaydet', this.sayfa, /\/finans\/belgeler\/ekle$/, () => tikla('Satışı kaydet', dugme(p, 'Satışı kaydet')));
-    return /KDV dahil ₺([\d.,]+)/.exec(ozet)?.[1] ?? ozet;
+    return tutarOku('KDV dahil tutar', /KDV dahil ₺([\d.,]+)/.exec(ozet)?.[1]);
   }
 }
