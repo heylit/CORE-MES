@@ -61,7 +61,7 @@ describe('3574-2a tahmin ve gövde', () => {
     expect(degisiklikHatalari(t)).toEqual([]);
     const g = degisiklikGovdesi(t);
     expect(g.satirlar.map((s) => [s.kalemId, s.miktar, s.birimFiyat, s.iptal])).toEqual([['k1', '10', '10', false], ['k2', '4', '5', true]]);
-    expect(g.baslik).toEqual({ vadeGun: 30, kdvOrani: null, teslimYeri: '', tedarikciNotu: '', icNot: '' });
+    expect(g.baslik).toEqual({ vadeGun: 30, kdvOrani: null, teslimYeri: '', teslimSekli: '', tedarikciNotu: '', icNot: '' });
   });
 });
 

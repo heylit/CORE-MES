@@ -12,8 +12,9 @@ import { zamanMetni } from './gorunum.ts';
 type EmirHareketi = EmirFisleriCevabi['hareketler'][number];
 type MrpSatiri = MrpIhtiyaciCevabi['satirlar'][number];
 
-const TURLER = ['uretim_girisi', 'fire', 'sarf', 'ambar', 'teslim', 'rezerve'] as const satisfies readonly EmirFisKarti[];
+const TURLER = ['uretim_girisi', 'fire', 'sarf', 'ambar', 'teslim', 'devreye', 'rezerve'] as const satisfies readonly EmirFisKarti[];
 const TUR: Record<EmirFisKarti, { ad: string; simge: SimgeAdi }> = {
+  devreye: { ad: 'Devreye alma', simge: 'upload' },
   uretim_girisi: { ad: 'Üretimden giriş', simge: 'pallet' },
   fire: { ad: 'Fire', simge: 'fire' },
   sarf: { ad: 'Sarf', simge: 'box' },
@@ -187,7 +188,7 @@ export function EmirFisleri({ emirId, emirNo, mrpGorur }: { emirId: number; emir
               arama: { deger: arama, degistir: setArama, etiket: 'Hareketlerde ara', yerTutucu: 'Malzeme, lot, fiş, kaynak' },
               suzgec: {
                 etiket: 'Fiş türü', secili: tur, sec: setTur,
-                secenekler: [{ deger: 'hepsi', baslik: 'Hepsi' }, ...TURLER.map((t) => ({ deger: t, baslik: TUR[t].ad, simge: TUR[t].simge }))],
+                secenekler: [{ deger: 'hepsi', baslik: 'Hepsi' }, ...TURLER.filter((t) => t !== 'devreye' || kartlar.some((k) => k.tur === t)).map((t) => ({ deger: t, baslik: TUR[t].ad, simge: TUR[t].simge }))],
               },
               csv: { ad: `${emirNo}-hareketler`, satirlar: gorunen },
             }} />

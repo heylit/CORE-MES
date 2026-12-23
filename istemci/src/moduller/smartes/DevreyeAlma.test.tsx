@@ -6,17 +6,19 @@ import type { DevreyeAdimi, DevreyeAraParca, DevreyeGirdisi, DevreyeListeSatiri,
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { DevreyeAlma } from './DevreyeAlma.tsx';
 import { DevreyeAlmaEmri } from './DevreyeAlmaEmri.tsx';
-import { farkSorgusu, gecerliAdet, secimiDegistir } from './devreye-alma.ts';
+import { DevreyeKayitlari } from './DevreyeKayitlari.tsx';
+import { BOS_SECIM, farkiDegistir, gecerliAdet, girdiyiDegistir, kayitSatirlari, oniDegistir, sayimSonucu, secimSorgusu, yazGovdesi, yazmaEngeli, yazmaOzeti } from './devreye-alma.ts';
 
-const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, engel: null };
+const SATIR: DevreyeListeSatiri = { uretimEmriId: 7, emirNo: 'ORN-00007', smartesNo: 'ORN-S7', urunKod: 'ORN-DZ-1', urunAd: 'ORN flanş', fark: 25, gecmis: 100, kalan: false, engel: null };
 const ADIM: DevreyeAdimi = { isEmriId: 71, opNo: 10, ad: 'Torna', smartes: 100, core: 100, bekleyen: 0, fark: 0, reddedilen: 0, secilen: 0, engel: null };
 const GIRDI: DevreyeGirdisi = {
-  isEmriId: 71, opNo: 10, adimAd: 'Torna', malzemeId: 3, kod: 'ORN-HM-1', ad: 'ORN çubuk', birim: 'kg', adet: 100, ihtiyac: '100', verilen: '12.5', miktar: '87.5',
-  kaynaklar: [{ konumId: 4, konum: 'ORN zemin', partiId: 9, lotNo: 'ORN-L1', miktar: '80', eldeki: '80' }], eksik: '7.5', sonSayim: null, acilisGirisi: '2026-12-01T06:00:00Z', engel: null,
+  isEmriId: 71, opNo: 10, adimAd: 'Torna', malzemeId: 3, kod: 'ORN-HM-1', ad: 'ORN çubuk', birim: 'kg', onerilen: 100, adet: 100, ihtiyac: '100', verilen: '12.5', miktar: '87.5',
+  kaynaklar: [{ konumId: 4, konum: 'ORN zemin', partiId: 9, lotNo: 'ORN-L1', miktar: '80', eldeki: '80' }], 
+  adaylar: [{ konumId: 4, konum: 'ORN zemin', partiId: 9, lotNo: 'ORN-L1', eldeki: '80' }, { konumId: 6, konum: 'ORN raf', partiId: null, lotNo: null, eldeki: '40' }], eksik: '7.5', sonSayim: null, acilisGirisi: '2026-12-01T06:00:00Z', engel: null,
 };
 const ON: DevreyeAraParca = {
   isEmriId: 72, opNo: 20, adimAd: 'Freze', oncekiOpNo: 10, fason: false, malzemeId: 3, kod: 'ORN-HM-1', ad: 'ORN çubuk', birim: 'adet', statuAd: 'OP 10 Torna sonrası',
-  yon: 'fazla', adet: 25, miktar: '25', olmali: 15, var: 40, konum: null, kaynaklar: [{ konumId: 5, konum: 'ORN freze', partiId: 8, lotNo: null, miktar: '25', eldeki: '40' }],
+  yon: 'fazla', onerilen: 25, adet: 25, miktar: '25', olmali: 15, var: 40, konum: null, kaynaklar: [{ konumId: 5, konum: 'ORN freze', partiId: 8, lotNo: null, miktar: '25', eldeki: '40' }],
   yetmeyen: null, uyarilar: [], engel: null,
 };
 const ONIZLEME: DevreyeOnizlemesi = {
@@ -27,16 +29,20 @@ const ONIZLEME: DevreyeOnizlemesi = {
   ],
   girdiler: [GIRDI], araParcalar: [ON, { ...ON, isEmriId: 73, opNo: 30, oncekiOpNo: 20, statuAd: null, yon: 'eksik', var: 40, olmali: 65, konum: 'ORN torna', kaynaklar: [] }],
   bitmis: { isEmriId: 73, opNo: 30, adimAd: 'Torna', adet: 20, malzemeId: 6, kod: 'ORN-DZ-1', ad: 'ORN flanş', birim: 'adet' },
+  ozet: 'a'.repeat(64),
 };
+const TAMAM: DevreyeOnizlemesi = { ...ONIZLEME, girdiler: [{ ...GIRDI, eksik: null }] };
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizlemesi; durum?: number } = {}) {
-  const cagrilar: { yol: string; yontem: string }[] = [];
+function sunucu(g: { satirlar?: DevreyeListeSatiri[]; onizleme?: DevreyeOnizlemesi; durum?: number; yaz?: Response; sayim?: () => Response } = {}) {
+  const cagrilar: { yol: string; yontem: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
-    cagrilar.push({ yol, yontem: secenek?.method ?? 'GET' });
+    cagrilar.push({ yol, yontem: secenek?.method ?? 'GET', govde: typeof secenek?.body === 'string' ? JSON.parse(secenek.body) : null });
     if (g.durum !== undefined) return json(g.durum, { kod: 'YETKI_YOK', mesaj: 'Devreye almayı yalnız yönetici yapar.' });
     if (yol.startsWith('/smartes/devreye-alma?')) return json(200, { satirlar: g.satirlar ?? [SATIR], toplam: (g.satirlar ?? [SATIR]).length, sayfa: 1, sayfaBoyu: 50 });
+    if (yol.endsWith('/yaz')) return g.yaz ?? json(200, { id: 3 });
+    if (yol.endsWith('/sayimlari-dene')) return g.sayim?.() ?? json(200, { toplam: 0, yazilan: 0, bekleyen: 0, nedenler: [] });
     return json(200, g.onizleme ?? ONIZLEME);
   }));
   return cagrilar;
@@ -50,11 +56,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Devreye alma listesi (4760)', () => {
   it('emir, fark ve engel nedeni görünür; emir önizlemeyi açar; arama sunucuya gider', async () => {
-    const cagrilar = sunucu({ satirlar: [SATIR, { ...SATIR, uretimEmriId: 8, emirNo: 'ORN-00008', engel: 'ORN engel' }] });
+    const cagrilar = sunucu({ satirlar: [SATIR, { ...SATIR, uretimEmriId: 8, emirNo: 'ORN-00008', engel: 'ORN engel' }, { ...SATIR, uretimEmriId: 9, emirNo: 'ORN-00009', kalan: true }] });
     ac('/smartes/devreye-alma');
     const tablo = await screen.findByRole('table', { name: 'Devreye alınacak emirler' });
     expect(within(tablo).getByText('ORN engel')).toBeTruthy();
-    expect(within(tablo).getAllByText('Hazır')).toHaveLength(1);
+    for (const durum of ['Hazır', 'Bekliyor', 'Kalanı var']) expect(within(tablo).getAllByText(durum)).toHaveLength(1);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Emir ya da SmartES no ara' }), { target: { value: ' orn-s7 ' } });
     await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma?sayfa=1&ara=orn-s7'); });
     fireEvent.click(within(await screen.findByRole('table')).getByRole('link', { name: 'ORN-00007' }));
@@ -73,7 +79,7 @@ describe('Devreye alma listesi (4760)', () => {
 });
 
 describe('Devreye alma önizlemesi (4760)', () => {
-  it('dört bölüm sunucunun hesabını gösterir; yalnız okur', async () => {
+  it('dört bölüm sunucunun hesabını gösterir; açmak yalnız okur', async () => {
     const cagrilar = sunucu();
     ac('/smartes/devreye-alma/7');
     const metin = async (ad: string) => (await screen.findByRole('table', { name: ad })).textContent ?? '';
@@ -83,23 +89,111 @@ describe('Devreye alma önizlemesi (4760)', () => {
     const on = await metin('Adımların önündeki parça');
     for (const m of ['25 parça düşer', '25 adet · ORN freze', '25 parça girer · ORN torna', 'OP 20 çıktısı']) expect(on).toContain(m);
     expect(screen.getByText(/OP 30 Torna adımından 20 parça bitmiş/)).toBeTruthy();
-    expect(screen.getByText(/hiçbir şey yazılmaz/)).toBeTruthy();
+    expect(screen.getByText(/Onaylamadan adetlere ve stoğa hiçbir şey yazılmaz/)).toBeTruthy();
     expect(cagrilar.every((c) => c.yontem === 'GET')).toBe(true);
     expect(cagrilar.map((c) => c.yol)).toEqual(['/smartes/devreye-alma/7']);
   });
 
-  it('yalnız yazılabilir fark seçilir; azaltılan adet ve kaldırılan işaret sunucuda yeniden hesaplanır; farkı aşan adet gitmez', async () => {
-    const cagrilar = sunucu();
+  it('satır seçimi: yazılabilen satır işaretlenir; azaltılan adet, çıkarılan satır ve seçilen yer sunucuda yeniden hesaplanır; hatalı adet gitmez ve yazmayı durdurur', async () => {
+    const cagrilar = sunucu({ onizleme: TAMAM });
+    const son = (yol: string) => waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe(`/smartes/devreye-alma/7${yol}`); });
     ac('/smartes/devreye-alma/7');
     const isaretler = await screen.findAllByRole('checkbox');
-    expect(isaretler.map((x) => x.getAttribute('aria-label'))).toEqual(['OP 20 Freze: farkı hesaba kat']);
-    fireEvent.change(screen.getByRole('textbox', { name: 'OP 20 adet' }), { target: { value: '26' } });
+    expect(isaretler.map((x) => x.getAttribute('aria-label'))).toEqual([
+      'OP 20 Freze: farkı hesaba kat', 'OP 10 ORN-HM-1 ORN çubuk: hesaba kat', 'OP 20 önü, OP 10 çıktısı: hesaba kat', 'OP 30 önü, OP 20 çıktısı: hesaba kat',
+    ]);
+    const kutu = (ad: string) => screen.getByRole<HTMLInputElement>('textbox', { name: ad });
+    fireEvent.change(kutu('OP 20 adet'), { target: { value: '26' } });
     expect(await screen.findByText('1 ile 25 arasında olmalı.')).toBeTruthy();
+    expect(screen.getByText('Hatalı adedi düzeltin.')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' }).disabled).toBe(true);
+    fireEvent.change(kutu('OP 20 adet'), { target: { value: '10' } });
+    await son('?farklar=72:10');
+    expect(screen.queryByText('Hatalı adedi düzeltin.')).toBeNull();
+    fireEvent.change(kutu('OP 10 hammadde adedi'), { target: { value: '60' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'OP 10 alınacak yer' }), { target: { value: '6:0' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'OP 20 önü, OP 10 çıktısı: hesaba kat' }));
+    await son('?farklar=72:10&girdiler=71:3:60:6:0&onler=72:10:0');
+    expect(screen.queryByRole('textbox', { name: 'OP 20 ara parça adedi' })).toBeNull();
+    // Fark değişince stok önerisi de değişir: eski öneriye göre seçilenler bırakılır.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'OP 20 Freze: farkı hesaba kat' }));
+    await son('?farklar=');
+    await waitFor(() => { expect(kutu('OP 10 hammadde adedi').value).toBe('100'); });
+    expect(cagrilar.some((c) => c.yol.includes('26') || c.yontem !== 'GET')).toBe(false);
+  });
+
+  it('hesaplanamayan ara parçada (birleşme) adedi kişi yazar', async () => {
+    const cagrilar = sunucu({ onizleme: { ...TAMAM, araParcalar: [{ ...ON, yon: 'eksik', onerilen: null, adet: null, miktar: null, olmali: null, kaynaklar: [], uyarilar: ['ORN birleşme'] }] } });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'OP 20 önü, OP 10 çıktısı: hesaba kat' }));
+    expect(screen.getByText('En az 1 olmalı.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'OP 20 ara parça adedi' }), { target: { value: '12' } });
+    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma/7?onler=72:10:12'); });
+  });
+
+  it('seçim yeniden hesaplanırken yazılamaz; hesap gelince yazılır', async () => {
+    sunucu({ onizleme: TAMAM });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('radio', { name: /hâlâ duruyor, düş/ }));
+    const dugme = screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' });
+    expect(dugme.disabled).toBe(false);
+    let bitir = (_: Response): void => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { bitir = r; })));
     fireEvent.change(screen.getByRole('textbox', { name: 'OP 20 adet' }), { target: { value: '10' } });
-    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma/7?farklar=72:10'); });
-    fireEvent.click(await screen.findByRole('checkbox'));
-    await waitFor(() => { expect(cagrilar.at(-1)?.yol).toBe('/smartes/devreye-alma/7?farklar='); });
-    expect(cagrilar.some((c) => c.yol.includes('26'))).toBe(false);
+    await waitFor(() => { expect(vi.mocked(fetch)).toHaveBeenCalled(); });
+    expect(dugme.disabled).toBe(true);
+    bitir(json(200, TAMAM));
+    await waitFor(() => { expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' }).disabled).toBe(false); });
+  });
+
+  it('hammadde sorusu cevaplanmadan yazılmaz; pencere yazılacakları düz cümleyle söyler, gerekçe ister; yazınca bekleyen sayımlar denenir', async () => {
+    const cevaplar = [json(200, { toplam: 20, yazilan: 18, bekleyen: 2, nedenler: [{ neden: 'ORN girdi yok', sayi: 2 }] }), json(200, { toplam: 2, yazilan: 2, bekleyen: 0, nedenler: [] })];
+    const cagrilar = sunucu({ onizleme: TAMAM, sayim: () => cevaplar.shift()! });
+    const yazilan = () => cagrilar.filter((c) => c.yontem === 'POST');
+    ac('/smartes/devreye-alma/7');
+    const dugme = await screen.findByRole<HTMLButtonElement>('button', { name: 'Onayla ve yaz' });
+    expect(screen.getAllByRole<HTMLInputElement>('radio').map((r) => r.checked)).toEqual([false, false]);
+    expect(dugme.disabled).toBe(true);
+    expect(screen.getByText('Hammadde sorusunu cevaplayın.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /hâlâ duruyor, düş/ }));
+    fireEvent.click(dugme);
+    const pencere = within(await screen.findByRole('dialog'));
+    for (const m of ['OP 20 adedine 25 eklenecek.', '87,5 kg ORN-HM-1 ORN çubuk stoktan düşülecek (OP 10, 100 adet).', 'OP 20 önünden 25 fazla ara parça düşülecek.', 'ORN torna istasyonuna 25 ara parça girecek (OP 30 önü).']) {
+      expect(pencere.getByText(m)).toBeTruthy();
+    }
+    fireEvent.click(pencere.getByRole('button', { name: 'Yaz' }));
+    expect(await pencere.findByText('Gerekçe yazın.')).toBeTruthy();
+    expect(yazilan()).toEqual([]);
+    fireEvent.change(pencere.getByRole('textbox', { name: /Gerekçe/ }), { target: { value: ' ORN gerekçe ' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Yaz' }));
+    expect(await screen.findByText(/Bekleyen 20 SmartES kaydından 18 tanesi yazıldı, 2 tanesi bekliyor/)).toBeTruthy();
+    expect(screen.getByText('2 kayıt: ORN girdi yok')).toBeTruthy();
+    // Az önce yazan kişiye "hiçbir şey yazılmaz" denmez.
+    expect(screen.queryByText(/Bu bir önizlemedir/)).toBeNull();
+    expect(screen.getByText(/yazdıktan sonra kalanın önizlemesidir/)).toBeTruthy();
+    expect(yazilan()).toEqual([
+      { yol: '/smartes/devreye-alma/7/yaz', yontem: 'POST', govde: { farklar: '72:25', girdiler: '', onler: '', ozet: 'a'.repeat(64), hammadde: 'dus', gerekce: 'ORN gerekçe' } },
+      { yol: '/smartes/devreye-alma/7/sayimlari-dene', yontem: 'POST', govde: {} },
+    ]);
+    // Yazınca seçim ve cevap sıfırlanır: ikinci devreye alma eski cevapla yazılmaz.
+    expect(screen.getAllByRole<HTMLInputElement>('radio').some((r) => r.checked)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByText(/bekleyen kalmadı/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
+  });
+
+  it('arada sayı değiştiyse sunucunun iletisi görünür, liste yeniden okunur, sayım denenmez', async () => {
+    const cagrilar = sunucu({ onizleme: TAMAM, yaz: json(409, { kod: 'DEVREYE_DEGISTI', mesaj: 'Liste değişti, yeniden bakın.' }) });
+    ac('/smartes/devreye-alma/7');
+    fireEvent.click(await screen.findByRole('radio', { name: /zaten eksik; düşme/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Onayla ve yaz' }));
+    const pencere = within(await screen.findByRole('dialog'));
+    expect(pencere.getByText('ORN-HM-1 ORN çubuk düşülmeyecek; OP 10 için 100 adet bir daha önerilmeyecek.')).toBeTruthy();
+    fireEvent.change(pencere.getByRole('textbox', { name: /Gerekçe/ }), { target: { value: 'ORN' } });
+    fireEvent.click(pencere.getByRole('button', { name: 'Yaz' }));
+    expect(await screen.findByText('Liste değişti, yeniden bakın.')).toBeTruthy();
+    await waitFor(() => { expect(cagrilar.at(-1)).toEqual({ yol: '/smartes/devreye-alma/7', yontem: 'GET', govde: null }); });
+    expect(cagrilar.some((c) => c.yol.endsWith('/sayimlari-dene'))).toBe(false);
   });
 
   it('emir hesaplanamıyorsa neden görünür, stok bölümleri çıkmaz', async () => {
@@ -109,12 +203,48 @@ describe('Devreye alma önizlemesi (4760)', () => {
     expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 
-  it('fark seçimi: ilk değişiklik ekrandaki öbür adetleri korur, 0 olan gitmez; adet 0 ile fark arasındadır', () => {
+  it('seçim: ilk değişiklik ekrandaki öbür adetleri korur, 0 olan fark gitmez, çıkarılan stok satırı 0 gider; adet 1 ile sınır arasındadır', () => {
     const adimlar = [{ ...ADIM, fark: 8, secilen: 8 }, { ...ADIM, isEmriId: 72, fark: 25, secilen: 25 }, { ...ADIM, isEmriId: 73, fark: -3 }];
-    const s = secimiDegistir(null, adimlar, 72, 10);
-    expect(farkSorgusu(s)).toBe('?farklar=71:8,72:10');
-    expect(farkSorgusu(secimiDegistir(s, adimlar, 71, 0))).toBe('?farklar=72:10');
-    expect(farkSorgusu(null)).toBe('');
-    expect(['0', '25', '26', '-1', '1.5', ''].map((x) => gecerliAdet(x, 25))).toEqual([0, 25, null, null, null, null]);
+    const s = farkiDegistir(BOS_SECIM, adimlar, 72, 10);
+    expect(secimSorgusu(s)).toBe('?farklar=71:8,72:10');
+    expect(secimSorgusu(farkiDegistir(s, adimlar, 71, 0))).toBe('?farklar=72:10');
+    expect(secimSorgusu(BOS_SECIM)).toBe('');
+    expect(secimSorgusu(oniDegistir(girdiyiDegistir(BOS_SECIM, '71:3', { adet: 0, yer: null }), '72:10', 4))).toBe('?girdiler=71:3:0&onler=72:10:4');
+    expect(['0', '25', '26', '-1', '1.5', ''].map((x) => gecerliAdet(x, 25))).toEqual([null, 25, null, null, null, null]);
+    expect(gecerliAdet('9999', null)).toBe(9999);
+    const azaltilmis = { ...TAMAM, adimlar: [{ ...ADIM, fark: 8, secilen: 0 }, { ...ADIM, isEmriId: 72, fark: 25, secilen: 10 }] };
+    expect(yazGovdesi(azaltilmis, s, 'dus', 'ORN')).toMatchObject({ farklar: '72:10', girdiler: '', onler: '', hammadde: 'dus' });
+  });
+
+  it('yazma engeli: yetmeyen hammadde yalnız düşülecekse, yetmeyen fazla parça her zaman durdurur; seçilen yoksa yazılmaz', () => {
+    expect(yazmaEngeli(ONIZLEME, 'dus')).toBe('OP 10 hammaddesi yetmiyor: 7,5 kg eksik. Adedi azaltın ya da satırı çıkarın.');
+    expect(yazmaEngeli(ONIZLEME, 'dusme')).toBeNull();
+    expect(yazmaEngeli({ ...TAMAM, araParcalar: [{ ...ON, yetmeyen: '3' }] }, 'dus')).toContain('3 adet eksik');
+    const bos = { ...TAMAM, adimlar: [ADIM], girdiler: [{ ...GIRDI, adet: 0 }], araParcalar: [{ ...ON, adet: 0 }] };
+    expect(yazmaEngeli(bos, null)).toBe('Yazılacak satır yok.');
+    expect(yazmaOzeti(bos, null)).toEqual([]);
+    expect(yazmaEngeli({ ...bos, adimlar: [{ ...ADIM, secilen: 1 }] }, null)).toBeNull();
+    expect(sayimSonucu({ toplam: 0, yazilan: 0, bekleyen: 0, nedenler: [] })).toBe('Yazılmayı bekleyen SmartES sayımı yok.');
+  });
+});
+
+describe('Emrin devreye alma kayıtları (4760)', () => {
+  const satir = { opNo: 20, oncekiOpNo: 10, adet: 25, miktar: '12.5', malzeme: 'ORN-HM-1', birim: 'kg' };
+  const kayit = { id: 3, zaman: '2026-12-23T08:00:00Z', kisiAd: 'Örnek Kişi', gerekce: 'ORN gerekçe', hammadde: 'dus' as const,
+    satirlar: [{ ...satir, tur: 'fark' as const }, { ...satir, tur: 'girdi' as const }, { ...satir, tur: 'eksik' as const }, { ...satir, tur: 'fazla' as const }] };
+  const goster = (kayitlar: unknown[]) => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { kayitlar })));
+    return render(<QueryClientProvider client={new QueryClient()}><DevreyeKayitlari emirId={7} /></QueryClientProvider>);
+  };
+  it('kim, ne zaman, gerekçe ve ne yazıldığı görünür; düşülmeyen hammadde öyle söylenir', async () => {
+    goster([kayit]);
+    const metin = (await screen.findByRole('table', { name: 'Devreye almalar' })).textContent ?? '';
+    for (const m of ['Örnek Kişi', 'ORN gerekçe', 'OP 20 adedine 25 eklendi.', '25 adet için 12,5 kg ORN-HM-1 düşüldü', 'OP 20 önüne 25 ara parça girdi.', 'OP 20 önünden 25 ara parça düşüldü.']) expect(metin).toContain(m);
+    expect(kayitSatirlari({ ...kayit, hammadde: 'dusme', satirlar: [{ ...satir, tur: 'girdi' }] })).toEqual(['OP 20: 25 adetlik hammadde düşülmedi (depo sayılmış).']);
+  });
+  it('devreye alınmamış emirde bölüm çıkmaz', async () => {
+    const { container } = goster([]);
+    await waitFor(() => { expect(vi.mocked(fetch)).toHaveBeenCalled(); });
+    expect(container.textContent).toBe('');
   });
 });

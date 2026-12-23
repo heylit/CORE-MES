@@ -372,3 +372,169 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(within(alt).queryAllByRole('button').filter((b) => /eksi bir|Toplu giriş/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))).toEqual([]);
   }, 40000);
 });
+
+// 4773: önizleme açıkken alttaki düğmeler seçilen işe değil ekrandaki işe yazar; hangi iş olduğu düğmelerin üstünde yazar.
+describe('4773 önizlemede düğmelerin yazdığı iş', () => {
+  const A = { ...paket(1), part: 'Deneme flanş' };
+  const B = { ...paket(2), part: 'Deneme kapak' };
+  const satir = () => document.querySelector<HTMLElement>('.tc-ik-yazilan');
+  const eylemler = () => within(screen.getByRole('group', { name: 'İş eylemleri' }));
+  const alt = () => document.querySelector<HTMLElement>('.tc-ay1-alt')!;
+  const onizle = async (p: { no: string; part: string }) => {
+    await sekme('İşler');
+    fireEvent.click(await waitFor(() => { const b = screen.getAllByRole('button').find((x) => x.closest('.tc-ay1-gorunum') && (x.textContent ?? '').includes(p.no)); expect(b).toBeTruthy(); return b!; }, { timeout: 10000 }));
+    return screen.findByRole('region', { name: `Önizleme: ${p.part}` }, { timeout: 10000 });
+  };
+  const perms = (...izinler: string[]): Belge => ({ kimlik: 'perms', surum: 1, govde: { v: { operator: izinler } } });
+  const istasyon = (t: string) => ({ wcs: TESIS.wcs, sts: [{ ...TESIS.sts[0]!, t }], mcs: [] });
+
+  it('satır ekrandaki işin adını, no\'sunu ve operasyonunu yazar, seçileninkini yazmaz; düğmelerden önce durur; önizleme yokken yok', async () => {
+    kur([A, B], [], { results: [sonuc(A, 'running', 0)] });
+    await waitFor(() => { expect(eylemler().getByRole('button', { name: 'İyi +1' })).toBeTruthy(); }, { timeout: 10000 });
+    expect(satir()).toBeNull();
+    await onizle(B);
+    for (const yazi of ['Deneme flanş', 'UE-TEL-1', 'Op 10 · Torna']) expect(within(satir()!).getByText(yazi)).toBeTruthy();
+    expect(satir()!.textContent).not.toMatch(/kapak|UE-TEL-2|Op 20/);
+    expect([...alt().children].indexOf(satir()!)).toBe(0);
+    expect(alt().children[1]).toBe(screen.getByRole('group', { name: 'İş eylemleri' }));
+  }, 40000);
+
+  it('iki işin adı ve operasyonu aynıyken satır emir no ile ayırır', async () => {
+    const [x, y] = [{ ...paket(1), op: 'Op 10 · Torna' }, { ...paket(2), op: 'Op 10 · Torna' }];
+    kur([x, y], [], { results: [sonuc(x, 'running', 0)] });
+    await onizle(y);
+    expect(within(satir()!).getByText('UE-TEL-1')).toBeTruthy();
+    expect(within(satir()!).queryByText('UE-TEL-2')).toBeNull();
+  }, 40000);
+
+  it('önizleme açıkken İyi +1, Hurda +1 ve Durdur satırdaki işe yazar', async () => {
+    const istekler = kur([A, B], [{ kimlik: 'reasons', surum: 1, govde: { v: [{ code: 'D-01', l: 'Malzeme bekleniyor', i: 'truck', cat: 'u' }] } },
+      { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }], { results: [sonuc(A, 'running', 0)] });
+    await onizle(B);
+    fireEvent.click(eylemler().getByRole('button', { name: 'İyi +1' }));
+    await waitFor(() => { expect(sayimlar(istekler).map((x) => x.pkgId)).toEqual([A.id]); }, { timeout: 10000 });
+    fireEvent.click(eylemler().getByRole('button', { name: 'Hurda +1' }));
+    const hurda = await screen.findByRole('dialog', { name: 'Hurda nedeni?' }, { timeout: 10000 });
+    fireEvent.click(within(hurda).getByRole('button', { name: /Takım kırılması/ }));
+    await waitFor(() => { expect(sayimlar(istekler).map((x) => x.pkgId)).toEqual([A.id, A.id]); }, { timeout: 10000 });
+    fireEvent.click(eylemler().getByRole('button', { name: 'Durdur' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Neden durdu?' })).getByRole('button', { name: /Malzeme bekleniyor/ }));
+    await waitFor(() => { expect(olaylar(istekler).filter((e) => e.state === 'stopped')).toMatchObject([{ pkgId: A.id }]); }, { timeout: 10000 });
+    expect(olaylar(istekler).some((e) => (e as { pkgId?: string }).pkgId === B.id)).toBe(false);
+  }, 40000);
+
+  it('önizleme açıkken Bitir satırdaki işi bitirir', async () => {
+    const istekler = kur([A, B], [], { results: [sonuc(A, 'running', 10)] });
+    await onizle(B);
+    const bitir = eylemler().getByRole('button', { name: /işi bitir/ });
+    fireEvent.click(bitir);
+    fireEvent.click(bitir);
+    await waitFor(() => { expect(olaylar(istekler).filter((e) => e.state === 'done')).toMatchObject([{ pkgId: A.id }]); }, { timeout: 10000 });
+  }, 40000);
+
+  it.each([['queued', /İşi Başlat/], ['paused', /Devam Et/], ['stopped', /Yeniden Başlat/]] as const)('ekrandaki iş %s: satır var, düğme satırdaki işi başlatır', async (durum, dugme) => {
+    const istekler = kur([A, B], [], { results: [sonuc(A, durum, 1)] });
+    await onizle(B);
+    expect(within(satir()!).getByText('UE-TEL-1')).toBeTruthy();
+    fireEvent.click(eylemler().getByRole('button', { name: dugme }));
+    await waitFor(() => { expect(olaylar(istekler).filter((e) => e.state === 'running')).toMatchObject([{ pkgId: A.id }]); }, { timeout: 10000 });
+  }, 40000);
+
+  it('Dön ve Bu işe geç sonrası satır kalkar', async () => {
+    kur([A, B]);
+    fireEvent.click(within(await onizle(B)).getByRole('button', { name: 'Ekrandakine dön' }));
+    expect(satir()).toBeNull();
+    fireEvent.click(within(await onizle(B)).getByRole('button', { name: 'Bu işe geç' }));
+    await waitFor(() => { expect(screen.getByRole('button', { name: /^Aktif iş: Deneme kapak/ })).toBeTruthy(); }, { timeout: 10000 });
+    expect(satir()).toBeNull();
+  }, 40000);
+
+  it('seçilen iş istasyondan kalkınca önizlemeyle birlikte satır da kalkar', async () => {
+    let kalkti = false;
+    kur([A, B], [], { uclar: (adres) => (kalkti && /\/arkon\/belgeler\/pkgs(\?|$)/.test(adres)
+      ? new Response(JSON.stringify({ belgeler: [{ kimlik: A.id, surum: 1, govde: A }] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : null) });
+    await onizle(B);
+    expect(satir()).not.toBeNull();
+    kalkti = true;
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      kanal.postMessage({ type: 'pkg', machine: 'IST-1', id: A.id, no: A.no, rev: 'A', version: 2, mid: 'kalkti-4773' });
+      await waitFor(() => { expect(screen.queryByRole('region', { name: 'Önizleme: Deneme kapak' })).toBeNull(); }, { timeout: 10000 });
+    } finally {
+      kanal.close();
+    }
+    expect(satir()).toBeNull();
+    expect(screen.getByRole('button', { name: /^Aktif iş: Deneme flanş/ })).toBeTruthy();
+  }, 40000);
+
+  it('Rota ve İşler\'de satır şimdiki iş çubuğunun üstünde; çubuktaki +1 satırdaki işe yazar', async () => {
+    const istekler = kur([A, B], [], { results: [sonuc(A, 'running', 0)] });
+    await onizle(B);
+    for (const ad of ['Rota', 'İşler']) {
+      await sekme(ad);
+      expect(within(satir()!).getByText('UE-TEL-1')).toBeTruthy();
+      expect(satir()!.nextElementSibling).toBe(mini());
+    }
+    fireEvent.click(within(mini()!).getByRole('button', { name: 'İyi +1' }));
+    await waitFor(() => { expect(sayimlar(istekler).map((x) => x.pkgId)).toEqual([A.id]); }, { timeout: 10000 });
+  }, 40000);
+
+  const smartes = (kaynak: object) => ({ ...A, id: 'tel-4773-smartes', tmi: { emirId: 76, isEmriId: 760, ...kaynak } });
+  it.each([
+    ['üretim kaydı yapamayan rol', A, [perms('page.op')], TESIS, false],
+    ['üretimi SmartES\'ten gelen iş', smartes({ sayimKaynagi: 'smartes', uretimKaynagi: 'smartes' }), [], TESIS, false],
+    ['yalnız sayımı SmartES\'ten gelen iş', smartes({ sayimKaynagi: 'smartes' }), [], TESIS, true],
+    ['kalite istasyonu (alttaki düğme çubuğu yok)', A, [], istasyon('kalite'), false],
+  ] as const)('%s', async (_ad, is, ek, tesis, var_) => {
+    kur([is, B], [...ek], { tesis, results: [sonuc(is, 'running', 1)] });
+    await onizle(B);
+    expect(satir() !== null).toBe(var_);
+  }, 40000);
+
+  it('üretim kaydı yapamayan rolde şimdiki iş çubuğunun üstünde de satır yok', async () => {
+    kur([A, B], [perms('page.op')], { results: [sonuc(A, 'running', 1)] });
+    await onizle(B);
+    await sekme('Rota');
+    expect(within(mini()!).getAllByRole('button')).toHaveLength(1);
+    expect(satir()).toBeNull();
+  }, 40000);
+
+  // "Operatör gözüyle" yalnız kendi paketini gösterir: başka iş seçilemez, düğme yoktur, satır da olmaz.
+  it('Operatör gözüyle önizlemede seçilecek başka iş ve satır yok', async () => {
+    sunucuKur(YONETICI, { belgeler: { pkgs: [A, B].map((p) => ({ kimlik: p.id, surum: 1, govde: p })), kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+    arkonAc(`/arkon/onizle/${A.id}`);
+    await sekme('İşler');
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-gorunum')?.textContent).toContain('UE-TEL-1'); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-gorunum')?.textContent).not.toContain('UE-TEL-2');
+    expect(satir()).toBeNull();
+  }, 40000);
+
+  it('depo istasyonunda depo işine geçince satır da işin düğmeleri de yok', async () => {
+    kur([A, B], [], { tesis: istasyon('depo'), kisi: { ...ISTASYONLU, kullanici: { ...ISTASYONLU.kullanici, islemler: [...ISTASYONLU.kullanici.islemler, 'stok.giris'] } } });
+    fireEvent.click(await screen.findByRole('tab', { name: /Toplama/ }, { timeout: 10000 }));
+    await onizle(B);
+    expect(satir()).not.toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Mal kabul/ }));
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-tektus')).toBeNull(); }, { timeout: 10000 });
+    expect(satir()).toBeNull();
+  }, 40000);
+
+  // Bitmiş işte geniş düğme "Sıradaki İş"tir: işi değiştirir, yazmaz. Eksik bitmiş CORE işinde Devam et yazar.
+  it.each([['tam bitmiş', 10, false], ['eksik bitmiş', 4, true]] as const)('%s iş ekrandayken', async (_ad, iyi, var_) => {
+    const [x, y] = [A, B].map((p, i) => ({ ...p, id: `tel-4773-biten-${String(iyi)}-${String(i)}`, tmi: { emirId: 77, isEmriId: 770 + i } }));
+    kur([x!, y!], [], { results: [sonuc(x!, 'done', iyi), sonuc(y!, 'done', 10)] });
+    await onizle(y!);
+    expect(eylemler().queryByRole('button', { name: 'Devam et' }) !== null).toBe(var_);
+    expect(satir() !== null).toBe(var_);
+    await sekme('Rota');
+    expect(satir(), 'çubukta yazan düğme yok').toBeNull();
+  }, 40000);
+
+  it('geniş ekranda satır yok', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    kur([A, B], [], { results: [sonuc(A, 'running', 0)] });
+    expect((await screen.findAllByText(/UE-TEL-2/, undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
+    expect(document.querySelector('.tc-ay1-genis')).not.toBeNull();
+    expect(document.querySelector('.tc-ik-yazilan')).toBeNull();
+  }, 40000);
+});

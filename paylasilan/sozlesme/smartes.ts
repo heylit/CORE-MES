@@ -181,23 +181,6 @@ export const smartesNumaraCevirGovdesi = z.object({
 export const smartesNumaraCevirCevabi = z.object({ sirada: z.number().int(), atlanan: z.number().int() });
 export type SmartesNumaraCevirCevabi = z.output<typeof smartesNumaraCevirCevabi>;
 
-// 4679: önce alınmış SmartES emirlerinde fason önünde bekleyip stoğa yazılmamış parça. engel dolu satır yazılamaz (adet null). elle: bu
-// statüye emrin partisinde elle yazılmış, düşülmüş adet; emirsiz: emre bağlanamayan elle yazım (miktar), düşülmez; gidisEksigi: yazılmış
-// fason gidişinin stoktan düşmemiş adedi.
-export const acilisOnarimiSatiri = z.object({
-  isEmriId: z.number().int(), uretimEmriId: z.number().int(), emirNo: z.string(), smartesNo: z.string().nullable(), opNo: z.number().int(), ad: z.string(),
-  oncekiOpNo: z.number().int(), sonrakiOpNo: z.number().int().nullable(), onculTabani: z.number(), fasonTabani: z.number(),
-  adet: z.number().int().positive().nullable(), miktar: z.string().nullable(), birim: z.string().nullable(), malzemeKod: z.string().nullable(), malzemeAd: z.string().nullable(),
-  statuAd: z.string().nullable(), konumAd: z.string().nullable(), elle: z.number().int(), emirsiz: z.string().nullable(), gidisEksigi: z.number().int(), engel: z.string().nullable(),
-});
-export type AcilisOnarimiSatiri = z.output<typeof acilisOnarimiSatiri>;
-export const acilisOnarimiCevabi = z.object({ gorebilir: z.boolean(), satirlar: z.array(acilisOnarimiSatiri) });
-export type AcilisOnarimiCevabi = z.output<typeof acilisOnarimiCevabi>;
-// adet: ekranda görülen; yazma anında değiştiyse yazılmaz.
-export const acilisOnarimiYazGovdesi = z.object({ isEmriId: z.number().int().positive(), adet: z.number().int().positive() }).strict();
-export const acilisOnarimiYazCevabi = z.object({ yazilan: z.number().int().positive() });
-export type AcilisOnarimiYazCevabi = z.output<typeof acilisOnarimiYazCevabi>;
-
 export const SMARTES_YENIDEN_GONDER_AZAMI = 200;
 export const smartesYenidenGonderGovdesi = z.object({
   isEmirleri: z.array(z.number().int().positive()).min(1).max(SMARTES_YENIDEN_GONDER_AZAMI),

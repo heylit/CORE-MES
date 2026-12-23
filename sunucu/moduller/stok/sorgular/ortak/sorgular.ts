@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { icindeDeseni } from '#paylasilan/kayit-aramasi.ts';
+import type { DevreyeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import { AYRILMIS_KONUM_TURLERI, KULLANILABILIR_KALITE, hareketinFisBagi } from '../../kurallar.ts';
 import type { HareketYeni } from '../bakiye/sorgular.ts';
 
@@ -86,6 +87,9 @@ export const TESLIM_SECIMI = `SELECT t.id, t.no, t.kaynak_kimligi AS "kaynakKiml
 // açılış farkı aynı kuralı okur. Bölüm depoları kendiliğinden açıldığı için bugün ANA'daki yer bölüme geçse de Logo ambarı değişmez.
 export const etkinAmbarSql = (depo: string): string => `COALESCE(${depo}.logo_ambar_no, (SELECT ana.logo_ambar_no FROM stok_depo ana WHERE ana.kod = 'ANA'))`;
 export const FIS_DEGISTI = 'degisiklik = f.degisiklik + 1, degisiklik_zamani = now()';
+// 4760: Hareketin devreye alma fişi; tur verilirse yalnız o fiş.
+export const devreyeFisiSql = (hareket: string, tur?: DevreyeFisiTuru): string => `EXISTS (SELECT 1 FROM stok_malzeme_fisi_hareketi dl JOIN stok_malzeme_fisi df ON df.id = dl.fis_id
+  WHERE dl.hareket_id = ${hareket}.id AND ${tur === undefined ? 'df.devreye_alma_id IS NOT NULL' : `df.tur = '${tur}'`})`;
 export async function malzemeFisineBagla(db: Db, hareketId: number, h: HareketYeni): Promise<void> {
   const bag = hareketinFisBagi(h);
   if (bag === null) return;
@@ -94,6 +98,13 @@ export async function malzemeFisineBagla(db: Db, hareketId: number, h: HareketYe
       `WITH o AS (SELECT fis_id FROM stok_malzeme_fisi_hareketi WHERE hareket_id = $2),
          u AS (UPDATE stok_malzeme_fisi f SET ${FIS_DEGISTI} FROM o WHERE f.id = o.fis_id RETURNING f.id)
        INSERT INTO stok_malzeme_fisi_hareketi (hareket_id, fis_id) SELECT $1, id FROM u`, [hareketId, h.geriAlinanId]);
+    return;
+  }
+  if ('devreyeAlmaId' in bag) {
+    await db.sorgu(
+      `WITH u AS (INSERT INTO stok_malzeme_fisi AS f (tur, devreye_alma_id, degisiklik) VALUES ($1, $2, 1)
+         ON CONFLICT (devreye_alma_id, tur) WHERE devreye_alma_id IS NOT NULL DO UPDATE SET ${FIS_DEGISTI} RETURNING f.id)
+       INSERT INTO stok_malzeme_fisi_hareketi (hareket_id, fis_id) SELECT $3, id FROM u`, [bag.tur, bag.devreyeAlmaId, hareketId]);
     return;
   }
   if ('uretimEmriId' in bag) {

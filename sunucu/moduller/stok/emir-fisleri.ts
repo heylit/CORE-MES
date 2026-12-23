@@ -5,7 +5,7 @@ import type { EmirFisleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { isEmriPlanBilgileri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { binde, bindenMetin, emirFisKartlari, emirHareketiTuru, hareketYazani, partiEtiketi, rezerveYazani } from './kurallar.ts';
+import { binde, bindenMetin, emirFisKartlari, emirHareketiTuru, hareketYazani, malzemeFisiNo, partiEtiketi, rezerveYazani } from './kurallar.ts';
 import { emrinFisOzetleri } from './malzeme-fisi.ts';
 import * as sorgular from './sorgular.ts';
 import { emirNoHaritasi, emirNoDe } from './servis/ortak.ts';
@@ -26,7 +26,7 @@ export async function emrinFisleri(db: Db, emirId: number): Promise<EmirFisleriC
     const geriAlma = h.tur === 'geri_alma';
     return {
       id: h.id, zaman: h.zaman, tur, geriAlma,
-      belgeNo: tur === 'teslim' ? h.teslimNo : h.malzemeFisiId === null ? null : (fisNo.get(h.malzemeFisiId) ?? null),
+      belgeNo: tur === 'teslim' ? h.teslimNo : h.devreyeFisi !== null && h.malzemeFisiId !== null ? malzemeFisiNo({ id: h.malzemeFisiId, tur: h.devreyeFisi }) : h.malzemeFisiId === null ? null : (fisNo.get(h.malzemeFisiId) ?? null),
       malzemeId: h.malzemeId, malzemeKod: k?.kod ?? null, malzemeAd: k?.ad ?? null, birim: k?.birim ?? null,
       partiEtiketi: h.partiId === null ? null : partiEtiketi({ lotNo: h.lotNo, tedarikciPartiNo: h.tedarikciPartiNo, dokumNo: h.dokumNo, uretimEmriId: h.partiEmirId }, emirNoDe(nolar, h.partiEmirId)),
       miktar: bindenMetin(geriAlma ? -binde(h.miktar) : binde(h.miktar)),

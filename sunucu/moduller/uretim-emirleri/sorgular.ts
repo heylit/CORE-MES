@@ -2,7 +2,7 @@
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
   type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
-  emirBul, emirKilitle, smartesKilitliMi, smartesYazarIsareti, bagsizAdimlar, bagsizAdimIdleri, acikSmartesEmirleri, devreyeEmirleri, adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, acikSmartesEmriVarMi, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, elleSayimVar, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
+  emirBul, emirKilitle, smartesKilitliMi, smartesYazarIsareti, bagsizAdimlar, devreyeEmirleri, adimaSmartesBagla, smartesBagliAdimlar, smartesKaynakliEmirIdleri, acikSmartesEmriVarMi, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, elleSayimVar, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
   ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir, kararBekleyenBitmisEmirleriGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
   sonHurdaNedeni, sonOlaylariGetir, ayarVarMi, type SureOlaySatiri, isEmriOlaylari, type SureSayimSatiri, isEmriSayimlari, kayitlariGetir,
@@ -30,7 +30,7 @@ export {
 // 4677: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type AcikSmartesAdimi, acikSmartesAdimlari, emrinSmartesSatirlari, smartesEmriKapandiMi, uretimIziVarMi } from './sorgular/emir/sorgular.ts';
 export { bekleyenIsEmriIceriginiYaz } from './sorgular/is-emri/sorgular.ts';
-export { emirAlanlariYaz } from './sorgular/ust-emir/sorgular.ts';
+export { emirAlanlariYaz, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // 4477: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { gkkKabulAdediYaz, stogaYansiyanlariGetir, stogaYansiyanYaz, adimSonSaglamSayimi, adimSonSayimIstasyonu, bolunmusMu } from './sorgular/is-emri/sorgular.ts';
 // 4298: ayrı satırda; uzun ithal listesi her trende çakışmasın.
