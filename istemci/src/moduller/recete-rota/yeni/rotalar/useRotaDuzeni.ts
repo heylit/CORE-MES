@@ -261,8 +261,10 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
   };
   useEffect(() => {
     bekleyeniGonder.current = () => {
-      zamanlar.current.forEach((z, id) => { clearTimeout(z); void kaydetSirala(id); });
+      zamanlar.current.forEach((z) => { clearTimeout(z); });
       zamanlar.current.clear();
+      // Zamanlayıcısı bitmiş ama yazılamamış değişiklik de gönderilir.
+      for (const id of taslaklar.current.keys()) void kaydetSirala(id);
     };
   });
   const planla = (id: string) => {

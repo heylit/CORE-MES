@@ -396,4 +396,39 @@ describe('4878 yazılamayan değişiklik', () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Deneme şeridi' })).getAllByRole('link').at(-1)!);
     await waitFor(() => { expect(s.revler[1]?.data.steps[0]?.proc).toBe(7); }, { timeout: 700 });
   }, 30000);
+
+  it('H3: kayıt düştükten sonra başka bölüme geçilince değişiklik yeniden gönderilir', async () => {
+    const { s } = sunucu();
+    s.kes = 'kaydet';
+    const b = await ac();
+    sureYaz(b, '7');
+    await within(b).findByText(/Son değişiklik kaydedilemedi/, undefined, BEKLE);
+    s.kes = null;
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Deneme şeridi' })).getAllByRole('link').at(-1)!);
+    await waitFor(() => { expect(s.revler[1]?.data.steps[0]?.proc).toBe(7); }, { timeout: 1500 });
+  }, 30000);
+
+  it('G2: açılan taslakta eski değer elle yazılınca taslak silinmez', async () => {
+    const { s, yazilan } = sunucu();
+    const b = await ac();
+    sureYaz(b, '7');
+    await kaydedildi(b);
+    sureYaz(b, '5');
+    await waitFor(() => { expect(s.revler[1]?.data.steps[0]?.proc).toBe(5); }, BEKLE);
+    expect(yazilan()).toEqual(['11/taslak-ac', '72/kaydet', '72/kaydet']);
+  }, 30000);
+
+  it('E2: silme sürerken yinelenen değişiklik kaybolmaz', async () => {
+    const { s, yazilan } = sunucu();
+    const b = await ac();
+    sureYaz(b, '7');
+    await kaydedildi(b);
+    geriAl(b);
+    const yinele = within(b).getByRole('button', { name: 'Yinele' });
+    for (let i = 0; i < 50 && !yazilan().includes('72/iptal'); i++) await Promise.resolve();
+    fireEvent.click(yinele);
+    await waitFor(() => { expect(s.revler.at(-1)?.data.steps[0]?.proc).toBe(7); }, BEKLE);
+    expect(yazilan().slice(-3)).toEqual(['72/iptal', '11/taslak-ac', '73/kaydet']);
+    await waitFor(() => { expect(islem(b).value).toBe('7'); }, BEKLE);
+  }, 30000);
 });
