@@ -14,6 +14,9 @@ const oturumUclari = async (): Promise<Uc[]> => (await modulBasinaUclar()).flatM
 
 const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'GET /bildirimler': { sahiplik: 'kendi', test: ['bildirim/bildirim.test.ts', 'başkasının bildirimi görünmez'] },
+  'GET /bildirimler/bekleyen': { sahiplik: 'kendi', test: ['bildirim/is-listesi/is-listesi-uc.test.ts', 'başkasının işi dönmez'] },
+  'GET /bildirimler/bekleyen/sayac': { sahiplik: 'kendi' },
+  'GET /bildirimler/bilgi': { sahiplik: 'kendi', test: ['bildirim/is-listesi/is-listesi-uc.test.ts', 'başkasının bilgisi dönmez'] },
   'GET /bildirimler/cagri-yonlendirme/benim': { sahiplik: 'kendi' },
   'GET /bildirimler/onaylar': { sahiplik: 'kendi', test: ['bildirim/onaylar/onaylar-uc.test.ts', 'başkasının satırı dönmez'] },
   'GET /bildirimler/onaylar/sayac': { sahiplik: 'kendi' },
@@ -77,6 +80,7 @@ const OTURUM_UCLARI: Readonly<Record<string, Beyan>> = {
   'POST /bildirimler/:id/onayla': { sahiplik: 'kendi', test: ['bildirim/bildirim.test.ts', 'başkasının bildirimi görünmez'] },
   'POST /bildirimler/push/abone-ol': { sahiplik: 'kendi' },
   'POST /bildirimler/push/abonelik-sil': { sahiplik: 'kendi', test: ['bildirim/push-servis.test.ts', 'başkasının aboneliğini silme girişimi reddedilir'] },
+  'POST /bildirimler/bilgi/tumunu-okundu': { sahiplik: 'kendi' },
   'POST /bildirimler/tumunu-okundu': { sahiplik: 'kendi' },
   'POST /dosyalar/:ozet/parca': { sahiplik: 'kendi', test: ['dosya/dosya.test.ts', 'DSK-06'] },
   'POST /dosyalar/eksikler': { sahiplik: 'kendi' },

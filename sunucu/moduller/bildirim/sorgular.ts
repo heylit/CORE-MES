@@ -9,7 +9,7 @@ import { ayrintiOku, type EpostaAyrintisi } from './eposta-ayrinti.ts';
 import type { Bildirim, BildirimListeDurumu, BildirimOnemi, BildirimSinifi } from '#paylasilan/sozlesme/bildirim.ts';
 import type { OnaySonucu } from '#paylasilan/sozlesme/bildirim-onaylar.ts';
 
-const SECIM = `id, tur, onem, baslik, metin, yol, kaynak_modul AS "kaynakModul", tekrar_sayisi AS "tekrarSayisi",
+export const SECIM = `id, tur, onem, baslik, metin, yol, kaynak_modul AS "kaynakModul", tekrar_sayisi AS "tekrarSayisi",
   ${zamanMetni('olusturuldu')} AS olusturuldu, ${zamanMetni('okundu')} AS okundu, ${zamanMetni('arsivlendi')} AS arsivlendi,
   onay_istenir AS "onayIstenir", ${zamanMetni('onaylandi')} AS onaylandi, yayin_id AS "yayinId",
   sinif, ${zamanMetni('yapildi')} AS yapildi`;
@@ -77,7 +77,7 @@ export async function kendiSatirlariniAc(db: Db, kisiler: readonly number[], tek
 }
 
 // 4663: zil, sayısı ve listesi kişinin haber satırlarıdır; kendi onay satırı yalnız Onaylar'dadır.
-const ZIL_SATIRI = 'kisi_id = $1 AND NOT kendi_gonderdi';
+export const ZIL_SATIRI = 'kisi_id = $1 AND NOT kendi_gonderdi';
 
 const DURUM_KOSULU: Record<BildirimListeDurumu, string> = {
   gelen: 'arsivlendi IS NULL',
