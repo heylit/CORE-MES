@@ -101,7 +101,7 @@ function Matris({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
       )}
       <p className="tc-vr-ipucu">
         Hücredeki vardiyaya dokunarak o gün açıp kapatırsın. Birden çok iş merkezini birlikte değiştirmek için satırlarını işaretle; altta toplu düzenleme açılır.
-        Hafta sütunu molalar düşülmüş net saattir. Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
+        Değişiklik bugünün tamamına işler; dün ve öncesi değişmez. Hafta sütunu molalar düşülmüş net saattir. Resmî tatil ve kapalı günler tüm iş merkezlerinde vardiyayı sıfırlar.
       </p>
     </section>
   );
@@ -159,7 +159,7 @@ function Saatler({ t, yaz, y }: { t: TakvimCevabi; yaz: boolean; y: Yaz }) {
   return (
     <section className="tc-vr-panel" aria-label="Vardiya saatleri ve molalar">
       <h3>Vardiya saatleri ve molalar</h3>
-      <p className="tc-vr-ipucu">Başlangıç ve bitiş saatini değiştir, molaları ekle. Kapasite molalar düşülmüş net süreyle hesaplanır. Bitiş başlangıçtan önceyse vardiya gece yarısını geçer ve başladığı güne sayılır.</p>
+      <p className="tc-vr-ipucu">Başlangıç ve bitiş saatini değiştir, molaları ekle. Kapasite molalar düşülmüş net süreyle hesaplanır. Bitiş başlangıçtan önceyse vardiya gece yarısını geçer ve başladığı güne sayılır. Değişiklik bugünün tamamına işler; dün ve öncesi değişmez.</p>
       {t.vardiyalar.length === 0 && <p className="tc-vr-ipucu">Vardiya tanımlanmadı.</p>}
       <div className="tc-vr-kartlar">
         {baslangicSirali(t.vardiyalar).map((v) => (

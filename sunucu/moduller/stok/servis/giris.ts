@@ -31,6 +31,7 @@ import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
 import { emirVarDenetle, bekleyenlereDagit, rezerveFisiAc, type RezerveFisi } from './uretim.ts';
 import { baslangicAyrintisi } from './baslangic.ts';
+import { fasonDonusunuIsle } from './fason-gkk.ts';
 import { gkkBekliyorBildir, gkkGoreviniKapat, gkkLotuBitti, malKabulBildir, type GirenSatir } from './gkk-bildirimi.ts';
 
 // ---- Mal kabul (DEP-10, DEP-20, DEP-38, DEP-39) ---------------------------------------------------------------------------------
@@ -112,7 +113,8 @@ async function malKabulSatirlariniYaz(
         isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
         ...(dogrudan === null ? {} : { dogrudanSevk: true }), ...(donus === undefined ? {} : { tam: donus }),
       }));
-      if (dogrudan !== null) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.adet, konumId }));
+      uyarilar.push(...giren.uyarilar);
+      if (dogrudan !== null && giren.saglam > 0n) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.saglam, konumId }));
       // 4828: sipariş birimindeki karşılığı bilinmeyen dönüş yine yazılır (parça geldi) ama siparişe bağlanmaz; satır bağ bekleyenlere düşer.
       const teslim = siparisSatirId === null ? null : await fasonTeslimi(db, ss?.birim ?? 'adet', malzemeId, giren, s.siparisMiktari, `${alan}.siparisMiktari`);
       const bagliSatir = teslim === null || 'eksik' in teslim ? null : siparisSatirId;
@@ -121,6 +123,7 @@ async function malKabulSatirlariniYaz(
       idler.push(giren.hareketId);
       if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), s.siparisMiktari === undefined);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
+      if (giren.saglam < giren.adet || karantinasiz) await korumali(() => fasonDonusunuIsle(db, kisiId, Number(s.fasonIsi!.isEmriId)));
       if (giren.lotsuzKart !== null) await ilerleyinceEksiyiKapat(db, kisiId, isOzeti!.uretimEmriId, giren.lotsuzKart);
       continue;
     }

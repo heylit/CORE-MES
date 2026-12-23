@@ -3,7 +3,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { KaliteDurumu, KonumTuru } from '#paylasilan/sozlesme/stok.ts';
 import { MALZEME_YERI_TURLERI, RAFA_HEDEF_TURLERI, type SevkBakiyesi } from '../../kurallar.ts';
-import { FASON_GKK_ACIKLAMASI } from '../fason-gkk/sorgular.ts';
+import { FASON_GKK_ACIKLAMASI, FASON_NCR_KALIBI } from '../fason-gkk/sorgular.ts';
 import { AYRILMIS_SQL, KULLANILABILIR_SQL, devreyeFisiSql } from '../ortak/sorgular.ts';
 
 // ---- Üretim sayımının stoğa yansıması (kart #1289) ----------------------------------------------------------------------------
@@ -85,15 +85,16 @@ export const emirlerinFasonParcalari = (db: Db, emirIdleri: readonly number[]): 
 // 3888 a: son adımın kabulden aldığı ve geri taşıdığı fason dönüşü hareketlerinin açıklama ekleri (sayım açıklamasının sonunda).
 export const DONEN_ALINDI = ' · fason dönüşü alındı';
 export const DONEN_GERI = ' · fason dönüşü geri';
-// 3888 a: kabul konumunda anahtar (konum, parti, statü, kalite) başına son adımın alabileceği fason dönüşü: GKK kararının kabule
-// bıraktığı, eksi son adımın aldığı ve lotuna kavuşan (4748), artı geri taşıdığı. Kabuldeki başka parça (iade, elle giriş) burada yoktur, alınmaz.
+// 3888 a: kabul konumunda anahtar (konum, parti, statü, kalite) başına son adımın alabileceği fason dönüşü: GKK kararının ya da uygunsuzluk
+// kapanışının (4825) kabule bıraktığı, eksi son adımın aldığı ve lotuna kavuşan (4748), artı geri taşıdığı. Kabuldeki başka parça (iade,
+// elle giriş) burada yoktur, alınmaz.
 export const alinabilirDonenler = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
        SELECT h.hedef_konum_id AS konum, COALESCE(h.hedef_parti_id, h.parti_id) AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
         WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-          AND (h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' OR h.aciklama LIKE '%${DONEN_GERI}')
+          AND (h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' OR h.aciklama LIKE '%${DONEN_GERI}' OR h.aciklama ~ '${FASON_NCR_KALIBI}')
        UNION ALL
        SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id

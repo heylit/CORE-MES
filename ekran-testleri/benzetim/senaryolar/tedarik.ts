@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import type { Rastgele } from '../tohum.ts';
 import type { AdimCiktisi, SenaryoBaglami } from '../senaryo.ts';
@@ -12,6 +13,8 @@ const TALEP_EDEN = 'ornek.depo';
 const SATIN_ALMA = 'ornek.satinalma';
 const ONAYLAYAN = 'ornek.mudur';
 const DEPO = 'ornek.depo';
+// Mal kabul düzeltmesi stok.geri-al ister; depocuda yoktur.
+const DUZELTEN = 'ornek.mudur';
 
 type Yontem = 'GET' | 'POST';
 type Nesne = Record<string, unknown>;
@@ -74,10 +77,11 @@ export function kartSec(d: unknown, r: Rastgele): Kart {
 const kalemIdleri = (t: Talep): string[] => dizi(t['kalemler'], 'talep.kalemler').map((k, i) => metin(nesne(k, `kalem ${String(i)}`)['id'], 'kalem.id'));
 const fiyat = (r: Rastgele): string => `${String(r.aralik(5, 900))}.${String(r.aralik(0, 99)).padStart(2, '0')}`;
 
-// Teklif sözleşmesi (teklifSemasi): tedarikçi kartsız, adı uydurma; her kaleme fiyat verilir.
-export function teklifKur(t: Talep, r: Rastgele, bugun: string): Nesne {
+export interface Tedarikci { firmaId: number; ad: string }
+// Teklif sözleşmesi (teklifSemasi): sipariş yalnız kayıtlı firmaya verilir; her kaleme fiyat girilir.
+export function teklifKur(t: Talep, tedarikci: Tedarikci, r: Rastgele, bugun: string): Nesne {
   return {
-    id: randomUUID(), firmaId: null, tedarikciAdi: r.kod('tedarikci'), teklifTarihi: bugun, gecerlilik: null, paraBirimi: 'TRY', kur: null,
+    id: randomUUID(), firmaId: tedarikci.firmaId, tedarikciAdi: tedarikci.ad, teklifTarihi: bugun, gecerlilik: null, paraBirimi: 'TRY', kur: null,
     iskontoYuzdesi: '0', nakliye: '0', digerMasraf: '0', teslimSekli: '', nakliyeDahil: true, terminGun: r.aralik(1, 30), vadeGun: 30,
     avansYuzdesi: '0', garantiAy: null, teknikUygun: true, notlar: '', ilkToplam: null, revizyon: 0,
     fiyatlar: kalemIdleri(t).map((kalemId) => ({ kalemId, birimFiyat: fiyat(r) })),
@@ -154,12 +158,33 @@ async function cagir<T>(b: SenaryoBaglami, rol: Hesap, ad: string, yontem: Yonte
   return gecti ? kutu.deger : null;
 }
 
+// Firma kısaltması addan üretilir ve havuzu sınırlıdır: koşu tek tedarikçi açar, kopyalar onu paylaşır.
+const TEDARIKCI = new WeakMap<object, Promise<Tedarikci | null>>();
+async function tedarikciAc(b: SenaryoBaglami): Promise<Tedarikci | null> {
+  const ad = b.rastgele.kod('tedarikci');
+  const firmaId = await cagir(b, SATIN_ALMA, 'tedarikçi firmayı aç', 'POST', '/api/musteri-tedarikci/firmalar/ekle', { ad, tur: 'tedarikci' },
+    (g) => tamSayi(nesne(nesne(g, 'cevap')['firma'], 'firma')['id'], 'firma.id'));
+  if (firmaId === null) return null;
+  const kayit = await cagir(b, SATIN_ALMA, 'tedarikçiyi satın almaya kaydet', 'POST', '/api/satin-alma-tedarikcileri/kaydet',
+    { firmaId, puan: null, notlar: '', kategoriler: [], degerlendirmeler: [], surum: null }, () => true);
+  return kayit === null ? null : { firmaId, ad };
+}
+function tedarikciAl(b: SenaryoBaglami): Promise<Tedarikci | null> {
+  let t = TEDARIKCI.get(b.rol);
+  if (t === undefined) {
+    t = tedarikciAc(b);
+    TEDARIKCI.set(b.rol, t);
+  }
+  return t;
+}
+
 const kaydetYolu = (id: string): string => `/api/satin-alma-talepleri/${id}/kaydet`;
 
 export default senaryo({
   ad: 'tedarik',
-  roller: [TALEP_EDEN, SATIN_ALMA, ONAYLAYAN],
+  roller: [TALEP_EDEN, SATIN_ALMA, ONAYLAYAN, 'ornek.kalite'],
   kopya: 2,
+  sonAdim: (kopya) => (retYoluMu(kopya) ? 'iptal talep mal kabulde yok' : 'talep teslim alındı'),
   async kos(b) {
     const r = b.rastgele;
     const bugun = new Date().toISOString().slice(0, 10);
@@ -168,24 +193,42 @@ export default senaryo({
     const kart = await cagir(b, TALEP_EDEN, 'malzeme kartı seç', 'GET', '/api/satin-alma-malzeme-secenekleri?tur=malzeme', undefined, (g) => kartSec(g, r));
     if (kart === null) return;
     const talepId = randomUUID();
-    const miktar = String(r.aralik(1, 40));
+    // En az 2: depocu önce bir eksik sayar, sonra düzeltir.
+    const miktar = String(r.aralik(2, 40));
     const acilan = await cagir(b, TALEP_EDEN, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', {
       id: talepId, tur: 'malzeme', ihtiyacTarihi: null, aciklama: r.kod('talep'),
       kalemler: [{ malzemeNo: kart.no, ad: '', birim: '', miktar, aciklama: '' }],
     }, (g) => {
       const t = nesne(g, 'talebim');
       esit(t['id'], talepId, 'talep kimliği');
-      esit(t['durum'], 'taslak', 'açılış durumu');
+      esit(t['durum'], 'talep_onayda', 'açılış durumu');
       return metin(t['no'], 'talep no');
     });
     if (acilan === null) return;
     const talepNo = acilan;
 
+    // Talep onayı varsayılan açıktır (4542 a): talep satın almaya ancak müdürün onayıyla düşer.
+    const bekleyen = await cagir(b, ONAYLAYAN, 'onay bekleyen yeni talebi aç', 'GET', '/api/satin-alma-acilis', undefined, (g) => {
+      const t = talepBul(g, talepId);
+      esit(t.durum, 'talep_onayda', 'durum');
+      return t;
+    });
+    if (bekleyen === null) return;
+    const onaylanan = await cagir(b, ONAYLAYAN, 'talebin açılmasını onayla', 'POST', `/api/satin-alma-talepleri/${talepId}/talep-onayi`,
+      { sonuc: 'onay', notlar: '', surum: bekleyen.surum }, (g) => {
+        const t = talepOku(g);
+        esit(t.durum, 'taslak', 'onaydan sonra durum');
+        return t;
+      });
+    if (onaylanan === null) return;
+
     const ilk = await cagir(b, SATIN_ALMA, 'talebi iş kutusunda bul', 'GET', '/api/satin-alma-acilis', undefined, (g) => ({
       talep: talepBul(g, talepId), kisiId: tamSayi(nesne(nesne(g, 'açılış')['kullanici'], 'kullanici')['id'], 'kullanici.id'),
     }));
     if (ilk === null) return;
-    const teklif = teklifKur(ilk.talep, r, bugun);
+    const tedarikci = await tedarikciAl(b);
+    if (tedarikci === null) return;
+    const teklif = teklifKur(ilk.talep, tedarikci, r, bugun);
     const degerlendirmede = await cagir(b, SATIN_ALMA, 'teklif gir', 'POST', kaydetYolu(talepId),
       kayitGovdesi(ilk.talep, { durum: 'degerlendirme', teklifler: [teklif] }), (g) => {
         const t = talepOku(g);
@@ -257,17 +300,22 @@ export default senaryo({
       return s;
     });
     if (satir === null) return;
-    const hareketId = await cagir(b, DEPO, 'mal kabul', 'POST', '/api/stok/mal-kabul', {
-      tur: 'satin_alma', irsaliyeNo: r.kod('irs').slice(0, 30),
-      satirlar: [{ malzemeId: satir.malzemeId, miktar: satir.kalanMiktar, siparisSatirId: satir.id }],
-    }, (g) => {
+    // Düzeltme önce eski girişin ters kaydını, sonra yeni girişi yazar.
+    const kabulOku = (hareketSayisi: number) => (g: unknown): { id: number; hareketId: number; cevap: unknown } => {
       const idler = dizi(nesne(g, 'mal kabul')['hareketIdler'], 'hareketIdler');
-      esit(idler.length, 1, 'hareket sayısı');
-      return tamSayi(idler[0], 'hareket id');
-    });
-    if (hareketId === null) return;
+      esit(idler.length, hareketSayisi, 'hareket sayısı');
+      return { id: tamSayi(nesne(nesne(g, 'mal kabul')['belge'], 'belge')['id'], 'belge.id'), hareketId: tamSayi(idler.at(-1), 'hareket id'), cevap: g };
+    };
+    const satirKur = (adet: string): Nesne[] => [{ malzemeId: satir.malzemeId, miktar: adet, siparisSatirId: satir.id }];
+    const eksik = await cagir(b, DEPO, 'mal kabul: bir eksik sayıldı', 'POST', '/api/stok/mal-kabul', {
+      tur: 'satin_alma', irsaliyeNo: r.kod('irs').slice(0, 30), satirlar: satirKur(String(Number(satir.kalanMiktar) - 1)),
+    }, kabulOku(1));
+    if (eksik === null) return;
+    const kabul = await cagir(b, DUZELTEN, 'mal kabulün miktarını düzelt', 'POST', `/api/stok/mal-kabuller/${String(eksik.id)}/duzelt`, { satirlar: satirKur(satir.kalanMiktar) }, kabulOku(2));
+    if (kabul === null) return;
+    if (!(await girisKontroluKabul(b, kabul.cevap))) return;
     await cagir(b, DEPO, 'stok hareketini gör', 'GET', `/api/stok/hareketler?malzemeId=${String(satir.malzemeId)}&tur=giris&sirala=zaman&yon=azalan&sayfaBoyu=200`,
-      undefined, (g) => { girisHareketiDenetle(g, hareketId, satir.kalanMiktar); });
+      undefined, (g) => { girisHareketiDenetle(g, kabul.hareketId, satir.kalanMiktar); });
     await cagir(b, SATIN_ALMA, 'talep teslim alındı', 'GET', '/api/satin-alma-acilis', undefined, (g) => {
       const t = talepBul(g, talepId);
       esit(t.durum, 'teslim_alindi', 'durum');

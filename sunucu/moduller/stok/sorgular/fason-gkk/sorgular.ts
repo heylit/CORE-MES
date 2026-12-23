@@ -10,6 +10,9 @@ export const FASON_DONUSU_ONEKI = `${FASON_DONUSU} · emir `;
 export const FASON_GKK_ACIKLAMASI = 'Fason GKK kararı';
 // 4748: emrin eksisini kapatan hareketin notu. Dönüşü lotuna kavuşturan hareket dönüşün önekini taşır ama yeni bir dönüş değildir.
 export const EKSI_KAPANDI = 'eksiyi kapattı';
+// 4825: fason dönüşünden gelip uygunsuzluğu "kullan" diye kapanan parça karantinadan bu ekle, emriyle ve serbest olarak çıkar.
+export const fasonNcrEki = (opNo: number): string => ` · fason dönüşünden · OP ${String(opNo)}`;
+export const FASON_NCR_KALIBI = ' · fason dönüşünden · OP ([0-9]+)$';
 
 export interface FasonGkkAnahtari {
   uretimEmriId: number; opNo: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null;
@@ -89,6 +92,47 @@ export const fasonGkkAdimKararlari = (db: Db, uretimEmriId: number, opNo: number
     ORDER BY k.zaman, k.id`,
   [uretimEmriId, opNo],
 );
+
+// 4825: adımın dönüşlerinde karantinaya red giren net miktar (statüye çevrilen red iki kez sayılmaz), yarı parçanın biriminde.
+export const fasonRedDonen = async (db: Db, uretimEmriId: number, opNo: number): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(CASE WHEN hk.tur = 'karantina' AND h.hedef_kalite_durumu = 'red' THEN h.miktar ELSE 0 END
+                     - CASE WHEN kk.tur = 'karantina' AND h.kaynak_kalite_durumu = 'red' THEN h.miktar ELSE 0 END), 0)::text AS m
+     FROM stok_hareketi h LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id
+    WHERE h.uretim_emri_id = $1 AND h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' AND h.aciklama ~ (' · OP ' || $2::text || '( · |$)')`,
+  [uretimEmriId, opNo]))?.m ?? '0';
+
+// 4825: adımın dönüşünden uygunsuzluk kapanışıyla serbest kalan miktar (dönen kartın biriminde).
+export const fasonNcrSerbesti = async (db: Db, uretimEmriId: number, opNo: number): Promise<string> => (await db.tek<{ m: string }>(
+  `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
+    WHERE h.uretim_emri_id = $1 AND substring(h.aciklama from '${FASON_NCR_KALIBI}')::int = $2 AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`,
+  [uretimEmriId, opNo]))?.m ?? '0';
+
+// 4825: karantinadaki bir satırda (kart, konum, parti, statü) hangi fason adımının dönüşünden ne kadar durduğu: dönüşle giren, eksi GKK'nın
+// kabule ve uygunsuzluk kapanışının serbest bıraktığı. gkkRed: GKK'nın red dediği (giriş kontrolü yapılmış) bölüm; redDuran: dönüşte ya da
+// GKK'da red olup duran.
+export const karantinadakiFasonDonusleri = (
+  db: Db, a: { malzemeId: number; konumId: number; partiId: number; statuId: number | null },
+): Promise<{ uretimEmriId: number; opNo: number; miktar: string; gkkRed: string; redDuran: string }[]> => db.sorgu(
+  `WITH h AS (
+     SELECT h.uretim_emri_id, h.aciklama, h.hedef_kalite_durumu AS hedef_kalite, h.kaynak_kalite_durumu AS kaynak_kalite,
+            COALESCE(substring(h.aciklama from '${FASON_NCR_KALIBI}'), substring(h.aciklama from ' · OP ([0-9]+)'))::int AS op_no,
+            CASE WHEN h.hedef_konum_id = $2 AND COALESCE(h.hedef_parti_id, h.parti_id) = $3 AND h.hedef_statu_id IS NOT DISTINCT FROM $4 THEN h.miktar ELSE 0 END AS giren,
+            CASE WHEN h.kaynak_konum_id = $2 AND h.parti_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4 THEN h.miktar ELSE 0 END AS cikan
+       FROM stok_hareketi h
+      WHERE h.malzeme_id = $1 AND (h.parti_id = $3 OR h.hedef_parti_id = $3) AND (h.hedef_konum_id = $2 OR h.kaynak_konum_id = $2) AND h.uretim_emri_id IS NOT NULL
+        AND (h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' OR h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' OR h.aciklama ~ '${FASON_NCR_KALIBI}')
+   )
+   SELECT uretim_emri_id AS "uretimEmriId", op_no AS "opNo", sum(giren - cikan)::text AS miktar,
+          COALESCE(sum(cikan) FILTER (WHERE aciklama LIKE '${FASON_GKK_ACIKLAMASI}%' AND hedef_kalite = 'red'), 0)::text AS "gkkRed",
+          GREATEST(COALESCE(sum(giren) FILTER (WHERE hedef_kalite = 'red'), 0) - COALESCE(sum(cikan) FILTER (WHERE kaynak_kalite = 'red'), 0), 0)::text AS "redDuran"
+     FROM h WHERE op_no IS NOT NULL GROUP BY 1, 2 HAVING sum(giren - cikan) > 0 ORDER BY 1, 2`, [a.malzemeId, a.konumId, a.partiId, a.statuId]);
+
+// 4825: partilerin karantinaya döndüğü fason adımları (emir ve OP); uygunsuzluk açılınca ya da kapanınca adımın hesabı yeniden okunur.
+export const partilerinFasonDonusleri = (db: Db, partiIdler: readonly number[]): Promise<{ uretimEmriId: number; opNo: number }[]> => db.sorgu(
+  `SELECT DISTINCT h.uretim_emri_id AS "uretimEmriId", substring(h.aciklama from ' · OP ([0-9]+)')::int AS "opNo"
+     FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
+    WHERE COALESCE(h.hedef_parti_id, h.parti_id) = ANY($1::bigint[]) AND h.uretim_emri_id IS NOT NULL AND h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' AND k.tur = 'karantina'
+      AND h.aciklama ~ ' · OP [0-9]+' ORDER BY 1, 2`, [[...new Set(partiIdler)]]);
 
 // Fason dönüşü GKK'sı yapılan (en az bir kararı olan) emir ve op çiftleri, zaman aralığında; Yapılan sekmesi içindir.
 export const fasonGkkKararlari = (db: Db, a: { baslangic: string; bitis: string; sinir: number }): Promise<{

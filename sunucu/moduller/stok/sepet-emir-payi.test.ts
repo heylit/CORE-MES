@@ -18,6 +18,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { hareketYaz } from './sorgular.ts';
 import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
+import { kaliteDegistir } from './servis/hareket.ts';
 import { hareket } from './servis/ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { uretimGirdiKaynaklari } from './sorgular/uretim/sorgular.ts';
@@ -1945,6 +1946,29 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
       assert.deepEqual((await fasonBagliEmirler()).filter((id) => id !== x.id), []);
       await kararVer(x, { serbest: 5 }, 0);
       assert.deepEqual(await donen(), [['kabul', 'serbest', 'lotlu', 5]]);
+      await denge();
+      statu.delete(30);
+    });
+  }
+
+  for (const [red, donen] of [[3, [['red', true, 3]]], [1, [['karar_bekliyor', true, 2], ['red', true, 1]]]] as const) {
+    test(`4825: ${String(red)} adedi firmadayken red olan lotsuz parça dönünce eksi kapanır, red parça da lotuna kavuşur`, async () => {
+      statu.set(30, statu.get(20)!);
+      const firma = await fasonFirma();
+      const { x, t } = await yoldaSay({ adim30: { fason: firma } });
+      await etiketle(x, 3);
+      assert.equal(await fasonaGonder(x, 3, 30), 0);
+      await teslimAlindi(t, 3);
+      const konumId = await ekle('SELECT b.konum_id AS id FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.firma_id = $1 AND b.malzeme_id = $2 AND b.miktar = 3', [firma, hm]);
+      await o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+        malzemeId: hm, konumId, partiId: null, statuId: statu.get(20)!, kaynak: 'serbest', hedef: 'red', miktar: BigInt(red) * 1000n, uretimEmriId: x.id, aciklama: 'ORN kalite',
+      }));
+      const d = await fasondanDondu(x, firma, 3, 30);
+      assert.equal(d.durum, 200, JSON.stringify(d.govde));
+      const karantinada = await o().vt.sorgu<{ kalite: string; lotlu: boolean; m: string }>(
+        `SELECT b.kalite_durumu AS kalite, b.parti_id IS NOT NULL AS lotlu, b.miktar::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+          WHERE b.malzeme_id = $1 AND k.tur = 'karantina' AND b.miktar <> 0 ORDER BY 1`, [hm]);
+      assert.deepEqual([await yerde(freze.konum), karantinada.map((k) => [k.kalite, k.lotlu, Number(k.m)])], [[0, 0], donen]);
       await denge();
       statu.delete(30);
     });

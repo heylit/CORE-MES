@@ -85,6 +85,7 @@ export const ILETILER = {
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
   kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
   karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
+  fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
   serbestMiktarParti: 'Serbest bırakılan miktar bu NCR\'nin bırakabileceği bir partiye ait değil.',
   serbestMiktarSifir: 'Serbest bırakılan miktar sıfırdan büyük olmalı.',
   serbestMiktarAsim: 'Serbest bırakılan miktar partinin kullanılabilir red miktarını aşıyor.',

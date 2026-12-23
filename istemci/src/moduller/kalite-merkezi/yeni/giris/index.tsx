@@ -76,6 +76,9 @@ const ORTAK_SUTUNLAR: Sutun<KmGirisKaydi>[] = [
 // "bekleyen / gelen" adettir. Fason dönüşü karantinada karar bekliyor olsa da hatalı lot kararı değildir: yalnız burada görünür.
 const fasonMiktari = (f: KmFasonGkkSatiri): string =>
   f.bekleyenAdet === null ? `${miktarMetni(f.bekleyen)} ${f.birim ?? ''}`.trim() : `${String(f.bekleyenAdet)} / ${String(f.gelenAdet ?? 0)} adet`;
+const satirMiktari = (s: BekleyenSatir): string => (s.tur === 'fason' ? fasonMiktari(s.f) : `${miktarMetni(s.k.miktar)} ${s.k.birim ?? ''}`.trim());
+// 4825: red dönen adet gelene ve bekleyene girmez.
+const redDonusMetni = (s: BekleyenSatir): string | null => (s.tur === 'fason' && (s.f.redDonenAdet ?? 0) > 0 ? `ayrıca ${String(s.f.redDonenAdet)} adet red döndü` : null);
 // 4477: siparişsiz ("diğer") giriş de GKK'ya gelir; satın alma diye gösterilmez.
 const girisKaynagi = (k: KmGirisKaydi): string => (k.iade === true ? 'Müşteri iadesi' : k.siparisNo === null ? 'Siparişsiz giriş' : 'Satın alma');
 const bekleyenZamani = (s: BekleyenSatir): string => (s.tur === 'fason' ? s.f.sonZaman : s.k.zaman);
@@ -102,7 +105,8 @@ const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
   },
   {
     anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, kartta: true, sirala: true,
-    hucre: (s) => (s.tur === 'fason' ? fasonMiktari(s.f) : `${miktarMetni(s.k.miktar)} ${s.k.birim ?? ''}`.trim()),
+    hucre: (s) => (redDonusMetni(s) === null ? satirMiktari(s) : <span className="tc-km-gkk-hucre"><span>{satirMiktari(s)}</span><small>{redDonusMetni(s)}</small></span>),
+    csv: (s) => [satirMiktari(s), redDonusMetni(s)].filter(Boolean).join(', '),
   },
   { anahtar: 'sertifika', baslik: 'Sertifika', sirala: true, hucre: (s) => (s.tur === 'fason' ? YOK : sertifikaHucresi(s.k)), csv: (s) => (s.tur === 'fason' ? '' : sertifikaCsv(s.k)) },
   {

@@ -363,6 +363,8 @@ export const kmFasonGkkSatiri = z.object({
   // Adet karşılığı (adet başına miktar bulunamazsa null; karar verilemez).
   gelenAdet: z.number().int().nullable(),
   bekleyenAdet: z.number().int().nullable(),
+  // 4825: aynı adımdan red dönen adet; bu karara girmez, uygunsuzluk kaydı bekler.
+  redDonenAdet: z.number().int().nullable().optional(),
   sonZaman: zamanSemasi,
   malKabulNo: z.string().nullable(),
   gkkAdimi: z.boolean(),
@@ -407,6 +409,8 @@ export type KmFasonGkkKararCevabi = z.output<typeof kmFasonGkkKararCevabi>;
 // miktar bulunamazsa adetler null (uydurulmaz).
 export const kmFasonGkkOzetiCevabi = z.object({
   bekleyenAdet: z.number().int().nullable(), serbest: z.number().int().nullable(), sartli: z.number().int().nullable(), red: z.number().int().nullable(),
+  // 4825: GKK kararı olmayan bölümler: fasondan red dönen ve uygunsuzluğu "kullan" diye kapanıp serbest kalan.
+  redDonen: z.number().int().nullable().optional(), ncrSerbest: z.number().int().nullable().optional(),
   son: z.object({ kisiAd: z.string().nullable(), zaman: z.string() }).nullable(),
 });
 export type KmFasonGkkOzetiCevabi = z.output<typeof kmFasonGkkOzetiCevabi>;

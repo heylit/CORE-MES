@@ -26,7 +26,7 @@ export async function fasonGkkBekleyenleri(db: Db): Promise<KmFasonGkkSatiri[]> 
     return [{
       fasonIsEmriId: s.fasonIsEmriId, uretimEmriId: s.uretimEmriId, emirNo: b.emirNo, opNo: s.opNo, parcaNo: b.parcaNo, parcaAd: b.parcaAd,
       firmaAdi: b.firmaId === null ? null : (firmalar.get(b.firmaId) ?? null), malzemeKod: s.malzemeKod, malzemeAd: s.malzemeAd, birim: s.birim,
-      gelen: s.gelen, bekleyen: s.bekleyen, gelenAdet: s.gelenAdet, bekleyenAdet: s.bekleyenAdet, sonZaman: s.sonZaman, malKabulNo: s.malKabulNo, gkkAdimi: b.gkkAdimId !== null,
+      gelen: s.gelen, bekleyen: s.bekleyen, gelenAdet: s.gelenAdet, bekleyenAdet: s.bekleyenAdet, redDonenAdet: s.redDonenAdet, sonZaman: s.sonZaman, malKabulNo: s.malKabulNo, gkkAdimi: b.gkkAdimId !== null,
     }];
   });
 }

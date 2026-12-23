@@ -1,5 +1,5 @@
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { senaryo } from '../senaryo.ts';
+import { kolBaglami, senaryo } from '../senaryo.ts';
 import type { Rastgele } from '../tohum.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
@@ -64,7 +64,9 @@ export function firmaGovdesi(r: Rastgele, tur: 'musteri' | 'tedarikci'): Kayit {
 
 export function teklifGovdesi(r: Rastgele, firmaId: number, malzemeler: readonly number[]): Kayit {
   const adet = Math.min(malzemeler.length, r.aralik(1, 3));
-  const secilen = [...new Set(Array.from({ length: adet }, () => r.sec(malzemeler)))];
+  // Yinelenen seçimi atmak yerine kalandan seçilir: satır sayısı, malzeme listesi başka senaryolarla değişse de aynı kalır.
+  const kalan = [...malzemeler];
+  const secilen = Array.from({ length: adet }, () => kalan.splice(r.aralik(0, kalan.length - 1), 1)[0] as number);
   return {
     firmaId,
     baslik: r.kod('teklif'),
@@ -252,13 +254,14 @@ export default senaryo({
     if (o === null) return;
     const musteriId = await firmaAc(b, 'musteri');
     const tedarikciId = await firmaAc(b, 'tedarikci');
+    const satisKolu = kolBaglami(b, 'satis');
     await Promise.all([
       (async () => {
         if (musteriId === null) return;
-        const s = await satis(b, o, musteriId);
-        if (s !== null) await tahsilat(b, o, musteriId, s);
+        const s = await satis(satisKolu, o, musteriId);
+        if (s !== null) await tahsilat(satisKolu, o, musteriId, s);
       })(),
-      tedarikciId === null ? Promise.resolve() : masraf(b, o, tedarikciId),
+      tedarikciId === null ? Promise.resolve() : masraf(kolBaglami(b, 'masraf'), o, tedarikciId),
     ]);
     await rapor(b);
   },

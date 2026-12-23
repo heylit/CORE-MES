@@ -1,15 +1,18 @@
 // Robot ile izleme uygulaması arasındaki tek sözleşme: koşu klasöründeki dosyaların biçimi. İzleme yalnız bu dosyaları okur;
 // ana uygulamaya ve veritabanına bağlanmaz. Biçim değişirse SURUM artar, izleme bilmediği sürümü göstermez.
-export const SOZLESME_SURUMU = 1;
+export const SOZLESME_SURUMU = 2;
 
 export const DOSYA = {
   ozet: 'ozet.json',
   adimlar: 'adimlar.jsonl',
+  // Başarılı (2xx) isteklerin izi, uç başına bir satır; kapsama tablosu bundan çıkar.
+  istekler: 'istekler.txt',
   yorum: 'yorum.md',
   ekler: 'ekler',
 } as const;
 
-export const SONUCLAR = ['gecti', 'dustu', 'ara-sira', 'baglanmamis'] as const;
+// denenmedi: denetlenecek kayıt yoktu, kaydın yalnız bir bölümü okundu ya da adıma hiç varılmadı. Geçti sayılmaz.
+export const SONUCLAR = ['gecti', 'dustu', 'ara-sira', 'denenmedi', 'baglanmamis'] as const;
 export type Sonuc = (typeof SONUCLAR)[number];
 
 export const ADIM_TURLERI = ['api', 'ekran', 'degismez', 'model'] as const;
@@ -19,6 +22,8 @@ export const MODEL_KIPLERI = ['kapali', 'claude-kod', 'api'] as const;
 export type ModelKipi = (typeof MODEL_KIPLERI)[number];
 
 export type Sayac = Record<Sonuc, number>;
+// Senaryonun koşan kopyaları: yarıda kesilen koşuda neyin hiç bitmediği özetten okunur.
+export type Ilerleme = Record<string, { biten: number; beklenen: number }>;
 
 export interface KosuOzeti {
   surum: typeof SOZLESME_SURUMU;
@@ -33,6 +38,7 @@ export interface KosuOzeti {
   roller: string[];
   senaryolar: string[];
   sayac: Sayac;
+  ilerleme: Ilerleme;
   model: { kip: ModelKipi; cagri: number; ustSinir: number };
   ileti: string | null;
 }
@@ -55,7 +61,7 @@ export interface AdimSatiri {
   ek: string[];
 }
 
-export const bosSayac = (): Sayac => ({ gecti: 0, dustu: 0, 'ara-sira': 0, baglanmamis: 0 });
+export const bosSayac = (): Sayac => ({ gecti: 0, dustu: 0, 'ara-sira': 0, denenmedi: 0, baglanmamis: 0 });
 
 const metinMi = (d: unknown): d is string => typeof d === 'string';
 const metinYaDaNull = (d: unknown): boolean => d === null || typeof d === 'string';

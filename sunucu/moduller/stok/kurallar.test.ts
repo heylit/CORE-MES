@@ -13,7 +13,7 @@ import {
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
-  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec,
+  sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
 } from './kurallar.ts';
 
 describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
@@ -1801,4 +1801,19 @@ test('4852: işlenmiş parçadan ileri giden düşer, eksiye inmez; kullanılabi
 test('4865: doğrudan hurda gelen payı aşan kadar sayılmış parçadan gider; kalan ihtiyacı ve hurdayı aşmaz', () => {
   assert.deepEqual([kendiHaldenHurda(2n, 2n, 3n), kendiHaldenHurda(2n, 2n, 2n), kendiHaldenHurda(3n, 3n, 1n), kendiHaldenHurda(3n, 1n, 1n)], [0n, 0n, 2n, 1n]);
   assert.deepEqual([kendiHaldenHurda(2n, 2n, 0n), kendiHaldenHurda(2n, 2n, -1n), kendiHaldenHurda(2n, 0n, 0n)], [2n, 2n, 0n]);
+});
+
+test('4825 fasonRedBolumleri: karar bekleyen düşülür, önce red dönen adım alır, artan hiçbir adıma yazılmaz', () => {
+  const a = (miktar: bigint, redDuran: bigint) => ({ miktar, redDuran });
+  // Tek adım: 5 döndü, 3'ü bekliyor.
+  assert.deepEqual(fasonRedBolumleri(2n, 3n, [a(5n, 2n)]), [2n]);
+  assert.deepEqual(fasonRedBolumleri(1n, 3n, [a(5n, 0n)]), [1n], 'karantinada sonradan red olan');
+  // Hepsi bekliyor: red başka işindir.
+  assert.deepEqual(fasonRedBolumleri(1n, 4n, [a(4n, 0n)]), [0n]);
+  assert.deepEqual(fasonRedBolumleri(3n, 3n, [a(5n, 2n)]), [2n]);
+  // Ortak lot.
+  assert.deepEqual(fasonRedBolumleri(2n, 4n, [a(3n, 0n), a(3n, 2n)]), [0n, 2n]);
+  assert.deepEqual(fasonRedBolumleri(3n, 3n, [a(3n, 0n), a(3n, 2n)]), [1n, 2n]);
+  assert.deepEqual(fasonRedBolumleri(1n, 9n, [a(3n, 1n)]), [0n], 'bekleyende başka işin parçası da varsa eksiye inmez');
+  assert.deepEqual(fasonRedBolumleri(1n, 0n, []), []);
 });

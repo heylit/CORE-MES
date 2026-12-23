@@ -1712,6 +1712,10 @@ export const DOGRUDAN_SEVK_HEDEF_YOK = 'Doğrudan sevk için sonraki adım firma
 export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu hareket firmadan firmaya doğrudan sevkin parçası; parça sonraki firmaya çıktığı için geri alınırsa konum eksiye düşer. Farkı Stok Merkezi\'nde hareketle düzeltin.';
 export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
 export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
+// 4825: red dönen parça yeni kalite kararı beklemez; kişi onu sağlam parçayla karıştırmasın diye adedi söylenir.
+export const fasonRedDondu = (adet: number, dogrudanSevk: boolean): string =>
+  `Dönen parçanın ${String(adet)} adedi red: karantinaya red girdi${dogrudanSevk ? ', sonraki firmaya gitmedi' : ''}. Kararı Kalite Merkezi'ndeki uygunsuzluk kaydındadır.`;
+export const fasondaRedVar = (adet: number): string => `Firmada ${String(adet)} adet red parça daha var; gelenlerin içindeyse ayırın.`;
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
 // 4394 yetki kartı a: `stok.fason-donus` (stok girişi olmayan planlama ve üretim müdürü) yalnız fason işine bağlı dönüş yazar; başka mal kabul
 // türü, fasonsuz satır ve taslak silme bu yetkiyle girmez. 4560 D3 (tur 2 a): sipariş satırı yoksa da yazar (bağ bekler); bağı kurmak stok.giris ister.
@@ -2683,6 +2687,22 @@ export const fasonGkkKaynagi = (uretimEmriId: number, opNo: number): string => `
 // Stok miktarının adedi: adet başına miktar (dönen kartın biriminde) bilinmiyorsa null.
 export const fasonAdedi = (miktar: bigint, adetBasina: bigint | null): number | null =>
   adetBasina === null || adetBasina <= 0n ? null : Number(miktar / adetBasina);
+
+// 4825: karantinadaki red satırdan serbest bırakılan miktarın fason adımlarına düşen bölümleri, adımların sırasıyla. Adımın `miktar`ı dönüşünden
+// karantinada duranın hepsidir; karar bekleyen bölümü red satırda aranmaz, artan red başka işindir ve hiçbir adımın sağlamına girmez. Lot
+// ortaksa önce kendi dönüşü red olan adım, sonra ötekiler alır.
+export function fasonRedBolumleri(birakilan: bigint, bekleyen: bigint, adimlar: readonly { miktar: bigint; redDuran: bigint }[]): bigint[] {
+  const enAz = (x: bigint, y: bigint): bigint => (x < y ? x : y);
+  let kalan = enAz(birakilan, adimlar.reduce((t, a) => t + a.miktar, 0n) - bekleyen);
+  const bolumler = adimlar.map(() => 0n);
+  for (const tavanlar of [adimlar.map((a) => enAz(a.redDuran, a.miktar)), adimlar.map((a) => a.miktar)]) {
+    tavanlar.forEach((tavan, i) => {
+      const ek = enAz(tavan - bolumler[i]!, kalan);
+      if (ek > 0n) { bolumler[i] = bolumler[i]! + ek; kalan -= ek; }
+    });
+  }
+  return bolumler;
+}
 
 // 4282 (Risk p6): emrin ayrılanı partilere adet oranında paylaştırılır. Pay malzemenin stok birimi hassasiyetindedir (adet biriminde tam
 // sayı, diğerinde binde bir); yuvarlamadan artan son paya eklenir, toplam ayrılanı aşmaz ve eksik bırakmaz. Ağırlığı 0 olan pay 0'dır.

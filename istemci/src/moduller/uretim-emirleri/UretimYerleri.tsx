@@ -81,12 +81,16 @@ export function FasonGkkOzeti({ isEmriId }: { isEmriId: number }) {
   const sayi = (n: number | null) => (n === null ? 'bilinmiyor' : String(n));
   const kabul = o.serbest === null || o.sartli === null ? null : o.serbest + o.sartli;
   return (
-    <span className="tc-emir-gkk-ozeti">
-      {o.bekleyenAdet !== null && o.bekleyenAdet > 0 && <> <Rozet ton="uyari">{donusGkkdaMetni(o.bekleyenAdet)}</Rozet></>}
-      {o.son !== null && (
-        <small> GKK: kabul {sayi(kabul)} (şartlı {sayi(o.sartli)}), red {sayi(o.red)} · {o.son.kisiAd ?? 'kişi bilinmiyor'} · {zamanMetni(o.son.zaman) ?? ''}</small>
-      )}
-    </span>
+    <>
+      <span className="tc-emir-gkk-ozeti">
+        {o.bekleyenAdet !== null && o.bekleyenAdet > 0 && <> <Rozet ton="uyari">{donusGkkdaMetni(o.bekleyenAdet)}</Rozet></>}
+        {o.son !== null && (
+          <small> GKK: kabul {sayi(kabul)} (şartlı {sayi(o.sartli)}), red {sayi(o.red)} · {o.son.kisiAd ?? 'kişi bilinmiyor'} · {zamanMetni(o.son.zaman) ?? ''}</small>
+        )}
+      </span>
+      {(o.redDonen ?? 0) > 0 && <small className="tc-at-alt">Red döndü: {o.redDonen} adet</small>}
+      {(o.ncrSerbest ?? 0) > 0 && <small className="tc-at-alt">Uygunsuzluk kararıyla serbest: {o.ncrSerbest} adet</small>}
+    </>
   );
 }
 

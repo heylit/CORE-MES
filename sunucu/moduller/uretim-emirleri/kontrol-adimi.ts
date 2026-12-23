@@ -5,7 +5,7 @@ import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { stokUzlastir } from './sayim-olayi.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
-import { fasonBaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { fasonBaglami, fasonDonenSaglami, gkkFasonuBul, karantinaGkkKarariniIsle, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, canliGidisler, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -46,6 +46,7 @@ export async function fasonEmriniKilitle(db: Db, fasonIsEmriId: number): Promise
   if (fason === null) throw bulunamadi(IS_EMRI_YOK);
   await ustuOnceKilitle(db, fason.uretimEmriId);
   await s.ustleriPaylas(db, fason.uretimEmriId);
+  await s.ustEmirBul(db, fason.uretimEmriId, true);
 }
 
 // Fason GKK kararı (stok yazdıktan sonra, aynı işlemde): ilk karar adımı başlatır. Fason adımı tamamsa ve karar bekleyen kalmadıysa adım
@@ -74,6 +75,23 @@ export async function fasonGkkKarariniIsle(
   if (g.bekleyen > 0 || guncelFason?.durum !== 'tamam') return { adimId: adim.id, kapandi: false };
   await kontrolAdiminiBitir(db, kisiId, emirId, adim, g.saglamToplam, an);
   return { adimId: adim.id, kapandi: true };
+}
+
+// 4825: fason adımının dönüş hesabı açık mı: adım bitmemiş ya da arkasındaki GKK adımı kararı bekliyor. Kapanmış hesaba sonradan serbest kalan
+// parça eklenmez.
+export async function fasonKarariAcikMi(db: Db, fasonIsEmriId: number): Promise<boolean> {
+  const fason = await s.isEmriBul(db, fasonIsEmriId);
+  if (fason === null) return false;
+  if (fason.durum !== 'tamam') return true;
+  const hepsi = await s.isEmirleriGetir(db, [fason.uretimEmriId]);
+  for (const a of hepsi.filter((i) => (otomatikGkkMi(i) || i.kontrolDisi) && i.durum !== 'tamam')) {
+    if ((await gkkFasonuBul(db, hepsi, a))?.id === fasonIsEmriId) return true;
+  }
+  return false;
+}
+// 4825: GKK'sız dönüşte sağlam, dönenden red bölüm (serbest kalanı düşülmüş) çıkarılarak yazılır; red dönüş yoksa alan boştur.
+export async function fasonSaglaminiYaz(db: Db, fasonIsEmriId: number, red: number): Promise<void> {
+  await s.gkkKabulAdediYaz(db, fasonIsEmriId, Math.max(0, await fasonDonenSaglami(db, fasonIsEmriId) - red));
 }
 
 // Muayenenin fasonu: otomatik muayenede önceki son fason (3708), rotadaki dış muayenede tek öncülü (4298 r1: o öncül fasondur).
