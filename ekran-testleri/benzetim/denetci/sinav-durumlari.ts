@@ -23,6 +23,17 @@ function sil(v: OrnekVeri, tablo: string, id: number): void {
   t.splice(i, 1);
 }
 const S = 'serbest';
+const ncr = (no: string, durum: string, degisti: string): OrnekSatir => ({ koleksiyon: 'ncr', kimlik: no, govde: { no, durum, lot: 'L2' }, degisti });
+// MK-2 önce 5 sayılmıştı; düzeltme eskisini ters kayıtla geri alır ve 6'yı MK-3'e yazar.
+function duzelt(v: OrnekVeri, an: string): void {
+  yaz(v, 'stok_mal_kabul_satiri', 2, { sayilan_miktar: 5, hareket_id: 101 });
+  yaz(v, 'satin_alma_teslim', 2, { miktar: 5 });
+  ekle(v, 'stok_mal_kabul', { id: 3, no: 'MK-3', tur: 'satin_alma', duzeltilen_id: 2, zaman: '2026-01-09T08:00:00Z' });
+  ekle(v, 'stok_mal_kabul_satiri', { id: 3, mal_kabul_id: 3, sira: 1, malzeme_id: 3, sayilan_miktar: 6, hareket_id: 23, siparis_satir_id: 2 });
+  ekle(v, 'satin_alma_teslim', { id: 3, siparis_satiri_id: 2, mal_kabul_satiri_id: 2, miktar: -5, zaman: '2026-01-05T08:00:00Z' }, { id: 4, siparis_satiri_id: 2, mal_kabul_satiri_id: 3, miktar: 6, zaman: an });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false },
+    { id: 102, tur: 'geri_alma', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 5, onayli_eksi: false, geri_alinan_id: 101 });
+}
 const b = (yer: string, beklenen: string, gelen: string): Bulgu => ({ yer, beklenen, gelen });
 
 export const DURUMLAR: readonly SinavDurumu[] = [
@@ -214,6 +225,93 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'K9: faturaya KDV dahil tutar yazıldı, KDV iki kez bindi (T17)',
+    boz(v) { yaz(v, 'finans_belge', 1, { tutar: 1152.36, toplam: 1382.83 }); },
+    yanan: { K9: [b('belge FTR-1', 'sevk x fiyat 960.30', 'KDV hariç 1152.36')] },
+  },
+  {
+    ad: 'K9: toplam KDV\'siz yazıldı (T17)',
+    boz(v) { yaz(v, 'finans_belge', 1, { toplam: 960.3 }); },
+    yanan: { K9: [b('belge FTR-1', 'toplam 1152.36', '960.30')] },
+  },
+  {
+    ad: 'K9: tahsilat faturayı aştı; fatura yine açık duruyor (T17)',
+    boz(v) {
+      yaz(v, 'finans_odeme', 1, { tutar: 1200 });
+      yaz(v, 'finans_odeme_dagilimi', 1, { belge_tutari: 1200, odeme_tutari: 1200 });
+    },
+    yanan: { K9: [b('belge FTR-1', 'en çok 1152.36', 'kapanan 1200.00'), b('belge FTR-1', 'kapandi', 'acik, kapanan 1200.00 / 1152.36')] },
+  },
+  {
+    ad: 'K9: 500 liralık ödeme 600 lira dağıtıldı',
+    boz(v) { yaz(v, 'finans_odeme_dagilimi', 1, { belge_tutari: 600, odeme_tutari: 600 }); },
+    yanan: { K9: [b('ödeme #1', 'en çok 500.00', 'dağıtılan 600.00')] },
+  },
+  {
+    ad: 'K9: dövizli fatura kendi parasıyla; tevkifat 5/10, KDV\'nin yarısı düşer; iptal edilen tahsilat sayılmaz (T17)',
+    boz(v) {
+      ekle(v, 'siparisler_siparis', { id: 2, no: 'SIP-2', para_birimi: 'EUR' });
+      ekle(v, 'siparisler_siparis_satiri', { id: 3, siparis_id: 2, sira: 1, malzeme_no: 3, miktar: 3, birim_fiyat: 33.335 });
+      ekle(v, 'sevkiyat_bekleyen', { id: 3, kaynak: 'siparis', yon: 'gidis', malzeme_no: 3, adet: 3, depo_zamani: '2026-01-06T08:00:00Z', satis_siparis_satiri_id: 3 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 3, onayli_eksi: false },
+        { id: 102, tur: 'cikis', cikis_nedeni: 'sevk', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 3, onayli_eksi: false });
+      ekle(v, 'finans_belge', { id: 4, belge_no: 'FTR-2', yon: 'gelir', tur: 'fatura', durum: 'acik', siparis_id: 2, sevk_kalemi_id: 3, para_birimi: 'EUR', kur: 50, tutar: 100.01, kdv_orani: 20, tevkifat_pay: 5, tevkifat_payda: 10, toplam: 110.01 });
+      ekle(v, 'finans_odeme_dagilimi', { id: 3, odeme_id: 1, belge_id: 4, belge_tutari: 110.01, odeme_tutari: 5500, iptal_zamani: '2026-01-07T08:00:00Z' });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K10: karar bekleyen parça sevk edildi (T18)',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 13, { hedef_kalite_durumu: 'karar_bekliyor' });
+      yaz(v, 'stok_hareketi', 12, { hedef_kalite_durumu: 'karar_bekliyor' });
+      yaz(v, 'stok_hareketi', 13, { kaynak_kalite_durumu: 'karar_bekliyor' });
+      yaz(v, 'stok_hareketi', 14, { kaynak_kalite_durumu: 'karar_bekliyor' });
+    },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'karar bekleyen parça çıktı')] },
+  },
+  {
+    ad: 'K10: red parça sevk edildi, kayıtta not yok (T18)',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 23, { hedef_kalite_durumu: 'red' });
+      yaz(v, 'stok_hareketi', 24, { kaynak_kalite_durumu: 'red', aciklama: 'Ürün sevki · iş 1 · teslim edildi' });
+    },
+    yanan: { K10: [b('hareket 24, BNZ-STOK, 6', 'sevke uygun', 'red parça notsuz çıktı')] },
+  },
+  {
+    ad: 'K10: red parça notuyla sevk edildi; sevkten sonra açılan ve kapanmış uygunsuzluk ihlal değildir (T18)',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 23, { hedef_kalite_durumu: 'red' });
+      yaz(v, 'stok_hareketi', 24, { kaynak_kalite_durumu: 'red', aciklama: 'Ürün sevki · iş 1 · teslim edildi · red parça' });
+      yaz(v, 'stok_hareketi', 14, { zaman: '2026-01-06T08:00:00Z' });
+      v['kalite_merkezi_belge'] = [ncr('NCR-1', 'Açık', '2026-01-07T08:00:00Z'), ncr('NCR-2', 'Kapalı', '2026-01-05T08:00:00Z')];
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K10: açık uygunsuzluğu olan lot sevk edildi (T18)',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 14, { zaman: '2026-01-06T08:00:00Z' });
+      v['kalite_merkezi_belge'] = [ncr('NCR-1', 'Açık', '2026-01-05T08:00:00Z')];
+    },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'açık uygunsuzluk NCR-1')] },
+  },
+  {
+    ad: 'K11: ürün lotsuz sevk edildi',
+    boz(v) { for (const id of [12, 13, 14]) yaz(v, 'stok_hareketi', id, { parti_id: null }); },
+    yanan: { K11: [b('emir BNZ-1', 'ürünün lotu yazılı', '9 adet lotsuz')] },
+  },
+  {
+    ad: 'K11: hammadde lotsuz harcandı',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 4, { parti_id: null });
+      yaz(v, 'stok_hareketi', 5, { parti_id: null, hedef_parti_id: 1 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 25, onayli_eksi: false },
+        { id: 102, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 1, hedef_konum_id: 2, hedef_kalite_durumu: S, miktar: 25, onayli_eksi: false });
+    },
+    yanan: { K11: [b('emir BNZ-1', 'hammaddenin lotu yazılı', 'BNZ-HAM lotsuz harcandı')] },
+  },
+  {
     ad: 'K13: satış satırı 3 paket x 3 = 9 yerine 10 adet',
     boz(v) { yaz(v, 'siparisler_siparis_satiri', 1, { miktar: 10 }); },
     yanan: { K13: [b('sipariş SIP-1 satır 1', '9 (3 x 3)', '10')] },
@@ -286,5 +384,42 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       K1: [b('BNZ-HAM, TORNA, lot L1, serbest', '0 ya da fazlası', '-5.000')],
       K16: [b('hareket 22 (geri alınan 21)', 'hareketin tersi', 'kalite ters değil'), b('hareket 101 (geri alınan 21)', 'hareketin tersi', 'lot ters değil, ikinci kez geri alınmış')],
     },
+  },
+  {
+    ad: 'K18: mal kabul 5 yerine 6 olarak düzeltildi, gün aynı kaldı (T21)',
+    boz(v) { duzelt(v, '2026-01-05T08:00:00Z'); },
+    yanan: {},
+  },
+  {
+    ad: 'K18: düzeltme teslimi bugüne yazdı, plan bugünden kuruldu (4853, T21)',
+    boz(v) {
+      duzelt(v, '2026-01-09T08:00:00Z');
+      yaz(v, 'finans_siparis_odemesi', 1, { vade: '2026-02-08' });
+    },
+    yanan: { K18: [b('mal kabul MK-3, sipariş satırı 2', 'teslim günü 2026-01-05', '2026-01-09'), b('sipariş SAS-1', 'vade 2026-02-04, 2026-02-08', '2026-02-08')] },
+  },
+  {
+    ad: 'K18: miktar düzeldi, planın tutarı eski kaldı (T21)',
+    boz(v) { yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1470 }); },
+    yanan: { K18: [b('sipariş SAS-1', 'tutar 1476.00', '1470.00')] },
+  },
+  {
+    ad: 'K18: mal iki günde geldi, iki vade; geliş günü değişirse vade de değişir (4859 a, T21)',
+    boz(v) {
+      yaz(v, 'satin_alma_teslim', 2, { zaman: '2026-01-09T08:00:00Z' });
+      yaz(v, 'finans_siparis_odemesi', 1, { tutar: 1440 });
+      ekle(v, 'finans_siparis_odemesi', { id: 2, satin_alma_talep_id: '00000000-0000-4000-8000-000000000001', satin_alma_teklif_id: '00000000-0000-4000-8000-000000000002', siparis_no: 'SAS-1', sira: 2, tur: 'vade', vade: '2026-02-08', tutar: 36, kaynak: 'otomatik' });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K19: canlı planda bir makinede iki açık iş üst üste (T22)',
+    boz(v) { ekle(v, 'plan_yerlesimi', { id: 3, is_emri_id: 42, makine_id: 1, baslangic: '2026-01-06T11:00:00Z', bitis: '2026-01-06T13:00:00Z' }); },
+    yanan: { K19: [b('makine BNZ-MAK-1', 'canlı planda aynı anda tek iş', 'BNZ-2 OP 20 ve BNZ-2 OP 30')] },
+  },
+  {
+    ad: 'K19: bir makinede iki iş aynı anda çalıştı (T22)',
+    boz(v) { yaz(v, 'uretim_emirleri_makine_kullanimi', 3, { makine_id: 1 }); },
+    yanan: { K19: [b('makine BNZ-MAK-1', 'aynı anda tek kullanım', 'BNZ-2 ve BNZ-1')] },
   },
 ];
