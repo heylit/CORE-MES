@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CanliyaAlOnizlemesiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { ISLERI_KAYDIR_EN_COK } from '#paylasilan/sozlesme/planlama-atolye-sabitleri.ts';
 import { OnayPenceresi, Simge, useBildirim } from '../../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../../ortak/veri/api.ts';
 import { useEmirNo } from '../../ortak/emir-no.ts';
 import { altEkranAdresi, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { kisitAdi, saatYaz, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaIsleri, kapaliListeFarkli, KaydirmaHatasi, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
+import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
+import { gonderHataIletisi } from './gonder.ts';
 
 // 3669: onay sayfasında gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
 // de öyle). Uyarı kartı: sunucunun yazacağı yerleşimde sıraya aykırı adım varsa gönderilmeden önce söyler; kilitli adım için kaydırma önerir
 // (Kokpit'in taşıma komutuyla, Geri al ile döner). Saatlerin yanında hangisinin Kokpit, hangisinin canlıya alınınca olacak saat olduğu yazılır.
 const GORUNEN_KISIT = 2;
 const ILK_IHLAL = 5;
+const YER_DEGISMEDI = "Hiçbir adımın yeri değişmedi, plan aynı; Kokpit'te elle taşıyın.";
 
 export function KapaliKisitSatiri({ c, sunucu }: { c: Pick<PlanlamaCalismasi, 'kapali'>; sunucu: readonly string[] | null }) {
   const [acik, setAcik] = useState(false);
@@ -116,11 +118,12 @@ function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri;
     if (komut === null || isi === null) return;
     setGidiyor(true);
     try {
-      await kilitleriKaydir(komut, c, [isi], 'Kilit çakışan işin arkasına alındı');
+      const { degisti, not } = await kilitleriKaydir(komut, c, [isi], 'Kilit çakışan işin arkasına alındı');
+      if (!degisti) { bildir('bilgi', `${YER_DEGISMEDI}${not}`); o.yenile(); return; }
       setYapildi(`${ad} ${saat} saatine taşındı ve kilitli; sıra denetimi yeniden yapılıyor.`);
-      bildir('tamam', `${ad} çakışan işin arkasına alındı; plan yeniden diziliyor.`);
+      bildir('tamam', `${ad} çakışan işin arkasına alındı; plan yeniden diziliyor.${not}`);
       o.yenile();
-    } catch (h) { bildir('hata', h instanceof KaydirmaHatasi ? h.message : hataIletisi(h, 'Kilit taşınamadı; sayfayı yenileyip yeniden deneyin.')); } finally { setGidiyor(false); }
+    } catch (h) { bildir('hata', gonderHataIletisi(h)); } finally { setGidiyor(false); }
   };
   const kaldir = (): void => {
     if (komut === null || isi === null) return;
@@ -185,17 +188,20 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
   const kaydir = async (oneri: NonNullable<CanliyaAlOnizlemesiCevabi['oneri']>): Promise<void> => {
     const isler = p === null ? null : kaydirmaIsleri(c, p, oneri);
     if (komut === null || isler === null) { bildir('hata', "Bu adımlar Kokpit planında bulunamadı; Kokpit'te elle taşıyın."); return; }
+    // Bölüp göndermek tek geri almayı bozardı.
+    if (isler.length > ISLERI_KAYDIR_EN_COK) { bildir('hata', `Tek seferde en çok ${String(ISLERI_KAYDIR_EN_COK)} adım kaydırılır, öneride ${String(isler.length)} adım var; Kokpit'te elle taşıyın.`); return; }
     setGidiyor(true);
     setKaydirmaSonucu(veri);
     planOnce.current = p;
     setKomsuSabit(null);
     setKilitOnce(Object.fromEntries(Object.entries(c.locks).flatMap(([k, x]) => (typeof (x as { S?: unknown } | null)?.S === 'number' ? [[k, (x as { S: number }).S]] : []))));
     try {
-      await kilitleriKaydir(komut, c, isler, 'Kilitli adımlar kaydırıldı');
+      const { degisti, not } = await kilitleriKaydir(komut, c, isler, 'Kilitli adımlar kaydırıldı');
+      if (!degisti) { bildir('bilgi', `${YER_DEGISMEDI}${not}`); setKaydirmaSonucu(null); o.yenile(); return; }
       setKaydirilan(yazilanOneri(oneri, isler, simdiSaati(c, Date.now())));
-      bildir('tamam', 'Kilitli adımlar kaydırıldı; plan yeniden diziliyor.');
+      bildir('tamam', `Kilitli adımlar kaydırıldı; plan yeniden diziliyor.${not}`);
       o.yenile();
-    } catch (h) { bildir('hata', h instanceof KaydirmaHatasi ? h.message : hataIletisi(h, 'Kilitler kaydırılamadı; sayfayı yenileyip yeniden deneyin.')); setKaydirmaSonucu(null); } finally { setGidiyor(false); }
+    } catch (h) { bildir('hata', gonderHataIletisi(h)); setKaydirmaSonucu(null); } finally { setGidiyor(false); }
   };
   useEffect(() => {
     if (kaydirilan === null || komsuSabit !== null || p === null || p === planOnce.current) return;

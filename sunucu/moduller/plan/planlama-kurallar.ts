@@ -148,7 +148,7 @@ export function calismaElleBolmeleri(kayit: unknown): Map<string, ElleBolme> {
   return sonuc;
 }
 // Motorun payı: işin kimliği ve ~n eki (motor engine.betik, ikinci pay ~2).
-const payOf = (id: string): { kok: string; no: number } | null => {
+export const payOf = (id: string): { kok: string; no: number } | null => {
   const r = /^(.+)~(\d+)$/.exec(id);
   return r ? { kok: r[1]!, no: Number(r[2]) } : null;
 };
@@ -166,7 +166,7 @@ export function elleBolmeAdetleri(paylar: readonly number[], adimAdedi: number):
   }
   return { adetler: a, duzeltildi: true };
 }
-const opMetni = (anahtar: string): string => { const b = anahtar.lastIndexOf('|'); return `${anahtar.slice(0, b)} OP ${anahtar.slice(b + 1)}`; };
+export const opMetni = (anahtar: string): string => { const b = anahtar.lastIndexOf('|'); return `${anahtar.slice(0, b)} OP ${anahtar.slice(b + 1)}`; };
 // 2524 b, B-2482-13, B-2482-14: işin motorun kurduğu payları (kimlik, kimlik~2, ...) parça olarak yazılır; pay adetleri toplamı her zaman adım
 // adedidir. Paylar elle bölmeyle (S.elleBol) aynı sayıda ve aynı tezgâhlardaysa motor elle bölmeyi uygulamıştır: adetler elle bölmeden,
 // adım adedine uyarlanarak (elleBolmeAdetleri, motorla aynı kural). Değilse bölme motorundur: adım adedi paylara eşit bölünür (motor engine.betik,

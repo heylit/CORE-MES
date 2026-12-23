@@ -2,7 +2,7 @@ import type { CanliDegistiAyrintisi, DortSaatAyrintisi, PlanSurumCevabi, Senaryo
 import type { EskiSurumAyrintisi } from '#paylasilan/hata.ts';
 import type { CalismaGeriAlCevabi, CalismaTaslagiCevabi, TaslaktanCalismayaCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AtolyeKomutuCevabi, AtolyeOlayi, EkMesaiEkleGovdesi, IsTasiGovdesi, IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
+import type { AtolyeKomutuCevabi, AtolyeOlayi, EkMesaiEkleGovdesi, IsleriKaydirGovdesi, IsTasiGovdesi, IsTasiOnizlemesiCevabi } from '#paylasilan/sozlesme/planlama-atolye.ts';
 import { useBildirim } from '../../../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../../ortak/veri/istek-kimligi.ts';
@@ -147,6 +147,17 @@ export async function isiTasi(komut: CalismaKomutu, g: Omit<IsTasiGovdesi, 'cali
   try {
     return await tekrarKorumaliGonder((d) => api.post<AtolyeKomutuCevabi>('/plan/planlama-calismasi/is-tasi', { ...g, calismaSurumu }, d));
   } catch (h) { throw new GonderHatasi(`İş taşınamadı: ${sebep(h)}`); }
+}
+// 4836: birden çok işin taşınması tek istektir; sunucu hepsini tek yazmada yapar ya da hiçbirini yazmaz.
+export async function isleriKaydir(komut: CalismaKomutu, adimlar: IsleriKaydirGovdesi['adimlar']): Promise<AtolyeKomutuCevabi> {
+  const calismaSurumu = await komut.kaydet();
+  if (calismaSurumu === null) throw new GonderHatasi('Kaydırılamadı: çalışma kaydedilemedi; sayfayı yenileyip yeniden deneyin.');
+  try {
+    return await tekrarKorumaliGonder((d) => api.post<AtolyeKomutuCevabi>('/plan/planlama-calismasi/isleri-kaydir', { calismaSurumu, adimlar }, d));
+  } catch (h) {
+    // Cevap hiç gelmediyse yazılıp yazılmadığı bilinmez; "plan değişmedi" yalnız sunucu reddettiyse söylenir.
+    throw new GonderHatasi(h instanceof ApiHatasi ? `Kaydırma yapılmadı, plan değişmedi: ${hataIletisi(h, 'sunucu reddetti')}` : `Kaydırılamadı: ${sebep(h)}`);
+  }
 }
 export async function olayiEkle(komut: CalismaKomutu, olay: AtolyeOlayi): Promise<AtolyeKomutuCevabi> {
   const calismaSurumu = await komut.kaydet();

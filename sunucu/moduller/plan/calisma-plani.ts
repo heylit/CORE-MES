@@ -6,7 +6,7 @@ import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi,
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, istasyonElleIsleri, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
+import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, istasyonElleIsleri, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri, opMetni, payOf } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
@@ -48,6 +48,11 @@ const ekAdimlarla = async (db: Db, kullanici: Kullanici, acik: readonly { tur?: 
     ? ekAdimlariKat(yazilacak, (await acikEkAdimlar(db, kullanici)).filter((e) => e.yazilir && !yazilacak.some((i) => i.anahtar === e.anahtar)),
       (simdi - Date.parse(planAni(plan.baslangic, 0))) / 3_600_000, new Map(plan.ekAdimlar.map((e) => [e.anahtar, e.S])))
     : yazilacak);
+// Çalışmadaki işin kullanıcının tanıdığı adı (4836): "<emir no> OP <no>"; pay kendi adımının adını alır. Açık emirlerde karşılığı yoksa null.
+export async function isinAdi(db: Db, kullanici: Kullanici, isId: string, simdi: number): Promise<string | null> {
+  const anahtar = (await calismaOku(db, kullanici, simdi)).plan?.kimlik[payOf(isId)?.kok ?? isId];
+  return anahtar === undefined ? null : opMetni(anahtar);
+}
 const tersKimlik = (p: CalismaPlani | null): Map<string, string> => new Map(Object.entries(p?.kimlik ?? {}).map(([k, a]) => [a, k]));
 // Canlıdaki parçalar: bölünmüş işte her parça, değilse satırın kendisi.
 const parcalari = (y: YerlesimSatiri) => (y.parcalar && y.parcalar.length > 0 ? y.parcalar : [y]);
