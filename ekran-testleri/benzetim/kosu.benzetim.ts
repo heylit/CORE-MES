@@ -7,6 +7,8 @@ import { test } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
 import { robotAyariOku } from './ayar.ts';
 import { OKUYUCU, gunSonuDenetle } from './degismezler.ts';
+import { denetciAc } from './denetci/denetci.ts';
+import { denetle } from './denetci/robot-adimi.ts';
 import { gunleriKos } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { senaryolariKesfet } from './kesif.ts';
@@ -63,16 +65,22 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
   });
 
   const kesif = kesifKur({ kayit, model: kesifModeli(ayar.model, kayit), surucu: playwrightSurucusu(browser, baseURL ?? ''), roller, tohum: ayar.tohum });
+  const denetci = await denetciAc(process.env);
   try {
     await gunleriKos({
       kayit, senaryolar, istemci, tohum: ayar.tohum, gunSayisi: ayar.gunSayisi, esZamanli: ayar.esZamanli,
-      gunSonu: async (gun) => { await gunSonuDenetle({ kayit, istemci, gun }); await kesif.tur(gun); },
+      gunSonu: async (gun) => {
+        await gunSonuDenetle({ kayit, istemci, gun });
+        await denetle({ kayit, denetci, gun, an: 'durulunca' });
+        await kesif.tur(gun);
+      },
     });
     kayit.bitir('bitti');
   } catch (hata) {
     kayit.bitir('durdu', hata instanceof Error ? hata.message : String(hata));
     throw hata;
   } finally {
+    await denetci.kapat();
     for (const b of baglamlar.values()) await b.dispose();
   }
 
