@@ -24,13 +24,13 @@ const FASON: FasonIsleriCevabi = { isler: [{ isEmriId: 70, emirNo: 'ORN-UE-12', 
 const TAMAMLAMA = { emir: { id: 12, emirNo: 'ORN-UE-12' }, bilesenler: [{ malzemeId: 901, hizmet: false, eksik: '3' }] } as unknown as EmirTamamlamaCevabi;
 
 const gecik = (ms: number, cevap: () => Response) => async () => { await new Promise((r) => { setTimeout(r, ms); }); return cevap(); };
-function kur(d: { taslak?: MalKabulTaslagiCevabi; siparisler?: AcikSiparisSatiri[]; siparisGecikmesi?: number; sevkGecikmesi?: number; kabul?: () => Response } = {}): Istek[] {
+function kur(d: { sevk?: DepoSevkCevabi; taslak?: MalKabulTaslagiCevabi; siparisler?: AcikSiparisSatiri[]; siparisGecikmesi?: number; sevkGecikmesi?: number; kabul?: () => Response } = {}): Istek[] {
   const bos = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 };
   return sunucuKur(DEPOCU, {
     'GET /stok/konumlar': () => json(200, bos satisfies KonumlarCevabi),
     'GET /stok/mal-kabuller': () => json(200, bos satisfies MalKabullerCevabi),
     'GET /stok/acik-siparis-satirlari': gecik(d.siparisGecikmesi ?? 0, () => json(200, { satirlar: d.siparisler ?? [siparis()] } satisfies AcikSiparisSatirlariCevabi)),
-    'GET /stok/depo-sevk': gecik(d.sevkGecikmesi ?? 0, () => json(200, SEVK)),
+    'GET /stok/depo-sevk': gecik(d.sevkGecikmesi ?? 0, () => json(200, d.sevk ?? SEVK)),
     'GET /stok/fason-isleri': () => json(200, FASON),
     'GET /stok/uretim-emirleri/12/tamamlama': () => json(200, TAMAMLAMA),
     'GET /stok/mal-kabul-taslagi': () => json(200, d.taslak ?? { taslak: null }),
@@ -168,6 +168,20 @@ describe('4820 kendiliğinden doldurma form başına bir kez', () => {
     expect(kalemler()).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Kabul et' }));
     await waitFor(() => expect(istekler.find((i) => i.yontem === 'POST' && i.yol === '/stok/mal-kabul')?.govde).toMatchObject({ satirlar: [{ miktar: '6', siparisSatirId: 41, sevkKalemiId: 32 }] }));
+  });
+
+  it.each([['siparişi olan alım', 41, 'satin_alma'], ['siparişi olmayan', null, 'diger']] as const)('belge türü gelinen sevk kaleminden ayarlanır: %s', async (_ad, siparisSatirId, tur) => {
+    kur({ sevk: { satirlar: [{ ...SEVK.satirlar[0]!, siparisSatirId }] } });
+    pencereAc(undefined, '/stok?sevkKalemi=32');
+    await screen.findByText(/Sevkiyat kalemi:/);
+    expect(screen.getByLabelText<HTMLSelectElement>('Tür').value).toBe(tur);
+  });
+
+  it('kural: aynı fason işi siparişten ve sevkten tek satırdır, satır sevk kalemine etiketiyle bağlanır; iş ve sipariş numarası karışmaz', () => {
+    const s = (d: Partial<ReturnType<typeof bosSatir>>) => ({ ...bosSatir(), ...d });
+    const siparisli = s({ siparisSatirId: '51', fasonIsEmriId: '70', miktar: '6' });
+    expect(doldurulanlariEkle([siparisli], [s({ fasonIsEmriId: '70', miktar: '7', sevkKalemiId: '32', sevkEtiketi: 'ORN sevk' })])).toEqual([{ ...siparisli, sevkKalemiId: '32', sevkEtiketi: 'ORN sevk' }]);
+    expect(doldurulanlariEkle([s({ siparisSatirId: '70' })], [s({ fasonIsEmriId: '70' })])).toHaveLength(2);
   });
 
   it('kural: aynı kaynak eklenmez, boş satır yerini bırakır, aynı siparişin başka sevk kalemi ayrı satırdır', () => {

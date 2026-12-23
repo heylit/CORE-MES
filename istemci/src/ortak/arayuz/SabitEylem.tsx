@@ -10,14 +10,14 @@ interface Ozellikler {
 
 // Sayfanın tek ana eylemi. Telefonda alt gezinmenin hemen üstünde sabit durur (başparmak bölgesi); geniş ekranda olduğu
 // yerde akar. Etkinken kabuğa `data-sabit-eylem` yazılır: Kayıt gir dairesi düz simgeye iner ve içerik alttan boşluk bırakır
-// (kabuk.css). `:has` yerine öznitelik kullanılır; eski telefon tarayıcılarında da çalışır.
+// (kabuk.css). Pencere içindeyse aynı işaret pencerenin gövdesine de yazılır (sabit-eylem.css). `:has` yerine öznitelik kullanılır; eski telefon tarayıcılarında da çalışır.
 export function SabitEylem({ children, etkin = true }: Ozellikler) {
   const kap = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!etkin) return undefined;
-    const kabuk = kap.current?.closest('.tc-kabuk');
-    kabuk?.setAttribute('data-sabit-eylem', '');
-    return () => { kabuk?.removeAttribute('data-sabit-eylem'); };
+    const kaplar = ['.tc-kabuk', '.tc-pencere-govde'].map((s) => kap.current?.closest(s));
+    kaplar.forEach((x) => x?.setAttribute('data-sabit-eylem', ''));
+    return () => { kaplar.forEach((x) => x?.removeAttribute('data-sabit-eylem')); };
   }, [etkin]);
   return (
     <div ref={kap} className="tc-sabit-eylem" data-sabit={etkin ? '' : undefined}>
