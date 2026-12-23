@@ -93,6 +93,8 @@ export interface SahteKopru {
   satisMusterileri: Set<string>;
   // 3391 a: cari kodu -> bağlı CRM müşteri kodları (yoksa cevapta liste yok: eski yardımcı gibi).
   crmKodlari: Map<string, string[]>;
+  // 4764: CRM'li cari kodlarının toplu listesi satisMusterileri'nden türer; 'yok' eski yardımcıdır (yol tanınmaz), 'eksik' sayısı tutmayan cevap.
+  crmListesi: 'var' | 'yok' | 'eksik';
   // 3391-2 a: yardımcı teklifte verilen CRM kodunu kullanır (yeni yardımcı); false: 3391 yardımcısı gibi bildirmez.
   crmSecimi: boolean;
   satisTeklifleri: Map<string, { ref: number; satirlar: number[] }>;
@@ -233,6 +235,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     adGuncellemeleri: new Map(),
     satisMusterileri: new Set(),
     crmKodlari: new Map(),
+    crmListesi: 'var',
     crmSecimi: true,
     satisTeklifleri: new Map(),
     teklifProjeAlani: false,
@@ -398,6 +401,11 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       }
       if (istek.method === 'GET' && yol === '/api/Arp/list') {
         json(cevap, 200, kopru.cariListesi);
+        return;
+      }
+      if (istek.method === 'GET' && yol === '/api/Arp/crmCodes' && kopru.crmListesi !== 'yok') {
+        const codes = [...kopru.satisMusterileri].sort();
+        json(cevap, 200, { codes, count: codes.length + (kopru.crmListesi === 'eksik' ? 1 : 0) });
         return;
       }
       if (istek.method === 'GET' && (yol === '/api/Material/list' || yol === '/api/Stock/totals' || yol === '/api/Material/usage')) {

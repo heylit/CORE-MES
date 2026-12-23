@@ -271,9 +271,24 @@ export type FirmaListesiCevabi = z.output<typeof firmaListesiCevabi>;
 export const firmaSecimSorgusu = z.object({
   ara: z.string().trim().max(100).prefault(''),
   tur: firmaTuru.optional(),
+  // 4764: goster her satıra Logo CRM durumunu ekler; var yalnız CRM'i olanları getirir. Verilmezse durum hiç okunmaz.
+  crm: z.enum(['goster', 'var']).optional(),
 });
-export const firmaSecimSatiri = firmaSemasi.pick({ id: true, kod: true, ad: true, tur: true, paraBirimi: true, vadeGunu: true });
-export const firmaSecimCevabi = z.object({ firmalar: z.array(firmaSecimSatiri).max(FIRMA_ARAMA_SINIRI) });
+// bilinmiyor "yok" değildir: durum hiç okunmamış, okuma kapalı ya da cari yeni olabilir.
+export const FIRMA_CRM_DURUMLARI = ['var', 'yok', 'cari-yok', 'bilinmiyor'] as const;
+export type FirmaCrmDurumu = (typeof FIRMA_CRM_DURUMLARI)[number];
+export const firmaSecimSatiri = firmaSemasi.pick({ id: true, kod: true, ad: true, tur: true, paraBirimi: true, vadeGunu: true })
+  .extend({ logoCrm: z.enum(FIRMA_CRM_DURUMLARI).optional() });
+export const firmaSecimCevabi = z.object({
+  firmalar: z.array(firmaSecimSatiri).max(FIRMA_ARAMA_SINIRI),
+  crm: z.object({
+    // Dolu ise durumlar gösterilemiyor (ayar kapalı ya da hiç okunmadı) ve bütün firmalar "bilinmiyor"dur.
+    neden: z.string().nullable(),
+    sonOkuma: zamanSemasi.nullable(),
+    // Süzgecin gizlediği, durumu bilinmeyen firma sayısı; süzgeç kapalıyken null.
+    bilinmeyen: z.number().int().nonnegative().nullable(),
+  }).optional(),
+});
 export type FirmaSecimCevabi = z.output<typeof firmaSecimCevabi>;
 
 // 4707: Türkiye haritasında duran firmalar. Alan listesi kapalıdır (strict): açık adres, telefon, e-posta ve vergi no haritaya gitmez.
@@ -521,6 +536,8 @@ export const logoCariSatiri = z.object({
   // Kodu TMI'ye sığmayan (40 karakterden uzun ya da baştaki/sondaki boşluklu) cari alınamaz; ileti nedenini söyler.
   alinamaz: z.string().nullable(),
   oneri: logoCariOnerisi,
+  // 4764: saklanan CRM durumu; Logo'ya sorulmaz.
+  logoCrm: z.enum(['var', 'yok', 'bilinmiyor']).optional(),
 });
 export type LogoCariSatiri = z.output<typeof logoCariSatiri>;
 const logoCariDurumu = { durum: z.enum(LOGO_CARI_DURUMLARI), ileti: z.string().nullable() };

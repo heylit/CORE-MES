@@ -161,7 +161,7 @@ export const LOGO_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'Logo: cari ve ambar listesi okuması',
-    aciklama: 'Açıkken seçilen sıklıkla (en sık saatte bir) Logo\'dan cari ve ambar listeleri okunur ve önbelleğe (kod, ad) yazılır. "Logo bağlantısı" da açık olmalı.',
+    aciklama: 'Açıkken seçilen sıklıkla (en sık saatte bir) Logo\'dan cari, carinin CRM bağı ve ambar listeleri okunur ve önbelleğe yazılır. "Logo bağlantısı" da açık olmalı.',
   },
   'logo.fatura-okumasi': {
     modul: 'logo',

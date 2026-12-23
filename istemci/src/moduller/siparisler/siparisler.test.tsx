@@ -2989,7 +2989,10 @@ describe('Başlıkta cari Logo hazırlığı belgenin Logo durumunu bekler (3359
   }
   const hazirlikSorulan = (istekler: Istek[]) => istekler.filter((i) => i.yol.startsWith('/logo/cari-hazirligi?')).map((i) => i.yol);
 
-  for (const [ad, adres, belge] of [['satış siparişi', '/siparisler/5', 5], ['teklif', '/siparisler/teklifler/21', 21]] as const) {
+  // 4764: siparişte kendi teklifinin Logo sırası da bakılsın diye sipariş kimliği gider; rozet ve uyarı aynı tek isteği paylaşır.
+  for (const [ad, adres, belge, soru] of [
+    ['satış siparişi', '/siparisler/5', 5, '/logo/cari-hazirligi?firma=7&siparis=5'], ['teklif', '/siparisler/teklifler/21', 21, '/logo/cari-hazirligi?firma=7'],
+  ] as const) {
     it(`${ad}: Logo durumu beklenirken sorulmaz; "Sırada" gelince sorulur`, async () => {
       const { istekler, coz } = logoKur();
       ac(adres);
@@ -2998,7 +3001,7 @@ describe('Başlıkta cari Logo hazırlığı belgenin Logo durumunu bekler (3359
       await new Promise((r) => setTimeout(r, 30));
       expect(hazirlikSorulan(istekler)).toEqual([]);
       coz(json(200, { durumlar: [{ id: belge, durum: 'sirada', kayitNo: null, neden: null }] }));
-      await waitFor(() => expect(hazirlikSorulan(istekler)).toEqual(['/logo/cari-hazirligi?firma=7']));
+      await waitFor(() => expect(hazirlikSorulan(istekler)).toEqual([soru]));
       expect(await screen.findByText('Logo cari yok')).toBeTruthy();
     });
 
@@ -3006,7 +3009,7 @@ describe('Başlıkta cari Logo hazırlığı belgenin Logo durumunu bekler (3359
       const { istekler, coz } = logoKur();
       ac(adres);
       coz(json(500, { kod: 'IC_HATA', mesaj: 'Deneme hata' }));
-      await waitFor(() => expect(hazirlikSorulan(istekler)).toEqual(['/logo/cari-hazirligi?firma=7']));
+      await waitFor(() => expect(hazirlikSorulan(istekler)).toEqual([soru]));
     });
   }
 });

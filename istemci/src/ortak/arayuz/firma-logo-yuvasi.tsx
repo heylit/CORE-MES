@@ -8,6 +8,8 @@ export interface LogoCariSecenegi {
   logoKayitNo: number;
   kod: string;
   ad: string;
+  // Saklanan Logo CRM durumu; teklif araması gösterir.
+  crm?: 'var' | 'yok' | 'bilinmiyor';
   // Parçanın kendi satırı (alma penceresi formu bununla doldurur); kullanan modül içine bakmaz.
   kaynak: unknown;
 }
