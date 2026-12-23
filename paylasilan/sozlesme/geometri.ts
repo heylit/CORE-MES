@@ -137,11 +137,12 @@ export const geometriOzellikSemasi = z.object({
 });
 export type GeometriOzellik = z.output<typeof geometriOzellikSemasi>;
 // Tanıma yoksa (analiz yok, yüzler okunamadı ya da sınırı aştı) ozellikler null; tanındı ama özellik yoksa boş liste.
-// Grup (3281-1): aynı ölçüdeki üst düzey delik, pah ya da radyüs tek satırdır; her okumada kayıttan hesaplanır, yalnız öneridir.
+// Grup (3281-1): aynı ölçüdeki üst düzey delik, pah, radyüs, cep ya da kanal tek satırdır; her okumada kayıttan hesaplanır, yalnız öneridir.
 // siralar: gruptaki özelliklerin sıraları (ilki temsilcidir). Desen yalnız delikte: girişler eksene dik tek düzlemde ızgara, doğrusal
 // ya da eşit aralıklı daire ise; değilse 'daginik', delik dışında null. adimMm ızgarada birinci yön, adim2Mm ikinci yön; dairede
 // capMm flanş dairesi çapı, adimDerece açı adımı. disAdayi: delik çapı kılavuz matkabı tablosundaysa ölçü adı (yalnız aday).
-export const GEOMETRI_GRUP_TURLERI = ['delik', 'pah', 'radyus'] as const;
+export const GEOMETRI_GRUP_TURLERI = ['delik', 'pah', 'radyus', ...GEOMETRI_CEP_TURLERI] as const;
+export type GeometriGrupTuru = (typeof GEOMETRI_GRUP_TURLERI)[number];
 export const GEOMETRI_DESEN_TURLERI = ['izgara', 'dogrusal', 'daire', 'daginik'] as const;
 export type GeometriDesenTuru = (typeof GEOMETRI_DESEN_TURLERI)[number];
 export const geometriDesenSemasi = z.object({

@@ -1,7 +1,7 @@
 // Geometri kuralları: saf hesap, veritabanı ve saat yok. Ölçüler mm.
 
 import { GEOMETRI_CEP_TURLERI, GEOMETRI_TEMEL_OZELLIK_TURLERI, GEOMETRI_YUZ_TURLERI, HAM_STOK_FORMLARI } from '#paylasilan/sozlesme/geometri.ts';
-import type { GeometriDelikDibi, GeometriIsoGrubu, GeometriOzellikTuru, GeometriTalasliAdim, GeometriTanimaDurumu } from '#paylasilan/sozlesme/geometri.ts';
+import type { GeometriDelikDibi, GeometriGrupTuru, GeometriIsoGrubu, GeometriOzellikTuru, GeometriTalasliAdim, GeometriTanimaDurumu } from '#paylasilan/sozlesme/geometri.ts';
 
 // Güvenilmeyen girdi sınırları (VARSAYIM, kart 1441; geri alma ucuz).
 export const DOSYA_EN_BUYUK_BAYT = 200 * 1024 * 1024;
@@ -876,8 +876,8 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
 // Süre tahmini, bağlama sayısı ve kalibrasyon yalnız bu türleri sayar: cep ve kanal satırları süreyi değiştirmez (4408).
 export const temelOzellikler = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] =>
   liste.filter((o) => (GEOMETRI_TEMEL_OZELLIK_TURLERI as readonly string[]).includes(o.tur));
-export const cepOzellikleri = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] =>
-  liste.filter((o) => (GEOMETRI_CEP_TURLERI as readonly string[]).includes(o.tur));
+const cepTuruMu = (t: GeometriOzellikTuru): boolean => (GEOMETRI_CEP_TURLERI as readonly string[]).includes(t);
+export const cepOzellikleri = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] => liste.filter((o) => cepTuruMu(o.tur));
 
 // Cep ve kanal bilgisinin durumu: eski sürümle okunmuş model "bekliyor", yeniden okuması tükenmiş model "okunamadi".
 export function tanimaDurumu(a: { tanimaSurumu: number; tanimaDenenen: number | null; tanimaDeneme: number }): GeometriTanimaDurumu {
@@ -1090,13 +1090,13 @@ export function disAdayi(capMm: number | null, tablo: readonly { ad: string; cap
 export interface GrupOzelligi {
   sira: number; tur: GeometriOzellikTuru; ust: number | null; capMm: number | null; yaricapMm: number | null; derinlikMm: number | null;
   aciDerece: number | null; genislikMm: number | null; boyMm: number | null; gecis: boolean | null; dip: GeometriDelikDibi | null; ic: boolean | null;
-  eksen: readonly number[] | null; konum: readonly number[] | null;
+  keskin: boolean | null; eksen: readonly number[] | null; konum: readonly number[] | null;
 }
 export interface Desen {
   tur: 'izgara' | 'dogrusal' | 'daire' | 'daginik';
   capMm: number | null; adimMm: number | null; adim2Mm: number | null; adimDerece: number | null; satir: number | null; sutun: number | null;
 }
-export interface OzellikGrubu { tur: 'delik' | 'pah' | 'radyus'; adet: number; siralar: number[]; desen: Desen | null; disAdayi: string | null; ldOrani: number | null }
+export interface OzellikGrubu { tur: GeometriGrupTuru; adet: number; siralar: number[]; desen: Desen | null; disAdayi: string | null; ldOrani: number | null }
 
 const DAGINIK: Desen = { tur: 'daginik', capMm: null, adimMm: null, adim2Mm: null, adimDerece: null, satir: null, sutun: null };
 
@@ -1161,7 +1161,7 @@ const anahtarSayi = (x: number | null, tol: number): string => (x === null ? '-'
 const anahtarYon = (e: readonly number[] | null): string => (e === null ? '-' : e.map((x) => String(Math.round(x * 1e5))).join(','));
 
 // Gruplar: delikte çap, derinlik, geçiş, dip, dip açısı, giriş yönü ve bağlı kademe/havşa zinciri; pahta genişlik, açı, çap; radyüste
-// yarıçap ve iç/dış. Yalnız üst düzey özellik gruplanır (kademe ve havşa deliğin parçasıdır). Sıra: adet çok olan önce, eşitse ölçü büyük.
+// yarıçap ve iç/dış; cep ve kanalda bütün ölçüler. Yalnız üst düzey özellik gruplanır (kademe ve havşa deliğin parçasıdır). Sıra: adet çok olan önce, eşitse ölçü büyük.
 export function ozellikGruplari(ozellikler: readonly GrupOzelligi[], disTablosu: readonly { ad: string; capMm: number }[]): OzellikGrubu[] {
   const bagli = new Map<number, GrupOzelligi[]>();
   for (const o of ozellikler) if (o.ust !== null) bagli.set(o.ust, [...(bagli.get(o.ust) ?? []), o]);
@@ -1173,6 +1173,7 @@ export function ozellikGruplari(ozellikler: readonly GrupOzelligi[], disTablosu:
     }
     if (o.tur === 'pah') return ['pah', u(o.genislikMm), anahtarSayi(o.aciDerece, DIP_ACI_TOL), u(o.capMm)].join('/');
     if (o.tur === 'radyus') return ['radyus', u(o.yaricapMm), String(o.ic)].join('/');
+    if (cepTuruMu(o.tur)) return [o.tur, u(o.derinlikMm), u(o.genislikMm), u(o.boyMm), u(o.yaricapMm), String(o.keskin), u(o.capMm), String(o.ic)].join('/');
     return null;
   };
   const gruplar = new Map<string, GrupOzelligi[]>();
@@ -1187,7 +1188,7 @@ export function ozellikGruplari(ozellikler: readonly GrupOzelligi[], disTablosu:
     .map((g): OzellikGrubu => {
       const t = g[0]!;
       const siralar = g.map((o) => o.sira).sort((a, b) => a - b);
-      if (t.tur !== 'delik') return { tur: t.tur as 'pah' | 'radyus', adet: g.length, siralar, desen: null, disAdayi: null, ldOrani: null };
+      if (t.tur !== 'delik') return { tur: t.tur as GeometriGrupTuru, adet: g.length, siralar, desen: null, disAdayi: null, ldOrani: null };
       const konumlar = g.every((o) => o.konum !== null) ? g.map((o) => o.konum!) : null;
       return {
         tur: 'delik', adet: g.length, siralar,
@@ -2074,6 +2075,51 @@ export function benzerlikNedenleri(kaynak: SekilImzasi, aday: SekilImzasi): stri
 export function parcaTipi(ham: { donel: unknown; formlar: readonly { form: string; neden: unknown }[] }): GeometriTipi {
   if (ham.donel !== null) return 'donel';
   return ham.formlar.some((f) => f.form === 'levha' && f.neden === null) ? 'plaka' : 'prizmatik';
+}
+
+// ---- Cep, kanal, yön ve serbest yüzey özeti (4408, CAPP K4) ----
+export interface OzetCebi { derinlikMm: number | null; koseRadyusuMm: number | null; keskin: boolean; kapali: boolean }
+export interface OzetKanali { genislikMm: number | null; derinlikMm: number | null }
+export interface CepSayimi { cepler: OzetCebi[]; kanallar: OzetKanali[]; cevreselKanallar: OzetKanali[]; islemeYonu: number }
+
+// İşleme yönü 5 eksen kararına girer: 5 derecelik eğik delik ayrı yöndür, bu yüzden bağlama sayısının geniş açısı kullanılmaz.
+const ISLEME_YONU_KOSINUS = Math.cos(Math.PI / 180);
+type YonOzelligi = Pick<GrupOzelligi, 'sira' | 'tur' | 'ust' | 'gecis' | 'eksen'>;
+// Farklı işleme yönü sayısı (zıt yön ayrı): delik, cep ve kanaldan. Düz geçiş deliği iki yandan da delinir: var olan yönlerden biri
+// uyuyorsa yeni yön eklemez, hiçbiri uymuyorsa bir yön ekler. Basamak ve çevresel kanal sayılmaz.
+export function islemeYonuSayisi(ozellikler: readonly YonOzelligi[]): number {
+  const bagli = new Set(ozellikler.flatMap((o) => (o.ust === null ? [] : [o.ust])));
+  const yonler: V3[] = [];
+  const ayni = (a: V3, b: V3): boolean => ic(a, b) > ISLEME_YONU_KOSINUS;
+  const duzGecis: V3[] = [];
+  for (const o of ozellikler) {
+    if (o.eksen === null || !['delik', 'cep', 'acik-cep', 'kanal'].includes(o.tur)) continue;
+    const e = v3(o.eksen);
+    if (!(Math.hypot(...e) > 0)) continue;
+    const y = birim(e);
+    if (o.tur === 'delik' && o.gecis === true && !bagli.has(o.sira)) duzGecis.push(y);
+    else if (!yonler.some((x) => ayni(x, y))) yonler.push(y);
+  }
+  for (const y of duzGecis) if (!yonler.some((x) => ayni(x, y) || ayni(x, [-y[0], -y[1], -y[2]]))) yonler.push(y);
+  return yonler.length;
+}
+
+export function cepSayimi(ozellikler: readonly GrupOzelligi[]): CepSayimi {
+  const kanal = (tur: GeometriOzellikTuru): OzetKanali[] => ozellikler.filter((o) => o.tur === tur).map((o) => ({ genislikMm: o.genislikMm, derinlikMm: o.derinlikMm }));
+  return {
+    cepler: ozellikler.filter((o) => o.tur === 'cep' || o.tur === 'acik-cep')
+      .map((o) => ({ derinlikMm: o.derinlikMm, koseRadyusuMm: o.yaricapMm, keskin: o.keskin === true, kapali: o.tur === 'cep' })),
+    kanallar: kanal('kanal'), cevreselKanallar: kanal('cevresel-kanal'), islemeYonu: islemeYonuSayisi(ozellikler),
+  };
+}
+
+// Eğri (bspline, bezier) yüzlerin alan payı, yüzde. Ekstrüzyon, dönel ve ofset yüzey sayılmaz: çoğu 3 eksende işlenir. IGES'te düz yüz de
+// bspline yazılabildiği için pay bilinmez (null).
+export function serbestYuzeyYuzdesi(yuzler: readonly { tur: YuzTuru; alanMm2: number }[], dosyaTuru: DosyaTuru): number | null {
+  if (dosyaTuru === 'iges') return null;
+  const toplam = yuzler.reduce((t, y) => t + y.alanMm2, 0);
+  if (!(toplam > 0)) return null;
+  return yuvarla((100 * yuzler.reduce((t, y) => t + (y.tur === 'bspline' || y.tur === 'bezier' ? y.alanMm2 : 0), 0)) / toplam, 1) + 0;
 }
 
 export interface OzetDeligi { capMm: number | null; derinlikMm: number | null; gecis: boolean | null; ldOrani: number | null; disAdayi: string | null; adet: number }
