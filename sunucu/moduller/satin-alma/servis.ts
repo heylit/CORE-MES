@@ -3653,7 +3653,7 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
   // 1849 (C17): gidiş kaydıyla aynı sıra kuralı; ekran sırası gelmemiş adımda "Gönder"i kapatır, sunucu yine reddeder.
   const gonderim = await fasonGonderimleri(db, liste.map((x) => ({ isEmriId: x.isEmriId, uretimEmriId: x.uretimEmriId, adet: x.adet })));
   const plan = await fasonPlanGunleriOku(db, liste.map((x) => x.isEmriId));
-  const satirlar = new Map((await s.fasonSiparisSatirlari(db, liste.map((x) => x.isEmriId))).map((r) => [r.isEmriId, r.id]));
+  const satirlar = new Map((await s.fasonSiparisSatirlari(db, liste.map((x) => x.isEmriId))).map((r) => [r.isEmriId, r]));
   const partiSatirlari = new Map((await s.dieSiparisSatirIdleri(db, partiler.map((d) => d.id))).map((r) => [r.dieId, r.id]));
   const firmaIdleri = [...new Set(liste.flatMap((x) => (x.firmaId === null ? [] : [x.firmaId])))];
   const kutular = fasonKonumuCozucu === null || firmaIdleri.length === 0 ? new Map<number, number>() : await fasonKonumuCozucu(db, firmaIdleri);
@@ -3663,10 +3663,12 @@ export async function disOperasyonlar(db: Db): Promise<DisOperasyonlarCevabi> {
       const yol = fasonYolu(kontrolTuru, sonrakiFason);
       const kalan = fasonKalani(x.adet, x.gonderilen, x.donen, x.hurda);
       const belge = emirBelgesi.get(x.isEmriId);
+      const siparisSatiri = satirlar.get(x.isEmriId);
       return {
         ...x, teslimYeri: yol.dogrudanSonrakiFirmaya ? (sonrakiFirmaId === null ? 'Sonraki firma' : (sonrakiFirmalar.get(sonrakiFirmaId)?.ad ?? 'Sonraki firma')) : 'TMI', kaynaktaMuayene: kontrolTuru === 'kaynakta',
         gerceklesenGidis: ilkGidis, firmaAdi: x.firmaId === null ? null : (firmalar.get(x.firmaId)?.ad ?? null), ...(x.firmaId === null ? { firmaBekleniyor: true } : {}),
-        planlananGidis: plan.get(x.isEmriId)?.gidis ?? null, siparisSatirId: satirlar.get(x.isEmriId) ?? null,
+        planlananGidis: plan.get(x.isEmriId)?.gidis ?? null, siparisSatirId: siparisSatiri?.id ?? null,
+        siparis: siparisSatiri === undefined ? null : { id: siparisSatiri.siparisId, no: siparisSatiri.siparisNo },
         fasonKonumId: x.firmaId === null ? null : (kutular.get(x.firmaId) ?? null),
         gecikmeGun: gecikmeGunu(x.termin, x.ilkDonus, gun), gecikmeSonDonus: sonDonusGecikmesi(x.termin, x.sonDonus, kalan, gun),
         gecikmeAgirlikli: agirlikliGecikme(x.termin, donusler, kalan, gun), sirada: gonderim.get(x.isEmriId)?.siradaki ?? false,

@@ -594,7 +594,7 @@ export async function emirBittiYansit(db: Db, olay: EmirBittiOlayi): Promise<voi
 
 // Fasona gönderim fabrikadan firmaya teslimat işi olarak gönderim gününün havuzuna düşer. Yük bilinmez: 1 palet yazılır, planlayıcı
 // düzeltir. Firmanın sevkiyat noktası yoksa iş açılmaz, gönderim bekleme listesinde durur; gönderim reddedilmez. Dönüş iş açmaz:
-// dönüş, mal geldikten sonra girilir. Dış operasyonlardan yazılan gidiş kendiliğinden serbest bırakılmış sayılır.
+// dönüş, mal geldikten sonra girilir. Üretim akışından yazılan gidiş kendiliğinden serbest bırakılmış sayılır.
 export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Promise<void> {
   const h = await fasonHareketiOzeti(db, olay.hareketId);
   if (h?.yon === 'donus') {
@@ -607,7 +607,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     await sorgu.fasonHareketiBagla(db, olay.sevkKalemiId, h.id, h.adet, olay.kisiId);
     return;
   }
-  // 4315: gidiş Dış operasyonlardan yazıldı; satın almanın alımla açtığı gidiş kalemi kalkar (ikinci gidiş doğmaz), alım beklemez.
+  // 4315: gidiş Üretim akışından yazıldı; satın almanın alımla açtığı gidiş kalemi kalkar (ikinci gidiş doğmaz), alım beklemez.
   await sorgu.alimGidisleriniKaldir(db, olay.kisiId, { isEmriId: h.isEmriId });
   const emir = await uretimEmriOzeti(db, h.uretimEmriId);
   const noktaId = (await sorgu.firmaNoktalari(db, [h.firmaId])).get(h.firmaId) ?? null;

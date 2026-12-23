@@ -11,12 +11,12 @@ const satir = (isEmriId: number, emirNo: string) => ({
   dieId: null, dieNo: null, durum: null,
 });
 
-test('Dış operasyonlar: sona kaydırınca yapışık Emir sütunu Gönder düğmesini örtmez', async ({ page, ag, ac }) => {
+test('Dış operasyonlar: sona kaydırınca yapışık Emir sütunu Depo işi bağlantısını örtmez', async ({ page, ag, ac }) => {
   await page.route('**/api/satin-alma-dis-operasyonlar', (r) => (r.request().method() === 'GET'
     ? r.fulfill(cevap({ hazir: true, operasyonlar: [satir(1, 'ORN-UE-001'), satir(2, 'ORN-UE-002')], partiOperasyonlari: [] }))
     : r.continue()));
   await ac('/satin-alma/dis-operasyonlar');
-  const dugme = page.getByRole('button', { name: 'ORN-UE-001 Op 30: Gönder' });
+  const dugme = page.getByRole('link', { name: 'ORN-UE-001 Op 30: Depo işini aç' });
   await expect(dugme).toBeVisible({ timeout: 15_000 });
   const ilk = page.viewportSize()!;
   const olculer = ilk.width === 360 ? ['360', '360 %130', '277'] : [String(ilk.width)];
