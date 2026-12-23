@@ -260,8 +260,8 @@ function tezgahSutunlari(o: Ozellik, p: Pencere): Sutun<KarmaSatiri>[] {
     { anahtar: 'suan', baslik: 'Şu an', sirala: true, kartRozet: true, hucre: (s) => (s.suan ? <Rozet ton={SU_AN_TONU[s.suan]}>{SU_AN_ADI[s.suan]}</Rozet> : null), csv: (s) => (s.suan ? SU_AN_ADI[s.suan] : null) },
     {
       anahtar: 'yuk', baslik: '7 gün yük', hizala: 'sag', sirala: true, kartta: true,
-      hucre: (s) => (s.yuk == null ? null : <span className="tc-pyq-km-yuk" data-dolu={s.yuk > 0.9 ? '' : undefined}><i ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, s.yuk ?? 0))); }} />{yuzde(s.yuk)}</span>),
-      csv: (s) => (s.yuk == null ? null : yuzde(s.yuk)),
+      hucre: (s) => (s.yuk == null ? null : <span className="tc-pyq-km-yuk" data-dolu={s.yuk > 0.9 ? '' : undefined}><i ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, s.yuk ?? 0))); }} />{yuzde(s.yuk)}{s.yukToplam && <small>toplam</small>}</span>),
+      csv: (s) => (s.yuk == null ? null : `${yuzde(s.yuk)}${s.yukToplam ? ' toplam' : ''}`),
     },
     { anahtar: 'sayi', baslik: 'İş', hizala: 'sag', sirala: true, kartta: true, hucre: (s) => String(s.isler.length), csv: (s) => s.isler.length },
     serit(o, p, 'İşler (plan sırasıyla)'),

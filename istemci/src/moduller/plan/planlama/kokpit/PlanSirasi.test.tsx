@@ -809,6 +809,30 @@ describe('PlanSirasi 4766 makine ve kişi', () => {
     expect(tasi).toHaveBeenLastCalledWith('A1.10', 'T2', expect.any(Number));
   });
 
+  it('Kanban sütunu: uyarı kartta; yük yüzdesi, iki istasyonda çalışanda "toplam"; makinede durumu, kişide Boşta yok', () => {
+    const ikinci = { id: 'kisi-4-9', kod: 'ORN Operatör Bir', ad: 'ORN Operatör Bir', fason: false, grup: 'g9', grupAdi: 'ORN-Çapak' };
+    const acik: KokpitModeli['acik'] = Object.fromEntries([...TEZGAHLAR, ikinci].map((t) => [t.id, [[0, 1000] as const]]));
+    ac({ m: { isler: { ...ISLERI, 'C1.10': { ...isi('C1.10', 7), basladi: true }, 'B1.10': isi('B1.10', 21) }, tezgahlar: [...TEZGAHLAR, ikinci], acik, simdi: 8, durus: { T2: [{ a: 0, b: 9 }] } as unknown as NonNullable<KokpitModeli['durus']> } });
+    const bir = grup('ORN-Son kontrol').querySelector<HTMLElement>('.tc-pyq-psb-sutun[aria-label^="ORN Operatör Bir"]')!;
+    expect(within(bir).getByText('Aynı saatte ORN-T1 işi de onda')).toBeTruthy();
+    expect(within(bir).getByText('yük %2 toplam · 7 gün')).toBeTruthy();
+    expect(within(sutun('ORN Operatör İki')).getByText('yük %0 · 7 gün')).toBeTruthy();
+    expect(within(sutun('ORN-T1')).getByText('Çalışıyor')).toBeTruthy();
+    expect(within(sutun('ORN-T2')).getByText('Duruş')).toBeTruthy();
+    expect(within(grup('ORN-Son kontrol')).queryByText('Boşta')).toBeNull();
+  });
+
+  it('İstasyonlar Kanban\'ında sütunun boş yerine bırakma kapalı kalır', () => {
+    const tasi = vi.fn();
+    ac({ bakis: 'istasyon', tasi });
+    tut();
+    const torna = document.querySelector<HTMLElement>('.tc-pyq-psb-sutun[aria-label^="ORN-Torna"]')!;
+    fireEvent.dragOver(torna);
+    expect(torna.hasAttribute('data-uzerinde')).toBe(false);
+    fireEvent.drop(torna);
+    expect(tasi).not.toHaveBeenCalled();
+  });
+
   it('Taşı menüsünde kişi "yapsın", makine "makinesine"; yazamayan kişide menü yok', () => {
     const tasi = vi.fn();
     ac({ tasi });

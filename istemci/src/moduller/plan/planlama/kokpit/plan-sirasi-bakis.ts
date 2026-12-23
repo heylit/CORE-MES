@@ -1,4 +1,4 @@
-import { fasonMu, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
+import { fasonMu, type EmirDurumu, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 import { acikSaat, YUK_SAATI, type IsSatiri, type KarmaSatiri } from './is-gorunumu.ts';
 import { suAn, type SuAn } from './tablo.ts';
 import type { SiraliKart, SiraSatiri } from './plan-sirasi.ts';
@@ -154,13 +154,15 @@ export interface PlanKisisi { id: string; ad: string; vardiya: string | null; ma
 export type KaynakModeli = Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'acik'> & Partial<Pick<KokpitModeli, 'durus'>>;
 const elKisisi = (id: string): string | null => /^kisi-(\d+)/.exec(id)?.[1] ?? null;
 const durusta = (m: KaynakModeli, t: string): boolean => (m.durus?.[t] ?? []).some((d) => d.a <= m.simdi && m.simdi < d.b);
-function yuk(m: KaynakModeli, tezgah: string, isler: readonly IsSatiri[]): number | null {
+function yuk(m: KaynakModeli, tezgah: string, isler: readonly KokpitIsi[]): number | null {
   const ufuk = m.simdi + YUK_SAATI, acik = acikSaat(m.acik[tezgah], m.simdi, ufuk);
-  return acik > 0 ? isler.reduce((s, x) => s + (x.S === null || x.C === null ? 0 : acikSaat(m.acik[tezgah], Math.max(x.S, m.simdi), Math.min(x.C, ufuk))), 0) / acik : null;
+  return acik > 0 ? isler.reduce((s, x) => s + acikSaat(m.acik[tezgah], Math.max(x.S, m.simdi), Math.min(x.C, ufuk)), 0) / acik : null;
 }
 
-export function kaynaklar(m: KaynakModeli, hepsi: readonly IsSatiri[], kisi: readonly PlanKisisi[]): Istasyon[] {
-  const isler = hepsi.filter((x) => x.asama !== 'bitti'), tum = Object.values(m.isler);
+// gorunen: Kokpit araması ve süzgecinden geçen işler, kartları belirler. Yük, uyarı ve durum plandaki bütün işlerden gelir; süzgeç bunları
+// azaltmaz.
+export function kaynaklar(m: KaynakModeli, gorunen: readonly IsSatiri[], kisi: readonly PlanKisisi[]): Istasyon[] {
+  const isler = gorunen.filter((x) => x.asama !== 'bitti'), tum = Object.values(m.isler), planli = tum.filter((x) => x.bitti !== true);
   const kisiler = new Map(kisi.map((k) => [k.id, k]));
   const bakan = new Map<string, PlanKisisi[]>();
   for (const k of kisi) for (const t of k.makineler) bakan.set(t, [...(bakan.get(t) ?? []), k]);
@@ -174,9 +176,9 @@ export function kaynaklar(m: KaynakModeli, hepsi: readonly IsSatiri[], kisi: rea
   const uyar = (k: PlanKisisi, x: IsSatiri): string | undefined => {
     if (x.S === null || x.C === null || x.tezgah === null) return undefined;
     const S = x.S, C = x.C, acik = m.acik[x.tezgah];
-    const y = isler.find((z) => z.anahtar !== x.anahtar && z.tezgah !== null && z.tezgah !== x.tezgah && z.S !== null && z.C !== null
-      && (elKisisi(z.tezgah) === k.id || (k.makineler.includes(z.tezgah) && bakan.get(z.tezgah)?.length === 1)) && Math.min(C, z.C) > Math.max(S, z.S) && acikSaat(acik, Math.max(S, z.S), Math.min(C, z.C)) > 0.01);
-    if (y) return `Aynı saatte ${elKisisi(y.tezgah!) === null ? y.tezgahAdi?.split(' · ')[0] ?? 'makine' : yerli.find((t) => t.id === y.tezgah)?.grupAdi ?? 'başka istasyon'} işi de onda`;
+    const y = planli.find((z) => z.m !== x.tezgah
+      && (elKisisi(z.m) === k.id || (k.makineler.includes(z.m) && bakan.get(z.m)?.length === 1)) && Math.min(C, z.C) > Math.max(S, z.S) && acikSaat(acik, Math.max(S, z.S), Math.min(C, z.C)) > 0.01);
+    if (y) { const t = yerli.find((z) => z.id === y.m); return `Aynı saatte ${elKisisi(y.m) === null ? t?.kod ?? 'makine' : t?.grupAdi ?? 'başka istasyon'} işi de onda`; }
     for (let g = Math.floor(S / 24); g * 24 < C; g++) if (k.izinli(g) && acikSaat(acik, Math.max(S, g * 24), Math.min(C, g * 24 + 24)) > 0.01) return 'İzinli gününe düşüyor';
     return undefined;
   };
@@ -194,7 +196,7 @@ export function kaynaklar(m: KaynakModeli, hepsi: readonly IsSatiri[], kisi: rea
       kaynak: {
         grup, grupAdi, tur: el ? 'kisi' : 'makine', tezgah: t.id,
         // Kişinin yükü bütün istasyonlarındaki işleridir; vardiyası tektir.
-        yuk: yuk(m, t.id, el ? isler.filter((x) => x.tezgah !== null && elKisisi(x.tezgah) === kisiId) : kendi),
+        yuk: yuk(m, t.id, planli.filter((x) => (el ? elKisisi(x.m) === kisiId : x.m === t.id))),
         yukToplam: oteki.length > 0,
         // Kişinin boşta olduğu bilinmez (makine başında ya da başka istasyonda olabilir); yalnız çalışan işi yazılır.
         suan: el && durum !== 'calisiyor' ? null : durum,
@@ -220,6 +222,6 @@ export const grupSayisi = (l: KokpitModeli['tezgahlar']): number => new Set(l.ma
 
 // Gantt satırları: aynı kuyruklar zaman çizelgesinde.
 export const kuyrukSatirlari = (l: readonly Istasyon[]): KarmaSatiri[] => l.map((s) => ({
-  anahtar: s.anahtar, baslik: s.ad, alt: s.kaynak?.yukToplam ? `${s.alt ?? ''} · yük toplam` : s.alt, isler: s.isler, ...(s.kaynak?.suan ? { suan: s.kaynak.suan } : {}), yuk: s.kaynak?.yuk ?? null,
+  anahtar: s.anahtar, baslik: s.ad, alt: s.alt, isler: s.isler, ...(s.kaynak?.suan ? { suan: s.kaynak.suan } : {}), yuk: s.kaynak?.yuk ?? null, yukToplam: s.kaynak?.yukToplam === true,
   birakilir: s.kaynak?.tezgah != null, grup: s.kaynak?.grupAdi ?? null, ...(s.kaynak?.tezgah ? { tezgah: s.kaynak.tezgah } : {}),
 }));
