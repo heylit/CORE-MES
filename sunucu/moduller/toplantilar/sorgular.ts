@@ -21,6 +21,8 @@ export interface ToplantiSatiri {
   durum: ToplantiDurumu;
   iptalNedeni: string | null;
   surum: number;
+  // TOP-28: işaretli kopyaları kendiliğinden yazılır (kopya özelliği varken kapandı).
+  kopyaKendiliginden: boolean;
   // 4142: ana ilgili kaydın türü; ana kayıt yoksa (serbest konu) null.
   anaTur: IlgiliKayitTuru | null;
 }
@@ -29,7 +31,7 @@ const ILGILI_TURU = `CASE WHEN i.rfq_id IS NOT NULL THEN 'rfq' WHEN i.siparis_id
   WHEN i.proje_id IS NOT NULL THEN 'proje' WHEN i.malzeme_no IS NOT NULL THEN 'malzeme' ELSE 'firma' END`;
 const TOPLANTI_SUTUNLARI = `t.id, t.baslik, t.tur, t.sablon, ${zamanMetni('t.baslangic')} AS baslangic, ${zamanMetni('t.bitis')} AS bitis, t.yer,
   t.proje_id AS "projeId", t.uretim_emri_id AS "uretimEmriId", t.firma_id AS "firmaId", t.rfq_id AS "rfqId", t.duzenleyen_kisi_id AS "duzenleyenKisiId",
-  t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum,
+  t.durum, t.iptal_nedeni AS "iptalNedeni", t.surum, t.kopya_kendiliginden AS "kopyaKendiliginden",
   (SELECT ${ILGILI_TURU} FROM toplantilar_ilgili i WHERE i.toplanti_id = t.id AND i.ana) AS "anaTur"`;
 
 export interface ToplantiYazisi {
@@ -127,7 +129,7 @@ export function toplantiIptal(db: Db, id: number, neden: string, surum: number, 
 export function toplantiYapildi(db: Db, id: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
   return db.tek<{ id: number }>(
     `UPDATE toplantilar_toplanti
-        SET durum = 'yapildi', durum_zamani = now(), guncelleyen_kisi_id = $2, guncelleme = now(), surum = surum + 1
+        SET durum = 'yapildi', kopya_kendiliginden = true, durum_zamani = now(), guncelleyen_kisi_id = $2, guncelleme = now(), surum = surum + 1
       WHERE id = $1 AND surum = $3 AND durum = 'planlandi' RETURNING id`,
     [id, kisiId, surum],
   );

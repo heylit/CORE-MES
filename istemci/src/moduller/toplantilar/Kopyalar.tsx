@@ -13,7 +13,8 @@ export const cizimDosyaYolu = (c: Pick<ToplantiCizimi, 'belgeId' | 'revizyonId'>
   `/cizimler/${String(c.belgeId)}/revizyonlar/${String(c.revizyonId)}/dosya`;
 
 // 4129-5 (TOP-28, KARAR 4129 md1 a): yapılmış toplantıda yazılmamış her kopya, yazma izni olan kişinin ekranı açılınca yazılır
-// (kapatan kişi kapattığı anda sayfadadır). Gönderici her denemede aynı istek kimliğini ve yüklenmiş dosyayı kullanır: cevabı
+// (kapatan kişi kapattığı anda sayfadadır). Kopya özelliğinden önce kapanmış toplantıda sayfayı açmak hiçbir şey yazmaz; kişi
+// düğmeye basar. Gönderici her denemede aynı istek kimliğini ve yüklenmiş dosyayı kullanır: cevabı
 // kaybolan istek yeniden denenince ikinci sürüm açılmaz.
 export function kopyaGondericisi(t: Toplanti, c: ToplantiCizimi): () => Promise<CizimKopyasiCevabi> {
   const istekKimligi = yeniIstekKimligi();
@@ -46,13 +47,14 @@ export function IsaretliKopyalar({ t, veri }: { t: Toplanti; veri: ToplantiCizim
     try {
       await g();
       gondericiler.current.delete(c.id);
-      durumYaz((d) => { const y = new Map(d); y.delete(c.id); return y; });
+      // Liste önce tazelenir: durum erken silinirse yazılmış kopyanın yerinde bir an yeniden yazma düğmesi çıkar.
       await istemci.invalidateQueries({ queryKey: anahtarlar.cizimler(t.id) });
+      durumYaz((d) => { const y = new Map(d); y.delete(c.id); return y; });
     } catch (e) {
       durumYaz((d) => new Map(d).set(c.id, { tur: 'hata', ileti: hataIletisi(e, 'İşaretli kopya yazılamadı') }));
     }
   };
-  const eksik = veri.izinler.kopyaYaz ? veri.cizimler.filter((c) => c.kopya === null && !denendi.current.has(c.id)) : [];
+  const eksik = veri.izinler.kopyaYaz && veri.kopyaKendiliginden ? veri.cizimler.filter((c) => c.kopya === null && !denendi.current.has(c.id)) : [];
   useEffect(() => {
     if (eksik.length === 0) return;
     for (const c of eksik) denendi.current.add(c.id);
@@ -81,7 +83,10 @@ export function IsaretliKopyalar({ t, veri }: { t: Toplanti; veri: ToplantiCizim
                 {d?.tur === 'yaziliyor' && <span className="tc-top-kopya-bilgi" role="status"><Simge ad="clock" boyut="k" />Yazılıyor…</span>}
                 {d?.tur === 'hata' && <span className="tc-top-kopya-hata" role="alert"><Simge ad="alert" boyut="k" />{d.ileti}</span>}
                 {c.kopya === null && d === undefined && <span className="tc-top-kopya-bilgi">{veri.izinler.kopyaYaz ? 'Yazılmadı' : 'Henüz yazılmadı'}</span>}
-                {veri.izinler.kopyaYaz && c.kopya === null && (d === undefined || d.tur === 'hata') && (
+                {veri.izinler.kopyaYaz && c.kopya === null && d === undefined && (
+                  <Dugme simge="file" onClick={() => { void yaz(c); }} aria-label={`${c.ad} işaretli kopyasını yaz`}>Kopyayı yaz</Dugme>
+                )}
+                {veri.izinler.kopyaYaz && c.kopya === null && d?.tur === 'hata' && (
                   <Dugme simge="rotate" onClick={() => { void yaz(c); }} aria-label={`${c.ad} işaretli kopyasını yeniden yaz`}>Yeniden dene</Dugme>
                 )}
               </span>

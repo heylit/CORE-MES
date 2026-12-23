@@ -266,8 +266,18 @@ test('TOP-28 (4129-5): kopya yalnız yapılmış toplantıda; dosya adı çizim,
   assert.equal(adi('ORN', ciz(1, 'ORN-model')), 'ORN-model - Genel - 2026-12-01 ORN (işaretli).pdf');
   // Uzun ad ve başlık kesilir; revizyon, madde, tarih ve son ek kalır.
   const uzun = adi('x'.repeat(400), ciz(1, 'y'.repeat(300), 'C', 3));
-  assert.equal(uzun.length, 244);
-  assert.match(uzun, /^y{100} Rev C - Madde 3 - 2026-12-01 x+ \(işaretli\)\.pdf$/);
+  assert.equal(uzun.length, 120);
+  assert.match(uzun, /^y{45} Rev C - Madde 3 - 2026-12-01 x{30} \(işaretli\)\.pdf$/);
+  assert.match(adi('ORN', ciz(1, 'y'.repeat(300), 'C', 3)), /^y{72} Rev C - Madde 3 - 2026-12-01 ORN \(işaretli\)\.pdf$/);
+  // En uzun revizyon (40), madde, 3B ve çizim numarası birlikte: hiçbiri kesilmez, ad yine sınırdadır.
+  const enUzun = ciz(1234567, 'y'.repeat(300), 'R'.repeat(40), 100, 'step');
+  const dolu = adi('x'.repeat(200), enUzun, [{ ...enUzun, id: 1234568 }]);
+  assert.equal(dolu.length <= 120, true);
+  assert.match(dolu, /^y+ 3B \(1234567\) Rev R{40} - Madde 100 - 2026-12-01 x+ \(işaretli\)\.pdf$/);
+  // Kesilince aynılaşan iki uzun ad da numarayla ayrılır; harf bölünmez.
+  const kuyruklu = (id: number, kuyruk: string) => ciz(id, `${'y'.repeat(90)}${kuyruk}`);
+  assert.notEqual(adi('x'.repeat(90), kuyruklu(1, 'A'), [kuyruklu(2, 'B')]), adi('x'.repeat(90), kuyruklu(2, 'B'), [kuyruklu(1, 'A')]));
+  assert.doesNotMatch(adi('🔧'.repeat(100), ciz(1, 'ORN')), /\p{Surrogate}/u);
   // Aynı adlı PDF ve model "3B" ile, aynı türde aynı adlı iki belge çizim numarasıyla ayrılır; madde ya da revizyon farklıysa numara gerekmez.
   const pdf = ciz(7, 'ORN-PRC-1042', 'C'), ikinci = ciz(8, 'orn-prc-1042', 'C'), model = ciz(11, 'ORN-PRC-1042', 'C', null, 'step');
   assert.deepEqual([adi('ORN', pdf, [model]), adi('ORN', model, [pdf])],

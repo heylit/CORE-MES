@@ -271,6 +271,8 @@ export const toplantiCizimleriCevabi = z.object({
   // ekle: çizim bağlayıp kaldırabilir (toplantilar.yaz, çizim okuma işlemi ve açık tutanak). kopyaYaz: yapılmış toplantıda
   // işaretli kopyayı yazabilir (toplantilar.yaz ve çizim okuma işlemi).
   izinler: z.object({ ekle: z.boolean(), kopyaYaz: z.boolean() }),
+  // 4129-5: eksik kopya ekran açılınca yazılır; false ise (toplantı bu özellikten önce kapandı) yalnız düğmeyle yazılır.
+  kopyaKendiliginden: z.boolean(),
 });
 export type ToplantiCizimleriCevabi = z.output<typeof toplantiCizimleriCevabi>;
 // 4129-5: işaretli kopya; içerik dosya modülüne yüklenen PDF'in özetidir.

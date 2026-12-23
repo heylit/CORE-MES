@@ -18,7 +18,7 @@ const cizimOkurMu = async (db: Db, k: Kullanici): Promise<boolean> => (await kis
 
 export async function toplantiCizimleri(db: Db, k: Kullanici, id: number): Promise<ToplantiCizimleriCevabi> {
   const t = await gorunurToplanti(db, k, id);
-  if (!(await cizimOkurMu(db, k))) return { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false } };
+  if (!(await cizimOkurMu(db, k))) return { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false }, kopyaKendiliginden: false };
   const satirlar = await s.cizimler(db, id);
   const adlar = await kisiAdlari(db, satirlar.map((c) => c.ekleyenKisiId));
   const guncel = await kisininGuncelRevizyonlari(db, k, satirlar.map((c) => c.belgeId));
@@ -32,6 +32,7 @@ export async function toplantiCizimleri(db: Db, k: Kullanici, id: number): Promi
       kopya: ((x) => (x === undefined ? null : { klasorId: x.klasorId, dosyaAdi: x.dosyaAdi, yazildi: x.yazildi }))(kopyalar.get(c.id)),
     }] : [])),
     izinler: { ekle: yazarMi(k) && cizimYazilirMi(t.durum), kopyaYaz: yazarMi(k) && kopyaYazilirMi(t.durum) },
+    kopyaKendiliginden: t.kopyaKendiliginden,
   };
 }
 

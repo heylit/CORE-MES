@@ -427,18 +427,26 @@ export function kopyaKaydi(ilgililer: readonly { ana: boolean; tur: IlgiliKayitT
   if (ana === undefined || !KLASORLU_TURLER.includes(ana.tur)) return null;
   return { tur: ana.tur as 'rfq' | 'siparis' | 'proje' | 'firma', id: ana.kayitId };
 }
-// Ad çizimle başlar: klasörün adı zaten tarih ve başlıktır, dar listede kesilen adın başı çizimi söylemelidir. Uzun çizim adı ve başlık
-// kendi yerinde kesilir ki revizyon, madde ve tarih hep kalsın.
+// Ad çizimle başlar: klasörün adı zaten tarih ve başlıktır, dar listede kesilen adın başı çizimi söylemelidir. Ortak Dosyalar uzantı
+// dahil 120 harf alır: revizyon, madde, tarih ve ayırıcı hep kalır, artan yeri çizim adı ile başlık paylaşır. Başlık kısaysa
+// çizim adı onun yerini de kullanır; yer yetmezse çizim adına beşte üçü düşer (başlık klasörün adında da vardır).
 type KopyaCizimi = { id: number; gundemSira: number | null; ad: string; revKodu: string | null; dosyaTuru: string };
-const AZAMI_KOPYA_ADI = 240;
-const AZAMI_KOPYA_CIZIMI = 100;
-const kes = (s: string, n: number): string => [...s].slice(0, Math.max(0, n)).join('').trim();
+const AZAMI_KOPYA_ADI = 120;
+// Harf bölünmeden (yüzey çifti) en çok n birim.
+function kes(s: string, n: number): string {
+  let kalan = '';
+  for (const h of s) { if (kalan.length + h.length > n) break; kalan += h; }
+  return kalan.trim();
+}
 function kopyaAdi(t: { gun: string; baslik: string }, c: KopyaCizimi, no: string): string {
   const madde = c.gundemSira === null ? 'Genel' : `Madde ${String(c.gundemSira)}`;
   const rev = c.revKodu === null ? '' : ` Rev ${dosyaAdiParcasi(c.revKodu)}`;
-  const bas = `${kes(dosyaAdiParcasi(c.ad), AZAMI_KOPYA_CIZIMI)}${c.dosyaTuru === 'pdf' ? '' : ' 3B'}${no}${rev} - ${madde} - ${t.gun} `;
-  const son = ' (işaretli)';
-  return `${bas}${kes(dosyaAdiParcasi(t.baslik), AZAMI_KOPYA_ADI - [...bas].length - [...son].length)}${son}.pdf`;
+  const orta = `${c.dosyaTuru === 'pdf' ? '' : ' 3B'}${no}${rev} - ${madde} - ${t.gun} `;
+  const son = ' (işaretli).pdf';
+  const ad = dosyaAdiParcasi(c.ad), baslik = dosyaAdiParcasi(t.baslik);
+  const yer = AZAMI_KOPYA_ADI - orta.length - son.length;
+  const cizim = kes(ad, Math.max(Math.ceil(yer * 0.6), yer - baslik.length));
+  return `${cizim}${orta}${kes(baslik, yer - cizim.length)}${son}`;
 }
 // Aynı parçanın PDF'i ile 3B modeli aynı adı taşıyabilir: model "3B" ile ayrılır. Aynı türde iki belge de aynı adlıysa çizim numarası
 // eklenir; aynı dosya adı Ortak Dosyalar'da yeni sürüm sayılır ve biri ötekinin altında kalırdı. Karşılaştırma klasörün ad
