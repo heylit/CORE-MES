@@ -232,7 +232,7 @@ export function PlanSirasi({ c, m, kartlar, bilgiler, suzgecli, zaman, taslak, y
   const istasyonaKoy = (isId: string, yer: BirakmaYeri): void => {
     const x = istasyonaBirak(m.isler, elleSiralar, isId, yer), e = adimEmri.get(isId)?.e;
     if (x === null) return;
-    if (x === 'sirada') { bildir('İş elle sırada zaten bu yerde; öncülü bitince başlar.'); return; }
+    if (x === 'sirada') { bildir('İş elle sırada zaten bu yerde; hazır olunca başlar.'); return; }
     setIpucu(`${e ? `${e.no} ${String(e.adimlar.findIndex((a) => a.id === isId) + 1)}. adımı` : isId}, ${kaynakKodu(yer.tezgah)} sırasında ${String(x.konum + 1)}. olur. Sırası kalır, saati plana göre kayar.`);
     void dene(x.komut, x.isler);
   };

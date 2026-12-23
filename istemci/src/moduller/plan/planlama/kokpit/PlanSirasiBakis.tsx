@@ -472,7 +472,7 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
     } },
     { anahtar: 'op', baslik: 'Op.', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adimNo, hucre: (x) => <span className="tc-pyq-mono">{x.adimNo}</span> },
     { anahtar: 'adim', baslik: 'Operasyon', sirala: true, kartta: true, csv: (x) => x.adimAd, hucre: (x) => `${x.adimAd}${x.pay ? ` · pay ${x.pay}` : ''}` },
-    { anahtar: 'emir', baslik: 'Üretim emri', sirala: true, csv: (x) => x.emirNo, hucre: (x) => <b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b> },
+    { anahtar: 'emir', baslik: 'Üretim emri', sirala: true, kartta: true, csv: (x) => x.emirNo, hucre: (x) => <b className="tc-pyq-mono" title={x.emirNo}>{ortadanKisalt(x.emirNo)}</b> },
     { anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', kartta: true, csv: (x) => x.adet, hucre: (x) => x.adet.toLocaleString('tr-TR') },
     { anahtar: 'tip', baslik: 'İşlem tipi', sirala: true, kartta: true, csv: (x) => (x.fason ? 'Fason' : 'Dahili'), hucre: (x) => (x.fason ? 'Fason' : 'Dahili') },
     { anahtar: 'merkez', baslik: 'İş merkezi / Firma', sirala: true, kartta: true, csv: (x) => merkez(x), hucre: (x) => merkez(x) },
