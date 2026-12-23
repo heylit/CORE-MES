@@ -218,6 +218,27 @@ describe('4453 siparişin sayfası (talep sayfası düzeni)', () => {
     kapat();
   });
 
+  it('4827: gönderilebilenden fazla giden fason parça başlıkta rozet, sekmede sayıları ve onaylayanıyla; onayı yoksa kabul edildi yazmaz', async () => {
+    const adim = { emirNo: 'ORN-UE-1', opNo: 20, ad: null, acik: true, siparisSayisi: 1, teslimYeri: null, kaynaktaMuayene: false };
+    const fason: SiparisFasonu = {
+      adimlar: [
+        { ...adim, isEmriId: 77, gidisFazlasi: { gonderilebilir: 10, giden: 12, fazla: 2, onay: { kisiAd: '<b>ORN</b> Depocu', zaman: '2026-12-23T08:00:00.000Z' } } },
+        { ...adim, isEmriId: 78, opNo: 30, gidisFazlasi: { gonderilebilir: 4, giden: 5, fazla: 1, onay: null } }, { ...adim, isEmriId: 79, opNo: 40 },
+      ],
+      siparisAdedi: 10, giden: 17, donen: 0, hurda: 0, depoda: 0, firmada: 17, donmeyen: 0, hareketler: [],
+    };
+    const { kok, kapat } = await siparisiAc({ takip: { siparisler: [{ ...TAKIP.siparisler[0]!, fason }] } });
+    await vi.waitFor(() => expect([...kok.querySelectorAll('.sa-tek-bilgi .tc-rozet')].map((r) => r.textContent).filter((m) => m?.startsWith('Gidişte')))
+      .toEqual(['Gidişte fazla +2 adet, kabul edildi', 'Gidişte fazla +1 adet']));
+    fireEvent.click(sekme(kok, 'Fason gidiş ve dönüş'));
+    await vi.waitFor(() => expect(bolum(kok).dataset.spBolum).toBe('fason'));
+    expect([...bolum(kok).querySelectorAll('[data-sa-gidis-fazlasi]')].map((p) => p.textContent)).toEqual([
+      'Gidişte fazla +2 adet, kabul edildi ORN-UE-1 · OP 20: Gönderilebilen 10, giden 12. Onaylayan: <b>ORN</b> Depocu, 23.12.2026 11:00. Önceki adımın sayımı girilince kalkar.',
+      'Gidişte fazla +1 adet ORN-UE-1 · OP 30: Gönderilebilen 4, giden 5. Önceki adımın sayımı girilince kalkar.',
+    ]);
+    kapat();
+  });
+
   it('sekmeye basınca gövde o bölüme geçer: mal kabul ve irsaliye, fatura, hareketler (en yeni üstte)', async () => {
     const { kok, kapat } = await siparisiAc();
     await vi.waitFor(() => expect(sekme(kok, 'Fatura')).toBeTruthy());

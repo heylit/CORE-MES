@@ -17,10 +17,18 @@ import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, 
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
 import { adimSonKurulumAni } from './kurallar.ts';
 import { KARTLA_GEREKCE_BIRDEN, KARTSIZ_GEREKCE_AZAMI, KARTSIZ_GEREKCE_UZUN, KARTSIZ_YETKI_YOK, kartsizBaslatmaIhlali, KARTSIZ_IZIN_BASKASI, KARTSIZ_IZIN_GECERSIZ, kartsizIzinKullanimIhlali } from './kurallar.ts';
+import { fasonGidisFazlasi, fazlaBildirimiOzeti } from './kurallar.ts';
 
 const digerleri = (haric: EmirDurumu): EmirDurumu[] => EMIR_DURUMLARI.filter((d) => d !== haric);
 
 describe('üretim emri kuralları', () => {
+  test('4827: gidiş fazlası gönderilebileni aşan adettir, eksiye inmez', () => {
+    assert.deepEqual([[45, 40], [40, 40], [5, 40]].map(([gonderilen, gonderilebilir]) => fasonGidisFazlasi({ gonderilen: gonderilen!, gonderilebilir: gonderilebilir! })), [5, 0, 0]);
+  });
+  test('4827: dönüşte bildirilen fazla toplanır; biri bile kabul edilmediyse açık kalır', () => {
+    const ozet = (...l: (number | null)[]) => { const o = fazlaBildirimiOzeti(l.map((kabulKisiId) => ({ fazlaAdet: 2, kabulKisiId }))); return [o.bildirilen, o.durum]; };
+    assert.deepEqual([ozet(null), ozet(7, null), ozet(7, 8)], [[2, 'acik'], [4, 'acik'], [4, 'kabul']]);
+  });
   test('185 a: sayımı işe katılan ya da düzeltme işlemi olan yazar', () => {
     assert.equal(sayimYetkiIhlali(true, false), null);
     assert.equal(sayimYetkiIhlali(false, true), null);

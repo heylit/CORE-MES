@@ -100,6 +100,29 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(new Set(uyarilar.map((u) => u.closest('tr')?.dataset['satir']))).toEqual(new Set(['30']));
   }, 30000);
 
+  it('4827: fasona fazla giden ve fason dönüşünde fazla bildirilen adet adımın yanında; gidiş yalnız yazıdır, dönüş ayrıntısını adımın bütün bildirimleriyle açar', async () => {
+    const fason: NonNullable<IsEmri['fason']> = {
+      gonderilen: 12, donenSaglam: 10, donenHurda: 0, hareketler: [],
+      gidisFazlasi: { gonderilebilir: 10, giden: 12, fazla: 2, onay: { kisiAd: 'Deneme Depocu', zaman: '2026-12-23T08:00:00.000Z' } },
+      donusFazlasi: { istenen: null, gerceklesen: null, birim: 'adet', fazla: null, bildirilen: 3, durum: 'acik', kabul: null },
+    };
+    const fazlali = { ...ADIMLI, isEmirleri: ADIMLI.isEmirleri.map((i) => (i.opNo === 30 ? { ...i, fason } : i)) };
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'stok.giris'] }, {
+      ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: fazlali }),
+      'GET /stok/fazla': () => json(200, { belgeNo: 'UE-0005', kalemAdi: null, firmaAd: null, ozet: fason.donusFazlasi, hareketler: [], bildirimIdler: [] }),
+    });
+    ac(ekran, '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    const satir = satirAl(tablo, 30);
+    const gidis = await within(satir).findByText('Gidişte fazla +2 adet, kabul edildi');
+    expect(gidis.closest('button')).toBeNull();
+    expect(within(satir).getByText('Gönderilebilen 10, giden 12. Onaylayan: Deneme Depocu, 23.12.2026 11:00. Önceki adımın sayımı girilince kalkar.')).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).queryByText(/fazla/i)).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'OP 30: Fazla +3 adet. Ayrıntı' }));
+    expect(await screen.findByRole('dialog', { name: 'UE-0005: fazla' })).toBeTruthy();
+    expect(istekler.map((i) => i.yol).filter((y) => y.startsWith('/stok/fazla'))).toEqual(['/stok/fazla?isEmriId=53&adim=evet']);
+  });
+
   it('1787c ve K21 a: karar bekleyen sayım ve eksik alt parça adımın yanında; fason adım yeriyle', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');

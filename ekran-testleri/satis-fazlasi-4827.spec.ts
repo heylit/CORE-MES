@@ -3,7 +3,7 @@ import { siparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import { fazlaAyrintisiCevabi, type FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import { tumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { birlesikSiparisCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, kutusundanTasanlar, tasmaOlc, test } from './ortak.ts';
 
 // 4827 D3: siparişten fazla sevke alınan, satış siparişleri listesinde ve sevk işlerinde görünür; rozet sevk kalemlerini açar, "Fazla doğru"
 // kapatır. Veriler sentetiktir (ORN-), sözleşmeye karşı doğrulanır; veritabanına yazılmaz.
@@ -47,7 +47,10 @@ async function kur(page: Page) {
   await page.route('**/api/sevkiyat/fazla/dogru', (r) => { d.komutlar.push(r.request().postDataJSON()); d.kabul = true; return r.fulfill({ json: ayrinti(true) }); });
   return d;
 }
-const tasmaz = async (page: Page) => { expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0); };
+const tasmaz = async (page: Page) => {
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(await kutusundanTasanlar(page, '.tc-fazla, .tc-fazla-gidis, .tc-fazla-pencere'), 'kutusundan taşan').toEqual([]);
+};
 
 test.describe('sevkiyat yazabilen', () => {
   test.use({ hesap: 'ornek.depo' });

@@ -18,6 +18,7 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
+import { gidisFazlasiMetni } from '#paylasilan/fazla-miktari.ts';
 import { fasonAdimMetni } from '../merkez/fason-sekmesi.ts';
 
 export const donusEtiketi = (): string => (AYRINTI.donus === 'orders' ? 'Siparişlere dön' : 'Taleplere dön');
@@ -85,7 +86,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
       <SayfaBasligi
         baslik={s.orderNo || 'Sipariş'}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}<SiparisFazlasi fazlalar={s.fazlalar} />{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
+        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}<SiparisFazlasi fazlalar={s.fazlalar} />{(d?.fason?.adimlar ?? []).map((a) => a.gidisFazlasi && <Rozet key={a.isEmriId} ton={a.gidisFazlasi.onay === null ? 'uyari' : 'pasif'}>{gidisFazlasiMetni(a.gidisFazlasi)}</Rozet>)}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.

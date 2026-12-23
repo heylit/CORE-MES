@@ -17,3 +17,8 @@ export function fazlaMetni(o: { fazla: string | null; bildirilen: number; birim:
   const ek = m.ayrica > 0 ? `, +${sayi(m.ayrica)} adet bildirildi` : '';
   return `Fazla +${sayi(m.miktar)} ${m.birim}${ek}${o.durum === 'kabul' ? ', kabul edildi' : ''}`;
 }
+
+// Fasona gönderilebilenden fazla giden: satın alma siparişi ve üretim emrinin adımı aynı yazıyı basar.
+export const gidisFazlasiMetni = (g: { fazla: number; onay: object | null }): string => `Gidişte fazla +${sayi(g.fazla)} adet${g.onay === null ? '' : ', kabul edildi'}`;
+export const gidisFazlasiAciklamasi = (g: { gonderilebilir: number; giden: number; onay: { kisiAd: string | null } | null }, onayZamani: string | null): string =>
+  `Gönderilebilen ${sayi(g.gonderilebilir)}, giden ${sayi(g.giden)}. ${g.onay === null ? '' : `Onaylayan: ${[g.onay.kisiAd, onayZamani].filter(Boolean).join(', ')}. `}Önceki adımın sayımı girilince kalkar.`;
