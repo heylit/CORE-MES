@@ -69,7 +69,7 @@ export function kararSecenekleri(o: KuyrukOgesi): readonly KararSecenegi[] {
   if (o.tur === 'giris') {
     return [
       S('kabul', 'Kabul', 'Olduğu gibi; kabul alanına', 'iyi', 'check', true), S('sartli_kabul', 'Şartlı kabul', 'Şart yazılır; stok şartlı', 'sart', 'alert', true, true),
-      S('red', 'Red', 'Tedarikçiye iade; NCR açılır', 'kotu', 'truck', true, true),
+      S('red', 'Red', `${o.kayit.iade === true ? 'Müşteriye geri gönderilir' : 'Tedarikçiye iade'}; NCR açılır`, 'kotu', 'truck', true, true),
     ];
   }
   return [S('onay', 'Onayla', 'Kayıt onaylanır', 'iyi', 'check'), S('iade', 'Düzeltme için iade et', 'Doldurana geri döner', 'sart', 'back')];

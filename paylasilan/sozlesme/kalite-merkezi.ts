@@ -284,6 +284,8 @@ export const kmGirisKaydi = z.object({
   gkkNo: z.string().nullable(),
   gkkTuru: z.enum(KM_GKK_TURLERI),
   malKabulNo: z.string(),
+  // 4892: müşteriden dönen parça; tedarikçisi ve satın alma siparişi yoktur. Eski sunucu göndermez.
+  iade: z.boolean().optional(),
   zaman: zamanSemasi,
   malzemeId: z.number().int(),
   malzemeKod: z.string().nullable(),

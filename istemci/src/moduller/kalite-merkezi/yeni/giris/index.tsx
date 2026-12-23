@@ -77,7 +77,7 @@ const ORTAK_SUTUNLAR: Sutun<KmGirisKaydi>[] = [
 const fasonMiktari = (f: KmFasonGkkSatiri): string =>
   f.bekleyenAdet === null ? `${miktarMetni(f.bekleyen)} ${f.birim ?? ''}`.trim() : `${String(f.bekleyenAdet)} / ${String(f.gelenAdet ?? 0)} adet`;
 // 4477: siparişsiz ("diğer") giriş de GKK'ya gelir; satın alma diye gösterilmez.
-const girisKaynagi = (k: KmGirisKaydi): string => (k.siparisNo === null ? 'Siparişsiz giriş' : 'Satın alma');
+const girisKaynagi = (k: KmGirisKaydi): string => (k.iade === true ? 'Müşteri iadesi' : k.siparisNo === null ? 'Siparişsiz giriş' : 'Satın alma');
 const bekleyenZamani = (s: BekleyenSatir): string => (s.tur === 'fason' ? s.f.sonZaman : s.k.zaman);
 const BEKLEYEN_SUTUNLARI: Sutun<BekleyenSatir>[] = [
   {
