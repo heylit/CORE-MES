@@ -7,8 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
-import { ayarDegistiDinle } from '../ayarlar/disari.ts';
-import { ayarDegistir } from '../ayarlar/servis.ts';
+import { ayarDegistiDinle, modulAyariDegistir } from '../ayarlar/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -912,7 +911,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
       await kapat();
       let yazilan: Date | null = null;
       await vt().tx(async (db) => {
-        await ayarDegistir(db, yoneticiId, AYAR, true);
+        await modulAyariDegistir(db, yoneticiId, AYAR, true, false, { modul: 'smartes', yol: '/ornek', yetki: 'ayarlar.yaz' });
         yazilan = (await db.tek<{ acilis: Date }>('SELECT acilis FROM smartes_sayim_aktarimi'))!.acilis;
         await oku([satir(k, 9705, 1, bas(simdi))]);
       });
