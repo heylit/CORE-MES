@@ -343,6 +343,51 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.deepEqual([await hareketler(b), (await olaylar(y)).at(-1), await saglam(y)], [['ayar:yazildi', 'baslat:yazildi'], 'devam', 7]);
     });
 
+    test('Risk 1, N1: önceden yazılmış hazırlık adımı kilitlemez ve öteki satırın işini sürdürmez; adım kapanınca o satır açar', async () => {
+      for (const eskiKayit of [false, true]) {
+        const k = await kur();
+        const y = await op10(k);
+        const oteki = { ...y, kod: k.makineKodu };
+        const [b, a, c, bBas] = [yeniId(), yeniId(), yeniId(), simdi];
+        await oku([st(k, oteki, b, 0, bBas, null, { ACTIVITY: '2' })]);
+        if (eskiKayit) await sahip().sorgu('UPDATE smartes_hareket SET olay_id = NULL WHERE smartes_id = $1', [b]);
+        const bas = simdi;
+        await oku([st(k, y, a, 3, bas), st(k, oteki, b, 0, bBas, null, { ACTIVITY: '2' })]);
+        await onay(y);
+        await oku([st(k, y, a, 3, bas), st(k, oteki, b, 0, bBas, null, { ACTIVITY: '2' })]);
+        // A hazırlığa dönüp duraklar, B üretime geçer: işi A sürdürüyor sayılır, bitişi de yazılır.
+        if (!eskiKayit) {
+          await oku([st(k, y, a, 3, bas, null, { ACTIVITY: '2' }), st(k, oteki, b, 4, bBas)]);
+          assert.match(String((await hareketler(b)).at(-1)), /^baslat:hata/);
+        }
+        await oku([st(k, y, a, 3, bas, simdi)]);
+        assert.equal((await hareketler(a)).at(-1), 'bitir:yazildi');
+        await oku([st(k, oteki, b, 4, bBas)]);
+        await oku([st(k, oteki, b, 4, bBas)]);
+        assert.deepEqual([(await hareketler(b)).at(-1), await saglam(y)], ['baslat:yazildi', 7], String(eskiKayit));
+        await oku([st(k, oteki, b, 4, bBas, simdi)]);
+        await oku([st(k, y, c, 5, simdi)]);
+        await oku([]);
+        assert.deepEqual([(await adim(y)).durum, await saglam(y)], ['calisiyor', 12], String(eskiKayit));
+      }
+    });
+
+    test('A4: adımı hazırlığıyla açan satır dururken kişi bitirirse yeni satır açmaz', async () => {
+      const k = await kur();
+      const y = coreIsi(k);
+      await biten(k, y);
+      await oku([st(k, y, yeniId(), 0, simdi, null, { ACTIVITY: '2' })]);
+      assert.equal((await adim(y)).durum, 'calisiyor');
+      const kisi = await yon();
+      const kaynak = (x: string) => sahip().sorgu('UPDATE istasyon SET sayim_kaynagi = $2 WHERE id = $1', [k.istasyonId, x]);
+      await kaynak('terminal');
+      await vt().tx((db) => emirBitir(db, kisi, y.emirId, undefined, new Date(simdi).toISOString(), y.adim));
+      await kaynak('ikisi');
+      const c = yeniId();
+      await oku([st(k, y, c, 4, simdi)]);
+      assert.deepEqual([await hareketler(c), (await adim(y)).durum], [[`baslat:hata:${HAREKET_ILETILERI.kisiBitirdi}`], 'tamam']);
+    });
+
     test('K10: hedefi dolmuş adım da açılır', async () => {
       const k = await kur();
       const y = coreIsi(k);

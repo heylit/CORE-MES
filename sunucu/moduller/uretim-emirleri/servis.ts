@@ -1337,7 +1337,7 @@ export async function emirBaslat(
 // Ayar başlamamış işte yazılır, istasyonu kilitlemez ve çalışma hâlini değiştirmez; sonraki başlatma ayarı kapatır.
 // Başlatmanın iş emri denetimleri aynen geçerlidir (sıradaki iş emri yoksa ya da fasonsa ayar yoktur). Adım verilirse o bekleyen
 // adımın ayarıdır; emir başlamışken de yazılır (paralel adım, 639).
-export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir }> {
+export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: number): Promise<{ emir: Emir; olayId: number }> {
   const kilitli = await kilitliEmir(db, id, true, isEmriId ?? null);
   // 3050 a: hazırlık başlatmanın ilk adımıdır; beklemedeki emirde başlamaz (4471 D2: satırın etkisiyle; ayarda gerekçe penceresi yok).
   const bekletme = await bekletmeyiDenetle(db, id);
@@ -1362,8 +1362,8 @@ export async function emirAyar(db: Db, kisiId: number, id: number, isEmriId?: nu
       uretimEmriId: id, isEmriId: isEmri?.id ?? null, kisiId, kural: 'emir-beklemede', kip: 'gec', eylem: 'ayar', gerekce: null, ayrinti: bekletme, makineIdleri: [],
     });
   }
-  await sorgular.olayEkle(db, id, kisiId, istasyonId, 'ayar', null, await komutAni(db, id), isEmri?.id ?? null);
-  return emirdenCevap(db, id);
+  const olayId = await sorgular.olayEkle(db, id, kisiId, istasyonId, 'ayar', null, await komutAni(db, id), isEmri?.id ?? null);
+  return { ...(await emirdenCevap(db, id)), olayId };
 }
 
 // İş emri başka emrin ise bulunamadı sayılır (yol emir kimliğini de taşır).

@@ -1616,12 +1616,21 @@ export async function dahaYeniSatirVar(
   return r?.var === true;
 }
 
+// 4915: biten adımı açan hazırlığın üretim olayı yoktur (duraklama yazılır); bekleyen adımın hazırlığı olayını taşır.
+export async function hazirligiAdimiActiMi(db: Db, smartesId: number): Promise<boolean> {
+  return (await db.tek("SELECT 1 FROM smartes_hareket WHERE smartes_id = $1 AND tur = 'ayar' AND durum = 'yazildi' AND olay_id IS NULL", [smartesId])) !== null;
+}
+
 // 4915: adımın süren çalışmasını SmartES mi bitirdi: hareketi yazılmış her satırın bitişi de yazılmıştır. Kişi bitirdiyse o an çalışan satırın
-// bitişi yazılamamış kalır.
+// bitişi yazılamamış kalır. Yalnız hazırlığı yazılmış satır adımı çalıştırmamıştır, sayılmaz; adımı hazırlığıyla kendisi açan sayılır (olayı
+// taşımayan eski hazırlık, adımın ilk bitişinden önceyse açmış olamaz).
 export async function adimiSmartesBitirdi(db: Db, isEmriId: number): Promise<boolean> {
   const r = await db.tek<{ evet: boolean | null }>(
-    `SELECT bool_and(x.bitti) AS evet FROM (SELECT bool_or(tur = 'bitir') AS bitti FROM smartes_hareket
-       WHERE is_emri_id = $1 AND durum = 'yazildi' AND tur <> 'zaman-degisti' GROUP BY smartes_id) x`, [isEmriId]);
+    `WITH satir AS (
+       SELECT bool_or(tur = 'bitir') AS bitti, bool_and(tur = 'ayar') AS hazirlik, bool_or(olay_id IS NOT NULL) AS olayli, min(yazilma) AS ilk,
+              min(yazilma) FILTER (WHERE tur = 'bitir') AS bitis
+         FROM smartes_hareket WHERE is_emri_id = $1 AND durum = 'yazildi' AND tur <> 'zaman-degisti' GROUP BY smartes_id)
+     SELECT bool_and(x.bitti) AS evet FROM satir x WHERE NOT (x.hazirlik AND (x.olayli OR x.ilk < (SELECT min(b.bitis) FROM satir b)))`, [isEmriId]);
   return r?.evet === true;
 }
 

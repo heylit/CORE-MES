@@ -3153,7 +3153,7 @@ async function adimiYenidenAc(
   if ((await oku()) === 'bekliyor') return 'gerekmez';
   await toplamEmirleriniKilitle(db, [kapsam.isEmriId]);
   const durum = await oku();
-  if (durum === 'calisiyor' && h.tur === 'baslat' && h.sira > 1 && await adimCalismaSahibi(db, kapsam.isEmriId) === 'smartes') return 'acik';
+  if (durum === 'calisiyor' && h.tur === 'baslat' && h.sira > 1 && await s.hazirligiAdimiActiMi(db, h.smartesId)) return 'acik';
   if (durum !== 'tamam') return 'gerekmez';
   if (!(await s.adimiSmartesBitirdi(db, kapsam.isEmriId))) throw cakisma(HAREKET_ILETILERI.kisiBitirdi);
   const k = isEmriDurumuOku(h.ham as Record<string, string>);
