@@ -186,7 +186,7 @@ export function ozIcsSatirlari(kb: KuralBaglami, profilId: string, simdi: Date =
   return [
     ...ICS_BAS, 'BEGIN:VEVENT', `UID:oz-${profilId}-${kb.program}@denetim-hazirlik`, `DTSTAMP:${icsDamgasi(simdi)}`,
     `DTSTART;VALUE=DATE:${icsTarihi(bas)}`, `DTEND;VALUE=DATE:${icsTarihi(gunEkle(bas, 1))}`, `RRULE:${f.rr}`, `SUMMARY:${icsKacis(baslik)}`,
-    `DESCRIPTION:${icsKacis(`${String(o.size)} soruluk öz değerlendirme turu (${f.n.toLocaleLowerCase('tr')}). Denetim Hazırlık aracında Öz değerlendirme sayfasından başlatın.`)}`,
+    `DESCRIPTION:${icsKacis(`${String(o.size)} soruluk öz değerlendirme turu (${f.n.toLocaleLowerCase('tr')}). Denetim sayfasında Öz değerlendirme sekmesinden başlatın.`)}`,
     'TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT9H', `DESCRIPTION:${icsKacis(baslik)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR',
   ];
 }
@@ -205,7 +205,7 @@ export function haftaIcsSatirlari(kb: KuralBaglami, profilId: string, simdi: Dat
     const gun = x.m < t ? t : x.m;
     const baslik = `${kb.pg.s} hazırlık · ${String(x.n)}. hafta${firma ? ` · ${firma}` : ''}`;
     const tema = WKT[kb.program][x.ph] ?? '';
-    const aciklama = `${tema}\n${x.items.map((it) => `${it.done ? '[x] ' : '[ ] '}${it.t}${it.sub ? ` (${it.sub})` : ''}`).join('\n')}\n\nDenetim Hazırlık aracındaki haftalık programdan oluşturuldu.`;
+    const aciklama = `${tema}\n${x.items.map((it) => `${it.done ? '[x] ' : '[ ] '}${it.t}${it.sub ? ` (${it.sub})` : ''}`).join('\n')}\n\nDenetim sayfasındaki haftalık programdan oluşturuldu.`;
     L.push(
       'BEGIN:VEVENT', `UID:wk-${profilId}-${kb.program}-${x.m}@denetim-hazirlik`, `DTSTAMP:${icsDamgasi(simdi)}`, `DTSTART;VALUE=DATE:${icsTarihi(gun)}`,
       `DTEND;VALUE=DATE:${icsTarihi(gunEkle(gun, 1))}`, `SUMMARY:${icsKacis(baslik)}`, `DESCRIPTION:${icsKacis(aciklama)}`, 'TRANSP:TRANSPARENT',
