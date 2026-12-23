@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { REFAKAT_KOPYA_SAYISI } from '#paylasilan/etiket-sabitleri.ts';
 import type { BasCevabi, Bekleyen, BekleyenlerCevabi, IndirCevabi, KayitTuru } from '#paylasilan/sozlesme/etiket-merkezi.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
-import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { AgHatasi, api, hataIletisi, IstekKesildi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -18,11 +18,19 @@ const MERKEZDEN = "Etiket Merkezi'nden basın.";
 // Yazıcı cevap verdiyse sorun çoğu kez yazıcıdadır (kâğıt, şerit, kapalı): Merkez'de aynı yazıcı da basamaz.
 const YAZICI_HATASI = "Yazıcıyı kontrol edin ya da Etiket Merkezi'nden başka yazıcıya basın.";
 
+// Yazıcının cevabı (4891). belirsiz: istek süresi doldu ya da bağlantı koptu; etiket çıkmış olabilir, "basılmadı" denmez.
+export type BasimSonucu = { durum: 'gitti' | 'gitmedi' | 'belirsiz'; neden: string | null };
+
+// Gitmeyen etiketin tek cümlesi; bekler: kayıt Basılacaklar listesindedir.
+export const basilmadiMetni = (ne: string, s: BasimSonucu, bekler = true): string =>
+  (s.durum === 'belirsiz' ? `${ne} çıktı mı bilinmiyor, yazıcıya bakın.` : `${ne} basılmadı${bekler ? ", Basılacaklar'da bekliyor" : ''}.${s.neden === null ? '' : ` ${s.neden}`}`);
+
 // eksik (3584): yazici null ise nedeni; 'yetki' basma işlemi yok, 'yazici' bu cihazda bu türün varsayılanı yok. bas'ın sonuc geri
 // çağrısı her parçanın sonucunu verir (true: yazıcıya gitti); çağıran ekran kendi durumunu (örn. bekleyen sayısı) buna göre düşürür.
 // sessiz: başarı iletisini çağıran ekran kendi iletisinde söyler (tek bildirim); hata iletisi yine çıkar.
+// gonder (4891): bas gibi basar, sonucu bekletir ve hiçbir ileti vermez; "basıldı" diyen ekran bunu bekler ve sonucu kendisi yazar.
 export function useDogrudanBasim(kayitTuru: KayitTuru, { sessiz = false }: { sessiz?: boolean } = {}): {
-  yazici: CihazYazicisi | null; eksik: 'yetki' | 'yazici' | null; bas: (idler: readonly number[], sonuc?: (gitti: boolean, idler: number[]) => void) => void; basiyor: boolean;
+  yazici: CihazYazicisi | null; eksik: 'yetki' | 'yazici' | null; bas: (idler: readonly number[], sonuc?: (gitti: boolean, idler: number[]) => void) => void; gonder: (idler: readonly number[]) => Promise<BasimSonucu>; basiyor: boolean;
 } {
   const izin = (useOturum().data?.islemler ?? []).includes(BAS_ISLEMI);
   const yazici = izin ? kayitYazicisi(kayitTuru) : null;
@@ -31,7 +39,7 @@ export function useDogrudanBasim(kayitTuru: KayitTuru, { sessiz = false }: { ses
   const bildirHata = (h: unknown) => bildir('hata', `${hataIletisi(h, 'Etiket basılamadı.')} ${MERKEZDEN}`);
   // USB varsayılanı (2953 c) indirme ucundan komutu alır (yetki, defter sunucuda) ve bu bilgisayarda eşleşmiş aygıta aktarır.
   const m = useMutation({
-    mutationFn: async ({ y, idler }: { y: CihazYazicisi; idler: number[]; sonuc?: ((gitti: boolean, idler: number[]) => void) | undefined }): Promise<Pick<BasCevabi, 'sonuc' | 'ileti'>> => {
+    mutationFn: async ({ y, idler }: { y: CihazYazicisi; idler: number[]; sonuc?: ((gitti: boolean, idler: number[]) => void) | undefined; iletisiz?: boolean }): Promise<Pick<BasCevabi, 'sonuc' | 'ileti'>> => {
       const govde = { yaziciId: y.yaziciId, adet: kayitTuru === 'refakat-partisi' ? REFAKAT_KOPYA_SAYISI : 1, kayit: { tur: kayitTuru, idler }, ...(y.olcu ? { olcu: y.olcu } : {}) };
       const yol = `/etiket-merkezi/sablonlar/${encodeURIComponent(y.sablonAnahtar)}`;
       if (y.baglanti !== 'usb') return api.post<BasCevabi>(`${yol}/bas`, govde, { istekKimligi: yeniIstekKimligi(), zamanAsimiMs: 15000 });
@@ -44,14 +52,14 @@ export function useDogrudanBasim(kayitTuru: KayitTuru, { sessiz = false }: { ses
         return { sonuc: 'hata', ileti: usbHatasi(h).message };
       }
     },
-    onSuccess: (c, { y, idler, sonuc }) => {
+    onSuccess: (c, { y, idler, sonuc, iletisiz }) => {
       sonuc?.(c.sonuc !== 'hata', idler);
-      if (c.sonuc === 'hata') bildir('hata', `${c.ileti ?? 'Yazıcı hata verdi.'} ${YAZICI_HATASI}`);
-      else if (!sessiz) bildir('tamam', `Etiketler gönderildi: ${y.yaziciAd}.`);
+      if (!iletisiz && c.sonuc === 'hata') bildir('hata', `${c.ileti ?? 'Yazıcı hata verdi.'} ${YAZICI_HATASI}`);
+      else if (!iletisiz && !sessiz) bildir('tamam', `Etiketler gönderildi: ${y.yaziciAd}.`);
       void istemci.invalidateQueries({ queryKey: anahtarlar.baskilar });
       void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
     },
-    onError: (h, { idler, sonuc }) => { sonuc?.(false, idler); bildirHata(h); },
+    onError: (h, { idler, sonuc, iletisiz }) => { sonuc?.(false, idler); if (!iletisiz) bildirHata(h); },
   });
   return {
     yazici,
@@ -62,9 +70,22 @@ export function useDogrudanBasim(kayitTuru: KayitTuru, { sessiz = false }: { ses
       // Etiket Merkezi'nin tek baskıda aldığı en çok kayıt; kalanı ayrı baskıyla gider.
       for (let i = 0; i < tekil.length; i += secimSiniri) m.mutate({ y: yazici, idler: tekil.slice(i, i + secimSiniri), sonuc });
     },
+    gonder: async (idler) => {
+      const tekil = [...new Set(idler)];
+      if (yazici === null || tekil.length === 0) return { durum: 'gitmedi', neden: null };
+      let kotu: BasimSonucu | null = null;
+      for (let i = 0; i < tekil.length; i += secimSiniri) {
+        const s = await m.mutateAsync({ y: yazici, idler: tekil.slice(i, i + secimSiniri), iletisiz: true })
+          .then((c): BasimSonucu => (c.sonuc === 'hata' ? { durum: 'gitmedi', neden: c.ileti } : { durum: 'gitti', neden: null }), hataSonucu);
+        if (s.durum !== 'gitti' && kotu?.durum !== 'belirsiz') kotu = s;
+      }
+      return kotu ?? { durum: 'gitti', neden: null };
+    },
     basiyor: m.isPending,
   };
 }
+const hataSonucu = (h: unknown): BasimSonucu =>
+  (h instanceof AgHatasi || h instanceof IstekKesildi ? { durum: 'belirsiz', neden: null } : { durum: 'gitmedi', neden: hataIletisi(h, 'Yazıcı hata verdi.') });
 
 // 3584 R1: Basılacaklar listesinin bir türdeki kimlikleri, listenin kaç gün geriye baktığı ve okunduğu an. Etiket Merkezi'ni okuyamayan
 // kullanıcıda istek gitmez ve null döner (liste bilinmiyor; "basıldı" sayılmaz). Pano ile aynı sorgu anahtarı: ikinci istek gitmez.

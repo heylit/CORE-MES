@@ -38,13 +38,13 @@ const KUTU: TeslimKutusuCevabi = {
 };
 const yazicisiVar = () => cihazYazicisiKaydet('teslim', { yaziciId: 3, yaziciAd: 'Freze yazıcısı', sablonAnahtar: 'teslim-100x50', sablonAd: 'Malzeme etiketi · teslim 100x50' });
 
-function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { teslim: TESLIM }), sar: (icerik: ReactElement) => ReactElement = (i) => i) {
+function ac(kullanici: Kullanici, cevap: () => Response = () => json(200, { teslim: TESLIM }), sar: (icerik: ReactElement) => ReactElement = (i) => i, basim: () => Response | Promise<Response> = () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null })) {
   const istekler = sunucuKur(kullanici, {
     'GET /stok/teslim-kutusu/istasyon-sepetleri': () => json(200, SEPET),
     'GET /stok/teslim-kutusu': () => json(200, KUTU),
     'GET /stok/statuler': () => json(200, { statuler: [] }),
     'POST /stok/teslimler/gonder': cevap,
-    [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    [BAS]: basim,
   });
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={istemci}><BildirimSaglayici>{sar(<CikanSepet istasyonId={2} uretimEmriId={30} />)}</BildirimSaglayici></QueryClientProvider>);
@@ -98,6 +98,20 @@ describe('4404 Etiket bas ve teslim et', () => {
     expect(kapat).toHaveBeenCalledTimes(1);
   });
 
+  it('4891: hazırlık sonunda malzeme kartı basılmazsa ileti "basıldı" demez, nedeni yazar', async () => {
+    yazicisiVar();
+    sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }) });
+    const Bitir = () => {
+      const bas = useMalzemeKartiBasimi();
+      if (!useIslem('etiket-merkezi.bas')) return null;
+      return <button type="button" onClick={() => bas([{ id: 80, etiket: 'UL-2600001', uretimLotu: true }] as Parameters<typeof bas>[0], 'Hazırlık bitti.')}>bitir</button>;
+    };
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BildirimSaglayici><Bitir /></BildirimSaglayici></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'bitir' }));
+    expect(await screen.findByText("Hazırlık bitti. Malzeme kartı (UL-2600001) basılmadı, Basılacaklar'da bekliyor. Yazıcıya ulaşılamadı.")).toBeTruthy();
+    expect(screen.queryByText(/basıldı/)).toBeNull();
+  });
+
   it('onaylanan gönderim teslimi açar ve teslimin etiketini bu cihazın yazıcısına bir kez basar; bildirim kısa', async () => {
     yazicisiVar();
     const istekler = ac(BASAN);
@@ -107,6 +121,43 @@ describe('4404 Etiket bas ve teslim et', () => {
     await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
     expect(basimlar(istekler)[0]!.govde).toMatchObject({ yaziciId: 3, adet: 1, kayit: { tur: 'teslim', idler: [124] } });
     expect(istekler.find((i) => i.yol === '/stok/teslimler/gonder')?.govde).toMatchObject({ miktar: '40.000', hedef: { istasyonId: 3 }, kaynak: { istasyonId: 2 }, uretimEmriId: 30 });
+  });
+
+  // 4891: "basıldı" yazıcı cevap verince çıkar; ret ve kopukluk ayrı söylenir.
+  it('yazıcı cevap verene kadar "basıldı" demez; hata verirse basılmadı der ve yeniden denemede basar', async () => {
+    yazicisiVar();
+    let cevapla: (r: Response) => void = () => undefined;
+    const istekler = ac(BASAN, undefined, undefined, () => new Promise<Response>((coz) => { cevapla = coz; }));
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText('Teslim açıldı · TS-000124; etiket yazıcıya gönderiliyor.')).toBeTruthy();
+    await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
+    expect(screen.queryByText(/Etiket basıldı/)).toBeNull();
+    cevapla(json(200, { baskiId: 1, sonuc: 'hata', ileti: 'Yazıcıya ulaşılamadı.' }));
+    expect(await screen.findByText("Teslim açıldı · TS-000124; etiket basılmadı, Basılacaklar'da bekliyor. Yazıcıya ulaşılamadı.")).toBeTruthy();
+    expect(screen.queryByText(/gönderiliyor/)).toBeNull();
+    fireEvent.click(await dugme());
+    await onayla();
+    await waitFor(() => expect(basimlar(istekler)).toHaveLength(2));
+  });
+
+  it('depoya giden teslim basılmazsa Basılacaklar\'da denmez; bağlantı koparsa sonuç bilinmiyor denir ve yinelemede ikinci kâğıt gitmez', async () => {
+    yazicisiVar();
+    const depoya = { ...TESLIM, hedef: { konumId: 70, kod: 'D-ZEMIN', ad: 'Depo zemini', istasyonId: null } } as Teslim;
+    ac(BASAN, () => json(200, { teslim: depoya }), undefined, () => json(200, { baskiId: 1, sonuc: 'hata', ileti: null }));
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText('Teslim açıldı · TS-000124; etiket basılmadı.')).toBeTruthy();
+    cleanup();
+    basilanTeslimleriSifirla();
+    const istekler = ac(BASAN, undefined, undefined, () => { throw new TypeError('kopuk'); });
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText('Teslim açıldı · TS-000124; etiket çıktı mı bilinmiyor, yazıcıya bakın.')).toBeTruthy();
+    fireEvent.click(await dugme());
+    await onayla();
+    expect(await screen.findByText('Teslim açıldı · TS-000124')).toBeTruthy();
+    expect(basimlar(istekler)).toHaveLength(1);
   });
 
   it('4570: tamamı teslimsiz üretim etiketiyle etiketli teslim basılmaz, ileti var olan etiketi söyler; kısmen etiketli basılır', async () => {
