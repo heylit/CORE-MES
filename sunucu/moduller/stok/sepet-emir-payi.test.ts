@@ -1694,8 +1694,23 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
     assert.deepEqual([await denge(), await rezerv(x)], [once, 0]);
     const n = await kapanmalar();
     assert.ok(n > 0);
-    await terminalSay(x, { tur: 'saglam', adet: -1 }).catch(() => null);
+    await assert.rejects(terminalSay(x, { tur: 'saglam', adet: -1 }), (h: Error) => { assert.match(h.message, /^OP 20: 3 adet bu istasyondan ayrıldı/u); return true; });
     assert.equal(await kapanmalar(), n);
+  });
+  test('4883 K5: fasona giden parçanın sayımı azaltılmaz; dönüp karantinada duran da istasyondan ayrılmıştır', async () => {
+    statu.set(30, statu.get(20)!);
+    const firma = await fasonFirma();
+    const { x, t } = await yoldaSay({ adim30: { fason: firma } });
+    await teslimAlindi(t, 3);
+    assert.equal(await fasonaGonder(x, 2, 30), 0);
+    const reddi = async (adet: number) => { const once = await denge(); await assert.rejects(terminalSay(x, { tur: 'saglam', adet: -adet }), (h: Error) => { assert.match(h.message, /2 adet bu istasyondan ayrıldı|fasonuna 2 parça gitti/u); return true; }); assert.deepEqual(await denge(), once); };
+    await reddi(2);
+    assert.equal((await fasondanDondu(x, firma, 2, 30)).durum, 200);
+    await reddi(2);
+    await terminalSay(x, { tur: 'saglam', adet: -1 });
+    assert.deepEqual(await urunu(freze.konum), [0, 0]);
+    await denge();
+    statu.delete(30);
   });
 
   test('4748 D1b: ürünün teslimi geri çekilir ya da reddedilirse eksi açık kalır; yeniden gönderilip alınınca kapanır', async () => {

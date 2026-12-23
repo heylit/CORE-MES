@@ -1,8 +1,9 @@
 // 4883: sağlam sayı, adımdan geçip istasyondan ayrılmış parçanın altına indirilemez. Veriler uydurmadır (ORN-).
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { emirBitir, emirSayim, operatorTerminaliyle } from '../uretim-emirleri/disari.ts';
+import { emirBitir, emirSayim, operatorTerminaliyle, smartesSayimi } from '../uretim-emirleri/disari.ts';
 import { kaliteDegistir } from './servis/hareket.ts';
 import { kararEksisiOrtami, type Emir, type Yer } from './karar-eksisi-ortak.test.ts';
 
@@ -21,9 +22,12 @@ describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
   };
   const sayimi = async (id: number, op: number): Promise<number> => (await o().vt.tek<{ n: number }>(
     `SELECT COALESCE(sum(k.adet), 0)::int AS n FROM uretim_sayimi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id WHERE i.uretim_emri_id = $1 AND i.op_no = $2 AND k.tur = 'saglam'`, [id, op]))!.n;
-  // Ret bütündür: stok, ayrılan, hareket ve sayım aynı kalır.
+  // Ret bütündür: stok, ayrılan, hareket, sayım, çalışma ve olay kaydı aynı kalır.
   const redde = async (id: number, adet: number, ileti: RegExp): Promise<void> => {
-    const oku = async () => [await denge(), (await hareketleri([id])).length];
+    const oku = async () => [await denge(), (await hareketleri([id])).length, await o().vt.tek(
+      `SELECT (SELECT count(*) FROM uretim_sayimi WHERE emir_id = $1)::int AS sayim, (SELECT row_to_json(e)::text FROM uretim_emri e WHERE e.id = $1) AS emir,
+              (SELECT string_agg(row_to_json(i)::text, ',' ORDER BY i.id) FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1) AS adimlar,
+              (SELECT count(*) FROM denetim_kaydi)::int AS denetim, (SELECT count(*) FROM bildirim_kaydi)::int AS bildirim`, [id])];
     const once = await oku();
     await assert.rejects(dus(id, adet), (x: Error) => { assert.match(x.message, ileti); return true; });
     assert.deepEqual(await oku(), once);
@@ -47,6 +51,33 @@ describe('istasyondan ayrılmış parça (4883; gerçek PostgreSQL)', () => {
     await olur(istek('yonetici', 'POST', `/stok/teslimler/${String(t.id)}/iptal-et`, { surum: t.surum }));
     await dus(e.id, 10);
     assert.deepEqual(await eldeki(e), [40, 0, 0]);
+  });
+  test('K18: makine sayımının azaltması da reddedilir; parça dönünce aynı onayla bir kez yazılır', async () => {
+    await yeniFreze();
+    const e = await sayili(10);
+    const t = await gonder(e, 7);
+    const op = await kisi('operator');
+    const makine = async () => {
+      const isEmriId = await ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 10', [e.id]);
+      await tx((db) => smartesSayimi(db, op.id, e.id, sayimGovdesi.parse({ tur: 'saglam', adet: -5 }), { onayKimligi: 994_883, isEmriId }));
+    };
+    const once = [await denge(), await sayimi(e.id, 10)];
+    await assert.rejects(makine(), /^\w*:? ?OP 10: 7 adet bu istasyondan ayrıldı/u);
+    assert.deepEqual([await denge(), await sayimi(e.id, 10)], once);
+    await olur(istek('yonetici', 'POST', `/stok/teslimler/${String(t.id)}/iptal-et`, { surum: t.surum }));
+    await makine();
+    assert.deepEqual([await sayimi(e.id, 10), await eldeki(e)], [5, [35, 5, 5]]);
+  });
+  test('K4: sonraki istasyonun okutarak aldığı parça da ayrılmıştır', async () => {
+    await yeniFreze();
+    const e = await sayili(10);
+    const lot = (await o().vt.tek<{ n: string }>('SELECT lot_no AS n FROM stok_parti WHERE id = $1', [e.parti]))!.n;
+    const yerKodu = (await o().vt.tek<{ n: string }>('SELECT kod AS n FROM stok_konum WHERE id = $1', [e.ist.konum]))!.n;
+    await olur(istek('yonetici', 'POST', '/stok/teslim-kutusu/okutarak-al', {
+      kod: `LOT:${lot}`, yerKodu, istasyonId: yer.freze.id, partiId: e.parti, statuId: statu.get(10), miktar: '7', uretimEmriId: e.id, kaynakKimligi: randomUUID() }));
+    await redde(e.id, 4, /^OP 10: 7 adet/u);
+    await dus(e.id, 3);
+    assert.deepEqual(await eldeki(e), [33, 0, 7]);
   });
   test('K9: teslim alınmadan sayılıp eksiye yazılan parça geri alınır, eksisi kapanır', async () => {
     await yeniFreze();
