@@ -27,6 +27,13 @@ export async function sayimlar(i: Istemci, emirId: number): Promise<Record<numbe
   return Object.fromEntries(liste(e, 'emir', 'isEmirleri').map((x) => [sayi(x, 'opNo'), Number(alan(x, 'sayim', 'saglam') ?? 0)]));
 }
 
+// Kalite kararının açtığı kol emirlerinden iptal olmayanlar (hurda kolu kapanır, rework kolu yaşar).
+export async function acikKollar(i: Istemci, emirId: number): Promise<number[]> {
+  const kollar = alan(await i.oku('ornek.planlama', `/adimli-emirler/${String(emirId)}`), 'emir', 'parti', 'altEmirIdleri') as number[];
+  const durumlar = await Promise.all(kollar.map(async (id) => alan(await i.oku('ornek.planlama', `/adimli-emirler/${String(id)}`), 'emir', 'durum')));
+  return kollar.filter((_, n) => durumlar[n] !== 'iptal');
+}
+
 export async function baslamaSaatleri(i: Istemci, emirId: number): Promise<Record<number, string | null>> {
   const e = await i.oku('ornek.planlama', `/adimli-emirler/${String(emirId)}`);
   return Object.fromEntries(liste(e, 'emir', 'isEmirleri').map((x) => [sayi(x, 'opNo'), (alan(x, 'baslama') ?? null) as string | null]));
