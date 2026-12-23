@@ -54,7 +54,7 @@ export async function kuraliKos(k: Kural, vt: DenetciVt): Promise<KuralSonucu> {
   try {
     const c = await k.kos(vt);
     return {
-      ...ortak, denetlenen: c.denetlenen, birim: c.birim, bulgular: c.bulgular, ileti: c.notlar?.join('; ') ?? null,
+      ...ortak, denetlenen: c.denetlenen, birim: c.birim, bulgular: c.bulgular, ileti: (c.notlar ?? []).join('; ') || null,
       sonuc: c.bulgular.length > 0 ? 'ihlal' : c.denetlenen === 0 ? 'denenmedi' : 'gecti',
     };
   } catch (hata) {

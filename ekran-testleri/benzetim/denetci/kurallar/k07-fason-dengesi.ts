@@ -18,7 +18,7 @@ export default kural({
         FROM is_kaydi k JOIN uretim_emirleri_is_emri i ON i.id = k.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id GROUP BY 1
       ),
       parca_basi AS (
-        SELECT a.ana_id, b.malzeme_no, max(b.miktar / i.cevrimde_parca) AS miktar FROM uretim_emirleri_is_emri_bileseni b
+        SELECT a.ana_id, b.malzeme_no, max(b.miktar) AS miktar FROM uretim_emirleri_is_emri_bileseni b
           JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id JOIN aile a ON a.emir_id = i.uretim_emri_id GROUP BY 1, 2
         UNION
         SELECT a.ana_id, e.malzeme_no, 1 FROM uretim_emri e JOIN aile a ON a.emir_id = e.id WHERE e.malzeme_no IS NOT NULL

@@ -99,6 +99,18 @@ export function yetkinlikBirlesimi(yetkinlikler: unknown, kisiId: number, yenile
   return [...new Set([...var_, ...yeniler])].sort((x, y) => x - y);
 }
 
+// ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür iş merkezine her gün bir vardiya açar.
+export async function haftayiKur(b: SenaryoBaglami, isMerkeziId: number): Promise<boolean> {
+  const vardiyaAdi = kod(b, 'vardiya');
+  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
+  if (vardiya === null) return false;
+  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
+  for (let gun = 1; gun <= 7; gun += 1) {
+    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId, gun, vardiyaId, acik: true }) === null) return false;
+  }
+  return true;
+}
+
 async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<RotaMakinesi[][] | null> {
   const im = await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null });
   if (im === null) return null;
@@ -115,14 +127,7 @@ async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<Ro
     }
     ciftler.push(cift);
   }
-  // ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür koşunun iş merkezine her gün bir vardiya açar.
-  const vardiyaAdi = kod(b, 'vardiya');
-  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
-  if (vardiya === null) return null;
-  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
-  for (let gun = 1; gun <= 7; gun += 1) {
-    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId: sayi(im, 'id'), gun, vardiyaId, acik: true }) === null) return null;
-  }
+  if (!await haftayiKur(b, sayi(im, 'id'))) return null;
   if (!(await planlamaKaydi(b))) return null;
   const oturum = await b.bekle(OPERATOR, 'operatör oturumu', 'GET', '/api/oturum', 200);
   const yetkinlik = await b.bekle(MUDUR, 'yetkinlikleri oku', 'GET', '/api/kisi-yetkinlikleri', 200);
@@ -242,7 +247,13 @@ async function planiBirKezKur(b: SenaryoBaglami, emirId: number): Promise<PlanSo
   const onayda = await planYaz(b, 'planı onaya gönder', `${yol}/onaya-gonder`, { surum: alan(plan, 'taslak', 'surum') });
   if (onayda.sonuc !== 'tamam') return onayda.sonuc;
   const taslak = liste(onayda.govde, 'senaryolar').find((x) => alan(x, 'id') === taslakId);
-  return (await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true })).sonuc;
+  const alindi = await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true });
+  if (alindi.sonuc !== 'tamam') return alindi.sonuc;
+  // Uç 200 dese de sayılmaz: iş herkesin gördüğü canlı planda aranır.
+  const canliPlan = await b.bekle(PLANLAMA, 'canlı planı oku', 'GET', '/api/plan', 200);
+  const canlida = canliPlan === null ? 0 : liste(canliPlan, 'yerlesimler').filter((y) => alan(y, 'uretimEmriId') === emirId).length;
+  return await b.adim(PLANLAMA, 'emrin iki işi canlı planda', () => Promise.resolve(
+    { beklenen: '2', gelen: String(canlida), ...(canlida === 2 ? {} : { sonuc: 'dustu' as const }) })) ? 'tamam' : 'dustu';
 }
 
 // Plan ortaktır: aynı gün öteki kopyalar da kuyruk yazar ve canlıya alır. Planlamacı eski sürüm iletisinde sayfayı yeniler ve yeniden kurar.

@@ -26,6 +26,16 @@ Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2
 Sonuçlar: `gecti`, `dustu`, `ara-sira` (yan etkisiz adım ilk denemede düştü, ikincisinde geçti), `denenmedi` (denetlenecek
 kayıt yoktu, kaydın yalnız bir bölümü okundu ya da akış bu adıma varmadan durdu; geçti sayılmaz), `baglanmamis` (Aşama 2'de bağlanacak; hata değil).
 
+## Denetçi (`denetci/`)
+Ekrana ve sunucu cevabına güvenmez: salt okunur kullanıcıyla veritabanından hesaplar. `kurallar/k<no>-<ad>.ts` dosyası bulunur, liste yoktur.
+`an: 'her-adim'` olan kural her an tutar; `'durulunca'` olan yalnız işler bittikten sonra (koşu sonunda) bakılır. Denetlenecek kayıt
+yoksa kural `denenmedi` yazılır; sorgu hata verirse `denetçi koşmadı`dır, ihlal sayılmaz.
+
+`node ekran-testleri/benzetim/denetci/sinav.ts` denetçiyi sınar: elle hesaplanmış küçük atölyenin (`ornek-veri.ts`) tek yeri bozulur
+(`sinav-durumlari.ts`); beklenen kural, satır ve sayı aynen çıkmalı, başka kural yanmamalıdır. Göç kullanıcısı ister, geçici tablolarda ve
+geri alınan işlemde koşar; veritabanında iz bırakmaz. Yeni kural en az bir bozma ve bir yanlış alarm durumuyla gelir. Beklenen sayı koşu
+çıktısından değil, karardan ya da elle hesaptan yazılır.
+
 ## Senaryo yazmak
 - `senaryolar/<ad>.ts`, `export default senaryo({ ad, roller, kopya, kos })`. Liste yoktur; dosya bulunur.
 - Uçlar kara kutudur: yol ve gövde `npm run harita -- --modul <ad>` çıktısından okunur. SQL yazılmaz, sunucu kodu ithal edilmez.

@@ -6,6 +6,8 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { denetciAc, kuralSec, kurallariKesfet } from './denetci.ts';
 import { kural, kuraliKos } from './kural.ts';
+import { ornekVeri } from './ornek-veri.ts';
+import { DURUMLAR } from './sinav-durumlari.ts';
 import { DENETCI_CIKIS, denetimTablosu } from './tablo.ts';
 import { robotSonucu } from './robot-adimi.ts';
 import type { DenetciVt, KuralCiktisi, KuralSonucu } from './kural.ts';
@@ -52,4 +54,11 @@ test('canlı ortamda ya da parolasız bağlanmaz; kullanıcı yalnız okuma hakk
   const sql = readFileSync(new URL('./kullanici.sql', import.meta.url), 'utf8');
   assert.match(sql, /GRANT pg_read_all_data TO tmiv2_denetci/);
   assert.doesNotMatch(sql, /GRANT[^;]*(INSERT|UPDATE|DELETE|pg_write_all_data)/i);
+});
+
+test('her kuralın sınavda onu yakan bir bozması vardır; sağlam veri de sınavdadır', async () => {
+  const yanan = new Set(DURUMLAR.flatMap((d) => Object.keys(d.yanan)));
+  assert.deepEqual((await kurallariKesfet()).map((k) => k.no).filter((no) => !yanan.has(no)), []);
+  assert.ok(DURUMLAR.some((d) => Object.keys(d.yanan).length === 0));
+  for (const d of DURUMLAR) assert.doesNotThrow(() => { d.boz(ornekVeri()); }, d.ad);
 });

@@ -24,6 +24,7 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
   let sira = 100;
   const emirler = new Map<number, number>();
   const kabuller: string[] = [];
+  let canliya = false;
   const yeni = (): number => (sira += 1);
   const cevap = (c: Cagri): unknown => {
     const g = c.govde as Record<string, unknown> | undefined;
@@ -54,8 +55,10 @@ function sahteSunucu(boz: (c: Cagri) => Cevap | undefined = () => undefined): { 
     if (y === 'GET /api/stok/partiler') return { satirlar: [...emirler].map(([e, a]) => ({ id: 4, uretimEmriId: e, eldeki: String(a) })) };
     if (y === 'POST /api/vardiyalar') return { vardiyalar: [{ id: 3, ad: 'baska' }, { id: yeni(), ad: g?.['ad'] }] };
     if (y === 'GET /api/plan' && !c.yol.includes('taslak=')) {
-      return { surum: 1, yerlesmemis: [...emirler.keys()].flatMap((e) => [10, 20].map((opNo) => ({ uretimEmriId: e, emirNo: `E${String(e)}`, opNo, kaynak: { tur: 'makine', id: opNo } }))) };
+      return { surum: 1, yerlesmemis: [...emirler.keys()].flatMap((e) => [10, 20].map((opNo) => ({ uretimEmriId: e, emirNo: `E${String(e)}`, opNo, kaynak: { tur: 'makine', id: opNo } }))),
+        yerlesimler: canliya ? [...emirler.keys()].flatMap((e) => [{ uretimEmriId: e }, { uretimEmriId: e }]) : [] };
     }
+    if (y.endsWith('/canliya-al')) canliya = true;
     if (y === 'POST /api/plan/kuyruklari-yaz') return { taslak: 1, canli: false, yazilan: 2, atlanan: 0 };
     if (y === 'GET /api/plan') return { taslak: { surum: 1 }, yerlesimler: [...emirler.keys()].flatMap((e) => [{ uretimEmriId: e }, { uretimEmriId: e }]) };
     if (/^POST \/api\/arkon\/kayitlar\//.test(y)) return { eklenen: 1, reddedilen: [] };
@@ -228,6 +231,13 @@ describe('üretim senaryosu: akış', () => {
     assert.equal(sayac(hic.cagrilar, /canliya-al$/), 3 * PLAN_DENEMESI);
     assert.equal(adimlar.filter((x) => x.adim === 'plan sonunda canlıya alındı' && x.sonuc === 'dustu').length, 3);
     assert.equal(sayac(hic.cagrilar, /arkon/), 0);
+  });
+
+  it('canlıya alma 200 dese de iş canlı planda yoksa düşer', async () => {
+    const s = sahteSunucu((c) => (c.yol.endsWith('/canliya-al') ? { durum: 200, govde: {} } : undefined));
+    const a = await kos('u6d', s);
+    assert.deepEqual(a.filter((x) => x.adim === 'emrin iki işi canlı planda').map((x) => [x.sonuc, x.gelen]), [['dustu', '0'], ['dustu', '0'], ['dustu', '0']]);
+    assert.equal(sayac(s.cagrilar, /pkgs\/.*\/yaz$/), 0);
   });
 
   it('kural reddi (409) eşzamanlılık sayılmaz; başka hata da düşer', async () => {
