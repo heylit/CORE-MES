@@ -1,10 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { Dilim, SiralamaIstegi } from '#cekirdek/liste.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
+import { durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import type { SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { basDeseni } from '#paylasilan/kayit-aramasi.ts';
-import type { KaliteDurumu, KonumTuru, MalKabulBelgeTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
+import { KONUM_TURLERI } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, KonumlarListesi, KonumTuru, MalKabulBelgeTuru, YapilanIs } from '#paylasilan/sozlesme/stok.ts';
 import { S, etkinAmbarSql, icinde } from '../ortak/sorgular.ts';
 import type { KareKonumu } from '../../kurallar.ts';
 
@@ -82,12 +83,19 @@ const konumSuzgeci = (s: KonumSuzgeci): { sql: string; p: unknown[] } => ({
         AND ($3::text IS NULL OR ${S('k.kod')} LIKE $3 OR ${S('k.ad')} LIKE $3)`,
   p: [s.tur ?? null, s.rafId ?? null, icinde(s.metin)],
 });
-export const KONUM_SIRALAMASI: SiralamaTanimi<'kod' | 'tur'> = { sutunlar: { kod: 'k.kod', tur: 'k.tur' }, ikincil: 'k.id', varsayilan: { sutun: 'k.kod', yon: 'artan' } };
+type KonumSiralamasi = NonNullable<KonumlarListesi['sirala']>;
+export const KONUM_SIRALAMASI: SiralamaTanimi<KonumSiralamasi> = {
+  sutunlar: {
+    kod: { sql: 'k.kod', tur: 'metin' }, tur: durumSirasi('k.tur', KONUM_TURLERI), ad: { sql: 'k.ad', tur: 'metin', bosOlabilir: true },
+    satir: { sql: '(SELECT count(*) FROM stok_bakiye sb WHERE sb.konum_id = k.id)', tur: 'sayi' }, sayim: { sql: 'k.son_sayim', tur: 'zaman', bosOlabilir: true },
+  },
+  ikincil: 'k.id', varsayilan: { sutun: 'k.kod', yon: 'artan' },
+};
 export async function konumSay(db: Db, s: KonumSuzgeci): Promise<number> {
   const f = konumSuzgeci(s);
   return (await db.tek<{ toplam: number }>(`SELECT count(*)::int AS toplam ${f.sql}`, f.p))?.toplam ?? 0;
 }
-export function konumlar(db: Db, s: KonumSuzgeci, sira: SiralamaIstegi<'kod' | 'tur'>, d: Dilim): Promise<KonumSatiri[]> {
+export function konumlar(db: Db, s: KonumSuzgeci, sira: SiralamaIstegi<KonumSiralamasi>, d: Dilim): Promise<KonumSatiri[]> {
   const f = konumSuzgeci(s);
   return db.sorgu(`${KONUM_SECIMI} ${f.sql} ORDER BY ${siralamaSql(KONUM_SIRALAMASI, sira)} LIMIT $4 OFFSET $5`, [...f.p, d.sinir, d.atla]);
 }

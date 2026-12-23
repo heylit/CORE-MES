@@ -10,6 +10,12 @@ const LISTELER = [
   { yol: '/siparisler/rfq', uc: '/api/siparisler/rfq', tablo: 'Satış RFQ', alanlar: ['no', 'durum', 'firma', 'musteriRfqNo', 'kalem', 'son', 'olusturma'] },
   { yol: '/projeler', uc: '/api/projeler', tablo: 'Projeler', alanlar: ['kod', 'kategori', 'ad', 'firma', 'firmaKodu', 'baslangic', 'bitis', 'durum'] },
   { yol: '/musteri-tedarikci/musteriler', uc: '/api/musteri-tedarikci/firmalar', tablo: 'Firmalar', alanlar: ['kod', 'ad', 'il', 'adres'] },
+  { yol: '/stok/malzemeler', uc: '/api/stok/malzemeler', tablo: 'Malzeme stokları', alanlar: ['serbest', 'toplam', 'kritik', 'son'] },
+  { yol: '/stok/depo', uc: '/api/stok/konumlar', tablo: 'Konumlar', alanlar: ['kod', 'tur', 'ad', 'satir', 'sayim'] },
+  { yol: '/stok/mal-kabul?sekme=yapilanlar', uc: '/api/stok/mal-kabul-satirlari', tablo: 'Mal kabulü yapılanlar', alanlar: ['zaman', 'kisi', 'irsaliye', 'lot', 'tedarikciParti', 'gkk', 'belge', 'tur'] },
+  { yol: '/stok?bolum=yapilanlar', uc: '/api/stok/hareketler', tablo: 'Yapılan depo işleri', alanlar: ['zaman'] },
+  { yol: '/stok?pencere=belgeler', uc: '/api/stok/malzeme-fisleri', tablo: 'Belgeler', alanlar: ['acilis'] },
+  { yol: '/stok?pencere=istekler', uc: '/api/stok/malzeme-istekleri', tablo: 'Malzeme istekleri', alanlar: ['no', 'durum', 'kim', 'acilis'] },
 ] as const;
 
 for (const l of LISTELER) {
@@ -29,7 +35,7 @@ for (const l of LISTELER) {
       istenen.add(new URL(c.url()).searchParams.get('sirala')!);
     }
     expect([...istenen].filter((a) => !(l.alanlar as readonly string[]).includes(a))).toEqual([]);
-    expect(istenen.size, 'sıralanan sütun sayısı').toBeGreaterThanOrEqual(l.alanlar.length - 1);
+    expect(istenen.size, 'sıralanan sütun sayısı').toBeGreaterThanOrEqual(Math.max(1, l.alanlar.length - 1));
     expect(ag.hatalar).toEqual([]);
   });
 }

@@ -88,7 +88,7 @@ function useYapilanSutunlari(geriAl?: (h: Hareket) => void): Sutun<Hareket>[] {
       <span className="tc-stok-is-tur"><Simge ad={YAPILAN_IS[isAdi(h)].simge} boyut="k" />{YAPILAN_IS[isAdi(h)].ad}</span>
       {h.geriAlindi && <> <Rozet ton="pasif">Geri alındı</Rozet></>}{h.onayliEksi && <> <Rozet ton="hata">Onaylı eksi</Rozet></>}
     </> },
-    { anahtar: 'zaman', baslik: 'Saat', kirilmaz: true, csv: (h) => h.zaman, hucre: (h) => <time dateTime={h.zaman}>{SAAT.format(new Date(h.zaman))}</time> },
+    { anahtar: 'zaman', baslik: 'Saat', sirala: true, kirilmaz: true, csv: (h) => h.zaman, hucre: (h) => <time dateTime={h.zaman}>{SAAT.format(new Date(h.zaman))}</time> },
     { anahtar: 'belge', baslik: 'Belge', kirilmaz: true, kartta: true, csv: (h) => h.malKabulNo ?? h.fisNo ?? h.hareketFisiNo ?? null, hucre: (h) => <BelgeHucresi h={h} /> },
     { anahtar: 'malzeme', baslik: 'Malzeme', kes: true, kartta: true, csv: (h) => h.malzemeAd, hucre: (h) => <strong>{h.malzemeAd ?? `Kart ${h.malzemeId}`}</strong> },
     // 4615: hareketin projesi (emrin ya da mal kabuldeki siparişin projesi); listede projeli hareket yoksa sütun çizilmez.
@@ -218,6 +218,7 @@ export function Hareketler() {
               arama: { deger: arama, degistir: setArama, etiket: 'Ara', yerTutucu: 'Malzeme, belge no, lot, konum' },
             }}
             satirAnahtari={(h) => h.id} yukleniyor={l.isPending} bosMesaj="Bu süzgece uyan iş yok."
+            siralama={liste.siralama} siralamaDegistir={liste.siralamaDegistir}
             grup={{ yol: (h) => [gunAnahtari(h.zaman)], baslik: (yol) => gunBasliklari.get(yol[0] ?? '') ?? yol[0] }}
             gorunumler={{
               hazir: [{ ad: 'Tümü', deger: '', etkin: liste.suzgecler.gorunum === '' }, ...GORUNUM_SIRASI.map((g) => ({ ad: GORUNUMLER[g], deger: g, etkin: liste.suzgecler.gorunum === g }))],
