@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
+import type { FazlaAyrintisiCevabi } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisFasonu } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsSatiri, KaliteDurumu, MalKabulCevabi, SiparisBagiBekleyenlerCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { fasonGonderimleri } from '../uretim-emirleri/disari.ts';
@@ -120,6 +121,50 @@ describe('stok fason dönüşü ve iş listeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(await yazilan(), { donen: 0, teslim: null, fazla: null });
     assert.deepEqual(await donus(2, '2'), [200, undefined, undefined]);
     assert.deepEqual(await yazilan(), { donen: 9, teslim: '9', fazla: '2' });
+  });
+  // Bildirilen parça teslimde yoktur; siparişte ayrı sayılır. Dönüş siparişsizse aynı bildirim fason işinde görünür, bağ kurulunca siparişe geçer.
+  test('4827 D2: bildirilen fazla sipariş satırında, siparişsiz dönüşte fason işinde görünür; "Fazla doğru" ikisini de kapatır', async () => {
+    await kisiEkle('mudur4827', 'mudur');
+    const f = await fasonFirmaKur(false);
+    const krn = await karantina();
+    const donus = async (isEmriId: number, siparisSatirId?: number) => {
+      const c = await istek<{ belge: { id: number } }>('planlama_proje', 'POST', '/stok/mal-kabul', {
+        tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: '11', konumId: krn, ...(siparisSatirId === undefined ? {} : { siparisSatirId }), fasonIsi: { isEmriId, fazlaBildirimi: 2 } }] });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.belge.id;
+    };
+    const gonder = async (e: { id: number; fasonIsEmriId: number }) => assert.equal((await istek('depo', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(e.fasonIsEmriId)}/fason-gidis`, { adet: 9 })).durum, 200);
+    const oku = async (sorgu: string) => (await istek<FazlaAyrintisiCevabi>('planlama_proje', 'GET', `/stok/fazla?${sorgu}`)).govde;
+    const isler = async () => (await istek<IslerCevabi>('planlama_proje', 'GET', '/stok/isler')).govde.satirlar.filter((x) => x.tur === 'fazla').map((x) => [x.anahtar, x.miktar, x.birim]);
+
+    const a = await fasonluEmir(f.firmaId);
+    await gonder(a);
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET miktar = 9 WHERE id = $1', [siparisSatirId]);
+    const belge = await donus(a.fasonIsEmriId, siparisSatirId);
+    const s = await oku(`siparisSatirId=${String(siparisSatirId)}`);
+    assert.deepEqual([s.ozet?.istenen, s.ozet?.gerceklesen, s.ozet?.fazla, s.ozet?.bildirilen, s.ozet?.durum], ['9', '9', null, 2, 'acik']);
+    assert.deepEqual(s.hareketler.map((h) => [h.tur, Number(h.miktar), h.malKabulId]).sort(), [['bildirim', 2, belge], ['teslim', 9, belge]]);
+    assert.match(s.hareketler[0]!.engel ?? '', /fason işinden dönen parça var/);
+    assert.equal((await oku(`isEmriId=${String(a.fasonIsEmriId)}`)).ozet, null, 'siparişe bağlı bildirim işte ikinci kez sayılmaz');
+
+    const b = await fasonluEmir(f.firmaId);
+    await gonder(b);
+    await donus(b.fasonIsEmriId);
+    const y = await oku(`isEmriId=${String(b.fasonIsEmriId)}`);
+    assert.deepEqual([y.ozet?.istenen, y.ozet?.bildirilen, y.ozet?.durum, y.hareketler.length], [null, 2, 'acik', 1]);
+    const satirlar = await isler();
+    for (const x of [[`fazla:siparis:${String(siparisSatirId)}`, '2', 'adet'], [`fazla:is:${String(b.fasonIsEmriId)}`, '2', 'adet']]) assert.ok(satirlar.some((z) => JSON.stringify(z) === JSON.stringify(x)), JSON.stringify(satirlar));
+
+    const dogru = (hedef: object, g: FazlaAyrintisiCevabi) => istek<FazlaAyrintisiCevabi>('mudur4827', 'POST', '/stok/fazla/dogru', { ...hedef, fazla: g.ozet?.fazla ?? null, bildirimIdler: g.bildirimIdler });
+    for (const [hedef, g] of [[{ siparisSatirId }, s], [{ isEmriId: b.fasonIsEmriId }, y]] as const) assert.equal((await dogru(hedef, { ...g, bildirimIdler: [] })).durum, 409, 'görülmeyen bildirim kabul edilmez');
+    for (const [hedef, g] of [[{ siparisSatirId }, s], [{ isEmriId: b.fasonIsEmriId }, y]] as const) {
+      const c = await dogru(hedef, g);
+      assert.deepEqual([c.durum, c.govde.ozet?.durum], [200, 'kabul'], JSON.stringify(c.govde));
+      assert.equal((await dogru(hedef, g)).durum, 409);
+    }
+    const kalan = (await isler()).map((x) => x[0]);
+    assert.ok(!kalan.includes(`fazla:siparis:${String(siparisSatirId)}`) && !kalan.includes(`fazla:is:${String(b.fasonIsEmriId)}`));
   });
   const firmadaRedYap = async (emirId: number, firmaId: number, adet: number): Promise<void> => {
     const b = await o().sahip.tek<{ konumId: number; partiId: number; statuId: number | null; kaynak: KaliteDurumu }>(

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
+import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { BaslangicGeriAlmaDurumu, MalKabulAyrintiCevabi, MalKabulCevabi, MalKabulDuzeltGovdesi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, FazlaRozeti, Kart, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { CIKIS_NEDENI, HAREKET_ETIKETI, IADE_NEDENI, LOGO_ETIKETI, miktarMetni, zamanMetni } from './gorunum.ts';
@@ -24,6 +25,10 @@ const SUTUNLAR: Sutun<Satiri>[] = [
   { anahtar: 'sira', baslik: '#', hizala: 'sag', hucre: (s) => s.sira },
   { anahtar: 'miktar', baslik: 'Sayılan', hizala: 'sag', csv: (s) => miktarMetni(s.sayilanMiktar), hucre: (s) => (s.fazlaBildirimi == null ? miktarMetni(s.sayilanMiktar)
     : <>{miktarMetni(s.sayilanMiktar)} <Rozet ton="uyari">{s.fazlaBildirimi} fazla bildirildi</Rozet></>) },
+  { anahtar: 'fazla', baslik: 'Siparişte fazla', bossaGizle: true, csv: (s) => (s.fazla == null ? '' : fazlaMetni(s.fazla)), hucre: (s) => {
+    const hedef = s.siparisSatirId !== null ? { siparisSatirId: s.siparisSatirId } : s.fasonIsEmriId == null ? undefined : { isEmriId: s.fasonIsEmriId };
+    return s.fazla == null ? null : <FazlaRozeti ozet={s.fazla} hedef={hedef} ad={s.malzemeAd ?? `Kart ${s.malzemeId}`} />;
+  } },
   { anahtar: 'parti', baslik: 'Parti', kes: true, hucre: (s) => (s.hareketId === null ? '—' : s.partiEtiketi ?? 'Parti bilinmiyor') },
   { anahtar: 'belgeler', baslik: 'Belgeler', hucre: (s) => (s.partiId === null || s.partiBelgeleri.length === 0 ? null : <PartiBelgeleri partiId={s.partiId} belgeler={s.partiBelgeleri} />) },
   { anahtar: 'konum', baslik: 'Konum', mono: true, hucre: (s) => (s.konumKod === null ? 'Hizmet: stoğa girmez' : s.hedefKonum ? `${s.konumKod}, hedef ${s.hedefKonum.kod}` : s.konumKod) },

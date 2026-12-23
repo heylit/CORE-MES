@@ -5,6 +5,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { KONTROL_MODELLERI } from '../fason-kontrol.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { fazlaOzeti } from './fazla.ts';
 import { AZAMI_OGE, RAF_KODLAMALARI, rafGovdesi, yerlesimGovdesi } from './atolye.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KATALOG_KART_DURUMLARI, KATALOG_TURLERI } from './malzemeler.ts';
@@ -908,6 +909,9 @@ export const malKabulSatiri = z.object({
   iade: iadeBilgisi.nullable().optional(),
   // 4827: fason dönüşünde firmada görünenden çok girilip bildirilen adet; stoğa girmemiştir. Bildirim yoksa null.
   fazlaBildirimi: z.number().int().nullable().optional(),
+  // 4827: satırın sipariş kaleminin (siparişe bağlanmamış fason dönüşünde işinin) bugünkü fazlası; düzeltilmiş belgede null.
+  fazla: fazlaOzeti.nullable().optional(),
+  fasonIsEmriId: z.number().int().nullable().optional(),
 });
 // Başlangıç stoğu belgesinde dosya adı ve tabloda yapılan düzeltmeler (3129); öbür türlerde null.
 export const malKabulAyrintiCevabi = z.object({ belge: malKabulOzeti, satirlar: z.array(malKabulSatiri), baslangic: z.lazy(() => baslangicBilgisi).nullable().optional() });
@@ -2811,7 +2815,8 @@ export type GozOzetleriCevabi = z.output<typeof gozOzetleriCevabi>;
 // yapabilene gider (anahtar istemcide var olan pencereye ya da kayda bağlanır). Fiyat ve tutar yoktur. Okunamayan kaynak
 // "okunamadı" olarak döner, sayısı uydurulmaz.
 // 4638 D3: 'uretim' emrin ilk hammadde adımının malzeme işidir (emir satırı); emre bağlı istek, fason ve sipariş satırları altında durur.
-export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim'] as const;
+// 4827: 'fazla' siparişten fazla gelen, kimsenin "doğru" demediği kalemdir.
+export const IS_TURLERI = ['mal_kabul', 'sevk', 'transfer', 'istek', 'teslim', 'fason', 'sayim', 'uyari', 'uretim', 'fazla'] as const;
 export type IsTuru = (typeof IS_TURLERI)[number];
 export const IS_EYLEMLERI = ['kabul-et', 'sevk-et', 'transfer-et', 'teslim-et', 'say', 'rafa-yerlestir', 'incele', 'malzeme-hazirla', 'uretime-ver', 'fasona-gonder', 'sevkiyata-birak', 'parca-hazirla'] as const;
 export type IsEylemiAnahtari = (typeof IS_EYLEMLERI)[number];

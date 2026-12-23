@@ -2,6 +2,7 @@
  * 3442-5: karar adımında kalem kalem karşılaştırma ve kalemi miktarla tedarikçilere bölme; sipariş adımında kalem tablosu.
  * Bölme Dağıtım denemesiyle aynı yoldan gider (kalem-bol.ts): bölünen kalem talepte tedarikçi başına ayrı satır olur.
  */
+import { fazlaMetni } from "#paylasilan/fazla-miktari.ts";
 import type { Award, PurchaseRequest, RequestItem } from "./tipler.ts";
 import { COMMITTED, OPEN } from "./constants.ts";
 import { S, V, backend, canWrite, saveRequest, settings } from "./store.ts";
@@ -202,6 +203,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
     const miktar = l?.qty ?? it.qty ?? null;
     const h = isNum(miktar) ? basamakFiyati(o.q, it.id, miktar) : null;
     const alinan = l?.received ?? null;
+    const fazla = o.excess.find((f) => f.satirId === l?.id)?.ozet;
     // Mal kabul yoksa teslim alınan sıfırdır (bilinmiyor değil): sunucu teslimsiz satırda boş gönderir.
     const birim = l?.unit ?? it.unit;
     // 3799: döviz tutarın altında TL karşılığı, talebin kuruyla (siparişte sabit kur).
@@ -212,7 +214,7 @@ export function siparisKalemleriHTML(r: PurchaseRequest, { tedarikciSutunu = tru
       <td class="r num" data-l="Sipariş miktarı">${isNum(miktar) ? `${numIn(miktar)} ${esc(birim)}` : "–"}</td>
       <td class="r num" data-l="Birim fiyat">${h ? tl(h.unit) : "–"}</td>
       <td class="r num" data-l="Tutar">${h ? tl(h.line) : "–"}</td>
-      <td class="r num" data-l="Teslim alınan">${ordered ? `${numIn(alinan ?? 0)} ${esc(birim)}` : "–"}${ilerleme && ordered && isNum(miktar) && miktar > 0 ? `<span class="tc-ilerleme sa-sp-cubuk" data-boy="ince" data-ton="${(alinan ?? 0) >= miktar ? "tamam" : "calisiyor"}"><progress max="${miktar}" value="${Math.min(miktar, alinan ?? 0)}" aria-label="${esc(it.name)} teslim"></progress></span>` : ""}</td>
+      <td class="r num" data-l="Teslim alınan">${ordered ? `${numIn(alinan ?? 0)} ${esc(birim)}` : "–"}${ilerleme && ordered && isNum(miktar) && miktar > 0 ? `<span class="tc-ilerleme sa-sp-cubuk" data-boy="ince" data-ton="${(alinan ?? 0) >= miktar ? "tamam" : "calisiyor"}"><progress max="${miktar}" value="${Math.min(miktar, alinan ?? 0)}" aria-label="${esc(it.name)} teslim"></progress></span>` : ""}${fazla ? ` <span class="flag ${fazla.durum === "acik" ? "warn" : "mute"}" data-sa-fazla>${esc(fazlaMetni(fazla))}</span>` : ""}</td>
       <td class="r num" data-l="Kalan">${ordered && isNum(miktar) ? `${numIn(Math.max(0, miktar - (alinan ?? 0)))} ${esc(birim)}` : "–"}</td>
       <td class="acts">${degistir && !o.logo?.logodanAlindi ? `<button class="btn sm" data-act="order-item-change" data-item="${it.id}">Değiştir</button>` : ""}</td></tr>`;
   }));

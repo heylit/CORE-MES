@@ -1,5 +1,6 @@
 import type { IptalEdilenSiparis, SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TalepOnayi, TalepStatusu, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { TALEP_SEBEPLERI } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { SiparisDegerlendirmesi } from '#paylasilan/sozlesme/satin-alma-siparis-degerlendirmesi.ts';
 /**
@@ -244,8 +245,8 @@ export interface AwardOrder {
   icNot?: string;
 }
 
-/** Kalanı aşan teslim reddedilmez; sipariş satırında "fazla teslim" olarak görünür. */
-export interface ExcessLine { item: string; qty: number; unit: string }
+/** Siparişten fazla gelen ya da fason dönüşünde fazlası bildirilen sipariş satırı; sayı ve kabul sunucudandır (4827). */
+export interface ExcessLine { satirId: number; item: string; ozet: FazlaOzeti }
 
 export interface Award {
   mode: AwardMode;

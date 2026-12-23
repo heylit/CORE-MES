@@ -133,11 +133,13 @@ describe('TMI taşıyıcısı', () => {
   });
 
   it('SH1 a: kalanı aşan teslim sipariş satırında "fazla teslim" olarak ekrana gelir; sunucuya gitmez', () => {
-    const asan = { ...TALEP.karar!.siparisler[0]!, satirlar: [{ ...TALEP.karar!.siparisler[0]!.satirlar[0]!, teslimAlinan: '38', fazlaTeslim: '1.5' }] };
+    const OZET = { istenen: '36.5', gerceklesen: '38', birim: 'kg', fazla: '1.5', bildirilen: 0, durum: 'acik', kabul: null } as const;
+    const asan = { ...TALEP.karar!.siparisler[0]!, satirlar: [{ ...TALEP.karar!.siparisler[0]!.satirlar[0]!, teslimAlinan: '38', fazlaTeslim: '1.5', fazla: OZET }] };
+    const satirId = asan.satirlar[0]!.id;
     const tek = talepEkrana({ ...TALEP, karar: { ...TALEP.karar!, mod: 'tek', teklifId: QA, bolunme: [], siparisler: [asan] } });
-    expect(tek.award?.excess).toEqual([{ item: 'Gres', qty: 1.5, unit: 'kg' }]);
+    expect(tek.award?.excess).toEqual([{ satirId, item: 'Gres', ozet: OZET }]);
     const bol = talepEkrana({ ...TALEP, karar: { ...TALEP.karar!, siparisler: [asan, TALEP.karar!.siparisler[1]!] } });
-    expect([bol.award?.orders?.[QA]?.excess, bol.award?.orders?.[QB]?.excess]).toEqual([[{ item: 'Gres', qty: 1.5, unit: 'kg' }], []]);
+    expect([bol.award?.orders?.[QA]?.excess, bol.award?.orders?.[QB]?.excess]).toEqual([[{ satirId, item: 'Gres', ozet: OZET }], []]);
     expect(talepSunucuya(tek).karar?.siparisler).toEqual([{ teklifId: QA, siparisNo: 'SA-1', siparisTarihi: '2026-10-07', beklenenTeslim: '2026-10-14', vadeBaslangici: 'teslim' }]);
   });
 

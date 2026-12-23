@@ -15,6 +15,7 @@ import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.t
 import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { KalemFazlasi, SiparisFazlasi } from './SiparisFazlasi.tsx';
 import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { SIPARIS_SEBEBI_ADI } from '../talep/TalepListesi.tsx';
 import { fasonAdimMetni } from '../merkez/fason-sekmesi.ts';
@@ -84,7 +85,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
       <SayfaBasligi
         baslik={s.orderNo || 'Sipariş'}
         geri={{ etiket: donus, yap: () => { if (AYRINTI.geri) AYRINTI.geri(); else go(AYRINTI.donus); } }}
-        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
+        alt={<span className="sa-tek-bilgi"><span className="sa-sp-tedarikci">{s.tedarikci}</span>{s.logo?.logodanAlindi === true && <LogodanIsareti />}{durum}<SiparisFazlasi fazlalar={s.fazlalar} />{s.gecikme !== null && <Rozet ton="hata" gorunum="cizgi">{`${String(s.gecikme)} gün gecikti`}</Rozet>}{duzenle && bekleyenDegisiklik && <span className="sa-tek-bilgi-oge" data-sa-sd-bekleyen>Önce bekleyen değişiklik sonuçlansın.</span>}</span>}
         eylemler={eylemler}
         ek={belge && (belgePenceresiVar() || belgeEpostasiVar()) ? (
           // 4467: Sipariş Emri formu ve tedarikçiye onay e-postası (form PDF'i ekli) başlıkta görünür durur, menüde aranmaz.
@@ -108,6 +109,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
           ...(r.proje ? [[r.uretimEmriNo ? 'Proje (emirden)' : 'Proje', <span key="pj" title={r.proje.ad}>{`${r.proje.kod} · ${r.proje.ad}`}</span>] as BilgiSatiri] : []),
           ['Sipariş sebebi', s.sebep ? sebepMetni(s.sebep, r, d?.fason ?? null) : null],
           ['Sipariş tarihi', s.siparisTarihi ? fmtDate(s.siparisTarihi) : null],
+          ...(s.fazlalar.length > 1 ? [['Fazla gelen kalemler', <span key="fz" className="sa-sp-fazlalar">{s.fazlalar.map((f) => <span key={f.satirId}>{f.item} <KalemFazlasi f={f} /></span>)}</span>] as BilgiSatiri] : []),
           ['Dış sipariş no', s.poNo ? <span key="p" className="mono">{s.poNo}</span> : null],
         ]} />
         <BilgiListesi satirlar={[
