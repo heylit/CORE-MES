@@ -837,7 +837,9 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal(await partiBakiyesi(x.ulParti), ulOnce, 'ana lot değişmez');
   });
 
-  test('D7c2b eşzamanlı birleştirme ve ana lotun sonraki adım sayımı: ikisi birden geçmez; son adım kilit altında yeniden okunur (Risk koşul 1)', async () => {
+  // Risk koşul 1: son adım kilit altında yeniden okunur. Birleşme önce biterse eski kartla yazılan sayım birleşmiş lotundur, ikisi de geçer;
+  // sayım önce biterse birleşme geçmez. Eşzamanlı istekte hangisinin önce biteceği belli değildir, sonuç ikisinden biridir.
+  for (const sira of ['önce birleşme', 'önce sayım', 'eşzamanlı'] as const) test(`D7c2b birleştirme ve ana lotun sonraki adım sayımı, ${sira}: sayım ve hammadde geçerli lottadır`, async () => {
     const x = await koldaHatali(3);
     await karar(x.h.kayit, 'rework');
     const w = await wLotu(x.eski.lotNo);
@@ -845,18 +847,29 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).durum, 200);
     await bitir(x.e, 7);
     await baslat(x.e, x.ul.id);
-    const bitis: string[] = [];
-    const [b, s] = await Promise.all([
-      birlestir([x.ul.id, w.id]).finally(() => bitis.push('birlesme')), terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }).finally(() => bitis.push('sayim')),
-    ]);
-    // Birleşme sayım başlamadan bittiyse sayım birleşmiş lotundur: ikisi de geçer. Sayımdan sonra birleşme geçmez.
-    assert.ok(!(b.durum === 200 && s.durum === 200) || bitis[0] === 'birlesme', 'OP20\'ye geçen ana lot OP10\'daki -W ile birleşmez');
-    assert.ok(b.durum === 200 || s.durum === 200, `${JSON.stringify(b.govde)} ${s.mesaj ?? ''}`);
-    if (s.durum === 200) assert.equal(b.govde.mesaj, reworkAyriSurer(20));
-    const toplam = (await o().vt.tek<{ m: string }>(
-      `SELECT COALESCE(sum(b.miktar), 0)::numeric(18,3)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
-        JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id WHERE p.malzeme_id = $1 AND (r.id = $2 OR r.kok_refakat_partisi_id = $2)`, [x.hm, x.eski.id]))!.m;
-    assert.equal(toplam, '6.000', 'hammadde toplamı korunur');
+    const sonSayim = async () => (await o().vt.tek<{ id: number; lot: number; op: number }>(
+      'SELECT s.id::int AS id, s.refakat_partisi_id::int AS lot, i.op_no AS op FROM uretim_sayimi s JOIN uretim_emirleri_is_emri i ON i.id = s.is_emri_id WHERE s.emir_id = $1 ORDER BY s.id DESC LIMIT 1', [x.e]))!;
+    const once = await sonSayim();
+    const say = () => terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id });
+    const birles = () => birlestir([x.ul.id, w.id]);
+    let [b, s]: [Awaited<ReturnType<typeof birles>> | null, Awaited<ReturnType<typeof say>> | null] = [null, null];
+    if (sira === 'eşzamanlı') [b, s] = await Promise.all([birles(), say()]);
+    else if (sira === 'önce birleşme') { b = await birles(); s = await say(); } else { s = await say(); b = await birles(); }
+    assert.equal(s!.durum, 200, s!.mesaj ?? '');
+    if (sira !== 'eşzamanlı') assert.equal(b!.durum, sira === 'önce birleşme' ? 200 : 409, JSON.stringify(b!.govde));
+    const hammadde = await o().vt.sorgu<{ lot: number; m: string }>(
+      `SELECT r.id::int AS lot, sum(b.miktar)::numeric(18,3)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id JOIN stok_refakat_partisi r ON r.id = p.refakat_partisi_id
+        WHERE p.malzeme_id = $1 AND (r.id = $2 OR r.kok_refakat_partisi_id = $2) GROUP BY r.id HAVING sum(b.miktar) <> 0 ORDER BY r.id`, [x.hm, x.eski.id]);
+    const { id, ...sayim } = await sonSayim();
+    assert.ok(id > once.id, 'sayım yazıldı');
+    const birlestigi = [(await lotKaydi(x.ul.id)).birlestigi, (await lotKaydi(w.id)).birlestigi];
+    if (b!.durum === 200) {
+      const yeni = b!.govde.yeni.id;
+      assert.deepEqual([birlestigi, sayim, hammadde], [[yeni, yeni], { lot: yeni, op: 20 }, [{ lot: yeni, m: '6.000' }]], 'eski kartla yazılan sayım birleşmiş lotundur');
+    } else {
+      assert.deepEqual([b!.durum, b!.govde.mesaj], [409, reworkAyriSurer(20)], 'OP20\'ye geçen ana lot OP10\'daki -W ile birleşmez');
+      assert.deepEqual([birlestigi, sayim, hammadde], [[null, null], { lot: x.ul.id, op: 20 }, [{ lot: x.ul.id, m: '5.000' }, { lot: w.id, m: '1.000' }]]);
+    }
   });
 
   // ---- 4694 b (Risk D7 K1-K4): hatalı ayrılınca kalan sağlamların numarası değişir -------------------------------------------------
