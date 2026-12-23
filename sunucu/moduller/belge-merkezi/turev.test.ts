@@ -240,6 +240,8 @@ describe('çizim türevleri (3468-2, gerçek PostgreSQL)', () => {
       await kaydaBagla(db, kisi, b.id, 'malzemeler', kucuk.no);
       await kaydaBagla(db, kisi, makineli.id, 'istasyonlar', ist!.id);
     });
+    // İkinci malzeme sonradan bağlanır, kart numarası daha küçüktür: satırda da sırada da ilk bağlanan kalır.
+    await vt().tx((db) => kaydaBagla(db, kisi, b.id, 'malzemeler', buyuk.no));
     const yol = `/cizimler?ara=${encodeURIComponent('ORN-Liste')}`;
     const satirlar = async (ek = '') => (await oku<BelgeListesiCevabi>(yonetici, yol + ek)).satirlar;
     const satir = async (id: number) => (await satirlar()).find((s) => s.id === id)!;
@@ -248,10 +250,13 @@ describe('çizim türevleri (3468-2, gerçek PostgreSQL)', () => {
     assert.deepEqual((await satir(turev.id)).bag, { hedefModul: 'malzemeler', hedefId: buyuk.no, kod: buyuk.kod, ad: 'ORN mil 20', kaynaktan: true });
     assert.deepEqual((await satir(makineli.id)).bag, { hedefModul: 'istasyonlar', hedefId: ist!.id, kod: null, ad: 'Deneme Tezgah', kaynaktan: false });
     assert.equal((await satir(bagsiz.id)).bag, null);
+    assert.equal((await satir(b.id)).bag?.hedefId, kucuk.no);
     // Malzemeye göre sıra: 3, 20 (türevi altında), malzemesizler iki yönde de sonda.
     const sira = async (alan: string, yon: string) => (await satirlar(`&sirala=${alan}&yon=${yon}`)).map((s) => s.id);
     assert.deepEqual((await sira('malzeme', 'artan')).slice(0, 3), [b.id, a.id, turev.id]);
     assert.deepEqual((await sira('malzeme', 'azalan')).slice(0, 3), [a.id, turev.id, b.id]);
+    await vt().tx((db) => kaydaBagla(db, kisi, turev.id, 'istasyonlar', ist!.id));
+    assert.deepEqual((await satir(turev.id)).bag, { hedefModul: 'istasyonlar', hedefId: ist!.id, kod: null, ad: 'Deneme Tezgah', kaynaktan: false });
     // Önizleme: yayındaki revizyonun karesi; yeni revizyon yayına girince eskisinin resmi gösterilmez.
     const kare = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(1000)]);
     assert.equal((await satir(a.id)).onizleme, null);
