@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PDFDocument, PDFName, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFPage, degrees } from 'pdf-lib';
 import type { Toplanti, ToplantiIsaretiKaydi, ToplantiRaptiye3B } from '#paylasilan/sozlesme/toplantilar.ts';
 import { belgePdf } from '../../ortak/pdf/index.ts';
 import { gorunumNoktasi } from '../../ortak/cizim/isaret/sayfa.ts';
@@ -86,6 +86,18 @@ describe('İşaretli kopya PDF (4129-5)', () => {
     expect(resimSayisi(cikti, 1)).toBe(0);
     expect(cikti.getPage(1).getRotation().angle).toBe(90);
     expect(cizimler).toContain('ORN-Kırmızı çizgi');
+  });
+
+  it('dönük sayfada katman resmi hesaplanan yer ve açıyla konur', async () => {
+    const ciz = vi.spyOn(PDFPage.prototype, 'drawImage');
+    try {
+      const notlar = await belgePdf(notListesiModeli(T, { ad: 'ORN-PRC-1042', revKodu: null, gundemSira: null, dosyaTuru: 'pdf' }, [isaret({})], []), 'yerlesik');
+      await isaretliPdf(await kaynak([{ en: 600, boy: 400, donme: 90 }]), [isaret({})], notlar);
+      const y = katmanYerlesimi({ kutu: [0, 0, 600, 400], donme: 90 });
+      expect(y.donme).not.toBe(0);
+      expect(ciz).toHaveBeenCalledTimes(1);
+      expect(ciz.mock.calls[0]![1]).toEqual({ x: y.x, y: y.y, width: y.en, height: y.boy, rotate: degrees(y.donme) });
+    } finally { ciz.mockRestore(); }
   });
 
   it('okunamayan çizim PDF\'i açık iletiyle durur', async () => {
