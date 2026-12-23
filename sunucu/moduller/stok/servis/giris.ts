@@ -11,13 +11,13 @@ import { belgeAcVeBagla, kaydaBagla } from '../../belge-merkezi/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { gkkGerekenKartlar, malzemeBirimDonusumleri, malzemeKullanilabilirMi, malzemeMaliyetBilgileri, malzemeOzeti, malzemeOzetleri, sktTakipliKartlar } from '../../malzemeler/disari.ts';
-import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, siparisNetTeslimleri, stokBirimiBasinaKg, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
+import { siparisSatirlari, siparisSatirlarininEmri, siparisSatirlarininRezerveSecimi, onaylananFazlalariYaz, siparisNetTeslimleri, stokBirimiBasinaKg, teslimDuzeltmesiniBitir, teslimIsle, teslimleriGeriAl, type TeslimDuzeltmesi, type SiparisSatiri as SiparisSatiriOkuma } from '../../satin-alma/disari.ts';
 import { depoKabulunuGeriAl } from '../../sevkiyat/disari.ts';
 import { projeAdlari } from '../../projeler/disari.ts';
 import { fasonEmirleriniKilitle, fasonFazlaBildirimleri, fasonYoluOku, isEmriOzeti, uretimEmriOzeti, emirDugumleri, emirlerinProjeleri, isEmriOzetleri, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, bindenMetin, duzeltmeEngeli, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
-  karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, girisKontroluDuzeltmeEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
+  binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
+  karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
   rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_DONUS_HEPSI_DONDU, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, islenenPayi, malKabulDonusumu, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
@@ -29,6 +29,8 @@ import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sev
 import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
+import { isFazlaOzetleri, malKabulDuzeltmeEngeli, siparisFazlaOzetleri } from './fazla.ts';
 import { fasonDonusleriniKilitle, fasonDonusuEkle, fasonFazlalariniSonuclandir, type FasonDonusleri } from './fason-fazlasi.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
 import { partiBelgeleri } from './pano.ts';
@@ -220,10 +222,11 @@ async function malKabulSatirlariniYaz(
 }
 // 4820: satırlar yazıldıktan sonra, aynı işlemde denetlenir: teslimIsle sipariş talebini kilitlediğinden okunan net teslim eşzamanlı öteki
 // kabulü de içerir, birim dönüşümü ikinci kez hesaplanmaz. Onay yoksa işlem geri sarılır, hiçbir şey yazılmaz. Dönen: onaylanan aşımlar.
-async function kabulAsiminiDenetle(db: Db, teslimler: readonly KabulTeslimi[], onay: MalKabulKomutu['asimOnayi'], duzeltilen?: DuzeltilenKabul): Promise<KabulAsimi[]> {
+async function kabulAsiminiDenetle(db: Db, kisiId: number, teslimler: readonly KabulTeslimi[], onay: MalKabulKomutu['asimOnayi'], duzeltilen?: DuzeltilenKabul): Promise<KabulAsimi[]> {
   if (teslimler.length === 0) return [];
   const asimlar = kabulAsimlari(teslimler, await siparisNetTeslimleri(db, [...new Set(teslimler.map((t) => t.siparisSatirId))]), duzeltilen);
   if (!asimOnaylandi(asimlar, onay ?? [])) throw onayGerekli(kabulAsimiIletisi(asimlar), { kabulAsimi: asimlar });
+  await onaylananFazlalariYaz(db, kisiId, asimlar.flatMap((a) => (a.fazla === null ? [] : [a.siparisSatirId])));
   return asimlar;
 }
 // 4927: siparişe, fason işine, sevk kalemine ya da iadenin sevkine bağlı olmayan satırın miktarını karşılaştıracak kayıt yoktur; malzemenin eski kabullerine göre
@@ -298,7 +301,7 @@ export async function malKabulYap(
   const uyarilar: string[] = [];
   const { idler: hareketIdler, fasonFazlalari } = await malKabulSatirlariniYaz(db, id, g.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, null, teslimler, uyarilar, null, secenek.donus, musteriFirmaId);
   if (g.tur === 'iade') await iadeUygunsuzluklariniAc(db, k, girenler);
-  await kabulAsiminiDenetle(db, teslimler, g.asimOnayi);
+  await kabulAsiminiDenetle(db, k.id, teslimler, g.asimOnayi);
   await olagandisiMiktariDenetle(db, id, g.satirlar, g.miktarOnayi);
   // Gelen serbest malzeme bekleyen emirlere sırayla ayrılır (fason dönüşü emrin kendi parçasıdır, ayrılmaz); talepte seçilen emir öne geçer,
   // talepte rezerve işareti kaldırılan emir bu kabulde ayırma almaz (4680).
@@ -331,22 +334,14 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const kisiId = k.id;
   const eski = await sorgular.malKabulBul(db, id, true);
   if (!eski) throw bulunamadi('Mal kabul belgesi bulunamadı.');
-  const engel = duzeltmeEngeli({ duzeltildi: eski.duzeltenId !== null });
+  const hareketIdler: number[] = [];
+  const satirlar = await sorgular.malKabulSatirlari(db, id);
+  const engel = await malKabulDuzeltmeEngeli(db, eski, satirlar);
   if (engel) throw cakisma(engel);
-  // 3129: başlangıç stoğu satır satır düzeltilmez; bütün belge kendi geri alma ucundan, hareket görmemişse geri alınır.
-  if (eski.tur === 'baslangic') throw cakisma('Başlangıç stoğu belgesi düzeltilmez; belge ayrıntısından bütün olarak geri alın.');
   // Müşterisi yazılmamış eski iadede müşteri istenir; satırsız düzeltme (iptal) istemez.
   const musteriFirmaId = g.musteriFirmaId !== undefined ? Number(g.musteriFirmaId) : eski.musteriFirmaId;
   if (musteriFirmaId !== null || g.satirlar.some((s) => binde(s.miktar) !== 0n)) await iadeMusterisiniDenetle(db, eski.tur, musteriFirmaId);
-  const hareketIdler: number[] = [];
-  const satirlar = await sorgular.malKabulSatirlari(db, id);
-  // Fason işinden dönen satırın stoğu emir adımıyla yazılmıştır (statü çevirme, sarf, çıktı); tek hareketle geri alınamaz.
-  if (satirlar.some((s) => s.emirAdimi)) {
-    throw cakisma('Bu belgede fason işinden dönen parça var; düzeltme onu geri alamaz. Farkı Stok Merkezi\'nde hareketle düzeltin.');
-  }
   const gkkSatirlari = satirlar.filter((s) => s.gkk).map((s) => s.id);
-  const gkkEngeli = girisKontroluDuzeltmeEngeli(gkkSatirlari.length === 0 ? [] : await sorgular.girisKontroluSatirlari(db, gkkSatirlari));
-  if (gkkEngeli) throw cakisma(gkkEngeli);
   for (const s of satirlar) {
     if (s.hareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.hareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
     if (s.fasonCikisHareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.fasonCikisHareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
@@ -367,7 +362,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
     await iadeDuzeltmesiniBildir(db, k, { satirIdler: satirlar.map((s) => s.id), eskiNo: eski.no, yeniNo: (await sorgular.malKabulBul(db, yeni))!.no });
     await iadeUygunsuzluklariniAc(db, k, girenler);
   }
-  await kabulAsiminiDenetle(db, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
+  await kabulAsiminiDenetle(db, kisiId, teslimler, g.asimOnayi, { geriAlinan: duzeltme.geriAlinan, satirlar });
   await olagandisiMiktariDenetle(db, yeni, g.satirlar, g.miktarOnayi, satirlar);
   await teslimDuzeltmesiniBitir(db, k, duzeltme);
   denetimiYaz(denetim, denetimEki);
@@ -483,6 +478,9 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
   const sikayetler = await iadeSikayetBaglari(db, [...iadeler.keys()]);
   const iadesi = (satirId: number) => { const i = iadeler.get(satirId); return i === undefined ? null : { neden: i.neden, aciklama: i.aciklama, sevk: i.sevk, sikayet: sikayetler.get(satirId) ?? null }; };
   const fazlalar = await fasonFazlaBildirimleri(db, s.filter((x) => x.emirAdimi).map((x) => x.id));
+  // Düzeltilmiş belgenin hareketi ters çevrilmiştir; siparişin bugünkü fazlası onun değildir.
+  const siparisFazlalari = b.duzeltenId !== null ? new Map<number, FazlaOzeti>() : await siparisFazlaOzetleri(db, s.flatMap((x) => (x.siparisSatirId === null ? [] : [x.siparisSatirId])));
+  const isFazlalari = await isFazlaOzetleri(db, b.duzeltenId !== null ? [] : s.flatMap((x) => (x.siparisSatirId !== null || !fazlalar.has(x.id) || x.fasonIsEmriId === null ? [] : [x.fasonIsEmriId])));
   return {
     belge: await malKabulOzetiCevir(db, b),
     baslangic: b.tur === 'baslangic' ? await baslangicAyrintisi(db, id) : null,
@@ -497,7 +495,7 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
       logoDurumu: x.logoDurumu, logoIrsaliyeSatirNo: x.logoIrsaliyeSatirNo, logoIrsaliyeMiktari: x.logoIrsaliyeMiktari, gkk: x.gkk,
       hedefKonum: x.hedefKonumId === null || x.hedefKonumKod === null ? null : { konumId: x.hedefKonumId, kod: x.hedefKonumKod },
       iade: iadesi(x.id),
-      fazlaBildirimi: fazlalar.get(x.id) ?? null,
+      fazlaBildirimi: fazlalar.get(x.id) ?? null, fazla: (x.siparisSatirId !== null ? siparisFazlalari.get(x.siparisSatirId) : fazlalar.has(x.id) && x.fasonIsEmriId !== null ? isFazlalari.get(x.fasonIsEmriId) : null) ?? null, fasonIsEmriId: x.fasonIsEmriId,
     })),
   };
 }

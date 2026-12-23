@@ -1472,6 +1472,67 @@ export function teslimKayitlariOku(db: Db, malKabulSatirIdleri: readonly number[
 // Teslim yazan her yolun kilidi (teslimHedefiKilitle) talep satırıdır; birden çok sipariş kimlik sırasıyla kilitlenir.
 export const siparisTalepleriniKilitle = async (db: Db, siparisSatirIdleri: readonly number[]): Promise<string[]> => (await db.sorgu<{ id: string }>(
   `SELECT id FROM satin_alma_talep WHERE id IN (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = ANY($1::int[])) ORDER BY id FOR UPDATE`, [siparisSatirIdleri])).map((r) => r.id);
+// 4827: siparişten fazla. Aday satır: net teslimi sipariş miktarını aşan ya da `ekler`de verilen (fason bildirimi olan) satır; idler null ise hepsi.
+export interface FazlaAdayi {
+  siparisSatirId: number; talepId: string; siparisNo: string; tedarikciAdi: string; kalemAdi: string; birim: string; miktar: string;
+  // Fason hizmet satırında işlenen parçanın kartı; değilse null.
+  islenenMalzemeNo: number | null;
+}
+export function fazlaAdaylari(db: Db, idler: readonly number[] | null, ekler: readonly number[]): Promise<FazlaAdayi[]> {
+  return db.sorgu<FazlaAdayi>(
+    `SELECT s.id AS "siparisSatirId", s.talep_id AS "talepId", coalesce(p.no, p.siparis_no) AS "siparisNo", q.tedarikci_adi AS "tedarikciAdi", k.ad AS "kalemAdi", s.birim, s.miktar::text AS miktar,
+            CASE WHEN coalesce(s.is_emri_id, k.is_emri_id) IS NULL THEN NULL ELSE k.uygulanan_malzeme_no END AS "islenenMalzemeNo"
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN (SELECT siparis_satiri_id, sum(miktar) AS toplam FROM satin_alma_teslim WHERE $1::int[] IS NULL OR siparis_satiri_id = ANY($1::int[]) GROUP BY siparis_satiri_id) t ON t.siparis_satiri_id = s.id
+      WHERE ($1::int[] IS NULL OR s.id = ANY($1::int[])) AND (t.toplam > s.miktar OR s.id = ANY($2::int[]))
+      ORDER BY s.id`,
+    [idler, ekler],
+  );
+}
+// Yaşayan teslimler: mal kabul satırı başına net (sıfıra inen geri alınmıştır, gelmez). `stoksuz`: stok karşılığı ayrı yazılmamış.
+export interface YasayanTeslim { siparisSatirId: number; malKabulSatirId: number; net: string; stokNet: string; stoksuz: boolean; zaman: string; kisiId: number }
+export function yasayanTeslimler(db: Db, siparisSatirIdler: readonly number[]): Promise<YasayanTeslim[]> {
+  return db.sorgu<YasayanTeslim>(
+    `SELECT siparis_satiri_id AS "siparisSatirId", mal_kabul_satiri_id::int AS "malKabulSatirId", sum(miktar)::text AS net, sum(coalesce(stok_miktar, miktar))::text AS "stokNet",
+            bool_or(stok_miktar IS NULL) AS stoksuz, ${ISO('max(zaman)')} AS zaman, (array_agg(kisi_id ORDER BY id DESC))[1] AS "kisiId"
+       FROM satin_alma_teslim WHERE siparis_satiri_id = ANY($1::int[])
+      GROUP BY siparis_satiri_id, mal_kabul_satiri_id HAVING sum(miktar) <> 0 ORDER BY max(id) DESC`,
+    [siparisSatirIdler],
+  );
+}
+// Mal kabul satırlarının bağlı olduğu (net teslimi olan) sipariş satırı.
+export function malKabulSiparisleri(db: Db, malKabulSatirIdler: readonly number[]): Promise<{ siparisSatirId: number; malKabulSatirId: number }[]> {
+  return db.sorgu(
+    `SELECT siparis_satiri_id AS "siparisSatirId", mal_kabul_satiri_id::int AS "malKabulSatirId" FROM satin_alma_teslim
+      WHERE mal_kabul_satiri_id = ANY($1::bigint[]) GROUP BY siparis_satiri_id, mal_kabul_satiri_id HAVING sum(miktar) <> 0`,
+    [malKabulSatirIdler],
+  );
+}
+// Satırın son fazla kabulü ve ondan sonraki teslim hareketleri. Bir işlemin yazdıkları aynı yazılma anını taşır; düzeltme (geri alma ve yeni
+// satır) bu yüzden tek net harekettir. `zaman` ölçü olmaz: düzeltme satırları malın geldiği günü taşır, ayrı düzeltmeler birleşirdi.
+export interface FazlaKabuluHam {
+  siparisSatirId: number; siparisMiktari: string; fazla: string; kisiId: number; zaman: string; aciklama: string | null; sonraki: string[];
+}
+export function fazlaKabulleri(db: Db, siparisSatirIdler: readonly number[]): Promise<FazlaKabuluHam[]> {
+  return db.sorgu<FazlaKabuluHam>(
+    `SELECT k.siparis_satiri_id AS "siparisSatirId", k.siparis_miktari::text AS "siparisMiktari", k.fazla::text AS fazla, k.kisi_id AS "kisiId", ${ISO('k.zaman')} AS zaman, k.aciklama,
+            coalesce((SELECT json_agg(x.net ORDER BY x.sira) FROM (SELECT sum(t.miktar)::text AS net, min(t.id) AS sira FROM satin_alma_teslim t
+                       WHERE t.siparis_satiri_id = k.siparis_satiri_id AND t.id > k.son_teslim_id GROUP BY t.yazilma) x), '[]'::json) AS sonraki
+       FROM (SELECT DISTINCT ON (siparis_satiri_id) * FROM satin_alma_fazla_kabulu WHERE siparis_satiri_id = ANY($1::int[]) ORDER BY siparis_satiri_id, id DESC) k`,
+    [siparisSatirIdler],
+  );
+}
+export async function fazlaKabuluEkle(db: Db, g: { siparisSatirId: number; fazla: string; kaynak: 'kabul-onayi' | 'sonradan'; aciklama: string | null; kisiId: number }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO satin_alma_fazla_kabulu (siparis_satiri_id, siparis_miktari, fazla, kaynak, son_teslim_id, aciklama, kisi_id, zaman)
+     SELECT s.id, s.miktar, $2, $3, (SELECT max(t.id) FROM satin_alma_teslim t WHERE t.siparis_satiri_id = s.id), $4, $5, now()
+       FROM satin_alma_siparis_satiri s WHERE s.id = $1`,
+    [g.siparisSatirId, g.fazla, g.kaynak, g.aciklama, g.kisiId],
+  );
+}
 
 // Kart 1474: tedarikçi karnesine giden teslim olayının kaynağı. Firma siparişin teklifinden (kayıtsız tedarikçide null); net teslim
 // satırın bütün teslimlerinden, son zaman geri alınmamış mal kabullerdendir. 3711 (Risk, öneriyle): termin ilk söz verilen gündür; "Siparişi değiştir" ile ileri alınan

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
 import type { MalKabulSatirlariCevabi, MalKabulSatirOzeti } from '#paylasilan/sozlesme/stok-mal-kabul-satirlari.ts';
-import { DurumKutusu, Kart, Rozet, Secim, Simge, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, FazlaRozeti, Kart, Rozet, Secim, Simge, Yenile, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -34,6 +35,7 @@ const SUTUNLAR: Sutun<MalKabulSatirOzeti>[] = [
     ))}<span className="mono">{s.irsaliyeNo}</span></span>
   ) },
   { anahtar: 'miktar', kartta: true, baslik: 'Kabul edilen', hizala: 'sag', hucre: (s) => birimli(s.sayilanMiktar, s.birim) },
+  { anahtar: 'fazla', kartta: true, baslik: 'Siparişte fazla', bossaGizle: true, csv: (s) => (s.fazla == null ? '' : fazlaMetni(s.fazla)), hucre: (s) => (s.fazla == null || s.siparisSatirId == null ? null : <FazlaRozeti ozet={s.fazla} hedef={{ siparisSatirId: s.siparisSatirId }} ad={s.malzemeAd ?? s.belgeNo} />) },
   { anahtar: 'kod', baslik: 'Stok kodu', mono: true, hucre: (s) => s.malzemeKod },
   { anahtar: 'zaman', kartta: true, baslik: 'Kabul zamanı', sirala: true, csv: (s) => s.zaman, hucre: (s) => zamanMetni(s.zaman) },
   { anahtar: 'kisi', baslik: 'Alan', kes: true, hucre: (s) => s.kisiAd },

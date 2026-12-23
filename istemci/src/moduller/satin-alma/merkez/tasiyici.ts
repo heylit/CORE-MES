@@ -74,9 +74,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
   // Teslim bilgisi stoktaki mal kabulden (SAT-38): bütün satırlar tam kabul edilince son kabul tarihi; kalite GKK'dan.
   const teslimTarihi = (x: SiparisCikisi): string => (x.teslimDurumu === 'tamam' ? x.satirlar.map((r) => r.sonTeslimTarihi ?? '').sort().at(-1) ?? '' : '');
   const tekSiparis = k?.mod === 'tek' ? siparisi(k.teklifId) : undefined;
-  const fazlasi = (x: SiparisCikisi): ExcessLine[] => x.satirlar.flatMap((r) => r.fazlaTeslim === null ? [] : [{
-    item: t.kalemler.find((i) => i.id === r.kalemId)?.ad ?? '', qty: Number(r.fazlaTeslim), unit: r.birim,
-  }]);
+  const fazlasi = (x: SiparisCikisi): ExcessLine[] => x.satirlar.flatMap((r) => (r.fazla == null ? [] : [{ satirId: r.id, item: t.kalemler.find((i) => i.id === r.kalemId)?.ad ?? '', ozet: r.fazla }]));
   const award: Award | null = k === null ? null : {
     mode: k.mod === 'tek' ? 'single' : 'split',
     quoteId: k.teklifId,

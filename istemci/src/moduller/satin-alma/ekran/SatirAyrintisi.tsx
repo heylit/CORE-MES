@@ -1,7 +1,7 @@
 import { Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { awardOrders, orderDue } from '../merkez/calc.ts';
 import { S } from '../merkez/store.ts';
-import type { RequestItem } from '../merkez/tipler.ts';
+import type { ExcessLine, RequestItem } from '../merkez/tipler.ts';
 import { fiyatKilitli, fmtDate, isNum, money, nfx } from '../merkez/util.ts';
 
 // 3798 (Öneri A): Siparişler satırı açılınca altında kalemleri; satır seçimi (talebi açmak) değişmez.
@@ -10,7 +10,7 @@ const miktarYaz = (qty: number | null | undefined, birim: string | undefined) =>
 interface SiparisKalemi { it: RequestItem; qty: number | null; birim: string; fiyat: number | null; gelen: number | null; termin: string }
 
 /** 4438: Siparişler listesinde kalem satırları ana tablonun sütunlarında; para birimi siparişinki. */
-export interface KalemBilgisi { sira: number; ad: string; miktar: number | null; birim: string; fiyat: number | null; para: string; gelen: number | null; termin: string }
+export interface KalemBilgisi { sira: number; ad: string; miktar: number | null; birim: string; fiyat: number | null; para: string; gelen: number | null; termin: string; fazla: ExcessLine | null }
 export function siparisKalemBilgileri(talepId: string, anahtar: string): KalemBilgisi[] {
   const r = S.requests[talepId];
   const qid = anahtar.slice(talepId.length + 1);
@@ -20,7 +20,7 @@ export function siparisKalemBilgileri(talepId: string, anahtar: string): KalemBi
   return o.items.map((it, i) => {
     const h = hatlar.find((l) => l.itemId === it.id);
     const fiyat = o.q.prices?.[it.id];
-    return { sira: i + 1, ad: it.name, miktar: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: isNum(fiyat) ? fiyat : null, para: o.q.currency, gelen: h?.received ?? null, termin: h?.expectedDate || orderDue(o) };
+    return { sira: i + 1, ad: it.name, miktar: h?.qty ?? it.qty, birim: h?.unit ?? it.unit, fiyat: isNum(fiyat) ? fiyat : null, para: o.q.currency, gelen: h?.received ?? (o.deliveredDate ? null : 0), termin: h?.expectedDate || orderDue(o), fazla: o.excess.find((f) => f.satirId === h?.id) ?? null };
   });
 }
 

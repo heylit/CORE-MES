@@ -218,11 +218,12 @@ test('4746: biten ürün satırı: bırakılacakta düğme ve anahtar birlikte, 
 test('T6: kaynak okuma işlemi KURGU 6b tablosuyla aynı; yalnız sayfa.stok taşıyana kendi okumalı kaynak gelmez', () => {
   assert.deepEqual(IS_KAYNAK_OKUMASI, {
     siparis: ['stok.giris', 'plan.planlama-oku'], sevk: ['stok.cikis', 'stok.giris'], 'urun-sevki': null, fasona: null, parca: null, rafa: null, istek: null, toplama: null, teslim: ['stok.istek'], sayim: null,
-    'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], pano: null,
+    'sayim-farki': ['stok.sayim-onayla', 'stok.sayim'], defter: ['stok.eksi-onayla'], fazla: ['stok.giris', 'plan.planlama-oku', 'satin-alma.oku'], pano: null,
   });
   const okunan = (islemler: string[]): string[] => Object.keys(IS_KAYNAK_OKUMASI).filter((k) => isKaynagiOkunurMu(k as never, islemler));
   assert.deepEqual(okunan(['sayfa.stok']), ['urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'sayim', 'pano']);
-  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']), ['siparis', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'sayim', 'pano']);
+  assert.deepEqual(okunan(['sayfa.stok', 'plan.planlama-oku']).sort(), ['fasona', 'fazla', 'istek', 'pano', 'parca', 'rafa', 'sayim', 'siparis', 'toplama', 'urun-sevki']);
+  assert.ok(okunan(['sayfa.stok', 'satin-alma.oku']).includes('fazla'));
   assert.ok(okunan(['sayfa.stok', 'stok.eksi-onayla']).includes('defter'));
 });
 
