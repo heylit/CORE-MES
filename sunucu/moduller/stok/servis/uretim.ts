@@ -46,7 +46,7 @@ import { adimParcasi } from './dis-akis.ts';
 import { lotuEmriyle, lotunEmriniKilitle } from './kol-emri.ts';
 import * as adimOkumasi from './adim-okumasi.ts';
 import { elleKanalindaMi, gorunurUyari, malzemeYokGec, operatorUyarisiAcik, terminalMalzemeYokGecer, teslimsizBaslatmaGec } from '../../uretim-emirleri/disari.ts';
-import { eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle } from './eksi-kapat.ts';
+import { ilerleyinceEksiyiKapat, eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanKollariKilitle } from './eksi-kapat.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
@@ -1194,6 +1194,7 @@ export async function teslimiKapat(db: Db, kisiId: number, t: TeslimHam, miktar:
     await hazirlikIstekleriniKapat(db, kisiId, hazirlik);
   });
   await yoldaGoreviniKapat(db, t);
+  if (t.partiId === null && t.statuId !== null && t.uretimEmriId !== null) await ilerleyinceEksiyiKapat(db, kisiId, t.uretimEmriId, t.malzemeId);
 }
 // İstek, teslimlerinin sonuncusu kapanınca alınanların toplamıyla kapanır; kalanı yeni istek olur. Tek teslimde bu o teslimin alınanıdır;
 // bölünen teslimde (1229 a) parçalar ayrı alınır, yolda parça kaldıkça istek açık kalır. Hiçbir parça alınmadıysa istek açık kalır
@@ -1617,10 +1618,11 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     : await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', fark);
   const plan = bilgi === null ? null : await adimPlaniKur(db, parcaEmri, malzemeId, statuId, bilgi, fark > 0n ? fark : -fark, onceki);
   if (plan !== null) {
-    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), ...(parca === undefined ? {} : { parcaninAdimi: parca }) };
+    const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set(), lotsuzDusen: new Set(), ...(parca === undefined ? {} : { parcaninAdimi: parca }) };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, bilgi);
     await korumali(async () => { if (fark > 0n) await uretimAdiminiYaz(db, y, plan, z); else { await uretimAdiminiGeriAl(db, y, plan, z); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); } });
     if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
+    for (const kart of y.lotsuzDusen!) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // Girdisiz rotada ara adım ürün girmez: emrin ürünü rotanın sonunda çıkar; yoksa her adımın sayımı mamulü yeniden ekler.
@@ -1751,6 +1753,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   }
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
   const uyarilar = new Set<string>();
+  const lotsuzDusen = new Set<number>();
   const onceki = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'hurda', fark);
   const z = dalli === null ? await elleZinciri(db, g.uretimEmriId, emir.malzemeNo, bilgi) : null;
   const havuz = adiminHavuzu(z);
@@ -1758,7 +1761,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     if (!stoklanirMi((await malzemeOzeti(db, p.malzemeId))?.tur ?? '')) continue;
     const y: UretimYazimi = {
       uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kisiId: g.kisiId, konumId, malzemeId: p.malzemeId, aciklama: `${HURDA_ACIKLAMASI} · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}${kararOpu(parca, parcaBilgisi.opNo)}`,
-      kart: refakat, uyarilar, ...(parca === undefined ? {} : { parcaninAdimi: parca }),
+      kart: refakat, uyarilar, lotsuzDusen, ...(parca === undefined ? {} : { parcaninAdimi: parca }),
     };
     const tam = birikimliMiktar(fark > 0n ? fark : -fark, onceki, p.miktar, p.bolen, p.oran);
     // 4235: doğrusal rotada elle verilen taşınanın hurdası adımın kaynak havuzundan çeker (havuz dışı statüye düşmez; düşseydi bir havuzun
@@ -1772,6 +1775,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
       else { await hurdaHmGeriAl(db, y, isEmriId, miktar); await kapananLotStogunuTasi(db, g.kisiId, g.uretimEmriId); }
     });
   }
+  for (const kart of lotsuzDusen) await ilerleyinceEksiyiKapat(db, g.kisiId, g.uretimEmriId, kart);
   return { uyari: uyarilar.size === 0 ? null : [...uyarilar].join(' ') };
 }
 
@@ -1806,6 +1810,7 @@ async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari
       }));
       await bakiyeDegistir(db, { malzemeId: y.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: y.malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
+      if (a.partiId === null && statuId !== null) y.lotsuzDusen?.add(y.malzemeId);
       kalan -= a.miktar;
     }
   }
@@ -1920,6 +1925,8 @@ export interface UretimYazimi {
   parcaninAdimi?: ParcaninAdimi;
   // Sayım cevabına giden uyarılar (126 b): uyarı sayımı durdurmaz, operatör ne olduğunu ekranda görür (Dal 11 sayım cevabında gösterir).
   uyarilar?: Set<string>;
+  // Adımın düştüğü lotsuz ara parçaların kartları (4748): emrin açık eksisi bunlarla kapanabilir.
+  lotsuzDusen?: Set<number>;
 }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).
@@ -2314,6 +2321,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         aciklama: y.aciklama,
       }));
       await tuketimSoyu(db, y, a.partiId, a.miktar, sarfId);
+      if (a.partiId === null && s.statuId !== null) y.lotsuzDusen?.add(s.malzemeId);
       await bakiyeDegistir(db, { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu, fark: -a.miktar });
       await rezerveDegistir(db, { malzemeId: s.malzemeId, statuId: s.statuId, uretimEmriId: y.uretimEmriId, fark: -a.miktar });
       kalite = enKotuKalite(kalite, a.kaliteDurumu);
@@ -2345,6 +2353,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
         kaynakKalite: a.kaliteDurumu, hedefKalite: enKotuKalite(kalite, a.kaliteDurumu), miktar: a.miktar, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,
       });
       kalite = enKotuKalite(kalite, a.kaliteDurumu);
+      if (a.partiId === null && c.kaynakStatuId !== null) y.lotsuzDusen?.add(c.malzemeId);
       pay(cevirmePayi, a.partiId, a.miktar);
       cevrilen += a.miktar;
     }

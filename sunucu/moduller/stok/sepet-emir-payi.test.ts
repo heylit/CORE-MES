@@ -28,7 +28,7 @@ const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
 // Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
-for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
+for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 'sayilan'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -82,7 +82,7 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   }
   interface Emir { id: number; ist: { id: number; konum: number; makine: number }; parti: number }
   // OP 10 torna, OP 20 freze, OP 90 depo istasyonunda. Hammadde emrin istasyonuna `hammadde` adet satın alma lotuyla girer; OP 10'dan `adet` sağlam çıkar.
-  async function emir(adet: number, g: { ist?: Emir['ist']; hammadde?: number; parti?: number; sayilan?: number; baslamaz?: true; sonAdim20?: true; adim30?: true } = {}): Promise<Emir> {
+  async function emir(adet: number, g: { ist?: Emir['ist']; hammadde?: number; parti?: number; sayilan?: number; baslamaz?: true; sonAdim20?: true; adim30?: true | { fason: number } } = {}): Promise<Emir> {
     const ist = g.ist ?? await istasyon('talasli');
     const adim = (s: number, opNo: number, makine: number, bilesenler: IsEmriGirdisi['bilesenler'] = []): IsEmriGirdisi => ({
       sira: s, opNo, ad: `Adım ${opNo}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, bilesenler, ayarSuresiDk: '10', birimSureDk: '1',
@@ -91,7 +91,7 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     const planlamaci = await kisi('planlama_proje');
     const { uretimEmriId: id } = await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: urun, adet, teslim: null, kaynakRotaRevizyonId: await ekle('SELECT id FROM rota_revizyonu WHERE malzeme_id = $1', [urun]),
-      isEmirleri: [adim(1, 10, ist.makine, [{ malzemeNo: hm, miktar: '1' }]), adim(2, 20, freze.makine), ...(g.adim30 ? [adim(3, 30, freze.makine)] : []), ...(g.sonAdim20 ? [] : [adim(g.adim30 ? 4 : 3, 90, depo.makine)])],
+      isEmirleri: [adim(1, 10, ist.makine, [{ malzemeNo: hm, miktar: '1' }]), adim(2, 20, freze.makine), ...(g.adim30 ? [{ ...adim(3, 30, freze.makine), ...(g.adim30 === true ? {} : { kaynak: { tur: 'fason' as const, id: g.adim30.fason }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 }) }] : []), ...(g.sonAdim20 ? [] : [adim(g.adim30 ? 4 : 3, 90, depo.makine)])],
     }));
     let parti = g.parti;
     if (parti === undefined) {
@@ -553,7 +553,8 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   const TERMINAL_SATIRI = 'uretim-emirleri.terminal-malzeme-yok';
   const terminalKipi = (deger: 'gec' | 'durdur') => o().sahip.sorgu(
     'INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2, $3) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger', [TERMINAL_SATIRI, JSON.stringify(deger), kisiler.get('yonetici')]);
-  const op20 = (e: Emir) => ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e.id]);
+  const isEmriNo = (e: Emir, opNo: number) => ekle('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = $2', [e.id, opNo]);
+  const op20 = (e: Emir) => isEmriNo(e, 20);
   // Dönen: istasyondaki girdi uyarısı (terminalin gösterdiği).
   const op20Baslat = async (e: Emir): Promise<string | null> => {
     const operator = await kisi('operator');
@@ -798,6 +799,43 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     await o().vt.tx((db) => emirBitir(db, operator, e.id, undefined));
   };
   const yeniIstasyon = async (): Promise<void> => { hm = await kart('hammadde'); freze = await istasyon('talasli'); await terminalKipi('gec'); };
+  // 4757, 4758: OP 20'si fasona giden kısım. Firmadaki parça emriyle, dönen parça karantinada OP 20 statüsüyle durur.
+  const fasonFirma = async (): Promise<number> => {
+    const id = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason ${String(sira += 1)}`, kisiler.get('yonetici')]);
+    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, 'FSN-' || $1::int, 'fason', $1::int FROM stok_depo WHERE kod = 'ANA'", [id]);
+    return id;
+  };
+  const kismiFason = async (e: Emir, adet: number, firmaId: number): Promise<Emir> => {
+    const surum = await ekle('SELECT surum AS id FROM uretim_emri WHERE id = $1', [e.id]);
+    const c = await istek('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(await op20(e))}/kismi-fason`, { adet, firmaId, surum });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return { ...e, id: await ekle('SELECT max(id)::int AS id FROM uretim_emri WHERE ust_emir_id = $1', [e.id]) };
+  };
+  const fasonaGonder = async (e: Emir, adet: number, opNo = 20): Promise<number | null> => {
+    const g = await istek<{ tasinamayan: number | null }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(await isEmriNo(e, opNo))}/fason-gidis`, { adet });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    return g.govde.tasinamayan;
+  };
+  const fasondanDondu = async (e: Emir, firmaId: number, adet: number, opNo = 20) => {
+    const sh = o().sahip;
+    const n = (sira += 1);
+    const hizmet = await ekle(`INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
+      VALUES ($1, 'hizmet', 'ORN-SP-', $2, 'aktif', $3, $4, $4, 'alinan') RETURNING no AS id`, [`orn-sph-${n}`, n, JSON.stringify({ id: `orn-sph-${n}`, com: { ad: 'Deneme kaplama' } }), kisiler.get('yonetici')]);
+    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, $2, 'Deneme talep', $3, $3, 'siparis_verildi')", [t, 90000 + n, kisiler.get('yonetici')]);
+    await sh.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, hizmet]);
+    await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kalem', $3)", [t, kl, katalog]);
+    await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
+    await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
+    await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
+    const siparisSatirId = await ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
+    if (await sh.tek("SELECT id FROM stok_konum WHERE tur = 'karantina' AND aktif LIMIT 1") === null) await sh.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-SP', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
+    return istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: String(adet), siparisSatirId, fasonIsi: { isEmriId: await isEmriNo(e, opNo) } }] });
+  };
+  // Firmanın Yolda ve fason konumlarında duran: parti başına [parti, adet].
+  const firmada = async (firmaId: number): Promise<[number | null, number][]> => (await o().vt.sorgu<{ p: number | null; m: string }>(
+    `SELECT b.parti_id AS p, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE k.firma_id = $1 AND b.malzeme_id = $2 AND b.miktar <> 0 GROUP BY b.parti_id ORDER BY b.parti_id`, [firmaId, hm])).map((x) => [x.p, Number(x.m)]);
   if (paket === 'kol') {
   for (const once of [true, false]) {
     test(`4756: kol ${once ? 'üretimden önce' : 'teslim alındıktan sonra'} ayrılır; ana emrin teslim alınan parçasını görür ve düşer, hayalet stok kalmaz`, async () => {
@@ -924,43 +962,6 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     assert.deepEqual([await rezerv(ana), await rezerv(kol), await rezerv(x)], [8, 0, 3]);
     await denge();
   });
-  // 4757, 4758: OP 20'si fasona giden kısım. Firmadaki parça emriyle, dönen parça karantinada OP 20 statüsüyle durur.
-  const fasonFirma = async (): Promise<number> => {
-    const id = await ekle("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason ${String(sira += 1)}`, kisiler.get('yonetici')]);
-    await o().sahip.sorgu("INSERT INTO stok_konum (depo_id, kod, tur, firma_id) SELECT id, 'FSN-' || $1::int, 'fason', $1::int FROM stok_depo WHERE kod = 'ANA'", [id]);
-    return id;
-  };
-  const kismiFason = async (e: Emir, adet: number, firmaId: number): Promise<Emir> => {
-    const surum = await ekle('SELECT surum AS id FROM uretim_emri WHERE id = $1', [e.id]);
-    const c = await istek('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(await op20(e))}/kismi-fason`, { adet, firmaId, surum });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return { ...e, id: await ekle('SELECT max(id)::int AS id FROM uretim_emri WHERE ust_emir_id = $1', [e.id]) };
-  };
-  const fasonaGonder = async (e: Emir, adet: number): Promise<number | null> => {
-    const g = await istek<{ tasinamayan: number | null }>('yonetici', 'POST', `/adimli-emirler/${String(e.id)}/is-emirleri/${String(await op20(e))}/fason-gidis`, { adet });
-    assert.equal(g.durum, 200, JSON.stringify(g.govde));
-    return g.govde.tasinamayan;
-  };
-  const fasondanDondu = async (e: Emir, firmaId: number, adet: number) => {
-    const sh = o().sahip;
-    const n = (sira += 1);
-    const hizmet = await ekle(`INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
-      VALUES ($1, 'hizmet', 'ORN-SP-', $2, 'aktif', $3, $4, $4, 'alinan') RETURNING no AS id`, [`orn-sph-${n}`, n, JSON.stringify({ id: `orn-sph-${n}`, com: { ad: 'Deneme kaplama' } }), kisiler.get('yonetici')]);
-    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
-    await sh.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum) VALUES ($1, 2099, $2, 'Deneme talep', $3, $3, 'siparis_verildi')", [t, 90000 + n, kisiler.get('yonetici')]);
-    await sh.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, hizmet]);
-    await sh.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id) VALUES ($1, $2, 1, 'Deneme kalem', $3)", [t, kl, katalog]);
-    await sh.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', current_date)", [t, tk]);
-    await sh.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', current_date)", [t]);
-    await sh.sorgu('INSERT INTO satin_alma_siparis (talep_id, teklif_id) VALUES ($1, $2)', [t, tk]);
-    const siparisSatirId = await ekle("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 10, 'adet') RETURNING id", [t, tk, kl]);
-    if (await sh.tek("SELECT id FROM stok_konum WHERE tur = 'karantina' AND aktif LIMIT 1") === null) await sh.sorgu("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-SP', 'karantina' FROM stok_depo WHERE kod = 'ANA'");
-    return istek<{ mesaj?: string }>('yonetici', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: String(adet), siparisSatirId, fasonIsi: { isEmriId: await op20(e) } }] });
-  };
-  // Firmanın Yolda ve fason konumlarında duran: parti başına [parti, adet].
-  const firmada = async (firmaId: number): Promise<[number | null, number][]> => (await o().vt.sorgu<{ p: number | null; m: string }>(
-    `SELECT b.parti_id AS p, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
-      WHERE k.firma_id = $1 AND b.malzeme_id = $2 AND b.miktar <> 0 GROUP BY b.parti_id ORDER BY b.parti_id`, [firmaId, hm])).map((x) => [x.p, Number(x.m)]);
   for (const once of [true, false]) {
     test(`4757: "Bir kısmı fasonda" kolu ${once ? 'üretimden önce' : 'üretildikten sonra'} açılır; gönderim parçayı firmaya taşır, dönüş kabul edilir`, async () => {
       await yeniIstasyon();
@@ -1120,12 +1121,12 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   // 4748: "Teslim et" yapılmış, alınmadan sayılmış iş. Giriş yeri rotada seçiliyse parça yalnız oradan düşer.
   const girisSec = async (e: Emir) => o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)', [await op20(e), freze.konum]);
   // X ve Y aynı lotta, aynı önceki istasyonda; X'in parçası frezeye yolda iken sayılır.
-  const yoldaSay = async (g: { x?: number; sayilan?: number; tur?: 'saglam' | 'hurda'; girisSecilmemis?: true; sonAdim20?: true; adim30?: true; yBaskaMakinede?: true } = {}) => {
+  const yoldaSay = async (g: { x?: number; sayilan?: number; tur?: 'saglam' | 'hurda'; girisSecilmemis?: true; sonAdim20?: true; adim30?: true | { fason: number }; yBaskaMakinede?: true } = {}) => {
     hm = await kart('hammadde');
     freze = await istasyon('talasli');
     await terminalKipi('gec');
     const adet = g.x ?? 3;
-    const x = await emir(adet, { hammadde: 40, ...(g.sonAdim20 ? { sonAdim20: true } : {}), ...(g.adim30 ? { adim30: true } : {}) });
+    const x = await emir(adet, { hammadde: 40, ...(g.sonAdim20 ? { sonAdim20: true } : {}), ...(g.adim30 ? { adim30: g.adim30 } : {}) });
     if (g.yBaskaMakinede) {
       sira += 1;
       freze = { ...freze, makine: await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`SMK${sira}`, 'Tezgah', freze.id]) };
@@ -1402,7 +1403,7 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   });
   }
 
-  if (paket === 'ilerlemis') {
+  if (paket === 'ilerlemis' || paket === 'sonradan') {
   // 4748 D1b: OP 20'de sayılan parça, ilk teslim alınmadan OP 30'da da işlenir.
   const op30Say = async (e: Emir, ...sayimlar: { tur: 'saglam' | 'hurda'; adet: number }[]): Promise<void> => {
     const operator = await kisi('operator');
@@ -1419,6 +1420,14 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   const SON30 = { sonAdim20: true, adim30: true } as const;
   const girisSec30 = async (e: Emir) => o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) SELECT id, $2, NULL FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 30', [e.id, freze.konum]);
 
+  // OP 20'nin lotsuz ürünü yola çıkar.
+  const urunuYolla = async (e: Emir, miktar: number, hedef: TeslimGonderGovdesi['hedef'] = { istasyonId: depo.id }, kaynak = freze.id) => {
+    const g = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
+      malzemeId: hm, miktar: String(miktar), statuId: statu.get(20), partiId: null, kaynak: { istasyonId: kaynak }, hedef, uretimEmriId: e.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    return g.govde.teslim;
+  };
+  if (paket === 'ilerlemis') {
   test('4748 D1b: sayılan parça sonraki adımda kullanılmışsa teslim alınınca eksi kapanır; sarf lotuyla yeniden yazılır, Logo fişinin neti değişmez', async () => {
     const { x, t } = await yoldaSay(SON30);
     await op30Say(x, { tur: 'saglam', adet: 3 });
@@ -1472,6 +1481,33 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     assert.deepEqual(await denge(), once);
   });
 
+  test('4748 D1b: işi başka istasyona geçen emrin iki yerdeki eksisi, ikisi de aynı sarftan kapanır', async () => {
+    const { x, t } = await yoldaSay({ ...SON30, sayilan: 1 });
+    const isinYeri = async (ist: Emir['ist']) => {
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE id = $1', [await op20(x), ist.makine, ist.id]);
+      await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $2 WHERE id = $1', [x.id, ist.id]);
+    };
+    await isinYeri(depo);
+    await terminalSay(x, { tur: 'saglam', adet: 2 });
+    await isinYeri(freze);
+    await teslimAlindi(await urunuYolla(x, 2, { istasyonId: freze.id }, depo.id), 2);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    const once = await denge();
+    assert.deepEqual([await yerde(freze.konum), await yerde(depo.konum)], [[0, -1], [0, -2]]);
+    await teslimAlindi(t, 3);
+    assert.deepEqual([await hepsi(x), await yerde(depo.konum), await denge()], [{ girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] }, [0, 0], once]);
+  });
+
+  test('4748 D1b: geri alınmış sarftan kapanmaz; geri alınan sayımın ürünü durduğu yerde beklenir', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 3 });
+    await terminalSay(x, { tur: 'saglam', adet: -3 });
+    await urunuYolla(x, 3);
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [3, -3], urun: [0, 3], cikis: [] });
+    await denge();
+  });
+
   test('4748 D1b: ürün ayakta duruyorsa sarfa ve başka emrin hareketine dokunulmaz', async () => {
     const { x, y, t } = await yoldaSay({ ...SON30, yBaskaMakinede: true });
     await op20Baslat(y);
@@ -1482,6 +1518,14 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     await teslimAlindi(t, 3);
     assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum), await cikislari(x), await cikislari(y)], [[0, -2], [3, 0], [], [['uretime_sarf', 30, 'lotsuz', 2]]]);
     assert.deepEqual(await denge(), once);
+    // Ürünü yolda olan emrin eksisi de ötekinin çıkışından kapanmaz.
+    const b = await yoldaSay({ ...SON30, yBaskaMakinede: true });
+    await op20Baslat(b.y);
+    await terminalSay(b.y, { tur: 'saglam', adet: 2 });
+    await op30Say(b.y, { tur: 'saglam', adet: 2 });
+    await urunuYolla(b.x, 3);
+    await teslimAlindi(b.t, 3);
+    assert.deepEqual([await yerde(freze.konum), await cikislari(b.x), await cikislari(b.y)], [[3, -5], [], [['uretime_sarf', 30, 'lotsuz', 2]]]);
   });
 
   test('4748 D1b: kullanılmış ürünün eksisi kapanınca sayım düzeltmesi parçayı lotuyla geri verir, eksi yeniden doğmaz', async () => {
@@ -1518,10 +1562,9 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     await o().sahip.sorgu("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('ORN-HM', 'OP 5', 'orn-sp-5', '#2F6FDE', 'HM') ON CONFLICT DO NOTHING");
     const oncekiStatu = await ekle("SELECT id FROM recete_rota_statu WHERE kaynak_adim = 'orn-sp-5'");
     await o().vt.tx(async (db) => {
-      await hareketYaz(db, hareket({
-        tur: 'cikis', malzemeId: hm, miktar: '1', kisiId: kisiler.get('operator')!, kaynakKonumId: freze.konum, kaynakStatuId: oncekiStatu, kaynakKaliteDurumu: 'serbest',
-        onayliEksi: true, cikisNedeni: 'fire', uretimEmriId: x.id, isEmriId: op10 }));
-      await db.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, NULL, $3, 'serbest', -1, now())", [hm, freze.konum, oncekiStatu]);
+      const ortak = { malzemeId: hm, miktar: '1', kisiId: kisiler.get('operator')!, uretimEmriId: x.id } as const;
+      await hareketYaz(db, hareket({ ...ortak, tur: 'giris', hedefKonumId: freze.konum, hedefStatuId: oncekiStatu, hedefKaliteDurumu: 'serbest', girisKaynagi: 'uretim' }));
+      await hareketYaz(db, hareket({ ...ortak, tur: 'cikis', kaynakKonumId: freze.konum, kaynakStatuId: oncekiStatu, kaynakKaliteDurumu: 'serbest', cikisNedeni: 'fire', isEmriId: op10 }));
     });
     await teslimAlindi(t, 3);
     assert.deepEqual(await hepsi(x), { girdi: [1, 0], urun: [0, 0], cikis: [['fire', 10, 'lotsuz', 1], ['uretime_sarf', 30, 'lotlu', 2]] });
@@ -1531,14 +1574,8 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
   test('4748 D1b: çıkışın kendisi de eksiyse ürünü henüz gelmemiştir; ilk teslimle kapanmaz, hareketine dokunulmaz', async () => {
     const { x, t } = await yoldaSay(SON30);
     // Ürün depoya alınır, oradan yola çıkar; frezede OP 30 sayılınca ürün de eksiye düşer.
-    const tasi = async (kaynak: number, hedef: TeslimGonderGovdesi['hedef']) => {
-      const g = await istek<TeslimCevabi>('yonetici', 'POST', '/stok/teslimler/gonder', {
-        malzemeId: hm, miktar: '3', statuId: statu.get(20), partiId: null, kaynak: { istasyonId: kaynak }, hedef, uretimEmriId: x.id, kartOnayi: true, not: null, kaynakKimligi: randomUUID() });
-      assert.equal(g.durum, 200, JSON.stringify(g.govde));
-      return g.govde.teslim;
-    };
-    await teslimAlindi(await tasi(freze.id, { istasyonId: depo.id }), 3);
-    await tasi(depo.id, { konumId: await ekle("SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1") });
+    await teslimAlindi(await urunuYolla(x, 3), 3);
+    await urunuYolla(x, 3, { konumId: await ekle("SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1") }, depo.id);
     await girisSec30(x);
     await op30Say(x, { tur: 'saglam', adet: 3 });
     const once = await hepsi(x);
@@ -1605,6 +1642,193 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sayilan'] a
     assert.deepEqual(await hepsi(x), { girdi: [0, -0.5], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotsuz', 0.5], ['uretime_sarf', 30, 'lotlu', 2.5]] });
     await denge();
   });
+  }
+
+  // D1b ikinci dilim: lot geldiğinde ürün ilerleyemeyecek yerdedir (yolda, etiketli, fasonda); eksi açık kalır, ürün ilerleyince kapanır.
+  if (paket === 'sonradan') {
+  const etiketle = (e: Emir, miktar: number) => o().sahip.sorgu(
+    `INSERT INTO stok_uretim_etiketi (no, kaynak_kimligi, konum_id, malzeme_id, parti_id, statu_id, uretim_emri_id, cikis_op_no, hedef_op_no, hedef_ad, fason, miktar, kisi_id)
+     VALUES ($1, $2, $3, $4, NULL, $5, $6, 20, 30, NULL, false, $7, $8)`, [`ORN-UET-${String(sira += 1)}`, randomUUID(), freze.konum, hm, statu.get(20), e.id, miktar, kisiler.get('yonetici')]);
+  const kapanmalar = async () => Number((await o().vt.tek<{ n: string }>("SELECT count(*)::text AS n FROM stok_hareketi WHERE malzeme_id = $1 AND aciklama LIKE 'İlerleyen parça eksiyi kapattı%'", [hm]))!.n);
+  const durum3 = async () => ({ girdi: await yerde(freze.konum), frezede: await urunu(freze.konum), depoda: await urunu(depo.konum) });
+
+  test('4748 D1b: ürünü yoldayken alınan parçanın eksisi, ürün teslim alınınca kapanır; ikinci kez kapanma yazılmaz', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    const u = await urunuYolla(x, 3);
+    await teslimAlindi(t, 3);
+    const once = await denge();
+    assert.deepEqual(await durum3(), { girdi: [3, -3], frezede: [0, 3], depoda: [0, 0] });
+    await teslimAlindi(u, 3);
+    assert.deepEqual(await durum3(), { girdi: [0, 0], frezede: [0, 0], depoda: [3, 0] });
+    assert.deepEqual([await denge(), await rezerv(x)], [once, 0]);
+    const n = await kapanmalar();
+    assert.ok(n > 0);
+    await terminalSay(x, { tur: 'saglam', adet: -1 }).catch(() => null);
+    assert.equal(await kapanmalar(), n);
+  });
+
+  test('4748 D1b: ürünün teslimi geri çekilir ya da reddedilirse eksi açık kalır; yeniden gönderilip alınınca kapanır', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    const bir = await urunuYolla(x, 3);
+    await teslimAlindi(t, 3);
+    assert.equal((await istek('alan', 'POST', `/stok/teslimler/${String(bir.id)}/reddet`, { surum: bir.surum, neden: 'ORN red' })).durum, 200);
+    const iki = await urunuYolla(x, 3);
+    assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(iki.id)}/iptal-et`, { surum: iki.surum })).durum, 200);
+    assert.deepEqual(await durum3(), { girdi: [3, -3], frezede: [0, 3], depoda: [0, 0] });
+    await teslimAlindi(await urunuYolla(x, 3), 3);
+    assert.deepEqual(await durum3(), { girdi: [0, 0], frezede: [0, 0], depoda: [3, 0] });
+    await denge();
+  });
+
+  test('4748 D1b: ürünün yoldaki kısmı kapanmayı bekler; her teslim kendi kadarını kapatır', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    const [bir, iki] = [await urunuYolla(x, 2), await urunuYolla(x, 1)];
+    await teslimAlindi(t, 3);
+    const once = await denge();
+    await teslimAlindi(bir, 2);
+    assert.deepEqual(await durum3(), { girdi: [1, -1], frezede: [0, 1], depoda: [2, 0] });
+    await teslimAlindi(iki, 1);
+    assert.deepEqual([await durum3(), await denge()], [{ girdi: [0, 0], frezede: [0, 0], depoda: [3, 0] }, once]);
+  });
+
+  test('4748 D1b: etiketli ürün sonraki adımda sayılınca sayılan kadar kapanır; kalan etiketli ürün ve etiket değişmez', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await etiketle(x, 3);
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [3, -3], urun: [0, 3], cikis: [] });
+    const etiketler = () => o().vt.sorgu('SELECT * FROM stok_uretim_etiketi WHERE malzeme_id = $1 ORDER BY id', [hm]);
+    const once = await etiketler();
+    await op30Say(x, { tur: 'saglam', adet: 1 });
+    assert.deepEqual(await hepsi(x), { girdi: [2, -2], urun: [0, 2], cikis: [['uretime_sarf', 30, 'lotlu', 1]] });
+    await terminalSay(x, { tur: 'hurda', adet: 2 });
+    assert.deepEqual(await hepsi(x), { girdi: [0, 0], urun: [0, 0], cikis: [['fire', 30, 'lotlu', 2], ['uretime_sarf', 30, 'lotlu', 1]] });
+    assert.deepEqual(await etiketler(), once);
+    assert.match((await denge()).fis, /sarf:1/);
+  });
+
+  for (const cevirir of [false, true]) {
+    test(`4748 D1b: fasona giden etiketli ürün dönünce dönen kadar kapanır; firmadaki parça ve kalan dönüş değişmez (fason adımı parçanın hâlini ${cevirir ? 'değiştirir' : 'değiştirmez'})`, async () => {
+      statu.set(30, !cevirir ? statu.get(20)! : await ekle("INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('ORN-HM', 'OP 30', 'orn-sp-30', '#2F6FDE', 'HM') RETURNING id"));
+      const firma = await fasonFirma();
+      const { x, t } = await yoldaSay({ adim30: { fason: firma } });
+      await etiketle(x, 3);
+      assert.equal(await fasonaGonder(x, 3, 30), 0);
+      await teslimAlindi(t, 3);
+      assert.deepEqual([await yerde(freze.konum), await firmada(firma)], [[3, -3], [[null, 3]]]);
+      const donenler = async () => (await o().vt.sorgu<{ l: boolean; m: string }>(
+        `SELECT b.parti_id IS NOT NULL AS l, sum(b.miktar)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+          WHERE b.malzeme_id = $1 AND k.tur = 'karantina' AND b.miktar <> 0 GROUP BY 1`, [hm])).map((d) => [d.l, Number(d.m)]);
+      for (const [adet, girdi, kalan] of [[2, [1, -1], [[null, 1]]], [1, [0, 0], []]] as const) {
+        const d = await fasondanDondu(x, firma, adet, 30);
+        assert.equal(d.durum, 200, JSON.stringify(d.govde));
+        assert.deepEqual([await yerde(freze.konum), await firmada(firma)], [girdi, kalan]);
+        await denge();
+      }
+      assert.deepEqual(await donenler(), [[true, 3]]);
+      statu.delete(30);
+    });
+  }
+
+  test('4748 D1b: istasyonda yalnız öteki emrin parçası kaldıysa eksi kapanmaz; emrinkinden kalan kadar kapanır', async () => {
+    for (const [cikan, kalir] of [[3, 3], [1, 1]] as const) {
+      const { x, y, t } = await yoldaSay({ ...SON30, yBaskaMakinede: true });
+      const u = await urunuYolla(x, 3);
+      await teslimAlindi(t, 3);
+      await teslimAlindi(await yolla(y, 2), 2);
+      // X'in frezedeki parçasının bir kısmı emir yazılmadan çıkar.
+      await o().vt.tx(async (db) => {
+        await hareketYaz(db, hareket({
+          tur: 'transfer', malzemeId: hm, miktar: String(cikan), kisiId: kisiler.get('operator')!, partiId: x.parti, partiSecimi: 'kisi', kaynakKonumId: freze.konum, hedefKonumId: x.ist.konum,
+          kaynakStatuId: statu.get(10)!, hedefStatuId: statu.get(10)!, kaynakKaliteDurumu: 'serbest', hedefKaliteDurumu: 'serbest' }));
+        for (const [konum, m] of [[freze.konum, -cikan], [x.ist.konum, cikan]] as const) {
+          const b = await db.tek('UPDATE stok_bakiye SET miktar = miktar + $1 WHERE malzeme_id = $2 AND konum_id = $3 AND parti_id = $4 AND statu_id = $5 RETURNING id', [m, hm, konum, x.parti, statu.get(10)]);
+          if (b === null) await db.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', $5, now())", [hm, konum, x.parti, statu.get(10), m]);
+        }
+      });
+      assert.deepEqual(await yerde(freze.konum), [5 - cikan, -3]);
+      await teslimAlindi(u, 3);
+      assert.deepEqual([await yerde(freze.konum), await urunu(depo.konum)], [[2, -kalir], [3 - kalir, kalir]]);
+      await denge();
+    }
+  });
+
+  test('4748 D1b: iki teslim de alınmadan iki adım da sayılmışsa hangi sırayla alınırsa alınsın iki eksi de kapanır, lotsuz sarf kalmaz', async () => {
+    for (const once of ['parça', 'ürün'] as const) {
+      const { x, t } = await yoldaSay(SON30);
+      await teslimAlindi(await urunuYolla(x, 3), 3);
+      const u = await urunuYolla(x, 3, { istasyonId: freze.id }, depo.id);
+      await girisSec30(x);
+      await op30Say(x, { tur: 'saglam', adet: 3 });
+      assert.deepEqual(await hepsi(x), { girdi: [0, -3], urun: [0, -3], cikis: [['uretime_sarf', 30, 'lotsuz', 3]] });
+      for (const y of once === 'parça' ? [t, u] : [u, t]) await teslimAlindi(y, 3);
+      assert.deepEqual([await hepsi(x), await urunu(depo.konum)], [{ girdi: [0, 0], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 3]] }, [0, 0]], once);
+      await denge();
+    }
+  });
+
+  test('4748 D1b: kolun yoldaki ürünü alınınca kolun eksisi ana emrin bıraktığı parçadan kapanır', async () => {
+    await yeniIstasyon();
+    const ana = await emir(10, { hammadde: 10, baslamaz: true, adim30: true });
+    const kol = await kolAyir(ana, 4);
+    await uret(ana, 10);
+    for (const e of [ana, kol]) await girisSec(e);
+    const t = await yolla(ana, 10);
+    await op20Baslat(kol);
+    await terminalSay(kol, { tur: 'saglam', adet: 4 });
+    const u = await urunuYolla(kol, 4);
+    await teslimAlindi(t, 10);
+    assert.deepEqual(await durum3(), { girdi: [10, -4], frezede: [0, 4], depoda: [0, 0] });
+    const once = await denge();
+    await teslimAlindi(u, 4);
+    assert.deepEqual([await durum3(), await rezerv(ana), await rezerv(kol)], [{ girdi: [6, 0], frezede: [0, 0], depoda: [4, 0] }, 6, 0]);
+    assert.deepEqual(await denge(), once);
+  });
+
+  test('4748 D1b: istasyonda emrin iki lotu varsa önce ilk giren kullanılır', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    const u = await urunuYolla(x, 3);
+    await teslimAlindi(t, 3);
+    // Emrin 2 parçası sonradan giren ikinci lottadır.
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, NULL, $2, $3) RETURNING id::int AS id", [hm, kisiler.get('yonetici'), `ORN-L2-${String(sira += 1)}`]);
+    await o().vt.tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'giris', malzemeId: hm, miktar: '2', kisiId: kisiler.get('operator')!, partiId: lot, partiSecimi: 'kisi', hedefKonumId: freze.konum, hedefStatuId: statu.get(10)!, hedefKaliteDurumu: 'serbest', girisKaynagi: 'uretim', uretimEmriId: x.id }));
+      await db.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', 2, now())", [hm, freze.konum, lot, statu.get(10)]);
+    });
+    await teslimAlindi(u, 3);
+    assert.deepEqual([await o().vt.sorgu('SELECT parti_id AS p FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND miktar <> 0', [hm, freze.konum, statu.get(10)]), await urunu(depo.konum)], [[{ p: lot }], [3, 0]]);
+    await denge();
+  });
+
+  test('4748 D1b: kapanma yapılamazsa sayım ve teslim yine geçer, eksi açık kalır; kilitte bekleyen iş kilitlenmez', async (b) => {
+    const { x, t } = await yoldaSay(SON30);
+    const u = await urunuYolla(x, 3);
+    await teslimAlindi(t, 3);
+    // Başka iş frezedeki parçanın satırını tutar: ürünün teslimi kilidi kısa bekler, sorgu süresinin dolmasını beklemez.
+    const gunluk = b.mock.method(process.stderr, 'write', () => true);
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 FOR UPDATE', [hm, freze.konum, statu.get(10)]);
+      await teslimAlindi(u, 3);
+    });
+    const satirlar = gunluk.mock.calls.map((c) => String(c.arguments[0]));
+    gunluk.mock.restore();
+    assert.match(satirlar.join(''), /eksisi kapatılamadı, açık kalır: .*lock timeout/s);
+    assert.deepEqual(await durum3(), { girdi: [3, -3], frezede: [0, 0], depoda: [0, 3] });
+    // Ürün bir kez daha ilerleyince kapanır.
+    await teslimAlindi(await urunuYolla(x, 3, { istasyonId: freze.id }, depo.id), 3);
+    assert.deepEqual(await durum3(), { girdi: [0, 0], frezede: [3, 0], depoda: [0, 0] });
+    await denge();
+  });
+
+  test('4748 D1b: iki teslim aynı anda alınır; kilitlenme olmaz, toplam doğrudur', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    const u = await urunuYolla(x, 3);
+    const r = await kilitteBulustur(() => [teslimAlindi(t, 3), teslimAlindi(u, 3)]);
+    assert.deepEqual(r.map((y) => (y.status === 'fulfilled' ? 'tamam' : String(y.reason))), ['tamam', 'tamam']);
+    const { girdi, frezede, depoda } = await durum3();
+    assert.deepEqual([girdi[0] + girdi[1], frezede, depoda[0] + depoda[1]], [0, [0, 0], 3]);
+    await denge();
+  });
+  }
   }
 
   if (paket === 'sayilan') {

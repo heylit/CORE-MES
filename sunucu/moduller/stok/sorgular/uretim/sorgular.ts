@@ -181,6 +181,12 @@ export const emirlerinSatirNetleri = (db: Db, malzemeIdler: readonly number[], e
        FROM (${EMIRLI_AKIS_SQL}) a
       WHERE a.emir = ANY($2::int[]) AND a.statu IS NOT NULL AND a.kalite = 'serbest'
       GROUP BY 1, 2, 3, 4, 5 ORDER BY 1, 2, 3, 4, 5`, [malzemeIdler, emirIdler]);
+// 4748 D1b: verilen emir dışındaki emirlerin tek satırdaki (serbest) parçası, oradan yola çıkardığı düşülmüş.
+export const satirdakiOtekiNetler = (db: Db, a: { malzemeId: number; konumId: number; partiId: number | null; statuId: number | null; uretimEmriId: number }): Promise<{ uretimEmriId: number; net: string }[]> =>
+  db.sorgu(
+    `SELECT a.emir AS "uretimEmriId", sum(a.m)::text AS net FROM (${EMIRLI_AKIS_SQL}) a
+      WHERE a.konum = $2 AND a.parti IS NOT DISTINCT FROM $3::int AND a.statu IS NOT DISTINCT FROM $4::int AND a.kalite = 'serbest' AND a.emir <> $5
+      GROUP BY a.emir HAVING sum(a.m) > 0 ORDER BY a.emir`, [[a.malzemeId], a.konumId, a.partiId, a.statuId, a.uretimEmriId]);
 // 4822: statülü partisiz satırda duran eksiye düşmüş emirler. Ayrılanı sıfırlanmış emir rezervlerden bulunamaz.
 export const eksiliEmirler = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; statuId: number; uretimEmriId: number }[]> =>
   db.sorgu(
@@ -520,12 +526,12 @@ export const emrinEksiCevirmesi = async (
   [a.uretimEmriId, a.malzemeId, a.konumId, a.kaynakStatuId, a.hedefStatuId]))!.m;
 // 4748: emrin bir statüden lotsuz eksiye düşüp kapanmamış payları, eskiden yeniye. cikis: geri alınmamış eksi sarf ya da hurda çıkışı (hareket
 // başına); null: eksiden statü çevirme (istasyon başına net, geri çevrilen düşülmüş). Lot bekleyen karta bağlı düşüm kartın işidir, gelmez.
-// teslimdenOnce: eksi, verilen teslim gönderilmeden yazıldı.
+// teslimdenOnce: eksi, verilen teslim gönderilmeden yazıldı; teslim yoksa (null) karşılık yerinde duran parçadır, hepsi öyledir.
 export interface AcikEksi {
   konumId: number; miktar: string; teslimdenOnce: boolean; aciklama: string | null;
   cikis: { hareketId: number; neden: 'uretime_sarf' | 'fire'; isEmriId: number | null; aciklama: string | null } | null;
 }
-export const emrinAcikEksileri = async (db: Db, a: { uretimEmriId: number; malzemeId: number; statuId: number | null; teslimId: number }): Promise<AcikEksi[]> =>
+export const emrinAcikEksileri = async (db: Db, a: { uretimEmriId: number; malzemeId: number; statuId: number | null; teslimId: number | null }): Promise<AcikEksi[]> =>
   (await db.sorgu<{ hareketId: number | null; neden: 'uretime_sarf' | 'fire'; isEmriId: number | null; aciklama: string | null; konumId: number; miktar: string; teslimdenOnce: boolean }>(
     `WITH h AS (SELECT * FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND parti_id IS NULL),
        e AS (
@@ -540,9 +546,20 @@ export const emrinAcikEksileri = async (db: Db, a: { uretimEmriId: number; malze
            FROM (SELECT max(h.id) AS id, h.kaynak_konum_id AS konum, sum(h.miktar) AS ileri, max(h.zaman) AS zaman FROM h
                   WHERE h.tur = 'transfer' AND h.onayli_eksi AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int AND h.hedef_statu_id IS DISTINCT FROM h.kaynak_statu_id
                   GROUP BY h.kaynak_konum_id) c)
-     SELECT "hareketId", neden, "isEmriId", aciklama, "konumId", e.miktar::text AS miktar, e.zaman < (SELECT t.gonderim FROM stok_teslim t WHERE t.id = $4) AS "teslimdenOnce"
+     SELECT "hareketId", neden, "isEmriId", aciklama, "konumId", e.miktar::text AS miktar, COALESCE(e.zaman < (SELECT t.gonderim FROM stok_teslim t WHERE t.id = $4), true) AS "teslimdenOnce"
        FROM e WHERE e.miktar > 0 ORDER BY e.id`, [a.uretimEmriId, a.malzemeId, a.statuId, a.teslimId]))
     .map(({ hareketId, neden, isEmriId, ...x }) => ({ ...x, cikis: hareketId === null ? null : { hareketId, neden, isEmriId, aciklama: x.aciklama } }));
+// 4748 D1b: emrin bir malzemeyi lotsuz eksiye düşürdüğü ve satırı hâlâ eksi duran istasyon ve ara alanlar, statüsüyle.
+export const emrinEksiYerleri = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ konumId: number; statuId: number | null }[]> =>
+  db.sorgu(
+    `SELECT DISTINCT b.konum_id AS "konumId", b.statu_id AS "statuId"
+       FROM stok_hareketi h JOIN stok_bakiye b ON b.malzeme_id = h.malzeme_id AND b.konum_id = h.kaynak_konum_id AND b.statu_id IS NOT DISTINCT FROM h.kaynak_statu_id AND b.parti_id IS NULL
+       JOIN stok_konum k ON k.id = b.konum_id
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.parti_id IS NULL AND h.onayli_eksi AND b.kalite_durumu = 'serbest' AND b.miktar < 0 AND k.tur IN ('istasyon', 'ara_alan')
+      ORDER BY 1, 2`, [uretimEmriId, malzemeId]);
+// İşlemin bundan sonraki kilit beklemesi verilen süreyi aşmaz; null oturumun kendi sınırına döner.
+export const kilitBeklemesiniSinirla = (db: Db, ms: number | null): Promise<unknown> =>
+  db.sorgu(ms === null ? 'SET LOCAL lock_timeout TO DEFAULT' : `SET LOCAL lock_timeout = ${String(ms)}`);
 // Emrin verilen statü dışında duran lotsuz statülü parçası, yer başına; emrinki: emrin oraya net bıraktığı. Verilen konum önce.
 export interface LotsuzUrun { konumId: number; statuId: number; kaliteDurumu: KaliteDurumu; emrinki: string }
 export const emrinLotsuzUrunleri = (db: Db, a: { uretimEmriId: number; malzemeId: number; haricStatuId: number | null; onceKonumId: number }): Promise<LotsuzUrun[]> =>
