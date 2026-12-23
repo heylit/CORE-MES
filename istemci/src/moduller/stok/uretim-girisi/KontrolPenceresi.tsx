@@ -6,6 +6,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { sayiYaz } from '../../../ortak/arayuz/durum.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useKorumaliKomut } from '../../../ortak/veri/korumali-komut.ts';
 import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
@@ -50,7 +51,8 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
   // Anahtarı stoktan ayrıdır: kayıttan sonra stok yenilenirken deneme bir daha koşmasın.
   const kontrol = useQuery({
     queryKey: ['uretim-girisi-kontrolu', govde], enabled: denenir, gcTime: 0, staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
-    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: azalis ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true }),
+    // Her deneme kendi kimliğiyle gider: aynı kimlik, araya giren kayıttan önceki sonucu geri verirdi.
+    queryFn: () => api.post<UretimGirisiKontrolCevabi>('/stok/uretim-girisi-tablosu/kontrol', { ...govde, neden: azalis ? 'Kontrol' : null } satisfies UretimGirisiKontrolGirdisi, { arkaPlan: true, istekKimligi: yeniIstekKimligi() }),
   });
   const k = denenir ? kontrol.data : undefined;
 

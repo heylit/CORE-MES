@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKayitlariCevabi, UretimGirisiKontrolCevabi, UretimGirisiOperasyonu } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { OKUYUCU, acEkran, json, sunucuKur } from '../test-ortak.tsx';
 import { UretimGirisi } from './UretimGirisi.tsx';
@@ -323,6 +324,10 @@ describe('4770 D2 doğru toplamı yazma', () => {
     fireEvent.click(p.getByRole('button', { name: 'Uyarılarla kaydet' }));
     expect(await screen.findByText('1 değişiklik kaydedildi.')).toBeTruthy();
     expect(istekler.filter((i) => i.yol.endsWith('/kaydet')).map((i) => (i.govde as { onaylanan: unknown[] }).onaylanan.length)).toEqual([1, 2]);
+    // Aynı gövdeyle yeniden deneme yeni kimlik taşır; eski kimlik saklanan eski sonucu döndürürdü.
+    const kimlikler = vi.mocked(fetch).mock.calls.filter(([adres]) => String(adres).endsWith('/kontrol')).map(([, x]) => new Headers(x?.headers).get(ISTEK_KIMLIGI_BASLIGI));
+    expect(kimlikler).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    expect(kimlikler[0]).not.toBe(kimlikler[1]);
   });
 
   it('N2: kayıtların toplamı satırdan ayrılınca nedeni yazar', async () => {
