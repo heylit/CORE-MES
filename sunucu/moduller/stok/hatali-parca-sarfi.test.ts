@@ -2494,6 +2494,27 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     assert.deepEqual(await x.satir(), [3, 5]);
   });
 
+  test('4852 emrin partisindeki malzeme karantinaya taşınırsa ileri gitmiş sayılmaz', async () => {
+    const x = await yerinde();
+    const partiId = await emrinLotu(x, '3');
+    assert.deepEqual(await x.satir(), [5, 5]);
+    const karantina = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-4862', 'karantina' FROM stok_depo ORDER BY id LIMIT 1 RETURNING id"))!.id;
+    await x.elle('tasima', { partiId, miktar: '3', kaynakKonumId: x.konumId, hedefKonumId: karantina });
+    assert.deepEqual(await x.satir(), [2, 5]);
+  });
+  test('4852 başka istasyondaki kolda kabul edilen hatalı parça bu istasyonda işlenmiş sayılmaz', async () => {
+    const x = await yerinde();
+    const h = await hatali(x.e, 2);
+    await karar(h.kayit, 'rework');
+    await bekleyenlereMakine(h.kol, x.c.makine);
+    await baslat(h.kol); await bitir(h.kol, 2);
+    await baslat(h.kol);
+    const kk = await hatali(h.kol, 1);
+    assert.deepEqual(await x.satir(), [0, 3]);
+    await karar(kk.kayit, 'kabul');
+    assert.deepEqual(await x.satir(), [1, 3]);
+  });
+
   test('4852 emre elle verilen malzeme işlenenlerin içindedir: raftan yalnız kalanı düşer', async () => {
     for (const [statulu, ilk, sonra] of [[[], [5, 0], [5, 0]], [[10], [2, 3], [1, 4]]]) {
       const x = await yerinde({ statulu: statulu! });
