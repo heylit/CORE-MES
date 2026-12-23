@@ -129,6 +129,10 @@ describe('4854 Çizim Merkezi listesi', () => {
     fireEvent.click(dugme('ORN resimsiz'));
     expect(within(onizleme()!).getByRole('img').getAttribute('src')).toBe('/api/cizimler/kucuk-resim/90/0');
     expect(within(onizleme()!).getByText(/bağlı parçanın resmi gösteriliyor/)).toBeTruthy();
+    fireEvent.error(within(onizleme()!).getByRole('img'));
+    expect(within(onizleme()!).getByText('Önizleme okunamadı')).toBeTruthy();
+    isaretci('pointerout', dugme('ORN resimsiz'), 'mouse');
+    expect(onizleme()).toBeTruthy();
     fireEvent.click(dugme('ORN resimsiz'));
     fireEvent.click(dugme('ORN bağsız'));
     expect(within(onizleme()!).getByText('Bu belgenin önizlemesi yok')).toBeTruthy();
