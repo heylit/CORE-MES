@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
-import { alan, gunEkle, kartGovdesi, kod, liste, rotaAdimi, sayi, siparisGovdesi } from '../senaryolar/uretim.ts';
+import { alan, gunEkle, kartGovdesi, liste, rotaAdimi, sayi, siparisGovdesi } from '../senaryolar/uretim.ts';
 import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
@@ -40,9 +40,18 @@ const metin = (d: unknown): string => JSON.stringify(d) ?? 'yok';
 export class Atolye {
   readonly b: SenaryoBaglami;
   readonly bugun = new Date().toISOString().slice(0, 10);
-  constructor(b: SenaryoBaglami) { this.b = b; }
+  // Tohumun kodu üç heceliktir (1000 seçenek): yirmi senaryoda aynı sırada iki kod çakışabilir ve iş 409 ile durur; bu yüzden kod kendi ekini taşır.
+  private readonly ek: string;
+  private sira = 0;
+  constructor(b: SenaryoBaglami) {
+    this.b = b;
+    this.ek = b.rastgele.aralik(0, 36 ** 5 - 1).toString(36).toUpperCase().padStart(5, '0');
+  }
 
-  kod(tur: string): string { return kod(this.b, tur); }
+  kod(tur: string): string {
+    this.sira += 1;
+    return `BNZ-${tur.toUpperCase()}-${this.ek}${String(this.sira)}`;
+  }
 
   async tamam(rol: Hesap, ad: string, yontem: Yontem, yol: string, govde?: unknown): Promise<unknown> {
     const c = await this.b.bekle(rol, ad, yontem, yol, 200, govde);
@@ -64,11 +73,12 @@ export class Atolye {
   // Beklenen sayı koddan değil karardan yazılır; `kaynak` kart numarası ya da elle hesaptır ve kayda geçer.
   async sayilar(rol: Hesap, ad: string, kaynak: string, beklenen: Sayilar, oku: () => Promise<Sayilar>): Promise<void> {
     const gecti = await this.b.adim(rol, ad, async () => {
-      const g = await oku();
+      // Yalnız okuma hatası yinelenir: yanlış sayı ikinci okumada düzelse de ilk seferde düşer (KURGU T25).
+      const g = await oku().catch(() => oku());
       const sirali = (s: Sayilar): string => Object.keys(beklenen).map((k) => `${k} ${String(s[k])}`).join(', ');
       const ayni = Object.keys(beklenen).every((k) => Object.is(beklenen[k], g[k]));
       return { beklenen: sirali(beklenen), gelen: sirali(g), ileti: kaynak, ...(ayni ? {} : { sonuc: 'dustu' as const }) };
-    }, { tekrarlanabilir: true });
+    });
     if (!gecti) throw new Durdu(ad);
   }
 
@@ -318,6 +328,27 @@ export class Atolye {
   async karar(kayitId: number, karar: 'hurda' | 'rework' | 'kabul' | 'red'): Promise<unknown> {
     return this.tamam(KALITE, `hatalı parça kararı: ${karar}`, 'POST', `/api/kalite-merkezi/hatali/${String(kayitId)}/karar`,
       { karar, ncrKimlik: this.kod('ncr').toLowerCase(), ciddiyet: 'Minör', not: null });
+  }
+
+  // Rework kararının açtığı iki adım planlamadan tezgâh ister: rework'ün kendisi ve hatalı operasyonun tekrarı. Parça kola ayrıldıysa
+  // adımlar kolun emrindedir; dönen emir adımların durduğu emirdir.
+  async reworkPlanla(e: Emir, kayitId: number, ist: Istasyon): Promise<{ emir: Emir; rework: IsEmri; tekrar: IsEmri }> {
+    const kayit = liste(await this.oku(PLANLAMA, `/api/hatali-parcalar?emirId=${String(e.id)}`), 'kayitlar').find((x) => alan(x, 'id') === kayitId);
+    const emirId = sayi(kayit, 'hedefEmir', 'id'), reworkId = sayi(kayit, 'reworkIsEmriId');
+    const yol = `/api/adimli-emirler/${String(emirId)}`;
+    const oku = async (): Promise<unknown> => this.tamam(PLANLAMA, 'rework adımlarını oku', 'GET', yol);
+    const adimlar = (g: unknown): unknown[] => liste(g, 'emir', 'isEmirleri').slice().sort((x, y) => sayi(x, 'sira') - sayi(y, 'sira'));
+    const once = await oku();
+    const sira = adimlar(once).findIndex((x) => alan(x, 'id') === reworkId);
+    const tekrar = adimlar(once)[sira + 1];
+    const kaynak = { tur: 'makine', id: ist.makineId };
+    const tip = sayi(liste(await this.oku(PLANLAMA, '/api/rota/secenekler'), 'operasyonTipleri').find((x) => alan(x, 'kod') === 'FRZ'), 'id');
+    await this.tamam(PLANLAMA, 'rework adımını planla', 'POST', `${yol}/is-emirleri/${String(reworkId)}/rework-adimi`,
+      { ad: 'Rework', operasyonTipiId: tip, kaynak, ayarSuresiDk: '10', birimSureDk: '1', terminGun: null, aciklama: null, surum: sayi(once, 'emir', 'surum') });
+    await this.tamam(PLANLAMA, 'tekrar adımına tezgâh ver', 'POST', `${yol}/adim-kaynagi`, { opNo: sayi(tekrar, 'opNo'), kaynak, surum: sayi(await oku(), 'emir', 'surum') });
+    const isler = [{ id: reworkId, opNo: sayi(adimlar(once)[sira], 'opNo'), ist }, { id: sayi(tekrar, 'id'), opNo: sayi(tekrar, 'opNo'), ist }] as const;
+    await this.yayinla(isler);
+    return { emir: { ...e, id: emirId, no: String(alan(once, 'emir', 'emirNo')) }, rework: isler[0], tekrar: isler[1] };
   }
 
   async firmaAc(rol: Hesap, ek: Record<string, unknown>): Promise<number> {

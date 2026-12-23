@@ -23,6 +23,13 @@ describe('hata atölyesi', () => {
     assert.match(s.dusen.join(), /^OP 10: \+3 sağlam: 200 .*Malzeme istasyonda yok/);
     assert.equal(sonrasi, false);
   });
+  // KURGU T25: yanlış sayı ikinci okumada düzelse de "ara sıra" sayılmaz; yalnız okunamayan sayı yeniden okunur.
+  it('ilk okumada yanlış sayı düşer; okuma hatası bir kez yinelenir', async () => {
+    const oku = (ilk: () => Promise<{ n: number }>) => { let i = 0; return (): Promise<{ n: number }> => ((i += 1) === 1 ? ilk() : Promise.resolve({ n: 1 })); };
+    assert.match((await kos((a) => a.sayilar(DEPO, 'sayı', 'x', { n: 1 }, oku(() => Promise.resolve({ n: 2 }))))).dusen.join(), /^sayı: n 2/);
+    const s = await kos((a) => a.sayilar(DEPO, 'sayı', 'x', { n: 1 }, oku(() => Promise.reject(new Error('503')))));
+    assert.deepEqual(s.adimlar.map((x) => x.sonuc), ['gecti']);
+  });
   it('kurulumda düşen adım yarıda bırakır; senaryonun kendi yanlışı yutulmaz', async () => {
     const s = await kos(async (a) => { await a.tamam(DEPO, 'ilk', 'POST', '/api/x', {}); await a.tamam(OPERATOR, 'ikinci', 'GET', '/api/y'); }, { yanit: () => reddet(500, 'x') });
     assert.deepEqual(s.adimlar.map((x) => [x.adim, x.sonuc]), [['ilk', 'dustu']]);

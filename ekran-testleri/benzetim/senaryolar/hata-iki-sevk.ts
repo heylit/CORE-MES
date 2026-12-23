@@ -20,9 +20,11 @@ export default senaryo({
     const yol = `/api/stok/depo-sevk/${String(kalem)}/cikis`;
     const gecti = await b.adim(DEPO, 'iki kişi aynı anda çıkarır', async () => {
       const c = await Promise.all([DEPO, MUDUR].map((r) => b.rol(r).istek('POST', yol)));
+      // Neden de aranır: "stokta yok" reddi, sipariş dışı malı olan depoda çift çıkışı durdurmaz.
+      const neden = c.filter((x) => x.durum === 409).map((x) => String(alan(x.govde, 'mesaj')))[0];
       const durumlar = c.map((x) => x.durum).sort((x, y) => x - y);
-      return { yontem: 'POST', yol, beklenen: '200, 409', gelen: durumlar.join(', '), ileti: JSON.stringify(c.map((x) => x.govde)).slice(0, 400),
-        ...(durumlar[0] === 200 && durumlar[1] === 409 ? {} : { sonuc: 'dustu' as const }) };
+      return { yontem: 'POST', yol, beklenen: '200, 409 (son çıkışı yapılmış)', gelen: `${durumlar.join(', ')}${neden === undefined ? '' : ` (${neden})`}`, ileti: JSON.stringify(c.map((x) => x.govde)).slice(0, 400),
+        ...(durumlar[0] === 200 && durumlar[1] === 409 && neden !== undefined && /son çıkışı yapılmış/.test(neden) ? {} : { sonuc: 'dustu' as const }) };
     });
     if (!gecti) throw new Durdu('iki sevk');
     await a.sayilar(DEPO, 'Y4: mal bir kez çıkar', 'elle hesap: 10 üretildi, 10 sevk', { depoda: 0, sevk: 10, yolda: 0 }, async () => {
