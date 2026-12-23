@@ -29,7 +29,12 @@ export class EmirSayfasi {
       const s = basliklar.findIndex((b) => b.startsWith(ad));
       const op = basliklar.findIndex((b) => b.startsWith('OP'));
       const satir = [...t.querySelectorAll('tbody tr')].find((r) => (r.children[op]?.textContent ?? '').trim() === no);
-      return s < 0 || op < 0 || satir === undefined ? null : satir.children[s]?.textContent?.trim() ?? null;
+      const hucre = satir?.children[s];
+      if (s < 0 || op < 0 || hucre === undefined) return null;
+      // Hücrede sayıdan sonra not da durabilir ("3" ve "3 kalitede"); sayı ilk yazıdır.
+      const yazilar = document.createTreeWalker(hucre, NodeFilter.SHOW_TEXT);
+      while (yazilar.nextNode() !== null) { const y = yazilar.currentNode.textContent?.trim() ?? ''; if (y !== '') return y; }
+      return '';
     }, [String(opNo), sutun] as const);
     if (metin === null) throw new EskimisSenaryo(`Emir sayfasında OP ${String(opNo)} "${sutun}" yok`);
     const m = /-?\d+/.exec(metin.replace(/\./g, ''));
