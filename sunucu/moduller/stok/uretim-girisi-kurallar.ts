@@ -15,6 +15,17 @@ export const GELEN_FARKLI = 'geleni önceki operasyonun sağlamından farklı (k
 
 export const islenen = (a: Adim): number => (a.fason ? Math.max(a.giden ?? 0, (a.saglam ?? 0) + (a.hurda ?? 0)) : (a.saglam ?? 0) + (a.hurda ?? 0) + (a.ayrilan ?? 0));
 const kayip = (a: Adim): number => (a.hurda ?? 0) + (a.fason ? 0 : a.ayrilan ?? 0);
+export const DONUS_YETKISI = 'Fason dönüşü yazmak için mal kabul ya da fason dönüşü yetkisi gerekir.';
+export const DONUS_KART_YOK = 'Bu işten dönecek kart bulunamadı.';
+export const DONUS_SATIR_SEC = 'Dönüşün hizmet siparişi satırını seçin.';
+export const DONUS_FARKLI_KART = "Siparişin işlediği parça dönenden farklı; dönüşü Mal kabul'den girin.";
+export const DONUS_SIPARISSIZ = 'Bu işin açık hizmet siparişi yok; dönüş "Sipariş bağı bekliyor" listesine düşer.';
+export const DONUS_BELGESI_BUGUN = 'Dönüş seçilen güne, mal kabul belgesi ve stok hareketi bugüne yazılır.';
+const sadeSayi = (m: string): string => (m.includes('.') ? m.replace(/0+$/, '').replace(/\.$/, '') : m).replace('.', ',');
+interface HizmetSatiri { siparisNo: string; kalanMiktar: string; birim: string }
+export const donusSiparisi = (s: HizmetSatiri): string => `${s.siparisNo} (kalan ${sadeSayi(s.kalanMiktar)} ${s.birim})`;
+export const donusSiparisAsimi = (s: HizmetSatiri, donen: string): string =>
+  `${s.siparisNo} siparişinde ${sadeSayi(s.kalanMiktar)} ${s.birim} kaldı, dönen ${sadeSayi(donen)} ${s.birim}; Mal kabul'den girin.`;
 // Önünde bekleyen: üretimde sayılmamış, fasonda gönderilmemiş parça.
 export const kalan = (a: Adim): number | null => (a.gelen === null ? null : a.gelen - (a.fason ? a.giden ?? 0 : islenen(a)));
 export const firmada = (a: Adim): number => (a.fason ? Math.max(0, (a.giden ?? 0) - (a.saglam ?? 0) - (a.hurda ?? 0)) : 0);

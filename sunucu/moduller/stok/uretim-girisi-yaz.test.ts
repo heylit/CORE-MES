@@ -586,6 +586,39 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     assert.deepEqual(d, { adet: 5, gun });
   });
 
+  test('K20 (H5): sonraki operasyondan düşen adet önceki operasyonun artışını karşılamaz; o artış yeni üretimdir, hammadde düşer', async () => {
+    const e = await kur({ sayilan: [80, 60] });
+    const hammadde = async () => (await o().sahip.tek<{ m: number }>(
+      'SELECT COALESCE(sum(b.miktar), 0)::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NULL', [e.ist[0], hm]))!.m;
+    const once = await hammadde();
+    const r = await kaydet(govde([sag(e.ie[1]!, 60, 50), sag(e.ie[0]!, 80, 90)]));
+    assert.equal(r.durum, 200, r.ham);
+    assert.deepEqual((await sayilar(e.id)).map((x) => x[1]), [90, 50]);
+    assert.equal(Math.round((once - await hammadde()) * 1000), 1000);
+  });
+
+  test('K21 (H6): istasyonu kapsamı dışında olan kişi sağlamı hurdaya geçiremez', async () => {
+    const e = await kur({ sayilan: [80] });
+    const baska = await no("INSERT INTO is_merkezi (kod, ad) VALUES ('ORNKPS', 'ORN başka merkez') RETURNING id");
+    await kisiEkle('kapsamli', 'uretim_muduru');
+    const g = govde([{ isEmriId: e.ie[0]!, saglam: { eski: 80, yeni: 75 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden });
+    assert.equal((await kontrol(g, 'kapsamli')).durum, 200);
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisiler.get('kapsamli'), baska]);
+    await reddedilir(g, 403, /iş merkezinde çalışma yetkiniz yok/, 'kapsamli');
+  });
+
+  test('K21 (H7): yer değiştirmenin günü operasyonun başlangıcından önceyse başlangıç öne çekilir ve eskisi kayıtta durur', async () => {
+    const e = await kur({ sayilan: [80] });
+    const gun = (await o().sahip.tek<{ g: string }>("SELECT ((now() AT TIME ZONE 'Europe/Istanbul')::date - 1)::text AS g"))!.g;
+    const baslama = async () => (await o().sahip.tek<{ b: Date; gun: string }>("SELECT baslama AS b, (baslama AT TIME ZONE 'Europe/Istanbul')::date::text AS gun FROM uretim_emirleri_is_emri WHERE id = $1", [e.ie[0]]))!;
+    const once = await baslama();
+    const r = await kaydet(govde([{ isEmriId: e.ie[0]!, saglam: { eski: 80, yeni: 75 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden, tarih: gun }));
+    assert.equal(r.durum, 200, r.ham);
+    assert.equal((await baslama()).gun, gun);
+    const kayit = await o().sahip.tek<{ c: Date }>("SELECT one_cekilen AS c FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = $1 AND tur = 'uretim'", [e.id]);
+    assert.equal(kayit?.c.getTime(), once.b.getTime());
+  });
+
   test('öneri yalnız yazılabilen hücrededir', async () => {
     const e = await kur({ sayilan: [90, 74], biten: 2 });
     const oneri = async () => { const x = (await oplar(e.id))[1]!; return [x.kilit === null, x.sorun?.tur, x.sorun?.oneri]; };

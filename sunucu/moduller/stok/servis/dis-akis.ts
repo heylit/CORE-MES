@@ -11,7 +11,7 @@ import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { sevkEdilecekKalemler } from '../../siparisler/disari.ts';
 import { acikUrunSevkliEmirler, depoBekleyenleri, depoCikisiniGeriAl, depoCikisiYaz, depoKabuluYaz, depoKalemiAl, hareketsizFasonAdimi, kalemlerinSatirlariniKilitle, urunKalemininEmri } from '../../sevkiyat/disari.ts';
 import type { DepoKalemi, FasonSevkiOlayi, UrunSevkiOlayi, UrunSevkSatiri } from '../../sevkiyat/disari.ts';
-import { dogrudanSevkHedefi, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
+import { dogrudanSevkHedefi, firmadaYetmez, emirDurumlari, fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidisiDogrudan, fasonYoluOku, fasonEmriniKilitle, fasonHareketiOzeti, fasonIsEmirleri, isEmriOzeti, isEmriOzetleri, sevkIcinEmriKilitle, uretimEmriOzeti, emirNolari } from '../../uretim-emirleri/disari.ts';
 import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../uretim-emirleri/disari.ts';
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
@@ -495,7 +495,7 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
 // yarı parça adımın statüsüne çevrilir. Girdisiz rotada emrin ürünü olduğu gibi döner. Satırın kartı dönen karttır; firmada olandan
 // fazlası gelmez, eksik firmada kalır. Dönen stok miktarı ve satırın hareketi döner.
 export async function fasonIsindenDonus(
-  db: Db, kisiId: number, d: { isEmriId: number; malzemeId: number; adet: bigint; konumId: number; alan: string; hasarAdet?: number; dogrudanSevk?: boolean },
+  db: Db, kisiId: number, d: { isEmriId: number; malzemeId: number; adet: bigint; konumId: number; alan: string; hasarAdet?: number; dogrudanSevk?: boolean; tam?: { an: string } },
 ): Promise<{ miktar: bigint; hareketId: number; adet: bigint; lotsuzKart: number | null }> {
   const is = await isEmriOzeti(db, d.isEmriId);
   if (!is || is.kaynak?.tur !== 'fason') throw dogrulama('Fason işi bulunamadı.', `${d.alan}.fasonIsi`);
@@ -524,13 +524,14 @@ export async function fasonIsindenDonus(
     const acik = (o?.gonderilen ?? 0) - (o?.donen ?? 0) - (o?.hurda ?? 0);
     throw dogrulama(acik > 0 ? FASON_DONUS_PARCA_GITMEDI : FASON_DONUS_HEPSI_DONDU, `${d.alan}.fasonIsi`);
   }
+  if (d.tam !== undefined && adet < d.adet) throw cakisma(firmadaYetmez(Number(adet / 1000n)));
   // 3708: kaynağında muayeneli fasonda dönüş yalnız adet ve hasar kontrolüyle girer: parça gittiği kaliteyle, serbest ya da şartlı girer
   // (karantina ve GKK yok).
   const yol = await fasonYoluOku(db, is.uretimEmriId, d.isEmriId);
   const hasar = d.hasarAdet ?? 0;
   if (yol.malKabul !== 'adet-hasar' && hasar > 0) throw dogrulama('Hasar adedi yalnız kaynağında muayeneli fason dönüşünde girilir.', `${d.alan}.fasonIsi.hasarAdet`);
   const gkkli = yol.malKabul !== 'adet-hasar';
-  await fasonDonusuKaydet(db, kisiId, is.uretimEmriId, d.isEmriId, Number(adet / 1000n), hasar);
+  await fasonDonusuKaydet(db, kisiId, is.uretimEmriId, d.isEmriId, Number(adet / 1000n), hasar, d.tam?.an);
   const t = await yariParcayiTasi(db, kisiId, plan.yari, {
     uretimEmriId: is.uretimEmriId, isEmriId: d.isEmriId, kaynaklar: konumlar, hedef: d.konumId, miktar: adetMiktari(adet, plan.yari.birim), aciklama,
     ...(gkkli ? { hedefKalite: 'karar_bekliyor' as const } : {}), dogrudanSevk: d.dogrudanSevk === true,
@@ -808,7 +809,7 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
     }
   });
 }
-async function gidisHedefi(db: Db, olay: FasonGidisiDuzeltildiOlayi): Promise<number> {
+export async function gidisHedefi(db: Db, olay: Pick<FasonGidisiDuzeltildiOlayi, 'hedefKonumId' | 'oncekiIsEmriId'>): Promise<number> {
   if (olay.hedefKonumId !== null) {
     const k = await aktifKonum(db, olay.hedefKonumId, 'hedefKonumId');
     if (k.tur === 'yolda' || k.tur === 'fason' || (await sorgular.konumFirmasi(db, k.id)) !== null) throw dogrulama(FASON_TERS_HEDEF_FIRMA, 'hedefKonumId');

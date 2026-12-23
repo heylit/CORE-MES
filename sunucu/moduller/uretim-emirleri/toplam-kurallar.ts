@@ -1,23 +1,63 @@
+import type { FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import type { ToplamTuru } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { GirisBagi } from './uretim-girisi-okumasi.ts';
 
 // 4770 D2: üretim girişi tablosunda yazılan doğru toplamın saf kuralları.
 
-export const TOPLAM_FASON = 'Fason giden ve dönen buradan yazılmaz; fason ekranından girilir.';
+export const TOPLAM_FASON_FIRMASIZ = 'Fason firması seçilmemiş.';
+export const TOPLAM_FASON_BITTI = 'Fason operasyonu kapanmış; gideni ve döneni değiştirilmez.';
+export const TOPLAM_FASON_DONMEZ = 'Parça buradan doğrudan sonraki firmaya gidiyor; atölyeye dönüş yazılmaz.';
+export const TOPLAM_FASON_HASARLI = 'Hatalı kararını kalite kontrol verir; hasarlı adet buradan girilmez.';
 export const TOPLAM_SMARTES = "Bu operasyonu SmartES sayar; toplamı CORE'dan değiştirilmez.";
 export const TOPLAM_KONTROL = 'Kontrol operasyonunun adedi kalite kararıyla yazılır.';
 export const TOPLAM_ISTASYONSUZ = 'İstasyonu atanmamış operasyona üretim girilmez; önce operasyonun kaynağını seçin.';
 export const TOPLAM_KOL = 'Bölünmüş emrin kolu; adedi buradan değiştirilmez.';
 export const TOPLAM_DAL = 'Dallı rotada adet buradan değiştirilmez.';
 export const TOPLAM_BIRLESME = 'Kolların birleştiği operasyon; adedi buradan değiştirilmez.';
-export function toplamKilidi(a: { fason: boolean; smartes: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; birlesme: boolean }): string | null {
+export function toplamKilidi(a: { fason: boolean; smartes: boolean; kontrol: boolean; istasyonId: number | null; bag: GirisBagi; kol: boolean; birlesme: boolean; bitmis: boolean; firmasiz: boolean }): string | null {
   if (a.kol) return TOPLAM_KOL;
-  if (a.fason) return TOPLAM_FASON;
-  if (a.smartes) return TOPLAM_SMARTES;
-  if (a.kontrol) return TOPLAM_KONTROL;
+  if (!a.fason && a.smartes) return TOPLAM_SMARTES;
+  if (!a.fason && a.kontrol) return TOPLAM_KONTROL;
   if (a.bag === 'dal') return TOPLAM_DAL;
   if (a.birlesme) return TOPLAM_BIRLESME;
+  if (a.fason) return a.firmasiz ? TOPLAM_FASON_FIRMASIZ : a.bitmis ? TOPLAM_FASON_BITTI : null;
   return a.istasyonId === null ? TOPLAM_ISTASYONSUZ : null;
+}
+
+// Fasonda dönenin ve hasarlının kendi kilidi: parçası dönmeyen işte ikisi de, dönüşte kararı kalitenin verdiği işte hasarlı yazılmaz.
+export function donusKilitleri(yol: FasonYolu): { saglam: string | null; hurda: string | null } {
+  if (yol.kapanis !== 'donus') return { saglam: TOPLAM_FASON_DONMEZ, hurda: TOPLAM_FASON_DONMEZ };
+  return { saglam: null, hurda: yol.malKabul === 'adet-hasar' ? null : TOPLAM_FASON_HASARLI };
+}
+
+export const TOPLAM_GIDEN_FASONSUZ = 'Giden yalnız fason operasyonunda yazılır.';
+export const TOPLAM_DONEN_AZALMAZ = 'Dönen adet azaltılamaz.';
+export const TOPLAM_DONUS_KALICI = 'Fason dönüşü sonradan azaltılamaz.';
+export const TOPLAM_YALNIZ_HASARLI = 'Hasarlı adet dönen sağlamla birlikte yazılır.';
+export const TOPLAM_DONUS_ERKEN = 'Dönüş, fasona ilk gidişten önceki bir güne yazılamaz.';
+export const FASON_KAPATMA_YETKISI = 'fasonu kapatma yetkiniz yok.';
+export const gidenSiniri = (kalan: number): string => (kalan <= 0 ? 'Önceki operasyondan gelenin hepsi gönderilmiş; fazlası gönderilemez.' : `Önceki operasyondan en çok ${String(kalan)} adet daha gönderilebilir.`);
+export const gidenEnAz = (firmada: number, enAz: number): string => `Firmada ${String(firmada)} adet kaldı; giden en az ${String(enAz)} yazılabilir.`;
+export const firmadaYetmez = (firmada: number): string => `Firmada ${String(firmada)} adet var; fazlasını Mal kabul'den girin.`;
+export const gidenBulunamadi = (adet: number): string => `Gidecek parçanın ${String(adet)} adedi önceki istasyonda ve depoda bulunamadı; stoksuz gidiş Üretim akışı'ndan yazılır.`;
+export const kontrolEklenir = (opNo: number, ad: string): string => `Gidişle rotaya OP ${String(opNo)} ${ad} eklenir.`;
+export const TOPLAM_SEVKIYAT = 'Sevkiyatta teslimat bekleyen kalem açılır.';
+export const kalitedeBekler = (opNo: number): string => `OP ${String(opNo)}: dönen parça kalite kararı bekler; operasyon kararla kapanır.`;
+// Fasonun ardındaki operasyona parça, fason kapanınca ya da kalite kabul edince girer.
+export const fasonArdiKapali = (opNo: number, karantina: boolean): string => (karantina ? `OP ${String(opNo)} kalite kararı bekliyor.` : `OP ${String(opNo)} kapanınca yazılır.`);
+
+// Gidenin azalışı en yeni gidişten geriye dağılır; düzeltilmiş gidişin yalnız kalanı azalır.
+export interface AzaltilacakGidis { hareketId: number; net: number }
+export function gidisAzalisi(gidisler: readonly AzaltilacakGidis[], azalis: number): { hareketId: number; eski: number; yeni: number }[] {
+  const sonuc: { hareketId: number; eski: number; yeni: number }[] = [];
+  let kalan = azalis;
+  for (const g of gidisler) {
+    const pay = Math.min(kalan, g.net);
+    if (pay <= 0) continue;
+    sonuc.push({ hareketId: g.hareketId, eski: g.net, yeni: g.net - pay });
+    kalan -= pay;
+  }
+  return sonuc;
 }
 
 export const TOPLAM_DEGISTI = 'Bu arada değişti; yeni sayılara bakıp yeniden deneyin.';

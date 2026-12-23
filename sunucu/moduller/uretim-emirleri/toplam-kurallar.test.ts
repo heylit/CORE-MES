@@ -1,19 +1,39 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  TOPLAM_BIRLESME, TOPLAM_DAL, TOPLAM_FASON, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, TOPLAM_SMARTES, adimYolu, azalisiDagit, enAzToplam, toplamKilidi, tasinanPaylar, yeniEngeller,
+  TOPLAM_BIRLESME, TOPLAM_DAL, TOPLAM_FASON_BITTI, TOPLAM_FASON_DONMEZ, TOPLAM_FASON_FIRMASIZ, TOPLAM_FASON_HASARLI, TOPLAM_ISTASYONSUZ, TOPLAM_KOL, TOPLAM_KONTROL, TOPLAM_SMARTES, adimYolu, azalisiDagit,
+  donusKilitleri, enAzToplam, gidisAzalisi, toplamKilidi, tasinanPaylar, yeniEngeller,
 } from './toplam-kurallar.ts';
 
 // 4770 D2: doğru toplamı yazmanın saf kuralları.
 describe('4770 D2 toplam kuralları', () => {
-  const acik = { fason: false, smartes: false, kontrol: false, istasyonId: 1, bag: 'onceki' as const, kol: false, birlesme: false };
+  const acik = { fason: false, smartes: false, kontrol: false, istasyonId: 1, bag: 'onceki' as const, kol: false, birlesme: false, bitmis: false, firmasiz: false };
 
   test('K19c: kilitli hücre nedenini yazar; CORE operasyonu açıktır', () => {
     assert.equal(toplamKilidi(acik), null);
     for (const [ek, neden] of [
-      [{ kol: true }, TOPLAM_KOL], [{ fason: true, istasyonId: null }, TOPLAM_FASON], [{ smartes: true }, TOPLAM_SMARTES], [{ kontrol: true, istasyonId: null }, TOPLAM_KONTROL],
+      [{ kol: true }, TOPLAM_KOL], [{ smartes: true }, TOPLAM_SMARTES], [{ kontrol: true, istasyonId: null }, TOPLAM_KONTROL],
       [{ bag: 'dal' as const }, TOPLAM_DAL], [{ birlesme: true }, TOPLAM_BIRLESME], [{ istasyonId: null }, TOPLAM_ISTASYONSUZ],
     ] as const) assert.equal(toplamKilidi({ ...acik, ...ek }), neden);
+    assert.equal(toplamKilidi({ ...acik, bitmis: true }), null, 'bitmiş üretim operasyonu yazılır');
+  });
+
+  test('K25e, K26a, K28f: fason açıktır; firmasız, bitmiş, kol ve dalda kilitlidir, dönen ve hasarlının kendi kilidi vardır', () => {
+    const fason = { ...acik, fason: true, istasyonId: null };
+    assert.equal(toplamKilidi(fason), null);
+    for (const [ek, neden] of [
+      [{ firmasiz: true }, TOPLAM_FASON_FIRMASIZ], [{ bitmis: true }, TOPLAM_FASON_BITTI], [{ kol: true }, TOPLAM_KOL], [{ bag: 'dal' as const }, TOPLAM_DAL], [{ birlesme: true }, TOPLAM_BIRLESME],
+    ] as const) assert.equal(toplamKilidi({ ...fason, ...ek }), neden);
+    const yol = { konanAdim: null, dogrudanSonrakiFirmaya: false, donusPayi: true };
+    assert.deepEqual(donusKilitleri({ ...yol, kapanis: 'donus', malKabul: 'adet-hasar' }), { saglam: null, hurda: null });
+    assert.deepEqual(donusKilitleri({ ...yol, kapanis: 'donus', malKabul: 'gkk' }), { saglam: null, hurda: TOPLAM_FASON_HASARLI });
+    assert.deepEqual(donusKilitleri({ ...yol, kapanis: 'aktarim', malKabul: 'adet-hasar' }), { saglam: TOPLAM_FASON_DONMEZ, hurda: TOPLAM_FASON_DONMEZ });
+  });
+
+  test('K25a: giden en yeni gidişten geriye azalır, sıfırlanmış gidiş atlanır', () => {
+    const l = [{ hareketId: 3, net: 4 }, { hareketId: 2, net: 0 }, { hareketId: 1, net: 10 }];
+    assert.deepEqual(gidisAzalisi(l, 3), [{ hareketId: 3, eski: 4, yeni: 1 }]);
+    assert.deepEqual(gidisAzalisi(l, 6), [{ hareketId: 3, eski: 4, yeni: 0 }, { hareketId: 1, eski: 10, yeni: 8 }]);
   });
 
   test('K20: azalma en yeni kayıttan geriye dağılır, düzeltilemeyen ve sıfırlanmış kayıt atlanır', () => {

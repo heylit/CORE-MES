@@ -175,7 +175,7 @@ export interface UretimEmriGirdisi {
 }
 
 // Dışa açık komut işlemi kendisi arar: üst modülün ucunda aranan işlem bu komutun işlemi değildir.
-function islemDenetle(kullanici: Kullanici, islemler: readonly Islem[]): number {
+export function islemDenetle(kullanici: Kullanici, islemler: readonly Islem[]): number {
   if (!islemler.some((i) => islemVarMi(kullanici, i))) throw yetkiYok();
   return kullanici.id;
 }
@@ -1454,7 +1454,7 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
 }
 
 // 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
-async function emrinFasonYolu(
+export async function emrinFasonYolu(
   db: Db, model: KontrolModeli, hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, sonraki: IsEmriSatiri | undefined,
 ): Promise<FasonYolu> {
   if (model === 'eski') return fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki));
@@ -1780,9 +1780,9 @@ export async function dogrudanSevkHedefi(db: Db, emirId: number, isEmriId: numbe
 export const fasonGidisiDogrudan = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; kaynakKonumId: number }) =>
   fasonGidisiKaydet(db, kisiId, g.uretimEmriId, g.isEmriId, g.adet, null, { kaynakKonumId: g.kaynakKonumId });
 
-async function fasonGidisiKaydet(
+export async function fasonGidisiKaydet(
   db: Db, kisiId: number, emirId: number, isEmriId: number, adet: number, sevkKalemiId: number | null, dogrudanSevk?: FasonHareketiOlayi['dogrudanSevk'],
-  elle?: { engelOnayi: boolean },
+  elle?: { engelOnayi: boolean }, gecmis: { an?: string; geriyeDonuk?: boolean } = {},
 ): Promise<{ hareketId: number; tasinamayan: number | null }> {
   await s.ustleriPaylas(db, emirId);
   const { e, isEmri, hepsi, durum, oncekiIsEmriId } = await fasonBaglami(db, emirId, isEmriId);
@@ -1806,7 +1806,7 @@ async function fasonGidisiKaydet(
   // 1208: GKK'sız açılmış emir ilk gidişte otomatik GKK'sını alır (adım bitmemiş, arkası başlamamış).
   await otomatikGkkKoy(db, kisiId, emirId);
   if (isEmri.durum === 'bekliyor') await kolAdimiBaslarMi(db, e, isEmri, kisiId);
-  const an = await s.anAl(db);
+  const an = gecmis.an ?? await s.anAl(db);
   // İlk gidiş fason iş emrini başlatır.
   if (isEmri.durum === 'bekliyor') {
     await s.isEmriBaslat(db, isEmriId, an);
@@ -1816,7 +1816,7 @@ async function fasonGidisiKaydet(
   const statuFasonu = rotaKontrollu(e.kontrolModeli) ? disKontrolunFasonu(hepsi, isEmri) : undefined;
   const olay: FasonHareketiOlayi = {
     hareketId, oncekiIsEmriId, kisiId, sevkKalemiId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }), ...(statuFasonu === undefined ? {} : { statuOpNo: statuFasonu.opNo }),
-    ...(asim > 0 ? { asimEksi: asim } : {}),
+    ...(asim > 0 ? { asimEksi: asim } : {}), ...(gecmis.geriyeDonuk === true ? { geriyeDonuk: true } : {}),
   };
   await fasonHareketiBildir(db, olay);
   for (const g of engeller) {
@@ -1935,7 +1935,7 @@ export async function muayeneBelgeDosyasi(db: Db, emirId: number, isEmriId: numb
 
 // Fason dönüşü mal kabulden girer (kullanıcı kararı 15.10, B): stok, mal kabul yetkisiyle dönüş kaydını bu yoldan yazar; adet sınırı
 // burada denetlenir, hurda stok dinleyicisiyle firmadan düşer.
-export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, isEmriId: number, saglamAdet: number, hurdaAdet: number): Promise<{ hareketId: number }> {
+export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, isEmriId: number, saglamAdet: number, hurdaAdet: number, an?: string): Promise<{ hareketId: number }> {
   const { isEmri, durum, oncekiIsEmriId, yol } = await fasonBaglami(db, emirId, isEmriId, true);
   // 3708: sonraki adımı fason olan kaynağında muayene ve kontrolsüz seçimde parça TMI'ye dönmez; adım aktarımla kapanır.
   const yolIhlali = donusYoluIhlali(yol);
@@ -1951,7 +1951,7 @@ export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, 
   }
   const ihlal = fasonDonusIhlali(durum, saglamAdet, hurdaAdet);
   if (ihlal !== null) throw cakisma(ihlal);
-  const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'donus', adet: saglamAdet, hurdaAdet, kisiId, an: await s.anAl(db) });
+  const hareketId = await s.fasonHareketiEkle(db, { isEmriId, yon: 'donus', adet: saglamAdet, hurdaAdet, kisiId, an: an ?? await s.anAl(db) });
   await fasonHareketiBildir(db, { hareketId, oncekiIsEmriId, kisiId, sevkKalemiId: null });
   await fasonKarnesiniYaz(db, isEmri);
   return { hareketId };

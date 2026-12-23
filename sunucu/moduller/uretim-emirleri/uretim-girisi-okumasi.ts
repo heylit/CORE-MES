@@ -1,9 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimaGiren, emirdenGiren, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
-import { toplamKilidi } from './toplam-kurallar.ts';
+import { donusKilitleri, toplamKilidi } from './toplam-kurallar.ts';
 import { adimSayimKayitlari, smartesBagliAdimIdleri, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
 
 // 4770: üretim girişi tablosunun emir ve adım okuması. Açık emirler ile bitmiş, kapanışı onaylanmamış emirler; üst kayıt gelmez (partileri
@@ -75,6 +75,7 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
         kilit: toplamKilidi({
           fason: fasonMu(i), smartes: bagli.has(i.id), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(i.opNo),
+          bitmis: i.durum === 'tamam', firmasiz: i.fasonFirmasiz,
         }),
         ayrilan: fasonMu(i) || x === undefined ? null : adimTuketimi(x) - x.saglam - x.hurda + x.red,
       });
@@ -85,6 +86,19 @@ export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | n
   }
   return sonuc.sort((a, b) => b.id - a.id);
 }
+
+// Verilen emirlerin fason adımlarında dönen ve hasarlı hücresinin kendi kilidi; yalnız ekrandaki sayfa için sorulur.
+export async function donusHucresiKilitleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, ReturnType<typeof donusKilitleri>>> {
+  const hepsi = grupla(await s.isEmirleriGetir(db, [...emirIdleri]), (i) => i.uretimEmriId);
+  const sonuc = new Map<number, ReturnType<typeof donusKilitleri>>();
+  for (const e of await s.ustEmirlerBul(db, [...emirIdleri])) {
+    const adimlar = hepsi.get(e.id) ?? [];
+    for (const i of adimlar.filter(fasonMu)) sonuc.set(i.id, donusKilitleri(await fasonunYolu(db, e.kontrolModeli, adimlar, i)));
+  }
+  return sonuc;
+}
+export const fasonunYolu = (db: Db, model: Parameters<typeof emrinFasonYolu>[1], hepsi: readonly Adim[], i: Adim): ReturnType<typeof emrinFasonYolu> =>
+  emrinFasonYolu(db, model, hepsi, i, hepsi.filter((a) => a.sira > i.sira && a.tur === 'rota').sort((a, b) => a.sira - b.sira)[0]);
 
 export interface GirisKayitlari {
   emirNo: string; opNo: number; ad: string; sayimlar: AdimSayimKaydi[];

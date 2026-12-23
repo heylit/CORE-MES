@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { ELLE_NEDEN_EN_COK } from './elle-hareket.ts';
-import { TOPLAM_TURLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUNLARI, URETIM_GIRISI_SUZGECLERI } from './uretim-girisi-sabitleri.ts';
+import { HUCRE_TURLERI, URETIM_GIRISI_ARAMA_SINIRI, URETIM_GIRISI_SORUNLARI, URETIM_GIRISI_SUZGECLERI } from './uretim-girisi-sabitleri.ts';
 
 // 4770: Üretim akışı > Üretim girişi. Emir ve altında operasyonları; her operasyonda gelen, giden, sağlam, hurda ve varsa tek sorun.
 // Yalnız okur. Fiyat, müşteri ve sipariş taşımaz.
@@ -45,6 +45,9 @@ export const uretimGirisiOperasyonu = z.strictObject({
   denetlenmedi: z.string().nullable(),
   // Toplamı buradan yazılamayan operasyonda neden.
   kilit: z.string().nullable(),
+  // Yalnız fasonda: dönen ya da hasarlı hücresi tek başına yazılamıyorsa neden.
+  donenKilidi: z.string().nullable(),
+  hasarliKilidi: z.string().nullable(),
 });
 export const uretimGirisiEmri = z.strictObject({
   emirId: KIMLIK,
@@ -89,9 +92,12 @@ const ADET = z.number().int('Adet tam sayı olmalı.').nonnegative('Adet eksi ol
 const toplam = z.strictObject({ eski: ADET.nullable(), yeni: ADET });
 export const URETIM_GIRISI_EN_COK_DEGISIKLIK = 200;
 export const uretimGirisiKontrolGovdesi = z.strictObject({
-  operasyonlar: z.array(z.strictObject({ isEmriId: KIMLIK, saglam: toplam.optional(), hurda: toplam.optional() })
-    .refine((o) => o.saglam !== undefined || o.hurda !== undefined, { message: 'Sağlam ya da hurda yazın.' })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
-  // Artışta zorunlu.
+  operasyonlar: z.array(z.strictObject({
+    isEmriId: KIMLIK, giden: toplam.optional(), saglam: toplam.optional(), hurda: toplam.optional(),
+    // Dönüşün hizmet siparişi satırı ve gideni azalan parçanın döneceği yer: kendiliğinden bulunamıyorsa kişi seçer (uretimGirisiSecimi).
+    siparisSatirId: KIMLIK.optional(), hedefKonumId: KIMLIK.optional(),
+  }).refine((o) => HUCRE_TURLERI.some((t) => o[t] !== undefined), { message: 'Toplam yazın.' })).min(1).max(URETIM_GIRISI_EN_COK_DEGISIKLIK),
+  // Sağlam ya da hurda artışında zorunlu; fasonda sorulmaz.
   operatorId: KIMLIK.nullable(),
   // Tesis günü; boşsa kayıt anı.
   tarih: tarihSemasi.nullable(),
@@ -105,9 +111,9 @@ export const uretimGirisiKaydetGovdesi = uretimGirisiKontrolGovdesi.safeExtend({
 export const uretimGirisiKontrolCevabi = z.strictObject({
   engeller: z.array(engel),
   uyarilar: z.array(z.string()),
-  // Azaltmada düşürülecek kayıtlar.
+  // Azaltmada düşürülecek kayıtlar (fasonda gidişler).
   dusulen: z.array(z.strictObject({
-    isEmriId: KIMLIK, tur: z.enum(TOPLAM_TURLERI), kisi: z.string(), zaman: zamanSemasi, lot: z.string().nullable(), eski: SAYI, yeni: SAYI,
+    isEmriId: KIMLIK, tur: z.enum(HUCRE_TURLERI), kisi: z.string(), zaman: zamanSemasi, lot: z.string().nullable(), eski: SAYI, yeni: SAYI,
   })),
   // Bitmişken açılıp yeniden biten operasyonlar.
   yenidenAcilan: z.array(KIMLIK),
@@ -120,11 +126,17 @@ export const uretimGirisiKontrolCevabi = z.strictObject({
   // Stokta malzeme başına net değişim (stok hareketlerinden).
   stok: z.array(z.strictObject({ emirId: KIMLIK, malzemeId: KIMLIK, malzeme: z.string(), birim: z.string(), fark: z.string() })),
 });
+// Kaydın tamamlanması için kişinin seçmesi gereken: ret cevabının ayrıntısında gelir, seçilince kontrol yeniden koşar.
+export const uretimGirisiSecimi = z.discriminatedUnion('tur', [
+  z.strictObject({ tur: z.literal('siparis'), isEmriId: KIMLIK, secenekler: z.array(z.strictObject({ id: KIMLIK, ad: z.string() })) }),
+  z.strictObject({ tur: z.literal('yer'), isEmriId: KIMLIK }),
+]);
 export const uretimGirisiKaydetCevabi = z.strictObject({ yazilan: SAYI, uyarilar: z.array(z.string()) });
 
 export type UretimGirisiKontrolGirdisi = z.output<typeof uretimGirisiKontrolGovdesi>;
 export type UretimGirisiKaydetGirdisi = z.output<typeof uretimGirisiKaydetGovdesi>;
 export type UretimGirisiKontrolCevabi = z.output<typeof uretimGirisiKontrolCevabi>;
+export type UretimGirisiSecimi = z.output<typeof uretimGirisiSecimi>;
 export type UretimGirisiKaydetCevabi = z.output<typeof uretimGirisiKaydetCevabi>;
 export type UretimGirisiSorgusu = z.output<typeof uretimGirisiSorgusu>;
 export type UretimGirisiSorunu = z.output<typeof uretimGirisiSorunu>;
