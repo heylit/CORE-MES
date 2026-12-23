@@ -57,7 +57,7 @@ export function olasiEslesme(hata: unknown): string | null {
 // kendiliğinden alınmaz; alabilen kişi "CORE'a al" ile alır (sunucu aynı kuralı ve çift sayım korumasını uygular).
 // 4605: tam ortak tablo: her bilgi ayrı sütun (Logo no, tarih, cari kodu ve adı, CORE firması...), arama, küme çipleri, sayaç ve CSV bütün
 // listede (sunucu); sütun süzgeci ve sıralama açık sayfadadır, birden çok sayfa varken ekranda söylenir.
-// 4763: `sabitKume` verilirse tablo yalnız o kümeyi gösterir, küme çipleri çizilmez (satış siparişinde eksikliler asıl listededir, burada
+// 4763: `sabitKume` verilirse tablo yalnız o kümeyi gösterir, küme çipleri çizilmez (siparişlerde eksikliler asıl listededir, burada
 // yalnız senkron öncesi durur).
 export function LogoAynaTablosu({ tur, alabilir = false, sabitKume }: { tur: LogoOtomatikAlmaTuru; alabilir?: boolean; sabitKume?: 'gecmis' }) {
   const [sayfa, sayfaYaz] = useState(1);

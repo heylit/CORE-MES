@@ -184,6 +184,8 @@ export const onayliListeCozucusu = (cozucu: servis.OnayliListeCozucusu): void =>
 export const fasonKonumuCozucusu = (cozucu: servis.FasonKonumuCozucusu): void => servis.fasonKonumuCozucusuKaydet(cozucu);
 // 4708: siparişin fason sekmesi: gidişin depodan çıkışı ve belgesi (sevkiyat), dönüşün mal kabul numarası (stok).
 export { fasonCikisCozucusuKaydet as fasonCikisCozucusu, fasonKabulCozucusuKaydet as fasonKabulCozucusu } from './siparis-fason.ts';
+// 4763: siparişin Logo'da kalmış satır sayısı (Logo tarafı; satın alma logoyu ithal etmez).
+export { logodaKalanSatirOkuyucuKaydet } from './belge-pdf.ts';
 export const planlananGidisCozucusu = (cozucu: servis.PlanlananGidisCozucusu): void => servis.planlananGidisCozucusuKaydet(cozucu);
 export const fasonDonenKartCozucusu = (cozucu: servis.FasonDonenKartCozucusu): void => servis.fasonDonenKartCozucusuKaydet(cozucu);
 // 4658 D2: fason parçası tedarikçiye gönderilmiş siparişin iş emirleri (Düzenlemeye aç durur).

@@ -80,3 +80,10 @@
 .tc-ayna-malzeme { display: grid; gap: var(--b-1); max-inline-size: 16rem; }
 .tc-ayna-malzeme-ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-ayna-malzeme small { color: var(--muted); font-size: var(--yazi-s); }
+/* 4763: listedeki Eksik hücresi: uyarı renginde, satır yüksekliğini büyütmeyen düğme; tamamlama penceresini açar. */
+.tc-ayna-eksik-dugme.tc-dugme { min-block-size: var(--b-6); padding: 0 var(--b-2); font-size: var(--yazi-s); color: var(--uyari-ink); }
+/* Dar ekranda yapışık sipariş sütunundan kalan yere sığsın diye düğme en uzun sözcük kadar daralır, metin alt satıra iner. */
+@media (max-width: 767px) {
+  .tc-ayna-eksik-dugme.tc-dugme { inline-size: min-content; padding: var(--b-1) var(--b-2); text-align: start; overflow-wrap: normal; }
+  .tc-ayna-eksik-dugme.tc-dugme svg { display: none; }
+}

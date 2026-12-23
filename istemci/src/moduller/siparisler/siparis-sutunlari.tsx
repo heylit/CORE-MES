@@ -3,9 +3,9 @@ import type { SiparisAsamalariCevabi } from '#paylasilan/sozlesme/akis.ts';
 import type { LogoRozetCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { SiparisListeKalemi } from '#paylasilan/sozlesme/siparisler.ts';
 import type { BirlesikSiparisSatiri } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { Dugme, LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
+import { LOGO_DURUM_ADI, LogoRozetHucresi, Rozet, type LogoRozetBilgisi, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { BEKLEYEN_HALI, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
+import { BEKLEYEN_HALI, EksikDugmesi, eksikOzeti, logodaKalanSatir } from '../logo/disari.ts';
 import { SIPARIS_DURUMU, fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni, terminMetni, zamanMetni } from './gorunum.ts';
 import { logoCsv, logoHucresi, logoKalemSatirlari, logoSatiri, type LogoSatiri } from './logo-satiri.tsx';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
@@ -205,8 +205,7 @@ export function sutunlariKur({ bakis, satirlar, fiyatGorur, arsivde, eksigiAc, p
   };
   // 4763: neyin eksik olduğu; Logo'da kalan satır ya da bekleyen belgede düğme, eksiği tamamlama penceresini açar.
   const eksikDugmesi = (s: Satir, metin: string, ipucu: string | undefined): ReactNode => (
-    <Dugme className="tc-sp-eksik" simge="alert" title={ipucu} aria-label={`${satirNo(s)} eksiği: ${metin}`} aria-haspopup="dialog"
-      onClick={(o) => { o.stopPropagation(); eksigiAc(s); }}>{metin}</Dugme>
+    <EksikDugmesi no={satirNo(s)} metin={metin} ipucu={ipucu} ac={() => { eksigiAc(s); }} />
   );
   const eksikSutunu: Sutun<Siparis> = {
     anahtar: 'eksik', baslik: 'Eksik', bossaGizle: true, kirilmaz: true, csv: eksikMetni,

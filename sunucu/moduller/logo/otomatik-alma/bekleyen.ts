@@ -69,6 +69,14 @@ export async function siparislerinLogoEksikleri(db: Db, tur: LogoOtomatikAlmaTur
   return new Map((await s.eksikliSiparisler(db, tur, null)).map((x) => [x.coreId, belgeEksigi(x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: true })]));
 }
 
+// Tek siparişin Logo'da kalan satır sayısı (kâğıdın ibaresi ve gönderim engeli).
+export async function siparisinLogodaKalanSatiri(db: Db, tur: LogoOtomatikAlmaTuru, siparisId: number): Promise<number> {
+  const [x] = await s.eksikliSiparisler(db, tur, siparisId);
+  if (x === undefined) return 0;
+  const e = belgeEksigi(x.satirlar, { firma: false, termin: false, fiyat: 0, bekler: true });
+  return e.malzeme + e.satir + e.eklenecek;
+}
+
 // 4763 S4: listesi istemcide süzülen satın alma için bekleyenler ve açılmış siparişlerin Logo'da kalan satırları tek cevapta.
 export async function bekleyenler(db: Db, tur: LogoOtomatikAlmaTuru, fiyatGorur: boolean): Promise<LogoBekleyenlerCevabi> {
   return {

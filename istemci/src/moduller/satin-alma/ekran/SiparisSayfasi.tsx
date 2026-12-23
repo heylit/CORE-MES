@@ -8,6 +8,9 @@ import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { AYRINTI, eylemCalistir, go } from '../merkez/ui.ts';
 import { dayDiff, fiyatKilitli, fmtDate, money, todayStr } from '../merkez/util.ts';
 import { bekletmePenceresiSiparisleri, logoBekletilebilir, logoDurumu, render, siparisSayfasiVerisi, type LogoDurumu } from '../merkez/views.ts';
+import { SiparisinLogoEksikleri, useSiparisinLogoEksigi } from '../../logo/disari.ts';
+import { useLogoDegisinceYenile } from './logo-satiri.tsx';
+import { siparisKapaliMi } from './Siparisler.tsx';
 import { siparisSekmesi, type SiparisSekmesi } from '../merkez/siparis-sayfasi.ts';
 import { siparisDuzenleAc } from '../merkez/siparis-penceresi.ts';
 import { belgeEpostasiVar, belgePenceresiVar } from '../merkez/belge-epostasi-kopru.ts';
@@ -56,6 +59,10 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
   const d = siparisSayfasiVerisi(r, qid);
   const durum = s.teslim ? <Rozet ton="tamam">Geldi</Rozet> : s.teslimVar ? <Rozet ton="bilgi">Kısmi geldi</Rozet> : <Rozet ton="pasif">Bekleniyor</Rozet>;
   const logo = logoDurumu(s.logo);
+  // 4763: Logo'dan eksik gelen siparişin Logo'da kalan satırları; tamamlanan satır siparişe girince sayfa tazelenir.
+  const logodanSiparisId = s.logo?.logodanAlindi ? s.siparisId : null;
+  const logodaKalan = useSiparisinLogoEksigi('satin-alma-siparisi', logodanSiparisId ?? 0).data;
+  useLogoDegisinceYenile(logodaKalan === undefined ? undefined : JSON.stringify(logodaKalan.eksik?.ozet ?? null));
   const fiyatGorur = !fiyatKilitli();
   const belge = fiyatGorur && Number(s.supplierId) > 0;
   const eylemler: MenuOgesi[] = [
@@ -107,6 +114,7 @@ export function SiparisSayfasi({ r, s }: { r: PurchaseRequest; s: SiparisSatiri 
           ['Logo', logo ? <AyrintiliRozet key="l" ton={LOGO_TONU[logo.ton]} metin={logo.metin} baslik="Logo durumu" {...(logo.ton === 'bad' ? { simge: 'alert' as const } : {})} {...(logo.baslik ? { ayrinti: logo.baslik } : {})} /> : null],
         ]} />
       </div>
+      {logodanSiparisId !== null && <SiparisinLogoEksikleri tur="satin-alma-siparisi" siparisId={logodanSiparisId} durum={siparisKapaliMi(s) ? 'kapali' : 'taslak'} onaylayabilir={false} />}
       {d && <AsamaSeridi etiket={`${s.orderNo || 'Sipariş'} aşamaları`} asamalar={SIPARIS_ASAMALARI} sira={d.sira} bilgi={d.bilgi} />}
       {sekmeler.length > 0 && <Sekmeler etiket={`${s.orderNo || 'Sipariş'} bölümleri`} sekmeler={sekmeler} secili={sekme} sec={(k) => { V.siparisSekme = k; render(); }} />}
       <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">

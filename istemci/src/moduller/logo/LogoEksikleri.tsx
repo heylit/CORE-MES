@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { LogoOtomatikAlmaTuru, LogoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
-import type { LogoBekleyenBelge, LogoBekleyenHali, LogoBelgeAyrintisiCevabi, LogoEksigi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { LogoBekleyenBelge, LogoBekleyenHali, LogoBekleyenlerCevabi, LogoBelgeAyrintisiCevabi, LogoEksigi, SiparisinLogoEksigiCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { Bant, DurumKutusu, Dugme, FirmaLogoCariEylemleri, useBildirim, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
@@ -30,12 +30,25 @@ export function eksikOzeti(e: LogoEksigi | null): string | null {
   ].filter((x) => x !== false);
   return p.length === 0 ? null : p.join(', ');
 }
+// Listenin Eksik hücresi: basınca eksiği tamamlama penceresi açılır; satıra basış (belgeyi açma) tetiklenmez.
+export function EksikDugmesi({ no, metin, ipucu, ac }: { no: string; metin: string; ipucu: string | undefined; ac: () => void }) {
+  return (
+    <Dugme className="tc-ayna-eksik-dugme" simge="alert" title={ipucu} aria-label={`${no} eksiği: ${metin}`} aria-haspopup="dialog"
+      onClick={(o) => { o.stopPropagation(); ac(); }}>{metin}</Dugme>
+  );
+}
 export const logodaKalanSatir = (e: LogoEksigi | null): number => (e === null ? 0 : e.malzeme + e.satir + e.eklenecek);
 
 export const useLogoBelgesi = (tur: LogoOtomatikAlmaTuru, logoKayitNo: number) => useQuery({
   queryKey: ['logo', 'ayna', tur, 'belge', logoKayitNo],
   queryFn: () => api.get<LogoBelgeAyrintisiCevabi>(`/logo/ayna/${tur}/${String(logoKayitNo)}/belge`),
   enabled: Number.isSafeInteger(logoKayitNo) && logoKayitNo > 0,
+});
+// 4763 S4: istemcide süzülen sipariş listesine bekleyen belgeler ve siparişlerin Logo'da kalan satırları.
+export const useLogoBekleyenleri = (tur: LogoOtomatikAlmaTuru, acik: boolean) => useQuery({
+  queryKey: ['logo', 'ayna', tur, 'bekleyenler'],
+  queryFn: () => api.get<LogoBekleyenlerCevabi>(`/logo/ayna/${tur}/bekleyenler`),
+  enabled: acik,
 });
 export const useSiparisinLogoEksigi = (tur: LogoOtomatikAlmaTuru, siparisId: number) => useQuery({
   queryKey: ['logo', 'ayna', tur, 'siparis', siparisId],

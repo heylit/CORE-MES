@@ -145,7 +145,7 @@ export const KART_YOK_TANIM = 'CORE\'da yok, tanım olur';
 export const kartYokMu = (eksik: string | null): boolean => eksik === KART_YOK || eksik === KART_YOK_TANIM;
 // Logo'da tamamı sevk edilmiş sipariş satırı, karşılanmış talep satırı ve teklifin kartsız kalemi fişi durdurmaz.
 // Sunucudaki DURDURMAYAN_KALEM_EKSIKLERI ile aynı liste (4763: iptal, kapalı ve hizmet satırı da eksik sayılmaz).
-export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM, 'İptal', 'Logo\'da kapalı', 'Hizmet satırı']);
+export const DURDURMAYAN_EKSIK: ReadonlySet<string> = new Set(['Sevk edilmiş', 'Karşılanmış', KART_YOK_TANIM, 'İptal', 'Logo\'da kapalı', 'Hizmet satırı', 'Malzeme dışı satır']);
 // 4763: eksiği giderilmiş, onaylı siparişe eklenmeyi bekleyen satır (sunucudaki SATIR_BEKLIYOR).
 const SATIR_BEKLIYOR = 'Eklenmeyi bekliyor';
 
