@@ -25,7 +25,7 @@ export async function sayimiTelafiyleYaz(db: Db, kisiId: number, emirId: number,
   if (fazla > 0) {
     const ie = (await isEmriOzeti(db, yer.isEmriId))!;
     await bildirimGonder(db, {
-      tur: TELAFI_FAZLA_TURU, kayitNo: ie.emirNo, kaynakKimlik: `${String(yer.isEmriId)}:${String(yer.onayKimligi)}`, yol: '/uretim-akisi',
+      tur: TELAFI_FAZLA_TURU, kayitNo: ie.emirNo, kaynakKimlik: `${String(yer.isEmriId)}:${String(yer.onayKimligi)}`, yol: `/uretim-emirleri/${String(ie.uretimEmriId)}`,
       baslik: `SmartES, girilmeyecek denen adedi saydı: ${ie.emirNo}`,
       metin: `OP ${String(ie.opNo)}: ${String(fazla)} adet gelen adedi aştığı için ikinci kez yazılmadı; CORE'dan yazılan telafi kapandı.`,
     });

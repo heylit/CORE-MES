@@ -175,7 +175,7 @@ const ELLE_TANIMLI_TURLER = {
   },
   // 4770 D4: "SmartES'e girilmeyecek" denen adet SmartES'ten geldi ve gelen adedi aştığı için ikinci kez yazılmadı; her sayımda bir kez.
   'smartes.telafi-fazla': {
-    baslik: 'SmartES girilmeyecek denen adedi saydı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-akisi', varsayilan: { mesaj: false, eposta: false },
+    baslik: 'SmartES girilmeyecek denen adedi saydı', onem: 'uyari', alanIslemler: ['smartes.adet-onayla'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },

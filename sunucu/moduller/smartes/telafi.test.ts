@@ -233,9 +233,10 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.equal((await op(k, 1)).acikTelafi, null, 'SmartES\'e girilmesi beklenmez');
     await say(k, 60, 1);
     assert.deepEqual([await saglam(k, 1), await acik(k, 1), (await telafiler(k, 1))[0]!.isaretli], [60, [0], false]);
-    const bildirim = () => o().sahip.sorgu<{ baslik: string; metin: string }>("SELECT DISTINCT baslik, metin FROM bildirim_kaydi WHERE tur = 'smartes.telafi-fazla'");
+    const bildirim = () => o().sahip.sorgu<{ baslik: string; metin: string; yol: string }>("SELECT DISTINCT baslik, metin, yol FROM bildirim_kaydi WHERE tur = 'smartes.telafi-fazla'");
     const [b] = await bildirim();
     assert.match(`${b?.baslik ?? ''} ${b?.metin ?? ''}`, /OP 20: 10 adet gelen adedi aştığı için ikinci kez yazılmadı/);
+    assert.equal(b?.yol, `/uretim-emirleri/${String(k.emirId)}`, 'bağlantı emri açar');
     const g = await kur([100, 50]);
     await yaz(g, { saglam: [50, 60], telafi: 'kalici' }, 1);
     await say(g, 60, 1);
