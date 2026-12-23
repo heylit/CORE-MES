@@ -133,7 +133,10 @@
   background: color-mix(in srgb, var(--hold) 12%, var(--panel-solid)); color: var(--ink); font-size: var(--yazi-s);
 }
 .tc-rr1-tbant > .tc-simge { flex: none; }
-.tc-rr1-tbant-metin { flex: 1; min-width: 0; }
+.tc-rr1-tbant-metin { flex: 1 1 calc(var(--b-6) * 6); min-width: 0; }
+/* Dokunmatikte ipucu çıkmaz: vazgeçme düğmelerinin adı her genişlikte yazar, sığmazsa metnin altına iner. */
+.tc-rr1-revbar > .tc-rr1-tbant { flex-wrap: wrap; }
+.tc-rr1-tbant-eylem, .tc-rr1-tbant-eylem .tc-rr1-geri-grup { display: flex; flex-wrap: wrap; gap: var(--b-1); }
 .tc-rr1-uy-metin { min-width: 0; }
 .tc-rr1-uy-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1); margin-top: var(--b-1); }
 .tc-rr1-rv-status { gap: var(--b-1) var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
@@ -1116,7 +1119,7 @@
 .tc-rr1-revbar > *:last-child { flex: 1 1 auto; }
 .tc-rr1-rotalar .tc-rr1-rv-list { flex: 0 1 auto; }
 .tc-rr1-rotalar .tc-rr1-rotasekme:not(.tc-rr1-rotayeni) { flex: 0 1 auto; }
-@media (max-width: 767px) { .tc-rr1-revbar { flex-direction: column; align-items: stretch; } .tc-rr1-revbar > .tc-rr1-rv-row { flex-wrap: wrap; } }
+@media (max-width: 767px) { .tc-rr1-revbar { flex-direction: column; align-items: stretch; } .tc-rr1-revbar > .tc-rr1-rv-row:not(.tc-rr1-rv-status) { flex-wrap: wrap; } }
 .tc-rr1-top { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--yari-1); padding: var(--b-2) var(--b-3); }
 .tc-rr1-revbar { border-left-width: 1px; box-shadow: inset var(--b-1) 0 0 var(--run); }
 
@@ -1173,7 +1176,7 @@
   .tc-rr1-revbar > .tc-rr1-tek-satir { flex-basis: auto; }
   /* Telefonda ürün seçimi tam satır; görünüm ve miktar ikinci, eylemler üçüncü satırda eşit genişlikte. */
   .tc-rr1-tek-satir .tc-rr1-kok { flex: 1 1 calc(100% - var(--alan-boy) - var(--b-3)); max-width: none; min-width: 0; }
-  .tc-rr1-tek-satir .tc-rr1-revsec { flex: 1 1 calc(var(--b-6) * 4); min-width: calc(var(--b-6) * 4); }
+  .tc-rr1-tek-satir .tc-rr1-revsec { flex: 1 1 max-content; min-width: 0; }
   .tc-rr1-tek-satir > .tc-rr1-grow, .tc-rr1-altsatir > .tc-rr1-grow { display: none; }
   .tc-rr1-revbar .tc-rr1-tek-satir .tc-rr1-gorunum-seg { display: flex; flex: 1 1 100%; min-width: 0; width: auto; }
   /* Dört görünüm tek satırda, ad simgenin altındadır; yazı büyütülünce ad kesilmez, sığmayan düğme alta iner. */
@@ -1198,16 +1201,13 @@
 }
 
 
-/* 4523 (4521 tek satır): ana düğmenin kısa adı 1440 altında "Gönder"dir (erişilebilir ad tam kalır); telefonda düğme tam satırdır, tam adı görünür. */
-@media (min-width: 1440px) { .tc-rr1-dar-ad { display: none; } }
-@media (max-width: 767px) { .tc-rr1-eylem-ana .tc-rr1-genis-ad { position: static; width: auto; height: auto; overflow: visible; clip-path: none; } .tc-rr1-eylem-ana .tc-rr1-dar-ad { display: none; } }
 /* Ana eylem varken "+ Rota" menüdedir (RevizyonCubugu). */
 .tc-rr1-tek-satir[data-ana-eylem] .tc-rr1-rotayeni { display: none; }
-/* 768-1439: değişiklikli düzenlemede (Geri al, Gönder) de ilk satır tek kalsın: ürün ve revizyon seçimi daralabilir. */
+/* 768: ürün seçimi daralır, ana eylem alt satıra düşmez (ad kesilir, tam ad seçicide ve ipucundadır). */
+@media (min-width: 768px) and (max-width: 1023px) { .tc-rr1-tek-satir .tc-rr1-kok { flex-basis: calc(var(--b-6) * 5); } }
+/* 768-1439: ilk satır tek kalsın diye ürün seçimi daralabilir; revizyon seçiminde durum adı kesilmez. */
 @media (min-width: 768px) and (max-width: 1439px) {
   .tc-rr1-tek-satir .tc-rr1-ozetgrup { gap: var(--b-2); }
-  /* Revizyon seçimi "Rev AP · taslak" okunacak kadar daralabilir; satır arası boşluk tek ölçüde biraz incelir. */
-  .tc-rr1-tek-satir .tc-rr1-revsec { flex: 0 1 calc(var(--b-6) * 4.5); min-width: calc(var(--b-6) * 4.5); }
   .tc-rr1-revbar > .tc-rr1-tek-satir, .tc-rr1-tek-satir > .tc-rr1-eylemgrup { column-gap: var(--b-1); }
   .tc-rr1-tek-satir .tc-rr1-gorunum-seg, .tc-rr1-tek-satir .tc-rr1-miktargrup { margin-inline: var(--b-1); }
 }
