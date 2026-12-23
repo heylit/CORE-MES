@@ -4,7 +4,7 @@ import { KST, KYSB } from '../icerik/kys-yapi.ts';
 import { OZF, PROGRAMLAR, programMi } from '../icerik/programlar.ts';
 import { ISO_TARIH, tarihMetni } from '../tarih.ts';
 import type { Depo } from '../tipler.ts';
-import { yoldanOku, type Cakisma, type Yol } from './birlestir.ts';
+import { turIptaliMi, yoldanOku, type Cakisma, type Yol } from './birlestir.ts';
 import { profilAdi } from './profil.ts';
 
 // Çakışma satırının okunur hâli: hangi kayıt, kişinin değeri, kayıttaki değer.
@@ -102,7 +102,7 @@ export function cakismaMetni(depo: Depo, c: Cakisma): CakismaMetni {
     const ek = ekler.filter((p) => p.yol.includes('notes')).map((p) => `Not: ${degerMetni(oku(p.yol, p.benim), p.yol)}`);
     return [ana, ...ek].join(' · ');
   };
-  const benim = c.tur === 'silinmedi' ? 'Sildiniz' : metin((_, b) => b);
+  const benim = c.tur === 'silinmedi' ? (turIptaliMi(c) ? 'İptal ettiniz' : 'Sildiniz') : metin((_, b) => b);
   const satir = c.tur === 'alan' ? metin((y) => yoldanOku(depo, y)) : '';
   return { yer: yerAdi(depo, yol, ilk?.benim), benim, kayittaki: satir };
 }
