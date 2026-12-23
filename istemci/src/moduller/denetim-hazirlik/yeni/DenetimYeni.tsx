@@ -15,7 +15,7 @@ import { KOK, yukle, type KayitDurumu, type Yukleme } from './veri.ts';
 import { useYardim, YardimSaglayici } from './yardim/index.tsx';
 import './denetim-yeni.css';
 
-// Denetim Hazırlığı ekranı (199 b, 1392 a). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Bugün'ü açar; görünümler
+// Denetim ekranı (199 b, 1392 a). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Bugün'ü açar; görünümler
 // `/denetim-hazirlik/yeni/<görünüm>` adresindedir. Kök ile görünümler aynı bileşendir: aralarında geçişte ekran yeniden yüklenmez.
 // Eski çerçevenin girişiyle aynı işlemler açar (sayfa, okuma ya da yazma); yazma ve yönetim sınırları sunucudan gelen `ben`dedir.
 const OKUMA_ISLEMLERI = ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku', 'denetim-hazirlik.yaz'];
@@ -53,7 +53,7 @@ function Yukleyici() {
   useEffect(() => {
     let bitti = false;
     hataYaz(null);
-    yukle().then((y) => { if (!bitti) yuklemeYaz(y); }, (e: unknown) => { if (!bitti) hataYaz(hataIletisi(e, 'Denetim Hazırlığı açılamadı.')); });
+    yukle().then((y) => { if (!bitti) yuklemeYaz(y); }, (e: unknown) => { if (!bitti) hataYaz(hataIletisi(e, 'Denetim sayfası açılamadı.')); });
     return () => { bitti = true; };
   }, [deneme]);
 
@@ -121,7 +121,7 @@ function Kabuk() {
           <Dugme simge="rotate" onClick={d.yenidenOku}>Son hâli oku</Dugme>
         </div>
       )}
-      <nav className="tc-dhy-gezinme" aria-label="Denetim Hazırlığı bölümleri">
+      <nav className="tc-dhy-gezinme" aria-label="Denetim bölümleri">
         <Sekmeler etiket="Bölümler" sekmeler={bolumSekmeleri} secili={g.bolum} sec={bolumSec} />
         {g.bolum === 'denetim' && (
           <>

@@ -109,7 +109,7 @@ export const denetimBasligi = (a: Denetim, profil: Profil): string =>
   `${PROGRAMLAR[a.prog].s} · ${a.type || (a.kind === 'deadline' ? 'Son gün' : 'Denetim')}${profil.profile.firma ? ` · ${profil.profile.firma}` : ''}`;
 
 export const denetimAciklamasi = (a: Denetim): string =>
-  [a.cb ? `${a.prog === 'eydep' ? 'Değerlendiren: ' : 'Kuruluş: '}${a.cb}` : '', a.note, 'Denetim Hazırlık aracından eklendi.'].filter(Boolean).join('\n');
+  [a.cb ? `${a.prog === 'eydep' ? 'Değerlendiren: ' : 'Kuruluş: '}${a.cb}` : '', a.note, 'Denetim sayfasından eklendi.'].filter(Boolean).join('\n');
 
 export interface TakvimSatiri { pid: string; a: Denetim; st: Profil }
 
