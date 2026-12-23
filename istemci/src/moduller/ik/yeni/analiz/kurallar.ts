@@ -212,6 +212,9 @@ export interface PanoOzeti {
   yaka: { beyaz: number; mavi: number };
 }
 
+// 4857 sayılı İş Kanunu md. 30: yarıma kadar kesir atılır, yarım ve fazlası tama çıkar.
+export const engelliYukumlulugu = (calisan: number, esik: number, oran: number): number => (calisan >= esik ? Math.round((calisan * oran) / 100) : 0);
+
 export function panoOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): PanoOzeti {
   const personel = dizin(v.personel);
   const kisi = (id: string | undefined) => personel.get(id ?? '') ?? null;
@@ -309,10 +312,10 @@ export function panoOzeti(v: AnalizVerisi, m: AnalizMotoru, bugun: Date): PanoOz
   if (bayat.length) u.push({ kotu: false, baslik: `Başlangıç tarihi geçmiş ${bayat.length} izin talebi hâlâ onay bekliyor`, ayrinti: bayat.map((l) => ad(l.empId)).join(', '), gorunum: 'izin' });
   const esik = sayiOku(m.ayar('engelliEsik')) || 50;
   const oran = sayiOku(m.ayar('engelliOran')) || 3;
-  if (act.length >= esik) {
-    const gerek = Math.floor((act.length * oran) / 100);
-    const var_ = act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length;
-    if (var_ < gerek) u.push({ kotu: true, baslik: `Engelli çalışan istihdam yükümlülüğü karşılanmıyor (${var_}/${gerek})`, ayrinti: `${esik} ve üzeri çalışanı olan özel sektör işyerlerinde %${oran} oranı aranır (İş Kanunu md. 30).`, gorunum: 'rapor' });
+  const gerek = engelliYukumlulugu(act.length, esik, oran);
+  const var_ = act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length;
+  if (var_ < gerek) {
+    u.push({ kotu: true, baslik: `Engelli çalışan istihdam yükümlülüğü karşılanmıyor (${var_}/${gerek})`, ayrinti: `${esik} ve üzeri çalışanı olan özel sektör işyerlerinde %${oran} oranı aranır (İş Kanunu md. 30).`, gorunum: 'rapor' });
   }
 
   const departmanlar = dizin(v.departmanlar);
@@ -560,7 +563,7 @@ export function rapor(v: AnalizVerisi, m: AnalizMotoru, bugun: Date, para: (n: n
     ortalamaKidem: ortalama(kidemListesi(act)),
     brutYuku: act.reduce((s, p) => s + m.guncelBrut(p), 0),
     engelli: act.filter((p) => p.engelDurumu && p.engelDurumu !== 'Yok').length,
-    engelliGerek: act.length >= esik ? Math.floor((act.length * oran) / 100) : 0,
+    engelliGerek: engelliYukumlulugu(act.length, esik, oran),
     yaka: { beyaz: beyazlar.length, mavi: act.length - beyazlar.length, beyazOzet: ozet(beyazlar), maviOzet: ozet(mavi) },
     departmanYaka: departmanYaka.map(({ ad, es }) => { const b = es.filter((p) => m.yaka(p) === 'Beyaz yaka').length; return { ad, beyaz: b, mavi: es.length - b }; }),
     kademeler: m.kademeler.map((k) => ({ ad: k, es: act.filter((p) => m.kademe(p) === k) })).filter((x) => x.es.length)
