@@ -41,3 +41,25 @@ test('4708: 15 üretilmişken 10 yazılıp firma alır denince 10 çıkar, kalan
   expect(yazilan).toEqual([{ anahtarlar: ['fason:77'], tasima: 'firma' }, { adet: 10 }]);
   await expect(page.getByText('5 adet', { exact: true }).first()).toBeVisible();
 });
+
+// Dış operasyonlar'dan gelen bağlantı: yalnız o emrin satırı görünür, gönderim aynı pencereden yazılır.
+test('4708: tek emre süzülmüş Depo işleri yalnız o emrin fason satırını gösterir, gönderim oradan yapılır', async ({ page, ac }) => {
+  const [ornek] = isler(15).satirlar;
+  const emirli = (id: number, no: string) => ({ ...ornek!, anahtar: `fasona:${String(id)}`, birak: `fason:${String(id)}`, emir: { id, no, urun: 'ORN Mil 40', opNo: 20 } });
+  const depo = islerCevabi.parse({ ...isler(15), satirlar: [emirli(9, 'ORN-UE-0202'), emirli(10, 'ORN-UE-0303')] });
+  const yazmalar: string[] = [];
+  await page.route('**/api/stok/isler', (r) => r.fulfill({ json: depo }));
+  await page.route('**/api/sevkiyat/tum-isler/serbest-birak', (r) => { yazmalar.push(JSON.stringify(r.request().postDataJSON())); return r.fulfill({ json: { kalemIdleri: [55] } }); });
+  await ac('/stok?tur=fason&emir=9');
+  await expect(page.getByText('Yalnız ORN-UE-0202 emrinin fason işleri gösteriliyor.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fasona gönder' })).toHaveCount(1);
+  await expect(page.getByText('ORN-UE-0303')).toHaveCount(0);
+  // Telefonda deponun özet kartları satırı ekranın altına itmez.
+  await expect(page.getByText('ORN-SA-000214', { exact: true }).first(), 'satır kaydırmadan görünür').toBeInViewport();
+  await page.getByRole('button', { name: 'Fasona gönder' }).click();
+  await page.getByRole('dialog', { name: 'Fasona gönder' }).getByRole('button', { name: 'Biz götürürüz' }).click();
+  await expect.poll(() => yazmalar).toEqual(['{"anahtarlar":["fason:9"],"tasima":"biz"}']);
+  await page.getByRole('button', { name: 'Bütün işleri göster' }).click();
+  await expect(page.getByRole('button', { name: 'Fasona gönder' })).toHaveCount(2);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});
