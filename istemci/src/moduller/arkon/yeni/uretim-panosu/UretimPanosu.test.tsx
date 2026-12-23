@@ -119,7 +119,10 @@ describe('Üretim tablosu (4714)', () => {
   /* ---- D3: işlemler, pencereler, yarın, TV ---- */
   const TESIS = { wcs: [{ id: 'W1', name: 'ORN Hat' }], sts: [{ id: 'ORN-S1', name: 'ORN İstasyon 1', wc: 'W1', t: 'cnc' }, { id: 'ORN-S2', name: 'ORN İstasyon 2', wc: 'W1', t: 'cnc' }], mcs: [1, 2, 3].map((n) => ({ id: `ORN-M${String(n)}`, name: `ORN Makine ${String(n)}`, st: n === 3 ? 'ORN-S2' : 'ORN-S1' })) };
   const ariza = (id: string, mc: string | undefined, title: string) => ({ kimlik: id, surum: 1, govde: { id, type: 'ariza', st: mc === 'ORN-M3' ? 'ORN-S2' : 'ORN-S1', ...(mc === undefined ? {} : { mc }), title, openedAt: 1_797_000_000_000, status: 'open' } });
-  const paket = (id: string, status: string) => ({ kimlik: id, surum: 1, govde: { id, no: 'ORN-UE-1', op: 'Torna', status, updatedAt: 1, docs: [] } });
+  // Hazırla ve Gönder, Hazırlık sayfasını açar; paket eksiksiz olmazsa o sayfa test bitmeden çizilirken düşer.
+  const paket = (id: string, status: string) => ({ kimlik: id, surum: 1, govde: {
+    id, no: 'ORN-UE-1', op: 'Torna', part: 'ORN Flanş', partNo: 'ORN-P-1', machine: 'ORN-S1', status, target: 100, cycle: 60, due: '', priority: 'normal', material: '', note: '', st: {}, files: [], primary: null, plan: [], steps: [], version: 1, dirty: false, createdAt: 1, updatedAt: 1, by: '',
+  } });
   const BELGELER = {
     kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
     maint: [ariza('a1', 'ORN-M2', 'İş mili sesi'), ariza('a2', 'ORN-M3', 'Başka makinenin arızası'), ariza('a3', undefined, 'İstasyon arızası'),

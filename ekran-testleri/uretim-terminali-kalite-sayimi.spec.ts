@@ -49,3 +49,27 @@ test.describe('karar yetkisi olmayan operatör', () => {
     });
   }
 });
+
+// 4725: telefonda üç durum düğmesinin simgesi, adı ve "Basılı tut" yazısı kendi kutusunda kalır, komşunun üstüne binmez.
+test.describe('dar ekranda durum düğmeleri', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  for (const yazi of ['100%', '130%']) {
+    test(`360, yazı ${yazi}: simge ve yazılar düğmenin kutusunda kalır`, async ({ page, ac }, bilgi) => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await baslat(page, bilgi, ac);
+      await page.addStyleTag({ content: `html { font-size: ${yazi}; }` });
+      const tasan = await page.getByRole('group', { name: 'İş durumu' }).evaluate((grup) => [...grup.querySelectorAll('button')].flatMap((b) => {
+        const k = b.getBoundingClientRect();
+        const daire = b.querySelector('.tc-orb-yuz')!.getBoundingClientRect(), simge = b.querySelector('.tc-simge')!.getBoundingClientRect();
+        const yazilar = [...b.querySelectorAll('.tc-orb-etiket, .tc-orb-ipucu')].filter((x) => {
+          const a = document.createRange();
+          a.selectNodeContents(x);
+          const y = a.getBoundingClientRect();
+          return y.width > 0 && (y.left < k.left || y.right > k.right || y.top < k.top || y.bottom > k.bottom);
+        }).map((x) => x.textContent);
+        return simge.bottom > daire.bottom || simge.right > daire.right ? [...yazilar, 'simge'] : yazilar;
+      }));
+      expect(tasan).toEqual([]);
+    });
+  }
+});

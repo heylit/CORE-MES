@@ -22,21 +22,31 @@ interface Sayim { cid?: string; kind?: string; delta?: number; toplu?: boolean }
 const satirlar = <T,>(l: Istek[], tur: string) => l.filter((i) => i.yol === `/arkon/kayitlar/${tur}/ekle`).flatMap((i) => (i.govde as { satirlar?: T[] }).satirlar ?? []);
 const sayimlar = (l: Istek[]) => satirlar<Sayim>(l, 'counts');
 
+let bagli = true;
+let kararReddi = false;
+const yazilanlar: Sonuc[] = [];
 function kur(kip: 'gec' | 'sor' | 'durdur' = 'gec'): Istek[] {
+  bagli = true;
+  kararReddi = false;
+  yazilanlar.length = 0;
   const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'perms', surum: 1, govde: YETKI }] } });
   const asil = globalThis.fetch;
   let sonuc: { surum: number; govde: Sonuc | null } = { surum: 900_000_000, govde: null };
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    if (!bagli) throw new TypeError('Failed to fetch');
     const a = String(adres);
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) {
       const ayar = { anahtar: 'uretim-emirleri.terminal-eksik-bitirme', tur: 'secim', deger: kip, baslik: 'B', aciklama: 'A', secenekler: SECENEKLER };
       return new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], maddeler: [], yazabilir: false, gevsek: 0, sonYediGunGecis: 0 }), { status: 200 });
     }
     if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: false }), { status: 200 });
-    // Sonuç belgesi sunucudaki gibi saklanır; lot kararına sunucu karar kaydını basar.
+    // Sonuç belgesi sunucudaki gibi saklanır; lot kararına sunucu karar kaydını basar, kararsız yazım kayıtlı kararı silmez.
     if (a.includes(`/arkon/belgeler/results/${PAKET.id}/yaz`)) {
       const govde = (JSON.parse(String(istek?.body)) as { govde: Sonuc }).govde;
-      sonuc = { surum: sonuc.surum + 1, govde: govde.lotKarari ? { ...govde, lotKarari: { ...govde.lotKarari, kayit: { no: KARAR_NO, karar: 'Kabul' } } } : govde };
+      if (kararReddi && govde.lotKarari) return new Response(JSON.stringify({ hata: { kod: 'DOGRULAMA', ileti: 'Deneme reddi' } }), { status: 400 });
+      yazilanlar.push(govde);
+      const eski = sonuc.govde?.lotKarari;
+      sonuc = { surum: sonuc.surum + 1, govde: govde.lotKarari ? { ...govde, lotKarari: { ...govde.lotKarari, kayit: { no: KARAR_NO, karar: 'Kabul' } } } : { ...govde, ...(eski ? { lotKarari: eski } : {}) } };
       return new Response(JSON.stringify({ sonuc: 'yazildi', surum: sonuc.surum }), { status: 200 });
     }
     if (a.includes(`/arkon/belgeler/results/${PAKET.id}`) && sonuc.govde) return new Response(JSON.stringify({ belge: sonuc }), { status: 200 });
@@ -109,4 +119,38 @@ describe('4718 kalite istasyonunda sayım ve bitirme', () => {
     expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
     expect(satirlar<{ state?: string }>(istekler, 'events').some((e) => e.state === 'done')).toBe(false);
   }, 40000);
+
+  // 4724: terminalin kendi ilerleme yazımı (burada bitirme) kuyrukta bekleyen kararı silmez.
+  it('bağlantı yokken verilen lot kararı, ardından iş bitirilse de bağlantı gelince sunucuya gider', async () => {
+    const istekler = kur();
+    await baslat(istekler);
+    await screen.findByRole('region', { name: 'Lot kararı' }, { timeout: 10000 });
+    bagli = false;
+    await lotKabul();
+    await bitir();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).getByRole('button', { name: 'Yine de bitir' }));
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+    // İlerleme yazımı 1,5 sn gecikmelidir; karar kuyruktayken yazılsın.
+    await new Promise((c) => setTimeout(c, 2000));
+    expect(bolum('Lot kararı').getByText(/Karar gönderildi/)).toBeTruthy();
+    bagli = true;
+    expect(await bolum('Lot kararı').findByText(new RegExp(KARAR_NO), undefined, { timeout: 25000 })).toBeTruthy();
+  }, 60000);
+
+  it('bağlantı gelince sunucu kararı reddederse işin kuyruktaki ilerlemesi yine yazılır, karar yeniden sorulur', async () => {
+    const istekler = kur();
+    await baslat(istekler);
+    await screen.findByRole('region', { name: 'Lot kararı' }, { timeout: 10000 });
+    bagli = false;
+    yazilanlar.length = 0;
+    // Başlatmanın 1,5 sn gecikmeli ilerleme yazımı karardan önce kuyruğa girer.
+    await new Promise((c) => setTimeout(c, 2000));
+    await lotKabul();
+    expect(await bolum('Lot kararı').findByText(/Karar gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    kararReddi = true;
+    bagli = true;
+    expect(await bolum('Lot kararı').findByRole('button', { name: 'Kabul' }, { timeout: 25000 })).toBeTruthy();
+    expect(yazilanlar.map((y) => [y['state'], y.lotKarari])).toContainEqual(['running', undefined]);
+    expect(sayimlar(istekler)).toEqual([]);
+  }, 60000);
 });

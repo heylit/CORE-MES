@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { BakiyeSatiri, IstasyonSepetiCevabi, KodCozCevabi, MalzemeIstegi, OkutCozCevabi, Teslim, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
@@ -11,11 +11,12 @@ import { OkutYonlendir } from './OkutYonlendir.tsx';
 import { rotalar } from './rotalar.tsx';
 import { ustEylemler } from './ust-eylem.tsx';
 
+const SeriListeYeri = () => <p>{useLocation().search === '?pencere=seri-listeler' ? 'Seri listeler açıldı' : 'Sayfa'}</p>;
 const SayimAdresi = rotalar.find((r) => r.yol === '/stok/okutarak-sayim')!.ekran;
 
 // Okut sayfasının paneldeki yeri (kart #95, soru 89, 90 a, 93 a, 95 a, 96, 98 a): okutma sonucu, Mal kabul, Sevk, depo sepeti,
 // istasyondan iste, okutarak al ve itiraz.
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const OPERATOR: Kullanici = { id: 9, ad: 'Deneme Operatör', islemler: ['stok.istek'] };
 const DEPO: Kullanici = { ...DEPOCU, islemler: [...DEPOCU.islemler, 'stok.istek'] };
@@ -73,6 +74,8 @@ function ciz(kullanici: Kullanici, yollar: Record<string, Isleyici>, kutu: Tesli
         <Routes>
           <Route path="/stok/okut" element={<OkutYonlendir />} />
           <Route path="/uretim-terminali" element={<p>Terminal açıldı</p>} />
+          <Route path="/etiket-merkezi" element={<p>Etiket Merkezi açıldı</p>} />
+          <Route path="/stok" element={<SeriListeYeri />} />
           <Route path="/stok/okutarak-sayim" element={<SayimAdresi />} />
           <Route path="*" element={<p>Sayfa</p>} />
         </Routes>
@@ -349,6 +352,105 @@ describe('Okut penceresi: işi açan düğme pencereyi kapatır', () => {
     fireEvent.click(await within(panel).findByRole('button', { name: dugme }));
     expect(await screen.findByText('Terminal açıldı')).toBeTruthy();
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  const MERKEZLI: Kullanici = { ...DEPO, islemler: [...DEPO.islemler, 'sayfa.etiket-merkezi'] };
+  const kapandi = async (gidilen: string) => {
+    expect(await screen.findByText(gidilen)).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  };
+  const modSec = async (panel: HTMLElement, ad: string) => {
+    fireEvent.click(await within(panel).findByRole('button', { name: /^Mod: / }));
+    fireEvent.click(within(panel).getByRole('radio', { name: new RegExp(`^${ad}`) }));
+  };
+
+  it.each<[string, OkutCozCevabi]>([
+    ['kart ekranı', kart({ anaEylem: 'isi-ac', kartEmri })],
+    ['eski kart sonucu', kart({ anaEylem: 'isi-ac' })],
+  ])('refakat kartı penceresi (%s): Etiket Merkezi açılınca iki pencere de kapanır', async (_ad, cevap) => {
+    ciz(MERKEZLI, {
+      'GET /stok/teslim-kutusu/kod-coz': panelKodu({ K: cevap }),
+      'GET /stok/refakat-partileri/1/kart': () => json(200, { refakat, kart: { emirId: 1, qr: 'UE:1', emirNo: 'UE-000001', urun: { kod: 'P-1', ad: 'Deneme parça' }, revizyon: null, adet: 5, teslim: null, parti: { ustEmirNo: null, bolunmeSira: null }, adimlar: [] } }),
+      'GET /stok/refakat-partileri/1/iz': () => json(200, { refakat, ustler: [], altlar: [], birlesenler: [], ayniLot: [], ciktilar: [], sevkler: [] }),
+    });
+    const panel = await panelAc();
+    await okut(panel, 'K');
+    fireEvent.click(await within(panel).findByText(/^(Başka işlem|Kart, lot ve diğer işlemler)$/));
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Refakat kartı' }));
+    const pencere = await screen.findByRole('dialog', { name: /^Refakat kartı/ });
+    fireEvent.click(await within(pencere).findByRole('button', { name: /Etiket Merkezi/ }));
+    await kapandi('Etiket Merkezi açıldı');
+  });
+
+  it('açılış sayımı: kaydedilen palet Etiket Merkezi\'nde basılırken pencere kapanır', async () => {
+    const oturum = { id: 3, yer: 'Raf ORNA', durum: 'acik' };
+    ciz(MERKEZLI, {
+      'GET /stok/acilis-yerleri': () => json(200, { yerler: [{ tur: 'raf', id: 4, haritaRafi: true, kod: 'ORNA', ad: null, depoId: 1, depoKod: 'ORN-D', gozSayisi: 1, acikSayimId: null }] }),
+      'POST /stok/acilis-sayimlari': () => json(200, { oturum, satirlar: [], baskiKipi: 'hemen' }),
+      'GET /stok/acilis-sayimlari/3': () => json(200, { oturum, satirlar: [], baskiKipi: 'hemen' }),
+      'GET /stok/acilis-sayimlari/3/konumlar': () => json(200, { sonuclar: [{ tur: 'konum', konumId: 5, kod: 'ORNA1', ad: null, satirSayisi: 0 }] }),
+      'GET /stok/acilis-kartlari': () => json(200, { kartlar: [{ id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg', tur: 'hammadde', onayBekliyor: false }] }),
+      'GET /stok/kod-coz': (u) => json(200, u.searchParams.get('kod') === 'ORNA1' ? { tur: 'konum', konum: { id: 5, kod: 'ORNA1' }, bakiyeler: [] }
+        : u.searchParams.get('kod') === 'ORN-0001' ? { tur: 'malzeme', ozet: { id: 7, kod: 'ORN-0001', ad: 'ORN mil', birim: 'kg' }, toplam: '0', bakiyeler: [], kesit: null } : { tur: 'bilinmiyor', kod: '' }),
+      'POST /stok/acilis-sayimlari/3/satirlar': () => json(200, { oturum, satir: { id: 11, konumId: 5, konumKod: 'ORNA1', lotNo: 'LT-000011', paletNo: 1, durum: 'yazildi', basildi: false } }),
+    });
+    const panel = await panelAc();
+    await modSec(panel, 'Açılış say');
+    const kod = (k: string) => { const alan = within(panel).getAllByLabelText('Kod')[0]!; fireEvent.change(alan, { target: { value: k } }); fireEvent.submit(alan.closest('form')!); };
+    await within(panel).findByRole('heading', { name: /Rafı ya da gözü okut/ });
+    kod('ORNA');
+    await within(panel).findByText(/sayımı başladı/);
+    kod('ORNA1');
+    await within(panel).findByText(/Malzemeyi okutun/);
+    kod('ORN-0001');
+    fireEvent.change(await within(panel).findByLabelText('Miktar (kg)'), { target: { value: '5' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Kaydet ve bas' }));
+    fireEvent.click(await within(panel).findByRole('button', { name: "Etiket Merkezi'nde bas" }));
+    await kapandi('Etiket Merkezi açıldı');
+  });
+
+  it('mal kabulden sonra "Etiket bas" bağlantısı pencereyi kapatır', async () => {
+    ciz(MERKEZLI, {
+      'GET /stok/teslim-kutusu/kod-coz': panelKodu({ 'MLZ:901': PANEL_MLZ('sarf') }), 'GET /stok/kod-coz': () => json(200, MLZ),
+      'GET /stok/acik-siparis-satirlari': () => json(200, { satirlar: [] }), 'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1] }),
+    });
+    const panel = await panelAc();
+    await okut(panel, 'MLZ:901');
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Mal kabul' }));
+    fireEvent.change(await within(panel).findByLabelText(/^Sayılan miktar/), { target: { value: '12' } });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Mal kabul alanına teslim al' }));
+    const bas = await within(panel).findByRole('button', { name: 'Etiket bas' });
+    // Yeni sekmeyi tarayıcı açar; jsdom gidemediği için kendi gidişi durdurulur (düğme olayı yukarı bırakmaz, bu yüzden yakalama evresinde).
+    document.addEventListener('click', (e) => { e.preventDefault(); }, { once: true, capture: true });
+    fireEvent.click(bas, { ctrlKey: true });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(bas);
+    await kapandi('Etiket Merkezi açıldı');
+  });
+
+  it('pencere içindeki bağlantı pencereyi kapatır; yeni sekmede açılan bağlantıda pencere kalır', async () => {
+    ciz(DEPO, { 'GET /stok/seri-listeler/acik': () => json(200, { liste: null }) });
+    const panel = await panelAc();
+    await modSec(panel, 'Seri');
+    const baglanti = await within(panel).findByRole('link', { name: 'Seri listeler' });
+    // Yeni sekmeyi tarayıcı açar; jsdom gidemediği için kendi gidişi burada durdurulur (React'ten sonra çalışır).
+    document.addEventListener('click', (e) => { e.preventDefault(); }, { once: true });
+    fireEvent.click(baglanti, { ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: 'Okut' })).toBeTruthy();
+    fireEvent.click(baglanti);
+    await kapandi('Seri listeler açıldı');
+  });
+
+  it.each([['bağlantı olmayan öğe', 'span', ''], ['sayfa içi bağlantı', 'a', '#alan']])('kendi işini yapan tıklama (%s) pencereyi kapatmaz', async (_ad, etiket, href) => {
+    ciz(DEPO, {});
+    const panel = await panelAc();
+    const oge = document.createElement(etiket);
+    if (href !== '') oge.setAttribute('href', href);
+    oge.addEventListener('click', (e) => { e.preventDefault(); });
+    within(panel).getByRole('button', { name: /^Mod: / }).parentElement!.append(oge);
+    fireEvent.click(oge);
+    expect(screen.getByRole('dialog', { name: 'Okut' })).toBeTruthy();
+    oge.remove();
   });
 });
 

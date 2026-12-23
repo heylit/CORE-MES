@@ -140,3 +140,87 @@ describe('sunucunun damgaladığı belge (4718)', () => {
     expect(await depo.DB.get(depoAdi, 'b1')).toEqual(damgali ? { id: 'b1', damga: 'D-1' } : { id: 'b1' });
   });
 });
+
+// 4724: bağlantı yokken verilen lot kararı kuyrukta bekler. Uygulamanın yeniden açılması bağlantının gelmesidir (açılış kuyruğu yollar).
+describe('bağlantı yokken verilen lot kararı (4724)', () => {
+  type Belge = Record<string, unknown> & { lotKarari?: Record<string, unknown> };
+  const KARAR = { karar: 'kabul', bulunan: { Kritik: null, Majör: 0, Minör: null }, at: 7 };
+  let bagli = true, kararReddi = false, sunucu: { u: number; d: Belge } = { u: 1, d: { id: 'r1' } }, yazimlar: Belge[] = [];
+  const kisi = (id: string, role: string): void => { localStorage.setItem('arkon:session', JSON.stringify({ token: 't', srv: 'http://sunucu.test', user: { id, name: 'Deneme', role } })); };
+  beforeEach(() => {
+    bagli = true; kararReddi = false; sunucu = { u: 1, d: { id: 'r1' } }; yazimlar = [];
+    kisi('1', 'quality');
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (girdi: string, ayar?: { method?: string; body?: string }) => {
+      if (!bagli) throw new TypeError('Failed to fetch');
+      const url = new URL(girdi);
+      if (url.pathname === '/api/me') return new Response(JSON.stringify((JSON.parse(localStorage.getItem('arkon:session')!) as { user: unknown }).user));
+      if (url.pathname !== '/api/doc/results/r1') return asil(girdi, ayar);
+      if (ayar?.method !== 'PUT') return new Response(JSON.stringify(sunucu));
+      if (Number(url.searchParams.get('base')) !== sunucu.u) return new Response(JSON.stringify({ error: 'çakışma', cur: sunucu }), { status: 409 });
+      const govde = JSON.parse(ayar.body!) as Belge, eski = sunucu.d.lotKarari;
+      if (kararReddi && govde.lotKarari) return new Response(JSON.stringify({ error: 'Deneme reddi' }), { status: 400 });
+      yazimlar.push(govde);
+      // Sunucudaki gibi: kaydedilen karara kişi ve kayıt numarası basılır, sonraki yazım onu silmez.
+      const lotKarari = eski ?? (govde.lotKarari ? { ...govde.lotKarari, by: 'Deneme', kayit: { no: 'LOT-DENEME-1', karar: 'Kabul' } } : undefined);
+      sunucu = { u: sunucu.u + 1, d: { ...govde, ...(lotKarari ? { lotKarari } : {}) } };
+      return new Response(JSON.stringify({ u: sunucu.u }));
+    }));
+  });
+  const oku = async (d: Depo): Promise<Belge> => (await d.DB.get('results', 'r1')) as Belge;
+  const kuyrukGitti = (): Promise<void> => vi.waitFor(() => { expect(sunucu.d['state']).toBe('done'); }, { timeout: 5000 });
+  async function karardanSonraIlerle(): Promise<void> {
+    const d = await ac();
+    await oku(d);
+    bagli = false;
+    await d.DB.put('results', { id: 'r1', state: 'running', lotKarari: KARAR });
+    // Okuyup geri yazan ekran bekleyen kararı da taşır; terminalin kendi ilerleme yazımı taşımaz.
+    await d.DB.put('results', { ...(await oku(d)), state: 'stopped' });
+    await d.DB.put('results', { id: 'r1', state: 'done' });
+    expect((await oku(d)).lotKarari).toEqual(KARAR);
+  }
+
+  it('ardından iş durdurulup bitirilse de sunucuya bir kez gider; ilerleme de yazılır', async () => {
+    await karardanSonraIlerle();
+    bagli = true;
+    const d = await ac();
+    await kuyrukGitti();
+    await vi.waitFor(async () => { expect((await oku(d)).lotKarari).toMatchObject({ at: 7, kayit: { no: 'LOT-DENEME-1' } }); }, { timeout: 5000 });
+    expect(yazimlar.filter((y) => y.lotKarari && !y.lotKarari['kayit'])).toHaveLength(1);
+  });
+
+  it('araya başka kişi girerse onun oturumuyla gönderilmez, kaybolmaz; kararı veren dönünce gider', async () => {
+    await karardanSonraIlerle();
+    bagli = true;
+    kisi('2', 'quality');
+    const baskasi = await ac();
+    await baskasi.DB.put('results', { ...(await oku(baskasi)), not: 'ikinci kişi' });
+    expect(yazimlar.length).toBeGreaterThan(0);
+    expect(yazimlar.some((y) => y.lotKarari)).toBe(false);
+    expect((await oku(baskasi)).lotKarari).toEqual(KARAR);
+    kisi('1', 'quality');
+    await ac();
+    await vi.waitFor(() => { expect(sunucu.d.lotKarari).toMatchObject({ at: 7, kayit: { no: 'LOT-DENEME-1' } }); }, { timeout: 5000 });
+    expect(yazimlar.filter((y) => y.lotKarari && !y.lotKarari['kayit'])).toHaveLength(1);
+  });
+
+  it('öteki cihazın yazımıyla birleşip reddedilen karar cihazda kalmaz; ekran yeniden sorar, sonraki yazım onu taşımaz', async () => {
+    const d = await ac();
+    await oku(d);
+    sunucu = { u: 2, d: { id: 'r1', oteki: 1 } };
+    kararReddi = true;
+    await expect(d.DB.put('results', { id: 'r1', state: 'running', lotKarari: KARAR })).rejects.toThrow('Deneme reddi');
+    bagli = false;
+    const kalan = await oku(d);
+    expect(kalan).toMatchObject({ state: 'running', oteki: 1 });
+    expect(kalan.lotKarari).toBeUndefined();
+  });
+
+  it('oturum yokken yazım kuyruğa girmez; karar cihazdaki belgede kalır (kuyruğu olmayan kararın tek kopyası)', async () => {
+    localStorage.removeItem('arkon:session');
+    const d = await ac();
+    await d.DB.put('results', { id: 'r1', state: 'running', lotKarari: KARAR });
+    expect(yazimlar).toEqual([]);
+    expect((await oku(d)).lotKarari).toEqual(KARAR);
+  });
+});
