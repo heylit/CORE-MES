@@ -47,10 +47,14 @@ export function tasi<T>(l: readonly T[], i: number, yon: -1 | 1): T[] {
   return y;
 }
 
-// Her satır bir soru; ilk sütun soru, sonrakiler BELGELER sırasıyla madde. Metni olmayan satır atlanır ve sayılır, sessizce düşmez.
-export function yapistirilaniOku(metin: string): { sorular: SoruFormu[]; atlanan: number } {
-  const satirlar = tsvCoz(metin);
+const BASLIKLAR = ['soru', 'sorular', 'soru metni'];
+
+// Her satır bir soru; ilk sütun soru, sonrakiler BELGELER sırasıyla madde. Metni olmayan satır atlanır ve sayılır, sessizce düşmez. Excel'in başlık satırı soru değildir.
+export function yapistirilaniOku(metin: string): { sorular: SoruFormu[]; atlanan: number; baslik: boolean } {
+  const hepsi = tsvCoz(metin);
+  const baslik = BASLIKLAR.includes((hepsi[0]?.[0] ?? '').trim().toLocaleLowerCase('tr-TR'));
+  const satirlar = baslik ? hepsi.slice(1) : hepsi;
   const sorular = satirlar.filter((s) => (s[0] ?? '').trim() !== '')
     .map((s) => bosSoru((s[0] ?? '').replace(/\s+/g, ' ').trim(), Object.fromEntries(BELGELER.map((b, i) => [b.anahtar, (s[i + 1] ?? '').trim()]))));
-  return { sorular, atlanan: satirlar.length - sorular.length };
+  return { sorular, atlanan: satirlar.length - sorular.length, baslik };
 }

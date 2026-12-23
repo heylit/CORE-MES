@@ -23,7 +23,12 @@ describe('soru taslağı kuralları', () => {
       { metin: 'Birinci soru', maddeler: [{ belge: 'iso9001', madde: '8.4' }, { belge: 'eydep', madde: 'Altyapı' }] }, { metin: 'İki satırlı soru', maddeler: [] },
     ]);
     expect(r.atlanan).toBe(1);
-    expect(yapistirilaniOku('')).toEqual({ sorular: [], atlanan: 0 });
+    expect(yapistirilaniOku('')).toEqual({ sorular: [], atlanan: 0, baslik: false });
+  });
+
+  it('Excel\'in başlık satırı soru olmaz; başlığa benzeyen soru cümlesi eklenir', () => {
+    const r = yapistirilaniOku('SORU\tISO 9001\nSoru listesi güncel mi?\t8.4');
+    expect([r.baslik, r.atlanan, r.sorular.map((x) => x.metin)]).toEqual([true, 0, ['Soru listesi güncel mi?']]);
   });
 
   it('taşıma komşuyla yer değiştirir, uçta bir şey yapmaz', () => {

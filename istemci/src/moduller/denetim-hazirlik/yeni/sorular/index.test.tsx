@@ -64,9 +64,12 @@ describe('Soru listeleri', () => {
     await listeyiAc();
     bas('Yeni sürüm hazırla');
     bas(/Excel'den yapıştır/);
-    fireEvent.change(await screen.findByLabelText('Sorular'), { target: { value: 'Excel sorusu\t\t8.1.4\n\t9' } });
+    fireEvent.change(await screen.findByLabelText('Sorular'), { target: { value: 'Soru\tISO 9001\tAS9100\nExcel sorusu\t\t8.1.4\n\t9' } });
     expect(screen.getByText('İlk sütunu boş 1 satır eklenmeyecek.')).toBeTruthy();
+    expect(screen.getByText('Başlık satırı eklenmeyecek.')).toBeTruthy();
     bas('1 soru ekle');
+    // Madde numarası ayrıntı açılmadan görünür.
+    expect(screen.getByText('AS9100 8.1.4')).toBeTruthy();
     bas(/^Soru 2 ayrıntı/);
     bas('Soru 2 yukarı taşı');
     fireEvent.change(screen.getByLabelText('EYDEP maddesi'), { target: { value: 'Altyapı' } });
