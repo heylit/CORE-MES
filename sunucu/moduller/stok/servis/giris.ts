@@ -23,6 +23,7 @@ import { donusBaglanmadi, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, malKa
 import { asimOnaylandi, kabulAsimiIletisi, kabulAsimlari, lotAnahtari, type DuzeltilenKabul, type KabulTeslimi } from '../kabul-asimi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
+import { ilerleyinceEksiyiKapat } from './eksi-kapat.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, malKabulAlani, kabulKonumu, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
@@ -119,6 +120,7 @@ async function malKabulSatirlariniYaz(
       idler.push(giren.hareketId);
       if (bagliSatir !== null && teslim !== null && !('eksik' in teslim)) await teslimIle(teslim, satirId, bindenMetin(giren.miktar), s.siparisMiktari === undefined);
       await sevkKalemiKabulu(db, kisiId, s, alan, satirId);
+      if (giren.lotsuzKart !== null) await ilerleyinceEksiyiKapat(db, kisiId, isOzeti!.uretimEmriId, giren.lotsuzKart);
       continue;
     }
     const fason = satirTuru.tur === 'fason' ? await fasonGideni(db, s.fason!, miktar, `${alan}.fason`) : null;
