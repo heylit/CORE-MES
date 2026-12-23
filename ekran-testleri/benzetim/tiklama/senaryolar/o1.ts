@@ -4,6 +4,8 @@ import { DEPO_YERI, DepoIsleri } from '../depo.ts';
 import { EmirSayfasi } from '../emir-sayfasi.ts';
 import { bakiyeler, kg, sayimlar, sonDenetim, yerdekiler } from '../kayitlar.ts';
 import { HAZIRLIK_ADIMI } from '../sahne.ts';
+import { Muhasebe } from '../muhasebe.ts';
+import { Sevkiyat } from '../sevkiyat.ts';
 import { Siparis } from '../siparis.ts';
 import type { TiklamaSenaryosu } from '../sahne.ts';
 
@@ -14,10 +16,13 @@ const MALZEME = 'Depo 25 kg verir, torna teslim alır';
 const TORNA = "OP 10'da 10 sayılır, frezeye teslim edilir";
 const FREZE = "Freze teslim alır, OP 20'de 10 sayılır, son kontrole teslim edilir";
 const KONTROL = 'Son kontrol 10 adedi kabul eder, parça depoya girer';
+const SEVK = 'Depo 10 adedi sevk eder, siparişte kalan 0';
+const FATURA = 'Muhasebe faturayı keser: 1.000 + 200 KDV = 1.200 TL';
+const SON = 'Son denetim';
 
 export const o1: TiklamaSenaryosu = {
   ad: 'Ö1', baslik: 'Düz iş, siparişten faturaya', tesis: 1,
-  adimlar: [SIPARIS, PLAN, MALZEME, TORNA, FREZE, KONTROL],
+  adimlar: [SIPARIS, PLAN, MALZEME, TORNA, FREZE, KONTROL, SEVK, FATURA, SON],
   async kos(s) {
     const { i, bugun } = s.k;
     const { torna, freze, kontrol } = s.tesis;
@@ -25,6 +30,7 @@ export const o1: TiklamaSenaryosu = {
     let firma!: Awaited<ReturnType<typeof firmaAc>>;
     let emir!: Awaited<ReturnType<typeof mamulunEmri>>;
     let sayfa!: EmirSayfasi, depo!: DepoIsleri;
+    let siparis!: Siparis;
     let siparisId = 0;
     const sayildi = (op: number): Promise<void> => s.esit(`Sunucuda OP ${String(op)}`, ADET, async () => (await sayimlar(i, emir.id))[op] ?? 0);
     const hammadde = async (): Promise<number> => (await bakiyeler(i, parca.hammaddeNo)).filter((b) => b.statuId === null).reduce((n, b) => n + b.miktar, 0);
@@ -83,6 +89,20 @@ export const o1: TiklamaSenaryosu = {
       await depo.teslimAl(emir.no);
       await s.esit('Depoda ürün', [ADET], () => yerdekiler(i, parca.mamulNo, DEPO_YERI), 10_000);
     });
-    void sonDenetim;
+    await s.adim(SEVK, async () => {
+      await new Sevkiyat(depo.sayfa).firmaAlacak(emir.no);
+      await depo.sevkEt(emir.no, ADET);
+      await s.esit('Sevkten sonra depoda ürün', [], () => yerdekiler(i, parca.mamulNo, DEPO_YERI), 10_000);
+      siparis = new Siparis((await s.cihaz('ornek.mudur')).sayfa);
+      const d = await siparis.durum(siparisId);
+      await s.esit('Siparişte sevk edilen ve kalan', [ADET, 0], () => Promise.resolve([d.sevkEdilen, d.kalan]), 0);
+    });
+    await s.adim(FATURA, async () => {
+      const toplam = await new Muhasebe((await s.cihaz('ornek.muhasebe')).sayfa).satisFaturasi(firma.ad, ADET * BIRIM_FIYAT);
+      await s.esit('Fatura KDV dahil', '1.200,00', () => Promise.resolve(toplam), 0);
+      const d = await siparis.durum(siparisId);
+      await s.esit('Siparişte tutar ve fatura', ['1.200,00', 'Tamam'], () => Promise.resolve([d.tutar, d.fatura]), 0);
+    });
+    await s.adim(SON, () => sonDenetim(i, { parca, tesis: s.tesis, bitenler: ['torna', 'freze', 'kontrol'], emirler: [{ sayfa, saglam: { 10: ADET, 20: ADET, 30: ADET } }] }, (...a) => s.esit(...a)));
   },
 };
