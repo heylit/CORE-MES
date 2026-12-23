@@ -236,11 +236,12 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       ucluEmir(v, [], [[51, 5, 10, 201, 'rota'], [52, 5, 20, 202, 'rota'], [53, 5, 30, 203, 'rota']]);
       for (const id of [52, 53]) yaz(v, 'uretim_emirleri_is_emri', id, { fason_firma_id: 1 });
       ekle(v, 'uretim_sayimi', saglam(21, 5, 51, 3));
-      ekle(v, 'uretim_emirleri_fason_hareketi', { id: 3, is_emri_id: 52, yon: 'gidis', adet: 3 }, { id: 4, is_emri_id: 53, yon: 'gidis', adet: 3 });
+      ekle(v, 'uretim_emirleri_fason_hareketi', { id: 3, is_emri_id: 52, yon: 'gidis', adet: 3 }, { id: 4, is_emri_id: 53, yon: 'gidis', adet: 3 }, { id: 5, is_emri_id: 53, yon: 'donus', adet: 3, hurda_adet: 0 });
       ekle(v, 'uretim_emirleri_fason_aktarimi', { id: 1, is_emri_id: 52, hedef_firma_id: 2, saglam_adet: 3, hurda_adet: 0 });
       ekle(v, 'stok_hareketi', { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 6, kaynak_statu_id: 3, hedef_statu_id: 3, miktar: 7.5, onayli_eksi: false, uretim_emri_id: 5 });
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 6, hedef_konum_id: 2, kaynak_statu_id: 3, hedef_statu_id: 4, miktar: 7.5, onayli_eksi: false, uretim_emri_id: 5 });
       sil(v, 'stok_bakiye', 11);
-      yaz(v, 'stok_bakiye', 3, { miktar: 10 });
+      yaz(v, 'stok_bakiye', 2, { miktar: 27.5 });
     },
     yanan: {},
   },
@@ -494,6 +495,11 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K9: [b('belge FTR-1', 'en çok 1152.36', 'kapanan 1200.00'), b('belge FTR-1', 'kapandi', 'acik, kapanan 1200.00 / 1152.36')] },
   },
   {
+    ad: 'K9: iade faturası asıl faturayı aştı',
+    boz(v) { yaz(v, 'finans_belge', 3, { tutar: 1000, toplam: 1200 }); },
+    yanan: { K9: [b('belge FTR-1', 'iade en çok 1152.36', '1200.00')] },
+  },
+  {
     ad: 'K9: 500 liralık ödeme 600 lira dağıtıldı',
     boz(v) { yaz(v, 'finans_odeme_dagilimi', 1, { belge_tutari: 600, odeme_tutari: 600 }); },
     yanan: { K9: [b('ödeme #1', 'en çok 500.00', 'dağıtılan 600.00')] },
@@ -548,6 +554,20 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'açık uygunsuzluk NCR-1')] },
   },
   {
+    ad: 'K10: parça karantina rafından sevk edildi',
+    boz(v) { for (const [id, alan] of [[13, 'hedef_konum_id'], [14, 'kaynak_konum_id']] as const) yaz(v, 'stok_hareketi', id, { [alan]: 8 }); },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'karantinadan çıktı')] },
+  },
+  {
+    ad: 'K10: emrine açık uygunsuzluk yazılmış parça sevk edildi; lot yazılmamış',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 14, { zaman: '2026-01-06T08:00:00Z' });
+      const n = ncr('NCR-1', 'Açık', '2026-01-05T08:00:00Z');
+      v['kalite_merkezi_belge'] = [{ ...n, govde: { no: 'NCR-1', durum: 'Açık', lot: '', emir: 'BNZ-1' } }];
+    },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'açık uygunsuzluk NCR-1')] },
+  },
+  {
     ad: 'K11: ürün lotsuz sevk edildi',
     boz(v) { for (const id of [12, 13, 14]) yaz(v, 'stok_hareketi', id, { parti_id: null }); },
     yanan: { K11: [b('emir BNZ-1', 'ürünün lotu yazılı', '9 adet lotsuz')] },
@@ -574,6 +594,24 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K13: 25 boy geldi, 24 boyun kilosu yazıldı',
     boz(v) { yaz(v, 'satin_alma_teslim', 1, { miktar: 25 }); },
     yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '62.5 kg (25 boy x 2.5)', '60')] },
+  },
+  {
+    ad: 'K3, K11: sevk edilen parçanın taşlama sayımı yok',
+    boz(v) { sil(v, 'uretim_sayimi', 7); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 9 (giren 9, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 0')],
+      K11: [b('emir BNZ-1', 'her operasyonda sağlam sayım', 'OP 30 kaydı yok')],
+    },
+  },
+  {
+    ad: 'K3, K4, K5, K11: hammadde emre yazılmadan harcandı',
+    boz(v) { yaz(v, 'stok_hareketi', 5, { uretim_emri_id: null }); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'kalan 0 (giren 10, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -10')],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '25 (10 adet x 2.5)', '0')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TORNA, lot L1, statü 1', '0', '-25')],
+      K11: [b('emir BNZ-1', 'hammadde çıkışı emre yazılı', 'BNZ-HAM çıkışı yok')],
+    },
   },
   {
     ad: 'K13: satış satırı 3 paket x 3 = 9 yerine 10 adet',
