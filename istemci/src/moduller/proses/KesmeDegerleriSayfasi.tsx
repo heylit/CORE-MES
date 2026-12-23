@@ -60,7 +60,8 @@ export function KesmeDegerleriSayfasi() {
       <div className="tc-proses-kd-durum">
         <Rozet ton="uyari">Kaydedilmedi</Rozet>
         {Object.keys(t.hatalar).length === 0 && <Dugme simge="rotate" aria-label={`${satirAdi(s)}: yeniden kaydet`} onClick={() => { taslaklar.yenidenGonder(s.anahtar); }} />}
-        <Dugme simge="x" aria-label={`${satirAdi(s)}: yazılanı bırak`} onClick={() => { duzen.kapat(); taslaklar.vazgec(s.anahtar); }} />
+        {/* Basınca açık hücre kapanmaz: kapanırsa sütunlar kayar, düğme basılan yerden çıkar ve tıklama boşa gider. */}
+        <Dugme simge="x" aria-label={`${satirAdi(s)}: yazılanı bırak`} onMouseDown={(e) => { e.preventDefault(); }} onClick={() => { duzen.kapat(); taslaklar.vazgec(s.anahtar); }} />
         {t.ret !== null && <p className="tc-proses-form-hata" role="alert">{t.ret}</p>}
       </div>
     );

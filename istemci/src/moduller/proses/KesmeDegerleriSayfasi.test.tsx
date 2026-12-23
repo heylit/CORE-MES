@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KesmeDegeri } from '#paylasilan/sozlesme/proses-kesme.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
@@ -17,11 +18,11 @@ const deger = (id: number, ek: Partial<KesmeDegeri> = {}): KesmeDegeri => ({
 
 function cizdir(degerler: KesmeDegeri[], islemler: Kullanici['islemler'] = ['proses.oku', 'proses.on-rota-yaz'], yazma: () => Response | Promise<Response> = () => json(200, { id: 9, surum: 2 })) {
   const kullanici: Kullanici = { id: 4, ad: 'Deneme', islemler };
-  const gonderilen: { yol: string; govde: unknown }[] = [];
+  const gonderilen: { yol: string; govde: unknown; kimlik: string | null }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (istek?.method === 'POST') {
-      gonderilen.push({ yol, govde: JSON.parse(String(istek.body)) as unknown });
+      gonderilen.push({ yol, govde: JSON.parse(String(istek.body)) as unknown, kimlik: new Headers(istek.headers).get(ISTEK_KIMLIGI_BASLIGI) });
       return yazma();
     }
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
@@ -79,6 +80,12 @@ describe('Kesme değerleri sayfası (4409)', () => {
     expect((await tablo()).getByText('ORN paslanmaz')).toBeTruthy();
   });
 
+  it('ilerlemenin birimi takıma göre yazılır: frezede mm/diş, ötekinde mm/dev', async () => {
+    cizdir([deger(1), deger(2, { takimSinifi: 'freze' })]);
+    const t = await tablo();
+    expect(t.getAllByRole('row').slice(1).map((r) => /mm\/(diş|dev)/.exec(r.textContent)?.[1])).toEqual(['dev', 'diş']);
+  });
+
   it('yazma yetkisi yoksa hücre açılmaz, ekle ve aktif kutusu yok', async () => {
     cizdir([deger(1), deger(2, { aktif: false })], ['proses.oku']);
     const t = await tablo();
@@ -106,7 +113,7 @@ describe('Kesme değerleri sayfası (4409)', () => {
     expect(gonderilen).toEqual([]);
     hucre(/Kaynak/, 'ORN katalog sayfa 12');
     await waitFor(() => { expect(gonderilen).toHaveLength(1); });
-    expect(gonderilen[0]).toEqual({ yol: '/proses/kesme-degerleri/ekle', govde: {
+    expect(gonderilen[0]).toMatchObject({ yol: '/proses/kesme-degerleri/ekle', govde: {
       malzemeGrubu: 'M', takimSinifi: 'matkap', capAlt: 5, capUst: 10.5, takimMalzemesi: 'cbn', isleme: 'ayrimsiz', vc: 120.5, ilerleme: 0.15, kaynak: 'ORN katalog sayfa 12',
     } });
     await waitFor(() => { expect(screen.queryByText('Kaydedilmedi')).toBeNull(); });
@@ -116,7 +123,12 @@ describe('Kesme değerleri sayfası (4409)', () => {
     const gonderilen = cizdir([]);
     await yeniSatir();
     acikHucre('Freze');
-    fireEvent.click(screen.getByRole('button', { name: /yazılanı bırak$/ }));
+    hucre(/Hız/, '80');
+    fireEvent.click(screen.getByRole('button', { name: /Hız/ }));
+    const birak = screen.getByRole('button', { name: /yazılanı bırak$/ });
+    // Basış açık hücrenin odağını almaz: hücre kapanıp düğmeyi basılan yerden kaydırmasın.
+    expect(fireEvent.mouseDown(birak)).toBe(false);
+    fireEvent.click(birak);
     expect(await screen.findByText(/Bu malzeme grubunda kesme değeri yok/)).toBeTruthy();
     expect(gonderilen).toEqual([]);
   });
@@ -126,6 +138,27 @@ describe('Kesme değerleri sayfası (4409)', () => {
     await tablo();
     hucre(/^Matkap .* Takım: /, 'Kesici uç');
     await waitFor(() => { expect(gonderilen[0]).toMatchObject({ yol: '/proses/kesme-degerleri/1/kaydet', govde: { takimSinifi: 'kesici-uc', capAlt: null, capUst: null, surum: 1 } }); });
+  });
+
+  it('freze ile öteki takım arasında geçince ilerleme boşalır ve satır kaydedilmez; birimi aynı takımda kalır', async () => {
+    const gonderilen = cizdir([deger(1), deger(2, { takimSinifi: 'freze', capAlt: 20, capUst: 30 })]);
+    const t = await tablo();
+    hucre(/^Matkap .* Takım: /, 'Freze');
+    expect(t.getByText('İlerleme girin')).toBeTruthy();
+    expect(t.getByText('Kaydedilmedi')).toBeTruthy();
+    expect(gonderilen).toEqual([]);
+    hucre(/^Freze Ø5-10 .*İlerleme/, '0,05');
+    await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { takimSinifi: 'freze', ilerleme: 0.05 } }); });
+    hucre(/^Freze Ø20-30 .* Takım: /, 'Rayba');
+    expect(await t.findByText('İlerleme girin')).toBeTruthy();
+    expect(gonderilen).toHaveLength(1);
+  });
+
+  it('matkap raybaya dönünce ilerleme kalır, birim aynıdır', async () => {
+    const gonderilen = cizdir([deger(1)]);
+    await tablo();
+    hucre(/^Matkap .* Takım: /, 'Rayba');
+    await waitFor(() => { expect(gonderilen[0]).toMatchObject({ govde: { takimSinifi: 'rayba', ilerleme: 0.15 } }); });
   });
 
   it('ters aralık, sınır dışı ve okunamayan sayı gönderilmez; yazılan metin kalır, eski değere dönünce taslak kalkar', async () => {
@@ -159,6 +192,9 @@ describe('Kesme değerleri sayfası (4409)', () => {
     birak(json(200, { id: 1, surum: 4 }));
     await waitFor(() => { expect(gonderilen).toHaveLength(2); });
     expect(gonderilen.map((g) => g.govde)).toMatchObject([{ surum: 3, vc: 90, ilerleme: 0.15 }, { surum: 4, vc: 90, ilerleme: 0.2 }]);
+    // Aynı kimlikle giderse sunucu ikinci değeri ilk isteğin yinelemesi sayar ve yazmaz.
+    expect(gonderilen[0]!.kimlik).toBeTruthy();
+    expect(gonderilen[1]!.kimlik).not.toBe(gonderilen[0]!.kimlik);
   });
 
   it('pasif yapma sürümüyle gider; aynı kapsam reddi satırda yazar, bırakınca kayıtlı hâli döner', async () => {

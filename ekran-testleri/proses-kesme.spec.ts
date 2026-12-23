@@ -42,6 +42,8 @@ test.describe('ön rotayı yazan', () => {
     ag.sifirla();
     await taslak.getByRole('button', { name: /yazılanı bırak$/ }).click();
     await expect(satir).toHaveCount(1);
+    // Telefonda ret bildirimi satırın düğmesini örter.
+    await page.locator('.tc-bildirim').filter({ hasText: 'aktif bir satır var' }).getByRole('button', { name: 'Bildirimi kapat' }).click();
 
     await satir.getByRole('button', { name: /Hız/ }).click();
     await girdi.fill('');
@@ -51,6 +53,15 @@ test.describe('ön rotayı yazan', () => {
     await girdi.fill('85');
     await girdi.press('Enter');
     await expect(taslak).toHaveCount(0);
+    // Freze mm/diş, matkap mm/dev: takım değişince eski sayı yeni birimle kaydedilmez.
+    await satir.getByRole('button', { name: / Takım: Freze/ }).press('Enter');
+    await girdi.selectOption('Matkap');
+    await girdi.press('Enter');
+    await expect(satir.getByText('İlerleme girin')).toBeVisible();
+    await expect(satir.getByText('Kaydedilmedi')).toBeVisible();
+    await satir.getByRole('button', { name: /Hız/ }).click();
+    await taslak.getByRole('button', { name: /yazılanı bırak$/ }).click();
+    await expect(satir.getByRole('button', { name: / Takım: Freze/ })).toBeVisible();
     await satir.getByRole('checkbox', { name: 'Aktif' }).uncheck();
     await expect(page.getByText('Kaydedildi.').first()).toBeVisible();
     await page.reload();
