@@ -317,7 +317,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
   return (
     <>
-      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} sirada={sira.length} /></div>
+      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} sirada={sira.length} okunuyor={coz.isPending} /></div>
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
@@ -371,7 +371,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
 // ekrana dikkatle bakmadan doğru, uyarı ve yanlış ayrılsın. Ses ve titreşim ortak okuyucudadır.
 const ISIK_MS = 1500;
 const ISIK_SIMGESI = { tamam: 'check', uyari: 'alert', hata: 'x' } as const;
-function OkutmaIsigi({ son, sirada }: { son: OkutmaKaydi | undefined; sirada: number }) {
+// Cevap bu süreden geç kalırsa "Okunuyor" yazar; hızlı ağda her okutmada şerit yanıp sönmesin.
+const OKUNUYOR_MS = 300;
+function OkutmaIsigi({ son, sirada, okunuyor }: { son: OkutmaKaydi | undefined; sirada: number; okunuyor: boolean }) {
   const [gorunen, setGorunen] = useState<OkutmaKaydi | null>(null);
   useEffect(() => {
     if (!son) return;
@@ -379,8 +381,15 @@ function OkutmaIsigi({ son, sirada }: { son: OkutmaKaydi | undefined; sirada: nu
     const z = window.setTimeout(() => setGorunen((g) => (g?.kimlik === son.kimlik ? null : g)), ISIK_MS);
     return () => window.clearTimeout(z);
   }, [son]);
-  const bekleyen = sirada > 0 ? <span>{sirada} okutma sırada</span> : null;
-  if (!gorunen) return bekleyen && <div className="tc-stok-okut-isik" data-ton="sirada">{bekleyen}</div>;
+  const [gecikti, setGecikti] = useState(false);
+  useEffect(() => {
+    if (!okunuyor) return;
+    const z = window.setTimeout(() => setGecikti(true), OKUNUYOR_MS);
+    return () => { window.clearTimeout(z); setGecikti(false); };
+  }, [okunuyor]);
+  const metin = [gecikti ? 'Okunuyor' : null, sirada > 0 ? `${String(sirada)} okutma sırada` : null].filter(Boolean).join(' · ');
+  const bekleyen = metin === '' ? null : <span>{metin}</span>;
+  if (!gorunen) return bekleyen && <div className="tc-stok-okut-isik" data-ton="sirada" role="status">{bekleyen}</div>;
   return (
     <div className="tc-stok-okut-isik" data-ton={gorunen.ton} role="status">
       <Simge ad={ISIK_SIMGESI[gorunen.ton]} boyut="b" />
