@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import type { ArayuzKapisi } from '#cekirdek/arayuz.ts';
 import { ayarOku, dinlemeAdresi } from '#cekirdek/ayar.ts';
-import { baglantiHatasiniYaz, mesgulGunlugu, uygulamaHavuzuAc, type Veritabani } from '#cekirdek/db.ts';
+import { baglantiHatasiniYaz, baglantiSiniriniDenetle, mesgulGunlugu, uygulamaHavuzuAc, type Veritabani } from '#cekirdek/db.ts';
 import { bekleyenGocler } from '#cekirdek/goc.ts';
 import { cokusRaporunuKur } from '#cekirdek/cokus-raporu.ts';
 import { varsayilanGunlukDizini } from '#cekirdek/gunluk-dosyasi.ts';
@@ -71,9 +71,11 @@ try {
   yakalanmamisRetiDinle(process, app.log);
   const isler = await modulIsleriniKesfet();
   // İşlerin kendi havuzu vardır: isteklerin sırası dolsa da Logo ve yansıma işleri bağlantı bulur.
+  const isHavuzu = isHavuzuBoyutu(isler);
   isVt = await uygulamaHavuzuAc(ayar, {
-    havuzBoyutu: isHavuzuBoyutu(isler), mesgulBildir: (bekleyen) => { mesgulYaz(bekleyen); }, baglantiHatasiBildir: (hata) => { baglantiHatasiYaz(hata); },
+    havuzBoyutu: isHavuzu, mesgulBildir: (bekleyen) => { mesgulYaz(bekleyen); }, baglantiHatasiBildir: (hata) => { baglantiHatasiYaz(hata); },
   });
+  await baglantiSiniriniDenetle(vt, ayar.pg.havuzBoyutu + isHavuzu, app.log);
   const zamanlayici = zamanlayiciKur({ vt: isVt, gunluk: app.log, isler, kalici: true });
 
   let arayuz: ArayuzKapisi | null = null;

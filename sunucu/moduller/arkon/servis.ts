@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import { kayitNoktasi, vtHataIzi, vtSureDoldu, vtUlasilamadi } from '#cekirdek/db.ts';
+import { kayitNoktasi, vtBaglantiDoldu, vtHataIzi, vtSureDoldu, vtUlasilamadi } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI, BEKLEME_NEDENI_ADLARI, kuralGecisiAyrintisi, makineDoluAyrintisi, sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { UygulamaHatasi, bulunamadi, cakisma, cokIstek, dogrulama, eskiSurum, gecersiz, kapsamDisi, mesgul, yetkiYok } from '#cekirdek/hata.ts';
 import { kapsamSuzgeci, kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
@@ -2041,13 +2041,13 @@ async function tmiyeKuyrugaAl(
 }
 
 // Geçici hata: kilit ya da süre aşımı, kilitlenme, serileştirme, bağlantı, sunucu hatası sınıfı. Çekirdekte süre aşımı ve bağlantı için yardımcı
-// vardır (vtSureDoldu, vtUlasilamadi); kilitlenme ve serileştirme SQLSTATE'i (40P01, 40001) için yoktur ve burada listelenir. Satır bekliyor kalır,
+// vardır (vtSureDoldu, vtUlasilamadi, vtBaglantiDoldu); kilitlenme ve serileştirme SQLSTATE'i (40P01, 40001) için yoktur ve burada listelenir. Satır bekliyor kalır,
 // sınırsız yeniden denenir. Başka her hata (P0001, sınıf 22 ve 42, TypeError) beklemekle geçmez: HATALI_DENEME denemeden sonra "hatali" olur.
 const GECICI_SQLSTATE: ReadonlySet<string> = new Set(['40001', '40P01']);
 const HATALI_DENEME = 5;
 
 export function geciciHataMi(hata: unknown): boolean {
-  if (vtSureDoldu(hata) || vtUlasilamadi(hata)) return true;
+  if (vtSureDoldu(hata) || vtUlasilamadi(hata) || vtBaglantiDoldu(hata)) return true;
   if (hata instanceof UygulamaHatasi) return hata.durum >= 500;
   const kod = vtHataIzi(hata)?.code;
   return kod !== undefined && GECICI_SQLSTATE.has(kod);
