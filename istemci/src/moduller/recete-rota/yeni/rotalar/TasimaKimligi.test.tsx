@@ -1,0 +1,101 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { json, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
+
+// Sunucu her kayıtta OP numarasını sıradan yeniden dizer (3252 b); gönderilen numara yalnız hangi adım olduğunu söyler ve adıma bağlı
+// kayıtlar (yarı mamul, ekipman) onunla gider. Taklit de öyledir: `bag` gövdede gitmez, sunucuda numarayla eşlenir. Veriler uydurmadır.
+const sessiz = (ms: number) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
+afterEach(async () => { cleanup(); await sessiz(50); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
+const BEKLE = { timeout: 4000 };
+interface Kayit { bag: string; sure: number }
+interface Govde { adimlar: { opNo: number | null; islemSuresiDk: number }[] }
+
+const kur = (taslakta: boolean) => {
+  const A: Kayit[] = [{ bag: 'bir', sure: 5 }, { bag: 'iki', sure: 6 }, { bag: 'uc', sure: 7 }];
+  const s = { taslak: taslakta ? A : null as Kayit[] | null, kayit: 0, iptal: 0, surum: 1, no: 72 };
+  const adimlar = (l: Kayit[]) => l.map((x, i) => { const n = (i + 1) * 10; return adimOrnegi({ id: `o${String(n)}`, seq: n, opNo: n, proc: x.sure, ins: [] }); });
+  const yazmalar: Record<string, (g: unknown) => Response> = {
+    'POST /rota/urunler/11/taslak-ac': () => { s.taslak = A; s.surum = 1; s.no += 1; return json(200, { id: s.no, durum: 'taslak', surum: 1 }); },
+  };
+  for (let no = 72; no < 76; no++) {
+    yazmalar[`POST /rota/revizyonlar/${String(no)}/kaydet`] = (g) => {
+      const eski = s.taslak!;
+      s.taslak = (g as Govde).adimlar.map((x) => ({ bag: x.opNo === null ? 'yeni' : eski[x.opNo / 10 - 1]!.bag, sure: x.islemSuresiDk }));
+      s.kayit += 1; s.surum += 1;
+      return json(200, { id: no, durum: 'taslak', surum: s.surum });
+    };
+    yazmalar[`POST /rota/revizyonlar/${String(no)}/iptal`] = () => { s.taslak = null; s.iptal += 1; return json(200, { id: no, durum: 'iptal', surum: s.surum + 1 }); };
+  }
+  sunucuKur(YONETICI, {
+    durum: () => json(200, rotaDurumu([revizyonOrnegi('71', 'A', 'yururlukte', 3, adimlar(A)), ...(s.taslak ? [revizyonOrnegi(String(s.no), 'B', 'taslak', s.surum, adimlar(s.taslak))] : [])])),
+    yazmalar,
+  });
+  return s;
+};
+const ac = async () => {
+  rrAc('/recete-rota/schema?urun=11');
+  const b = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
+  await within(b).findAllByRole('button', { name: 'OP 10 Tornalama' });
+  return b;
+};
+const sec = (b: HTMLElement, op: number) => { fireEvent.click(within(b).getAllByRole('button', { name: `OP ${String(op)} Tornalama` })[0]!); };
+const tasi = (b: HTMLElement, yon: 'ArrowLeft' | 'ArrowRight') => { fireEvent.keyDown(within(b).getByRole('group', { name: 'Yatay hat' }), { key: yon, altKey: true, shiftKey: true }); };
+const tus = (b: HTMLElement, key: string, ek: object = {}) => { fireEvent.keyDown(within(b).getByRole('group', { name: 'Yatay hat' }), { key, ...ek }); };
+const islem = (b: HTMLElement) => within(b).getByLabelText<HTMLInputElement>('İşlem / adet');
+const kaydi = async (s: { kayit: number }, n: number) => { await waitFor(() => { expect(s.kayit).toBe(n); }, BEKLE); await sessiz(150); };
+const cift = (l: Kayit[] | null) => l?.map((x) => `${x.bag}:${String(x.sure)}`);
+
+describe('taşıma kaydedilince adımın kimliği', () => {
+  it('geri alma ve yineleme adımı yeni numarasıyla gönderir: bağlı kayıtlar adımında kalır', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 20); tasi(b, 'ArrowLeft');
+    await kaydi(s, 1);
+    expect(cift(s.taslak)).toEqual(['iki:6', 'bir:5', 'uc:7']);
+    tus(b, 'z', { ctrlKey: true });
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['bir:5', 'iki:6', 'uc:7']);
+    tus(b, 'y', { ctrlKey: true });
+    await kaydi(s, 3);
+    expect(cift(s.taslak)).toEqual(['iki:6', 'bir:5', 'uc:7']);
+  }, 20000);
+
+  it('seçim taşınan adımda kalır: kayıttan sonra Delete başka adımı silmez', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 20); tasi(b, 'ArrowLeft');
+    await kaydi(s, 1);
+    expect(islem(b).value).toBe('6');
+    tus(b, 'Delete');
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['bir:5', 'uc:7']);
+  }, 20000);
+
+  it('kayıtta silinen adım geri alınınca başka adımın yerine geçmez', async () => {
+    const s = kur(true);
+    const b = await ac();
+    sec(b, 10); tus(b, 'Delete');
+    await kaydi(s, 1);
+    tus(b, 'z', { ctrlKey: true });
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['yeni:5', 'iki:6', 'uc:7']);
+  }, 20000);
+
+  it('geri alma taslağı silince yineleme yürürlükteki numaralarla yeni taslağa yazar', async () => {
+    const s = kur(false);
+    const b = await ac();
+    sec(b, 20);
+    fireEvent.change(islem(b), { target: { value: '9' } }); fireEvent.blur(islem(b));
+    await kaydi(s, 1);
+    tasi(b, 'ArrowLeft');
+    await kaydi(s, 2);
+    expect(cift(s.taslak)).toEqual(['iki:9', 'bir:5', 'uc:7']);
+    tus(b, 'z', { ctrlKey: true }); tus(b, 'z', { ctrlKey: true });
+    await waitFor(() => { expect(s.iptal).toBe(1); }, BEKLE);
+    await sessiz(150);
+    tus(b, 'y', { ctrlKey: true }); tus(b, 'y', { ctrlKey: true });
+    await kaydi(s, 3);
+    expect(cift(s.taslak)).toEqual(['iki:9', 'bir:5', 'uc:7']);
+  }, 20000);
+});

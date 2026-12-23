@@ -17,6 +17,13 @@ export type Secim =
   | { tur: 'girenEkle' | 'yanEkle'; urunId: string; adimId: string; yerine: number | null }
   | { tur: 'yeniRota' };
 
+// Kayıt adım kimliğini değiştirince (OP numarası yeniden dizilir) seçim aynı adımda kalır.
+export function secimiCevir(s: Secim, yeni: (adimId: string) => string): Secim {
+  if ('adimId' in s) return { ...s, adimId: yeni(s.adimId) };
+  if (s.tur !== 'adimEkle') return s;
+  return { ...s, sonraId: s.sonraId === null ? null : yeni(s.sonraId), ...(s.katilir === undefined ? {} : { katilir: yeni(s.katilir) }) };
+}
+
 export interface RotaEkrani {
   duzen: RotaDuzeni;
   yetki: RrYetkisi;
