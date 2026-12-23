@@ -8,7 +8,7 @@ import { icSonucYaz } from './ic-denetim.ts';
 
 // Yol parçası: nesne anahtarı, kimlikli listede "#kimlik", kimliksiz listede "@sıra".
 export type Yol = readonly string[];
-// alan: ikisi farklı yazdı. silinmedi: bu ekran sildi, öteki değiştirdi. kaldi: öteki sildi, bu ekran değiştirdi; kayıt durur.
+// alan: ikisi farklı yazdı. silinmedi: bu ekran sildi (ya da açık turu iptal etti), öteki değiştirdi. kaldi: öteki sildi, bu ekran değiştirdi; kayıt durur.
 // kapandi: öteki kaydı bitirdi, iptal etti ya da sildi; değer yazılamaz, yalnız gösterilir.
 export type CakismaTuru = 'alan' | 'silinmedi' | 'kaldi' | 'kapandi';
 export interface CakismaParcasi { yol: Yol; benim: unknown }
@@ -144,7 +144,8 @@ class Birlestirici {
         if (!esit(v, once[q])) this.cakisma('kapandi', [{ yol: [...yol, 'items', q], benim: v }]);
       }
     }
-    return nesneMi(benim) ? onlarin : null;
+    // Bu ekran turu kapattı: ötekinin başlattığı başka tur kalır, aynı tur kapanır (turKapanisiniEsle).
+    return nesneMi(benim) || kimlik(onlarin) !== kimlik(temel) ? onlarin : null;
   }
 
   private liste(temel: readonly unknown[] | null, benim: readonly unknown[], onlarin: readonly unknown[], yol: Yol): unknown {
@@ -204,16 +205,26 @@ class Birlestirici {
 
 const PROGRAMLAR: readonly ProgramKodu[] = ['iso9001', 'as9100', 'eydep'];
 
-// Bu ekran turu bitirirken öteki aynı tura cevap kaydetmişse o cevap biten tura girer; yoksa sessizce kaybolurdu.
-function gecCevaplariTuraKat(b: Birlestirici, temel: Profil, benim: Profil, onlarin: Profil, sonuc: Profil): void {
+// Bu ekran turu kapatırken öteki aynı tura cevap kaydetmişse cevap sessizce kaybolmaz: biten tura girer; iptalde tur kalır ve sorulur.
+function turKapanisiniEsle(b: Birlestirici, temel: Profil, benim: Profil, onlarin: Profil, sonuc: Profil, gonderilen?: Profil): void {
   for (const p of PROGRAMLAR) {
     const once = temel.pw[p].oz.cur;
     const karsi = onlarin.pw[p].oz.cur;
-    if (!once || !karsi || benim.pw[p].oz.cur || karsi.id !== once.id) continue;
+    const acigim = benim.pw[p].oz.cur;
+    if (!once || !karsi || karsi.id !== once.id || acigim?.id === once.id) continue;
     const turu = (x: Profil): OzTuru | undefined => x.pw[p].oz.rounds.find((r) => r.id === once.id);
     const tur = turu(sonuc);
     const bitirdigim = turu(benim);
+    if (!bitirdigim && !acigim && !esit(karsi, once) && !esit(karsi, gonderilen?.pw[p].oz.cur)) {
+      sonuc.pw[p].oz.cur = kopya(karsi);
+      b.cakisma('silinmedi', [{ yol: ['pw', p, 'oz', 'cur'], benim: null }]);
+    }
     if (!tur || !bitirdigim) continue;
+    // Bitirip yenisini başlattı: açık tur yenisidir, biten tur açık kalmaz.
+    if (acigim) {
+      sonuc.pw[p].oz.cur = kopya(acigim);
+      b.cakismalar.splice(0, b.cakismalar.length, ...b.cakismalar.filter((c) => { const y = c.parcalar[0]?.yol ?? []; return !(acikTurMu(y) && y[1] === p); }));
+    }
     for (const [q, c] of Object.entries(karsi.items)) {
       if (esit(c, once.items[q]) || c.v === '') continue;
       const m = bitirdigim.items[q];
@@ -308,7 +319,7 @@ function notuPuanaBagla(b: Birlestirici, temel: Profil, benim: Profil, onlarin: 
 export function birlestirProfil(temel: Profil, benim: Profil, onlarin: Profil, gonderilen?: Profil): Birlesim<Profil> {
   const b = new Birlestirici(gonderilen);
   const sonuc = kopya(b.deger(temel, benim, onlarin, []) as Profil);
-  gecCevaplariTuraKat(b, temel, benim, onlarin, sonuc);
+  turKapanisiniEsle(b, temel, benim, onlarin, sonuc, gonderilen);
   bulgulariSay(b, benim, onlarin, sonuc);
   yurutmeleriEsle(b, temel, benim, onlarin, sonuc);
   bagliKayitlar(b, temel, benim, onlarin, sonuc);
@@ -354,7 +365,7 @@ export function birlestirDepo(temel: Depo, benim: Depo, onlarin: Depo, gonderile
   const sonuc: Depo = { active, order, data, lastBackup: Math.max(benim.lastBackup, onlarin.lastBackup) };
   for (const c of cakismalar) {
     const tur = acikTurKimligi(sonuc, c.parcalar[0]?.yol ?? []);
-    if (tur !== undefined && c.tur === 'alan') c.acikTur = tur;
+    if (tur !== undefined && (c.tur === 'alan' || c.tur === 'silinmedi')) c.acikTur = tur;
   }
   return { sonuc, cakismalar };
 }
@@ -366,6 +377,9 @@ export function yazilabilirMi(depo: Depo, c: Cakisma): boolean {
   if (c.acikTur !== undefined && acikTurKimligi(depo, yol) !== c.acikTur) return false;
   return yoldanOku(depo, c.tur === 'silinmedi' ? yol : yol.slice(0, -1)) !== undefined;
 }
+
+// Açık tur iptal edilirken öteki o tura cevap yazdı.
+export const turIptaliMi = (c: Cakisma): boolean => c.tur === 'silinmedi' && c.acikTur !== undefined;
 
 // Kayıt kişinin değerine kendiliğinden geldiyse gösterilecek bir şey kalmaz.
 export const cakismaKapandiMi = (depo: Depo, c: Cakisma): boolean =>

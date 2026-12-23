@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bosProfil, depoMetni, depoOku, yeniDenetim } from '../normalize.ts';
 import type { Depo, IcYurutme, Profil } from '../tipler.ts';
 import { birlestirDepo, birlestirProfil, cakismaKapandiMi, cakismayiYaz, yazilabilirMi, yolaYaz, yoldanOku } from './birlestir.ts';
+import { dofSonGunuEsitle } from './denetim-takvimi.ts';
 import { icBitir } from './ic-denetim.ts';
 
 const kopya = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -141,6 +142,37 @@ describe('birlestir: öz değerlendirme turu ve iç denetim', () => {
     expect(w(r.sonuc).ans).toEqual({ q1: '2', q2: '3' });
   });
 
+  it('tur iptal edilirken öteki o tura cevap yazdıysa tur kalır ve sorulur; "Yine de iptal et" yalnız o turu kapatır', () => {
+    const t = depo({ p1: P((x) => { w(x).oz.cur = tur('t1'); }) });
+    const yap = (f: (x: Profil) => void): Depo => ({ ...t, data: { p1: degis(t.data['p1']!, f) } });
+    const iptal = yap((x) => { w(x).oz.cur = null; });
+    const yazan = yap((x) => { w(x).oz.cur!.items['q2'] = { v: '3', n: 'önce' }; });
+    const r = birlestirDepo(t, iptal, yazan);
+    expect(w(r.sonuc.data['p1']!).oz.cur?.items['q2']).toEqual({ v: '3', n: 'önce' });
+    expect(r.cakismalar).toMatchObject([{ tur: 'silinmedi', acikTur: 't1', parcalar: [{ yol: ['data', 'p1', 'pw', 'iso9001', 'oz', 'cur'], benim: null }] }]);
+    const c = r.cakismalar[0]!;
+    expect([yazilabilirMi(r.sonuc, c), cakismaKapandiMi(r.sonuc, c)]).toEqual([true, false]);
+    expect(w(cakismayiYaz(r.sonuc, c).data['p1']!).oz.cur).toBeNull();
+    const yeniTur = yap((x) => { w(x).oz.cur = tur('t2'); });
+    expect([yazilabilirMi(yeniTur, c), w(cakismayiYaz(yeniTur, c).data['p1']!).oz.cur?.id]).toEqual([false, 't2']);
+    expect(cakismaKapandiMi(iptal, c)).toBe(true);
+    // Öteki tura dokunmadıysa ya da turdaki cevap bu ekranın kaybolan yazmasıysa iptal geçer.
+    for (const s of [birlestirDepo(t, iptal, yap((x) => { w(x).ans['q1'] = '1'; })), birlestirDepo(t, iptal, yazan, yazan)]) {
+      expect([w(s.sonuc.data['p1']!).oz.cur, s.cakismalar]).toEqual([null, []]);
+    }
+  });
+
+  it('kapatılan turun yerine başlatılan yeni tur kaybolmaz', () => {
+    const t = P((x) => { w(x).oz.cur = tur('t1'); });
+    const bitir = (x: Profil) => { w(x).oz.cur = null; w(x).oz.rounds.push({ id: 't1', date: '2026-12-01', by: '', kind: 'rot', items: { q1: { v: '2', n: '', pv: '' } } }); };
+    const yeni = { ...tur('t2'), items: { q1: { v: '1' as const, n: 'yeni' } } };
+    const oteki = birlestirProfil(t, degis(t, (x) => { w(x).oz.cur = null; }), degis(t, (x) => { bitir(x); w(x).oz.cur = yeni; }));
+    expect([w(oteki.sonuc).oz.cur, oteki.cakismalar]).toEqual([yeni, []]);
+    const ben = birlestirProfil(t, degis(t, (x) => { bitir(x); w(x).oz.cur = yeni; }), degis(t, (x) => { w(x).oz.cur!.items['q2'] = { v: '3', n: 'önce' }; }));
+    expect([w(ben.sonuc).oz.cur, ben.cakismalar]).toEqual([yeni, []]);
+    expect(w(ben.sonuc).oz.rounds[0]?.items['q2']).toMatchObject({ v: '3', n: 'önce' });
+  });
+
   it('aynı yürütmeyi iki kişi bitirirse takvimde tek kayıt olur; bulgular iki kişinin cevaplarını kapsar', () => {
     const t = P((x) => { x.ic.runs = [yurutme('r1')]; });
     const bitir = (k: number) => degis(t, (x) => { const r = x.ic.runs[0]!; r.items[k]!.r = 'M'; icBitir(x, r); });
@@ -198,6 +230,16 @@ describe('birlestir: sayılar ve seçim', () => {
     const r = birlestirProfil(t, sonuc('minor', 'bir'), sonuc('minor', 'iki'));
     expect(r.sonuc.audits[0]?.res).toMatchObject({ major: 0, minor: 2 });
     expect(r.sonuc.audits.filter((x) => x.sub === 'ncr').map((x) => x.note)).toEqual(['2 uygunsuzluk']);
+    expect(r.cakismalar).toEqual([]);
+  });
+
+  it('iki kişi aynı denetime aynı bulguyu yazarsa tek DÖF son günü kalır', () => {
+    const t = P((x) => { x.audits = [{ ...denetim('d1'), status: 'done' }]; });
+    const yaz = () => degis(t, (x) => { const a = x.audits[0]!; a.res.items = [{ lvl: 'minor', g: '', c: '', t: 'aynı' }]; a.res.minor = 1; dofSonGunuEsitle(a, x); });
+    const [a, o] = [yaz(), yaz()];
+    expect(a.audits[1]?.id).not.toBe(o.audits[1]?.id);
+    const r = birlestirProfil(t, a, o);
+    expect(r.sonuc.audits.map((x) => x.id)).toEqual(['d1', o.audits[1]?.id]);
     expect(r.cakismalar).toEqual([]);
   });
 
