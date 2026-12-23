@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -14,7 +15,7 @@ import type { Hesap } from '../../hesaplar.ts';
 import { ISLER } from './isler.ts';
 import { artanlar, duzelenler, sayfaKusurlari, yeniKusurlar } from './kurallar.ts';
 import type { Bulgu, Taban } from './kurallar.ts';
-import { gorunenAlandaMi, olc } from './olcum.ts';
+import { acilmamaNedeni, gorunenAlandaMi, olc } from './olcum.ts';
 import { BOYLAR, HEPSI, SAYFALAR, olculecekSayfalar } from './sayfalar.ts';
 import type { Boy } from './sayfalar.ts';
 import { TABAN } from './taban.ts';
@@ -23,6 +24,10 @@ const DEPO_KOKU = fileURLToPath(new URL('../../../', import.meta.url));
 const TUR_SURESI = 15 * 60_000;
 const ESZAMANLI = 4;
 const KISA: readonly Boy[] = ['dik-360', 'tablet-yan'];
+
+function calisanSurum(): string | null {
+  try { return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: DEPO_KOKU, encoding: 'utf8' }).trim(); } catch { return null; }
+}
 
 async function sirayla<T>(isler: readonly T[], kos: (is: T) => Promise<void>): Promise<void> {
   const kalan = [...isler];
@@ -40,10 +45,13 @@ async function tur(ad: 'kisa' | 'uzun', { playwright, browser }: { playwright: P
   const ayar = robotAyariOku(process.env, DEPO_KOKU);
   const boylar = ad === 'kisa' ? KISA : HEPSI;
   const kayit = new KosuKaydi({
-    kok: ayar.sonucKlasoru, kosuId: `telefon-${ad}-${new Date().toISOString().replace(/[:.]/g, '-')}`, taban: null, tohum: ayar.tohum, gunSayisi: 1,
+    kok: ayar.sonucKlasoru, kosuId: `telefon-${ad}-${new Date().toISOString().replace(/[:.]/g, '-')}`, taban: calisanSurum(), tohum: ayar.tohum, gunSayisi: 1,
     roller: ['telefon'], senaryolar: boylar.map(String), model: { kip: 'kapali', ustSinir: 0 },
   });
   console.log(`Koşu klasörü: ${kayit.klasor}`);
+  const asamalar = ad === 'kisa' ? ['işler'] : ['işler', 'sayfalar'];
+  kayit.ilerlemeKur(Object.fromEntries(asamalar.map((a) => [a, 1])));
+  kayit.gunBasladi(1);
   const bulunan: Bulgu[] = [];
   const olculen = new Set<string>();
   const bugunku: Taban = { kusurlar: [], kucuk: {}, dokunus: {} };
@@ -64,9 +72,15 @@ async function tur(ad: 'kisa' | 'uzun', { playwright, browser }: { playwright: P
     kayit.adim({ gun: 1, rol: hesap, senaryo: boy, adim: yer, tur: 'ekran', sonuc: kirmizi ? 'dustu' : 'gecti', sureMs, yontem: null, yol: null, beklenen: null, gelen: null, ileti: yeni.length === 0 ? null : yeni.map((b) => `${b.tur === 'sari' ? 'uyarı: ' : ''}${b.ileti}`).join('; '), ek });
     for (const b of yeni) console.log(`${b.tur === 'kirmizi' ? 'KIRMIZI' : 'SARI'} ${yer}: ${b.ileti}`);
   };
+  const denenmedi = async (sayfa: Page, hesap: Hesap, boy: Boy, yer: string, h: unknown): Promise<void> => {
+    const karar = hatayiYorumla(h);
+    console.log(`DENENMEDI ${yer}: ${karar.ileti}`);
+    const resim = await sayfa.screenshot({ timeout: 5_000 }).catch(() => null);
+    kayit.adim({ gun: 1, rol: hesap, senaryo: boy, adim: yer, tur: 'ekran', sureMs: 0, yontem: null, yol: null, ek: resim === null ? [] : [kayit.ek(`${yer}.png`, resim)], ...karar });
+  };
+  // Ekran durulduktan sonra çağrılır.
   const bak = async (sayfa: Page, hesap: Hesap, boy: Boy, yer: string, gorunsun: Readonly<Record<string, string>> = {}): Promise<void> => {
     const bas = Date.now();
-    await dinsin(sayfa);
     const o = await olc(sayfa);
     const gorunmeyen: string[] = [];
     for (const [ne, secici] of Object.entries(gorunsun)) if (!await gorunenAlandaMi(sayfa, secici)) gorunmeyen.push(ne);
@@ -89,28 +103,34 @@ async function tur(ad: 'kisa' | 'uzun', { playwright, browser }: { playwright: P
       const c = await cihaz(boy, is.hesap, tesis.torna.kod);
       const yer = `${boy} ${is.ad}`;
       try {
-        await is.kos(c.sayfa, (durak, gorunsun) => bak(c.sayfa, is.hesap, boy, `${yer} ${durak}`, gorunsun));
+        await is.kos(c.sayfa, async (durak, gorunsun) => { await dinsin(c.sayfa); await bak(c.sayfa, is.hesap, boy, `${yer} ${durak}`, gorunsun); });
         const dokunus = await c.sayfa.evaluate(() => Number(sessionStorage.getItem('tur:dokunus') ?? 0));
         bugunku.dokunus[yer] = dokunus;
         await yaz(c.sayfa, is.hesap, boy, `${yer} dokunuş`, artanlar('dokunus', yer, dokunus, TABAN), 0);
       } catch (h) {
-        const karar = hatayiYorumla(h);
-        console.log(`DENENMEDI ${yer}: ${karar.ileti}`);
-        kayit.adim({ gun: 1, rol: is.hesap, senaryo: boy, adim: yer, tur: 'ekran', sureMs: 0, yontem: null, yol: null, ek: [kayit.ek(`${yer}.png`, await c.sayfa.screenshot())], ...karar });
+        await denenmedi(c.sayfa, is.hesap, boy, yer, h);
       } finally { await c.baglam.close(); }
     });
+    kayit.senaryoBitti('işler');
 
     if (ad === 'uzun') {
       await sirayla(tesisler.flatMap((t) => SAYFALAR.map((s) => ({ ...t, hesap: s.hesap, yollar: olculecekSayfalar(t.boy, s) }))), async ({ boy, tesis, hesap, yollar }) => {
         const c = await cihaz(boy, hesap, tesis.torna.kod);
         try {
           for (const yol of yollar) {
-            await sayfaAc(c.sayfa, yol);
-            await bak(c.sayfa, hesap, boy, `${boy} ${hesap.replace('ornek.', '')} ${yol}`);
+            const yer = `${boy} ${hesap.replace('ornek.', '')} ${yol}`;
+            try {
+              await sayfaAc(c.sayfa, yol);
+              await dinsin(c.sayfa);
+              const neden = await acilmamaNedeni(c.sayfa);
+              if (neden !== null) throw new Error(`sayfa açılmadı: ${neden}`);
+              await bak(c.sayfa, hesap, boy, yer);
+            } catch (h) { await denenmedi(c.sayfa, hesap, boy, yer, h); }
           }
         } finally { await c.baglam.close(); }
       });
     }
+    if (ad === 'uzun') kayit.senaryoBitti('sayfalar');
     for (const eski of duzelenler(bulunan, olculen, TABAN)) console.log(`ARTIK YOK, tabandan silin: ${eski}`);
     kayit.bitir('bitti');
   } catch (h) {
