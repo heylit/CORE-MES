@@ -536,7 +536,7 @@ export const uclar: Uc[] = [
     parametre: kmIlkParcaParametresi,
     govde: kmIlkParcaGovdesi,
     cevap: kmIlkParcaCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.ilkParcaKarari(db, kullanici.id, parametre.uretimEmriId, govde.karar, govde.isEmriId ?? null),
+    isle: ({ db, kullanici, parametre, govde }) => servis.ilkParcaKarari(db, kullanici.id, parametre.uretimEmriId, govde.karar, govde.isEmriId ?? null, govde.gerekce ?? null),
   }),
   uc({
     yontem: 'POST',

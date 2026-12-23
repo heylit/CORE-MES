@@ -14,7 +14,7 @@ import type { KmEmirKaynagi, KmGirisKarari, KmEmirKaynaklariCevabi, KmEslesmeSay
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
 import type { Siparis } from '#paylasilan/sozlesme/siparisler.ts';
-import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmGeriYukleCevabi, KmKarantinaPartileriCevabi, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
+import type { KmDegisiklikCevabi, KmOlcuAletleriCevabi, KmDosyaCevabi, KmGecmisCevabi, KmIlkParcaBekleyenCevabi, KmIlkParcaCevabi, KmGeriYukleCevabi, KmKarantinaPartileriCevabi, KmKimlikCevabi, KmOnaylaCevabi, KmOnaylaGovdesi, KmOzetCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { numaraAl, sistemAyariOku } from '../ayarlar/disari.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { aletlerVeKayitlari } from '../kalibrasyon/disari.ts';
@@ -29,7 +29,7 @@ import { projeKodAdlari } from '../projeler/disari.ts';
 import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { gkkBelgesi, girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, hataliSaglamLotu, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
-  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
+  acikEmirler, kararBekleyenBitmisEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliIncelemeKaydi, hataliIncelemeyeKilitle, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararBekleyenAdimlariKilitle, kararliSayimiSonuclandir, uretimEmriOzeti, uretimEmriOzetleri,
 } from '../uretim-emirleri/disari.ts';
 import {
   CIHAZ_KOLEKSIYONU, GECERSIZ_CIHAZ_ALANI, ILETILER, KM_DOSYA_SINIRI, KM_MODULU, ONAY_ALANI_HATASI, UYGUNSUZLUK_KAPALI, UYGUNSUZLUK_KOLEKSIYONU, geriYuklenecekler, ilkParcaBekleyenleri, izReddi, kaliteResmiUyarisi,
@@ -51,6 +51,8 @@ import {
 } from './kurallar.ts';
 import { hataliAramaSonuclari, ncrAramaSonucu } from './kurallar.ts';
 import { IZ_KOLEKSIYONU, icerikReddi, izGovdesi, izRolu, lotSikilikReddi, muayeneciReddi, numaraDenetlenirMi, parcaDenetlenirMi } from './kurallar.ts';
+import { PERIYODIK_BEKLIYOR, PERIYODIK_SONRA, RET_GEREKCESI, gerekceGerekliMi, ilkParcaOlculeriBirlesik } from './ilk-parca-olcusu/kurallar.ts';
+import { adimKapilari, emrinSonOlcumu, ilkParcaOlculeri, olcusuzOnayKipi, onayaIzin } from './ilk-parca-olcusu/servis.ts';
 import * as sorgular from './sorgular.ts';
 import { eskiTipDurumlar } from './tedarikci-degerlendirmesi/servis.ts';
 
@@ -449,12 +451,30 @@ export async function dosyaSil(db: Db, kimlik: string, denetimEki: DenetimEki): 
 // 744 a: karar adımındır; isEmriId verilince yalnız o adımın karar bekleyeni kapanır ve karar o adıma yazılır. Verilmezse (iş emirsiz
 // emir) emrin bütün bekleyeni kapanır, karar hiçbir adıma sayılmaz. Başka emrin iş emri reddedilir.
 export async function ilkParcaKarari(
-  db: Db, kisiId: number, uretimEmriId: number, karar: KaliteKarari, isEmriId: number | null = null,
-): Promise<{ adet: number }> {
+  db: Db, kisiId: number, uretimEmriId: number, karar: KaliteKarari, isEmriId: number | null = null, gerekce: string | null = null,
+): Promise<KmIlkParcaCevabi> {
   if (isEmriId !== null && (await isEmriOzeti(db, isEmriId))?.uretimEmriId !== uretimEmriId) throw dogrulama(ILETILER.ilkParcaAdimi, 'isEmriId');
-  const { adet } = await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId);
-  await sorgular.ilkParcaKarariYaz(db, uretimEmriId, karar, adet, kisiId, isEmriId);
-  return { adet };
+  if (karar === 'ret' && gerekce === null) throw dogrulama(RET_GEREKCESI, 'gerekce');
+  // 4901: ölçü ve kapılar emir kilidinden sonra okunur. Bekleyen yoksa (karar az önce verildi) ölçü sorulmaz ve dönem başlamaz.
+  const bekleyen = await kararBekleyenAdimlariKilitle(db, uretimEmriId, isEmriId);
+  if (bekleyen.length === 0) {
+    const { adet } = await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId);
+    await sorgular.ilkParcaKarariYaz(db, { uretimEmriId, karar, adet, kisiId, isEmriId, gerekce, olcu: null });
+    return { adet };
+  }
+  const kapilar = await adimKapilari(db, bekleyen.map((a) => ({ uretimEmriId, isEmriId: a.isEmriId })));
+  if (kapilar.some((k) => k.periyodikRet && !k.ilkParca)) throw cakisma(PERIYODIK_BEKLIYOR);
+  const malzemeNo = (await uretimEmriOzeti(db, uretimEmriId))?.malzemeNo ?? null;
+  const olcu = ilkParcaOlculeriBirlesik(await ilkParcaOlculeri(db, bekleyen.map((a) => ({ uretimEmriId, isEmriId: a.isEmriId, opNo: a.opNo, malzemeNo }))));
+  if (karar === 'onay') await onayaIzin(db, olcu, gerekce);
+  // Periyodik ret, parçaların iyi olmadığını söyler: ilk parça onayı onu geçersiz kılmaz, sayımı periyodik karar kapatır.
+  const bekler = karar === 'onay' && kapilar.some((k) => k.periyodikRet);
+  const adet = bekler ? 0 : (await kararliSayimiSonuclandir(db, kisiId, uretimEmriId, karar, isEmriId)).adet;
+  await sorgular.ilkParcaKarariYaz(db, {
+    uretimEmriId, karar, adet, kisiId, isEmriId, gerekce,
+    olcu: { durum: olcu.durum, eksik: olcu.beklenen - olcu.girilen, sinirDisi: olcu.sinirDisi, sonOlcumId: await emrinSonOlcumu(db, uretimEmriId) },
+  });
+  return bekler ? { adet, uyari: PERIYODIK_SONRA } : { adet };
 }
 
 // 1034, 1038 a: hatalı parçanın kalite kararı ve uygunsuzluk kaydı aynı işlemde. Karar üretim emrine döner (kalite adımı kapanır,
@@ -821,13 +841,20 @@ export async function ilkParcaBekleyenListesi(db: Db): Promise<KmIlkParcaBekleye
     const kodlar = await gosterilenRevizyonlar(db, resimler);
     resimRevleri.set(no, resimler.map((r) => kodlar.get(r.id) ?? null));
   }
+  const olculer = await ilkParcaOlculeri(db, satirlar.map((x) => ({ uretimEmriId: x.uretimEmriId, isEmriId: x.isEmriId, opNo: x.opNo, malzemeNo: malzemesi.get(x.uretimEmriId) ?? null })));
+  const kapilar = await adimKapilari(db, satirlar);
+  const kip = await olcusuzOnayKipi(db);
+  const olcenAdlari = await kisiAdlari(db, [...new Set(olculer.flatMap((o) => o.olcenler))]);
   return {
-    emirler: satirlar.map((x) => {
+    emirler: satirlar.map((x, i) => {
+      const { olcenler, ...olcu } = olculer[i]!;
       const rev = revler.get(x.uretimEmriId) ?? null;
       const no = malzemesi.get(x.uretimEmriId) ?? null;
       return {
         ...x, parcaRevizyonu: rev?.kod ?? null, parcaCizimBelgeId: rev?.belgeId ?? null,
         resimUyarisi: no === null ? null : kaliteResmiUyarisi(rev?.kod ?? null, resimRevleri.get(no) ?? [], ayniParcaRevizyonuMu),
+        olcu: { ...olcu, gerekceGerekli: gerekceGerekliMi(olcu, kip), olcen: olcenler.map((id) => olcenAdlari.get(id)).filter(Boolean).join(', ') || null },
+        bekledigi: kapilar[i]!.periyodikRet && !kapilar[i]!.ilkParca ? 'periyodik' as const : 'ilk_parca' as const,
       };
     }),
   };

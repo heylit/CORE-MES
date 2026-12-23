@@ -973,7 +973,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     await oku([satir(k, 9611, 5)]);
     assert.deepEqual((await sayimlar(k.emirId)).map((x) => [x.adet, x.is_emri_id]), [[5, k.adimlar[0]]]);
     assert.equal(await stok(k.kart), 0, 'ara adım stoğa girmez');
-    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { karar: 'onay', isEmriId: k.adimlar[0] });
+    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: k.adimlar[0] });
     assert.equal(karar.statusCode, 200, karar.body);
     await vt().tx((db) => smartesHareketi(db, operatorId, k.emirId, k.adimlar[0]!, { tur: 'bitir', an: new Date(simdi + 60_000).toISOString() }, 1));
     const yon = (await kullaniciYukle(vt(), yoneticiId))!;
@@ -997,7 +997,7 @@ describe('4531 D3c SmartES emrine sayım ve hareket (gerçek PostgreSQL, sahte S
     assert.equal(await stok(k.kart), 6);
     // İlk sayım ilk parça kararını bekler; kararı CORE kalitesi verir (SmartES'ten gelmez), kilitli emirde de geçer.
     assert.deepEqual(await kaliteleri(k.emirId), [['karar_bekliyor', 6]]);
-    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { karar: 'onay', isEmriId: k.adimlar[0] });
+    const karar = await istek('POST', `/kalite-merkezi/ilk-parca/${k.emirId}/karar`, { gerekce: 'Deneme gerekçesi', karar: 'onay', isEmriId: k.adimlar[0] });
     assert.equal(karar.statusCode, 200, karar.body);
     assert.deepEqual(await kaliteleri(k.emirId), [['saglam', 6]]);
     await oku([satir(k, 9602, 2)]);

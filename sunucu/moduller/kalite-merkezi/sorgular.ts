@@ -135,10 +135,15 @@ export async function karantinaYaz(db: Db, ncrKimlik: string, stokHareketiId: nu
 }
 
 // isEmriId: kararın ait olduğu adım (744 a); iş emirsiz emirde boş.
-export async function ilkParcaKarariYaz(db: Db, uretimEmriId: number, karar: 'onay' | 'ret', adet: number, kisiId: number, isEmriId: number | null): Promise<void> {
+// olcu yalnız bekleyen parçası olan kararda doludur; dolu satır adımın yeni ölçüm dönemini başlatır (4901).
+export async function ilkParcaKarariYaz(db: Db, g: {
+  uretimEmriId: number; karar: 'onay' | 'ret'; adet: number; kisiId: number; isEmriId: number | null; gerekce: string | null;
+  olcu: { durum: string; eksik: number; sinirDisi: number; sonOlcumId: number | null } | null;
+}): Promise<void> {
   await db.sorgu(
-    'INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id, is_emri_id) VALUES ($1, $2, $3, $4, $5)',
-    [uretimEmriId, karar, adet, kisiId, isEmriId],
+    `INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, karar, adet, kisi_id, is_emri_id, gerekce, olcu_durumu, eksik_olcu, sinir_disi_olcu, son_olcum_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [g.uretimEmriId, g.karar, g.adet, g.kisiId, g.isEmriId, g.gerekce, g.olcu?.durum ?? null, g.olcu?.eksik ?? null, g.olcu?.sinirDisi ?? null, g.olcu?.sonOlcumId ?? null],
   );
 }
 

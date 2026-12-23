@@ -336,7 +336,7 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     if (!(await arkonKaydi(b, `${op}: sağlam sayım`, 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: adet, machine }))) return;
     if (!(await arkonKaydi(b, `${op}: bitir`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }))) return;
     // İlk adımın sağlamı ilk parça onayına kadar sonraki adıma geçmez; kararı kalite verir.
-    if (i === 0 && await b.bekle(KALITE, 'ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay' }) === null) return;
+    if (i === 0 && await b.bekle(KALITE, 'ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay', gerekce: 'Benzetim: kontrol planı yok' }) === null) return;
   }
 
   const bitti = await b.adim(MUDUR, 'emir bitti mi', async () => {

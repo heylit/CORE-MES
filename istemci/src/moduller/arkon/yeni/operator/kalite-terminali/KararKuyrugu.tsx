@@ -6,7 +6,7 @@ import { useArkon } from '../../veri/baglam.ts';
 import { bosGerekce, gerekceNotu, KararGerekcesi, type Gerekce } from './KararGerekcesi.tsx';
 import {
   acilacakTur, gkkBekliyor, gkkEksigi, kararSecenekleri, KUYRUK_TURLERI, kuyrukOgeleri, kuyrukSayisi, miktarMetni, ogeOzeti,
-  type KararSecenegi, type KararTonu, type KuyrukOgesi, type KuyrukTuru,
+  type KararTonu, type KuyrukOgesi, type KuyrukTuru,
 } from './kurallar.ts';
 import { DegerKutusu, OndalikTuslar } from './TusTakimi.tsx';
 
@@ -52,19 +52,22 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
   const karar = useKaliteKarari();
   const ozet = ogeOzeti(oge);
   const secenekler = kararSecenekleri(oge);
-  const [secili, seciliYaz] = useState<KararSecenegi | null>(null);
+  // Liste yenilenince seçenek de yenilenir: ölçü bu arada bozulduysa onay gerekçe istemeye başlar.
+  const [seciliDeger, seciliYaz] = useState<string | null>(null);
+  const secili = secenekler.find((s) => s.deger === seciliDeger) ?? null;
   const [gerekceAcik, gerekceAcikYaz] = useState(false);
   const [gerekce, gerekceYaz] = useState<Gerekce>(bosGerekce);
   const kusurlar = ayarlar.hurdaNedenleri.filter((r) => r.active !== false).map((r) => r.l);
   const not = gerekceNotu(gerekce);
-  const eksik = secili ? kararEksigi(secili.deger, not) : 'Karar seçin.';
+  const eksik = secili ? kararEksigi(secili.deger, not, oge.tur === 'ilk' && secili.gerekce) : 'Karar seçin.';
 
   const gonder = async () => {
     if (!secili || eksik) return;
     try {
       if (oge.tur === 'ilk') {
-        const c = await karar.ilkParca(oge.kayit, secili.deger === 'onay' ? 'onay' : 'ret');
-        soyle(`${secili.deger === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(c.adet)} adet`, secili.deger === 'onay' ? 'ok' : 'stop');
+        const c = await karar.ilkParca(oge.kayit, secili.deger === 'onay' ? 'onay' : 'ret', not);
+        if (c.uyari !== undefined) soyle(c.uyari, 'stop');
+        else soyle(`${secili.deger === 'onay' ? 'İlk parça onaylandı' : 'İlk parça reddedildi'}: ${String(c.adet)} adet`, secili.deger === 'onay' ? 'ok' : 'stop');
       } else if (oge.tur === 'hatali') {
         const c = await karar.hatali(oge.kayit, { karar: secili.deger as never, ciddiyet: gerekce.ciddiyet, not });
         soyle(`${oge.kayit.uretimEmri.emirNo}: ${secili.ad.toLocaleLowerCase('tr')} · ${c.ncrNo} açıldı${c.uyari ? ` · ${c.uyari}` : ''}`, 'ok');
@@ -87,20 +90,20 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
         {ozet.satirlar.map((s) => <div key={s.ad} data-ton={s.ton}><small>{s.ad}</small><b className="tc-ay1-mono">{s.deger}</b></div>)}
       </div>
       {gerekceAcik && secili ? (
-        <KararGerekcesi secenek={secili} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz} />
+        <KararGerekcesi secenek={secili} ilkParca={oge.tur === 'ilk'} kusurlar={kusurlar} gerekce={gerekce} degistir={gerekceYaz} />
       ) : (
         <div className="tc-kt-kararlar" role="radiogroup" aria-label="Karar">
           {secenekler.map((s) => (
             <button key={s.deger} type="button" role="radio" aria-checked={secili?.deger === s.deger} className="tc-kt-karar-tus" data-ton={s.ton}
-              onClick={() => { seciliYaz(s); gerekceYaz(bosGerekce()); }}>
+              onClick={() => { seciliYaz(s.deger); gerekceYaz(bosGerekce()); }}>
               <Simge ad={s.simge} /><span><b>{s.ad}</b><small>{s.alt}</small></span>
             </button>
           ))}
         </div>
       )}
-      <div className="tc-kt-onay">
+      {secenekler.length === 0 ? null : <div className="tc-kt-onay">
         {gerekceAcik ? <Dugme simge="back" onClick={() => gerekceAcikYaz(false)}>Karara dön</Dugme> : null}
-        {eksik && secili ? <small className="tc-ay1-soluk" role="status">{eksik}</small> : null}
+        {eksik && secili && (gerekceAcik || oge.tur !== 'ilk') ? <small className="tc-ay1-soluk" role="status">{eksik}</small> : null}
         <span className="tc-kt-bosluk" />
         {secili && secili.gerekce && !gerekceAcik ? (
           <Dugme tur="birincil" boyut="ana" simge="next" onClick={() => gerekceAcikYaz(true)}>Gerekçeye geç</Dugme>
@@ -112,7 +115,7 @@ function KayitKarari({ oge, soyle }: { oge: KuyrukOgesi; soyle: (metin: string, 
             {secili ? `${secili.ad} · yaz` : 'Kararı yaz'}
           </Dugme>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

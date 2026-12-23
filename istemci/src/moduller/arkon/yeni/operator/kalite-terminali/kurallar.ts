@@ -1,5 +1,5 @@
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
-import { adimEksigi, type FormAdimi, type FormIcerigi, type FormKaydi, type GirisBekleyeni, type HataliBekleyeni, type IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
+import { adimEksigi, ilkParcaGerekceIster, ilkParcaOlcuOzeti, ilkParcaPeriyodikBekliyor, PERIYODIK_BEKLER, type FormAdimi, type FormIcerigi, type FormKaydi, type GirisBekleyeni, type HataliBekleyeni, type IlkParcaBekleyeni } from '../../../../kalite-merkezi/disari.ts';
 
 // 2196: kalite istasyonu terminalinin karar kuyruğu ve form adımları (saf kurallar). Kararın kuralı Kalite Merkezi sunucusundadır;
 // buradaki yalnız ekranın düzenidir: hangi tür, hangi karar düğmeleri, hangisi gerekçe ister ve basılı tutulur.
@@ -58,7 +58,14 @@ const S = (deger: string, ad: string, alt: string, ton: KararTonu, simge: SimgeA
 
 // Seçenekler Kalite Merkezi > Bugün'deki listelerle aynıdır (ilk parça onay/red; hatalı 5 karar; giriş 3 karar; form onayı 2).
 export function kararSecenekleri(o: KuyrukOgesi): readonly KararSecenegi[] {
-  if (o.tur === 'ilk') return [S('onay', 'Onay', 'İlk parça uygun', 'iyi', 'check'), S('ret', 'Red', 'Karar bekleyen adet ret olur', 'kotu', 'x', false, true)];
+  if (o.tur === 'ilk') {
+    // 4901: periyodik ret kapısındaki parçayı ilk parça kararı kapatmaz.
+    if (ilkParcaPeriyodikBekliyor(o.kayit)) return [];
+    return [
+      ilkParcaGerekceIster(o.kayit, 'onay') ? S('onay', 'Onay', 'Ölçü tam değil; gerekçe yazılır', 'sart', 'check', true) : S('onay', 'Onay', 'İlk parça uygun', 'iyi', 'check'),
+      S('ret', 'Red', 'Karar bekleyen adet ret olur', 'kotu', 'x', true, true),
+    ];
+  }
   if (o.tur === 'hatali') {
     return [
       S('rework', 'Rework', 'Planlamaya düşer', 'mavi', 'rotate', true), S('kabul', 'Olduğu gibi kabul', 'Ana partiye katılır', 'iyi', 'check', true),
@@ -83,9 +90,12 @@ export interface OgeOzeti { baslik: string; alt: string; satirlar: readonly { ad
 export function ogeOzeti(o: KuyrukOgesi): OgeOzeti {
   if (o.tur === 'ilk') {
     const k = o.kayit;
+    const periyodik = ilkParcaPeriyodikBekliyor(k);
+    const olcu = periyodik ? { metin: PERIYODIK_BEKLER, ton: 'uyari' as const } : ilkParcaOlcuOzeti(k);
     return {
       baslik: `${k.emirNo}${k.opNo === null ? '' : ` · OP${String(k.opNo)}`} · ilk parça`, alt: `${k.parcaNo} · ${k.parcaAd}`,
-      satirlar: [{ ad: 'Emir', deger: `${String(k.adet)} adet` }, { ad: 'Karar bekleyen', deger: `${String(k.kararBekleyenAdet)} adet`, ton: 'uyari' }],
+      satirlar: [{ ad: 'Emir', deger: `${String(k.adet)} adet` }, { ad: 'Karar bekleyen', deger: `${String(k.kararBekleyenAdet)} adet`, ton: 'uyari' },
+        ...(olcu === null ? [] : [{ ad: periyodik ? 'Durum' : 'İlk parça', deger: olcu.metin, ton: olcu.ton }]), ...(k.olcu?.olcen && !periyodik ? [{ ad: 'Ölçen', deger: k.olcu.olcen }] : [])],
     };
   }
   if (o.tur === 'hatali') {

@@ -81,6 +81,33 @@ describe('kalite terminali sekmeleri', () => {
     await waitFor(() => expect(soyle).toHaveBeenCalledWith('İlk parça onaylandı: 1 adet', 'ok'));
   });
 
+  it('4901: ölçüsü tam olmayan ilk parçada onay gerekçe adımından geçer; ciddiyet sorulmaz', async () => {
+    const olcu = { durum: 'eksik', beklenen: 5, girilen: 3, sinirDisi: 0, gerekceGerekli: true, olcen: null };
+    const { yazmalar } = sunucu(KM_ONAY, { ilk: [{ ...ilk, olcu }] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    expect(await screen.findByText('3/5 ölçü')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Onay/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Gerekçeye geç/ }));
+    expect(screen.queryByRole('radiogroup', { name: 'Ciddiyet' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Çapak' })).toBeNull();
+    const yaz = screen.getByRole('button', { name: /Onay · yaz/ }) as HTMLButtonElement;
+    expect(yaz.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kalan ölçüler CMM sırasında' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Gerekçe notu' }), { target: { value: 'yarın' } });
+    fireEvent.click(yaz);
+    await waitFor(() => expect(yazmalar.find((y) => y.yol === '/kalite-merkezi/ilk-parca/3/karar')?.govde).toEqual({ karar: 'onay', isEmriId: 11, gerekce: 'Kalan ölçüler CMM sırasında · yarın' }));
+  });
+
+  it('4901: periyodik kararı bekleyen ilk parçada karar düğmesi yoktur, nedeni yazar', async () => {
+    sunucu(KM_ONAY, { ilk: [{ ...ilk, bekledigi: 'periyodik' }] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Karar kuyruğu · 1/ }));
+    expect(await screen.findByText('Periyodik numune kararını bekliyor')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /Onay|Red/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Kararı yaz/ })).toBeNull();
+  });
+
   it('şartlı kabul gerekçe adımında şart ister; kusur listesi istasyonun etkin hurda nedenleridir', async () => {
     sunucu(KM_ONAY, { hatali: [hatali] });
     ac();

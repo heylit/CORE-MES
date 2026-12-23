@@ -103,8 +103,14 @@ export const kmTedarikciFirmalariCevabi = z.object({
 // İlk parça (FAI) kararı (229 a): emrin karar bekleyen sayımı onayda sağlama, retde redde geçer; `adet` geçen parça sayısıdır.
 export const kmIlkParcaParametresi = z.object({ uretimEmriId: z.coerce.number<number>().int().positive() });
 // isEmriId (744 a): kararın ait olduğu adım; iş emirsiz emirde verilmez.
-export const kmIlkParcaGovdesi = z.object({ karar: z.enum(KALITE_KARARLARI), isEmriId: z.number().int().positive().max(2147483647).nullish() });
-export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative() });
+// gerekce (4901): rette ve ölçüsü tam olmayan ilk parçanın onayında istenir; gerekip gerekmediğine sunucu karar verir.
+export const kmIlkParcaGovdesi = z.object({
+  karar: z.enum(KALITE_KARARLARI), isEmriId: z.number().int().positive().max(2147483647).nullish(), gerekce: z.string().trim().min(1).max(500).optional(),
+});
+export const KM_ILK_PARCA_OLCU_DURUMLARI = ['tam', 'eksik', 'sinirDisi', 'plansiz'] as const;
+export type KmIlkParcaOlcuDurumu = (typeof KM_ILK_PARCA_OLCU_DURUMLARI)[number];
+// uyari: karar yazıldı ama parçalar başka bir kararı bekliyor.
+export const kmIlkParcaCevabi = z.object({ adet: z.number().int().nonnegative(), uyari: z.string().optional() });
 
 // 325 a: ilk parça kararı bekleyen açık emirler (karar bekleyen sayımı olanlar), 744 a ile adım başına. Karar yukarıdaki karar ucuyla verilir.
 export const kmIlkParcaBekleyenCevabi = z.object({
@@ -117,6 +123,12 @@ export const kmIlkParcaBekleyenCevabi = z.object({
     // bu alandan önce yazılmış istemci verisi geçerli kalır.
     parcaRevizyonu: z.string().nullable().optional(), parcaCizimBelgeId: z.number().int().positive().nullable().optional(),
     resimUyarisi: z.string().nullable().optional(),
+    // 4901: ilk parçanın ölçü durumu; olcen ölçüyü girenlerin adı. bekledigi: parçaları hangi karar kapatır.
+    olcu: z.object({
+      durum: z.enum(KM_ILK_PARCA_OLCU_DURUMLARI), beklenen: z.number().int().nonnegative(), girilen: z.number().int().nonnegative(),
+      sinirDisi: z.number().int().nonnegative(), gerekceGerekli: z.boolean(), olcen: z.string().nullable(),
+    }).optional(),
+    bekledigi: z.enum(['ilk_parca', 'periyodik']).optional(),
   })),
 });
 
