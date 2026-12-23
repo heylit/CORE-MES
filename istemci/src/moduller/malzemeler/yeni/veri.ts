@@ -407,6 +407,10 @@ export function kullanimHatasi(e: unknown): KartKullanimAyrintisi | null {
   return kullanimAyrintisiMi(e.govde.ayrinti) ? e.govde.ayrinti : null;
 }
 
+// 4946: kullanılan kartın stok birimi değişmez; ret birim alanını ve kullanıldığı yerleri taşır.
+export const birimKilidiHatasi = (e: unknown): KartKullanimAyrintisi | null =>
+  (e instanceof ApiHatasi && e.govde.alan === 'kayit.com.birim' ? kullanimHatasi(e) : null);
+
 // Arşiv (2114c): silinen kartlar ve bağları. Geri getirme ve kalıcı silme arşivi ve katalog listesini tazeler.
 export function useArsiv() {
   return useQuery({ queryKey: anahtar.arsiv, queryFn: () => api.get<ArsivKartlariCevabi>('/malzeme-arsivi') });

@@ -3,7 +3,7 @@ import * as K from '../kurallar/index.ts';
 import { kartIcerigiDegistiMi } from '../kart-icerigi.ts';
 import * as S from '../sabitler/index.ts';
 import type { KartKaydi } from '../tipler.ts';
-import { kayitHatasi, useKartKaydet, useReceteRotaKopyasi, useRevizyonOlarakBagla } from '../veri.ts';
+import { birimKilidiHatasi, kayitHatasi, useKartKaydet, useReceteRotaKopyasi, useRevizyonOlarakBagla } from '../veri.ts';
 import type { SihirbazAdimi } from './AdimCubugu.tsx';
 import type { Sihirbaz } from './baglam.ts';
 import { ALT_BAG, altBag, kopyala, RECETE_KAYNAGI, receteKaynagi, type Taslak } from './durum.ts';
@@ -66,13 +66,18 @@ export function useKaydet(s: Sihirbaz, adimlar: readonly SihirbazAdimi[], rotaya
     }
   };
   const hata = (e: unknown) => {
+    const kullanim = birimKilidiHatasi(e);
+    if (kullanim !== null) {
+      const com = kartlar.find((x) => x.kimlik === D.id)?.kayit.com;
+      secimYaz({ birimKilidi: { kod: com?.kod ?? '', eski: com?.birim ?? '', yeni: K.finalBirim(D, b), kullanim } });
+      return;
+    }
     const h = kayitHatasi(e);
     if (h.kod === 'kategori-yok') {
       const kat = D.g.kat;
       secimYaz({ katUyari: { mesaj: h.ileti, tur: D.tur, kat: typeof kat === 'string' ? kat : undefined } });
     }
     bildir(h.ileti, 'hata');
-    return h.ileti;
   };
 
   const tekKart = async () => {
