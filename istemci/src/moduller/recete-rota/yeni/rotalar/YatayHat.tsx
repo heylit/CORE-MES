@@ -157,7 +157,7 @@ function HatKarti({ r, d, a, t, secili, suruk, talimat }: {
       }}
       aria-label={`${adimAdi(a)} ${op?.name ?? 'Operasyon seç'}`} aria-pressed={secili}
       draggable={suruk !== null}
-      onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(a.id); } : undefined}
+      onDragStart={suruk ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, d.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); suruk.basla(r.duzen.satirKimligi(d.id, a.id)); } : undefined}
       onDragEnd={suruk ? () => { r.surukleBitti(); suruk.bitir(); } : undefined}
     >
       <span className="tc-rr1-hk-bar">
@@ -205,7 +205,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   const sonId = liste.at(-1)?.id ?? null;
   const seciliAdimi = seciliAdim === null ? undefined : liste.find((x) => x.id === seciliAdim);
   const sn = (a: Adim) => kok.adimlar.find((x) => x.a.id === a.id);
-  const surukAdimi = suruklenen ? liste.find((x) => x.id === suruklenen) ?? null : null;
+  const surukAdimi = suruklenen ? liste.find((x) => r.duzen.satirKimligi(kok.id, x.id) === suruklenen) ?? null : null;
   // Açık yarı mamul akışları hattın üstünde birer satırdır; akış tükettiği adımın sütununda biter.
   const ymBantlari = liste.flatMap((a) => (sn(a)?.girenler ?? []).filter(({ dugum: alt }) => acikYm.has(alt.nid) && alt.adimlar.length > 0 && !alt.dongu)
     .flatMap(({ x, dugum: alt }) => { const gm = h.malzeme.get(x.itemId); return gm ? [{ a, alt, gm, c: y.kolon.get(a.id) ?? 0 }] : []; }));
@@ -214,7 +214,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
   // Bırakma: hattın adımı yalnız kendi şeridinde yer değiştirir; paletteki operasyon bırakılan yerin ardına (o adımın şeridine) eklenir.
   const birak = (sonraId: string | null, v: string) => {
     r.surukleBitti(); setSuruklenen(null); setBirakYeri(null);
-    const c = surukleCoz(v);
+    const c = surukleCoz(r.duzen, v);
     const geriAl = { etiket: 'Geri al', yap: () => { r.duzen.geriAl(kok.id, 'geri'); } };
     if (c?.tur === 'adim' && c.urunId === kok.id) {
       const tasinan = liste.find((x) => x.id === c.adimId);

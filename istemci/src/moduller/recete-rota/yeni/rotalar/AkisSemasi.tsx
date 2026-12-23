@@ -7,7 +7,7 @@ import {
 } from './kurallar.ts';
 import { dalBilgileri, dalCarpaniYaz, dalYerlesimi, fasonTuruAdi, islemSuresiBos, kolaTasi, type DalBilgisi } from './kurallar.ts';
 import { bagMetni, fasonAdi, renkSinifi, SayiAlani, type RotaEkrani } from './ortak.tsx';
-import { yeniKimlik } from './useRotaDuzeni.ts';
+import { type RotaDuzeni, yeniKimlik } from './useRotaDuzeni.ts';
 
 export const YAKINLIK = [30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200] as const;
 type Yakinlik = (typeof YAKINLIK)[number];
@@ -22,11 +22,15 @@ const BANT = 10;
 const uc = (nid: string, adimId: string) => `${nid}|${adimId}`;
 // Sürüklenen şey: şemadaki adım ya da adım panelindeki operasyon.
 export const SURUKLE_TURU = 'text/plain';
-export const surukleAdim = (urunId: string, adimId: string) => `adim|${urunId}|${adimId}`;
+// Sürükleme sürerken biten kayıt adım kimliğini yeniden dizer (3252 b): yük satır adını taşır, bırakılınca o andaki kimliğe çevrilir.
+export const surukleAdim = (duzen: RotaDuzeni, urunId: string, adimId: string) => `adim|${urunId}|${duzen.satirKimligi(urunId, adimId)}`;
 export const surukleOp = (opId: string) => `op|${opId}`;
-export function surukleCoz(v: string): { tur: 'adim'; urunId: string; adimId: string } | { tur: 'op'; opId: string } | null {
+export function surukleCoz(duzen: RotaDuzeni, v: string): { tur: 'adim'; urunId: string; adimId: string } | { tur: 'op'; opId: string } | null {
   const [t, a, b] = v.split('|');
-  if (t === 'adim' && a && b) return { tur: 'adim', urunId: a, adimId: b };
+  if (t === 'adim' && a && b) {
+    const adim = duzen.adimlar(a).find((x) => duzen.satirKimligi(a, x.id) === b);
+    return adim ? { tur: 'adim', urunId: a, adimId: adim.id } : null;
+  }
   if (t === 'op' && a) return { tur: 'op', opId: a };
   return null;
 }
@@ -34,7 +38,7 @@ export function surukleCoz(v: string): { tur: 'adim'; urunId: string; adimId: st
 // Bırakma şeridi, rota başlığı ve boş rota: operasyon `sonraId`nin ardına (null: başa) eklenir, aynı rotanın adımı oraya taşınır.
 export function yereBirak(r: RotaEkrani, urunId: string, sonraId: string | null, v: string, miktar: number): void {
   r.surukleBitti();
-  const s = surukleCoz(v);
+  const s = surukleCoz(r.duzen, v);
   if (!s) return;
   if (s.tur === 'adim' && s.urunId === urunId) {
     r.duzen.tasi(urunId, (l) => adimArkasinaTasi(l, s.adimId, sonraId), 'Adım taşındı');
@@ -104,7 +108,7 @@ function OpKutusu({ r, a, d, sonraki, secili, duzen, sahip, liste, i, onculler, 
   const kartAdi = kartBasligi(h.malzeme.get(kart.itemId), kart.adim, r.duzen.opAdi);
   const birak = (v: string) => {
     r.surukleBitti();
-    const s = surukleCoz(v);
+    const s = surukleCoz(r.duzen, v);
     if (!s) return;
     if (s.tur === 'adim' && s.urunId === sahip.id && s.adimId !== a.id) {
       r.duzen.tasi(sahip.id, (l) => adimSurukle(l, s.adimId, a.id), 'Adım taşındı');
@@ -123,7 +127,7 @@ function OpKutusu({ r, a, d, sonraki, secili, duzen, sahip, liste, i, onculler, 
       data-uc={uc(d.nid, a.id)} data-sonraki={onculler === null && sonraki ? uc(d.nid, sonraki.id) : undefined} data-bag={onculler === null ? sonraki?.dep : a.dep}
       data-onculler={onculler === null ? undefined : onculler.map((o) => uc(d.nid, o.id)).join(' ')} data-catal={catal ? '' : undefined} data-serit={serit > 0 ? String(Math.min(serit, 7)) : undefined} data-dal={adimDali(a) ?? undefined}
       draggable={duzen}
-      onDragStart={(e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(sahip.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); }}
+      onDragStart={(e) => { e.dataTransfer.setData(SURUKLE_TURU, surukleAdim(r.duzen, sahip.id, a.id)); e.dataTransfer.effectAllowed = 'move'; r.surukleBasla(); }}
       onDragEnd={r.surukleBitti}
       onDragOver={(e) => { if (duzen) { e.preventDefault(); setUstunde(true); } }}
       onDragLeave={() => { setUstunde(false); }}
@@ -158,7 +162,7 @@ function DalBasligi({ r, d, b, duzen, saat, enUzun }: { r: RotaEkrani; d: Dugum;
   const sonId = b.adimlar.at(-1)?.id ?? '';
   const birak = (v: string) => {
     r.surukleBitti();
-    const c = surukleCoz(v);
+    const c = surukleCoz(r.duzen, v);
     if (!c) return;
     if (c.tur === 'adim' && c.urunId === d.id) {
       r.duzen.tasi(d.id, (l) => kolaTasi(l, c.adimId, b.dal, sonId), `Adım Dal ${b.dal} koluna taşındı`);
