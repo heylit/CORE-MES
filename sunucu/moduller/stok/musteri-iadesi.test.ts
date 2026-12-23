@@ -6,6 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -70,10 +71,14 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     (await istek<{ kayitlar: Giris[] }>('GET', '/kalite-merkezi/giris/bekleyenler')).govde.kayitlar.find((x) => x.malKabulSatirId === satir);
   const gkk = (satir: number, saglam: string, hatali: string, kim = 'yonetici') =>
     istek<Hata>('POST', `/kalite-merkezi/giris/${satir}/gkk`, { kabul: saglam, hatali }, kim);
-  const karar = (satir: number, k: string, kim = 'yonetici') => istek<Hata>('POST', `/kalite-merkezi/giris/${satir}/karar`,
-    { karar: k, ncrKimlik: `ncr-iade-${satir}`, ncrNo: `ORN-NCR-${satir}`, ciddiyet: 'Majör', not: 'ORN gerekçe' }, kim);
-  const ncr = async (satir: number): Promise<Record<string, unknown> | undefined> =>
-    (await o().sahip.tek<{ g: Record<string, unknown> }>("SELECT govde AS g FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [`ncr-iade-${satir}`]))?.g;
+  const kararVer = (satir: number, satirlar: readonly (readonly [karar: string, miktar: string])[], kim = 'yonetici', ciddiyet = 'Majör') => istek<Hata>('POST', `/kalite-merkezi/giris/${satir}/iade-karari`,
+    { satirlar: satirlar.map(([k, miktar]) => ({ karar: k, miktar, not: `ORN gerekçe ${k}`, ...(k === 'geri_gonder' ? { irsaliyeNo: 'ORN-IRS-GERI' } : {}) })), ciddiyet }, kim);
+  const yenidenKontrol = (satir: number, saglam: string, hatali: string, kim = 'yonetici') =>
+    istek<Hata>('POST', `/kalite-merkezi/giris/${satir}/yeniden-kontrol`, { saglam, hatali, not: null }, kim);
+  const cikislar = (parti: number) => o().sahip.sorgu<{ neden: string; m: string; emir: number | null }>(
+    "SELECT cikis_nedeni AS neden, abs(miktar)::float8::text AS m, uretim_emri_id AS emir FROM stok_hareketi WHERE parti_id = $1 AND tur = 'cikis' ORDER BY id", [parti]);
+  const ncr = async (satir: number, ek = ''): Promise<Record<string, unknown> | undefined> =>
+    (await o().sahip.tek<{ g: Record<string, unknown> }>("SELECT govde AS g FROM kalite_merkezi_belge WHERE koleksiyon = 'ncr' AND kimlik = $1", [`ncr-iade-${satir}${ek}`]))?.g;
   const ayrilan = async (m: number): Promise<number> =>
     Number((await o().sahip.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_rezerve WHERE malzeme_id = $1', [m]))!.m);
   const siparis = async (malzemeNo: number, miktar: number): Promise<{ id: number; satir: number }> => {
@@ -194,11 +199,12 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const m = await malzeme();
     const i = await iadeEt(m, '2');
     assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
-    const r = await karar(i.satir, 'red');
+    const r = await kararVer(i.satir, [['geri_gonder', '2']]);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
-    assert.deepEqual(await bakiye(m), {});
-    const n = await ncr(i.satir);
-    assert.deepEqual([n?.kaynak, n?.mrb, n?.durum], ['Müşteri şikâyeti', 'Müşteriye geri gönder', 'Açık']);
+    assert.deepEqual([await bakiye(m), await cikislar(i.parti)], [{}, [{ neden: 'musteriye_iade', m: '2', emir: null }]]);
+    const n = await ncr(i.satir, '-karar');
+    assert.deepEqual([n?.kaynak, n?.mrb, n?.durum], ['Müşteri şikâyeti', 'Müşteriye geri gönder', 'Kapalı']);
+    assert.match(String(n?.mrbGerekce), /irsaliye ORN-IRS-GERI/);
     assert.match(String(n?.tanim), /^Müşteri iadesi: /);
     assert.doesNotMatch(String(n?.tanim), /tedarikçi/);
     const olay = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM musteri_tedarikci_karne_olayi WHERE kaynak = 'kalite-merkezi'");
@@ -207,7 +213,7 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const m2 = await malzeme();
     const i2 = await iadeEt(m2, '2');
     assert.equal((await gkk(i2.satir, '0', '2')).durum, 200);
-    assert.equal((await karar(i2.satir, 'sartli_kabul')).durum, 200);
+    assert.equal((await kararVer(i2.satir, [['sartli_kabul', '2']])).durum, 200);
     assert.deepEqual(await bakiye(m2), { 'kabul:sartli': 2 });
   });
 
@@ -269,7 +275,8 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal((await gkk(i.satir, '2.5', '0', 'depo')).durum, 403);
     assert.deepEqual(await bakiye(m), { 'karantina:karar_bekliyor': 2.5 });
     assert.equal((await gkk(i.satir, '1.5', '1', 'kalite')).durum, 200);
-    assert.equal((await karar(i.satir, 'kabul', 'depo')).durum, 403);
+    assert.equal((await kararVer(i.satir, [['kabul', '1']], 'depo')).durum, 403);
+    assert.equal((await yenidenKontrol(i.satir, '1', '0', 'depo')).durum, 403);
     assert.deepEqual(await bakiye(m), { 'kabul:serbest': 1.5, 'karantina:red': 1 });
   });
 
@@ -339,11 +346,14 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal((await kapat()).durum, 409, 'hatalının kararı da beklenir');
     assert.deepEqual(await bakiye(m, i.parti), { 'kabul:serbest': 1, 'karantina:red': 2 });
     const once = await ncrSayisi();
-    const r = await istek<Hata>('POST', `/kalite-merkezi/giris/${i.satir}/karar`, { karar: 'kabul', ncrKimlik: `ncr-baska-${i.satir}`, ncrNo: 'ORN-NCR-BASKA', ciddiyet: 'Minör', not: 'ORN karar gerekçesi' });
+    const eskiUc = await istek<Hata>('POST', `/kalite-merkezi/giris/${i.satir}/karar`, { karar: 'kabul', ncrKimlik: `ncr-baska-${i.satir}`, ncrNo: 'ORN-NCR-BASKA', ciddiyet: 'Minör', not: 'ORN karar gerekçesi' });
+    assert.equal(eskiUc.durum, 409, 'iadenin hatalısına tek karar ucundan karar verilmez');
+    const r = await kararVer(i.satir, [['kabul', '2']], 'yonetici', 'Minör');
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     assert.equal(await ncrSayisi(), once);
     const n = await ncr(i.satir);
-    assert.deepEqual([n?.no, n?.durum, n?.mrb, n?.ciddiyet, n?.miktar, n?.mrbGerekce, n?.sorumlu], [no, 'Kapalı', 'Olduğu gibi kabul', 'Minör', 2, 'ORN karar gerekçesi', 'Deneme Sorumlu']);
+    assert.deepEqual([n?.no, n?.durum, n?.mrb, n?.ciddiyet, n?.miktar, n?.sorumlu], [no, 'Kapalı', 'Olduğu gibi kabul', 'Minör', 2, 'Deneme Sorumlu']);
+    assert.match(String(n?.mrbGerekce), /2 adet hatalı[^]*2 adet olduğu gibi kabul: ORN gerekçe kabul/);
     assert.deepEqual([await bakiye(m, i.parti), await bakiye(m, asil)], [{ 'kabul:serbest': 3 }, { 'kabul:serbest': 2 }]);
   });
 
@@ -496,7 +506,7 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
     const y = await ncrYaz(`ncr-iade-${i.satir}`, { lot: l!.partiEtiketi });
     assert.equal(y.durum, 200, JSON.stringify(y.govde));
-    const r = await karar(i.satir, 'kabul');
+    const r = await kararVer(i.satir, [['kabul', '2']]);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     const n = await ncr(i.satir);
     assert.deepEqual([n?.durum, n?.mrb], ['Açık', 'Olduğu gibi kabul']);
@@ -506,7 +516,7 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     const [a, b] = [await sevkli(), await sevkli()];
     const i = await iadeEt(a.m, '3', 'yonetici', { neden: 'hatali', sevkHareketId: a.sevk });
     assert.equal((await gkk(i.satir, '0', '3')).durum, 200);
-    const sonuc = await Promise.all([karar(i.satir, 'kabul'), kabul('iade', b.m, '3', { iade: { neden: 'hatali', sevkHareketId: b.sevk } })]);
+    const sonuc = await Promise.all([kararVer(i.satir, [['kabul', '3']]), kabul('iade', b.m, '3', { iade: { neden: 'hatali', sevkHareketId: b.sevk } })]);
     assert.deepEqual(sonuc.map((x) => x.durum), [200, 200], JSON.stringify(sonuc.map((x) => x.govde)));
   });
 
@@ -520,5 +530,120 @@ describe('stok: müşteri iadesi giriş kontrolünden geçer (4892, gerçek Post
     assert.deepEqual([izler.get(1), izler.get(2), izler.has(3)],
       [{ firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo }, { firmaIdler: [firmaId], belgeNo: 'ORN-IRS-77', siparisNo: null }, false]);
     assert.equal((await sevkler(m))[0]?.irsaliyeNo, 'ORN-IRS-77');
+  });
+
+  test('hatalı adet adet karara bağlanır: kalan bekler, aşan yazılmaz; hurda fire çıkışıdır, yeniden işlenen ancak yeniden kontrolle serbest olur', async () => {
+    const { m, asil, sevk } = await sevkli();
+    const i = await iadeEt(m, '3', 'yonetici', { neden: 'hatali', sevkHareketId: sevk });
+    assert.equal((await kararVer(i.satir, [['hurda', '1']])).durum, 409, 'giriş kontrolünden önce karar yok');
+    assert.equal((await gkk(i.satir, '0', '3')).durum, 200);
+    assert.equal((await yenidenKontrol(i.satir, '1', '0')).durum, 409, 'yeniden işlenen yokken');
+    const asan = await kararVer(i.satir, [['hurda', '2'], ['yeniden_isle', '2']]);
+    assert.equal(asan.durum, 409);
+    assert.match(asan.govde.mesaj, /4, kararı bekleyen 3/);
+    assert.deepEqual([await bakiye(m, i.parti), await cikislar(i.parti)], [{ 'karantina:red': 3 }, []], 'aşan karardan hiçbir satır yazılmaz');
+
+    assert.equal((await kararVer(i.satir, [['hurda', '1']])).durum, 200);
+    interface Kayit { durum: string; iadeKarari: { bekleyen: string; yenidenIslenen: string } }
+    const kayit = async (): Promise<Kayit> => (await bekleyen(i.satir)) as unknown as Kayit;
+    let k = await kayit();
+    assert.deepEqual([k.durum, k.iadeKarari.bekleyen, k.iadeKarari.yenidenIslenen], ['karar_bekliyor', '2', '0']);
+    assert.deepEqual([await bakiye(m, i.parti), await cikislar(i.parti)], [{ 'karantina:red': 2 }, [{ neden: 'fire', m: '1', emir: null }]]);
+    assert.equal((await kararVer(i.satir, [['yeniden_isle', '2']])).durum, 200);
+    k = await kayit();
+    assert.deepEqual([k.durum, k.iadeKarari.bekleyen, k.iadeKarari.yenidenIslenen, (await ncr(i.satir))?.durum], ['karar_bekliyor', '0', '2', 'Açık']);
+    assert.deepEqual(await bakiye(m, i.parti), { 'karantina:red': 2 }, 'yeniden işlenen karantinada durur');
+    const erken = await ncrYaz(`ncr-iade-${i.satir}`, { durum: 'Kapalı' });
+    assert.equal(erken.durum, 409, 'yeniden işlenen varken uygunsuzluk kapatılamaz');
+
+    assert.equal((await yenidenKontrol(i.satir, '2', '1')).durum, 400, 'yeniden işlenenden çoğu kontrol edilemez');
+    assert.equal((await yenidenKontrol(i.satir, '0', '0')).durum, 400);
+    assert.equal((await yenidenKontrol(i.satir, '1', '1')).durum, 200);
+    assert.deepEqual(await bakiye(m, i.parti), { 'kabul:serbest': 1, 'karantina:red': 1 });
+    k = await kayit();
+    assert.deepEqual([k.iadeKarari.bekleyen, k.iadeKarari.yenidenIslenen, (await ncr(i.satir))?.durum], ['1', '0', 'Açık'], 'yine hatalı çıkan yeniden karar bekler');
+    assert.equal((await kararVer(i.satir, [['geri_gonder', '1']])).durum, 200);
+    assert.equal(await bekleyen(i.satir), undefined);
+    const n = await ncr(i.satir);
+    assert.deepEqual([n?.durum, n?.mrb], ['Kapalı', 'Müşteriye geri gönder']);
+    for (const parca of ['1 adet hurda', '2 adet yeniden işle', 'Yeniden kontrol: 1 sağlam, 1 hatalı', 'irsaliye ORN-IRS-GERI']) assert.ok(String(n?.mrbGerekce).includes(parca), `${parca}: ${String(n?.mrbGerekce)}`);
+    assert.deepEqual([await bakiye(m, i.parti), await bakiye(m, asil)], [{ 'kabul:serbest': 1 }, { 'kabul:serbest': 2 }]);
+    assert.equal((await kararVer(i.satir, [['hurda', '1']])).durum, 409, 'biten iadeye karar yazılmaz');
+    // Geri gönderme yeni bir sevk satırı değildir; geri giden adet müşteridedir, aynı sevke yeniden iade alınabilir.
+    assert.deepEqual((await sevkler(m)).map((x) => [x.hareketId, x.miktar, x.iadeEdilen, x.kalan]), [[sevk, '3', '2', '1']]);
+    const yeniden = { iade: { neden: 'hatali', sevkHareketId: sevk } };
+    assert.equal((await kabul('iade', m, '2', yeniden)).durum, 409);
+    assert.equal((await kabul('iade', m, '1', yeniden)).durum, 200);
+    assert.deepEqual(await sevkler(m), []);
+  });
+
+  test('geri göndermede irsaliye no zorunlu; gerekçesiz karar ve başka satırda irsaliye reddedilir', async () => {
+    const i = await iadeEt(await malzeme(), '2');
+    assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
+    const gonder = (satir: Record<string, unknown>) => istek<Hata>('POST', `/kalite-merkezi/giris/${i.satir}/iade-karari`, { satirlar: [satir], ciddiyet: 'Majör' });
+    assert.equal((await gonder({ karar: 'geri_gonder', miktar: '2', not: 'ORN' })).durum, 400);
+    assert.equal((await gonder({ karar: 'hurda', miktar: '2', not: ' ' })).durum, 400);
+    assert.equal((await gonder({ karar: 'hurda', miktar: '2', not: 'ORN', irsaliyeNo: 'ORN-1' })).durum, 400);
+    assert.equal((await gonder({ karar: 'hurda', miktar: '0', not: 'ORN' })).durum, 400);
+  });
+
+  test('karantinadaki iade depodan elle çıkarılamaz; çıkış kalite kararıyladır', async () => {
+    const m = await malzeme();
+    const i = await iadeEt(m, '2');
+    const konumId = (await o().sahip.tek<{ id: number }>('SELECT konum_id AS id FROM stok_bakiye WHERE parti_id = $1 AND miktar <> 0', [i.parti]))!.id;
+    const fire = (miktar: string) => istek<Hata>('POST', '/stok/cikis', { malzemeId: m, partiId: i.parti, konumId, miktar, cikisNedeni: 'fire', aciklama: 'ORN' });
+    assert.equal((await fire('1')).durum, 422, 'karar bekleyen hiçbir nedenle çıkmaz');
+    assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
+    const r = await fire('1');
+    assert.equal(r.durum, 422, JSON.stringify(r.govde));
+    assert.match(r.govde.mesaj, /müşteri iadesidir[^]*Kalite Merkezi/);
+    assert.deepEqual([await bakiye(m), await cikislar(i.parti)], [{ 'karantina:red': 2 }, []]);
+  });
+
+  test('aynı adede aynı anda iki karar: biri yazılır, öteki 409', async () => {
+    const m = await malzeme();
+    const i = await iadeEt(m, '3');
+    assert.equal((await gkk(i.satir, '0', '3')).durum, 200);
+    const sonuc = await Promise.all([kararVer(i.satir, [['hurda', '3']]), kararVer(i.satir, [['kabul', '3']], 'kalite')]);
+    assert.deepEqual(sonuc.map((x) => x.durum).sort(), [200, 409], JSON.stringify(sonuc.map((x) => x.govde)));
+    assert.equal(Object.values(await bakiye(m)).reduce((t, x) => t + x, 0) + (await cikislar(i.parti)).reduce((t, x) => t + Number(x.m), 0), 3);
+  });
+
+  test('aynı anda yazılan iki yarım karar bekleyeni, iki yeniden kontrol yeniden işleneni aşamaz', async () => {
+    const i = await iadeEt(await malzeme(), '3');
+    assert.equal((await gkk(i.satir, '0', '3')).durum, 200);
+    const durum = async () => ((await bekleyen(i.satir)) as unknown as { iadeKarari: { bekleyen: string; yenidenIslenen: string } }).iadeKarari;
+    const kararlar = await Promise.all([kararVer(i.satir, [['yeniden_isle', '2']]), kararVer(i.satir, [['yeniden_isle', '2']], 'kalite')]);
+    assert.deepEqual(kararlar.map((x) => x.durum).sort(), [200, 409], JSON.stringify(kararlar.map((x) => x.govde)));
+    assert.deepEqual([(await durum()).bekleyen, (await durum()).yenidenIslenen], ['1', '2']);
+    const kontroller = await Promise.all([yenidenKontrol(i.satir, '0', '2'), yenidenKontrol(i.satir, '0', '2', 'kalite')]);
+    assert.equal(kontroller.filter((x) => x.durum === 200).length, 1, JSON.stringify(kontroller.map((x) => x.govde)));
+    assert.deepEqual([(await durum()).bekleyen, (await durum()).yenidenIslenen], ['3', '0']);
+  });
+
+  test('iadenin sonucu bir kez, son kararla bildirilir', async () => {
+    await o().vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    const i = await iadeEt(await malzeme(), '2');
+    assert.equal((await gkk(i.satir, '0', '2')).durum, 200);
+    const bildirimler = async (): Promise<number> => (await o().sahip.sorgu(
+      "SELECT DISTINCT baslik, metin FROM bildirim_kaydi WHERE tur = 'kalite-merkezi.gkk-yapildi' AND baslik LIKE 'GKK kararı%' AND yol = $1", [`/stok/mal-kabul/${i.belge}`])).length;
+    assert.equal((await kararVer(i.satir, [['hurda', '1']])).durum, 200);
+    assert.equal(await bildirimler(), 0, 'ara kararda gitmez');
+    assert.equal((await kararVer(i.satir, [['kabul', '1']])).durum, 200);
+    assert.equal(await bildirimler(), 1);
+  });
+
+  test('uygunsuzluğa iadenin lotu yazılırsa bekleyen adet redde dönmez, karar bitince kayıt açık kalır ve kaliteci kapatır', async () => {
+    const { m, sevk } = await sevkli();
+    const i = await iadeEt(m, '2', 'yonetici', { neden: 'hatali', sevkHareketId: sevk });
+    const lot = ((await bekleyen(i.satir)) as unknown as { partiEtiketi: string }).partiEtiketi;
+    const y = await ncrYaz(`ncr-iade-${i.satir}`, { lot });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    assert.deepEqual(await bakiye(m, i.parti), { 'karantina:karar_bekliyor': 2 });
+    assert.equal((await gkk(i.satir, '1', '1')).durum, 200);
+    assert.equal((await kararVer(i.satir, [['kabul', '1']])).durum, 200);
+    const n = await ncr(i.satir);
+    assert.deepEqual([n?.durum, n?.mrb], ['Açık', 'Olduğu gibi kabul']);
+    assert.equal((await ncrYaz(`ncr-iade-${i.satir}`, { durum: 'Kapalı' })).durum, 200);
   });
 });

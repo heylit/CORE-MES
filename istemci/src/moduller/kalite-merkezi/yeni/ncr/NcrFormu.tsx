@@ -14,7 +14,8 @@ import { birakanKapanis, ncrSorunlari, yetkiGereken } from './ncr-kurallari.ts';
 
 // Kapama ve MRB kararı kalite mühendisinindir: yetkisi olmayana bu seçenekler gösterilmez (kayıttaki değer korunur).
 function secenekler(liste: readonly string[], izinli: boolean, sinirli: readonly string[], mevcut: string | undefined): string[] {
-  if (izinli) return [...liste];
+  // Sistemin yazdığı karar ("Şartlı kabul", "Müşteriye geri gönder") listede yoktur; açık kayıtta seçili kalır.
+  if (izinli) return mevcut && !liste.includes(mevcut) ? [...liste, mevcut] : [...liste];
   return liste.filter((x) => sinirli.includes(x) || x === mevcut);
 }
 

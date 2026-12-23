@@ -9,9 +9,9 @@ export interface IadeSevkiHam {
   hareketId: number; zaman: string; malzemeId: number; miktar: string; iadeEdilen: string; geriAlindi: boolean; aciklama: string | null; uretimEmriId: number | null;
   partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; parcaRevizyonu: string | null; sonKullanma: string | null;
 }
-// $1: miktarı sayılmayacak iade belgesi (düzeltilen).
+// $1: miktarı sayılmayacak iade belgesi (düzeltilen). Müşteriye geri gönderilen adet yine müşteridedir: aynı sevke yeniden iade alınabilir.
 const SEVK_SECIMI = `SELECT h.id AS "hareketId", ${zamanMetni('h.zaman')} AS zaman, h.malzeme_id AS "malzemeId", h.miktar::text AS miktar,
-    COALESCE((SELECT sum(i.sayilan_miktar) FROM stok_mal_kabul_satiri i WHERE i.iade_sevk_hareket_id = h.id AND i.mal_kabul_id IS DISTINCT FROM $1 AND ${GECERLI_IADE}), 0)::text AS "iadeEdilen",
+    COALESCE((SELECT sum(i.sayilan_miktar - COALESCE((SELECT sum(g.miktar) FROM stok_hareketi g WHERE g.parti_id = i.parti_id AND g.tur = 'cikis' AND g.cikis_nedeni = 'musteriye_iade'), 0)) FROM stok_mal_kabul_satiri i WHERE i.iade_sevk_hareket_id = h.id AND i.mal_kabul_id IS DISTINCT FROM $1 AND ${GECERLI_IADE}), 0)::text AS "iadeEdilen",
     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi", h.aciklama, h.uretim_emri_id AS "uretimEmriId",
     h.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId",
     p.parca_revizyonu AS "parcaRevizyonu", (SELECT s.son_kullanma::text FROM stok_parti_son_kullanma s WHERE s.parti_id = p.id) AS "sonKullanma"
@@ -53,3 +53,7 @@ export const lotunIadeleri = (db: Db, partiId: number): Promise<IadeLotuHam[]> =
   `SELECT p.id AS "partiId", p.lot_no AS "lotNo", ${LOT_ALANLARI}
      FROM stok_hareketi h JOIN stok_mal_kabul_satiri i ON i.iade_sevk_hareket_id = h.id JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id JOIN stok_parti p ON p.id = i.parti_id
     WHERE h.parti_id = $1 AND h.tur = 'cikis' AND ${GECERLI_IADE} ORDER BY i.id`, [partiId]);
+// Verilen lotları açan geçerli iade satırları: satır -> lot.
+export const partilerinIadeSatirlari = async (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => partiIdler.length === 0 ? new Map() : new Map((await db.sorgu<{ id: number; partiId: number }>(
+  `SELECT i.id::int AS id, i.parti_id AS "partiId" FROM stok_mal_kabul_satiri i JOIN stok_mal_kabul m ON m.id = i.mal_kabul_id
+    WHERE i.parti_id = ANY($1::int[]) AND m.tur = 'iade' AND ${GECERLI_IADE} ORDER BY i.id`, [[...new Set(partiIdler)]])).map((x) => [x.id, x.partiId]));

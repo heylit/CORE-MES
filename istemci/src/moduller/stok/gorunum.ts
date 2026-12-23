@@ -81,7 +81,7 @@ export const DURUM_ETIKETI: Record<'yeterli' | 'kritik' | 'eksi' | 'tanimsiz', {
   yeterli: { etiket: 'Yeterli', ton: 'tamam' }, kritik: { etiket: 'Kritik', ton: 'uyari' }, eksi: { etiket: 'Eksi bakiye', ton: 'hata' }, tanimsiz: { etiket: 'Kritik seviye yok', ton: 'pasif' },
 };
 export const CIKIS_NEDENI: Record<CikisNedeni, string> = {
-  uretime_sarf: 'Üretime sarf', sevk: 'Müşteriye sevk', fire: 'Fire / hurda', numune: 'Numune', diger: 'Diğer', tedarikci_iade: 'Tedarikçiye iade',
+  uretime_sarf: 'Üretime sarf', sevk: 'Müşteriye sevk', fire: 'Fire / hurda', numune: 'Numune', diger: 'Diğer', tedarikci_iade: 'Tedarikçiye iade', musteriye_iade: 'Müşteriye geri gönderme',
 };
 // 3417 a: kartı sıfırlamanın nedeni ve sayım farkının kaynağı.
 export const SIFIRLAMA_NEDENI: Record<SifirlamaNedeni, string> = {
@@ -119,8 +119,8 @@ export const HAREKET_TURLERI = anahtarlari(HAREKET_ETIKETI);
 // 3129: girişin kaynağı (Hareketler süzgeci); mal kabul başlangıç stoğunu içermez.
 export const HAREKET_KAYNAGI: Record<HareketKaynagi, string> = { mal_kabul: 'Mal kabul', uretim: 'Üretim', baslangic: 'Başlangıç stoğu' };
 export const HAREKET_KAYNAKLARI = anahtarlari(HAREKET_KAYNAGI);
-// Tedarikçiye iade yalnız giriş kontrolünün red kararıyla yazılır (1253 a); elle çıkışta seçilmez.
-export const CIKIS_NEDENLERI = anahtarlari(CIKIS_NEDENI).filter((n): n is Exclude<CikisNedeni, 'tedarikci_iade'> => n !== 'tedarikci_iade');
+// İki iade yalnız kalite kararıyla yazılır (1253 a, 4892); elle çıkışta seçilmez.
+export const CIKIS_NEDENLERI = anahtarlari(CIKIS_NEDENI).filter((n): n is Exclude<CikisNedeni, 'tedarikci_iade' | 'musteriye_iade'> => n !== 'tedarikci_iade' && n !== 'musteriye_iade');
 export const LOGO_ESLESME_DURUMLARI = anahtarlari(LOGO_ETIKETI);
 export const STOK_DURUMLARI = anahtarlari(STOK_SUZGECI);
 

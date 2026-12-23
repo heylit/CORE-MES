@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type {
-  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmIlkParcaBekleyenCevabi,
+  KmGirisBekleyenCevabi, KmGirisCevabi, KmGirisKaydi, KmGirisKarari, KmHataliBekleyenCevabi, KmHataliKararCevabi, KmIadeKarari, KmIadeKarariGovdesi, KmIlkParcaBekleyenCevabi,
   KmIlkParcaCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KM_CIDDIYETLER as SOZLESME_CIDDIYETLERI } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -61,8 +61,10 @@ export function useKaliteKuyrugu(): KaliteKuyrugu {
 
 export interface GerekceliKarar<K extends string> { karar: K; ciddiyet: Ciddiyet; not: string }
 
-// Gönderimden önceki eksik, sunucudaki kuralın aynısı: şartlı kabulde şart yazılır. Öteki kararlarda gerekçe isteğe bağlıdır.
-export function kararEksigi(karar: string, not: string): string | null {
+// Gönderimden önceki eksik, sunucudaki kuralın aynısı: şartlı kabulde şart, müşteri iadesinde her kararda gerekçe yazılır (4892).
+// Öteki kararlarda gerekçe isteğe bağlıdır.
+export function kararEksigi(karar: string, not: string, iade = false): string | null {
+  if (iade && karar !== 'sartli_kabul' && not.trim() === '') return 'Müşteri iadesinde gerekçe yazılır.';
   return karar === 'sartli_kabul' && not.trim() === '' ? 'Şartlı kabulde şart yazılır.' : null;
 }
 
@@ -76,6 +78,8 @@ export interface KaliteKarari {
   hatali: (kayit: HataliBekleyeni, k: GerekceliKarar<HataliKarari>) => Promise<KmHataliKararCevabi>;
   gkk: (kayit: GirisBekleyeni, miktar: { kabul: string; hatali: string; not: string }) => Promise<KmGirisCevabi>;
   giris: (kayit: GirisBekleyeni, k: GerekceliKarar<KmGirisKarari>) => Promise<KmGirisCevabi & { ncrNo: string | null }>;
+  // Müşteri iadesi: kararı bekleyen adedin tamamına tek karar.
+  iade: (kayit: GirisBekleyeni, k: GerekceliKarar<KmIadeKarari>) => Promise<KmGirisCevabi>;
   formOnayi: (kayit: FormKaydi, onay: boolean, not: string) => Promise<void>;
 }
 
@@ -113,6 +117,12 @@ export function useKaliteKarari(): KaliteKarari {
       const c = await tekrarKorumaliGonder((d) => api.post<KmGirisCevabi>(`/kalite-merkezi/giris/${String(kayit.malKabulSatirId)}/karar`, govde, secenek(d)));
       yenile(GIRIS_ANAHTARI);
       return { ...c, ncrNo: c.kayit.ncrNo };
+    }),
+    iade: (kayit, k) => calistir(async () => {
+      const govde: KmIadeKarariGovdesi = { ciddiyet: k.ciddiyet, satirlar: [{ karar: k.karar, miktar: kayit.iadeKarari?.bekleyen ?? '0', not: k.not.trim(), irsaliyeNo: null }] };
+      const c = await tekrarKorumaliGonder((d) => api.post<KmGirisCevabi>(`/kalite-merkezi/giris/${String(kayit.malKabulSatirId)}/iade-karari`, govde, secenek(d)));
+      yenile(GIRIS_ANAHTARI);
+      return c;
     }),
     // Formlar'daki onayla aynı yazım: onaylayan ve onay günü sunucuda oturumdan yazılır, istemci göndermez.
     formOnayi: (kayit, onay, not) => calistir(async () => {

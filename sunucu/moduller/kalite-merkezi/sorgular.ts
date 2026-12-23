@@ -1,3 +1,4 @@
+import type { IadeKararSatiri } from './iade-karari-kurallar.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
@@ -939,8 +940,21 @@ export const iadeBagiYaz = async (db: Db, b: { malKabulSatirId: number; ncrKimli
 };
 export const iadeBaglari = (db: Db, satirIdler: readonly number[]): Promise<{ malKabulSatirId: number; ncrKimlik: string }[]> =>
   db.sorgu('SELECT mal_kabul_satiri_id::int AS "malKabulSatirId", ncr_kimlik AS "ncrKimlik" FROM kalite_merkezi_iade_bagi WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY 1', [satirIdler]);
-export const ncrninIadeSatirlari = async (db: Db, ncrKimlik: string): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>('SELECT mal_kabul_satiri_id::int AS id FROM kalite_merkezi_iade_bagi WHERE ncr_kimlik = $1 ORDER BY 1', [ncrKimlik])).map((x) => x.id);
+// Kaydı kabulde açılmamış iadenin bağı kararın kendisidir.
+export const ncrninIadeSatirlari = async (db: Db, ncrKimlik: string): Promise<number[]> => (await db.sorgu<{ id: number }>(
+  `SELECT mal_kabul_satiri_id::int AS id FROM kalite_merkezi_iade_bagi WHERE ncr_kimlik = $1
+    UNION SELECT mal_kabul_satiri_id::int FROM kalite_merkezi_iade_karari WHERE ncr_kimlik = $1 ORDER BY 1`, [ncrKimlik])).map((x) => x.id);
+export interface IadeKarariHam extends IadeKararSatiri { id: number; malKabulSatirId: number; ncrKimlik: string; ncrNo: string; kisiId: number; zaman: string }
+export const iadeKararlari = (db: Db, satirIdler: readonly number[]): Promise<IadeKarariHam[]> => satirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  `SELECT id::int AS id, mal_kabul_satiri_id::int AS "malKabulSatirId", asama, karar, miktar::text AS miktar, saglam_miktar::text AS saglam, hatali_miktar::text AS hatali,
+          irsaliye_no AS "irsaliyeNo", ncr_kimlik AS "ncrKimlik", ncr_no AS "ncrNo", aciklama AS "not", kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+     FROM kalite_merkezi_iade_karari WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY id`, [[...satirIdler]]);
+export const iadeKarariYaz = async (db: Db, k: IadeKararSatiri & { malKabulSatirId: number; ncrKimlik: string; ncrNo: string; kisiId: number }): Promise<void> => {
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_iade_karari (mal_kabul_satiri_id, asama, karar, miktar, saglam_miktar, hatali_miktar, irsaliye_no, ncr_kimlik, ncr_no, aciklama, kisi_id)
+     VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6::numeric, $7, $8, $9, $10, $11)`,
+    [k.malKabulSatirId, k.asama, k.karar, k.miktar, k.saglam, k.hatali, k.irsaliyeNo, k.ncrKimlik, k.ncrNo, k.not, k.kisiId]);
+};
 export const kayitlar = (db: Db, koleksiyon: string, kimlikler: readonly string[]): Promise<{ kimlik: string; govde: Record<string, unknown>; surum: number }[]> =>
   db.sorgu('SELECT kimlik, govde, surum FROM kalite_merkezi_belge WHERE koleksiyon = $1 AND kimlik = ANY($2::text[]) AND govde IS NOT NULL', [koleksiyon, kimlikler]);
 
@@ -955,12 +969,16 @@ export function girisKararlari(db: Db, malKabulSatirIdleri: readonly number[]): 
   return db.sorgu(`${GIRIS_KARARI_SECIMI} WHERE mal_kabul_satiri_id = ANY($1::bigint[]) ORDER BY id`, [[...malKabulSatirIdleri]]);
 }
 
-// GKK'sı hatalı miktar veren ve kalite kararı henüz verilmemiş satırlar.
+// GKK'sı hatalı miktar veren ve kalite kararı henüz verilmemiş (iadede: karar bekleyen ya da yeniden işlenen adedi kalan) satırlar.
 export async function kararBekleyenGirisler(db: Db): Promise<number[]> {
   const l = await db.sorgu<{ id: number }>(
     `SELECT g.mal_kabul_satiri_id::int AS id FROM kalite_merkezi_giris_karari g
       WHERE g.asama = 'gkk' AND g.hatali_miktar > 0
         AND NOT EXISTS (SELECT 1 FROM kalite_merkezi_giris_karari k WHERE k.mal_kabul_satiri_id = g.mal_kabul_satiri_id AND k.asama = 'karar')
+        AND NOT EXISTS (
+          SELECT 1 FROM kalite_merkezi_iade_karari i WHERE i.mal_kabul_satiri_id = g.mal_kabul_satiri_id
+          HAVING sum(COALESCE(i.miktar, 0)) - sum(COALESCE(i.hatali_miktar, 0)) = g.hatali_miktar
+             AND sum(CASE WHEN i.karar = 'yeniden_isle' THEN i.miktar ELSE 0 END) = sum(COALESCE(i.saglam_miktar + i.hatali_miktar, 0)))
       ORDER BY g.id`,
   );
   return l.map((r) => r.id);

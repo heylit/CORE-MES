@@ -487,15 +487,17 @@ export async function girisKontroluSatirlari(db: Db, idler: readonly number[] | 
 // 1252: giriş kontrolünün stok yansıması. Karantinadaki `kaynak` kalitesinden `miktar` kadarı: serbest ya da şartlıysa mal kabul alanına
 // taşınır ve kalitesi çevrilir; redse karantinada red olur; iadeyse (yalnız red kaynaktan, 1253 a) tedarikçiye iade çıkışıdır. Miktar
 // karantinadaki kullanılabilir bakiyeyi aşarsa hiçbir şey yazılmaz. Yazılan hareketler döner. Yetkiyi çağıran korur.
-export type GirisKontroluSonucu = 'serbest' | 'sartli' | 'red' | 'iade';
+// 4892: 'hurda' ve 'musteriye_iade' yalnız müşteri iadesinin kararıdır; hurda emre bağlanmaz, emrin fire sayısına girmez.
+export type GirisKontroluSonucu = 'serbest' | 'sartli' | 'red' | 'iade' | 'hurda' | 'musteriye_iade';
+const RED_CIKISI = { iade: 'tedarikci_iade', hurda: 'fire', musteriye_iade: 'musteriye_iade' } as const;
 export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   malKabulSatirId: number; partiId: number; kaynak: 'karar_bekliyor' | 'red'; miktar: string; sonuc: GirisKontroluSonucu; aciklama: string;
 }): Promise<number[]> {
   // 3596: karar bekleyenden verilen giriş kontrolü (kabul ya da hatalı) lotun GKK görevini kapatır; red kaynaklı karar ikinci aşamadır.
   if (g.kaynak === 'karar_bekliyor') await gkkLotuBitti(db, g.malKabulSatirId);
-  if (g.sonuc === 'iade') {
-    if (g.kaynak !== 'red') throw gecersiz('Tedarikçiye iade yalnız red kararından sonra yazılır.');
-    return tedarikciyeIade(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama });
+  if (g.sonuc === 'iade' || g.sonuc === 'hurda' || g.sonuc === 'musteriye_iade') {
+    if (g.kaynak !== 'red') throw gecersiz('İade ve hurda çıkışı yalnız red kararından sonra yazılır.');
+    return redCikisi(db, kisiId, { partiId: g.partiId, miktar: g.miktar, aciklama: g.aciklama, neden: RED_CIKISI[g.sonuc] });
   }
   if (g.sonuc === 'red') {
     let kalan = binde(g.miktar);
@@ -534,11 +536,11 @@ export async function girisKontroluUygula(db: Db, kisiId: number, g: {
   return [...tasinan.map((t) => t.hareketId), ...cevrilen.map((c) => c.hareketId)];
 }
 
-// 1253 a: kalitenin red kararı partinin karantinadaki red bakiyesini tedarikçiye iade çıkışıyla düşürür; yoldaki teslime ayrılan
+// 1253 a: kalitenin kararı partinin karantinadaki red bakiyesini kararın çıkış nedeniyle (tedarikçiye ya da müşteriye iade, hurda) düşürür; yoldaki teslime ayrılan
 // dokunulmaz. Miktar kullanılabilir red bakiyesini aşarsa hiçbir şey yazılmaz. Yetkiyi çağıran korur.
-export async function tedarikciyeIade(db: Db, kisiId: number, g: { partiId: number; miktar: string; aciklama: string }): Promise<number[]> {
+export async function redCikisi(db: Db, kisiId: number, g: { partiId: number; miktar: string; aciklama: string; neden: (typeof RED_CIKISI)[keyof typeof RED_CIKISI] }): Promise<number[]> {
   let kalan = binde(g.miktar);
-  if (kalan <= 0n) throw gecersiz('İade miktarı sıfırdan büyük olmalı.');
+  if (kalan <= 0n) throw gecersiz('Çıkış miktarı sıfırdan büyük olmalı.');
   const satirlar = (await sorgular.partininKarantinaBakiyeleri(db, g.partiId)).filter((x) => x.kaliteDurumu === 'red');
   await siraliKilitle(db, ...satirlar.map((x) => ({ ...x, partiId: g.partiId })));
   const plan: { s: (typeof satirlar)[number]; miktar: bigint }[] = [];
@@ -551,12 +553,12 @@ export async function tedarikciyeIade(db: Db, kisiId: number, g: { partiId: numb
     kalan -= miktar;
     plan.push({ s: x, miktar });
   }
-  if (kalan > 0n) throw gecersiz('İade miktarı karantinadaki red bakiyesini aşıyor.');
+  if (kalan > 0n) throw gecersiz('Karantinadaki red bakiyesi bu miktara yetmiyor.');
   const idler: number[] = [];
   for (const { s: x, miktar } of plan) {
     idler.push(await sorgular.hareketYaz(db, hareket({
       tur: 'cikis', malzemeId: x.malzemeId, miktar: bindenMetin(miktar), kisiId, partiId: g.partiId, partiSecimi: 'kisi', kaynakKonumId: x.konumId,
-      kaynakStatuId: x.statuId, kaynakKaliteDurumu: 'red', cikisNedeni: 'tedarikci_iade', aciklama: g.aciklama,
+      kaynakStatuId: x.statuId, kaynakKaliteDurumu: 'red', cikisNedeni: g.neden, aciklama: g.aciklama,
     })));
     await bakiyeDegistir(db, { malzemeId: x.malzemeId, konumId: x.konumId, partiId: g.partiId, statuId: x.statuId, kaliteDurumu: 'red', fark: -miktar });
   }

@@ -18,7 +18,7 @@ import {
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { cikisOnerisiOku } from './malzeme.ts';
-import { iadeliSevkDenetle } from './musteri-iadesi.ts';
+import { iadeliSevkDenetle, karantinadakiIadeDenetle } from './musteri-iadesi.ts';
 import { sayimOnayBekliyorBildir, sayimSonucuBildir } from './sayim-bildirimi.ts';
 import { korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, kabulKonumu, konumAcikKilitle, bakiyeDegistir, siraliKilitle, hareket, sktBugun } from './ortak.ts';
 import { karantinadakiFasonPaylari } from './fason-gkk.ts';
@@ -71,6 +71,7 @@ export async function cikisYap(db: Db, kisiId: number, g: CikisKomutu): Promise<
   if (karantina) throw gecersiz(karantina);
   await sarfEmriDenetle(db, kisiId, g.uretimEmriId === undefined || g.uretimEmriId === null ? null : Number(g.uretimEmriId));
   const p = await kaynakPartisi(db, malzemeId, konumId, g.partiId === undefined ? undefined : g.partiId === null ? null : Number(g.partiId), 'partiId', kalite);
+  await karantinadakiIadeDenetle(db, konum.tur, p.partiId);
   const sktNotu = await sktGecmisDenetle(db, p.partiId, g.sktOnay === true);
   const miktar = bindenMetin(binde(g.miktar));
   return korumali(async () => {

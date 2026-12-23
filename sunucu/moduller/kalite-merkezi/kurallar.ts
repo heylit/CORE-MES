@@ -84,6 +84,7 @@ export const ILETILER = {
   formYok: 'Form bulunamadı.',
   gecersizCihaz: 'Kalibrasyonu geçersiz cihazla ölçüm kaydedilemez.',
   kapanmisKayit: 'Kapanmış uygunsuzluk, DÖF ve VIR, sonuçlanmış muayene ve lot kabul kaydı değiştirilemez ve silinemez; düzeltme yeni kayıtla yapılır.',
+  iadeAdetliKarar: 'Müşteri iadesinin kararı adet adet verilir; Giriş kontrolünde kaydı yeniden açın.',
   iadeKarariBekliyor: 'Bu uygunsuzluğa bağlı müşteri iadesinin giriş kontrolü ve kararı bitmedi; kayıt kapatılamaz ve silinemez. Önce Giriş kontrolünde kararı verin.',
   karantinadaNcrDisiRed: 'Parti karantinada kaldı: NCR dışı red var.',
   fasonKontrolYerine: 'Fason işinin giriş kontrolü (GKK) yapılmamıştı; bu karar onun yerine geçer, parça mal kabul alanına serbest çıktı.',
@@ -1559,14 +1560,6 @@ export function iadeNcrGovdesi(g: IadeNcrGirdisi, ncrNo: string, sorumlu: string
   };
 }
 const tanimaEkle = (g: Record<string, unknown>, ek: string): string => [metin(g.tanim), ek].filter((x) => x !== '').join(' ');
-// Kalite kararı ikinci kayıt açmaz: kabulde açılan kaydı sürdürür. Kişinin kayda yazdığı öteki alanlar durur; lot ya da emir yazdıysa
-// kayıt depodaki başka parçayı da tutuyordur, açık kalır.
-export function iadeNcrKararGovdesi(onceki: Record<string, unknown>, karar: Record<string, unknown>, k: { hataliMiktar: string; gkkNot: string | null }): Record<string, unknown> {
-  return {
-    ...onceki, ciddiyet: karar.ciddiyet, durum: metin(onceki.lot) !== '' || metin(onceki.emir) !== '' ? onceki.durum : karar.durum, mrb: karar.mrb, miktar: karar.miktar, mrbGerekce: metin(karar.mrbGerekce) || metin(onceki.mrbGerekce),
-    tanim: tanimaEkle(onceki, `Giriş kontrolü: ${k.hataliMiktar} hatalı.${k.gkkNot === null ? '' : ` GKK notu: ${k.gkkNot}`}`),
-  };
-}
 // Düzeltilen iade belgesinin kaydı kapanır, silinmez. Kişi kayda lot ya da emir yazdıysa kayıt o parçayı da tutuyordur: yalnız not eklenir.
 export function iadeNcrDuzeltmeGovdesi(onceki: Record<string, unknown>, d: { eskiNo: string; yeniNo: string }): Record<string, unknown> {
   const tanim = tanimaEkle(onceki, `İade belgesi düzeltildi: ${d.eskiNo}, yeni belge ${d.yeniNo}.`);

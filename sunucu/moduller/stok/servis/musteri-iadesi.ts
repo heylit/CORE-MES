@@ -1,6 +1,6 @@
 // Müşteri iadesi (4892): belge müşteriye, satır parçanın geldiği sevk çıkışına bağlanır; asıl lot, emir ve sipariş oradan okunur.
 import type { Db } from '#cekirdek/db.ts';
-import { cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IadeBilgisi, IadeSevki, IadeSevkleriCevabi, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -8,7 +8,7 @@ import { firmaAdlari, firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { sevkIzleri } from '../../sevkiyat/disari.ts';
 import { binde, bindenMetin, partiEtiketi } from '../kurallar.ts';
 import {
-  IADE_NEDENI_ADI, IADE_SEVKI_BASKA_MUSTERI, IADE_SEVKI_GERI_ALINMIS, IADE_SEVKI_YOK, iadeBilgisiEngeli, iadeKalani, iadeliSevkEngeli, iadeMusterisiEngeli, iadeSiniriAsimi, sevkinKalemi, uygunsuzlukAcilirMi,
+  IADE_KARARI_KALITENIN, IADE_NEDENI_ADI, IADE_SEVKI_BASKA_MUSTERI, IADE_SEVKI_GERI_ALINMIS, IADE_SEVKI_YOK, iadeBilgisiEngeli, iadeKalani, iadeliSevkEngeli, iadeMusterisiEngeli, iadeSiniriAsimi, sevkinKalemi, uygunsuzlukAcilirMi,
 } from '../musteri-iadesi-kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { emirNoDe, emirNoHaritasi } from './ortak.ts';
@@ -116,3 +116,13 @@ export async function iadeliSevkDenetle(db: Db, h: { id: number; tur: string; ci
   const engel = iadeliSevkEngeli(await sorgular.sevkinIadeNolari(db, h.id));
   if (engel) throw cakisma(engel);
 }
+
+// Kararı kalitenindir (Kalite Merkezi verir, bağı kablolama kurar): kararı bitmemiş iade karantinadan depocunun eliyle çıkmaz.
+export type IadeKarariBekleyenCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<ReadonlySet<number>>;
+let bekleyenCozucu: IadeKarariBekleyenCozucusu | null = null;
+export function iadeKarariBekleyenCozucusuKaydet(c: IadeKarariBekleyenCozucusu | null): void { bekleyenCozucu = c; }
+export async function karantinadakiIadeDenetle(db: Db, konumTuru: string, partiId: number | null): Promise<void> {
+  if (konumTuru !== 'karantina' || partiId === null || bekleyenCozucu === null) return;
+  if ((await bekleyenCozucu(db, [partiId])).has(partiId)) throw gecersiz(IADE_KARARI_KALITENIN);
+}
+export const partilerinIadeSatirlari = (db: Db, partiIdler: readonly number[]): Promise<Map<number, number>> => sorgular.partilerinIadeSatirlari(db, partiIdler);

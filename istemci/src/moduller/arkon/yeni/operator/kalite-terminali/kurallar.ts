@@ -22,15 +22,18 @@ export interface KuyrukGirdisi {
   formOnayi: readonly FormKaydi[];
 }
 
+// Yalnız yeniden işlenen adedi kalan iade burada karar beklemez; yeniden kontrolü Kalite Merkezi'nde yazılır (4892).
+const kararlikGirisler = (g: KuyrukGirdisi): readonly GirisBekleyeni[] => g.giris.filter((k) => !k.iadeKarari || Number(k.iadeKarari.bekleyen) > 0);
+
 export function kuyrukOgeleri(g: KuyrukGirdisi, tur: KuyrukTuru): KuyrukOgesi[] {
   if (tur === 'ilk') return g.ilkParca.map((k) => ({ tur, anahtar: `${String(k.uretimEmriId)}:${String(k.isEmriId ?? '')}`, kayit: k }));
   if (tur === 'hatali') return g.hatali.map((k) => ({ tur, anahtar: String(k.id), kayit: k }));
-  if (tur === 'giris') return g.giris.map((k) => ({ tur, anahtar: String(k.malKabulSatirId), kayit: k }));
+  if (tur === 'giris') return kararlikGirisler(g).map((k) => ({ tur, anahtar: String(k.malKabulSatirId), kayit: k }));
   return g.formOnayi.map((k) => ({ tur, anahtar: k._id, kayit: k }));
 }
 
 export const kuyrukSayisi = (g: KuyrukGirdisi, tur: KuyrukTuru): number =>
-  tur === 'ilk' ? g.ilkParca.length : tur === 'hatali' ? g.hatali.length : tur === 'giris' ? g.giris.length : g.formOnayi.length;
+  tur === 'ilk' ? g.ilkParca.length : tur === 'hatali' ? g.hatali.length : tur === 'giris' ? kararlikGirisler(g).length : g.formOnayi.length;
 
 export const kuyrukToplami = (g: KuyrukGirdisi): number => KUYRUK_TURLERI.reduce((t, k) => t + kuyrukSayisi(g, k.tur), 0);
 
@@ -66,10 +69,17 @@ export function kararSecenekleri(o: KuyrukOgesi): readonly KararSecenegi[] {
       S('red', 'Red (MRB sonra)', 'Karantinada kalır', 'kotu', 'x', true, true),
     ];
   }
+  // Terminal bekleyenin tamamına tek karar yazar; bölünen karar ve irsaliye isteyen geri gönderme Kalite Merkezi'ndedir.
+  if (o.tur === 'giris' && o.kayit.iade === true) {
+    return [
+      S('kabul', 'Kabul', 'Olduğu gibi; kabul alanına', 'iyi', 'check', true, true), S('sartli_kabul', 'Şartlı kabul', 'Şart yazılır; stok şartlı', 'sart', 'alert', true, true),
+      S('yeniden_isle', 'Yeniden işle', 'Karantinada kalır; sonra yeniden kontrol', 'mavi', 'rotate', true), S('hurda', 'Hurda', 'Stoktan düşer', 'kotu', 'trash', true, true),
+    ];
+  }
   if (o.tur === 'giris') {
     return [
       S('kabul', 'Kabul', 'Olduğu gibi; kabul alanına', 'iyi', 'check', true), S('sartli_kabul', 'Şartlı kabul', 'Şart yazılır; stok şartlı', 'sart', 'alert', true, true),
-      S('red', 'Red', `${o.kayit.iade === true ? 'Müşteriye geri gönderilir' : 'Tedarikçiye iade'}; NCR açılır`, 'kotu', 'truck', true, true),
+      S('red', 'Red', 'Tedarikçiye iade; NCR açılır', 'kotu', 'truck', true, true),
     ];
   }
   return [S('onay', 'Onayla', 'Kayıt onaylanır', 'iyi', 'check'), S('iade', 'Düzeltme için iade et', 'Doldurana geri döner', 'sart', 'back')];
@@ -78,7 +88,10 @@ export function kararSecenekleri(o: KuyrukOgesi): readonly KararSecenegi[] {
 // Giriş kaydı GKK beklerken önce kabul ve hatalı miktarı yazılır; karar ondan sonra hatalı miktar için verilir.
 export const gkkBekliyor = (o: KuyrukOgesi): boolean => o.tur === 'giris' && o.kayit.durum === 'gkk_bekliyor';
 
-export interface OgeOzeti { baslik: string; alt: string; satirlar: readonly { ad: string; deger: string; ton?: 'iyi' | 'kotu' | 'uyari' }[] }
+// Sunucu miktarı üç ondalıkla yollar ("5.000"); Türkçede beş bin okunmasın diye ekranda 5 yazılır.
+const ekranMiktari = (m: string | null): string => (m === null ? '—' : Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
+
+export interface OgeOzeti { baslik: string; alt: string; kapsam?: string; satirlar: readonly { ad: string; deger: string; ton?: 'iyi' | 'kotu' | 'uyari' }[] }
 
 export function ogeOzeti(o: KuyrukOgesi): OgeOzeti {
   if (o.tur === 'ilk') {
@@ -97,11 +110,14 @@ export function ogeOzeti(o: KuyrukOgesi): OgeOzeti {
   }
   if (o.tur === 'giris') {
     const k = o.kayit;
+    const kapsam = k.iadeKarari
+      ? `Karar ${ekranMiktari(k.iadeKarari.bekleyen)} ${k.birim ?? 'adet'} hatalının tamamına yazılır. Bölmek ya da müşteriye geri göndermek için Kalite Merkezi, Giriş kontrolü.` : undefined;
     return {
-      baslik: `${k.malKabulNo} · ${k.malzemeKod ?? ''}`, alt: [k.tedarikciAdi, k.malzemeAd, k.partiEtiketi].filter(Boolean).join(' · '),
+      ...(kapsam === undefined ? {} : { kapsam }), baslik: `${k.malKabulNo} · ${k.malzemeKod ?? ''}`, alt: [k.iade === true ? 'Müşteri iadesi' : k.tedarikciAdi, k.malzemeAd, k.partiEtiketi].filter(Boolean).join(' · '),
       satirlar: [
-        { ad: 'Gelen', deger: `${k.miktar}${k.birim ? ` ${k.birim}` : ''}` },
-        { ad: 'Kabul', deger: k.kabulMiktar ?? '—', ton: 'iyi' }, { ad: 'Hatalı', deger: k.hataliMiktar ?? '—', ton: 'kotu' },
+        { ad: 'Gelen', deger: `${ekranMiktari(k.miktar)}${k.birim ? ` ${k.birim}` : ''}` },
+        { ad: 'Kabul', deger: ekranMiktari(k.kabulMiktar), ton: 'iyi' }, { ad: 'Hatalı', deger: ekranMiktari(k.hataliMiktar), ton: 'kotu' },
+        ...(k.iadeKarari ? [{ ad: 'Karar bekleyen', deger: ekranMiktari(k.iadeKarari.bekleyen), ton: 'uyari' as const }] : []),
         { ad: 'Sertifika', deger: k.sertifikaVar ? 'Var' : 'Yok', ...(k.sertifikaVar ? {} : { ton: 'uyari' as const }) },
       ],
     };

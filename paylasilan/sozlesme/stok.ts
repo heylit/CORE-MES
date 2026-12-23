@@ -31,7 +31,7 @@ export const MAL_KABUL_BELGE_TURLERI = [...MAL_KABUL_TURLERI, 'baslangic'] as co
 // 4892: müşteri iadesinin nedeni. Yanlış ya da fazla gönderim dışındakilerde uygunsuzluk kaydı kabulle birlikte açılır.
 export const IADE_NEDENLERI = ['hatali', 'nakliye_hasari', 'yanlis_fazla', 'diger'] as const;
 export type IadeNedeni = (typeof IADE_NEDENLERI)[number];
-export const CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger', 'tedarikci_iade'] as const;
+export const CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger', 'tedarikci_iade', 'musteriye_iade'] as const;
 // 1253 a: tedarikçiye iade yalnız giriş kontrolünde kalitenin red kararıyla yazılır; elle çıkışta seçilmez.
 export const ELLE_CIKIS_NEDENLERI = ['uretime_sarf', 'sevk', 'fire', 'numune', 'diger'] as const;
 export const AMBALAJ_TURLERI = ['kasa', 'koli', 'palet', 'bidon', 'makara'] as const;

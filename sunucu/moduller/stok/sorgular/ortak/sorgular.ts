@@ -41,7 +41,7 @@ export const YAPILAN_IS_SQL = `CASE
   WHEN h.giris_kaynagi = 'mal_kabul' THEN 'mal_kabul'
   WHEN h.giris_kaynagi = 'uretim' THEN 'uretim'
   WHEN h.cikis_nedeni = 'sevk' OR ${HAREKET_AKISI} = 'sevk' THEN 'sevk'
-  WHEN h.cikis_nedeni = 'tedarikci_iade' THEN 'iade'
+  WHEN h.cikis_nedeni IN ('tedarikci_iade', 'musteriye_iade') THEN 'iade'
   WHEN h.cikis_nedeni = 'fire' THEN 'fire'
   WHEN h.cikis_nedeni = 'uretime_sarf' THEN 'sarf'
   WHEN ${HAREKET_AKISI} = 'fason' THEN 'fason'

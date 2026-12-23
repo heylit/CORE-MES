@@ -36,6 +36,7 @@ export const iadeKalani = (giden: string, iadeEdilen: string): string => {
 };
 export const iadeSiniriAsimi = (kalan: string, miktar: string): string | null =>
   (binde(miktar) <= binde(kalan) ? null : binde(kalan) === 0n ? 'Bu sevkin tamamı daha önce iade alınmış.' : `Bu sevkten en çok ${kalan} iade alınabilir; ötesi başka sevkten geldiyse ayrı kalem girin.`);
+export const IADE_KARARI_KALITENIN = 'Bu parça müşteri iadesidir ve kalite kararını bekliyor; hurdasını ve çıkışını Kalite Merkezi verir.';
 export const IADE_SEVKI_YOK = 'Seçilen sevk bu malzemenin sevk çıkışı değil; listeden yeniden seçin.';
 export const IADE_SEVKI_GERI_ALINMIS = 'Seçilen sevk geri alınmış; listeden yeniden seçin.';
 export const IADE_SEVKI_BASKA_MUSTERI = 'Seçilen sevk bu müşteriye yapılmamış.';
