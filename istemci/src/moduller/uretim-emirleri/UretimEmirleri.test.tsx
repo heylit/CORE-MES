@@ -205,7 +205,7 @@ describe('UretimEmirleri bitenler (kart #1323)', () => {
 });
 
 describe('EmirAyrintisi', () => {
-  const ayrinti = (emir: Emir, kayitlar: EmirAyrintiCevabi['kayitlar'] = []) => json(200, { emir, kayitlar } satisfies EmirAyrintiCevabi);
+  const ayrinti = (emir: EmirAyrintiCevabi['emir'], kayitlar: EmirAyrintiCevabi['kayitlar'] = []) => json(200, { emir, kayitlar } satisfies EmirAyrintiCevabi);
 
   it('bitmis emirde fark, ham zamanlar ve kayit defteri gorunur', async () => {
     sunucuKur(OKUYUCU, {
@@ -237,6 +237,24 @@ describe('EmirAyrintisi', () => {
     expect(screen.queryByText(/Emir adedinden/)).toBeNull();
     expect(screen.getByText('Henüz kayıt yok')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'İş emirleri' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('4899: birleşen emir şeritte ve özette iptal görünmez, birleştiği emri yazar; gerçekten iptal edilen emir iptal kalır', async () => {
+    const IPTAL: Emir = { ...PLANLI, durum: 'iptal', iptal: '2026-10-06T09:00:00+00:00' };
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: { id: 3, emirNo: 'EM-3' } }) });
+    ac(ekran, '/uretim-emirleri/1');
+    const son = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
+    expect(son.getAttribute('data-hal')).toBe('gecti');
+    expect(within(son).getByText('Birleşti')).toBeTruthy();
+    expect(screen.getByText('EM-3 emriyle birleşti')).toBeTruthy();
+    expect(screen.getByText('Adedi o emre geçti')).toBeTruthy();
+    expect(screen.queryByText(/İptal/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti({ ...IPTAL, birlestigiEmir: null }) });
+    ac(ekran, '/uretim-emirleri/1');
+    const iptal = within(await screen.findByRole('list', { name: 'Emrin yaşam döngüsü' })).getAllByRole('listitem').at(-1)!;
+    expect(iptal.getAttribute('data-hal')).toBe('iptal');
+    expect(screen.getByText('İptal edildi')).toBeTruthy();
   });
 
   it('4484: Emir bilgileri formu rota ve parça revizyonunu yazar; tablo emirdekini şu an geçerliyle karşılaştırır', async () => {

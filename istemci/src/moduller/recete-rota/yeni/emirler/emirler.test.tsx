@@ -44,6 +44,8 @@ describe('R3 emir durumu adı (1082 a)', () => {
 
   it('1389 a: adlar üretim emrinin tek sözlüğündendir; prototipin "Serbest" ve "Üretimde" adları kalmaz', () => {
     expect(['taslak', 'serbest', 'uretimde', 'iptal'].map((status) => durumAdi({ status: status as 'taslak' }))).toEqual(['Taslak', 'Planlı', 'Başladı', 'İptal']);
+    expect(durumAdi({ status: 'iptal', birlestigiId: '61' })).toBe('Birleşti');
+    expect(durumAdi({ status: 'iptal', birlestigiId: null })).toBe('İptal');
   });
 });
 
