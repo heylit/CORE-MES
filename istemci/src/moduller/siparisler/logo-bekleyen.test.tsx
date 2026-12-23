@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -140,6 +140,18 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
     expect(screen.queryByRole('columnheader', { name: 'Eksik' })).toBeNull();
   });
 
+  it('Logo\'da termini olmayan belgede "Termin yok" yazar; okunamayan belgede termin bilinmediğinden yazmaz', async () => {
+    ac('/siparisler', FIYATLI, { satirlar: [{ ...LOGO, termin: null }] });
+    await screen.findByText('SS-2026-0070');
+    expect(satir('SS-2026-0070').getByText('Termin yok')).toBeTruthy();
+    cleanup();
+    ac('/siparisler', FIYATLI, { satirlar: [{ ...LOGO, termin: null, hal: 'okunamadi' }] });
+    await screen.findByText('SS-2026-0070');
+    expect(satir('SS-2026-0070').queryByText('Termin yok')).toBeNull();
+    cleanup();
+    ac('/siparisler/logo/701', FIYATLI, { belge: { siparisId: null, belge: { ...BELGE, termin: null } } });
+    expect(await screen.findByText('Termin yok')).toBeTruthy();
+  });
   it('eksiği yazılı olmayan belgede düğme belgenin halini söyler', async () => {
     ac('/siparisler', FIYATLI, { satirlar: [{ ...LOGO, hal: 'oneri', eksik: EKSIK_YOK }] });
     expect(await screen.findByRole('button', { name: 'SS-2026-0070 eksiği: Logo\'da öneri' })).toBeTruthy();
@@ -204,6 +216,23 @@ describe('Satış siparişleri: eksik Logo belgesi listede (4763)', () => {
       fireEvent.click(p.getByRole('button', { name: eylem }));
       await waitFor(() => { expect(say('/siparisler/birlesik?'), eylem).toBeGreaterThan(once[0]); expect(say('/logo/ayna/satis-siparisi/701/belge'), eylem).toBeGreaterThan(once[1]); });
     }
+  });
+  // Sunucu belgeyi sıradaki uyanışında değerlendirir; ilk okuma onu henüz görmeyebilir.
+  it('kart eklenince belge 6 ve 15 saniye sonra yeniden okunur', async () => {
+    const istekler = ac('/siparisler', FIYATLI);
+    fireEvent.click(await screen.findByRole('button', { name: 'SS-2026-0070 eksiği: 2 malzeme, firma' }));
+    const dugme = await within(await screen.findByRole('dialog', { name: 'SS-2026-0070 eksiği' })).findByRole('button', { name: 'ORN kart al ORN-K-1' });
+    const say = () => istekler.filter((i) => i.yol.startsWith('/logo/ayna/satis-siparisi/701/belge')).length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      const ilk = say();
+      fireEvent.click(dugme);
+      await waitFor(() => { expect(say()).toBe(ilk + 1); });
+      for (const [i, ms] of [6_000, 9_000].entries()) {
+        await act(() => vi.advanceTimersByTimeAsync(ms));
+        await waitFor(() => { expect(say(), String(ms)).toBe(ilk + 2 + i); });
+      }
+    } finally { vi.useRealTimers(); }
   });
 
   it('pencere açıkken belge sipariş olduysa siparişe bağlantı verir', async () => {

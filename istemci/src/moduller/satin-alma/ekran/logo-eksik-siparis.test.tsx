@@ -75,7 +75,7 @@ function ac(ekran: 'liste' | 'sayfa' | 'kopru' = 'liste', adres = '/satin-alma/s
   const r = S.requests['b']!;
   render(
     <QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}>
-      {ekran === 'liste' ? <Siparisler /> : ekran === 'kopru' ? <KopruBelgePenceresi istek={{ tur: 'siparis-emri', talepId: 'b', firmaId: 5 }} kapat={() => undefined} /> : <SiparisSayfasi r={r} s={siparisListesi().find((x) => x.talepId === 'b')!} />}<Yer />
+      {ekran === 'liste' ? <Siparisler /> : ekran === 'kopru' ? <KopruBelgePenceresi istek={{ tur: 'siparis-emri', talepId: 'b', firmaId: 5, firma: 'ORN Tedarikçi A' }} kapat={() => undefined} /> : <SiparisSayfasi r={r} s={siparisListesi().find((x) => x.talepId === 'b')!} />}<Yer />
     </MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return istemci;
 }

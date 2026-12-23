@@ -4,7 +4,7 @@ import { BilgiListesi, DurumKutusu, Dugme, Kart, KilitliDeger, Rozet, SayfaBasli
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { BEKLEYEN_HALI, LogoBelgeEksikleri, aynaParaMetni, eksikOzeti, useLogoBelgesi } from '../logo/disari.ts';
 import { tarihMetni } from './gorunum.ts';
-import { logoFirmaAdi } from './logo-satiri.tsx';
+import { belgeTermini, logoFirmaAdi } from './logo-satiri.tsx';
 import { logoBelgesindenKagit } from './pdf-sutunu.tsx';
 import { siparisPdfIndir } from './siparis-pdf.ts';
 import { useFiyatGorur, useOnaylayabilir } from './yazma.ts';
@@ -73,7 +73,7 @@ export function LogoBelgesi() {
         <BilgiListesi satirlar={[
           ['Logo no', <span key="l" className="mono">{b.logoNo}</span>],
           ['Sipariş tarihi', tarihMetni(b.tarih)],
-          ['Termin', b.termin === null ? null : tarihMetni(b.termin)],
+          ['Termin', belgeTermini(b)],
           ['Logo tutarı', !fiyatGorur ? <KilitliDeger key="t" yetki={YETKI_ADI.siparisFiyati} /> : b.net === null ? null : aynaParaMetni(b.net, b.paraBirimi)],
         ]} />
       </div>
