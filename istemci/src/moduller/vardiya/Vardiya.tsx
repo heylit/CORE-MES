@@ -12,7 +12,7 @@ import { anMetni, haftaGunuAdi, saat, tarihEkle, tarihMetni, yerelGun } from './
 import { useVardiyaYaz } from './komut.ts';
 import { TarihGirdisi } from './ZamanAlani.tsx';
 import { VardiyaDuzeni } from './VardiyaDuzeni.tsx';
-import { usePersonel, useTakvim, useTanimYazabilir, useYazabilir } from './veri.ts';
+import { usePersonel, useIkAcabilir, useTakvim, useTanimYazabilir, useYazabilir } from './veri.ts';
 import './vardiya.css';
 
 export { PersonelEkrani } from './Personel.tsx';
@@ -27,15 +27,21 @@ export function VardiyaEkrani() {
   const matrisYazabilir = useYazabilir();
   const yazabilir = useTanimYazabilir();
   const ikte = useLocation().pathname === IK_VARDIYA_YOLU;
+  // Düzenin tek yazma yeri İK adresidir (1934 a); orayı açamayan yetkili kişi (müdür, planlama, vardiya sorumlusu) burada yazar.
+  const ikAcabilir = useIkAcabilir();
+  const yazilir = ikte || !ikAcabilir;
   const y = useVardiyaYaz();
   if (takvim.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (takvim.isError) return <DurumKutusu durum="hata" yenile={() => { void takvim.refetch(); }} />;
   return (
     <>
-      {yazabilir && !ikte && (
+      {yazabilir && !yazilir && (
         <p className="tc-vr-ipucu">Vardiyalar, haftalık düzen ve kapalı günler İnsan Kaynakları menüsünde yazılır: <Link to={IK_VARDIYA_YOLU}>İK'da düzenle</Link></p>
       )}
-      <VardiyaDuzeni t={takvim.data} yaz={yazabilir && ikte} matrisYaz={matrisYazabilir && ikte} ofis={ikte} y={y} />
+      {yazabilir && ikte && !matrisYazabilir && (
+        <p className="tc-vr-ipucu">Haftalık vardiya düzenini vardiya yazma yetkisi olanlar Vardiya ekranında değiştirir; burada vardiya saatleri, kapalı günler ve ofis mesaisi yazılır.</p>
+      )}
+      <VardiyaDuzeni t={takvim.data} yaz={yazabilir && yazilir} matrisYaz={matrisYazabilir && yazilir} ofis={ikte} y={y} />
     </>
   );
 }
