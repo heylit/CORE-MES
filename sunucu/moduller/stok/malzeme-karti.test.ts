@@ -81,7 +81,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     return { id: ist, makine };
   }
   // İki adımlı rota: hammadde OP 10'da işlenir, parça OP 20'ye gider.
-  async function emirAc(mm: number, girdiler: readonly number[], makineler: readonly number[]): Promise<number> {
+  async function emirAc(mm: number, girdiler: readonly number[], makineler: readonly number[], birim = '1'): Promise<number> {
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const revizyon = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
@@ -89,7 +89,7 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     return (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: mm, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: makineler.map((id, i) => ({
         sira: i + 1, opNo: (i + 1) * 10, ad: `Adım ${String(i + 1)}`, operasyonTipiId: tip, kaynak: { tur: 'makine' as const, id }, ayarSuresiDk: '10', birimSureDk: '1',
-        terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: i === 0 ? girdiler.map((malzemeNo) => ({ malzemeNo, miktar: '1' })) : [],
+        terminGun: null, bagimlilik: 'bekleyen' as const, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: i === 0 ? girdiler.map((malzemeNo) => ({ malzemeNo, miktar: birim })) : [],
       })),
     }))).uretimEmriId;
   }
@@ -475,6 +475,22 @@ describe('stok: üretim lotunun malzeme kartı (gerçek PostgreSQL)', () => {
     const kisi = await operatorKisi();
     await assert.rejects(o().vt.tx((db) => emirBaslat(db, kisi, s.e, undefined, undefined, undefined, { refakatPartisiId: null, gerekce: null })), /Hangi lotla\?/);
     await basla(s.e, (await o().vt.tek<{ id: number }>('SELECT id FROM stok_refakat_partisi WHERE lot_no = $1', [`${lot!.etiket}-A`]))!.id);
+  });
+
+  test('4736: işlenmemiş malzemeden ayrılan lotun adedi reçeteden okunur: adımların statüsü tanımlıyken de, taşınmayan malzemede de', async () => {
+    const [mm, hm, yan, a, b] = [await kart('mamul'), await kart('hammadde'), await kart('hammadde'), await istasyon(), await istasyon()];
+    const e = await emirAc(mm, [hm, yan], [a.makine, b.makine], '2');
+    await statuKur(mm);
+    await malKabul(hm); await malKabul(yan);
+    for (const malzeme of [hm, yan]) {
+      const lot = (await verVeAl(e, malzeme, a.id, '20')).malzemeKarti!;
+      const bol = await istek<{ yeni: { id: number } } & Hata>('depo', 'POST', `/stok/uretim-lotlari/${lot.id}/bol`, { miktar: '6' });
+      assert.equal(bol.durum, 200, JSON.stringify(bol.govde));
+      assert.deepEqual((await terminalKartlari(e, a.id)).filter((k) => k.etiket.startsWith(lot.lotNo)), [
+        { etiket: lot.lotNo, burada: true, adet: 7, sayilan: 0, sinir: 7 },
+        { etiket: `${lot.lotNo}-A`, burada: true, adet: 3, sayilan: 0, sinir: 3 },
+      ], 'parça başına 2: 20 birimden ayrılan 6, 3 adettir');
+    }
   });
 
   test('4736: işlenmiş lottan ayrılan parçanın adedi o adımın parçasından okunur', async () => {
