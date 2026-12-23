@@ -1,6 +1,6 @@
 import { kayitNoktasi, type Db, type Veritabani } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
-import { yazilamayanAdedi } from '#paylasilan/smartes-yazilamayan.ts';
+import { yazilamayanAdedi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
 import { bildirimGonder, bildirimKapat } from '../bildirim/disari.ts';
 import { isEmriOzetleri } from '../uretim-emirleri/disari.ts';
 import { emirYazilamayanlari } from './kurallar.ts';
