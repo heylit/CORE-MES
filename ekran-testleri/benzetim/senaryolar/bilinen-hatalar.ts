@@ -27,7 +27,7 @@ function gerek<T>(c: T | null | false): T {
 
 interface Istasyon { id: number; kod: string; makineId: number }
 interface Hazirlik { mamul: number; hammadde: number; rota: number; istasyonlar: Istasyon[] }
-interface Emir { id: number; surum: number; isEmirleri: { id: number; opNo: number }[]; parti: number }
+interface Emir { id: number; surum: number; isEmirleri: { id: number; opNo: number; tur: string }[]; parti: number }
 
 async function istasyonAc(b: SenaryoBaglami, isMerkeziId: number, ad: string): Promise<Istasyon> {
   const i = gerek(await b.bekle(MUDUR, `${ad}: istasyon aç`, 'POST', '/api/istasyonlar', 200, { kod: kod(b, 'ist'), ad: kod(b, 'yer'), isMerkeziId, tip: 'talasli', uretimAlani: true }));
@@ -74,7 +74,7 @@ async function yetkinlikSirasi(b: SenaryoBaglami, kisiId: number, yeniler: reado
 
 async function emirOku(b: SenaryoBaglami, id: number, parti: number): Promise<Emir> {
   const e = gerek(await b.bekle(PLANLAMA, 'emri oku', 'GET', `/api/adimli-emirler/${String(id)}`, 200));
-  const isEmirleri = liste(e, 'emir', 'isEmirleri').map((x) => ({ id: sayi(x, 'id'), opNo: sayi(x, 'opNo') })).sort((x, y) => x.opNo - y.opNo);
+  const isEmirleri = liste(e, 'emir', 'isEmirleri').map((x) => ({ id: sayi(x, 'id'), opNo: sayi(x, 'opNo'), tur: String(alan(x, 'tur')) })).sort((x, y) => x.opNo - y.opNo);
   return { id, surum: sayi(e, 'emir', 'surum'), isEmirleri, parti };
 }
 
@@ -118,11 +118,13 @@ const ie = (e: Emir, opNo: number): number => {
 
 async function say(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, opNo: number, adet: number): Promise<void> {
   const machine = h.istasyonlar[OPERASYONLAR.findIndex(([op]) => op === opNo)]?.kod;
-  const pkgId = `tmi-ie-${String(ie(e, opNo))}`;
-  const op = `${ad} OP ${String(opNo)}`;
+  await sayIsEmri(b, e.id, ie(e, opNo), `${ad} OP ${String(opNo)}`, adet, machine);
+}
+async function sayIsEmri(b: SenaryoBaglami, emirId: number, isEmriId: number, op: string, adet: number, machine: string | undefined): Promise<void> {
+  const pkgId = `tmi-ie-${String(isEmriId)}`;
   gerek(await arkonKaydi(b, `${op} başlat`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }));
   gerek(await arkonKaydi(b, `${op} ${String(adet)} say`, 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: adet, machine }));
-  gerek(await b.bekle(KALITE, `${op} ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(e.id)}/karar`, 200, { karar: 'onay', isEmriId: ie(e, opNo) }));
+  gerek(await b.bekle(KALITE, `${op} ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay', isEmriId }));
   gerek(await arkonKaydi(b, `${op} bitir`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }));
 }
 
@@ -141,9 +143,9 @@ async function teslimEt(b: SenaryoBaglami, h: Hazirlik, e: Emir, ad: string, ade
   await teslimAl(b, ad, await gonder(b, h, e, ad, adet, statuId, kaynak, hedef, s.gonderen ?? OPERATOR));
 }
 
-// OP 10'dan çıkan parçanın statüsü emrin istasyondaki sepetinden okunur.
-async function cikanStatu(b: SenaryoBaglami, h: Hazirlik, e: Emir): Promise<number> {
-  const ist = h.istasyonlar[0]?.id ?? 0;
+// Çıkan parçanın statüsü emrin o istasyondaki sepetinden okunur; verilmezse OP 10'un istasyonu.
+async function cikanStatu(b: SenaryoBaglami, h: Hazirlik, e: Emir, sira = 0): Promise<number> {
+  const ist = h.istasyonlar[sira]?.id ?? 0;
   const s = gerek(await b.bekle(OPERATOR, 'istasyon sepetini oku', 'GET', `/api/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(ist)}&uretimEmriId=${String(e.id)}`, 200));
   const x = liste(s, 'cikan').find((c) => alan(c, 'malzemeId') === h.hammadde && typeof alan(c, 'statuId') === 'number');
   return sayi(x, 'statuId');
@@ -206,11 +208,47 @@ async function baskaEmrinParcasi(b: SenaryoBaglami, h: Hazirlik): Promise<void> 
   gerek(await b.bekle(DEPO, 'B tamamı fasonda: gönder', 'POST', `/api/adimli-emirler/${String(c.id)}/is-emirleri/${String(ie(c, 20))}/fason-gidis`, 200, { adet: 3 }));
 }
 
+// Ö2: OP 20'de 7 sağlam, 1 hurda, 2 rework. Rework parçası için hammadde ikinci kez düşmez; OP 30'a 9 parça gelir.
+async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
+  const [torna, freze, son] = h.istasyonlar;
+  const ana = await emirAc(b, h, 'ana', 10);
+  await say(b, h, ana, 'ana', 10, 10);
+  await teslimEt(b, h, ana, 'ana 10 adet', 10, await cikanStatu(b, h, ana), { istasyonId: torna?.id }, freze);
+  const machine = freze?.kod;
+  const pkgId = `tmi-ie-${String(ie(ana, 20))}`;
+  gerek(await arkonKaydi(b, 'ana OP 20 başlat', 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }));
+  gerek(await arkonKaydi(b, 'ana OP 20 7 say', 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: 7, machine }));
+  gerek(await b.bekle(KALITE, 'ana OP 20 ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(ana.id)}/karar`, 200, { karar: 'onay', isEmriId: ie(ana, 20) }));
+  const nedenler = gerek(await b.bekle(OPERATOR, 'hurda nedenlerini oku', 'GET', '/api/hurda-nedenleri', 200));
+  const hurdaNedeniKodu = alan(liste(nedenler, 'nedenler').find((n) => alan(n, 'aktif') !== false), 'kod');
+  const ayir = async (adet: number): Promise<unknown> => gerek(await b.bekle(OPERATOR, `${String(adet)} hatalı parça ayır`, 'POST', `/api/uretim-emirleri/${String(ana.id)}/hatali`, 200,
+    { isEmriId: ie(ana, 20), hurdaNedeniKodu, adet, aciklama: null }));
+  const kararVer = async (kayit: unknown, karar: string): Promise<unknown> => gerek(await b.bekle(KALITE, `hatalı kararı: ${karar}`, 'POST', `/api/kalite-merkezi/hatali/${String(sayi(kayit, 'kayitId'))}/karar`, 200,
+    { karar, not: null, ncrKimlik: randomUUID(), ciddiyet: 'Minör' }));
+  await kararVer(await ayir(1), 'hurda');
+  const ikinci = await ayir(2);
+  await kararVer(ikinci, 'rework');
+  const kolId = sayi(ikinci, 'hedefEmir', 'id');
+  const bos = await emirOku(b, kolId, ana.parti);
+  const rw = bos.isEmirleri.find((i) => i.tur === 'rework');
+  const tip = sayi(liste(gerek(await b.bekle(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler', 200)), 'operasyonTipleri').find((t) => alan(t, 'kod') === 'FRZ'), 'id');
+  gerek(await b.bekle(PLANLAMA, 'rework adımını yaz', 'POST', `/api/adimli-emirler/${String(kolId)}/is-emirleri/${String(rw?.id)}/rework-adimi`, 200,
+    { ad: 'İz giderme', operasyonTipiId: tip, kaynak: { tur: 'makine', id: freze?.makineId }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, surum: bos.surum }));
+  const kol = await emirOku(b, kolId, ana.parti);
+  await hazirligiYayinla(b, kol);
+  gerek(await arkonKaydi(b, 'ana OP 20 bitir', 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }));
+  await sayIsEmri(b, kol.id, rw?.id ?? 0, 'rework', 2, machine);
+  await say(b, h, kol, 'tekrar', 20, 2);
+  await teslimEt(b, h, ana, 'ana 9 adet', 9, await cikanStatu(b, h, ana, 1), { istasyonId: freze?.id }, son);
+  await say(b, h, ana, 'ana', 30, 9);
+}
+
 const AKISLAR = [
   { son: 'B OP 20 bitir', kos: teslimAlmadanSay },
   { son: 'ana OP 20 bitir', kos: koluAyir },
   { son: 'fasona gönder', kos: birKismiFason },
   { son: 'B tamamı fasonda: gönder', kos: baskaEmrinParcasi },
+  { son: 'ana OP 30 bitir', kos: hurdaVeRework },
 ] as const;
 
 export default senaryo({

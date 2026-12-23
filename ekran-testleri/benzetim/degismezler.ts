@@ -145,14 +145,18 @@ export function sayimIzDenetimi(olaylar: readonly Kayit[], isEmirleri: ReadonlyM
   return ihlaller;
 }
 
-// stok/kurallar.ts siparisBagiEngeli: satın alma kabulünün her satırı sipariş satırına bağlı, başka türde bağ yok.
-export function malKabulIzDenetimi(belge: Kayit, satirlar: readonly Kayit[]): Ihlal[] {
+// stok/kurallar.ts siparisBagiEngeli: satın alma kabulünün her satırı sipariş satırına bağlı, başka türde bağ yok. Fason dönüşü
+// siparişsiz kabul edilir (4560 D3); o satır "Sipariş bağı bekliyor" listesinde (bekleyenler) aynı belge ve kartla durur.
+const siparissizSatirlar = (belge: Kayit, satirlar: readonly Kayit[]): Kayit[] =>
+  belge['tur'] === 'satin_alma' ? satirlar.filter((s) => sayi(s['siparisSatirId']) === null) : [];
+export function malKabulIzDenetimi(belge: Kayit, satirlar: readonly Kayit[], bekleyenler: readonly Kayit[] = []): Ihlal[] {
   const tur = belge['tur'];
+  const bekler = (s: Kayit): boolean => bekleyenler.some((x) => x['malKabulNo'] === belge['no'] && nesne(x['malzeme'])?.['malzemeId'] === s['malzemeId']);
   const ihlaller: Ihlal[] = [];
   for (const s of satirlar) {
     const bagli = sayi(s['siparisSatirId']) !== null;
     const yer = `mal kabul ${String(belge['no'])} satır ${String(s['sira'])}`;
-    if (tur === 'satin_alma' && !bagli) ihlaller.push({ yer, neden: 'satın alma kabulü siparişe bağlı değil' });
+    if (tur === 'satin_alma' && !bagli && !bekler(s)) ihlaller.push({ yer, neden: 'satın alma kabulü siparişe bağlı değil' });
     if (tur !== 'satin_alma' && bagli) ihlaller.push({ yer, neden: `${String(tur)} kabulü sipariş satırına bağlı` });
   }
   return ihlaller;
@@ -325,10 +329,14 @@ export async function gunSonuDenetle(a: GunSonuAcilisi): Promise<DenetimSonucu[]
     const ihlaller: Ihlal[] = [];
     let atlanan = 0;
     let karsilastirma = 0;
-    for (const id of idler.slice(0, AZAMI_AYRINTI)) {
-      const emir = nesne(nesne(await oku(r, `/adimli-emirler/${String(id)}`))?.['emir']) ?? {};
+    const emirler: Kayit[] = [];
+    for (const id of idler.slice(0, AZAMI_AYRINTI)) emirler.push({ id, ...nesne(nesne(await oku(r, `/adimli-emirler/${String(id)}`))?.['emir']) });
+    // Kolu birleşip kapanmış ana emrin cevabında kol görünmez; ana emir kolun bağından bilinir.
+    const kolluIdler = new Set(emirler.flatMap((e) => [sayi(nesne(e['parti'])?.['ustEmirId']), sayi(nesne(e['parti'])?.['birlestigiEmirId'])]));
+    for (const emir of emirler) {
+      const id = Number(emir['id']);
       isEmirleri.set(id, new Set(dizi(emir, 'isEmirleri').map((x) => sayi(x['id'])).filter((x): x is number => x !== null)));
-      const d = adimSaglamDenetimi(emir);
+      const d = kolluIdler.has(id) ? { ihlaller: [], atlandi: true, karsilastirma: 0 } : adimSaglamDenetimi(emir);
       ihlaller.push(...d.ihlaller);
       karsilastirma += d.karsilastirma;
       if (d.atlandi) atlanan += 1;
@@ -347,13 +355,16 @@ export async function gunSonuDenetle(a: GunSonuAcilisi): Promise<DenetimSonucu[]
     const l = await sayfali(r, '/stok/mal-kabuller');
     const ihlaller: Ihlal[] = [];
     let satirSayisi = 0;
+    let bekleyenler: Kayit[] | null = null;
     for (const b of l.satirlar) {
       // Düzeltilmiş belge yerini düzeltene bırakır; ikisi birden sayılmaz.
       if (sayi(b['duzeltenId']) !== null) continue;
       const g = await oku(r, `/stok/mal-kabuller/${String(b['id'])}`);
       const satirlar = dizi(g, 'satirlar');
       satirSayisi += satirlar.length;
-      ihlaller.push(...malKabulIzDenetimi(nesne(nesne(g)?.['belge']) ?? b, satirlar));
+      const belge = nesne(nesne(g)?.['belge']) ?? b;
+      if (siparissizSatirlar(belge, satirlar).length > 0) bekleyenler ??= dizi(await oku(r, '/stok/fason-siparis-bekleyenler'), 'satirlar');
+      ihlaller.push(...malKabulIzDenetimi(belge, satirlar, bekleyenler ?? []));
     }
     return sonucYaz('iz: mal kabul - sipariş', ihlaller, { denetlenen: satirSayisi, birim: 'kabul satırı', kesildi: l.kesildi }, [`${String(l.satirlar.length)} belge`]);
   });

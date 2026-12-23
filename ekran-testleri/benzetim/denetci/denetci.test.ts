@@ -48,7 +48,7 @@ test('kural dosyaları bulunur, dosya adı numarayla başlar, aynı numara iki k
 
 test('canlı ortamda ya da parolasız bağlanmaz; kullanıcı yalnız okuma hakkı alır', async () => {
   await assert.rejects(denetciAc({ TMIV2_ORTAM: 'canli', TMIV2_ROBOT_DENETCI_PAROLASI: 'x' }), /canlı olmayan/);
-  await assert.rejects(denetciAc({ TMIV2_ORTAM: 'test' }), /TMIV2_ROBOT_DENETCI_PAROLASI yok/);
+  await assert.rejects(denetciAc({ TMIV2_ORTAM: 'test', TMIV2_PG_DATABASE: 'tmiv2_robot' }), /TMIV2_ROBOT_DENETCI_PAROLASI yok/);
   const sql = readFileSync(new URL('./kullanici.sql', import.meta.url), 'utf8');
   assert.match(sql, /GRANT pg_read_all_data TO tmiv2_denetci/);
   assert.doesNotMatch(sql, /GRANT[^;]*(INSERT|UPDATE|DELETE|pg_write_all_data)/i);

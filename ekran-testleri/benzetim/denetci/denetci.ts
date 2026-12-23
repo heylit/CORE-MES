@@ -46,7 +46,7 @@ export async function denetciAc(env: Ortamlar = process.env, veritabani?: string
   if (parola === undefined || parola === '') throw new Error('TMIV2_ROBOT_DENETCI_PAROLASI yok; denetçi kullanıcısı denetci/kullanici.sql ile açılır.');
   const b = new pg.Client({
     host: env['TMIV2_PG_HOST'] ?? '127.0.0.1', port: Number(env['TMIV2_PG_PORT'] ?? '5432'),
-    database: veritabani ?? env['TMIV2_PG_DATABASE'] ?? 'tmiv2', user: DENETCI_KULLANICISI, password: parola,
+    database: veritabani ?? env['TMIV2_PG_DATABASE'], user: DENETCI_KULLANICISI, password: parola,
     application_name: 'tmiv2-denetci', statement_timeout: 60_000,
   });
   await b.connect();

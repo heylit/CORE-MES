@@ -11,8 +11,11 @@ export interface Cevap {
   govde: unknown;
 }
 
+// kimlik: 'istek-kimligi' başlığı; aynı isteğin yinelenmesi sınanırken verilir, yoksa her yazma yeni kimlik alır.
+export interface IstekSecenegi { kimlik?: string }
+
 export interface RolIstemcisi {
-  istek(yontem: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', yol: string, govde?: unknown): Promise<Cevap>;
+  istek(yontem: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', yol: string, govde?: unknown, secenek?: IstekSecenegi): Promise<Cevap>;
 }
 
 // Çerezsiz istemci: oturum isteyen ucun 401 verdiğini sınamak için. Rol istemcisiyle aynı biçimde gönderir (gövde JSON,
