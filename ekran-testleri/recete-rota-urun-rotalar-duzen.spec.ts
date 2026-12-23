@@ -391,3 +391,32 @@ test('4878 adim tablosu yogun, Enter alt satira gecer, isaretliler birlikte degi
   await cubuk.getByRole('button', { name: 'İşareti kaldır' }).click();
   await expect(cubuk).toHaveCount(0);
 });
+
+// 4878 hizli ekleme: operasyon ve sureler tek kutuya yazilir, kutu acik ve ekranda kalir. Yazma tarayicida durdurulur, ornek veri degismez.
+test('4878 hizli ekleme', async ({ page, ac }) => {
+  await page.route(/\/api\/rota\/(urunler|revizyonlar)\//, (y) => (y.request().method() === 'POST' ? undefined : y.continue()));
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
+  await sema.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Akış tablosu' }).click();
+  const satirlar = sema.locator('tr[data-adim]');
+  const ilk = await satirlar.count();
+  const alan = sema.getByRole('combobox', { name: 'Hızlı adım ekle' }).first();
+  await alan.fill('TRN 30 5');
+  const liste = page.getByRole('listbox', { name: 'Operasyon önerileri' });
+  await expect(liste).toBeVisible();
+  const k = await kutu(liste);
+  const genislik = page.viewportSize()?.width ?? 0;
+  expect(k.x >= 0 && k.x + k.width <= genislik).toBe(true);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  for (let i = 1; i <= 3; i++) {
+    await alan.fill(`TRN 30 ${String(i)}`);
+    await alan.press('Enter');
+    await expect(satirlar).toHaveCount(ilk + i);
+    await expect(alan).toHaveValue('');
+    await expect(alan).toBeFocused();
+    await expect(alan).toBeInViewport();
+  }
+  await expect(satirlar.nth(ilk + 2).locator('[data-alan="proc"]')).toHaveValue('3');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+});

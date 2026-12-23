@@ -10,6 +10,7 @@ import { adimCarpani, adimOnculleri, birlesebilenDallar, birlesenYaz, carpanYaz,
 import { hazirlikBolumu, hazirlikYaz, sureYaz, toplamdanBolum } from './kurallar.ts';
 import { adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, makineCevrimi, makineCevrimiYaz } from './kurallar.ts';
 import { hamGirdisiVar, hamOneriMiktari, onerilebilirKartlar } from './kurallar.ts';
+import { hizliAdim, hizliCozumle, hizliOneriler } from './kurallar.ts';
 import { adimAdi, topluGuncelle, topluSil, topluTasi, turKisa, yerelTur } from './kurallar.ts';
 import { catalFarki, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalHatasi, kolaEkle, kolaTasi, kollariBirlestir, dalYerlesimi, katilanDalEkle, serbestDal, seritteKaydir, seritteYerlestir } from './kurallar.ts';
 import { sayiAlaniHatasi, SURE_EN_COK } from './ortak.tsx';
@@ -716,5 +717,31 @@ describe('4878 toplu değişiklik', () => {
   });
   it('silinenlerden sonra kalanlar yeniden numaralanır', () => {
     expect(topluSil(l, new Set(['a', 'c'])).map((a) => [a.id, a.seq])).toEqual([['b', 10], ['d', 20], ['e', 30]]);
+  });
+});
+
+describe('4878 hızlı ekleme satırı', () => {
+  const op = (id: string, abbr: string, code: string, name: string, ek: object = {}) => ({ id, abbr, code, name, group: 'KES', groupName: 'Kesim', stationId: '31', setup: 15, cycle: 4, aktif: true, ...ek });
+  const ops = [op('1', 'TFR', 'TFREZE', 'Tel erozyon freze'), op('2', 'FRZ', 'FREZE', 'Freze (CNC)'), op('3', 'F5E', 'FREZE5', '5 eksen freze'), op('4', 'ISI', 'ISIL', 'Isıl işlem'), op('5', 'FRE', 'ESKI', 'Freze eski', { aktif: false })];
+  it('yalnız sondaki sayılar süredir; virgül ve nokta olur; fason sözcüğü dış üretimdir', () => {
+    expect(hizliCozumle('FRZ 30 5')).toEqual({ aranan: 'FRZ', fason: false, sayilar: ['30', '5'] });
+    expect(hizliCozumle('  5 eksen freze  2,5 0.75 ')).toEqual({ aranan: '5 eksen freze', fason: false, sayilar: ['2,5', '0.75'] });
+    expect(hizliCozumle('ısı FASON 7')).toEqual({ aranan: 'ısı', fason: true, sayilar: ['7'] });
+    expect(hizliCozumle('fason')).toEqual({ aranan: 'fason', fason: false, sayilar: [] });
+    expect(hizliCozumle('30 5')).toEqual({ aranan: '', fason: false, sayilar: ['30', '5'] });
+    expect(hizliCozumle('frz -5').aranan).toBe('frz -5');
+  });
+  it('tam uyan kısaltma önce gelir; pasif operasyon önerilmez; ı ile i eştir', () => {
+    expect(hizliOneriler(ops, 'frz').map((x) => x.id)).toEqual(['2']);
+    expect(hizliOneriler(ops, 'freze').map((x) => x.id)).toEqual(['2', '3', '1']);
+    expect(hizliOneriler(ops, 'isi').map((x) => x.id)).toEqual(['4']);
+    expect(hizliOneriler(ops, 'yok')).toEqual([]);
+  });
+  it('yazılan süre adıma geçer, yazılmayan katalogdan gelir; fasonda sayı termindir, süre ve istasyon kalmaz', () => {
+    const a = (m: string) => hizliAdim(ops[1]!, hizliCozumle(m), 'y');
+    expect(a('frz 30 5')).toMatchObject({ opId: '2', stationId: '31', setup: 30, proc: 5, cycle: 5 });
+    expect(a('frz 0')).toMatchObject({ setup: 0, proc: 4 });
+    expect(a('frz')).toMatchObject({ setup: 15, proc: 4, terminGun: null });
+    expect(a('frz fason 7')).toMatchObject({ fason: true, fasonId: null, stationId: null, terminGun: 7 });
   });
 });

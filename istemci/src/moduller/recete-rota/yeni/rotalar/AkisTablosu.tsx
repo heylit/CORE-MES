@@ -7,6 +7,7 @@ import {
 } from './kurallar.ts';
 import { bagMetni, fasonAdi, renkSinifi, SayiAlani, SecimAlani, type RotaEkrani, SURE_EN_COK } from './ortak.tsx';
 import { SURUKLE_TURU, surukleAdim, surukleCoz, yereBirak } from './AkisSemasi.tsx';
+import { HizliEkle } from './HizliEkle.tsx';
 import { TopluCubuk } from './TopluCubuk.tsx';
 import { yeniKimlik } from './useRotaDuzeni.ts';
 
@@ -91,10 +92,19 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
   };
   // Palet açılır; yeni adım seçili adımın ardına, seçim yoksa sona girer.
   const seciliAdim = sec?.tur === 'adim' && sec.urunId === urunId ? liste.find((x) => x.id === sec.adimId) : undefined;
+  const ekleHedefi = seciliAdim ?? liste.at(-1);
+  const hizliEkle = duzen && (
+    <HizliEkle operasyonlar={[...h.op.values()]} hedef={ekleHedefi ? `${adimAdi(ekleHedefi)} ardına` : 'İlk adım olarak'}
+      ekle={(yeni, op) => {
+        const l2 = kolaEkle(liste, ekleHedefi?.id ?? null, yeni);
+        if (!r.duzen.degistir(urunId, () => l2, `${op.abbr ?? op.code} adımı eklendi`)) return false;
+        r.sec({ tur: 'adim', urunId, adimId: yeni.id, seq: l2.find((x) => x.id === yeni.id)?.seq ?? 0, miktar: q });
+        return true;
+      }} />
+  );
   const ekleDugmesi = duzen && (
     <button type="button" className="tc-rr1-add" onClick={() => {
-      const a = seciliAdim ?? liste.at(-1);
-      if (a) adimSec(a); else r.sec({ tur: 'adimEkle', urunId, sonraId: null });
+      if (ekleHedefi) adimSec(ekleHedefi); else r.sec({ tur: 'adimEkle', urunId, sonraId: null });
       r.paletAc();
     }}>
       <Simge ad="plus" boyut="k" /> Adım ekle{seciliAdim && seciliAdim !== liste.at(-1) ? ` (${adimAdi(seciliAdim)} ardına)` : ''}
@@ -295,7 +305,7 @@ function RotaBolumu({ r, s, kokMu, sira, eksikler }: { r: RotaEkrani; s: Sira; k
           <p className="tc-rr1-ipucu">Rota yok.{duzen ? ' Paletten operasyonu buraya sürükle ya da dokun.' : ''}</p>
         </div>
       )}
-      {ekleDugmesi}
+      {duzen && <div className="tc-rr1-ekle-satiri">{hizliEkle}{ekleDugmesi}</div>}
     </section>
   );
 }

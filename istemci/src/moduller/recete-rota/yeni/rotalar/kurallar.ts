@@ -700,6 +700,40 @@ export function sureYaz(a: Adim, alan: 'setup' | 'proc' | 'chg', deger: number |
   return { ...b, cycle: cevrimToplami(b.proc, b.chg) };
 }
 
+// Hızlı ekleme satırı: operasyon, sonra sayılar ("FRZ 30 5"). Yalnız sondaki sayılar süredir; operasyon adının içindeki sayı ada aittir.
+// "fason" sözcüğü adımı dış üretim yapar, sayısı termin gündür.
+export interface HizliYazi { aranan: string; fason: boolean; sayilar: string[] }
+export function hizliCozumle(metin: string): HizliYazi {
+  const p = metin.trim().split(/\s+/).filter((x) => x !== '');
+  let i = p.length;
+  while (i > 0 && /^\d+([.,]\d+)?$/.test(p[i - 1] ?? '')) i -= 1;
+  const adlar = p.slice(0, i);
+  const kalan = adlar.filter((x) => kucuk(x) !== 'fason');
+  const fason = kalan.length > 0 && kalan.length < adlar.length;
+  return { aranan: (fason ? kalan : adlar).join(' '), fason, sayilar: p.slice(i) };
+}
+const HIZLI_ONERI = 8;
+// Sıra: kısaltması ya da kodu tam uyan, öyle başlayan, adı öyle başlayan, gerisi.
+export function hizliOneriler(ops: readonly Operasyon[], aranan: string): Operasyon[] {
+  const sade = (x: string) => kucuk(x).replace(/ı/g, 'i');
+  const s = sade(aranan);
+  const puan = (o: Operasyon): number => {
+    const kodlar = [sade(o.abbr ?? ''), sade(o.code)];
+    if (kodlar.includes(s)) return 0;
+    if (kodlar.some((x) => x.startsWith(s))) return 1;
+    return sade(o.name).startsWith(s) ? 2 : 3;
+  };
+  return ops.filter((o) => o.aktif && urunAra({ code: `${o.abbr ?? ''} ${o.code}`, name: o.name }, aranan))
+    .sort((a, b) => puan(a) - puan(b) || a.name.localeCompare(b.name, 'tr')).slice(0, HIZLI_ONERI);
+}
+export function hizliAdim(op: Operasyon, y: HizliYazi, id: string): Adim {
+  const [ilk, ikinci] = y.sayilar.map(sayiGirisi);
+  const a = yeniAdim(op, id);
+  if (y.fason) return { ...fasonaCevir(a, null, op, true), terminGun: ilk ?? null };
+  const b = ilk == null ? a : sureYaz(a, 'setup', ilk);
+  return ikinci == null ? b : sureYaz(b, 'proc', ikinci);
+}
+
 // Hazırlık bölümü (1310 a): setup toplamdır (hazırlık + ayar). Bölümü taşımayan adımda (eski kayıt, katalogdan gelen süre) sunucunun göç
 // kuralı geçerlidir: süre varsa ayardır.
 export interface HazirlikBolumu { hazirlik: number | null; ayarli: boolean; ayarDk: number | null }
