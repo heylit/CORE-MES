@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { acikDofTerminleri, kararBekleyenUygunsuzluklar } from './kurallar.ts';
+import { acikDofTerminleri, kararBekleyenUygunsuzluklar, tarihsizAcikKayitlar } from './kurallar.ts';
 
 // 3478: kademeli uyarıya giren kalite kayıtları.
 describe('3478 kalite kademe kaynakları', () => {
@@ -27,5 +27,15 @@ describe('3478 kalite kademe kaynakları', () => {
       { kimlik: 'ncr_5', govde: { no: 'ORN-NCR-5', durum: 'Açık' } },
     ]);
     assert.deepEqual(l.map((k) => [k.kimlik, k.tarih]), [['ncr_1', '2030-01-10'], ['ncr_2', '2030-01-11']]);
+  });
+
+  test('4881 tarihsiz açık kayıtlar: yalnız tarihi okunamayan açık DÖF ve kararsız uygunsuzluk; kapalı, arşivdeki ve kararlı girmez', () => {
+    const l = tarihsizAcikKayitlar([
+      { kimlik: 'capa_1', govde: { no: 'ORN-DOF-1', durum: 'Açık', termin: '2030-01-20' } }, { kimlik: 'capa_2', govde: { no: 'ORN-DOF-2', durum: 'Açık', termin: '' } },
+      { kimlik: 'capa_3', govde: { durum: 'Kapalı' } }, { kimlik: 'capa_4', govde: { durum: 'Açık', arsiv: true } },
+    ], [
+      { kimlik: 'ncr_1', govde: { durum: 'Açık' } }, { kimlik: 'ncr_2', govde: { durum: 'Açık', mrb: 'Tamir' } }, { kimlik: 'ncr_3', govde: { durum: 'Açık', tarih: '2030-01-10' } },
+    ]);
+    assert.deepEqual(l, { dofler: [{ kimlik: 'capa_2', no: 'ORN-DOF-2' }], ncrler: [{ kimlik: 'ncr_1', no: 'ncr_1' }] });
   });
 });
