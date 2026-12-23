@@ -453,3 +453,18 @@ describe('Kokpit karma modda taşıma (4395 D5)', () => {
     });
   });
 });
+
+describe('Makine ve kişi Gantt satırları (4766)', () => {
+  it('hazır satırlar çizilir; uyarı çubuğun adında, "toplam" yükün yanında yazar', () => {
+    const m = kur();
+    ciz(m, { serit: 'zaman', satirYap: (isler) => [
+      { anahtar: 'k1', baslik: 'ORN Bir', alt: '08:00–16:00', isler: isler.filter((x) => x.isId === '3.10').map((x) => ({ ...x, uyari: 'İzinli gününe düşüyor' })), yuk: 0.15, yukToplam: true, grup: 'ORN-Kontrol' },
+      { anahtar: 'k2', baslik: 'ORN İki', alt: null, isler: [], yuk: 0.1, yukToplam: false, grup: 'ORN-Kontrol' },
+    ] });
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki aralık' }));
+    const tablo = screen.getByRole('table', { name: 'Makine ve kişi' });
+    expect(within(tablo).getByRole('listitem', { name: /^İzinli gününe düşüyor · ORN-3/ }).hasAttribute('data-uyari')).toBe(true);
+    const yuk = [...tablo.querySelectorAll('td[data-sutun="yuk"]')].map((x) => x.textContent);
+    expect(yuk).toEqual(['%15toplam', '%10']);
+  });
+});

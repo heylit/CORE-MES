@@ -86,9 +86,9 @@ describe('makine ve kişi kuyrukları (4766)', () => {
   ];
   const kisi = (id: string, ad: string, ek: Partial<PlanKisisi> = {}): PlanKisisi => ({ id, ad, vardiya: '08:00–16:00', makineler: [], izinli: () => false, ...ek });
   const acik: KokpitModeli['acik'] = Object.fromEntries(T.map((t) => [t.id, [[0, 1000] as const]]));
-  const kur = (l: Record<string, KokpitIsi>, kisiler: PlanKisisi[] = [kisi('1', 'ORN Bir'), kisi('2', 'ORN İki')], ek: Partial<KaynakModeli> = {}) => {
+  const kur = (l: Record<string, KokpitIsi>, kisiler: PlanKisisi[] = [kisi('1', 'ORN Bir'), kisi('2', 'ORN İki')], ek: Partial<KaynakModeli> = {}, kartlar: SiraKarti[] = KARTLAR) => {
     const model = { isler: l, tezgahlar: T, simdi: 4, bas: 0, acik, durus: {}, ...ek };
-    return kaynaklar(model, isSatirlari(model, KARTLAR), kisiler);
+    return kaynaklar(model, isSatirlari(model, kartlar), kisiler);
   };
   const bul = (l: ReturnType<typeof kur>, id: string) => l.find((x) => x.kaynak?.tezgah === id)!;
   const KISI_ISLERI = { 'A1.10': isi('A1.10', 'kisi-1', 30), 'A2.10': isi('A2.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 60), 'A1.20': isi('A1.20', 'T1', 100), 'C1.20': isi('C1.20', '@F', 80, { fason: true }) };
@@ -140,6 +140,29 @@ describe('makine ve kişi kuyrukları (4766)', () => {
     expect(uyari(kur(cakisan, undefined, { acik: { ...acik, 'kisi-1': [] } }), 'kisi-1')).toEqual([undefined, undefined]);
   });
 
+  it('süzgeç yalnız kartları azaltır: yük ve uyarı süzülen işleri de sayar', () => {
+    const l = { 'A1.10': isi('A1.10', 'kisi-1', 10), 'C1.10': isi('C1.10', 'kisi-1-9', 12) }, hepsi = kur(l), suzulu = kur(l, undefined, {}, [KARTLAR[0]!]);
+    expect(bul(suzulu, 'kisi-1-9').isler).toEqual([]);
+    expect(bul(suzulu, 'kisi-1').isler.map((x) => x.uyari)).toEqual(['Aynı saatte Çapak işi de onda']);
+    expect(bul(hepsi, 'kisi-1').kaynak?.yuk).toBeCloseTo(8 / 168);
+    expect(suzulu.filter((x) => x.kaynak?.tezgah).map((x) => x.kaynak?.yuk)).toEqual(hepsi.filter((x) => x.kaynak?.tezgah).map((x) => x.kaynak?.yuk));
+  });
+
+  it('bugün biten iş kuyruğa, yüke ve çakışmaya girmez; süren işin geçmiş saati yüke girmez; plansız fason iş Plansız\'a girmez', () => {
+    const l = kur({ 'A2.10': isi('A2.10', 'kisi-1', 1, { basladi: true, bitti: true }), 'A1.10': isi('A1.10', 'kisi-1-9', 2, { basladi: true }) });
+    expect(bul(l, 'kisi-1').isler).toEqual([]);
+    expect(bul(l, 'kisi-1-9').isler.map((x) => x.uyari)).toEqual([undefined]);
+    expect(bul(l, 'kisi-1-9').kaynak?.yuk).toBeCloseTo(2 / 168);
+    const F2 = emir('F2', 1, { durum: 'plansiz', bitis: null, adimlar: [{ id: 'F2.10', ad: 'Kaplama', adaylar: ['@F'] }] });
+    const plansiz = kur({}, undefined, {}, [kart('D1', [D1], null), kart('F2', [F2], null)])[0]!;
+    expect([plansiz.ad, plansiz.isler.map((x) => x.isId)]).toEqual(['Plansız', ['D1.10']]);
+  });
+
+  it('birden çok güne yayılan işte izin ikinci güne düşse de yazar', () => {
+    const l = kur({ 'A1.10': { ...isi('A1.10', 'kisi-1', 90), C: 100 } }, [kisi('1', 'ORN Bir', { izinli: (g) => g === 4 })]);
+    expect(bul(l, 'kisi-1').isler[0]?.uyari).toBe('İzinli gününe düşüyor');
+  });
+
   it('grup sayımı, menüdeki istasyon sayısı ve Gantt satırları', () => {
     const l = kur(KISI_ISLERI), kontrol = l.filter((x) => x.kaynak?.grup === 'g:g2');
     expect(grupSayimi(kontrol)).toBe('1 makine · 2 kişi · 2 iş');
@@ -147,7 +170,7 @@ describe('makine ve kişi kuyrukları (4766)', () => {
     expect(grupSayisi(T)).toBe(5);
     const s = kuyrukSatirlari(l);
     expect(s[0]).toMatchObject({ baslik: 'Plansız', birakilir: false, yuk: null });
-    expect(s.find((x) => x.tezgah === 'kisi-1-9')).toMatchObject({ grup: 'Çapak', birakilir: true, alt: '08:00–16:00 · yük toplam' });
-    expect(s.find((x) => x.tezgah === 'kisi-2')?.alt).toBe('08:00–16:00');
+    expect(s.find((x) => x.tezgah === 'kisi-1-9')).toMatchObject({ grup: 'Çapak', birakilir: true, alt: '08:00–16:00', yukToplam: true });
+    expect(s.find((x) => x.tezgah === 'kisi-2')?.yukToplam).toBe(false);
   });
 });

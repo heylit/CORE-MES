@@ -42,11 +42,11 @@ function Yuvali({ children }: { children: ReactNode }) {
     </SeritYuvasi.Provider>
   );
 }
-function ac() {
+function ac(islemler: string[] = [PLANLAMA_ISLEMI, 'plan.yaz']) {
   render(
     <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
       <Kokpit
-        depo={DEPO} calisma={ornekCalisma()} komut={KOMUT} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+        depo={DEPO} calisma={ornekCalisma()} komut={KOMUT} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur(islemler)}
         olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
       />
     </Yuvali></BildirimSaglayici></MemoryRouter>,
@@ -132,6 +132,23 @@ describe('Kokpit Makine ve kişi (4766)', () => {
     expect(screen.getByRole('table', { name: 'Makine ve kişi' })).toBeTruthy();
     expect(within(screen.getByRole('table', { name: 'Makine ve kişi' })).getByText('Örnek CNC Torna 2')).toBeTruthy();
     expect(document.querySelector('.tc-pyq-tahta')).toBeNull();
+  });
+
+  it('Gantt: planı yazabilen çubuğu taşır, yazamayan yalnız görür', () => {
+    cevapla({ kisiler: [] });
+    // Örnek işler açılış penceresinden sonradır; bir hafta ileri bakılır.
+    const gantt = (): void => { bas('Bakış', 'Makine ve kişi'); bas('Kip', 'Gantt'); fireEvent.click(screen.getByRole('button', { name: 'Hafta' })); };
+    const cubuklar = (): boolean[] => [...document.querySelectorAll<HTMLElement>('.tc-pyq-km-cubuk')].map((x) => x.draggable);
+    ac();
+    gantt();
+    expect(cubuklar()).toContain(true);
+    expect(screen.getByText(/başka satıra: makinesi ya da kişisi değişir/)).toBeTruthy();
+    cleanup();
+    ac([PLANLAMA_ISLEMI]);
+    gantt();
+    expect(cubuklar().length).toBeGreaterThan(0);
+    expect(cubuklar()).not.toContain(true);
+    expect(screen.getByText(/Planı yalnız yazabilen kişi taşır\./)).toBeTruthy();
   });
 
   it('atama okunamazsa görünüm açık kalır, okunamadığı yazar', async () => {
