@@ -465,10 +465,23 @@ async function istekleriAdlandir(db: Db, satirlar: IstekHam[]): Promise<MalzemeI
     ...yoldaki(i),
   }));
 }
+// 4843: satırın hangi işin malzemesi olduğu (emir no, ürün adı); listeler tek okumayla adlandırılır, satır başına sorgu yoktur.
+async function islerineBagla<T extends { uretimEmriId: number | null }>(db: Db, listeler: readonly T[][]): Promise<(T & { emirNo?: string; urunAd?: string })[][]> {
+  const idler = [...new Set(listeler.flat().flatMap((x) => (x.uretimEmriId === null ? [] : [x.uretimEmriId])))];
+  if (idler.length === 0) return listeler.map((l) => [...l]);
+  const [nolar, urunler] = [await emirNoHaritasi(db, idler), await emirMalzemeleri(db, idler)];
+  const ad = await adlar(db, [...urunler.values()].flatMap((u) => (u.malzemeNo === null ? [] : [u.malzemeNo])));
+  return listeler.map((l) => l.map((x) => {
+    if (x.uretimEmriId === null) return x;
+    const emirNo = emirNoDe(nolar, x.uretimEmriId), urunNo = urunler.get(x.uretimEmriId)?.malzemeNo ?? null;
+    const urunAd = urunNo === null ? null : ad.get(urunNo) ?? null;
+    return { ...x, ...(emirNo === null ? {} : { emirNo }), ...(urunAd === null ? {} : { urunAd }) };
+  }));
+}
 export async function malzemeIstekleriListesi(db: Db, k: IstekKisisi, s: MalzemeIstekleriListesi): Promise<SayfaliListe<MalzemeIstegi>> {
   const istasyonlar = await istekIstasyonlari(db, k);
   const l = await sayfaliListe(s, { say: () => sorgular.istekSay(db, s.durum, istasyonlar), satirlar: (d) => sorgular.istekler(db, s.durum, s, d, istasyonlar) });
-  return { ...l, satirlar: await istekleriAdlandir(db, l.satirlar) };
+  return { ...l, satirlar: (await islerineBagla(db, [await istekleriAdlandir(db, l.satirlar)]))[0]! };
 }
 export async function malzemeIstegiGor(db: Db, k: IstekKisisi, id: number): Promise<MalzemeIstegiCevabi> {
   await istekKapsaminiDenetle(db, k, (await sorgular.istekBul(db, id))?.istasyonId ?? null);
@@ -830,12 +843,18 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
   const depoKonumlari = await sorgular.teslimDepoKonumlari(db);
   const araAlanlar = await sorgular.teslimAraAlanlari(db);
   const atananlar = await atananIstasyonlar(db, k.id);
+  const kapsamIdleri = sinirsiz ? null : istasyonlar.map((i) => i.id);
+  const [gelenler, gonderdiklerim, okutarakAlinanlar] = await islerineBagla(db, [
+    await satirlariOlc(db, await teslimleriAdlandir(db, await banaGelenler(db, k, gelen))),
+    await teslimleriAdlandir(db, await sorgular.gonderdiklerim(db, k.id)),
+    await teslimleriAdlandir(db, await sorgular.okutarakAlinanlar(db, kapsamIdleri, k.id)),
+  ]);
+  const [isteklerim, bendenIstenenler] = await islerineBagla(db, [
+    await istekleriAdlandir(db, await sorgular.isteklerim(db, k.id)),
+    await istekleriAdlandir(db, await sorgular.istasyondanIstenenler(db, kapsamIdleri)),
+  ]);
   return {
-    gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, await banaGelenler(db, k, gelen))),
-    gonderdiklerim: await teslimleriAdlandir(db, await sorgular.gonderdiklerim(db, k.id)),
-    isteklerim: await istekleriAdlandir(db, await sorgular.isteklerim(db, k.id)),
-    bendenIstenenler: await istekleriAdlandir(db, await sorgular.istasyondanIstenenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id))),
-    okutarakAlinanlar: await teslimleriAdlandir(db, await sorgular.okutarakAlinanlar(db, sinirsiz ? null : istasyonlar.map((i) => i.id), k.id)),
+    gelenler: gelenler!, gonderdiklerim: gonderdiklerim!, isteklerim: isteklerim!, bendenIstenenler: bendenIstenenler!, okutarakAlinanlar: okutarakAlinanlar!,
     istasyonlar: istasyonlar.map(({ id, kod, ad }) => ({ id, kod, ad })),
     hedefIstasyonlar: (await aktifIstasyonlar(db)).map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
     depoKonumlari,

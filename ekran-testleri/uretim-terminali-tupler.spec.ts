@@ -1,4 +1,4 @@
-import { expect, test, yazi130 } from './ortak.ts';
+import { expect, kontrolKutusu, kontroluOnayla, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4564 a (4052 a yerine): sayı panelinin altında iki tüp, Giren (Elde, Gelecek) ve Çıkan (Edildi, Bekliyor); tüpün kendisi düğmedir
@@ -635,6 +635,8 @@ test.describe('4698 kg hammaddeli işin sayıları', () => {
     await expect(kutu).toHaveValue('3');
     await kutu.fill('2');
     await cikan.getByRole('button', { name: 'Etiket bas ve teslim et' }).click();
+    await expect(kontrolKutusu(page).getByText('2 adet', { exact: true })).toBeVisible();
+    await kontroluOnayla(page);
     await expect.poll(() => giden.map((g) => (g as { miktar: string }).miktar)).toEqual(['1.000']);
   });
 });

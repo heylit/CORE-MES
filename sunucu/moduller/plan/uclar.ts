@@ -10,9 +10,9 @@ import {
   zamanindaCevabi,
 } from '#paylasilan/sozlesme/plan.ts';
 import {
-  calismaCanliyaAlGovdesi, calismaGeriAlCevabi, calismaGeriAlGovdesi, calismaGonderCevabi, calismaGonderGovdesi, calismaTaslagiCevabi, calismaTaslagiGovdesi, canliFarkiCevabi, degerlendirmeBaslatCevabi, degisiklikDefteriCevabi, degisiklikDefteriSorgusu, duzenleyenCevabi, degerlendirmeDurumuCevabi, degerlendirmeGovdesi,
+  calismaCanliyaAlGovdesi, calismaGeriAlCevabi, calismaGeriAlGovdesi, calismaGonderGovdesi, calismaGonderSonucu, calismaTaslagiCevabi, calismaTaslagiGovdesi, canliFarkiCevabi, canliFarkiSorgusu, gondermeOnizlemesiSonucu, type CalismaGonderSonucu, degerlendirmeBaslatCevabi, degisiklikDefteriCevabi, degisiklikDefteriSorgusu, duzenleyenCevabi, degerlendirmeDurumuCevabi, degerlendirmeGovdesi,
   degerlendirmeParametresi, durumCevabi, kapasiteCevabi, planlamaCalismasiCevabi, planlamaSilGovdesi, planlamaYazGovdesi, satinAlmaEkiCevabi, tabanVeCanliCevabi,
-  taslakCevabi, taslakDegerlendirmeGovdesi, taslakDizGovdesi, taslakKomutGovdesi, taslakSurumGovdesi, taslakUygulaCevabi, taslakUygulaGovdesi,
+  taslakCevabi, taslakDegerlendirmeGovdesi, taslakDizGovdesi, taslakKomutGovdesi, taslakSecimGovdesi, taslakSurumGovdesi, taslakUygulaCevabi, taslakUygulaGovdesi,
   taslaktanCalismayaCevabi, taslaktanCalismayaGovdesi, yillikCozBaslatCevabi, yillikCozDurumuCevabi, yillikCozGovdesi, yillikCozParametresi,
 } from '#paylasilan/sozlesme/planlama.ts';
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
@@ -30,7 +30,7 @@ import { ekMesaiyiEkle, emriPlanaAl, isiTasi, isleriKaydir, isTasiOnizlemesi, ol
 import { calismaGeriAl, calismaOnizlemesi, calismaTaslagi, calismayiCanliyaAl, calismayiOnayaGonder, canliFarki, tabanVeCanli, taslaktanCalismaya } from './calisma-plani.ts';
 import { degerlendirmeBaslat, degerlendirmeDurumu } from './degerlendirme.ts';
 import { dunkuPlan } from './dunle.ts';
-import { taslagim, taslagiUygula, taslakDegerlendirmesi, taslakDiz, taslakGeriAl, taslakKomutuEkle, taslaktanVazgec } from './taslak.ts';
+import { taslagim, taslagiUygula, taslakDegerlendirmesi, taslakDiz, taslakGeriAl, taslakKomutuEkle, taslakSecimiYaz, taslaktanVazgec } from './taslak.ts';
 import { grupSaatMaliyetleri } from './grup-saat-maliyeti.ts';
 import { mesaiGrupSirasi, mesaiMaliyeti, mesaiSaatDegerleri } from './mesai-maliyeti.ts';
 import { motorAyarlari, motorAyariYaz } from './motor-ayari.ts';
@@ -65,6 +65,11 @@ const PLANLANABILIRLIK_OKUR = { biri: [...KAYNAK_OKUR.biri, PLANLAMA_OKUR] } as 
 const PROJEYI_OKUR = { biri: ['sayfa.projeler', 'projeler.oku'] } as const;
 // Planlama kayıtlarına yazma (925 a): çalışma anahtarı plan.yaz, öteki anahtarlar recete-rota.yaz ister; ayrımı servis yapar.
 const KAYIT_YAZAR = { biri: ['recete-rota.yaz', 'plan.yaz'] } as const;
+
+// Gönderimin denetim satırı: taslakla gönderimde ortak çalışmanın hangi sürümden hangisine geçtiği de yazılır (geri alınacak sürüm odur).
+const gondermeEki = (r: CalismaGonderSonucu): Record<string, string | number> => ('durum' in r
+  ? { yazilmadi: 'secim', catisma: r.catismalar.length }
+  : { taslak: r.taslak.id, yazilan: r.yazilan, atlanan: r.atlanan, yazilamaz: r.yazilamaz.length, ...(r.uygulama ?? {}) });
 
 export const uclar = [
   // Ana ölçü (4625): Sistem izleme > Ölçüler okur; yetki sağlık ayrıntısı (yeni işlem yok, Risk 4625-plan).
@@ -249,8 +254,8 @@ export const uclar = [
     isle: ({ db }) => planlama.satinAlmaPlanCalismasi(db) }),
   // 499 a, 506 a: çalışma planı ile canlı planın farkı; yalnız okur. Çalışmayı okuma yetkisi uçta, canlı planı okuma yetkisi (GET /plan'ınki)
   // işleyicide aranır: iki okumanın birleşimi yetkiyi genişletmez.
-  uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/canli-farki', yetki: PLANLAMA_OKUR, cevap: canliFarkiCevabi,
-    isle: ({ db, kullanici }) => canliFarki(db, kullanici) }),
+  uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/canli-farki', yetki: PLANLAMA_OKUR, sorgu: canliFarkiSorgusu, cevap: canliFarkiCevabi,
+    isle: ({ db, kullanici, sorgu }) => canliFarki(db, kullanici, Date.now(), sorgu.taslak === '1') }),
   // 4236 K4: seçilen andaki onaylı plan ve sonrasındaki canlıya almalar (Kokpit "Dünle karşılaştır"); canli-farki gibi iki aşamalı yetki.
   uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/dunku-plan', yetki: PLANLAMA_OKUR, sorgu: dunkuPlanSorgusu, cevap: dunkuPlanCevabi,
     isle: ({ db, kullanici, sorgu }) => dunkuPlan(db, kullanici, sorgu.an) }),
@@ -268,20 +273,20 @@ export const uclar = [
       return r;
     } }),
   // 3308-5 a: çalışma planı tek komutla onaya gider ya da canlıya alınır; plan taslağı, onay ve canlıya alma aynı işlemdedir.
-  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/onaya-gonder', yetki: 'plan.yaz', tekrarKorumali: true, govde: calismaGonderGovdesi, cevap: calismaGonderCevabi,
+  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/onaya-gonder', yetki: 'plan.yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: calismaGonderGovdesi, cevap: calismaGonderSonucu,
     isle: async ({ db, kullanici, govde, denetimEki }) => {
       const r = await calismayiOnayaGonder(db, kullanici, govde);
-      denetimEki([{ taslak: r.taslak.id, yazilan: r.yazilan, atlanan: r.atlanan, yazilamaz: r.yazilamaz.length }]);
+      denetimEki([gondermeEki(r)]);
       return r;
     } }),
   // 3669: gönderilecek planın sıra denetimi; komutla aynı yazım yapılır ve geri alınır, kalıcı iz bırakmaz.
-  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/gonderme-onizlemesi', yetki: 'plan.yaz', denetim: 'govdesiz', govde: calismaGonderGovdesi, cevap: canliyaAlOnizlemesiCevabi,
+  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/gonderme-onizlemesi', yetki: 'plan.yaz', denetim: 'govdesiz', govde: calismaGonderGovdesi, cevap: gondermeOnizlemesiSonucu,
     isle: ({ db, kullanici, govde }) => calismaOnizlemesi(db, kullanici, govde) }),
   // Canlıya alma plan sürümünü ve kardeş taslakları kilitler (502 a); kilitlenirse baştan yeniden koşar.
-  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/canliya-al', yetki: 'plan.canliya-al', tekrarKorumali: true, kilitlenmedeYinele: true, govde: calismaCanliyaAlGovdesi, cevap: calismaGonderCevabi,
+  uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/canliya-al', yetki: 'plan.canliya-al', tekrarKorumali: true, kilitlenmedeYinele: true, govde: calismaCanliyaAlGovdesi, cevap: calismaGonderSonucu,
     isle: async ({ db, kullanici, govde, denetimEki }) => {
       const r = await calismayiCanliyaAl(db, kullanici, govde);
-      denetimEki([{ taslak: r.taslak.id, yazilan: r.yazilan, atlanan: r.atlanan, yazilamaz: r.yazilamaz.length }]);
+      denetimEki([gondermeEki(r)]);
       return r;
     } }),
   // 507 3 a: plan taslağının yerleşimleri ve kilitleri kayıtlı çalışmaya yazılır; çalışma kaydını yazmak gibi recete-rota.yaz ve plan.yaz
@@ -330,6 +335,8 @@ export const uclar = [
     isle: ({ db, kullanici, govde }) => taslakDiz(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/plan/taslagim/uygula', yetki: 'plan.yaz', tekrarKorumali: true, govde: taslakUygulaGovdesi, cevap: taslakUygulaCevabi,
     isle: ({ db, kullanici, govde }) => taslagiUygula(db, kullanici, govde) }),
+  uc({ yontem: 'POST', yol: '/plan/taslagim/secim', yetki: 'plan.yaz', tekrarKorumali: true, govde: taslakSecimGovdesi, cevap: taslakCevabi,
+    isle: ({ db, kullanici, govde }) => taslakSecimiYaz(db, kullanici, govde) }),
   uc({ yontem: 'POST', yol: '/plan/planlama-calismasi/olay-ekle', yetki: 'plan.yaz', tekrarKorumali: true, govde: olayEkleGovdesi, cevap: atolyeKomutuCevabi,
     isle: ({ db, kullanici, govde }) => olayiEkle(db, kullanici, govde) }),
   // 2053: ek mesai de atölyenin ayrı komutudur (1982 a); haftalık bütçe onaya gönderirken denetlenir.

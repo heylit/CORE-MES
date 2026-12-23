@@ -1,65 +1,64 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CanliyaAlOnizlemesiCevabi, KilitCakismasiAyrintisi } from '#paylasilan/sozlesme/plan.ts';
+import type { GondermeOnizlemesiSonucu, TaslakCatismasi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../../../ortak/veri/api.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { saatOku, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { isleriKaydir, otomatikUygulaIste } from './gonder.ts';
+import { eskiSurumMu, isleriKaydir, otomatikUygulaIste, type GorulenSurumler } from './gonder.ts';
 
-// 3669: çalışma planı gönderilmeden önce sunucunun yazacağı yerleşimin sıra denetimi. Uç yazar ve geri alır (kalıcı iz yok); sonuç çalışmanın
-// sürümüne bağlıdır: sürüm değişince sonuç eskir ve yeniden okunur. Okunamazsa gönderme engellenmez, sunucu gönderirken yine denetler.
+// 3669: plan gönderilmeden önce sunucunun yazacağı yerleşimin sıra denetimi. Uç yazar ve geri alır (kalıcı iz yok); sonuç listede görülen üç
+// sürüme bağlıdır (çalışma, taslak, canlı): biri değişince sonuç eskir ve yeniden okunur. Araya giren değişiklik için seçim gerekiyorsa
+// sunucu sıra denetimi yerine sorulacak satırları döner.
 export const GONDERME_ONIZLEME_YOLU = '/plan/planlama-calismasi/gonderme-onizlemesi';
 export type OnizlemeDurumu =
   | { tur: 'yukleniyor'; onceki: CanliyaAlOnizlemesiCevabi | null }
   | { tur: 'hazir'; veri: CanliyaAlOnizlemesiCevabi }
+  | { tur: 'secim'; catismalar: TaslakCatismasi[] }
   | { tur: 'hata'; ileti: string; kilit: KilitCakismasi | null };
 
-// Sonuç okunduğu çalışmaya bağlıdır: çalışma değiştiği anda (plan yeniden çözülünce, kilit kaydırılınca, her yazmada) durum "yükleniyor" olur,
-// önceki sonuç eski diye kalır ve kaydırma düğmesi kapanır. İstek çalışma durulunca (kısa bekleme) ve bekleyen yazma sunucuya yazıldıktan sonra,
-// yazılan sürümle gider: sunucu planı kaydından okur, yazılmamış plana önizleme eski planı denetlerdi (3669 K1). Sunucu "eski sürüm" derse
-// (yazma o arada sürümü ilerletti) bir kez yeniden yazılıp denenir (O2); yine olmazsa ileti ve "Yeniden dene" kalır. Yazma ya da istek
-// ONIZLEME_ZAMAN_ASIMI_MS içinde dönmezse durum hataya düşer (sonsuz "yükleniyor" yok); geç gelen sonuç yine kabul edilir.
-// Efekt yalnız çalışma nesnesine, açılış sürümüne, etkine ve sayaca bağlıdır: komut nesnesi her çizimde yeni olabilir, ref'ten okunur
-// (bağımlılık olsaydı bekleme sürekli sıfırlanır, sonuç hiç gelmezdi).
+// gorulen null iken (liste okunuyor, plan diziliyor) istek gitmez; önceki sonuç eski diye kalır ve kaydırma düğmesi kapanır. Sunucu "eski
+// sürüm" derse liste yeniden okunur (eskidi): sürüm değişince denetim kendiliğinden yenilenir. İstek ONIZLEME_ZAMAN_ASIMI_MS içinde dönmezse
+// durum hataya düşer (sonsuz "yükleniyor" yok); geç gelen sonuç yine kabul edilir.
 export const ONIZLEME_BEKLEME_MS = 150;
 export const ONIZLEME_ZAMAN_ASIMI_MS = 20_000;
-const YENIDEN_DENEME_MS = 600;
-type Kayit = { calisma: PlanlamaCalismasi } & ({ tur: 'hazir'; veri: CanliyaAlOnizlemesiCevabi } | { tur: 'hata'; ileti: string; kilit: KilitCakismasi | null });
-const surumCakismasi = (h: unknown): boolean => h instanceof ApiHatasi && h.durum === 409;
-export function useGondermeOnizlemesi(a: { calisma: PlanlamaCalismasi | null; komut: CalismaKomutu | null; ilkSurum: number | null; etkin: boolean; ad: string }): { durum: OnizlemeDurumu; yenidenDene: () => void } {
+type Kayit = { anahtar: string } & ({ tur: 'hazir'; veri: CanliyaAlOnizlemesiCevabi } | { tur: 'secim'; catismalar: TaslakCatismasi[] } | { tur: 'hata'; ileti: string; kilit: KilitCakismasi | null });
+export function useGondermeOnizlemesi(a: { gorulen: GorulenSurumler | null; etkin: boolean; ad: string; eskidi: () => void }): { durum: OnizlemeDurumu; yenidenDene: () => void } {
   const [kayit, setKayit] = useState<Kayit | null>(null);
   const [sayac, setSayac] = useState(0);
   const sonVeri = useRef<CanliyaAlOnizlemesiCevabi | null>(null);
-  const { calisma, komut, ilkSurum, etkin, ad } = a;
-  const komutRef = useRef(komut);
-  komutRef.current = komut;
+  const { gorulen, etkin, ad } = a;
+  const eskidiRef = useRef(a.eskidi);
+  eskidiRef.current = a.eskidi;
+  const anahtar = gorulen === null ? null : `${String(gorulen.calismaSurumu)}|${String(gorulen.taslakSurumu)}|${String(gorulen.planSurumu)}|${String(sayac)}`;
+  const gorulenRef = useRef(gorulen);
+  gorulenRef.current = gorulen;
   useEffect(() => {
-    if (calisma === null || !etkin) return undefined;
+    const g = gorulenRef.current;
+    if (g === null || anahtar === null || !etkin) return undefined;
     let iptal = false;
-    const sor = async (yeniden: boolean): Promise<void> => {
-      const k = komutRef.current;
-      const surum = k === null ? ilkSurum : await k.kaydet();
-      if (iptal) return;
-      if (surum === null) { setKayit({ calisma, tur: 'hata', ileti: 'Çalışma kaydedilemedi; sıra denetimi yapılamadı. Yeniden deneyin.', kilit: null }); return; }
-      try {
-        const veri = await api.post<CanliyaAlOnizlemesiCevabi>(GONDERME_ONIZLEME_YOLU, { ad, calismaSurumu: surum });
-        if (!iptal) { sonVeri.current = veri; setKayit({ calisma, tur: 'hazir', veri }); }
-      } catch (h) {
-        if (iptal) return;
-        if (!yeniden && surumCakismasi(h)) { await new Promise((r) => { setTimeout(r, YENIDEN_DENEME_MS); }); if (!iptal) await sor(true); return; }
-        setKayit({ calisma, tur: 'hata', ileti: hataIletisi(h, 'sunucuya ulaşılamadı'), kilit: h instanceof ApiHatasi ? kilitCakismasiAyrintidan(h.govde.ayrinti) : null });
-      }
-    };
     let asim: ReturnType<typeof setTimeout> | null = null;
     const t = setTimeout(() => {
-      asim = setTimeout(() => { if (!iptal) setKayit((k) => (k !== null && k.calisma === calisma ? k : { calisma, tur: 'hata', ileti: 'Sıra denetimi zamanında dönmedi; yeniden deneyin.', kilit: null })); }, ONIZLEME_ZAMAN_ASIMI_MS);
-      void sor(false).finally(() => { if (asim !== null) clearTimeout(asim); });
+      asim = setTimeout(() => { if (!iptal) setKayit((k) => (k !== null && k.anahtar === anahtar ? k : { anahtar, tur: 'hata', ileti: 'Sıra denetimi zamanında dönmedi; yeniden deneyin.', kilit: null })); }, ONIZLEME_ZAMAN_ASIMI_MS);
+      void api.post<GondermeOnizlemesiSonucu>(GONDERME_ONIZLEME_YOLU, {
+        ad, calismaSurumu: g.calismaSurumu, planSurumu: g.planSurumu, ...(g.taslakSurumu === null ? {} : { taslak: { surum: g.taslakSurumu } }),
+      }).then((veri) => {
+        if (iptal) return;
+        if ('durum' in veri) { setKayit({ anahtar, tur: 'secim', catismalar: veri.catismalar }); return; }
+        sonVeri.current = veri;
+        setKayit({ anahtar, tur: 'hazir', veri });
+      }, (h: unknown) => {
+        if (iptal) return;
+        setKayit({ anahtar, tur: 'hata', ileti: hataIletisi(h, 'sunucuya ulaşılamadı'), kilit: h instanceof ApiHatasi ? kilitCakismasiAyrintidan(h.govde.ayrinti) : null });
+        if (eskiSurumMu(h)) eskidiRef.current();
+      }).finally(() => { if (asim !== null) clearTimeout(asim); });
     }, ONIZLEME_BEKLEME_MS);
     return () => { iptal = true; clearTimeout(t); if (asim !== null) clearTimeout(asim); };
-  }, [calisma, ilkSurum, etkin, ad, sayac]);
+  }, [anahtar, etkin, ad]);
   const yenidenDene = useCallback(() => { setKayit(null); setSayac((n) => n + 1); }, []);
-  const durum: OnizlemeDurumu = kayit !== null && kayit.calisma === calisma ? (kayit.tur === 'hazir' ? { tur: 'hazir', veri: kayit.veri } : { tur: 'hata', ileti: kayit.ileti, kilit: kayit.kilit }) : { tur: 'yukleniyor', onceki: sonVeri.current };
+  const durum: OnizlemeDurumu = kayit === null || kayit.anahtar !== anahtar ? { tur: 'yukleniyor', onceki: sonVeri.current }
+    : kayit.tur === 'hazir' ? { tur: 'hazir', veri: kayit.veri } : kayit.tur === 'secim' ? { tur: 'secim', catismalar: kayit.catismalar } : { tur: 'hata', ileti: kayit.ileti, kilit: kayit.kilit };
   return { durum, yenidenDene };
 }
 
@@ -240,10 +239,11 @@ export function kilidiKaldir(komut: CalismaKomutu, k: string, ad: string): boole
 export function onizlemeEngeli(d: OnizlemeDurumu, etkin = true): string | null {
   if (!etkin) return null;
   if (d.tur === 'yukleniyor') return 'Sıra denetimi bitince açılır.';
+  if (d.tur === 'secim') return 'Önce hangi değişikliğin kalacağını seçin.';
   if (d.tur === 'hata') return d.kilit !== null ? 'Kilitli adım yerinde kalan işle üst üste; önce kilidi arkasına alın ya da kaldırın.' : 'Sıra denetimi alınamadığı için kapalı; yeniden deneyin.';
   const l = d.veri.ihlaller;
   if (l.length === 0) return null;
-  if (l.some((i) => i.kilitli)) return "Önce kilidi kaydırın ya da adımı Kokpit'te düzeltin.";
+  if (l.some((i) => i.kilitli)) return "Önce kilidi kaydırın ya da adımı planda düzeltin.";
   const ilk = l[0]!;
   return `${ilk.emirNo} ${adimAdi(ilk)} öncülü bitmeden başlıyor. ${careCumlesi(ilk)}`;
 }

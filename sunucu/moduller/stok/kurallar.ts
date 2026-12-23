@@ -135,6 +135,8 @@ export interface OneriSatiri {
   bakiyeId: number; konumId: number; konumKod: string; konumTur: string; partiId: number | null; partiEtiketi: string | null; miktar: string; ilkGiris: string;
   sonKullanma?: string | null;
 }
+// 4852: emrin parçası üretim akışından gönderilmeden buraya gelmişse işlenmemiş malzeme iadesi ya da ayrılmış parçadır.
+export const MALZEME_YERI_TURLERI: readonly KonumTuru[] = ['raf_gozu', 'kabul', 'depo_zemini', 'palet', 'oda', 'cam_oda', 'bolge', 'hurda', 'karantina'];
 // Ayrılmış yer: hurda, karantina ve sevkiyat kutusundaki stok kimseye ayrılmaz, üretime ve çıkışa önerilmez (karar 108 a).
 export const AYRILMIS_KONUM_TURLERI = ['hurda', 'karantina', 'sevkiyat'] as const satisfies readonly KonumTuru[];
 // Kullanılabilir stok (rezerve, öneri, kritik seviye) yalnız serbest ve şartlı kalitedir; karar bekleyen ve red parça üretimde uyarıyla
@@ -3659,4 +3661,35 @@ export function disFirmaIsleri(g: {
     });
   }
   return sonuc;
+}
+
+// 4852: işlenmiş parçanın adımın istasyonunda hâlâ duranı.
+export const yerindeKalan = (islenen: bigint, ileriGiden: bigint): bigint => (islenen > ileriGiden ? islenen - ileriGiden : 0n);
+// Adımın daha işleyebileceği girdi: raftakinden hatalı ve işlenmiş duran düşülür; önceki adım aynı yerdeyse ondan geçenle sınırlıdır.
+export function kullanilabilirGirdi(g: { istasyonda: bigint; hatali: bigint; islenmis: bigint; enCok: bigint | null }): bigint {
+  const kalan = g.istasyonda - g.hatali - g.islenmis;
+  const sinirli = g.enCok !== null && g.enCok < kalan ? g.enCok : kalan;
+  return sinirli > 0n ? sinirli : 0n;
+}
+
+// 4826: red kararlı parçanın hâlâ rafta duran miktarı, kayıt başına. Elle çıkan parça, o an red kararı verilmiş ve emri tutan en eski
+// kayıttan düşer; bir çıkış bir kez düşer, geri dönen en son düşülene geri verilir. Emri bilinmeyen çıkış
+// hiçbir kayda yazılmaz: fazla istemek, olmayan malzemeyi var göstermekten güvenlidir.
+export interface RedKaydi { kayitId: number; miktar: bigint; zaman: string; emirler: readonly number[] }
+export function raftaKalanRedler(kayitlar: readonly RedKaydi[], cikanlar: readonly { emirId: number | null; miktar: bigint; zaman: string }[]): Map<number, bigint> {
+  const sirali = [...kayitlar].sort((a, b) => Date.parse(a.zaman) - Date.parse(b.zaman) || a.kayitId - b.kayitId);
+  const kalan = new Map(sirali.map((k) => [k.kayitId, k.miktar]));
+  for (const c of cikanlar) {
+    if (c.emirId === null) continue;
+    const uygun = sirali.filter((k) => Date.parse(k.zaman) <= Date.parse(c.zaman) && k.emirler.includes(c.emirId!));
+    let m = c.miktar < 0n ? -c.miktar : c.miktar;
+    for (const k of c.miktar < 0n ? uygun.reverse() : uygun) {
+      const simdi = kalan.get(k.kayitId)!;
+      const yer = c.miktar < 0n ? k.miktar - simdi : simdi;
+      const al = yer < m ? yer : m;
+      kalan.set(k.kayitId, c.miktar < 0n ? simdi + al : simdi - al);
+      m -= al;
+    }
+  }
+  return kalan;
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test as temel, expect } from '@playwright/test';
-import type { Frame, Page } from '@playwright/test';
+import type { Frame, Locator, Page } from '@playwright/test';
 import { depoYolu, gecerliKarantina, karantinaBul } from '../araclar/karantina.ts';
 import type { Hesap } from './hesaplar.ts';
 import { oturumDosyasi } from './yollar.ts';
@@ -28,6 +28,12 @@ export async function kartsizBaslatmaDurdurur(page: Page): Promise<void> {
     for (const a of g.ayarlar) if (a.ayar.anahtar === 'uretim-emirleri.terminal-kartsiz-baslatma') a.ayar.deger = 'durdur';
     await r.fulfill({ response: c, json: g });
   });
+}
+
+// 4843: malzeme alma, gönderme ve isteme düğmeleri önce kontrol kutusunu açar; yazma kutunun son düğmesiyledir.
+export const kontrolKutusu = (page: Page): Locator => page.getByRole('dialog').filter({ has: page.getByRole('list', { name: 'Kontrol et' }) }).last();
+export async function kontroluOnayla(page: Page): Promise<void> {
+  await kontrolKutusu(page).locator('.tc-pencere-alt').getByRole('button').last().click();
 }
 
 // Sayfa açılırken biriken sorunlar: konsol hatası, 4xx/5xx API cevabı ve GET dışı API isteği.

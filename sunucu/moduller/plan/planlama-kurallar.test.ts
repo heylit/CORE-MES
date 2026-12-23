@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, yakinsamadiUyarisi, kaymaNedeni, planAni,
+  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, farkYerleri, saatiDegisenler, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, yakinsamadiUyarisi, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -50,6 +50,21 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     ]);
     assert.deepEqual(r.yazilamaz.sort(), ['9.10', 'E3|10', 'E4|10']);
     assert.deepEqual([...r.dokunulmaz].sort(), ['E1|20', 'E2|10']);
+  });
+  test('4838: saati değişen iş; taşınanda bir dakika, ötekilerde yarım saat aranır, şimdiden önceki saat fark sayılmaz', () => {
+    const an = (dk: number) => new Date(Date.UTC(2026, 9, 19, 8, dk)).toISOString();
+    const m = { tur: 'makine' as const, id: 5 };
+    const is = (k: string, dk: number) => ({ k, anahtar: k, kaynak: m, S: 8 + dk / 60, C: 9 + dk / 60 });
+    const baslangic = '2026-10-19';
+    const sifir = Date.parse(planAni(baslangic, 8));
+    const canli = (l: Record<string, number>) => new Map(Object.entries(l).map(([k, dk]) => [k, [{ kaynak: m, baslangic: new Date(sifir + dk * 60_000).toISOString() }]]));
+    const isler = [is('a', 60), is('b', 60), is('c', 60), is('d', 60), is('e', 60)];
+    const c = canli({ a: 0, b: 40, c: 59, d: 59, f: 0 });
+    assert.deepEqual(saatiDegisenler(isler, new Set(['b']), c, baslangic, 0, new Set(['c'])).map((x) => x.k), ['a', 'c'], 'b zaten farklı, d payın içinde, e canlıda yok');
+    assert.deepEqual(saatiDegisenler(isler, new Set(), c, baslangic, sifir + 60 * 60_000, new Set(['a'])), [], 'ikisi de geçmişte');
+    const parcali = new Map([['a', [{ kaynak: m, baslangic: an(50) }, { kaynak: m, baslangic: an(10) }]]]);
+    assert.equal(farkYerleri('a', isler, parcali, baslangic).eski?.baslangic, an(10), 'bölünmüş işte ilk parça');
+    assert.deepEqual(farkYerleri('yok', isler, parcali, baslangic), { eski: null, yeni: null });
   });
   test('RR-499-2: fark türleri; saat kıyaslanmaz, tezgâhtaki sıra en az işle işaretlenir', () => {
     const an = (dk: number) => new Date(Date.UTC(2026, 9, 19, 8, dk)).toISOString();

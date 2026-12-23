@@ -60,7 +60,7 @@ const kaynakCevabi = (ek: { emirler?: { orders?: { id: string; no: string }[]; o
 });
 
 // Kişinin taslağı uydurmadır (3282 1d-2b): komutlar sırayla tutulur, görünüm her okumada ortak duruma oynatılarak kurulur. Taşı ve plana al
-// işi yerine koyar, ayar ve yön w'ye yazar; dizilmemiş komut planı bekletir (bekleyen), dizme temizler. Uygula (taslak çubuğunda Canlıya al) görünümü ortak yapar.
+// işi yerine koyar, ayar ve yön w'ye yazar; dizilmemiş komut planı bekletir (bekleyen), dizme temizler. Canlıya al görünümü ortak ve canlı yapar.
 type Komut = { tur: string } & Record<string, unknown>;
 interface Durum { ops: Record<string, Is>; locks: Record<string, unknown>; w: Record<string, unknown>; down?: Record<string, unknown>[]; ekMesai?: Record<string, unknown>[] }
 const IS = '00000000-0000-4000-8000-0000000000a1';
@@ -145,8 +145,24 @@ async function cubugaGel(page: Page, cubuk: Locator): Promise<void> {
   if (!k) throw new Error('çubuk görünmüyor');
   await page.mouse.move(k.x + k.width - 3, k.y + k.height / 2);
 }
+const kapi = (kokpit: Locator) => kokpit.locator('[data-yayin-kapisi] > button').first();
+const taslakVar = (kokpit: Locator) => expect(kapi(kokpit)).toHaveClass(/tc-dugme-birincil/);
+const serit4838 = (kokpit: Locator) => kokpit.getByRole('region', { name: 'Canlıya alma', exact: true });
+function canliFarki(canli: Record<string, Is>, ops: Record<string, Is>, g: { planSurumu: number; calismaSurumu: number; taslakSurumu: number | null; komut: number }) {
+  const yer = (x: Is | undefined) => (x === undefined ? null : { kaynak: { tur: 'makine', id: Number(x.m.slice(1)) }, baslangic: new Date(Date.parse('2026-10-19T00:00:00+03:00') + x.S * 3_600_000).toISOString() });
+  const isler = [...new Set([...Object.keys(canli), ...Object.keys(ops)])].flatMap((k) => {
+    const a = canli[k], b = ops[k];
+    if (a !== undefined && b !== undefined && a.m === b.m && a.S === b.S) return [];
+    const [emir, adim] = k.split('.');
+    return [{ anahtar: `${String(emir)}|${String(Number(adim?.slice(1)) * 10)}`, k, tur: a === undefined ? 'yeni' : b === undefined ? 'eksik' : a.m !== b.m ? 'tezgah' : 'sira', eski: yer(a), yeni: yer(b) }];
+  });
+  const say = (t: string) => isler.filter((x) => x.tur === t).length;
+  return { planSurumu: g.planSurumu, ayni: isler.length === 0, yayinda: isler.length === 0 && g.komut === 0, guncel: true, tasinan: say('tezgah') + say('sira'), tezgah: say('tezgah'), sira: say('sira'), yeni: say('yeni'), eksik: say('eksik'), isler, yazilamaz: [],
+    gonderme: { calismaSurumu: g.calismaSurumu, taslakSurumu: g.taslakSurumu, komut: g.komut, secim: false } };
+}
 async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unknown> = calismaKur) {
-  const s = { ortak: ILK_DURUM, surum: 1, taslakSurumu: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], degerlendirme: [] as unknown[], uygulandi: 0 };
+  const s = { ortak: ILK_DURUM, surum: 1, taslakSurumu: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], degerlendirme: [] as unknown[],
+    canli: ILK_DURUM.ops, canliSurumu: 3, canliyaAlinan: [] as Record<string, unknown>[] };
   const gorunum = () => oynat(s.ortak, s.satirlar.map((x) => x.komut));
   const bekleyen = [{ id: 'ORN-b', ne: 'Taslak değişikliği', ayrinti: '', kim: '', t: 0, isler: ['*'], geri: null }];
   const cevap = () => {
@@ -171,10 +187,12 @@ async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unkn
     durum: 'bitti', cevap: { calismaSurumu: s.surum, dataVer: 4, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: { ...plan(gorunum().ops), ozet: degerlendirmeOzeti(gorunum()) } } },
   }));
   await page.route('**/api/plan/taslagim/diz', (r) => { ekle({ tur: 'diz', isler: ['*'] }, 'Plan yeniden dizildi'); return json(r, cevap()); });
-  await page.route('**/api/plan/taslagim/uygula', (r) => {
-    const n = s.satirlar.filter((x) => x.komut.tur !== 'diz').length;
-    s.ortak = gorunum(); s.satirlar = []; s.surum += 1; s.uygulandi += 1;
-    return json(r, { durum: 'uygulandi', calismaSurumu: s.surum, uygulanan: n, dusen: 0 });
+  // Canlıya fark (4838): yeri ya da saati canlıdan ayrı işler; cevap okunduğu sürümleri taşır.
+  await page.route('**/api/plan/planlama-calismasi/canli-farki?*', (r) => json(r, canliFarki(s.canli, gorunum().ops, { planSurumu: s.canliSurumu, calismaSurumu: s.surum, taslakSurumu: s.satirlar.length === 0 ? null : s.taslakSurumu, komut: s.satirlar.filter((x) => x.komut.tur !== 'diz').length })));
+  await page.route('**/api/plan/planlama-calismasi/canliya-al', (r) => {
+    s.canliyaAlinan.push(r.request().postDataJSON() as Record<string, unknown>);
+    s.ortak = gorunum(); s.canli = s.ortak.ops; s.satirlar = []; s.surum += 1; s.canliSurumu += 1;
+    return json(r, { taslak: { id: 1 }, yazilan: 2, atlanan: 0, yazilamaz: [], uyarilar: [], senaryolar: { canli: null, canliSurum: s.canliSurumu, senaryolar: [] } });
   });
   const tur = (t: string) => s.komutlar.filter((k) => k.tur === t);
   return { s, gorunum, tasinan: () => tur('tasi'), alinan: () => tur('plana-al') };
@@ -289,15 +307,13 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
     await expect.poll(() => t.s.satirlar.map((x) => x.komut.tur)).toEqual(['tasi', 'diz']);
     expect(t.s.degerlendirme).toEqual([{ taslakSurumu: 1, istek: { tur: 'plan-uygula', isler: ['*'] } }]);
     const geri = kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button', { name: /Geri/ });
-    const cubuk = kokpit.getByRole('region', { name: 'Değişiklikleriniz' });
     await expect(geri.locator('.tc-pyq-rozet')).toHaveText('1');
-    await expect(cubuk.getByText('1 değişiklik · canlıya alınmadı')).toBeVisible();
-    // Taslak varken canlıya alma taslak çubuğundaki tek düğmededir (3282-5 a).
-    await expect(kokpit.locator('.tc-pyq-gonder')).toHaveCount(0);
-    await expect(cubuk.getByRole('button', { name: 'Canlıya al' })).toBeVisible();
+    // Canlıya alma tek kapıdadır (4838): sayı canlıya göre değişen iştir.
+    await expect(kapi(kokpit)).toHaveText('Canlıya al · 1');
+    await taslakVar(kokpit);
     await tasma();
     await geri.click();
-    await expect(cubuk).toHaveCount(0);
+    await expect(kapi(kokpit)).toHaveText('Canlı · sürüm 3');
     await expect(geri.locator('.tc-pyq-rozet')).toHaveCount(0);
 
     // Space imlecin altındaki işi tutar, Esc vazgeçer.
@@ -361,7 +377,7 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
     await expect.poll(() => tasinan().length).toBe(n + 1);
     expect(tasinan()[n]).toMatchObject({ isId: 'S3.a1', baslangic: eski - 0.5 });
     // Yazma bitince taslakta bekleyen taşıma kalmaz (3365: yazılırken gelen taşıma sıraya girer, geri çevrilmez).
-    await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' }).getByRole('status')).toHaveCount(0);
+    await expect(kokpit.locator('[data-yayin-kapisi]').getByRole('status')).toHaveCount(0);
   }
 
   // Plana alma. Geniş ekranda tepsideki emir basılıp sürüklenir ve ilk adımının aday tezgâhına bırakılır; ötekilerde emrin kartı seçilir ve
@@ -398,23 +414,32 @@ test('Kokpit: tahta, sağ tıkla tut ve bırak, taslak, Geri ve Canlıya al, Mat
   }
   await expect(suzgec.getByRole('button', { name: /Plansız/ })).toContainText('0');
 
-  // Taslak çubuğundaki Canlıya al taslağı ortak çalışmaya yazar ve aynı adımda onay sayfasını açar (3282-5 a); canlıya alma oradadır.
-  const cubuk = kokpit.getByRole('region', { name: 'Değişiklikleriniz' });
-  await expect(cubuk.getByText('2 değişiklik · canlıya alınmadı')).toBeVisible();
+  // Kapı şeridi açar, hiçbir şey yazmaz; Canlıya al taslağı ortak plana ve canlıya tek işlemde geçirir, sonra gönderilecek bir şey kalmaz (4838).
   await tasma();
-  await cubuk.getByRole('button', { name: 'Canlıya al' }).click();
-  await expect(cubuk).toHaveCount(0);
-  expect(t.s.uygulandi).toBe(1);
-  await expect(page.getByText('Değişiklikleriniz plana yazıldı. Canlıya almak için onay sayfasını tamamlayın.')).toBeVisible();
-  await expect(page.getByText(/O zamana kadar atölye eski planı görür/)).toBeVisible({ timeout: 10_000 });
-  // Bildirim kaybolsa da bölüm, kişi oradayken taslağın ortak plana yazıldığını ve canlının değişmediğini söyler (Risk 3282 1d-3 N1).
-  await expect(kokpit.locator('[data-sek="onay"]').getByRole('status').filter({ hasText: 'Değişiklikleriniz ortak plana yazıldı; canlı plan değişmedi.' })).toBeVisible();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/3282-1d4-onay-${bilgi.project.name}.png` });
+  await kapi(kokpit).click();
+  const serit = serit4838(kokpit);
+  await expect(serit.getByRole('region', { name: 'Canlıya göre değişenler' }).getByRole('listitem').first()).toBeVisible();
+  expect(t.s.canliyaAlinan).toEqual([]);
+  await tasma();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-serit-${bilgi.project.name}.png` });
+  await serit.getByRole('button', { name: 'Canlıya al', exact: true }).click();
+  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
+  // Çalışma ve fark arkadan yeniden okunurken düğme geri gelmez.
+  await page.waitForTimeout(3500);
+  await expect(serit.getByText('Bu plan canlıda; gönderilecek değişiklik yok.')).toBeVisible();
+  await expect(serit.getByRole('button', { name: 'Canlıya al', exact: true })).toHaveCount(0);
+  expect(t.s.canliyaAlinan).toHaveLength(1);
+  expect(t.s.canliyaAlinan[0]).toMatchObject({ calismaSurumu: 1, planSurumu: 3, taslak: { surum: expect.any(Number) as unknown } });
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-canlida-${bilgi.project.name}.png` });
+  await page.keyboard.press('Escape');
+  await expect(serit).toHaveCount(0);
+  await expect(kapi(kokpit)).toHaveText('Canlı · sürüm 4');
 
   await tasma();
   expect(ag.hatalar).toEqual([]);
   // gonderme-onizlemesi POST'tur ama yazdıklarını ara noktaya geri alır (3669 TK-07); kayıt bırakmaz.
-  expect(ag.yazmalar.every((y) => /plan\/taslagim\/|duzenleyen|gonderme-onizlemesi/.test(y))).toBe(true);
+  expect(ag.yazmalar.every((y) => /plan\/taslagim\/|duzenleyen|gonderme-onizlemesi|canliya-al/.test(y))).toBe(true);
 });
 
 // Tezgâh çoksa yük şeridi emirleri ilk ekrandan itmesin: her genişlikte yalnız dolu tezgâhlar görünür, düğme hepsini açar.
@@ -443,10 +468,12 @@ test('Kokpit Matris: tezgâh çoksa yük şeridinde yalnız dolu tezgâhlar, dü
 });
 
 // Kart 3282 (dilim 1a), 3317 a: Planlama Kokpit'le açılır; saha olayı şeritteki listede görünür, plansız emrin kartını seçer ve boş yerleri
-// açar. Canlıya al onay sayfasını Kokpit'in yerine açar; Kokpit'e dön tahtaya döner. Sayfa hiçbir adımda yatay taşmaz.
-test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plansız emir kartı seçili gelir; Canlıya al onay sayfasını açar (üç sekme, geri düğmesi Kokpit\'e döner); yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+// açar. Canlıya al, şeridi Kokpit'in üstünde açar; Kokpit görünür kalır. Sayfa hiçbir adımda yatay taşmaz.
+test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plansız emir kartı seçili gelir; Canlıya al şeridi Kokpit\'in üstünde açar (değişenler, kontrol, geçmiş; geri düğmesi kapatır); yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await temizOnizleme(page);
   await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma({ ...ILK }, {}), surum: 1 }));
+  // Canlıda S1'in ikinci adımı başka tezgâhta, S3 bir gün önce.
+  await page.route('**/api/plan/planlama-calismasi/canli-farki?*', (r) => json(r, canliFarki({ ...ILK, 'S1.a2': { ...ILK['S1.a2']!, m: 'M3' }, 'S3.a1': { ...ILK['S3.a1']!, S: 12 } }, ILK, { planSurumu: 3, calismaSurumu: 1, taslakSurumu: null, komut: 0 })));
   await page.route('**/api/plan/surum', (r) => json(r, {
     planSurumu: 3, sonCanliyaAlma: { zaman: '2026-10-19T05:00:00Z', kisi: 'ORN-Mudur' },
     bayat: { bayat: true, sonCanliyaAlma: '2026-10-19T05:00:00Z', olaylar: [{ neden: 'durus', zaman: '2026-10-19T06:00:00Z', uretimEmriId: null, emirNo: null, makineId: 1, makineKod: 'F-01' }] },
@@ -478,48 +505,40 @@ test('Kokpit 3282: /plan Kokpit\'i açar; saha olayı şeritteki listede; plans�
   const s4 = kokpit.getByRole('region', { name: 'Emirler ve operasyonlar' });
   await expect(s4.locator('[data-adim="S4.a1"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(s4.getByRole('group', { name: 'Torna için boş yerler' }).getByRole('listitem').first()).toBeVisible();
-  await kokpit.getByRole('button', { name: /^Canlıya al/ }).click();
-  await expect(page.getByText(/O zamana kadar atölye eski planı görür/)).toBeVisible({ timeout: 10_000 });
-  await expect(kokpit.locator('.tc-pyq-tahta')).toHaveCount(0);
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-planim-${bilgi.project.name}.png`, fullPage: true });
-  // Onay sayfası (3335 a): Kokpit'in yerine açılır, adrestedir; üç adım, üç sekme; "Planım" tek sütun: dört sayı, kontrol, tek karar.
+  await kapi(kokpit).click();
+  // 4838: şerit üst çubuğun altında açılır, adrestedir; tahta görünür kalır, sekme yoktur, karar tek düğmeyledir.
+  const yayin = serit4838(kokpit);
+  await expect(yayin).toBeInViewport();
   await expect(page).toHaveURL(/[?&]sayfa=onay/);
-  await expect(kokpit.locator('.tc-pyq-ust')).toHaveCount(0);
-  await expect(kokpit.getByRole('tab')).toHaveText([/^Planım$/, /^Onay bekleyenler/, /^Geçmiş$/]);
-  await expect(kokpit.getByRole('tab', { name: 'Planım' })).toHaveAttribute('aria-selected', 'true');
-  await expect(kokpit.locator('.tc-pyq-onay-adimlar li[aria-current]')).toHaveText(['2 Kontrol et', '3 Canlıya al']);
-  await expect(kokpit.locator('.tc-pym-pa-ozet dt')).toHaveText(['işin yeri değişti', 'yeni yerleşen iş', 'geciken sipariş', 'plansız kalan sipariş']);
-  await expect(kokpit.getByRole('heading', { name: 'Kontrol' })).toBeVisible();
-  // Karar: tek not alanı, solda Kokpit'e dön, sağda karar düğmeleri; hepsi görünür ve taşmaz.
-  await kokpit.getByRole('button', { name: 'Kokpit\'e dön' }).scrollIntoViewIfNeeded();
-  await expect(kokpit.getByRole('textbox', { name: 'Not (isteğe bağlı)' })).toBeVisible();
-  await expect(kokpit.getByRole('button', { name: 'Canlıya al', exact: true })).toBeVisible();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-karar-${bilgi.project.name}.png` });
-  await expect(kokpit.getByRole('heading', { name: 'İncelenecek planlar' })).toHaveCount(0);
-  await expect(kokpit.getByRole('heading', { name: 'Planlama sayfaları' })).toHaveCount(0);
-  await kokpit.getByRole('tab', { name: 'Geçmiş' }).click();
-  await expect(kokpit.getByRole('heading', { name: 'Geçmiş planlar' })).toBeVisible();
+  await expect(kokpit.locator('.tc-pyq-ust')).toBeVisible();
+  await expect(serit).toBeVisible();
+  await expect(kokpit.getByRole('tab')).toHaveCount(0);
+  const degisen = yayin.getByRole('region', { name: 'Canlıya göre değişenler' });
+  await expect(degisen.getByRole('listitem')).toHaveCount(2);
+  await expect(yayin.getByRole('region', { name: 'Sonuç ve kontrol' })).toBeVisible();
+  await expect(yayin.getByRole('heading', { name: 'Geçmiş' })).toBeVisible();
+  await expect(yayin.getByRole('button', { name: 'Canlıya al', exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-gecmis-${bilgi.project.name}.png`, fullPage: true });
-  await kokpit.getByRole('tab', { name: /^Onay bekleyenler/ }).click();
-  await expect(kokpit.getByRole('heading', { name: 'Onay bekleyen ve kayıtlı planlar' })).toBeVisible();
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  // Tarayıcının geri düğmesi Kokpit'e, ileri düğmesi sayfaya döner.
-  await page.goBack();
-  await expect(kokpit.getByRole('region', { name: 'Siparişler, sırasıyla' })).toBeVisible();
-  await page.goForward();
-  await expect(kokpit.getByRole('tab', { name: 'Planım' })).toBeVisible();
-  await kokpit.getByRole('tab', { name: 'Planım' }).click();
-  await page.getByRole('button', { name: 'Kokpit\'e dön' }).click();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-planim-${bilgi.project.name}.png`, fullPage: true });
+  // Kapat, Esc ve tarayıcının geri düğmesi şeridi kapatır; ileri yeniden açar.
+  await yayin.getByRole('button', { name: 'Kapat' }).click();
+  await expect(yayin).toHaveCount(0);
   await expect(page).not.toHaveURL(/sayfa=onay/);
-  await expect(kokpit.getByRole('region', { name: 'Siparişler, sırasıyla' })).toBeVisible();
+  await kapi(kokpit).click();
+  await expect(yayin).toBeVisible();
+  await page.goBack();
+  await expect(yayin).toHaveCount(0);
+  await page.goForward();
+  await expect(yayin).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(yayin).toHaveCount(0);
+  await expect(serit).toBeVisible();
   expect(ag.hatalar).toEqual([]);
 });
 
-// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden kontrol listesine yazılır, not alanı zorunlu
-// gerekçe olur ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan kendi sekmesindedir. Veriler uydurmadır.
-test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur, yazılınca komut gerekçeyle gider; onay bekleyen plan kendi sekmesinde; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+// Kart 3335 a: 4 saat kuralı canlıya almayı gerekçe isteyerek geri çevirince pencere açılmaz; neden kontrol listesine yazılır, zorunlu gerekçe
+// alanı açılır ve boşken karar düğmeleri kapalıdır. Onayda bekleyen plan aynı şeritte açılır. Veriler uydurmadır.
+test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur, yazılınca komut gerekçeyle gider; onay bekleyen plan aynı şeritte; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await temizOnizleme(page);
   const c = calisma({ ...ILK }, {});
   await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: { ...c, plan: { ...c.plan, kim: 'ORN-Planlamaci', zaman: Date.parse('2026-10-19T06:30:00+03:00') } }, surum: 1 }));
@@ -528,7 +547,7 @@ test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur,
     gostergeler: null, degisiklikler: [], etki: null, bekleyenler: [], onay: null, yapabilir: { onayaGonder: false, onaydanCek: false, geriGonder: true, canliyaAl: true },
   };
   await page.route('**/api/plan/senaryolar', (r) => json(r, { canli: null, canliSurum: 3, senaryolar: [bekleyen] }));
-  await page.route('**/api/plan/planlama-calismasi/canli-farki', (r) => json(r, { planSurumu: 3, ayni: false, guncel: true, tasinan: 2, tezgah: 1, sira: 1, yeni: 1, eksik: 0, isler: [], yazilamaz: [] }));
+  await page.route('**/api/plan/planlama-calismasi/canli-farki?*', (r) => json(r, canliFarki({ ...ILK, 'S1.a2': { ...ILK['S1.a2']!, m: 'M3' }, 'S3.a1': { ...ILK['S3.a1']!, S: 12 } }, ILK, { planSurumu: 3, calismaSurumu: 1, taslakSurumu: null, komut: 0 })));
   const govdeler: Record<string, unknown>[] = [];
   await page.route('**/api/plan/planlama-calismasi/canliya-al', (r) => {
     govdeler.push(r.request().postDataJSON() as Record<string, unknown>);
@@ -537,45 +556,34 @@ test('Kokpit 3335: 4 saat kuralı reddedince karar alanı zorunlu gerekçe olur,
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan?sayfa=onay');
   const kokpit = page.locator('.tc-pyq');
-  await expect(kokpit.getByRole('tab', { name: 'Planım' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
-  await expect(kokpit.getByRole('tab', { name: 'Onay bekleyenler (1)' })).toBeVisible();
-  await expect(kokpit.locator('[data-imza]')).toContainText('Taslak: ORN-Planlamaci');
-  await expect(kokpit.locator('.tc-pym-pa-ozet dd').first()).toHaveText('2');
-  await kokpit.getByRole('button', { name: 'Canlıya al', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /canlıya al/i }).click();
-  const alan = kokpit.getByRole('textbox', { name: /^Gerekçe \(zorunlu: 4 saat kuralı/ });
+  const yayin = serit4838(kokpit);
+  await expect(yayin).toBeVisible({ timeout: 20_000 });
+  const canliyaAl = yayin.getByRole('button', { name: 'Canlıya al', exact: true });
+  await canliyaAl.click();
+  const alan = yayin.getByRole('textbox', { name: /^Gerekçe \(zorunlu: 4 saat kuralı/ });
   await expect(alan).toBeVisible();
+  await expect(alan).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(kokpit.locator('.tc-pym-pa-kontrol li[data-d="uyari"]').filter({ hasText: '4 saatten kısa sürede başlayacak' })).toBeVisible();
-  await expect(kokpit.getByText('Gerekçe yazınca açılır.')).toBeVisible();
-  await expect(kokpit.getByRole('button', { name: 'Canlıya al', exact: true })).toBeDisabled();
-  await expect(kokpit.getByRole('button', { name: 'Onaya gönder' })).toBeDisabled();
+  await expect(yayin.locator('.tc-pym-pa-kontrol li[data-d="uyari"]').filter({ hasText: '4 saatten kısa sürede başlayacak' })).toBeVisible();
+  await expect(yayin.getByText('Gerekçe yazınca açılır.')).toBeVisible();
+  await expect(canliyaAl).toBeDisabled();
+  await expect(yayin.getByRole('button', { name: 'Onaya gönder' })).toBeDisabled();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await kokpit.getByText('Gerekçe yazınca açılır.').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-gerekce-${bilgi.project.name}.png` });
+  await alan.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-gerekce-${bilgi.project.name}.png` });
   await alan.fill('Deneme: acil sevkiyat');
-  await expect(kokpit.getByText('Gerekçe yazınca açılır.')).toHaveCount(0);
-  await kokpit.getByRole('button', { name: 'Canlıya al', exact: true }).click();
+  await expect(yayin.getByText('Gerekçe yazınca açılır.')).toHaveCount(0);
+  await canliyaAl.click();
   await expect.poll(() => govdeler.length).toBe(2);
   expect(govdeler[1]).toMatchObject({ dortSaatGerekcesi: 'Deneme: acil sevkiyat' });
-  // Onayda bekleyen plan kendi sekmesindedir; kişinin planı o listede yoktur.
-  await kokpit.getByRole('tab', { name: 'Onay bekleyenler (1)' }).click();
-  await expect(kokpit.getByRole('heading', { name: 'Onay bekleyen ve kayıtlı planlar' })).toBeVisible();
-  await expect(kokpit.getByText('ORN-Onay plani').first()).toBeVisible();
-  // 3335-1b: sekme sadedir; dört sayı ve karar görünür, karşılaştırma kutusu yoktur, ayrıntı kapalı gelir ve açılınca taşmaz.
-  await expect(kokpit.locator('[data-sekme="bekleyen"] .tc-pym-pa-ozet dt')).toHaveCount(4);
-  await expect(kokpit.getByRole('checkbox', { name: /karşılaştır/ })).toHaveCount(0);
-  await expect(kokpit.getByRole('heading', { name: 'Karar', exact: true })).toBeVisible();
+  // Onayda bekleyen plan aynı şeritte açılır; karar düğmeleri oradadır, geri düğmesi kişinin planına döner.
+  await yayin.getByRole('list', { name: 'Onay bekleyen ve kayıtlı planlar' }).getByRole('button').click();
+  await expect(yayin.getByRole('heading', { name: 'ORN-Onay plani' })).toBeVisible();
+  await expect(yayin.getByText('Onay bekliyor', { exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-bekleyen-${bilgi.project.name}.png`, fullPage: true });
-  // Onaylayanın eylemi kartın altındadır: not alanı ve karar düğmeleri.
-  await kokpit.getByRole('heading', { name: 'Karar', exact: true }).scrollIntoViewIfNeeded();
-  await expect(kokpit.locator('[data-sekme="bekleyen"] .tc-pym-pa-karar .tc-pym-pa-dugmeler button').first()).toBeVisible();
-  await kokpit.locator('details.tc-pym-pa-ayrinti > summary').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `/tmp/tmiv2-ekran/kart-3335-bekleyen-karar-${bilgi.project.name}.png` });
-  await kokpit.locator('details.tc-pym-pa-ayrinti > summary').click();
-  await expect(kokpit.getByRole('heading', { name: 'Tezgâh başına değişen iş' })).toBeVisible();
-  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4838-bekleyen-${bilgi.project.name}.png`, fullPage: true });
+  await yayin.getByRole('button', { name: 'Planıma dön' }).click();
+  await expect(canliyaAl).toBeVisible();
   // Beklenen: 4 saat reddi (409) ve uydurma onay planının sunucuda olmayan ayrıntısı (404).
   expect(ag.hatalar.filter((h) => !/409|404 GET \/api\/plan(\/motor-ayarlari)?\?taslak=7$|404 \(Not Found\)/.test(h))).toEqual([]);
 });
@@ -809,7 +817,7 @@ test('Kokpit 3335-2b: Planla menüsünde geride kalanları yeniden planla; sayı
   await expect(menu).toHaveCount(0);
   await expect.poll(() => t.s.satirlar.map((x) => x.komut.tur)).toEqual(['yeniden-planla', 'diz']);
   expect(t.s.komutlar).toEqual([{ tur: 'yeniden-planla', isler: ['S1'] }]);
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   await kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button').click();
   await expect.poll(() => t.s.satirlar.length).toBe(0);
   expect(ag.hatalar).toEqual([]);
@@ -868,7 +876,7 @@ test('Kokpit 3335-2: Planla menüsü; plansızların hepsini planla taslağa yaz
   await expect(menu).toHaveCount(0);
   await expect.poll(() => t.s.satirlar.map((x) => x.komut.tur)).toEqual(['yeniden-planla', 'diz']);
   expect(t.s.komutlar).toEqual([{ tur: 'yeniden-planla', isler: ['S4'] }]);
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   await kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button').click();
   await expect.poll(() => t.s.satirlar.length).toBe(0);
 
@@ -1245,7 +1253,7 @@ test('Kokpit 3317-2: veri değişikliği satırında Etkisini gör, önce ve son
   expect(t.satirlar.map((x) => x.komut)).toEqual([{ tur: 'yeniden-planla', isler: ['S3'] }, { tur: 'diz', isler: ['S3'] }]);
   // Toplu düğme ortak planın bekleyenlerini sayar (2); not farkı söyler.
   await expect(liste).toContainText('1 veri değişikliği taslağınızda uygulandı, listede durmaz');
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toContainText('1 değişiklik · canlıya alınmadı');
+  await taslakVar(kokpit);
   await expect(kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button', { name: /Geri/ })).toBeEnabled();
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3317-2-uygulandi-${bilgi.project.name}.png`, fullPage: true });
@@ -1331,7 +1339,7 @@ test('Kokpit 3317-3: plan geride satırında Etkisini gör, önce ve sonra; Uygu
   await etki.getByRole('button', { name: 'Bu emri yeniden diz' }).click();
   await expect(ozet).toHaveText('Plan güncel');
   expect(t.satirlar.map((x) => x.komut)).toEqual([{ tur: 'yeniden-planla', isler: ['S1'] }, { tur: 'diz', isler: ['S1'] }]);
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toContainText('1 değişiklik · canlıya alınmadı');
+  await taslakVar(kokpit);
   await expect(kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button', { name: /Geri/ })).toBeEnabled();
   await tasma();
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3317-3-uygulandi-${bilgi.project.name}.png`, fullPage: true });
@@ -1933,7 +1941,6 @@ test('Kokpit 3282 1c: plan yönü üst şeritte, emrin yönü emir satırında; 
   const yonMenusu = kokpit.getByRole('menu', { name: 'Plan' });
   const panel = kokpit.getByRole('complementary', { name: 'Aparat, takım ve ölçü aleti kısıtı' });
   const yonEtkisi = panel.getByRole('region', { name: 'Ayarın etkisi' });
-  const taslakCubugu = kokpit.getByRole('region', { name: 'Değişiklikleriniz' });
   await expect(kokpit.getByRole('button', { name: /^Tüm plan:/ })).toHaveCount(0);
   await ustYon.click();
   await yonMenusu.getByRole('button', { name: 'Seçili sipariş ve plan ayarları' }).click();
@@ -1949,8 +1956,8 @@ test('Kokpit 3282 1c: plan yönü üst şeritte, emrin yönü emir satırında; 
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3282-yon-panel-${bilgi.project.name}.png` });
   expect(t.s.komutlar).toEqual([{ tur: 'ayar', ayar: { w: { yon: 'geri' }, param: {}, ac: [], kapat: [] }, ayrinti: 'Planlama yönü: İleri: hemen başla → Geri: teslimden geriye' }]);
-  // Etki beklerken ekranda tek birincil Uygula'dır: taslak çubuğundaki Canlıya al kapalıdır. Vazgeç komutu geri alır ve paneli kapatır.
-  await expect(taslakCubugu.getByRole('button', { name: 'Canlıya al' })).toBeDisabled();
+  // Etki beklerken ekranda tek birincil Uygula'dır: üst çubuktaki Canlıya al kapalıdır. Vazgeç komutu geri alır ve paneli kapatır.
+  await expect(kapi(kokpit)).toBeDisabled();
   await yonEtkisi.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(panel).toHaveCount(0);
   expect(t.s.satirlar).toEqual([]);
@@ -1965,12 +1972,12 @@ test('Kokpit 3282 1c: plan yönü üst şeritte, emrin yönü emir satırında; 
   await ustYon.click();
   await yonMenusu.getByRole('menuitemradio', { name: /Teslimden geriye/ }).click();
   await expect(yonEtkisi.getByRole('button', { name: 'Uygula' })).toBeVisible();
-  const canli = taslakCubugu.getByRole('button', { name: 'Canlıya al' });
+  const canli = kapi(kokpit);
   await expect(canli).toBeDisabled();
   await panel.getByRole('button', { name: 'Yönü kapat' }).click();
   await expect(panel).toHaveCount(0);
   await expect(canli).toBeEnabled();
-  await taslakCubugu.getByRole('button', { name: 'Geri al' }).click();
+  await kokpit.getByRole('group', { name: 'Geri ve İleri' }).getByRole('button', { name: /Geri/ }).click();
   await expect.poll(() => t.s.satirlar.length).toBe(0);
   t.s.komutlar.length = 0;
 
@@ -2031,7 +2038,7 @@ test('Kokpit 3282 2a-1: üst şeritteki Duruş ve mesai; tahtada çubuk; arıza 
   await expect(serit.locator('.tc-pyq-durus[data-plan="bakım"]')).toHaveCount(1);
   // Telefonda tahta yerine liste durur; çubuk görüntüde tahtalı genişliklerde görünsün.
   if (bilgi.project.name !== 'g360') await serit.locator('.tc-pyq-durus[data-plan="arıza"]').scrollIntoViewIfNeeded();
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3282-2a1-kapasite-sonra-${bilgi.project.name}.png` });
   expect(ag.hatalar).toEqual([]);
@@ -2129,7 +2136,7 @@ test('Kokpit 3335-3b: operasyon satırından adıma sorun bildir; uzama taslağa
   await expect(panel.locator('dl')).toContainText('19.10 Pzt 18:30');
   await expect(satir.locator('td[data-ad="Bitiş"]')).toContainText('19.10 Pzt 18:30');
   await expect(panel.getByLabel('Toplam kaç saat uzadı')).toBeVisible();
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3335-3b-sonra-${bilgi.project.name}.png` });
   await panel.getByRole('button', { name: 'Uzamayı kaldır' }).click();
@@ -2183,7 +2190,7 @@ test('Kokpit 3335-3c: adıma malzeme yok bildirilir; bekleme taslağa yazılır,
   // Adım beklemeden sonra başlar (21.10 08:00), ardılı o bitince (21.10 16:00).
   await expect(satir.locator('td[data-ad="Bitiş"]')).toContainText('21.10 Çar 16:00');
   await expect(kokpit.locator('[data-adim-satir="S1.a2"] td[data-ad="Bitiş"]')).toContainText('22.10 Per 00:00');
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/3335-3c-sonra-${bilgi.project.name}.png` });
   await panel.getByRole('button', { name: 'Bildirimi kaldır' }).click();
@@ -2335,9 +2342,10 @@ test('Kokpit 3414: planlama yolu; plansız siparişte Sistem önersin, sonuç c�
   await secenek.getByRole('button', { name: 'Taşı' }).first().click();
   await expect.poll(() => t.tasinan().length).toBe(1);
 
-  // 4. adım: onay sayfası açılır.
+  // 4. adım: canlıya alma şeridi açılır; Kokpit görünür kalır.
   await yol.getByRole('button', { name: 'Onaya geç' }).click();
-  await expect(kokpit).toHaveAttribute('data-sayfa', 'onay');
+  await expect(serit4838(kokpit)).toBeVisible();
+  await expect(page).toHaveURL(/[?&]sayfa=onay/);
   await tasma();
   await cek('4-onay');
   expect(ag.hatalar).toEqual([]);
@@ -2379,7 +2387,7 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   await s4.locator('.tc-pyq-ld-ayrinti').getByRole('button', { name: 'Planla' }).click();
   await expect.poll(() => t.s.komutlar.map((k) => k.tur)).toEqual(['yeniden-planla']);
   await expect(s4.getByRole('status')).toContainText(/1 operasyon planda\. Bitiş .+ erken\./);
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   await tasma();
   await cek('2-planlandi');
 
@@ -2473,7 +2481,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
   await elle.getByRole('button', { name: 'Yerleştir ve kilitle' }).click();
   await expect.poll(() => t.tasinan().length).toBe(1);
   expect(t.tasinan()[0]).toMatchObject({ tur: 'tasi', isId: 'S1.a2', tezgah: 'M3' });
-  await expect(kokpit.getByRole('region', { name: 'Değişiklikleriniz' })).toBeVisible();
+  await taslakVar(kokpit);
   await expect(s1.locator('[data-elle-ac="S1.a2"]')).toHaveCount(0);
   await expect(s1.locator('[data-elle-kilit="S1.a2"]')).toContainText('elle · kilitli');
   await tasma();
@@ -3633,9 +3641,9 @@ for (const buyukYazi of [false, true]) {
     const cek = async (adim: string) => { await page.waitForTimeout(600); await page.screenshot({ path: `/tmp/tmiv2-ekran/3529-${adim}-${ad}.png` }); };
     const ust = kokpit.locator('.tc-pyq-ust');
     const enCok = EN_COK_SATIR[proje] ?? 1;
-    // Değişiklik yok: Canlıya al ikincil, sayfada birincil düğme yok; uydurma planda engel yok, Engeller düğmesi çizilmez.
-    const canli = ust.getByRole('button', { name: /^Canlıya al/ });
-    await expect(canli).toBeVisible();
+    // Değişiklik yok: kapı canlı sürümü yazar ve ikincildir, sayfada birincil düğme yok; uydurma planda engel yok, Engeller düğmesi çizilmez.
+    const canli = kapi(kokpit);
+    await expect(canli).toHaveText('Canlı · sürüm 3');
     await expect(canli).not.toHaveClass(/tc-dugme-birincil/);
     await expect(page.locator('.tc-dugme-birincil:visible')).toHaveCount(0);
     await expect(ust.locator('.tc-pyq-engel-dugme')).toHaveCount(0);
@@ -3647,16 +3655,15 @@ for (const buyukYazi of [false, true]) {
     expect(bos).toBeLessThanOrEqual(enCok);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek('1-degisiklik-yok');
-    // Taslakta bir değişiklik: Canlıya al taslak çubuğuna geçer ve sayfanın tek birincil düğmesidir.
+    // Taslakta bir değişiklik: kapı Canlıya al ve sayıdır, sayfanın tek birincil düğmesidir.
     t.s.satirlar.push({ komut: { tur: 'tasi', isId: 'S2.a1', tezgah: 'M2', baslangic: 33 }, ne: 'tasi S2.a1', t: 0, hata: null });
     t.s.taslakSurumu += 1;
     await page.reload();
     await expect(kokpit).toBeVisible({ timeout: 20_000 });
     if (await karsilama.isVisible()) await karsilama.click();
-    const cubuk = kokpit.getByRole('region', { name: 'Değişiklikleriniz' });
-    await expect(cubuk.getByRole('button', { name: 'Canlıya al' })).toHaveClass(/tc-dugme-birincil/);
+    await expect(canli).toHaveText('Canlıya al · 1');
+    await expect(canli).toHaveClass(/tc-dugme-birincil/);
     await expect(page.locator('.tc-dugme-birincil:visible')).toHaveCount(1);
-    await expect(ust.getByRole('button', { name: /^Canlıya al/ })).toHaveCount(0);
     const taslakli = await ustSatirSayisi(kokpit);
     console.log(`3529 ${ad} degisiklik-var satir=${String(taslakli)}`);
     expect(taslakli).toBeLessThanOrEqual(enCok);

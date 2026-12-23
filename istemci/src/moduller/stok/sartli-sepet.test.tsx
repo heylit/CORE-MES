@@ -10,7 +10,7 @@ import { teslimEdilir } from './IstasyonSepetleri.tsx';
 import { useKartGonder } from './kart-gonder.ts';
 import { satirAnahtari } from './sepet-kalitesi.ts';
 import { RotayaGoreGonder } from './sepet-satirlari.tsx';
-import { json, sunucuKur } from './test-ortak.tsx';
+import { kontrolKutusu, kontrolSatirlari, json, onayla, sunucuKur } from './test-ortak.tsx';
 import { teslimsizEtiketlenir } from './uretim-etiketi.tsx';
 
 // 4762: aynı lotun serbest ve şartlı kabul edilmiş parçası iki ayrı satırdır; her satır kendi kalitesiyle gider. Veriler uydurmadır.
@@ -62,12 +62,16 @@ describe('sepette şartlı parça', () => {
     ac(<IstasyonSepetleri istasyonId={2} uretimEmriId={30} />);
     const gelen = await screen.findByRole('list', { name: 'Gelen' });
     fireEvent.click(within(gelen).getByRole('button', { name: 'Teslim al, 1' }));
+    expect(kontrolSatirlari(await kontrolKutusu())[0]!.slice(0, 1)).toEqual(['Deneme mil · Şartlı']);
+    await onayla();
     await waitFor(() => expect(govdeler(istekler, '/stok/teslim-kutusu/sepet/cek')).toHaveLength(1));
     fireEvent.click(within(gelen).getByRole('button', { name: 'Teslim al, 9' }));
+    await onayla();
     await waitFor(() => expect(govdeler(istekler, '/stok/teslim-kutusu/sepet/cek').map((g) => [g.miktar, g.kaliteDurumu])).toEqual([['1.000', 'sartli'], ['9.000', undefined]]));
     const cikan = within(screen.getByRole('list', { name: 'Çıkan' })).getAllByRole('listitem');
     for (const i of [1, 0]) {
       fireEvent.click(within(cikan[i]!).getByRole('button', { name: 'Etiket bas ve teslim et' }));
+      await onayla();
       await waitFor(() => expect(govdeler(istekler, '/stok/teslimler/gonder')).toHaveLength(2 - i));
     }
     expect(govdeler(istekler, '/stok/teslimler/gonder').map((g) => [g.miktar, g.kaliteDurumu])).toEqual([['1.000', 'sartli'], ['9.000', undefined]]);
@@ -86,6 +90,8 @@ describe('sepette şartlı parça', () => {
     const istekler = kur();
     ac(<RotayaGoreGonder istasyonId={2} satirlar={CEVAP.cikan} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rotaya göre gönder (2 satır)' }));
+    expect(kontrolSatirlari(await kontrolKutusu()).map((x) => x[0])).toEqual(['Deneme mil', 'Deneme mil · Şartlı']);
+    await onayla();
     await waitFor(() => expect(govdeler(istekler, '/stok/teslimler/gonder').map((g) => [g.miktar, g.kaliteDurumu])).toEqual([['9.000', undefined], ['1.000', 'sartli']]));
   });
 

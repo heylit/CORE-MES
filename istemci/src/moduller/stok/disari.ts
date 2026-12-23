@@ -7,7 +7,7 @@ import { useOturum } from '../../ortak/veri/oturum.ts';
 import { TESLIM_KUTUSU, isMalzemeleriAnahtari } from './is-malzeme-durumu.ts';
 import { birimliMiktar } from './gorunum.ts';
 import { teslimOkutIletisi } from './okut-akisi.ts';
-import { hataMetni } from './ortak.tsx';
+import { hataMetni, korumaliPost } from './ortak.tsx';
 import { paneliAc, type PanelIstemi } from './panel-olayi.ts';
 // Başlatırken girdi eksikse operatör ekranı Malzeme · Teslim panelini o malzemeyle açtırır (kart #1289); panel bu modüldedir.
 export const MALZEME_TESLIM_AC = 'tmi:malzeme-teslim-ac';
@@ -124,7 +124,7 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
     const alinanlar: Teslim[] = [];
     const hatalar: string[] = [];
     for (const t of buraya) {
-      try { await api.post(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); alinanlar.push(t); } catch (h) { hatalar.push(`${t.no}: ${hataMetni(h)}`); }
+      try { await korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); alinanlar.push(t); } catch (h) { hatalar.push(`${t.no}: ${hataMetni(h)}`); }
     }
     if (alinanlar.length > 0) void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
     const burada = istasyonId === null ? [] : (c.kartSatirlari ?? []).filter((x) => x.istasyonId === istasyonId).map((x) => x.malzemeId);
@@ -156,7 +156,7 @@ export function useTerminalKartOkutmasi(istasyonKodu: string | null): TerminalKa
       return { tur: 'ileti', metin, alindi: false };
     }
     if (c.eylem === 'teslim-al') {
-      try { await api.post(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); } catch (h) { return { tur: 'ileti', metin: `${t.no}: teslim alınamadı; iş açılmadı. ${hataMetni(h)}`, alindi: false }; }
+      try { await korumaliPost(`/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: t.miktar }); } catch (h) { return { tur: 'ileti', metin: `${t.no}: teslim alınamadı; iş açılmadı. ${hataMetni(h)}`, alindi: false }; }
       void istemci.invalidateQueries({ queryKey: TESLIM_KUTUSU });
     }
     const alinanMiktar = c.eylem === 'teslim-al' ? birimliMiktar(t.miktar, null) : null;

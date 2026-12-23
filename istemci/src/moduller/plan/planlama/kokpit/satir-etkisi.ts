@@ -67,7 +67,7 @@ export function useSatirEtkisi({ c, taslak, liste }: { c: PlanlamaCalismasi; tas
   return {
     id: durum.tur === 'duzen' ? null : acik?.id ?? null, durum, birlikte: acik?.birlikte ?? 0, butun: acik?.butun ?? false, gor, gorGeride,
     uygula: () => { if (durum.tur === 'etki') void uygula(durum.e); },
-    // Hata iletisi kapatılır: istek taslakta kaldıysa taslak çubuğundaki Geri ile alınır (ileti söyler).
+    // Hata iletisi kapatılır: istek taslakta kaldıysa üstteki Geri al ile alınır (ileti söyler).
     vazgec: () => { if (durum.tur === 'hata') { setDurum({ tur: 'duzen' }); setAcik(null); } else void vazgec(); },
     mesgul: taslak.mesgul || taslak.diziliyor,
   };

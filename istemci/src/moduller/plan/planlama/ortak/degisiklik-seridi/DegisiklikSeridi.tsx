@@ -6,7 +6,7 @@ import { canliBayatKaynagi, canliBayatMetni, canliBayatSatiri, seritListesi, ser
 
 const saat = (t: number): string => (t > 0 ? new Date(t).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
-// 1965 a: sayfanın en üstünde tek satır (yalnız söyleyecek bir şey varken); liste düğmeyle altında açılır. Uygulama ve ret Onay ve canlı sekmesindedir (755 a), burada yalnız görünür.
+// 1965 a: sayfanın en üstünde tek satır (yalnız söyleyecek bir şey varken); liste düğmeyle altında açılır. Uygulama ve ret Kokpit'in Canlıya al şeridindedir (755 a), burada yalnız görünür.
 // 2319: canli verilirse ve bayatsa canlı planın eskidiği ikinci satırda söylenir (yalnız işaret).
 export function DegisiklikSeridi({ calisma, dis, canli = null, bosGizle = false }: { calisma: PlanlamaCalismasi | null; dis: BekleyenDegisiklik | null; canli?: CanliBayatlik | null; bosGizle?: boolean }) {
   const [acik, setAcik] = useState(false);
@@ -63,7 +63,7 @@ export function DegisiklikSeridi({ calisma, dis, canli = null, bosGizle = false 
               {b.ayrinti !== '' && <span className="tc-py-ds-ayrinti">{b.ayrinti}</span>}
             </li>
           ))}
-          <li className="tc-py-ds-not">Değişiklikler Onay ve canlı sekmesinde plana uygulanır ya da reddedilir; başka sayfadan geleni yalnız uygulanır.</li>
+          <li className="tc-py-ds-not">Değişiklikler Canlıya al şeridinde plana uygulanır ya da reddedilir; başka sayfadan geleni yalnız uygulanır.</li>
         </ul>
       )}
     </section>

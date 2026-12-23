@@ -1514,6 +1514,8 @@ export const malzemeIstegi = z.object({
   yoldaKismi: z.object({ yolda: ondalikMetinSemasi, kalan: ondalikMetinSemasi }).nullable().optional(),
   // Soru 96 a: istek bir istasyondan istendiyse o istasyon (depoya düşmez); reddedildiyse nedeni.
   kaynakIstasyonId: z.number().int().nullable().optional(), kaynakIstasyonAd: z.string().nullable().optional(), redNedeni: z.string().nullable().optional(),
+  // 4843: isteğin emrinin numarası ve ürününün adı; istek listesinde ve teslim kutusunda gelir, emirsiz istekte ikisi de gelmez.
+  emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type MalzemeIstegi = z.output<typeof malzemeIstegi>;
 export const malzemeIstekleriSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(MALZEME_ISTEGI_DURUMLARI).optional() });
@@ -1674,6 +1676,8 @@ export const teslim = z.object({
   birAdet: z.number().positive().optional(),
   // 4698: parça olmayan malzemenin (yoldaki 40 kg çubuk) stok birimi; adetle izlenen kartta ve adede çevrilen parçada gelmez.
   birim: z.string().optional(),
+  // 4843: teslimin emrinin numarası ve ürününün adı; yalnız teslim kutusunda gelir, emirsiz teslimde ikisi de gelmez.
+  emirNo: z.string().optional(), urunAd: z.string().optional(),
 });
 export type Teslim = z.output<typeof teslim>;
 // 1229 a: parti seçilmeden gönderilen miktar aynı statüdeki partilere en eskiden bölünürse ilk kayıt `teslim`, kalanlar `ekTeslimler`'dedir.
@@ -1981,6 +1985,8 @@ export type UretimHazirligiCevabi = z.output<typeof uretimHazirligiCevabi>;
 export const isMalzemeleriCevabi = z.object({
   isler: z.array(z.object({
     uretimEmriId: z.number().int(), emirNo: z.string(), opNo: z.number().int(), adimAd: z.string(), calisiyor: z.boolean(), kalanAdet: z.number().int(),
+    // 4843: emrin ürününün adı; bilinmiyorsa gelmez.
+    urunAd: z.string().optional(),
     malzemeler: z.array(z.object({
       malzemeId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(),
       // Miktarların birimi (kartın birimi); bilinmiyorsa null.
@@ -2004,6 +2010,8 @@ export const isMalzemesiIsteGovdesi = z.object({
   istasyonId: kimlik, uretimEmriId: kimlik, opNo: z.number().int(), malzemeId: kimlik, kaynakKonumId: kimlik.nullable(),
   // İstasyondan alırken yalnız bu emrin (true) ya da yalnız emirsiz (false) partisi; null ikisi.
   buEmrin: z.boolean().nullable().prefault(null),
+  // 4843: kişinin onayladığı miktar; yazılacak miktar bu değilse sunucu yazmaz (409) ve ekran yenisini gösterir. Vermeyen istemcide denetlenmez.
+  beklenenMiktar: ondalikMetinSemasi.optional(),
   kaynakKimligi: z.string().trim().min(3).max(100),
   kartOnayi: z.boolean().optional(),
 });

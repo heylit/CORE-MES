@@ -59,7 +59,7 @@ export {
 } from './sorgular/uretim/sorgular.ts';
 export { type EmirParcaYeri, emirlerinParcaYerleri, URETIM_SAYIMI } from './sorgular/uretim/sorgular.ts';
 export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
-export { type AcikEksi, emrinAcikEksileri, type LotsuzUrun, emrinLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
+export { type AcikEksi, emrinAcikEksileri, type LotsuzCikis, type LotsuzUrun, emrinLotsuzCikislari, emrinEksiYerleri, satirdakiOtekiNetler, kilitBeklemesiniSinirla, elleCikanlar, type ElleCikan, ileriGidenler, type IleriGidenIstegi, emrinLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
 export { emirlerinKullanilamayani } from './sorgular/uretim/sorgular.ts';
 export { kollarinAldigi, konumdakiEmirSerbesti, LOT_REDDI, LOT_REDDI_KALKTI, lotReddiKalanlari, lotReddiNetleri } from './sorgular/lot-reddi/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.

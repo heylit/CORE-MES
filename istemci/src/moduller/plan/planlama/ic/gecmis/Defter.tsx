@@ -7,7 +7,7 @@ import { DEFTER_OLAY_ADI, defterNe, izZamani } from './kurallar.ts';
 
 // Değişiklik defteri (2129-2 b): planı etkileyen her değişiklik, uygulanması ya da reddi (gerekçesiyle), kişi ve zamanıyla. Satırı sunucu
 // çalışma yazmasında yazar; ekran yalnız okur, en yeni önde, sayfa sayfa.
-// Defter işi emrin kimliğiyle saklar; ekranda onay sayfasındaki gibi emrin adı yazılır. Çalışmada artık olmayan emirde kimlik kalır.
+// Defter işi emrin kimliğiyle saklar; ekranda canlıya alma şeridindeki gibi emrin adı yazılır. Çalışmada artık olmayan emirde kimlik kalır.
 const sutunlar = (ad: (id: string) => string): readonly Sutun<DefterSatiri>[] => [
   { anahtar: 'zaman', baslik: 'Zaman', hucre: (x) => <span className="mono">{izZamani(Date.parse(x.zaman))}</span>, kirilmaz: true },
   { anahtar: 'kisi', baslik: 'Kişi', hucre: (x) => x.kisi ?? '—' },

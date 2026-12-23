@@ -6,12 +6,19 @@ import { useEmirNo } from '../../ortak/emir-no.ts';
 import { altEkranAdresi, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { kisitAdi, saatYaz, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
+import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaSaati, kaydirmaIsleri, kapaliListeFarkli, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
 import { gonderHataIletisi } from './gonder.ts';
 
-// 3669: onay sayfasında gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
+// 3669: canlıya alma şeridinde gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
 // de öyle). Uyarı kartı: sunucunun yazacağı yerleşimde sıraya aykırı adım varsa gönderilmeden önce söyler; kilitli adım için kaydırma önerir
 // (Kokpit'in taşıma komutuyla, Geri al ile döner). Saatlerin yanında hangisinin Kokpit, hangisinin canlıya alınınca olacak saat olduğu yazılır.
+// Kişinin taslağı varken kilit düzeltmeleri de taslağa yazılır: ortak plan karar düğmesine kadar değişmez (4838).
+export interface TaslakKilitleri {
+  tasi: (isler: readonly { isId: string; tezgah: string; baslangic: number }[]) => Promise<boolean>;
+  // Emrin başlamamış işlerinin kilidini kaldırıp emri yeniden dizer.
+  kaldir: (emirId: string) => Promise<boolean>;
+  geriAl: (adim: number) => Promise<boolean>;
+}
 const GORUNEN_KISIT = 2;
 const ILK_IHLAL = 5;
 const YER_DEGISMEDI = "Hiçbir adımın yeri değişmedi, plan aynı; Kokpit'te elle taşıyın.";
@@ -103,7 +110,7 @@ function Oneri({ oneri, yaklasik = false }: { oneri: NonNullable<CanliyaAlOnizle
 
 // 3793-2 (madde 8): kilitli adım canlıda yerinde kalan işle üst üste. Düğme kendiliğinden bir şey yapmaz; onay penceresi ne olacağını söyler.
 // Taşıma Kokpit'in taşıma komutuyla gider (kilitli kalır, ardılları gerekiyorsa itilir), kaldırma kayıtlı çalışmada tek adımdır; ikisi de Geri al ile döner.
-function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; x: KilitCakismasi; emirNo: (id: string) => string }) {
+function KilitCakismasiKarti({ o, c, x, emirNo, taslak }: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; x: KilitCakismasi; emirNo: (id: string) => string; taslak: TaslakKilitleri | null }) {
   const { bildir } = useBildirim();
   const [onay, setOnay] = useState<'tasi' | 'kaldir' | null>(null);
   const [gidiyor, setGidiyor] = useState(false);
@@ -117,6 +124,11 @@ function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri;
   const tasi = async (): Promise<void> => {
     if (komut === null || isi === null) return;
     setGidiyor(true);
+    if (taslak !== null) {
+      if (await taslak.tasi([{ isId: isi.k, tezgah: isi.tezgah, baslangic: isi.S }])) setYapildi(`${ad} ${saat} saatine taşındı ve kilitli; sıra denetimi yeniden yapılıyor.`);
+      setGidiyor(false);
+      return;
+    }
     try {
       const { degisti, not } = await kilitleriKaydir(komut, c, [isi], 'Kilit çakışan işin arkasına alındı');
       if (!degisti) { bildir('bilgi', `${YER_DEGISMEDI}${not}`); o.yenile(); return; }
@@ -125,12 +137,19 @@ function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri;
       o.yenile();
     } catch (h) { bildir('hata', gonderHataIletisi(h)); } finally { setGidiyor(false); }
   };
-  const kaldir = (): void => {
+  const kaldir = async (): Promise<void> => {
     if (komut === null || isi === null) return;
+    if (taslak !== null) {
+      setGidiyor(true);
+      if (await taslak.kaldir(isi.k.slice(0, isi.k.lastIndexOf('.')))) setYapildi(`${x.emirNo} kilitleri kaldırıldı ve emir yeniden dizildi; sıra denetimi yeniden yapılıyor.`);
+      setGidiyor(false);
+      return;
+    }
     if (kilidiKaldir(komut, isi.k, ad)) { setYapildi(`${ad} kilidi kaldırıldı; plan yeniden dizilince sıra denetimi yapılır.`); bildir('tamam', `${ad} kilidi kaldırıldı; Geri al ile döner.`); }
     else bildir('hata', 'Kilit kaldırılamadı; plan bu arada değişti.');
   };
-  const geriAl = (): void => {
+  const geriAl = async (): Promise<void> => {
+    if (taslak !== null) { if (await taslak.geriAl(1)) setYapildi(null); return; }
     if (komut?.geriAl()) { setYapildi(null); bildir('tamam', 'Geri alındı.'); } else bildir('hata', 'Geri alınamadı; plan bu arada değişti.');
   };
   return (
@@ -149,7 +168,7 @@ function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri;
       ) : (
         <p className="tc-pym-pa-kucuk" role="status">
           <Simge ad="check" boyut="k" />{` ${yapildi} `}
-          {komut?.geriAlinabilir() === true && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={geriAl}><Simge ad="back" boyut="k" />Geri al</button>}
+          {(taslak !== null || komut?.geriAlinabilir() === true) && <button type="button" className="tc-dugme tc-pym-kucuk" disabled={gidiyor} onClick={() => { void geriAl(); }}><Simge ad="back" boyut="k" />Geri al</button>}
         </p>
       )}
       <OnayPenceresi
@@ -157,19 +176,19 @@ function KilitCakismasiKarti({ o, c, x, emirNo }: { o: PlanlamaEkranOzellikleri;
         baslik={onay === 'kaldir' ? `${ad} kilidini kaldır?` : `${adimAdi(x)}'i ${saat} saatine taşı ve kilitli tut?`}
         onayMetni={onay === 'kaldir' ? 'Kilidi kaldır' : 'Taşı'}
         vazgec={() => { setOnay(null); }}
-        onayla={() => { const n = onay; setOnay(null); if (n === 'kaldir') kaldir(); else void tasi(); }}
+        onayla={() => { const n = onay; setOnay(null); void (n === 'kaldir' ? kaldir() : tasi()); }}
       >
         <ul className="tc-pym-pa-oneri">
-          <li>Kokpit çalışmasına yazılır; Geri al ile döner.</li>
-          <li>Sıra denetimi yeniden yapılır; canlıya alma ayrıca onaylanır.</li>
-          <li>{onay === 'kaldir' ? `${adimAdi(x)} plan yeniden dizilince motorun bulduğu yere gider.` : `${adimAdi(x)}'in ardılları gerekiyorsa arkasına itilir.`}</li>
+          <li>{taslak === null ? 'Ortak plana yazılır; Geri al ile döner.' : 'Değişikliklerinize yazılır; Geri al ile döner.'}</li>
+          <li>Sıra denetimi yeniden yapılır; canlı plan değişmez.</li>
+          <li>{onay === 'kaldir' ? taslak === null ? `${adimAdi(x)} plan yeniden dizilince motorun bulduğu yere gider.` : `${x.emirNo} emrinin başlamamış işlerindeki bütün elle kilitler kalkar, emir yeniden dizilir.` : `${adimAdi(x)}'in ardılları gerekiyorsa arkasına itilir.`}</li>
         </ul>
       </OnayPenceresi>
     </div>
   );
 }
 
-export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; p: OkunanPlan | null; durum: OnizlemeDurumu; yenidenDene: () => void; etkin?: boolean }) {
+export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true, taslak = null }: { taslak?: TaslakKilitleri | null; o: PlanlamaEkranOzellikleri; c: PlanlamaCalismasi; p: OkunanPlan | null; durum: OnizlemeDurumu; yenidenDene: () => void; etkin?: boolean }) {
   const { bildir } = useBildirim();
   const [gidiyor, setGidiyor] = useState(false);
   const [kaydirilan, setKaydirilan] = useState<NonNullable<CanliyaAlOnizlemesiCevabi['oneri']> | null>(null);
@@ -195,10 +214,17 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
     planOnce.current = p;
     setKomsuSabit(null);
     setKilitOnce(Object.fromEntries(Object.entries(c.locks).flatMap(([k, x]) => (typeof (x as { S?: unknown } | null)?.S === 'number' ? [[k, (x as { S: number }).S]] : []))));
+    const simdi = simdiSaati(c, Date.now());
+    if (taslak !== null) {
+      if (await taslak.tasi(isler.map((i) => ({ isId: i.k, tezgah: i.tezgah, baslangic: kaydirmaSaati(i.S, simdi) })))) setKaydirilan(yazilanOneri(oneri, isler, simdi));
+      else setKaydirmaSonucu(null);
+      setGidiyor(false);
+      return;
+    }
     try {
       const { degisti, not } = await kilitleriKaydir(komut, c, isler, 'Kilitli adımlar kaydırıldı');
       if (!degisti) { bildir('bilgi', `${YER_DEGISMEDI}${not}`); setKaydirmaSonucu(null); o.yenile(); return; }
-      setKaydirilan(yazilanOneri(oneri, isler, simdiSaati(c, Date.now())));
+      setKaydirilan(yazilanOneri(oneri, isler, simdi));
       bildir('tamam', `Kilitli adımlar kaydırıldı; plan yeniden diziliyor.${not}`);
       o.yenile();
     } catch (h) { bildir('hata', gonderHataIletisi(h)); setKaydirmaSonucu(null); } finally { setGidiyor(false); }
@@ -208,7 +234,8 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
     setKomsuSabit(komsuKilitKaymalari(kilitOnce, c.locks, new Set(kaydirilan.adimlar.flatMap((a) => (a.k === null ? [] : [a.k])))));
   }, [kaydirilan, komsuSabit, p, kilitOnce, c.locks]);
   const komsular = komsuSabit ?? [];
-  const geriAl = (): void => {
+  const geriAl = async (): Promise<void> => {
+    if (taslak !== null) { if (await taslak.geriAl(kaydirilan?.adimlar.length ?? 0)) { setKaydirilan(null); setKomsuSabit(null); } return; }
     if (komut?.geriAl()) { setKaydirilan(null); setKomsuSabit(null); bildir('tamam', 'Kaydırma geri alındı.'); } else bildir('hata', 'Geri alınamadı; plan bu arada değişti.');
   };
   // Plan veriden eskiyse denetim istenmez (etkin değil): sonsuz "yapılıyor" yerine nedeni ve çıkışı söylenir (v2 "eski" durumu).
@@ -216,7 +243,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
     return (
       <section className="tc-pym-pa-bolum tc-pym-pa-onizleme" aria-label="Sıra denetimi">
         <KapaliKisitSatiri c={c} sunucu={null} />
-        <p className="tc-pym-pa-kucuk" role="status"><Simge ad="alert" boyut="k" />{" Plan güncel değil; sıra denetimi plan güncellenince yapılır. Önce Kokpit'te planı güncelleyin."}</p>
+        <p className="tc-pym-pa-kucuk" role="status"><Simge ad="alert" boyut="k" />{" Plan güncel değil; sıra denetimi plan güncellenince yapılır."}</p>
       </section>
     );
   }
@@ -225,7 +252,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
   return (
     <section className="tc-pym-pa-bolum tc-pym-pa-onizleme" aria-label="Sıra denetimi" aria-busy={eski}>
       <KapaliKisitSatiri c={c} sunucu={veri?.kapali ?? null} />
-      {durum.tur === 'hata' && durum.kilit !== null && <KilitCakismasiKarti key={durum.ileti} o={o} c={c} x={durum.kilit} emirNo={emirNo} />}
+      {durum.tur === 'hata' && durum.kilit !== null && <KilitCakismasiKarti key={durum.ileti} o={o} c={c} x={durum.kilit} emirNo={emirNo} taslak={taslak} />}
       {durum.tur === 'hata' && durum.kilit === null && (
         <p className="tc-pym-pa-kucuk" role="status">
           <Simge ad="alert" boyut="k" />{` Sıra denetimi alınamadı: ${durum.ileti}. Düğmeler denetim yapılana kadar kapalı. `}
@@ -267,7 +294,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
           <strong><Simge ad="check" boyut="k" />{' Kilitli adımlar kaydırıldı'}</strong>
           <Oneri oneri={kaydirilan} yaklasik />
           <KomsuKilitler komsular={komsular} D={c.D} emirNo={emirNo} />
-          {komut?.geriAlinabilir() === true && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={geriAl}><Simge ad="back" boyut="k" />Geri al</button>}
+          {(taslak !== null || komut?.geriAlinabilir() === true) && <button type="button" className="tc-dugme tc-pym-kucuk" disabled={gidiyor} onClick={() => { void geriAl(); }}><Simge ad="back" boyut="k" />Geri al</button>}
         </div>
       )}
     </section>

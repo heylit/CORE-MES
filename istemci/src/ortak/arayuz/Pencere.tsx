@@ -68,6 +68,8 @@ export function Pencere({ acik, kapat, baslik, tur = 'orta', genis = false, ust,
     if (typeof window.matchMedia !== 'function' || !window.matchMedia(TELEFON).matches) return;
     const hedef = o.target instanceof Element ? o.target : null;
     if (!hedef?.closest('.tc-pencere-tutamak, .tc-pencere-ust') || hedef.closest(ETKILESIMLI)) return;
+    // Bu pencereden açılan pencerenin olayı da buraya kabarır; çekilen odur, alttaki yerinde kalır.
+    if (hedef.closest('.tc-pencere') !== o.currentTarget) return;
     cekis.current = { y0: o.clientY, t0: o.timeStamp, dy: 0, kimlik: o.pointerId };
     o.currentTarget.setPointerCapture?.(o.pointerId);
   };

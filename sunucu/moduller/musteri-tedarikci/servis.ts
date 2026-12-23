@@ -201,10 +201,24 @@ export async function firmaEkle(db: Db, kullanici: Kullanici, govde: FirmaKimlig
   const k = { ...govde, musteriSinifi: musteriSinifiTuru(govde.tur, govde.musteriSinifi) };
   kimligiDenetle(k);
   if (k.kod === null || k.kod.trim() === '') k.kod = await firmaKoduVer(db, k.tur);
-  const firma = await kisitKorumali(FIRMA_KISITLARI, () => sorgular.firmaEkle(db, k, kullanici.id));
+  const firma = await firmaKaydet(db, k, kullanici.id);
   if (!firma) throw new Error('Firma eklenemedi.');
   await firmaDegistiBildir(db, { firmaId: firma.id, kaldirilanAdresId: null, kisiId: kullanici.id });
   return firma;
+}
+
+// Kısaltma yazılmadıysa veritabanı önerir; öneri başka işlemin henüz bitmemiş kaydını göremez, aynısını seçip tekil kısıta takılabilir.
+// Kişinin yazmadığı kısaltma için ret gösterilmez: öteki kayıt işlenmiştir, yeni denemede öneri sıradaki boş kısaltmayı verir.
+// Her turda yarışanlardan en az biri kaydolur; sınır aynı anda aynı adla açılan firma sayısından büyük tutulur.
+const KISALTMA_DENEMESI = 20;
+async function firmaKaydet(db: Db, k: FirmaKimligi, kisiId: number): Promise<Firma | null> {
+  const kaydet = (): Promise<Firma | null> => kisitKorumali(FIRMA_KISITLARI, () => sorgular.firmaEkle(db, k, kisiId));
+  if ((k.kisaltma ?? null) !== null) return kaydet();
+  for (let i = 1; ; i += 1) {
+    const r = await kayitNoktasi(db, kaydet);
+    if (r.tamam) return r.deger;
+    if (r.hata.kod !== 'CAKISMA' || r.hata.alan !== 'kisaltma' || i === KISALTMA_DENEMESI) throw r.hata;
+  }
 }
 
 // Kart 1936: kodu boş gelen yeni firmaya kod ayardaki kalıptan verilir; elle yazılan kod olduğu gibi kalır.

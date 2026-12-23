@@ -31,7 +31,15 @@ type IsMalzemesi = IsMalzemeleriCevabi['isler'][number]['malzemeler'][number];
 export const eldekiMalzeme = (m: Pick<IsMalzemesi, 'istasyonda' | 'emreVerilen'>): number => Number(m.istasyonda) + Number(m.emreVerilen ?? '0');
 export const malzemeYetiyor = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): boolean => Number(m.gereken) <= eldekiMalzeme(m) + 1e-9;
 
-const acikIstek = (d: string): boolean => d !== 'teslim' && d !== 'iptal';
+// Sunucunun yazacağı miktarlar (isMalzemesiIste): istek eksik kadardır; başka yerden alma oradaki kadarla sınırlıdır.
+export const isteMiktari = (m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen'>): string =>
+  (Math.max(0, Math.round((Number(m.gereken) - eldekiMalzeme(m)) * 1000)) / 1000).toFixed(3);
+export function yerdenAlinacak(m: Pick<IsMalzemesi, 'gereken' | 'istasyonda' | 'emreVerilen' | 'yerler'>, konumId: number, buEmrin: boolean | null): string {
+  const orada = m.yerler.filter((y) => y.konumId === konumId && (buEmrin === null || y.buEmrin === buEmrin)).reduce((t, y) => t + Number(y.miktar), 0);
+  return Math.min(Number(isteMiktari(m)), Math.round(orada * 1000) / 1000).toFixed(3);
+}
+
+export const acikIstek = (d: string): boolean => d !== 'teslim' && d !== 'iptal';
 
 export function isMalzemeDurumu(c: IsMalzemeleriCevabi, gelenler: readonly Teslim[], istasyonId: number, uretimEmriId: number): IsMalzemeDurumu {
   const isler = c.isler.filter((x) => x.uretimEmriId === uretimEmriId);

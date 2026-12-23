@@ -86,6 +86,19 @@ describe('pencere kayması ve aşağı çekme (kart 2090, kararlar 2081-11 ve 12
     expect(kapat).toHaveBeenCalledTimes(1);
   });
 
+  it('pencerenin içinden açılan pencere çekilince yalnız o kapanır, alttaki yerinde kalır', () => {
+    ortam(true);
+    const [alttaki, ustteki] = [vi.fn(), vi.fn()];
+    render(<Pencere acik kapat={alttaki} baslik="Alttaki"><Pencere acik kapat={ustteki} baslik="Üstteki"><p>içerik</p></Pencere></Pencere>);
+    const baslik = screen.getByRole('heading', { name: 'Üstteki' });
+    isaret(baslik, 'pointerDown', 100);
+    isaret(baslik, 'pointerMove', 300);
+    expect(screen.getByRole('dialog', { name: 'Alttaki' }).hasAttribute('data-cekiliyor')).toBe(false);
+    isaret(baslik, 'pointerUp', 300);
+    expect(ustteki).toHaveBeenCalledTimes(1);
+    expect(alttaki).not.toHaveBeenCalled();
+  });
+
   it('düğmeden başlayan çekiş, masaüstü ve kapatılmış etki pencereyi çekmez', () => {
     const kapat = vi.fn();
     ortam(true);

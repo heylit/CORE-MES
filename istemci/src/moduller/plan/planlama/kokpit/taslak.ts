@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  DegerlendirmeCevabi, DegerlendirmeIstegi, TaslakCevabi, TaslakKomutu, TaslakUygulaCevabi,
+  DegerlendirmeCevabi, DegerlendirmeIstegi, TaslakCevabi, TaslakKomutu,
 } from '#paylasilan/sozlesme/planlama.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -11,7 +11,7 @@ import type { PlanlamaCalismasi } from '../tipler.ts';
 import { AYAR_ALANLARI, GENEL_KISITLAR, KAYNAK_KISITLARI, KIP_ANAHTARI, alanDegeri, ayarTaslagi, type AyarTaslagi } from '../ayarlar/alanlar.ts';
 
 // Kişinin taslağı (3282 1d-2b). Kokpit'te planlayanın kararları (taşı, plana al, ayar, emrin yönü) sunucudaki taslağa komut olarak yazılır;
-// ortak çalışma "Plana yaz"a kadar değişmez, başkasının yazması taslağı bozmaz. Komuttan sonra plan taslağın görünümünde yeniden dizilir
+// ortak çalışma "Canlıya al" ya da "Onaya gönder"e kadar değişmez, başkasının yazması taslağı bozmaz. Komuttan sonra plan taslağın görünümünde yeniden dizilir
 // (değerlendirme sunucuda, sonuç yalnız sunucudan taslağa yazılır). Görünüm her okumada güncel ortak çalışmaya komutlar oynatılarak kurulur.
 
 export interface TaslakUcu {
@@ -73,11 +73,12 @@ export interface TaslakYazici {
   dizmeyiYaz: (is: string) => Promise<boolean>;
   // ileriye: geri alınan değişiklik İleri ile yeniden yapılabilsin (kişinin Geri'si); etki önizlemesinin ve turun geri alması saklanmaz.
   geriAl: (dizme?: boolean, ileriye?: boolean) => Promise<boolean>;
-  // İleri (3365): son geri alınan değişikliği taslağa yeniden yazar. Yeni değişiklik, Vazgeç ve plana yazma ileri listesini boşaltır.
+  // İleri (3365): son geri alınan değişikliği taslağa yeniden yazar. Yeni değişiklik, Değişiklikleri sil ve seçim ileri listesini boşaltır.
   ileriAl: () => Promise<boolean>;
   ileriAdim: number;
   vazgec: () => Promise<boolean>;
-  uygula: (secimler?: Record<string, 'benim' | 'onun'>) => Promise<TaslakUygulaCevabi | null>;
+  // Araya giren değişikliğin seçimini taslağa yazar ve planı yeniden dizer; ortak plan değişmez.
+  secimYaz: (secimler: Record<string, 'benim' | 'onun'>, calismaSurumu: number) => Promise<boolean>;
   yenile: () => void;
 }
 
@@ -182,13 +183,15 @@ export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u
     return r !== null;
   }, [calis, u, koy, ileriKur]);
 
-  const uygula = useCallback(async (secimler?: Record<string, 'benim' | 'onun'>): Promise<TaslakUygulaCevabi | null> => {
-    const r = await calis(() => u.post<TaslakUygulaCevabi>(`${YOL}/uygula`, { taslakSurumu: surum(), ...(secimler ? { secimler } : {}) }), 'Plana yazılamadı');
-    if (r?.durum === 'uygulandi') { oku(); ileriKur([]); }
-    return r;
-  }, [calis, u, oku, ileriKur]);
+  const secimYaz = useCallback(async (secimler: Record<string, 'benim' | 'onun'>, calismaSurumu: number): Promise<boolean> => {
+    const r = await calis(() => u.post<TaslakCevabi>(`${YOL}/secim`, { taslakSurumu: surum(), calismaSurumu, secimler }), 'Seçiminiz yazılamadı');
+    if (r === null) return false;
+    koy(r); ileriKur([]);
+    await diz();
+    return true;
+  }, [calis, u, koy, diz, ileriKur]);
 
-  return { cevap, mesgul, diziliyor, hata, yaz, diz, dizIsler, degerlendir, dizmeyiYaz, geriAl, ileriAl, ileriAdim, vazgec, uygula, yenile: oku };
+  return { cevap, mesgul, diziliyor, hata, yaz, diz, dizIsler, degerlendir, dizmeyiYaz, geriAl, ileriAl, ileriAdim, vazgec, secimYaz, yenile: oku };
 }
 
 // Son n değişikliği sırayla geri alır; plan yalnız sonuncudan sonra yeniden dizilir. Biri geri alınamazsa durur.

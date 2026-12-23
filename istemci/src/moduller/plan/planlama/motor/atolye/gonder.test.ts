@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiHatasi } from '../../../../../ortak/veri/api.ts';
 import type { CalismaKomutu } from '../../kayit.ts';
-import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiGonder, canliDegistiIletisi, GonderHatasi, gonderHataIletisi, gonderOzeti, senaryoHataIletisi, soruEki, SURUM_ESKIDI, taslakAdi } from './gonder.ts';
+import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiGonder as gonderHam, canliDegistiIletisi, GonderHatasi, gonderHataIletisi, gonderOzeti, ESKI_LISTE, senaryoHataIletisi, SURUM_ESKIDI, taslakAdi } from './gonder.ts';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -19,11 +19,15 @@ const sunucu = (ret: Record<string, ApiHatasi> = {}) => vi.spyOn(api, 'post').mo
   return Promise.resolve(TASLAK);
 }) as never);
 
+const G = { calismaSurumu: 8, taslakSurumu: null, planSurumu: 3 };
+// Seçim istemeyen göndermenin sonucu.
+const calismayiGonder = async (a: Parameters<typeof gonderHam>[0]) => { const r = await gonderHam(a); if (r.tur !== 'gonderildi') throw new Error('seçim beklenmiyordu'); return r.sonuc; };
+
 describe('calismayiGonder', () => {
   it('önce kaydeder, kayıtlı sürümle tek komutta onaya gönderir; canlıya almaz', async () => {
     const post = sunucu();
     const k = komut(8);
-    const g = await calismayiGonder({ komut: k, ad: 'Onay 25.10 Cum · Ayşe', not: 'acil', planSurumu: 3, hedef: 'onay' });
+    const g = await calismayiGonder({ komut: k, ad: 'Onay 25.10 Cum · Ayşe', not: 'acil', gorulen: G, hedef: 'onay' });
     expect(k.kaydet).toHaveBeenCalledOnce();
     expect(post.mock.calls.map((x) => x.slice(0, 2))).toEqual([[ONAY, { ad: 'Onay 25.10 Cum · Ayşe', calismaSurumu: 8, planSurumu: 3, not: 'acil' }]]);
     expect(g).toMatchObject({ taslak: 12, yazilan: 5, atlanan: 1, yazilamaz: ['A-1 / 10'] });
@@ -33,55 +37,65 @@ describe('calismayiGonder', () => {
 
   it('kaydedilemezse sunucuya gitmez', async () => {
     const post = sunucu();
-    await expect(calismayiGonder({ komut: komut(null), ad: 'x', not: null, planSurumu: null, hedef: 'onay' })).rejects.toThrow(/çalışma kaydedilemedi/);
+    await expect(calismayiGonder({ komut: komut(null), ad: 'x', not: null, gorulen: G, hedef: 'onay' })).rejects.toThrow(/çalışma kaydedilemedi/);
     expect(post).not.toHaveBeenCalled();
   });
 
   it('sunucu reddederse (yetki, çalışma arada değişti) iletisi gösterilir; başka istek gitmez', async () => {
     const post = sunucu({ [ONAY]: new ApiHatasi(403, { kod: 'YETKI_YOK', mesaj: 'Bu işlem için yetkiniz yok.' }) });
-    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'onay' }).catch((e: unknown) => e);
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'onay' }).catch((e: unknown) => e);
     expect(gonderHataIletisi(h)).toBe('Plan onaya gönderilemedi: Bu işlem için yetkiniz yok.');
     expect(yollar(post)).toEqual([ONAY]);
   });
 
   it('Onayla ve canlıya al: tek komut; gerekçe verilmediyse boş gider', async () => {
     const post = sunucu();
-    const g = await calismayiGonder({ komut: komut(8), ad: 'x', not: 'n', planSurumu: 3, hedef: 'canli' });
+    const g = await calismayiGonder({ komut: komut(8), ad: 'x', not: 'n', gorulen: G, hedef: 'canli' });
     expect(post.mock.calls.map((x) => x.slice(0, 2))).toEqual([[CANLI, { ad: 'x', calismaSurumu: 8, planSurumu: 3, not: 'n', dortSaatGerekcesi: null }]]);
     expect(g.senaryolar?.senaryolar[0]?.durum).toBe('canliya_alindi');
   });
 
   it('canlıya alma reddedilirse (dört göz) hiçbir şey yazılmaz; ileti planın onaya da gitmediğini söyler', async () => {
     const post = sunucu({ [CANLI]: new ApiHatasi(422, { kod: 'GECERSIZ', mesaj: 'Kendi gönderdiğiniz planı canlıya alamazsınız.' }) });
-    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli' }).catch((e: unknown) => e);
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
     expect(gonderHataIletisi(h)).toBe('Plan canlıya alınamadı, onaya da gönderilmedi: Kendi gönderdiğiniz planı canlıya alamazsınız.');
-    expect((h as GonderHatasi).gerekceIster).toBe(false);
-    expect((h as GonderHatasi).canliDegisti).toBe(false);
+    expect((h as GonderHatasi).engel).toBeNull();
     expect(yollar(post)).toEqual([CANLI]);
   });
 
-  it('2311 S1: "canlı değişti" reddi soruyu taşır; onaylanınca komut okunan canlı sürüm olmadan yeniden gider', async () => {
-    sunucu({ [CANLI]: new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Canlı plan değişti.', ayrinti: { neden: 'canli-degisti', tabanSurumu: 3, canliSurumu: 4 } }) });
-    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli' }).catch((e: unknown) => e);
-    expect((h as GonderHatasi).canliDegisti).toBe(true);
-    expect((h as GonderHatasi).gerekceIster).toBe(false);
-    vi.restoreAllMocks();
-    const kabul = sunucu();
-    await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli', canliKabul: true });
-    expect(kabul.mock.calls[0]?.[1]).toEqual({ ad: 'x', calismaSurumu: 8, not: null, dortSaatGerekcesi: null });
+  it('taslak varsa sürümü de gider; kayıt görülen çalışma sürümünden ilerlediyse komut gitmez', async () => {
+    const post = sunucu();
+    await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: { ...G, taslakSurumu: 12 }, hedef: 'canli' });
+    expect(post.mock.calls[0]?.[1]).toEqual({ ad: 'x', calismaSurumu: 8, taslak: { surum: 12 }, planSurumu: 3, not: null, dortSaatGerekcesi: null });
+    post.mockClear();
+    const h = await gonderHam({ komut: komut(9), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
+    expect((h as GonderHatasi).engel).toBe('eski');
+    expect(gonderHataIletisi(h)).toBe(ESKI_LISTE);
+    expect(post).not.toHaveBeenCalled();
   });
 
-  it('2311 S1: eski sürüm döner ve canlı ilerlemişse soru sorulur; canlı aynıysa düz hata kalır', async () => {
+  it('sunucu seçim isterse gönderilmiş sayılmaz', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({ durum: 'secim', catismalar: [] } as never);
+    expect(await gonderHam({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' })).toEqual({ tur: 'secim' });
+  });
+
+  it('2311 S1: "canlı değişti" reddi ekrana engel olarak gelir', async () => {
+    sunucu({ [CANLI]: new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Canlı plan değişti.', ayrinti: { neden: 'canli-degisti', tabanSurumu: 3, canliSurumu: 4 } }) });
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
+    expect((h as GonderHatasi).engel).toBe('canli-degisti');
+  });
+
+  it('2311 S1: eski sürüm döner ve canlı ilerlemişse engel canlının değiştiğidir; canlı aynıysa liste eskimiştir', async () => {
     const eski = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Bu kayıt siz açtıktan sonra değiştirildi.', ayrinti: { neden: 'eski-surum' } });
     sunucu({ [ONAY]: eski });
     const get = vi.spyOn(api, 'get').mockResolvedValue({ planSurumu: 4, sonCanliyaAlma: { zaman: '2026-11-08T09:00:00Z', kisi: 'Deneme B' } } as never);
-    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'onay' }).catch((e: unknown) => e);
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'onay' }).catch((e: unknown) => e);
     expect(get).toHaveBeenCalledWith('/plan/surum');
-    expect((h as GonderHatasi).canliDegisti).toBe(true);
+    expect((h as GonderHatasi).engel).toBe('canli-degisti');
     get.mockResolvedValue({ planSurumu: 3, sonCanliyaAlma: null } as never);
-    const d = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'onay' }).catch((e: unknown) => e);
-    expect((d as GonderHatasi).canliDegisti).toBe(false);
-    expect(gonderHataIletisi(d)).toBe('Plan onaya gönderilemedi: Bu kayıt siz açtıktan sonra değiştirildi.');
+    const d = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'onay' }).catch((e: unknown) => e);
+    expect((d as GonderHatasi).engel).toBe('eski');
+    expect(gonderHataIletisi(d)).toBe(ESKI_LISTE);
   });
 
   it('2311 S1: soru metni canlıya alanı söyler; bilinmiyorsa yalnız değiştiğini', () => {
@@ -92,24 +106,15 @@ describe('calismayiGonder', () => {
   it('990 a: 4 saat kuralına takılırsa hata gerekçe ister; gerekçeyle yeniden yollanınca gövdede gider; onaya göndermede istemez', async () => {
     const dort = new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'İş 4 saatten kısa sürede başlayacak.', ayrinti: { neden: 'dort-saat', gerekceIle: true } });
     sunucu({ [CANLI]: dort, [ONAY]: dort });
-    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli' }).catch((e: unknown) => e);
+    const h = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli' }).catch((e: unknown) => e);
     expect(h).toBeInstanceOf(GonderHatasi);
-    expect((h as GonderHatasi).gerekceIster).toBe(true);
-    const o = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'onay' }).catch((e: unknown) => e);
-    expect((o as GonderHatasi).gerekceIster).toBe(false);
+    expect((h as GonderHatasi).engel).toBe('gerekce');
+    const o = await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'onay' }).catch((e: unknown) => e);
+    expect((o as GonderHatasi).engel).toBeNull();
     vi.restoreAllMocks();
     const post = sunucu();
-    await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli', dortSaatGerekcesi: 'Acil sevkiyat' });
+    await calismayiGonder({ komut: komut(8), ad: 'x', not: null, gorulen: G, hedef: 'canli', dortSaatGerekcesi: 'Acil sevkiyat' });
     expect(post.mock.calls[0]?.[1]).toMatchObject({ dortSaatGerekcesi: 'Acil sevkiyat' });
-  });
-
-  it('Risk 3308-5-2 K1: iki soru art arda gelince cevaplar birikir; komut sürümsüz ve gerekçeyle birlikte gider', async () => {
-    expect(soruEki({ canliOnay: true }, { gerekce: 'Acil' })).toEqual({ canliOnay: true, gerekce: 'Acil' });
-    expect(soruEki({ gerekce: 'Acil' }, { canliOnay: true })).toEqual({ canliOnay: true, gerekce: 'Acil' });
-    expect(soruEki(undefined, { canliOnay: true })).toEqual({ canliOnay: true });
-    const post = sunucu();
-    await calismayiGonder({ komut: komut(8), ad: 'x', not: null, planSurumu: 3, hedef: 'canli', canliKabul: true, dortSaatGerekcesi: 'Acil' });
-    expect(post.mock.calls[0]?.[1]).toEqual({ ad: 'x', calismaSurumu: 8, not: null, dortSaatGerekcesi: 'Acil' });
   });
 });
 
@@ -148,11 +153,11 @@ describe('Çalışmaya aç ve geri al (507 3 a, 508 2 a)', () => {
   it('canlıya almada sunucunun uyarıları sonuca taşınır; uyarı yoksa alan hiç gelmez (3414-7 a)', async () => {
     const uyari = 'ORN-1 OP 10 terminalde durdurulmayı bekliyor: canlıda eski yerinde kalır, operatör durdurunca kalan adet yeni yerine geçer.';
     vi.spyOn(api, 'post').mockResolvedValueOnce({ ...TASLAK, uyarilar: [uyari], senaryolar: liste('canliya_alindi', 3) } as never);
-    const g = await calismayiGonder({ komut: komut(8), ad: 'Onay 25.10 Cum · Ayşe', not: '', planSurumu: 3, hedef: 'canli' });
+    const g = await calismayiGonder({ komut: komut(8), ad: 'Onay 25.10 Cum · Ayşe', not: '', gorulen: G, hedef: 'canli' });
     expect(g.uyarilar).toEqual([uyari]);
     expect(gonderOzeti(g)).toContain(uyari);
     sunucu();
-    const u = await calismayiGonder({ komut: komut(8), ad: 'Onay 25.10 Cum · Ayşe', not: '', planSurumu: 3, hedef: 'canli' });
+    const u = await calismayiGonder({ komut: komut(8), ad: 'Onay 25.10 Cum · Ayşe', not: '', gorulen: G, hedef: 'canli' });
     expect('uyarilar' in u).toBe(false);
   });
 
@@ -164,6 +169,7 @@ describe('Çalışmaya aç ve geri al (507 3 a, 508 2 a)', () => {
 
   it('taslağa geçmeyen ek vardiya gönderme özetinde söylenir', () => {
     expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 })).toBe('2 iş taslağa yazıldı; 1 ek vardiya sunucuda karşılığı olmadığı için taslağa geçmedi.');
+    expect(gonderOzeti({ yazilan: 2, atlanan: 0, yazilamaz: [], ekMesaiAtlanan: 1 }, 'canli')).toBe('2 iş canlıya alındı; 1 ek vardiya sunucuda karşılığı olmadığı için canlıya geçmedi.');
   });
 });
 
