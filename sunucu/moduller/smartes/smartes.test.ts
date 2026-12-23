@@ -1254,7 +1254,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
 
   test('4531 D1: adımı değiştiren üretim emri olayları gönderim tetiğine bağlı; emir açılınca ve iptal edilince tur 5 sn sonra çalışır', async () => {
     const baglar = uretimEmirleriBaglari().filter((b) => b.ad.endsWith('-> SmartES gönderim tetiği'));
-    assert.deepEqual(baglar.map((b) => b.ad.split(' -> ')[0]), ['iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti']);
+    assert.deepEqual(baglar.map((b) => b.ad.split(' -> ')[0]), ['adım yeniden açıldı', 'iş emirleri değişti', 'emir açıldı', 'emir iptal', 'emir bitti', 'adım bitti']);
     assert.ok(baglar.every((b) => !b.eksik));
     // Bağlar kurulur (test uygulaması kablolamayı kurmaz); dinleyici yalnız işaret koyar.
     for (const b of baglar) b.kur();

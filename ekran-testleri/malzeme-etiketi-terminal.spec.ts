@@ -43,6 +43,7 @@ async function terminalAc(page: Page, ac: (yol: string) => Promise<unknown>, cik
   await page.route('**/api/arkon/is-emirleri/*/sahne', yanit({ sahne: null }));
   await page.route('**/api/arkon/is-emirleri/*/talimat-medyasi', yanit({ adimlar: [] }));
   await page.route('**/api/uretim-emirleri/*/hatali-kayitlari/iptal-adayi*', yanit({ kayit: null, engel: null, bitis: null }));
+  await page.route('**/api/adimli-emirler/9904/is-emirleri/*/giren-siniri', yanit({ giren: null, sayilan: 0, kesin: false }));
   await page.route('**/api/uretim-emirleri/9904/is-emirleri/*/sartnameler', yanit({ isEmriId: 0, sartnameler: [] }));
   await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', yanit({ isler: [] }));
   await page.route('**/api/stok/teslim-kutusu/istasyon-sepetleri*', (r) => r.fulfill({ json: { istasyon: { id: 1, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1' }, gelen: { bekleyen: [], yolda: [gelenTeslim] }, cikan: cikan(), edilen: [] } }));
