@@ -679,10 +679,12 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const isler = await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?konumId=${String(sip.kutu)}`);
       assert.equal(isler.durum, 200, JSON.stringify(isler.govde));
       assert.deepEqual(isler.govde.isler.map((x) => [x.isEmriId, x.donenKart.malzemeId, x.statulu, x.gonderilen]), [[isEmriIdleri[1], hm, true, 4]], 'fason kutusunda açık iş ve dönecek kart');
-      const fazla = await fasonKabulu(sip.siparisSatirId, hm, 5, isEmriIdleri[1]!);
+      const soru = await fasonKabulu(sip.siparisSatirId, hm, 5, isEmriIdleri[1]!);
+      assert.deepEqual([soru.durum, soru.govde.kod], [409, 'ONAY_GEREKLI'], '4827: fazla adet üzerinden önceden sorulur (bir adet 2,5)');
+      const fazla = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: '5', siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId: isEmriIdleri[1]!, fazlaBildirimi: 1 } }] });
       assert.equal(fazla.durum, 200, JSON.stringify(fazla.govde));
       assert.deepEqual([await hmBakiye(yolda, s10), await hmBakiye(krn, s10), await hmBakiye(krn, s20)], [0, 0, 10],
-        'firmada 4 adet: 5 yazılsa da 4 adet karantinaya gelir ve OP 20 (fason) statüsüne çevrilir');
+        'firmada 4 adet: 5 girilip 1 bildirilince 4 adet karantinaya gelir ve OP 20 (fason) statüsüne çevrilir');
       const krnKalite = await o().sahip.tek<{ k: string }>('SELECT string_agg(DISTINCT kalite_durumu, \',\') AS k FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND miktar <> 0', [hm, krn]);
       assert.equal(krnKalite?.k, 'karar_bekliyor', 'çevrilen parça karar bekliyor');
       assert.match(await fasonMaddesi(), /^eksik \| karantinada GKK kararı bekleyen: SF-DNM-\d+ 10$/, '3982: dönen yarı parça karar bekliyor');
@@ -918,9 +920,9 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const yazilan = async (id: number) => (await o().sahip.sorgu<{ m: number; s: number | null }>(
         'SELECT miktar::float8 AS m, stok_miktar::float8 AS s FROM satin_alma_teslim WHERE siparis_satiri_id = $1 ORDER BY id', [id])).map((x) => [x.m, x.s]);
       const acikKalan = async (id: number) => (await istek<AcikSiparisSatirlariCevabi>('depo', 'GET', '/stok/acik-siparis-satirlari')).govde.satirlar.find((x) => x.id === id)?.kalanMiktar;
-      const don = async (...satirlar: { adet: number; siparisSatirId?: number; siparisMiktari?: string }[]) => {
+      const don = async (...satirlar: { adet: number; siparisSatirId?: number; siparisMiktari?: string; fazlaBildirimi?: number }[]) => {
         const c = await istek<MalKabulCevabi>('depo', 'POST', '/stok/mal-kabul', {
-          tur: 'satin_alma', satirlar: satirlar.map(({ adet, ...s }) => ({ malzemeId: e.hm, miktar: String(adet), fasonIsi: { isEmriId: e.op20 }, ...s })),
+          tur: 'satin_alma', satirlar: satirlar.map(({ adet, fazlaBildirimi, ...s }) => ({ malzemeId: e.hm, miktar: String(adet), fasonIsi: { isEmriId: e.op20, ...(fazlaBildirimi === undefined ? {} : { fazlaBildirimi }) }, ...s })),
         });
         assert.equal(c.durum, 200, JSON.stringify(c.govde));
         const kabuller = await o().sahip.sorgu<{ id: number }>('SELECT id FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1 ORDER BY sira', [c.govde.belge.id]);
@@ -960,8 +962,8 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       await don({ adet: 1, siparisSatirId: alanli, siparisMiktari: '0.8' });
       assert.deepEqual((await yazilan(alanli)).at(-1), [0.8, 2.5], 'yazılan sipariş miktarı');
 
-      // Firmada 2 adet kaldı: 5 yazılsa da 2 döner, siparişe de 2 yazılır.
-      await don({ adet: 5, siparisSatirId: adetli });
+      // Firmada 2 adet kaldı: 5 yazılınca 2 döner, siparişe de 2 yazılır; 3'ü fazla bildirilir (4827).
+      await don({ adet: 5, siparisSatirId: adetli, fazlaBildirimi: 3 });
       assert.deepEqual([await yazilan(adetli), await acikKalan(adetli)], [[[2, 5], [2, 5]], '6'], '10 adetlik siparişte 4 adet döndü');
     } finally {
       adimStatusuCozucusuKaydet(async () => null);
