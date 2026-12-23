@@ -76,7 +76,7 @@ import { BastanKur } from './BastanKur.tsx';
 import { PlanSirasi } from './PlanSirasi.tsx';
 import { emirBilgileri } from './plan-sirasi.ts';
 import { BastanKurSonucu } from './BastanKurSonucu.tsx';
-import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
+import { bastanOlcusu, ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
@@ -827,7 +827,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       diz={ihlalEmri && yazabilir ? () => { setKilitIhlaliKapali(true); void yenidenPlanla([ihlalEmri.id], `${ihlalEmri.no}: kilit kaldırılıp yeniden dizildi.`, true); } : null}
     />
   )) || (bastanKurSonucu && sonBastanKur !== null && (
-    <BastanKurSonucu ileti={sonBastanKur.ileti} geriAl={mesgul ? null : geri} kapat={() => { setSonBastanKur(null); }} />
+    <BastanKurSonucu ileti={sonBastanKur.ileti} olcu={bastanOlcusu(c['plan'])} geriAl={mesgul ? null : geri} kapat={() => { setSonBastanKur(null); }} />
   ));
 
   const arizali = useMemo(() => m.tezgahlar.filter((t) => !t.fason && suAndakiDurus(m, t.id) !== null).length, [m]);
@@ -1266,6 +1266,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />
       )}
       {dunAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
+      {/* Kendi başlığında sonuç satırı olmayan görünümler (tablo, kanban, matris, 3B, tezgâh listesi) onu üstte gösterir. */}
+      {!klasik && (goz === 'B' || goz === 'M' || gorunum.kip !== 'gantt' || gorunum.bakis === 'kaynak') && sonucCubugu}
       {!klasik ? (
         <div className="tc-pyq-govde">
         <div className="tc-pyq-ana">

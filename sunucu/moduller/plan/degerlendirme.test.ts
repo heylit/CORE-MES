@@ -549,14 +549,20 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     const kilitsiz = await uygula([satir(['*'], true)]);
     for (const x of Object.values(kilitsiz)) assert.ok(Number.isFinite(x.S) && x.C >= x.S, JSON.stringify(x));
     for (const id of ['O4.10']) assert.deepEqual(yer(kilitsiz, id), yer(eski, id), `${id} (kilitsiz satır donuk bölgede)`);
-    // Bölge 4 saat (şimdi + 4): aynı istekte bölge dışındaki işin yeri kilitsiz satır olmadan da kilitsizdeki gibidir.
+    // Bölge 4 saat (şimdi + 4): aynı istekte bölge dışındaki iş kilitsiz satır olmadan da yeniden dizilir.
     const dar = { ...calisma, w: { ...(calisma['w'] as object), dondurma: 4 } };
     const uygulaDar = async (bekleyen: unknown) => {
       const r = sonuc(await degerlendirmeYap({ calisma: { ...dar, bekleyen }, kayit: BUYUK_KAYIT, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler: ['*'] } }, an));
       if (r.tur !== 'plan-uygula') return assert.fail(r.tur);
       return r.plan['ops'] as Record<string, Is>;
     };
-    assert.deepEqual(await uygulaDar([satir(['*'], false)]), await uygulaDar([satir(['*'], true)]));
+    const darTutulan = await uygulaDar([satir(['*'], false)]), darKilitsiz = await uygulaDar([satir(['*'], true)]);
+    assert.notDeepEqual(yer(darTutulan, 'O4.10'), yer(eski, 'O4.10'));
+    // 4950: kilitsiz satır (Baştan kur) sırayı da arar, satırsız istek (Planı güncelle) tezgâh sırasını korur; bölge ikisinde de yerindedir.
+    for (const o of [darTutulan, darKilitsiz]) assert.deepEqual(yer(o, 'O0.10'), yer(eski, 'O0.10'));
+    const sira = (o: Record<string, Is>, m: string) => Object.entries(o).filter(([, r]) => r.m === m).sort((a, b) => a[1].S - b[1].S).map(([id]) => id);
+    for (const m of ['100', '200']) assert.deepEqual(sira(darTutulan, m), sira(eski, m));
+    assert.notDeepEqual(sira(darKilitsiz, '100'), sira(eski, '100'));
     // Başka emrin kilitsiz satırı o emir dışına işlemez: O4 bölgenin kilidiyle yerinde kalır (O2.10 bölge dışında, 58. saat).
     const baska = await uygula([satir(['*'], false), satir(['O6'], true)]);
     for (const id of ['O4.10']) assert.deepEqual(yer(baska, id), yer(eski, id), `${id} (başka emrin satırı)`);
