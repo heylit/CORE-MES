@@ -86,7 +86,7 @@ export const emirlerinFasonParcalari = (db: Db, emirIdleri: readonly number[]): 
 export const DONEN_ALINDI = ' · fason dönüşü alındı';
 export const DONEN_GERI = ' · fason dönüşü geri';
 // 3888 a: kabul konumunda anahtar (konum, parti, statü, kalite) başına son adımın alabileceği fason dönüşü: GKK kararının kabule
-// bıraktığı, eksi son adımın aldığı, artı geri taşıdığı. Kabuldeki başka parça (iade, elle giriş) burada yoktur, alınmaz.
+// bıraktığı, eksi son adımın aldığı ve lotuna kavuşan (4748), artı geri taşıdığı. Kabuldeki başka parça (iade, elle giriş) burada yoktur, alınmaz.
 export const alinabilirDonenler = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
     `WITH h AS (
@@ -97,7 +97,8 @@ export const alinabilirDonenler = (db: Db, malzemeId: number, emirler: readonly 
        UNION ALL
        SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
          FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
-        WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AND h.aciklama LIKE '%${DONEN_ALINDI}'
+        WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND h.tur = 'transfer' AND k.tur = 'kabul' AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+          AND (h.aciklama LIKE '%${DONEN_ALINDI}' OR h.aciklama LIKE '${FASON_GKK_ACIKLAMASI}%')
      )
      SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
        FROM h WHERE kalite IN ('serbest', 'sartli') GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0`, [malzemeId, emirler]);
@@ -607,10 +608,10 @@ export const kilitBeklemesiniSinirla = (db: Db, ms: number | null): Promise<unkn
 // Birimin (emir ile ona katılmış kollar; 4862) verilen statü dışında duran lotsuz statülü parçası, yer başına; emrinki: birimin oraya net
 // bıraktığı, oradan yola çıkardığı düşülmüş (yoldaki pay düşülmezse satırdaki başka emrin parçası birimin sanılır). Kolun parçasını katıldığı emir
 // taşır ve kullanır: tek başına kolun neti, kullanılmış parçayı durur gösterir. Verilen konum önce.
-export interface LotsuzUrun { konumId: number; statuId: number; kaliteDurumu: KaliteDurumu; emrinki: string }
+export interface LotsuzUrun { konumId: number; konumTuru: string; statuId: number; kaliteDurumu: KaliteDurumu; emrinki: string }
 export const birimLotsuzUrunleri = (db: Db, a: { birim: readonly number[]; malzemeId: number; haricStatuId: number | null; onceKonumId: number }): Promise<LotsuzUrun[]> =>
   db.sorgu(
-    `SELECT b.konum_id AS "konumId", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", n.net::text AS emrinki
+    `SELECT b.konum_id AS "konumId", k.tur AS "konumTuru", b.statu_id AS "statuId", b.kalite_durumu AS "kaliteDurumu", n.net::text AS emrinki
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id CROSS JOIN LATERAL (
          SELECT COALESCE(sum(CASE WHEN h.hedef_konum_id = b.konum_id AND h.hedef_statu_id = b.statu_id AND COALESCE(h.hedef_kalite_durumu, 'serbest') = b.kalite_durumu THEN h.miktar ELSE 0 END
                            - CASE WHEN h.kaynak_konum_id = b.konum_id AND h.kaynak_statu_id = b.statu_id AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = b.kalite_durumu THEN h.miktar ELSE 0 END), 0)

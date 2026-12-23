@@ -5,8 +5,11 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 // dis-akis.ts fasonIsindenDonus). Bakiye anahtarı (kart, konum, parti, statü) başına net giren: bu açıklamalı hareketlerin karantinaya
 // karar bekliyor gireni eksi aynı anahtardan karar bekliyor çıkanı (dönüşte yarı parça ürüne çevrilir). Kalite Merkezi'nin kararı
 // fason adımının iş emri kimliğini ve FASON_GKK_ACIKLAMASI önekini taşır; bekleyen = net giren - karar, karantinadaki bakiyeyle sınırlı.
-export const FASON_DONUSU_ONEKI = 'Fason dönüşü · emir ';
+const FASON_DONUSU = 'Fason dönüşü';
+export const FASON_DONUSU_ONEKI = `${FASON_DONUSU} · emir `;
 export const FASON_GKK_ACIKLAMASI = 'Fason GKK kararı';
+// 4748: emrin eksisini kapatan hareketin notu. Dönüşü lotuna kavuşturan hareket dönüşün önekini taşır ama yeni bir dönüş değildir.
+export const EKSI_KAPANDI = 'eksiyi kapattı';
 
 export interface FasonGkkAnahtari {
   uretimEmriId: number; opNo: number; malzemeId: number; konumId: number; partiId: number | null; statuId: number | null;
@@ -15,20 +18,21 @@ export interface FasonGkkAnahtari {
 
 const ANAHTARLAR = `
   WITH donus AS (
-    SELECT h.*, substring(h.aciklama from ' · OP ([0-9]+)')::int AS op_no
+    SELECT h.*, substring(h.aciklama from ' · OP ([0-9]+)')::int AS op_no, h.aciklama NOT LIKE '%${EKSI_KAPANDI}%' AS donus
       FROM stok_hareketi h
      WHERE h.uretim_emri_id IS NOT NULL AND h.aciklama LIKE '${FASON_DONUSU_ONEKI}%'
        AND ($1::int IS NULL OR h.uretim_emri_id = $1) AND ($2::int IS NULL OR h.aciklama ~ (' · OP ' || $2::text || '( · |$)'))
   ), giren AS (
-    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.hedef_konum_id AS konum_id, COALESCE(d.hedef_parti_id, d.parti_id) AS parti_id, d.hedef_statu_id AS statu_id, d.miktar, d.zaman, d.id
+    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.hedef_konum_id AS konum_id, COALESCE(d.hedef_parti_id, d.parti_id) AS parti_id, d.hedef_statu_id AS statu_id, d.miktar, d.zaman, d.donus
       FROM donus d JOIN stok_konum k ON k.id = d.hedef_konum_id
      WHERE k.tur = 'karantina' AND d.hedef_kalite_durumu = 'karar_bekliyor'
     UNION ALL
-    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.kaynak_konum_id, d.parti_id, d.kaynak_statu_id, -d.miktar, d.zaman, d.id
+    SELECT d.uretim_emri_id, d.op_no, d.malzeme_id, d.kaynak_konum_id, d.parti_id, d.kaynak_statu_id, -d.miktar, d.zaman, d.donus
       FROM donus d JOIN stok_konum k ON k.id = d.kaynak_konum_id
      WHERE k.tur = 'karantina' AND d.kaynak_kalite_durumu = 'karar_bekliyor'
   ), anahtar AS (
-    SELECT uretim_emri_id, op_no, malzeme_id, konum_id, parti_id, statu_id, sum(miktar) AS giren, max(zaman) AS son_zaman, max(id) AS son_id
+    SELECT uretim_emri_id, op_no, malzeme_id, konum_id, parti_id, statu_id, sum(miktar) AS giren,
+           max(max(zaman) FILTER (WHERE donus)) OVER (PARTITION BY uretim_emri_id, op_no, malzeme_id) AS son_zaman
       FROM giren WHERE op_no IS NOT NULL GROUP BY 1, 2, 3, 4, 5, 6
   )
   SELECT a.uretim_emri_id AS "uretimEmriId", a.op_no AS "opNo", a.malzeme_id AS "malzemeId", a.konum_id AS "konumId", a.parti_id AS "partiId",
@@ -57,6 +61,24 @@ const ANAHTARLAR = `
 // Emir ve op verilmezse bütün fason dönüşleri; listede yalnız bekleyeni kalanlar okunur (servis süzer).
 export const fasonGkkAnahtarlari = (db: Db, uretimEmriId: number | null = null, opNo: number | null = null): Promise<FasonGkkAnahtari[]> =>
   db.sorgu(ANAHTARLAR, [uretimEmriId, opNo]);
+
+// 4748 D1b: birimin karantinadaki ya da kabuldeki bir lotsuz satırında duran fason dönüşleri, eski dönüş önce: giren, eksi lotuna kavuşan ve
+// karar verilen. bag: parçayı lotuna kavuşturan hareketin taşıyacağı açıklama; karantinada dönüşün, kabulde GKK kararının öneki (giriş kontrolü
+// bekleyeni, sonraki adım dönen parçayı bu önekten bulur).
+export interface FasonDonusBagi { uretimEmriId: number; bag: string; miktar: string }
+export const birimFasonDonusBaglari = (
+  db: Db, a: { birim: readonly number[]; malzemeId: number; konumId: number; statuId: number; kaliteDurumu: string; konumTuru: string },
+): Promise<FasonDonusBagi[]> => db.sorgu(
+  `WITH h AS (
+     SELECT h.id, h.uretim_emri_id, split_part(h.aciklama, ' · ', 2) || ' · OP ' || substring(h.aciklama from ' · OP ([0-9]+)') AS adim,
+            CASE WHEN h.hedef_konum_id = $3 AND h.hedef_statu_id = $4 AND h.hedef_kalite_durumu = $5 THEN h.miktar ELSE 0 END
+          - CASE WHEN h.kaynak_konum_id = $3 AND h.kaynak_statu_id = $4 AND h.kaynak_kalite_durumu = $5 THEN h.miktar ELSE 0 END AS net
+       FROM stok_hareketi h
+      WHERE h.uretim_emri_id = ANY($1::int[]) AND h.malzeme_id = $2 AND h.parti_id IS NULL AND h.hedef_parti_id IS NULL
+        AND (h.aciklama LIKE '${FASON_DONUSU_ONEKI}%' OR h.aciklama LIKE '${FASON_GKK_ACIKLAMASI} · %'))
+   SELECT uretim_emri_id AS "uretimEmriId", $6::text || ' · ' || adim AS bag, sum(net)::text AS miktar FROM h
+    WHERE adim IS NOT NULL GROUP BY uretim_emri_id, adim HAVING sum(net) > 0 ORDER BY min(id) FILTER (WHERE net > 0)`,
+  [[...a.birim], a.malzemeId, a.konumId, a.statuId, a.kaliteDurumu, a.konumTuru === 'karantina' ? FASON_DONUSU : FASON_GKK_ACIKLAMASI]);
 
 // 4477: tek fason adımının GKK kararları (emir ve OP), eskiden yeniye; emir sayfasının karar özeti içindir.
 export const fasonGkkAdimKararlari = (db: Db, uretimEmriId: number, opNo: number): Promise<{ hedef: string; miktar: string; kisiId: number; zaman: string }[]> => db.sorgu(
