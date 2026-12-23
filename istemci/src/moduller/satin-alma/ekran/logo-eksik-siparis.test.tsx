@@ -152,8 +152,25 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
     const b = satirlar.find((x) => String(x[0]).includes('ORN-SA-0070'))!;
     const deger = (ad: string) => b[basliklar.indexOf(ad)];
     expect([b[0], deger('Durum'), deger('Tedarikçi'), deger('Eksik'), deger('Beklenen teslim')]).toEqual(
-      ['ORN-SA-0070 (Logo ORN-LSA-701)', 'Eksik belge', 'ORN Tedarikçi C (CORE\'da yok)', '1 malzeme, firma', '08.12.2099']);
+      ['ORN-SA-0070 (Logo ORN-LSA-701)', 'Eksik belge', 'ORN Tedarikçi C (CORE\'da yok)', '1 malzeme, firma', '2099-12-08']);
     expect(b.find((x) => /₺|TRY|USD|EUR|TL/.test(x))).toMatch(/\(Logo tutarı\)$/);
+  });
+
+  it('belge siparişlerle birlikte sıralanır: önce son tarihli; başlıkta tutar, beklenen teslim ve gelene göre, boş değer sonda', async () => {
+    S.requests['a']!.award!.orderDate = '2026-12-21';
+    bekleyenler = { ...BEKLEYENLER, belgeler: [BELGE, { ...ONERI, net: null, termin: '2099-12-30' }] };
+    ac();
+    await screen.findByText('ORN-SA-0070');
+    const sira = () => screen.getAllByRole('row').flatMap((r) => /ORN-(?:SA-007\d|SP-\d)/.exec(r.textContent)?.[0] ?? []);
+    expect(sira()).toEqual(['ORN-SP-1', 'ORN-SA-0071', 'ORN-SA-0070', 'ORN-SP-2']);
+    const sirala = (ad: string) => { fireEvent.click(within(screen.getByRole('columnheader', { name: new RegExp(`^${ad}`) })).getAllByRole('button')[0]!); };
+    sirala('Tutar');
+    expect(sira().slice(-1)).toEqual(['ORN-SA-0071']);
+    expect(sira().slice(0, 3).sort()).toEqual(['ORN-SA-0070', 'ORN-SP-1', 'ORN-SP-2']);
+    sirala('Beklenen teslim');
+    expect(sira()).toEqual(['ORN-SA-0070', 'ORN-SP-1', 'ORN-SP-2', 'ORN-SA-0071']);
+    sirala('Gelen');
+    expect(sira().slice(-2)).toEqual(['ORN-SA-0071', 'ORN-SA-0070']);
   });
 
   it('satırı açınca kalemler ve eksikleri; satıra basınca belgenin sayfası', async () => {
