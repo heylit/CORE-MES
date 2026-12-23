@@ -1064,6 +1064,23 @@ const KALITE_SIRASI: readonly KaliteDurumu[] = ['serbest', 'sartli', 'karar_bekl
 export function enKotuKalite(...durumlar: readonly KaliteDurumu[]): KaliteDurumu {
   return durumlar.reduce<KaliteDurumu>((a, b) => (KALITE_SIRASI.indexOf(b) > KALITE_SIRASI.indexOf(a) ? b : a), 'serbest');
 }
+export const kaliteSirasi = (a: KaliteDurumu, b: KaliteDurumu): number => KALITE_SIRASI.indexOf(a) - KALITE_SIRASI.indexOf(b);
+// Fason gidişinin lot ve kalite başına henüz geri dönmemiş taşıması. Kalitesi firmadayken değişen parça gidişteki satırından değil bugünkü
+// kalitesinden döner; o miktar aynı lotun gidiş satırlarından düşülür, yoksa sonraki düzeltme parçayı ikinci kez arar.
+export interface GidisLotMiktari { malzemeId: number; partiId: number | null; statuId: number | null; giden: string; donen: string }
+export function gidisLotKalanlari<T extends GidisLotMiktari>(lotlar: readonly T[]): (T & { kalan: bigint })[] {
+  const lot = (l: GidisLotMiktari): string => [l.malzemeId, l.partiId, l.statuId].join(':');
+  const fark = (l: GidisLotMiktari): bigint => binde(l.giden) - binde(l.donen);
+  const fazla = new Map<string, bigint>();
+  for (const l of lotlar) if (fark(l) < 0n) fazla.set(lot(l), (fazla.get(lot(l)) ?? 0n) - fark(l));
+  return lotlar.flatMap((l) => {
+    const f = fark(l), dusulecek = fazla.get(lot(l)) ?? 0n;
+    if (f <= 0n) return [];
+    const dusen = dusulecek < f ? dusulecek : f;
+    fazla.set(lot(l), dusulecek - dusen);
+    return f > dusen ? [{ ...l, kalan: f - dusen }] : [];
+  });
+}
 // STK-U1: sağlam artışı önce istasyondaki emrin başka statüdeki (önceki adımdan gelen) parçasını adımın statüsüne çevirir; yoldaki
 // teslime ayrılan çevrilmez. Kalan yeni üretim girişidir (ilk adımda girdi parça yoktur). Çevrilen parça sayımın ve kendi kalite
 // durumunun kötüsünü alır (karar bekleyen sayım, 131 b; miras, 138 a).

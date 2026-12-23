@@ -285,7 +285,7 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.equal(y.durum, 200, JSON.stringify(y.govde));
     assert.deepEqual(await paylar(y.govde.hareketIdler), [[a.id, 5], [b.id, 1]], 'emirsiz pay yok, toplam 6');
 
-    const rafNeti = async (e: number) => (await o().vt.tx((db) => sorgular.emrinDepodakiPaylari(db, hm, statu.get(10)!, e, [depoIstasyonu]))).map((x) => [x.konumId, Number(x.pay)]);
+    const rafNeti = async (e: number) => (await o().vt.tx((db) => sorgular.emrinDepodakiPaylari(db, hm, statu.get(10)!, e, [depoIstasyonu], 'serbest'))).map((x) => [x.konumId, Number(x.pay)]);
     assert.deepEqual([await rafNeti(a.id), await rafNeti(b.id)], [[[raf, 5]], [[raf, 1]]]);
     for (const h of y.govde.hareketIdler) assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${String(h)}/geri-al`, {})).durum, 200);
     assert.deepEqual([await bakiye(depoYeri), await bakiye(raf)], [6, 0]);
@@ -332,7 +332,7 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.deepEqual(await paylar(y.govde.hareketIdler), [[a.id, 5], [null, 3]]);
   });
 
-  test('Risk K2: fason emrin yalnız serbest ve aynı statüdeki payını alır; pay bakiyeyi aşmaz', async () => {
+  test('Risk K2: fason emrin yalnız aynı statüdeki payını alır, önce serbest sonra şartlı; pay bakiyeyi aşmaz', async () => {
     hm = await kart('hammadde');
     const a = await emir(5);
     const b = await emir(5, { ist: a.ist, parti: a.parti });
@@ -349,7 +349,7 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.equal((await yerlestir(await bakiyeId(depoYeri), raf, 5)).durum, 200);
     assert.equal(await bakiye(raf), 8);
     const ga = await fasonGidis(a, 5);
-    assert.deepEqual([ga.durum, ga.govde.tasinamayan, await bakiye(raf), await bakiye(raf, statu.get(10), 'sartli')], [200, 2, 5, 2], JSON.stringify(ga.govde));
+    assert.deepEqual([ga.durum, ga.govde.tasinamayan, await bakiye(raf), await bakiye(raf, statu.get(10), 'sartli')], [200, 0, 5, 0], JSON.stringify(ga.govde));
     // B'nin 5'inden 2'si emirsiz çıkmış: net 5, bakiye 3. Olandan fazlası alınmaz, bakiye eksiye düşmez.
     await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = 3 WHERE id = $1', [await bakiyeId(raf)]);
     const gb = await fasonGidis(b, 5);
