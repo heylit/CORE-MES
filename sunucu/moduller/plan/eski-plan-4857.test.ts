@@ -131,4 +131,11 @@ describe('plan eskiliği (4857)', () => {
     assert.equal(bak(60, l)?.adet, 2);
     assert.equal(bak(60, l, ['1'], ['ORN-2|10']), null);
   });
+  test('bölünmüş adımda kilit payındır: kilitli pay sayılmaz, kilitsiz pay sayılır', () => {
+    const pay = (no: number) => ({ ...is('1', 10), parca: { no, adet: 15 } });
+    const l = [pay(1), pay(2)];
+    assert.equal(bak(60, l, ['1', '1~2']), null);
+    assert.equal(bak(60, l, ['1~2'])?.adet, 1);
+    assert.equal(bak(60, l, ['1'])?.adet, 1);
+  });
 });

@@ -366,11 +366,13 @@ export function yazimAni(simdi: number, baslangic: string, isler: readonly Pick<
 // 4857: başlaması gereken saat yazım anından önce kalmış, başlamamış iş canlıda şimdiye çekilir ve arkasındakileri iter; Kokpit eski saatleri
 // gösterir. Böyle iş varsa plan önce güncellenir (iş sırası kalır, saatler şimdiden sayılır). Elle kilitli, sahada süren ve
 // Kokpit'te başlamış duran iş (basladi: sahada durmuş ya da başlangıcını planlamacı girmiş) güncellemede yerinde kalır; onlar yüzünden plan eskimiş sayılsaydı güncellemek uyarıyı kaldırmazdı.
+// Bölünmüş adımda kilit payındır ("5.30~2"); ilk pay adımın kimliğini taşır.
+const isKimligi = (i: Pick<CalismaIsi, 'k' | 'parca'>): string => (i.parca !== undefined && i.parca.no > 1 ? `${i.k}~${String(i.parca.no)}` : i.k);
 export interface PlanEskiligi { adet: number; baslangic: string; dakika: number }
 export function planEskiligi(
-  simdi: number, an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S' | 'basladi'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>,
+  simdi: number, an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S' | 'basladi' | 'parca'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>,
 ): PlanEskiligi | null {
-  const l = isler.filter((i) => i.basladi !== true && !kilitler.has(i.k) && !calisanlar.has(i.anahtar)).map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t < an);
+  const l = isler.filter((i) => i.basladi !== true && !kilitler.has(isKimligi(i)) && !calisanlar.has(i.anahtar)).map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t < an);
   if (l.length === 0) return null;
   const ilk = Math.min(...l);
   return { adet: l.length, baslangic: new Date(ilk).toISOString(), dakika: Math.round((simdi - ilk) / 60_000) };
