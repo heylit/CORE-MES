@@ -28,3 +28,14 @@ Yeni uç, yetki işlemi, rol ya da sayfa yok; iki iş (`smartes-okuma-red|ambar|
 | Çift gönderim | niyet ayrı turda kalıcı yazılır; yazan süreçte taze, başka süreçte belirsiz; sonucu bilinmeyen istek yinelenmez (`yinele: false`) | `SME-21 ... yinelenmez` |
 | Okunan veri | yalnız `smartes_*` tablolarında, SmartES kimliğiyle tekil, ham satır `jsonb`; stok ve kalite modülüne yazılmaz | `SME-20` |
 | Hata metni | adres taşımaz; SmartES iletisi kırpılır | `SME-20 ağ hatasında ...` |
+
+## Yazılamayan sayımın üretim emrinde görünmesi ve bildirimi (4761)
+
+Yeni uç, yetki işlemi, rol ya da sayfa yok; bir iş (`smartes-yazilamayan-bildirimi`) kişisiz koşar, SmartES'e istek atmaz.
+
+| Yüzey | Kural | Test |
+|---|---|---|
+| Neden metni | `GET /smartes/emir-durumlari` yazılamama nedeninin tam metnini emri okuyan herkese verir; önceden yalnız `sayfa.smartes` görürdü. `hata` sütununa yalnız uygulama iletisi ya da `kisitIhlali`'nin sabit metni yazılır, tablo ve kısıt adı taşımaz | `kabul 1, 2` |
+| Kişi | eşlenmemiş kullanıcının yalnız SmartES kodu gider, adı gitmez | `kabul 1, 2` |
+| Emir süzgeci | `/smartes/adet-onaylari?emir=` listenin kendi yetkisiyle (`sayfa.smartes`) okunur | `emir süzgeci` |
+| Bildirim | alıcı `smartes.adet-onayla` taşıyanlar; metin emir no, adet, OP ve kısa neden taşır | `kabul 4` |

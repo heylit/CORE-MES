@@ -138,9 +138,10 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const kesfedilen = (await modulIsleriniKesfet()).map((i) => i.ad).filter((ad) => ad.startsWith('smartes-'));
     assert.deepEqual(kesfedilen.sort(), [
       'smartes-acik-is-okumasi', 'smartes-hesap-okumasi', 'smartes-ilerleme-okumasi', 'smartes-is-emri-alimi', 'smartes-is-emri-aynasi', 'smartes-is-emri-gonderimi', 'smartes-liste-okumasi', 'smartes-makine-okumasi', 'smartes-okuma-alarm',
-      'smartes-okuma-ambar', 'smartes-okuma-durus', 'smartes-okuma-is-emri-durumu', 'smartes-okuma-kalite', 'smartes-okuma-red', 'smartes-tanim-gonderimi',
+      'smartes-okuma-ambar', 'smartes-okuma-durus', 'smartes-okuma-is-emri-durumu', 'smartes-okuma-kalite', 'smartes-okuma-red', 'smartes-tanim-gonderimi', 'smartes-yazilamayan-bildirimi',
     ]);
-    for (const is of isler) assert.equal(await isiBirKezCalistir(vt(), is), 'bekliyor', is.ad);
+    // 4761: yazılamayan sayım bildirimi SmartES'e gitmez, bağlantı kapalıyken de koşar.
+    for (const is of isler) assert.equal(await isiBirKezCalistir(vt(), is), is.ad === 'smartes-yazilamayan-bildirimi' ? 'tamam' : 'bekliyor', is.ad);
   });
 
   test('SME-11, SME-12: üretim sayıları pencereyle okunur, SmartES kimliğiyle bir kez yazılır; kimliksiz satır sayılır', async () => {

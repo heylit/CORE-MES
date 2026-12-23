@@ -12,6 +12,6 @@ export const anahtarlar = {
   hesaplar: ['smartes', 'hesaplar'] as const,
   ham: (tur: string, id: number) => ['smartes', 'ham', tur, id] as const,
   gecis: ['smartes', 'gecis'] as const,
-  onay: (gorunum: 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan') => ['smartes', 'adet-onaylari', gorunum] as const,
+  onay: (gorunum: 'bekliyor' | 'karar' | 'yazilamayan' | 'cakisan', emir: string | null = null) => ['smartes', 'adet-onaylari', gorunum, emir] as const,
   liste: (ad: string, sayfa: number) => ['smartes', 'liste', ad, sayfa] as const,
 };

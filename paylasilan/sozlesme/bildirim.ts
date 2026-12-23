@@ -169,6 +169,10 @@ const ELLE_TANIMLI_TURLER = {
   'tezgah-baglantisi.is-acilmadan-calisiyor': {
     baslik: 'Tezgâh iş açılmadan çalışıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['sayfa.tezgah-baglantisi'], yol: '/tezgah-baglantisi/terminal', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4761: SmartES sayımı 15 dakikadır CORE'a yazılamayan üretim emri; emir başına tek, yazılamayan kaydı kalmayınca kapanır.
+  'smartes.sayim-yazilamadi': {
+    baslik: 'SmartES sayımı yazılamadı', onem: 'uyari', sinif: 'gorev', alanIslemler: ['smartes.adet-onayla'], yol: '/smartes/onay-bekleyenler', varsayilan: { mesaj: false, eposta: false },
+  },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },
   },

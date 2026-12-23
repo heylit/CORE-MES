@@ -527,7 +527,10 @@ export type SmartesOnayTuru = (typeof SMARTES_ONAY_TURLERI)[number];
 // 4277: bekliyor kişi kararı isteyenler (kipe göre), yazilamayan doğrudan kipte CORE'un reddettiği ya da kişi eşlemesi bekleyen adetler.
 // 4676: cakisan, beklerken aynı adıma elle ya da terminalden sayım girilmiş ve son 30 günde yazılmış adetler.
 export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan', 'cakisan'] as const;
-export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor') });
+// 4761: emir verilirse yalnız o üretim emrinin adımlarına ait satırlar.
+export const adetOnaySorgusu = z.object({
+  ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor'), emir: z.coerce.number().int().positive().max(2_147_483_647).optional(),
+});
 export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
 
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
@@ -594,6 +597,12 @@ export const smartesEmirDurumlariSorgusu = z.object({
 }).strict();
 const rozetDurumu = z.enum(SMARTES_ROZET_DURUMLARI).nullable();
 const gonderilmez = z.enum(SMARTES_GONDERILMEZ_NEDENLERI).nullable();
+// 4761: adımın SmartES'ten okunup CORE'a yazılamayan adetleri; yoksa null. Net adet sıfır olabilir, satır sayısı bu yüzden taşınır.
+// duzeltme sağlamdan düşecek adettir. kisa nedenin ilk yargısı, metin tamamıdır.
+const yazilamayanSayim = z.object({
+  saglam: z.number().int(), hatali: z.number().int(), duzeltme: z.number().int(), satir: z.number().int().positive(),
+  nedenler: z.array(z.object({ kisa: z.string(), metin: z.string() }).strict()).min(1),
+}).strict();
 export const smartesEmirDurumlariCevabi = z.object({
   emirler: z.array(z.object({
     emirId: z.number().int(),
@@ -602,6 +611,7 @@ export const smartesEmirDurumlariCevabi = z.object({
     }).strict(),
     adimlar: z.array(z.object({
       isEmriId: z.number().int(), opNo: z.number().int(), ad: z.string(), durum: rozetDurumu, gonderilmez, smartesNo: z.string().nullable(), neden: z.string().nullable(),
+      yazilamayan: yazilamayanSayim.nullable(),
     }).strict()),
   }).strict()),
 }).strict();

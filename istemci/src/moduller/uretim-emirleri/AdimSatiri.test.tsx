@@ -201,9 +201,9 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
       emirId: 5,
       toplam: { durum: 'durdu', gonderilmez: null, gonderilen: 1, toplam: 2, opNo: 20, neden: 'SmartES reddetti: Kilitli' },
       adimlar: [
-        { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: 'gonderildi', gonderilmez: null, smartesNo: 'UE-0005-10', neden: null },
-        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'durdu', gonderilmez: null, smartesNo: 'UE-0005-20', neden: 'SmartES reddetti: Kilitli' },
-        { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'esleme-yok', smartesNo: null, neden: null },
+        { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: 'gonderildi', gonderilmez: null, smartesNo: 'UE-0005-10', neden: null, yazilamayan: null },
+        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'durdu', gonderilmez: null, smartesNo: 'UE-0005-20', neden: 'SmartES reddetti: Kilitli', yazilamayan: null },
+        { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'esleme-yok', smartesNo: null, neden: null, yazilamayan: null },
       ],
     }],
   } satisfies SmartesEmirDurumlariCevabi;
@@ -249,9 +249,9 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
       emirId: 5,
       toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'Geçmiş sayım okunuyor' },
       adimlar: [
-        { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null },
-        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W4619', neden: 'Geçmiş sayım okunuyor' },
-        { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null },
+        { isEmriId: 51, opNo: 10, ad: 'Testere kesim', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null, yazilamayan: null },
+        { isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W4619', neden: 'Geçmiş sayım okunuyor', yazilamayan: null },
+        { isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: null, gonderilmez: 'core-adimi', smartesNo: null, neden: null, yazilamayan: null },
       ],
     } satisfies SmartesEmirDurumlariCevabi['emirler'][number];
     sunucuKur(OKUYUCU, { ...yollar, 'GET /smartes/emir-durumlari': () => json(200, { emirler: [alinan] } satisfies SmartesEmirDurumlariCevabi) });

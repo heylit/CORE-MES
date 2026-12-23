@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { BitenEmirlerCevabi, Emir, EmirlerCevabi, IzlemeEmri, IzlemeListeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -29,9 +30,14 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); 
 
 describe('4070 Üretim emirleri ızgarası', () => {
   it('her değer kendi sütunundadır: malzeme no, adı, adetler, açan, açılma ve gerçekleşen üretim zamanları', async () => {
-    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
+    // SmartES okundu, takılı sayım yok: "Yazılamayan sayım" sütunu çizilmez (4761).
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi),
+      'GET /smartes/emir-durumlari': () => json(200, { emirler: [] } satisfies SmartesEmirDurumlariCevabi),
+    });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('UE-1');
+    await waitFor(() => { expect(screen.queryByText('Okunamadı')).toBeNull(); });
     const tablo = screen.getByRole('table', { name: 'Üretim emirleri' });
     const basliklar = within(tablo).getAllByRole('columnheader').map((b) => b.getAttribute('aria-label') ?? b.textContent);
     expect(basliklar).toEqual(['Ayrıntı', 'Emir / iş emri no', 'Malzeme / operasyon', 'Durum', 'Planlanan makine / kişi', 'Seçilen makine / kişi', 'Rota', 'Parça rev.', 'Planlanan başlangıç', 'Planlanan bitiş', 'Termin', 'Emir adedi', 'Sağlam', 'Hurda', 'Hatalı', 'Bekleyen', 'Şu an', 'Adım durumu', 'Son durum', 'İstasyon', 'SmartES', 'Açan', 'Açılma', 'Üretim başlangıcı', 'Üretim bitişi', 'Süre (ayar + adet)']);

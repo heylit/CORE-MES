@@ -19,6 +19,8 @@ export const ONAY_DISI_GOREV_TURLERI: readonly string[] = [
   'satin-alma.siparis-degerlendirme-bekliyor',
   // 4686: onaylanan talebin siparişini vermek satın almanın iş görevidir, onay değil.
   'satin-alma.siparis-bekliyor',
+  // 4761: yazılamayan sayımın nedenini gidermek iş görevidir, onay değil; sayım yazılınca kapanır.
+  'smartes.sayim-yazilamadi',
 ];
 
 // Alıcısı onay işlemi taşımayan, kayda bağlı kişiye giden onay türleri (4445 form kaydı onayı).

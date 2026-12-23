@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -69,9 +70,13 @@ export function OnayBekleyenler() {
     queryKey: anahtarlar.onay('karar'),
     queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=karar&sayfaBoyu=${KARAR_SAYFA_BOYU}`),
   });
+  // 4761: üretim emri listesinden ve bildirimden gelen bağlantı yazılamayanları o emre süzer.
+  const [adres, adresYaz] = useSearchParams();
+  const adresEmri = adres.get('emir');
+  const emir = adresEmri !== null && /^[1-9]\d{0,8}$/.test(adresEmri) ? adresEmri : null;
   const yazilamayan = useQuery({
-    queryKey: anahtarlar.onay('yazilamayan'),
-    queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=${YAZILAMAYAN_SAYFA_BOYU}`),
+    queryKey: anahtarlar.onay('yazilamayan', emir),
+    queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=${YAZILAMAYAN_SAYFA_BOYU}${emir === null ? '' : `&emir=${emir}`}`),
   });
   const cakisan = useQuery({
     queryKey: anahtarlar.onay('cakisan'),
@@ -166,8 +171,39 @@ export function OnayBekleyenler() {
   const cakisanlar = cakisan.data?.satirlar ?? [];
   const yazilamayanlar = yazilamayan.data?.satirlar ?? [];
   const sonKararlar = kararlar.data?.satirlar ?? [];
+  const yazilamayanKarti = (dogrudan || emir !== null || yazilamayanlar.length > 0) && (
+    <Kart
+      baslik="Yazılamayan sayımlar"
+      sag={<Dugme simge="rotate" onClick={() => { yenidenDene.mutate(); }} disabled={!onaylayabilir || yenidenDene.isPending || yazilamayanlar.length === 0}>Yeniden dene</Dugme>}
+    >
+      <div className="tc-smartes tc-ob">
+        <p className="tc-smartes-aciklama">
+          CORE’un yazamadığı (adım çalışmıyor, emir kapalı) ya da kişisi eşlenmemiş sayım ve fireler. Her okuma turunda kendiliğinden yeniden denenir; “Yeniden dene” beklemeden dener. Tüm ayarlar’da eşlenmemiş kullanıcı için kişi seçilirse kişisi eşlenmemiş kayıtlar o kişiyle yazılır. Reddedilen kayıt CORE’a işlenmez.
+          {!onaylayabilir && ' Yeniden denemek ve reddetmek için “SmartES adetlerini onaylama” yetkisi gerekir.'}
+        </p>
+        {emir !== null && (
+          <p className="tc-ob-eylem">
+            <Rozet ton="bilgi">{`Yalnız ${yazilamayanlar[0]?.emirNo ?? 'seçilen emir'}`}</Rozet>
+            <Dugme simge="x" onClick={() => { adresYaz((a) => { const y = new URLSearchParams(a); y.delete('emir'); return y; }, { replace: true }); }}>Tümünü göster</Dugme>
+          </p>
+        )}
+        {yazilamayan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(yazilamayan.error, 'Liste alınamadı')} yenile={() => { void yazilamayan.refetch(); }} />}
+        {yazilamayan.data && (
+          <Tablo
+            etiket="Yazılamayan SmartES sayımları"
+            sutunlar={yazilamayanSutunlar}
+            satirlar={yazilamayanlar}
+            satirAnahtari={(s) => s.id}
+            bosMesaj={emir === null ? 'Yazılamayan sayım yok.' : 'Bu emirde yazılamayan sayım yok.'}
+          />
+        )}
+      </div>
+    </Kart>
+  );
   return (
     <>
+      {/* Bir emir için gelen kişi aradığı kartı ilk sırada bulur. */}
+      {emir !== null && yazilamayanKarti}
       <Kart baslik="Onay bekliyor">
         <div className="tc-smartes tc-ob">
           <p className="tc-smartes-aciklama">
@@ -194,29 +230,7 @@ export function OnayBekleyenler() {
           )}
         </div>
       </Kart>
-      {(dogrudan || yazilamayanlar.length > 0) && (
-        <Kart
-          baslik="Yazılamayan sayımlar"
-          sag={<Dugme simge="rotate" onClick={() => { yenidenDene.mutate(); }} disabled={!onaylayabilir || yenidenDene.isPending || yazilamayanlar.length === 0}>Yeniden dene</Dugme>}
-        >
-          <div className="tc-smartes tc-ob">
-            <p className="tc-smartes-aciklama">
-              CORE’un yazamadığı (adım çalışmıyor, emir kapalı) ya da kişisi eşlenmemiş sayım ve fireler. Her okuma turunda kendiliğinden yeniden denenir; “Yeniden dene” beklemeden dener. Tüm ayarlar’da eşlenmemiş kullanıcı için kişi seçilirse kişisi eşlenmemiş kayıtlar o kişiyle yazılır. Reddedilen kayıt CORE’a işlenmez.
-              {!onaylayabilir && ' Yeniden denemek ve reddetmek için “SmartES adetlerini onaylama” yetkisi gerekir.'}
-            </p>
-            {yazilamayan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(yazilamayan.error, 'Liste alınamadı')} yenile={() => { void yazilamayan.refetch(); }} />}
-            {yazilamayan.data && (
-              <Tablo
-                etiket="Yazılamayan SmartES sayımları"
-                sutunlar={yazilamayanSutunlar}
-                satirlar={yazilamayanlar}
-                satirAnahtari={(s) => s.id}
-                bosMesaj="Yazılamayan sayım yok."
-              />
-            )}
-          </div>
-        </Kart>
-      )}
+      {emir === null && yazilamayanKarti}
       {(cakisanlar.length > 0 || cakisan.isError) && (
         <Kart baslik="Elle girişle çakışabilecek sayımlar">
           <div className="tc-smartes tc-ob">
