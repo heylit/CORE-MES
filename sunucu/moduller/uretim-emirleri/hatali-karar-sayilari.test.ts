@@ -131,8 +131,9 @@ describe('hatalı parçanın kararı makine, istasyon ve kişi sayılarında (ge
   };
   const istasyonda = async (ist: number, bas = BAS, son = SON) => (await istasyonSayimAnlari(o().vt, [ist], bas, son)).get(ist) ?? [];
   const kiside = async (kisi: Kullanici, k: Kurulum) => {
-    const isler = await kisininIsEmirleri(o().vt, kisi.id, BAS, SON);
-    assert.deepEqual((await kisininGunlukIsEmirleri(o().vt, kisi.id, [BAS, SON]))[0], isler, 'gün kırılımlı iş listesi aynı');
+    // Süren işin saniyesi now() ile sayılır: iki okuma aynı işlemde aynı anı görür.
+    const [isler, gunluk] = await tx(async (db) => [await kisininIsEmirleri(db, kisi.id, BAS, SON), (await kisininGunlukIsEmirleri(db, kisi.id, [BAS, SON]))[0]] as const);
+    assert.deepEqual(gunluk, isler, 'gün kırılımlı iş listesi aynı');
     return isler.filter((x) => x.uretimEmriId === k.emir).map((x) => [x.isEmriId, x.saglam, x.hurda] as const);
   };
 
