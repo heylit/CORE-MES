@@ -1,0 +1,105 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
+import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
+
+// Koşunun tek tablosu: ne geçti, ne düştü, ne hiç denenmedi. Koşu klasöründen okur; robot yarıda öldürülse de çalışır.
+export type Karar = 'gecti' | 'kaldi' | 'denenmedi' | 'tamamlanmadi';
+
+export interface Rapor {
+  karar: Karar;
+  metin: string;
+}
+
+const KARAR_ADI: Record<Karar, string> = {
+  gecti: 'GEÇTİ', kaldi: 'KALDI', denenmedi: 'EKSİK (denenmeyen var)', tamamlanmadi: 'TAMAMLANMADI (koşu yarıda kesildi)',
+};
+const SATIR_SINIRI = 40;
+
+const hucre = (m: string): string => m.replace(/\s+/g, ' ').replace(/\|/g, '\\|').slice(0, 300);
+
+interface Grup { baslik: string; adet: number; gunler: Set<number>; ornek: AdimSatiri }
+
+// Aynı adım her gün ve kopyada düşer; tabloda bir kez, sayısıyla yazılır.
+function grupla(adimlar: readonly AdimSatiri[], sonuc: Sonuc): Grup[] {
+  const gruplar = new Map<string, Grup>();
+  for (const a of adimlar) {
+    if (a.sonuc !== sonuc) continue;
+    const baslik = `${a.senaryo} / ${a.adim}`;
+    const g = gruplar.get(baslik) ?? { baslik, adet: 0, gunler: new Set<number>(), ornek: a };
+    g.adet += 1;
+    g.gunler.add(a.gun);
+    gruplar.set(baslik, g);
+  }
+  return [...gruplar.values()].sort((x, y) => y.adet - x.adet || x.baslik.localeCompare(y.baslik));
+}
+
+function tablo(baslik: string, gruplar: readonly Grup[]): string[] {
+  if (gruplar.length === 0) return [];
+  return [
+    '', `### ${baslik} (${String(gruplar.length)})`, '', '| Adım | Kaç kez | Beklenen | Gelen | İleti |', '| --- | --- | --- | --- | --- |',
+    ...gruplar.slice(0, SATIR_SINIRI).map((g) =>
+      `| ${hucre(g.baslik)} | ${String(g.adet)} (${String(g.gunler.size)} gün) | ${hucre(g.ornek.beklenen ?? '-')} | ${hucre(g.ornek.gelen ?? '-')} | ${hucre(g.ornek.ileti ?? '')} |`),
+    ...(gruplar.length > SATIR_SINIRI ? [`| ... ${String(gruplar.length - SATIR_SINIRI)} satır daha |  |  |  |  |`] : []),
+  ];
+}
+
+export function kararVer(ozet: KosuOzeti): Karar {
+  const yarim = Object.values(ozet.ilerleme).some((i) => i.biten < i.beklenen) || Object.keys(ozet.ilerleme).length === 0;
+  if (ozet.durum !== 'bitti' || yarim) return 'tamamlanmadi';
+  if (ozet.sayac.dustu > 0) return 'kaldi';
+  return ozet.sayac.denenmedi > 0 ? 'denenmedi' : 'gecti';
+}
+
+export function raporYaz(ozet: KosuOzeti, adimlar: readonly AdimSatiri[]): Rapor {
+  const karar = kararVer(ozet);
+  const s = ozet.sayac;
+  const yarim = Object.entries(ozet.ilerleme).filter(([, i]) => i.biten < i.beklenen);
+  const metin = [
+    `## Test robotu: ${KARAR_ADI[karar]}`, '',
+    `Sürüm ${ozet.taban ?? 'bilinmiyor'}, tohum ${String(ozet.tohum)}, gün ${String(ozet.gun)}/${String(ozet.gunSayisi)}, koşu ${ozet.kosuId}.`,
+    ...(ozet.ileti === null ? [] : ['', `Durma nedeni: ${hucre(ozet.ileti)}`]), '',
+    '| Geçti | Düştü | Ara sıra | Denenmedi | Bağlanmamış |', '| --- | --- | --- | --- | --- |',
+    `| ${String(s.gecti)} | ${String(s.dustu)} | ${String(s['ara-sira'])} | ${String(s.denenmedi)} | ${String(s.baglanmamis)} |`,
+    ...(yarim.length === 0 ? [] : ['', '### Bitmeyen senaryolar', '', ...yarim.map(([ad, i]) => `- ${ad}: ${String(i.beklenen)} kopyadan ${String(i.biten)} bitti, kalanı denenmedi`)]),
+    ...tablo('Düşenler', grupla(adimlar, 'dustu')),
+    ...tablo('Denenmeyenler', grupla(adimlar, 'denenmedi')),
+    ...tablo('Ara sıra düşenler', grupla(adimlar, 'ara-sira')),
+    '',
+  ].join('\n');
+  return { karar, metin };
+}
+
+export function sonKosu(kok: string): string | null {
+  let adlar: string[];
+  try {
+    adlar = readdirSync(kok, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  } catch {
+    return null;
+  }
+  return adlar.at(-1) ?? null;
+}
+
+export function klasordenRapor(klasor: string): Rapor {
+  const ozet = kosuOzetiOku(readFileSync(join(klasor, DOSYA.ozet), 'utf8'));
+  if (typeof ozet === 'string') throw new Error(`Koşu özeti okunamadı: ${ozet}`);
+  const adimlar = readFileSync(join(klasor, DOSYA.adimlar), 'utf8').split('\n').filter((s) => s !== '')
+    .map(adimSatiriOku).filter((a): a is AdimSatiri => typeof a !== 'string');
+  return raporYaz(ozet, adimlar);
+}
+
+// `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun raporu; yeşil olmayan koşuda çıkış kodu 1.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const kok = process.argv[2];
+  if (kok === undefined) throw new Error('Kullanım: node ekran-testleri/benzetim/rapor.ts <sonuç kökü>');
+  const ad = sonKosu(kok);
+  if (ad === null) {
+    console.log(`## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu klasörü yok: robot hiç başlamadı.`);
+    process.exitCode = 1;
+  } else {
+    const r = klasordenRapor(join(kok, ad));
+    console.log(r.metin);
+    if (r.karar !== 'gecti') process.exitCode = 1;
+  }
+}

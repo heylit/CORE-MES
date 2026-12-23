@@ -20,6 +20,8 @@ export interface CalisanEmir {
   id: number;
   parcaNo: string;
   calisma: 'calisiyor' | 'durakli' | 'durdu';
+  // Çalışan iş emri: devam terminal kaydında iş emrinin paketiyle gider.
+  isEmriId: number;
 }
 
 export interface EmirSurumu {
@@ -60,9 +62,12 @@ export function calisanEmirSec(govde: unknown, r: Rastgele): CalisanEmir | null 
   for (const ham of liste(govde, 'emirler')) {
     const e = nesne(ham);
     if (e === null || !tamSayi(e['id']) || e['durum'] !== 'basladi') continue;
-    const calisma = nesne(e['canli'])?.['calisma'];
+    const canli = nesne(e['canli']);
+    const calisma = canli?.['calisma'];
+    const isEmriId = nesne(canli?.['isEmri'])?.['id'];
+    if (!tamSayi(isEmriId)) continue;
     if (calisma !== 'calisiyor' && calisma !== 'durakli' && calisma !== 'durdu') continue;
-    adaylar.push({ id: e['id'], parcaNo: typeof e['parcaNo'] === 'string' ? e['parcaNo'] : '', calisma });
+    adaylar.push({ id: e['id'], parcaNo: typeof e['parcaNo'] === 'string' ? e['parcaNo'] : '', calisma, isEmriId });
   }
   return oncelikliSec(adaylar, (a) => a.parcaNo, r);
 }
@@ -130,7 +135,7 @@ async function planlamaYarisi(b: SenaryoBaglami): Promise<void> {
   if (listeGovdesi === null) return;
   const emir = planlanacakEmirSec(listeGovdesi, b.rastgele);
   if (emir === null) {
-    b.baglanmamis(p1, 'aynı emre eşzamanlı öncelik', 'Taslak ya da planlı emir yok; emir örnek veriyle ya da S1 (uretim) senaryosuyla gelir.');
+    b.denenmedi(p1, 'aynı emre eşzamanlı öncelik', 'Taslak ya da planlı emir yok; emir örnek veriyle ya da S1 (uretim) senaryosuyla gelir.');
     return;
   }
   const okuYolu = `/api/adimli-emirler/${String(emir.id)}`;
@@ -163,14 +168,36 @@ async function planlamaYarisi(b: SenaryoBaglami): Promise<void> {
   await b.bekle(p2, 'bayat sürümle yeniden yazar', 'POST', yazYolu, 409, { oncelik: once.oncelik, surum: once.surum });
 }
 
-// Terminal komutları sürüm taşımaz; emir kilitlenir ve durum yeniden denetlenir. Aynı komut iki kez gelirse ikincisi 409 almalı.
-async function terminalYarisi(b: SenaryoBaglami, ad: string, emirId: number, komut: 'duraklat' | 'devam'): Promise<boolean> {
-  const okuYolu = `/api/uretim-emirleri/${String(emirId)}`;
-  const yazYolu = `${okuYolu}/${komut}`;
+type Komut = 'duraklat' | 'devam';
+interface KomutIstegi { yol: string; govde: (operator: number) => unknown; cikti: (c: readonly [Cevap, Cevap]) => AdimCiktisi }
+
+// Duraklatma emrin kendi ucundan, devam terminal kaydından yazılır. Terminal kaydı her iki isteği de 200 ile alır ve ikincisini yok
+// sayar; bu yüzden devamda tek geçerli ölçü emrin defteridir.
+export function komutIstegi(b: Pick<SenaryoBaglami, 'rastgele'>, emir: CalisanEmir, komut: Komut): KomutIstegi {
+  if (komut === 'duraklat') {
+    const yol = `/api/uretim-emirleri/${String(emir.id)}/duraklat`;
+    return { yol, govde: () => undefined, cikti: (c) => yarisCiktisi(yol, c) };
+  }
+  const yol = '/api/arkon/kayitlar/events/ekle';
+  const cidler = [b.rastgele.kod('cid'), b.rastgele.kod('cid')];
+  return {
+    yol,
+    govde: (i) => ({ satirlar: [{ cid: cidler[i], pkgId: `tmi-ie-${String(emir.isEmriId)}`, state: 'running' }], kaynak: 'y1' }),
+    cikti: (c) => {
+      const ortak = { yontem: 'POST', yol, beklenen: '200 + 200', gelen: `${String(c[0].durum)} + ${String(c[1].durum)}` };
+      return c.every((x) => x.durum === 200) ? ortak : { ...ortak, sonuc: 'dustu', ileti: `${kisalt(c[0].govde)} | ${kisalt(c[1].govde)}` };
+    },
+  };
+}
+
+// Terminal komutları sürüm taşımaz; emir kilitlenir ve durum yeniden denetlenir. Aynı komut iki kez gelirse deftere bir kez geçer.
+async function terminalYarisi(b: SenaryoBaglami, ad: string, emir: CalisanEmir, komut: Komut): Promise<boolean> {
+  const okuYolu = `/api/uretim-emirleri/${String(emir.id)}`;
   const once = olaySayisi(await b.bekle(OPERATOR, `${komut} öncesi defteri oku`, 'GET', okuYolu, 200), komut);
   if (once === null) return false;
-  const gecti = await b.adim(OPERATOR, ad, async () => yarisCiktisi(yazYolu, await yaris(b, OPERATORLER, yazYolu, [undefined, undefined])));
-  await b.adim(OPERATOR, `${komut} defterde tek satır`, async () => {
+  const istek = komutIstegi(b, emir, komut);
+  const gecti = await b.adim(OPERATOR, ad, async () => istek.cikti(await yaris(b, OPERATORLER, istek.yol, [istek.govde(0), istek.govde(1)])));
+  const tekSatir = await b.adim(OPERATOR, `${komut} defterde tek satır`, async () => {
     const c = await b.rol(OPERATOR).istek('GET', okuYolu);
     const sonra = olaySayisi(c.govde, komut);
     const ortak = { yontem: 'GET', yol: okuYolu, beklenen: `${komut} ${String(once + 1)}` };
@@ -180,7 +207,7 @@ async function terminalYarisi(b: SenaryoBaglami, ad: string, emirId: number, kom
     if (sonra !== once + 1) return { ...ortak, gelen, sonuc: 'dustu', ileti: 'Komut defterde yok.' };
     return { ...ortak, gelen };
   }, { tekrarlanabilir: true });
-  return gecti;
+  return gecti && tekSatir;
 }
 
 async function operatorYarisi(b: SenaryoBaglami): Promise<void> {
@@ -190,13 +217,13 @@ async function operatorYarisi(b: SenaryoBaglami): Promise<void> {
   if (listeGovdesi === null) return;
   const emir = calisanEmirSec(listeGovdesi, b.rastgele);
   if (emir === null) {
-    b.baglanmamis(OPERATOR, 'aynı iş emrine eşzamanlı komut', 'Başlamış emir yok; emir örnek veriyle ya da S1 (uretim) senaryosuyla gelir.');
+    b.denenmedi(OPERATOR, 'aynı iş emrine eşzamanlı komut', 'Başlamış emir yok; emir örnek veriyle ya da S1 (uretim) senaryosuyla gelir.');
     return;
   }
   // Emir bulunduğu hâle döner: çalışıyorsa duraklat sonra devam, duraklamış ya da durmuşsa devam sonra duraklat.
-  const sira: readonly ['duraklat' | 'devam', 'duraklat' | 'devam'] = emir.calisma === 'calisiyor' ? ['duraklat', 'devam'] : ['devam', 'duraklat'];
+  const sira: readonly [Komut, Komut] = emir.calisma === 'calisiyor' ? ['duraklat', 'devam'] : ['devam', 'duraklat'];
   for (const komut of sira) {
-    if (!await terminalYarisi(b, `iki operatör aynı anda ${komut}`, emir.id, komut)) return;
+    if (!await terminalYarisi(b, `iki operatör aynı anda ${komut}`, emir, komut)) return;
   }
 }
 

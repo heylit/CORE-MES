@@ -1,5 +1,6 @@
+import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
-import type { SenaryoBaglami } from '../senaryo.ts';
+import type { Cevap, SenaryoBaglami } from '../senaryo.ts';
 import { ESKI_SURUM_NEDENI } from '#paylasilan/hata.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
@@ -52,6 +53,8 @@ export function gunEkle(tarih: string, gun: number): string {
 }
 
 export type KartTuru = 'hammadde' | 'mamul';
+// Aynı ölçü ve kalitede ikinci hammadde kartı gerekçe ister; robotun her kopyası kendi kartını açar.
+const MUKERRER_GEREKCESI = 'Test robotunun kendi hammadde kartı';
 
 // Malzeme sihirbazının zorunlu alanları: hammaddede aile, kalite ve ölçü; mamulde ad ve operasyonlar.
 export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: string, durum: string, surum: number | null): Kayit {
@@ -60,7 +63,7 @@ export function kartGovdesi(tur: KartTuru, kimlik: string, kod: string, ad: stri
     : { g: { ad }, ops: [{ no: 10, kod: 'TRN', ad: 'Torna (CNC)' }, { no: 20, kod: 'FRZ', ad: 'Freze (CNC)' }] };
   return {
     kayit: { id: kimlik, tur, fam: 'metal', com: { kod, ad, birim: 'adet' }, onay: { durum }, ...ozel },
-    ozet: { stok_kodu: kod, tur, onay_durumu: durum, benzersiz_anahtar: `${tur}|benzetim|${kimlik}`, mukerrer_gerekcesi: null },
+    ozet: { stok_kodu: kod, tur, onay_durumu: durum, benzersiz_anahtar: `${tur}|benzetim|${kimlik}`, mukerrer_gerekcesi: tur === 'hammadde' ? MUKERRER_GEREKCESI : null },
     surum,
   };
 }
@@ -185,20 +188,38 @@ async function kartAc(b: SenaryoBaglami, tur: KartTuru): Promise<number | null> 
   const onayda = await b.bekle(PLANLAMA, `${tur} kartı onaya gönder`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'onayda', sayi(taslak, 'surum')));
   if (onayda === null) return null;
   if (await b.bekle(KALITE, `${tur} kartını onayla`, 'POST', yol, 200, kartGovdesi(tur, kimlik, stokKodu, ad, 'aktif', sayi(onayda, 'surum'))) === null) return null;
-  const arama = await b.bekle(PLANLAMA, `${tur} kartını ara`, 'GET', `/api/malzemeler/ara?q=${encodeURIComponent(stokKodu)}`, 200);
+  const arama = await b.bekle(PLANLAMA, `${tur} kartını ara`, 'GET', `/api/malzemeler/secim-ara?q=${encodeURIComponent(stokKodu)}`, 200);
   if (arama === null) return null;
-  const bulunan = liste(arama, 'sonuclar').find((s) => `${String(alan(s, 'baslik'))} `.startsWith(`${stokKodu} `));
-  const no = Number(alan(bulunan, 'anahtar'));
-  if (!Number.isInteger(no) || no <= 0) throw new Error(`${kod} aramada bulunamadı`);
-  return no;
+  const bulunan = liste(arama, 'sonuclar').find((s) => alan(s, 'kod') === stokKodu);
+  if (bulunan === undefined) throw new Error(`${stokKodu} aramada bulunamadı`);
+  return sayi(bulunan, 'id');
 }
 
-// Planlama sayfasının "Planı kur"u (ADR 0018): emrin yerleşmemiş işleri rotadaki makinelerin kuyruğuna yazılır, saati sunucu motoru verir.
-// Plan ortaktır: aynı gün öteki kopyalar da kuyruk yazar ve canlıya alır. Bayat sürümle yazım ya da canlıya alma 409 alır; bu doğru
-// davranıştır, kayda geçer ama düşmüş sayılmaz. Asıl eşzamanlı yazma sınaması S4'tedir.
-async function plandaYerlestir(b: SenaryoBaglami, emirId: number): Promise<boolean> {
+type PlanSonucu = 'tamam' | 'eski' | 'dustu';
+// Aynı canlı plandan açılmış öteki taslaklar, biri canlıya alınınca kapanır; sunucu bunu yalnız iletiyle söyler (onayda ve canlıya almada).
+const KAPANAN_TASLAK = /canlı planla yeni taslak açın|^Senaryo kapanmış/;
+const eskiSurumMu = (c: Cevap): boolean => c.durum === 409
+  && (alan(c.govde, 'ayrinti', 'neden') === ESKI_SURUM_NEDENI || KAPANAN_TASLAK.test(String(alan(c.govde, 'mesaj'))));
+
+// Plan yazması: 200 ilerler, eski sürüm 409'u baştan okutur, başka her cevap düşer. Eski sürüm nedeni ayrıca aranır; yoksa "onayda değil"
+// gibi kural retleri de eşzamanlılık sanılır ve plan hiç canlıya alınmadan akış yeşil görünür.
+async function planYaz(b: SenaryoBaglami, ad: string, yol: string, govde: unknown): Promise<{ sonuc: PlanSonucu; govde: unknown }> {
+  const kutu: { sonuc: PlanSonucu; govde: unknown } = { sonuc: 'dustu', govde: null };
+  await b.adim(PLANLAMA, ad, async () => {
+    const c = await b.rol(PLANLAMA).istek('POST', yol, govde);
+    const ortak = { yontem: 'POST', yol, beklenen: '200 ya da eski sürüm 409', gelen: String(c.durum) };
+    if (c.durum === 200) { kutu.sonuc = 'tamam'; kutu.govde = c.govde; return ortak; }
+    if (eskiSurumMu(c)) { kutu.sonuc = 'eski'; return { ...ortak, ileti: 'Aynı anda başka kopya planı değiştirdi (sürüm denetimi); baştan okunur.' }; }
+    return { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
+  });
+  return kutu;
+}
+
+// Planlama sayfasının "Planı kur"u (ADR 0018): emrin yerleşmemiş işleri rotadaki makinelerin kuyruğuna yazılır, saati sunucu motoru verir;
+// taslak onaya gönderilir ve canlıya alınır (dört göz varsayılan kapalı, gönderen kendisi alır).
+async function planiBirKezKur(b: SenaryoBaglami, emirId: number): Promise<PlanSonucu> {
   const canli = await b.bekle(PLANLAMA, 'planı oku', 'GET', '/api/plan', 200);
-  if (canli === null) return false;
+  if (canli === null) return 'dustu';
   const kuyruk = new Map<number, Kayit[]>();
   for (const y of liste(canli, 'yerlesmemis')) {
     if (alan(y, 'uretimEmriId') !== emirId || alan(y, 'kaynak', 'tur') !== 'makine') continue;
@@ -206,32 +227,32 @@ async function plandaYerlestir(b: SenaryoBaglami, emirId: number): Promise<boole
     kuyruk.set(m, [...(kuyruk.get(m) ?? []), { emirNo: alan(y, 'emirNo'), opNo: alan(y, 'opNo'), dondurulmus: false }]);
   }
   const baslangic = new Date(Date.now() + 3_600_000).toISOString();
-  const kuyrukYolu = '/api/plan/kuyruklari-yaz';
-  let taslakId: number | null = null;
-  const yazildi = await b.adim(PLANLAMA, 'emrin işlerini kuyruğa yaz', async () => {
-    const c = await b.rol(PLANLAMA).istek('POST', kuyrukYolu, {
-      kuyruklar: [...kuyruk].map(([id, isler]) => ({ kaynak: { tur: 'makine', id }, baslangic, isler })), planSurumu: alan(canli, 'surum'),
-    });
-    const ortak = { yontem: 'POST', yol: kuyrukYolu, beklenen: '200 ya da eski sürüm 409', gelen: String(c.durum) };
-    if (c.durum === 200) { taslakId = sayi(c.govde, 'taslak'); return ortak; }
-    if (c.durum === 409 && alan(c.govde, 'ayrinti', 'neden') === ESKI_SURUM_NEDENI) return { ...ortak, ileti: 'Aynı anda başka kopya planı değiştirdi (sürüm denetimi).' };
-    return { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
+  const yazim = await planYaz(b, 'emrin işlerini kuyruğa yaz', '/api/plan/kuyruklari-yaz', {
+    kuyruklar: [...kuyruk].map(([id, isler]) => ({ kaynak: { tur: 'makine', id }, baslangic, isler })), planSurumu: alan(canli, 'surum'),
   });
-  if (!yazildi || taslakId === null) return false;
+  if (yazim.sonuc !== 'tamam') return yazim.sonuc;
+  const taslakId = sayi(yazim.govde, 'taslak');
   const plan = await b.bekle(PLANLAMA, 'plan taslağını oku', 'GET', `/api/plan?taslak=${String(taslakId)}`, 200);
-  if (plan === null) return false;
+  if (plan === null) return 'dustu';
   const yerlesen = liste(plan, 'yerlesimler').filter((y) => alan(y, 'uretimEmriId') === emirId).length;
   if (!(await b.adim(PLANLAMA, 'emrin iki işi planda', () => Promise.resolve(
-    { beklenen: '2', gelen: String(yerlesen), ...(yerlesen === 2 ? {} : { sonuc: 'dustu' as const }) })))) return false;
-  const surum = alan(plan, 'taslak', 'surum');
-  const yol = `/api/plan/senaryolar/${String(taslakId)}/canliya-al`;
-  return b.adim(PLANLAMA, 'planı canlıya al', async () => {
-    const c = await b.rol(PLANLAMA).istek('POST', yol, { surum, cakismalariKabul: true });
-    const ortak = { yontem: 'POST', yol, beklenen: '200 ya da 409', gelen: String(c.durum) };
-    if (c.durum === 200) return ortak;
-    if (c.durum === 409) return { ...ortak, ileti: 'Aynı anda başka kopya planı değiştirdi (sürüm denetimi).' };
-    return { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
-  });
+    { beklenen: '2', gelen: String(yerlesen), ...(yerlesen === 2 ? {} : { sonuc: 'dustu' as const }) })))) return 'dustu';
+  const yol = `/api/plan/senaryolar/${String(taslakId)}`;
+  const onayda = await planYaz(b, 'planı onaya gönder', `${yol}/onaya-gonder`, { surum: alan(plan, 'taslak', 'surum') });
+  if (onayda.sonuc !== 'tamam') return onayda.sonuc;
+  const taslak = liste(onayda.govde, 'senaryolar').find((x) => alan(x, 'id') === taslakId);
+  return (await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true })).sonuc;
+}
+
+// Plan ortaktır: aynı gün öteki kopyalar da kuyruk yazar ve canlıya alır. Planlamacı eski sürüm iletisinde sayfayı yeniler ve yeniden kurar.
+export const PLAN_DENEMESI = 8;
+async function plandaYerlestir(b: SenaryoBaglami, emirId: number): Promise<boolean> {
+  for (let i = 0; i < PLAN_DENEMESI; i += 1) {
+    const s = await planiBirKezKur(b, emirId);
+    if (s !== 'eski') return s === 'tamam';
+  }
+  return b.adim(PLANLAMA, 'plan sonunda canlıya alındı', () => Promise.resolve(
+    { sonuc: 'dustu', beklenen: '200', gelen: `${String(PLAN_DENEMESI)} kez eski sürüm`, ileti: 'Planlamacı yenileyip yeniden denese de planı canlıya alamadı.' }));
 }
 
 export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<void> {
@@ -305,6 +326,7 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     satirlar: [{ malzemeId: hammaddeNo, miktar: String(adet), parti: { tedarikciPartiNo: kod(b, 'tp').slice(0, 30), dokumNo: null, sertifikaNo: null } }],
   });
   if (kabul === null) return;
+  if (!(await girisKontroluKabul(b, kabul))) return;
   const hm = await b.bekle(DEPO, 'hammadde bakiyesi', 'GET', `/api/stok/malzemeler/${String(hammaddeNo)}`, 200);
   const hmParti = await b.bekle(DEPO, 'hammadde partisi', 'GET', `/api/stok/partiler?malzemeId=${String(hammaddeNo)}`, 200);
   if (hm === null || hmParti === null) return;
@@ -313,6 +335,11 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     malzemeId: hammaddeNo, konumId: sayi(konum, 'konumId'), partiId: sayi(hmParti, 'satirlar', 0, 'id'), miktar: String(adet),
     cikisNedeni: 'uretime_sarf', uretimEmriId: emirId, aciklama: null,
   }) === null) return;
+
+  // İş, emre çıkan lotla açılan refakat kartı okutularak başlar (3337-2 a).
+  const kart = await b.bekle(DEPO, 'refakat kartı aç', 'POST', '/api/stok/refakat-partileri/ac', 200, { uretimEmriId: emirId, partiId: sayi(hmParti, 'satirlar', 0, 'id') });
+  if (kart === null) return;
+  const refakatPartisiId = sayi(kart, 'refakat', 'id');
 
   if (!(await plandaYerlestir(b, emirId))) return;
 
@@ -332,11 +359,11 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     const machine = tezgah[i]?.istasyonKod;
     const pkgId = `tmi-ie-${String(ie)}`;
     const op = `iş emri ${String(i + 1)}`;
-    if (!(await arkonKaydi(b, `${op}: başlat`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine }))) return;
+    if (!(await arkonKaydi(b, `${op}: başlat`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'running', machine, refakatPartisiId }))) return;
     if (!(await arkonKaydi(b, `${op}: sağlam sayım`, 'counts', { cid: kod(b, 'cid'), pkgId, kind: 'good', delta: adet, machine }))) return;
+    // Her talaşlı adımın ilk parçası kendi onayını ister ve onay adım bitmeden gelir (744 a).
+    if (await b.bekle(KALITE, `${op}: ilk parça onayı`, 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay', isEmriId: ie }) === null) return;
     if (!(await arkonKaydi(b, `${op}: bitir`, 'events', { cid: kod(b, 'cid'), pkgId, state: 'done', machine }))) return;
-    // İlk adımın sağlamı ilk parça onayına kadar sonraki adıma geçmez; kararı kalite verir.
-    if (i === 0 && await b.bekle(KALITE, 'ilk parça onayı', 'POST', `/api/kalite-merkezi/ilk-parca/${String(emirId)}/karar`, 200, { karar: 'onay' }) === null) return;
   }
 
   const bitti = await b.adim(MUDUR, 'emir bitti mi', async () => {
@@ -357,6 +384,8 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
   }, { tekrarlanabilir: true });
   if (!parti) return;
 
+  // Biten emrin ürünü Tüm işlerden serbest bırakılınca sevk bekleyenlerine düşer (960).
+  if (await b.bekle(DEPO, 'ürünü sevke bırak', 'POST', '/api/sevkiyat/tum-isler/serbest-birak', 200, { anahtarlar: [`urun:${String(emirId)}`], tasima: 'biz' }) === null) return;
   const bek = await b.bekle(DEPO, 'sevk bekleyenleri oku', 'GET', '/api/sevkiyat/bekleyenler', 200);
   if (bek === null) return;
   const bekleyen = liste(bek, 'bekleyenler').find((x) => alan(x, 'uretimEmriId') === emirId);
@@ -370,6 +399,9 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: kod(b, 'irs'), aciklama: null, sabitAracId: null,
   });
   if (is === null) return;
+  // Plan ve teslim stoğu oynatmaz: Sevk et kalemi depoya düşürür, stoktan depo son çıkışı düşer (962 a).
+  if (await b.bekle(DEPO, 'sevk et', 'POST', `/api/sevkiyat/isler/${String(sayi(is, 'is', 'id'))}/tetikle`, 200) === null) return;
+  if (await b.bekle(DEPO, 'depo son çıkışı', 'POST', `/api/stok/depo-sevk/${String(sayi(bekleyen, 'id'))}/cikis`, 200) === null) return;
   if (await b.bekle(DEPO, 'teslim edildi', 'POST', `/api/sevkiyat/isler/${String(sayi(is, 'is', 'id'))}/durum`, 200,
     { durum: 'tamamlandi', tarih: bugun, not: null }) === null) return;
 
@@ -385,6 +417,7 @@ export default senaryo({
   ad: 'uretim',
   roller: [PLANLAMA, MUDUR, KALITE, OPERATOR, DEPO],
   kopya: KOPYA,
+  sonAdim: () => 'sevk sonrası stok sıfır',
   async kos(b) {
     await uretimAkisi(b, new Date().toISOString().slice(0, 10));
   },

@@ -10,11 +10,11 @@ import type { Hesap } from '../hesaplar.ts';
 // burada ithal edilmez, yalnız kullanılan alanlar okunur: sözleşme değişirse alan eksik diye düşer, sessizce geçmez.
 export const OKUYUCU: Hesap = 'ornek.yonetici';
 export const SENARYO_ADI = 'degismez';
-// Bir günde okunan kayıt üst sınırı: 22 günlük koşuda denetim koşudan uzun sürmesin. Aşılırsa iletide "kesildi" yazar.
-export const AZAMI_KAYIT = 400;
+// Bir günde okunan kayıt üst sınırı: sonsuz sayfa okumasına karşı. Aşılırsa denetim "denenmedi" (eksik denetlendi) sayılır.
+export const AZAMI_KAYIT = 5000;
 const SAYFA_BOYU = 200;
-// Bakiye toplamı malzeme başına ayrı okuma ister; günde bu kadar malzeme.
-const AZAMI_AYRINTI = 100;
+// Bakiye toplamı malzeme başına, adım denetimi emir başına ayrı okuma ister.
+const AZAMI_AYRINTI = 1000;
 // Yavaş uç eşiği (p95). Ölçüm her gün yazılır; eşiği aşan uç adımı düşürür.
 export const YAVAS_ESIK_MS = 2000;
 const ILETI_SINIRI = 10;
@@ -49,18 +49,26 @@ const dizi = (d: unknown, alan: string): Kayit[] => {
   return l.map((x) => nesne(x) ?? {});
 };
 
-// Notta denetlenen kayıt sayısı durur: boş veride "0 ihlal" geçti sayılsa da okuyan neyin denetlendiğini görür.
-export function sonucYaz(ad: string, ihlaller: readonly Ihlal[], notlar: readonly (string | null)[] = []): DenetimSonucu {
+// Denetimin gerçekten neye baktığı: kaç kayıt ve hepsi mi okundu.
+export interface Kapsam {
+  denetlenen: number;
+  birim: string;
+  kesildi?: boolean;
+}
+
+// İhlal yoksa da ancak kayıt denetlenmişse ve hepsi okunmuşsa geçer; boş ya da yarım okunan veri yeşil vermez.
+export function sonucYaz(ad: string, ihlaller: readonly Ihlal[], kapsam: Kapsam, notlar: readonly (string | null)[] = []): DenetimSonucu {
   const liste = ihlaller.slice(0, ILETI_SINIRI).map((i) => `${i.yer}: ${i.neden}`);
   if (ihlaller.length > ILETI_SINIRI) liste.push(`... ${String(ihlaller.length - ILETI_SINIRI)} ihlal daha`);
-  const not = notlar.filter((n) => n !== null).join('; ');
-  const ileti = [...liste, ...(not === '' ? [] : [not])].join('\n');
+  const say = `${String(kapsam.denetlenen)} ${kapsam.birim}`;
+  const not = [say, kapsam.kesildi === true ? 'eksik denetlendi: kaydın kalanı okunmadı' : null, ...notlar].filter((n) => n !== null).join('; ');
+  const bos = kapsam.denetlenen === 0;
   return {
     ad,
-    sonuc: ihlaller.length === 0 ? 'gecti' : 'dustu',
+    sonuc: ihlaller.length > 0 ? 'dustu' : bos || kapsam.kesildi === true ? 'denenmedi' : 'gecti',
     beklenen: '0 ihlal',
-    gelen: `${String(ihlaller.length)} ihlal`,
-    ileti: ileti === '' ? null : ileti,
+    gelen: ihlaller.length > 0 || !bos ? `${String(ihlaller.length)} ihlal` : 'denetlenecek kayıt yok',
+    ileti: [...liste, not].join('\n'),
   };
 }
 
@@ -88,18 +96,20 @@ export function stokEksiDenetimi(malzemeler: readonly Kayit[], onayliEksi: Reado
 
 // Denetim #31 (uretim-emirleri/kurallar.ts adimGirdiAsimiIhlali): adımın sağlamı ona girenden fazla olamaz. Giren önceki adımın
 // sağlamıdır; bağımsız adım, ilk adım ve bölünmüş ya da birleşmiş emir (kol hesabı uçtan okunamaz) denetlenmez.
-export function adimSaglamDenetimi(emir: Kayit): { ihlaller: Ihlal[]; atlandi: boolean } {
+export function adimSaglamDenetimi(emir: Kayit): { ihlaller: Ihlal[]; atlandi: boolean; karsilastirma: number } {
   const parti = nesne(emir['parti']);
   const bolunmus = parti !== null && (parti['ustEmirId'] != null || parti['birlestigiEmirId'] != null
     || (Array.isArray(parti['altEmirIdleri']) && parti['altEmirIdleri'].length > 0));
-  if (bolunmus) return { ihlaller: [], atlandi: true };
+  if (bolunmus) return { ihlaller: [], atlandi: true, karsilastirma: 0 };
   const no = typeof emir['emirNo'] === 'string' ? emir['emirNo'] : `emir ${String(emir['id'])}`;
   const isler = dizi(emir, 'isEmirleri').slice().sort((a, b) => (sayi(a['sira']) ?? 0) - (sayi(b['sira']) ?? 0));
   const ihlaller: Ihlal[] = [];
+  let karsilastirma = 0;
   for (const [i, is] of isler.entries()) {
     const saglam = sayi(is['saglamAdet']);
     const fason = nesne(is['fason']);
     if (fason !== null) {
+      karsilastirma += 1;
       const gonderilen = sayi(fason['gonderilen']) ?? 0;
       const donen = (sayi(fason['donenSaglam']) ?? 0) + (sayi(fason['donenHurda']) ?? 0);
       if (donen > gonderilen) ihlaller.push({ yer: `${no} OP${String(is['opNo'])}`, neden: `fasondan dönen ${String(donen)} > gönderilen ${String(gonderilen)}` });
@@ -107,11 +117,13 @@ export function adimSaglamDenetimi(emir: Kayit): { ihlaller: Ihlal[]; atlandi: b
     const onceki = isler[i - 1];
     if (onceki === undefined || saglam === null || is['bagimlilik'] === 'bagimsiz') continue;
     const giren = sayi(onceki['saglamAdet']);
-    if (giren !== null && saglam > giren) {
+    if (giren === null) continue;
+    karsilastirma += 1;
+    if (saglam > giren) {
       ihlaller.push({ yer: `${no} OP${String(is['opNo'])}`, neden: `sağlam ${String(saglam)} > giren ${String(giren)} (OP${String(onceki['opNo'])})` });
     }
   }
-  return { ihlaller, atlandi: false };
+  return { ihlaller, atlandi: false, karsilastirma };
 }
 
 // Her sağlam sayımı bir iş emrine, o iş emri sayımın emrine bağlı. İş emirleri bilinmeyen (iş emirsiz ya da okunmamış) emir atlanır.
@@ -220,7 +232,7 @@ export function yavasUcDenetimi(sureler: readonly UcSuresi[], esik = YAVAS_ESIK_
   const satir = (s: UcSuresi): string => `${s.uc}: p50 ${String(s.p50)} ms, p95 ${String(s.p95)} ms (${String(s.sayi)} çağrı)`;
   return {
     ad: 'yavaş uçlar p50/p95',
-    sonuc: yavas.length === 0 ? 'gecti' : 'dustu',
+    sonuc: sureler.length === 0 ? 'denenmedi' : yavas.length === 0 ? 'gecti' : 'dustu',
     beklenen: `p95 <= ${String(esik)} ms`,
     gelen: sureler.length === 0 ? 'ölçülen uç yok' : `${String(yavas.length)} yavaş uç / ${String(sureler.length)}`,
     ileti: sureler.length === 0 ? null : sureler.slice(0, ILETI_SINIRI).map(satir).join('\n'),
@@ -253,8 +265,6 @@ async function sayfali(r: RolIstemcisi, yol: string): Promise<{ satirlar: Kayit[
     if (satirlar.length >= AZAMI_KAYIT) return { satirlar: satirlar.slice(0, AZAMI_KAYIT), kesildi: true };
   }
 }
-
-const kesikNotu = (kesildi: boolean): string | null => (kesildi ? `ilk ${String(AZAMI_KAYIT)} kayıt denetlendi (kesildi)` : null);
 
 export interface GunSonuAcilisi {
   kayit: KosuKaydi;
@@ -301,7 +311,7 @@ export async function gunSonuDenetle(a: GunSonuAcilisi): Promise<DenetimSonucu[]
     }
     const d = stokEksiDenetimi(l.satirlar, onayli);
     return sonucYaz('stok eksiye inmez', d.ihlaller,
-      [`${String(l.satirlar.length)} malzeme`, kesikNotu(l.kesildi), d.izinli > 0 ? `${String(d.izinli)} malzeme onaylı eksi` : null]);
+      { denetlenen: l.satirlar.length, birim: 'malzeme', kesildi: l.kesildi }, [d.izinli > 0 ? `${String(d.izinli)} malzeme onaylı eksi` : null]);
   });
 
   const isEmirleri = new Map<number, Set<number>>();
@@ -309,57 +319,66 @@ export async function gunSonuDenetle(a: GunSonuAcilisi): Promise<DenetimSonucu[]
     const acik = dizi(await oku(r, '/adimli-emirler'), 'emirler');
     const biten = await sayfali(r, '/adimli-emirler/bitenler');
     const idler = [...new Set([...acik, ...biten.satirlar].map((e) => sayi(e['id'])).filter((x): x is number => x !== null))];
-    const kesildi = biten.kesildi || idler.length > AZAMI_KAYIT;
+    const kesildi = biten.kesildi || idler.length > AZAMI_AYRINTI;
     const ihlaller: Ihlal[] = [];
     let atlanan = 0;
-    for (const id of idler.slice(0, AZAMI_KAYIT)) {
+    let karsilastirma = 0;
+    for (const id of idler.slice(0, AZAMI_AYRINTI)) {
       const emir = nesne(nesne(await oku(r, `/adimli-emirler/${String(id)}`))?.['emir']) ?? {};
       isEmirleri.set(id, new Set(dizi(emir, 'isEmirleri').map((x) => sayi(x['id'])).filter((x): x is number => x !== null)));
       const d = adimSaglamDenetimi(emir);
       ihlaller.push(...d.ihlaller);
+      karsilastirma += d.karsilastirma;
       if (d.atlandi) atlanan += 1;
     }
     return sonucYaz('adım sağlamı girenden fazla değil', ihlaller,
-      [`${String(Math.min(idler.length, AZAMI_KAYIT))} emir`, kesikNotu(kesildi), atlanan > 0 ? `${String(atlanan)} bölünmüş emir atlandı` : null]);
+      { denetlenen: karsilastirma, birim: 'adım karşılaştırması', kesildi }, [`${String(Math.min(idler.length, AZAMI_AYRINTI))} emir`, atlanan > 0 ? `${String(atlanan)} bölünmüş emir atlandı` : null]);
   });
 
   await kos('iz: sayım - iş emri - emir', async () => {
     const olaylar = dizi(await oku(r, '/uretim-emirleri/son-olaylar?sayi=200'), 'olaylar');
     const sayimlar = olaylar.filter((o) => o['olay'] === 'saglam').length;
-    return sonucYaz('iz: sayım - iş emri - emir', sayimIzDenetimi(olaylar, isEmirleri), [`son ${String(olaylar.length)} olayda ${String(sayimlar)} sayım`]);
+    return sonucYaz('iz: sayım - iş emri - emir', sayimIzDenetimi(olaylar, isEmirleri), { denetlenen: sayimlar, birim: 'sayım' }, [`son ${String(olaylar.length)} olay`]);
   });
 
   await kos('iz: mal kabul - sipariş', async () => {
     const l = await sayfali(r, '/stok/mal-kabuller');
     const ihlaller: Ihlal[] = [];
+    let satirSayisi = 0;
     for (const b of l.satirlar) {
       // Düzeltilmiş belge yerini düzeltene bırakır; ikisi birden sayılmaz.
       if (sayi(b['duzeltenId']) !== null) continue;
       const g = await oku(r, `/stok/mal-kabuller/${String(b['id'])}`);
-      ihlaller.push(...malKabulIzDenetimi(nesne(nesne(g)?.['belge']) ?? b, dizi(g, 'satirlar')));
+      const satirlar = dizi(g, 'satirlar');
+      satirSayisi += satirlar.length;
+      ihlaller.push(...malKabulIzDenetimi(nesne(nesne(g)?.['belge']) ?? b, satirlar));
     }
-    return sonucYaz('iz: mal kabul - sipariş', ihlaller, [`${String(l.satirlar.length)} belge`, kesikNotu(l.kesildi)]);
+    return sonucYaz('iz: mal kabul - sipariş', ihlaller, { denetlenen: satirSayisi, birim: 'kabul satırı', kesildi: l.kesildi }, [`${String(l.satirlar.length)} belge`]);
   });
 
   await kos('iz: hareket - belge', async () => {
     const l = await sayfali(r, '/stok/hareketler');
-    return sonucYaz('iz: hareket - belge', hareketIzDenetimi(l.satirlar), [`${String(l.satirlar.length)} hareket`, kesikNotu(l.kesildi)]);
+    return sonucYaz('iz: hareket - belge', hareketIzDenetimi(l.satirlar), { denetlenen: l.satirlar.length, birim: 'hareket', kesildi: l.kesildi });
   });
 
   await kos('toplamlar tutarlı', async () => {
     const l = await stokListesi();
     const ihlaller: Ihlal[] = [];
     let okunan = 0;
+    let bakiyeli = 0;
     for (const m of l.satirlar) {
       const id = sayi(m['malzemeId']);
-      const ayrintiOkunur = id !== null && (sayi(m['konumSayisi']) ?? 0) > 0 && okunan < AZAMI_AYRINTI;
+      const bakiyesiVar = id !== null && (sayi(m['konumSayisi']) ?? 0) > 0;
+      if (bakiyesiVar) bakiyeli += 1;
+      const ayrintiOkunur = bakiyesiVar && okunan < AZAMI_AYRINTI;
       if (ayrintiOkunur) okunan += 1;
       const ayrinti = ayrintiOkunur ? await oku(r, `/stok/malzemeler/${String(id)}`) : null;
       ihlaller.push(...stokToplamDenetimi(m, ayrinti === null ? null : dizi(ayrinti, 'bakiyeler')));
     }
     const ozet = nesne(await oku(r, '/adimli-emirler/ozet')) ?? {};
     ihlaller.push(...emirOzetiDenetimi(ozet));
-    return sonucYaz('toplamlar tutarlı', ihlaller, [`${String(l.satirlar.length)} malzeme, ${String(okunan)} bakiye ayrıntısı`, kesikNotu(l.kesildi)]);
+    return sonucYaz('toplamlar tutarlı', ihlaller,
+      { denetlenen: l.satirlar.length, birim: 'malzeme', kesildi: l.kesildi || okunan < bakiyeli }, [`${String(okunan)} bakiye ayrıntısı`]);
   });
 
   await kos('yavaş uçlar p50/p95', () => {

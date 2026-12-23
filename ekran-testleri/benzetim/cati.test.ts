@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { robotAyariOku } from './ayar.ts';
+import { kosuEngeli, robotAyariOku } from './ayar.ts';
 import { gunleriKos, sinirli } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { modelKoprusuKur } from './model.ts';
@@ -29,6 +29,10 @@ describe('ayar', () => {
   it('canlı ortamda ve ortam yokken başlamaz', () => {
     assert.throws(() => robotAyariOku({ TMIV2_ORTAM: 'canli' }, DEPO), /canlı olmayan/);
     assert.throws(() => robotAyariOku({}, DEPO), /canlı olmayan/);
+  });
+  it('başka makinedeki veritabanına koşmaz', () => {
+    assert.throws(() => { kosuEngeli({ TMIV2_ORTAM: 'test', TMIV2_PG_HOST: 'sunucu.ornek' }); }, /yalnız bu makinedeki/);
+    assert.doesNotThrow(() => { kosuEngeli({ TMIV2_ORTAM: 'test', TMIV2_PG_HOST: '127.0.0.1' }); });
   });
   it('model varsayılan olarak kapalıdır, sınırlar doludur', () => {
     const a = robotAyariOku({ TMIV2_ORTAM: 'test' }, DEPO);
@@ -105,6 +109,18 @@ describe('gün döngüsü', () => {
     await gunleriKos({ kayit: k, senaryolar: [sn], istemci: () => sahte([]).istemci, tohum: 1, gunSayisi: 2, esZamanli: 1 });
     assert.equal(satirlar(k).length, 2);
     assert.equal(k.ozet.gun, 2);
+  });
+
+  it('son adımına varmayan akışın kalanı denenmedi yazılır; varan akışta satır eklenmez', async () => {
+    const k = kayitAc('k5');
+    const sn = senaryo({ ad: 's', roller: ['ornek.depo'], kopya: 2, sonAdim: () => 'son', async kos(b) {
+      if (await b.bekle('ornek.depo', 'yaz', 'POST', '/api/b', 200) === null) return;
+      await b.bekle('ornek.depo', 'son', 'POST', '/api/c', 200);
+    } });
+    const s = sahte([{ durum: 500, govde: 'x' }]);
+    await gunleriKos({ kayit: k, senaryolar: [sn], istemci: () => s.istemci, tohum: 1, gunSayisi: 1, esZamanli: 1 });
+    assert.deepEqual(satirlar(k).map((a) => [a.adim, a.sonuc]), [['yaz', 'dustu'], ['akışın sonu: son', 'denenmedi'], ['yaz', 'gecti'], ['son', 'gecti']]);
+    assert.deepEqual(k.ozet.ilerleme, { s: { biten: 2, beklenen: 2 } });
   });
 
   it('eşzamanlı iş sayısı sınırı aşmaz', async () => {

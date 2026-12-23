@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import cakisma, { calisanEmirSec, emirSurumuOku, ikiYeniOncelik, olaySayisi, planlanacakEmirSec, yarisCiktisi, yarisSonucu } from './cakisma.ts';
+import cakisma, { calisanEmirSec, komutIstegi, emirSurumuOku, ikiYeniOncelik, olaySayisi, planlanacakEmirSec, yarisCiktisi, yarisSonucu } from './cakisma.ts';
 import { gunleriKos } from '../gun-dongusu.ts';
 import { KosuKaydi } from '../kayit.ts';
 import { DOSYA, adimSatiriOku } from '../sozlesme.ts';
@@ -52,9 +52,10 @@ describe('cevap okuyucuları', () => {
     const govde = { emirler: [
       { id: 1, durum: 'planli', parcaNo: 'ORN-1', canli: null },
       { id: 2, durum: 'basladi', parcaNo: 'ORN-2', canli: { calisma: null } },
-      { id: 3, durum: 'basladi', parcaNo: 'ORN-3', canli: { calisma: 'durakli' } },
+      { id: 3, durum: 'basladi', parcaNo: 'ORN-3', canli: { calisma: 'durakli', isEmri: { id: 31 } } },
+      { id: 4, durum: 'basladi', parcaNo: 'ORN-4', canli: { calisma: 'durakli', isEmri: null } },
     ] };
-    assert.deepEqual(calisanEmirSec(govde, r), { id: 3, parcaNo: 'ORN-3', calisma: 'durakli' });
+    assert.deepEqual(calisanEmirSec(govde, r), { id: 3, parcaNo: 'ORN-3', calisma: 'durakli', isEmriId: 31 });
   });
   it('sürüm ve olay sayısı yoksa null döner, sıfır uydurulmaz', () => {
     assert.deepEqual(emirSurumuOku({ emir: { surum: 4, oncelik: 2 } }), { surum: 4, oncelik: 2 });
@@ -92,15 +93,19 @@ function sahteSunucu(kilitsiz: boolean): { istemci: (h: Hesap) => RolIstemcisi; 
         ust.surum += 1;
         return cevap(200, { emir: ust });
       }
-      if (yol === '/api/uretim-emirleri?durum=basladi') return cevap(200, { emirler: [{ ...terminal, canli: { calisma: terminal.calisma } }] });
+      if (yol === '/api/uretim-emirleri?durum=basladi') return cevap(200, { emirler: [{ ...terminal, canli: { calisma: terminal.calisma, isEmri: { id: 91 } } }] });
       if (yol === '/api/uretim-emirleri/9') return cevap(200, { emir: terminal, kayitlar: terminal.kayitlar });
-      const komut = yol.split('/').at(-1) ?? '';
-      if (komut === 'duraklat' || komut === 'devam') {
-        const izinli = komut === 'duraklat' ? terminal.calisma === 'calisiyor' : terminal.calisma !== 'calisiyor';
-        if (!kilitsiz && !izinli) return cevap(409, { kod: 'CAKISMA' });
-        terminal.calisma = komut === 'duraklat' ? 'durakli' : 'calisiyor';
-        terminal.kayitlar.push({ olay: komut });
+      if (yol === '/api/uretim-emirleri/9/duraklat') {
+        if (!kilitsiz && terminal.calisma !== 'calisiyor') return cevap(409, { kod: 'CAKISMA' });
+        terminal.calisma = 'durakli';
+        terminal.kayitlar.push({ olay: 'duraklat' });
         return cevap(200, { emir: terminal });
+      }
+      if (yol === '/api/arkon/kayitlar/events/ekle') {
+        assert.equal((govde as { satirlar: { pkgId: string }[] }).satirlar[0]?.pkgId, 'tmi-ie-91');
+        if (kilitsiz || terminal.calisma !== 'calisiyor') terminal.kayitlar.push({ olay: 'devam' });
+        terminal.calisma = 'calisiyor';
+        return cevap(200, { eklenen: 1, reddedilen: [] });
       }
       return cevap(404, 'yok');
     },
@@ -126,8 +131,8 @@ describe('cakisma senaryosu', () => {
     assert.deepEqual(satirlar.filter((a) => a.sonuc !== 'gecti').map((a) => `${a.adim}: ${a.ileti ?? ''}`), []);
     assert.ok(satirlar.some((a) => a.adim === 'bayat sürümle yeniden yazar' && a.gelen === '409'));
     assert.equal(cagrilar.filter((c) => c.endsWith('/oncelik')).length, 3);
-    const komutlar = cagrilar.filter((c) => /\/(duraklat|devam)$/.test(c));
-    assert.deepEqual(komutlar.map((c) => c.split('/').at(-1)), ['duraklat', 'duraklat', 'devam', 'devam']);
+    const komutlar = cagrilar.filter((c) => /\/duraklat$|\/events\/ekle$/.test(c));
+    assert.deepEqual(komutlar.map((c) => c.split('/').at(-1)), ['duraklat', 'duraklat', 'ekle', 'ekle']);
     assert.deepEqual(komutlar.map((c) => c.split(' ')[0]), ['ornek.operator1', 'ornek.operator2', 'ornek.operator1', 'ornek.operator2']);
   });
 
@@ -140,7 +145,15 @@ describe('cakisma senaryosu', () => {
     assert.ok(dusen.includes('duraklat defterde tek satır'));
   });
 
-  it('uygun emir yoksa yazma gönderilmez, bağlanmamış sayılır', async () => {
+  it('devam iki kez deftere geçerse düşer: terminal ikisini de 200 ile alır, ölçü defterdir', async () => {
+    const istek = komutIstegi({ rastgele: rastgeleUret(1) }, { id: 9, parcaNo: 'ORN-9', calisma: 'durakli', isEmriId: 91 }, 'devam');
+    assert.equal(istek.cikti([{ durum: 200, govde: {} }, { durum: 200, govde: {} }]).sonuc, undefined);
+    assert.equal(istek.cikti([{ durum: 200, govde: {} }, { durum: 500, govde: {} }]).sonuc, 'dustu');
+    const cid = (i: number): unknown => (istek.govde(i) as { satirlar: { cid: string }[] }).satirlar[0]?.cid;
+    assert.notEqual(cid(0), cid(1));
+  });
+
+  it('uygun emir yoksa yazma gönderilmez, denenmedi sayılır', async () => {
     const kayit = new KosuKaydi({
       kok: gecici, kosuId: 'bos', taban: null, tohum: 1, gunSayisi: 1, roller: [...cakisma.roller], senaryolar: [cakisma.ad],
       model: { kip: 'kapali', ustSinir: 0 },
@@ -149,7 +162,7 @@ describe('cakisma senaryosu', () => {
     const istemci = (): RolIstemcisi => ({ istek(y, yol) { yollar.push(`${y} ${yol}`); return Promise.resolve({ durum: 200, govde: { emirler: [] } }); } });
     await gunleriKos({ kayit, senaryolar: [cakisma], istemci, tohum: 1, gunSayisi: 1, esZamanli: 1 });
     assert.ok(yollar.every((y) => y.startsWith('GET ')));
-    assert.equal(kayit.ozet.sayac.baglanmamis, 2);
+    assert.equal(kayit.ozet.sayac.denenmedi, 2);
     assert.equal(kayit.ozet.sayac.dustu, 0);
   });
 });

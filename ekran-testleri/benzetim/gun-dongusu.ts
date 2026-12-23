@@ -1,5 +1,6 @@
 import { altTohum, rastgeleUret } from './tohum.ts';
 import type { KosuKaydi } from './kayit.ts';
+import type { Sonuc } from './sozlesme.ts';
 import type { AdimCiktisi, AdimSecenegi, RolIstemcisi, Senaryo, SenaryoBaglami } from './senaryo.ts';
 import type { Hesap } from '../hesaplar.ts';
 
@@ -33,9 +34,13 @@ export async function sinirli<T>(isler: readonly (() => Promise<T>)[], sinir: nu
   return sonuc;
 }
 
-function baglamKur(a: DonguAcilisi, s: Senaryo, gun: number, kopya: number): SenaryoBaglami {
+interface KopyaIzi { gorulen: Set<string>; sonDusen: string | null }
+
+function baglamKur(a: DonguAcilisi, s: Senaryo, gun: number, kopya: number, iz: KopyaIzi): SenaryoBaglami {
   const saat = a.saat ?? Date.now;
-  const kaydet = (rol: Hesap, ad: string, tur: NonNullable<AdimSecenegi['tur']>, sonuc: 'gecti' | 'dustu' | 'ara-sira' | 'baglanmamis', sureMs: number, c: AdimCiktisi): void => {
+  const kaydet = (rol: Hesap, ad: string, tur: NonNullable<AdimSecenegi['tur']>, sonuc: Sonuc, sureMs: number, c: AdimCiktisi): void => {
+    iz.gorulen.add(ad);
+    if (sonuc === 'dustu') iz.sonDusen = ad;
     a.kayit.adim({
       gun, rol, senaryo: s.ad, adim: ad, tur, sonuc, sureMs: Math.max(0, Math.round(sureMs)),
       yontem: c.yontem ?? null, yol: c.yol ?? null, beklenen: c.beklenen ?? null, gelen: c.gelen ?? null, ileti: c.ileti ?? null, ek: c.ek ?? [],
@@ -59,7 +64,7 @@ function baglamKur(a: DonguAcilisi, s: Senaryo, gun: number, kopya: number): Sen
       const ilk = await dene(is);
       if ((ilk.sonuc ?? 'gecti') !== 'dustu') {
         kaydet(rol, ad, tur, ilk.sonuc ?? 'gecti', saat() - bas, ilk);
-        return ilk.sonuc !== 'baglanmamis';
+        return ilk.sonuc !== 'baglanmamis' && ilk.sonuc !== 'denenmedi';
       }
       if (secenek.tekrarlanabilir === true) {
         const ikinci = await dene(is);
@@ -84,23 +89,33 @@ function baglamKur(a: DonguAcilisi, s: Senaryo, gun: number, kopya: number): Sen
     baglanmamis(rol, ad, neden) {
       kaydet(rol, ad, 'api', 'baglanmamis', 0, { ileti: neden });
     },
+    denenmedi(rol, ad, neden) {
+      kaydet(rol, ad, 'api', 'denenmedi', 0, { ileti: neden });
+    },
   };
   return b;
 }
 
 // Gün döngüsü: her gün her senaryo kopya sayısı kadar aynı anda koşar. Saat ileri alınmaz; "gün" döngü adımıdır.
 export async function gunleriKos(a: DonguAcilisi): Promise<void> {
+  a.kayit.ilerlemeKur(Object.fromEntries(a.senaryolar.map((s) => [s.ad, (s.kopya ?? 1) * a.gunSayisi])));
   for (let gun = 1; gun <= a.gunSayisi; gun += 1) {
     a.kayit.gunBasladi(gun);
     const isler = a.senaryolar.flatMap((s) =>
       Array.from({ length: s.kopya ?? 1 }, (_, k) => async () => {
-        const b = baglamKur(a, s, gun, k + 1);
+        const iz: KopyaIzi = { gorulen: new Set(), sonDusen: null };
+        const b = baglamKur(a, s, gun, k + 1, iz);
         try {
           await s.kos(b);
         } catch (hata) {
           // Senaryo adım dışında patladıysa da kayda düşer; koşu durmaz.
           await b.adim(s.roller[0] ?? 'ornek.yonetici', 'senaryo', () => Promise.reject(hata instanceof Error ? hata : new Error(String(hata))));
         }
+        const son = s.sonAdim?.(k + 1);
+        if (son !== undefined && !iz.gorulen.has(son)) {
+          b.denenmedi(s.roller[0] ?? 'ornek.yonetici', `akışın sonu: ${son}`, iz.sonDusen === null ? 'Akış bu adıma varmadan durdu.' : `Akış "${iz.sonDusen}" adımında durdu; sonrası denenmedi.`);
+        }
+        a.kayit.senaryoBitti(s.ad);
       }));
     await sinirli(isler, a.esZamanli);
     await a.gunSonu?.(gun);
