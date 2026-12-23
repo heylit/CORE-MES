@@ -1,7 +1,7 @@
 // Modülün sunucu çağrıları. Yazma komutu dönen gün planını önbelleğe koyar; ekran yeniden sormaz.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
+  AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi, IseCevirGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
   SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -97,7 +97,7 @@ export type IsKomutu =
   // 3348 a: irsaliye no yükleme anında yazılır (yoldaki işe de).
   | { tur: 'belge-no'; id: number; govde: IsBelgeNoGovdesi }
   // Bekleme listesindeki kayıt işe çevrilir (kart #1310).
-  | { tur: 'ise-cevir'; bekleyenId: number; govde: IsGovdesi };
+  | { tur: 'ise-cevir'; bekleyenId: number; govde: IseCevirGovdesi };
 
 // İş günler arasında yer değiştirebilir (havuz, yapılamayıp dönen iş): bütün gün planları yenilenir.
 export function useIsKomutu() {

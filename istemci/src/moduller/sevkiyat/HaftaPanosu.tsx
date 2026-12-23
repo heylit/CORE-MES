@@ -7,6 +7,7 @@ import type { HaftaDurumu, HaftaGunu, HaftaOgesi, HaftaPlani, KalemYonu } from '
 import { Dugme, DurumKutusu, Menu, Rozet, Simge, useBildirim, type MenuOgesi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun as bugunGetir, gunKaydir } from './bicim.ts';
+import { useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { haftaGorunumu, hedefPasifNedeni, tasinabilirMi } from './hafta-gorunumu.ts';
 import { haftaGunu, kisaTarih } from './tum-isler.ts';
 import { IsBulunamadi, useHafta, useIsTasi, usePlanaAl, useYetki } from './veri.ts';
@@ -106,22 +107,26 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
   const [secili, setSecili] = useState<ReadonlySet<string>>(new Set());
   const secDegistir = (a: string) => setSecili((k) => { const y = new Set(k); if (y.has(a)) y.delete(a); else y.add(a); return y; });
   const seritSecili = gorunum.serit.filter((o) => secili.has(o.anahtar));
-  const guneAl = (g: HaftaGunu, i: number) => planaAl.mutate({ anahtarlar: seritSecili.map((o) => o.anahtar), tarih: g.tarih, erkenGerekce: null }, {
-    onSuccess: (c) => {
+  const fazlaSevk = useFazlaSevkOnayi();
+  const guneAl = async (g: HaftaGunu, i: number) => {
+    const anahtarlar = seritSecili.map((o) => o.anahtar);
+    try {
+      const c = await fazlaSevk.sor((fazlaOnayi) => planaAl.mutateAsync({ anahtarlar, tarih: g.tarih, erkenGerekce: null, fazlaOnayi }));
+      if (c === null) return;
       setSecili(new Set());
       if (c.isIdleri.length > 0) bildir('tamam', `${String(c.isIdleri.length)} kalem ${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)} gününe alındı.`);
       // K3: noktası olmayan firmanın kalemi serbest kalır, iş açılmaz; kullanıcı noktayı tanımlayınca günün planından alır.
-      // 4370: kalemin kalanını aşan sevk uyarılır; kayıt durmaz.
       for (const u of c.uyarilar ?? []) bildir('uyari', u);
       if (c.noktasiz.length > 0) bildir('hata', `${String(c.noktasiz.length)} kalemin firmasının sevk noktası yok; kalem bekleme listesinde, noktayı tanımlayıp günün planından alın.`);
-    },
-    onError: (h) => bildir('hata', hataIletisi(h, 'Plana alınamadı')),
-  });
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Plana alınamadı'));
+    }
+  };
   const gunMenusu: MenuOgesi[] = gunler.map((g, i) => ({
     anahtar: g.tarih, baslik: `${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)}${g.tarih === bugun ? ' (bugün)' : ''}`, simge: 'calendar',
     pasif: g.tarih < bugun || g.plan === 'onayli',
     ...(g.tarih < bugun ? { pasifNedeni: 'Geçmiş gün' } : g.plan === 'onayli' ? { pasifNedeni: 'Plan onaylı' } : {}),
-    sec: () => guneAl(g, i),
+    sec: () => { void guneAl(g, i); },
   }));
   const isTasi = useIsTasi();
   const [suruklenen, setSuruklenen] = useState<HaftaOgesi | null>(null);
@@ -185,6 +190,7 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
 
   return (
     <section className="tc-hf" aria-label="Haftalık sevk planı">
+      {fazlaSevk.pencere}
       <div className="tc-hf-arac">
         <div className="tc-hf-hafta">
           <Dugme simge="chev-left" aria-label="Önceki hafta" onClick={() => setBas(gunKaydir(bas, -7))} />

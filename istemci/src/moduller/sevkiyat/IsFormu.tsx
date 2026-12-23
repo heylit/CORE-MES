@@ -1,10 +1,12 @@
 // Yeni iş ya da iş düzenleme (yan pencere). Doğrulama sunucudadır; ekran yalnız alan biçimini (sayı, saat) tarayıcıya bırakır.
 import { useId, useState, type FormEvent } from 'react';
-import type { Arac, Bekleyen, Is, IsGovdesi, IsTuru, Nokta } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Arac, Bekleyen, FazlaSevkOnayi, Is, IsGovdesi, IsTuru, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { IS_TURLERI, IS_TURU_ACIKLAMASI, IS_TURU_ADI, miktarMetni, NOKTA_TURLERI, NOKTA_TURU_ADI } from './bicim.ts';
+import { fazlaOnayiSatirlari, fazlaSevkOku, useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { useIsKomutu } from './veri.ts';
+import type { IsKomutu } from './veri.ts';
 
 interface Taslak {
   tarih: string; tur: IsTuru; alisNoktasiId: string; birakisNoktasiId: string; agirlikKilogram: string; paletSayisi: string; durakSuresiDakika: string;
@@ -59,25 +61,31 @@ export function sabitAracUyarisi(t: Pick<Taslak, 'sabitAracId' | 'agirlikKilogra
   return asan.length ? `${arac.ad} kapasitesini aşıyor (${asan.join(', ')}); bu araçla dağıtılamaz, iş havuzda kalır.` : undefined;
 }
 
-export function IsFormu({ is, bekleyen = null, tarih, noktalar, araclar, kapat }: {
-  is: Is | null; bekleyen?: Bekleyen | null; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
+export function IsFormu({ is, bekleyen = null, kalemler = [], tarih, noktalar, araclar, kapat }: {
+  is: Is | null; bekleyen?: Bekleyen | null; kalemler?: readonly TumIsSatiri[]; tarih: string; noktalar: readonly Nokta[]; araclar: readonly Arac[]; kapat: () => void;
 }) {
   const [t, setT] = useState<Taslak>(() => (bekleyen ? bekleyenTaslagi(bekleyen, tarih, noktalar) : taslakOf(is, tarih)));
   const komut = useIsKomutu();
+  const fazlaSevk = useFazlaSevkOnayi();
+  const onaylar = kalemler.flatMap(fazlaOnayiSatirlari);
   const { bildir } = useBildirim();
   const formKimligi = useId();
   const alan = <K extends keyof Taslak>(ad: K) => (deger: Taslak[K]) => setT((x) => ({ ...x, [ad]: deger }));
   const secenekler = noktaSecenekleri(noktalar.filter((n) => n.aktif && n.tur !== 'fabrika'));
-  const gonder = (e: FormEvent) => {
+  const gonder = async (e: FormEvent) => {
     e.preventDefault();
     const govde = isGovdesi(t);
-    komut.mutate(is ? { tur: 'guncelle', id: is.id, govde: { ...govde, surum: is.surum } } : bekleyen ? { tur: 'ise-cevir', bekleyenId: bekleyen.id, govde } : { tur: 'ekle', govde }, {
-      onSuccess: (c) => {
-        bildir('tamam', is ? 'İş kaydedildi.' : 'İş sevkiyat havuzuna eklendi.');
-        for (const u of c.uyarilar ?? []) bildir('uyari', u);
-        if (is || bekleyen) kapat(); else setT(taslakOf(null, t.tarih));
-      },
-    });
+    const komutOf = (fazlaOnayi?: FazlaSevkOnayi): IsKomutu =>
+      is ? { tur: 'guncelle', id: is.id, govde: { ...govde, surum: is.surum } } : bekleyen ? { tur: 'ise-cevir', bekleyenId: bekleyen.id, govde: { ...govde, fazlaOnayi } } : { tur: 'ekle', govde };
+    try {
+      const c = await fazlaSevk.sor((fazlaOnayi) => komut.mutateAsync(komutOf(fazlaOnayi)));
+      if (c === null) return;
+      bildir('tamam', is ? 'İş kaydedildi.' : 'İş sevkiyat havuzuna eklendi.');
+      for (const u of c.uyarilar ?? []) bildir('uyari', u);
+      if (is || bekleyen) kapat(); else setT(taslakOf(null, t.tarih));
+    } catch {
+      // Neden formun altında yazar (komut.error).
+    }
   };
   const pencere = (onek: 'alis' | 'birakis', baslik: string) => (
     <fieldset className="tc-sevkiyat-alan-grubu">
@@ -89,7 +97,7 @@ export function IsFormu({ is, bekleyen = null, tarih, noktalar, araclar, kapat }
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik={is ? 'İşi düzenle' : bekleyen ? 'İşe çevir' : 'Yeni iş'}
       alt={<><Dugme onClick={kapat}>Kapat</Dugme><Dugme type="submit" form={formKimligi} tur="birincil" yukleniyor={komut.isPending}>{is ? 'Kaydet' : 'Havuza ekle'}</Dugme></>}>
-      <form id={formKimligi} className="tc-sevkiyat-form" onSubmit={gonder} aria-label={is ? 'İşi düzenle' : bekleyen ? 'İşe çevir' : 'Yeni iş'}>
+      <form id={formKimligi} className="tc-sevkiyat-form" onSubmit={(e) => { void gonder(e); }} aria-label={is ? 'İşi düzenle' : bekleyen ? 'İşe çevir' : 'Yeni iş'}>
         <Secim etiket="İş türü" ipucu={IS_TURU_ACIKLAMASI[t.tur]} secenekler={TUR_SECENEKLERI} value={t.tur} onChange={(e) => alan('tur')(e.target.value as IsTuru)} />
         <div className="tc-sevkiyat-alanlar">
           {t.tur !== 'teslimat' && <Secim etiket="Alış noktası" required bosSecenek="Seçin…" secenekler={secenekler} value={t.alisNoktasiId} onChange={(e) => alan('alisNoktasiId')(e.target.value)} />}
@@ -106,8 +114,10 @@ export function IsFormu({ is, bekleyen = null, tarih, noktalar, araclar, kapat }
           <Secim etiket="Sabit araç" hata={sabitAracUyarisi(t, araclar)} bosSecenek="Yok (dağıtım seçer)" secenekler={araclar.map((a) => ({ deger: String(a.id), baslik: a.ad }))} value={t.sabitAracId} onChange={(e) => alan('sabitAracId')(e.target.value)} />
         </div>
         <Girdi etiket="Açıklama" value={t.aciklama} maxLength={400} onChange={(e) => alan('aciklama')(e.target.value)} />
-        {komut.isError && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'İş kaydedilemedi')}</p>}
+        {onaylar.map((x) => <p key={x.zaman} className="tc-sevkiyat-ince">Fazla sevk onayı: <b>{x.adet}</b> (sipariş {x.siparis}) · {x.kisi} · {x.zaman}</p>)}
+        {komut.isError && fazlaSevkOku(komut.error) === null && <p role="alert" className="tc-sevkiyat-hata">{hataIletisi(komut.error, 'İş kaydedilemedi')}</p>}
       </form>
+      {fazlaSevk.pencere}
     </Pencere>
   );
 }

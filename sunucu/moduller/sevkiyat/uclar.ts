@@ -5,7 +5,7 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, dagitGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
-  isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
+  isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, iseCevirGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
   tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
@@ -17,7 +17,7 @@ import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
 import { hafta } from './hafta.ts';
 import { planaAl } from './plana-al.ts';
-import { fazlaSevkUyarilari } from './fazla-sevk.ts';
+import { fazlaSevkDenetle, kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
 
 // Maliyet işlemi uçta değil alan düzeyinde denetlenir: ekran herkese açılır, rakam yalnız yetkiliye gider (180, 200 a).
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, MALIYET_OKUMA);
@@ -76,11 +76,12 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({ yontem: 'GET', yol: '/sevkiyat/urun-sevkleri', yetki: 'sevkiyat.oku', sorgu: urunSevkleriSorgusu, cevap: urunSevkleriCevabi, isle: async ({ db, sorgu }) => ({ sevkler: await servis.urunSevkleri(db, sorgu) }) }),
     uc({ yontem: 'GET', yol: '/sevkiyat/bekleyenler', yetki: 'sevkiyat.oku', cevap: bekleyenlerCevabi, isle: async ({ db }) => ({ bekleyenler: await servis.bekleyenleriListele(db) }) }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/bekleyenler/:id/ise-cevir', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, govde: isGovdesi, cevap: isCevabi,
-      isle: async ({ db, parametre, govde }) => {
+      yontem: 'POST', yol: '/sevkiyat/bekleyenler/:id/ise-cevir', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, govde: iseCevirGovdesi, cevap: isCevabi,
+      isle: async ({ db, parametre, govde: { fazlaOnayi, ...govde }, kullanici }) => {
+        await kalemlerinSatirlariniKilitle(db, [parametre.id]);
         const is = await servis.bekleyeniIseCevir(db, parametre.id, govde);
-        const uyarilar = await fazlaSevkUyarilari(db, [parametre.id]);
-        return uyarilar.length > 0 ? { is, uyarilar } : { is };
+        await fazlaSevkDenetle(db, kullanici.id, [parametre.id], fazlaOnayi);
+        return { is };
       },
     }),
     uc({
@@ -102,7 +103,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({ yontem: 'GET', yol: '/sevkiyat/hafta', yetki: 'sevkiyat.oku', sorgu: haftaSorgusu, cevap: haftaCevabi, isle: ({ db, sorgu }) => hafta(db, sorgu.baslangic) }),
     uc({
       // 4655: depo (stok.transfer) da açar; kalem başına denetim serviste yalnız emre bağlı ürün ve fason gidişini geçirir.
-      yontem: 'POST', yol: '/sevkiyat/tum-isler/serbest-birak', yetki: { biri: [...SERBEST_BIRAKMA_ISLEMLERI, DEPO_SERBEST_ISLEMI] }, tekrarKorumali: true, govde: serbestBirakGovdesi, cevap: serbestBirakCevabi,
+      yontem: 'POST', yol: '/sevkiyat/tum-isler/serbest-birak', yetki: { biri: [...SERBEST_BIRAKMA_ISLEMLERI, DEPO_SERBEST_ISLEMI] }, tekrarKorumali: true, kilitlenmedeYinele: true, govde: serbestBirakGovdesi, cevap: serbestBirakCevabi,
       isle: async ({ db, govde, kullanici }) => {
         const { kalemIdleri, uyarilar } = await tumIsler.serbestBirak(db, yazan(kullanici), govde);
         return uyarilar.length > 0 ? { kalemIdleri, uyarilar } : { kalemIdleri };
@@ -110,7 +111,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     }),
     // 4316: Plana alınacak kalemi tek komutla güne iş yapar (serbest bırak + işe çevir); hazır olmayanda erken çıkış kuralı aynen.
     uc({
-      yontem: 'POST', yol: '/sevkiyat/tum-isler/plana-al', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, govde: planaAlGovdesi, cevap: planaAlCevabi,
+      yontem: 'POST', yol: '/sevkiyat/tum-isler/plana-al', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, govde: planaAlGovdesi, cevap: planaAlCevabi,
       isle: ({ db, govde, kullanici }) => planaAl(db, yazan(kullanici), govde),
     }),
     uc({
@@ -163,7 +164,7 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       isle: async ({ db, parametre, govde }) => ({ is: await servis.isBelgeNoYaz(db, parametre.id, govde) }),
     }),
     uc({
-      yontem: 'POST', yol: '/sevkiyat/isler/:id/iptal-et', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, parametre: idParametresi, cevap: isCevabi,
+      yontem: 'POST', yol: '/sevkiyat/isler/:id/iptal-et', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, kilitlenmedeYinele: true, parametre: idParametresi, cevap: isCevabi,
       isle: async ({ db, parametre }) => ({ is: await servis.isIptalEt(db, parametre.id) }),
     }),
 
