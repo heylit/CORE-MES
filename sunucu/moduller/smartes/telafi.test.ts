@@ -313,6 +313,18 @@ describe('4770 D4 SmartES telafisi (gerçek PostgreSQL, sahte SmartES)', () => {
     assert.deepEqual([await saglam(k), await acik(k), (await op(k)).sorun], [55, [0], null]);
   });
 
+  test('K31b: SmartES adedi artış ile azalış arasında okunmuşken fark uydurulmaz; o adede çıkaran telafidir', async () => {
+    const k = await kur([50]);
+    await o().sahip.sorgu('UPDATE smartes_is_emri SET uretilen = 60, son_okuma = $2 WHERE adim_id = $1', [k.ie[0], new Date(simdi)]);
+    for (const n of [60, 55]) { k.saydi[0] = n; await oku(k); }
+    assert.deepEqual([await saglam(k), (await op(k)).sorun], [55, null]);
+    await reddedilir(govde(k, { saglam: [55, 60] }), 400, /Bu fark SmartES’e sonra girilecek mi/);
+    await yaz(k, { saglam: [55, 60], telafi: 'gelecek' });
+    await say(k, 55);
+    await say(k, 65);
+    assert.deepEqual([await saglam(k), await acik(k)], [65, [0]], 'SmartES sonra sayınca ikinci kez yazılmaz');
+  });
+
   test('K31b: onay bekleyen sayım düzeltmesi henüz düşmüş sayılmaz; SmartES gerçekten azsa CORE fazladır ve ona inen azaltma kip sormaz', async () => {
     const onizleme = async (k: Kurulum) => (await tamam<DevreyeOnizlemesi>('GET', `/smartes/devreye-alma/${String(k.emirId)}`)).adimlar.map((a) => [a.smartes, a.core, a.fark, a.engel]);
     // SmartES'in adedi yazılmış sayımların hepsinden sonra okunur: fark kesindir.

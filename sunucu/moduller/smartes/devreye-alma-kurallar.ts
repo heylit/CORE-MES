@@ -5,17 +5,32 @@ export const SAYIM_ESKI = 'SmartES sayımları bu adetten önce okundu; sonraki 
 export const CORE_FAZLA = 'CORE adedi SmartES’ten fazla; sayım düzeltmesiyle azaltılır.';
 export const TABAN_YOK = 'Açılıştan önceki adet henüz CORE’a yazılmadı; SmartES alımı bitince yeniden açın.';
 
+export interface SonrakiSayim { no: string; adet: number }
+// SmartES'in adedi, iş emri başına sayımların bir yerinde okundu: o yerden sonrası adette yoktur. Artıp sonra azalan sayımda net toplam
+// yetmez, aradaki her yer mümkündür. Sayımlar geliş sırasıyladır.
+export function sonrakiAralik(sayimlar: readonly SonrakiSayim[]): { enAz: number; enCok: number } {
+  const isler = new Map<string, { toplam: number; enAz: number; enCok: number }>();
+  for (const { no, adet } of [...sayimlar].reverse()) {
+    const x = isler.get(no) ?? { toplam: 0, enAz: 0, enCok: 0 };
+    const toplam = x.toplam + adet;
+    isler.set(no, { toplam, enAz: Math.min(x.enAz, toplam), enCok: Math.max(x.enCok, toplam) });
+  }
+  const topla = (uc: 'enAz' | 'enCok') => [...isler.values()].reduce((n, x) => n + x[uc], 0);
+  return { enAz: topla('enAz'), enCok: topla('enCok') };
+}
+
 export interface FarkGirdisi {
   // telafi: core'un içinde, kişinin SmartES'ten bilerek ayırdığı net adet (4770 D4).
   // dusen: SmartES'ten gelip CORE'da sonradan sağlamdan çıkan adet (ilk parça reddi, sayım düzeltmesi olarak yazılan fire); SmartES'in adedi
-  // bununla azalmaz. sonradan: SmartES'in adedi okunduktan sonra gelen sayımlar.
-  smartes: number | null; core: number; dusen: number; telafi: number; bekleyen: number; sonradan: number; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
+  // bununla azalmaz. sonradan: SmartES'in adedi okunduktan sonra gelen sayımlardan o adette olmayanların toplamı, en az ve en çok.
+  smartes: number | null; core: number; dusen: number; telafi: number; bekleyen: number; sonradan: { enAz: number; enCok: number }; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
 }
-// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen. Sonradan gelen sayımın ne kadarının SmartES'in adedinde olduğu
-// bilinmez: fark, hiçbiri ile tamamı arasındaki değerlerin sıfıra en yakınıdır; eski okuma yüzünden fark uydurulmaz. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
+// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen. Sonradan gelen sayımların kaçının SmartES'in adedinde olduğu
+// bilinmez: fark, mümkün değerlerin sıfıra en yakınıdır; eski okuma yüzünden fark uydurulmaz. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
 export function sayimFarki(g: FarkGirdisi): { fark: number | null; engel: string | null } {
   if (g.smartes === null) return { fark: null, engel: null };
-  const [enAz, enCok] = [0, g.sonradan].map((x) => g.smartes! - (g.core + g.dusen - g.telafi) - g.bekleyen + x).sort((a, b) => a - b) as [number, number];
+  const bugun = g.smartes - (g.core + g.dusen - g.telafi) - g.bekleyen;
+  const [enAz, enCok] = [bugun + g.sonradan.enAz, bugun + g.sonradan.enCok];
   const fark = enAz > 0 ? enAz : Math.min(enCok, 0);
   if (fark === 0) return { fark, engel: null };
   if (!g.gecmisBitti) return { fark, engel: g.gecmisHata ?? GECMIS_OKUNUYOR };

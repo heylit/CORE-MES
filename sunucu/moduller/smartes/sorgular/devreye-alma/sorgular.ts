@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { DevreyeBitmisKarari, DevreyeHammadde } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { SonrakiSayim } from '../../devreye-alma-kurallar.ts';
 import { DOGRUDAN_ACIK, TEK_GIDEN } from '../../sorgular.ts';
 
 // 4760: devreye almanın SmartES okumaları ve kendi kaydı; SmartES'e istek atılmaz.
@@ -20,20 +21,32 @@ export async function devreyeAynasi(db: Db, isEmriIdleri: readonly number[]): Pr
   return r.map((x) => ({ ...x, uretilen: x.uretilen === null ? null : Number(x.uretilen) }));
 }
 
-// Adım başına yazılmayı bekleyen (karar ya da hata) ve reddedilmiş sağlam adet; sonradan: ayna okunduktan sonra gelen sayımlar (reddedilen
-// hariç). Aynadaki adet bunların hiçbirini, bir kısmını ya da tamamını içerebilir.
-export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number; sonradan: number }>> {
+// Adım başına yazılmayı bekleyen (karar ya da hata) ve reddedilmiş sağlam adet.
+export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { bekleyen: number; reddedilen: number }>> {
   if (isEmriIdleri.length === 0) return new Map();
-  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number; sonradan: number }>(
+  const r = await db.sorgu<{ id: number; bekleyen: number; reddedilen: number }>(
     `SELECT g.is_emri_id AS id, COALESCE(sum(o.adet) FILTER (WHERE o.durum IN ('bekliyor', 'hata')), 0)::int AS bekleyen,
-            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi'), 0)::int AS reddedilen,
-            COALESCE(sum(o.adet) FILTER (WHERE o.durum <> 'reddedildi' AND o.olusma > a.okuma), 0)::int AS sonradan
-       FROM smartes_is_emri_durumu d JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam'
+            COALESCE(sum(o.adet) FILTER (WHERE o.durum = 'reddedildi'), 0)::int AS reddedilen
+       FROM smartes_is_emri_durumu d JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'onaylandi'
        ${TEK_GIDEN}
-       LEFT JOIN LATERAL (SELECT max(e.son_okuma) AS okuma FROM smartes_is_emri e WHERE e.adim_id = g.is_emri_id AND e.smartes_no = d.is_emri_no AND e.durum = 'alindi') a ON true
       WHERE d.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
       GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
-  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen, sonradan: x.sonradan }]));
+  return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen }]));
+}
+
+// SmartES iş emrinin aynası okunduktan sonra gelen sağlam sayımlar, geliş sırasıyla; reddedilen CORE'un adedinde olmadığından gelmez.
+export async function aynadanSonrakiSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, SonrakiSayim[]>> {
+  const m = new Map<number, SonrakiSayim[]>();
+  if (isEmriIdleri.length === 0) return m;
+  const r = await db.sorgu<SonrakiSayim & { id: number }>(
+    `SELECT g.is_emri_id AS id, d.is_emri_no AS no, o.adet
+       FROM smartes_is_emri e JOIN smartes_is_emri_durumu d ON d.is_emri_no = e.smartes_no
+       JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'reddedildi' AND o.olusma > e.son_okuma
+       ${TEK_GIDEN}
+      WHERE e.adim_id = ANY($1::int[]) AND e.durum = 'alindi' AND g.is_emri_id = e.adim_id
+      ORDER BY o.olusma, o.id`, [[...isEmriIdleri]]);
+  for (const { id, ...x } of r) m.set(id, [...(m.get(id) ?? []), x]);
+  return m;
 }
 
 // Adım başına, SmartES'in fire kaydı "sayım düzeltmesi" olarak yazıldığı için CORE'un sağlamından düşen adet; SmartES'in saydığı adet düşmez.
