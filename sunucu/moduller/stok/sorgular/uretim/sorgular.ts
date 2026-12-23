@@ -501,6 +501,8 @@ export const geriAlinmamisUretimGirisleri = (db: Db, konumId: number, partiId: n
 // Firmanın "Yolda" ve fason konumu firmadan kendiliğinden açılır; eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
 export const firmaKonumu = async (db: Db, firmaId: number, tur: 'yolda' | 'fason'): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT id FROM stok_konum WHERE firma_id = $1 AND tur = $2', [firmaId, tur]))?.id ?? null;
+export const firmaFasonKonumlari = async (db: Db, firmaIdler: readonly number[]): Promise<Map<number, number>> => (firmaIdler.length === 0 ? new Map()
+  : new Map((await db.sorgu<{ firmaId: number; id: number }>("SELECT firma_id AS \"firmaId\", id FROM stok_konum WHERE firma_id = ANY($1::int[]) AND tur = 'fason'", [[...firmaIdler]])).map((x) => [x.firmaId, x.id])));
 export const firmaKonumuAc = async (db: Db, k: { depoId: number; kod: string; ad: string; firmaId: number; tur: 'yolda' | 'fason' }): Promise<number | null> =>
   (await db.tek<{ id: number }>(
     `INSERT INTO stok_konum (depo_id, kod, tur, ad, firma_id)

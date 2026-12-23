@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
+import { emirsizDonusIsi, isEylemleriniSuz, geriCevirmeSinirlari, kolEksisiUstten, oncelikliSec, satirBasinaTek, ayrilanEngeli, lotsuzSatirAcigi, ayrilanSiniri, ayrilanUyarisi, hamPaylari, type HamSatir, kendiHaldenHurda, baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliHareketPaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler, fasonDonusPayi, islenenPayi } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -23,6 +23,20 @@ describe('4680: mal kabulün emre ayırma seçimi (saf)', () => {
     assert.deepEqual([...s.onde], [[1, new Set([31])], [2, new Set([33])]]);
     assert.deepEqual([...s.haric], [[1, new Set([32])], [2, new Set([31])]]);
     assert.deepEqual(rezerveSecimi([]), { onde: new Map(), haric: new Map() });
+  });
+});
+
+describe('4731: emirsiz fasonun Depo işleri satırı (saf)', () => {
+  const d = { kalemId: 7, siparisNo: null, malzemeAd: 'ORN parça', birim: null, firmaAd: 'ORN Fason', adet: '2.5', kalan: '1', islem: 'ORN kaplama', donusTarihi: null, gonderildi: '2026-12-23T08:00:00.000Z', acildi: '2026-12-22T08:00:00.000Z' };
+  test('satır siparişsizken kalem numarasını, giden ve kapanan miktarı yazar; gidişi çıkmamışsa eylemi yoktur', () => {
+    const s = emirsizDonusIsi(d);
+    assert.deepEqual([s.no, s.miktar, s.birim, s.aciklama, s.zaman], ['Kalem 7', '1', 'adet', 'ORN kaplama · 2,5 adet gitti, 1,5 kapandı', d.gonderildi]);
+    const b = emirsizDonusIsi({ ...d, gonderildi: null, kalan: '2.5', siparisNo: 'ORN-SIP' });
+    assert.deepEqual([b.no, b.aciklama, b.zaman, b.eylemler], ['ORN-SIP', 'ORN kaplama', d.acildi, []]);
+  });
+  test('kabul olağan mal kabul yetkisi, hurda depo çıkış yetkisi ister; dar fason dönüşü yetkisi yetmez', () => {
+    const e = (...y: string[]) => isEylemleriniSuz(emirsizDonusIsi(d), y).eylemler.map((x) => x.anahtar);
+    assert.deepEqual([e('stok.fason-donus'), e('stok.giris'), e('stok.cikis')], [[], ['kabul-et'], ['fason-hurda']]);
   });
 });
 

@@ -24,7 +24,7 @@ import {
   istasyonSepetiCevabi, istasyonSepetiSorgusu, istasyonSepetleriCevabi, istasyonEtiketleriCevabi, istasyonSepetleriSorgusu, gelecekSepetCevabi, isMalzemeleriCevabi, isMalzemesiIsteGovdesi, sepettenCekGovdesi, uretimHazirligiCevabi, uretimHazirligiGovdesi, istekAcGovdesi, istekMalzemeleriCevabi, istekMalzemeSorgusu, teslimAlGovdesi, teslimCevabi, teslimGonderGovdesi, teslimKutusuCevabi, teslimReddetGovdesi, yerdekiStokCevabi, yerdekiStokSorgusu,
   istekKabulGovdesi, istekReddetGovdesi, malzemeYerleriSorgusu, malzemeYerleriCevabi, okutarakAlSorgusu, okutarakAlCevabi, okutarakAlGovdesi, itirazGovdesi,
 } from '#paylasilan/sozlesme/stok.ts';
-import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { depoCikisCevabi, emirsizFasonCevabi, emirsizFasonGovdesi, emirsizFasonSecenekleriCevabi, emirsizFasonSecenekleriSorgusu, fasonHurdaCevabi, fasonHurdaGovdesi, depoCikisGovdesi, depoSevkCevabi, sonIslemlerimCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { baslatmaKartiCevabi, baslatmaKartiSorgusu, istegeLotlarlaGonderGovdesi, teslimLotlariCevabi, teslimLotlariSorgusu } from '#paylasilan/sozlesme/stok.ts';
 import { seriAdetGovdesi, seriEkleGovdesi, seriIslendiGovdesi, seriListeCevabi, seriListelerCevabi, seriListeParametresi, seriSatirParametresi } from '#paylasilan/sozlesme/stok.ts';
 import { lotBekleyenKartlarCevabi, refakatIziCevabi, teslimZinciriCevabi, refakatKartlariCevabi, refakatKartlariSorgusu, refakatKolAcGovdesi, refakatLotaBaglaCevabi, refakatLotaBaglaGovdesi, refakatPartileriCevabi, refakatPartisiAcGovdesi, refakatPartisiCevabi, refakatPartisiKartiCevabi, refakatKartSatirlariCevabi, kartlaAlGovdesi, sepetTeslimEtGovdesi, sepetTeslimEtCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -310,6 +310,8 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde, gunluk }) => s.depoCikisiYap(db, kullanici.id, parametre.id, govde, gunluk) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/geri-al', yetki: 'stok.geri-al', parametre: kimlikParametresi, cevap: depoCikisCevabi, isle: ({ db, kullanici, parametre }) => s.depoCikisiniGeriAlYap(db, kullanici.id, parametre.id) }),
   // 4731: üretim emri olmayan parçanın fasona gönderimi ve firmada hurda ya da kayıp; dönüş mal kabulle yazılır, çıkış kalemin geri almasıyla döner.
+  uc({ yontem: 'GET', yol: '/stok/emirsiz-fason/secenekler', yetki: 'stok.transfer', sorgu: emirsizFasonSecenekleriSorgusu, cevap: emirsizFasonSecenekleriCevabi,
+    isle: ({ db, sorgu }) => s.emirsizFasonSecenekleri(db, sorgu.malzemeId) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/emirsiz-fason', yetki: 'stok.transfer', govde: emirsizFasonGovdesi, cevap: emirsizFasonCevabi,
     isle: ({ db, kullanici, govde }) => s.emirsizFasonGonder(db, kullanici.id, govde) }),
   uc({ yontem: 'POST', kilitlenmedeYinele: true, tekrarKorumali: true, yol: '/stok/depo-sevk/:id/hurda', yetki: 'stok.cikis', parametre: kimlikParametresi, govde: fasonHurdaGovdesi, cevap: fasonHurdaCevabi,

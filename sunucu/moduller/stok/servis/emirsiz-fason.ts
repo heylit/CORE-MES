@@ -3,19 +3,20 @@
 // denetimi (ortak.ts bakiyeDegistir) kalan kayıtlı miktarı o yazıdan sonra okur.
 import { type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz } from '#cekirdek/hata.ts';
-import type { DepoCikisCevabi, EmirsizFasonCevabi, EmirsizFasonKomutu, FasonHurdaCevabi, FasonHurdaGovdesi, KaliteDurumu, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
+import type { DepoCikisCevabi, DepoSevkSatiri, EmirsizDonusSecenekleri, EmirsizFasonCevabi, EmirsizFasonKomutu, EmirsizFasonSecenekleriCevabi, FasonHurdaCevabi, FasonHurdaGovdesi, KaliteDurumu, MalKabulKomutu } from '#paylasilan/sozlesme/stok.ts';
 import { BITEN_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { malzemeKullanilabilirMi, malzemeOzeti } from '../../malzemeler/disari.ts';
+import { malzemeKullanilabilirMi, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { fasonFirmalari, firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { siparisSatirlari } from '../../satin-alma/disari.ts';
 import {
-  acikUrunSevkliEmirler, emirsizDonusAdaylari, emirsizDonusSec, emirsizDonusuAl, emirsizDonusuDus, emirsizDonusVarMi, emirsizFasonAc, emirsizFasonKalani,
-  emirsizHurdaKaydiYaz, emirsizHurdayiGeriAl,
+  acikUrunSevkliEmirler, alimdanKalan, bekleyenEmirsizDonusler, emirsizDonusAdaylari, emirsizDonusSec, emirsizDonusuAl, emirsizDonusuDus, emirsizDonusVarMi, emirsizFasonAc, emirsizFasonKalani,
+  emirsizHurdaKaydiYaz, emirsizHurdayiGeriAl, gonderimleKapsanan,
 } from '../../sevkiyat/disari.ts';
-import type { DepoKalemi, EmirsizDonus } from '../../sevkiyat/disari.ts';
+import type { BekleyenEmirsizDonus, DepoKalemi, EmirsizDonus } from '../../sevkiyat/disari.ts';
 import { emirDurumlari, emirNolari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, EMIRSIZ_FASON_AKISTA, EMIRSIZ_FASON_BAKIYE_YOK, EMIRSIZ_FASON_KARANTINA, EMIRSIZ_FASON_KAYNAK, EMIRSIZ_FASON_NCR, emirsizFasonAciklamasi, emirsizHurdaAciklamasi,
-  firmaKonumuMu, kaliteDokumu, kaliteyeDagit, serbestMiktarEngeli, sevkAdediBinde, stoklanirMi,
+  fasonaCikacakYerler, firmaKonumuMu, kaliteDokumu, kaliteyeDagit, serbestMiktarEngeli, sevkAdediBinde, stoklanirMi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { acikNcrPartileri, depoCikisiYap, firmaKonumuBul } from './dis-akis.ts';
@@ -85,6 +86,56 @@ export async function emirsizFasonGonder(db: Db, kisiId: number, g: EmirsizFason
   const cikis: DepoCikisCevabi = g.tasima === 'firma' ? await depoCikisiYap(db, kisiId, gidisId)
     : { kalemId: gidisId, hareketIdler: [], uyarilar: (await cikisiDenetle(db, { malzemeId, partiId, konumId, miktar }, null)).uyarilar };
   return { kalemId: gidisId, donusKalemId: donusId, hareketIdler: cikis.hareketIdler, ...(cikis.uyarilar?.length ? { uyarilar: cikis.uyarilar } : {}) };
+}
+// Gönderme penceresinin seçenekleri. Ön bilgidir: gönderirken hepsi kilit altında yeniden denetlenir (cikisiDenetle, siparisSatiriniDenetle).
+export async function emirsizFasonSecenekleri(db: Db, malzemeId: number): Promise<EmirsizFasonSecenekleriCevabi> {
+  const o = await malzemeOzeti(db, malzemeId);
+  if (!o) throw bulunamadi('Malzeme kartı bulunamadı.');
+  const bakiyeler = stoklanirMi(o.tur) && (await malzemeKullanilabilirMi(db, malzemeId)) ? await sorgular.serbestBakiyeler(db, malzemeId) : [];
+  const yolda = new Map((await sorgular.konumlardakiYoldaAyrilanlar(db, malzemeId, [...new Set(bakiyeler.map((b) => b.konumId))]))
+    .flatMap((y) => (y.statuId === null && y.kaliteDurumu === 'serbest' ? [[`${String(y.konumId)}:${String(y.partiId)}`, y.miktar] as const] : [])));
+  const durumlar = await emirDurumlari(db, [...new Set(bakiyeler.flatMap((b) => (b.uretimEmriId === null ? [] : [b.uretimEmriId])))]);
+  const suren = bakiyeler.flatMap((b) => (b.partiId === null || b.uretimEmriId === null || (BITEN_EMIR_DURUMLARI as readonly (string | undefined)[]).includes(durumlar.get(b.uretimEmriId)) ? [] : [b.partiId]));
+  const kapali = new Set([...suren, ...await acikNcrPartileri(db, bakiyeler)]);
+  const toplam = bakiyeler.reduce((t, b) => t + binde(b.miktar), 0n);
+  const kapsanan = await gonderimleKapsanan(db);
+  const satirlar = (await siparisSatirlari(db)).filter((s) => s.isEmriId === null && s.firmaId !== null && s.malzemeNo !== null && (s.uygulananMalzemeNo === null || s.uygulananMalzemeNo === malzemeId));
+  const kartlar = await malzemeOzetleri(db, [...new Set(satirlar.map((s) => s.malzemeNo!))]);
+  return {
+    birim: o.birim ?? null,
+    yerler: fasonaCikacakYerler(bakiyeler.map((b) => ({ ...b, yolda: yolda.get(`${String(b.konumId)}:${String(b.partiId)}`) ?? '0' })), toplam <= 0n ? 0n : await kullanilabilirStatu(db, malzemeId, null, null, toplam), kapali),
+    firmalar: (await fasonFirmalari(db)).map((f) => ({ id: f.id, ad: f.ad })),
+    siparisler: satirlar.flatMap((s) => {
+      const kart = kartlar.get(s.malzemeNo!), kalan = alimdanKalan(s.kalanMiktar, kapsanan.get(s.id));
+      return kart === undefined || stoklanirMi(kart.tur) || kalan === null ? [] : [{ siparisSatirId: s.id, firmaId: s.firmaId!, siparisNo: s.siparisNo, kalemAdi: s.kalemAdi, kalan: kalan.adet, birim: s.birim }];
+    }),
+  };
+}
+// Depo listesinin emirsiz dönüşleri (Depo işleri ve Depo sevk): firmadakiler ve gidişi daha çıkmamış olanlar.
+export interface EmirsizDonusSatiri extends BekleyenEmirsizDonus { malzemeAd: string | null; birim: string | null; firmaAd: string | null; siparisNo: string | null }
+export async function emirsizDonusSatirlari(db: Db): Promise<EmirsizDonusSatiri[]> {
+  const l = await bekleyenEmirsizDonusler(db);
+  if (l.length === 0) return [];
+  const kartlar = await malzemeOzetleri(db, [...new Set(l.map((d) => d.malzemeNo))]);
+  const firmalar = await firmaAdlari(db, [...new Set(l.map((d) => d.firmaId))]);
+  const satirIdler = [...new Set(l.flatMap((d) => (d.siparisSatiriId === null ? [] : [d.siparisSatiriId])))];
+  const siparisler = new Map((satirIdler.length === 0 ? [] : await siparisSatirlari(db, satirIdler)).map((s) => [s.id, s.siparisNo]));
+  return l.map((d) => {
+    const k = kartlar.get(d.malzemeNo);
+    return { ...d, malzemeAd: k?.ad ?? k?.kod ?? null, birim: k?.birim ?? null, firmaAd: firmalar.get(d.firmaId) ?? null, siparisNo: d.siparisSatiriId === null ? null : siparisler.get(d.siparisSatiriId) || null };
+  });
+}
+// Kabul edilebilen dönüşün depo sevk satırı; mal kabul formu firmadaki parçayı bundan doldurur.
+export async function emirsizDonusSevkSatirlari(db: Db): Promise<DepoSevkSatiri[]> {
+  const l = (await emirsizDonusSatirlari(db)).flatMap((d) => (d.gonderildi === null ? [] : [{ ...d, gonderildi: d.gonderildi }]));
+  const konumlar = await sorgular.firmaFasonKonumlari(db, [...new Set(l.map((d) => d.firmaId))]);
+  return l.flatMap((d) => {
+    const konumId = konumlar.get(d.firmaId);
+    return konumId === undefined ? [] : [{
+      kalemId: d.kalemId, is: 'kabul' as const, kaynak: 'elle' as const, uretimEmriId: null, emirNo: null, isEmriId: null, opNo: null, malzemeId: d.malzemeNo, malzemeAd: d.malzemeAd, birim: d.birim, adet: d.adet, kabulAdet: d.kabulAdet,
+      firmaId: d.firmaId, firmaAd: d.firmaAd, tasima: d.tasima, tetiklendi: d.gonderildi, erken: false, siparisSatirId: d.siparisSatiriId, emirsizDonus: { konumId, partiId: d.partiId, siparisNo: d.siparisNo },
+    }];
+  });
 }
 function kaleminGonderimi(k: DepoKalemi): Gonderim & { firmaId: number } {
   const miktar = k.adet === null ? null : sevkAdediBinde(k.adet);
@@ -163,9 +214,10 @@ export async function emirsizDonusBagi(db: Db, s: KabulSatiri, donenMiktar: stri
   if (secim.tur === 'yok') return null;
   if (secim.tur === 'siparis-farkli') throw dogrulama('Firmadaki gönderim başka bir sipariş satırına bağlı; o satırla kabul edin.', `${alan}.siparisSatirId`);
   if (secim.tur === 'secim') {
+    const birim = (await malzemeOzeti(db, giden.malzemeId))?.birim ?? null;
     throw cakisma('Bu parçanın firmada birden çok gönderimi var; hangisinin döndüğünü seçin.', {
-      alan: `${alan}.sevkKalemiId`, kalemler: secim.donusler.map((d) => ({ kalemId: d.kalemId, islem: d.islem, kalan: d.kalan, gonderildi: d.gonderildi, siparisSatirId: d.siparisSatiriId })),
-    });
+      alan: `${alan}.sevkKalemiId`, kalemler: secim.donusler.map((d) => ({ kalemId: d.kalemId, islem: d.islem, kalan: d.kalan, birim, gonderildi: d.gonderildi, siparisSatirId: d.siparisSatiriId })),
+    } satisfies EmirsizDonusSecenekleri);
   }
   const sira = onceki.indexOf(secim.donus.kalemId);
   if (sira >= 0) onceki.splice(sira, 1);

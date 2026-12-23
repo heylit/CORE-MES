@@ -31,7 +31,7 @@ import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
 import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
-import { emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
+import { emirsizDonusSevkSatirlari, emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
@@ -1370,23 +1370,25 @@ let fasonGidisYazici: FasonGidisYazici | null = null;
 export function fasonGidisYaziciKaydet(y: FasonGidisYazici): void { fasonGidisYazici = y; }
 const depoCikisAciklamasi = (kalemId: number, emirNo: string): string => `Depo çıkışı · kalem ${String(kalemId)} · emir ${emirNo}`;
 
-export async function depoSevkListesi(db: Db): Promise<DepoSevkCevabi> {
-  const kalemler = await depoBekleyenleri(db);
+// 4731: emirsiz dönüş, gidişi çıkınca her aşamada kabul edilir (firma parçayı kendisi getirebilir); kendi okumasından gelir.
+export const depoSevkListesi = async (db: Db): Promise<DepoSevkCevabi> => ({ satirlar: [...await sevkiyatinDepoSatirlari(db), ...await emirsizDonusSevkSatirlari(db)] });
+export async function sevkiyatinDepoSatirlari(db: Db): Promise<DepoSevkSatiri[]> {
+  const kalemler = (await depoBekleyenleri(db)).filter((k) => !(k.emirsizFason && k.is === 'kabul'));
   const emirler = await emirNolari(db, [...new Set(kalemler.flatMap((k) => (k.uretimEmriId === null ? [] : [k.uretimEmriId])))]);
   const malzemeler = await malzemeOzetleri(db, [...new Set(kalemler.flatMap((k) => (k.malzemeNo === null ? [] : [k.malzemeNo])))]);
   const firmalar = await firmaAdlari(db, [...new Set(kalemler.flatMap((k) => (k.firmaId === null ? [] : [k.firmaId])))]);
   const fasonIsler = kalemler.some((k) => k.isEmriId !== null) ? await fasonIsEmirleri(db) : [];
   const adimlar = new Map(fasonIsler.map((f) => [f.isEmriId, f.opNo]));
-  return {
-    satirlar: kalemler.map((k): DepoSevkSatiri => ({
-      kalemId: k.kalemId, is: k.is, kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
-      isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
-      malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
-      adet: k.adet, kabulAdet: k.kabulAdet,
-      firmaId: k.firmaId, firmaAd: k.firmaId === null ? null : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
-      siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}),
-    })),
-  };
+  const cikisYeriIdler = [...new Set(kalemler.flatMap((k) => (k.cikisKonumId === null ? [] : [k.cikisKonumId])))];
+  const cikisYerleri = new Map(cikisYeriIdler.length === 0 ? [] : (await sorgular.konumKodlari(db, cikisYeriIdler)).map((k) => [k.id, k.kod]));
+  return kalemler.map((k): DepoSevkSatiri => ({
+    kalemId: k.kalemId, is: k.is, kaynak: k.kaynak, uretimEmriId: k.uretimEmriId, emirNo: k.uretimEmriId === null ? null : emirler.get(k.uretimEmriId) ?? null,
+    isEmriId: k.isEmriId, opNo: k.isEmriId === null ? null : adimlar.get(k.isEmriId) ?? null, malzemeId: k.malzemeNo,
+    malzemeAd: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.ad ?? null, birim: k.malzemeNo === null ? null : malzemeler.get(k.malzemeNo)?.birim ?? null,
+    adet: k.adet, kabulAdet: k.kabulAdet,
+    firmaId: k.firmaId, firmaAd: k.firmaId === null ? null : firmalar.get(k.firmaId) ?? null, tasima: k.tasima, tetiklendi: k.tetiklendi, erken: k.erken,
+    siparisSatirId: k.siparisSatiriId, ...(k.kaynak === 'fason' && k.fasonHareketId !== null ? { adetSabit: true } : {}), ...(k.emirsizFason ? { emirsizGidis: { konumKod: cikisYerleri.get(k.cikisKonumId!) ?? null } } : {}),
+  }));
 }
 
 // 4699: fason gidişinde pencerede yazılan adet çıkar; az yazılırsa kalan, arada üretilen parça gibi sonraki gidiştir. Kilit sırası emir, kalem, stok: gidecek

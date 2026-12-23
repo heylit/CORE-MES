@@ -19,7 +19,7 @@ import {
   binde, bindenMetin, partiDenetimi, partiEtiketi, partiGereksinimi, stoklanirMi, siparisBagiEngeli, siparisMalzemeEngeli, malKabulSatirTuru, farkliKartOnayiGerekir, fasonDonusKonumuEngeli,
   karantinaYokIletisi, gkkGirisKonumuEngeli, malKabulKonumuEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi,
   rezerveSecimi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, sktGirisEngeli, revizyonUyusmuyor, girisKontrolundenGecer, iadeSatiriEngeli, HEDEF_RAF_YALNIZ_GKK, RAFA_HEDEF_GECERSIZ, rafaHedefOlurMu,
-  KALITE_DURUMU_ADI, kaliteDokumu,
+  KALITE_DURUMU_ADI, kaliteDokumu, EMIRSIZ_DONUS_BAGI_KOPMAZ, EMIRSIZ_DONUS_MIKTARI,
 } from '../kurallar.ts';
 import { donusBaglanmadi, FASON_DONUS_HEPSI_DONDU, FASON_ISI_SIPARISTEN_FARKLI, fasonTeslimMiktari, islenenPayi, malKabulDonusumu, sevkAdediBinde, siparisBagiBirimYok, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import { bagsizSatirlar, miktarOnaylandi, olagandisiMiktarlar } from '../olagandisi-miktar-kurallar.ts';
@@ -160,6 +160,7 @@ async function malKabulSatirlariniYaz(
     if (donusBagi !== null && !donusBagi.miktarVerildi && (await malzemeOzeti(db, donusBagi.giden.malzemeId))?.birim !== o.birim) {
       throw dogrulama('Giden ve dönen malzemenin birimi farklı; giden miktarı yazın.', `${alan}.fason.miktar`);
     }
+    if (donusBagi !== null && donusBagi.giden.malzemeId === malzemeId && binde(donusBagi.giden.miktar) !== binde(miktar)) throw dogrulama(EMIRSIZ_DONUS_MIKTARI, `${alan}.fason.miktar`);
     const paylar = donusBagi === null ? [] : pay === null ? await firmadakiPaylar(db, donusBagi.giden, binde(donusBagi.giden.miktar), 'dönemez') : [{ kaliteDurumu: pay, miktar: binde(donusBagi.giden.miktar) }];
     if (paylar.length > 1) { sirada.splice(i, 1, ...donusuBol(s, alan, miktar, donusBagi!, paylar).map((x) => ({ ...x, satir }))); i -= 1; continue; }
     const donusKalitesi = paylar[0]?.kaliteDurumu ?? 'serbest';
@@ -384,6 +385,19 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   // Kalem stoktan önce kilitlenir (kabulle aynı sıra); eski satırların kapattığı emirsiz dönüşler yeni satırlara yeniden verilir (4731).
   const satirIdler = satirlar.map((s) => s.id);
   const oncekiDonusler = await emirsizKabulKalemleri(db, satirIdler);
+  // Bağı düşen satır olağan giriş olur ve parça hem firmada hem depoda görünür.
+  // Aynı kartın belgede olağan girişi de olabilir: bağ eksilmişse, o kartların bağsız satırı öncekinden çok olamaz.
+  const dolu = g.satirlar.filter((s) => binde(s.miktar) !== 0n);
+  const donusler = satirlar.filter((s) => oncekiDonusler.some((x) => x.satirId === s.id));
+  const eksilen = donusler.filter((d) => dolu.filter((s) => Number(s.fason?.malzemeId) === d.fasonMalzemeId).length < donusler.filter((x) => x.fasonMalzemeId === d.fasonMalzemeId).length);
+  const olagan = new Map(eksilen.flatMap((d) => [d.malzemeId, d.fasonMalzemeId]).map((m) => [m, satirlar.filter((s) => s.malzemeId === m && s.fasonCikisHareketId === null).length]));
+  const kopan = g.satirlar.findIndex((s) => {
+    const m = Number(s.malzemeId);
+    const kalan = s.fason === undefined && dolu.includes(s) ? olagan.get(m) : undefined;
+    if (kalan !== undefined) olagan.set(m, kalan - 1);
+    return kalan === 0;
+  });
+  if (kopan >= 0) throw dogrulama(EMIRSIZ_DONUS_BAGI_KOPMAZ, `satirlar.${String(kopan)}.fason`);
   await depoKabulunuGeriAl(db, kisiId, satirIdler);
   for (const s of satirlar) {
     if (s.hareketId !== null) hareketIdler.push(await tersCevir(db, kisiId, s.hareketId, g.eksiOnay === true, `Düzeltme: ${eski.no}`, true));
@@ -398,7 +412,7 @@ export async function malKabulDuzelt(db: Db, k: Kullanici, id: number, g: MalKab
   const uyarilar: string[] = [];
   const oncedenKabul = new Set(satirlar.flatMap((s) => (s.siparisSatirId === null ? [] : [kabulAnahtari(s.siparisSatirId, s.malzemeId)])));
   const teslimler: KabulTeslimi[] = [];
-  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler);
+  const { idler, fasonFazlalari } = await malKabulSatirlariniYaz(db, yeni, eski.tur, g.satirlar, k, g.eksiOnay === true, denetim, girenler, oncedenKabul, teslimler, uyarilar, duzeltme, undefined, musteriFirmaId, oncekiDonusler.map((x) => x.kalemId));
   hareketIdler.push(...idler);
   if (eski.tur === 'iade') {
     await iadeDuzeltmesiniBildir(db, k, { satirIdler: satirlar.map((s) => s.id), eskiNo: eski.no, yeniNo: (await sorgular.malKabulBul(db, yeni))!.no });
@@ -519,6 +533,7 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
   const ad = await adlar(db, [...s.map((x) => x.malzemeId), ...s.flatMap((x) => (x.fasonMalzemeId === null ? [] : [x.fasonMalzemeId]))]);
   const fasonSiparisleri = s.flatMap((x) => (x.fasonCikisHareketId === null || x.siparisSatirId === null ? [] : [x.siparisSatirId]));
   const hizmetKarti = new Map((fasonSiparisleri.length === 0 ? [] : await siparisSatirlari(db, fasonSiparisleri)).map((x) => [x.id, x.malzemeNo]));
+  const donusKalemi = new Map((await emirsizKabulKalemleri(db, s.flatMap((x) => (x.fasonCikisHareketId === null ? [] : [x.id])))).map((x) => [x.satirId, x.kalemId]));
   const belgeler = await partiBelgeleri(db, s.flatMap((x) => (x.partiId === null ? [] : [x.partiId])));
   const nolar = await emirNoHaritasi(db, s.map((x) => x.partiEmirId));
   const iadeler = b.tur === 'iade' ? await iadeSatirlari(db, s.map((x) => x.id)) : new Map<number, IadeSatiri>();
@@ -535,7 +550,8 @@ export async function malKabulAyrintisi(db: Db, id: number): Promise<MalKabulAyr
       sira: x.sira, malzemeId: x.malzemeId, malzemeAd: ad.get(x.malzemeId) ?? null, sayilanMiktar: x.sayilanMiktar, konumKod: x.konumKod, hareketId: x.hareketId, siparisSatirId: x.siparisSatirId,
       fason: x.fasonCikisHareketId === null || x.fasonMalzemeId === null ? null
         : { malzemeId: x.fasonMalzemeId, malzemeAd: ad.get(x.fasonMalzemeId) ?? null, miktar: x.fasonMiktar!, konumId: x.fasonKonumId!, konumKod: x.fasonKonumKod!, hareketId: x.fasonCikisHareketId,
-          hizmetMalzemeId: x.siparisSatirId === null ? null : hizmetKarti.get(x.siparisSatirId) ?? null },
+          hizmetMalzemeId: x.siparisSatirId === null ? null : hizmetKarti.get(x.siparisSatirId) ?? null,
+          ...(donusKalemi.has(x.id) ? { emirsizDonus: { kalemId: donusKalemi.get(x.id)!, partiId: x.fasonPartiId } } : {}) },
       partiId: x.partiId,
       partiEtiketi: x.partiId === null ? null : partiEtiketi({ lotNo: x.lotNo, tedarikciPartiNo: x.tedarikciPartiNo, dokumNo: x.dokumNo, uretimEmriId: x.partiEmirId }, emirNoDe(nolar, x.partiEmirId)),
       partiBelgeleri: x.partiId === null ? [] : belgeler.get(x.partiId) ?? [],

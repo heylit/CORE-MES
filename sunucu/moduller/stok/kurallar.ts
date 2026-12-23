@@ -2251,6 +2251,17 @@ export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; k
 export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';
 export const EMIRSIZ_FASON_NCR = 'Bu partinin açık uygunsuzluk (NCR) kaydı var; fasona çıkamaz.';
 export const EMIRSIZ_FASON_BAKIYE_YOK = 'fasona çıkamaz';
+// Gönderme penceresinin yerleri: çıkışta reddedilecek yer hiç önerilmez. ayrilmamis: malzemenin başka işe ayrılmamış toplamı.
+export interface FasonaCikacakYer { konumId: number; konumKod: string; konumTur: string; partiId: number | null; lotNo: string | null; miktar: string; yolda: string }
+export function fasonaCikacakYerler(l: readonly FasonaCikacakYer[], ayrilmamis: bigint, kapaliPartiler: ReadonlySet<number>): { konumId: number; konumKod: string; partiId: number | null; lotNo: string | null; miktar: string }[] {
+  return l.flatMap((y) => {
+    if (firmaKonumuMu(y.konumTur as KonumTuru) || y.konumTur === 'karantina' || (y.partiId !== null && kapaliPartiler.has(y.partiId))) return [];
+    const serbest = binde(y.miktar) - binde(y.yolda), miktar = serbest < ayrilmamis ? serbest : ayrilmamis;
+    return miktar <= 0n ? [] : [{ konumId: y.konumId, konumKod: y.konumKod, partiId: y.partiId, lotNo: y.lotNo, miktar: bindenMetin(miktar) }];
+  });
+}
+export const EMIRSIZ_DONUS_MIKTARI = 'Aynı parça dönünce giden ve dönen miktar aynıdır; firmada kalan parça beklemeye devam eder, hurda olan Depo işleri\'nden yazılır.';
+export const EMIRSIZ_DONUS_BAGI_KOPMAZ = 'Bu parça fasondan dönmüş yazılmış; düzeltmede gönderimine bağlı kalır. Dönmediyse miktarını 0 yazın.';
 export const FASONDA_KAYITLI = 'Bu parça fasonda kayıtlı; çıkışı geri alın ya da dönüşü kabul edin';
 // Firmadayken kalite kararı düşen parçada karar en sıkıdan başlayarak dağıtılır: karışık satırdan bir bölümü dönünce hangisinin döndüğü
 // bilinmez, serbest sayılmaz. Toplam yetmezse null.
@@ -3648,12 +3659,13 @@ export function kartLotuSec(lotlar: readonly { id: number; uretimEmriId: number 
 export const bosIsler = (): IslerCevabi => ({
   satirlar: [], sayilar: Object.fromEntries(IS_TURLERI.map((t) => [t, 0])) as IslerCevabi['sayilar'], okunamayanlar: [],
 });
-export const IS_KAYNAKLARI = ['siparis', 'sevk', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano', 'fazla'] as const;
+export const IS_KAYNAKLARI = ['siparis', 'sevk', 'emirsiz-donus', 'urun-sevki', 'fasona', 'parca', 'rafa', 'istek', 'toplama', 'teslim', 'sayim', 'sayim-farki', 'defter', 'pano', 'fazla'] as const;
 export type IsKaynagi = (typeof IS_KAYNAKLARI)[number];
 // Kaynağın okuma işlemi; null: /stok/isler'in kendi okuma yetkisi yeter (kaynak ucu da OKUMA ister).
 export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
   siparis: ['stok.giris', 'plan.planlama-oku'],
   sevk: ['stok.cikis', 'stok.giris'],
+  'emirsiz-donus': ['stok.cikis', 'stok.giris'],
   'urun-sevki': null,
   fasona: null,
   parca: null,
@@ -3670,7 +3682,7 @@ export const IS_KAYNAK_OKUMASI: Record<IsKaynagi, readonly string[] | null> = {
 };
 // Kaynak okunamazsa "okunamadı" diye gösterilecek türler.
 export const IS_KAYNAK_TURLERI: Record<IsKaynagi, readonly IsTuru[]> = {
-  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], 'urun-sevki': ['sevk'], fasona: ['fason'], parca: ['transfer'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
+  siparis: ['mal_kabul', 'fason'], sevk: ['sevk'], 'emirsiz-donus': ['fason'], 'urun-sevki': ['sevk'], fasona: ['fason'], parca: ['transfer'], rafa: ['mal_kabul'], istek: ['istek'], toplama: ['transfer'], teslim: ['teslim'], sayim: ['sayim'],
   'sayim-farki': ['sayim'], defter: ['uyari'], pano: ['fason', 'uyari'], fazla: ['fazla'],
 };
 export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): boolean => {
@@ -3680,7 +3692,7 @@ export const isKaynagiOkunurMu = (k: IsKaynagi, islemler: readonly string[]): bo
 // Eylemin yazma işlemi (bugünkü uçların yetkisi); null: yalnız açar, yazmaz. Fason dönüşünü dar yetki de kabul eder (4394).
 export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonly string[] | null {
   if (eylem === 'kabul-et') return tur === 'fason' ? ['stok.giris', 'stok.fason-donus'] : ['stok.giris'];
-  if (eylem === 'sevk-et') return ['stok.cikis'];
+  if (eylem === 'sevk-et' || eylem === 'fason-hurda') return ['stok.cikis'];
   if (eylem === 'transfer-et' || eylem === 'teslim-et' || eylem === 'rafa-yerlestir' || eylem === 'uretime-ver') return ['stok.transfer'];
   if (eylem === 'say') return ['stok.sayim'];
   if (eylem === 'malzeme-hazirla' || eylem === 'parca-hazirla' || eylem === 'fasona-gonder' || eylem === 'sevkiyata-birak') return ['stok.transfer'];
@@ -3694,21 +3706,23 @@ export function isEylemiYetkisiVarMi(tur: IsTuru, eylem: IsEylemiAnahtari, islem
   return (g === null || g.some((i) => islemler.includes(i))) && (ek === undefined || islemler.includes(ek));
 }
 export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSatiri {
-  const eylemler = s.eylemler.filter((e) => isEylemiYetkisiVarMi(s.tur, e.anahtar, islemler));
+  // 4731: emirsiz dönüş olağan mal kabuldür; dar fason dönüşü yetkisi (4394) yalnız emrin fason işini kabul eder.
+  const tur = s.emirsizDonus === true ? 'mal_kabul' : s.tur;
+  const eylemler = s.eylemler.filter((e) => isEylemiYetkisiVarMi(tur, e.anahtar, islemler));
   // 4699: bırakma anahtarı yalnız düğmesiyle birlikte gider.
   return { ...s, eylemler, ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder' || e.anahtar === 'sevkiyata-birak') ? {} : { birak: null }) };
 }
 
 type IsSiparisi = Pick<AcikSiparisSatiri, 'id' | 'siparisNo' | 'tedarikciAdi' | 'kalemAdi' | 'kalanMiktar' | 'birim' | 'beklenenTeslim' | 'isEmriId' | 'emirNo'> & { talepNo?: string; uretimEmriId?: number | null };
 // Beklenen teslim günü geçtiyse gecikmiştir; gün tesis gününe göre karşılaştırılır (bugun: YYYY-AA-GG).
-export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
+export function siparisIsi(a: IsSiparisi, bugun: string, uyari: string | null = null): IsSatiri {
   const fason = a.isEmriId !== null && a.isEmriId !== undefined;
   const gecikti = a.beklenenTeslim !== null && a.beklenenTeslim < bugun;
   return {
     anahtar: `siparis:${a.id}`, tur: fason ? 'fason' : 'mal_kabul', no: a.siparisNo, ozet: fason ? `Fason dönüşü${a.emirNo ? ` · ${a.emirNo}` : ''}` : 'Siparişin malı gelecek',
     malzeme: a.kalemAdi, miktar: a.kalanMiktar, birim: a.birim, nereden: a.tedarikciAdi, nereye: 'Depo',
     // 4638 D4: emir için açılmış siparişte talebi de yazar (emrin tedariki depo işinde izlenir).
-    aciklama: `${a.uretimEmriId != null && a.talepNo ? `Talep ${a.talepNo} · ` : ''}${a.beklenenTeslim === null ? 'Teslim tarihi yazılmamış.' : `Beklenen teslim ${a.beklenenTeslim}.`}`,
+    aciklama: `${a.uretimEmriId != null && a.talepNo ? `Talep ${a.talepNo} · ` : ''}${a.beklenenTeslim === null ? 'Teslim tarihi yazılmamış.' : `Beklenen teslim ${a.beklenenTeslim}.`}${uyari === null ? '' : ` ${uyari}.`}`,
     durum: gecikti ? 'Gecikti' : 'Bekliyor', ton: gecikti ? 'hata' : 'bilgi', zaman: null,
     eylemler: [{ anahtar: 'kabul-et', kayitId: a.id }],
     etiket: null,
@@ -3783,6 +3797,22 @@ export function sevkIsi(d: DepoSevkSatiri, nereden = 'Depo'): IsSatiri {
     durum: d.erken ? 'Erken' : 'Bekliyor', ton: d.erken ? 'uyari' : 'bilgi', zaman: d.tetiklendi,
     eylemler: cikis ? [{ anahtar: 'sevk-et', kayitId: d.kalemId }] : [{ anahtar: 'kabul-et', kayitId: d.siparisSatirId }],
     etiket: null, ...(d.adetSabit === true ? { adetSabit: true } : {}), ...(cikis && d.kaynak === 'urun' ? { urunCikisi: true } : {}),
+  };
+}
+// 4731: üretim emri olmayan fason gönderiminin dönüşü. Gidişi çıkmamış gönderimin satırı görünür, eylemi yoktur.
+export interface EmirsizDonusGirdisi {
+  kalemId: number; siparisNo: string | null; malzemeAd: string | null; birim: string | null; firmaAd: string | null; adet: string; kalan: string; islem: string;
+  donusTarihi: string | null; gonderildi: string | null; acildi: string;
+}
+export function emirsizDonusIsi(d: EmirsizDonusGirdisi): IsSatiri {
+  const birim = d.birim ?? 'adet', kapanan = binde(d.adet) - binde(d.kalan), firmada = d.gonderildi !== null;
+  const yaz = (m: bigint): string => bindenMetin(m).replace('.', ',');
+  return {
+    anahtar: `sevk:${String(d.kalemId)}`, tur: 'fason', no: d.siparisNo ?? `Kalem ${String(d.kalemId)}`, ozet: 'Fasondan dönecek', malzeme: d.malzemeAd, miktar: d.kalan, birim,
+    nereden: d.firmaAd, nereye: 'Depo',
+    aciklama: [d.islem, kapanan > 0n ? `${yaz(binde(d.adet))} ${birim} gitti, ${yaz(kapanan)} kapandı` : null, d.donusTarihi === null ? null : `dönüş ${d.donusTarihi.split('-').reverse().join('.')}`].filter(Boolean).join(' · '),
+    durum: firmada ? 'Fasonda' : 'Araç bekliyor', ton: firmada ? 'bilgi' : 'pasif', zaman: d.gonderildi ?? d.acildi, emirsizDonus: true,
+    eylemler: firmada ? [{ anahtar: 'kabul-et', kayitId: null }, { anahtar: 'fason-hurda', kayitId: d.kalemId }] : [], etiket: null,
   };
 }
 // 4699: fason siparişi (no, firma, adet); fiyat yoktur.

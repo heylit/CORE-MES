@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
+import type { Tasima } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { DonusKalemi } from './kurallar.ts';
 import type { DurakPaleti } from '#paylasilan/sozlesme/sevkiyat.ts';
 
@@ -1202,13 +1203,25 @@ export const bekleyenEmirsizDonusler = (db: Db, s: EmirsizDonusSuzgeci): Promise
   db.sorgu(`SELECT b.id, g.id AS "gidisId" ${BEKLEYEN_EMIRSIZ_DONUS} ORDER BY b.id`, emirsizDonusDegerleri(s));
 export const emirsizFasonKalani = async (db: Db, s: EmirsizDonusSuzgeci): Promise<string> =>
   (await db.tek<{ kalan: string }>(`SELECT COALESCE(sum(b.adet - COALESCE(b.kabul_adet, 0)), 0)::text AS kalan ${BEKLEYEN_EMIRSIZ_DONUS}`, emirsizDonusDegerleri(s)))!.kalan;
+// Kapanmamış bütün dönüşler (gidişi depoda bekleyen dahil); depo listesi gösterir.
+export interface AcikEmirsizDonus {
+  kalemId: number; firmaId: number; malzemeNo: number; partiId: number | null; siparisSatiriId: number | null; adet: string; kabulAdet: string | null; islem: string;
+  donusTarihi: string | null; tasima: Tasima; acildi: string; gonderildi: string | null;
+}
+export const acikEmirsizDonusler = (db: Db): Promise<AcikEmirsizDonus[]> => db.sorgu(
+  `SELECT b.id AS "kalemId", b.firma_id AS "firmaId", b.malzeme_no AS "malzemeNo", b.parti_id::int AS "partiId", b.siparis_satiri_id AS "siparisSatiriId", b.adet::text AS adet,
+          b.kabul_adet::text AS "kabulAdet", b.aciklama AS islem, b.istenen_tarih::text AS "donusTarihi", COALESCE(b.tasima, 'biz') AS tasima,
+          ${zamanMetni('b.serbest_zamani')} AS acildi, ${zamanMetni('g.depo_zamani')} AS gonderildi
+     FROM sevkiyat_bekleyen b JOIN sevkiyat_bekleyen g ON g.id = b.gidis_bekleyen_id
+    WHERE ${EMIRSIZ_DONUS} AND b.kaldirildi IS NULL AND b.depo_zamani IS NULL ORDER BY b.id`);
 export const emirsizDonusunGidisi = async (db: Db, id: number): Promise<number | null> =>
   (await db.tek<{ gidisId: number }>(`SELECT b.gidis_bekleyen_id AS "gidisId" FROM sevkiyat_bekleyen b WHERE b.id = $1 AND ${EMIRSIZ_DONUS}`, [id]))?.gidisId ?? null;
 // Mal kabul satırlarının kapattığı emirsiz dönüşler, belge sırasıyla.
-export const emirsizKabulKalemleri = async (db: Db, malKabulSatiriIdler: readonly number[]): Promise<number[]> =>
-  (await db.sorgu<{ id: number }>(
-    `SELECT b.id FROM sevkiyat_kabul x JOIN sevkiyat_bekleyen b ON b.id = x.bekleyen_id
-      WHERE x.mal_kabul_satiri_id = ANY($1::bigint[]) AND x.geri_alindi IS NULL AND ${EMIRSIZ_DONUS} ORDER BY x.mal_kabul_satiri_id`, [[...malKabulSatiriIdler]])).map((x) => x.id);
+export interface EmirsizKabulKalemi { kalemId: number; satirId: number }
+export const emirsizKabulKalemleri = (db: Db, malKabulSatiriIdler: readonly number[]): Promise<EmirsizKabulKalemi[]> =>
+  db.sorgu(
+    `SELECT b.id AS "kalemId", x.mal_kabul_satiri_id AS "satirId" FROM sevkiyat_kabul x JOIN sevkiyat_bekleyen b ON b.id = x.bekleyen_id
+      WHERE x.mal_kabul_satiri_id = ANY($1::bigint[]) AND x.geri_alindi IS NULL AND ${EMIRSIZ_DONUS} ORDER BY x.mal_kabul_satiri_id`, [[...malKabulSatiriIdler]]);
 export const hurdaKaydiYaz = (db: Db, h: { bekleyenId: number; hareketId: number; adet: string; neden: string; kisiId: number }): Promise<unknown> =>
   db.sorgu('INSERT INTO sevkiyat_kabul (bekleyen_id, stok_hareket_id, hurda_nedeni, adet, kisi_id) VALUES ($1, $2, $3, $4, $5)', [h.bekleyenId, h.hareketId, h.neden, h.adet, h.kisiId]);
 export const hurdaKaydi = (db: Db, hareketId: number, kilit = false): Promise<{ id: number; bekleyenId: number; adet: string; geriAlindi: boolean } | null> =>

@@ -109,7 +109,9 @@ export function MalKabulAyrinti() {
       ...(s.iade ? { iadeNedeni: s.iade.neden, iadeSevki: s.iade.sevk === null ? SEVK_YOK : String(s.iade.sevk.hareketId), iadeAciklama: s.iade.aciklama ?? '', iadeSikayeti: s.iade.sikayet?.kimlik ?? '' } : {}),
       ...(s.siparisSatirId === null ? {} : { siparisSatirId: String(s.siparisSatirId), siparisEtiketi: `Sipariş satırı ${s.siparisSatirId}` }),
       ...(s.hareketId === null ? { hizmetKarti: String(s.malzemeId), donus: 'hizmet' as const } : {}),
-      ...(s.fason ? { hizmetKarti: s.fason.hizmetMalzemeId === null ? '' : String(s.fason.hizmetMalzemeId), donus: 'fason' as const, gidenKart: String(s.fason.malzemeId), fasonKonumId: String(s.fason.konumId), gidenMiktar: miktarMetni(s.fason.miktar).replace(/\./g, '') } : {}) })));
+      ...(s.fason?.emirsizDonus ? { emirsizDonus: true, bagKilitli: true, gidenKart: String(s.fason.malzemeId), fasonKonumId: String(s.fason.konumId), gidenMiktar: miktarMetni(s.fason.miktar).replace(/\./g, ''), elleMiktar: true,
+        gidenParti: s.fason.emirsizDonus.partiId === null ? 'yok' : String(s.fason.emirsizDonus.partiId), sevkKalemiId: String(s.fason.emirsizDonus.kalemId), sevkEtiketi: [s.fason.malzemeAd, s.fason.konumKod].filter(Boolean).join(' · ') }
+        : s.fason ? { hizmetKarti: s.fason.hizmetMalzemeId === null ? '' : String(s.fason.hizmetMalzemeId), donus: 'fason' as const, gidenKart: String(s.fason.malzemeId), fasonKonumId: String(s.fason.konumId), gidenMiktar: miktarMetni(s.fason.miktar).replace(/\./g, '') } : {}) })));
     setAcik(true);
   };
   if (b.isPending) return <DurumKutusu durum="yukleniyor" />;
