@@ -5,11 +5,12 @@ import { EKSIK_DURUMLARI } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { EksiklerCevabi, EksikSatiri } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
+import { icDenetimOzetleri } from '../ic-denetimler/servis.ts';
 import { ORTAK_KAYIT_YOLU } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { eksikKaynagi } from './kaynaklar.ts';
 import {
-  belgeDurumlari, defteriOku, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
+  belgeDurumlari, defteriOku, icDenetimleriEkle, defterSatirlari, faaliyetSatirlari, gorulemeyenler, kalibrasyonSatirlari, okunamadiSatiri, tedarikciSatirlari, uygunsuzlukSatirlari,
 } from './kurallar.ts';
 import type { DenetimDefteri, KaynakAdi, TedarikciGirdisi } from './kurallar.ts';
 
@@ -39,7 +40,8 @@ export async function eksikler(db: Db, kullanici: Kullanici, gunluk: Gunluk, bug
   await kaynak('uygunsuzluk', async () => uygunsuzlukSatirlari(await eksikKaynagi('ncrler')(db), (await eksikKaynagi('tarihsizler')(db)).ncrler, bugun, kalite));
   await kaynak('tedarikci', async () => tedarikciSatirlari(await tedarikciler(db), bugun, { ayrinti: islemVar('kalite-merkezi.tedarikci-gor'), sayfa: kaliteSayfasi }));
   await kaynak('defter', async () => {
-    defter = defteriOku((await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU))?.veri ?? null, bugun);
+    const eski = defteriOku((await sorgular.belgeGetir(db, ORTAK_KAYIT_YOLU))?.veri ?? null, bugun);
+    defter = eski === null ? null : icDenetimleriEkle(eski, await icDenetimOzetleri(db), bugun);
     return defter === null ? null : defterSatirlari(defter, bugun);
   });
   satirlar.push(...gorulemeyenler());

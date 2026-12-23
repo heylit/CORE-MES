@@ -1,7 +1,7 @@
 import * as ik from '../moduller/ik/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as musteriTedarikci from '../moduller/musteri-tedarikci/disari.ts';
-import { departmanKaynagiKaydet, eksikKaynagiKaydet } from '../moduller/denetim-hazirlik/disari.ts';
+import { departmanKaynagiKaydet, eksikKaynagiKaydet, kisiDepartmaniKaynagiKaydet } from '../moduller/denetim-hazirlik/disari.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 
@@ -14,5 +14,6 @@ export function denetimHazirlikBaglari(): Bag[] {
     bag('tedarikçi değerlendirme durumu -> denetim eksikleri', eksikKaynagiKaydet.degerlendirmeler, kaliteMerkezi.tedarikciDegerlendirmeDurumlari),
     bag('firma listesi -> denetim eksikleri', eksikKaynagiKaydet.firmalar, musteriTedarikci.tumFirmalar),
     bag('ik departman listesi -> denetim soru listeleri', departmanKaynagiKaydet, ik.departmanListesi),
+    bag('ik kişi departmanı -> iç denetçi kuralı', kisiDepartmaniKaynagiKaydet, ik.kisilerinDepartmanlari),
   ];
 }
