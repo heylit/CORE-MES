@@ -1431,28 +1431,23 @@ export function siparisSatiriMalKabulleri(db: Db, siparisSatirIdleri: readonly n
     [siparisSatirIdleri],
   );
 }
-// Mal kabul satırı başına, sipariş satırına göre net teslim (sıfır olanlar düşer); stokNet stok birimindedir (3332-2).
-export function malKabulNetleri(db: Db, malKabulSatirId: number): Promise<{ siparisSatiriId: number; net: string; stokNet: string }[]> {
-  return db.sorgu<{ siparisSatiriId: number; net: string; stokNet: string }>(
-    `SELECT siparis_satiri_id AS "siparisSatiriId", sum(miktar)::text AS net, sum(coalesce(stok_miktar, miktar))::text AS "stokNet" FROM satin_alma_teslim
+// Mal kabul satırı başına, sipariş satırına göre net teslim (sıfır olanlar düşer); stokNet stok birimindedir (3332-2), an teslimin yazıldığı andır.
+export function malKabulNetleri(db: Db, malKabulSatirId: number): Promise<{ siparisSatiriId: number; net: string; stokNet: string; an: string }[]> {
+  return db.sorgu<{ siparisSatiriId: number; net: string; stokNet: string; an: string }>(
+    `SELECT siparis_satiri_id AS "siparisSatiriId", sum(miktar)::text AS net, sum(coalesce(stok_miktar, miktar))::text AS "stokNet",
+            ${zamanMetni('max(zaman) FILTER (WHERE miktar > 0)')} AS an FROM satin_alma_teslim
       WHERE mal_kabul_satiri_id = $1 GROUP BY siparis_satiri_id HAVING sum(miktar) <> 0 ORDER BY siparis_satiri_id`,
     [malKabulSatirId],
   );
 }
-// Kapalı siparişe düzeltme yazımı (1404): aynı işlemde (now() işlem başlangıcıdır) bu sipariş satırına ters teslim yazıldı mı.
-export async function buIslemdeGeriAlindiMi(db: Db, siparisSatirId: number): Promise<boolean> {
-  return (await db.tek<{ var: boolean }>(
-    'SELECT EXISTS (SELECT 1 FROM satin_alma_teslim WHERE siparis_satiri_id = $1 AND miktar < 0 AND zaman = now()) AS var',
-    [siparisSatirId],
-  ))!.var;
-}
-export async function teslimEkle(db: Db, siparisSatirId: number, malKabulSatirId: number, miktar: string, kisiId: number, stokMiktar: string | null = null): Promise<void> {
-  await db.sorgu('INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id, stok_miktar) VALUES ($1, $2, $3, $4, $5)',
-    [siparisSatirId, malKabulSatirId, miktar, kisiId, stokMiktar]);
+// an null: şimdi. Düzeltmede ters ve doğru kayıt asıl teslimin anını taşır.
+export async function teslimEkle(db: Db, t: { siparisSatirId: number; malKabulSatirId: number; miktar: string; stokMiktar: string | null; kisiId: number; an: string | null }): Promise<void> {
+  await db.sorgu('INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id, stok_miktar, zaman) VALUES ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))',
+    [t.siparisSatirId, t.malKabulSatirId, t.miktar, t.kisiId, t.stokMiktar, t.an]);
 }
 
-// Kart 1474: tedarikçi karnesine giden teslim olayının kaynağı. Firma siparişin teklifinden (kayıtsız tedarikçide null); net teslim ve artı
-// kayıtların son zamanı satırın bütün teslimlerinden. 3711 (Risk, öneriyle): termin ilk söz verilen gündür; "Siparişi değiştir" ile ileri alınan
+// Kart 1474: tedarikçi karnesine giden teslim olayının kaynağı. Firma siparişin teklifinden (kayıtsız tedarikçide null); net teslim
+// satırın bütün teslimlerinden, son zaman geri alınmamış mal kabullerdendir. 3711 (Risk, öneriyle): termin ilk söz verilen gündür; "Siparişi değiştir" ile ileri alınan
 // tarih tedarikçiyi aklamaz. İlk söz, satırın uygulanmış ilk termin değişikliğindeki "önce" değeridir (satırın kendi tarihi yoksa başlığınki);
 // değişiklik yoksa geçerli termindir. Güncel termin plan, takip, Taleplerim ve pano içindir.
 export interface KarneTeslimBilgisi { firmaId: number | null; termin: string | null; miktar: string; net: string; sonZaman: string | null }
@@ -1466,7 +1461,8 @@ export function karneTeslimBilgisi(db: Db, siparisSatirId: number): Promise<Karn
                 ORDER BY d.olusturma, d.id LIMIT 1),
               ${SIPARIS_SATIRI_TERMINI})::text AS termin, s.miktar::text AS miktar,
             coalesce((SELECT sum(miktar) FROM satin_alma_teslim WHERE siparis_satiri_id = s.id), 0)::text AS net,
-            ${ISO('(SELECT max(zaman) FROM satin_alma_teslim WHERE siparis_satiri_id = s.id AND miktar > 0)')} AS "sonZaman"
+            ${ISO(`(SELECT max(x.an) FROM (SELECT max(zaman) FILTER (WHERE miktar > 0) AS an FROM satin_alma_teslim
+                      WHERE siparis_satiri_id = s.id GROUP BY mal_kabul_satiri_id HAVING sum(miktar) > 0) x)`)} AS "sonZaman"
        FROM satin_alma_siparis_satiri s
        JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
        JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
