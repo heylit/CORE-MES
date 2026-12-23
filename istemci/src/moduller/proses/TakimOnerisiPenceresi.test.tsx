@@ -67,6 +67,7 @@ describe('Takım önerisi penceresi (4409)', () => {
     fireEvent.change(malzeme, { target: { value: '1' } });
     expect(screen.getByText('20 m/dk · 0,2 mm/dev')).toBeTruthy();
     expect(screen.getByText('Hesap: 796 dev/dk, 159 mm/dk')).toBeTruthy();
+    expect(screen.getByText('Kaynak: ORN katalog')).toBeTruthy();
     expect(screen.queryByText(/malzemesi seçilmedi/)).toBeNull();
     fireEvent.click(yazDugmesi());
     expect(uygula).toHaveBeenCalledWith(expect.objectContaining({ takimNotu: 'ORN-1 Ø8 P HSS: Vc 20 m/dk, f 0,2 mm/dev, hesap n 796 (ORN katalog)' }));

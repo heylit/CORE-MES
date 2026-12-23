@@ -103,6 +103,7 @@ export function TakimOnerisiPenceresi({ baslik, malzemeNo, operasyonlar, tipler,
                 <small>
                   Hesap: {s.kesme.devir} dev/dk, {s.kesme.ilerlemeHizi === null ? 'kesici sayısı yazılı değil, ilerleme hızı hesaplanamadı' : `${String(s.kesme.ilerlemeHizi)} mm/dk`}
                 </small>
+                <small>Kaynak: {s.kesme.kaynak}</small>
               </>
             )}
           </span>
