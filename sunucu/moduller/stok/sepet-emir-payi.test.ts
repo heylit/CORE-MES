@@ -489,6 +489,26 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual(await dagilim(x.ist), [[[x.id, 5]]]);
   });
 
+  for (const lotu of ['emrin', 'katılmış kolun'] as const) test(`4768: ayrılanı kendi lotunda (${lotu}) duran emre emirsiz satırda pay yazılmaz; o parçayı öteki emir kullanır`, async () => {
+    hm = await kart('hammadde');
+    const eski = await emir(5, { hammadde: 20 });
+    await iptalEt(eski);
+    const x = await emir(5, { ist: eski.ist, parti: eski.parti });
+    const lotEmri = lotu === 'emrin' ? x : await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true });
+    if (lotEmri !== x) {
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), ust_emir_id = $2, bolunme_sira = 1, birlesme_op_no = 20, birlestigi_emir_id = $2 WHERE id = $1", [lotEmri.id, x.id]);
+    }
+    // X'in 5 parçası üretim lotuna geçmiş; aynı satırda iptal emrin sahipsiz 5'i kalır.
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id", [hm, lotEmri.id, kisiler.get('yonetici'), `ORN-UL-${String(sira += 1)}`]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 5 WHERE malzeme_id = $1 AND statu_id = $2', [hm, statu.get(10)]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', 5, now())", [hm, x.ist.konum, lot, statu.get(10)]);
+    assert.deepEqual((await sepet(x.ist.id)).sort((a, b) => Number(b[0]) - Number(a[0])), [[x.id, 5], [null, 5]]);
+    const y = await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true });
+    const c = await al(y);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await teslimler(y), [5]);
+  });
+
   // 4719: ortak istasyonda (freze) duran başka emrin parçası, sayan emrin düşümünde kullanılmaz. OP 20 OP 10'un parçasını istasyondan düşer.
   const TERMINAL_SATIRI = 'uretim-emirleri.terminal-malzeme-yok';
   const terminalKipi = (deger: 'gec' | 'durdur') => o().sahip.sorgu(
