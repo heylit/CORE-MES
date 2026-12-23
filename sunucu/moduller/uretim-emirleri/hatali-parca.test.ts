@@ -17,7 +17,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
+import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, dalBasiKalani, emirBaslat, emirBitir, emirDugumleri, emirSayim, hataliKolTekrarlari, isEmriKaynagiYaz, kararliSayimiSonuclandir, makineSayimAnlari, planPaylariCozucusu, planlanacakIsEmirleri, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer, hataliKaydiIptal, karantinaCozucusuKaydet, karantinaKarariCozucusuKaydet } from './hatali-parca.ts';
 import { hurdaSayimDinle, lotluSayimCozucusuKaydet, saglamSayimDinle } from './sayim-olayi.ts';
@@ -1128,6 +1128,27 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hatali_kaydi ENABLE TRIGGER uretim_emirleri_hatali_kaydi_karar_bir_kez');
     }
     assert.equal((await okunan())?.makine, null);
+  });
+
+  test('4804: hatalı ayrılan parça kararı verilene ya da geri alınana kadar makinede karar bekler; ilk parça bekleyeni ayrıdır, iki kez sayılmaz', async () => {
+    const [a, b] = [await istasyon(), await istasyon()];
+    const { id, adimlar: [, ie2] } = await ikinciAdimda(12, [a.makine, b.makine]);
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 5 }, { isEmriId: ie2 }));
+    const say = async () => {
+      const l = (await makineSayimAnlari(o().vt, [b.makine], '2000-01-01T00:00:00Z', '2100-01-01T00:00:00Z')).get(b.makine) ?? [];
+      return { saglam: l.reduce((t, x) => t + x.saglam, 0), kararBekleyen: l.reduce((t, x) => t + x.kararBekleyen, 0) };
+    };
+    const ayir = async (adet: number) => hataliCevabi.parse((await hatali(id, { isEmriId: ie2, hurdaNedeniKodu: 'HP-TK', adet })).govde).kayitId;
+    assert.deepEqual(await say(), { saglam: 5, kararBekleyen: 0 });
+    const kalan = await ayir(2);
+    const donen = await ayir(1);
+    assert.deepEqual(await say(), { saglam: 5, kararBekleyen: 3 });
+    await tx((db) => hataliKaydiIptal(db, op().id, id, donen));
+    assert.deepEqual(await say(), { saglam: 5, kararBekleyen: 2 }, 'geri alınan beklemez');
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }, { isEmriId: ie2, kararBekliyor: true }));
+    assert.deepEqual(await say(), { saglam: 5, kararBekleyen: 3 }, 'ilk parça bir kez sayılır');
+    await tx((db) => hataliKarariVer(db, yonetici, kalan, { karar: 'hurda', not: null, ncrKimlik: null }));
+    assert.deepEqual(await say(), { saglam: 5, kararBekleyen: 1 }, 'karar verilen beklemez');
   });
 
   test('4019: bölünmüş adımda iki payın hatalısı kendi makinesine yazılır; pay bilgisi yoksa adımın ataması', async () => {

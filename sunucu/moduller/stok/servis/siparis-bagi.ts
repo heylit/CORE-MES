@@ -6,11 +6,13 @@ import type { SiparisBagiBekleyenlerCevabi, SiparisBagiGovdesi } from '#paylasil
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { siparisSatirlari, teslimIsle } from '../../satin-alma/disari.ts';
-import { isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
+import { fasonDonusIslemleri, isEmriOzetleri } from '../../uretim-emirleri/disari.ts';
 import {
-  binde, bindenMetin, farkliKartOnayiGerekir, stoklanirMi, FASON_ISI_SIPARISTEN_FARKLI, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL,
+  binde, bindenMetin, farkliKartOnayiGerekir, stoklanirMi, FASON_ISI_SIPARISTEN_FARKLI, SIPARIS_BAGI_ADET_YOK, SIPARIS_BAGI_BEKLEMIYOR, SIPARIS_BAGI_FIRMA_FARKLI, SIPARIS_BAGI_HIZMET_DEGIL, siparisMiktariYazin,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { fasonDonusBelgeleri } from './fason-gidis.ts';
+import { fasonTeslimi } from './giris.ts';
 
 // 4560 D3 (karar tur 2 a, 17.12): hizmet siparişi olmadan yazılmış fason dönüşleri. Stok girişi kabul anında yazıldı; teslim ve maliyet
 // bağlama anında yazılır (teslim tarihi bağlama tarihidir).
@@ -42,6 +44,14 @@ export async function siparisBagiBekleyenleri(db: Db): Promise<SiparisBagiBekley
   };
 }
 
+// 4828: dönen adet, belgeyle birlikte yazılan dönüş kaydındadır; stok miktarından geri hesaplanmaz (rotadaki adet başına miktar sonradan
+// değişmiş olabilir). Aynı belgede aynı işin birden çok satırı yazıldığı sırayla eşlenir. Eşi belirsizse null (4708'in kuralı).
+async function donusunAdedi(db: Db, b: sorgular.SiparisBagiBekleyenHam): Promise<bigint | null> {
+  const belgeler = await fasonDonusBelgeleri(db, [b.isEmriId]);
+  const d = (await fasonDonusIslemleri(db, [b.isEmriId])).filter((x) => belgeler.get(x.id) === b.malKabulNo)[b.isSirasi];
+  return d === undefined ? null : BigInt(d.adet) * 1000n;
+}
+
 export async function siparisBagla(
   db: Db, k: Kullanici, satirId: number, g: SiparisBagiGovdesi, denetimEki: (x: readonly DenetimSecimi[]) => void,
 ): Promise<{ satirId: number; siparisSatirId: number }> {
@@ -60,9 +70,13 @@ export async function siparisBagla(
   if (farkliKartOnayiGerekir({ siparisinParcasi: ss.uygulananMalzemeNo, donenKart: b.malzemeId, onay: g.farkliKartOnayi === true, oncedenKabulEdildi: false })) {
     throw dogrulama('Siparişin işlediği parçadan farklı kart dönmüş; "Farklı kartla bağla" onayı olmadan bağlanmaz.', 'farkliKartOnayi');
   }
+  const adet = await donusunAdedi(db, b);
+  if (adet === null && g.siparisMiktari === undefined) throw dogrulama(`${SIPARIS_BAGI_ADET_YOK} ${siparisMiktariYazin(ss.birim)}`, 'siparisMiktari');
+  const teslim = await fasonTeslimi(db, ss.birim, b.malzemeId, { adet: adet ?? 0n, miktar: binde(b.miktar) }, g.siparisMiktari, 'siparisMiktari');
+  if ('eksik' in teslim) throw dogrulama(`${teslim.eksik} ${siparisMiktariYazin(ss.birim)}`, 'siparisMiktari');
   // Atomik: eşzamanlı ikinci bağlama ve bu arada düzeltilen belge burada düşer; teslim yalnız bağ yazılınca.
   if (!(await sorgular.siparisBagiYaz(db, satirId, siparisSatirId))) throw cakisma(SIPARIS_BAGI_BEKLEMIYOR);
-  await teslimIsle(db, k, { siparisSatirId, miktar: bindenMetin(binde(b.miktar)), malKabulSatirId: satirId });
+  await teslimIsle(db, k, { siparisSatirId, ...teslim, malKabulSatirId: satirId });
   denetimEki([{ malKabulSatirId: satirId, eskiSiparisSatirId: null, yeniSiparisSatirId: siparisSatirId, malKabulNo: b.malKabulNo }]);
   return { satirId, siparisSatirId };
 }

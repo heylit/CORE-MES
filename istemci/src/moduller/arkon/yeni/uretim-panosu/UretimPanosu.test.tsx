@@ -246,6 +246,20 @@ describe('Üretim tablosu (4714)', () => {
     expect(satirAdlari(tablo)).toHaveLength(5);
   }, 30000);
 
+  it('4804: karar bekleyen adet makine penceresinde kalitenin yanında yazılır; yoksa yalnız yüzde', async () => {
+    const c = ornekCevap();
+    const kalite = async (kararBekleyen: number) => {
+      const { tablo } = await ac({ ...c, makine: { ...c.makine!, oee: { ...c.makine!.oee, makineler: [{ ...c.makine!.oee.makineler[0]!, kalite: 1, kararBekleyen }] } } });
+      fireEvent.click(within(tablo).getByText('ORN Makine 1'));
+      const p = await screen.findByRole('dialog', { name: 'ORN-M1 · ORN Makine 1' });
+      const metin = within(p).getByText('Kalite', { selector: 'dt' }).nextElementSibling!.textContent;
+      cleanup();
+      return metin;
+    };
+    expect(await kalite(3)).toBe('%100 · 3 parça karar bekliyor');
+    expect(await kalite(0)).toBe('%100');
+  }, 30000);
+
   it('Yarın: hedef yarının okumasından gelir, yapılan ve fark sütunu kalkar', async () => {
     const kaynaklar = ornekCevap().hedef!.kaynaklar.filter((k) => k.id === 1).map((k) => ({ ...k, planlanan: 777, yapilan: 0, planaGore: null }));
     const { b, tablo, istekler } = await ac(ornekCevap(), undefined, { uclar: { 'GET /arkon/gunluk-hedefler': { tarih: '2026-12-22', an: ornekCevap().an, hesap: 'canli', kaynaklar } } });

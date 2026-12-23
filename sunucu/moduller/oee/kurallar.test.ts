@@ -8,7 +8,7 @@ import type { HamOlcu } from './kurallar.ts';
 
 const DK = 60_000;
 const ham = (h: Partial<HamOlcu> = {}): HamOlcu => ({
-  planliDk: 450, takvimDk: 1440, calismaDk: 420, standartDk: 360, saglam: 98, hurda: 2, red: 0, suresizSaglam: 0,
+  planliDk: 450, takvimDk: 1440, calismaDk: 420, standartDk: 360, saglam: 98, hurda: 2, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kisiPayi: 1, makineMaliyeti: 4500, iscilikMaliyeti: 2250, ...h,
 });
@@ -175,16 +175,22 @@ describe('oee kuralları', () => {
     assert.equal(t.red, 7);
   });
 
+  test('4804: karar bekleyen adet orana girmez, yanında döner; üst düzeyde toplanır', () => {
+    const o = olcuHesapla(ham({ saglam: 40, hurda: 0, kararBekleyen: 3 }));
+    assert.deepEqual([o.kalite, o.kararBekleyen], [1, 3]);
+    assert.equal(olcuHesapla(topla([ham({ kararBekleyen: 3 }), ham({ kararBekleyen: 4 })])).kararBekleyen, 7);
+  });
+
   test('OE-16: çalışma ve sayım takvimle kesişir; vardiya dışı, mola ve planlı duruştaki ayrı döner; uçtaki sayım içeridedir', () => {
     // Takvim 08-12 ve 13-17 (dakika ekseni); mola 12-13.
     const plan = [{ bas: 480 * DK, bit: 720 * DK }, { bas: 780 * DK, bit: 1020 * DK }];
     const kullanimlar = [{ bas: 420 * DK, bit: 540 * DK }, { bas: 700 * DK, bit: 800 * DK }, { bas: 1200 * DK, bit: 1320 * DK }];
-    const sayim = (dk: number, saglam: number, ek: Partial<{ hurda: number; red: number; suresizSaglam: number }> = {}) =>
-      ({ an: dk * DK, saglam, hurda: 0, red: 0, standartSaniye: saglam * 180, suresizSaglam: 0, ...ek });
+    const sayim = (dk: number, saglam: number, ek: Partial<{ hurda: number; red: number; kararBekleyen: number; suresizSaglam: number }> = {}) =>
+      ({ an: dk * DK, saglam, hurda: 0, red: 0, kararBekleyen: 0, standartSaniye: saglam * 180, suresizSaglam: 0, ...ek });
     const { ici, disi } = vardiyaIleAyir(plan, kullanimlar, [
-      sayim(450, 5), sayim(500, 10, { hurda: 1 }), sayim(720, 4), sayim(750, 2, { red: 2 }), sayim(1020, 3, { suresizSaglam: 1 }), sayim(1250, 20),
+      sayim(450, 5), sayim(500, 10, { hurda: 1, kararBekleyen: 3 }), sayim(720, 4), sayim(750, 2, { red: 2, kararBekleyen: 5 }), sayim(1020, 3, { suresizSaglam: 1 }), sayim(1250, 20),
     ]);
-    assert.deepEqual(ici, { calismaDk: 60 + 20 + 20, standartDk: 3 * (10 + 4 + 3), saglam: 17, hurda: 1, red: 0, suresizSaglam: 1 });
+    assert.deepEqual(ici, { calismaDk: 60 + 20 + 20, standartDk: 3 * (10 + 4 + 3), saglam: 17, hurda: 1, red: 0, kararBekleyen: 3, suresizSaglam: 1 });
     assert.deepEqual(disi, { calismaDk: 60 + 60 + 120, standartDk: 3 * (5 + 2 + 20), saglam: 27, hurda: 0, red: 2 });
     const bilinmeyen = vardiyaIleAyir(null, kullanimlar, [sayim(450, 5), sayim(1250, 20)]);
     assert.deepEqual(bilinmeyen.disi, { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 });

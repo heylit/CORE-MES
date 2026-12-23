@@ -72,7 +72,7 @@ export function FasonKabulOnayi({ is, kabul, vazgec, yazildi }: { is: KabulIsi; 
     mutationFn: (g: MalKabulGovdesi) => korumaliPost<MalKabulCevabi>('/stok/mal-kabul', g),
     onSuccess: (c, g) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
-      yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0] ? `${String(kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.` : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`);
+      yazildi(g.satirlar[0] && 'fasonIsi' in g.satirlar[0] ? [`${String(kabul)} adet karantinaya girdi (${c.belge.no}); GKK kuyruğunda.`, ...(c.uyarilar ?? [])].join(' ') : `Hizmet teslimi yazıldı (${c.belge.no}); stok değişmedi.`);
     },
   });
   const f = is.fason;

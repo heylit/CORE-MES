@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { SiparisBagiBekleyenlerCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import type { SiparisBagiBekleyenlerCevabi, SiparisBagiGovdesi } from '#paylasilan/sozlesme/stok.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Tablo } from '../../ortak/arayuz/index.ts';
+import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { miktarMetni, zamanMetni } from './gorunum.ts';
+import { miktarGirdisi, miktarMetni, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useStokKomutu } from './ortak.tsx';
 
 type Bekleyen = SiparisBagiBekleyenlerCevabi['satirlar'][number];
@@ -46,21 +46,33 @@ export function SiparisBagiBekleyenler() {
 function BaglaPenceresi({ b, kapat }: { b: Bekleyen; kapat: () => void }) {
   const [aday, setAday] = useState(b.adaylar.length === 1 ? String(b.adaylar[0]!.siparisSatirId) : '');
   const [farkliOnay, setFarkliOnay] = useState(false);
-  const { komut } = useStokKomutu((g: { siparisSatirId: number; farkliKartOnayi: boolean }) => korumaliPost(`/stok/mal-kabul-satirlari/${String(b.satirId)}/siparis-bagla`, g),
-    `${b.malKabulNo} siparişe bağlandı; teslim yazıldı.`, kapat);
+  // 4828: siparişin birimindeki karşılığı sunucu karttan bulur; bulamazsa nedeniyle geri çevirir ve miktar burada yazılır.
+  const [miktarNedeni, setMiktarNedeni] = useState<string | null>(null);
+  const [siparisMiktari, setSiparisMiktari] = useState('');
+  // Neden alanın altında yazar; aynı metin ayrıca bildirim olmaz.
+  const miktarIstendi = useRef(false);
+  const { komut } = useStokKomutu((g: SiparisBagiGovdesi) => korumaliPost(`/stok/mal-kabul-satirlari/${String(b.satirId)}/siparis-bagla`, g).catch((e: unknown) => {
+    if (e instanceof ApiHatasi && e.govde.alan === 'siparisMiktari') { miktarIstendi.current = true; setMiktarNedeni(hataMetni(e)); }
+    throw e;
+  }),
+    `${b.malKabulNo} siparişe bağlandı; teslim yazıldı.`, kapat, () => miktarIstendi.current);
   const secilen = b.adaylar.find((x) => String(x.siparisSatirId) === aday);
-  const hazir = secilen !== undefined && (!secilen.farkliKart || farkliOnay);
+  const hazir = secilen !== undefined && (!secilen.farkliKart || farkliOnay) && (miktarNedeni === null || siparisMiktari !== '');
   return (
     <Pencere acik kapat={kapat} baslik="Hizmet siparişine bağla"
       alt={<Dugme tur="birincil" simge="clipboard-check" disabled={!hazir} yukleniyor={komut.isPending}
-        onClick={() => { if (secilen) komut.mutate({ siparisSatirId: secilen.siparisSatirId, farkliKartOnayi: farkliOnay }); }}>Bağla</Dugme>}>
+        onClick={() => { miktarIstendi.current = false; if (secilen) komut.mutate({ siparisSatirId: secilen.siparisSatirId, farkliKartOnayi: farkliOnay, ...(miktarNedeni !== null ? { siparisMiktari: miktarGirdisi(siparisMiktari) } : {}) }); }}>Bağla</Dugme>}>
       <div className="tc-stok-form">
         <p>{b.emirNo} · OP {b.opNo}, {b.firmaAdi ?? 'firma'}: {miktarMetni(b.miktar)} {b.malzeme.birim ?? ''} dönüş ({b.malKabulNo}).</p>
         {b.adaylar.length === 0 ? (
           <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">Bu firmanın açık hizmet sipariş satırı yok. Satın alma hizmet siparişini verince burada bağlanır.</p>
         ) : (
-          <Secim etiket="Hizmet sipariş satırı" value={aday} bosSecenek="Seçin" onChange={(e) => { setAday(e.target.value); setFarkliOnay(false); }}
+          <Secim etiket="Hizmet sipariş satırı" value={aday} bosSecenek="Seçin" onChange={(e) => { setAday(e.target.value); setFarkliOnay(false); setMiktarNedeni(null); setSiparisMiktari(''); }}
             secenekler={b.adaylar.map((x) => ({ deger: String(x.siparisSatirId), baslik: `${x.siparisNo} · ${x.kalemAdi} · kalan ${miktarMetni(x.kalanMiktar)} ${x.birim}${x.isineBagli ? ' · bu işin' : ''}` }))} />
+        )}
+        {secilen && miktarNedeni !== null && (
+          <Girdi etiket={`Siparişe teslim (${secilen.birim})`} inputMode="decimal" required value={siparisMiktari} onChange={(e) => setSiparisMiktari(e.target.value)}
+            hata={siparisMiktari === '' ? miktarNedeni : undefined} ipucu={`Siparişte kalan ${miktarMetni(secilen.kalanMiktar)} ${secilen.birim}`} />
         )}
         {secilen?.farkliKart && (
           <IsaretKutusu etiket="Siparişin işlediği parçadan farklı kart döndü; farklı kartla bağla" checked={farkliOnay} onChange={(e) => setFarkliOnay(e.target.checked)} />

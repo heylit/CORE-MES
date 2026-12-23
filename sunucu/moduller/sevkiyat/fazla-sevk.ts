@@ -1,41 +1,86 @@
-// 4370 madde 5 (kullanıcı kararı 10.12): işe giren sevk kalemi satış kaleminin takvim satırını (takvimsizde kalemi) aşarsa uyarı; kayıt
-// durmaz (Uyarıyla geç). Kural kurallar.ts sevkFazlalari'ndadır; burada yalnız bağlar okunur. Emirsiz ve satırsız kalem kuralın dışındadır.
+// 4819: satış kaleminin takvim satırını (takvimsizde kalemi) aşan sevk yazılmadan önce sorulur. Denetim yazımdan sonra aynı işlemde koşar:
+// onaysız fazlada ret bütün komutu geri alır, onaylıda kimin neyi onayladığı kaydolur. Kural kurallar.ts artanFazlalar'dadır; burada yalnız
+// bağlar okunur. Emirsiz ve satırsız kalem kuralın dışındadır.
 import type { Db } from '#cekirdek/db.ts';
+import { onayGerekli } from '#cekirdek/hata.ts';
+import type { FazlaSevkOnayi, FazlaSevkSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { siparisSatirlarininEmirTakvimleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { fazlaSevkUyarisi, sevkFazlalari } from './kurallar.ts';
+import { artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi } from './kurallar.ts';
+import type { ArtanFazla, SayilanSevk } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 
-export async function fazlaSevkUyarilari(db: Db, kalemIdleri: readonly number[]): Promise<string[]> {
-  const kalemler = await sorgu.sevkBaglari(db, kalemIdleri);
-  const emirSatiri = new Map<number, number>();
-  for (const k of kalemler) {
-    if (k.kaynak !== 'urun' || k.uretimEmriId === null || emirSatiri.has(k.uretimEmriId)) continue;
-    const satirId = (await uretimEmriOzeti(db, k.uretimEmriId))?.siparisSatiriId ?? null;
-    if (satirId !== null) emirSatiri.set(k.uretimEmriId, satirId);
+export async function emirlerinSatisSatirlari(db: Db, emirIdleri: readonly number[]): Promise<number[]> {
+  const sonuc = new Set<number>();
+  for (const id of new Set(emirIdleri)) {
+    const satirId = (await uretimEmriOzeti(db, id))?.siparisSatiriId ?? null;
+    if (satirId !== null) sonuc.add(satirId);
   }
-  const satirIdleri = [...new Set([
-    ...kalemler.flatMap((k) => (k.kaynak === 'siparis' && k.satisSiparisSatiriId !== null ? [k.satisSiparisSatiriId] : [])), ...emirSatiri.values(),
-  ])].sort((a, b) => a - b);
-  if (satirIdleri.length === 0) return [];
+  return [...sonuc];
+}
+export async function kalemlerinSatisSatirlari(db: Db, kalemIdleri: readonly number[]): Promise<number[]> {
+  const kalemler = await sorgu.sevkBaglari(db, kalemIdleri);
+  return [
+    ...kalemler.flatMap((k) => (k.kaynak === 'siparis' && k.satisSiparisSatiriId !== null ? [k.satisSiparisSatiriId] : [])),
+    ...await emirlerinSatisSatirlari(db, kalemler.flatMap((k) => (k.kaynak === 'urun' && k.uretimEmriId !== null ? [k.uretimEmriId] : []))),
+  ];
+}
+// Artan sırada: iki komut aynı satırları ters sırada kilitleyip birbirini beklemesin.
+export async function satisSatirlariniKilitle(db: Db, satirIdleri: readonly number[]): Promise<number[]> {
+  const sirali = [...new Set(satirIdleri)].sort((a, b) => a - b);
+  for (const id of sirali) await sorgu.siparisKalemiKilidi(db, id);
+  return sirali;
+}
+// Kalem kilidinden önce çağrılır: kilit sırası her komutta satış satırı, sonra sevk kalemidir.
+export const kalemlerinSatirlariniKilitle = async (db: Db, kalemIdleri: readonly number[]): Promise<number[]> =>
+  satisSatirlariniKilitle(db, await kalemlerinSatisSatirlari(db, kalemIdleri));
+
+// Satış satırı başına sevk edilmiş sayılan kalemler, kendi teslim satırlarıyla: ürün kalemi emrinin bağlı olduğu satıra sayılır.
+export async function satirlarinSayilanSevkleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, SayilanSevk[]>> {
   const emirler = await siparisSatirlarininEmirTakvimleri(db, satirIdleri);
   const emirBagi = new Map(emirler.map((e) => [e.emirId, e]));
-  const isteki = await sorgu.istekiSevkBaglari(db, satirIdleri, emirler.map((e) => e.emirId));
+  const sonuc = new Map<number, SayilanSevk[]>();
+  for (const k of await sorgu.sayilanSevkBaglari(db, satirIdleri, emirler.map((e) => e.emirId))) {
+    const emir = k.uretimEmriId === null ? undefined : emirBagi.get(k.uretimEmriId);
+    const [satirId, takvimId] = k.kaynak === 'siparis' ? [k.satisSiparisSatiriId, k.satisTakvimId] : [emir?.satirId ?? null, emir?.takvimId ?? null];
+    if (satirId !== null) sonuc.set(satirId, [...(sonuc.get(satirId) ?? []), { id: k.id, takvimId, adet: Number(k.adet) }]);
+  }
+  return sonuc;
+}
+
+export async function fazlaSevkDenetle(db: Db, kisiId: number, kalemIdleri: readonly number[], gorulen: FazlaSevkOnayi = []): Promise<void> {
+  // Satır kilidi toplamdan önce: aynı satırı yazan öteki komut ya bitmiştir ve sayılır, ya bunu bekler.
+  const satirIdleri = await kalemlerinSatirlariniKilitle(db, kalemIdleri);
+  if (satirIdleri.length === 0) return;
+  const sayilan = await satirlarinSayilanSevkleri(db, satirIdleri);
   const satirlar = await siparisSatiriOzetleri(db, satirIdleri);
-  const uyarilar: string[] = [];
+  const simdiki = new Set(kalemIdleri);
+  const bulunan: { satirId: number; f: ArtanFazla }[] = [];
   for (const satirId of satirIdleri) {
     const satir = satirlar.get(satirId);
     if (satir === undefined) continue;
-    const bagli = isteki.flatMap((k) => {
-      const adet = Number(k.adet);
-      if (k.kaynak === 'siparis') return k.satisSiparisSatiriId === satirId ? [{ takvimId: k.satisTakvimId, adet }] : [];
-      const e = k.uretimEmriId === null ? undefined : emirBagi.get(k.uretimEmriId);
-      return e?.satirId === satirId ? [{ takvimId: e.takvimId, adet }] : [];
+    bulunan.push(...artanFazlalar({ miktar: satir.miktar, takvim: satir.teslimTakvimi }, sayilan.get(satirId) ?? [], simdiki).map((f) => ({ satirId, f })));
+  }
+  if (bulunan.length === 0) return;
+  const onaylar = await sorgu.fazlaOnaylari(db, satirIdleri);
+  const sorulan = bulunan.filter(({ satirId, f }) => !fazlaOnayliMi(f, onaylar.filter((o) => o.satirId === satirId)));
+  // Biri bile onaysızsa hepsi birlikte döner: kişi tek pencerede bütün fazlaları görür.
+  if (sorulan.some(({ satirId, f }) => !gorulen.some((g) => g.satirId === satirId && g.takvimId === f.takvimId && g.fazla >= f.fazla))) {
+    const birimler = await malzemeOzetleri(db, sorulan.map(({ satirId }) => satirlar.get(satirId)!.malzemeNo));
+    const fazlaSevk = sorulan.map(({ satirId, f }): FazlaSevkSatiri => {
+      const s = satirlar.get(satirId)!;
+      return {
+        satirId, takvimId: f.takvimId, siparisNo: s.siparisNo, kalemSira: s.sira, teslimSira: f.sira, teslimSayisi: s.teslimTakvimi.length, birim: birimler.get(s.malzemeNo)?.birim ?? null,
+        siparis: f.siparis, onceki: f.onceki, simdiki: f.simdiki, satirdaSayilan: f.satirdaSayilan, fazla: f.fazla,
+      };
     });
-    const etiket = `${satir.siparisNo} kalem ${String(satir.sira)}`;
-    for (const f of sevkFazlalari({ miktar: satir.miktar, takvim: satir.teslimTakvimi }, bagli)) {
-      uyarilar.push(fazlaSevkUyarisi(f.sira === null ? etiket : `${etiket} teslim ${String(f.sira)}/${String(satir.teslimTakvimi.length)}`, f.fazla));
+    throw onayGerekli(fazlaSevkIletisi(fazlaSevk), { fazlaSevk });
+  }
+  // Aynı satırdan birden çok kalem birlikte aşıyorsa onay her birinin ayrıntısında görünür.
+  for (const { satirId, f } of sorulan) {
+    for (const bekleyenId of f.simdikiler) {
+      await sorgu.fazlaOnayiEkle(db, { bekleyenId, satirId, takvimId: f.takvimId, siparis: f.siparis, onceki: f.onceki, simdiki: f.simdiki, fazla: f.fazla, kapsanan: f.sayilanlar, kisiId });
     }
   }
-  return uyarilar;
 }

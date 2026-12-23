@@ -1,0 +1,89 @@
+import type { UretimGirisiSorunu } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import type { UretimGirisiSuzgeci } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
+import type { GirisAdimi, GirisEmri } from '../uretim-emirleri/disari.ts';
+
+// 4770: üretim girişi tablosunun sorun kuralları. Saf: sayılar okumadan gelir, burada yalnız karşılaştırılır.
+type Adim = Pick<GirisAdimi, 'opNo' | 'durum' | 'fason' | 'kontrol' | 'bag' | 'gelen' | 'giden' | 'saglam' | 'hurda' | 'ayrilan'>;
+export interface AdimDurumu { sorun: UretimGirisiSorunu | null; denetlenmedi: string | null }
+
+const NEDENLER: Readonly<Record<Exclude<GirisAdimi['bag'], 'ilk' | 'onceki'>, string>> = {
+  bagimsiz: 'öncekini beklemeyen operasyon', dal: 'dallı rota', carpan: 'parça başına birden çok adet', iptal: 'önceki operasyon iptal',
+};
+export const KONTROL_NEDENI = 'kontrol operasyonu';
+export const GELEN_FARKLI = 'geleni önceki operasyonun sağlamından farklı (kol, bölünme ya da kontrol)';
+
+export const islenen = (a: Adim): number => (a.fason ? Math.max(a.giden ?? 0, (a.saglam ?? 0) + (a.hurda ?? 0)) : (a.saglam ?? 0) + (a.hurda ?? 0) + (a.ayrilan ?? 0));
+const kayip = (a: Adim): number => (a.hurda ?? 0) + (a.fason ? 0 : a.ayrilan ?? 0);
+// Önünde bekleyen: üretimde sayılmamış, fasonda gönderilmemiş parça.
+export const kalan = (a: Adim): number | null => (a.gelen === null ? null : a.gelen - (a.fason ? a.giden ?? 0 : islenen(a)));
+export const firmada = (a: Adim): number => (a.fason ? Math.max(0, (a.giden ?? 0) - (a.saglam ?? 0) - (a.hurda ?? 0)) : 0);
+
+function denetlenmemeNedeni(adimlar: readonly Adim[], i: number, emirAdedi: number): string | null {
+  const a = adimlar[i]!;
+  if (a.kontrol) return KONTROL_NEDENI;
+  if (a.bag !== 'ilk' && a.bag !== 'onceki') return NEDENLER[a.bag];
+  return a.gelen === (a.bag === 'ilk' ? emirAdedi : adimlar[i - 1]?.saglam ?? 0) ? null : GELEN_FARKLI;
+}
+
+// Eksik, zincirin sonundan başa hesaplanır: sonraki operasyonların işlediği adet her öncekinden sağlam çıkmış olmalıdır; art arda
+// sayılmamış iki operasyonun ikisi de eksiktir. Zincirin başından gelebilecek en çok adedi aşan operasyon fazladır ve öncekilerden adet istemez.
+// Bağı denetlenemeyen operasyonda zincir kesilir; "dönen > giden" operasyonun kendi sayısıdır, orada da çalışır.
+interface Istenen { adet: number; opNo: number }
+export function adimDurumlari(adimlar: readonly Adim[], emirAdedi: number): AdimDurumu[] {
+  const nedenler = adimlar.map((_, i) => denetlenmemeNedeni(adimlar, i, emirAdedi));
+  const enCok: (number | null)[] = [];
+  adimlar.forEach((a, i) => {
+    const once = adimlar[i - 1];
+    if (nedenler[i] !== null) enCok.push(null);
+    // Kontrolden geçen adet sayılmıştır, zincir oradan yeniden başlar. Öteki kesiklerde öncekinin eksik sayılmış olması olasıdır; tavan bilinmez.
+    else if (once === undefined || (once.kontrol && once.durum === 'tamam')) enCok.push(a.gelen);
+    else { const n = enCok[i - 1] ?? null; enCok.push(n === null ? null : n - kayip(once)); }
+  });
+  const sonuc: AdimDurumu[] = adimlar.map((_, i) => ({ sorun: null, denetlenmedi: nedenler[i]! }));
+  // Sonraki operasyonun bu operasyondan istediği sağlam ve bunu isteyen operasyon.
+  let istenen = null as Istenen | null;
+  for (let i = adimlar.length - 1; i >= 0; i -= 1) {
+    const a = adimlar[i]!;
+    const saglam = a.saglam ?? 0;
+    const eksik: Istenen | null = istenen !== null && istenen.adet > saglam ? istenen : null;
+    const tavan = enCok[i] ?? null;
+    const fazla = tavan !== null && islenen(a) > tavan;
+    sonuc[i]!.sorun = gidisEksigi(a) ?? (eksik !== null && !a.kontrol ? eksikGiris(a, eksik) : null) ?? (fazla ? fazlaGiris(a, tavan) : null)
+      ?? (nedenler[i] === null ? eksikBitis(a) : null);
+    const kendi: Istenen = { adet: islenen(a), opNo: a.opNo };
+    const devreden: Istenen = eksik === null ? kendi : { adet: eksik.adet + kayip(a), opNo: eksik.opNo };
+    istenen = nedenler[i] !== null || a.bag === 'ilk' || fazla ? null : devreden.adet > kendi.adet ? devreden : kendi;
+  }
+  return sonuc;
+}
+
+function gidisEksigi(a: Adim): UretimGirisiSorunu | null {
+  const donen = (a.saglam ?? 0) + (a.hurda ?? 0);
+  return a.fason && donen > (a.giden ?? 0)
+    ? { tur: 'gidis-eksik', metin: `${String(donen)} döndü, ${String(a.giden ?? 0)} gönderilmiş görünüyor`, bilgi: false } : null;
+}
+function eksikGiris(a: Adim, istenen: Istenen): UretimGirisiSorunu {
+  const eksik = String(istenen.adet - (a.saglam ?? 0));
+  const burada = a.saglam === null ? `${a.fason ? 'fasondan dönüş' : 'üretim'} hiç girilmemiş` : a.fason ? `fasondan ${String(a.saglam)} dönmüş görünüyor` : `burada ${String(a.saglam)} sağlam`;
+  return { tur: a.fason ? 'donus-eksik' : 'eksik-girilmis', metin: `OP ${String(istenen.opNo)} için buradan ${String(istenen.adet)} sağlam çıkmış olmalı, ${burada}; ${eksik} adet eksik`, bilgi: false };
+}
+const fazlaGiris = (a: Adim, tavan: number): UretimGirisiSorunu => ({
+  tur: 'fazla-girilmis', metin: `Buraya en çok ${String(tavan)} adet gelebilir, ${String(islenen(a))} ${a.fason ? 'gönderilmiş' : 'sayılmış'}; ${String(islenen(a) - tavan)} fazla`, bilgi: false,
+});
+function eksikBitis(a: Adim): UretimGirisiSorunu | null {
+  const n = kalan(a);
+  if (a.fason || a.durum !== 'tamam' || n === null || n <= 0) return null;
+  return { tur: 'eksik-bitmis', metin: a.bag === 'ilk' ? `Hedefinden ${String(n)} adet eksik bitirilmiş` : `Bitirilmiş ama gelenden ${String(n)} adet sayılmamış`, bilgi: a.bag === 'ilk' };
+}
+
+export const sorunMu = (d: AdimDurumu): boolean => d.sorun !== null && !d.sorun.bilgi;
+
+export interface DurumluEmir { emir: GirisEmri; durumlar: readonly AdimDurumu[] }
+const SUZGECLER: Readonly<Record<UretimGirisiSuzgeci, (x: DurumluEmir) => boolean>> = {
+  sorunlu: (x) => x.durumlar.some(sorunMu),
+  kalan: (x) => x.emir.adimlar.some((a) => (kalan(a) ?? 0) > 0 || firmada(a) > 0),
+  fason: (x) => x.emir.adimlar.some((a) => a.fason),
+  smartes: (x) => x.emir.smartes,
+  hepsi: () => true,
+};
+export const suzgectenGecer = (suzgec: UretimGirisiSuzgeci, x: DurumluEmir): boolean => SUZGECLER[suzgec](x);

@@ -42,13 +42,13 @@ export const partilerinRedBakiyeleri = (db: Db, partiIdler: readonly number[]): 
               WHERE b.parti_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0
               ORDER BY b.parti_id, (k.tur = 'karantina') DESC, b.konum_id, b.statu_id NULLS FIRST`, [partiIdler]);
 // Partinin bu karantina konumuna son geldiği (geri alınmamış) taşımanın kaynağı; kaynağı karantina olan ya da mal kabulde doğrudan
-// karantinaya giren parti için null.
-export const karantinaOncesiKonumu = async (db: Db, partiId: number, konumId: number): Promise<number | null> =>
-  (await db.tek<{ id: number }>(
-    `SELECT h.kaynak_konum_id AS id FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+// karantinaya giren parti için null. Konumun türü de döner: fasondan dönen parçada kaynak firmadır.
+export const karantinaOncesiKonumu = (db: Db, partiId: number, konumId: number): Promise<{ id: number; tur: KonumTuru } | null> =>
+  db.tek(
+    `SELECT h.kaynak_konum_id AS id, k.tur FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
       WHERE h.parti_id = $1 AND h.hedef_konum_id = $2 AND h.tur = 'transfer' AND k.tur <> 'karantina' AND h.geri_alinan_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      ORDER BY h.id DESC LIMIT 1`, [partiId, konumId]))?.id ?? null;
+      ORDER BY h.id DESC LIMIT 1`, [partiId, konumId]);
 // Serbest bırakılan parçanın gidebileceği konumlar: karantina, hurda ve firma (fason, yolda) konumları dışındaki aktif konumlar.
 export const karantinaDisiKonumlar = (db: Db): Promise<{ id: number; kod: string; ad: string | null; tur: KonumTuru }[]> =>
   db.sorgu("SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur NOT IN ('karantina', 'hurda', 'fason', 'yolda') ORDER BY kod, id");

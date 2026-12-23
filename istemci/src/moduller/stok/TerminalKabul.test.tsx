@@ -47,6 +47,13 @@ describe('terminal mal kabul işleri (3388 a)', () => {
     await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda.'));
   });
 
+  it('4828: siparişe bağlanamayan dönüşün nedeni kabul iletisinde yazar', async () => {
+    sunucuKur(DEPOCU, { 'POST /stok/mal-kabul': () => json(200, { belge: BELGE, hareketIdler: [1], uyarilar: ['ORN-Flanş: siparişe bağlanmadı.'] }) });
+    const yazildi = ac(40);
+    fireEvent.click(screen.getByRole('button', { name: /Kabulü yaz/ }));
+    await waitFor(() => expect(yazildi).toHaveBeenCalledWith('40 adet karantinaya girdi (MK-000012); GKK kuyruğunda. ORN-Flanş: siparişe bağlanmadı.'));
+  });
+
   it('firmada kalandan fazla ya da sıfır kabulde yazılmaz', () => {
     ac(49);
     expect(screen.getByRole('alert').textContent).toContain('en çok 48');

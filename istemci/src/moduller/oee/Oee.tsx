@@ -138,7 +138,7 @@ function Ozet({ veri }: { veri: OeeCevabi }) {
       <SayiKarti baslik="TEEP (takvime göre)" simge="clock" metin={yuzde(t.teep)} altMetin={`Takvim ${makineSaat(t.takvimDk)}`} />
       <SayiKarti baslik="Kullanılabilirlik" simge="play" metin={yuzde(t.kullanilabilirlik)} altMetin={`Çalışma ${makineSaat(t.calismaDk)}`} />
       <SayiKarti baslik="Performans" simge="bolt" metin={yuzde(t.performans)} altMetin={asan > 0 ? `${asan} makinede standart süre yanlış` : `Standart ${makineSaat(t.standartDk)}`} />
-      <SayiKarti baslik="Kalite" simge="check" metin={yuzde(t.kalite)} altMetin={`${t.saglam.toLocaleString('tr-TR')} sağlam, ${t.hurda.toLocaleString('tr-TR')} hurda${t.red > 0 ? `, ${t.red.toLocaleString('tr-TR')} red` : ''}`} />
+      <SayiKarti baslik="Kalite" simge="check" metin={yuzde(t.kalite)} altMetin={`${t.saglam.toLocaleString('tr-TR')} sağlam, ${t.hurda.toLocaleString('tr-TR')} hurda${t.red > 0 ? `, ${t.red.toLocaleString('tr-TR')} red` : ''}${t.kararBekleyen > 0 ? `; ${t.kararBekleyen.toLocaleString('tr-TR')} karar bekliyor` : ''}`} />
       {(t.vardiyaDisi.calismaDk > 0 || t.vardiyaDisi.saglam > 0) && (
         <SayiKarti baslik="Vardiya dışı" simge="moon" metin={makineSaat(t.vardiyaDisi.calismaDk)} altMetin={`${t.vardiyaDisi.saglam.toLocaleString('tr-TR')} sağlam; OEE'ye girmez`} />
       )}

@@ -1611,6 +1611,27 @@ describe('satin-alma sürüm 6 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await vt().tx((db) => malKabulFiyatlari(db, [7901])), new Map([[7901, '7.2']]), 'geri alınan satırın fiyatı stokun geri almasında kullanılır');
   });
 
+  // 4828: fason dönüşünde stok karşılığı dönen parçanındır (2 adet = 5 kg). Dönen parçanın fiyatı ona göre (10 TL x 2 / 5 = 4 TL/kg);
+  // siparişin hizmet kartının ortalama ve son alışı sipariş biriminde kalır.
+  test('4828: dönen parçanın stok karşılığı hizmet kartının alış fiyatını bozmaz', async () => {
+    const { s, a, k2 } = await bolunmusSiparis('10');
+    const satir = siparisi(s, a).satirlar[0]!.id;
+    const hizmet = await ortam!.sahip.tx(async (db) => {
+      const katalog = randomUUID();
+      const { no } = (await db.tek<{ no: number }>(
+        `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id, hizmet_yonu)
+         SELECT 'sa-4828', 'hizmet', onek, 4828, 'aktif', $1, $2, $2, 'alinan' FROM malzeme_katalog_kod_sirasi ORDER BY onek LIMIT 1 RETURNING no`,
+        [JSON.stringify({ id: 'sa-4828', com: { ad: 'Deneme ORN-kaplama', birim: 'adet' } }), yoneticiId]))!;
+      await db.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, no]);
+      await db.sorgu('UPDATE satin_alma_talep_kalemi SET katalog_id = $3 WHERE talep_id = $1 AND id = $2', [s.id, k2, katalog]);
+      return no;
+    });
+    await vt().tx((db) => teslimIsle(db, depocu(), { siparisSatirId: satir, miktar: '2', stokMiktar: '5', malKabulSatirId: 79811 }));
+    const [ortalama, son, kabul] = await vt().tx(async (db) => [
+      (await ortalamaAlisFiyatlari(db, [hizmet])).get(hizmet)?.tryBirimFiyat, (await sonAlisFiyatlari(db, [hizmet])).get(hizmet)?.birimFiyat, (await malKabulFiyatlari(db, [79811])).get(79811)]);
+    assert.deepEqual([ortalama, son, kabul], ['10', '10', '4']);
+  });
+
   // 3332-2 a: teslim sipariş biriminde (ör. 240 kg), stok karşılığı ayrı (10 adet). Kalan sipariş birimindedir; alış fiyatı stok birimi
   // başınadır (8 TL/kg x 240 kg / 10 adet = 192 TL/adet). Geri alma ikisini birlikte ters çevirir. Stok karşılığı teslimle aynı işaretlidir.
   test('3332-2: teslim sipariş biriminde, stok karşılığı ayrı; fiyat stok birimi başına; geri alma ikisini de ters çevirir', async () => {

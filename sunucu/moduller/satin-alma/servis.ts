@@ -3320,11 +3320,14 @@ async function karneTesliminiYenile(db: Db, siparisSatirId: number): Promise<voi
   await karneOlayiYaz(db, { kaynak: 'satin-alma', anahtar, firmaId: olay.firmaId, zaman: olay.zaman, tur: 'teslim', termin: olay.termin, teslimGunu: tesisGunu(Date.parse(olay.zaman)), tam: olay.tam });
 }
 
+async function hizmetKartlari(db: Db, nolar: readonly number[]): Promise<number[]> {
+  return [...await malzemeOzetleri(db, [...new Set(nolar)])].flatMap(([no, k]) => (k.tur === 'hizmet' ? [no] : []));
+}
 // Stok değeri için (stok isteği): malzeme no -> son alış fiyatı; teslimi olmayan malzeme haritada yoktur.
 export interface SonAlisFiyati { birimFiyat: string; paraBirimi: string; tryBirimFiyat: string | null; zaman: string }
 export async function sonAlisFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, SonAlisFiyati>> {
   if (malzemeNolar.length === 0) return new Map();
-  const l = await s.sonAlisFiyatlariOku(db, [...new Set(malzemeNolar)]);
+  const l = await s.sonAlisFiyatlariOku(db, [...new Set(malzemeNolar)], await hizmetKartlari(db, malzemeNolar));
   return new Map(l.map(({ malzemeNo, ...x }) => [malzemeNo, { ...x, birimFiyat: sade(x.birimFiyat), tryBirimFiyat: x.tryBirimFiyat === null ? null : sade(x.tryBirimFiyat) }]));
 }
 // Plan motoru: açık siparişte gelecek malzeme, termin sırasıyla (tarihsiz en sonda). Miktar kalemin birimiyle; fiyat yok.
@@ -3341,7 +3344,7 @@ export async function malzemeGelisTarihleri(db: Db, malzemeNolar: readonly numbe
 export interface OrtalamaAlisFiyati { tryBirimFiyat: string | null; teslimSayisi: number }
 export async function ortalamaAlisFiyatlari(db: Db, malzemeNolar: readonly number[]): Promise<Map<number, OrtalamaAlisFiyati>> {
   if (malzemeNolar.length === 0) return new Map();
-  const l = await s.ortalamaAlisFiyatlariOku(db, [...new Set(malzemeNolar)]);
+  const l = await s.ortalamaAlisFiyatlariOku(db, [...new Set(malzemeNolar)], await hizmetKartlari(db, malzemeNolar));
   return new Map(l.map(({ malzemeNo, tryBirimFiyat, teslimSayisi }) => [malzemeNo, { tryBirimFiyat: sade(tryBirimFiyat), teslimSayisi }]));
 }
 // 2613 2/2, 2720-1, 2733 a: proje maliyetinin gerçekleşen malzemesi için emre ya da projeye bağlı siparişin birim fiyatı (stok biriminde, TRY,

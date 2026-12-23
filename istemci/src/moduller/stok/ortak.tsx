@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
-import type { KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
+import type { KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnayPenceresi, Rozet, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -120,6 +120,8 @@ export function useIzleyenGirdi(guncel: string): [deger: string, yaz: (deger: st
 // Yetersiz stokta sunucu ONAY_GEREKLI döner (DEP-02); kullanıcı onaylarsa aynı komut `eksiOnay: true` ile yinelenir (DEP-03).
 // Emre giden malzemenin kartı (632 a) aynı yolla sorulur; onay `kartOnayi: true` ile yinelenir.
 // sessiz: ekran sonucu kendi gösteriyorsa (tam ekran akış) hata ve başarı bildirimi çıkmaz; eski hata bildirimi her yeni denemede kapanır.
+// Kayıt yazıldı ama bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü); mal kabul dışındaki cevaplarda yoktur.
+export const kabulUyarilari = (cevap: unknown): readonly string[] => (cevap as Pick<MalKabulCevabi, 'uyarilar'> | null | undefined)?.uyarilar ?? [];
 export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<unknown>, basarili: string | null, sonra?: () => void, sessiz?: () => boolean) {
   const istemci = useQueryClient();
   const { bildir, kaldir } = useBildirim();
@@ -134,12 +136,13 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
   const komut = useMutation({
     onMutate: eskiHatayiKapat,
     mutationFn: (govde: G) => (belirsizMiktarVar(govde) ? Promise.reject(new BelirsizMiktarHatasi()) : gonder(govde)),
-    onSuccess: async () => {
+    onSuccess: async (cevap) => {
       setOnay(null);
       setKartOnayi(null);
       setEmirSecimi(null);
       setSkt(null);
       if (basarili !== null && sessiz?.() !== true) bildir('tamam', basarili);
+      for (const u of kabulUyarilari(cevap)) bildir('uyari', u);
       await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
       sonra?.();
     },

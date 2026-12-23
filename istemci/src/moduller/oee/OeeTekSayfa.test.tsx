@@ -10,7 +10,7 @@ import { sutunaGoreSirala } from '../../ortak/arayuz/izgara-listesi.ts';
 
 // 4084: OEE tek sayfa. Her test bir ekran kuralını tutar; kural bozulunca kırılır (DEVIR.md bozma denemesi).
 const olcu = (o: Partial<OeeOlcusu> = {}): OeeOlcusu => ({
-  planliDk: 480, takvimDk: 2880, calismaDk: 420, standartDk: 384, saglam: 98, hurda: 2, red: 0, suresizSaglam: 0,
+  planliDk: 480, takvimDk: 2880, calismaDk: 420, standartDk: 384, saglam: 98, hurda: 2, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kullanilabilirlik: 0.875, veriEksik: false, performans: 0.9329, kalite: 0.98, oee: 0.8, teep: 0.1333, kisiPayi: 0.333,
   makineMaliyeti: null, iscilikMaliyeti: null, birimMaliyet: null, ...o,
