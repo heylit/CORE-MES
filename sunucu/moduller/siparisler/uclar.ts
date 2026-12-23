@@ -86,7 +86,7 @@ export const uclar = [
     sorgu: siparisListesiSorgusu,
     cevap: siparisListesiCevabi,
     isle: async ({ db, kullanici, sorgu }) => {
-      const liste = await servis.siparisListesiKalemli(db, sorgu);
+      const liste = await servis.siparisListesiKalemli(db, sorgu, kullanici);
       return fiyatGorur(kullanici) ? liste : { ...liste, satirlar: liste.satirlar.map(siparisListeSatiriFiyatsiz) };
     },
   }),
@@ -97,7 +97,7 @@ export const uclar = [
     yetki: 'siparisler.oku',
     sorgu: birlesikSiparisSorgusu,
     cevap: birlesikSiparisCevabi,
-    isle: ({ db, kullanici, sorgu }) => servis.birlesikSiparisListesi(db, sorgu, fiyatGorur(kullanici)),
+    isle: ({ db, kullanici, sorgu }) => servis.birlesikSiparisListesi(db, sorgu, fiyatGorur(kullanici), kullanici),
   }),
   // 4324 a (D1): teslim performansı (OTD, In-Full, OTIF) satırları ve dönem özeti; fiyat taşımaz.
   uc({

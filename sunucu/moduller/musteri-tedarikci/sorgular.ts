@@ -26,10 +26,14 @@ const SATIR = `f.id, f.kod, f.ad, f.tur, f.fason, f.vergi_no AS "vergiNo", f.il,
 const ADRES = `id, firma_id AS "firmaId", tur, ad, adres, ilce, il, posta_kodu AS "postaKodu", enlem::float8 AS enlem, boylam::float8 AS boylam,
   ${zamanMetni('olusturma')} AS olusturma, ${zamanMetni('guncelleme')} AS guncelleme`;
 
-export const FIRMA_SIRALAMA: SiralamaTanimi<'ad' | 'kod'> = {
-  sutunlar: { ad: 'f.ad', kod: 'f.kod' },
+type FirmaSiralamasi = 'ad' | 'kod' | 'il' | 'adres';
+export const FIRMA_SIRALAMA: SiralamaTanimi<FirmaSiralamasi> = {
+  sutunlar: {
+    ad: { sql: 'f.ad', tur: 'metin' }, kod: { sql: 'f.kod', tur: 'metin' }, il: { sql: 'f.il', tur: 'metin', bosOlabilir: true },
+    adres: { sql: '(SELECT count(*) FROM musteri_tedarikci_adres sa WHERE sa.firma_id = f.id)', tur: 'sayi' },
+  },
   ikincil: 'f.id',
-  varsayilan: { sutun: 'ad', yon: 'artan' },
+  varsayilan: { sutun: 'f.ad COLLATE public.tr', yon: 'artan' },
 };
 
 export interface FirmaSuzgeci {
@@ -66,7 +70,7 @@ export function firmaSatirlari(db: Db, s: FirmaSuzgeci, siralama: string, dilim:
     [...suzgecParametreleri(s), dilim.sinir, dilim.atla],
   );
 }
-export const firmaSiralamasi = (istek: { sirala?: 'ad' | 'kod' | undefined; yon?: 'artan' | 'azalan' | undefined }): string =>
+export const firmaSiralamasi = (istek: { sirala?: FirmaSiralamasi | undefined; yon?: 'artan' | 'azalan' | undefined }): string =>
   siralamaSql(FIRMA_SIRALAMA, istek);
 
 export function firmaGetir(db: Db, id: number, kilitle = false): Promise<Firma | null> {
@@ -164,6 +168,11 @@ export async function ornekFirmaVarMi(db: Db): Promise<boolean> {
 
 export function firmaAdlariniBul(db: Db, idler: number[]): Promise<{ id: number; ad: string }[]> {
   return db.sorgu<{ id: number; ad: string }>('SELECT id, ad FROM musteri_tedarikci_firma WHERE id = ANY($1::int[])', [idler]);
+}
+
+// Pasif firma da listededir: başka modülün listesinde kaydı duran firma adının yerinde görünür.
+export async function firmaAdSirasi(db: Db): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>('SELECT id FROM musteri_tedarikci_firma ORDER BY ad COLLATE public.tr, id')).map((s) => s.id);
 }
 
 export function firmaLogoKodlariniBul(db: Db, idler: number[]): Promise<{ id: number; ad: string; logoKodu: string | null }[]> {

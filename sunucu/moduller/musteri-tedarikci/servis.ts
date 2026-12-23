@@ -351,6 +351,9 @@ export async function firmaAdlari(db: Db, idler: number[]): Promise<Map<number, 
   return new Map((await sorgular.firmaAdlariniBul(db, tekil)).map((s) => [s.id, s.ad]));
 }
 
+// 4814: firma adı gösteren listelerin sunucuda sıralanması için bütün firma kimlikleri, ada göre.
+export const firmaAdSirasi = (db: Db): Promise<number[]> => sorgular.firmaAdSirasi(db);
+
 // 3675 D2: Logo faturası eşleşmesi için firmanın adı ve Logo cari kodu (yetki çağıranın ucundadır).
 export async function firmaLogoKodlari(db: Db, idler: number[]): Promise<Map<number, { ad: string; logoKodu: string | null }>> {
   const tekil = [...new Set(idler)];

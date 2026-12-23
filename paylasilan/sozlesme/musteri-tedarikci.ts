@@ -253,7 +253,7 @@ export const firmaSatiri = firmaSemasi.pick({
 export type FirmaSatiri = z.output<typeof firmaSatiri>;
 
 export const firmaListeSorgusu = z.object({
-  ...listeSorguAlanlari(['ad', 'kod']),
+  ...listeSorguAlanlari(['ad', 'kod', 'il', 'adres']),
   ara: z.string().trim().max(100).optional(),
   // musteri ya da tedarikci süzgeci "ikisi" türünü de kapsar; ikisi yalnız ikisi'ni getirir.
   tur: firmaTuru.optional(),

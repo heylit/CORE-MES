@@ -30,11 +30,11 @@ const SUTUNLAR: Sutun<Teklif>[] = [
     ),
   },
   // 4423-D5: durum rozeti 1280'de sağdaki PDF sütununun altında kesilmesin; Teklif'ten hemen sonra (RFQ'daki gibi, 4424).
-  { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
-  { anahtar: 'firma', baslik: 'Firma', hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
-  { anahtar: 'firmaKodu', baslik: 'Firma kodu', kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
-  { anahtar: 'istenen', baslik: 'İstenen teslim', kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
-  { anahtar: 'surum', baslik: 'Son sürüm', kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
+  { anahtar: 'durum', baslik: 'Durum', sirala: true, hucre: (t) => <Rozet ton={TEKLIF_DURUMU[t.durum].ton}>{TEKLIF_DURUMU[t.durum].etiket}</Rozet>, csv: (t) => TEKLIF_DURUMU[t.durum].etiket },
+  { anahtar: 'firma', baslik: 'Firma', sirala: true, hucre: (t) => t.firmaAd ?? `Firma ${t.firmaId}` },
+  { anahtar: 'firmaKodu', baslik: 'Firma kodu', sirala: true, kirilmaz: true, hucre: (t) => t.firmaKodu ?? '—' },
+  { anahtar: 'istenen', baslik: 'İstenen teslim', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.istenenTarih) },
+  { anahtar: 'surum', baslik: 'Son sürüm', sirala: true, kirilmaz: true, hucre: (t) => (t.sonSurumNo === null ? '—' : `Sürüm ${t.sonSurumNo}`) },
   { anahtar: 'olusturma', baslik: 'Açılış', sirala: true, kirilmaz: true, hucre: (t) => tarihMetni(t.olusturma) },
 ];
 
@@ -63,7 +63,7 @@ export function teklifSutunlariKur({ satirlar, arsivde, logo, eksigiAc, pdf }: {
     csv: (t) => { const d = logo.durum(t.id); return d === null ? '' : LOGO_DURUM_ADI[d.durum]; },
   };
   const birlesik = (x: Sutun<Teklif>): Sutun<TeklifSatiri> => {
-    const { csv, ...oteki } = x;
+    const { csv, siraDegeri: _sunucudaSiralanir, ...oteki } = x;
     const logoda = LOGO_SUTUNU[x.anahtar] ?? x.anahtar;
     return {
       ...oteki,

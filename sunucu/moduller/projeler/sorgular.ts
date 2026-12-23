@@ -1,9 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
-import { siralamaSql } from '#cekirdek/liste.ts';
+import { adSirasi, adSirasiBirlesimi, durumSirasi, siralamaSql } from '#cekirdek/liste.ts';
 import type { Dilim, SiralamaIstegi, SiralamaTanimi } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { ProjeDurumu, ProjeKategorisi } from '#paylasilan/sozlesme/projeler.ts';
+import { PROJE_DURUMLARI, PROJE_KATEGORI_KODLARI } from '#paylasilan/sozlesme/projeler.ts';
+import type { ProjeDurumu, ProjeKategorisi, ProjeListesiSuzgeci } from '#paylasilan/sozlesme/projeler.ts';
 
 export interface ProjeSatiri {
   id: number;
@@ -37,9 +38,14 @@ const SECIM = `SELECT p.id, p.kod, p.ad, p.durum, p.firma_id, p.firma_kodu, p.ka
                       p.aciklama, ${zamanMetni('p.olusturma')} AS olusturma, ${zamanMetni('p.guncelleme')} AS guncelleme, p.surum
                  FROM projeler_proje p`;
 
-export type ProjeSiralamasi = 'kod' | 'ad' | 'baslangic';
+export type ProjeSiralamasi = NonNullable<ProjeListesiSuzgeci['sirala']>;
 export const SIRALAMA: SiralamaTanimi<ProjeSiralamasi> = {
-  sutunlar: { kod: 'p.kod', ad: 'p.ad', baslangic: 'p.baslangic' },
+  sutunlar: {
+    kod: { sql: 'p.kod', tur: 'metin' }, ad: { sql: 'p.ad', tur: 'metin' }, kategori: durumSirasi('p.kategori', PROJE_KATEGORI_KODLARI),
+    firma: adSirasi('firma_sirasi'), firmaKodu: { sql: 'p.firma_kodu', tur: 'metin', bosOlabilir: true },
+    baslangic: { sql: 'p.baslangic', tur: 'zaman', bosOlabilir: true }, bitis: { sql: 'p.bitis', tur: 'zaman', bosOlabilir: true },
+    durum: durumSirasi('p.durum', PROJE_DURUMLARI),
+  },
   ikincil: 'p.id',
   varsayilan: { sutun: 'p.kod', yon: 'artan' },
 };
@@ -65,10 +71,10 @@ export async function projeSay(db: Db, s: ProjeSuzgeci): Promise<number> {
   return satir?.toplam ?? 0;
 }
 
-export function projeSatirlari(db: Db, s: ProjeSuzgeci, siralama: SiralamaIstegi<ProjeSiralamasi>, dilim: Dilim): Promise<ProjeSatiri[]> {
+export function projeSatirlari(db: Db, s: ProjeSuzgeci, siralama: SiralamaIstegi<ProjeSiralamasi>, firmaSirasi: readonly number[], dilim: Dilim): Promise<ProjeSatiri[]> {
   return db.sorgu<ProjeSatiri>(
-    `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $6 OFFSET $7`,
-    [...kosulParametreleri(s), dilim.sinir, dilim.atla],
+    `${SECIM} ${adSirasiBirlesimi('firma_sirasi', 8, 'p.firma_id')} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $6 OFFSET $7`,
+    [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...firmaSirasi]],
   );
 }
 
