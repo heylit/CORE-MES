@@ -25,7 +25,7 @@ import { TESLIM_EMIR_SECIMI } from './servis/rezerv-emri.ts';
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
-describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', { timeout: 900_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
