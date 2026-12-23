@@ -31,6 +31,11 @@ describe('istasyonaBirak', () => {
     expect(istasyonaBirak(DORT, yok, 'B.10', yer('C.10', true))).toBeNull();
     expect(istasyonaBirak(DORT, new Map([['T1', ['C.10']]]), 'C.10', yer('A.10', true))).toBe('sirada');
   });
+  it('biten iş yer sayılmaz; tam o saatte başlayan işin önüne konur', () => {
+    const x = { ...DORT, ...isler(is('Z.10', 6, { bitti: true })) };
+    expect(istasyonaBirak(x, yok, 'E.10', yer('B.10', true))).toMatchObject({ konum: 1, komut: { sira: ['A.10', 'E.10'] } });
+    expect(istasyonaBirak(DORT, yok, 'E.10', { tezgah: 'T1', komsu: null, baslangic: 12 })).toMatchObject({ konum: 2 });
+  });
   it('başka makineye: bırakılan yere; komşusuz yer verilen saatten sonraki ilk işin önü, yoksa son', () => {
     expect(istasyonaBirak(DORT, yok, 'E.10', yer('B.10', true))).toMatchObject({ konum: 1, isler: ['E', 'B', 'C', 'D'], komut: { sira: ['A.10', 'E.10'] } });
     expect(istasyonaBirak(DORT, yok, 'E.10', { tezgah: 'T1', komsu: null, baslangic: 11 })).toMatchObject({ konum: 2 });

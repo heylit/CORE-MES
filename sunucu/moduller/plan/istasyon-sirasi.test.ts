@@ -4,7 +4,7 @@ import { taslakKomutu, type TaslakKomutu } from '#paylasilan/sozlesme/planlama.t
 import { isTasi } from './atolye-komutlari-kurallar.ts';
 import { istasyonSiraKaldirUygula, istasyonSiraUygula, sirayaAlinmazNedeni } from './istasyon-sirasi-kurallar.ts';
 import { istasyonElleIsleri, istasyonSiralari } from './planlama-kurallar.ts';
-import { catismalar, dizImzasi, imza, komutAdi, oynat, secimeGore, type TaslakHesaplari } from './taslak-kurallar.ts';
+import { araDegisiklikleri, catismalar, dizImzasi, imza, komutAdi, oynat, secimeGore, type TaslakHesaplari } from './taslak-kurallar.ts';
 
 // 4818: istasyonda elle sıra komutları, geri yaması, çatışması. T1 ve T2 aynı istasyonun iki tezgâhı, F1 freze. Şimdi pazartesi 08:00 (tesis)
 // ve çalışma saati 8. Veriler uydurmadır.
@@ -111,6 +111,10 @@ describe('4818: istasyon sırası komutu', () => {
     assert.deepEqual(listeler(uygula(c, 'S3.10', ['S1.10', 'ESKI.10', 'S3.10', 'S2.10'])), { T1: ['S3.10', 'S2.10'] });
   });
 
+  test('tezgâha artık uymayan iş sonraki sıra komutunda listeden düşer', () => {
+    assert.deepEqual(listeler(uygula(calisma(w({ T1: ['R1.20', 'S1.10'] })), 'S3.10', ['R1.20', 'S1.10', 'S3.10'])), { T1: ['S1.10', 'S3.10'] });
+  });
+
   test('T11: sıra kaldırılınca yalnız seçilen tezgâhınki gider; boş tezgâhta yazılmaz', () => {
     const c = calisma(w({ T1: ['S3.10', 'S1.10'], T2: ['S4.10'] })), r = istasyonSiraKaldirUygula(c, { tezgahlar: ['T1', 'F1'] }, K);
     assert.ok(!('hata' in r) && r.degisti);
@@ -176,6 +180,21 @@ describe('4818: taslakta istasyon sırası', () => {
     assert.deepEqual(cat(simdi, komut('S3.10', ['S3.10', 'S1.10'])), []);
     assert.deepEqual(cat(calisma(w({ T1: ['S1.10'], T2: ['S3.10'] })), komut('S3.10', ['S3.10', 'S1.10'])), ['emir:S3']);
     assert.deepEqual(cat(simdi, { tur: 'sira', sira: ['S1'], isler: ['S1'] }), []);
+  });
+
+  test('T12: işin geldiği tezgâhın sırası da çatışır; yalnız yer değişimi (üye aynı) da çatışır', () => {
+    const iki = imza(calisma(w({ T1: ['S1.10', 'S2.10'] }))), simdi = imza(calisma(w({ T1: ['S2.10', 'S1.10'] })));
+    const anahtarlar = (k: TaslakKomutu) => catismalar(iki, simdi, [{ komut: k, ne: 'sıra' }]).map((x) => x.anahtar);
+    assert.deepEqual(anahtarlar(komut('S3.10', ['S3.10', 'S1.10', 'S2.10'])), ['istsira:T1']);
+    assert.deepEqual(anahtarlar(komut('S1.10', ['S1.10'], 'T2')), ['istsira:T1'], 'S1 T1\'in listesinden çıkıyor');
+    assert.deepEqual(anahtarlar(komut('S3.10', ['S3.10'], 'T2')), []);
+  });
+
+  test('T12: yalnız istasyon sırası değişen yazma kaynağıyla sorulur; geri alınan sıra sorulmaz', () => {
+    const once = imza(calisma(w({ T1: ['S1.10', 'S2.10'] }))), sonra = imza(calisma(w({ T1: ['S2.10', 'S1.10'] })));
+    const yazma = [{ kisiId: 9, kim: 'ORN-Baska', zaman: null, defter: [], once, sonra }];
+    const sorulan = (simdi: typeof once, yazmalar: typeof yazma | null) => catismalar(once, simdi, [{ komut: komut('S3.10', ['S3.10']), ne: 'sıra' }], araDegisiklikleri(once, simdi, yazmalar, 1)).map((x) => x.anahtar);
+    assert.deepEqual([sorulan(sonra, null), sorulan(sonra, yazma), sorulan(once, yazma)], [['istsira:T1'], ['istsira:T1'], []]);
   });
 
   test('T14: sıra yokken imza ve dizme imzası eskisiyle aynıdır; bu alandan önce açılmış taslak çatışmaz', () => {
