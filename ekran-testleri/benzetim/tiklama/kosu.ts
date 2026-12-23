@@ -43,9 +43,10 @@ export async function turuKos(senaryolar: readonly TiklamaSenaryosu[], { playwri
     // Yetkinlik bütün olarak yazıldığından tesislerin hepsi önce kurulur.
     const kurulumlar = [];
     for (const senaryo of secilen) {
-      // Kodda senaryonun adı da durur: iki senaryo aynı heceleri çekerse kodları çakışmaz.
+      // Kodda senaryonun adı da durur: iki senaryo aynı heceleri çekerse kodları çakışmaz. Ad rakamların yerine geçer, kod uzamaz (istasyon kodu en çok 24 karakter).
+      const ad = senaryo.ad.replace('Ö', 'O');
       const r = rastgeleUret(altTohum(ayar.tohum, 1, senaryo.ad));
-      const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d\d(\d{3})$/, `${senaryo.ad.replace('Ö', 'O')}$1`) }, bugun };
+      const kurulum = { i, r: { ...r, kod: (tur: string) => r.kod(tur).replace(/\d{5}$/, (n) => ad + n.slice(ad.length)) }, bugun };
       const tesisler = [];
       for (let n = 0; n < senaryo.tesis; n += 1) tesisler.push(await tesisKur(kurulum));
       kurulumlar.push({ senaryo, kurulum, tesisler });

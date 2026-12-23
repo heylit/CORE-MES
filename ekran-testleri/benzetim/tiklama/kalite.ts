@@ -17,9 +17,9 @@ export class Kalite {
   // Karar hatalı kaydının bütününe verilir; aynı emrin kayıtları adetleriyle ayrılır.
   async hataliyaKarar(emirNo: string, adet: number, karar: 'Hurda' | 'Rework'): Promise<void> {
     await sayfaAc(this.sayfa, '/kalite-merkezi/hatali-parcalar');
-    const satir = this.sayfa.locator('tr').filter({ hasText: emirNo }).filter({ hasText: new RegExp(`(^|\\D)${String(adet)} adet`) });
+    const satir = this.sayfa.locator('tr').filter({ hasText: emirNo }).filter({ has: this.sayfa.getByRole('cell', { name: String(adet), exact: true }) });
     await tikla('İncele', satir.getByRole('button', { name: /İncele/ }), 30_000);
-    await tikla(karar, this.sayfa.getByRole('radio', { name: new RegExp(`^${karar}`) }));
+    await tikla(karar, dugme(this.sayfa, new RegExp(`^${karar}`)));
     await sec('Ciddiyet', this.sayfa.getByLabel(/^Ciddiyet/), { label: 'Minör' });
     await tikla('Kararı yaz', dugme(this.sayfa, 'Kararı yaz'));
     const p = await bekleGorunsun('Karar onayı', this.sayfa.getByRole('dialog'));
