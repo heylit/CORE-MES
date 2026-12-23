@@ -12,6 +12,7 @@ import {
   aktarimKodlari, eksikMiktar, miktarDegistir, okutmaUygula, okutulmayanlar, SAYIM_BASI, sayimGovdesi,
   type OkutmaSonucu, type SayimDurumu, type SonucTonu,
 } from './okutarak-sayim.ts';
+import { useSayimOnaylayani } from './SayimOnaylari.tsx';
 import { okutmaSesi } from './okutma-sesi.ts';
 import './stok.css';
 
@@ -27,6 +28,7 @@ const SONUC_SIMGESI = { tamam: 'check', uyari: 'alert', hata: 'x' } as const;
 interface SonSatir { konumId: number; malzemeId: number; partiId: number | null | undefined }
 export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; ustKomut?: KomutIsleyici } = {}) {
   const sayabilir = useIslem('stok.sayim');
+  const onaylayan = useSayimOnaylayani(sayabilir);
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [durum, setDurumu] = useState<SayimDurumu>(SAYIM_BASI);
@@ -106,7 +108,7 @@ export function OkutarakSayim({ gomulu = false, ustKomut }: { gomulu?: boolean; 
         kalan.shift();
       }
       bildir('tamam', `Sayım kaydedildi: ${durum.gozler.length} göz.`);
-      if (onayaGiden > 0) bildir('bilgi', `${onayaGiden} fark eşiği aştı; ikinci yetkilinin onayını bekliyor.`);
+      if (onayaGiden > 0) bildir('bilgi', `${onayaGiden} fark eşiği aştı; ${onaylayan} onaylayınca stoğa yazılır.`);
       vazgec();
     } catch (hata) {
       // Kaydedilen gözler listeden çıkar; hata veren göz ve sonrası yeniden gönderilebilir.

@@ -23,6 +23,7 @@ export interface SayimFarkiHam {
   dokumNo: string | null; partiEmirId: number | null; sistemMiktar: string; sayilanMiktar: string; guncelMiktar: string; sayanKisiId: number; sayimZamani: string;
   durum: 'bekliyor' | 'onaylandi' | 'reddedildi'; kararKisiId: number | null; kararZamani: string | null; kararNotu: string | null; hareketId: number | null; surum: number;
   kaynak: 'sayim' | 'sifirlama'; neden: SifirlamaNedeni | null; aciklama: string | null;
+  dortGozsuz: boolean;
 }
 // Güncel miktar sayımın eksenindedir (statüsüz, serbest): sayım yalnız o bakiyeyi sayar.
 const SAYIM_FARKI_SECIMI = `SELECT f.id, f.konum_id AS "konumId", k.kod AS "konumKod", k.depo_id AS "depoId", f.malzeme_id AS "malzemeId", f.parti_id AS "partiId",
@@ -32,7 +33,7 @@ const SAYIM_FARKI_SECIMI = `SELECT f.id, f.konum_id AS "konumId", k.kod AS "konu
     AND b.statu_id IS NULL AND b.kalite_durumu = 'serbest'), 0)::text AS "guncelMiktar",
   f.sayan_kisi_id AS "sayanKisiId", ${zamanMetni('f.sayim_zamani')} AS "sayimZamani", f.durum, f.karar_kisi_id AS "kararKisiId",
   ${zamanMetni('f.karar_zamani')} AS "kararZamani", f.karar_notu AS "kararNotu", f.hareket_id AS "hareketId", f.surum,
-  f.kaynak, f.neden, f.aciklama
+  f.kaynak, f.neden, f.aciklama, f.dort_gozsuz AS "dortGozsuz"
   FROM stok_sayim_farki f JOIN stok_konum k ON k.id = f.konum_id LEFT JOIN stok_parti p ON p.id = f.parti_id`;
 // Bekleyenlerin hepsi ve karara bağlanan son 50 fark.
 export const sayimFarklari = (db: Db): Promise<SayimFarkiHam[]> => db.sorgu(
@@ -46,8 +47,10 @@ export const bekleyenSayimFarkiSayisi = async (db: Db): Promise<number> =>
 // 4445: sayanın onay bekleyen farkı; bildirim görevi sayan başına tektir, sıfıra inince kapanır.
 export const kisininBekleyenSayimFarkiSayisi = async (db: Db, sayanKisiId: number): Promise<number> =>
   Number((await db.tek<{ n: string }>("SELECT count(*)::text AS n FROM stok_sayim_farki WHERE durum = 'bekliyor' AND sayan_kisi_id = $1", [sayanKisiId]))?.n ?? 0);
+// Kararı sayan verdiyse satır dört gözsüz işaretlenir (4745); iznin denetimi servistedir, tutarlılığı kısıttadır.
 export const sayimFarkiKarar = (db: Db, id: number, surum: number, k: { durum: 'onaylandi' | 'reddedildi'; kisiId: number; not: string | null; hareketId: number | null }): Promise<{ id: number } | null> =>
-  db.tek(`UPDATE stok_sayim_farki SET durum = $3, karar_kisi_id = $4, karar_zamani = now(), karar_notu = $5, hareket_id = $6, surum = surum + 1
+  db.tek(`UPDATE stok_sayim_farki SET durum = $3, karar_kisi_id = $4, karar_zamani = now(), karar_notu = $5, hareket_id = $6, dort_gozsuz = (sayan_kisi_id = $4),
+            surum = surum + 1
           WHERE id = $1 AND surum = $2 AND durum = 'bekliyor' RETURNING id`, [id, surum, k.durum, k.kisiId, k.not, k.hareketId]);
 export const sayimEsikleri = (db: Db): Promise<{ depoId: number; depoKod: string; depoAd: string; esikYuzde: string; surum: number }[]> =>
   db.sorgu('SELECT id AS "depoId", kod AS "depoKod", ad AS "depoAd", sayim_esik_yuzde::text AS "esikYuzde", surum FROM stok_depo WHERE aktif ORDER BY kod, id');
@@ -112,7 +115,7 @@ export const acikAyirmaIstekleri = (db: Db, malzemeId: number): Promise<{ id: nu
 export interface SonDuzeltmeHam {
   hareketId: number; fisNo: string | null; zaman: string; tur: 'sayim_fazla' | 'sayim_eksik'; konumId: number; konumKod: string; malzemeId: number; partiId: number | null;
   lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null; miktar: string; kaynak: 'sayim' | 'sifirlama';
-  neden: SifirlamaNedeni | null; sayanKisiId: number; onaylayanKisiId: number | null; geriAlindi: boolean;
+  neden: SifirlamaNedeni | null; sayanKisiId: number; onaylayanKisiId: number | null; geriAlindi: boolean; dortGozsuz: boolean;
 }
 // Son günlerin sayım fazlası ve eksiği hareketleri. Fark kaydı olanın sayanı fark kaydından, onaylayanı hareketin kişisidir; eşik içinde
 // onaysız yazılan sayımın sayanı hareketin kişisidir, onaylayanı yoktur. sinir + 1 satır okunur: fazlası "kesildi" demektir.
@@ -123,7 +126,7 @@ export const sonDuzeltmeler = (db: Db, gun: number, sinir: number, malzemeId: nu
      h.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo", p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId",
      h.miktar::text AS miktar, COALESCE(sf.kaynak, 'sayim') AS kaynak, sf.neden, COALESCE(sf.sayan_kisi_id, h.kisi_id) AS "sayanKisiId",
      CASE WHEN sf.id IS NULL THEN NULL ELSE h.kisi_id END AS "onaylayanKisiId",
-     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi"
+     EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id) AS "geriAlindi", COALESCE(sf.dort_gozsuz, false) AS "dortGozsuz"
      FROM stok_hareketi h JOIN stok_konum k ON k.id = COALESCE(h.hedef_konum_id, h.kaynak_konum_id) LEFT JOIN stok_parti p ON p.id = h.parti_id
      LEFT JOIN stok_sayim_farki sf ON sf.hareket_id = h.id
     WHERE h.tur IN ('sayim_fazla', 'sayim_eksik') AND h.zaman >= now() - make_interval(days => $1) AND ($3::int IS NULL OR h.malzeme_id = $3)

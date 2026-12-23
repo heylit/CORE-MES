@@ -43,7 +43,7 @@ export async function sifirlamaAdaylari(db: Db, malzemeId: number): Promise<Sifi
 }
 
 // Seçilen serbest satırlar sıfıra inmek üzere sayım farkı olarak onaya gider; deponun eşiğinden bağımsız her zaman (3417 a madde 4).
-// Stok bu komutla değişmez; ikinci yetkili onaylayınca sayım eksiği (ya da eksi bakiyede fazlası) yazılır.
+// Stok bu komutla değişmez; onaylanınca sayım eksiği (ya da eksi bakiyede fazlası) yazılır.
 export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu, gunluk?: Gunluk): Promise<SifirlamaCevabi> {
   const malzemeId = Number(g.malzemeId);
   const kart = await malzemeOzeti(db, malzemeId);
@@ -78,7 +78,7 @@ export async function sifirla(db: Db, kisiId: number, g: SifirlamaKomutu, gunluk
   return { onayaGiden };
 }
 
-// Seçilenleri onayla: her fark kendi ara kaydında yazılır; reddedilen (kendi sayımı, eski sürüm, karar verilmiş) ötekileri durdurmaz.
+// Seçilenleri onayla: her fark kendi ara kaydında yazılır; reddedilen (dört göz açıkken kendi sayımı, eski sürüm, karar verilmiş) ötekileri durdurmaz.
 export async function sayimFarklariniOnayla(db: Db, kisiId: number, g: { farklar: { id: number; surum: number }[] }, gunluk?: Gunluk): Promise<TopluSayimOnayCevabi> {
   const sonuclar: TopluSayimOnayCevabi['sonuclar'] = [];
   const onaylanan: { id: number; sayan: number }[] = [];
@@ -105,7 +105,7 @@ export async function sonDuzeltmeler(db: Db, gun: number, malzemeId: number | nu
       partiEtiketi: h.partiId === null ? null : partiEtiketi({ lotNo: h.lotNo, tedarikciPartiNo: h.tedarikciPartiNo, dokumNo: h.dokumNo, uretimEmriId: h.partiEmirId }, emirNoDe(nolar, h.partiEmirId)),
       fark: h.tur === 'sayim_fazla' ? bindenMetin(binde(h.miktar)) : bindenMetin(-binde(h.miktar)),
       kaynak: h.kaynak, neden: h.neden, sayanAd: kisiler.get(h.sayanKisiId) ?? null,
-      onaylayanAd: h.onaylayanKisiId === null ? null : kisiler.get(h.onaylayanKisiId) ?? null, geriAlindi: h.geriAlindi,
+      onaylayanAd: h.onaylayanKisiId === null ? null : kisiler.get(h.onaylayanKisiId) ?? null, geriAlindi: h.geriAlindi, dortGozsuz: h.dortGozsuz,
     })),
     kesildi: ham.length > SON_DUZELTME_SINIRI,
   };

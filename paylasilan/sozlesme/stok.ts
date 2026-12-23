@@ -1009,7 +1009,7 @@ export const rezerveFisiOzeti = z.object({
 export type RezerveFisiOzeti = z.output<typeof rezerveFisiOzeti>;
 export const malKabulCevabi = z.object({ belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional() });
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
-// farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için ikinci yetkiliyi bekleyen fark (1279 a).
+// farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için onay bekleyen fark (1279 a).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });
 export type SayimCevabi = z.output<typeof sayimCevabi>;
 export const SAYIM_FARKI_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;
@@ -1025,10 +1025,16 @@ export const sayimFarki = z.object({
   hareketId: z.number().int().nullable(), surum: surumSemasi,
   // 3417 a: farkın kaynağı (göz sayımı ya da kartı sıfırlama); sıfırlamanın nedeni ve onaylayana açıklaması. Sayımda ikisi de null.
   kaynak: z.enum(SAYIM_FARKI_KAYNAKLARI), neden: z.enum(SIFIRLAMA_NEDENLERI).nullable(), aciklama: z.string().nullable(),
+  // 4745: kararı sayanın kendisi verdi (dört göz ayarı kapalıyken).
+  dortGozsuz: z.boolean(),
+  // Bekleyen farkın lotu açık bir üretim emrininse emrin numarası; emirsiz lotta, kapalı emirde ve karara bağlananda null.
+  acikEmirNo: z.string().nullable(),
 });
 export type SayimFarki = z.output<typeof sayimFarki>;
 export const sayimFarklariCevabi = z.object({
   farklar: z.array(sayimFarki),
+  // `stok.sayim-dort-goz` (4745): açıkken sayan kendi farkını karara bağlayamaz. Ekran içindir; ret sunucudadır.
+  dortGoz: z.boolean(),
   esikler: z.array(z.object({ depoId: z.number().int(), depoKod: z.string(), depoAd: z.string(), esikYuzde: ondalikMetinSemasi, surum: surumSemasi })),
 });
 export type SayimFarklariCevabi = z.output<typeof sayimFarklariCevabi>;
@@ -1088,6 +1094,7 @@ export const sonDuzeltmelerCevabi = z.object({
     hareketId: z.number().int(), fisNo: z.string().nullable(), zaman: zamanSemasi, konumId: z.number().int(), konumKod: z.string(), malzemeId: z.number().int(),
     malzemeAd: z.string().nullable(), partiEtiketi: z.string().nullable(), fark: ondalikMetinSemasi, kaynak: z.enum(SAYIM_FARKI_KAYNAKLARI),
     neden: z.enum(SIFIRLAMA_NEDENLERI).nullable(), sayanAd: z.string().nullable(), onaylayanAd: z.string().nullable(), geriAlindi: z.boolean(),
+    dortGozsuz: z.boolean(),
   })),
   // Liste en çok 500 satırdır; daha fazlası varsa true.
   kesildi: z.boolean(),

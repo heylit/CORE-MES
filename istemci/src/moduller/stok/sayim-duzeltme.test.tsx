@@ -35,9 +35,10 @@ const ADAYLAR: SifirlamaAdaylariCevabi = {
 const fark = (o: Partial<SayimFarki>): SayimFarki => ({
   id: 9, konumId: 41, konumKod: 'A-01-1', depoId: 1, malzemeId: 921, malzemeAd: 'Deneme flanş', partiId: 77, partiEtiketi: 'LOT-DENEME-77', sistemMiktar: '10.000',
   sayilanMiktar: '0.000', fark: '-10', guncelMiktar: '10.000', sayanKisiId: 5, sayanAd: 'Deneme Depocu', sayimZamani: '2026-11-18T09:00:00+03:00', durum: 'bekliyor',
-  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', ...o,
+  kararAd: null, kararZamani: null, kararNotu: null, hareketId: null, surum: 1, kaynak: 'sifirlama', neden: 'kayip', aciklama: 'ORN açıklama', dortGozsuz: false, acikEmirNo: null, ...o,
 });
 const FARKLAR: SayimFarklariCevabi = {
+  dortGoz: true,
   farklar: [fark({}), fark({ id: 10, sayanKisiId: 7, sayanAd: 'Deneme Müdür', kaynak: 'sayim', neden: null, aciklama: null, sayilanMiktar: '7.000', fark: '-3' }), fark({ id: 11, malzemeAd: 'Deneme mil' })],
   esikler: [{ depoId: 1, depoKod: 'ANA', depoAd: 'Ana depo', esikYuzde: '0.00', surum: 4 }],
 };
@@ -45,7 +46,7 @@ const SON: SonDuzeltmelerCevabi = {
   kesildi: false,
   satirlar: [{
     hareketId: 70, fisNo: 'SE-000012', zaman: '2026-11-18T10:00:00+03:00', konumId: 41, konumKod: 'A-01-1', malzemeId: 921, malzemeAd: 'Deneme flanş', partiEtiketi: 'LOT-DENEME-77',
-    fark: '-10', kaynak: 'sifirlama', neden: 'kayip', sayanAd: 'Deneme Depocu', onaylayanAd: 'Deneme Müdür', geriAlindi: false,
+    fark: '-10', kaynak: 'sifirlama', neden: 'kayip', sayanAd: 'Deneme Depocu', onaylayanAd: 'Deneme Müdür', geriAlindi: false, dortGozsuz: false,
   }],
 };
 const sekmeAdlari = () => within(screen.getByRole('tablist', { name: 'Sayım ve düzeltme' })).getAllByRole('tab').map((t) => t.textContent?.trim());
@@ -152,6 +153,30 @@ describe('Sayım ve düzeltme sayfası (3417 a)', () => {
     expect(toplu.disabled).toBe(false);
     fireEvent.click(toplu);
     await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/sayim-farklari/toplu-onayla')?.govde).toEqual({ farklar: [{ id: 9, surum: 1 }, { id: 11, surum: 1 }] }));
+  });
+
+  it('4745 yazılar ayara göre: açıkken "ikinci yetkili", kapalıyken "onay yetkisi olan biri"', async () => {
+    for (const [dortGoz, kim, yok] of [[true, 'ikinci yetkili', 'onay yetkisi olan biri'], [false, 'onay yetkisi olan biri', 'ikinci yetkili']] as const) {
+      sunucuKur(DEPOCU, {
+        'GET /stok/sayim-farklari': () => json(200, { ...FARKLAR, dortGoz } satisfies SayimFarklariCevabi),
+        'GET /stok/malzemeler/921/sifirlama': () => json(200, ADAYLAR),
+        'GET /stok/malzemeler/921/ozet': () => json(200, { ozet: { ...OZET.ozet, id: 921 } }),
+      });
+      ac('/stok/sayim-duzeltme?sekme=sifirla&malzeme=921');
+      const pencere = await screen.findByRole('dialog', { name: 'Sayım ve düzeltme' });
+      await within(pencere).findByRole('table', { name: 'Kartın bulunduğu gözler' });
+      await waitFor(() => expect(within(pencere).getAllByText(new RegExp(`${kim} onaylayınca`))).toHaveLength(2));
+      expect(within(pencere).queryByText(new RegExp(yok))).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('4745 son düzeltmelerde tek kişinin onayı rozetle görünür', async () => {
+    sunucuKur(ONAYCI, { 'GET /stok/sayim-duzeltmeleri': () => json(200, { ...SON, satirlar: [...SON.satirlar, { ...SON.satirlar[0]!, hareketId: 71, fisNo: 'SE-000013', dortGozsuz: true }] }) });
+    ac('/stok/sayim-duzeltme?sekme=gecmis');
+    const tablo = await screen.findByRole('table', { name: 'Son düzeltmeler' });
+    expect(within(tablo).getAllByText('Tek kişi onayladı')).toHaveLength(1);
+    expect(within(within(tablo).getByText('SE-000013').closest('tr')!).getByText('Tek kişi onayladı')).toBeTruthy();
   });
 
   it('son düzeltmeler: fiş, neden, sayan ve onaylayan görünür; dönem değişince yeniden okunur', async () => {
