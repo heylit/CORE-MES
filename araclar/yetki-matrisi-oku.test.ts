@@ -160,12 +160,13 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
     assert.match(bolum('Satın alma onayı'), /iki tarafı birlikte veren rol \(bayraklı yönetici hariç\): [^\n]*\bsatin_alma_muduru\b/);
     assert.doesNotMatch(bolum('Satın alma onayı').split('\n')[2] ?? '', /\b(?:yonetici|operator)\b/, 'bayraklı rol ve tek taraflı rol girmez');
     assert.match(bolum('Rota onayı'), /rota\.dort-goz okunamadı/);
-    assert.match(bolum('Sayım farkı'), /ayarı yok, kodda her zaman açık/);
+    assert.match(bolum('Sayım farkı'), /stok\.sayim-dort-goz kapalı \(varsayılan\)/);
+    assert.match(bolum('Finans onay talebi'), /ayarı yok, kodda her zaman açık/);
     assert.match(bolum('Ortak Dosyalar kalıcı silme'), /kapalı \(varsayılan\)\n {2}işlem çifti yok/);
   });
 
   test('özet kapalı ayarları, yönetici dışı açık kişiyi ve okunamayanı sayar', () => {
-    assert.match(metin, /# Kapalı dört göz ayarı: 5 \(malzemeler\.dort-goz satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
+    assert.match(metin, /# Kapalı dört göz ayarı: 6 \(malzemeler\.dort-goz satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz stok\.sayim-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
     assert.match(metin, /# Kapalı ayarda kendi açtığını onaylayabilen kişi \(bayraklı yönetici hariç\): 2/);
     assert.match(metin, /# Okunamayan ayar: 1/);
   });
