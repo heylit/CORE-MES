@@ -1,10 +1,20 @@
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { KayitSayfasi } from './FormDoldur.tsx';
-import { FormListesi, FormSayfasi, KayitListesi } from './Formlar.tsx';
+import { useParams } from 'react-router-dom';
+import { FormSayfasi, KayitListesi } from './Formlar.tsx';
+import { FormListesi, FormStudyosu } from './Kutuphane.tsx';
+
+const YeniForm = () => <FormStudyosu id={null} />;
+function FormDuzenle() {
+  const { id } = useParams();
+  return <FormStudyosu key={id} id={Number(id)} />;
+}
 
 export const rotalar: ModulRotasi[] = [
   { yol: '/formlar', ekran: FormListesi },
   { yol: '/formlar/kayitlar', ekran: KayitListesi },
   { yol: '/formlar/kayitlar/:id', ekran: KayitSayfasi },
+  { yol: '/formlar/yeni', ekran: YeniForm },
+  { yol: '/formlar/tasarim/:id', ekran: FormDuzenle },
   { yol: '/formlar/:id', ekran: FormSayfasi },
 ];

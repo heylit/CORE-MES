@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Oge, OgeTuru, SablonBilgisi, SablonIcerigi, SablonOzeti, SablonTasarimCevabi } from '#paylasilan/sozlesme/formlar.ts';
-import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, GIZLILIK_DERECELERI, SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { ALAN_TIPLERI, BAGLI_KAYNAKLAR, GIZLILIK_DERECELERI, KAGIT_BOYLARI, SUTUN_TURLERI, kisiselBolumMu } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { kisaHucreler } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { CokSatir, Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { pdfDosyaAdi, pdfIndir } from '../../ortak/pdf/index.ts';
 import { useAyrilmaUyarisi } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { useKurumLogosu } from '../../ortak/veri/kurum-logosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu, OgeGovdesi, ogeSinifi } from './FormOnizleme.tsx';
+import { Yaklasinca, cokHucreli } from './Izgara.tsx';
 import { sablonPdf, type SablonKagidi } from './form-pdf.ts';
 import { ortakDosyaGondericisi } from './ortak-kayit.ts';
 import { RevizyonPenceresi } from './RevizyonPenceresi.tsx';
+import { RolSecimi } from './RolSecimi.tsx';
 import {
-  ALAN_TIPI_ADI, GIZLILIK_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeNumaralari, siradakiRevNo, tarihMetni,
+  ALAN_TIPI_ADI, GIZLILIK_ADI, KAYNAK_ADI, OGE_BILGISI, OGE_SIRASI, OLCUM_SUTUNLARI, SUTUN_TURU_ADI, bosOge, ogeNumaralari, siradakiRevNo, tarihMetni, yinelenenBasliklar,
 } from './gorunum.ts';
-import { useKategoriler, useRoller, useSiradakiNo, useTasarim, useTasarimListesi, useTemelSablonlar } from './veri.ts';
+import { useKategoriler, useSiradakiNo, useTasarim, useTasarimListesi, useTemelSablonlar } from './veri.ts';
 import './formlar.css';
 
-// Sistem Ayarları > Formlar > Şirket formları (4016; yalnız yönetici, formlar.sablon-yaz). 4102 karar 1 A+C: açılışta bölümlere göre
+// Form stüdyosu: Formlar sayfasından ve Sistem Ayarları > Formlar > Şirket formları'ndan (4016). 4102 karar 1 A+C: ayarda açılışta bölümlere göre
 // form galerisi; form açılınca stüdyo: solda öğeler, ortada gerçek kâğıt (taslakta TASLAK filigranı), sağda seçili öğe ve yayın.
 // Taslak serbestçe kaydedilir; Yayınla yeni bir değişmez revizyon açar. PDF ön izleme kaydedilmemiş hâli de basar.
 
@@ -84,21 +88,22 @@ function OgeOzellikleri({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
           <legend>Sütunlar</legend>
           {oge.sutunlar.map((s, i) => (
             <div key={`${String(i)}-${s.tur}`} className="tc-frm-sutun">
-              <Girdi etiket={`Sütun ${String(i + 1)}`} maxLength={40} value={s.ad}
+              <Girdi etiket={`Sütun ${String(i + 1)}`} maxLength={80} value={s.ad}
                 onChange={(e) => yaz({ ...oge, sutunlar: oge.sutunlar.map((x, j) => (j === i ? { ...x, ad: e.target.value } : x)) })} />
               <Secim etiket="Tür" aria-label={`Sütun ${String(i + 1)}: tür`} secenekler={SUTUN_TURLERI.map((t) => ({ deger: t, baslik: SUTUN_TURU_ADI[t] }))} value={s.tur}
                 onChange={(e) => yaz({ ...oge, sutunlar: oge.sutunlar.map((x, j) => (j === i ? { ...x, tur: e.target.value as (typeof SUTUN_TURLERI)[number] } : x)) })} />
               <Dugme simge="trash" aria-label={`Sütun ${String(i + 1)} sil`} disabled={oge.sutunlar.length === 1}
-                onClick={() => yaz({ ...oge, sutunlar: oge.sutunlar.filter((_, j) => j !== i) })} />
+                onClick={() => yaz({ ...oge, sutunlar: oge.sutunlar.filter((_, j) => j !== i), ...(oge.sabitSatirlar && { sabitSatirlar: oge.sabitSatirlar.map((x) => x.filter((_, j) => j !== i)) }) })} />
             </div>
           ))}
           <span className="tc-frm-satir">
-            <Dugme simge="plus" disabled={oge.sutunlar.length >= 10} onClick={() => yaz({ ...oge, sutunlar: [...oge.sutunlar, { ad: 'Yeni sütun', tur: 'metin' }] })}>Sütun ekle</Dugme>
-            <Dugme simge="ruler" onClick={() => yaz({ ...oge, sutunlar: OLCUM_SUTUNLARI.map((s) => ({ ...s })) })}>Ölçüm tablosu yap</Dugme>
+            <Dugme simge="plus" disabled={oge.sutunlar.length >= 20} onClick={() => yaz({ ...oge, sutunlar: [...oge.sutunlar, { ad: 'Yeni sütun', tur: 'metin' }], ...(oge.sabitSatirlar && { sabitSatirlar: oge.sabitSatirlar.map((x) => [...x, '']) }) })}>Sütun ekle</Dugme>
+            <Dugme simge="ruler" disabled={(oge.sabitSatirlar?.length ?? 0) > 0} onClick={() => yaz({ ...oge, sutunlar: OLCUM_SUTUNLARI.map((s) => ({ ...s })) })}>Ölçüm tablosu yap</Dugme>
           </span>
           <p className="tc-frm-soluk">Ölçüm tablosunda nominal, ölçülen ve tolerans sütunu varsa sonuç kendiliğinden hesaplanır; tolerans dışı değer RED olur.</p>
         </fieldset>
       )}
+      {oge.tur === 'izgara' && <p className="tc-frm-soluk">{`${String(oge.satir)} satır, ${String(oge.sutun)} sütun. Hücreler hazır formdan gelir ve burada değiştirilmez.`}</p>}
       {oge.tur === 'sabit-metin' && <CokSatir etiket="Metin" rows={6} maxLength={4000} value={oge.metin} onChange={(e) => yaz({ ...oge, metin: e.target.value })} />}
       {oge.tur === 'imza-kutulari' && (
         <CokSatir etiket="İmzalar" ipucu="Her satıra bir rol (en çok 6), örnek: Hazırlayan." rows={4} defaultValue={oge.roller.join('\n')}
@@ -109,29 +114,6 @@ function OgeOzellikleri({ oge, yaz }: { oge: Oge; yaz: (o: Oge) => void }) {
           onChange={(e) => yaz({ ...oge, enCok: Number(e.target.value) })} />
       )}
     </div>
-  );
-}
-
-function RolSecimi({ etiket, secili, yaz, aciklama = 'Hiçbiri seçili değilse yetkisi olan her rol.', herkes }: {
-  etiket: string; secili: readonly number[]; yaz: (r: number[]) => void; aciklama?: string; herkes?: { secili: boolean; yaz: (h: boolean) => void };
-}) {
-  const roller = useRoller();
-  return (
-    <fieldset className="tc-frm-kume">
-      <legend>{etiket}</legend>
-      <p className="tc-frm-soluk">{aciklama}</p>
-      {herkes && <IsaretKutusu etiket="Herkes" checked={herkes.secili} onChange={(e) => herkes.yaz(e.target.checked)} />}
-      {herkes?.secili !== true && (roller.data === undefined
-        ? <p className="tc-frm-soluk">{roller.isError ? 'Roller alınamadı.' : 'Roller yükleniyor.'}</p>
-        : (
-          <div className="tc-frm-roller">
-            {roller.data.roller.filter((r) => r.yonetici !== true).map((r) => (
-              <IsaretKutusu key={r.id} etiket={r.ad} checked={secili.includes(r.id)}
-                onChange={(e) => yaz(e.target.checked ? [...secili, r.id] : secili.filter((x) => x !== r.id))} />
-            ))}
-          </div>
-        ))}
-    </fieldset>
   );
 }
 
@@ -163,16 +145,22 @@ function PdfOnizleme({ kagit, kapat }: { kagit: SablonKagidi; kapat: () => void 
   );
 }
 
-function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: () => void; turet: (bolum: number) => void }) {
+function Tasarlayici({ veri, geri, geriAdi, turet }: { veri: SablonTasarimCevabi; geri: () => void; geriAdi: string; turet: (bolum: number) => void }) {
+  const yonetir = useYetki().var('formlar.ayar-yaz');
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
   const [bilgi, bilgiYaz] = useState<SablonBilgisi>(veri.bilgi);
   const [icerik, icerikYaz] = useState<SablonIcerigi>(veri.icerik);
   const [secili, seciliYaz] = useState<string | null>(veri.icerik.ogeler[0]?.anahtar ?? null);
-  const [rev, revYaz] = useState({ revNo: siradakiRevNo(veri.revizyonlar), revTarihi: bugun(), ozet: '' });
+  const [rev, revYaz] = useState(() => {
+    // Hazır alınan formun ilk yayımı kâğıttaki revizyondur.
+    const asil = veri.revizyonlar.length === 0 ? veri.asil : null;
+    return { revNo: asil?.asilRevNo ?? siradakiRevNo(veri.revizyonlar), revTarihi: asil?.asilRevTarihi ?? bugun(), ozet: '' };
+  });
   const [acikRev, acikRevYaz] = useState<number | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [pdfAcik, pdfAcikYaz] = useState(false);
+  const [arsivSor, arsivSorYaz] = useState(false);
   // Kaydedilmemiş değişiklik varken stüdyodan çıkış (galeri ya da türetme) önce sorulur.
   const [cikis, cikisYaz] = useState<(() => void) | null>(null);
   const cik = (hedef: () => void) => { if (degisti) cikisYaz(() => hedef); else hedef(); };
@@ -191,13 +179,13 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
     if (h instanceof ApiHatasi && h.durum === 409) void istemci.invalidateQueries({ queryKey: anahtarlar.tasarim(veri.id) });
   };
   const kaydet = useMutation({
-    mutationFn: () => api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/kaydet`, { bilgi, icerik, surum: veri.surum }),
+    mutationFn: () => api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/kaydet`, { bilgi, icerik: kisaHucreler(icerik), surum: veri.surum }),
     onSuccess: (c) => sonuc(c, 'Taslak kaydedildi.'),
     onError: (h) => hatada(h, 'Taslak kaydedilemedi.'),
   });
   const yayinla = useMutation({
     mutationFn: async () => {
-      const c = degisti ? await api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/kaydet`, { bilgi, icerik, surum: veri.surum }) : veri;
+      const c = degisti ? await api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/kaydet`, { bilgi, icerik: kisaHucreler(icerik), surum: veri.surum }) : veri;
       return api.post<SablonTasarimCevabi>(`/formlar/tasarim/${String(veri.id)}/yayinla`, { ...rev, surum: c.surum });
     },
     // Yayın sürümü artırır; stüdyo yeni sürümle yeniden kurulur ve sıradaki rev no yeni revizyon listesinden önerilir.
@@ -209,7 +197,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
   const kurumLogosu = useKurumLogosu();
   const ortakKaydet = (c: SablonTasarimCevabi) => {
     const revId = c.revizyonlar[0]?.id;
-    if (revId === undefined) return;
+    if (revId === undefined || !yonetir) return;
     const bolumAdi = bolumler.data?.kategoriler.find((k) => k.id === c.bilgi.kategoriId)?.ad ?? null;
     const gonder = ortakDosyaGondericisi(c.id, revId, (r) => sablonPdf(
       { ad: r.ad, kod: r.kod, yon: r.yon, revNo: r.revNo, revTarihi: r.revTarihi, bolum: bolumAdi, taslak: false, icerik: r.icerik }, kurumLogosu.data?.logo ?? null,
@@ -247,6 +235,8 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
   };
   const sec = ogeler.find((o) => o.anahtar === secili) ?? null;
   const numaralar = ogeNumaralari(ogeler);
+  const yinelenen = yinelenenBasliklar(ogeler);
+  const parca = cokHucreli(ogeler);
   // Dar ekranda özellikler formun altında kalır; seçilen öğenin ayarı görünmeden seçim yapılmış sayılmaz.
   const ozellikKarti = useRef<HTMLDivElement>(null);
   const secimYapildi = useRef(false);
@@ -259,6 +249,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
   const sonRev = veri.revizyonlar[0] ?? null;
   const bekliyor = kaydet.isPending || yayinla.isPending || arsivle.isPending;
   const bolum = bolumler.data?.kategoriler.find((k) => k.id === bilgi.kategoriId) ?? null;
+  const kisiselBolum = kisiselBolumMu(bolum?.kod ?? '');
   const kagit = useMemo<SablonKagidi>(() => ({
     ad: bilgi.ad, kod: bilgi.kod, yon: bilgi.yon, revNo: sonRev?.revNo ?? null, revTarihi: sonRev?.revTarihi ?? null,
     bolum: bolum?.ad ?? null, taslak: veri.durum === 'taslak', icerik,
@@ -267,7 +258,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
   return (
     <div className="tc-frm-tasarim-kap">
     <div className="tc-frm-studyo-ust">
-      <Dugme simge="back" onClick={() => cik(geri)}>Galeri</Dugme>
+      <Dugme simge="back" onClick={() => cik(geri)}>{geriAdi}</Dugme>
       <span className="tc-frm-studyo-ad"><strong>{bilgi.kod}</strong> {bilgi.ad}</span>
       <span className={`tc-frm-durum tc-frm-durum-${veri.durum}`}>{DURUM_ADI[veri.durum]}</span>
       <Dugme simge="eye" onClick={() => pdfAcikYaz(true)}>PDF ön izleme</Dugme>
@@ -277,6 +268,9 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
     {acikRev !== null && <RevizyonPenceresi veri={veri} revId={acikRev} taslak={icerik} bolum={bolum?.ad ?? null} kapat={() => acikRevYaz(null)} />}
     <OnayPenceresi acik={cikis !== null} baslik="Kaydedilmemiş değişiklikler var" onayMetni="Kaydetmeden çık" tehlikeli onayla={() => cikis?.()} vazgec={() => cikisYaz(null)}>
       <p>Stüdyodan çıkarsanız taslağa kaydedilmemiş değişiklikler silinir.</p>
+    </OnayPenceresi>
+    <OnayPenceresi acik={arsivSor} baslik="Form arşive alınsın mı" onayMetni="Arşive al" yukleniyor={arsivle.isPending} onayla={() => { arsivSorYaz(false); arsivle.mutate(); }} vazgec={() => arsivSorYaz(false)}>
+      <p>Arşivdeki form artık doldurulmaz; yeniden açmak için yeni revizyon yayımlanır. Doldurulmuş formlar okunmaya devam eder.</p>
     </OnayPenceresi>
     <div className="tc-frm-tasarim">
       <section className="tc-frm-palet" aria-label="Öğe ekle">
@@ -303,7 +297,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
                   <button type="button" className="tc-frm-tuval-sec" aria-pressed={o.anahtar === secili} aria-label={`${o.baslik} (${OGE_BILGISI[o.tur].ad})`}
                     onClick={(e) => { e.stopPropagation(); secVeGoster(o.anahtar); }}>
                     {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
-                    <strong>{o.baslik}</strong>
+                    <strong className={yinelenen[i] === true ? 'tc-frm-soluk' : undefined}>{o.baslik}</strong>
                     {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-hidden="true"> *</span>}
                   </button>
                   <span className="tc-frm-satir">
@@ -313,7 +307,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
                   </span>
                 </div>
                 {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
-                <OgeGovdesi oge={o} />
+                {parca && o.tur === 'izgara' ? <Yaklasinca satir={o.satir}><OgeGovdesi oge={o} /></Yaklasinca> : <OgeGovdesi oge={o} />}
               </li>
             );
           })}
@@ -344,7 +338,7 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
               value={rev.ozet} onChange={(e) => revYaz({ ...rev, ozet: e.target.value })} />
             <span className="tc-frm-satir">
               <Dugme tur="birincil" simge="upload" disabled={rev.revNo.trim() === '' || rev.revTarihi === '' || rev.ozet.trim() === '' || bekliyor} yukleniyor={yayinla.isPending} onClick={() => yayinla.mutate()}>Yayınla</Dugme>
-              {veri.durum === 'yayinda' && <Dugme simge="box" disabled={bekliyor} yukleniyor={arsivle.isPending} onClick={() => arsivle.mutate()}>Arşive al</Dugme>}
+              {veri.durum === 'yayinda' && <Dugme simge="box" disabled={bekliyor} yukleniyor={arsivle.isPending} onClick={() => arsivSorYaz(true)}>Arşive al</Dugme>}
             </span>
             <p className="tc-frm-soluk">Yayınlanan revizyon değişmez; doldurulmuş formlar kendi revizyonlarıyla kalır.</p>
             {veri.revizyonlar.length > 0 && (
@@ -369,11 +363,20 @@ function Tasarlayici({ veri, geri, turet }: { veri: SablonTasarimCevabi; geri: (
             <Girdi etiket="Doküman no" required maxLength={40} value={bilgi.kod} onChange={(e) => bilgiYaz({ ...bilgi, kod: e.target.value })} />
             <Girdi etiket="Form adı" required maxLength={120} value={bilgi.ad} onChange={(e) => bilgiYaz({ ...bilgi, ad: e.target.value })} />
             <BolumSecimi deger={bilgi.kategoriId} yaz={(kategoriId) => bilgiYaz({ ...bilgi, kategoriId })} />
-            <Secim etiket="Sayfa" secenekler={[{ deger: 'dikey', baslik: 'A4 dikey' }, { deger: 'yatay', baslik: 'A4 yatay' }]} value={bilgi.yon}
-              onChange={(e) => bilgiYaz({ ...bilgi, yon: e.target.value === 'yatay' ? 'yatay' : 'dikey' })} />
+            <Secim etiket="Sayfa" value={`${icerik.kagit ?? 'A4'} ${bilgi.yon}`}
+              secenekler={KAGIT_BOYLARI.flatMap((k) => (['dikey', 'yatay'] as const).map((y) => ({ deger: `${k} ${y}`, baslik: `${k} ${y}` })))}
+              onChange={(e) => {
+                const [kagitBoyu, yon] = e.target.value.split(' ');
+                bilgiYaz({ ...bilgi, yon: yon === 'yatay' ? 'yatay' : 'dikey' });
+                const { kagit: _, ...kalan } = icerik;
+                icerikYaz(kagitBoyu === 'A3' ? { ...kalan, kagit: 'A3' } : kalan);
+              }} />
             <Secim etiket="Gizlilik derecesi" value={icerik.gizlilik ?? ''} bosSecenek="Başlıkta yazmasın"
               secenekler={GIZLILIK_DERECELERI.map((g) => ({ deger: g, baslik: GIZLILIK_ADI[g] }))}
               onChange={(e) => { const g = GIZLILIK_DERECELERI.find((x) => x === e.target.value) ?? null; icerikYaz({ ...icerik, gizlilik: g }); }} />
+            <IsaretKutusu etiket="Kişisel bilgi içerir (onaylayan seçilmeden yayımlanmaz)" checked={bilgi.kisisel === true || kisiselBolum} disabled={kisiselBolum || (veri.bilgi.kisisel === true && !yonetir)}
+              onChange={(e) => bilgiYaz({ ...bilgi, kisisel: e.target.checked })} />
+            {veri.revizyonlar.length > 0 && !yonetir && <p className="tc-frm-soluk">Form yayımlandığı için “Kim onaylar” ve “Kim görür” yalnız daraltılır; genişletmeyi yönetici yapar.</p>}
             <RolSecimi etiket="Kim doldurur" secili={bilgi.dolduranRoller} yaz={(r) => bilgiYaz({ ...bilgi, dolduranRoller: r })} />
             <RolSecimi etiket="Kim onaylar" secili={bilgi.onaylayanRoller} yaz={(r) => bilgiYaz({ ...bilgi, onaylayanRoller: r })} />
             <RolSecimi etiket="Kim görür" secili={bilgi.gorenRoller} yaz={(r) => bilgiYaz({ ...bilgi, gorenRoller: r })}
@@ -394,7 +397,7 @@ function BolumSecimi({ deger, yaz }: { deger: number | null; yaz: (id: number) =
   return (
     <Secim etiket="Bölüm" required value={deger === null ? '' : String(deger)} bosSecenek={deger === null ? 'Bölüm seçin' : undefined}
       onChange={(e) => { if (e.target.value !== '') yaz(Number(e.target.value)); }}
-      ipucu={q.isSuccess && liste.length === 0 ? 'Önce Form bölümleri ayarında bölüm ekleyin.' : undefined}
+      ipucu={q.isSuccess && liste.length === 0 ? 'Bölüm yok; yönetici Sistem Ayarları > Formlar > Form bölümleri ekranında ekler.' : undefined}
       secenekler={liste.map((k) => ({ deger: String(k.id), baslik: `${k.kod} · ${k.ad}` }))} />
   );
 }
@@ -516,19 +519,21 @@ function FormGalerisi({ sablonlar, ac, yeni }: { sablonlar: readonly SablonOzeti
   );
 }
 
-type Gorunum = { tur: 'galeri' } | { tur: 'studyo'; id: number } | { tur: 'yeni'; bolum: number | null; kaynak: string };
+export type Gorunum = { tur: 'galeri' } | { tur: 'studyo'; id: number } | { tur: 'yeni'; bolum: number | null; kaynak: string };
 
-export function FormTasarlayici() {
+// ilk ve cikis Formlar sayfasından verilir: stüdyo doğrudan açılır, çıkınca kütüphaneye dönülür.
+export function FormTasarlayici({ ilk = { tur: 'galeri' }, cikis }: { ilk?: Gorunum; cikis?: () => void }) {
   const liste = useTasarimListesi();
-  const [gorunum, gorunumYaz] = useState<Gorunum>({ tur: 'galeri' });
+  const [gorunum, gorunumYaz] = useState<Gorunum>(ilk);
   const tasarim = useTasarim(gorunum.tur === 'studyo' ? gorunum.id : null);
-  const galeri = () => gorunumYaz({ tur: 'galeri' });
+  const galeri = cikis ?? (() => gorunumYaz({ tur: 'galeri' }));
+  const geriAdi = cikis === undefined ? 'Galeri' : 'Formlar';
   if (liste.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(liste.error, 'Form şablonları alınamadı')} yenile={() => { void liste.refetch(); }} />;
   if (liste.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Form şablonları yükleniyor" />;
   if (gorunum.tur === 'yeni') {
     return (
       <div className="tc-frm-yigin">
-        <div className="tc-frm-studyo-ust"><Dugme simge="back" onClick={galeri}>Galeri</Dugme></div>
+        <div className="tc-frm-studyo-ust"><Dugme simge="back" onClick={galeri}>{geriAdi}</Dugme></div>
         <Kart baslik="Yeni form"><YeniSablon bolum={gorunum.bolum} kaynak={gorunum.kaynak} sablonlar={liste.data.sablonlar} acildi={(id) => gorunumYaz({ tur: 'studyo', id })} /></Kart>
       </div>
     );
@@ -538,6 +543,6 @@ export function FormTasarlayici() {
   }
   if (tasarim.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(tasarim.error, 'Şablon alınamadı')} yenile={() => { void tasarim.refetch(); }} />;
   if (tasarim.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Şablon yükleniyor" />;
-  return <Tasarlayici key={`${String(tasarim.data.id)}-${String(tasarim.data.surum)}`} veri={tasarim.data} geri={galeri}
+  return <Tasarlayici key={`${String(tasarim.data.id)}-${String(tasarim.data.surum)}`} veri={tasarim.data} geri={galeri} geriAdi={geriAdi}
     turet={(bolum) => gorunumYaz({ tur: 'yeni', bolum, kaynak: `sablon:${String(tasarim.data.id)}` })} />;
 }
