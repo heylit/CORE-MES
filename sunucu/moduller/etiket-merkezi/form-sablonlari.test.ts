@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { HataliKaydiOzeti } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { FORM_SABLONLARI } from './form-sablonlari.ts';
-import { acilisSatiriDegerleri, hataliParcaDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, sevkKoliDegerleri, teslimDegerleri, yerlesim, type AlanDegerleri, type MalzemeEtiketiGirdisi } from './kurallar.ts';
+import { noktaya, kodModulu, acilisSatiriDegerleri, hataliParcaDegerleri, malzemeDegerleri, malzemeEtiketiDegerleri, sevkKoliDegerleri, teslimDegerleri, yerlesim, type AlanDegerleri, type MalzemeEtiketiGirdisi } from './kurallar.ts';
+import { PPLB_YAZI, pplbYaziSecimi, zpl } from './yazici-dili.ts';
 
 // 4871: form etiketleri gerçek değer fonksiyonlarıyla, kısa ve uzun kayıtla sınanır. Bir hücreye sığmayan bilgi etikette sessizce
 // kesilir; sahada fark edilmez. Bu yüzden ölçülen şey, kayıttaki her alanın kâğıtta tam yazdığıdır.
@@ -91,5 +92,27 @@ describe('4871: form etiketleri', () => {
     const iz = o.find((x) => x.tur === 'metin' && x.satirlar.join('') === '2. basım 23.12 14:20');
     const no = o.find((x) => x.tur === 'metin' && x.satirlar.join('') === 'TS:124');
     assert.ok(iz?.tur === 'metin' && no?.tur === 'metin' && no.y + no.yaziMm <= iz.y + 1e-9);
+  });
+
+  // Yazıcının yerleşik harfi ölçülen genişlikten farklı adımla basar; kâğıtta taşan yazı ön izlemede görünmez.
+  test('iki yazıcı çözünürlüğünde, sade harfle ve boş alanla da hiçbir yazı hücresinden, hiçbir çizgi etiketten taşmaz; kod modülü en az 0,5 mm', () => {
+    const bosalt = (v: AlanDegerleri): AlanDegerleri => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'qr' || k === 'kimlik' ? x : null]));
+    const durumlar = [...DURUMLAR, ...DURUMLAR.map(([a, d, v]): [string, string, AlanDegerleri] => [a, `${d}, boş`, bosalt(v)])];
+    for (const [anahtar, durum, v] of durumlar) for (const sade of [false, true]) for (const dpi of [203, 300]) {
+      const nerede = `${anahtar} (${durum}) ${String(dpi)} dpi`;
+      const ogeler = yerlesim(sablon(anahtar), { ...v, basimIzi: '12. basım 23.12 14:20' }, sade);
+      for (const o of ogeler) {
+        if (o.tur === 'kod') assert.ok(kodModulu(o) >= 0.5 - 1e-9, `${nerede}: kod`);
+        if (o.tur !== 'metin') continue;
+        const secim = pplbYaziSecimi(noktaya(o.yaziMm, dpi), dpi);
+        const adim = PPLB_YAZI[dpi]!.find((f) => f.no === secim.no)!.g * secim.carpan;
+        // Ortalanan küçük yazının hücresinde iki yanda en az 1 mm pay vardır.
+        for (const m of o.satirlar) assert.ok((m.length * adim * 25.4) / dpi <= o.genislik + 1, `${nerede}: "${m}" yazıcı harfiyle taşar`);
+      }
+      const kenar = noktaya(100, dpi);
+      for (const k of zpl({ genislik: 100, yukseklik: 100, ogeler, dpi, adet: 1 }).matchAll(/\^FO(\d+),(\d+)\^GB(\d+),(\d+)/g)) {
+        assert.ok(Number(k[1]) + Number(k[3]) <= kenar && Number(k[2]) + Number(k[4]) <= kenar, `${nerede}: ${k[0]} etiketin dışında`);
+      }
+    }
   });
 });

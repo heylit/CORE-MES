@@ -1111,7 +1111,7 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     await sahip.sorgu(
       `WITH b AS (INSERT INTO etiket_merkezi_baski (yazici_id, sablon_anahtar, adet, kisi_id, sonuc, zaman) VALUES ($1, 'hatali-parca-100x100', 1, $2, 'indirildi', now() - interval '1 hour') RETURNING id)
        INSERT INTO etiket_merkezi_baski_kaydi (baski_id, kaynak_tur, kaynak_id) SELECT id, 'hatali-parca', $3 FROM b`, [dosya.id, yoneticiId, kabul]);
-    const iz = async () => /(\d+)\. basım \d{2}\.\d{2}/.exec(((await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x100/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [kabul] } })).json() as IndirCevabi).komut)?.[1] ?? null;
+    const iz = async () => /(\d+)\. bas[ıi]m \d{2}\.\d{2}/.exec(((await yaz(yonetici, '/etiket-merkezi/sablonlar/hatali-parca-100x100/indir', { yaziciId: dosya.id, adet: 1, kayit: { tur: 'hatali-parca', idler: [kabul] } })).json() as IndirCevabi).komut)?.[1] ?? null;
     assert.deepEqual([await iz(), await iz()], [null, '2']);
     // Okutulan kodda etiketin kendi kaydı bulunur: hatalı parçada HP, refakat kartında RP.
     const bulunan = async (q: string) => ((await al(yonetici, `/etiket-merkezi/bul?q=${encodeURIComponent(q)}`)).json() as BulCevabi).kayitlar.map((k) => [k.tur, k.id]);

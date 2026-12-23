@@ -47,7 +47,7 @@ export function zpl(g: CiktiGirdisi): string {
 
 // PPLB yerleşik yazı tipleri: harf adımı (g) ve yükseklik (y), nokta. Adım harf kutusundan geniştir (harf arası boşluk dahil);
 // 203 dpi değerleri atölyedeki yazıcının baskısından ölçüldü (yazı 1 ve 3) ve kılavuzla aynıdır, 300 dpi kılavuzdan, doğrulanmadı.
-const PPLB_YAZI: Record<number, { no: number; g: number; y: number }[]> = {
+export const PPLB_YAZI: Record<number, { no: number; g: number; y: number }[]> = {
   203: [{ no: 1, g: 10, y: 12 }, { no: 2, g: 12, y: 16 }, { no: 3, g: 14, y: 20 }, { no: 4, g: 16, y: 24 }, { no: 5, g: 36, y: 48 }],
   300: [{ no: 1, g: 12, y: 20 }, { no: 2, g: 16, y: 28 }, { no: 3, g: 20, y: 36 }, { no: 4, g: 24, y: 44 }, { no: 5, g: 48, y: 80 }],
 };
