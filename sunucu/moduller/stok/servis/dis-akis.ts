@@ -78,31 +78,6 @@ export async function kaliteKarariYansit(db: Db, g: KaliteKarariYansimasi): Prom
     }
   });
 }
-// 564 6 a: kalite istasyonunun lot kararı (Kalite Merkezi lot kaydıyla birlikte çağrılır). Ret, emrin istasyondaki serbest parçasını en çok
-// `adet` kadar (yoldaki teslime ayrılan hariç) red kalitesine geçirir; kabul parçayı olduğu gibi bırakır (zaten serbesttir). Taşınan döner.
-export interface IstasyonLotKarari { uretimEmriId: number; isEmriId: number | null; istasyonId: number; kisiId: number; karar: 'kabul' | 'ret'; adet: string; lotNo: string }
-export async function istasyonLotKarari(db: Db, g: IstasyonLotKarari): Promise<string> {
-  if (g.karar === 'kabul') return bindenMetin(0n);
-  const parca = await adimParcasi(db, g.uretimEmriId, g.isEmriId, binde(g.adet));
-  const konum = await sorgular.istasyonKonumu(db, g.istasyonId);
-  if (parca === null || konum === null || parca.miktar <= 0n) return bindenMetin(0n);
-  const emir = await uretimEmriOzeti(db, g.uretimEmriId);
-  let kalan = parca.miktar;
-  await korumali(async () => {
-    for (const b of await sorgular.istasyondakiEmirBakiyeleri(db, konum, parca.malzemeId, g.uretimEmriId)) {
-      if (kalan === 0n || b.kaliteDurumu !== 'serbest') continue;
-      const serbest = binde(b.miktar) - binde(b.ayrilan);
-      const miktar = serbest < kalan ? serbest : kalan;
-      if (miktar <= 0n) continue;
-      await kaliteDegistir(db, g.kisiId, {
-        malzemeId: parca.malzemeId, konumId: konum, partiId: b.partiId, statuId: b.statuId, kaynak: 'serbest', hedef: 'red', miktar,
-        uretimEmriId: g.uretimEmriId, aciklama: `Lot reddi ${g.lotNo} · emir ${emir?.emirNo ?? String(g.uretimEmriId)}`,
-      });
-      kalan -= miktar;
-    }
-  });
-  return bindenMetin(parca.miktar - kalan);
-}
 async function numuneKutusu(db: Db): Promise<{ id: number; tur: string } | { atlandi: string }> {
   const ad = (x: string) => x.trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
   const kutular = (await sorgular.adiGecenKonumlar(db, 'numune')).filter((k) => ad(k.ad) === ad(NUMUNE_KUTUSU));
@@ -812,7 +787,7 @@ const RED_EKI = ' · red parça';
 export type AcikNcrPartiCozucusu = (db: Db, partiIdler: readonly number[]) => Promise<ReadonlySet<number>>;
 let acikNcrPartiCozucu: AcikNcrPartiCozucusu | null = null;
 export function acikNcrPartiCozucusuKaydet(cozucu: AcikNcrPartiCozucusu): void { acikNcrPartiCozucu = cozucu; }
-const acikNcrPartileri = async (db: Db, bakiyeler: readonly SevkBakiyesi[]): Promise<ReadonlySet<number>> =>
+export const acikNcrPartileri = async (db: Db, bakiyeler: readonly { partiId: number | null }[]): Promise<ReadonlySet<number>> =>
   acikNcrPartiCozucu === null || bakiyeler.length === 0 ? new Set() : acikNcrPartiCozucu(db, [...new Set(bakiyeler.flatMap((b) => (b.partiId === null ? [] : [b.partiId])))]);
 const ncrEngelMetni = (ncrEngelli: bigint, birim = 'adet'): string => (ncrEngelli > 0n ? ` ${bindenMetin(ncrEngelli)} ${birim} açık uygunsuzluk (NCR) kaydında; sevk edilemez.` : '');
 

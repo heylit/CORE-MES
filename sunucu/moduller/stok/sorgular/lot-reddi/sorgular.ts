@@ -1,0 +1,62 @@
+import type { Db } from '#cekirdek/db.ts';
+import { EMIRLI_AKIS_SQL } from '../uretim/sorgular.ts';
+
+// Kalite istasyonunun lot reddi (564 6 a, 4823). Reddin hareketi ve kalkışı açıklamanın bu başlığından tanınır; ikisi de yalnız buradan yazılır.
+export const LOT_REDDI = 'Lot reddi';
+export const LOT_REDDI_KALKTI = 'Lot reddi kalktı';
+
+// Emirlerin konumdaki serbest parçası, malzeme, parti ve statü başına (en eski giriş önce). Emrin partisindeki parça bakiyenin kendisidir;
+// emirsiz partidekini (satın alma lotu ya da partisiz) emrin hareketleri ve yoldaki teslimi verir. İkisi de satırın yoldaki teslimlerden kalanını
+// aşmaz; başka emrin partisi girmez. aile: emrinKonumdakiNeti'ndeki gibi, kardeş kolun fazladan aldığı düşülür.
+export interface EmirSerbesti { malzemeId: number; partiId: number | null; statuId: number | null; miktar: string }
+export const konumdakiEmirSerbesti = (
+  db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[],
+): Promise<EmirSerbesti[]> =>
+  db.sorgu(
+    `WITH e AS (
+       SELECT CASE WHEN a.emir = ANY($3::int[]) THEN NULL ELSE x.birim END AS birim, a.malzeme, a.parti, a.statu, sum(a.m) AS m
+         FROM (${EMIRLI_AKIS_SQL}) a LEFT JOIN unnest($4::int[], $5::int[]) AS x(emir, birim) ON x.emir = a.emir
+        WHERE a.konum = $2 AND a.kalite = 'serbest' AND a.emir = ANY($3::int[] || $4::int[]) GROUP BY 1, 2, 3, 4),
+     n AS (SELECT malzeme, parti, statu, sum(CASE WHEN birim IS NULL THEN m ELSE LEAST(m, 0) END) AS m FROM e GROUP BY 1, 2, 3)
+     SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.m::text AS miktar FROM (
+       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id,
+              LEAST(CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(n.m, 0) ELSE b.miktar END,
+                    b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
+                                           AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = 'serbest'), 0)) AS m
+         FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
+         LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti IS NOT DISTINCT FROM b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
+        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
+          AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+// Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
+// kısmı düşülür. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce
+// o düşülür.
+export interface LotReddiKalani { malzemeId: number; partiId: number | null; statuId: number | null; miktar: string }
+export const lotReddiKalanlari = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<LotReddiKalani[]> =>
+  db.sorgu(
+    `WITH akis AS (
+       SELECT a.malzeme, a.parti, a.statu, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
+        WHERE a.konum = $2 AND a.kalite = 'red' AND a.emir = ANY($3::int[]) GROUP BY 1, 2, 3),
+     h AS (
+       SELECT h.malzeme_id AS malzeme, h.parti_id AS parti, h.uretim_emri_id AS emir, h.miktar,
+              CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN h.hedef_statu_id ELSE h.kaynak_statu_id END AS statu,
+              CASE WHEN h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red' THEN 1 ELSE -1 END AS yon,
+              (h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS NOT DISTINCT FROM h.hedef_statu_id) AS yerinde,
+              COALESCE(h.aciklama LIKE '${LOT_REDDI}%', false) AS lot
+         FROM stok_hareketi h
+        WHERE h.malzeme_id = ANY($1::int[]) AND ((h.hedef_konum_id = $2 AND h.hedef_kalite_durumu = 'red') OR (h.kaynak_konum_id = $2 AND h.kaynak_kalite_durumu = 'red'))
+          AND NOT (h.hedef_konum_id IS NOT DISTINCT FROM h.kaynak_konum_id AND h.hedef_statu_id IS NOT DISTINCT FROM h.kaynak_statu_id
+                   AND h.hedef_kalite_durumu IS NOT DISTINCT FROM h.kaynak_kalite_durumu)),
+     t AS (
+       SELECT malzeme, parti, statu, COALESCE(sum(yon * miktar) FILTER (WHERE lot AND emir = ANY($3::int[])), 0) AS lot,
+              GREATEST(COALESCE(sum(yon * miktar) FILTER (WHERE NOT lot AND (yon > 0 OR yerinde)), 0), 0) AS baska
+         FROM h GROUP BY 1, 2, 3)
+     SELECT x.malzeme_id AS "malzemeId", x.parti_id AS "partiId", x.statu_id AS "statuId", x.m::text AS miktar FROM (
+       SELECT b.id, b.ilk_giris, b.malzeme_id, b.parti_id, b.statu_id,
+              LEAST(t.lot, CASE WHEN p.uretim_emri_id IS NULL THEN COALESCE(a.m, 0) ELSE b.miktar END,
+                    b.miktar - t.baska - COALESCE((SELECT sum(y.miktar) FROM stok_teslim y WHERE y.durum = 'yolda' AND y.kaynak_konum_id = b.konum_id AND y.malzeme_id = b.malzeme_id
+                                                    AND y.parti_id IS NOT DISTINCT FROM b.parti_id AND y.statu_id IS NOT DISTINCT FROM b.statu_id AND y.kalite_durumu = 'red'), 0)) AS m
+         FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
+         JOIN t ON t.malzeme = b.malzeme_id AND t.parti IS NOT DISTINCT FROM b.parti_id AND t.statu IS NOT DISTINCT FROM b.statu_id
+         LEFT JOIN akis a ON a.malzeme = b.malzeme_id AND a.parti IS NOT DISTINCT FROM b.parti_id AND a.statu IS NOT DISTINCT FROM b.statu_id
+        WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'red' AND b.miktar > 0) x
+      WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler]);

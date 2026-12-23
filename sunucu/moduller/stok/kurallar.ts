@@ -1688,6 +1688,36 @@ export function kaliteDegisimiEngeli(kaynak: KaliteDurumu, hedef: KaliteDurumu, 
   return null;
 }
 
+// 4823: kalite istasyonunun lot reddi ve kalkışı. Aranan her yer (adımın bir girdisi ya da sayılmış çıktısı) kendi miktarını satırlardan sırayla
+// alır; bir satır iki yere sayılmaz. statuler null: her statü.
+export interface LotReddiYeri { malzemeId: number; statuler: readonly (number | null)[] | null; adet: bigint; miktar: bigint }
+export function lotReddiDagit<S extends { malzemeId: number; statuId: number | null; miktar: string }>(
+  yerler: readonly LotReddiYeri[], satirlar: readonly S[],
+): { yer: LotReddiYeri; alinan: (S & { alinan: bigint })[] }[] {
+  const kalanlar = satirlar.map((s) => binde(s.miktar));
+  return yerler.map((yer) => {
+    let gereken = yer.miktar;
+    const alinan: (S & { alinan: bigint })[] = [];
+    satirlar.forEach((s, i) => {
+      if (gereken <= 0n || s.malzemeId !== yer.malzemeId || (yer.statuler !== null && !yer.statuler.includes(s.statuId))) return;
+      const m = kalanlar[i]! < gereken ? kalanlar[i]! : gereken;
+      if (m <= 0n) return;
+      alinan.push({ ...s, alinan: m });
+      kalanlar[i]! -= m;
+      gereken -= m;
+    });
+    return { yer, alinan };
+  });
+}
+// Redde geçen parça adedi: sayılmış çıktı (ilk `cikti` yer) ile girdinin toplamı. Birleştirmede birden çok girdi aynı parçanındır: en çoğu sayılır.
+export function lotReddiAdedi(plan: readonly { yer: LotReddiYeri; alinan: readonly { alinan: bigint }[] }[], cikti: number): bigint {
+  const adetler = plan.map(({ yer, alinan }) => {
+    const m = alinan.reduce((t, x) => t + x.alinan, 0n);
+    return m >= yer.miktar ? (yer.miktar > 0n ? yer.adet : 0n) : m * yer.adet / yer.miktar;
+  });
+  return adetler.slice(0, cikti).reduce((t, x) => t + x, 0n) + adetler.slice(cikti).reduce((en, x) => (x > en ? x : en), 0n);
+}
+
 // ---- Ürün sevki (235 a) -------------------------------------------------------------------------------------------------------------
 // Sevkiyat işinin durum değişimi stokta adımlara açılır: yola çıkan iş ürünü müşterinin Yolda konumuna taşır, teslim Yolda'dan çıkış
 // yazar; geri dönüşler bunların geri almasıdır. Havuzda ile planlandı stokta aynıdır. Atlanan ara durum (havuzdan teslime) iki adımdır.

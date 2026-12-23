@@ -50,7 +50,7 @@ import { eksiKapanisiHazirla, eksiKapanisiKilitleri, eksiyiKapat, teslimdenAlanK
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { istisnayiTekLotaBagla, kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir, tekLotIzi } from './refakat.ts';
-import { emrinStatuPayi, kaynakPaylari, TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
+import { emrinStatuPayi, kaynakPaylari, kullanilabilirRezervler, TESLIM_EMIR_SECIMI, teslimEmriCoz } from './rezerv-emri.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelenler, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -1545,7 +1545,7 @@ export async function adimGirdiPayi(db: Db, uretimEmriId: number, isEmriId: numb
 // okunan toplam bu sayımı içerir. Sağlam akışı sağlam, karar bekleyen ve red toplamıdır: kalite kararı karar bekleyenden düşüp sağlam ya da
 // redde yazar, toplam değişmez (stok da kararda sarf yazmaz). Hurda akışı adımın net hurdasıdır. Artı farkta önceki toplamdan farkı
 // düşülmüş hâl, eksi farkta (geri alma) sayım sonrası toplam; ikisinde de geri alınan aralık önce yazılanla aynıdır.
-async function oncekiSayilan(db: Db, uretimEmriId: number, isEmriId: number, akis: 'saglam' | 'hurda', fark: bigint): Promise<bigint> {
+export async function oncekiSayilan(db: Db, uretimEmriId: number, isEmriId: number, akis: 'saglam' | 'hurda', fark: bigint): Promise<bigint> {
   const a = (await aralikAdetleri(db, 'is_emri', [isEmriId], '-infinity', 'infinity')).get(isEmriId);
   let toplam = akis === 'hurda' ? a?.hurda ?? 0 : a?.saglam ?? 0;
   if (akis === 'saglam') {
@@ -1713,6 +1713,25 @@ export interface HurdaSayimiYansimasi {
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
 }
+// Adıma gelen parçalar: dallı emirde (1348 a) birleştirmede her dalın parçası, öteki adımda taşınan; adımın statüsü yalnız taşınanındır.
+// Hurda sayımı ve kalite istasyonunun lot reddi (4823) aynı listeyi okur.
+export interface AdimaGelenParca { malzemeId: number; miktar: string; bolen?: number; statuler: (number | null)[]; oran?: GelenOrani; tasinan: boolean }
+export async function adimaGelenParcalar(
+  db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number, statuId: number | null,
+): Promise<{ dalli: boolean; parcalar: AdimaGelenParca[] }> {
+  const dalli = await dalliTasima(db, malzemeNo, bilgi, uretimEmriId);
+  if (dalli?.kaynak.tur === 'birlesme') {
+    return { dalli: true, parcalar: dalli.gelenler.map((p) => ({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran, tasinan: true })) };
+  }
+  if (dalli !== null) {
+    const p = dalli.gelenler[0], t = dalli.tasinan;
+    return { dalli: true, parcalar: t === null ? [] : [{ malzemeId: t.malzemeNo, miktar: t.miktar, bolen: t.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}), tasinan: dalli.kaynak.tur === 'oncul' }] };
+  }
+  const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, malzemeNo, bilgi, uretimEmriId);
+  const oncekiStatuId = oncekiOpNo === null || adimStatusu === null || (await cikti(oncekiOpNo)) !== null
+    ? null : await adimStatusu(db, { malzemeNo, opNo: oncekiOpNo, uretimEmriId });
+  return { dalli: false, parcalar: tasinan === null ? [] : [{ malzemeId: tasinan.malzemeNo, miktar: tasinan.miktar, statuler: [oncekiStatuId, null, statuId], tasinan: oncekiOpNo !== null }] };
+}
 const HURDA_ACIKLAMASI = 'Hurda sayımı';
 
 export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promise<{ uyari: string | null }> {
@@ -1735,24 +1754,11 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   const parcaBilgisi = parca === undefined ? bilgi : await adimBilgisi(db, parca.isEmriId) ?? bilgi;
   const parcaEmri = parca?.uretimEmriId ?? g.uretimEmriId;
   const statuId = adimStatusu === null ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: parcaBilgisi.opNo, uretimEmriId: parcaEmri });
-  // Hurdaya giden parçalar: dallı emirde (1348 a) birleştirmede her dalın parçası, öteki adımda taşınan; adımın statüsü yalnız taşınanındır.
-  const parcalar: { malzemeId: number; miktar: string; bolen?: number; statuler: (number | null)[]; oran?: GelenOrani; tasinan: boolean }[] = [];
-  const dalli = await dalliTasima(db, emir.malzemeNo, parcaBilgisi, parcaEmri);
-  if (dalli?.kaynak.tur === 'birlesme') {
-    for (const p of dalli.gelenler) parcalar.push({ malzemeId: p.malzemeId, miktar: p.miktar, bolen: p.bolen, statuler: [p.statuId, null], oran: p.oran, tasinan: true });
-  } else if (dalli !== null) {
-    const p = dalli.gelenler[0];
-    if (dalli.tasinan !== null) parcalar.push({ malzemeId: dalli.tasinan.malzemeNo, miktar: dalli.tasinan.miktar, bolen: dalli.tasinan.bolen, statuler: [p?.statuId ?? null, null, statuId], ...(p ? { oran: p.oran } : {}), tasinan: dalli.kaynak.tur === 'oncul' });
-  } else {
-    const { oncekiOpNo, tasinan, cikti } = await adimTasinani(db, emir.malzemeNo, parcaBilgisi, parcaEmri);
-    const oncekiStatuId = oncekiOpNo === null || adimStatusu === null || (await cikti(oncekiOpNo)) !== null
-      ? null : await adimStatusu(db, { malzemeNo: emir.malzemeNo, opNo: oncekiOpNo, uretimEmriId: parcaEmri });
-    if (tasinan !== null) parcalar.push({ malzemeId: tasinan.malzemeNo, miktar: tasinan.miktar, statuler: [oncekiStatuId, null, statuId], tasinan: oncekiOpNo !== null });
-  }
+  const { dalli, parcalar } = await adimaGelenParcalar(db, emir.malzemeNo, parcaBilgisi, parcaEmri, statuId);
   const konumId = await istasyonKonumuBul(db, g.istasyonId, 'istasyonId');
   const uyarilar = new Set<string>();
   const onceki = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'hurda', fark);
-  const z = dalli === null ? await elleZinciri(db, g.uretimEmriId, emir.malzemeNo, bilgi) : null;
+  const z = dalli ? null : await elleZinciri(db, g.uretimEmriId, emir.malzemeNo, bilgi);
   const havuz = adiminHavuzu(z);
   for (const p of parcalar) {
     if (!stoklanirMi((await malzemeOzeti(db, p.malzemeId))?.tur ?? '')) continue;
@@ -2465,9 +2471,12 @@ async function acikRezerveler(db: Db, malzemeId: number, statuId: number | null)
 // düşülür.
 export async function kullanilabilirStatu(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number | null, istenen: bigint, eksi = 0n): Promise<bigint> {
   const toplam = binde(await sorgular.statuToplami(db, malzemeId, statuId)) + eksi;
-  let diger = 0n;
-  for (const [emir, m] of await acikRezerveler(db, malzemeId, statuId)) if (emir !== uretimEmriId) diger += m;
-  return rezerveSiniri(toplam, diger, istenen);
+  const digerleri = [...await acikRezerveler(db, malzemeId, statuId)].filter(([emir]) => emir !== uretimEmriId);
+  const sinir = rezerveSiniri(toplam, digerleri.reduce((t, [, m]) => t + m, 0n), istenen);
+  if (sinir >= istenen || statuId === null || digerleri.length === 0) return sinir;
+  // Başka emirlerin kullanılamayan parçası yalnız sınır yetmediğinde okunur (4823).
+  const kalan = await kullanilabilirRezervler(db, digerleri.map(([emir, m]) => ({ malzemeId, statuId, uretimEmriId: emir, miktar: bindenMetin(m) })));
+  return rezerveSiniri(toplam, kalan.reduce((t, r) => t + binde(r.miktar), 0n), istenen);
 }
 // Rezerve, kaldırılmadıkça o emrindir: başka emre kullanım, teslim ya da emirsiz çıkış yalnız ayrılmamış kısımdan olur. Yer değiştiren
 // teslim (emirsiz) ayrılanı bozmaz; ayrılan konumdan bağımsızdır.

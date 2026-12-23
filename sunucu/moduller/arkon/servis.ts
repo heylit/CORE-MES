@@ -1226,8 +1226,13 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
     ayar: null, bulunan: girdi.bulunan, not: girdi.not, ...(lot.op === null ? {} : { op: lot.op }),
   });
   if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
+  // Bölünmüş işin parçaları aynı adımın ayrı lotlarıdır: sayılan adımdan değil lotun kendi paketinden okunur (4823).
+  const bolunmus = (paketParcasi(kimlik)?.no ?? null) !== null;
   const stoga = kayit.karar === 'Ret' && kayit.yeni
-    ? await istasyonLotKarari(db, { uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, karar: 'ret', adet: String(N), lotNo: kayit.no })
+    ? await istasyonLotKarari(db, {
+      uretimEmriId: emirId, isEmriId, istasyonId: istasyon.id, kisiId: kullanici.id, karar: 'ret', adet: String(N), lotNo: kayit.no,
+      ...(bolunmus ? { sayilan: await sorgular.paketSayilani(db, kimlik) } : {}),
+    })
     : null;
   return lotKarariDamgala(govde, kullanici.ad, { no: kayit.no, karar: kayit.karar, ...(stoga === null ? {} : { redde: stoga }) });
 }

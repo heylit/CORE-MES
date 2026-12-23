@@ -621,6 +621,15 @@ export async function parcaSaglami(db: Db, paketId: string, haricCid: string | n
   return satir?.adet ?? 0;
 }
 
+// 4823: paketin terminalde sayılan sağlam ve hurdası (düzeltmeler dahil).
+export async function paketSayilani(db: Db, paketId: string): Promise<{ saglam: number; hurda: number }> {
+  const satir = await db.tek<{ saglam: number; hurda: number }>(
+    `SELECT GREATEST(coalesce(sum((govde->>'delta')::int) FILTER (WHERE govde->>'kind' = 'good'), 0), 0)::int AS saglam,
+            GREATEST(coalesce(sum((govde->>'delta')::int) FILTER (WHERE govde->>'kind' = 'scrap'), 0), 0)::int AS hurda
+       FROM arkon_kayit WHERE tur = 'counts' AND paket_id = $1 AND govde->>'delta' ~ '^-?[0-9]{1,9}$'`, [paketId]);
+  return satir ?? { saglam: 0, hurda: 0 };
+}
+
 // Bölünmüş işin öteki parçalarının son olay durumu (parça başına en son eklenen olay); hiç olayı olmayan parça listede yoktur.
 export async function kardesParcaDurumlari(db: Db, onek: string, haric: string): Promise<{ paketId: string; durum: string | null }[]> {
   return db.sorgu<{ paketId: string; durum: string | null }>(
