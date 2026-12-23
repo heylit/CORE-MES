@@ -27,7 +27,7 @@ env:
   TMIV2_PG_PASSWORD: tmiv2-uygulama
   TMIV2_PG_GOC_USER: tmiv2_goc
   TMIV2_PG_GOC_PASSWORD: tmiv2-goc
-  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_DATABASE: tmiv2_robot
   TMIV2_PG_TEST_DATABASE: tmiv2_test
   TMIV2_PG_BAGLANTI_SURE_MS: 5000
   TMIV2_PG_SORGU_SURE_MS: 10000
@@ -52,7 +52,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: tmiv2
+          POSTGRES_DB: tmiv2_robot
         ports:
           - 5432:5432
         options: >-

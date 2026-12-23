@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { HESAPLAR } from '../../hesaplar.ts';
 import { haritaUclariniOku, ornekYol, oturumluYazmalar, yetkisizYazmalar } from '../harita-uclari.ts';
-import { oturumsuzIstemci, senaryo } from '../senaryo.ts';
+import { kolBaglami, oturumsuzIstemci, senaryo } from '../senaryo.ts';
 import type { HaritaUcu } from '../harita-uclari.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
@@ -74,6 +74,6 @@ export default senaryo({
       }));
       return;
     }
-    await Promise.all([...HESAPLAR.map((h) => rolTaramasi(b, h, uclar)), oturumsuzTarama(b, uclar)]);
+    await Promise.all([...HESAPLAR.map((h) => rolTaramasi(kolBaglami(b, h), h, uclar)), oturumsuzTarama(kolBaglami(b, 'oturumsuz'), uclar)]);
   },
 });
