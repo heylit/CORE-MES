@@ -372,6 +372,68 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
     });
   });
 
+  describe('bırakmanın sınırları (Test bakışı H1, H2, H4, H5)', () => {
+    // SmartES'te tezgâh başka işe geçmiş, CORE henüz bırakmamış.
+    const gecmis = async (hangi: 'smartes' | 'core' = 'smartes') => {
+      const k = await kur();
+      const [id, bas] = [yeniId(), simdi];
+      await oku([satir(k, k[hangi].no, id, 0, bas)]);
+      await sahip().sorgu(
+        `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, baslangic, ham, ilk_okuma, son_okuma) VALUES ($1, 'ORN-CORE-DISI', $2, $3, '{}', $4, $4)`,
+        [yeniId(), k.makineKodu, new Date(bas + DK), new Date(simdi)]);
+      return { k, id };
+    };
+    const kimin = async (k: Kurulum) => (await acikIs(k)).map((x) => x.emir);
+
+    test('önce SmartES sonra terminal başlattıysa iş terminalindir; okuma turu ayırmaz', async () => {
+      const { k } = await gecmis('core');
+      await sahip().sorgu(
+        `INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, zaman, is_emri_id, baslatan_kaynak) SELECT emir_id, kisi_id, istasyon_id, olay, zaman + interval '1 second', is_emri_id, 'terminal'
+           FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat'`, [k.core.adim]);
+      assert.equal(await tezgahBirakmaTuru(vt(), new Date(simdi)), 0);
+      assert.deepEqual(await kimin(k), [k.core.emirId]);
+    });
+
+    test('kullanım açıldıktan sonra okunmamış eski satır işi bırakmaz', async () => {
+      const { k } = await gecmis();
+      await sahip().sorgu('UPDATE uretim_emirleri_makine_kullanimi SET baslama = $2 WHERE is_emri_id = $1 AND bitis IS NULL', [k.smartes.adim, new Date(simdi + DK)]);
+      assert.equal(await tezgahBirakmaTuru(vt(), new Date(simdi + 2 * DK)), 0);
+      assert.deepEqual(await kimin(k), [k.smartes.emirId]);
+    });
+
+    test('karar ile emir kilidi arasında iş SmartES\'te devam ederse tezgâhta kalır', async () => {
+      const { k, id } = await gecmis();
+      let tur: Promise<number> | undefined;
+      await vt().tx(async (db) => {
+        await db.sorgu('SELECT 1 FROM uretim_emri WHERE id = $1 FOR UPDATE', [k.smartes.emirId]);
+        tur = tezgahBirakmaTuru(vt(), new Date(simdi));
+        // Tur emir kilidini bekleyene dek durulur.
+        for (let i = 0; i < 200; i += 1) {
+          if ((await sahip().tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n > 0) break;
+          await new Promise((r) => { setTimeout(r, 10); });
+        }
+        await sahip().sorgu(
+          "INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma) VALUES ($1, 90, 'devam', $2, 'bekliyor', now())", [id, new Date(simdi)]);
+      });
+      assert.equal(await tur, 0);
+      assert.deepEqual(await kimin(k), [k.smartes.emirId]);
+    });
+
+    test('yapılamayan bırakma akış günlüğüne bir kez yazılır, tur sürer', async () => {
+      const { k } = await gecmis();
+      await sahip().sorgu(`CREATE FUNCTION orn_birakma_reddi() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'ORN ret' USING ERRCODE = '23514', CONSTRAINT = 'orn_ret'; END $$`);
+      await sahip().sorgu(`CREATE TRIGGER orn_birakma_reddi BEFORE UPDATE ON uretim_emirleri_makine_kullanimi FOR EACH ROW WHEN (OLD.makine_id = ${String(k.makineId)}) EXECUTE FUNCTION orn_birakma_reddi()`);
+      try {
+        for (const _ of [1, 2]) assert.equal(await tezgahBirakmaTuru(vt(), new Date(simdi)), 0);
+      } finally {
+        await sahip().sorgu('DROP TRIGGER orn_birakma_reddi ON uretim_emirleri_makine_kullanimi');
+      }
+      const gunluk = await vt().sorgu<{ sonuc: string }>('SELECT sonuc FROM smartes_akis_gunlugu WHERE ileti LIKE $1', [`İş tezgâhtan ayrılamadı (makine ${String(k.makineId)},%`]);
+      assert.deepEqual(gunluk, [{ sonuc: 'hata' }]);
+      assert.equal(await tezgahBirakmaTuru(vt(), new Date(simdi)), 1);
+    });
+  });
+
   describe('terminalden başlatma (D3)', () => {
     test('dolu tezgâh cevabı SmartES işini, emir no ve OP ile söyler; onaysız hiçbir şey değişmez', async () => {
       const k = await kur();
@@ -684,6 +746,16 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal(await acikKatilim(k.smartes), 1);
       await oku([satir(k, k.smartes.no, id, 3, bas)]);
       assert.deepEqual([await onaylar(id), (await kullanimlar(k.smartes)).length], [['3:yazildi'], 2]);
+    });
+
+    test('araya SmartES\'te başka iş girip bittiyse tezgâh ondan sonra döner', async () => {
+      const k = await calisan();
+      const [id, bas] = [yeniId(), simdi + DK];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      await terminalBitir(k);
+      const araBitis = simdi + 3 * DK;
+      await oku([satir(k, k.smartes.no, id, 0, bas), satir(k, 'ORN-CORE-DISI', yeniId(), 0, simdi + DK, araBitis)]);
+      assert.deepEqual((await acikIs(k)).map((x) => [x.emir, x.baslama.getTime()]), [[k.smartes.emirId, araBitis]]);
     });
 
     test('mola, duruş, SmartES duruşu, okunmayan ya da biten satır tezgâhı geri vermez', async () => {

@@ -7,12 +7,19 @@ import * as s from './sorgular.ts';
 type Kullanim = Awaited<ReturnType<typeof smartesKullanimlari>>[number];
 type TezgahKodu = Kullanim & { kod: string };
 
-// Tek SmartES koduna onaylı eşlenmiş tezgâhlar. İki tezgâha eşlenmiş kod hangi tezgâhı anlattığı bilinmediğinden atlanır.
+// SmartES koduna onaylı eşlenmiş tezgâhlar. Bir kod iki tezgâha eşlenemez (smartes_esleme_kod_tekil).
 async function tezgahKodlari(db: Db, makineId: number | null): Promise<Map<number, string>> {
-  const eslemeler = await s.eslemeler(db, 'makine');
-  const sayi = new Map<string, number>();
-  for (const e of eslemeler) sayi.set(e.smartesKod, (sayi.get(e.smartesKod) ?? 0) + 1);
-  return new Map(eslemeler.filter((e) => sayi.get(e.smartesKod) === 1 && (makineId === null || e.tmiId === makineId)).map((e) => [e.tmiId, e.smartesKod]));
+  return new Map((await s.eslemeler(db, 'makine')).filter((e) => makineId === null || e.tmiId === makineId).map((e) => [e.tmiId, e.smartesKod]));
+}
+
+// Tur sürer, sonraki tur yeniden dener; aynı hata her turda yinelenirse SmartES akış günlüğünde günde bir satırla görünür.
+const GUNLUK_ARALIGI_MS = 24 * 3_600_000;
+async function yapilamadi(vt: Veritabani, ne: string, k: { makineId: number; isEmriId: number }, hata: Error, zaman: Date): Promise<void> {
+  const ileti = `İş ${ne} (makine ${String(k.makineId)}, iş emri ${String(k.isEmriId)}): ${hata.message}`.slice(0, 300);
+  await vt.tx(async (db) => {
+    if (await s.gunlukteVarMi(db, 'is-emri-durumu', ileti, new Date(zaman.getTime() - GUNLUK_ARALIGI_MS))) return;
+    await s.gunlukYaz(db, { akis: 'is-emri-durumu', yon: 'okuma', sonuc: 'hata', sayi: null, ileti }, zaman);
+  });
 }
 
 async function tutulanlar(db: Db, makineId: number | null): Promise<TezgahKodu[]> {
@@ -53,6 +60,7 @@ export async function tezgahBirakmaTuru(vt: Veritabani, zaman: Date): Promise<nu
   for (const { k, an } of await vt.tx(async (db) => birakilacaklar(db, await tutulanlar(db, null), zaman))) {
     const r = await vt.tx((db) => kayitNoktasi(db, () => birak(db, k, an, zaman)));
     if (r.tamam) birakilan += r.deger;
+    else await yapilamadi(vt, 'tezgâhtan ayrılamadı', k, r.hata, zaman);
   }
   return birakilan;
 }
@@ -86,7 +94,8 @@ export async function tezgahaDonusTuru(vt: Veritabani, zaman: Date, kapsamda: Ka
   for (const { k } of await vt.tx((db) => donecekler(db, null, zaman, kapsamda))) {
     const r = await vt.tx((db) => kayitNoktasi(db, () => smartesTezgahinaDon(db, k, async () =>
       (await donecekler(db, k.makineId, zaman, kapsamda)).find((x) => x.k.isEmriId === k.isEmriId)?.an ?? null)));
-    if (r.tamam && r.deger) donen += 1;
+    if (!r.tamam) await yapilamadi(vt, 'tezgâha dönemedi', k, r.hata, zaman);
+    else if (r.deger) donen += 1;
   }
   return donen;
 }
