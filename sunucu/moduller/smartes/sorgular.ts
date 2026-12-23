@@ -1252,7 +1252,7 @@ export async function onayKarariYaz(
 
 /* ---------------- Doğrudan sayım (4277) ---------------- */
 
-const DOGRUDAN_ACIK = "o.dogrudan AND o.durum IN ('bekliyor', 'hata')";
+export const DOGRUDAN_ACIK = "o.dogrudan AND o.durum IN ('bekliyor', 'hata')";
 
 // Yazılacak satırlar: SmartES satırı (iş emri durumu ya da red kaydı) başına yalnız en eski açık fark (sonraki farklar ondan önce yazılmaz).
 // Hiç denenmemişler ve yeniden denenecekler ayrı sınırla okunur (Risk k4); 24 saatten eski kalıcı hata saatte bir denenir. yeniden: bekleme
@@ -1936,13 +1936,6 @@ export async function tabanSatirlari(db: Db, smartesIdleri: readonly number[] | 
 export async function tabanYazildi(db: Db, smartesIdleri: readonly number[]): Promise<void> {
   if (smartesIdleri.length === 0) return;
   await db.sorgu(`UPDATE smartes_is_emri SET taban_yazilan = taban_uretilen WHERE smartes_id = ANY($1::bigint[]) AND taban_yazilan IS NULL`, [smartesIdleri]);
-}
-
-// 4679: tabanı emre yazılmış alınmış satırlar (açılış devri onarımının hesabı); taban null: henüz yazılmadı.
-export async function yazilmisTabanlar(db: Db): Promise<{ smartesId: number; taban: number | null }[]> {
-  const r = await db.sorgu<{ smartesId: string; taban: string | null }>(
-    `SELECT smartes_id::text AS "smartesId", taban_yazilan::text AS taban FROM smartes_is_emri WHERE durum = 'alindi' AND adim_id IS NOT NULL ORDER BY smartes_id`);
-  return r.map((x) => ({ smartesId: Number(x.smartesId), taban: x.taban === null ? null : Number(x.taban) }));
 }
 
 // 4531 D3c: alınmış satırların bağlı adımları; adımı silinmiş (deneme temizliği) satır bağ-koptu eksiğiyle görünür.

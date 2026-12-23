@@ -7,13 +7,14 @@ import {
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
-  acilisOnarimiCevabi, acilisOnarimiYazCevabi, acilisOnarimiYazGovdesi, gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
+  gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { devreyeListeCevabi, devreyeListeSorgusu, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeSorgusu } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
-import { acilisOnarimi, acilisOnarimiYaz } from './acilis-onarimi.ts';
-import { devreyeListesi, devreyeOnizlemesi } from './devreye-alma.ts';
+import {
+  devreyeKayitlariCevabi, devreyeListeCevabi, devreyeListeSorgusu, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeSayimCevabi, devreyeSorgusu, devreyeYazCevabi, devreyeYazGovdesi,
+} from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import { devreyeIzi, devreyeListesi, devreyeOnizlemesi, devreyeSayimlariDene, devreyeYaz } from './devreye-alma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -355,28 +356,6 @@ export const uclar = [
       return { sirada: r.sirada, atlanan: r.atlanan };
     },
   }),
-  // 4679: açılış devri onarımı; yetki Sistem Ayarları yazma, ayrıca yönetici rolü (4273 madde 4 kalıbı; öteki ayar yazan boş cevap alır).
-  uc({
-    yontem: 'GET',
-    yol: '/smartes/acilis-onarimi',
-    yetki: 'ayarlar.yaz',
-    cevap: acilisOnarimiCevabi,
-    isle: ({ db, kullanici }) => acilisOnarimi(db, kullanici),
-  }),
-  uc({
-    yontem: 'POST',
-    yol: '/smartes/acilis-onarimi/yaz',
-    yetki: 'ayarlar.yaz',
-    tekrarKorumali: true,
-    govde: acilisOnarimiYazGovdesi,
-    cevap: acilisOnarimiYazCevabi,
-    isle: async ({ db, govde, kullanici, denetimEki }) => {
-      const r = await acilisOnarimiYaz(db, kullanici, govde);
-      denetimEki([{ olay: 'SmartES açılış devri onarımı yazıldı', uretimEmriId: r.uretimEmriId, emirNo: r.emirNo, isEmriId: govde.isEmriId, opNo: r.opNo, adet: r.yazilan }]);
-      return { yazilan: r.yazilan };
-    },
-  }),
-  // 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi; yetki açılış devri onarımıyla aynı, ayrıca yönetici rolü.
   uc({
     yontem: 'GET',
     yol: '/smartes/devreye-alma',
@@ -392,7 +371,38 @@ export const uclar = [
     parametre: devreyeParametresi,
     sorgu: devreyeSorgusu,
     cevap: devreyeOnizlemesiCevabi,
-    isle: ({ db, kullanici, parametre, sorgu }) => devreyeOnizlemesi(db, kullanici, parametre.uretimEmriId, sorgu.farklar),
+    isle: ({ db, kullanici, parametre, sorgu }) => devreyeOnizlemesi(db, kullanici, parametre.uretimEmriId, sorgu),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/yaz',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeParametresi,
+    govde: devreyeYazGovdesi,
+    cevap: devreyeYazCevabi,
+    isle: async ({ db, govde, kullanici, parametre, denetimEki }) => {
+      const r = await devreyeYaz(db, kullanici, parametre.uretimEmriId, govde);
+      denetimEki([{ olay: 'SmartES emri devreye alındı', uretimEmriId: parametre.uretimEmriId, emirNo: r.emirNo, devreyeAlmaId: r.id, satirSayisi: r.satirSayisi }]);
+      return { id: r.id };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/devreye-alma/:uretimEmriId/sayimlari-dene',
+    yetki: 'ayarlar.yaz',
+    tekrarKorumali: true,
+    parametre: devreyeParametresi,
+    cevap: devreyeSayimCevabi,
+    isle: ({ db, kullanici, parametre }) => devreyeSayimlariDene(db, kullanici, parametre.uretimEmriId, new Date()),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devreye-alma/:uretimEmriId/kayitlar',
+    yetki: { biri: ADIMLI_OKUMA_ISLEMLERI },
+    parametre: devreyeParametresi,
+    cevap: devreyeKayitlariCevabi,
+    isle: ({ db, parametre }) => devreyeIzi(db, parametre.uretimEmriId),
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.
   uc({

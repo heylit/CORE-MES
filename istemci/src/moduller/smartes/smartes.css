@@ -277,3 +277,10 @@
 
 /* 4760: fark seçimi; işaret ve adet kutusu yan yana, dar yerde alt alta. */
 .tc-da-secim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
+.tc-da-yer { width: 100%; min-width: 16ch; }
+.tc-da-not { min-width: 16ch; }
+.tc-da-soru { display: flex; flex-direction: column; gap: var(--b-2); margin: var(--b-3) 0 0; padding: 0; border: 0; min-width: 0; }
+.tc-da-soru legend { padding: 0; margin-block-end: var(--b-2); font-weight: 600; }
+.tc-da-soru label { display: flex; align-items: flex-start; gap: var(--b-2); }
+.tc-da-yaz { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); }
+.tc-da-ozet { margin: 0; padding-inline-start: var(--b-4); }

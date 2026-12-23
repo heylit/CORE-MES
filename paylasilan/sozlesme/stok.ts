@@ -2088,6 +2088,10 @@ export type RezerveKaldirKomutu = z.output<typeof rezerveKaldirGovdesi>;
 // sayım ve depolar arası (Logo ambarı farklı) taşıma fişi komut başına tek fiştir. Logo durumu Logo modülündedir; stok onu çözücüyle okur.
 export const MALZEME_FISI_TURLERI = ['sarf', 'uretim_girisi', 'fire', 'sayim_fazlasi', 'sayim_eksigi', 'ambar'] as const;
 export type MalzemeFisiTuru = (typeof MALZEME_FISI_TURLERI)[number];
+// 4760: SmartES devreye almasının kendi fişleri: düşülen hammadde, depoya giren bitmiş parça, ara parça. Emrin olağan fişine karışmaz,
+// Belgeler listesine ve Logo'ya giden değişiklik akışına girmez; yalnız emrin Fişler sekmesinde görünür.
+export const DEVREYE_FISI_TURLERI = ['devreye_sarf', 'devreye_giris', 'devreye_ara'] as const;
+export type DevreyeFisiTuru = (typeof DEVREYE_FISI_TURLERI)[number];
 export const EMIR_FISI_TURLERI = ['sarf', 'uretim_girisi', 'fire'] as const satisfies readonly MalzemeFisiTuru[];
 // Malzeme fişleri listesinde mal kabul belgesi de görünür (515 a); Logo'ya gitmez, irsaliye Logo'da kesilip mal kabulle eşlenir (K7).
 // Liste türü bu yüzden fiş türünden ayrıdır: Logo'ya giden fiş türleri (MalzemeFisiTuru) değişmez.
@@ -2175,7 +2179,8 @@ export type MalzemeFisiAyrintiCevabi = z.output<typeof malzemeFisiAyrintiCevabi>
 // Emrin sayfasındaki "Fişler": tür başına kart ve emrin bütün stok hareketleri tek listede. Yalnız okuma; fiyat taşımaz. Ambar transferi ve
 // teslim emre bağlı hareketlerden gelir; emre bağlanmayan transfer görünmez. "Hareket fişi" ayrı belge değildir, bu listedir.
 // Rezerve (3179 a) fiş değil ayırma kaydıdır (ayır / kaldır, nedeniyle): stok miktarı değişmez, Logo'ya gitmez.
-export const EMIR_FIS_KARTLARI = ['uretim_girisi', 'fire', 'sarf', 'ambar', 'teslim', 'rezerve'] as const;
+// 4760: devreye alma fişleri tek kartta toplanır; kart yalnız devreye alınmış emirde gelir.
+export const EMIR_FIS_KARTLARI = ['uretim_girisi', 'fire', 'sarf', 'ambar', 'teslim', 'rezerve', 'devreye'] as const;
 export type EmirFisKarti = (typeof EMIR_FIS_KARTLARI)[number];
 // Hareketi yazan: terminal, Stok Merkezi'nden elle ya da başka bir akış (fason, sevk, kalite, CNC, emir). SmartES kaynak işi (3173) gelince eklenir.
 export const HAREKET_YAZANLARI = ['terminal', 'elle', 'fason', 'sevk', 'kalite', 'cnc', 'emir'] as const;

@@ -50,6 +50,22 @@ describe('Emrin fişleri (3175)', () => {
     expect(screen.queryByRole('button', { name: /MRP/ })).toBeNull();
   });
 
+  it('devreye alma kartı ve süzgeci yalnız devreye alınmış emirde; satırlarına süzülür (4760)', async () => {
+    const dolu = cevap(true);
+    const devreye: EmirFisleriCevabi['hareketler'][number] = { ...hareket(9, 'sarf', 'elle', '7'), tur: 'devreye', belgeNo: 'DS-000009' };
+    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, { kartlar: [...dolu.kartlar, kart('devreye', { no: 'DS-000009', belgeSayisi: 1, satirSayisi: 1 })], hareketler: [...dolu.hareketler, devreye] }) });
+    ac(ekran(false), '/e/3');
+    fireEvent.click(await screen.findByRole('button', { name: /Devreye alma.*DS-000009/ }));
+    const tablo = screen.getByRole('table', { name: 'ORN-E1 malzeme hareketleri' });
+    expect(within(tablo).getAllByRole('row')).toHaveLength(2);
+    expect(within(tablo).getByText('DS-000009')).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, dolu) });
+    ac(ekran(false), '/e/3');
+    await screen.findByRole('button', { name: /Sarf.*SR-000101/ });
+    expect(screen.queryByText('Devreye alma')).toBeNull();
+  });
+
   it('dolu kart fiş no, satır ve toplam yazar; karta dokununca liste o türe süzülür; kaynak sunucudan', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/uretim-emirleri/3/fisler': () => json(200, cevap(true)) });
     ac(ekran(false), '/e/3');
