@@ -17,6 +17,7 @@ import { emirArsiveAl, emirBaslat, emirBitir, emirSayim, operatorTerminaliyle, s
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { hareketYaz } from './sorgular.ts';
+import { ilerleyinceEksiyiKapat } from './servis/eksi-kapat.ts';
 import { hareket } from './servis/ortak.ts';
 import { DEFTER_FARKI_SECIMI } from './sorgular/ortak/sorgular.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, emirBirlestiYansit, isMalzemesiIste, sepetSatiriniBul, teslimGonder, uretimGirdiUyarisi } from './servis.ts';
@@ -1571,6 +1572,32 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
     await denge();
   });
 
+  test('4748 D1b: elle yazılan (iş emirsiz) lotsuz sarfa dokunulmaz; onun kadarı açık kalır', async () => {
+    const { x, t } = await yoldaSay(SON30);
+    await op30Say(x, { tur: 'saglam', adet: 2 });
+    const elle = await o().vt.tx(async (db) => {
+      const id = await hareketYaz(db, hareket({
+        tur: 'cikis', malzemeId: hm, miktar: '1', kisiId: kisiler.get('operator')!, uretimEmriId: x.id, kaynakKonumId: freze.konum, kaynakStatuId: statu.get(20)!, kaynakKaliteDurumu: 'serbest', cikisNedeni: 'uretime_sarf' }));
+      await db.sorgu('DELETE FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NULL AND statu_id = $3 AND miktar = 1', [hm, freze.konum, statu.get(20)]);
+      return id;
+    });
+    await teslimAlindi(t, 3);
+    assert.deepEqual(await hepsi(x), { girdi: [1, -1], urun: [0, 0], cikis: [['uretime_sarf', 30, 'lotlu', 2]] });
+    assert.equal(await o().vt.tek('SELECT 1 FROM stok_hareketi WHERE geri_alinan_id = $1', [elle]), null);
+    await denge();
+  });
+
+  test('4748 D1b: kapanma denemesinin kısa kilit beklemesi, işin sonraki yazmalarına kalmaz', async () => {
+    const { x } = await yoldaSay(SON30);
+    const [once, sonra] = await o().vt.tx(async (db) => {
+      const sure = async () => (await db.tek<{ s: string }>("SELECT current_setting('lock_timeout') AS s"))!.s;
+      const ilk = await sure();
+      await ilerleyinceEksiyiKapat(db, kisiler.get('operator')!, x.id, hm);
+      return [ilk, await sure()];
+    });
+    assert.equal(sonra, once);
+  });
+
   test('4748 D1b: çıkışın kendisi de eksiyse ürünü henüz gelmemiştir; ilk teslimle kapanmaz, hareketine dokunulmaz', async () => {
     const { x, t } = await yoldaSay(SON30);
     // Ürün depoya alınır, oradan yola çıkar; frezede OP 30 sayılınca ürün de eksiye düşer.
@@ -1729,8 +1756,8 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
     });
   }
 
-  test('4748 D1b: istasyonda yalnız öteki emrin parçası kaldıysa eksi kapanmaz; emrinkinden kalan kadar kapanır', async () => {
-    for (const [cikan, kalir] of [[3, 3], [1, 1]] as const) {
+  test('4748 D1b: istasyonda yalnız öteki emrin parçası kaldıysa eksi kapanmaz; emrinkinden kalan kadar kapanır; öteki emir kapalıysa parçası sayılmaz', async () => {
+    for (const [cikan, kalir, kapali] of [[3, 3, false], [1, 1, false], [3, 1, true]] as const) {
       const { x, y, t } = await yoldaSay({ ...SON30, yBaskaMakinede: true });
       const u = await urunuYolla(x, 3);
       await teslimAlindi(t, 3);
@@ -1746,8 +1773,9 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'ilerlemis', 'sonradan', 
         }
       });
       assert.deepEqual(await yerde(freze.konum), [5 - cikan, -3]);
+      if (kapali) await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = COALESCE(baslama, now()), bitis = now(), saglam_adet = 2 WHERE id = $1", [y.id]);
       await teslimAlindi(u, 3);
-      assert.deepEqual([await yerde(freze.konum), await urunu(depo.konum)], [[2, -kalir], [3 - kalir, kalir]]);
+      assert.deepEqual([await yerde(freze.konum), await urunu(depo.konum)], [[5 - cikan - (3 - kalir), -kalir], [3 - kalir, kalir]]);
       await denge();
     }
   });
