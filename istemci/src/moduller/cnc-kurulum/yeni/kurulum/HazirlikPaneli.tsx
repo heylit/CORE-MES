@@ -130,7 +130,7 @@ function Ozet() {
           const dn = prIsDone(st), lv = st.T ? prToolEval(st.T).lvl : 'ok';
           return (
             <button type="button" key={st.key} className={`${i === PR.at ? 'on ' : ''}${dn ? 'dn' : ''}`} onClick={() => { prGo(i); }}>
-              <i className={dn ? lv : 'wait'}>{dn ? LVL_IC[lv] : '○'}</i><span>{st.T ? `T${String(st.T)}` : prGroup(st.g).t}</span><b>{v}</b>
+              <i className={dn ? lv : 'wait'}>{dn ? LVL_IC[lv] : '○'}</i><span>{st.T ? `T${String(st.T)}` : prGroup(st.g).t}</span><b title={v}>{v}</b>
             </button>
           );
         })}

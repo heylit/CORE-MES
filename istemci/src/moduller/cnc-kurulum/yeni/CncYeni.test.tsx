@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -158,4 +158,50 @@ describe('CncYeni', () => {
     ac('/cnc-kurulum/yeni/ana-sayfa');
     expect(await screen.findByText('Bu bölümü görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
   }, 20000);
+
+  describe('4957: farede hiç dokunmadan verilen seçim kaydolur', () => {
+    const SECIM = 'cnc-kurulum-motoru.secim';
+    const EMIR: KayitlarCevabi['kayitlar'][number] = {
+      anahtar: 'cnc-kurulum-motoru.emir', bicim: 'json', surum: 2,
+      deger: { id: 7, uretimEmriId: 3, emirNo: 'UE-ORN-1', opNo: 10, ad: 'Frezeleme', parcaNo: 'ORN-P1', parcaAd: 'Ornek parca', adet: 5, istasyon: 'Ornek' },
+    };
+    // Görünüm parçası istenince yüklenir; ilk yükleme testin süresinden yemesin.
+    beforeAll(async () => { await import('./kurulum/index.tsx'); }, 60000);
+    const kurulumAc = async (yazabilir = true): Promise<string[]> => {
+      const istekler = sunucuKur(YONETICI, [EMIR], { yazabilir, hazirlikOnaylayabilir: false });
+      ac('/cnc-kurulum/yeni/kurulum');
+      await screen.findByRole('button', { name: 'Yazdır' }, { timeout: 10000 });
+      return istekler;
+    };
+    const bekle = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+    const yazmalar = (istekler: string[]) => istekler.filter((i) => !i.startsWith('GET'));
+    const secimGovdesi = () => vi.mocked(fetch).mock.calls.map(([, s]) => (typeof s?.body === 'string' ? JSON.parse(s.body) as { anahtar?: string; deger?: unknown } : {}))
+      .filter((g) => g.anahtar === SECIM).at(-1)?.deger;
+
+    it('odak sayfa gövdesindeyken Enter ile geçilen adımların işareti gönderilir', async () => {
+      await kurulumAc();
+      for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'Enter' });
+      await vi.waitFor(() => { expect(secimGovdesi()).toEqual({ adimlar: { machine: true, material: true, fixture: true } }); }, { timeout: 5000 });
+    }, 20000);
+
+    it('tekerlekle geçilen adımın işareti gönderilir', async () => {
+      await kurulumAc();
+      fireEvent.wheel(document.querySelector('.tc-ck-sahne')!, { deltaY: 120 });
+      await vi.waitFor(() => { expect(secimGovdesi()).toBeTruthy(); }, { timeout: 5000 });
+    }, 20000);
+
+    it('görünümün işlemediği tuş (Tab, Shift) ve yalnız bakmak kayıt yazmaz', async () => {
+      const istekler = await kurulumAc();
+      for (const key of ['Tab', 'Shift', 'q']) fireEvent.keyDown(document.body, { key });
+      await bekle(1200);
+      expect(yazmalar(istekler)).toEqual([]);
+    }, 20000);
+
+    it('yazma işlemi olmayan kişide tuş kayıt yazmaz', async () => {
+      const istekler = await kurulumAc(false);
+      for (let i = 0; i < 3; i++) fireEvent.keyDown(document.body, { key: 'Enter' });
+      await bekle(1200);
+      expect(yazmalar(istekler)).toEqual([]);
+    }, 20000);
+  });
 });
