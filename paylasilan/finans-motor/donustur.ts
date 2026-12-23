@@ -171,6 +171,7 @@ export function durumKur(V: HazirVeri<FirmaCekirdegi>, motor: FinansMotoru): Mot
     const temel = {
       type: b.yon, cat: kategoriAdi(b.kategori), party: firmaEtiketi(V, b.firmaId) || kategoriAdi(b.kategori), kdv, due: b.vade, date: b.belgeTarihi, np: b.tur === 'acilis',
       desc: belgeAciklamasi(V, b),
+      ...(b.tur === 'iade' ? { iadeCat: kategoriAdi(V.belgeById.get(b.iadeBelgeId ?? 0)?.kategori ?? b.kategori) } : {}),
       _belgeId: b.id, paraBirimi: b.paraBirimi,
     };
     // Belge tek KDV kuralıyla kuruşa yazılıdır (kdv.ts); parçalar net ve KDV'yi tam bölüşür, toplamları belgeninkinden sapmaz.

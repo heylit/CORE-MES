@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { gelirTablosu } from '../raporlar/hesap.ts';
+import { belge, odeme, ornekHamVeri } from '../ornek-ham-veri.ts';
 import { PNL_GIDER, sum } from '../motor.ts';
 import { finansKur } from './test-yardim.tsx';
 import {
@@ -78,6 +80,102 @@ describe('bütçe', () => {
       { kategori: 'mal_alimi', baslangicAyi: '2026-10-01', aylikTutar: 0 },
       { kategori: 'kira', baslangicAyi: '2026-10-01', aylikTutar: 1000 },
     ]);
+  });
+});
+
+// 4936: satış yalnız ürün satışı ve hizmet geliridir; iade kendi ayından ve asıl faturanın kaleminden düşer.
+describe('bütçede satış ve iade ayrımı', () => {
+  type B = Parameters<typeof belge>[0];
+  const EKIM = { belgeTarihi: '2026-10-05', vade: '2026-11-05' };
+  const tutarli = (net: number, ek: Omit<B, 'id'> = {}): Omit<B, 'id'> => ({
+    ...EKIM, tutar: `${net}.00`, kdvTutari: `${net / 5}.00`, toplam: `${net * 1.2}.00`, toplamTl: `${net * 1.2}.00`, kalan: `${net * 1.2}.00`, ...ek,
+  });
+  const kur = (belgeler: B[], ek: Partial<ReturnType<typeof ornekHamVeri>> = {}) =>
+    finansKur({ ...ornekHamVeri(), odemeler: [], dagitimlar: [], mahsuplar: [], cekler: [], ...ek, belgeler: belgeler.map((b) => belge(b)) }).motor;
+  const satisOf = (belgeler: B[], ay = '2026-10', ek: Partial<ReturnType<typeof ornekHamVeri>> = {}) => butceTablosu(kur(belgeler, ek), ay).satis;
+  const kalem = (m: ReturnType<typeof kur>, k: string, ay = '2026-10') => butceTablosu(m, ay).satirlar.find((s) => s.kalem === k)!;
+  const SATIS: B = { id: 1, ...tutarli(1000) };
+  const ALIS: B = { id: 10, ...tutarli(400, { yon: 'gider', kategori: 'mal_alimi', firmaId: 2 }) };
+  const satisIadesi = (id: number, net: number, ek: Omit<B, 'id'> = {}): B => ({ id, ...tutarli(net, { yon: 'gider', tur: 'iade', kategori: 'satis_iadesi', iadeBelgeId: 1, ...ek }) });
+  const alisIadesi = (id: number, net: number, ek: Omit<B, 'id'> = {}): B => ({ id, ...tutarli(net, { tur: 'iade', kategori: 'alis_iadesi', iadeBelgeId: 10, firmaId: 2, ...ek }) });
+
+  it.each<[string, B[], number]>([
+    ['ürün satışı', [SATIS], 1000],
+    ['hizmet geliri de satıştır', [SATIS, { id: 2, ...tutarli(500, { kategori: 'hizmet_geliri' }) }], 1500],
+    ['açılış bakiyesi satış değildir', [SATIS, { id: 2, ...tutarli(400, { tur: 'acilis' }) }], 1000],
+    ['alış iadesi satış değildir', [SATIS, ALIS, alisIadesi(2, 50)], 1000],
+    ['diğer gelir satış değildir', [SATIS, { id: 2, ...tutarli(70, { kategori: 'diger_gelir' }) }], 1000],
+    ['kur farkı geliri satış değildir', [SATIS, { id: 2, ...tutarli(30, { kategori: 'kur_farki_geliri' }) }], 1000],
+    ['satış iadesi düşer', [SATIS, satisIadesi(2, 100)], 900],
+    ['aynı faturaya iki iade: ikisi de düşer', [SATIS, satisIadesi(2, 100), satisIadesi(3, 200)], 700],
+    ['kapanmış iade bir kez düşer', [SATIS, satisIadesi(2, 100, { durum: 'kapandi' })], 900],
+    ['iptal edilen iade düşmez', [SATIS, satisIadesi(2, 100, { durum: 'iptal' })], 1000],
+    ['diğer gelirin iadesi satıştan düşmez', [{ ...SATIS, kategori: 'diger_gelir' }, { id: 5, ...tutarli(2000) }, satisIadesi(2, 100)], 2000],
+    ['dövizli fatura ve başka kurdan iadesi kendi kuruyla', [
+      { id: 1, ...tutarli(100, { paraBirimi: 'EUR', kur: '40', toplamTl: '4800.00' }) },
+      satisIadesi(2, 10, { paraBirimi: 'EUR', kur: '42', toplamTl: '504.00' }),
+    ], 3580],
+    ['tevkifatlı fatura ve iadesi: net tutar', [
+      { ...SATIS, tevkifatPay: 5, tevkifatPayda: 10, tevkifatTutari: '100.00', toplam: '1100.00', toplamTl: '1100.00', kalan: '1100.00' },
+      satisIadesi(2, 100, { tevkifatPay: 5, tevkifatPayda: 10, tevkifatTutari: '10.00', toplam: '110.00', toplamTl: '110.00', kalan: '110.00' }),
+    ], 900],
+  ])('%s', (_ad, belgeler, beklenen) => { expect(satisOf(belgeler)).toBeCloseTo(beklenen, 2); });
+
+  it('müşteri avansı satış değildir', () => {
+    expect(satisOf([SATIS], '2026-10', { odemeler: [odeme({ id: 1, tarih: '2026-10-06', tutar: '300.00', tutarTl: '300.00', dagitilan: '0.00', kalan: '300.00' })] })).toBe(1000);
+  });
+
+  it('kısmi ödenen fatura parçalansa da satış belgenin netidir', () => {
+    const m = kur([{ ...SATIS, kapanan: '600.00', kalan: '600.00' }], {
+      odemeler: [odeme({ id: 1, tarih: '2026-10-06' })],
+      dagitimlar: [{ id: 1, odemeId: 1, belgeId: 1, belgeTutari: '600.00', odemeTutari: '600.00', caprazKur: '1', kurFarkiTl: '0', tarih: '2026-10-06', iptal: false }],
+    });
+    expect(m.durum.tx).toHaveLength(2);
+    expect(butceTablosu(m, '2026-10').satis).toBeCloseTo(1000, 2);
+  });
+
+  it('iade kendi ayından düşer: satış eksiye iner, asıl ay değişmez', () => {
+    const b = [{ ...SATIS, belgeTarihi: '2026-09-10' }, satisIadesi(2, 100)];
+    expect(satisOf(b, '2026-09')).toBeCloseTo(1000, 2);
+    expect(satisOf(b, '2026-10')).toBeCloseTo(-100, 2);
+  });
+
+  it('alış iadesi asıl faturanın kaleminden düşer; kira iadesi kiradan', () => {
+    const m = kur([ALIS, alisIadesi(2, 50), { id: 11, ...tutarli(300, { yon: 'gider', kategori: 'kira', firmaId: 2 }) }, alisIadesi(12, 40, { iadeBelgeId: 11 })]);
+    expect(kalem(m, 'Mal / hammadde alımı')).toMatchObject({ gercek: 350, yilOrt: 35 });
+    expect(kalem(m, 'Kira').gercek).toBeCloseTo(260, 2);
+    expect(butceTablosu(m, '2026-10').toplamGercek).toBeCloseTo(610, 2);
+  });
+
+  it('sonraki ayda ve başka yıldaki faturaya gelen alış iadesi kendi ayının kalemini düşürür; durum plan dahilinde', () => {
+    const m = kur([{ ...ALIS, belgeTarihi: '2025-12-10' }, alisIadesi(2, 50)]);
+    expect(kalem(m, 'Mal / hammadde alımı')).toMatchObject({ gercek: -50, yilOrt: -5 });
+    const kira = kur([{ ...ALIS, kategori: 'kira', belgeTarihi: '2026-09-10' }, alisIadesi(2, 50)]);
+    expect(kalem(kira, 'Kira')).toMatchObject({ gercek: -50, kalan: 8050, durum: 'plan' });
+    expect(kalem(kira, 'Kira', '2026-09').gercek).toBeCloseTo(400, 2);
+  });
+
+  it('son 6 ay ortalaması iadeyi düşer; sıfır ya da eksi kalem doldurulmaz', () => {
+    const eylul = { belgeTarihi: '2026-09-10' };
+    const doldur = (iade: number) => altiAyKomutlari(kur([{ id: 10, ...tutarli(60000, { yon: 'gider', kategori: 'mal_alimi', firmaId: 2, ...eylul }) }, alisIadesi(2, iade, eylul)])).map((k) => (k.govde as { aylikTutar: number }).aylikTutar);
+    expect(doldur(24000)).toEqual([6000]);
+    expect(doldur(60000)).toEqual([]);
+  });
+
+  it('gelir tablosu, net kâr ve gider anomalisi iadeyi eskisi gibi ayrı satırda gösterir', () => {
+    const m = kur([{ ...SATIS, belgeTarihi: '2026-09-10' }, { ...ALIS, belgeTarihi: '2026-09-10' }, satisIadesi(2, 100, { belgeTarihi: '2026-09-12' }), alisIadesi(3, 50, { belgeTarihi: '2026-09-12' })], { amortisman: [] });
+    const eylul = m.completeMonths(1)[0]!;
+    expect(eylul).toMatchObject({ gelir: 1050, gider: 500, net: 550, byCat: { 'Mal / hammadde alımı': 400, 'Satış iadesi': 100 } });
+    const G = gelirTablosu(m, 3);
+    expect(G.gelirler.map((s) => s.ad)).toEqual(['Ürün satışı', 'Alış iadesi']);
+    expect(sum(G.gider, (g) => g.tutar)).toBeCloseTo(500, 2);
+  });
+
+  it('bütçe aşımı bulgusu iadesi düşülmüş gidere bakar', () => {
+    const eylul = { belgeTarihi: '2026-09-10' };
+    const asim = (iade: B[]) => kur([{ id: 10, ...tutarli(12000, { yon: 'gider', kategori: 'kira', firmaId: 2, ...eylul }) }, ...iade]).runAnalysis().findings.some((f) => f.id === 'budget');
+    expect(asim([])).toBe(true);
+    expect(asim([alisIadesi(2, 4000, eylul)])).toBe(false);
   });
 });
 

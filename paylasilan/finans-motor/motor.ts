@@ -25,6 +25,8 @@ export interface Islem {
   // Açılış bakiyesi ya da avans: kâr/zarara ve KDV'ye girmez.
   np?: boolean;
   recId?: string;
+  // İade kaydında asıl faturanın kategorisi; iade o kategoriden düşer.
+  iadeCat?: string;
   desc?: string;
   _belgeId?: number;
   _odemeId?: number;
@@ -196,9 +198,9 @@ function randn(r: () => number): number {
 }
 
 /* ---------- Kategoriler ve sektör eşikleri ---------- */
-export interface Kategori { k: string; supplier?: boolean; variable?: boolean; cogs?: boolean; pnl?: boolean }
+export interface Kategori { k: string; satis?: boolean; supplier?: boolean; variable?: boolean; cogs?: boolean; pnl?: boolean }
 export const CATS: Record<IslemTuru, Kategori[]> = {
-  gelir: [{ k: 'Ürün satışı' }, { k: 'Hizmet geliri' }, { k: 'Diğer gelir' }, { k: 'Kur farkı geliri' }],
+  gelir: [{ k: 'Ürün satışı', satis: true }, { k: 'Hizmet geliri', satis: true }, { k: 'Diğer gelir' }, { k: 'Kur farkı geliri' }],
   gider: [
     { k: 'Mal / hammadde alımı', supplier: true, variable: true, cogs: true },
     { k: 'Personel (net maaş)' }, { k: 'SGK & stopaj' },
@@ -211,6 +213,17 @@ export const CATS: Record<IslemTuru, Kategori[]> = {
 export const catInfo = (type: string, k: string): Partial<Kategori> => (CATS[type as IslemTuru] ?? []).find((c) => c.k === k) ?? {};
 export const isPnl = (t: Islem): boolean => !t.np && (t.type === 'gelir' || catInfo('gider', t.cat).pnl !== false);
 export const real = (t: Islem): boolean => !t.np;
+// Satış ve iade ayrımının tek yeri: satış faturası +1, satışın iadesi -1; avans, açılış, alış iadesi, diğer gelir ve kur farkı 0.
+export function satisPayi(t: Islem): 1 | 0 | -1 {
+  if (t.np) return 0;
+  if (t.iadeCat === undefined) return t.type === 'gelir' && catInfo('gelir', t.cat).satis ? 1 : 0;
+  return t.type === 'gider' && catInfo('gelir', t.iadeCat).satis ? -1 : 0;
+}
+// Kaydın gider kalemi ve yönü: alış iadesi, iade edilen faturanın kaleminden düşer. Satış iadesi gider kalemi değildir.
+export function giderPayi(t: Islem): { kalem: string; pay: 1 | -1 } | null {
+  if (t.iadeCat !== undefined) return t.type === 'gelir' && !t.np && catInfo('gider', t.iadeCat).pnl !== false ? { kalem: t.iadeCat, pay: -1 } : null;
+  return t.type === 'gider' && isPnl(t) ? { kalem: t.cat, pay: 1 } : null;
+}
 export const kdvTutariTl = (t: Islem): number => t.kdvTl ?? t.amount * (t.kdv || 0) / 100;
 export const gross = (t: Islem): number => t.amount + kdvTutariTl(t);
 export const PNL_GIDER = CATS.gider.filter((c) => c.pnl !== false).map((c) => c.k);
@@ -362,7 +375,11 @@ export interface MusteriOzeti {
   maxOverdue: number; bounced: number; bouncedAmt: number; chequeBal: number;
   avgDelay: number | null; lateShare: number | null; term: number | null; share: number; score: number; grade: string; delays: number[];
 }
-export interface AySatiri { ym: string; gelir: number; gider: number; cogs: number; faiz: number; cashIn: number; cashOut: number; byCat: Record<string, number>; amort?: number; net: number }
+// `gelir`, `gider` ve `byCat` gelir tablosunundur: iadeler ayrı satırdır. `satis` ve `kalem` iadesi düşülmüş tutardır.
+export interface AySatiri {
+  ym: string; gelir: number; gider: number; cogs: number; faiz: number; cashIn: number; cashOut: number; byCat: Record<string, number>; amort?: number; net: number;
+  satis: number; kalem: Record<string, number>;
+}
 export interface OranSatiri { id: EsikAdi; k: string; v: number | null; f: (v: number) => string; t: [number, number]; what: string; todo: string; sc: number | null; s: Derece }
 export type Bant = Record<'p5' | 'p10' | 'p25' | 'p50' | 'p75' | 'p90' | 'p95', number>;
 export interface Bulgu {
@@ -407,7 +424,7 @@ export function finansMotoru(baslangic?: string) {
   function monthly(n = 12, endYm = TODAY.slice(0, 7)): AySatiri[] {
     const months: string[] = [];
     for (let i = n - 1; i >= 0; i--) months.push(ymAdd(endYm, -i));
-    const rows: AySatiri[] = months.map((ym) => ({ ym, gelir: 0, gider: 0, cogs: 0, faiz: 0, cashIn: 0, cashOut: 0, byCat: {}, net: 0 }));
+    const rows: AySatiri[] = months.map((ym) => ({ ym, gelir: 0, gider: 0, cogs: 0, faiz: 0, cashIn: 0, cashOut: 0, byCat: {}, net: 0, satis: 0, kalem: {} }));
     const idx: Record<string, number> = Object.fromEntries(rows.map((r, i) => [r.ym, i]));
     for (const t of state.tx) {
       const i = idx[t.date.slice(0, 7)];
@@ -415,6 +432,9 @@ export function finansMotoru(baslangic?: string) {
         const r = rows[i]!;
         if (t.type === 'gelir') r.gelir += t.amount;
         else { r.gider += t.amount; r.byCat[t.cat] = (r.byCat[t.cat] || 0) + t.amount; if (catInfo('gider', t.cat).cogs) r.cogs += t.amount; if (t.cat === 'Finansman (faiz)') r.faiz += t.amount; }
+        r.satis += satisPayi(t) * t.amount;
+        const g = giderPayi(t);
+        if (g) r.kalem[g.kalem] = (r.kalem[g.kalem] ?? 0) + g.pay * t.amount;
       }
       if (t.status === 'odendi' && t.paidDate) { const j = idx[t.paidDate.slice(0, 7)]; if (j !== undefined) { if (t.type === 'gelir') rows[j]!.cashIn += gross(t); else rows[j]!.cashOut += gross(t); } }
     }
@@ -961,7 +981,7 @@ export function finansMotoru(baslangic?: string) {
     // Bütçe ve anomaliler
     const last = cm[11]!;
     const over: [string, number][] = [];
-    for (const [k, b] of Object.entries(state.budget)) if (b > 0 && (last.byCat[k] || 0) > b * 1.1) over.push([k, last.byCat[k]! - b]);
+    for (const [k, b] of Object.entries(state.budget)) if (b > 0 && (last.kalem[k] ?? 0) > b * 1.1) over.push([k, last.kalem[k]! - b]);
     if (over.length) add('budget', 1, 'Gider', `${ymLong(last.ym)} ayında ${over.length} kalem bütçeyi %10'dan fazla aştı`, over.map(([k, v]) => `${k}: +${fmt(v)}`).join(', ') + '.', sum(over, (o) => o[1]), ['Aşımların kalıcı mı tek seferlik mi olduğunu not edin; kalıcıysa bütçeyi güncelleyin.'], 'butce', 'anom');
     for (const x of an) {
       if (x.kind === 'ay') {
