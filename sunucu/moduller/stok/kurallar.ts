@@ -1212,12 +1212,21 @@ export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: numbe
 // satırlardan karşılanır; kapanmış emrin artığı bir emrin kendi parçasının yerine geçmez. İki geçişte de satırlar verilen sırayla (en eski
 // giriş önce), emirler küçük kimliktendir. Bir satıra düşen paylar satırın miktarını, bir emrin payları rezervini aşmaz; aynı rezerv iki
 // konumda iki kez görünmez (Risk U1). Döner: satır kimliği -> emir payları (binde).
+// 4822: teslim alınmadan sayılan parça (`eksi`: emrin duran açık eksisi) ayrılandan düşmüştür ama ürettiği satırda durur. Pay o kadar büyür;
+// emrin satırlardaki kendi netini aşan kısmı büyütmez (üretilmeden sayılan) ve yalnız kendi satırlarından alınır, öteki satırlara geçmez.
 export interface EmirPayi { uretimEmriId: number; miktar: bigint }
 export function emirsizStatuPaylari(
-  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly EmirPayi[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
+  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
   const satirKalani = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
-  const emirler = [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => ({ id: r.uretimEmriId, kalan: r.miktar }));
+  const kendisi = (satirId: number, emir: number): bigint => kendi.get(satirId)?.find((k) => k.uretimEmriId === emir)?.miktar ?? 0n;
+  const emirler = [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => {
+    const ayrilan = r.miktar > 0n ? r.miktar : 0n;
+    const sahipsizi = satirlar.reduce((t, x) => { const m = x.miktar > 0n ? kendisi(x.id, r.uretimEmriId) : 0n; return m > 0n ? t + m : t; }, 0n) - ayrilan;
+    const eksi = r.eksi ?? 0n;
+    const ek = eksi < sahipsizi ? eksi : sahipsizi;
+    return { id: r.uretimEmriId, ayrilan, kalan: ayrilan + (ek > 0n ? ek : 0n) };
+  });
   const paylar = satirlar.map(() => new Map<number, bigint>());
   const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }) => bigint): void => {
     for (const e of emirler) {
@@ -1230,7 +1239,8 @@ export function emirsizStatuPaylari(
       }
     }
   };
-  dagit((satirId, e) => kendi.get(satirId)?.find((k) => k.uretimEmriId === e.id)?.miktar ?? 0n);
+  dagit((satirId, e) => kendisi(satirId, e.id));
+  for (const e of emirler) if (e.kalan > e.ayrilan) e.kalan = e.ayrilan;
   dagit((_, e) => e.kalan);
   return new Map(satirlar.flatMap((x, i) => (paylar[i]!.size === 0 ? []
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
@@ -1267,13 +1277,10 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
-// 1555 a: iş malzemeleri listesinde adımın kalan adedi. Çok katmanlı emirde alt düğümün adımı alt parça işler: gereken parça emir adedi x
-// kök başına adettir (düğümün birim çarpanı, dört ondalık; tam parçaya yukarı). Sayılan adım adedi de alt parçadır. Düğümsüz adımda çarpan 1.
-export function kalanAdimAdedi(emirAdedi: number, birimCarpani: string | null, sayilan: number): bigint {
-  const carpan = birimCarpani === null ? 10000n : onBindeOku(birimCarpani);
-  const gereken = (BigInt(emirAdedi) * carpan + 9999n) / 10000n;
-  const kalan = gereken - BigInt(sayilan);
-  return kalan > 0n ? kalan : 0n;
+// İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
+export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean): string {
+  const neden = kalanAdet === 0 ? 'Bu adımda işlenecek parça kalmadı.' : emreVerilen ? 'Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez.' : 'Kalan iş için istasyonda yeterli var.';
+  return `${neden} Hurda yerine malzeme gerekiyorsa Malzeme iste'den ayrıca isteyin.`;
 }
 function onBindeOku(birimMiktar: string): bigint {
   const p = DORT_ONDALIK.exec(birimMiktar.trim());

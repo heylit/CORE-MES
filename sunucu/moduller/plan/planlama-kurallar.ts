@@ -399,8 +399,9 @@ export function durdurmaBekleyenler(durdurulan: readonly string[], kimlik: Reado
     .map((a) => `${opMetni(a)} terminalde durdurulmayı bekliyor: canlıda eski yerinde kalır, operatör durdurunca kalan adet yeni yerine geçer.`);
 }
 
-// 3803 N2: motorsuz yazılan iş (parça, kişi tezgâhı) motorun makine yerleriyle üç yazımda oturmadı; sıra denetimi aykırı adımı gösterir.
-export const YAKINSAMADI_UYARISI = 'Parça ve kişi tezgâhı yerleri üç yazımda oturmadı, bir adım öncülünden önce kalabilir; canlıya aldıktan sonra sırayı kontrol edin.';
+// 3803 N2, 4821: motorsuz yazılan iş (parça, kişi tezgâhı) yazımın üst sınırında hâlâ öncülünden önce; plan onaya ve canlıya gitmez.
+export const yakinsamadiUyarisi = (x: { emirNo: string; opNo: number; parca: number | null }): string =>
+  `${x.emirNo} OP ${String(x.opNo)}${x.parca === null ? '' : ` parça ${String(x.parca)}`} öncülünün arkasına yerleştirilemedi, plan bu adımda kaldı. Kokpit'te bu adımı öncülünün bitişinden sonraya taşıyın.`;
 
 // Kaydın kalıcı kilitleri (S.locks): planlamacının sabitlediği ya da elle taşıdığı işler. Motorun değerlendirmede koyduğu geçici kilit
 // (gecici) sayılmaz.

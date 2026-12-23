@@ -6,7 +6,7 @@ import type { CalismaCanliyaAlGovdesi, CalismaGeriAlCevabi, CalismaGonderCevabi,
 import { tesisGunu } from '#paylasilan/zaman.ts';
 import { emirDilimi, isEmriPlanBilgileri } from '../uretim-emirleri/disari.ts';
 import { calismaTaslagiYaz, canliSira, tabanPlani, taslakYerlesimleriOku } from './disari.ts';
-import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, YAKINSAMADI_UYARISI, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
+import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, calismaDurdurulanlari, calismaEkMesaisi, calismaElleSirasi, kaymaNedeni, planAni, type KaymaAdimi, type YerindeIs, type CalismaIsi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, yakinsamadiUyarisi, kimlikEmireCevir, motorAnahtarlari, taslaktanCalismaya as kuralTaslaktanCalismaya, type TaslakYeri } from './planlama-kurallar.ts';
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
@@ -126,7 +126,11 @@ export async function tabanVeCanli(db: Db, kullanici: Kullanici, simdi: number =
 // 503 a: kayıtlı çalışma planı kişiye yeni plan taslağına yazılır. İzin, sürüm ve kuyruk denetimi plan modülünündür (calismaTaslagiYaz);
 // burada yalnız çalışma kaydının okunan sürümü denetlenir. Yazılacak iş yoksa taslak açılmaz. Stüdyo yetkisi çeviriden önce de aranır:
 // yetkisiz kişinin kaynak okuması kısıtlıdır, "yazılacak iş yok" demek yanıltır.
-export async function calismaTaslagi(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number = Date.now()): Promise<CalismaTaslagiCevabi> {
+export const calismaTaslagi = async (db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number = Date.now()): Promise<CalismaTaslagiCevabi> =>
+  (await taslagaCevir(db, kullanici, g, simdi)).cevap;
+
+// takilan: yazımın üst sınırında öncülünden önce kalan adımın iletisi (4821); taslakta uyarıdır, onaya ve canlıya gitmeyi durdurur.
+async function taslagaCevir(db: Db, kullanici: Kullanici, g: CalismaTaslagiGovdesi, simdi: number): Promise<{ cevap: CalismaTaslagiCevabi; takilan: string | null }> {
   if (!islemVarMi(kullanici, 'plan.studyo')) throw yetkiYok('Plan taslağı yazmak plan stüdyosu ve plan yazma yetkisi ister.');
   const { surum, plan, kilitler, elleBol, durdurulan, elleSira } = await calismaOku(db, kullanici, simdi);
   if (surum !== g.calismaSurumu) throw eskiSurum();
@@ -143,18 +147,21 @@ export async function calismaTaslagi(db: Db, kullanici: Kullanici, g: CalismaTas
     ad: g.ad, kuyruklar, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler,
   });
   uyarilar.push(...yazilmayanUyarilari(y.yerlesmeyen ?? []));
-  if (y.yakinsamadi) uyarilar.push(YAKINSAMADI_UYARISI);
-  return {
+  const takilan = y.yakinsamadi === undefined ? null : yakinsamadiUyarisi(y.yakinsamadi);
+  if (takilan !== null) uyarilar.push(takilan);
+  const cevap = {
     taslak: y.taslak, yazilan: y.yazilan, atlanan: y.atlanan, yazilamaz, ekMesai: { yazilan: y.ekMesai.yazilan, atlanan: y.ekMesai.atlanan + ek.yazilamaz },
     ...(uyarilar.length > 0 ? { uyarilar } : {}), ...(y.itilen ? { itilen: y.itilen } : {}),
   };
+  return { cevap, takilan };
 }
 
 // 3308-5 a: çalışma planı tek komutla onaya gider ya da canlıya alınır. Plan taslağı yalnız taşıyıcıdır; yazma, onaya gönderme ve canlıya
 // alma çağıranın tek işlemindedir, yetki ve kurallar o adımların kendisindedir. Biri reddederse işlem geri alınır: onaya gitmemiş ya da
 // canlıya alınamamış taslak geride kalmaz.
 export async function calismayiOnayaGonder(db: Db, kullanici: Kullanici, g: CalismaGonderGovdesi, simdi: number = Date.now()): Promise<CalismaGonderCevabi> {
-  const y = await calismaTaslagi(db, kullanici, g, simdi);
+  const { cevap: y, takilan } = await taslagaCevir(db, kullanici, g, simdi);
+  if (takilan !== null) throw cakisma(takilan);
   const senaryolar = await onayaGonder(db, kullanici, y.taslak.id, { surum: y.taslak.surum, not: g.not ?? null });
   return { ...y, taslak: { id: y.taslak.id, surum: taslakSurumu(senaryolar, y.taslak) }, senaryolar };
 }

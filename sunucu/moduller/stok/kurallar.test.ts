@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, tasinanAdet, birikimliMiktar, kalanAdimAdedi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1195,12 +1195,11 @@ test('3340 eksik girdi engeli: ilk adımda hammadde, sonra önceki adımın par�
   });
 });
 
-describe('1555 a: iş malzemeleri kalan adedi', () => {
-  test('alt düğümde gereken emir adedi x kök başına adet, sayılan alt parça düşülür; düğümsüzde çarpan 1; sıfırın altına inmez', () => {
-    assert.equal(kalanAdimAdedi(10, null, 3), 7n);
-    assert.equal(kalanAdimAdedi(10, '2.0000', 3), 17n);
-    assert.equal(kalanAdimAdedi(3, '0.5000', 0), 2n, 'kesirli çarpan tam parçaya yukarı');
-    assert.equal(kalanAdimAdedi(10, '2', 25), 0n);
+describe('4772: iş malzemesi istenemez iletisi', () => {
+  test('kalan 0 ile karşılanmış kalan ayrı söylenir; ikisi de hurda için genel isteği gösterir', () => {
+    assert.match(isMalzemesiYeterli(0, false), /^Bu adımda işlenecek parça kalmadı\. Hurda yerine .*Malzeme iste/);
+    assert.match(isMalzemesiYeterli(3, false), /^Kalan iş için istasyonda yeterli var\. Hurda yerine/);
+    assert.match(isMalzemesiYeterli(3, true), /^Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez\./);
   });
 });
 
@@ -1526,6 +1525,39 @@ describe('emirsizStatuPaylari (4481 D2)', () => {
   test('netler satırdan çoksa küçük kimlik önce; eksi net pay vermez', () => {
     assert.deepEqual(k([[1, 6]], [[7, 5], [9, 3]], [[1, 7, 5], [1, 9, 3]]), [[1, [[7, 5], [9, 1]]]]);
     assert.deepEqual(k([[1, 4], [2, 4]], [[9, 4]], [[1, 9, -2], [2, 9, 4]]), [[2, [[9, 4]]]]);
+  });
+  // 4822: eksi, ayrılana yalnız emrin kendi satırlarında duran ve ayrılanın karşılamadığı parçası kadar eklenir.
+  const ek = (satirlar: [number, number][], rezervler: [emir: number, ayrilan: number, eksi: number][], kendi: [satir: number, emir: number, miktar: number][]) =>
+    [...emirsizStatuPaylari(satirlar.map(([id, x]) => ({ id, miktar: BigInt(x) })), rezervler.map(([e, x, y]) => ({ uretimEmriId: e, miktar: BigInt(x), eksi: BigInt(y) })),
+      new Map(satirlar.map(([id]) => [id, kendi.filter((k) => k[0] === id).map(([, e, x]) => ({ uretimEmriId: e, miktar: BigInt(x) }))])))]
+      .map(([id, x]): [number, [number, number][]] => [id, x.map((y) => [y.uretimEmriId, Number(y.miktar)])]);
+  test('4822: eksi kadar pay kendi satırından gelir; üretilmeyen parça ve öteki emrin ayrılanı alınmaz', () => {
+    assert.deepEqual(ek([[1, 15]], [[7, 3, 3], [9, 4, 0]], [[1, 7, 6], [1, 9, 4]]), [[1, [[7, 6], [9, 4]]]]);
+    assert.deepEqual(ek([[1, 15]], [[7, 0, 5]], [[1, 7, 3]]), [[1, [[7, 3]]]], 'üretilenden fazlası sayıldı');
+    assert.deepEqual(ek([[1, 9]], [[7, 0, 3]], []), [], 'hiç üretilmedi');
+    assert.deepEqual(ek([[1, 6], [2, 4]], [[7, 0, 6], [9, 4, 0]], [[1, 7, 6]]), [[1, [[7, 6]]], [2, [[9, 4]]]]);
+    assert.deepEqual(ek([[1, 3], [2, 4]], [[7, 0, 6], [9, 4, 0]], [[1, 7, 6]]), [[1, [[7, 3]]], [2, [[9, 4]]]], 'satırından eksilen kısım öteki satırdan tamamlanmaz');
+    assert.deepEqual(ek([[1, 5], [2, 3]], [[7, 5, 4]], [[2, 7, 3]]), [[1, [[7, 2]]], [2, [[7, 3]]]], 'kendi parçası ayrılandan azsa eksi pay eklemez');
+  });
+  test('4822: rastgele dağılımda satır aşılmaz, pay eksi olmaz, en çok ayrılan + eksi; eksi arttıkça emrin toplam payı azalmaz', () => {
+    let t = 4822;
+    const r = (n: number): number => { t = (t * 1103515245 + 12345) % 2147483648; return Math.floor((t / 2147483648) * n); };
+    for (let i = 0; i < 2000; i += 1) {
+      const satirlar = Array.from({ length: 1 + r(4) }, (_, n): [number, number] => [n + 1, r(12) - 2]);
+      const rezervler = Array.from({ length: 1 + r(4) }, (_, n): [number, number, number] => [n + 10, r(9) - 1, r(3) === 0 ? r(8) : 0]);
+      const kendi = satirlar.flatMap(([s]) => rezervler.map(([e]): [number, number, number] => [s, e, r(9) - 2]));
+      const c = ek(satirlar, rezervler, kendi);
+      for (const [id, x] of c) {
+        assert.ok(x.every((y) => y[1] > 0));
+        assert.ok(x.reduce((n, y) => n + y[1], 0) <= satirlar.find((s) => s[0] === id)![1]);
+      }
+      const toplam = (l: typeof c, e: number) => l.flatMap(([, x]) => x).filter((y) => y[0] === e).reduce((n, y) => n + y[1], 0);
+      for (const [e, a, y] of rezervler) assert.ok(toplam(c, e) <= Math.max(a, 0) + y);
+      const eksisiz = ek(satirlar, rezervler.map(([e, a]) => [e, a, 0]), kendi);
+      const [e] = rezervler[0]!;
+      const yalniz = ek(satirlar, rezervler.map(([k, a, y], n) => [k, a, n === 0 ? y : 0]), kendi);
+      assert.ok(toplam(yalniz, e) >= toplam(eksisiz, e));
+    }
   });
 });
 

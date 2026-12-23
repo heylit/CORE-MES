@@ -520,13 +520,13 @@ function ilkYerlestirme(st, cx, ms) {
   return { p: en.p, e: en.e, ilk, bedel: (n - 1) * bedel1 };
 }
 function planKur() {
-  const st = stHazirla(dengeKilit(stOf(), true)); const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now();
+  const st = stHazirla(dengeKilit(stOf(), true)); st.siraKur = 1; const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now();
   const b = ilkYerlestirme(st, cx, ms); let cur = b.p, E = b.e; const ilk = b.ilk; const araMs = ms - b.bedel;
   const lbx = lowerBound(st, cx); const lbC = {}; for (const j in lbx.C) lbC[j] = isFinite(lbx.C[j]) ? lbx.C[j] : null;
   let seed = 17, durgun = 0;
   while (Date.now() - t0 < araMs && durgun < 4) {
     const L = lns(st, cur, null, { ms: Math.max(250, Math.min(1500, araMs - (Date.now() - t0))), seed: seed++, free: true });
-    if (cmpEv(L.e, E) > 0 && siraTutar(L.plan, cur, st, cx)) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
+    if (cmpEv(L.e, E) > 0) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
   }
   return { plan: { ...planKaydi(cur, st, null), lb: lbx.wT, lbC, ilk, dataVer: S.dataVer } };
 }
@@ -600,27 +600,6 @@ function kilitsizEmirler() {
   const l = Array.isArray(S.bekleyen) ? S.bekleyen.filter(b => b && b.kilitsiz === true && Array.isArray(b.isler)) : [];
   return new Set(l.flatMap(b => b.isler));
 }
-/* 4363 (4211 elle sıra kesin): kayıtlı planı yeniden dizen hesap sırayı tabanın tezgâh sırasından alır (sabit kip); elle sıra orada
-   prio'ya hiç uğramaz. Taban verilmeden önce her tezgâhta yerinden oynayabilen işlerin (kilitsiz, başlamamış, bitmemiş, fason olmayan,
-   dondurma sınırının ötesinde) sıra anahtarları kendi aralarında yeniden dağıtılır: önce elle sıradaki emirler sıra numarasıyla, sonra
-   ötekiler eski sırasıyla. Anahtar kümesi aynı kalır; tezgâhlar arası sıra ve oynamayan işler değişmez.
-   Yeniden dizilen geride iş (başlaması geçmiş, başlamamış) da bu işlerdendir; dondurma sınırından önceki anahtar sınıra çekilir (sırası
-   korunur): sınırdan önceki anahtar işi bölgede tutardı. */
-/** @param {any} taban @param {MotorDurumu} st @param {Record<string, number>} [geride] */
-function siraAnahtarla(taban, st, geride = {}) {
-  const sr = st.sira; if (!sr || !Object.keys(sr).length) return taban;
-  const frz = st.now + (st.w.dondurma || 0), L = st.locks || {}, g = st.gercek || {};
-  const rk = r => Object.hasOwn(sr, r.job) ? sr[r.job] : Infinity;
-  const byM = {};
-  for (const r of Object.values(taban.ops)) if (!r.fas && !r.done && (!r.act || geride[r.id]) && !L[r.id] && !(g[r.id] && g[r.id].S != null) && isFinite(r.S) && (r.S >= frz - 1e-9 || geride[r.id])) (byM[r.m] = byM[r.m] || []).push(r);
-  const ops = { ...taban.ops };
-  for (const m in byM) {
-    const l = byM[m]; if (!l.some(r => rk(r) !== Infinity)) continue;
-    const anahtar = l.map(r => r.S).sort((a, b) => a - b).map((k, i) => Math.max(k, frz + i * 1e-6));
-    [...l].sort((a, b) => rk(a) - rk(b) || a.S - b.S).forEach((r, i) => { ops[r.id] = { ...r, S: anahtar[i] }; });
-  }
-  return { ...taban, ops };
-}
 /* 4363 (Risk r1): kayıtlı planı çözen hesapta dondurulmuş bölgede (şimdi ile şimdi + w.dondurma arası, yeniden dizilmeyen) adımı olan emir
    geriye planlanmaz (motor bölgeyi kilitten bağımsız tutar; kalan adımlar ileri kaysa emir yarım kalırdı); plan bunu söyler. */
 /** @param {MotorDurumu} st @param {any} taban @param {Record<string, number>} [geride] */
@@ -629,9 +608,6 @@ function donukEmirleriKur(st, taban, geride = {}) {
   for (const r of Object.values(taban.ops)) if (!r.fas && !r.done && isFinite(r.S) && r.S < frz - 1e-9 && !geride[r.id]) d[r.job] = 1;
   st.donukEmir = d; return st;
 }
-/* 4363: arama elle sırayı bozan adayı almaz (mevcut plandan fazla ihlal); ihlali azaltan aday serbesttir. */
-/** @param {any} aday @param {any} cur @param {MotorDurumu} st @param {Derleme} cx */
-const siraTutar = (aday, cur, st, cx) => !st.sira || !Object.keys(st.sira).length || siraIhlalleri(aday, st, cx) <= siraIhlalleri(cur, st, cx);
 /* 4402: yeni emir, plan kurulduğunda çalışmada olmayan emirdir: kayıtlı planın hesabında (J) yoktur, planda işi de yoktur. J'si olmayan
    eski kayıtta yerleşmeme kaydı da yoktur. Biten emir motora girmez (bitenUygula), sayılmaz. */
 function yeniEmirler() {
@@ -680,9 +656,9 @@ function uygulaHesabi(isler, ms) {
   /* Geride işi olan emrin öteki işleri denge ufku için geçici kilitlenmiş olabilir; kilitli ardıl eski saatinde kalır ve ileri kayan
      öncülünden önce başlardı. O emrin geçici kilitleri kalkar (elle kilit durur). */
   if (gerideVar) { const ej = new Set(Object.keys(geride).map(id => S.plan.ops[id].job)); for (const r of Object.values(S.plan.ops)) if (ej.has(r.job) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id]; }
-  donukEmirleriKur(st, S.plan, geride);
+  donukEmirleriKur(st, S.plan, geride); st.siraKur = 1;
   const cx = compile(st); const t0 = Date.now();
-  let cur = yerindeTutarakCoz(st, cx, siraAnahtarla({ ops: S.plan.ops, fail: [] }, st, geride), geride); slack(cur, cx);
+  let cur = yerindeTutarakCoz(st, cx, { ops: S.plan.ops, fail: [] }, geride); slack(cur, cx);
   takvimYokla(cur, cx);
   delete st.geride;
   const ref = { ops: Object.keys(geride).length ? Object.fromEntries(Object.entries(S.plan.ops).filter(([id]) => !geride[id])) : S.plan.ops };
@@ -692,7 +668,7 @@ function uygulaHesabi(isler, ms) {
   let seed = 17, durgun = 0;
   while (!hepsi && Date.now() - t0 < ms && durgun < 4) {
     const L = lns(st, cur, ref, { ms: Math.max(250, Math.min(1500, ms - (Date.now() - t0))), seed: seed++, free: false });
-    if (cmpEv(L.e, E) > 0 && siraTutar(L.plan, cur, st, cx)) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
+    if (cmpEv(L.e, E) > 0) { cur = L.plan; E = L.e; durgun = 0; } else durgun++;
   }
   /* Arama serbest işi kilitli ardılının ötesine taşımış olabilir; son plan aynı ölçüyle bir kez daha bakılır. */
   cur = tutulamayaniOnar(cur, st, cx);
@@ -725,14 +701,14 @@ function kayitliGecikme() {
 
 /* İyileştirme ara: kayıtlı plan çözülür, çalışmanın çözüm bütçesinde LNS; kayıtlı plana göre değişim bedeli sayılır. Daha iyisi yoksa plan null. */
 function planIyilestir() {
-  const st = donukEmirleriKur(stHazirla(dengeKilit(stOf())), S.plan); const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now(); const ref = { ops: S.plan.ops };
+  const st = donukEmirleriKur(stHazirla(dengeKilit(stOf())), S.plan); st.siraKur = 1; const cx = compile(st); const ms = (+S.w.sure || 10) * 1000; const t0 = Date.now(); const ref = { ops: S.plan.ops };
   let cur = yerindeTutarakCoz(st, cx, { ops: S.plan.ops, fail: S.plan.fail || [] }, {}); delete st.geride; slack(cur, cx);
   takvimYokla(cur, cx);
   const E0 = evaluate(cur, st, ref, true); let E = E0, bulundu = false;
   let seed = 17, durgun = 0;
   while (Date.now() - t0 < ms && durgun < 4) {
     const L = lns(st, cur, ref, { ms: Math.max(250, Math.min(1500, ms - (Date.now() - t0))), seed: seed++, free: true });
-    if (cmpEv(L.e, E) > 0 && (L.plan.fail || []).length <= (cur.fail || []).length && siraTutar(L.plan, cur, st, cx)) { cur = L.plan; E = L.e; durgun = 0; bulundu = true; } else durgun++;
+    if (cmpEv(L.e, E) > 0 && (L.plan.fail || []).length <= (cur.fail || []).length) { cur = L.plan; E = L.e; durgun = 0; bulundu = true; } else durgun++;
   }
   if (!bulundu) return { plan: null, gecikmeOnce: E0.wT, gecikmeSonra: null, degisen: [] };
   const k = planKaydi(tutulamayaniOnar(cur, st, cx, true), st, ref);

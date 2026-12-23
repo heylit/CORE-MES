@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
+  DAL_GECERSIZ, ONCUL_GECERSIZ, adimAdetleri, adimEksikleri, adimKalani, adimOnculleri, baslatilabilirAdimlar, onculdenGelen, oncekiBitmediIhlali, onculGirdisiIhlali, siraDisiBaslatmaUyarisi,
 } from './kurallar.ts';
 import type { OnculluAdim, ParalelAdim } from './kurallar.ts';
 
@@ -120,6 +120,22 @@ describe('1257 a: dal çarpanı', () => {
 
   test('dal adımının adedi emir x çarpan; birleştirme bir mamul için', () => {
     assert.deepEqual([...adimAdetleri(dalli(), yuz)], [[1, 200], [2, 200], [3, 100], [4, 100]]);
+  });
+
+  test('4772: kesirli çarpan tam parçaya yukarı yuvarlanır; kayıp yine aşağı', () => {
+    const l = (saglamAdet: number | null) => [
+      { sira: 1, durum: saglamAdet === null ? 'bekliyor' : 'tamam', saglamAdet, adetCarpani: 0.5 }, { sira: 2, durum: 'bekliyor', saglamAdet: null, adetCarpani: 1.5 },
+    ];
+    assert.deepEqual([...adimAdetleri(l(null), () => 3)], [[1, 2], [2, 5]]);
+    assert.deepEqual([...adimAdetleri(l(1), () => 3)], [[1, 2], [2, 2]], '1 kayıp 2 mamuldür: 5 - 3');
+  });
+
+  test('4772: adımın kalanı işlenenle düşer (karar bekleyen, hurda ve emirde kalan hatalı dahil), eksi olmaz; karardaki hatalı ayrıca söylenir', () => {
+    const s = { saglam: 5, kararBekliyor: 1, hurda: 2, hataliEmirde: 0, kalitede: 0, hataliRed: 0 };
+    assert.deepEqual(adimKalani(10, undefined), { kalan: 10, raftaHatali: 0, redHatali: 0 });
+    assert.deepEqual(adimKalani(10, s), { kalan: 2, raftaHatali: 0, redHatali: 0 });
+    assert.deepEqual(adimKalani(10, { ...s, hataliEmirde: 1, kalitede: 2, hataliRed: 1 }), { kalan: 1, raftaHatali: 3, redHatali: 1 });
+    assert.deepEqual(adimKalani(4, s), { kalan: 0, raftaHatali: 0, redHatali: 0 });
   });
 
   test('kayıp dalı içinde parça, birleştirmede mamul birimiyle; dallar birbirinin kaybını almaz; en çok kaybeden belirler', () => {

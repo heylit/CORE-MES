@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RolIslemiGovdesi, RolIslemleriCevabi } from '#paylasilan/sozlesme/kisiler.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Kart, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Kart, Secim, Simge, TabloYanCubuk, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
@@ -70,7 +70,7 @@ export function SistemYetkileri() {
           </p>
         )}
         {isler.length === 0 || sutunlar.length === 0 ? <DurumKutusu durum="bos" mesaj="Bu süzgeçte yetkisi verilmiş iş yok." /> : (
-          <div className="tc-sy-kap">
+          <div className="tc-tablo-kap tc-sy-kap" data-kaydir="">
             <table className="tc-sy-tablo" aria-label="Sistem yetkileri matrisi">
               <thead>
                 <tr>
@@ -98,6 +98,7 @@ export function SistemYetkileri() {
                 ])}
               </tbody>
             </table>
+            <TabloYanCubuk />
           </div>
         )}
       </>

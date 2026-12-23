@@ -74,6 +74,7 @@ P: `paralel-adim.test.ts` (gerçek PostgreSQL), PK: `paralel-adim-kurallar.test.
 | UE-H3 | 1034: kalite adımı terminalden başlamaz; karar bir kez, yalnız kalite-merkezi.onayla ile yazılır; rework parçayı sağlam geçirir, hurda ve red rework ve tekrarı kaldırır, kol katılır ya da sağlamsız biter | HK karar; H "kol", H "kol hurda", H "4 a" | uretim_emirleri_hatali_kaydi_karar_bir_kez, _kararla_bosalir |
 | UE-H4 | Rework adımını planlama yalnız rework kararından sonra doldurur; fasonda termin girilmezse 7 gün (7 a) | HK 7 a; H "kol", H "kol hurda" | yok |
 | UE-H5 | Emrin kendisinde (4 a) bütün parça hurda ya da red olursa emir durur: sonraki adım başlamaz, planlama yeniden başlatır ya da kapatır (1045 b); adımlı emir ayrıntısı `hataliDurdu` taşır (1064) | HK "1045 b"; H "4 a" | yok |
+| UE-H6 | 4830 a, 4831: kararı verilen hatalı parça makine, istasyon ve kişi sayılarında ayrıldığı makineye, istasyona, kişiye ve ana yazılır (hurda, red, kabul; rework yazılmaz, tekrar işlenince sayılır); Kalite istasyonuna ve kararı verene yazılmaz, geçmiş günler de böyledir. İş emrinin, emrin ve stoğun adedi, pay ilerlemesi ve "giriş var mı" sorusu yazılan sayımdadır | hatali-karar-sayilari.test.ts; arkon/anomali-akis.test.ts "4830..." (plan dışı değil); arkon/eksik-is-akis.test.ts "AR-EK-7..." (kayıtsız gün) | yok |
 
 HK: `hatali-kurallar.test.ts` (saf), H: `hatali-parca.test.ts` (gerçek PostgreSQL).
 

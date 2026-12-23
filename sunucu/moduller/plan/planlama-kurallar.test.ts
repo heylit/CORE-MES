@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, kaymaNedeni, planAni,
+  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, yakinsamadiUyarisi, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -81,6 +81,10 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(yazilmayanUyarilari(l.slice(0, 1)), ['ORN-1 OP 20 plana yazılmadı. Neden.']);
     assert.equal(yazilmayanUyarilari(l.slice(0, 10)).length, 10);
     assert.deepEqual(yazilmayanUyarilari(l).slice(9), ['ORN-10 OP 20 plana yazılmadı. Neden.', '2 iş daha plana yazılmadı; nedenleri Veri Sağlığı sayfasının Planlanamayan emirler bölümündedir.']);
+  });
+  test('4821: üst sınırda oturmayan yazım emri, adımı ve varsa parçayı söyler', () => {
+    assert.match(yakinsamadiUyarisi({ emirNo: 'ORN-1', opNo: 40, parca: null }), /^ORN-1 OP 40 öncülünün arkasına yerleştirilemedi/);
+    assert.match(yakinsamadiUyarisi({ emirNo: 'ORN-1', opNo: 40, parca: 2 }), /^ORN-1 OP 40 parça 2 öncülünün/);
   });
   test('4741: ek adım onu ilk bekleyen işin önüne girer, zincirde sırası korunur; bekleyeni yoksa şimdiye', () => {
     const m = { tur: 'makine' as const, id: 5 };

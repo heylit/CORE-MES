@@ -427,8 +427,8 @@ export const kuyrukYazCevabi = z.object({
   yerlesmeyen: z.array(z.object({ emirNo: z.string(), opNo: z.number().int(), ...planlanamama })).optional(),
   // 3793: öncülünün arkasına itilen paylar. Yoksa alan yok.
   itilen: z.array(itilenPay).optional(),
-  // 3803 N2: motorsuz yazılan işin (parça, kişi tezgâhı) yeri üç yazımda oturmadı; son yazım kaldı. Oturduysa alan yok.
-  yakinsamadi: z.literal(true).optional(),
+  // 3803 N2, 4821: motorsuz yazılan iş (parça, kişi tezgâhı) yazımın üst sınırında hâlâ öncülünden önce; son yazım kaldı. Oturduysa alan yok.
+  yakinsamadi: z.object({ emirNo: z.string(), opNo: z.number().int(), parca: z.number().int().nullable() }).optional(),
 });
 export const canliyaAlCevabi = senaryolarCevabi.extend({ motorFarki: motorFarki.optional() });
 const canliKuyrukIsi = z.object({

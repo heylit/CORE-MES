@@ -6,7 +6,7 @@ import {
 } from './kurallar.ts';
 import type { MaliyetSatiri, PersonelMerkezi } from './kurallar.ts';
 import { gercegeGoreTahmin, kalanBaslangici, kurulumBekliyor, type TahminIsi } from './kurallar.ts';
-import { ilkTeslimAni, ilkTeslimUyarisi } from './kurallar.ts';
+import { enUzunZincir, ilkTeslimAni, ilkTeslimUyarisi } from './kurallar.ts';
 
 const M1 = { tur: 'makine' as const, id: 1 };
 const M2 = { tur: 'makine' as const, id: 2 };
@@ -482,5 +482,13 @@ describe('gerçeğe göre tahmin (4672)', () => {
     const takvim = [{ baslangic: -100, bitis: -10 }, { baslangic: 50, bitis: 500 }];
     const t = gercegeGoreTahmin([is({ isEmriId: 1, sira: 1, baslangic: -300, bitis: -200, takvim })]);
     assert.deepEqual(t.yerler.get(1), { baslangic: 50, bitis: 150 }, 'takvimden önceki geçmiş duvar saatiyle 100 dk');
+  });
+
+  test('4821: en uzun zincir bağların ağırlığını toplar; paralel kolda uzun olan geçerlidir, döngü sonsuza gitmez', () => {
+    const onculler = new Map([[1, []], [2, [1]], [3, [2]], [4, [1]], [5, [4, 3]]]);
+    assert.equal(enUzunZincir(onculler, () => 1), 3);
+    assert.equal(enUzunZincir(onculler, (o, i) => (o === 1 && i === 4 ? 9 : 1)), 10);
+    assert.equal(enUzunZincir(new Map(), () => 1), 0);
+    assert.equal(enUzunZincir(new Map([[1, [2]], [2, [1]]]), () => 1), 1);
   });
 });

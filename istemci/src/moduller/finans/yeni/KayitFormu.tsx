@@ -18,7 +18,7 @@ import { firmaEtiketi, HESAP_TURU_ADI, sayi, TEVKIFATLAR, yuvarla, type Hesap, t
 import { kdvDahildenNet, kdvTutari } from '#paylasilan/finans-motor/kdv.ts';
 import { addDays, diffDays, gross, ymLong } from './motor.ts';
 import { OlaySecici } from './OlaySecici.tsx';
-import { beklenenTahsilatlariOku, satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkisi, type FinansVerisi } from './veri.ts';
+import { satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkisi, type FinansVerisi } from './veri.ts';
 
 // Sunucunun alan adı formdakiyle aynı değil: hata ilgili alanın altına düşsün diye çevrilir.
 const SUNUCU_ALANLARI: Record<string, keyof AkisDegerleri> = {
@@ -246,7 +246,7 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
       <Secim etiket="Tevkifat" value={d.tevk} secenekler={TEVKIFATLAR.map(([deger, baslik]) => ({ deger, baslik }))} onChange={(e) => dg({ tevk: e.target.value })} />
       <IsaretKutusu etiket="Girdiğim tutar KDV dahil" checked={d.incl} onChange={(e) => dg({ incl: e.target.checked })} />
       {a > 0 && <p className="tc-fy-not">KDV hariç {kurusluMetin(net, d.pb)} · KDV dahil {kurusluMetin(net + kdvMetni, d.pb)}</p>}
-      {tur === 'satis' && a > 0 && <SiparisAsimi d={d} toplam={net + kdvMetni} />}
+      {tur === 'satis' && a > 0 && <SiparisAsimi d={d} firmaId={firmaId} toplam={net + kdvMetni} />}
       <Serit etiket={side === 'gelir' ? 'Para ne zaman geliyor?' : 'Ne zaman ödenecek?'} secenekler={yontemler} secili={d.method} sec={(method) => elleDegistir({ method })} />
       {d.method === 'vadeli' && (
         <div className="tc-fy-grup">
@@ -264,16 +264,22 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
   );
 }
 
+const useSatisSiparisleri = (firmaId: number | null) =>
+  useQuery({ queryKey: ['finans', 'yeni', 'satis-siparisleri', firmaId], queryFn: () => satisSiparisleriOku(firmaId!), enabled: firmaId !== null });
+
 // 4803: KDV dahil tutar hariç gibi yazılınca KDV ikinci kez eklenir. Fatura siparişin faturalanacak kalanını aşarsa söylenir; kayıt engellenmez
-// (sipariş dışı ek iş de faturalanabilir). Kalan okunamadıysa ya da para birimi farklıysa karşılaştırılmaz.
-function SiparisAsimi({ d, toplam }: { d: AkisDegerleri; toplam: number }) {
-  const q = useQuery({ queryKey: ['finans', 'beklenen-tahsilatlar'], queryFn: beklenenTahsilatlariOku, enabled: d.siparis !== '' });
-  const s = q.data?.tahsilatlar.find((x) => String(x.siparisId) === d.siparis);
-  if (d.siparis === '' || s === undefined || s.paraBirimi !== d.pb || !(yuvarla(toplam) > Number(s.kalan))) return null;
-  const kdvDahilYazilmis = !d.incl && sayi(d.kdv) > 0 && yuvarla(sayi(d.amount)) <= Number(s.kalan);
+// (sipariş dışı ek iş de faturalanabilir). Kalan bilinmiyorsa ya da para birimi farklıysa tutar karşılaştırılmaz; tamamı faturalanmış siparişte
+// her tutar aşar, para birimi sorulmaz (4832).
+function SiparisAsimi({ d, firmaId, toplam }: { d: AkisDegerleri; firmaId: number | null; toplam: number }) {
+  const s = useSatisSiparisleri(firmaId).data?.siparisler.find((x) => String(x.id) === d.siparis)?.faturaKalani;
+  if (!s) return null;
+  const kalan = Number(s.kalan);
+  if (kalan > 0 && (s.paraBirimi !== d.pb || yuvarla(toplam) <= kalan)) return null;
+  const kdvDahilYazilmis = !d.incl && sayi(d.kdv) > 0 && yuvarla(sayi(d.amount)) <= kalan;
   return (
     <p className="tc-fy-not" role="status">
-      <Rozet ton="uyari">Siparişi aşıyor</Rozet> Fatura {kurusluMetin(toplam, d.pb)}, siparişin faturalanacak kalanı {kurusluMetin(Number(s.kalan), d.pb)}.
+      <Rozet ton="uyari">Siparişi aşıyor</Rozet>{' '}
+      {kalan > 0 ? `Fatura ${kurusluMetin(toplam, d.pb)}, siparişin faturalanacak kalanı ${kurusluMetin(kalan, d.pb)}.` : 'Bu siparişin tamamı daha önce faturalandı.'}
       {kdvDahilYazilmis && ' Yazdığınız tutar KDV dahilse kutuyu işaretleyin.'}
     </p>
   );
@@ -283,7 +289,7 @@ function SiparisAsimi({ d, toplam }: { d: AkisDegerleri; toplam: number }) {
 function SiparisAlanlari({ d, dg, V }: GovdeOzellikleri) {
   const fr = firmaCoz(V, d.party, 'gelir');
   const firmaId = 'id' in fr ? fr.id : null;
-  const siparisler = useQuery({ queryKey: ['finans', 'yeni', 'satis-siparisleri', firmaId], queryFn: () => satisSiparisleriOku(firmaId!), enabled: firmaId !== null });
+  const siparisler = useSatisSiparisleri(firmaId);
   const siparisId = d.siparis ? Number(d.siparis) : null;
   const sevkler = useQuery({ queryKey: ['finans', 'yeni', 'satis-sevkleri', siparisId], queryFn: () => satisSevkleriOku(siparisId!), enabled: siparisId !== null });
   const DURUM: Record<string, string> = { onayli: 'Onaylı', kapandi: 'Kapandı' };

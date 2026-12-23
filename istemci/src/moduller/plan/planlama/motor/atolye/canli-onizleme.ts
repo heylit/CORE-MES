@@ -177,7 +177,7 @@ export function nedenCumlesi(c: PlanlamaCalismasi, p: OkunanPlan, i: Ihlal): str
 }
 
 // 3793: kilitsiz ihlalin çaresi: adımı (bölünmüşse parçalarını) sunucunun öncül bitişinden sonraya taşımak. Öncülü bilinmiyorsa planı yeniden çözmek.
-// bolunmus: adım Kokpit'te paylıysa (bilinmiyorsa undefined) öneri parçaları ve bölmeyi kaldırmayı söyler.
+// bolunmus: yalnız adım Kokpit'te paylıysa öneri parçaları ve bölmeyi kaldırmayı söyler.
 // 3793 3a: ihlalin kaynağı (emrin önceki adımları canlıda kayıyor; kayan ilk adımın kaynağında yerinde kalan iş). Kaynak bilindiğinde "yeniden
 // çözün" denmez: Kokpit aynı planı üretir.
 const ENGEL_NEDENI = { sahada: 'sahada süren', kilitli: 'kilitli', dondurulmus: 'dondurulmuş' } as const;
@@ -199,8 +199,8 @@ export function careCumlesi(i: Ihlal, bolunmus?: boolean): string {
   if (i.kilitli) return `${adimAdi(i)}'in kilidini öncül bittikten sonraya kaydırın.`;
   const kayma = kaymaCumlesi(i);
   if (i.oncul === null) return kayma ?? `${adimAdi(i)} için planı Kokpit'te yeniden çözün.`;
-  const ne = bolunmus === true ? `${adimAdi(i)}'in parçalarını` : bolunmus === false ? `${adimAdi(i)}'i` : `${adimAdi(i)}'i (bölünmüşse parçalarını)`;
-  const kaldir = bolunmus === false ? '' : ' ya da bölmeyi kaldırın';
+  const ne = bolunmus === true ? `${adimAdi(i)}'in parçalarını` : `${adimAdi(i)}'i`;
+  const kaldir = bolunmus === true ? ' ya da bölmeyi kaldırın' : '';
   const oneri = `Öneri: ${ne} ${adimAdi(i.oncul)} canlıda bittikten sonraya, ${gunSaat(i.oncul.bitis)} ve sonrasına taşıyın${kaldir}.`;
   return kayma === null ? oneri : `${kayma} ${oneri}`;
 }
