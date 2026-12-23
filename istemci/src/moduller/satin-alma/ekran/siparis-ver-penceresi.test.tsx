@@ -40,11 +40,12 @@ const ACILIS: AcilisCevabi = {
 const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
 let degistirReddi = false;
 let yontemReddi = false;
+const yontemIstekleri: unknown[] = [];
 const kayitlar: unknown[] = [];
 const kdvSorgulari: string[] = [];
 const bekle = () => new Promise((c) => { setTimeout(c, 50); });
 
-afterEach(() => { degistirReddi = false; yontemReddi = false; kayitlar.length = 0; kdvSorgulari.length = 0; });
+afterEach(() => { degistirReddi = false; yontemReddi = false; yontemIstekleri.length = 0; kayitlar.length = 0; kdvSorgulari.length = 0; });
 const acikKapatmalar: Array<() => void> = [];
 afterEach(() => { for (const k of acikKapatmalar.splice(0)) k(); vi.unstubAllGlobals(); testOturumuYaz(null); document.body.innerHTML = ''; SIPARIS_PENCERESI.talepId = null; SIPARIS_PENCERESI.duzenle = null; V.siparis = null; V.page = 'dash'; V.id = null; V.tab = null; window.history.replaceState(null, '', '/'); });
 
@@ -61,6 +62,7 @@ async function bagla(gonderilen: unknown[] = [], once?: () => void, talep: Talep
       return degistirReddi ? new Response(JSON.stringify({ mesaj: 'ORN sunucu reddi' }), { status: 422, headers: { 'content-type': 'application/json' } }) : json({ ...talep, surum: 5 });
     }
     if (yol.endsWith('/teslim-yontemi')) {
+      yontemIstekleri.push(JSON.parse(String(istek?.body)));
       if (yontemReddi) return new Response(JSON.stringify({ mesaj: 'ORN sunucu reddi' }), { status: 422, headers: { 'content-type': 'application/json' } });
       const { teslimYontemi, surum } = JSON.parse(String(istek?.body)) as { teslimYontemi: Talep['teslimYontemi']; surum: number };
       return json({ ...talep, teslimYontemi, surum: surum + 1 });
@@ -389,6 +391,86 @@ describe('4467 sipariş penceresi', () => {
       const bitir = await ac({ ...TALEP, teslimYontemi: 'biz_alacagiz' });
       expect(alan('Teslim şekli').value).toBe(EXW);
       bitir();
+    });
+  });
+
+  describe('4811: verilmiş siparişte teslim yöntemi teslim şeklini değiştirir', () => {
+    const EXW = 'Tedarikçi deposundan teslim (EXW)';
+    const alan = (etiket: string) => [...pencere()!.querySelectorAll('label')].find((l) => l.textContent?.replace(' *', '') === etiket)?.control as HTMLInputElement;
+    const verilmis = (teslimSekli = 'DAP', logo: unknown = null): Talep => ({ ...TALEP, durum: 'siparis_verildi', teklifler: [{ ...TALEP.teklifler[0]!, teslimSekli }],
+      karar: { ...TALEP.karar!, siparisler: [{ teklifId: QA, no: 'SP-ORN-4811', siparisNo: '', siparisTarihi: '2026-12-07', beklenenTeslim: '2026-12-20', vadeBaslangici: 'teslim',
+        teslimDurumu: 'bekleniyor', kalite: null, logo: logo as null, satirlar: [{ id: 61, kalemId: K1, miktar: '10', birim: 'adet', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null },
+          { id: 62, kalemId: K2, miktar: '4', birim: 'kg', teslimAlinan: null, sonTeslimTarihi: null, fazlaTeslim: null }] }] } });
+    const ac = async (talep: Talep, gonderilen: unknown[] = []) => {
+      const { kapat } = await bagla(gonderilen, undefined, talep);
+      siparisDuzenleAc(talep.id, QA);
+      await vi.waitFor(() => expect(pencere()?.textContent).toContain('Siparişi düzenle · SP-ORN-4811'));
+      return kapat;
+    };
+    const gerekce = (m: string) => { reactYaz(pencere()!.querySelector<HTMLTextAreaElement>('[name="sd-gerekce"]') as unknown as HTMLInputElement, m); };
+    const kaydet = () => { bas(dugmesi(pencere()!, 'Kaydet')!); };
+
+    it('şekil yönteme göre dolar, girilenler silinmez, Kaydet\'e kadar hiçbir şey yazılmaz; kayıtta önce şekil sonra yöntem gider', async () => {
+      const gonderilen: unknown[] = [];
+      const kapat = await ac(verilmis(), gonderilen);
+      expect(alan('Teslim şekli').value).toBe('DAP');
+      reactYaz(alan('Sipariş notu'), 'ORN not');
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(alan('Teslim şekli').value).toBe(EXW));
+      await bekle();
+      expect([alan('Sipariş notu').value, yontemIstekleri.length, gonderilen.length]).toEqual(['ORN not', 0, 0]);
+      reactYaz(alan('Teslim yöntemi'), 'firma_getirir');
+      await vi.waitFor(() => expect(alan('Teslim şekli').value).toBe('DAP'));
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(alan('Teslim şekli').value).toBe(EXW));
+      kaydet();
+      await vi.waitFor(() => expect(pencere()?.textContent).toContain('Gerekçe zorunlu.'));
+      expect([yontemIstekleri.length, gonderilen.length]).toEqual([0, 0]);
+      gerekce('ORN biz alacağız');
+      kaydet();
+      await vi.waitFor(() => expect(SIPARIS_PENCERESI.duzenle).toBeNull());
+      expect((gonderilen[0] as { baslik: { teslimSekli: string; tedarikciNotu: string } }).baslik).toMatchObject({ teslimSekli: EXW, tedarikciNotu: 'ORN not' });
+      expect(yontemIstekleri).toEqual([{ teslimYontemi: 'biz_alacagiz', surum: 5 }]);
+      kapat();
+    });
+
+    it('elle yazılmış şekil korunur; yalnız yöntem değişirse gerekçe istenmez', async () => {
+      const gonderilen: unknown[] = [];
+      const kapat = await ac(verilmis('ORN rampada teslim'), gonderilen);
+      expect(pencere()!.textContent).toContain('Elle yazıldı; yöntem değişince değişmez.');
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(alan('Teslim yöntemi').value).toBe('biz_alacagiz'));
+      expect(alan('Teslim şekli').value).toBe('ORN rampada teslim');
+      kaydet();
+      await vi.waitFor(() => expect(SIPARIS_PENCERESI.duzenle).toBeNull());
+      expect([yontemIstekleri.length, gonderilen.length]).toEqual([1, 0]);
+      kapat();
+    });
+
+    it('sunucu değişikliği reddederse yöntem yazılmaz, pencere girilenlerle açık kalır', async () => {
+      degistirReddi = true;
+      const gonderilen: unknown[] = [];
+      const kapat = await ac(verilmis(), gonderilen);
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      gerekce('ORN');
+      kaydet();
+      await vi.waitFor(() => expect(gonderilen).toHaveLength(1));
+      await bekle();
+      expect(yontemIstekleri).toHaveLength(0);
+      expect([alan('Teslim yöntemi').value, alan('Teslim şekli').value]).toEqual(['biz_alacagiz', EXW]);
+      kapat();
+    });
+
+    it("Logo'dan alınan siparişte şekil kilitlidir ve yöntemi izlemez; yöntem yine değişir", async () => {
+      const kapat = await ac(verilmis('DAP', { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null,
+        kapatmaDurumu: null, kapatmaHata: null, bekletmeIstegi: null, logodanAlindi: true }));
+      expect(alan('Teslim şekli').disabled).toBe(true);
+      reactYaz(alan('Teslim yöntemi'), 'biz_alacagiz');
+      await vi.waitFor(() => expect(alan('Teslim yöntemi').value).toBe('biz_alacagiz'));
+      expect(alan('Teslim şekli').value).toBe('DAP');
+      kaydet();
+      await vi.waitFor(() => expect(yontemIstekleri).toHaveLength(1));
+      kapat();
     });
   });
 });

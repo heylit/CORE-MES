@@ -26,3 +26,10 @@ export function sekilElleYazildi(girilen: string | undefined, tekliftekiSekil: s
   const g = (girilen ?? '').trim();
   return g !== '' && g !== tekliftekiSekil.trim() && g !== FABRIKAYA_TESLIM && !DELIVERY.includes(g);
 }
+// Verilmiş siparişte (4811) kayıtlı şekil siparişin kendisinindir: bilinen bir teslim terimi taşımıyorsa sipariş verilirken elle
+// yazılmıştır ve yöntem değişince o da korunur.
+const TESLIM_TERIMI = /\b(EXW|FCA|FAS|FOB|CFR|CIF|CPT|CIP|DAP|DPU|DDP)\b/i;
+export function siparisSekliKorunur(girilen: string, kayitli: string): boolean {
+  if (girilen.trim() !== kayitli.trim()) return sekilElleYazildi(girilen, kayitli);
+  return sekilElleYazildi(girilen, '') && !TESLIM_TERIMI.test(girilen);
+}

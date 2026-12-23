@@ -2126,7 +2126,7 @@ async function degisecekSiparis(db: Db, t: Talep, teklifId: string): Promise<Deg
   const baska = new Set((t.karar?.siparisler ?? []).filter((x) => x.teklifId !== teklifId).flatMap((x) => x.satirlar.map((r) => r.kalemId)));
   return {
     no: sip.no ?? sip.siparisNo, talepDurumu: t.durum, logo: sip.logo, baskaSiparisteKalemler: baska,
-    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
+    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
     satirlar: sip.satirlar.map((r) => {
       const f = q.fiyatlar.find((x) => x.kalemId === r.kalemId);
       return {
@@ -2170,6 +2170,7 @@ async function degisikligiUygula(db: Db, k: Kullanici, eski: Talep, g: DegistirG
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.talepKalemleriniSil(db, id, p.silinecekKalemler));
   await talepDieleriniKapat(db, k, silinenDieler);
   if (p.ozet.some((x) => x.alan === 'vadeGun')) await s.teklifVadesiYaz(db, id, g.teklifId, g.baslik.vadeGun);
+  if (g.baslik.teslimSekli !== undefined && p.ozet.some((x) => x.alan === 'teslimSekli')) await s.teklifTeslimSekliYaz(db, id, g.teklifId, g.baslik.teslimSekli);
   const no = await s.siparisBasligiYaz(db, id, g.teklifId, g.baslik);
   await s.siparisDegisikligiEkle(db, {
     id: randomUUID(), talepId: id, teklifId: g.teklifId, degisiklikNo: no, sonuc: u.sonuc, ozet: p.ozet, onceTutar: tutarMetni(tutar.once), sonraTutar: tutarMetni(tutar.sonra),

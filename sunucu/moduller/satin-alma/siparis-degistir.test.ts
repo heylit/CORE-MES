@@ -230,6 +230,30 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.equal(k1.length > 0, true);
   });
 
+  test('SAT-4811: teslim şekli onaysız, izli değişir ve siparişin teklifine yazılır; gönderilmezse kalır, aynı değer değişiklik sayılmaz', async () => {
+    const { t, a } = await siparisli();
+    const sekil = (x: Talep) => x.teklifler.find((y) => y.id === a)!.teslimSekli;
+    const r = tamam<Talep>(await degistir(c.sa, t, a, (x) => x, { teslimSekli: 'Tedarikçi deposundan teslim (EXW)' }));
+    assert.deepEqual([sekil(r), sip(r, a).degisiklikNo], ['Tedarikçi deposundan teslim (EXW)', 1]);
+    const [d] = sip(r, a).degisiklikler ?? [];
+    assert.equal(d?.sonuc, 'onaysiz');
+    assert.deepEqual(d?.ozet, [{ alan: 'teslimSekli', kalemId: null, kalemAdi: null, once: '', sonra: 'Tedarikçi deposundan teslim (EXW)', onayaDusurur: false }]);
+    const n = tamam<Talep>(await degistir(c.sa, r, a, (x) => x, { icNot: 'ORN iç' }));
+    assert.equal(sekil(n), 'Tedarikçi deposundan teslim (EXW)');
+    const ayni = await degistir(c.sa, n, a, (x) => x, { teslimSekli: 'Tedarikçi deposundan teslim (EXW)' });
+    assert.equal(ayni.statusCode, 422, ayni.body);
+    assert.match(ayni.body, new RegExp(DEGISIKLIK_ILETILERI.degisiklikYok));
+  });
+
+  test('SAT-4811: miktar artışıyla gelen teslim şekli onaya kadar yazılmaz, onayla birlikte yazılır', async () => {
+    const { t, k1, a } = await siparisli();
+    const sekil = (x: Talep) => x.teklifler.find((y) => y.id === a)!.teslimSekli;
+    const o = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '12' } : x), { teslimSekli: 'ORN EXW' }));
+    assert.equal(sekil(o), '');
+    const r = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'onay'));
+    assert.equal(sekil(r), 'ORN EXW');
+  });
+
   test('SAT-3574-2a S1, R4: miktar artışı öneri olur, sipariş eski hâliyle kalır; bekleyen varken yeni değişiklik açılmaz; ikinci kişi onaylar', async () => {
     const { t, k1, a } = await siparisli();
     const o = tamam<Talep>(await degistir(c.sa, t, a, (x) => (x.kalemId === k1 ? { ...x, miktar: '12' } : x)));
