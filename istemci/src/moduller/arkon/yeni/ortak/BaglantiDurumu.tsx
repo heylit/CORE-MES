@@ -6,8 +6,8 @@ import type { ArkonDurumu } from '../veri/depo.ts';
 
 // Bağlantı ve gönderim kuyruğu (eski raydaki RailStatus): sayfa başlığında saatin yanında durur (soru 488 a). Renk tek başına anlam
 // taşımaz, durum metniyle yazılır.
-// Kişisel cihaz (karar 738 a) bilerek bellekte çalışır: bağlıyken kayıt hemen gider, risk yalnız kopukken bekleyen kayıttadır.
-export function baglantiOzeti(d: Pick<ArkonDurumu, 'memory' | 'mode' | 'online' | 'pending' | 'base'> & { kip?: ArkonDurumu['kip'] }): { ton: RozetTonu; metin: string; aciklama: string } {
+// Kişisel cihaz (karar 738 a) bilerek bellekte çalışır: bağlıyken kayıt hemen gider, kopukken bekleyen üretim kaydı cihazda saklanır (4754).
+export function baglantiOzeti(d: Pick<ArkonDurumu, 'memory' | 'mode' | 'online' | 'pending' | 'base'> & { silinir?: ArkonDurumu['silinir']; kip?: ArkonDurumu['kip'] }): { ton: RozetTonu; metin: string; aciklama: string } {
   const kisiselBellek = d.memory && d.kip === 'kisisel';
   if (d.memory && !kisiselBellek) return { ton: 'hata', metin: 'Kayıt riski', aciklama: 'Cihaz deposu açılamadı · gönderilmemiş kayıtlar sekme kapanınca kaybolur' };
   if (d.mode !== 'server') return { ton: 'pasif', metin: 'Yerel', aciklama: 'Yerel mod · veriler bu cihazda' };
@@ -15,7 +15,7 @@ export function baglantiOzeti(d: Pick<ArkonDurumu, 'memory' | 'mode' | 'online' 
     return {
       ton: 'hata', metin: 'Kopuk',
       aciklama: kisiselBellek
-        ? `Sunucuya ulaşılamıyor · ${d.pending || 0} kayıt bekliyor; kişisel cihazda sekme kapanırsa kaybolur`
+        ? `Sunucuya ulaşılamıyor · ${d.pending || 0} kayıt bekliyor; ${d.silinir === 'hepsi' ? 'kişisel cihazda sekme kapanırsa kaybolur' : 'üretim kaydı bu cihazda saklanır'}`
         : `Sunucuya ulaşılamıyor · ${d.pending || 0} kayıt bekliyor (bağlantı gelince gönderilir)`,
     };
   }
@@ -24,7 +24,7 @@ export function baglantiOzeti(d: Pick<ArkonDurumu, 'memory' | 'mode' | 'online' 
 }
 
 // Kabuk şeridi Arkon'un bekleyen kaydını buradan öğrenir: köprü kuyruklu yazmayı "sonucu bilinmeyen" saymaz (baglanti.ts).
-function useKuyruguBildir(d: Pick<ArkonDurumu, 'mode' | 'pending'>): void {
+function useKuyruguBildir(d: Pick<ArkonDurumu, 'mode' | 'pending' | 'silinir'>): void {
   const kaynak = useRef<ReturnType<typeof kuyrukKaynagi> | null>(null);
   useEffect(() => {
     const k = kuyrukKaynagi('arkon');
@@ -32,7 +32,7 @@ function useKuyruguBildir(d: Pick<ArkonDurumu, 'mode' | 'pending'>): void {
     return () => { k.birak(); kaynak.current = null; };
   }, []);
   const bekleyen = d.mode === 'server' ? d.pending || 0 : 0;
-  useEffect(() => { kaynak.current?.bildir(bekleyen); }, [bekleyen]);
+  useEffect(() => { kaynak.current?.bildir(bekleyen, d.silinir); }, [bekleyen, d.silinir]);
 }
 
 // `yalnizSorunda`: bant olmayan sayfada (Hazırlık) bağlıyken çizilmez; kuyruk bildirimi yine çalışır ki kabuk bekleyeni görsün.

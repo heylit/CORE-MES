@@ -1,13 +1,14 @@
-import { fasonMu, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
-import type { IsSatiri } from './is-gorunumu.ts';
+import { fasonMu, type EmirDurumu, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { acikSaat, YUK_SAATI, type IsSatiri, type KarmaSatiri } from './is-gorunumu.ts';
+import { suAn, type SuAn } from './tablo.ts';
 import type { SiraliKart, SiraSatiri } from './plan-sirasi.ts';
 
 // 4568: Plan sırasının bakışları (Üretim emirleri, Siparişler, İstasyonlar) ve kipleri (Tablo, Kanban). Saf kurallar: satırlar Plan sırası
 // listesinin sırasından (elle sıra, sonra plan başlangıcı) gelir; aşama sahadan ve plandan (is-gorunumu) okunur, uydurulmaz.
-export type SiraBakisi = 'emir' | 'siparis' | 'istasyon';
+export type SiraBakisi = 'emir' | 'siparis' | 'istasyon' | 'kaynak';
 export type SiraKipi = 'tablo' | 'kanban';
 export interface SiraTercihi { bakis: SiraBakisi; kip: SiraKipi }
-export const SIRA_BAKISLARI: readonly (readonly [SiraBakisi, string])[] = [['emir', 'Emirler'], ['siparis', 'Siparişler'], ['istasyon', 'İstasyonlar']];
+export const SIRA_BAKISLARI: readonly (readonly [SiraBakisi, string])[] = [['emir', 'Emirler'], ['siparis', 'Siparişler'], ['istasyon', 'İstasyonlar'], ['kaynak', 'Makine ve kişi']];
 export const SIRA_KIPLERI: readonly (readonly [SiraKipi, string])[] = [['tablo', 'Tablo'], ['kanban', 'Kanban']];
 export const ILK_TERCIH: SiraTercihi = { bakis: 'emir', kip: 'tablo' };
 export const TERCIH_ANAHTARI = 'coremes.kokpit-plan-sirasi-bakis';
@@ -98,7 +99,9 @@ export function siparisSatirlari(sk: readonly SiraliKart[], satirlar: readonly S
 
 // İstasyon: tezgâh grubu (planın istasyonu); grubu olmayan tezgâh kendi koduyla. Plansız ve Fason ayrı istasyondur.
 export interface IstasyonIsi extends IsSatiri { istasyon: string; kuyruk: number | null }
-export interface Istasyon { anahtar: string; ad: string; alt: string | null; isler: IstasyonIsi[]; tezgahSayisi: number }
+export interface Istasyon { anahtar: string; ad: string; alt: string | null; isler: IstasyonIsi[]; tezgahSayisi: number; kaynak?: KuyrukKaynagi }
+// 4766: Makine ve kişi. Kuyruk bir tezgâhtır (makine ya da kişinin o istasyondaki el tezgâhı); grup istasyonudur. Yük bilinmiyorsa null.
+export interface KuyrukKaynagi { grup: string; grupAdi: string; tur: 'makine' | 'kisi' | 'plansiz'; tezgah: string | null; suan: SuAn | null; yuk: number | null; yukToplam: boolean; not: string | null }
 export const PLANSIZ_ISTASYON = '_plansiz', FASON_ISTASYON = '_fason';
 
 // Bugün biten iş kuyruğa girmez (kuyruk yapılacak işi gösterir). Kuyruk no istasyonun planlı işlerinin başlangıç sırasıdır; plansızda null.
@@ -144,3 +147,81 @@ export function istasyonlar(m: Pick<KokpitModeli, 'tezgahlar'>, isler: readonly 
   }
   return l;
 }
+
+// 4766: Makine ve kişi: istasyon grubu, içinde önce makineleri, sonra kişileri; işi olmayan da görünür. Kişi, planın ona açtığı el tezgâhıdır
+// (istasyon başına bir tane, 4300): iki istasyonda çalışan kişi iki grupta da durur, her birinde o istasyondaki işleriyle.
+export interface PlanKisisi { id: string; ad: string; vardiya: string | null; makineler: readonly string[]; izinli: (gun: number) => boolean }
+export type KaynakModeli = Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'acik'> & Partial<Pick<KokpitModeli, 'durus'>>;
+const elKisisi = (id: string): string | null => /^kisi-(\d+)/.exec(id)?.[1] ?? null;
+const durusta = (m: KaynakModeli, t: string): boolean => (m.durus?.[t] ?? []).some((d) => d.a <= m.simdi && m.simdi < d.b);
+function yuk(m: KaynakModeli, tezgah: string, isler: readonly KokpitIsi[]): number | null {
+  const ufuk = m.simdi + YUK_SAATI, acik = acikSaat(m.acik[tezgah], m.simdi, ufuk);
+  return acik > 0 ? isler.reduce((s, x) => s + acikSaat(m.acik[tezgah], Math.max(x.S, m.simdi), Math.min(x.C, ufuk)), 0) / acik : null;
+}
+
+// gorunen: Kokpit araması ve süzgecinden geçen işler, kartları belirler. Yük, uyarı ve durum plandaki bütün işlerden gelir; süzgeç bunları
+// azaltmaz.
+export function kaynaklar(m: KaynakModeli, gorunen: readonly IsSatiri[], kisi: readonly PlanKisisi[]): Istasyon[] {
+  const isler = gorunen.filter((x) => x.asama !== 'bitti'), tum = Object.values(m.isler), planli = tum.filter((x) => x.bitti !== true);
+  const kisiler = new Map(kisi.map((k) => [k.id, k]));
+  const bakan = new Map<string, PlanKisisi[]>();
+  for (const k of kisi) for (const t of k.makineler) bakan.set(t, [...(bakan.get(t) ?? []), k]);
+  const kuyruk = (l: readonly IsSatiri[], k: string): IstasyonIsi[] => {
+    let n = 0;
+    return [...l].sort((a, b) => (a.S ?? Infinity) - (b.S ?? Infinity) || a.emirNo.localeCompare(b.emirNo, 'tr') || a.adimNo - b.adimNo).map((x) => ({ ...x, istasyon: k, kuyruk: x.S === null ? null : ++n }));
+  };
+  const yerli = m.tezgahlar.filter((t) => !fasonMu(t.id));
+  const grupOf = (t: (typeof yerli)[number]): readonly [string, string] => (t.grup ? [`g:${t.grup}`, t.grupAdi ?? t.grup] : [`t:${t.id}`, t.kod]);
+  // Kişinin aynı saatteki işleri: öteki el tezgâhlarındaki işler ve tek bakanı olduğu makinelerin işleri.
+  const uyar = (k: PlanKisisi, x: IsSatiri): string | undefined => {
+    if (x.S === null || x.C === null || x.tezgah === null) return undefined;
+    const S = x.S, C = x.C, acik = m.acik[x.tezgah];
+    const y = planli.find((z) => z.m !== x.tezgah
+      && (elKisisi(z.m) === k.id || (k.makineler.includes(z.m) && bakan.get(z.m)?.length === 1)) && Math.min(C, z.C) > Math.max(S, z.S) && acikSaat(acik, Math.max(S, z.S), Math.min(C, z.C)) > 0.01);
+    if (y) { const t = yerli.find((z) => z.id === y.m); return `Aynı saatte ${elKisisi(y.m) === null ? t?.kod ?? 'makine' : t?.grupAdi ?? 'başka istasyon'} işi de onda`; }
+    for (let g = Math.floor(S / 24); g * 24 < C; g++) if (k.izinli(g) && acikSaat(acik, Math.max(S, g * 24), Math.min(C, g * 24 + 24)) > 0.01) return 'İzinli gününe düşüyor';
+    return undefined;
+  };
+  const gruplar = new Map<string, Istasyon[]>();
+  for (const el of [false, true]) for (const t of yerli) {
+    const kisiId = elKisisi(t.id);
+    if ((kisiId !== null) !== el) continue;
+    const [grup, grupAdi] = grupOf(t), k = kisiId === null ? undefined : kisiler.get(kisiId), kendi = isler.filter((x) => x.tezgah === t.id), anahtar = `t:${t.id}`;
+    const oteki = el ? yerli.filter((y) => y.id !== t.id && elKisisi(y.id) === kisiId).map((y) => y.grupAdi ?? y.kod) : [];
+    const baktigi = (k?.makineler ?? []).map((y) => yerli.find((z) => z.id === y)?.kod).filter((y) => y !== undefined);
+    const durum = suAn(tum, t.id, durusta(m, t.id));
+    const satir: Istasyon = {
+      anahtar, ad: k?.ad ?? t.kod, alt: el ? k?.vardiya ?? 'Vardiyası yok' : t.ad !== t.kod ? t.ad || null : null, tezgahSayisi: 1,
+      isler: kuyruk(k ? kendi.map((x) => { const u = uyar(k, x); return u ? { ...x, uyari: u } : x; }) : kendi, anahtar),
+      kaynak: {
+        grup, grupAdi, tur: el ? 'kisi' : 'makine', tezgah: t.id,
+        // Kişinin yükü bütün istasyonlarındaki işleridir; vardiyası tektir.
+        yuk: yuk(m, t.id, planli.filter((x) => (el ? elKisisi(x.m) === kisiId : x.m === t.id))),
+        yukToplam: oteki.length > 0,
+        // Kişinin boşta olduğu bilinmez (makine başında ya da başka istasyonda olabilir); yalnız çalışan işi yazılır.
+        suan: el && durum !== 'calisiyor' ? null : durum,
+        not: el ? [oteki.length > 0 ? `Ayrıca: ${oteki.join(', ')}` : null, baktigi.length > 0 ? `Baktığı: ${baktigi.join(', ')}` : null].filter(Boolean).join(' · ') || null : bakan.get(t.id)?.map((y) => y.ad).join(', ') ?? null,
+      },
+    };
+    gruplar.set(grup, [...(gruplar.get(grup) ?? []), satir]);
+  }
+  const plansiz = isler.filter((x) => x.tezgah === null && !x.fason);
+  return [
+    ...(plansiz.length > 0 ? [{ anahtar: PLANSIZ_ISTASYON, ad: 'Plansız', alt: 'Planda yeri yok', isler: kuyruk(plansiz, PLANSIZ_ISTASYON), tezgahSayisi: 0, kaynak: { grup: PLANSIZ_ISTASYON, grupAdi: 'Plansız', tur: 'plansiz' as const, tezgah: null, suan: null, yuk: null, yukToplam: false, not: null } }] : []),
+    ...[...gruplar.values()].flat(),
+  ];
+}
+// Grup başlığındaki sayım: "3 makine · 2 kişi · 7 iş".
+export function grupSayimi(l: readonly Istasyon[], isli = true): string {
+  const say = (t: KuyrukKaynagi['tur']): number => l.filter((s) => s.kaynak?.tur === t).length, isSay = l.reduce((t, s) => t + s.isler.length, 0);
+  return [say('makine') > 0 ? `${String(say('makine'))} makine` : null, say('kisi') > 0 ? `${String(say('kisi'))} kişi` : null, isli ? `${String(isSay)} iş` : null].filter(Boolean).join(' · ');
+}
+
+// Menüdeki istasyon sayısı: tezgâh grubu; grubu olmayan tezgâh ve her fasoncu kendi başına.
+export const grupSayisi = (l: KokpitModeli['tezgahlar']): number => new Set(l.map((t) => t.grup ?? t.id)).size;
+
+// Gantt satırları: aynı kuyruklar zaman çizelgesinde.
+export const kuyrukSatirlari = (l: readonly Istasyon[]): KarmaSatiri[] => l.map((s) => ({
+  anahtar: s.anahtar, baslik: s.ad, alt: s.alt, isler: s.isler, ...(s.kaynak?.suan ? { suan: s.kaynak.suan } : {}), yuk: s.kaynak?.yuk ?? null, yukToplam: s.kaynak?.yukToplam === true,
+  birakilir: s.kaynak?.tezgah != null, grup: s.kaynak?.grupAdi ?? null, ...(s.kaynak?.tezgah ? { tezgah: s.kaynak.tezgah } : {}),
+}));

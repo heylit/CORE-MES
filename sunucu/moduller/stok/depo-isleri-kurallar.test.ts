@@ -5,7 +5,7 @@ import {
   adedinMiktari, karardanSonrakiAdim, parcaDepodaMi, parcaHazirlaEngeli, parcaHedefleri, parcaIsi, payAdedi, rafaSatirlariniSadelestir, PARCA_ARTIK_YOK, PARCA_ISTASYONU_YOK, type DepodakiParca, type ParcaAdimi,
   uretimeVerSirala, uretimeVerilirMi, YERI_BILINMIYOR, type ParcaYeri, urunSevkiIsi, gidecekYerleri, yerMetni, yoldaKismi,
   IS_KAYNAK_OKUMASI, IS_KAYNAK_SINIRI, defterIsi, isEylemiIslemleri, isEylemleriniSuz, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri,
-  bekleyenDonusler, bolunenVerilenler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
+  bolunenVerilenler, emirIsi, emreVerilen, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonGidisGirdisi, ilkHmAdimi, sayimFarkiIsi, tedarikMetni, sayimIsi, sevkIsi, siparisIsi, teslimIsi, toplamaIsi, rafaYerlestirIsi, rafaKaynakEngeli, rafaMiktarEngeli, emirlereBol, RAFA_KABULDE_DEGIL, RAFA_KALITE_BEKLIYOR, RAFA_RED,
 } from './kurallar.ts';
 
 // 4470 D2 (KURGU 6b, T4-T6): depo işleri satırı, kaynak okuma yetkisi ve eylem süzgeci saf kuraldır. Veriler uydurmadır (ORN-).
@@ -448,16 +448,4 @@ test('4638 D4-6: tedarik metni talepte talep no ve durum, siparişte sipariş no
     'Verilen 0 · Talep TL-1: teklifler değerlendiriliyor.');
   assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: 9 }, '2026-11-01').aciklama.startsWith('Talep TL-7 · '), true);
   assert.equal(siparisIsi({ ...siparis, talepNo: 'TL-7', uretimEmriId: null }, '2026-11-01').aciklama.includes('TL-7'), false, 'emirsiz siparişte yazılmaz');
-});
-
-test('4708: firmada kalandan fazlasını bekleyen dönüş kalemi eskiden yeniye kabul edilmiş sayılır; kalanı bilinmeyen iş ve gidiş olduğu gibi kalır', () => {
-  const d = (kalemId: number, adet: string | null, kabulAdet: string | null = null, isEmriId = 77, is: 'kabul' | 'cikis' = 'kabul', kaynak: 'fason-donus' | 'fason' | 'alim' = 'fason-donus') => ({ kalemId, is, kaynak, isEmriId, adet, kabulAdet });
-  const goster = (l: ReturnType<typeof d>[], kalan: [number, number][]) => bekleyenDonusler(l, new Map(kalan)).map((x) => [x.kalemId, x.kabulAdet]);
-  // 5 + 5 gitti: hiçbiri dönmediyse ikisi de, 5 döndüyse yenisi, 7 döndüyse yenisinin 3'ü, hepsi döndüyse hiçbiri.
-  const iki = [d(1, '5.0000'), d(2, '5.0000')];
-  assert.deepEqual([10, 5, 3, 0].map((k) => goster(iki, [[77, k]])), [[[1, null], [2, null]], [[2, null]], [[2, '2']], []]);
-  assert.deepEqual(goster([d(1, '5', '3')], [[77, 2]]), [[1, '3']], 'kalemden kabul edilen iki kez düşülmez');
-  assert.deepEqual(goster([d(1, '5'), d(2, '5', '1')], [[77, 20]]), [[1, null], [2, '1']], 'firmada bekleyenden fazlası varken kalem aynen kalır');
-  assert.deepEqual(goster([d(1, '5'), d(2, '5', null, 78)], [[77, 0], [78, 5]]), [[2, null]], 'her iş kendi kalanıyla');
-  assert.deepEqual(goster([d(1, '5'), d(2, null), d(3, '5', null, 78, 'cikis', 'fason'), d(4, '5', null, 78, 'kabul', 'alim')], [[78, 0]]), [[1, null], [2, null], [3, null], [4, null]]);
 });

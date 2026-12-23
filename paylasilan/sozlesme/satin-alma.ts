@@ -216,7 +216,7 @@ export const siparisLogoSemasi = z.object({
   logodanAlindi: z.boolean(),
 });
 // 3574-2a: sipariş değişikliği geçmişi (değişiklik öğesi ve satırı).
-export const SIPARIS_DEGISIKLIGI_ALANLARI = ['miktar', 'birim', 'birimFiyat', 'termin', 'not', 'iptal', 'vadeGun', 'kdvOrani', 'teslimYeri', 'tedarikciNotu', 'icNot'] as const;
+export const SIPARIS_DEGISIKLIGI_ALANLARI = ['miktar', 'birim', 'birimFiyat', 'termin', 'not', 'iptal', 'vadeGun', 'kdvOrani', 'teslimYeri', 'teslimYontemi', 'teslimSekli', 'tedarikciNotu', 'icNot'] as const;
 export type SiparisDegisikligiAlani = (typeof SIPARIS_DEGISIKLIGI_ALANLARI)[number];
 // Değişikliğin bir alanı: önce ve sonra metin olarak (tarih ISO, sayı ondalık metin); kalem alanı satırın, başlık alanı siparişin.
 // `onayaDusurur`: bu alan değişikliği tek başına onay ister (S1 a, S2 a).
@@ -514,6 +514,10 @@ export const siparisDegistirGovdesi = z.object({
     vadeGun: z.number().int().min(0).max(3650),
     kdvOrani: z.string().regex(KDV_ORANI_DESENI, 'KDV oranı geçersiz.').nullable(),
     teslimYeri: metin(200),
+    // 4811: gönderilmezse şekil değişmez (alanı bilmeyen eski ekran ve bekleyen eski öneri).
+    teslimSekli: z.string().trim().max(200).optional(),
+    // Talebin teslim yöntemi: şekille aynı kayıtta yazılır ki onay beklerken ya da reddedilince ikisi ayrılmasın. Gönderilmezse değişmez.
+    teslimYontemi: z.enum(TESLIM_YONTEMLERI).optional(),
     tedarikciNotu: metin(2000),
     icNot: metin(2000),
   }),

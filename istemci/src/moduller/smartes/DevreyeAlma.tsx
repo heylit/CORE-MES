@@ -18,10 +18,11 @@ const SUTUNLAR: readonly Sutun<DevreyeListeSatiri>[] = [
   { anahtar: 'smartes', baslik: 'SmartES no', kirilmaz: true, mono: true, hucre: (s) => s.smartesNo ?? YOK },
   { anahtar: 'urun', baslik: 'Ürün', hucre: (s) => [s.urunKod, s.urunAd].filter((x) => x !== null).join(' ') || YOK },
   { anahtar: 'fark', baslik: 'Sayım farkı', hizala: 'sag', mono: true, hucre: (s) => sayiMetni(s.fark) },
-  { anahtar: 'gecmis', baslik: 'Stoğa yansımamış adet', hizala: 'sag', mono: true, hucre: (s) => sayiMetni(s.gecmis) },
+  { anahtar: 'gecmis', baslik: 'Stoğu eşitlenmemiş üretim', hizala: 'sag', mono: true, hucre: (s) => sayiMetni(s.gecmis) },
   {
-    anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, csv: (s) => s.engel ?? 'Hazır',
-    hucre: (s) => (s.engel === null ? <Rozet ton="bilgi">Hazır</Rozet> : <span className="tc-sm-not tc-sg-onarim-not">{s.engel}</span>),
+    anahtar: 'durum', baslik: 'Durum', kartTamSatir: true, csv: (s) => s.engel ?? (s.kalan ? 'Kalanı var' : 'Hazır'),
+    hucre: (s) => (s.engel === null ? <Rozet ton={s.kalan ? 'uyari' : 'bilgi'}>{s.kalan ? 'Kalanı var' : 'Hazır'}</Rozet>
+      : <span className="tc-gd-islem"><Rozet ton="pasif">Bekliyor</Rozet><span className="tc-sm-not tc-sg-onarim-not">{s.engel}</span></span>),
   },
 ];
 
@@ -42,7 +43,7 @@ export function DevreyeAlma() {
     <Kart baslik="Devreye alma">
       <div className="tc-smartes">
         <p className="tc-smartes-aciklama">
-          SmartES’te ilerlemiş, CORE’da adedi ya da stoğu eksik kalan açık emirler. Emri açınca eksik adet, hammadde ve ara parça önerisi görünür.
+          SmartES’te ilerlemiş, CORE’da adedi ya da stoğu eksik kalan açık emirler. Emri açınca eksik adet, hammadde ve ara parça önerisi görünür; onaylanan satırlar yazılır.
         </p>
         <AramaKutusu etiket="Emir ya da SmartES no ara" deger={ara} degistir={(d) => { sayfaYaz(1); araYaz(d); }} />
         {liste.isPending && <DurumKutusu durum="yukleniyor" />}

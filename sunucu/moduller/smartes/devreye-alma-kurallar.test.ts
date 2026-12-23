@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, SAYIM_ESKI, sayimFarki } from './devreye-alma-kurallar.ts';
+import { CORE_FAZLA, farkSecimi, GECMIS_OKUNUYOR, girdiSecimi, onSecimi, SAYIM_ESKI, sayimFarki, yetmeyenIletisi } from './devreye-alma-kurallar.ts';
 
 describe('devreye alma: sayım farkı (4760)', () => {
   const g = { smartes: 130, core: 100, bekleyen: 12, gecmisBitti: true, gecmisHata: null, sayimGuncel: true };
@@ -19,5 +19,21 @@ describe('devreye alma: sayım farkı (4760)', () => {
     assert.deepEqual(farkSecimi(''), new Map());
     assert.deepEqual(farkSecimi('7:10,8:3'), new Map([[7, 10], [8, 3]]));
     assert.equal(farkSecimi('7:10,7:3'), null);
+  });
+  test('hammadde seçimi: yer verilmemişse öneri sırası, lotsuz yer 0 lotla; aynı satır iki kez geçerse geçersiz', () => {
+    assert.deepEqual(girdiSecimi(''), new Map());
+    assert.deepEqual(girdiSecimi('7:3:10,7:4:0,8:3:5:6:0,9:3:5:6:2'), new Map([
+      ['7:3', { adet: 10, yer: null }], ['7:4', { adet: 0, yer: null }], ['8:3', { adet: 5, yer: { konumId: 6, partiId: null } }], ['9:3', { adet: 5, yer: { konumId: 6, partiId: 2 } }],
+    ]));
+    assert.equal(girdiSecimi('7:3:10,7:3:5:6:2'), null);
+  });
+  test('ara parça seçimi öncül başınadır (birleşmede dal başına bir satır)', () => {
+    assert.deepEqual(onSecimi(''), new Map());
+    assert.deepEqual(onSecimi('7:10:4,7:20:0'), new Map([['7:10', 4], ['7:20', 0]]));
+    assert.equal(onSecimi('7:10:4,7:10:4'), null);
+  });
+  test('yetmeyen satırın iletisi eksik miktarı ve birimi söyler', () => {
+    assert.equal(yetmeyenIletisi({ opNo: 10, ad: 'ORN çubuk', eksik: '7.5', birim: 'kg' }), 'OP 10 · ORN çubuk: CORE stoğunda 7,5 kg eksik. Hiçbir şey yazılmadı.');
+    assert.match(yetmeyenIletisi({ opNo: 10, ad: 'ORN', eksik: '3', birim: null }), /stoğunda 3 eksik/);
   });
 });

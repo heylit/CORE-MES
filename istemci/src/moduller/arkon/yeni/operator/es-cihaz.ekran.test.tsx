@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { SAYIM_YENIDEN_YAZILDI_OLAYI } from '../../../../../../arkon/web/src/data/biten-is.ts';
+import type { HataliCevabi, HataliIptalAdayiCevabi, HataliIptalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
 // 4721: aynı istasyona iki cihaz bağlıyken öteki cihazın başlatması ve sayımı bu ekrana gelir; bu ekran onları ikinci kez kaydetmez.
@@ -15,17 +16,17 @@ const KART = { id: 4, uretimEmriId: 72, etiket: 'UE-DENEME-72-P4', lotNo: 'LT-4'
 const TESLIM = { id: 70, no: 'TS-000070', malzemeId: 1, miktar: '5', surum: 1, hedef: { konumId: 1, kod: 'IST-1', ad: null, istasyonId: 4 } };
 type Satir = { state?: string; delta?: number; kind?: string };
 
-function kur() {
-  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0 };
+function kur(tmiEk: Record<string, unknown> = {}) {
+  const h = { surum: 1, saglam: 0, sonuc: null as Record<string, unknown> | null, iletiler: [] as unknown[], kartlar: [] as unknown[] | null, gelenler: [] as unknown[], sonucBeklet: null as Promise<void> | null, yazimBeklet: null as Promise<void> | null, hal: null as string | null, kopuk: false, sayimReddi: false, reddedilen: 0, coresuz: false };
   const paket = () => ({
     id: ID, no: 'UE-DENEME-72', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
     target: 20, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '', plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
-    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }) },
+    status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: h.coresuz ? undefined : { emirId: 72, oncullu: true, saglam: h.saglam, ...(h.hal === null ? {} : { hal: h.hal }), ...tmiEk },
   });
   const belgeler = {
     get pkgs() { return [{ kimlik: ID, surum: h.surum, govde: paket() }]; },
     get results() { return h.sonuc === null ? [] : [{ kimlik: ID, surum: h.surum, govde: h.sonuc }]; },
-    kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+    kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, { kimlik: 'scraps', surum: 1, govde: { v: [{ code: 'TK', l: 'Takım kırılması' }] } }],
   };
   const istekler = sunucuKur(ISTASYONLU, {
     belgeler,
@@ -52,6 +53,14 @@ function kur() {
     if (h.sayimReddi && yol === '/arkon/kayitlar/counts/ekle') { h.reddedilen++; return new Response(JSON.stringify({ kod: 'GECERSIZ', mesaj: 'Deneme reddi' }), { status: 422 }); }
     if (yol === '/stok/teslim-kutusu/kod-coz') return cevap({ tur: 'malzeme', malzeme: { id: 1, kod: null, ad: null, birim: 'adet' }, parti: null, yerler: [], refakat: { id: 4, qr: 'RP:4', etiket: 'UE-DENEME-72-P4', uretimEmriId: 72 }, gelenler: h.gelenler, kartSatirlari: [] });
     if (yol === '/stok/teslimler/70/teslim-al') { istekler.push({ yontem: 'POST', yol, govde: null }); h.gelenler = []; h.kartlar = [KART]; return cevap({ teslim: TESLIM }); }
+    if (yol === '/uretim-emirleri/72/hatali-kayitlari/iptal-adayi') {
+      return cevap({ kayit: { id: 31, adet: 1, hurdaNedeni: { kod: 'TK', ad: 'Takım kırılması' }, zaman: '2026-12-01T08:00:00.000Z' }, engel: null, bitis: '2099-01-01T00:00:00.000Z' } satisfies HataliIptalAdayiCevabi);
+    }
+    if (yol === '/uretim-emirleri/72/hatali') {
+      istekler.push({ yontem: 'POST', yol, govde: null });
+      return cevap({ kayitId: 31, hedefEmir: { id: 73, emirNo: 'UE-DENEME-72-K1' }, kolAcildi: true, uyari: null, karantinaLotu: { id: 41, lotNo: 'UL-2600007-H' }, saglamLotu: { id: 42, lotNo: 'UL-2600007-A' } } satisfies HataliCevabi);
+    }
+    if (yol === '/uretim-emirleri/72/hatali-kayitlari/31/iptal') { istekler.push({ yontem: 'POST', yol, govde: null }); return cevap({ kayitId: 31, karantinaLotu: null } satisfies HataliIptalCevabi); }
     if (yol === '/uretim-emirleri/terminal-kurallari') {
       const satir = (anahtar: string) => ({ ayar: { anahtar, tur: 'secim', deger: 'durdur', baslik: 'B', aciklama: 'A', secenekler: [] }, guncelleyen: null, zaman: null });
       return cevap({ ayarlar: [satir('uretim-emirleri.onceki-teslim-gecisi'), satir('uretim-emirleri.terminal-kartsiz-baslatma')], maddeler: [], yazabilir: false });
@@ -188,6 +197,21 @@ describe('4727 işin CORE’daki hâli', () => {
     expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
   }, 40000);
 
+  it('başlatma kaydı gitmeden ve sonuç belgesi hiç yazılmadan yeniden açılırsa da iş çalışıyor açılır (4754, kayıtsız cihaz)', async () => {
+    const { h, istekler } = kur();
+    h.kartlar = [KART];
+    h.hal = 'queued';
+    await ac(istekler);
+    h.kopuk = true;
+    fireEvent.click(durum().getByRole('button', { name: /Başlat/ }));
+    await waitFor(() => { expect(yazilanSonuclar(istekler)).toHaveLength(1); }, ARA);
+    cleanup();
+    await bekle(300);
+    h.sonuc = null;
+    await ac(istekler);
+    expect(durum().getByRole('button', { name: /Durdur/ })).toBeTruthy();
+  }, 40000);
+
   it('aynı emrin öteki adımının hâli ekrandaki işe yazılmaz, kendininki yazılır', async () => {
     const { h, istekler } = kur();
     h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
@@ -232,6 +256,33 @@ describe('4754 sayım gönderilmeden terminal yeniden açılınca', () => {
     await bekle(2500);
     expect(sayi()).toBe('14');
     expect(satirlar(istekler, 'counts').map((s) => s.delta)).toEqual([1]);
+  }, 40000);
+
+  // Hurda sayımı yalnız CORE'a bağlı olmayan işte terminalden yazılır; CORE işinde Hatalı kalite kolunu açar.
+  it('belge ekrandan gerideyken bekleyen sağlam ve hurda, basılmadan önce ekranda görünen sayının üstüne eklenir', async () => {
+    const { h, istekler } = kur();
+    const belge = (good: number, scrap: number) => ({ id: ID, no: 'UE-DENEME-72', good, scrap, state: 'running', at: 1 });
+    const hurda = () => document.querySelector('.tc-sp-yan')?.textContent;
+    const terminaliAc = async () => { arkonAc('/uretim-terminali'); expect(await screen.findByRole('heading', { name: /UE-DENEME-72/ }, ARA)).toBeTruthy(); await bekle(500); };
+    h.coresuz = true;
+    h.sonuc = belge(13, 4);
+    await terminaliAc();
+    expect([sayi(), hurda()]).toEqual(['13', 'Hurda4']);
+    h.kopuk = true;
+    fireEvent.click(screen.getAllByRole('button', { name: /Toplu giriş/ })[0]!);
+    const p = within(await screen.findByRole('dialog', { name: 'Toplu giriş' }));
+    fireEvent.change(p.getByLabelText('Toplu sağlam'), { target: { value: '2' } });
+    fireEvent.change(p.getByLabelText('Toplu hurda'), { target: { value: '1' } });
+    fireEvent.click(p.getAllByRole('radio')[0]!);
+    fireEvent.click(p.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect([sayi(), hurda()]).toEqual(['15', 'Hurda5']); });
+    await bekle(300);
+    cleanup();
+    await waitFor(() => { expect(yazilanSonuclar(istekler)).toHaveLength(1); });
+    await bekle(300);
+    h.sonuc = belge(11, 1);
+    await terminaliAc();
+    expect([sayi(), hurda()]).toEqual(['15', 'Hurda5']);
   }, 40000);
 
   it('kuyruk gidince öteki cihazın saydığı da görünür', async () => {
@@ -302,6 +353,40 @@ describe('4721 sayımdan sonra çıkan sepet', () => {
     h.saglam = 2;
     window.dispatchEvent(new CustomEvent(SAYIM_YENIDEN_YAZILDI_OLAYI, { detail: { kind: 'counts', cid: 'ORN-1', row: {} } }));
     await bekliyor(2);
+  }, 40000);
+});
+
+describe('4751 hatalı ayrılınca sepet ve kartlar', () => {
+  const HATALI = '/uretim-emirleri/72/hatali', IPTAL = '/uretim-emirleri/72/hatali-kayitlari/31/iptal';
+  // İki okuma da kendiliğinden dakikada birdir; bekleme ondan çok kısadır.
+  const yenidenOkundu = (l: Istek[], yol: string) => waitFor(() => {
+    const sonra = l.slice(l.findIndex((i) => i.yol === yol));
+    expect(sonra[0]?.yol).toBe(yol);
+    expect([sonra.some((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri'), sonra.some((i) => i.yol === '/arkon/refakat-kartlari')]).toEqual([true, true]);
+  }, { timeout: 6000 });
+  const calisan = async () => {
+    const k = kur({ isEmriId: 72, hatali: 1 });
+    k.h.sonuc = { id: ID, no: 'UE-DENEME-72', good: 0, scrap: 0, state: 'running' };
+    await ac(k.istekler);
+    await waitFor(() => { expect(k.istekler.some((i) => i.yol === '/stok/teslim-kutusu/istasyon-sepetleri')).toBe(true); }, ARA);
+    await bekle(1000);
+    return k.istekler;
+  };
+
+  it('hatalı kaydedilince lotun yeni numarası beklemeden okunur', async () => {
+    const istekler = await calisan();
+    fireEvent.click(screen.getByRole('button', { name: /^Hatalı$/ }));
+    const p = within(await screen.findByRole('dialog', { name: 'Hatalı parça' }));
+    fireEvent.click(p.getByRole('radio', { name: /Takım kırılması/ }));
+    fireEvent.click(p.getByRole('button', { name: /Kaliteye ayır/ }));
+    await yenidenOkundu(istekler, HATALI);
+  }, 40000);
+
+  it('hatalı geri alınınca da okunur', async () => {
+    const istekler = await calisan();
+    const tus = await waitFor(() => { const b = screen.getByRole('button', { name: 'Hatalı eksi bir, Takım kırılması' }) as HTMLButtonElement; expect(b.disabled).toBe(false); return b; }, ARA);
+    fireEvent.click(tus);
+    await yenidenOkundu(istekler, IPTAL);
   }, 40000);
 });
 

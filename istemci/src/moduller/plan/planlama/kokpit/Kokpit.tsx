@@ -45,6 +45,11 @@ import {
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
 import { GenelBakis } from './GenelBakis.tsx';
+import { KarmaGorunum } from './KarmaGorunum.tsx';
+import { ATAMA_OKUNAMADI, kuyruklar } from './PlanSirasiBakis.tsx';
+import { usePlanKisileri } from './plan-kisileri.ts';
+import { grupSayisi, kuyrukSatirlari } from './plan-sirasi-bakis.ts';
+import type { IsSatiri } from './is-gorunumu.ts';
 import { pencereDeposuKur } from './pencereDeposu.ts';
 import { HucrePaneli } from './HucrePaneli.tsx';
 import { ODAK_PAYI, Tahta, type CanliYer, type OkKipi } from './Tahta.tsx';
@@ -220,7 +225,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 4662: tek seçici (bakış x kip). Gantt kipinde bakış eski liste düzeni görünümüdür (İstasyonlar = Tezgâhlar tahtası).
   const [gorunum, setGorunum] = useState<KokpitGorunumu>(gorunumOku);
   const gorunumSec = (y: Partial<KokpitGorunumu>): void => { const g = { ...gorunum, ...y }; setGorunum(g); gorunumYaz(g); };
-  const ldGorunum: LdGorunum = gorunum.bakis === 'istasyon' ? 'tezgah' : gorunum.bakis;
+  const ldGorunum: LdGorunum = gorunum.bakis === 'emir' || gorunum.bakis === 'siparis' ? gorunum.bakis : 'tezgah';
+  const planKisileri = usePlanKisileri(c, gorunum.bakis === 'kaynak');
+  const satirYap = useCallback((isler: readonly IsSatiri[]) => kuyrukSatirlari(kuyruklar('kaynak', m, isler, planKisileri.kisiler)), [m, planKisileri]);
   const [agacAcik, setAgacAcik] = useState<ReadonlySet<string>>(() => new Set());
   const agacAc = useCallback((id: string): void => { setAgacAcik((o) => { const y = new Set(o); if (y.has(id)) y.delete(id); else y.add(id); return y; }); }, []);
   const onayIstendi = useRef(onayIstegiVar());
@@ -1089,7 +1096,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           {tahtasiz(goz) && <button type="button" className="tc-pyq-ok" title="Sipariş listesine dön" onClick={() => { setGoz('T'); }}><Simge ad="chev-left" boyut="k" /><span>Listeye dön</span></button>}
           {!tahtasiz(goz) && (() => {
             const b = BAKISLAR.find(([k]) => k === gorunum.bakis)!, k = KIPLER.find(([x]) => x === gorunum.kip)!;
-            const bakisSayisi: Record<KokpitBakisi, number> = { emir: m.emirler.length, siparis: kartlar.length, istasyon: m.tezgahlar.length };
+            const bakisSayisi: Record<KokpitBakisi, number> = { emir: m.emirler.length, siparis: kartlar.length, istasyon: grupSayisi(m.tezgahlar), kaynak: m.tezgahlar.filter((t) => !fasonMu(t.id)).length };
             return (
               <span className="tc-pyq-kg" role="group" aria-label="Görünüm">
                 <Acilir ad={b[1]} etiket="Bakış" simge={b[2]} sinif="tc-pyq-kg-bakis">
@@ -1292,8 +1299,11 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               tasi={yazabilir && !tur && !salt ? tasiDene : null}
               bolAc={elleBolAc ? (isId, n) => { elleBolAc(isId); setBolParca(n); } : null}
               bolAcik={bolAdimi !== null && bolParca !== null ? { isId: bolAdimi, parca: bolParca } : null}
-              bakis={gorunum.bakis} kip={gorunum.kip === 'kanban' ? 'kanban' : 'tablo'} tam={siraTam}
+              kisiler={planKisileri.kisiler} atamaOkunamadi={planKisileri.atamaOkunamadi} bakis={gorunum.bakis} kip={gorunum.kip === 'kanban' ? 'kanban' : 'tablo'} tam={siraTam}
             />
+          ) : gorunum.bakis === 'kaynak' ? (
+            <KarmaGorunum tur="tezgah" serit="zaman" satirYap={satirYap} not={planKisileri.atamaOkunamadi ? ATAMA_OKUNAMADI : null}
+              m={m} kartlar={listeKartlari} zaman={zaman} secIs={secIs} sec={sec} tasi={yazabilir && !tur && !salt ? tasiDene : null} />
           ) : ldGorunum === 'emir' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
               {sonucCubugu}

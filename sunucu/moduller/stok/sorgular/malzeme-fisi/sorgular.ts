@@ -24,15 +24,17 @@ const MALZEME_FISI_SECIMI = `SELECT f.id, f.tur, f.uretim_emri_id AS "uretimEmri
   ${zamanMetni('f.degisiklik_zamani')} AS "degisiklikZamani", ${zamanMetni('f.gonderim_istegi')} AS "gonderimIstegi", f.surum FROM stok_malzeme_fisi f`;
 export const MALZEME_FISI_SIRALAMASI: SiralamaTanimi<'acilis'> = { sutunlar: { acilis: 'f.acilis' }, ikincil: 'f.id', varsayilan: { sutun: 'f.acilis', yon: 'azalan' } };
 export interface MalzemeFisiSuzgeci { tur?: MalzemeFisiTuru | undefined; uretimEmriId?: number | undefined; idler?: readonly number[] | undefined; malzemeId?: number | undefined }
+// 4760: devreye alma fişi yalnız emrin Fişler sekmesindedir; Belgeler listesi, kimlikle okuma ve Logo'ya giden değişiklik akışı görmez.
+const DEVREYE_DISI = 'f.devreye_alma_id IS NULL';
 function malzemeFisiKosulu(s: MalzemeFisiSuzgeci, ilk: number): { sql: string; degerler: unknown[] } {
-  const kosullar: string[] = [];
+  const kosullar: string[] = [DEVREYE_DISI];
   const degerler: unknown[] = [];
   const ekle = (sql: (n: number) => string, deger: unknown) => { degerler.push(deger); kosullar.push(sql(ilk + degerler.length - 1)); };
   if (s.tur !== undefined) ekle((n) => `f.tur = $${n}`, s.tur);
   if (s.uretimEmriId !== undefined) ekle((n) => `f.uretim_emri_id = $${n}`, s.uretimEmriId);
   if (s.idler !== undefined) ekle((n) => `f.id = ANY($${n}::int[])`, [...s.idler]);
   if (s.malzemeId !== undefined) ekle((n) => belgeMalzemeKosulu("'fis'", 'f.id', n), s.malzemeId);
-  return { sql: kosullar.length ? `WHERE ${kosullar.join(' AND ')}` : '', degerler };
+  return { sql: `WHERE ${kosullar.join(' AND ')}`, degerler };
 }
 export const malzemeFisiSay = async (db: Db, s: MalzemeFisiSuzgeci): Promise<number> => {
   const k = malzemeFisiKosulu(s, 1);
@@ -48,7 +50,7 @@ export const malzemeFisiKimlikleri = (db: Db, s: MalzemeFisiSuzgeci, sinir: numb
   return db.sorgu(`${MALZEME_FISI_SECIMI} ${k.sql} ORDER BY f.acilis DESC, f.id DESC LIMIT $1`, [sinir, ...k.degerler]);
 };
 export const malzemeFisleriBul = (db: Db, idler: readonly number[]): Promise<MalzemeFisiHam[]> =>
-  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE f.id = ANY($1::int[]) ORDER BY f.id`, [[...idler]]);
+  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE f.id = ANY($1::int[]) AND ${DEVREYE_DISI} ORDER BY f.id`, [[...idler]]);
 // Malzeme fişleri listesi (515 a): fiş ve mal kabul belgesi açılış zamanıyla tek sırada sayfalanır; ayrıntı kimlikle ayrıca okunur.
 // 2023 b: teslim fişi, toplama listesi ve hareket fişi de aynı sırada. Hareket fişi "Tümü"de yoktur: her mal kabul ve teslim aynı
 // komutta bir hareket fişi de açar, Tümü'de aynı iş iki kez görünürdü; hareket fişi yalnız kendi türüyle süzülünce listelenir.
@@ -65,7 +67,7 @@ function belgeMalzemeKosulu(kaynak: string, id: string, n: number): string {
     ELSE false END`;
 }
 export interface ListeFisiAnahtari { kaynak: BelgeKaynagi; id: number }
-const LISTE_FISI_BIRLESIMI = `(SELECT 'fis'::text AS kaynak, f.id, f.acilis FROM stok_malzeme_fisi f
+const LISTE_FISI_BIRLESIMI = `(SELECT 'fis'::text AS kaynak, f.id, f.acilis FROM stok_malzeme_fisi f WHERE ${DEVREYE_DISI}
   UNION ALL SELECT 'mal_kabul'::text, m.id, m.zaman FROM stok_mal_kabul m
   UNION ALL SELECT 'teslim_fisi'::text, t.id, t.zaman FROM stok_fis t
   UNION ALL SELECT 'toplama'::text, l.id, l.acilis FROM stok_toplama l
@@ -107,7 +109,7 @@ export const emirlerinMalzemeFisleri = (db: Db, emirIdler: readonly number[]): P
   db.sorgu(`${MALZEME_FISI_SECIMI} WHERE f.uretim_emri_id = ANY($1::int[]) ORDER BY f.id`, [[...emirIdler]]);
 // Değişiklik akışı: (zaman, kimlik) sırasıyla verilen noktadan sonra değişen fişler.
 export const degisenMalzemeFisleri = (db: Db, a: { zaman: string | null; id: number; sinir: number }): Promise<MalzemeFisiHam[]> =>
-  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE $1::timestamptz IS NULL OR (f.degisiklik_zamani, f.id) > ($1::timestamptz, $2::int)
+  db.sorgu(`${MALZEME_FISI_SECIMI} WHERE ${DEVREYE_DISI} AND ($1::timestamptz IS NULL OR (f.degisiklik_zamani, f.id) > ($1::timestamptz, $2::int))
     ORDER BY f.degisiklik_zamani, f.id LIMIT $3`, [a.zaman, a.id, a.sinir]);
 
 // Fişin net satırları: hareketler geri almalarıyla birlikte toplanır, sıfır satır düşer. Ambar fişinde satır depo çiftine göre ayrılır

@@ -45,6 +45,7 @@ export async function fasonEmriniKilitle(db: Db, fasonIsEmriId: number): Promise
   const fason = await s.isEmriBul(db, fasonIsEmriId);
   if (fason === null) throw bulunamadi(IS_EMRI_YOK);
   await ustuOnceKilitle(db, fason.uretimEmriId);
+  await s.ustleriPaylas(db, fason.uretimEmriId);
 }
 
 // Fason GKK kararı (stok yazdıktan sonra, aynı işlemde): ilk karar adımı başlatır. Fason adımı tamamsa ve karar bekleyen kalmadıysa adım

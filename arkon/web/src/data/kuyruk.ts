@@ -32,3 +32,26 @@ export function bekleyenKararla<T>(belge: T, kuyruk: readonly KararliOge[], kiml
   if (oge === undefined || (belge as { lotKarari?: { kayit?: unknown } } | undefined)?.lotKarari?.kayit) return belge;
   return { ...(belge ?? { id: kimlik }), lotKarari: oge.karar } as T;
 }
+
+/* 4754: kayıtsız (kişisel) cihaz veriyi bellekte tutar (738 a), yalnız gönderilmemiş üretim kaydı cihaza yazılır ki sayfa yenilenince
+   sayım kaybolmasın. Kişi çözünce ya da kayıt gidince silinir; kişi adı yazılmaz (sunucu kişiyi oturumdan bilir). Çok bekleyen kayıt
+   gönderilmez, "karar bekliyor" olarak kişiye kalır: günler sonra yazılan sayım o günün üretimini bozar. */
+interface KayitOgesi extends SahipliOge { op?: string; kind?: string; at?: number; row?: Record<string, unknown>; red?: { cozum?: unknown } }
+const DISKE_YAZILAN_TURLER: ReadonlySet<string | undefined> = new Set(['events', 'counts', 'meas']);
+export const KISISEL_KUYRUK_SURESI_MS = 24 * 3600e3;
+export const SURESI_GECTI_ILETISI = 'Kayıt 24 saatten uzun bekledi; gönderilmedi. Gerekiyorsa yeniden girin.';
+
+export const uretimKaydiMi = (oge: KayitOgesi | null | undefined): boolean => oge?.op === 'log' && DISKE_YAZILAN_TURLER.has(oge.kind);
+export const diskteDurur = (oge: KayitOgesi | null | undefined): boolean => uretimKaydiMi(oge) && oge?.red?.cozum === undefined;
+export function diskKopyasi<T extends KayitOgesi>(oge: T): T {
+  const { userName: _ad, ...row } = oge.row ?? {};
+  return { ...oge, row };
+}
+export const suresiGecti = (oge: KayitOgesi, simdi: number): boolean => uretimKaydiMi(oge) && typeof oge.at === 'number' && simdi - oge.at > KISISEL_KUYRUK_SURESI_MS;
+
+// Sayfa kapanırsa bekleyenlerden ne silinir: hepsi (üretim kaydı da bellekte), yalnız belgeler (ölçüm, not) ya da hiçbiri.
+export type Silinme = 'yok' | 'belge' | 'hepsi';
+export function silinecekler(bekleyen: readonly { oge: KayitOgesi | null | undefined; diskte: boolean }[]): Silinme {
+  const bellekte = bekleyen.filter((b) => !b.diskte);
+  return bellekte.length === 0 ? 'yok' : bellekte.some((b) => uretimKaydiMi(b.oge)) ? 'hepsi' : 'belge';
+}

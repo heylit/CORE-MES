@@ -357,11 +357,12 @@ describe('Bağlantı özeti', () => {
     expect(baglantiOzeti({ ...temel, memory: true })).toMatchObject({ ton: 'hata', metin: 'Kayıt riski' });
   });
 
-  it('kişisel cihazın bellek kipi bağlıyken risk sayılmaz; kopukken bekleyen kaydın kaybolabileceğini söyler (738 a)', () => {
+  it('kişisel cihazın bellek kipi bağlıyken risk sayılmaz; kopukken kaydın saklandığını, saklanamadıysa kaybolabileceğini söyler (738 a, 4754)', () => {
     const kisisel = { ...temel, memory: true, kip: 'kisisel' as const };
     expect(baglantiOzeti(kisisel)).toMatchObject({ ton: 'tamam', metin: 'Bağlı' });
     expect(baglantiOzeti({ ...kisisel, online: false, pending: 2 })).toMatchObject({ ton: 'hata', metin: 'Kopuk' });
-    expect(baglantiOzeti({ ...kisisel, online: false, pending: 2 }).aciklama).toContain('sekme kapanırsa kaybolur');
+    expect(baglantiOzeti({ ...kisisel, online: false, pending: 2, silinir: 'hepsi' }).aciklama).toContain('sekme kapanırsa kaybolur');
+    expect(baglantiOzeti({ ...kisisel, online: false, pending: 2, silinir: 'belge' }).aciklama).toContain('bu cihazda saklanır');
     expect(baglantiOzeti({ ...temel, memory: true, kip: 'ortak' })).toMatchObject({ ton: 'hata', metin: 'Kayıt riski' });
   });
 });

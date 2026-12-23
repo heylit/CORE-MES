@@ -621,6 +621,37 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(kart).toHaveCount(0);
     await expect(page.locator('.tc-ik')).toContainText('Op 60');
   });
+
+  // 4773: önizleme açıkken düğmelerin yazdığı iş düğmelerin üstünde yazar. Uzun ad iki satırda kesilir, emir no kesilmez; sayfanın sonu satırın altında kalmaz.
+  for (const buyuk of [false, true]) test(`önizlemede düğmelerin yazdığı iş düğmelerin üstünde, taşma yok${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    const uzun = 'ORN KROM KAPLAMALI PASLANMAZ ÇELİK BAĞLANTI FLANŞI GÖVDESİ SOL TARAF İÇİN UZATILMIŞ TİP';
+    await ac(page, git, buyuk, { part: uzun, ikinciParca: 'ORN KAPAK', sonuc: { state: 'running', good: 12 } });
+    const alt = page.locator('.tc-ay1-alt');
+    const eylemler = page.getByRole('group', { name: 'İş eylemleri' });
+    await expect(eylemler.getByRole('button', { name: 'İyi +1' })).toBeVisible({ timeout: 15_000 });
+    const pay = () => page.locator('.tc-ay1-dar[data-uygulama]:not(.tc-ay1-kabukta)').evaluate((d) => Number.parseFloat(getComputedStyle(d).paddingBlockEnd));
+    const boy = async () => (await alt.boundingBox())!.height;
+    const [onceki, oncekiBoy] = [await pay(), await boy()];
+    await gezinme(page).getByRole('button', { name: 'İşler' }).click();
+    await page.getByText('ORN-UE-00292').first().click();
+    const satir = alt.getByRole('note');
+    await expect(satir).toBeInViewport({ ratio: 1 });
+    await expect(satir.getByText('ORN-UE-00291', { exact: true })).toBeInViewport({ ratio: 1 });
+    const olcu = await satir.locator('.tc-ik-yazilan-ad').evaluate((d) => ({ satir: Math.round(d.clientHeight / Number.parseFloat(getComputedStyle(d).lineHeight)), kesik: d.scrollHeight > d.clientHeight + 1 }));
+    expect(olcu).toEqual({ satir: 2, kesik: true });
+    const [s, e] = [(await satir.boundingBox())!, (await eylemler.boundingBox())!];
+    expect(s.y + s.height).toBeLessThanOrEqual(e.y + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    // Alt pay bölgenin yeni boyunu izler: sona inince son öğe satırın üstünde kalır.
+    await expect.poll(async () => Math.abs(await pay() - onceki - (await boy() - oncekiBoy))).toBeLessThanOrEqual(1);
+    expect(await boy()).toBeGreaterThan(oncekiBoy);
+    const son = page.locator('.tc-ay1-uretim > *').last();
+    await page.evaluate(() => { for (const d of document.querySelectorAll('*')) if (d.scrollHeight > d.clientHeight) d.scrollTop = d.scrollHeight; });
+    await expect.poll(async () => { const k = (await son.boundingBox())!; return k.y + k.height - (await alt.boundingBox())!.y; }).toBeLessThanOrEqual(1);
+    await page.getByRole('region', { name: 'Önizleme: ORN KAPAK' }).getByRole('button', { name: 'Ekrandakine dön' }).click();
+    await expect(satir).toHaveCount(0);
+    await expect.poll(async () => Math.abs(await pay() - onceki)).toBeLessThanOrEqual(1);
+  });
 });
 
 // 4294 (M14) tek tuş: üst sırada geniş tuş (4649 a: yuvarlak Duraklat yok), altında ikincil küçük düğmeler; çalışmayan düğme yok.

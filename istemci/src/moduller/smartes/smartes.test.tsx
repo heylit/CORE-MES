@@ -70,7 +70,6 @@ function sunucuKur(kullanici: Kullanici, ozel: (yol: string, yontem: string) => 
     const o = ozel(yol, yontem);
     if (o) return o;
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yol === '/smartes/acilis-onarimi') return json(200, { gorebilir: true, satirlar: [] });
     if (yol === '/smartes/numara-duzeltme') return json(200, { hazir: true, ileti: null, adimlar: [] } satisfies SmartesNumaraOnizlemesiCevabi);
     if (yol.startsWith('/smartes/eslemeler?tur=istasyon')) return json(200, ESLEMELER);
     if (yol.startsWith('/smartes/eslemeler?tur=')) return json(200, { tur: yol.split('=')[1], satirlar: [], smartesListesi: null });

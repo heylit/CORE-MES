@@ -4,10 +4,10 @@ import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { sureYaz, type EmirDurumu, type KokpitModeli } from './kurallar.ts';
 import type { IsSatiri } from './is-gorunumu.ts';
 import {
-  SIRA_ASAMALARI, SIRA_ASAMA_ADI, istasyonlar, satirAsamasi, siparisSatirlari, type Istasyon, type IstasyonIsi, type SiparisSatiri, type SiraAsamasi, type SiraBakisi,
+  PLANSIZ_ISTASYON, SIRA_ASAMALARI, SIRA_ASAMA_ADI, grupSayimi, istasyonlar, kaynaklar, satirAsamasi, siparisSatirlari, type Istasyon, type IstasyonIsi, type KaynakModeli, type PlanKisisi, type SiparisSatiri, type SiraAsamasi, type SiraBakisi,
 } from './plan-sirasi-bakis.ts';
 import { ortadanKisalt, type EmirBilgisi, type SiraliKart, type SiraSatiri } from './plan-sirasi.ts';
-import { tarihSaat } from './tablo.ts';
+import { SU_AN_ADI, tarihSaat } from './tablo.ts';
 
 // 4568: Plan sırasının Üretim emirleri · Kanban, Siparişler (Tablo, Kanban) ve İstasyonlar (Tablo, Kanban) bakışları. Üretim emirleri · Tablo
 // PlanSirasi'nin kendi listesidir. Karta basmak emri seçer (seçim çubuğu aynı). Aşama sahadan ve plandan gelir; sürükleyerek değişmez.
@@ -16,7 +16,9 @@ import { tarihSaat } from './tablo.ts';
 export interface BakisOzellikleri {
   bakis: SiraBakisi;
   kip: 'tablo' | 'kanban';
-  m: Pick<KokpitModeli, 'tezgahlar'>;
+  m: KaynakModeli;
+  // 4766: Makine ve kişi bakışının kişileri (çalışmanın personeli).
+  kisiler?: readonly PlanKisisi[] | undefined;
   sk: readonly SiraliKart[];
   satirlar: readonly SiraSatiri[];
   isler: readonly IsSatiri[];
@@ -81,17 +83,21 @@ const AsamaCipi = ({ a }: { a: SiraAsamasi }) => <span className="tc-pyq-psb-asa
 
 export function PlanSirasiBakis(o: BakisOzellikleri) {
   if (o.bakis === 'siparis') return o.kip === 'tablo' ? <SiparisTablosu o={o} /> : <SiparisKanbani o={o} />;
-  if (o.bakis === 'istasyon') return o.kip === 'tablo' ? <IstasyonTablosu o={o} /> : <IstasyonKanbani o={o} />;
+  if (o.bakis === 'istasyon' || o.bakis === 'kaynak') return o.kip === 'tablo' ? <IstasyonTablosu o={o} /> : <IstasyonKanbani o={o} />;
   return <EmirKanbani o={o} />;
 }
 
 // Kanban: yana kayan sütunlar; sütun başlığında ad ve sayı, kartlar sırasıyla. Boş sütun da görünür (aşamalarda akış okunsun).
-interface Sutunu { anahtar: string; ad: string; alt?: string | null; asama?: SiraAsamasi; kartlar: ReactNode[] }
+interface Sutunu { anahtar: string; ad: string; alt?: string | null; asama?: SiraAsamasi; kartlar: ReactNode[]; bilgi?: ReactNode; simge?: 'cpu' | 'user' | undefined; grup?: string | undefined }
 // Kanban sürüklemesi: kart [data-kanban-kart] anahtarıyla bulunur; yalnız aynı sütundaki karta bırakılır.
 // capraz: başka sütundaki karta da bırakılır (istasyonda makine değişir).
-interface KanbanTasima { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null; capraz?: boolean }
-function Kanban({ etiket, sutunlar, bos, tasima = null }: { etiket: string; sutunlar: readonly Sutunu[]; bos: string; tasima?: KanbanTasima | null }) {
+// sutuna: kartın üstüne değil sütunun boş yerine bırakma (4766; boş makineye ya da kişiye); kabul etmezse yer gösterilmez.
+interface KanbanTasima { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null; capraz?: boolean; sutuna?: { kabul: (sutun: string) => boolean; birak: (sutun: string) => void } }
+interface KanbanGrubu { anahtar: string; ad: string; not: string }
+function Kanban({ etiket, sutunlar, bos, tasima = null, gruplar = null }: { etiket: string; sutunlar: readonly Sutunu[]; bos: string; tasima?: KanbanTasima | null; gruplar?: readonly KanbanGrubu[] | null }) {
   const kaynakSutun = useRef<string | null>(null);
+  const [uzerinde, setUzerinde] = useState<string | null>(null);
+  const sutunOf = (ev: DragEvent): string | null => (ev.target as Element).closest?.('[data-sutun]')?.getAttribute('data-sutun') ?? null;
   const kartOf = (ev: DragEvent): { h: SiraHedefi; el: Element } | null => {
     const el = (ev.target as Element).closest?.('[data-kanban-kart]');
     if (!el || !tasima) return null;
@@ -108,25 +114,33 @@ function Kanban({ etiket, sutunlar, bos, tasima = null }: { etiket: string; sutu
       ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', h.anahtar);
       tasima.s.basla(h);
     },
-    onDragEnd: () => { kaynakSutun.current = null; tasima.s.bitir(); },
+    onDragEnd: () => { kaynakSutun.current = null; setUzerinde(null); tasima.s.bitir(); },
     onDragOver: (ev: DragEvent) => {
       const k = kartOf(ev);
-      if (!k) return;
+      if (!k) { const y = sutunOf(ev); const ol = y !== null && y !== kaynakSutun.current && tasima.sutuna?.kabul(y) === true; if (ol) ev.preventDefault(); setUzerinde(ol ? y : null); return; }
+      setUzerinde(null);
       const r = k.el.getBoundingClientRect();
       if (tasima.s.ustunde(k.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault();
     },
-    onDrop: (ev: DragEvent) => { const k = kartOf(ev); if (!k) return; ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
+    onDrop: (ev: DragEvent) => { const k = kartOf(ev); setUzerinde(null); if (!k) { const y = sutunOf(ev); if (y !== null && tasima.sutuna?.kabul(y)) { ev.preventDefault(); kaynakSutun.current = null; tasima.sutuna.birak(y); } return; } ev.preventDefault(); kaynakSutun.current = null; tasima.s.birakildi(k.h); },
   } : {};
-  return (
-    <div className="tc-pyq-psb-kanban" role="list" aria-label={etiket} {...olaylar}>
-      {sutunlar.map((s) => (
-        <section key={s.anahtar} className="tc-pyq-psb-sutun" role="listitem" aria-label={`${s.ad}: ${String(s.kartlar.length)}`} data-asama={s.asama} data-sutun={s.anahtar}>
-          <header><b>{s.asama && <Simge ad={ASAMA_SIMGE[s.asama]} boyut="k" />}{s.ad}</b><span className="tc-pyq-psb-sayi">{s.kartlar.length}</span>{s.alt && <small>{s.alt}</small>}</header>
-          <div className="tc-pyq-psb-kartlar">{s.kartlar.length > 0 ? s.kartlar : <p className="tc-pyq-psb-bos">{bos}</p>}</div>
+  const sutun = (s: Sutunu) => (
+    <section key={s.anahtar} className="tc-pyq-psb-sutun" role="listitem" aria-label={`${s.ad}: ${String(s.kartlar.length)}`} data-asama={s.asama} data-sutun={s.anahtar} data-uzerinde={uzerinde === s.anahtar ? '' : undefined}>
+      <header><b>{s.asama && <Simge ad={ASAMA_SIMGE[s.asama]} boyut="k" />}{s.simge && <Simge ad={s.simge} boyut="k" />}{s.ad}</b><span className="tc-pyq-psb-sayi">{s.kartlar.length}</span>{s.alt && <small>{s.alt}</small>}{s.bilgi}</header>
+      <div className="tc-pyq-psb-kartlar">{s.kartlar.length > 0 ? s.kartlar : <p className="tc-pyq-psb-bos">{bos}</p>}</div>
+    </section>
+  );
+  if (gruplar) return (
+    <div className="tc-pyq-psb-kanban" data-gruplu="" {...olaylar}>
+      {gruplar.map((g) => (
+        <section key={g.anahtar} className="tc-pyq-psb-grup" aria-label={g.ad}>
+          <h3><span><b>{g.ad}</b><small>{g.not}</small></span></h3>
+          <div role="list" aria-label={`${g.ad}: ${etiket}`}>{sutunlar.filter((s) => s.grup === g.anahtar).map(sutun)}</div>
         </section>
       ))}
     </div>
   );
+  return <div className="tc-pyq-psb-kanban" role="list" aria-label={etiket} {...olaylar}>{sutunlar.map(sutun)}</div>;
 }
 
 // Taşınır kart sürüklenir ve odaktayken ↑ ↓ ile bir sıra kayar.
@@ -282,7 +296,7 @@ function SiparisTablosu({ o }: { o: BakisOzellikleri }) {
 // 4662 D3: istasyon sürüklemesi. Aynı makinedeki işin üstüne bırakılınca o işin başlangıcına (önüne) ya da bitişine (arkasına), başka
 // makinedeki işe bırakılınca o makineye taşınır; adımın adayı olmayan makineye bırakma yeri gösterilmez. ↑ ↓ aynı makinede bir iş öne ya da
 // arkaya alır. Yol Gantt'taki taşımadır.
-interface IstasyonSuruklemesi { s: BakisSurukleme; hedef: (anahtar: string) => SiraHedefi | null; tasinir: (x: IstasyonIsi) => boolean; secenekler: (x: IstasyonIsi) => TasiSecenegi[] }
+interface IstasyonSuruklemesi { s: BakisSurukleme; sutuna: { kabul: (sutun: string) => boolean; birak: (sutun: string) => void }; hedef: (anahtar: string) => SiraHedefi | null; tasinir: (x: IstasyonIsi) => boolean; secenekler: (x: IstasyonIsi) => TasiSecenegi[] }
 interface TasiSecenegi { deger: string; ad: string; yap: () => void }
 const istasyonHedefi = (x: IstasyonIsi): SiraHedefi => ({ anahtar: x.anahtar, kart: x.isId, emir: null, sira: x.kuyruk === null ? null : String(x.kuyruk) });
 function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | null | undefined, adlar: ReadonlyMap<string, string>): IstasyonSuruklemesi | null {
@@ -333,12 +347,23 @@ function useIstasyonSuruklemesi(l: readonly Istasyon[], t: IstasyonTasimasi | nu
       ev.preventDefault(); kaydir(x, ev.key === 'ArrowUp' ? -1 : 1);
     },
   };
+  // Boş yere bırakma: sütunun makinesi ya da kişisi adımın adayıysa oradaki ilk boşluğa.
+  const sutunTezgahi = (k: string): string | null => {
+    const x = tutulan === null ? undefined : isler.get(tutulan);
+    if (!x) return null;
+    const y = l.find((z) => z.anahtar === k)?.kaynak?.tezgah ?? null;
+    return y !== null && y !== x.tezgah && t.adaylar(x.isId).includes(y) ? y : null;
+  };
   return {
+    sutuna: {
+      kabul: (k) => sutunTezgahi(k) !== null,
+      birak: (k) => { const x = tutulan === null ? undefined : isler.get(tutulan), y = sutunTezgahi(k); setTutulan(null); setBirak(null); if (x && y !== null) t.makineyeTasi(x.isId, y); },
+    },
     s, hedef: (k) => { const x = isler.get(k); return x ? istasyonHedefi(x) : null; }, tasinir: tasinirMi,
     secenekler: (x) => [
       ...(komsu(x, -1) ? [{ deger: 'once', ad: 'Öne al', yap: () => { kaydir(x, -1); } }] : []),
       ...(komsu(x, 1) ? [{ deger: 'sonra', ad: 'Arkaya al', yap: () => { kaydir(x, 1); } }] : []),
-      ...t.adaylar(x.isId).filter((m) => m !== x.tezgah).map((m) => ({ deger: `m:${m}`, ad: `${adlar.get(m) ?? m} makinesine`, yap: () => { t.makineyeTasi(x.isId, m); } })),
+      ...t.adaylar(x.isId).filter((m) => m !== x.tezgah).map((m) => ({ deger: `m:${m}`, ad: m.startsWith('kisi-') ? `${adlar.get(m) ?? m} yapsın` : `${adlar.get(m) ?? m} makinesine`, yap: () => { t.makineyeTasi(x.isId, m); } })),
     ],
   };
 }
@@ -368,6 +393,7 @@ const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: Is
         {x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}
         <small>{[makineYaz && x.tezgahAdi ? x.tezgahAdi.split(' · ')[0] : null, x.S === null ? null : tarihSaat(o.zaman, x.S), x.S !== null && x.C !== null ? sureYaz(x.C - x.S) : null].filter(Boolean).join(' · ')}</small>
       </span>
+      {x.uyari && <span className="tc-pyq-psb-satir tc-pyq-psb-uyari"><Simge ad="alert" boyut="k" /><small>{x.uyari}</small></span>}
       {tasi && ss && <span className="tc-pyq-psb-satir tc-pyq-psb-tasi-yer"><TasiMenusu x={x} ss={ss} /></span>}
     </Kart>
   );
@@ -375,23 +401,36 @@ const isKarti = (x: IstasyonIsi, o: BakisOzellikleri, makineYaz: boolean, ss: Is
 
 const tezgahAdlari = (m: Pick<KokpitModeli, 'tezgahlar'>): Map<string, string> => new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
 
+export const ATAMA_OKUNAMADI = 'Makineye kimin baktığı okunamadı.';
+export const kuyruklar = (bakis: SiraBakisi, m: KaynakModeli, isler: readonly IsSatiri[], k: readonly PlanKisisi[]): Istasyon[] => (bakis === 'kaynak' ? kaynaklar(m, isler, k) : istasyonlar(m, isler));
+const yuzde = (n: number): string => `%${String(Math.round(n * 100))}`;
+const KuyrukBilgisi = ({ s }: { s: Istasyon }) => { const k = s.kaynak; return !k || k.tur === 'plansiz' ? null : (
+  <span className="tc-pyq-psb-bilgi">
+    {k.suan !== null && <Rozet ton={k.suan === 'durus' ? 'hata' : k.suan === 'calisiyor' ? 'bilgi' : 'pasif'} gorunum="cizgi">{SU_AN_ADI[k.suan]}</Rozet>}
+    {k.yuk !== null && <span className="tc-pyq-psb-yuk" data-dolu={k.yuk > 0.9 ? '' : undefined} title={`Önümüzdeki 7 günün açık saatine göre doluluk${k.yukToplam ? '; bütün istasyonlarındaki işleri' : ''}`}><i ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, k.yuk ?? 0))); }} />{`yük ${yuzde(k.yuk)}${k.yukToplam ? ' toplam' : ''} · 7 gün`}</span>}
+    {k.not !== null && <small title={k.tur === 'makine' ? 'Makineye bakan' : undefined}>{k.tur === 'makine' && <Simge ad="user" boyut="k" />}{k.not}</small>}
+  </span>
+); };
+
+const grupListesi = (l: readonly Istasyon[]): KanbanGrubu[] => [...new Map(l.map((s) => [s.kaynak?.grup ?? '', s.kaynak?.grupAdi ?? ''])).entries()].map(([anahtar, ad]) => ({ anahtar, ad, not: grupSayimi(l.filter((s) => s.kaynak?.grup === anahtar)) }));
+
 function IstasyonKanbani({ o }: { o: BakisOzellikleri }) {
-  const l = useMemo(() => istasyonlar(o.m, o.isler), [o.m, o.isler]);
+  const l = useMemo(() => kuyruklar(o.bakis, o.m, o.isler, o.kisiler ?? []), [o.bakis, o.m, o.isler, o.kisiler]);
   const adlar = useMemo(() => tezgahAdlari(o.m), [o.m]);
   const ss = useIstasyonSuruklemesi(l, o.istasyonTasima, adlar);
-  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, kartlar: s.isler.map((x) => isKarti(x, o, s.tezgahSayisi !== 1, ss)) }));
+  const sutunlar = l.map((s: Istasyon): Sutunu => ({ anahtar: s.anahtar, ad: s.ad, alt: s.alt, simge: s.kaynak?.tur === 'makine' ? 'cpu' : s.kaynak?.tur === 'kisi' ? 'user' : undefined, grup: s.kaynak?.grup, bilgi: <KuyrukBilgisi s={s} />, kartlar: s.isler.map((x) => isKarti(x, o, o.bakis === 'istasyon' && s.tezgahSayisi !== 1, ss)) }));
   if (sutunlar.length === 0) return <p className="tc-pyq-psb-bos" role="status">Yapılacak iş yok.</p>;
-  return <Kanban etiket="İstasyon kuyrukları" sutunlar={sutunlar} bos="İş yok" tasima={ss ? { s: ss.s, hedef: ss.hedef, capraz: true } : null} />;
+  return <Kanban etiket={o.bakis === 'kaynak' ? 'Makine ve kişi kuyrukları' : 'İstasyon kuyrukları'} sutunlar={sutunlar} bos="İş yok" gruplar={o.bakis === 'kaynak' ? grupListesi(l) : null} tasima={ss ? { s: ss.s, hedef: ss.hedef, capraz: true, ...(o.bakis === 'istasyon' ? {} : { sutuna: ss.sutuna }) } : null} />;
 }
 
 function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
-  const l = useMemo(() => istasyonlar(o.m, o.isler), [o.m, o.isler]);
+  const l = useMemo(() => kuyruklar(o.bakis, o.m, o.isler, o.kisiler ?? []), [o.bakis, o.m, o.isler, o.kisiler]);
   const satirlar = useMemo(() => l.flatMap((s) => s.isler), [l]);
   const adlar = useMemo(() => new Map(l.map((s) => [s.anahtar, s])), [l]);
   const makineAdlari = useMemo(() => tezgahAdlari(o.m), [o.m]);
   const bilgi = (x: IstasyonIsi): EmirBilgisi | undefined => o.bilgiler?.get(x.job);
   // Fason işte firma (tezgâh adı), öteki işte istasyonun adı.
-  const merkez = (x: IstasyonIsi): string => (x.fason ? x.tezgahAdi?.split(' · ')[0] ?? 'Fason' : adlar.get(x.istasyon)?.ad ?? '');
+  const merkez = (x: IstasyonIsi): string => (x.fason ? x.tezgahAdi?.split(' · ')[0] ?? 'Fason' : (o.bakis === 'istasyon' ? adlar.get(x.istasyon)?.ad : o.m.tezgahlar.find((t) => t.id === x.tezgah)?.grupAdi) ?? '');
   const ss0 = useIstasyonSuruklemesi(l, o.istasyonTasima, makineAdlari);
   // Tablo süzgeci ya da sıralaması açıkken taşıma kapalı (kuyruk görünümü bozuk); aşağıda ızgaradan sonra kapanır.
   let ss = ss0;
@@ -435,11 +474,11 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
       return <span className="tc-pyq-psb-bitis">{o.zaman(x.C)}{gec !== null && <span title={`Terminden ${sureYaz(gec)} sonra`}><Rozet ton="hata" gorunum="cizgi">{kisaGecikme(gec)}</Rozet></span>}</span>;
     } },
     { anahtar: 'durum', baslik: 'Durum', sirala: true, kartRozet: true, csv: (x) => durumYazisi(x.emirDurumu, null), hucre: (x) => (
-      <span className="tc-pyq-psb-durum">{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} hep /></span>
+      <span className="tc-pyq-psb-durum">{x.uyari && <span title={x.uyari}><Rozet ton="uyari" gorunum="cizgi">{x.uyari}</Rozet></span>}{x.asama === 'uretimde' && <AsamaCipi a="uretimde" />}<DurumRozeti d={x.emirDurumu} gecikme={null} hep /></span>
     ) },
   ];
   const izgara = useIzgaraListesi({
-    anahtar: 'kokpit-plan-sirasi-istasyon', sutunlar, satirlar, degerListesi: true,
+    anahtar: `kokpit-plan-sirasi-${o.bakis}`, sutunlar, satirlar, degerListesi: true,
     siraDegeri: { kuyruk: (x) => x.kuyruk, op: (x) => x.adimNo, adet: (x) => x.adet, sure: (x) => (x.S === null || x.C === null ? null : x.C - x.S), termin: (x) => x.termin, bas: (x) => x.S, bit: (x) => x.C },
   });
   if (izgara.suzuluyor || izgara.siralama !== null) ss = null;
@@ -466,12 +505,16 @@ function IstasyonTablosu({ o }: { o: BakisOzellikleri }) {
     <div className="tc-pyq-ps-liste tc-pyq-psb-tablo" ref={kap}
       onDragOver={t ? (ev) => { const x = satirOf(ev); if (!x) return; const r = x.tr.getBoundingClientRect(); if (t.s.ustunde(x.h, ev.clientY < r.top + r.height / 2)) ev.preventDefault(); } : undefined}
       onDrop={t ? (ev) => { const x = satirOf(ev); if (!x) return; ev.preventDefault(); t.s.birakildi(x.h); } : undefined}>
-      <Tablo etiket="Plan sırası: istasyonlar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(x) => x.anahtar}
+      <Tablo etiket={`Plan sırası: ${o.bakis === 'kaynak' ? 'makine ve kişi' : 'istasyonlar'}`} kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(x) => x.anahtar}
         siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-        arac={{ gorunum: izgara.gorunum, csv: { ad: 'kokpit-plan-sirasi-istasyon', satirlar: izgara.satirlar }, sol: o.aracSol }}
+        arac={{ gorunum: izgara.gorunum, csv: { ad: `kokpit-plan-sirasi-${o.bakis}`, satirlar: izgara.satirlar }, sol: o.aracSol }}
         grup={{
-          yol: (x) => [x.istasyon],
-          baslik: (y) => { const s = adlar.get(y[0] ?? ''); return <span className="tc-pyq-ig-grup-bas"><b>{s?.ad ?? y[0]}</b>{s?.alt && <small>{s.alt}</small>}</span>; },
+          yol: (x) => { const k = adlar.get(x.istasyon)?.kaynak; return k && k.tur !== 'plansiz' ? [k.grup, x.istasyon] : [x.istasyon]; },
+          baslik: (y) => {
+            if (o.bakis === 'kaynak' && y.length === 1 && y[0] !== PLANSIZ_ISTASYON) { const g = l.filter((x) => x.kaynak?.grup === y[0]); return <span className="tc-pyq-ig-grup-bas"><b>{g[0]?.kaynak?.grupAdi}</b><small>{grupSayimi(g, false)}</small></span>; }
+            const s = adlar.get(y.at(-1) ?? '');
+            return <span className="tc-pyq-ig-grup-bas"><b>{s?.kaynak && s.kaynak.tur !== 'plansiz' && <Simge ad={s.kaynak.tur === 'makine' ? 'cpu' : 'user'} boyut="k" />}{s?.ad ?? y[0]}</b>{s?.alt && <small>{s.alt}</small>}{s && <KuyrukBilgisi s={s} />}</span>;
+          },
         }}
         bosMesaj="Sütun süzgeciyle eşleşen iş yok" />
     </div>

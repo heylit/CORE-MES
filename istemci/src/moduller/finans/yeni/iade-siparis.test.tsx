@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
+import type { SatisSiparisleriCevabi } from '#paylasilan/sozlesme/finans.ts';
 import type { OlayTuru } from './akislar.ts';
 import type { FinansHamVerisi } from './donustur.ts';
 import { KayitCekmecesi } from './KayitFormu.tsx';
@@ -29,18 +30,20 @@ function hamVeri(ek: (h: FinansHamVerisi) => void = () => {}): FinansHamVerisi {
   return h;
 }
 
-const SIPARISLER = { siparisler: [{ id: 3, no: 'SS-2026-001', durum: 'onayli', siparisTarihi: '2026-09-20', musteriSiparisNo: 'PO-9' }] };
+type FaturaKalani = SatisSiparisleriCevabi['siparisler'][number]['faturaKalani'];
+const siparisler = (faturaKalani: FaturaKalani): SatisSiparisleriCevabi => ({
+  siparisler: [{ id: 3, no: 'SS-2026-001', durum: 'onayli', siparisTarihi: '2026-09-20', musteriSiparisNo: 'PO-9', faturaKalani }],
+});
 const SEVKLER = { sevkler: [
   { id: 11, kalemId: null, tarih: '2026-10-08', belgeNo: 'IR-5', durum: 'tamamlandi', adet: null },
   { id: 12, kalemId: null, tarih: '2026-10-09', belgeNo: null, durum: 'planlandi', adet: null },
   { id: null, kalemId: 11, tarih: '2026-10-10', belgeNo: null, durum: 'tamamlandi', adet: '4.0000' },
 ] };
 
-function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', tahsilatlar: object[] = []) {
+function ac(ham: FinansHamVerisi, tur: OlayTuru, party = '', faturaKalani: FaturaKalani = null) {
   const istekler = sunucuKur(YAZAN, {
-    'GET /finans/satis-siparisleri': () => json(200, SIPARISLER),
+    'GET /finans/satis-siparisleri': () => json(200, siparisler(faturaKalani)),
     'GET /finans/satis-sevkleri': () => json(200, SEVKLER),
-    'GET /finans/beklenen-tahsilatlar': () => json(200, { tahsilatlar }),
     'POST /finans/belgeler/ekle': () => json(200, { belge: {} }),
   }, ham);
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -125,18 +128,17 @@ describe('iade ve sipariş seçimi (260 a)', () => {
   });
 
   describe('4803: KDV iki kez eklenmesin', () => {
-    const KALAN = { siparisId: 3, paraBirimi: 'TRY', tutar: '122.40', faturalanan: '0.00', kalan: '122.40' };
-    async function doldur(tahsilatlar: object[], tutar: string) {
-      const r = ac(hamVeri(), 'satis', FIRMA, tahsilatlar);
+    const KALAN = { paraBirimi: 'TRY', kalan: '122.40' };
+    async function doldur(faturaKalani: FaturaKalani, tutar: string) {
+      const r = ac(hamVeri(), 'satis', FIRMA, faturaKalani);
       const siparis = within(r.p).getByLabelText(/Sipariş/) as HTMLSelectElement;
       await waitFor(() => expect(siparis.textContent).toContain('SS-2026-001'));
       fireEvent.change(siparis, { target: { value: '3' } });
       fireEvent.change(within(r.p).getByLabelText(/^Tutar/), { target: { value: tutar } });
-      await waitFor(() => expect(r.istekler.some((i) => i.yol.includes('/finans/beklenen-tahsilatlar'))).toBe(true));
       return r;
     }
     it('alan neyin yazılacağını söyler; siparişin KDV dahil toplamı hariç gibi yazılınca uyarır, kutu işaretlenince uyarı kalkar ve fatura 122,40 olur', async () => {
-      const { istekler, p } = await doldur([KALAN], '122.40');
+      const { istekler, p } = await doldur(KALAN, '122.40');
       expect(within(p).getByLabelText(/^Tutar \(KDV hariç\)/)).toBeTruthy();
       const uyari = await within(p).findByText('Siparişi aşıyor');
       expect(uyari.closest('p')!.textContent).toMatch(/146,88.*122,40.*KDV dahilse kutuyu işaretleyin/);
@@ -148,7 +150,7 @@ describe('iade ve sipariş seçimi (260 a)', () => {
       expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, tutar: 102, kdvOrani: 20 });
     });
     it('uyarı kaydı durdurmaz; tutar KDV dahil de kalanı aşıyorsa kutu önerilmez', async () => {
-      const { istekler, p } = await doldur([KALAN], '200');
+      const { istekler, p } = await doldur(KALAN, '200');
       const uyari = await within(p).findByText('Siparişi aşıyor');
       expect(uyari.closest('p')!.textContent).not.toContain('kutuyu işaretleyin');
       fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
@@ -156,11 +158,20 @@ describe('iade ve sipariş seçimi (260 a)', () => {
       expect(yazmalar(istekler)[0]!.govde).toMatchObject({ siparisId: 3, tutar: 200 });
     });
     it('kalana eşit fatura, başka para birimi ve kalanı bilinmeyen siparişte uyarı yok', async () => {
-      for (const [satirlar, tutar] of [[[KALAN], '102'], [[{ ...KALAN, paraBirimi: 'EUR' }], '500'], [[{ ...KALAN, siparisId: 4 }], '500']] as const) {
-        const { p } = await doldur([...satirlar], tutar);
+      for (const [kalan, tutar] of [[KALAN, '102'], [{ ...KALAN, paraBirimi: 'EUR' }, '500'], [null, '500']] as const) {
+        const { p } = await doldur(kalan, tutar);
         await waitFor(() => expect(within(p).getByText(/KDV hariç .*KDV dahil/)).toBeTruthy());
-        await new Promise((r) => { setTimeout(r, 0); });
         expect(within(p).queryByText('Siparişi aşıyor'), tutar).toBeNull();
+        cleanup();
+      }
+    });
+    it('4832: tamamı faturalanmış ya da aşılmış siparişe ikinci fatura, para birimi ne olursa olsun uyarır; kayıt durmaz', async () => {
+      for (const kalan of [{ paraBirimi: 'TRY', kalan: '0.00' }, { paraBirimi: 'TRY', kalan: '-24.48' }, { paraBirimi: 'EUR', kalan: '0.00' }]) {
+        const { istekler, p } = await doldur(kalan, '50');
+        const uyari = within(p).getByText('Siparişi aşıyor').closest('p')!;
+        expect(uyari.textContent).toBe('Siparişi aşıyor Bu siparişin tamamı daha önce faturalandı.');
+        fireEvent.click(within(p).getByRole('button', { name: /Satışı kaydet/ }));
+        await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
         cleanup();
       }
     });

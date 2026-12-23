@@ -4,7 +4,7 @@ import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, e
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -63,7 +63,9 @@ describe('stok kuralları (saf)', () => {
     assert.equal(istekAcilisDurumu('4.999', '5'), 'stok_yok');
     assert.equal(teslimKapanisEngeli('yolda'), null);
     assert.notEqual(teslimKapanisEngeli('teslim'), null);
-    assert.notEqual(teslimAlmaEngeli(true, { tur: 'depo', depoIslemi: true }), null, 'gönderen alamaz');
+    assert.notEqual(teslimAlmaEngeli(true, { tur: 'depo', depoIslemi: true }), null, 'depoya gideni gönderen alamaz');
+    assert.equal(teslimAlmaEngeli(true, { tur: 'istasyon', kapsamda: true }), null, '4748 a: istasyona gideni gönderen de alır');
+    assert.notEqual(teslimAlmaEngeli(true, { tur: 'istasyon', kapsamda: false }), null, 'kapsam dışı gönderen alamaz');
     assert.equal(teslimAlmaEngeli(false, { tur: 'istasyon', kapsamda: true }), null);
     assert.notEqual(teslimAlmaEngeli(false, { tur: 'istasyon', kapsamda: false }), null);
     assert.notEqual(teslimAlmaEngeli(false, { tur: 'depo', depoIslemi: false }), null);
@@ -919,7 +921,8 @@ describe('DEP-55 geri düşme kodları', () => {
   });
   test('4404 malzeme etiketi okutma: yoldakini alan alır, gönderen ve alamayan bilgi görür; kapanmış etiket eskidir', () => {
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: true }), 'teslim-al');
-    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: true }), 'gonderdin', 'gönderen kendi teslimini alamaz');
+    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: true }), 'teslim-al', '4748 a');
+    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: false }), 'gonderdin');
     // 4475 D4: alınmış etiket alan istasyonda refakat kartı gibi işi açar (başlatmaz); ilerlemiş parçada ve kapsam dışında eski.
     const alinmis = { durum: 'teslim' as const, gonderenBenim: false, alabilir: false, burada: true, sonrakiVar: false };
     assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'bekliyor' }), 'isi-ac');
@@ -1629,4 +1632,14 @@ describe('4707 Türkiye haritasında dışarıdaki işler', () => {
     const l = disFirmaIsleri({ ...bos, adimlar: [adim()], gidisler: [g({}), g({ gidecek: 0 }), g({ firmaId: null })] });
     assert.deepEqual([...l].map(([f, i]) => [f, i.map((x) => [x.yer, x.miktar, x.adim, x.gecikme])]), [[5, [['gidecek', '3', 'Kaplama', null]]]]);
   });
+});
+
+test('4750 işlenmemiş girdi: teslim alınmış, statüsüz ve ürün olmayan satır, istasyondaki son adım parçaya statü veriyorsa', () => {
+  const adimlar = [{ sira: 2, opNo: 20, istasyonId: 1, statuId: 120 }, { sira: 1, opNo: 10, istasyonId: 1, statuId: null }, { sira: 3, opNo: 30, istasyonId: 2, statuId: null }];
+  const x = { koken: 'teslim' as const, malzemeId: 5, statuId: null };
+  assert.equal(islenmemisGirdi(x, 9, adimlar, 1), true);
+  assert.deepEqual([islenmemisGirdi({ ...x, koken: 'uretim' }, 9, adimlar, 1), islenmemisGirdi({ ...x, koken: null }, 9, adimlar, 1), islenmemisGirdi({ ...x, statuId: 110 }, 9, adimlar, 1),
+    islenmemisGirdi(x, 5, adimlar, 1), islenmemisGirdi(x, 9, adimlar, 2), islenmemisGirdi(x, 9, adimlar, 3)], [false, false, false, false, false, false]);
+  const reworklu = [...adimlar, { sira: 4, opNo: 21, istasyonId: 1, statuId: null, ugramaz: true }];
+  assert.equal(islenmemisGirdi(x, 9, reworklu, 1), true, 'uğranmayan rework adımı istasyonun son adımı değildir');
 });

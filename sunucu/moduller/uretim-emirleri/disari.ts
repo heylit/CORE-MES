@@ -405,6 +405,7 @@ export interface AralikAdedi {
 // zamanında iş emrinin o makinedeki açık kullanımından bulur. İş emri kırılımında baslangic '-infinity' verilirse pencere
 // başına kadarki bütün sayım gelir (kalan adet = adet - önceki sağlam). İş emirsiz eski emrin sayımı iş emri kırılımında yoktur. Sayımı olmayan kimlik haritada
 // yoktur: sıfır uydurulmaz, "giriş yok" ile "sıfır net" ayrı kalır. Zamanlar saat dilimli ISO metni.
+// Hatalı ayrılan parça kararı verilince istasyon, kişi ve makinede ayrıldığı yere ve ana yazılır; iş emrinde kararın Kalite adımında kalır.
 export async function aralikAdetleri(
   db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string,
 ): Promise<Map<number, AralikAdedi>> {
@@ -440,7 +441,8 @@ export async function isEmriMakineAdetleri(
   return gunler;
 }
 
-// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Hiç girişi olmayan kimlik haritada yoktur.
+// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Girişin kendisi sorulursa kırılım
+// 'istasyon_girisi'dir: 'istasyon'da kalite kararı parçanın ayrıldığı andadır. Hiç girişi olmayan kimlik haritada yoktur.
 export async function sonGirisler(db: Db, kirilim: SayimKirilimi, idler: readonly number[]): Promise<Map<number, string>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
@@ -700,14 +702,14 @@ export { smartesKapanisCozucusuKaydet as smartesKapanisCozucusu, type SmartesKap
 export { ARSIV_YETKISI, arsiveAl as emirArsiveAl } from './arsiv.ts';
 // 4531 D3c2: SmartES emrinin açılış öncesi ilerlemesi (taban) ve açılış devri çözücüsü (stok bağlar).
 export {
-  acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, fasonOnuOkuyucusuKaydet as smartesFasonOnuOkuyucusu, fasonOnuYazicisiKaydet as smartesFasonOnuYazicisi,
-  fasonOnuDurumu as smartesFasonOnuDurumu, fasonOnuYaz as smartesFasonOnuYaz, smartesFasonOnuAdaylari, smartesTabaniYaz,
-  type AcilisDevriCozucusu, type FasonOnuAdayi, type FasonOnuDurumu, type FasonOnuIstegi,
+  acilisDevriCozucusuKaydet as smartesAcilisDevriCozucusu, fasonOnuYazicisiKaydet as smartesFasonOnuYazicisi, smartesTabaniYaz,
+  type AcilisDevriCozucusu, type FasonOnuDurumu, type FasonOnuIstegi,
 } from './smartes-tabani.ts';
 export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
-// 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi ve stok hesabı çözücüsü (stok bağlar).
+// 4760: SmartES'te ilerlemiş emrin devreye alınması; stok hesabı çözücüsünü ve yazıcısını stok bağlar.
 export {
-  devreyeEmirleri, devreyeStogu, devreyeStokCozucusuKaydet as devreyeStokCozucusu, type DevreyeEmriKaydi, type DevreyeStokHesabi, type DevreyeStokIstegi,
+  devreyeEmirleri, devreyeEmriKilitle, devreyeFarkYaz, devreyeStogu, devreyeStoguYaz, devreyeStokCozucusuKaydet as devreyeStokCozucusu, devreyeStokYazicisiKaydet as devreyeStokYazicisi,
+  type DevreyeEmriKaydi, type DevreyeSatirSecimi, type DevreyeStokYazimi, type DevreyeStokHesabi, type DevreyeStokIstegi,
 } from './devreye-alma.ts';
 // 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
@@ -907,7 +909,7 @@ export {
 } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 // 4722: hatalı parça kolunda malzemesi parçanın kendisi olan adım; depo o adıma yeniden malzeme vermez.
-export { adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolTekrarlari, parcaninUgramadigiAdimlar } from './sorgular/kapanis/sorgular.ts';
+export { adimKokleri, bolunmeAilesi, bolunmeAileleri, hataliKolTekrarlari, parcaninUgramadigiAdimlar, parcayiUsttenAlanKollar } from './sorgular/kapanis/sorgular.ts';
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
 export const refakatKartiSayimlari = isEmri.refakatKartiSayimlari;
@@ -1025,7 +1027,7 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 // 4753: katılmış kolun parçası ve lotu katıldığı emrindir. Birleşmemiş emir haritada yoktur.
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
-export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle } from './sorgular/ust-emir/sorgular.ts';
+export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
 

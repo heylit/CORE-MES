@@ -65,6 +65,10 @@ export async function talepNolari(db: Db, idler: readonly string[]): Promise<Map
   if (idler.length === 0) return new Map();
   return new Map((await sorgu.talepNolari(db, [...new Set(idler)])).map((t) => [t.id, t.no]));
 }
+// 4769: sevkiyatın alım kalemi, siparişin satırlarına yazılan teslimle kapanır; teslim kalemden de sipariş satırından da yazılabilir.
+export const alimSatirKalanlari = (db: Db, talepIdler: readonly string[]): Promise<sorgu.AlimSatirKalani[]> =>
+  (talepIdler.length === 0 ? Promise.resolve([]) : sorgu.alimSatirKalanlari(db, [...new Set(talepIdler)]));
+export type { AlimSatirKalani } from './sorgular.ts';
 // 3626: Logo giden kutusundaki talep belge numarasından (sayı kimliği) talep numarası; Logo'da kontrol bu numarayla aranır.
 export const talepNoSayiKimligiyle = (db: Db, sayiId: number): Promise<string | null> => sorgu.talepNoSayiKimligiyle(db, sayiId);
 export type { AlimDinleyicisi, AlimOlayi, AlimTasimasi } from './alim-olayi.ts';

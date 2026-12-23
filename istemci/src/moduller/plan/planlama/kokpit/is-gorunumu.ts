@@ -31,6 +31,8 @@ export interface IsSatiri {
   asama: IsAsamasi; kilitli: boolean; fason: boolean;
   // Bölünmüş adımın payı: "2/3".
   pay: string | null;
+  // 4766: aynı kişinin başka işiyle çakışan ya da izinli gününe düşen işin uyarısı.
+  uyari?: string;
 }
 
 type Model = Pick<KokpitModeli, 'isler' | 'tezgahlar' | 'simdi' | 'bas' | 'bugun'>;
@@ -80,6 +82,8 @@ export function acikSaat(pencereler: readonly (readonly [number, number])[] | un
 export interface KarmaSatiri {
   anahtar: string; baslik: string; alt: string | null; isler: IsSatiri[];
   tezgah?: string; suan?: SuAn; yuk?: number | null; birakilir?: boolean; grup?: string | null;
+  // Yük kişinin bütün istasyonlarının toplamı.
+  yukToplam?: boolean;
   // Emir satırı (Siparişler): sipariş grubu, adet, termin ve planın bitişi, biten adım sayısı.
   job?: string; siparis?: string | null; musteri?: string | null; adet?: number; termin?: number | null; bitis?: number | null;
   durum?: EmirDurumu; biten?: number; toplam?: number;

@@ -4,7 +4,7 @@ import { ACIK_EMIR_DURUMLARI, type KapanisMaddeBilgisi } from '#paylasilan/sozle
 import { cm1Coz, kimlikKodu, tarihMetni } from '#paylasilan/etiket-kodu.ts';
 import { kodTuru, okutmaDuzelt } from '#paylasilan/kod-sozlugu.ts';
 import { FASON_SIPARISI_YOK } from '#paylasilan/sozlesme/emir-durumu.ts';
-import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
+import { ELLE_KONUM_TURLERI, EMIR_FIS_KARTLARI, type DevreyeFisiTuru, HAREKET_YAZANLARI, type EmirFisKarti, type EmirFisKartiCevabi, type HareketYazani, type FisGonderimSekli, type LogoFisDurumu, type MalzemeFisiTuru, type KaliteDurumu, type KoduDegisenKonum, type KonumTuru, type MalzemeIstegiDurumu, type TeslimDurumu } from '#paylasilan/sozlesme/stok.ts';
 import { FABRIKA_GENELI_ALAN_TURLERI, HARITA_ALAN_TURLERI, type HaritaAlanTuru } from '#paylasilan/sozlesme/stok-harita-sabitleri.ts';
 import { IS_TURLERI, type YapilanGorunumu, type YapilanIs, type AcikSiparisSatiri, type DefterFarki, type DepoSevkSatiri, type IsEylemiAnahtari, type IslerCevabi, type IsKutusuCevabi, type IsSatiri, type IsTuru, type LotSirasi, type MalzemeIstegi, type SayimFarki as SayimFarkiSatiri, type Teslim, type ToplamaOzeti } from '#paylasilan/sozlesme/stok.ts';
 import type { DisFirmaIsi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
@@ -929,8 +929,9 @@ export type TeslimAlani = { tur: 'istasyon'; kapsamda: boolean } | { tur: 'depo'
 // STK-T8 (299 b): kişiye yazılan teslimi yalnız o kişi alır ya da reddeder.
 // Soru 133: kişiye teslim istasyona teslimdir; istasyonun kapsamındaki herkes alır (299 b'deki "yalnız o kişi" kalktı).
 // Kişisiz hedef (depo) kişiye bağlanmaz; baskasinaGeliyor yalnız istasyon dışı hedefte reddeder.
+// 4748 D2 (kart a): istasyona giden teslimi gönderen de alır; iki tezgâha tek operatör bakar. Depoda ve kişide alan ayrı kişidir.
 export function teslimAlmaEngeli(gonderenBenMi: boolean, alan: TeslimAlani, baskasinaGeliyor = false): string | null {
-  if (gonderenBenMi) return 'Kendi gönderdiğiniz teslimi alamazsınız; karşı taraf alır.';
+  if (gonderenBenMi && alan.tur !== 'istasyon') return 'Kendi gönderdiğiniz teslimi alamazsınız; karşı taraf alır.';
   if (alan.tur === 'kisi') return alan.benimMi ? null : 'Bu teslim başka bir kişiye geliyor.';
   if (baskasinaGeliyor && alan.tur !== 'istasyon') return 'Bu teslim başka bir kişiye geliyor.';
   if (alan.tur === 'istasyon' ? !alan.kapsamda : !alan.depoIslemi) return 'Bu teslim size gelmiyor.';
@@ -1165,6 +1166,15 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   const cikisOpNo = sirali[eslesen]!.opNo;
   if (sonraki.istasyonId === buradakiIstasyonId) return { yok: 'ayni-istasyon', adim, cikisOpNo };
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
+// 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
+// İstasyondaki son adım parçaya statü veriyorsa statüsüz satır işlenmemiştir; vermiyorsa işlenmiş parça da statüsüz kalır, ayırt edilemez.
+// Emrin ürünü statüsüz de bitmiş parçadır. Parçanın uğramadığı kalite ve rework adımı son adım sayılmaz (sonrakiIstasyon ile aynı).
+export function islenmemisGirdi(x: { koken: 'uretim' | 'teslim' | null; malzemeId: number; statuId: number | null }, urunId: number, adimlar: readonly SepetAdimi[], buradakiIstasyonId: number): boolean {
+  if (x.koken !== 'teslim' || x.statuId !== null || x.malzemeId === urunId) return false;
+  const son = (l: readonly SepetAdimi[]) => l.filter((a) => a.istasyonId === buradakiIstasyonId).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo).at(-1);
+  return ((son(adimlar.filter((a) => a.ugramaz !== true)) ?? son(adimlar))?.statuId ?? null) !== null;
 }
 
 // 4570: teslimsiz üretim etiketinin adedi satırın etiketsiz kalanıdır (sepetteki eksi açık etiketli pay). Açık pay sepeti aşarsa (sayım
@@ -1800,8 +1810,8 @@ export function teslimOkutEylemi(t: {
   }
   if (t.durum === 'teslim' && t.sonrakiVar !== true && t.adimDurumu == null && t.siradakiVar === true) return 'bekliyor';
   if (t.durum !== 'yolda') return 'kapandi';
-  if (t.gonderenBenim) return 'gonderdin';
-  return t.alabilir ? 'teslim-al' : 'yolda';
+  if (t.alabilir) return 'teslim-al';
+  return t.gonderenBenim ? 'gonderdin' : 'yolda';
 }
 
 // 4475 D4: okutulan etiketin alan adımı yalnız kayıttaki adımdır (D1). 4666: kayıtta adım yoksa yeniden tahmin edilmez; teslim anında
@@ -2052,6 +2062,7 @@ export function yoldaSureSonu(gonderim: string, dakika: number | null): string |
 // ambarı tanımlı ve farklıysa, sorguda bakılır) komutun ambar fişine; geri alma geri aldığı hareketin fişine. Diğer hareketin fişi yok.
 export type HareketFisBagi =
   | { tur: 'sarf' | 'uretim_girisi' | 'fire'; uretimEmriId: number }
+  | { tur: DevreyeFisiTuru; devreyeAlmaId: number }
   | { tur: 'sayim_fazlasi' | 'sayim_eksigi' }
   | { tur: 'ambar_adayi' }
   | { tur: 'geri_alma' }
@@ -2063,8 +2074,9 @@ export function hareketFisiTuru(tur: string): HareketFisiTuru {
   if (tur === 'sayim_fazla' || tur === 'sayim_eksik') return 'sayim';
   throw new Error(`Bilinmeyen hareket türü: ${tur}`);
 }
-export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null; malzemeFissiz?: boolean }): HareketFisBagi {
+export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; girisKaynagi: string | null; uretimEmriId: number | null; malzemeFissiz?: boolean; devreye?: { almaId: number; tur: DevreyeFisiTuru } }): HareketFisBagi {
   if (h.malzemeFissiz === true) return null;
+  if (h.devreye !== undefined) return { tur: h.devreye.tur, devreyeAlmaId: h.devreye.almaId };
   if (h.tur === 'geri_alma') return { tur: 'geri_alma' };
   if (h.tur === 'sayim_fazla') return { tur: 'sayim_fazlasi' };
   if (h.tur === 'sayim_eksik') return { tur: 'sayim_eksigi' };
@@ -2078,8 +2090,8 @@ export function hareketinFisBagi(h: { tur: string; cikisNedeni: string | null; g
 
 // Fiş numarası tür öneki ve fiş kimliğidir; Logo fiş numarası (FICHENO) olarak da gider ve en çok 16 karakterdir (öneki 2, kimlik en çok
 // 10 hane). Emir numarası Logo'nun sınırına sığmadığı için numara olamaz; emir fişinin emri ayrı alanda (emirNo) ve Logo satır açıklamasında taşınır.
-const FIS_ONEKLERI = { sarf: 'SR', uretim_girisi: 'UG', fire: 'FR', sayim_fazlasi: 'SF', sayim_eksigi: 'SE', ambar: 'AF' } as const satisfies Record<MalzemeFisiTuru, string>;
-export function malzemeFisiNo(f: { id: number; tur: MalzemeFisiTuru }): string {
+const FIS_ONEKLERI = { sarf: 'SR', uretim_girisi: 'UG', fire: 'FR', sayim_fazlasi: 'SF', sayim_eksigi: 'SE', ambar: 'AF', devreye_sarf: 'DS', devreye_giris: 'DG', devreye_ara: 'DA' } as const satisfies Record<MalzemeFisiTuru | DevreyeFisiTuru, string>;
+export function malzemeFisiNo(f: { id: number; tur: MalzemeFisiTuru | DevreyeFisiTuru }): string {
   return `${FIS_ONEKLERI[f.tur]}-${String(f.id).padStart(6, '0')}`;
 }
 // Fiş numarası aramada kimliğe çözülür; biçime uymayan metin null. MK- mal kabul belgesidir (listede görünür, 515 a).
@@ -2363,7 +2375,8 @@ export function baslangicGeriAlmaEngeli(hareketGorenler: readonly string[]): str
 // ---- Emrin fişleri (3175 a) ---------------------------------------------------------------------------------------------------
 // Hareketin emir sayfasındaki fişi asıl hareketten okunur (geri almada geri alınan): üretimden giriş, sarf, fire; transfer teslim kaydına
 // bağlıysa teslim, değilse ambar transferi. Başka hareket (sayım, mal kabul) emrin fişlerinde yoktur.
-export function emirHareketiTuru(h: { asilTur: string; cikisNedeni: string | null; girisKaynagi: string | null; teslimNo: string | null }): EmirFisKarti | null {
+export function emirHareketiTuru(h: { asilTur: string; cikisNedeni: string | null; girisKaynagi: string | null; teslimNo: string | null; devreyeFisi?: DevreyeFisiTuru | null }): EmirFisKarti | null {
+  if (h.devreyeFisi != null) return 'devreye';
   if (h.asilTur === 'giris' && h.girisKaynagi === 'uretim') return 'uretim_girisi';
   if (h.asilTur === 'cikis' && h.cikisNedeni === 'uretime_sarf') return 'sarf';
   if (h.asilTur === 'cikis' && h.cikisNedeni === 'fire') return 'fire';
@@ -2383,18 +2396,19 @@ export function rezerveYazani(neden: string | null): HareketYazani {
 }
 const LOGO_KOTULUK: Record<LogoFisDurumu, number> = { hata: 4, bekliyor: 3, bilinmiyor: 2, gonderildi: 1, gonderilmez: 0 };
 // Kart başına özet: emrin fişleri (sarf, üretimden giriş, fire emirle birlikte açılır, 294 c) hareketi olmasa da kartta numarasıyla durur.
-// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim Logo'ya gitmez.
+// Toplam yalnız tek birimde; birim karışık ya da satır yoksa null. Birden çok Logo fişinde en kötü durum gösterilir; teslim ve devreye alma Logo'ya gitmez.
 export function emirFisKartlari(
   hareketler: readonly { tur: EmirFisKarti; belgeNo: string | null; miktar: string; birim: string | null; zaman: string }[],
   fisler: readonly { tur: string; no: string; logo: LogoFisDurumu }[],
 ): EmirFisKartiCevabi[] {
-  return EMIR_FIS_KARTLARI.map((tur) => {
+  // Devreye alma kartı yalnız devreye alınmış emirde gelir; toplamı yoktur (düşülen hammadde ile giren parça toplanmaz).
+  return EMIR_FIS_KARTLARI.filter((tur) => tur !== 'devreye' || hareketler.some((h) => h.tur === tur)).map((tur) => {
     const satir = hareketler.filter((h) => h.tur === tur);
     const kendiFisleri = fisler.filter((f) => f.tur === tur);
     const belgeler = [...new Set([...kendiFisleri.map((f) => f.no), ...satir.flatMap((h) => (h.belgeNo === null ? [] : [h.belgeNo]))])];
     const birimler = [...new Set(satir.map((h) => h.birim))];
-    const toplam = satir.length > 0 && birimler.length === 1 && birimler[0] !== null ? bindenMetin(satir.reduce((t, h) => t + binde(h.miktar), 0n)) : null;
-    const logo = tur === 'teslim' || tur === 'rezerve' || kendiFisleri.length === 0 ? null
+    const toplam = tur !== 'devreye' && satir.length > 0 && birimler.length === 1 && birimler[0] !== null ? bindenMetin(satir.reduce((t, h) => t + binde(h.miktar), 0n)) : null;
+    const logo = tur === 'teslim' || tur === 'rezerve' || tur === 'devreye' || kendiFisleri.length === 0 ? null
       : kendiFisleri.map((f) => f.logo).reduce((a, b) => (LOGO_KOTULUK[b] > LOGO_KOTULUK[a] ? b : a));
     return {
       tur, no: belgeler.length === 1 ? belgeler[0]! : null, belgeSayisi: belgeler.length, satirSayisi: satir.length,
@@ -2595,6 +2609,14 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   return adimlar;
 }
 
+// 4748: açık eksinin bu teslimden kapanacak payı. Eksi teslim gönderilmeden önce yazıldıysa sayılan parça teslimin içinde değildir, defterde
+// kaynakta durur: önce kaynakta kalandan kapanır. Alınandan kapansaydı eldeki parça sonraki sayımda eksik çıkardı. Yolda iken sayılan parça ise
+// teslimin kendisidir.
+export function eksiKapanisPayi(eksi: { miktar: bigint; teslimdenOnce: boolean }, kalan: { alinan: bigint; kaynakta: bigint }): { kaynaktan: bigint; alinandan: bigint } {
+  const kaynaktan = eksi.teslimdenOnce ? enAzi(eksi.miktar, kalan.kaynakta) : 0n;
+  return { kaynaktan, alinandan: enAzi(eksi.miktar - kaynaktan, kalan.alinan) };
+}
+
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket
 // yanlış adımı yazardı (kayıt bozulur). Bitmiş adıma teslim engel değildir (ekran uyarır); iptal edilmiş adımda iş yapılmaz.
 // İstasyonsuz adımda yer denetlenmez.
@@ -2681,22 +2703,6 @@ export function siparisIsi(a: IsSiparisi, bugun: string): IsSatiri {
     eylemler: [{ anahtar: 'kabul-et', kayitId: a.id }],
     etiket: null,
   };
-}
-// 4708: dönüş siparişin satırından ya da Üretim akışından da kabul edilir; o yol kalemi seçmez. İşin firmada kalanından fazlasını bekleyen
-// dönüş kalemleri eskiden yeniye kabul edilmiş sayılır, bekleyeni kalmayan düşer. Kalanı bilinmeyen iş (fasonda'da yok) olduğu gibi kalır.
-export function bekleyenDonusler<T extends Pick<DepoSevkSatiri, 'is' | 'kaynak' | 'isEmriId' | 'adet' | 'kabulAdet'>>(satirlar: readonly T[], fasonda: ReadonlyMap<number, number>): T[] {
-  const acik = (d: T): number | null =>
-    d.is === 'kabul' && d.kaynak === 'fason-donus' && d.isEmriId !== null && d.adet !== null && fasonda.has(d.isEmriId) ? Number(d.adet) - Number(d.kabulAdet ?? 0) : null;
-  const fazla = new Map([...fasonda].map(([isEmriId, kalan]) => [isEmriId, -kalan]));
-  for (const d of satirlar) if (acik(d) !== null) fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! + acik(d)!);
-  return satirlar.flatMap((d) => {
-    const bekleyen = acik(d);
-    if (bekleyen === null) return [d];
-    const donmus = Math.min(bekleyen, Math.max(0, fazla.get(d.isEmriId!)!));
-    if (donmus === 0) return [d];
-    fazla.set(d.isEmriId!, fazla.get(d.isEmriId!)! - donmus);
-    return donmus === bekleyen ? [] : [{ ...d, kabulAdet: String(Number(d.kabulAdet ?? 0) + donmus) }];
-  });
 }
 // 4746: parçanın durduğu yer. Kullanılamayan kalite (karar bekleyen, red) yanında yazar; yoldaki teslime ayrılan kısım "kaynak › hedef"
 // diye ayrı yerdir. Aynı yerin adetleri toplanır; hiç yer bulunamazsa yer uydurulmaz. birAdet: bir parçanın stoktaki miktarı (kg, metre).

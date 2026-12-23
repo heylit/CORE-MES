@@ -42,11 +42,11 @@ function Yuvali({ children }: { children: ReactNode }) {
     </SeritYuvasi.Provider>
   );
 }
-function ac() {
+function ac(islemler: string[] = [PLANLAMA_ISLEMI, 'plan.yaz']) {
   render(
     <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
       <Kokpit
-        depo={DEPO} calisma={ornekCalisma()} komut={KOMUT} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+        depo={DEPO} calisma={ornekCalisma()} komut={KOMUT} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur(islemler)}
         olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()}
       />
     </Yuvali></BildirimSaglayici></MemoryRouter>,
@@ -69,7 +69,7 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     expect(within(sira).queryByRole('button', { name: /Tam sayfa/ })).toBeNull();
     // Bakış menüsü her bakışın sayısını yazar (Arayüz 4662 tur 3).
     fireEvent.click(document.querySelector<HTMLButtonElement>('.tc-pyq-kg-bakis > button')!);
-    expect(screen.getAllByRole('menuitemradio').map((x) => x.querySelector('.tc-pyq-menu-say')?.textContent)).toEqual([expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+$/), expect.stringMatching(/^\d+$/)]);
+    expect(screen.getAllByRole('menuitemradio').map((x) => x.querySelector('.tc-pyq-menu-say')?.textContent)).toEqual(['2', '2', '6', '5']);
   });
 
   it('bakış ve kip birlikte seçilir: Gantt kipinde bakış tahtanın satırıdır; seçim saklanır ve yeniden açılışta geri gelir', () => {
@@ -102,6 +102,63 @@ describe('Kokpit tek görünüm seçici (4662)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tam sayfa' }));
     fireEvent.click(screen.getByRole('button', { name: 'Küçült' }));
     expect(kok()).toBeNull();
+  });
+});
+
+// 4766: dördüncü bakış; makineye bakan kişi sunucudaki makine atamasından okunur.
+describe('Kokpit Makine ve kişi (4766)', () => {
+  // Yalnız makine ataması cevaplanır; öteki okumalar öteki testlerdeki gibi sunucusuz kalır.
+  const cevapla = (govde: unknown, durum = 200) => vi.spyOn(globalThis, 'fetch').mockImplementation((y) => (String(y instanceof Request ? y.url : y).includes('/makine-kisileri')
+    ? Promise.resolve(new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } })) : Promise.reject(new TypeError('sunucu yok'))));
+
+  it('atama yalnız bu bakışta okunur; Kanban, Tablo ve Gantt aynı kuyrukları çizer, seçim saklanır', async () => {
+    const kisi = ornekCalisma().D.personel![0]!;
+    const cagri = cevapla({ kisiler: [
+      { kisiId: kisi.id, makineId: 1, baslayacak: false }, { kisiId: kisi.id, makineId: 2, baslayacak: true },
+    ] });
+    const okuma = (): number => cagri.mock.calls.filter(([y]) => String(y).includes('/makine-kisileri')).length;
+    ac();
+    expect(okuma()).toBe(0);
+    bas('Bakış', 'Makine ve kişi');
+    bas('Kip', 'Kanban');
+    expect(okuma()).toBe(1);
+    const sutun = (ad: string): HTMLElement => document.querySelector(`.tc-pyq-psb-sutun[aria-label^="${ad}:"]`)!;
+    await vi.waitFor(() => { expect(sutun('Örnek CNC Torna 1').textContent).toContain(kisi.ad); });
+    expect(sutun('Örnek CNC Torna 2').textContent).not.toContain(kisi.ad);
+    expect(JSON.parse(localStorage.getItem(GORUNUM_ANAHTARI) ?? 'null')).toEqual({ bakis: 'kaynak', kip: 'kanban' });
+    bas('Kip', 'Tablo');
+    expect(screen.getByRole('table', { name: 'Plan sırası: makine ve kişi' })).toBeTruthy();
+    bas('Kip', 'Gantt');
+    expect(screen.getByRole('table', { name: 'Makine ve kişi' })).toBeTruthy();
+    expect(within(screen.getByRole('table', { name: 'Makine ve kişi' })).getByText('Örnek CNC Torna 2')).toBeTruthy();
+    expect(document.querySelector('.tc-pyq-tahta')).toBeNull();
+  });
+
+  it('Gantt: planı yazabilen çubuğu taşır, yazamayan yalnız görür', () => {
+    cevapla({ kisiler: [] });
+    // Örnek işler açılış penceresinden sonradır; bir hafta ileri bakılır.
+    const gantt = (): void => { bas('Bakış', 'Makine ve kişi'); bas('Kip', 'Gantt'); fireEvent.click(screen.getByRole('button', { name: 'Hafta' })); };
+    const cubuklar = (): boolean[] => [...document.querySelectorAll<HTMLElement>('.tc-pyq-km-cubuk')].map((x) => x.draggable);
+    ac();
+    gantt();
+    expect(cubuklar()).toContain(true);
+    expect(screen.getByText(/başka satıra: makinesi ya da kişisi değişir/)).toBeTruthy();
+    cleanup();
+    ac([PLANLAMA_ISLEMI]);
+    gantt();
+    expect(cubuklar().length).toBeGreaterThan(0);
+    expect(cubuklar()).not.toContain(true);
+    expect(screen.getByText(/Planı yalnız yazabilen kişi taşır\./)).toBeTruthy();
+  });
+
+  it('atama okunamazsa görünüm açık kalır, okunamadığı yazar', async () => {
+    cevapla({ kod: 'YETKI_YOK', mesaj: 'yetki yok' }, 403);
+    ac();
+    bas('Bakış', 'Makine ve kişi');
+    bas('Kip', 'Kanban');
+    expect(await screen.findByText(/Makineye kimin baktığı okunamadı\./)).toBeTruthy();
+    bas('Kip', 'Gantt');
+    expect(screen.getByText(/Makineye kimin baktığı okunamadı\./)).toBeTruthy();
   });
 });
 

@@ -1,16 +1,20 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import { devreyeFisiSql } from '../ortak/sorgular.ts';
 import { SMARTES_DEVRI } from '../smartes-devri/sorgular.ts';
 
-// 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesinin stok okumaları.
+// 4760: SmartES'te ilerlemiş emrin devreye almasının stok okumaları.
 const GERI_ALINMAMIS = 'NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)';
 
-// Emrin bir malzeme ve statüye yazılmış, geri alınmamış açılış devri (alımda kendiliğinden ya da onarımla).
-export const yazilmisDevir = async (db: Db, g: { uretimEmriId: number; malzemeId: number; statuId: number | null }): Promise<string> =>
+// Adımın önü için yazılmış, geri alınmamış devir: bu malzeme ve statüye girenler (alımda kendiliğinden, eski onarımla, devreye almayla) eksi
+// devreye almanın bu adımın önünden düştüğü fazla. Fazla başka yerdeki parçadan alınmış olabilir (firmadan dönen), bu yüzden adımla aranır.
+export const yazilmisDevir = async (db: Db, g: { uretimEmriId: number; malzemeId: number; statuId: number | null; isEmriId: number }): Promise<string> =>
   (await db.tek<{ m: string }>(
-    `SELECT COALESCE(sum(h.miktar), 0)::text AS m FROM stok_hareketi h
-      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int AND h.tur = 'giris' AND h.giris_kaynagi = 'uretim'
-        AND h.aciklama LIKE '${SMARTES_DEVRI}%' AND ${GERI_ALINMAMIS}`, [g.uretimEmriId, g.malzemeId, g.statuId]))!.m;
+    `SELECT COALESCE(sum(CASE WHEN h.tur = 'giris' THEN h.miktar ELSE -h.miktar END), 0)::text AS m FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND ${GERI_ALINMAMIS} AND (
+        (h.tur = 'giris' AND h.giris_kaynagi = 'uretim' AND h.malzeme_id = $2 AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int
+          AND (h.aciklama LIKE '${SMARTES_DEVRI}%' OR ${devreyeFisiSql('h', 'devreye_ara')}))
+        OR (h.tur = 'cikis' AND h.is_emri_id = $4 AND ${devreyeFisiSql('h', 'devreye_ara')}))`, [g.uretimEmriId, g.malzemeId, g.statuId, g.isEmriId]))!.m;
 
 // Emrin bu statüdeki parçası, nerede olursa olsun (istasyon, fason firma, yolda, kabul): statüye giren eksi çıkan. Yer değiştiren hareket
 // neti değiştirmez. Emirsiz yazılmış hareket (Stok Merkezi) yalnız emrin kendi partisindeyse sayılır.

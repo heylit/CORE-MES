@@ -80,7 +80,7 @@ describe('4217-2: siparişte Grupla (ortak Tablo toplu seçimi)', () => {
     sec('ORN-SP-1'); sec('ORN-SP-2');
     expect(within(toplu()).getByText('2 seçili')).toBeTruthy();
     fireEvent.click(grupla());
-    expect(gonder).toHaveBeenCalledWith([11, 12]);
+    expect(gonder).toHaveBeenCalledWith([12, 11]);
     await vi.waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Siparişler: toplu işlem' })).toBeNull());
     expect((screen.getByRole('checkbox', { name: 'Seç: ORN-SP-1' }) as HTMLInputElement).checked).toBe(false);
     expect(bildir).toHaveBeenLastCalledWith('bilgi', expect.stringContaining("Logo'ya tek başına gitmez"));

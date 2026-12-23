@@ -1132,6 +1132,22 @@ export function siparisSatirlariOku(db: Db, idler: readonly number[] | null): Pr
   );
 }
 
+// 4769: taleplerin bütün sipariş satırlarının teslim kalanı; Logo'da kapatılan sipariş mal beklemez, kalanı sıfırdır.
+export interface AlimSatirKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
+export function alimSatirKalanlari(db: Db, talepIdler: readonly string[]): Promise<AlimSatirKalani[]> {
+  return db.sorgu<AlimSatirKalani>(
+    `SELECT s.id, s.talep_id AS "talepId", q.firma_id AS "firmaId", (s.is_emri_id IS NOT NULL OR k.is_emri_id IS NOT NULL) AS fason,
+            (CASE WHEN p.logo_kapatma_durumu IS NOT NULL THEN 0
+              ELSE greatest(s.miktar - coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0), 0) END)::text AS kalan
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+      WHERE s.talep_id = ANY($1::uuid[])`,
+    [talepIdler],
+  );
+}
+
 // 3437-3b-3b: talebin alternatifle verilen sipariş satırları; emir kalemin emridir (KALEM_EMRI), fason iş emri bağı ayrıca. Talep durumu
 // ikamenin açık olup olmadığını verir (sipariş verildi). Teslim net teslimdir.
 export interface AlternatifSiparisSatiri {
@@ -2798,6 +2814,13 @@ export async function teklifFiyatlariYaz(db: Db, talepId: string, teklifId: stri
 }
 export async function teklifVadesiYaz(db: Db, talepId: string, teklifId: string, vadeGun: number): Promise<void> {
   await db.sorgu('UPDATE satin_alma_teklif SET vade_gun = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, vadeGun]);
+}
+export async function teklifTeslimSekliYaz(db: Db, talepId: string, teklifId: string, teslimSekli: string): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_teklif SET teslim_sekli = $3 WHERE talep_id = $1 AND id = $2', [talepId, teklifId, teslimSekli]);
+}
+// Sürümü sipariş değişikliği komutu arttırmıştır; burada yalnız alan yazılır.
+export async function siparisinTeslimYontemiYaz(db: Db, talepId: string, teslimYontemi: string): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_talep SET teslim_yontemi = $2 WHERE id = $1', [talepId, teslimYontemi]);
 }
 // Başlık alanları yazılır ve değişiklik numarası bir artar; yeni numara döner.
 export async function siparisBasligiYaz(db: Db, talepId: string, teklifId: string,

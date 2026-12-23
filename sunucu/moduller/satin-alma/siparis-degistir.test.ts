@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { DEGISIKLIK_ILETILERI } from './siparis-kurallar.ts';
-import { ILETILER } from './kurallar.ts';
+import { ILETILER, logodanAlinanSiparisReddi } from './kurallar.ts';
 
 // 3574-2a: siparişi değiştir (onaysız sınıf, onaya düşen öneri, dört göz, ret, geri alma, kilitler, geçmiş ve fiyat görünürlüğü).
 const PAROLA = 'dogru-parola-1';
@@ -228,6 +228,48 @@ describe('satin-alma sipariş değişikliği 3574-2a (gerçek PostgreSQL)', () =
     assert.equal(g!.teyitKisi, 'ORN telefon');
     assert.ok(r.hareketler.some((h) => h.metin.includes('R1 oldu (onaysız, izli)')));
     assert.equal(k1.length > 0, true);
+  });
+
+  test('SAT-4811: teslim şekli onaysız, izli değişir ve siparişin teklifine yazılır; gönderilmezse kalır, aynı değer değişiklik sayılmaz', async () => {
+    const { t, a } = await siparisli();
+    const sekil = (x: Talep) => x.teklifler.find((y) => y.id === a)!.teslimSekli;
+    const r = tamam<Talep>(await degistir(c.sa, t, a, (x) => x, { teslimSekli: 'Tedarikçi deposundan teslim (EXW)' }));
+    assert.deepEqual([sekil(r), sip(r, a).degisiklikNo], ['Tedarikçi deposundan teslim (EXW)', 1]);
+    const [d] = sip(r, a).degisiklikler ?? [];
+    assert.equal(d?.sonuc, 'onaysiz');
+    assert.deepEqual(d?.ozet, [{ alan: 'teslimSekli', kalemId: null, kalemAdi: null, once: '', sonra: 'Tedarikçi deposundan teslim (EXW)', onayaDusurur: false }]);
+    const n = tamam<Talep>(await degistir(c.sa, r, a, (x) => x, { icNot: 'ORN iç' }));
+    assert.equal(sekil(n), 'Tedarikçi deposundan teslim (EXW)');
+    const ayni = await degistir(c.sa, n, a, (x) => x, { teslimSekli: 'Tedarikçi deposundan teslim (EXW)' });
+    assert.equal(ayni.statusCode, 422, ayni.body);
+    assert.match(ayni.body, new RegExp(DEGISIKLIK_ILETILERI.degisiklikYok));
+  });
+
+  test('SAT-4811: teslim yöntemi ve şekli birlikte yazılır; onay beklerken ve ret sonrası ikisi de eski, onayla ikisi de yeni', async () => {
+    const { t, k1, a } = await siparisli();
+    const ikisi = (x: Talep) => [x.teslimYontemi, x.teklifler.find((y) => y.id === a)!.teslimSekli];
+    const EXW = { teslimYontemi: 'biz_alacagiz', teslimSekli: 'ORN EXW' };
+    const FABRIKA = { teslimYontemi: 'firma_getirir', teslimSekli: 'ORN DAP' };
+    const artis = (miktar: string) => (x: Satir) => (x.kalemId === k1 ? { ...x, miktar } : x);
+    const ilk = tamam<Talep>(await degistir(c.sa, t, a, (x) => x, FABRIKA));
+    assert.deepEqual(ikisi(ilk), ['firma_getirir', 'ORN DAP']);
+    assert.deepEqual(sip(ilk, a).degisiklikler![0]!.ozet.map((x) => [x.alan, x.once, x.sonra, x.onayaDusurur]),
+      [['teslimYontemi', null, 'firma_getirir', false], ['teslimSekli', '', 'ORN DAP', false]]);
+    const o1 = tamam<Talep>(await degistir(c.sa, ilk, a, artis('12'), EXW));
+    assert.equal(o1.siparisOnerisi?.tur, 'siparis-degistir');
+    assert.deepEqual(ikisi(o1), ['firma_getirir', 'ORN DAP']);
+    const ret = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'ret', 'ORN pahalı'));
+    assert.deepEqual(ikisi(ret), ['firma_getirir', 'ORN DAP']);
+    const o2 = tamam<Talep>(await degistir(c.sa, await oku(t.id), a, artis('12'), EXW));
+    assert.deepEqual(ikisi(o2), ['firma_getirir', 'ORN DAP']);
+    const onay = tamam<Talep>(await karar(c.mudur, await oku(t.id, c.mudur), 'onay'));
+    assert.deepEqual(ikisi(onay), ['biz_alacagiz', 'ORN EXW']);
+  });
+
+  test("SAT-4811: Logo'dan alınan siparişte teslim yöntemi terminle birlikte değişir, teslim şekli reddedilir", () => {
+    const talep = { karar: { siparisler: [{ teklifId: 'ORN', no: 'SP-ORN', logo: { kayitNo: 'ORN-L1', logodanAlindi: true } }] } } as unknown as Parameters<typeof logodanAlinanSiparisReddi>[0];
+    assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['termin', 'teslimYontemi']), null);
+    assert.equal(logodanAlinanSiparisReddi(talep, 'ORN', ['teslimYontemi', 'teslimSekli']), ILETILER.logodanAlinan(['SP-ORN']));
   });
 
   test('SAT-3574-2a S1, R4: miktar artışı öneri olur, sipariş eski hâliyle kalır; bekleyen varken yeni değişiklik açılmaz; ikinci kişi onaylar', async () => {
