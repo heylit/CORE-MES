@@ -23,7 +23,7 @@ import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { urunSevkiYansit } from './disari.ts';
 import { binde } from './kurallar.ts';
 import { bakiyeDegistir } from './servis/ortak.ts';
-import { malKabulAlaniCiz } from '../../test-ortak.ts';
+import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -489,23 +489,15 @@ describe('stok ürün sevki (gerçek PostgreSQL)', () => {
   test('4746 Risk: iki listeden aynı anda "Sevkiyata bırak" tek kalem bırakır; ikincisi kilitte bekler ve reddedilir', async () => {
     const id = await bitenEmir(3);
     const kalem = await urunKalemi(id);
-    let birak!: () => void;
-    let kilitte!: () => void;
-    const tutuluyor = new Promise<void>((r) => { birak = r; });
-    const alindi = new Promise<void>((r) => { kilitte = r; });
-    const tutan = o().vt.tx(async (db) => { await db.sorgu('SELECT 1 FROM sevkiyat_bekleyen WHERE id = $1 FOR UPDATE', [kalem]); kilitte(); await tutuluyor; });
-    await alindi;
     const basis = (anahtar: string) => istek('depo', 'POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [anahtar], tasima: 'firma' });
-    const ikisi = [basis(`kalem:${String(kalem)}`), basis(`urun:${String(id)}`)];
-    let bekleyen = 0;
-    for (let i = 0; i < 2000 && bekleyen < 2; i += 1) {
-      bekleyen = (await o().sahip.tek<{ n: number }>("SELECT count(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid WHERE NOT l.granted AND s.datname = current_database()"))!.n;
-      if (bekleyen < 2) await new Promise((r) => setTimeout(r, 10));
-    }
-    birak();
-    await tutan;
+    const ikisi = await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT 1 FROM sevkiyat_bekleyen WHERE id = $1 FOR UPDATE', [kalem]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      const basilan = [basis(`kalem:${String(kalem)}`), basis(`urun:${String(id)}`)];
+      await kilitteBekleyenler(o().sahip, pid, 2);
+      return basilan;
+    });
     assert.deepEqual((await Promise.all(ikisi)).map((c) => c.durum).sort(), [200, 409]);
-    assert.equal(bekleyen, 2, 'iki basış da kalemde beklemeliydi');
     assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1", [id]))!.n, 1);
     assert.deepEqual((await ikiListede(id)).depo.map((x) => x.anahtar), [`sevk:${String(kalem)}`], 'firma alır: doğrudan depo çıkışı');
   });
