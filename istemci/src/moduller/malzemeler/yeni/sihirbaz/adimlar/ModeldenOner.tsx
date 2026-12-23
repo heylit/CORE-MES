@@ -15,24 +15,29 @@ const KAYNAK = 'Kaynak model';
 const VARSAYILAN_PAY = 2;
 const VARSAYILAN_KESME = 3;
 
-// Önerinin ölçüleriyle taslağın kopyası: ağırlık ve benzer kart sihirbazın kendi kurallarıyla hesaplanır. Ağırlık için boy kesim boyudur.
-function aday(d: Taslak, o: ModelHamOnerisi, kesimle: boolean): Taslak {
-  const dims: Record<string, number> = { ...o.dims };
-  if (kesimle && o.kesimBoyuMm !== null) {
-    if (o.form === 'levha') { dims['w'] = o.kesimEnMm ?? dims['w'] ?? 0; dims['l'] = o.kesimBoyuMm; } else dims['l'] = o.kesimBoyuMm;
-  }
-  return { ...d, form: o.form, dims, vmode: false, vsel: {} } as Taslak;
+// Önerinin ölçüleriyle taslağın kopyası: ağırlık ve benzer kart sihirbazın kendi kurallarıyla hesaplanır.
+function aday(d: Taslak, o: ModelHamOnerisi): Taslak {
+  return { ...d, form: o.form, dims: { ...o.dims }, vmode: false, vsel: {} } as Taslak;
 }
 
 // Stokta aynı kesitte kart: boy (levhada plaka eni ve boyu) karttan karta değişir, kesit ve kalite aynıysa aynı malzemedir.
 // Eşleme sihirbazın kendi "aynı kart" kuralıyla yapılır; ad eşlemesi dışarıda kalsın diye adaydaki ad boşaltılır.
 const KESIT_DISI: Record<OneriFormu, readonly string[]> = { cubuk: ['l'], altigen: ['l'], lama: ['l'], levha: ['w', 'l'], blok: [] };
+// Kartın boyu (levhada eni ve boyu) parçanın kesim ölçüsüne yetiyor mu; yazılmamış ölçü engel değildir. Levha iki yönde de konabilir.
+function boyuYeter(o: ModelHamOnerisi, dims: Readonly<Record<string, unknown>> | undefined): boolean {
+  const kart: number[] = [], gereken: number[] = [];
+  for (const k of KESIT_DISI[o.form]) { const v = dims?.[k]; kart.push(typeof v === 'number' ? v : Infinity); gereken.push(o.dims[k] ?? 0); }
+  kart.sort((p, q) => p - q);
+  gereken.sort((p, q) => p - q);
+  return gereken.every((g, i) => (kart[i] ?? 0) >= g);
+}
 function stoktaKart(d: Taslak, o: ModelHamOnerisi, kartlar: readonly KatalogKarti[], b: Parameters<typeof K.benzerKartlar>[2]) {
-  const temel = aday(d, o, false);
+  const temel = aday(d, o);
   temel.com = { ...temel.com, ad: '', eskiKod: '' };
   let benzer: ReturnType<typeof K.benzerKartlar>[number] | null = null;
   for (const x of kartlar) {
     if (x.kayit.form !== o.form || (x.kayit.tur ?? 'hammadde') !== 'hammadde') continue;
+    if (!boyuYeter(o, x.kayit.dims)) continue;
     const dims = { ...temel.dims };
     for (const k of KESIT_DISI[o.form]) { const v = x.kayit.dims?.[k]; if (typeof v === 'number') dims[k] = v; }
     const r = K.benzerKartlar({ ...temel, dims } as Taslak, [x.kayit], b)[0];
@@ -177,7 +182,7 @@ export function ModeldenOner() {
       {oneriler.length > 0 && m !== null && (
         <div className="tc-my-mo-liste" role="group" aria-label="Ham önerileri">
           {oneriler.map((o, i) => {
-            const w = K.weight(aday(d, o, true), b);
+            const w = K.weight(aday(d, o), b);
             const bz = benzer(o);
             return (
               <button key={o.form} type="button" className="tc-my-mo-oneri" aria-pressed={secili === i} onClick={() => { seciliYaz(i); yazilanYaz(null); }}>
@@ -210,7 +215,7 @@ export function ModeldenOner() {
         </div>
       )}
       {yazilan !== null && <p className="tc-my-tamam" role="status">{yazilan}</p>}
-      <p className="tc-my-kucuk">Ölçü ve sıra 3D Atölyesi'nin ham hesabıyla aynıdır; kesit sihirbazın standart ölçülerine yukarı yuvarlanır. Levhada forma kesim ölçüsü (kalınlık, en, boy) yazılır, plakanın tamamı yazılmaz. Bağlama ve alın payı ayrıca eklenmez.</p>
+      <p className="tc-my-kucuk">Ölçü ve sıra 3D Atölyesi'nin ham hesabıyla aynıdır; kesit sihirbazın standart ölçülerine yukarı yuvarlanır. Forma parçanın kesim ölçüsü yazılır; stok çubuğunun ya da plakanın tamamı yazılmaz. Bağlama ve alın payı ayrıca eklenmez.</p>
         </div>
       </details>
     </section>

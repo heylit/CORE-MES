@@ -1,12 +1,12 @@
 // 3243 a: yeni hammadde kartında parçanın 3B modelinden ham önerisi. Saf hesap: ölçü 3B analizinin döndürülmüş kutusundan
 // (a uzun eksen, b ve c kesit, cap kesiti kapsayan dairenin çapı), standart ölçüler sihirbazın kendi hazır listelerinden gelir.
 // Kesit ölçüsü sığan en küçük standarda yukarı yuvarlanır; listede sığan yoksa 1 mm'ye yuvarlanır ve "standart dışı" işaretlenir.
-// Boy (kesim boyu) = uzun eksen + iki pay + kesme payı; stoktaki boy hazır listenin ilk boyudur. Sıra ham hacmine göre (en az talaş önce).
+// Boy (kesim boyu) = uzun eksen + iki pay + kesme payı. Sıra ham hacmine göre (en az talaş önce).
 
 // 3243 a, 3321-1: yeni hammadde kartında parçanın 3B modelinden ham önerisi. En az ölçü, dönel eksen ve uygun formlar geometri
 // sunucusunun ham hesabından gelir (3D Atölyesi ile aynı hesap); burada yalnız sihirbazın standart listelerine yuvarlanır.
 // Kesit ölçüsü sığan en küçük standarda yukarı yuvarlanır; listede sığan yoksa 1 mm'ye yuvarlanır ve "standart dışı" işaretlenir.
-// Stoktaki boy hazır listenin ilk boyudur. Sıra yuvarlanmış ham hacmine göre (en az talaş önce).
+// Boy parçanın kesim boyudur; hazır listenin stok boyu (3000, 6000) yazılmaz, yoksa parçadan kat kat büyük ham açılır. Sıra yuvarlanmış ham hacmine göre (en az talaş önce).
 
 export interface HazirGrup { id: string; keys: readonly string[]; vals: readonly (readonly number[])[] }
 export const ONERI_FORMLARI = ['cubuk', 'altigen', 'lama', 'levha', 'blok'] as const;
@@ -18,7 +18,7 @@ export interface FormGeregi {
 
 export interface ModelHamOnerisi {
   form: OneriFormu;
-  // Forma yazılacak ölçüler (sihirbazın form ölçü adlarıyla). Levhada kesim ölçüsü (t, en, boy); plakanın tamamı yazılmaz.
+  // Forma yazılacak ölçüler (sihirbazın form ölçü adlarıyla). Boy kesim boyudur; stok çubuğunun ya da plakanın tamamı yazılmaz.
   dims: Record<string, number>;
   // Kesit ölçüsü hazır listede yoksa true.
   standartDisi: boolean;
@@ -41,11 +41,6 @@ function tekOlcu(gruplar: readonly HazirGrup[], anahtar: string, gereken: number
   return v === undefined ? { deger: yukari(gereken), standartDisi: true } : { deger: v, standartDisi: false };
 }
 
-function stokBoyu(gruplar: readonly HazirGrup[], anahtar: string, varsayilan: number): number {
-  const g = gruplar.find((x) => x.keys.length === 1 && x.keys[0] === anahtar);
-  return g?.vals[0]?.[0] ?? varsayilan;
-}
-
 // gruplar(form): o formun hazır ölçü grupları (sihirbazın presetGroups'u, aile ve sınıfa göre). formlar: ailenin izin verdiği formlar.
 export function modelHamOnerileri(
   gerekler: readonly FormGeregi[], hacimMm3: number | null, formlar: readonly string[], gruplar: (form: OneriFormu) => readonly HazirGrup[],
@@ -63,18 +58,18 @@ export function modelHamOnerileri(
     const L = f.kesimBoyuMm ?? 0;
     if (form === 'cubuk') {
       const d = tekOlcu(g, 'd', o('d'));
-      ekle(form, { d: d.deger, l: stokBoyu(g, 'l', 3000) }, d.standartDisi, L, null, (Math.PI * d.deger ** 2 / 4) * L);
+      ekle(form, { d: d.deger, l: L }, d.standartDisi, L, null, (Math.PI * d.deger ** 2 / 4) * L);
     } else if (form === 'altigen') {
       // Altıgenin iç teğet dairesi anahtar ağzıdır: parçanın kesitini kapsayan daire buna sığmalı.
       const sw = tekOlcu(g, 's', o('s'));
-      ekle(form, { s: sw.deger, l: stokBoyu(g, 'l', 3000) }, sw.standartDisi, L, null, (Math.sqrt(3) / 2) * sw.deger ** 2 * L);
+      ekle(form, { s: sw.deger, l: L }, sw.standartDisi, L, null, (Math.sqrt(3) / 2) * sw.deger ** 2 * L);
     } else if (form === 'lama') {
       const kesitB = Math.max(o('a'), o('b')), kesitC = Math.min(o('a'), o('b'));
       const kesit = g.find((x) => x.keys.length === 2 && x.keys[0] === 'a' && x.keys[1] === 'b');
       const uyan = (kesit?.vals ?? []).map((v) => [Math.max(v[0] ?? 0, v[1] ?? 0), Math.min(v[0] ?? 0, v[1] ?? 0)] as const)
         .filter(([gen, kal]) => gen + AYNI >= kesitB && kal + AYNI >= kesitC).sort((p, q) => p[0] * p[1] - q[0] * q[1])[0];
       const [gen, kal] = uyan ?? [yukari(kesitB), yukari(kesitC)];
-      ekle(form, { a: gen, b: kal, l: stokBoyu(g, 'l', 6000) }, uyan === undefined, L, null, gen * kal * L);
+      ekle(form, { a: gen, b: kal, l: L }, uyan === undefined, L, null, gen * kal * L);
     } else if (form === 'levha') {
       // Levhadan kesilen parça: kalınlık standarda yuvarlanır; en ve boy sunucunun kesim ölçüsüdür (kesme payı dahil, 5 mm'ye yuvarlı).
       const t = tekOlcu(g, 't', o('t'));
