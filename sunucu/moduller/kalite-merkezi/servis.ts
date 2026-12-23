@@ -559,7 +559,7 @@ async function incelemeIsaretli(db: Db, kayitlar: readonly HataliKaydiOzeti[]): 
 }
 
 // ---- Giriş kontrolü (1246; 1251 a, 1252, 1253 a) ---------------------------------------------------------------------------------
-// Kartı GKK isteyen satın alma lotu karantinaya karar bekliyor girer. Liste: GKK'sı verilmemiş lotlar ve hatalı miktarı kalite kararını
+// Kartı GKK isteyen satın alma ve "diğer" lotu ile her müşteri iadesi (4892) karantinaya karar bekliyor girer. Liste: GKK'sı verilmemiş lotlar ve hatalı miktarı kalite kararını
 // bekleyenler. Emre bağlı lotun GKK'sı terminalde verilecek (1251 a, D5); o gelene kadar bu listede durur.
 export async function girisBekleyenListesi(db: Db): Promise<KmGirisBekleyenCevabi> {
   const idler = [...new Set([...(await girisKontroluSatirlari(db, null)).map((s) => s.malKabulSatirId), ...(await sorgular.kararBekleyenGirisler(db))])];
@@ -668,7 +668,7 @@ async function girisKayitlari(db: Db, idler: readonly number[]): Promise<KmGiris
     const sp = s.siparisSatirId === null ? undefined : siparisler.get(s.siparisSatirId);
     const t = s.siparisSatirId === null ? undefined : talepler.get(s.siparisSatirId);
     return {
-      malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
+      malKabulSatirId: s.malKabulSatirId, gkkNo: gkk?.gkkNo ?? null, gkkTuru: gkkTuru(m?.tur ?? null), malKabulNo: s.malKabulNo, iade: s.malKabulTuru === 'iade', zaman: s.zaman, malzemeId: s.malzemeId, malzemeKod: m?.kod ?? null, malzemeAd: m?.ad ?? null,
       birim: m?.birim ?? null, partiId: s.partiId, partiEtiketi: s.partiEtiketi, sertifikaVar: s.sertifikaVar, tedarikciAdi: sp?.tedarikciAdi ?? null,
       siparisNo: sp?.siparisNo ?? null, miktar: s.miktar, durum: girisDurumu(gkk, karar),
       kabulMiktar: gkk?.kabulMiktar ?? null, hataliMiktar: gkk?.hataliMiktar ?? null,
@@ -783,7 +783,7 @@ export async function girisKarari(db: Db, kullanici: Kullanici, id: number, g: K
   const k = await girisKaydi(db, id);
   const no = g.ncrNo ?? await yeniNcrNo(db);
   const ncr = girisNcrGovdesi(
-    { malKabulNo: k.malKabulNo, malzemeKod: k.malzemeKod, malzemeAd: k.malzemeAd, partiEtiketi: k.partiEtiketi, tedarikciAdi: k.tedarikciAdi, siparisNo: k.siparisNo, hataliMiktar: gkk.hataliMiktar, gkkNot: gkk.aciklama },
+    { malKabulNo: k.malKabulNo, iade: k.iade === true, malzemeKod: k.malzemeKod, malzemeAd: k.malzemeAd, partiEtiketi: k.partiEtiketi, tedarikciAdi: k.tedarikciAdi, siparisNo: k.siparisNo, hataliMiktar: gkk.hataliMiktar, gkkNot: gkk.aciklama },
     { karar: g.karar, ncrNo: no, ciddiyet: g.ciddiyet, not: g.not }, kullanici.ad, tesisGunu(Date.now()),
   );
   await onayla(db, kullanici, UYGUNSUZLUK_KOLEKSIYONU, g.ncrKimlik, ncr, null, null, [], null);
