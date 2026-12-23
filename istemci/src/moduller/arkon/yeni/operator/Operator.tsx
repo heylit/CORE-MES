@@ -1073,7 +1073,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const aletler = ayarlar.olcuAletleri;
   // Paket listesi dosyasız gelir (kart #731): açık işin dosyaları ve hazır verisi burada baytlanır; gelene kadar resim boş açılır.
   const pkgAnahtari = o.pkg ? o.pkg.id + ':' + o.pkg.version : '';
-  const acikHazir = useHazirVeri(depo, o.pkg && !telefon ? o.pkg : null);
+  // 4732: ileti kaçtıysa (cihaz çevrimdışıydı) liste önceki adımın hurdasından önceki hedefi taşır; iş açılınca okunan paket başka hedef diyorsa liste yenilenir.
+  const acikHazir = useHazirVeri(depo, o.pkg && !telefon ? o.pkg : null, (b) => {
+    const p = b as Pkg | null;
+    if (!pv && p && pkgsRef.current[p.id] && pkgsRef.current[p.id]!.target !== p.target) void loadRef.current().catch(() => undefined);
+  });
   const acikDosyalar = useCozulmus(depo, o.pkg && acikHazir ? { files: o.pkg.files, derived: acikHazir.derived } : null, pkgAnahtari + ':' + (acikHazir?.anahtar ?? ''));
   // ADR 0032: terminal sayfa görüntüsünü sunucudan hazır alır; yoksa kendisi çizer.
   const hazirGoruntu = useCallback((pdf: Uint8Array, sayfa: number, imza: string) => hazirPdfGoruntusu(depo, ikiliOku, pdf, sayfa, imza), [depo]);

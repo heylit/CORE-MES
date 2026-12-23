@@ -133,6 +133,11 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('iş emirleri değişti -> plan bayat işareti', uretimEmirleri.isEmirleriDegistiDinle, bayatIsEmirleriDegistiYansit),
     // 4693 D3: emrin makinesi değişince açık terminal işi yeni makinesinde kendiliğinden gösterir.
     bag('iş emirleri değişti -> terminal paket iletisi', uretimEmirleri.isEmirleriDegistiDinle, arkon.isEmirleriPaketIletisiGonder),
+    // 4732: sonraki adımların hedefi önceki adımın kaybıyla, bölünmeyle ve kolun katılmasıyla değişir; açık terminal eski hedefi göstermesin.
+    bag('adım bitti -> terminal paket iletisi', uretimEmirleri.adimBittiDinle, arkon.isEmirleriPaketIletisiGonder),
+    bag('fason tamamlandı -> terminal paket iletisi', uretimEmirleri.fasonTamamlandiDinle, arkon.isEmirleriPaketIletisiGonder),
+    bag('emir bölündü -> terminal paket iletisi', uretimEmirleri.emirBolunduDinle, arkon.isEmirleriPaketIletisiGonder),
+    bag('emir birleşti -> terminal paket iletisi', uretimEmirleri.emirBirlestiDinle, async (db: Db, o: { hedefEmirId: number }) => arkon.isEmirleriPaketIletisiGonder(db, { uretimEmriId: o.hedefEmirId })),
     bag('emir iptal -> plan bayat işareti', uretimEmirleri.emirIptalDinle, bayatEmirIptalYansit),
     bag('emir iptal -> arkon sonuç belgesi kapanır', uretimEmirleri.emirIptalDinle, arkon.emirIptalSonuclariniKapat),
     // 4531: adımı değiştiren olaylar SmartES iş emri gönderimini beklemeden tetikler (yalnız bellek işareti; 5 dk tur yedek).

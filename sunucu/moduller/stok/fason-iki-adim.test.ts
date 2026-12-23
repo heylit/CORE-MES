@@ -1593,7 +1593,10 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       const donus = await fasonKabulu(sip.siparisSatirId, hm, 4, isEmriIdleri[1]!);
       assert.equal(donus.durum, 200, JSON.stringify(donus.govde));
       assert.deepEqual([await hmBakiye(yolda, s10), await hmBakiye(krn, s10), await hmBakiye(krn, null)], [0, 10, 0], 'parça OP 10 statüsüyle karantinaya döner, ham görünmez');
+      const sonIleti = (await o().vt.tek<{ n: number }>('SELECT coalesce(max(id), 0)::float8 AS n FROM arkon_ileti'))!.n;
       assert.equal((await fason(id, isEmriIdleri[1]!, 'fason-tamamla', {})).durum, 200);
+      const haber = await o().vt.sorgu<{ id: string }>("SELECT govde->>'id' AS id FROM arkon_ileti WHERE id > $1 AND govde->>'store' = 'pkgs'", [sonIleti]);
+      assert.ok(haber.some((h) => h.id === `tmi-ie-${String(isEmriIdleri[2])}`), '4732: sonraki adımın açık terminali hedefini yeniler');
       const karar = await istek<{ bekleyenAdet: number; adimKapandi: boolean }>('kalite', 'POST', `/kalite-merkezi/giris/fason/${String(isEmriIdleri[1])}/karar`, { serbest: 4 });
       assert.deepEqual(karar.govde, { bekleyenAdet: 0, adimKapandi: true }, JSON.stringify(karar.govde));
       assert.deepEqual([await hmBakiye(await yer('KABUL'), s10), await hmBakiye(await yer('KABUL'), null)], [10, 0], 'serbest bırakılan parça statüsünü korur');

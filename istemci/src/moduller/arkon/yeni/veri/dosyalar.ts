@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ArkonDeposu } from './depo.ts';
 
 // Tembel kipte (store.ts, kart #731) paket belgesindeki dosya baytı yerine `{ $blob, t, n }` işareti gelir. Liste dosyasız gelir;
@@ -43,7 +43,11 @@ const hazirVeriOku = (b: unknown): Record<string, unknown> | null => {
 };
 export function useHazirVeri(
   depo: Pick<ArkonDeposu, 'DB'>, pkg: { id: string; version?: number | undefined; derived?: unknown } | null | undefined,
+  // Tek okuma paketin sunucudaki hâlini de getirir; ekran elindeki listenin eskiyip eskimediğini buradan anlar.
+  okununca?: (belge: unknown) => void,
 ): HazirVeri | null {
+  const okununcaRef = useRef(okununca);
+  okununcaRef.current = okununca;
   const elde = pkg ? hazirVeriOku(pkg) : null;
   const anahtar = pkg ? pkg.id + ':' + String(pkg.version ?? 0) : '';
   const [okunan, okunanYaz] = useState<{ anahtar: string; derived: Record<string, unknown> | null } | null>(null);
@@ -52,7 +56,7 @@ export function useHazirVeri(
     if (okunacak === null) return undefined;
     let canli = true;
     depo.DB.get('pkgs', okunacak).then(
-      (b) => { if (canli) okunanYaz({ anahtar, derived: hazirVeriOku(b) }); },
+      (b) => { if (canli) { okunanYaz({ anahtar, derived: hazirVeriOku(b) }); okununcaRef.current?.(b); } },
       () => { if (canli) okunanYaz({ anahtar, derived: null }); },
     );
     return () => { canli = false; };
