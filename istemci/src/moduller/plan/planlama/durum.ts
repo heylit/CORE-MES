@@ -43,6 +43,7 @@ export function calismaOku(deger: unknown): PlanlamaCalismasi | null {
     surum: 2,
     D: veriOku(c.D as Record<string, unknown>),
     down: dizi(c.down, nesneMi),
+    ...(c.ekAdimlar === undefined ? {} : { ekAdimlar: dizi(c.ekAdimlar, nesneMi) }),
     ekMesai: dizi(c.ekMesai, nesneMi),
     locks: nesneMi(c.locks) ? c.locks : {},
     pref: nesneMi(c.pref) ? c.pref : {},

@@ -41,7 +41,7 @@ import {
 import { type Gorunum, ayrintiyiSuz, maliyetiGeriKoy, maliyetsizCalisma } from './maliyet-gizleme.ts';
 import { satinAlmaCalismasi } from './satin-alma-gorunumu.ts';
 import { emirTutari, satirKuru } from './kurallar.ts';
-import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
+import { aqlNumuneleri, calisanAdimlar, canliOzeti, gelirAdetleriOku, istekBellegi, okumaBellegiyle, motorNumaralariOku, planFinansmanOrani, planGenelGiderSaatBasi, planlanacakIsler, acikEkAdimlar, TAKVIM_GUN, type PlanGenelGideri } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { teklifDenemesi, type DenemeSonucu, type TeklifTaslagi } from './teklif-denemesi.ts';
 
@@ -362,12 +362,18 @@ async function kaynakOkuKur(db: Db, kullanici: Kullanici): Promise<KaynakOkumasi
     const a = `${i.emirNo}|${String(i.opNo)}`;
     return [[esle.get(a) ?? a, { n: x.n, N: x.N, siddet: x.siddet, ...x.ayar, kaynak: x.kaynak, basamaklar: x.basamaklar }]];
   })) : null;
+  // 4744: emre sonradan eklenen adım (rework, tamir, ek) rotada yoktur; girdi.js onu tezgâhın dolu saati ve ardılının beklemesi yapar. Bağlam okuması
+  // pahalı olduğundan yalnız ek adım varsa. Emri ya da makineyi okuyamayanda null: çalışmadaki satırlara dokunulmaz.
+  const ekAdimlar = !emirOkur || !yetkiliMi(kullanici, ISTASYON_OKUMA) ? null
+    : acik.some((i) => (i.tur ?? 'rota') !== 'rota')
+      ? (await acikEkAdimlar(db, kullanici)).map(({ kaynak, yazilir: _, ...e }) => ({ ...e, m: String(kaynak.id), onculler: e.onculler.map((a) => esle.get(a) ?? a), ardillar: e.ardillar.map((a) => esle.get(a) ?? a) }))
+      : [];
   // 1329: fiyat alanı birleştirmede hep bulunur (malzemeyi okuyamayanda null): girdi.betik önceki kayıttaki fiyatı taşımaz.
   return {
     // Ekrana giden okuma (planlamaKaynagi) emrin numarasını korur; yalnız motora giden kopya rotanın numarasına çevrilir.
     durum: { ...d, ...(d.adimAdetleri == null ? {} : { adimAdetleri: adimAdetleriMotora(d.adimAdetleri, esle) }),
       ...(d.calisanAdimlar == null ? {} : { calisanAdimlar: d.calisanAdimlar.map((c) => ({ ...c, anahtar: esle.get(c.anahtar) ?? c.anahtar })) }) },
-    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri },
+    ek: { takvim: null, makineNotu, kisiGorevi: gorev, insanliIstasyonlar, ekipUyeleri: ekipUyeleriEki, kapasite: await kapasite(db, kullanici), malzemeFiyatlari: null, ...sa, siparisBedelleri: await siparisBedelleri(db, kullanici), siparisBedeliGizli: !yetkiliMi(kullanici, KAYNAK_OKUMA.emir) || !yetkiliMi(kullanici, SIPARIS_FIYATI_OKUMA), bakimlar, planliDuruslar, planliDurusSonu, ikincil, numuneAdetleri, ekAdimlar },
   };
 }
 

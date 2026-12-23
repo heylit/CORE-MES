@@ -163,6 +163,8 @@ export interface PlanlamaCalismasi extends ExtraAlanlar {
   // bunun ötesine de yerleştirir (takvim iki yıla kadar büyür); oradaki duruş bilinmez. Hiç okunmadıysa yoktur.
   durusOkumaSonu?: string | null;
   down: ExtraAlanlar[];
+  // Emre sonradan eklenen adımların (rework, tamir, ek) tezgâhtaki yeri; sunucu her okumada kurar (motor/girdi.js ekAdimUygula). Hiç okunmadıysa yoktur.
+  ekAdimlar?: ExtraAlanlar[];
   ekMesai: ExtraAlanlar[];
   locks: Record<string, unknown>;
   pref: Record<string, unknown>;

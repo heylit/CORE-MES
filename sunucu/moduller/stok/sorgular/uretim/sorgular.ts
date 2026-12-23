@@ -423,18 +423,24 @@ export const emirlerinIstasyonArtilari = (db: Db, emirIdleri: readonly number[])
       GROUP BY k.kod, x.malzeme_id, x.statu_id ORDER BY k.kod, x.malzeme_id, x.statu_id NULLS FIRST) x`, [emirIdleri]);
 // 4338 (Risk r1): öncülün istasyonunda emre ait kısım, emrin o konuma hareketleriyle giren eksi çıkan (parti ve kalite başına; K-2 a ile
 // aynı sayım). Parça tedarikçi lotunda kalsa da emrin ürettiği miktar bulunur; aynı yerdeki başka emrin parçası sayılmaz. Emirler: emir ve
-// ona birleşmiş kolları (4335).
+// ona birleşmiş kolları (4335). 4728: aile, aynı bölünmenin öteki emirleridir; onların oradan kendi bıraktığından fazla aldığı düşülür,
+// bıraktığı sayılmaz (katılmış kol katıldığı emirle birlikte sayılır).
 export const emrinKonumdakiNeti = (
-  db: Db, emirler: readonly number[], konumId: number, malzemeId: number, statuId: number | null,
+  db: Db, emirler: readonly number[], aile: readonly { emirId: number; birimId: number }[], konumId: number, malzemeId: number, statuId: number | null,
 ): Promise<{ partiId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
   db.sorgu(
-    `SELECT a.parti_id AS "partiId", a.kalite AS "kaliteDurumu", sum(a.miktar)::text AS miktar FROM (
-       SELECT h.parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
-        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.hedef_konum_id = $2 AND h.malzeme_id = $3 AND h.hedef_statu_id IS NOT DISTINCT FROM $4
-       UNION ALL
-       SELECT h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h
-        WHERE h.uretim_emri_id = ANY($1::int[]) AND h.kaynak_konum_id = $2 AND h.malzeme_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4) a
-      GROUP BY a.parti_id, a.kalite HAVING sum(a.miktar) > 0`, [emirler, konumId, malzemeId, statuId]);
+    `WITH e AS (
+       SELECT CASE WHEN a.emir = ANY($1::int[]) THEN NULL ELSE x.birim END AS birim, a.parti_id, a.kalite, sum(a.miktar) AS miktar FROM (
+         SELECT h.uretim_emri_id AS emir, h.parti_id, COALESCE(h.hedef_kalite_durumu, 'serbest') AS kalite, h.miktar FROM stok_hareketi h
+          WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.hedef_konum_id = $2 AND h.malzeme_id = $3 AND h.hedef_statu_id IS NOT DISTINCT FROM $4
+         UNION ALL
+         SELECT h.uretim_emri_id, h.parti_id, COALESCE(h.kaynak_kalite_durumu, 'serbest'), -h.miktar FROM stok_hareketi h
+          WHERE h.uretim_emri_id = ANY($1::int[] || $5::int[]) AND h.kaynak_konum_id = $2 AND h.malzeme_id = $3 AND h.kaynak_statu_id IS NOT DISTINCT FROM $4) a
+         LEFT JOIN unnest($5::int[], $6::int[]) AS x(emir, birim) ON x.emir = a.emir
+        GROUP BY 1, a.parti_id, a.kalite)
+     SELECT e.parti_id AS "partiId", e.kalite AS "kaliteDurumu", sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END)::text AS miktar
+       FROM e GROUP BY e.parti_id, e.kalite HAVING sum(CASE WHEN e.birim IS NULL THEN e.miktar ELSE LEAST(e.miktar, 0) END) > 0`,
+    [emirler, konumId, malzemeId, statuId, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
 // Sayım düşünce geri çevrilecek parçanın eski kalitesi (1214 O-1): emrin bu istasyonda kaynak statüden adım statüsüne çevirdiği hareketler
 // (en yenisi önce) ve o kaliteden geri çevrilen toplam. Geri çevirme en yenisinden düştüğü için önceki geri çevirmeler en yenilerden düşülür.
 export async function emrinStatuCevirmeleri(

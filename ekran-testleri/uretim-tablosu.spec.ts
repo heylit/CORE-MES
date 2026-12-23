@@ -18,16 +18,26 @@ async function tablo(page: Page, ac: (yol: string) => Promise<void>) {
   return t;
 }
 // "Kapat: ORN-M2" satırı daraltan ortak düğmedir; işlem düğmesinin adı eylemin tam adıyla başlar.
-const ISLEM = /^(Hazırla|Gönder|Geri çek|Kapat, arıza|Bakım yapıldı olarak işle)(:|$)/;
+const ISLEM = /^(Hazırla|Gönder|Geri çek|Arızayı kapat|Bakım yapıldı olarak işle)(:|$)/;
 
 test('yetkili kişi satırda sıradaki adımı görür; satır penceresi açılır, taşma ve yazma yok', async ({ page, ac, ag }) => {
   const t = await tablo(page, ac);
   await expect(t.getByRole('button', { name: /^Hazırla/ })).toHaveCount(1);
   await expect(t.getByRole('button', { name: /^Geri çek/ })).toHaveCount(3);
-  await expect(t.getByRole('button', { name: 'Kapat, arıza: ORN-M2' })).toHaveCount(1);
+  await expect(t.getByRole('button', { name: 'Arızayı kapat: ORN-M2' })).toHaveCount(1);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await t.getByText('ORN-M2', { exact: true }).click();
   await expect(page.getByRole('dialog', { name: /ORN-M2/ }).getByText('Sıradaki işler')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('group', { name: 'Üretim özeti' }).getByRole('button', { name: /Sapan iş/ }).click();
+  await page.getByRole('button', { name: /Açık sapmaları listele/ }).click();
+  const sapmalar = page.getByRole('dialog', { name: 'Açık sapmalar' });
+  await expect(sapmalar.getByText('Canlı plan')).toBeVisible();
+  // Etiket kendi rengini taşır; varsayılan gri kural onu ezmez (4729).
+  const renkler = await sapmalar.getByText('Plan bayat').evaluate((e) => ['--c', '--uyari-ink', '--idle'].map((d) => getComputedStyle(e).getPropertyValue(d)));
+  expect(renkler[0]).toBe(renkler[1]);
+  expect(renkler[0]).not.toBe(renkler[2]);
+  expect((await tasmaOlc(page)).belge, 'pencerede yatay taşma').toBeLessThanOrEqual(0);
   expect(ag.yazmalar.filter((y) => !y.startsWith('POST /api/arkon/iletiler'))).toEqual([]);
 });
 

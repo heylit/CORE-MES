@@ -118,13 +118,14 @@ const ONCUL_OP_NOLARI = (is: string) => `(SELECT ARRAY(
 // emrin o adımlarından geçmiş hâliyle alır; yoksa kolun ilk adımı rotanın ilk adımı sanılır ve hammaddeyi taşınan diye çeker (parça yerine).
 // 4641 D3: emirdeki tekrar adımı hatalı adımın yerine geçer: hatalı parça o adımdan geçmiş sayılmaz, önceki listesinde hatalı adım yoktur.
 // 4694: kolun hatalı parçası kabul edildiyse hatalı adımı üst emirde geçmiştir (kolda tekrar adımı kalkar); kolun sonraki adımı onu görür.
+// 4735: kardeş açılan kolda hatalı adım öteki koldadır; üst emirdeki karşılığı bölünen adımdır.
 const ONCEKI_OP_NOLARI = (is: string) => `ARRAY(SELECT z.op_no FROM (
          WITH RECURSIVE ata(emir_id, sinir, derinlik, kol_id) AS (
            SELECT e.ust_emir_id, e.bolunme_sira, 1, e.id FROM uretim_emri e WHERE e.id = ${is}.uretim_emri_id AND e.ust_emir_id IS NOT NULL
            UNION ALL SELECT u.ust_emir_id, u.bolunme_sira, ata.derinlik + 1, u.id FROM ata JOIN uretim_emri u ON u.id = ata.emir_id WHERE u.ust_emir_id IS NOT NULL)
          SELECT o.op_no, -ata.derinlik AS d, o.sira FROM ata JOIN uretim_emirleri_is_emri o ON o.uretim_emri_id = ata.emir_id
               AND (o.sira < ata.sinir OR EXISTS (SELECT 1 FROM uretim_emirleri_hatali_kaydi h
-                WHERE h.hedef_emir_id = ata.kol_id AND h.is_emri_id = o.id AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
+                WHERE h.hedef_emir_id = ata.kol_id AND (h.is_emri_id = o.id OR (o.sira = ata.sinir AND h.uretim_emri_id <> ata.emir_id)) AND h.karar IN ('kabul', 'sartli_kabul') AND h.iptal_zamani IS NULL))
           WHERE NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}
          UNION ALL SELECT o.op_no, 0, o.sira FROM uretim_emirleri_is_emri o
           WHERE o.uretim_emri_id = ${is}.uretim_emri_id AND o.sira < ${is}.sira AND NOT o.kontrol_disi AND NOT ${HATALI_ADIMI('o')}

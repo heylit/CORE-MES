@@ -3,10 +3,10 @@
    Planlama sayfasının çalışma planı (S.plan.ops) motorun işlem kimlikleriyle (sipariş.k) tutulur; plan modülü işi "emir no|OP no" ile bilir.
    Çeviri sayfanınkidir (zz40 soKuyruklari): kayıt sunucunun emir, ürün ve rotasıyla tamamlanır (sunucuKaydi), kimlik tmiIslemler'den.
    Girdi planlama çalışması ucunun birleştirdiğidir (girdiKur); hiçbir şey yazılmaz. Saatler planın ekseninde, başlangıç günü D.meta.baslangic.
-   Dönen: { baslangic, guncel, kimlik, ops } ya da çalışma yoksa null. kimlik: işlem kimliği -> anahtar (sunucuda karşılığı olanlar).
+   Dönen: { baslangic, guncel, kimlik, ops, ekMesai, ekAdimlar } ya da çalışma yoksa null. kimlik: işlem kimliği -> anahtar (sunucuda karşılığı olanlar).
    ops: çalışmada plan yoksa null; varsa her işlem { id, m, S, C, bitti } (m metin: tezgâh kimliği, fason '@...'). guncel: plan, çalışmanın
    güncel verisiyle çözülmüş (sayfanın planGuncel'i). ekMesai (507 2 a): çalışmanın ek vardiyaları { m, gun, vardiya } (gün planın ekseninde,
-   başlangıç gününden; vardiya kimliği metin). */
+   başlangıç gününden; vardiya kimliği metin). ekAdimlar (4744): ek adımların Kokpit'teki başlangıcı. */
 function sunucuCalismaPlani(calisma, kayit, kaynak, bugun) {
   const g = girdiKur(calisma, kayit, kaynak, bugun);
   if (!g) return null;
@@ -21,5 +21,5 @@ function sunucuCalismaPlani(calisma, kayit, kaynak, bugun) {
       /* 3681 (Risk N1): canlıya giden pay adedi sayılan + kalan'dır (fazla sayım payın kalanından düşülmüş); elenenPay: kalanı 0'a inip plandan çıkan başlamamış pay sayısı */
       ...(r.pay && r.pay.kalan != null ? { payAdet: (+r.pay.sayilan || 0) + r.pay.kalan } : {}), ...(r.elenenPay > 0 ? { elenenPay: r.elenenPay } : {}) })) : null;
   const ekMesai = (S.ekMesai || []).filter(e => e && Number.isInteger(e.gun)).map(e => ({ m: String(e.m == null ? '' : e.m), gun: e.gun, vardiya: String(e.vardiya == null ? '' : e.vardiya), ...(e.personel == null ? {} : { personel: String(e.personel) }) }));
-  return { baslangic: D.meta.baslangic, guncel: !!S.plan && S.plan.dataVer === S.dataVer, kimlik, ops, ekMesai };
+  return { baslangic: D.meta.baslangic, guncel: !!S.plan && S.plan.dataVer === S.dataVer, kimlik, ops, ekMesai, ekAdimlar: (S.ekAdimlar || []).map(e => ({ anahtar: e.anahtar, S: e.from })) };
 }

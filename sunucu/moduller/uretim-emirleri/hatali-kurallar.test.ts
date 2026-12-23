@@ -124,12 +124,15 @@ describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
   const an = '2026-12-20T10:15:00.000Z';
   const durum = (ek: Partial<HataliIptalDurumu> = {}, kayit: Partial<HataliIptalDurumu['kayit']> = {}): HataliIptalDurumu => ({
     kayit: { id: 5, kisiId: 7, zaman: '2026-12-20T10:00:00.000Z', karar: null, iptalZamani: null, uretimEmriId: 1, hedefEmirId: 2, ...kayit },
-    kisiId: 7, sonKayitId: 5, ust: { durum: 'basladi', arsiv: false }, hataliAdimDurumu: 'calisiyor',
+    kisiId: 7, sonKayitId: 5, ust: { durum: 'basladi', arsiv: false, ustEmirId: null }, hataliAdimDurumu: 'calisiyor',
     kol: { durum: 'planli', arsiv: false, ustEmirId: 1 }, kolAdimlari: [{ durum: 'bekliyor' }, { durum: 'bekliyor' }], koldaIz: false, an, ...ek,
   });
   test('kol yolunda, kararsız, kişinin son kaydı, 15 dk içinde ve kolda iz yoksa iptal edilir', () => {
     assert.equal(hataliIptalIhlali(durum()), null);
     assert.equal(HATALI_IPTAL_SURESI_DK, 15);
+    const kolda = { durum: 'basladi', arsiv: false, ustEmirId: 9 } as const;
+    assert.equal(hataliIptalIhlali(durum({ ust: kolda, kol: { durum: 'planli', arsiv: false, ustEmirId: 9 } })), null, 'kolun kardeşi (4735)');
+    assert.equal(hataliIptalIhlali(durum({ kol: { durum: 'planli', arsiv: false, ustEmirId: null } })), HATALI_IPTAL_KALITEDEN, 'üstsüz emir kardeş sayılmaz');
   });
   test('başka her durumda kaliteden düzeltilir; iptalli kayıt ayrı iletiyle', () => {
     const kapali: [string, HataliIptalDurumu][] = [
@@ -139,8 +142,8 @@ describe('4637 D6: hatalı kaydı iptali (Hatalı −1)', () => {
       ['son kayıt değil', durum({ sonKayitId: 6 })],
       ['emir yolu', durum({ kol: null }, { hedefEmirId: 1 })],
       ['kol başka emrin', durum({ kol: { durum: 'planli', arsiv: false, ustEmirId: 9 } })],
-      ['üst bitti', durum({ ust: { durum: 'bitti', arsiv: false } })],
-      ['üst arşivde', durum({ ust: { durum: 'basladi', arsiv: true } })],
+      ['üst bitti', durum({ ust: { durum: 'bitti', arsiv: false, ustEmirId: null } })],
+      ['üst arşivde', durum({ ust: { durum: 'basladi', arsiv: true, ustEmirId: null } })],
       ['hatalı adım bitti', durum({ hataliAdimDurumu: 'tamam' })],
       ['kol başladı', durum({ kol: { durum: 'basladi', arsiv: false, ustEmirId: 1 } })],
       ['kol adımı çalışıyor', durum({ kolAdimlari: [{ durum: 'calisiyor' }] })],

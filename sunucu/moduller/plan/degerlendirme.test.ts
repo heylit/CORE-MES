@@ -9,7 +9,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { degerlendirmeCevabi, degerlendirmeDurumuCevabi, degerlendirmeGovdesi, degerlendirmeSonucu, type DegerlendirmeDurumuCevabi, type DegerlendirmeIstegi, type DegerlendirmeSonucu } from '#paylasilan/sozlesme/planlama.ts';
 import { HATA_DURUMU } from '#paylasilan/hata.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
-import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
+import { TESIS_SAAT_DILIMI, tesisGunu } from '#paylasilan/zaman.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -467,6 +467,62 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     const g2 = planGirdisi({ calisma: planli(), kayit: KAYIT, kaynak: kaynakIle({ planliDuruslar: [ileride] }), bugun: '2026-10-19' })!;
     assert.equal(satir(g2.S).length, 1);
     assert.deepEqual(satir(planGirdisi({ calisma: g2.S, kayit: KAYIT, kaynak: kaynakIle({ planliDuruslar: [] }), bugun: '2026-10-19' })!.S), []);
+  });
+
+  // 4744: rework, tamir ve ek adım rotada yoktur; tezgâhın dolu saati ve ardılının beklemesi olarak girer. Yer bugünden kurulur, ölçüler görelidir.
+  test('ek adım tezgâhı kapatır ve ardılını bekletir: yeri çalışan, canlı ya da ilk boş saattir; saatin yürümesi planı eskitmez', () => {
+    const bugun = tesisGunu(Date.now()); // saat-serbest: motorun şimdisi gerçek saattir
+    const gun = (n: number) => new Date(Date.parse(`${bugun}T00:00:00Z`) + n * 86_400_000).toISOString();
+    const bos = calismaKur();
+    const calisma = { ...bos, kapali: ['ariza'], D: { ...(bos['D'] as object), meta: { ad: 'Ornek', baslangic: bugun } } };
+    const kur = (ekAdimlar: unknown, c: unknown = calisma, durum: object = {}) => {
+      const g = planGirdisi({ calisma: c, kayit: KAYIT, kaynak: { durum: { ...KAYNAK.durum, ...durum }, ek: { ...KAYNAK.ek, ekAdimlar } } as unknown as KaynakOkumasi, bugun })!;
+      const st = g.st as unknown as { now: number; down: { m: string; from: number; to: number }[]; adimBekle?: Record<string, { kadar: number }> };
+      const S = g.S as { dataVer: number; ekAdimlar?: { anahtar: string; m: string; from: number; to: number; ardil: string[] }[] };
+      return { S, st, yer: (a: string) => S.ekAdimlar!.find((x) => x.anahtar === a)!, alanlar: g.kaynakDegisikligi?.alanlar ?? [] };
+    };
+    const ek = (anahtar: string, x: object = {}) => ({ anahtar, m: '100', sureDk: 120, baslik: anahtar, onculler: [], ardillar: [], yer: null, ...x });
+    const taban = kur([]);
+    const simdi = (Date.now() - Date.parse(`${bugun}T00:00:00+03:00`)) / 3_600_000; // saat-serbest: motorun şimdisi gerçek saattir
+    assert.deepEqual([taban.S.ekAdimlar, taban.alanlar.includes('ekAdimlar')], [[], false]);
+
+    const iki = kur([ek('E-1|12', { ardillar: ['E-1|10'] }), ek('E-2|12', { onculler: ['E-1|12'] })]);
+    const [a, b] = [iki.yer('E-1|12'), iki.yer('E-2|12')];
+    assert.ok(a.from >= simdi - 0.1 && a.to - a.from >= 2 - 1e-6 && b.from >= a.to - 1e-6, JSON.stringify([a, b]));
+    // Arıza kısıtı kapalıyken de tezgâhı tutar; onu bekleyen iş bitişinden önce başlamaz.
+    assert.deepEqual(iki.st.down.map((d) => [d.m, d.from, d.to]), [a, b].map((d) => [d.m, d.from, d.to]));
+    assert.deepEqual([a.ardil, iki.st.adimBekle], [['O1.10'], { 'O1.10': { kadar: a.to } }]);
+    const eskidi = (r: ReturnType<typeof kur>) => r.alanlar.includes('ekAdimlar');
+    assert.deepEqual([iki.S.dataVer - taban.S.dataVer, eskidi(iki)], [1, true]);
+
+    // Birbirini beklemeyen iki ek adım da aynı tezgâhta üst üste binmez; öncülü planda olan onun bitişini, tezgâhta iş sürüyorsa o işin kalanını bekler.
+    const ayri = kur([ek('E-1|12'), ek('E-2|12')]);
+    assert.ok(ayri.yer('E-2|12').from >= ayri.yer('E-1|12').to - 1e-6);
+    const planli200 = { ...calisma, plan: { ops: { 'O1.10': { id: 'O1.10', job: 'O1', m: '100', S: 190, C: 200 } }, J: {}, fail: [], dataVer: 1 } };
+    assert.ok(kur([ek('E-1|12', { onculler: ['E-1|10'] })], planli200).yer('E-1|12').from >= 200);
+    const suren = kur([ek('E-2|12')], planli200, { calisanAdimlar: [{ anahtar: 'E-1|10', makineId: '100', baslangic: gun(-1), sayimAni: gun(-1), kalanVerimliDk: 30_000, saglam: 0, adet: 10 }] });
+    const surenBitis = (suren.S as unknown as { plan: { ops: Record<string, { C: number }> } }).plan.ops['O1.10']!.C;
+    assert.ok(surenBitis > simdi + 24 && suren.yer('E-2|12').from >= surenBitis - 1e-6);
+
+    // Aynı adım yeniden okununca plan eskimez; süresi değişince eskir. Okunmadıysa satır kalır, listeden çıkınca düşer.
+    const l = [ek('E-1|12', { ardillar: ['E-1|10'] }), ek('E-2|12', { onculler: ['E-1|12'] })];
+    assert.deepEqual([eskidi(kur(l, iki.S)), eskidi(kur([{ ...l[0], sureDk: 60 }, l[1]], iki.S))], [false, true]);
+    assert.equal(kur(null, iki.S).S.ekAdimlar!.length, 2);
+    const kalkti = kur([], iki.S);
+    assert.deepEqual([kalkti.S.ekAdimlar, eskidi(kalkti), kalkti.st.adimBekle], [[], false, undefined]);
+
+    // Canlıdaki yer: ilerideyse ya da kilitliyse orası; başlangıcı geçmiş ve kilitsizse şimdiden sonraki ilk boş saat.
+    const ileri = { baslangic: gun(3).replace('00:00:00.000Z', '07:00:00.000Z'), bitis: gun(3).replace('00:00:00.000Z', '09:00:00.000Z') };
+    const gecmis = { baslangic: gun(-1), bitis: gun(9) };
+    const canli = kur([ek('E-1|12', { yer: { ...ileri, kilitli: false } }), ek('E-2|12', { yer: { ...gecmis, kilitli: false } })]);
+    assert.deepEqual([canli.yer('E-1|12').from, canli.yer('E-1|12').to], [82, 84]);
+    assert.ok(canli.yer('E-2|12').from >= simdi - 0.1);
+    assert.equal(kur([ek('E-1|12', { yer: { ...gecmis, kilitli: true } })]).yer('E-1|12').from, -21);
+
+    // Sahada çalışan adım başladığı yerdedir, sunucunun kalanı kadar sürer; planda olmayan tezgâhın adımı yer tutmaz.
+    const calisan = kur([ek('E-1|12'), ek('E-2|12', { m: '999' })], calisma, { calisanAdimlar: [{ anahtar: 'E-1|12', makineId: '100', baslangic: gun(-1), sayimAni: gun(-1), kalanVerimliDk: 30, saglam: 0, adet: 1 }] });
+    assert.deepEqual(calisan.S.ekAdimlar!.map((x) => [x.anahtar, x.from]), [['E-1|12', -21]]);
+    assert.ok(calisan.yer('E-1|12').to >= simdi + 0.4);
   });
 
   // 3335-2b: başlaması geçmiş, başlamamış iş motor için "çalışıyor" gibidir ve yerinde kalır; kişi o emri yeniden planlarsa şimdiden sonraya dizilir.

@@ -1468,7 +1468,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hataliAnahtari = `${siraAnahtari(o)}|${String(sunucuHatali)}`;
   const gonderilenHatali = hataliEk.anahtar === hataliAnahtari ? hataliEk.adet : 0;
   const hataliSayisi = !hataliTmi ? undefined : sunucuHatali === null ? null : sunucuHatali + gonderilenHatali;
-  const hedefteHatali = !hataliTmi ? undefined : hedefteDuranHatali(o.state, { sunucu: sunucuHatali, gonderilen: gonderilenHatali });
+  const hedefteHatali = !hataliTmi ? undefined : hedefteDuranHatali(o.pkg, { sunucu: sunucuHatali, gonderilen: gonderilenHatali });
   // 4637 D6b (Hatalı −1, 20.12 a): operatörün son hatalı kaydı kalite karar vermeden geri alınır. Aday sunucudan okunur (sayfa yenilense de
   // doğru); hatalı gönderilince ya da geri alınınca yeniden okunur. Koşul sunucunundur, tuş yalnız onu gösterir.
   const iptalYeri = hataliTmi ? hataliIptalYeri(o.pkg) : null;
@@ -2148,7 +2148,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const devamDugmesi = !uretir || smartesIs || !eylemVar('durum') || (o.state !== 'paused' && o.state !== 'stopped') ? null
     : sabitDugmeler(o.state, bekletmeKilitli).find((d) => d.eylem === 'resume' || d.eylem === 'restart') ?? null;
   // 4695: eksik adetle bitirilmiş işte de aynı yerde "Devam et"; alttaki "Sıradaki İş" değişmez.
-  const eksikBitti = uretir && !smartesIs && eylemVar('durum') && !kabulAdimi && eksikBittiMi(o, hataliSayisi);
+  const eksikBitti = uretir && !smartesIs && eylemVar('durum') && !kabulAdimi && eksikBittiMi(o, hedefteHatali);
   const devamTusu = eksikBitti ? <DevamTusu etiket={DEVAM_ET} simge="play" kapali={bekletmeKilitli || yenidenAciliyor} bas={() => act('yeniden-ac')} /> : devamDugmesi === null ? null : (
     <DevamTusu etiket={devamDugmesi.eylem === 'resume' ? 'Devam et' : 'Yeniden başlat'} simge={devamDugmesi.eylem === 'resume' ? 'play' : 'rotate'}
       kapali={!!o.empty || !!devamDugmesi.kapali} bas={() => act(devamDugmesi.eylem)} />
@@ -2583,11 +2583,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {yerPenceresi}
       {ov === 'ozetim' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Özetim" tur="tam"><Ozetim /></Pencere> : null}
-      {ov === 'done' && bitirmeEksigi(o, hataliSayisi) === 0 ? <Konfeti /> : null}
+      {ov === 'done' && bitirmeEksigi(o, hedefteHatali) === 0 ? <Konfeti /> : null}
       <OzetKatmani acik={ov === 'done'} ustYazi={`${o.no} · CORE'a bildirildi`} baslik="İş emri tamamlandı" kapat={() => ovYaz(null)}
-        satirlar={bitisOzeti(o, hataliSayisi, sayi, ilk.kararBekleyen ?? 0, bitirmeEksigi(o, hataliSayisi))}
+        satirlar={bitisOzeti(o, hataliSayisi, sayi, ilk.kararBekleyen ?? 0, bitirmeEksigi(o, hedefteHatali))}
         {...(!pv && (bitenEmir !== null || eksikBitti) ? { ek: <>
-          {eksikBitti ? <Dugme tur="ikincil" boyut="ana" simge="play" disabled={bekletmeKilitli || yenidenAciliyor} onClick={() => act('yeniden-ac')}>{`${DEVAM_ET} · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik`}</Dugme> : null}
+          {eksikBitti ? <Dugme tur="ikincil" boyut="ana" simge="play" disabled={bekletmeKilitli || yenidenAciliyor} onClick={() => act('yeniden-ac')}>{`${DEVAM_ET} · ${sayi(bitirmeEksigi(o, hedefteHatali))} adet eksik`}</Dugme> : null}
           {bitenEmir === null ? null : <BitenSepet istasyon={MACHINE} emirId={bitenEmir} />}
         </> } : {})}
         {...(uretir ? { birincil: { metin: 'Sıradaki işe geç', simge: 'next' as SimgeAdi, tikla: () => act('next') } } : {})} />

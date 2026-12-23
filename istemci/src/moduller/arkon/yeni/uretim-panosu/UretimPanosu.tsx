@@ -8,7 +8,7 @@ import { istasyonBul } from '../cekirdek/tesis.ts';
 import { useTesisSecimi, useTvModu, useYerelSecim } from '../pano/ortak.tsx';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
 import { BAKISLAR, baslikSatiri, dallar, kutudaMi, kutuGorunumleri, satirlar as satirlariKur, tesiseGore, yarinaCevir, type Bakis, type Eylem, type Gun, type Kutu, type KutuGorunumu, type Satir, type Ust } from './kurallar.ts';
-import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, useGeriCek } from './pencereler.tsx';
+import { BakimPenceresi, gonderAdresi, hazirlikAdresi, IsPenceresi, MakinePenceresi, SapmaPenceresi, useGeriCek } from './pencereler.tsx';
 import { KUME_ADI, kumeler, kumeSutunlari, seritTonu, sutunlariKur, type Kume } from './sutunlar.tsx';
 import { URETIM_PANOSU, useDar, useUretimPanosu, useYarininHedefi } from './veri.ts';
 import './uretim-panosu.css';
@@ -78,7 +78,7 @@ export function UretimPanosu() {
     return kutu === null ? l : l.filter(kutudaMi(cevap, kutu, gun));
   }, [cevap, bakis, kutu, gun]);
   // Pencere satırı kimliğiyle tutar: açıkken gelen yeni okuma pencereyi de tazeler, kalkan satırın penceresi kapanır.
-  const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | null>(null);
+  const [pencere, pencereYaz] = useState<{ tur: 'satir'; anahtar: string } | { tur: 'is'; isEmriId: number } | { tur: 'bakim' } | { tur: 'sapma' } | null>(null);
   const tazele = useCallback(() => { void onbellek.invalidateQueries({ queryKey: URETIM_PANOSU }); }, [onbellek]);
   const geriCek = useGeriCek(tazele);
   const gonderir = yetkiVar('pkg.publish') && !saltOkunur;
@@ -133,7 +133,7 @@ export function UretimPanosu() {
       </div>
     );
   const acKapa = (k: string) => degisenYaz((o) => { const y = new Set(o); if (y.has(k)) y.delete(k); else y.add(k); return y; });
-  const hepsi = pencere === null || pencere.tur === 'bakim' ? [] : satirlariKur(cevap, dallar(cevap, bakis));
+  const hepsi = pencere?.tur !== 'is' && pencere?.tur !== 'satir' ? [] : satirlariKur(cevap, dallar(cevap, bakis));
   const secilen = pencere?.tur === 'is' ? hepsi.find((s) => s.is?.isEmriId === pencere.isEmriId) : pencere?.tur === 'satir' ? hepsi.find((s) => s.anahtar === pencere.anahtar) ?? dalSatiri(hepsi, pencere.anahtar) : undefined;
   const kapat = () => pencereYaz(null);
   return (
@@ -142,6 +142,7 @@ export function UretimPanosu() {
         {/* Görünen başlık sekmenin adıdır; sayfa adı ekran okuyucu için başlık olarak kalır. */}
         <h2 className="tc-gizli-etiket">Üretim tablosu</h2>
         <Kutular l={kutuGorunumleri(cevap, gun)} secili={kutu} sec={kutuYaz} />
+        {kutu === 'sapma' && cevap.sapma !== null && !tv ? <div className="tc-up-dugmeler"><Dugme simge="flag" onClick={() => pencereYaz({ tur: 'sapma' })}>Açık sapmaları listele ({cevap.sapma.olaylar.length + cevap.sapma.eksikIsler.length})</Dugme></div> : null}
         {veri.isError ? <p className="tc-up-not" role="status"><Simge ad="alert" boyut="k" />Son okuma başarısız; {new Date(cevap.an).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} hâli gösteriliyor.</p> : null}
         {gun === 'yarin' ? <p className="tc-up-not" role="status"><Simge ad={yarin.isError ? 'alert' : 'clock'} boyut="k" />{yarin.isError ? 'Yarının hedefi okunamadı.' : yarin.data === undefined ? 'Yarının hedefi okunuyor.' : 'Hedef yarının planındandır; durum, sıra ve hazırlık şu anı gösterir.'}</p> : null}
         <Tablo<Satir>
@@ -167,6 +168,7 @@ export function UretimPanosu() {
         ? <MakinePenceresi c={cevap} s={secilen} simdi={simdi} kapat={kapat} isAc={(isEmriId) => pencereYaz({ tur: 'is', isEmriId })} />
         : <IsPenceresi c={cevap} s={secilen} kapat={kapat} geriCek={secilen.is.durum === 'bekliyor' && secilen.hazirlik?.paket === 'published' && gonderir ? () => geriCek.sor(secilen.is!.isEmriId) : null} />}
       {pencere?.tur === 'bakim' ? <BakimPenceresi bakim={cevap.bakim !== null} durus={duruslar} kapat={kapat} /> : null}
+      {pencere?.tur === 'sapma' && cevap.sapma !== null ? <SapmaPenceresi sapma={cevap.sapma} kapat={kapat} /> : null}
       {geriCek.pencere}
     </div>
   );

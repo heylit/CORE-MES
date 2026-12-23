@@ -174,9 +174,46 @@ describe('Üretim tablosu (4714)', () => {
     expect(yazilan(istekler, 'pkgs').map(([k, g]) => [k, g['status']])).toEqual([['tmi-ie-13-p1', 'draft']]);
   }, 30000);
 
+  type Sapma = NonNullable<UretimPanosuCevabi['sapma']>;
+  const olay = (o: Partial<Sapma['olaylar'][number]>): Sapma['olaylar'][number] => ({
+    id: 0, tur: 'gec-giris', isEmriId: 11, uretimEmriId: 1, emirNo: 'ORN-UE-1', opNo: 10, istasyon: { id: 1, ad: 'ORN-S1' }, kaynak: null, planAni: '2026-12-21T05:00:00.000Z', tabanAni: null, tabanDakika: null,
+    gercekAni: null, dakika: 95, kokOlayId: null, acilis: '2026-12-21T06:35:00.000Z', kapanis: null, ...o,
+  });
+  const eksik = (o: Partial<Sapma['eksikIsler'][number]>): Sapma['eksikIsler'][number] => ({
+    id: 0, tur: 'geciken-emir', konu: 'uretim_emri', isEmriId: null, uretimEmriId: null, emirNo: null, opNo: null, istasyon: null, kaynak: null, deger: 2, kalanAdet: null, planaGore: false, dayanakAni: null, nedenler: [],
+    acilis: '2026-12-21T06:35:00.000Z', kapanis: null, ...o,
+  });
+  it('Sapan iş kutusu açık sapmaların listesini açar: işe bağlı olmayan plan ve emir olayı da görünür', async () => {
+    const c = ornekCevap();
+    c.sapma = {
+      isler: c.sapma!.isler,
+      olaylar: [olay({ id: 1, isEmriId: 11, opNo: 10 }), olay({ id: 2, isEmriId: 12, emirNo: 'ORN-UE-2' })],
+      eksikIsler: [
+        eksik({ id: 3, tur: 'bayat-plan', konu: 'plan' }), eksik({ id: 4, tur: 'geciken-emir', konu: 'uretim_emri', uretimEmriId: 9, emirNo: 'ORN-UE-9' }),
+      ],
+    };
+    const { b, tablo } = await ac(c);
+    expect(within(b).queryByRole('button', { name: /Açık sapmaları listele/ })).toBeNull();
+    fireEvent.click(kutu(b, /Sapan iş/));
+    fireEvent.click(within(b).getByRole('button', { name: 'Açık sapmaları listele (4)' }));
+    const p = await screen.findByRole('dialog', { name: 'Açık sapmalar' });
+    const eksikler = within(p).getByRole('region', { name: 'Eksik işler (2)' });
+    expect(within(eksikler).getByText('Geciken emir')).toBeTruthy();
+    expect(within(eksikler).getByText('ORN-UE-9')).toBeTruthy();
+    expect(within(eksikler).getByText('Canlı plan')).toBeTruthy();
+    expect(within(within(p).getByRole('region', { name: 'Zaman (2)' })).getAllByText('plan 21.12 08:00')).toHaveLength(2);
+    fireEvent.click(within(p).getByRole('button', { name: 'Kapat' }));
+
+    // İşin kendi penceresinde yalnız o işin olayları vardır; başlangıç, bitiş ve termin aynı biçimdedir.
+    fireEvent.click(satir(tablo, '1ORN-UE-1'));
+    const isP = await screen.findByRole('dialog', { name: /ORN-UE-1/ });
+    expect(within(within(isP).getByRole('region', { name: 'Açık sapmalar' })).getAllByText('Geç giriş')).toHaveLength(1);
+    expect([...isP.querySelectorAll('dl > div')].filter((x) => /^(Başlar|Biter|Termin)/.test(x.textContent)).every((x) => /\d{2}\.\d{2}\.\d{4}/.test(x.textContent))).toBe(true);
+  }, 30000);
+
   it('makineye basınca penceresi açılır: yalnız o makinenin ve istasyonunun arızası; arıza buradan kapanır', async () => {
     const { tablo, istekler } = await ac(ornekCevap(), undefined, { belgeler: BELGELER });
-    fireEvent.click(within(satir(tablo, 'ORN-M2')).getByRole('button', { name: 'Kapat, arıza: ORN-M2' }));
+    fireEvent.click(within(satir(tablo, 'ORN-M2')).getByRole('button', { name: 'Arızayı kapat: ORN-M2' }));
     const p = await screen.findByRole('dialog', { name: 'ORN-M2 · ORN Makine 2' });
     const l = within(within(p).getByRole('region', { name: 'Arızalar' }));
     await l.findByText('İş mili sesi');

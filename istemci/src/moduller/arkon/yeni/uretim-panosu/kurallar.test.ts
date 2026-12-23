@@ -46,7 +46,7 @@ describe('kutular', () => {
     const g = kutuGorunumleri(c);
     expect(g.map((x) => [x.kutu, x.deger, x.alt])).toEqual([
       ['calisan', '1 / 3', 'OEE %50'], ['geride', '22 / 90', '1 makine geride'], ['duran', '1', '0 planlı duruş'], ['eksik', '1', '1 iş uyarılı'],
-      ['sapma', '1', '0 açık olay'], ['bakim', '2', '1 arıza, 1 geciken bakım'], ['cagri', '1', '1 yükseltildi'],
+      ['sapma', '1', '1 açık olay'], ['bakim', '2', '1 arıza, 1 geciken bakım'], ['cagri', '1', '1 yükseltildi'],
     ]);
     for (const k of ['eksik', 'sapma'] as const) expect(String(kalan('emir', k).length)).toBe(g.find((x) => x.kutu === k)!.deger);
   });
@@ -72,12 +72,23 @@ describe('tesis seçimi', () => {
     expect(t.isler.map((i) => i.isEmriId)).toEqual([14]);
     expect(t.ozet).toEqual({
       makine: { toplam: 1, calisiyor: 0, plansizDurus: 0, planliDurus: 0, acikCagri: 0, yukseltilenCagri: 0, arizali: 0 },
-      hedef: { planlanan: null, yapilan: 0 }, sapma: { is: 0, olay: 0 }, hazirlik: { eksikIs: 0, uyariliIs: 0 }, bakim: { ariza: 0, geciken: 1 },
+      hedef: { planlanan: null, yapilan: 0 }, sapma: { is: 0, olay: 1 }, hazirlik: { eksikIs: 0, uyariliIs: 0 }, bakim: { ariza: 0, geciken: 1 },
     });
     expect(t.makine!.oee.tesis.oee).toBeNull();
     expect(t.hedef!.kaynaklar.map((k) => k.ad)).toEqual(['ORN Kişi B']);
     expect(tesiseGore(c, null).ozet).toEqual(c.ozet);
     expect(tesiseGore(c, null).makine!.oee.tesis.oee).toBe(0.5);
+  });
+  it('işe bağlı olmayan sapma: plan olayı her tesiste, emir olayı emrin işleri o tesisteyse durur', () => {
+    const olay = (id: number, uretimEmriId: number | null) => ({
+      id, tur: uretimEmriId === null ? 'bayat-plan' as const : 'geciken-emir' as const, konu: uretimEmriId === null ? 'plan' as const : 'uretim_emri' as const, isEmriId: null, uretimEmriId,
+      emirNo: null, opNo: null, istasyon: null, kaynak: null, deger: 1, kalanAdet: null, planaGore: false, dayanakAni: null, nedenler: [], acilis: AN, kapanis: null,
+    });
+    const x = ornekCevap();
+    x.sapma = { isler: [], olaylar: [], eksikIsler: [olay(1, null), olay(2, 1), olay(3, 3), olay(4, 99)] };
+    const t = tesiseGore(x, (kod) => kod === 'ORN-S2');
+    expect(t.sapma!.eksikIsler.map((o) => o.id)).toEqual([1, 3, 4]);
+    expect(t.ozet.sapma).toEqual({ is: 0, olay: 3 });
   });
 });
 

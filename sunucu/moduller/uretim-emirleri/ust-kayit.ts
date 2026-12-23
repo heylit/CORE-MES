@@ -9,6 +9,9 @@ import * as s from './sorgular.ts';
 export async function ustKaydiKapat(db: Db, partiId: number): Promise<void> {
   const parti = await s.ustEmirBul(db, partiId);
   if (parti === null || parti.ustEmirId === null) return;
+  // Üst kayıt olmayan üst kilitlenmez: komut stoğu yazmıştır, üstün sayımı ise önce üstü sonra stoğu kilitler; burada kilit beklemek karşılıklı
+  // beklemeye yol açar. Üst kayıt olanı komut stoktan önce kilitlemiştir.
+  if ((await s.ustEmirBul(db, parti.ustEmirId))?.ustKayit !== true) return;
   const ust = await s.ustEmirBul(db, parti.ustEmirId, true);
   if (ust === null || !ust.ustKayit || ust.durum === 'bitti' || ust.durum === 'iptal') return;
   const k = ustKaydinKapanisi(await s.ustKaydinPartileri(db, ust.id));

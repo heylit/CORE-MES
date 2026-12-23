@@ -691,13 +691,14 @@ export function hurdaUyarisi(o: Pick<Is, 'good' | 'scrap'>, kurallar: { scrapPct
 export const hataliNedenleri = (nedenler: readonly ScrapReason[], pkg: Pick<Pkg, 'opType'> | null | undefined): readonly ScrapReason[] =>
   (isTuru(pkg) === 'cnc' ? nedenler.filter((r) => !r.fason) : nedenler);
 
-// 4740: kaliteye ayrılan parça kola geçer ve açık adımın hedefi o kadar düşer. Hedeften bir de hatalı toplamı düşülürse sayılmamış parça
-// kaybolur; yalnız hedefe daha yansımamış hatalı (paket yenilenene kadar gönderilen) düşülür. Biten adımın paketi yayındaki hedefini
-// taşır, onda toplam düşülür. Toplam bilinmiyorsa null.
-export function hedefteDuranHatali(durum: Is['state'], hatali: { sunucu: number | null; gonderilen: number }): number | null {
+// 4740: kaliteye ayrılan parça kola geçer ve adımın hedefi o kadar düşer; biten adımın paketi de bu hedefi taşır (4732). Hedeften bir de
+// hatalı toplamı düşülürse sayılmamış parça kaybolur; yalnız hedefe daha yansımamış hatalı (paket yenilenene kadar gönderilen) düşülür.
+// Bölünmüş işin parçasında hedef plandaki parça adedidir ve hatalıyla düşmez, onda toplam düşülür. Toplam bilinmiyorsa null.
+export function hedefteDuranHatali(pkg: Pick<Pkg, 'id'> | null | undefined, hatali: { sunucu: number | null; gonderilen: number }): number | null {
   if (hatali.sunucu === null) return null;
-  return durum === 'done' ? hatali.sunucu + hatali.gonderilen : hatali.gonderilen;
+  return BOLUNMUS_IS_PAKETI.test(pkg?.id ?? '') ? hatali.sunucu + hatali.gonderilen : hatali.gonderilen;
 }
+const BOLUNMUS_IS_PAKETI = /^tmi-ie-\d+-p\d+$/;
 
 // Hatalı adet adımda henüz sayılmamış adedi aşamaz (TMI kuralı). Hatalı toplamı bilinmiyorsa sınır da bilinmez.
 export function hataliUstSiniri(o: Pick<Is, 'target' | 'good'>, hedefteHatali: number | null | undefined): number | null {

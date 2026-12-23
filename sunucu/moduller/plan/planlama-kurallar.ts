@@ -252,6 +252,32 @@ export function yazilmayanUyarilari(l: readonly { emirNo: string; opNo: number; 
   return l.length > YAZILMAYAN_ILETIDE ? [...ilk, `${String(l.length - YAZILMAYAN_ILETIDE)} iş daha plana yazılmadı; nedenleri Veri Sağlığı sayfasının Planlanamayan emirler bölümündedir.`] : ilk;
 }
 
+// 4741: ek adım (rework, tamir, ek) reçetede olmadığı için çalışmada hiç yoktur; kaynağı ve süresi yazılmışsa yayın onu da yazar. Çalışmada saati
+// yoktur: kuyruktaki yeri Kokpit'in gösterdiği başlangıçtır (4744, yerler), en geç onu ilk bekleyen işin hemen önüdür (sıra yeter, saati sunucu
+// motoru kurar). İkisi de yoksa şimdidir.
+export interface AcikEkAdim {
+  anahtar: string; baslik: string; kaynak: CalismaKaynagi; sureDk: number; yazilir: boolean;
+  onculler: readonly string[]; ardillar: readonly string[];
+  // Canlıdaki yeri; kilitli: yayın yerini değiştirmez.
+  yer: { baslangic: string; bitis: string; kilitli: boolean } | null;
+}
+export type YazilacakEkAdim = Pick<AcikEkAdim, 'anahtar' | 'kaynak' | 'sureDk' | 'ardillar'>;
+const EK_ADIM = 'ek:';
+export const ekAdimMi = (k: string): boolean => k.startsWith(EK_ADIM);
+// ekler emirdeki sırasıyladır: ardıl ek adımın yeri öncekinden önce bulunur.
+export function ekAdimlariKat(yazilacak: readonly CalismaIsi[], ekler: readonly YazilacakEkAdim[], simdiSaat: number, yerler: ReadonlyMap<string, number> = new Map()): CalismaIsi[] {
+  const onde = 1e-4;
+  const S = new Map<string, number>();
+  for (const i of yazilacak) S.set(i.anahtar, Math.min(S.get(i.anahtar) ?? Infinity, i.S));
+  const eklenen = [...ekler].reverse().map((e): CalismaIsi => {
+    const ilk = Math.min(...e.ardillar.map((a) => S.get(a) ?? Infinity));
+    const bas = Math.min(ilk - onde, yerler.get(e.anahtar) ?? (Number.isFinite(ilk) ? Infinity : simdiSaat));
+    S.set(e.anahtar, bas);
+    return { k: `${EK_ADIM}${e.anahtar}`, anahtar: e.anahtar, kaynak: e.kaynak, S: bas, C: bas + e.sureDk / 60 };
+  });
+  return [...yazilacak, ...eklenen.reverse()];
+}
+
 export type FarkTuru = 'yeni' | 'tezgah' | 'sira' | 'eksik';
 // 499 a: çalışma planı ile canlı plan. Saat kıyaslanmaz: canlıya almada saatleri plan modülü kurar (ADR 0018, son söz sunucuda), çalışmanın
 // canlıya taşıdığı tezgâh ve tezgâhtaki sıradır. canli: anahtar -> canlıdaki parçalar (bölünmemiş işte tek), kaynağıyla.

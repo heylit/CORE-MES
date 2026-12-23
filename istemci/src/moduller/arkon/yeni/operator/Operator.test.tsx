@@ -761,6 +761,21 @@ describe('A1 Üretim Terminali hatalı parça (1034)', () => {
 });
 
 describe('A1 Üretim Terminali ikinci hatalı (4740)', () => {
+  // 4732: 5 adetlik işin 1'i hatalı ayrılmış. Biten işin hedefi CORE'da 4'e düşer; bölünmüş işin parçasında plandaki 5 kalır.
+  it.each([
+    ['tmi-ie-96', 4, false], ['tmi-ie-96', 5, true], ['tmi-ie-96-p1', 5, false],
+  ] as const)('biten iş %s, hedef %i, 4 sağlam ve 1 hatalı: "Devam et" %s', async (id, target, var_) => {
+    sunucuKur(ISTASYONLU, { belgeler: {
+      pkgs: [{ kimlik: id, surum: 1, govde: { ...PAKET, id, no: 'UE-DENEME-96', target, tmi: { emirId: 96, isEmriId: 96, hatali: 1 } } }],
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      results: [{ kimlik: id, surum: 1, govde: { id, no: 'UE-DENEME-96', state: 'done', good: 4, scrap: 0, meas: {}, pins: [], at: Date.now() } }],
+    } });
+    arkonAc('/uretim-terminali');
+    expect(await within(await ekran()).findByRole('heading', { name: /UE-DENEME-96/ })).toBeTruthy();
+    await waitFor(() => { expect(document.querySelector('.tc-sp-yan')?.textContent).toBe('Hatalı1'); }, { timeout: 10000 });
+    expect(screen.queryByRole('button', { name: 'Devam et' }) !== null).toBe(var_);
+  }, 40000);
+
   it('ayrılan hatalı hedefi düşürmüşken son parça da hatalı girilir; girildikten sonra yenisi girilemez, paket yenilenince de öyle', async () => {
     const paket = { kimlik: 'tmi-ie-95', surum: 1, govde: { ...PAKET, id: 'tmi-ie-95', no: 'UE-DENEME-95', target: 5, tmi: { emirId: 95, isEmriId: 95, hatali: 1 } } };
     sunucuKur(ISTASYONLU, { belgeler: {

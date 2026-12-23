@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
+import { calismaOku } from '../durum.ts';
 import {
   acilisAni,
   firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
@@ -115,6 +116,12 @@ describe('Kokpit modeli', () => {
     expect(m4.durus[u]?.[0]).toEqual({ a: 0, b: 1000, ariza: false, neden: 'duruş', baslik: 'ORN-Bakım' });
     expect(planliDurusYazisi(m4.durus[u]![0]!, (x) => `s${String(x)}`)).toBe('Planlı duruş (ORN-Bakım) · s0 → s1000');
     expect(suAndakiDurus(m4, u)).toBeNull();
+    // 4744: emre sonradan eklenen adım (rework) arıza kısıtı kapalıyken de tezgâhı kapatır; emri ve operasyonuyla yazılır, arıza sayılmaz.
+    const c5 = { ...c, kapali: [...c.kapali, 'ariza'], down: [{ m: u, from: 0, to: 1000 }], ekAdimlar: [{ anahtar: 'ORN-1|12', m: u, from: 0, to: 1000, baslik: 'Rework · ORN-1 OP 12' }] };
+    const m5 = modelKur(c5, planOku(c5), derle(girdiKur(c5, plandanBitenler(c5, planOku(c5)))), (id) => id);
+    expect(m5.durus[u]).toEqual([{ a: 0, b: 1000, ariza: false, neden: 'ek', baslik: 'Rework · ORN-1 OP 12' }]);
+    expect(planliDurusYazisi(m5.durus[u]![0]!, (x) => `s${String(x)}`)).toBe('Rework · ORN-1 OP 12 · s0 → s1000');
+    expect([suAndakiDurus(m5, u), calismaOku({ ...c5, ekAdimlar: 'bozuk' })?.ekAdimlar]).toEqual([null, []]);
     expect(a && durusYazisi(a, () => '13.11 Cum 18:00')).toBe('arızada · Cum 18:00');
     expect(suAndakiDurus(modelKur(c, planOku(c), derle(girdiKur(c, plandanBitenler(c, planOku(c)))), (id) => id), t)).toBeNull();
   });

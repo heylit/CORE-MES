@@ -25,7 +25,7 @@ import { bildirimGonder } from '../../bildirim/disari.ts';
 import { basladigiGunTakvimi } from '../../vardiya/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeAra, malzemeKesiti, malzemeKullanilabilirMi, malzemeNoKoddan, malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
+import { KOMUT_ISLEMI as URETIM_ISLEMI, kartEmri, acikIstasyon, adimliEmirAyrintisi, bolunmeAilesi, emirAdimlari, emirDilimi, emirMalzemeleri, emrinBirlesmisKollari, uretimEmriOzeti, emirlerinAdimIstasyonlari } from '../../uretim-emirleri/disari.ts';
 import {
   binde, bindenMetin, cikisOnerisi, partiEtiketi, stoklanirMi, partiSec, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, buradakiIstasyon, kapsamdakiAtananlar, istekAcilisDurumu, istekKapsamindanMuafMi, istekListeEngeli, serbestMiktarEngeli,
   istekKalani, istenenFazlaNotu, yoldaSureSonu, sonrakiIstasyon, type SepetAdimi, type SonrakiIstasyon, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN, katalogEtiketiStokKodu, geriDusmeKodlari,
@@ -1257,7 +1257,8 @@ export async function istasyonSepetleri(db: Db, k: Kullanici, istasyonId: number
   const teslimler = konumId === null ? [] : await sorgular.konumdanEmirTeslimleri(db, konumId, uretimEmriId);
   const kartlar = await malzemeOzetleri(db, teslimler.map((x) => x.malzemeId));
   const edilen = teslimler.map((x) => ({ malzemeId: x.malzemeId, kod: kartlar.get(x.malzemeId)?.kod ?? null, statuId: x.statuId, miktar: x.miktar }));
-  const cikan = sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId);
+  const kendi = sepet.satirlar.filter((x) => x.uretimEmriId === uretimEmriId);
+  const cikan = kendi.length > 0 || konumId === null ? kendi : await katildigiEmrinSatirlari(db, sepet.satirlar, uretimEmriId, konumId);
   // Statülü satır yoksa birim sorulmaz: boş sepet dakikada bir okunur.
   const parcaBirimleri = [...bekleyen, ...yolda, ...cikan, ...edilen].some((x) => x.statuId !== null) ? (await emirlerinParcaBirimleri(db, [uretimEmriId])).get(uretimEmriId) ?? [] : [];
   const okunan = new Map([[uretimEmriId, parcaBirimleri]]);
@@ -1265,6 +1266,21 @@ export async function istasyonSepetleri(db: Db, k: Kullanici, istasyonId: number
     istasyon: sepet.istasyon, cikan: await satirlariOlc(db, cikan, okunan), edilen, parcaBirimleri,
     gelen: { bekleyen: await satirlariOlc(db, bekleyen, okunan), yolda: await satirlariOlc(db, await teslimleriAdlandir(db, yolda), okunan) },
   };
+}
+// 4738: emre katılmış kolun parçası katıldığı emrindir; kolun ekranı onu oradan, kolun buraya bıraktığı miktar kadar gösterir. Teslim emrin adınadır.
+async function katildigiEmrinSatirlari(db: Db, satirlar: readonly IstasyonSepetiSatiri[], kolId: number, konumId: number): Promise<IstasyonSepetiSatiri[]> {
+  const hedefId = (await bolunmeAilesi(db, kolId)).find((a) => a.emirId === kolId)?.birimId ?? kolId;
+  if (hedefId === kolId) return [];
+  const kollar = await emrinBirlesmisKollari(db, kolId);
+  const sonuc: IstasyonSepetiSatiri[] = [];
+  for (const x of satirlar) {
+    if (x.uretimEmriId !== hedefId) continue;
+    const net = (await sorgular.emrinKonumdakiNeti(db, [kolId, ...kollar], [], konumId, x.malzemeId, x.statuId))
+      .filter((n) => n.partiId === x.partiId).reduce((t, n) => t + binde(n.miktar), 0n);
+    const miktar = net < binde(x.miktar) ? net : binde(x.miktar);
+    if (miktar > 0n) sonuc.push({ ...x, miktar: bindenMetin(miktar) });
+  }
+  return sonuc;
 }
 // 4569: terminalin Etiketler penceresi; kapsam istasyon sepetleriyle aynıdır. Üretim etiketi ile teslim etiketi tek listede, yeni önce.
 export async function istasyonEtiketleri(db: Db, k: Kullanici, istasyonId: number, uretimEmriId: number): Promise<IstasyonEtiketleriCevabi> {

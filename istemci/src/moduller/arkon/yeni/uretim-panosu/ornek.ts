@@ -39,7 +39,8 @@ export function ornekCevap(kapali: readonly (keyof PanoBolumleri)[] = []): Ureti
         kaynak('kisi', 7, [pay(11, 40, 12, -5)], { makineler: ['ORN-M1'], planaGore: -5 }), kaynak('kisi', 8, [], { ad: 'ORN Kişi B', planlanan: null, makineler: ['ORN-M3'] }),
       ],
     },
-    sapma: { isler: [{ isEmriId: 11, tur: 'gec-giris', dakika: 95, olay: 2 }], olaylar: [], eksikIsler: [] },
+    sapma: { isler: [{ isEmriId: 11, tur: 'gec-giris', dakika: 95, olay: 2 }], olaylar: [],
+      eksikIsler: [{ id: 1, tur: 'bayat-plan', konu: 'plan', isEmriId: null, uretimEmriId: null, emirNo: null, opNo: null, istasyon: null, kaynak: null, deger: 3, kalanAdet: null, planaGore: false, dayanakAni: null, nedenler: [], acilis: AN, kapanis: null }] },
     hazirlik: {
       isler: [
         hazir(11, {}), hazir(12, { maddeler: [{ madde: 'malzeme', hal: 'eksik' }, { madde: 'cnc', hal: 'gerekmez' }], eksik: 1, tamam: 0, paket: null }),

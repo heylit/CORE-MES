@@ -33,8 +33,13 @@ export function tesiseGore(c: UretimPanosuCevabi, istasyondaMi: ((kod: string) =
   const hepsi = istasyondaMi === null;
   const kayitta = (k: { makineId: number | null; istasyonId: number | null }): boolean =>
     hepsi || (k.makineId === null ? k.istasyonId !== null && istasyonVar.has(k.istasyonId) : makineVar.has(k.makineId));
-  const olayda = (o: { isEmriId: number | null; istasyon: { id: number } | null }): boolean =>
-    hepsi || (o.isEmriId !== null && isVar.has(o.isEmriId)) || (o.istasyon !== null && istasyonVar.has(o.istasyon.id));
+  // Plan olayının tesisi yoktur, her tesiste durur. Emir olayı, emrin listede işi varsa o işlerin tesisine göre süzülür.
+  const olayda = (o: { isEmriId: number | null; uretimEmriId: number | null; istasyon: { id: number } | null }): boolean => {
+    if (hepsi || (o.isEmriId !== null && isVar.has(o.isEmriId)) || (o.istasyon !== null && istasyonVar.has(o.istasyon.id))) return true;
+    if (o.isEmriId !== null || o.istasyon !== null) return false;
+    const emrinIsleri = c.isler.filter((i) => i.emirId === o.uretimEmriId);
+    return emrinIsleri.length === 0 || emrinIsleri.some((i) => isVar.has(i.isEmriId));
+  };
   const bolumler = {
     makine: c.makine === null ? null : {
       durumlar: c.makine.durumlar.filter((d) => makineVar.has(d.makineId)), cagrilar: c.makine.cagrilar.filter(kayitta),
@@ -184,7 +189,7 @@ export type Eylem = 'hazirla' | 'gonder' | 'geri-cek' | 'ariza' | 'bakim';
 export interface EylemYetkisi { hazirlik: boolean; gonder: boolean; bakim: boolean }
 // Düğmede kısa ad, ekran okuyucuda ve ipucunda tam ad.
 export const EYLEM_ADI: Readonly<Record<Eylem, { kisa: string; tam: string }>> = {
-  hazirla: { kisa: 'Hazırla', tam: 'Hazırla' }, gonder: { kisa: 'Gönder', tam: 'Gönder' }, 'geri-cek': { kisa: 'Geri çek', tam: 'Geri çek' }, ariza: { kisa: 'Kapat', tam: 'Kapat, arıza' }, bakim: { kisa: 'Bakım', tam: 'Bakım yapıldı olarak işle' },
+  hazirla: { kisa: 'Hazırla', tam: 'Hazırla' }, gonder: { kisa: 'Gönder', tam: 'Gönder' }, 'geri-cek': { kisa: 'Geri çek', tam: 'Geri çek' }, ariza: { kisa: 'Arızayı kapat', tam: 'Arızayı kapat' }, bakim: { kisa: 'Bakım', tam: 'Bakım yapıldı olarak işle' },
 };
 export function satirEylemi(c: UretimPanosuCevabi, s: Pick<Satir, 'is' | 'ust' | 'hazirlik'>, y: EylemYetkisi): Eylem | null {
   if (s.is === null) {

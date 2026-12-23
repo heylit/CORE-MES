@@ -491,6 +491,8 @@ export function girdiKur(c: PlanlamaCalismasi, biten: Bitenler = { siparis: new 
   for (const e of c.ekMesai) { const m = metin(e.m), gun = sayi(e.gun), v = metin(e.vardiya); if (m !== null && gun !== null && v !== null) g.ekMesai.push({ m, gun, vardiya: v }); }
   for (const k of g.kapali) GEVSEK[k]?.(g);
   kaynakKipiUygula(g, kaynakKipleri(c));
+  // Ek adım bir iştir, arıza değil: arıza kısıtı kapalıyken de tezgâhı tutar.
+  for (const d of c.ekAdimlar ?? []) { const m = metin(d.m), a = sayi(d.from), b = sayi(d.to); if (m !== null && a !== null && b !== null) g.down.push({ m, from: a, to: b }); }
   // Soru 159 b: vardiyası olan ayarcı yoksa ayarcı sınırı uygulanmaz.
   const vids = new Set((D.vardiyalar ?? []).map((v) => String(v.id)));
   if (!g.kapali.has('ayarci') && !(D.personel ?? []).some((p) => p.ayar && vids.has(String(p.vardiya)))) GEVSEK.ayarci?.(g);

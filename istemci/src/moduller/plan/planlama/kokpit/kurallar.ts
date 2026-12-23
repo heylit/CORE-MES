@@ -121,8 +121,9 @@ export interface KokpitEmri {
 // grup: planın istasyon kimliği; grupAdi istasyonun adı (yoksa kodu), 3B istasyona göre toplarken başlık olur.
 export interface KokpitTezgahi { id: string; kod: string; ad: string; fason: boolean; grup?: string; grupAdi?: string }
 // ariza: olaydan gelen (şu anki) arıza; değilse çalışmanın duruş listesinden planlı duruş, neden'i ile.
-// neden 'duruş': Vardiya ekranında girilen planlı duruş (baslik onun başlığı).
-export interface KokpitDurusu { a: number; b: number; ariza: boolean; neden?: 'arıza' | 'bakım' | 'duruş'; baslik?: string }
+// neden 'duruş': Vardiya ekranında girilen planlı duruş (baslik onun başlığı). neden 'ek': emre sonradan eklenen adım (rework, tamir, ek);
+// baslik adımı, emri ve operasyonu yazar.
+export interface KokpitDurusu { a: number; b: number; ariza: boolean; neden?: 'arıza' | 'bakım' | 'duruş' | 'ek'; baslik?: string }
 export interface KokpitModeli {
   simdi: number;
   // Vardiya'nın planlı duruşlarının okunduğu pencerenin sonu (duruşu okunmayan ilk günün başı, plan saati); bilinmiyorsa null ya da yok.
@@ -157,7 +158,7 @@ function durusNedeni(x: Record<string, unknown>): Pick<KokpitDurusu, 'neden' | '
   return { neden: 'duruş', ...(typeof x['baslik'] === 'string' && x['baslik'] !== '' ? { baslik: x['baslik'] } : {}) };
 }
 export const durusAdi = (neden: string | null | undefined, baslik?: string | null): string =>
-  (neden === PLANLI_DURUS || neden === 'duruş' ? `Planlı duruş${baslik ? ` (${baslik})` : ''}` : neden === 'bakım' ? 'Bakım' : 'Arıza');
+  (neden === 'ek' ? baslik ?? 'Ek operasyon' : neden === PLANLI_DURUS || neden === 'duruş' ? `Planlı duruş${baslik ? ` (${baslik})` : ''}` : neden === 'bakım' ? 'Bakım' : 'Arıza');
 export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme, emirNo: EmirNo): KokpitModeli {
   const simdi = cx.now;
   const urunAdi = new Map(c.D.urunler.map((u) => [u.id, u.ad ?? u.id]));
@@ -206,7 +207,10 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
   const durus: Record<string, KokpitDurusu[]> = {};
   for (const d of cx.g.down) {
     if (d.to <= bas) continue;
-    const plan = c.down.find((x) => String(x['m']) === d.m && x['from'] === d.from && x['to'] === d.to);
+    const ayni = (x: Record<string, unknown>): boolean => String(x['m']) === d.m && x['from'] === d.from && x['to'] === d.to;
+    const ekAdim = c.ekAdimlar?.find(ayni);
+    if (ekAdim) { (durus[d.m] ??= []).push({ a: d.from, b: d.to, ariza: false, neden: 'ek', ...(typeof ekAdim['baslik'] === 'string' ? { baslik: ekAdim['baslik'] } : {}) }); continue; }
+    const plan = c.down.find(ayni);
     (durus[d.m] ??= []).push(plan ? { a: d.from, b: d.to, ariza: false, ...durusNedeni(plan) } : { a: d.from, b: d.to, ariza: true });
   }
   const mesai: Record<string, (KokpitEkMesaisi & { vardiyaAd: string })[]> = {};
