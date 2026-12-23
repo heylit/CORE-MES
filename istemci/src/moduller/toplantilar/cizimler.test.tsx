@@ -61,7 +61,8 @@ const cizim = (c: Partial<ToplantiCizimi>): ToplantiCizimi => ({
   id: 1, gundemSira: null, belgeId: 10, revizyonId: 100, ad: 'ORN-PRC-1042', revKodu: 'C', dosyaTuru: 'pdf', ekleyen: { id: 1, ad: 'ORN-Düzenleyen' },
   eklendi: '2026-12-02T06:30:00Z', yeniRevKodu: null, kopya: null, ...c,
 });
-const liste = (cizimler: ToplantiCizimi[], ek = true, kopyaYaz = false): ToplantiCizimleriCevabi => ({ durum: 'tamam', cizimler, izinler: { ekle: ek, kopyaYaz } });
+const liste = (cizimler: ToplantiCizimi[], ek = true, kopyaYaz = false, kopyaKendiliginden = true): ToplantiCizimleriCevabi =>
+  ({ durum: 'tamam', cizimler, izinler: { ekle: ek, kopyaYaz }, kopyaKendiliginden });
 
 const ISLEMLER = ['sayfa.toplantilar', 'toplantilar.yaz', 'sayfa.cizimler'];
 const isaretKaydi = (i: Partial<ToplantiIsaretiKaydi>): ToplantiIsaretiKaydi => ({
@@ -129,7 +130,7 @@ describe('Toplantı çizimleri (4129-2)', () => {
     expect(vi.mocked(fetch).mock.calls.some(([a]) => String(a).includes('/cizimler'))).toBe(false);
     expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();
     cleanup();
-    ac(toplanti(), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false } });
+    ac(toplanti(), { durum: 'yetkisiz', cizimler: [], izinler: { ekle: false, kopyaYaz: false }, kopyaKendiliginden: false });
     expect(await screen.findByText(/Çizim Merkezi okuma yetkisi gerekir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Çizim ekle' })).toBeNull();
     cleanup();
@@ -407,7 +408,7 @@ describe('Toplantı işaretli kopyaları (4129-5)', () => {
     expect(await screen.findByText('Henüz yazılmadı')).toBeTruthy();
     await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
     expect(kopyalar).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: /işaretli kopyasını yeniden yaz/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /işaretli kopyasını/ })).toBeNull();
   });
 
   it('açık toplantıda kopya bölümü yok ve gönderim yapılmaz', async () => {
@@ -415,6 +416,20 @@ describe('Toplantı işaretli kopyaları (4129-5)', () => {
     await screen.findByRole('region', { name: 'Teknik resim' });
     expect(screen.queryByRole('region', { name: 'İşaretli kopyalar' })).toBeNull();
     expect(kopyalar).toHaveLength(0);
+  });
+
+  it('özellikten önce kapanmış toplantı açılınca hiçbir şey gönderilmez; "Kopyayı yaz" yalnız o çizimi yazar', async () => {
+    const ikisi = (kopya: typeof KOPYA | null) => liste([cizim({ id: 1, kopya }), cizim({ id: 6, belgeId: 11, revizyonId: 110, ad: 'ORN-model', dosyaTuru: 'stl' })], false, true, false);
+    const kopyalar = kopyaAc(toplanti(YAPILDI), ikisi(null), { sonra: ikisi(KOPYA) });
+    const dugme = await screen.findByRole('button', { name: 'ORN-PRC-1042 işaretli kopyasını yaz' });
+    expect(within(screen.getByRole('region', { name: 'İşaretli kopyalar' })).getAllByText('Yazılmadı')).toHaveLength(2);
+    await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+    expect(kopyalar).toHaveLength(0);
+    expect(izler.yuklenen).toHaveLength(0);
+    fireEvent.click(dugme);
+    expect(await screen.findByRole('link', { name: "Ortak Dosyalar'da aç" })).toBeTruthy();
+    expect(kopyalar.map((k) => k.yol)).toEqual(['/toplantilar/7/cizimler/1/kopya']);
+    expect(screen.getByRole('button', { name: 'ORN-model işaretli kopyasını yaz' })).toBeTruthy();
   });
 
   it('gönderim reddedilirse hata görünür; yeniden dene aynı istek kimliğiyle ve yüklenmiş dosyayla gider', async () => {

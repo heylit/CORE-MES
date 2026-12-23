@@ -41,7 +41,7 @@ async function yonlendir(page: Page, yaz: boolean) {
     const yol = new URL(r.request().url()).pathname.replace('/api', '');
     if (r.request().method() === 'POST') { yazmalar.push(yol); return r.fulfill({ json: isaretler }); }
     if (yol === '/toplantilar/77') return r.fulfill({ json: toplanti });
-    if (yol === '/toplantilar/77/cizimler') return r.fulfill({ json: { durum: 'tamam', cizimler: [cizim], izinler: { ekle: false, kopyaYaz: false } } });
+    if (yol === '/toplantilar/77/cizimler') return r.fulfill({ json: { durum: 'tamam', cizimler: [cizim], izinler: { ekle: false, kopyaYaz: false }, kopyaKendiliginden: false } });
     if (yol === '/toplantilar/77/cizimler/5/isaretler') return r.fulfill({ json: isaretler });
     return r.fulfill({ status: 404, json: { kod: 'BULUNAMADI', mesaj: 'ORN yok' } });
   });
