@@ -503,10 +503,12 @@ export function kalemsizKabuller(kalemler: readonly DonusKalemi[], isler: Readon
 // bütün malzeme satırlarının teslimiyle dolar; satırı okunamayan kalem beklemeye devam eder.
 export interface AlimKalemi { id: number; talepId: string | null; firmaId: number | null; siparisSatiriId: number | null; adet: string | null; kabulAdet: string | null }
 export interface AlimSatiriKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
+export const alimSatirlari = (k: Pick<AlimKalemi, 'talepId' | 'firmaId' | 'siparisSatiriId'>, satirlar: readonly AlimSatiriKalani[]): AlimSatiriKalani[] =>
+  satirlar.filter((s) => (k.siparisSatiriId !== null ? s.id === k.siparisSatiriId : s.talepId === k.talepId && s.firmaId === k.firmaId && !s.fason));
 export function alimKabulleri(kalemler: readonly AlimKalemi[], satirlar: readonly AlimSatiriKalani[]): Map<number, KalemsizKabul> {
   const sonuc = new Map<number, KalemsizKabul>();
   for (const k of kalemler) {
-    const kendi = satirlar.filter((s) => (k.siparisSatiriId !== null ? s.id === k.siparisSatiriId : s.talepId === k.talepId && s.firmaId === k.firmaId && !s.fason));
+    const kendi = alimSatirlari(k, satirlar);
     if (kendi.length === 0) continue;
     const tamam = kendi.every((s) => binde(s.kalan) === 0n);
     const yazili = binde(k.kabulAdet ?? '0') ?? 0n;
@@ -616,7 +618,7 @@ export function depoGeriAlIhlali(k: { yon: KalemYonu; depoTamam: boolean }, donu
   if (donusKabulu) return 'Dönüşü kabul edilmiş gidişin çıkışı geri alınmaz.';
   return null;
 }
-// Kısmi kabul (957 a): kalan firmada, kalem açık. Adedi bilinmeyen kalem, siparişinin satırlarından da bilinmiyorsa (alimKabulleri) ilk kabulde kapanır.
+// Kısmi kabul (957 a): kalan firmada, kalem açık. Adedi bilinmeyen kalem, siparişinin satırlarından da okunamıyorsa (alimSatirlari) ilk kabulde kapanır.
 export function kabulTamamMi(adet: string | null, onceki: string | null, gelen: string): boolean {
   if (adet === null) return true;
   const a = binde(adet), o = onceki === null ? 0n : binde(onceki), g = binde(gelen);

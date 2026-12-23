@@ -1280,8 +1280,34 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
     const satirKalemi = (await birakFirma(`alim:${String(tekSatir)}`)).govde.kalemIdleri[0]!;
     await kabulEt([{ satir: tekSatir, adet: 2 }]);
     assert.deepEqual(await ucYer(satirKalemi), ['depoda', '2', false, 2]);
+    // Yalnız alım okununca da (taşıması değişen kalemin cevabı) satırdan gelen adet yazar.
+    for (const tasima of ['biz', 'firma']) {
+      const c = await istek<{ satir: TumSatir }>('planlama_proje', 'POST', `/sevkiyat/kalemler/${String(satirKalemi)}/tasima`, { tasima });
+      assert.deepEqual([c.durum, c.govde.satir?.depo?.kabulAdet], [200, '2'], JSON.stringify(c.govde));
+    }
     await kabulEt([{ satir: tekSatir, adet: 3 }]);
     assert.deepEqual(await ucYer(satirKalemi), ['tamamlandi', '5', false, null]);
+
+    // Siparişinin satırı okunamayan (teklifi firmasız) alım, kalanı bilinmediği için ilk kabulde kapanır; açık kalıp takılmaz.
+    const firmasiz = await alimAc('firma');
+    await o().sahip.sorgu('UPDATE satin_alma_teklif SET firma_id = NULL WHERE talep_id = (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = $1)', [firmasiz.bir]);
+    await kabulEt([{ satir: firmasiz.bir, adet: 2, kalem: firmasiz.kalem }]);
+    assert.deepEqual(await ucYer(firmasiz.kalem), ['tamamlandi', '2.0000', false, null]);
+  });
+
+  test('4769: fason dönüşünü sipariş değil firmadaki parça kapatır; siparişi Logo\'da kapatılsa da firmadaki parça beklenir', async () => {
+    await karantina();
+    const f = await fasonFirmaKur(false);
+    const e = await surenEmir(f.firmaId);
+    await e.uret(5);
+    const { siparisSatirId } = await hizmetSiparisi(f.firmaId);
+    const { talepId } = (await o().sahip.tek<{ talepId: string }>('UPDATE satin_alma_siparis_satiri SET is_emri_id = $2, miktar = 5 WHERE id = $1 RETURNING talep_id AS "talepId"', [siparisSatirId, e.fasonIsEmriId]))!;
+    await o().vt.tx((db) => alimYansit(db, { talepId, talepNo: 'ORN-T-4769F', kisiId: yoneticiId, alimlar: [
+      { firmaId: f.firmaId, istenenTarih: null, tasima: 'firma', siparisSatiriId: siparisSatirId, uretimEmriId: e.id, isEmriId: e.fasonIsEmriId, malzemeNo: urunNo, adet: '5' }] }));
+    const kalem = async (yon: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE is_emri_id = $1 AND yon = $2', [e.fasonIsEmriId, yon]))!.id;
+    assert.equal((await cikisYap(await kalem('gidis'))).durum, 200);
+    await o().sahip.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'ORN-LOGO-4769F', logo_kapatma_durumu = 'gonderildi' WHERE talep_id = $1", [talepId]);
+    assert.deepEqual(await ucYer(await kalem('gelis')), ['depoda', null, false, 0]);
   });
 
   test('4699: iki kişi aynı anda gönderir ya da bırakırsa biri 409 alır, parça bir kez gider; geri alınan çıkışın dönüşü kabul edilemez', async () => {

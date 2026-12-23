@@ -15,7 +15,7 @@ import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
 import { adimliEmirListesi, emirDurumlari, emirMalzemeleri, emirNolari, fasondaAdet, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti, ustKayitPartileri } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  adayListede, alimKabulleri, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
+  adayListede, alimKabulleri, alimSatirlari, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, faturaliIsIhlali, kabulluAsama, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, kalemsizKabuller, serbestBirakmaIhlali, tasimaIhlali,
   kalanSevk, sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type AlimKalemi, type KalemsizKabul, type SevkKalani,
 } from './kurallar.ts';
 import { ANA_KALEMI_ACIK, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
@@ -630,9 +630,11 @@ export async function depoCikisiniGeriAl(db: Db, id: number): Promise<DepoKalemi
 // kabul kaydı yazılır (1405 a); düzeltme kabulü o kayıtla geri alır.
 export async function depoKabuluYaz(db: Db, kisiId: number, id: number, gelen: string, malKabulSatiriId?: number, siparisSatiriId?: number): Promise<boolean> {
   const k = await depoKalemiAl(db, id, 'kabul');
-  // 4769: adetsiz alım, teslimi az önce yazılan siparişinin kalanı bitince kapanır; kısmi teslim onu kapatmaz.
+  // 4769: adetsiz alım, teslimi az önce yazılan siparişinin kalanı bitince kapanır; kısmi teslim onu kapatmaz. Siparişinin satırı
+  // okunamayan alımın kalanı bilinmez: hiç kapanmadan kalmasın diye ilk kabulde kapanır.
   const siparisli = k.kaynak === 'alim' && k.adet === null && siparisSatiriId !== undefined;
-  const tamam = siparisli ? (await alimKabulleriOku(db, [{ ...k, id }])).get(id)?.tamam === true : kabulTamamMi(k.adet, k.kabulAdet, gelen);
+  const satirlar = siparisli ? alimSatirlari(k, await alimSatirKalanlari(db, varolan([k.talepId]))) : [];
+  const tamam = satirlar.length > 0 ? alimKabulleri([{ ...k, id }], satirlar).get(id)?.tamam === true : kabulTamamMi(k.adet, k.kabulAdet, gelen);
   await sorgu.depoYaz(db, id, kisiId, gelen, tamam);
   if (malKabulSatiriId !== undefined) await sorgu.kabulKaydiYaz(db, id, malKabulSatiriId, gelen, kisiId);
   return tamam;
