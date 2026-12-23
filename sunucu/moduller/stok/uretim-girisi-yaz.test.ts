@@ -355,7 +355,7 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     await sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = now(), saglam_adet = 74 WHERE id = $1", [terminalsiz.ie[1]]);
     await reddedilir(govde([sag(terminalsiz.ie[1]!, 74, 80)]), 409, /terminalden bitirilmedi/);
     const dolu = await kur({ sayilan: [100], biten: 1 });
-    await reddedilir(govde([sag(dolu.ie[0]!, 100, 101)]), 409, /hedefini \(100 adet\) tamamladı/);
+    await reddedilir(govde([sag(dolu.ie[0]!, 100, 101)]), 409, /^OP 10: .*hedefini \(100 adet\) tamamladı/);
     const smartes = await kur({ sayilan: [74], biten: 1 });
     await sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', uretim_kaynagi_gecerlilik = now() - interval '1 day' WHERE id = (SELECT makine_id FROM uretim_emirleri_is_emri WHERE id = $1)", [smartes.ie[0]]);
     const ayar = (deger: boolean) => sorgu(
@@ -412,10 +412,17 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     assert.deepEqual(await yerdeki(), [{ istasyon: e.ist[0], malzeme: hm, miktar: 12.5 }, { istasyon: e.ist[1], malzeme: ym, miktar: 75 }]);
   });
 
+  test('gelen yetmiyorsa ret önceki operasyonu da artırmayı söyler; ikisi birlikte yazılınca geçer', async () => {
+    const e = await kur({ sayilan: [50, 50] });
+    await reddedilir(govde([sag(e.ie[1]!, 50, 60)]), 409, /^OP 20: .*tamamı sayılmış.* önceki operasyonun \(OP 10\) toplamı da artmalı/);
+    const r = await kontrol(govde([sag(e.ie[0]!, 50, 60), sag(e.ie[1]!, 50, 60)]));
+    assert.equal(r.durum, 200, r.ham);
+  });
+
   test('T36: sağlam 5 azalıp hurda 10 artar: boş yer yoksa 409, 5 varsa yazılır', async () => {
     const [dolu, bos] = [await kur({ sayilan: [100] }), await kur({ sayilan: [95] })];
     const g = (id: number, n: number) => govde([{ isEmriId: id, saglam: { eski: n, yeni: n - 5 }, hurda: { eski: 0, yeni: 10 } }], { hurdaNedeniId: neden });
-    await reddedilir(g(dolu.ie[0]!, 100), 409, /en çok 5 adet/);
+    await reddedilir(g(dolu.ie[0]!, 100), 409, /^OP 10: Girilen adet .* en çok 5 adet girilebilir\.$/);
     const r = await kaydet(g(bos.ie[0]!, 95));
     assert.equal(r.durum, 200, r.ham);
     assert.deepEqual((await sayilar(bos.id))[0]!.slice(1, 3), [90, 10]);
@@ -448,6 +455,14 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     const c = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: ym, konumId: urun[0]!.konum, partiId: urun[0]!.parti, miktar: '10', cikisNedeni: 'numune' });
     assert.equal(c.durum, 200, c.ham);
     await reddedilir(govde([sag(e.ie[0]!, 70, 65)]), 409, /^OP 10: \d\d\.\d\d\.\d{4} \d\d:\d\d ORN yonetici kaydı \(10 adet, lot .+-P2\) azaltılamadı\. /);
+  });
+
+  test('öneri yalnız yazılabilen hücrededir', async () => {
+    const e = await kur({ sayilan: [90, 74], biten: 2 });
+    const oneri = async () => { const x = (await oplar(e.id))[1]!; return [x.kilit === null, x.sorun?.tur, x.sorun?.oneri]; };
+    assert.deepEqual(await oneri(), [true, 'eksik-bitmis', 90]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = NULL, makine_id = NULL WHERE id = $1', [e.ie[1]]);
+    assert.deepEqual(await oneri(), [false, 'eksik-bitmis', null]);
   });
 
   test('K19c: kilitli hücre ve kapalı emir uçta da reddedilir', async () => {

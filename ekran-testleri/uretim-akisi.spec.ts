@@ -33,7 +33,7 @@ test('Üretim akışı: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya g
     istekler.push(q);
     return r.fulfill({ json: cevap(q.get('sorunlu') === '1' ? SATIRLAR.filter((s) => s.sonuc === 'reddedildi') : SATIRLAR) });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
 
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('Reddedildi · sahip SmartES')).toBeVisible();
@@ -88,7 +88,7 @@ test('Üretim akışı: saatsiz ve yalnız tarihli giriş; boş saat null, tarih
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
   const govdeler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 1, uyari: null } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const doldur = async (bas: string, bit: string) => {
     await page.getByRole('button', { name: 'Üretim ekle' }).click();
     await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
@@ -119,7 +119,7 @@ test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımı
   ];
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
   await page.route('**/api/akis/uretim-akisi/csv?*', (r) => r.fulfill({ json: { satirlar } }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const saatsiz = tablo.getByRole('row').filter({ hasText: '60' });
   await expect(saatsiz).toContainText('5 Ara 2026');
@@ -150,7 +150,7 @@ test('Üretim akışı 4276: Tümü ve tarih aralığı sunucuya gider, ters ara
     const c = cevap(SATIRLAR);
     return r.fulfill({ json: q.get('aralik') === 'tumu' ? { ...c, toplam: 10000, toplamSinirli: true } : c });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('Çalışma')).toBeVisible();
   const suz = page.locator('.tc-ua-suzgec');
@@ -210,7 +210,7 @@ test('Üretim akışı 4276-3: arama ve sütun süzgeci sunucuya gider; CSV büt
     csvIstekleri.push(new URL(r.request().url()).searchParams);
     return csvCok ? r.fulfill({ status: 413, json: { kod: 'COK_BUYUK', mesaj: 'ORN çok kayıt; aralığı ya da süzgeci daraltın.' } }) : r.fulfill({ json: { satirlar: tumu } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('Çalışma')).toBeVisible();
 
@@ -270,7 +270,7 @@ test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kal
       adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, saglam: 9, hurda: 4 },
   ];
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as typeof SATIRLAR) }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const saat = page.getByRole('button', { name: 'Saat sırası' });
   const emre = page.getByRole('button', { name: 'Emre göre' });
@@ -331,7 +331,7 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
       ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' } })
       : r.fulfill({ json: { hareketId: 1, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const telefon = page.viewportSize()!.width < 768;
 
@@ -411,7 +411,7 @@ test('Üretim akışı: elle giriş istek kimliği taslağa bağlı; ağ hatası
       ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' } })
       : r.fulfill({ json: { hareketId: 1, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
@@ -467,7 +467,7 @@ test('Üretim akışı 4275: iki taslakta yalnız onaylanan engelOnayi ile gider
         { kod: 'yetkinlik', metin: `ORN istasyon yetkinliği yok (${String(govde.saglam)}).` },
       ] } } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const doldur = async (adet: string) => {
     await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
@@ -520,7 +520,7 @@ test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay e
         { kod: 'yetkinlik', metin: 'ORN istasyon yetkinliği yok.' },
       ] } } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await expect(page.locator('.tc-tablo :is(select, input):focus')).toHaveCount(1);
@@ -574,7 +574,7 @@ const SECENEKLER_4270 = {
 test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun, tek aday kendiliğinden seçilir', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_4270 }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   const kutu = page.locator('.tc-tablo select:focus');
@@ -645,7 +645,7 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
 // adım yazabilen planlama girer.
 const uretimEkleGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<unknown> }, gorur: boolean): Promise<void> => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   await expect(page.getByRole('table', { name: 'Üretim akışı' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Üretim ekle' })).toHaveCount(gorur ? 1 : 0);
 };
@@ -674,12 +674,12 @@ test('Üretim akışı 4276-3b: arama sayfa 1e döner, üst arama tabloya geçer
     { ...temel, id: 'a2', zaman: '2026-12-05T10:00:00Z', emir: { id: 7, no: 'ORN-UE-7' } },
   ];
   await page.route('**/api/akis/uretim-akisi/csv?*', (r) => r.fulfill({ json: { satirlar: csvSatirlari } }));
-  await ac('/uretim-emirleri?gorunum=akis&ara=ORN-UE');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar&ara=ORN-UE');
   const arama = page.getByRole('searchbox', { name: 'Akışta ara' });
   await expect(arama, 'üst aramanın metni tablo aramasında').toHaveValue('ORN-UE');
   await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE');
   // Sayfa açıkken adres değişince (genel arama) tablo araması da değişir.
-  await page.evaluate(() => { history.pushState({}, '', '/uretim-emirleri?gorunum=akis&ara=ORN-UE-9'); dispatchEvent(new PopStateEvent('popstate')); });
+  await page.evaluate(() => { history.pushState({}, '', '/uretim-emirleri?gorunum=akis&akis=kayitlar&ara=ORN-UE-9'); dispatchEvent(new PopStateEvent('popstate')); });
   await expect(arama).toHaveValue('ORN-UE-9');
   await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE-9');
 
@@ -719,7 +719,7 @@ test('Üretim akışı: Düzelt satırda yerinde düzeltme taslağı, yeni adet 
     govdeler.push(r.request().postDataJSON());
     return r.fulfill({ json: { hareketId: 9, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   // Düzelt satırın kendisinde, adedin yanında; basınca satır yerinde düzeltme taslağına döner (yan pencere açılmaz).
   // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında.
@@ -755,7 +755,7 @@ test('Üretim akışı: Düzelt satırda yerinde düzeltme taslağı, yeni adet 
 
 const duzeltGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<void> }, elle: boolean, terminal: boolean) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('5 Ara 2026 10:40').first()).toBeVisible();
   for (const [zaman, gorur] of [['5 Ara 2026 10:40', elle], ['5 Ara 2026 10:30', terminal]] as const) {
@@ -816,7 +816,7 @@ test('Üretim akışı 4401: Nötrle menüden, neden zorunlu, çift tık tek ist
     notrlendi = true;
     return r.fulfill({ json: { hareketId: 9, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const { tablo, pencere } = await notrPenceresiniAc(page);
   await expect(pencere.getByText('5 Ara 2026 10:40 Sağlam 40 satırı sıfırlanır', { exact: false })).toBeVisible();
   await resim4401(page, 'notr-pencere');
@@ -847,7 +847,7 @@ test('Üretim akışı 4401: kapanış onaylıyken Nötrle pasif, neden bantta v
   }));
   const govdeler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/elle-duzeltme', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 9, uyari: null } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const { pencere } = await notrPenceresiniAc(page);
   await expect(pencere.getByText('Emrin kapanışı tamamlandı; kayıtları değişmez.', { exact: false })).toBeVisible();
   await expect(pencere.getByRole('link', { name: 'Kapanışı geri aç' })).toHaveAttribute('href', '/uretim-emirleri/kapanis?emir=7');
@@ -892,7 +892,7 @@ test('Üretim akışı 4401 D2: Kaydı düzelt önceki değerlerle dolu, yalnız
     }
     return r.fulfill({ json: { hareketId: 21, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await tablo.getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Sağlam 40/ }).click();
   await expect(page.getByRole('menuitem')).toHaveCount(2);
@@ -944,7 +944,7 @@ test('Üretim akışı 4401 D2: başka emir seçilince adım sıfırlanır, doğ
     ? { ...SECENEKLER_D2, emirler: SECENEKLER_D2.emirler.map((e) => (e.id === 7 ? { ...e, adimlar: [] } : e)) } : SECENEKLER_D2 }));
   const govdeler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/elle-yeniden-yaz', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 21, uyari: null } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const ac2 = async () => {
     await tablo.getByRole('button', { name: /^Diğer düzeltmeler: 5 Ara 2026 10:40 Sağlam 40/ }).click();
@@ -1031,7 +1031,7 @@ test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca tesl
       return r.fulfill({ json: {} });
     });
   }
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('ORN-HM-1 6 kg')).toBeVisible();
   await expect(tablo.getByText('12 ad')).toBeVisible();
@@ -1106,7 +1106,7 @@ test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet
       return r.fulfill({ json: {} });
     });
   }
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('İstendi')).toBeVisible();
   await expect(tablo.getByText('Yolda')).toBeVisible();
@@ -1177,7 +1177,7 @@ test('Üretim akışı: stok.istek yetkisi olmayanda yer listesi açılır, öğ
   });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([AKIS_SATIRI] as unknown as typeof SATIRLAR) }));
   await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => r.fulfill({ json: yerCevabi(new URL(r.request().url()).searchParams.get('yon') ?? '') }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await tablo.getByRole('button', { name: 'Nereye seç: OP 20' }).click();
   const oge = page.getByRole('menuitem', { name: /ORN İst B/ });
@@ -1204,7 +1204,7 @@ test('Üretim akışı: fason yetkisizde fason öğesi pasif, girdisi olmayan sa
     onay: { malzemeId: 71, statuId: 9, istasyonId: 3, kaynakKonumId: 20, serbest: '12', fasonIsEmriId: 5 },
   } }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('İstasyonda yok')).toBeVisible();
 
@@ -1236,7 +1236,7 @@ test('Üretim akışı: aşılan engel "Engel aşıldı" sonucuyla, kural ve ger
       neden: 'Kapsam dışı istasyon · Alışma kipi · ORN İst B kişinin kapsamında değil' },
   ];
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('Engel aşıldı')).toHaveCount(2);
   await expect(tablo.getByText(/Gerekçe: ORN tezgah boş kaldı/)).toBeVisible();
@@ -1280,7 +1280,7 @@ test('Üretim akışı 4278: aynı adlı makineler kodla seçilir', async ({ pag
     govdeler.push(r.request().postDataJSON() as { makineId: number | null });
     return r.fulfill({ json: { hareketId: 1, uyari: null } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   const kutu = page.locator('.tc-tablo select:focus');
@@ -1312,7 +1312,7 @@ test('Üretim akışı 4394 D2: 1280x800\'de Kalan, Sağlam, Hurda ve Sipariş a
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
   const genislik = page.viewportSize()!.width;
   if (genislik >= 1280) await page.setViewportSize({ width: 1280, height: 800 });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(page.getByRole('combobox', { name: 'Zaman' })).toBeVisible();
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
@@ -1349,7 +1349,7 @@ test('Üretim akışı 4394 D2: Emre göre "+" yalnız girilebilir emirde ve gir
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as typeof SATIRLAR) }));
   // ORN-UE-9 bitmiş: seçeneklerde yok. ORN-UE-7'nin OP 20'si bitmiş: adımlarında yok.
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   if (page.viewportSize()!.width < 768) return;
   await page.getByRole('button', { name: 'Emre göre' }).click();
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
@@ -1384,7 +1384,7 @@ test('Üretim akışı: fason ve dış kontrol adımı satırda işini gösterir
     return r.fulfill({ json: { emir: null } });
   });
   await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => { komutlar.push(['elle', null]); return r.fulfill({ json: { hareketId: 1, uyari: null } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
@@ -1446,7 +1446,7 @@ const SECENEKLER_D3_SAYAC = { ...SECENEKLER_D3, emirler: [{ ...SECENEKLER_D3.emi
 test('Üretim akışı: Fason tamamla dönen gönderilenden azken pasif, eşitken etkin; gönderilebilir 0 sayacı', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D3_SAYAC }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1469,7 +1469,7 @@ test('Üretim akışı: fason yetkisi olmayanda Giden yazılmaz ve Fason tamamla
   });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D3 }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1505,7 +1505,7 @@ test('Üretim akışı 4560: dönüş yalnız işin açık hizmet satırıyla; s
     donen += 3;
     return r.fulfill({ json: { hareketIdler: [9] } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
   await hucreYaz(page, 'OP 40 ORN Kaplama · fason', 'Tab');
@@ -1526,7 +1526,7 @@ test('Üretim akışı 4560: işin açık hizmet satırı yoksa dönüş sipari�
   await page.route('**/api/stok/fason-isleri?*', (r) => r.fulfill({ json: fasonIsiCevabi(2) }));
   const govdeler: unknown[] = [];
   await page.route('**/api/stok/mal-kabul', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketIdler: [9] } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1567,7 +1567,7 @@ test('Üretim akışı: Mal kabul ve fason dönüşü yetkisi olmayanda Sağlam/
   });
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1612,7 +1612,7 @@ test('Üretim akışı 4401 D3: Başka yere taşı menüsü bugünkü yeri liste
     satir = { ...AKIS_SATIRI, nereye: { tur: 'ara_alan', ad: 'ORN Ara 2', konumId: 31, istasyonId: null, firmaId: null, rota: false, islem: { tur: 'teslim', id: 6, durum: 'alindi', hareketId: 78 } } };
     return r.fulfill({ json: {} });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await expect(tablo.getByText('Taşındı')).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Geri al: taşıma' })).toBeVisible();
@@ -1656,7 +1656,7 @@ test('Üretim akışı 4500: stok satırında Düzelt menüsü ve pencere taşma
   await page.route('**/api/stok/akis-duzelt/yerler?*', (r) => r.fulfill({ json: { yerler: [
     { konumId: 13, ad: 'ORN istasyon', tur: 'istasyon', serbest: '2.000', pasif: null },
   ] } }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
 
   const dugme = page.getByRole('button', { name: /^Düzelt: / });
   await expect(dugme).toBeVisible();
@@ -1691,7 +1691,7 @@ test('Üretim akışı 4560: fason satırında Giden, Sağlam, Hurda tek Kaydet;
     komutlar.push(['donus', r.request().postDataJSON(), r.request().headers()['istek-kimligi']]);
     return ret ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN dönüş reddedildi' } }) : r.fulfill({ json: { hareketler: [] } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1793,7 +1793,7 @@ test('Üretim akışı 4560: dönen firmada kalan + gideni aşamaz', async ({ pa
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER_D4 }));
   await page.route('**/api/stok/acik-siparis-satirlari', (r) => r.fulfill({ json: { satirlar: [hizmetSatiri(71, 32)] } }));
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1818,7 +1818,7 @@ test('Üretim akışı 4560 D2: gönderilebilir aşımında satır onay ister, O
       ? r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } })
       : r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Giriş 1 engeli uyarıyla geçecek; listeyi onaylayınca yazılır.', ayrinti: { elleEngelleri: [{ kod: 'fason-gidis-asimi', metin }] } } });
   });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1849,7 +1849,7 @@ test('Üretim akışı 4560: Hurda hasarAdet olarak gider, taşınamayan uyarıs
     return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 5 } });
   });
   await page.route('**/api/stok/mal-kabul', (r) => { istekler.push(['donus', r.request().postDataJSON()]); return r.fulfill({ json: { hareketIdler: [9] } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const doldur = async (giden: string, saglam: string, hurda: string) => {
     await page.getByRole('button', { name: 'Üretim ekle' }).click();
@@ -1895,7 +1895,7 @@ test('Üretim akışı 4668: kayıtsız tedarikçi adıyla; işaretsiz tedarikç
   }));
   const gidisler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => { gidisler.push(r.request().postDataJSON()); return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');
@@ -1928,7 +1928,7 @@ test('Üretim akışı 4668: siparişin kayıtlı tedarikçisi öneri olarak se�
   await page.route('**/api/adimli-emirler/fason-firmalari*', (r) => r.fulfill({ json: { firmalar: [...FASON_LISTESI.firmalar, { id: 9, kod: 'ORN-F9', ad: 'ORN Fason Boya', fason: true }] } }));
   const gidisler: unknown[] = [];
   await page.route('**/api/adimli-emirler/7/is-emirleri/32/fason-gidis', (r) => { gidisler.push(r.request().postDataJSON()); return r.fulfill({ json: { emir: null, hareketId: 1, tasinamayan: 0 } }); });
-  await ac('/uretim-emirleri?gorunum=akis');
+  await ac('/uretim-emirleri?gorunum=akis&akis=kayitlar');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
   await hucreYaz(page, 'ORN-UE-7 · ORN Flanş · 40 adet', 'Tab');

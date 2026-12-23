@@ -67,25 +67,26 @@ function takiliSorun(a: Adim, t: TakiliSayim, istenen: Istenen | null, asilan: n
   const ek = gidis !== null ? `. Ayrıca ${gidis.metin}` : asilan !== null ? `. Zaten ${String(islenen(a) - asilan)} fazla`
     : artan > 0 ? `. Yazılsa da OP ${String(istenen!.opNo)} için ${String(artan)} adet eksik kalır` : '';
   const birlesik = (m: string): string => (ek === '' ? m : `${m.replace(/\.$/, '')}${ek}`);
-  return { tur: TAKILI_TURU[t.tur], metin: birlesik(t.metin), ayrinti: t.ayrinti === t.metin ? null : birlesik(t.ayrinti), bilgi: t.kendiliginden && ek === '' };
+  return { tur: TAKILI_TURU[t.tur], metin: birlesik(t.metin), ayrinti: t.ayrinti === t.metin ? null : birlesik(t.ayrinti), bilgi: t.kendiliginden && ek === '', oneri: null };
 }
 function gidisEksigi(a: Adim): UretimGirisiSorunu | null {
   const donen = (a.saglam ?? 0) + (a.hurda ?? 0);
   return a.fason && donen > (a.giden ?? 0)
-    ? { tur: 'gidis-eksik', metin: `${String(donen)} döndü, ${String(a.giden ?? 0)} gönderilmiş görünüyor`, ayrinti: null, bilgi: false } : null;
+    ? { tur: 'gidis-eksik', metin: `${String(donen)} döndü, ${String(a.giden ?? 0)} gönderilmiş görünüyor`, ayrinti: null, bilgi: false, oneri: null } : null;
 }
 function eksikGiris(a: Adim, istenen: Istenen): UretimGirisiSorunu {
   const eksik = String(istenen.adet - (a.saglam ?? 0));
   const burada = a.saglam === null ? `${a.fason ? 'fasondan dönüş' : 'üretim'} hiç girilmemiş` : a.fason ? `fasondan ${String(a.saglam)} dönmüş görünüyor` : `burada ${String(a.saglam)} sağlam`;
-  return { tur: a.fason ? 'donus-eksik' : 'eksik-girilmis', metin: `OP ${String(istenen.opNo)} için buradan ${String(istenen.adet)} sağlam çıkmış olmalı, ${burada}; ${eksik} adet eksik`, ayrinti: null, bilgi: false };
+  return { tur: a.fason ? 'donus-eksik' : 'eksik-girilmis', metin: `OP ${String(istenen.opNo)} için buradan ${String(istenen.adet)} sağlam çıkmış olmalı, ${burada}; ${eksik} adet eksik`, ayrinti: null, bilgi: false, oneri: a.fason ? null : istenen.adet };
 }
 const fazlaGiris = (a: Adim, tavan: number): UretimGirisiSorunu => ({
   tur: 'fazla-girilmis', metin: `Buraya en çok ${String(tavan)} adet gelebilir, ${String(islenen(a))} ${a.fason ? 'gönderilmiş' : 'sayılmış'}; ${String(islenen(a) - tavan)} fazla`, ayrinti: null, bilgi: false,
+  oneri: a.fason || islenen(a) - tavan > (a.saglam ?? 0) ? null : (a.saglam ?? 0) - (islenen(a) - tavan),
 });
 function eksikBitis(a: Adim): UretimGirisiSorunu | null {
   const n = kalan(a);
   if (a.fason || a.durum !== 'tamam' || n === null || n <= 0) return null;
-  return { tur: 'eksik-bitmis', metin: a.bag === 'ilk' ? `Hedefinden ${String(n)} adet eksik bitirilmiş` : `Bitirilmiş ama gelenden ${String(n)} adet sayılmamış`, ayrinti: null, bilgi: a.bag === 'ilk' };
+  return { tur: 'eksik-bitmis', metin: a.bag === 'ilk' ? `Hedefinden ${String(n)} adet eksik bitirilmiş` : `Bitirilmiş ama gelenden ${String(n)} adet sayılmamış`, ayrinti: null, bilgi: a.bag === 'ilk', oneri: a.bag === 'ilk' ? null : (a.saglam ?? 0) + n };
 }
 
 export const sorunMu = (d: AdimDurumu): boolean => d.sorun !== null && !d.sorun.bilgi;
