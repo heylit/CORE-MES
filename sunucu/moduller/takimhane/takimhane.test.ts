@@ -541,6 +541,67 @@ describe('takimhane (gerçek PostgreSQL)', () => {
     assert.equal(await bakiye(k1, g1), 3);
   });
 
+  test('4815: dört göz açıkken onay yetkilisinin takım sayımı tek ve toplu girişte onaya gider; bekleyen farkı olan göz toplu ön denetimde yazar', async () => {
+    const sahip = o().sahip;
+    const mudur = await o().vt.tx(async (db) => {
+      const rolId = (await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'mudur'"))!.id;
+      const id = await yoneticiOlustur(db, { ad: 'Deneme müdür', kullaniciAdi: 'mudur4815', parola: PAROLA });
+      const kisi = await rolAta(db, kisiler.get('depo')!, id, rolId);
+      for (const rol of kisi.roller) if (rol.id !== rolId) await rolAl(db, kisiler.get('depo')!, id, rol.id);
+      return id;
+    });
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'mudur4815', parola: PAROLA } });
+    cerez.set('mudur', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    const depo = (await o().vt.tek<{ depo: number; esik: string }>('SELECT d.id AS depo, d.sayim_esik_yuzde::text AS esik FROM stok_konum k JOIN stok_depo d ON d.id = k.depo_id WHERE k.id = $1', [rafKonumu]))!;
+    const dortGoz = (acik: boolean) => sahip.sorgu(
+      "INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('stok.sayim-dort-goz', $1::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger", [JSON.stringify(acik), mudur]);
+    const bekleyen = async (k: number) => (await o().vt.tek<{ n: number }>("SELECT count(*)::int AS n FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'", [k]))!.n;
+    type Toplu = { satirlar: { sira: number; tur: string | null; hata: string | null }[]; yazildi: boolean; belgeNo: string | null; sayim: number; onayaGiden: number };
+    const toplu = async (kim: string, satirlar: { sira: number; kartKimlik: number; gozKodu: string; adet: number }[], ozet: string, yol = '/takimhane/toplu') => {
+      const c = await istek<Toplu>(kim, 'POST', yol, yol.endsWith('denetle') ? { satirlar } : { satirlar, dosyaOzeti: ozet.repeat(64), dosyaAdi: 'ornek-sayim.xlsx' });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    await sahip.sorgu('UPDATE stok_depo SET sayim_esik_yuzde = 100 WHERE id = $1', [depo.depo]);
+    await dortGoz(true);
+    try {
+      const [k1, k2, k3] = [await bagliKart('ORN_tm_4815a'), await bagliKart('ORN_tm_4815b'), await bagliKart('ORN_tm_4815c')];
+      const goz = await bosGoz('ORN-TH-4815');
+      // Açılış fark değildir: müdürün boş göze girişi yine hemen yazılır.
+      for (const k of [k1, k2]) assert.deepEqual([(await giris('mudur', k, goz, 10)).govde.tur, await bakiye(k, goz)], ['acilis', 10]);
+      const tek = await giris('mudur', k1, goz, 9);
+      assert.deepEqual([tek.durum, tek.govde.tur, tek.govde.onayaGiden, await bakiye(k1, goz)], [200, 'sayim', 1, 10]);
+
+      const satirlar = [
+        { sira: 2, kartKimlik: k3, gozKodu: 'ORN-TH-4815', adet: 4 },
+        { sira: 3, kartKimlik: k2, gozKodu: 'ORN-TH-4815', adet: 9 },
+        { sira: 4, kartKimlik: k1, gozKodu: 'ORN-TH-4815', adet: 10 },
+      ];
+      // k1'in farkı bekliyor: adet sisteme eşit olsa da satır engellidir ve dosyadan hiçbir şey yazılmaz.
+      const on = await toplu('mudur', satirlar, 'b', '/takimhane/toplu/denetle');
+      assert.deepEqual(on.satirlar.map((s) => [s.sira, s.tur, s.hata]), [[2, 'acilis', null], [3, 'sayim', null], [4, 'sayim', 'Gözün önceki sayımı onay bekliyor.']]);
+      assert.equal((await toplu('mudur', satirlar, 'b')).yazildi, false);
+      assert.deepEqual([await bakiye(k3, goz), await bekleyen(k2)], [0, 0]);
+
+      const y = await toplu('mudur', satirlar.slice(0, 2), 'b');
+      assert.deepEqual([y.yazildi, y.sayim, y.onayaGiden, y.belgeNo !== null], [true, 1, 1, true]);
+      assert.deepEqual([await bakiye(k3, goz), await bakiye(k2, goz), await bekleyen(k2)], [4, 10, 1]);
+
+      // Karara bağlanan fark engel değildir: göz yeniden sayılır.
+      const f = (await o().vt.tek<{ id: number; surum: number }>("SELECT id, surum FROM stok_sayim_farki WHERE malzeme_id = $1 AND durum = 'bekliyor'", [k1]))!;
+      await dortGoz(false);
+      assert.equal((await istek('mudur', 'POST', `/stok/sayim-farklari/${f.id}/reddet`, { surum: f.surum, neden: 'Yeniden say' })).durum, 200);
+      assert.equal((await toplu('mudur', satirlar.slice(2), 'd', '/takimhane/toplu/denetle')).satirlar[0]!.hata, null);
+
+      // Dört göz kapalı: aynı müdürün eşik içi farkı yazılır, cevap onaya giden göstermez.
+      const kapali = await toplu('mudur', [{ sira: 2, kartKimlik: k3, gozKodu: 'ORN-TH-4815', adet: 3 }], 'c');
+      assert.deepEqual([kapali.yazildi, kapali.sayim, kapali.onayaGiden, await bakiye(k3, goz)], [true, 1, 0, 3]);
+    } finally {
+      await dortGoz(false);
+      await sahip.sorgu('UPDATE stok_depo SET sayim_esik_yuzde = $2 WHERE id = $1', [depo.depo, depo.esik]);
+    }
+  });
+
   test('3762: çıkış seçilen raf gözünden yapılır; takımın olmadığı göz seçilemez', async () => {
     const k = await bagliKart('ORN_tm_16');
     const ga = await bosGoz('ORN-TH-L5');

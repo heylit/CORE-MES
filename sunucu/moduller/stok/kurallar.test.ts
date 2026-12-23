@@ -7,7 +7,7 @@ import {
   sonrakiIstasyon, kolunSonrakiYeri, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
-  logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
+  logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
@@ -231,6 +231,11 @@ describe('stok kuralları (saf)', () => {
     assert.equal(sayimOnayaGiderMi('200', '194.9', '2.5'), true);
     assert.equal(sayimOnayaGiderMi('0', '1', '100'), true, 'sistemde stok yoksa oran tanımsız');
     assert.equal(sayimOnayaGiderMi('-2', '0', '100'), true);
+    // 4815: `herFark` eşiğe baktırmaz; fark yoksa yine onay yok.
+    for (const [sistem, sayilan] of [['10', '9.999'], ['10', '10.001'], ['10', '0'], ['0', '1'], ['-2', '0']] as const) assert.equal(sayimOnayaGiderMi(sistem, sayilan, '100', true), true, `${sistem} > ${sayilan}`);
+    for (const m of ['10', '0', '-2']) assert.equal(sayimOnayaGiderMi(m, m, '0', true), false);
+    assert.equal(sayimOnayaGiderMi('10', '0', '100', false), false, 'yüzde 100 eşikte tamamı eksik sayılan göz de yazılır');
+    assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(([dortGoz, yetki]) => kendiSayimiOnayaGiderMi(dortGoz!, yetki!)), [true, false, false, false]);
     assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 7, true), null);
     assert.equal(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, false), null, '4745 dört göz kapalıyken sayan da karar verir');
     assert.match(sayimKarariEngeli({ durum: 'bekliyor', sayanKisiId: 5 }, 5, true) ?? '', /kendi farkını/);

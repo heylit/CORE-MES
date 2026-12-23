@@ -28,6 +28,11 @@ export function useSayimFarklari(acik = true) {
   return useQuery({ queryKey: anahtarlar.liste('sayim-farklari', {}), queryFn: () => api.get<SayimFarklariCevabi>('/stok/sayim-farklari'), enabled: acik });
 }
 export const useSayimOnaylayani = (acik = true): string => (useSayimFarklari(acik).data?.dortGoz === true ? 'ikinci yetkili' : 'onay yetkisi olan biri');
+// 4815: dört göz açıkken onay yetkisi olanın kendi saydığı her fark eşiğe bakılmadan onaya gider.
+export function useOnayaGidenFark(acik = true): string {
+  const dortGoz = useSayimFarklari(acik).data?.dortGoz === true;
+  return useIslem('stok.sayim-onayla') && dortGoz ? 'kendi saydığınız her fark' : 'eşiği aşan fark';
+}
 // Sistemde satırı olmayan (sayımda bulunan) malzemenin sistem miktarı 0'dır: "0" yerine "Kayıt yok" (3417 a).
 const sistemMetni = (m: string) => (Number(m) === 0 ? 'Kayıt yok' : miktarMetni(m));
 function RedPenceresi({ fark, kapat }: { fark: SayimFarki; kapat: () => void }) {
@@ -201,7 +206,7 @@ export function SayimOnayPaneli() {
         <StokIzgarasi anahtar="stok:sayim-bekleyen" etiket="Onay bekleyen sayım farkları" sutunlar={bekleyenSutunlari} satirlar={bekleyen} satirAnahtari={(f) => f.id} bosMesaj="Onay bekleyen sayım farkı yok." />
       </Kart>
       <Kart baslik="Sayım eşiği">
-        <p className="tc-stok-not">Farkın sistem miktarına oranı eşiği aşarsa onaya gider. 0 her farkı onaya gönderir; sistemde stok yoksa fark her zaman onaya gider.</p>
+        <p className="tc-stok-not">Farkın sistem miktarına oranı eşiği aşarsa onaya gider. 0 her farkı onaya gönderir; sistemde stok yoksa fark her zaman onaya gider.{liste.data.dortGoz && ' Onay yetkisi olan kişinin kendi sayımı eşiğe bakılmadan onaya gider.'}</p>
         <Tablo etiket="Sayım eşikleri" kip="kaydir" sutunlar={esikSutunlari} satirlar={liste.data.esikler} satirAnahtari={(e) => e.depoId} bosMesaj="Depo yok." />
       </Kart>
       <Kart baslik="Karara bağlananlar">
