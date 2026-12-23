@@ -6,15 +6,15 @@ import { islemeYonuSayisi } from './kurallar.ts';
 import type { Ozellik } from './kurallar.ts';
 import { geometriSureciKur } from './surec.ts';
 import type { GeometriSureci } from './surec.ts';
-import { cepUreticiKur } from './test-cep.ts';
-import type { CepUretici } from './test-cep.ts';
+import { parcaUreticiKur } from './test-parca.ts';
+import type { ParcaUretici } from './test-parca.ts';
 
 // Cep, kanal ve basamak tanıma (kart 4408): STEP üretilir, ayrı hesap süreci okur; tür, adet ve ölçü birlikte denetlenir. Ölçüler mm.
 // T numaraları planın kabul maddeleridir.
 describe('geometri: STEP\'ten cep ve kanal tanıma (4408; gerçek hesap süreci)', () => {
-  let u: CepUretici;
+  let u: ParcaUretici;
   let surec: GeometriSureci;
-  before(async () => { u = await cepUreticiKur(); surec = geometriSureciKur(); });
+  before(async () => { u = await parcaUreticiKur(); surec = geometriSureciKur(); });
   after(() => { surec.kapat(); });
 
   const oku = async (sekil: unknown): Promise<Ozellik[]> => {
@@ -103,6 +103,7 @@ describe('geometri: STEP\'ten cep ve kanal tanıma (4408; gerçek hesap süreci)
     assert.deepEqual([satir(kapali), yon(kapali)], [[['cep', null, true]], yon(duz)], 'boydan boya olmayan iç kama yuvası');
     const korlu = await oku(u.kes(gobek(), kama(), u.silindir([25, 0, 30], 3, 20), u.silindir([-25, 0, -10], 3, 20)));
     assert.equal(yon(korlu), 2, 'ön ve arka yüzde kör delik');
+    assert.equal(yon(await oku(u.kes(gobek(), kama(), u.silindir([25, 0, 30], 3, 20), u.silindir([25, 0, -10], 3, 20)))), 2, 'aynı eksende iki yandan (4914)');
     const mil = await oku(u.kes(u.silindir([0, 0, 0], 20, 100, [1, 0, 0]), u.uzunDelik([20, -4, 15], [30, 8, 20])));
     assert.deepEqual([satir(mil), yon(mil)], [[['kanal', 8, false]], 1]);
     const oluklu = u.kes(plaka(), u.silindir([50, -1, 20], 10, 80, [0, 1, 0]), u.kutu([46, -1, 5], [8, 80, 10]));

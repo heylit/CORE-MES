@@ -877,12 +877,12 @@ export function ozellikleriTani(yuzler: readonly TanimaYuzu[], kenarlar: readonl
 export const temelOzellikler = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] =>
   liste.filter((o) => (GEOMETRI_TEMEL_OZELLIK_TURLERI as readonly string[]).includes(o.tur));
 const cepTuruMu = (t: GeometriOzellikTuru): boolean => (GEOMETRI_CEP_TURLERI as readonly string[]).includes(t);
-export const cepOzellikleri = <T extends { tur: GeometriOzellikTuru }>(liste: readonly T[]): T[] => liste.filter((o) => cepTuruMu(o.tur));
 
-// Cep ve kanal bilgisinin durumu: eski sürümle okunmuş model "bekliyor", yeniden okuması tükenmiş model "okunamadi".
-export function tanimaDurumu(a: { tanimaSurumu: number; tanimaDenenen: number | null; tanimaDeneme: number }): GeometriTanimaDurumu {
+// Cep ve kanal bilgisinin durumu: eski sürümle okunmuş model "bekliyor"; yeniden okuması tükenmiş ya da hesap işi hatayla bitmiş model
+// "okunamadi" (hatalı işin modeli yeniden okumaya alınmaz, beklemenin sonu gelmez).
+export function tanimaDurumu(a: { tanimaSurumu: number; tanimaDenenen: number | null; tanimaDeneme: number }, isHatali: boolean): GeometriTanimaDurumu {
   if (a.tanimaSurumu >= TANIMA_SURUMU) return 'guncel';
-  return a.tanimaDenenen === TANIMA_SURUMU && a.tanimaDeneme >= EN_COK_DENEME ? 'okunamadi' : 'bekliyor';
+  return isHatali || (a.tanimaDenenen === TANIMA_SURUMU && a.tanimaDeneme >= EN_COK_DENEME) ? 'okunamadi' : 'bekliyor';
 }
 
 // ---- Cep, kanal, basamak (kart 4408, CAPP K4) ----

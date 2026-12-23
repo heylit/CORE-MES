@@ -16,7 +16,7 @@ import { EN_COK_DENEME, TANIMA_SURUMU } from './kurallar.ts';
 import { geometriTuru, hesapTuru, imzaTuru, malzemeOzellikOzeti, ozellikOku, sureTahminiOku, tanimaTuru } from './servis.ts';
 import { geometriSureci, geometriSureciKur } from './surec.ts';
 import type { GeometriSureci, HesapYaniti } from './surec.ts';
-import { cepUreticiKur } from './test-cep.ts';
+import { parcaUreticiKur } from './test-parca.ts';
 import { kutuStep } from './test-ortak.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -80,7 +80,7 @@ describe('geometri: eski modelin yeniden okunması (4408; gerçek PostgreSQL, ge
     await o().vt.tx(async (db) => { malzemeNo = (await ornekMalzemeNo(db, 'mil'))!; digerNo = (await ornekMalzemeNo(db, 'burc'))!; });
     surec = geometriSureciKur();
     // Prizmatik parça: üstten cep ve delik, iki yandan kanal. Kanal yönleri bağlama sayısına girseydi süre değişirdi.
-    const u = await cepUreticiKur();
+    const u = await parcaUreticiKur();
     const parca = u.kes(
       u.kutu([0, 0, 0], [80, 60, 50]), u.yuvarlakKutu([20, 10, 42], [40, 30, 20], 4), u.silindir([70, 50, 30], 3, 40),
       u.kutu([-1, -1, 20], [6, 80, 8]), u.kutu([-1, -1, 5], [90, 6, 8]),
@@ -119,7 +119,7 @@ describe('geometri: eski modelin yeniden okunması (4408; gerçek PostgreSQL, ge
     assert.deepEqual(await olc(), cepliyken);
   });
 
-  test('T21, T22 eski model "bekliyor" der ve eski özellikleri sürer; yeniden okuma yalnız cep satırlarını ve sürümü yazar', async () => {
+  test('T21, T22 eski model "bekliyor" der ve eski özellikleri sürer; yeniden okuma yalnız özellik satırlarını ve sürümü yazar', async () => {
     await eskiyeCevir(cepli);
     const eski = await oku((db) => malzemeOzellikOzeti(db, malzemeNo));
     assert.deepEqual([(await oku((db) => ozellikOku(db, cepli))).tanima, eski.durum, eski.ozellik?.delikler.length], ['bekliyor', 'tamam', 1]);
@@ -140,6 +140,30 @@ describe('geometri: eski modelin yeniden okunması (4408; gerçek PostgreSQL, ge
     }, once);
     assert.equal(await tanimaTuru(o().vt, surec, gunluk, 5), 0, 'güncel model yeniden okunmaz');
     assert.deepEqual(uyarilar, []);
+  });
+
+  test('4914 öncesinden kalan yanlış delik satırı yeniden okumada düzelir; sayı değiştiyse imza yenilenir, değişmediyse durur', async () => {
+    const imzaVar = async () => (await o().sahip.sorgu('SELECT 1 FROM geometri_sekil_imzasi WHERE revizyon_id = $1', [cepli])).length;
+    await eskiyeCevir(cepli);
+    await imzaTuru(o().vt, gunluk);
+    assert.equal(await tanimaTuru(o().vt, surec, gunluk, 5), 1);
+    assert.equal(await imzaVar(), 1, 'delik sayısı aynı: imza durur');
+    const dogru = await satirlar('geometri_ozellik', cepli);
+    await eskiyeCevir(cepli);
+    await o().sahip.sorgu("UPDATE geometri_ozellik SET gecis = true, dip = NULL, derinlik_mm = 50 WHERE revizyon_id = $1 AND tur = 'delik'", [cepli]);
+    await o().sahip.sorgu("DELETE FROM geometri_ozellik WHERE revizyon_id = $1 AND tur = 'radyus'", [cepli]);
+    assert.equal(await tanimaTuru(o().vt, surec, gunluk, 5), 1);
+    assert.deepEqual(await satirlar('geometri_ozellik', cepli), dogru);
+    assert.equal(await imzaVar(), 0, 'imza sonraki turda yeniden hesaplanır');
+  });
+
+  test('Risk 2: yeniden hesap işi hatayla biten eski model "okunamadı" der, sonsuza dek "yeniden okunuyor" demez', async () => {
+    await eskiyeCevir(cepli);
+    await o().sahip.sorgu("UPDATE geometri_is SET durum = 'hata', hata_metni = 'ORN düştü' WHERE revizyon_id = $1", [cepli]);
+    assert.equal((await oku((db) => ozellikOku(db, cepli))).tanima, 'okunamadi');
+    assert.equal(await tanimaTuru(o().vt, sahte({ tamam: false, kalici: false, hata: 'olmamalı' }), gunluk, 5), 0);
+    await o().sahip.sorgu("UPDATE geometri_is SET durum = 'bitti', hata_metni = NULL WHERE revizyon_id = $1", [cepli]);
+    assert.equal((await oku((db) => ozellikOku(db, cepli))).tanima, 'bekliyor');
   });
 
   test('T22 süreç üç kez düşerse "okunamadı" olur ve bir daha denenmez; satırlar durur', async () => {

@@ -8,14 +8,14 @@ import type {
   GeometriAnalizCevabi, GeometriDosyaTuru, GeometriDurumu, GeometriHamCevabi, GeometriModelListeCevabi, GeometriModelSatiri, GeometriMontajCevabi, GeometriOzellikCevabi, GeometriSaglikCevabi,
   GeometriIsoGrubu, GeometriTanimaDurumu, GeometriKalibrasyonCevabi, GeometriSureCevabi, GeometriTalasliAdim, HamStokFormu, GeometriYuzeyAdimi, GeometriYuzeyCevabi, GeometriYuzeyKaydetGovdesi,
 } from '#paylasilan/sozlesme/geometri.ts';
-import { GEOMETRI_CEP_TURLERI } from '#paylasilan/sozlesme/geometri.ts';
+import { GEOMETRI_TEMEL_OZELLIK_TURLERI } from '#paylasilan/sozlesme/geometri.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { alinanRevizyonDosyasi, kayitlaraBagliTaslakBelgeler, kayitlaraBagliYayindakiBelgeler, taslagiGorur, yayinlayabilenler } from '../belge-merkezi/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { hammaddeKaliteleri, hammaddeStokOlculeri, kesmeKatsayisi, makineIsMiliGucu, malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
-  bicimDenetimi, bilesenListesi, cepOzellikleri, cepSayimi, serbestYuzeyYuzdesi, EN_COK_DENEME, TANIMA_SURUMU, tanimaDurumu, temelOzellikler, yuzListesiAyni, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
+  bicimDenetimi, bilesenListesi, cepSayimi, serbestYuzeyYuzdesi, EN_COK_DENEME, TANIMA_SURUMU, tanimaDurumu, temelOzellikler, yuzListesiAyni, disTablosuOku, donelEksen, DOSYA_EN_BUYUK_BAYT, enAzHam, enYakinKart, formGerekleri, HAM_KESME_VARSAYILAN_MM, hamGeregi, hataMetniKisalt, hataSonrasiDurum, ILETILER, islemAnahtari, MOTOR, ozellikGruplari, saglikDegerlendir, STOK_FORMLARI,
   baglamaSayisi, ozellikSayimi, parcaTipi, kalibrasyonHesapla, kalibreAralik, kalibreOrta, delikDk, ONSEL_ILETILERI, onselDegerleri, onselSatirlari, onselSiniri, onselSure, ortalamaCidarMm, VARSAYILAN_TASARIM, KALIBRASYON_ESIGI, malzemeBasinaModel, KALIBRASYON_ILETILERI, kienzleKc, rotaToplamlari, stokEslestir, SURE_HM_MM, SURE_ISO, SURE_TEZGAH_GUCU_KW, sureTahmini, TUR_BASINA_EN_COK_IS, YUZ_MOTORU, IMZA_SURUMU, IMZA_TUR_BASINA, sekilImzasi, benzerlik, benzerlikNedenleri, YUZEY_ILETILERI, yuzeyAlanlari, yuzeyKaydiDenetle, yuzleriEslestir,
 } from './kurallar.ts';
 import type { CepSayimi, SekilImzasi, GeometriTipi, KalibrasyonCifti, OzellikSayimi, KalibrasyonSonucu, OnselDegerleri, OnselElle, OnselSatiri, ToleransSinifi, YuzeyIsaretGirdisi, YuzeyRa } from './kurallar.ts';
@@ -162,7 +162,7 @@ async function ozellikCevabi(db: Db, m: Model): Promise<GeometriOzellikCevabi> {
   const ozellikler = (await sorgular.ozellikler(db, revizyonId)).map(({ motor: _m, ...o }) => o);
   // 3281-1: gruplar her okumada hesaplanır; diş tablosu sistem ayarından (boşsa yerleşik).
   const tablo = disTablosuOku(await sistemAyariOku(db, 'geometri.dis-matkap-tablosu'));
-  return { revizyonId, motor: YUZ_MOTORU, tanima: tanimaDurumu(a), ozellikler, gruplar: ozellikGruplari(ozellikler, tablo) };
+  return { revizyonId, motor: YUZ_MOTORU, tanima: tanimaDurumu(a, (await sorgular.is(db, revizyonId))?.durum === 'hata'), ozellikler, gruplar: ozellikGruplari(ozellikler, tablo) };
 }
 
 // Montaj ağacı ve bileşen listesi (kart 2109, M1). Bileşen listesi kayıttan her okumada hesaplanır (saf kural); yalnız öneridir.
@@ -736,7 +736,11 @@ export async function tanimaTuru(vt: Veritabani, surec: GeometriSureci, gunluk: 
       const a = await sorgular.analiz(db, is.revizyonId);
       if (a === null || a.ozet !== is.ozet) return;
       if (yanit.tamam && yanit.yuzler !== null && yanit.ozellikler !== null && yuzListesiAyni(await sorgular.yuzler(db, is.revizyonId), yanit.yuzler)) {
-        await sorgular.cepSatirlariYaz(db, is.revizyonId, YUZ_MOTORU, GEOMETRI_CEP_TURLERI, cepOzellikleri(yanit.ozellikler));
+        // Delik tanıma da düzeldi (4914): bütün satırlar yenilenir. İmza delik, pah ve radyüs sayısına bakar; sayı değiştiyse eskir.
+        const once = await sorgular.ozellikSayilari(db, is.revizyonId);
+        await sorgular.ozelliklerYaz(db, is.revizyonId, YUZ_MOTORU, yanit.ozellikler);
+        const sonra = await sorgular.ozellikSayilari(db, is.revizyonId);
+        if (GEOMETRI_TEMEL_OZELLIK_TURLERI.some((t) => once[t] !== sonra[t])) await sorgular.imzaSil(db, is.revizyonId);
         await sorgular.tanimaSurumuYaz(db, is.revizyonId, TANIMA_SURUMU);
         return;
       }

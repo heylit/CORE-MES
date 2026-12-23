@@ -117,17 +117,10 @@ export async function yuzlerYaz(db: Db, revizyonId: number, motor: string, yuzle
 // Özellikler yüzlerle aynı işlemde yenilenir; null (yüzler okunamadı) satırsız bırakır. ust 0 tabanlı yerdir, sıra 1'den.
 export async function ozelliklerYaz(db: Db, revizyonId: number, motor: string, ozellikler: readonly Ozellik[] | null): Promise<void> {
   await db.sorgu('DELETE FROM geometri_ozellik WHERE revizyon_id = $1', [revizyonId]);
-  if (ozellikler !== null) await ozellikEkle(db, revizyonId, motor, ozellikler, 0);
+  if (ozellikler !== null) await ozellikEkle(db, revizyonId, motor, ozellikler);
 }
 
-// Yeniden okumada (4408) yalnız cep ve kanal satırları yenilenir ve sona eklenir; öbür satırlar ve sıraları durur.
-export async function cepSatirlariYaz(db: Db, revizyonId: number, motor: string, turler: readonly string[], ozellikler: readonly Ozellik[]): Promise<void> {
-  await db.sorgu('DELETE FROM geometri_ozellik WHERE revizyon_id = $1 AND tur = ANY($2::text[])', [revizyonId, turler]);
-  const son = await db.tek<{ sira: number }>('SELECT coalesce(max(sira), 0)::int AS sira FROM geometri_ozellik WHERE revizyon_id = $1', [revizyonId]);
-  await ozellikEkle(db, revizyonId, motor, ozellikler, son?.sira ?? 0);
-}
-
-async function ozellikEkle(db: Db, revizyonId: number, motor: string, ozellikler: readonly Ozellik[], sonSira: number): Promise<void> {
+async function ozellikEkle(db: Db, revizyonId: number, motor: string, ozellikler: readonly Ozellik[]): Promise<void> {
   if (ozellikler.length === 0) return;
   const uc = (d: readonly number[] | null): string | null => (d === null ? null : `{${d.join(',')}}`);
   const o = ozellikler;
@@ -139,7 +132,7 @@ async function ozellikEkle(db: Db, revizyonId: number, motor: string, ozellikler
        FROM unnest($3::int[], $4::text[], $5::int[], $6::numeric[], $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], $11::numeric[],
                    $12::bool[], $13::text[], $14::bool[], $15::text[], $16::text[], $17::text[], $18::bool[])
          AS u(sira, tur, ust, cap, yaricap, derinlik, aci, genislik, boy, gecis, dip, ic, eksen, konum, yuzler, keskin)`,
-    [revizyonId, motor, o.map((_, i) => sonSira + i + 1), o.map((x) => x.tur), o.map((x) => (x.ust === null ? null : sonSira + x.ust + 1)), o.map((x) => x.capMm),
+    [revizyonId, motor, o.map((_, i) => i + 1), o.map((x) => x.tur), o.map((x) => (x.ust === null ? null : x.ust + 1)), o.map((x) => x.capMm),
       o.map((x) => x.yaricapMm), o.map((x) => x.derinlikMm), o.map((x) => x.aciDerece), o.map((x) => x.genislikMm), o.map((x) => x.boyMm),
       o.map((x) => x.gecis), o.map((x) => x.dip), o.map((x) => x.ic), o.map((x) => uc(x.eksen)), o.map((x) => uc(x.konum)), o.map((x) => uc(x.yuzler)),
       o.map((x) => x.keskin)],
@@ -460,6 +453,11 @@ export async function imzaYaz(
         OR (geometri_sekil_imzasi.imza_surumu = EXCLUDED.imza_surumu AND geometri_sekil_imzasi.analiz_zamani < EXCLUDED.analiz_zamani)`,
     [revizyonId, imzaSurumu, analizZamani, imza.donel, imza.kaba, imza.vektor],
   );
+}
+
+// İmzası silinen model sonraki imza turunda yeniden hesaplanır.
+export async function imzaSil(db: Db, revizyonId: number): Promise<void> {
+  await db.sorgu('DELETE FROM geometri_sekil_imzasi WHERE revizyon_id = $1', [revizyonId]);
 }
 
 export interface ImzaSatiri {
