@@ -19,6 +19,12 @@ describe('Y9: aynı istek iki kez', () => {
     assert.equal(tekKayit(cift({ eklenen: 1 }, { eklenen: 1, uyarilar: [] })), false);
     assert.equal(tekKayit(cift({ id: 5 }, {}, 500)), false);
   });
+  it('vardiya matrisinde istenen hücre bir kez bulunmalı; başka iş merkezinin araya giren hücresi yeni kayıt sayılmaz', () => {
+    const istenen = { isMerkeziId: 1, gun: 2, vardiyaId: 3, acik: true };
+    const hucre = { isMerkeziId: 1, gun: 2, vardiyaId: 3 }, baska = { isMerkeziId: 9, gun: 2, vardiyaId: 3 };
+    const sonuc = (matris: unknown[]): boolean => tekKayit({ ...cift({ matris: [hucre] }, { matris }), istenen });
+    assert.deepEqual([sonuc([hucre, baska]), sonuc([hucre, hucre]), sonuc([baska])], [true, false, false]);
+  });
   it('yazma aynı kimlik ve gövdeyle iki kez, okuma bir kez gider; akış ilk cevapla sürer', async () => {
     const kimlikler: (string | undefined)[] = [];
     let donen: unknown, ikinci: readonly Ikinci[] = [];
