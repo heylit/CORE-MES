@@ -22,6 +22,10 @@ export const bakiyeKilitle = (db: Db, malzemeId: number, konumId: number, partiI
   db.tek(`${BAKIYE_SECIMI} WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND b.parti_id IS NOT DISTINCT FROM $3 AND b.statu_id IS NOT DISTINCT FROM $4
             AND b.kalite_durumu = $5 FOR UPDATE OF b`,
     [malzemeId, konumId, partiId, statuId, kalite]);
+// Statüsüz parçanın bir konumdaki bütün kalite satırları, kilitli (4731): fason konumundaki toplam kaliteye bölünmeden sayılır.
+export const kaliteSatirlariniKilitle = (db: Db, malzemeId: number, konumId: number, partiId: number | null): Promise<{ kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
+  db.sorgu(`SELECT kalite_durumu AS "kaliteDurumu", miktar::text AS miktar FROM stok_bakiye
+             WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id IS NOT DISTINCT FROM $3 AND statu_id IS NULL ORDER BY id FOR UPDATE`, [malzemeId, konumId, partiId]);
 // Lot numarası ya da üretim emriyle parti (Kalite Merkezi, 229 a); ikisi verilirse ikisine de uyan. Hiçbiri yoksa boş.
 export const partileriBul = async (db: Db, a: { lotNo?: string | undefined; uretimEmriId?: number | undefined }): Promise<number[]> =>
   a.lotNo === undefined && a.uretimEmriId === undefined ? [] : (await db.sorgu<{ id: number }>(

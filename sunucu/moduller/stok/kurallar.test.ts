@@ -10,7 +10,7 @@ import {
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, bolunmePayi, eksilenAdet, hurdaDahaCok, hurdaliIhtiyac, hurdayiCevir, birimTopla, birlestirmeEksikDal, birimSayisi, gelenBirimi, oranliGirdi, planPayi, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, tamAdetSayisi, yuvarlamaPayi, kayipMiktari, firmadanCikan, FASON_OLCEK, fasonAdedi, fasonKusurati, gkkKararMiktari, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
-  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
+  sevkAdediBinde, sevkKaynaklariSec, fasonaAyir, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli, emirsizFasonAciklamasi, emirsizFasonHareketiMi, emirsizHurdaAciklamasi, FASONDA_KAYITLI, kayitliFasonEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
   sahipsizStatuluHesapla, planaSayilirMi, rezerveSecimi, kartFazlaNotu, kartKalani, kartPayi, kartPayiEngeli, kartPayliSatir, sepetSatiriSec, fasonRedBolumleri,
@@ -997,6 +997,19 @@ describe('DEP-55 geri düşme kodları', () => {
     assert.equal(siparisBagiEngeli('diger', null), null);
     assert.equal(siparisBagiEngeli('iade', null), null);
     assert.match(siparisBagiEngeli('diger', 5) ?? '', /yalnız satın alma/);
+    // 4731: firmada bekleyen emirsiz gönderimin dönüşü de siparişsiz yazılır.
+    assert.equal(siparisBagiEngeli('satin_alma', null, false, true), null);
+  });
+  test('4731: fason konumundan kayıtlı gönderimin parçası eksilmez, kayıtsız fazlası eksilir; kaydı olmayan yer serbesttir', () => {
+    assert.equal(kayitliFasonEngeli(15000n, 5000n, 10000n), null);
+    assert.equal(kayitliFasonEngeli(15000n, 5001n, 10000n), FASONDA_KAYITLI);
+    assert.equal(kayitliFasonEngeli(5000n, 9000n, 0n), null, 'kayıt yokken eksiye onay bugünkü gibi kalır');
+  });
+  test('4731: gönderimin, geri almasının ve firmada hurdanın hareketi tanınır; emirli fason çıkışı ve elle yazılmış not tanınmaz', () => {
+    const mi = (akis: string | null, aciklama: string | null) => emirsizFasonHareketiMi({ akis, aciklama });
+    assert.deepEqual([mi('fason', emirsizFasonAciklamasi(7)), mi('fason', 'Depo çıkışı geri alındı · kalem 7 · emirsiz fason'), mi('fason', emirsizHurdaAciklamasi(7, 'ORN')), mi('fason', 'Firmada hurda geri alındı · kalem 7')], [true, true, true, true]);
+    assert.deepEqual([mi('fason', 'Depo çıkışı · kalem 7'), mi(null, emirsizFasonAciklamasi(7)), mi('fason', null)], [false, false, false]);
+    assert.equal(emirsizHurdaAciklamasi(7, 'x'.repeat(300)).length, 200);
   });
   test('614 1a tek kart: refakat kartında gelen teslim önce alınır, malzeme kapsamdaki istasyondaysa iş açılır, yoksa teslim edilir', () => {
     const kapsam = new Set([7]);

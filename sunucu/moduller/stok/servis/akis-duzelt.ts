@@ -6,7 +6,7 @@ import type { AkisDuzeltGovdesi, AkisDuzeltYerleriCevabi } from '#paylasilan/soz
 import type { HareketCevabi, KaliteDurumu } from '#paylasilan/sozlesme/stok.ts';
 import type { UretimAkisiStokDuzeltmeTuru } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import { KAPANIS_KILITLI, kapanisSonuclari } from '../../uretim-emirleri/disari.ts';
-import { akisDuzeltBilgisi, binde, bindenMetin } from '../kurallar.ts';
+import { akisDuzeltBilgisi, binde, bindenMetin, EMIRSIZ_FASON_DUZELTILMEZ, emirsizFasonHareketiMi } from '../kurallar.ts';
 import type { AkisDuzeltBilgisi, AkisDuzeltEylemi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import * as ua from '../sorgular/uretim-akisi/sorgular.ts';
@@ -36,6 +36,7 @@ async function hareketBaglami(db: Db, hareketId: number): Promise<Baglam> {
   const b = await ua.akisDuzeltBaglami(db, hareketId);
   if (!h || !b) throw bulunamadi('Hareket bulunamadı.');
   if (!b.akista) throw cakisma(AKIS_DUZELT_AKISTA_DEGIL);
+  if (emirsizFasonHareketiMi(h)) throw cakisma(EMIRSIZ_FASON_DUZELTILMEZ);
   const kaliteKarari = h.kaynakKaliteDurumu !== null && h.hedefKaliteDurumu !== null && h.kaynakKaliteDurumu !== h.hedefKaliteDurumu;
   const bilgi = akisDuzeltBilgisi({
     hareketId: h.id, teslimId: b.teslimId, teslimDurumu: b.teslimDurumu, hareketTuru: h.tur, cikisNedeni: h.cikisNedeni, girisKaynagi: h.girisKaynagi,

@@ -207,7 +207,7 @@ export async function kaliteDegistir(db: Db, kisiId: number, d: KaliteDegisimi):
     tur: 'transfer', malzemeId: d.malzemeId, miktar, kisiId, partiId: d.partiId, partiSecimi: d.partiId === null ? null : 'kisi', kaynakKonumId: d.konumId, hedefKonumId: d.konumId,
     kaynakStatuId: d.statuId, hedefStatuId: d.statuId, kaynakKaliteDurumu: d.kaynak, hedefKaliteDurumu: d.hedef, uretimEmriId: d.uretimEmriId, aciklama: d.aciklama,
   }));
-  await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar });
+  await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.kaynak, fark: -d.miktar, yerindeKaliyor: true });
   await bakiyeDegistir(db, { ...anahtar, kaliteDurumu: d.hedef, fark: d.miktar, ilkGiris: b?.ilkGiris ?? null });
   return id;
 }

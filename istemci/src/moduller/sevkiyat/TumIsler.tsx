@@ -659,7 +659,7 @@ export function TumIsler() {
   }
 }
 
-const ELLE_ADI = { numune: 'Numune', tamir: 'Tamir', kalibrasyon: 'Kalibrasyon', iade: 'İade', diger: 'Diğer' } as const;
+const ELLE_ADI = { numune: 'Numune', tamir: 'Tamir', kalibrasyon: 'Kalibrasyon', iade: 'İade', diger: 'Diğer', fason: 'Fason' } as const;
 
 // "Diğer": adayda sevk yok (yalnız hazırsa, 3361) ve hazır olmadan sevke çıkar (945); sevkiyattakinde sevk/al ile sevk yok arası (taşıma). Erken çıkış gerekçe
 // ister; kim, ne zaman, neden kaleme yazılır.

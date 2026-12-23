@@ -832,6 +832,21 @@ export type DepoCikisGovdesi = z.input<typeof depoCikisGovdesi>;
 // Erken çıkışta (945 a) stok yetmezse çıkış durmaz: eldeki kadar çıkar, eksik uyarıyla döner. Erken olmayanda eksik reddedilir.
 export const depoCikisCevabi = z.object({ kalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 export type DepoCikisCevabi = z.output<typeof depoCikisCevabi>;
+// 4731: üretim emri olmayan parçayı fasona gönderme. Gidiş ve beklenen dönüş birlikte açılır; firma alırsa stok hemen, biz götürürsek araç
+// yüklenince firmanın fason konumuna geçer. Dönüş günü ve hizmet sipariş satırı boş olabilir.
+export const emirsizFasonGovdesi = z.object({
+  malzemeId: kimlik, partiId: kimlik.nullable().optional(), konumId: kimlik, firmaId: kimlik, miktar: miktarSemasi,
+  islem: z.string().trim().min(1, 'Yapılacak işlemi yazın.').max(200), donusTarihi: tarihSemasi.nullable().optional(), tasima: TASIMA, siparisSatirId: kimlik.optional(),
+}).strict();
+export type EmirsizFasonGovdesi = z.input<typeof emirsizFasonGovdesi>;
+export type EmirsizFasonKomutu = z.output<typeof emirsizFasonGovdesi>;
+export const emirsizFasonCevabi = z.object({ kalemId: z.number().int(), donusKalemId: z.number().int(), hareketIdler: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
+export type EmirsizFasonCevabi = z.output<typeof emirsizFasonCevabi>;
+// Firmada hurda ya da kayıp: beklenen dönüşün gelmeyecek kısmı fire çıkışıyla düşer; kalanı biten dönüş kapanır. kalan: hâlâ beklenen miktar.
+export const fasonHurdaGovdesi = z.object({ miktar: miktarSemasi, neden: z.string().trim().min(3, 'Neden en az 3 karakter olmalı.').max(120) }).strict();
+export type FasonHurdaGovdesi = z.input<typeof fasonHurdaGovdesi>;
+export const fasonHurdaCevabi = z.object({ kalemId: z.number().int(), hareketId: z.number().int(), kalan: ondalikMetinSemasi });
+export type FasonHurdaCevabi = z.output<typeof fasonHurdaCevabi>;
 // Düzeltmede sıfır miktar o kalemin gelmediğidir; satırsız ya da hepsi sıfır düzeltme belgeyi tamamen iptal eder.
 export const malKabulDuzeltGovdesi = z.object({
   satirlar: z.array(malKabulSatirGirdisi.extend({ miktar: sifirOlabilirMiktar })).max(50),

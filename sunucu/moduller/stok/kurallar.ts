@@ -575,10 +575,11 @@ export function iadeSatiriEngeli(tur: string, s: { malzemeTuru: string; partiSec
 // Kalanı aşan miktar reddedilmez: önce onay sorulur (4820, kabul-asimi-kurallar), sonra depo saydığını yazar, fazlası siparişte "fazla teslim" görünür.
 // Soru 104 a: satın alma kabulü her satırda sipariş satırıyla yazılır, yoksa mal stoğa girer ama siparişte teslim görünmez.
 // 4560 D3 (tur 2 a): fason işinden dönüş sipariş satırı olmadan da yazılır; satır "Sipariş bağı bekliyor" kalır, bağ Mal kabul'de sonradan kurulur.
-export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false): string | null {
+// emirsizDonus (4731): firmada bekleyen emirsiz gönderimin dönüşü; siparişe bağlanmamış gönderimin dönüşü de siparişsiz yazılır.
+export function siparisBagiEngeli(tur: string, siparisSatirId: number | null, fasonIsi = false, emirsizDonus = false): string | null {
   if (siparisSatirId !== null && tur !== 'satin_alma') return 'Sipariş satırı yalnız satın alma kabulünde seçilir.';
   if (fasonIsi && tur !== 'satin_alma') return 'Fason işinden dönüş yalnız satın alma kabulünde yazılır.';
-  if (siparisSatirId === null && tur === 'satin_alma' && !fasonIsi) return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
+  if (siparisSatirId === null && tur === 'satin_alma' && !fasonIsi && !emirsizDonus) return 'Satın alma kabulü sipariş satırıyla yapılır; siparişi olmayan malı "diğer" türüyle ve açıklamayla alın.';
   return null;
 }
 // Mal kabul satırının türü (K-080 c, DEP-58): sipariş satırı hizmet kartınınsa satır fasondan dönüştür (kartı dönen malzeme,
@@ -589,6 +590,8 @@ export interface MalKabulSatirBilgisi {
   malzemeTuru: string; siparisMalzemeTuru: string | null; siparisVar: boolean; fasonVar: boolean; konumVar: boolean; partiVar: boolean;
   // Satır bir fason işinden dönüş (fasonIsi); siparişsiz olabilir (4560 D3).
   fasonIsiVar?: boolean;
+  // Satır emirsiz fason gönderiminin dönüşü; o da siparişsiz olabilir (4731).
+  emirsizDonusVar?: boolean;
 }
 export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatirTuru } | { hata: string; alan: 'malzemeId' | 'siparisSatirId' | 'fason' } {
   if (!stoklanirMi(b.malzemeTuru)) {
@@ -600,7 +603,7 @@ export function malKabulSatirTuru(b: MalKabulSatirBilgisi): { tur: MalKabulSatir
   if (b.siparisMalzemeTuru !== null && !stoklanirMi(b.siparisMalzemeTuru)) {
     return b.fasonVar ? { tur: 'fason' } : { hata: 'Hizmet siparişinde malzeme döndüyse giden malzemeyi ve fason konumunu seçin; dönmediyse satırın kartı hizmet kartıdır.', alan: 'fason' };
   }
-  if (b.fasonIsiVar === true && !b.siparisVar) return { tur: 'fason' };
+  if ((b.fasonIsiVar === true || b.emirsizDonusVar === true) && !b.siparisVar) return { tur: 'fason' };
   if (b.fasonVar) return { hata: 'Fason dönüşü yalnız hizmet sipariş satırıyla yazılır.', alan: 'fason' };
   return { tur: 'stok' };
 }
@@ -2242,6 +2245,21 @@ export function karantinaEngeli(kaynakTuru: KonumTuru, g: { cikisNedeni: string 
   if (kaynakTuru !== 'karantina') return null;
   return ('cikisNedeni' in g ? g.cikisNedeni === 'fire' : g.hedefTuru === 'hurda') ? null : KARANTINA_ENGELI;
 }
+// ---- Emirsiz fason (4731) --------------------------------------------------------------------------------------------------------
+export const EMIRSIZ_FASON_KAYNAK = 'Parça zaten firmanın konumunda; çıkacağı depo yerini seçin.';
+export const EMIRSIZ_FASON_KARANTINA = 'Karantinadaki parça fasona çıkamaz; kalite kararını bekleyin.';
+export const EMIRSIZ_FASON_AKISTA = 'Bu parçanın üretim emri sürüyor; üretim akışından gönderin.';
+export const EMIRSIZ_FASON_NCR = 'Bu partinin açık uygunsuzluk (NCR) kaydı var; fasona çıkamaz.';
+export const EMIRSIZ_FASON_BAKIYE_YOK = 'fasona çıkamaz';
+export const FASONDA_KAYITLI = 'Bu parça fasonda kayıtlı; çıkışı geri alın ya da dönüşü kabul edin';
+export const EMIRSIZ_FASON_DUZELTILMEZ = 'Bu hareket fason gönderiminin; Depo işleri\'nden geri alınır.';
+// Hareketin gönderimi açıklamasından bulunur (depo çıkışının öbür kalemlerindeki gibi).
+export const emirsizFasonAciklamasi = (kalemId: number): string => `Depo çıkışı · kalem ${String(kalemId)} · emirsiz fason`;
+export const emirsizHurdaAciklamasi = (kalemId: number, neden: string): string => `Firmada hurda / kayıp · kalem ${String(kalemId)} · ${neden}`.slice(0, 200);
+export const emirsizFasonHareketiMi = (h: { akis: string | null; aciklama: string | null }): boolean =>
+  h.akis === 'fason' && h.aciklama !== null && (/ · emirsiz fason$/.test(h.aciklama) || /^Firmada hurda( \/ kayıp| geri alındı) · kalem \d+/.test(h.aciklama));
+// Firmada kayıtlı gönderimin parçası, kaydı kapanmadan fason konumundan eksilemez; aynı yerdeki kayıtsız fazlası düşebilir.
+export const kayitliFasonEngeli = (firmada: bigint, dusen: bigint, kayitli: bigint): string | null => (kayitli > 0n && firmada - dusen < kayitli ? FASONDA_KAYITLI : null);
 // 1205, 1206: fason işinden dönen parça GKK kararına kadar karantinada karar bekliyor durur; konum seçilirse karantina türündedir.
 // 4000: gönderim istasyonda parça yokken de yazılır (borç #440, 16.10); firmada parça yoksa depocuya hangisi olduğu söylenir.
 // 4298 (D4 f, madde 9): doğrudan sevk (giriş + sonraki firmaya çıkış tek işlem) iletileri.

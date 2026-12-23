@@ -207,7 +207,9 @@ export const isDurumuGovdesi = z.object({ durum: z.enum(['tamamlandi', 'yapilama
 export const TASIMA = z.enum(['biz', 'firma']);
 // Taşımayı son yazanın yeri (959 b): Tüm işler, satın alma siparişinin teslim yöntemi, sevkiyat ekranı; göç öncesi kayıtlar otomatik.
 export const SON_YAZAN_YERI = z.enum(['tum-isler', 'satin-alma', 'sevkiyat', 'otomatik']);
-export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger']);
+// fason (4731): üretim emri olmayan parçanın fasona gönderimi; yalnız stokun Depo işleri komutu açar, elle iş formu açmaz.
+export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'diger', 'fason']);
+export const ELLE_ACILAN_TUR = ELLE_TURU.exclude(['fason']);
 // hazir-degil: kaynağı bitmedi (erken serbest bırakılabilir); hazir: serbest bırakılabilir; bekliyor: önceden bırakıldı, kaynağı bitince düşer;
 // havuzda, planlandi, yolda: sevkiyat işinin durumu; depoda: tetiklendi, depo çıkış ya da kabul bekliyor; tamamlandi: depo yaptı.
 export const TUM_IS_ASAMASI = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'havuzda', 'planlandi', 'yolda', 'depoda', 'tamamlandi']);
@@ -261,7 +263,7 @@ export const planaAlGovdesi = z.object({
 export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
 export const elleKalemGovdesi = z.object({
-  tur: ELLE_TURU, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
+  tur: ELLE_ACILAN_TUR, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
   istenenTarih: tarih, aciklama: metinAlani(400), tasima: TASIMA, donusTarihi: tarih.nullable(),
 });
 // Sevkiyatçının taşıma değişimi (Sevk / Al ile sevk yok arası); depo yaptıktan sonra değişmez.

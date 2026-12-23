@@ -31,6 +31,7 @@ import { ailedenOrtulen, emrinOrtuluPayi } from './rezerv-emri.ts';
 import { type FasonAdimi, FASON_KALITELERI, firmadakiPay, firmadakiYariSatirlari, fasonPartiEmirleri, fasonUrunSatirlari, fasonYariSatirlari, kendiEmirleri } from './fason-payi.ts';
 import { elleHavuzunuOnceKilitle, elleyiStogaGecir, fasonaElleVerilen, type ElleStogu } from './elle-payi.ts';
 import { elleTamamlama } from '../elle-payi-kurallar.ts';
+import { emirsizFasonCikisi, emirsizFasonCikisiniGeriAl } from './emirsiz-fason.ts';
 import { depoIstasyonlari } from './rafa.ts';
 import { sartliPaylari } from './sartli-pay.ts';
 import { fasonPayiyla } from './fason-korumasi.ts';
@@ -196,7 +197,7 @@ export async function numuneKarariYansit(db: Db, g: NumuneKarariYansimasi): Prom
 // Gönderimde parça önceki adımın istasyonundan firmanın "Yolda" konumuna geçer; sevkiyat işi tamamlanınca firmanın fason konumuna.
 // Sağlam dönüşü mal kabul alır (giden fason konumundan düşer); Dış operasyonlardaki dönüş yalnız hurdayı firmadan düşer. Kalan
 // parça firmada görünür; fason işi kapanmış emrin firmada kalanı iş kutusunda "eksik" uyarısıdır.
-async function firmaKonumuBul(db: Db, firmaId: number, tur: 'yolda' | 'fason'): Promise<number> {
+export async function firmaKonumuBul(db: Db, firmaId: number, tur: 'yolda' | 'fason'): Promise<number> {
   const varOlan = await sorgular.firmaKonumu(db, firmaId, tur);
   if (varOlan !== null) return varOlan;
   const firma = (await firmaAdlari(db, [firmaId])).get(firmaId) ?? `Firma ${String(firmaId)}`;
@@ -1361,7 +1362,8 @@ export async function urunSevkiYansit(db: Db, olay: UrunSevkiOlayi): Promise<str
 
 // ---- Depo sevk (944, 962 a, 966 b) ----------------------------------------------------------------------------------------------
 // Sevkiyatın tetiklediği kalemde stok depoda oynar: ürün sevk çıkışıyla düşer, fason gidişi parçayı firmanın fason konumuna geçirir,
-// geliş mal kabulle girer (satır kalemi taşır). Elle kalemde stok oynamaz: malzemesi ve lotu belli değildir, gerekirse elle çıkış yazılır.
+// geliş mal kabulle girer (satır kalemi taşır). Emirsiz fason gönderimi (4731) emirsiz-fason.ts'dedir. Öteki elle kalemde stok oynamaz:
+// malzemesi ve lotu belli değildir, gerekirse elle çıkış yazılır.
 export type FasonGidisYazici = (db: Db, kisiId: number, g: { uretimEmriId: number; isEmriId: number; adet: number; sevkKalemiId: number }) => Promise<{ hareketId: number; tasinamayan: number | null }>;
 let fasonGidisYazici: FasonGidisYazici | null = null;
 // Fason gidiş kaydı üretim emrinindir; bağ sunucu/kablolama.ts'de kurulur (bugün Dış operasyonlar yazar).
@@ -1415,6 +1417,7 @@ export async function depoCikisiYap(db: Db, kisiId: number, kalemId: number, g: 
   if (gorulenAdet !== undefined && k.kaynak !== 'urun' && k.kaynak !== 'fason' && k.kaynak !== 'siparis' && k.adet !== null && gorulenAdet !== Number(k.adet)) throw cakisma(CIKIS_ADEDI_YAZILMAZ(String(Number(k.adet))));
   if (k.kaynak === 'urun') Object.assign(sonuc, await urunDepoCikisi(db, kisiId, k, gorulenAdet));
   else if (k.kaynak === 'siparis') Object.assign(sonuc, await siparisDepoCikisi(db, kisiId, k, gorulenAdet));
+  else if (k.emirsizFason) Object.assign(sonuc, await emirsizFasonCikisi(db, kisiId, k));
   else if (k.kaynak === 'fason') {
     let hareketId = k.fasonHareketId;
     if (hareketId === null) {
@@ -1537,7 +1540,8 @@ export async function depoCikisiniGeriAlYap(db: Db, kisiId: number, kalemId: num
       const geri = `Depo çıkışı geri alındı · kalem ${String(kalemId)} · emir ${emir.emirNo}`;
       for (const id of await sorgular.geriAlinmamisSevkHareketleri(db, emir.id, depoCikisAciklamasi(kalemId, emir.emirNo), RED_EKI)) hareketIdler.push(await tersCevir(db, kisiId, id, false, geri));
     }
-  } else if (k.kaynak === 'fason' && k.fasonHareketId !== null) {
+  } else if (k.emirsizFason) hareketIdler.push(...await emirsizFasonCikisiniGeriAl(db, kisiId, k));
+  else if (k.kaynak === 'fason' && k.fasonHareketId !== null) {
     await fasonGidisiniTasi(db, kisiId, k.fasonHareketId, false, 'Depo çıkışı geri alındı');
   } else if (k.kaynak === 'siparis' && k.malzemeNo !== null && k.satisSiparisSatiriId !== null) {
     const aciklama = siparisCikisAciklamasi(kalemId, k.satisSiparisSatiriId);
