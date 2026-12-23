@@ -312,8 +312,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([...(await o().vt.tx((db) => istasyonKonumlari(db, [a.id, 999999999])))], [[a.id, { konumId: istKonum, kod }]]);
     assert.equal((await o().vt.tx((db) => istasyonKonumlari(db, []))).size, 0);
     assert.equal(await bakiye(h, kabul), '10.000', 'gönderim stok yazmaz');
-    // Gönderen kendi teslimini alamaz; kapsam dışındaki kişi alamaz; yetkili kişi kutuda görür.
-    assert.equal((await istek('depo', 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: '4' })).durum, 403);
+    // Kapsam dışındaki kişi alamaz; yetkili kişi kutuda görür. Gönderenin alması: sepet-emir-payi.test.ts (4748).
     await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [kisiler.get('operator_kisitli'), (await istasyon()).isMerkeziId]);
     assert.equal((await istek('operator_kisitli', 'POST', `/stok/teslimler/${t.id}/teslim-al`, { surum: t.surum, alinan: '4' })).durum, 403);
     assert.ok(!(await kutu('operator_kisitli')).gelenler.some((x) => x.id === t.id));
@@ -434,7 +433,6 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ip = await istek<TeslimCevabi>('depo', 'POST', `/stok/teslimler/${g1.id}/iptal-et`, { surum: g1.surum });
     assert.equal(ip.govde.teslim.durum, 'iptal');
     const g2 = (await gonder('depo', { malzemeId: h, miktar: '1', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id } })).govde.teslim;
-    assert.equal((await istek('depo', 'POST', `/stok/teslimler/${g2.id}/reddet`, { surum: g2.surum, neden: 'yanlış' })).durum, 403, 'gönderen reddedemez');
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g2.id}/reddet`, { surum: g2.surum, neden: ' ' })).durum, 400);
     const red = await istek<TeslimCevabi>('operator', 'POST', `/stok/teslimler/${g2.id}/reddet`, { surum: g2.surum, neden: 'Yanlış malzeme' });
     assert.equal(red.govde.teslim.durum, 'red');

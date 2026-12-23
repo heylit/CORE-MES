@@ -301,7 +301,6 @@ describe('stok: akıştan düzeltme işlemi (4500 D3, gerçek PostgreSQL)', () =
     assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(t2.id)}/akis-duzelt`, { eylem: 'geri_cek', neden: 'ORN' })).durum, 200);
     assert.equal((await o().vt.tek<{ d: string }>('SELECT durum AS d FROM stok_teslim WHERE id = $1', [t2.id]))?.d, 'iptal');
     const t3 = await gonder();
-    assert.equal((await istek('yonetici', 'POST', `/stok/teslimler/${String(t3.id)}/teslim-al`, { surum: t3.surum, alinan: '1' })).durum, 403, 'gönderen alamaz');
     assert.equal((await istek('alici', 'POST', `/stok/teslimler/${String(t3.id)}/teslim-al`, { surum: t3.surum, alinan: '1' })).durum, 200);
     const gec = await istek('yonetici', 'POST', `/stok/teslimler/${String(t3.id)}/akis-duzelt`, { eylem: 'nereye', konumId: yer.depo2, neden: 'ORN' });
     assert.equal(gec.durum, 409, JSON.stringify(gec.govde));

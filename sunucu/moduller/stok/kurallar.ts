@@ -929,8 +929,9 @@ export type TeslimAlani = { tur: 'istasyon'; kapsamda: boolean } | { tur: 'depo'
 // STK-T8 (299 b): kişiye yazılan teslimi yalnız o kişi alır ya da reddeder.
 // Soru 133: kişiye teslim istasyona teslimdir; istasyonun kapsamındaki herkes alır (299 b'deki "yalnız o kişi" kalktı).
 // Kişisiz hedef (depo) kişiye bağlanmaz; baskasinaGeliyor yalnız istasyon dışı hedefte reddeder.
+// 4748 D2 (kart a): istasyona giden teslimi gönderen de alır; iki tezgâha tek operatör bakar. Depoda ve kişide alan ayrı kişidir.
 export function teslimAlmaEngeli(gonderenBenMi: boolean, alan: TeslimAlani, baskasinaGeliyor = false): string | null {
-  if (gonderenBenMi) return 'Kendi gönderdiğiniz teslimi alamazsınız; karşı taraf alır.';
+  if (gonderenBenMi && alan.tur !== 'istasyon') return 'Kendi gönderdiğiniz teslimi alamazsınız; karşı taraf alır.';
   if (alan.tur === 'kisi') return alan.benimMi ? null : 'Bu teslim başka bir kişiye geliyor.';
   if (baskasinaGeliyor && alan.tur !== 'istasyon') return 'Bu teslim başka bir kişiye geliyor.';
   if (alan.tur === 'istasyon' ? !alan.kapsamda : !alan.depoIslemi) return 'Bu teslim size gelmiyor.';
@@ -1800,8 +1801,8 @@ export function teslimOkutEylemi(t: {
   }
   if (t.durum === 'teslim' && t.sonrakiVar !== true && t.adimDurumu == null && t.siradakiVar === true) return 'bekliyor';
   if (t.durum !== 'yolda') return 'kapandi';
-  if (t.gonderenBenim) return 'gonderdin';
-  return t.alabilir ? 'teslim-al' : 'yolda';
+  if (t.alabilir) return 'teslim-al';
+  return t.gonderenBenim ? 'gonderdin' : 'yolda';
 }
 
 // 4475 D4: okutulan etiketin alan adımı yalnız kayıttaki adımdır (D1). 4666: kayıtta adım yoksa yeniden tahmin edilmez; teslim anında
@@ -2593,6 +2594,14 @@ export function eksiOnceGeriAlimi<T extends { miktar: string; konumId: number; p
   }
   adimlar.push({ cikislar: cikislar.filter((h) => !kullanilan.has(h)), miktar: kalan });
   return adimlar;
+}
+
+// 4748: açık eksinin bu teslimden kapanacak payı. Eksi teslim gönderilmeden önce yazıldıysa sayılan parça teslimin içinde değildir, defterde
+// kaynakta durur: önce kaynakta kalandan kapanır. Alınandan kapansaydı eldeki parça sonraki sayımda eksik çıkardı. Yolda iken sayılan parça ise
+// teslimin kendisidir.
+export function eksiKapanisPayi(eksi: { miktar: bigint; teslimdenOnce: boolean }, kalan: { alinan: bigint; kaynakta: bigint }): { kaynaktan: bigint; alinandan: bigint } {
+  const kaynaktan = eksi.teslimdenOnce ? enAzi(eksi.miktar, kalan.kaynakta) : 0n;
+  return { kaynaktan, alinandan: enAzi(eksi.miktar - kaynaktan, kalan.alinan) };
 }
 
 // 4475: depo emrin seçilen adımına teslim eder. Adım o emrin olmalı ve teslim yeri adımın istasyonu olmalı; ikisi tutmazsa etiket

@@ -63,7 +63,9 @@ describe('stok kuralları (saf)', () => {
     assert.equal(istekAcilisDurumu('4.999', '5'), 'stok_yok');
     assert.equal(teslimKapanisEngeli('yolda'), null);
     assert.notEqual(teslimKapanisEngeli('teslim'), null);
-    assert.notEqual(teslimAlmaEngeli(true, { tur: 'depo', depoIslemi: true }), null, 'gönderen alamaz');
+    assert.notEqual(teslimAlmaEngeli(true, { tur: 'depo', depoIslemi: true }), null, 'depoya gideni gönderen alamaz');
+    assert.equal(teslimAlmaEngeli(true, { tur: 'istasyon', kapsamda: true }), null, '4748 a: istasyona gideni gönderen de alır');
+    assert.notEqual(teslimAlmaEngeli(true, { tur: 'istasyon', kapsamda: false }), null, 'kapsam dışı gönderen alamaz');
     assert.equal(teslimAlmaEngeli(false, { tur: 'istasyon', kapsamda: true }), null);
     assert.notEqual(teslimAlmaEngeli(false, { tur: 'istasyon', kapsamda: false }), null);
     assert.notEqual(teslimAlmaEngeli(false, { tur: 'depo', depoIslemi: false }), null);
@@ -919,7 +921,8 @@ describe('DEP-55 geri düşme kodları', () => {
   });
   test('4404 malzeme etiketi okutma: yoldakini alan alır, gönderen ve alamayan bilgi görür; kapanmış etiket eskidir', () => {
     assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: false, alabilir: true }), 'teslim-al');
-    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: true }), 'gonderdin', 'gönderen kendi teslimini alamaz');
+    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: true }), 'teslim-al', '4748 a');
+    assert.equal(teslimOkutEylemi({ durum: 'yolda', gonderenBenim: true, alabilir: false }), 'gonderdin');
     // 4475 D4: alınmış etiket alan istasyonda refakat kartı gibi işi açar (başlatmaz); ilerlemiş parçada ve kapsam dışında eski.
     const alinmis = { durum: 'teslim' as const, gonderenBenim: false, alabilir: false, burada: true, sonrakiVar: false };
     assert.equal(teslimOkutEylemi({ ...alinmis, adimDurumu: 'bekliyor' }), 'isi-ac');

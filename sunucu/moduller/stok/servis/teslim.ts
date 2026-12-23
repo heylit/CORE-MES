@@ -804,9 +804,14 @@ async function teslimZemini(db: Db, konumIdleri: ReadonlySet<number>): Promise<T
     konumlar: [...konumKaresi].flatMap(([konumId, y]) => (konumIdleri.has(konumId) ? [{ konumId, salonId: y.salonId, hucre: y.hucre }] : [])),
   };
 }
-// Kendi gönderdiğim gelen sayılmaz; başka kişiye yazılan teslim (STK-T8) o kişinindir.
+// Kendi gönderdiğim, istasyona gidiyorsa ve depo işlemim yoksa gelendir (4748 D2: iki tezgâha bakan operatör alır). Deponun istasyonlara
+// gönderdikleri deponun gelenlerini doldurmaz; onları Depo işleri gösterir.
 // Soru 133: kişiye teslim istasyona teslimdir; alıcı adı yalnız bilgi, istasyondaki herkes görür (kapsamı çağıran süzer).
-export const banaGelen = (t: TeslimHam, kisiId: number): boolean => t.gonderenKisiId !== kisiId;
+export async function banaGelenler(db: Db, k: Kullanici, l: readonly TeslimHam[]): Promise<TeslimHam[]> {
+  const benim = islemVarMi(k, 'stok.transfer') ? [] : l.filter((t) => t.gonderenKisiId === k.id);
+  const istasyonlar = new Set(benim.length === 0 ? [] : (await sorgular.teslimUclari(db, [...new Set(benim.map((t) => t.hedefKonumId))])).filter((u) => u.istasyonId !== null).map((u) => u.konumId));
+  return l.filter((t) => t.gonderenKisiId !== k.id || istasyonlar.has(t.hedefKonumId));
+}
 // 4656 (kart c): Depo işlerinde yolda gelen bütün teslimler görünür, kişinin kendi gönderdiği dahil (Teslim kutusundaki "gelenler"den
 // farkı yalnız budur; kapsam aynı).
 export async function yoldakiTeslimIsleri(db: Db, k: Kullanici): Promise<Teslim[]> {
@@ -825,7 +830,7 @@ export async function teslimKutusu(db: Db, k: Kullanici): Promise<TeslimKutusuCe
   const araAlanlar = await sorgular.teslimAraAlanlari(db);
   const atananlar = await atananIstasyonlar(db, k.id);
   return {
-    gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, gelen.filter((t) => banaGelen(t, k.id)))),
+    gelenler: await satirlariOlc(db, await teslimleriAdlandir(db, await banaGelenler(db, k, gelen))),
     gonderdiklerim: await teslimleriAdlandir(db, await sorgular.gonderdiklerim(db, k.id)),
     isteklerim: await istekleriAdlandir(db, await sorgular.isteklerim(db, k.id)),
     bendenIstenenler: await istekleriAdlandir(db, await sorgular.istasyondanIstenenler(db, sinirsiz ? null : istasyonlar.map((i) => i.id))),
@@ -1009,7 +1014,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         : await malzemeCevabi(r.malzemeId, { id: lotId, etiket: refakat.etiket, uretimEmriId: null }, await sorgular.lotBakiyeleri(db, lotId), numarasizLotluKart(r) ? await kartPaylari(db, r) : null);
       if (r && refakat && m?.tur === 'malzeme') {
         const gelenler: TeslimHam[] = [];
-        if (lotId !== null) for (const x of await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId)) if (banaGelen(x, k.id) && await teslimAlabilir(db, k, x)) gelenler.push(x);
+        if (lotId !== null) for (const x of await banaGelenler(db, k, await sorgular.refakatYoldakiTeslimleri(db, r.uretimEmriId, lotId))) if (await teslimAlabilir(db, k, x)) gelenler.push(x);
         const kartSatirlari = await refakatKartSatirlari(db, r.id);
         const kalan = m.yerler.some((y) => !kartPayliSatir(y.tur, y.statuId)) ? (await kartKalanlari(db, [r])).get(r.id) : undefined;
         // 3744: kartın emrinde başlamış (çalışan) adımın istasyonu; orada iş yeniden açılmaz, işe gidilir.
@@ -1064,7 +1069,7 @@ export async function okutCoz(db: Db, k: Kullanici, ham: string): Promise<OkutCo
         const siradaki = adim !== null || ts.durum !== 'teslim' || sonraki !== null || ts.uretimEmriId === null || ts.statuId === null
           ? null : parcaninSiradakiAdimi(await teslimRotasi(db, ts.uretimEmriId), ts.statuId);
         const eylem = teslimOkutEylemi({
-          durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && banaGelen(ts, k.id) && await teslimAlabilir(db, k, ts),
+          durum: ts.durum, gonderenBenim: ts.gonderenKisiId === k.id, alabilir: ts.durum === 'yolda' && (await banaGelenler(db, k, [ts])).length > 0 && await teslimAlabilir(db, k, ts),
           burada: hedefIstasyonu !== null && istasyonlar.has(hedefIstasyonu), adimDurumu: adim?.durum ?? null, sonrakiVar: sonraki !== null, siradakiVar: siradaki !== null,
         });
         // 4706: kâğıdı eskimiş üretim lotu, kartı okutulmuş gibi güncel hâliyle açılır.
