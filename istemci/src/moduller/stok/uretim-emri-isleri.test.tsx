@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { EmirDetayiCevabi, EmirYoluSatiri, IsSatiri, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { bekleyenPanelIstegi } from './panel-olayi.ts';
 import { DEPOCU, OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
 
-// 4655 T8: Üretim emri işleri ekranı (sürüm 3 a): emir satırı + operasyon alt satırları, çipler, arama, eylem. Veriler uydurmadır (ORN-).
+// 4655 T8: Üretim emri işleri ekranı (sürüm 3 a): emir satırı + açılan ayrıntısı, çipler, arama, eylem. Veriler uydurmadır (ORN-).
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const op = (x: Partial<EmirYoluSatiri['operasyonlar'][number]> & { opNo: number }): EmirYoluSatiri['operasyonlar'][number] => ({
@@ -15,7 +15,7 @@ const satir = (x: Partial<EmirYoluSatiri> & { emirId: number }): EmirYoluSatiri 
   asama: { tur: 'uretim', metin: 'Üretimde', ton: 'bilgi' }, siradaki: null, konumlar: [], malzeme: null, sevk: null, operasyonlar: [], isler: [], ...x,
 });
 const MALZEMELI = satir({
-  emirId: 101, firma: 'ORN Müşteri', asama: { tur: 'malzeme', metin: 'Malzeme: Malzeme bekliyor', ton: 'bilgi' }, siradaki: { anahtar: 'malzeme-hazirla', kayitId: 101 },
+  emirId: 101, firma: 'ORN Müşteri', asama: { tur: 'malzeme', metin: 'Malzeme bekliyor', ton: 'bilgi' }, siradaki: { anahtar: 'malzeme-hazirla', kayitId: 101 },
   malzeme: { opNo: 10, istasyon: 'ORN-IST-1', durum: 'Malzeme bekliyor', ton: 'bilgi', kalemler: [{ ad: 'ORN çubuk', birim: 'kg', ihtiyac: '12.5', verilen: '0', rezerve: '0' }],
     rezerveFisNo: null, istek: null, siparis: { no: 'ORN-SA-7', durum: 'Sipariş verildi', termin: '2099-02-01' } },
   operasyonlar: [op({ opNo: 10, malzeme: 'ORN çubuk' }), op({ opNo: 20, hurda: 2, hazir: 3, konumlar: [{ yer: 'ORN-IST-2', adet: 3 }] })],
@@ -43,15 +43,23 @@ const SEVKLI = satir({
   isler: [isSatiri({ anahtar: 'sevk:9202', tur: 'sevk', durum: 'Bekliyor', emir: { id: 104, no: 'ORN-UE-104', urun: 'ORN Flanş', opNo: null }, eylemler: [{ anahtar: 'sevk-et', kayitId: 9202 }] })],
 });
 const cevap = (satirlar: EmirYoluSatiri[], okunamayanlar: UretimEmriIsleriCevabi['okunamayanlar'] = []): UretimEmriIsleriCevabi => ({ satirlar, okunamayanlar });
+// Açılan satırın ayrıntısı; işler listedeki satırın kendisidir (sunucu da aynı okumadan verir).
+const detay = (s: EmirYoluSatiri, x: Partial<EmirDetayiCevabi> = {}): Record<string, () => Response> => ({
+  [`GET /stok/uretim-emri-isleri/${String(s.emirId)}`]: () => json(200, {
+    emirId: s.emirId, adimlar: s.operasyonlar.map((o) => ({ isEmriId: o.isEmriId, isler: o.isler, malzemeler: [], yapilamayan: [] })),
+    sevk: { durum: s.sevk?.durum ?? 'Bekliyor', ton: 'pasif', isler: s.isler, yapilamayan: [] }, malzemeler: [], siparisler: [], okunamayanlar: [], ...x,
+  } satisfies EmirDetayiCevabi),
+});
+const adimKutusu = async (metin: string) => (await screen.findByText(metin)).closest('li')!;
 const tablo = () => screen.getByRole('table', { name: 'Üretim emri işleri' });
 const hucre = (tr: Element, ad: string) => tr.querySelector(`td[data-sutun="${ad}"]`)?.textContent ?? '';
 
 describe('4655 Üretim emri işleri ekranı', () => {
-  it('T8: emir satırı (aşama, firma, hazır/adet, hurda toplamı, malzeme), açınca operasyon satırları; OP satırında düğme yok', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([MALZEMELI, FASONLU])) });
+  it('T8: emir satırı (aşama, firma, hazır/adet, hurda toplamı, malzeme); açılınca adımlar hazır, hurda, firma ve siparişsiz fasonla', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([MALZEMELI, FASONLU])), ...detay(FASONLU) });
     ac('/stok/uretim-emri-isleri');
     const ana = (await within(await screen.findByRole('table', { name: 'Üretim emri işleri' })).findByText('ORN-UE-101')).closest('tr')!;
-    expect(hucre(ana, 'durum')).toBe('Malzeme: Malzeme bekliyor');
+    expect(hucre(ana, 'durum')).toBe('Malzeme bekliyor');
     expect(hucre(ana, 'yer')).toBe('ORN Müşteri');
     expect(hucre(ana, 'hazir')).toBe('— / 10');
     expect(hucre(ana, 'hurda')).toBe('2');
@@ -59,18 +67,67 @@ describe('4655 Üretim emri işleri ekranı', () => {
     expect(hucre(ana, 'verilen')).toBe('0 / 12,5 kg');
     expect(hucre(ana, 'siparis')).toBe('ORN-SA-7 · Sipariş verildi · 2099-02-01');
     expect(hucre(ana, 'konum')).toBe('ORN-IST-2 3');
-    fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
-    const op20 = (await within(tablo()).findByText('OP 20 · ORN adım 20')).closest('tr')!;
-    expect(hucre(op20, 'hazir')).toBe('3 / 10');
-    expect(hucre(op20, 'konum')).toBe('ORN-IST-2 3');
-    expect(within(op20).queryByRole('button', { name: 'Malzeme hazırla' })).toBeNull();
-    // Malzeme bilgisi yalnız ilk HM adımının satırında (tekrar yok).
-    const op10 = within(tablo()).getByText('OP 10 · ORN adım 10').closest('tr')!;
-    expect(hucre(op10, 'verilen')).toBe('0 / 12,5 kg');
-    expect(hucre(op20, 'verilen')).toBe('');
     const fason = within(tablo()).getByText('ORN-UE-102').closest('tr')!;
     fireEvent.click(within(fason).getByRole('button', { name: /^Aç: / }));
-    expect(hucre((await within(tablo()).findAllByText('OP 20 · ORN adım 20'))[1]!.closest('tr')!, 'yer')).toBe('Fason · ORN Kaplama');
+    expect((await adimKutusu('OP 10 · ORN adım 10')).textContent).toContain('ORN-IST-1 · Hazır 10 / 10');
+    expect((await adimKutusu('OP 20 · ORN adım 20')).textContent).toContain('Fason · ORN Kaplama · Hazır 4 / 10 · Hurda 1 · Sipariş yok');
+  });
+  it('4746: açılan satırda malzeme malzeme istenir; yalnız tablodaki sıradaki iş birincil, yapılamayan iş nedeniyle kapalı', async () => {
+    const m = { malzemeId: 3, ad: 'ORN çubuk', birim: 'kg', ihtiyac: '12.5', verilen: '2', rezerve: '4', durum: 'Rezerve var', ton: 'bilgi', istek: null, eylem: 'malzeme-hazirla', neden: null } as const;
+    const istekler = sunucuKur(DEPOCU, {
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap([MALZEMELI])),
+      ...detay(MALZEMELI, {
+        adimlar: [
+          { isEmriId: 100, isler: [], yapilamayan: [], malzemeler: [m, { ...m, malzemeId: 4, ad: 'ORN pim', rezerve: '0', durum: 'Malzeme bekliyor' }] },
+          { isEmriId: 200, isler: [], yapilamayan: [{ eylem: 'parca-hazirla', neden: 'OP 10 henüz parça bitirmedi.' }],
+            malzemeler: [{ ...m, malzemeId: 5, ad: 'ORN burç', eylem: null, neden: 'Depoda yok. Sipariş ORN-SA-7 bekleniyor.' }, { ...m, malzemeId: 6, ad: 'ORN conta', eylem: 'teslim-et', istek: { id: 61, no: 'ORN-MI-61' }, durum: 'Hazırlanıyor' }] },
+        ],
+        sevk: { durum: 'Bekliyor', ton: 'pasif', isler: [], yapilamayan: [{ eylem: 'sevk-et', neden: 'Biten ürün yok.' }] },
+      }),
+      'POST /stok/uretim-emirleri/101/malzeme-hazirla': () => json(200, { istekler: [{ id: 41, no: 'ORN-MI-41', malzemeId: 4 }] }),
+    });
+    ac('/stok/uretim-emri-isleri');
+    fireEvent.click(within((await screen.findByText('ORN-UE-101')).closest('tr')!).getByRole('button', { name: /^Aç: / }));
+    const op10 = await adimKutusu('OP 10 · ORN adım 10');
+    expect(op10.textContent).toContain('Verilen 2 / 12,5 kg · rezerve 4 kg · Rezerve var');
+    const cubuk = within(op10).getByRole('button', { name: 'Malzeme hazırla: ORN çubuk' });
+    const pim = within(op10).getByRole('button', { name: 'Malzeme hazırla: ORN pim' });
+    expect([cubuk, pim].map((b) => b.className.includes('tc-dugme-birincil'))).toEqual([true, false]);
+    const op20 = await adimKutusu('OP 20 · ORN adım 20');
+    expect(op20.textContent).toContain('Depoda yok. Sipariş ORN-SA-7 bekleniyor.');
+    expect(op20.textContent).toContain('OP 10 henüz parça bitirmedi.');
+    expect(within(op20).getAllByRole('button').map((b) => [b.textContent, (b as HTMLButtonElement).disabled])).toEqual([['Malzeme hazırla', true], ['Malzeme teslim et', false], ['Malzeme hazırla', true]]);
+    expect(within(op20).getByRole('button', { name: 'Malzeme teslim et: ORN conta' }).className).not.toContain('tc-dugme-birincil');
+    const sevk = screen.getByText('Biten ürün yok.').closest('li')!;
+    expect((within(sevk).getByRole('button') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(pim);
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/stok/uretim-emirleri/101/malzeme-hazirla')?.govde).toMatchObject({ opNo: 10, malzemeId: 4 }));
+    await waitFor(() => expect(istekler.some((i) => i.yontem === 'GET' && i.yol === '/stok/malzeme-istekleri/41')).toBe(true));
+  });
+  it('4746: malzeme nerede ve siparişler: yer, miktar, yolda, kalite; miktar, giden/gelen, kalan, termin; bilinmeyen boş; okunamayan kaynak yazar', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([FASONLU])), ...detay(FASONLU, {
+      malzemeler: [
+        { anahtar: 'emir:1', ad: 'ORN Flanş', hal: 'OP 10 bitti', yer: 'ORN Kaplama', lotNo: 'ORN-L1', miktar: '6', birim: 'adet', kalite: 'serbest', yolda: '2', verildi: true },
+        { anahtar: 'depo:2', ad: 'ORN çubuk', hal: 'Hammadde', yer: 'ORN-A-1', lotNo: null, miktar: '7.5', birim: 'kg', kalite: 'karar_bekliyor', yolda: null, verildi: false },
+      ],
+      siparisler: [
+        { anahtar: 'satis:1', tur: 'satis', no: 'ORN-SS-1', firma: 'ORN Müşteri', kalem: 'ORN Flanş', birim: 'adet', miktar: '10', gelen: '4', kalan: '6', termin: '2099-03-04', durum: 'Kısmi gitti', ton: 'uyari' },
+        { anahtar: 'alim:2', tur: 'fason', no: null, firma: 'ORN Kaplama', kalem: 'OP 20 · Kaplama', birim: 'adet', miktar: '10', gelen: null, kalan: null, termin: null, durum: 'Bekleniyor', ton: 'bilgi' },
+      ],
+      okunamayanlar: ['konum'],
+    }) });
+    ac('/stok/uretim-emri-isleri');
+    fireEvent.click(within((await screen.findByText('ORN-UE-102')).closest('tr')!).getByRole('button', { name: /^Aç: / }));
+    const satirlar = (ad: string) => within(screen.getByRole('table', { name: ad })).getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].map((h) => h.textContent));
+    await screen.findByRole('table', { name: 'ORN-UE-102 siparişleri' });
+    expect(satirlar('ORN-UE-102 malzemesinin yeri')).toEqual([
+      ['ORN FlanşOP 10 bitti · ORN-L1', 'ORN Kaplama', '6 adet (2 yolda)', 'Serbest'], ['ORN çubukHammadde · emre verilmedi', 'ORN-A-1', '7,5 kg', 'Karantina'],
+    ]);
+    expect(satirlar('ORN-UE-102 siparişleri')).toEqual([
+      ['ORN-SS-1Müşteri siparişi · ORN Müşteri · ORN Flanş', '10 adet · giden 4 · kalan 6', '04.03.2099', 'Kısmi gitti'],
+      ['Nosu yokFason · ORN Kaplama · OP 20 · Kaplama', '10 adet · gelen — · kalan —', '—', 'Bekleniyor'],
+    ]);
+    expect(screen.getByRole('alert').textContent).toBe('Okunamadı: malzemenin yeri.');
   });
   it('T8: çip sayıları ve süzme; arama firma ile bulur; boş liste metni', async () => {
     sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([MALZEMELI, FASONLU])) });
@@ -114,18 +171,17 @@ describe('4655 Üretim emri işleri ekranı', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Okunamadı: sevk, adetlerin yeri. Emirler aşağıda.');
     expect(screen.getByText('ORN-UE-102')).toBeTruthy();
   });
-  it('D2: fason ve ürün sevki eylemleri: emir satırında sıradaki iş, OP satırında kendi işi, tekrar yok; Gönder adet penceresini açar', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDECEK, SEVKLI])) });
+  it('D2: fason ve ürün sevki eylemleri: emir satırında yalnız sıradaki iş, açılınca her adımın işi, birincil yalnız sıradaki; Gönder adet penceresini açar', async () => {
+    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDECEK, SEVKLI])), ...detay(GIDECEK) });
     ac('/stok/uretim-emri-isleri');
     const ana = (await within(await screen.findByRole('table', { name: 'Üretim emri işleri' })).findByText('ORN-UE-103')).closest('tr')!;
-    // Sıradaki iş OP sırasıyla ilk adım işi: OP 20'nin Gönder'i yazılı düğme; OP 30'un Kabul et'i yalnız kendi satırında.
+    // Sıradaki iş OP sırasıyla ilk adım işi: OP 20'nin Gönder'i yazılı düğme; OP 30'un Kabul et'i yalnız açılan ayrıntıda.
     expect(within(ana).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Gönder']));
     expect(within(ana).queryByRole('button', { name: 'Kabul et' })).toBeNull();
     fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
-    const op20 = (await within(tablo()).findByText('OP 20 · ORN adım 20')).closest('tr')!;
-    const op30 = within(tablo()).getByText('OP 30 · ORN adım 30').closest('tr')!;
-    expect(within(op20).queryByRole('button', { name: 'Gönder' })).toBeNull();
-    expect(within(op30).getByRole('button', { name: 'Kabul et' })).toBeTruthy();
+    const [op20, op30] = [await adimKutusu('OP 20 · ORN adım 20'), await adimKutusu('OP 30 · ORN adım 30')];
+    expect(within(op20).getByRole('button', { name: 'Gönder' }).className).toContain('tc-dugme-birincil');
+    expect(within(op30).getByRole('button', { name: 'Kabul et' }).className).not.toContain('tc-dugme-birincil');
     // Ürün sevki emir satırında (Sevk et).
     const sevkli = within(tablo()).getByText('ORN-UE-104').closest('tr')!;
     expect(within(sevkli).getByRole('button', { name: 'Sevk et' })).toBeTruthy();
@@ -138,34 +194,31 @@ describe('4655 Üretim emri işleri ekranı', () => {
     expect(await screen.findByRole('dialog', { name: 'Depo sevk' })).toBeTruthy();
   });
   it('D2: Kabul et mal kabul penceresini sipariş satırıyla açar; okunamayan Depo işleri uyarısı', async () => {
-    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDECEK], ['depo'])) });
+    sunucuKur(DEPOCU, { 'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDECEK], ['depo'])), ...detay(GIDECEK) });
     ac('/stok/uretim-emri-isleri');
     expect((await screen.findByRole('alert')).textContent).toBe('Okunamadı: fason ve sevk işleri. Emirler aşağıda.');
     const ana = (await screen.findByText('ORN-UE-103')).closest('tr')!;
     fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
-    const op30 = (await within(tablo()).findByText('OP 30 · ORN adım 30')).closest('tr')!;
-    fireEvent.click(within(op30).getByRole('button', { name: 'Kabul et' }));
+    fireEvent.click(within(await adimKutusu('OP 30 · ORN adım 30')).getByRole('button', { name: 'Kabul et' }));
     expect(await screen.findByRole('dialog', { name: 'Mal kabul' })).toBeTruthy();
   });
-  it('4699: Fasona gönder emir satırında sıradaki iş; adet, sipariş ve firma OP satırında; taşıma seçilir, firma alırsa yazılan adet aynı hamlede çıkar', async () => {
+  it('4699: Fasona gönder emir satırında sıradaki iş; firma ve sipariş nosu satırda; taşıma seçilir, firma alırsa yazılan adet aynı hamlede çıkar', async () => {
     const GIDER = satir({ emirId: 106, asama: { tur: 'fason', metin: 'Fason: Gidecek 5', ton: 'bilgi' },
       operasyonlar: [op({ opNo: 10, durum: 'Çalışıyor' }), op({ opNo: 20, fason: true, yer: 'ORN Kaplama', durum: 'Gidecek', durumMetni: 'Gidecek 5', ton: 'bilgi',
         siparisler: [{ no: 'ORN-SA-1', firma: 'ORN Kaplama', miktar: '6', birim: 'adet' }, { no: 'ORN-SA-2', firma: 'ORN Isıl', miktar: '4', birim: null }],
         isler: [isSatiri({ anahtar: 'fason:1062', tur: 'fason', malzeme: 'ORN Flanş', miktar: '5', birim: 'adet', birak: 'fason:1062', eylemler: [{ anahtar: 'fasona-gonder', kayitId: null }],
           emir: { id: 106, no: 'ORN-UE-106', urun: null, opNo: 20 } })] }), op({ opNo: 30, fason: true, durum: 'Bekliyor' })] });
     const istekler = sunucuKur(DEPOCU, {
-      'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDER])),
+      'GET /stok/uretim-emri-isleri': () => json(200, cevap([GIDER])), ...detay(GIDER),
       'POST /sevkiyat/tum-isler/serbest-birak': () => json(200, { kalemIdleri: [77] }),
       'POST /stok/depo-sevk/77/cikis': () => json(200, { kalemId: 77, hareketIdler: [] }),
     });
     ac('/stok/uretim-emri-isleri');
     const ana = (await screen.findByText('ORN-UE-106')).closest('tr')!;
-    expect(ana.querySelector('td[data-sutun="ad"] small')?.textContent, 'OP satırı kapalıyken firma ve sipariş').toBe('ORN Kaplama · ORN-SA-1, ORN-SA-2');
+    expect(ana.querySelector('td[data-sutun="ad"] small')?.textContent, 'satır kapalıyken firma ve sipariş').toBe('ORN Kaplama · ORN-SA-1, ORN-SA-2');
     fireEvent.click(within(ana).getByRole('button', { name: /^Aç: / }));
-    const op20 = (await within(tablo()).findByText('OP 20 · ORN adım 20')).closest('tr')!;
-    expect(op20.querySelector('td[data-sutun="durum"]')?.textContent).toBe('Gidecek 5');
-    expect(op20.querySelector('td[data-sutun="siparis"]')?.textContent).toBe('ORN-SA-1 · ORN Kaplama · 6 adet; ORN-SA-2 · ORN Isıl · 4 adet');
-    expect(within(tablo()).getByText('OP 30 · ORN adım 30').closest('tr')!.querySelector('td[data-sutun="siparis"]')?.textContent).toBe('Sipariş yok');
+    expect((await adimKutusu('OP 20 · ORN adım 20')).textContent).toContain('Gidecek 5');
+    expect((await adimKutusu('OP 30 · ORN adım 30')).textContent).toContain('Sipariş yok');
     fireEvent.click(within(ana).getByRole('button', { name: 'Fasona gönder' }));
     const p = await screen.findByRole('dialog', { name: 'Fasona gönder' });
     expect(p.textContent).toContain('ORN-UE-106-20');

@@ -2656,12 +2656,13 @@ export function isEylemiIslemleri(tur: IsTuru, eylem: IsEylemiAnahtari): readonl
 }
 // 4638 D3 (Risk 2): "Malzeme hazırla" istek açar ve hazırlar; iki yetki birlikte gerekir (uç ikisini ayrı denetler).
 const EYLEMIN_EK_ISLEMI: Partial<Record<IsEylemiAnahtari, string>> = { 'malzeme-hazirla': 'stok.istek', 'parca-hazirla': 'stok.istek', 'uretime-ver': 'stok.istek' };
+export function isEylemiYetkisiVarMi(tur: IsTuru, eylem: IsEylemiAnahtari, islemler: readonly string[]): boolean {
+  const g = isEylemiIslemleri(tur, eylem);
+  const ek = EYLEMIN_EK_ISLEMI[eylem];
+  return (g === null || g.some((i) => islemler.includes(i))) && (ek === undefined || islemler.includes(ek));
+}
 export function isEylemleriniSuz(s: IsSatiri, islemler: readonly string[]): IsSatiri {
-  const eylemler = s.eylemler.filter((e) => {
-    const g = isEylemiIslemleri(s.tur, e.anahtar);
-    const ek = EYLEMIN_EK_ISLEMI[e.anahtar];
-    return (g === null || g.some((i) => islemler.includes(i))) && (ek === undefined || islemler.includes(ek));
-  });
+  const eylemler = s.eylemler.filter((e) => isEylemiYetkisiVarMi(s.tur, e.anahtar, islemler));
   // 4699: bırakma anahtarı yalnız düğmesiyle birlikte gider.
   return { ...s, eylemler, ...(s.birak == null || eylemler.some((e) => e.anahtar === 'fasona-gonder' || e.anahtar === 'sevkiyata-birak') ? {} : { birak: null }) };
 }
@@ -3311,20 +3312,23 @@ export function adimMalzemesiIsi(g: Omit<EmirIsiGirdisi, 'malzemeler'>, m: EmirM
 // 4746: emrin adımında elle yapılabilecek depo işlerinden o an yapılamayanlar ve nedeni. Yapılabilen iş (Depo işleri satırı) burada yoktur.
 export interface AdimEngeliGirdisi {
   fason: boolean; tamam: boolean; firmaVar: boolean; onceki: { opNo: number; hazir: number | null } | null; fasonda: number; eylemler: ReadonlySet<string>;
+  // Adımın işi var ama kişiye düğmesi gelmedi (yetki): iş yok denmez.
+  dugmesizIs: boolean; islemler: readonly string[];
 }
 export function adimEngelleri(a: AdimEngeliGirdisi): { eylem: 'parca-hazirla' | 'fasona-gonder' | 'kabul-et'; neden: string }[] {
-  if (a.tamam) return [];
+  if (a.tamam || a.dugmesizIs) return [];
   const parcaYok = a.onceki !== null && !((a.onceki.hazir ?? 0) > 0) ? `OP ${String(a.onceki.opNo)} henüz parça bitirmedi.` : null;
-  if (!a.fason) return a.onceki === null || a.eylemler.has('parca-hazirla') ? [] : [{ eylem: 'parca-hazirla', neden: parcaYok ?? 'Depoda bu operasyonu bekleyen parça yok.' }];
+  const yetkili = (e: 'parca-hazirla' | 'fasona-gonder' | 'kabul-et') => isEylemiYetkisiVarMi(a.fason ? 'fason' : 'transfer', e, a.islemler);
+  if (!a.fason) return a.onceki === null || a.eylemler.has('parca-hazirla') || !yetkili('parca-hazirla') ? [] : [{ eylem: 'parca-hazirla', neden: parcaYok ?? 'Depoda bu operasyonu bekleyen parça yok.' }];
   return [
-    ...(a.eylemler.has('fasona-gonder') || a.eylemler.has('sevk-et') ? []
+    ...(a.eylemler.has('fasona-gonder') || a.eylemler.has('sevk-et') || !yetkili('fasona-gonder') ? []
       : [{ eylem: 'fasona-gonder' as const, neden: parcaYok ?? (a.firmaVar ? 'Gidecek parça yok.' : 'Fason firması seçilmedi.') }]),
-    ...(a.eylemler.has('kabul-et') || a.fasonda > 0 ? [] : [{ eylem: 'kabul-et' as const, neden: 'Firmada parça yok.' }]),
+    ...(a.eylemler.has('kabul-et') || a.fasonda > 0 || !yetkili('kabul-et') ? [] : [{ eylem: 'kabul-et' as const, neden: 'Firmada parça yok.' }]),
   ];
 }
 // Ürün sevkinin nedeni: emir sürerken üretilen parçayı erken bırakmak gerekçe ister, planlamanın işidir.
-export function sevkEngeli(g: { isVar: boolean; tamamlandi: boolean; uretilen: number | null; emirBitti: boolean }): { eylem: 'sevk-et'; neden: string }[] {
-  if (g.isVar || g.tamamlandi) return [];
+export function sevkEngeli(g: { isVar: boolean; tamamlandi: boolean; uretilen: number | null; emirBitti: boolean; islemler: readonly string[] }): { eylem: 'sevk-et'; neden: string }[] {
+  if (g.isVar || g.tamamlandi || !isEylemiYetkisiVarMi('sevk', 'sevk-et', g.islemler)) return [];
   return [{ eylem: 'sevk-et', neden: !((g.uretilen ?? 0) > 0) ? 'Biten ürün yok.' : g.emirBitti ? 'Depodan çıkacak ürün yok.' : 'Emir bitince sevk edilir; erken çıkışı planlama bırakır.' }];
 }
 // Emre bağlı siparişin durumu; gelen bilinmiyorsa kalan da bilinmez. Satışta gelen, müşteriye gidendir.

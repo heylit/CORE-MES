@@ -38,13 +38,13 @@ export const PENCERELER: readonly IsPenceresi[] = ['mal-kabul', 'transfer', 'raf
 export const PENCERE_PARAMETRELERI = ['pencere', 'liste', 'kart', 'kabulSatiri', 'sevkKalemi', 'fasonIsEmri', 'istek', 'bakiye', 'parcaEmri', 'verilecek', 'sekme', 'logoDurumu', 'malzeme'];
 // 4638 D3: "Malzeme hazırla" pencere açmaz, emrin ilk adımı için istek açıp hazırlar (komut).
 // Karar bekleyen lot karantinadadır (kabul ya da karantina alanında, kullanılamaz); kullanıcı dilinde "Karantina".
-const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
+export const LOT_KALITESI: Record<KaliteDurumu, { ad: string; ton: RozetTonu; ipucu: string }> = {
   serbest: { ad: 'Serbest', ton: 'tamam', ipucu: 'Kullanılabilir' },
   sartli: { ad: 'Şartlı', ton: 'uyari', ipucu: 'Şartlı kabul: kullanılabilir, şartı izlenir' },
   karar_bekliyor: { ad: 'Karantina', ton: 'hata', ipucu: 'Kalite kararı bekliyor; kullanılamaz' },
   red: { ad: 'Red', ton: 'hata', ipucu: 'Reddedildi; kullanılamaz' },
 };
-export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number } | { birak: BirakIstegi };
+export type IsHedefi = { pencere: IsPenceresi; ek?: Record<string, string> } | { yol: string } | { panel: PanelIstegi } | { hazirla: number; opNo?: number; malzemeId?: number } | { birak: BirakIstegi };
 interface EylemTanimi { etiket: string; simge: SimgeAdi; birincil?: boolean; hedef: (s: IsSatiri, id: number | null) => IsHedefi | null }
 // "Aç" satırın kaynağına göre: kaydın sayfası ya da bugünkü listesi (anahtar öneki sunucudaki kaynağın adıdır).
 export function inceleHedefi(s: IsSatiri, id: number | null): IsHedefi | null {

@@ -9,6 +9,7 @@ import {
 const emir = { emirId: 9, emirNo: 'ORN-UE-9', acilma: '2026-12-10T08:00:00+03:00', opNo: 10, istasyonAd: null, rezerveFisNo: null, istek: null };
 const malzeme = (x: Partial<EmirMalzemesi> = {}): EmirMalzemesi => ({ malzemeId: 1, ad: 'ORN', birim: 'kg', ihtiyac: 5000n, verilen: 0n, rezerve: 0n, ...x });
 const YETKI = ['stok.transfer', 'stok.istek'];
+const DEPOCU = [...YETKI, 'stok.giris', 'stok.cikis'];
 
 describe('4746 D4: emir ayrıntısı kuralları', () => {
   test('malzeme isteyen adımlar OP sırasıyla; aynı adımın aynı malzemesi toplanır, adımsız ve verilmeyen tür girmez', () => {
@@ -59,7 +60,7 @@ describe('4746 D4: emir ayrıntısı kuralları', () => {
   });
 
   test('yapılamayan adım işleri nedeniyle: önceki adım, firma, firmadaki parça; yapılabilen iş ve biten adım yazılmaz', () => {
-    const g: AdimEngeliGirdisi = { fason: false, tamam: false, firmaVar: false, onceki: { opNo: 10, hazir: 0 }, fasonda: 0, eylemler: new Set() };
+    const g: AdimEngeliGirdisi = { fason: false, tamam: false, firmaVar: false, onceki: { opNo: 10, hazir: 0 }, fasonda: 0, eylemler: new Set(), dugmesizIs: false, islemler: DEPOCU };
     const metin = (x: Partial<AdimEngeliGirdisi>) => adimEngelleri({ ...g, ...x }).map((e) => [e.eylem, e.neden]);
     assert.deepEqual(metin({}), [['parca-hazirla', 'OP 10 henüz parça bitirmedi.']]);
     assert.deepEqual(metin({ onceki: { opNo: 10, hazir: 3 } }), [['parca-hazirla', 'Depoda bu operasyonu bekleyen parça yok.']]);
@@ -70,16 +71,21 @@ describe('4746 D4: emir ayrıntısı kuralları', () => {
     assert.deepEqual(metin({ fason: true, onceki: { opNo: 10, hazir: 2 } })[0], ['fasona-gonder', 'Fason firması seçilmedi.']);
     assert.deepEqual(metin({ fason: true, onceki: { opNo: 10, hazir: 2 }, firmaVar: true, fasonda: 2 }), [['fasona-gonder', 'Gidecek parça yok.']]);
     assert.deepEqual(metin({ fason: true, eylemler: new Set(['sevk-et', 'kabul-et']) }), []);
+    assert.deepEqual(metin({ dugmesizIs: true }), [], 'işi olan ama düğmesi gelmeyen kişiye iş yok denmez');
+    assert.deepEqual(metin({ islemler: ['stok.transfer'] }), [], 'Malzeme hazırla iki yetki ister');
+    assert.deepEqual(metin({ fason: true, islemler: ['stok.fason-donus'] }), [['kabul-et', 'Firmada parça yok.']]);
+    assert.deepEqual(metin({ fason: true, islemler: ['stok.transfer'] }), [['fasona-gonder', 'OP 10 henüz parça bitirmedi.']]);
   });
 
   test('ürün sevkinin nedeni: biten yok, emir sürüyor, depodan çıkacak yok; işi olan ya da tamamlanan sevkte yazılmaz', () => {
-    const g = { isVar: false, tamamlandi: false, uretilen: 3, emirBitti: false };
+    const g = { isVar: false, tamamlandi: false, uretilen: 3, emirBitti: false, islemler: DEPOCU };
     const neden = (x: Partial<typeof g> | { uretilen: null }) => sevkEngeli({ ...g, ...x })[0]?.neden ?? null;
     assert.equal(neden({ uretilen: null }), 'Biten ürün yok.');
     assert.equal(neden({}), 'Emir bitince sevk edilir; erken çıkışı planlama bırakır.');
     assert.equal(neden({ emirBitti: true }), 'Depodan çıkacak ürün yok.');
     assert.equal(neden({ isVar: true }), null);
     assert.equal(neden({ tamamlandi: true }), null);
+    assert.equal(neden({ islemler: ['stok.transfer'] }), null);
   });
 
   test('siparişin durumu: kısmi gelen kapanmaz, kalan yazılır; geciken kırmızı; gelen bilinmiyorsa kalan boş', () => {

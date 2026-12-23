@@ -27,8 +27,8 @@ const binlige = (m: string): bigint => (onBinde(m) + 5n) / 10n;
 
 // 4746: Üretim emri işlerinde açılan satır. İşler listedeki satırın kendisidir (aynı okuma, aynı yetki süzgeci); burada yalnız adımların
 // malzemesi, yapılamayan işin nedeni, malzemenin yeri ve siparişler eklenir. Okunamayan kaynak bildirilir, sıfır uydurulmaz.
-export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: Gunluk): Promise<EmirDetayiCevabi> {
-  const l = await uretimEmriIsleri(db, k, gunluk, undefined, undefined, emirId);
+export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: Gunluk, okuyucular?: Parameters<typeof uretimEmriIsleri>[4]): Promise<EmirDetayiCevabi> {
+  const l = await uretimEmriIsleri(db, k, gunluk, undefined, okuyucular, emirId);
   const satir = l.satirlar[0];
   const [emir] = await emirYoluEmirleri(db, [emirId]);
   if (satir === undefined || emir === undefined) throw bulunamadi('Emir açık değil ya da depo işi kalmadı.');
@@ -45,6 +45,9 @@ export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: 
   const malzemeler = await oku('konum', () => malzemeYerleri(db, emir, malzemeAdimlari), []);
   const siparisler = await oku('siparis', () => emirSiparisleri(db, emir, satir), []);
   const sevkTamam = satir.sevk?.durum === 'Tamamlandı';
+  // İşler okunamadıysa olmayan işin nedeni de bilinmez; sevk okunamadıysa bekliyor denmez.
+  const islerOkunamadi = okunamayanlar.includes('depo');
+  const sevkOkunamadi = satir.sevk === null && okunamayanlar.includes('sevk');
   return {
     emirId, okunamayanlar, malzemeler, siparisler,
     adimlar: satir.operasyonlar.map((a, i) => {
@@ -52,15 +55,16 @@ export async function emirDetayi(db: Db, k: Kullanici, emirId: number, gunluk?: 
       const adim = emir.adimlar.find((x) => x.isEmriId === a.isEmriId)!;
       return {
         isEmriId: a.isEmriId, isler: a.isler, malzemeler: adimMalzemeleri(malzemeAdimlari.find((x) => x.girdi.opNo === a.opNo), k.islemler),
-        yapilamayan: adimEngelleri({
+        yapilamayan: islerOkunamadi ? [] : adimEngelleri({
           fason: a.fason, tamam: adim.durum === 'tamam', firmaVar: adim.fasonFirmaId !== null, onceki: onceki === undefined ? null : { opNo: onceki.opNo, hazir: onceki.hazir },
           fasonda: adim.gonderilen - adim.donenSaglam - adim.donenHurda, eylemler: new Set(a.isler.flatMap((s) => s.eylemler.map((e) => e.anahtar))),
+          dugmesizIs: a.isler.some((s) => s.eylemler.length === 0), islemler: k.islemler,
         }),
       };
     }),
     sevk: {
-      durum: satir.sevk?.durum ?? 'Bekliyor', ton: satir.sevk?.ton ?? 'pasif', isler: satir.isler,
-      yapilamayan: sevkEngeli({ isVar: satir.isler.length > 0, tamamlandi: sevkTamam, uretilen: satir.uretilen, emirBitti: emir.durum === 'bitti' }),
+      durum: satir.sevk?.durum ?? (sevkOkunamadi ? 'Okunamadı' : 'Bekliyor'), ton: satir.sevk?.ton ?? 'pasif', isler: satir.isler,
+      yapilamayan: islerOkunamadi || sevkOkunamadi ? [] : sevkEngeli({ isVar: satir.isler.length > 0, tamamlandi: sevkTamam, uretilen: satir.uretilen, emirBitti: emir.durum === 'bitti', islemler: k.islemler }),
     },
   };
 }
