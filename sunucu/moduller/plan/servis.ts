@@ -40,7 +40,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
+  enUzunZincir, kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, ilkTeslimAni, ilkTeslimUyarisi, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, planNumunesi, parcaSuresi, calismaBitisi, gercegeGoreTahmin,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -1141,6 +1141,7 @@ const kaynakOf = (b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Kaynak 
   ('fiili' in b && !y.parcalar?.length ? b.fiili.get(y.isEmriId) : undefined) ?? y.kaynak;
 // Çalışmanın saatleri dakikaya yuvarlanarak yazılır (planAni); süre sınırında bu kadar pay bırakılır.
 const YUVARLAMA_DK = 1;
+const KAYMA_ESIGI_DK = 15;
 const yerOf = (b: Pick<Baglam, 'simdi'> | Baglam, y: YerlesimSatiri): Yer & { kilitli: boolean; dondurulmus: boolean; elleSira: number | null; elleIstasyonId: number | null; elleKaynak: boolean } => ({
   isEmriId: y.isEmriId, kaynak: kaynakOf(b, y), ...(gerceklesenAralik(b, y) ?? { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis) }), kilitli: y.kilitli, dondurulmus: y.dondurulmus, elleSira: y.elleSira,
   elleIstasyonId: y.elleIstasyonId ?? null, elleKaynak: y.elleKaynak ?? false,
@@ -1242,7 +1243,7 @@ function siraIhlaliMetni(b: Baglam, { y, is, kilitli, oncul: o }: SiraIhlaliSati
   const ad = `${is.emirNo} OP ${is.opNo}`;
   const oncul = o === null ? '' : ` Öncül ${o.is.emirNo} OP ${o.is.opNo} ${zamanMetni(b, o.bitis)}'de bitiyor.`;
   return kilitli
-    ? `${ad} elle kilitli (${zamanMetni(b, y.baslangic)}) ve önceki adımı bitmeden başlıyor (sıraya aykırı).${oncul} Kilitli adım öncülden önce başlayamaz.`
+    ? `${ad} elle kilitli (${zamanMetni(b, y.baslangic)}) ve önceki adımı bitmeden başlıyor (sıraya aykırı).${oncul} Kilitli adım öncülden önce başlayamaz; kilidi öncülün bitişinden sonraya alın ya da kaldırın.`
     : `${ad} önceki adımı bitmeden başlıyor (sıraya aykırı); ${zamanMetni(b, y.baslangic)}'de başlıyor.${oncul}`;
 }
 function siraIhlali(b: Baglam, yerler: readonly Yer[], uretimEmriIdleri: ReadonlySet<number>): string | null {
@@ -2099,7 +2100,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
   let atlanan = 0;
   let motorFarki: MotorFarki | undefined;
   let yerlesmeyen: KuyrukYazCevabi['yerlesmeyen'];
-  let yakinsamadi = false;
+  let yakinsamadi: KuyrukYazCevabi['yakinsamadi'];
   const itilen: NonNullable<KuyrukYazCevabi['itilen']> = [];
   if (g.kuyruklar.length > 0) {
     const p = await taslagaYaz(db, k, taslak, async (b0, id) => {
@@ -2262,6 +2263,37 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         idler.push(isId);
         yazilan += 1;
       }
+      const yazilmayanYer = (id: number): OnculYeri | null => {
+        const eski = hepsi.findIndex((y) => y.isEmriId === id);
+        return sabitYer.get(id) ?? yerler[eski] ?? null;
+      };
+      // Akışlı adım ilk devir partisiyle başlar ve öncülünden önce bitemez: gerekirse kuyruğun kaynağında bu bitişe kadar uzar.
+      // 1248 a: her emir içi öncül kendi türü ve deviriyle; en geç sınır geçerlidir.
+      const yazimSiniri = (is: Is, kaynak: Kaynak, yeri: (id: number) => OnculYeri | null): { enErken: number; bitisSiniri: number } => {
+        const onculler = icOnculler(b.isler, is);
+        const l = onculler.flatMap((o) => {
+          const a = yeri(o.is.id);
+          return a ? [{ a, x: onculeGore(is, o) }] : [];
+        });
+        const fason = onculler.length === 0 ? 0 : (is.fasonBekleGun ?? 0) * GUN_DK;
+        if (fason > 0) return { enErken: Math.max(0, ...l.map(({ a }) => a.bitis)) + fason, bitisSiniri: Number.NEGATIVE_INFINITY };
+        const t = isTakvimi(b);
+        let enErken = Number.NEGATIVE_INFINITY;
+        let bitisSiniri = Number.NEGATIVE_INFINITY;
+        for (const { a, x } of l) {
+          enErken = Math.max(enErken, onculBaslangici(b, x, a));
+          bitisSiniri = Math.max(bitisSiniri, enErkenBitis(x, a, t(kaynak, is.id), verimi(b)(kaynak)) ?? Number.NEGATIVE_INFINITY);
+        }
+        return { enErken, bitisSiniri };
+      };
+      // 4821: motorun koyduğu makine işi de Kokpit'teki saatinde öncülünün sınırından önce kalıyorsa "itilen"dir. Bir dilimlik kayma söylenmez.
+      const makineItilenleri = (motorYerleri: ReadonlyMap<number, OnculYeri>, yeri: (id: number) => OnculYeri | null): typeof itilen =>
+        kuyruklar.flatMap(({ isler }) => isler).flatMap(({ is, x }) => {
+          const y = x.parca ? undefined : motorYerleri.get(is.id);
+          const onizleme = x.onizleme === undefined ? null : new Date(x.onizleme.baslangic);
+          if (y === undefined || onizleme === null || !sinirdanOnce(dk(b, onizleme) + KAYMA_ESIGI_DK, yazimSiniri(is, y.kaynak, yeri).enErken)) return [];
+          return [{ emirNo: is.emirNo, opNo: is.opNo, parca: null, onizleme: onizleme.toISOString(), yeni: tarih(b, y.baslangic).toISOString() }];
+        });
       const atlandi = (i: (typeof kuyruklar)[number]['isler'][number]) => !tasinacak.has(i.is.id) && !sabitYer.has(i.is.id) && !(i.x.parca && idler.includes(i.is.id));
       // ADR 0018: sunucu motoru kayıtlıyken saatler ondandır ve Motor A önermez. Parça ve kişi kaynağı motorun cevabında yok: o istek
       // bugünkü yoldan gider (UYUM-BORCU).
@@ -2303,39 +2335,21 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
           }
         }
         motorFarki = m.fark;
+        const motorYerleri = new Map([...m.yer].map(([isId, y]) => [isId, { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis), kaynak: { tur: 'makine' as const, id: m.makine.get(isId)! } }]));
+        itilen.push(...makineItilenleri(motorYerleri, (x) => motorYerleri.get(x) ?? yazilmayanYer(x)));
         yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(x.neden) }; });
         const bekleyen = m.malzemeBekleyen > 0 ? `; ${m.malzemeBekleyen} iş malzemesi ufukta karşılanmadığı için yerleşmedi` : '';
         const yersiz = m.yerlesmeyen.length > 0 ? `; ${m.yerlesmeyen.length} iş yerleşmedi` : '';
         return { tur: 'sirala', ozet: `Reçete ve Rota kuyrukları sunucu motoruyla yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş${bekleyen}${yersiz})`, isEmriIdleri: idler };
       }
-      // kesin: motorun bu yazımda yerleştirdiği makine işlerinin son yeri; öncül sınırında her şeyden önce gelir (3793 2a).
+      // kesin: motorun son yazımda makine işlerine verdiği yer. Öncülü ya da kuyruktaki önceki işi bu turda kayan makine işi motorun
+      // süresiyle ileri tahmin edilir (4821): kayma tek yazımda zincirin sonuna ulaşır, son yeri yine motor verir.
       const tur = (onceki: ReadonlyMap<number, OnculYeri>, kesin: ReadonlyMap<number, OnculYeri>) => {
         const yeniYer = new Map<number, OnculYeri>();
         const yerlesenParca = new Map<number, number>();
         const tamam = (id: number) => yeniYer.has(id) && (yerlesenParca.get(id) ?? 0) === (parcaNolari.get(id)?.length ?? 0);
-        // Akışlı adım ilk devir partisiyle başlar ve öncülünden önce bitemez: gerekirse kuyruğun kaynağında bu bitişe kadar uzar.
-        // 1248 a: her emir içi öncül kendi türü ve deviriyle; en geç sınır geçerlidir.
-        const onculSiniri = (is: Is, kaynak: Kaynak): { enErken: number; bitisSiniri: number } => {
-          const yeri = (id: number) => {
-            const eski = hepsi.find((y) => y.isEmriId === id);
-            return kesin.get(id) ?? (tamam(id) ? yeniYer.get(id) : undefined) ?? onceki.get(id) ?? yeniYer.get(id) ?? sabitYer.get(id)
-              ?? (eski ? yerOf(b, eski) : null);
-          };
-          const l = icOnculler(b.isler, is).flatMap((o) => {
-            const a = yeri(o.is.id);
-            return a ? [{ a, x: onculeGore(is, o) }] : [];
-          });
-          const fason = icOnculler(b.isler, is).length === 0 ? 0 : (is.fasonBekleGun ?? 0) * GUN_DK;
-          if (fason > 0) return { enErken: Math.max(0, ...l.map(({ a }) => a.bitis)) + fason, bitisSiniri: Number.NEGATIVE_INFINITY };
-          const t = isTakvimi(b);
-          let enErken = Number.NEGATIVE_INFINITY;
-          let bitisSiniri = Number.NEGATIVE_INFINITY;
-          for (const { a, x } of l) {
-            enErken = Math.max(enErken, onculBaslangici(b, x, a));
-            bitisSiniri = Math.max(bitisSiniri, enErkenBitis(x, a, t(kaynak, is.id), verimi(b)(kaynak)) ?? Number.NEGATIVE_INFINITY);
-          }
-          return { enErken, bitisSiniri };
-        };
+        const onculSiniri = (is: Is, kaynak: Kaynak) => yazimSiniri(is, kaynak, (id) =>
+          (tamam(id) ? yeniYer.get(id) : undefined) ?? onceki.get(id) ?? kesin.get(id) ?? yeniYer.get(id) ?? yazilmayanYer(id));
         const yerlesen: { i: (typeof kuyruklar)[number]['isler'][number]; q: (typeof kuyruklar)[number]['q']; yer: Aralik; itildi: boolean }[] = [];
         // 4300: sığmayan iş yazımı ilk işte durdurmaz; bütün sığmayanlar toplanır ve tek iletide döner (hiçbiri yazılmaz, işlem geri alınır).
         const sigmayan: { kaynak: Kaynak; isEmriId: number }[] = [];
@@ -2361,8 +2375,24 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             if (y !== null) { onizlemede.set(i, y); dolu.push(y); }
           }
           let enErken = dk(b, new Date(q.baslangic));
+          const yerinde = [...dolu];
+          const kayan: Aralik[] = [];
           for (const i of isler) {
             if (!tasinacak.has(i.is.id)) continue;
+            const motorYeri = i.x.parca ? undefined : kesin.get(i.is.id);
+            if (motorYeri !== undefined) {
+              const { enErken: bas, bitisSiniri } = onculSiniri(i.is, q.kaynak);
+              const oynar = sinirdanOnce(motorYeri.baslangic, bas) || kayan.some((y) => cakisirMi(y, motorYeri));
+              const t = isTakvimi(b)(q.kaynak, i.is.id);
+              // Tahmin sığmıyorsa karar motorundur (yerleşmeyen iş olur), yazım burada durmaz.
+              const yer = (oynar ? uzayanBosluk([...yerinde, ...kayan], t, Math.max(bas, motorYeri.baslangic), kesisimDk(t, motorYeri.baslangic, motorYeri.bitis), bitisSiniri) : null) ?? motorYeri;
+              if (oynar) kayan.push(yer);
+              dolu.push(yer);
+              yeniYer.set(i.is.id, { baslangic: yer.baslangic, bitis: yer.bitis, kaynak: q.kaynak });
+              enErken = yer.bitis;
+              yerlesen.push({ i, q, yer: { baslangic: yer.baslangic, bitis: yer.bitis }, itildi: false });
+              continue;
+            }
             const sure = sureOf(i, q.kaynak);
             if (sure === null) throw gecersiz(`${isMetni(b, i.is.id)} süresi bilinmiyor; rotada süreyi gir.`);
             // Parça öncülün son parçalarını işlemeyebilir: bitiş sınırı bölünmemiş işe konur.
@@ -2384,33 +2414,99 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             yerlesen.push({ i, q, yer, itildi: itilen !== undefined });
           }
         }
-        if (sigmayan.length > 0) throw sigmayanlarReddi(b, sigmayan);
-        return { yeniYer, yerlesen };
+        return { yeniYer, yerlesen, sigmayan };
       };
       // Parça ya da kişi kuyruğu varsa öncülün yeri başka kuyrukta sonradan belli olur: turlar yeri değişmeyene kadar yinelenir.
       const kisiKuyruklu = kuyruklar.some(({ q }) => q.kaynak.tur !== 'makine');
+      // 4821: turların ve yazımların üst sınırı planın kendi zinciridir (emirdeki öncül ve aynı kuyrukta bir önceki iş): her tur zincirde en az
+      // bir işi, her yazım en az bir motor -> motorsuz geçişi kesinleştirir.
+      const zincir = (() => {
+        const motorsuz = new Set(kuyruklar.flatMap(({ q, isler }) => isler.filter((i) => i.x.parca || q.kaynak.tur !== 'makine').map((i) => i.is.id)));
+        const oncekiler = new Map<number, number[]>();
+        for (const { isler } of kuyruklar) {
+          const l = isler.filter((i) => tasinacak.has(i.is.id));
+          for (const [n, i] of l.entries()) {
+            const o = oncekiler.get(i.is.id) ?? icOnculler(b.isler, i.is).map((x) => x.is.id).filter((x) => tasinacak.has(x));
+            oncekiler.set(i.is.id, n === 0 ? o : [...o, l[n - 1]!.is.id]);
+          }
+        }
+        return { is: enUzunZincir(oncekiler, () => 1), gecis: enUzunZincir(oncekiler, (o, i) => (!motorsuz.has(o) && motorsuz.has(i) ? 1 : 0)) };
+      })();
       const yakinsa = (kesin: ReadonlyMap<number, OnculYeri>) => {
         let r = tur(new Map(), kesin);
-        for (let n = 0; n < 10 && (parcaNolari.size > 0 || kisiKuyruklu); n += 1) {
+        for (let n = 0; n <= zincir.is && (parcaNolari.size > 0 || kisiKuyruklu); n += 1) {
           const yeni = tur(r.yeniYer, kesin);
           const ayni = [...yeni.yeniYer].every(([id, a]) => r.yeniYer.get(id)?.bitis === a.bitis && r.yeniYer.get(id)?.baslangic === a.baslangic);
           r = yeni;
           if (ayni) break;
         }
+        // Ret yalnız oturan turda: ara turda öncülün yeri daha belli değildir.
+        if (r.sigmayan.length > 0) throw sigmayanlarReddi(b, r.sigmayan);
         return r;
       };
       // Motorsuz yazılan işin (parça ve kişi kuyruğu) yeri: motor makine işlerini kaydırdıysa yeniden bakılır.
       const motorsuzYerler = (r: ReturnType<typeof tur>) => r.yerlesen.filter(({ i, q }) => i.x.parca || q.kaynak.tur !== 'makine')
         .map(({ i, yer }) => `${String(i.is.id)}|${String(i.x.parca?.no ?? 0)}|${String(yer.baslangic)}`).sort().join(';');
       atlanan += kuyruklar.reduce((t, k) => t + k.isler.filter(atlandi).length, 0);
+      // Motor öncülü bu yazımda yazılı yerinden geç koyabilir (zaman bir dilim ilerledi, kuyruk yeniden dizildi). Çalışan bölünmüş işin
+      // başlamamış payı öncülün yazılı yerine göre yerleşmişti: motor sonrası yerine göre yeniden bakılır, önce kalan pay arkasına itilir. Döngünün
+      // içindedir: itilen payın ardılları da yeniden bakılır (4821). Pay oynadıysa true.
       const yazilanBas = yazilan;
-      const itilenBas = itilen.length;
+      let itilenBas = itilen.length;
+      const calisanPaylariIt = async (): Promise<boolean> => {
+        let oynadi = false;
+        if (calisanPaylari.size === 0) return oynadi;
+        const son = await s.yerlesimler(db, id);
+        const sonYerler = son.map((y) => yerOf(b, y));
+        for (const [isId, paylar] of calisanPaylari) {
+          const satir = son.find((y) => y.isEmriId === isId);
+          if (satir?.parcalar === undefined || satir.parcalar === null) continue;
+          const yeniParcalar: ParcaSatiri[] = [];
+          const konan: (Aralik & { kaynak: Kaynak })[] = [];
+          let degisti = false;
+          for (const p of satir.parcalar) {
+            const pay = paylar.find((x) => x.no === p.no && ayniKaynak(x.kaynak, p.kaynak));
+            const sinir = pay === undefined ? null : onculSinirlari(b, isId, sonYerler, p.kaynak).enErken;
+            if (pay === undefined || sinir === null || !sinirdanOnce(dk(b, p.baslangic), sinir)) { yeniParcalar.push(p); continue; }
+            const dolu: Aralik[] = [
+              ...isgal(plandakiler(b, sonYerler)).filter((y) => ayniKaynak(y.kaynak, p.kaynak) && y.isEmriId !== isId),
+              ...konan.filter((y) => ayniKaynak(y.kaynak, p.kaynak)),
+            ];
+            const y = uzayanBosluk(dolu, isTakvimi(b)(p.kaynak, isId), sinir, pay.sure, Number.NEGATIVE_INFINITY);
+            if (y === null) throw cakisma(`${kaynakMetni(b, p.kaynak)} için planlama ufkunda ${isMetni(b, isId)} parça ${String(p.no)} sığmıyor.`);
+            konan.push({ ...y, kaynak: p.kaynak });
+            yeniParcalar.push({ ...p, baslangic: tarih(b, y.baslangic), bitis: tarih(b, y.bitis) });
+            degisti = true;
+            const yeniAn = tarih(b, y.baslangic).toISOString();
+            const is = b.isler.get(isId)!;
+            const eski = itilen.find((x) => x.emirNo === is.emirNo && x.opNo === is.opNo && x.parca === p.no);
+            if (eski !== undefined) eski.yeni = yeniAn;
+            else itilen.splice(itilenBas++, 0, { emirNo: is.emirNo, opNo: is.opNo, parca: p.no, onizleme: new Date(pay.onizleme ?? p.baslangic).toISOString(), yeni: yeniAn });
+          }
+          if (!degisti) continue;
+          const yeniSatir: YerlesimSatiri = {
+            ...satir, baslangic: new Date(Math.min(...yeniParcalar.map((p) => p.baslangic.getTime()))),
+            bitis: new Date(Math.max(...yeniParcalar.map((p) => p.bitis.getTime()))), parcalar: yeniParcalar,
+          };
+          await yerYaz(db, b, id, yeniSatir);
+          yerler[hepsi.findIndex((y) => y.isEmriId === isId)] = yerOf(b, yeniSatir);
+          oynadi = true;
+        }
+        return oynadi;
+      };
       let sonuc = yakinsa(new Map());
+      let kesin = new Map<number, OnculYeri>();
+      // Son yazımda öncülünün sınırından önce kalan ilk motorsuz iş; makine işinin yeri motorun verdiğidir.
+      const onculIhlali = ({ yeniYer, yerlesen }: ReturnType<typeof tur>): KuyrukYazCevabi['yakinsamadi'] | null => {
+        const x = yerlesen.find(({ i, q, yer }) => (i.x.parca || q.kaynak.tur !== 'makine') && !hedefsizMi(i.is)
+          && sinirdanOnce(yer.baslangic, yazimSiniri(i.is, q.kaynak, (o) => kesin.get(o) ?? yeniYer.get(o) ?? yazilmayanYer(o)).enErken));
+        return x === undefined ? null : { emirNo: x.i.is.emirNo, opNo: x.i.is.opNo, parca: x.i.x.parca?.no ?? null };
+      };
       // Motordan sonra okunan satır yoksa bu turda yazılan satır kullanılır: motorun yerleştirdiği iş yazılmadan kalmasın (3803 N1).
       const sonYazim = new Map<number, Parameters<typeof s.yerlesimYaz>[2]>();
       // 3793 2a: motor makine işini (çalışan işin gerçek kalanı, sabit iş) kuyruk turundan geç koyabilir; motorsuz yazılan ardıl (kişi tezgâhı,
-      // parça) o zaman öncülünden önce kalır. Motorun yerleri kesin sayılıp turlar yeniden koşar, değişen motorsuz iş yeniden yazılır ve motor
-      // onun etrafında bir kez daha dizer. En çok üç yazım.
+      // parça) o zaman öncülünden önce kalır. Motorun yerleriyle turlar yeniden koşar, değişen motorsuz iş yeniden yazılır ve motor onun etrafında
+      // bir kez daha dizer. Üçüncü yazımdan sonra yalnız öncülünden önce kalan motorsuz iş varsa sürer (4821).
       for (let dongu = 0; ; dongu += 1) {
         yazilan = yazilanBas;
         itilen.length = itilenBas;
@@ -2455,75 +2551,49 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         const motorKuyrugu = kuyruklar.filter(({ q }) => q.kaynak.tur === 'makine').map(({ q, isler }) => ({
           makineId: q.kaynak.id, isler: isler.filter((i) => tasinacak.has(i.is.id) && !i.x.parca).map((i) => ({ isId: i.is.id, onizleme: i.x.onizleme ?? null })),
         })).filter((q) => q.isler.length > 0);
-        if (planMotoru === null || motorKuyrugu.length === 0) break;
-        const m = await sunucuMotoru(db, await baglamKur(db, k, id), id, motorKuyrugu);
-        if (m.yerlesmez.size > 0) await s.yerlesimleriSil(db, id, [...m.yerlesmez]);
-        idler.push(...m.yerlesmez);
-        const yazili = new Map((await s.yerlesimler(db, id)).map((y) => [y.isEmriId, y]));
-        for (const [isId, y] of m.yer) {
-          const onceki = yazili.get(isId) ?? sonYazim.get(isId);
-          if (onceki === undefined) throw cakisma(`${isMetni(b, isId)} motorun verdiği yere yazılamadı: taslakta satırı yok. Yeniden deneyin.`);
-          await yerYaz(db, b, id, { ...onceki, baslangic: y.baslangic, bitis: y.bitis });
+        kesin = new Map();
+        if (planMotoru !== null && motorKuyrugu.length > 0) {
+          const m = await sunucuMotoru(db, await baglamKur(db, k, id), id, motorKuyrugu);
+          if (m.yerlesmez.size > 0) await s.yerlesimleriSil(db, id, [...m.yerlesmez]);
+          idler.push(...m.yerlesmez);
+          const yazili = new Map((await s.yerlesimler(db, id)).map((y) => [y.isEmriId, y]));
+          for (const [isId, y] of m.yer) {
+            const onceki = yazili.get(isId) ?? sonYazim.get(isId);
+            if (onceki === undefined) throw cakisma(`${isMetni(b, isId)} motorun verdiği yere yazılamadı: taslakta satırı yok. Yeniden deneyin.`);
+            await yerYaz(db, b, id, { ...onceki, baslangic: y.baslangic, bitis: y.bitis });
+          }
+          motorFarki = m.fark;
+          yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(x.neden) }; });
+          for (const q of motorKuyrugu) {
+            for (const { isId } of q.isler) {
+              const y = m.yer.get(isId);
+              if (y !== undefined) kesin.set(isId, { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis), kaynak: { tur: 'makine', id: q.makineId } });
+            }
+          }
         }
-        motorFarki = m.fark;
-        yerlesmeyen = m.yerlesmeyen.map((x) => { const i = b.isler.get(x.isId)!; return { emirNo: i.emirNo, opNo: i.opNo, ...nedenAlanlari(x.neden) }; });
-        if (parcaNolari.size === 0 && !kisiKuyruklu) break;
-        const kaynagi = new Map(motorKuyrugu.flatMap((q) => q.isler.map((x) => [x.isId, q.makineId] as const)));
-        const kesin = new Map([...m.yer].flatMap(([isId, y]) => (kaynagi.has(isId)
-          ? [[isId, { baslangic: dk(b, y.baslangic), bitis: dk(b, y.bitis), kaynak: { tur: 'makine', id: kaynagi.get(isId)! } as Kaynak }] as const] : [])));
+        const payOynadi = await calisanPaylariIt();
+        if (!payOynadi && (kesin.size === 0 || (parcaNolari.size === 0 && !kisiKuyruklu))) break;
         const yeni = yakinsa(kesin);
-        if (motorsuzYerler(yeni) === motorsuzYerler(sonuc)) break;
-        // Üç yazımda oturmadıysa son yazım kalır; ardıl öncülünden önce kalabilir (sıra denetimi gösterir), cevap bunu söyler (3803 N2).
-        if (dongu >= 2) { yakinsamadi = true; break; }
+        if (!payOynadi && motorsuzYerler(yeni) === motorsuzYerler(sonuc)) break;
+        if (dongu >= 2) {
+          const kalan = onculIhlali(sonuc);
+          if (!payOynadi && kalan === null) break;
+          // Son yazım taslakta kalır, cevap takılan adımı söyler; plan onaya ve canlıya gitmez (3803 N2).
+          if (dongu >= zincir.gecis + 2) { yakinsamadi = kalan ?? undefined; break; }
+        }
         sonuc = yeni;
       }
+      itilen.push(...makineItilenleri(kesin, (x) => kesin.get(x) ?? sonuc.yeniYer.get(x) ?? yazilmayanYer(x)));
       // Motora girmeyen (kişi kuyruğu) hedefsiz iş de nedeniyle döner; motorun döndürdüğü yinelenmez.
       const bildirilen = new Set((yerlesmeyen ?? []).map((x) => `${x.emirNo}|${String(x.opNo)}`));
       const hedefsizler = sonuc.yerlesen.map(({ i }) => i.is).filter((is) => hedefsizMi(is) && !bildirilen.has(`${is.emirNo}|${String(is.opNo)}`));
       if (hedefsizler.length > 0) yerlesmeyen = [...yerlesmeyen ?? [], ...hedefsizler.map((is) => ({ emirNo: is.emirNo, opNo: is.opNo, ...nedenAlanlari(hedefYok(is.hedefiSifirlayanOp)) }))];
-      // Motor öncülü bu yazımda yazılı yerinden geç koyabilir (zaman bir dilim ilerledi, kuyruk yeniden dizildi). Çalışan bölünmüş işin
-      // başlamamış payı öncülün yazılı yerine göre yerleşmişti: motor sonrası yerine göre yeniden bakılır, önce kalan pay arkasına itilir.
-      if (calisanPaylari.size > 0) {
-        const son = await s.yerlesimler(db, id);
-        const sonYerler = son.map((y) => yerOf(b, y));
-        for (const [isId, paylar] of calisanPaylari) {
-          const satir = son.find((y) => y.isEmriId === isId);
-          if (satir?.parcalar === undefined || satir.parcalar === null) continue;
-          const yeniParcalar: ParcaSatiri[] = [];
-          const konan: (Aralik & { kaynak: Kaynak })[] = [];
-          let degisti = false;
-          for (const p of satir.parcalar) {
-            const pay = paylar.find((x) => x.no === p.no && ayniKaynak(x.kaynak, p.kaynak));
-            const sinir = pay === undefined ? null : onculSinirlari(b, isId, sonYerler, p.kaynak).enErken;
-            if (pay === undefined || sinir === null || !sinirdanOnce(dk(b, p.baslangic), sinir)) { yeniParcalar.push(p); continue; }
-            const dolu: Aralik[] = [
-              ...isgal(plandakiler(b, sonYerler)).filter((y) => ayniKaynak(y.kaynak, p.kaynak) && y.isEmriId !== isId),
-              ...konan.filter((y) => ayniKaynak(y.kaynak, p.kaynak)),
-            ];
-            const y = uzayanBosluk(dolu, isTakvimi(b)(p.kaynak, isId), sinir, pay.sure, Number.NEGATIVE_INFINITY);
-            if (y === null) throw cakisma(`${kaynakMetni(b, p.kaynak)} için planlama ufkunda ${isMetni(b, isId)} parça ${String(p.no)} sığmıyor.`);
-            konan.push({ ...y, kaynak: p.kaynak });
-            yeniParcalar.push({ ...p, baslangic: tarih(b, y.baslangic), bitis: tarih(b, y.bitis) });
-            degisti = true;
-            const yeniAn = tarih(b, y.baslangic).toISOString();
-            const is = b.isler.get(isId)!;
-            const eski = itilen.find((x) => x.emirNo === is.emirNo && x.opNo === is.opNo && x.parca === p.no);
-            if (eski !== undefined) eski.yeni = yeniAn;
-            else itilen.push({ emirNo: is.emirNo, opNo: is.opNo, parca: p.no, onizleme: new Date(pay.onizleme ?? p.baslangic).toISOString(), yeni: yeniAn });
-          }
-          if (!degisti) continue;
-          await yerYaz(db, b, id, {
-            ...satir, baslangic: new Date(Math.min(...yeniParcalar.map((p) => p.baslangic.getTime()))),
-            bitis: new Date(Math.max(...yeniParcalar.map((p) => p.bitis.getTime()))), parcalar: yeniParcalar,
-          });
-        }
-      }
       return { tur: 'sirala', ozet: `Reçete ve Rota kuyrukları yazıldı (${g.kuyruklar.length} kaynak, ${yazilan} iş)`, isEmriIdleri: [...new Set(idler)] };
     });
     taslak = { id: p.taslak!.id, surum: p.taslak!.surum };
   }
   if (taslak === null) throw dogrulama('Yazılacak kuyruk yok.', 'kuyruklar');
-  return { cevap: { taslak: taslak.id, canli: false, yazilan, atlanan, ...(motorFarki === undefined ? {} : { motorFarki }), ...(yerlesmeyen?.length ? { yerlesmeyen } : {}), ...(itilen.length > 0 ? { itilen } : {}), ...(yakinsamadi ? { yakinsamadi: true as const } : {}) }, ekMesai };
+  return { cevap: { taslak: taslak.id, canli: false, yazilan, atlanan, ...(motorFarki === undefined ? {} : { motorFarki }), ...(yerlesmeyen?.length ? { yerlesmeyen } : {}), ...(itilen.length > 0 ? { itilen } : {}), ...(yakinsamadi === undefined ? {} : { yakinsamadi }) }, ekMesai };
 }
 
 // 3734-2: çalışan bölünmüş işte yerinde kalan payların kaynakları: terminalin çalıştırdığı kaynak (yoksa iş emrinin kaynağı) ve sayımı olan

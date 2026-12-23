@@ -116,6 +116,17 @@ describe('onay sayfası: gönderme öncesi sıra denetimi (3669)', () => {
     expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
   });
 
+  it('4821: kayan adımlar bilgi olarak yazılır, iş istemez ve göndermeyi kapatmaz; ilk 5 ve "N tane daha", bölünmüş adım bir kez sayılır', async () => {
+    const satir = (opNo: number, parca: number | null) => ({ emirNo: 'ORN-E-1', opNo, parca, k: K2, onizleme: '2026-10-21T08:00:00.000Z', yeni: '2026-10-21T10:30:00.000Z' });
+    sunucu(veri({ itilen: [satir(20, null), satir(30, null), satir(40, 1), satir(40, 2), satir(50, null), satir(60, null), satir(70, null)] }));
+    sayfayiAc();
+    const metin = await screen.findByText(/6 adım Kokpit'teki saatinde öncülünden önce kalıyordu; canlıya alınınca öncülün arkasına itilir\. Bir şey yapmanız gerekmez\./, {}, { timeout: 5000 });
+    expect(within(metin).getAllByRole('listitem')).toHaveLength(5);
+    fireEvent.click(within(metin).getByRole('button', { name: '2 tane daha' }));
+    expect(within(metin).getAllByRole('listitem')).toHaveLength(7);
+    expect((await sayfaDugmesi()).hasAttribute('disabled')).toBe(false);
+  });
+
   it('önizleme alınamazsa gönderme kapalıdır, nedeni yazar; Yeniden dene yeniden sorar', async () => {
     const post = sunucu(new ApiHatasi(500, { kod: 'SUNUCU', mesaj: 'Sunucu hatası.' }));
     sayfayiAc();
@@ -272,7 +283,7 @@ describe('sıra denetimi yardımcıları', () => {
     expect(e).not.toContain('kilidi');
     expect(e).toContain('ORN-E-1 OP 70');
     expect(e).toContain(gunSaat(IHLAL.oncul!.bitis));
-    expect(careCumlesi(kilitsiz)).toContain('parçalarını');
+    expect(careCumlesi(kilitsiz)).not.toMatch(/parça|bölme/);
     expect(careCumlesi(kilitsiz, true)).toBe(`Öneri: OP 70'in parçalarını OP 60 canlıda bittikten sonraya, ${gunSaat(IHLAL.oncul!.bitis)} ve sonrasına taşıyın ya da bölmeyi kaldırın.`);
     expect(careCumlesi(kilitsiz, false)).not.toContain('bölme');
     expect(careCumlesi({ ...kilitsiz, oncul: null })).toContain('yeniden çözün');
