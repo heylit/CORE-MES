@@ -8,14 +8,14 @@ import { istekBoyutlari } from '#cekirdek/istek-olcumu.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { DepoCikisCevabi, DepoSevkCevabi, EmirsizFasonCevabi, FasonHurdaCevabi, KaliteDurumu, MalKabulCevabi } from '#paylasilan/sozlesme/stok.ts';
-import type { TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { BekleyenlerCevabi, TumIslerCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { kilitteBekleyenler, malKabulAlaniCiz } from '../../test-ortak.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { siparisKarsiligiCozucusuKaydet } from '../sevkiyat/disari.ts';
+import { alimYansit, siparisKarsiligiCozucusuKaydet } from '../sevkiyat/disari.ts';
 import { girisKontroluSatirlari, gonderiminSiparisKarsiligi, partiKaliteDurumuYap, partilerinRedGirisleri } from './disari.ts';
 import { acikNcrPartiCozucusuKaydet, bakiyeDegistir, hareket } from './servis.ts';
 import { hareketYaz } from './sorgular.ts';
@@ -459,11 +459,46 @@ describe('emirsiz fason gönderimi (gerçek PostgreSQL)', () => {
     tamam(await gonder(q, firmaId, 10, { siparisSatirId: tam }));
     assert.equal(await aday(tam), undefined);
     red(await istek('POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`alim:${String(tam)}`], tasima: 'biz' }), 409, /fasonda kayıtlı gönderimle/);
+    const yari = await siparis(firmaId, q.malzemeId, 10);
+    tamam(await gonder(await parca(4, { malzemeId: q.malzemeId }), firmaId, 4, { siparisSatirId: yari }));
+    tamam(await istek('POST', '/sevkiyat/tum-isler/serbest-birak', { anahtarlar: [`alim:${String(yari)}`], tasima: 'biz' }));
+    assert.equal(await tek('SELECT adet::int AS id FROM sevkiyat_bekleyen WHERE siparis_satiri_id = $1 AND kaynak = $2', [yari, 'alim']), 6, 'açılan kalem yalnız gönderimin kapsamadığı kadardır');
     const bilinmeyen = await siparis(firmaId, q.malzemeId, 10, 'kg');
     const r = await parca(5);
     tamam(await gonder(r, firmaId, 5, { siparisSatirId: bilinmeyen }));
     const s = await aday(bilinmeyen);
     assert.deepEqual([Number(s?.adet), s?.ilerleme], [10, 'Fasonda kayıtlı gönderim var'], 'dönüşüm yoksa aday gizlenmez');
+  });
+
+  test('T27 satın almanın açtığı alım kalemi gönderimle kapsanınca üç listede de yer almaz; hurda ve çıkışı geri alma onu döndürmez, gönderimden vazgeçilince döner', async () => {
+    for (const tasima of ['biz', 'firma'] as const) {
+      const firmaId = await firma();
+      const p = await parca();
+      const satir = await siparis(firmaId, p.malzemeId, 10);
+      const talepId = (await o().sahip.tek<{ id: string }>('SELECT talep_id AS id FROM satin_alma_siparis_satiri WHERE id = $1', [satir]))!.id;
+      await o().vt.tx((db) => alimYansit(db, { talepId, talepNo: 'ORN-T-4731', kisiId: yoneticiId, alimlar: [{ firmaId, istenenTarih: null, tasima }] }));
+      const alimId = await tek("SELECT id FROM sevkiyat_bekleyen WHERE talep_id = $1 AND kaynak = 'alim'", [talepId]);
+      const listelerde = async (): Promise<boolean[]> => [
+        tamam(await istek<BekleyenlerCevabi>('GET', '/sevkiyat/bekleyenler')).bekleyenler.some((x) => x.id === alimId),
+        tamam(await istek<DepoSevkCevabi>('GET', '/stok/depo-sevk')).satirlar.some((x) => x.kalemId === alimId),
+        (await tumIsler()).some((x) => x.anahtar === `kalem:${String(alimId)}`),
+      ];
+      const acikken = await listelerde();
+      assert.deepEqual(acikken, [tasima === 'biz', tasima === 'firma', true], tasima);
+      const g = tamam(await gonder(p, firmaId, 10, { siparisSatirId: satir, tasima }));
+      const yok = async (ne: string) => { assert.deepEqual(await listelerde(), [false, false, false], `${tasima}: ${ne}`); };
+      await yok('gönderim açık');
+      if (tasima === 'biz') { await isAc(g.kalemId, firmaId, true); tamam(await cikis(g.kalemId)); }
+      const h = tamam(await hurda(g.donusKalemId, 4));
+      await yok('4 parça firmada hurda');
+      tamam(await hurdaGeriAl(h.hareketId));
+      tamam(await geriAl(g.kalemId));
+      await yok('çıkış geri alındı');
+      if (tasima === 'firma') {
+        tamam(await istek('POST', `/sevkiyat/bekleyenler/${String(g.kalemId)}/kaldir`));
+        assert.deepEqual(await listelerde(), acikken, 'gönderimden vazgeçildi');
+      }
+    }
   });
 
   test('T15 T16 firmada hurda: neden ve yetki ister, kalandan düşer, geri alınınca döner; sipariş adayı hurdayı beklemez', async () => {
