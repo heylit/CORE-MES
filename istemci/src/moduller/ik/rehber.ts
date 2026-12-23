@@ -22,8 +22,9 @@ export const rehber: readonly SayfaRehberi[] = [
     yol: '/ik',
     ozet: 'İK ekibinin personel, izin, devam, bordro, performans, eğitim ve işe alım yönetimi.',
     nasil: [
-      'Sekmelerden bölüm seçin: Pano, Yapılacaklar, Personel, İzinler, Devam ve mesai, Bordro, Eğitim, Raporlar.',
-      'Yapılacaklar bekleyen İK işlerini toplar; oradan ilgili kayda geçin.',
+      'Altı alan vardır: Bugün, Çalışanlar, Zaman, Bordro, Gelişim, Yönetim; alanın sayfaları altındaki düğmelerdedir.',
+      'Bugün, bekleyen işi yerinde bitirir: izin, mesai ve kadro onayı, gelen belgeyi işaretleme.',
+      'Şimdi yapılmayacak işi satırdaki menüden "Ertele" ya da "Gizle"; ertelenenler aynı ekrandan geri alınır.',
     ],
     sinirlar: [
       'Her bölümün kendi yazma yetkisi vardır; yetki yoksa ekran salt okunur açılır.',

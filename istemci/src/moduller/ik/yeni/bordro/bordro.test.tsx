@@ -68,7 +68,7 @@ describe('P3 bordro ayı', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('geçen ayın bordro işi geçen ayı açar; bitmiş ayda uyarı yoktur', async () => {
-    ikAc('/ik/yapilacaklar');
+    ikAc('/ik');
     const is = (await screen.findByText('Eylül 2026 bordrosunu kesinleştirin')).closest('li') as HTMLElement;
     fireEvent.click(within(is).getByRole('button', { name: 'Bordroyu aç' }));
     expect(await screen.findByRole('table', { name: 'Eylül 2026 bordrosu' })).toBeTruthy();

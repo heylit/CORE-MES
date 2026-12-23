@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { IkIstasyonUyumsuzluklariCevabi } from '#paylasilan/sozlesme/ik.ts';
 import { useBildirim } from '../../../../ortak/arayuz/Bildirim.tsx';
 import { Dugme } from '../../../../ortak/arayuz/Dugme.tsx';
@@ -41,8 +42,12 @@ export function Calisan(o: IkEkranOzellikleri) {
   const { depo, yetki, kimlik, git } = o;
   const komut = useIkKomutu();
   const { bildir } = useBildirim();
-  const [sekme, sekmeYaz] = useState<CalisanSekmesi>('ozet');
-  const [sonKimlik, sonKimlikYaz] = useState(kimlik);
+  // Bölüm adrestedir: Bugün'deki iş kişinin doğru bölümünü açar, yenilenen sayfa yerinde kalır; başka kişinin adresi Özet'ten başlar.
+  const [sorgu, sorguYaz] = useSearchParams();
+  const sekme = SEKMELER.find((s) => s.anahtar === sorgu.get('bolum'))?.anahtar ?? 'ozet';
+  const sekmeYaz = (s: CalisanSekmesi) => {
+    sorguYaz((q) => { const y = new URLSearchParams(q); if (s === 'ozet') y.delete('bolum'); else y.set('bolum', s); return y; }, { replace: true });
+  };
   const [bolum, bolumYaz] = useState<PersonelBolumu | null>(null);
   const [izinAcik, izinAcikYaz] = useState(false);
   const [belgeAcik, belgeAcikYaz] = useState(false);
@@ -52,9 +57,6 @@ export function Calisan(o: IkEkranOzellikleri) {
   const uyumsuzluk = useQuery({
     queryKey: ['ik', 'yeni', 'istasyon-uyumsuzluklari'], queryFn: () => api.get<IkIstasyonUyumsuzluklariCevabi>('/ik/istasyon-uyumsuzluklari'),
   }).data?.uyumsuzluklar.find((u) => u.personel === kimlik);
-
-  // Başka kişiye geçilince Özet'ten başlanır (bugünkü davranış).
-  if (kimlik !== sonKimlik) { sonKimlikYaz(kimlik); sekmeYaz('ozet'); }
 
   const kayit = depo.al(kimlik);
   const p = kayit && kayit.kind === 'emp' ? kayit as Personel : null;
