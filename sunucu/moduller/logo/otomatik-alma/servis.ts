@@ -14,12 +14,11 @@ import { firmaLogoKodlari, logoCarisiOlanFirmalar } from '../../musteri-tedarikc
 import { kartlar } from '../logodan-alma.ts';
 
 // Firma eksiği iletisi (satış ve satın alma kuralları, eski kayıtlardaki metin dahil) bu parçayı taşır.
-const firmaYokMu = (n: string, cari: string): boolean => n.includes(`CORE'da yok (Logo cari ${cari})`);
 import type { KopruIstemcisi } from '../kopru.ts';
 import type { TxAcan } from '../servis.ts';
 import { BEKLEME_NEDENLERI } from '../servis.ts';
 import {
-  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, gecmisFisMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
+  CORE_A_AL_ILETILERI, DEGISEN_ILK_GERI_MS, LOGODA_YOK_ILETISI, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, OKUMA_ILK_TARIHI, degisenAfter, degisenImleci, OTOMATIK_ALMA_AYARI, elleTurReddi, firmaYokMu, gecmisFisMi, gecmisKayitMi, okumaBaslangici, olasiEslesmeReddi, otomatikAlmaDurumu,
   denemeSinirlari, SIPARISE_EKLE_ILETILERI, turSirasiGeldi, yenidenDenenirMi, aynaAciklamasi, aynaAramaKalibi, DURDURMAYAN_KALEM_EKSIKLERI, baslikIptali,
 } from './kurallar.ts';
 import type { LogoSatirDurumu } from './kurallar.ts';
@@ -155,7 +154,7 @@ export async function isaretlileriDegerlendir(vt: TxAcan, k: OtomatikAlmaTurKayd
   const ilkGun = tesisGunu(baslangic);
   for (const a of await vt.tx((db) => s.isaretlileriAl(db, k.tur))) {
     if (a.durum === 'alindi') await eksikleriTamamla(vt, k, a.id, kisiId, simdi);
-    else if (!gecmisFisMi(a.tarih, ilkGun)) await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
+    else if (!gecmisKayitMi(a, ilkGun)) await degerlendirVeAc(vt, k, a.id, kisiId, simdi);
   }
 }
 
@@ -263,7 +262,7 @@ export async function turuCalistir(vt: TxAcan, kopru: KopruIstemcisi, k: Otomati
   }
   const surekli = k.numaraAyir !== undefined;
   for (const a of await vt.tx((db) => s.alinmamislar(db, k.tur, { ilkGun, ...denemeSinirlari(simdi, surekli) }))) {
-    if (yenidenDegerlendirilen.has(a.id) || gecmisFisMi(a.tarih, ilkGun) || !yenidenDenenirMi(a, simdi, surekli)) continue;
+    if (yenidenDegerlendirilen.has(a.id) || gecmisKayitMi(a, ilkGun) || !yenidenDenenirMi(a, simdi, surekli)) continue;
     if (a.durum === 'hata' || k.yenidenOkunur?.(a) === true || k.icerikEski?.(a) === true) {
       try {
         const icerik = await k.icerikOku(kopru, a);
@@ -299,10 +298,10 @@ async function degisenleriIsle(
     for (const b of sayfa.basliklar) {
       const gecmis = gecmisFisMi(b.tarih, a.ilkGun);
       if (gecmis && k.gecmisAlinir !== true) continue;
-      const { id, alinmis } = await vt.tx(async (db) => {
+      const { id, numarali, alinmis } = await vt.tx(async (db) => {
         const satir = await s.degisenAynaSatiri(db, k.tur, b);
         if (satir !== null) await s.baslikGuncelle(db, satir.id, b);
-        return { id: satir?.id ?? null, alinmis: satir === null ? await s.alinmisAynaSatiri(db, k.tur, b) : null };
+        return { id: satir?.id ?? null, numarali: (satir?.ayrilanNo ?? null) !== null, alinmis: satir === null ? await s.alinmisAynaSatiri(db, k.tur, b) : null };
       });
       // 4635 (Risk 2): alınmış ya da bağlı fişte yalnız Logo durumu güncellenir; değerlendirme ve alma yeniden koşmaz.
       if (alinmis !== null) {
@@ -310,7 +309,7 @@ async function degisenleriIsle(
         await eksikleriTamamla(vt, k, alinmis.id, a.kisiId, a.simdi);
         continue;
       }
-      if (id === null || gecmis) continue;
+      if (id === null || (gecmis && !numarali)) continue;
       islenen.add(id);
       try {
         const icerik = await k.icerikOku(kopru, b);
@@ -362,12 +361,11 @@ export async function coreaAl(
   const k = kaydi(tur);
   if (k === undefined || k.gecmisAlinir !== true) throw cakisma(CORE_A_AL_ILETILERI.turYok);
   if (kopru === null) throw cakisma(CORE_A_AL_ILETILERI.kopruYok);
-  const acan = (await anahtarlar(db)).get(tur);
-  const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+  const ilkGun = await senkronIlkGunu(db, tur);
   const satir = await s.aynaSatiriBul(db, tur, logoKayitNo);
   if (satir === null) throw bulunamadi(CORE_A_AL_ILETILERI.yok);
   if (satir.coreNo !== null) throw cakisma(CORE_A_AL_ILETILERI.zatenAlindi(satir.coreNo));
-  if (ilkGun === null || !gecmisFisMi(satir.tarih, ilkGun)) throw cakisma(CORE_A_AL_ILETILERI.gecmisDegil);
+  if (ilkGun === null || !gecmisKayitMi(satir, ilkGun)) throw cakisma(CORE_A_AL_ILETILERI.gecmisDegil);
   const bag = await k.coreBagi(db, satir);
   if (bag !== null) {
     await s.bagliYaz(db, satir.id, bag, a.simdi);
@@ -508,6 +506,12 @@ export async function elleTurIste(
   return { sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' };
 }
 
+// Senkron anahtarının açıldığı tesis günü; kapalıysa null.
+export async function senkronIlkGunu(db: Db, tur: LogoOtomatikAlmaTuru): Promise<string | null> {
+  const acan = (await anahtarlar(db)).get(tur);
+  return acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+}
+
 // Fiyat yalnız fiyat görebilene; görmeyende net, para ve kalem fiyatları boş gider.
 function fiyatSuz({ cariAdi, net, paraBirimi, satirlar, ...x }: s.AlinamayanSatiri, fiyatGorur: boolean): LogoOtomatikAlmaCevabi['alinamayanlar'][number] {
   return {
@@ -522,8 +526,7 @@ export async function aynaListesi(
   db: Db, tur: LogoOtomatikAlmaTuru,
   a: { fiyatGorur: boolean; sayfa: number; sayfaBoyu: number; ara?: string; kume?: LogoAynaKumesi | '' },
 ): Promise<LogoAynaListesiCevabi> {
-  const acan = (await anahtarlar(db)).get(tur);
-  const ilkGun = acan?.acik !== true || acan.zaman == null ? null : tesisGunu(new Date(acan.zaman));
+  const ilkGun = await senkronIlkGunu(db, tur);
   const cariler = await s.alinamayanCariKodlari(db, tur);
   const bagli = cariler.length === 0 ? [] : [...(await logoCarisiOlanFirmalar(db, cariler)).keys()];
   const { satirlar, toplam, kumeler } = await s.alinamayanSayfasi(db, tur, {

@@ -51,7 +51,7 @@ const AYNA_KUMESI = `
     SELECT a.*,
            (a.cari_kodu IS NOT NULL AND upper(btrim(a.cari_kodu)) <> ALL($3::text[])) AS k_firma,
            EXISTS (SELECT 1 FROM jsonb_array_elements(a.satirlar) e WHERE e->>'eksik' IS NOT NULL AND NOT (e->>'eksik' = ANY($4::text[]))) AS k_kalem,
-           ($5::date IS NOT NULL AND a.tarih < $5::date) AS k_gecmis
+           ($5::date IS NOT NULL AND a.tarih < $5::date AND a.ayrilan_no IS NULL) AS k_gecmis
       FROM logo_ayna a
      WHERE a.tur = $1 AND a.durum NOT IN ('alindi', 'bagli')
        AND ($2::text IS NULL
@@ -230,7 +230,7 @@ export function alinmamislar(
             net::text AS net, para_birimi AS "paraBirimi", logo_durumu AS "logoDurumu", logo_degisme AS degisme, durum, nedenler, satirlar, ek,
             ilk_gorulme AS "ilkGorulme", son_deneme AS "sonDeneme", ayrilan_no AS "ayrilanNo", eksik_satir AS "eksikSatir", core_id AS "coreId"
        FROM logo_ayna
-      WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli', 'iptal') AND tarih >= $2::date AND son_deneme <= $3
+      WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli', 'iptal') AND (tarih >= $2::date OR ayrilan_no IS NOT NULL) AND son_deneme <= $3
         AND (ilk_gorulme >= $4 OR son_deneme <= $5::timestamptz)
       ORDER BY son_deneme, id LIMIT 500`,
     [tur, g.ilkGun, g.sonDeneme, g.ilkGorulme, g.seyrekDeneme],
@@ -265,10 +265,10 @@ export async function isaretliVarMi(db: Db): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM logo_ayna WHERE yeniden_bak LIMIT 1')) !== null;
 }
 // İşaret okunurken kalkar; değerlendirme sürerken yeniden işaretlenen belge sonraki uyanışta bir daha gelir.
-export function isaretlileriAl(db: Db, tur: LogoOtomatikAlmaTuru): Promise<{ id: number; tarih: string; durum: AynaKaydi['durum'] }[]> {
+export function isaretlileriAl(db: Db, tur: LogoOtomatikAlmaTuru): Promise<{ id: number; tarih: string; durum: AynaKaydi['durum']; ayrilanNo: string | null }[]> {
   return db.sorgu(
     `UPDATE logo_ayna SET yeniden_bak = false
-      WHERE id IN (SELECT id FROM logo_ayna WHERE yeniden_bak AND tur = $1 ORDER BY id LIMIT 200 FOR UPDATE) RETURNING id, tarih, durum`, [tur]);
+      WHERE id IN (SELECT id FROM logo_ayna WHERE yeniden_bak AND tur = $1 ORDER BY id LIMIT 200 FOR UPDATE) RETURNING id, tarih, durum, ayrilan_no AS "ayrilanNo"`, [tur]);
 }
 
 export async function aynaKaydi(db: Db, id: number): Promise<AynaKaydi | null> {
@@ -292,6 +292,39 @@ export async function aynaSatiriBul(db: Db, tur: LogoOtomatikAlmaTuru, logoKayit
       ORDER BY a.id DESC LIMIT 1`,
     [tur, logoKayitNo],
   );
+}
+
+// 4763 S2: sipariş listesinde görünen bekleyen belgeler, yeni tarih önce: senkron açıldıktan sonraki tarihli ya da numara ayrılmış olanlar.
+export interface BekleyenKaydi {
+  logoKayitNo: number; logoNo: string; tarih: string; cariKodu: string | null; cariAdi: string | null; net: string | null; paraBirimi: string | null;
+  logoDurumu: number | null; durum: LogoAlinamayanDurumu; nedenler: string[]; satirlar: LogoAynaKalemi[]; ayrilanNo: string | null; musteriSiparisNo: string | null;
+}
+const BEKLEYEN_SECIMI = `SELECT a.logo_kayit_no::float8 AS "logoKayitNo", a.logo_no AS "logoNo", a.tarih, a.cari_kodu AS "cariKodu",
+            COALESCE(a.cari_adi, a.ek->'icerik'->>'cariAdi') AS "cariAdi", a.net::text AS net, a.para_birimi AS "paraBirimi", a.logo_durumu AS "logoDurumu",
+            a.durum, a.nedenler, a.satirlar, a.ayrilan_no AS "ayrilanNo", a.ek->'icerik'->>'musteriSiparisNo' AS "musteriSiparisNo" FROM logo_ayna a`;
+export function bekleyenler(db: Db, tur: LogoOtomatikAlmaTuru, g: { kalip: string | null; ilkGun: string | null }): Promise<BekleyenKaydi[]> {
+  return db.sorgu<BekleyenKaydi>(
+    `${BEKLEYEN_SECIMI}
+      WHERE a.tur = $1 AND a.durum NOT IN ('alindi', 'bagli') AND (a.ayrilan_no IS NOT NULL OR a.tarih >= $3::date)
+        AND ($2::text IS NULL
+             OR ${ARANAN("concat_ws(' ', a.ayrilan_no, a.logo_no, a.cari_kodu, a.cari_adi, a.ek->'icerik'->>'cariAdi', a.ek->'icerik'->>'musteriSiparisNo')")}
+             OR EXISTS (SELECT 1 FROM jsonb_array_elements(a.satirlar) e WHERE ${ARANAN("concat_ws(' ', e->>'kod', e->>'ad')")}))
+      ORDER BY a.tarih DESC, a.logo_kayit_no DESC`, [tur, g.kalip, g.ilkGun]);
+}
+export function bekleyenBul(db: Db, id: number): Promise<BekleyenKaydi | null> {
+  return db.tek<BekleyenKaydi>(`${BEKLEYEN_SECIMI} WHERE a.id = $1`, [id]);
+}
+export async function senkronOncesiSayisi(db: Db, tur: LogoOtomatikAlmaTuru, ilkGun: string): Promise<number> {
+  return (await db.tek<{ n: number }>(
+    `SELECT count(*)::int AS n FROM logo_ayna WHERE tur = $1 AND durum NOT IN ('alindi', 'bagli') AND tarih < $2::date AND ayrilan_no IS NULL`, [tur, ilkGun]))?.n ?? 0;
+}
+// Açılmış ama Logo satırı eksik kalmış siparişler (core_id verilirse yalnız o).
+export function eksikliSiparisler(
+  db: Db, tur: LogoOtomatikAlmaTuru, coreId: number | null,
+): Promise<{ coreId: number; logoKayitNo: number; logoNo: string; paraBirimi: string | null; nedenler: string[]; satirlar: LogoAynaKalemi[] }[]> {
+  return db.sorgu(
+    `SELECT core_id AS "coreId", logo_kayit_no::float8 AS "logoKayitNo", logo_no AS "logoNo", para_birimi AS "paraBirimi", nedenler, satirlar
+       FROM logo_ayna WHERE tur = $1 AND durum = 'alindi' AND eksik_satir > 0 AND ($2::int IS NULL OR core_id = $2)`, [tur, coreId]);
 }
 
 // Yeniden okunan içerik: kalemler yenilenir, ek birleşir, içerikte Logo durumu geldiyse o da yazılır.
@@ -345,9 +378,9 @@ export async function degisenImleciYaz(db: Db, tur: LogoOtomatikAlmaTuru, degism
 }
 
 // Değişen Logo fişinin aynadaki satırı; alınmış ve bağlı satıra dokunulmaz (alınmış fiş yeniden alınmaz).
-export function degisenAynaSatiri(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<LogoBasligi, 'firma' | 'donem' | 'logoKayitNo'>): Promise<{ id: number } | null> {
-  return db.tek<{ id: number }>(
-    `SELECT id FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4 AND durum NOT IN ('alindi', 'bagli')`,
+export function degisenAynaSatiri(db: Db, tur: LogoOtomatikAlmaTuru, b: Pick<LogoBasligi, 'firma' | 'donem' | 'logoKayitNo'>): Promise<{ id: number; ayrilanNo: string | null } | null> {
+  return db.tek<{ id: number; ayrilanNo: string | null }>(
+    `SELECT id, ayrilan_no AS "ayrilanNo" FROM logo_ayna WHERE tur = $1 AND firma = $2 AND donem = $3 AND logo_kayit_no = $4 AND durum NOT IN ('alindi', 'bagli')`,
     [tur, b.firma, b.donem, b.logoKayitNo]);
 }
 

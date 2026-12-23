@@ -2,7 +2,7 @@ import type { LogodanAlmaKaydi, LogodanProjeKaydi } from '#paylasilan/sozlesme/l
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
 import { DOVIZ_FIYATI_ILETILERI, LOGO_DOVIZ_TURLERI, logoBirimFiyati } from './kurallar.ts';
 import { kalanMiktar } from './logodan-talep-alma-kurallari.ts';
-import { LOGO_SATIS_SEVK_EDILEBILIR, SATIS_SIPARISI_ILETILERI } from './otomatik-alma/kurallar.ts';
+import { LOGO_SATIS_ONERI, LOGO_SATIS_SEVK_EDILEBILIR, SATIS_SIPARISI_ILETILERI } from './otomatik-alma/kurallar.ts';
 import type { SatisSiparisiIcerigi, SatisSiparisiSatiri } from './satis-siparisi-sozlesmesi.ts';
 
 // 4174 (saf): Logo satış siparişinin CORE'a alınabilirliği. Eşleşme kartın kuralıdır: firma = firmanın Logo cari kodu, kalem = CORE kartının
@@ -284,7 +284,6 @@ export const EKSIKLI_ALMA_ILETILERI = {
   indirimVar: 'Logo\'da belge indirimi var; tutarları karşılaştırın.',
   yalnizBilgi: 'Siparişte malzeme satırı yok (yalnız hizmet ya da bilgi satırı).',
 } as const;
-const LOGO_SATIS_ONERI = 1;
 export interface EksikliSatir {
   logoKayitNo: number;
   sonuc: 'tam' | 'eksik' | 'bilgi' | 'alinmaz';

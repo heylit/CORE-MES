@@ -1,5 +1,6 @@
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati } from '../kurallar.ts';
 import type { LogoFiyatliSatir } from '../kurallar.ts';
 
@@ -87,6 +88,7 @@ export function okumaBaslangici(imlec: { sonRef: number; sonTamOkuma: Date | nul
 
 // 4422 D2 (SENKRON S2): satış siparişi. VARSAYIM (ölçülmedi, 4419 ile aynı): Logo sipariş STATUS 4 sevk edilebilir, 1 öneri.
 export const LOGO_SATIS_SEVK_EDILEBILIR = 4;
+export const LOGO_SATIS_ONERI = 1;
 export const SATIS_SIPARISI_ILETILERI = {
   oneri: 'Logo\'da öneri durumunda; sevk edilebilir yapılınca alınır.',
   numaraCoreda: 'Bu numara CORE\'da bir siparişin numarası: CORE\'un gönderdiği ama bağlanmamış fiş olabilir. Logo gönderimi sayfasında elle bağlayın.',
@@ -148,7 +150,29 @@ export function aynaAramaKalibi(ara: string): string | null {
   return m === '' ? null : `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
 }
 // Alınmayı durdurmayan kalem eksikleri (Logo'da sevk edilmiş ya da karşılanmış satır, teklifin kartsız kalemi): "Kalem eksik" kümesine girmez.
-export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur'];
+export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı'];
+const KART_EKSIKLERI: ReadonlySet<string> = new Set(['CORE\'da yok', 'CORE\'da pasif']);
+
+// 4763 S2 (saf): listedeki "Eksik" sütunu. Kalem sayıları ayna kalemlerinin eksik adlarından; hiçbir başlığa girmeyen eksik "diger" olur.
+export function belgeEksigi(
+  satirlar: readonly { eksik: string | null }[], b: { firma: boolean; termin: boolean; fiyat: number; bekler: boolean },
+): LogoEksigi {
+  const say = (uyar: (e: string) => boolean): number => satirlar.filter((k) => k.eksik !== null && uyar(k.eksik)).length;
+  const malzeme = say((e) => KART_EKSIKLERI.has(e));
+  const eklenecek = say((e) => e === SATIR_BEKLIYOR);
+  const satir = say((e) => !KART_EKSIKLERI.has(e) && e !== SATIR_BEKLIYOR && !DURDURMAYAN_KALEM_EKSIKLERI.includes(e));
+  const bulunan = malzeme + eklenecek + satir + b.fiyat > 0 || b.firma || b.termin;
+  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan };
+}
+
+// Bekleyen belgenin hali. Numara yalnız tamamlanınca sipariş olacak belgeye ayrılır; numarasız "salt" belgenin alınacak satırı yoktur.
+export function bekleyenHali(a: { durum: LogoAlinamayanDurumu; logoDurumu: number | null; ayrilanNo: string | null }): LogoBekleyenHali {
+  if (a.durum === 'iptal') return 'iptal';
+  if (a.durum === 'hata') return 'okunamadi';
+  if (a.durum === 'bekliyor') return 'cift-sayim';
+  if (a.ayrilanNo === null) return 'alinmaz';
+  return a.logoDurumu === LOGO_SATIS_ONERI ? 'oneri' : 'eksik';
+}
 
 // Logo'daki belge no elle yazılır (boşluk, küçük harf); CORE numaraları büyük harf ve boşluksuzdur. Karşılaştırma bu biçimde.
 export const coreNumarasi = (no: string): string => no.trim().toUpperCase();
@@ -228,6 +252,9 @@ export function logoTeklifiDegerlendir(
 // "CORE'a al" ile tek tek alır. Okumanın alt sınırı yalnız tarihtir: Logo yardımcısı açık dönemin dışını zaten vermez.
 export const OKUMA_ILK_TARIHI = '2000-01-01';
 export const gecmisFisMi = (tarih: string, ilkGun: string): boolean => tarih < ilkGun;
+// 4763: numara ayrılmış belge, anahtar sonradan kapatılıp yeniden açılsa da geçmiş sayılmaz; yoksa numarasıyla sonsuza dek beklerdi.
+export const gecmisKayitMi = (a: { tarih: string; ayrilanNo: string | null }, ilkGun: string): boolean => a.ayrilanNo === null && gecmisFisMi(a.tarih, ilkGun);
+export const firmaYokMu = (neden: string, cari: string): boolean => neden.includes(`CORE'da yok (Logo cari ${cari})`);
 export const CORE_A_AL_ILETILERI = {
   gecmis: 'Senkron açılmadan önceki tarihli; "CORE\'a al" ile alınır.',
   turYok: 'Bu belge türü Logo\'dan elle alınamıyor.',

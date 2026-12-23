@@ -86,6 +86,49 @@ export async function siparisSay(db: Db, s: SiparisSuzgeci): Promise<number> {
   return satir?.toplam ?? 0;
 }
 
+// 4763 S2: gerçek siparişler ile henüz sipariş olmamış Logo belgeleri tek sıralama ve sayfada. Anahtar siparişte kimlik, Logo belgesinde
+// eksi Logo kayıt numarasıdır. Belgeler çağırandan süzülmüş gelir; termini yoktur, termin sıralamasında iki yönde de sondadır.
+export interface BirlesikKaynak {
+  suzgec: SiparisSuzgeci;
+  // null: bütün siparişler; dizi: yalnız Logo satırı eksik olanlar ile Logo'dan alınıp fiyatı girilmemiş taslaklar.
+  eksikliler: readonly number[] | null;
+  siparislerDahil: boolean;
+  belgeler: readonly { logoKayitNo: number; no: string; tarih: string }[];
+}
+// Logo'dan alınmış taslağın fiyatı okunamayan kalemi.
+const LOGODAN_FIYATSIZ = `s.durum = 'taslak' AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.tur = 'siparis' AND g.siparis_id = s.id AND g.logodan_alindi)
+  AND EXISTS (SELECT 1 FROM siparisler_siparis_satiri f WHERE f.siparis_id = s.id AND f.birim_fiyat IS NULL)`;
+const BIRLESIK = `WITH b AS (
+  SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin FROM siparisler_siparis s ${KOSUL}
+     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}))
+  UNION ALL
+  SELECT -x."logoKayitNo", x.no, x.tarih, NULL::date FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date)
+)`;
+const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
+  sutunlar: { no: 'b.no', siparisTarihi: 'b.siparis_tarihi', termin: 'b.termin IS NULL, b.termin' },
+  ikincil: 'b.anahtar',
+  varsayilan: { sutun: 'b.siparis_tarihi', yon: 'azalan' },
+};
+const birlesikParametreleri = (k: BirlesikKaynak): unknown[] =>
+  [...kosulParametreleri(k.suzgec), k.siparislerDahil, k.eksikliler === null ? null : [...k.eksikliler], JSON.stringify(k.belgeler)];
+export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
+  return (await db.tek<{ n: number }>(`${BIRLESIK} SELECT count(*)::int AS n FROM b`, birlesikParametreleri(k)))?.n ?? 0;
+}
+export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<number[]> {
+  return (await db.sorgu<{ anahtar: number }>(
+    `${BIRLESIK} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama)} LIMIT $10 OFFSET $11`,
+    [...birlesikParametreleri(k), dilim.sinir, dilim.atla],
+  )).map((r) => r.anahtar);
+}
+export function siparislerKimlikle(db: Db, idler: readonly number[]): Promise<SiparisSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<SiparisSatiri>(`${SECIM} WHERE s.id = ANY($1::int[])`, [idler]);
+}
+export async function logodanAlinanlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  return new Set((await db.sorgu<{ id: number }>(
+    "SELECT DISTINCT siparis_id AS id FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND logodan_alindi AND siparis_id = ANY($1::int[])", [idler])).map((r) => r.id));
+}
+
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, dilim: Dilim): Promise<SiparisSatiri[]> {
   return db.sorgu<SiparisSatiri>(
     `${SECIM} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama)} LIMIT $7 OFFSET $8`,
