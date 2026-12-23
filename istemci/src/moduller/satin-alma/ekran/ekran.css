@@ -200,3 +200,8 @@
 /* 4661: kesilen Tedarikçi hücresinde "Firma kayıtlı değil" rozeti "…" ile yarım kalmaz, alt satıra kırılır. */
 .sa-sp-kayitsiz { white-space: normal; }
 .sa-sp-kayitsiz .tc-rozet { white-space: normal; max-inline-size: 100%; }
+/* 4763: dar ekranda sipariş satırı karttır, Eksik düğmesi satırın tamamını kullanır (tablo kalan listelerde sözcük kadar daralır). */
+@media (max-width: 767px) {
+  .sa-ekran-siparisler .tc-ayna-eksik-dugme.tc-dugme { inline-size: auto; }
+  .sa-ekran-siparisler .tc-ayna-eksik-dugme.tc-dugme svg { display: inline-block; }
+}

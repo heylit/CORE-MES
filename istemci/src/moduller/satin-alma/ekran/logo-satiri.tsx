@@ -6,7 +6,7 @@ import { BEKLEYEN_HALI, KalemKarti, aynaParaMetni, eksikOzeti } from '../../logo
 import type { HazirBelge } from '../merkez/belge-pdf.ts';
 import { siparisEmriAyari, siparisEmriHTML } from '../merkez/siparis-emri.ts';
 import { S, settings, yenile } from '../merkez/store.ts';
-import { fmtDate, norm, parseNum } from '../merkez/util.ts';
+import { fmtDate, norm } from '../merkez/util.ts';
 
 // 4763: henüz sipariş olmamış Logo belgesinin Siparişler listesindeki satırı. Talebi ve sipariş kimliği yoktur; kalem satırında yalnız
 // `logoKalemi` hücreleri dolar.
@@ -75,6 +75,8 @@ export const logoSuzgecMetni = (anahtar: string, b: LogoSatiri): string => (anah
 
 // Belgenin kâğıdı: bilinmeyen (ödeme, KDV, Logo'da yoksa termin) boş basılır, uydurulmaz. Numarası CORE siparişi sayılmasın diye sunucu
 // PDF'i yoktur; "EKSİK BELGE" ibaresiyle tarayıcıda basılır.
+// Sunucunun ondalık metni noktalıdır; elle girişi okuyan parseNum "12.375"i on iki bin sayar.
+const sayiya = (m: string | null): number | null => (m === null ? null : Number(m));
 export function logoBelgesininEmri(b: LogoBekleyenBelge, logo: string | null): HazirBelge {
   const f = S.istekFormu;
   const ayar = siparisEmriAyari(f?.icerik);
@@ -86,7 +88,7 @@ export function logoBelgesininEmri(b: LogoBekleyenBelge, logo: string | null): H
       veren: { kurum: f?.kurum.unvan || settings().company || '', birim: 'Satın Alma', hazirlayan: '', eposta: f?.kurum.eposta ?? '' },
       odeme: '', paraBirimi: b.paraBirimi ?? '', teslimYeri: '', not: `Logo no: ${b.logoNo}`,
       kalemler: b.kalemler.map((k) => ({
-        ad: k.ad ?? k.kod ?? 'Adı okunamadı', kod: k.kod ?? '', ek: k.eksik === null ? [] : [k.eksik], miktar: parseNum(k.miktar), birim: k.birim ?? '', net: parseNum(k.birimFiyat), teslim: '',
+        ad: k.ad ?? k.kod ?? 'Adı okunamadı', kod: k.kod ?? '', ek: k.eksik === null ? [] : [k.eksik], miktar: sayiya(k.miktar), birim: k.birim ?? '', net: sayiya(k.birimFiyat), teslim: '',
       })),
       nakliye: null, kdvOrani: null, onaylayan: null, eksik: eksikOzeti(b.eksik) ?? BEKLEYEN_HALI[b.hal].metin,
     }, ayar, logo),

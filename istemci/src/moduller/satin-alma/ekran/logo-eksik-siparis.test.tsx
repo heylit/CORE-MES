@@ -187,12 +187,16 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
   });
 
   it('PDF "EKSİK BELGE" ibaresi taşır ve e-posta düğmesi yoktur; satırı kalan siparişte de ibare vardır, tam siparişte yoktur', async () => {
+    bekleyenler = { ...BEKLEYENLER, belgeler: [{ ...BELGE, kalemler: [{ ...kalem('ORN-K-1', 'CORE\'da yok'), miktar: '12.375' }] }] };
     ac('liste', '/satin-alma/siparisler', ['satin-alma.oku', 'satin-alma.fiyat-oku']);
     fireEvent.click(await screen.findByRole('button', { name: 'ORN-SA-0070 eksik belge PDF' }));
     const p = within(await screen.findByRole('dialog', { name: 'Satınalma Sipariş Emri' }));
     expect(p.getByText('EKSİK BELGE · SATINALMA SİPARİŞ EMRİ')).toBeTruthy();
     expect(p.getByText('EKSİK BELGE: Logo\'dan eksik geldi (1 malzeme, firma), tedarikçiye gönderilmez.')).toBeTruthy();
     expect(p.queryByRole('button', { name: 'E-posta' })).toBeNull();
+    // Üç ondalıklı miktar binlik sayılmaz: 12,375 x 10 = 123,75.
+    expect(p.getByText('12,375')).toBeTruthy();
+    expect(p.getAllByText('123,75').length).toBeGreaterThan(0);
     fireEvent.click(p.getAllByRole('button', { name: 'Kapat' })[0]!);
     fireEvent.click(screen.getByRole('button', { name: 'ORN-SP-2 sipariş emri PDF' }));
     expect(await screen.findByText(/EKSİK BELGE: Logo'dan eksik geldi \(2 satır\)/)).toBeTruthy();

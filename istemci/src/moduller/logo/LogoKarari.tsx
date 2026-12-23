@@ -55,7 +55,7 @@ export function LogoFarkUyarisi({ tur, siparisId, fark, kapali, tazele }: {
       <Bant ton={kapali ? 'bilgi' : 'uyari'} rol="note" baslik={`Logo ${fark.logoNo}: sipariş açıldıktan sonra Logo'da değişti`}
         eylem={yazar ? <Dugme simge="check" yukleniyor={goruldu.isPending} onClick={() => { goruldu.mutate(); }}>Gördüm</Dugme> : undefined}>
         {fark.iptal !== null && <p><b>{fark.iptal}</b></p>}
-        <p>CORE siparişi kendiliğinden değiştirilmedi. Gerekeni siparişte siz düzeltin; "Gördüm" yalnız bu uyarıyı kapatır.</p>
+        <p>CORE siparişi kendiliğinden değiştirilmedi.{yazar && ' Gerekeni siparişte siz düzeltin; "Gördüm" yalnız bu uyarıyı kapatır.'}</p>
       </Bant>
       {fark.farklar.length > 0 && (
         <div className="tc-ayna-kaydir">

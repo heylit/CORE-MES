@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AcilisCevabi, Talep } from '#paylasilan/sozlesme/satin-alma.ts';
 // Uygulamadaki yükleme sırası: store önce (store ile taşıyıcı birbirini döngüsel ithal eder).
-import { S, V, persistUndoable, UNDO } from './store.ts';
+import { S, V, persistUndoable, scheduleRender, UNDO } from './store.ts';
 import { openModal, toast } from './ui.ts';
 import { YENILEME_MS, acilisOku, ayrintidanDon, hedefAdres, merkezAc, merkezAdresi, merkeziBagla, sayfaYolu } from './bagla.ts';
 import { go } from './ui.ts';
@@ -164,6 +164,25 @@ describe('Merkez bağlama', () => {
     expect(kok.querySelector('#sa-ekran')?.textContent).toContain('ST-2026-001');
     expect(kok.querySelector('#main .sa-adim-govde')).toBeNull();
     kapat();
+  });
+
+  it('4763: Logo belgesinin adresi (?logo=) yenilemede ve merkezin çiziminde korunur; başka adres listeye düzeltilir', async () => {
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, acilis([talep(ILK, 'ST-2026-001')]))));
+    for (const [adres, beklenen] of [['/satin-alma/siparisler?logo=701', []], ['/satin-alma/siparisler?baska=1', ['/satin-alma/siparisler']]] as const) {
+      window.history.replaceState(null, '', adres);
+      S.requests = {};
+      const kok = document.createElement('div');
+      document.body.append(kok);
+      const gidilen: string[] = [];
+      const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'orders', yol: '/satin-alma/siparisler', git: (y) => { gidilen.push(y); } });
+      await vi.waitFor(() => expect(Object.keys(S.requests)).toEqual([ILK]));
+      scheduleRender();
+      await new Promise((r) => { setTimeout(r, 50); });
+      expect([...new Set(gidilen)]).toEqual(beklenen);
+      kapat();
+    }
+    window.history.replaceState(null, '', '/');
   });
 
   // 2412: talep ayrıntısı adreste durur; tarayıcının geri tuşu listeye döner, ileri tuşu ve yenileme ayrıntıyı yeniden açar.

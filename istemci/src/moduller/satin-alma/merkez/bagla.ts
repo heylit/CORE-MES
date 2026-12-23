@@ -136,6 +136,8 @@ function kancalariKur(): void {
     const y = hedefAdres(V.page, V.id, etkin.rol, etkin.yol, V.siparis);
     const simdi = simdikiAdres();
     if (y === null || y === simdi) return;
+    // 4763: henüz sipariş olmamış Logo belgesinin sayfası (?logo=) Siparişler'in altındadır; merkezin çizimi onu listeye döndürmez.
+    if (V.page === "orders" && window.location.pathname === y && new URLSearchParams(window.location.search).has("logo")) return;
     const oncekiTalep = new URLSearchParams(window.location.search).get("talep");
     // Sipariş penceresi adresten açıldıysa adres listeninkine döner; geri tuşu pencereyi yeniden açmaz.
     const ayniTalep = (V.page === "request" && oncekiTalep === V.id) || (oncekiTalep !== null && SIPARIS_PENCERESI.talepId === oncekiTalep);
