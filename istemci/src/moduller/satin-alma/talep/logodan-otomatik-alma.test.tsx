@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { Talebim, TaleplerimCevabi, TalepSureci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { LogoBekleyenBelge, LogoBekleyenlerCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { TaleplerimSayfasi } from './TaleplerimSayfasi.tsx';
 
@@ -22,6 +23,14 @@ const SERIT: LogoOtomatikAlmaCevabi = {
   }],
   sonAlinanlar: [{ logoNo: 'ORN-LT-1', coreId: 41, coreNo: 'ORN-ST-2', zaman: '2026-12-12T09:00:00.000+03:00' }],
 };
+const EKSIK: LogoBekleyenBelge['eksik'] = { malzeme: 1, satir: 0, eklenecek: 0, fiyat: 0, firma: false, termin: false, diger: false, logodaDegisti: false };
+const BEKLEYENLER: LogoBekleyenlerCevabi = {
+  belgeler: [{
+    logoKayitNo: 502, no: 'ORN-ST-7', logoNo: 'ORN-LT-2', tarih: '2026-11-28', termin: null, hal: 'eksik', eksik: EKSIK, nedenler: ['ORN neden'], cariKodu: null, cariAdi: null,
+    coreFirma: null, musteriSiparisNo: null, net: null, paraBirimi: null, kalemler: [],
+  }],
+  senkronOncesi: 0, eksikler: [],
+};
 const SATIN_ALMA = ['satin-alma.oku', 'satin-alma.yaz', 'satin-alma.talep-ac'];
 
 const adresler: string[] = [];
@@ -31,7 +40,7 @@ function ciz(adres: string, islemler: readonly string[]) {
   vi.stubGlobal('fetch', vi.fn(async (yol: string) => {
     istenen.push(yol);
     if (yol.startsWith('/api/satin-alma-taleplerim?')) return json({ talepler: [talep(1), talep(2)], toplam: 2 } satisfies TaleplerimCevabi);
-    if (yol.startsWith('/api/logo/ayna/liste?tur=satin-alma-talebi')) return json({ satirlar: SERIT.alinamayanlar.map((a) => ({ ...a, gecmis: false })), toplam: 1, sayfa: 1, sayfaBoyu: 25 });
+    if (yol === '/api/logo/ayna/satin-alma-talebi/bekleyenler') return json(BEKLEYENLER);
     if (yol === '/api/logo/ayna?tur=satin-alma-talebi') return json(SERIT);
     if (yol === '/api/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
     if (yol.endsWith('/surec')) return json({ talepId: talep(2).id, satinAlmaGorur: true, fiyatGorur: false, teklifler: null, siparisler: [], gecmis: [] } satisfies TalepSureci);
@@ -48,18 +57,15 @@ describe('4419 S3 Talepler: Logo senkronu düğmesi', () => {
   it('satın almaya düğme ve penceresi: taslak talep açıldığı, alınamayan nedeni ve son alınana numarayla bağlantı', async () => {
     ciz('/satin-alma/talepler', SATIN_ALMA);
     fireEvent.click(await screen.findByRole('button', { name: /^Logo senkronu:/ }));
-    expect(await screen.findByText(/Logo senkronu açık · son tur .* · bugün 1 alındı · 1 salt okunur/)).toBeTruthy();
+    expect(await screen.findByText(/Logo senkronu açık · son tur .* · bugün 1 alındı · 1 bekliyor/)).toBeTruthy();
     expect(screen.getByText(/ORN Kişi adına taslak talep açılır/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-ST-2' }).getAttribute('href')).toBe('/satin-alma/talepler?talepNo=ORN-ST-2');
-    // 4515: alınamayanlar pencerede dökülmez; "Tabloda göster" listenin "Logo'da eksik" sekmesini açar.
-    expect(screen.queryByRole('table', { name: 'Logo\'dan alınamayan talepler' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tabloda göster (1)' }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: "Logo'da eksik (1)" }).getAttribute('aria-selected')).toBe('true'));
-    const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan talepler/ });
-    expect(await within(tablo).findByText(/ORN-YOK-1/)).toBeTruthy();
-    // Talepte cari ve tutar yok: tedarikçi ve tutar sütunu çizilmez.
-    expect(within(tablo).queryByRole('columnheader', { name: 'Tedarikçi' })).toBeNull();
-    expect(within(tablo).queryByRole('columnheader', { name: 'Tutar' })).toBeNull();
+    expect(screen.getByText(/kendiliğinden talep olur/)).toBeTruthy();
+    // 4763: bekleyenler pencerede dökülmez; düğme listede eksiği olanları süzer.
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiği olanları göster' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Eksiği olanlar 1' }).getAttribute('aria-pressed')).toBe('true'));
+    expect(within(await screen.findByRole('table', { name: 'Talepler' })).getByText('ORN-ST-7')).toBeTruthy();
+    expect(screen.queryByText('ORN-ST-1')).toBeNull();
   });
 
   it('yalnız talep açana düğme çizilmez, ayna sorulmaz', async () => {
@@ -96,6 +102,7 @@ describe('4458 Talepler: Logo\'dan yenile', () => {
         return json({ sonuc: 'tamam', ileti: 'Logo\'dan birkaç saniye içinde okunacak.' });
       }
       if (yol.startsWith('/api/satin-alma-taleplerim?')) return json({ talepler: [talep(1)], toplam: 1 } satisfies TaleplerimCevabi);
+      if (yol === '/api/logo/ayna/satin-alma-talebi/bekleyenler') return json(BEKLEYENLER);
       if (yol === '/api/logo/ayna?tur=satin-alma-talebi') return json(serit);
       if (yol === '/api/satin-alma-on-talepleri') return json({ onTalepler: [], yoksayilanlar: [] });
       return json({ acik: false });

@@ -22,6 +22,7 @@ import { usePaneldenGit } from './panelden-git.ts';
 import { LotSecenekleri } from './LotSecenekleri.tsx';
 import { KartEkrani, useGuncelOkutma } from './KartEkrani.tsx';
 import { kartEkraniMi, terminalAdresi, type KartEkranCevabi } from './kart-ekrani-kurallar.ts';
+import { lotunSatiri } from './okut-akisi.ts';
 
 // 4348 A4: refakat kartının başlığı kâğıttaki gibi parçadır (hammadde değil); altında kartın etiketi ve adedi, hammadde ve lot.
 // Emir okunamazsa ve iptal kartta (emir istenmez, 3155) başlık kartın etiketidir.
@@ -107,7 +108,8 @@ function DepoSepetineEkle({ c }: { c: Extract<KodCozCevabi, { tur: 'malzeme' | '
       {acik && (
         <SepeteEklePenceresi malzemeId={c.ozet.id} ad={ad} bakiyeler={c.bakiyeler} otomatikYok={c.tur === 'lot'} kapat={() => setAcik(false)}
           eklendi={(s, g) => {
-            const st = s.satirlar.find((x) => x.malzemeId === g.malzemeId && x.kaynakKonumId === (g.kaynakKonumId ?? null) && (c.tur !== 'lot' || x.partiId === (g.partiId ?? null)));
+            const lot = { malzemeId: g.malzemeId, konumId: g.kaynakKonumId ?? null };
+            const st = c.tur === 'lot' ? lotunSatiri(s.satirlar, { ...lot, partiId: g.partiId ?? null }) : s.satirlar.find((x) => x.malzemeId === lot.malzemeId && x.kaynakKonumId === lot.konumId);
             if (!st) return;
             const onceki = Number(st.miktar) - Number(g.miktar);
             setSon({ satirId: st.id, onceki: onceki > 0 ? String(Math.round(onceki * 1000) / 1000) : null, metin: `${ad} × ${miktarMetni(g.miktar)} sepete eklendi` });

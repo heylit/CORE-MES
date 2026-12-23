@@ -47,6 +47,7 @@
 .sa-sp-kod > *, .sa-sp-nowrap { white-space: nowrap; }
 /* 4419: Logo'dan alınan siparişin kaynağı sipariş no altında; bilgi rengi, kalın. */
 .sa-ekran-govde > .sa-sp-kaynak { color: var(--done); font-weight: 700; }
+.sa-ekran-govde > .sa-sp-logo-no { color: var(--sa-muted); }
 .sa-sp-logo-hata { align-items: flex-start; }
 /* 4441: PDF sütununda Sipariş Emri ve e-posta düğmeleri yan yana. */
 .sa-sp-belge { display: inline-flex; gap: var(--b-1); }
@@ -199,3 +200,8 @@
 /* 4661: kesilen Tedarikçi hücresinde "Firma kayıtlı değil" rozeti "…" ile yarım kalmaz, alt satıra kırılır. */
 .sa-sp-kayitsiz { white-space: normal; }
 .sa-sp-kayitsiz .tc-rozet { white-space: normal; max-inline-size: 100%; }
+/* 4763: dar ekranda sipariş satırı karttır, Eksik düğmesi satırın tamamını kullanır (tablo kalan listelerde sözcük kadar daralır). */
+@media (max-width: 767px) {
+  .sa-ekran-siparisler .tc-ayna-eksik-dugme.tc-dugme { inline-size: auto; }
+  .sa-ekran-siparisler .tc-ayna-eksik-dugme.tc-dugme svg { display: inline-block; }
+}

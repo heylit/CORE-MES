@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogoAynaListesiCevabi, LogoOtomatikAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { LogoBekleyenlerCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
@@ -44,8 +45,9 @@ const GECMIS = {
   ...serit.alinamayanlar[0]!, logoKayitNo: 380, logoNo: 'ORN-SA-G', tarih: '2026-10-20', nedenler: ['Senkron açılmadan önceki tarihli; "CORE\'a al" ile alınır.'],
   satirlar: [{ kod: 'ORN-MLZ-001', ad: 'ORN mil', miktar: '6', birim: 'adet', birimFiyat: '100', tutar: '600', eksik: null }], gecmis: true, icerikVar: true,
 };
-const liste: LogoAynaListesiCevabi = { satirlar: [...serit.alinamayanlar.map((a) => ({ ...a, gecmis: false })), GECMIS], toplam: 2, sayfa: 1, sayfaBoyu: 25 };
+const liste: LogoAynaListesiCevabi = { satirlar: [GECMIS], toplam: 1, sayfa: 1, sayfaBoyu: 25 };
 
+const BEKLEYENLER_YOLU = '/api/logo/ayna/satin-alma-siparisi/bekleyenler';
 const adresler: string[] = [];
 function Adres() { adresler.push(useLocation().search); return null; }
 function ciz(adres: string, islemler: readonly string[] = ['satin-alma.oku', 'satin-alma.yaz'], seritli = true) {
@@ -55,7 +57,7 @@ function ciz(adres: string, islemler: readonly string[] = ['satin-alma.oku', 'sa
   return render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter initialEntries={[adres]}><Siparisler /><Adres /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
 }
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn(async (yol: string) => new Response(JSON.stringify(yol.startsWith('/api/logo/ayna/liste?tur=satin-alma-siparisi') ? liste : yol.startsWith('/api/logo/ayna?tur=satin-alma-siparisi') ? serit : {}), { status: 200 })));
+  vi.stubGlobal('fetch', vi.fn(async (yol: string) => new Response(JSON.stringify(yol === BEKLEYENLER_YOLU ? { belgeler: [], senkronOncesi: 1, eksikler: [] } satisfies LogoBekleyenlerCevabi : yol.startsWith('/api/logo/ayna/liste?tur=satin-alma-siparisi') ? liste : yol.startsWith('/api/logo/ayna?tur=satin-alma-siparisi') ? serit : {}), { status: 200 })));
   document.body.innerHTML = '<main id="main"></main>';
   gidilen.length = 0;
   adresler.length = 0;
@@ -69,7 +71,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); tabloTercihleriniSifirla(); localStorage.clear(); });
 
 describe('4419 S1 Siparişler: Logo senkronu düğmesi', () => {
-  it('düğme penceresi satın alma siparişinin onaysız açıldığını ve son alınana talebi açan bağlantıyı gösterir; alınamayan "Logo\'da eksik" sekmesinde', async () => {
+  it('düğme penceresi satın alma siparişinin onaysız açıldığını ve son alınana talebi açan bağlantıyı gösterir; alınamayanlar listenin "Eksiği olanlar" süzgecinde', async () => {
     ciz('/satin-alma/siparisler');
     // 4515 D6b: Logo durumu ve yenile tek kutu; "Logo'da ara" kalktı.
     expect(screen.getByRole('group', { name: 'Logo senkronu ve yenile' })).toBeTruthy();
@@ -78,34 +80,32 @@ describe('4419 S1 Siparişler: Logo senkronu düğmesi', () => {
     expect(within(screen.getByRole('dialog', { name: 'Logo senkronu' })).getByRole('status').textContent).toContain('Logo senkronu açık');
     expect(screen.getByText(/ORN Kişi adına onaysız sipariş olarak açılır/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ORN-SP-2' }).getAttribute('href')).toBe('/satin-alma/siparisler?siparis=12');
-    // Alınamayanlar pencerede dökülmez; "Tabloda göster" listenin "Logo'da eksik" sekmesini açar. Satın alma siparişinde "CORE'a al" yok.
-    expect(screen.queryByRole('table', { name: 'Logo\'dan alınamayan siparişler' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Tabloda göster (1)' }));
-    await waitFor(() => expect(screen.getByRole('tab', { name: "Logo'da eksik (1)" }).getAttribute('aria-selected')).toBe('true'));
-    const tablo = await screen.findByRole('table', { name: /CORE'a alınamayan siparişler/ });
-    expect(await within(tablo).findByText(/teslim tarihi yok/)).toBeTruthy();
-    // Senkron sonrası fişte "CORE'a al" yoktur (kendiliğinden alınır); 4540: geçmiş sipariş "CORE'a al" ile alınır, not bunu söyler.
-    const satir = (no: string) => within(tablo).getAllByRole('row').find((r) => r.textContent.includes(no))!;
-    expect(within(satir('ORN-SA-5')).queryByRole('button', { name: "Siparişi CORE'a al" })).toBeNull();
-    expect(within(satir('ORN-SA-G')).getByRole('button', { name: "Siparişi CORE'a al" })).toBeTruthy();
-    expect(screen.getByText(/CORE'a alınamayan siparişler; sayılara/).textContent).toContain("CORE'a al\" ile alınır");
-    expect(screen.queryByRole('table', { name: 'Siparişler' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Siparişler' }));
-    expect(await screen.findByRole('table', { name: 'Siparişler' })).toBeTruthy();
+    // 4763: "Logo'da eksik" sekmesi yok; düğme aynı tabloyu eksiği olanlara süzer.
+    expect(screen.queryByRole('tab', { name: /Logo'da eksik/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Eksiği olanları göster' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Eksiği olanlar/ }).getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.getByText('Bu süzgece uyan sipariş yok.')).toBeTruthy();
     expect(gidilen).toEqual([]);
+  });
+  it('senkrondan önceki fişler kendi seçeneğindedir: salt okunur, "CORE\'a al" ile alınır; Siparişlere dön listeye döndürür', async () => {
+    ciz('/satin-alma/siparisler');
+    fireEvent.click(await screen.findByRole('button', { name: 'Senkron öncesi 1' }));
+    const tablo = await screen.findByRole('table', { name: 'Senkron öncesi Logo siparişleri' });
+    const satir = (await within(tablo).findByText('ORN-SA-G')).closest('tr')!;
+    expect(within(satir).getByRole('button', { name: "Siparişi CORE'a al" })).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Siparişler' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Siparişlere dön' }));
+    expect(await screen.findByRole('table', { name: 'Siparişler' })).toBeTruthy();
   });
   it('Yenile (tur isteyemeyen okuyucu) Logo satırlarını da yeniden okur', async () => {
     ciz('/satin-alma/siparisler', ['satin-alma.oku']);
-    fireEvent.click(screen.getByRole('tab', { name: "Logo'da eksik (1)" }));
-    await screen.findByRole('table', { name: /CORE'a alınamayan siparişler/ });
-    const okumalar = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([y]) => String(y).startsWith('/api/logo/ayna/liste')).length;
-    const once = okumalar();
+    const okumalar = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([y]) => String(y) === BEKLEYENLER_YOLU).length;
+    await waitFor(() => expect(okumalar()).toBe(1));
     fireEvent.click(within(screen.getByRole('group', { name: 'Logo senkronu ve yenile' })).getByRole('button', { name: 'Yenile' }));
-    await waitFor(() => expect(okumalar()).toBeGreaterThan(once));
+    await waitFor(() => expect(okumalar()).toBe(2));
   });
-  it('Logo durumunu okuyamayan (satın alma okumaz) sekme ve Logo satırı istemez', () => {
+  it('Logo durumunu okuyamayan (satın alma okumaz) Logo satırı istemez', () => {
     ciz('/satin-alma/siparisler', ['satin-alma.talep-ac'], false);
-    expect(screen.queryByRole('tab', { name: /Logo'da eksik/ })).toBeNull();
     expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some(([y]) => String(y).startsWith('/api/logo/ayna'))).toBe(false);
   });
   // Açmayı merkez adresten yapar (SatinAlma.tsx merkezAdresi); burada doğrudan go çağrısı ayrıntıyı merkezin adres etkisine kapattırıyordu.

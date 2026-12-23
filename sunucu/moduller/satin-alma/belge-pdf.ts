@@ -48,6 +48,15 @@ export interface SatinAlmaBelgesi {
   degerler: { rfqNo: string | null; siparisNo: string | null; tedarikci: string; sonGun: string | null };
 }
 
+// 4763: siparişin Logo'da kalmış (siparişe girmemiş) satır sayısı; Logo tarafı kablolamayla verir (bu modül logoyu ithal etmez).
+export type LogodaKalanSatirOkuyucu = (db: Db, siparisId: number) => Promise<number>;
+let logodaKalanSatirOkuyucu: LogodaKalanSatirOkuyucu | null = null;
+export function logodaKalanSatirOkuyucuKaydet(o: LogodaKalanSatirOkuyucu | null): void { logodaKalanSatirOkuyucu = o; }
+export async function logodaKalanSatir(db: Db, siparisId: number): Promise<number> {
+  if (logodaKalanSatirOkuyucu === null) throw new Error('Siparişin Logo\'da kalan satırları için kaynak kayıtlı değil (kablolama).');
+  return logodaKalanSatirOkuyucu(db, siparisId);
+}
+
 export const BELGE_ILETILERI = {
   talepYok: 'Talep bulunamadı.',
   istekYok: 'Bu tedarikçiden teklif istenmemiş.',
@@ -120,7 +129,12 @@ async function belgeModeli(db: Db, k: Kullanici, istek: SatinAlmaBelgesiIstegi):
       sartname: form.icerik.siparisEmri?.sartname ?? '', genelSartlar: form.icerik.siparisEmri?.genelSartlar ?? [],
     };
     if (firmaId === null) throw dogrulama(BELGE_ILETILERI.firmaYok, 'firmaId');
-    const g = siparisEmriGirdisi(t, firmaId, ayar, { unvan: kurum.unvan, eposta: kurum.eposta }, { ad: tedarikci, eposta, kod });
+    const siparisId = firmaninSiparisi(t, firmaId)?.id ?? null;
+    const kalan = siparisId === null ? 0 : await logodaKalanSatir(db, siparisId);
+    const g: SiparisEmriGirdisi = {
+      ...siparisEmriGirdisi(t, firmaId, ayar, { unvan: kurum.unvan, eposta: kurum.eposta }, { ad: tedarikci, eposta, kod }),
+      ...(kalan > 0 ? { eksik: `${String(kalan)} satır` } : {}),
+    };
     model = siparisEmriKagidi(g, ayar, amblem);
     no = g.siparisNo ?? t.no;
     degerler = { rfqNo: g.rfqNo, siparisNo: g.siparisNo, tedarikci, sonGun: null };
@@ -143,6 +157,12 @@ export async function satinAlmaBelgesi(db: Db, k: Kullanici, istek: SatinAlmaBel
     tur: istek.tur, talepId: t.id, firmaId: istek.firmaId, surum: t.surum, no, dosyaAdi: satinAlmaBelgeDosyaAdi(istek.tur, no, genel), pdf,
     sha256: createHash('sha256').update(pdf).digest('hex'), icerikAnahtari, degerler,
   };
+}
+
+// Talebin o firmaya verilmiş siparişi.
+export function firmaninSiparisi(t: Talep, firmaId: number) {
+  const teklifler = new Set(t.teklifler.filter((q) => q.firmaId === firmaId).map((q) => q.id));
+  return (t.karar?.siparisler ?? []).find((x) => teklifler.has(x.teklifId));
 }
 
 type Kurum = TeklifIstekFormuCevabi['kurum'];

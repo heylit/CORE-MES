@@ -1,7 +1,9 @@
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { hataOzeti } from '#cekirdek/zamanlayici.ts';
 import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { LogoAlinamayanDurumu, LogoOtomatikAlmaTuru, LOGODAN_ALMA_SATIR_DURUMLARI } from '#paylasilan/sozlesme/logo.ts';
 import type { LogoBekleyenHali, LogoEksigi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati } from '../kurallar.ts';
+import { DOVIZ_FIYATI_ILETILERI, logoBirimFiyati, LOGO_DOVIZ_TURLERI } from '../kurallar.ts';
 import type { LogoFiyatliSatir } from '../kurallar.ts';
 
 import type { SatisSiparisiIcerigi } from '../satis-siparisi-sozlesmesi.ts';
@@ -120,6 +122,14 @@ export class LogoOkumaHatasi extends Error {
   constructor(ileti: string) { super(ileti); this.name = 'LogoOkumaHatasi'; this.ileti = ileti; }
 }
 
+// Belge Logo'da yok (silinmiş); okunamayan belgeden ayrılır.
+export class LogodaYokHatasi extends LogoOkumaHatasi {
+  constructor(ileti: string) { super(ileti); this.name = 'LogodaYokHatasi'; }
+}
+// Kural reddinin iletisi kullanıcı içindir, gösterilir (satır neyin eksik olduğunu söyler); beklenmeyen hatanın yalnız özeti yazılır.
+export const hataNedeni = (e: unknown): string =>
+  (e instanceof LogoOkumaHatasi ? e.ileti : e instanceof UygulamaHatasi && e.durum < 500 ? e.message : hataOzeti(e));
+
 // Ayna yalnız Logo'nun yerel saatini bölgesiz tutar (imleç karşılaştırması); yardımcının eklediği bölge ve eksik milisaniye düzeltilir,
 // tanınmayan biçim boş kalır (sıfır uydurulmaz).
 export function logoDegismesi(m: string | null): string | null {
@@ -152,7 +162,7 @@ export function aynaAramaKalibi(ara: string): string | null {
   return m === '' ? null : `%${m.replace(/[\\%_]/g, (k) => `\\${k}`)}%`;
 }
 // Alınmayı durdurmayan kalem eksikleri (Logo'da sevk edilmiş ya da karşılanmış satır, teklifin kartsız kalemi): "Kalem eksik" kümesine girmez.
-export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı'];
+export const DURDURMAYAN_KALEM_EKSIKLERI: readonly string[] = ['Sevk edilmiş', 'Karşılanmış', 'CORE\'da yok, tanım olur', 'İptal', 'Logo\'da kapalı', 'Hizmet satırı', 'Malzeme dışı satır', 'Malzeme ya da hizmet değil'];
 const KART_EKSIKLERI: ReadonlySet<string> = new Set(['CORE\'da yok', 'CORE\'da pasif']);
 
 // 4763 S2 (saf): listedeki "Eksik" sütunu. Kalem sayıları ayna kalemlerinin eksik adlarından; hiçbir başlığa girmeyen eksik "diger" olur.
@@ -164,16 +174,17 @@ export function belgeEksigi(
   const eklenecek = say((e) => e === SATIR_BEKLIYOR);
   const satir = say((e) => !KART_EKSIKLERI.has(e) && e !== SATIR_BEKLIYOR && !DURDURMAYAN_KALEM_EKSIKLERI.includes(e));
   const bulunan = malzeme + eklenecek + satir + b.fiyat > 0 || b.firma || b.termin;
-  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan };
+  return { malzeme, satir, eklenecek, fiyat: b.fiyat, firma: b.firma, termin: b.termin, diger: b.bekler && !bulunan, logodaDegisti: false };
 }
 
 // Bekleyen belgenin hali. Numara yalnız tamamlanınca sipariş olacak belgeye ayrılır; numarasız "salt" belgenin alınacak satırı yoktur.
-export function bekleyenHali(a: { durum: LogoAlinamayanDurumu; logoDurumu: number | null; ayrilanNo: string | null }): LogoBekleyenHali {
+// Öneri yalnız siparişin Logo durumudur; talep ve teklifin durum kodları başka anlamdadır.
+export function bekleyenHali(tur: LogoOtomatikAlmaTuru, a: { durum: LogoAlinamayanDurumu; logoDurumu: number | null; ayrilanNo: string | null }): LogoBekleyenHali {
   if (a.durum === 'iptal') return 'iptal';
   if (a.durum === 'hata') return 'okunamadi';
   if (a.durum === 'bekliyor') return 'cift-sayim';
   if (a.ayrilanNo === null) return 'alinmaz';
-  return a.logoDurumu === LOGO_SATIS_ONERI ? 'oneri' : 'eksik';
+  return (tur === 'satis-siparisi' || tur === 'satin-alma-siparisi') && a.logoDurumu === LOGO_SATIS_ONERI ? 'oneri' : 'eksik';
 }
 
 // Logo'daki belge no elle yazılır (boşluk, küçük harf); CORE numaraları büyük harf ve boşluksuzdur. Karşılaştırma bu biçimde.
@@ -188,6 +199,7 @@ export const OTOMATIK_ALMA_KAYNAGI = 'Logo otomatik alma';
 // fiyata girer; VARSAYIM), KDV satırlar tek oranlıysa o oran, değilse sürüm oransız. İptal teklif ve kalemsiz teklif alınmaz.
 export const SATIS_TEKLIFI_ILETILERI = {
   kartYokTanim: 'CORE\'da yok, tanım olur',
+  kartGirmezTanim: 'Kart teklife girmez, tanım olur',
   iptal: 'Teklif Logo\'da iptal edilmiş; alınmaz.',
   kalemYok: 'Teklifte kalem yok.',
   miktar: (sira: number) => `${sira}. kalemde miktar sıfır ya da okunamadı.`,
@@ -197,6 +209,7 @@ export const SATIS_TEKLIFI_ILETILERI = {
   icerikYok: 'Teklif içeriği okunmamış.',
   yetkisiz: 'Anahtarı açan kişinin teklif yazma ya da fiyat görme yetkisi yok; anahtarı yetkili biri yeniden açmalı.',
   logodaYok: 'Logo\'da bu kayıt numarasıyla satış teklifi yok.',
+  verilmis: 'teklif müşteriye verilmiş görünüyor. Geçerliliği kalmadıysa teklifte müşterinin reddettiğini işaretleyin.',
 } as const;
 
 export interface LogoTeklifKalemi extends LogoFiyatliSatir { kod: string | null; ad: string | null; miktar: string; birim: string | null; tutar: string | null; kdvOrani: string | null }
@@ -208,12 +221,29 @@ export interface TeklifTaslagi {
   paraBirimi: string;
 }
 
+// 4763 (saf): ekranda görünen teklifin para birimi, tutarı ve fiyatları. Dövizli teklifte belge dövizindeki Logo fiyatı; Logo'nun TL tutarı
+// döviz diye gösterilmez.
+export function teklifGosterimi(t: { dovizTuru: number | null; kur?: string | null; net: string | null; satirlar: readonly (LogoFiyatliSatir & { tutar: string | null })[] }): {
+  paraBirimi: string | null; net: string | null; satirlar: { birimFiyat: string | null; tutar: string | null }[];
+} {
+  const paraBirimi = t.dovizTuru === null || t.dovizTuru === 0 ? 'TRY' : Object.entries(LOGO_DOVIZ_TURLERI).find(([, v]) => v === t.dovizTuru)?.[0] ?? null;
+  if (paraBirimi === 'TRY') return { paraBirimi, net: t.net, satirlar: t.satirlar.map((k) => ({ birimFiyat: k.fiyat, tutar: k.tutar })) };
+  return {
+    paraBirimi, net: null,
+    satirlar: t.satirlar.map((k) => ({ birimFiyat: paraBirimi === null ? null : logoBirimFiyati(paraBirimi, t.dovizTuru, k, t.kur ?? null).fiyat, tutar: null })),
+  };
+}
+
 const ayniBirim = (a: string | null, b: string | null): boolean => a !== null && b !== null && a.trim().toLocaleUpperCase('tr') === b.trim().toLocaleUpperCase('tr');
 const dortOndalik = (n: number): string => n.toFixed(4).replace(/\.?0+$/, '');
 
 export function logoTeklifiDegerlendir(
-  t: LogoTeklifi, b: { firmaVar: boolean; firmaEksigi: string | null; kartlar: ReadonlyMap<string, { no: number; aktif: boolean; birim: string | null }>; paraBirimi: string | null; paraEksigi: string | null },
-): { eksikler: string[]; kalemEksikleri: (string | null)[]; taslak: TeklifTaslagi | null } {
+  t: LogoTeklifi, b: {
+    firmaVar: boolean; firmaEksigi: string | null; kartlar: ReadonlyMap<string, { no: number; aktif: boolean; birim: string | null }>; paraBirimi: string | null; paraEksigi: string | null;
+    // 4763: kartı teklife giremeyen satırların sırası (satılmayan tür, kesirli adet).
+    kartsizSatirlar?: ReadonlySet<number>;
+  },
+): { eksikler: string[]; kalemEksikleri: (string | null)[]; taslak: TeklifTaslagi | null; bekler: boolean } {
   const eksikler: string[] = [];
   if (t.iptal) eksikler.push(SATIS_TEKLIFI_ILETILERI.iptal);
   if (b.firmaEksigi !== null) eksikler.push(b.firmaEksigi);
@@ -236,9 +266,9 @@ export function logoTeklifiDegerlendir(
     kalemEksikleri.push(eksik);
     if (eksik !== null) { eksikler.push(eksik); return; }
     const kart = k.kod === null ? undefined : b.kartlar.get(k.kod);
-    // Birimi farklı karta bağlanmaz (miktar kartın biriminde sayılırdı); tanım satırı olur, kart siparişe dönüşmeden bağlanır. Kartsız satırda
+    // Birimi farklı ya da teklife giremeyen karta bağlanmaz (miktar kartın biriminde sayılırdı); tanım satırı olur, kart siparişe dönüşmeden bağlanır. Kartsız satırda
     // Logo birimi tanımda yazar (CORE birim listesinde olmayabilir).
-    const malzemeNo = kart?.aktif === true && ayniBirim(kart.birim, k.birim) ? kart.no : null;
+    const malzemeNo = kart?.aktif === true && ayniBirim(kart.birim, k.birim) && b.kartsizSatirlar?.has(i) !== true ? kart.no : null;
     const ad = [k.kod, k.ad].filter((x) => x !== null && x !== '').join(' · ') || `${String(i + 1)}. kalem`;
     const tanim = malzemeNo === null && k.birim !== null ? `${ad} (${k.birim})` : ad;
     satirlar.push({ malzemeNo, tanim: tanim.slice(0, 200), miktar: k.miktar, birim: null });
@@ -246,8 +276,10 @@ export function logoTeklifiDegerlendir(
   });
   const oranlar = new Set(t.satirlar.map((k) => k.kdvOrani));
   const kdv = oranlar.size === 1 ? [...oranlar][0] ?? null : null;
+  // Kalemsiz ve iptal teklif açılmaz; ötekinin eksiği giderilebilir (4763).
+  const bekler = !t.iptal && t.satirlar.length > 0;
   const taslak = eksikler.length === 0 && b.firmaVar && b.paraBirimi !== null ? { satirlar, birimFiyatlar, kdvOrani: kdv, paraBirimi: b.paraBirimi } : null;
-  return { eksikler, kalemEksikleri, taslak };
+  return { eksikler, kalemEksikleri, taslak, bekler };
 }
 
 // 4515 (soru 1 a): senkron anahtarı açılmadan önceki tarihli fiş de aynaya başlıkla girer; içeriği okunmaz, kendiliğinden alınmaz, kişi
@@ -267,6 +299,14 @@ export const CORE_A_AL_ILETILERI = {
   coredaVar: (no: string) => `Bu fiş CORE'da var: ${no}. Yeniden alınmadı (çift sayım).`,
   alinamadi: 'CORE\'a alınamadı; eksikler satırda yazılı.',
   olasi: (no: string) => `CORE'da aynı firmanın ${no} kaydında aynı kart ve miktar var; aynı kayıt değilse onaylayarak alın.`,
+} as const;
+export const CIFT_SAYIM_ILETILERI = {
+  turYok: 'Bu belge türünde çift sayım kararı verilmiyor.',
+  supheYok: 'Belgede çift sayım şüphesi yok; liste yenilenmiş olabilir.',
+  firmaYok: 'Logo carisi CORE\'da bir firmaya bağlı değil; önce firmayı bağlayın.',
+  farkDegisti: 'Belge bu arada Logo\'da yeniden değişti ya da fark kapandı; sayfayı yenileyin.',
+  gonderiliyor: 'Seçilen CORE belgesi şu an Logo\'ya gönderiliyor; sonuç gelince yeniden bakın.',
+  musteriNoBos: (no: string, siparis: string) => `Müşteri sipariş no ${no} ${siparis} siparişinde kullanıldığı için boş bırakıldı.`,
 } as const;
 // R1 (4515 Risk): geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa olası eşleşmedir; kişi o numarayı onaylamadan alınmaz.
 export function olasiEslesmeReddi(olasi: string | null, onay: string | null): string | null {

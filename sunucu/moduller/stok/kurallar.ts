@@ -1109,6 +1109,8 @@ export function sayimArtisPlani(artis: bigint, hedefStatuId: number | null, baki
   }
   return { donusumler, giris: kalan, geriAlinacaklar: [] };
 }
+// Toplamı azaltırken: azalacak sayımın lotunda yeterli parça bu istasyonda yok; başka lottan düşülmez.
+export const LOT_PARCASI_YERINDE_DEGIL = 'Bu lotun parçası istasyonda değil (sevk edilmiş, taşınmış ya da kullanılmış).';
 // STK-U2: sağlam azalışı yalnız adımın statüsünde istasyonda kalan ve yoldaki teslime ayrılmamış miktardan düşülür; teslim edilen
 // (yoldaki ya da alınan) sayı kilitlidir, fazlası reddedilir (null). Düşüş önce o partideki dönüşümü geri çevirir, kalanı üretim
 // girişinden geri alınır. Önce sayımın kalite durumundaki parça düşülür (karar bekleyen düzeltme karar bekleyenden); kalite geri çevrilmez.
@@ -2082,8 +2084,16 @@ export function kartKalani(g: { adet: number | null; emirAdet: number; karta: bi
 // Fazlası geçer (#1413 "Uyarıyla izin"); teslimin açıklamasına yazılır.
 export const kartFazlaNotu = (kalan: bigint, verilen: bigint): string | null =>
   (verilen > kalan ? `kartın kalanından ${bindenMetin(verilen - kalan)} fazla (kalan ${bindenMetin(kalan)})` : null);
-// Sepette gözdeki lot tek satırdır ve satır tek kart taşır: ikinci emrin kartı ilkinin miktarını kendi üstüne almasın.
-export const SEPETTE_BASKA_KART = (etiket: string): string => `Bu gözdeki lot sepetinizde ${etiket} kartıyla duruyor; önce onu bırakın ya da sepetten çıkarın.`;
+// Gözdeki lotun sepet satırları: her kart kendi satırıdır, ikinci emrin kartı ilkinin miktarını kendi üstüne almaz. Kart kendi satırına,
+// yoksa kartsız satıra gider; kartsız okutma kartsız satıra, yoksa tek satıra. Kartsız okutmanın hangi kartın olduğu belli değilse yeni satırdır.
+// `kart` satırın geçerli kartıdır (birleşen kartta son kart); ham numarası aynı olan satır önce gelir ki birleşen kart ona çarpmasın.
+export function sepetSatiriSec<S extends { refakatPartisiId: number | null; kart: number | null }>(ayniLot: readonly S[], kart: number | null): S | null {
+  const kartsiz = ayniLot.find((x) => x.kart === null) ?? null;
+  if (kart === null) return kartsiz ?? (ayniLot.length === 1 ? ayniLot[0]! : null);
+  return ayniLot.find((x) => x.refakatPartisiId === kart) ?? ayniLot.find((x) => x.kart === kart) ?? kartsiz;
+}
+export const SEPETTE_LOT_BITTI = 'Bu lotun gözdeki tamamı sepetinizde.';
+export const LOT_YOLDA = 'Bu lotun gözdeki tamamı yolda; sepete eklenecek miktar yok.';
 
 // 3337 (3337-2 a): malzeme kartı (lot etiketi) depoda kalır. Lotlu hammadde emre ya da istasyona refakat kartıyla gider; kart yoksa
 // depo malzemeyi sepete alıp karta dönüştürür. Statülü parça, lotsuz (istisna) ve başka türler bu kuralın dışındadır.

@@ -1,8 +1,8 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
-import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
-import { logoGidenIzleri } from '../moduller/logo/disari.ts';
+import { fasonCikisCozucusu, fasonKabulCozucusu, satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, degerlendirmeDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, fasonGidisiCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu, logodaKalanSatirOkuyucuKaydet } from '../moduller/satin-alma/disari.ts';
+import { logoGidenIzleri, siparisinLogodaKalanSatiri } from '../moduller/logo/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -45,5 +45,7 @@ export function satinAlmaBaglari(): Bag[] {
     }),
     // 4217 D2b (Risk 7): gönderimi başlamış sipariş gruplanmaz, giden izi olan grup ayrılmaz.
     bag('Logo giden izi -> satın alma sipariş grubu', siparisLogoIzCozucusu, logoGidenIzleri),
+    // 4763: Logo'da satırı kalan siparişin emri "EKSİK BELGE" basılır ve tedarikçiye gönderilmez.
+    bag('Logo\'da kalan satır -> satın alma sipariş emri', logodaKalanSatirOkuyucuKaydet, siparisinLogodaKalanSatiri && ((db: Db, siparisId: number) => siparisinLogodaKalanSatiri(db, 'satin-alma-siparisi', siparisId))),
   ];
 }

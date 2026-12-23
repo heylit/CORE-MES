@@ -557,6 +557,37 @@ export function teklifSatirlari(db: Db, s: TeklifSuzgeci, siralama: SiralamaIste
   );
 }
 
+// 4763 S6: gerçek teklifler ile henüz teklif olmamış Logo teklifleri tek sıralama ve sayfada; anahtar kuralı siparişlerdeki gibidir.
+export interface BirlesikTeklifKaynagi {
+  suzgec: TeklifSuzgeci;
+  // null: bütün teklifler; dizi: yalnız Logo'da sonradan değişmiş olanlar.
+  degisenler: readonly number[] | null;
+  tekliflerDahil: boolean;
+  belgeler: readonly { logoKayitNo: number; no: string; tarih: string }[];
+}
+const BIRLESIK_TEKLIF = `WITH b AS (
+  SELECT t.id::bigint AS anahtar, t.no, t.olusturma FROM siparisler_teklif t ${TEKLIF_KOSULU} AND $6::boolean AND ($7::int[] IS NULL OR t.id = ANY($7::int[]))
+  UNION ALL
+  SELECT -x."logoKayitNo", x.no, x.tarih::timestamp AT TIME ZONE 'Europe/Istanbul' FROM jsonb_to_recordset($8::jsonb) AS x("logoKayitNo" bigint, no text, tarih date)
+)`;
+const BIRLESIK_TEKLIF_SIRALAMASI: SiralamaTanimi<TeklifSiralamasi> = {
+  sutunlar: { no: 'b.no', olusturma: 'b.olusturma' }, ikincil: 'b.anahtar', varsayilan: { sutun: 'b.olusturma', yon: 'azalan' },
+};
+const birlesikTeklifParametreleri = (k: BirlesikTeklifKaynagi): unknown[] =>
+  [...teklifParametreleri(k.suzgec), k.tekliflerDahil, k.degisenler === null ? null : [...k.degisenler], JSON.stringify(k.belgeler)];
+export async function birlesikTeklifSay(db: Db, k: BirlesikTeklifKaynagi): Promise<number> {
+  return (await db.tek<{ n: number }>(`${BIRLESIK_TEKLIF} SELECT count(*)::int AS n FROM b`, birlesikTeklifParametreleri(k)))?.n ?? 0;
+}
+export async function birlesikTeklifAnahtarlari(db: Db, k: BirlesikTeklifKaynagi, siralama: SiralamaIstegi<TeklifSiralamasi>, dilim: Dilim): Promise<number[]> {
+  return (await db.sorgu<{ anahtar: number }>(
+    `${BIRLESIK_TEKLIF} SELECT anahtar::float8 AS anahtar FROM b ORDER BY ${siralamaSql(BIRLESIK_TEKLIF_SIRALAMASI, siralama)} LIMIT $9 OFFSET $10`,
+    [...birlesikTeklifParametreleri(k), dilim.sinir, dilim.atla],
+  )).map((r) => r.anahtar);
+}
+export function tekliflerKimlikle(db: Db, idler: readonly number[]): Promise<TeklifBaslikSatiri[]> {
+  return idler.length === 0 ? Promise.resolve([]) : db.sorgu<TeklifBaslikSatiri>(`${TEKLIF_SECIMI} WHERE t.id = ANY($1::int[])`, [idler]);
+}
+
 export function teklifDurumlariniBul(db: Db, idler: number[]): Promise<{ id: number; durum: TeklifDurumu }[]> {
   return db.sorgu<{ id: number; durum: TeklifDurumu }>('SELECT id, durum FROM siparisler_teklif WHERE id = ANY($1::int[])', [idler]);
 }
@@ -1378,6 +1409,42 @@ export function logodanAlinanSiraYaz(
      VALUES ('siparis', $1, 'gonderildi', $2, $3::jsonb, now(), true, $4, $5) RETURNING id`,
     [siparisId, kayitNo, JSON.stringify(refler), yer?.firma ?? null, yer?.donem ?? null],
   );
+}
+
+// 4763 S5: Logo kaydına bağlanabilecek siparişler: firmanın iptal ve arşiv dışındaki, Logo kaydı olmayan siparişleri, yeni tarih önce.
+export function logoBagsizSiparisler(db: Db, firmaId: number): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT s.id AS "siparisId", s.no, s.siparis_tarihi AS tarih, s.musteri_siparis_no AS aciklama FROM siparisler_siparis s
+      WHERE s.firma_id = $1 AND s.durum <> 'iptal' AND s.arsiv_an IS NULL
+        AND NOT EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.siparis_id = s.id AND g.durum = 'gonderildi')
+      ORDER BY s.siparis_tarihi DESC, s.id DESC LIMIT 200`, [firmaId]);
+}
+
+// 4763: teklifte aynısı. Logo sırası olmayan teklifin (sürümü verilmemiş) bağlanacak kaydı yoktur.
+export function logoBagsizTeklifler(db: Db, firmaId: number): Promise<{ siparisId: number; no: string; tarih: string; aciklama: string | null }[]> {
+  return db.sorgu(
+    `SELECT t.id AS "siparisId", t.no, (t.olusturma AT TIME ZONE 'Europe/Istanbul')::date::text AS tarih, t.baslik AS aciklama FROM siparisler_teklif t
+      WHERE t.firma_id = $1 AND t.durum <> 'red' AND t.arsiv_an IS NULL AND EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.teklif_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM siparisler_logo_gonderim g WHERE g.teklif_id = t.id AND g.durum = 'gonderildi')
+      ORDER BY t.id DESC LIMIT 200`, [firmaId]);
+}
+export async function logodanAlinanTeklifSatirRefleri(db: Db, teklifId: number): Promise<string[]> {
+  return (await db.sorgu<{ ref: string }>(
+    `SELECT r.value AS ref FROM siparisler_logo_gonderim g CROSS JOIN LATERAL jsonb_each_text(g.satir_refleri) r
+      WHERE g.tur = 'teklif' AND g.teklif_id = $1 AND g.logodan_alindi`, [teklifId])).map((x) => x.ref);
+}
+
+// 4763 S5: Logo'dan alınan taslağın boş terminleri dolar; dolu termine dokunulmaz. Siparişin kendi termini boşsa kalemlerin en erkeni olur
+// (açılıştaki gibi). Döner: termini dolan kalemler.
+export async function bosTerminleriDoldur(db: Db, id: number, terminler: ReadonlyMap<number, string>, kisiId: number): Promise<number[]> {
+  const dolan = await db.sorgu<{ id: number }>(
+    `UPDATE siparisler_siparis_satiri k SET termin = t.termin FROM unnest($2::int[], $3::date[]) AS t(id, termin)
+      WHERE k.id = t.id AND k.siparis_id = $1 AND k.termin IS NULL RETURNING k.id`, [id, [...terminler.keys()], [...terminler.values()]]);
+  if (dolan.length === 0) return [];
+  await db.sorgu(
+    `UPDATE siparisler_siparis SET termin = coalesce(termin, (SELECT min(termin) FROM siparisler_siparis_satiri WHERE siparis_id = $1)),
+                                   surum = surum + 1, guncelleyen_id = $2, guncelleme = now() WHERE id = $1`, [id, kisiId]);
+  return dolan.map((x) => x.id);
 }
 
 // 4763: Logo'dan alınan siparişin Logo satır bağları, satır kilitli (iki ekleme aynı Logo satırını iki kez yazamaz). Değerler Logo satır

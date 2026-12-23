@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { DevreyeBitmisKarari, DevreyeHammadde } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
+import type { SonrakiSayim } from '../../devreye-alma-kurallar.ts';
 import { DOGRUDAN_ACIK, TEK_GIDEN } from '../../sorgular.ts';
 
 // 4760: devreye almanın SmartES okumaları ve kendi kaydı; SmartES'e istek atılmaz.
@@ -31,6 +32,34 @@ export async function devreyeBekleyenleri(db: Db, isEmriIdleri: readonly number[
       WHERE d.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
       GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
   return new Map(r.map((x) => [x.id, { bekleyen: x.bekleyen, reddedilen: x.reddedilen }]));
+}
+
+// SmartES iş emrinin aynası okunduktan sonra gelen sağlam sayımlar, geliş sırasıyla; reddedilen CORE'un adedinde olmadığından gelmez.
+export async function aynadanSonrakiSayimlar(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, SonrakiSayim[]>> {
+  const m = new Map<number, SonrakiSayim[]>();
+  if (isEmriIdleri.length === 0) return m;
+  const r = await db.sorgu<SonrakiSayim & { id: number }>(
+    `SELECT g.is_emri_id AS id, d.is_emri_no AS no, o.adet
+       FROM smartes_is_emri e JOIN smartes_is_emri_durumu d ON d.is_emri_no = e.smartes_no
+       JOIN smartes_adet_onayi o ON o.smartes_id = d.smartes_id AND o.tur = 'saglam' AND o.durum <> 'reddedildi' AND o.olusma > e.son_okuma
+       ${TEK_GIDEN}
+      WHERE e.adim_id = ANY($1::int[]) AND e.durum = 'alindi' AND g.is_emri_id = e.adim_id
+      ORDER BY o.olusma, o.id`, [[...isEmriIdleri]]);
+  for (const { id, ...x } of r) m.set(id, [...(m.get(id) ?? []), x]);
+  return m;
+}
+
+// Adım başına, SmartES'in fire kaydı "sayım düzeltmesi" olarak yazıldığı için CORE'un sağlamından düşen adet; SmartES'in saydığı adet düşmez.
+export async function yazilanSayimDuzeltmeleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; adet: number }>(
+    `SELECT g.is_emri_id AS id, sum(o.adet)::int AS adet
+       FROM smartes_red r JOIN smartes_adet_onayi o ON o.red_id = r.smartes_id AND o.tur = 'sayim-duzeltme' AND o.durum IN ('yazildi', 'onaylandi')
+       CROSS JOIN LATERAL (SELECT r.is_emri_no, NULL::text AS operasyon_kodu) d
+       ${TEK_GIDEN}
+      WHERE r.is_emri_no IN (SELECT e.smartes_no FROM smartes_is_emri e WHERE e.adim_id = ANY($1::int[])) AND g.is_emri_id = ANY($1::int[])
+      GROUP BY g.is_emri_id`, [[...isEmriIdleri]]);
+  return new Map(r.map((x) => [x.id, x.adet]));
 }
 
 // ---- Devreye alma kaydı ------------------------------------------------------------------------------------------------------------

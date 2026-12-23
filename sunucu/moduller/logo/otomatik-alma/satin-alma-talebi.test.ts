@@ -131,14 +131,14 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.deepEqual([iz?.kisi_id, iz?.govde.kaynak, iz?.govde.talepNo], [acanId, 'Logo otomatik alma', t!.no]);
   });
 
-  test('TA-2 eksikli fişler nedeniyle salt kalır: kart yok, kodsuz, birim farklı, Logo\'da iptal; anahtar öncesi fiş başlıkla "CORE\'a al" bekler (4515)', async () => {
+  test('TA-2 hiçbir kalemi tam olmayan fiş açılmaz, nedeni yazar: kart yok, kodsuz, birim farklı, Logo\'da iptal; anahtar öncesi fiş başlıkla "CORE\'a al" bekler (4515)', async () => {
     const I = LOGODAN_TALEP_ILETILERI_KURAL;
     const a2 = await ayna(502);
     assert.deepEqual([a2?.durum, a2?.nedenler, a2?.satirlar.map((k) => k.eksik)], ['salt', [I.kartYok('ORN-YOK-1')], ['CORE\'da yok']]);
     assert.deepEqual((await ayna(503))?.nedenler, [I.kodYok(1)]);
     assert.deepEqual((await ayna(504))?.nedenler, [I.birim(kartKodu, 'KG', 'adet')]);
     const a5 = await ayna(505);
-    assert.deepEqual([a5?.durum, a5?.nedenler[0]], ['salt', I.iptal]);
+    assert.deepEqual([a5?.durum, a5?.nedenler[0]], ['iptal', I.iptal]);
     for (const ref of [502, 503, 504, 505]) assert.equal(await talepSayisi(ref), 0, `${ref} talebi açılmaz`);
     // 4552: Logo satırının açıklaması aynadaki kaleme yazılır; açıklamasız satırda null.
     assert.equal((a2?.satirlar[0] as { aciklama?: string | null } | undefined)?.aciklama, 'ORN satir notu');
@@ -162,7 +162,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.equal(a?.durum, 'alindi', JSON.stringify(a));
     assert.equal(await talepSayisi(502), 1);
     assert.equal(okuma(), once, 'içerik aynadan değerlendirilir');
-    assert.equal((await ayna(505))?.durum, 'salt');
+    assert.equal((await ayna(505))?.durum, 'iptal');
     assert.equal(await talepSayisi(505), 0);
   });
 
@@ -171,10 +171,10 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     fisEkle({ ref: 506, no: ` ${coreNo.toLowerCase()} `, satirlar: [{ ref: 5061, kod: kartKodu }] });
     await tur(acanId, sonra(40));
     assert.deepEqual([(await ayna(506))?.durum, (await ayna(506))?.nedenler], ['bekliyor', [SATIN_ALMA_TALEBI_ILETILERI.numaraCoreda]]);
-    // Logo'da iptal edilmiş fiş, numarası CORE'da olsa da "bekliyor" değil, iptal nedeniyle salt kalır (iptal önce bakılır).
+    // Logo'da iptal edilmiş fiş, numarası CORE'da olsa da "bekliyor" değil, iptal kalır (iptal önce bakılır).
     fisEkle({ ref: 509, no: coreNo, satirlar: [{ ref: 5091, kod: kartKodu }], iptal: true });
     await tur(acanId, sonra(42));
-    assert.deepEqual([(await ayna(509))?.durum, (await ayna(509))?.nedenler], ['salt', [LOGODAN_TALEP_ILETILERI_KURAL.iptal]]);
+    assert.deepEqual([(await ayna(509))?.durum, (await ayna(509))?.nedenler], ['iptal', [LOGODAN_TALEP_ILETILERI_KURAL.iptal]]);
     const sayi = (await ayna(501))!.core_id!;
     await ortam.sahip.sorgu(
       `INSERT INTO logo_giden (belge_turu, belge_no, islem, son_deneme, son_sonuc, son_hata, logo_kayit_no)
@@ -311,7 +311,7 @@ describe('4419 S3: Logo satın alma talebi otomatik alma, sahte köprüyle (ger�
     assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
     const a = await ayna(990);
     assert.deepEqual([a?.durum, a?.core_no], ['alindi', r.coreNo]);
-    const t = await talep(r.coreId);
+    const t = await talep(r.coreId!);
     assert.deepEqual([t?.durum, t?.talep_eden, t?.logo_kayit_no], ['taslak', acanId, '990']);
     await assert.rejects(al(), (h: unknown) => h instanceof UygulamaHatasi && h.message === CORE_A_AL_ILETILERI.zatenAlindi(r.coreNo));
     assert.equal(await talepSayisi(990), 1);

@@ -163,7 +163,7 @@ describe('Siparişler (2430)', () => {
     const istekler: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
       istekler.push(adres);
-      return new Response(JSON.stringify(adres.startsWith('/api/logo/ayna') ? AYNA_KAPALI : cevap), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(adres.endsWith('/bekleyenler') ? { belgeler: [], senkronOncesi: 0, eksikler: [] } : adres.startsWith('/api/logo/ayna') ? AYNA_KAPALI : cevap), { status: 200, headers: { 'content-type': 'application/json' } });
     }));
     testOturumuYaz({ id: 7, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'logo.irsaliye-oku'] } as never);
     render();

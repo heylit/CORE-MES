@@ -242,8 +242,11 @@ describe('SmartES devreye alma önizlemesi (4760, gerçek PostgreSQL)', () => {
     assert.deepEqual([(await listede(e))?.fark, (await listede(e))?.engel], [0, SAYIM_ESKI]);
     await o().sahip.sorgu('UPDATE smartes_is_emri SET gecmis_sayim_bitti = NULL WHERE smartes_id = $1', [e.satirlar[0]]);
     assert.deepEqual((await op10())?.slice(5), [0, GECMIS_OKUNUYOR]);
+    // Bekleyen 12 adet, SmartES'in adedi okunduktan sonra geldi: o adette olup olmadığı bilinmez, fark ondan artandır.
     await ilerlet(e, [100, 60, 20]);
-    assert.deepEqual(await op10(), [100, 100, 12, 5, -12, 0, CORE_FAZLA]);
+    assert.deepEqual(await op10(), [100, 100, 12, 5, 0, 0, null]);
+    await ilerlet(e, [88, 60, 20]);
+    assert.deepEqual(await op10(), [88, 100, 12, 5, -12, 0, CORE_FAZLA]);
     for (const [ad, f] of [['eksi fark', [[10, 1]]], ['farksız adım', [[20, 1]]], ['aynı adım iki kez', [[10, 0], [10, 0]]]] as [string, [number, number][]][]) {
       const r = await istek(c.yazan, 'GET', `/smartes/devreye-alma/${String(e.id)}?farklar=${farkMetni(e, f)}`);
       assert.equal(r.statusCode, 400, ad);

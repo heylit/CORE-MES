@@ -263,7 +263,7 @@ describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fiş
     };
     // Logo senkronu düğmesi (4419 S1, 4434) kendi ucunu sorar: kapalı cevabı.
     const kapali = { durum: 'kapali', sonTur: null, acanKisi: null, durduNedeni: null, bugunAlinan: 0, alinamayanlar: [], sonAlinanlar: [] };
-    vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(adres.startsWith('/api/logo/ayna') ? kapali : cevap), { status: 200, headers: { 'content-type': 'application/json' } })));
+    vi.stubGlobal('fetch', vi.fn(async (adres: string) => new Response(JSON.stringify(adres.endsWith('/bekleyenler') ? { belgeler: [], senkronOncesi: 0, eksikler: [] } : adres.startsWith('/api/logo/ayna') ? kapali : cevap), { status: 200, headers: { 'content-type': 'application/json' } })));
     ciz(['satin-alma.oku', 'logo.irsaliye-oku']);
     // 4438: hücrede yalnız durum rozeti; grup, kayıt no ve irsaliye/fatura özeti rozete basınca açılan pencerede.
     const pencere = (no: string) => { fireEvent.click(hucre(no).querySelector('.sa-sp-logo-dugme')!); return screen.getByRole('dialog'); };

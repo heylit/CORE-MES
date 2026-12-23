@@ -10,7 +10,7 @@ export { logodaKullanilanMalzemeKodlari } from './servis.ts';
 // 4763: kart ya da firma hazır olunca onu bekleyen Logo belgeleri yeniden değerlendirilmek üzere işaretlenir.
 export { firmaHazir, kartHazir } from './otomatik-alma/servis.ts';
 // 4763 S2: sipariş listesindeki bekleyen Logo belgeleri ve siparişlerin Logo'da kalan satırları.
-export { bekleyenBelgeler, siparislerinLogoEksikleri } from './otomatik-alma/bekleyen.ts';
+export { bekleyenBelgeler, siparisinLogodaKalanSatiri, siparislerinLogoEksikleri } from './otomatik-alma/bekleyen.ts';
 export { logodakiMalzemeKartlari, logodakiMalzemeOzeti, logodakiStokToplamlari, malzemeEslemesiYaz, tmiStokKodlari } from './servis.ts';
 // 4596: açılış sayımı Logo farkı (tek ambar). Yetki denetlemez; çağıran stok.sayim-onayla ister.
 export { logoAmbarStokAynasi, type LogoAmbarStokAynasi } from './servis.ts';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KaliteDurumu, OkutCozCevabi, OkutYeri } from '#paylasilan/sozlesme/stok.ts';
-import { EMIR_ETIKETI_ILETISI, OKUT_BASI, birakmaHedefi, kartFazlalari, okutulanHedef, okutuldu, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepetliOkutuldu, sepetTasinir, teslimGovdesi, type OkutKaynagi } from './okut-akisi.ts';
+import { EMIR_ETIKETI_ILETISI, OKUT_BASI, birakmaHedefi, kartFazlalari, lotunSatiri, okutulanHedef, okutuldu, okutYolu, panelOkutuldu, sepetEkleGovdesi, sepetliOkutuldu, sepetTasinir, teslimGovdesi, zatenSepetteki, type OkutKaynagi } from './okut-akisi.ts';
 
 const yer = (konumId: number, tur: OkutYeri['tur'], istasyonId: number | null = null): OkutYeri => ({ konumId, kod: `K${konumId}`, ad: null, tur, istasyonId });
 const malzeme = (yerler: OkutYeri[]): OkutCozCevabi => ({
@@ -39,6 +39,43 @@ describe('QR okut akışı', () => {
     const s = (kart: number | null, miktar: string, kalan?: string) => ({ miktar, refakat: kart === null ? null : { id: kart, etiket: `UE-${kart}-P1` }, ...(kalan === undefined ? {} : { kartKalani: { ihtiyac: '10', kalan } }) });
     expect([...kartFazlalari([s(1, '10', '10'), s(2, '40.5', '10'), s(3, '40'), s(null, '40')])]).toEqual([[2, 'Kartta kalan 10; 30,5 fazla gidiyor.']]);
     expect(kartFazlalari([s(1, '6', '10'), s(1, '6', '10')]).get(1)).toBe('Kartta kalan 10; 2 fazla gidiyor.');
+  });
+
+  // 4817: her kart sepette ayrı satırdır; ekran satırı sunucuyla aynı kuralla bulur.
+  describe('4817 lotun sepetteki satırı', () => {
+    const satir = (id: number, kart: number | null, miktar: string, ek: { partiId?: number; kaynakKonumId?: number } = {}) =>
+      ({ id, malzemeId: 901, partiId: 4, kaynakKonumId: 6, refakat: kart === null ? null : { id: kart, etiket: `UE-${kart}-P1` }, miktar, ...ek });
+    const okutma = (kart?: number, miktar = '100') => ({ ...kaynak(yer(6, 'raf_gozu')), partiId: 4, miktar, ...(kart === undefined ? {} : { refakatPartisiId: kart }) });
+    const bul = (satirlar: ReturnType<typeof satir>[], kart?: number) => lotunSatiri(satirlar, { malzemeId: 901, partiId: 4, konumId: 6, refakatPartisiId: kart })?.id ?? null;
+
+    it('kart kendi satırını bulur, yoksa kartsız satırı; başka kartın satırını bulmaz', () => {
+      expect(bul([satir(1, 11, '20'), satir(2, 12, '30')], 12)).toBe(2);
+      expect(bul([satir(1, 11, '20'), satir(2, null, '30')], 12)).toBe(2);
+      expect(bul([satir(1, 11, '20')], 12)).toBeNull();
+    });
+
+    it('kartsız okutma kartsız satırı, yoksa tek satırı bulur; iki kartın satırı varken hiçbirini seçmez', () => {
+      expect(bul([satir(1, 11, '20'), satir(2, null, '30')])).toBe(2);
+      expect(bul([satir(1, 11, '20')])).toBe(1);
+      expect(bul([satir(1, 11, '20'), satir(2, 12, '30')])).toBeNull();
+    });
+
+    it('başka lotun ve başka gözün satırı sayılmaz', () => {
+      const baska = [satir(1, 11, '20', { partiId: 5 }), satir(2, 11, '20', { kaynakKonumId: 7 })];
+      expect(bul(baska, 11)).toBeNull();
+      expect(zatenSepetteki(baska, okutma(undefined, '10'))).toBeNull();
+    });
+
+    it('ikinci kart "zaten sepette" sayılmaz; aynı kart sayılır', () => {
+      expect(zatenSepetteki([satir(1, 11, '20')], okutma(12))).toBeNull();
+      expect(zatenSepetteki([satir(1, 11, '20')], okutma(11))).toBe('20');
+    });
+
+    it('lot etiketi: iki kartın satırları lotun tamamını tutuyorsa toplamı, tutmuyorsa null', () => {
+      const ikisi = [satir(1, 11, '20.5'), satir(2, 12, '79.5')];
+      expect(zatenSepetteki(ikisi, okutma())).toBe('100');
+      expect(zatenSepetteki(ikisi, okutma(undefined, '100.001'))).toBeNull();
+    });
   });
 
   it('alınamayan yer ilk okutmada kaynak olmaz; bilinmeyen kod söylenir', () => {

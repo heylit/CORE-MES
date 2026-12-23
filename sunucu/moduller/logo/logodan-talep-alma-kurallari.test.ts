@@ -33,6 +33,9 @@ describe('4268 Logo talep fişi alınabilirliği (saf)', () => {
     assert.equal(d.kayit.durum, 'alinabilir');
     assert.deepEqual(d.kalemler, [{ malzemeNo: 1, miktar: '12', logoSatirRef: 91, hizmet: false }, { malzemeNo: 1, miktar: '25', logoSatirRef: 92, hizmet: false }]);
     assert.equal(d.projeId, 7);
+    // Bir kalemi eksik fiş tam kalemiyle açılır (4763): projesi de bağlanır. CORE'da olanda yeniden bağlanmaz.
+    const eksikli = logodanTalepDegerlendir(fis([satir(91, 'ORN-A', '12'), satir(92, 'ORN-YOK', '3')], { projeKodu: 'ORN.P1' }), baglam({ proje: { id: 7, kod: 'ORN.P1' } }));
+    assert.deepEqual([eksikli.kayit.durum, eksikli.eslesenler.length, eksikli.projeId], ['eksikli', 1, 7]);
     assert.deepEqual(d.kayit.bilgiler, ["2. satır Logo'da 40 ADET istenmiş, 15 karşılanmış; kalan 25 alınır."]);
   });
   test('Logo eksi karşılanan gönderirse sıfır sayılır, kalan miktarın tamamıdır', () => {

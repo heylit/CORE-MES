@@ -76,6 +76,25 @@ export const kartinKaynakMiktari = (tur: KonumTuru, statuId: number | null, serb
 };
 const KART_VERILMIS_ILETISI = (k: KartKalani): string => `Kartın malzemesi verilmiş (ihtiyaç ${miktarMetni(k.ihtiyac)}). Yine de vermek için gözü seçin.`;
 
+// Okutulan lotun sepetteki satırı (sunucudaki sepetSatiriSec ile aynı eşleme): kart kendi satırıyla, yoksa kartsız satırla; kartsız okutma
+// kartsız satırla, yoksa tek satırla eşleşir.
+type SepetLotu = Pick<SepetSatiri, 'id' | 'malzemeId' | 'partiId' | 'kaynakKonumId' | 'refakat' | 'miktar'>;
+export function lotunSatiri<S extends SepetLotu>(satirlar: readonly S[], k: { malzemeId: number; partiId: number | null; konumId: number | null; refakatPartisiId?: number | undefined }): S | null {
+  const ayniLot = satirlar.filter((s) => s.malzemeId === k.malzemeId && s.partiId === k.partiId && s.kaynakKonumId === k.konumId);
+  const kartsiz = ayniLot.find((s) => s.refakat == null) ?? null;
+  if (k.refakatPartisiId === undefined) return kartsiz ?? (ayniLot.length === 1 ? ayniLot[0]! : null);
+  return ayniLot.find((s) => s.refakat?.id === k.refakatPartisiId) ?? kartsiz;
+}
+// Okutulan kalem zaten sepetteyse oradaki miktar, değilse null (3085: ikinci okutma eklemez). Lot etiketi iki kartın satırlarına düşüyorsa
+// lotun bütünü sepettedir ya da kalanı kartsız satır olarak eklenir.
+export function zatenSepetteki(satirlar: readonly SepetLotu[], k: OkutKaynagi): string | null {
+  const satir = lotunSatiri(satirlar, { ...k, konumId: k.yer.konumId });
+  if (satir) return satir.miktar;
+  if (k.refakatPartisiId !== undefined) return null;
+  const toplam = satirlar.filter((s) => s.malzemeId === k.malzemeId && s.partiId === k.partiId && s.kaynakKonumId === k.yer.konumId).reduce((t, s) => t + Math.round(Number(s.miktar) * 1000), 0);
+  return toplam > 0 && toplam >= Math.round(Number(k.miktar) * 1000) ? String(toplam / 1000) : null;
+}
+
 // 4703: kartla depodan alınan miktar kartın kalanını aşınca uyarı; Teslim et geçer. Aynı kartın satırları birlikte sayılır.
 export function kartFazlalari(satirlar: readonly (Pick<SepetSatiri, 'refakat' | 'kartKalani'> & { miktar: string })[]): Map<number, string> {
   const toplam = new Map<number, { kalan: number; giden: number }>();

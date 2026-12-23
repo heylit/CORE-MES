@@ -10,7 +10,8 @@ import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { LOGODAN_SIPARIS_ILETILERI, logoBagliAcikSiparisler, siparisLogoDevriniBagla } from '../../satin-alma/disari.ts';
+import { LOGODAN_SIPARIS_ILETILERI, logoBagliAcikSiparisler, malzemeGelisTarihleri, siparisLogoDevriniBagla } from '../../satin-alma/disari.ts';
+import { bekleyenler } from './bekleyen.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
 import { LOGODAN_SATIN_ALMA_ILETILERI, SATIN_ALMA_SIPARISI_ILETILERI } from '../logodan-satin-alma-kurallari.ts';
@@ -22,9 +23,9 @@ import { sahteKopruAc } from '../sahte-kopru.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { sahteSatinAlmaSiparisiKur } from '../sahte-satin-alma-siparisi.ts';
 import type { SahteSatinAlma } from '../sahte-satin-alma-siparisi.ts';
-import { CORE_A_AL_ILETILERI, SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
+import { CORE_A_AL_ILETILERI, SATIR_BEKLIYOR, SATIS_SIPARISI_ILETILERI } from './kurallar.ts';
 import { SATIN_ALMA_SIPARISI_TURU } from './satin-alma-siparisi.ts';
-import { coreaAl, gecmisIcerikleriOku, turuCalistir } from './servis.ts';
+import { coreaAl, gecmisIcerikleriOku, isaretlileriDegerlendir, kartHazir, turuCalistir } from './servis.ts';
 
 // 4419 S1 (SENKRON): Logo satın alma siparişinin otomatik alınması. Köprü 127.0.0.1'deki sahte yardımcıdır; Logo'ya yazma isteği çıkmaz.
 // Saat sabittir (turlar SIMDI'den ileri verilir). Veri uydurmadır (ORN-).
@@ -160,7 +161,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual([iz?.kisi_id, iz?.govde.kaynak], [acanId, 'Logo otomatik alma']);
   });
 
-  test('SA-2 eksikli fişler nedeniyle salt kalır: öneri, tedarikçi yok, kart yok, termin yok, termin okunamadı', async () => {
+  test('SA-2 öneri, tedarikçisi yok, tek satırının kartı yok ve termini okunamayan fiş numara ayrılıp bekler; terminsiz fiş terminsiz açılır (4763)', async () => {
     assert.deepEqual((await ayna(402))?.nedenler, [LOGODAN_SATIN_ALMA_ILETILERI.oneri]);
     const a3 = await ayna(403);
     assert.deepEqual([a3?.durum, a3?.nedenler[0]], ['salt', LOGODAN_SATIN_ALMA_ILETILERI.firmaYok('ORN-T-YOK')]);
@@ -169,29 +170,33 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     // 4552: Logo satır açıklaması sipariş içeriğinden aynaya yazılır; içerik okunamayan fişte açıklama yok.
     assert.deepEqual(a4?.satirlar.map((k) => k.aciklama), ['ORN satir notu']);
     assert.deepEqual((await ayna(406))?.satirlar.map((k) => k.aciklama ?? null), [null]);
-    assert.deepEqual((await ayna(405))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminYok(kartKodu)]);
+    const a5 = (await ayna(405))!;
+    assert.deepEqual([a5.durum, a5.nedenler], ['alindi', [LOGODAN_SATIN_ALMA_ILETILERI.terminYok]]);
+    assert.equal((await siparis(a5.core_id!))?.beklenen_teslim, null);
+    const nolar = await ortam.sahip.sorgu<{ ref: string; no: string | null }>(
+      "SELECT logo_kayit_no::text AS ref, ayrilan_no AS no FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = ANY('{402,403,404,405,406}') ORDER BY logo_kayit_no");
+    assert.deepEqual(nolar.map((x) => x.no !== null), [true, true, true, false, true], 'bekleyen fişe numara ayrılır, açılana ayrılmaz');
+    const alinanNolar = await ortam.sahip.sorgu<{ no: string }>('SELECT no FROM satin_alma_siparis');
+    assert.equal(new Set([...nolar.flatMap((x) => x.no ?? []), ...alinanNolar.map((x) => x.no)]).size, 4 + alinanNolar.length, 'numaralar ortak sayaçtan, çakışmaz');
     assert.deepEqual((await ayna(406))?.nedenler, [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi]);
-    for (const ref of [402, 403, 404, 405, 406]) assert.equal(await siparisSayisi(ref), 0, `${ref} siparişi açılmaz`);
+    for (const ref of [402, 403, 404, 406]) assert.equal(await siparisSayisi(ref), 0, `${ref} siparişi açılmaz`);
     // 4540: anahtar açılmadan önceki tarihli fiş aynaya başlıkla girer, kendiliğinden alınmaz ("CORE'a al" bekler).
     const g = await ayna(399);
     assert.deepEqual([g?.durum, g?.nedenler, g?.satirlar, g?.core_id], ['salt', [CORE_A_AL_ILETILERI.gecmis], [], null]);
     assert.equal(await siparisSayisi(399), 0);
   });
 
-  test('SA-3 öneri fiş Logo\'da sevk edilebilir yapılınca, terminsiz satırın termini Logo\'da girilince 30 dk sonraki turda içerik yeniden okunur, alınır', async () => {
+  test('SA-3 öneri fiş Logo\'da sevk edilebilir yapılınca 30 dk sonraki turda içerik yeniden okunur, ayrılmış numarasıyla alınır', async () => {
     for (const x of [...liste.basliklar, ...belge.belgeler]) if (x['logicalRef'] === 402) x['status'] = 4;
     (kopru.disSiparisler.get('ORN-SA-2') as unknown as Record<string, unknown>)['status'] = 4;
-    // ORN-SA-5 Logo'da sevk edilebilirdi, yalnız satır termini yoktu: termin Logo'da girilince o da yeniden okunur.
-    ((kopru.disSiparisler.get('ORN-SA-5') as unknown as { lines: Record<string, unknown>[] }).lines[0]!)['dueDate'] = '2026-12-22';
+    const ayrilan = (await ortam.sahip.tek<{ no: string }>("SELECT ayrilan_no AS no FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = 402"))!.no;
     await tur(acanId, sonra(10));
     assert.equal((await ayna(402))?.durum, 'salt', '30 dk dolmadan denenmez');
     await tur(acanId, sonra(31));
     const a = await ayna(402);
     assert.equal(a?.durum, 'alindi', JSON.stringify(a));
     assert.equal((await siparis(a.core_id!))?.logodan_alindi, true);
-    const a5 = await ayna(405);
-    assert.equal(a5?.durum, 'alindi', JSON.stringify(a5));
-    assert.equal((await siparis(a5.core_id!))?.beklenen_teslim, '2026-12-22');
+    assert.deepEqual([a.core_no, (await siparis(a.core_id!))?.no], [ayrilan, ayrilan]);
   });
 
   test('SA-4 çift sayım şüphesi "bekliyor": Logo numarası CORE sipariş numarası; aynı firmaya sonucu bilinmeyen CORE gönderimi', async () => {
@@ -395,14 +400,14 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.deepEqual(yazmalar(), []);
   });
 
-  test('SA-10 (Test 4515 D3c) tam okumada Logo\'da silinen alınmamış fiş aynadan kalkar; alınmış fiş listede olmasa da kalır', async () => {
+  test('SA-10 (Test 4515 D3c, 4763) tam okumada Logo\'da silinen, numara ayrılmış fiş iptal olarak kalır; alınmış fiş listede olmasa da kalır', async () => {
     fisEkle({ ref: 470, no: 'ORN-SA-10', kod: kartKodu, ek: { status: 1 } });
     fisEkle({ ref: 471, no: 'ORN-SA-11', kod: kartKodu, ek: { status: 1 } });
     await tur(acanId, sonra(60 * 42));
     assert.equal((await ayna(470))?.durum, 'salt');
     for (const ref of [470, 460]) liste.basliklar.splice(liste.basliklar.findIndex((b) => b['logicalRef'] === ref), 1);
     await tur(acanId, sonra(60 * 42 + 3 * 24 * 60));
-    assert.equal(await ayna(470), null);
+    assert.equal((await ayna(470))?.durum, 'iptal');
     assert.equal((await ayna(460))?.durum, 'alindi');
     assert.equal((await ayna(471))?.durum, 'salt');
   });
@@ -434,7 +439,7 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     const r = await al(480);
     assert.ok(!(r instanceof UygulamaHatasi), r instanceof UygulamaHatasi ? r.message : '');
     assert.deepEqual([(await ayna(480))?.durum, (await ayna(480))?.core_no], ['alindi', r.coreNo]);
-    const p = await siparis(r.coreId);
+    const p = await siparis(r.coreId!);
     assert.deepEqual([p?.logodan_alindi, p?.logo_kayit_no], [true, '480']);
     const satir = await ortam.sahip.tek<{ miktar: string }>('SELECT miktar::text FROM satin_alma_siparis_satiri WHERE talep_id = $1', [p!.talep_id]);
     assert.equal(satir?.miktar, '6.0000', 'yalnız Logo\'da sevk edilmemiş kalan alınır');
@@ -444,5 +449,182 @@ describe('4419 S1: Logo satın alma siparişi otomatik alma, sahte köprüyle (g
     assert.equal((await ayna(481))?.durum, 'salt');
     assert.deepEqual([await siparisSayisi(480), await siparisSayisi(481), await siparisSayisi(482)], [1, 0, 0]);
     assert.deepEqual(yazmalar(), []);
+  });
+
+  // 4763 S4: çok satırlı fiş. Satırlar: [kod, miktar, fiyat, termin, belge satırı eki].
+  type EkSatir = [string, number, number, string | null, Record<string, unknown>?];
+  const cokSatirli = (ref: number, no: string, satirlar: EkSatir[], ek: Record<string, unknown> = {}): void => {
+    fisEkle({ ref, no, kod: kartKodu, ek });
+    const lines = satirlar.map(([code, amount, price, , x], i) => ({ logicalRef: ref * 10 + i + 1, code, name: `ORN ${code}`, amount, unitCode: 'adet', price, total: amount * price, vatRate: 20, meetAmount: 0, lineType: 0, ...x }));
+    const toplam = lines.reduce((t, x) => t + x.total, 0);
+    Object.assign(belge.belgeler.find((x) => x['logicalRef'] === ref)!, { lines, totalVat: toplam * 0.2, netTotal: toplam * 1.2 });
+    (kopru.disSiparisler.get(no) as unknown as { lines: unknown[] }).lines = satirlar.map(([code, quantity, price, dueDate], i) => (
+      { logicalRef: ref * 10 + i + 1, type: 0, code, name: `ORN ${code}`, quantity, unitCode: 'adet', price, currencyPrice: null, vatRate: 20, dueDate, description: null, closed: false }));
+  };
+  const kartEkle = async (sira: number, kimlik: string): Promise<string> => {
+    await ortam.sahip.sorgu(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id) VALUES ($1, 'hammadde', 'SA-', $2, 'aktif', $3, $4, $4)`,
+      [kimlik, sira, JSON.stringify({ id: kimlik, com: { ad: `ORN ${kimlik}`, birim: 'adet' } }), yoneticiId]);
+    return (await ortam.sahip.tek<{ stok_kodu: string }>('SELECT stok_kodu FROM malzeme_katalog_karti WHERE kimlik = $1', [kimlik]))!.stok_kodu;
+  };
+  const satirlari = (siparisId: number) => ortam.sahip.sorgu<{ ref: string; miktar: string; termin: string | null; fiyat: string; kopya: boolean }>(
+    `SELECT s.logo_satir_ref AS ref, s.miktar::float::text AS miktar, s.beklenen_teslim::text AS termin, f.birim_fiyat::float::text AS fiyat,
+            EXISTS (SELECT 1 FROM satin_alma_siparis_kart_kopyasi k WHERE k.siparis_satiri_id = s.id) AS kopya
+       FROM satin_alma_siparis p JOIN satin_alma_siparis_satiri s ON s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
+       JOIN satin_alma_teklif_satiri f ON f.talep_id = s.talep_id AND f.teklif_id = s.teklif_id AND f.kalem_id = s.kalem_id WHERE p.id = $1 ORDER BY s.id`, [siparisId]);
+  const plani = async (talepId: string): Promise<number> =>
+    Number((await ortam.sahip.tek<{ t: string | null }>('SELECT sum(tutar)::text AS t FROM finans_siparis_odemesi WHERE satin_alma_talep_id = $1', [talepId]))?.t ?? 0);
+  const eksikSatir = async (ref: number): Promise<number> => (await ortam.sahip.tek<{ n: number }>("SELECT eksik_satir AS n FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1 AND durum = 'alindi'", [ref]))?.n ?? -1;
+  const uyanis = (dk: number) => isaretlileriDegerlendir(ortam.vt, SATIN_ALMA_SIPARISI_TURU, acanId, ACILMA, sonra(dk));
+  const T0 = 60 * 60 + 4 * 24 * 60;
+
+  test('SE-1 (4763) kartı eksik satırlı fiş tam satırlarıyla açılır; kart gelince satır kendiliğinden, bir kez eklenir; plan ve termin yenilenir', async () => {
+    cokSatirli(490, 'ORN-SE-1', [[kartKodu, 10, 100, '2026-12-28'], ['SA-00002', 4, 25, '2026-12-22'], ['ORN-HIZMET', 1, 50, null, { lineType: 4 }]]);
+    await tur(acanId, sonra(T0));
+    const a = (await ayna(490))!;
+    assert.deepEqual([a.durum, await eksikSatir(490), a.satirlar.map((k) => k.eksik)], ['alindi', 1, [null, 'CORE\'da yok', 'Malzeme dışı satır']], JSON.stringify(a));
+    const once = (await siparis(a.core_id!))!;
+    assert.deepEqual(await satirlari(a.core_id!), [{ ref: '4901', miktar: '10', termin: '2026-12-28', fiyat: '100', kopya: true }]);
+    assert.equal(once.beklenen_teslim, '2026-12-28');
+    const planOnce = await plani(once.talep_id);
+    assert.equal(planOnce > 0, true);
+    const not = await ortam.sahip.tek<{ notlar: string }>('SELECT notlar FROM satin_alma_talep WHERE id = $1', [once.talep_id]);
+    assert.ok(not?.notlar.includes(LOGODAN_SATIN_ALMA_ILETILERI.malzemeDisi('hizmet')), not?.notlar);
+
+    assert.equal(await kartEkle(2, 'sa-2'), 'SA-00002');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00002'));
+    await Promise.all([uyanis(T0 + 1), tur(acanId, sonra(T0 + 31))]);
+    await tur(acanId, sonra(T0 + 62));
+    assert.deepEqual(await satirlari(a.core_id!), [
+      { ref: '4901', miktar: '10', termin: '2026-12-28', fiyat: '100', kopya: true }, { ref: '4902', miktar: '4', termin: '2026-12-22', fiyat: '25', kopya: true }]);
+    const s2 = (await siparis(a.core_id!))!;
+    assert.deepEqual([s2.no, s2.talep_durumu, s2.beklenen_teslim, s2.onay], [once.no, 'siparis_verildi', '2026-12-22', 0]);
+    assert.deepEqual([await eksikSatir(490), (await ayna(490))?.nedenler], [0, []]);
+    assert.equal(await plani(once.talep_id), Math.round(planOnce * 1.1 * 100) / 100, 'ödeme planı 1000 yerine 1100 üzerinden');
+    const iz = await ortam.sahip.sorgu("SELECT 1 FROM denetim_kaydi WHERE yol = '/is/logo-senkron' AND govde->>'islem' = 'satir-ekle' AND govde->>'siparisId' = $1", [String(a.core_id)]);
+    const hareket = await ortam.sahip.sorgu("SELECT 1 FROM satin_alma_hareket WHERE talep_id = $1 AND metin LIKE 'Siparişe Logo''daki eksik satır eklendi:%'", [once.talep_id]);
+    assert.deepEqual([iz.length, hareket.length], [1, 1]);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  test('SE-2 (4763, Risk R2) teslim alınmış ya da faturası bağlı siparişe satır eklenmez, nedeniyle bekler; açılınca eklenir', async () => {
+    cokSatirli(491, 'ORN-SE-2', [[kartKodu, 11, 100, '2026-12-28'], ['SA-00003', 2, 10, null]]);
+    cokSatirli(492, 'ORN-SE-3', [[kartKodu, 12, 100, '2026-12-28'], ['SA-00003', 3, 10, '2026-12-29']]);
+    await tur(acanId, sonra(T0 + 80));
+    const [a, b] = [(await ayna(491))!, (await ayna(492))!];
+    const [pa, pb] = [(await siparis(a.core_id!))!, (await siparis(b.core_id!))!];
+    await ortam.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'teslim_alindi' WHERE id = $1", [pa.talep_id]);
+    // Fatura bağı iki yerde olabilir: finansın belgesi siparişe bağlı ya da satırı bir belgeye eşlenmiş.
+    const belgeId = (await ortam.sahip.tek<{ id: number }>(
+      `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, satin_alma_talep_id, satin_alma_teklif_id, olusturan_id)
+       SELECT 'gider', 'fatura', 'mal_alimi', $2, '2026-12-10', '2027-01-10', 'TRY', 1, 100, 20, p.talep_id, p.teklif_id, $3 FROM satin_alma_siparis p WHERE p.id = $1 RETURNING id`,
+      [b.core_id, firmaId, yoneticiId]))!.id;
+    await kartEkle(3, 'sa-3');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00003'));
+    await uyanis(T0 + 81);
+    assert.deepEqual([await eksikSatir(491), (await ayna(491))?.nedenler, (await ayna(491))?.satirlar[1]?.eksik], [1, [LOGODAN_SIPARIS_ILETILERI.teslimAlindi], SATIR_BEKLIYOR]);
+    assert.deepEqual([await eksikSatir(492), (await ayna(492))?.nedenler], [1, [LOGODAN_SIPARIS_ILETILERI.faturali]]);
+    assert.deepEqual([(await satirlari(a.core_id!)).length, (await satirlari(b.core_id!)).length], [1, 1]);
+    const { eksikler } = await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', true));
+    assert.equal(eksikler.find((x) => x.siparisId === b.core_id)?.eksik.eklenecek, 1);
+    await ortam.sahip.sorgu('UPDATE finans_belge SET satin_alma_talep_id = NULL, satin_alma_teklif_id = NULL WHERE id = $1', [belgeId]);
+    await ortam.sahip.sorgu(
+      'INSERT INTO satin_alma_fatura_eslemesi (belge_id, siparis_satiri_id, tutar, ekleyen_kisi_id) SELECT $2, s.id, 1, $3 FROM satin_alma_siparis_satiri s WHERE s.talep_id = $1', [pb.talep_id, belgeId, yoneticiId]);
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00003'));
+    await uyanis(T0 + 82);
+    assert.deepEqual([await eksikSatir(492), (await ayna(492))?.nedenler], [1, [LOGODAN_SIPARIS_ILETILERI.faturali]], 'eşlenmiş satır da faturadır');
+    assert.equal((await siparis(a.core_id!))?.talep_durumu, 'teslim_alindi', 'durum geri çevrilmez');
+    await ortam.sahip.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = $1", [pa.talep_id]);
+    await ortam.sahip.sorgu('UPDATE satin_alma_fatura_eslemesi SET kaldirilma = now(), kaldiran_kisi_id = $2 WHERE belge_id = $1', [belgeId, yoneticiId]);
+    await tur(acanId, sonra(T0 + 120));
+    assert.deepEqual([await eksikSatir(491), await eksikSatir(492)], [0, 0]);
+    assert.deepEqual((await satirlari(a.core_id!)).map((x) => x.termin), ['2026-12-28', null]);
+    assert.equal((await siparis(a.core_id!))?.beklenen_teslim, null, 'terminsiz satır başka satırın terminini almaz');
+    assert.equal((await siparis(b.core_id!))?.beklenen_teslim, '2026-12-28');
+  });
+
+  test('SE-0 (4763) bekleyenler ucu: satın alma okuyan alır, yalnız satışı okuyan alamaz', async () => {
+    const giris = async (ad: string) => {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: ad, parola: PAROLA } });
+      return String(g.headers['set-cookie']).split(';')[0] ?? '';
+    };
+    await kisi('sa-satis', ['siparisler.oku']);
+    const al = async (ad: string, tur: string) => (await app.inject({ method: 'GET', url: `/api/logo/ayna/${tur}/bekleyenler`, headers: { cookie: await giris(ad) } })).statusCode;
+    assert.deepEqual([await al('sa-okur', 'satin-alma-siparisi'), await al('sa-satis', 'satin-alma-siparisi'), await al('sa-satis', 'satis-siparisi')], [200, 403, 200]);
+  });
+
+  test('SE-3 (4763) tedarikçisi eksik fiş ayrılmış numarayla bekler, sipariş ve gelecek malzeme doğurmaz; firma gelince aynı numarayla açılır; iptal edilen numaralı kalır', async () => {
+    cokSatirli(493, 'ORN-SE-4', [[kartKodu, 13, 100, '2026-12-28']], { arpCode: 'ORN-T-SE' });
+    cokSatirli(494, 'ORN-SE-5', [[kartKodu, 14, 100, '2026-12-28']], { arpCode: 'ORN-T-SE', cancelled: false, status: 1 });
+    await tur(acanId, sonra(T0 + 160));
+    const no = async (ref: number) => (await ortam.sahip.tek<{ no: string | null }>("SELECT ayrilan_no AS no FROM logo_ayna WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1", [ref]))!.no;
+    const ayrilan = await no(493);
+    assert.match(ayrilan ?? '', /./);
+    assert.deepEqual([(await ayna(493))?.durum, await siparisSayisi(493)], ['salt', 0]);
+    const malzemeNo = (await ortam.sahip.tek<{ no: number }>("SELECT no FROM malzeme_katalog_karti WHERE kimlik = 'sa-1'"))!.no;
+    const gelisler = await ortam.vt.tx((db) => malzemeGelisTarihleri(db, [malzemeNo]));
+    assert.equal([...gelisler.values()].flat().some((x) => Number(x.miktar) === 13 || Number(x.miktar) === 14), false);
+    // Listenin bekleyenleri: para, tutar ve termin içerikten; fiyat görmeyene fiyatsız. Açılmış siparişin eksiği siparişin kimliğiyle.
+    const liste1 = await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', true));
+    const b493 = liste1.belgeler.find((x) => x.logoKayitNo === 493)!;
+    assert.deepEqual([b493.no, b493.hal, b493.termin, b493.paraBirimi, Number(b493.net), b493.eksik.firma, b493.coreFirma], [ayrilan, 'eksik', '2026-12-28', 'TRY', 1560, true, null]);
+    assert.equal(liste1.belgeler.find((x) => x.logoKayitNo === 494)?.hal, 'oneri');
+    const fiyatsiz = (await ortam.vt.tx((db) => bekleyenler(db, 'satin-alma-siparisi', false))).belgeler.find((x) => x.logoKayitNo === 493)!;
+    assert.deepEqual([fiyatsiz.net, fiyatsiz.paraBirimi, fiyatsiz.kalemler.map((k) => [k.birimFiyat, k.tutar])], [null, null, [[null, null]]]);
+    const f = await app.inject({
+      method: 'POST', url: '/api/musteri-tedarikci/firmalar/ekle', headers: { cookie: yoneticiCerezi, 'istek-kimligi': randomUUID() },
+      payload: { ad: 'ORN tedarikci uc', tur: 'tedarikci', logoCariKodu: 'ORN-T-SE' },
+    });
+    assert.equal(f.statusCode, 200, f.body);
+    for (const x of [...liste.basliklar, ...belge.belgeler]) if (x['logicalRef'] === 494) x['cancelled'] = true;
+    await tur(acanId, sonra(T0 + 200));
+    const a = (await ayna(493))!;
+    assert.deepEqual([a.durum, a.core_no], ['alindi', ayrilan]);
+    assert.deepEqual([(await ayna(494))?.durum, (await no(494)) !== null, await siparisSayisi(494)], ['iptal', true, 0]);
+    assert.deepEqual(yazmalar(), []);
+  });
+
+  test('SE-4 (4763) terminleri okunamayan fişte eksik satır terminsiz eklenmez, nedeniyle bekler; termin okununca terminiyle eklenir', async () => {
+    cokSatirli(499, 'ORN-SE-9', [[kartKodu, 13, 100, '2026-12-28'], ['SA-00009', 5, 10, '2026-12-30']]);
+    await tur(acanId, sonra(T0 + 400));
+    const a = (await ayna(499))!;
+    assert.deepEqual([a.durum, await eksikSatir(499)], ['alindi', 1], JSON.stringify(a));
+    const terminYaz = (t: Record<string, string> | null) => ortam.sahip.sorgu(
+      "UPDATE logo_ayna SET ek = jsonb_set(ek, '{terminler}', $2::jsonb) WHERE tur = 'satin-alma-siparisi' AND logo_kayit_no = $1", [499, JSON.stringify(t)]);
+    await terminYaz(null);
+    await kartEkle(9, 'sa-9');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00009'));
+    await uyanis(T0 + 401);
+    assert.deepEqual([(await satirlari(a.core_id!)).length, await eksikSatir(499), (await ayna(499))?.nedenler], [1, 1, [SATIN_ALMA_SIPARISI_ILETILERI.terminOkunamadi]]);
+    await terminYaz({ 4991: '2026-12-28', 4992: '2026-12-30' });
+    // Kişinin CORE'da yazdığı beklenen teslim, eklenen satırın tarihiyle ezilmez.
+    await ortam.sahip.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2027-03-01' WHERE id = $1", [a.core_id]);
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00009'));
+    await uyanis(T0 + 402);
+    assert.deepEqual([(await satirlari(a.core_id!)).map((x) => x.termin), await eksikSatir(499)], [['2026-12-28', '2026-12-30'], 0]);
+    assert.equal((await siparis(a.core_id!))?.beklenen_teslim, '2027-03-01');
+  });
+
+  test('SE-5 (4763) dövizi Logo\'dakinden farklı ya da kapatılmış siparişe satır eklenmez, nedeniyle bekler; düzelince eklenir', async () => {
+    cokSatirli(580, 'ORN-SE-80', [[kartKodu, 15, 100, '2026-12-28'], ['SA-00010', 2, 10, '2026-12-28']]);
+    cokSatirli(581, 'ORN-SE-81', [[kartKodu, 16, 100, '2026-12-28'], ['SA-00010', 3, 10, '2026-12-28']]);
+    await tur(acanId, sonra(T0 + 500));
+    const [a, b] = [(await ayna(580))!, (await ayna(581))!];
+    assert.deepEqual([a.durum, b.durum, await eksikSatir(580), await eksikSatir(581)], ['alindi', 'alindi', 1, 1]);
+    const dovizYaz = (d: string) => ortam.sahip.sorgu(
+      'UPDATE satin_alma_teklif f SET para_birimi = $2, kur = 1 FROM satin_alma_siparis p WHERE p.id = $1 AND f.talep_id = p.talep_id AND f.id = p.teklif_id', [a.core_id, d]);
+    const kapatmaYaz = (d: string | null) => ortam.sahip.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = $2 WHERE id = $1', [b.core_id, d]);
+    await dovizYaz('USD');
+    await kapatmaYaz('bekliyor');
+    await kartEkle(10, 'sa-10');
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00010'));
+    await uyanis(T0 + 501);
+    assert.deepEqual([await eksikSatir(580), (await ayna(580))?.nedenler, (await satirlari(a.core_id!)).length], [1, [SATIS_SIPARISI_ILETILERI.paraDegismis], 1]);
+    assert.deepEqual([await eksikSatir(581), (await ayna(581))?.nedenler, (await satirlari(b.core_id!)).length], [1, [LOGODAN_SIPARIS_ILETILERI.kapali], 1]);
+    await dovizYaz('TRY');
+    await kapatmaYaz(null);
+    await ortam.vt.tx((db) => kartHazir(db, 'SA-00010'));
+    await uyanis(T0 + 502);
+    assert.deepEqual([(await satirlari(a.core_id!)).length, (await satirlari(b.core_id!)).length], [2, 2]);
   });
 });

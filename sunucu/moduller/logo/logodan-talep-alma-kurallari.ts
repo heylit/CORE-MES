@@ -24,6 +24,11 @@ export interface TalepAlmaSonucu {
   // Alınabilir fişte açılacak kalemler (Logo satır sırasıyla) ve proje.
   kalemler: { malzemeNo: number; miktar: string; logoSatirRef: number; hizmet: boolean }[] | null;
   projeId: number | null;
+  // 4763 (otomatik alma): eksiği olan fişte de CORE'a girebilen kalemler; eksiği giderilince girecek satırlar ve nedenleri. Malzeme ya da
+  // hizmet olmayan satır hiç girmeyeceğinden eksik sayılmaz.
+  eslesenler: { malzemeNo: number; miktar: string; logoSatirRef: number; hizmet: boolean }[];
+  eksikSatir: number;
+  eksikNedenleri: string[];
 }
 
 export const LOGODAN_TALEP_ILETILERI_KURAL = {
@@ -58,9 +63,11 @@ export function kalanMiktar(miktar: string, karsilanan: string | null): string {
 
 export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami): TalepAlmaSonucu {
   const eksikler: string[] = [];
+  const eksikNedenleri: string[] = [];
   const bilgiler: string[] = [];
   const kalemler: { malzemeNo: number; miktar: string; logoSatirRef: number; hizmet: boolean }[] = [];
   const I = LOGODAN_TALEP_ILETILERI_KURAL;
+  const eksik = (neden: string): void => { eksikler.push(neden); eksikNedenleri.push(neden); };
   const satirlar: LogodanTalepKaydi['satirlar'] = f.satirlar.map((s, i) => {
     const sira = i + 1;
     const karsilanan = s.karsilanan !== null && Number(s.karsilanan) > 0 ? s.karsilanan : '0';
@@ -74,18 +81,19 @@ export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami
       miktar: s.miktar, karsilanan, kalan, birim: s.birim, satirTuru: tur,
     };
     if (kalan === '0') return { ...ortak, durum: 'karsilandi' as const };
-    if (tur === null) { eksikler.push(I.turOkunamadi(sira)); return { ...ortak, durum: 'tur-okunamadi' as const }; }
+    if (tur === null) { eksik(I.turOkunamadi(sira)); return { ...ortak, durum: 'tur-okunamadi' as const }; }
     if (!bilinen) { eksikler.push(I.turDisi(sira, tur)); return { ...ortak, durum: 'tur-disi' as const }; }
-    if (s.kod === null) { eksikler.push(I.kodYok(sira)); return { ...ortak, durum: 'kodsuz' as const }; }
-    if (kart === undefined) { eksikler.push(hizmet ? I.hizmetKartYok(s.kod) : I.kartYok(s.kod)); return { ...ortak, durum: 'kart-yok' as const }; }
+    if (s.kod === null) { eksik(I.kodYok(sira)); return { ...ortak, durum: 'kodsuz' as const }; }
+    if (kart === undefined) { eksik(hizmet ? I.hizmetKartYok(s.kod) : I.kartYok(s.kod)); return { ...ortak, durum: 'kart-yok' as const }; }
     const red = (hizmet ? b.hizmetKartReddi : b.kartReddi).get(kart.no) ?? null;
-    if (red !== null) { eksikler.push(hizmet ? I.hizmetKartUygunDegil(s.kod, red) : I.kartUygunDegil(s.kod, red)); return { ...ortak, durum: 'kart-uygun-degil' as const }; }
-    if (!birimEsit(s.birim, kart.birim)) { eksikler.push(I.birim(s.kod, s.birim, kart.birim)); return { ...ortak, durum: 'birim-farkli' as const }; }
+    if (red !== null) { eksik(hizmet ? I.hizmetKartUygunDegil(s.kod, red) : I.kartUygunDegil(s.kod, red)); return { ...ortak, durum: 'kart-uygun-degil' as const }; }
+    if (!birimEsit(s.birim, kart.birim)) { eksik(I.birim(s.kod, s.birim, kart.birim)); return { ...ortak, durum: 'birim-farkli' as const }; }
     if (karsilanan !== '0') bilgiler.push(I.kismen(sira, s.miktar, karsilanan, kalan, s.birim));
     kalemler.push({ malzemeNo: kart.no, miktar: kalan, logoSatirRef: s.logoKayitNo, hizmet });
     return { ...ortak, durum: 'eslesti' as const };
   });
-  if (f.no === null) eksikler.push(I.noYok);
+  const eksikSatir = eksikNedenleri.length;
+  if (f.no === null) eksik(I.noYok);
   if (eksikler.length === 0 && kalemler.length === 0) eksikler.push(I.acikSatirYok);
   if (f.projeKodu !== null && b.proje === null) bilgiler.push(I.projeYok(f.projeKodu));
   if (b.devir != null && b.core === null) bilgiler.push(SATIN_ALMA_TALEBI_ILETILERI.devir(b.devir));
@@ -95,7 +103,10 @@ export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami
     logoKayitNo: f.logoKayitNo, no: f.no ?? `#${String(f.logoKayitNo)}`, tarih: f.tarih, projeKodu: f.projeKodu, proje: b.proje, durum, core: b.core,
     eksikler, bilgiler, satirlar,
   };
-  return { kayit, kalemler: durum === 'alinabilir' ? kalemler : null, projeId: durum === 'alinabilir' ? (b.proje?.id ?? null) : null };
+  return {
+    kayit, kalemler: durum === 'alinabilir' ? kalemler : null, projeId: durum === 'alinabilir' || durum === 'eksikli' ? (b.proje?.id ?? null) : null,
+    eslesenler: kalemler, eksikSatir, eksikNedenleri,
+  };
 }
 
 // 4419 S3 (SENKRON): Logo talep fişinin otomatik alınması. Talepte cari yoktur: çift sayım şüphesi (kesin cevaplar 2) fiş numarasının CORE

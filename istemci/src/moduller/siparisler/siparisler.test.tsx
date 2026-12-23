@@ -16,11 +16,10 @@ import type { SiparisAkisiCevabi, SiparisAsamalariCevabi } from '#paylasilan/soz
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
   AtolyeTaslaklariCevabi, BirimSecenekleriCevabi, MalzemeSecenekleriCevabi, PlanTaslaklariCevabi, Siparis, SiparisAyrintisi, SiparisListeSatiri, SiparisDonusumCevabi, SiparisRevizyonlariCevabi, Teklif, TeklifAyrintiCevabi, TeklifAyrintisi,
-  TeklifListesiCevabi,
   OdemeSecenekleriCevabi,
   TeklifProjeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
-import type { BirlesikSiparisCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import type { BirlesikSiparisCevabi, BirlesikTeklifCevabi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { tabloTercihleriniSifirla } from '../../ortak/veri/tablo-tercihi.ts';
 import { komutlar } from './komutlar.ts';
@@ -86,7 +85,7 @@ const AYRINTI_FIYATSIZ = { ...AYRINTI_TASLAK, araToplam: null, kdvTutari: null, 
 const TEKLIF_FIYATSIZ = {
   ...TEKLIF_VERILDI, surumler: [{ ...SURUM_1, iskontoOrani: null, toplam: null, kdvTutari: null, genelToplam: null, fiyatlar: [{ satirId: 11, birimFiyat: null, iskontoluFiyat: null, tutar: null, birimFiyati: null }] }],
 } satisfies TeklifAyrintiCevabi;
-const TEKLIF_LISTESI = { satirlar: [TEKLIF], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies TeklifListesiCevabi;
+const TEKLIF_LISTESI = { satirlar: [{ ...TEKLIF, kaynak: 'core', eksik: null }], toplam: 1, sayfa: 1, sayfaBoyu: 50, kumeler: [], senkronOncesi: 0 } satisfies BirlesikTeklifCevabi;
 
 const FIRMALAR = {
   firmalar: [
@@ -153,7 +152,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
     const oz = ozel(yontem, yol, govde);
     if (oz) return oz;
     if (yontem === 'GET') {
-      if (yol.startsWith('/siparisler/teklifler?')) return json(200, TEKLIF_LISTESI);
+      if (yol.startsWith('/siparisler/teklifler/birlesik?')) return json(200, TEKLIF_LISTESI);
       if (yol === '/siparisler/teklifler/21') return json(200, TEKLIF_VERILDI);
       if (yol.startsWith('/siparisler/birlesik?')) return json(200, SIPARIS_LISTESI);
       if (yol === '/siparisler/5') return json(200, AYRINTI_TASLAK);
@@ -270,7 +269,7 @@ describe('Satış siparişleri listesi', () => {
     let kodVar = false;
     sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => {
       if (yontem === 'GET' && yol.startsWith('/siparisler/birlesik?') && kodVar) return json(200, kodlu);
-      if (yontem === 'GET' && yol.startsWith('/siparisler/teklifler?')) return json(200, TEKLIF_LISTESI);
+      if (yontem === 'GET' && yol.startsWith('/siparisler/teklifler/birlesik?')) return json(200, TEKLIF_LISTESI);
       return undefined;
     });
     ac('/siparisler');
@@ -1787,7 +1786,7 @@ describe('Teklifler', () => {
     expect(satir.getByText('Sürüm 1')).toBeTruthy();
     expect(satir.getByText('Müşteride')).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Kabul edildi' }));
-    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/teklifler?') && i.yol.includes('durum=kabul'))).toBe(true));
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?') && i.yol.includes('durum=kabul'))).toBe(true));
   });
 
   it('föy sürüm fiyatlarını, toplamı ve koşulları sunucudan gösterir; geçmişte sürüm listelenir', async () => {
@@ -2837,7 +2836,7 @@ describe('Teklif silme ve arşiv (3419 a)', () => {
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]).toMatchObject({ yol: '/siparisler/teklifler/21/sil', govde: { surum: 4 } });
     expect(await screen.findByText('TK-2026-0021 silindi.')).toBeTruthy();
-    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/teklifler?'))).toBe(true));
+    await waitFor(() => expect(istekler.some((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?'))).toBe(true));
   });
 
   it('arşiv nedeni seçilmeden Arşivle pasif; nedenle ve boş not null olarak gider', async () => {
@@ -2891,10 +2890,10 @@ describe('Teklif silme ve arşiv (3419 a)', () => {
   it('Arşiv sekmesi durum göndermeden arşivdekileri ister; nedeni ve arşivleyeni sütunda gösterir', async () => {
     const arsivliSatir = { ...TEKLIF, arsiv: { an: '2026-11-18T09:00:00+03:00', kisi: 'Deneme Yazar', neden: 'tekrar', not: null } } satisfies Teklif;
     const istekler = sunucuKur(OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol.includes('arsiv=evet')
-      ? json(200, { ...TEKLIF_LISTESI, satirlar: [arsivliSatir] }) : undefined));
+      ? json(200, { ...TEKLIF_LISTESI, satirlar: [{ ...arsivliSatir, kaynak: 'core', eksik: null }] } satisfies BirlesikTeklifCevabi) : undefined));
     ac('/siparisler/teklifler');
     await screen.findByText('Deneme braket ihtiyacı');
-    expect(istekler.find((i) => i.yol.startsWith('/siparisler/teklifler?'))?.yol).not.toContain('arsiv=evet');
+    expect(istekler.find((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?'))?.yol).not.toContain('arsiv=evet');
     fireEvent.click(screen.getByRole('tab', { name: 'Arşiv' }));
     expect(await screen.findByRole('columnheader', { name: 'Arşiv' })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Firma kodu' })).toBeNull();
@@ -3369,16 +3368,16 @@ describe('Satış listeleri veri ızgarası (3903-2)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Görünüm adı' }), { target: { value: 'Verilen braketler' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Varsayılan' }));
-    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler?')).at(-1)!.yol).not.toContain('ara='));
+    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('ara='));
     expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(false);
     expect(screen.getByRole('tab', { name: 'Tümü' }).getAttribute('aria-selected')).toBe('true');
     // Sayfa boyu seçimi sayfalamadadır ve sunucunun döndürdüğü boyu gösterir; saklanan boy istekten okunur.
-    expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler?')).at(-1)!.yol).not.toContain('sayfaBoyu=100');
+    expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).not.toContain('sayfaBoyu=100');
     fireEvent.click(screen.getByRole('button', { name: 'Verilen braketler' }));
-    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler?')).at(-1)!.yol).toContain('ara=braket'));
+    await waitFor(() => expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('ara=braket'));
     expect(screen.getByRole('columnheader', { name: 'Teklif' }).hasAttribute('data-suzuluyor')).toBe(true);
     expect(screen.getByRole('tab', { name: 'Müşteride' }).getAttribute('aria-selected')).toBe('true');
-    expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler?')).at(-1)!.yol).toContain('sayfaBoyu=100');
+    expect(istekler.filter((i) => i.yol.startsWith('/siparisler/teklifler/birlesik?')).at(-1)!.yol).toContain('sayfaBoyu=100');
   });
 });
 
@@ -3573,8 +3572,8 @@ describe('4423-D5 satış tablolarında PDF sütunu', () => {
   });
 
   it('sürümü olmayan teklifte PDF düğmesi yok', async () => {
-    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/teklifler?')
-      ? json(200, { ...TEKLIF_LISTESI, satirlar: [{ ...TEKLIF, sonSurumNo: null }] } satisfies TeklifListesiCevabi)
+    sunucuKur(FIYAT_OKUYUCU, (yontem, yol) => (yontem === 'GET' && yol.startsWith('/siparisler/teklifler/birlesik?')
+      ? json(200, { ...TEKLIF_LISTESI, satirlar: [{ ...TEKLIF, sonSurumNo: null, kaynak: 'core', eksik: null }] } satisfies BirlesikTeklifCevabi)
       : undefined));
     ac('/siparisler/teklifler');
     await screen.findByText('Deneme braket ihtiyacı');

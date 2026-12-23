@@ -81,6 +81,8 @@ export interface FasonHareketiOlayi {
   statuOpNo?: number;
   // 4560: onaylı gidişte önceki adımda sayılmamış adet; stok istasyonda bulamadığı parçayı en çok bu kadar onaylı eksiden gönderir.
   asimEksi?: number;
+  // 4770 D3: gidiş geçmişe yazıldı ya da parçası aynı kayıtta döndü; taşınacak yük yoktur, sevkiyat iş ve kalem açmaz.
+  geriyeDonuk?: boolean;
 }
 
 // 4410: fazla yazılmış gidiş ters satırla düzeltildi. Aynı işlemde: stok fazla parçayı firmadan hedefe geri taşır (gidişin lotuyla),

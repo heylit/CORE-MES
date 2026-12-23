@@ -24,9 +24,14 @@ import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCeva
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaListesiCevabi, logoAynaListesiSorgusu, logoOtomatikAlmaCevabi, logoOtomatikAlmaSorgusu, type LogoOtomatikAlmaTuru } from '#paylasilan/sozlesme/logo.ts';
 import { logoAynaAlCevabi, logoAynaAlGovdesi, logoAynaAlParametresi, logoAynaIcerikCevabi, logoAynaIcerikGovdesi, logoSipariseEkleCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { bekleyenAyrintisi, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
-import { logoBelgeAyrintisiCevabi, siparisinLogoEksigiCevabi, siparisinLogoEksigiParametresi } from '#paylasilan/sozlesme/siparisler-birlesik.ts';
-import { aynaListesi, coreaAl, elleTurIste, gecmisIcerikleriOku, otomatikAlmaCevabi, sipariseEkle } from './otomatik-alma/servis.ts';
+import { bekleyenAyrintisi, bekleyenler, siparisinLogoEksigi } from './otomatik-alma/bekleyen.ts';
+import {
+  logoBagAdaylariCevabi, logoBekleyenlerCevabi, logoBelgeAyrintisiCevabi, logoFarkGorulduGovdesi, logoVarOlanaBaglaCevabi, logoVarOlanaBaglaGovdesi, siparisinLogoEksigiCevabi,
+  siparisinLogoEksigiParametresi,
+} from '#paylasilan/sozlesme/siparisler-birlesik.ts';
+import {
+  aynaListesi, bagAdaylari, coreaAl, elleTurIste, farkGoruldu, gecmisIcerikleriOku, otomatikAlmaCevabi, sipariseEkle, varOlanaBagla, yeniSiparisOlarakAl,
+} from './otomatik-alma/servis.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
 import { projeLogoDurumu } from './proje.ts';
 import { logoProjeAynasi } from './proje-aynasi.ts';
@@ -401,6 +406,14 @@ export const uclar = [
   }),
   uc({
     yontem: 'GET',
+    yol: '/logo/ayna/:tur/bekleyenler',
+    yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
+    parametre: logoOtomatikAlmaSorgusu,
+    cevap: logoBekleyenlerCevabi,
+    isle: ({ db, kullanici, parametre }) => bekleyenler(db, parametre.tur, turunFiyatiniGorur(kullanici, parametre.tur)),
+  }),
+  uc({
+    yontem: 'GET',
     yol: '/logo/ayna/:tur/siparis/:siparisId/eksik',
     yetki: { biri: ['siparisler.oku', 'siparisler.yaz', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] },
     parametre: siparisinLogoEksigiParametresi,
@@ -445,6 +458,58 @@ export const uclar = [
     parametre: logoAynaAlParametresi,
     cevap: logoSipariseEkleCevabi,
     isle: ({ db, kullanici, parametre }) => sipariseEkle(db, parametre.tur, parametre.logoKayitNo, kullanici, new Date()),
+  }),
+  // 4763 S5: çift sayım şüphesiyle bekleyen belgede kişinin kararı: aynı firmanın Logo kaydı olmayan siparişine bağla ya da yeni sipariş olarak
+  // al. Yetki elle almayla aynı; Logo'ya istek atmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/ayna/:tur/:logoKayitNo/bag-adaylari',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    parametre: logoAynaAlParametresi,
+    cevap: logoBagAdaylariCevabi,
+    isle: ({ db, kullanici, parametre }) => {
+      if (!CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return bagAdaylari(db, parametre.tur, parametre.logoKayitNo);
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/:logoKayitNo/bagla',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    tekrarKorumali: true,
+    parametre: logoAynaAlParametresi,
+    govde: logoVarOlanaBaglaGovdesi,
+    cevap: logoVarOlanaBaglaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => {
+      if (!CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return varOlanaBagla(db, parametre.tur, parametre.logoKayitNo, govde.siparisId, kullanici, new Date());
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/:logoKayitNo/yeni-siparis',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    tekrarKorumali: true,
+    parametre: logoAynaAlParametresi,
+    cevap: logoAynaAlCevabi,
+    isle: ({ db, kullanici, parametre }) => {
+      if (!CORE_A_AL_YETKISI[parametre.tur].every((i) => islemVarMi(kullanici, i))) throw yetkiYok();
+      return yeniSiparisOlarakAl(db, parametre.tur, parametre.logoKayitNo, { kisiId: kullanici.id, simdi: new Date() });
+    },
+  }),
+  // 4763 S5: Logo'da değişen, silinen ya da iptal edilen siparişin uyarısını kapat ("Gördüm"); sipariş değişmez.
+  uc({
+    yontem: 'POST',
+    yol: '/logo/ayna/:tur/siparis/:siparisId/fark-goruldu',
+    yetki: { biri: ['siparisler.yaz', 'satin-alma.yaz'] },
+    parametre: siparisinLogoEksigiParametresi,
+    govde: logoFarkGorulduGovdesi,
+    cevap: siparisinLogoEksigiCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => {
+      if (!islemVarMi(kullanici, OTOMATIK_ALMA_YAZMA[parametre.tur])) throw yetkiYok();
+      await farkGoruldu(db, parametre.tur, parametre.siparisId, govde.okuma);
+      return siparisinLogoEksigi(db, parametre.tur, parametre.siparisId, turunFiyatiniGorur(kullanici, parametre.tur));
+    },
   }),
   // 4540 (1): görünen sayfadaki geçmiş fişlerin kalemlerini Logo'dan okut; yalnız aynaya yazar, fiş alınmaz. Listeyi görebilen ister.
   uc({

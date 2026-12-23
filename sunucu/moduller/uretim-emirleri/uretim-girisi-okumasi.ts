@@ -1,8 +1,9 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { adimaGiren, emirdenGiren, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
+import { adimaGiren, emirdenGiren, emrinFasonYolu, fasonOzeti, topluGirenOkumasi } from './is-emri-servis.ts';
 import { adimOnculleri, adimTuketimi, fasonMu, grupla, kontrolAdimiMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { donusKilitleri, toplamKilidi } from './toplam-kurallar.ts';
 import { adimSayimKayitlari, smartesBagliAdimIdleri, type AdimSayimKaydi } from './sorgular/uretim-girisi/sorgular.ts';
 
 // 4770: üretim girişi tablosunun emir ve adım okuması. Açık emirler ile bitmiş, kapanışı onaylanmamış emirler; üst kayıt gelmez (partileri
@@ -18,6 +19,8 @@ export interface GirisAdimi {
   gelen: number | null;
   // Sayımı ya da fason hareketi olmayan adımda null (sıfır uydurulmaz). ayrilan: karar bekleyen, emirde kalan hatalı ve reddedilen.
   giden: number | null; saglam: number | null; hurda: number | null; ayrilan: number | null;
+  // Toplamı tablodan yazılamayan adımda neden.
+  kilit: string | null;
 }
 export interface GirisEmri {
   id: number; emirNo: string; parcaNo: string; parcaAd: string; adet: number; smartes: boolean; kapanista: boolean; adimlar: GirisAdimi[];
@@ -25,7 +28,7 @@ export interface GirisEmri {
 
 type Adim = Awaited<ReturnType<typeof s.isEmirleriGetir>>[number];
 
-function adimBagi(hepsi: readonly Adim[], adim: Adim): GirisBagi {
+export function adimBagi(hepsi: readonly Adim[], adim: Adim): GirisBagi {
   const once = hepsi.filter((i) => i.sira < adim.sira).at(-1);
   if (once !== undefined && adim.bagimlilik === 'bagimsiz') return 'bagimsiz';
   if ((adim.adetCarpani ?? 1) !== 1 || (once?.adetCarpani ?? 1) !== 1) return 'carpan';
@@ -35,11 +38,12 @@ function adimBagi(hepsi: readonly Adim[], adim: Adim): GirisBagi {
   return once.durum === 'iptal' ? 'iptal' : 'onceki';
 }
 
-export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
+// yalniz verilirse o emirler okunur (kayıttan önceki ve sonraki hâl).
+export async function uretimGirisiEmirleri(db: Db, yalniz: readonly number[] | null = null): Promise<GirisEmri[]> {
   const kimlikler: number[] = [];
-  for (const durum of ACIK_EMIR_DURUMLARI) kimlikler.push(...(await s.emirleriGetir(db, durum, false)).map((e) => e.id));
+  if (yalniz === null) for (const durum of ACIK_EMIR_DURUMLARI) kimlikler.push(...(await s.emirleriGetir(db, durum, false)).map((e) => e.id));
   const kapanista = new Set((await s.acikKapanislar(db, null)).map((k) => k.uretimEmriId));
-  const emirler = (await s.ustEmirlerBul(db, [...new Set([...kimlikler, ...kapanista])])).filter((e) => !e.ustKayit && !e.arsiv);
+  const emirler = (await s.ustEmirlerBul(db, yalniz === null ? [...new Set([...kimlikler, ...kapanista])] : [...yalniz])).filter((e) => !e.ustKayit && !e.arsiv);
   const hepsi = await s.isEmirleriGetir(db, emirler.map((e) => e.id));
   const emrin = grupla(hepsi, (i) => i.uretimEmriId);
   const sayaclar = new Map((await s.adimSayaclariGetir(db, hepsi.map((i) => i.id))).map((x) => [x.isEmriId, x]));
@@ -56,6 +60,7 @@ export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
   const sonuc: GirisEmri[] = [];
   for (const e of emirler) {
     const kendi = emrin.get(e.id) ?? [];
+    const birlesen = new Set((await okuma.altPartiler(e.id)).map((p) => p.birlesmeOpNo));
     const adimlar: GirisAdimi[] = [];
     for (const i of kendi) {
       if (i.durum === 'iptal') continue;
@@ -68,6 +73,10 @@ export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
         gelen: bag === 'bagimsiz' ? null : (await adimaGiren(db, e.id, kendi, i, ardilaGiren, okuma)) ?? await emirdenGiren(db, e, kendi, i, okuma),
         giden: f?.gonderilen ?? null, saglam: saglami(i),
         hurda: fasonMu(i) ? f?.donenHurda ?? null : x?.hurda ?? null,
+        kilit: toplamKilidi({
+          fason: fasonMu(i), kontrol: kontrolAdimiMi(i), istasyonId: i.istasyonId, bag, kol: e.birlesmeOpNo !== null, birlesme: birlesen.has(i.opNo),
+          bitmis: i.durum === 'tamam', firmasiz: i.fasonFirmasiz,
+        }),
         ayrilan: fasonMu(i) || x === undefined ? null : adimTuketimi(x) - x.saglam - x.hurda + x.red,
       });
     }
@@ -77,6 +86,19 @@ export async function uretimGirisiEmirleri(db: Db): Promise<GirisEmri[]> {
   }
   return sonuc.sort((a, b) => b.id - a.id);
 }
+
+// Verilen emirlerin fason adımlarında dönen ve hasarlı hücresinin kendi kilidi; yalnız ekrandaki sayfa için sorulur.
+export async function donusHucresiKilitleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, ReturnType<typeof donusKilitleri>>> {
+  const hepsi = grupla(await s.isEmirleriGetir(db, [...emirIdleri]), (i) => i.uretimEmriId);
+  const sonuc = new Map<number, ReturnType<typeof donusKilitleri>>();
+  for (const e of await s.ustEmirlerBul(db, [...emirIdleri])) {
+    const adimlar = hepsi.get(e.id) ?? [];
+    for (const i of adimlar.filter(fasonMu)) sonuc.set(i.id, donusKilitleri(await fasonunYolu(db, e.kontrolModeli, adimlar, i)));
+  }
+  return sonuc;
+}
+export const fasonunYolu = (db: Db, model: Parameters<typeof emrinFasonYolu>[1], hepsi: readonly Adim[], i: Adim): ReturnType<typeof emrinFasonYolu> =>
+  emrinFasonYolu(db, model, hepsi, i, hepsi.filter((a) => a.sira > i.sira && a.tur === 'rota').sort((a, b) => a.sira - b.sira)[0]);
 
 export interface GirisKayitlari {
   emirNo: string; opNo: number; ad: string; sayimlar: AdimSayimKaydi[];

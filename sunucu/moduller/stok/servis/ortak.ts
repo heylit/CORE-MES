@@ -60,6 +60,7 @@ const ESLEME: KisitEslemesi = {
   stok_konum_raf_gozu_tek: 'Bu rafta bu bölme ve kat zaten var.',
   stok_bakiye_aktif_konumda: 'Bu konumda stok var ya da konum pasif; önce stoğu taşıyın.',
   stok_bakiye_tek: 'Aynı anda başka bir stok işlemi yazıldı; yeniden deneyin.',
+  stok_sepet_satiri_tek: 'Sepetiniz az önce değişti; yeniden okutun.',
   stok_parti_tanimli: { ileti: 'Parti için tedarikçi parti no ya da döküm no gerekli.', alan: 'parti' },
   stok_parti_emir_tek: 'Bu parti az önce açıldı; yeniden deneyin.',
   stok_parti_lot_tek: 'Bu lot numarası kullanılıyor; yeniden deneyin.',
