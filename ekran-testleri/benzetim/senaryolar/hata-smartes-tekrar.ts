@@ -7,7 +7,7 @@ import { senaryo } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
 // Y10 (4861; kart 4277, 4676): SmartES aynı satırı iki kez verir, eski satır sonradan gelir ve sıra ters döner. Beklenen elle hesaptır:
-// öğleden sonraki 6 ile geç gelen sabahki 3 toplam 9 eder, 9 x 2,5 kg bir kez düşer; aynı satırların yeniden okunması sayıyı değiştirmez.
+// öğleden sonraki 4 iken 6 olan satır ile geç gelen sabahki 3 toplam 9 eder, 9 x 2,5 kg bir kez düşer; aynı satırların yeniden okunması sayıyı değiştirmez.
 const YONETICI: Hesap = 'ornek.yonetici';
 const SON = 'Y10: iki kez, geç ve ters sırada gelen satırlar bir kez sayılır';
 const OKUMA = 'WorkOrdersStatusList', AKIS = 'is-emri-durumu';
@@ -88,8 +88,9 @@ async function akis(a: Atolye, taklit: SmartesTaklidi): Promise<void> {
   const sabah = satir(1, 3, an), ogle = { ...satir(2, 6, an + 2000), ACTIVITY: '1' };
   await okut('öğleden sonraki satır açılır, iş başlar', [{ ...ogle, OK: '0' }]);
   await kosul(OPERATOR, "iş SmartES'ten başladı", 'çalışıyor', async () => (await a.sayim(e, op10.id)).durum === 'calisiyor');
-  await okut('SmartES öğleden sonraki satırı bir cevapta iki kez verir', [ogle, ogle]);
-  await okut('sabahki satır sonradan ve iki kez gelir, öteki yeniden okunur', [sabah, ogle, sabah]);
+  await okut('SmartES öğleden sonraki satırı 4 adetle, bir cevapta iki kez verir', [{ ...ogle, OK: '4' }, { ...ogle, OK: '4' }]);
+  await okut('sabahki satır sonradan ve iki kez gelir, öteki 6 olur', [sabah, ogle, sabah]);
+  await okut('aynı satırlar değişmeden yeniden okunur', [ogle, sabah]);
   // İlk parça kararına kadar sayılan parça sağlama girmez (131 b).
   await a.ilkParca(e, op10);
   const say = async (): Promise<Record<string, number | string | null>> => {

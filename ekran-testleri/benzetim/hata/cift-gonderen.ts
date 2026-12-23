@@ -19,6 +19,13 @@ export function tekKayit({ istenen, ilk, ikinci }: Ikinci): boolean {
   return ikinci.durum === ilk.durum && (isDeepStrictEqual(g, ilk.govde) || g?.eklenen === 0 || g?.sonuc === 'cakisma');
 }
 
+// Akışın hükmü: hiçbir ikinci istek yeni kayıt açmamış olmalı. Hiç çift istek gitmemişse ölçülen bir şey yoktur, geçti sayılmaz.
+export function ciftHukmu(ikinciler: readonly Ikinci[]): { gecti: boolean; acan: string[]; gelen: string } {
+  const acan = [...new Set(ikinciler.filter((x) => !tekKayit(x)).map((x) => `${x.uc}: ${String(x.ikinci.durum)} ${JSON.stringify(x.ikinci.govde).slice(0, 200)}`))];
+  return { gecti: acan.length === 0 && ikinciler.length > 0, acan,
+    gelen: `${String(acan.length)} uç (${String(new Set(ikinciler.map((x) => x.uc)).size)} yazma ucu, ${String(ikinciler.length)} çift istek)` };
+}
+
 // Ağın yazmayı iki kez ilettiği hâl: akış bildiği gibi yürür, her yazma aynı istek kimliğiyle ikinci kez gider; akış ilk cevapla sürer.
 export function ciftGonderen(b: SenaryoBaglami): { baglam: SenaryoBaglami; ikinciler: Ikinci[] } {
   const ikinciler: Ikinci[] = [];

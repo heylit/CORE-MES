@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { describe, it } from 'node:test';
 import { DEPO } from './atolye.ts';
-import { ciftGonderen, tekKayit } from './cift-gonderen.ts';
+import { ciftGonderen, ciftHukmu, tekKayit } from './cift-gonderen.ts';
 import { sahteKos, tamam } from './sahte-sunucu.ts';
 import type { Ikinci } from './cift-gonderen.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
@@ -24,6 +24,12 @@ describe('Y9: aynı istek iki kez', () => {
     const hucre = { isMerkeziId: 1, gun: 2, vardiyaId: 3 }, baska = { isMerkeziId: 9, gun: 2, vardiyaId: 3 };
     const sonuc = (matris: unknown[]): boolean => tekKayit({ ...cift({ matris: [hucre] }, { matris }), istenen });
     assert.deepEqual([sonuc([hucre, baska]), sonuc([hucre, hucre]), sonuc([baska])], [true, false, false]);
+  });
+  it('hiç çift istek gitmemişse ya da biri yeni kayıt açmışsa akış geçmez', () => {
+    assert.equal(ciftHukmu([]).gecti, false);
+    assert.equal(ciftHukmu([cift({ id: 5 }, { id: 5 })]).gecti, true);
+    const kotu = ciftHukmu([cift({ id: 5 }, { id: 5 }), cift({ id: 5 }, { id: 6 })]);
+    assert.deepEqual([kotu.gecti, kotu.acan.length], [false, 1]);
   });
   it('yazma aynı kimlik ve gövdeyle iki kez, okuma bir kez gider; akış ilk cevapla sürer', async () => {
     const kimlikler: (string | undefined)[] = [];

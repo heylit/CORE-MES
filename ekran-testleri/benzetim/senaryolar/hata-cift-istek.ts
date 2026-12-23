@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ATOLYE_ROLLERI, DEPO, OPERATOR, hataKos } from '../hata/atolye.ts';
 import type { IsEmri } from '../hata/atolye.ts';
-import { ciftGonderen, tekKayit } from '../hata/cift-gonderen.ts';
+import { ciftGonderen, ciftHukmu } from '../hata/cift-gonderen.ts';
 import { FINANS } from './finans.ts';
 import fasonHurda from './hata-fason-hurda.ts';
 import ikiRework from './hata-iki-rework.ts';
@@ -23,10 +23,8 @@ export default senaryo({
       const { baglam, ikinciler } = ciftGonderen(b);
       await akis.kos(baglam);
       const gecti = await b.adim(DEPO, `Y9: ${akis.ad} akışında ikinci istek yeni kayıt açmaz`, () => {
-        const acan = [...new Set(ikinciler.filter((x) => !tekKayit(x)).map((x) => `${x.uc}: ${String(x.ikinci.durum)} ${JSON.stringify(x.ikinci.govde).slice(0, 200)}`))];
-        const uclar = new Set(ikinciler.map((x) => x.uc)).size;
-        return Promise.resolve({ beklenen: '0 uç', gelen: `${String(acan.length)} uç (${String(uclar)} yazma ucu, ${String(ikinciler.length)} çift istek)`, ileti: acan.join('\n'),
-          ...(acan.length === 0 && ikinciler.length > 0 ? {} : { sonuc: 'dustu' as const }) });
+        const h = ciftHukmu(ikinciler);
+        return Promise.resolve({ beklenen: '0 uç', gelen: h.gelen, ileti: h.acan.join('\n'), ...(h.gecti ? {} : { sonuc: 'dustu' as const }) });
       });
       if (!gecti) return;
     }
