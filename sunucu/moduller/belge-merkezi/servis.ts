@@ -19,9 +19,9 @@ import type { BagliDosya, DosyaTuru } from '#paylasilan/sozlesme/dosya.ts';
 import { denetimSatiri, dosyaTutamagi } from '../dosya/disari.ts';
 import { istasyonAdlari, istasyonGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { malzemeAra, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
+import { malzemeAra, malzemeKodSirasi, malzemeOzetleri, malzemeResimAnahtarlari } from '../malzemeler/disari.ts';
 import {
-  AZAMI_BAYT, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
+  AZAMI_BAYT, satirOnizlemesi, ILETILER, IZINLI_DOSYA_TURLERI, ONIZLEME_KARE_TURLERI, indirmeReddi, kucukResimSec, CIZIM_TURLERI, parcaCizimiSec, malzemeBelgesiResimNo, malzemedenYayinda, menuAnahtari, DIGER_TURLER, merkezAcmaReddi, merkezBagKaldirmaReddi, merkezBagReddi, onizlemeBoyutReddi,
   belgeSilmeReddi, cizimOkurMu, kartRevizyonu, kaynakEskiMi, onizlemeKareReddi, onizlemeRevizyonReddi, revizyonHarfi, revizyonKodu, silmeReddi, turevReddi, yayinEtkisi, yayinReddi,
 } from './kurallar.ts';
 import type { AcikEmirCizimi, AdayBelge, KartAnahtari } from './kurallar.ts';
@@ -447,20 +447,42 @@ async function turevKaynagi(db: Db, b: BelgeKaydi, kod: (belgeId: number, sira: 
   };
 }
 
+type ListeSatiri = sorgular.BelgeListeSatiri;
+
+// 4854: liste satırının bağı ve sahibinin verdiği adı; türevin kendi bağı yoksa kaynağının bağı.
+async function satirBaglari(db: Db, satirlar: readonly ListeSatiri[]): Promise<(s: ListeSatiri) => BelgeSatiri['bag']> {
+  const baglar = new Map((await sorgular.ilkBaglar(db, satirlar.flatMap((s) => (s.kaynakBelgeId === null ? [s.id] : [s.id, s.kaynakBelgeId])))).map((g) => [g.belgeId, g]));
+  const idler = (m: BagModulu) => [...baglar.values()].filter((g) => g.hedefModul === m).map((g) => g.hedefId);
+  const [malzemeler, istasyonlar] = [await malzemeOzetleri(db, idler('malzemeler')), await istasyonAdlari(db, idler('istasyonlar'))];
+  return (s) => {
+    const kendi = baglar.get(s.id);
+    const g = kendi ?? (s.kaynakBelgeId === null ? undefined : baglar.get(s.kaynakBelgeId));
+    if (g === undefined) return null;
+    const m = g.hedefModul === 'malzemeler' ? malzemeler.get(g.hedefId) : undefined;
+    const ad = g.hedefModul === 'istasyonlar' ? istasyonlar.get(g.hedefId) ?? null : m?.ad ?? null;
+    return { hedefModul: g.hedefModul, hedefId: g.hedefId, kod: m?.kod ?? null, ad, kaynaktan: kendi === undefined };
+  };
+}
+
 export async function belgeListesi(db: Db, sorgu: BelgeListesiSuzgeci): Promise<SayfaliListe<BelgeSatiri>> {
   const suzgec = {
     ara: sorgu.ara ?? null, tur: sorgu.tur ?? null, aktif: sorgu.arsiv === 'hayir', makine: sorgu.makine === undefined ? null : sorgu.makine === 'evet',
     kullanim: sorgu.kullanim ?? null,
   };
+  const malzemeSirasi = sorgu.sirala === 'malzeme' ? await malzemeKodSirasi(db) : [];
   return sayfaliListe(sorgu, {
     say: () => sorgular.belgeSay(db, suzgec),
     satirlar: async (dilim) => {
-      const satirlar = await sorgular.belgeSatirlari(db, suzgec, sorgu, dilim);
+      const satirlar = await sorgular.belgeSatirlari(db, suzgec, sorgu, dilim, malzemeSirasi);
+      const bag = await satirBaglari(db, satirlar);
+      const kareli = await sorgular.karesiOlanlar(db, satirlar.map((s) => s.yayindakiRevizyonId ?? s.sonRevizyonId));
+      const yukleyenler = await kisiAdlari(db, satirlar.map((s) => s.yukleyenId));
       const kod = await revizyonKodcusu(db, satirlar.flatMap((s) => (s.kaynakBelgeId === null ? [s.id] : [s.id, s.kaynakBelgeId])));
       return satirlar.map((s) => ({
         id: s.id, ad: s.ad, tur: s.tur, aktif: s.aktif, yayindakiHarf: s.yayindakiSira === null ? null : revizyonHarfi(s.yayindakiSira),
         sonHarf: revizyonHarfi(s.sonSira), yayindakiRevKodu: kod(s.id, s.yayindakiSira), sonRevKodu: kod(s.id, s.sonSira),
         dosyaTuru: s.dosyaTuru, bagSayisi: s.bagSayisi, guncellendi: s.guncellendi, surum: s.surum,
+        bag: bag(s), onizleme: satirOnizlemesi(s, kareli), yuklendi: s.yuklendi, yukleyenAd: yukleyenler.get(s.yukleyenId) ?? null,
         kullanim: s.kullanim, turevSayisi: s.turevSayisi,
         kaynak: s.kaynakBelgeId === null || s.kaynakDurumu === null ? null : {
           belgeId: s.kaynakBelgeId, ad: s.kaynakAd ?? '', revKodu: kod(s.kaynakBelgeId, s.kaynakSira), eski: kaynakEskiMi(s.kaynakDurumu),

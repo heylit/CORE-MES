@@ -47,7 +47,7 @@ export const onizlemeGovdesi = z.object({
 });
 
 export const belgeListesiSorgusu = z.object({
-  ...listeSorguAlanlari(['ad', 'tur', 'dosya', 'revizyon', 'guncellendi']),
+  ...listeSorguAlanlari(['ad', 'malzeme', 'tur', 'dosya', 'revizyon', 'yuklendi', 'guncellendi']),
   ara: z.string().trim().max(80).optional(),
   tur: z.enum(BELGE_TURLERI).optional(),
   // 3B listesinin iki sekmesi: makine, bir istasyona (makineye) bağlı belge; malzeme, istasyona bağlı olmayan belge (bağsız dahil).
@@ -112,6 +112,16 @@ export const belgeSatiri = z.object({
   sonRevKodu: z.string().nullable().optional(),
   dosyaTuru: z.enum(DOSYA_TURLERI),
   bagSayisi: z.number().int().min(0),
+  // 4854: listede yazılan bağ; önce malzeme, sonra makine, sonra ilk bağlanan kayıt. Türevin kendi bağı yoksa kaynağınınki (`kaynaktan`).
+  // kod ve ad yalnız sahibinin verdiği kayıtta dolar (malzeme, makine).
+  bag: z.object({
+    hedefModul: z.enum(BAG_MODULLERI), hedefId: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), kaynaktan: z.boolean(),
+  }).nullable().optional(),
+  // 4854: gösterilen revizyonun (yayındaki, yoksa son taslak) önizlemesi; karesi yoksa null. Eski revizyonun resmi yerine konmaz.
+  onizleme: z.object({ revizyonId: z.number().int(), taslak: z.boolean() }).nullable().optional(),
+  // 4854: son revizyonun dosyasının yüklendiği an ve yükleyen.
+  yuklendi: zamanSemasi.optional(),
+  yukleyenAd: z.string().nullable().optional(),
   guncellendi: zamanSemasi,
   surum: surumSemasi,
   // 3468-2: türevde kullanım ve kaynak; orijinalde null. eski: kaynak revizyon artık yayında değil ("Kaynağı eski").
