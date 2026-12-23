@@ -14,7 +14,7 @@ import { yeniYol } from '../sekmeler.ts';
 import { useFinansKomutu, type FinansVerisi, type FinansYetkisi } from '../veri.ts';
 import { KurulumUyarisi } from './KurulumUyarisi.tsx';
 import { NakitYelpazesi } from './NakitYelpazesi.tsx';
-import { anaSayilar, gununOzeti, nakitHukmu, selam, type Parca } from './ozet.ts';
+import { anaSayilar, borcAltMetni, gununOzeti, gunuGecmisOdeme, nakitHukmu, selam, type Parca } from './ozet.ts';
 import { veriTamligi, type TamlikHedefi } from './tamlik.ts';
 import { GRUPLAR, yapilacaklar, type Eylem, type IsKalemi } from './yapilacaklar.ts';
 import './ana.css';
@@ -105,7 +105,7 @@ function AnaSayfaIci({ finans, yetki, kayitGir }: { finans: FinansVerisi } & Omi
         <SayiKarti baslik="Alacağım" simge="download" yol={yeniYol('firmalar')} metin={tl(sayilar.alacak + sayilar.alacakCek)}
           altMetin={`${sayilar.alacakGeciken ? `${tl(sayilar.alacakGeciken)} gecikmiş` : 'Gecikmiş yok'}${sayilar.alacakCek ? ` · ${tl(sayilar.alacakCek)} çek` : ''}`} />
         <SayiKarti baslik="Borcum" simge="upload" yol={yeniYol('firmalar')} metin={tl(sayilar.borc + sayilar.borcCek)}
-          altMetin={`${sayilar.borcHafta ? `${tl(sayilar.borcHafta)} bu hafta ödenecek` : 'Bu hafta ödeme yok'}${sayilar.borcCek ? ` · ${tl(sayilar.borcCek)} çek` : ''}${sayilar.siparisHafta.adet ? ` · siparişten ${tl(sayilar.siparisHafta.tutar)} tahmini` : ''}`} />
+          altMetin={borcAltMetni(sayilar, gunuGecmisOdeme(ib))} />
         <SayiKarti baslik="Aylık ortalama kâr" simge="chart" yol={yeniYol('gelir-tablosu')} metin={tl(sayilar.aylikKar)}
           altMetin={`Son 3 tamamlanmış ay · geçen ay ${tl(sayilar.gecenAyKar)}${sayilar.gecenAyMarj !== null ? ` (marj ${pct(sayilar.gecenAyMarj, 0)})` : ''}`} />
       </div>
@@ -228,7 +228,7 @@ function IsSatiri({ x, V, finans, yetki, kayitGir, sekme, cekSor }: SatirOzellik
     if (e.tur === 'tahsilat' || e.tur === 'odeme') { kayitGir(e.tur, { party: e.party }); return; }
     if (e.tur === 'hesap') { const id = V.etiketten.get(e.party); sekme('firmalar', id === undefined ? undefined : `firma=${id}`); return; }
     if (e.tur === 'vergi') { sekme('vergi'); return; }
-    if (e.tur === 'duzenli') { gonder(duzenliOdendiKomutu(V, finans.motor, e.duzenliId)); return; }
+    if (e.tur === 'duzenli') { gonder(duzenliOdendiKomutu(V, finans.motor, e.duzenliId, e.gun)); return; }
     if (e.tur !== 'cek') return;
     const c = V.cekById.get(e.cekId);
     if (!c) return;
