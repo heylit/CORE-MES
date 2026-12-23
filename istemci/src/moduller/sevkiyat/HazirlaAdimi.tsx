@@ -8,8 +8,9 @@ import { Dugme, DurumKutusu, Rozet, Simge, useBildirim } from '../../ortak/arayu
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { BeklemeListesi } from './BeklemeListesi.tsx';
 import { bugun, gunAdi, miktarMetni, tarihMetni } from './bicim.ts';
+import { fazlaSevkOku, useFazlaSevkOnayi } from './FazlaSevkOnayi.tsx';
 import { donemAraligi } from './tum-isler.ts';
-import { useBekleyenler, useIsKomutu, useKalemKomutu, useTumIsler } from './veri.ts';
+import { useBekleyenler, useIsKomutu, useKalemKomutu, usePlanaAl, useTumIsler } from './veri.ts';
 
 export { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
 import { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
@@ -22,6 +23,8 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
   const [bas, son] = donemAraligi('yakin', bugun());
   const tumIsler = useTumIsler(bas, son);
   const isKomutu = useIsKomutu();
+  const planaAl = usePlanaAl();
+  const fazlaSevk = useFazlaSevkOnayi('Vazgeçerseniz yalnız bu kalemler eklenmez.');
   const kalemKomutu = useKalemKomutu();
   const { bildir } = useBildirim();
   const [secili, setSecili] = useState<ReadonlySet<number>>(new Set());
@@ -33,24 +36,36 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
   const secilenler = liste.filter((b) => secili.has(b.id) && b.noktaId !== null);
 
   const degistir = (id: number) => setSecili((s) => { const y = new Set(s); if (y.has(id)) y.delete(id); else y.add(id); return y; });
+  // Kalemler tek tek eklenir; reddedilen kalem ötekileri durdurmaz. Siparişi aşanlar sona kalır ve Plana al komutuyla birlikte gider:
+  // aynı siparişin iki kalemi tek pencerede toplam sayılarıyla sorulur, vazgeçilirse yalnız onlar bekler.
   const gunEkle = async () => {
     setEkleniyor(true);
-    let eklenen = 0;
-    // 4370 madde 5: işe giren kalem satış kalemini aşarsa sunucu uyarır; iş yine eklenir, uyarı eklenenlerle birlikte gösterilir.
-    const uyarilar: string[] = [];
-    try {
-      for (const b of secilenler) {
-        const govde = hizliIsGovdesi(b, tarih);
-        if (govde) { uyarilar.push(...((await isKomutu.mutateAsync({ tur: 'ise-cevir', bekleyenId: b.id, govde })).uyarilar ?? [])); eklenen += 1; }
+    const eklenen = new Set<number>();
+    const fazlalilar: Bekleyen[] = [];
+    const hatalar: string[] = [];
+    for (const b of secilenler) {
+      const govde = hizliIsGovdesi(b, tarih);
+      if (!govde) continue;
+      try {
+        await isKomutu.mutateAsync({ tur: 'ise-cevir', bekleyenId: b.id, govde });
+        eklenen.add(b.id);
+      } catch (h) {
+        if (fazlaSevkOku(h) !== null) fazlalilar.push(b);
+        else hatalar.push(`${b.malzemeAd ?? b.emirNo ?? 'Kalem'}: ${hataIletisi(h, 'İş eklenemedi')}`);
       }
-      bildir('tamam', `${eklenen} iş ${gunAdi(tarih)} sevkiyatına eklendi; şimdi araca verin.`);
-      setSecili(new Set());
-    } catch (h) {
-      bildir('hata', `${eklenen ? `${eklenen} iş eklendi; ` : ''}${hataIletisi(h, 'İş eklenemedi')}`);
-    } finally {
-      for (const u of uyarilar) bildir('uyari', u);
-      setEkleniyor(false);
     }
+    if (fazlalilar.length > 0) {
+      try {
+        const c = await fazlaSevk.sor((fazlaOnayi) => planaAl.mutateAsync({ anahtarlar: fazlalilar.map((b) => `kalem:${String(b.id)}`), tarih, erkenGerekce: null, fazlaOnayi }));
+        if (c !== null) for (const b of fazlalilar) eklenen.add(b.id);
+      } catch (h) {
+        hatalar.push(hataIletisi(h, 'İş eklenemedi'));
+      }
+    }
+    if (eklenen.size > 0) bildir('tamam', `${eklenen.size} iş ${gunAdi(tarih)} sevkiyatına eklendi; şimdi araca verin.`);
+    for (const h of hatalar) bildir('hata', h);
+    setSecili((s) => new Set([...s].filter((id) => !eklenen.has(id))));
+    setEkleniyor(false);
   };
   const sevkiyataAl = (r: TumIsSatiri) => kalemKomutu.mutate({ tur: 'serbest-birak', govde: { anahtarlar: [r.anahtar], tasima: 'biz', erkenGerekce: null } }, {
     onSuccess: (c) => {
@@ -64,6 +79,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
   if (bekleyenler.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(bekleyenler.error, 'Sevke hazır liste alınamadı')} yenile={() => void bekleyenler.refetch()} />;
   return (
     <div className="tc-sevkiyat-hazirla">
+      {fazlaSevk.pencere}
       {isYazabilir && liste.length > 0 && (
         <div className="tc-sevkiyat-hazirla-cubuk">
           <span>{secilenler.length ? <><b>{secilenler.length}</b> kayıt seçildi</> : 'Güne eklenecekleri seçin'}</span>

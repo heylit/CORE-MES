@@ -26,10 +26,10 @@ export function kisiPaylari(atamalar: readonly { kisiId: number; makineId: numbe
   return sonuc;
 }
 
-export interface SayimAni { an: number; saglam: number; hurda: number; red: number; standartSaniye: number; suresizSaglam: number }
+export interface SayimAni { an: number; saglam: number; hurda: number; red: number; kararBekleyen: number; standartSaniye: number; suresizSaglam: number }
 export interface VardiyaDisi { calismaDk: number; standartDk: number; saglam: number; hurda: number; red: number }
 export interface Ayrim {
-  ici: Pick<HamOlcu, 'calismaDk' | 'standartDk' | 'saglam' | 'hurda' | 'red' | 'suresizSaglam'>;
+  ici: Pick<HamOlcu, 'calismaDk' | 'standartDk' | 'saglam' | 'hurda' | 'red' | 'kararBekleyen' | 'suresizSaglam'>;
   disi: VardiyaDisi;
 }
 
@@ -47,7 +47,7 @@ export function vardiyaIleAyir(plan: readonly Aralik[] | null, kullanimlar: read
   const toplamMs = kullanimlar.reduce((t, k) => t + Math.max(0, k.bit - k.bas), 0);
   const iciMs = plan === null ? toplamMs : kesisenMs(kullanimlar, plan);
   const iceride = (an: number) => plan === null || plan.some((a) => an >= a.bas && an <= a.bit);
-  const ici = { calismaDk: iciMs / DK_MS, standartDk: 0, saglam: 0, hurda: 0, red: 0, suresizSaglam: 0 };
+  const ici = { calismaDk: iciMs / DK_MS, standartDk: 0, saglam: 0, hurda: 0, red: 0, kararBekleyen: 0, suresizSaglam: 0 };
   const disi = { calismaDk: (toplamMs - iciMs) / DK_MS, standartDk: 0, saglam: 0, hurda: 0, red: 0 };
   for (const s of sayimlar) {
     const h = iceride(s.an) ? ici : disi;
@@ -55,7 +55,9 @@ export function vardiyaIleAyir(plan: readonly Aralik[] | null, kullanimlar: read
     h.saglam += s.saglam;
     h.hurda += s.hurda;
     h.red += s.red;
-    if (h === ici) ici.suresizSaglam += s.suresizSaglam;
+    if (h !== ici) continue;
+    ici.kararBekleyen += s.kararBekleyen;
+    ici.suresizSaglam += s.suresizSaglam;
   }
   return { ici, disi };
 }
@@ -101,6 +103,8 @@ export interface HamOlcu {
   hurda: number;
   // Kalite kararıyla reddedilen adet: hurda gibi kalite kaybıdır (OE-15).
   red: number;
+  // Kalite kararı bekleyen adet orana girmez; oranın yanında söylenir (4804 a).
+  kararBekleyen: number;
   suresizSaglam: number;
   vardiyaDisi: VardiyaDisi;
   kisiPayi: number | null;
@@ -185,6 +189,7 @@ export function olcuHesapla(h: HamOlcu): OeeOlcusu {
     saglam: h.saglam,
     hurda: h.hurda,
     red: h.red,
+    kararBekleyen: h.kararBekleyen,
     suresizSaglam: h.suresizSaglam,
     vardiyaDisi: {
       calismaDk: yuvarla(h.vardiyaDisi.calismaDk, 1)!,
@@ -230,6 +235,7 @@ export function topla(hamlar: readonly HamOlcu[]): HamOlcu {
     saglam: sayi((h) => h.saglam),
     hurda: sayi((h) => h.hurda),
     red: sayi((h) => h.red),
+    kararBekleyen: sayi((h) => h.kararBekleyen),
     suresizSaglam: sayi((h) => h.suresizSaglam),
     vardiyaDisi: {
       calismaDk: sayi((h) => h.vardiyaDisi.calismaDk),

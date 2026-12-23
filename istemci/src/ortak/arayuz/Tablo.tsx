@@ -16,6 +16,7 @@ import {
   useSutunSuruklemesi, type TabloIzgarasi, type TabloSutunSuzgeci,
 } from './tablo-izgara.tsx';
 import { Pencere } from './Pencere.tsx';
+import { TabloYanCubuk } from './TabloYanCubuk.tsx';
 import { useTelefon } from './telefon.ts';
 import './tablo.css';
 
@@ -153,8 +154,8 @@ interface Ozellikler<S> {
   // Hangi listede hangi eylemin olacağı bağlamada kararlaştırılır. Etki kapatıldıysa seçim sütunu çizilmez.
   // `buyukSecim`: telefonda seçim kutusu dokunma boyunda (44 px); yalnız açan ekranda, varsayılan kapalı.
   toplu?: { eylemler: readonly TopluEylem<S>[]; buyukSecim?: boolean };
-  // 'kaydir': sığmayan tablo kart kipine geçmez, kendi kabında yatay ve dikey kayar; başlık kabın üstünde, `sabit` sütunlar
-  // yanlarda kalır. Çok sütunlu izleme listeleri içindir. Verilmezse uyarlanır (sığmayınca kart kipi).
+  // 'kaydir': sığmayan tablo kart kipine geçmez, kendi kabında yalnız yana kayar; dikeyde sayfayla kayar, başlık görünen alanın
+  // üstünde, `sabit` sütunlar yanlarda kalır (4802). Çok sütunlu izleme listeleri içindir. Verilmezse uyarlanır (sığmayınca kart kipi).
   // 'kayit': kayıt listesi. Geniş ekranda 'kaydir' gibi, telefonda her zaman karttır (kart 3676); matris ve rapor tabloları 'kaydir' kalır.
   kip?: 'uyarlanir' | 'kaydir' | 'kayit';
   // Telefonda kayıt kartının solunda durum şeridi (kart 3676): yeşil yalnız tamam, mavi bilgi (çalışıyor, toplanıyor), turuncu uyarı
@@ -999,6 +1000,7 @@ export function Tablo<S>({
             {ogeler.map((o) => (o.tur === 'satir' ? satirCiz(o.satir) : grupCiz(o.yol, o.satirlar)))}
           </tbody>
         </table>
+        {kaydir && <TabloYanCubuk />}
       </div>
       {topluAcik && secili.size > 0 && (
         <div className="tc-tablo-toplu" role="toolbar" aria-label={`${etiket}: toplu işlem`}>

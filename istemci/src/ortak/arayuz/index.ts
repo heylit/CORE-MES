@@ -28,6 +28,7 @@ export { Kabuk } from './Kabuk.tsx';
 export { PinPenceresi } from './PinPenceresi.tsx';
 export { Karsilama } from './Karsilama.tsx';
 export { AcilisGosterisi, AcilisOnizleme } from './Acilis.tsx';
+export { TabloYanCubuk } from './TabloYanCubuk.tsx';
 export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { suzgecSecenekleri, sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
@@ -77,6 +78,7 @@ export { MalzemeLogoKalemEylemleri, malzemeLogoParcalariniKur, useMalzemeLogoSec
 export {
   FirmaLogoCariEylemleri, firmaLogoParcalariniKur, useFirmaLogoSecimi, type AlinanFirma, type FirmaLogoCariEylemOzellikleri, type FirmaAramaTuru, type FirmaLogoAlmaOzellikleri, type FirmaLogoParcalari, type LogoCariSecenegi,
 } from './firma-logo-yuvasi.tsx';
+export { uretimGirisiEkraniniKur, uretimGirisiVarMi, UretimGirisiYuvasi, type UretimGirisiOzellikleri } from './uretim-girisi-yuvasi.tsx';
 export { AramaliSecim, type AramaliSecenek } from './AramaliSecim.tsx';
 export { OneriliGirdi } from './OneriliGirdi.tsx';
 export { acilirYonu, useAcilirKonum, type AcilirYonu } from './acilir-konum.ts';

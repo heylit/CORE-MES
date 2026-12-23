@@ -726,6 +726,8 @@ export const siparisBagiGovdesi = z.object({
   siparisSatirId: kimlik,
   // 3712: dönen kart siparişin işlediği parçadan farklıysa kabuldeki gibi onay gerekir.
   farkliKartOnayi: z.boolean().optional(),
+  // 4828: sipariş birimindeki teslim; kartta dönüşüm yoksa gerekir.
+  siparisMiktari: miktarSemasi.optional(),
 }).strict();
 export type SiparisBagiGovdesi = z.input<typeof siparisBagiGovdesi>;
 export const siparisBagiCevabi = z.object({ satirId: z.number().int(), siparisSatirId: z.number().int() });
@@ -1017,7 +1019,10 @@ export const rezerveFisiOzeti = z.object({
   satirlar: z.array(z.object({ uretimEmriId: z.number().int(), emirNo: z.string().nullable(), malzemeId: z.number().int(), malzemeAd: z.string().nullable(), miktar: ondalikMetinSemasi, birim: z.string().nullable() })),
 });
 export type RezerveFisiOzeti = z.output<typeof rezerveFisiOzeti>;
-export const malKabulCevabi = z.object({ belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional() });
+// uyarilar: kayıt yazıldı ama kullanıcının bilmesi gereken bir eksik kaldı (4828: siparişe bağlanamayan fason dönüşü).
+export const malKabulCevabi = z.object({
+  belge: malKabulOzeti, hareketIdler: z.array(z.number().int()), rezerveFisi: rezerveFisiOzeti.nullable().optional(), uyarilar: z.array(z.string()).optional(),
+});
 export type MalKabulCevabi = z.output<typeof malKabulCevabi>;
 // farkSayisi: stoğa yazılan fark; onayaGiden: deponun eşiğini aştığı için onay bekleyen fark (1279 a).
 export const sayimCevabi = z.object({ hareketIdler: z.array(z.number().int()), farkSayisi: z.number().int(), onayaGiden: z.number().int() });

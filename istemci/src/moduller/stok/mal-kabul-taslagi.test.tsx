@@ -74,6 +74,19 @@ describe('Yarım kalan mal kabul (3087, 3091)', () => {
     expect(kayitlar()[1]!.govde).toMatchObject({ surum: 4, govde: { irsaliye: 'ORN-IRS-22' } });
   }, 15000);
 
+  it('4828: siparişe bağlanamayan dönüşün nedeni kabulden sonra uyarı olarak çıkar', async () => {
+    const UYARI = "ORN çubuk: siparişe bağlanmadı. Mal kabul > Sipariş bağı bekliyor'dan bağlayın.";
+    sunucuKur(DEPOCU, {
+      'GET /stok/mal-kabuller': () => json(200, { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50 } satisfies MalKabullerCevabi),
+      'GET /stok/mal-kabul-taslagi': () => json(200, { taslak: { ...TASLAK.taslak!, govde: { ...TASLAK.taslak!.govde, satirlar: [{ ...SATIR, kart: '901' }] } } }),
+      'POST /stok/mal-kabul': () => json(200, { ...BELGE, uyarilar: [UYARI] }),
+    });
+    ac('/stok/mal-kabul');
+    fireEvent.click(await screen.findByRole('button', { name: 'Devam et' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Kabul et' }));
+    expect(await screen.findByText(UYARI)).toBeTruthy();
+  });
+
   it("4682: GKK'lı taslak satırında seçilmiş karantina konumu, karantina listesi geç gelse de korunur", async () => {
     let listeyiVer = (): void => {};
     const gecikenListe = new Promise<void>((r) => { listeyiVer = r; });

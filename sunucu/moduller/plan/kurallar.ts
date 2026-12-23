@@ -249,6 +249,23 @@ export function uzayanBosluk(dolu: readonly Aralik[], takvim: Takvim, enErken: n
   }
 }
 
+// Öncül bağlarındaki en uzun yolun ağırlığı (4821: canlıya yazımın üst sınırı). Döngü kuran bağ (kuyruk sırası rotaya ters) sayılmaz.
+export function enUzunZincir(onculler: ReadonlyMap<number, readonly number[]>, agirlik: (oncul: number, is: number) => number): number {
+  const uzunluk = new Map<number, number>();
+  const acik = new Set<number>();
+  const bul = (is: number): number => {
+    const bilinen = uzunluk.get(is);
+    if (bilinen !== undefined) return bilinen;
+    acik.add(is);
+    let en = 0;
+    for (const o of onculler.get(is) ?? []) if (!acik.has(o)) en = Math.max(en, bul(o) + agirlik(o, is));
+    acik.delete(is);
+    uzunluk.set(is, en);
+    return en;
+  };
+  return Math.max(0, ...[...onculler.keys()].map(bul));
+}
+
 // 3601: sabit işin önizlemedeki saati (ms'e yuvarlı ISO) sunucu ekseninde dakikaya çevrilince kayan noktayla bir önceki işin hesaplanmış
 // bitişinden ~1e-14 dk önce kalabilir; kesin eşitlik bunu "üst üste" sayıp işi ileri iterdi ve yazım yanlış nedenle dururdu. Bu pay bir
 // milisaniyenin altındadır (1 ms = 1,7e-5 dk): gerçek örtüşme ve vardiya dışı yine reddedilir.

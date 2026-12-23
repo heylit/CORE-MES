@@ -262,7 +262,7 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     assert.equal(await satir(`takvim:${t2}`), undefined, 'satır yeniden aday değil');
     assert.equal((await satir(`takvim:${t1}`))?.adet, '2');
   });
-  test('4370 madde 5: kalemi ya da takvim satırını aşan sevk uyarılır, kayıt durmaz; iptal edilen işteki kalem sayılmaz; emirli ürün kalemi emrin satırıyla', async () => {
+  test('4819: kalemi ya da takvim satırını aşan sevk onaysız yazılmaz, onayla yazılır; iptal edilen işteki kalem sayılmaz; emirli ürün kalemi emrin satırıyla', async () => {
     const m = await malzeme();
     const s = await siparis([{ malzemeNo: m, miktar: 10, karsilama: 'stok' }]);
     const satirId = s.satirlar[0]!;
@@ -273,17 +273,24 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
       tarih: gun(1), tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: noktaId, agirlikKilogram: 50, paletSayisi: 1, durakSuresiDakika: null,
       alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null, belgeNo: null, aciklama: null, sabitAracId: null,
     };
-    const r = await istek<{ is: { id: number }; uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, govde);
-    assert.equal(r.durum, 200, JSON.stringify(r.govde));
-    assert.deepEqual(r.govde.uyarilar, [`${s.no} kalem 1: 2 adet fazla sevk ediliyor.`]);
-    assert.equal((await o().sahip.tek<{ id: number }>('SELECT is_id AS id FROM sevkiyat_bekleyen WHERE id = $1', [kalemId]))?.id, r.govde.is.id, 'kayıt durmaz');
+    // Önce onaysız istek: ret iletisi fazlayı yazar, kalem işe girmez; ardından görülen fazla onaylanır.
+    const sorVeOnayla = async (yol: string, istekGovdesi: object, kalem: number, ileti: string, onay: object): Promise<{ is?: { id: number }; isIdleri?: number[]; uyarilar?: string[] }> => {
+      const once = await istek<Hata>('POST', yol, istekGovdesi);
+      assert.deepEqual([once.durum, once.govde.kod, once.govde.mesaj], [409, 'ONAY_GEREKLI', `Siparişten fazla sevk onay ister. ${ileti}.`]);
+      assert.equal((await o().sahip.tek<{ id: number | null }>('SELECT is_id AS id FROM sevkiyat_bekleyen WHERE id = $1', [kalem]))?.id, null, 'onaysız fazla yazılmaz');
+      const sonra = await istek<{ is?: { id: number }; isIdleri?: number[]; uyarilar?: string[] }>('POST', yol, { ...istekGovdesi, fazlaOnayi: [onay] });
+      assert.equal(sonra.durum, 200, JSON.stringify(sonra.govde));
+      assert.equal(sonra.govde.uyarilar, undefined);
+      return sonra.govde;
+    };
+    const kalemOnayi = { satirId, takvimId: null, fazla: 2 };
+    const r = await sorVeOnayla(`/sevkiyat/bekleyenler/${kalemId}/ise-cevir`, govde, kalemId, `${s.no} kalem 1: sipariş 10, fazla 2 adet`, kalemOnayi);
     // İptal edilen işin kaydı sayılmaz: yükü açık kayda geçer, yeniden işe girince fazla yine 2 (14 değil).
-    assert.equal((await istek('POST', `/sevkiyat/isler/${r.govde.is.id}/iptal-et`)).durum, 200);
+    assert.equal((await istek('POST', `/sevkiyat/isler/${r.is!.id}/iptal-et`)).durum, 200);
     const acik = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL', [satirId]))!.id;
     // Test danışması: iptal edilmiş işte kaldırılmamış eski kalem de sayılmaz (yalnız işin iptali yeter).
-    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = NULL, kaldiran_kisi_id = NULL WHERE is_id = $1', [r.govde.is.id]);
-    const r2 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${acik}/ise-cevir`, govde);
-    assert.deepEqual([r2.durum, r2.govde.uyarilar], [200, [`${s.no} kalem 1: 2 adet fazla sevk ediliyor.`]]);
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = NULL, kaldiran_kisi_id = NULL WHERE is_id = $1', [r.is!.id]);
+    await sorVeOnayla(`/sevkiyat/bekleyenler/${acik}/ise-cevir`, govde, acik, `${s.no} kalem 1: sipariş 10, fazla 2 adet`, kalemOnayi);
 
     // Takvimli kalem: satır 1 (4) 6 adetle plana alınır -> yalnız satır fazlası; kalem toplamı (9) aşılmadığı için kalem fazlası yok.
     const s2 = await siparis([{ malzemeNo: await malzeme(), miktar: 9, karsilama: 'stok' }]);
@@ -293,9 +300,9 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     assert.equal((await komut(s2.id, 'onayla')).durum, 200);
     const [k2] = (await birak(`takvim:${t1}`)).govde.kalemIdleri as [number];
     await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET adet = 6 WHERE id = $1', [k2]);
-    const p = await istek<{ isIdleri: number[]; uyarilar?: string[] }>('POST', '/sevkiyat/tum-isler/plana-al', { anahtarlar: [`kalem:${k2}`], tarih: gun(1), erkenGerekce: null });
-    assert.equal(p.durum, 200, JSON.stringify(p.govde));
-    assert.deepEqual([p.govde.isIdleri.length, p.govde.uyarilar], [1, [`${s2.no} kalem 1 teslim 1/2: 2 adet fazla sevk ediliyor.`]]);
+    const p = await sorVeOnayla('/sevkiyat/tum-isler/plana-al', { anahtarlar: [`kalem:${k2}`], tarih: gun(1), erkenGerekce: null }, k2,
+      `${s2.no} kalem 1 teslim 1/2: sipariş 4, fazla 2 adet`, { satirId: satir2, takvimId: t1, fazla: 2 });
+    assert.equal(p.isIdleri!.length, 1);
 
     // Emirli ürün kalemi: emir kaleme bağlı (takvimsiz kalem 5), biten emrin sağlamı 7 sevke çıkar -> 2 fazla.
     const s4 = await siparis([{ malzemeNo: await malzeme(), miktar: 5, karsilama: 'uret' }]);
@@ -306,10 +313,9 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     const urun = await tek(
       `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, firma_id, malzeme_no, adet, serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani)
        VALUES ('urun', 'gidis', $1, $2, $3, 7, now(), 'biz', $4, 'tum-isler', now()) RETURNING id`, [emir, firmaId, m, yoneticiId]);
-    const r4 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${urun}/ise-cevir`, govde);
-    assert.deepEqual([r4.durum, r4.govde.uyarilar], [200, [`${s4.no} kalem 1: 2 adet fazla sevk ediliyor.`]]);
+    await sorVeOnayla(`/sevkiyat/bekleyenler/${urun}/ise-cevir`, govde, urun, `${s4.no} kalem 1: sipariş 5, fazla 2 adet`, { satirId: s4.satirlar[0]!, takvimId: null, fazla: 2 });
 
-    // Kalem içinde kalan sevkte uyarı yok (cevapta alan yok).
+    // Kalem içinde kalan sevk sorulmaz.
     const s3 = await siparis([{ malzemeNo: await malzeme(), miktar: 10, karsilama: 'stok' }]);
     assert.equal((await komut(s3.id, 'onayla')).durum, 200);
     const [k3] = (await birak(`siparis:${s3.satirlar[0]!}`)).govde.kalemIdleri as [number];

@@ -115,7 +115,7 @@ describe('uretim-emirleri OEE okumaları (gerçek PostgreSQL)', () => {
     assert.equal((await makineKullanimAraliklari(o().vt, [], bas, bit)).size, 0);
   });
 
-  test('an an sayım: red ayrı, karar bekleyen yok, düzeltme düşer; toplamlar aralikAdetleri ve kirilimStandartSureleri ile aynı', async () => {
+  test('an an sayım: red ve karar bekleyen ayrı, düzeltme düşer; toplamlar aralikAdetleri ve kirilimStandartSureleri ile aynı', async () => {
     const m1 = await makineKur();
     const m2 = await makineKur();
     const { uretimEmriId: e1, isEmriIdleri: [sureli, suresiz] } = await ac(adim(1, m1, '1.5'), adim(2, m2, null));
@@ -123,9 +123,11 @@ describe('uretim-emirleri OEE okumaları (gerçek PostgreSQL)', () => {
     await kullanim(e1, suresiz!, m2, '2026-04-03T08:00:00+03:00', '2026-04-03T12:00:00+03:00');
     await sayim(e1, sureli!, 'saglam', 10, '2026-04-03T09:00:00+03:00');
     await sayim(e1, sureli!, 'hurda', 2, '2026-04-03T09:00:00+03:00');
-    await sayim(e1, sureli!, 'karar_bekliyor', 4, '2026-04-03T10:00:00+03:00');
+    // Karar iki satırını üretim anına yazar (645 a): karara bağlanan 4 parça beklemez, sonraki 2 bekler.
+    await sayim(e1, sureli!, 'karar_bekliyor', 4, '2026-04-03T11:00:00+03:00');
     await sayim(e1, sureli!, 'karar_bekliyor', -4, '2026-04-03T11:00:00+03:00');
     await sayim(e1, sureli!, 'red', 4, '2026-04-03T11:00:00+03:00');
+    await sayim(e1, sureli!, 'karar_bekliyor', 2, '2026-04-03T11:15:00+03:00');
     await sayim(e1, sureli!, 'saglam', -1, '2026-04-03T11:30:00+03:00');
     await sayim(e1, suresiz!, 'saglam', 3, '2026-04-03T10:00:00+03:00');
     await sayim(e1, sureli!, 'saglam', 99, '2026-04-04T09:00:00+03:00');
@@ -134,10 +136,11 @@ describe('uretim-emirleri OEE okumaları (gerçek PostgreSQL)', () => {
     const bit = '2026-04-04T00:00:00+03:00';
     const anlar = await makineSayimAnlari(o().vt, [m1, m2], bas, bit);
     assert.deepEqual(anlar.get(m1)!.map((a) => ({ ...a, zaman: ms(a.zaman) })), [
-      { zaman: ms('2026-04-03T09:00:00+03:00'), saglam: 10, hurda: 2, red: 0, standartSaniye: 900, suresizSaglam: 0 },
-      { zaman: ms('2026-04-03T11:00:00+03:00'), saglam: 0, hurda: 0, red: 4, standartSaniye: 0, suresizSaglam: 0 },
-      { zaman: ms('2026-04-03T11:30:00+03:00'), saglam: -1, hurda: 0, red: 0, standartSaniye: -90, suresizSaglam: 0 },
-    ], 'karar bekleyen satırı gelmez; pencere dışı sayım yok');
+      { zaman: ms('2026-04-03T09:00:00+03:00'), saglam: 10, hurda: 2, red: 0, kararBekleyen: 0, standartSaniye: 900, suresizSaglam: 0 },
+      { zaman: ms('2026-04-03T11:00:00+03:00'), saglam: 0, hurda: 0, red: 4, kararBekleyen: 0, standartSaniye: 0, suresizSaglam: 0 },
+      { zaman: ms('2026-04-03T11:15:00+03:00'), saglam: 0, hurda: 0, red: 0, kararBekleyen: 2, standartSaniye: 0, suresizSaglam: 0 },
+      { zaman: ms('2026-04-03T11:30:00+03:00'), saglam: -1, hurda: 0, red: 0, kararBekleyen: 0, standartSaniye: -90, suresizSaglam: 0 },
+    ], 'pencere dışı sayım yok');
     assert.deepEqual(anlar.get(m2)!.map((a) => [a.saglam, a.standartSaniye, a.suresizSaglam]), [[3, 0, 3]], 'birim süresiz sağlam ayrı');
 
     const adet = await aralikAdetleri(o().vt, 'makine', [m1, m2], bas, bit);

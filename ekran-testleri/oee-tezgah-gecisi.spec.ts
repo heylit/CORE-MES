@@ -9,7 +9,7 @@ const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
 test.use({ hesap: 'ornek.yonetici' });
 
 const olcu = (o: Record<string, unknown> = {}) => ({
-  planliDk: 6300, takvimDk: 10080, calismaDk: 5000, standartDk: 4200, saglam: 900, hurda: 20, red: 0, suresizSaglam: 0,
+  planliDk: 6300, takvimDk: 10080, calismaDk: 5000, standartDk: 4200, saglam: 900, hurda: 20, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kullanilabilirlik: 0.79, veriEksik: false, performans: 0.86, kalite: 0.98, oee: 0.667, teep: 0.417, kisiPayi: 1,
   makineMaliyeti: null, iscilikMaliyeti: null, birimMaliyet: null, ...o,

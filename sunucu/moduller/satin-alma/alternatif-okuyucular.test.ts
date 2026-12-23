@@ -124,8 +124,8 @@ describe('3437-3b-3a: alternatif kartla sipariş satırının okuyucuları (ger�
     assert.equal(r3.durum, 200, JSON.stringify(r3.govde));
     // Kabulden sonra satır kapanır, alternatif kartın yoldası düşer.
     assert.deepEqual(await s.malzemeGelisleriOku(o().vt, [ana, alt]), []);
-    assert.deepEqual((await s.sonAlisFiyatlariOku(o().vt, [ana, alt])).map((x) => [x.malzemeNo, x.birimFiyat]), [[alt, '12.0000']]);
-    assert.deepEqual((await s.ortalamaAlisFiyatlariOku(o().vt, [ana, alt])).map((x) => [x.malzemeNo, x.teslimSayisi]).sort(), [[ana, 0], [alt, 1]].sort());
+    assert.deepEqual((await s.sonAlisFiyatlariOku(o().vt, [ana, alt], [])).map((x) => [x.malzemeNo, x.birimFiyat]), [[alt, '12.0000']]);
+    assert.deepEqual((await s.ortalamaAlisFiyatlariOku(o().vt, [ana, alt], [])).map((x) => [x.malzemeNo, x.teslimSayisi]).sort(), [[ana, 0], [alt, 1]].sort());
     const teslimli = await s.teslimliMalzemeNolari(o().vt);
     assert.deepEqual([teslimli.includes(alt), teslimli.includes(ana)], [true, false]);
   });
@@ -149,6 +149,6 @@ describe('3437-3b-3a: alternatif kartla sipariş satırının okuyucuları (ger�
     const d = await siparisSatiri(ana, null);
     const r = await kabul(ana, d.satirId);
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
-    assert.deepEqual((await s.sonAlisFiyatlariOku(o().vt, [ana])).map((x) => x.malzemeNo), [ana]);
+    assert.deepEqual((await s.sonAlisFiyatlariOku(o().vt, [ana], [])).map((x) => x.malzemeNo), [ana]);
   });
 });

@@ -52,14 +52,16 @@
 /* Tablo: sabit sütunlar, hücre içi üst hizalı, ikincil satırlar küçük ve soluk. */
 .tc-ti-tablo { table-layout: fixed; }
 .tc-ti-tablo td { vertical-align: top; }
+/* Dar sütunda birim alt satıra iner, rakam bölünmez: "1.03 / 0" başka bir sayı gibi okunur. */
+.tc-ti-tablo td[data-baslik="Miktar"] { overflow-wrap: normal; }
 .tc-ti-tablo th { vertical-align: bottom; }
 .tc-ti-k-sec { width: calc(var(--b-6) * 1); }
 .tc-ti-k-durum { width: 12%; }
 .tc-ti-k-kalem { width: 12%; }
 .tc-ti-k-is { width: auto; }
-.tc-ti-k-adet { width: 6%; }
+.tc-ti-k-adet { width: 10ch; }
 .tc-ti-k-firma { width: 14%; }
-.tc-ti-k-depo { width: 15%; }
+.tc-ti-k-depo { width: 12%; }
 .tc-ti-k-son { width: calc(var(--b-6) * 5); }
 .tc-ti-son { text-align: right; }
 
@@ -254,7 +256,7 @@
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Durum"] { grid-area: durum; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Kalem"] { grid-area: kalem; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Parça ve iş"] { grid-area: is; padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }
-.tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Adet"] { grid-area: adet; padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); text-align: right; font-weight: 700; }
+.tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Miktar"] { grid-area: adet; padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); text-align: right; font-weight: 700; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Firma"] { grid-area: firma; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td[data-baslik="Depo"] { grid-area: depo; }
 .tc-ti-tablo-kap[data-kip="kart"] .tc-ti-tablo td.tc-ti-son { grid-area: son; padding-top: var(--b-2); border-top: var(--cizgi-ince) solid var(--edge); }

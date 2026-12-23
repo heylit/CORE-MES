@@ -1052,7 +1052,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.deepEqual([hb.govde.hazir, hb.govde.eksikler.map((x) => [x.malzemeId, x.gereken, x.istasyonda, x.istek, x.yerler.map((y) => [y.konumId, y.istasyonId, y.miktar])])],
       [false, [[hm, '2.5', '0', null, [[ka2, a.id, '10']]]]], 'OP 10 parçası önceki istasyonda: istek açılmaz, yeri gösterilir');
     assert.deepEqual((await isMalzemesi(b.id))[0]?.malzemeler.map((x) => [x.malzemeId, x.birAdet, x.gereken, x.istasyonda, x.eksik, x.istek, x.tasinan]),
-      [[hm, '2.5', '25', '0', true, null, true]], 'Teslim al önceki adımın parçasını işin malzemesi olarak gösterir; taşınan diye işaretli (3059)');
+      [[hm, '2.5', '10', '0', true, null, true]], '4772: OP 10 4 sağlamla bitti, OP 20 4 parça işler; Teslim al önceki adımın parçasını işin malzemesi olarak gösterir; taşınan diye işaretli (3059)');
     // Önceki adımın statü satırı bu revizyonda henüz açılmamışsa okuma yazamaz (salt okunur): çözücü 'acilmamis' der, okuma 200 döner ve
     // taşınan parçayı statüsüz stokta aramaz (o statüde stok yoktur). Gerçek çözücü yazma işleminde satırı açar (recete-rota statu.test).
     const asilCozucu = async (_db: Db, g: { malzemeNo: number; opNo: number }) => (g.malzemeNo !== ym ? null : g.opNo === 10 ? s10 : g.opNo === 20 ? s20 : null);
@@ -1116,8 +1116,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${yolda.govde.teslim.id}/teslim-al`, { surum: yolda.govde.teslim.surum, alinan: '7.5' })).durum, 200);
     assert.deepEqual((await sepetler(b.id)).edilen.map((x) => [x.malzemeId, x.statuId, x.miktar]), [[hm, s20, '7.500']], 'teslim edilen statüsüyle gelir');
     // Kart #1418: eksik girdi bulunduğu yerden tek dokunuşla istenir; rotadaki önceki istasyondan alınır, kalanı depodan istenir.
-    const iki = await gonder('depo', { malzemeId: hm2, miktar: '2', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id } });
-    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${iki.govde.teslim.id}/teslim-al`, { surum: iki.govde.teslim.surum, alinan: '2' })).durum, 200);
+    const iki = await gonder('depo', { malzemeId: hm2, miktar: '1', kaynak: { konumId: kabul }, hedef: { istasyonId: a.id } });
+    assert.equal((await istek('operator', 'POST', `/stok/teslimler/${iki.govde.teslim.id}/teslim-al`, { surum: iki.govde.teslim.surum, alinan: '1' })).durum, 200);
     const yerler = (await isMalzemesi(c.id))[0]!.malzemeler[0]!.yerler;
     assert.ok(yerler.some((y) => y.konumId === ka2 && y.istasyonId === a.id && !y.buEmrin) && yerler.some((y) => y.konumId === kabul && y.istasyonId === null), 'yer türü ve emirsiz parti görünür');
     const iste = (kaynakKonumId: number | null, kaynakKimligi: string, buEmrin: boolean | null = null, kartOnayi?: boolean) =>
@@ -1136,13 +1136,13 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await o().vt.tek<{ adet: number | null }>('SELECT adet FROM stok_refakat_partisi WHERE id = $1', [ilkKartlar[0]!.id]))!.adet, emirAdedi);
     assert.deepEqual(al.govde.acilanKartlar?.map((k) => [Object.keys(k).sort(), k.id, k.etiket.endsWith(`-P${String(ilkKartlar[0]!.sira)}`)]),
       [[['etiket', 'id'], ilkKartlar[0]!.id, true]], 'yalnız bu almayla açılan kart, yalnız kimlik ve etiket');
-    assert.deepEqual([await sayi(hm2, ka2), await sayi(hm2, kc ?? await istasyonKonumu(c.id))], [0, 2], 'önceki istasyondaki girdi teslim kaydıyla geldi');
+    assert.deepEqual([await sayi(hm2, ka2), await sayi(hm2, kc ?? await istasyonKonumu(c.id))], [0, 1], 'önceki istasyondaki girdi teslim kaydıyla geldi');
     assert.equal((await iste(kc ?? await istasyonKonumu(c.id), 'al-2')).durum, 400, 'kendi istasyonundan alınmaz');
     const depodan = await iste(kabul, 'depo-1');
     assert.equal(depodan.durum, 200, JSON.stringify(depodan.govde));
     const acilan = depodan.govde.isler[0]!.malzemeler[0]!.istek!;
     const acik = (await istek<MalzemeIstegiCevabi>('depo', 'GET', `/stok/malzeme-istekleri/${acilan.id}`)).govde.istek;
-    assert.equal(Number(acik.miktar), 3, 'eksik miktarla: 5 gereken, 2 istasyonda');
+    assert.equal(Number(acik.miktar), 0.5, 'eksik miktarla: OP 20 3 sağlamla bitti, 1,5 gereken, 1 istasyonda');
     assert.equal((await iste(null, 'depo-2')).durum, 409, 'açık istek varken ikincisi açılmaz');
     // 3337: depo isteği kartla teslim eder; kart depoda açılır, gönderim kart açmaz.
     const dt = await gonder('depo', { malzemeId: hm2, miktar: acik.miktar, kaynak: { konumId: kabul }, hedef: { istasyonId: c.id }, istekId: acilan.id, refakatPartisiId: await kartAc(e, hm2) });
@@ -1153,9 +1153,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await terminal('/baslat');
     await terminal('/sayim', { tur: 'saglam', adet: 3 });
     const kc2 = kc ?? await istasyonKonumu(c.id);
-    assert.deepEqual([await sayi(hm, kc2, s20), await sayi(hm2, kc2), await sayi(ym, kc2)], [0, 3.5, 3], 'son adım: taşınan HM ve istasyona çekilen öteki girdi düşülür, YM girer');
+    assert.deepEqual([await sayi(hm, kc2, s20), await sayi(hm2, kc2), await sayi(ym, kc2)], [0, 0, 3], 'son adım: taşınan HM ve istasyona çekilen öteki girdi düşülür, YM girer');
     await terminal('/sayim', { tur: 'saglam', adet: -1 });
-    assert.deepEqual([await sayi(hm, kc2, s20), await sayi(hm2, kc2), await sayi(ym, kc2)], [2.5, 4, 2], 'düşüş: ürün girişi ve sarf geri alınır');
+    assert.deepEqual([await sayi(hm, kc2, s20), await sayi(hm2, kc2), await sayi(ym, kc2)], [2.5, 0.5, 2], 'düşüş: ürün girişi ve sarf geri alınır');
     assert.deepEqual(await rezerve(), [[s10, 2.5], [s20, 2.5]], 'sarf ayrılanı düşer, geri alma geri koyar');
     // Elle: müdür kaldırır (neden zorunlu) ve yeniden ayırır; ayrılmış statülü malzemenin statüsü elle değiştirilemez.
     if (!kisiler.has('mudur')) await kisiEkle('mudur', 'mudur');
@@ -2256,6 +2256,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
         [kaynak === null ? 'giris' : 'transfer', kisiler.get('operator'), ym, parti, kaynak, konum, s10, miktar, e]);
     };
     // Emrin partisi (emre tek) ve emirsiz bir partinin bu emre ayrılan payı (4481 D2): aynı emir ve statüde iki satır.
+    // 4768: ayrılan 16'nın 10'unu emrin kendi partisi karşılar, emirsiz partiden pay artan 6'dır.
     const parti = async (lot: string, emir: number | null) => (await o().sahip.tek<{ id: number }>(
       'INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id', [ym, `ORN-LOT-${lot}-${sira}`, kisiler.get('yonetici'), emir]))!.id;
     const [p1, p2] = [await parti('A', e), await parti('B', null)];
@@ -2263,7 +2264,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())', [ym, konum, p, s10, m]);
       await giris(p, m, null);
     }
-    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 6)', [ym, s10, e]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 16)', [ym, s10, e]);
     const sepet = async () => istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${a.id}`)).govde).satirlar;
     const satir = async (p: number) => (await sepet()).find((x) => x.malzemeId === ym && x.partiId === p)!;
     assert.deepEqual([(await satir(p1)).uretimEmriId, (await satir(p2)).uretimEmriId], [e, e]);

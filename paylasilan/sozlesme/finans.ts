@@ -606,7 +606,11 @@ export const maliyetListesiCevabi = listeCevapSemasi(maliyetSatiri);
 
 // 260 a: satış faturasına bağlanabilecek siparişler (firmanın onaylı ve kapanmış siparişleri, yeniden eskiye).
 export const satisSiparisleriSorgusu = z.object({ firmaId: z.coerce.number<number>().int().positive().max(2147483647) });
-export const satisSiparisiSemasi = z.object({ id: z.number().int(), no: z.string(), durum: z.enum(['onayli', 'kapandi']), siparisTarihi: tarihSemasi, musteriSiparisNo: z.string().nullable() });
+// faturaKalani: KDV dahil toplamdan bağlı faturaların düşülmüşü, siparişin para biriminde; tamamı faturalanmışta sıfır, aşılmışta eksi. Toplamı bilinmeyen siparişte null.
+export const satisSiparisiSemasi = z.object({
+  id: z.number().int(), no: z.string(), durum: z.enum(['onayli', 'kapandi']), siparisTarihi: tarihSemasi, musteriSiparisNo: z.string().nullable(),
+  faturaKalani: z.object({ paraBirimi: z.string(), kalan: numerik }).nullable(),
+});
 export const satisSiparisleriCevabi = z.object({ siparisler: z.array(satisSiparisiSemasi) });
 export type SatisSiparisi = z.output<typeof satisSiparisiSemasi>;
 export type SatisSiparisleriCevabi = z.output<typeof satisSiparisleriCevabi>;

@@ -6,7 +6,7 @@ import { useEmirNo } from '../../ortak/emir-no.ts';
 import { altEkranAdresi, type PlanlamaEkranOzellikleri } from '../../gorunumler.ts';
 import type { PlanlamaCalismasi } from '../../tipler.ts';
 import { kisitAdi, saatYaz, simdiSaati, type OkunanPlan } from '../kurallar.ts';
-import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaIsleri, kapaliListeFarkli, KaydirmaHatasi, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
+import { adimAdi, careCumlesi, gunSaat, itilenSatiri, kaydirmaDugmesi, kaydirmaIsleri, kapaliListeFarkli, KaydirmaHatasi, kilidiKaldir, kilitCakismasiIsi, kilitCakismasiNedeni, oneriYokMetni, kilitleriKaydir, komsuAdi, komsuKilitKaymalari, nedenCumlesi, yazilanOneri, type Ihlal, type ItilenPay, type KilitCakismasi, type OnizlemeDurumu } from './canli-onizleme.ts';
 
 // 3669: onay sayfasında gönderme öncesi iki parça. Kalıcı satır: kapalı kısıt varken plan o kısıtları saymadan çözülür (canlıya çıkacak saatler
 // de öyle). Uyarı kartı: sunucunun yazacağı yerleşimde sıraya aykırı adım varsa gönderilmeden önce söyler; kilitli adım için kaydırma önerir
@@ -70,6 +70,20 @@ export function KomsuKilitler({ komsular, D, emirNo }: { komsular: ReturnType<ty
       </ul>
       {komsular.length > 5 && !hepsi && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={() => { setHepsi(true); }}>{`${String(komsular.length - 5)} tane daha`}</button>}
     </>
+  );
+}
+
+// 4821: kayan adım bilgi olarak yazılır, iş istemez.
+function ItilenAdimlar({ itilen }: { itilen: readonly ItilenPay[] }) {
+  const [hepsi, setHepsi] = useState(false);
+  if (itilen.length === 0) return null;
+  const adimSayisi = new Set(itilen.map((x) => `${x.emirNo}|${String(x.opNo)}`)).size;
+  return (
+    <div className="tc-pym-pa-kucuk" role="status">
+      <Simge ad="clock" boyut="k" />{` ${String(adimSayisi)} adım Kokpit'teki saatinde öncülünden önce kalıyordu; canlıya alınınca öncülün arkasına itilir. Bir şey yapmanız gerekmez.`}
+      <ul className="tc-pym-pa-oneri">{(hepsi ? itilen : itilen.slice(0, 5)).map((x) => <li key={`${x.emirNo}|${String(x.opNo)}|${String(x.parca)}`}>{itilenSatiri(x)}</li>)}</ul>
+      {itilen.length > 5 && !hepsi && <button type="button" className="tc-dugme tc-pym-kucuk" onClick={() => { setHepsi(true); }}>{`${String(itilen.length - 5)} tane daha`}</button>}
+    </div>
   );
 }
 
@@ -214,12 +228,7 @@ export function CanliOnizleme({ o, c, p, durum, yenidenDene, etkin = true }: { o
       )}
       {durum.tur === 'yukleniyor' && <p className="tc-pym-pa-kucuk" role="status">{veri === null ? 'Sıra denetimi yapılıyor…' : 'Sıra denetimi yenileniyor; aşağıdaki sonuç eski olabilir.'}</p>}
       {veri !== null && ihlaller.length === 0 && durum.tur === 'hazir' && <p className="tc-pym-pa-kucuk" role="status"><Simge ad="check" boyut="k" />{' Sıraya aykırı adım yok.'}</p>}
-      {(veri?.itilen?.length ?? 0) > 0 && (
-        <div className="tc-pym-pa-kucuk" role="status">
-          <Simge ad="clock" boyut="k" />{` ${String(veri!.itilen!.length)} parça Kokpit'teki saatinde öncülünden önce kalıyordu; canlıya alınınca öncülün arkasına itilir.`}
-          <ul className="tc-pym-pa-oneri">{veri!.itilen!.map((x) => <li key={`${x.emirNo}|${String(x.opNo)}|${String(x.parca)}`}>{itilenSatiri(x)}</li>)}</ul>
-        </div>
-      )}
+      <ItilenAdimlar itilen={veri?.itilen ?? []} />
       {(veri?.uyarilar?.length ?? 0) > 0 && (
         <div className="tc-pym-pa-kucuk" role="status" aria-label="Yazım uyarıları">
           <Simge ad="alert" boyut="k" />{' Canlıya alınırken:'}

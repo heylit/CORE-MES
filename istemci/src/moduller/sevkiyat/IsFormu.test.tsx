@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import type { Arac, Bekleyen, Nokta } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { bekleyenTaslagi, sabitAracUyarisi } from './IsFormu.tsx';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Arac, Bekleyen, Is, Nokta, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { bekleyenTaslagi, IsFormu, sabitAracUyarisi } from './IsFormu.tsx';
+import { GUN_PLANI } from './test-verisi.ts';
 
 const ARAC: Arac = {
   id: 7, ad: 'Deneme Kamyonet', tur: 'kamyonet', plaka: null, kapasiteKilogram: '1500.00', kapasitePalet: 4, musaitBaslangic: '08:00', musaitBitis: '18:00',
@@ -33,5 +37,22 @@ describe('İşe çevir ilk hâli (3925)', () => {
     expect(bekleyenTaslagi(b, '2026-10-08', [nokta(6, { firmaId: 10 })]).birakisNoktasiId).toBe('');
     expect(bekleyenTaslagi({ ...b, noktaId: 3 }, '2026-10-08', [nokta(6)]).birakisNoktasiId).toBe('3');
     expect(bekleyenTaslagi(b, '2026-10-08', []).aciklama).toBe('Deneme hizmet · 30 kg');
+  });
+});
+
+describe('4819: iş formu onaylanmış fazla sevki gösterir', () => {
+  afterEach(cleanup);
+  const ac = (kalemler: TumIsSatiri[]) => render(
+    <QueryClientProvider client={new QueryClient()}><BildirimSaglayici>
+      <IsFormu is={GUN_PLANI.isler[0] as Is} kalemler={kalemler} tarih="2026-10-08" noktalar={[]} araclar={[]} kapat={() => undefined} />
+    </BildirimSaglayici></QueryClientProvider>);
+  const kalem = (fazlaOnaylari?: TumIsSatiri['fazlaOnaylari']) => ({ birim: 'kg', ...(fazlaOnaylari ? { fazlaOnaylari } : {}) }) as TumIsSatiri;
+
+  it('adet, sipariş, onaylayan ve zaman; onay yoksa satır yok', () => {
+    ac([kalem(), kalem([{ fazla: '3.0000', siparisAdedi: '10.0000', kisiAd: 'Deneme Onaylayan', zaman: '2026-12-23T07:05:00Z' }])]);
+    expect(screen.getByText(/Fazla sevk onayı/).textContent).toBe('Fazla sevk onayı: 3 kg (sipariş 10) · Deneme Onaylayan · 23.12.2026 10:05');
+    cleanup();
+    ac([kalem()]);
+    expect(screen.queryByText(/Fazla sevk onayı/)).toBeNull();
   });
 });

@@ -215,8 +215,9 @@ async function bulgular(db: Db, e: EksikEsikleri, simdi: number): Promise<Bulgu[
   const gunler: string[] = [];
   for (let t = gecmis; t < bugun; t = gunEkle(t, 1)) gunler.push(t);
   const istasyonIdleri = aktifIstasyonlar.map((x) => x.id).filter((id) => istasyonMakineleri.has(id));
-  const girisler = e.kayitsizGun === null ? [] : await gunlukAralikAdetleri(db, 'istasyon', istasyonIdleri, [...gunler, bugun].map((t) => iso(tesisGunBasi(t))));
-  const sonGirisi = e.kayitsizGun === null ? new Map<number, string>() : await sonGirisler(db, 'istasyon', istasyonIdleri);
+  // Kayıtsız gün adedi değil, o istasyonda giriş yapılıp yapılmadığını sorar: son girişle aynı kaynaktır.
+  const girisler = e.kayitsizGun === null ? [] : await gunlukAralikAdetleri(db, 'istasyon_girisi', istasyonIdleri, [...gunler, bugun].map((t) => iso(tesisGunBasi(t))));
+  const sonGirisi = e.kayitsizGun === null ? new Map<number, string>() : await sonGirisler(db, 'istasyon_girisi', istasyonIdleri);
   const duruslar: Map<number, number>[] = [];
   if (e.kayitsizGun !== null) for (const t of gunler) duruslar.push(await istasyonDurusSureleri(db, istasyonIdleri, iso(tesisGunBasi(t)), iso(tesisGunBasi(gunEkle(t, 1)))));
   for (const istasyonId of istasyonIdleri) {

@@ -1286,20 +1286,23 @@ const TESLIM_FIYATI_BAGI = `
 // başınadır; stok birimi başına fiyat ondan sipariş/stok miktar oranıyla çıkar (240 kg = 10 adet ise adet fiyatı 24 kg'ın fiyatı).
 const STOK_MIKTARI = 'coalesce(m.stok_miktar, m.miktar)';
 const STOK_BIRIMINE = `(sum(m.miktar) / nullif(sum(${STOK_MIKTARI}), 0))`;
+// 4828: siparişin kartı hizmetse stok_miktar o kartın değil dönen parçanındır; hizmet kartının kendi fiyatı sipariş biriminde kalır ($2: hizmet kartları).
+const KART_MIKTARI = `CASE WHEN ${ALTERNATIF_KARTI('s')} = ANY($2::int[]) THEN m.miktar ELSE ${STOK_MIKTARI} END`;
+const KART_BIRIMINE = `(sum(m.miktar) / nullif(sum(${KART_MIKTARI}), 0))`;
 // Ağırlıklı ortalama: neti artı kalan teslimler, net miktarla; karşılığı olmayan teslim ortalamaya girmez.
 export interface OrtalamaAlisFiyatiSatiri { malzemeNo: number; tryBirimFiyat: string | null; teslimSayisi: number }
-export function ortalamaAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[]): Promise<OrtalamaAlisFiyatiSatiri[]> {
+export function ortalamaAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[]): Promise<OrtalamaAlisFiyatiSatiri[]> {
   return db.sorgu<OrtalamaAlisFiyatiSatiri>(
     `SELECT n.no AS "malzemeNo", (round(sum(x.tl * x.net) / nullif(sum(x.net), 0), 4))::text AS "tryBirimFiyat", count(x.net)::int AS "teslimSayisi"
        FROM unnest($1::int[]) AS n(no)
        LEFT JOIN (
-         SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, sum(${STOK_MIKTARI}) AS net, ${ALIS_BIRIM_FIYATI} * ${TRY_KURU} * ${STOK_BIRIMINE} AS tl
+         SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, sum(${KART_MIKTARI}) AS net, ${ALIS_BIRIM_FIYATI} * ${TRY_KURU} * ${KART_BIRIMINE} AS tl
            FROM satin_alma_teslim m ${TESLIM_FIYATI_BAGI}
           WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[])
           GROUP BY ${ALTERNATIF_KARTI('s')}, m.mal_kabul_satiri_id, m.siparis_satiri_id, ${ETKIN_TESLIM_FIYATI}, f.iskonto_yuzdesi, q.iskonto_yuzdesi, sk.kur, q.kur, q.para_birimi
          HAVING sum(m.miktar) > 0) x ON x.malzeme_no = n.no AND x.tl IS NOT NULL
       GROUP BY n.no`,
-    [malzemeNolar],
+    [malzemeNolar, hizmetNolar],
   );
 }
 // 2613 2/2, 2720-1: emre (KALEM_EMRI) ya da projeye (talebin projesi; emirli talep projeye sayılmaz, 2611 a) bağlı siparişin malzeme başına
@@ -1329,12 +1332,12 @@ export function siparisBirimFiyatlariOku(db: Db, emirIdler: readonly number[], p
   );
 }
 export interface SonAlisFiyatiSatiri { malzemeNo: number; birimFiyat: string; paraBirimi: string; tryBirimFiyat: string | null; zaman: string }
-export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[]): Promise<SonAlisFiyatiSatiri[]> {
+export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[], hizmetNolar: readonly number[]): Promise<SonAlisFiyatiSatiri[]> {
   return db.sorgu<SonAlisFiyatiSatiri>(
     `SELECT DISTINCT ON (x.malzeme_no) x.malzeme_no AS "malzemeNo", (round(x.net_fiyat, 4))::text AS "birimFiyat", x.para_birimi AS "paraBirimi",
         (round(x.net_fiyat * x.kur, 4))::text AS "tryBirimFiyat", ${ISO('x.zaman')} AS zaman
        FROM (
-         SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, ${ALIS_BIRIM_FIYATI} * ${STOK_BIRIMINE} AS net_fiyat, q.para_birimi::text AS para_birimi, ${TRY_KURU} AS kur,
+         SELECT ${ALTERNATIF_KARTI('s')} AS malzeme_no, ${ALIS_BIRIM_FIYATI} * ${KART_BIRIMINE} AS net_fiyat, q.para_birimi::text AS para_birimi, ${TRY_KURU} AS kur,
                 max(m.zaman) FILTER (WHERE m.miktar > 0) AS zaman, max(m.id) FILTER (WHERE m.miktar > 0) AS id
            FROM satin_alma_teslim m ${TESLIM_FIYATI_BAGI}
           WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[])
@@ -1342,7 +1345,7 @@ export function sonAlisFiyatlariOku(db: Db, malzemeNolar: readonly number[]): Pr
          HAVING sum(m.miktar) > 0) x
       WHERE x.net_fiyat IS NOT NULL
       ORDER BY x.malzeme_no, x.zaman DESC, x.id DESC`,
-    [malzemeNolar],
+    [malzemeNolar, hizmetNolar],
   );
 }
 // Stokun mal kabul satırı başına net TRY birim fiyatı (stok hareketli ortalaması ve son alışı için). Teslimi olmayan satır yoktur.

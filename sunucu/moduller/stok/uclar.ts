@@ -44,6 +44,8 @@ import {
   uretimLotlariCevabi, uretimLotuBirlesmeCevabi, uretimLotuBirlesmeSorgusu, uretimLotuBirlestirCevabi, uretimLotuBirlestirGovdesi, uretimLotuEmreBaglaCevabi, uretimLotuEmreBaglaGovdesi, sahipsizUretimLotlariCevabi, sahipsizUretimLotlariSorgusu, uretimLotuBolCevabi, uretimLotuBolGovdesi, uretimLotuYenidenBasGovdesi,
   uretimLotuBolmeCevabi, uretimLotuSoyuCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
+import { uretimGirisiCevabi, uretimGirisiKayitlariCevabi, uretimGirisiKayitParametresi, uretimGirisiSorgusu } from '#paylasilan/sozlesme/uretim-girisi.ts';
+import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { disFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import * as s from './servis.ts';
 import * as mf from './malzeme-fisi.ts';
@@ -67,6 +69,8 @@ const ESLEME = { biri: STOK_ESLEME_ISLEMLERI } as const;
 // olarak satın almacıya ve planlayıcıya açıktır. Artığı depo keserken kaydeder (stok.cikis; VARSAYIM, yeni işlem yok).
 const KONTROL_OKUMA = { biri: [...OKUMA.biri, 'satin-alma.yaz', 'plan.yaz'] } as const;
 const ACIK_SIPARIS_OKUMA = { biri: ['stok.giris', 'plan.planlama-oku'] } as const;
+// 4770: Üretim girişi, Üretim akışının ikinci görünümüdür; akışı okuyan okur (stok okuması gerekmez, cevap stok miktarı taşımaz).
+const URETIM_GIRISI_OKUMA = { biri: ADIMLI_OKUMA_ISLEMLERI } as const;
 const AKIS_OKUMA = { biri: [...OKUMA.biri, 'stok.istek'] } as const;
 // 4394 yetki kartı a: fason dönüşü Üretim akışından da yazılır; dar yetki yalnız fason işine bağlı dönüş satırını yazar (yalnizFasonDonusuMu).
 // Açık sipariş satırlarını bu roller (planlama, üretim müdürü) plan okumasıyla zaten okur.
@@ -89,6 +93,9 @@ export const uclar = [
   uc({ yontem: 'GET', yol: '/stok/isler', yetki: OKUMA, cevap: islerCevabi, isle: ({ db, kullanici, gunluk }) => s.isler(db, kullanici, s.IS_OKUYUCULARI, gunluk) }),
   // 4655: Üretim emri işleri (açık emirler, adımları, malzeme, konum, sevk). Eylemleri Depo işleriyle aynı uçlardır.
   uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri', yetki: OKUMA, cevap: uretimEmriIsleriCevabi, isle: ({ db, kullanici, gunluk }) => s.uretimEmriIsleri(db, kullanici, gunluk) }),
+  // 4770: emirlerin operasyon sayıları ve eksik ya da çelişkili olanlar; kayitlar bir operasyonun toplamını oluşturan satırlardır.
+  uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu', yetki: URETIM_GIRISI_OKUMA, sorgu: uretimGirisiSorgusu, cevap: uretimGirisiCevabi, isle: ({ db, sorgu }) => s.uretimGirisiTablosu(db, sorgu) }),
+  uc({ yontem: 'GET', yol: '/stok/uretim-girisi-tablosu/:isEmriId/kayitlar', yetki: URETIM_GIRISI_OKUMA, parametre: uretimGirisiKayitParametresi, cevap: uretimGirisiKayitlariCevabi, isle: ({ db, parametre }) => s.uretimGirisiKayitlari(db, parametre.isEmriId) }),
   // 4746: açılan satırın ayrıntısı (adım adım yapılacak işler, malzemenin yeri, siparişler).
   uc({ yontem: 'GET', yol: '/stok/uretim-emri-isleri/:id', yetki: OKUMA, parametre: kimlikParametresi, cevap: emirDetayiCevabi, isle: ({ db, kullanici, parametre, gunluk }) => s.emirDetayi(db, kullanici, parametre.id, gunluk) }),
   // 4707: Türkiye haritasında dışarıda işi olan firmalar; koordinat ve termin kendi okuma yetkisiyle dolar.

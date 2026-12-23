@@ -90,6 +90,8 @@ export function uretimGirisiKesirEngeli(miktar: string, tamSayili: boolean): str
 // STK-9 a: sayim vadesi stoklu her konumu kapsar (zemin, karantina, kabul...). Fason firmadaki ve yoldaki mal atolyede fiziksel
 // olarak sayilamaz; vadeye girmez.
 export const SAYIM_DISI_KONUMLAR = ['fason', 'yolda'] as const satisfies readonly KonumTuru[];
+// Parçanın firmada ya da firmaya giderken durduğu konum.
+export const firmaKonumuMu = (tur: KonumTuru): boolean => tur === 'fason' || tur === 'yolda';
 // 4604 D4 (kart S3 a): mal kabul yalnız Fabrika Haritası'ndaki mal kabul alanına yazılır; alan yoksa durur (lot kimliksiz yerde kalmasın).
 export const MAL_KABUL_ALANI_YOK = 'Mal kabul alanı tanımlanmamış; Fabrika Haritası\'nda mal kabul alanı çizin.';
 export const HARITADA_KABUL_YOK_UYARISI = 'Fabrika Haritası\'nda mal kabul alanı yok; mal kabul duracak.';
@@ -1210,12 +1212,21 @@ export function etiketPayiDagit(teslim: bigint, acik: readonly { etiketId: numbe
 // satırlardan karşılanır; kapanmış emrin artığı bir emrin kendi parçasının yerine geçmez. İki geçişte de satırlar verilen sırayla (en eski
 // giriş önce), emirler küçük kimliktendir. Bir satıra düşen paylar satırın miktarını, bir emrin payları rezervini aşmaz; aynı rezerv iki
 // konumda iki kez görünmez (Risk U1). Döner: satır kimliği -> emir payları (binde).
+// 4822: teslim alınmadan sayılan parça (`eksi`: emrin duran açık eksisi) ayrılandan düşmüştür ama ürettiği satırda durur. Pay o kadar büyür;
+// emrin satırlardaki kendi netini aşan kısmı büyütmez (üretilmeden sayılan) ve yalnız kendi satırlarından alınır, öteki satırlara geçmez.
 export interface EmirPayi { uretimEmriId: number; miktar: bigint }
 export function emirsizStatuPaylari(
-  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly EmirPayi[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
+  satirlar: readonly { id: number; miktar: bigint }[], rezervler: readonly (EmirPayi & { eksi?: bigint })[], kendi: ReadonlyMap<number, readonly EmirPayi[]> = new Map(),
 ): Map<number, EmirPayi[]> {
   const satirKalani = satirlar.map((x) => (x.miktar > 0n ? x.miktar : 0n));
-  const emirler = [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => ({ id: r.uretimEmriId, kalan: r.miktar }));
+  const kendisi = (satirId: number, emir: number): bigint => kendi.get(satirId)?.find((k) => k.uretimEmriId === emir)?.miktar ?? 0n;
+  const emirler = [...rezervler].sort((a, b) => a.uretimEmriId - b.uretimEmriId).map((r) => {
+    const ayrilan = r.miktar > 0n ? r.miktar : 0n;
+    const sahipsizi = satirlar.reduce((t, x) => { const m = x.miktar > 0n ? kendisi(x.id, r.uretimEmriId) : 0n; return m > 0n ? t + m : t; }, 0n) - ayrilan;
+    const eksi = r.eksi ?? 0n;
+    const ek = eksi < sahipsizi ? eksi : sahipsizi;
+    return { id: r.uretimEmriId, ayrilan, kalan: ayrilan + (ek > 0n ? ek : 0n) };
+  });
   const paylar = satirlar.map(() => new Map<number, bigint>());
   const dagit = (istenen: (satirId: number, e: { id: number; kalan: bigint }) => bigint): void => {
     for (const e of emirler) {
@@ -1228,7 +1239,8 @@ export function emirsizStatuPaylari(
       }
     }
   };
-  dagit((satirId, e) => kendi.get(satirId)?.find((k) => k.uretimEmriId === e.id)?.miktar ?? 0n);
+  dagit((satirId, e) => kendisi(satirId, e.id));
+  for (const e of emirler) if (e.kalan > e.ayrilan) e.kalan = e.ayrilan;
   dagit((_, e) => e.kalan);
   return new Map(satirlar.flatMap((x, i) => (paylar[i]!.size === 0 ? []
     : [[x.id, [...paylar[i]!].map(([uretimEmriId, miktar]) => ({ uretimEmriId, miktar })).sort((a, b) => a.uretimEmriId - b.uretimEmriId)] as const])));
@@ -1265,13 +1277,10 @@ export function birikimliMiktar(adetBinde: bigint, onceki: bigint, birimMiktar: 
   const o = oranliAdet(onceki > 0n ? onceki : 0n, oran);
   return adetMiktari(oranliAdet((onceki > 0n ? onceki : 0n) + adetBinde, oran) - o, birimMiktar, bolen, o);
 }
-// 1555 a: iş malzemeleri listesinde adımın kalan adedi. Çok katmanlı emirde alt düğümün adımı alt parça işler: gereken parça emir adedi x
-// kök başına adettir (düğümün birim çarpanı, dört ondalık; tam parçaya yukarı). Sayılan adım adedi de alt parçadır. Düğümsüz adımda çarpan 1.
-export function kalanAdimAdedi(emirAdedi: number, birimCarpani: string | null, sayilan: number): bigint {
-  const carpan = birimCarpani === null ? 10000n : onBindeOku(birimCarpani);
-  const gereken = (BigInt(emirAdedi) * carpan + 9999n) / 10000n;
-  const kalan = gereken - BigInt(sayilan);
-  return kalan > 0n ? kalan : 0n;
+// İş malzemesi istenemez: kalan iş yok ya da karşılanmış. Hurdaya giden parça kalandan düşer (4772); yerine malzeme genel istekle istenir.
+export function isMalzemesiYeterli(kalanAdet: number, emreVerilen: boolean): string {
+  const neden = kalanAdet === 0 ? 'Bu adımda işlenecek parça kalmadı.' : emreVerilen ? 'Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez.' : 'Kalan iş için istasyonda yeterli var.';
+  return `${neden} Hurda yerine malzeme gerekiyorsa Malzeme iste'den ayrıca isteyin.`;
 }
 function onBindeOku(birimMiktar: string): bigint {
   const p = DORT_ONDALIK.exec(birimMiktar.trim());
@@ -2454,6 +2463,17 @@ export function siparisBirimineCevir(stokMiktari: string, siparisBirimi: string,
   if (kart.alisBirimi !== null && kart.alisKatsayisi !== null && birimAdi(kart.alisBirimi) === siparis && Number(kart.alisKatsayisi) > 0) return dortHane(m / Number(kart.alisKatsayisi));
   return null;
 }
+// 4828: fason dönüşünün siparişe yazılan teslimi. Fason siparişi parça sayar: adet siparişte dönen adet yazılır; başka birimde dönen kartın
+// stok miktarı çevrilir. Dönüşüm bilinmiyorsa null: kg siparişe adet yazmak da, adet siparişe kg yazmak gibi, siparişi yanlış kapatır.
+export function fasonTeslimMiktari(g: { adet: string; stokMiktari: string; siparisBirimi: string; kart: KartDonusumBilgisi | undefined }): string | null {
+  if (birimAdi(g.siparisBirimi) === 'adet') return g.adet;
+  return birimAdi(g.kart?.stokBirimi) === '' ? null : siparisBirimineCevir(g.stokMiktari, g.siparisBirimi, g.kart);
+}
+export const SIPARIS_BAGI_ADET_YOK = 'Bu dönüşün adet kaydı bulunamadı.';
+export const siparisBagiBirimYok = (siparisBirimi: string, stokBirimi: string | null): string =>
+  `Sipariş ${siparisBirimi}, dönen parça ${stokBirimi ?? 'birimsiz'}; kartta dönüşüm yok.`;
+export const siparisMiktariYazin = (siparisBirimi: string): string => `Siparişe teslim edilen miktarı (${siparisBirimi}) yazın.`;
+export const donusBaglanmadi = (kart: string, neden: string): string => `${kart}: siparişe bağlanmadı. ${neden} Mal kabul > Sipariş bağı bekliyor'dan bağlayın.`;
 
 // 3337-3 a: kart adedi açılışta bir kez yazılır. Öneri, lot miktarının karşıladığı parça (miktar ÷ parça başı girdi), emrin bu
 // malzemede karta yazılmamış kalanıyla sınırlı; miktar ya da girdi bilinmezse kalan. Pozitif değilse null: kart adetsiz açılır.

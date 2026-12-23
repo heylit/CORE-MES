@@ -218,6 +218,8 @@ export const adimKararSayaclari = (db: Db, idler: readonly number[]): Promise<Ma
 export const adimSaglamlari = (db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, number>> => servis.adimSaglamlari(db, isEmriIdleri);
 // 4655: Üretim emri işleri sayfasının emir ve adım okuması (yer, sayaç, fason hareketi); üst kayıt ve iptal adım gelmez.
 export { emirYoluEmirleri, type EmirYoluAdimi, type EmirYoluEmri } from './emir-yolu.ts';
+// 4770: Üretim girişi tablosunun emir ve adım okuması ve bir adımın kayıtları; toplu, yetki denetlemez.
+export { uretimGirisiEmirleri, uretimGirisiKayitlari, type GirisAdimi, type GirisEmri } from './uretim-girisi-okumasi.ts';
 // 4705: operatörün iş panosunun adım okuması (sayaç, çalışma hâli, öncül, başlatılabilirlik) ve hazırlık maddeleri; toplu, yetki denetlemez.
 export { takipAdimlari, takipHazirliklari, type TakipAdimOkumasi, type TakipHazirligi } from './takip-okumasi.ts';
 // Emirlerin iş emirlerinin hazırlık maddeleri, hâlleriyle; sorgu sayısı emir sayısıyla büyümez. Yetki denetlemez, çağıran denetler (4714).
@@ -405,6 +407,7 @@ export interface AralikAdedi {
 // zamanında iş emrinin o makinedeki açık kullanımından bulur. İş emri kırılımında baslangic '-infinity' verilirse pencere
 // başına kadarki bütün sayım gelir (kalan adet = adet - önceki sağlam). İş emirsiz eski emrin sayımı iş emri kırılımında yoktur. Sayımı olmayan kimlik haritada
 // yoktur: sıfır uydurulmaz, "giriş yok" ile "sıfır net" ayrı kalır. Zamanlar saat dilimli ISO metni.
+// Hatalı ayrılan parça kararı verilince istasyon, kişi ve makinede ayrıldığı yere ve ana yazılır; iş emrinde kararın Kalite adımında kalır.
 export async function aralikAdetleri(
   db: Db, kirilim: SayimKirilimi, idler: readonly number[], baslangic: string, bitis: string,
 ): Promise<Map<number, AralikAdedi>> {
@@ -440,7 +443,8 @@ export async function isEmriMakineAdetleri(
   return gunler;
 }
 
-// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Hiç girişi olmayan kimlik haritada yoktur.
+// İstasyon, kişi, makine ya da iş emri başına son sayım girişinin zamanı (sağlam, hurda ya da düzeltme). Girişin kendisi sorulursa kırılım
+// 'istasyon_girisi'dir: 'istasyon'da kalite kararı parçanın ayrıldığı andadır. Hiç girişi olmayan kimlik haritada yoktur.
 export async function sonGirisler(db: Db, kirilim: SayimKirilimi, idler: readonly number[]): Promise<Map<number, string>> {
   const tekil = [...new Set(idler)];
   if (tekil.length === 0) return new Map();
@@ -518,8 +522,10 @@ export interface MakineSayimAni {
   zaman: string;
   saglam: number;
   hurda: number;
-  // Kalite kararıyla reddedilen adet (karar bekleyen sayılmaz).
+  // Kalite kararıyla reddedilen adet.
   red: number;
+  // Kalite kararı bekleyen adet: sağlam, hurda ya da ret değildir.
+  kararBekleyen: number;
   standartSaniye: number;
   suresizSaglam: number;
 }
@@ -725,6 +731,7 @@ export type { EmirDilimiSatiri } from './is-emri-servis.ts';
 // Plan (UE4, UE5, P6): planlanacak iş emirleri; kaynak, plan bilgisi, plana alma ve iptal komutları.
 export const planlanacakIsEmirleri = isEmri.planlanacakIsEmirleri;
 export const bitmisAdimHedefleri = isEmri.bitmisAdimHedefleri;
+export const acikAdimKalanlari = isEmri.acikAdimKalanlari;
 // Önceki çözücüyü döner (test geri yükler).
 export const operasyonKoduCozucusu = isEmri.operasyonKoduCozucusuKaydet;
 export const planlananKaynakCozucusu = isEmri.planlananKaynakCozucusuKaydet;

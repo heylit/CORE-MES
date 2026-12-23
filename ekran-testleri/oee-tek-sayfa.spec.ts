@@ -3,7 +3,7 @@ import { expect, test } from './ortak.ts';
 // 4084: OEE tek sayfa. Okuma sahte cevapla denenir (ortak veritabanına bağlı olmasın): makine sıralaması, A x P x Q halkaları,
 // iş merkezine göre gruplu ısı haritası tablo; 360, 768 ve 1280'de sayfa yana taşmaz.
 const olcu = (o: Record<string, unknown> = {}) => ({
-  planliDk: 6300, takvimDk: 10080, calismaDk: 5000, standartDk: 4200, saglam: 900, hurda: 20, red: 0, suresizSaglam: 0,
+  planliDk: 6300, takvimDk: 10080, calismaDk: 5000, standartDk: 4200, saglam: 900, hurda: 20, red: 0, kararBekleyen: 0, suresizSaglam: 0,
   vardiyaDisi: { calismaDk: 0, standartDk: 0, saglam: 0, hurda: 0, red: 0 },
   kullanilabilirlik: 0.79, veriEksik: false, performans: 0.86, kalite: 0.98, oee: 0.667, teep: 0.417, kisiPayi: 1,
   makineMaliyeti: null, iscilikMaliyeti: null, birimMaliyet: null, ...o,

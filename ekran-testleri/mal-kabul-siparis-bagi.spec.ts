@@ -4,8 +4,8 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // sekmesinde durur; satırdaki "Siparişe bağla" işin firmasının açık hizmet satırını seçtirir, farklı kartta onay ister. Bekleyen yoksa sekme yoktur.
 test.use({ hesap: 'ornek.depo' });
 
-const aday = (id: number, farkliKart = false) => ({
-  siparisSatirId: id, siparisNo: `ORN-SA-${String(id)}`, kalemAdi: 'ORN Kaplama hizmeti', kalanMiktar: '10', birim: 'adet', isineBagli: false, farkliKart,
+const aday = (id: number, farkliKart = false, birim = 'adet') => ({
+  siparisSatirId: id, siparisNo: `ORN-SA-${String(id)}`, kalemAdi: 'ORN Kaplama hizmeti', kalanMiktar: '10', birim, isineBagli: false, farkliKart,
 });
 const bekleyen = (adaylar: ReturnType<typeof aday>[]) => ({
   satirlar: [{
@@ -45,6 +45,27 @@ test.describe('4560 D3 sipariş bağı bekleyen fason dönüşleri', () => {
     await ac('/stok/mal-kabul');
     await expect(page.getByRole('tab', { name: 'Mal kabulü yapılanlar' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('tab', { name: /Sipariş bağı bekliyor/ })).toHaveCount(0);
+  });
+
+  test('4828: siparişin birimindeki karşılığı bilinmeyen dönüşte miktar istenir', async ({ page, ac }) => {
+    await page.route('**/api/stok/fason-siparis-bekleyenler', (r) => r.fulfill({ json: bekleyen([aday(501, false, 'm2')]) }));
+    const govdeler: unknown[] = [];
+    await page.route('**/api/stok/mal-kabul-satirlari/*/siparis-bagla', (r) => {
+      const govde = r.request().postDataJSON() as { siparisMiktari?: string };
+      govdeler.push(govde);
+      return govde.siparisMiktari === undefined
+        ? r.fulfill({ status: 400, json: { kod: 'DOGRULAMA', alan: 'siparisMiktari', mesaj: 'Sipariş m2, dönen parça adet; kartta dönüşüm yok. Siparişe teslim edilen miktarı (m2) yazın.' } })
+        : r.fulfill({ json: { satirId: 71, siparisSatirId: 501 } });
+    });
+    await ac('/stok/mal-kabul?sekme=bekleyen');
+    await page.getByRole('button', { name: 'Siparişe bağla' }).click();
+    const pencere = page.getByRole('dialog', { name: 'Hizmet siparişine bağla' });
+    await pencere.getByRole('button', { name: 'Bağla' }).click();
+    await pencere.getByLabel(/Siparişe teslim \(m2\)/).fill('1,2');
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: 'Bağla' }).click();
+    await expect(pencere).toBeHidden();
+    expect(govdeler.at(-1)).toEqual({ siparisSatirId: 501, farkliKartOnayi: false, siparisMiktari: '1.2' });
   });
 
   test('açık hizmet satırı yoksa pencere nedenini söyler, Bağla kapalı', async ({ page, ac }) => {

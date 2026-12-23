@@ -16,9 +16,7 @@
 .sa-tt-sartlar h3 small { color: var(--muted); font-weight: normal; font-size: var(--yazi-s); }
 .sa-tt-hucre [data-uyari], .sa-tt-hucre small[data-uyari] { color: var(--sa-warn); }
 .sa-tt-sartlar tr[data-tur~="vurgu"] th, .sa-tt-sartlar tr[data-tur~="vurgu"] td { font-weight: 600; }
-/* 4418 D9 ikinci tur: tek ortak tablo; kalem bloğu ölçüt satırlarından oluşur, blok içi çizgi silik, bloklar arası belirgin.
-   Tablo sayfa içinde ikinci dikey kaydırma yapmaz, yalnız yana kayar. */
-.sa-teklif-toplama .tc-tablo-kap[data-kaydir] { max-height: none; }
+/* 4418 D9 ikinci tur: tek ortak tablo; kalem bloğu ölçüt satırlarından oluşur, blok içi çizgi silik, bloklar arası belirgin. */
 .sa-teklif-toplama tr[data-tur~="kalem"]:not([data-tur~="kalem-ilk"]) > * { border-top-color: transparent; }
 .sa-teklif-toplama tr[data-tur~="kalem-son"] > *, .sa-teklif-toplama tr[data-tur~="firma"] > * { border-bottom: var(--cizgi-kalin) solid var(--edge); }
 .sa-teklif-toplama tr[data-tur~="firma"] > *, .sa-teklif-toplama tr[data-tur~="genel-ilk"] > * { background: var(--panel2); }
