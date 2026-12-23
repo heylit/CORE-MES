@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { kisiEylemi } from './veri.ts';
 
 // Görünümler prototipin anahtarlarıyla (data-view) anılır; adresleri prototipin VIEW_HASH'idir.
 export const GORUNUMLER = ['home', 'setup', 'prep', 'lib', 'stock', 'life'] as const;
@@ -79,17 +80,23 @@ export function useTuslar(etkin: boolean, isleyici: (e: KeyboardEvent) => void):
       if (h instanceof HTMLElement && (h.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(h.tagName))) return false;
       return !tanim.acik && !sistemKisayoluMu(e);
     };
+    // Görünümün işlediği tuş (varsayılanı durdurulan) kişinin eylemidir; işlemediği tuş kayıt yazdırmaz.
+    const isle = (e: KeyboardEvent): void => {
+      const once = e.defaultPrevented;
+      isleyici(e);
+      if (!once && e.defaultPrevented) kisiEylemi();
+    };
     const gezinmede = (e: KeyboardEvent): boolean => e.target instanceof Element && e.target.closest(KENDI_OKU) !== null;
     const tus = (e: KeyboardEvent): void => {
       if (gezinmede(e) || !uygun(e)) return;
-      isleyici(e);
+      isle(e);
     };
     // Gezinme öğesi odaktayken tuş, öğenin kendi işleyicisinden önce yakalanır: fareyle gelindiyse görünüm işler ve
     // işlediği tuş öğeye geçmez (sekme değişmez, şerit kaymaz); klavyeyle gelindiyse öğeye bırakılır.
     const yakala = (e: KeyboardEvent): void => {
       if (e.key === 'Tab') { sonGiris = 'klavye'; return; }
       if (!gezinmede(e) || sonGiris === 'klavye' || !uygun(e)) return;
-      isleyici(e);
+      isle(e);
       if (e.defaultPrevented) e.stopPropagation();
     };
     const imlec = (): void => { sonGiris = 'fare'; };
