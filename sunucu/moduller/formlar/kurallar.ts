@@ -1,5 +1,6 @@
 // Saf iş kuralları; veritabanı ve saat yok.
 import { cokluAyir, sayiOku } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { basiliSatirlarUyar, doldurulanHucreler, doldurulanSayisi } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { BAGLI_TUR, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import type { KayitBaglami, Oge, OgeCevabi, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
 
@@ -48,6 +49,11 @@ export function cevapHatalari(icerik: SablonIcerigi, cevaplar: Record<string, Og
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: puan 1-${oge.olcek} arası.` });
     } else if (oge.tur === 'tablo' && 'satirlar' in c && (c.satirlar.length > oge.satirEnCok || c.satirlar.some((s) => s.length !== oge.sutunlar.length))) {
       hatalar.push({ anahtar, mesaj: `${oge.baslik}: satır ya da sütun sayısı uymuyor.` });
+    } else if (oge.tur === 'tablo' && 'satirlar' in c && !basiliSatirlarUyar(oge, c.satirlar)) {
+      hatalar.push({ anahtar, mesaj: `${oge.baslik}: basılı satır değiştirilemez.` });
+    } else if (oge.tur === 'izgara' && 'hucreler' in c) {
+      const acik = doldurulanHucreler(oge);
+      if (Object.keys(c.hucreler).some((h) => !acik.has(h))) hatalar.push({ anahtar, mesaj: `${oge.baslik}: doldurulmayan hücreye yazılamaz.` });
     }
   }
   if (!tam) return hatalar;
@@ -79,6 +85,7 @@ function cevapTuruUyar(oge: Oge, c: OgeCevabi): boolean {
     case 'tablo': return 'satirlar' in c;
     case 'faaliyet-tablosu': return 'faaliyetler' in c;
     case 'ek': return 'ekler' in c;
+    case 'izgara': return 'hucreler' in c;
     case 'sabit-metin': case 'bolum-basligi': case 'imza-kutulari': return false;
   }
 }
@@ -131,6 +138,24 @@ export function sablonKayitlariniOkur(o: FormOkuru, s: SablonGorunurlugu): boole
 }
 export function kayitOkur(o: FormOkuru, s: SablonGorunurlugu, hazirlayanId: number, onaylayanId: number | null): boolean {
   return hazirlayanId === o.kisiId || onaylayanId === o.kisiId || sablonKayitlariniOkur(o, s);
+}
+
+// Yayımlanmış formda seçim eski kayıtlara da işler: okuyabilenlere biri katılıyorsa genişlemedir. "Kim onaylar" boşken onay yetkisi
+// olan her rol okur, bu yüzden listeyi boşaltmak da genişletir. Onaylayandan görene taşınan rol de sayılır: onay yetkisi yoksa okumuyordu.
+export function okuyanGenisler(eski: SablonGorunurlugu, yeni: SablonGorunurlugu): boolean {
+  if (eski.herkesGorur) return false;
+  if (yeni.herkesGorur || yeni.gorenRoller.some((r) => !eski.gorenRoller.includes(r))) return true;
+  if (eski.onaylayanRoller.length === 0) return false;
+  return yeni.onaylayanRoller.length === 0 || yeni.onaylayanRoller.some((r) => !eski.onaylayanRoller.includes(r) && !eski.gorenRoller.includes(r));
+}
+
+export const KISISEL_ONAYLAYAN = 'Kişisel bilgili formda "Kim onaylar" seçilir; boş kalırsa doldurulan formu onay yetkisi olan bütün roller okur.';
+
+export const bosHucreSayisi = (icerik: SablonIcerigi): number => icerik.ogeler.reduce((n, o) => n + (o.tur === 'izgara' ? doldurulanSayisi(o) : 0), 0);
+
+// Paketteki bölüm uygulamadakiyle birebir değilse ne yapıldığı söylenir; birebirse null.
+export function bolumNotu(paket: { kod: string; ad: string }, bolum: { kod: string; ad: string }): string | null {
+  return paket.kod === bolum.kod && paket.ad === bolum.ad ? null : `Var olan ${bolum.kod} ${bolum.ad} bölümüne alındı.`;
 }
 
 export function doldurmaReddi(
