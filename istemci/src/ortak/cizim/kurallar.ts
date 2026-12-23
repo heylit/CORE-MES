@@ -178,11 +178,22 @@ export type OlcumKarari =
   | { tur: 'kaydet'; v: number | string; ok: boolean }
   | { tur: 'oneri'; v: number; alt: number }
   | { tur: 'yok' };
+// Elle yazılan ölçü. Virgül ve nokta ondalıktır; ikisi birlikte ya da iki kez geçerse hangisinin ondalık olduğu bilinmez, okunmaz.
+// parseFloat kullanılmaz: "80abc" ve "1.2.3" yazısının başını sayı sayar.
+const OLCU_YAZISI = /^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+export function olcuOku(metin: string): number | null {
+  const m = metin.trim().replace(/\s*(?:mm|°)$/i, '').replace(/^[−–]/, '-');
+  return OLCU_YAZISI.test(m) ? Number(m.replace(',', '.')) : null;
+}
+// Ölçülen değer ve sınır ekranda ondalık virgülle yazılır; plandaki tolerans yazısı resimdeki gibi kalır.
+export const ondalikYazi = (v: number | string): string => String(v).replaceAll('.', ',');
+export const olcuOkunmadiIletisi = (metin: string): string =>
+  (/^[+-]?\d+(?:[.,]\d+)+$/.test(metin.trim()) ? 'Binlik ayırıcı kullanmadan yazın, örneğin 1234,5' : 'Değer sayı olmalı');
 // Ölçülen değer: mastarda Geçer/Geçmez; sayıda sınırla karşılaştırma. Tolerans dışı değer virgül kaymasıyla uyuyorsa önce önerilir.
 export function olcumDegerlendir(b: Pick<Balon, 'gauge' | 'min' | 'max'>, girdi: string, zorla?: 'ok' | 'nok' | null, deger?: number | null): OlcumKarari {
   if (b.gauge) { const ok = zorla === 'ok'; return { tur: 'kaydet', v: ok ? 'Geçer' : 'Geçmez', ok }; }
-  const v = deger != null ? deger : parseFloat(String(girdi).replace(',', '.'));
-  if (isNaN(v)) return { tur: 'yok' };
+  const v = deger ?? olcuOku(girdi);
+  if (v === null || Number.isNaN(v)) return { tur: 'yok' };
   const ok = sinirda(b, v);
   if (!ok && deger == null) {
     const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map((f) => +(v * f).toFixed(4)).filter((x) => sinirda(b, x));
