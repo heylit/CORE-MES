@@ -66,7 +66,7 @@ export async function tezgahBirakmaTuru(vt: Veritabani, zaman: Date): Promise<nu
 }
 
 // SmartES'ten okunan satırın bugün CORE'a yazılıp yazılmadığı (etkin kaynak, geçerlilik); yönetimi CORE'da olan iş geri alınmaz.
-export type KapsamSorusu = (db: Db, k: { isEmriNo: string; operasyonKodu: string | null; makineKodu: string; baslangic: Date }) => Promise<boolean>;
+export type KapsamSorusu = (db: Db, k: { smartesId: number; isEmriNo: string; operasyonKodu: string | null; makineKodu: string; baslangic: Date }) => Promise<boolean>;
 type Donen = Awaited<ReturnType<typeof donebilecekIsler>>[number] & { kod: string };
 
 async function donecekler(db: Db, makineId: number | null, zaman: Date, kapsamda: KapsamSorusu): Promise<{ k: Donen; an: Date }[]> {
@@ -79,7 +79,7 @@ async function donecekler(db: Db, makineId: number | null, zaman: Date, kapsamda
     const kendi = satirlar.filter((x) => x.sira === i + 1);
     const son = kendi.filter((x) => x.kendi).at(-1);
     if (son === undefined || tezgahBirakmaAni(kendi, zaman) !== null) continue;
-    if (!(await kapsamda(db, { isEmriNo: son.isEmriNo, operasyonKodu: son.operasyonKodu, makineKodu: k.kod, baslangic: son.baslangic }))) continue;
+    if (!(await kapsamda(db, { smartesId: son.smartesId, isEmriNo: son.isEmriNo, operasyonKodu: son.operasyonKodu, makineKodu: k.kod, baslangic: son.baslangic }))) continue;
     // Araya SmartES'te başka iş girip bittiyse tezgâh ondan sonra bu işindir.
     const araBitis = kendi.flatMap((x) => (x.kendi || x.bitis === null || x.bitis > zaman ? [] : [x.bitis.getTime()]));
     sonuc.push({ k, an: new Date(Math.min(zaman.getTime(), Math.max(k.sonKapanis.getTime(), son.baslangic.getTime(), ...araBitis))) });

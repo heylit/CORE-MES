@@ -1181,9 +1181,9 @@ export const TEK_GIDEN = `LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN 
 // Bütün tezgâhlar tek sorguda; sira: istenen tezgâhın dizideki yeri.
 export function tezgahSatirlari(
   db: Db, istenen: readonly { isEmriId: number; makineKodu: string; enEski: Date }[],
-): Promise<(TezgahSatiri & { sira: number; isEmriNo: string; operasyonKodu: string | null })[]> {
+): Promise<(TezgahSatiri & { sira: number; smartesId: number; isEmriNo: string; operasyonKodu: string | null })[]> {
   return db.sorgu(
-    `SELECT i.sira::int AS sira, coalesce(g.is_emri_id = i.is_emri_id, false) AS kendi, d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma",
+    `SELECT i.sira::int AS sira, d.smartes_id::float8 AS "smartesId", coalesce(g.is_emri_id = i.is_emri_id, false) AS kendi, d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.baslangic, d.bitis, coalesce(d.bitti, false) AS bitti, d.son_okuma AS "sonOkuma",
             (SELECT max(h.an) FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.tur IN ('baslat', 'devam')) AS "sonHareket"
        FROM unnest($1::int[], $2::text[], $3::timestamptz[]) WITH ORDINALITY AS i (is_emri_id, makine_kodu, en_eski, sira)
        JOIN smartes_is_emri_durumu d ON d.makine_kodu = i.makine_kodu AND d.son_okuma >= i.en_eski ${TEK_GIDEN}
@@ -1192,25 +1192,34 @@ export function tezgahSatirlari(
   );
 }
 
-// Anahtarın açık görüldüğü ilk an saklanır, kapalı görülünce silinir; açıkken dönen değer o andır.
-export async function aktarimAcilisiYaz(db: Db, acik: boolean, zaman: Date): Promise<Date | null> {
-  const r = await db.tek<{ acilis: Date | null }>(
-    'UPDATE smartes_sayim_aktarimi SET acilis = CASE WHEN $1 THEN coalesce(acilis, $2) END RETURNING acilis', [acik, zaman]);
+// Anahtarın son açılış anı; kapalıyken boştur. Yalnız ayar değişince yazılır.
+export async function aktarimAcilisiYaz(db: Db, acik: boolean): Promise<void> {
+  await db.sorgu('UPDATE smartes_sayim_aktarimi SET acilis = CASE WHEN $1 THEN now() END', [acik]);
+}
+
+export async function aktarimAcilisiOku(db: Db): Promise<Date | null> {
+  const r = await db.tek<{ acilis: Date | null }>('SELECT acilis FROM smartes_sayim_aktarimi');
   return r?.acilis ?? null;
 }
 
 // Aktarım sırası: SmartES satırını saklayan, kuyruğa alan ya da CORE'a yazan her işlem başka satır kilidi almadan önce bunu alır; bu
-// işlemler birbirini bekler. aktarimAcilisiYaz de aynı satırı kilitler: kuyruk satırı ya da emir kilidi tutularak ilk kez orada
-// beklenseydi, sırayı tutup o satırı ya da emri bekleyen işlemle kilitlenirdi (yazılamayan satırın kilidi ara noktada düşer, sonucu sonra yazılır).
+// işlemler birbirini bekler. aktarimAcilisiYaz de aynı satırı kilitler: ayar değişikliği süren yazımın bitmesini bekler, yarısında açılış değişmez.
 export async function aktarimSirasiAl(db: Db): Promise<void> {
   await db.sorgu('SELECT 1 FROM smartes_sayim_aktarimi FOR NO KEY UPDATE');
 }
 
-// Okuma uçları (salt okunur işlem) için: açılış yazılmaz; anahtar açık ama açılış henüz yazılmamışsa null.
-export async function aktarimAcilisiOku(db: Db, acik: boolean): Promise<Date | null> {
-  if (!acik) return null;
-  const r = await db.tek<{ acilis: Date | null }>('SELECT acilis FROM smartes_sayim_aktarimi');
-  return r?.acilis ?? null;
+// 4874: satırın aktarımı daha önce başlamış mı (kuyruğa girmiş adedi ya da hareketi var mı).
+export async function aktarimIziVar(db: Db, smartesId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    'SELECT EXISTS (SELECT 1 FROM smartes_hareket WHERE smartes_id = $1) OR EXISTS (SELECT 1 FROM smartes_adet_onayi WHERE smartes_id = $1) AS var', [smartesId]);
+  return r?.var ?? false;
+}
+
+// Red kaydının anında o iş emrinin (ve makinenin) çalışan satırı: andan önce başlayanların en yenisi.
+export function andakiIsSatiri(db: Db, isEmriNo: string, makineKodu: string | null, an: Date): Promise<{ smartesId: number; baslangic: Date } | null> {
+  return db.tek<{ smartesId: number; baslangic: Date }>(
+    `SELECT smartes_id::float8 AS "smartesId", baslangic FROM smartes_is_emri_durumu
+      WHERE is_emri_no = $1 AND ($2::text IS NULL OR makine_kodu = $2) AND baslangic <= $3 ORDER BY baslangic DESC, smartes_id DESC LIMIT 1`, [isEmriNo, makineKodu, an]);
 }
 
 // 4619: adıma bağlı bütün ayna satırları alınmış ve tabanı senkron açılışındaki değerle yazılmışsa true. Tabanı yazılmamış adım (ör. başlamış
@@ -1604,9 +1613,9 @@ export async function dahaYeniSatirVar(
 }
 
 // 4623 B (Risk k4): taze okunmuş, SmartES'te bitmemiş ve hiç hareketi CORE'a yazılmamış satırlar (kişi eşlemesi bekleyen gibi).
-export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ isEmriNo: string; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null }[]> {
+export function yazilmamisAcikSatirlar(db: Db, enEski: Date): Promise<{ smartesId: number; isEmriNo: string; operasyonKodu: string | null; makineKodu: string | null; baslangic: Date | null }[]> {
   return db.sorgu(
-    `SELECT d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
+    `SELECT d.smartes_id::float8 AS "smartesId", d.is_emri_no AS "isEmriNo", d.operasyon_kodu AS "operasyonKodu", d.makine_kodu AS "makineKodu", d.baslangic
        FROM smartes_is_emri_durumu d
       WHERE d.is_emri_no IS NOT NULL AND d.bitis IS NULL AND d.bitti IS NOT TRUE AND d.son_okuma >= $1
         AND NOT EXISTS (SELECT 1 FROM smartes_hareket h WHERE h.smartes_id = d.smartes_id AND h.durum = 'yazildi')

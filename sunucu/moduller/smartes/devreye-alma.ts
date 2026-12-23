@@ -291,7 +291,7 @@ export async function devreyeGeriAl(db: Db, k: Kullanici, uretimEmriId: number, 
 
 const BEKLEME_METNI: Record<string, string> = {
   'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi.', 'fire-eslenmedi': 'Fire adı eşlenmedi.', 'eksi-fark': 'SmartES sayacı düştü; onay bekliyor.',
-  'terminal-isi': 'O sırada tezgâhta terminal işi çalışıyordu; onay bekliyor.',
+  'terminal-isi': 'Aynı parçalar terminalde de sayılmış olabilir; onay bekliyor.',
 };
 const NEDENSIZ = 'Sırada; kendiliğinden yeniden denenecek.';
 

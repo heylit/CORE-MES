@@ -802,6 +802,23 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.deepEqual([(await acikIs(k)).map((x) => x.emir), await acikKatilim(k.smartes)], [[k.smartes.emirId], 1]);
     });
 
+    test('aktarım kapatılıp açılsa da SmartES\'te süren iş boşalan tezgâha döner; bitince tezgâhı ve adımı bırakır', async () => {
+      const k = await calisan();
+      const [id, bas] = [yeniId(), simdi + DK];
+      await oku([satir(k, k.smartes.no, id, 0, bas)]);
+      await ayar('smartes.sayim-aktarimi', false);
+      await ayar('smartes.sayim-aktarimi', true);
+      try {
+        simdi += DK;
+        await vt().sorgu('UPDATE smartes_sayim_aktarimi SET acilis = $1', [new Date(simdi)]);
+        await terminalBitir(k);
+        await oku([satir(k, k.smartes.no, id, 0, bas)]);
+        assert.deepEqual((await acikIs(k)).map((x) => x.emir), [k.smartes.emirId]);
+        await oku([satir(k, k.smartes.no, id, 0, bas, simdi + DK)]);
+        assert.deepEqual([await acikIs(k), (await hareketler(id)).at(-1)?.startsWith('bitir')], [[], true]);
+      } finally { await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'"); }
+    });
+
     test('mola, duruş, SmartES duruşu, okunmayan ya da biten satır tezgâhı geri vermez', async () => {
       const mola = await calisan();
       const [id, bas] = [yeniId(), simdi + DK];

@@ -114,9 +114,17 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     await waitFor(() => { expect(onaylar().map((c) => c.govde)).toEqual([{ idler: [32], turler: { 32: 'saglam' } }]); });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: ORN-UE-31 · Op 20' }));
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Onay bekleyen SmartES kayıtları: toplu işlem' })).getByRole('button', { name: /Seçilenleri onayla/ }));
-    expect(await screen.findByText(/1 satır tezgâhta terminal işi çalışırken geldi/)).toBeTruthy();
+    expect(await screen.findByText(/1 satırın adedi terminalde de sayılmış olabilir/)).toBeTruthy();
     expect(screen.queryByText(/sağlamdan düşer, toplam/)).toBeNull();
     expect(onaylar()).toHaveLength(1);
+  });
+
+  it('4874: aktarım kapalıyken aynı adıma girilen adet, başka terminal işi gibi gösterilmez', async () => {
+    ac(ONAYCI, { satirlar: [
+      satir({ id: 33, adet: 5, dogrudan: true, bekleme: 'terminal-isi', emirNo: 'ORN-UE-33', opNo: 20, terminalIsi: { emirNo: 'ORN-UE-33', opNo: 20 } }),
+    ], toplam: 1, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi);
+    expect(await screen.findByText('SmartES sayım aktarımı kapalıyken bu adıma CORE’da da adet girildi. Aynı parçalarsa yazmayın.')).toBeTruthy();
+    expect(screen.queryByText(/terminalden başlatılan/)).toBeNull();
   });
 
   it('yetkisi olmayan listeyi görür, karar düğmesi görmez', async () => {

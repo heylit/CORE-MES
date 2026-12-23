@@ -20,7 +20,8 @@ export { smartesFarklari } from './adim-farki.ts';
 export { telafiKayitlari, telafiNetleri, type TelafiKaydi } from './sorgular/telafi/sorgular.ts';
 // 4676: eşlenmemiş SmartES kullanıcısının ayardaki kişiyle yazılan kayıtları (Üretim akışının notu); yedek kişi ayarının denetimi.
 export { yedekliHareketler, yedekliSayimlar, type YedekliHareket } from './uretim-akisi/sorgular.ts';
-export { eslenmemisKisiDenetle } from './servis.ts';
+// 4874: aktarımın açılış anı ayar değişikliğiyle aynı işlemde yazılır (kablolama ayar olayına bağlar).
+export { aktarimAcilisiniYaz, eslenmemisKisiDenetle } from './servis.ts';
 export { smartesYedekKisiNotu } from './kurallar.ts';
 // 4623 B: terminal başlatmasının "SmartES'te çalışıyor" uyarısı (kablolama.ts uretim-emirleri kancasına bağlar).
 // 4851 D6: tezgâh şeridinin "SmartES bu tezgâhta başka iş gösteriyor" uyarısı.

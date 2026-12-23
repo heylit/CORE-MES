@@ -47,8 +47,10 @@ const BEKLEME_NOTU: Record<NonNullable<OnaySatiri['bekleme']>, string> = {
   'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi; Eşlemeler > Kullanıcı’da eşleyin.',
 };
 // 4851: iki iş de satırda okunur; karar hangi işte sayıldığıdır.
+// 4874: terminal işi satırın kendi adımıysa adet, aktarım kapalıyken o adıma terminalden de girilmiştir.
+const kendiAdimi = (s: OnaySatiri): boolean => s.terminalIsi !== null && s.terminalIsi.emirNo === s.emirNo && s.terminalIsi.opNo === s.opNo;
 const beklemeNotu = (s: OnaySatiri): string | null => (s.bekleme === null ? null : s.bekleme === 'terminal-isi' && s.terminalIsi !== null
-  ? `Bu sırada tezgâhta terminalden başlatılan ${emirMetni({ ...s.terminalIsi, isEmriNo: null })} çalışıyordu. Parçalar hangi işin?` : BEKLEME_NOTU[s.bekleme]);
+  ? kendiAdimi(s) ? 'SmartES sayım aktarımı kapalıyken bu adıma CORE’da da adet girildi. Aynı parçalarsa yazmayın.' : `Bu sırada tezgâhta terminalden başlatılan ${emirMetni({ ...s.terminalIsi, isEmriNo: null })} çalışıyordu. Parçalar hangi işin?` : BEKLEME_NOTU[s.bekleme]);
 const TERMINALDE_SAYILDI = 'Terminalde sayıldı';
 const yazilamamaNedeni = (s: OnaySatiri): string => s.hata ?? beklemeNotu(s) ?? YOK;
 
@@ -278,7 +280,7 @@ export function OnayBekleyenler() {
             onayla={() => { onayla.mutate(topluOnay); }} vazgec={() => { topluOnayYaz(null); }}
           >
             {duzeltmeler.length > 0 && <p className="tc-smartes-aciklama">{`${duzeltmeler.length} satır sağlamdan düşer, toplam −${toplam} adet. Sağlam sayım ve stok bu kadar azalır.`}</p>}
-            {terminalli > 0 && <p className="tc-smartes-aciklama">{`${terminalli} satır tezgâhta terminal işi çalışırken geldi. Onaylarsanız adet SmartES’teki işe yazılır; terminalde de sayıldıysa iki kez sayılmış olur.`}</p>}
+            {terminalli > 0 && <p className="tc-smartes-aciklama">{`${terminalli} satırın adedi terminalde de sayılmış olabilir. Onaylarsanız adet SmartES’teki işe yazılır; terminalde de sayıldıysa iki kez sayılmış olur.`}</p>}
           </OnayPenceresi>
         );
       })()}

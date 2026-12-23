@@ -1,6 +1,6 @@
 import { ayarDegistiDinle } from '../moduller/ayarlar/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
-import { ayarGonderimTetigi as smartesAyarTetigi, eslenmemisKisiDenetle } from '../moduller/smartes/disari.ts';
+import { aktarimAcilisiniYaz, ayarGonderimTetigi as smartesAyarTetigi, eslenmemisKisiDenetle } from '../moduller/smartes/disari.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 
@@ -12,5 +12,7 @@ export function ayarlarBaglari(): Bag[] {
     bag('ayar değişti -> SmartES gönderim tetiği', ayarDegistiDinle, smartesAyarTetigi),
     // 4676: SmartES'in yedek kişisi yalnız etkin kişi olabilir; ret ayar yazmasını geri alır.
     bag('ayar değişti -> SmartES yedek kişi denetimi', ayarDegistiDinle, eslenmemisKisiDenetle),
+    // 4874: aktarım, ayarın açıldığı andan sonra başlayan hiçbir satırı kaçırmaz.
+    bag('ayar değişti -> SmartES aktarım açılışı', ayarDegistiDinle, aktarimAcilisiniYaz),
   ];
 }

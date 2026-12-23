@@ -1822,7 +1822,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
       await db.sorgu(
         `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, saglam, baslangic, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, $4, '{}', now(), now())
          ON CONFLICT (smartes_id) DO NOTHING`, [k.smartesId, k.isEmriNo, k.saglam, k.baslangic]);
-      const g = await sayimGecerliligi(db, k, new Date(simdi));
+      const g = await sayimGecerliligi(db, k);
       return [g !== null, await adetOnayinaAl(db, k, new Date(simdi), g)] as const;
     });
     assert.deepEqual(await dene(kayit(7601, 'ORN-ORTAK')), [false, 0], 'ortak kodda sayım ilk eşlenen istasyona yazılmaz');
