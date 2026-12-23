@@ -55,8 +55,8 @@ export function LoginApp({ onDone, lock, onCancel }) {
 }
 
 /* ── başka istasyondan gelen çağrı (kalite, hazırlık ekranlarında görünür) ── */
-/** Çağrı bu kişiye mi? Üstlenme yetkisi olan ve CORE yönlendirmesi çağrılan ekibi ona veren kişi (yönetici ve vardiya amiri hepsini görür); çağrıyı yapan istasyon hariç */
-export const callForMe = (m, ekiplerim: CagriEkiplerim) => { if (!can('prod.ack') || (m.machine && m.machine === LS.get('station') && (location.hash || '#') === '#')) return false; const u = MEU(); return cagriBanaMi(m.k, u && u.role, ekiplerim); };
+/** Çağrı bu kişiye mi? CORE yönlendirmesi çağrılan ekibi ona veren kişi (yönetici ve vardiya amiri hepsini görür); çağrıyı yapan istasyon hariç */
+export const callForMe = (m, ekiplerim: CagriEkiplerim) => { if ((m.machine && m.machine === LS.get('station') && (location.hash || '#') === '#')) return false; const u = MEU(); return cagriBanaMi(m.k, u && (u.amir ? 'lead' : u.role), ekiplerim, can('prod.ack')); };
 export function CallBanner({ cur }) {
   const [list, setList] = useState([]);
   // Bus dinleyicisi bir kez kurulur; yönlendirme ref'ten okunur ki yenilenen liste dinleyiciyi yeniden kurmadan geçerli olsun.
@@ -76,7 +76,7 @@ export function CallBanner({ cur }) {
   useEffect(() => { if (!list.length) return; const t = setTimeout(() => setList(l => l.filter(x => Date.now() - x.t0 < 30 * 60e3)), 30000); return () => clearTimeout(t); }, [list]);
   if (!list.length) return null;
   const ack = async m => {
-    Bus.send({ type: 'call-ack', machine: m.machine, t0: m.t0, who: ME() }); setList(l => l.filter(x => x.t0 !== m.t0));
+    setList(l => l.filter(x => x.t0 !== m.t0));
     AKStore.Log.add('calls', { machine: m.machine, wc: m.wc || null, callId: String(m.t0), team: m.k, phase: 'ack' });
     if (m.k === 'bakim' && can('maint.work')) await cagridanArizaAc(m, ME(), Date.now(), { get: id => AKStore.DB.get('maint', id), put: doc => AKStore.DB.put('maint', doc), send: x => Bus.send(x), yerel: x => Bus.yerel(x) });
   };
