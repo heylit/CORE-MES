@@ -99,9 +99,9 @@ export const o1: TiklamaSenaryosu = {
     });
     await s.adim(FATURA, async () => {
       const toplam = await new Muhasebe((await s.cihaz('ornek.muhasebe')).sayfa).satisFaturasi(firma.ad, ADET * BIRIM_FIYAT);
-      await s.esit('Fatura KDV dahil', '1.200,00', () => Promise.resolve(toplam), 0);
+      await s.esit('Fatura KDV dahil', 1_200, () => Promise.resolve(toplam), 0);
       const d = await siparis.durum(siparisId);
-      await s.esit('Siparişte tutar ve fatura', ['1.200,00', 'Tamam'], () => Promise.resolve([d.tutar, d.fatura]), 0);
+      await s.esit('Siparişte tutar ve fatura', [1_200, 'Tamam'], () => Promise.resolve<(number | string)[]>([d.tutar, d.fatura]), 0);
     });
     await s.adim(SON, () => sonDenetim(i, { parca, tesis: s.tesis, bitenler: ['torna', 'freze', 'kontrol'], emirler: [{ sayfa, saglam: { 10: ADET, 20: ADET, 30: ADET } }] }, (...a) => s.esit(...a)));
   },
