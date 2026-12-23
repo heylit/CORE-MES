@@ -5,6 +5,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
+import { fazlaOzeti } from './fazla.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
@@ -186,6 +187,8 @@ export const siparisSatiriSemasi = z.object({
   sonTeslimTarihi: z.string().nullable(),
   // Kalanı aşan teslim reddedilmez; sipariş miktarını aşan kısım. Aşma yoksa boş.
   fazlaTeslim: ondalikMetinSemasi.nullable(),
+  // 4827: fazlanın durumu, kabulü ve fason dönüşünde bildirilen adet; fazla yoksa boş. Yalnız çıkışta.
+  fazla: fazlaOzeti.nullable().optional(),
   // 2881: sipariş anında sabitlenen parça revizyonu (fasonda uygulanacak parçanın); yoksa boş. Yalnız çıkışta.
   parcaRevizyonu: z.string().nullable().optional(),
   // 3574-1: satırın kendi termini (boşsa siparişin beklenen teslimi geçer) ve notu. Yalnız çıkışta; siparişte girilir.

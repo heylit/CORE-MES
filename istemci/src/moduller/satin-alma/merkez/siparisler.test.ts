@@ -19,7 +19,7 @@ vi.mock('../../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>()
 const BUGUN = todayStr();
 // 4418: durum sekme değil, araç satırında sayılı seçim.
 // 4547: Durum açılır liste değil, sayılı çip grubudur (Talepler gibi).
-const DURUM_ADI: Record<string, string> = { 'onaylandi': 'Onaylandı', 'degerlendirme': 'Değerlendirme bekliyor', 'acik': 'Açık', 'geciken': 'Geciken', 'hafta': 'Bu hafta gelecek', 'fasonda': 'Fasonda', 'logo-fark': "Logo'da fark", 'tamam': 'Tamamlanan', 'hepsi': 'Tümü' };
+const DURUM_ADI: Record<string, string> = { 'onaylandi': 'Onaylandı', 'degerlendirme': 'Değerlendirme bekliyor', 'acik': 'Açık', 'geciken': 'Geciken', 'hafta': 'Bu hafta gelecek', 'fasonda': 'Fasonda', 'fazla': 'Fazla olanlar', 'logo-fark': "Logo'da fark", 'tamam': 'Tamamlanan', 'hepsi': 'Tümü' };
 const durumGrubu = (k: HTMLElement) => within(k).getByRole('group', { name: 'Durum' });
 const secenekler = (k: HTMLElement) => within(durumGrubu(k)).getAllByRole('button').map((b) => b.textContent?.trim() ?? '');
 const durumDugmesi = (k: HTMLElement, d: string) => within(durumGrubu(k)).getAllByRole('button').find((b) => (b.textContent?.trim() ?? '').replace(/ \d+$/, '') === DURUM_ADI[d])!;
@@ -102,6 +102,40 @@ describe('Siparişler (2430)', () => {
     fireEvent.click(logo);
     expect(screen.getByRole('dialog').textContent).toContain('Deneme hata');
     expect(k.textContent).not.toMatch(/undefined|NaN/);
+  });
+
+  // Hata: 7'lik siparişe 14 gelince liste "7 / 7" yazıyordu. Kapanmış siparişte de gerçekten gelen yazılır; kalan eksiye düşmez.
+  it('4827: teslimi kapanmış siparişte gelen sayının kendisi ve fazla rozeti; "Fazla olanlar" süzgeci tamamlananı da getirir', () => {
+    kur();
+    const t3 = S.requests['t3']!;
+    const fazla = (durum: 'acik' | 'kabul' | 'karsilastirilamadi') => ({ satirId: 41, item: 'Deneme somun', ozet: { istenen: '7', gerceklesen: '14', birim: 'adet', fazla: durum === 'karsilastirilamadi' ? null : '7', bildirilen: 0, durum, kabul: null } });
+    const kapali = (durum: 'acik' | 'kabul' | 'karsilastirilamadi', received: number | null) => {
+      S.requests['t3'] = { ...t3, award: { ...t3.award!, excess: received === null ? [] : [fazla(durum)], lines: [{ id: 41, itemId: 'k4', quoteId: 'q3', qty: 7, unit: 'adet', received }] } };
+      bump();
+    };
+    V.page = 'orders'; V.id = null; V.tab = null;
+    kapali('acik', 14);
+    const k = ekranCiz();
+    expect(secenekler(k)).toContain('Fazla olanlar 1');
+    durumSec(k, 'fazla');
+    const hucre = (ad: string) => talepSatiri(k, 't3:q3')!.querySelector(`td[data-baslik="${ad}"]`)?.textContent;
+    expect([hucre('Durum'), hucre('Fazla'), hucre('Gelen / sipariş'), hucre('Kalan')]).toEqual(['Geldi', 'Fazla +7 adet', '14 / 7 adet', '0 adet']);
+    ekranKaldir();
+
+    // Kabul edilen fazla süzgeçte kalır; birimi tutmayan fazla sayılmaz.
+    kapali('kabul', 14);
+    expect(secenekler(ekranCiz())).toContain('Fazla olanlar 1');
+    ekranKaldir();
+    kapali('karsilastirilamadi', 14);
+    expect(secenekler(ekranCiz()).some((x) => x.startsWith('Fazla olanlar'))).toBe(false);
+    ekranKaldir();
+
+    // Teslim kaydı olmadan kapanmış eski sipariş: gelen bilinmez, sipariş miktarı gelen gibi yazılmaz.
+    kapali('acik', null);
+    const e = ekranCiz();
+    durumSec(e, 'tamam');
+    expect(talepSatiri(e, 't3:q3')!.querySelector('td[data-baslik="Gelen / sipariş"]')?.textContent).toBe('— / 7 adet');
+    expect(e.querySelector('td[data-baslik="Fazla"]')).toBeNull();
   });
 
   it('4418: Durum "Kısmi geldi" ve gecikme birlikte; Gelen / sipariş tek hücre, kalan eksiye düşmez; RFQ no varsa yazılır, yoksa tire', () => {

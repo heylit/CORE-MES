@@ -1,9 +1,9 @@
 import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
+import { FAZLA_BASAMAGI as BASAMAK, yuvarlamaPayi } from '#paylasilan/sozlesme/fazla.ts';
 import type { AsimOnayi, KabulAsimi } from '#paylasilan/sozlesme/stok.ts';
 
 // 4820: mal kabul siparişi aşarsa ya da aynı kalem belgede kopya görünürse kaydetmeden önce sorulur (kullanıcı kararı, a). Teslim aşımı
 // yine reddedilmez: onaylanan kabul olduğu gibi yazılır.
-const BASAMAK = 4;
 export interface KabulTeslimi {
   siparisSatirId: number; siparisNo: string | null; kalemAdi: string; birim: string;
   // Sipariş birimindeki sipariş miktarı ve teslime yazılan miktar.
@@ -22,12 +22,6 @@ export interface DuzeltilenKabul {
 const metin = (x: string | null | undefined): string => (x ?? '').trim().toUpperCase().replace(/İ/g, 'I');
 export const lotAnahtari = (p: { tedarikciPartiNo?: string | null | undefined; dokumNo?: string | null | undefined } | null | undefined): string => `${metin(p?.tedarikciPartiNo)}|${metin(p?.dokumNo)}`;
 
-// Karttan çevrilen miktar ve sipariş ayrı ayrı yuvarlanır (10 x 3,3333 kg, sipariş 33,33 kg); bir stok biriminin yüzde birinden küçük fark
-// gelen parçadan değil yuvarlamadandır.
-const yuvarlamaPayi = (t: KabulTeslimi): bigint => {
-  const sayilan = olcekle(t.sayilan, 3);
-  return !t.cevrildi || sayilan <= 0n ? 0n : (olcekle(t.miktar, BASAMAK) * 10n) / sayilan;
-};
 const enCokAyni = (anahtarlar: readonly string[]): number => {
   const m = new Map<string, number>();
   for (const a of anahtarlar) m.set(a, (m.get(a) ?? 0) + 1);
@@ -46,7 +40,7 @@ export function kabulAsimlari(teslimler: readonly KabulTeslimi[], netTeslim: Rea
     const geriAlinan = (duzeltilen?.geriAlinan ?? []).filter((g) => g.siparisSatirId === id).reduce((n, g) => n + olcekle(g.miktar, BASAMAK), 0n);
     const eskiFazla = onceki + geriAlinan - siparis;
     const fazla = onceki + simdiki - siparis;
-    const pay = l.reduce((n, t) => { const p = yuvarlamaPayi(t); return p > n ? p : n; }, 0n);
+    const pay = l.reduce((n, t) => { const p = t.cevrildi ? yuvarlamaPayi(t.miktar, t.sayilan) : 0n; return p > n ? p : n; }, 0n);
     const asti = fazla - (eskiFazla > 0n ? eskiFazla : 0n) > pay;
     const ayni = enCokAyni(l.map((t) => `${t.lot}|${String(olcekle(t.sayilan, 3))}`));
     const eskiAyni = enCokAyni((duzeltilen?.satirlar ?? []).filter((s) => s.siparisSatirId === id).map((s) => String(olcekle(s.sayilanMiktar, 3))));

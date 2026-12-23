@@ -435,7 +435,7 @@ describe('fason dönüşünde fazla adet (4827; gerçek PostgreSQL)', () => {
     await assert.rejects(ekle(990001, 10, 10, 0), /fason_fazla_bildirimi_fark/);
     await ekle(990001, 10, 12, 2);
     await assert.rejects(ekle(990001, 10, 11, 1), /fason_fazla_bildirimi_satir_tek/);
-    for (const sql of ['UPDATE uretim_emirleri_fason_fazla_bildirimi SET fazla_adet = 1', 'DELETE FROM uretim_emirleri_fason_fazla_bildirimi', 'TRUNCATE uretim_emirleri_fason_fazla_bildirimi']) {
+    for (const sql of ['UPDATE uretim_emirleri_fason_fazla_bildirimi SET fazla_adet = 1', 'DELETE FROM uretim_emirleri_fason_fazla_bildirimi', 'TRUNCATE uretim_emirleri_fason_fazla_bildirimi CASCADE']) {
       await assert.rejects(o().sahip.sorgu(sql), /yalnız ekleme/, sql);
     }
   });

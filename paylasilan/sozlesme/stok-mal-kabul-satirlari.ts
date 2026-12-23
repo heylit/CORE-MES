@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, listeSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { fazlaOzeti } from './fazla.ts';
 import { irsaliyeBelgesi } from './stok-irsaliye.ts';
 import { KALITE_DURUMLARI, KONUM_TURLERI, LOGO_ESLESME_DURUMLARI, MAL_KABUL_BELGE_TURLERI, partiBelgesi } from './stok.ts';
 
@@ -65,6 +66,9 @@ export const malKabulSatirOzeti = z.object({
   tedarikciAdi: z.string().nullable(),
   // 3063: mal kabul belgesinin irsaliyeleri (satır değil belge düzeyi; aynı belgenin her satırında aynıdır).
   irsaliyeBelgeleri: z.array(irsaliyeBelgesi),
+  // 4827: satırın sipariş kaleminin bugünkü fazlası; siparişsiz ya da düzeltilmiş belgede null.
+  siparisSatirId: z.number().int().nullable().optional(),
+  fazla: fazlaOzeti.nullable().optional(),
 });
 export type MalKabulSatirOzeti = z.output<typeof malKabulSatirOzeti>;
 export const malKabulSatirlariCevabi = listeCevapSemasi(malKabulSatirOzeti);

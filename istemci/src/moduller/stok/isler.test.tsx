@@ -512,11 +512,12 @@ describe('Depo işleri tablosu (4470 D3, T9)', () => {
     expect([
       inceleHedefi(s('toplama:3'), 3), inceleHedefi(s('teslim:9'), 9), inceleHedefi(s('sayim-farki:1'), 1), inceleHedefi(s('defter:1'), 1),
       inceleHedefi(s('pano:eksi'), null), inceleHedefi(s('pano:logo-farki'), null), inceleHedefi(s('pano:logo-hatasi'), null), inceleHedefi(s('pano:fasonda-eksik'), null),
-      inceleHedefi(s('siparis:7'), 7),
+      inceleHedefi(s('siparis:7'), 7), inceleHedefi(s('fazla:siparis:12'), null), inceleHedefi(s('fazla:is:3'), null),
     ]).toEqual([
       { yol: '/stok/hazirlik/3' }, { panel: { sekme: 'al' } }, { pencere: 'sayim', ek: { sekme: 'onay' } }, { yol: '/stok/malzemeler?gorunum=defter' },
       { yol: '/stok/malzemeler?durum=eksi' }, { pencere: 'mal-kabul', ek: { sekme: 'yapilanlar', logoDurumu: 'fark_var' } }, { yol: '/stok?bolum=yapilanlar&pencere=belgeler&logoDurumu=hata' }, { yol: '/stok/depo?bolum=fason' },
-      null,
+      null, { pencere: 'fazla', ek: { fazlaSatiri: '12' } }, { pencere: 'fazla', ek: { fazlaIsi: '3' } },
     ]);
+    expect(PENCERE_PARAMETRELERI).toEqual(expect.arrayContaining(['fazlaSatiri', 'fazlaIsi']));
   });
 });

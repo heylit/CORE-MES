@@ -91,7 +91,7 @@ export function UretimEmriIsleri() {
         : <Liste satirlar={emirId !== null ? (tekEmir === null ? [] : [tekEmir]) : suzgec ? c.satirlar.filter(SUZGEC[suzgec]) : c.satirlar} suzuluyor={suzgec !== '' || emirId !== null} git={git} />}
       {hazirla.onayPenceresi}
       {sevkiyataBirak.pencere}
-      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} kapat={pencereyiKapat} ac={git} />}
+      {pencere && <IsPenceresiAc pencere={pencere} kabulSatiri={sayi('kabulSatiri')} istek={sayi('istek')} bakiye={sayi('bakiye')} parcaEmri={sayi('parcaEmri')} verilecek={p.get('verilecek')} fazlaSatiri={sayi('fazlaSatiri')} fazlaIsi={sayi('fazlaIsi')} kapat={pencereyiKapat} ac={git} />}
     </section>
   );
 }

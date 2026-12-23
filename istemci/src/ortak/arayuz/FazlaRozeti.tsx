@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { fazlaMetni, fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
+import type { FazlaAyrintisiCevabi, FazlaDogruGovdesi, FazlaHareketi, FazlaOzeti, FazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
+import { api, hataIletisi } from '../veri/api.ts';
+import { useKorumaliKomut } from '../veri/korumali-komut.ts';
+import { useYetki } from '../veri/yetki.ts';
+import { tarihSaatMetni } from '../veri/zaman-metni.ts';
+import { Girdi } from './Alan.tsx';
+import { useBildirim } from './Bildirim.tsx';
+import { Dugme } from './Dugme.tsx';
+import { DurumKutusu } from './DurumKutusu.tsx';
+import { Pencere } from './Pencere.tsx';
+import { Rozet } from './Rozet.tsx';
+import { Simge } from './Simge.tsx';
+import './fazla.css';
+
+// 4827: siparişten fazla gelen (ya da fason dönüşünde fazlası bildirilen) miktarın rozeti ve penceresi. Satın alma, mal kabul ve depo
+// işleri aynı parçayı çizer ki aynı kalem her yerde aynı sayıyı göstersin.
+const sayi = (m: string | number): string => Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
+
+const FazlaEtiketi = ({ ozet }: { ozet: FazlaOzeti }) => <Rozet ton={ozet.durum === 'acik' ? 'uyari' : 'pasif'}>{fazlaMetni(ozet)}</Rozet>;
+
+// Ayrıntı ucunun okuma yetkisi; olmayana rozet basılmaz.
+const FAZLA_OKUYANLAR = ['stok.giris', 'stok.geri-al', 'plan.planlama-oku', 'satin-alma.oku', 'satin-alma.yaz', 'satin-alma.onayla'] as const;
+// `hedef` verilmezse rozet yalnız yazıdır. Rozet tablo satırında da durur: basış satırın kendi tıklamasına geçmez.
+export function FazlaRozeti({ ozet, hedef, ad, degisti }: { ozet: FazlaOzeti | null | undefined; hedef?: FazlaSorgusu | undefined; ad?: string; degisti?: () => void }) {
+  const [acik, acikYaz] = useState(false);
+  const okur = useYetki().herhangi(...FAZLA_OKUYANLAR);
+  if (ozet == null) return null;
+  if (hedef === undefined || !okur) return <span className="tc-fazla"><FazlaEtiketi ozet={ozet} /></span>;
+  return (
+    <span className="tc-fazla" onClick={(e) => { e.stopPropagation(); }}>
+      <button type="button" className="tc-fazla-dugme" aria-haspopup="dialog" aria-label={`${ad === undefined ? '' : `${ad}: `}${fazlaMetni(ozet)}. Ayrıntı`} onClick={() => { acikYaz(true); }}>
+        <FazlaEtiketi ozet={ozet} /><Simge ad="chev-right" boyut="k" />
+      </button>
+      {acik && <FazlaPenceresi hedef={hedef} kapat={() => { acikYaz(false); }} {...(degisti === undefined ? {} : { degisti })} />}
+    </span>
+  );
+}
+
+const BILDIRIM_NOTU = 'Bildirilen parça stoğa girmedi; yalnız dönüş belgesinde kayıtlı.';
+function Hareket({ h, belgeAcilir }: { h: FazlaHareketi; belgeAcilir: boolean }) {
+  return (
+    <li>
+      <div className="tc-fazla-hareket">
+        <strong>{sayi(h.miktar)} {h.birim}</strong>
+        <span>{h.tur === 'teslim' ? 'mal kabul' : 'fason dönüşünde fazla bildirildi'}</span>
+        {h.belgeNo !== null && h.malKabulId !== null && belgeAcilir ? <Link to={`/stok/mal-kabul/${String(h.malKabulId)}`}>{h.belgeNo} belgesini aç</Link> : h.belgeNo !== null && <span>{h.belgeNo}</span>}
+      </div>
+      <p className="tc-fazla-not">{[tarihSaatMetni(h.zaman), h.kisiAd].filter(Boolean).join(' · ')}</p>
+      {h.engel !== null && <p className="tc-fazla-not">{h.engel}</p>}
+    </li>
+  );
+}
+
+function Icerik({ c, belgeAcilir, onaylar }: { c: FazlaAyrintisiCevabi; belgeAcilir: boolean; onaylar: boolean }) {
+  const o = c.ozet;
+  if (o === null) return <p>Bu kalemde fazla kalmadı.</p>;
+  const m = fazlaMiktari(o);
+  return (
+    <>
+      <p className="tc-fazla-konu"><strong>{c.kalemAdi ?? 'Kalem'}</strong>{c.firmaAd !== null && <span>{c.firmaAd}</span>}</p>
+      <dl className="tc-fazla-sayilar">
+        {o.istenen !== null && <div><dt>Sipariş</dt><dd>{sayi(o.istenen)} {o.birim}</dd></div>}
+        {o.gerceklesen !== null && <div><dt>Gelen</dt><dd>{sayi(o.gerceklesen)}{o.durum === 'karsilastirilamadi' ? '' : ` ${o.birim}`}</dd></div>}
+        {o.bildirilen > 0 && <div><dt>Fason fazlası</dt><dd>{o.bildirilen} adet</dd></div>}
+        {m !== null && <div data-fazla><dt>Fazla</dt><dd>{sayi(m.miktar)} {m.birim}</dd></div>}
+      </dl>
+      {o.durum === 'karsilastirilamadi' && <p className="tc-fazla-not">Gelen miktar siparişin biriminde ({o.birim}) yazılmamış; fazla olup olmadığı hesaplanamıyor.</p>}
+      {o.bildirilen > 0 && <p className="tc-fazla-not">{BILDIRIM_NOTU}</p>}
+      {o.durum === 'kabul' && o.kabul !== null && <p>Fazla kabul edildi: {[o.kabul.kisiAd, tarihSaatMetni(o.kabul.zaman)].filter(Boolean).join(', ')}.{o.kabul.aciklama === null ? '' : ` Not: ${o.kabul.aciklama}`}</p>}
+      <ul className="tc-fazla-hareketler" aria-label="Fazlayı oluşturan kayıtlar">{c.hareketler.map((h) => <Hareket key={h.anahtar} h={h} belgeAcilir={belgeAcilir} />)}</ul>
+      {o.durum === 'acik' && !onaylar && <p className="tc-fazla-not">Düzeltmeyi ya da kabulü mal kabul düzeltme yetkisi olan kişi yapar.</p>}
+      {o.durum === 'acik' && onaylar && <p className="tc-fazla-not">{c.hareketler.some((h) => h.engel === null) ? 'Yanlış yazıldıysa belgeyi açıp düzeltin; fazla kendiliğinden kalkar. ' : ''}Gerçekten fazla geldiyse "Fazla doğru" deyin.</p>}
+    </>
+  );
+}
+
+// `degisti`: fazlayı kendi verisinde taşıyan ekran (satın alma) kabulden sonra onu yeniden okur.
+export function FazlaPenceresi({ hedef, kapat, degisti }: { hedef: FazlaSorgusu; kapat: () => void; degisti?: () => void }) {
+  const yetki = useYetki();
+  const istemci = useQueryClient();
+  const { bildir } = useBildirim();
+  const [not, notYaz] = useState('');
+  const anahtar = ['stok', 'fazla', hedef] as const;
+  const sorgu = new URLSearchParams(Object.entries(hedef).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])));
+  const l = useQuery({ queryKey: anahtar, queryFn: () => api.get<FazlaAyrintisiCevabi>(`/stok/fazla?${sorgu.toString()}`) });
+  const komut = useKorumaliKomut<FazlaDogruGovdesi, FazlaAyrintisiCevabi>({
+    gonder: (g, deneme) => api.post<FazlaAyrintisiCevabi>('/stok/fazla/dogru', g, deneme),
+    onSuccess: async () => {
+      bildir('tamam', 'Fazla kabul edildi.');
+      degisti?.();
+      kapat();
+      await istemci.invalidateQueries({ queryKey: ['stok'] });
+    },
+    // Fazla bu arada değiştiyse pencere yeni sayıyı gösterir; kişi ona bakıp yeniden karar verir.
+    onError: (h) => { bildir('hata', hataIletisi(h, 'Kaydedilemedi; yeniden deneyin.')); void l.refetch(); },
+  });
+  const c = l.data;
+  const onaylar = c?.ozet?.durum === 'acik' && yetki.var('stok.geri-al');
+  return (
+    <Pencere acik kapat={kapat} baslik={c?.belgeNo == null ? 'Fazla' : `${c.belgeNo}: fazla`}
+      alt={(
+        <>
+          <Dugme onClick={kapat} disabled={komut.isPending}>Kapat</Dugme>
+          {c && onaylar && <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending}
+            onClick={() => { komut.mutate({ ...hedef, fazla: c.ozet?.fazla ?? null, bildirimIdler: c.bildirimIdler, ...(not.trim() === '' ? {} : { aciklama: not.trim() }) }); }}>Fazla doğru</Dugme>}
+        </>
+      )}>
+      <div className="tc-fazla-pencere">
+        {l.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(l.error, 'Fazla okunamadı.')} yenile={() => void l.refetch()} />
+          : c === undefined ? <DurumKutusu durum="yukleniyor" /> : <Icerik c={c} onaylar={onaylar} belgeAcilir={yetki.herhangi('sayfa.stok', 'stok.giris', 'stok.geri-al')} />}
+        {onaylar && <Girdi etiket="Not (isteğe bağlı)" value={not} maxLength={500} onChange={(e) => { notYaz(e.target.value); }} />}
+      </div>
+    </Pencere>
+  );
+}

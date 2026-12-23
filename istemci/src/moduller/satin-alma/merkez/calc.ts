@@ -727,7 +727,9 @@ export interface SiparisSatiri {
   tutar: number | null;
   siparisTarihi: string; termin: string; teslim: string; kalem: number; gelenKalem: number; kalemAdlari: string;
   /** Tek kalemli siparişte miktarla okunur. */
-  tek: { gelen: number; miktar: number; birim: string } | null;
+  tek: { /** Teslim kaydı olmadan kapanmış eski siparişte null: gelen bilinmiyor. */ gelen: number | null; miktar: number; birim: string } | null;
+  /** 4827: siparişin fazla gelen kalemleri (kabul edilmişler dahil). */
+  fazlalar: ExcessLine[];
   /** Termini geçmiş, teslimi bitmemiş siparişte geciken gün; değilse null. */
   gecikme: number | null; buHafta: boolean; logo: SiparisLogo | null;
   /** 4217-2: grup birleştirme kuralının ekran aynası için siparişin kendi alanları (sunucu karar verir). */
@@ -769,7 +771,8 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       anahtar: `${r.id}:${o.qid}`, talepId: r.id, talepNo: r.no, rfqNo: r.rfqNo ?? null, talepAdi: r.title, talepTarihi: tsDate(r.createdAt || undefined), cizimSayisi: r.cizimSayisi ?? 0, orderNo: o.orderNo, poNo: o.poNo, tedarikci: supName(o.q), supplierId: o.supplierId,
       tutar: onaylandi ? kararPayiTL(r, o) : tutarlar.length ? sum(tutarlar) : null, siparisTarihi: o.orderDate, termin, teslim, kalem: kalemler.length, gelenKalem: kalemler.filter((it) => geldi(it.id)).length,
       kalemAdlari: kalemler.map((it) => it.name).join(', '),
-      tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
+      tek: tekHat?.qty !== undefined ? { gelen: tekHat.received ?? (teslim ? null : 0), miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
+      fazlalar: o.excess,
       gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
       siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null, proje: r.proje ? { kod: r.proje.kod, ad: r.proje.ad } : null,
       sebep: r.sebep ?? null, fason: onaylandi ? null : S.siparisFasonlari?.get(`${r.id}:${o.qid}`) ?? null,

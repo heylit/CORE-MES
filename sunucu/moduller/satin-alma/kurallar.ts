@@ -728,6 +728,8 @@ export const VEKALET_UCLARI: { kabul: readonly string[]; ret: readonly string[] 
     'GET /logo/ayna', 'GET /logo/ayna/liste',
     // 4763: bekleyen belgeler, tek belgenin ayrıntısı ve siparişin Logo'da kalan satırları; listeyle aynı okuma.
     'GET /logo/ayna/:tur/bekleyenler', 'GET /logo/ayna/:tur/:logoKayitNo/belge', 'GET /logo/ayna/:tur/siparis/:siparisId/eksik',
+    // 4827: sipariş satırının fazlası ve hareketleri; yalnız adet ve belge no, fiyat taşımaz.
+    'GET /stok/fazla',
     // 4540: listenin gösterdiği geçmiş fişlerin kalemleri istekle okunur (fiş alınmaz, Logo'ya yazılmaz); listeyle aynı okuma.
     'POST /logo/ayna/:tur/icerik-oku',
     // Vekalet uçları: tanım yetkisi kişiler modülünde kendi işlemiyle denetlenir (KIS-V2, zincir yok).
