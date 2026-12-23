@@ -152,6 +152,7 @@ describe('Satın alma siparişleri: eksik Logo belgesi listede (4763 S4)', () =>
     const deger = (ad: string) => b[basliklar.indexOf(ad)];
     expect([b[0], deger('Durum'), deger('Tedarikçi'), deger('Eksik'), deger('Beklenen teslim')]).toEqual(
       ['ORN-SA-0070 (Logo ORN-LSA-701)', 'Eksik belge', 'ORN Tedarikçi C (CORE\'da yok)', '1 malzeme, firma', '08.12.2099']);
+    expect(b.find((x) => /₺|TRY|USD|EUR|TL/.test(x))).toMatch(/\(Logo tutarı\)$/);
   });
 
   it('satırı açınca kalemler ve eksikleri; satıra basınca belgenin sayfası', async () => {
@@ -252,6 +253,14 @@ describe('Satın alma: Logo belgesinin sayfası (4763 S4)', () => {
     ac('liste', '/satin-alma/siparisler?logo=701', ['satin-alma.oku']);
     await screen.findByRole('heading', { name: 'ORN-SA-0070' });
     expect(screen.queryByRole('button', { name: 'Sipariş onay maili' })).toBeNull();
+  });
+  it('fiyat görmeyende tutar kilitlidir, sipariş emri formu açılamaz', async () => {
+    setFiyatKilidi(true);
+    belge = { siparisId: null, belge: { ...BELGE, net: null, paraBirimi: null } };
+    ac('liste', '/satin-alma/siparisler?logo=701', ['satin-alma.oku']);
+    await screen.findByRole('heading', { name: 'ORN-SA-0070' });
+    expect(screen.queryByRole('button', { name: 'Sipariş emri formu' })).toBeNull();
+    expect(screen.getByText('Logo tutarı').closest('dl, div, tr')!.textContent).toContain('Yetkiniz yok');
   });
   it('belge sipariş olduysa liste yenilenir ve sipariş açılır; beklemiyorsa söylenir', async () => {
     belge = { siparisId: 12, belge: null };
