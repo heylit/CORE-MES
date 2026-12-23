@@ -445,8 +445,9 @@ describe('4770 D2 doğru toplamı yazma', () => {
     await sec(p, /SmartES’ten farkı/, 'SmartES’e girilmeyecek');
     expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
     expect(p.getByText(/^SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir/)).toBeTruthy();
-    await sec(p, /SmartES’ten farkı/, 'Sonra SmartES’e de girilecek');
-    expect(await p.findByText(/SmartES’e girilmezse, sonraki üretimin bu kadarı eksik sayılır\.$/)).toBeTruthy();
+    await sec(p, /SmartES’ten farkı/, 'SmartES’e sonra girilecek');
+    expect(await p.findByText(/SmartES’e girilmezse, sonraki üretimden bu kadar adet CORE’a yazılmaz\.$/)).toBeTruthy();
+    expect(p.queryByText(/düşül/)).toBeNull();
     expect(await p.findByText('ORN Çubuk, stokta')).toBeTruthy();
     fireEvent.click(p.getByRole('button', { name: 'Hepsini kaydet' }));
     expect(p.getByRole('combobox', { name: /^Neden/ }).getAttribute('aria-invalid')).toBe('true');
@@ -456,6 +457,29 @@ describe('4770 D2 doğru toplamı yazma', () => {
     await screen.findByText('1 değişiklik kaydedildi.');
     expect(istekler.find((i) => i.yol.endsWith('/kaydet'))!.govde).toMatchObject({ operasyonlar: [{ isEmriId: 10, saglam: { eski: 50, yeni: 60 }, telafi: 'gelecek' }], neden: 'Sayım yapıldı', operatorId: 7 });
     expect(istekler.filter((i) => i.yol.endsWith('/kontrol')).map((i) => (i.govde as { neden: string }).neden)).toEqual(['Kontrol', 'Kontrol', 'Kontrol']);
+  });
+
+  it('D4 K30a, K32c: azaltmada seçimin sonucu azaltmaya göre yazar; aynı operasyonda iki yön varsa ikisi de okunur', async () => {
+    sunucuKur(YAZAN, { ...SECENEKLER, [UC]: () => json(200, cevap([smartesEmri()])), [KONTROL]: (g) => (
+      (g as { operasyonlar: { telafi?: string }[] }).operasyonlar[0]!.telafi === undefined
+        ? json(400, { kod: 'DOGRULAMA', mesaj: 'OP 10: ORN fark sorusu', alan: 'telafi', ayrinti: { secim: { tur: 'telafi', isEmriId: 10 } } }) : json(200, sonuc())) });
+    acEkran(<UretimGirisi ara="" />);
+    await yaz(SAGLAM10, '45');
+    let p = await kontrolEt();
+    const notlar = () => p.queryAllByText(/^SmartES(’te)? bu /).map((x) => x.textContent);
+    await p.findByRole('combobox', { name: /SmartES’ten farkı/ });
+    await sec(p, /SmartES’ten farkı/, 'SmartES’e sonra girilecek');
+    expect(notlar()).toEqual(['SmartES’te bu düzeltme yapılınca CORE’da ikinci kez düşülmez.']);
+    await sec(p, /SmartES’ten farkı/, 'SmartES’e girilmeyecek');
+    expect(notlar()).toEqual(['SmartES bu düzeltmeyi yine de yaparsa CORE’da ikinci kez düşülebilir.']);
+    fireEvent.click(p.getByRole('button', { name: 'Tabloya dön' }));
+    await yaz('ORN-UE-1 OP 10 hurda', '2');
+    p = await kontrolEt();
+    await sec(p, /Üreten/, 'ORN Üreten');
+    await sec(p, /^Hurda nedeni/, 'ORN Ölçü dışı');
+    await p.findByRole('combobox', { name: /SmartES’ten farkı/ });
+    await sec(p, /SmartES’ten farkı/, 'SmartES’e girilmeyecek');
+    expect(notlar()).toEqual(['SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir; gelen adedi aşarsa yazılmaz.', 'SmartES bu düzeltmeyi yine de yaparsa CORE’da ikinci kez düşülebilir.']);
   });
 
   it('D4 K32b, K32c: SmartES farkı önerisiyle yazılır; beklenen telafi satırda, hangi sayımla kapandığı kayıtlarda okunur; bitmiş SmartES operasyonu terminal yetkisi istemez', async () => {
@@ -470,13 +494,14 @@ describe('4770 D2 doğru toplamı yazma', () => {
     sunucuKur({ ...YAZAN, islemler: YAZAN.islemler.filter((x) => x !== 'terminal.uret') }, yollar);
     acEkran(<UretimGirisi ara="" />);
     const tr = await satir('OP 10 ORN adım 10');
+    expect(hucre(tr, 'durum')).toContain('SmartES’e girilecek var');
     expect(hucre(tr, 'sorun')).toBe('SmartES farkı. ORN farkSağlamı 58 yapSmartES’e girilmesi beklenen: +4 sağlam, -3 hurda');
     fireEvent.click(screen.getByText('OP 10 ORN adım 10'));
     const p = within(await screen.findByRole('dialog'));
     await p.findByText('SmartES’ten farklı yazılanlar');
     expect(p.getAllByRole('listitem').map((x) => x.textContent)).toEqual([
       '-3Hurda, SmartES’e girilmeyecek02.12 11:00 · ORN Kişi · ORN neden',
-      '+10Sağlam, SmartES’e sonra girilecek; +4 açık01.12 11:00 · ORN Kişi · ORN sayaç01.12 12:00: +5 SmartES’in +20 adetlik sayımıyla kapandı01.12 13:00: +1 toplam yeniden değiştirilince geri alındı',
+      '+10Sağlam, SmartES’e sonra girilecek; +4 hâlâ bekleniyor01.12 11:00 · ORN Kişi · ORN sayaç01.12 12:00: +5 SmartES’in +20 adetlik sayımıyla kapandı01.12 13:00: +1 toplam yeniden değiştirilince geri alındı',
     ]);
     fireEvent.click(p.getByText('Kapat'));
     fireEvent.click(screen.getByRole('button', { name: 'Sağlamı 58 yap' }));

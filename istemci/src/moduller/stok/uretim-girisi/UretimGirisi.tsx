@@ -156,7 +156,7 @@ const SUTUNLAR = (b: SutunBaglami): Sutun<Satir>[] => [
       return denetlenmeyen(emir) > 0 ? <Rozet ton="pasif">Denetlenmedi</Rozet> : <Rozet ton="tamam" gorunum="cizgi">Sorun yok</Rozet>;
     }
     const [ad, ton] = DURUM[op.durum];
-    return <span className="ug-durum"><Rozet ton={ton}>{op.fason && op.durum === 'calisiyor' ? 'Fasonda' : ad}</Rozet>{op.sorun !== null && <small data-bilgi={op.sorun.bilgi ? '' : undefined}>{URETIM_GIRISI_SORUN_ADLARI[op.sorun.tur]}</small>}</span>;
+    return <span className="ug-durum"><Rozet ton={ton}>{op.fason && op.durum === 'calisiyor' ? 'Fasonda' : ad}</Rozet>{op.sorun !== null && <small data-bilgi={op.sorun.bilgi ? '' : undefined}>{URETIM_GIRISI_SORUN_ADLARI[op.sorun.tur]}</small>}{op.acikTelafi !== null && <small data-bilgi="">SmartES’e girilecek var</small>}</span>;
   } },
   { anahtar: 'gelen', baslik: 'Gelen', hizala: 'sag', kartta: true, hucre: ({ op }) => (op === null ? BOS : adet(op.gelen)) },
   { anahtar: 'giden', baslik: 'Fasona giden', hizala: 'sag', kartta: true, hucre: ({ emir, op }) => (op === null ? BOS : <Toplam emir={emir} op={op} tur="giden" b={b} />) },
@@ -211,7 +211,7 @@ function Telafiler({ telafiler }: { telafiler: UretimGirisiKayitlariCevabi['tela
           <li key={t.id}>
             <span className="ug-kayit-adet">{isaretli(t.adet)}</span>
             <span className="ug-kayit-ne">
-              <b>{KAYIT_ADI[t.tur]}, {KIP_ADI[t.kip]}{t.acik === t.adet ? '' : t.acik === 0 ? '; kapandı' : `; ${isaretli(t.acik)} açık`}</b>
+              <b>{KAYIT_ADI[t.tur]}, {KIP_ADI[t.kip]}{t.acik === t.adet ? '' : t.acik === 0 ? '; kapandı' : `; ${isaretli(t.acik)} ${t.kip === 'gelecek' ? 'hâlâ bekleniyor' : 'duruyor'}`}</b>
               <small>{[zamanMetni(t.zaman), t.kisi, t.neden].join(' · ')}</small>
               {t.kapanislar.map((k) => <small key={k.zaman}>{zamanMetni(k.zaman)}: {isaretli(k.adet)} {k.sayim === null ? 'toplam yeniden değiştirilince geri alındı' : `SmartES’in ${isaretli(k.sayim)} adetlik sayımıyla kapandı`}</small>)}
             </span>

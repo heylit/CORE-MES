@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import { TOPLAM_TURLERI } from '#paylasilan/sozlesme/uretim-girisi-sabitleri.ts';
 import type { UretimGirisiCevabi, UretimGirisiEmri, UretimGirisiKaydetCevabi, UretimGirisiKaydetGirdisi, UretimGirisiKontrolCevabi, UretimGirisiKontrolGirdisi, UretimGirisiSecimi } from '#paylasilan/sozlesme/uretim-girisi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { Bant, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../../ortak/arayuz/index.ts';
@@ -12,13 +13,13 @@ import { zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from '../anahtarlar.ts';
 import { KonumSecici, type KonumSecimi } from '../KonumSecici.tsx';
 import { hucreAdi } from './hucre.ts';
-import { degisiklikler, farki, taslakGovdesi, type Degisiklik, type Taslak } from './taslak.ts';
+import { degisiklikler, farki, taslakGovdesi, type Degisiklik, type Taslak, type TaslakAdimi } from './taslak.ts';
 
 const DIGER = 'Diğer';
 const NEDENLER = ['Terminalde girilmedi', 'Yanlış adet girildi', 'İki kez girildi', 'Sayım yapıldı', DIGER].map((x) => ({ deger: x, baslik: x }));
 const EN_COK_NEDEN = 500;
 const secenek = (l: readonly { id: number; ad: string }[] | undefined) => (l ?? []).map((x) => ({ deger: String(x.id), baslik: x.ad }));
-const TELAFI_SECENEKLERI = [{ id: 1, kip: 'gelecek', ad: 'Sonra SmartES’e de girilecek' }, { id: 2, kip: 'kalici', ad: 'SmartES’e girilmeyecek' }] as const;
+const TELAFI_SECENEKLERI = [{ id: 1, kip: 'gelecek', ad: 'SmartES’e sonra girilecek' }, { id: 2, kip: 'kalici', ad: 'SmartES’e girilmeyecek' }] as const;
 const kimlik = (m: string): number | null => (m === '' ? null : Number(m));
 const ondalik = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 
@@ -110,7 +111,7 @@ export function KontrolPenceresi({ taslak, kapat, cikar, tazele, kaydedildi }: {
           {artis && <Secim etiket="Üreten" required value={ureten} onChange={(o) => { uretenYaz(o.target.value); }} secenekler={secenek(secenekler.data?.operatorler)} bosSecenek="Seçin" {...hata(eksik.ureten)} />}
           {gunlu && <Girdi etiket="Tarih" type="date" max={bugun} value={tarih} onChange={(o) => { tarihYaz(o.target.value); }} {...hata(eksik.tarih, 'Bugün ya da önceki bir günü seçin.')} />}
           {hurdaArtisi && <Secim etiket="Hurda nedeni" required value={hurdaNedeni} onChange={(o) => { hurdaNedeniYaz(o.target.value); }} secenekler={secenek(secenekler.data?.hurdaNedenleri)} bosSecenek="Seçin" {...hata(eksik.hurda)} />}
-          {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} opNo={taslak[secim.isEmriId]!.opNo} sec={(y) => { sec(secim, y); }} />)}
+          {secimler.map(({ secim, deger }) => <EksikSecim key={`${secim.tur}${String(secim.isEmriId)}`} secim={secim} deger={deger} adim={taslak[secim.isEmriId]!} sec={(y) => { sec(secim, y); }} />)}
           <Secim etiket={nedenli ? 'Neden' : 'Neden (isteğe bağlı)'} required={nedenli} value={neden} onChange={(o) => { nedenYaz(o.target.value); }} secenekler={NEDENLER} bosSecenek="Seçin" {...hata(eksik.neden)} />
           {neden === DIGER && <Girdi etiket="Açıklama" required maxLength={EN_COK_NEDEN} value={aciklama} onChange={(o) => { aciklamaYaz(o.target.value); }} {...hata(eksik.aciklama, 'Yazın.')} />}
         </div>
@@ -138,16 +139,30 @@ const secimGovdesi = (s: Secilen | undefined): Pick<UretimGirisiKontrolGirdisi['
   ...(s?.siparis === undefined ? {} : { siparisSatirId: s.siparis.deger.id }), ...(s?.yer === undefined ? {} : { hedefKonumId: s.yer.deger.id }),
   ...(s?.telafi === undefined ? {} : { telafi: TELAFI_SECENEKLERI.find((x) => x.id === s.telafi!.deger.id)!.kip }),
 });
-function EksikSecim({ secim, deger, opNo, sec }: { secim: UretimGirisiSecimi; deger: KonumSecimi | null; opNo: number; sec: (y: KonumSecimi | null) => void }) {
+// Seçimin sonucu yöne göre ayrılır: SmartES'in sonraki sayımından yalnız aynı yöndeki fark düşülür.
+const TELAFI_SONUCU = {
+  gelecek: {
+    artis: 'SmartES bu adedi sayınca ikinci kez yazılmaz. SmartES’e girilmezse, sonraki üretimden bu kadar adet CORE’a yazılmaz.',
+    azalis: 'SmartES’te bu düzeltme yapılınca CORE’da ikinci kez düşülmez.',
+  },
+  kalici: {
+    artis: 'SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir; gelen adedi aşarsa yazılmaz.',
+    azalis: 'SmartES bu düzeltmeyi yine de yaparsa CORE’da ikinci kez düşülebilir.',
+  },
+} as const;
+function EksikSecim({ secim, deger, adim, sec }: { secim: UretimGirisiSecimi; deger: KonumSecimi | null; adim: TaslakAdimi; sec: (y: KonumSecimi | null) => void }) {
+  const { opNo } = adim;
   if (secim.tur === 'yer') return <KonumSecici etiket={`OP ${String(opNo)}, parçanın döneceği yer`} zorunlu deger={deger} degistir={sec} />;
   const telafi = secim.tur === 'telafi';
   const secenekler = telafi ? TELAFI_SECENEKLERI : secim.secenekler;
+  const kip = telafi ? TELAFI_SECENEKLERI.find((x) => x.id === deger?.id)?.kip : undefined;
+  const farklar = TOPLAM_TURLERI.flatMap((t) => (adim[t] === undefined ? [] : [farki(adim[t])]));
   return (
     <>
       <Secim etiket={`OP ${String(opNo)}, ${telafi ? 'SmartES’ten farkı' : 'dönüşün siparişi'}`} required value={deger === null ? '' : String(deger.id)} secenekler={secenek(secenekler)} bosSecenek="Seçin"
         onChange={(o) => { const x = secenekler.find((y) => String(y.id) === o.target.value); sec(x === undefined ? null : { id: x.id, etiket: x.ad }); }} />
-      {telafi && deger?.id === 1 && <p className="ug-not">SmartES bu adedi sayınca ikinci kez yazılmaz. SmartES’e girilmezse, sonraki üretimin bu kadarı eksik sayılır.</p>}
-      {telafi && deger?.id === 2 && <p className="ug-not">SmartES bu adedi sonradan sayarsa CORE’a ikinci kez yazılabilir; gelen adedi aşarsa yazılmaz.</p>}
+      {kip !== undefined && farklar.some((f) => f > 0) && <p className="ug-not">{TELAFI_SONUCU[kip].artis}</p>}
+      {kip !== undefined && farklar.some((f) => f < 0) && <p className="ug-not">{TELAFI_SONUCU[kip].azalis}</p>}
     </>
   );
 }
