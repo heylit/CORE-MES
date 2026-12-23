@@ -13,12 +13,12 @@ import {
   firmaEtiketleri, gecerliKdvOranlari, OLAY_KATEGORILERI, OLAYLAR, olayTarafi, paraBirimleri, planAlloc, planOzeti, takiptekiCekler, vadeVarsayilani,
   type AkisDegerleri, type CekDurumu, type KomutSonucu, type OdemeSekli, type OlayTuru,
 } from './akislar.ts';
-import { kisaTarih, paraMetni, tl } from './bicim.ts';
-import { firmaEtiketi, HESAP_TURU_ADI, sayi, TEVKIFATLAR, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
+import { kisaTarih, kurusluMetin, paraMetni, tl } from './bicim.ts';
+import { firmaEtiketi, HESAP_TURU_ADI, sayi, TEVKIFATLAR, yuvarla, type Hesap, type HazirVeri, type SunucuCeki } from './donustur.ts';
 import { kdvDahildenNet, kdvTutari } from '#paylasilan/finans-motor/kdv.ts';
 import { addDays, diffDays, gross, ymLong } from './motor.ts';
 import { OlaySecici } from './OlaySecici.tsx';
-import { satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkisi, type FinansVerisi } from './veri.ts';
+import { beklenenTahsilatlariOku, satisSevkleriOku, satisSiparisleriOku, useFinansKomutu, useFinansYetkisi, type FinansVerisi } from './veri.ts';
 
 // Sunucunun alan adı formdakiyle aynı değil: hata ilgili alanın altına düşsün diye çevrilir.
 const SUNUCU_ALANLARI: Record<string, keyof AkisDegerleri> = {
@@ -238,14 +238,15 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
       <Girdi etiket="Fatura no" maxLength={16} value={d.fno} hata={hata('fno')} placeholder="İsteğe bağlı" onChange={(e) => dg({ fno: e.target.value })} />
       <Girdi etiket="Not" value={d.desc} placeholder="İsteğe bağlı" onChange={(e) => dg({ desc: e.target.value })} />
       {tur === 'satis' && <SiparisAlanlari {...p} />}
-      <Girdi etiket="Tutar" type="number" min="0" step="0.01" inputMode="decimal" required value={d.amount} hata={hata('amount')} placeholder="0,00"
+      <Girdi etiket={d.incl ? 'Tutar (KDV dahil)' : 'Tutar (KDV hariç)'} type="number" min="0" step="0.01" inputMode="decimal" required value={d.amount} hata={hata('amount')} placeholder="0,00"
         onChange={(e) => dg({ amount: e.target.value })} />
       <Secim etiket="KDV" value={d.kdv} hata={hata('kdv')} secenekler={kdvler.map((o) => ({ deger: String(o), baslik: o ? `%${o}` : 'KDV yok' }))}
         onChange={(e) => dg({ kdv: e.target.value })} />
       <ParaBirimiAlani {...p} />
       <Secim etiket="Tevkifat" value={d.tevk} secenekler={TEVKIFATLAR.map(([deger, baslik]) => ({ deger, baslik }))} onChange={(e) => dg({ tevk: e.target.value })} />
       <IsaretKutusu etiket="Girdiğim tutar KDV dahil" checked={d.incl} onChange={(e) => dg({ incl: e.target.checked })} />
-      {a > 0 && <p className="tc-fy-not">KDV hariç {paraMetni(net, d.pb)} · KDV dahil {paraMetni(net + kdvMetni, d.pb)}</p>}
+      {a > 0 && <p className="tc-fy-not">KDV hariç {kurusluMetin(net, d.pb)} · KDV dahil {kurusluMetin(net + kdvMetni, d.pb)}</p>}
+      {tur === 'satis' && a > 0 && <SiparisAsimi d={d} toplam={net + kdvMetni} />}
       <Serit etiket={side === 'gelir' ? 'Para ne zaman geliyor?' : 'Ne zaman ödenecek?'} secenekler={yontemler} secili={d.method} sec={(method) => elleDegistir({ method })} />
       {d.method === 'vadeli' && (
         <div className="tc-fy-grup">
@@ -260,6 +261,21 @@ function FaturaAlanlari(p: GovdeOzellikleri) {
       {d.method === 'pesin' && <Secim etiket="Hesap" value={d.hesap} hata={hata('hesap')} bosSecenek="Hesap seçin" secenekler={hesapSecenekleri(V)} onChange={(e) => dg({ hesap: e.target.value })} />}
       {d.method === 'cek' && <CekAlanlari {...p} senetSecimi />}
     </div>
+  );
+}
+
+// 4803: KDV dahil tutar hariç gibi yazılınca KDV ikinci kez eklenir. Fatura siparişin faturalanacak kalanını aşarsa söylenir; kayıt engellenmez
+// (sipariş dışı ek iş de faturalanabilir). Kalan okunamadıysa ya da para birimi farklıysa karşılaştırılmaz.
+function SiparisAsimi({ d, toplam }: { d: AkisDegerleri; toplam: number }) {
+  const q = useQuery({ queryKey: ['finans', 'beklenen-tahsilatlar'], queryFn: beklenenTahsilatlariOku, enabled: d.siparis !== '' });
+  const s = q.data?.tahsilatlar.find((x) => String(x.siparisId) === d.siparis);
+  if (d.siparis === '' || s === undefined || s.paraBirimi !== d.pb || !(yuvarla(toplam) > Number(s.kalan))) return null;
+  const kdvDahilYazilmis = !d.incl && sayi(d.kdv) > 0 && yuvarla(sayi(d.amount)) <= Number(s.kalan);
+  return (
+    <p className="tc-fy-not" role="status">
+      <Rozet ton="uyari">Siparişi aşıyor</Rozet> Fatura {kurusluMetin(toplam, d.pb)}, siparişin faturalanacak kalanı {kurusluMetin(Number(s.kalan), d.pb)}.
+      {kdvDahilYazilmis && ' Yazdığınız tutar KDV dahilse kutuyu işaretleyin.'}
+    </p>
   );
 }
 

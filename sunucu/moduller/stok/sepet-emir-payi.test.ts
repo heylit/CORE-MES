@@ -25,7 +25,8 @@ import { TESLIM_EMIR_SECIMI } from './servis/rezerv-emri.ts';
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T & { mesaj?: string } }
 
-describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', { timeout: 180_000 }, () => {
+// Paketler ayrı veritabanında koşar; süre sınırı paket başınadır.
+for (const paket of ['sepet', 'sayim', 'kol', 'yolda'] as const) describe(`stok: istasyon sepetinde emrin kendi parçası, ${paket} (gerçek PostgreSQL)`, { timeout: 180_000 }, () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   const cerezler = new Map<string, string>();
@@ -162,7 +163,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
   };
 
   before(async () => {
-    ortam = await testVeritabaniKur('stok_sepet_emir_payi');
+    ortam = await testVeritabaniKur(`stok_sepet_emir_payi_${paket}`);
     await ortam.sahip.sorgu('ALTER TABLE malzeme_katalog_karti ALTER COLUMN gkk_gerekli SET DEFAULT false');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     kisiler.set('yonetici', await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA })));
@@ -194,6 +195,52 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     await ortam?.kaldir();
   });
 
+  // Emrin parçasının bir kısmı aynı yerde kalite kararı bekler.
+  const kararaAl = async (e: Emir, miktar: number): Promise<void> => {
+    await o().sahip.sorgu(
+      `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu)
+         VALUES ('transfer', $1, $2, $2, $7, $3, $4, $5, 'kisi', $6, $6, 'serbest', 'karar_bekliyor') RETURNING id),
+       f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $3) RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [hm, e.ist.konum, kisiler.get('yonetici'), e.id, e.parti, statu.get(10), miktar]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - $4 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [hm, e.ist.konum, statu.get(10), miktar]);
+  };
+
+
+  const emirsizTasi = async (e: Emir, miktar: number): Promise<void> => {
+    const g = await gonder(e, miktar, { uretimEmriId: null, emirsiz: true });
+    assert.equal(g.durum, 200, JSON.stringify(g.govde));
+    const al = await istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(miktar) });
+    assert.equal(al.durum, 200, JSON.stringify(al.govde));
+  };
+  const notAdetleri = async (e: Emir) => (await notlar(e)).map(([m, y]) => [m, Array.isArray(y) ? y.map((x) => Number(x.miktar)) : y]);
+
+  // 4716: Teslim al'daki iş malzemeleri ve alma aynı bölmeyi okur. OP 20 (freze) önceki adımın parçasını emrin istasyonundan alır.
+  const isMalzemesi = async (e: Emir, istasyonId = freze.id, opNo = 20): Promise<{ istasyonda: number; eksik: boolean; yerler: [number, boolean, number][] }> => {
+    const c = await istek('yonetici', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(istasyonId)}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const m = isMalzemeleriCevabi.parse(c.govde).isler.find((x) => x.uretimEmriId === e.id && x.opNo === opNo)!.malzemeler.find((x) => x.malzemeId === hm)!;
+    return { istasyonda: Number(m.istasyonda), eksik: m.eksik, yerler: m.yerler.map((y) => [y.konumId, y.buEmrin, Number(y.miktar)]) };
+  };
+  const al = (e: Emir, buEmrin: boolean | null = null) => istek('yonetici', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
+    istasyonId: freze.id, uretimEmriId: e.id, opNo: 20, malzemeId: hm, kaynakKonumId: e.ist.konum, buEmrin, kaynakKimligi: randomUUID(),
+  });
+  const teslimler = async (e: Emir): Promise<number[]> =>
+    (await o().vt.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_teslim WHERE malzeme_id = $1 AND uretim_emri_id = $2 ORDER BY id', [hm, e.id])).map((x) => Number(x.m));
+
+  // İki iş de stoğu okuyup kilitte bekler; bakiye kilidi ancak ikisi de beklerken bırakılır. Erken bırakılsa işler
+  // sıraya girer ve ikisi de haklı olarak geçerdi.
+  const kilitteBulustur = async <T>(isler: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> => {
+    let sonuclar: Promise<PromiseSettledResult<T>[]> | undefined;
+    await o().vt.tx(async (db) => {
+      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [hm]);
+      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
+      sonuclar = Promise.allSettled(isler());
+      await kilitteBekleyenler(o().sahip, pid, 2);
+    });
+    return sonuclar!;
+  };
+
+  if (paket === 'sepet') {
   test('kapanmış emrin artığı araya girmez: emir ürettiği 8 parçayı istasyonunda görür, etiketi ve teslimi 8 çıkar', async () => {
     hm = await kart('hammadde');
     const eski = await emir(5);
@@ -272,15 +319,6 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual(await dagilim(x.ist), [[[y.id, 3]]]);
   });
 
-  // Emrin parçasının bir kısmı aynı yerde kalite kararı bekler.
-  const kararaAl = async (e: Emir, miktar: number): Promise<void> => {
-    await o().sahip.sorgu(
-      `WITH h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, hedef_konum_id, miktar, kisi_id, uretim_emri_id, parti_id, parti_secimi, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu)
-         VALUES ('transfer', $1, $2, $2, $7, $3, $4, $5, 'kisi', $6, $6, 'serbest', 'karar_bekliyor') RETURNING id),
-       f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('transfer', pg_current_xact_id(), $3) RETURNING id)
-       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`, [hm, e.ist.konum, kisiler.get('yonetici'), e.id, e.parti, statu.get(10), miktar]);
-    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - $4 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [hm, e.ist.konum, statu.get(10), miktar]);
-  };
   test('kalite kararı bekleyen parça emrin serbest parçasından sayılmaz; öteki emrin payını azaltmaz', async () => {
     hm = await kart('hammadde');
     const x = await emir(5, { hammadde: 20 });
@@ -307,15 +345,6 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual(await notlar(e), [[2, [{ konumKod: depoKod, miktar: '5.000' }]]], 'emriyle giden 1 sayılmaz');
     assert.deepEqual(await notlar(e, depo.id), [[6, undefined]], 'ürettiğinden az gösteren satır yalnız kaynaktaki');
   });
-
-  const emirsizTasi = async (e: Emir, miktar: number): Promise<void> => {
-    const g = await gonder(e, miktar, { uretimEmriId: null, emirsiz: true });
-    assert.equal(g.durum, 200, JSON.stringify(g.govde));
-    const al = await istek('alan', 'POST', `/stok/teslimler/${String(g.govde.teslim.id)}/teslim-al`, { surum: g.govde.teslim.surum, alinan: String(miktar) });
-    assert.equal(al.durum, 200, JSON.stringify(al.govde));
-  };
-  const notAdetleri = async (e: Emir) => (await notlar(e)).map(([m, y]) => [m, Array.isArray(y) ? y.map((x) => Number(x.miktar)) : y]);
-
   test('nota yalnız bu emrin aynı statüdeki payı yazılır; başka emrin ve başka statünün payı girmez', async () => {
     hm = await kart('hammadde');
     const x = await emir(8, { hammadde: 20 });
@@ -360,19 +389,6 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual([await rezerv(kol), await rezerv(ust)], [0, 8], 'rezerv üste geçti');
     assert.deepEqual(await dagilim(ust.ist, depo), [[[ust.id, 5], [ust.id, 3]], [[null, 3]]]);
   });
-
-  // 4716: Teslim al'daki iş malzemeleri ve alma aynı bölmeyi okur. OP 20 (freze) önceki adımın parçasını emrin istasyonundan alır.
-  const isMalzemesi = async (e: Emir, istasyonId = freze.id, opNo = 20): Promise<{ istasyonda: number; eksik: boolean; yerler: [number, boolean, number][] }> => {
-    const c = await istek('yonetici', 'GET', `/stok/teslim-kutusu/is-malzemeleri?istasyonId=${String(istasyonId)}`);
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    const m = isMalzemeleriCevabi.parse(c.govde).isler.find((x) => x.uretimEmriId === e.id && x.opNo === opNo)!.malzemeler.find((x) => x.malzemeId === hm)!;
-    return { istasyonda: Number(m.istasyonda), eksik: m.eksik, yerler: m.yerler.map((y) => [y.konumId, y.buEmrin, Number(y.miktar)]) };
-  };
-  const al = (e: Emir, buEmrin: boolean | null = null) => istek('yonetici', 'POST', '/stok/teslim-kutusu/is-malzemeleri/iste', {
-    istasyonId: freze.id, uretimEmriId: e.id, opNo: 20, malzemeId: hm, kaynakKonumId: e.ist.konum, buEmrin, kaynakKimligi: randomUUID(),
-  });
-  const teslimler = async (e: Emir): Promise<number[]> =>
-    (await o().vt.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_teslim WHERE malzeme_id = $1 AND uretim_emri_id = $2 ORDER BY id', [hm, e.id])).map((x) => Number(x.m));
 
   test('aynı lotta iki emir: her iş yalnız kendi parçasını görür ve alır; istasyona gelen parça öteki işte sayılmaz', async () => {
     hm = await kart('hammadde');
@@ -464,19 +480,6 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual(l.map((x) => x.p), [y.parti]);
   });
 
-  // İki iş de stoğu okuyup kilitte bekler; bakiye kilidi ancak ikisi de beklerken bırakılır. Erken bırakılsa işler
-  // sıraya girer ve ikisi de haklı olarak geçerdi.
-  const kilitteBulustur = async <T>(isler: () => Promise<T>[]): Promise<PromiseSettledResult<T>[]> => {
-    let sonuclar: Promise<PromiseSettledResult<T>[]> | undefined;
-    await o().vt.tx(async (db) => {
-      await db.sorgu('SELECT id FROM stok_bakiye WHERE malzeme_id = $1 FOR UPDATE', [hm]);
-      const pid = (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid;
-      sonuclar = Promise.allSettled(isler());
-      await kilitteBekleyenler(o().sahip, pid, 2);
-    });
-    return sonuclar!;
-  };
-
   test('emirsiz kalanı aynı anda isteyen iki işten biri alır; üçüncü emrin parçasına dokunulmaz', async () => {
     hm = await kart('hammadde');
     const eski = await emir(5, { hammadde: 20 });
@@ -488,6 +491,8 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.equal([...await teslimler(c), ...await teslimler(d)].reduce((t, m) => t + m, 0), 5);
     assert.deepEqual(await dagilim(x.ist), [[[x.id, 5]]]);
   });
+  }
+
 
   // 4719: ortak istasyonda (freze) duran başka emrin parçası, sayan emrin düşümünde kullanılmaz. OP 20 OP 10'un parçasını istasyondan düşer.
   const TERMINAL_SATIRI = 'uretim-emirleri.terminal-malzeme-yok';
@@ -534,6 +539,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
   const gecisler = async (e: Emir) => (await o().vt.sorgu<{ kural: string; kip: string; eylem: string }>(
     'SELECT kural, kip, eylem FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND is_emri_id = $2 ORDER BY id', [e.id, await op20(e)])).filter((g) => g.kural === 'malzeme-yok').map((g) => `${g.kip} ${g.eylem}`);
 
+  if (paket === 'sayim') {
   test('sayım: Uyarır iken istasyondaki öteki emrin parçasına dokunulmaz, eksik sayan emrin adına eksiye düşer; düzeltme eksiyi kapatır', async () => {
     const { x, y, eksik, uyari } = await ortakIstasyon();
     assert.equal(eksik, 1, 'başlatma hazırlığında parça eksik görünür');
@@ -691,6 +697,8 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual([await yerde(ortak.konum), await yerde(x.ist.konum), await rezerv(x)], [[kendi ? 10 : 5, 0], [0, 0], 5]);
     await terminalKipi('gec');
   });
+  }
+
   const yolla = async (e: Emir, miktar: number, hedef = freze.id) => {
     const t = await gonder(e, miktar, { hedef: { istasyonId: hedef } });
     assert.equal(t.durum, 200, JSON.stringify(t.govde));
@@ -735,6 +743,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     await o().vt.tx((db) => emirBitir(db, operator, e.id, undefined));
   };
   const yeniIstasyon = async (): Promise<void> => { hm = await kart('hammadde'); freze = await istasyon('talasli'); await terminalKipi('gec'); };
+  if (paket === 'kol') {
   for (const once of [true, false]) {
     test(`4756: kol ${once ? 'üretimden önce' : 'teslim alındıktan sonra'} ayrılır; ana emrin teslim alınan parçasını görür ve düşer, hayalet stok kalmaz`, async () => {
       await yeniIstasyon();
@@ -1051,6 +1060,8 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual([await turde('yolda'), await turde('fason')], [2, 0]);
     await denge();
   });
+  }
+
   // 4748: "Teslim et" yapılmış, alınmadan sayılmış iş. Giriş yeri rotada seçiliyse parça yalnız oradan düşer.
   const girisSec = async (e: Emir) => o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)', [await op20(e), freze.konum]);
   // X ve Y aynı lotta, aynı önceki istasyonda; X'in parçası frezeye yolda iken sayılır.
@@ -1071,6 +1082,7 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     const uyari = await terminalSay(x, { tur: g.tur ?? 'saglam', adet: g.sayilan ?? adet });
     return { x, y, t, uyari };
   };
+  if (paket === 'yolda') {
   test('4748: yolda iken sayılan parça eksiye düşer, teslim alınınca eksi kapanır ve ürün lotunu geri kazanır; sonraki emir kendi parçasını alır', async () => {
     const { x, y, t, uyari } = await yoldaSay();
     assert.match(uyari ?? '', /3 eksik; eksiye düştü/);
@@ -1333,4 +1345,5 @@ describe('stok: istasyon sepetinde emrin kendi parçası (gerçek PostgreSQL)', 
     assert.deepEqual([await yerde(freze.konum), await urunu(freze.konum), await rezerv(ana)], [[6, 0], [4, 0], 6]);
     await denge();
   });
+  }
 });

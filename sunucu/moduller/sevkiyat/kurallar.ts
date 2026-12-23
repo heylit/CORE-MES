@@ -430,6 +430,7 @@ function binde(metin: string): bigint | null {
   return BigInt(m[1]! + (m[2] ?? '').padEnd(ADET_ONDALIK, '0').slice(0, ADET_ONDALIK));
 }
 const bindeMetni = (v: bigint): string => `${String(v / 10n ** BigInt(ADET_ONDALIK))}.${String(v % 10n ** BigInt(ADET_ONDALIK)).padStart(ADET_ONDALIK, '0')}`;
+const sadeAdet = (v: bigint): string => bindeMetni(v).replace(/\.?0+$/, '');
 // Yalnız adedi bilinen ürün kaydı bölünür; parça sıfırdan büyük, kalan da sıfırdan büyük olmalı (bütünü göndermek bölme değildir).
 export function bolmeIhlali(kayit: { kaynak: string; adet: string | null }, parca: string): string | null {
   if (kayit.kaynak !== 'urun') return 'Yalnız ürün kaydı bölünür.';
@@ -474,6 +475,50 @@ export function tumIsAsamasi(k: AsamaGirdisi): TumIsAsamasi {
   if (k.is.tetiklendi) return 'depoda';
   return k.is.durum;
 }
+
+// 4767: dönüş sipariş satırından ya da Üretim akışından da kabul edilir; o kabul kalemi seçmez. Firmadan dönen adedin kalemlere yazılmayan
+// kısmı, kalemlerin firmada kalandan fazla beklediği kadar, eskiden yeniye kabul edilmiş sayılır. İki sınır birlikte aranır: gönderilmemiş
+// gidişin dönüşü dönmüş sayılmaz (gidişi depodan çıkmamış kalem hiç katılmaz), kalemi açılmadan dönen adet yeni kalemi kapatmaz. Kapanmış kalem yalnız kabulüyle sayılır; adedi ya da
+// işi bilinmeyen kalem değişmez. Dönen yalnız değişen kalemlerdir.
+export interface DonusKalemi { id: number; isEmriId: number; adet: string | null; kabulAdet: string | null; kapali: boolean; gidisBekliyor: boolean }
+export interface KalemsizKabul { kabulAdet: string | null; tamam: boolean }
+export function kalemsizKabuller(kalemler: readonly DonusKalemi[], isler: ReadonlyMap<number, { fasonda: number; donen: number }>): Map<number, KalemsizKabul> {
+  const sonuc = new Map<number, KalemsizKabul>();
+  for (const [isEmriId, is] of isler) {
+    const kendi = kalemler.filter((k) => k.isEmriId === isEmriId);
+    const acik = kendi.filter((k) => !k.kapali && !k.gidisBekliyor && k.adet !== null).map((k) => ({ id: k.id, kabul: Number(k.kabulAdet ?? 0), bekleyen: Number(k.adet) - Number(k.kabulAdet ?? 0) }))
+      .filter((k) => k.bekleyen > 0).sort((a, b) => a.id - b.id);
+    const yazili = kendi.reduce((t, k) => t + Number(k.kabulAdet ?? (k.kapali ? k.adet ?? 0 : 0)), 0);
+    let kalan = Math.min(is.donen - yazili, acik.reduce((t, k) => t + k.bekleyen, 0) - is.fasonda);
+    for (const k of acik) {
+      if (kalan <= 0) break;
+      const kabul = Math.min(k.bekleyen, kalan);
+      kalan -= kabul;
+      sonuc.set(k.id, { kabulAdet: String(k.kabul + kabul), tamam: kabul === k.bekleyen });
+    }
+  }
+  return sonuc;
+}
+// 4769: alım kalemi seçilmeden sipariş satırından yapılan mal kabul. Satırlı kalem satırının, satırsız kalem talebin o firmadaki
+// bütün malzeme satırlarının teslimiyle dolar; satırı okunamayan kalem beklemeye devam eder.
+export interface AlimKalemi { id: number; talepId: string | null; firmaId: number | null; siparisSatiriId: number | null; adet: string | null; kabulAdet: string | null }
+export interface AlimSatiriKalani { id: number; talepId: string; firmaId: number | null; fason: boolean; kalan: string }
+export const alimSatirlari = (k: Pick<AlimKalemi, 'talepId' | 'firmaId' | 'siparisSatiriId'>, satirlar: readonly AlimSatiriKalani[]): AlimSatiriKalani[] =>
+  satirlar.filter((s) => (k.siparisSatiriId !== null ? s.id === k.siparisSatiriId : s.talepId === k.talepId && s.firmaId === k.firmaId && !s.fason));
+export function alimKabulleri(kalemler: readonly AlimKalemi[], satirlar: readonly AlimSatiriKalani[]): Map<number, KalemsizKabul> {
+  const sonuc = new Map<number, KalemsizKabul>();
+  for (const k of kalemler) {
+    const kendi = alimSatirlari(k, satirlar);
+    if (kendi.length === 0) continue;
+    const tamam = kendi.every((s) => binde(s.kalan) === 0n);
+    const yazili = binde(k.kabulAdet ?? '0') ?? 0n;
+    const gelen = k.siparisSatiriId === null || k.adet === null ? yazili : (binde(k.adet) ?? 0n) - (binde(kendi[0]!.kalan) ?? 0n);
+    if (tamam || gelen > yazili) sonuc.set(k.id, { kabulAdet: gelen > yazili ? sadeAdet(gelen) : k.kabulAdet, tamam });
+  }
+  return sonuc;
+}
+// Depoda işi kalmayan dönüş tamamlanmıştır; aracı henüz yola çıkmamış iş planda görünür kalır (sevkiyat iptal eder).
+export const kabulluAsama = (asama: TumIsAsamasi, iste: boolean, tamam: boolean): TumIsAsamasi => (tamam && (!iste || asama === 'depoda') ? 'tamamlandi' : asama);
 
 export type SerbestBirakmaIhlali = { tur: 'yetki' | 'durum'; ileti: string };
 // yetkili: kişinin işlemi var mı. Erken gerekçesi yalnız hazır olmayana yazılır; toplu seçimde hazır olan onu yok sayar.
@@ -573,7 +618,7 @@ export function depoGeriAlIhlali(k: { yon: KalemYonu; depoTamam: boolean }, donu
   if (donusKabulu) return 'Dönüşü kabul edilmiş gidişin çıkışı geri alınmaz.';
   return null;
 }
-// Kısmi kabul (957 a): kalan firmada, kalem açık. Adedi bilinmeyen kalem ilk kabulde kapanır.
+// Kısmi kabul (957 a): kalan firmada, kalem açık. Adedi bilinmeyen kalem, siparişinin satırlarından da okunamıyorsa (alimSatirlari) ilk kabulde kapanır.
 export function kabulTamamMi(adet: string | null, onceki: string | null, gelen: string): boolean {
   if (adet === null) return true;
   const a = binde(adet), o = onceki === null ? 0n : binde(onceki), g = binde(gelen);
@@ -587,9 +632,9 @@ export function kabulGeriAlimi(adet: string | null, kabulAdet: string | null, ge
   const g = binde(geriAlinan) ?? 0n;
   const kalan = onceki > g ? onceki - g : 0n;
   if (kalan === 0n) return { kabulAdet: null, acik: true };
-  const tam = kalan / 10_000n, kesir = (kalan % 10_000n).toString().padStart(ADET_ONDALIK, '0').replace(/0+$/, '');
-  const metin = kesir === '' ? tam.toString() : `${tam.toString()}.${kesir}`;
-  return { kabulAdet: metin, acik: !kabulTamamMi(adet, null, metin) };
+  const metin = sadeAdet(kalan);
+  // Adedi bilinmeyen kalemi siparişinin teslimi kapatır (4769); düzeltilen teslim yeniden beklenebilir.
+  return { kabulAdet: metin, acik: adet === null || !kabulTamamMi(adet, null, metin) };
 }
 
 // ---------- maliyet görünürlüğü ----------

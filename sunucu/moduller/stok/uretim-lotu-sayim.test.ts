@@ -21,7 +21,7 @@ import { lotSonAdimlari, sayimLotuKendiliginden, sayimLotuSec } from './servis.t
 // 4620 D7a: lotlu emrin üretim sayımı lota bağlanır (KURGU T2): sarf lotun kendi HM partisinden, çıktı lotun çıktı partisine.
 const PAROLA = 'dogru-parola-1';
 const ROL_ISLEMLERI: Record<string, string[]> = {
-  depo: ['stok.giris', 'stok.transfer', 'stok.istek', 'stok.toplama', 'etiket-merkezi.oku'],
+  depo: ['stok.giris', 'stok.transfer', 'stok.cikis', 'stok.istek', 'stok.toplama', 'etiket-merkezi.oku'],
   operator: ['stok.istek'],
 };
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -271,6 +271,27 @@ describe('stok: üretim lotunda sayım (gerçek PostgreSQL)', () => {
       assert.deepEqual([iki.durum, iki.mesaj], [400, sayimLotuSec([x.ul.lotNo, x2.ul.lotNo])]);
     }
     assert.equal((await terminal(e, { tur: 'saglam', adet: 1, refakatPartisiId: x2.ul.id })).durum, 200);
+  });
+
+  // 4806: listenin "Bitti" rozeti bu alanlardan okunur (istemci lotBitti): elde ve yolda parçası kalmamış, kaynağı ya da sayımı olan açık lot.
+  test('4806: parçası tükenen lot listede açık durumda, stoksuz ve yolda değildir; bölünmüş lotun parçası duran yarısı stokludur', async () => {
+    const x = await istasyondaLot('6');
+    const satir = async (id: number) => {
+      const l = uretimLotlariCevabi.parse((await istek('depo', 'GET', '/stok/uretim-lotlari')).govde).lotlar.find((y) => y.id === id)!;
+      return { durum: l.durum, stok: l.stok.length, yoldaki: l.yoldaki, kaliteLotu: l.kaliteLotu, kaynakVar: l.kaynakLotNo !== null, sonOp: l.sonAdim?.opNo ?? null };
+    };
+    const yeni = await istek<{ yeni: { id: number } } & Hata>('depo', 'POST', `/stok/uretim-lotlari/${x.ul.id}/bol`, { miktar: '2' });
+    assert.equal(yeni.durum, 200, JSON.stringify(yeni.govde));
+    await baslat(x.e, x.ul.id);
+    assert.equal((await terminal(x.e, { tur: 'saglam', adet: 4, refakatPartisiId: x.ul.id })).durum, 200);
+    const acik = { durum: 'acik', stok: 1, yoldaki: null, kaliteLotu: null, kaynakVar: true };
+    assert.deepEqual(await satir(x.ul.id), { ...acik, sonOp: 10 }, 'üretilen parça duruyorken stoklu');
+    const p = (await o().vt.tek<{ parti: number; konum: number }>(
+      'SELECT b.parti_id::int AS parti, b.konum_id AS konum FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id WHERE p.refakat_partisi_id = $1 AND b.malzeme_id = $2 AND b.miktar > 0', [x.ul.id, x.mm]))!;
+    const c = await istek<Hata>('depo', 'POST', '/stok/cikis', { malzemeId: x.mm, konumId: p.konum, partiId: p.parti, miktar: '4', cikisNedeni: 'diger', aciklama: 'ORN çıkış' });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await satir(x.ul.id), { ...acik, stok: 0, sonOp: 10 }, 'tükenen lot');
+    assert.equal((await satir(yeni.govde.yeni.id)).stok, 1, 'bölünen yarısı duruyor');
   });
 
   test('birleşmiş lot ve başka emrin lotu aday değildir: kalan tek lot seçilir', async () => {
