@@ -57,6 +57,50 @@ describe('P2 izinler', () => {
     await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toEqual(['/ik/izinler/leave_1/kaydet']); });
   });
 
+  it('yeni izinde kanuni süre bitişi ve gün sayısını doldurur; kayıtlı iznin bitişine dokunulmaz', async () => {
+    ikAc('/ik/izinler');
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin talebi' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni izin' });
+    const alan = (p: HTMLElement, ad: RegExp) => within(p).getByLabelText(ad) as HTMLInputElement;
+    fireEvent.change(alan(pencere, /^İzin türü/), { target: { value: 'Doğum izni' } });
+    fireEvent.change(alan(pencere, /^Başlangıç/), { target: { value: '2026-12-01' } });
+    expect(alan(pencere, /^Bitiş/).value).toBe('2027-05-17');
+    expect(alan(pencere, /^Gün sayısı/).value).toBe('168');
+    expect(within(pencere).getByText(/Kanuni süre 24 hafta/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    fireEvent.click((await screen.findAllByText('Mehmet Deneme')).find((x) => x.closest('tr'))!);
+    const kayitli = await screen.findByRole('dialog', { name: 'İzin düzenle' });
+    fireEvent.change(alan(kayitli, /^İzin türü/), { target: { value: 'Babalık izni' } });
+    expect(alan(kayitli, /^Bitiş/).value).toBe('2026-11-06');
+  });
+
+  it('yıllık izni 10 günlük bölüm bırakmadan bölen kayıt uyarılır, kayıt durmaz', async () => {
+    const giris = new Date(); giris.setMonth(giris.getMonth() - 18);
+    const v = ornekVeri();
+    const veri = { ...v, kayitlar: v.kayitlar.map((k) => (k.kimlik === 'emp_b' ? { ...k, govde: { ...k.govde, iseGiris: giris.toISOString().slice(0, 10) } } : k)) };
+    const { yazmalar } = ikAc('/ik/izinler', { veri });
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin talebi' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Yeni izin' });
+    const yaz = (ad: RegExp, value: string) => { fireEvent.change(within(pencere).getByLabelText(ad), { target: { value } }); };
+    const yil = new Date().getFullYear() + 1;
+    yaz(/^Çalışan/, 'emp_b'); yaz(/^Başlangıç/, `${yil}-03-01`); yaz(/^Bitiş/, `${yil}-03-05`); yaz(/^Gün sayısı/, '4');
+    expect(within(pencere).queryByText(/^Bu izinden sonra/)).toBeNull();
+    yaz(/^Gün sayısı/, '5');
+    expect(within(pencere).getByText(/^Bu izinden sonra 9 gün kalıyor/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(yazmalar).toHaveLength(1); });
+  });
+
+  it('liste bu yıl ve sonrasıyla açılır: gelecek yılın izni görünür', async () => {
+    const v = ornekVeri();
+    const buYil = new Date().getFullYear();
+    const veri = { ...v, kayitlar: v.kayitlar.map((k) => (k.kimlik === 'leave_1' ? { ...k, govde: { ...k.govde, baslangic: `${buYil + 1}-02-02`, bitis: `${buYil + 1}-02-06` } } : k)) };
+    ikAc('/ik/izinler', { veri });
+    expect(await screen.findByText('Mehmet Deneme')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Yıl'), { target: { value: String(buYil) } });
+    await waitFor(() => { expect(screen.queryByText('Mehmet Deneme')).toBeNull(); });
+  });
+
   it('okuyan kişi listeyi görür; talep, onay ve düzenleme düğmesi yoktur', async () => {
     const { yazmalar } = ikAc('/ik/izinler', { kullanici: IK_OKUYAN });
     const satir = (await screen.findByText('Mehmet Deneme')).closest('tr') as HTMLElement;
