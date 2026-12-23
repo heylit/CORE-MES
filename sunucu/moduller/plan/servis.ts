@@ -16,6 +16,7 @@ import {
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { genelGiderOrani, gunlukFaizGetir, kurlar } from '../finans/disari.ts';
 import type { Makine } from '../istasyonlar/disari.ts';
+import type { YazilacakEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
   emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
@@ -798,6 +799,24 @@ function bekleyenAdimlar(
   return yeni;
 }
 
+// 4741: yayının çalışmadaki işlere katacağı ek adımlar. Yazılması bütün yazımı reddettirecek ya da yer alamayacak olan (kaynağı boş, kişi, pasif ya da
+// kapsam dışı, süresi boş, sahada çalışan, emri bekleyen, kilitli, dondurulmuş ya da bölünmüş) katılmaz; nedenini plan listesi söyler. Planda elle seçilmiş
+// kaynağı olan orada kalır.
+export async function yazilacakEkAdimlar(db: Db, k: Kullanici): Promise<YazilacakEkAdim[]> {
+  const b = await baglamKur(db, k, null);
+  const canli = new Map((await s.yerlesimler(db, null)).map((y) => [y.isEmriId, y]));
+  const anahtar = (i: Is) => `${i.emirNo}|${String(i.opNo)}`;
+  const isler = [...b.isler.values()].sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira);
+  return isler.flatMap((i) => {
+    const yer = canli.get(i.id);
+    const kaynak = yer?.elleKaynak ? yer.kaynak : i.kaynak;
+    const v = kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(kaynak));
+    if ((i.tur ?? 'rota') === 'rota' || i.durum !== 'planli' || kaynak?.tur !== 'makine' || i.sureDk === null || v === undefined || !v.aktif || !izinliMi(b, v)
+      || b.bekleyenEmirler.has(i.uretimEmriId) || yer?.kilitli || yer?.dondurulmus || (yer?.parcalar?.length ?? 0) > 1) return [];
+    return [{ anahtar: anahtar(i), kaynak, sureDk: i.sureDk, ardillar: isler.filter((x) => icOnculler(b.isler, x).some((o) => o.is.id === i.id)).map(anahtar) }];
+  });
+}
+
 // 4737: yazım koşulsa öncülü yerleşmediği için yerleşmeyecek işler, sunucuMotoru'ndaki bekleme kuralıyla (motor koşmadan). yazilacak
 // çalışmanın yazacağı, yerli bugün canlıda yeri olan işlerdir; çalışan iş yerinde sayılır.
 export async function oncultenBekleyenler(db: Db, k: Kullanici, yazilacak: readonly number[], yerli: readonly number[]): Promise<Set<number>> {
@@ -987,6 +1006,9 @@ const KISI_VARDIYASIZ = 'Kişinin vardiyası seçilmemiş.';
 // 983 b (geçici; 1609 a ile emir açıldığı revizyonla planlanacak): sunucu motoru emri bugün yürürlükteki rotayla dizer, emir eski revizyondan
 // açıldıysa adımlar emirdekinden farklı olabilir. 1567 a: istasyon ve süre, adım rotadaki sırasında eşleşirse emirdendir.
 const ESKI_ROTA = 'emir eski rota revizyonundan açıldı; plan ürünün yürürlükteki rotasının adımlarıyla kuruldu, istasyon ve süreler emirdendir.';
+const CALISIYOR_YERSIZ = 'Sahada çalışıyor; plana girmeden başladı, yayın çalışan işe yer yazmaz.';
+const KISIYE_EK = 'Kişiye verilen ek adım yayınla yerleşmez; makine seçin ya da planda elle yerleştirin.';
+const HENUZ_YAZILMADI = 'Bu plana henüz yazılmadı; planı güncelleyip canlıya alın.';
 // 981 a-1: sunucu motoru kayıtlıyken öncülü yerleşmeyen adım da yerleşmez (bekler). Sıra: kaynağı kullanımda değil, yürürlükteki
 // rotada yok (983 b), önceki adımı yerleşmedi.
 function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): YerlesmemeNedeni {
@@ -1000,7 +1022,8 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
   const once = icOnculler(b.isler, i).find((o) => planlanacak(o.is) && !yerlesmis.has(o.is.id));
   if (once !== undefined) return yerlesmeme('oncul', `Önceki adım (OP ${once.is.opNo}) yerleşmedi.`);
   if ((partiBaglariOf(b).get(i.id) ?? []).some((o) => { const x = b.isler.get(o); return x !== undefined && planlanacak(x) && !yerlesmis.has(o); })) return BAGLI_PARTI;
-  return yerlesmeme('bilinmiyor', 'Yerleştirilmedi.');
+  if (b.bekleyenEmirler.has(i.uretimEmriId)) return EMIR_BEKLEMEDE;
+  return yerlesmeme('bilinmiyor', i.durum === 'basladi' ? CALISIYOR_YERSIZ : (i.tur ?? 'rota') !== 'rota' && i.kaynak?.tur === 'kisi' ? KISIYE_EK : HENUZ_YAZILMADI);
 }
 // 686 a: rotada olmayan ek adım (rework, tamir, ek) emrin kendi adımıdır; motor onu rotadan tanımaz, süresi ve emrin içindeki komşuları
 // istekle gider. Süre metni okunamazsa sıfır değil null'dır: o adım gönderilmez, motor yerleştiremez ve komut reddedilir.

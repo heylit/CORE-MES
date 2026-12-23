@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, kaymaNedeni, planAni,
+  ayarCevir, calismaDurdurulanlari, calismaEkMesaisi, calismaElleBolmeleri, calismaFarki, calismaIsleri, calismaElleSirasi, calismaKilitleri, calismaKuyruklari, durdurmaBekleyenler, durusOkumaSonuYaz, ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazilmazCalisanIs, kaymaNedeni, planAni,
   taslaktanCalismaya,
 } from './planlama-kurallar.ts';
 
@@ -82,6 +82,17 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(yazilmayanUyarilari(l.slice(0, 1)), ['ORN-1 OP 20 plana yazılmadı. Neden.']);
     assert.equal(yazilmayanUyarilari(l.slice(0, 10)).length, 10);
     assert.deepEqual(yazilmayanUyarilari(l).slice(9), ['ORN-10 OP 20 plana yazılmadı. Neden.', '2 iş daha plana yazılmadı; nedenleri Veri Sağlığı sayfasının Planlanamayan emirler bölümündedir.']);
+  });
+  test('4741: ek adım onu ilk bekleyen işin önüne girer, zincirde sırası korunur; bekleyeni yoksa şimdiye', () => {
+    const m = { tur: 'makine' as const, id: 5 };
+    const is = (anahtar: string, S: number) => ({ k: anahtar, anahtar, kaynak: m, S, C: S + 1 });
+    const r = ekAdimlariKat([is('A|10', 1), is('A|20', 7), is('B|10', 5)], [
+      { anahtar: 'A|12', kaynak: m, sureDk: 30, ardillar: ['A|14'] }, { anahtar: 'A|14', kaynak: m, sureDk: 60, ardillar: ['A|20'] },
+      { anahtar: 'C|12', kaynak: m, sureDk: 60, ardillar: ['C|20'] },
+    ], 3);
+    assert.deepEqual(r.toSorted((x, y) => x.S - y.S).map((x) => x.anahtar), ['A|10', 'C|12', 'B|10', 'A|12', 'A|14', 'A|20']);
+    assert.deepEqual(r.map((x) => ekAdimMi(x.k)), [false, false, false, true, true, true]);
+    assert.equal(r.find((x) => x.anahtar === 'C|12')!.C, 4);
   });
   test('4737: çalışan adım yazılmaz; canlıda da bölünmüşse payları yazılabilir', () => {
     const c = new Set(['A|10']);

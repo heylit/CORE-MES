@@ -151,14 +151,28 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     for (const x of [op20, kolAdimi, op30, oteki]) await bitir(x, 0);
   });
 
-  // 4737: çalışma, önceki adımı (makinesi ya da süresi boş rework) yerleşmeyen adımı dizer ama yazım onu almaz; her yayından sonra "yeni" sayılıyordu.
-  for (const hal of ['bitince', 'çalışınca', 'canlıda yer alınca'] as const) test(`önceki adımı yerleşmeyen adım yayından sonra fark sayılmaz; önceki adım ${hal} sayılır ve yayınlanınca kapanır`, async () => {
-    const { op10, op20, op30, oteki } = await kur();
-    const { emirId, surum: emirSurumu } = await kimlik(op10);
+  // OP10'dan sonra ayrılan 2 adetlik kol: makinesi ve süresi boş rework, ardından OP20'nin tekrarı; OP30'da birleşir.
+  const kolAc = async (op10: number, ek: { opNo: number; tur: string; ad: string }[] = []): Promise<number[]> => {
+    const { emirId, surum } = await kimlik(op10);
     const rework = { oncekiOpNo: null, opNo: 12, tur: 'rework', ad: 'Deneme rework', operasyonTipiId: tip('TRN'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: null, aciklama: null };
-    const { altEmirId } = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${String(emirId)}/bol`, { adimSira: 2, adet: 2, surum: emirSurumu, birlesmeOpNo: 30, ekAdimlar: [rework] });
-    const [kolRework, kolAdimi] = (await vt().tx((db) => db.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [altEmirId]))).map((x) => x.id) as [number, number];
-    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1 WHERE id = $2', [durum().makineB, kolAdimi]));
+    const { altEmirId } = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${String(emirId)}/bol`, { adimSira: 2, adet: 2, surum, birlesmeOpNo: 30, ekAdimlar: [...ek.map((x) => ({ ...rework, ...x })), { ...rework, oncekiOpNo: ek.at(-1)?.opNo ?? null }] });
+    const l = (await vt().tx((db) => db.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [altEmirId]))).map((x) => x.id);
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1 WHERE id = $2', [durum().makineB, l.at(-1)]));
+    return l;
+  };
+  const operatoruHazirla = async () => {
+    const { ortam, operatorId, istasyonA, merkezId } = durum();
+    await ortam!.sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [operatorId, istasyonA]);
+    await ortam!.sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT $1, (SELECT min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $2)
+      ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [operatorId, merkezId]);
+  };
+  const reworkDoldur = (id: number) => vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1, istasyon_id = $2, ayar_suresi_dk = 5, birim_sure_dk = 2 WHERE id = $3', [durum().makineA, durum().istasyonA, id]));
+
+  // 4737: çalışma, önceki adımı (makinesi ya da süresi boş rework) yerleşmeyen adımı dizer ama yazım onu almaz; her yayından sonra "yeni" sayılıyordu.
+  for (const hal of ['bitince', 'çalışınca', 'doldurulunca', 'canlıda yer alınca'] as const) test(`önceki adımı yerleşmeyen adım yayından sonra fark sayılmaz; önceki adım ${hal} sayılır ve yayınlanınca kapanır`, async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [kolRework, kolAdimi] = await kolAc(op10) as [number, number];
+    const { emirNo } = await kimlik(kolRework);
     await yayinla(await planla());
     const p = await plan();
     assert.deepEqual([op10, op20, oteki, kolRework, kolAdimi, op30].map((x) => yerli(p, x)), [true, true, true, false, false, false]);
@@ -167,26 +181,120 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
 
     if (hal === 'bitince') await bitir(kolRework, 2);
     else {
-      const { makineA, istasyonA, yoneticiId } = durum();
-      await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1, istasyon_id = $2, ayar_suresi_dk = 5, birim_sure_dk = 2 WHERE id = $3', [makineA, istasyonA, kolRework]));
+      const { makineB, yoneticiId } = durum();
+      await reworkDoldur(kolRework);
       if (hal === 'çalışınca') await isEmriDurumu(kolRework, 'calisiyor');
-      else await durum().ortam!.sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, yazan_kisi_id) VALUES ($1, $2, '2026-12-01 08:00Z', '2026-12-01 08:09Z', $3)", [kolRework, makineA, yoneticiId]);
+      else if (hal === 'canlıda yer alınca') await durum().ortam!.sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, elle_kaynak, yazan_kisi_id) VALUES ($1, $2, $3::timestamptz, $3::timestamptz + interval '9 minutes', true, $4)", [kolRework, makineB, ileriAn(1, 9), yoneticiId]);
     }
     const acilan = await planla();
-    assert.deepEqual((await fark())?.isler.map((x) => x.tur), ['yeni', 'yeni']);
-    await yayinla(acilan);
+    const acik = (await fark())!.isler;
+    assert.deepEqual(acik.map((x) => x.tur), ['yeni', 'yeni', ...(hal === 'doldurulunca' ? ['yeni'] : hal === 'canlıda yer alınca' ? ['sira'] : [])]);
+    // Çalışmada karşılığı olmayan ek adım, çalışma kimliği olmadan döner.
+    if (hal === 'doldurulunca') assert.equal(acik.find((x) => x.anahtar === `${emirNo}|12`)!.k, null);
+    assert.equal((await yayinla(acilan)).atlanan, 0, 'çalışan ek adım yazıma hiç gitmez');
     assert.deepEqual((await fark())?.isler, []);
     const son = await plan();
-    assert.deepEqual([kolRework, kolAdimi, op30].map((x) => yerli(son, x)), [hal === 'canlıda yer alınca', true, true], 'yayın ek adımın canlıdaki yerine dokunmaz');
+    assert.deepEqual([kolRework, kolAdimi, op30].map((x) => yerli(son, x)), [hal === 'doldurulunca' || hal === 'canlıda yer alınca', true, true]);
+    if (hal === 'çalışınca') assert.match(son.yerlesmemis.find((x) => x.isEmriId === kolRework)!.neden, /^Sahada çalışıyor/);
+    const yeri = (id: number) => son.yerlesimler.find((x) => x.isEmriId === id);
+    // 4741: makinesi ve süresi yazılan rework kendi makinesinde (planda elle seçilmişse orada), kendi süresiyle (ayar 5 + 2 adet x 2) ve ardılından önce yerleşir.
+    if (yerli(son, kolRework)) {
+      const y = yeri(kolRework)!;
+      assert.deepEqual([y.kaynak, (Date.parse(y.bitis) - Date.parse(y.baslangic)) / 60_000], [makine(hal === 'doldurulunca' ? durum().makineA : durum().makineB), 9]);
+      assert.ok(Date.parse(y.bitis) <= Date.parse(yeri(kolAdimi)!.baslangic));
+    }
     for (const x of [op10, op20, op30, oteki, kolRework, kolAdimi]) await bitir(x, 0);
   });
 
+  test('4741: yerleşemeyen rework yayını durdurmaz ve nedeni yazar (kalite kararı açık, makinesi vardiyasız ya da pasif)', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [karar, rework, tekrar] = await kolAc(op10, [{ opNo: 11, tur: 'ek', ad: 'Kalite kararı' }]) as [number, number, number];
+    await reworkDoldur(rework);
+    const surum = await planla();
+    assert.equal((await plan()).yerlesmemis.find((x) => x.isEmriId === oteki)?.neden, 'Bu plana henüz yazılmadı; planı güncelleyip canlıya alın.');
+    const y = await yayinla(surum);
+    assert.ok(y.uyarilar?.includes(`${await adi(rework)} plana yazılmadı. Önceki adım (OP 11) yerleşmedi.`), JSON.stringify(y.uyarilar));
+    const y0 = await plan();
+    assert.deepEqual([rework, tekrar, oteki].map((x) => yerli(y0, x)), [false, false, true]);
+    assert.deepEqual((await fark())?.isler, []);
+
+    await bitir(karar, 2);
+    const merkez = await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'RT-4741', ad: 'Vardiyasiz merkez', aciklama: null });
+    const ist = (await tamam<{ id: number }>(c.yonetici, 'POST', '/istasyonlar', { kod: 'RT-4741I', ad: 'Deneme 4741 istasyon', isMerkeziId: merkez.id })).id;
+    for (const [kod, istasyonId, aktif, neden] of [['RT-4741M', ist, true, /vardiyası tanımsız/], ['RT-4741P', durum().istasyonB, false, /kullanımda değil/]] as const) {
+      const { id } = await tamam<{ id: number }>(c.yonetici, 'POST', '/makineler', { kod, ad: `Deneme ${kod}`, istasyonId });
+      await vt().tx(async (db) => {
+        await db.sorgu('UPDATE makine SET aktif = $1 WHERE id = $2', [aktif, id]);
+        await db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1, istasyon_id = $2 WHERE id = $3', [id, istasyonId, rework]);
+      });
+      await yayinla(await planla());
+      const p = await plan();
+      assert.deepEqual([yerli(p, oteki), yerli(p, rework)], [true, false]);
+      assert.match(p.yerlesmemis.find((x) => x.isEmriId === rework)!.neden, neden);
+    }
+    await operatoruHazirla();
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, kisi_id = $1, istasyon_id = $2 WHERE id = $3', [durum().operatorId, durum().istasyonA, rework]));
+    await yayinla(await planla());
+    const p = await plan();
+    assert.deepEqual([yerli(p, oteki), yerli(p, rework)], [true, false]);
+    assert.match(p.yerlesmemis.find((x) => x.isEmriId === rework)!.neden, /^Kişiye verilen ek adım/);
+    for (const x of [op10, op20, op30, oteki, karar, rework, tekrar]) await bitir(x, 0);
+  });
+
+  test('4741: kilitli rework yerinde kalır, bekletilen emrin reworku yazılmaz; yeri olan ardılı, önceki adımı düşünce "eksik" sayılmaz', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await reworkDoldur(rework);
+    const emirId = (await kimlik(rework)).emirId;
+    await tamam(c.yonetici, 'POST', `/uretim-emirleri/${String(emirId)}/beklet`, { neden: 'malzeme' });
+    await yayinla(await planla());
+    const bekleyen = await plan();
+    assert.deepEqual([yerli(bekleyen, oteki), yerli(bekleyen, rework)], [true, false]);
+    assert.match(bekleyen.yerlesmemis.find((x) => x.isEmriId === rework)!.neden, /^Emir beklemede/);
+    await tamam(c.yonetici, 'POST', `/uretim-emirleri/${String(emirId)}/bekletme-kaldir`);
+
+    // Planda başka makinede kilitlenmiş yer emirdeki makineye çekilmez; çekilmeye kalkılsa bütün yayın reddedilirdi.
+    const { makineB, yoneticiId } = durum();
+    await durum().ortam!.sahip.sorgu("INSERT INTO plan_yerlesimi (is_emri_id, makine_id, baslangic, bitis, kilitli, yazan_kisi_id) VALUES ($1, $2, '2026-12-01 08:00Z', '2026-12-01 08:09Z', true, $3)", [rework, makineB, yoneticiId]);
+    await yayinla(await planla());
+    const p = await plan();
+    assert.deepEqual([rework, tekrar, op30].map((x) => yerli(p, x)), [true, true, true]);
+    assert.deepEqual(p.yerlesimler.find((x) => x.isEmriId === rework)!.kaynak, makine(makineB));
+    assert.deepEqual((await fark())?.isler, []);
+
+    await durum().ortam!.sahip.sorgu('DELETE FROM plan_yerlesimi WHERE is_emri_id = ANY($1::int[])', [[rework, oteki]]);
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL WHERE id = $1', [rework]));
+    assert.deepEqual((await fark())?.isler.map((x) => x.anahtar), [`${(await kimlik(oteki)).emirNo}|10`]);
+    for (const x of [op10, op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
+  // Bölünmüş iş varken yazım kuyrukları motorsuz yoldan geçer; ek adım orada da ardılından önce yerleşir.
+  test('4741: bölünmüş iş olan yayında da makinesi yazılmış rework yerleşir', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await reworkDoldur(rework);
+    await planla();
+    const { calisma, surum } = await calismaOku();
+    const p0 = calisma.plan!;
+    const { ops } = p0;
+    // Öteki emrin tek adımı: OP10 olup ikinci makinede duran tek iş.
+    const k = Object.keys(ops).find((x) => x.endsWith('.10') && ops[x]!.m === String(durum().makineB))!;
+    const diger = Object.values(ops).find((x) => x.m !== ops[k]!.m)!.m;
+    const son = Math.max(...Object.values(ops).map((x) => x.C)) + 1;
+    const pay = (ops[k]!.C - ops[k]!.S) / 2;
+    const bolunmus = { ...ops, [k]: { ...ops[k]!, C: ops[k]!.S + pay }, [`${k}~2`]: { ...ops[k]!, m: diger, S: son, C: son + pay } };
+    await yayinla(await calismaKaydet({ ...calisma, plan: { ...p0, ops: bolunmus } }, surum));
+    const p = await plan();
+    const yeri = (id: number) => p.yerlesimler.find((x) => x.isEmriId === id)!;
+    assert.equal(yeri(oteki).parcalar?.length, 2);
+    assert.deepEqual([rework, tekrar, op30].map((x) => yerli(p, x)), [true, true, true]);
+    assert.ok(Date.parse(yeri(rework).bitis) <= Date.parse(yeri(tekrar).baslangic));
+    for (const x of [op10, op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
   test('kişi kuyruğundaki 0 hedefli adım da yazılmaz ve nedeniyle döner; aynı kuyruktaki öteki iş yazılır', async () => {
-    const { operatorId, makineA, istasyonA, merkezId } = durum();
-    const sahip = durum().ortam!.sahip;
-    await sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [operatorId, istasyonA]);
-    await sahip.sorgu(`INSERT INTO vardiya_kisi (kisi_id, vardiya_id) SELECT $1, (SELECT min(vardiya_id) FROM vardiya_matrisi WHERE is_merkezi_id = $2)
-      ON CONFLICT (kisi_id) DO UPDATE SET vardiya_id = EXCLUDED.vardiya_id`, [operatorId, merkezId]);
+    const { operatorId, makineA } = durum();
+    await operatoruHazirla();
     const [op10, op20] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) }), yeniAdim({ kaynak: makine(makineA), ayarSuresiDk: 0 })], 10) as [number, number];
     const [oteki] = await isEmirleriAc([yeniAdim({ kaynak: makine(makineA) })], 10) as [number];
     await bitir(op10, 0);
