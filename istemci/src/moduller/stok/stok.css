@@ -997,6 +997,7 @@ button.tc-stok-bekleyen { cursor: pointer; }
   background: var(--run); color: var(--panel-solid); font-size: var(--yazi-l); text-align: center; pointer-events: none; }
 .tc-stok-okut-isik[data-ton="uyari"] { background: var(--hold); }
 .tc-stok-okut-isik[data-ton="hata"] { background: var(--stop); }
+.tc-stok-okut-isik[data-ton="sirada"] { background: var(--hazard); }
 .tc-stok-okut-isik strong { overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 767px) {
   .tc-stok-teslim-panel { --alan-boy: var(--dokunma-ana); --dugme-boy: var(--dokunma-ana); }
