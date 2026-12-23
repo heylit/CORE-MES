@@ -12,6 +12,8 @@ const MUDUR: Hesap = 'ornek.mudur';
 const KALITE: Hesap = 'ornek.kalite';
 const OPERATOR: Hesap = 'ornek.operator1';
 const DEPO: Hesap = 'ornek.depo';
+const FINANS: Hesap = 'ornek.muhasebe';
+const FATURA_IADESI = 'gelen bir adedin iade faturasını kes';
 
 type Kayit = Record<string, unknown>;
 
@@ -439,13 +441,30 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     const toplam = Number(alan(c.govde, 'satir', 'toplam'));
     return { yontem: 'GET', yol, beklenen: '0', gelen: String(toplam), ...(toplam === 0 ? {} : { sonuc: 'dustu' as const }) };
   }, { tekrarlanabilir: true });
+  await sevkiFaturala(b, { firmaId, siparisId: sipId, isId: sayi(is, 'is', 'id'), bugun, adet, fiyat });
+}
+
+// Fatura sevkin adediyle kesilir; bir adet geri gelir, onun iade faturası kesilir.
+async function sevkiFaturala(b: SenaryoBaglami, a: { firmaId: number; siparisId: number; isId: number; bugun: string; adet: number; fiyat: string }): Promise<void> {
+  const sevkler = await b.bekle(FINANS, 'faturalanacak sevkleri oku', 'GET', `/api/finans/satis-sevkleri?siparisId=${String(a.siparisId)}`, 200);
+  const siparis = await b.bekle(FINANS, 'siparişin KDV oranını oku', 'GET', `/api/siparisler/${String(a.siparisId)}`, 200);
+  if (sevkler === null || siparis === null) return;
+  if (!liste(sevkler, 'sevkler').some((x) => alan(x, 'id') === a.isId)) throw new Error('Teslim edilen sevk, faturalanacak sevklerde yok');
+  const ortak = { firmaId: a.firmaId, belgeTarihi: a.bugun, vade: a.bugun, kdvOrani: Number(alan(siparis, 'kdvOrani')) };
+  const fatura = await b.bekle(FINANS, 'sevkin faturasını kes', 'POST', '/api/finans/belgeler/ekle', 200, {
+    ...ortak, yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', siparisId: a.siparisId, sevkiyatIsiId: a.isId, tutar: a.adet * Number(a.fiyat),
+  });
+  if (fatura === null) return;
+  await b.bekle(FINANS, FATURA_IADESI, 'POST', '/api/finans/belgeler/ekle', 200, {
+    ...ortak, yon: 'gider', tur: 'iade', kategori: 'satis_iadesi', iadeBelgeId: sayi(fatura, 'belge', 'id'), tutar: Number(a.fiyat),
+  });
 }
 
 export default senaryo({
   ad: 'uretim',
-  roller: [PLANLAMA, MUDUR, KALITE, OPERATOR, DEPO],
+  roller: [PLANLAMA, MUDUR, KALITE, OPERATOR, DEPO, FINANS],
   kopya: KOPYA,
-  sonAdim: () => 'sevk sonrası stok sıfır',
+  sonAdim: () => FATURA_IADESI,
   async kos(b) {
     await uretimAkisi(b, new Date().toISOString().slice(0, 10));
   },

@@ -27,13 +27,19 @@ export interface Kural {
   ad: string;
   an: An;
   dayanak: string;
-  kos(vt: DenetciVt): Promise<KuralCiktisi>;
+  // Doluysa kural sunucunun cevabını da okur ve kendi hesabıyla karşılaştırır. Okur verilmeyen denetimde (komut satırı) koşulmaz.
+  sunucu?: true;
+  kos(vt: DenetciVt, sunucu: SunucuOkur): Promise<KuralCiktisi>;
 }
 
 export type Satir = Record<string, unknown>;
 export interface DenetciVt {
   sorgu<T extends Satir>(metin: string, degerler?: unknown[]): Promise<T[]>;
 }
+
+// GET cevabının gövdesi; 200 değilse hata atar, kural "koşmadı" olur.
+export type SunucuOkur = (yol: string) => Promise<unknown>;
+export const sunucusuz: SunucuOkur = () => Promise.reject(new Error('sunucu okuru yok'));
 
 export const kural = (k: Kural): Kural => k;
 
@@ -49,10 +55,10 @@ export interface KuralSonucu {
   ileti: string | null;
 }
 
-export async function kuraliKos(k: Kural, vt: DenetciVt): Promise<KuralSonucu> {
+export async function kuraliKos(k: Kural, vt: DenetciVt, sunucu: SunucuOkur = sunucusuz): Promise<KuralSonucu> {
   const ortak = { no: k.no, ad: k.ad };
   try {
-    const c = await k.kos(vt);
+    const c = await k.kos(vt, sunucu);
     return {
       ...ortak, denetlenen: c.denetlenen, birim: c.birim, bulgular: c.bulgular, ileti: (c.notlar ?? []).join('; ') || null,
       sonuc: c.bulgular.length > 0 ? 'ihlal' : c.denetlenen === 0 ? 'denenmedi' : 'gecti',
