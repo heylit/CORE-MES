@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { IkYetkisi } from '../yetki.ts';
 import { ALAN_ADLARI } from './alanlar.ts';
 import {
-  acikGorevler, gorevDurumuDegistir, gorevler, geriAlinabilir, geriAlmaKaydi, geriGetirilebilir, gunlukCsv, gunlukGruplari, gunlukSuz, gunlukYazabilir,
+  acikGorevler, engelliYukumlulugu, gorevDurumuDegistir, gorevler, geriAlinabilir, geriAlmaKaydi, geriGetirilebilir, gunlukCsv, gunlukGruplari, gunlukSuz, gunlukYazabilir,
   kayitEtiketi, panoOzeti, rapor, sonGunMetni, type AnalizMotoru, type AnalizVerisi, type GunlukSatiri,
 } from './kurallar.ts';
 
@@ -33,6 +33,20 @@ const veri = (ek: Partial<AnalizVerisi> = {}): AnalizVerisi => ({
   izinler: [], devam: [], egitimler: [], gorusmeler: [], adaylar: [], pozisyonlar: [], bordrolar: [], gorevDurumu: {},
   ...ek,
 } as AnalizVerisi);
+
+describe('engelli çalışan yükümlülüğü (4857 md. 30)', () => {
+  it('yarıma kadar kesir atılır, yarım ve fazlası tama çıkar; eşik altında yükümlülük yoktur', () => {
+    expect([49, 50, 66, 83, 84, 116, 117].map((n) => engelliYukumlulugu(n, 50, 3))).toEqual([0, 2, 2, 2, 3, 3, 4]);
+  });
+
+  it('50 kişide bir engelli çalışan yetmez: pano uyarır, rapor aynı sayıyı verir', () => {
+    const personel = Array.from({ length: 50 }, (_, i) => ({ ...veri().personel[0]!, id: `emp_${String(i)}`, ...(i === 0 ? { engelDurumu: '1. derece' } : {}) }));
+    const uyarilar = (sayi: number) => panoOzeti(veri({ personel: personel.map((p, i) => (i < sayi ? { ...p, engelDurumu: '1. derece' } : p)) }), motor(), BUGUN).uyarilar.map((u) => u.baslik).filter((b) => b.startsWith('Engelli'));
+    expect(uyarilar(1)).toEqual(['Engelli çalışan istihdam yükümlülüğü karşılanmıyor (1/2)']);
+    expect(uyarilar(2)).toEqual([]);
+    expect(rapor(veri({ personel }), motor(), BUGUN, String).engelliGerek).toBe(2);
+  });
+});
 
 describe('Pano özeti', () => {
   it('aktif sayı, bu ay giriş, yaka bölünmesi ve departman dağılımı', () => {
