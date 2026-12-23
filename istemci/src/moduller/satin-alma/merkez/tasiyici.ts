@@ -168,7 +168,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
       paylar: (t.siparisOnerisi.govde?.paylar ?? []).map((p) => ({ itemId: p.kalemId, quoteId: p.teklifId, qty: Number(p.miktar), price: Number(p.birimFiyat), exp: p.beklenenTeslim ?? '', note: p.notlar })),
       basliklar: (t.siparisOnerisi.govde?.siparisler ?? []).map((h) => ({
         quoteId: h.teklifId, yeniFirmaId: h.yeniFirma ? String(h.yeniFirma.firmaId) : null, currency: h.yeniFirma ? h.yeniFirma.paraBirimi as Currency : null, poNo: h.siparisNo,
-        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot,
+        orderDate: h.siparisTarihi, expectedDate: h.beklenenTeslim, teslimYeri: h.teslimYeri, tedarikciNotu: h.tedarikciNotu, icNot: h.icNot, kosul: h.kosul,
       })),
     },
     award,

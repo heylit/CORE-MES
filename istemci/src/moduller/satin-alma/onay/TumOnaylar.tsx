@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CokSatir, FiltreCipleri, IsaretKutusu, OnayPenceresi, Rozet, Tablo, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { approvalState, awardTotals, awardedQuoteFor, requiredApprover, supName } from '../merkez/calc.ts';
+import { Link, useNavigate } from 'react-router-dom';
+import { FiltreCipleri, IsaretKutusu, Rozet, Tablo, useIzgaraListesi, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { approvalState, awardTotals, awardedQuoteFor, evaluate, requiredApprover, supName, type Evaluation } from '../merkez/calc.ts';
 import { kararVeren } from '../merkez/onaylayan.ts';
 import { S, nameOf } from '../merkez/store.ts';
-import type { RequestItem } from '../merkez/tipler.ts';
+import { oneriHali } from '../merkez/oneri-talebi.ts';
+import type { PurchaseRequest, RequestItem } from '../merkez/tipler.ts';
 import { addDays, todayStr } from '../merkez/util.ts';
 import { gecmisSuz, onayGecmisi, type OnayDurumu, type OnayGecmisiSatiri, type OnayTuru } from './gecmis.ts';
 import { kendiSatiri, onaylaGorunur, satirKarari, satirKarariVerilir, type SatirSonucu } from './satir-karari.ts';
-import { KENDI_ONAYI_METNI, KENDI_TALEBI_METNI, kararFirmalari } from '../merkez/karar-onayi.ts';
+import { KENDI_ONAYI_METNI } from '../merkez/karar-onayi.ts';
 import { islemSutunu } from '../ekran/islem-sutunu.tsx';
-import { talepOnayiAdresi } from '../talep/eylem-adresi.ts';
+import { eylemAdresi, talepOnayiAdresi } from '../talep/eylem-adresi.ts';
+import { KararPenceresi, OnayOzeti, type OzetSatiri } from './KararPenceresi.tsx';
 import './onay.css';
 
 const TUR_ADI: Record<OnayTuru, string> = { talep: 'Talep onayı', karar: 'Karar onayı', siparis: 'Sipariş onayı', degisiklik: 'Sipariş değişikliği' };
@@ -36,25 +38,50 @@ function kararMetni(s: OnayGecmisiSatiri, simdi: number): string {
 
 // 4454: her satır bir kalem. Onayın (talebin) alanları her satırda yazılır: süzme, sıralama ve CSV satır başına doğru kalır.
 // Kalemi olmayan onay tek satırdır. Kararda kalemin seçilen teklifi, birim fiyatı ve tutarı (KDV hariç TL) yazılır.
-interface KalemBilgisi { kalem: RequestItem | null; tedarikci: string | null; birimTL: number | null; tutar: number | null; diger: { ad: string; tutar: number } | null }
+// 4920: bekleyen sipariş ya da değişiklik önerisinde sayılar onaylanacak hâldir; `eski` kalemin onaylı tutarıdır (öneri değilse null).
+interface KalemBilgisi { kalem: RequestItem | null; tedarikci: string | null; birimTL: number | null; tutar: number | null; eski: number | null; diger: { ad: string; tutar: number } | null }
 // `anahtar` onayındır (satır kararı onu kullanır); `satir` tablo satırının anahtarıdır.
 type Satir = OnayGecmisiSatiri & { satir: string; k: KalemBilgisi };
 
+const BOS: KalemBilgisi = { kalem: null, tedarikci: null, birimTL: null, tutar: null, eski: null, diger: null };
+const topla = (l: readonly (number | null)[]): number | null => (l.length === 0 || l.some((x) => x === null) ? null : l.reduce<number>((a, b) => a + (b ?? 0), 0));
+
+/** Kalemin karardaki hâli. Öneride kalem firmalara bölündüyse `idler` birden çoktur: tutar ve miktar toplanır, firmalar yan yana yazılır. */
+function kalemBilgisi(r: PurchaseRequest, ev: Evaluation | null, idler: readonly string[]): KalemBilgisi {
+  const parcalar = idler.map((id) => {
+    const qid = ev ? awardedQuoteFor(r, id) : null;
+    const x = qid ? ev?.all.find((e) => e.q.id === qid) : undefined;
+    const satir = x?.c.lines[id];
+    return { id, kalem: r.items.find((it) => it.id === id) ?? null, x, tutar: satir && x ? satir.line * x.c.unitTRY : null };
+  });
+  const ilk = parcalar[0]?.kalem ?? null;
+  const adet = topla(parcalar.map((p) => p.kalem?.qty ?? null));
+  const tutar = topla(parcalar.map((p) => p.tutar));
+  const secilen = new Set(parcalar.map((p) => p.x?.q.id));
+  // Kalemde seçilen dışındaki en ucuz değerlendirmeye giren teklif (Karşılaştırma sütunu).
+  const digerleri = (ev?.elig ?? []).filter((y) => !secilen.has(y.q.id)).flatMap((y) => {
+    const t = topla(idler.map((id) => { const l = y.c.lines[id]; return l ? l.line * y.c.unitTRY : null; }));
+    return t === null ? [] : [{ ad: supName(y.q), tutar: t }];
+  });
+  const diger = digerleri.reduce<{ ad: string; tutar: number } | null>((a, b) => (a === null || b.tutar < a.tutar ? b : a), null);
+  return {
+    kalem: ilk && { ...ilk, qty: adet }, tedarikci: [...new Set(parcalar.flatMap((p) => (p.x ? [supName(p.x.q)] : [])))].join(', ') || null,
+    tutar, birimTL: tutar !== null && adet ? tutar / adet : null, eski: null, diger,
+  };
+}
+
 function kalemlere(s: OnayGecmisiSatiri): Satir[] {
   const r = S.requests[s.talepId];
-  const bos = { kalem: null, tedarikci: null, birimTL: null, tutar: null, diger: null };
-  if (!r || r.items.length === 0) return [{ ...s, satir: s.anahtar, k: bos }];
+  if (!r || r.items.length === 0) return [{ ...s, satir: s.anahtar, k: BOS }];
+  const oneri = s.durum === 'bekliyor' && s.eskiTutar !== undefined ? oneriHali(r) : null;
+  if (oneri) {
+    const [once, sonra] = [evaluate(oneri.once), evaluate(oneri.sonra)];
+    return [...oneri.kalemler].map(([id, idler]) => ({
+      ...s, satir: `${s.anahtar}:${id}`, k: { ...kalemBilgisi(oneri.sonra, sonra, idler), eski: kalemBilgisi(oneri.once, once, [id]).tutar },
+    }));
+  }
   const ev = s.tur === 'talep' ? null : awardTotals(r)?.ev ?? null;
-  return r.items.map((kalem) => {
-    const qid = ev ? awardedQuoteFor(r, kalem.id) : null;
-    const x = qid ? ev?.all.find((e) => e.q.id === qid) : undefined;
-    const satir = x?.c.lines[kalem.id];
-    const tutar = satir && x ? satir.line * x.c.unitTRY : null;
-    // Kalemde seçilen dışındaki en ucuz değerlendirmeye giren teklif (Karşılaştırma sütunu).
-    const digerleri = (ev?.elig ?? []).filter((y) => y.q.id !== qid).flatMap((y) => { const l = y.c.lines[kalem.id]; return l ? [{ ad: supName(y.q), tutar: l.line * y.c.unitTRY }] : []; });
-    const diger = digerleri.reduce<{ ad: string; tutar: number } | null>((a, b) => (a === null || b.tutar < a.tutar ? b : a), null);
-    return { ...s, satir: `${s.anahtar}:${kalem.id}`, k: { kalem, tedarikci: x ? supName(x.q) : null, tutar, birimTL: tutar !== null && kalem.qty ? tutar / kalem.qty : null, diger } };
-  });
+  return r.items.map((kalem) => ({ ...s, satir: `${s.anahtar}:${kalem.id}`, k: kalemBilgisi(r, ev, [kalem.id]) }));
 }
 const miktar = (k: RequestItem) => (k.qty === null ? null : `${k.qty.toLocaleString('tr-TR')} ${k.unit}`);
 
@@ -70,22 +97,80 @@ const tl2 = (t: number | null) => (t === null ? null : `${t.toLocaleString('tr-T
 const yuzde = (a: number, b: number) => `%${String(Math.round((Math.abs(a - b) / b) * 100))}`;
 // 4454: kalemde seçilen teklif, öteki en ucuz teklifle karşılaştırılır; çoğu onay içeri girmeden verilir.
 export function karsMetni(k: KalemBilgisi): string | null {
-  if (k.tutar === null) return null;
+  if (k.tutar === null || k.kalem?.qty === 0) return null;
   if (k.diger === null) return 'Tek teklif';
   return k.tutar <= k.diger.tutar ? `En ucuz; sonraki teklif +${yuzde(k.diger.tutar, k.tutar)}` : `Daha ucuzu var: ${k.diger.ad} ${yuzde(k.tutar, k.diger.tutar)} ucuz`;
 }
 // 4539: tek satırda rozet ve fark; daha ucuz firmanın adı ipucunda ve CSV'de.
-function karsHucresi(k: KalemBilgisi) {
-  if (k.tutar === null) return null;
+function karsHucresi(k: KalemBilgisi, kisa = false) {
+  if (k.tutar === null || k.kalem?.qty === 0) return null;
   if (k.diger === null) return <Rozet ton="bilgi">Tek teklif</Rozet>;
   const ucuzu = k.tutar > k.diger.tutar;
   return (
     <span className="sa-onay-kars" title={karsMetni(k) ?? undefined}>
       <Rozet ton={ucuzu ? 'uyari' : 'tamam'}>{ucuzu ? 'Ucuzu var' : 'En ucuz'}</Rozet>
-      <span className="sa-onay-fark">{ucuzu ? `${yuzde(k.tutar, k.diger.tutar)} pahalı` : `sonraki +${yuzde(k.diger.tutar, k.tutar)}`}</span>
+      {!kisa && <span className="sa-onay-fark">{ucuzu ? `${yuzde(k.tutar, k.diger.tutar)} pahalı` : `sonraki +${yuzde(k.diger.tutar, k.tutar)}`}</span>}
     </span>
   );
 }
+
+const farkOf = (k: KalemBilgisi): number | null => (k.eski === null || k.tutar === null ? null : k.tutar - k.eski);
+/** "+700 TL (+%18)"; tabloda yüzdesiz (dar sütunda kesilmesin); değişmeyen kalemde "0 TL". Önceki tutar yoksa null. */
+export function farkMetni(eski: number | null, yeni: number | null, yuzdeli = true): string | null {
+  if (eski === null || yeni === null) return null;
+  const f = yeni - eski;
+  if (Math.abs(f) < 0.5) return '0 TL';
+  const isaret = f > 0 ? '+' : '−';
+  return `${isaret}${tl(Math.abs(f)) ?? ''}${yuzdeli && eski > 0 ? ` (${isaret}${yuzde(yeni, eski)})` : ''}`;
+}
+
+/** Onayın kapsadığı kalemlerin hepsine fiyat veren teklifler içinde en düşüğü (ortak pencerenin özeti). */
+function enDusukTeklif(s: OnayGecmisiSatiri): { ad: string; tutar: number; sayi: number } | null {
+  const r = S.requests[s.talepId];
+  if (!r) return null;
+  const oneri = s.eskiTutar === undefined ? null : oneriHali(r);
+  const [ev, idler] = oneri ? [evaluate(oneri.sonra), [...oneri.kalemler.values()].flat()] : [evaluate(r), r.items.map((it) => it.id)];
+  const toplamlar = ev.elig.flatMap((x) => {
+    const t = topla(idler.map((id) => { const l = x.c.lines[id]; return l ? l.line * x.c.unitTRY : null; }));
+    return t === null ? [] : [{ ad: supName(x.q), tutar: t + (idler.length === (oneri?.sonra ?? r).items.length ? (x.c.ship + x.c.other) * x.c.rate : 0) }];
+  });
+  const en = toplamlar.reduce<{ ad: string; tutar: number } | null>((a, b) => (a === null || b.tutar < a.tutar ? b : a), null);
+  return en && { ...en, sayi: ev.elig.length };
+}
+
+// SA-6: pencerenin özeti Talepler tablosundaki pencereyle aynı satırları taşır; öneride önceki tutar, fark ve gerekçe eklenir (4920).
+function pencereOzeti(s: OnayGecmisiSatiri, satirlar: readonly Satir[]): OzetSatiri[] {
+  const o = s.eskiTutar === undefined ? null : S.requests[s.talepId]?.siparisOnerisi ?? null;
+  const en = enDusukTeklif(s);
+  const asim = en === null || s.tutar === null ? 0 : s.tutar - en.tutar;
+  const basamak = gerekenOnay(s);
+  return [
+    { ad: 'Seçilen tedarikçi', deger: [...new Set(satirlar.flatMap((x) => (x.k.tedarikci === null ? [] : [x.k.tedarikci])))].join(', ') || '–' },
+    ...(o ? [
+      { ad: 'Önceki tutar', sayi: true, deger: tl2(s.eskiTutar ?? null) ?? '–' },
+      { ad: 'Yeni tutar', sayi: true, deger: <b>{tl2(s.tutar) ?? '–'}</b> },
+      { ad: 'Fark', sayi: true, deger: <b>{farkMetni(s.eskiTutar ?? null, s.tutar) ?? 'hesaplanamadı'}</b> },
+    ] : [{ ad: 'Karar tutarı', sayi: true, deger: <b>{tl2(s.tutar) ?? '–'}</b> }]),
+    { ad: 'En düşük teklif', sayi: true, deger: en === null ? '–' : `${tl2(en.tutar) ?? ''}${asim > 0.005 ? `, ${en.ad} (fark ${(tl2(asim) ?? '').replace(' ', '\u00a0')})` : ''}` },
+    ...(en === null ? [] : [{ ad: 'Teklif', deger: `${String(en.sayi)} firma` }]),
+    ...(basamak ? [{ ad: 'Onay basamağı', deger: basamak }] : []),
+    ...(o?.gerekce ? [{ ad: 'Gerekçe', deger: o.gerekce }] : []),
+    { ad: 'Karşılaştırma', deger: <Link className="sa-tl-bag" to={eylemAdresi({ id: s.talepId }, 'onay')}>Karşılaştırmayı aç</Link> },
+  ];
+}
+// Pencere açıkken talep yenilenebilir: açılışta görülen hâlden farklıysa onay verilmez, yoksa görülmeyen tutar onaylanırdı.
+const gorulenHal = (s: OnayGecmisiSatiri): string => {
+  const r = talebi(s);
+  return JSON.stringify([r?.version, r?.status, r?.siparisOnerisi, r?.award]);
+};
+const DEGISTI = 'Bu onay pencere açıkken değişti. Onaylamak için pencereyi kapatıp yeniden açın.';
+const BEKLEMIYOR = 'Bu onay artık beklemiyor: karar verilmiş ya da geri alınmış olabilir.';
+const ACIKLAMA: Record<OnayTuru, string> = {
+  talep: '',
+  karar: 'Onaylanınca seçilen teklif siparişe hazır olur. Reddedilirse karar değerlendirmeye döner; not satın almacıya gider.',
+  siparis: 'Onaylanınca sipariş yeni tutarla verilir. Reddedilirse sipariş verilmez; not önerene gider.',
+  degisiklik: 'Onaylanınca sipariş yeni hâliyle geçerli olur. Reddedilirse eski hâli kalır; not önerene gider.',
+};
 
 // 4539: her bilgi kendi sütununda, hücre tek satır (kalemin altında miktar yazılmaz). Sık bakılanlar önde: talep, kalem, miktar,
 // firma, tutar, durum, karşılaştırma; ötekiler sağda, İşlem sonda (4547).
@@ -109,7 +194,10 @@ function sutunlar(simdi: number, kararAc: (s: OnayGecmisiSatiri, sonuc: SatirSon
     // 4585: Durum Karşılaştırma'dan önce; 1280'de sağa yapışık İşlem sütununun altında kalmasın. İkinci rozet (4577) alt satıra iner.
     { anahtar: 'durum', baslik: 'Durum', kartRozet: true, suzgecMetni: (s) => DURUM[s.durum].ad, csv: (s) => durumMetni(s),
       hucre: (s) => <span className="sa-onay-durum">{<Rozet ton={DURUM[s.durum].ton}>{DURUM[s.durum].ad}</Rozet>}{s.dortGozsuz === true && <Rozet ton="uyari">Dört gözsüz</Rozet>}{s.kendi === true && <Rozet ton="uyari">Kendi onayı</Rozet>}</span> },
+    // 4920: yalnız bekleyen öneride dolu; öneri yokken sütunlar hiç çizilmez.
+    { anahtar: 'fark', baslik: 'Fark', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => (farkOf(s.k) === null ? null : String(Math.round(farkOf(s.k)!))), hucre: (s) => farkMetni(s.k.eski, s.k.tutar, false) },
     { anahtar: 'kars', baslik: 'Karşılaştırma', kirilmaz: true, kartta: true, csv: (s) => karsMetni(s.k), hucre: (s) => karsHucresi(s.k) },
+    { anahtar: 'onceki-tutar', baslik: 'Önceki tutar', hizala: 'sag', mono: true, kirilmaz: true, kartta: true, bossaGizle: true, csv: (s) => (s.k.eski === null ? null : String(Math.round(s.k.eski))), hucre: (s) => tl(s.k.eski) },
     { anahtar: 'birim-fiyat', baslik: 'Birim fiyat', hizala: 'sag', mono: true, kirilmaz: true, kartta: false, csv: (s) => (s.k.birimTL === null ? null : s.k.birimTL.toFixed(2)),
       hucre: (s) => (s.k.birimTL === null ? null : `${tl2(s.k.birimTL) ?? ''} / ${s.k.kalem?.unit || 'birim'}`) },
     { anahtar: 'ozellik', baslik: 'Özellik', kes: true, bossaGizle: true, kartta: false, csv: (s) => s.k.kalem?.spec || null, hucre: (s) => s.k.kalem?.spec || null },
@@ -153,17 +241,24 @@ export function TumOnaylar() {
   });
   const araliktaki = gecmisSuz(tum, { durum: 'hepsi', tur: 'hepsi', bas, son, yalnizVekaleten: vekaleten });
   const satirlar: Satir[] = (durum === 'hepsi' ? araliktaki : araliktaki.filter((s) => s.durum === durum)).flatMap(kalemlere);
-  const [karar, kararYaz] = useState<{ s: OnayGecmisiSatiri; sonuc: SatirSonucu } | null>(null);
+  const [karar, kararYaz] = useState<{ s: OnayGecmisiSatiri; hal: string; sonuc: SatirSonucu } | null>(null);
   const [not, notYaz] = useState('');
-  const [gidiyor, gidiyorYaz] = useState(false);
-  const [notHatasi, notHatasiYaz] = useState<string | undefined>(undefined);
-  const kararAc = (s: OnayGecmisiSatiri, sonuc: SatirSonucu) => { notYaz(''); notHatasiYaz(undefined); kararYaz({ s, sonuc }); };
-  const kararVer = () => {
-    if (!karar || gidiyor) return;
-    if (karar.sonuc === 'ret' && not.trim() === '') { notHatasiYaz('Ret nedeni zorunlu.'); return; }
-    gidiyorYaz(true);
-    void satirKarari(karar.s, karar.sonuc, not.trim()).then((ok) => { gidiyorYaz(false); if (ok) kararYaz(null); });
+  const [gidiyor, gidiyorYaz] = useState<SatirSonucu | null>(null);
+  const [notHatasi, notHatasiYaz] = useState<string | null>(null);
+  const kararAc = (s: OnayGecmisiSatiri, sonuc: SatirSonucu) => { notYaz(''); notHatasiYaz(null); kararYaz({ s, hal: gorulenHal(s), sonuc }); };
+  // Özet ve kalemler aynı anın verisidir: satır her çizimde canlı listeden bulunur. Karar giderken değişiklik kendi yazımımızdır.
+  const bekleyen = karar === null ? null : tum.find((s) => s.anahtar === karar.s.anahtar && s.durum === 'bekliyor') ?? null;
+  const degisti = gidiyor === null && karar !== null && bekleyen !== null && gorulenHal(bekleyen) !== karar.hal;
+  const kararVer = (sonuc: SatirSonucu) => {
+    if (!karar || !bekleyen || gidiyor !== null || (sonuc === 'onay' && gorulenHal(bekleyen) !== karar.hal)) return;
+    if (sonuc === 'ret' && not.trim() === '') { notHatasiYaz('Ret nedenini Not alanına yazın; gönderen görür.'); return; }
+    notHatasiYaz(null);
+    gidiyorYaz(sonuc);
+    void satirKarari(bekleyen, sonuc, not.trim()).then((ok) => { gidiyorYaz(null); if (ok) kararYaz(null); });
   };
+  // Karar yazılırken talep yerelde ilerler; pencere kapanana dek özet kaybolmasın.
+  const gosterilen = bekleyen ?? (gidiyor === null ? null : karar?.s ?? null);
+  const pencereSatirlari = gosterilen ? kalemlere(gosterilen) : [];
   // Düğmeler onayın görünen ilk kalem satırında: süzme ilk kalemi gizlerse sonraki satıra geçer. Küme, hücreler çizilirken doludur.
   const ilkler = new Set<string>();
   // Talep onayı talebin sayfasında (4665); öteki onaylar merkezin onay ayrıntısında.
@@ -187,21 +282,13 @@ export function TumOnaylar() {
           suzgec: { etiket: 'Durum', secili: durum, sec: (d) => durumYaz(d as 'hepsi' | OnayDurumu), secenekler: [
           { deger: 'hepsi', baslik: `Hepsi ${araliktaki.length}` }, { deger: 'bekliyor', baslik: `Bekliyor ${sayi('bekliyor')}` },
           { deger: 'onaylandi', baslik: `Onaylandı ${sayi('onaylandi')}` }, { deger: 'reddedildi', baslik: `Reddedildi ${sayi('reddedildi')}` }] } }} />
-      <OnayPenceresi acik={karar !== null} baslik={karar ? `${TUR_ADI[karar.s.tur]}: ${karar.sonuc === 'onay' ? 'onayla' : 'reddet'}` : ''}
-        onayMetni={karar?.sonuc === 'ret' ? 'Reddet' : 'Onayla'} tehlikeli={karar?.sonuc === 'ret'} yukleniyor={gidiyor}
-        onayla={kararVer} vazgec={() => { kararYaz(null); }}>
-        {karar && (
-          <div className="sa-onay-pencere">
-            <p className="sa-onay-pencere-ozet"><b>{karar.s.talepNo}</b> {karar.s.baslik}{karar.s.tutar !== null ? `, ${tl(karar.s.tutar) ?? ''}` : ''}</p>
-            {karar.sonuc === 'onay' && kendiSatiri(karar.s) && (
-              <p className="sa-onay-kendi" role="note">{karar.s.tur === 'talep' ? KENDI_TALEBI_METNI : `${KENDI_ONAYI_METNI} ${kararFirmalari(S.requests[karar.s.talepId] ?? { award: null, quotes: [] })}`.trim()}</p>
-            )}
-            <CokSatir etiket={karar.sonuc === 'ret' ? 'Ret nedeni' : 'Not'} required={karar.sonuc === 'ret'} rows={3} value={not}
-              ipucu={karar.sonuc === 'ret' ? 'Gönderen görür.' : 'İsteğe bağlı.'} hata={notHatasi}
-              onChange={(e) => { notYaz(e.target.value); notHatasiYaz(undefined); }} />
-          </div>
-        )}
-      </OnayPenceresi>
+      <KararPenceresi acik={karar !== null} kapat={() => { kararYaz(null); }} baslik={karar ? `${TUR_ADI[karar.s.tur]}: ${karar.s.talepNo.replaceAll('-', '\u2011')}` : ''}
+        aciklama={karar ? ACIKLAMA[karar.s.tur] : ''} konu={karar && <><b>{karar.s.baslik}</b>{karar.s.gonderenAdi ? ` · ${karar.s.gonderenAdi}` : ''}</>}
+        uyari={karar === null || gidiyor !== null ? null : bekleyen === null ? BEKLEMIYOR : degisti ? DEGISTI : kendiSatiri(bekleyen) && onaylaGorunur(bekleyen) ? KENDI_ONAYI_METNI : null}
+        ozet={gosterilen && <OnayOzeti satirlar={pencereOzeti(gosterilen, pencereSatirlari)} />}
+        kalemler={pencereSatirlari.flatMap((x) => (x.k.kalem ? [{ anahtar: x.satir, ad: x.k.kalem.name, miktar: miktar(x.k.kalem) ?? '–', birimFiyat: tl2(x.k.birimTL), tutar: tl2(x.k.tutar), kars: karsHucresi(x.k, true) }] : []))}
+        odak={karar?.sonuc ?? 'onay'} onaylanir={karar !== null && onaylaGorunur(karar.s)} verilir={gosterilen !== null} hazir={!degisti} notEnCok={500}
+        not={not} notYaz={(x) => { notYaz(x); notHatasiYaz(null); }} hata={notHatasi} gidiyor={gidiyor} ver={kararVer} />
     </section>
   );
 }
