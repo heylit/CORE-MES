@@ -7,7 +7,7 @@ import { senaryo } from '../senaryo.ts';
 import type { Cevap } from '../senaryo.ts';
 
 // Y11 (4742, 4862; KURGU T29): aynı emre iki işlem, biri ötekini gerçekten beklerken, iki sırayla. Beklemenin kendisi veritabanından görülür;
-// görülmezse sınanmış sayılmaz. Beklenen: 5xx yok; terminal sayımı ile elle giriş ikisi de yazılır (sıra fark etmez); Bitir ile elle girişte
+// görülmezse sınanmış sayılmaz. Ad gönderme sırasını söyler; hangisinin önce yazdığı ölçülmez. Beklenen: 5xx yok; terminal sayımı ile elle giriş ikisi de yazılır (sıra fark etmez); Bitir ile elle girişte
 // ya giriş önce yazılır ve bitişe katılır ya da reddedilir. Her hâlde işlenmiş parça sayılan kadardır.
 const DENEME = 8;
 type Is = readonly [string, () => Promise<Cevap>];
@@ -17,7 +17,7 @@ const kabul = (c: Cevap): boolean => c.durum === 200 && (alan(c.govde, 'reddedil
 export default senaryo({
   ad: 'hata-ayni-anda',
   roller: ATOLYE_ROLLERI,
-  sonAdim: () => 'Y11: Bitir önce, elle giriş sonra',
+  sonAdim: () => 'Y11: önce Bitir, ardından elle giriş gönderilir',
   kos: (b) => hataKos(b, async (a) => {
     const gozcu = await kilitGozcusuAc();
     if (gozcu === null) { b.denenmedi(DEPO, 'Y11: aynı anda iki işlem', 'Denetçi kullanıcısı yok; bekleme görülemez.'); return; }
@@ -69,8 +69,8 @@ export async function kosul(a: Atolye, gozcu: Pick<KilitGozcusu, 'emirBekleyeni'
     sayilan += c.filter(kabul).length;
     if (!c.every(kabul)) throw new Error(`Biri reddedildi: ${JSON.stringify(c)}`.slice(0, 600));
   };
-  await dene('Y11: sayım önce, elle giriş sonra', () => [say(), elle()], ikisiDe);
-  await dene('Y11: elle giriş önce, sayım sonra', () => [elle(), say()], ikisiDe);
+  await dene('Y11: önce sayım, ardından elle giriş gönderilir', () => [say(), elle()], ikisiDe);
+  await dene('Y11: önce elle giriş, ardından sayım gönderilir', () => [elle(), say()], ikisiDe);
 
   const bitiste = (girisSirasi: number) => async (c: readonly Cevap[]): Promise<void> => {
     if (kabul(c[girisSirasi] as Cevap)) sayilan += 1;
@@ -79,8 +79,8 @@ export async function kosul(a: Atolye, gozcu: Pick<KilitGozcusu, 'emirBekleyeni'
     await a.tamam(OPERATOR, 'bitişi geri al', 'POST', `/api/adimli-emirler/${String(e.id)}/is-emirleri/${String(op.id)}/bitisi-geri-al`);
     await a.baslat(e, op);
   };
-  await dene('Y11: elle giriş önce, Bitir sonra', () => [elle(), bitir()], bitiste(0));
-  await dene('Y11: Bitir önce, elle giriş sonra', () => [bitir(), elle()], bitiste(1));
+  await dene('Y11: önce elle giriş, ardından Bitir gönderilir', () => [elle(), bitir()], bitiste(0));
+  await dene('Y11: önce Bitir, ardından elle giriş gönderilir', () => [bitir(), elle()], bitiste(1));
 }
 
 async function oku(a: Atolye, e: Emir, op: IsEmri): Promise<{ saglam: number | null; islenmis: number; ham: number; eksi: number }> {

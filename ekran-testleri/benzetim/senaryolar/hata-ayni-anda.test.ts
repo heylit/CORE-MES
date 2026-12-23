@@ -26,8 +26,17 @@ describe('Y11: aynı anda iki işlem', () => {
     assert.equal(s.adimlar.filter((x) => x.sonuc === 'denenmedi' && /bekleme görülmedi/.test(x.ileti ?? '')).length, 4);
   });
   it('sunucu hatası, kaybolan giriş ya da iki kez düşen malzeme düşer', async () => {
-    assert.match((await kos(1, { yanit: (c) => (c.yol.endsWith('/elle-hareket') ? reddet(500, 'x') : undefined) })).dusen.join(), /^Y11: sayım önce, elle giriş sonra/);
+    assert.match((await kos(1, { yanit: (c) => (c.yol.endsWith('/elle-hareket') ? reddet(500, 'x') : undefined) })).dusen.join(), /^Y11: önce sayım, ardından elle giriş/);
     assert.match((await kos(1, { bakiye: () => [{ statuId: null, adet: -1 }] })).dusen.join(), /ham 57/);
+  });
+  // Bitir'in yanında elle giriş reddedilebilir; yalnız 5xx olduğu için düşmelidir.
+  it('Bitir ile birlikte giden elle giriş 409 alırsa geçer, 500 alırsa düşer', async () => {
+    const ucuncuden = (durum: number) => {
+      let n = 0;
+      return kos(1, { yanit: (c) => (c.yol.endsWith('/elle-hareket') && (n += 1) > 2 ? reddet(durum, 'x') : undefined) });
+    };
+    assert.deepEqual((await ucuncuden(409)).dusen, []);
+    assert.match((await ucuncuden(500)).dusen.join(), /^Y11: önce elle giriş, ardından Bitir/);
   });
   it('işler verilen sırayla ve öncekinin bitmesi beklenmeden gönderilir', async () => {
     const iz: string[] = [];

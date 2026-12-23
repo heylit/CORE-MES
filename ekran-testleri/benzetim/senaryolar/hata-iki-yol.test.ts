@@ -24,6 +24,14 @@ describe('Y12: aynı iş üç yoldan', () => {
     assert.match((await sahteKos(senaryo, sunucu({ terminal: false }))).dusen.join(), /^nedensiz hurda \(terminal\)/);
     assert.match((await sahteKos(senaryo, sunucu({ elle: false }))).dusen.join(), /^nedensiz hurda \(elle giriş\)/);
   });
+  it('ret başka bir nedenden gelirse düşer', async () => {
+    const baska = (yol: string, c: ReturnType<typeof tamam>) => sahteKos(senaryo, { yuruyen: true, yanit: (i, ...kalan) => {
+      const g = JSON.stringify(i.govde ?? null);
+      return i.yol.endsWith(yol) && ((g.includes('"scrap"') && !g.includes('"reason"')) || g.includes('"hurdaNedeniId":null')) ? c : sunucu().yanit?.(i, ...kalan);
+    } });
+    assert.match((await baska('/counts/ekle', tamam({ eklenen: 0, reddedilen: [{ ileti: 'İş çalışmıyor.' }] }))).dusen.join(), /^nedensiz hurda \(terminal\)/);
+    assert.match((await baska('/elle-hareket', reddet(400, 'Adım başlamadı.'))).dusen.join(), /^nedensiz hurda \(elle giriş\)/);
+  });
   // İkinci yolun istasyonu, açılan üçüncü istasyondur.
   it('elle girişte malzeme bir kez daha düşerse düşer', async () => {
     assert.match((await sahteKos(senaryo, sunucu({ bakiye: () => [{ ist: 2, statuId: null, adet: -1 }] }))).dusen.join(), /^Y12: elle giriş.*ham -1/);
