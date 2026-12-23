@@ -4676,7 +4676,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       await ortam!.sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, miktar, ilk_giris) VALUES ($1, $2, $3, 20, now())", [hm, konum, parti]);
       return { r, ie2, hm };
     };
-    const stok = async (hm: number) => (await ortam!.sahip.sorgu<{ s: string }>("SELECT kalite_durumu || '=' || miktar::float AS s FROM stok_bakiye WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY 1", [hm])).map((x) => x.s).join(' ');
+    const stok = async (hm: number) => (await ortam!.sahip.sorgu<{ s: string }>("SELECT kalite_durumu || '=' || miktar::float AS s FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NOT NULL AND miktar <> 0 ORDER BY 1", [hm])).map((x) => x.s).join(' ');
     const reddet = async (kimlik: string) => {
       const lotKarari = { karar: 'ret', bulunan: { Kritik: 0, Majör: 5, Minör: null }, not: 'çapak', at: 3 };
       for (let n = 0; n < 2; n += 1) {
@@ -4698,10 +4698,40 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const [p1, p2] = [`${ieKimligi(b.ie2)}-p1`, `${ieKimligi(b.ie2)}-p2`];
     await yayinla(p1, p2);
     assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: p1, kind: 'good', delta: 4, machine: b.r.ikinci })).durum, 200);
+    assert.equal((await ekle(operator, 'counts', { cid: cid(), pkgId: p1, kind: 'scrap', delta: 2, reason: hurdaKodu, machine: b.r.ikinci })).durum, 200);
     assert.equal(await reddet(p2), '8');
     assert.equal(await stok(b.hm), 'red=8 serbest=12');
-    assert.equal(await reddet(p1), '8', "12 parçanın 4'ü sayılmıştı");
-    assert.equal(await stok(b.hm), 'red=16 serbest=4');
+    assert.equal(await reddet(p1), '6', "12 parçanın 4'ü sağlam, 2'si hurda sayılmıştı");
+    assert.equal(await stok(b.hm), 'red=14 serbest=6');
+
+    // Yayından sonra emrin adedi düşerse ret, terminalin gösterdiği bugünkü hedef kadardır.
+    const d = await kur();
+    await yayinla(ieKimligi(d.ie2));
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET adet = 15 WHERE id = $1', [d.r.emirId]);
+    assert.equal(await reddet(ieKimligi(d.ie2)), '15');
+    assert.equal(await stok(d.hm), 'red=15 serbest=5');
+
+    // Birinci parçadan 4'ü hatalı ayrılır: o lotta 8 kalır. Plan payı düşmediğinden eksiltilmeseydi ikinci lotun parçası redde geçerdi.
+    const h = await kur();
+    const [ilkAdim] = await isEmriIdleri(h.r.emirId);
+    await yayinla(ieKimligi(ilkAdim!));
+    await terminaldenYaz(ieKimligi(ilkAdim!), h.r.ilk, 'events', { state: 'running' });
+    await terminaldenYaz(ieKimligi(ilkAdim!), h.r.ilk, 'counts', { kind: 'good', delta: 20 });
+    await ilkParcaOnay(h.r.emirId);
+    await terminaldenYaz(ieKimligi(ilkAdim!), h.r.ilk, 'events', { state: 'done' });
+    const [m1, m2] = [(await makinesi(h.ie2)).id, (await ortam!.sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`YML${(sayac += 1)}`, 'Tezgah', h.r.ikinciId]))!.id];
+    await ortam!.sahip.sorgu(
+      `INSERT INTO plan_yerlesim_parcasi (is_emri_id, parca_no, adet, makine_id, baslangic, bitis) VALUES
+       ($1, 1, 12, $2, now() + interval '40 minutes', now() + interval '50 minutes'), ($1, 2, 8, $3, now() + interval '40 minutes', now() + interval '50 minutes')`, [h.ie2, m1, m2]);
+    const [h1, h2] = [`${ieKimligi(h.ie2)}-p1`, `${ieKimligi(h.ie2)}-p2`];
+    await yayinla(h1, h2);
+    await terminaldenYaz(h1, h.r.ikinci, 'events', { state: 'running' });
+    const ayrilan = await istek(yonetici, 'POST', `/uretim-emirleri/${h.r.emirId}/hatali`, { isEmriId: h.ie2, payNo: 1, hurdaNedeniKodu: hurdaKodu, adet: 4, aciklama: null });
+    assert.equal(ayrilan.durum, 200, JSON.stringify(ayrilan.govde));
+    assert.equal(await reddet(h1), '8');
+    assert.equal(await stok(h.hm), 'red=8 serbest=12');
+    assert.equal(await reddet(h2), '8');
+    assert.equal(await stok(h.hm), 'red=16 serbest=4');
   });
 
   // 4367: opun Kalite Merkezi AQL lot kuralı terminalin lot planını ve lot kararını belirler; kuralsız op genel ayarda kalır.

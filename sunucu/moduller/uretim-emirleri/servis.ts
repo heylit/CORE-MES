@@ -2011,6 +2011,23 @@ export async function adimPaylari(db: Db, emirId: number, isEmriId: number): Pro
   return { paylar: cevap };
 }
 
+// 4823: bölünmüş adımın payından kola ayrılmış hatalı adet; payın sahibi payIlerlemesi ile bulunur. Kola ayrılan emrin adedini düşürür, plandaki
+// payı düşürmez: yalnız payların toplamı emrin adedini aştığı kadar sayılır, plan payı sonradan küçülttüyse ikinci kez düşülmez.
+export async function payinKolaAyrilani(db: Db, isEmriId: number, payNo: number): Promise<number> {
+  const paylar = await adiminPaylari(db, isEmriId);
+  const ayrilanlar = paylar.length === 0 ? [] : await sorgular.adimdanKolaAyrilanlar(db, isEmriId);
+  const ie = ayrilanlar.length === 0 ? null : await sorgular.isEmriBul(db, isEmriId);
+  const emir = ie === null ? null : await sorgular.emirBul(db, ie.uretimEmriId);
+  if (emir === null) return 0;
+  const topla = (anahtar: (x: (typeof ayrilanlar)[number]) => number | null): Map<number, number> => {
+    const m = new Map<number, number>();
+    for (const x of ayrilanlar) { const a = anahtar(x); if (a !== null) m.set(a, (m.get(a) ?? 0) + x.adet); }
+    return m;
+  };
+  const pay = payIlerlemesi(paylar, topla((x) => x.kisiId), topla((x) => x.makineId)).find((p) => p.no === payNo)?.sayilan ?? 0;
+  return Math.min(pay, Math.max(0, paylar.reduce((t, p) => t + p.adet, 0) - emir.adet));
+}
+
 // 3749: plan, çalışan bölünmüş adımın pay ilerlemesini buradan okur (kablolama.ts); sayı terminalin pay penceresindekiyle aynıdır (adimPaylari).
 // Bölünmemiş adım ve sahibi belirsiz pay (makinesi de kişisi de yok) gelmez. Yetki denetlemez; çağıran korur.
 export async function payIlerlemeleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { makineId: number | null; kisiId: number | null; sayilan: number }[]>> {

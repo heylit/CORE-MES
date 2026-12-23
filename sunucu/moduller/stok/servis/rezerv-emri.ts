@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { bolunmeAileleri, emirDurumlari, emirlerinBirlesmisKollari } from '../../uretim-emirleri/disari.ts';
+import { bolunmeAileleri, emirDurumlari, emirlerinBirlesmisKollari, hataliKolKokleri } from '../../uretim-emirleri/disari.ts';
 import { binde, bindenMetin, emirsizStatuPaylari, type EmirPayi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { BakiyeHam } from '../sorgular.ts';
@@ -39,17 +39,54 @@ async function emirNetleri(db: Db, malzemeler: readonly number[], emirler: reado
 // 4823: emrin red ve karar bekleyen parçası kullanılabilir stokta sayılmaz; ayrılanından da düşülür, yoksa o ayrılan başka emrin ya da kimsenin
 // parçasını tutar. Kayıtlı ayrılan değişmez: parça sayılınca, reddi kalkınca ya da karantinadan çıkınca sonuç kendiliğinden doğrudur. Statüsüz
 // ayrılan depodaki stoktandır (istasyona verilirken düşer), ona uygulanmaz.
-export async function kullanilabilirRezervler<T extends { malzemeId: number; statuId: number | null; uretimEmriId: number; miktar: string }>(db: Db, rezervler: readonly T[]): Promise<T[]> {
+export interface Rezerv { malzemeId: number; statuId: number | null; uretimEmriId: number; miktar: string }
+const rezervAnahtari = (x: { malzemeId: number; statuId: number | null; uretimEmriId: number }): string => [x.malzemeId, x.statuId, x.uretimEmriId].join(':');
+export async function kullanilabilirRezervler<T extends Rezerv>(db: Db, rezervler: readonly T[]): Promise<T[]> {
   const statulu = rezervler.filter((r) => r.statuId !== null);
   if (statulu.length === 0) return [...rezervler];
-  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], [...new Set(statulu.map((r) => r.uretimEmriId))]);
+  const emirler = [...new Set(statulu.map((r) => r.uretimEmriId))];
+  const kokler = new Map((await hataliKolKokleri(db, emirler)).map((x) => [x.emirId, x.kokEmirId]));
+  const kapali = await sorgular.emirlerinKullanilamayani(db, [...new Set(statulu.map((r) => r.malzemeId))], [...new Set([...emirler, ...kokler.values()])]);
   if (kapali.length === 0) return [...rezervler];
-  const anahtar = (x: { malzemeId: number; statuId: number | null; uretimEmriId: number }): string => [x.malzemeId, x.statuId, x.uretimEmriId].join(':');
-  const m = new Map(kapali.map((x) => [anahtar(x), binde(x.miktar)]));
+  const kapaliAdet = new Map(kapali.map((x) => [rezervAnahtari(x), binde(x.miktar)]));
+  const kalan = new Map(rezervler.map((r) => {
+    const m = binde(r.miktar) - (r.statuId === null ? 0n : kapaliAdet.get(rezervAnahtari(r)) ?? 0n);
+    return [r, m > 0n ? m : 0n] as const;
+  }));
+  await hataliKollariDus(db, statulu, kalan, kokler, kapaliAdet);
   return rezervler.flatMap((r) => {
-    const kalan = binde(r.miktar) - (m.get(anahtar(r)) ?? 0n);
-    return kalan > 0n ? [{ ...r, miktar: bindenMetin(kalan) }] : [];
+    const m = kalan.get(r)!;
+    return m > 0n ? [{ ...r, miktar: bindenMetin(m) }] : [];
   });
+}
+// Hatalı ayrılan parçanın ayrılanı kola geçer, stoktaki hareketi ana emirde kalır. Reddedilmiş lottan ayrılan parça karar beklerken ana emrin
+// kullanılamayanı kendi ayrılanını aşar: o zaman kolların ayrılanı, ailenin serbestteki parçası kadar sayılır.
+async function hataliKollariDus<T extends Rezerv>(
+  db: Db, rezervler: readonly T[], kalan: Map<T, bigint>, kokler: ReadonlyMap<number, number>, kapali: ReadonlyMap<string, bigint>,
+): Promise<void> {
+  const kayitli = new Map(rezervler.map((r) => [rezervAnahtari(r), binde(r.miktar)]));
+  const gruplar = new Map<string, { malzemeId: number; statuId: number | null; kok: number; kollar: T[] }>();
+  for (const r of rezervler) {
+    const kok = kokler.get(r.uretimEmriId);
+    if (kok === undefined) continue;
+    const a = rezervAnahtari({ ...r, uretimEmriId: kok });
+    if ((kapali.get(a) ?? 0n) <= (kayitli.get(a) ?? 0n)) continue;
+    const g = gruplar.get(a) ?? { malzemeId: r.malzemeId, statuId: r.statuId, kok, kollar: [] };
+    g.kollar.push(r);
+    gruplar.set(a, g);
+  }
+  for (const g of gruplar.values()) {
+    const aile = [g.kok, ...g.kollar.map((r) => r.uretimEmriId)];
+    const birlesmis = [...(await emirlerinBirlesmisKollari(db, aile)).values()].flat();
+    const serbest = (await sorgular.emirlerinSatirNetleri(db, [g.malzemeId], [...new Set([...aile, ...birlesmis])])).filter((x) => x.statuId === g.statuId).reduce((t, x) => t + binde(x.net), 0n);
+    let duran = serbest > 0n ? serbest : 0n;
+    for (const r of g.kollar) {
+      const m = kalan.get(r)!;
+      const sayilan = m < duran ? m : duran;
+      kalan.set(r, sayilan);
+      duran -= sayilan;
+    }
+  }
 }
 // 4481 D2: partisinin emri olmayan statülü satır açık emirlerin rezervi kadar o emirlerin satırlarına bölünür; payın dağılımı bütün
 // konumlardaki emirsiz satırlar üzerindendir (emirsizStatuPaylari). Kalan emirsiz kalır (rota dışı). Statüsüz ya da kalitesi serbest

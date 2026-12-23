@@ -222,6 +222,21 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     assert.equal(g.durum, 200, JSON.stringify(g.govde));
   };
 
+  // Kolun rework ve tekrar adımları (tekrar 0: başlar, sayılmaz); ikisi de kalite istasyonunun ikinci makinesinde.
+  const reworkSay = async (e: Emir, kolId: number, adet: number, tekrar = adet): Promise<void> => {
+    const [y, kol] = [await kisi('yonetici'), { ...e, id: kolId }];
+    const makine = await ekle('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`LRW${String(kolId)}`, 'Tezgah', e.kal.id]);
+    for (const a of await o().vt.sorgu<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [kolId])) {
+      await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: makine }));
+    }
+    await basla(kol);
+    await say(kol, adet);
+    await bitir(kol);
+    await basla(kol);
+    if (tekrar > 0) await say(kol, tekrar);
+  };
+  const reworkBitir = async (e: Emir, kolId: number, adet: number): Promise<void> => { await reworkSay(e, kolId, adet); await bitir({ ...e, id: kolId }); };
+
   test('başka emrin parçası serbest kalır, kendi emriyle gönderilir ve sayılır', async () => {
     for (const ayni of [true, false]) {
       const [a, b] = await ikiEmir(ayni);
@@ -292,6 +307,15 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
     await say(e, 4);
     assert.equal(await ret(e, 10), '10');
     assert.equal(await satirlar(e.kal), 'hm/10/red=6 hm/20/red=4');
+    // Hurdası sayılmış parça stoktan çıkmıştır: 10'luk lottan 4 sağlam ve 4 girdi redde geçer, öteki lotun 10 parçası kalır.
+    hm = await kart('hammadde');
+    const h = await emir(20);
+    await basla(h);
+    await say(h, 4);
+    const [k, hurdaNedeniId] = [await kisi('operator'), await ekle("SELECT id FROM hurda_nedeni WHERE kod = 'LR-HN'", [])];
+    await o().vt.tx((db) => emirSayim(db, k, h.id, sayimGovdesi.parse({ tur: 'hurda', adet: 2, hurdaNedeniId }), { ilkParca: 'gerekmez' }));
+    assert.equal(await ret(h, 10), '8');
+    assert.equal(await satirlar(h.kal), 'hm/10/red=4 hm/10/serbest=10 hm/20/red=4');
     // Bölünmüş işte iki lot aynı adımdadır: birincinin 4'ü sayılmış, ikincinin sayılanı yoktur.
     for (const [sayilan, beklenen] of [[4, 'hm/10/red=6 hm/10/serbest=10 hm/20/red=4'], [0, 'hm/10/red=10 hm/10/serbest=6 hm/20/serbest=4']] as const) {
       hm = await kart('hammadde');
@@ -390,13 +414,14 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
       const e = await emir(10, son ? { son } : {});
       await basla(e);
       let kayit = onceAyrildi ? await hatali(e, 4) : 0;
-      assert.equal(await ret(e, 10), '10');
+      // Karar bekleyen parça lot kararına girmez: kararı kendisinindir.
+      assert.equal(await ret(e, 10), onceAyrildi ? '6' : '10');
       if (!onceAyrildi) kayit = await hatali(e, 4);
       assert.equal((await karar(kayit, k)).uyari ?? null, null);
       const cikti = son ? 'urun/-' : 'hm/20';
       const [red, verilen] = [`${cikti}/red=6`, kalite === null ? '' : ` ${cikti}/${kalite}=4`];
       const kalkan = await o().vt.sorgu<{ k: string; m: number }>('SELECT hedef_kalite_durumu AS k, miktar::float AS m FROM stok_hareketi WHERE malzeme_id = $1 AND aciklama LIKE $2', [hm, `${LOT_REDDI_KALKTI}%`]);
-      assert.deepEqual(kalkan, kalite === null ? [] : [{ k: kalite, m: 4 }]);
+      assert.deepEqual(kalkan, kalite === null || onceAyrildi ? [] : [{ k: kalite, m: 4 }]);
       assert.equal(await satirlar(e.kal), `hm/10/red=6${verilen}`, `${k}, son ${String(son)}, önce ayrıldı ${String(onceAyrildi)}`);
       await say(e, 6);
       assert.equal(await satirlar(e.kal), `${red}${verilen}`);
@@ -430,13 +455,162 @@ describe('stok: kalite istasyonunun lot reddi (gerçek PostgreSQL)', { timeout: 
       assert.equal(await satirlar(e.kal), 'hm/10/red=6 hm/10/serbest=4');
       await say(e, 6);
       await bitir(e);
-      const y = await kisi('yonetici');
-      for (const a of await o().vt.sorgu<{ id: number }>("SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND durum = 'bekliyor'", [kol.id])) {
-        await o().vt.tx((db) => isEmriKaynagiYaz(db, y, a.id, { tur: 'makine', id: e.kal.makine }));
-      }
-      for (let n = 0; n < 2; n += 1) { await basla(kol); await say(kol, 4); await bitir(kol); }
+      await reworkBitir(e, kol.id, 4);
       assert.equal(await satirlar(e.kal), son ? 'urun/-/red=6 urun/-/serbest=4' : 'hm/20/red=6 hm/20/serbest=4');
     }
+  });
+
+  test('hatalı ayrılmış parçaya lot kararı dokunmaz: karar beklerken ve reworkte; başka emir gönderir, rework sağlam biter', async () => {
+    for (const reworkte of [true, false]) for (const adet of [10, 6]) {
+      hm = await kart('hammadde');
+      const x = await emir(10);
+      const z = await emir(3);
+      await basla(x);
+      const kayit = await hatali(x, 4);
+      let kol = reworkte ? (await karar(kayit, 'rework')).kayit.hedefEmir.id : 0;
+      assert.equal(await ret(x, adet), '6', `reworkte ${String(reworkte)}, ret ${String(adet)}`);
+      assert.equal(await satirlar(x.kal), 'hm/10/red=6 hm/10/serbest=4');
+      assert.equal((await gonder(z, 4, x.kal, depo, { partiId: x.parti })).durum, 400, 'kolun 4 parçası başkasına açılmaz');
+      await gider(z, 3);
+      if (!reworkte) kol = (await karar(kayit, 'rework')).kayit.hedefEmir.id;
+      await say(x, 6);
+      await bitir(x);
+      await reworkBitir(x, kol, 4);
+      assert.equal(await satirlar(x.kal), 'hm/20/red=6 hm/20/serbest=4');
+    }
+  });
+
+  test('bölünmüş işte iki lot: rework payı ayrı durur, öteki lotun parçası red olmaz; kolun aldığı parça ikinci kez ayrılmaz', async () => {
+    // Birinci lot 10 (4'ü reworkte, kalanı 6), ikinci lot 10. Çağıran birinci lot için 6 verir.
+    hm = await kart('hammadde');
+    const x = await emir(20);
+    await basla(x);
+    await karar(await hatali(x, 4), 'rework');
+    assert.equal(await ret(x, 6), '6');
+    assert.equal(await satirlar(x.kal), 'hm/10/red=6 hm/10/serbest=14');
+    assert.equal(await ret(x, 10), '10', 'ikinci lotun tamamı redde geçer');
+    assert.equal(await satirlar(x.kal), 'hm/10/red=16 hm/10/serbest=4');
+    // Rework bitip kol kendi 4 parçasını aldıktan sonra ret: kalan 6'nın hepsi emrindir.
+    hm = await kart('hammadde');
+    const y = await emir(10);
+    await basla(y);
+    const kol = (await karar(await hatali(y, 4), 'rework')).kayit.hedefEmir.id;
+    await reworkSay(y, kol, 4);
+    assert.equal(await satirlar(y.kal), 'hm/10/serbest=6 hm/20/serbest=4');
+    assert.equal(await ret(y, 10), '6');
+    assert.equal(await satirlar(y.kal), 'hm/10/red=6 hm/20/serbest=4');
+    // Kol üste katıldıktan sonra da öyledir.
+    hm = await kart('hammadde');
+    const k = await emir(10);
+    await basla(k);
+    await reworkBitir(k, (await karar(await hatali(k, 4), 'rework')).kayit.hedefEmir.id, 4);
+    assert.equal(await ret(k, 10), '6');
+    // Rework kolunda biri yine hatalı çıkar: kolun kolunun aldığı da sayılır.
+    hm = await kart('hammadde');
+    const z = await emir(10);
+    await basla(z);
+    const w = { ...z, id: (await karar(await hatali(z, 4), 'rework')).kayit.hedefEmir.id };
+    await reworkSay(z, w.id, 4, 0);
+    const w2 = (await karar(await hatali(w, 1), 'rework')).kayit.hedefEmir.id;
+    await say(w, 3);
+    await reworkSay(z, w2, 1);
+    assert.equal(await satirlar(z.kal), 'hm/10/serbest=6 hm/20/serbest=4');
+    assert.equal(await ret(z, 10), '6');
+  });
+
+  test('lot reddinden sonra ayrılıp karar bekleyen parça zaten reddedir: öteki lotun reddi eksik kalmaz', async () => {
+    hm = await kart('hammadde');
+    const x = await emir(20);
+    await basla(x);
+    assert.equal(await ret(x, 10), '10');
+    const [birinci, ikinci] = [await hatali(x, 3), await hatali(x, 4)];
+    assert.equal(await ret(x, 10), '10');
+    assert.equal(await satirlar(x.kal), 'hm/10/red=20');
+    await karar(birinci, 'rework');
+    await karar(ikinci, 'rework');
+    assert.equal(await satirlar(x.kal), 'hm/10/red=13 hm/10/serbest=7');
+    // Ayrıldıktan sonraki ret ise ayrılana dokunmamıştır; sonradan ayrılan 2 parça retten gelir.
+    hm = await kart('hammadde');
+    const y = await emir(20);
+    await basla(y);
+    await hatali(y, 4);
+    assert.equal(await ret(y, 6), '6');
+    await hatali(y, 2);
+    assert.equal(await ret(y, 20), '10');
+    assert.equal(await satirlar(y.kal), 'hm/10/red=16 hm/10/serbest=4');
+    // Red 4 parça iki bekleyen kayda ayrı ayrı sayılmaz: 6 ayrılanın 2'si serbesttir ve korunur.
+    hm = await kart('hammadde');
+    const z = await emir(20);
+    await basla(z);
+    assert.equal(await ret(z, 4), '4');
+    await hatali(z, 3);
+    await hatali(z, 3);
+    assert.equal(await ret(z, 20), '14');
+    assert.equal(await satirlar(z.kal), 'hm/10/red=18 hm/10/serbest=2');
+    // Reddi kalkmış parça red sayılmaz: reworke giden için de, karar bekleyen öteki kayıt için de.
+    hm = await kart('hammadde');
+    const w = await emir(20);
+    await basla(w);
+    assert.equal(await ret(w, 10), '10');
+    await karar(await hatali(w, 4), 'rework');
+    assert.equal(await ret(w, 20), '10');
+    assert.equal(await satirlar(w.kal), 'hm/10/red=16 hm/10/serbest=4');
+    hm = await kart('hammadde');
+    const v = await emir(20);
+    await basla(v);
+    assert.equal(await ret(v, 6), '6');
+    const v1 = await hatali(v, 3);
+    await hatali(v, 4);
+    await karar(v1, 'rework');
+    assert.equal(await ret(v, 20), '13');
+    assert.equal(await satirlar(v.kal), 'hm/10/red=16 hm/10/serbest=4');
+  });
+
+  test('reddedilen lottan ayrılan parça karar beklerken kolun ayrılanı başka emrin parçasını tutmaz', async () => {
+    for (const [adet, reddedilen] of [[10, 10], [10, 8], [20, 10]] as const) {
+      hm = await kart('hammadde');
+      const x = await emir(adet);
+      const z = await emir(3);
+      await basla(x);
+      assert.equal(await ret(x, reddedilen), String(reddedilen));
+      const kayit = await hatali(x, 4);
+      assert.equal((await gonder(z, 4, x.kal, depo, adet > reddedilen ? { partiId: x.parti } : {})).durum, 400, 'yalnız kendi parçası açılır');
+      await gider(z, 3);
+      await karar(kayit, 'rework');
+      if (adet > reddedilen) await gider(x, adet - reddedilen);
+      assert.equal((await gonder(x, 5, x.kal, depo)).durum, 400, 'kolun parçası ana emre açılmaz');
+    }
+  });
+
+  test('ana emrin ayrılanı bitse ya da kaldırılsa da: kolun red parçası başkasını tutmaz, serbest parçası başkasına açılmaz', async () => {
+    // Ana emir kendi 6 red parçasını sayar; kalan 4 red kolundur.
+    hm = await kart('hammadde');
+    const x = await emir(10);
+    const z = await emir(3);
+    await basla(x);
+    assert.equal(await ret(x, 10), '10');
+    await hatali(x, 4);
+    await say(x, 6);
+    await gider(z, 3);
+    // Kolun 4 parçası ret öncesi ayrılmıştır, serbesttir.
+    hm = await kart('hammadde');
+    const y = await emir(10);
+    const w = await emir(3);
+    await basla(y);
+    await hatali(y, 4);
+    assert.equal(await ret(y, 10), '6');
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [y.id]);
+    assert.equal((await gonder(w, 4, y.kal, depo, { partiId: y.parti })).durum, 400);
+    await gider(w, 3);
+  });
+
+  test('adımın bütünü hatalıysa kol açılmaz: reworkteki parça red olmaz', async () => {
+    hm = await kart('hammadde');
+    const x = await emir(10);
+    await basla(x);
+    await karar(await hatali(x, 10), 'rework');
+    assert.equal(await ret(x, 10), '0');
+    assert.equal(await satirlar(x.kal), 'hm/10/serbest=10');
   });
 
   test('başka nedenle red parça ve açık uygunsuzluğu olan lot kararla kalkmaz', async () => {

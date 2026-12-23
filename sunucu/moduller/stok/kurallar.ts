@@ -1709,6 +1709,16 @@ export function lotReddiDagit<S extends { malzemeId: number; statuId: number | n
     return { yer, alinan };
   });
 }
+// Lot reddinin dokunmadığı miktar satırlardan düşülür: en eski satırdan, kol da parçasını önce oradan alır.
+export function lotReddindenDus<S extends { malzemeId: number; statuId: number | null; miktar: string }>(satirlar: readonly S[], dokunulmaz: readonly LotReddiYeri[]): S[] {
+  const dusulen = new Map<S, bigint>();
+  const anahtarli = satirlar.map((s) => ({ ...s, satir: s }));
+  for (const x of lotReddiDagit(dokunulmaz, anahtarli).flatMap((p) => p.alinan)) dusulen.set(x.satir, (dusulen.get(x.satir) ?? 0n) + x.alinan);
+  return satirlar.flatMap((s) => {
+    const kalan = binde(s.miktar) - (dusulen.get(s) ?? 0n);
+    return kalan > 0n ? [{ ...s, miktar: bindenMetin(kalan) }] : [];
+  });
+}
 // Redde geçen parça adedi: sayılmış çıktı (ilk `cikti` yer) ile girdinin toplamı. Birleştirmede birden çok girdi aynı parçanındır: en çoğu sayılır.
 export function lotReddiAdedi(plan: readonly { yer: LotReddiYeri; alinan: readonly { alinan: bigint }[] }[], cikti: number): bigint {
   const adetler = plan.map(({ yer, alinan }) => {

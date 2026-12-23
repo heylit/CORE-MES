@@ -527,7 +527,7 @@ export async function karantinaKarari(db: Db, g: KarantinaKarariIstegi): Promise
   const redKalkar = async (): Promise<void> => {
     if (uyari !== undefined) return;
     uyari = hedef === undefined || g.parcaninAdimi === undefined ? null
-      : await lotReddiniKaldir(db, { uretimEmriId: g.uretimEmriId, ...g.parcaninAdimi, kisiId: g.kisiId, adet: g.adet, hedef });
+      : await lotReddiniKaldir(db, { uretimEmriId: g.uretimEmriId, ...g.parcaninAdimi, kisiId: g.kisiId, hataliKaydiId: g.hataliKaydiId, hedef });
   };
   const r = await karantinaLotuKarari(db, g, redKalkar);
   await redKalkar();

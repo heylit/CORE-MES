@@ -27,6 +27,20 @@ export const konumdakiEmirSerbesti = (
          LEFT JOIN n ON n.malzeme = b.malzeme_id AND n.parti IS NOT DISTINCT FROM b.parti_id AND n.statu IS NOT DISTINCT FROM b.statu_id
         WHERE b.konum_id = $2 AND b.malzeme_id = ANY($1::int[]) AND b.kalite_durumu = 'serbest' AND b.miktar > 0
           AND (p.uretim_emri_id IS NULL OR p.uretim_emri_id = ANY($3::int[]))) x WHERE x.m > 0 ORDER BY x.ilk_giris, x.id`, [malzemeIdler, konumId, emirler, aile.map((a) => a.emirId), aile.map((a) => a.birimId)]);
+// Emirlerin konumda verilen andan önce lot reddiyle red olmuş, bugüne kadar kalkmamış parçası; malzeme ve statü başına.
+export interface StatuMiktari { malzemeId: number; statuId: number | null; miktar: string }
+export const lotReddiNetleri = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[], once: string): Promise<StatuMiktari[]> =>
+  db.sorgu(
+    `SELECT h.malzeme_id AS "malzemeId", h.hedef_statu_id AS "statuId", sum(CASE WHEN h.hedef_kalite_durumu = 'red' THEN h.miktar ELSE -h.miktar END)::text AS miktar
+       FROM stok_hareketi h
+      WHERE h.malzeme_id = ANY($1::int[]) AND h.hedef_konum_id = $2 AND h.kaynak_konum_id = $2 AND h.uretim_emri_id = ANY($3::int[]) AND h.aciklama LIKE '${LOT_REDDI}%'
+        AND (h.zaman < $4::timestamptz OR h.hedef_kalite_durumu <> 'red') GROUP BY 1, 2`, [malzemeIdler, konumId, emirler, once]);
+// Emirlerin konumdan kendi hareketleriyle aldığı (sarf, gönderim, kendi lotuna devir) malzeme ve statü başına.
+export const kollarinAldigi = (db: Db, konumId: number, malzemeIdler: readonly number[], emirler: readonly number[]): Promise<StatuMiktari[]> =>
+  db.sorgu(
+    `SELECT n.malzeme AS "malzemeId", n.statu AS "statuId", sum(-n.m)::text AS miktar FROM (
+       SELECT a.malzeme, a.statu, sum(a.m) AS m FROM (${EMIRLI_AKIS_SQL}) a
+        WHERE a.konum = $2 AND a.emir = ANY($3::int[]) GROUP BY a.emir, a.malzeme, a.parti, a.statu, a.kalite HAVING sum(a.m) < 0) n GROUP BY 1, 2`, [malzemeIdler, konumId, emirler]);
 // Emirlerin bir konumda lot reddiyle red olmuş ve hâlâ orada red duran parçası, malzeme, parti ve statü başına (en eski giriş önce). Reddin kalkan
 // kısmı düşülür. Satıra başka nedenle red giren miktar (NCR, ilk parça reddi, red olarak taşınan) ayırt edilemediğinden red kalır: satırdan önce
 // o düşülür.
