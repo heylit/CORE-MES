@@ -33,7 +33,7 @@ import { fasonAdetleri, fasonFirmaHatasi, fasonSatiriHatalari, type FasonFirmaSe
 import { FasonFirmaAlani } from './FasonFirmaAlani.tsx';
 import { StokDuzeltMenusu } from './UretimAkisiStokDuzelt.tsx';
 import {
-  BOS_TASLAK, adimBasligi, duzeltmeAdayi, emirSecenekBasligi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
+  BOS_TASLAK, adimBasligi, duzeltmeAdayi, emirSecenekBasligi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, yazilanEmir,
   type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
 import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
@@ -58,8 +58,9 @@ interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; e
 // hizmet: işin birden çok açık hizmet sipariş satırı varsa seçilen.
 // firma (4668 D1): firması seçilmemiş adımda satırda seçilen firma; undefined iken siparişin kayıtlı tedarikçisi öneri olarak gelir.
 interface FasonDurumu { gidisKimligi: string; donusKimligi: string; gidisYazildi: boolean; hizmet: string; firma?: FasonFirmaSecimi | null }
+// emirYazisi (4809): Emir hücresine yazılmış ama girilebilir emirlerde karşılığı olmayan metin; hücrede durur, d.emir boş kalır.
 interface Taslak {
-  anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null; fason?: FasonDurumu;
+  anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null; fason?: FasonDurumu; emirYazisi?: string;
 }
 const yeniFasonDurumu = (): FasonDurumu => ({ gidisKimligi: yeniIstekKimligi(), donusKimligi: yeniIstekKimligi(), gidisYazildi: false, hizmet: '' });
 const TASLAK_ONEKI = 'taslak-';
@@ -258,7 +259,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: makineBasligi(m) }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
     // 4394: emir yazarak aranır (emir no ya da parça adı, tarayıcının öneri listesiyle); uzun listede açılır liste yavaştı. Başlıkta adet de var (4561).
-    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: emirSecenekBasligi(e) })) },
+    // 4809: değer başlığın kendisidir: iç kimlik olsaydı yazılan numara, kimliği aynı rakam olan başka emre eşlenirdi.
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: emirSecenekBasligi(e), baslik: emirSecenekBasligi(e) })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
     { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
     // 4560: yalnız fason satırında yazılır (fasona giden); sütun fason taslağı varken görünür.
@@ -296,9 +298,43 @@ export function UretimAkisi({ ara }: { ara: string }) {
       return h;
     }
     if (sayilmaz(t)) return {};
-    if (t.duzelt === undefined) return taslakHatalari(t.d, simdi);
+    if (t.duzelt === undefined) {
+      const h = taslakHatalari(t.d, simdi);
+      // Seçiliyken listeden düşen emir de (kapandı) nedeniyle yazar.
+      const yok = t.emirYazisi !== undefined || (t.d.emir !== '' && emirBul(t.d.emir) === undefined);
+      return !yok || sec === undefined ? h : { ...h, emir: 'Listede yok; listeden seçin' };
+    }
     const h = duzeltmeHatalari(t.d[t.duzelt.tur], t.d.aciklama, t.duzelt.etkin);
     return { ...(h.adet === undefined ? {} : { [t.duzelt.tur]: h.adet }), ...(h.aciklama === undefined ? {} : { aciklama: h.aciklama }) };
+  };
+  const hucreyiYaz = (t: Taslak, a: GirisAlani, yazilan: string): Taslak => {
+    const emir = a === 'emir' ? yazilanEmir(yazilan, sec?.emirler ?? []) : undefined;
+    const v = a !== 'emir' ? yazilan : emir === undefined ? '' : String(emir.id);
+    const d = { ...t.d, [a]: v };
+    if (a === 'emir') { d.adim = ''; d.makine = ''; }
+    // Aynı başlıklı adım başka emirde de varsa seçim satırın emrine çevrilir.
+    if (a === 'adim' && v !== '' && !adimSecenekleri(d.emir).some((x) => x.deger === v)) {
+      const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
+      d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
+    }
+    // Tek adımlı emirde adım kendiliğinden seçilir (4270).
+    if (a === 'emir' && v !== '' && adimSecenekleri(v).length === 1) d.adim = adimSecenekleri(v)[0]!.deger;
+    // Adım değişince elle seçilen makine bırakılır; boş makine adımın atanmış makinesidir (sunucu da öyle seçer).
+    if (a === 'adim' || a === 'emir') d.makine = '';
+    // Üreten adımın listesinde değilse bırakılır; listede tek kişi varsa o seçilir (4270).
+    if (a === 'adim' || a === 'emir') {
+      const adaylar = uretenSecenekleri(d.emir, d.adim);
+      if (!adaylar.some((x) => x.deger === d.ureten)) d.ureten = '';
+      if (d.ureten === '' && d.adim !== '' && adaylar.length === 1) d.ureten = adaylar[0]!.deger;
+    }
+    if (a === 'makine' && v !== '' && !makineSecenekleri(d.emir, d.adim).some((x) => x.deger === v)) {
+      const baslik = tumMakineler.find((x) => x.deger === v)?.baslik ?? v;
+      d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
+    }
+    if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
+    const { emirYazisi, ...kalan } = t;
+    const yazi = a !== 'emir' ? emirYazisi : emir === undefined && yazilan.trim() !== '' ? yazilan : undefined;
+    return { ...kalan, ...(yazi === undefined ? {} : { emirYazisi: yazi }), d, sunucu: null, engeller: null, kimlik: yeniIstekKimligi() };
   };
   const duzen = useHucreDuzeni<UretimAkisiSatiri>({
     satirlar: taslakSatirlari, sutunlar: duzenSutunlari, satirAnahtari: (r) => r.id, yazabilir: !kaydediliyor,
@@ -319,38 +355,18 @@ export function UretimAkisi({ ara }: { ara: string }) {
     oku: (r, a) => {
       const d = taslakBul(r.id)?.d;
       if (d === undefined) return '';
+      if (a === 'emir') { const e = emirBul(d.emir); return e === undefined ? taslakBul(r.id)?.emirYazisi ?? '' : emirSecenekBasligi(e); }
       if (a === 'makine' && d.makine === '') return String(adimBul(d.emir, d.adim)?.makineId ?? '');
       return d[a as GirisAlani];
     },
-    yaz: (k, a, v) => {
-      setTaslaklar((l) => l.map((t) => {
-        if (t.anahtar !== k) return t;
-        const d = { ...t.d, [a]: v };
-        if (a === 'emir') { d.adim = ''; d.makine = ''; }
-        // Aynı başlıklı adım başka emirde de varsa seçim satırın emrine çevrilir.
-        if (a === 'adim' && v !== '' && !adimSecenekleri(d.emir).some((x) => x.deger === v)) {
-          const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
-          d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
-        }
-        // Tek adımlı emirde adım kendiliğinden seçilir (4270).
-        if (a === 'emir' && v !== '' && adimSecenekleri(v).length === 1) d.adim = adimSecenekleri(v)[0]!.deger;
-        // Adım değişince elle seçilen makine bırakılır; boş makine adımın atanmış makinesidir (sunucu da öyle seçer).
-        if (a === 'adim' || a === 'emir') d.makine = '';
-        // Üreten adımın listesinde değilse bırakılır; listede tek kişi varsa o seçilir (4270).
-        if (a === 'adim' || a === 'emir') {
-          const adaylar = uretenSecenekleri(d.emir, d.adim);
-          if (!adaylar.some((x) => x.deger === d.ureten)) d.ureten = '';
-          if (d.ureten === '' && d.adim !== '' && adaylar.length === 1) d.ureten = adaylar[0]!.deger;
-        }
-        if (a === 'makine' && v !== '' && !makineSecenekleri(d.emir, d.adim).some((x) => x.deger === v)) {
-          const baslik = tumMakineler.find((x) => x.deger === v)?.baslik ?? v;
-          d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
-        }
-        if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
-        return { ...t, d, sunucu: null, engeller: null, kimlik: yeniIstekKimligi() };
-      }));
-    },
+    yaz: (k, a, v) => { setTaslaklar((l) => l.map((t) => (t.anahtar === k ? hucreyiYaz(t, a as GirisAlani, v) : t))); },
   });
+  // Emir listesi okunmadan yazılan numara, liste gelince bağlanır.
+  useEffect(() => {
+    if (sec === undefined) return;
+    setTaslaklar((l) => (l.some((t) => t.emirYazisi !== undefined && yazilanEmir(t.emirYazisi, sec.emirler) !== undefined)
+      ? l.map((t) => (t.emirYazisi === undefined || yazilanEmir(t.emirYazisi, sec.emirler) === undefined ? t : hucreyiYaz(t, 'emir', t.emirYazisi))) : l));
+  }, [sec]);
   useEffect(() => {
     if (acilacak === null) return;
     duzen.ac(acilacak.anahtar, acilacak.sutun);
