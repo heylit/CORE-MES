@@ -608,6 +608,14 @@ export function kararBekleyenUygunsuzluklar(kayitlar: readonly BelgeKaydi[]): { 
     return [{ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik, tarih: tarih.slice(0, 10) }];
   });
 }
+// Yukarıdaki iki listenin tarih yazılmadığı için dışarıda bıraktığı açık kayıtlar (4881): denetim eksikleri "hepsi süresinde" demesin.
+export function tarihsizAcikKayitlar(dofler: readonly BelgeKaydi[], ncrler: readonly BelgeKaydi[]): Record<'dofler' | 'ncrler', { kimlik: string; no: string }[]> {
+  const ad = (k: BelgeKaydi) => ({ kimlik: k.kimlik, no: metin(k.govde.no) || k.kimlik });
+  return {
+    dofler: dofler.filter((k) => izlenir(DOF_KOLEKSIYONU, k) && !GUN_BICIMI.test(metin(k.govde.termin))).map(ad),
+    ncrler: ncrler.filter((k) => izlenir(UYGUNSUZLUK_KOLEKSIYONU, k) && MRB_KARARSIZ.includes(k.govde.mrb) && !GUN_BICIMI.test(metin(k.govde.tarih))).map(ad),
+  };
+}
 
 // 236 a: tedarikçi kaydının `firmaId` alanı Müşteri-Tedarikçi firmasının kimliğidir. Yok ya da boşsa null (eski kayıt); öteki
 // her değer (metin, sıfır, kesir) geçersizdir.
