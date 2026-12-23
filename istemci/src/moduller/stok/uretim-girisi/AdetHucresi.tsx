@@ -19,13 +19,15 @@ export function AdetHucresi({ etiket, deger, taslak, azalmaz, yaz }: { etiket: s
     hamYaz(r === '' || asagi ? r : null);
     yaz(r === '' || asagi ? null : Number(r));
   };
+  // "30" yerine "45" yazılırken ilk basamakta neden çıkıp kaybolmasın: yazı eski sayının basamağına ulaşınca ya da hücreden çıkınca görünür.
+  const nedenGorunur = indi && (ham === null || ham.length >= String(deger ?? 0).length);
   return (
     <span className="ug-adet" data-degisti={taslak === undefined ? undefined : ''}>
-      <input aria-label={etiket} inputMode="numeric" autoComplete="off" maxLength={EN_COK_HANE} placeholder="—" value={ham ?? String(taslak?.yeni ?? deger ?? '')} aria-invalid={indi && ham !== null ? true : undefined}
+      <input aria-label={etiket} inputMode="numeric" autoComplete="off" maxLength={EN_COK_HANE} placeholder="—" value={ham ?? String(taslak?.yeni ?? deger ?? '')} aria-invalid={nedenGorunur && ham !== null ? true : undefined}
         onClick={(o) => { o.stopPropagation(); }} onFocus={(o) => { o.target.select(); }} onBlur={() => { hamYaz(null); }}
         onChange={(o) => { o.target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); yazildi(o.target.value.replace(/\D/g, '')); }}
         onKeyDown={(o) => { o.stopPropagation(); if (o.key === 'Escape') { hamYaz(null); indiYaz(false); yaz(null); } }} />
-      {indi && <small role="status">{azalmaz}</small>}
+      {nedenGorunur && <small role="status">{azalmaz}</small>}
       {!indi && taslak !== undefined && (
         <small>{eskisi(taslak)}, {isaretli(farki(taslak))}</small>
       )}

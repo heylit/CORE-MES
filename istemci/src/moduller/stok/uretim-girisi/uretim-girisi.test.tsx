@@ -350,9 +350,12 @@ describe('4770 D2 doğru toplamı yazma', () => {
     acEkran(<UretimGirisi ara="" />);
     await yaz(FASON('dönen'), '4');
     const donen = await kutu(FASON('dönen'));
-    expect([donen.value, donen.getAttribute('aria-invalid'), hucre(donen.closest('tr')!, 'saglam'), sayac()]).toEqual(['4', 'true', 'Dönen azaltılamaz.', null]);
+    const hal = () => [donen.value, donen.getAttribute('aria-invalid'), hucre(donen.closest('tr')!, 'saglam'), sayac()];
+    expect(hal(), 'daha uzun sayının ilk basamağı olabilir').toEqual(['4', null, '', null]);
     fireEvent.blur(donen);
-    expect([donen.value, donen.getAttribute('aria-invalid'), sayac()]).toEqual(['10', null, null]);
+    expect(hal()).toEqual(['10', null, 'Dönen azaltılamaz.', null]);
+    await yaz(FASON('dönen'), '09');
+    expect(hal()).toEqual(['09', 'true', 'Dönen azaltılamaz.', null]);
     await yaz(FASON('dönen'), '25');
     await yaz(FASON('hasarlı dönen'), '1');
     await yaz(FASON('giden'), '30');
