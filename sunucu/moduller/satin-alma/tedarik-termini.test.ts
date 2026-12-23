@@ -12,8 +12,9 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { tedarikIhtiyaclariniYaz, tedarikTerminleri } from './disari.ts';
+import { planIhtiyaciCozucusu, tedarikIhtiyaclariniYaz, tedarikTerminleri } from './disari.ts';
 import { planIhtiyaclariniYaz, tedarikTerminiKaydet, tedarikTerminleriListesi } from './servis.ts';
+import { planIhtiyaclariOku } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -58,6 +59,8 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
   };
 
   before(async () => {
+    // 4890: bu dosyada ihtiyaç testin yazdığı listedir; canlı plandan okuma plan/on-talep-stok.test.ts'tedir.
+    planIhtiyaciCozucusu(planIhtiyaclariOku);
     ortam = await testVeritabaniKur('satin_alma_termin');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const id = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
