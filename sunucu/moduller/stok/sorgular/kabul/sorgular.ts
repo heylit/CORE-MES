@@ -117,6 +117,7 @@ export const siparisBagiBekleyenler = (db: Db, satirId: number | null): Promise<
      FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id
     WHERE ${BAG_BEKLIYOR} AND ($1::int IS NULL OR s.id = $1)
     ORDER BY m.zaman, s.id LIMIT 500`, [satirId]);
+export const malKabulSatiriKilitle = (db: Db, satirId: number): Promise<unknown> => db.sorgu('SELECT 1 FROM stok_mal_kabul_satiri WHERE id = $1 FOR UPDATE', [satirId]);
 // Atomik: iki istek aynı satırı bağlarsa yalnız biri satır döndürür (ötekine 409).
 export const siparisBagiYaz = async (db: Db, satirId: number, siparisSatirId: number): Promise<boolean> =>
   (await db.tek<{ id: number }>(
