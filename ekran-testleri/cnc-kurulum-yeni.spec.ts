@@ -91,6 +91,41 @@ test.describe('P1 Kurulum ve Hazırlık', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  // 4957: iş emri seçilince ekran yeniden kurulur ve odak sayfa gövdesine düşer; farede dokunmadan verilen onaylar kaybolmaz.
+  kayitYazan('Kurulum: iş emri değişince yalnız Enter ile geçilen adımlar kaydolur, yenilenince durur', async ({ page, ac }) => {
+    await ac('/cnc-kurulum/yeni/kurulum');
+    const alan = page.getByRole('combobox', { name: /Üretim emri/ });
+    const secenek = page.locator('#tc-ck-emirler option');
+    await expect(secenek.nth(1)).toBeAttached();
+    const secili = await alan.inputValue();
+    const degerler = await secenek.evaluateAll((l) => l.map((o) => (o as HTMLOptionElement).value));
+    const hedef = degerler.find((d) => d !== secili)!;
+    const acildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/emir-sec') && r.ok());
+    await alan.fill(hedef);
+    await acildi;
+    await expect(alan).toHaveValue(hedef);
+    await expect(alan).toBeEnabled();
+    const aktifNo = page.locator('.tc-cy-ka-satir[data-aktif] .tc-cy-ka-no');
+    // Kayıt ortaktır: önceki genişlik ya da yeniden deneme ilk adımları onaylamış olabilir. Onaylı satırda yazacak bir şey yoktur;
+    // yine yalnız Enter ile ilk onaysız adıma gelinir.
+    const gorunen = async () => Number(await aktifNo.textContent());
+    const ilk = await page.locator('.tc-cy-ka-satir').evaluateAll((l) => l.findIndex((x) => !x.hasAttribute('data-secildi'))) + 1;
+    expect(ilk, 'onaysız adım kalmış').toBeGreaterThan(0);
+    for (let no = await gorunen(); no < ilk; no += 1) {
+      await page.keyboard.press('Enter');
+      await expect(aktifNo).toHaveText(String(no + 1).padStart(2, '0'));
+    }
+    expect(await gorunen()).toBe(ilk);
+    const yazildi = page.waitForResponse((r) => r.url().endsWith('/cnc-kurulum/kayitlar/yaz') && r.ok());
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(aktifNo).toHaveText(String(ilk + 2).padStart(2, '0'));
+    await yazildi;
+    await page.reload();
+    await expect(page.locator('.tc-cy-ka-satir[data-secildi]')).not.toHaveCount(0);
+    for (const i of [ilk - 1, ilk]) await expect(page.locator(`.tc-cy-ka-satir[data-satir="${String(i)}"]`)).toHaveAttribute('data-secildi', '1');
+  });
+
   test('Hazırlık: adımlar sırayla açılır, rayda gruplar vardır, son adım denemedir', async ({ page, ac, ag }) => {
     await ac('/cnc-kurulum/yeni/hazirlik');
     // Hazırlık son açık adımı kayda yazar ve kayıt ortaktır: başka genişlikteki koşu adımı ilerletmiş olabilir. Önce raydan ilk adıma gidilir.
