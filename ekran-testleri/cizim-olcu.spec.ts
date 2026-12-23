@@ -99,8 +99,8 @@ test('modeli çevirmek seçim yapmaz; kip kapanınca kutu gider', async ({ page 
   await page.mouse.move(k.x + k.width / 2 + 60, k.y + k.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('.tc-cz-olcu')).toContainText('Yüzey, kenar ya da köşe seçin.');
-  // Boşluğa tık (sahnenin sol üst köşesi) seçim yapmaz.
-  await page.mouse.click(k.x + 5, k.y + 5);
+  // Boşluğa tık (sahnenin sol üst köşesi) seçim yapmaz; köşe yapışkan sekmelerin altında kalabildiğinden tık sahne üzerinden verilir.
+  await page.getByRole('img', { name: 'Üç boyutlu model' }).click({ position: { x: 5, y: 5 } });
   await expect(page.locator('.tc-cz-olcu')).toContainText('Yüzey, kenar ya da köşe seçin.');
   await olc.click();
   await expect(page.locator('.tc-cz-olcu')).toHaveCount(0);
