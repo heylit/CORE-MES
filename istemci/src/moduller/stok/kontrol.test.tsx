@@ -131,7 +131,7 @@ describe('4843 kontrol kutusu', () => {
     expect(new Set(cagri.map(([, k]) => k)).size).toBe(3);
   });
 
-  it('cevap kaybolursa yeniden deneme aynı kimlikle, satır listeden düşmüş olsa da; kutu kapanıp açılınca kimlik yenidir', async () => {
+  it('cevap kaybolursa yeniden deneme aynı kimlikle, satır listeden düşmüş olsa da; yazılınca aynı komutun sonraki onayı yeni kimlikle', async () => {
     const kimlikler: string[] = [];
     let kes = true;
     const yaz: Yaz = (_a, k) => { kimlikler.push(k); return kes ? Promise.reject(new AgHatasi(new Error('ağ'))) : Promise.resolve(); };
@@ -149,6 +149,34 @@ describe('4843 kontrol kutusu', () => {
     expect(kimlikler).toHaveLength(3);
     expect(kimlikler[1]).toBe(kimlikler[0]);
     expect(kimlikler[2]).not.toBe(kimlikler[0]);
+  });
+
+  it('cevap kaybolup kutu kapatılınca aynı komut eski kimliğiyle yeniden sorulur; sayı değişince ya da sunucu reddedince yeni kimlik', async () => {
+    const kimlikler: string[] = [];
+    let sonuc: Error | null = new ApiHatasi(503, { kod: 'KULLANILAMIYOR', mesaj: 'Sunucu yanıt vermiyor.' } as unknown as ConstructorParameters<typeof ApiHatasi>[1]);
+    const yaz: Yaz = (_a, k) => { kimlikler.push(k); return sonuc ? Promise.reject(sonuc) : Promise.resolve(); };
+    const dene = async () => {
+      await onayla('Al');
+      fireEvent.click(await within(await kontrolKutusu()).findByText('Kapat'));
+      await kapandi();
+      fireEvent.click(screen.getByRole('button', { name: 'Teslim al' }));
+    };
+    kur([satir('a', yaz)]);
+    await dene();
+    // Yazılmış olabilir: kaynakta kalan azalır, kişinin onayladığı aynı komuttur.
+    degistir([satir('a', yaz, { imza: '6' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni hâlini göster' }));
+    await dene();
+    expect(kimlikler[1], 'aynı komut').toBe(kimlikler[0]);
+    degistir([satir('a', yaz, { imza: '6', miktar: '4 adet' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Yeni hâlini göster' }));
+    sonuc = hata(409);
+    await dene();
+    expect(kimlikler[2], 'başka sayı').not.toBe(kimlikler[0]);
+    sonuc = null;
+    await onayla('Al');
+    await kapandi();
+    expect(kimlikler[3], 'reddedilen komut').not.toBe(kimlikler[2]);
   });
 
   it('sunucu ikinci onay isterse: tek satırda kutu kapanır (soru kendi penceresinde), topluda satırda yazar', async () => {
