@@ -19,7 +19,7 @@ import { cagriBanaGelir, cagriCikar, cagriEkle, cagriMesajiIsle, cagriMesajiMi, 
 const saatDakika = (t: number): string => new Date(t).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
 export function CagriBandi({ sayfa }: { sayfa: string }) {
-  const { ayarlar, depo, kisi, yetkiVar } = useArkon();
+  const { ayarlar, depo, kisi, yetkiVar, tmiRetiniUstlen } = useArkon();
   const [liste, listeYaz] = useState<Cagri[]>([]);
 
   // Yönlendirme ref'te tutulur: liste yenilenince ileti dinleyicisi yeniden kurulmaz. Kişi değişince yeniden okunur.
@@ -45,7 +45,7 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
       if (cagriBanaGelir(m, { ...a, istasyon: a.istasyon(), ekiplerim: ekiplerim.current })) {
         bip('call');
         // Yükseltilen çağrı satırı yeniler; yoldaki üstlenme unutulmaz.
-        listeYaz((l) => cagriEkle(l, { ...m, ustlenmeKaydi: l.find((x) => x.t0 === m.t0)?.ustlenmeKaydi }));
+        listeYaz((l) => { const eski = l.find((x) => x.t0 === m.t0); return cagriEkle(l, { ...m, ustlenmeKaydi: eski?.ustlenmeKaydi, ustlenmeReti: eski?.ustlenmeReti }); });
       }
     }
     if (cagriMesajiMi(m)) {
@@ -73,7 +73,7 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
       const m = s && liste.find((x) => x.ustlenmeKaydi === s.cid);
       if (!s || !m) return;
       const kabul = s.sonuc === 'kesin';
-      listeYaz((l) => cagriUstlenmeSonucu(l, s.cid, kabul));
+      listeYaz((l) => cagriUstlenmeSonucu(l, s.cid, kabul, s.neden));
       if (!kabul || m.k !== 'bakim' || !bakimdaCalisir) return;
       void cagridanArizaAc(
         { machine: m.machine ?? '', mc: m.mc ?? null, wc: m.wc ?? null, t0: m.t0, by: m.by ?? '', note: m.note ?? null, orderNo: m.orderNo ?? null },
@@ -88,7 +88,8 @@ export function CagriBandi({ sayfa }: { sayfa: string }) {
   if (!liste.length) return null;
   const ustlen = (m: Cagri) => {
     const cid = yeniIstekKimligi();
-    listeYaz((l) => l.map((x) => (x.t0 === m.t0 ? { ...x, ustlenmeKaydi: cid } : x)));
+    if (m.ustlenmeReti !== undefined) tmiRetiniUstlen(m.ustlenmeReti);
+    listeYaz((l) => l.map((x) => (x.t0 === m.t0 ? { ...x, ustlenmeKaydi: cid, ustlenmeReti: undefined } : x)));
     void depo.Log.add('calls', { cid, machine: m.machine, wc: m.wc || null, callId: String(m.t0), team: m.k, phase: 'ack' });
   };
   return (

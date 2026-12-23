@@ -207,6 +207,8 @@ describe('A6 Çağrı bandı', () => {
     let birak: (r: Response) => void = () => undefined;
     cevap = () => new Promise((c) => { birak = c; });
     fireEvent.click(screen.getByRole('button', { name: 'Üstlen' }));
+    // Yeniden denenen üstlenmenin eski ret bildirimi kalkar.
+    await waitFor(() => { expect(screen.queryByText(/Çağrı üstlenilemedi/)).toBeNull(); });
     // Cevap yoldayken çağrı yükseltilirse satır yenilenir ama üstlenme yolda kalır.
     act(() => { depo.Bus.yerel({ ...cagri, esc: true }); });
     expect((await screen.findByRole('button', { name: 'Gönderiliyor' }) as HTMLButtonElement).disabled).toBe(true);
