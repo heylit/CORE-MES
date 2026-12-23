@@ -1954,7 +1954,7 @@ async function dusumAdaylari(db: Db, y: UretimYazimi, malzemeId: number, statuId
 }
 // 4753: emrin önceki istasyonda ya da ara alanda duran kendi parçası, istasyondaki hiçbir emre ait olmayan parçadan önce düşer; yoksa sahipsiz
 // parça emrin yerine harcanır, emrinki geride kalır. Kendi parçası: partisi emrin ya da emir onu oraya bırakmış. Rezerv payına bakılmaz:
-// emrin kendi lotunda duran rezervi sahipsiz satırda da pay gösterir. Aynı gruptakilerin sırası (önce istasyon) değişmez.
+// ayrılanın sahipsiz satıra düşen payı emrin oraya bıraktığı parça olmayabilir. Aynı gruptakilerin sırası (önce istasyon) değişmez.
 async function kendiParcasiOnce(db: Db, adaylar: readonly DusumAdayi[], malzemeId: number, statuId: number, emirler: readonly number[]): Promise<DusumAdayi[]> {
   const kendi = new Set<string>();
   for (const konumId of new Set(adaylar.map((a) => a.konumId))) {

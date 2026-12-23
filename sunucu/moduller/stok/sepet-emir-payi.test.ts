@@ -491,8 +491,61 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda'] as const) describe(`stok:
     assert.equal([...await teslimler(c), ...await teslimler(d)].reduce((t, m) => t + m, 0), 5);
     assert.deepEqual(await dagilim(x.ist), [[[x.id, 5]]]);
   });
-  }
 
+  for (const lotu of ['emrin', 'katılmış kolun'] as const) test(`4768: ayrılanı kendi lotunda (${lotu}) duran emre emirsiz satırda pay yazılmaz; o parçayı öteki emir kullanır`, async () => {
+    hm = await kart('hammadde');
+    const eski = await emir(5, { hammadde: 20 });
+    await iptalEt(eski);
+    const x = await emir(5, { ist: eski.ist, parti: eski.parti });
+    const lotEmri = lotu === 'emrin' ? x : await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true });
+    if (lotEmri !== x) {
+      await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), ust_emir_id = $2, bolunme_sira = 1, birlesme_op_no = 20, birlestigi_emir_id = $2 WHERE id = $1", [lotEmri.id, x.id]);
+    }
+    // X'in 5 parçası üretim lotuna geçmiş; aynı satırda iptal emrin sahipsiz 5'i kalır.
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id", [hm, lotEmri.id, kisiler.get('yonetici'), `ORN-UL-${String(sira += 1)}`]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 5 WHERE malzeme_id = $1 AND statu_id = $2', [hm, statu.get(10)]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', 5, now())", [hm, x.ist.konum, lot, statu.get(10)]);
+    assert.deepEqual((await sepet(x.ist.id)).sort((a, b) => Number(b[0]) - Number(a[0])), [[x.id, 5], [null, 5]]);
+    const y = await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true });
+    const c = await al(y);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await teslimler(y), [5]);
+  });
+
+  for (const neden of ['karar bekliyor', 'başka statüde', 'başka emrin'] as const) test(`4768: ayrılanı karşılamayan lot (${neden}) emrin sahipsiz satırdaki payını azaltmaz`, async () => {
+    hm = await kart('hammadde');
+    const eski = await emir(5, { hammadde: 20 });
+    await iptalEt(eski);
+    const x = await emir(5, { ist: eski.ist, parti: eski.parti });
+    const lotEmri = neden === 'başka emrin' ? await emir(5, { ist: x.ist, parti: x.parti, baslamaz: true }) : x;
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id", [hm, lotEmri.id, kisiler.get('yonetici'), `ORN-UL-${String(sira += 1)}`]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 5 WHERE malzeme_id = $1 AND statu_id = $2', [hm, statu.get(10)]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, 5, now())",
+      [hm, x.ist.konum, lot, statu.get(neden === 'başka statüde' ? 20 : 10), neden === 'karar bekliyor' ? 'karar_bekliyor' : 'serbest']);
+    const pay = istasyonSepetiCevabi.parse((await istek('yonetici', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${String(x.ist.id)}`)).govde).satirlar
+      .filter((r) => r.malzemeId === hm && r.statuId === statu.get(10) && r.partiId === x.parti).map((r) => [r.uretimEmriId, Number(r.miktar)]);
+    assert.deepEqual(pay, [[x.id, 5]]);
+  });
+
+  test('4768: emrin açık eksisi kendi lotundan düşülür; ayrılanın lotu aşan kısmı emirsiz satırda pay kalır', async () => {
+    hm = await kart('hammadde');
+    freze = await istasyon('talasli');
+    await terminalKipi('gec');
+    const eski = await emir(5, { hammadde: 40 });
+    await iptalEt(eski);
+    const x = await emir(10, { ist: eski.ist, parti: eski.parti });
+    await girisSec(x);
+    const lot = await ekle("INSERT INTO stok_parti (malzeme_id, uretim_emri_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id::int AS id", [hm, x.id, kisiler.get('yonetici'), `ORN-UL-${String(sira += 1)}`]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET miktar = miktar - 10 WHERE malzeme_id = $1 AND statu_id = $2', [hm, statu.get(10)]);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, 'serbest', 10, now())", [hm, x.ist.konum, lot, statu.get(10)]);
+    // 10 parça teslim alınmadan 4'ü sayılır: frezede eksi 4, ayrılan 6. Emre sahipsiz 5 de ayrılır.
+    await op20Baslat(x);
+    await terminalSay(x, { tur: 'saglam', adet: 4 });
+    assert.deepEqual([await yerde(freze.konum), await rezerv(x)], [[0, -4], 6]);
+    await rezervYaz(x, 11);
+    assert.deepEqual((await sepet(x.ist.id)).sort((a, b) => b[1] - a[1]), [[x.id, 10], [x.id, 5]]);
+  });
+  }
 
   // 4719: ortak istasyonda (freze) duran başka emrin parçası, sayan emrin düşümünde kullanılmaz. OP 20 OP 10'un parçasını istasyondan düşer.
   const TERMINAL_SATIRI = 'uretim-emirleri.terminal-malzeme-yok';

@@ -2256,6 +2256,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
         [kaynak === null ? 'giris' : 'transfer', kisiler.get('operator'), ym, parti, kaynak, konum, s10, miktar, e]);
     };
     // Emrin partisi (emre tek) ve emirsiz bir partinin bu emre ayrılan payı (4481 D2): aynı emir ve statüde iki satır.
+    // 4768: ayrılan 16'nın 10'unu emrin kendi partisi karşılar, emirsiz partiden pay artan 6'dır.
     const parti = async (lot: string, emir: number | null) => (await o().sahip.tek<{ id: number }>(
       'INSERT INTO stok_parti (malzeme_id, lot_no, acan_kisi_id, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id', [ym, `ORN-LOT-${lot}-${sira}`, kisiler.get('yonetici'), emir]))!.id;
     const [p1, p2] = [await parti('A', e), await parti('B', null)];
@@ -2263,7 +2264,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       await o().sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, $5, now())', [ym, konum, p, s10, m]);
       await giris(p, m, null);
     }
-    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 6)', [ym, s10, e]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, $2, $3, 16)', [ym, s10, e]);
     const sepet = async () => istasyonSepetiCevabi.parse((await istek('operator', 'GET', `/stok/teslim-kutusu/sepet?istasyonId=${a.id}`)).govde).satirlar;
     const satir = async (p: number) => (await sepet()).find((x) => x.malzemeId === ym && x.partiId === p)!;
     assert.deepEqual([(await satir(p1)).uretimEmriId, (await satir(p2)).uretimEmriId], [e, e]);
