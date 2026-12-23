@@ -154,7 +154,7 @@ export function RfqGirisi({ rfq, kapat }: { rfq: RfqAyrintisi | null; kapat?: ()
           <FormIzgara>
             <FormHucre genislik="yarim">
               {rfq === null
-                ? <MusteriArama deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
+                ? <MusteriArama crm="rfq" deger={d.firma} degistir={(f) => form.degistir({ firma: f })} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />
                 : <Girdi etiket="Müşteri" value={d.firma?.ad ?? ''} readOnly ipucu="Açılmış RFQ'nun müşterisi değişmez; yanlışsa iptal edip yeniden açın." />}
             </FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="Müşteri RFQ no" required maxLength={60} autoComplete="off" placeholder="Müşterideki numara" ipucu="Belge klasörünün adında da görünür." {...form.alan('musteriRfqNo')} /></FormHucre>

@@ -13,6 +13,8 @@ export { logoAmbarStokAynasi, type LogoAmbarStokAynasi } from './servis.ts';
 export type { LogoAynaOzeti } from './servis.ts';
 export type { CariOkumasi, LogoCariAynasi } from './servis.ts';
 export { logodakiCariAynasi } from './servis.ts';
+// 4764: müşteri aramasının CRM durumu; saklananı okur. sunucu/kablolama bağlar.
+export { logodakiCariCrm } from './cari-crm/servis.ts';
 export type { LogoCari, LogoMalzemeKarti, LogoStokSatiri } from './kurallar.ts';
 // 2118: müşteri-tedarikçi Logo carisini arar ve tek cariyi okur (yalnız GET); sunucu/kablolama.ts bağlar.
 export { logodaCariAra, logodanCariOku, logodanCrmKodlari } from './isler.ts';

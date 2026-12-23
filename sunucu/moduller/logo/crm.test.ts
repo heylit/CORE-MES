@@ -344,10 +344,10 @@ describe('Logo CRM durumu (3359, gerçek PostgreSQL ve sahte köprü)', () => {
   test('CRM-6 teklif hazırlığı: cari kodu yoksa "cari-yok" ve istek yok; varsa CRM durumu; kapalıyken okunamadı; uç teklifi görebilene açık, firma yoksa 404', async () => {
     await ayar(true);
     const once = kopru.istekler.length;
-    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.kodsuz), { durum: 'cari-yok', neden: null });
+    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.kodsuz), { durum: 'cari-yok', neden: null, teklifGider: false, engel: null });
     assert.equal(kopru.istekler.length, once);
-    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.crmli), { durum: 'var', neden: null });
-    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.crmsiz), { durum: 'yok', neden: null });
+    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.crmli), { durum: 'var', neden: null, teklifGider: false, engel: null });
+    assert.deepEqual(await cariHazirligi(vt(), istemci(), f.crmsiz), { durum: 'yok', neden: null, teklifGider: false, engel: null });
     assert.equal(await cariHazirligi(vt(), istemci(), 999_999), null);
     await ayar(false);
     assert.equal((await cariHazirligi(vt(), istemci(), f.crmli))?.durum, 'okunamadi');
@@ -358,7 +358,7 @@ describe('Logo CRM durumu (3359, gerçek PostgreSQL ve sahte köprü)', () => {
     };
     const satis = await oku('crm-satis', f.kodsuz);
     assert.equal(satis.durum, 200, JSON.stringify(satis.govde));
-    assert.deepEqual(satis.govde, { durum: 'cari-yok', neden: null });
+    assert.deepEqual(satis.govde, { durum: 'cari-yok', neden: null, teklifGider: false, engel: null });
     assert.equal((await oku('crm-satis', 999_999)).durum, 404);
     assert.equal((await oku('crm-okuyan', f.kodsuz)).durum, 403);
   });

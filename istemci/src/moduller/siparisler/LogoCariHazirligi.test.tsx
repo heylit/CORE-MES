@@ -10,7 +10,7 @@ function ciz(durum: string, ozellik: { logoda?: boolean | null; crm?: boolean } 
   const istekler: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
     istekler.push(adres);
-    return new Response(JSON.stringify({ durum, neden: null }), { status: 200 });
+    return new Response(JSON.stringify({ durum, neden: null, teklifGider: true, engel: null }), { status: 200 });
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>

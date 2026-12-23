@@ -343,7 +343,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, odemeListeleri, altindaFiy
       <section id="teklif-musteri" className="tc-sp-bolum" aria-label="Müşteri ve konu">
         <FormBolumu baslik="Müşteri ve konu">
           <FormIzgara>
-            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Müşteri" readOnly value={d.firma?.ad ?? ''} /> : <MusteriArama deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}</FormHucre>
+            <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Müşteri" readOnly value={d.firma?.ad ?? ''} /> : <MusteriArama crm="teklif" deger={d.firma} degistir={firmaSec} {...(form.hata('firma') === undefined ? {} : { hata: form.hata('firma') })} />}</FormHucre>
             <FormHucre genislik={yogun ? 'orta' : 'yarim'}>{verilmis ? <Girdi etiket="Konu" readOnly value={d.baslik} /> : <Girdi etiket="Konu" required autoComplete="off" placeholder="Örnek: 2027 yılı braket ihtiyacı" {...form.alan('baslik')} />}</FormHucre>
             <FormHucre genislik="kisa"><Girdi etiket="İstenen teslim tarihi" type="date" {...form.alan('istenenTarih')} /></FormHucre>
             <FormHucre genislik="kisa">{verilmis ? <Girdi etiket="Para birimi" readOnly value={d.paraBirimi} /> : <Secim etiket="Para birimi" required secenekler={paraBirimiSecenekleri(d.paraBirimi)} {...form.alan('paraBirimi')} />}</FormHucre>

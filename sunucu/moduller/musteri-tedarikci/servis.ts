@@ -28,7 +28,7 @@ import type {
 import { LOGO_CARI_SAYFA_BOYU, LOGO_CARI_TOPLU_SINIRI } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { randomUUID } from 'node:crypto';
 import type {
-  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaSatiri, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
+  Adres, AdresKimligi, Firma, FirmaAyrintiCevabi, FirmaDuzeltmesi, FirmaKimligi, FirmaHaritasiCevabi, FirmaSatiri, FirmaSecimCevabi, FirmaTuru, HaritaFirmasi, MusteriSinifi, firmaListeSorgusu,
   firmaSecimSorgusu, SiniflandirmaCevabi, SiniflandirmaSecenekleriCevabi, SiniflandirmaYazimi,
 } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { KategoriAgaciDugumu as KategoriDugumu } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
@@ -38,7 +38,7 @@ import {
 } from './kurallar.ts';
 import type { DefterSatiri, FirmaDurumu, GecikmeOrnegi, GecikmeOzeti, KarneSayilari, LogoCariBilgisi } from './kurallar.ts';
 import { faaliyetTurleriHatasi, faaliyetZorunluMu, siniflandirmaFarki, siniflandirmaHatasi } from './kurallar.ts';
-import { aynaCariDurumu, aynadaAranir, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
+import { aynaCariDurumu, aynadaAranir, firmaCrmDurumu, logoCariBellegiGecerliMi, logoCariEslesmesi, logoCariKoduHatasi, logoCariOnerisi, logoyaBaglanabilir } from './kurallar.ts';
 import { firmaDegistiBildir } from './firma-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -174,8 +174,21 @@ export async function firmaAyrintisi(db: Db, id: number): Promise<FirmaAyrintiCe
   return { firma, adresler: await sorgular.adresleriGetir(db, id) };
 }
 
-export function firmaSecimi(db: Db, sorgu: SecimSorgusu): Promise<sorgular.SecimSatiri[]> {
-  return sorgular.firmaAra(db, { metin: sorgu.ara === '' ? null : sorgu.ara, turler: turKapsami(sorgu.tur), yalnizAktif: true, sinir: aramaSiniri(Infinity) });
+export async function firmaSecimi(db: Db, sorgu: SecimSorgusu): Promise<FirmaSecimCevabi> {
+  const sinir = aramaSiniri(Infinity);
+  const yalnizVar = sorgu.crm === 'var';
+  // CRM süzgeci arama sınırından önce uygulanır: sınırın ötesinde kalan CRM'li firma da bulunur, bilinmeyen sayısı bütün eşleşenlerindir.
+  const firmalar = await sorgular.firmaAra(db, {
+    metin: sorgu.ara === '' ? null : sorgu.ara, turler: turKapsami(sorgu.tur), yalnizAktif: true, sinir: yalnizVar ? null : sinir,
+  });
+  if (sorgu.crm === undefined) return { firmalar };
+  const kodlar = new Map((await sorgular.firmaLogoKodlariniBul(db, firmalar.map((f) => f.id))).map((f) => [f.id, f.logoKodu]));
+  const crm = await cariCrmOku(db, [...kodlar.values()].filter((k) => k !== null));
+  const satirlar = firmalar.map((f) => ({ ...f, logoCrm: firmaCrmDurumu(kodlar.get(f.id) ?? null, crm.durumlar) }));
+  return {
+    firmalar: yalnizVar ? satirlar.filter((f) => f.logoCrm === 'var').slice(0, sinir) : satirlar,
+    crm: { neden: crm.neden, sonOkuma: crm.sonOkuma, bilinmeyen: yalnizVar ? satirlar.filter((f) => f.logoCrm === 'bilinmiyor').length : null },
+  };
 }
 
 function kimligiDenetle(k: FirmaKimligi): void {
@@ -620,6 +633,13 @@ export type LogoCrmKodCozucusu = (db: Db, cariKodu: string) => Promise<LogoCariS
 let logoCrmKodlari: LogoCrmKodCozucusu | null = null;
 export function logoCrmCozucusuKaydet(c: LogoCrmKodCozucusu | null): void { logoCrmKodlari = c; }
 
+// 4764: Logo carilerinin saklanan CRM durumu (logo modülü kaydeder); haritada olmayan kod bilinmiyordur.
+export type LogoCariCrmCozucusu = (db: Db, kodlar: readonly string[]) => Promise<{ neden: string | null; sonOkuma: string | null; durumlar: ReadonlyMap<string, 'var' | 'yok'> }>;
+let logoCariCrm: LogoCariCrmCozucusu | null = null;
+export function logoCariCrmKaydet(c: LogoCariCrmCozucusu | null): void { logoCariCrm = c; }
+const cariCrmOku: LogoCariCrmCozucusu = async (db, kodlar) =>
+  (logoCariCrm ? logoCariCrm(db, kodlar) : { neden: 'Logo CRM durumu bu sunucuda bağlı değil.', sonOkuma: null, durumlar: new Map() });
+
 // 3474-1: Logo geçişi tam listesi Logo cari aynasını okur (logo modülü kaydeder); bağlı değilse liste boştur.
 export type LogoCariAynasiCozucusu = (db: Db) => Promise<{ acik: boolean; sonOkuma: string | null; cariler: { kod: string; ad: string | null }[] }>;
 let logoCariAynasi: LogoCariAynasiCozucusu | null = null;
@@ -666,7 +686,9 @@ async function logoCariSatirlari(db: Db, cariler: readonly LogoCariBilgisi[]): P
     kodlar: cariler.map((c) => c.kod.toUpperCase()),
     vergiNolar: oneriler.flatMap((o) => (o.vergiNo === null ? [] : [o.vergiNo])),
   });
+  const crm = await cariCrmOku(db, cariler.map((c) => c.kod));
   return cariler.map((c, i) => ({
+    logoCrm: crm.durumlar.get(c.kod) ?? 'bilinmiyor',
     logoKayitNo: c.logoKayitNo, kod: c.kod, ad: c.ad, aktif: c.aktif, vergiNo: c.vergiNo ?? c.tcKimlikNo, il: c.il, telefon: c.telefon,
     eslesme: logoCariEslesmesi(c, adaylar), alinamaz: logoCariKoduHatasi(c.kod), oneri: oneriler[i]!,
   }));

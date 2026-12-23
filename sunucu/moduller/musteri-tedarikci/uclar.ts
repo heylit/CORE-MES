@@ -25,7 +25,7 @@ export const uclar = [
     yetki: 'musteri-tedarikci.oku',
     sorgu: firmaSecimSorgusu,
     cevap: firmaSecimCevabi,
-    isle: async ({ db, sorgu }) => ({ firmalar: await servis.firmaSecimi(db, sorgu) }),
+    isle: ({ db, sorgu }) => servis.firmaSecimi(db, sorgu),
   }),
   // 4707: Fabrika Haritası'nın Türkiye görünümü.
   uc({

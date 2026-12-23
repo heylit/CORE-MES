@@ -1364,6 +1364,25 @@ namespace LogoYardimcisi
             Esit(404, C(s, "GET", "/api/SalesOffer/customer/" + Satici, null).Durum, "CRM yok 404");
         }
 
+        // 4764: toplu liste tek cari okumasıyla aynı sonucu verir; bağı olmayan cari listede yoktur, çok bağlı cari bir kez gelir.
+        static void T_crm_bagli_cariler_tek_listede_gelir()
+        {
+            var s = Logo();
+            s.EkCrmMusterileri[Alici] = new List<string> { "ORN-CRM-300" };
+            s.CariEkle("ORN-A-CRM", true);
+            var g = D(C(s, "GET", "/api/Arp/crmCodes", null).Govde);
+            var kodlar = (object[])g["codes"];
+            Esit(s.CrmMusterileri.Count, kodlar.Length, "bagli cari sayisi");
+            Esit(kodlar.Length, Convert.ToInt32(g["count"]), "count listeyle ayni");
+            Esit(1, kodlar.Count(k => (string)k == Alici), "cok bagli cari bir kez");
+            Dogru(!kodlar.Contains(Satici), "bagi olmayan cari yok");
+            foreach (string k in kodlar) Dogru(Basari(C(s, "GET", "/api/SalesOffer/customer/" + k, null)), k + " tek okumada da var");
+            s.CrmMusterileri.Clear();
+            var bos = D(C(s, "GET", "/api/Arp/crmCodes", null).Govde);
+            Esit(0, ((object[])bos["codes"]).Length, "bos liste");
+            Esit(0, Convert.ToInt32(bos["count"]), "bos sayi");
+        }
+
         // 3391-2: Logo'daki varsayılan bağ önce gelir ve seçim yokken teklif onu kullanır; CORE'un seçtiği kod yalnız bu cariye bağlıysa
         // (Logo'daki yazımıyla) kullanılır, değilse teklif Logo'ya gitmez; cevap seçimi desteklediğini söyler.
         static void T_crm_varsayilan_bag_ve_secilen_kod()
@@ -2010,7 +2029,7 @@ namespace LogoYardimcisi
         {
             var q = new Sorgular(7, 3);
             var hepsi = q.Hepsi().ToList();
-            Esit(62, hepsi.Count, "sorgu sayısı (4667: talep araması ve satırı türsüz yedekleriyle)");
+            Esit(63, hepsi.Count, "sorgu sayısı (4667: talep araması ve satırı türsüz yedekleriyle; 4764: CRM bağlı cariler)");
             Icerir(q.BelgeAraSatisSiparisi, "FROM LG_007_03_ORFICHE H");
             Icerir(q.BelgeAraSatisSiparisi, "H.TRCODE = 1 AND H.DATE_ >= @baslangic");
             Icerir(q.BelgeAraSatinAlmaSiparisi, "H.TRCODE = 2 AND H.DATE_ >= @baslangic");
@@ -2042,9 +2061,12 @@ namespace LogoYardimcisi
             Icermez(q.SiparisIcerikBasligi, "@tr");
             // 3391: teklifte giden CRM kodu ile ekrandaki listenin ilki aynı sıradan gelir.
             Icerir(q.SatisMusterisi, "SELECT TOP 1 S.CODE FROM LG_CVARPASG");
-            Icerir(q.SatisMusterisi, "AND S.ACTIVE = 0 ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF");
+            Icerir(q.SatisMusterisi, "WHERE A.FIRMNO = @firma AND S.ACTIVE = 0 AND C.CODE = @kod ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF");
             Icerir(q.SatisMusterileri, "SELECT TOP 20 S.CODE, COUNT(*) OVER () FROM LG_CVARPASG");
-            Icerir(q.SatisMusterileri, "AND S.ACTIVE = 0 ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF");
+            Icerir(q.SatisMusterileri, "WHERE A.FIRMNO = @firma AND S.ACTIVE = 0 AND C.CODE = @kod ORDER BY A.DEFAULTFLG DESC, A.LOGICALREF");
+            Icerir(q.CrmCarileri, "SELECT DISTINCT C.CODE FROM LG_CVARPASG");
+            Icerir(q.CrmCarileri, "LG_007_CLCARD");
+            Icerir(q.CrmCarileri, "WHERE A.FIRMNO = @firma AND S.ACTIVE = 0 ORDER BY C.CODE");
             foreach (var m in hepsi) Sorgular.YalnizOkuma(string.Format(m, "@r0"));
             Icerir(q.MalzemeRef, "LG_007_ITEMS");
             Icerir(q.MalzemeKodlari, "SELECT CODE FROM LG_007_ITEMS");

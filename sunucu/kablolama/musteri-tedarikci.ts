@@ -1,7 +1,7 @@
 import { firmaPasifEngeli as finansFirmaPasifEngeli } from '../moduller/finans/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import { kategoriAgaci } from '../moduller/malzemeler/disari.ts';
-import { firmaDegistiDinle, firmaOzeti, firmaPasifEngeliKaydet, kategoriAgaciCozucusuKaydet, logoCariAynasiKaydet, logoCariCozuculeriKaydet, logoCrmCozucusuKaydet } from '../moduller/musteri-tedarikci/disari.ts';
+import { firmaDegistiDinle, firmaOzeti, firmaPasifEngeliKaydet, kategoriAgaciCozucusuKaydet, logoCariAynasiKaydet, logoCariCrmKaydet, logoCariCozuculeriKaydet, logoCrmCozucusuKaydet } from '../moduller/musteri-tedarikci/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -24,6 +24,7 @@ export function musteriTedarikciBaglari(): Bag[] {
     bag('logo cari okuması -> müşteri-tedarikçi', (ara: typeof cariAra) => logoCariCozuculeriKaydet({ ara, oku: cariOku }),
       [logo.logodaCariAra, logo.logodanCariOku].every((f) => typeof f === 'function') ? cariAra : undefined),
     bag('logo cari aynası -> müşteri-tedarikçi Logo geçişi', logoCariAynasiKaydet, logo.logodakiCariAynasi),
+    bag('logo cari CRM durumu -> müşteri-tedarikçi firma araması', logoCariCrmKaydet, logo.logodakiCariCrm),
     // 4466: firma sınıflandırmasının kategori listesi Malzemeler'in ağacıdır.
     bag('malzemeler kategori ağacı -> müşteri-tedarikçi sınıflandırma', kategoriAgaciCozucusuKaydet, kategoriAgaci),
     bag('finans pasif engeli -> müşteri-tedarikçi Logo geçişi geri al', firmaPasifEngeliKaydet, finansFirmaPasifEngeli),
