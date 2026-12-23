@@ -76,7 +76,10 @@ export function haritalarKur(d: RrDurumu): Haritalar {
   };
 }
 
-export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunId: string, adimId: string) => void) {
+export function useRotaDuzeni(
+  veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunId: string, adimId: string) => void,
+  kimlikDegisti: (urunId: string, yeniKimligi: (adimId: string) => string) => void,
+) {
   const komut = useRrKomutu();
   const { bildir } = useBildirim();
   const [, ciz] = useReducer((x: number) => x + 1, 0);
@@ -97,6 +100,8 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
   const kuyruk = useRef<Promise<void>>(Promise.resolve());
   const [sonDegisiklik, setSonDegisiklik] = useState<{ urunId: string; metin: string; zaman: number } | null>(null);
   const [mesgul, setMesgul] = useState(false);
+  // 2542 E: taşıma bir dalın çatal ya da birleşme yerini değiştirecekse önce onay istenir; ekran tasimaOnayi'nı pencereyle gösterir.
+  const [tasimaOnayi, setTasimaOnayi] = useState<{ id: string; yeni: Adim[]; metin: string; farklar: string[] } | null>(null);
 
   // Ekrandan çıkarken bekleyen değişiklik gönderilir; sekme kapanırken gönderim yetişmeyebilir, tarayıcı sorar.
   const bekleyeniGonder = useRef<() => void>(() => undefined);
@@ -173,6 +178,28 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
     setSonDegisiklik(null);
   };
 
+  // Sunucu her kayıtta OP numarasını ve onunla kimliği sıradan yeniden dizer (3252 b): eski numara artık başka adımın olabilir. Geri alma
+  // geçmişi, kayıt sürerken değişen taslak, onay bekleyen taşıma ve seçim yeni numaraya çevrilir. Yazılanda olmayan adım yeni adım sayılır.
+  const numaralariTasi = (id: string, eski: readonly Adim[], yazilan: readonly Adim[]) => {
+    if (eski.length !== yazilan.length || eski.every((e, i) => e.id === yazilan[i]?.id)) return;
+    const yeni = new Map(eski.map((e, i) => [e.id, yazilan[i]]));
+    const silinenler = new Map<string, string>();
+    const cevir = (l: readonly Adim[]): Adim[] => l.map((a) => {
+      const y = yeni.get(a.id);
+      if (y) return { ...a, id: y.id, opNo: y.opNo };
+      if (a.opNo === null) return a;
+      const ad = silinenler.get(a.id) ?? yeniKimlik();
+      silinenler.set(a.id, ad);
+      return { ...a, id: ad, opNo: null };
+    });
+    const g = gecmisler.current.get(id);
+    if (g) gecmisler.current.set(id, { u: g.u.map(cevir), r: g.r.map(cevir) });
+    const t = taslaklar.current.get(id);
+    if (t) t.adimlar = cevir(t.adimlar);
+    setTasimaOnayi((x) => (x?.id === id ? { ...x, yeni: cevir(x.yeni) } : x));
+    kimlikDegisti(id, (a) => yeni.get(a)?.id ?? a);
+  };
+
   async function kaydetBir(id: string): Promise<void> {
     const t = taslaklar.current.get(id);
     if (!t) return;
@@ -211,6 +238,8 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
       if (silinir) {
         await gonder('rota-iptal', { revizyonId: Number(acik.id), surum: kayit.surum });
         acilanlar.current.delete(acik.id);
+        // Yineleme yeni taslağı yürürlüktekinden açar: geçmiş onun numaralarına döner.
+        if (kayit) numaralariTasi(id, sirali(t.adimlar), sirali(kayit.baz));
         // Silme sürerken yinelenen değişiklik kalır; sıradaki kayıt yeni taslak açar.
         if (taslaklar.current.get(id) === t) yereliBirak(id, kayit.kaynakRevId);
         bildir('tamam', `Değişiklikler geri alındı, Rev ${acik.no} taslağı silindi.`);
@@ -234,6 +263,8 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
       const k = await gonder('rota-kaydet', { revizyonId: Number(revId), surum, aciklama: t.not.trim() || null, adimlar: kaydetGovdesi(t.adimlar, opNolar, opBul) });
       const acilan = acilanlar.current.get(revId);
       if (acilan?.surum != null) acilan.surum = revSonucu(k.sonuc).surum;
+      const yazilan = revler(id, durumRef.current).find((r) => r.id === revId)?.data.steps;
+      if (yazilan) numaralariTasi(id, sirali(t.adimlar), sirali(yazilan));
       // Kayıt sürerken yeni değişiklik geldiyse taslak kalır; sıradaki kayıt onu yazar.
       if (taslaklar.current.get(id) === t) taslaklar.current.delete(id);
       hatalar.current.delete(id);
@@ -320,8 +351,6 @@ export function useRotaDuzeni(veri: RrVerisi, yetki: RrYetkisi, adimaGit: (urunI
   };
   const adimiSil = (id: string, a: Adim): boolean => yapiDegisir(id) && degistir(id, (l) => adimSil(l, a.id), `OP ${String(statuNo(a))} silindi`);
 
-  // 2542 E: taşıma bir dalın çatal ya da birleşme yerini değiştirecekse önce onay istenir; ekran tasimaOnayi'nı pencereyle gösterir.
-  const [tasimaOnayi, setTasimaOnayi] = useState<{ id: string; yeni: Adim[]; metin: string; farklar: string[] } | null>(null);
   const tasi = (id: string, f: (a: Adim[]) => Adim[], metin: string): boolean => {
     if (!yapiDegisir(id)) return false;
     const yeni = f(adimlar(id));

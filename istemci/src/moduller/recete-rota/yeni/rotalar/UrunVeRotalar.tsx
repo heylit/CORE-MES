@@ -7,7 +7,7 @@ import {
   fasonMu, sirali, statuNo, type EksikAlani, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
 import { sayi, YOK } from '../bicim.ts';
-import { tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
+import { secimiCevir, tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
 import { useRotaDuzeni, yeniKimlik } from './useRotaDuzeni.ts';
 import { duzenlemeAcar, yeniRotaAcar } from '../yetki.ts';
 import { AkisSemasi, SURUKLE_TURU, surukleCoz } from './AkisSemasi.tsx';
@@ -34,7 +34,11 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   const yonlen = useNavigate();
   const [secim, setSecim] = useState<Secim | null>(() => (yeniRotaAcar(o.yetki) && sorgu.get('yeni') === '1' ? { tur: 'yeniRota' } : null));
   // 4878: ayrı düzenleme kipi yoktur. Alanlar yetkiliye açıktır; taslak ilk değişiklikte açılır (useRotaDuzeni), yalnız bakmak yazmaz.
-  const duzen = useRotaDuzeni(o.veri, o.yetki, (urunId, adimId) => { setSecim({ tur: 'adim', urunId, adimId, seq: 0, miktar: 1 }); });
+  const [odak, setOdak] = useState<{ urunId: string; adimId: string } | null>(null);
+  const duzen = useRotaDuzeni(o.veri, o.yetki, (urunId, adimId) => { setSecim({ tur: 'adim', urunId, adimId, seq: 0, miktar: 1 }); }, (urunId, yeni) => {
+    setSecim((x) => (x && 'urunId' in x && x.urunId === urunId ? secimiCevir(x, yeni) : x));
+    setOdak((x) => (x?.urunId === urunId ? { ...x, adimId: yeni(x.adimId) } : x));
+  });
   const [araKartlar, setAraKartlar] = useState(() => tercihOku('ara-kartlar', '') === '1');
   const { h } = duzen;
   const urunler = useMemo(() => [...h.malzeme.values()]
@@ -88,7 +92,6 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   // 1280 ekranda palet, şema ve panel birlikte kalıyor, ortadaki adım kartı taşıyordu (3095).
   const katmanli = () => typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches;
   const darKap = () => (govdeRef.current?.clientWidth ?? 1280) < 1200;
-  const [odak, setOdak] = useState<{ urunId: string; adimId: string } | null>(null);
   const seciliyeDon = () => {
     window.requestAnimationFrame(() => { govdeRef.current?.querySelector<HTMLElement>('.tc-rr1-secili')?.focus(); });
   };
