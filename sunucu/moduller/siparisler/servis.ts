@@ -23,11 +23,11 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { siparisEpostasi } from './satis-epostasi-kurallar.ts';
 import {
-  bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
+  bekleyenKumede, bekleyenSekmede, siparisEksigi, siparisListeSatiriFiyatsiz, FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliSevkReddi, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
   TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, kalemEklemeReddi, malzemeReddi, miktarReddi, KART_ONAY_BEKLIYOR, kartReddedildi, onayKartReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
   BAGLI_KALEM_PROJESI, EMIRLI_MUSTERI_DEGISMEZ,
 } from './kurallar.ts';
-import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
+import { bagliEmirler, bagliSevkler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula, type TeklifBirimi } from './birim-servis.ts';
@@ -437,7 +437,8 @@ export async function durumDegistir(
   }
   if (komut === 'iptal') {
     const satirIdleri = (await sorgular.kalemler(db, id)).map((k) => k.id);
-    const bagli = bagliEmirReddi(komut, await bagliEmirler(db, { siparisId: id, satirIdleri })) ?? bagliTalepReddi(komut, await bagliTalepler(db, satirIdleri));
+    const bagli = bagliEmirReddi(komut, await bagliEmirler(db, { siparisId: id, satirIdleri })) ?? bagliTalepReddi(komut, await bagliTalepler(db, satirIdleri))
+      ?? bagliSevkReddi(komut, mevcut.durum, await bagliSevkler(db, id));
     if (bagli !== null) throw cakisma(bagli);
   }
   await kisitKorumali(KISITLAR, () => surumluGuncelle({

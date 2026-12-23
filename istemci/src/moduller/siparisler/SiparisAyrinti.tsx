@@ -17,6 +17,7 @@ import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
 import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, sevkiIzlenir, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
+import { IptalEngeli } from './IptalEngeli.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
@@ -35,7 +36,7 @@ const KOMUT_METNI: Record<Komut, { baslik: string; dugme: string; basari: string
   // Kapatma işin bittiğini, iptal hiç yapılmayacağını söyler; ikisi de "pencereyi kapat / formdan vazgeç" ile karışmasın diye adları sonucu anar.
   kapat: {
     baslik: 'Siparişi tamamlandı olarak kapat', dugme: 'Tamamlandı olarak kapat', basari: 'Sipariş tamamlandı olarak kapandı.',
-    govde: 'Teslimat ve fatura bittiyse kullanın. Sipariş satış raporlarında ve beklenen tahsilatta kalır; yeniden açılmaz.',
+    govde: 'Teslimat ve fatura bittiyse ya da kalan gönderilmeyecekse kullanın. Sipariş satış raporlarında ve beklenen tahsilatta kalır; yeniden açılmaz.',
     // SIP-41 (3429-1 a): eksik varken gerekçe istenir; eksikleri sunucu hesaplar ve kapatmada yeniden denetler.
   },
   iptal: {
@@ -229,6 +230,7 @@ export function SiparisAyrinti() {
   // görür ve neden yetkisi olmadığını öğrenir, "geri alınamıyor" sanmaz.
   const geriAlGorunur = !arsivde && s.durum === 'onayli' && (onaylayabilir || yazabilir);
   const akisVeri = akis.data;
+  const iptalEngelli = komut === 'iptal' && akisVeri != null && akisVeri.iptalEngeli !== null;
   const akisKalemi = new Map((akisVeri?.kalemler ?? []).map((k) => [k.id, k]));
   // Sevki ölçülen kalem (kapanış eksikleriyle aynı kural): üretilen kart ya da stoktan / satın alınarak karşılanan kalem.
   const sevki = (m: SiparisSatiri) => {
@@ -417,7 +419,8 @@ export function SiparisAyrinti() {
       })()}
 
       {komut === 'onayla' && <SiparisOnayPenceresi siparis={s} kapat={kapat} />}
-      {komut !== null && komut !== 'onayla' && komut !== 'arsivden-cikar' && (
+      {iptalEngelli && akisVeri !== undefined && <IptalEngeli no={s.no} akis={akisVeri} vazgec={kapat} tamamla={() => komutYaz('kapat')} />}
+      {komut !== null && komut !== 'onayla' && komut !== 'arsivden-cikar' && !iptalEngelli && (
         <OnayPenceresi
           acik
           baslik={KOMUT_METNI[komut].baslik}

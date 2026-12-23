@@ -9,7 +9,7 @@ import type {
 } from '#paylasilan/sozlesme/akis.ts';
 import { siparisFaturalari } from '../finans/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { siparisAyrintisi } from '../siparisler/disari.ts';
+import { acikSevkIsleri, sevkEngeli, siparisAyrintisi } from '../siparisler/disari.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari } from '../istasyonlar/disari.ts';
 import { canliPlan, tabanPlani } from '../plan/disari.ts';
@@ -264,7 +264,9 @@ async function akisOku(db: Db, siparisId: number): Promise<SiparisAkisiCevabi> {
       ustKayit: e.ustKayit, ustEmirId: e.ustEmirId, partiOzeti: partiOzetleri.get(id) ?? null,
     });
   }
-  const sevkler = s.durum === 'taslak' ? [] : await siparisinSevkleri(db, siparisId);
+  const tumSevkler = await siparisinSevkleri(db, siparisId);
+  const sevkler = s.durum === 'taslak' ? [] : tumSevkler;
+  const iptalEngeli = sevkEngeli(tumSevkler);
   const kalemler = s.satirlar.map((k) => {
     const liste = (kalemEmirleri.get(k.id) ?? []).flatMap((id) => { const e = emirler.get(id); return e === undefined ? [] : [e]; });
     const gecerli = liste.filter((e) => e.durum !== 'iptal');
@@ -287,6 +289,8 @@ async function akisOku(db: Db, siparisId: number): Promise<SiparisAkisiCevabi> {
       ? kapanisEksikleri(kalemler, fatura, await satisSatiriAcikTalepNolari(db, s.satirlar.filter((k) => k.karsilama === 'satin-al').map((k) => k.id)))
       : [],
     terminRiski: siparisTerminRiski(s.durum, kalemler),
+    iptalEngeli,
+    iptalSevkIsleri: iptalEngeli === 'sevk-isi' ? acikSevkIsleri(tumSevkler).map((i) => ({ isId: i.isId, tarih: i.tarih })) : [],
   };
 }
 

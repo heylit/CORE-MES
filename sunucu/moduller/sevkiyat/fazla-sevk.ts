@@ -2,12 +2,12 @@
 // onaysız fazlada ret bütün komutu geri alır, onaylıda kimin neyi onayladığı kaydolur. Kural kurallar.ts artanFazlalar'dadır; burada yalnız
 // bağlar okunur. Emirsiz ve satırsız kalem kuralın dışındadır.
 import type { Db } from '#cekirdek/db.ts';
-import { onayGerekli } from '#cekirdek/hata.ts';
+import { cakisma, onayGerekli } from '#cekirdek/hata.ts';
 import type { FazlaSevkOnayi, FazlaSevkSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { siparisSatirlarininEmirTakvimleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi } from './kurallar.ts';
+import { artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi, iptalSiparisReddi } from './kurallar.ts';
 import type { ArtanFazla, SayilanSevk } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 
@@ -53,8 +53,11 @@ export async function fazlaSevkDenetle(db: Db, kisiId: number, kalemIdleri: read
   // Satır kilidi toplamdan önce: aynı satırı yazan öteki komut ya bitmiştir ve sayılır, ya bunu bekler.
   const satirIdleri = await kalemlerinSatirlariniKilitle(db, kalemIdleri);
   if (satirIdleri.length === 0) return;
-  const sayilan = await satirlarinSayilanSevkleri(db, satirIdleri);
   const satirlar = await siparisSatiriOzetleri(db, satirIdleri);
+  // Sipariş iptali aynı satırları kilitler: önce biten iptal burada görülür, sonra gelen iptal çıkışı ya da işi görür.
+  const iptal = iptalSiparisReddi(satirlar.values());
+  if (iptal !== null) throw cakisma(iptal);
+  const sayilan = await satirlarinSayilanSevkleri(db, satirIdleri);
   const simdiki = new Set(kalemIdleri);
   const bulunan: { satirId: number; f: ArtanFazla }[] = [];
   for (const satirId of satirIdleri) {

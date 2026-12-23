@@ -789,6 +789,12 @@ export function sevkDuzeltmeEngeli(k: { kaynak: string; depoZamani: string | nul
 
 const fazlaMetni = (x: number): string => x.toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 // Onay penceresini bilmeyen istemci de nedeni okur.
+// SIP-78 (4929): iptal edilmiş siparişin ürünü sevk işine girmez, depodan çıkmaz; bitmiş ürün depoda kalır.
+export function iptalSiparisReddi(satirlar: Iterable<{ siparisNo: string; siparisDurumu: string }>): string | null {
+  const nolar = [...new Set([...satirlar].flatMap((s) => (s.siparisDurumu === 'iptal' ? [s.siparisNo] : [])))];
+  return nolar.length === 0 ? null : `${nolar.join(', ')}: sipariş iptal edildi; ürünü sevk edilemez, depoda kalır.`;
+}
+
 export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: number; teslimSira: number | null; teslimSayisi: number; birim: string | null; siparis: number; fazla: number }[]): string =>
   `Siparişten fazla sevk onay ister. ${l.map((f) => `${f.siparisNo} kalem ${String(f.kalemSira)}${f.teslimSira === null ? '' : ` teslim ${String(f.teslimSira)}/${String(f.teslimSayisi)}`}: `
     + `sipariş ${fazlaMetni(f.siparis)}, fazla ${fazlaMetni(f.fazla)} ${f.birim ?? 'adet'}`).join('; ')}.`;
