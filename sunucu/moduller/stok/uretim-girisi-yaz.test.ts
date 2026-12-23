@@ -587,7 +587,13 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
   });
 
   test('K20 (H5): sonraki operasyondan düşen adet önceki operasyonun artışını karşılamaz; o artış yeni üretimdir, hammadde düşer', async () => {
-    const e = await kur({ sayilan: [80, 60] });
+    const e = await kur({ sayilan: [80, null] });
+    const yonetici = await yukle('yonetici');
+    const kart = await kartAc(e, 1);
+    await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', async () => {
+      await emirBaslat(db, yonetici, e.id, undefined, undefined, e.ie[1]!);
+      await emirSayim(db, yonetici, e.id, { tur: 'saglam', adet: 60, refakatPartisiId: kart }, { isEmriId: e.ie[1]!, ilkParca: 'gerekmez' });
+    }));
     const hammadde = async () => (await o().sahip.tek<{ m: number }>(
       'SELECT COALESCE(sum(b.miktar), 0)::float8 AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NULL', [e.ist[0], hm]))!.m;
     const once = await hammadde();
@@ -595,6 +601,8 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     assert.equal(r.durum, 200, r.ham);
     assert.deepEqual((await sayilar(e.id)).map((x) => x[1]), [90, 50]);
     assert.equal(Math.round((once - await hammadde()) * 1000), 1000);
+    assert.deepEqual(await o().sahip.sorgu('SELECT is_emri_id AS op, adet, refakat_partisi_id AS lot FROM uretim_sayimi WHERE emir_id = $1 AND kaynak = $2 ORDER BY id', [e.id, 'elle']),
+      [{ op: e.ie[1], adet: -10, lot: kart }, { op: e.ie[0], adet: 10, lot: null }]);
   });
 
   test('K21 (H6): istasyonu kapsamı dışında olan kişi sağlamı hurdaya geçiremez', async () => {
@@ -604,6 +612,13 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     const g = govde([{ isEmriId: e.ie[0]!, saglam: { eski: 80, yeni: 75 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden });
     assert.equal((await kontrol(g, 'kapsamli')).durum, 200);
     await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kisiler.get('kapsamli'), baska]);
+    await reddedilir(g, 403, /iş merkezinde çalışma yetkiniz yok/, 'kapsamli');
+    // Sayımdan sonra başka merkeze taşınan operasyon: sayımın istasyonu kapsamda, yazılacak istasyon değil.
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) SELECT $1, is_merkezi_id FROM istasyon WHERE id = $2', [kisiler.get('kapsamli'), e.ist[0]]);
+    assert.equal((await kontrol(g, 'kapsamli')).durum, 200);
+    const yeni = await istasyon();
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kisiler.get('kapsamli')]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET istasyon_id = $2, makine_id = $3 WHERE id = $1', [e.ie[0], yeni.id, yeni.makine]);
     await reddedilir(g, 403, /iş merkezinde çalışma yetkiniz yok/, 'kapsamli');
   });
 
