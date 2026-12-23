@@ -34,6 +34,11 @@ import type { IsEmriSatiri } from './sorgular.ts';
 export type ElleIlkParcaCozucusu = (db: Db, isEmriId: number, istasyonId: number | null) => Promise<'gerekli' | 'gerekmez'>;
 let ilkParcaCozucusu: ElleIlkParcaCozucusu | null = null;
 export function elleIlkParcaCozucusuKaydet(c: ElleIlkParcaCozucusu | null): void { ilkParcaCozucusu = c; }
+// Adımın ilk parçası onaylanmamışsa sağlam sayım karar bekler (327 a); sayım komutuyla aynı soru.
+export async function ilkParcaBekliyor(db: Db, emirId: number, adim: { id: number; istasyonId: number | null }): Promise<boolean> {
+  const istek = ilkParcaCozucusu === null ? undefined : await ilkParcaCozucusu(db, adim.id, adim.istasyonId);
+  return istek !== 'gerekmez' && s.ilkParcaOnaysiz(db, emirId, istek === 'gerekli' ? adim.id : null);
+}
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 const saatli = (z: string | null): string | null => (z !== null && z.includes('T') ? z : null);
@@ -279,19 +284,19 @@ export async function girenAsimlari(db: Db, emirId: number, hepsi: readonly IsEm
 
 export async function duzeltmeYaz(
   db: Db, sayim: Pick<DuzeltilecekSayim, 'emirId' | 'isEmriId' | 'istasyonId' | 'kisiId' | 'makineId' | 'refakatPartisiId'>, tur: 'saglam' | 'hurda', adet: number, hurdaNedeniId: number | null, an: string,
-  yalnizKendiLotu = false,
+  { yalnizKendiLotu = false, kararBekliyor = false }: { yalnizKendiLotu?: boolean; kararBekliyor?: boolean } = {},
 ): Promise<string | null> {
   const isEmriId = sayim.isEmriId;
   await s.sayimEkle(db, {
     // Terminaldeki gibi yalnız eksi fark düzeltme satırıdır (hurdada şema kuralı: düzeltme = eksi); artı fark olağan sayım gibi durur.
-    emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur, adet, hurdaNedeniId, duzeltme: adet < 0, an,
+    emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur: kararBekliyor ? 'karar_bekliyor' : tur, adet, hurdaNedeniId, duzeltme: adet < 0, an,
     refakatPartisiId: sayim.refakatPartisiId, isEmriId, makineId: sayim.makineId, kaynak: 'elle',
   });
   const olay = { uretimEmriId: sayim.emirId, isEmriId, istasyonId: sayim.istasyonId, kisiId: sayim.kisiId, refakatPartisiId: sayim.refakatPartisiId };
   if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
-  await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
+  if (!kararBekliyor) await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
   // Düzeltilebilen sağlam satır kalite kararsız olağan sayımdır (karar ve hatalı parça satırı kapsam dışı): stokta serbest yazılmıştı.
-  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}) });
+  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: kararBekliyor ? 'karar_bekliyor' : 'serbest', ...(yalnizKendiLotu ? { yalnizKendiLotu } : {}) });
 }
 
 export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: ElleDuzeltmeGirdisi): Promise<{ hareketId: number; uyari: string | null }> {
@@ -339,7 +344,7 @@ export async function duzeltmeUygula(
     uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', -etkin.adet, etkin.hurdaNedeniId, an));
     uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', g.adet, yeniNeden, an));
   } else {
-    uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an, yalnizKendiLotu));
+    uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an, { yalnizKendiLotu }));
   }
   const hareketId = await hareketEkle(db, {
     uretimEmriId: id, isEmriId, tur: 'duzeltme', baslangic: null, bitis: null,

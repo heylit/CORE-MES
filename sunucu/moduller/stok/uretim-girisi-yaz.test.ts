@@ -537,6 +537,34 @@ describe('4770 D2 stok: doğru toplamı yazma (gerçek PostgreSQL)', () => {
     });
   }
 
+  test('327 a (R3): ilk parçası onaylanmamış operasyonda hurdadan sağlama geçen adet karar bekler, sonraki sayım da; bitmişte ret', async () => {
+    elleIlkParcaCozucusu(async () => 'gerekli');
+    try {
+      const yonetici = await yukle('yonetici');
+      const kurulum = async () => {
+        const e = await kur({ sayilan: [0] });
+        const kart1 = await kartAc(e, 1);
+        await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => emirSayim(db, yonetici, e.id, { tur: 'hurda', adet: 10, hurdaNedeniId: neden, refakatPartisiId: kart1 }, { isEmriId: e.ie[0]!, ilkParca: 'gerekli' })));
+        return { ...e, kart1 };
+      };
+      const g = (id: number) => govde([{ isEmriId: id, saglam: { eski: 0, yeni: 5 }, hurda: { eski: 10, yeni: 5 } }]);
+      const e = await kurulum();
+      const k = await kontrol(g(e.ie[0]!));
+      assert.equal(k.durum, 200, k.ham);
+      assert.ok(k.govde.uyarilar.includes('OP 10: ilk parça onaylanmadığı için 5 sağlam kalite kararı bekler; onaylanınca sağlama eklenir.'), k.ham);
+      assert.equal((await kaydet(g(e.ie[0]!))).durum, 200);
+      await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => emirSayim(db, yonetici, e.id, { tur: 'saglam', adet: 20, refakatPartisiId: e.kart1 }, { isEmriId: e.ie[0]!, ilkParca: 'gerekli' })));
+      assert.deepEqual(await o().sahip.sorgu('SELECT tur, adet, refakat_partisi_id AS kart FROM uretim_sayimi WHERE emir_id = $1 AND adet > 0 ORDER BY id', [e.id]),
+        [{ tur: 'hurda', adet: 10, kart: e.kart1 }, { tur: 'karar_bekliyor', adet: 5, kart: e.kart1 }, { tur: 'karar_bekliyor', adet: 20, kart: e.kart1 }]);
+      assert.deepEqual(await o().sahip.sorgu(
+        'SELECT b.kalite_durumu AS kalite, sum(b.miktar)::float8 AS adet FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.istasyon_id = $1 AND b.malzeme_id = $2 AND b.miktar > 0 GROUP BY 1', [e.ist[0], ym]),
+      [{ kalite: 'karar_bekliyor', adet: 25 }]);
+      const b = await kurulum();
+      await o().vt.tx((db) => sayimKanaliyla(db, 'terminal', () => emirBitir(db, yonetici, b.id, undefined, undefined, b.ie[0]!)));
+      await reddedilir(g(b.ie[0]!), 409, /^OP 10: İlk parçası onaylanmamış bitmiş operasyona sağlam yazılmaz/);
+    } finally { elleIlkParcaCozucusu(async () => 'gerekmez'); }
+  });
+
   test('K21: bitmiş operasyonda yer değiştirme de elle girişin denetiminden geçer, hurda seçilen güne yazılır', async () => {
     const e = await kur({ sayilan: [90], biten: 1 });
     const g = (ek: Record<string, unknown>) => govde([{ isEmriId: e.ie[0]!, saglam: { eski: 90, yeni: 85 }, hurda: { eski: 0, yeni: 5 } }], { hurdaNedeniId: neden, ...ek });

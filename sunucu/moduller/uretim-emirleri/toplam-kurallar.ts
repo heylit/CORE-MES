@@ -25,6 +25,8 @@ export const TOPLAM_DEGISIKLIK_YOK = 'Yazılan toplam bugünküyle aynı; deği�
 export const TOPLAM_NEDEN = 'Azaltmada neden zorunlu.';
 export const TOPLAM_URETEN = 'Eklenen üretim için üreteni seçin.';
 export const TOPLAM_KAPANIS_FARKLI = 'Kapanış adedi sayım toplamından farklı; bu operasyona buradan ekleme yapılmaz.';
+export const TOPLAM_ILK_PARCA = 'İlk parçası onaylanmamış bitmiş operasyona sağlam yazılmaz; önce bitişi geri alın.';
+export const ilkParcaBekleyecek = (opNo: number, adet: number): string => `OP ${String(opNo)}: ilk parça onaylanmadığı için ${String(adet)} sağlam kalite kararı bekler; onaylanınca sağlama eklenir.`;
 export const YENI_ENGEL = 'Kontrolden sonra yeni bir engel çıktı; listeyi yeniden onaylayın.';
 export const oncekiArtmali = (opNo: number, kilit: string | null): string => (kilit === null
   ? `Daha çoğu için önceki operasyonun (OP ${String(opNo)}) toplamı da artmalı; ikisi birlikte yazılabilir.`
