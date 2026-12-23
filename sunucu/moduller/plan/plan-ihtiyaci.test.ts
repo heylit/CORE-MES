@@ -170,6 +170,28 @@ describe('plan (gerçek PostgreSQL): canlı planın malzeme ihtiyacı', () => {
     const l = (await vt().tx((db) => canliPlanIhtiyaclari(db))).filter((x) => x.malzemeNo === a || x.malzemeNo === b);
     assert.deepEqual(l.map((x) => [x.malzemeNo, x.miktar, x.stokBilinmiyor]), [[b, 6, false]], 'A artanı 2 B\'ye geçer; B stoğu bilinir');
   });
+  test('4889 K2, K12, K15: hurdadaki stok MRP serbestinde, emrin fişinde ve plan ihtiyacında yok; eşdeğer üyenin hurdası da sayılmaz', async () => {
+    const [ham, a, b] = [await kartAc('hammadde'), await kartAc('hammadde'), await kartAc('hammadde')];
+    const sahip = durum().ortam!.sahip;
+    const hurda = (await sahip.tek<{ id: number }>("INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'ORN-HURDA', 'hurda' FROM stok_depo WHERE kod = 'ANA' RETURNING id"))!.id;
+    const kabul = (await sahip.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const bakiye = (no: number, konum: number, miktar: number) => sahip.sorgu('INSERT INTO stok_bakiye (malzeme_id, konum_id, miktar, ilk_giris) VALUES ($1, $2, $3, now())', [no, konum, miktar]);
+    await sahip.sorgu('INSERT INTO malzeme_esdeger_bagi (kart_no, grup, ekleyen_kisi_id) SELECT x, $1, (SELECT min(id) FROM kisi) FROM unnest($2::int[]) x', [a, [a, b]]);
+    await bakiye(ham, kabul, 50);
+    await bakiye(ham, hurda, 230);
+    await bakiye(a, hurda, 10);
+    await sahip.sorgu('INSERT INTO stok_malzeme_ayari (malzeme_id, kritik_seviye) VALUES ($1, 100)', [ham]);
+    const [is] = await isEmirleriAc([yeniAdim({ bilesenler: [{ malzemeId: ham, miktar: 17, fireYuzde: 0 }, { malzemeId: a, miktar: 1, fireYuzde: 0 }, { malzemeId: b, miktar: 2, fireYuzde: 0 }] })], 3);
+    const emir = (await sahip.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [is]))!.u;
+    for (const yol of ['/plan/mrp-ihtiyaci', `/plan/uretim-emirleri/${String(emir)}/mrp`]) {
+      const { satirlar } = await tamam<MrpIhtiyaciCevabi>(c.planlama, 'GET', yol);
+      const s = (no: number) => { const x = satirlar.find((y) => y.malzeme.id === no)!; return [x.brut, x.serbest, x.net]; };
+      assert.deepEqual([s(ham), s(a), s(b)], [[51, 50, 101], [3, 0, 3], [6, null, null]], yol);
+    }
+    await canliyaAl(await taslaktaOner());
+    const l = (await vt().tx((db) => canliPlanIhtiyaclari(db))).filter((x) => [ham, a, b].includes(x.malzemeNo));
+    assert.deepEqual(l.map((x) => [x.malzemeNo, x.miktar, x.stokBilinmiyor]).sort((x, y) => Number(x[0]) - Number(y[0])), [[ham, 1, false], [a, 3, false], [b, 6, true]], 'bütün stoğu hurdada olan kart kayıtlıdır; hiç kaydı olmayan bilinmez');
+  });
   // 4498 D1 (T9): açık YM emrinin kalan çıktısı satın almaya giden ihtiyaçta da arzdır; hammadde bir kez sayılır (60 değil 30).
   test('4498 T9: ayrı YM emri canlıdayken YM açılmaz, hammadde yalnız YM emrinden gelir', async () => {
     const ham = await kartAc('hammadde');

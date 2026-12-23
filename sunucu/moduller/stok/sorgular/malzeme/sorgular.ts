@@ -6,7 +6,7 @@ import { zamanMetni } from '#cekirdek/zaman.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { EMIRSIZ_CIKIS_NEDENLERI, KULLANILABILIR_KONUM_TURLERI, type DegerGrubu } from '../../kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
-import { KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
+import { KART_TOPLAMI_SQL, KRITIKLER_SQL, KRITIK_SAYISI_SQL, KULLANILABILIR_SQL, MAL_KABUL_SECIMI, S, icinde, malzemeKaynagi } from '../ortak/sorgular.ts';
 import type { MalKabulHam } from '../depo/sorgular.ts';
 import type { KonumTuru, MalzemeSiralamaAlani } from '#paylasilan/sozlesme/stok.ts';
 
@@ -59,20 +59,11 @@ export function malzemeStoklari(db: Db, s: MalzemeSuzgeci, sira: SiralamaIstegi<
      ORDER BY ${siralamaSql(MALZEME_SIRALAMASI, sira)} LIMIT $7 OFFSET $8`, [...f.p, d.sinir, d.atla]);
 }
 export const kartStoklari = (db: Db, idler: readonly number[]): Promise<MalzemeStokHam[]> => db.sorgu(
-  `SELECT m.id AS "malzemeId", COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id), 0)::text AS toplam,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id AND statu_id IS NULL AND ${KULLANILABILIR_SQL}), 0)::text AS serbest,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = m.id AND statu_id IS NOT NULL), 0)::text AS statude,
-     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye",
-     (SELECT count(DISTINCT konum_id)::int FROM stok_bakiye WHERE malzeme_id = m.id) AS "konumSayisi",
+  `SELECT m.id AS "malzemeId", t.toplam::text AS toplam, t.serbest::text AS serbest, t.statude::text AS statude,
+     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = m.id) AS "kritikSeviye", t.konumlar AS "konumSayisi",
      ${KONUM_ETIKETLERI('m.id')} AS konumlar, ${TABLO_ALANLARI('m.id')}
-   FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) ORDER BY m.sira`, [idler]);
-export const malzemeStoku = (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => db.tek(
-  `SELECT $1::int AS "malzemeId", COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1), 0)::text AS toplam,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NULL AND ${KULLANILABILIR_SQL}), 0)::text AS serbest,
-     COALESCE((SELECT sum(miktar) FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id IS NOT NULL), 0)::text AS statude,
-     (SELECT kritik_seviye FROM stok_malzeme_ayari WHERE malzeme_id = $1) AS "kritikSeviye",
-     (SELECT count(DISTINCT konum_id)::int FROM stok_bakiye WHERE malzeme_id = $1) AS "konumSayisi",
-     ${KONUM_ETIKETLERI('$1')} AS konumlar, ${TABLO_ALANLARI('$1::int')}`, [malzemeId]);
+   FROM unnest($1::int[]) WITH ORDINALITY AS m(id, sira) CROSS JOIN LATERAL ${KART_TOPLAMI_SQL('m.id')} t ORDER BY m.sira`, [idler]);
+export const malzemeStoku = async (db: Db, malzemeId: number): Promise<MalzemeStokHam | null> => (await kartStoklari(db, [malzemeId]))[0] ?? null;
 export interface AyarHam {
   kritikSeviye: string | null; varsayilanAmbalajTur: 'kasa' | 'koli' | 'palet' | 'bidon' | 'makara' | null; varsayilanAmbalajOlcu: string | null;
   varsayilanKonumId: number | null; varsayilanKonumKod: string | null; surum: number;
@@ -275,8 +266,7 @@ export const panelSayilari = (db: Db): Promise<{ malzemeCesidi: number; gozDolu:
   `SELECT (SELECT count(DISTINCT malzeme_id)::int FROM stok_bakiye) AS "malzemeCesidi",
      (SELECT count(DISTINCT b.konum_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'raf_gozu' AND k.aktif) AS "gozDolu",
      (SELECT count(*)::int FROM stok_konum WHERE tur = 'raf_gozu' AND aktif) AS "gozToplam",
-     (SELECT count(*)::int FROM stok_malzeme_ayari a WHERE a.kritik_seviye IS NOT NULL
-        AND COALESCE((SELECT sum(miktar) FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}), 0) <= a.kritik_seviye) AS kritik,
+     ${KRITIK_SAYISI_SQL} AS kritik,
      (SELECT count(DISTINCT malzeme_id)::int FROM stok_bakiye WHERE miktar < 0) AS eksi,
      (SELECT count(DISTINCT b.malzeme_id)::int FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE k.tur = 'kabul' AND b.miktar > 0) AS kabulde`);
 // Son yedi gün: giriş (giriş, sayım fazlası) ve çıkış (çıkış, sayım eksiği) hareket sayısı; gün sunucunun saat diliminde.
@@ -288,10 +278,8 @@ export const gunlukHareketler = (db: Db): Promise<{ gun: string; giris: number; 
    LEFT JOIN stok_hareketi h ON h.zaman >= g.gun AND h.zaman < g.gun + interval '1 day'
    GROUP BY g.gun ORDER BY g.gun`);
 export const kritikMalzemeler = (db: Db): Promise<{ malzemeId: number; toplam: string; kritikSeviye: string }[]> => db.sorgu(
-  `SELECT a.malzeme_id AS "malzemeId", COALESCE(t.toplam, 0)::text AS toplam, a.kritik_seviye AS "kritikSeviye"
-   FROM stok_malzeme_ayari a LEFT JOIN LATERAL (SELECT sum(miktar) AS toplam FROM stok_bakiye b WHERE b.malzeme_id = a.malzeme_id AND b.statu_id IS NULL AND b.${KULLANILABILIR_SQL}) t ON true
-   WHERE a.kritik_seviye IS NOT NULL AND COALESCE(t.toplam, 0) <= a.kritik_seviye
-   ORDER BY COALESCE(t.toplam, 0) / NULLIF(a.kritik_seviye, 0) NULLS FIRST, a.malzeme_id LIMIT 8`);
+  `SELECT x.malzeme_id AS "malzemeId", x.serbest::text AS toplam, x.kritik_seviye AS "kritikSeviye" FROM ${KRITIKLER_SQL} x
+   ORDER BY x.serbest / NULLIF(x.kritik_seviye, 0) NULLS FIRST, x.malzeme_id LIMIT 8`);
 
 // Arşivdeki silinmiş malzeme kartlarının bu modüldeki izi (2114c); malzemeler kablolamadan okur.
 export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiAnahtari[]): Promise<MalzemeKartiIzi[]> {

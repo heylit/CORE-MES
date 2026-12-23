@@ -8,8 +8,24 @@ import type { HareketYeni } from '../bakiye/sorgular.ts';
 // Sabit tür adları; kullanıcı girdisi değildir.
 export const AYRILMIS_SQL = AYRILMIS_KONUM_TURLERI.map((t) => `'${t}'`).join(', ');
 export const KULLANILABILIR_SQL = `kalite_durumu IN (${KULLANILABILIR_KALITE.map((t) => `'${t}'`).join(', ')})`;
-// Serbest stok: statüsüz ve kullanılabilir kalitede bakiye. MRP ve stok kartı aynı süzgeci okur (4620 D7d Risk 1: revizyon kırılımı toplamla eşit).
-export const SERBEST_BAKIYE_SQL = (b: string): string => `${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL}`;
+// Serbest stok (4889): statüsüz, kullanılabilir kalitede ve hurda konumunda olmayan bakiye. Stok ekranı, kritik sayıları, MRP, reçete seçicisi,
+// ve 360 bu tek tanımı okur. Öteki konumlar (karantina, sevkiyat, yolda, fason) sayılır; emre ayırmanın sınırı daha dardır (statuToplami).
+export const SERBEST_BAKIYE_SQL = (b: string, k: string): string => `(${b}.statu_id IS NULL AND ${b}.${KULLANILABILIR_SQL} AND ${k}.tur <> 'hurda')`;
+export const SERBEST_MIKTAR_SQL = (b: string, k: string): string => `CASE WHEN ${SERBEST_BAKIYE_SQL(b, k)} THEN ${b}.miktar ELSE 0 END`;
+// Kartın serbest stoğu; bakiyesi yoksa 0. malzeme: kartı veren SQL ifadesi.
+export const SERBEST_TOPLAM_SQL = (malzeme: string): string =>
+  `(SELECT COALESCE(sum(${SERBEST_MIKTAR_SQL('b', 'k')}), 0) FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = ${malzeme})`;
+// Seviyesi olan kartlardan serbesti seviyede ya da altında olanlar; bakiyesi olmayan 0 sayılır. OFFSET 0 toplamın süzgeçte ikinci kez
+// hesaplanmasını önler.
+export const KRITIKLER_SQL = `(SELECT s.* FROM (SELECT a.malzeme_id, a.kritik_seviye, COALESCE(sum(${SERBEST_MIKTAR_SQL('b', 'k')}), 0) AS serbest
+    FROM stok_malzeme_ayari a LEFT JOIN (stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id) ON b.malzeme_id = a.malzeme_id
+    WHERE a.kritik_seviye IS NOT NULL GROUP BY a.malzeme_id, a.kritik_seviye OFFSET 0) s WHERE s.serbest <= s.kritik_seviye)`;
+export const KRITIK_SAYISI_SQL = `(SELECT count(*)::int FROM ${KRITIKLER_SQL} x)`;
+// Kartın bakiye toplamları tek okumada.
+export const KART_TOPLAMI_SQL = (malzeme: string): string => `(SELECT COALESCE(sum(b.miktar), 0) AS toplam, COALESCE(sum(${SERBEST_MIKTAR_SQL('b', 'k')}), 0) AS serbest,
+      COALESCE(sum(b.miktar) FILTER (WHERE b.statu_id IS NOT NULL), 0) AS statude, count(DISTINCT b.konum_id)::int AS konumlar, bool_or(b.miktar < 0) AS eksi,
+      bool_or(k.tur = 'kabul') AS kabulde, bool_or(b.statu_id IS NOT NULL AND b.miktar <> 0) AS statulu
+    FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = ${malzeme})`;
 
 // Metin süzgeçleri Türkçe harfi dil ayarına bırakmaz (C.UTF-8'de 'IŞIK' ILIKE 'ışık' yanlıştır): sütun public.arama_sade'den geçer,
 // desen paylasilan/kayit-aramasi.ts ile sadeleşir ve joker karakterleri kaçırılır. ILIKE yazılmaz.
@@ -51,9 +67,7 @@ export const HAREKET_BAGLARI = `FROM stok_hareketi h LEFT JOIN stok_parti p ON p
   LEFT JOIN stok_konum kk ON kk.id = h.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = h.hedef_konum_id`;
 export const malzemeKaynagi = (ekKartlar = '') => `FROM (SELECT malzeme_id FROM stok_bakiye UNION SELECT malzeme_id FROM stok_malzeme_ayari${ekKartlar}) m
   LEFT JOIN stok_malzeme_ayari a ON a.malzeme_id = m.malzeme_id
-  LEFT JOIN LATERAL (SELECT COALESCE(sum(b.miktar), 0) AS toplam, COALESCE(sum(b.miktar) FILTER (WHERE ${SERBEST_BAKIYE_SQL('b')}), 0) AS serbest,
-      COALESCE(sum(b.miktar) FILTER (WHERE b.statu_id IS NOT NULL), 0) AS statude, count(DISTINCT b.konum_id)::int AS konumlar, bool_or(b.miktar < 0) AS eksi,
-      bool_or(k.tur = 'kabul') AS kabulde, bool_or(b.statu_id IS NOT NULL AND b.miktar <> 0) AS statulu FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = m.malzeme_id) t ON true`;
+  LEFT JOIN LATERAL ${KART_TOPLAMI_SQL('m.malzeme_id')} t ON true`;
 export const MALZEME_KAYNAGI = malzemeKaynagi();
 export const MAL_KABUL_SECIMI = `SELECT m.id, m.no, m.tur, m.irsaliye_no AS "irsaliyeNo", m.irsaliye_tarihi AS "irsaliyeTarihi", ${zamanMetni('m.zaman')} AS zaman, m.kisi_id AS "kisiId",
   (SELECT count(*)::int FROM stok_mal_kabul_satiri s WHERE s.mal_kabul_id = m.id) AS "satirSayisi",
