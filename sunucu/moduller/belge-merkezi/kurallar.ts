@@ -309,3 +309,12 @@ export const kaynakEskiMi = (kaynakDurumu: RevizyonDurumu): boolean => kaynakDur
 // 3571 K2: başka modülün seçicisi merkezin okuma işlemiyle (uçlardaki OKUMA ile aynı liste) açılır; yetkisiz kişiye liste de dönmez.
 export const CIZIM_OKUYAN_ISLEMLER = ['sayfa.cizimler', 'belge-merkezi.oku'] as const;
 export const cizimOkurMu = (islemler: readonly string[]): boolean => CIZIM_OKUYAN_ISLEMLER.some((i) => islemler.includes(i));
+
+// 4854: liste satırının önizlemesi gösterilen revizyonundur (yayındaki, yoksa son taslak). Karesi yoksa null: eski revizyonun resmi
+// güncel çizim sanılmasın.
+export function satirOnizlemesi(
+  s: { yayindakiRevizyonId: number | null; sonRevizyonId: number }, kareli: ReadonlySet<number>,
+): { revizyonId: number; taslak: boolean } | null {
+  const revizyonId = s.yayindakiRevizyonId ?? s.sonRevizyonId;
+  return kareli.has(revizyonId) ? { revizyonId, taslak: s.yayindakiRevizyonId === null } : null;
+}
