@@ -153,8 +153,16 @@ export async function mamulunEmri(i: Istemci, mamulNo: number): Promise<Emir> {
   return emriOku(i, sayi(e, 'id'));
 }
 
-// Emrin bütün işleri plana konur ve plan canlıya alınır; yanda koşan senaryo planı değiştirdiyse baştan okunur.
-export async function planaAl(i: Istemci, emirId: number): Promise<void> {
+// Canlı plan tektir ve yazımı kilitlidir: yan yana koşan senaryolar sıraya girer, birbirinin sürümünü eskitmez.
+let planSirasi: Promise<unknown> = Promise.resolve();
+export function planaAl(i: Istemci, emirId: number): Promise<void> {
+  const is = planSirasi.then(() => planaYaz(i, emirId));
+  planSirasi = is.catch(() => undefined);
+  return is;
+}
+
+// Emrin bütün işleri plana konur ve plan canlıya alınır; plan bu arada değiştiyse ya da sunucu meşgulse baştan okunur.
+async function planaYaz(i: Istemci, emirId: number): Promise<void> {
   let sonRet = '';
   const kur = async (): Promise<boolean> => {
     const canli = await i.oku(PLANLAMA, '/plan');
@@ -169,7 +177,7 @@ export async function planaAl(i: Istemci, emirId: number): Promise<void> {
     const ilerle = async (yol: string, govde: unknown): Promise<unknown> => {
       const c = await i.dene(PLANLAMA, yol, govde);
       if (c.durum === 200) return c.govde;
-      if (c.durum === 409) { sonRet = `${yol}: ${String(alan(c.govde, 'mesaj'))}`; return null; }
+      if (c.durum === 409 || c.durum === 503) { sonRet = `${yol}: ${String(alan(c.govde, 'mesaj'))}`; return null; }
       throw new HazirlikHatasi(`POST ${yol}: ${String(c.durum)} ${JSON.stringify(c.govde).slice(0, 300)}`);
     };
     const yazim = await ilerle('/plan/kuyruklari-yaz', { kuyruklar: [...kuyruk].map(([id, isler]) => ({ kaynak: { tur: 'makine', id }, baslangic, isler })), planSurumu: alan(canli, 'surum') });
@@ -181,7 +189,10 @@ export async function planaAl(i: Istemci, emirId: number): Promise<void> {
     const taslak = liste(onayda, 'senaryolar').find((x) => alan(x, 'id') === taslakId);
     return await ilerle(`${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true }) !== null;
   };
-  for (let n = 0; n < 8; n += 1) if (await kur()) return;
+  for (let n = 0; n < 8; n += 1) {
+    if (await kur()) return;
+    await new Promise((c) => { setTimeout(c, 500); });
+  }
   throw new HazirlikHatasi(`emir ${String(emirId)} sekiz denemede canlı plana alınamadı (${sonRet})`);
 }
 

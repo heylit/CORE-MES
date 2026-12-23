@@ -80,7 +80,7 @@ export const z6: TiklamaSenaryosu = {
       await k.hepsiniKabulEt();
       await s.esit('Sunucuda OP 30', 8, async () => (await sayimlar(i, kurulan.emir.id))[30] ?? 0);
       await k.bitirDepoyaVer(DEPO_YERI);
-      await depo.teslimAl(kurulan.emir.no);
+      await depo.teslimAl(kurulan.emir.no, kurulan.parca.mamulAd);
       await s.esit('Depoda ürün', [8], () => yerdekiler(i, kurulan.parca.mamulNo, DEPO_YERI), 10_000);
     });
     await s.adim(SON, async () => {

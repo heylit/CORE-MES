@@ -45,11 +45,14 @@ export class DepoIsleri {
   }
 
   // Bitmiş ürün: terminalin gönderdiği teslim depoda teslim alınır.
-  async teslimAl(emirNo: string): Promise<void> {
+  async teslimAl(emirNo: string, parcaAdi: string): Promise<void> {
     await this.ac();
     await tikla('Teslim satırı', this.sayfa.locator('tr').filter({ hasText: emirNo }).filter({ hasText: 'Yolda' }).getByRole('button', { name: /^(Aç|Teslim al)$/ }), 30_000);
     const p = await bekleGorunsun('Teslim penceresi', this.sayfa.getByRole('dialog'));
-    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\//, () => tikla('Teslim al', p.getByRole('button', { name: /^Teslim al/ })));
+    // Pencere depoya gelen bütün teslimleri dizer; yalnız bu parçanın kartı alınır.
+    const dugmesi = this.sayfa.getByRole('button', { name: /^Teslim al/ });
+    const kart = p.locator('li, article, section, div').filter({ hasText: parcaAdi }).filter({ has: dugmesi }).last();
+    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\/teslim-al$/, () => tikla('Teslim al', kart.getByRole('button', { name: /^Teslim al/ })));
   }
 
   // Son çıkış: sevke düşen ürün depodan çıkar.

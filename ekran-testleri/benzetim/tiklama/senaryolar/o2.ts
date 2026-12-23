@@ -91,7 +91,7 @@ export const o2: TiklamaSenaryosu = {
       await sayildi(30, 9);
       await k.bitirDepoyaVer(DEPO_YERI);
       depo = new DepoIsleri((await s.cihaz('ornek.depo')).sayfa);
-      await depo.teslimAl(kurulan.emir.no);
+      await depo.teslimAl(kurulan.emir.no, kurulan.parca.mamulAd);
       await s.esit('Depoda ürün', [9], () => yerdekiler(i, kurulan.parca.mamulNo, DEPO_YERI), 10_000);
     });
     await s.adim(SEVK, async () => {
