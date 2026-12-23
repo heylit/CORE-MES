@@ -2,24 +2,25 @@ import { kural } from '../kural.ts';
 
 // Satır satır bakılır (istasyon, lot, statü, kalite): malzeme toplamı sıfırken frezede bir lotta +10, ötekinde -10 kalabilir.
 // Onaylı eksi yalnız kişinin emre bağlı olmayan çıkışıdır. Terminal sayımının kendiliğinden yazdığı eksi (emri dolu) iş durulunca
-// kapanmış olmalıdır; onaylı sayılırsa 4748 ve 4756 hiç görünmez.
+// kapanmış olmalıdır; onaylı sayılırsa 4748 ve 4756 hiç görünmez. Satırın eksisi, onaylanan toplamı aşamaz.
 export default kural({
   no: 'K1', ad: 'Onaylı eksi dışında hiçbir istasyon, lot ve statü satırı eksi değil', an: 'durulunca', dayanak: '4748, 4756',
   async kos(vt) {
-    const satirlar = await vt.sorgu<{ yer: string; miktar: string; onayli: boolean }>(`
+    const satirlar = await vt.sorgu<{ yer: string; miktar: string; onayli: string }>(`
       SELECT concat_ws(', ', COALESCE(m.stok_kodu, m.no::text), k.kod, 'lot ' || p.lot_no, 'statü ' || b.statu_id, b.kalite_durumu) AS yer, b.miktar::text AS miktar,
-        EXISTS (SELECT FROM stok_hareketi h
+        trim_scale(COALESCE((SELECT sum(h.miktar) FROM stok_hareketi h
                 WHERE h.onayli_eksi AND h.uretim_emri_id IS NULL AND h.malzeme_id = b.malzeme_id AND h.kaynak_konum_id = b.konum_id
                   AND h.parti_id IS NOT DISTINCT FROM b.parti_id AND h.kaynak_statu_id IS NOT DISTINCT FROM b.statu_id
                   AND COALESCE(h.kaynak_kalite_durumu, 'serbest') = b.kalite_durumu
-                  AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)) AS onayli
+                  AND NOT EXISTS (SELECT FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)), 0))::text AS onayli
       FROM stok_bakiye b JOIN malzeme_katalog_karti m ON m.no = b.malzeme_id JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.miktar < 0 ORDER BY 1`);
     const [say] = await vt.sorgu<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye');
-    const izinli = satirlar.filter((s) => s.onayli).length;
+    const asan = satirlar.filter((s) => -Number(s.miktar) > Number(s.onayli));
+    const izinli = satirlar.length - asan.length;
     return {
       denetlenen: say?.n ?? 0, birim: 'stok satırı',
-      bulgular: satirlar.filter((s) => !s.onayli).map((s) => ({ yer: s.yer, beklenen: '0 ya da fazlası', gelen: s.miktar })),
+      bulgular: asan.map((s) => ({ yer: s.yer, beklenen: s.onayli === '0' ? '0 ya da fazlası' : `en az -${s.onayli} (onaylı)`, gelen: s.miktar })),
       ...(izinli > 0 ? { notlar: [`${String(izinli)} satır onaylı eksi`] } : {}),
     };
   },

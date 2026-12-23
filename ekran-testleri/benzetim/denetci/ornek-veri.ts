@@ -22,7 +22,7 @@ const tablo = (basliklar: string, ...satirlar: Deger[][]): OrnekSatir[] => {
 const kart = (no: number, kod: string, birim: string, alis: string | null, katsayi: number | null): Deger[] => [no, 'x', kod, { com: { birim } }, alis, katsayi];
 
 const HAM = 1, URUN = 2, STOK = 3;
-const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7;
+const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7, KARANTINA = 8, YOLDA = 9;
 const IST_T = 1, IST_F = 2, IST_S = 3, IST_D = 4, IST_K = 5;
 const S = 'serbest', B = 'karar_bekliyor';
 const AN = '2026-01-05T08:00:00Z', SAYIM = '2026-01-05T11:00:00Z';
@@ -33,11 +33,11 @@ export const ornekVeri = (): OrnekVeri => ({
   malzeme_katalog_karti: tablo('no tur stok_kodu kayit alis_birimi alis_katsayisi',
     kart(HAM, 'BNZ-HAM', 'kg', 'boy', 2.5), kart(URUN, 'BNZ-URUN', 'adet', null, null), kart(STOK, 'BNZ-STOK', 'adet', null, null)),
   stok_konum: tablo('id kod tur', [KABUL, 'KABUL', 'kabul'], [RAF, 'RAF', 'raf_gozu'], [TORNA, 'TORNA', 'istasyon'], [FREZE, 'FREZE', 'istasyon'],
-    [TASLAMA, 'TASLAMA', 'istasyon'], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu']),
+    [TASLAMA, 'TASLAMA', 'istasyon'], [FIRMA, 'FIRMA', 'fason'], [SEVK, 'SEVK', 'raf_gozu'], [KARANTINA, 'KARANTINA', 'karantina'], [YOLDA, 'YOLDA', 'yolda']),
   stok_parti: tablo('id malzeme_id lot_no', [1, HAM, 'L1'], [2, URUN, 'L2']),
   recete_rota_statu: tablo('id operasyon_id', [1, 101], [2, 102], [3, 201], [4, 202]),
-  uretim_emri: tablo('id emir_no malzeme_no adet durum ust_emir_id birlestigi_emir_id siparis_satiri_id saglam_adet',
-    [1, 'BNZ-1', URUN, 10, 'bitti', null, null, 1, 9], [2, 'BNZ-1/1', URUN, 1, 'iptal', 1, 1], [3, 'BNZ-1/2', URUN, 2, 'iptal', 1, 1], [4, 'BNZ-2', URUN, 10, 'basladi']),
+  uretim_emri: tablo('id emir_no malzeme_no adet durum ust_emir_id birlestigi_emir_id siparis_satiri_id saglam_adet acilis_kaynagi',
+    [1, 'BNZ-1', URUN, 10, 'bitti', null, null, 1, 9, 'siparis_onayi'], [2, 'BNZ-1/1', URUN, 1, 'iptal', 1, 1], [3, 'BNZ-1/2', URUN, 2, 'iptal', 1, 1], [4, 'BNZ-2', URUN, 10, 'basladi']),
   istasyon: tablo('id kod', [IST_T, 'IST-TORNA'], [IST_F, 'IST-FREZE'], [IST_S, 'IST-TASLAMA'], [IST_D, 'IST-FASON'], [IST_K, 'IST-KALITE']),
   uretim_emirleri_is_emri: tablo('id uretim_emri_id sira op_no operasyon_id tur durum fason_firma_id fason_firmasiz kontrol_disi istasyon_id',
     [11, 1, 1, 10, 101, 'rota', 'tamam', null, false, false, IST_T], [12, 1, 2, 20, 102, 'rota', 'tamam', null, false, false, IST_F], [13, 1, 3, 30, 103, 'rota', 'tamam', null, false, false, IST_S],
@@ -48,11 +48,12 @@ export const ornekVeri = (): OrnekVeri => ({
   uretim_sayimi: tablo('id emir_id is_emri_id tur adet duzeltme kaynak istasyon_id zaman',
     [1, 1, 11, 'saglam', 10, false, 'terminal', IST_T, SAYIM], [2, 1, 12, 'saglam', 7, false, 'terminal', IST_F, SAYIM], [3, 2, 21, 'hurda', 1, false, 'elle', IST_K, SAYIM], [4, 3, 31, 'saglam', 2, false, 'elle', IST_K, SAYIM],
     [5, 3, 32, 'saglam', 2, false, 'terminal', IST_F, SAYIM], [6, 3, 33, 'saglam', 2, false, 'terminal', IST_F, SAYIM], [7, 1, 13, 'saglam', 9, false, 'terminal', IST_S, SAYIM],
-    [8, 4, 41, 'saglam', 10, false, 'terminal', IST_T, SAYIM], [9, 4, 42, 'saglam', 8, false, 'elle', IST_D, SAYIM], [10, 4, 42, 'hurda', 1, false, 'elle', IST_D, SAYIM]),
-  uretim_emirleri_hatali_kaydi: tablo('id uretim_emri_id is_emri_id hedef_emir_id kalite_is_emri_id rework_is_emri_id adet karar makine_id zaman',
+    [8, 4, 41, 'saglam', 10, false, 'terminal', IST_T, SAYIM]),
+  uretim_emirleri_hatali_kaydi: tablo('id uretim_emri_id is_emri_id hedef_emir_id kalite_is_emri_id rework_is_emri_id adet karar makine_id zaman iptal_zamani',
     [1, 1, 12, 2, 21, null, 1, 'hurda', 2, SAYIM], [2, 1, 12, 3, 31, 32, 2, 'rework', 2, SAYIM]),
   uretim_emirleri_fason_hareketi: tablo('id is_emri_id yon adet hurda_adet', [1, 42, 'gidis', 10, null], [2, 42, 'donus', 8, 1]),
-  stok_hareketi: tablo('id tur malzeme_id parti_id kaynak_konum_id hedef_konum_id kaynak_statu_id hedef_statu_id kaynak_kalite_durumu hedef_kalite_durumu miktar onayli_eksi giris_kaynagi cikis_nedeni uretim_emri_id is_emri_id geri_alinan_id',
+  uretim_emirleri_fason_aktarimi: tablo('id is_emri_id hedef_firma_id saglam_adet hurda_adet'),
+  stok_hareketi: tablo('id tur malzeme_id parti_id kaynak_konum_id hedef_konum_id kaynak_statu_id hedef_statu_id kaynak_kalite_durumu hedef_kalite_durumu miktar onayli_eksi giris_kaynagi cikis_nedeni uretim_emri_id is_emri_id geri_alinan_id aciklama',
     [1, 'giris', HAM, 1, null, KABUL, null, null, null, B, 60, false, 'mal_kabul'],
     [2, 'transfer', HAM, 1, KABUL, RAF, null, null, B, B, 60, false],
     [3, 'transfer', HAM, 1, RAF, RAF, null, null, B, S, 60, false],
@@ -70,8 +71,8 @@ export const ornekVeri = (): OrnekVeri => ({
     [15, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 25, false, null, null, 4],
     [16, 'transfer', HAM, 1, TORNA, TORNA, null, 3, S, S, 25, false, null, null, 4],
     [17, 'transfer', HAM, 1, TORNA, FIRMA, 3, 3, S, S, 25, false, null, null, 4],
-    [18, 'transfer', HAM, 1, FIRMA, KABUL, 3, 4, S, B, 20, false, null, null, 4, 42],
-    [19, 'transfer', HAM, 1, KABUL, RAF, 4, 4, B, S, 20, false, null, null, 4, 42],
+    [18, 'transfer', HAM, 1, FIRMA, KARANTINA, 3, 4, S, B, 20, false, null, null, 4, 42],
+    [19, 'transfer', HAM, 1, KARANTINA, RAF, 4, 4, B, S, 20, false, null, null, 4, 42, null, 'Fason GKK kararı · emir BNZ-2 · OP 20'],
     [20, 'cikis', HAM, 1, FIRMA, null, 3, null, S, null, 2.5, false, null, 'fire', 4, 42],
     [21, 'transfer', HAM, 1, RAF, TORNA, null, null, S, S, 5, false],
     [22, 'geri_alma', HAM, 1, TORNA, RAF, null, null, S, S, 5, false, null, null, null, null, 21],
@@ -117,5 +118,5 @@ export const ornekCevaplar = (): OrnekCevaplar => ({
   '/api/finans/belgeler': { satirlar: [{ id: 1, kapanan: '500.00', kalan: '652.36' }, { id: 2, kapanan: '110.00', kalan: '0.00' }, { id: 3, kapanan: '0.00', kalan: '12.06' }] },
   '/api/akis/siparis-asamalari': { asamalar: [{ siparisId: 1, kalemler: [{ satirId: 1, sevkEdilen: 9 }, { satirId: 2, sevkEdilen: 6 }] }] },
   '/api/oee': { makineler: [{ id: 1, ...adet(15), vardiyaDisi: adet(5) }, { id: 2, ...adet(9, 1), vardiyaDisi: adet(0) }] },
-  '/api/oee/rapor': { istasyonlar: [{ kod: 'IST-TORNA', ...adet(20) }, { kod: 'IST-FREZE', ...adet(11, 1) }, { kod: 'IST-TASLAMA', ...adet(9) }, { kod: 'IST-FASON', ...adet(8, 1) }] },
+  '/api/oee/rapor': { istasyonlar: [{ kod: 'IST-TORNA', ...adet(20) }, { kod: 'IST-FREZE', ...adet(11, 1) }, { kod: 'IST-TASLAMA', ...adet(9) }] },
 });

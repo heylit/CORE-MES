@@ -2,7 +2,7 @@ import { AILE, AYAK, OPERASYON, YER } from '../ortak-sql.ts';
 import { kural } from '../kural.ts';
 
 // Yalnız işin parçası (statülü, serbest). Artan hammadde istasyonda kalabilir, biten ürün teslim edilmeyi bekler. Reddedilen hatalı
-// parça için stok hareketi yazılmaz, parça serbest hâlde durur; o kadarı ihlal değildir.
+// parça için stok hareketi yazılmaz, parça serbest hâlde durur; emrin toplamında o kadarı ihlal değildir.
 export default kural({
   no: 'K5', ad: 'Biten işin istasyonunda, yolda ve ara alanda o emrin serbest parçası kalmaz', an: 'durulunca', dayanak: '4748, 4756',
   async kos(vt) {
@@ -23,9 +23,17 @@ export default kural({
         COALESCE((SELECT r.miktar FROM reddedilen r WHERE r.ana_id = n.ana_id), 0)::text AS red
       FROM kalan n ORDER BY 2, 1`);
     const [say] = await vt.sorgu<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emri WHERE durum = 'bitti'");
+    const redPayi = new Map(satirlar.map((s) => [s.emir, Number(s.red)]));
+    const kalanlar = satirlar.filter((s) => {
+      const pay = redPayi.get(s.emir) ?? 0;
+      const miktar = Number(s.miktar);
+      if (miktar < 0 || miktar > pay) return true;
+      redPayi.set(s.emir, pay - miktar);
+      return false;
+    });
     return {
       denetlenen: say?.n ?? 0, birim: 'biten emir',
-      bulgular: satirlar.filter((s) => Number(s.miktar) < 0 || Number(s.miktar) > Number(s.red)).map((s) => ({ yer: `emir ${s.emir}, ${s.yer}`, beklenen: '0', gelen: s.miktar })),
+      bulgular: kalanlar.map((s) => ({ yer: `emir ${s.emir}, ${s.yer}`, beklenen: '0', gelen: s.miktar })),
     };
   },
 });

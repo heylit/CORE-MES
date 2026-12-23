@@ -35,6 +35,59 @@ function duzelt(v: OrnekVeri, an: string): void {
   ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false },
     { id: 102, tur: 'geri_alma', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 5, onayli_eksi: false, geri_alinan_id: 101 });
 }
+// Hurda olan parça bunun yerine reddedildi: hareketi yazılmaz, parça frezede serbest durur.
+function reddedilenKaldi(v: OrnekVeri): void {
+  yaz(v, 'uretim_emirleri_hatali_kaydi', 1, { karar: 'red' });
+  sil(v, 'stok_hareketi', 8);
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: 2.5 });
+}
+// 4 adetlik yeni emre önce elle 2,5 kg verilir, sonra OP 10'da sayılan parçalar için harcananKg yarı mamule döner.
+function elleVerilmisEmir(v: OrnekVeri, sayilan: number, harcananKg: number): void {
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 4, durum: 'basladi' });
+  ekle(v, 'uretim_emirleri_is_emri', { id: 51, uretim_emri_id: 5, sira: 1, op_no: 10, operasyon_id: 201, tur: 'rota', durum: 'calisiyor', fason_firmasiz: false, kontrol_disi: false },
+    { id: 52, uretim_emri_id: 5, sira: 2, op_no: 20, operasyon_id: 202, tur: 'rota', durum: 'bekliyor', fason_firmasiz: false, kontrol_disi: false });
+  ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
+  ekle(v, 'uretim_sayimi', { id: 21, emir_id: 5, is_emri_id: 51, tur: 'saglam', adet: sayilan, duzeltme: false, kaynak: 'terminal' });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 5 },
+    { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 2, hedef_statu_id: 3, miktar: harcananKg, onayli_eksi: false, uretim_emri_id: 5 });
+  yaz(v, 'stok_bakiye', 1, { miktar: 7.5 - harcananKg });
+  if (harcananKg === 7.5) sil(v, 'stok_bakiye', 1);
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: harcananKg });
+}
+// 3 parçalık yeni emir: OP 10 hammaddeyi harcar, parçalar OP 20'yi bekler. isler: emrin ve kollarının iş emirleri; [id, emir, op, operasyon, tür]; en sonraki operasyon başlamamıştır.
+function ucluEmir(v: OrnekVeri, kollar: readonly number[], isler: readonly [number, number, number, number | null, string][]): void {
+  ekle(v, 'uretim_emri', { id: 5, emir_no: 'BNZ-3', malzeme_no: 2, adet: 3, durum: 'basladi' },
+    ...kollar.map((id) => ({ id, emir_no: `BNZ-3/${String(id)}`, malzeme_no: 2, adet: 1, durum: 'iptal', ust_emir_id: 5, birlestigi_emir_id: 5 })));
+  const sonOp = Math.max(...isler.map((x) => x[2]));
+  ekle(v, 'uretim_emirleri_is_emri', ...isler.map(([id, uretim_emri_id, op_no, operasyon_id, tur], sira) => (
+    { id, uretim_emri_id, sira, op_no, operasyon_id, tur, durum: op_no === sonOp ? 'bekliyor' : 'tamam', fason_firmasiz: false, kontrol_disi: false })));
+  ekle(v, 'uretim_emirleri_is_emri_bileseni', { id: 3, is_emri_id: 51, malzeme_no: 1, miktar: 2.5 });
+  ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 2, hedef_statu_id: 3, miktar: 7.5, onayli_eksi: false, uretim_emri_id: 5 });
+  yaz(v, 'stok_bakiye', 1, { miktar: 2.5 });
+  ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 3, kalite_durumu: S, miktar: 7.5 });
+}
+const saglam = (id: number, emir_id: number, is_emri_id: number, adet: number): OrnekSatir => ({ id, emir_id, is_emri_id, tur: 'saglam', adet, duzeltme: false, kaynak: 'terminal' });
+// OP 20'de 1 sağlam 2 hatalı; rework'te biri düzelir, öteki yeniden hatalı çıkar ve ikinci koldadır.
+function ikinciRework(v: OrnekVeri): void {
+  ucluEmir(v, [6, 7], [[51, 5, 10, 201, 'rota'], [52, 5, 20, 202, 'rota'], [53, 5, 30, 203, 'rota'], [61, 6, 15, null, 'ek'], [62, 6, 16, null, 'rework'], [63, 6, 20, 202, 'rota'],
+    [71, 7, 18, null, 'ek'], [72, 7, 19, null, 'rework'], [73, 7, 20, 202, 'rota']]);
+  ekle(v, 'uretim_emirleri_hatali_kaydi', { id: 3, uretim_emri_id: 5, is_emri_id: 52, hedef_emir_id: 6, kalite_is_emri_id: 61, rework_is_emri_id: 62, adet: 2, karar: 'rework' },
+    { id: 4, uretim_emri_id: 6, is_emri_id: 63, hedef_emir_id: 7, kalite_is_emri_id: 71, rework_is_emri_id: 72, adet: 1, karar: 'rework' });
+  ekle(v, 'uretim_sayimi', saglam(21, 5, 51, 3), saglam(22, 5, 52, 1), saglam(23, 6, 63, 1));
+}
+// Sayılan parça OP 20'nin çıktısına döner.
+function op20yeGec(v: OrnekVeri, kg: number): void {
+  ekle(v, 'stok_hareketi', { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 2, kaynak_statu_id: 3, hedef_statu_id: 4, miktar: kg, onayli_eksi: false, uretim_emri_id: 5 });
+  if (kg === 7.5) sil(v, 'stok_bakiye', 11);
+  else yaz(v, 'stok_bakiye', 11, { miktar: 7.5 - kg });
+  yaz(v, 'stok_bakiye', 2, { miktar: 20 + kg });
+}
+// OP 10'un sayımı önce karar bekledi, sonra ilk parça onayıyla sağlama döndü; kararın satırları kaynaksız ama kararı veren kişilidir.
+function ilkParcaKarari(v: OrnekVeri): void {
+  yaz(v, 'uretim_sayimi', 1, { tur: 'karar_bekliyor' });
+  const karar = { emir_id: 1, is_emri_id: 11, duzeltme: true, kaynak: null, karar_veren_kisi_id: 7, istasyon_id: 1, zaman: '2026-01-05T11:00:00Z' };
+  ekle(v, 'uretim_sayimi', { id: 31, tur: 'karar_bekliyor', adet: -10, ...karar }, { id: 32, tur: 'saglam', adet: 10, ...karar });
+}
 function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yeni: Record<string, unknown>): void {
   const s = c[yol]?.[alan]?.[sira];
   if (s === undefined) throw new Error(`örnek cevapta ${yol} ${alan} ${String(sira)} yok`);
@@ -63,6 +116,41 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'K1: 1 kg onaylı eksi, aynı satırdaki 9 kg onaysız eksiyi örtmez',
+    boz(v) {
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 4, miktar: 1, onayli_eksi: true }, { id: 102, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 4, miktar: 9, onayli_eksi: false });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, kalite_durumu: S, miktar: -10 });
+    },
+    yanan: { K1: [b('BNZ-HAM, FREZE, lot L1, serbest', 'en az -1 (onaylı)', '-10.000')] },
+  },
+  {
+    ad: 'K1: onay geri alınmış, eksi yeniden ve onaysız yazılmış',
+    boz(v) {
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 4, miktar: 10, onayli_eksi: true },
+        { id: 102, tur: 'geri_alma', malzeme_id: 1, parti_id: 1, hedef_konum_id: 4, miktar: 10, onayli_eksi: false, geri_alinan_id: 101 }, { id: 103, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 4, miktar: 10, onayli_eksi: false });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, kalite_durumu: S, miktar: -10 });
+    },
+    yanan: { K1: [b('BNZ-HAM, FREZE, lot L1, serbest', '0 ya da fazlası', '-10.000')] },
+  },
+  {
+    ad: 'K1: onay başka lotun eksisine verilmiş',
+    boz(v) {
+      ekle(v, 'stok_parti', { id: 3, malzeme_id: 1, lot_no: 'L3' });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 3, kaynak_konum_id: 4, miktar: 10, onayli_eksi: true }, { id: 102, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 4, miktar: 10, onayli_eksi: false });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, kalite_durumu: S, miktar: -10 });
+      ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: 4, parti_id: 3, kalite_durumu: S, miktar: -10 });
+    },
+    yanan: { K1: [b('BNZ-HAM, FREZE, lot L1, serbest', '0 ya da fazlası', '-10.000')] },
+  },
+  {
+    ad: 'K1: emre yazılan eksi onaylı işaretli olsa da durulunca kapanmalıdır',
+    boz(v) {
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'cikis', cikis_nedeni: 'diger', malzeme_id: 3, parti_id: null, kaynak_konum_id: 4, miktar: 2, onayli_eksi: true, uretim_emri_id: 4 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 3, konum_id: 4, kalite_durumu: S, miktar: -2 });
+    },
+    yanan: { K1: [b('BNZ-STOK, FREZE, serbest', '0 ya da fazlası', '-2.000')] },
+  },
+  {
     ad: 'K2: bakiye hareketlerden 2 kg fazla',
     boz(v) { yaz(v, 'stok_bakiye', 1, { miktar: 12 }); },
     yanan: { K2: [b('BNZ-HAM, RAF, lot L1, serbest', 'hareketlerin toplamı 10.000', 'bakiye 12.000')] },
@@ -71,6 +159,91 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K3: OP 30 kendine gelen 9 parçadan 10 sağlam sayıyor',
     boz(v) { yaz(v, 'uretim_sayimi', 7, { adet: 10 }); },
     yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+  },
+  {
+    ad: 'K3: ilk parça kararı verilmiş emir de kapsamdadır; OP 30 9 parçadan 10 sayıyor',
+    boz(v) {
+      ilkParcaKarari(v);
+      yaz(v, 'uretim_sayimi', 7, { adet: 10 });
+    },
+    yanan: { K3: [b('emir BNZ-1, OP 30', 'en çok giren 9', '10 (sağlam 10 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)')] },
+  },
+  {
+    ad: 'K14: ilk parça kararı verilmiş, biten emrin malzeme isteği açık kaldı',
+    boz(v) {
+      ilkParcaKarari(v);
+      yaz(v, 'stok_malzeme_istegi', 1, { durum: 'acik' });
+    },
+    yanan: { K14: [b('malzeme isteği MI-1, emir BNZ-1', 'kapalı (emir bitti)', 'acik')] },
+  },
+  {
+    ad: 'K3, K4: üç parçanın üçü de hatalı; kol açılmaz, tekrar adımı aynı emirde 3 sağlam sayar',
+    boz(v) {
+      ucluEmir(v, [], [[51, 5, 10, 201, 'rota'], [54, 5, 15, null, 'ek'], [55, 5, 16, null, 'rework'], [56, 5, 17, null, 'rework'], [52, 5, 20, 202, 'rota']]);
+      ekle(v, 'uretim_emirleri_hatali_kaydi', { id: 3, uretim_emri_id: 5, is_emri_id: 51, hedef_emir_id: 5, kalite_is_emri_id: 54, rework_is_emri_id: 55, tekrar_is_emri_id: 56, adet: 3, karar: 'rework' });
+      ekle(v, 'uretim_sayimi', saglam(21, 5, 54, 3), saglam(22, 5, 55, 3), saglam(23, 5, 56, 3));
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: rework edilen parça yeniden hatalı çıktı, ikinci rework bekliyor; 2 sağlam 1 reworkte',
+    boz(v) {
+      ikinciRework(v);
+      op20yeGec(v, 5);
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: ikinci rework de bitti; 1 + 1 + 1 = 3, reworkte kalan yok',
+    boz(v) {
+      ikinciRework(v);
+      ekle(v, 'uretim_sayimi', saglam(24, 7, 73, 1));
+      op20yeGec(v, 7.5);
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: ikinci rework bitti ama parça ilerlemedi',
+    boz(v) {
+      ikinciRework(v);
+      ekle(v, 'uretim_sayimi', saglam(24, 7, 73, 1));
+      op20yeGec(v, 5);
+    },
+    yanan: {
+      K3: [b('emir BNZ-3, OP 20', 'kalan 0 (giren 3, işlenen sağlam 3 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1'),
+        b('emir BNZ-3, OP 30', 'kalan 3 (giren 3, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+    },
+  },
+  {
+    ad: 'K3: ikinci rework sırasında parça hurda oldu; 2 sağlam 1 hurda',
+    boz(v) {
+      ikinciRework(v);
+      ekle(v, 'uretim_sayimi', { id: 24, emir_id: 7, is_emri_id: 72, tur: 'hurda', adet: 1, duzeltme: false, kaynak: 'terminal' });
+      op20yeGec(v, 5);
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'cikis', cikis_nedeni: 'fire', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_statu_id: 3, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 7 });
+      sil(v, 'stok_bakiye', 11);
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K3: geri alınan hatalı parça kaydı sayılmaz',
+    boz(v) { ekle(v, 'uretim_emirleri_hatali_kaydi', { id: 3, uretim_emri_id: 1, is_emri_id: 13, hedef_emir_id: 1, adet: 1, karar: null, iptal_zamani: '2026-01-05T10:00:00Z' }); },
+    yanan: {},
+  },
+  {
+    ad: 'K3, K7: parça firmadan firmaya geçti; geçiş stok yazmaz, emir kapsam dışıdır',
+    boz(v) {
+      ucluEmir(v, [], [[51, 5, 10, 201, 'rota'], [52, 5, 20, 202, 'rota'], [53, 5, 30, 203, 'rota']]);
+      for (const id of [52, 53]) yaz(v, 'uretim_emirleri_is_emri', id, { fason_firma_id: 1 });
+      ekle(v, 'uretim_sayimi', saglam(21, 5, 51, 3));
+      ekle(v, 'uretim_emirleri_fason_hareketi', { id: 3, is_emri_id: 52, yon: 'gidis', adet: 3 }, { id: 4, is_emri_id: 53, yon: 'gidis', adet: 3 }, { id: 5, is_emri_id: 53, yon: 'donus', adet: 3, hurda_adet: 0 });
+      ekle(v, 'uretim_emirleri_fason_aktarimi', { id: 1, is_emri_id: 52, hedef_firma_id: 2, saglam_adet: 3, hurda_adet: 0 });
+      ekle(v, 'stok_hareketi', { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, hedef_konum_id: 6, kaynak_statu_id: 3, hedef_statu_id: 3, miktar: 7.5, onayli_eksi: false, uretim_emri_id: 5 });
+      ekle(v, 'stok_hareketi', { id: 103, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 6, hedef_konum_id: 2, kaynak_statu_id: 3, hedef_statu_id: 4, miktar: 7.5, onayli_eksi: false, uretim_emri_id: 5 });
+      sil(v, 'stok_bakiye', 11);
+      yaz(v, 'stok_bakiye', 2, { miktar: 27.5 });
+    },
+    yanan: {},
   },
   {
     ad: 'K3, K5: hurda stoktan düşmedi, parça biten işin istasyonunda duruyor',
@@ -98,6 +271,32 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'stok_bakiye', 1, { miktar: 5 });
     },
     yanan: {},
+  },
+  {
+    ad: 'K4: önce elle 5 kg verildi, sayım onu düşmeyip yine tam harcadı',
+    boz(v) {
+      ekle(v, 'stok_hareketi', { id: 0, tur: 'cikis', cikis_nedeni: 'uretime_sarf', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 2, kaynak_kalite_durumu: S, miktar: 5, onayli_eksi: false, uretim_emri_id: 1 });
+      yaz(v, 'stok_bakiye', 1, { miktar: 5 });
+    },
+    yanan: { K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '25 (10 adet x 2.5)', '30')] },
+  },
+  {
+    ad: 'K3, K4: önce elle 1 parçalık verildi, sayım kalan 3 parçalığı harcadı; toplam 4 x 2,5 = 10',
+    boz(v) { elleVerilmisEmir(v, 4, 7.5); },
+    yanan: {},
+  },
+  {
+    ad: 'K3, K4: önce elle 1 parçalık verildi, 4 parçanın 2\'si sayıldı; elle verileni emrin sonu düşecek',
+    boz(v) { elleVerilmisEmir(v, 2, 5); },
+    yanan: {},
+  },
+  {
+    ad: 'K3: elle 1 parçalık verildi ama yarı mamul stoğunda 2 parça eksik',
+    boz(v) { elleVerilmisEmir(v, 4, 5); },
+    yanan: {
+      K3: [b('emir BNZ-3, OP 20', 'kalan 4 (giren 4, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 2')],
+      K4: [b('emir BNZ-3, OP 10, BNZ-HAM', '10 (4 adet x 2.5)', '7.5')],
+    },
   },
   {
     ad: 'K4: bir boydan 4 parça, 4 adet x 0,625 = 2,5 kg; çevrimdeki parça sayısı miktarı ikinci kez bölmez (T14)',
@@ -173,6 +372,30 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K5: [b('emir BNZ-2, BNZ-HAM, TASLAMA, lot L1, statü 4', '0', '20')] },
   },
   {
+    ad: 'K3, K5: 1 parça reddedildi ama iki yerde birer parça duruyor; red payı toplamdan bir kez düşer',
+    boz(v) {
+      reddedilenKaldi(v);
+      yaz(v, 'stok_hareketi', 11, { miktar: 20 });
+      ekle(v, 'stok_bakiye', { id: 12, malzeme_id: 1, konum_id: 5, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: 2.5 });
+    },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TASLAMA, lot L1, statü 2', '0', '2.5')],
+    },
+  },
+  {
+    ad: 'K3, K5: biten emrin 1 parçası yolda kaldı',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 11, { miktar: 20 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 5, hedef_konum_id: 9, kaynak_statu_id: 2, hedef_statu_id: 2, miktar: 2.5, onayli_eksi: false, uretim_emri_id: 1 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 9, parti_id: 1, statu_id: 2, kalite_durumu: S, miktar: 2.5 });
+    },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 0 (giren 9, işlenen sağlam 9 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
+      K5: [b('emir BNZ-1, BNZ-HAM, YOLDA, lot L1, statü 2', '0', '2.5')],
+    },
+  },
+  {
     ad: 'K1, K5, K6: teslim alınmadan sayıldı, frezede +2,5, taşlamada -2,5 kg (4756)',
     boz(v) {
       yaz(v, 'stok_hareketi', 10, { miktar: 20 });
@@ -196,7 +419,19 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   {
     ad: 'K7: firmada hurda olan parça kayda yazılmadı, 10 = 8 + 0 + 2 ama firmada 1 var (T15)',
     boz(v) { yaz(v, 'uretim_emirleri_fason_hareketi', 2, { hurda_adet: 0 }); },
-    yanan: { K7: [b('emir BNZ-2, OP 20', 'firmada 2 adet (gönderilen 10, dönen 8, hurda 0)', '1 adet')] },
+    yanan: {
+      K3: [b('emir BNZ-2, OP 20', 'kalan 2 (giren 10, işlenen sağlam 8 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 1')],
+      K7: [b('emir BNZ-2, OP 20', 'firmada 2 adet (gönderilen 10, dönen 8, hurda 0)', '1 adet')],
+    },
+  },
+  {
+    ad: 'K7: fasona giden 10 parçanın 1\'i hâlâ yolda; firmada sayılır',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 17, { hedef_konum_id: 9 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 9, hedef_konum_id: 6, kaynak_statu_id: 3, hedef_statu_id: 3, miktar: 22.5, onayli_eksi: false, uretim_emri_id: 4 });
+      yaz(v, 'stok_bakiye', 3, { konum_id: 9 });
+    },
+    yanan: {},
   },
   {
     ad: 'K8: 5 adetlik siparişe onaysız 6 adet sevk (T16)',
@@ -231,6 +466,17 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: {},
   },
   {
+    ad: 'K8: kaldırılan sevk kalemi ve geri alınan çıkış sayılmaz',
+    boz(v) {
+      ekle(v, 'sevkiyat_bekleyen', { id: 3, kaynak: 'urun', yon: 'gidis', uretim_emri_id: 1, malzeme_no: 2, adet: 9, depo_zamani: '2026-01-05T08:00:00Z', kaldirildi: '2026-01-05T09:00:00Z' });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 2, onayli_eksi: false },
+        { id: 102, tur: 'cikis', cikis_nedeni: 'sevk', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 2, onayli_eksi: false },
+        { id: 103, tur: 'geri_alma', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 2, onayli_eksi: false, geri_alinan_id: 102 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 3, konum_id: 7, kalite_durumu: S, miktar: 2 });
+    },
+    yanan: {},
+  },
+  {
     ad: 'K9: faturaya KDV dahil tutar yazıldı, KDV iki kez bindi (T17)',
     boz(v) { yaz(v, 'finans_belge', 1, { tutar: 1152.36, toplam: 1382.83 }); },
     yanan: { K9: [b('belge FTR-1', 'sevk x fiyat 960.30', 'KDV hariç 1152.36')] },
@@ -247,6 +493,11 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       yaz(v, 'finans_odeme_dagilimi', 1, { belge_tutari: 1200, odeme_tutari: 1200 });
     },
     yanan: { K9: [b('belge FTR-1', 'en çok 1152.36', 'kapanan 1200.00'), b('belge FTR-1', 'kapandi', 'acik, kapanan 1200.00 / 1152.36')] },
+  },
+  {
+    ad: 'K9: iade faturası asıl faturayı aştı',
+    boz(v) { yaz(v, 'finans_belge', 3, { tutar: 1000, toplam: 1200 }); },
+    yanan: { K9: [b('belge FTR-1', 'iade en çok 1152.36', '1200.00')] },
   },
   {
     ad: 'K9: 500 liralık ödeme 600 lira dağıtıldı',
@@ -303,6 +554,20 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'açık uygunsuzluk NCR-1')] },
   },
   {
+    ad: 'K10: parça karantina rafından sevk edildi',
+    boz(v) { for (const [id, alan] of [[13, 'hedef_konum_id'], [14, 'kaynak_konum_id']] as const) yaz(v, 'stok_hareketi', id, { [alan]: 8 }); },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'karantinadan çıktı')] },
+  },
+  {
+    ad: 'K10: emrine açık uygunsuzluk yazılmış parça sevk edildi; lot yazılmamış',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 14, { zaman: '2026-01-06T08:00:00Z' });
+      const n = ncr('NCR-1', 'Açık', '2026-01-05T08:00:00Z');
+      v['kalite_merkezi_belge'] = [{ ...n, govde: { no: 'NCR-1', durum: 'Açık', lot: '', emir: 'BNZ-1' } }];
+    },
+    yanan: { K10: [b('hareket 14, BNZ-URUN, lot L2, 9', 'sevke uygun', 'açık uygunsuzluk NCR-1')] },
+  },
+  {
     ad: 'K11: ürün lotsuz sevk edildi',
     boz(v) { for (const id of [12, 13, 14]) yaz(v, 'stok_hareketi', id, { parti_id: null }); },
     yanan: { K11: [b('emir BNZ-1', 'ürünün lotu yazılı', '9 adet lotsuz')] },
@@ -316,6 +581,37 @@ export const DURUMLAR: readonly SinavDurumu[] = [
         { id: 102, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 1, hedef_konum_id: 2, hedef_kalite_durumu: S, miktar: 25, onayli_eksi: false });
     },
     yanan: { K11: [b('emir BNZ-1', 'hammaddenin lotu yazılı', 'BNZ-HAM lotsuz harcandı')] },
+  },
+  {
+    ad: 'K13: 7 adet sayıldı, stoğa 6 girdi',
+    boz(v) {
+      yaz(v, 'stok_mal_kabul_satiri', 2, { sayilan_miktar: 7 });
+      yaz(v, 'satin_alma_teslim', 2, { miktar: 7 });
+    },
+    yanan: { K13: [b('mal kabul MK-2 satır 1', 'stok hareketi 7', '6')] },
+  },
+  {
+    ad: 'K13: 25 boy geldi, 24 boyun kilosu yazıldı',
+    boz(v) { yaz(v, 'satin_alma_teslim', 1, { miktar: 25 }); },
+    yanan: { K13: [b('mal kabul MK-1 satır 1, BNZ-HAM', '62.5 kg (25 boy x 2.5)', '60')] },
+  },
+  {
+    ad: 'K3, K11: sevk edilen parçanın taşlama sayımı yok',
+    boz(v) { sil(v, 'uretim_sayimi', 7); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 30', 'kalan 9 (giren 9, işlenen sağlam 0 + hurda 0 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta 0')],
+      K11: [b('emir BNZ-1', 'her operasyonda sağlam sayım', 'OP 30 kaydı yok')],
+    },
+  },
+  {
+    ad: 'K3, K4, K5, K11: hammadde emre yazılmadan harcandı',
+    boz(v) { yaz(v, 'stok_hareketi', 5, { uretim_emri_id: null }); },
+    yanan: {
+      K3: [b('emir BNZ-1, OP 20', 'kalan 0 (giren 10, işlenen sağlam 9 + hurda 1 + karar bekleyen 0 + red 0 + reworkte 0)', 'stokta -10')],
+      K4: [b('emir BNZ-1, OP 10, BNZ-HAM', '25 (10 adet x 2.5)', '0')],
+      K5: [b('emir BNZ-1, BNZ-HAM, TORNA, lot L1, statü 1', '0', '-25')],
+      K11: [b('emir BNZ-1', 'hammadde çıkışı emre yazılı', 'BNZ-HAM çıkışı yok')],
+    },
   },
   {
     ad: 'K13: satış satırı 3 paket x 3 = 9 yerine 10 adet',
@@ -348,7 +644,6 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K14: firmada kalan parça hurda, 10 = 8 + 2; dönüş satırı yine de bekliyor (4731, T15)',
     boz(v) {
       yaz(v, 'uretim_emirleri_fason_hareketi', 2, { hurda_adet: 2 });
-      yaz(v, 'uretim_sayimi', 10, { adet: 2 });
       yaz(v, 'stok_hareketi', 20, { miktar: 5 });
       sil(v, 'stok_bakiye', 3);
       ekle(v, 'sevkiyat_bekleyen', { id: 3, kaynak: 'fason-donus', yon: 'gelis', is_emri_id: 42, uretim_emri_id: 4, adet: 1 });
@@ -390,6 +685,59 @@ export const DURUMLAR: readonly SinavDurumu[] = [
       K1: [b('BNZ-HAM, TORNA, lot L1, serbest', '0 ya da fazlası', '-5.000')],
       K16: [b('hareket 22 (geri alınan 21)', 'hareketin tersi', 'kalite ters değil'), b('hareket 101 (geri alınan 21)', 'hareketin tersi', 'lot ters değil, ikinci kez geri alınmış')],
     },
+  },
+  {
+    ad: 'K15: fason parçası karantinadan karar olmadan serbest çıktı',
+    boz(v) { yaz(v, 'stok_hareketi', 19, { aciklama: 'Teslim TS-9' }); },
+    yanan: { K15: [b('BNZ-HAM, KARANTINA, lot L1, statü 4 -> RAF, 20', 'karar_bekliyor', 'serbest')] },
+  },
+  {
+    ad: 'K15: karar açıklaması fason olmayan adımın hareketinde istisna değildir',
+    boz(v) { yaz(v, 'stok_hareketi', 19, { is_emri_id: 43 }); },
+    yanan: { K15: [b('BNZ-HAM, KARANTINA, lot L1, statü 4 -> RAF, 20', 'karar_bekliyor', 'serbest')] },
+  },
+  {
+    ad: 'K15: karar açıklamalı hareket karantinadan değil istasyondan çıktı',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 18, { hedef_konum_id: 5 });
+      yaz(v, 'stok_hareketi', 19, { kaynak_konum_id: 5 });
+    },
+    yanan: { K15: [b('BNZ-HAM, TASLAMA, lot L1, statü 4 -> RAF, 20', 'karar_bekliyor', 'serbest')] },
+  },
+  {
+    ad: 'K15: fasondan red dönen parça karar açıklamasıyla serbest çıktı',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 18, { hedef_kalite_durumu: 'red' });
+      yaz(v, 'stok_hareketi', 19, { kaynak_kalite_durumu: 'red' });
+    },
+    yanan: { K15: [b('BNZ-HAM, KARANTINA, lot L1, statü 4 -> RAF, 20', 'red', 'serbest')] },
+  },
+  {
+    ad: 'K15: red parça taşınırken yeniden karar bekler oldu',
+    boz(v) {
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 1, parti_id: 1, hedef_konum_id: 1, hedef_kalite_durumu: 'red', miktar: 1, onayli_eksi: false },
+        { id: 102, tur: 'transfer', malzeme_id: 1, parti_id: 1, kaynak_konum_id: 1, hedef_konum_id: 2, kaynak_kalite_durumu: 'red', hedef_kalite_durumu: 'karar_bekliyor', miktar: 1, onayli_eksi: false });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, kalite_durumu: 'karar_bekliyor', miktar: 1 });
+    },
+    yanan: { K15: [b('BNZ-HAM, KABUL, lot L1 -> RAF, 1', 'red', 'karar_bekliyor')] },
+  },
+  {
+    ad: 'K16: taşıma geri alınırken malzeme yarı mamule döndü',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 22, { hedef_statu_id: 1 });
+      yaz(v, 'stok_bakiye', 1, { miktar: 5 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 2, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: 5 });
+    },
+    yanan: { K16: [b('hareket 22 (geri alınan 21)', 'hareketin tersi', 'statü ters değil')] },
+  },
+  {
+    ad: 'K16: geri alınan malzeme eski rafına değil kabule döndü',
+    boz(v) {
+      yaz(v, 'stok_hareketi', 22, { hedef_konum_id: 1 });
+      yaz(v, 'stok_bakiye', 1, { miktar: 5 });
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 1, parti_id: 1, kalite_durumu: S, miktar: 5 });
+    },
+    yanan: { K16: [b('hareket 22 (geri alınan 21)', 'hareketin tersi', 'konum ters değil')] },
   },
   {
     ad: 'K18: mal kabul 5 yerine 6 olarak düzeltildi, gün aynı kaldı (T21)',
@@ -450,6 +798,18 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda 3')] },
   },
   {
+    ad: 'K12: firmanın kendi aldığı 3 adedin sevkiyat işi yoktur, sevk sayılır (Z13)',
+    boz(v) {
+      ekle(v, 'siparisler_siparis', { id: 2, no: 'SIP-2', para_birimi: 'TRY', durum: 'onayli' });
+      ekle(v, 'siparisler_siparis_satiri', { id: 3, siparis_id: 2, sira: 1, malzeme_no: 3, miktar: 3, birim_fiyat: 10 });
+      ekle(v, 'sevkiyat_bekleyen', { id: 3, kaynak: 'siparis', yon: 'gidis', malzeme_no: 3, adet: 3, depo_zamani: '2026-01-06T08:00:00Z', satis_siparis_satiri_id: 3 });
+      ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'uretim', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 3, onayli_eksi: false },
+        { id: 102, tur: 'cikis', cikis_nedeni: 'sevk', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 3, onayli_eksi: false });
+    },
+    cevap(c) { c['/api/akis/siparis-asamalari']?.['asamalar']?.push({ kalemler: [{ satirId: 3, sevkEdilen: 3 }] }); },
+    yanan: {},
+  },
+  {
     ad: 'K17: kararın yazdığı sayım makineye ve istasyona ikinci kez yazıldı (4830, 4831)',
     boz: () => undefined,
     cevap(c) {
@@ -460,11 +820,7 @@ export const DURUMLAR: readonly SinavDurumu[] = [
   },
   {
     ad: 'K17: ayrılan parça kalitece reddedildi; OEE reddi ayrı, rapor hurdanın içinde söyler (T19)',
-    boz(v) {
-      yaz(v, 'uretim_emirleri_hatali_kaydi', 1, { karar: 'red' });
-      sil(v, 'stok_hareketi', 8);
-      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: 2.5 });
-    },
+    boz: reddedilenKaldi,
     cevap(c) {
       cevapYaz(c, '/api/oee', 'makineler', 1, { hurda: 0, red: 1 });
       cevapYaz(c, '/api/stok/malzemeler', 'satirlar', 0, { toplam: '35.000' });

@@ -31,10 +31,19 @@ Ekrana ve sunucu cevabına güvenmez: salt okunur kullanıcıyla veritabanından
 `an: 'her-adim'` olan kural her an tutar; `'durulunca'` olan yalnız işler bittikten sonra (koşu sonunda) bakılır. Denetlenecek kayıt
 yoksa kural `denenmedi` yazılır; sorgu hata verirse `denetçi koşmadı`dır, ihlal sayılmaz.
 
+`sunucu: true` olan kural çalışan sunucunun söylediği sayıyı (yalnız GET) denetçinin kendi SQL'iyle karşılaştırır; yalnız robot koşar, komut
+satırındaki `kos.ts` onları "koşulmadı" diye yazar. Fark çıkarsa kısa beklemeden sonra bir kez daha okunur, iki okumada da duran fark ihlaldir.
+
+`sinav.ts` ayrıca durum başına `cevap` alır: sunucunun örnek cevabını bozar, sunucu kuralları yalnız o durumlarda koşar.
+
 `node ekran-testleri/benzetim/denetci/sinav.ts` denetçiyi sınar: elle hesaplanmış küçük atölyenin (`ornek-veri.ts`) tek yeri bozulur
 (`sinav-durumlari.ts`); beklenen kural, satır ve sayı aynen çıkmalı, başka kural yanmamalıdır. Göç kullanıcısı ister, geçici tablolarda ve
 geri alınan işlemde koşar; veritabanında iz bırakmaz. Yeni kural en az bir bozma ve bir yanlış alarm durumuyla gelir. Beklenen sayı koşu
 çıktısından değil, karardan ya da elle hesaptan yazılır.
+
+## Neyi denemedik (`kapsama.ts`)
+Rapor, koşuda başarıyla (2xx) çağrılan uçları `npm run harita`nın listesiyle karşılaştırır: modül başına denenen okuma ve yazma ucu sayısı,
+hiç dokunulmayan modüller ve başarıyla çağrılmamış yazma uçları. Koşuyu düşürmez; yeni senaryonun nereye yazılacağını gösterir.
 
 ## Senaryo yazmak
 - `senaryolar/<ad>.ts`, `export default senaryo({ ad, roller, kopya, kos })`. Liste yoktur; dosya bulunur.
