@@ -8,7 +8,7 @@ import { UretimGirisi } from './UretimGirisi.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const op = (x: Partial<UretimGirisiOperasyonu> & { opNo: number }): UretimGirisiOperasyonu => ({
-  isEmriId: x.opNo, ad: `ORN adım ${String(x.opNo)}`, yer: 'ORN Freze', makine: 'ORN Tezgâh', fason: false, smartes: false, durum: 'calisiyor',
+  isEmriId: x.opNo, ad: `ORN adım ${String(x.opNo)}`, yer: 'ORN Freze', makine: 'ORN Tezgâh', fason: false, smartes: false, kilit: null, durum: 'calisiyor',
   gelen: 100, giden: null, saglam: null, hurda: null, ayrilan: null, kalan: 100, sorun: null, denetlenmedi: null, ...x,
 });
 const emir = (x: Partial<UretimGirisiEmri> & { emirId: number }): UretimGirisiEmri => ({

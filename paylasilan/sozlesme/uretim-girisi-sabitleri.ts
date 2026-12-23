@@ -1,6 +1,9 @@
 // 4770: Üretim girişi tablosunun zod'suz sabitleri (istemci değer olarak ithal eder).
 export const URETIM_GIRISI_SUZGECLERI = ['sorunlu', 'kalan', 'fason', 'smartes', 'hepsi'] as const;
 export type UretimGirisiSuzgeci = (typeof URETIM_GIRISI_SUZGECLERI)[number];
+// Hücrede yazılan toplamlar.
+export const TOPLAM_TURLERI = ['saglam', 'hurda'] as const;
+export type ToplamTuru = (typeof TOPLAM_TURLERI)[number];
 export const URETIM_GIRISI_ARAMA_SINIRI = 100;
 export const URETIM_GIRISI_SORUNLARI = ['smartes-yazilamadi', 'smartes-bekliyor', 'smartes-gecmis', 'gidis-eksik', 'eksik-girilmis', 'donus-eksik', 'fazla-girilmis', 'eksik-bitmis'] as const;
 export type UretimGirisiSorunTuru = (typeof URETIM_GIRISI_SORUNLARI)[number];

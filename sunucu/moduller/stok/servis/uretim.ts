@@ -27,7 +27,7 @@ import { emriStoktanOnceKilitle, stogaYansiyanlari, ustleriPaylas } from '../../
 import type { ParcaninAdimi } from '../../uretim-emirleri/disari.ts';
 import type { RezerveSecimi } from '../kurallar.ts';
 import {
-  binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
+  binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani, LOT_PARCASI_YERINDE_DEGIL,
   istekliTeslimEngeli, istegeKalan, istekListeEngeli, teslimAlimMiktariEngeli, teslimFazlasi, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   isMalzemesiYeterli, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
   rezerveSiniri, havuzAkisi, havuzPayi, istasyondanBeklenen, statuAkisi, type ElleVerilen, type HavuzAkisi, havuzGeriPayi, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, kartLotuSec, KARTSIZ_ALMA, KARTSIZ_TESLIM, KARTSIZ_BASLATMA, baslatmaKartiEngeli, baslatmaEksikUyarisi,
@@ -1256,6 +1256,7 @@ export interface UretimSayimiYansimasi {
   // 4514 b: uretim-emirleri adımın stoğa yansıyanını sınırladıysa yazılacak fark ve adımın bu olaydan önce yansıyanı (adet). Varsa fark
   // ve sayımdan okunan önceki yerine bunlar kullanılır: (a) adım planının tamamı (sarf, çevirme, giriş) ve (b) yeni giriş aynı miktarı alır.
   stokFarki?: string; stokOncesi?: string;
+  yalnizKendiLotu?: true;
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
 }
@@ -1270,7 +1271,8 @@ export interface UretimSayimiYansimasi {
 // yan malzemenin seçilen lotu böyle korunur.
 // once (4753): numaralı lotta yalnız lotun kendi partileri öne alınır. Lotun ayrıldığı mal kabul lotunun istasyondaki kalanı lotun değildir; öne
 // alınırsa emrin kendi parçası dururken o harcanır. Düşerse yine kartın sayılır (partiler), yeni kart açılmaz.
-interface SayimKarti { id: number | null; partiler: readonly number[]; once?: readonly number[]; baslatma?: readonly number[]; ustLotu?: true }
+// yalniz: geri alınan parça yalnız kartın partilerinden düşer (toplamı azaltma: kişi hangi lotun azalacağını görerek onaylar).
+interface SayimKarti { id: number | null; partiler: readonly number[]; once?: readonly number[]; baslatma?: readonly number[]; ustLotu?: true; yalniz?: true }
 async function sayimKarti(db: Db, uretimEmriId: number, refakatPartisiId: number | null | undefined, kaliteKarariLotu = false, artis = false): Promise<SayimKarti> {
   if (refakatPartisiId === null || refakatPartisiId === undefined) return { id: null, partiler: [] };
   const kendi = await sorgular.refakatPartisiBul(db, refakatPartisiId);
@@ -1343,6 +1345,9 @@ export const kartOnce = <T extends { partiId: number | null; konumId?: number }>
   const sira = (x: T) => (istasyon !== undefined && x.konumId !== istasyon ? 3 : 0) + (kartin.includes(x.partiId ?? 0) ? 0 : baslatma.includes(x.partiId ?? 0) ? 1 : 2);
   return [...l].sort((a, b) => sira(a) - sira(b));
 };
+// Geri almada düşülecek satırlar: yalnız kartın lotu istenmişse öteki lotlar aday olmaz; partisiz satır (onaylı eksi) kalır.
+const geriAlmaAdaylari = <T extends { partiId: number | null }>(l: readonly T[], kart: SayimKarti | undefined): T[] =>
+  kartOnce(kart?.yalniz === true ? l.filter((x) => x.partiId === null || kart.partiler.includes(x.partiId)) : l, kart);
 export type AdimStatusuCozucusu = (db: Db, g: { malzemeNo: number; opNo: number; uretimEmriId?: number | null }) => Promise<number | null>;
 // Statü çözücüsü 'acilmamis' da döner: adım statü açar ama satırı henüz yoktur ve okuma (salt okunur işlem) satırı açamaz. O statüde
 // stok olamaz; null (statüsüz) sayılırsa taşınan parça statüsüz stokla, örneğin depodaki mamulle eşlenir.
@@ -1588,7 +1593,10 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
   const sayilan = binde(g.fark) === 0n
     ? await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId).catch(() => sayimKarti(db, g.uretimEmriId, null))
     : await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId, g.kaliteKarariLotu === true, binde(g.fark) > 0n);
-  const kart: SayimKarti = g.isEmriId === null ? sayilan : { ...sayilan, baslatma: await sorgular.baslatmaPartileri(db, g.isEmriId) };
+  const kart: SayimKarti = {
+    ...sayilan, ...(g.isEmriId === null ? {} : { baslatma: await sorgular.baslatmaPartileri(db, g.isEmriId) }),
+    ...(g.yalnizKendiLotu === true && sayilan.id !== null && fark < 0n ? { yalniz: true as const } : {}),
+  };
   const kalite: KaliteDurumu = g.kaliteDurumu ?? 'serbest';
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
   if (!emir) throw dogrulama('Üretim emri bulunamadı.', 'uretimEmriId');
@@ -1655,9 +1663,10 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     // 3888 a: son adımın geri alınan sayımı önce kabulden aldığı fason dönüşünü kabule geri taşır; kalanı eski yoldan düşer.
     const geri = bilgi?.sonAdim === true ? await donenParcayiGeriTasi(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, statuId, kalite, miktar: -fark, aciklama }) : 0n;
     if (geri === -fark) return;
-    const kalanBakiyeler = geri === 0n ? bakiyeler : kartOnce(await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
+    const kalanBakiyeler = geriAlmaAdaylari(geri === 0n ? bakiyeler : await sorgular.istasyondakiEmirBakiyeleri(db, konumId, malzemeId, emirler), kart);
     const plan = sayimAzalisPlani(-fark - geri, statuId, kalanBakiyeler, await sorgular.netStatuDonusumleri(db, konumId, malzemeId, emirler, statuId), kalite);
     if (plan === null) {
+      if (kart.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
       const edilen = await sorgular.konumdanTeslimEdilen(db, konumId, g.uretimEmriId);
       throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
@@ -2409,8 +2418,9 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
     const statuId = plan.giris.statuId ?? null;
-    const p = sayimAzalisPlani(plan.giris.miktar, statuId, kartOnce(await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, malzemeId, y.uretimEmriId), y.kart), [], y.kalite);
+    const p = sayimAzalisPlani(plan.giris.miktar, statuId, geriAlmaAdaylari(await sorgular.istasyondakiEmirBakiyeleri(db, y.konumId, malzemeId, y.uretimEmriId), y.kart), [], y.kalite);
     if (p === null) {
+      if (y.kart?.yalniz === true) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
       const edilen = await sorgular.konumdanTeslimEdilen(db, y.konumId, y.uretimEmriId);
       throw dogrulama(`${bindenMetin(binde(edilen))} adet teslim edildi; sayı bunun altına düşürülemez.`, 'saglamAdet');
     }
@@ -2423,10 +2433,12 @@ async function uretimAdiminiGeriAl(db: Db, y: UretimYazimi, plan: UretimAdimPlan
   if (c !== null && c.miktar > 0n) {
     const q = y.kalite ?? 'serbest';
     const eksiPayi = await emrinAcikEksiPayi(db, y, c);
-    const istasyonda = kartOnce((await sorgular.uretimGirdiKaynaklari(db, c.malzemeId, c.hedefStatuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
+    const istasyonda = geriAlmaAdaylari((await sorgular.uretimGirdiKaynaklari(db, c.malzemeId, c.hedefStatuId, y.konumId, y.uretimEmriId, false, true, await emrinBirlesmisKollari(db, y.uretimEmriId)))
       .filter((k) => k.konumId === y.konumId), y.kart).sort((a, b) => Number(b.kaliteDurumu === q) - Number(a.kaliteDurumu === q));
     let eksiKalan = eksiPayi;
-    for (const a of eksiOnceGeriCevir(istasyonda, c.miktar, eksiPayi)) {
+    const donenler = eksiOnceGeriCevir(istasyonda, c.miktar, eksiPayi);
+    if (y.kart?.yalniz === true && donenler.reduce((t, a) => t + a.miktar, 0n) < c.miktar) throw cakisma(LOT_PARCASI_YERINDE_DEGIL);
+    for (const a of donenler) {
       // 1214 O-1: parça ileri çevrilmeden önceki kalitesine döner; lotsuz eksiden çevrilen serbest eksiyi kapatır.
       const ileri = await sorgular.emrinStatuCevirmeleri(db, {
         uretimEmriId: y.uretimEmriId, malzemeId: c.malzemeId, konumId: y.konumId, partiId: a.partiId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId, hedefKalite: a.kaliteDurumu,

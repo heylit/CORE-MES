@@ -58,6 +58,7 @@ export {
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, fasonGidisKaynaklari, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
 export { type EmirParcaYeri, emirlerinParcaYerleri } from './sorgular/uretim/sorgular.ts';
+export { emirlerinNetDegisimi, ertelenenKisitlariKos, sonHareketNo } from './sorgular/uretim/sorgular.ts';
 export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
 export { type AcikEksi, emrinAcikEksileri, type LotsuzUrun, emrinLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
 export { emirlerinKullanilamayani } from './sorgular/uretim/sorgular.ts';

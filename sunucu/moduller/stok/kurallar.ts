@@ -1081,6 +1081,8 @@ export function sayimArtisPlani(artis: bigint, hedefStatuId: number | null, baki
   }
   return { donusumler, giris: kalan, geriAlinacaklar: [] };
 }
+// Toplamı azaltırken: azalacak sayımın lotunda yeterli parça bu istasyonda yok; başka lottan düşülmez.
+export const LOT_PARCASI_YERINDE_DEGIL = 'Bu lotun parçası istasyonda değil (sevk edilmiş, taşınmış ya da kullanılmış).';
 // STK-U2: sağlam azalışı yalnız adımın statüsünde istasyonda kalan ve yoldaki teslime ayrılmamış miktardan düşülür; teslim edilen
 // (yoldaki ya da alınan) sayı kilitlidir, fazlası reddedilir (null). Düşüş önce o partideki dönüşümü geri çevirir, kalanı üretim
 // girişinden geri alınır. Önce sayımın kalite durumundaki parça düşülür (karar bekleyen düzeltme karar bekleyenden); kalite geri çevrilmez.
