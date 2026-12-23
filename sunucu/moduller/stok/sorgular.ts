@@ -58,6 +58,7 @@ export {
   emirRezerveIstegiYaz, rezerveIsteyenEmirler, emrinNetSarfi, rezerveKaydiYaz, fasonaTasinan, FASON_GONDERIMI, FASON_GIDIS_DUZELTMESI, type GidisLotu, fasonGidisLotlari, konumlardakiKart, type GirdiKaynagiAnahtari, uretimGirdiKaynaklariToplu, saltOkunurMu,
 } from './sorgular/uretim/sorgular.ts';
 export { type FirmadakiStok, firmalardakiStok } from './sorgular/uretim/sorgular.ts';
+export { type AcikEksi, emrinAcikEksileri, type LotsuzUrun, emrinLotsuzUrunleri } from './sorgular/uretim/sorgular.ts';
 // 4638: ayrı satırda; uzun ithal listesi her trende çakışmasın.
 export { type EmirSatirNeti, type PartiEmirNeti, emirlerinSatirNetleri, emrinDepodakiPaylari, partininEmirNetleri, rezerveFisNoVarMi, yerdekiEmirNetleri } from './sorgular/uretim/sorgular.ts';
 export {

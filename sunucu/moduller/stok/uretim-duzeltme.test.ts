@@ -690,10 +690,10 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     await terminalSayim(e.e, e.op10, a.id, '6');
     const kb = await konumu(b.id);
     assert.match((await terminalHurda(e.e, e.op20, b.id, '1')).uyari ?? '', /eksiye düştü/);
+    // A'daki partisiz OP 10 parçası B'ye gelir: B'nin eksisi elle kapanır. Partili parça önce gelseydi eksiyi teslim kapatırdı (4748).
+    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, partiId: null, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     await terminalHurda(e.e, e.op20, b.id, '1');
-    // A'daki partisiz OP 10 parçası B'ye gelir: B'nin eksisi elle kapanır.
-    await teslimEt({ malzemeId: hm, miktar: '0.6', statuId: e.s10, partiId: null, kaynak: { istasyonId: a.id }, hedef: { istasyonId: b.id } });
     assert.deepEqual(await satirlar(hm, kb), [], 'eksi kapandı, partili parça hurdada');
     await terminalHurda(e.e, e.op20, b.id, '-1');
     assert.deepEqual(await satirlar(hm, kb), [[e.s10, 'parti', 0.6]], 'açık eksi yok: en yeni (partili) fire geri alındı');
