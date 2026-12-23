@@ -37,7 +37,7 @@ const LISTE = {
 
 const TASARIM = {
   id: 3,
-  bilgi: { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 1, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [2] },
+  bilgi: { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 1, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [2], herkesGorur: false, gorenRoller: [] },
   durum: 'yayinda',
   icerik: { ogeler: [
     { anahtar: 'tedarikci', baslik: 'Tedarikçi', ipucu: null, tur: 'bagli-alan', kaynak: 'firma', zorunlu: true },
@@ -116,6 +116,43 @@ describe('Ortak Formlar (4016)', () => {
     expect(govde.surum).toBe(4);
     expect(govde.icerik.ogeler.map((o) => o.tur)).toEqual(['bagli-alan', 'kontrol-maddeleri', 'tablo']);
     expect(govde.icerik.ogeler[2]?.sutunlar?.map((s) => s.tur)).toEqual(['metin', 'nominal', 'alt-tolerans', 'ust-tolerans', 'olculen']);
+  });
+
+  // 4893
+  it('Kim görür: kapalı başlar, rol ve Herkes seçilir; Herkes seçiliyken rol listesi görünmez', async () => {
+    const gonderilen: { bilgi: { herkesGorur: boolean; gorenRoller: number[]; onaylayanRoller: number[] } }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/formlar/tasarim')) return json(200, LISTE);
+      if (adres.endsWith('/formlar/tasarim/3')) return json(200, TASARIM);
+      if (adres.endsWith('/roller')) return json(200, { roller: [{ id: 2, ad: 'ORN-Kalite', yonetici: false }] });
+      if (adres.endsWith('/kurum-logosu')) return json(200, { logo: null });
+      if (adres.endsWith('/formlar/kategoriler')) return json(200, BOLUMLER);
+      if (adres.endsWith('/formlar/tasarim/3/kaydet')) {
+        const g = JSON.parse(String(secenek?.body)) as (typeof gonderilen)[number];
+        gonderilen.push(g);
+        return json(200, { ...TASARIM, bilgi: g.bilgi, surum: 4 + gonderilen.length });
+      }
+      return json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    }));
+    ac(<FormTasarlayici />);
+    fireEvent.click(await screen.findByRole('button', { name: /ORN-Giriş Kontrol Formu/ }));
+    const gorur = await screen.findByRole('group', { name: 'Kim görür' });
+    const herkes = within(gorur).getByRole('checkbox', { name: 'Herkes' }) as HTMLInputElement;
+    const kalite = await within(gorur).findByRole('checkbox', { name: 'ORN-Kalite' }) as HTMLInputElement;
+    expect([herkes.checked, kalite.checked]).toEqual([false, false]);
+    // Onaylayan seçiliyken uyarı yok; seçim kalkınca onay yetkisi olan bütün rollerin gördüğü yazar.
+    expect(within(gorur).queryByText(/bütün roller görür/)).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kim onaylar' })).getByRole('checkbox', { name: 'ORN-Kalite' }));
+    expect(within(gorur).getByText(/bütün roller görür/)).toBeTruthy();
+    fireEvent.click(kalite);
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(1));
+    expect(gonderilen[0]?.bilgi).toMatchObject({ herkesGorur: false, gorenRoller: [2], onaylayanRoller: [] });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Kim görür' })).getByRole('checkbox', { name: 'Herkes' }));
+    expect(within(screen.getByRole('group', { name: 'Kim görür' })).queryByRole('checkbox', { name: 'ORN-Kalite' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => expect(gonderilen).toHaveLength(2));
+    expect(gonderilen[1]?.bilgi.herkesGorur).toBe(true);
   });
 
   it('kayıt kâğıt düzeninde doldurulur: ölçüm yazarken RED görünür, uygun değil açıklama ister, taslak sürümle kaydedilir', async () => {

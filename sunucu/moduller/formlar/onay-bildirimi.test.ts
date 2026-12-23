@@ -115,8 +115,8 @@ describe('formlar (gerçek PostgreSQL): kayıt onay bildirimi (4445)', () => {
     const e = await kuyruk(BEKLIYOR);
     assert.ok(e.length >= 2 && e.every((x) => x.kayitNo === r.no && !x.baslik.includes('Deneme Formu')), 'kayıt no form numarasıdır, şablon adı girmez');
 
-    // Rol dışındaki onaylayan karar veremez; bildirim değişmez.
-    assert.equal((await istek(c.disarida, 'POST', `/formlar/kayitlar/${r.id}/onayla`, { surum: r.surum })).statusCode, 403);
+    // Rol dışındaki onaylayana form kapalıdır, karar veremez; bildirim değişmez.
+    assert.equal((await istek(c.disarida, 'POST', `/formlar/kayitlar/${r.id}/onayla`, { surum: r.surum })).statusCode, 404);
     assert.ok((await bildirimler(BEKLIYOR, r.id)).every((b) => !b.yapildi));
 
     const geri = await tamam<{ surum: number }>(c.onayci, 'POST', `/formlar/kayitlar/${r.id}/geri-gonder`, { surum: r.surum, neden: NEDEN });
