@@ -936,3 +936,12 @@ export const elleCikanlar = (db: Db, yerler: readonly { konumId: number; malzeme
       WHERE NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
       ORDER BY h.zaman, h.id`,
     [yerler.map((y) => y.konumId), yerler.map((y) => y.malzemeId), yerler.map((y) => y.baslangic)]);
+// 4770 D2: verilen emirlerin `sonra` numaralı hareketten sonraki net stok değişimi, malzeme başına; konumlar arası taşıma net sıfırdır.
+// İşlem sonuna ertelenmiş kısıtları (fiş, bakiye) hemen koşturur; sonraki yazmalar da ertelenmez.
+export const ertelenenKisitlariKos = (db: Db): Promise<unknown> => db.sorgu('SET CONSTRAINTS ALL IMMEDIATE');
+export const sonHareketNo = async (db: Db): Promise<string> => (await db.tek<{ no: string }>('SELECT COALESCE(max(id), 0)::text AS no FROM stok_hareketi'))!.no;
+export const emirlerinNetDegisimi = (db: Db, emirIdleri: readonly number[], sonra: string): Promise<{ emirId: number; malzemeId: number; fark: string }[]> => db.sorgu(
+  `SELECT uretim_emri_id AS "emirId", malzeme_id AS "malzemeId",
+          trim_scale(sum(miktar * ((hedef_konum_id IS NOT NULL)::int - (kaynak_konum_id IS NOT NULL)::int)))::text AS fark
+     FROM stok_hareketi WHERE uretim_emri_id = ANY($1::int[]) AND id > $2::bigint GROUP BY 1, 2
+   HAVING sum(miktar * ((hedef_konum_id IS NOT NULL)::int - (kaynak_konum_id IS NOT NULL)::int)) <> 0 ORDER BY 1, 2`, [[...emirIdleri], sonra]);

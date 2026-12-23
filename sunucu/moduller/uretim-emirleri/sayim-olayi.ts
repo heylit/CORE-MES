@@ -24,6 +24,8 @@ export interface SaglamSayimOlayi {
   // metin). Yoksa stok fark ve sayımdan okuduğu öncekiyle yazar (bugünkü yol). Sayım dışı dinleyiciler (takım ömrü) bunları okumaz.
   stokFarki?: string;
   stokOncesi?: string;
+  // Azalan parça yalnız bu sayımın lotundan düşer; lotun parçası istasyonda yoksa stok başka lota geçmez, reddeder.
+  yalnizKendiLotu?: true;
   // Yalnız kabul ve şartlı kabul kararı verir; anlamı HurdaSayimOlayi'ndaki gibidir.
   kaliteKarariLotu?: true;
   parcaninAdimi?: ParcaninAdimi;
