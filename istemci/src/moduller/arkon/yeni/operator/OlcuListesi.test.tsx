@@ -18,7 +18,7 @@ const is = (ek: Partial<Is> = {}): Is => ({ no: 'IE-1', part: 'Deneme', op: 'Op 
 const paketli = (files: unknown[]) => is({ pkg: { plan: PLAN, files, steps: [] } as unknown as Is['pkg'] });
 const ALET = { id: 'g1', no: 'K-01', type: 'Kumpas', last: Date.now(), interval: 365 };
 
-afterEach(() => { cleanup(); window.localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); });
 
 describe('telefonda Resim sekmesi', () => {
   it('dosyasız ama planlı işte panelli istasyonda da açılır ve adı Ölçüler olur', () => {
@@ -74,9 +74,23 @@ describe('OlcuListesi', () => {
     fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '4001' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(p.yaz).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /40.01 kaydet/ }));
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 500);
+    fireEvent.click(screen.getByRole('button', { name: '40,01 yaz' }));
     expect(p.yaz).toHaveBeenCalledWith(expect.objectContaining({ 1: expect.objectContaining({ v: 40.01, ok: true, gid: 'g1', gno: 'K-01' }) }));
-    expect(p.bildir).toHaveBeenCalledWith('Uygun · Ø40 = 40.01', true);
+    expect(p.bildir).toHaveBeenCalledWith('Uygun · Ø40 = 40,01', true);
+  });
+
+  it('uygun ölçüden sonra ölçülmemiş sıradaki nokta açılır', () => {
+    // Çift basış aralığı ekranda ortaktır; önceki testin kaydından uzakta ölçülür.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 10_000);
+    yerel.yaz(aletSecimAnahtari('Kumpas'), 'g1');
+    const p = ozellik();
+    render(<OlcuListesi {...p} />);
+    fireEvent.click(screen.getByRole('button', { name: /Ø40/ }));
+    fireEvent.change(screen.getByLabelText('Ölçülen değer'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(p.yaz).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /±0.1/ }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('kalitenin ölçtüğü nokta girilemez; salt okunurda giriş yoktur', () => {
