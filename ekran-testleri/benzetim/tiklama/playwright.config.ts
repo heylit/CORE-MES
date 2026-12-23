@@ -24,6 +24,6 @@ export default defineConfig({
   webServer: { ...temel.webServer, url: `${ADRES}/api/oturum`, cwd: DEPO_KOKU } as NonNullable<typeof temel.webServer>,
   projects: [
     { name: 'oturum', testMatch: 'oturum.kurulum.ts' },
-    { name: 'tiklama', testMatch: 'benzetim/tiklama/kosu.tiklama.ts', dependencies: ['oturum'] },
+    { name: 'tiklama', testMatch: 'benzetim/tiklama*/kosu.*.ts', dependencies: ['oturum'] },
   ],
 });

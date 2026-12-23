@@ -87,6 +87,16 @@ async function kartAc({ i, r }: Kurulum, tur: 'mamul' | 'hammadde'): Promise<{ n
   return { no: sayi(bulunan, 'id'), kod, ad };
 }
 
+// Onaylanan kartın ilk taslağını sunucunun dakikalık taraması da açar; önce o davrandıysa var olan taslakla sürülür.
+async function taslakAc(i: Istemci, mamulNo: number): Promise<number> {
+  const yol = `/rota/urunler/${String(mamulNo)}`;
+  const c = await i.dene(PLANLAMA, `${yol}/taslak-ac`, { kaynak: { tur: 'kart' } });
+  if (c.durum === 200) return sayi(c.govde, 'id');
+  const taslak = c.durum === 409 ? liste(await i.oku(PLANLAMA, yol), 'revizyonlar').find((x) => alan(x, 'durum') === 'taslak') : undefined;
+  if (taslak === undefined) throw new HazirlikHatasi(`rota taslağı açılamadı: ${String(c.durum)} ${String(alan(c.govde, 'mesaj'))}`);
+  return sayi(taslak, 'id');
+}
+
 // OP 10 torna, OP 20 freze, OP 30 son kontrol; parça başına 2,5 kg hammadde OP 10'a girer.
 export async function parcaKur(k: Kurulum, t: Tesis): Promise<Parca> {
   const { i, r } = k;
@@ -99,8 +109,7 @@ export async function parcaKur(k: Kurulum, t: Tesis): Promise<Parca> {
     bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true,
     adaylar: [], bilesenler: giren === null ? [] : [{ malzemeId: giren, miktar: PARCA_BASI_KG, fireYuzde: 0 }], yanUrunler: [],
   });
-  const rev = await i.yaz(PLANLAMA, `/rota/urunler/${String(mamul.no)}/taslak-ac`, { kaynak: { tur: 'kart' } });
-  const revizyonId = sayi(rev, 'id');
+  const revizyonId = await taslakAc(i, mamul.no);
   const yol = `/rota/revizyonlar/${String(revizyonId)}`;
   const kayit = await i.yaz(PLANLAMA, `${yol}/kaydet`, {
     surum: sayi(await i.oku(PLANLAMA, yol), 'revizyon', 'surum'), aciklama: r.kod('rota'),

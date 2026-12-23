@@ -6,6 +6,7 @@ import { BULMA_SURESI, EskimisSenaryo, IstekGitmedi, basiliTut, bekleGorunsun, d
 const SAYIM = /\/api\/arkon\/kayitlar\/counts\/ekle$/;
 const OLAY = /\/api\/arkon\/kayitlar\/events\/ekle$/;
 const TESLIM = /\/api\/stok\/teslimler\/gonder$/;
+const HATALI = /\/hatali[^/]*(\/ekle)?$/;
 const TESLIM_ALMA = /\/api\/stok\/teslimler\/\d+\//;
 
 const makineDolu = (red: unknown): boolean => alan(red, 'makineDolu') !== undefined;
@@ -129,6 +130,17 @@ export class Terminal {
       await tikla('Kaydet', dugme(p, 'Kaydet'));
       await this.gerekceYaz(girendenFazla);
     });
+  }
+
+  // Hatalı parça sayım kuyruğundan geçmez, kaliteye ayrılır; bir giriş bir hatalı kaydıdır.
+  async hataliGir(adet: number, saglam = 0): Promise<void> {
+    await tikla('Toplu giriş', dugme(this.sayfa, /^Toplu giriş/));
+    const p = await bekleGorunsun('Toplu giriş penceresi', this.sayfa.getByRole('dialog', { name: 'Toplu giriş' }));
+    if (saglam > 0) await yaz('Sağlam', p.getByLabel('Toplu sağlam'), String(saglam));
+    await yaz('Hatalı', p.getByLabel('Toplu hatalı'), String(adet));
+    await tikla('Hatalı nedeni', p.getByRole('radiogroup', { name: 'Hatalı nedeni' }).getByRole('radio'));
+    await yazmayiBekle('Hatalı kaydı', this.sayfa, HATALI, () => tikla('Kaydet', dugme(p, 'Kaydet')));
+    await pencereleriKapat(this.sayfa);
   }
 
   // Bekleyen parçanın hepsi teslim edilir. Sayım çıkana birkaç saniyede düşer; operatör kutudaki adedi görmeden basmaz. Teslim yeri döner.
