@@ -19,8 +19,16 @@ export const fazlaOzeti = z.object({
 });
 export type FazlaOzeti = z.output<typeof fazlaOzeti>;
 
+// Fasona gönderilebilenden (önceki adımın sağlamı, ilk adımda emrin adedi) fazla giden. Onay, kişinin aşımı bilerek yazdığı geçiştir.
+export const fasonGidisFazlasi = z.object({
+  gonderilebilir: z.number().int(), giden: z.number().int(), fazla: z.number().int().positive(), onay: z.object({ kisiAd: z.string().nullable(), zaman: zamanSemasi }).nullable(),
+});
+export type FasonGidisFazlasi = z.output<typeof fasonGidisFazlasi>;
+
 const kimlik = z.coerce.number<number>().int().min(1).max(2147483647);
-export const fazlaSorgusu = z.object({ siparisSatirId: kimlik.optional(), isEmriId: kimlik.optional() })
+// `adim`: üretim emrinin fason adımı siparişe bağlı dönüşlerin bildirimini de gösterir; verilmezse yalnız siparişsiz dönüşlerinki.
+const adim = z.literal('evet').optional();
+export const fazlaSorgusu = z.object({ siparisSatirId: kimlik.optional(), isEmriId: kimlik.optional(), adim })
   .refine((g) => (g.siparisSatirId === undefined) !== (g.isEmriId === undefined), 'Sipariş kalemi ya da fason işi seçin.');
 export type FazlaSorgusu = z.input<typeof fazlaSorgusu>;
 export type FazlaHedefi = z.output<typeof fazlaSorgusu>;
@@ -53,7 +61,7 @@ export const fazlaAyrintisiCevabi = z.object({
 export type FazlaAyrintisiCevabi = z.output<typeof fazlaAyrintisiCevabi>;
 
 export const fazlaDogruGovdesi = z.object({
-  siparisSatirId: kimlik.optional(), isEmriId: kimlik.optional(),
+  siparisSatirId: kimlik.optional(), isEmriId: kimlik.optional(), adim,
   fazla: ondalikMetinSemasi.nullable(), bildirimIdler: z.array(kimlik).max(500),
   aciklama: z.string().trim().max(500).optional(),
 }).refine((g) => (g.siparisSatirId === undefined) !== (g.isEmriId === undefined), 'Sipariş kalemi ya da fason işi seçin.');

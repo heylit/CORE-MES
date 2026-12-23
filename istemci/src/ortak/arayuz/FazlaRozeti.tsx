@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { fazlaMetni, fazlaMiktari } from '#paylasilan/fazla-miktari.ts';
-import type { FazlaAyrintisiCevabi, FazlaDogruGovdesi, FazlaHareketi, FazlaOzeti, FazlaSorgusu, SatisFazlaDogruGovdesi, SatisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
+import { fazlaMetni, fazlaMiktari, gidisFazlasiAciklamasi, gidisFazlasiMetni } from '#paylasilan/fazla-miktari.ts';
+import type { FasonGidisFazlasi, FazlaAyrintisiCevabi, FazlaDogruGovdesi, FazlaHareketi, FazlaOzeti, FazlaSorgusu, SatisFazlaDogruGovdesi, SatisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import { api, hataIletisi } from '../veri/api.ts';
 import { useKorumaliKomut } from '../veri/korumali-komut.ts';
 import { useYetki } from '../veri/yetki.ts';
@@ -21,6 +21,14 @@ import './fazla.css';
 const sayi = (m: string | number): string => Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 
 const FazlaEtiketi = ({ ozet }: { ozet: FazlaOzeti }) => <Rozet ton={ozet.durum === 'acik' ? 'uyari' : 'pasif'}>{fazlaMetni(ozet)}</Rozet>;
+
+// Gidiş aşımının "Fazla doğru"su yoktur: gönderirken onaylanır, önceki adımın sayımı girilince kendiliğinden kalkar.
+export const GidisFazlasi = ({ g }: { g: FasonGidisFazlasi }) => (
+  <span className="tc-fazla-gidis">
+    <Rozet ton={g.onay === null ? 'uyari' : 'pasif'}>{gidisFazlasiMetni(g)}</Rozet>
+    <small>{gidisFazlasiAciklamasi(g, g.onay === null ? null : tarihSaatMetni(g.onay.zaman))}</small>
+  </span>
+);
 
 export type FazlaHedefi = FazlaSorgusu | SatisFazlaSorgusu;
 // Yalnız bu fark hedefe bağlıdır: ayrıntı ucu ve okuyanları (okuyamayana rozet basılmaz), kabul edebilen, yazılar ve yenilenen veri.

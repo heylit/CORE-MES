@@ -33,6 +33,17 @@ export function kuralGecisleriGetir(db: Db, uretimEmriIdleri: readonly number[])
   );
 }
 
+// 4827: önceki adımda sayılmamış parçayı onayla gönderen son geçiş; onayı olmayan iş haritada yoktur.
+export async function fasonGidisOnaylari(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { kisiId: number; zaman: string }>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const l = await db.sorgu<{ isEmriId: number; kisiId: number; zaman: string }>(
+    `SELECT DISTINCT ON (is_emri_id) is_emri_id AS "isEmriId", kisi_id AS "kisiId", ${ISO('zaman')} AS zaman
+       FROM emir_adimi_kural_gecisi WHERE is_emri_id = ANY($1::int[]) AND kural = 'fason-gidis-asimi' ORDER BY is_emri_id, id DESC`,
+    [[...isEmriIdleri]],
+  );
+  return new Map(l.map((x) => [x.isEmriId, { kisiId: x.kisiId, zaman: x.zaman }]));
+}
+
 // 4271: kişi bu emirde bu engeli daha önce geçti mi (girişte geçilen kapsam sonraki komutlarda yeniden sorulmaz). 4273 (Risk s): satır
 // etkisiyle yazılan izler ('gec', 'sor') ve eski alışma izleri aynı sayılır.
 export async function alismaIziVarMi(db: Db, kisiId: number, uretimEmriId: number, kural: AlismaKurali): Promise<boolean> {

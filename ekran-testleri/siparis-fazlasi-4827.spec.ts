@@ -1,6 +1,6 @@
 import { acilisCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { fazlaAyrintisiCevabi, type FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, kutusundanTasanlar, tasmaOlc, test } from './ortak.ts';
 import { AYARLAR, TALEPLER, TEDARIKCILER } from './satin-alma-siparisler-4418.veri.ts';
 
 // 4827: siparişten fazla gelen, satın alma listesinde ve siparişin içinde görünür; rozet hareketleri açar, "Fazla doğru" kapatır. Veriler
@@ -40,6 +40,7 @@ test('4827: fazla satırda ve süzgeçte görünür; rozetten hareketler açıl�
   await page.getByRole('button', { name: /^Fazla olanlar/ }).click();
   await expect(page.locator('tbody tr[data-satir]')).toHaveCount(1);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(await kutusundanTasanlar(page, '.tc-fazla, .tc-fazla-pencere')).toEqual([]);
   const rozet = satir.getByRole('button', { name: /fazla/i });
   await rozet.scrollIntoViewIfNeeded();
   await rozet.click();
@@ -47,6 +48,7 @@ test('4827: fazla satırda ve süzgeçte görünür; rozetten hareketler açıl�
   await expect(p.getByRole('list', { name: 'Fazlayı oluşturan kayıtlar' }).getByRole('listitem')).toHaveCount(2);
   await expect(p.getByText('Partisi kullanılmış.')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(await kutusundanTasanlar(page, '.tc-fazla, .tc-fazla-pencere')).toEqual([]);
   await p.getByLabel('Not (isteğe bağlı)').fill('ORN not');
   await p.getByRole('button', { name: 'Fazla doğru' }).click();
   await expect(p).toHaveCount(0);

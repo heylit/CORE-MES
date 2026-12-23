@@ -1,4 +1,6 @@
+import { gidisFazlasiAciklamasi, gidisFazlasiMetni } from "#paylasilan/fazla-miktari.ts";
 import type { SiparisFasonu } from "#paylasilan/sozlesme/satin-alma.ts";
+import { tarihSaatMetni } from "../../../ortak/veri/zaman-metni.ts";
 import { esc, fmtDate, numIn } from "./util.ts";
 
 // 4708: siparişin "Fason gidiş ve dönüş" sekmesi: özet, zaman sırasıyla her hareket ve firmada kalan. Yalnız okunur; gidiş Üretim
@@ -25,6 +27,11 @@ function notlar(f: SiparisFasonu): string[] {
   ];
 }
 
+// 4827: gönderilebilenden fazla giden parça sipariş üretim emrine bakılmadan da görülsün.
+const gidisFazlalari = (f: SiparisFasonu): string => f.adimlar.flatMap((a) => (a.gidisFazlasi === undefined ? [] : [
+  `<p class="small muted" data-sa-gidis-fazlasi><span class="flag ${a.gidisFazlasi.onay === null ? "warn" : "mute"}">${gidisFazlasiMetni(a.gidisFazlasi)}</span> ${
+    esc(`${f.adimlar.length > 1 ? `${fasonAdimMetni(a)}: ` : ""}${gidisFazlasiAciklamasi(a.gidisFazlasi, a.gidisFazlasi.onay === null ? null : tarihSaatMetni(a.gidisFazlasi.onay.zaman))}`)}</p>`])).join("");
+
 export function fasonSekmesiHTML(f: SiparisFasonu): string {
   const cokAdim = f.adimlar.length > 1;
   const ortak = f.adimlar.some((a) => a.siparisSayisi > 1);
@@ -37,5 +44,5 @@ export function fasonSekmesiHTML(f: SiparisFasonu): string {
     adet("Hurda", h.hurda)}${adet("Firmada kalan", h.firmadaKalan)}${metin("Belge", h.belgeNo, "num")}${metin("Kişi", h.kisiAdi)}</tr>`).join("");
   const tablo = f.hareketler.length === 0 ? '<p class="small muted">Henüz gidiş yok. Parça fasona gönderilince burada görünür.</p>'
     : `<div class="tw"><table class="rt sa-fason-sefer" data-sa-fason-sefer><thead><tr><th>Tarih</th>${cokAdim ? "<th>Adım</th>" : ""}<th>Yön</th><th class="r">Giden</th><th class="r">Dönen</th><th class="r">Hurda</th><th class="r">Firmada kalan</th><th>Belge</th><th>Kişi</th></tr></thead><tbody>${satirlar}</tbody></table></div>`;
-  return `${notlar(f).map((n) => `<p class="small muted">${esc(n)}</p>`).join("")}${ozet}${tablo}<p class="xs muted">Dönüş mal kabulden yazılır; burada yalnız okunur.</p>`;
+  return `${notlar(f).map((n) => `<p class="small muted">${esc(n)}</p>`).join("")}${gidisFazlalari(f)}${ozet}${tablo}<p class="xs muted">Dönüş mal kabulden yazılır; burada yalnız okunur.</p>`;
 }

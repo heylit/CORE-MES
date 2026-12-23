@@ -4,6 +4,7 @@ import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimStatusu, BeklemeNedeni, AdimTedariki, CalismaDurumu, EmirDurumu, EmirIlerlemesi, EmirTuru, HataliKarari, HazirlikCevabi, HazirlikMaddesi, IlerlemeEsasi, KapanisAsamasi, KapanisMaddeBilgisi, KapanisMaddeHali, KapanisMaddesi, KapanisOnayi,
@@ -933,8 +934,14 @@ export function fasonGidisIhlali(f: FasonDurumu, adet: number): string | null {
 // 4560 (karar 17.12 madde 3): Üretim akışının fason satırında gönderilebilir adedi aşan kısım (önceki adımda sayılmamış parça). Yalnız bu
 // aşım elle engeldir; fason olmayan, sırası gelmemiş ya da bitmiş iş bugünkü gibi durur.
 export function fasonGidisAsimi(f: FasonDurumu, adet: number): number {
-  return Math.max(0, Math.min(adet, f.gonderilen + adet - f.gonderilebilir));
+  return Math.min(adet, fasonGidisFazlasi({ gonderilen: f.gonderilen + adet, gonderilebilir: f.gonderilebilir }));
 }
+// 4827: yazılmış gidişlerin gönderilebilir adedi aşan toplamı. Önceki adım sonradan sayılınca kendiliğinden sıfıra iner.
+export const fasonGidisFazlasi = (f: Pick<FasonDurumu, 'gonderilen' | 'gonderilebilir'>): number => Math.max(0, f.gonderilen - f.gonderilebilir);
+// 4827: fason dönüşünde fazla bildirilen, stoğa girmeyen parçanın özeti; karşılaştırılacak sipariş miktarı yoktur.
+export const fazlaBildirimiOzeti = (l: readonly { fazlaAdet: number; kabulKisiId: number | null }[]): FazlaOzeti => ({
+  istenen: null, gerceklesen: null, birim: 'adet', fazla: null, bildirilen: l.reduce((n, b) => n + b.fazlaAdet, 0), durum: l.some((b) => b.kabulKisiId === null) ? 'acik' : 'kabul', kabul: null,
+});
 export const fasonGidisAsimMetni = (f: FasonDurumu, adet: number): string =>
   `Önceki adımın sağlamı ${String(f.gonderilebilir)}, daha önce giden ${String(f.gonderilen)}; ${String(fasonGidisAsimi(f, adet))} adet önceki adımda sayılmadan fasona gider, istasyonda eksiye düşer.`;
 

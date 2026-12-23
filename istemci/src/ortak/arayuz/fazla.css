@@ -2,6 +2,9 @@
 .tc-fazla .tc-rozet { max-inline-size: 100%; white-space: normal; text-wrap: balance; text-align: start; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
 .tc-fazla-dugme { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; max-inline-size: 100%; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--yari-tam); }
 .tc-fazla-dugme:hover .tc-rozet { filter: brightness(1.08); }
+.tc-fazla-gidis { display: grid; justify-items: start; gap: var(--b-1); min-width: 0; }
+.tc-fazla-gidis .tc-rozet { max-inline-size: 100%; white-space: normal; text-wrap: balance; text-align: start; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+.tc-fazla-gidis small { max-inline-size: calc(var(--b-6) * 8); white-space: normal; color: var(--muted); overflow-wrap: anywhere; }
 .tc-fazla-pencere { display: grid; gap: var(--b-3); min-width: 0; }
 .tc-fazla-pencere p { margin: 0; overflow-wrap: anywhere; }
 .tc-fazla-konu { display: grid; gap: var(--b-1); }
