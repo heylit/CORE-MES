@@ -8,6 +8,8 @@ import type { Hesap } from '../../hesaplar.ts';
 // Ekrana dokunan ortak parça. Aranan düğme ya da alan yoksa hata EskimisSenaryo'dur: uygulamanın yanlış saydığı değil, senaryonun
 // ekranı artık tanımadığı anlaşılır (T23, T24). Yanlış sayı yalnız SayiHatasi ile bildirilir.
 export class EskimisSenaryo extends Error {}
+// Düğmeye basıldı ama ekran sunucuya bir şey göndermedi. Sayımda karar sayınındır (Terminal.sayimBekle).
+export class IstekGitmedi extends EskimisSenaryo {}
 export class SayiHatasi extends Error {
   readonly beklenen: string;
   readonly gelen: string;
@@ -116,14 +118,15 @@ const mesaj = (metin: string): string => {
 };
 
 // Tıklamanın sunucuya yazdığı istek: ret uygulamanın cevabıdır ve senaryoyu düşürür. 404 uç adının değiştiğini gösterir (E1).
-export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () => Promise<void>): Promise<unknown> {
+// `soruyaDonen` red, ekranda onay penceresi açar ve çağıranın işidir.
+export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () => Promise<void>, soruyaDonen: (red: unknown) => boolean = () => false): Promise<unknown> {
   let gelen: Response | null = null;
   const bekleyen = sayfa.waitForResponse((c) => c.request().method() !== 'GET' && yol.test(new URL(c.url()).pathname), { timeout: BULMA_SURESI + BASILI_TUTMA_MS })
     .then((c) => { gelen = c; }, () => { /* aşağıda sorulur */ });
   await is();
   await bekleyen;
   const c = gelen as Response | null;
-  if (c === null) throw new EskimisSenaryo(`"${ne}" sunucuya istek göndermedi (${String(yol)})`);
+  if (c === null) throw new IstekGitmedi(`"${ne}" sunucuya istek göndermedi (${String(yol)})`);
   const metin = await c.text().catch(() => '');
   if (c.status() === 404) throw new EskimisSenaryo(`"${ne}": ${new URL(c.url()).pathname} yok (404)`);
   if (!c.ok()) throw new SayiHatasi(ne, 'kabul edilir', `${String(c.status())}: ${mesaj(metin)}`);
@@ -131,7 +134,7 @@ export async function yazmayiBekle(ne: string, sayfa: Page, yol: RegExp, is: () 
   try { govde = JSON.parse(metin); } catch { /* boş gövde */ }
   // Terminal kaydının reddi 200 ile döner (arkon/kayitlar).
   const red = (govde as { reddedilen?: unknown } | null)?.reddedilen;
-  if (Array.isArray(red) && red.length > 0) throw new SayiHatasi(ne, 'kabul edilir', `reddedildi: ${JSON.stringify(red).slice(0, 300)}`);
+  if (Array.isArray(red) && red.length > 0 && !red.every(soruyaDonen)) throw new SayiHatasi(ne, 'kabul edilir', `reddedildi: ${JSON.stringify(red).slice(0, 300)}`);
   return govde;
 }
 
@@ -145,4 +148,20 @@ export async function sayiyiBekle<T>(ne: string, beklenen: T, oku: () => Promise
     gelen = JSON.stringify(await oku());
   }
   if (gelen !== istenen) throw new SayiHatasi(ne, istenen, gelen);
+}
+
+// Bağlantı kopması. Tam kopukta tarayıcı sayfayı da, terminal açılış verisini de alamaz; yenilenen ekranın bekleyen kayıtla ne gösterdiği
+// yalnız okuma geri gelip yazma hâlâ gitmezken görülür (zayıf bağlantı).
+export interface Kopukluk { okumaGelsin(): Promise<void>; bagla(): Promise<void> }
+export async function baglantiyiKes(baglam: BrowserContext): Promise<Kopukluk> {
+  const veri = '**/api/**';
+  await baglam.route(veri, async (r) => {
+    if (r.request().method() === 'GET') await r.continue();
+    else await r.abort('internetdisconnected');
+  });
+  await baglam.setOffline(true);
+  return {
+    okumaGelsin: () => baglam.setOffline(false),
+    async bagla() { await baglam.unroute(veri); await baglam.setOffline(false); },
+  };
 }

@@ -1,0 +1,108 @@
+import type { Page } from '@playwright/test';
+import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, sec, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
+import { alan } from '../senaryolar/uretim.ts';
+
+const kacis = (m: string): string => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const altEmir = (g: unknown, ne: string): number => {
+  const id = alan(g, 'altEmirId');
+  if (typeof id !== 'number') throw new EskimisSenaryo(`"${ne}" cevabında kol emri yok`);
+  return id;
+};
+
+// Üretim emri sayfası (`/uretim-emirleri/:id`): planlamacının emri böldüğü, adım eklediği ve adetleri okuduğu yer.
+export class EmirSayfasi {
+  readonly sayfa: Page;
+  readonly emirId: number;
+  constructor(sayfa: Page, emirId: number) { this.sayfa = sayfa; this.emirId = emirId; }
+
+  async ac(): Promise<void> {
+    await sayfaAc(this.sayfa, `/uretim-emirleri/${String(this.emirId)}?sekme=adimlar`);
+    await bekleGorunsun('İş emirleri tablosu', this.sayfa.getByRole('columnheader', { name: /^Sağlam/ }), 30_000);
+  }
+
+  // İş emirleri tablosunun bir OP satırındaki sayı; çizgi "henüz yok" demektir.
+  async adet(opNo: number, sutun: 'Sağlam' | 'Hurda' | 'Hatalı'): Promise<number | null> {
+    const tablo = this.sayfa.locator('table').filter({ has: this.sayfa.getByRole('columnheader', { name: /^Sağlam/ }) }).first();
+    await bekleGorunsun('İş emirleri tablosu', tablo);
+    const metin = await tablo.evaluate((t, [no, ad]) => {
+      const basliklar = [...t.querySelectorAll('thead th')].map((h) => (h.textContent ?? '').trim());
+      const s = basliklar.findIndex((b) => b.startsWith(ad));
+      const op = basliklar.findIndex((b) => b.startsWith('OP'));
+      const satir = [...t.querySelectorAll('tbody tr')].find((r) => (r.children[op]?.textContent ?? '').trim() === no);
+      return s < 0 || op < 0 || satir === undefined ? null : satir.children[s]?.textContent?.trim() ?? null;
+    }, [String(opNo), sutun] as const);
+    if (metin === null) throw new EskimisSenaryo(`Emir sayfasında OP ${String(opNo)} "${sutun}" yok`);
+    const m = /-?\d+/.exec(metin.replace(/\./g, ''));
+    return m === null ? null : Number(m[0]);
+  }
+
+  private async emirMenusu(madde: RegExp): Promise<void> {
+    await tikla('İşlemler', this.sayfa.getByRole('button', { name: /işlemleri$/ }));
+    await tikla(String(madde), this.sayfa.getByRole('menuitem', { name: madde }));
+  }
+
+  async adimEkle(sonraOp: number, tipKodu: string): Promise<void> {
+    const s = this.sayfa;
+    await this.emirMenusu(/^Adım ekle/);
+    await sec('Tür', s.getByLabel('Tür', { exact: true }), { label: 'Ek adım' });
+    await sec('Yeri', s.getByLabel('Yeri', { exact: true }), String(sonraOp));
+    const op = await bekleGorunsun('Operasyon', s.getByLabel('Operasyon', { exact: true }));
+    const deger = await op.locator('option').filter({ hasText: new RegExp(`^${tipKodu}\\b`) }).first().getAttribute('value');
+    if (deger === null) throw new EskimisSenaryo(`Operasyon listesinde ${tipKodu} yok`);
+    await sec('Operasyon', op, deger);
+    await yaz('Hazırlık dk', s.getByLabel('Hazırlık dk', { exact: true }), '10');
+    await yaz('Birim dk', s.getByLabel('Birim dk', { exact: true }), '2');
+    await yazmayiBekle('Ek operasyonu ekle', s, /\/ek-adim$/, () => tikla('Ek operasyonu ekle', dugme(s, 'Ek operasyonu ekle')));
+  }
+
+  async makineSec(opNo: number, makineKod: string): Promise<void> {
+    await tikla(`OP ${String(opNo)} düzenle`, this.sayfa.getByRole('button', { name: new RegExp(`^OP ${String(opNo)} .*düzenle$`) }));
+    const p = await bekleGorunsun('Adım penceresi', this.sayfa.getByRole('dialog'));
+    const makine = await bekleGorunsun('Ana makine', p.getByLabel('Ana makine'));
+    const deger = await makine.locator('option').filter({ hasText: new RegExp(`^${kacis(makineKod)}\\b`) }).first().getAttribute('value');
+    if (deger === null) throw new EskimisSenaryo(`Ana makine listesinde ${makineKod} yok`);
+    await sec('Ana makine', makine, deger);
+    await yazmayiBekle('Kaydet', this.sayfa, /\/adim-kaynagi$/, () => tikla('Kaydet', dugme(p, 'Kaydet')));
+  }
+
+  async planaAl(): Promise<void> {
+    await yazmayiBekle('Plana al', this.sayfa, /\/plana-al$/, () => tikla('Plana al', dugme(this.sayfa, 'Plana al')));
+  }
+
+  // Üretim Terminali Hazırlık: her operasyon kendi satırından gönderilir; eksik hazırlık uyarısı geçilir.
+  async terminaleGonder(emirNo: string, oplar: readonly number[]): Promise<void> {
+    await sayfaAc(this.sayfa, '/arkon/hazirlik');
+    for (const op of oplar) {
+      await yazmayiBekle(`Op ${String(op)} terminale gönder`, this.sayfa, /\/arkon\/belgeler\/pkgs\/.+\/yaz$/, async () => {
+        await tikla(`Op ${String(op)} terminale gönder`, dugme(this.sayfa, `${emirNo} Op ${String(op)} terminale gönder`), 30_000);
+        const p = await bekleGorunsun('Terminale gönder penceresi', this.sayfa.getByRole('dialog'));
+        // Tek uyarıda "Hepsini işaretle" çıkmaz; ilk kutu her iki hâlde de hepsini kapsar.
+        await varsaTikla(p.getByRole('checkbox').first());
+        await tikla('Gönder', p.getByRole('button', { name: /^\d+ işi gönder$/i }));
+      });
+    }
+  }
+
+  // `ayrilma` ve `birlesme` rotadaki sıra numarasıdır (1, 2, 3). Açılan kol emrinin kimliği döner.
+  async kolAyir(ayrilma: number, birlesme: number, adet: number): Promise<number> {
+    await this.emirMenusu(/^Böl/);
+    await tikla('Kol ayır', dugme(this.sayfa, 'Kol ayır'));
+    for (const n of [ayrilma, birlesme]) await tikla(`${String(n)}. adım`, dugme(this.sayfa, new RegExp(`^${String(n)}\\. adım`)));
+    await yaz('Kol miktarı', this.sayfa.getByLabel('Kol miktarı'), String(adet));
+    return altEmir(await yazmayiBekle('Kolu ayır', this.sayfa, /\/bol$/, () => tikla('Kolu ayır ve onaya gönder', dugme(this.sayfa, 'Kolu ayır ve onaya gönder'))), 'Kolu ayır');
+  }
+
+  async kismiFason(opNo: number, adet: number, firmaAd: string): Promise<number> {
+    const s = this.sayfa;
+    await tikla(`OP ${String(opNo)} işlemleri`, s.getByRole('button', { name: new RegExp(`^OP ${String(opNo)} .*işlemleri$`) }));
+    await tikla('Fasona al', s.getByRole('menuitem', { name: 'Fasona al' }));
+    const p = await bekleGorunsun('Nerede yapılsın penceresi', s.getByRole('dialog'));
+    await sec('Nerede yapılır', p.getByLabel('Nerede yapılır'), 'fason');
+    await sec('Ne kadarı', p.getByLabel('Ne kadarı'), 'kismi');
+    await yaz('Fasona gidecek adet', p.getByLabel('Fasona gidecek adet'), String(adet));
+    await tikla('Fason firma', dugme(p, /^Fason firma/));
+    await yaz('Firma araması', s.getByRole('dialog').last().getByRole('textbox').or(s.getByRole('combobox', { expanded: true })).or(s.getByRole('searchbox')).last(), firmaAd);
+    await tikla(firmaAd, s.getByRole('option', { name: new RegExp(kacis(firmaAd)) }).or(s.getByRole('button', { name: new RegExp(kacis(firmaAd)) })));
+    return altEmir(await yazmayiBekle('Kaydet', s, /\/kismi-fason$/, () => tikla('Kaydet', dugme(p, 'Kaydet'))), 'Bir kısmı fasonda');
+  }
+}

@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import type { Cookie, PlaywrightWorkerArgs } from '@playwright/test';
+import { oturumDosyasi } from '../../yollar.ts';
 import { alan, bosPlanlamaCalismasi, gunEkle, kartGovdesi, liste, PLANLAMA_KAYDI, sayi, siparisGovdesi, yetkinlikBirlesimi } from '../senaryolar/uretim.ts';
 import { gkkBekleyenleri } from '../ortak-adimlar.ts';
-import { HazirlikHatasi } from './istemci.ts';
+import { ADRES, HazirlikHatasi } from './istemci.ts';
 import type { Istemci } from './istemci.ts';
 import type { Hesap } from '../../hesaplar.ts';
 import type { Rastgele } from '../tohum.ts';
@@ -110,7 +113,7 @@ export async function parcaKur(k: Kurulum, t: Tesis): Promise<Parca> {
 
 export async function firmaAc({ i, r }: Kurulum, tur: 'musteri' | 'tedarikci' | 'fason'): Promise<{ id: number; ad: string }> {
   const ad = r.kod('firma');
-  return { id: sayi(await i.yaz(PLANLAMA, '/musteri-tedarikci/firmalar/ekle', { ad, tur }), 'firma', 'id'), ad };
+  return { id: sayi(await i.yaz(PLANLAMA, '/musteri-tedarikci/firmalar/ekle', { ad, tur: tur === 'musteri' ? 'musteri' : 'tedarikci', ...(tur === 'fason' ? { fason: true } : {}) }), 'firma', 'id'), ad };
 }
 
 export async function emriOku(i: Istemci, id: number): Promise<Emir> {
@@ -134,8 +137,16 @@ export async function emirAc(k: Kurulum, p: Parca, adet: number): Promise<Emir &
   return { ...await emriOku(i, sayi(emir, 'uretimEmriId')), siparisId, firmaAd: firma.ad };
 }
 
+// Sipariş onayı emri kendisi açar; her senaryonun mamulü kendisinindir, emir ondan bulunur.
+export async function mamulunEmri(i: Istemci, mamulNo: number): Promise<Emir> {
+  const e = liste(await i.oku(PLANLAMA, '/uretim-emirleri'), 'emirler').find((x) => alan(x, 'malzemeNo') === mamulNo);
+  if (e === undefined) throw new HazirlikHatasi(`kart ${String(mamulNo)} için emir yok`);
+  return emriOku(i, sayi(e, 'id'));
+}
+
 // Emrin bütün işleri plana konur ve plan canlıya alınır; yanda koşan senaryo planı değiştirdiyse baştan okunur.
 export async function planaAl(i: Istemci, emirId: number): Promise<void> {
+  let sonRet = '';
   const kur = async (): Promise<boolean> => {
     const canli = await i.oku(PLANLAMA, '/plan');
     const kuyruk = new Map<number, Kayit[]>();
@@ -149,7 +160,7 @@ export async function planaAl(i: Istemci, emirId: number): Promise<void> {
     const ilerle = async (yol: string, govde: unknown): Promise<unknown> => {
       const c = await i.dene(PLANLAMA, yol, govde);
       if (c.durum === 200) return c.govde;
-      if (c.durum === 409) return null;
+      if (c.durum === 409) { sonRet = `${yol}: ${String(alan(c.govde, 'mesaj'))}`; return null; }
       throw new HazirlikHatasi(`POST ${yol}: ${String(c.durum)} ${JSON.stringify(c.govde).slice(0, 300)}`);
     };
     const yazim = await ilerle('/plan/kuyruklari-yaz', { kuyruklar: [...kuyruk].map(([id, isler]) => ({ kaynak: { tur: 'makine', id }, baslangic, isler })), planSurumu: alan(canli, 'surum') });
@@ -162,7 +173,7 @@ export async function planaAl(i: Istemci, emirId: number): Promise<void> {
     return await ilerle(`${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true }) !== null;
   };
   for (let n = 0; n < 8; n += 1) if (await kur()) return;
-  throw new HazirlikHatasi(`emir ${String(emirId)} sekiz denemede canlı plana alınamadı`);
+  throw new HazirlikHatasi(`emir ${String(emirId)} sekiz denemede canlı plana alınamadı (${sonRet})`);
 }
 
 // Üretim Hazırlık paketi yayınlar (2189-1 a): yayınlanmamış iş terminale düşmez.
@@ -199,11 +210,27 @@ export async function istasyonKonumu(i: Istemci, istasyonId: number): Promise<nu
 }
 
 // Ö1 dışındaki senaryoların başlangıcı: sipariş onaylı, emir canlı planda ve terminalde, hammadde tornada.
-export async function terminaldeEmir(k: Kurulum, t: Tesis, adet: number): Promise<{ parca: Parca; emir: Awaited<ReturnType<typeof emirAc>> }> {
+// `ekle` emir açıldıktan sonra, plana ve terminale gitmeden önce koşar (Z1'in ek adımı).
+export async function terminaldeEmir(k: Kurulum, t: Tesis, adet: number, ekle?: (emirId: number) => Promise<void>): Promise<{ parca: Parca; emir: Awaited<ReturnType<typeof emirAc>> }> {
   const parca = await parcaKur(k, t);
-  const emir = await emirAc(k, parca, adet);
+  const acilan = await emirAc(k, parca, adet);
+  await ekle?.(acilan.id);
+  const emir = ekle === undefined ? acilan : { ...acilan, ...await emriOku(k.i, acilan.id) };
   await planaAl(k.i, emir.id);
   await terminaleGonder(k.i, emir.isEmirleri);
   await hammaddeGir(k, parca, adet * PARCA_BASI_KG, t.torna.id);
   return { parca, emir };
+}
+
+// Kayıtlı tablet: yönetici cihazı ortak cihaz olarak kaydeder, cihazın çerezi tarayıcıya konur. Kayıtsız cihaz kuyruğu yalnız bellekte tutar.
+export async function ortakCihazCerezi(playwright: PlaywrightWorkerArgs['playwright'], ad: string): Promise<Cookie[]> {
+  const c = await playwright.request.newContext({ baseURL: ADRES, storageState: oturumDosyasi('ornek.yonetici') });
+  try {
+    const once = new Set((await c.storageState()).cookies.map((x) => x.name));
+    const cevap = await c.post('/api/oturum/ortak-cihazlar', { data: { ad }, headers: { 'istek-kimligi': randomUUID() } });
+    if (!cevap.ok()) throw new HazirlikHatasi(`ortak cihaz kaydı: ${String(cevap.status())} ${(await cevap.text()).slice(0, 200)}`);
+    const yeni = (await c.storageState()).cookies.filter((x) => !once.has(x.name));
+    if (yeni.length === 0) throw new HazirlikHatasi('ortak cihaz kaydı çerez vermedi');
+    return yeni;
+  } finally { await c.dispose(); }
 }

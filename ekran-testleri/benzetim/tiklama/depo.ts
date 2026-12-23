@@ -1,0 +1,62 @@
+import type { Locator, Page } from '@playwright/test';
+import { BULMA_SURESI, bekleGorunsun, dugme, sayfaAc, sayiyiBekle, tikla, yazmayiBekle } from './ekran.ts';
+
+// Örnek verinin zemin gözü.
+export const DEPO_YERI = 'ORN-ZEMIN-1';
+
+// Depo işleri (`/stok`): depocunun bekleyen işi satırından yaptığı yer.
+export class DepoIsleri {
+  readonly sayfa: Page;
+  constructor(sayfa: Page) { this.sayfa = sayfa; }
+
+  async ac(): Promise<void> {
+    await sayfaAc(this.sayfa, '/stok');
+    await bekleGorunsun('Depo işleri', this.sayfa.getByRole('heading', { name: 'Depo işleri' }), 30_000);
+  }
+
+  private satirDugmesi(metin: string, ad: string): Locator {
+    return this.sayfa.locator('tr').filter({ hasText: metin }).getByRole('button', { name: ad, exact: true });
+  }
+
+  // Üretilip gönderilmemiş adedin hepsi çıkar; firma kendisi alır.
+  async fasonaGonder(emirNo: string, adet: number): Promise<void> {
+    await this.ac();
+    await tikla('Fasona gönder', this.satirDugmesi(emirNo, 'Fasona gönder'), 30_000);
+    const p = await bekleGorunsun('Fasona gönder penceresi', this.sayfa.getByRole('dialog', { name: 'Fasona gönder' }));
+    await sayiyiBekle('Fasona gidecek adet', String(adet), () => p.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
+    await yazmayiBekle('Firma alır', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Firma alır', dugme(p, 'Firma alır')));
+  }
+
+  // Emrin hammaddesi depodan ilk adımın istasyonuna verilir.
+  async uretimeVer(emirNo: string, kg: number): Promise<void> {
+    await sayfaAc(this.sayfa, '/stok/uretim-emri-isleri');
+    await tikla('Malzeme hazırla', this.satirDugmesi(emirNo, 'Malzeme hazırla'), 30_000);
+    const p = await bekleGorunsun('Malzeme hazırla penceresi', this.sayfa.getByRole('dialog'));
+    await yazmayiBekle('Teslim et', this.sayfa, /\/stok\/.+/, () => tikla(`Teslim et · ${String(kg)} kg`, p.getByRole('button', { name: `Teslim et · ${String(kg)} kg` })));
+  }
+
+  // Mal kabul alanındaki parça emrin sıradaki adımına gider; istasyon teslim alınca geçer.
+  async malzemeHazirla(emirNo: string, adet: number): Promise<void> {
+    await this.ac();
+    await tikla('Malzeme hazırla', this.satirDugmesi(emirNo, 'Malzeme hazırla'), 30_000);
+    const p = await bekleGorunsun('Malzeme hazırla penceresi', this.sayfa.getByRole('dialog', { name: /^Malzeme hazırla/ }));
+    await sayiyiBekle('Hazırlanan adet', String(adet), () => p.getByLabel('Adet').inputValue(), BULMA_SURESI);
+    await yazmayiBekle('Etiket bas ve teslim et', this.sayfa, /\/stok\/parca-hazirla$/, () => tikla('Etiket bas ve teslim et', dugme(p, 'Etiket bas ve teslim et')));
+  }
+
+  // Bitmiş ürün: terminalin gönderdiği teslim depoda teslim alınır.
+  async teslimAl(emirNo: string): Promise<void> {
+    await this.ac();
+    await tikla('Teslim satırı', this.sayfa.locator('tr').filter({ hasText: emirNo }).filter({ hasText: 'Yolda' }).getByRole('button', { name: /^(Aç|Teslim al)$/ }), 30_000);
+    const p = await bekleGorunsun('Teslim penceresi', this.sayfa.getByRole('dialog'));
+    await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\//, () => tikla('Teslim al', p.getByRole('button', { name: /^Teslim al/ })));
+  }
+
+  async fasondanKabul(emirNo: string, adet: number): Promise<void> {
+    await this.ac();
+    await tikla('Kabul et', this.satirDugmesi(emirNo, 'Kabul et'), 30_000);
+    const p = await bekleGorunsun('Mal kabul penceresi', this.sayfa.getByRole('dialog', { name: 'Mal kabul' }));
+    await sayiyiBekle('Dönen adet', String(adet), () => p.getByRole('textbox', { name: /Dönen adet/ }).inputValue(), BULMA_SURESI);
+    await yazmayiBekle('Kabul et', this.sayfa, /\/stok\/mal-kabul$/, () => tikla('Kabul et', dugme(p, 'Kabul et')));
+  }
+}
