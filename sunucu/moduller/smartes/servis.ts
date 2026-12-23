@@ -40,7 +40,7 @@ import {
   listeParametreleri, nedenOnerisi, gelenKalemleri, hamAlanlari, cevrimOku, cevrimSaniyesi, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, OEE_PENCERESI_GUN, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, zorlaOkunabilirMi, adetOnayFarklari, ONAY_ILETILERI, SAYIM_AKTARIMI_AYARI,
   SAYIM_YAZIMI_AYARI, sayimYazimiKipi, eksiFarkBekler, dogrudanKayitAni, yaslanmisAn, DOGRUDAN_SINIRI, beklemisSayimMi, CAKISAN_GORUNUR_MS, type SayimYazimiKipi,
-  sayimYazilamamaTuru, type SayimYazilamamaTuru,
+  sayimYazilamamaTuru, type SayimYazilamamaTuru, yazilamayanOzetleri, type YazilamayanOzeti,
   onayaGirerMi, koddanTekKayit, kullaniciCoz, smartesYedekKisiNotu, yazimKisisi, ESLENMEMIS_KISI_AYARI, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
   type HamMakineOrnegi,
   acikSureler, SURE_PARAMETRELERI, eskiGonderimOku, NUMARA_METODU, numaraEslesmesi, numaraParametreleri, smartesIsEmriSatiriOku, ESKI_BICIM_IMI, eskiBicimOzetMi, kodParametreleri, SURE_AYARI, gonderimAdDenetimi, mevcutSureleriOku, ozetteSureVarMi, servisSirasinaDiz, SIFIR_SURELER, BOS_SURELER,
@@ -959,22 +959,24 @@ export async function emirDurumlari(db: Db, emirIdleri: readonly number[], istem
   const istasyonKodu = await istasyonKoduCozucu(db);
   const baglantiAcik = baglantiDurumu(await sistemAyariOku(db, 'smartes.baglanti'), istemci) === 'acik';
   const gidenler = new Map((await s.gidenSatirlari(db, adimlar.filter((a) => !smartesten.has(a.uretimEmriId)).map((a) => a.isEmriId))).map((g) => [g.isEmriId, g]));
-  const emreGore = new Map<number, (AdimRozeti & { isEmriId: number; opNo: number; ad: string })[]>();
+  const yazilamayanlar = yazilamayanOzetleri(await s.yazilamayanSayimlar(db, adimlar.map((a) => a.isEmriId)));
+  const emreGore = new Map<number, (AdimRozeti & { isEmriId: number; opNo: number; ad: string; yazilamayan: YazilamayanOzeti | null })[]>();
   const alinanEmre = new Map<number, SmartesEmirDurumlariCevabi['emirler'][number]['adimlar']>();
   const emirDurumu = new Map<number, string>();
   for (const a of adimlar) {
     emirDurumu.set(a.uretimEmriId, a.emirDurumu);
+    const yazilamayan = yazilamayanlar.get(a.isEmriId) ?? null;
     if (smartesten.has(a.uretimEmriId)) {
       const no = alinan.get(a.isEmriId);
       const r = no === undefined
         ? { durum: null, gonderilmez: 'core-adimi' as const, smartesNo: null, neden: null }
         : { durum: 'smartesten' as const, gonderilmez: null, smartesNo: no, neden: gecmisSayimNedeni(gecmis.get(a.isEmriId), sayilan.get(a.isEmriId) ?? 0, a.emirDurumu) };
-      alinanEmre.set(a.uretimEmriId, [...(alinanEmre.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r }]);
+      alinanEmre.set(a.uretimEmriId, [...(alinanEmre.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r, yazilamayan }]);
       continue;
     }
     const gidecek = (a.emirDurumu === 'planli' || a.emirDurumu === 'basladi') && a.durum !== 'tamam' && !a.fason;
     const r = adimRozeti({ eslemeli: istasyonKodu(a.istasyonId) !== undefined, gidecek, baglantiAcik, giden: gidenler.get(a.isEmriId) ?? null });
-    emreGore.set(a.uretimEmriId, [...(emreGore.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r }]);
+    emreGore.set(a.uretimEmriId, [...(emreGore.get(a.uretimEmriId) ?? []), { isEmriId: a.isEmriId, opNo: a.opNo, ad: a.ad, ...r, yazilamayan }]);
   }
   const acik = new Set(['taslak', 'planli', 'basladi']);
   return {
@@ -1502,7 +1504,7 @@ export async function menuSayaclari(db: Db): Promise<IkinciMenuSayaclari> {
   const n = await s.sayilar(db);
   return {
     'is-emri-durumlari': n.isEmriDurumu, duruslar: n.durus, alarmlar: n.alarm, giden: n.gidenHatali, eslemeler: await s.degisenAdSayisi(db),
-    'onay-bekliyor': await s.bekleyenOnaySay(db, await sayimKipi(db)),
+    'onay-bekliyor': await s.menuOnaySayisi(db, await sayimKipi(db)),
   };
 }
 
@@ -2817,10 +2819,13 @@ const YAZILAMAMA_ILETILERI = {
 export const sayimYazilamamaNedeni = (bekleme: string | null, hata: string | null): SayimYazilamamaTuru =>
   sayimYazilamamaTuru(bekleme, hata, YAZILAMAMA_ILETILERI);
 
-export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu }, simdi = new Date()): Promise<AdetOnaylariCevabi> {
+export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu; emir?: number | undefined }, simdi = new Date()): Promise<AdetOnaylariCevabi> {
   const kip = await sayimKipi(db);
+  const adimlar = q.emir === undefined ? null : (await emirAdimlari(db, [q.emir])).map((a) => a.isEmriId);
   const sinir = new Date(simdi.getTime() - CAKISAN_GORUNUR_MS);
-  const cevap = await sayfaliListe(q, { say: () => s.onaySay(db, q.gorunum, kip, sinir), satirlar: (d) => s.onaySatirlari(db, q.gorunum, kip, sinir, d) });
+  const cevap = await sayfaliListe(q, {
+    say: () => s.onaySay(db, q.gorunum, kip, sinir, adimlar), satirlar: (d) => s.onaySatirlari(db, q.gorunum, kip, sinir, d, adimlar),
+  });
   const isEmirleri = await isEmriOzetleri(db, cevap.satirlar.flatMap((x) => (x.isEmriId === null ? [] : [x.isEmriId])));
   const adlar = await kisiAdlari(db, cevap.satirlar.flatMap((x) => (x.kararVerenKisiId === null ? [] : [x.kararVerenKisiId])));
   return {

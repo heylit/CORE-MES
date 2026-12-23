@@ -7,6 +7,7 @@ import type { EksikEmirlerCevabi, SmartesEmirDurumlariCevabi } from '#paylasilan
 import { EmirAyrintisi } from './EmirAyrintisi.tsx';
 import { UretimEmirleri } from './UretimEmirleri.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+import { yazilamayanCsv } from './YazilamayanSayim.tsx';
 
 const ACAN = { id: 7, ad: 'Deneme Planlamaci' };
 const IST = { id: 3, ad: 'Deneme Tezgah 1' };
@@ -396,7 +397,7 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
       { emirId: 1, toplam: { durum: 'gonderildi', gonderilmez: null, gonderilen: 2, toplam: 2, opNo: null, neden: null }, adimlar: [] },
       {
         emirId: 2, toplam: { durum: 'yeniden-denenecek', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 20, neden: 'SmartES yanıt vermedi' },
-        adimlar: [{ isEmriId: 22, opNo: 20, ad: 'Freze', durum: 'yeniden-denenecek', gonderilmez: null, smartesNo: null, neden: 'SmartES yanıt vermedi' }],
+        adimlar: [{ isEmriId: 22, opNo: 20, ad: 'Freze', durum: 'yeniden-denenecek', gonderilmez: null, smartesNo: null, neden: 'SmartES yanıt vermedi', yazilamayan: null }],
       },
     ],
   } satisfies SmartesEmirDurumlariCevabi;
@@ -415,16 +416,16 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
         emirler: [...smartes.emirler, { emirId: 4, toplam: { durum: null, gonderilmez: 'esleme-yok', gonderilen: 0, toplam: 0, opNo: null, neden: null }, adimlar: [] },
           {
             emirId: 5, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: fark },
-            adimlar: [{ isEmriId: 51, opNo: 10, ad: 'Torna', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W5001', neden: fark }],
+            adimlar: [{ isEmriId: 51, opNo: 10, ad: 'Torna', durum: 'smartesten', gonderilmez: null, smartesNo: 'ORN-W5001', neden: fark, yazilamayan: null }],
           },
           { emirId: 6, toplam: { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] },
           {
             emirId: 7, toplam: { durum: 'proje-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: 'SmartES’te ORN projesinin açılması bekleniyor' },
-            adimlar: [{ isEmriId: 71, opNo: 10, ad: 'Torna', durum: 'proje-bekliyor', gonderilmez: null, smartesNo: null, neden: 'SmartES’te ORN projesinin açılması bekleniyor' }],
+            adimlar: [{ isEmriId: 71, opNo: 10, ad: 'Torna', durum: 'proje-bekliyor', gonderilmez: null, smartesNo: null, neden: 'SmartES’te ORN projesinin açılması bekleniyor', yazilamayan: null }],
           },
           {
             emirId: 8, toplam: { durum: 'guncelleme-bekliyor', gonderilmez: null, gonderilen: 0, toplam: 1, opNo: 10, neden: guncelleme },
-            adimlar: [{ isEmriId: 81, opNo: 10, ad: 'Torna', durum: 'guncelleme-bekliyor', gonderilmez: null, smartesNo: 'ORN-8-10', neden: guncelleme }],
+            adimlar: [{ isEmriId: 81, opNo: 10, ad: 'Torna', durum: 'guncelleme-bekliyor', gonderilmez: null, smartesNo: 'ORN-8-10', neden: guncelleme, yazilamayan: null }],
           }],
       } satisfies SmartesEmirDurumlariCevabi),
     });
@@ -451,10 +452,75 @@ describe('UretimEmirleri SmartES sütunu (3346)', () => {
     });
     ac(ekran, '/uretim-emirleri');
     await screen.findByText('EM-1');
-    expect(await screen.findByText('Okunamadı')).toBeTruthy();
+    expect((await screen.findAllByText('Okunamadı')).map((x) => x.closest('td')?.getAttribute('data-baslik'))).toEqual(['SmartES', 'Yazılamayan sayım']);
     fireEvent.click(screen.getByRole('tab', { name: 'Bitenler' }));
     await screen.findByText('Biten emir yok');
     expect(screen.queryByRole('columnheader', { name: 'SmartES' })).toBeNull();
+  });
+});
+
+describe('UretimEmirleri "Yazılamayan sayım" sütunu (4761)', () => {
+  const GIRDI = 'Önceki adımın parçası (ORN-1) bu istasyonda yetmiyor; 281 eksik. Parçayı bu istasyona teslim ettirin.';
+  const toplam = { durum: 'smartesten', gonderilmez: null, gonderilen: 0, toplam: 2, opNo: null, neden: null } as const;
+  const adim = (opNo: number, yazilamayan: SmartesEmirDurumlariCevabi['emirler'][number]['adimlar'][number]['yazilamayan']) =>
+    ({ isEmriId: 100 + opNo, opNo, ad: 'Freze', durum: 'smartesten' as const, gonderilmez: null, smartesNo: null, neden: null, yazilamayan });
+  const takili = (emirId: number): SmartesEmirDurumlariCevabi['emirler'][number] => ({ emirId, toplam, adimlar: [
+    adim(50, { saglam: 0, hatali: 2, duzeltme: 0, satir: 1, nedenler: [{ kisa: 'SmartES kullanıcısı eşlenmemiş: ORN-OP9', metin: 'SmartES kullanıcısı eşlenmemiş: ORN-OP9. Eşleyin.' }] }),
+    adim(40, { saglam: 281, hatali: 0, duzeltme: 0, satir: 3, nedenler: [{ kisa: 'Önceki adımın parçası bu istasyonda yetmiyor', metin: GIRDI }] }),
+  ] });
+  const yollar = (emirler: SmartesEmirDurumlariCevabi['emirler']) => ({
+    'GET /uretim-emirleri': () => json(200, liste([PLANLI, BASLAMIS])),
+    'GET /uretim-emirleri/bitenler': () => json(200, { satirlar: [BITMIS], sayfa: 1, sayfaBoyu: 50, toplam: 1 }),
+    'GET /smartes/emir-durumlari': () => json(200, { emirler } satisfies SmartesEmirDurumlariCevabi),
+  });
+  const hucre = (no: string) => screen.getAllByRole('row').find((r) => within(r).queryByText(no))!.querySelector<HTMLElement>('td[data-baslik="Yazılamayan sayım"]');
+  const TAM = `OP 40 · 281 adet · ${GIRDI}\nOP 50 · 2 hatalı · SmartES kullanıcısı eşlenmemiş: ORN-OP9. Eşleyin.`;
+  const GOREN = { ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.smartes' as const] };
+
+  it('ilk adımın adedi ve nedeni, "+1 adım"; ipucunda her adım tam nedeniyle; hücre o emre süzülmüş listeyi açar; takılı olmayan emirde boş', async () => {
+    sunucuKur(GOREN, yollar([takili(1), { emirId: 2, toplam, adimlar: [adim(10, null)] }]));
+    ac(ekran, '/uretim-emirleri');
+    await waitFor(() => { expect(hucre('EM-1')?.textContent).toBe('OP 40 · 281 adet · Önceki adımın parçası bu istasyonda yetmiyor+1 adım'); });
+    const bag = within(hucre('EM-1')!).getByRole('link');
+    expect([bag.getAttribute('href'), bag.title]).toEqual(['/smartes/onay-bekleyenler?emir=1', TAM]);
+    expect(within(hucre('EM-2')!).queryByRole('link')).toBeNull();
+    expect(hucre('EM-2')?.textContent).toMatch(/^—/);
+  });
+
+  it('SmartES sayfasını göremeyen aynı metni bağlantısız görür', async () => {
+    sunucuKur(OKUYUCU, yollar([takili(1)]));
+    ac(ekran, '/uretim-emirleri');
+    await waitFor(() => { expect(hucre('EM-1')?.textContent).toMatch(/^OP 40 · 281 adet/); });
+    expect(within(hucre('EM-1')!).queryByRole('link')).toBeNull();
+    expect(within(hucre('EM-1')!).getByTitle(/OP 50 · 2 hatalı/)).toBeTruthy();
+  });
+
+  it('hiçbir emirde yazılamayan yoksa sütun yoktur', async () => {
+    const istekler = sunucuKur(GOREN, yollar([{ emirId: 1, toplam, adimlar: [adim(10, null)] }]));
+    ac(ekran, '/uretim-emirleri');
+    await waitFor(() => { expect(istekler.some((i) => i.yol.startsWith('/smartes/emir-durumlari'))).toBe(true); });
+    await screen.findAllByText("SmartES'ten");
+    expect(screen.queryByRole('columnheader', { name: 'Yazılamayan sayım' })).toBeNull();
+  });
+
+  it('Bitenler sekmesinde de görünür; SmartES sütunu orada yoktur', async () => {
+    const istekler = sunucuKur(GOREN, yollar([takili(3)]));
+    ac(ekran, '/uretim-emirleri?gorunum=bitenler');
+    await waitFor(() => { expect(hucre('EM-3')?.textContent).toMatch(/^OP 40 · 281 adet/); });
+    expect(screen.queryByRole('columnheader', { name: 'SmartES' })).toBeNull();
+    expect(istekler.filter((i) => i.yol.startsWith('/smartes/emir-durumlari')).map((i) => i.yol)).toEqual(['/smartes/emir-durumlari?emir=3']);
+  });
+
+  it('telefon kartında ipucu yerine bütün adımlar tam nedeniyle yazar', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)', media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    sunucuKur(GOREN, yollar([takili(1)]));
+    ac(ekran, '/uretim-emirleri');
+    const bag = await screen.findByRole('link', { name: /OP 40/ });
+    expect([...bag.children].map((x) => x.textContent)).toEqual(TAM.split('\n'));
+  });
+
+  it('CSV değeri bütün adımların adedi ve nedenidir; takılı olmayanda boş', () => {
+    expect([yazilamayanCsv(takili(1)), yazilamayanCsv({ emirId: 2, toplam, adimlar: [] }), yazilamayanCsv(null)]).toEqual([TAM.replace('\n', ' | '), null, null]);
   });
 });
 

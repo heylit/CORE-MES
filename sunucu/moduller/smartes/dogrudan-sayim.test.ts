@@ -5,6 +5,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -293,6 +294,9 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal(ret?.durum, 'hata');
     assert.equal(sayimYazilamamaNedeni(null, ret?.hata ?? null), 'adim-calismiyor', String(ret?.hata));
     assert.deepEqual((await gorunum('yazilamayan')).filter((x) => x.smartesId === 9331).length, 1);
+    // 4761: üretim emrinde aynı satır; sayım yazılınca boşalır.
+    const emirde = async () => ((await istek('GET', `/smartes/emir-durumlari?emir=${k.emirId}`)).json() as SmartesEmirDurumlariCevabi).emirler[0]!.adimlar[0]!.yazilamayan;
+    assert.deepEqual(await emirde(), { saglam: 5, hatali: 0, duzeltme: 0, satir: 1, nedenler: [{ kisa: 'Bu adım çalışmıyor', metin: ret!.hata }] });
     // Aynı satırın "bitir" hareketi yazılmamış sayım varken yazılmaz.
     await vt().sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES (9331, 1, 'bitir', $1, 'bekliyor', $1, 'ORN-OP1')", [new Date(simdi)]);
     await vt().tx((db) => hareketleriYaz(db, new Date(simdi)));
@@ -306,6 +310,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal(yazilan?.adet, 5);
     const [iz] = await kuyruk(9331);
     assert.equal(iz?.durum, 'yazildi');
+    assert.equal(await emirde(), null);
     assert.ok(yazilan!.zaman.getTime() > iz!.kaynak_ani!.getTime(), 'kayıt anı son olaya yaslandı');
   });
 
