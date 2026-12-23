@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi as sayiYaz } from '../cekirdek/bicim.ts';
 import type { IstasyonSepetleriCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
+import { adetMetni, adimMalzemesiniIste, buradaUretilen, CikanSepet, EtiketSatiri, IstasyonSepetleri, useAdimMalzemeSayilari, useIsMalzemeDurumu, useIstasyonSepetiSayilari, useIstasyonSepetleri } from '../../baglanti.ts';
 
 // Terminalin iki sepeti (745, karar 758 a; 317 b'nin yerine): gelen önceki istasyonun ürettiğidir (teslim al, çekme), çıkan burada
 // üretilendir (sonraki istasyona, itme). Çip iki sayıyı söyler, dokununca sepetler açılır.
@@ -158,12 +158,12 @@ type BekleyenSatir = { anahtar: string; yon: 'gelen' | 'cikan'; etiket: string |
 export function bekleyenSatirlari(d: IstasyonSepetleriCevabi): BekleyenSatir[] {
   const ad = (kod: string | null, ad: string | null) => kod ?? ad ?? '—';
   return [
-    ...d.gelen.yolda.map((t) => ({ anahtar: `y-${t.id}`, yon: 'gelen' as const, etiket: t.no, malzeme: t.malzemeAd ?? '—', miktar: t.miktar, yer: 'Yolda' })),
+    ...d.gelen.yolda.map((t) => ({ anahtar: `y-${t.id}`, yon: 'gelen' as const, etiket: t.no, malzeme: t.malzemeAd ?? '—', miktar: adetMetni(t.miktar, t), yer: 'Yolda' })),
     ...d.gelen.bekleyen.map((x) => ({
-      anahtar: `g-${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'gelen' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: x.miktar, yer: x.kaynak.ad,
+      anahtar: `g-${x.kaynak.id}-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'gelen' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x), yer: x.kaynak.ad,
     })),
     ...d.cikan.filter(buradaUretilen).map((x) => ({
-      anahtar: `c-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'cikan' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: x.miktar,
+      anahtar: `c-${x.malzemeId}-${x.partiId ?? 0}-${x.statuId ?? 0}`, yon: 'cikan' as const, etiket: x.partiEtiketi, malzeme: ad(x.kod, x.ad), miktar: adetMetni(x.miktar, x),
       yer: x.sonraki ? `OP ${x.sonraki.opNo} · ${x.sonraki.ad}` : '—',
     })),
   ];
@@ -190,7 +190,7 @@ export function BekleyenMalzeme({ istasyon, emirId }: { istasyon: string; emirId
               <td><span className="tc-ay1-bekleyen-yon"><Simge ad={x.yon === 'gelen' ? 'download' : 'upload'} boyut="k" />{x.yon === 'gelen' ? 'Gelen' : 'Çıkan'}</span></td>
               <td className="tc-ay1-mono">{x.etiket ?? '—'}</td>
               <td className="tc-ay1-mono">{x.malzeme}</td>
-              <td className="tc-ay1-mono">{sayiYaz(Number(x.miktar))}</td>
+              <td className="tc-ay1-mono">{x.miktar}</td>
               <td>{x.yer}</td>
               <td><button type="button" className="tc-ay1-bekleyen-eylem" onClick={() => setAcik(x.yon)}>{TUP_YONU[x.yon].eylem}</button></td>
             </tr>
