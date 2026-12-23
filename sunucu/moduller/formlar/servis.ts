@@ -7,20 +7,20 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { baglamSemasi, ogeCevabiSemasi, sablonIcerigiSemasi } from '#paylasilan/sozlesme/formlar.ts';
 import type {
-  FormAyariCevabi, FormAyariVerisi, OrtakDosyaCevabi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
+  FormAraCevabi, FormAyariCevabi, FormAyariVerisi, SablonAlCevabi, SablonAlVerisi, TasarimRolleriCevabi, OrtakDosyaCevabi, KategoriEkleVerisi, KategoriKaydetVerisi, KategorilerCevabi, NumaraCevabi,
   KayitBaglami, KayitCevabi, KayitGeriGonderVerisi, KayitListesiCevabi, SecimAraCevabi, KayitYazVerisi, OgeCevabi, SablonIcerigi, SablonBilgisi, SablonKaydetVerisi, SablonListesiCevabi, SablonTasarimCevabi, SablonYayinlaVerisi, YayinlanmisSablonCevabi, SablonEkleVerisi, TemelSablonlarCevabi,
 } from '#paylasilan/sozlesme/formlar.ts';
 import { basDeseni, icindeDeseni, aramaSade, type KayitAramaKaynagi } from '#paylasilan/kayit-aramasi.ts';
-import type { BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { kisiselBolumMu, type BagliKaynak } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
 import { numaraAl } from '../ayarlar/disari.ts';
 import { formBolumuAdiniEsitle, formBolumuneDosyaEkle } from '../ortak-dosyalar/disari.ts';
 import { kayitAramaKaynaklari as istasyonKaynaklari } from '../istasyonlar/disari.ts';
 import { kayitAramaKaynaklari as olcuAletiKaynaklari } from '../kalibrasyon/disari.ts';
 import { kayitAramaKaynaklari as kisiKaynaklari } from '../kisiler/disari.ts';
 import { kayitAramaKaynaklari as firmaKaynaklari } from '../musteri-tedarikci/disari.ts';
-import { kisiAdlari, kisininRolleri } from '../kisiler/disari.ts';
+import { kisiAdlari, kisininRolleri, rollerVeBayraklari } from '../kisiler/disari.ts';
 import {
-  KATEGORI_YOK, KAYIT_YOK, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, kayitOkur, onayReddi, sablonKayitlariniOkur, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
+  KATEGORI_YOK, KAYIT_YOK, KISISEL_ONAYLAYAN, bolumNotu, bosHucreSayisi, okuyanGenisler, SABLON_YOK, numaraBasi, ortakDosyaAdi, siradakiNumara, baglamCevaplari, cevapHatalari, dolduranRolReddi, kayitOkur, onayReddi, sablonKayitlariniOkur, secimKaynagi, secimSatiri, doldurmaReddi, sablonHatalari, satirSonuclari, yazmaReddi,
 } from './kurallar.ts';
 import type { FormOkuru, SablonGorunurlugu } from './kurallar.ts';
 import { onayBekliyorBildir, onaySonucuBildir } from './onay-bildirimi.ts';
@@ -39,12 +39,14 @@ const KATEGORI_KISITLARI = {
 // Saklanan içerik uygulamanın yazdığıdır; okurken yine sözleşmeden geçer ki bozuk satır sessizce ekrana gitmesin.
 const icerikOku = (ham: unknown) => sablonIcerigiSemasi.parse(ham);
 
+const kisiselMi = (s: Pick<sorgular.SablonSatiri, 'kisisel' | 'kategori_kod'>): boolean => s.kisisel || kisiselBolumMu(s.kategori_kod ?? '');
+
 // Kategori yazısı seçilen bölümün adıdır; bölüm yoksa doğrulama hatası.
-async function bilgiSatiri(db: Db, b: SablonBilgisi): Promise<sorgular.SablonBilgiSatiri> {
+async function bilgiSatiri(db: Db, b: SablonBilgisi, kisisel: boolean): Promise<sorgular.SablonBilgiSatiri> {
   const k = await sorgular.kategori(db, b.kategoriId);
   if (k === null) throw dogrulama(KATEGORI_YOK, 'bilgi.kategoriId');
   return { kod: b.kod, ad: b.ad, kategori: k.ad, kategoriId: k.id, yon: b.yon, dolduranRoller: b.dolduranRoller, onaylayanRoller: b.onaylayanRoller,
-    gorenRoller: b.gorenRoller, herkesGorur: b.herkesGorur };
+    gorenRoller: b.gorenRoller, herkesGorur: b.herkesGorur, kisisel: kisisel || kisiselBolumMu(k.kod) };
 }
 
 export async function sablonListesi(db: Db, yalnizYayinda: boolean): Promise<SablonListesiCevabi> {
@@ -53,8 +55,19 @@ export async function sablonListesi(db: Db, yalnizYayinda: boolean): Promise<Sab
     sablonlar: satirlar.map((s) => ({
       id: s.id, kod: s.kod, ad: s.ad, kategori: s.kategori, kategoriId: s.kategori_id, durum: s.durum, yon: s.yon, revNo: s.rev_no, revTarihi: s.rev_tarihi,
       guncelleme: s.guncelleme, surum: s.surum,
+      ...(!yalnizYayinda && { tasarim: {
+        kisisel: kisiselMi(s), onaylayanVar: s.onaylayan_roller.length > 0, bosHucre: s.bos_hucre, asilRevNo: s.asil_rev_no, asilRevTarihi: s.asil_rev_tarihi,
+      } }),
     })),
   };
+}
+
+export async function formAra(db: Db, k: Kullanici, q: string): Promise<FormAraCevabi> {
+  return { eslesenler: await sorgular.icerikteAra(db, icindeDeseni(q), !islemVarMi(k, 'formlar.sablon-yaz')) };
+}
+
+export async function tasarimRolleri(db: Db): Promise<TasarimRolleriCevabi> {
+  return { roller: (await rollerVeBayraklari(db)).filter((r) => !r.yonetici).map((r) => ({ id: r.id, ad: r.ad })) };
 }
 
 export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimCevabi> {
@@ -67,11 +80,12 @@ export async function sablonTasarimi(db: Db, id: number): Promise<SablonTasarimC
     // Göç (4102) bütün şablonları bir bölüme bağlar; bağsız satır kalmaz.
     bilgi: {
       kod: s.kod, ad: s.ad, kategoriId: s.kategori_id ?? 0, yon: s.yon, dolduranRoller: s.dolduran_roller, onaylayanRoller: s.onaylayan_roller,
-      herkesGorur: s.herkes_gorur, gorenRoller: s.goren_roller,
+      herkesGorur: s.herkes_gorur, gorenRoller: s.goren_roller, kisisel: kisiselMi(s),
     },
     durum: s.durum,
     icerik: icerikOku(s.taslak),
     revizyonlar: revler.map((r) => ({ id: r.id, revNo: r.rev_no, revTarihi: r.rev_tarihi, yayinlayan: adlar.get(r.yayinlayan_id) ?? null, zaman: r.zaman, ozet: r.ozet })),
+    asil: s.asil_no === null ? null : { asilRevNo: s.asil_rev_no, asilRevTarihi: s.asil_rev_tarihi },
     kaynak: await sablonKaynagi(db, s),
     surum: s.surum,
   };
@@ -82,22 +96,44 @@ export async function sablonEkle(db: Db, k: Kullanici, g: SablonEkleVerisi): Pro
   const bas = await baslangic(g.kaynak);
   const kod = g.bilgi.kod === '' ? await yeniNumara(db, g.bilgi.kategoriId) : g.bilgi.kod;
   // Sayfa yönü kaynaktan gelir (takip çizelgesi yatay); boş başlangıçta formdaki seçim geçerlidir.
-  const satir = await bilgiSatiri(db, { ...g.bilgi, kod, yon: bas.yon ?? g.bilgi.yon });
+  const satir = await bilgiSatiri(db, { ...g.bilgi, kod, yon: bas.yon ?? g.bilgi.yon }, g.bilgi.kisisel === true || bas.kisisel);
   const id = await kisitKorumali(KISITLAR, () => sorgular.sablonEkle(db, satir, bas, k.id));
   return sablonTasarimi(db, id);
 
   // 4102-4: türetme kaynağın son yayınlanmış revizyonunu kopyalar; taslak hâli yayınlanmadığı için alınmaz.
-  async function baslangic(kaynak: SablonEkleVerisi['kaynak']): Promise<sorgular.SablonBaslangici & { yon: 'dikey' | 'yatay' | null }> {
-    if (kaynak === null) return { taslak: { ogeler: [] }, temel: null, turedigiSurumId: null, yon: null };
+  async function baslangic(kaynak: SablonEkleVerisi['kaynak']): Promise<sorgular.SablonBaslangici & { yon: 'dikey' | 'yatay' | null; kisisel: boolean }> {
+    if (kaynak === null) return { taslak: { ogeler: [] }, temel: null, turedigiSurumId: null, yon: null, bosHucre: 0, kisisel: false };
     if (kaynak.tur === 'temel') {
       const t = temelSablon(kaynak.anahtar);
       if (t === null) throw dogrulama('Böyle bir temel şablon yok.', 'kaynak.anahtar');
-      return { taslak: t.icerik, temel: t.anahtar, turedigiSurumId: null, yon: t.yon };
+      return { taslak: t.icerik, temel: t.anahtar, turedigiSurumId: null, yon: t.yon, bosHucre: bosHucreSayisi(t.icerik), kisisel: false };
     }
     const v = await sorgular.sonYayin(db, kaynak.sablonId);
     if (v === null) throw dogrulama('Kaynak şablonun yayınlanmış revizyonu yok; önce yayınlayın.', 'kaynak.sablonId');
-    return { taslak: icerikOku(v.icerik), temel: null, turedigiSurumId: v.surum_id, yon: v.yon };
+    const icerik = icerikOku(v.icerik);
+    const asil = await sorgular.sablon(db, kaynak.sablonId);
+    return { taslak: icerik, temel: null, turedigiSurumId: v.surum_id, yon: v.yon, bosHucre: bosHucreSayisi(icerik), kisisel: asil !== null && kisiselMi(asil) };
   }
+}
+
+// Hazır form paketinden bir form taslak açılır. Numarası duran forma dokunulmaz; bölüm yoksa açılır, varsa adı ve kodu değişmez.
+export async function sablonAl(db: Db, k: Kullanici, g: SablonAlVerisi): Promise<SablonAlCevabi> {
+  const vardi = (s: { id: number; kod: string }): SablonAlCevabi =>
+    ({ durum: 'vardi', id: s.id, not: s.kod === g.kod ? 'Bu numara kütüphanede var.' : `Daha önce alındı, numarası ${s.kod} oldu.` });
+  const once = await sorgular.numaraninFormu(db, g.kod);
+  if (once !== null) return vardi(once);
+  const hatalar = sablonHatalari(g.icerik);
+  if (hatalar.length > 0) throw dogrulama(hatalar.join(' '), 'icerik');
+  const bolum = await sorgular.kategoriBulYaDaAc(db, g.bolumKodu, g.bolumAdi, k.id);
+  const id = await sorgular.sablonAl(db, {
+    kod: g.kod, ad: g.ad, kategori: bolum.ad, kategoriId: bolum.id, yon: g.yon, dolduranRoller: [], onaylayanRoller: [], gorenRoller: [], herkesGorur: false,
+    kisisel: kisiselBolumMu(g.bolumKodu) || kisiselBolumMu(bolum.kod),
+  }, { taslak: g.icerik, temel: null, turedigiSurumId: null, bosHucre: bosHucreSayisi(g.icerik) }, { no: g.kod, revNo: g.revNo, revTarihi: g.revTarihi }, k.id);
+  if (id !== null) return { durum: 'alindi', id, not: bolumNotu({ kod: g.bolumKodu, ad: g.bolumAdi }, bolum) };
+  // Araya aynı numarayı alan başkası girdi.
+  const simdi = await sorgular.numaraninFormu(db, g.kod);
+  if (simdi === null) throw gecersiz('Form alınamadı; yeniden deneyin.');
+  return vardi(simdi);
 }
 
 async function yeniNumara(db: Db, kategoriId: number): Promise<string> {
@@ -115,14 +151,14 @@ export async function siradakiNo(db: Db, kategoriId: number): Promise<NumaraCeva
 }
 
 // ---- 4102: bölümler ve ayar ----
-export async function kategoriListesi(db: Db): Promise<KategorilerCevabi> {
-  const satirlar = await sorgular.kategoriler(db);
+export async function kategoriListesi(db: Db, k: Kullanici): Promise<KategorilerCevabi> {
+  const satirlar = await sorgular.kategoriler(db, !islemVarMi(k, 'formlar.sablon-yaz') && !islemVarMi(k, 'formlar.ayar-yaz'));
   return { kategoriler: satirlar.map((r) => ({ id: r.id, kod: r.kod, ad: r.ad, sablonSayisi: r.sablon_sayisi, surum: r.surum })) };
 }
 
 export async function kategoriEkle(db: Db, k: Kullanici, g: KategoriEkleVerisi): Promise<KategorilerCevabi> {
   await kisitKorumali(KATEGORI_KISITLARI, () => sorgular.kategoriEkle(db, g.kod, g.ad, k.id));
-  return kategoriListesi(db);
+  return kategoriListesi(db, k);
 }
 
 // Kod değişince var olan numaralar değişmez (4102 madde 3 a); yalnız bundan sonra açılan formlar yeni kodla numaralanır.
@@ -135,7 +171,7 @@ export async function kategoriKaydet(db: Db, k: Kullanici, id: number, g: Katego
   await sorgular.kategoriAdiniYay(db, id, g.ad, k.id);
   // Ortak Dosyalar'daki bölüm klasörü adı da izler; ad çakışması bölüm kaydını durdurmaz.
   await formBolumuAdiniEsitle(db, { bolumId: id, ad: g.ad });
-  return kategoriListesi(db);
+  return kategoriListesi(db, k);
 }
 
 export async function formAyari(db: Db): Promise<FormAyariCevabi> {
@@ -154,18 +190,35 @@ export async function formAyariKaydet(db: Db, k: Kullanici, g: FormAyariVerisi):
 
 // Taslak her zaman kaydedilir; yayındaki şablonun taslağı değişse de doldurulan form son yayınlanan revizyonla açılır.
 export async function sablonKaydet(db: Db, k: Kullanici, id: number, g: SablonKaydetVerisi): Promise<SablonTasarimCevabi> {
+  const once = await sorgular.sablonKilitle(db, id);
+  if (once === null) throw bulunamadi(SABLON_YOK);
+  const satir = await bilgiSatiri(db, g.bilgi, g.bilgi.kisisel ?? kisiselMi(once));
+  await okuyanKapisi(db, k, once, satir);
   await kisitKorumali(KISITLAR, () => surumluGuncelle({
-    guncelle: async () => sorgular.sablonGuncelle(db, id, await bilgiSatiri(db, g.bilgi), g.icerik, g.surum, k.id),
+    guncelle: () => sorgular.sablonGuncelle(db, id, satir, g.icerik, bosHucreSayisi(g.icerik), g.surum, k.id),
     varMi: () => sorgular.sablonVarMi(db, id),
     bulunamadiIletisi: SABLON_YOK,
   }));
   return sablonTasarimi(db, id);
 }
 
+// Seçim yayımlamayı beklemeden eski kayıtlara da işler: bir kez yayımlanmış formu (arşivdeki dahil) okuyanlara yalnız yönetici
+// birini katar, kişisel bilgi işaretini yalnız o kaldırır. Daraltmak ve ilk yayımdan önce seçmek form hazırlayana açıktır.
+async function okuyanKapisi(db: Db, k: Kullanici, once: sorgular.SablonSatiri, yeni: sorgular.SablonBilgiSatiri): Promise<void> {
+  const yonetir = islemVarMi(k, 'formlar.ayar-yaz');
+  if (kisiselMi(once) && !yeni.kisisel && !yonetir) throw yetkiYok('Kişisel bilgi işaretini yalnız yönetici kaldırır.');
+  if (once.rev_no === null) return;
+  if (!yonetir && okuyanGenisler(gorunurluk(once), yeni)) {
+    throw yetkiYok('Yayımlanmış formu daha çok kişinin okumasını yalnız yönetici açar ("Kim onaylar", "Kim görür"); seçim eski kayıtları da açar.');
+  }
+  if (yeni.kisisel && yeni.onaylayanRoller.length === 0) throw dogrulama(KISISEL_ONAYLAYAN, 'bilgi.onaylayanRoller');
+}
+
 // Yayınlamak taslağı değişmez bir revizyon satırına kopyalar ve şablonu doldurmaya açar.
 export async function sablonYayinla(db: Db, k: Kullanici, id: number, g: SablonYayinlaVerisi): Promise<SablonTasarimCevabi> {
   const s = await sorgular.sablonKilitle(db, id);
   if (s === null) throw bulunamadi(SABLON_YOK);
+  if (kisiselMi(s) && s.onaylayan_roller.length === 0) throw dogrulama(KISISEL_ONAYLAYAN, 'bilgi.onaylayanRoller');
   const icerik = icerikOku(s.taslak);
   if (icerik.ogeler.length === 0) throw dogrulama('Boş şablon yayınlanamaz; en az bir öğe ekleyin.', 'icerik');
   const hatalar = sablonHatalari(icerik);
@@ -200,7 +253,7 @@ export async function yayinlanmisSablon(db: Db, id: number): Promise<Yayinlanmis
 }
 
 // 4102-5: yalnız son yayınlanmış revizyon gönderilir (eskisi en yeni sürüm olup yanıltmasın). Dosya adı form numarası ve adıdır;
-// her yeni revizyon aynı dosyanın yeni sürümü olur. Klasör düzeyi Ortak Dosyalar'da aranmaz: yetki bu ucun formlar.sablon-yaz'ıdır.
+// her yeni revizyon aynı dosyanın yeni sürümü olur. Klasör düzeyi Ortak Dosyalar'da aranmaz: yetki bu ucun formlar.ayar-yaz'ıdır.
 export async function ortakDosyayaEkle(
   db: Db, k: Kullanici, sablonId: number, revId: number, ozet: string, denetimEki: (satirlar: readonly DenetimSecimi[]) => void,
 ): Promise<OrtakDosyaCevabi> {

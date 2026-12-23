@@ -8,15 +8,18 @@ import { KAYIT_TURU_SIRASI, type KayitTuru } from '../kayit-aramasi.ts';
 // her şablonda sabittir; şablon yalnız aradaki öğeleri tanımlar. Yayınlanan sürüm değişmez; kayıt hangi sürümle doldurulduysa onu anar.
 
 import {
-  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI,
+  ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, IZGARA_ROLLERI, KAGIT_BOYLARI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI,
 } from './formlar-sabitleri.ts';
+import { izgaraHatasi } from './formlar-izgara.ts';
 
 export { ALAN_TIPLERI, BAGLI_KAYNAKLAR, BAGLI_TUR, GIZLILIK_DERECELERI, KAYIT_DURUMLARI, MADDE_CEVAPLARI, OGE_TURLERI, SABLON_DURUMLARI, SAYFA_YONLERI, SUTUN_TURLERI };
 
-export const OGE_EN_COK = 60;
+export const OGE_EN_COK = 200;
 export const MADDE_EN_COK = 60;
 export const SECENEK_EN_COK = 20;
-export const SUTUN_EN_COK = 10;
+export const SUTUN_EN_COK = 20;
+export const IZGARA_SATIR_EN_COK = 200;
+export const IZGARA_SUTUN_EN_COK = 40;
 
 const metin = (azami: number) => z.string().trim().min(1, 'Boş olamaz.').max(azami, `En çok ${azami} karakter.`);
 const istege = (azami: number) => z.string().trim().max(azami, `En çok ${azami} karakter.`).nullish().transform((m) => (m ? m : null));
@@ -52,9 +55,13 @@ const puanTablosuOgesi = z.object({
 const tabloOgesi = z.object({
   ...ortak,
   tur: z.literal('tablo'),
-  sutunlar: z.array(z.object({ ad: metin(40), tur: z.enum(SUTUN_TURLERI) })).min(1).max(SUTUN_EN_COK, `En çok ${SUTUN_EN_COK} sütun.`),
+  sutunlar: z.array(z.object({ ad: metin(80), tur: z.enum(SUTUN_TURLERI) })).min(1).max(SUTUN_EN_COK, `En çok ${SUTUN_EN_COK} sütun.`),
   satirEnCok: z.number().int().min(1).max(200).prefault(50),
-});
+  // Kâğıtta basılı satırlar: dolu hücre değişmez, boş hücre doldurulur. bosSatir kâğıttaki boş satır sayısıdır.
+  sabitSatirlar: z.array(z.array(z.string().max(300))).max(100, 'En çok 100 basılı satır.').optional(),
+  bosSatir: z.number().int().min(0).max(100).optional(),
+}).refine((t) => (t.sabitSatirlar ?? []).every((s) => s.length === t.sutunlar.length), { message: 'Basılı satır sütun sayısına uymuyor.', path: ['sabitSatirlar'] })
+  .refine((t) => (t.sabitSatirlar ?? []).length <= t.satirEnCok, { message: 'Basılı satır satır sınırını aşıyor.', path: ['sabitSatirlar'] });
 const faaliyetTablosuOgesi = z.object({ ...ortak, tur: z.literal('faaliyet-tablosu') });
 const sabitMetinOgesi = z.object({ ...ortak, tur: z.literal('sabit-metin'), metin: metin(4000) });
 const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int().min(1).max(10).prefault(3) });
@@ -62,10 +69,21 @@ const ekOgesi = z.object({ ...ortak, tur: z.literal('ek'), enCok: z.number().int
 const bolumBasligiOgesi = z.object({ ...ortak, tur: z.literal('bolum-basligi') });
 // 4102: rol adlı imza kutuları (Hazırlayan, Kontrol eden, Onaylayan...); kâğıtta elle imzalanır, cevap almaz.
 const imzaKutulariOgesi = z.object({ ...ortak, tur: z.literal('imza-kutulari'), roller: z.array(metin(40)).min(1, 'En az bir imza.').max(6, 'En çok 6 imza.') });
+// Birleşik hücreli ızgara. Listede olmayan yer tek hücrelik doldurulan alandır (formlar-izgara.ts).
+const izgaraOgesi = z.object({
+  ...ortak,
+  tur: z.literal('izgara'),
+  satir: z.number().int().min(1).max(IZGARA_SATIR_EN_COK),
+  sutun: z.number().int().min(1).max(IZGARA_SUTUN_EN_COK),
+  hucreler: z.array(z.object({
+    s: z.number().int().min(0), k: z.number().int().min(0), ss: z.number().int().min(1).prefault(1), ks: z.number().int().min(1).prefault(1),
+    rol: z.enum(IZGARA_ROLLERI), metin: istege(1000),
+  })).max(IZGARA_SATIR_EN_COK * IZGARA_SUTUN_EN_COK),
+}).superRefine((i, b) => { const hata = izgaraHatasi(i); if (hata !== null) b.addIssue({ code: 'custom', message: hata, path: ['hucreler'] }); });
 
 export const ogeSemasi = z.discriminatedUnion('tur', [
   alanOgesi, bagliAlanOgesi, kontrolMaddeleriOgesi, puanTablosuOgesi, tabloOgesi, faaliyetTablosuOgesi, sabitMetinOgesi, ekOgesi,
-  bolumBasligiOgesi, imzaKutulariOgesi,
+  bolumBasligiOgesi, imzaKutulariOgesi, izgaraOgesi,
 ]);
 export type Oge = z.output<typeof ogeSemasi>;
 export type OgeTuru = Oge['tur'];
@@ -75,6 +93,8 @@ export type OgeTuru = Oge['tur'];
 export const sablonIcerigiSemasi = z.object({
   ogeler: z.array(ogeSemasi).max(OGE_EN_COK, `En çok ${OGE_EN_COK} öğe.`),
   gizlilik: z.enum(GIZLILIK_DERECELERI).nullish(),
+  // Yoksa A4.
+  kagit: z.enum(KAGIT_BOYLARI).optional(),
 });
 export type SablonIcerigi = z.output<typeof sablonIcerigiSemasi>;
 
@@ -90,7 +110,11 @@ export const sablonBilgisiSemasi = z.object({
   // 4893: dolduran, onaylayabilen ve yönetici doldurulan formu her zaman okur; bunlar ancak genişletir. Boş liste kimseye açmaz.
   herkesGorur: z.boolean().prefault(false),
   gorenRoller: z.array(z.number().int().positive()).max(60).prefault([]),
+  // Kişisel bilgi taşıyan form onaylayanı seçilmeden yayımlanmaz. Verilmezse formdaki değer kalır.
+  kisisel: z.boolean().optional(),
 });
+// Hazır formun kâğıttaki revizyonu: ilk yayım bu no ve tarihle önerilir.
+const asilRevizyon = { asilRevNo: z.string().nullable(), asilRevTarihi: z.iso.date().nullable() };
 
 export const sablonKaydetGovdesi = z.object({
   bilgi: sablonBilgisiSemasi,
@@ -112,6 +136,8 @@ export const sablonOzetiSemasi = z.object({
   revTarihi: z.iso.date().nullable(),
   guncelleme: zamanSemasi.nullable(),
   surum: surumSemasi,
+  // Yalnız tasarım listesinde: topluca yayımlamada formu neyin durduracağı.
+  tasarim: z.object({ kisisel: z.boolean(), onaylayanVar: z.boolean(), bosHucre: z.number().int(), ...asilRevizyon }).optional(),
 });
 export type SablonOzeti = z.output<typeof sablonOzetiSemasi>;
 
@@ -122,7 +148,9 @@ export const ogeCevabiSemasi = z.union([
   z.object({ bagli: bagliDeger.nullable() }),
   z.object({ maddeler: z.array(z.object({ cevap: z.enum(MADDE_CEVAPLARI).nullable(), aciklama: istege(500) })) }),
   z.object({ puanlar: z.array(z.number().int().nullable()) }),
-  z.object({ satirlar: z.array(z.array(z.string().max(200))) }),
+  z.object({ satirlar: z.array(z.array(z.string().max(300))) }),
+  // Izgara: "satır-sütun" (0'dan) anahtarıyla yalnız dolu hücreler.
+  z.object({ hucreler: z.record(z.string().regex(/^\d{1,3}-\d{1,2}$/), z.string().max(500)) }),
   // Sorumlunun adı seçim anındaki kopyadır (bağlı alan gibi); kâğıtta ve PDF'te kişi listesi okunmadan görünür.
   z.object({ faaliyetler: z.array(z.object({
     faaliyet: metin(300), sorumluId: z.number().int().nullable(), sorumluAd: z.string().max(200).nullable().optional(),
@@ -159,6 +187,7 @@ export const sablonTasarimCevabi = z.object({
   durum: z.enum(SABLON_DURUMLARI),
   icerik: sablonIcerigiSemasi,
   revizyonlar: z.array(revizyonSemasi),
+  asil: z.object(asilRevizyon).nullish(),
   // 4102-4: şablonun başladığı temel aile ya da türetildiği şablon revizyonu; eski şablonlarda yoktur.
   kaynak: z.discriminatedUnion('tur', [
     z.object({ tur: z.literal('temel'), anahtar: z.string(), ad: z.string() }),
@@ -266,6 +295,30 @@ export const sablonEkleGovdesi = z.object({
   bilgi: sablonBilgisiSemasi.extend({ kod: z.string().trim().max(40, 'En çok 40 karakter.').prefault('') }),
   kaynak: sablonKaynagiSemasi.nullish().transform((k) => k ?? null),
 });
+// Hazır form paketinden alma: her form ayrı istektir, biri ötekini durdurmaz. Var olan numaranın üstüne yazılmaz.
+export const sablonAlGovdesi = z.object({
+  kod: metin(40),
+  ad: metin(120),
+  bolumKodu: z.lazy(() => bolumKoduSemasi),
+  bolumAdi: metin(60),
+  yon: z.enum(SAYFA_YONLERI),
+  revNo: istege(10),
+  revTarihi: z.iso.date().nullable(),
+  icerik: sablonIcerigiSemasi,
+});
+export type SablonAlVerisi = z.output<typeof sablonAlGovdesi>;
+export const sablonAlCevabi = z.object({
+  durum: z.enum(['alindi', 'vardi']),
+  id: z.number().int(),
+  // Bölüm paketteki kod ve adla birebir değilse ya da form başka numarayla duruyorsa söylenir.
+  not: z.string().nullable(),
+});
+export type SablonAlCevabi = z.output<typeof sablonAlCevabi>;
+export const formAraSorgusu = z.object({ q: z.string().trim().min(2, 'En az iki harf.').max(60) });
+export const formAraCevabi = z.object({ eslesenler: z.array(z.object({ id: z.number().int(), yazi: z.string() })) });
+export type FormAraCevabi = z.output<typeof formAraCevabi>;
+export const tasarimRolleriCevabi = z.object({ roller: z.array(z.object({ id: z.number().int(), ad: z.string() })) });
+export type TasarimRolleriCevabi = z.output<typeof tasarimRolleriCevabi>;
 export const temelSablonlarCevabi = z.object({
   sablonlar: z.array(z.object({ anahtar: z.string(), ad: z.string(), aciklama: z.string(), yon: z.enum(SAYFA_YONLERI), icerik: sablonIcerigiSemasi })),
 });

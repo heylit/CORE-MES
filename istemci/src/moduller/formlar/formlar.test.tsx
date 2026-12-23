@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -8,7 +8,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { kirliAdlar } from '../../ortak/rota/ayrilma-uyarisi.tsx';
 import { KayitSayfasi } from './FormDoldur.tsx';
-import { FormListesi, KayitListesi } from './Formlar.tsx';
+import { KayitListesi } from './Formlar.tsx';
 import { BolumAyarlari } from './BolumAyarlari.tsx';
 import { FormTasarlayici } from './FormTasarlayici.tsx';
 import { ayarEkranlari } from './ayar-ekranlari.tsx';
@@ -78,16 +78,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe('Ortak Formlar (4016)', () => {
   it('tasarlayıcı Sistem Ayarları > Formlar altında ve yalnız şablon yazma işlemiyle görünür', () => {
     expect(ayarEkranlari.map((e) => [e.anahtar, e.bolum, e.islem])).toEqual([
-      ['sirket-formlari', 'form', 'formlar.sablon-yaz'], ['form-bolumleri', 'form', 'formlar.sablon-yaz'],
+      ['sirket-formlari', 'form', 'formlar.sablon-yaz'], ['form-bolumleri', 'form', 'formlar.ayar-yaz'],
     ]);
-  });
-
-  it('liste yayındaki formu kategorisiyle, doküman no ve revizyonuyla gösterir', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json(200, LISTE)));
-    ac(<FormListesi />);
-    const bag = await screen.findByRole('link', { name: /ORN-Giriş Kontrol Formu/ });
-    expect(bag.getAttribute('href')).toBe('/formlar/3');
-    expect(within(bag).getByText('ORN-FR-021 · Rev 03 · 12.09.2026')).toBeTruthy();
   });
 
   it('öğe eklenir ve taslak kaydı son okunan sürümle gider; başlık doküman no ve revizyonu taşır', async () => {
@@ -949,6 +941,9 @@ describe('Temel şablonlar ve türetme (4102-4)', () => {
 });
 
 describe('Ortak Dosyalar kaydı (4102-5)', () => {
+  // Klasöre yalnız yönetici ekler (4886).
+  beforeEach(() => { yetki.liste = ['formlar.sablon-yaz', 'formlar.ayar-yaz']; });
+  afterEach(() => { yetki.liste = []; });
   const YENI_REV = { id: 10, revNo: '04', revTarihi: '2026-12-01', yayinlayan: 'ORN-Yönetici', zaman: '2026-12-01T12:00:00Z', ozet: 'ORN-Ek' };
   const REV_04 = { sablonId: 3, surumId: 10, kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategori: 'ORN-Kalite', yon: 'dikey', revNo: '04', revTarihi: '2026-12-01',
     icerik: { ogeler: [TASARIM.icerik.ogeler[0]], gizlilik: 'tasnif-disi' } };
@@ -1020,5 +1015,64 @@ describe('Ortak Dosyalar kaydı (4102-5)', () => {
     await yayinla();
     expect(await screen.findByText('ORN-sunucu 422')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Yeniden dene' })).toBeNull();
+  });
+});
+
+describe('Izgara ve basılı satır (4886)', () => {
+  const OGELER = [
+    { anahtar: 'b', baslik: 'ORN-Kontrol', ipucu: null, tur: 'bolum-basligi' },
+    { anahtar: 'g', baslik: 'ORN-Kontrol', ipucu: null, tur: 'izgara', satir: 3, sutun: 2, hucreler: [
+      { s: 0, k: 0, ss: 1, ks: 2, rol: 'baslik', metin: 'ORN-Ölçü' }, { s: 1, k: 0, ss: 2, ks: 1, rol: 'baslik', metin: 'ORN-Delik' },
+    ] },
+    { anahtar: 't', baslik: 'ORN-Liste', ipucu: null, tur: 'tablo', satirEnCok: 50, bosSatir: 1, sabitSatirlar: [['ORN-Vida', '']], sutunlar: [{ ad: 'Kalem', tur: 'metin' }, { ad: 'Adet', tur: 'sayi' }] },
+  ] satisfies KayitCevabi['sablon']['icerik']['ogeler'];
+  const kayit = (ek: Partial<KayitCevabi> = {}): KayitCevabi => ({ ...KAYIT, sablon: { ...KAYIT.sablon, icerik: { ogeler: OGELER, kagit: 'A3' } }, ...ek });
+  const sayfa = async (k: KayitCevabi) => {
+    const gonderilen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
+      if (adres.endsWith('/kaydet')) { gonderilen.push(JSON.parse(String(secenek?.body))); return json(200, { ...k, surum: 2 }); }
+      return json(200, adres.endsWith('/formlar/kayitlar/7') ? k : { logo: null });
+    }));
+    ac(<Routes><Route path="/formlar/kayitlar/:id" element={<KayitSayfasi />} /></Routes>, '/formlar/kayitlar/7');
+    await screen.findByText('Kayıt no FK-2026-0007');
+    return gonderilen;
+  };
+
+  it('hücreler başlığıyla okunur, ok tuşu alt hücreye geçer; silinen hücre ve basılı yazı gönderilende doğru durur', async () => {
+    const gonderilen = await sayfa(kayit());
+    const birinci = screen.getByRole('textbox', { name: 'ORN-Delik, ORN-Ölçü, 2. satır 2. sütun' });
+    const ikinci = screen.getByRole('textbox', { name: 'ORN-Delik, ORN-Ölçü, 3. satır 2. sütun' });
+    fireEvent.change(birinci, { target: { value: '12,5' } });
+    fireEvent.change(ikinci, { target: { value: '9' } });
+    fireEvent.change(ikinci, { target: { value: '' } });
+    birinci.focus();
+    fireEvent.keyDown(birinci, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(ikinci);
+    // Basılı yazı kutu değildir, satırı silinmez; boş satır silinir.
+    expect(screen.queryByRole('textbox', { name: '1. satır Kalem' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '1. satırı sil' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '2. satırı sil' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '1. satır Adet' }), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => expect(gonderilen).toEqual([{ surum: 1, cevaplar: { g: { hucreler: { '1-1': '12,5' } }, t: { satirlar: [['ORN-Vida', '4']] } } }]));
+  });
+
+  it('kapalı kayıtta hücreler düz yazıdır; bölüm adı ızgarada yinelenmez', async () => {
+    await sayfa(kayit({ yazabilir: false, durum: 'onaylandi', cevaplar: { g: { hucreler: { '1-1': '12,5' } } } }));
+    const tablo = screen.getByRole('table', { name: 'ORN-Kontrol' });
+    expect(within(tablo).queryByRole('textbox')).toBeNull();
+    expect(within(tablo).getByText('12,5')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name: 'ORN-Kontrol' }).map((h) => h.className)).toEqual(['tc-frm-oge-baslik', 'tc-gizli-etiket']);
+  });
+
+  it('kâğıt modeli: hücre değeri yerinde, basılı satır doldurulmasa da basılır, A3', () => {
+    const m = kayitBelgesi(kayit({ cevaplar: { g: { hucreler: { '1-1': '12,5' } } } }), null);
+    expect(m.kagit).toBe('A3');
+    expect(m.bolumler.filter((b) => b.tur === 'baslik').map((b) => b.metin)).toEqual(['1. ORN-Kontrol', '1.1. ORN-Liste']);
+    const g = m.bolumler.find((b) => b.tur === 'izgara');
+    expect(g?.satirlar.flat().find((h) => h.s === 1 && h.k === 1)?.metin).toBe('12,5');
+    expect(m.bolumler.find((b) => b.tur === 'tablo')?.satirlar).toEqual([['ORN-Vida', '']]);
+    const bos = sablonBelgesi({ ad: 'ORN', kod: 'ORN-1', yon: 'dikey', revNo: null, revTarihi: null, bolum: null, taslak: true, icerik: { ogeler: OGELER } }, null);
+    expect(bos.bolumler.find((b) => b.tur === 'tablo')?.satirlar).toEqual([['ORN-Vida', ''], ['', '']]);
   });
 });

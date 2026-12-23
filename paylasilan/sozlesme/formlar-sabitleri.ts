@@ -6,10 +6,12 @@ export const SAYFA_YONLERI = ['dikey', 'yatay'] as const;
 export const KAYIT_DURUMLARI = ['taslak', 'onay-bekliyor', 'geri-gonderildi', 'onaylandi'] as const;
 
 export const OGE_TURLERI = [
-  'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'bolum-basligi', 'imza-kutulari',
+  'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'bolum-basligi', 'imza-kutulari', 'izgara',
 ] as const;
-// 4102: kâğıt başlığındaki gizlilik derecesi (şirket formlarında görülen iki değer); boşsa başlıkta satır çıkmaz.
-export const GIZLILIK_DERECELERI = ['tasnif-disi', 'hizmete-ozel'] as const;
+// 4102: kâğıt başlığındaki gizlilik derecesi (şirket formlarında görülen değerler); boşsa başlıkta satır çıkmaz.
+export const GIZLILIK_DERECELERI = ['tasnif-disi', 'hizmete-ozel', 'sirket-ozel'] as const;
+export const KAGIT_BOYLARI = ['A4', 'A3'] as const;
+export const IZGARA_ROLLERI = ['baslik', 'metin', 'doldur', 'bos'] as const;
 export const ALAN_TIPLERI = ['metin', 'cok-satir', 'sayi', 'tarih', 'saat', 'secim', 'coklu', 'evet-hayir'] as const;
 // Bağlı alan başka modülün kaydını seçer; kayıtta kimlik ve o anki görünen adın kopyası tutulur.
 export const BAGLI_KAYNAKLAR = ['kisi', 'firma', 'is-emri', 'malzeme', 'istasyon', 'olcu-aleti'] as const;
@@ -22,3 +24,6 @@ export const MADDE_CEVAPLARI = ['uygun', 'uygun-degil', 'ud'] as const;
 // Tablo sütununun türü; `olculen` sütunu olan tabloda sonuç sunucuda nominal ve toleranstan hesaplanır.
 export const SUTUN_TURLERI = ['metin', 'sayi', 'tarih', 'nominal', 'alt-tolerans', 'ust-tolerans', 'olculen'] as const;
 
+// İnsan kaynakları bölümündeki form her zaman kişisel bilgilidir: açılan, taşınan ve orada eskiden duran. Bölümden çıkan formda işaret kalır.
+const KISISEL_BOLUMLER = new Set(['İKY', 'IKY', 'İK', 'IK']);
+export const kisiselBolumMu = (bolumKodu: string): boolean => KISISEL_BOLUMLER.has(bolumKodu);

@@ -162,6 +162,7 @@ export const ISLEM_ADLARI: Readonly<Record<VeriIslemi, string>> = {
   'formlar.doldur': 'Şirket formu doldurma',
   'formlar.onayla': 'Şirket formu onaylama',
   'formlar.sablon-yaz': 'Form şablonu tasarlama ve yayınlama',
+  'formlar.ayar-yaz': 'Form bölümü, numara öneki ve okuyanları ayarlama',
   'pano.sirket-ozeti': 'Ana sayfada şirket özetini görme',
   'plan.planlama-oku': 'Planlama sayfalarını görme',
   'plan.oku': 'Planı ve senaryoları görme',

@@ -1,7 +1,8 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { cokluAyir, cokluBirlestir, puanOrtalamasi, satirSonuclari } from '#paylasilan/sozlesme/formlar-olcum.ts';
+import { basiliMi, baslangicSatirlari } from '#paylasilan/sozlesme/formlar-izgara.ts';
 import { KAYIT_TURLERI } from '#paylasilan/kayit-aramasi.ts';
 import type { KayitCevabi, Oge, OgeCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { CokSatir, Dugme, DurumKutusu, Kart, Rozet, SabitEylem, SayfaBasligi, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -12,7 +13,8 @@ import { FormBasligi } from './FormBasligi.tsx';
 import { ImzaBlogu, ImzaKutulari, ogeSinifi } from './FormOnizleme.tsx';
 import { BagliSecici } from './BagliSecici.tsx';
 import { formPdfIndir } from './form-pdf.ts';
-import { KAYIT_DURUMU, ogeNumaralari, zamanMetni } from './gorunum.ts';
+import { KAYIT_DURUMU, ogeNumaralari, yinelenenBasliklar, zamanMetni } from './gorunum.ts';
+import { Izgara, Yaklasinca, cokHucreli } from './Izgara.tsx';
 import { useKayit } from './veri.ts';
 import './formlar.css';
 
@@ -160,7 +162,8 @@ function PuanTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'puan-tablosu'
 
 function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
   const bosSatir = () => oge.sutunlar.map(() => '');
-  const satirlar = cevap !== undefined && 'satirlar' in cevap && cevap.satirlar.length > 0 ? cevap.satirlar : [bosSatir()];
+  const satirlar = cevap !== undefined && 'satirlar' in cevap && cevap.satirlar.length > 0 ? cevap.satirlar : baslangicSatirlari(oge);
+  const basili = oge.sabitSatirlar?.length ?? 0;
   const turler = oge.sutunlar.map((s) => s.tur);
   const olcum = turler.includes('olculen') && turler.includes('nominal');
   const sonuclar = satirSonuclari(turler, satirlar);
@@ -181,15 +184,17 @@ function OlcumTablosu({ oge, cevap, yaz, kapali, baslikId }: OgeOz<'tablo'>) {
               <tr key={i}>
                 {oge.sutunlar.map((sut, j) => (
                   <td key={`${String(j)}-${sut.ad}`} data-baslik={sut.ad}>
-                    <input className="tc-alan-kutu" aria-label={`${String(i + 1)}. satır ${sut.ad}`} disabled={kapali} maxLength={200}
-                      inputMode={sut.tur === 'metin' || sut.tur === 'tarih' ? undefined : 'decimal'} value={s[j] ?? ''} onChange={(e) => yazHucre(i, j, e.target.value)} />
+                    {basiliMi(oge, i, j)
+                      ? <span className="tc-frm-basili">{s[j]}</span>
+                      : <input className="tc-alan-kutu" aria-label={`${String(i + 1)}. satır ${sut.ad}`} disabled={kapali} maxLength={300}
+                        inputMode={sut.tur === 'metin' || sut.tur === 'tarih' ? undefined : 'decimal'} value={s[j] ?? ''} onChange={(e) => yazHucre(i, j, e.target.value)} />}
                   </td>
                 ))}
                 {olcum && (
                   <td data-baslik="Sonuç" className="tc-frm-sonuc-hucre">{sonuclar[i] === 'RED' ? <Rozet ton="hata">RED</Rozet> : sonuclar[i] === 'KABUL' ? <Rozet ton="tamam">KABUL</Rozet> : <span className="tc-frm-soluk">—</span>}</td>
                 )}
                 {!kapali && (
-                  <td className="tc-frm-sil-hucre"><Dugme simge="trash" aria-label={`${String(i + 1)}. satırı sil`} disabled={satirlar.length === 1} onClick={() => yaz({ satirlar: satirlar.filter((_, a) => a !== i) })} /></td>
+                  <td className="tc-frm-sil-hucre">{i >= basili && <Dugme simge="trash" aria-label={`${String(i + 1)}. satırı sil`} disabled={satirlar.length === 1} onClick={() => yaz({ satirlar: satirlar.filter((_, a) => a !== i) })} />}</td>
                 )}
               </tr>
             ))}
@@ -260,29 +265,40 @@ function OgeGirdisi(p: { oge: Oge; cevap: OgeCevabi | undefined; yaz: (c: OgeCev
     case 'ek': return <div className="tc-frm-kutu"><Simge ad="camera" boyut="k" /> Dosya ve fotoğraf ekleme bir sonraki sürümde açılır.</div>;
     case 'bolum-basligi': return null;
     case 'imza-kutulari': return <ImzaKutulari roller={oge.roller} />;
+    case 'izgara':
+      return <Izgara oge={oge} hucreler={p.cevap !== undefined && 'hucreler' in p.cevap ? p.cevap.hucreler : undefined} baslikId={p.baslikId}
+        yaz={p.kapali ? undefined : (hucreler) => p.yaz({ hucreler })} />;
   }
 }
 
-function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: (anahtar: string, c: OgeCevabi) => void; kapali: boolean; kayitId: number }) {
+type OgeYaz = (anahtar: string, c: OgeCevabi) => void;
+// Yalnız cevabı değişen öğe yeniden çizilir: yüzlerce öğeli formda her tuş bütün kâğıdı çizmesin.
+const DoldurmaOgesi = memo(function DoldurmaOgesi({ oge, cevap, no, yinelenen, parca, yaz, kapali, baslikId, kayitId }: {
+  oge: Oge; cevap: OgeCevabi | undefined; no: string | null; yinelenen: boolean; parca: boolean; yaz: OgeYaz; kapali: boolean; baslikId: string; kayitId: number;
+}) {
+  const girdi = <OgeGirdisi oge={oge} cevap={cevap} yaz={(c) => yaz(oge.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />;
+  return (
+    <li className={ogeSinifi(oge)}>
+      <h3 className={yinelenen ? 'tc-gizli-etiket' : 'tc-frm-oge-baslik'} id={baslikId}>
+        {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
+        {oge.baslik}
+        {(oge.tur === 'alan' || oge.tur === 'bagli-alan') && oge.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
+      </h3>
+      {oge.ipucu && <p className="tc-frm-soluk">{oge.ipucu}</p>}
+      {parca && oge.tur === 'izgara' ? <Yaklasinca satir={oge.satir}>{girdi}</Yaklasinca> : girdi}
+    </li>
+  );
+});
+
+function DoldurmaOgeleri({ ogeler, cevaplar, yaz, kapali, kayitId }: { ogeler: readonly Oge[]; cevaplar: Cevaplar; yaz: OgeYaz; kapali: boolean; kayitId: number }) {
   const kok = useId();
-  const numaralar = ogeNumaralari(ogeler);
+  const duzen = useMemo(() => ({ numaralar: ogeNumaralari(ogeler), yinelenen: yinelenenBasliklar(ogeler), parca: cokHucreli(ogeler) }), [ogeler]);
   return (
     <ol className="tc-frm-ogeler">
-      {ogeler.map((o, i) => {
-        const no = numaralar[i] ?? null;
-        const baslikId = `${kok}-${o.anahtar}`;
-        return (
-          <li key={o.anahtar} className={ogeSinifi(o)}>
-            <h3 className="tc-frm-oge-baslik" id={baslikId}>
-              {no !== null && <span className="tc-frm-no" aria-hidden="true">{no}</span>}
-              {o.baslik}
-              {(o.tur === 'alan' || o.tur === 'bagli-alan') && o.zorunlu && <span className="tc-frm-zorunlu" aria-label="zorunlu"> *</span>}
-            </h3>
-            {o.ipucu && <p className="tc-frm-soluk">{o.ipucu}</p>}
-            <OgeGirdisi oge={o} cevap={cevaplar[o.anahtar]} yaz={(c) => yaz(o.anahtar, c)} kapali={kapali} baslikId={baslikId} kayitId={kayitId} />
-          </li>
-        );
-      })}
+      {ogeler.map((o, i) => (
+        <DoldurmaOgesi key={o.anahtar} oge={o} cevap={cevaplar[o.anahtar]} no={duzen.numaralar[i] ?? null} yinelenen={duzen.yinelenen[i] === true} parca={duzen.parca}
+          yaz={yaz} kapali={kapali} baslikId={`${kok}-${o.anahtar}`} kayitId={kayitId} />
+      ))}
     </ol>
   );
 }
@@ -310,6 +326,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
   // Geri gönderme nedeni sorulurken null değil.
   const [neden, nedenYaz] = useState<string | null>(null);
   const degisti = JSON.stringify(cevaplar) !== JSON.stringify(kayit.cevaplar);
+  const ogeYaz = useCallback<OgeYaz>((a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c })), []);
   const islem = useMutation({
     mutationFn: (i: Islem) => {
       const yol = `/formlar/kayitlar/${String(kayit.id)}/${i}`;
@@ -350,7 +367,7 @@ function KayitFormu({ kayit }: { kayit: KayitCevabi }) {
             <Rozet ton={KAYIT_DURUMU[kayit.durum].ton}>{KAYIT_DURUMU[kayit.durum].ad}</Rozet>
             {kayit.baglam !== null && <span>{`${KAYIT_TURLERI[kayit.baglam.tur].ad}: ${kayit.baglam.ad}`}</span>}
           </p>
-          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} kayitId={kayit.id} yaz={(a, c) => cevaplarYaz((onceki) => ({ ...onceki, [a]: c }))} />
+          <DoldurmaOgeleri ogeler={s.icerik.ogeler} cevaplar={cevaplar} kapali={kapali} kayitId={kayit.id} yaz={ogeYaz} />
           <ImzaBlogu
             hazirlayan={kayit.hazirlayan === null ? null : `${kayit.hazirlayan.ad} · ${zamanMetni(kayit.olusturma)}`}
             onaylayan={kayit.onaylayan === null ? null : `${kayit.onaylayan.ad} · ${zamanMetni(kayit.onayZamani)}`}
