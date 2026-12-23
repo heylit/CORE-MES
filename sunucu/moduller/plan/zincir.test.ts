@@ -130,7 +130,8 @@ describe('plan (gerçek PostgreSQL): planlama zinciri, emirden canlıya ve atöl
     assert.equal(planda.statusCode, 409, planda.body);
     assert.match(planda.body, /İş planda bulunamadı/);
     await yazilmadi(s0);
-    const gecmis = await kay(ileri.map((a) => (a.isId === ilkIs[0] ? { ...a, baslangic: simdi - 1 } : a)), s0);
+    // Plan ekseni bugünün başından sayılır: geçmiş saat gece yarısından sonraki ilk saatte de eksenin içinde kalmalıdır.
+    const gecmis = await kay(ileri.map((a) => (a.isId === ilkIs[0] ? { ...a, baslangic: simdi / 2 } : a)), s0);
     assert.equal(gecmis.statusCode, 400, gecmis.body);
     assert.ok(gecmis.json<{ mesaj: string }>().mesaj.includes(`${y1.emirNo} OP ${String(y1.opNo)}: İş geçmiş bir saate taşınamaz.`), gecmis.body);
     await yazilmadi(s0);
