@@ -179,6 +179,8 @@ export const malKabulBul = (db: Db, id: number, kilit = false): Promise<MalKabul
   db.tek(`${MAL_KABUL_SECIMI} FROM stok_mal_kabul m WHERE m.id = $1${kilit ? ' FOR UPDATE OF m' : ''}`, [id]);
 export const satirinMalKabulu = async (db: Db, satirId: number): Promise<number | null> =>
   (await db.tek<{ id: number }>('SELECT mal_kabul_id AS id FROM stok_mal_kabul_satiri WHERE id = $1', [satirId]))?.id ?? null;
+export const kabulSatirlarininBelgeleri = (db: Db, satirIdler: readonly number[]): Promise<{ satirId: number; malKabulId: number; no: string }[]> => satirIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+  'SELECT s.id AS "satirId", m.id AS "malKabulId", m.no FROM stok_mal_kabul_satiri s JOIN stok_mal_kabul m ON m.id = s.mal_kabul_id WHERE s.id = ANY($1::int[])', [[...new Set(satirIdler)]]);
 export const malKabulSatiriYaz = async (db: Db, s: {
   malKabulId: number; sira: number; malzemeId: number; miktar: string; partiId: number | null; konumId: number | null; hareketId: number | null; siparisSatirId: number | null;
   fasonCikisHareketId: number | null; fasonIsEmriId?: number | null; hedefKonumId?: number | null;
@@ -222,13 +224,13 @@ export const kabulSiparisBaglari = (db: Db, hareketIdler: readonly number[], kab
 export interface MalKabulSatirHam {
   id: number; siparisSatirId: number | null; sira: number; malzemeId: number; sayilanMiktar: string; partiId: number | null; lotNo: string | null; tedarikciPartiNo: string | null; dokumNo: string | null; partiEmirId: number | null;
   konumId: number | null; konumKod: string | null; hareketId: number | null; emirAdimi: boolean; gkk: boolean; hedefKonumId: number | null; hedefKonumKod: string | null;
-  fasonCikisHareketId: number | null; fasonMalzemeId: number | null; fasonMiktar: string | null; fasonKonumId: number | null; fasonKonumKod: string | null; logoDurumu: 'irsaliye_bekleniyor' | 'eslesti' | 'fark_var'; logoIrsaliyeSatirNo: number | null; logoIrsaliyeMiktari: string | null;
+  fasonIsEmriId: number | null; fasonCikisHareketId: number | null; fasonMalzemeId: number | null; fasonMiktar: string | null; fasonKonumId: number | null; fasonKonumKod: string | null; logoDurumu: 'irsaliye_bekleniyor' | 'eslesti' | 'fark_var'; logoIrsaliyeSatirNo: number | null; logoIrsaliyeMiktari: string | null;
 }
 export const malKabulSatirlari = (db: Db, id: number): Promise<MalKabulSatirHam[]> => db.sorgu(
   `SELECT s.id, s.siparis_satir_id AS "siparisSatirId", s.sira, s.malzeme_id AS "malzemeId", s.sayilan_miktar AS "sayilanMiktar", s.parti_id AS "partiId", p.lot_no AS "lotNo", p.tedarikci_parti_no AS "tedarikciPartiNo",
      p.dokum_no AS "dokumNo", p.uretim_emri_id AS "partiEmirId", s.konum_id AS "konumId", k.kod AS "konumKod", s.hareket_id AS "hareketId",
      EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.id = s.hareket_id AND h.giris_kaynagi IS DISTINCT FROM 'mal_kabul') AS "emirAdimi", ${GKK_SATIRI} AS gkk, s.hedef_konum_id AS "hedefKonumId", hk.kod AS "hedefKonumKod",
-     s.fason_cikis_hareket_id AS "fasonCikisHareketId", f.malzeme_id AS "fasonMalzemeId", f.miktar::text AS "fasonMiktar", f.kaynak_konum_id AS "fasonKonumId", fk.kod AS "fasonKonumKod",
+     s.fason_is_emri_id AS "fasonIsEmriId", s.fason_cikis_hareket_id AS "fasonCikisHareketId", f.malzeme_id AS "fasonMalzemeId", f.miktar::text AS "fasonMiktar", f.kaynak_konum_id AS "fasonKonumId", fk.kod AS "fasonKonumKod",
      s.logo_durumu AS "logoDurumu", s.logo_irsaliye_satir_no AS "logoIrsaliyeSatirNo", s.logo_irsaliye_miktari AS "logoIrsaliyeMiktari"
    FROM stok_mal_kabul_satiri s LEFT JOIN stok_konum k ON k.id = s.konum_id LEFT JOIN stok_parti p ON p.id = s.parti_id
      LEFT JOIN stok_hareketi f ON f.id = s.fason_cikis_hareket_id LEFT JOIN stok_konum fk ON fk.id = f.kaynak_konum_id LEFT JOIN stok_konum hk ON hk.id = s.hedef_konum_id
