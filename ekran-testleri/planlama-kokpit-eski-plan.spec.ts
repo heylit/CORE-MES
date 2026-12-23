@@ -79,6 +79,13 @@ test('Kokpit 4857: eskimiş plan şeritte söylenir, karar kapalıdır; Planı g
   const dugme = uyari.getByRole('button', { name: 'Planı güncelle' });
   await dugme.scrollIntoViewIfNeeded();
   await expect(dugme).toBeInViewport();
+  // Düğme metnin yanına takılmaz, altında kendi satırındadır.
+  expect(await dugme.evaluate((el) => {
+    const m = document.createRange();
+    m.selectNodeContents(el.previousSibling!);
+    return el.getBoundingClientRect().top - m.getBoundingClientRect().bottom;
+  })).toBeGreaterThanOrEqual(0);
+  await expect(serit.getByText('Plan güncel veriyle kuruldu')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `/tmp/tmiv2-ekran/4857-uyari-${bilgi.project.name}.png` });
   await dugme.click();

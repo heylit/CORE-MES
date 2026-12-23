@@ -131,7 +131,7 @@ export const calismaKaynagi = (m: string): CalismaKaynagi | null => {
 };
 const kaynakKodu = (k: CalismaKaynagi): string => `${k.tur}:${String(k.id)}`;
 // 2524 b: parca elle bölünen işin payıdır (1..n, adedi çalışmanın S.elleBol'undan); yoksa iş bütündür.
-export interface CalismaIsi { k: string; anahtar: string; kaynak: CalismaKaynagi; S: number; C: number; parca?: { no: number; adet: number; motorBolmesi?: true } }
+export interface CalismaIsi { k: string; anahtar: string; kaynak: CalismaKaynagi; S: number; C: number; basladi?: boolean; parca?: { no: number; adet: number; motorBolmesi?: true } }
 // 2524 b: çalışmanın elle bölmeleri (S.elleBol, motor girdi.betik): iş kimliği -> paylar (adet, tezgâh). İki ya da daha çok pay elle bölmedir,
 // tek pay elle birleştirmedir. Adedi pozitif tamsayı olmayan ya da tezgâhı metin olmayan pay kaydı bütünüyle atlanır.
 export type ElleBolme = readonly { adet: number; m: string }[];
@@ -173,7 +173,7 @@ export const opMetni = (anahtar: string): string => { const b = anahtar.lastInde
 // kalan ilk paylara) ve parça motorBolmesi taşır. Motor elle bölmeyi uygulamadıysa (iş bütün ya da başka paylarla) uyarı yazılır. Adım adedi
 // bilinmeyen ya da pay sayısından az olan bölünmüş iş yazılamaz; payı bitmiş ya da fasonda olan bölünmüş işe dokunulmaz.
 export function calismaIsleri(
-  ops: readonly { id: string; m: string; S: number; C: number; bitti: boolean; ufukDisi?: number; payAdet?: number; elenenPay?: number }[], kimlik: Readonly<Record<string, string>>, planlanacak: ReadonlySet<string>,
+  ops: readonly { id: string; m: string; S: number; C: number; bitti: boolean; basladi?: boolean; ufukDisi?: number; payAdet?: number; elenenPay?: number }[], kimlik: Readonly<Record<string, string>>, planlanacak: ReadonlySet<string>,
   elleBol: ReadonlyMap<string, ElleBolme> = new Map(), adimAdetleri: ReadonlyMap<string, number> = new Map(),
 ): { yazilacak: CalismaIsi[]; yazilamaz: string[]; dokunulmaz: Set<string>; uyarilar: string[] } {
   const yazilacak: CalismaIsi[] = [];
@@ -198,7 +198,7 @@ export function calismaIsleri(
     if (kaynaklar.some((k) => k === null) || anahtar === undefined || !planlanacak.has(anahtar) || paylar.some((p, n) => p.no !== n + 1)) { yazilamaz.add(anahtar ?? kok); continue; }
     const yaz = (n: number, parca?: CalismaIsi['parca']) => {
       const { r } = paylar[n]!;
-      yazilacak.push({ k: kok, anahtar, kaynak: kaynaklar[n]!, S: r.S, C: r.C, ...(parca ? { parca } : {}) });
+      yazilacak.push({ k: kok, anahtar, kaynak: kaynaklar[n]!, S: r.S, C: r.C, ...(r.basladi === true ? { basladi: true } : {}), ...(parca ? { parca } : {}) });
     };
     const adet = adimAdetleri.get(anahtar);
     // 4730: hedefi 0 olan işin bölünecek parçası yoktur; bütün olarak gider, yazım onu nedeniyle plandan çıkarır.
@@ -364,13 +364,13 @@ export function yazimAni(simdi: number, baslangic: string, isler: readonly Pick<
   return Math.min(ceyrek, ...taze);
 }
 // 4857: başlaması gereken saat yazım anından önce kalmış, başlamamış iş canlıda şimdiye çekilir ve arkasındakileri iter; Kokpit eski saatleri
-// gösterir. Böyle iş varsa plan önce güncellenir (iş sırası kalır, saatler şimdiden sayılır). Elle kilitli ve sahada süren iş
-// güncellemede de yerinde kalır; onlar yüzünden plan eskimiş sayılsaydı güncellemek uyarıyı kaldırmazdı.
+// gösterir. Böyle iş varsa plan önce güncellenir (iş sırası kalır, saatler şimdiden sayılır). Elle kilitli, sahada süren ve
+// Kokpit'te başlamış duran iş (basladi: sahada durmuş ya da başlangıcını planlamacı girmiş) güncellemede yerinde kalır; onlar yüzünden plan eskimiş sayılsaydı güncellemek uyarıyı kaldırmazdı.
 export interface PlanEskiligi { adet: number; baslangic: string; dakika: number }
 export function planEskiligi(
-  simdi: number, an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>,
+  simdi: number, an: number, baslangic: string, isler: readonly Pick<CalismaIsi, 'k' | 'anahtar' | 'S' | 'basladi'>[], kilitler: ReadonlySet<string>, calisanlar: ReadonlySet<string>,
 ): PlanEskiligi | null {
-  const l = isler.filter((i) => !kilitler.has(i.k) && !calisanlar.has(i.anahtar)).map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t < an);
+  const l = isler.filter((i) => i.basladi !== true && !kilitler.has(i.k) && !calisanlar.has(i.anahtar)).map((i) => Date.parse(planAni(baslangic, i.S))).filter((t) => t < an);
   if (l.length === 0) return null;
   const ilk = Math.min(...l);
   return { adet: l.length, baslangic: new Date(ilk).toISOString(), dakika: Math.round((simdi - ilk) / 60_000) };

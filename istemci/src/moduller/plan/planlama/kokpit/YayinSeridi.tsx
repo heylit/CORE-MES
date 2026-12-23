@@ -12,7 +12,7 @@ import { gunSaat, onizlemeEngeli, useGondermeOnizlemesi } from '../motor/atolye/
 import { CanliOnizleme, type TaslakKilitleri } from '../motor/atolye/CanliOnizleme.tsx';
 import { calismayiYolla, canliDegistiOku, GonderHatasi, gonderHataIletisi, gonderIletisi, type GonderHedefi, type GorulenSurumler } from '../motor/atolye/gonder.ts';
 import {
-  calismaEkMesai, ekMesaiKontrol, paAdaylar, paCalismaKontrol, paGecmisler, paRedVar, paRozet, planFarki, yerlesmeyenAyrintisi, type KontrolMaddesi, type PlanFarki, type SunucuSenaryosu,
+  calismaEkMesai, ekMesaiKontrol, paAdaylar, paCalismaKontrol, paGecmisler, paRedVar, paRozet, PLAN_GUNCEL, planFarki, yerlesmeyenAyrintisi, type KontrolMaddesi, type PlanFarki, type SunucuSenaryosu,
 } from '../motor/atolye/kurallar.ts';
 import { Bekleyenler, Karsilastir, Kontrol, Yapilanlar } from '../motor/atolye/onay-parcalari.tsx';
 import { hesapSuresiEki, useGecenSaniye } from '../motor/ust/HesapSuresi.tsx';
@@ -409,7 +409,8 @@ function KendiPlani({ o, c, p, taslak, fark, sen, senYaz, kilit, ustteGuncelle, 
                 {taslak !== null && <Dugme simge="rotate" disabled={bekle} onClick={() => { setHata(null); void taslak.yaz({ tur: 'yeniden-planla', isler: ['*'] }); }}>Planı güncelle</Dugme>}
               </span></p>
             )}
-            <Kontrol K={kontrol} />
+            {/* Veri güncel, saatler geride: iki satır yan yana çelişkili okunur, yalnız eskime söylenir. */}
+            <Kontrol K={eskidi === null ? kontrol : kontrol.filter(([, yazi]) => yazi !== PLAN_GUNCEL)} />
             {bekleyen.length > 0 && !oz.bayat && <Bekleyenler c={c} l={bekleyen} karar={karar} gidiyor={gidiyor !== null} />}
             {yazP && !canliKayit && onizleme.tur !== 'secim' && eskidi === null && <CanliOnizleme o={o} c={c} p={p} durum={onizleme} yenidenDene={yenidenDene} etkin={etkin} taslak={kilitler} />}
           </section>

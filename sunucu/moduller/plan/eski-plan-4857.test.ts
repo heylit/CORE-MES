@@ -100,6 +100,21 @@ describe('plan (gerçek PostgreSQL): eskimiş plan önce güncellenir (4857)', (
     await baslat(k, isler[0]!.id);
     assert.equal((await onizle(acik)).planEskidi, null, 'sahada süren');
   });
+  test("Kokpit'te başlamış duran ama sahada sürmeyen iş: güncelleme onu yerinde tutar, uyarı yine kalkar", async () => {
+    const k = await kur('ESD', 2);
+    saat(1);
+    const D = (await calismaOku()).calisma['D'] as { meta: Record<string, unknown> };
+    const plan = await planKur({ D: { ...D, meta: { ...D.meta, baslangic: '2026-03-04' } } });
+    const [id, is] = Object.entries(plan.ops).filter(([, o]) => o.m === String(k.t1)).sort((a, b) => a[1].S - b[1].S)[0]!;
+    saat(60);
+    // Sahada durmuş iş (plan kaydında başlamış izi kalır) ve planlamacının elle girdiği başlangıç.
+    for (const [ops, ek] of [[{ ...plan.ops, [id]: { ...is, act: 1, pin: 1 } as typeof is }, {}], [plan.ops, { gercek: { [id]: { m: is.m, S: is.S } } }]] as const) {
+      await planiKaydet({ ...plan, ops }, ek);
+      const yeni = await degerlendir({}, UYGULA);
+      assert.equal(yeni.ops[id]!.S, is.S, 'iş yerinde kaldı');
+      assert.equal((await onizle(await planiKaydet(yeni, ek))).planEskidi, null);
+    }
+  });
 });
 
 describe('plan eskiliği (4857)', () => {

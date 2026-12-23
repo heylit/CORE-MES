@@ -335,9 +335,12 @@ describe('canlıya alma şeridi: kişinin taslağı', () => {
     for (const ad of ['Canlıya al', 'Onaya gönder']) expect((await kararDugmesi(ad)).disabled).toBe(true);
     // İtilen işler güncellenince kalkar; eskimiş planda ayrıca listelenmez.
     expect(s.queryByText(/ORN-E-1 OP 10.*yerleş/)).toBeNull();
+    // Veri güncel ama saatler geride: iki satır yan yana durmaz.
+    expect(s.queryByText('Plan güncel veriyle kuruldu')).toBeNull();
     fireEvent.click(s.getByRole('button', { name: 'Planı güncelle' }));
     await acikDugme();
     expect(s.queryByText(/Plan eskidi/)).toBeNull();
+    expect(s.getByText('Plan güncel veriyle kuruldu')).toBeTruthy();
     const komutlar = post.mock.calls.filter((x) => String(x[0]).startsWith('/plan/taslagim') && JSON.stringify(x[1]).includes('yeniden-planla'));
     expect(komutlar).toHaveLength(1);
     expect(JSON.stringify(komutlar[0]![1])).toContain('{"tur":"yeniden-planla","isler":["*"]}');

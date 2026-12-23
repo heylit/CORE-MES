@@ -617,11 +617,12 @@ export function yerlesmeyenAyrintisi(
   return l.length > AYRINTI_EN_COK ? `${l.slice(0, AYRINTI_EN_COK).join(', ')} ve ${String(l.length - AYRINTI_EN_COK)} tane daha` : l.join(', ');
 }
 
+export const PLAN_GUNCEL = 'Plan güncel veriyle kuruldu';
 // Kişi tezgâhına yerleşen iş motorda yerleşmiştir ama canlı planın makine kuyruğuna yazılmaz (B-2500-2); "Bütün işler yerleşti" denmez.
 export function paCalismaKontrol(guncel: boolean, yerlesmeyen: number, farkli: boolean, bekleyen = 0, planDisi = 0, ayrinti = '', kisiTezgah = 0): KontrolMaddesi[] {
   const eksik = [...(yerlesmeyen ? [`${yerlesmeyen} iş`] : []), ...(planDisi ? [`${planDisi} sipariş`] : [])];
   const L: (KontrolMaddesi | null)[] = [
-    guncel ? ['ok', 'Plan güncel veriyle kuruldu']
+    guncel ? ['ok', PLAN_GUNCEL]
       : ['red', bekleyen > 0 ? `${String(bekleyen)} bekleyen değişiklik var; aşağıda uygulayın ya da reddedin` : 'Veri plandan sonra değişti; önce planı yeniden çözün'],
     eksik.length ? ['uyari', `${eksik.join(', ')} yerleşmedi${ayrinti ? `: ${ayrinti}` : ''}`] : kisiTezgah ? null : ['ok', 'Bütün işler yerleşti'],
     kisiTezgah ? ['uyari', `${String(kisiTezgah)} iş kişi tezgâhında; canlı planın makine kuyruğuna yazılmaz`] : null,
