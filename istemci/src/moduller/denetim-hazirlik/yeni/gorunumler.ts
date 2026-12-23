@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { SIMGELER, type SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { Ayarlar } from './ayarlar/index.tsx';
 import { Bugun } from './bugun/index.tsx';
+import { IcDenetimler } from './denetimler/index.tsx';
 import { Eksikler } from './eksikler/index.tsx';
 import { IcDenetim } from './ic-denetim/index.tsx';
 import { Kalibrasyon } from './kalibrasyon/index.tsx';
@@ -14,7 +15,7 @@ import type { GorunumKodu } from './tipler.ts';
 
 // Görünüm kaydı: prototip görünüm kodu (state.view), adres parçası, başlık, bölüm ve ekran. Parçalar bu dosyaya dokunmaz (PARCA-SOZLESMESI).
 
-export type Bolum = 'eksik' | 'bugun' | 'denetim' | 'kys' | 'icd' | 'soru' | 'kalib' | 'takvim' | 'perf' | 'profil';
+export type Bolum = 'eksik' | 'bugun' | 'denetim' | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
 // Program görünümünün beş sekmesi (prototip PTABS).
 export type ProgramSekmesi = 'dash' | 'deg' | 'haz' | 'rapor' | 'rehber';
 
@@ -38,8 +39,9 @@ export const GORUNUMLER: readonly Gorunum[] = [
   { kod: 'rapor', yol: 'aksiyonlar', baslik: 'Aksiyonlar ve rapor', bolum: 'denetim', sekme: 'rapor', ekran: Aksiyonlar },
   { kod: 'rehber', yol: 'rehber', baslik: 'Denetim rehberi', bolum: 'denetim', sekme: 'rehber', ekran: Rehber },
   { kod: 'kys', yol: 'kys', baslik: 'Kalite yönetim sistemi', bolum: 'kys', ekran: Kys },
-  { kod: 'icd', yol: 'ic-denetim', baslik: 'İç denetim', bolum: 'icd', ekran: IcDenetim },
-  { kod: 'soru', yol: 'soru-listeleri', baslik: 'Soru listeleri', bolum: 'soru', ekran: SoruListeleri },
+  { kod: 'icy', yol: 'ic-denetimler', baslik: 'İç denetim', bolum: 'icd', ekran: IcDenetimler },
+  { kod: 'icd', yol: 'ic-denetim', baslik: 'İç denetim, eski kayıt', bolum: 'icd', ekran: IcDenetim },
+  { kod: 'soru', yol: 'soru-listeleri', baslik: 'Soru listeleri', bolum: 'icd', ekran: SoruListeleri },
   { kod: 'kalib', yol: 'kalibrasyon', baslik: 'Kalibrasyon', bolum: 'kalib', ekran: Kalibrasyon },
   { kod: 'takvim', yol: 'takvim', baslik: 'Takvim', bolum: 'takvim', ekran: Takvim },
   { kod: 'perf', yol: 'performans', baslik: 'Performans', bolum: 'perf', ekran: Performans },
@@ -58,12 +60,16 @@ export const BOLUMLER: readonly { anahtar: Bolum; baslik: string; simge: SimgeAd
   { anahtar: 'bugun', baslik: 'Bugün', simge: 'home', acilis: 'home' },
   { anahtar: 'denetim', baslik: 'Denetimler', simge: 'target', acilis: 'dash' },
   { anahtar: 'kys', baslik: 'KYS', simge: 'layers', acilis: 'kys' },
-  { anahtar: 'icd', baslik: 'İç denetim', simge: 'clipboard-check', acilis: 'icd' },
-  { anahtar: 'soru', baslik: 'Soru listeleri', simge: 'list', acilis: 'soru' },
+  { anahtar: 'icd', baslik: 'İç denetim', simge: 'clipboard-check', acilis: 'icy' },
   { anahtar: 'kalib', baslik: 'Kalibrasyon', simge: 'ruler', acilis: 'kalib' },
   { anahtar: 'takvim', baslik: 'Takvim', simge: 'clock', acilis: 'takvim' },
   { anahtar: 'perf', baslik: 'Performans', simge: 'chart', acilis: 'perf' },
   { anahtar: 'profil', baslik: 'Ayarlar', simge: 'gear', acilis: 'profil' },
+];
+
+// İç denetim bölümünün sekmeleri.
+export const IC_DENETIM_SEKMELERI: readonly { anahtar: GorunumKodu; baslik: string }[] = [
+  { anahtar: 'icy', baslik: 'Denetimler' }, { anahtar: 'soru', baslik: 'Soru listeleri' }, { anahtar: 'icd', baslik: 'Eski kayıt' },
 ];
 
 // Program sekmeleri ve alt sekmeleri (prototip PTABS, SUBN). Sekmeye dönülünce son açılan alt görünüm açılır (prototip lastIn).
