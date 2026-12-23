@@ -1,5 +1,5 @@
 import { ESIKLI_KOSULLAR, DEGERLI_KOSULLAR, type KuralKosulu } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
-import type { OperasyonKurali } from '#paylasilan/sozlesme/proses-kural.ts';
+import type { OperasyonKurali, OperasyonOnerileriCevabi } from '#paylasilan/sozlesme/proses-kural.ts';
 import type { OnRotaSertifikasi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { SERTIFIKA_ADI } from './on-rota.ts';
 
@@ -16,6 +16,13 @@ export const KOSUL_ADI: Readonly<Record<KuralKosulu, string>> = {
   havsa: 'Havşa ya da kademe var',
   metin: 'Metinde geçer',
   sertifika: 'Sertifika gereksinimi',
+};
+export const SEKIL_ILETISI: Readonly<Record<Exclude<OperasyonOnerileriCevabi['sekil'], 'tamam'>, string>> = {
+  kartsiz: 'Parça kartı seçilmedi',
+  'model-yok': 'Kartta 3B model yok',
+  'analiz-bekliyor': 'Model henüz incelenmedi',
+  'analiz-hatali': 'Model okunamadı',
+  'ozellik-yok': 'Modelde delik, pah ve radyüs tanınamadı',
 };
 export const TIP_ADI: Readonly<Record<string, string>> = { donel: 'Dönel', prizmatik: 'Prizmatik', plaka: 'Plaka' };
 export const DELIK_TURU_ADI: Readonly<Record<string, string>> = { kor: 'kör delik', gecis: 'geçiş deliği', hepsi: 'delik' };

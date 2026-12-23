@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import { KULLANILABILIR_SQL } from '../ortak/sorgular.ts';
+import { KULLANILABILIR_SQL, SERBEST_BAKIYE_SQL } from '../ortak/sorgular.ts';
 
 // ---- Takımhane (kart 3613): kişi konumu, takımın konuma göre dağılımı, iade durumu ----------------------------------------------
 // Kişi konumu kişiden kendiliğinden açılır (zimmet); kişi başına tek, eşzamanlı ikinci açılış satır döndürmez, çağıran okur.
@@ -20,6 +20,13 @@ export const malzemeKonumTurToplamlari = (db: Db, malzemeIdler: readonly number[
     `SELECT b.malzeme_id AS "malzemeId", k.tur, sum(b.miktar)::text AS miktar
        FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
       WHERE b.malzeme_id = ANY($1::int[]) AND b.miktar > 0 GROUP BY b.malzeme_id, k.tur`, [[...malzemeIdler]]);
+
+// Raftan alınıp kullanılabilecek adet: karar bekleyen, red ve statülü bakiye sayılmaz (4409).
+export const kullanilabilirRafAdetleri = (db: Db, malzemeIdler: readonly number[]): Promise<{ malzemeId: number; miktar: string }[]> =>
+  malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    `SELECT b.malzeme_id AS "malzemeId", sum(b.miktar)::text AS miktar
+       FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id
+      WHERE b.malzeme_id = ANY($1::int[]) AND k.tur = 'raf_gozu' AND b.miktar > 0 AND ${SERBEST_BAKIYE_SQL('b')} GROUP BY b.malzeme_id`, [[...malzemeIdler]]);
 
 export interface AlandakiTakim { malzemeId: number; konumId: number; konumTur: string; konumAd: string | null; kisiId: number | null; istasyonId: number | null; miktar: string; gelis: string | null }
 // Kişide ve istasyonda duran takım bakiyesi (teslimdekiler).

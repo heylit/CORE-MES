@@ -25,6 +25,9 @@ export { pfmeaYayinlari as parcaninPfmeaYayinlari, type YayinOzetKaydi as PfmeaY
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar.
 export { prosesEcoKapisiKaydet, type ProsesEcoKapisi, type ProsesEcoKapisiGirdisi } from './servis.ts';
 
+// Takım önerisi (4409): Takımhane kablolamada bağlar.
+export { takimOkuyucusuKaydet, type TakimOkuyucusu } from './takim-onerisi.ts';
+
 // Projeler APQP kanıtı (4205-D5b): parça kartının en son ön rotası, sürüm ve durumuyla; tarih tesis günü (YYYY-AA-GG). Ön rotası yoksa null.
 // Yetki denetlemez, çağıran korur.
 const ON_ROTA_DURUM_ADI: Readonly<Record<OnRotaDurumu, string>> = { taslak: 'taslak', onayli: 'onaylı', aktarildi: 'rotaya aktarıldı' };

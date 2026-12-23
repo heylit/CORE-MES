@@ -55,13 +55,13 @@ test.describe('ön rotayı yazan', () => {
     await girdi.fill('85');
     await girdi.press('Enter');
     await expect(taslak).toHaveCount(0);
-    // Hız ve ilerleme yazıldığı takımındır: takım değişince boşalır, satır kaydedilmez.
+    // Hız, ilerleme ve kaynak yazıldığı takımındır: takım değişince boşalır, satır kaydedilmez.
     await satir.getByRole('button', { name: / Takım: Freze/ }).press('Enter');
     await girdi.selectOption('Matkap');
     await girdi.press('Enter');
-    await expect(satir.getByText('İlerleme girin')).toBeVisible();
-    await expect(satir.getByText('Kaydedilmedi')).toBeVisible();
-    await satir.getByRole('button', { name: /Hız/ }).click();
+    await expect(taslak.getByText('İlerleme girin')).toBeVisible();
+    await expect(taslak.getByText('Kaynağı yazın')).toBeVisible();
+    await taslak.getByRole('button', { name: /Hız/ }).click();
     await taslak.getByRole('button', { name: /yazılanı bırak$/ }).click();
     await expect(satir.getByRole('button', { name: / Takım: Freze/ })).toBeVisible();
     await satir.getByRole('checkbox', { name: 'Aktif' }).uncheck();
