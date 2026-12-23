@@ -11,6 +11,7 @@ import type { GeometriTipi, OzellikSayimi, OzetDeligi } from '../geometri/disari
 import {
   DEGERLI_KOSULLAR, ESIKLI_KOSULLAR, KURAL_DELIK_TURLERI, KURAL_METIN_EN_KISA, KURAL_PARCA_TIPLERI, type KuralKosulu,
 } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
+import { capliSinif, type KesmeTakimSinifi } from '#paylasilan/sozlesme/proses-kural-sabitleri.ts';
 
 // Halka durumu sahibin okumasından türer; Proses kendi "hazır" kuralını koymaz (3277 Kurgu 1): burada yalnız sahibin verdiği
 // yürürlük, onay ve kayıt varlığı halkaya çevrilir. Parça düzeyinde okunacak yeri olmayan halka "kaynak-yok" kalır (3291).
@@ -811,4 +812,17 @@ export function sureOnerileriEsle(tipler: readonly number[], adaylar: readonly S
     const neden = birim !== null || ayar !== null ? null : eslesen.length === 0 ? 'operasyon-yok' as const : 'olcum-yok' as const;
     return { sira, operasyonTipiId: t, ayar, birim, neden };
   });
+}
+
+// PRS-K5-1 (4409): kesici uçta çap parçanındır, aralık yazılmaz; ötekilerde iki uç da gerekir ve uçlar aralığa dahildir.
+export function kesmeKapsamReddi(
+  g: { takimSinifi: KesmeTakimSinifi; capAlt: number | null; capUst: number | null },
+): { ileti: string; alan: 'capAlt' | 'capUst' } | null {
+  if (!capliSinif(g.takimSinifi)) {
+    if (g.capAlt === null && g.capUst === null) return null;
+    return { ileti: 'Kesici uçta çap aralığı yazılmaz; çap parçanındır.', alan: g.capAlt === null ? 'capUst' : 'capAlt' };
+  }
+  if (g.capAlt === null) return { ileti: 'En küçük çapı girin.', alan: 'capAlt' };
+  if (g.capUst === null) return { ileti: 'En büyük çapı girin.', alan: 'capUst' };
+  return g.capAlt > g.capUst ? { ileti: 'En büyük çap, en küçük çaptan küçük olamaz.', alan: 'capUst' } : null;
 }
