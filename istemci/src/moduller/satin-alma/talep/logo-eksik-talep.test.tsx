@@ -215,6 +215,15 @@ describe('Talepler: eksik Logo talebi listede (4763 S6)', () => {
     expect(screen.queryByRole('checkbox', { name: 'Tümünü seç' })).toBeNull();
   });
 
+  it('telefonda "Eksiği olanlar" seçim açıkken de karttır, Eksik düğmesi kartta görünür', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    ciz([...SATIN_ALMA, 'malzemeler.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eksiği olanlar 2' }, { timeout: 5000 }));
+    const dugme = await screen.findByRole('button', { name: /^ORN-ST-70 eksiği/ });
+    expect(dugme.closest('.tc-tablo-kap')?.getAttribute('data-kip')).toBe('kart');
+    expect(within(dugme.closest('tr')!).getByRole('checkbox')).toBeTruthy();
+  });
+
   it('senkron öncesi: yazan "CORE\'a al" ile alır, talep listesi tazelenir ve geri dönülür; yalnız okuyan almaz', async () => {
     const istenen = ciz(SATIN_ALMA);
     fireEvent.click(await screen.findByRole('button', { name: 'Senkron öncesi 1' }, { timeout: 5000 }));

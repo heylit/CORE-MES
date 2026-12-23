@@ -33,7 +33,7 @@ const CORE: BirlesikTeklifSatiri = {
 const DEGISEN = { ...CORE, id: 12, no: 'TK-2026-0012', eksik: { ...EKSIK_YOK, logodaDegisti: true } } as BirlesikTeklifSatiri;
 const LOGO: BirlesikTeklifSatiri = { ...BELGE, kaynak: 'logo' };
 const FARK: SiparisinLogoEksigiCevabi = {
-  eksik: null, fark: { logoKayitNo: 802, logoNo: 'ORN-LK-802', okuma: '2026-12-22T09:00:00.000Z', iptal: null, farklar: [{ ref: 5, kod: 'ORN-K-9', alan: 'miktar', eski: '5', yeni: '8' }] },
+  eksik: null, fark: { logoKayitNo: 802, logoNo: 'ORN-LK-802', okuma: '2026-12-22T09:00:00.000Z', iptal: null, paraBirimi: 'TRY', farklar: [{ ref: 5, kod: 'ORN-K-9', alan: 'miktar', eski: '5', yeni: '8' }] },
 };
 const TEKLIF = {
   id: 12, no: 'TK-2026-0012', durum: 'verildi', firmaId: 7, firmaAd: 'ORN Musteri A', firmaKodu: null, baslik: 'ORN teklif konusu', paraBirimi: 'TRY',
