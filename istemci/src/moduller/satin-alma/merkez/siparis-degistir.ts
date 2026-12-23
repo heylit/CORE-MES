@@ -3,7 +3,7 @@
  * Pencere siparişin bütün satırlarını son hâliyle gönderir (POST /siparis-degistir). Onaysız / onaya gider ayrımı burada tahmindir;
  * kesin karar sunucudadır (S1 a, S2 a). Tutar tahmini siparişin kendi para birimindedir, KDV hariç.
  */
-import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { SiparisDegisikligi, SiparisDegisikligiOgesi, SiparisDegistirGovdesi, TeslimYontemi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Currency, PurchaseRequest } from "./tipler.ts";
 import { awardOrders, orderDue, siparisEtiketi, supName } from "./calc.ts";
 import { esc, fmtDate, isNum, money, numIn } from "./util.ts";
@@ -18,7 +18,7 @@ export interface DBaslik { payDays: number; kdv: string; teslimYeri: string; tes
 export interface DTaslak {
   talepId: string; quoteId: string; etiket: string; firma: string; currency: Currency; no: number; siparisTarihi: string;
   satirlar: DSatir[]; baslik: DBaslik; ilkBaslik: DBaslik; gerekce: string; teyitKisi: string; teyitTarihi: string;
-  /** Logo'da irsaliyeli: miktar, fiyat, termin, iptal, vade ve KDV kilitli; notlar, teslim yeri ve teslim şekli açık. */
+  /** Logo'da irsaliyeli: miktar, fiyat, termin, iptal, vade ve KDV kilitli; notlar, teslim yeri, yöntemi ve şekli açık. */
   irsaliyeli: boolean;
   /** Kapatılmış ya da iptal kuyruğundaki sipariş: pencere salt okunur, neden yazılır. */
   kapali: string | null;
@@ -30,7 +30,7 @@ export interface DTahmin { ogeler: DOge[]; nedenler: string[]; once: number | nu
 
 export const ALAN_ADLARI: Record<SiparisDegisikligiOgesi["alan"], string> = {
   miktar: "Miktar", birim: "Birim", birimFiyat: "Birim fiyat", termin: "Termin", not: "Satır notu", iptal: "Satır iptali",
-  vadeGun: "Ödeme şartı (vade gün)", kdvOrani: "KDV oranı", teslimYeri: "Teslim yeri", teslimSekli: "Teslim şekli", tedarikciNotu: "Tedarikçiye not", icNot: "İç not",
+  vadeGun: "Ödeme şartı (vade gün)", kdvOrani: "KDV oranı", teslimYeri: "Teslim yeri", teslimYontemi: "Teslim yöntemi", teslimSekli: "Teslim şekli", tedarikciNotu: "Tedarikçiye not", icNot: "İç not",
 };
 const KAPALI_SIPARIS = "Kalanı kapatılmış ya da iptal kuyruğundaki sipariş değişmez.";
 
@@ -126,13 +126,14 @@ export function degisiklikHatalari(t: DTaslak): { alan: string; ileti: string }[
 }
 
 const ond = (n: number): string => String(Math.round(n * 10000) / 10000);
-export function degisiklikGovdesi(t: DTaslak): Omit<SiparisDegistirGovdesi, "surum"> {
+/** `yontem`: değiştiyse şekille aynı kayıtta gider; ayrı giderse onay beklerken ya da reddedilince ikisi ayrılırdı. */
+export function degisiklikGovdesi(t: DTaslak, yontem?: TeslimYontemi): Omit<SiparisDegistirGovdesi, "surum"> {
   return {
     teklifId: t.quoteId,
     satirlar: t.satirlar.map((s) => ({
       kalemId: s.itemId, miktar: ond(s.qty), birim: s.unit, birimFiyat: ond(s.price ?? 0), beklenenTeslim: s.terminSiparisin && s.exp === s.ilk.exp ? null : s.exp || null, notlar: s.note, iptal: s.iptal,
     })),
-    baslik: { vadeGun: t.baslik.payDays, kdvOrani: t.baslik.kdv ? t.baslik.kdv.replace(",", ".") : null, teslimYeri: t.baslik.teslimYeri, teslimSekli: t.baslik.teslimSekli.trim(), tedarikciNotu: t.baslik.tedarikciNotu, icNot: t.baslik.icNot },
+    baslik: { vadeGun: t.baslik.payDays, kdvOrani: t.baslik.kdv ? t.baslik.kdv.replace(",", ".") : null, teslimYeri: t.baslik.teslimYeri, teslimSekli: t.baslik.teslimSekli.trim(), ...(yontem === undefined ? {} : { teslimYontemi: yontem }), tedarikciNotu: t.baslik.tedarikciNotu, icNot: t.baslik.icNot },
     gerekce: t.gerekce.trim(), teyitKisi: t.teyitKisi.trim(), teyitTarihi: t.teyitTarihi || null,
   };
 }
@@ -144,8 +145,9 @@ export function onceSonra(once: string | null, sonra: string | null): string {
   const s = sonra === null || sonra === "" ? "boş" : sonra;
   return `<span class="sr-only">önce </span><del>${esc(o)}</del> <span aria-hidden="true">→</span><span class="sr-only">, sonra </span> <b>${esc(s)}</b>`;
 }
+const YONTEM_ADLARI: Record<TeslimYontemi, string> = { firma_getirir: "Tedarikçi getirir", biz_alacagiz: "Biz alacağız" };
 const degerMetni = (alan: SiparisDegisikligiOgesi["alan"], x: string | null): string | null =>
-  (x === null ? null : alan === "termin" ? fmtDate(x) : alan === "kdvOrani" ? `%${x}` : x);
+  (x === null ? null : alan === "termin" ? fmtDate(x) : alan === "kdvOrani" ? `%${x}` : alan === "teslimYontemi" ? YONTEM_ADLARI[x as TeslimYontemi] : x);
 
 
 

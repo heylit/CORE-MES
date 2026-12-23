@@ -2090,13 +2090,15 @@ export async function siparisKalemiDegistir(db: Db, k: Kullanici, id: string, g:
   if (red !== null) throw gecersiz(red);
   const sip = eski.karar!.siparisler.find((x) => x.satirlar.some((r) => r.kalemId === g.kalemId))!;
   const mevcut = await degisecekSiparis(db, eski, sip.teklifId);
+  // Teslim yöntemi talebindir ve boş olabilir; bu uç onu değiştirmez, göndermez.
+  const { teslimYontemi: _yontem, ...baslik } = mevcut.baslik;
   return siparisDegistir(db, k, id, {
     teklifId: sip.teklifId,
     satirlar: mevcut.satirlar.map((r) => ({
       kalemId: r.kalemId, miktar: r.kalemId === g.kalemId ? g.miktar : r.miktar, birim: r.kalemId === g.kalemId ? g.birim : r.birim,
       birimFiyat: r.birimFiyat ?? '0', beklenenTeslim: r.beklenenTeslim, notlar: r.notlar, iptal: false,
     })),
-    baslik: mevcut.baslik, gerekce: g.gerekce, teyitKisi: '', teyitTarihi: null, surum: g.surum,
+    baslik, gerekce: g.gerekce, teyitKisi: '', teyitTarihi: null, surum: g.surum,
   }, () => {});
 }
 
@@ -2126,7 +2128,7 @@ async function degisecekSiparis(db: Db, t: Talep, teklifId: string): Promise<Deg
   const baska = new Set((t.karar?.siparisler ?? []).filter((x) => x.teklifId !== teklifId).flatMap((x) => x.satirlar.map((r) => r.kalemId)));
   return {
     no: sip.no ?? sip.siparisNo, talepDurumu: t.durum, logo: sip.logo, baskaSiparisteKalemler: baska,
-    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
+    baslik: { vadeGun: q.vadeGun, kdvOrani: sip.kdvOrani ?? null, teslimYeri: sip.teslimYeri ?? '', teslimYontemi: t.teslimYontemi, teslimSekli: q.teslimSekli.trim(), tedarikciNotu: sip.tedarikciNotu ?? '', icNot: sip.icNot ?? '' },
     satirlar: sip.satirlar.map((r) => {
       const f = q.fiyatlar.find((x) => x.kalemId === r.kalemId);
       return {
@@ -2170,6 +2172,7 @@ async function degisikligiUygula(db: Db, k: Kullanici, eski: Talep, g: DegistirG
   await kisitKorumali({ satin_alma_fatura_eslemesi_satir: ILETILER.eslemeliSatir }, () => s.talepKalemleriniSil(db, id, p.silinecekKalemler));
   await talepDieleriniKapat(db, k, silinenDieler);
   if (p.ozet.some((x) => x.alan === 'vadeGun')) await s.teklifVadesiYaz(db, id, g.teklifId, g.baslik.vadeGun);
+  if (g.baslik.teslimYontemi !== undefined && p.ozet.some((x) => x.alan === 'teslimYontemi')) await s.siparisinTeslimYontemiYaz(db, id, g.baslik.teslimYontemi);
   if (g.baslik.teslimSekli !== undefined && p.ozet.some((x) => x.alan === 'teslimSekli')) await s.teklifTeslimSekliYaz(db, id, g.teklifId, g.baslik.teslimSekli);
   const no = await s.siparisBasligiYaz(db, id, g.teklifId, g.baslik);
   await s.siparisDegisikligiEkle(db, {

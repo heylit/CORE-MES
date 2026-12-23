@@ -1241,9 +1241,9 @@ type LogoSiparisi = {
 const logodaMi = (x: LogoSiparisi) => (x.logo?.kayitNo ?? null) !== null;
 const logodanMi = (x: LogoSiparisi) => x.logo?.logodanAlindi === true;
 type KararliTalep = { karar: { siparisler: readonly LogoSiparisi[] } | null };
-// 4419 Madde 1 a (açıldığı taraf ana): Logo'dan alınan siparişte CORE'da yalnız termin, not ve mal kabul değişir. Kapatma, bekletme ve
+// 4419 Madde 1 a (açıldığı taraf ana): Logo'dan alınan siparişte CORE'da yalnız termin, not, teslim yöntemi (Logo'da karşılığı yok) ve mal kabul değişir. Kapatma, bekletme ve
 // iptal Logo'da yapılır; CORE kuyruğa yazmaz (sorgulardaki LOGOYA_YAZILIR koşulu ikinci kattır).
-export const LOGODAN_ALINANDA_DEGISEBILIR: ReadonlySet<string> = new Set(['termin', 'not', 'icNot']);
+export const LOGODAN_ALINANDA_DEGISEBILIR: ReadonlySet<string> = new Set(['termin', 'not', 'icNot', 'teslimYontemi']);
 export function logodanAlinanSiparisReddi(eski: KararliTalep, teklifId: string, alanlar: readonly string[] | null = null): string | null {
   const x = (eski.karar?.siparisler ?? []).find((y) => y.teklifId === teklifId);
   if (x === undefined || !logodanMi(x)) return null;

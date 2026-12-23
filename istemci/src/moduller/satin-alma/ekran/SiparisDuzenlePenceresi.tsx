@@ -70,10 +70,11 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
       saveRequest(n, 'Sipariş bilgileri güncellendi');
     }
     if (satirDegisti) {
-      const sonuc = await backend.siparisDegistir(r.id, degisiklikGovdesi(t));
+      const sonuc = await backend.siparisDegistir(r.id, degisiklikGovdesi(t, yontemDegisti ? yontem : undefined));
       if (!sonuc) { gonderiliyorYaz(false); return; }
     }
-    if (yontemDegisti && !(await backend.teslimYontemi(r.id, yontem))) { gonderiliyorYaz(false); return; }
+    // Siparişte başka değişiklik yoksa yöntem kendi ucuyla, gerekçesiz yazılır.
+    if (yontemDegisti && !satirDegisti && !(await backend.teslimYontemi(r.id, yontem))) { gonderiliyorYaz(false); return; }
     gonderiliyorYaz(false);
     siparisDuzenleKapat();
   };
@@ -162,7 +163,7 @@ function Govde({ r, ilk }: { r: PurchaseRequest; ilk: DTaslak }) {
   const govde = (
     <div className="sa-sv sa-sv-a">
       {ro && <p className="sa-sv-onay" role="note"><Rozet ton="hata">salt okunur</Rozet> {t.kapali}</p>}
-      {t.irsaliyeli && <p className="sa-sv-onay" role="note"><Rozet ton="uyari">Logo'da irsaliyeli</Rozet> Miktar, fiyat, termin, satır iptali, vade ve KDV değişmez; yalnız notlar, teslim yeri ve teslim şekli.</p>}
+      {t.irsaliyeli && <p className="sa-sv-onay" role="note"><Rozet ton="uyari">Logo'da irsaliyeli</Rozet> Miktar, fiyat, termin, satır iptali, vade ve KDV değişmez; yalnız notlar, teslim yeri, yöntemi ve şekli.</p>}
       <Bolum baslik="Sipariş" not={<Rozet ton="bilgi" gorunum="cizgi">{`R${String(t.no)}`}</Rozet>}>
         <Sabit etiket="Sipariş no" deger={o?.orderNo || ''} />
         <Girdi etiket="Sipariş tarihi" type="date" value={tarih} disabled={ro} onChange={(e) => { tarihYaz(e.target.value); }} />
