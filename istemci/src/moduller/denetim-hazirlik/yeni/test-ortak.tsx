@@ -4,7 +4,7 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
-import type { BelgeCevabi, BenCevabi, KisilerCevabi, OlcuAletleriCevabi } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
+import type { BelgeCevabi, BenCevabi, EksiklerCevabi, KisilerCevabi, OlcuAletleriCevabi } from '#paylasilan/sozlesme/denetim-hazirlik.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { rotalar } from '../rotalar.tsx';
@@ -23,6 +23,8 @@ export interface SahteSunucuSecenegi {
   yonetici?: boolean;
   depo?: Depo;
   aletler?: OlcuAletleriCevabi['aletler'];
+  // Eksikler listesi; verilmezse boş, 'hata' ise uç 500 döner. İşlev her okumada yeniden çağrılır.
+  eksikler?: () => EksiklerCevabi | 'hata';
   // Yazma cevabı: verilirse bu durum kodu döner (403 yetki, 409 çakışma).
   yazmaDurumu?: number;
   // Yazma işlendikten sonra cevap kaybolur (bağlantı koptu).
@@ -82,6 +84,10 @@ export function sahteSunucu(s: SahteSunucuSecenegi = {}): SahteSunucu {
       return json(200, belge());
     }
     if (yontem === 'GET' && yol === '/denetim-hazirlik/olcu-aletleri') return json(200, { aletler: s.aletler ?? [] } satisfies OlcuAletleriCevabi);
+    if (yontem === 'GET' && yol === '/denetim-hazirlik/eksikler') {
+      const e = s.eksikler?.() ?? { bugun: '2030-01-15', belgeler: [], satirlar: [] };
+      return e === 'hata' ? json(500, { kod: 'BEKLENMEYEN', mesaj: 'Beklenmeyen hata.' }) : json(200, e);
+    }
     if (yontem === 'GET' && yol === '/denetim-hazirlik/kisiler') return json(200, { kisiler: [{ id: 1, ad: 'Deneme Kişi' }] } satisfies KisilerCevabi);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));

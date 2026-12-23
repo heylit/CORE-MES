@@ -12,6 +12,7 @@ import { yikiciIzinli } from './yonetim.ts';
 
 // Kabuk testi parçaların içeriğinden bağımsızdır: parça ekranları kendi adını yazan sahte bileşenle değiştirilir; parça dosyasını
 // doldurunca bu test kırılmaz.
+vi.mock('./eksikler/index.tsx', () => ({ Eksikler: () => <p>parca:Eksikler</p> }));
 vi.mock('./bugun/index.tsx', () => ({ Bugun: () => <p>parca:Bugun</p> }));
 vi.mock('./program/index.tsx', () => Object.fromEntries(
   ['GenelBakis', 'Simulasyon', 'OzDegerlendirme', 'HaftalikProgram', 'MulakatKartlari', 'Aksiyonlar', 'Rehber'].map((ad) => [ad, () => <p>{`parca:${ad}`}</p>]),
@@ -49,11 +50,13 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(sunucu.istekler.some((i) => i.includes('/denetim-hazirlik/'))).toBe(false);
   });
 
-  it('menünün kökü yönlenmeden Bugün\'ü açar; görünüme geçince ekran yeniden yüklenmez', async () => {
+  it('menünün kökü yönlenmeden Eksikler\'i açar; görünüme geçince ekran yeniden yüklenmez', async () => {
     const sunucu = sahteSunucu();
     ekraniAc('/denetim-hazirlik');
+    expect(await screen.findByText('parca:Eksikler')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Eksikler', selected: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Bugün' }));
     expect(await screen.findByText('parca:Bugun')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Bugün', selected: true })).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Takvim' }));
     expect(await screen.findByText('parca:Takvim')).toBeTruthy();
     expect(sunucu.istekler.filter((i) => i === 'GET /denetim-hazirlik/ben')).toHaveLength(1);
@@ -69,13 +72,13 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(await screen.findByText('parca:Performans')).toBeTruthy();
   });
 
-  it('yöneticide bölümleri, kayıt durumunu ve görünümü açar; kök adres Bugün\'e gider', async () => {
+  it('yöneticide bölümleri, kayıt durumunu ve görünümü açar; kök adres Eksikler\'e gider', async () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni');
     expect(await screen.findByRole('tablist', { name: 'Bölümler' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Bugün' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Eksikler' })).toBeTruthy();
     expect(screen.getByText('Kaydedildi')).toBeTruthy();
-    expect(screen.getByText('parca:Bugun')).toBeTruthy();
+    expect(screen.getByText('parca:Eksikler')).toBeTruthy();
     expect(screen.getByRole('button', { name: /diğer işlemler/ })).toBeTruthy();
   });
 
@@ -94,10 +97,10 @@ describe('DenetimYeni giriş ve kabuk', () => {
     expect(screen.queryByRole('tablist', { name: 'Alt sekmeler' })).toBeNull();
   });
 
-  it('bilinmeyen görünüm adresi Bugün\'e döner', async () => {
+  it('bilinmeyen görünüm adresi Eksikler\'e döner', async () => {
     sahteSunucu();
     ekraniAc('/denetim-hazirlik/yeni/yok-boyle');
-    expect(await screen.findByRole('heading', { name: 'Bugün' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Eksikler' })).toBeTruthy();
   });
 });
 

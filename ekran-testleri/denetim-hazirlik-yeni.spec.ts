@@ -16,7 +16,7 @@ test.describe('Y0 iskelet', () => {
     await ac('/denetim-hazirlik/yeni/bugun');
     const bolumler = page.getByRole('tablist', { name: 'Bölümler' });
     await expect(bolumler).toBeVisible();
-    for (const ad of ['Denetimler', 'KYS', 'İç denetim', 'Kalibrasyon', 'Takvim', 'Performans', 'Ayarlar', 'Bugün']) {
+    for (const ad of ['Denetimler', 'KYS', 'İç denetim', 'Kalibrasyon', 'Takvim', 'Performans', 'Ayarlar', 'Bugün', 'Eksikler']) {
       await bolumler.getByRole('tab', { name: ad }).click();
       await expect(bolumler.getByRole('tab', { name: ad, selected: true })).toBeVisible();
       expect((await tasmaOlc(page)).belge, `${ad}: yatay taşma`).toBeLessThanOrEqual(0);
@@ -97,12 +97,12 @@ test.describe('3002 Kalibrasyon bölümü Ölçü Aletleri sayfasını gösterir
 });
 
 test.describe('1418 eski adres ve yardım', () => {
-  test('menünün kökü Bugün\'ü açar; eski görünüm parçası yeni adrese gider; yardım ? ile açılır', async ({ page, ag, ac }) => {
+  test('menünün kökü Eksikler\'i açar; eski görünüm parçası yeni adrese gider; yardım ? ile açılır', async ({ page, ag, ac }) => {
     await ac('/denetim-hazirlik');
-    await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Bugün', selected: true })).toBeVisible();
+    await expect(page.getByRole('tablist', { name: 'Bölümler' }).getByRole('tab', { name: 'Eksikler', selected: true })).toBeVisible();
     await expect(page).toHaveURL(/\/denetim-hazirlik$/);
     await page.keyboard.press('?');
-    await expect(page.getByRole('dialog', { name: 'Yardım: Bugün' })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Yardım: Eksikler' })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.keyboard.press('Escape');
     await ac('/denetim-hazirlik#kalib');

@@ -130,3 +130,18 @@ export async function belgeSayilari(db: Db, kisiId: number): Promise<{ kisiBelge
 export async function ekiAnanYollar(db: Db, anma: string): Promise<string[]> {
   return (await db.sorgu<{ yol: string }>('SELECT yol FROM denetim_hazirlik_belge WHERE strpos(veri::text, $1) > 0', [anma])).map((s) => s.yol);
 }
+
+// Eksikler listesinde bir kaynağın hatası ötekileri düşürmesin: hata veren okuma ara noktaya döner, istek transaction'ı sürer.
+const KAYNAK_NOKTASI = 'denetim_eksik_kaynagi';
+export async function kaynakOku<T>(db: Db, oku: () => Promise<T>): Promise<{ tamam: true; deger: T } | { tamam: false; hata: unknown }> {
+  await db.sorgu(`SAVEPOINT ${KAYNAK_NOKTASI}`);
+  try {
+    const deger = await oku();
+    await db.sorgu(`RELEASE SAVEPOINT ${KAYNAK_NOKTASI}`);
+    return { tamam: true, deger };
+  } catch (hata) {
+    await db.sorgu(`ROLLBACK TO SAVEPOINT ${KAYNAK_NOKTASI}`);
+    await db.sorgu(`RELEASE SAVEPOINT ${KAYNAK_NOKTASI}`);
+    return { tamam: false, hata };
+  }
+}

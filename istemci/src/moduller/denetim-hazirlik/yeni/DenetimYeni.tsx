@@ -5,7 +5,7 @@ import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { DurumKutusu, Rozet, SayfaBasligi, Sekmeler, type MenuOgesi, type RozetTonu, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { DenetimSaglayici, useDenetim } from './baglam.tsx';
 import { Cakismalar } from './Cakismalar.tsx';
-import { ALT_BASLIK, BOLUMLER, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
+import { ACILIS_GORUNUMU, ALT_BASLIK, BOLUMLER, GORUNUMLER, gorunum, PROGRAM_SEKMELERI, yoldanGorunum, type Bolum, type ProgramSekmesi } from './gorunumler.ts';
 import { PROGRAMLAR, PROGRAM_SIRASI } from './icerik/programlar.ts';
 import { DenetimKomutlari } from './komutlar.tsx';
 import { gecikmisSayisi } from './kurallar/bugun.ts';
@@ -16,7 +16,7 @@ import { KOK, yukle, type KayitDurumu, type Yukleme } from './veri.ts';
 import { useYardim, YardimSaglayici } from './yardim/index.tsx';
 import './denetim-yeni.css';
 
-// Denetim ekranı (199 b, 1392 a). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Bugün'ü açar; görünümler
+// Denetim ekranı (199 b, 4881). Menünün kökü (`/denetim-hazirlik`) yönlenmeden Eksikler'i açar; görünümler
 // `/denetim-hazirlik/yeni/<görünüm>` adresindedir. Kök ile görünümler aynı bileşendir: aralarında geçişte ekran yeniden yüklenmez.
 // Eski çerçevenin girişiyle aynı işlemler açar (sayfa, okuma ya da yazma); yazma ve yönetim sınırları sunucudan gelen `ben`dedir.
 const OKUMA_ISLEMLERI = ['sayfa.denetim-hazirlik', 'denetim-hazirlik.oku', 'denetim-hazirlik.yaz'];
@@ -46,7 +46,7 @@ export function DenetimYeni() {
 function Yukleyici() {
   const { gorunum: yol } = useParams();
   const { pathname } = useLocation();
-  const g = kokMu(pathname) ? gorunum('home') : yoldanGorunum(yol);
+  const g = kokMu(pathname) ? gorunum(ACILIS_GORUNUMU) : yoldanGorunum(yol);
   const [yukleme, yuklemeYaz] = useState<Yukleme | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const [deneme, denemeYaz] = useState(0);
@@ -58,7 +58,7 @@ function Yukleyici() {
     return () => { bitti = true; };
   }, [deneme]);
 
-  if (!g) return <Navigate to={`${KOK}/yeni/${gorunum('home').yol}`} replace />;
+  if (!g) return <Navigate to={`${KOK}/yeni/${gorunum(ACILIS_GORUNUMU).yol}`} replace />;
   if (hata) return <DurumKutusu durum="hata" mesaj={hata} yenile={() => { denemeYaz((n) => n + 1); }} />;
   if (!yukleme) return <DurumKutusu durum="yukleniyor" />;
   return (
@@ -110,7 +110,8 @@ function Kabuk() {
           <span className="tc-dhy-alt">
             <span>{d.kurumAdi ?? profilAdi(d.profil)}</span>
             <Rozet ton={kayit.ton}>{kayit.metin}</Rozet>
-            {gecikmis > 0 && <Rozet ton="hata">{`${String(gecikmis)} gecikmiş iş`}</Rozet>}
+            {/* Eksikler kendi sayısını gösterir; Bugün'ün hazırlık işlerini de sayan rakam yanında çelişik okunur. */}
+            {gecikmis > 0 && g.kod !== 'eksik' && <Rozet ton="hata">{`${String(gecikmis)} gecikmiş iş`}</Rozet>}
           </span>
         )}
         eylemler={eylemler}

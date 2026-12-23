@@ -137,6 +137,7 @@ export function DenetimKomutlari() {
   const oneriler = useMemo<PaletOgesi[]>(() => {
     if (metin.trim() === '') return [];
     const o: PaletOgesi[] = [];
+    o.push({ anahtar: 'sayfa-eksik', grup: 'Sayfalar', baslik: 'Eksikler', alt: 'Denetçi bugün gelse ne eksik', simge: 'alert', calistir: () => { d.git('eksik'); } });
     o.push({ anahtar: 'sayfa-home', grup: 'Sayfalar', baslik: 'Bugün', alt: 'Tüm işler tek listede', simge: 'home', calistir: () => { d.git('home'); } });
     for (const k of PROGRAM_SIRASI) {
       o.push({ anahtar: `program-${k}`, grup: 'Sayfalar', baslik: PROGRAMLAR[k].n, alt: 'Denetim programı', simge: 'award', sozcuk: PROGRAMLAR[k].s, calistir: () => { d.git('dash', { program: k }); } });

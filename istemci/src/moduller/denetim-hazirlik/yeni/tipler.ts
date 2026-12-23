@@ -208,7 +208,7 @@ export interface Depo {
 }
 
 export type GorunumKodu =
-  | 'home' | 'dash' | 'rehber' | 'sim' | 'kontrol' | 'hazirlik' | 'sorular' | 'rapor'
+  | 'eksik' | 'home' | 'dash' | 'rehber' | 'sim' | 'kontrol' | 'hazirlik' | 'sorular' | 'rapor'
   | 'kys' | 'icd' | 'kalib' | 'takvim' | 'perf' | 'profil';
 
 // Ekran durumu kişinin tarayıcısında kalır, ortak kayda yazılmaz (204 a). Açılışta kayıttaki son değerden başlar.
