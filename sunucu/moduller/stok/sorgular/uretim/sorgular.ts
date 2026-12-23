@@ -790,6 +790,12 @@ export const fasonGidisLotlari = (db: Db, g: { uretimEmriId: number; yoldaKonumI
       GROUP BY 1, 2, 3, 4
       ORDER BY array_position(ARRAY['sartli', 'serbest'], x.kalite) NULLS LAST, x.parti_id NULLS LAST, x.statu_id NULLS LAST, x.kalite`,
     [g.uretimEmriId, g.yoldaKonumId, String(g.gidisId), g.islem, g.zaman]);
+// Emrin bu firmaya gidiş etiketi olmadan yazılmış taşıması var mı: yoksa hareketi bulunamayan gidişin parçası hiç taşınmamıştır; varsa
+// taşımanın hangi gidişin olduğu bilinemez.
+export const etiketsizGidisTasimasiVar = async (db: Db, uretimEmriId: number, yoldaKonumId: number): Promise<boolean> =>
+  (await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM stok_hareketi WHERE tur = 'transfer' AND uretim_emri_id = $1 AND hedef_konum_id = $2
+                       AND COALESCE(aciklama, '') NOT LIKE '%· gidis %') AS var`, [uretimEmriId, yoldaKonumId]))!.var;
 export const saltOkunurMu = async (db: Db): Promise<boolean> =>
   (await db.tek<{ salt: boolean }>("SELECT current_setting('transaction_read_only') = 'on' AS salt"))?.salt === true;
 

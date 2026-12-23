@@ -1081,6 +1081,14 @@ export function gidisLotKalanlari<T extends GidisLotMiktari>(lotlar: readonly T[
     return f > dusen ? [{ ...l, kalan: f - dusen }] : [];
   });
 }
+// Fason gidişi düzeltilince firmadan geri taşınacak miktar. Gidiş kaydı istasyonda parça yetmeyince taşınandan fazla olabilir; düzeltme önce o
+// taşınmamış adedi düşürür, yalnız kalan kaydın üstündeki parça geri gelir. Tam taşınmış gidişte düzeltilen adedin kendi miktarı döner:
+// iki yuvarlanmış toplamın farkı alınmaz.
+export function gidisGeriMiktari(g: { tasinan: bigint; oncekiKayit: bigint; yeniKayit: bigint; duzeltilen: bigint }): bigint {
+  if (g.tasinan >= g.oncekiKayit) return g.duzeltilen;
+  const fazla = g.tasinan - g.yeniKayit;
+  return fazla <= 0n ? 0n : fazla < g.duzeltilen ? fazla : g.duzeltilen;
+}
 // STK-U1: sağlam artışı önce istasyondaki emrin başka statüdeki (önceki adımdan gelen) parçasını adımın statüsüne çevirir; yoldaki
 // teslime ayrılan çevrilmez. Kalan yeni üretim girişidir (ilk adımda girdi parça yoktur). Çevrilen parça sayımın ve kendi kalite
 // durumunun kötüsünü alır (karar bekleyen sayım, 131 b; miras, 138 a).

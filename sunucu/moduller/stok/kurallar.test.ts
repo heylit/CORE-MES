@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
+import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, eksiOnceGeriCevir, eksiYeri, emirsizStatuPaylari, gidisGeriMiktari, hedefAdimEngeli, irsaliyeBelgeAdi, receteDisiLot, receteDisiMetni, rezervePaylari, sartliSatirPaylari, teslimEtiketAdimlari, teslimAdimiBul, parcaninCiktigiAdim, parcaninSiradakiAdimi, islenenLotunAdimi, rotadaHemenSonrakiler } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1727,4 +1727,24 @@ test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; onda
   assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(30)), { istasyonId: 3, opNo: 30 });
   assert.deepEqual(hammaddeninSonrakiYeri([a(10, 5), a(20, null)], null, ops()), { istasyonId: 5, opNo: 10 });
   assert.deepEqual(hammaddeninSonrakiYeri([], null, ops()), { yok: 'rota-disi' });
+});
+
+describe('fason gidiş düzeltmesinde geri gelen miktar (4844)', () => {
+  // Kayıt ve düzeltme adet, taşınan stok miktarıdır; kayıt gidişteki adetten yeni adede düzeltilir.
+  const geri = (tasinan: string, onceki: number, yeni: number, birim = '1'): string => {
+    const m = (adet: number) => adetMiktari(BigInt(adet) * 1000n, birim);
+    return bindenMetin(gidisGeriMiktari({ tasinan: binde(tasinan), oncekiKayit: m(onceki), yeniKayit: m(yeni), duzeltilen: m(onceki - yeni) }));
+  };
+  test('önce taşınmamış adet düşer; kalan kaydın üstündeki parça döner', () => {
+    assert.deepEqual([3, 2, 0].map((yeni) => geri('3', 4, yeni)), ['0', '1', '3']);
+    assert.equal(geri('0', 4, 0), '0');
+    assert.equal(geri('6', 4, 2, '2.5'), '1', 'taşınan tam adet tutmaz');
+  });
+  test('tam taşınan gidişte düzeltilen adedin miktarı döner; yuvarlanan birimde de', () => {
+    assert.deepEqual([geri('4', 4, 3), geri('10', 4, 3, '2.5'), geri('1', 3, 2, '0.3333')], ['1', '2.5', '0.334']);
+    assert.equal(geri('5', 4, 3), '1', 'kayıttan fazlası taşınmışsa da yalnız düzeltilen döner');
+  });
+  test('birim gidişten sonra büyüdüyse firmada yeni kaydın miktarı kalır', () => {
+    assert.equal(geri('10', 4, 3, '3'), '1');
+  });
 });

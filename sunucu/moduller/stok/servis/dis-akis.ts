@@ -16,7 +16,7 @@ import type { FasonGidisiDuzeltildiOlayi, FasonHareketiOlayi } from '../../ureti
 import { bildirimGonder } from '../../bildirim/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { fasonDonusEpostasi } from '../mal-kabul-epostasi-kurallar.ts';
-import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli } from '../kurallar.ts';
+import { binde, bindenMetin, stoklanirMi, kaynaklardanAl, adetMiktari, sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, sevkAciklamasi, FASON_GKK_GOREVI, fasonGkkKaynagi, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU, tasinanAdet, gidisGeriMiktari, gidisLotKalanlari, DOGRUDAN_SEVK_GKK, DOGRUDAN_SEVK_HEDEF_YOK, DOGRUDAN_SEVK_EKSIK, faturaliSevkEngeli } from '../kurallar.ts';
 import type { SevkBakiyesi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import { anaDepo } from './depo.ts';
@@ -721,9 +721,10 @@ async function fasonGidisiniTasi(db: Db, kisiId: number, hareketId: number, faso
 // ---- Fason gidiş düzeltmesi (4410) -----------------------------------------------------------------------------------------------
 // Fazla yazılmış gidişin parçası firmadan (önce Yolda, sonra fason konumu; dönüşteki sıra) hedefe döner: verilen konum, yoksa önceki adımın
 // istasyonu. Yalnız gidişin kendi taşımasının lot, statü ve kalite anahtarı alınır (Risk k3); kalitesi firmadayken değişmiş parça aynı
-// lotun bugünkü kalitesinden, yalnız emrin payı kadar döner. Gidişin taşıdığından fazlası taşınmaz (o
-// parça stoğa hiç girmemişti). Firmada lotta yeterli parça yoksa eksi onayı istenir (stok.eksi-onayla); onaylıysa Yolda eksiye düşer.
-// Gidişin taşıması bulunamaz ve firmada emrin parçası varsa durur: başka lotun dönmesi izlenebilirliği geri dönülmez bozar.
+// lotun bugünkü kalitesinden, yalnız emrin payı kadar döner. Kayıt taşınandan fazlaysa düzeltme önce hiç taşınmamış adedi düşürür
+// (gidisGeriMiktari); dönecek parça yoksa döneceği yer de aranmaz. Firmada lotta yeterli parça yoksa eksi onayı istenir
+// (stok.eksi-onayla); onaylıysa Yolda eksiye düşer.
+// Taşımanın hangi gidişin olduğu bilinemez ve firmada parça varsa durur: başka lotun dönmesi izlenebilirliği geri dönülmez bozar.
 export const FASON_TERS_HEDEF_YOK = 'Parçanın döneceği yeri seçin.';
 export const FASON_TERS_HEDEF_FIRMA = 'Parça firmanın konumuna dönemez; atölyede bir yer seçin.';
 export const FASON_TERS_LOT_YOK = 'Bu gidişin lotu bulunamadı.';
@@ -732,17 +733,23 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
   if (!b) return;
   const yari = b.yari;
   const birim = yari ? yari.birim : '1';
-  const miktar = adetMiktari(BigInt(olay.adet) * 1000n, birim);
+  const adedinMiktari = (adet: number): bigint => adetMiktari(BigInt(adet) * 1000n, birim);
   const yolda = await firmaKonumuBul(db, olay.firmaId, 'yolda');
   const fason = await firmaKonumuBul(db, olay.firmaId, 'fason');
   const gidisLotlari = await sorgular.fasonGidisLotlari(db, {
     uretimEmriId: olay.uretimEmriId, yoldaKonumId: yolda, gidisId: olay.gidisHareketId, islem: olay.gidisIslemi, zaman: olay.gidisZamani,
   });
   if (gidisLotlari.length === 0) {
+    if (!(await sorgular.etiketsizGidisTasimasiVar(db, olay.uretimEmriId, yolda))) return;
     const firmada = await sorgular.konumlardakiKart(db, yari?.malzemeId ?? b.malzemeId, [yolda, fason]);
     if (binde(firmada) > 0n) throw cakisma(FASON_TERS_LOT_YOK);
     return;
   }
+  const kalanLotlar = gidisLotKalanlari(gidisLotlari);
+  const miktar = gidisGeriMiktari({
+    tasinan: kalanLotlar.reduce((t, l) => t + l.kalan, 0n), oncekiKayit: adedinMiktari(olay.net + olay.adet), yeniKayit: adedinMiktari(olay.net), duzeltilen: adedinMiktari(olay.adet),
+  });
+  if (miktar <= 0n) return;
   const hedef = await gidisHedefi(db, olay);
   const aciklama = `${sorgular.FASON_GIDIS_DUZELTMESI} · emir ${b.emirNo} · gidis ${String(olay.gidisHareketId)}`;
   const tasi = async (l: Pick<sorgular.GidisLotu, 'malzemeId' | 'partiId' | 'statuId' | 'kaliteDurumu'>, kaynak: number, m: bigint, onayliEksi: boolean): Promise<void> => {
@@ -758,7 +765,7 @@ export async function fasonGidisiDuzeltildiYansit(db: Db, olay: FasonGidisiDuzel
   await korumali(async () => {
     let kalan = miktar;
     const eksikler: { l: sorgular.GidisLotu; m: bigint; mevcut: bigint }[] = [];
-    for (const l of gidisLotKalanlari(gidisLotlari)) {
+    for (const l of kalanLotlar) {
       const anahtar = { malzemeId: l.malzemeId, partiId: l.partiId, statuId: l.statuId, kaliteDurumu: l.kaliteDurumu };
       let lotKalan = l.kalan < kalan ? l.kalan : kalan;
       if (lotKalan <= 0n) continue;
