@@ -10,6 +10,7 @@ import type { FirmaAramaCevabi, SerbestBirakCevabi, TumIsSatiri, TumIslerCevabi 
 import { bugun } from './bicim.ts';
 import { GIDIS_CIKMADI } from './tum-isler.ts';
 import { TumIsler } from './TumIsler.tsx';
+import { fazlaSevkSorusu } from './test-verisi.ts';
 
 const BUGUN = bugun();
 const SEVKIYATCI: Kullanici = { id: 3, ad: 'Deneme Sevkiyatçı', islemler: ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.is-yaz', 'sevkiyat.onayla'] };
@@ -40,7 +41,7 @@ const FIRMA = { id: 9, ad: 'Örnek Firma B', kod: 'DENEME-F9', tur: 'musteri', f
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR, birakis: SerbestBirakCevabi = { kalemIdleri: [50] }) {
+function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR, birakis: SerbestBirakCevabi = { kalemIdleri: [50] }, fazla = false) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -51,7 +52,9 @@ function sunucuKur(kullanici: Kullanici, satirlar: TumIslerCevabi = SATIRLAR, bi
     if (istek.yol === '/sevkiyat/tum-isler/elle') return json(200, { kalemIdleri: [60, 61] });
     if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, birakis);
     if (istek.yol === '/sevkiyat/isler/6/tetikle') return json(200, SATIRLAR);
-    if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') return json(200, { is: { id: 99 }, uyarilar: ['DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.'] });
+    if (istek.yol === '/sevkiyat/bekleyenler/51/ise-cevir') {
+      return fazla && !(istek.govde as { fazlaOnayi?: unknown }).fazlaOnayi ? json(409, fazlaSevkSorusu({})) : json(200, { is: { id: 99 } });
+    }
     if (istek.yol === '/stok/depo-sevk/42/cikis') return json(200, { kalemId: 42, hareketIdler: [9], uyarilar: [] });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
@@ -306,14 +309,30 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1 });
   });
 
-  it('4370 madde 5: "Bugüne al" kalemi aşarsa sunucunun uyarısı bildirime girer; iş yine alınır', async () => {
-    sunucuKur(SEVKIYATCI, HAVUZ);
+  it('4819: "Bugüne al" siparişi aşarsa önce sorulur; vazgeçilince iş alınmaz ve hata yazmaz, onaylanınca görülen fazlayla alınır', async () => {
+    const istekler = sunucuKur(SEVKIYATCI, HAVUZ, undefined, true);
     ac();
     fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
-    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
-    fireEvent.click(within(satirOf(tablo, 'DENEME-UE-51')).getByRole('button', { name: 'Bugüne al' }));
-    expect(await screen.findByText('DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.')).toBeTruthy();
-    expect(screen.getByText(/bugünün sevk planına alındı/)).toBeTruthy();
+    const al = async () => fireEvent.click(within(satirOf(await screen.findByRole('table', { name: 'Sevkiyattaki işler' }), 'DENEME-UE-51')).getByRole('button', { name: 'Bugüne al' }));
+    await al();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(yazmalar(istekler)).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/sevk planına alındı|onay ister|Güne alınamadı/);
+    await al();
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Siparişten fazla sevk' })).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/bugünün sevk planına alındı/)).toBeTruthy();
+    expect(yazmalar(istekler).map((i) => (i.govde as { fazlaOnayi?: unknown }).fazlaOnayi)).toEqual([undefined, undefined, [{ satirId: 31, takvimId: null, fazla: 3 }]]);
+  });
+
+  it('4819: onaylanan fazla ayrıntının İz bölümünde adet, onaylayan ve zamanla görünür', async () => {
+    sunucuKur(SEVKIYATCI, { satirlar: [{ ...HAVUZ.satirlar[0]!, fazlaOnaylari: [{ fazla: '3.0000', siparisAdedi: '10.0000', kisiAd: 'Deneme Onaylayan', zaman: '2026-12-23T07:05:00Z' }] }] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    fireEvent.click(within(await screen.findByRole('table', { name: 'Sevkiyattaki işler' })).getByText('DENEME-UE-51'));
+    const p = await screen.findByRole('dialog');
+    const deger = within(p).getByText('Fazla sevk onayı').nextElementSibling;
+    expect(deger?.textContent).toBe('3 adet · Deneme Onaylayan · 23.12.2026 10:05sipariş 10');
   });
 
   it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Bizim araç / Firma getirir; eski adlar (Alınacak, Sevk edilecek, Sevk yok, Giden, Gelen) yok', async () => {

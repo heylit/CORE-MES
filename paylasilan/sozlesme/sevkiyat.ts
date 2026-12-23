@@ -123,6 +123,22 @@ export type IsBelgeNoGovdesi = z.infer<typeof isBelgeNoGovdesi>;
 const sevkUyarilari = z.array(z.string()).optional();
 export const isCevabi = z.object({ is: isSemasi, uyarilar: sevkUyarilari });
 
+// ---------- siparişten fazla sevk (4819) ----------
+// Satış kaleminin (takvimlide teslim satırının) adedini aşan sevk yazılmadan önce sorulur: 409 ONAY_GEREKLI, ayrıntı `fazlaSevkAyrintisi`.
+// takvimId null: kalemin tamamı. simdiki: komutun kalemleri; onceki: işe girmiş, firmanın almış ya da almayı bekleyen öteki kalemler.
+// satirdaSayilan: fazlanın teslim satırlarında gösterilen, burada yinelenmeyen kısmı (fazla = onceki + simdiki - siparis - satirdaSayilan).
+export const fazlaSevkSatiri = z.object({
+  satirId: z.number().int(), takvimId: z.number().int().nullable(), siparisNo: z.string(), kalemSira: z.number().int(),
+  teslimSira: z.number().int().nullable(), teslimSayisi: z.number().int(), birim: z.string().nullable(),
+  siparis: z.number(), onceki: z.number(), simdiki: z.number(), satirdaSayilan: z.number(), fazla: z.number(),
+});
+export const fazlaSevkAyrintisi = z.object({ fazlaSevk: z.array(fazlaSevkSatiri).min(1) });
+// Onay görülen fazlaya bağlıdır: sunucu yazarken yeniden hesaplar, fazla büyüdüyse yeniden sorar.
+export const fazlaSevkOnayi = z.array(z.object({
+  satirId: z.number().int().positive(), takvimId: z.number().int().positive().nullable(), fazla: z.number().positive().max(1e12),
+}).strict()).max(400).optional();
+export const iseCevirGovdesi = isGovdesi.extend({ fazlaOnayi: fazlaSevkOnayi });
+
 // ---------- bekleme listesi (kart #1310) ----------
 // Serbest bırakılmış, araçla taşınacak kalem işe çevrilene kadar burada durur: biten ürün, fason gidişi ve dönüşü, alım, elle iş (960);
 // tarih, nokta ve yükü planlayıcı verir. Yön işin türünü belirler: gidiş teslimat, geliş alım.
@@ -198,6 +214,8 @@ export const tumIsSatiri = z.object({
   sonYazan: z.object({ zaman: zamanSemasi, kisiAd: z.string().nullable(), yer: SON_YAZAN_YERI }).nullable(),
   // Gidişin dönüşü ya da dönüşün gidişi (fason ve dönüşlü elle iş).
   bagliAnahtar: z.string().nullable(),
+  // 4819: bu kalem yazılırken onaylanmış siparişten fazla sevkler, eskiden yeniye; yoksa alan gelmez.
+  fazlaOnaylari: z.array(z.object({ fazla: ondalikMetinSemasi, siparisAdedi: ondalikMetinSemasi, kisiAd: z.string().nullable(), zaman: zamanSemasi })).optional(),
 });
 export const tumIslerCevabi = z.object({ satirlar: z.array(tumIsSatiri) });
 
@@ -214,8 +232,8 @@ export const serbestBirakCevabi = z.object({ kalemIdleri: z.array(z.number().int
 export const planaAlGovdesi = z.object({
   anahtarlar: z.array(anahtar).min(1).max(200), tarih,
   erkenGerekce: z.string().trim().min(10, 'Erken çıkış gerekçesi en az 10 karakterdir.').max(400).nullable().prefault(null),
+  fazlaOnayi: fazlaSevkOnayi,
 });
-// 4370: işe giren kalem satış kaleminin (takvim satırının) kalanını aşarsa uyarılar; kayıt durmaz.
 export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()), uyarilar: z.array(z.string()).optional() });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
 export const elleKalemGovdesi = z.object({
@@ -385,6 +403,9 @@ export type AraclarCevabi = z.output<typeof araclarCevabi>;
 export type AracCevabi = z.output<typeof aracCevabi>;
 export type Is = z.output<typeof isSemasi>;
 export type IsGovdesi = z.input<typeof isGovdesi>;
+export type IseCevirGovdesi = z.input<typeof iseCevirGovdesi>;
+export type FazlaSevkSatiri = z.output<typeof fazlaSevkSatiri>;
+export type FazlaSevkOnayi = NonNullable<z.input<typeof fazlaSevkOnayi>>;
 export type IsGuncelleGovdesi = z.input<typeof isGuncelleGovdesi>;
 export type IsCevabi = z.output<typeof isCevabi>;
 export type Bekleyen = z.output<typeof bekleyenSemasi>;

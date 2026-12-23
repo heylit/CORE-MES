@@ -8,6 +8,7 @@ import type { HaftaCevabi, HaftaOgesi, Is, PlanaAlCevabi } from '#paylasilan/soz
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { gunKaydir } from './bicim.ts';
 import { HaftaPanosu, haftaAdi, haftaBasi } from './HaftaPanosu.tsx';
+import { fazlaSevkSorusu } from './test-verisi.ts';
 import { kisaTarih } from './tum-isler.ts';
 
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
@@ -29,7 +30,7 @@ const IS = (id: number, tarih: string): Is => ({
   alisEnErken: null, alisEnGec: null, birakisEnErken: '09:00', birakisEnGec: null, belgeNo: 'ORN-IRS-1', aciklama: 'ORN açıklama', sabitAracId: null,
   istenenTarih: tarih, durum: 'havuzda', yapilamadiSayisi: 0, sonNot: null, surum: 3,
 });
-function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { islemler?: Kullanici['islemler']; planaAl?: PlanaAlCevabi; tasindigiGun?: (hedef: string) => string } = {}) {
+function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { islemler?: Kullanici['islemler']; planaAl?: PlanaAlCevabi; fazla?: boolean; tasindigiGun?: (hedef: string) => string } = {}) {
   const istenen: string[] = [];
   const yazilan: unknown[] = [];
   const kullanici: Kullanici = { id: 5, ad: 'Deneme Sevkiyatçı', islemler: ayar.islemler ?? ['sayfa.sevkiyat', 'sevkiyat.oku'] };
@@ -37,7 +38,9 @@ function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { isl
     const u = new URL(adres, 'http://x');
     if (u.pathname === '/api/oturum') return json({ kullanici } satisfies OturumCevabi);
     if (u.pathname === '/api/sevkiyat/tum-isler/plana-al' && istek?.method === 'POST') {
-      yazilan.push(JSON.parse(String(istek.body)));
+      const g = JSON.parse(String(istek.body)) as { fazlaOnayi?: unknown };
+      yazilan.push(g);
+      if (ayar.fazla && !g.fazlaOnayi) return json(fazlaSevkSorusu({}, { satirId: 32, siparisNo: 'ORN-SIP-2', fazla: 1 }), 409);
       return json(ayar.planaAl ?? { isIdleri: [1], noktasiz: [] });
     }
     const plan = /^\/api\/sevkiyat\/planlar\/(.+)$/.exec(u.pathname);
@@ -179,16 +182,26 @@ describe('HaftaPanosu', () => {
     expect(await screen.findByText(/sevk noktası yok/)).toBeTruthy();
   });
 
-  it('4370: kalemi aşan sevk uyarısı görünür, kalem güne alınmış olur', async () => {
-    sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200,
-      { islemler: ISLEMLER, planaAl: { isIdleri: [5], noktasiz: [], uyarilar: ['ORN-SIP-1 kalem 1: 200 adet fazla sevk ediliyor.'] } });
+  it('4819: siparişi aşan kalemler tek pencerede sorulur; vazgeçilince seçim durur ve hiçbiri alınmaz, onaylanınca hepsi tek komutla gider', async () => {
+    const istenen = sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200, { islemler: ISLEMLER, fazla: true });
     ac();
     const serit = await screen.findByRole('group', { name: 'Plana alınacak' });
     fireEvent.click(await within(serit).findByRole('checkbox', { name: 'ORN-S1 seç' }));
-    fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
-    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
-    expect(await screen.findByText('ORN-SIP-1 kalem 1: 200 adet fazla sevk ediliyor.')).toBeTruthy();
-    expect(screen.getByText(/1 kalem .* gününe alındı/)).toBeTruthy();
+    const guneAl = async () => {
+      fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
+      fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
+      return screen.findByRole('dialog', { name: 'Siparişten fazla sevk' });
+    };
+    const p = await guneAl();
+    expect(within(p).getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(istenen.yazilan).toHaveLength(1);
+    expect((within(serit).getByRole('checkbox', { name: 'ORN-S1 seç' }) as HTMLInputElement).checked).toBe(true);
+    expect(document.body.textContent).not.toMatch(/gününe alındı|onay ister|Plana alınamadı/);
+    fireEvent.click(within(await guneAl()).getByRole('button', { name: 'Yine de sevk et' }));
+    expect(await screen.findByText(/1 kalem .* gününe alındı/)).toBeTruthy();
+    expect(istenen.yazilan.at(-1)).toMatchObject({ fazlaOnayi: [{ satirId: 31, takvimId: null, fazla: 3 }, { satirId: 32, takvimId: null, fazla: 1 }] });
   });
 
   it('Taşı: havuzdaki iş menüden başka güne; gövde işin alanları, yeni gün ve sürüm; araçtaki ve onaylı gündeki işte menü yok', async () => {

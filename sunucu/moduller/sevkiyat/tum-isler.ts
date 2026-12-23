@@ -112,7 +112,8 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
   const hazir = await hazirliklar(db, kalemler);
   const donus = new Map((await sorgu.donusleri(db, kalemler.map((k) => k.id))).map((d) => [d.gidisId, d.id]));
   const adimlar = new Map((fasonlar ?? (kalemler.some((k) => k.isEmriId !== null) ? await fasonIsEmirleri(db) : [])).map((f) => [f.isEmriId, f]));
-  const kisiIdleri = kalemler.flatMap((k) => [k.sonYazanKisiId, k.erkenKisiId, k.depoKisiId]);
+  const fazlaOnaylari = await sorgu.kalemlerinFazlaOnaylari(db, kalemler.map((k) => k.id));
+  const kisiIdleri = [...kalemler.flatMap((k) => [k.sonYazanKisiId, k.erkenKisiId, k.depoKisiId]), ...fazlaOnaylari.map((o) => o.kisiId)];
   const kisiler = await kisiAdlari(db, varolan(kisiIdleri));
   const ad = (id: number | null) => (id === null ? null : kisiler.get(id) ?? null);
   const satislar = await siparisSatiriOzetleri(db, varolan(kalemler.map((k) => k.satisSiparisSatiriId)));
@@ -123,6 +124,7 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
     const adim = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
     const siparis = k.kaynak === 'urun' && k.uretimEmriId !== null ? urunSiparisi.get(k.uretimEmriId) : undefined;
     const bagli = k.gidisBekleyenId ?? donus.get(k.id) ?? null;
+    const onaylar = fazlaOnaylari.filter((o) => o.bekleyenId === k.id).map((o) => ({ fazla: o.fazla, siparisAdedi: o.siparisAdedi, kisiAd: ad(o.kisiId), zaman: o.zaman }));
     return bosSatir({
       anahtar: `kalem:${String(k.id)}`, kalemId: k.id, kaynak: k.kaynak, yon: k.yon, asama: asamaOf(k, h),
       istenenTarih: k.istenenTarih, uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, opNo: adim?.opNo ?? null, adim: adim?.adim ?? null,
@@ -133,7 +135,7 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
       depo: k.depoZamani === null && k.kabulAdet === null ? null : { zaman: k.depoZamani, kisiAd: ad(k.depoKisiId), kabulAdet: k.kabulAdet },
       erken: k.erkenZamani === null || k.erkenGerekce === null ? null : { zaman: k.erkenZamani, kisiAd: ad(k.erkenKisiId), gerekce: k.erkenGerekce },
       sonYazan: k.sonYazanYer === null || k.sonYazanZamani === null ? null : { zaman: k.sonYazanZamani, kisiAd: ad(k.sonYazanKisiId), yer: k.sonYazanYer },
-      bagliAnahtar: bagli === null ? null : `kalem:${String(bagli)}`,
+      bagliAnahtar: bagli === null ? null : `kalem:${String(bagli)}`, ...(onaylar.length > 0 ? { fazlaOnaylari: onaylar } : {}),
     });
   });
   return adlandir(db, satirlar);

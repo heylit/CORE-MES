@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  sevkKalanlari, sevkFazlalari, fazlaSevkUyarisi,
+  sevkKalanlari, sevkFazlalari, artanFazlalar, fazlaOnayliMi, fazlaSevkIletisi,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, isIptalIhlali, kalanSevk, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
@@ -391,5 +391,38 @@ test('4370 madde 5: sevkFazlalari satır adedini ve kalem miktarını aşanı ve
   assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 1, adet: 4 }, { takvimId: null, adet: 7 }])), [[null, null, 2]], 'bağsız kalem kalemle ölçülür');
   assert.deepEqual(ozet(sevkFazlalari(kalem, [{ takvimId: 99, adet: 10 }])), [[null, null, 1]], 'silinmiş satıra bağlı kalem bağsız sayılır');
   assert.deepEqual(ozet(sevkFazlalari({ miktar: '1', takvim: [] }, [{ takvimId: null, adet: 1.0005 }])), [[null, null, 0.0005]]);
-  assert.equal(fazlaSevkUyarisi('ORN-1 kalem 2', 0.5), 'ORN-1 kalem 2: 0,5 adet fazla sevk ediliyor.');
+});
+
+test('4819: artanFazlalar yalnız bu komutun artırdığı fazlayı verir; önceki, şimdiki ve satırda sayılan pay ayrı', () => {
+  const ozet = (l: ReturnType<typeof artanFazlalar>) => l.map((f) => [f.takvimId, f.siparis, f.onceki, f.simdiki, f.fazla, f.satirdaSayilan]);
+  const takvimsiz = { miktar: '10', takvim: [] };
+  const k = (id: number, adet: number, takvimId: number | null = null) => ({ id, adet, takvimId });
+  assert.deepEqual(artanFazlalar(takvimsiz, [k(1, 6), k(2, 6)], new Set([2])),
+    [{ takvimId: null, sira: null, fazla: 2, siparis: 10, onceki: 6, simdiki: 6, satirdaSayilan: 0, sayilanlar: [1, 2], simdikiler: [2] }]);
+  assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 6), k(2, 4)], new Set([2]))), [], 'tam sipariş');
+  assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 12), k(2, 1)], new Set([2]))), [[null, 10, 12, 1, 3, 0]], 'eski fazlanın üstüne gelen');
+  assert.deepEqual(ozet(artanFazlalar(takvimsiz, [k(1, 5.0001), k(2, 5)], new Set([2]))), [[null, 10, 5.0001, 5, 0.0001, 0]], 'dört basamak');
+  const takvimli = { miktar: '9', takvim: [{ id: 1, sira: 1, adet: '4' }, { id: 2, sira: 2, adet: '5' }] };
+  assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 5, 2)], new Set([2]))), [], 'ilk teslimin eski fazlası ikinci teslimde sorulmaz');
+  assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 4, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0]], 'kalem aşımı satırınkinden büyük değilse bir kez');
+  assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 5, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0]], 'toplam 11: ikisi satırda sayıldı');
+  assert.deepEqual(ozet(artanFazlalar(takvimli, [k(1, 6, 1), k(2, 6, null)], new Set([1, 2]))), [[1, 4, 0, 6, 2, 0], [null, 9, 0, 12, 1, 2]]);
+});
+
+test('4819: onay, görülen fazla ve sayılan kalemler için geçerlidir; büyüyen fazla, yeni kalem ve değişen sipariş adedi kapsam dışı', () => {
+  const onay = { takvimId: 5, siparisAdedi: '10.0000', fazla: '2.0000', kapsanan: [1, 2] };
+  const f = { takvimId: 5, siparis: 10, fazla: 2, simdikiler: [2] };
+  assert.equal(fazlaOnayliMi(f, [onay]), true);
+  assert.equal(fazlaOnayliMi({ ...f, fazla: 1 }, [onay]), true, 'küçülen fazla');
+  assert.equal(fazlaOnayliMi({ ...f, fazla: 2.0001 }, [onay]), false, 'büyüyen fazla');
+  assert.equal(fazlaOnayliMi({ ...f, simdikiler: [2, 3] }, [onay]), false, 'onayda sayılmamış kalem');
+  assert.equal(fazlaOnayliMi({ ...f, siparis: 12 }, [onay]), false, 'sipariş adedi değişti');
+  assert.equal(fazlaOnayliMi({ ...f, takvimId: null }, [onay]), false, 'başka teslim satırı');
+  assert.equal(fazlaOnayliMi(f, []), false);
+});
+
+test('4819: ret iletisi sipariş, kalem, teslim ve fazlayı malzeme birimiyle yazar', () => {
+  const f = { siparisNo: 'ORN-1', kalemSira: 2, teslimSira: 2, teslimSayisi: 3, birim: 'kg', siparis: 1000, fazla: 0.5 };
+  assert.equal(fazlaSevkIletisi([f, { ...f, siparisNo: 'ORN-2', teslimSira: null, birim: null, fazla: 1200 }]),
+    'Siparişten fazla sevk onay ister. ORN-1 kalem 2 teslim 2/3: sipariş 1.000, fazla 0,5 kg; ORN-2 kalem 2: sipariş 1.000, fazla 1.200 adet.');
 });

@@ -683,8 +683,8 @@ export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tam
 }
 export const gunPlaniDurumu = (p: { var: boolean; onayli: boolean }): HaftaPlani => (!p.var ? 'yok' : p.onayli ? 'onayli' : 'taslak');
 
-// 4370 madde 5 (kullanıcı kararı 10.12): sevk kalemi takvim satırının (takvimsizde kalemin) kalanını aşarsa uyarılır, kayıt durmaz.
-// isteki: kaleme bağlı, iptal edilmemiş işteki sevk kalemleri (işe yeni giren dahil); takvimId sipariş kaleminin satırı ya da ürün kaleminde emrin
+// 4819: sevk kalemi takvim satırının (takvimsizde kalemin) kalanını aşarsa yazılmadan önce sorulur (fazla-sevk.ts).
+// isteki: kaleme bağlı sayılan sevk kalemleri (yazılan dahil); takvimId sipariş kaleminin satırı ya da ürün kaleminde emrin
 // satırı. Satıra bağlı kalemler satırın adedini, bütün kalemler kalemin miktarını aşamaz; satır fazlası kalem fazlasından düşülür (iki kez
 // sayılmaz). Silinmiş satıra bağlı kalem bağsız sayılır.
 export interface SevkFazlasi { takvimId: number | null; sira: number | null; fazla: number }
@@ -702,8 +702,39 @@ export function sevkFazlalari(
   if (kalemFazlasi > 0) sonuc.push({ takvimId: null, sira: null, fazla: kalemFazlasi });
   return sonuc;
 }
-export const fazlaSevkUyarisi = (etiket: string, fazla: number): string =>
-  `${etiket}: ${String(fazla).replace('.', ',')} adet fazla sevk ediliyor.`;
+
+// 4819: komutun kalemleri (simdiki) yüzünden artan fazlalar. Komuttan önce de var olan fazla (eski ya da onaylı) ilgisiz sevkte sorulmaz.
+export interface SayilanSevk { id: number; takvimId: number | null; adet: number }
+export interface ArtanFazla extends SevkFazlasi { siparis: number; onceki: number; simdiki: number; satirdaSayilan: number; sayilanlar: number[]; simdikiler: number[] }
+export function artanFazlalar(
+  kalem: { miktar: string; takvim: readonly { id: number; sira: number; adet: string }[] }, isteki: readonly SayilanSevk[], simdiki: ReadonlySet<number>,
+): ArtanFazla[] {
+  const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;
+  const toplam = (l: readonly SayilanSevk[]): number => yuvarla(l.reduce((t, k) => t + k.adet, 0));
+  const once = sevkFazlalari(kalem, isteki.filter((k) => !simdiki.has(k.id)));
+  const sonra = sevkFazlalari(kalem, isteki);
+  const satirFazlasi = yuvarla(sonra.reduce((t, f) => t + (f.takvimId === null ? 0 : f.fazla), 0));
+  return sonra.filter((f) => f.fazla > (once.find((o) => o.takvimId === f.takvimId)?.fazla ?? 0)).map((f) => {
+    const ilgili = f.takvimId === null ? isteki : isteki.filter((k) => k.takvimId === f.takvimId);
+    const yeni = ilgili.filter((k) => simdiki.has(k.id));
+    return {
+      ...f, siparis: Number(f.takvimId === null ? kalem.miktar : kalem.takvim.find((t) => t.id === f.takvimId)!.adet),
+      onceki: toplam(ilgili.filter((k) => !simdiki.has(k.id))), simdiki: toplam(yeni), satirdaSayilan: f.takvimId === null ? satirFazlasi : 0,
+      sayilanlar: ilgili.map((k) => k.id), simdikiler: yeni.map((k) => k.id),
+    };
+  });
+}
+// Fazla, görüldüğü anda sayılan kalemler için onaylıdır: aynı kalemlerin sonraki adımı (depo çıkışı) yeniden sorulmaz. Kapsamda olmayan
+// kalem, büyüyen fazla ya da değişen sipariş adedi yeniden sorulur.
+export interface FazlaOnayi { takvimId: number | null; siparisAdedi: string; fazla: string; kapsanan: readonly number[] }
+export const fazlaOnayliMi = (f: Pick<ArtanFazla, 'takvimId' | 'siparis' | 'fazla' | 'simdikiler'>, onaylar: readonly FazlaOnayi[]): boolean =>
+  onaylar.some((o) => o.takvimId === f.takvimId && Number(o.siparisAdedi) === f.siparis && Number(o.fazla) >= f.fazla && f.simdikiler.every((id) => o.kapsanan.includes(id)));
+
+const fazlaMetni = (x: number): string => x.toLocaleString('tr-TR', { maximumFractionDigits: 4 });
+// Onay penceresini bilmeyen istemci de nedeni okur.
+export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: number; teslimSira: number | null; teslimSayisi: number; birim: string | null; siparis: number; fazla: number }[]): string =>
+  `Siparişten fazla sevk onay ister. ${l.map((f) => `${f.siparisNo} kalem ${String(f.kalemSira)}${f.teslimSira === null ? '' : ` teslim ${String(f.teslimSira)}/${String(f.teslimSayisi)}`}: `
+    + `sipariş ${fazlaMetni(f.siparis)}, fazla ${fazlaMetni(f.fazla)} ${f.birim ?? 'adet'}`).join('; ')}.`;
 
 // 4323 D4a: emirsiz satış kaleminin sevke kalanı. Takvimsiz kalemde tek aday (kalem miktarı - açık sevk kalemleri). Takvimli kalemde aday
 // satır başınadır: satıra bağlı açık kalemler o satırdan, satırsız (göç öncesi ya da satırı silinmiş) kalemler en erken satırlardan düşülür.
