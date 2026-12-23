@@ -92,13 +92,16 @@ export interface SiparisSuzgeci {
   arsiv: boolean | null;
   // 3854: null süzmez; verilirse yalnız bu kartı kaleminde taşıyanlar.
   malzemeNo: number | null;
+  // 4827: null süzmez; verilirse yalnız bu siparişler.
+  yalniz: readonly number[] | null;
 }
 
 const KOSUL = `WHERE ($1::int[] IS NULL OR s.id = ANY($1::int[]))
                  AND ($2::text IS NULL OR s.durum = $2) AND ($3::int IS NULL OR s.firma_id = $3) AND NOT (s.id = ANY($4::int[]))
                  AND ($5::boolean IS NULL OR (s.arsiv_an IS NOT NULL) = $5)
-                 AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))`;
-const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.eslesen === null ? null : [...s.eslesen], s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo];
+                 AND ($6::int IS NULL OR EXISTS (SELECT 1 FROM siparisler_siparis_satiri k WHERE k.siparis_id = s.id AND k.malzeme_no = $6))
+                 AND ($7::int[] IS NULL OR s.id = ANY($7::int[]))`;
+const kosulParametreleri = (s: SiparisSuzgeci): unknown[] => [s.eslesen === null ? null : [...s.eslesen], s.durum, s.firmaId, [...s.gizli], s.arsiv, s.malzemeNo, s.yalniz === null ? null : [...s.yalniz]];
 
 // 5045: liste araması. Adaylar, listede geçen firma, proje ve malzeme kimlikleridir (adları sahiplerinden okunur); sonra adı uyan
 // kimlikler ile bu modülün kendi alanları (numaralar, konu, tanım) birlikte aranır. Teklifte yalnız geçerli kalemler aranır.
@@ -153,12 +156,12 @@ const BIRLESIK = `WITH b AS (
   SELECT s.id::bigint AS anahtar, s.no, s.siparis_tarihi, s.termin, s.durum, s.firma_id, NULL::text AS firma, s.firma_kodu, NULL::numeric AS tutar, s.para_birimi,
          ${LOGODAN('siparis', 's')} AS logodan, s.musteri_siparis_no, s.proje_id, s.odeme_kosulu, s.aciklama
     FROM siparisler_siparis s ${KOSUL}
-     AND $7::boolean AND ($8::int[] IS NULL OR s.id = ANY($8::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
-     AND ($10::boolean IS NULL OR ${LOGODAN('siparis', 's')} = $10)
+     AND $8::boolean AND ($9::int[] IS NULL OR s.id = ANY($9::int[]) OR (${LOGODAN_FIYATSIZ}) OR (s.termin IS NULL AND s.durum IN ('taslak', 'onayli')))
+     AND ($11::boolean IS NULL OR ${LOGODAN('siparis', 's')} = $11)
   UNION ALL
   SELECT -x."logoKayitNo", x.no, x.tarih, x.termin, x.hal, x."firmaId", x.firma, NULL, x.tutar, x."paraBirimi",
          true, x."musteriSiparisNo", NULL, NULL, NULL
-    FROM jsonb_to_recordset($9::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date, hal text, "firmaId" int, firma text, tutar numeric, "paraBirimi" text, "musteriSiparisNo" text)
+    FROM jsonb_to_recordset($10::jsonb) AS x("logoKayitNo" bigint, no text, tarih date, termin date, hal text, "firmaId" int, firma text, tutar numeric, "paraBirimi" text, "musteriSiparisNo" text)
 )`;
 const BIRLESIK_SIRALAMA: SiralamaTanimi<SiparisSiralamasi> = {
   sutunlar: {
@@ -186,8 +189,8 @@ export async function birlesikSay(db: Db, k: BirlesikKaynak): Promise<number> {
 export interface BirlesikSiralamaBaglami { firmalar: ReadonlyMap<number, string>; projeSirasi: readonly number[]; kullanici: Kullanici }
 export async function birlesikAnahtarlar(db: Db, k: BirlesikKaynak, siralama: SiralamaIstegi<SiparisSiralamasi>, s: BirlesikSiralamaBaglami, dilim: Dilim): Promise<number[]> {
   return (await db.sorgu<{ anahtar: number }>(
-    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($13::int[], $14::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 15, 'b.proje_id')}
-      ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama, s.kullanici)} LIMIT $11 OFFSET $12`,
+    `${BIRLESIK} SELECT b.anahtar::float8 AS anahtar FROM b LEFT JOIN unnest($14::int[], $15::text[]) AS f(id, ad) ON f.id = b.firma_id ${adSirasiBirlesimi('proje_sirasi', 16, 'b.proje_id')}
+      ORDER BY ${siralamaSql(BIRLESIK_SIRALAMA, siralama, s.kullanici)} LIMIT $12 OFFSET $13`,
     [...birlesikParametreleri(k), dilim.sinir, dilim.atla, [...s.firmalar.keys()], [...s.firmalar.values()], [...s.projeSirasi]],
   )).map((r) => r.anahtar);
 }
@@ -209,7 +212,7 @@ export interface SiralamaBaglami { firmaSirasi: readonly number[]; projeSirasi?:
 
 export function siparisSatirlari(db: Db, s: SiparisSuzgeci, siralama: SiralamaIstegi<SiparisSiralamasi>, b: SiralamaBaglami, dilim: Dilim): Promise<SiparisSatiri[]> {
   return db.sorgu<SiparisSatiri>(
-    `${SECIM} ${adSirasiBirlesimi('firma_sirasi', 9, 's.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 10, 's.proje_id')} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama, b.kullanici)} LIMIT $7 OFFSET $8`,
+    `${SECIM} ${adSirasiBirlesimi('firma_sirasi', 10, 's.firma_id')} ${adSirasiBirlesimi('proje_sirasi', 11, 's.proje_id')} ${KOSUL} ORDER BY ${siralamaSql(SIRALAMA, siralama, b.kullanici)} LIMIT $8 OFFSET $9`,
     [...kosulParametreleri(s), dilim.sinir, dilim.atla, [...b.firmaSirasi], [...b.projeSirasi ?? []]],
   );
 }

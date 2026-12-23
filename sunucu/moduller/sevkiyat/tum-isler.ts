@@ -21,6 +21,7 @@ import {
 import { fazlaSevkDenetle, kalemlerinSatisSatirlari } from './fazla-sevk.ts';
 import { ANA_KALEMI_ACIK, CIKAN_ADET_GEREKLI, FASON_GIDISI_ACIK, gidisYeri, UST_KAYIT_KALEMI, UST_KAYIT_PARTISIZ, ustKayitBirakildi } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
+import { satisFazlalari } from './fazla.ts';
 import { urunKalemiSiparisleri } from './urun-musterisi.ts';
 import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
 
@@ -143,6 +144,8 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
   const ad = (id: number | null) => (id === null ? null : kisiler.get(id) ?? null);
   const satislar = await siparisSatiriOzetleri(db, varolan(kalemler.map((k) => k.satisSiparisSatiriId)));
   const urunSiparisi = await urunKalemiSiparisleri(db, kalemler);
+  const satisSatiri = (k: KalemSatiri): number | null => (k.kaynak === 'urun' && k.uretimEmriId !== null ? urunSiparisi.get(k.uretimEmriId)?.satirId ?? null : k.satisSiparisSatiriId);
+  const fazlalar = await satisFazlalari(db, varolan(kalemler.map(satisSatiri)));
   const dagitim = await dagitimDurumu(db, varolan(kalemler.filter((k) => k.kaynak === 'urun').map((k) => k.uretimEmriId)));
   const satirlar = kalemler.map((k): TumIsSatiri => {
     const h = hazir.get(k.id)!;
@@ -150,7 +153,11 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
     const adim = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
     const siparis = k.kaynak === 'urun' && k.uretimEmriId !== null ? urunSiparisi.get(k.uretimEmriId) : undefined;
     const bagli = k.gidisBekleyenId ?? donus.get(k.id) ?? null;
-    const onaylar = fazlaOnaylari.filter((o) => o.bekleyenId === k.id).map((o) => ({ fazla: o.fazla, siparisAdedi: o.siparisAdedi, kisiAd: ad(o.kisiId), zaman: o.zaman }));
+    const onaylar = fazlaOnaylari.filter((o) => o.bekleyenId === k.id).map((o) => ({ fazla: o.fazla, siparisAdedi: o.siparisAdedi, kisiAd: ad(o.kisiId), zaman: o.zaman, aciklama: o.aciklama }));
+    const satirId = satisSatiri(k);
+    // Yalnız fazlaya sayılan kalemde: sevke alınmamış kalemin rozeti yapılmamış bir hatayı söylerdi.
+    const fazla = satirId === null ? undefined : fazlalar.get(satirId);
+    const sayilir = fazla?.sayilan.some((x) => x.id === k.id) === true;
     return bosSatir({
       anahtar: `kalem:${String(k.id)}`, kalemId: k.id, kaynak: k.kaynak, yon: k.yon, asama,
       istenenTarih: k.istenenTarih, uretimEmriId: k.uretimEmriId, isEmriId: k.isEmriId, opNo: adim?.opNo ?? null, adim: adim?.adim ?? null,
@@ -162,6 +169,7 @@ async function kalemSatirlari(db: Db, kalemler: readonly KalemSatiri[], fasonlar
       erken: k.erkenZamani === null || k.erkenGerekce === null ? null : { zaman: k.erkenZamani, kisiAd: ad(k.erkenKisiId), gerekce: k.erkenGerekce },
       sonYazan: k.sonYazanYer === null || k.sonYazanZamani === null ? null : { zaman: k.sonYazanZamani, kisiAd: ad(k.sonYazanKisiId), yer: k.sonYazanYer },
       bagliAnahtar: bagli === null ? null : `kalem:${String(bagli)}`, ...(onaylar.length > 0 ? { fazlaOnaylari: onaylar } : {}),
+      ...(sayilir ? { fazla: fazla!.ozet, satisSatirId: satirId } : {}),
     });
   });
   return adlandir(db, satirlar);

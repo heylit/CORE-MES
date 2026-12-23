@@ -18,7 +18,7 @@ import { LogodakiSatirBilgisi } from './LogodakiSatir.tsx';
 import { SiparisCrmUyarisi, SiparisLogoRozeti } from './MusteriCrm.tsx';
 import { SiparisCarpani } from './SiparisCarpani.tsx';
 import { SiparisProjeleri } from './SiparisProjeleri.tsx';
-import { AkisTablosu, AsamaRozeti, adimlar, useSiparisAkisi } from './SiparisAkisi.tsx';
+import { AkisTablosu, AsamaRozeti, KalemFazlasi, SiparisFazlasi, adimlar, useSiparisAkisi, type FazlaKalem } from './SiparisAkisi.tsx';
 import { SiparisSurumleri, useSiparisSurumleri } from './SiparisSurumleri.tsx';
 import { SiparisFormuPenceresi } from './SiparisFormuPenceresi.tsx';
 import { SiparisTerminOnerileri } from './SiparisTerminOnerileri.tsx';
@@ -265,7 +265,11 @@ export function SiparisAyrinti() {
     },
     { anahtar: 'kalan', baslik: 'Kalan', hizala: 'sag', kirilmaz: true, hucre: (m) => { const k = sevki(m); return k === null ? null : birimli(Math.max(0, Number(m.miktar) - k.sevkEdilen), m); } },
   ];
-  const kalemSutunlari = sutunlar.flatMap((k) => (k.anahtar === 'miktar' ? [k, ...sevkSutunlari] : [k]));
+  // 4827: siparişten fazla sevke alınan kalemler. Rozet kalem adının altındadır: ayrı sütun tabloyu masaüstünde kart kipine düşürür.
+  const fazlalar = s.satirlar.flatMap((m): FazlaKalem[] => { const f = akisKalemi.get(m.id)?.fazla; return f == null ? [] : [{ satirId: m.id, ad: m.malzemeAdi ?? `Kalem ${String(m.sira)}`, ozet: f }]; });
+  const kalemSutunlari = sutunlar.flatMap((k) => (k.anahtar === 'miktar' ? [k, ...sevkSutunlari] : k.anahtar !== 'ad' ? [k] : [{
+    ...k, hucre: (m: SiparisSatiri) => { const f = fazlalar.find((x) => x.satirId === m.id); return f === undefined ? k.hucre(m) : <span className="tc-sp-kalem-termin">{k.hucre(m)}<KalemFazlasi f={f} /></span>; },
+  }]));
   const sevkEdilenKalem = s.satirlar.filter((m) => { const k = sevki(m); return k !== null && k.sevkEdilen >= Number(m.miktar); }).length;
   const olculenKalem = s.satirlar.filter((m) => sevki(m) !== null).length;
 
@@ -302,6 +306,7 @@ export function SiparisAyrinti() {
             {s.logodanAlindi === true && <LogodanIsareti />}
             <Rozet ton={durum.ton}>{durum.etiket}</Rozet>
             {s.durum === 'onayli' && <AsamaRozeti asama={akisVeri?.asama} terminRiski={akisVeri?.terminRiski} />}
+            <SiparisFazlasi fazlalar={fazlalar} />
             {arsivde && <Rozet ton="pasif" gorunum="cizgi">Arşivde</Rozet>}
             {s.durum === 'taslak' && emreBagliVar && <Rozet ton="uyari" gorunum="cizgi">Onay geri alındı</Rozet>}
             {fiyatGorur && s.durum === 'taslak' && fiyatsizKalem > 0 && <Rozet ton="hata" gorunum="cizgi">{`${fiyatsizKalem} kalemin fiyatı yok`}</Rozet>}
