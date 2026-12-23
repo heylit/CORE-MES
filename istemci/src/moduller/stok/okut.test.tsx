@@ -272,6 +272,66 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     } finally { saat.mockRestore(); }
   });
 
+  it('4873: lotun hemen ardından okutulan yer kaybolmaz: lot sepete girer, sonra bırakma açılır', async () => {
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await okut(pencere, 'T2');
+    expect(await within(pencere).findByText(/^Buraya bırak: Torna 2/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle')).toHaveLength(1);
+    expect(within(pencere).getByRole('button', { name: '1 kalemi bırak' })).toBeTruthy();
+  });
+
+  it('4873: aradaki okutma hata alsa da sıradakiler işlenir', async () => {
+    const istekler = ciz(OPERATOR);
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (adres, secenek) => (String(adres).includes('kod=BOZUK') ? Promise.reject(new TypeError('ağ')) : asil(adres, secenek)));
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await okut(pencere, 'BOZUK');
+    await okut(pencere, 'T2');
+    expect(await within(pencere).findByText(/^Buraya bırak: Torna 2/)).toBeTruthy();
+    expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle')).toHaveLength(1);
+  });
+
+  it('4873: lot, yer ve KAYDET kartı art arda okutulunca kayıt bir kez oluşur', async () => {
+    const istekler = ciz(OPERATOR, { 'POST /stok/sepet/gonder': () => json(200, { teslimler: [{ satirId: 1, teslimNo: 'TS-000001' }], kalanlar: [] }) });
+    const pencere = await pencereAc();
+    for (const k of ['MLZ:901', 'T2', 'CMD:KAYDET']) await okut(pencere, k);
+    expect(await sonucKarti(pencere)).toMatch(/^Yolda.*Teslim edildi: Torna 2 · /);
+    expect(istekler.filter((i) => i.yol === '/stok/sepet/gonder')).toHaveLength(1);
+  });
+
+  it('4873: sepete ekleme reddedilirse sıradaki yer kalem sepetteymiş gibi bırakma açmaz', async () => {
+    const istekler = ciz(OPERATOR, { 'POST /stok/sepet/satir-ekle': () => json(422, { kod: 'DOGRULAMA', mesaj: 'Kaynakta yetmez.' }) });
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await okut(pencere, 'T2');
+    await waitFor(() => expect(istekler.some((i) => i.yol.endsWith('kod-coz?kod=T2'))).toBe(true));
+    expect((await screen.findAllByText('Kaynakta yetmez.')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(within(pencere).queryByText(/okutma sırada/)).toBeNull());
+    expect(within(pencere).queryByText(/^Buraya bırak/)).toBeNull();
+  });
+
+  it('4873: bekleyen okutma ekranda sayılır; panel kapanırsa işlenmediği söylenir ve yeniden açılınca işlenmez', async () => {
+    const istekler = ciz(OPERATOR);
+    const asil = vi.mocked(fetch).getMockImplementation()!;
+    let birak = () => undefined as void;
+    vi.mocked(fetch).mockImplementation(async (adres, secenek) => {
+      if (String(adres).includes('kod=MLZ')) await new Promise<void>((c) => { birak = c; });
+      return asil(adres, secenek);
+    });
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await okut(pencere, 'T2');
+    expect(await within(pencere).findByText('1 okutma sırada')).toBeTruthy();
+    fireEvent.click(within(pencere).getAllByRole('button', { name: 'Kapat' })[0]!);
+    expect(await screen.findByText('1 okutma işlenmedi, yeniden okut: T2')).toBeTruthy();
+    await act(async () => { birak(); await Promise.resolve(); });
+    await pencereAc();
+    expect(istekler.some((i) => i.yol.endsWith('kod-coz?kod=T2'))).toBe(false);
+  });
+
   it('3085: Son yaptıklarım bugünkü işlemi durumuyla gösterir; yoldaki teslimde Geri çek var', async () => {
     ciz(OPERATOR, { 'GET /stok/teslim-kutusu/son-islemlerim': () => json(200, { islemler: [
       { tur: 'teslim', id: 7, no: 'TS-000007', malzemeAd: 'Deneme sac', partiEtiketi: 'TP-4', miktar: '2.000', nereye: { kod: 'T2', ad: 'Torna 2' }, aliciAd: null,

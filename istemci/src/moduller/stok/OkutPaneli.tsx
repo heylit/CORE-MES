@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { HareketCevabi, OkutCozCevabi, OkutYeri, SepetCevabi, SonIslem, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, EtiketBilgisi, Girdi, KodOkuyucu, Rozet, Simge, useOkutmaGecmisi, type KomutIsleyici, type OkutmaKaydi } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, EtiketBilgisi, Girdi, KodOkuyucu, Rozet, Simge, useBildirim, useOkutmaGecmisi, KOMUT_YOK, type KomutIsleyici, type OkutmaKaydi } from '../../ortak/arayuz/index.ts';
 import { AdimSeridi, HedefListesi, SonucKarti, titret, type AkisAdimi, type HedefTuru, type IslemSonucu } from './OkutDuzeni.tsx';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
+import { kodTuru } from '#paylasilan/kod-sozlugu.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { KONUM_ETIKETI, miktarGirdisi, miktarMetni } from './gorunum.ts';
@@ -38,6 +39,8 @@ function okutmaAdi(c: OkutCozCevabi): string {
     case 'bilinmiyor': return 'Kod tanınmadı';
   }
 }
+// Yanıtsız kalan okutma sıradakileri bekletmesin; sepete atma kendi süresini taşır (istek-kimligi.ts).
+const COZME_SURESI_MS = 10_000;
 const hedefAdi = (h: OkutHedefi): string => (kisiHedefiMi(h) ? h.alici.ad ?? h.istasyon.ad : h.ad ?? h.kod);
 
 // Malzeme penceresinin üstündeki okuyucu (372 a; eski ayrı QR tuşu, karar 91 a): pencere açılınca hazır bekler. Okutma yoksa altındaki
@@ -97,7 +100,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const sorgu = useQueryClient();
   const gecmis = useOkutmaGecmisi();
   const coz = useMutation({
-    mutationFn: (kod: string) => api.get<OkutCozCevabi>(`/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`),
+    mutationFn: (kod: string) => api.get<OkutCozCevabi>(`/stok/teslim-kutusu/kod-coz?kod=${encodeURIComponent(kod)}`, { zamanAsimiMs: COZME_SURESI_MS }),
     onError: (e, kod) => { titret('hata'); gecmis.bildir(kod, 'hata', hataMetni(e)); },
     onSuccess: (c, kod) => {
       setSonuc(null);
@@ -187,12 +190,42 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   useEffect(() => { if (sepeteAlinan || zatenSepette) sonucSonu.current?.scrollIntoView?.({ block: 'nearest' }); }, [sepeteAlinan, zatenSepette, sepetSatirlari.length]);
   // Aynı kod 2 sn içinde ikinci kez gelirse yok sayılır (kameradaki kural el okuyucuya da; ARASTIRMA K-E); sunucuda sepet tavanı ayrıca korur.
   const sonKod = useRef<{ kod: string; an: number } | null>(null);
+  const [sira, setSira] = useState<readonly string[]>([]);
   const okut = (kod: string) => {
     const an = Date.now();
-    if (sonKod.current && sonKod.current.kod === kod && an - sonKod.current.an < 2000) return;
-    sonKod.current = { kod, an };
-    coz.mutate(kod);
+    // Komut kartı (artır, kaydet) bilerek art arda okutulur.
+    if (kodTuru(kod).tur !== 'komut') {
+      if (sonKod.current && sonKod.current.kod === kod && an - sonKod.current.an < 2000) return;
+      sonKod.current = { kod, an };
+    }
+    setSira((s) => [...s, kod]);
   };
+  const isle = (kod: string) => {
+    // Onay kutusu açıkken okuyucu kapalıdır; kutu açılmadan okutulup sırada kalan da ona karışmaz.
+    if (durum.adim === 'onay') { gecmis.bildir(kod, 'uyari', 'İşlenmedi: önce bu onayı bitir'); return; }
+    const t = kodTuru(kod);
+    if (t.tur !== 'komut' || !(komut || birakHedefi)) { coz.mutate(kod); return; }
+    const s = birakmaKomutu(t.komut);
+    gecmis.bildir(kod, s?.ton ?? 'uyari', s?.metin ?? KOMUT_YOK);
+  };
+  // Her okutma öncekinin sonucuna göre okunur (lotun ardından okutulan yer bırakma hedefidir, KAYDET açılan bırakmanındır): önceki
+  // çözülüp sepet yenilenmeden sıradaki işlenmez. Birlikte gönderilseydi ikincisi sepeti boş sanır ya da ilkinin sonucunu silerdi.
+  // Okuyucuya `bekliyor` verilmez: Bul düğmesi kapalıyken tarayıcı Enter ile gelen okutmayı göndermez.
+  const mesgul = coz.isPending || sepeteAt.komut.isPending;
+  const sonIsle = useRef(isle);
+  useEffect(() => { sonIsle.current = isle; });
+  useEffect(() => {
+    const ilk = sira[0];
+    if (mesgul || ilk === undefined) return;
+    setSira((s) => s.slice(1));
+    sonIsle.current(ilk);
+  }, [mesgul, sira]);
+  const { bildir } = useBildirim();
+  const kapanista = useRef(() => undefined as void);
+  useEffect(() => {
+    kapanista.current = () => { if (sira.length > 0) bildir('uyari', `${String(sira.length)} okutma işlenmedi, yeniden okut: ${sira.join(', ')}`); };
+  });
+  useEffect(() => () => { kapanista.current(); }, []);
   const sepetDolu = sepetSatirlari.length > 0 || sepeteAlinan !== null;
   const adim: AkisAdimi = birakHedefi || durum.adim === 'onay' ? 'onay' : islemSonucu ? 'sonuc'
     : durum.adim === 'nereye' || (durum.adim === 'ne' && sepetDolu) ? 'nereye' : 'ne';
@@ -284,19 +317,19 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
   return (
     <>
-      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} /></div>
+      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} sirada={sira.length} /></div>
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
         {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className={terminal ? 'tc-stok-okuyucu-kutusu tc-stok-terminal-okuyucu' : 'tc-stok-okuyucu-kutusu'} {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
           {okuttu && <Dugme className="tc-stok-kamera-buyut" simge={buyuk ? 'up' : 'expand'} aria-label={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} title={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} onClick={() => setBuyuk((b) => !b)} />}
           {kartAcik
-          ? <KodOkuyucu key="kart" alansiz okundu={okut} geribildirim={gecmis} {...(komut ? { komut: birakmaKomutu } : {})} />
+          ? <KodOkuyucu key="kart" alansiz okundu={okut} geribildirim={gecmis} />
           : terminal
-          ? <KodOkuyucu sik {...(kamerali && !okuttu ? { kendiliginden: true, dokunmatikteOdakYok: true } : {})} okundu={okut} bekliyor={coz.isPending} {...(birakHedefi || durum.adim !== 'ne' ? { ipucu } : {})} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
+          ? <KodOkuyucu sik {...(kamerali && !okuttu ? { kendiliginden: true, dokunmatikteOdakYok: true } : {})} okundu={okut} {...(birakHedefi || durum.adim !== 'ne' ? { ipucu } : {})} geribildirim={gecmis} />
           : (kamerali && !okuttu
-          ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
-          : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}
+          ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} />
+          : <KodOkuyucu sik okundu={okut} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} />)}
         </div>}
         {terminal && durum.adim === 'ne' && !sonCevap && !islemSonucu && !sepetDolu && !birakHedefi && !coz.isPending && (
           <div className="tc-stok-okut-bekle" role="status">
@@ -338,7 +371,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
 // ekrana dikkatle bakmadan doğru, uyarı ve yanlış ayrılsın. Ses ve titreşim ortak okuyucudadır.
 const ISIK_MS = 1500;
 const ISIK_SIMGESI = { tamam: 'check', uyari: 'alert', hata: 'x' } as const;
-function OkutmaIsigi({ son }: { son: OkutmaKaydi | undefined }) {
+function OkutmaIsigi({ son, sirada }: { son: OkutmaKaydi | undefined; sirada: number }) {
   const [gorunen, setGorunen] = useState<OkutmaKaydi | null>(null);
   useEffect(() => {
     if (!son) return;
@@ -346,11 +379,13 @@ function OkutmaIsigi({ son }: { son: OkutmaKaydi | undefined }) {
     const z = window.setTimeout(() => setGorunen((g) => (g?.kimlik === son.kimlik ? null : g)), ISIK_MS);
     return () => window.clearTimeout(z);
   }, [son]);
-  if (!gorunen) return null;
+  const bekleyen = sirada > 0 ? <span>{sirada} okutma sırada</span> : null;
+  if (!gorunen) return bekleyen && <div className="tc-stok-okut-isik" data-ton="sirada">{bekleyen}</div>;
   return (
     <div className="tc-stok-okut-isik" data-ton={gorunen.ton} role="status">
       <Simge ad={ISIK_SIMGESI[gorunen.ton]} boyut="b" />
       <strong>{gorunen.metin}</strong>
+      {bekleyen}
     </div>
   );
 }
