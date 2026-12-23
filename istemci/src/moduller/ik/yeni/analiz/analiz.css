@@ -219,6 +219,9 @@
 }
 @media (min-width: 1024px) {
   .tc-ikr-bugun { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+}
+/* Altı sayı yan yana ancak geniş ekranda sığar: 1280'de menü açıkken tutar yandaki karta taşıyordu. */
+@media (min-width: 1600px) {
   .tc-ikr-sayilar[data-adet="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 

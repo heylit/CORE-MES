@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, OnayPenceresi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
+import { Bant, CokSatir, Dugme, DurumKutusu, FormPenceresi, Girdi, OnayPenceresi, Pencere, Secim, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useForm } from '../../../../ortak/veri/form.ts';
 import { adSoyad, kisaTarih } from '../bicim.ts';
 import type { IkEkranOzellikleri } from '../gorunumler.ts';
 import { MOTOR_HAZIRLANIYOR } from '../motor.ts';
+import { bolunmeMetni, bolunmeUyarisi, kanuniSure, onerilenBitis } from '../ortak/izin-sureleri.ts';
 import type { Izin } from '../tipler.ts';
 import { useIkKomutu, useIzinGunu, yeniKimlik } from '../veri.ts';
 import { bakiye, gunSay, listeler, type Listeler } from './hesap.ts';
@@ -41,6 +42,8 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
   const kisi = (id: string) => personeller.find((p) => p.id === id) ?? null;
   const [oneriIste, oneriIsteYaz] = useState(false);
   const [silSor, silSorYaz] = useState(false);
+  // Bitişi kişi yazdıysa kanuni süre önerisi üzerine yazılmaz.
+  const [bitisElle, bitisElleYaz] = useState(Boolean(kayit?.bitis ?? onDolu.bitis));
   const isGunuIle = (tur: string) => l.isGunuIzinleri.includes(tur);
 
   const kayitKur = (d: Degerler): Izin => {
@@ -80,14 +83,18 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
   useEffect(() => { if (oneriIste && sunucuGunu !== null) form.degistir({ gun: String(sunucuGunu) }); }, [sunucuGunu]);
 
   const tarihDegistir = (yama: Partial<Degerler>) => {
+    const onerilir = !bitisElle && yama.bitis === undefined;
     const y = { ...d, ...yama };
+    if (onerilir) y.bitis = onerilenBitis(y.tur, y.baslangic) ?? '';
     const gun = o.motor && y.baslangic && y.bitis && y.bitis >= y.baslangic ? String(gunSay(o.motor, y.baslangic, y.bitis, isGunuIle(y.tur))) : y.gun;
     oneriIsteYaz(true);
-    form.degistir({ ...yama, gun });
+    form.degistir({ ...yama, bitis: y.bitis, gun: y.bitis ? gun : '' });
   };
 
   const secili = kisi(d.empId);
-  const kalanIpucu = o.motor && secili ? `Kalan yıllık izin: ${sayiYaz(bakiye(o.motor, secili).kalan)} gün` : undefined;
+  const kisiBakiyesi = o.motor && secili ? bakiye(o.motor, secili) : null;
+  const kalanIpucu = kisiBakiyesi ? `Kalan yıllık izin: ${sayiYaz(kisiBakiyesi.kalan)} gün` : undefined;
+  const bolunme = kisiBakiyesi && tarihlerTamam ? bolunmeUyarisi(kayitKur(d), o.depo.tur('leave'), kisiBakiyesi.kalan, kisiBakiyesi.sonraki) : null;
 
   const sil = async () => {
     if (!kayit) return;
@@ -110,11 +117,12 @@ function IzinFormuIcerigi({ o, kayit, onDolu, kapat, listeler: l }: IzinFormuOze
       <FormPenceresi acik kapat={kapat} baslik={kayit ? 'İzin düzenle' : 'Yeni izin'} form={form}>
         <Secim etiket="Çalışan" required bosSecenek="Seçin" secenekler={kisiSecenekleri} ipucu={kalanIpucu} {...form.alan('empId')} />
         <Secim etiket="İzin türü" required secenekler={secenek(l.izinTurleri)}
-          name="tur" value={d.tur} hata={form.hata('tur')} onChange={(e) => { tarihDegistir({ tur: e.target.value }); }} />
+          ipucu={kanuniSure(d.tur)?.metin} name="tur" value={d.tur} hata={form.hata('tur')} onChange={(e) => { tarihDegistir({ tur: e.target.value }); }} />
         <Girdi etiket="Başlangıç" type="date" required name="baslangic" value={d.baslangic} hata={form.hata('baslangic')} onChange={(e) => { tarihDegistir({ baslangic: e.target.value }); }} />
-        <Girdi etiket="Bitiş" type="date" required name="bitis" value={d.bitis} hata={form.hata('bitis')} onChange={(e) => { tarihDegistir({ bitis: e.target.value }); }} />
+        <Girdi etiket="Bitiş" type="date" required name="bitis" value={d.bitis} hata={form.hata('bitis')} onChange={(e) => { bitisElleYaz(e.target.value !== ''); tarihDegistir({ bitis: e.target.value }); }} />
         <Girdi etiket="Gün sayısı" type="number" inputMode="decimal" min={0} step="0.5" {...form.alan('gun')}
           ipucu="Yıllık ve mazeret izninde iş günü, diğerlerinde takvim günü olarak hesaplanır; değiştirebilirsiniz." />
+        {bolunme !== null && <Bant ton="uyari">{bolunmeMetni(sayiYaz(bolunme))}</Bant>}
         <Secim etiket="Durum" secenekler={secenek(l.izinDurumlari)} {...form.alan('durum')} />
         <Secim etiket="Yerine bakacak kişi" bosSecenek="Seçin" secenekler={kisiSecenekleri} {...form.alan('vekil')} />
         <CokSatir etiket="Açıklama" {...form.alan('aciklama')} />

@@ -77,7 +77,7 @@ test.describe('P3 bordro', () => {
 
   test('Bordro, Hesaplamalar, Maliyet planı ve Ayarlar açılır; okurken yazma ve ağ hatası yok; yatay taşma yok', async ({ page, ag, ac }) => {
     await ac('/ik/bordro');
-    await expect(page.getByRole('heading', { name: 'Bordro', level: 2, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^\S+ \d{4} bordrosu$/, level: 2 })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'bordro yatay taşması').toBe(0);
     await sayfa(page, 'Bordro', 'Hesaplamalar').click();
     await expect(page).toHaveURL(/\/ik\/hesaplamalar$/);

@@ -25,12 +25,17 @@ export const YILLIK_IZIN = 'Yıllık izin';
 
 export interface IzinSuzgeci { ara: string; durum: string; tur: string; yil: string }
 export const TUM_YILLAR = 'tum';
+// Süzgeç değeri `2026+`: 2026 ve sonrası. Liste bununla açılır; aralıkta girilen gelecek yılın izni gizli kalmasın.
+export const yilVeSonrasi = (yil: string): string => `${yil}+`;
+const yilaUyar = (l: Izin, yil: string): boolean => (yil.endsWith('+')
+  ? (l.bitis ?? l.baslangic ?? '') >= yil.slice(0, -1)
+  : (l.baslangic ?? '').startsWith(yil) || (l.bitis ?? '').startsWith(yil));
 
 // Talepler sekmesi: yil baslangic ya da bitisle eslesir; bekleyenler ustte, sonra baslangica gore yeniden eskiye.
 export function izinleriSuz(izinler: readonly Izin[], s: IzinSuzgeci, ad: (personel: string | undefined) => string): Izin[] {
   const q = kucuk(s.ara.trim());
   return izinler
-    .filter((l) => s.yil === TUM_YILLAR || (l.baslangic ?? '').startsWith(s.yil) || (l.bitis ?? '').startsWith(s.yil))
+    .filter((l) => s.yil === TUM_YILLAR || yilaUyar(l, s.yil))
     .filter((l) => !s.durum || l.durum === s.durum)
     .filter((l) => !s.tur || l.tur === s.tur)
     .filter((l) => !q || kucuk(ad(l.empId)).includes(q))

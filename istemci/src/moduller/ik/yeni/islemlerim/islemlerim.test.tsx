@@ -123,6 +123,23 @@ describe('P6 İzinlerim', () => {
     expect(yazmalar[0]?.govde).toMatchObject({ govde: { empId: 'emp_b', tur: 'Hastalık / rapor', gun: 2, durum: 'Beklemede' } });
   });
 
+  it('kanuni süresi olan izinde bitiş önerilir; kişinin yazdığı bitiş korunur; tür değişince öneri geri alınır', async () => {
+    ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
+    fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));
+    const pencere = await screen.findByRole('dialog', { name: 'İzin talebi' });
+    const alan = (ad: string) => within(pencere).getByLabelText(ad) as HTMLInputElement;
+    fireEvent.change(alan('Başlangıç'), { target: { value: '2026-12-07' } });
+    expect(alan('Bitiş').value).toBe('2026-12-07');
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
+    expect(alan('Bitiş').value).toBe('2026-12-16');
+    expect(within(pencere).getByText('Kanuni süre 10 gün.')).toBeTruthy();
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Yıllık izin' } });
+    expect(alan('Bitiş').value).toBe('2026-12-07');
+    fireEvent.change(alan('Bitiş'), { target: { value: '2026-12-09' } });
+    fireEvent.change(alan('İzin türü'), { target: { value: 'Babalık izni' } });
+    expect(alan('Bitiş').value).toBe('2026-12-09');
+  });
+
   it('çakışan tarihte talep gönderilmez', async () => {
     const { yazmalar } = ikAc('/ik-islemlerim/izinlerim', { kullanici: CALISAN, veri: calisan() });
     fireEvent.click(await screen.findByRole('button', { name: 'İzin talep et' }));

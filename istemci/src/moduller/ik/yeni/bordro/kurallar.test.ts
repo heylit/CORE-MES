@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Personel } from '../tipler.ts';
 import {
-  ayarKaydiKur, ayBitmedi, bordroDurumu, dilimOzeti, donemleriIceAl, donemSilinir, eksikGunNedeni, enErkenDonem, gelecekAyBasi, kesinlestirGorunur,
+  ayarKaydiKur, ayBitmedi, ayinBekleyenleri, bordroDurumu, dilimOzeti, donemleriIceAl, donemSilinir, eksikGunNedeni, enErkenDonem, farkNotlari, gelecekAyBasi, kesinlestirGorunur,
   kesinlestirmeKayitlari, listeKullanimi, muhasebeFisi, onayDurumu, taslagaYaz, taslakSil, taslakVar, ucretEkle, yeniDonemDenetle, yeniUcret,
   type DonemKaydi,
 } from './kurallar.ts';
@@ -171,5 +171,23 @@ describe('ayarlar ve parametre dönemleri', () => {
     expect(listeKullanimi('primler', 'p1', kisiler)).toBe(1);
     expect(listeKullanimi('primler', 'p9', kisiler)).toBe(0);
     expect(listeKullanimi('ilanKanallari', 'k1', kisiler)).toBe(0);
+  });
+});
+
+describe('bordro ay ekranı', () => {
+  const inp = { brut: 40000, ek: 0, mesaiSaat: 0, tatilSaat: 0, kesinti: 0 };
+  it('fark notları: olağan ayda boş; eksik gün nedeniyle, saatler, ek ödeme, kesinti ve kaydedilmemiş değişiklik ayrı yazar', () => {
+    expect(farkNotlari({ gun: 30, inp }, [], false)).toEqual([]);
+    expect(farkNotlari({ gun: 27, inp: { ...inp, mesaiSaat: 7.5, tatilSaat: 8, ek: 100, kesinti: 50 } }, ['3 gün rapor'], true))
+      .toEqual(['27 gün: 3 gün rapor', '7,5 saat mesai', '8 saat tatil çalışması', 'Ek ödeme', 'Diğer kesinti', 'Kaydedilmedi']);
+    expect(farkNotlari({ gun: 20, inp }, [], false)).toEqual(['20 gün']);
+  });
+
+  it('ayın bekleyenleri: mesai ayın gününe, izin aya değen aralığa bakar; onaylı sayılmaz', () => {
+    const mesai = (tarih: string, onay = 'Beklemede', tur = 'Fazla mesai') => ({ id: `att_${tarih}`, kind: 'att' as const, tarih, tur, onay });
+    const izin = (baslangic: string, bitis: string, durum = 'Beklemede') => ({ id: `leave_${baslangic}`, kind: 'leave' as const, baslangic, bitis, durum });
+    expect(ayinBekleyenleri('2026-09', [mesai('2026-09-30'), mesai('2026-10-01'), mesai('2026-09-02', 'Onaylandı'), mesai('2026-09-03', 'Beklemede', 'Geç kalma')],
+      [izin('2026-08-28', '2026-09-01'), izin('2026-08-01', '2026-10-15'), izin('2026-10-01', '2026-10-02'), izin('2026-09-10', '2026-09-11', 'Onaylandı')]))
+      .toEqual({ mesai: 1, izin: 2 });
   });
 });
