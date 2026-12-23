@@ -20,7 +20,7 @@ import type { AcikEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
   emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, surenOncul, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
-  type KontrolOlcusu, type KontrolYuvasi, type PlanlanamamaHedefi, type YerlesmemeNedeni,
+  type KontrolOlcusu, type KontrolYuvasi, type PlanlanamamaHedefi, type SurenEksigi, type YerlesmemeNedeni,
 } from './planlanamama-kurallar.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { numuneAdetleri, type NumuneAdedi } from '../kalite-merkezi/disari.ts';
@@ -771,8 +771,8 @@ const nedenAlanlari = (n: YerlesmemeNedeni) => ({ neden: n.metin, nedenKodu: n.k
 // Kol zinciri derinliğinden fazla tur gerekmez; sınır motorun sonsuza koşmasını önler.
 const KOL_TURU = 8;
 // Motor istekte olmayan öncülü bitmiş sayar. Yerleşen iş iki durumda beklemeye alınır (emrinde sonraki yerleşen adımlarla, nedeniyle):
-// 1036 a, birleşme adımının kol öncülü planlanacak ama yerleşmedi; 1034, emirdeki önceki adım yerleşmemiş ek adım (rework, tamir, ek:
-// süresiz ya da kaynaksız ek adım motora gitmez). Rota adımı öncülü motorun kendi bilgisidir, ona dokunulmaz. Daha önce alınanlar dönmez.
+// 1036 a, birleşme adımının kol öncülü planlanacak ama yerleşmedi; 1034 ve 4880, emirdeki önceki açık adımın ne yeri ne bilinen bitişi var
+// (yerleşmemiş, süresiz, kaynaksız ya da vardiyasız kaynakta sürüyor). Daha önce alınanlar dönmez.
 function bekleyenAdimlar(
   b: Baglam, yer: ReadonlyMap<number, unknown>, sabit: ReadonlySet<string>, anahtarOf: (id: number) => string | null, onceki: ReadonlyMap<number, YerlesmemeNedeni>,
 ): Map<number, YerlesmemeNedeni> {
@@ -799,8 +799,12 @@ function bekleyenAdimlar(
   for (const l of emri.values()) {
     for (const is of l) {
       if (!yer.has(is.id)) continue;
-      const once = icOnculler(b.isler, is).find((o) => (o.is.tur ?? 'rota') !== 'rota' && !hazir(o.is.id));
-      if (once !== undefined) bekle(is, yerlesmeme('oncul', `Önceki adım (OP ${once.is.opNo}) yerleşmedi.`));
+      const once = icOnculler(b.isler, is).find((o) => !hazir(o.is.id));
+      if (once !== undefined) {
+        const ad = `${rotaAdimi(once.is) ? `${once.is.emirNo} ` : ''}OP ${String(once.is.opNo)}`;
+        const eksik = surenEksigi(b, once.is);
+        bekle(is, eksik !== null ? surenOncul(ad, eksik) : yerlesmeme('oncul', `Önceki adım (${ad}) yerleşmedi.`));
+      }
       else if (!(baglar.get(is.id) ?? []).every(hazir)) bekle(is, BAGLI_PARTI);
     }
   }
@@ -891,13 +895,23 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   const yerlesimler = await s.yerlesimler(db, taslakId);
   // Plan bölünmüş ya da ileriye sıralanmış çalışan işi saklı yerinde tutar (gerceklesenAralik); motora da o yerle sabit gider.
   const sakli = new Set(yerlesimler.filter((y) => !yeniden.has(y.isEmriId) && !kisiye.has(y.isEmriId) && (bolunmus(y) || ileriSirali(b, y))).map((y) => anahtarOf(y.isEmriId)));
-  const calisanlar = (await calisanAdimlar(db)).map((c) => ({ ...c, anahtar: motoraCevir.get(c.anahtar) ?? c.anahtar })).filter((c) => !sakli.has(c.anahtar));
-  const calisan = new Set(calisanlar.map((c) => c.anahtar));
+  const surenler = (await calisanAdimlar(db)).map((c) => ({ ...c, anahtar: motoraCevir.get(c.anahtar) ?? c.anahtar })).filter((c) => !sakli.has(c.anahtar));
+  // 4880: motor süren işi yalnız makinedeki rota adımında tanır. Kişide ya da rotada olmayan adımda süren iş, plan ekranının gösterdiği
+  // aralıkla sabit gider: ardılı bitişini bekler, kaynağı dolu kalır. Bitişi bilinmeyenin ardılı yerleşmez (bekleyenAdimlar).
+  const isOf = new Map([...b.isler.values()].map((i) => [anahtarOf(i.id)!, i]));
+  const sabitSuren = new Map(surenler.flatMap((c) => { const i = isOf.get(c.anahtar); return i !== undefined && !yeniden.has(i.id) && !kisiye.has(i.id) && (c.makineId === null || !rotaAdimi(i)) ? [[c.anahtar, i] as const] : []; }));
+  const calisanlar = surenler.filter((c) => !sabitSuren.has(c.anahtar));
+  const calisan = new Set(surenler.map((c) => c.anahtar));
   const sabitParcalar = yerlesimler.flatMap((y) => {
     const a = anahtarOf(y.isEmriId);
     if (yeniden.has(y.isEmriId) || kisiye.has(y.isEmriId) || adayli.has(y.isEmriId) || secenek.disla?.has(y.isEmriId) || a === null || calisan.has(a)) return [];
     return (bolunmus(y) ? y.parcalar! : [y]).map((p) => ({ anahtar: a, kaynak: p.kaynak, baslangic: p.baslangic.toISOString(), bitis: p.bitis.toISOString() }));
   });
+  for (const [a, i] of sabitSuren) {
+    const kaynak = surenKaynagi(b, i);
+    const y = kaynak === null || surenVardiyasiz(b, i) ? null : calisanAraligi(b, i.id, kaynak, 0);
+    if (kaynak !== null && y !== null) sabitParcalar.push({ anahtar: a, kaynak, baslangic: tarih(b, y.baslangic).toISOString(), bitis: tarih(b, y.bitis).toISOString() });
+  }
   const sabitler = sabitParcalar.flatMap(({ kaynak, ...x }) => (kaynak.tur === 'makine' ? [{ ...x, makineId: kaynak.id }] : []));
   // 3669: kişinin sabit işi (kişi kuyruğu ya da bölünmüş işin kişi parçası) kuyruk olmasa da motora gider: makine işi motorsuz yazılmış
   // kişi öncülünün bitişinden önce başlamasın (motor öncülü sabit yerleşimden okur). El tezgâhı yalnız kişinin sabit işi varsa kurulur.
@@ -908,7 +922,10 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
     const a = anahtarOf(id), oncul = anahtarOf(o);
     return a === null || oncul === null ? [] : [{ anahtar: a, oncul }];
   }));
-  const ekAdimlar = ekAdimlari(b, [...hepsi, ...adayli.keys()], anahtarOf, adayli);
+  // Sabit duran ek adım da gider: motor onu rotadan bilmez, bilmezse ardılı onun bitişini beklemez (4880).
+  const emirleri = new Set([...hepsi, ...adayli.keys()].map((id) => b.isler.get(id)!.uretimEmriId));
+  const sabitEkler = [...new Set(sabitParcalar.map((x) => isOf.get(x.anahtar)))].flatMap((i) => (i !== undefined && !rotaAdimi(i) && emirleri.has(i.uretimEmriId) ? [i.id] : []));
+  const ekAdimlar = ekAdimlari(b, [...hepsi, ...adayli.keys(), ...sabitEkler], anahtarOf, adayli);
   // 1202: fason dönüşünü bekleyen adım (bağımsız değilse; motorsuz yoldaki enErken gibi).
   const fasonBekleme = hepsi.flatMap((id) => {
     const i = b.isler.get(id)!;
@@ -927,8 +944,9 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
   let malzemeBekleyen = 0;
   const ekMesai = (await s.ekMesailer(db, taslakId)).map(({ makineId, gun, vardiyaId, personelId }) => ({ makineId, gun, vardiyaId, personelId }));
   // 1036 a, 1034: yerleşmeyen kol ya da ek adım öncülünü bekleyen iş (bekleyenAdimlar) bu koşuda yerleşmez; motor onlarsız yeniden koşar.
-  const sabitAnahtar = new Set([...sabitParcalar.map((x) => x.anahtar), ...calisan]);
-  const bekleyen = new Map<number, YerlesmemeNedeni>();
+  const sabitAnahtar = new Set([...sabitParcalar.map((x) => x.anahtar), ...calisanlar.map((c) => c.anahtar)]);
+  // Öncülü hazır olmayan iş baştan bilinir (4880): motor onu hiç görmez, nedeni öncülün kendi durumundandır.
+  const bekleyen = bekleyenAdimlar(b, new Map([...hepsi, ...adayli.keys()].map((id) => [id, true])), sabitAnahtar, anahtarOf, new Map());
   const oturum: PlanMotoruOturumu = {};
   for (let tur = 0; ; tur += 1) {
     yer.clear(); makine.clear(); kisi.clear(); parca.clear(); yerlesmez.clear(); yerlesmeyen.length = 0;
@@ -1036,8 +1054,11 @@ function yerlesmemeNedeni(b: Baglam, i: Is, yerlesmis: ReadonlySet<number>): Yer
       : yerlesmeme('kisi-pasif', `${k.ad} kullanımda değil.`, hedef('kisi', k.id, k.ad));
   }
   if (eskiRotadaVar(b, i) === false) return yerlesmeme('rotada-yok', 'Adım ürünün yürürlükteki rotasında yok; emir eski rota revizyonundan açıldı.');
-  const suren = icOnculler(b.isler, i).find((o) => surenVardiyasiz(b, o.is));
-  if (suren !== undefined) return surenOncul(`OP ${String(suren.is.opNo)}`);
+  // Süresi ya da kaynağı boş süren öncülün planda yazılı yeri varsa ardıl o yere göre dizilir, beklemez.
+  for (const { is } of icOnculler(b.isler, i)) {
+    const eksik = surenEksigi(b, is);
+    if (eksik !== null && (surenVardiyasiz(b, is) || !yerlesmis.has(is.id))) return surenOncul(`OP ${String(is.opNo)}`, eksik);
+  }
   const once = icOnculler(b.isler, i).find((o) => planlanacak(o.is) && !yerlesmis.has(o.is.id));
   if (once !== undefined) return yerlesmeme('oncul', `Önceki adım (OP ${once.is.opNo}) yerleşmedi.`);
   if ((partiBaglariOf(b).get(i.id) ?? []).some((o) => { const x = b.isler.get(o); return x !== undefined && planlanacak(x) && !yerlesmis.has(o); })) return BAGLI_PARTI;
@@ -1067,12 +1088,22 @@ function ekAdimlari(
       }];
     });
 }
-// 4869: vardiyası tanımsız tezgâhta süren işin bitişi bilinmez; motor yerini vermez, sonraki adımı bekler.
+// 4869, 4880: vardiyası tanımsız tezgâhta ya da vardiyası seçilmemiş kişide süren işin bitişi bilinmez; yeri verilmez, sonraki adımı bekler.
+const surenKaynagi = (b: Baglam, i: Is): Kaynak | null => b.fiili.get(i.id) ?? i.kaynak;
 const surenVardiyasiz = (b: Baglam, i: Is): boolean => {
-  const k = b.fiili.get(i.id) ?? i.kaynak;
-  return planMotoru !== null && (b.gercek.get(i.id)?.kalanDk ?? 0) > 0 && k?.tur === 'makine' && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
+  const k = surenKaynagi(b, i);
+  return planMotoru !== null && (b.gercek.get(i.id)?.kalanDk ?? 0) > 0 && k !== null && (b.takvimler.get(kaynakAnahtari(k)) ?? null) === null;
 };
-const SUREN_VARDIYASIZ = 'Tezgâhın vardiyası tanımsız; iş sürüyor, bitişi bilinmediği için sonraki adımı yerleşmez.';
+// Süren işin bitişini bilinmez kılan eksik: süresi, kaynağı ya da kaynağının vardiyası. Bitişi hesaplanabiliyorsa null.
+const surenEksigi = (b: Baglam, i: Is): SurenEksigi | null => {
+  if (planMotoru === null || i.durum !== 'basladi') return null;
+  if (i.sureDk === null) return 'sure';
+  const k = surenKaynagi(b, i);
+  if (k === null) return 'kaynak';
+  return surenVardiyasiz(b, i) ? k.tur : null;
+};
+const surenVardiyasizUyarisi = (tur: Kaynak['tur'] | undefined) =>
+  `${tur === 'kisi' ? 'Kişinin vardiyası seçilmemiş' : 'Tezgâhın vardiyası tanımsız'}; iş sürüyor, bitişi bilinmediği için sonraki adımı yerleşmez.`;
 const vardiyasizTezgahta = (b: Baglam, i: Is): boolean =>
   planMotoru !== null && (i.kaynak?.tur === 'makine' || i.kaynak?.tur === 'kisi') && (b.takvimler.get(kaynakAnahtari(i.kaynak)) ?? null) === null;
 
@@ -1288,7 +1319,7 @@ function uyariListesi(b: Baglam, y: Yer, yerler: readonly Yer[]): string[] {
   // 2511 a: vardiyası seçilmemiş kişiye yerleşen iş uyarı alır; motor kayıtlıyken kişinin çalışma zamanı yoktur (anahtarTakvimi), uyarı
   // yalnız önceden yerleşmiş ya da motorsuz kurulumdaki iş içindir. Kapasiteye girmez.
   if ([y.kaynak, ...(y.parcalar ?? []).map((p) => p.kaynak)].some((x) => x.tur === 'kisi' && (b.takvimler.get(kaynakAnahtari(x)) ?? null) === null)) u.push(KISI_VARDIYASIZ);
-  if (!y.parcalar?.length && surenVardiyasiz(b, is)) u.push(SUREN_VARDIYASIZ);
+  if (!y.parcalar?.length && surenVardiyasiz(b, is)) u.push(surenVardiyasizUyarisi(surenKaynagi(b, is)?.tur));
   if (is.taslakEmir) u.push('Taslak emir: plana alınınca kesinleşir.');
   const ilk = ilkTeslimGecikmesi(b, is, y);
   if (ilk !== null) u.push(ilk);
@@ -1307,6 +1338,7 @@ function ilkTeslimGecikmesi(b: Baglam, is: Is, y: Yer): string | null {
   return an !== null && an > (gunSonu(t.ilkTermin) - b.simdi) / DK ? ilkTeslimUyarisi(is.emirNo, t.ilkTermin, t.ilkAdet) : null;
 }
 
+const rotaAdimi = (i: Is) => (i.tur ?? 'rota') === 'rota';
 const planlanacak = (i: Is) => i.durum === 'planli' || i.durum === 'basladi';
 // 1034: hatalı parçanın kolundaki kalite kararı adımı ve planlamanın doldurmadığı rework adımı süresiz ve kaynaksızdır; plan onları dizmez.
 // B-2482-11: öteki kaynaksız ek adımın tek nedeni EK_ADAYSIZ'dır; aday tezgâhı motor önerisi kurar (ekAdimAdaylari).
@@ -3843,7 +3875,7 @@ async function baslayanlariSabitle(db: Db, k: Kullanici, b: Baglam, id: number, 
   const m = await sunucuMotoru(db, b, id, kuyruklar);
   if (m.yerlesmez.size > 0) await s.yerlesimleriSil(db, id, [...m.yerlesmez]);
   // Sabitlenen çalışan iş ve yeri kalkan iş de defterdedir (B-2483-1: defter taslağın değiştirdiği işlerin tek listesidir).
-  const idler: number[] = [...calisan, ...m.yerlesmez];
+  const idler: number[] = [...calisan];
   for (const q of kuyruklar) {
     for (const { isId } of q.isler) {
       const y = m.yer.get(isId), eski = taslak.find((x) => x.isEmriId === isId)!;
@@ -3854,6 +3886,11 @@ async function baslayanlariSabitle(db: Db, k: Kullanici, b: Baglam, id: number, 
   }
   const adlar = baslayan.map((x) => isMetni(b, x.isId)).join(', ');
   await s.degisiklikEkle(db, id, { tur: 'sirala', ozet: `Canlıya alırken çalışan iş şimdiye sabitlendi (${adlar}), makinesinin kuyruğu yeniden dizildi`, isEmriIdleri: idler }, k.id);
+  // Yeri kalkan işi planlamacı seçmemiş olabilir (4880): her biri nedeniyle ayrı satırdır.
+  const nedenler = new Map(m.yerlesmeyen.map((x) => [x.isId, x.neden.metin]));
+  for (const x of m.yerlesmez) {
+    await s.degisiklikEkle(db, id, { tur: 'sirala', ozet: `Canlıya alırken yeri kalktı: ${isMetni(b, x)}. ${nedenler.get(x) ?? ''}`.trim().slice(0, 300), isEmriIdleri: [x] }, k.id);
+  }
 }
 
 // 502 a: aynı tabandan açılmış öbür açık ve onaydaki taslaklar canlıya alanın adına kapanır; ekranın kapatma yoluyla aynı kayıtlar:
