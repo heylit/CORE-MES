@@ -52,6 +52,15 @@ export class DepoIsleri {
     await yazmayiBekle('Teslim al', this.sayfa, /\/stok\/teslimler\/\d+\//, () => tikla('Teslim al', p.getByRole('button', { name: /^Teslim al/ })));
   }
 
+  // Son çıkış: sevke düşen ürün depodan çıkar.
+  async sevkEt(emirNo: string, adet: number): Promise<void> {
+    await sayfaAc(this.sayfa, '/stok?tur=sevk');
+    await tikla('Sevk et', this.satirDugmesi(emirNo, 'Sevk et'), 30_000);
+    const p = await bekleGorunsun('Sevk et penceresi', this.sayfa.getByRole('dialog', { name: 'Sevk et' }));
+    await sayiyiBekle('Gidecek adet', String(adet), () => p.getByRole('textbox', { name: /Gidecek adet/ }).inputValue(), BULMA_SURESI);
+    await yazmayiBekle('Sevk et', this.sayfa, /\/stok\/depo-sevk\/\d+\/cikis$/, () => tikla('Sevk et', dugme(p, 'Sevk et')));
+  }
+
   async fasondanKabul(emirNo: string, adet: number): Promise<void> {
     await this.ac();
     await tikla('Kabul et', this.satirDugmesi(emirNo, 'Kabul et'), 30_000);

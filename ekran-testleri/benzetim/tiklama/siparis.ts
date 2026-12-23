@@ -35,4 +35,22 @@ export class Siparis {
     const p = await bekleGorunsun('Siparişi onayla penceresi', this.sayfa.getByRole('dialog', { name: 'Siparişi onayla' }));
     await yazmayiBekle('Onayla', this.sayfa, /\/siparisler\/\d+\/onayla$/, () => tikla('Onayla ve emri aç', dugme(p, /^Onayla/)));
   }
+
+  // Tek kalemli siparişin ekrandaki sevk durumu ve KDV dahil tutarı.
+  async durum(siparisId: number): Promise<{ sevkEdilen: number; kalan: number; tutar: string; fatura: string }> {
+    await sayfaAc(this.sayfa, `/siparisler/${String(siparisId)}`);
+    const tablo = await bekleGorunsun('Sipariş kalemleri', this.sayfa.locator('table').filter({ has: this.sayfa.getByRole('columnheader', { name: /^Sevk edilen/ }) }), 30_000);
+    const hucreler = await tablo.evaluate((t) => {
+      const basliklar = [...t.querySelectorAll('thead th')].map((h) => (h.textContent ?? '').trim());
+      const ilk = t.querySelector('tbody tr');
+      return ['Sevk edilen', 'Kalan'].map((ad) => ilk?.children[basliklar.findIndex((b) => b.startsWith(ad))]?.textContent?.trim() ?? '');
+    });
+    const [sevkEdilen, kalan] = hucreler.map((h) => /^-?[\d.]+/.exec(h)?.[0].replace(/\./g, ''));
+    if (sevkEdilen === undefined || kalan === undefined) throw new EskimisSenaryo(`Sipariş kaleminde sevk sayısı okunamadı: ${hucreler.join(' | ')}`);
+    const metin = (await this.sayfa.locator('main').innerText()).replace(/\s+/g, ' ');
+    return {
+      sevkEdilen: Number(sevkEdilen), kalan: Number(kalan),
+      tutar: /Genel toplam ([\d.,]+)/.exec(metin)?.[1] ?? 'okunamadı', fatura: /Fatura (Tamam|Kesilmedi|\d+ \/ \d+)/i.exec(metin)?.[1] ?? 'okunamadı',
+    };
+  }
 }
