@@ -1444,6 +1444,41 @@ for (const paket of ['sepet', 'sayim', 'kol', 'yolda', 'sayilan'] as const) desc
       await denge();
     });
   }
+  // Parçayı yerinden alan öteki yollar da gönderme ve çekmeyle aynı sınırı okur.
+  const ALMA_YOLLARI: Record<string, { depoda?: true; al: (x: Emir) => Promise<{ durum: number; govde: unknown }> }> = {
+    'istasyondan istek kabulü': { al: async (x) => {
+      const i = await istekAc(x, { istasyonId: freze.id, kaynakIstasyonId: x.ist.id });
+      return istek('yonetici', 'POST', `/stok/malzeme-istekleri/${String(i.id)}/kabul-et`, { surum: i.surum, miktar: '6', partiId: x.parti, statuId: statu.get(10), kaynakKimligi: randomUUID() });
+    } },
+    'okutarak alma': { al: async (x) => istek('yonetici', 'POST', '/stok/teslim-kutusu/okutarak-al', {
+      kod: await lotKodu(x), yerKodu: (await o().vt.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE id = $1', [x.ist.konum]))!.kod,
+      istasyonId: freze.id, partiId: x.parti, statuId: statu.get(10), miktar: '6', uretimEmriId: x.id, kaynakKimligi: randomUUID() }) },
+    'kartla alma': { al: async (x) => {
+      const k = await istek<{ refakat: { id: number } }>('yonetici', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: x.id, lotKodu: await lotKodu(x) });
+      assert.equal(k.durum, 200, JSON.stringify(k.govde));
+      return istek('yonetici', 'POST', `/stok/refakat-partileri/${String(k.govde.refakat.id)}/serbest-al`, {
+        konumId: x.ist.konum, partiId: x.parti, statuId: statu.get(10), miktar: '6', istasyonId: freze.id, kaynakKimligi: randomUUID() });
+    } },
+    'depodan istek teslimi': { depoda: true, al: async (x) => {
+      const i = await istekAc(x, { istasyonId: null });
+      return istek('yonetici', 'POST', `/stok/malzeme-istekleri/${String(i.id)}/teslim-et`, {
+        surum: i.surum, karsilanan: '6', kaynakKonumId: await kabulKonumu(), partiId: x.parti, statuId: statu.get(10), istasyonId: freze.id });
+    } },
+  };
+  const kabulKonumu = () => ekle("SELECT id FROM stok_konum WHERE tur = 'kabul' ORDER BY id LIMIT 1");
+  const lotKodu = async (x: Emir) => `LOT:${(await o().vt.tek<{ n: string }>('SELECT lot_no AS n FROM stok_parti WHERE id = $1', [x.parti]))!.n}`;
+  const istekAc = async (x: Emir, g: { istasyonId: number | null; kaynakIstasyonId?: number }): Promise<{ id: number; surum: number }> => {
+    const c = await istek<{ istek: { id: number; surum: number } }>('operator', 'POST', '/stok/malzeme-istekleri/ac', { malzemeId: hm, miktar: '6', uretimEmriId: x.id, not: null, kaynakKimligi: randomUUID(), ...g });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.istek;
+  };
+  for (const [ad, yol] of Object.entries(ALMA_YOLLARI)) {
+    test(`4822: 6 parçasını teslim almadan sayan emir 6'sını da ${ad} yoluyla alır`, async () => {
+      const { x } = await almadanSay(6, { emirsiz: 0, ...(yol.depoda ? { once: async (e: Emir) => teslimEt(e, 6, { hedef: { konumId: await kabulKonumu() } }) } : {}) });
+      assert.equal(await rezerv(x), 0);
+      await gecer(yol.al(x));
+    });
+  }
   test('4822: sayılan kadar çekince eksi emrin önceki istasyondaki parçasından kapanır; elde kalan yine emrindir', async () => {
     const { x, y } = await almadanSay(3);
     await gecer(cek(x, 3));
