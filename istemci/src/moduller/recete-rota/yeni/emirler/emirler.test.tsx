@@ -127,6 +127,24 @@ describe('R3 Üretim emirleri: okuma', () => {
     const b = await emirAc();
     expect(within(within(b).getByLabelText('UE-0001 ayrıntısı')).getByText(/Taslak emirler plana girmez/)).toBeTruthy();
   });
+
+  it('4899: birleşen emir hangi emirle birleştiğini yazar, iptal demez; gerçekten iptal edilen emir iptal der', async () => {
+    const d = ornekDurum();
+    const ana = d.emirler!.orders[0]!;
+    d.emirler = { ...d.emirler!, orders: [{ ...ana, status: 'iptal', birlestigiId: '62' }, { ...ana, id: '62', kayitNo: 62, no: 'UE-0002', status: 'serbest' }] };
+    sunucuKur(OKUYAN, { durum: d });
+    const ac = async () => {
+      rrAc(EMIR_LISTESI);
+      fireEvent.click(await within(await bolum('Üretim emirleri')).findByRole('button', { name: /^Tümü/ }));
+      return emirAc();
+    };
+    const b = await ac();
+    expect(within(b).getByText('Bu emir UE-0002 emriyle birleşti; adedi o emre geçti.')).toBeTruthy();
+    expect(within(b).queryByText(/iptal edildi/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUYAN, { durum: { ...d, emirler: { ...d.emirler, orders: [{ ...ana, status: 'iptal' }] } } });
+    expect(within(await ac()).getByText('Bu emir iptal edildi.')).toBeTruthy();
+  });
 });
 
 describe('R3 Üretim emirleri: plan bitiş', () => {
