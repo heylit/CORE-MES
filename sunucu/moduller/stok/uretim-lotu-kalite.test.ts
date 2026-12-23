@@ -1274,6 +1274,39 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal((await y.cek(y.ulParti, null, '4')).durum, 200);
   });
 
+  test('4842 sonraki adım fasonken hammaddede daha sonraki istasyon yazmaz: istasyon sepeti ve depo sepetinin yer önerisi', async (t) => {
+    const x = await ucIstasyon(t);
+    const adimlar = await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [x.e]);
+    const satir = async () => (await istek<IstasyonSepetleriCevabi>('operator', 'GET', `/stok/teslim-kutusu/istasyon-sepetleri?istasyonId=${String(x.a.id)}&uretimEmriId=${String(x.e)}`))
+      .govde.cikan.map((s) => [s.sonraki?.istasyonId ?? null, s.sonrakiYok, s.sonrakiAdim?.opNo ?? null]);
+    // Rota: OP10 A, OP20 fason, OP30 A, OP40 C.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL, fason_firmasiz = true, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [adimlar[1]!.id]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2, istasyon_id = $3 WHERE id = $1', [adimlar[2]!.id, x.a.makine, x.a.id]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id) VALUES ($1, 4, 40, $2, $3, $4)', [x.e, tip, 'ORN son', x.c.id]);
+    x.statu.set(30, x.statu.get(20)!);
+    assert.deepEqual(await satir(), [[null, 'fason', 20]], 'hammadde OP10da işlenir, sonra fason');
+    // Emrin ürünü bitmiş parçadır: aynı istasyondan OP40'a önerilir; hammadde önce fasona gider, öneri boştur.
+    const buradan = async () => {
+      const s = await istek<{ satirlar: { id: number; partiId: number | null; hedef: { istasyonId: number | null } | null }[] } & Hata>('operator', 'POST', '/stok/sepet/satir-ekle',
+        { malzemeId: x.hm, partiId: x.ulParti, kaynakKonumId: await o().vt.tx((db) => istasyonKonumuBul(db, x.a.id, 'istasyonId')), refakatPartisiId: x.ul.id, miktar: '2' });
+      assert.equal(s.durum, 200, JSON.stringify(s.govde));
+      const y = s.govde.satirlar.find((z) => z.partiId === x.ulParti)!;
+      await istek('operator', 'POST', `/stok/sepet/satirlar/${String(y.id)}/sil`);
+      return y.hedef?.istasyonId ?? null;
+    };
+    assert.equal(await buradan(), null);
+    await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [x.e, x.hm]);
+    assert.equal(await buradan(), x.c.id);
+    await o().sahip.sorgu('UPDATE uretim_emri SET malzeme_no = $2 WHERE id = $1', [x.e, x.mm]);
+    // Depodaki aynı hammadde, ilk adım fasonken sonraki istasyona önerilmez.
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL, istasyon_id = NULL, fason_firmasiz = true, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [adimlar[0]!.id]);
+    await o().sahip.sorgu('UPDATE stok_bakiye SET konum_id = $1 WHERE parti_id = $2 AND miktar > 0', [hazirlikKonumu, x.ulParti]);
+    const s = await istek<{ satirlar: { partiId: number | null; hedef: { istasyonId: number | null } | null }[] } & Hata>('depo', 'POST', '/stok/sepet/satir-ekle',
+      { malzemeId: x.hm, partiId: x.ulParti, kaynakKonumId: hazirlikKonumu, refakatPartisiId: x.ul.id, miktar: '2' });
+    assert.equal(s.durum, 200, JSON.stringify(s.govde));
+    assert.equal(s.govde.satirlar.find((y) => y.partiId === x.ulParti)!.hedef, null);
+  });
+
   test('4752 hatalı ve hurda lotu çalışılacak lot değildir: kart listesinde istasyonda görünmez, onunla iş başlamaz ve sayım yazılmaz; sağlam lot geçer', async (t) => {
     const x = await ucIstasyon(t);
     // Mal kabul lotu da istasyonda: hatalı lotunun kartı kaynağı olarak onu gösterir.

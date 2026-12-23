@@ -4,7 +4,7 @@ import { baslatmaEksikUyarisi, disFirmaIsleri, kartLotuSec, eksiOnceGeriAlimi, e
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, kartHedefAdimlari, teslimOkutEylemi, teslimHedefAdimi, teslimBaslatmaEngeli, teslimdenKart, teslimZinciriSecimi, baslatmaKartiEngeli, lotlariSec, bolunenLotAdedi, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
-  sonrakiIstasyon, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
+  sonrakiIstasyon, hammaddeninSonrakiYeri, islenmemisGirdi, etiketsizKalan, uretimEtiketiAdedi, etiketPayiDagit, statuAramasi, statuKodlari, stoksuzStatuler,
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
@@ -1705,4 +1705,23 @@ describe('fason dönüşünün siparişe teslimi (4828)', () => {
 
 test('4825: firma konumu yalnız yolda ve fasondur', () => {
   assert.deepEqual((['fason', 'yolda', 'kabul', 'raf_gozu', 'karantina', 'istasyon'] as const).filter((x) => firmaKonumuMu(x)), ['fason', 'yolda']);
+});
+
+test('4842 işlenmemiş hammaddenin sonraki yeri işleneceği adımdandır; ondan sonra fason varsa daha sonraki istasyon yazılmaz', () => {
+  const a = (opNo: number, istasyonId: number | null, ek: object = {}) => ({ sira: opNo / 10, opNo, istasyonId, statuId: null, ad: `Adım ${String(opNo)}`, ...ek });
+  const ops = (...n: number[]) => new Set(n);
+  const donen = [a(10, 1), a(20, null), a(30, 1), a(40, 2)];
+  const fason = { yok: 'fason', adim: { opNo: 20, ad: 'Adım 20' }, cikisOpNo: 10 };
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(10)), fason);
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops()), fason, 'girdi alan adım bilinmiyorsa ilk adım');
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 1, ops(30)), { istasyonId: 2, opNo: 40 }, 'yalnız OP30 alıyorsa OP30dan sonrası');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(20, 1), a(30, 2)], 1, ops(10)), { istasyonId: 2, opNo: 30 }, 'aynı istasyondaki ardışık adım atlanır');
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 1), a(15, 9, { ugramaz: true }), a(20, 1)], 1, ops(10)), { yok: 'son-adim' });
+  assert.deepEqual(hammaddeninSonrakiYeri(donen, 7, ops(10)), { yok: 'rota-disi' });
+  // Depodan: malzemenin gideceği yer onu alan adımdır.
+  const once = [a(10, null), a(20, 2), a(30, 3)];
+  assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(10)), { yok: 'fason', adim: { opNo: 10, ad: 'Adım 10' }, cikisOpNo: 10 });
+  assert.deepEqual(hammaddeninSonrakiYeri(once, null, ops(30)), { istasyonId: 3, opNo: 30 });
+  assert.deepEqual(hammaddeninSonrakiYeri([a(10, 5), a(20, null)], null, ops()), { istasyonId: 5, opNo: 10 });
+  assert.deepEqual(hammaddeninSonrakiYeri([], null, ops()), { yok: 'rota-disi' });
 });

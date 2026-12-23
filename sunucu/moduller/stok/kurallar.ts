@@ -1170,6 +1170,21 @@ function yoldaSonraki(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number
   return sonraki.istasyonId === null ? { yok: 'fason', adim, cikisOpNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
 }
 
+// 4842: işlenmemiş hammadde son işlenmiş hâl değildir. Buradaki adımı onu girdi alan ilk adımdır (girdiOpNolari; hiçbiri almıyorsa buradaki
+// ilk adım); sonraki yer o adımla başlayan aynı istasyondaki kesintisiz sıranın ardıdır. İstasyona rotada ikinci kez dönülüyorsa ilk
+// işlemden sonraki fason adım böyle görünür. Buradaki yer istasyon değilse (depo) sonraki yer o adımın kendisidir.
+export function hammaddeninSonrakiYeri(adimlar: readonly SepetAdimi[], buradakiIstasyonId: number | null, girdiOpNolari: ReadonlySet<number>): SonrakiIstasyon {
+  const yol = adimlar.filter((a) => a.ugramaz !== true).sort((a, b) => a.sira - b.sira || a.opNo - b.opNo);
+  const aday = buradakiIstasyonId === null ? yol : yol.filter((a) => a.istasyonId === buradakiIstasyonId);
+  const ilk = aday.find((a) => girdiOpNolari.has(a.opNo)) ?? aday[0];
+  if (ilk === undefined) return { yok: 'rota-disi' };
+  let i = yol.indexOf(ilk);
+  if (buradakiIstasyonId !== null) while (yol[i + 1]?.istasyonId === buradakiIstasyonId) i += 1;
+  const sonraki = buradakiIstasyonId === null ? ilk : yol[i + 1];
+  if (sonraki === undefined) return { yok: 'son-adim' };
+  return sonraki.istasyonId === null ? { yok: 'fason', adim: { opNo: sonraki.opNo, ad: sonraki.ad ?? null }, cikisOpNo: yol[i]!.opNo } : { istasyonId: sonraki.istasyonId, opNo: sonraki.opNo };
+}
+
 // 4750: üretim lotunun hammaddesi emrin partisindedir, bu yüzden rotada görünür; istasyonda henüz işlenmemişse sonraki istasyona gitmez.
 // İstasyondaki son adım parçaya statü veriyorsa statüsüz satır işlenmemiştir; vermiyorsa işlenmiş parça da statüsüz kalır, ayırt edilemez.
 // Emrin ürünü statüsüz de bitmiş parçadır. Parçanın uğramadığı kalite ve rework adımı son adım sayılmaz (sonrakiIstasyon ile aynı).
