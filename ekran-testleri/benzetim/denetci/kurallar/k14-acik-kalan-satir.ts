@@ -1,4 +1,4 @@
-import { AILE } from '../ortak-sql.ts';
+import { AILE, ORNEK_SAYIM } from '../ortak-sql.ts';
 import { kural } from '../kural.ts';
 
 // Her dal bir listenin satırıdır: iş bitmiştir ama satır kapanmamıştır. Birleşen kol iptal durumundadır, işi ana emirde sürer; aranmaz.
@@ -16,7 +16,7 @@ const DALLAR: readonly { birim: string; sorgu: string }[] = [
       SELECT 'malzeme isteği ' || s.no || ', emir ' || e.emir_no, 'kapalı (emir ' || e.durum || ')', s.durum
       FROM stok_malzeme_istegi s JOIN uretim_emri e ON e.id = s.uretim_emri_id
       WHERE s.durum NOT IN ('teslim', 'iptal') AND e.durum IN ('bitti', 'iptal') AND e.birlestigi_emir_id IS NULL
-        AND NOT EXISTS (SELECT FROM uretim_sayimi y WHERE y.emir_id = e.id AND y.kaynak IS NULL)` },
+        AND NOT EXISTS (SELECT FROM uretim_sayimi y WHERE y.emir_id = e.id AND ${ORNEK_SAYIM('y')})` },
   { birim: 'teslim', sorgu: `
       SELECT 'teslim ' || t.no || ', emir ' || e.emir_no, 'kapalı (emir ' || e.durum || ')', t.durum
       FROM stok_teslim t JOIN aile f ON f.emir_id = t.uretim_emri_id JOIN uretim_emri e ON e.id = f.ana_id

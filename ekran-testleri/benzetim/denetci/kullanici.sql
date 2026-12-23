@@ -8,3 +8,5 @@ ALTER ROLE tmiv2_denetci SET default_transaction_read_only = on;
 GRANT pg_read_all_data TO tmiv2_denetci;
 SELECT current_database() AS vt \gset
 GRANT CONNECT ON DATABASE :"vt" TO tmiv2_denetci;
+-- Denetçinin sınavı göç kullanıcısıyla, oturumluk tablolarda koşar; kurulum.sql bu hakkı bilerek vermez.
+GRANT TEMPORARY ON DATABASE :"vt" TO tmiv2_goc;
