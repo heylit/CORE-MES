@@ -517,8 +517,8 @@ describe('akış sağlığı: modüller arası uçtan uca senaryo, gerçek rolle
       .bekleyenler.find((x) => x.uretimEmriId === S.emir);
     assert.ok(bek, 'emir için bekleyen yok');
     assert.equal(Number(bek.adet), MAMUL_ADET);
-    // 261 a: ürün kaydının müşterisi sevk anında bırakış noktasından yazılır; işe çevrilmeden önce boştur.
-    assert.equal(bek.firmaId, null);
+    // Kayda müşteri sevk anında yazılır (261 a); o ana kadar liste emrin siparişindeki müşteriyi gösterir.
+    assert.equal(bek.firmaId, S.musteri);
     const n = tamam(await yaz<{ nokta: { id: number; firmaId: number | null } }>('sevkiyat', '/sevkiyat/noktalar/ekle',
       { ad: 'Deneme Musteri AS', tur: 'musteri', enlem: 40.9, boylam: 29.2, adres: null, durakSuresiDakika: 15, firmaId: S.musteri }));
     assert.equal(n.nokta.firmaId, S.musteri);
