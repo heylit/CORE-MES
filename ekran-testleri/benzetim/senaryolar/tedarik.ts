@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
 import type { Rastgele } from '../tohum.ts';
@@ -188,7 +189,7 @@ export default senaryo({
   sonAdim: (kopya) => (retYoluMu(kopya) ? 'iptal talep mal kabulde yok' : 'talep teslim alındı'),
   async kos(b) {
     const r = b.rastgele;
-    const bugun = new Date().toISOString().slice(0, 10);
+    const bugun = tesisGunu(Date.now());
     const ret = retYoluMu(b.kopya);
 
     // Uç koda göre ilk 50 kartı verir: aramasız istekte uzun koşunun ilk sayfasını robotun kartları (HM-BNZ-) doldurur, örnek hammadde hiç görünmez.
