@@ -3,7 +3,7 @@ import pg from 'pg';
 import { kosuEngeli } from '../ayar.ts';
 import { kurallariKesfet } from './denetci.ts';
 import { kuraliKos, pgVt } from './kural.ts';
-import { ornekVeri } from './ornek-veri.ts';
+import { ornekCevaplar, ornekVeri } from './ornek-veri.ts';
 import { DURUMLAR } from './sinav-durumlari.ts';
 import type { Bulgu, DenetciVt } from './kural.ts';
 import type { OrnekVeri } from './ornek-veri.ts';
@@ -41,7 +41,9 @@ export async function sinavYap(b: pg.Client): Promise<SinavSonucu[]> {
   const sonuclar: SinavSonucu[] = [];
   for (const d of DURUMLAR) {
     const veri = ornekVeri();
+    const cevaplar = ornekCevaplar();
     d.boz(veri);
+    d.cevap?.(cevaplar);
     // Oturumluk tablo açmak salt okunur işlemde yasaktır; işlem geri alınır, geriye hiçbir şey kalmaz.
     await b.query('BEGIN READ WRITE');
     try {
@@ -49,8 +51,12 @@ export async function sinavYap(b: pg.Client): Promise<SinavSonucu[]> {
       const vt = golgeliVt(b, tablolar);
       const yanan: Record<string, Bulgu[]> = {};
       const sessiz: string[] = [];
-      for (const k of kurallar) {
-        const s = await kuraliKos(k, vt);
+      // Örnek cevaplar bozulmamış veriye göredir: sunucuyu okuyan kural yalnız cevabı yazılı durumda koşar.
+      for (const k of kurallar.filter((x) => x.sunucu !== true || d.cevap !== undefined)) {
+        const s = await kuraliKos(k, vt, (yol) => {
+          const c = cevaplar[yol.split('?')[0] ?? yol];
+          return c === undefined ? Promise.reject(new Error(`örnek cevap yok: ${yol}`)) : Promise.resolve(c);
+        });
         if (s.sonuc === 'ihlal') yanan[k.no] = s.bulgular;
         else if (s.sonuc === 'kosmadi') yanan[k.no] = [{ yer: 'sorgu', beklenen: 'koşar', gelen: s.ileti ?? '' }];
         else if (s.sonuc === 'denenmedi') sessiz.push(k.no);

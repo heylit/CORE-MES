@@ -1,9 +1,10 @@
 import type { Bulgu } from './kural.ts';
-import type { OrnekSatir, OrnekVeri } from './ornek-veri.ts';
+import type { OrnekCevaplar, OrnekSatir, OrnekVeri } from './ornek-veri.ts';
 
 // yanan: tam liste. Bir yanlış hareket birden çok kurala dokunabilir (ör. başka emrin parçası istasyonda eksi de bırakır);
 // o zaman hepsi yazılır. Boş liste, kurala uyan ama uymuyor sanılabilecek durumdur: yanlış alarm sınavı.
-export interface SinavDurumu { ad: string; boz: (v: OrnekVeri) => void; yanan: Record<string, Bulgu[]> }
+// cevap: sunucunun örnek cevabını değiştirir; yazılı olduğu durumda sunucuyu okuyan kurallar da koşar.
+export interface SinavDurumu { ad: string; boz: (v: OrnekVeri) => void; cevap?: (c: OrnekCevaplar) => void; yanan: Record<string, Bulgu[]> }
 
 const satirlari = (v: OrnekVeri, tablo: string): OrnekSatir[] => {
   const t = v[tablo];
@@ -34,10 +35,15 @@ function duzelt(v: OrnekVeri, an: string): void {
   ekle(v, 'stok_hareketi', { id: 101, tur: 'giris', giris_kaynagi: 'mal_kabul', malzeme_id: 3, hedef_konum_id: 7, hedef_kalite_durumu: S, miktar: 5, onayli_eksi: false },
     { id: 102, tur: 'geri_alma', malzeme_id: 3, kaynak_konum_id: 7, kaynak_kalite_durumu: S, miktar: 5, onayli_eksi: false, geri_alinan_id: 101 });
 }
+function cevapYaz(c: OrnekCevaplar, yol: string, alan: string, sira: number, yeni: Record<string, unknown>): void {
+  const s = c[yol]?.[alan]?.[sira];
+  if (s === undefined) throw new Error(`örnek cevapta ${yol} ${alan} ${String(sira)} yok`);
+  Object.assign(s, yeni);
+}
 const b = (yer: string, beklenen: string, gelen: string): Bulgu => ({ yer, beklenen, gelen });
 
 export const DURUMLAR: readonly SinavDurumu[] = [
-  { ad: 'sağlam veri: bütün kurallar yeşil', boz: () => undefined, yanan: {} },
+  { ad: 'sağlam veri: bütün kurallar yeşil', boz: () => undefined, cevap: () => undefined, yanan: {} },
   {
     ad: 'K1: frezede bir lotta +10, ötekinde -10; malzeme toplamı sıfır (T9)',
     boz(v) {
@@ -421,5 +427,57 @@ export const DURUMLAR: readonly SinavDurumu[] = [
     ad: 'K19: bir makinede iki iş aynı anda çalıştı (T22)',
     boz(v) { yaz(v, 'uretim_emirleri_makine_kullanimi', 3, { makine_id: 1 }); },
     yanan: { K19: [b('makine BNZ-MAK-1', 'aynı anda tek kullanım', 'BNZ-2 ve BNZ-1')] },
+  },
+  {
+    ad: 'K12: sunucu 32,5 kg yerine 35 kg söylüyor (T19)',
+    boz: () => undefined,
+    cevap(c) { cevapYaz(c, '/api/stok/malzemeler', 'satirlar', 0, { toplam: '35.000' }); },
+    yanan: { K12: [b('stok BNZ-HAM', 'kayıtta 32.5', 'sunucuda 35.000')] },
+  },
+  {
+    ad: 'K12: fatura kalanı KDV\'siz tutardan düşüldü; iade faturası listede yok',
+    boz: () => undefined,
+    cevap(c) {
+      cevapYaz(c, '/api/finans/belgeler', 'satirlar', 0, { kalan: '460.30' });
+      c['/api/finans/belgeler']?.['satirlar']?.splice(2, 1);
+    },
+    yanan: { K12: [b('belge FTR-1 kalan', 'kayıtta 652.36', 'sunucuda 460.30'), b('belge IAD-1 kapanan', 'kayıtta 0.00', 'sunucuda yok'), b('belge IAD-1 kalan', 'kayıtta 12.06', 'sunucuda yok')] },
+  },
+  {
+    ad: 'K12: sevk edilen adet yerine paket sayısı yazıldı (4726)',
+    boz: () => undefined,
+    cevap(c) { cevapYaz(c, '/api/akis/siparis-asamalari', 'asamalar', 0, { kalemler: [{ satirId: 1, sevkEdilen: 3 }, { satirId: 2, sevkEdilen: null }] }); },
+    yanan: { K12: [b('sipariş SIP-1 satır 1 sevk edilen', 'kayıtta 9', 'sunucuda 3')] },
+  },
+  {
+    ad: 'K17: kararın yazdığı sayım makineye ve istasyona ikinci kez yazıldı (4830, 4831)',
+    boz: () => undefined,
+    cevap(c) {
+      cevapYaz(c, '/api/oee', 'makineler', 1, { hurda: 2 });
+      cevapYaz(c, '/api/oee/rapor', 'istasyonlar', 1, { saglam: 13 });
+    },
+    yanan: { K17: [b('OEE BNZ-MAK-2', 'hurda 1', '2'), b('rapor IST-FREZE', 'sağlam 11', '13')] },
+  },
+  {
+    ad: 'K17: ayrılan parça kalitece reddedildi; OEE reddi ayrı, rapor hurdanın içinde söyler (T19)',
+    boz(v) {
+      yaz(v, 'uretim_emirleri_hatali_kaydi', 1, { karar: 'red' });
+      sil(v, 'stok_hareketi', 8);
+      ekle(v, 'stok_bakiye', { id: 11, malzeme_id: 1, konum_id: 4, parti_id: 1, statu_id: 1, kalite_durumu: S, miktar: 2.5 });
+    },
+    cevap(c) {
+      cevapYaz(c, '/api/oee', 'makineler', 1, { hurda: 0, red: 1 });
+      cevapYaz(c, '/api/stok/malzemeler', 'satirlar', 0, { toplam: '35.000' });
+    },
+    yanan: {},
+  },
+  {
+    ad: 'K17: vardiya dışındaki 5 parça hiçbir yerde yok; makine listeden düştü',
+    boz: () => undefined,
+    cevap(c) {
+      cevapYaz(c, '/api/oee', 'makineler', 0, { vardiyaDisi: { saglam: 0, hurda: 0, red: 0 } });
+      c['/api/oee']?.['makineler']?.splice(1, 1);
+    },
+    yanan: { K17: [b('OEE BNZ-MAK-1', 'sağlam 20', '15'), b('OEE BNZ-MAK-2', 'listede', 'yok')] },
   },
 ];

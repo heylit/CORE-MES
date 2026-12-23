@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { haritaUclari } from './harita-uclari.ts';
+import { kapsamaHesapla, kapsamaTablosu } from './kapsama.ts';
 import { DOSYA, adimSatiriOku, kosuOzetiOku } from './sozlesme.ts';
 import type { AdimSatiri, KosuOzeti, Sonuc } from './sozlesme.ts';
 
@@ -89,6 +91,15 @@ export function klasordenRapor(klasor: string): Rapor {
   return raporYaz(ozet, adimlar);
 }
 
+// Kapsama kararı değiştirmez; okunamazsa nedeni yazılır.
+export async function klasordenKapsama(klasor: string): Promise<string> {
+  try {
+    return kapsamaTablosu(kapsamaHesapla(await haritaUclari(), readFileSync(join(klasor, DOSYA.istekler), 'utf8').split('\n').filter((s) => s !== '')));
+  } catch (hata) {
+    return `### Kapsama\n\nÖlçülemedi: ${hata instanceof Error ? hata.message.slice(0, 300) : String(hata)}\n`;
+  }
+}
+
 // `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun raporu; yeşil olmayan koşuda çıkış kodu 1.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const kok = process.argv[2];
@@ -105,6 +116,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       r = { karar: 'tamamlanmadi', metin: `## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu ${ad} okunamadı: ${hata instanceof Error ? hata.message : String(hata)}` };
     }
     console.log(r.metin);
+    console.log(await klasordenKapsama(join(kok, ad)));
     if (r.karar !== 'gecti') process.exitCode = 1;
   }
 }

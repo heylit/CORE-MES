@@ -13,6 +13,8 @@ const TALEP_EDEN = 'ornek.depo';
 const SATIN_ALMA = 'ornek.satinalma';
 const ONAYLAYAN = 'ornek.mudur';
 const DEPO = 'ornek.depo';
+// Mal kabul düzeltmesi stok.geri-al ister; depocuda yoktur.
+const DUZELTEN = 'ornek.mudur';
 
 type Yontem = 'GET' | 'POST';
 type Nesne = Record<string, unknown>;
@@ -191,7 +193,8 @@ export default senaryo({
     const kart = await cagir(b, TALEP_EDEN, 'malzeme kartı seç', 'GET', '/api/satin-alma-malzeme-secenekleri?tur=malzeme', undefined, (g) => kartSec(g, r));
     if (kart === null) return;
     const talepId = randomUUID();
-    const miktar = String(r.aralik(1, 40));
+    // En az 2: depocu önce bir eksik sayar, sonra düzeltir.
+    const miktar = String(r.aralik(2, 40));
     const acilan = await cagir(b, TALEP_EDEN, 'talep aç', 'POST', '/api/satin-alma-talepleri/hizli-ac', {
       id: talepId, tur: 'malzeme', ihtiyacTarihi: null, aciklama: r.kod('talep'),
       kalemler: [{ malzemeNo: kart.no, ad: '', birim: '', miktar, aciklama: '' }],
@@ -297,14 +300,18 @@ export default senaryo({
       return s;
     });
     if (satir === null) return;
-    const kabul = await cagir(b, DEPO, 'mal kabul', 'POST', '/api/stok/mal-kabul', {
-      tur: 'satin_alma', irsaliyeNo: r.kod('irs').slice(0, 30),
-      satirlar: [{ malzemeId: satir.malzemeId, miktar: satir.kalanMiktar, siparisSatirId: satir.id }],
-    }, (g) => {
+    // Düzeltme önce eski girişin ters kaydını, sonra yeni girişi yazar.
+    const kabulOku = (hareketSayisi: number) => (g: unknown): { id: number; hareketId: number; cevap: unknown } => {
       const idler = dizi(nesne(g, 'mal kabul')['hareketIdler'], 'hareketIdler');
-      esit(idler.length, 1, 'hareket sayısı');
-      return { hareketId: tamSayi(idler[0], 'hareket id'), cevap: g };
-    });
+      esit(idler.length, hareketSayisi, 'hareket sayısı');
+      return { id: tamSayi(nesne(nesne(g, 'mal kabul')['belge'], 'belge')['id'], 'belge.id'), hareketId: tamSayi(idler.at(-1), 'hareket id'), cevap: g };
+    };
+    const satirKur = (adet: string): Nesne[] => [{ malzemeId: satir.malzemeId, miktar: adet, siparisSatirId: satir.id }];
+    const eksik = await cagir(b, DEPO, 'mal kabul: bir eksik sayıldı', 'POST', '/api/stok/mal-kabul', {
+      tur: 'satin_alma', irsaliyeNo: r.kod('irs').slice(0, 30), satirlar: satirKur(String(Number(satir.kalanMiktar) - 1)),
+    }, kabulOku(1));
+    if (eksik === null) return;
+    const kabul = await cagir(b, DUZELTEN, 'mal kabulün miktarını düzelt', 'POST', `/api/stok/mal-kabuller/${String(eksik.id)}/duzelt`, { satirlar: satirKur(satir.kalanMiktar) }, kabulOku(2));
     if (kabul === null) return;
     if (!(await girisKontroluKabul(b, kabul.cevap))) return;
     await cagir(b, DEPO, 'stok hareketini gör', 'GET', `/api/stok/hareketler?malzemeId=${String(satir.malzemeId)}&tur=giris&sirala=zaman&yon=azalan&sayfaBoyu=200`,

@@ -5,6 +5,8 @@ export const SOZLESME_SURUMU = 2;
 export const DOSYA = {
   ozet: 'ozet.json',
   adimlar: 'adimlar.jsonl',
+  // Başarılı (2xx) isteklerin izi, uç başına bir satır; kapsama tablosu bundan çıkar.
+  istekler: 'istekler.txt',
   yorum: 'yorum.md',
   ekler: 'ekler',
 } as const;
