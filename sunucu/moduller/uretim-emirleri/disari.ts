@@ -703,6 +703,10 @@ export {
   type AcilisDevriCozucusu, type FasonOnuAdayi, type FasonOnuDurumu, type FasonOnuIstegi,
 } from './smartes-tabani.ts';
 export type { SmartesTabani } from './smartes-tabani-kurallar.ts';
+// 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi ve stok hesabı çözücüsü (stok bağlar).
+export {
+  devreyeEmirleri, devreyeStogu, devreyeStokCozucusuKaydet as devreyeStokCozucusu, type DevreyeEmriKaydi, type DevreyeStokHesabi, type DevreyeStokIstegi,
+} from './devreye-alma.ts';
 // 4695 D5: öncülsüz adıma giren hammaddeyi stok bilir.
 export const ilkGirenCozucusu = (c: isEmri.IlkGirenCozucusu | null): void => { isEmri.ilkGirenCozucusuKaydet(c); };
 // 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.

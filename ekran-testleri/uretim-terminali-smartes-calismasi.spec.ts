@@ -54,7 +54,7 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
     if (darMi(bilgi.project.name)) expect(await s.locator('span').first().evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   });
 
-  test('4623 B4b: makinede CORE\'da emri olmayan SmartES işi ayrı satırda; çalışma satırı da kalır, tezgâh eşli değilken de görünür', async ({ page, ac }, bilgi) => {
+  test('4623 B4b: makinede CORE\'da emri olmayan SmartES işi ayrı satırda; çalışma satırı da kalır, tezgâh eşli değilken de görünür', async ({ page, ac }) => {
     await kur(page, { smartesCalisma: calisma({ basladi: false, kisiBekliyor: true, kullanici: 'ORN-OP9' }) });
     await page.route('**/api/tezgah-baglantisi/makine-seridi/**', (r) => r.fulfill({ json: {
       esli: false, cihazAdi: null, durum: null, program: null, alarm: null, tezgah: null, terminal: null, fark: null, durumSn: null, okunduSn: null, eski: false,
@@ -62,10 +62,8 @@ test.describe('Üretim Terminali SmartES çalışması (4623 B3)', () => {
       smartesEmirsiz: { isEmriNo: 'ORN-IE-91', baslangic: '2026-12-19T07:50:00.000Z' },
     } }));
     await ac('/uretim-terminali');
-    const dar = darMi(bilgi.project.name);
     await expect(satir(page)).toContainText('SmartES’te ORN-IE-91 çalışıyor · CORE’da emri yok · 10:50', { timeout: 15_000 });
-    // Telefonda tek kart yüzer; ikincisi listededir.
-    if (dar) await expect(page.getByRole('button', { name: '+1 bildirim daha' })).toBeVisible();
-    else await expect(page.locator('.tc-ay1-yuzen')).toContainText('Kişi eşlemesi bekliyor');
+    // Tek kart yüzer (4749); ikincisi listededir.
+    await expect(page.getByRole('button', { name: '+1 bildirim daha' })).toBeVisible();
   });
 });

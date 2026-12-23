@@ -1,7 +1,7 @@
 import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4696: bildirim yerleşimi itmez. Uyarı ve ret, sol alanın altında (telefonda üstte) yüzen karttadır; sayı rıhtımdaki Bildirim
+// 4696, 4749: bildirim yerleşimi itmez, düğme örtmez. Uyarı ve ret, sayı panelinin alt kenarında (telefonda iş kartının emir satırında) yüzen karttadır; sayı rıhtımdaki Bildirim
 // düğmesindedir, tamamı onun açtığı listededir. Bildirim gelip gidince tuşlar, sayaç ve rıhtım yerinden oynamaz (4152: sol sütun kaymaz).
 // Paket, adımlar ve talimatlar tarayıcıda uydurulur (ORN- sentetik); yazma gitmez.
 const paket = {
@@ -45,12 +45,15 @@ const yerler = (page: Page) => page.locator(YERINDE).evaluateAll((l) => l.filter
   const r = e.getBoundingClientRect();
   return `${(e.getAttribute('aria-label') ?? e.className).slice(0, 40)} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`;
 }));
-const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart').evaluateAll((l) => l.flatMap((k) => {
+// Sayfadaki görünür her düğme (4749: Teslim al, Teslim et, Etiket ve Çağır da). Büyük iki yüzeyde (telefonda işin adı, sayı düzeltme) alt
+// kenar örtülebilir; yazıları açık kalır.
+const tusUstunde = (page: Page) => page.locator('.tc-ay1-yuzen-kart, .tc-bildirimler > .tc-bildirim').evaluateAll((l) => l.flatMap((k) => {
   const a = k.getBoundingClientRect();
-  return [...document.querySelectorAll('.tc-ay1-f-sag button, .tc-ay1-acilir-sekmeler button, .tc-ay1-alt button')].filter((t) => {
-    const b = t.getBoundingClientRect();
+  const yuzey: Record<string, string> = { 'tc-ik-parca': '.tc-ik-ad', 'tc-sp-govde': '.tc-sp-sayi' };
+  return [...document.querySelectorAll('button, a[href]')].filter((t) => !t.closest('.tc-ay1-yuzen, .tc-bildirimler')).filter((t) => {
+    const b = (t.querySelector(yuzey[t.className] ?? ':not(*)') ?? t).getBoundingClientRect();
     return b.width > 0 && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-  }).map((t) => t.textContent ?? '');
+  }).map((t) => t.getAttribute('aria-label') ?? t.textContent ?? '');
 }));
 
 test.describe('uyarılar yüzen kartta, sol sütun kaymaz (4152, 4696)', () => {
@@ -171,6 +174,55 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
     });
   }
 
+  // 4749: üst çubuktaki Okut kabuğundur; hatası köşede kalınca İşi Başlat, Hazırlık ve Bitir'i örtüyordu.
+  for (const buyuk of [false, true]) {
+    test(`Okut penceresinin reddi pencere açıkken üstte, kapanınca terminalin kartında; düğme örtülmez, yinelenen ret yığılmaz${buyuk ? ' (yazı %130)' : ''}`, async ({ page, ac }, bilgi) => {
+      if (buyuk) await yazi130(page);
+      await calisan(page, true);
+      const KENDI = 'ORN kendi gönderdiğiniz teslimi alamazsınız; karşı taraf alır.';
+      const yer = { konumId: 63, kod: 'ORN-TORNA-1', ad: 'Örnek Torna 1', istasyonId: 1 };
+      const teslim = {
+        id: 1204, no: 'TS-001204', malzemeId: 901, malzemeAd: 'ORN çubuk', miktar: '3', partiId: 40, statuId: 9010, kaliteDurumu: 'serbest', kaynak: { ...yer, konumId: 61, kod: 'ORN-FREZE-2', istasyonId: 4 }, hedef: yer,
+        uretimEmriId: 9904, istekId: null, aciklama: null, durum: 'yolda', alinan: null, redNedeni: null, gonderenAd: 'Örnek Operatör', kapatanAd: null, aliciAd: null, gonderim: '2026-12-22T10:12:00+03:00', kapanis: null, surum: 1,
+      };
+      await page.route('**/api/stok/teslim-kutusu/kod-coz?**', (r) => r.fulfill({ json: {
+        tur: 'malzeme', malzeme: { id: 901, kod: 'HM-ORN-00901', ad: 'ORN çubuk', birim: 'adet', tur: 'hammadde' }, parti: { id: 40, etiket: 'LT-000040', uretimEmriId: null },
+        yerler: [], digerIstasyonlar: [], refakat: null, gelenler: [teslim], kartSatirlari: [],
+      } }));
+      let ret = 0;
+      await page.route('**/api/stok/teslimler/1204/teslim-al', (r) => { ret++; return r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: KENDI } }); });
+      await ac('/uretim-terminali');
+      await expect(page.getByRole('button', { name: /İyi \+1/ }).first()).toBeEnabled({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      const once = await yerler(page);
+      await page.getByRole('button', { name: /^Okut(, \d+ gelen teslim)?$/ }).filter({ visible: true }).first().click();
+      const panel = page.getByRole('dialog', { name: 'Okut' });
+      const alan = panel.getByRole('textbox', { name: /Kod/ }).first();
+      await alan.fill('LOT:ORN-4749');
+      await alan.press('Enter');
+      const al = panel.getByRole('button', { name: /^Teslim al/ }).filter({ visible: true }).first();
+      const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: KENDI });
+      for (const n of [1, 2]) {
+        await al.click();
+        await expect.poll(() => ret).toBe(n);
+        await expect(kart).toHaveCount(1);
+      }
+      // Pencere açıkken kart perdenin ardında kalmaz: ortasındaki öğe kendisidir.
+      expect(await kart.evaluate((e) => { const k = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(k.x + k.width / 2, k.y + k.height / 2)); }), 'kart pencerenin üstünde').toBe(true);
+      await goruntu(page, `okut-ret-acik-${bilgi.project.name}${buyuk ? '-130' : ''}`);
+      await panel.getByRole('button', { name: 'Kapat' }).first().click();
+      await expect(panel).toHaveCount(0);
+      await expect(kart).toHaveCount(1);
+      await expect(kart).toBeInViewport({ ratio: 1 });
+      expect(await tusUstunde(page), 'bildirim düğmenin üstünde').toEqual([]);
+      expect(await yerler(page), 'ret gelince').toEqual(once);
+      await expect(page.locator('.tc-bildirimler > .tc-bildirim'), 'köşede bildirim').toHaveCount(0);
+      await goruntu(page, `okut-ret-kapali-${bilgi.project.name}${buyuk ? '-130' : ''}`);
+      await kart.getByRole('button', { name: 'Bildirimi kapat' }).click();
+      await expect(kart).toHaveCount(0);
+    });
+  }
+
   test('Geri al çıkınca ve kalkınca tuşlar yerinde; Geri al hiçbir tuşa binmez', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'Geri al tuş sütununda yalnız geniş düzendedir');
     await calisan(page, false);
@@ -192,5 +244,35 @@ test.describe('bildirim yerleşimi oynatmaz (4696)', () => {
     await goruntu(page, 'geri-al-1280');
     await expect(geriAl).toHaveCount(0, { timeout: 8_000 });
     expect(await yerler(page)).toEqual(once);
+  });
+});
+
+// 4749: kalite istasyonunda sayı paneli yoktur; kart Kabul, Red ve sayım alanlarının değil, sağ sütunun boş yerinin üstündedir.
+test.describe('kalite istasyonunda bildirim (4749)', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('başlatma reddi hiçbir düğmeyi, genişte karar formunu da örtmez', async ({ page, ac }, bilgi) => {
+    const id = `ekran-4749-${bilgi.testId}-${String(process.pid)}`;
+    const RET = 'ORN iş başlatılamadı; makine dolu.';
+    await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-KONTROL')); });
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: id, surum: 1,
+      govde: { ...paket, id, no: 'UE-ORN-4749', op: 'Op 30 · Son kontrol', machine: 'ORN-KONTROL', mc: '', plan: [], tmi: undefined } }] } }));
+    await page.route('**/api/arkon/kayitlar/events/ekle', (r) => {
+      const satirlar = ((r.request().postDataJSON() as { satirlar?: { cid: string }[] } | null)?.satirlar ?? []);
+      return r.fulfill({ json: { eklenen: 0, reddedilen: satirlar.map((x) => ({ cid: x.cid, ileti: RET })) } });
+    });
+    await ac('/uretim-terminali');
+    await page.getByRole('button', { name: /İşi Başlat/ }).first().click({ timeout: 15_000 });
+    const kart = page.locator('.tc-ay1-yuzen-kart', { hasText: RET });
+    await expect(kart).toBeInViewport({ ratio: 1 });
+    expect(await tusUstunde(page), 'kart düğmenin üstünde').toEqual([]);
+    // Genişte sol alan kayan karar formudur (Kabul, Red, giriş alanları); kart ona hiç binmez. Telefonda sayfa kayar, altta kalan alan
+    // kaydırınca açılır.
+    if (bilgi.project.name !== 'g360') {
+      const [k, sol] = await Promise.all([kart.boundingBox(), page.locator('.tc-ay1-f-sol').boundingBox()]);
+      if (!k || !sol) throw new Error('kart ya da sol alan ölçülemedi');
+      expect(k.x, 'kart karar formunun üstünde').toBeGreaterThanOrEqual(sol.x + sol.width);
+    }
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/kalite-ret-${bilgi.project.name}.png` });
   });
 });

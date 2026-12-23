@@ -31,4 +31,5 @@ export * from './servis/acilis-tekrar.ts';
 export * from './servis/uretim-lotu.ts';
 export * from './servis/emir-yolu.ts';
 export * from './servis/smartes-devri.ts';
+export * from './servis/devreye-alma.ts';
 export { ilkAdimGireni, type IlkGirenIstegi } from './servis/emir-isleri.ts';

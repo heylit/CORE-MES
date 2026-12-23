@@ -86,7 +86,7 @@ import {
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, hedefteDuranHatali, sekmeKarari,
   acilisIsSirasi, emirdeSeciliMakineler, isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
-  bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, yuzenBildirimVarMi,
+  bildirimAdedi, bildirimGorevi, gecerliIletiler, numuneBildirimi, pencereBildirimleri, rozetYazisi, tekilIletiler, yuzenBildirimVarMi,
   cubukDugmeleri, GERI_AL_TUS_MS, vardiyaHedefi, vardiyaHedefiMetni, sabitDugmeler, DEVAM_ET, eksikBittiMi, geriAlmaAni, tmiIsEmriId, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
@@ -189,8 +189,8 @@ function IstasyonluEkran({ onizleme, onizlemeIstasyonu = null }: { onizleme: str
 // 4485, 4696: sayfanın iletisi yüzen bildirim penceresinde; en yenisi önde, Geri al ve kapat karttadır (terminal-bildirimleri.tsx).
 const ILETI_TONU: Readonly<Record<BildirimTonu, TerminalUyarisi['ton']>> = { tamam: 'calisiyor', bilgi: 'sirada', uyari: 'ayar', hata: 'durdu' };
 const ILETI_SIMGESI: Readonly<Record<BildirimTonu, SimgeAdi>> = { tamam: 'check', bilgi: 'bell', uyari: 'alert', hata: 'alert' };
-export const anlikIleti = (k: BildirimKaydi, kaldir: (no: number) => void): TerminalUyarisi => ({
-  anahtar: `ileti:${String(k.no)}`, simge: ILETI_SIMGESI[k.ton], metin: k.mesaj, ton: ILETI_TONU[k.ton], kapat: () => kaldir(k.no),
+export const anlikIleti = ({ kayit: k, nolar }: { kayit: BildirimKaydi; nolar: readonly number[] }, kaldir: (no: number) => void): TerminalUyarisi => ({
+  anahtar: `ileti:${String(k.no)}`, simge: ILETI_SIMGESI[k.ton], metin: k.mesaj, ton: ILETI_TONU[k.ton], kapat: () => { for (const no of nolar) kaldir(no); },
   ...(k.eylem ? { eylem: k.eylem } : {}),
 });
 
@@ -200,6 +200,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const telefon = useOturum().data?.cihazProfili === 'telefon';
   const { bildir, kaldir } = useBildirim();
   const yerindeIletiler = useYerindeBildirimler();
+  const [bildirimYuvasi, bildirimYuvasiYaz] = useState<HTMLElement | null>(null);
   const terminalde = useTerminalBildirimYeri();
   const dar = useDarEkran();
   const pv = onizleme !== null;
@@ -2137,7 +2138,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <p className="tc-ay1-vardiya-hedefi" role="status" data-geride={vHedef.hedef !== null && (vHedef.planaGore ?? 0) < 0 ? '' : undefined}>
           <Simge ad="flag" boyut="k" /><span>{vardiyaHedefiMetni(vHedef)}</span>
         </p>
-      )} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
+      )} etiket={kabulAdimi ? 'Kabul' : OT.cnt} birim={kabulAdimi ? 'adet' : OT.unit} cevrim={cevrim} {...(hataliSayisi === undefined ? {} : { hatali: hataliSayisi })} {...(dar ? {} : { bildirimYeri: bildirimYuvasiYaz })} duzelt={eylemVar('sayim-duzelt') ? () => { if (iyiSayimOk('prod.fix')) ovYaz('num'); } : null} />
   );
   // Telefonda sayı paneli iş kartının içindedir; Geri al Düzelt satırının yerine çizilir, akışta yer tutmaz (işin üstünü örtmez).
   const sayiAlani = (
@@ -2277,7 +2278,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4152: genişte sayacın çevresindeki bütün uyarılar (bekleyen işlemler, talimat eksiği, numune planı, SmartES, kabul notu)
   // yüzen bildirimlerde ve Bilgiler penceresindedir; sol sütun uyarı gelip gidince uzamaz, kaymaz.
   const kabulNotu = kabulAdimi ? kabulNotuMetni(o.good, kabulYazilan, o.target) : null;
-  const anlik = gecerliIletiler(yerindeIletiler.kayitlar.map((k) => anlikIleti(k, yerindeIletiler.kaldir)));
+  const anlik = gecerliIletiler(tekilIletiler(yerindeIletiler.kayitlar).map((g) => anlikIleti(g, yerindeIletiler.kaldir)));
   const genisBildirimler: TerminalUyarisi[] = o.empty ? [...anlik, ...emirsizBildirimi, ...uyarilar] : [
     ...emirsizBildirimi,
     ...anlik,
@@ -2293,11 +2294,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4240 D5: Bildirimler sekmesinin tablosu (kural pencereBildirimleri'nde).
   // 4696: telefonda bekleyen kayıt üst çubuktaki makine kutusunda yazar ve listededir; ayrıca yüzmez.
   const darBildirimler = genisBildirimler.filter((u) => u.anahtar !== 'bekleyen');
-  // 4696: bildirim yerleşimi itmez. Genişte sol alanın altında, rıhtımdaki Bildirim düğmesinin üstünde; darda üstte, zilin altında yüzer
-  // (tuşlar altta). Geri al Düzelt'in yerindedir; Düzelt'in çizilmediği görünümlerde (kalite, telefonun öteki sekmeleri) pencerededir.
+  // 4696, 4749: bildirim yerleşimi itmez, düğme örtmez: genişte sayı panelinin alt kenarında, telefonda iş kartının emir ve operasyon satırında
+  // yüzer. Bunların çizilmediği görünümde (kalite) genişte sağ sütunun altında, darda üstte, zilin altındadır. Geri al Düzelt'in yerindedir;
+  // Düzelt'in çizilmediği görünümlerde (kalite, telefonun öteki sekmeleri) yüzen karttadır.
   const geriAlTusta = !kaliteGorunumu && (!dar || (mv === 'prod' && darDuzelt !== null));
   const yuzen = !yuzenVar ? null : (
-    <YuzenBildirimler liste={dar ? darBildirimler : genisBildirimler} is={o.empty ? '' : siraAnahtari(o)} ac={bilgiAc} yer={dar ? 'ust' : 'alt'}
+    <YuzenBildirimler liste={dar ? darBildirimler : genisBildirimler} is={o.empty ? '' : siraAnahtari(o)} ac={bilgiAc} yuva={bildirimYuvasi}
       geriAlTusta={geriAlTusta} gizli={dar && mv === 'bild'} />
   );
   const bildirimSatirlari = pencereBildirimleri(genisBildirimler,
@@ -2678,7 +2680,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               {/* 4294 (sürüm 3 a; 3338-6 a yerine): işler İşler sekmesinde; üstte işin satırı, altında tek satır rota, durum ve işin çipleri tek satır,
                   sayaç, tüpler, düzeltme ve Toplu giriş ilk ekranda. */}
               {b ? <div className="tc-ay1-onizleme-serit"><SiraOnizleme don={() => bakilanYaz(null)} gec={() => isSec(bi)} sayac={{ acik: isler.filter((x) => !x.empty && x.state !== 'done').length, sira: `${String(bi + 1)}/${String(isler.length)}` }} /></div> : null}
-              <IsKimligi telefon is={o} oz={oz} since={since} ac={aktifAc} adim={adimSirasi} rota={{ metin: null, ac: () => rotaAc() }}
+              <IsKimligi telefon is={o} oz={oz} since={since} ac={aktifAc} adim={adimSirasi} rota={{ metin: null, ac: () => rotaAc() }} bildirimYeri={bildirimYuvasiYaz}
                 sag={<>{uyariCipi(false)}{!call && !pv ? <button type="button" className="tc-ik-cagri" onClick={() => ovYaz('call')} title="Çağrı: bakım, kalite, amir"><Simge ad="help" boyut="k" />Çağır</button> : null}</>}>
                 {kaliteGorunumu ? null : sayiPaneli}
               </IsKimligi>

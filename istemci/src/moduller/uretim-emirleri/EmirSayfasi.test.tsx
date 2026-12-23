@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { AdimliEmirAyrintisi, Emir, EmirAyrintiCevabi, EmirIlerlemesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
 import { gunMetni, zamanMetni } from './gorunum.ts';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
@@ -33,14 +34,15 @@ const parcalar: EmirParcalari = {
 };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-async function sayfa({ kullanici = YETKILI, emir = TARIHLI, ek = {}, adres = '', p = parcalar }: {
-  kullanici?: Kullanici; emir?: Emir; ek?: Partial<EmirAyrintiCevabi>; adres?: string; p?: EmirParcalari | null;
+async function sayfa({ kullanici = YETKILI, emir = TARIHLI, ek = {}, adres = '', p = parcalar, smartes = [] }: {
+  kullanici?: Kullanici; emir?: Emir; ek?: Partial<EmirAyrintiCevabi>; adres?: string; p?: EmirParcalari | null; smartes?: SmartesEmirDurumlariCevabi['emirler'];
 } = {}) {
   sunucuKur(kullanici, {
     'GET /uretim-emirleri/5': () => json(200, { emir, kayitlar: [], ilerleme: ILERLEME, ...ek } satisfies EmirAyrintiCevabi),
     'GET /adimli-emirler/5': () => json(200, { emir: ADIMLI }),
+    'GET /smartes/emir-durumlari': () => json(200, { emirler: smartes } satisfies SmartesEmirDurumlariCevabi),
   });
-  ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={p ?? undefined} /> }, { yol: '/recete-rota/schema', ekran: Yer }], `/uretim-emirleri/5${adres}`);
+  ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={p ?? undefined} /> }, { yol: '/recete-rota/schema', ekran: Yer }, { yol: '/smartes/devreye-alma/:id', ekran: Yer }], `/uretim-emirleri/5${adres}`);
   await screen.findByRole('heading', { name: 'ORN-0005' });
 }
 const serit = () => Object.fromEntries([...document.querySelectorAll('dl[aria-label="Emrin ana bilgileri"] > div')].map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent]));
@@ -97,6 +99,21 @@ describe('Emir sayfası: tek işlem menüsü (4710)', () => {
     expect(screen.queryByRole('button', { name: 'Emri başka ekranda aç' })).toBeNull();
     fireEvent.click(within(screen.getByRole('list', { name: 'İşlemler 5' })).getByRole('button', { name: 'Rotasını gör' }));
     expect(await screen.findByText('Yer: /recete-rota/schema?urun=501')).toBeTruthy();
+  });
+
+  it("SmartES'ten alınan emirde ayar yazan kişi devreye almayı açar; CORE emrinde ya da yetkisiz kişide madde yok (4760)", async () => {
+    const smartes = (durum: 'smartesten' | 'gonderildi') => [{ emirId: 5, toplam: { durum, gonderilmez: null, gonderilen: 0, toplam: 1, opNo: null, neden: null }, adimlar: [] }];
+    const yonetici = { ...YETKILI, islemler: [...YETKILI.islemler, 'ayarlar.yaz'] } as Kullanici;
+    const madde = () => screen.queryByRole('button', { name: 'SmartES devreye alma' });
+    for (const [kullanici, durum, metin] of [[YETKILI, 'smartesten', "SmartES'ten"], [yonetici, 'gonderildi', "SmartES'te"]] as const) {
+      await sayfa({ kullanici, smartes: smartes(durum) });
+      await screen.findByText((m) => m.includes(metin));
+      expect(madde()).toBeNull();
+      cleanup();
+    }
+    await sayfa({ kullanici: yonetici, smartes: smartes('smartesten') });
+    fireEvent.click(await screen.findByRole('button', { name: 'SmartES devreye alma' }));
+    expect(await screen.findByText('Yer: /smartes/devreye-alma/5')).toBeTruthy();
   });
 
   it('işlem menüsü olmayan sayfada bağlantılar başlıkta kendi menüsünde kalır', async () => {

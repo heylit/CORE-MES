@@ -274,3 +274,6 @@
 }
 /* 4622 D2: bağlanamayan satırda rozet ve neden alt alta (dar hücrede de kesilmez). */
 .tc-sm-baglanamadi { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
+
+/* 4760: fark seçimi; işaret ve adet kutusu yan yana, dar yerde alt alta. */
+.tc-da-secim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-3); min-width: 0; }
