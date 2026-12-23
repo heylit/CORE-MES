@@ -356,6 +356,22 @@ describe('stok: depo istasyonundan rafa yerleştirme (gerçek PostgreSQL)', { ti
     assert.deepEqual([gb.durum, gb.govde.tasinamayan, await bakiye(raf)], [200, 2, 0], JSON.stringify(gb.govde));
   });
 
+  test('4865: aynı lotun satırlarında fasona yalnız emrin kendi payı gider; başka emrin şartlı ve serbest parçası kalır', async () => {
+    hm = await kart('hammadde');
+    const a = await emir(5);
+    const b = await emir(5, { ist: a.ist, parti: a.parti });
+    await teslimEt(a, 5);
+    await o().vt.tx((db) => kaliteDegistir(db, kisiler.get('yonetici')!, {
+      malzemeId: hm, konumId: depoYeri, partiId: a.parti, statuId: statu.get(10)!, kaynak: 'serbest', hedef: 'sartli', miktar: 2000n, uretimEmriId: a.id, aciklama: 'ORN kalite',
+    }));
+    await teslimEt(b, 3); // Ötekileri talaşlı istasyonundadır.
+    const kalan = async () => [await bakiye(depoYeri), await bakiye(depoYeri, statu.get(10), 'sartli')];
+    const gb = await fasonGidis(b, 5);
+    assert.deepEqual([gb.durum, gb.govde.tasinamayan, await kalan()], [200, 0, [3, 2]], JSON.stringify(gb.govde));
+    const ga = await fasonGidis(a, 5);
+    assert.deepEqual([ga.durum, ga.govde.tasinamayan, await kalan()], [200, 0, [0, 0]], JSON.stringify(ga.govde));
+  });
+
   test('rafa konmadan depo istasyonundan da fasona gider; raftaki parça istasyona teslimle döner; farklı Logo ambarında tek ambar fişi', async () => {
     hm = await kart('hammadde');
     const e = await emir(5);
