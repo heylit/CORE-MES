@@ -192,6 +192,7 @@ export function defteriOku(veri: Veri | null, bugun: string): DenetimDefteri | n
 
 const gunMetni = (iso: string): string => iso.split('-').reverse().join('.');
 const ACIK_KALAN_GUN = 30;
+const BELGE_ADLARI: Readonly<Record<DenetimBelgesi, string>> = { iso9001: 'ISO 9001', as9100: 'AS9100', iso27001: 'ISO 27001', eydep: 'EYDEP' };
 const DENETIM_KOKU = '/denetim-hazirlik/yeni';
 
 export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[] {
@@ -211,7 +212,7 @@ export function defterSatirlari(d: DenetimDefteri, bugun: string): EksikSatiri[]
   // Son günün "teslim edildi" işareti yoktur: günü geçen teslim eksik denemez (satır hiç kapanmazdı), elle bakılır.
   const gecenSonGun = sonGunler.filter((x) => x.tarih < bugun);
   const yakinSonGun = sonGunler.filter((x) => x.tarih >= bugun);
-  const sonGunKaydi = (x: BelgeDenetimi): Kayit => ({ ad: x.tur, aciklama: sureMetni(gunFarki(bugun, x.tarih)), yol: null });
+  const sonGunKaydi = (x: BelgeDenetimi): Kayit => ({ ad: `${BELGE_ADLARI[x.belge]} ${x.tur}`, aciklama: `${gunMetni(x.tarih)}, ${sureMetni(gunFarki(bugun, x.tarih))}`, yol: null });
   return [
     ...(geciken.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-geciken', durum: 'eksik', metin: `${String(geciken.length)} iç denetim planlandığı ayda yapılmamış`, kayitlar: ic(geciken) })] : []),
     ...(acikKalan.length > 0 ? [satir({ ...icOrtak, anahtar: 'ic-denetim-acik-kalan', durum: 'eksik', metin: `${String(acikKalan.length)} iç denetim ${String(ACIK_KALAN_GUN)} günden uzun süredir bitirilmemiş`, kayitlar: surenKaydi(acikKalan) })] : []),

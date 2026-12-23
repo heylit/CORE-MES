@@ -19,6 +19,17 @@ export const SAYFA_YARDIMI: Partial<Record<GorunumKodu, SayfaYardimi>> = {
     e: 'Kalibrasyon süresi geçen alet "Eksik" satırında numarasıyla görünür. Yeni kalibrasyon kaydı girilince satır kalkar.',
     m: 'Boş listeyi "her şey tamam" saymak. Program yalnız kendi kayıtlarını görür.',
   },
+  soru: {
+    a: 'İç denetimde sorulacak soruları listeler hâlinde tutar. Her listenin yayındaki tek sürümü vardır.',
+    s: [
+      '"Yeni liste" ile listeye ad verin; tek bölüm içinse bölümünü seçin.',
+      '"Taslağı düzenle" ile soruları yazın ya da Excel\'den yapıştırın; ayrıntı okuyla madde numarasını ve sırayı değiştirin.',
+      'Taslak hazır olunca "Yayımla" düğmesine basın.',
+      'Yayımlanan sürüm değişmez. Değişiklik için "Yeni sürüm hazırla" deyin; sorular yeni taslağa kopyalanır.',
+    ],
+    e: 'Bir sorunun madde numarası değişti: yeni sürüm hazırlanır, numara düzeltilir, yayımlanır. Eski denetimler eski soruyla okunur.',
+    m: 'Taslağı yayımlamayı unutmak. Taslak denetimde kullanılmaz.',
+  },
   dash: {
     a: 'Seçili programın denetimine ne kadar hazır olduğunuzu ve sıradaki adımları tek ekranda gösterir.',
     s: [
