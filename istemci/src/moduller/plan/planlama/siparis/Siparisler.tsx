@@ -8,6 +8,9 @@ import { BosHarita, GorunumBasligi, IsiIzgarasi, Lejant, TumSatirlar, type Secim
 import { OrtusmeKarti, PartiBolmeKarti, PartiTaramasiKarti, useGorunumDegerlendiricisi } from './Degerlendirme.tsx';
 import { KarTablosu } from './KarTablosu.tsx';
 import { kayitliPlan, siparisAcilimi, siparisIsisi, type SiparisSatiri } from './kurallar.ts';
+import { bitenler, simdiSaati } from '../motor/kurallar.ts';
+import { useAn } from '../motor/saat.ts';
+import { PlanDisiListesi } from './PlanDisiListesi.tsx';
 import { useEmirNo } from '../ortak/emir-no.ts';
 import { KOKPITTE_GOSTER_NOTU, KOKPITTE_KUR_NOTU, KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
@@ -22,9 +25,11 @@ export function Siparisler({ calisma, komut, yetki, git, sec, depo, yenile }: Pl
   const [secim, secimYaz] = useState<HucreSecimi | null>(null);
   const p = kayitliPlan(calisma);
   const fg = yetki.maliyetOku;
+  const an = useAn();
   const degerlendir = useGorunumDegerlendiricisi(depo, komut);
   const emirNo = useEmirNo(depo.receteRotaKaydi, depo.durum?.emirler);
 
+  const disi = calisma ? <PlanDisiListesi D={calisma.D} simdi={simdiSaati(calisma, an)} emirNo={emirNo} acabilir={yetki.islemVar} /> : null;
   const tum = (
     <TumSatirlar>
       {yetki.planYaz && (
@@ -45,13 +50,14 @@ export function Siparisler({ calisma, komut, yetki, git, sec, depo, yenile }: Pl
         <BosHarita metin="Plan kurulunca her siparişin hangi hafta biteceği burada görünür.">
           {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
+        {disi}
         {tum}
       </div>
     );
   }
 
   const c: PlanlamaCalismasi = calisma;
-  const V = siparisIsisi(c, p, emirNo);
+  const V = siparisIsisi(c, p, emirNo, simdiSaati(c, an), bitenler(depo.durum?.emirler, c.D).siparis);
 
   const acilim = (r: SiparisSatiri, ck: string) => {
     const A = siparisAcilimi(c.D, r); const s = r.s; const deg = { sip: s.id };
@@ -73,6 +79,7 @@ export function Siparisler({ calisma, komut, yetki, git, sec, depo, yenile }: Pl
         simge="list" baslik="Siparişler" alt="Sipariş × hafta, termin riski" ust={V.ust}
         eylem={!planGuncel(c) && yetki.planYaz ? <Dugme tur="birincil" simge="target" title={KOKPITTE_PLANLA_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>{KOKPITTE_PLANLA}</Dugme> : undefined}
       />
+      {disi}
       <section className="tc-pys-ana" aria-label="Isı haritası">
         <Lejant ogeler={[
           { tur: 'kd', kd: 1, ad: '8 saatten az' }, { tur: 'kd', kd: 2, ad: 'Bir güne kadar' }, { tur: 'kd', kd: 3, ad: 'Üç güne kadar' }, { tur: 'kd', kd: 4, ad: 'Üç günden çok' },
