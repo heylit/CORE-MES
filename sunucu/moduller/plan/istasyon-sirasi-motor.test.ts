@@ -104,6 +104,19 @@ describe('4818: istasyon sırası üç yolda planda kalır', () => {
     for (const yol of YOLLAR) assert.deepEqual(cizelge(await kos(yol, satir, uzun)), ['O3 8-11', 'O1 11-13', 'O2 13-15'], yol);
   });
 
+  test('T2: emir sırasındaki iş uzayınca da arkadakiler kayar; ilgisiz makinedeki işin saati değişmez', async () => {
+    const e = { ...UC, Z: '30:60' }, c = planli(e, { sira: ['O3', 'O1', 'O2'] }), k = kaydet(c, await kos('Baştan kur', c, e));
+    const ops = (k['plan'] as Sonuc).ops, gec = { ...k, plan: { ...(k['plan'] as object), ops: { ...ops, 'Z.10': { ...ops['Z.10']!, S: 15, C: 16 } } } };
+    const satir = { ...gec, bekleyen: [{ id: 'ORN-u', ne: 'Adım uzadı', ayrinti: '', kim: '', t: 1, isler: ['O3'], geri: [] }] };
+    const s = await kos('Sıranın etkisi', satir, { ...e, O3: '10:180' });
+    assert.deepEqual([cizelge(s), cizelge(s, '300')], [['O3 8-11', 'O1 11-13', 'O2 13-15'], ['Z 15-16']]);
+  });
+
+  test('T20: iki listede duran iş motorda da ilk listesinin makinesindedir', async () => {
+    const e = { O1: '11:120', O2: '11:120' }, c = planli(e, { istSira: { 110: ['O1.10'], 111: ['O1.10', 'O2.10'] } });
+    for (const yol of YOLLAR) { const s = await kos(yol, c, e); assert.deepEqual([s.ops['O1.10']!.m, s.ops['O2.10']!.m, siraUyarilari(s)], ['110', '111', []], yol); }
+  });
+
   test('T2: kayan işin başka makinedeki sonraki adımı da kayar', async () => {
     const e = { O1: '10:120 20:60', O2: '10:120 20:60', O3: '10:120', Z: '30:120 20:60' };
     const t = tasi(planli(e), 'O3.10', ['O3.10']), k = kaydet(t, await kos('Sıranın etkisi', t, e)), uzun = { ...e, O3: '10:240' };
