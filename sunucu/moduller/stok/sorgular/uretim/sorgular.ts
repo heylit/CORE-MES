@@ -114,15 +114,15 @@ export const alinmisDonenler = (db: Db, malzemeId: number, emirler: readonly num
        FROM h GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY max(id) DESC NULLS LAST`, [malzemeId, emirler]);
 export const konumFirmasi = async (db: Db, konumId: number): Promise<number | null> =>
   (await db.tek<{ f: number | null }>('SELECT firma_id AS f FROM stok_konum WHERE id = $1', [konumId]))?.f ?? null;
-// Konumda bir malzemenin tek statüdeki bakiyeleri (en eski önce); emir verilirse yalnız emrin partisi. Yolda teslime ayrılan ayrıca döner.
-export const konumdakiParcaBakiyeleri = (db: Db, konumId: number, malzemeId: number, statuId: number | null, uretimEmriId: number | null): Promise<{ partiId: number | null; miktar: string; ayrilan: string }[]> =>
+// Konumda bir malzemenin tek statüdeki serbest bakiyeleri (en eski önce), partinin emriyle. Yolda teslime ayrılan ayrıca döner.
+export const konumdakiParcaBakiyeleri = (db: Db, konumId: number, malzemeId: number, statuId: number | null): Promise<{ partiId: number | null; partiEmriId: number | null; miktar: string; ayrilan: string }[]> =>
   db.sorgu(
-    `SELECT b.parti_id AS "partiId", b.miktar::text AS miktar,
+    `SELECT b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", b.miktar::text AS miktar,
             COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                         AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0)::text AS ayrilan
        FROM stok_bakiye b LEFT JOIN stok_parti p ON p.id = b.parti_id
-      WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3 AND b.kalite_durumu = 'serbest' AND b.miktar > 0 AND ($4::bigint IS NULL OR p.uretim_emri_id = $4)
-      ORDER BY b.ilk_giris, b.id`, [konumId, malzemeId, statuId, uretimEmriId]);
+      WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND b.statu_id IS NOT DISTINCT FROM $3 AND b.kalite_durumu = 'serbest' AND b.miktar > 0
+      ORDER BY b.ilk_giris, b.id`, [konumId, malzemeId, statuId]);
 // 4657 D4 (Risk k4): fason gidişinin istasyonda bulamadığı parçanın aranacağı depo konumları: emrin kendi partisinde, aynı statüde, serbest
 // kalitede ve yoldaki teslime ayrılmamış bakiye taşıyan raf ve zemin konumları (en eski giriş önce). Partisiz ve başka emrin partisi girmez.
 // 4685: deponun kendi istasyonu (tipi "depo") da depodur.
@@ -548,6 +548,13 @@ export async function rezerveAzalt(db: Db, r: { malzemeId: number; statuId: numb
     [r.malzemeId, r.statuId, r.uretimEmriId, r.miktar]);
   return kalan?.miktar ?? '0';
 }
+
+// Emrin bir statüden (null: statüsüz) net çektiği: çıkan eksi giren. Statünün yer değiştirmesi ve geri alma kendiliğinden düşer.
+export const emrinStatudenTukettigi = async (db: Db, uretimEmriId: number, malzemeId: number, statuId: number | null): Promise<string> =>
+  (await db.tek<{ m: string }>(
+    `SELECT COALESCE(sum(CASE WHEN h.kaynak_konum_id IS NOT NULL AND h.kaynak_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END
+                       - CASE WHEN h.hedef_konum_id IS NOT NULL AND h.hedef_statu_id IS NOT DISTINCT FROM $3::int THEN h.miktar ELSE 0 END), 0)::text AS m
+       FROM stok_hareketi h WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2`, [uretimEmriId, malzemeId, statuId]))?.m ?? '0';
 
 export const rezerveler = (db: Db, malzemeIdler: readonly number[]): Promise<RezerveSatiri[]> => db.sorgu(
   `SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", uretim_emri_id AS "uretimEmriId", miktar::text AS miktar

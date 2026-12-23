@@ -1023,7 +1023,7 @@ export async function emirlerinBirlesmisKollari(db: Db, emirIdleri: readonly num
 // 4753: katılmış kolun parçası ve lotu katıldığı emrindir. Birleşmemiş emir haritada yoktur.
 export const emirlerinKatildigi = async (db: Db, emirIdleri: readonly number[]): Promise<Map<number, { emirId: number; opNo: number | null }>> =>
   new Map((await katildigiEmirler(db, emirIdleri)).map(({ id, ...k }) => [id, k]));
-export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle } from './sorgular/ust-emir/sorgular.ts';
+export { emirleriPaylas as lotBirlesmesiIcinEmirleriKilitle, emriStoktanOnceKilitle, ustleriPaylas } from './sorgular/ust-emir/sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
 
