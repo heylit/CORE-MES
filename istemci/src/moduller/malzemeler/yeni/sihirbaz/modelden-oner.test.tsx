@@ -64,6 +64,8 @@ describe('3243 a: hammadde kartında 3B modelden öneri', () => {
     fireEvent.click(within(serit).getByRole('button', { name: 'Ölçüleri forma yaz' }));
     expect(await within(serit).findByRole('status')).toHaveProperty('textContent', expect.stringContaining('MM-ORN-00001 Rev B, pay 2,5 mm') as string);
     expect(screen.getAllByDisplayValue('55').length).toBeGreaterThan(0);
+    // 4856: kartta görünen kesim boyu forma aynen yazılır, stok boyu (3000) değil.
+    expect(screen.getByRole('textbox', { name: /^Boy/ })).toHaveProperty('value', '126');
     // Kaynak, kartın ek özelliklerinde bir satırdır.
     bolumAc(/Teknik özellikler/);
     expect(await screen.findByDisplayValue('MM-ORN-00001 Rev B, pay 2,5 mm')).toBeTruthy();
@@ -122,6 +124,21 @@ describe('3243 a: hammadde kartında 3B modelden öneri', () => {
     expect(within(cubuk).getByText('kartı var')).toBeTruthy();
     expect(within(cubuk).queryByText('HM-MET-C45-0002')).toBeNull();
     expect(within(cubuk).getByText(/HM-MET-C45-000[13]/)).toBeTruthy();
+  });
+
+  test('4856: boyu parçaya yetmeyen kart önerilmez, yeten önerilir', async () => {
+    const kisa = { ...ornekKayit('mkisa', 'HM-MET-C45-0004', 'Örnek kısa'), dims: { d: 50, l: 124 } };
+    const yeten = { ...ornekKayit('myeten', 'HM-MET-C45-0005', 'Örnek yeten'), dims: { d: 50, l: 125 } };
+    const kaynak = { ...ornekKayit('mornek1', 'HM-MET-C45-0001', 'Örnek çubuk C45 Ø99'), dims: { d: 99, l: 1000 } };
+    const kartlar = { ...ORNEK_KARTLAR, satirlar: [
+      { kimlik: 'mornek1', no: 1, kayit: kaynak, surum: 4 }, { kimlik: 'mkisa', no: 5, kayit: kisa, surum: 1 }, { kimlik: 'myeten', no: 6, kayit: yeten, surum: 1 },
+    ], toplam: 3 };
+    sunucuKur(YAZAN, { ...YOLLAR, 'GET /malzeme-katalogu-kartlari': () => json(200, kartlar) });
+    await formAdiminiAc();
+    const serit = await modelSec();
+    const cubuk = await within(await within(serit).findByRole('group', { name: 'Ham önerileri' })).findByRole('button', { name: /Ø50 × 125/ });
+    expect(within(cubuk).getByText('HM-MET-C45-0005')).toBeTruthy();
+    expect(within(cubuk).queryByText('HM-MET-C45-0004')).toBeNull();
   });
 
   test('yalnız durumu farklı kart varsa "benzer kart var" denir', async () => {
