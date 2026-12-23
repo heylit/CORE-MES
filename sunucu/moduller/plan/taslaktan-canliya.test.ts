@@ -362,4 +362,48 @@ describe('plan (gerçek PostgreSQL): taslaktan tek işlemde canlıya', () => {
     await yayinla({ calismaSurumu: f.gonderme!.calismaSurumu });
     assert.equal((await fark()).yayinda, true);
   });
+
+  test('TC-16 (T15): kilit yetkisi taslaktan sonra alınırsa kilit kaldıran taslak canlıya geçmez, hiçbir şey yazılmaz', async () => {
+    const { ka, ops } = await kur();
+    const { calisma, surum } = await calismaOku();
+    await calismaKaydet({ ...calisma, locks: { [ka]: { m: ops[ka]!.m, S: ops[ka]!.S } } }, surum);
+    const y = await tamam<TaslakCevabi>(c.planlama, 'POST', '/plan/taslagim/komut', { taslakSurumu: null, komut: { tur: 'yeniden-planla', isler: ['*'], kilitKaldir: true } });
+    assert.ok(y.taslak);
+    await diz();
+    const g = await gorulen();
+    const { sahip } = ortamAl();
+    const eski = await sahip.sorgu<{ rol_id: number }>("DELETE FROM rol_islemi WHERE islem = 'plan.kilitle' RETURNING rol_id");
+    try {
+      const once = await dokum();
+      for (const yol of [CANLIYA, '/plan/planlama-calismasi/onaya-gonder']) assert.equal((await istek(c.planlama, 'POST', yol, yol === CANLIYA ? govde(g) : { ad: 'Deneme', ...g })).statusCode, 403, yol);
+      const oz = await istek(c.planlama, 'POST', '/plan/planlama-calismasi/gonderme-onizlemesi', { ad: 'Deneme', ...g });
+      assert.equal(oz.statusCode, 403, 'önizleme');
+      assert.deepEqual(await dokum(), once);
+    } finally { for (const r of eski) await sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'plan.kilitle')", [r.rol_id]); }
+    await yayinla(g);
+  });
+
+  test('TC-17 (T26, T27, T29): yazma ile gönderim yarışır; aynı kimlik ikinci sürüm açmaz; onaydan çekilen plan ortakta kalır', async () => {
+    const { ka, kb, ops } = await kur();
+    await tasi(ka, makineA(), ops[ka]!.S + 72);
+    const v = await tasi(kb, makineB(), ops[kb]!.S + 96, c.planlama2);
+    const g = await gorulen(), s0 = await planSurumu();
+    const l = await Promise.all([istek(c.planlama, 'POST', CANLIYA, govde(g)), istek(c.planlama2, 'POST', '/plan/taslagim/uygula', { taslakSurumu: v })]);
+    assert.ok(l.every((x) => x.statusCode === 200 || x.statusCode === 409), l.map((x) => x.body.slice(0, 200)).join());
+    const yazdi = l[1].statusCode === 200;
+    assert.ok(yazdi || l[0].statusCode === 200, 'ikisi birden düşmez');
+    const canliAldi = l[0].statusCode === 200;
+    assert.equal(await planSurumu(), s0 + (canliAldi ? 1 : 0));
+    const f = await fark();
+    assert.equal(f.yayinda, !yazdi, 'öteki planlamacının işi canlıda değil');
+    assert.equal(f.isler.some((x) => x.k === kb), yazdi, JSON.stringify(f.isler));
+    const g2 = canliAldi ? { calismaSurumu: f.gonderme!.calismaSurumu, planSurumu: f.planSurumu } : await gorulen();
+    const kimlik = randomUUID(), s1 = await planSurumu();
+    const a1 = await istek(c.planlama, 'POST', CANLIYA, govde(g2), kimlik), a2 = await istek(c.planlama, 'POST', CANLIYA, govde(g2), kimlik);
+    assert.deepEqual([a1.statusCode, a2.statusCode, a2.json<CalismaGonderCevabi>().taslak.id === a1.json<CalismaGonderCevabi>().taslak.id, await planSurumu()], [200, 200, true, s1 + 1], a1.body.slice(0, 300));
+    await tasi(ka, makineA(), ops[ka]!.S + 144);
+    const y = await tamam<CalismaGonderCevabi>(c.planlama, 'POST', '/plan/planlama-calismasi/onaya-gonder', { ad: 'Deneme', ...await gorulen() });
+    await tamam(c.planlama, 'POST', `/plan/senaryolar/${String(y.taslak.id)}/onaydan-cek`, { surum: y.taslak.surum });
+    assert.deepEqual([(await taslagim()).taslak, (await calismaOku()).surum, (await fark()).yayinda, await planSurumu()], [null, y.uygulama!.calismaSurumu, false, s1 + 1]);
+  });
 });

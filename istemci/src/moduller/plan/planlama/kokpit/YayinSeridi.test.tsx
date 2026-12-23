@@ -180,6 +180,19 @@ describe('canlıya alma şeridi: kişinin planı', () => {
     expect(govdeler(post)[1]).toMatchObject({ planSurumu: 3, dortSaatGerekcesi: 'Acil sevkiyat' });
   });
 
+  it('canlıya alınınca 4 saat gerekçesi kapanır; sonraki gönderime taşınmaz', async () => {
+    const { post } = sunucu({ ret: [DORT_SAAT] });
+    ac(); const s = seritAc();
+    fireEvent.click(await acikDugme());
+    fireEvent.change(await s.findByRole('textbox', { name: /^Gerekçe/ }), { target: { value: 'Acil sevkiyat' } });
+    fireEvent.click(await acikDugme());
+    await s.findByText(/^Plan canlıda: 5 iş/);
+    expect(s.queryByRole('textbox')).toBeNull();
+    fireEvent.click(await acikDugme());
+    await waitFor(() => { expect(govdeler(post)).toHaveLength(3); });
+    expect(govdeler(post)[2]).toMatchObject({ dortSaatGerekcesi: null, not: null });
+  });
+
   it('canlı bu arada değiştiyse şerit söyler ve listeyi yeni sürüme göre yeniler; ikinci basış o sürümle gider', async () => {
     let surum = 3;
     const { post, get } = sunucu({ fark: () => farkKur({ planSurumu: surum }), ek: { [CANLI]: () => { if (surum === 3) { surum = 4; throw CANLI_DEGISTI; } return TAMAM; } } });
