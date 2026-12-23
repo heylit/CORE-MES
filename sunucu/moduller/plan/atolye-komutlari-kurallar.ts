@@ -1,5 +1,5 @@
 import type { AtolyeOlayi, EkMesaiEkleGovdesi, IsTasiGovdesi, PlanaAlGovdesi } from '#paylasilan/sozlesme/planlama-atolye.ts';
-import { planSaati } from './planlama-kurallar.ts';
+import { istasyonSirasindanDus, planSaati } from './planlama-kurallar.ts';
 import type { PlanaAlSonucu } from './plana-al-kurallar.ts';
 import type { TasimaSonucu } from './tasima-kurallar.ts';
 
@@ -130,6 +130,9 @@ export function isTasi(deger: unknown, g: Omit<IsTasiGovdesi, 'calismaSurumu'>, 
     yeni.w = { ...w, durdurulan: { ...(nesne(w.durdurulan) ? w.durdurulan : {}), [g.isId]: 1 } };
     geri.push(w.durdurulan === undefined ? { yol: ['w'], id: 'durdurulan' } : { yol: ['w'], id: 'durdurulan', once: w.durdurulan });
   }
+  // 4818: başka tezgâha geçen iş eski tezgâhın elle sırasından çıkar; aynı tezgâhta kilitlenen iş listede kalır.
+  const w1 = nesne(yeni.w) ? yeni.w : {}, dusuk = istasyonSirasindanDus(w1, new Map(sonuc.isler.map((x) => [x.isId, x.tezgah])));
+  if (dusuk !== null) { yeni.w = dusuk; geri.push({ yol: ['w'], id: 'istSira', once: w1.istSira }); }
   const ops = planOf(d.deger)!.ops as Nesne;
   const emirler = [...new Set([g.isId, ...degisen].map((id) => (nesne(ops[id]) ? ops[id].job : id.lastIndexOf('.') > 0 ? id.slice(0, id.lastIndexOf('.')) : null)))];
   const isler = emirler.every((j): j is string => typeof j === 'string') ? emirler : ['*'];

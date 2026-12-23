@@ -634,6 +634,14 @@ function planUygula(isler) {
   try { S.plan = { ...plan0, ops, fail: a.cur.fail || [] }; b = uygulaHesabi(yeni, ms / 2); } finally { S.plan = plan0; }
   return { plan: { ...planKaydi(b.cur, b.st, { ops: plan0.ops }), ilk: a.ilk, dataVer: S.dataVer } };
 }
+/* 4818: istenen emrin elle sıradaki işi (istasyon ya da emir sırası) tezgâhında uzar ya da kayarsa arkasındakiler de kayar. Onların geçici
+   kilidi kalkar; yoksa öndeki iş yerine sığmaz, kilitlilerin arkasına düşer ve elle sıra bozulurdu. Elle kilit durur. */
+/** @param {MotorDurumu} st @param {Set<string>} etk */
+function elleSiraArkasi(st, etk) {
+  const iy = st.istYer || {}, sr = st.sira || {}, ilk = {}, ops = Object.values(S.plan.ops).filter(r => !r.fas && !r.done && isFinite(r.S));
+  for (const r of ops) if (etk.has(r.job) && ((iy[r.id] && iy[r.id].m === r.m) || Object.hasOwn(sr, r.job))) ilk[r.m] = Math.min(ilk[r.m] ?? Infinity, r.S);
+  for (const r of ops) if (r.S > (ilk[r.m] ?? Infinity) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
+}
 /* Uygulamanın hesabı (755 a): kayıtlı plan (S.plan) taban ve başvurudur. */
 /** @param {string[]} isler @param {number} ms */
 function uygulaHesabi(isler, ms) {
@@ -643,6 +651,7 @@ function uygulaHesabi(isler, ms) {
   const ks = kilitsizEmirler();
   if (ks.size) for (const r of Object.values(S.plan.ops)) if ((ks.has('*') || ks.has(r.job)) && st.locks[r.id] && st.locks[r.id].gecici) delete st.locks[r.id];
   if (!hepsi) for (const r of Object.values(S.plan.ops)) if (!etk.has(r.job) && var_.has(r.job) && !st.locks[r.id] && !r.fas && !r.done && isFinite(r.S)) st.locks[r.id] = { m: r.m, S: r.S, gecici: 1, yerinde: 1 };
+  if (!hepsi) elleSiraArkasi(st, etk);
   /* 3335-2b: istenen emirlerin geride kalan işleri (başlaması geçmiş, başlamamış, bitmemiş, fason ve elle kilitli olmayan) şimdiden sonraya
      yeniden dizilir. Motor böyle işi kendiliğinden yerinde tutar (çalışıyor sayar); yeniden planlama kişinin açık isteğidir. Başvuru
      planından da çıkar: değişiklik bütçesi işi eski yerine geri çekmesin. İstenmeyen emirlerin geride işleri yerinde kalır. */

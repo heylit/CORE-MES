@@ -1029,6 +1029,11 @@ function stKur(S, ek = [], gevset = true) {
   // Prototipsiz harita ve hasOwn: emir kimliği 'constructor' ya da '__proto__' olsa da yer yalnız elle sıradan gelir.
   st.sira = Object.create(null);
   if (S.w && Array.isArray(S.w.sira)) S.w.sira.forEach((id, i) => { if (typeof id === 'string' && !Object.hasOwn(st.sira, id)) st.sira[id] = i; });
+  /* 4818: istasyonda elle verilen sıra (w.istSira: tezgâh -> iş kimlikleri baştan sona). İş tek tezgâhın listesindedir; ikinci satırı okunmaz.
+     Tezgâhında emir sırasından ve kuraldan önce gelir, iş o tezgâha bağlanır (engine istYeri, istasyonSirasi). */
+  st.istYer = Object.create(null);
+  const istSira = S.w && S.w.istSira && typeof S.w.istSira === 'object' && !Array.isArray(S.w.istSira) ? S.w.istSira : {};
+  for (const m of Object.keys(istSira)) if (Array.isArray(istSira[m])) istSira[m].forEach((id, i) => { if (typeof id === 'string' && !Object.hasOwn(st.istYer, id)) st.istYer[id] = { m, n: i }; });
   /* 3335-3b: adıma bildirilen ek süre de çalışmanın ağırlığında durur (w.adimEk: işlem -> { ekSaat, bitis0 }). Başlamamış adımda koşu
      süresine eklenir (derleme), çalışan adımda hedef bitiştir (kalanBitis). */
   /* 3414-6 a: planlamacının durdurup kalanını taşıdığı süren adım (w.durdurulan: işlem -> 1). Gerçekleşen yeri plana sabit girmez; kalan adet
