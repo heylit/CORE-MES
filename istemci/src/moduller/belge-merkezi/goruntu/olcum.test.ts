@@ -78,6 +78,42 @@ describe('yüz tanıma (kart 4855)', () => {
   });
 });
 
+// Silindir parçası ağı: bas-son derece arası, iki sıra; sapma yarıçapa sırayla eklenip çıkarılır, normal verilirse gerçek normalin yerine geçer.
+function yayAgi(r: number, aciklik: number, sapma: number, normal?: V3): OlcumAgi {
+  const n = 9, konum: number[] = [], nor: number[] = [], dizin: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (((i / (n - 1)) * aciklik) * Math.PI) / 180, x = r + (i % 2 ? sapma : -sapma);
+    for (const z of [0, 10]) { konum.push(x * Math.cos(a), x * Math.sin(a), z); nor.push(...(normal ?? [Math.cos(a), Math.sin(a), 0])); }
+    if (i > 0) dizin.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i, 2 * i + 1, 2 * i - 1);
+  }
+  return { konum, normal: nor, dizin, yuzler: [0, dizin.length / 3 - 1] };
+}
+describe('kesin ile yaklaşık ayrımı (kart 4855)', () => {
+  it('kısa yayda küçük oturma hatası yarıçapı büyütür: ölçü yaklaşık yazılır; aynı hata geniş yayda kesin kalır', () => {
+    const kisa = yuzeyTani(yayAgi(50, 20, 0.001), 0), genis = yuzeyTani(yayAgi(50, 170, 0.001), 0);
+    expect([kisa.tur, genis.tur]).toEqual(['silindir', 'silindir']);
+    expect(ana(tekOlcu(yuz(kisa)))!.yaklasik).toBe(true);
+    expect(ana(tekOlcu(yuz(genis)))!.yaklasik).toBeUndefined();
+    const koni: Yuzey = { tur: 'koni', nokta: [0, 0, 0], eksen: [0, 0, 1], buyukCap: 9, kucukCap: 5, tepeDerece: 90, boy: 2, ic: true, hata: 0.02 };
+    expect(tekOlcu(yuz(koni)).satirlar.filter((x) => x.yaklasik).map((x) => x.ad)).toEqual(['Büyük çap', 'Küçük çap']);
+  });
+
+  it('köşeleri silindire rastlantıyla oturan ama yüzeyi başka yöne bakan yüz eğri kalır', () => {
+    const egik = Math.PI / 4;
+    const ag = yayAgi(20, 90, 0), nor = Array.from(ag.normal!);
+    // Normaller silindirinkinden 45 derece döner: köşeler oturur, yüzey oturmaz.
+    for (let i = 0; i < nor.length; i += 3) { const x = nor[i]!, y = nor[i + 1]!; nor[i] = x * Math.cos(egik) - y * Math.sin(egik); nor[i + 1] = x * Math.sin(egik) + y * Math.cos(egik); }
+    expect(yuzeyTani(ag, 0).tur).toBe('silindir');
+    expect(yuzeyTani({ ...ag, normal: nor }, 0).tur).toBe('egri');
+  });
+
+  it('inç birimli dosya mm ölçülür', () => {
+    const m = turunden(yuzeyler(agOku(silindir(0, 0, 0, 12.7, 50.8), 'INCH')), 'silindir')[0]!;
+    expect(m.yaricap).toBeCloseTo(12.7, 3);
+    expect(m.boy).toBeCloseTo(50.8, 3);
+  });
+});
+
 describe('kenar ve köşe (kart 4855)', () => {
   it('kutuda 12 düz kenar ve 8 köşe; delik ağzı tek yuvarlak kenar', () => {
     const d = kenarlariBul(agOku(kes(new oc.BRepPrimAPI_MakeBox(50, 30, 10).Shape(), silindir(25, 15, -1, 4, 12))));
@@ -113,13 +149,14 @@ describe('ikili ölçü (kart 4855)', () => {
 
   it.each<[string, Secim, Secim, string]>([
     ['paralel yüzeyler dik uzaklıktır, tıklanan yer değişse de', yuz(duzlem([0, 0, 0], [0, 0, 1]), [3, 4, 0]), yuz(duzlem([0, 0, 25], [0, 0, -1]), [80, 9, 25]), 'Yüzeyler arası: 25,00 mm'],
-    ['paralel olmayan yüzeyler açı verir', yuz(duzlem([0, 0, 0], [0, 0, 1])), yuz(duzlem([0, 0, 0], [0, Math.SQRT1_2, Math.SQRT1_2])), 'Yüzeyler arası açı: 45°'],
+    ['paralel olmayan yüzeyler açı verir', yuz(duzlem([0, 0, 0], [0, 0, 1])), yuz(duzlem([0, 0, 0], [0, Math.SQRT1_2, Math.SQRT1_2])), 'Yüzeyler arası açı: 45° (135°)'],
     ['delikler eksenden eksene, boy farkı karışmaz', yuz(delik([10, 10, 0])), yuz(delik([40, 50, 7])), 'Eksenler arası: 50,00 mm'],
     ['delik ile yan yüz', yuz(delik([10, 10, 0])), yuz(duzlem([0, 0, 0], [-1, 0, 0])), 'Eksen ile yüzey arası: 10,00 mm'],
     ['eksen yüzeye dikse uzaklık değil açı', yuz(delik([10, 10, 0])), yuz(duzlem([0, 0, 0], [0, 0, 1])), 'Eksen ile yüzey arası açı: 90°'],
     ['yuvarlak kenar merkezleri', cember([0, 0, 0]), cember([3, 4, 12]), 'Merkezden merkeze: 13,00 mm'],
     ['yuvarlak kenar ile delik eksenden ölçülür', cember([0, 0, 30]), yuz(delik([0, 6, 0])), 'Eksenler arası: 6,00 mm'],
     ['yuvarlak kenar ile yüzey merkezden', yuz(duzlem([0, 0, 0], [0, 0, 1])), cember([5, 5, 12]), 'Merkez ile yüzey arası: 12,00 mm'],
+    ['0,5 derece eğik yüzey paralel sayılmaz', yuz(duzlem([0, 0, 0], [0, 0, 1])), yuz(duzlem([0, 0, 9], [0, Math.sin(Math.PI / 360), Math.cos(Math.PI / 360)])), 'Yüzeyler arası açı: 0,5° (179,5°)'],
     ['paralel kenarlar', duz([0, 0, 0], [10, 0, 0]), duz([20, 0, 8], [25, 0, 8]), 'Kenarlar arası: 8,00 mm'],
     ['köşe ile kenar dik uzaklıktır', kose([50, 3, 4]), duz([0, 0, 0], [10, 0, 0]), 'Köşe ile kenar arası: 5,00 mm'],
   ])('%s', (_ad, a, b, beklenen) => {
@@ -129,6 +166,27 @@ describe('ikili ölçü (kart 4855)', () => {
 
   it('köşeden köşeye X, Y, Z farkını da verir', () => {
     expect(ikiliOlcu(kose([1, 2, 3]), kose([4, 6, 15])).satirlar.map((s) => olcuMetni(s))).toEqual(['13,00 mm', '3,00 mm', '4,00 mm', '12,00 mm']);
+  });
+
+  it('altıgenin komşu yüzleri: iç açı 120 da okunur', () => {
+    const y = (a: number): Secim => yuz(duzlem([0, 0, 0], [Math.cos(a), Math.sin(a), 0]));
+    expect(oku(ikiliOlcu(y(0), y(Math.PI / 3)))).toBe('Yüzeyler arası açı: 60° (120°)');
+  });
+
+  it('aykırı eksenler: açı ve en kısa uzaklık; dik açı tek yazılır', () => {
+    const s = ikiliOlcu(yuz(delik([0, 0, 0])), yuz(delik([30, 7, 5], [1, 0, 0])));
+    expect(s.satirlar.map((x) => olcuMetni(x))).toEqual(['90°', '7,00 mm']);
+  });
+
+  it('eğri yüzdeki nokta köşeye ve eksene de yaklaşık ölçülür; iki köşe arası kesindir', () => {
+    const egri = yuz({ tur: 'egri' }, [0, 3, 4]);
+    for (const s of [ikiliOlcu(egri, kose([0, 0, 0])), ikiliOlcu(kose([0, 0, 0]), egri)]) expect(s.satirlar.every((x) => x.yaklasik)).toBe(true);
+    expect(olcuMetni(ana(ikiliOlcu(egri, yuz(delik([0, 0, 0]))))!)).toBe('≈ 3,00 mm');
+    expect(ikiliOlcu(kose([0, 0, 0]), kose([1, 1, 1])).satirlar.some((x) => x.yaklasik)).toBe(false);
+  });
+
+  it('mm üç basamağa kadar yazılır', () => {
+    expect(olcuMetni({ ad: '', deger: 12.3456, birim: 'mm' })).toBe('12,346 mm');
   });
 
   it('eğri yüzeyden alınan ölçü yaklaşık yazılır', () => {
