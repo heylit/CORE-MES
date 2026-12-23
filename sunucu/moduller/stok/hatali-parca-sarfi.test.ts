@@ -814,9 +814,7 @@ describe('stok: hatalı parçanın hammaddesi bir kez düşer (gerçek PostgreSQ
     await o().vt.tx(async (db) => {
       await islemKilidiAl(db, KILIT, ak);
       sayim = x.say(x.e, 10);
-      const bekleyen = async () => (await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"))!.n;
-      for (let i = 0; i < 200 && await bekleyen() === 0; i += 1) await new Promise((c) => { setTimeout(c, 25); });
-      assert.equal(await bekleyen(), 1, 'sayım kilidi bekliyor');
+      await kilitteBekleyenler(o().sahip, (await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid, 1);
       assert.equal(await islemKilidiDene(db, KILIT, bk), true);
     });
     assert.equal(await sayim, null);
