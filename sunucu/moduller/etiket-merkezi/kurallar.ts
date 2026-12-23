@@ -438,6 +438,21 @@ export const defterTuru = (kayitTuru: KayitTuru): string => (KENDI_TURUYLE_YAZIL
 const DEFTER_KAYIT_TURLERI: ReadonlySet<string> = new Set(['konum', 'raf', 'lot', 'istasyon', 'refakat-partisi', 'malzeme', 'kalite-durum', 'hatali-parca', 'sevk-koli', 'teslim', 'uretim-etiketi', 'acilis-satiri', 'malzeme-karti']);
 export const defterKayitTuru = (defter: string | null): KayitTuru | null => (defter !== null && DEFTER_KAYIT_TURLERI.has(defter) ? defter as KayitTuru : null);
 
+// 4871: etiketin kod hücresindeki basım izi. Bir kaydın tek kâğıdı olan türlerde tekrar basım "2. basım" diye yazar ki eski kâğıt
+// ayırt edilsin; sayı baskı defterindendir (hatalı ve "Çıkmadı" işaretli baskı sayılmaz). Bir kayıttan çok kâğıt çıkan türlerde
+// (bakiye, koli, palet) sayı yanıltır, yalnız basım zamanı yazılır. `esik`: kaydın değiştiği an; önceki basımlar başka etiketindir.
+const TEK_KAGIT_TURLERI: ReadonlySet<KayitTuru> = new Set(['teslim', 'malzeme-karti', 'uretim-etiketi', 'hatali-parca']);
+const ZAMANLI_TURLER: ReadonlySet<KayitTuru> = new Set(['lot', 'mal-kabul', 'kalite-durum', 'acilis-satiri', 'sevk-koli']);
+export const basimSayilirMi = (tur: KayitTuru): boolean => TEK_KAGIT_TURLERI.has(tur);
+export function basimIzi(tur: KayitTuru, oncekiler: readonly string[], esik: string | null, basim: Date): string | null {
+  const [gun = '', saat = ''] = tesisSaati(basim).split(' ');
+  const an = `${gunAyYil(gun).slice(0, 5)} ${saat}`;
+  if (ZAMANLI_TURLER.has(tur)) return `Basım ${an}`;
+  if (!TEK_KAGIT_TURLERI.has(tur)) return null;
+  const sayi = oncekiler.filter((z) => esik === null || Date.parse(z) >= Date.parse(esik)).length + 1;
+  return sayi === 1 ? null : `${sayi}. basım ${an}`;
+}
+
 // "Çıkmadı" yalnız başarılı sayılan, kayıtlı ve Basılacaklar penceresindeki baskıda ve henüz işaretlenmemişse anlamlıdır (3598).
 export const cikmadiIsaretlenebilir = (b: { sonuc: string; kayitSayisi: number; pencerede: boolean; dusum: string | null }): boolean =>
   b.dusum === null && b.pencerede && b.kayitSayisi > 0 && (b.sonuc === 'gonderildi' || b.sonuc === 'indirildi' || b.sonuc === 'yazdirildi');

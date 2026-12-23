@@ -111,7 +111,7 @@ describe('etiket-merkezi: yalnız basma işlemi olan kişi (gerçek PostgreSQL)'
     const kayit = { tur: 'hatali-parca', idler: [hataliId] };
     const yd = await yaz('dar', '/etiket-merkezi/sablonlar/hatali-parca-100x100/yazdir', { adet: 1, kayit });
     assert.equal(yd.statusCode, 200, yd.body);
-    assert.match(yd.body, /KARAR BEKLİYOR/);
+    assert.match(yd.body, /KRR:BEKLIYOR/);
     const ind = await yaz('dar', '/etiket-merkezi/sablonlar/hatali-parca-100x100/indir', { yaziciId, adet: 1, kayit });
     assert.equal(ind.statusCode, 200, ind.body);
     // Doğrudan basma yetkide takılmaz: okuması olan kişiyle aynı cevabı alır (dosya yazıcısı ağa bağlanmaz).

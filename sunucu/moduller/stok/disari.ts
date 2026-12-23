@@ -669,8 +669,8 @@ export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.
 // 4404: teslimde basılan malzeme etiketinin değerleri (Etiket Merkezi basar). Olmayan kimlik sonuçta yoktur. Yetki denetlemez.
 export { teslimEtiketleri, type TeslimEtiketi, uretimEtiketleri, type UretimEtiketi } from './servis/teslim-etiketi.ts';
 // 4706: üretim lotunun malzeme kartı ve kâğıdının basıldığını söyleyen çözücü (Etiket Merkezi).
-export { malzemeKartlari, type MalzemeKarti, malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu, type MalzemeKartiBasimCozucusu } from './servis/malzeme-karti.ts';
-// 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
+export { malzemeKartlari, malzemeKartiEngelleri, type MalzemeKarti, malzemeKartiBasimCozucusuKaydet as malzemeKartiBasimCozucusu, type MalzemeKartiBasimCozucusu } from './servis/malzeme-karti.ts';
+// 4404: etiketi Basılacaklar'da bekleyebilecek teslimler: istasyona ya da (4871) depoya giden, yoldaki, `baslangic`tan sonra gönderilen. Yetki denetlemez.
 export const etiketTeslimleri = (db: Db, baslangic: string): Promise<sorgular.EtiketTeslimiHam[]> => sorgular.etiketTeslimleri(db, baslangic);
 // 4652 D2: etiketi Basılacaklar'da bekleyebilecek teslimsiz üretim etiketleri (`baslangic`tan sonra açılan). Yetki denetlemez.
 export const etiketUretimEtiketleri = (db: Db, baslangic: string): Promise<sorgular.UretimEtiketiHam[]> => sorgular.etiketUretimEtiketleri(db, baslangic);
