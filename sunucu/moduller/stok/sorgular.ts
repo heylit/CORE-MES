@@ -131,3 +131,4 @@ export { sepetLotuTasi } from './sorgular/toplama/sorgular.ts';
 export { kartlaGidenler, lotunGelisi, lotunSonSarfi, tuketenLot } from './sorgular/uretim-lotu/sorgular.ts';
 export { hataliKayitLotlari, hataliSaglamLotu, istasyonLotKartlari, type IstasyonLotKarti } from './sorgular/uretim-lotu/sorgular.ts';
 export { SMARTES_DEVRI, elleStatuNeti, fasonOnuGirisiVarMi, gidislerinTasidigi } from './sorgular/smartes-devri/sorgular.ts';
+export { emrinStatuNeti, konumPartiEtiketleri, malzemeSayimTarihleri, yazilmisDevir } from './sorgular/devreye-alma/sorgular.ts';

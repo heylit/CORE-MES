@@ -37,6 +37,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4679: fason önünde bekleyen parça (alımda kendiliğinden, eski emirde yönetici onarımıyla).
     bag('SmartES fason önü devri okuma -> stok', uretimEmirleri.smartesFasonOnuOkuyucusu, stok.smartesFasonOnuDurumu),
     bag('SmartES fason önü devri yazma -> stok', uretimEmirleri.smartesFasonOnuYazicisi, stok.smartesFasonOnuYaz),
+    // 4760: devreye alma önizlemesinin hammadde ve ara parça hesabı.
+    bag('SmartES devreye alma hesabı -> stok', uretimEmirleri.devreyeStokCozucusu, stok.devreyeStokHesabi),
     bag('sağlam sayım -> takım ömrü', uretimEmirleri.saglamSayimDinle, cncKurulum.takimSayimiYansit),
     bag('hurda sayım -> takım ömrü', uretimEmirleri.hurdaSayimDinle, cncKurulum.takimSayimiYansit),
     bag('kalite kararı -> stok', uretimEmirleri.kaliteKarariDinle, stok.kaliteKarariYansit),

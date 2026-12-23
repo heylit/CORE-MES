@@ -14,6 +14,7 @@ Uçlar: `GET /smartes/menu-sayaclari` (oturum; sayfayı göremeyene boş), `GET 
 | MES verisi | silme metodu yok; yalnız iş emri açma/güncelleme, pasif/bitti (işaret yok, 346 a) | `SME-15` |
 | Eşleme uçları | yazma yalnız `smartes.esleme-yaz`; kod 1-50, türde tekil; sürüm | `SME-17` |
 | Okuma uçları | `sayfa.smartes` | `SME-18` |
+| Devreye alma önizlemesi (`GET /smartes/devreye-alma`, `.../:uretimEmriId`) | `ayarlar.yaz` ve yönetici rolü; salt okunur işlemde, SmartES'e istek yok; fark seçimi sunucuda sınırlanır | `devreye-alma.test.ts` yetki ve fark testleri |
 | Hazırlık ve canlı deneme (`GET /smartes/hazirlik`, `.../kontrol`) | `saglik.ayrinti-oku` (yalnız yönetici); yazma metodu çağrılmaz, MES verisi değişmez; ileti adres taşımaz | `SME-H2`, uç testleri |
 
 ## Sonradan eklenen akışlar (kalite/ambar okuması, tanım gönderimi)

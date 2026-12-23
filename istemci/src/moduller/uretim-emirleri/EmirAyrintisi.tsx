@@ -291,6 +291,9 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const baglantilar: MenuOgesi[] = [
     // 4287: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını açar.
     ...(receteRotaGorur ? [{ anahtar: 'rr', baslik: 'Rotasını gör', simge: 'route' as const, sec: () => { void yonlendir(malzemeNo === null ? '/recete-rota/schema' : `/recete-rota/schema?urun=${String(malzemeNo)}`); } }] : []),
+    // 4760: SmartES'ten alınan emrin eksik adet ve stoğu; yazma yetkisini sunucu denetler.
+    ...(satirEki.smartes.bilgi?.toplam.durum === 'smartesten' && islemler.includes('ayarlar.yaz')
+      ? [{ anahtar: 'devreye-alma', baslik: 'SmartES devreye alma', simge: 'upload' as const, sec: () => { void yonlendir(`/smartes/devreye-alma/${String(emirId)}`); } }] : []),
     ...(emir && akisGorur ? [{ anahtar: 'akis', baslik: "Akış Süresi'nde aç", simge: 'gantt' as const, sec: () => { void yonlendir(`/akis/${String(emirId)}`); } }] : []),
   ];
   const sekmeler = [

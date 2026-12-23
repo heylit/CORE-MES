@@ -1,5 +1,7 @@
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { BaglantiDurumu } from './BaglantiDurumu.tsx';
+import { DevreyeAlma } from './DevreyeAlma.tsx';
+import { DevreyeAlmaEmri } from './DevreyeAlmaEmri.tsx';
 import { Eslemeler } from './Eslemeler.tsx';
 import { Gecis } from './Gecis.tsx';
 import { MakineBulgulari } from './MakineBulgulari.tsx';
@@ -13,6 +15,8 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/smartes', ekran: BaglantiDurumu },
   { yol: '/smartes/eslemeler', ekran: Eslemeler },
   { yol: '/smartes/gecis', ekran: Gecis },
+  { yol: '/smartes/devreye-alma', ekran: DevreyeAlma },
+  { yol: '/smartes/devreye-alma/:uretimEmriId', ekran: DevreyeAlmaEmri },
   { yol: '/smartes/onay-bekleyenler', ekran: OnayBekleyenler },
   { yol: '/smartes/makineler', ekran: MakinelerCanli },
   { yol: '/smartes/makine-bulgulari', ekran: MakineBulgulari },

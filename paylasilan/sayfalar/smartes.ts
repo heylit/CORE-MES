@@ -21,6 +21,8 @@ export const SMARTES_IKINCI_MENU = {
       { anahtar: 'eslemeler', baslik: 'Kod eşlemeleri', yol: '/smartes/eslemeler', simge: 'layers', islem: 'sayfa.smartes' },
       // 3760: üretim kaynağı (makine başına) ve aktarım izlemesi; kaynağı değiştirmek ayarlar.yaz ister.
       { anahtar: 'gecis', baslik: 'Geçiş', yol: '/smartes/gecis', simge: 'route', islem: 'sayfa.smartes' },
+      // 4760: yazma yetkisi sunucuda ayrıca yönetici rolü ister.
+      { anahtar: 'devreye-alma', baslik: 'Devreye alma', yol: '/smartes/devreye-alma', simge: 'upload', islem: 'ayarlar.yaz' },
     ] },
     { baslik: 'Gelen', maddeler: [
       { anahtar: 'onay-bekliyor', baslik: 'Onay bekliyor', yol: '/smartes/onay-bekleyenler', simge: 'check', islem: 'sayfa.smartes' },

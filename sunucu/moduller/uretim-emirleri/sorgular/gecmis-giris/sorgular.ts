@@ -90,6 +90,22 @@ export async function sayimliAdimlar(db: Db, isEmriIdleri: readonly number[]): P
   return new Set(r.map((x) => x.id));
 }
 
+// 4760: adımın stoğa yansımamış geçmiş adedi: 'gecmis' sayımların neti eksi "Geçmiş üretim gir"in stoğa yazdığı etkin girişler. Geçmişi
+// olmayan adım haritada yoktur.
+export async function gecmisNetleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, { saglam: number; hurda: number }>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ id: number; saglam: number; hurda: number }>(
+    `SELECT x.id, sum(x.saglam)::int AS saglam, sum(x.hurda)::int AS hurda FROM (
+       SELECT is_emri_id AS id, CASE WHEN tur = 'saglam' THEN adet ELSE 0 END AS saglam, CASE WHEN tur = 'hurda' THEN adet ELSE 0 END AS hurda
+         FROM uretim_sayimi WHERE is_emri_id = ANY($1::int[]) AND kaynak = 'gecmis'
+       UNION ALL
+       SELECT g.is_emri_id, -g.saglam_adet, -g.hurda_adet FROM uretim_emirleri_gecmis_giris g
+        WHERE g.is_emri_id = ANY($1::int[]) AND g.stok_yazildi AND g.geri_alinan_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_gecmis_giris r WHERE r.geri_alinan_id = g.id)) x
+      GROUP BY x.id HAVING sum(x.saglam) <> 0 OR sum(x.hurda) <> 0`, [[...isEmriIdleri]]);
+  return new Map(r.map((x) => [x.id, { saglam: x.saglam, hurda: x.hurda }]));
+}
+
 export function emirSurumunuArtir(db: Db, id: number): Promise<unknown> {
   return db.sorgu('UPDATE uretim_emri SET surum = surum + 1 WHERE id = $1', [id]);
 }

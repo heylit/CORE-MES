@@ -11,7 +11,9 @@ import {
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { devreyeListeCevabi, devreyeListeSorgusu, devreyeOnizlemesi as devreyeOnizlemesiCevabi, devreyeParametresi, devreyeSorgusu } from '#paylasilan/sozlesme/smartes-devreye-alma.ts';
 import { acilisOnarimi, acilisOnarimiYaz } from './acilis-onarimi.ts';
+import { devreyeListesi, devreyeOnizlemesi } from './devreye-alma.ts';
 import * as servis from './servis.ts';
 import { gonderimiTetikle } from './isler.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
@@ -373,6 +375,24 @@ export const uclar = [
       denetimEki([{ olay: 'SmartES açılış devri onarımı yazıldı', uretimEmriId: r.uretimEmriId, emirNo: r.emirNo, isEmriId: govde.isEmriId, opNo: r.opNo, adet: r.yazilan }]);
       return { yazilan: r.yazilan };
     },
+  }),
+  // 4760: SmartES'te ilerlemiş emrin devreye alma önizlemesi; yetki açılış devri onarımıyla aynı, ayrıca yönetici rolü.
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devreye-alma',
+    yetki: 'ayarlar.yaz',
+    sorgu: devreyeListeSorgusu,
+    cevap: devreyeListeCevabi,
+    isle: ({ db, kullanici, sorgu }) => devreyeListesi(db, kullanici, sorgu),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/smartes/devreye-alma/:uretimEmriId',
+    yetki: 'ayarlar.yaz',
+    parametre: devreyeParametresi,
+    sorgu: devreyeSorgusu,
+    cevap: devreyeOnizlemesiCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => devreyeOnizlemesi(db, kullanici, parametre.uretimEmriId, sorgu.farklar),
   }),
   // 3346: üretim emrinde SmartES gönderim rozeti; emri okuyan görür (emir listesi ve ayrıntısıyla aynı yetki). SmartES'e istek atmaz.
   uc({
