@@ -182,6 +182,37 @@
 .tc-frm-geri > div { min-width: 0; }
 .tc-frm-geri p { margin: var(--b-1) 0 0; overflow-wrap: anywhere; }
 
+/* Kütüphane: geniş ekranda solda bölüm fihristi, dar ekranda bölüm seçimi. */
+.tc-frm-kutuphane { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: start; }
+.tc-frm-kutuphane > * { min-inline-size: 0; }
+.tc-frm-fihrist { display: none; }
+@media (min-width: 1100px) {
+  .tc-frm-kutuphane { grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); }
+  .tc-frm-fihrist { display: grid; gap: var(--pay-ince); }
+  .tc-frm-fihrist-dar { display: none; }
+}
+.tc-frm-fihrist button {
+  display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-1) var(--b-3); border: 0; border-radius: var(--yari-1);
+  background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer;
+}
+.tc-frm-fihrist button span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.tc-frm-fihrist button small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tc-frm-fihrist button:hover { background: var(--panel2); }
+.tc-frm-fihrist button[aria-pressed='true'] { background: var(--secili-zemin); color: var(--secili-yazi); }
+.tc-frm-fihrist button[aria-pressed='true'] small { color: inherit; }
+/* Uzun ad satır kırar; revizyon ve durum yana kaydırmadan görünür. */
+.tc-frm-ad { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 700px) { .tc-frm-ad { max-inline-size: 22ch; } }
+@media (min-width: 1100px) { .tc-frm-ad { max-inline-size: 38ch; } }
+@media (min-width: 1500px) { .tc-frm-ad { max-inline-size: 64ch; } }
+.tc-frm-alt-yazi { display: block; color: var(--muted); font-size: var(--yazi-s); }
+.tc-frm-klasor {
+  display: inline-flex; align-items: center; justify-self: start; align-self: flex-start; gap: var(--b-2); min-block-size: var(--dokunma); padding: var(--b-2) var(--b-4);
+  border: var(--cizgi) solid var(--hazard); border-radius: var(--yari-1); color: var(--hazard-ink); font-weight: 700; cursor: pointer;
+}
+.tc-frm-klasor:focus-within { outline: var(--cizgi-orta) solid var(--hazard); outline-offset: var(--pay-ince); }
+.tc-frm-klasor input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
+
 /* 4102: bölüm listesi */
 .tc-frm-bolumler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-3); }
 .tc-frm-bolum { padding-bottom: var(--b-3); border-bottom: var(--cizgi-ince) solid var(--edge); }
@@ -259,3 +290,14 @@
 .tc-frm-revler li > span { display: flex; flex-direction: column; min-width: 0; }
 .tc-frm-revler small { color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tc-frm-rev-ozet { margin: 0; overflow-wrap: anywhere; }
+
+/* Izgara (birleşik hücreli kâğıt tablosu): sütun payı kadar genişler, sığmazsa kendi içinde kayar; dar ekranda kartlara bölünmez. */
+.tc-frm-izgara { border-collapse: collapse; table-layout: fixed; inline-size: 100%; min-inline-size: calc(var(--frm-izgara-pay) * 1ch); font-size: var(--yazi-s); }
+.tc-frm-izgara th, .tc-frm-izgara td { border: var(--cizgi-ince) solid var(--edge2); padding: var(--b-1); block-size: var(--b-6); vertical-align: middle; overflow-wrap: anywhere; white-space: pre-line; }
+.tc-frm-izgara th { font-weight: 700; text-align: start; background: var(--panel2); }
+.tc-frm-izgara .tc-frm-izgara-bos { border-color: var(--edge); }
+.tc-frm-izgara td.tc-frm-izgara-doldur:has(> input) { padding: 0; }
+.tc-frm-izgara-kutu { inline-size: 100%; block-size: 100%; min-block-size: var(--dokunma); border: 0; padding: var(--b-1); background: transparent; color: var(--ink); font: inherit; }
+.tc-frm-izgara-kutu:focus-visible { outline: var(--cizgi) solid var(--done); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-frm-bekleyen { block-size: calc(var(--frm-satir) * var(--b-6)); }
+.tc-frm-basili { overflow-wrap: anywhere; }

@@ -16,9 +16,10 @@ import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uclar } from './uclar.ts';
 
-// 4016 (Soru Merkezi, 30.11): okuma formlar.oku; tasarım uçlarının hepsi formlar.sablon-yaz (yalnız yönetici).
+// 4016 (Soru Merkezi, 30.11): okuma formlar.oku; tasarım formlar.sablon-yaz, bölüm, önek ve Ortak Dosyalar formlar.ayar-yaz (4886).
 const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/sablonlar': 'formlar.oku',
+  'GET /formlar/ara': 'formlar.oku',
   'GET /formlar/sablonlar/:id': 'formlar.oku',
   'POST /formlar/sablonlar/:id/kayit-ac': 'formlar.doldur',
   'GET /formlar/kayitlar': 'formlar.oku',
@@ -31,19 +32,21 @@ const BEKLENEN: BeklenenYetkiler = {
   'GET /formlar/tasarim': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/ekle': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/al': 'formlar.sablon-yaz',
+  'GET /formlar/tasarim/roller': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/kaydet': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/:id/revizyonlar/:revId': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya': 'formlar.ayar-yaz',
   'GET /formlar/tasarim/temel-sablonlar': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/yayinla': 'formlar.sablon-yaz',
   'POST /formlar/tasarim/:id/arsivle': 'formlar.sablon-yaz',
-  // 4102: bölüm listesi okunur; bölüm, numara ve önek tasarımcınındır.
+  // 4102: bölüm listesi okunur; bölümü ve öneki yönetici yazar.
   'GET /formlar/kategoriler': 'formlar.oku',
-  'POST /formlar/tasarim/kategoriler/ekle': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/kategoriler/:id/kaydet': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/kategoriler/ekle': 'formlar.ayar-yaz',
+  'POST /formlar/tasarim/kategoriler/:id/kaydet': 'formlar.ayar-yaz',
   'GET /formlar/tasarim/siradaki-no': 'formlar.sablon-yaz',
   'GET /formlar/tasarim/ayar': 'formlar.sablon-yaz',
-  'POST /formlar/tasarim/ayar': 'formlar.sablon-yaz',
+  'POST /formlar/tasarim/ayar': 'formlar.ayar-yaz',
 };
 
 const BILGI = { kod: 'ORN-FR-021', ad: 'ORN-Giriş Kontrol Formu', kategoriId: 0, yon: 'dikey', dolduranRoller: [], onaylayanRoller: [], herkesGorur: false, gorenRoller: [] };
@@ -68,7 +71,7 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('formlar');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const cerez = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
-    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.oku']);
+    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.ayar-yaz', 'formlar.oku']);
     okuyucu = await cerez(['formlar.oku', 'formlar.doldur']);
     ikinci = await cerez(['formlar.oku', 'formlar.doldur']);
     salt = await cerez(['formlar.oku']);
@@ -284,6 +287,31 @@ describe('formlar (gerçek giriş, gerçek PostgreSQL)', () => {
     // Veritabanı yarım bağı reddeder.
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = NULL WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_butun/);
     await assert.rejects(ortam.vt.tx((db) => db.sorgu(`UPDATE formlar_kayit SET baglam_ad = ' ' WHERE id = $1`, [kayit.id])), /formlar_kayit_baglam_ad_dolu/);
+  });
+
+  test('ızgara ve basılı satır: yalnız doldurulan hücre yazılır, onaya giden ve onaylanan kayıt aynı değerleri taşır', async () => {
+    const icerik = { kagit: 'A3', gizlilik: 'sirket-ozel', ogeler: [
+      { anahtar: 'g', baslik: 'ORN-Kontrol', tur: 'izgara', satir: 2, sutun: 3, hucreler: [{ s: 0, k: 0, ks: 2, rol: 'baslik', metin: 'ORN-Ölçü' }, { s: 1, k: 0, rol: 'metin', metin: 'ORN-Delik' }, { s: 1, k: 2, rol: 'bos' }] },
+      { anahtar: 't', baslik: 'ORN-Liste', tur: 'tablo', sutunlar: [{ ad: 'Kalem', tur: 'metin' }, { ad: 'Adet', tur: 'sayi' }], sabitSatirlar: [['ORN-Vida', '']] },
+    ] };
+    const { id: sablonId } = await yayinda('ORN-FR-046', icerik);
+    const kayit = (await istek(okuyucu, 'POST', `/formlar/sablonlar/${sablonId}/kayit-ac`, {})).json() as { id: number; surum: number; sablon: { icerik: { kagit: string } } };
+    assert.equal(kayit.sablon.icerik.kagit, 'A3');
+    const kaydet = (cevaplar: unknown) => istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/kaydet`, { cevaplar, surum: kayit.surum });
+    for (const yer of ['0-0', '0-1', '1-0', '1-2', '9-9']) {
+      const r = await kaydet({ g: { hucreler: { [yer]: 'x' } } });
+      assert.equal(r.statusCode, 400, yer);
+      assert.match(r.body, /doldurulmayan hücreye yazılamaz/);
+    }
+    assert.match((await kaydet({ t: { satirlar: [['ORN-Somun', '4']] } })).body, /basılı satır değiştirilemez/);
+    const cevaplar = { g: { hucreler: { '0-2': '12,5', '1-1': 'uygun' } }, t: { satirlar: [['ORN-Vida', '4'], ['ORN-Ek', '1']] } };
+    const gonder = await istek(okuyucu, 'POST', `/formlar/kayitlar/${kayit.id}/onaya-gonder`, { cevaplar, surum: kayit.surum });
+    assert.equal(gonder.statusCode, 200, gonder.body);
+    const onay = await istek(onaylayici, 'POST', `/formlar/kayitlar/${kayit.id}/onayla`, { surum: (gonder.json() as { surum: number }).surum });
+    assert.equal(onay.statusCode, 200, onay.body);
+    const son = (await istek(okuyucu, 'GET', `/formlar/kayitlar/${kayit.id}`)).json() as { cevaplar: unknown; yazabilir: boolean };
+    assert.deepEqual(son.cevaplar, cevaplar);
+    assert.equal(son.yazabilir, false);
   });
 
   // 4016-3 b (Soru Merkezi, 01.12): dolduran, kaynağı okuyamasa da kendi açık taslağında şablondaki kaynaktan kod ve adla seçer.

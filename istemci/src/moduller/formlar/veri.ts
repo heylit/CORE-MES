@@ -1,14 +1,17 @@
-import { useQuery } from '@tanstack/react-query';
-import type { FormAyariCevabi, KategorilerCevabi, KayitBaglami, KayitCevabi, KayitListesiCevabi, NumaraCevabi, SablonListesiCevabi, SablonTasarimCevabi, TemelSablonlarCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
-import type { rollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
-import type { z } from 'zod';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { FormAraCevabi, TasarimRolleriCevabi, FormAyariCevabi, KategorilerCevabi, KayitBaglami, KayitCevabi, KayitListesiCevabi, NumaraCevabi, SablonListesiCevabi, SablonTasarimCevabi, TemelSablonlarCevabi, YayinlanmisSablonCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 
 export const useSablonlar = (etkin = true) => useQuery({ queryKey: anahtarlar.sablonlar, queryFn: () => api.get<SablonListesiCevabi>('/formlar/sablonlar'), enabled: etkin });
 export const useYayinlanmisSablon = (id: number) =>
   useQuery({ queryKey: anahtarlar.sablon(id), queryFn: () => api.get<YayinlanmisSablonCevabi>(`/formlar/sablonlar/${String(id)}`) });
-export const useTasarimListesi = () => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim') });
+export const useTasarimListesi = (etkin = true) => useQuery({ queryKey: anahtarlar.tasarimListesi, queryFn: () => api.get<SablonListesiCevabi>('/formlar/tasarim'), enabled: etkin });
+// Formun içindeki yazıda arama sunucudadır: listede içerik yoktur. Tek harfte aranmaz.
+export const useFormAra = (q: string) => useQuery({
+  queryKey: anahtarlar.ara(q), queryFn: () => api.get<FormAraCevabi>(`/formlar/ara?q=${encodeURIComponent(q.slice(0, 60))}`), enabled: q.length >= 2,
+  placeholderData: (onceki) => (q.length >= 2 ? keepPreviousData(onceki) : undefined),
+});
 // 4102-4: temel şablon aileleri sunucuda sabittir; oturum boyunca değişmez.
 export const useTemelSablonlar = () => useQuery({
   queryKey: anahtarlar.temelSablonlar,
@@ -29,8 +32,8 @@ export const useTasarim = (id: number | null) => useQuery({
   queryFn: () => api.get<SablonTasarimCevabi>(`/formlar/tasarim/${String(id)}`),
   enabled: id !== null,
 });
-// Şablonun dolduran ve onaylayan rolleri rol kimliğiyle tutulur; tasarlayıcı (yalnız yönetici) rol adlarını buradan okur.
-export const useRoller = () => useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<z.output<typeof rollerCevabi>>('/roller') });
+// Şablonun dolduran ve onaylayan rolleri rol kimliğiyle tutulur; tasarlayıcı rol adlarını buradan okur.
+export const useRoller = () => useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<TasarimRolleriCevabi>('/formlar/tasarim/roller') });
 export const useKayitlar = (sablonId: number | null, durum: string | null) => useQuery({
   queryKey: anahtarlar.kayitlar(sablonId, durum),
   queryFn: () => {

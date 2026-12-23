@@ -3,50 +3,22 @@ import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { KayitCevabi } from '#paylasilan/sozlesme/formlar.ts';
 import { KAYIT_DURUMLARI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
-import { DurumKutusu, Kart, Rozet, SayfaBasligi, Secim, Simge } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Kart, Rozet, SayfaBasligi, Secim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { FormBasligi } from './FormBasligi.tsx';
 import { FormOgeleri, ImzaBlogu } from './FormOnizleme.tsx';
-import { KAYIT_DURUMU, tarihMetni, zamanMetni } from './gorunum.ts';
+import { KAYIT_DURUMU, zamanMetni } from './gorunum.ts';
 import { useKayitlar, useSablonlar, useYayinlanmisSablon } from './veri.ts';
 import './formlar.css';
-
-// Formlar (4016): yayındaki şirket formları kategoriye göre. Şablonu Sistem Ayarları > Formlar'da yönetici tasarlar.
-export function FormListesi() {
-  const q = useSablonlar();
-  if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Formlar alınamadı')} yenile={() => { void q.refetch(); }} />;
-  if (q.data === undefined) return <DurumKutusu durum="yukleniyor" mesaj="Formlar yükleniyor" />;
-  const kategoriler = [...new Set(q.data.sablonlar.map((s) => s.kategori))];
-  return (
-    <div className="tc-frm-sayfa">
-      <SayfaBasligi baslik="Formlar" simge="file" alt={`${String(q.data.sablonlar.length)} yayında form`} />
-      {kategoriler.length === 0 && <DurumKutusu durum="bos" mesaj="Yayında form yok. Şablonlar Sistem Ayarları > Formlar'da tasarlanır." />}
-      {kategoriler.map((k) => (
-        <Kart key={k} baslik={k}>
-          <ul className="tc-frm-liste">
-            {q.data.sablonlar.filter((s) => s.kategori === k).map((s) => (
-              <li key={s.id}>
-                <Link className="tc-frm-liste-bag" to={`/formlar/${String(s.id)}`}>
-                  <Simge ad="file" />
-                  <span className="tc-frm-liste-ad">{s.ad}</span>
-                  <span className="tc-frm-soluk">{`${s.kod} · Rev ${s.revNo ?? '—'} · ${tarihMetni(s.revTarihi)}`}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Kart>
-      ))}
-    </div>
-  );
-}
 
 export function FormSayfasi() {
   const { id } = useParams();
   const git = useNavigate();
   const q = useYayinlanmisSablon(Number(id));
-  const doldurabilir = useYetki().var('formlar.doldur');
+  const yetki = useYetki();
+  const doldurabilir = yetki.var('formlar.doldur');
   const [hata, hataYaz] = useState<string | null>(null);
   const ac = useMutation({
     mutationFn: () => api.post<KayitCevabi>(`/formlar/sablonlar/${String(id)}/kayit-ac`, {}, { istekKimligi: yeniIstekKimligi() }),
@@ -60,7 +32,7 @@ export function FormSayfasi() {
     <div className="tc-frm-sayfa">
       <SayfaBasligi baslik={s.ad} simge="file" geri={{ etiket: 'Formlar', yap: () => { void git('/formlar'); } }} alt={s.kategori}
         {...(doldurabilir ? { birincil: { etiket: 'Formu doldur', simge: 'edit', yap: () => { hataYaz(null); ac.mutate(); }, yukleniyor: ac.isPending } } : {})}
-        eylemler={[{ anahtar: 'kayitlar', baslik: 'Bu formun kayıtları', simge: 'list', sec: () => { void git(`/formlar/kayitlar?sablon=${String(s.sablonId)}`); } }]} />
+        eylemler={[...(yetki.var('formlar.sablon-yaz') ? [{ anahtar: 'duzenle', baslik: 'Düzenle', simge: 'edit' as const, sec: () => { void git(`/formlar/tasarim/${String(s.sablonId)}`); } }] : []), { anahtar: 'kayitlar', baslik: 'Bu formun kayıtları', simge: 'list', sec: () => { void git(`/formlar/kayitlar?sablon=${String(s.sablonId)}`); } }]} />
       {hata !== null && <p className="tc-frm-hata" role="alert">{hata}</p>}
       <Kart>
         <div className={`tc-frm-kagit tc-frm-kagit-${s.yon}`}>

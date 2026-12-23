@@ -53,6 +53,27 @@ describe('ortak PDF parçası (3902-3)', () => {
     expect(metin).not.toMatch(/https?:\/\//);
   });
 
+  // 4886: birleşik hücreli kâğıt tablosu. Çizilen dikdörtgenlerin yüksekliği toplamı hücrenin boyudur; yazı sayfa sonunda kaybolmaz.
+  it('ızgara sayfaya bölünür, birleşik hücrenin yazısı sonraki sayfada sürer; A3 yatay kâğıt', async () => {
+    const satir = (s: number) => [
+      ...(s === 0 ? [{ s, k: 0, ss: 90, ks: 1, metin: Array.from({ length: 80 }, (_, i) => `A${String(i)}z`).join('\n'), kalin: true }] : []),
+      { s, k: 1, ss: 1, ks: 1, metin: `H${String(s)}z`, kalin: false },
+    ];
+    const pdf = await PDFDocument.load(await belgePdf({
+      baslik: 'ORN', yon: 'yatay', kagit: 'A3', bolumler: [{ tur: 'izgara', paylar: [1, 3], satirlar: Array.from({ length: 90 }, (_, s) => satir(s)) }],
+    }, 'yerlesik'));
+    expect([Math.round(pdf.getPage(0).getWidth()), Math.round(pdf.getPage(0).getHeight())]).toEqual([1191, 842]);
+    expect(pdf.getPageCount()).toBe(2);
+    const yazi = pdf.getPages().map((s) => {
+      const c = s.node.Contents();
+      const akislar = c instanceof PDFArray ? c.asArray().map((r) => pdf.context.lookup(r)) : [c];
+      return akislar.map((a) => new TextDecoder('latin1').decode(decodePDFRawStream(a as PDFRawStream).decode())).join('');
+    });
+    const onaltilik = (m: string) => `<${[...m].map((h) => h.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).join('')}>`;
+    for (let i = 0; i < 80; i += 1) expect(yazi.join('').split(onaltilik(`A${String(i)}z`)).length, `A${String(i)}`).toBe(2);
+    for (let i = 0; i < 90; i += 1) expect(yazi.join('').includes(onaltilik(`H${String(i)}z`)), `H${String(i)}`).toBe(true);
+  });
+
   // Arayüz 3902-3 bulgu 2: imza kutuları son satırla aynı sayfada kalır; son sayfada yalnız imza ve sayfa numarası olmaz.
   it('imza kutuları sayfaya tek başına düşmez', async () => {
     const sonSayfaYazisi = async (n: number): Promise<number> => {

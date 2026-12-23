@@ -2,11 +2,11 @@ import { uc } from '#cekirdek/uc.ts';
 import {
   idParametresi, kayitAcGovdesi, kayitGeriGonderGovdesi, kayitOnaylaGovdesi, kayitCevabi, kayitListesiCevabi, kayitListesiSorgusu, kayitYazGovdesi, sablonArsivleGovdesi, sablonEkleGovdesi, sablonKaydetGovdesi, sablonListesiCevabi, sablonTasarimCevabi, sablonYayinlaGovdesi,
   secimAraCevabi, secimAraSorgusu, yayinlanmisSablonCevabi,
-  revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, ortakDosyaCevabi, ortakDosyaGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
+  formAraCevabi, formAraSorgusu, sablonAlCevabi, sablonAlGovdesi, tasarimRolleriCevabi, revizyonParametresi, temelSablonlarCevabi, formAyariCevabi, formAyariGovdesi, ortakDosyaCevabi, ortakDosyaGovdesi, kategoriEkleGovdesi, kategoriKaydetGovdesi, kategorilerCevabi, numaraCevabi, numaraSorgusu,
 } from '#paylasilan/sozlesme/formlar.ts';
 import * as servis from './servis.ts';
 
-// Doldurma tarafı yalnız yayındaki şablonu görür; tasarım tarafı (Sistem Ayarları > Formlar) taslak ve arşiv dahil hepsini.
+// Doldurma tarafı yalnız yayındaki şablonu görür; tasarım tarafı taslak ve arşiv dahil hepsini.
 export const uclar = [
   uc({
     yontem: 'GET',
@@ -14,6 +14,14 @@ export const uclar = [
     yetki: 'formlar.oku',
     cevap: sablonListesiCevabi,
     isle: ({ db }) => servis.sablonListesi(db, true),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/ara',
+    yetki: 'formlar.oku',
+    sorgu: formAraSorgusu,
+    cevap: formAraCevabi,
+    isle: ({ db, kullanici, sorgu }) => servis.formAra(db, kullanici, sorgu.q),
   }),
   uc({
     yontem: 'GET',
@@ -120,6 +128,23 @@ export const uclar = [
   }),
   uc({
     yontem: 'POST',
+    yol: '/formlar/tasarim/al',
+    yetki: 'formlar.sablon-yaz',
+    tekrarKorumali: true,
+    govde: sablonAlGovdesi,
+    cevap: sablonAlCevabi,
+    isle: ({ db, kullanici, govde }) => servis.sablonAl(db, kullanici, govde),
+  }),
+  // Rol seçiminin listesi: kişi listesini okuyamayan (kalite) da form hazırlar.
+  uc({
+    yontem: 'GET',
+    yol: '/formlar/tasarim/roller',
+    yetki: 'formlar.sablon-yaz',
+    cevap: tasarimRolleriCevabi,
+    isle: ({ db }) => servis.tasarimRolleri(db),
+  }),
+  uc({
+    yontem: 'POST',
     yol: '/formlar/tasarim/:id/kaydet',
     yetki: 'formlar.sablon-yaz',
     parametre: idParametresi,
@@ -145,7 +170,8 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/formlar/tasarim/:id/revizyonlar/:revId/ortak-dosya',
-    yetki: 'formlar.sablon-yaz',
+    // Klasör yetkisine bakmadan dosya koyar (4102-5): form hazırlayana değil, yalnız yöneticiye açıktır.
+    yetki: 'formlar.ayar-yaz',
     // Sürüm ekler: yinelenen istek ikinci sürüm açmamalı.
     tekrarKorumali: true,
     parametre: revizyonParametresi,
@@ -172,18 +198,18 @@ export const uclar = [
     isle: ({ db, kullanici, parametre, govde }) => servis.sablonArsivle(db, kullanici, parametre.id, govde.surum),
   }),
   // ---- 4102: bölümler, numara, önek ----
-  // Bölüm listesi doldurma tarafında da okunur (Formlar sayfası bölümlere göre); yazma tasarımcınındır.
+  // Bölüm listesi doldurma tarafında da okunur (Formlar sayfası bölümlere göre); yazma yöneticinindir.
   uc({
     yontem: 'GET',
     yol: '/formlar/kategoriler',
     yetki: 'formlar.oku',
     cevap: kategorilerCevabi,
-    isle: ({ db }) => servis.kategoriListesi(db),
+    isle: ({ db, kullanici }) => servis.kategoriListesi(db, kullanici),
   }),
   uc({
     yontem: 'POST',
     yol: '/formlar/tasarim/kategoriler/ekle',
-    yetki: 'formlar.sablon-yaz',
+    yetki: 'formlar.ayar-yaz',
     tekrarKorumali: true,
     govde: kategoriEkleGovdesi,
     cevap: kategorilerCevabi,
@@ -192,7 +218,7 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/formlar/tasarim/kategoriler/:id/kaydet',
-    yetki: 'formlar.sablon-yaz',
+    yetki: 'formlar.ayar-yaz',
     parametre: idParametresi,
     govde: kategoriKaydetGovdesi,
     cevap: kategorilerCevabi,
@@ -216,7 +242,7 @@ export const uclar = [
   uc({
     yontem: 'POST',
     yol: '/formlar/tasarim/ayar',
-    yetki: 'formlar.sablon-yaz',
+    yetki: 'formlar.ayar-yaz',
     govde: formAyariGovdesi,
     cevap: formAyariCevabi,
     isle: ({ db, kullanici, govde }) => servis.formAyariKaydet(db, kullanici, govde),

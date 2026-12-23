@@ -27,7 +27,7 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
     ortam = await testVeritabaniKur('frmno');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const cerez = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
-    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.oku']);
+    tasarimci = await cerez(['formlar.sablon-yaz', 'formlar.ayar-yaz', 'formlar.oku']);
     okuyucu = await cerez(['formlar.oku', 'formlar.doldur']);
   });
   after(async () => {
@@ -102,8 +102,9 @@ describe('formlar bölüm ve numara (gerçek giriş, gerçek PostgreSQL)', () =>
       'SELECT guncelleyen_id, guncelleme FROM formlar_sablon WHERE id = $1', [s.id],
     ));
     assert.ok(denetim?.guncelleyen_id && denetim.guncelleme, 'ad yayılınca değişikliği yapan kişi şablona yazılır');
-    const okunan = (await istek(okuyucu, 'GET', '/formlar/kategoriler')).json() as { kategoriler: Bolum[] };
-    assert.equal(okunan.kategoriler.find((x) => x.id === b.id)?.sablonSayisi, 1);
+    const bolumu = async (cerez: string) => ((await istek(cerez, 'GET', '/formlar/kategoriler')).json() as { kategoriler: Bolum[] }).kategoriler.find((x) => x.id === b.id);
+    assert.equal((await bolumu(tasarimci))?.sablonSayisi, 1);
+    assert.equal(await bolumu(okuyucu), undefined, 'yalnız taslağı olan bölüm doldurana görünmez');
     assert.equal((await istek(tasarimci, 'POST', `/formlar/tasarim/kategoriler/${b.id}/kaydet`, { kod: 'IKY', ad: 'ORN-X', surum: b.surum })).statusCode, 409);
   });
 

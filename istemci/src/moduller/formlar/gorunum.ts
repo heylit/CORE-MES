@@ -1,6 +1,7 @@
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
-import type { Oge, OgeTuru, SablonIcerigi } from '#paylasilan/sozlesme/formlar.ts';
+import type { Oge, OgeTuru, SablonIcerigi, SablonOzeti } from '#paylasilan/sozlesme/formlar.ts';
 import { type ALAN_TIPLERI, type BAGLI_KAYNAKLAR, type GIZLILIK_DERECELERI, type KAYIT_DURUMLARI, type SUTUN_TURLERI } from '#paylasilan/sozlesme/formlar-sabitleri.ts';
+import { LISTE_OLABILIR } from '#paylasilan/sozlesme/formlar-paket.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 
 // Tasarlayıcının öğeleri: palet sırası ve adı (4102: bölüm başlığı ve imza kutuları eklendi).
@@ -15,27 +16,35 @@ export const OGE_BILGISI: Record<OgeTuru, { ad: string; ipucu: string; simge: Si
   ek: { ad: 'Ek', ipucu: 'dosya, fotoğraf', simge: 'camera' },
   'bolum-basligi': { ad: 'Bölüm başlığı', ipucu: '1. 2. numaralı ara başlık', simge: 'list' },
   'imza-kutulari': { ad: 'İmza kutuları', ipucu: 'hazırlayan, kontrol eden, onaylayan', simge: 'id-card' },
+  izgara: { ad: 'Izgara', ipucu: 'birleşik hücreli kâğıt tablosu', simge: 'grid' },
 };
+// Izgara palette yoktur: hazır formla gelir, hücreleri burada çizilmez.
 export const OGE_SIRASI: readonly OgeTuru[] = [
   'bolum-basligi', 'alan', 'bagli-alan', 'kontrol-maddeleri', 'puan-tablosu', 'tablo', 'faaliyet-tablosu', 'sabit-metin', 'ek', 'imza-kutulari',
 ];
 
-export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL' };
+export const GIZLILIK_ADI: Record<(typeof GIZLILIK_DERECELERI)[number], string> = { 'tasnif-disi': 'TASNİF DIŞI', 'hizmete-ozel': 'HİZMETE ÖZEL', 'sirket-ozel': 'ŞİRKETE ÖZEL' };
 
 // Kâğıttaki numara: bölüm başlığı üst sırada bir numara alır ("3"); ondan sonraki öğeler o bölümün içinde "3.1", "3.2".
 // İlk bölüm başlığından önceki öğeler düz sırayla numaralanır ve bölüm numarası onların ardından gelir, böylece numara tekrarlanmaz.
-// Sabit metin ve imza kutuları numara almaz. Ekran, doldurma ve PDF aynı numarayı buradan alır.
+// Sabit metin, imza kutuları ve ızgara numara almaz. Ekran, doldurma ve PDF aynı numarayı buradan alır.
 export function ogeNumaralari(ogeler: readonly Oge[]): (string | null)[] {
   let ust = 0;
   let bolumde = false;
   let no = 0;
   return ogeler.map((o) => {
     if (o.tur === 'bolum-basligi') { ust += 1; bolumde = true; no = 0; return String(ust); }
-    if (o.tur === 'sabit-metin' || o.tur === 'imza-kutulari') return null;
+    if (o.tur === 'sabit-metin' || o.tur === 'imza-kutulari' || o.tur === 'izgara') return null;
     if (!bolumde) { ust += 1; return String(ust); }
     no += 1;
     return `${String(ust)}.${String(no)}`;
   });
+}
+
+// Izgaralı formda bölümün adı altındaki parçalarda yinelenir; art arda gelen aynı başlık bir kez görünür (ekran okuyucu yine okur).
+export function yinelenenBasliklar(ogeler: readonly Oge[]): boolean[] {
+  const izgarali = ogeler.some((o) => o.tur === 'izgara');
+  return ogeler.map((o, i) => izgarali && (o.tur === 'izgara' || o.tur === 'sabit-metin' || o.tur === 'tablo') && ogeler[i - 1]?.baslik === o.baslik);
 }
 
 // Yarım alan (iki sütunlu düzen) yalnız alan ve bağlı alanda vardır.
@@ -68,6 +77,7 @@ export function bosOge(tur: OgeTuru): Oge {
     case 'ek': return { ...ortak, tur, enCok: 3 };
     case 'bolum-basligi': return { ...ortak, tur, baslik: 'Yeni bölüm' };
     case 'imza-kutulari': return { ...ortak, tur, baslik: 'İmzalar', roller: ['Hazırlayan', 'Kontrol eden', 'Onaylayan'] };
+    case 'izgara': return { ...ortak, tur, satir: 2, sutun: 2, hucreler: [] };
   }
 }
 
@@ -89,6 +99,7 @@ export function ogeOzeti(o: Oge): string {
     case 'ek': return `En çok ${String(o.enCok)} dosya`;
     case 'bolum-basligi': return 'Ara başlık';
     case 'imza-kutulari': return o.roller.join(' · ');
+    case 'izgara': return `${String(o.satir)} satır · ${String(o.sutun)} sütun`;
   }
 }
 
@@ -97,6 +108,23 @@ export const tarihMetni = (iso: string | null): string => {
   const [y, a, g] = iso.slice(0, 10).split('-');
   return `${g ?? ''}.${a ?? ''}.${y ?? ''}`;
 };
+
+export const kucukHarf = (m: string): string => m.toLocaleLowerCase('tr');
+
+export const SABLON_DURUMU: Record<SablonOzeti['durum'], { ad: string; ton: RozetTonu; zaten: string }> = {
+  taslak: { ad: 'Taslak', ton: 'uyari', zaten: 'Zaten taslak' }, yayinda: { ad: 'Yayında', ton: 'tamam', zaten: 'Zaten yayında' }, arsiv: { ad: 'Arşivde', ton: 'pasif', zaten: 'Arşivde' },
+};
+
+export const listeOlabilir = (s: SablonOzeti): boolean => (s.tasarim?.bosHucre ?? 0) > LISTE_OLABILIR;
+
+// Topluca yayımlamada formu taslak bırakan neden; yoksa null. Revizyon tarihi uydurulmaz, kişisel bilgi onaylayansız açılmaz.
+export function yayimEngeli(s: SablonOzeti, onaylayanSecildi: boolean): string | null {
+  if (s.durum !== 'taslak' || s.tasarim === undefined) return 'Taslak değil.';
+  if (s.tasarim.asilRevNo === null || s.tasarim.asilRevTarihi === null) return 'Kâğıttaki revizyon no ya da tarihi yok; formu açıp yayımlayın.';
+  if (listeOlabilir(s)) return `Liste olabilir (${String(s.tasarim.bosHucre)} boş hücre); formu açıp yayımlayın.`;
+  if (s.tasarim.kisisel && !s.tasarim.onaylayanVar && !onaylayanSecildi) return 'Kişisel bilgi var; kim onaylar seçin.';
+  return null;
+}
 
 export const KAYIT_DURUMU: Record<(typeof KAYIT_DURUMLARI)[number], { ad: string; ton: RozetTonu }> = {
   taslak: { ad: 'Taslak', ton: 'pasif' },
