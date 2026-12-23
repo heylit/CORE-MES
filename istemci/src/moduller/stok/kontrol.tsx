@@ -9,7 +9,8 @@ import { hataMetni, ikinciOnayMi } from './ortak.tsx';
 type Sonuc = { durum: 'yazildi' } | { durum: 'red' | 'belirsiz'; metin: string };
 interface Acik { isler: readonly KontrolIsi[]; kimlikler: ReadonlyMap<string, string>; yap: (() => void) | null }
 
-const ac = (isler: readonly KontrolIsi[], yap: Acik['yap']): Acik => ({ isler, yap, kimlikler: new Map(isler.map((x) => [x.anahtar, yeniIstekKimligi()])) });
+// Aynı komut: kişinin onayladığı ne, iş, kaç, nereden ve nereye. Kaynaktaki miktar sayılmaz; cevabı kaybolan yazı onu değiştirmiş olabilir.
+const komutu = (x: KontrolIsi): string => JSON.stringify([x.anahtar, x.is, x.miktar, x.nereden, x.nereye]);
 
 // Teslim al, gönder ve iste düğmeleri doğrudan yazmaz (4843, kullanıcı): önce ne, kaç, nereden nereye gösterilir, tek dokunuşla onaylanır.
 // `isler` ekranın güncel hâlidir. Kutu açıkken sayı ya da yer değişirse gösterilen sayı sessizce değişmez ve eskisi yazılmaz; kişi yeni hâli görüp
@@ -23,6 +24,10 @@ export function useKontrol({ baslik, dugme, isler, bitti }: {
   const [suruyor, setSuruyor] = useState(false);
   // İki hızlı dokunuş aynı çizimde gelirse durum henüz değişmemiştir.
   const yaziliyor = useRef(false);
+  // Cevabı kaybolan yazı sunucuda olabilir: kutu kapanıp aynı komut yeniden sorulunca da eski kimliğiyle gider, ikinci kez yazılmaz.
+  const belirsizler = useRef(new Map<string, string>());
+  const ac = (secilen: readonly KontrolIsi[], yap: Acik['yap']): Acik =>
+    ({ isler: secilen, yap, kimlikler: new Map(secilen.map((x) => [x.anahtar, belirsizler.current.get(komutu(x)) ?? yeniIstekKimligi()])) });
   const kapat = () => { setAcik(null); setSonuclar(new Map()); };
   // Toplu düğme yalnız kendi satırlarını sorar; verilmezse hepsi. `yap` satırları tek komutta yazan ekranındır (okutulan kart: hepsini al, sonra
   // işi aç): onaylanınca kutu kapanır, sıra ve sonuç o komuttadır.
@@ -69,10 +74,12 @@ export function useKontrol({ baslik, dugme, isler, bitti }: {
       const is = yeni.get(x.anahtar)?.durum === 'belirsiz' ? x : isler.find((y) => y.anahtar === x.anahtar) ?? x;
       try {
         await is.yaz(acik.kimlikler.get(x.anahtar)!);
+        belirsizler.current.delete(komutu(x));
         yeni.set(x.anahtar, { durum: 'yazildi' });
         yazilan += 1;
       } catch (h) {
         if (ikinciOnayMi(h) && gosterilen.length === 1) { digerPencere = true; break; }
+        if (yenidenDenenebilirMi(h)) belirsizler.current.set(komutu(x), acik.kimlikler.get(x.anahtar)!); else belirsizler.current.delete(komutu(x));
         yeni.set(x.anahtar, ikinciOnayMi(h) ? { durum: 'red', metin: 'Onay istiyor; kendi kartından yapın.' }
           : { durum: yenidenDenenebilirMi(h) ? 'belirsiz' : 'red', metin: hataMetni(h) });
       }

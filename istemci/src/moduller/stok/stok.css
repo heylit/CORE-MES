@@ -1292,8 +1292,10 @@ div.tc-stok-akis:has(> .tc-stok-hedef-karolari) { grid-template-columns: minmax(
 .tc-mi-is { border: var(--cizgi) solid var(--edge2); border-radius: var(--yari-3); background: var(--panel-solid); min-inline-size: 0; }
 .tc-mi-is[data-simdi] { border: var(--cizgi-kalin) solid var(--done); }
 .tc-mi-is > .tc-dugme { margin: 0 var(--b-2) var(--b-2); }
-.tc-mi-ust { display: flex; align-items: center; gap: var(--b-2); padding-inline-end: var(--b-2); min-block-size: var(--dokunma-x16); }
-.tc-mi-ac { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); min-block-size: var(--dokunma-x16); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tc-mi-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--b-2); padding-inline-end: var(--b-2); min-block-size: var(--dokunma-x16); }
+/* Dar ekranda düğme alta iner ve satırı kaplar; iş ve malzeme adı düğmenin yanında ezilmez. */
+.tc-mi-ust > .tc-dugme { flex: 1 0 auto; margin: 0 0 var(--b-2) var(--b-2); }
+.tc-mi-ac { flex: 999 1 17rem; min-inline-size: 0; display: flex; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); min-block-size: var(--dokunma-x16); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .tc-mi-ac:focus-visible, .tc-mi-kapali:focus-visible { outline: var(--cizgi-kalin) solid var(--done); outline-offset: calc(var(--cizgi) * -1); }
 .tc-mi-metin { flex: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-3); }
 .tc-mi-ad { flex: 1 1 9rem; display: grid; gap: var(--b-1); min-inline-size: 0; }
