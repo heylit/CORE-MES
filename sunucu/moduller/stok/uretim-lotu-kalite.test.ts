@@ -845,8 +845,12 @@ describe('stok: kalite kararı lotta (gerçek PostgreSQL)', () => {
     assert.equal((await terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: w.id })).durum, 200);
     await bitir(x.e, 7);
     await baslat(x.e, x.ul.id);
-    const [b, s] = await Promise.all([birlestir([x.ul.id, w.id]), terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id })]);
-    assert.ok(!(b.durum === 200 && s.durum === 200), 'OP20\'ye geçen ana lot OP10\'daki -W ile birleşmez');
+    const bitis: string[] = [];
+    const [b, s] = await Promise.all([
+      birlestir([x.ul.id, w.id]).finally(() => bitis.push('birlesme')), terminal(x.e, { tur: 'saglam', adet: 1, refakatPartisiId: x.ul.id }).finally(() => bitis.push('sayim')),
+    ]);
+    // Birleşme sayım başlamadan bittiyse sayım birleşmiş lotundur: ikisi de geçer. Sayımdan sonra birleşme geçmez.
+    assert.ok(!(b.durum === 200 && s.durum === 200) || bitis[0] === 'birlesme', 'OP20\'ye geçen ana lot OP10\'daki -W ile birleşmez');
     assert.ok(b.durum === 200 || s.durum === 200, `${JSON.stringify(b.govde)} ${s.mesaj ?? ''}`);
     if (s.durum === 200) assert.equal(b.govde.mesaj, reworkAyriSurer(20));
     const toplam = (await o().vt.tek<{ m: string }>(

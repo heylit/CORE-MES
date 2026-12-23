@@ -7,15 +7,8 @@ import { DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Tablo, type Sutun } f
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { onerilerdenOperasyonlar, zatenVar, type OpSatiri } from './on-rota-taslak.ts';
+import { SEKIL_ILETISI } from './operasyon-kurali.ts';
 import { OPERASYON_KURALLARI_YOLU } from './yollar.ts';
-
-const SEKIL_ILETISI: Record<Exclude<OperasyonOnerileriCevabi['sekil'], 'tamam'>, string> = {
-  kartsiz: 'Parça kartı seçilmedi',
-  'model-yok': 'Kartta 3B model yok',
-  'analiz-bekliyor': 'Model henüz incelenmedi',
-  'analiz-hatali': 'Model okunamadı',
-  'ozellik-yok': 'Modelde delik, pah ve radyüs tanınamadı',
-};
 
 export interface OneriGirdisi {
   malzemeNo: number | null; hamMalzeme: string; sartnameNotu: string; notlar: string; sertifikalar: readonly OnRotaSertifikasi[];

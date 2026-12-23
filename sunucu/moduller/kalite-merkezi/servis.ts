@@ -439,6 +439,7 @@ export async function dosyaOku(db: Db, kimlik: string): Promise<IkiliCevap> {
 
 export async function dosyaSil(db: Db, kimlik: string, denetimEki: DenetimEki): Promise<{ tamam: true }> {
   const kaldirilan = await dosyaTutamak.bagKaldir(db, kimlik, null);
+  if (kaldirilan.length === 0) throw bulunamadi(ILETILER.dosyaYok);
   denetimEki(kaldirilan.map((d) => denetimSatiri('kaldir', d)));
   return { tamam: true };
 }

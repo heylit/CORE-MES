@@ -517,10 +517,7 @@ describe('stok: şartlı kabul edilen parçanın teslimi (gerçek PostgreSQL)', 
     await terminalSay(e, 3);
     assert.deepEqual(await op20Urunu(), [[], [['sartli', 'lotsuz', 1], ['serbest', 'lotsuz', 2]]]);
     await kapat(teslim, 'teslim-al', { alinan: '3' });
-    const [duran, tuketilen] = await op20Urunu();
-    const toplam = (kalite: string): number => tuketilen!.filter((x) => x[0] === kalite).reduce((t, x) => t + Number(x[2]), 0);
-    assert.deepEqual([await yerde(freze.konum), duran, toplam('sartli'), toplam('serbest')], [[0, 0], [], 1, 2]);
-    assert.deepEqual(tuketilen!.find((x) => x[0] === 'sartli'), ['sartli', 'lotlu', 1]);
+    assert.deepEqual([await yerde(freze.konum), await op20Urunu()], [[0, 0], [[], [['sartli', 'lotlu', 1], ['serbest', 'lotlu', 2]]]]);
     await denge();
   });
 

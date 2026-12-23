@@ -14,10 +14,10 @@ import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import { Cubuk } from '../hazirlik/index.tsx';
 import type { NumuneIstegi } from '../kalite/index.tsx';
-import { CAGRI_ASAMALARI, HIZLI_YANITLAR, cagriTonu, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
+import { CAGRI_ASAMALARI, CAGRI_ILETISI_HALLERI, HIZLI_YANITLAR, cagriTonu, type HizliYanit, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
 import type { IsHazirligi } from './operator-hazirligi.ts';
 import type { TmiAdim } from '../veri/depo.ts';
-import type { Cagri, Is } from './tipler.ts';
+import type { Cagri, CagriIletisi, Is } from './tipler.ts';
 
 // Operatör ekranının pencereleri (operator-parcalar.ts ScrapOv, ReasonOv, CallOv, CallTrackOv, NextPrepOv, ShiftOv).
 
@@ -226,8 +226,8 @@ export function CagriPenceresi({ kapat, cagir }: { kapat: () => void; cagir: (k:
   );
 }
 
-export function CagriTakibi({ cagri, kapat, yanitla, bitir }: {
-  cagri: Cagri; kapat: () => void; yanitla: (q: (typeof HIZLI_YANITLAR)[number]) => void; bitir: () => void;
+export function CagriTakibi({ cagri, kapat, yanitla, yeniden, bitir }: {
+  cagri: Cagri; kapat: () => void; yanitla: (q: HizliYanit) => void; yeniden: (m: CagriIletisi) => void; bitir: () => void;
 }) {
   const simdi = useSimdi(1000);
   return (
@@ -244,7 +244,9 @@ export function CagriTakibi({ cagri, kapat, yanitla, bitir }: {
         ))}
       </ol>
       <div className="tc-ay1-sohbet">
-        {cagri.msgs.map((m, i) => <div key={i} className="tc-ay1-balon" data-kimden={m.from}><span>{m.text}</span><small>{saatDakika(m.at)}</small></div>)}
+        {cagri.msgs.map((m, i) => <div key={i} className="tc-ay1-balon" data-kimden={m.from}><span>{m.text}</span><small role={m.hal ? 'status' : undefined}>{saatDakika(m.at)}{m.hal ? ` · ${CAGRI_ILETISI_HALLERI[m.hal]}` : ''}{m.hal === 'gitmedi' && m.neden ? ` · ${m.neden}` : ''}</small>
+          {m.hal === 'gitmedi' ? <Dugme tur="ikincil" onClick={() => yeniden(m)}>Yeniden gönder</Dugme> : null}
+        </div>)}
       </div>
       <div className="tc-ay1-hizli">{HIZLI_YANITLAR.map((q) => <Dugme key={q.t} tur="ikincil" onClick={() => yanitla(q)}>{q.t}</Dugme>)}</div>
     </Pencere>
