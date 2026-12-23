@@ -415,8 +415,8 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
             <SecimAlani etiket="İstasyon" deger={a.stationId ?? ''} kapali={!duzen} bos="Seç…"
               secenekler={istasyonlar.map((x) => ({ deger: x.id, baslik: `${x.code} ${x.name}` }))}
               yaz={(v) => { yaz((x) => istasyonYaz(x, v || null), 'İstasyon değişti'); }} />
-            <SureAlani key={`haz${a.id}`} etiket="Hazırlık / parti" dk={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
-            <SureAlani key={`isl${a.id}`} etiket={`İşlem / ${birim || 'adet'}`} dk={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
+            <SureAlani etiket="Hazırlık / parti" dk={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
+            <SureAlani etiket={`İşlem / ${birim || 'adet'}`} dk={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
           </>
         )}
       </div>
@@ -495,7 +495,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               )}
             </p>
             {aqlKurali && op?.group === 'KAL' && <small className="tc-rr1-ipucu" data-aql-bilgi>Numune başına sayılır (Kalite Merkezi AQL).</small>}
-            <details key={`fazla${a.id}`} className="tc-rr1-yer-ayrinti tc-rr1-fazla" open={dahaFazlaDolu}>
+            <details className="tc-rr1-yer-ayrinti tc-rr1-fazla" open={dahaFazlaDolu}>
               <summary>Daha fazla <small className="tc-rr1-ipucu">{dahaFazlaOzet}</small></summary>
               <div className="tc-rr1-ayr">
                 <SureAlani etiket={`Değişim / ${birim || 'adet'}`} dk={a.chg} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
@@ -958,7 +958,8 @@ export function DuzenlemePaneli({ r, acik, kapat: paneliKapat }: { r: RotaEkrani
     switch (s?.tur) {
       case undefined: return <BosPanel r={r} />;
       case 'urun': return <UrunPaneli r={r} s={s} kapat={kapat} />;
-      case 'adim': return <AdimDuzeni key={`${s.urunId}|${s.adimId}`} r={r} s={s} kapat={kapat} />;
+      // Kayıt adım kimliğini değiştirse de panel yeniden kurulmaz: yazılan yarım değer ve imleç kalır.
+      case 'adim': return <AdimDuzeni key={`${s.urunId}|${r.duzen.satirKimligi(s.urunId, s.adimId)}`} r={r} s={s} kapat={kapat} />;
       case 'giren': case 'yan': return <KalemPaneli r={r} s={s} kapat={kapat} />;
       case 'girenEkle': case 'yanEkle': return <SecmeliPanel r={r} s={s} kapat={kapat} />;
       case 'adimEkle': return <AdimEklePaneli r={r} s={s} kapat={kapat} />;

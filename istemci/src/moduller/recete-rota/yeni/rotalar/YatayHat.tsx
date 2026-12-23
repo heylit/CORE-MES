@@ -405,7 +405,7 @@ export function YatayHat({ r, kok }: { r: RotaEkrani; kok: Dugum }) {
                     </button>
                   )}
                 </div>,
-                <div key={`k${a.id}`} className={`tc-rr1-hat-hucre tc-rr1-dalserit-${String(Math.min(seritNo(a), 7))}${birakYeri === `k${a.id}` ? ' tc-rr1-hat-hucre-ustunde' : ''}`}
+                <div key={`k${r.duzen.satirKimligi(kok.id, a.id)}`} className={`tc-rr1-hat-hucre tc-rr1-dalserit-${String(Math.min(seritNo(a), 7))}${birakYeri === `k${a.id}` ? ' tc-rr1-hat-hucre-ustunde' : ''}`}
                   data-k={sut(c)} data-s={sat(a, 1)}
                   // 3295: şeritteki bir adımın üstüne bırakılan adım onun yerini alır; ilk adımın yerine de böyle taşınır (artı yalnız "ardına" idi).
                   onDragOver={(surukAdimi && surukAdimi.id !== a.id && adimDali(surukAdimi) === dal) || (!surukAdimi && r.surukleniyor && duzen) ? (e) => {
