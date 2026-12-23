@@ -1,3 +1,4 @@
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { ATOLYE_ROLLERI, DEPO, OPERATOR, PLANLAMA, Durdu, hataKos } from '../hata/atolye.ts';
 import type { Atolye } from '../hata/atolye.ts';
 import { logoTaklidiAc } from '../hata/logo-taklidi.ts';
@@ -23,7 +24,7 @@ export default senaryo({
     const adres = process.env['TMIV2_LOGO_KOPRU_ADRESI'];
     // Sunucu bu adresi açılışta okur; tanımlı değilse taklide istek gelmez ve akışın sonu "denenmedi" yazılır.
     if (adres === undefined || adres === '') return;
-    const taklit = await logoTaklidiAc(Number(new URL(adres).port), new Date().toISOString().slice(0, 10));
+    const taklit = await logoTaklidiAc(Number(new URL(adres).port), tesisGunu(Date.now()));
     try {
       await hataKos(b, (a) => akis(a, taklit));
     } finally {
