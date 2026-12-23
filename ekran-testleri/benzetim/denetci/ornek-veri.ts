@@ -6,7 +6,10 @@
 //   OP 30'a 7 + 2 = 9 parça gider (22,5 kg), 9 ürün çıkar, 9'u satılır.
 // Emir 4 (sürüyor, 10 adet, OP 10-20-30): OP 20 fasonda 10 gitti, 8 döndü, 1 firmada hurda, 1 hâlâ firmada (2,5 kg). OP 30'u 8 parça (20 kg) bekler.
 // Rafta kalan hammadde: 60 - 25 - 25 = 10 kg.
-export type Deger = string | number | boolean | null | { com: { birim: string } };
+// Satış faturası sevk 1'in iki kalemidir: 9 x 100 + 6 x 10,05 = 960,30; %20 KDV 192,06; toplam 1152,36. 500 tahsil edildi, açık kalır.
+//   1 STOK iadesi: 10,05 + 2,01 = 12,06. Gider faturası 100 + %10 = 110, tamamı ödendi.
+// Satın alma: 24 boy x 50 + 6 adet x 5 = 1230; %20 KDV ile 1476. Mal 5 Ocak'ta geldi, vade 30 gün: 4 Şubat.
+export type Deger = string | number | boolean | null | Record<string, unknown>;
 export type OrnekSatir = Record<string, Deger>;
 export type OrnekVeri = Record<string, OrnekSatir[]>;
 
@@ -20,6 +23,8 @@ const HAM = 1, URUN = 2, STOK = 3;
 const KABUL = 1, RAF = 2, TORNA = 3, FREZE = 4, TASLAMA = 5, FIRMA = 6, SEVK = 7;
 const S = 'serbest', B = 'karar_bekliyor';
 const AN = '2026-01-05T08:00:00Z';
+const TALEP = '00000000-0000-4000-8000-000000000001', TEKLIF = '00000000-0000-4000-8000-000000000002';
+const KALEM1 = '00000000-0000-4000-8000-000000000011', KALEM2 = '00000000-0000-4000-8000-000000000012';
 
 export const ornekVeri = (): OrnekVeri => ({
   malzeme_katalog_karti: tablo('no tur stok_kodu kayit alis_birimi alis_katsayisi',
@@ -69,13 +74,29 @@ export const ornekVeri = (): OrnekVeri => ({
     [23, 'giris', STOK, null, null, SEVK, null, null, null, S, 6, false, 'mal_kabul'],
     [24, 'cikis', STOK, null, SEVK, null, null, null, S, null, 6, false, null, 'sevk']),
   stok_bakiye: tablo('id malzeme_id konum_id parti_id statu_id kalite_durumu miktar', [1, HAM, RAF, 1, null, S, 10], [2, HAM, RAF, 1, 4, S, 20], [3, HAM, FIRMA, 1, 3, S, 2.5]),
+  finans_belge: tablo('id belge_no yon tur durum siparis_id sevkiyat_isi_id iade_belge_id para_birimi tutar kdv_orani toplam',
+    [1, 'FTR-1', 'gelir', 'fatura', 'acik', 1, 1, null, 'TRY', 960.3, 20, 1152.36], [2, 'GDR-1', 'gider', 'fatura', 'kapandi', null, null, null, 'TRY', 100, 10, 110],
+    [3, 'IAD-1', 'gider', 'iade', 'acik', null, null, 1, 'TRY', 10.05, 20, 12.06]),
+  finans_odeme: tablo('id yon para_birimi tutar', [1, 'gelir', 'TRY', 500], [2, 'gider', 'TRY', 110]),
+  finans_odeme_dagilimi: tablo('id odeme_id belge_id belge_tutari odeme_tutari', [1, 1, 1, 500, 500], [2, 2, 2, 110, 110]),
+  satin_alma_siparis: tablo('id talep_id teklif_id siparis_no kdv_orani vade_baslangici', [1, TALEP, TEKLIF, 'SAS-1', 20, 'teslim']),
+  satin_alma_teklif: tablo('talep_id id iskonto_yuzdesi nakliye diger_masraf nakliye_dahil vade_gun', [TALEP, TEKLIF, 0, 0, 0, true, 30]),
+  satin_alma_teklif_satiri: tablo('talep_id teklif_id kalem_id birim_fiyat', [TALEP, TEKLIF, KALEM1, 50], [TALEP, TEKLIF, KALEM2, 5]),
+  finans_siparis_odemesi: tablo('id satin_alma_talep_id satin_alma_teklif_id siparis_no sira tur vade tutar kaynak', [1, TALEP, TEKLIF, 'SAS-1', 1, 'vade', '2026-02-04', 1476, 'otomatik']),
+  makine: tablo('id kod', [1, 'BNZ-MAK-1'], [2, 'BNZ-MAK-2']),
+  // Kişi 7 iki makineyi aynı anda çalıştırır; makine 1'de iki kullanım art ardadır.
+  uretim_emirleri_makine_kullanimi: tablo('id emir_id is_emri_id istasyon_id makine_id kisi_id baslama bitis havuz',
+    [1, 1, 11, 1, 1, 7, '2026-01-05T09:00:00Z', '2026-01-05T10:00:00Z', false], [2, 4, 41, 1, 1, 7, '2026-01-05T10:00:00Z', '2026-01-05T12:00:00Z', false],
+    [3, 1, 13, 2, 2, 7, '2026-01-05T10:30:00Z', '2026-01-05T11:00:00Z', false]),
+  // Biten emrin eski yeri planda durur ve açık işle çakışır; ihlal değildir.
+  plan_yerlesimi: tablo('id is_emri_id makine_id baslangic bitis', [1, 13, 1, '2026-01-06T06:00:00Z', '2026-01-06T10:00:00Z'], [2, 43, 1, '2026-01-06T08:00:00Z', '2026-01-06T12:00:00Z']),
   stok_mal_kabul: tablo('id no tur zaman', [1, 'MK-1', 'satin_alma', AN], [2, 'MK-2', 'satin_alma', AN]),
   stok_mal_kabul_satiri: tablo('id mal_kabul_id sira malzeme_id sayilan_miktar parti_id hareket_id siparis_satir_id', [1, 1, 1, HAM, 60, 1, 1, 1], [2, 2, 1, STOK, 6, null, 23, 2]),
-  satin_alma_siparis_satiri: tablo('id miktar birim', [1, 24, 'boy'], [2, 6, 'adet']),
-  satin_alma_teslim: tablo('id siparis_satiri_id mal_kabul_satiri_id miktar stok_miktar', [1, 1, 1, 24, 60], [2, 2, 2, 6, null]),
+  satin_alma_siparis_satiri: tablo('id miktar birim talep_id teklif_id kalem_id', [1, 24, 'boy', TALEP, TEKLIF, KALEM1], [2, 6, 'adet', TALEP, TEKLIF, KALEM2]),
+  satin_alma_teslim: tablo('id siparis_satiri_id mal_kabul_satiri_id miktar stok_miktar zaman', [1, 1, 1, 24, 60, AN], [2, 2, 2, 6, null, AN]),
   // Satır 1: 3 paket x 3 = 9 adet, emir 1'in ürünü. Satır 2: 5 adet sipariş, 6 sevk; fazla 1 adet onaylı.
-  siparisler_siparis: tablo('id no', [1, 'SIP-1']),
-  siparisler_siparis_satiri: tablo('id siparis_id sira malzeme_no miktar birim_miktari birim_katsayisi', [1, 1, 1, URUN, 9, 3, 3], [2, 1, 2, STOK, 5]),
+  siparisler_siparis: tablo('id no para_birimi', [1, 'SIP-1', 'TRY']),
+  siparisler_siparis_satiri: tablo('id siparis_id sira malzeme_no miktar birim_miktari birim_katsayisi birim_fiyat', [1, 1, 1, URUN, 9, 3, 3, 100], [2, 1, 2, STOK, 5, null, null, 10.05]),
   sevkiyat_isi: tablo('id durum iptal_edildi', [1, 'tamamlandi', null]),
   sevkiyat_bekleyen: tablo('id kaynak yon uretim_emri_id malzeme_no adet is_id depo_zamani satis_siparis_satiri_id is_emri_id',
     [1, 'urun', 'gidis', 1, URUN, 9, 1, AN], [2, 'siparis', 'gidis', null, STOK, 6, 1, AN, 2]),
