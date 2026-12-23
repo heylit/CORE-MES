@@ -35,6 +35,10 @@ const donusCevir = (k: KalemSatiri, gidis: KalemSatiri): EmirsizDonus => ({
   kalemId: k.id, firmaId: k.firmaId!, malzemeNo: k.malzemeNo!, partiId: k.partiId, siparisSatiriId: k.siparisSatiriId, kalan: donusKalani(k.adet, k.kabulAdet),
   islem: k.aciklama!, gonderildi: gidis.depoZamani!, acikIs: k.isId !== null && k.isDurumu !== 'tamamlandi',
 });
+// Depo listesinin dönüşleri, kilitsiz: firmadakiler ve gidişi daha depodan çıkmamış olanlar (gonderildi null).
+export interface BekleyenEmirsizDonus extends sorgu.AcikEmirsizDonus { kalan: string }
+export const bekleyenEmirsizDonusler = async (db: Db): Promise<BekleyenEmirsizDonus[]> =>
+  (await sorgu.acikEmirsizDonusler(db)).map((d) => ({ ...d, adet: donusKalani(d.adet, null), kalan: donusKalani(d.adet, d.kabulAdet) }));
 export const emirsizDonusVarMi = async (db: Db, s: EmirsizDonusSuzgeci): Promise<boolean> => (await sorgu.bekleyenEmirsizDonusler(db, s)).length > 0;
 export const emirsizFasonKalani = async (db: Db, s: Required<EmirsizDonusSuzgeci>): Promise<string> => donusKalani(await sorgu.emirsizFasonKalani(db, s), null);
 // Firmada bekleyen dönüşler, gidişleriyle kilitli. Kilit beklenirken kapanan ya da çıkışı geri alınan elenir.
@@ -65,7 +69,7 @@ export async function emirsizDonusuDus(db: Db, kisiId: number, donus: Pick<Emirs
 }
 export const emirsizKabulKaydiYaz = (db: Db, kisiId: number, k: { kalemId: number; malKabulSatiriId: number; miktar: string }): Promise<unknown> =>
   sorgu.kabulKaydiYaz(db, k.kalemId, k.malKabulSatiriId, k.miktar, kisiId);
-export const emirsizKabulKalemleri = (db: Db, malKabulSatiriIdler: readonly number[]): Promise<number[]> => sorgu.emirsizKabulKalemleri(db, malKabulSatiriIdler);
+export const emirsizKabulKalemleri = (db: Db, malKabulSatiriIdler: readonly number[]): Promise<sorgu.EmirsizKabulKalemi[]> => sorgu.emirsizKabulKalemleri(db, malKabulSatiriIdler);
 export const emirsizHurdaKaydiYaz = (db: Db, kisiId: number, h: { kalemId: number; hareketId: number; miktar: string; neden: string }): Promise<unknown> =>
   sorgu.hurdaKaydiYaz(db, { bekleyenId: h.kalemId, hareketId: h.hareketId, adet: h.miktar, neden: h.neden, kisiId });
 // Hurda kaydının geri alınması: kalan geri açılır, kapanan satır yeniden bekler.

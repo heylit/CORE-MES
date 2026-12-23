@@ -8,7 +8,7 @@ import { MALZEME_TURU, miktarMetni } from './gorunum.ts';
 
 // Depocu kart numarasını bilmeyebilir: alan ad, stok kodu ya da kart numarasıyla katalogda arar (stok içi arama,
 // malzemeler `malzemeAra`); okuyucu kart numarasını yazıp geçebilir. Değer yine kart numarasıdır.
-export function MalzemeSecici({ etiket, deger, degistir }: { etiket: string; deger: string; degistir: (v: string) => void }) {
+export function MalzemeSecici({ etiket, deger, degistir, zorunlu }: { etiket: string; deger: string; degistir: (v: string) => void; zorunlu?: boolean }) {
   const id = /^\d{1,9}$/.test(deger) ? Number(deger) : null;
   const metin = id === null && deger.trim().length >= 2 ? deger.trim() : null;
   const o = useQuery({ queryKey: anahtarlar.malzemeOzeti(id ?? 0), queryFn: () => api.get<MalzemeOzetiCevabi>(`/stok/malzemeler/${id}/ozet`), enabled: id !== null && id > 0, retry: false });
@@ -26,7 +26,7 @@ export function MalzemeSecici({ etiket, deger, degistir }: { etiket: string; deg
   return (
     <>
       <div className="tc-stok-secici-sarma">
-        <AramaSecici etiket={etiket} deger={deger} degistir={degistir} ipucu={ipucu} yerTutucu="Ad, stok kodu ya da kart no"
+        <AramaSecici etiket={etiket} deger={deger} degistir={degistir} ipucu={ipucu} yerTutucu="Ad, stok kodu ya da kart no" {...(zorunlu === true ? { zorunlu } : {})}
           secili={id !== null && ozet ? `${ozet.ad ?? ozet.kod} · ${ozet.kod}` : null}
           secenekler={kartlar.map((k) => ({ deger: String(k.malzemeId), baslik: k.ad ?? k.kod, alt: `${k.kod} · #${k.malzemeId}`, sag: `Stok ${miktarMetni(k.toplam)}` }))} />
         {metin !== null && <div className="tc-stok-secici-logo">{logo.bolum(metin)}</div>}

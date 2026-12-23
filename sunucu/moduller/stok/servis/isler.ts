@@ -3,19 +3,20 @@ import type { Gunluk } from '#cekirdek/gunluk.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IkinciMenuSayaclari } from '#paylasilan/sayfa-tanimi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { malzemeIstekleriSorgusu, toplamalarSorgusu, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
+import { malzemeIstekleriSorgusu, toplamalarSorgusu, type AcikSiparisSatiri, type IslerCevabi, type IsSatiri, type IsTuru } from '#paylasilan/sozlesme/stok.ts';
 import {
-  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
+  IS_KAYNAK_TURLERI, YERI_BILINMIYOR, defterIsi, emirsizDonusIsi, fasonaIsi, fasondanDonecekIsi, fasonSatirlariniBirlestir, fasonSevkIsi, type FasonEsi, isKaynagiOkunurMu, isleriBirlestir, istekDepoIsiMi, istekIsi, panoIsleri, rafaSatirlariniSadelestir, sayimFarkiIsi, sayimIsi, sevkIsi, siparisIsi,
   teslimIsi, toplamaIsi, urunSevkiIsi, type IsKaynagi,
 } from '../kurallar.ts';
 import { emirMalzemeleri, emirNolari, emirlerinProjeleri } from '../../uretim-emirleri/disari.ts';
 import { malzemeAdlari, malzemeOzellikleri, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
 import { projeKodAdlari } from '../../projeler/disari.ts';
-import { urunSevkBekleyenleri } from '../../sevkiyat/disari.ts';
+import { alimdanKalan, FASONDA_KAYITLI_GONDERIM, gonderimleKapsanan, urunSevkBekleyenleri } from '../../sevkiyat/disari.ts';
 import { kabulSiparisBaglari } from '../sorgular.ts';
 import { acikSiparisSatirlari, siparisSatiriProjeleri } from './giris.ts';
-import { depoSevkListesi } from './dis-akis.ts';
+import { sevkiyatinDepoSatirlari } from './dis-akis.ts';
+import { emirsizDonusSatirlari } from './emirsiz-fason.ts';
 import { fasonGidisleri } from './fason-gidis.ts';
 import { sayimFarklari } from './hareket.ts';
 import { isKutusu, sayimBekleyenler } from './pano.ts';
@@ -34,16 +35,24 @@ const OKUMA_SINIRI = 200;
 interface ProjeKaynagi { projeId?: number | null; emirId?: number | null; kabulSatirId?: number | null; opNo?: number | null; malzemeId?: number | null; parcaMiktari?: bigint }
 type KaynakIsi = IsSatiri & ProjeKaynagi & FasonEsi;
 type Okuyucu = (db: Db, k: Kullanici) => Promise<KaynakIsi[]>;
+async function fasondaBeklenmeyenler(db: Db, l: readonly AcikSiparisSatiri[]): Promise<{ a: AcikSiparisSatiri; uyari: string | null }[]> {
+  const kapsanan = await gonderimleKapsanan(db);
+  return l.flatMap((a) => {
+    const kalan = alimdanKalan(a.kalanMiktar, kapsanan.get(a.id));
+    return kalan === null ? [] : [{ a: { ...a, kalanMiktar: kalan.adet }, uyari: kalan.uyari ? FASONDA_KAYITLI_GONDERIM : null }];
+  });
+}
 // Kaynak sırası tablonun okuma sırasıdır; her kaynak var olan servisin okumasıdır (yetki ve kapsam süzgeci onun içinde).
 export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
-  siparis: async (db) => (await acikSiparisSatirlari(db)).satirlar.map((a) => ({
-    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now())), projeId: a.projeId ?? null,
+  // 4731: fasonda kayıtlı gönderimin beklediği miktar siparişin satırında ikinci kez beklenmez; birimi çevrilemeyen satır uyarıyla kalır.
+  siparis: async (db) => (await fasondaBeklenmeyenler(db, (await acikSiparisSatirlari(db)).satirlar)).map(({ a, uyari }) => ({
+    ...siparisIsi({ ...a, isEmriId: a.isEmriId ?? null, emirNo: a.emirNo ?? null, uretimEmriId: a.uretimEmriId ?? null }, tesisGunu(Date.now()), uyari), projeId: a.projeId ?? null,
     // 4661 D3: hizmet satırında işlenen malzeme yazılır; kalite ve ölçü de onun kartından (hizmet kartının kalitesi yoktur).
     emirId: a.uretimEmriId ?? null, isEmriId: a.isEmriId ?? null, malzemeId: a.uygulananMalzeme?.no ?? a.malzemeId,
     islenen: a.uygulananMalzeme ? [a.uygulananMalzeme.kod, a.uygulananMalzeme.ad].filter(Boolean).join(' · ') : null,
   })),
   sevk: async (db) => {
-    const { satirlar } = await depoSevkListesi(db);
+    const satirlar = await sevkiyatinDepoSatirlari(db);
     const fasonGidisi = (d: (typeof satirlar)[number]): boolean => d.is === 'cikis' && d.kaynak === 'fason';
     const adimlar = new Map(satirlar.some(fasonGidisi) ? (await fasonGidisleri(db)).map((g) => [g.isEmriId, g] as const) : []);
     // 4746: depocu çıkacak parçanın durduğu yeri görür; emirsiz çıkışta yer çıkışta seçilir.
@@ -53,9 +62,14 @@ export const IS_OKUYUCULARI: Record<IsKaynagi, Okuyucu> = {
     const urunYeri = await urunYerMetinleri(db, satirlar.filter(urunCikisi).map((d) => ({ uretimEmriId: d.uretimEmriId, malzemeNo: d.malzemeId })));
     return satirlar.map((d) => {
       const g = fasonGidisi(d) && d.isEmriId !== null ? adimlar.get(d.isEmriId) : undefined;
-      const s = sevkIsi(d, d.adetSabit === true ? gidisYeri.get(d.kalemId) : fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
+      const s = sevkIsi(d, d.emirsizGidis !== undefined ? d.emirsizGidis.konumKod ?? undefined : d.adetSabit === true ? gidisYeri.get(d.kalemId) : fasonGidisi(d) && d.isEmriId !== null ? fasonYeri.get(d.isEmriId) : urunCikisi(d) && d.uretimEmriId !== null ? urunYeri.get(d.uretimEmriId) : undefined);
       return { ...(g === undefined ? s : fasonSevkIsi(s, g)), emirId: d.uretimEmriId, opNo: d.opNo, malzemeId: d.malzemeId, isEmriId: d.isEmriId, fasonGidisi: fasonGidisi(d) };
     });
+  },
+  // 4731: üretim emri olmayan gönderimin dönüşü. Gidişi çıkmamış olanın yapılacak işi yoktur; kaynak sınırında firmadakinin yerini almaz.
+  'emirsiz-donus': async (db) => {
+    const l = await emirsizDonusSatirlari(db);
+    return [...l.filter((d) => d.gonderildi !== null), ...l.filter((d) => d.gonderildi === null)].map((d) => ({ ...emirsizDonusIsi(d), malzemeId: d.malzemeNo }));
   },
   // 4746: biten ürün, son çıkış listesine düşene kadar (bırakılacak, sonra sevkiyatı bekleyen).
   'urun-sevki': async (db) => {

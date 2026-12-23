@@ -58,7 +58,8 @@ export function UretimEmriIsleri() {
     else if ('hazirla' in h) { const { hazirla: e, ...g } = h; hazirla.komut.mutate({ emirId: e, ...g }); }
     else if ('pencere' in h) yaz({ pencere: h.pencere, ...h.ek });
     else if ('panel' in h) paneliAc(h.panel);
-    else void yonlendir(h.yol);
+    // Firmada hurda üretim emri olmayan gönderimin eylemidir; bu listenin satırı hep emirlidir.
+    else if ('yol' in h) void yonlendir(h.yol);
   };
   const transfer = useIslem('stok.transfer');
   const ister = useIslem('stok.istek');
