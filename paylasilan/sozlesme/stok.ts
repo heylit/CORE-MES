@@ -1512,6 +1512,8 @@ export type ToplamaAcKomutu = z.output<typeof toplamaAcGovdesi>;
 export const toplamaOzeti = z.object({
   id: z.number().int(), no: z.string(), ad: z.string(), durum: z.enum(TOPLAMA_DURUMLARI), acilis: zamanSemasi, kapanis: zamanSemasi.nullable(),
   kisiAd: z.string().nullable(), kapatanKisiAd: z.string().nullable(), adimSayisi: z.number().int(), toplanan: z.number().int(), eksikVar: z.boolean(), surum: surumSemasi,
+  // İlk kalemin adı ve kaç malzeme olduğu; istenen ve birim yalnız tek malzemeli listede doludur.
+  malzemeSayisi: z.number().int(), malzemeAd: z.string().nullable(), istenen: ondalikMetinSemasi.nullable(), birim: z.string().nullable(),
 });
 export type ToplamaOzeti = z.output<typeof toplamaOzeti>;
 export const toplamaAdimi = z.object({
@@ -1530,6 +1532,8 @@ export const toplamaAyrintiCevabi = z.object({
   istekler: z.array(z.object({ id: z.number().int(), no: z.string(), malzemeId: z.number().int(), miktar: ondalikMetinSemasi, karsilanan: ondalikMetinSemasi.nullable(), durum: z.enum(MALZEME_ISTEGI_DURUMLARI) })),
   // 4706: kapanışta doğan üretim lotlarının kartları; yalnız kapatma cevabında gelir.
   acilanKartlar: z.array(acilanKart).optional(),
+  // 4927: emri kapandığı için listeyle birlikte iptal olan istekler; yalnız kapatma cevabında gelir.
+  dusenIstekler: z.array(z.object({ no: z.string(), emirNo: z.string().nullable() })).optional(),
 });
 export type ToplamaAyrintiCevabi = z.output<typeof toplamaAyrintiCevabi>;
 export const toplamalarSorgusu = z.object({ ...listeSorguAlanlari(['acilis']), durum: z.enum(TOPLAMA_DURUMLARI).optional() });
@@ -2295,6 +2299,9 @@ export const malzemeFisleriSorgusu = z.object({
   uretimEmriId: kimlik.optional(),
   // 4470: malzeme içindeki Belgeler sekmesi; yalnız o malzemenin satırı olan belgeler.
   malzemeId: kimlik.optional(),
+  // 4927: '1' ise hiç işlenmemiş boş fiş (satırı, değişikliği ve Logo izi olmayan) listeye ve toplama girmez. Belge no, emir, malzeme ya da
+  // Logo durumuyla aranan listede uygulanmaz: aranan fiş "yok" denmez.
+  bosHaric: z.literal('1').optional(),
 });
 export type MalzemeFisleriSorgusu = z.input<typeof malzemeFisleriSorgusu>;
 export type MalzemeFisleriListesi = z.output<typeof malzemeFisleriSorgusu>;

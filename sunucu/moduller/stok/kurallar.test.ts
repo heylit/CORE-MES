@@ -8,7 +8,7 @@ import {
   baslatmaEksikleri, istasyondanBeklenen, statuAkisi, havuzPayi, buradakiIstasyon, kapsamdakiAtananlar, eksikGirdiEngeli, geriCevirmeKaliteleri, istekGecisEngeli, enKotuKalite, girdiSec, sayimArtisPlani, sayimAzalisPlani, istekAcilisDurumu, istekKapsamindanMuafMi, istekliTeslimEngeli, teslimAlimMiktariEngeli, teslimFazlasi, teslimAlmaEngeli, teslimKapanisEngeli, yoldaSureSonu, kisiKoduAyristir, kisiKoduEngeli, kisiKoduGovdesi, KISI_KODU_SURESI_SN,
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, eksiKapanisiCikisNotu, eksiKapanisiEngeli, eksiKapanisiMi, eksiKapanisiNotu, geriAlmaEngeli, sayilmisTeslimEngeli, teslimdenEksilen, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, kendiSayimiOnayaGiderMi, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
-  ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
+  ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, kapananEmrinIstegiDuserMi, adimMiktarEngeli, istekKarsilamalari,
   adetMiktari, raftaKalanRedler, yerindeKalan, kullanilabilirGirdi, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, istenecekGirdi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
@@ -34,6 +34,11 @@ describe('stok kuralları (saf)', () => {
   });
   test('STK-H1 açık hazırlık listesindeki istek tek başına teslim edilmez; liste kapanınca engel kalkar', () => {
     assert.equal(istekListeEngeli({ toplamaNo: null, toplamaDurumu: null }), null);
+    // 4927: [durum, üst emir, bekleyen adım, katıldığı emir] -> istek düşer mi.
+    for (const [durum, ustEmirId, siradakiIsEmriId, katildigi, duser] of [
+      ['basladi', null, 5, null, false], ['bitti', null, null, null, true], ['iptal', null, 5, null, true], ['iptal', 1, 5, 1, true],
+      ['iptal', 1, null, 1, false], ['iptal', 1, 5, 2, false], ['iptal', null, 5, 2, false],
+    ] as const) assert.equal(kapananEmrinIstegiDuserMi({ durum, ustEmirId, siradakiIsEmriId }, katildigi), duser, `${durum} ${String(ustEmirId)} ${String(siradakiIsEmriId)} ${String(katildigi)}`);
     assert.equal(istekListeEngeli({ toplamaNo: 'TL-000003', toplamaDurumu: 'bitti' }), null);
     assert.match(istekListeEngeli({ toplamaNo: 'TL-000003', toplamaDurumu: 'topluyor' })!, /TL-000003/);
   });

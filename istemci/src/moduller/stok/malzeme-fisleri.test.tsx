@@ -80,10 +80,26 @@ describe('Malzeme fişleri', () => {
     await waitFor(() => expect(istekler.some((i) => i.yol.includes('tur=hareket_fisi'))).toBe(true));
   });
 
+  it('4927: boş fişler istenmeden gelmez; kutu açılınca istenir ve seçim adreste durur', async () => {
+    const istekler = sunucuKur(OKUYUCU, { 'GET /stok/malzeme-fisleri': () => json(200, liste([FIS])) });
+    ac('/stok/malzeme-fisleri');
+    await screen.findByRole('link', { name: 'UE-2026-0012' });
+    const sorgular = () => istekler.filter((i) => i.yol.startsWith('/stok/malzeme-fisleri')).map((i) => i.yol);
+    expect(sorgular().at(-1)).toContain('bosHaric=1');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Boş fişleri de göster' }));
+    await waitFor(() => expect(sorgular().at(-1)).not.toContain('bosHaric'));
+    expect(sorgular().at(-1)).not.toContain('bos=');
+    cleanup();
+    ac('/stok/malzeme-fisleri?bos=goster');
+    await screen.findByRole('link', { name: 'UE-2026-0012' });
+    expect((screen.getByRole('checkbox', { name: 'Boş fişleri de göster' }) as HTMLInputElement).checked).toBe(true);
+    expect(sorgular().at(-1)).not.toContain('bosHaric');
+  });
+
   it('boş listede uydurmaz, söyler', async () => {
     sunucuKur(OKUYUCU, { 'GET /stok/malzeme-fisleri': () => json(200, liste([])) });
     ac('/stok/malzeme-fisleri');
-    expect(await screen.findByText('Bu süzgece uyan belge yok.')).toBeTruthy();
+    expect(await screen.findByText('Bu süzgece uyan belge yok; boş fişler gösterilmiyor.')).toBeTruthy();
   });
 
   it('ayrıntı: satırlar ve kartı ya da birimi olmayan satırın uyarısı; yetkisi olmayana Gönder görünmez', async () => {
