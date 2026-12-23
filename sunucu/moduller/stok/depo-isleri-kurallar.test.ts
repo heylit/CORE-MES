@@ -338,6 +338,7 @@ test('4708: firmada kalandan fazlasını bekleyen dönüş kalemi eskiden yeniye
   const iki = [d(1, '5.0000'), d(2, '5.0000')];
   assert.deepEqual([10, 5, 3, 0].map((k) => goster(iki, [[77, k]])), [[[1, null], [2, null]], [[2, null]], [[2, '2']], []]);
   assert.deepEqual(goster([d(1, '5', '3')], [[77, 2]]), [[1, '3']], 'kalemden kabul edilen iki kez düşülmez');
+  assert.deepEqual(goster([d(1, '5'), d(2, '5', '1')], [[77, 20]]), [[1, null], [2, '1']], 'firmada bekleyenden fazlası varken kalem aynen kalır');
   assert.deepEqual(goster([d(1, '5'), d(2, '5', null, 78)], [[77, 0], [78, 5]]), [[2, null]], 'her iş kendi kalanıyla');
   assert.deepEqual(goster([d(1, '5'), d(2, null), d(3, '5', null, 78, 'cikis', 'fason'), d(4, '5', null, 78, 'kabul', 'alim')], [[78, 0]]), [[1, null], [2, null], [3, null], [4, null]]);
 });
