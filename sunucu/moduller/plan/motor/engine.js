@@ -935,7 +935,9 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
     const yetisir=(id,son)=>{const yerli=ctx.P[id];
       if(yerli)return yerli.C+(yerli.fas?0:tas)<=son+1e-6;
       const o=cx.byId[id],b=o&&predBound(o,cx,ctx);if(!b)return false;
-      let en=null;for(const c of candM(o,st,opt,base)){const r=sonaYasla(o,c,cx,ctx,b,son-(c.fas?0:tas));if(r&&(!en||r.S>en.S))en=r;}
+      const enGec=(/** @type {any[]} */l)=>{let en=null;for(const c of l){const r=sonaYasla(o,c,cx,ctx,b,son-(c.fas?0:tas));if(r&&(!en||r.S>en.S))en=r;}return en;};
+      // 4818: istasyonda elle sıradaki öncül kendi makinesinde kalır; kilide orada yetişmiyorsa öteki makineler denenir.
+      const adaylar=candM(o,st,opt,base),y=istYeri(st,o),en=(y&&enGec(adaylar.filter((/** @type {any} */c)=>c.m===y.m)))||enGec(adaylar);
       if(!en)return false;
       en.why={t:'kilit-oncul',r:kr.id};yerAyir(cx,ctx,en);konan.push(en);
       return o.pr.every((/** @type {[string,string]} */[pid])=>yetisir(pid,en.S));};
@@ -947,7 +949,7 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
     // Öncül ardılından önce bittiği için başlangıç sırası öncülü önce getirir.
     for(const r of konan.filter(x=>one[x.id]).sort((a,b)=>a.S-b.S||a.C-b.C)){
       yerBirak(cx,ctx,r);const o=cx.byId[r.id],b=predBound(o,cx,ctx);let en=null;
-      if(b)for(const c of candM(o,st,opt,base)){const y=sonaYasla(o,c,cx,ctx,b,r.C,true);if(y&&(!en||y.C<en.C))en=y;}
+      if(b)for(const c of candM(o,st,opt,base)){if(c.m!==r.m&&istYeri(st,o))continue;const y=sonaYasla(o,c,cx,ctx,b,r.C,true);if(y&&(!en||y.C<en.C))en=y;}
       // Öne gelen işin nedeni ayrıdır (o:1): ekran "en geç saate kondu" demesin.
       if(en&&(en.S<r.S-1e-6||en.C<r.C-1e-6)){en.why={...r.why,o:1};yerAyir(cx,ctx,en);}else yerAyir(cx,ctx,r);}
   }
@@ -1259,7 +1261,7 @@ function siraUyarilari(plan,st,cx){
     bekle.sort((x,y)=>y.saat-x.saat);const {a,saat}=bekle[0],h=hazir(a),kalan=bekle.slice(1).reduce((t,x)=>t+x.saat,0),sa=(/** @type {number} */x)=>`${Math.round(x*10)/10} sa`;
     out.push({j:a.job,id:a.id,txt:`${ad}: elle verilen sıra için ${a.id} işini ${sa(saat)} boş bekliyor${h.neden?`; ${h.neden}`:''}${kalan>0?`; ${bekle.length-1} bekleme daha, toplam ${sa(kalan)}`:''}`});}
   for(const id of listeli){const r=plan.ops[id],o=cx.byId[id];if(!r||!o||r.fas||!oyn(r)||r.m===iy[id].m)continue;
-    out.push({j:r.job,id,txt:`${id}: ${tezgahAdiPlan(cx,iy[id].m)} için elle verilen sırası uygulanmadı; ${istYeri(st,o)?'tezgâhta çalışma saati bulunamadı':'tezgâh bu adıma artık uygun değil'}, iş ${tezgahAdiPlan(cx,r.m)} tezgâhında`});}
+    out.push({j:r.job,id,txt:`${id}: ${tezgahAdiPlan(cx,iy[id].m)} için elle verilen sırası uygulanmadı; ${!istYeri(st,o)?'tezgâh bu adıma artık uygun değil':r.why&&r.why.t==='kilit-oncul'?`orada kilitli ${r.why.r} işine yetişmiyor`:'tezgâhta çalışma saati bulunamadı'}, iş ${tezgahAdiPlan(cx,r.m)} tezgâhında`});}
   return out;
 }
 const tezgahAdiPlan=(cx,m)=>{const t=(cx.D.tezgahlar||[]).find(x=>String(x.id)===String(m));return String((t&&(t.kod||t.ad))||m);};
