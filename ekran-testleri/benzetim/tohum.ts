@@ -5,6 +5,8 @@ export interface Rastgele {
   aralik(enAz: number, enCok: number): number;
   sec<T>(liste: readonly T[]): T;
   kod(tur: string): string;
+  // Yan yana koşan her kol kendi akışını alır: ortak akış cevap sırasına göre tüketilir, aynı tohum başka koşu üretir.
+  kol(ad: string): Rastgele;
 }
 
 const HECELER = ['ka', 're', 'mo', 'ti', 'lu', 'ze', 'na', 'po', 'vi', 'se'] as const;
@@ -30,7 +32,7 @@ export function rastgeleUret(tohum: number): Rastgele {
     const ad = [sec(HECELER), sec(HECELER), sec(HECELER)].join('').toUpperCase();
     return `BNZ-${tur.toUpperCase()}-${ad}-${String(sira).padStart(5, '0')}`;
   };
-  return { sayi, aralik, sec, kod };
+  return { sayi, aralik, sec, kod, kol: (ad) => rastgeleUret(altTohum(tohum, 0, ad)) };
 }
 
 // Gün ve rol başına ayrı akış: bir senaryoya adım eklemek diğer rollerin verisini kaydırmaz.

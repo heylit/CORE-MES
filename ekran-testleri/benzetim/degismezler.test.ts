@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
-  adimSaglamDenetimi, binde, emirOzetiDenetimi, gunSonuDenetle, hareketIzDenetimi, malKabulIzDenetimi, sayimIzDenetimi, sonucYaz, stokEksiDenetimi,
+  AZAMI_AYRINTI, P95_EN_AZ_CAGRI, adimSaglamDenetimi, binde, emirOzetiDenetimi, gunSonuDenetle, hareketIzDenetimi, malKabulIzDenetimi, sayimIzDenetimi, sonucYaz, stokEksiDenetimi,
   stokToplamDenetimi, ucAdi, ucSureleri, yavasUcDenetimi, yuzdelik,
 } from './degismezler.ts';
 import { KosuKaydi } from './kayit.ts';
@@ -122,6 +122,8 @@ describe('yavaş uç', () => {
     assert.deepEqual(s.map((x) => [x.uc, x.sayi, x.p50, x.p95]), [['GET /b', 1, 3000, 3000], ['GET /a/:id', 2, 100, 300]]);
     assert.equal(yavasUcDenetimi(s).sonuc, 'dustu');
     assert.equal(yavasUcDenetimi(s, 5000).sonuc, 'gecti');
+    const uc = (sayi: number, p50: number, p95: number): string => yavasUcDenetimi([{ uc: 'GET /x', sayi, p50, p95 }]).sonuc;
+    assert.deepEqual([uc(P95_EN_AZ_CAGRI - 1, 100, 9000), uc(P95_EN_AZ_CAGRI, 100, 9000), uc(1, 3000, 3000)], ['gecti', 'dustu', 'dustu'], 'az çağrıda tek yavaş çağrı düşürmez');
     assert.deepEqual([yavasUcDenetimi([]).sonuc, yavasUcDenetimi([]).gelen], ['denenmedi', 'ölçülen uç yok']);
   });
 });
@@ -215,6 +217,39 @@ describe('gün sonu', () => {
     const sonuclar = await gunSonuDenetle({ kayit: k, istemci: () => sahte(bos, []), gun: 1 });
     assert.deepEqual([...new Set(sonuclar.map((s) => s.sonuc))], ['denenmedi']);
     assert.deepEqual([k.ozet.sayac.denenmedi, k.ozet.sayac.gecti], [7, 0]);
+  });
+
+  it('listenin bir bölümü okunduysa o denetim denenmedi yazılır', async () => {
+    // Sayfa hep dolu gelir: okuma üst sınırda kesilir.
+    const dolu = (satir: Record<string, unknown>): unknown => liste(Array.from({ length: 200 }, () => satir));
+    const malzeme = { malzemeId: 1, toplam: '3.000', serbest: '3.000', rezerve: '0.000', durum: 'yeterli', konumSayisi: 0 };
+    const emirler = Array.from({ length: AZAMI_AYRINTI + 1 }, (_, i) => ({ id: 10_000 + i }));
+    const durum: [string, Record<string, unknown>, string[]][] = [
+      ['stok', { '/stok/malzemeler': dolu(malzeme) }, ['stok eksiye inmez', 'toplamlar tutarlı']],
+      ['bakiye', { '/stok/malzemeler': { satirlar: Array.from({ length: AZAMI_AYRINTI + 1 }, () => ({ ...malzeme, konumSayisi: 1 })), sayfaBoyu: AZAMI_AYRINTI + 2 } }, ['toplamlar tutarlı']],
+      ['hareket', { '/stok/hareketler': dolu({ id: 1, tur: 'cikis', cikisNedeni: 'sevk', uretimEmriId: null, geriAlinanId: null }) }, ['iz: hareket - belge']],
+      ['kabul', { '/stok/mal-kabuller': dolu({ id: 3, no: 'MK3', tur: 'satin_alma', duzeltenId: null }) }, ['iz: mal kabul - sipariş']],
+      ['biten', { '/adimli-emirler/bitenler': dolu({ id: 7 }) }, ['adım sağlamı girenden fazla değil']],
+      ['emir', { '/adimli-emirler': { emirler }, ...Object.fromEntries(emirler.map((e) => [`/adimli-emirler/${String(e.id)}`, (temiz['/adimli-emirler/7'])])) }, ['adım sağlamı girenden fazla değil']],
+    ];
+    for (const [ad, ek, beklenen] of durum) {
+      const k = kayitAc(`kesik-${ad}`);
+      k.adim({ gun: 1, rol: 'ornek.depo', senaryo: 's', adim: 'a', tur: 'api', sonuc: 'gecti', sureMs: 50, yontem: 'GET', yol: '/stok/ozet', beklenen: '200', gelen: '200', ileti: null, ek: [] });
+      const sonuclar = await gunSonuDenetle({ kayit: k, istemci: () => sahte({ ...temiz, ...ek }, []), gun: 1 });
+      assert.deepEqual(sonuclar.filter((s) => s.sonuc !== 'gecti').map((s) => [s.ad, s.sonuc]), beklenen.map((b) => [b, 'denenmedi']), ad);
+    }
+  });
+
+  it('okunan değil denetlenen kayıt sayılır: karşılaştırma, sağlam sayımı ya da kabul satırı yoksa denenmedi', async () => {
+    const cevaplar = {
+      ...temiz,
+      '/adimli-emirler/7': { emir: { id: 7, emirNo: 'BNZ-EMIR-7', isEmirleri: [isEmri(71, 1, null)] } },
+      '/uretim-emirleri/son-olaylar': { olaylar: [{ id: 'x', olay: 'baslat', emir: { id: 7, emirNo: 'BNZ-EMIR-7' }, isEmri: { id: 71 } }] },
+      '/stok/mal-kabuller/3': { belge: { id: 3, no: 'MK3', tur: 'satin_alma' }, satirlar: [] },
+    };
+    const sonuclar = await gunSonuDenetle({ kayit: kayitAc('sayilan'), istemci: () => sahte(cevaplar, []), gun: 1 });
+    assert.deepEqual(sonuclar.filter((s) => s.sonuc === 'denenmedi').map((s) => s.ad).slice(0, 3),
+      ['adım sağlamı girenden fazla değil', 'iz: sayım - iş emri - emir', 'iz: mal kabul - sipariş']);
   });
 
   it('kaydın bir bölümü okunduysa ihlal yokken bile geçti sayılmaz; ihlal varsa düşer', () => {

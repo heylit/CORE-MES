@@ -3,7 +3,7 @@
 ADR 0019. Rol senaryolarını gün döngüsüyle, aynı anda koşturur; sonucu depo dışındaki koşu klasörüne yazar. Canlıda koşmaz.
 
 ## Koşmak
-1. Boş test veritabanı (`TMIV2_PG_DATABASE`), `TMIV2_ORTAM=gelistirme` ya da `test`.
+1. Boş test veritabanı (`TMIV2_PG_DATABASE`, adı `tmiv2_<ek>`; `tmiv2` reddedilir), `TMIV2_ORTAM=gelistirme` ya da `test`.
 2. `npm run goc`, `npm run ekran:hazirla`, `npm run derle:istemci`.
 3. `npm run robot`. Koşu klasörü ekrana yazılır.
 4. `node ekran-testleri/benzetim/rapor.ts <sonuç kökü>`: son koşunun tablosu. Yeşil olmayan koşuda çıkış kodu 1.
@@ -31,6 +31,7 @@ kayıt yoktu, kaydın yalnız bir bölümü okundu ya da akış bu adıma varmad
 - Uçlar kara kutudur: yol ve gövde `npm run harita -- --modul <ad>` çıktısından okunur. SQL yazılmaz, sunucu kodu ithal edilmez.
 - Veri `b.rastgele.kod('firma')` gibi BNZ- önekli üretilir; gerçek ad, parça no, firma yazılmaz.
 - Yazma adımı yeniden denenmez; tekrarlanabilir olan yalnız okumadır.
+- `Promise.all` ile yan yana koşan her kol `kolBaglami(b, '<kol>')` alır; ortak akış aynı tohumda başka koşu üretir.
 - Bağlanmamış adım `b.baglanmamis(rol, ad, '<borç maddesi>')` ile işaretlenir.
 - Sonu olan akış `sonAdim` ile son adımının adını verir; o adıma varılmazsa kalan `denenmedi` yazılır.
 - Sınanacak kayıt yoksa `b.denenmedi(rol, ad, neden)`; sessizce dönülmez.
