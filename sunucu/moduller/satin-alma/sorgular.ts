@@ -1843,6 +1843,24 @@ export function kalemBaglariOku(db: Db, talepIdleri: readonly string[]): Promise
   );
 }
 
+// 4898: kalemin emri (KALEM_EMRI) ve fason iş emri; ikisi de olmayan kalem dönmez.
+export function kalemEmirBaglariOku(db: Db, talepIdleri: readonly string[]): Promise<{ kalemId: string; emirId: number | null; isEmriId: number | null }[]> {
+  return db.sorgu(
+    `SELECT k.id AS "kalemId", ${KALEM_EMRI} AS "emirId", k.is_emri_id AS "isEmriId"
+       FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE k.talep_id = ANY($1::uuid[]) AND (${KALEM_EMRI} IS NOT NULL OR k.is_emri_id IS NOT NULL) ORDER BY k.talep_id, k.sira`,
+    [talepIdleri],
+  );
+}
+// 4898: emre ya da emrin fason adımına bağlı, iptal edilmemiş talepler. Teslimi tamamlanan talep de gelir; onu çağıran ayıklar.
+export function emreBagliTalepler(db: Db, emirId: number, isEmriIdleri: readonly number[]): Promise<{ id: string }[]> {
+  return db.sorgu(
+    `SELECT DISTINCT t.id FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE t.durum <> 'iptal' AND (${KALEM_EMRI} = $1 OR k.is_emri_id = ANY($2::int[])) ORDER BY t.id`,
+    [emirId, isEmriIdleri],
+  );
+}
+
 // 3462 a: kalemin kendi termini ve emri (yalnız talepten farklıysa doludur, kalemTerminEmriTuret). Okuma yalnız dolu satırları döner.
 export function kalemTerminEmirleriOku(db: Db, talepIdleri: readonly string[]): Promise<{ talepId: string; kalemId: string; ihtiyacTarihi: string | null; uretimEmriId: number | null }[]> {
   return db.sorgu(
@@ -3537,6 +3555,12 @@ export async function talepOnayiEkle(
 ): Promise<void> {
   await db.sorgu('INSERT INTO satin_alma_talep_onayi (talep_id, tur, kisi_id, notlar, vekalet_id, dort_gozsuz) VALUES ($1, $2, $3, $4, $5, $6)',
     [talepId, tur, kisiId, notlar, vekaletId, dortGozsuz]);
+}
+// 4898: talep yalnız iptal edilir, başka alanı değişmez; iptalden önceki durum "İptali geri al" için saklanır.
+export function talepIptalYaz(db: Db, id: string, surum: number, neden: string): Promise<{ id: string } | null> {
+  return db.tek<{ id: string }>(
+    `UPDATE satin_alma_talep SET iptal_oncesi_durum = durum, durum = 'iptal', iptal_nedeni = $3, durum_zamani = now(), surum = surum + 1, guncelleme = now()
+      WHERE id = $1 AND surum = $2 AND durum <> 'iptal' RETURNING id`, [id, surum, neden]);
 }
 // Sürüm çağıranın kilidiyle (talepSurumuArttir) aynı işlemde artmıştır; burada yalnız durum yazılır.
 export async function talepOnayiDurumuYaz(db: Db, talepId: string, durum: 'taslak'): Promise<void> {

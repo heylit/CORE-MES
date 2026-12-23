@@ -697,6 +697,8 @@ export const talepSemasi = z.object({
   // 4658 D2: yalnız çıkışta; uyarı, önceki siparişin Logo iptali beklerken ya da hatadayken dolar (yeni sipariş Logo'ya gitmez).
   iptalEdilenSiparisler: z.array(iptalEdilenSiparisSemasi).optional(),
   siparisIptalUyarisi: z.string().nullable().optional(),
+  // 4898: süren talepte üretim emri iptal edilen kalemler; yoksa alan gelmez. Yalnız çıkışta.
+  iptalEmirler: z.array(z.object({ kalemId: uuid, emirNo: z.string() })).optional(),
   teklifler: z.array(teklifCikisSemasi).max(30),
   talepOnaylari: z.array(talepOnayiSemasi).max(500).optional(),
   // 4420 E2: hesaplanan statü (TALEP_STATULERI). Yalnız çıkışta.
@@ -1223,6 +1225,8 @@ export const talebimSemasi = z.object({
   proje: projeSecenegiSemasi.nullable().optional(),
   // 898 a: fason ön talepten açılan talep "fason", gerisi "elle". Kalemde uygulanan parça ("kod · ad") ve fason adım ("emir no · Op n").
   kaynak: z.enum(['elle', 'fason']),
+  // 4898: süren talebin emirli kalemlerinden kaçının emri iptal edildi; iptal emir yoksa alan gelmez.
+  emirIptali: z.object({ iptal: z.number().int().positive(), emirli: z.number().int().positive() }).optional(),
   // 4414: Talep sebebi sütunu: talebin hangi ön talepten (fason adım, plan ihtiyacı, satış siparişi) ya da üretim emrinden açıldığı; serbest talep "elle".
   sebep: z.enum(TALEP_SEBEPLERI).optional(),
   birlesme: birlesmeSemasi.nullable().optional(),
@@ -1265,6 +1269,8 @@ export const talebimSemasi = z.object({
     musteriTermini: z.string().optional(),
     // 4680: yalnız "Emre rezerve et" kaldırılmış kalemde false gelir; gelmezse gelen malzeme emre ayrılır.
     emreRezerve: z.boolean().optional(),
+    // 4898: kalemin iptal edilen emri (birleşen kaynağın ya da fason adımın emri olabilir); emri sürüyorsa gelmez.
+    iptalEmirNo: z.string().optional(),
     // Siparişi verilmiş kalemin geçerli teslim günü (satırın kendi tarihi, yoksa siparişin; bölünmüş kalemde en geç pay); siparişi yoksa null. Fiyat taşımaz.
     siparisTermini: z.string().nullable().optional(),
     // 4414: kalemin mal kabulde gelen net miktarı (bütün sipariş satırlarının toplamı); siparişsizde null.

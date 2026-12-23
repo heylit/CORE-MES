@@ -593,7 +593,11 @@ export const adimliIptalGovdesi = z.object({
   surum: surumSemasi,
   altlariyla: z.literal(true).optional(),
   altEmirIdleri: z.array(KIMLIK).max(500).optional(),
+  // 4898: emirle birlikte kapatılacak satın alma talepleri, pencerede görülen sürümleriyle. Gönderilmeyen talep açık kalır.
+  kapatilacakTalepler: z.array(z.object({ id: z.uuid(), surum: surumSemasi }).strict()).max(100).optional(),
 }).strict().superRefine((g, ctx) => {
+  const talepler = g.kapatilacakTalepler ?? [];
+  if (new Set(talepler.map((t) => t.id)).size !== talepler.length) ctx.addIssue({ code: 'custom', path: ['kapatilacakTalepler'], message: 'Aynı talep iki kez gönderilemez.' });
   if (g.altlariyla === true && g.altEmirIdleri === undefined) ctx.addIssue({ code: 'custom', path: ['altEmirIdleri'], message: 'Alt emirleriyle iptalde pencerede görülen alt emirler gönderilir.' });
   if (g.altlariyla === undefined && g.altEmirIdleri !== undefined) ctx.addIssue({ code: 'custom', path: ['altlariyla'], message: 'Alt emir listesi yalnız alt emirleriyle iptalde gönderilir.' });
 });
@@ -607,9 +611,10 @@ export const iptalOnizlemeCevabi = z.object({
   })),
   // Kapanacak açık hazırlık görevleri (kök ve alt emirler).
   hazirlikGorevi: z.number().int().nonnegative(),
-  // Emre bağlı açık, siparişe dönmemiş satın alma talepleri; yalnız uyarı, iptal edilmez.
+  // Emre bağlı açık, siparişe dönmemiş satın alma talepleri. `kapatmaSurumu` doluysa talep emirle birlikte kapatılabilir ve komuta bu
+  // sürüm gider (4898); boşsa yalnız uyarıdır.
   // `id` satın alma talebinin kimliği (ekran bağlantı kurar); çözücü vermediyse null.
-  satinAlmaTalepleri: z.array(z.object({ id: z.string().nullable(), no: z.string() })),
+  satinAlmaTalepleri: z.array(z.object({ id: z.string().nullable(), no: z.string(), kapatmaSurumu: surumSemasi.optional() })),
   // Dolu ise iptal verilemez; metin komutun reddiyle aynı kuraldan.
   engel: z.string().nullable(),
 });

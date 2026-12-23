@@ -748,14 +748,15 @@ const adimliUclar = [
   }),
   uc({
     yontem: 'POST',
+    kilitlenmedeYinele: true,
     yol: '/adimli-emirler/:id/iptal',
     yetki: 'uretim-emirleri.iptal',
     parametre: emirParametresi,
     govde: adimliIptalGovdesi,
     cevap: adimliEmirCevabi,
     isle: async ({ db, kullanici, parametre, govde }) => {
-      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [] });
-      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum);
+      if (govde.altlariyla === true) await altlariylaIptal(db, kullanici, parametre.id, { surum: govde.surum, altEmirIdleri: govde.altEmirIdleri ?? [], talepler: govde.kapatilacakTalepler ?? [] });
+      else await isEmri.adimliIptal(db, kullanici, parametre.id, govde.surum, govde.kapatilacakTalepler ?? []);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
   }),

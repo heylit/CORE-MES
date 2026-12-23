@@ -345,6 +345,8 @@ export interface PurchaseRequest {
   /** 4658 D2: "Düzenlemeye aç" ile iptal edilen siparişlerin izi ve Logo iptali bekliyorsa ya da hatadaysa uyarı; sunucu yazar, yalnız okunur. */
   iptalEdilenSiparisler?: IptalEdilenSiparis[];
   siparisIptalUyarisi?: string | null;
+  /** 4898: üretim emri iptal edilen kalemler; sunucu yazar, yalnız okunur. */
+  iptalEmirler?: { kalemId: string; emirNo: string }[];
   /** 2414 a: bu talep başka bir talepte birleştirildiyse o birleşik talep; sunucu yazar, yalnız okunur. */
   birlesme?: { id: string; no: string; status: RequestStatus } | null;
   /** 2414 a: birleşik talebin kaynak talepleri (boş ya da yok: birleşik değil); sunucu yazar, yalnız okunur. */

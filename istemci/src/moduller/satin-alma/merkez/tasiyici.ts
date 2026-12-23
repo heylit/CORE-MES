@@ -129,6 +129,7 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     ...(t.kaynaklar?.length ? { kaynaklar: t.kaynaklar.map((x) => ({ id: x.talepId, no: x.no, kalemIdleri: x.kalemIdleri })) } : {}),
     ...(t.iptalEdilenSiparisler?.length ? { iptalEdilenSiparisler: t.iptalEdilenSiparisler } : {}),
     ...(t.siparisIptalUyarisi ? { siparisIptalUyarisi: t.siparisIptalUyarisi } : {}),
+    ...(t.iptalEmirler?.length ? { iptalEmirler: t.iptalEmirler } : {}),
     weights: t.agirliklar === null ? null : { cost: t.agirliklar.maliyet, lead: t.agirliklar.termin, supplier: t.agirliklar.tedarikci, warranty: t.agirliklar.garanti },
     items: t.kalemler.map((i) => {
       const bag = t.kalemBaglari?.find((b) => b.kalemId === i.id);

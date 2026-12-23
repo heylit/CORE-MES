@@ -74,6 +74,7 @@ export const talepNoSayiKimligiyle = (db: Db, sayiId: number): Promise<string | 
 export type { AlimDinleyicisi, AlimOlayi, AlimTasimasi } from './alim-olayi.ts';
 // 3256-1: açık siparişin gelişi ya da elle tedarik termini değişti (plan canlı planı eskidi işaretler).
 export { terminDinle } from './termin-olayi.ts';
+export { emirIptalYansit, emirleKapatilabilirTalepler, emirleTalepleriKapat, talepleriEmirIcinKilitle } from './servis.ts';
 export type { TerminDinleyicisi, TerminOlayi } from './termin-olayi.ts';
 // D7 (2986 a): Logo'da düzeltilmek istenen sipariş CORE MES'in kendi siparişi mi; yalnız evet/hayır döner, sipariş verisi çıkmaz (G3).
 export const coreSiparisiMi = (db: Db, no: string, logoKayitNo: number): Promise<boolean> => sorgu.coreSiparisiMi(db, no.trim(), String(logoKayitNo));
