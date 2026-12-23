@@ -23,6 +23,7 @@ vi.mock('../veri.ts', () => ({
   kurulumTamam: () => Promise.resolve({ kisi: { id: 1, ad: 'Deneme Kisi' }, zaman: '2026-01-01T08:00:00Z', gecerli: true }),
   secimIsaretleri: () => ({}),
   secimIsaretle: () => undefined,
+  kisiEylemi: () => undefined,
 }));
 
 const { Kurulum } = await import('./Kurulum.tsx');
