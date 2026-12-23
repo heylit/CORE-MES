@@ -86,7 +86,7 @@ describe('4819: siparişten fazla sevkin onayı', () => {
     expect(fazlaSevkOku(new ApiHatasi(409, { kod: 'ONAY_GEREKLI', mesaj: 'x' }))).toBeNull();
     expect(fazlaSevkOku(new Error('ağ'))).toBeNull();
     expect(fazlaOnayiSatirlari({ birim: 'kg', fazlaOnaylari: [{ fazla: '2.5000', siparisAdedi: '10.0000', kisiAd: null, zaman: '2026-12-23T07:05:00Z' }] }))
-      .toEqual([{ adet: '2,5 kg', siparis: '10', kisi: '—', zaman: '23.12.2026 10:05' }]);
+      .toEqual([{ adet: '2,5 kg', siparis: '10', kisi: '—', zaman: '23.12.2026 10:05', not: null }]);
     expect(fazlaOnayiSatirlari({ birim: null })).toEqual([]);
   });
 });

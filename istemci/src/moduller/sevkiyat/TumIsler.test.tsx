@@ -350,6 +350,29 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     expect(deger?.textContent).toBe('3 adet · Deneme Onaylayan · 23.12.2026 10:05sipariş 10');
   });
 
+  it('4827: siparişten fazla sevke alınan kalem satırda, ayrıntıda ve "Fazla" kutusunda görünür; onayın notu yazılır; fazla yoksa kutu yok', async () => {
+    const fazla = { istenen: '10', gerceklesen: '13', birim: 'adet', fazla: '3', bildirilen: 0, durum: 'acik' as const, kabul: null };
+    const [ilk] = HAVUZ.satirlar;
+    const kabulEdilen = { ...ilk!, anahtar: 'kalem:77', kalemId: 77, emirNo: 'DENEME-UE-77', satisSatirId: 32, fazla: { ...fazla, durum: 'kabul' as const },
+      fazlaOnaylari: [{ fazla: '3.0000', siparisAdedi: '10.0000', kisiAd: 'Deneme Onaylayan', zaman: '2026-12-23T07:05:00Z', aciklama: 'ORN yedek' }] };
+    sunucuKur(SEVKIYATCI, { satirlar: [{ ...ilk!, satisSatirId: 31, fazla }, kabulEdilen, { ...ilk!, anahtar: 'kalem:78', kalemId: 78, emirNo: 'DENEME-UE-78' }] });
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: /^1 ?Fazla$/ }));
+    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
+    expect(within(tablo).getByRole('button', { name: 'Deneme mamul: Fazla +3 adet. Ayrıntı' })).toBeTruthy();
+    expect([within(tablo).queryByText('DENEME-UE-77'), within(tablo).queryByText('DENEME-UE-78')]).toEqual([null, null]);
+    fireEvent.click(screen.getByRole('button', { name: /^1 ?Fazla$/ }));
+    fireEvent.click(within(screen.getByRole('table', { name: 'Sevkiyattaki işler' })).getByText('DENEME-UE-77'));
+    const p = await screen.findByRole('dialog');
+    expect(within(p).getByText('Siparişte fazla').nextElementSibling?.textContent).toBe('Fazla +3 adet, kabul edildi');
+    expect(within(p).getByText('Fazla sevk onayı').nextElementSibling?.textContent).toContain('sipariş 10, not: ORN yedek');
+    cleanup();
+    sunucuKur(SEVKIYATCI);
+    ac();
+    await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
+    expect(screen.queryByRole('button', { name: /^\d+ ?Fazla$/ })).toBeNull();
+  });
+
   it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Bizim araç / Firma getirir; eski adlar (Alınacak, Sevk edilecek, Sevk yok, Giden, Gelen) yok', async () => {
     sunucuKur(OKUYUCU, { satirlar: [...SATIRLAR.satirlar,
       satir({ anahtar: 'kalem:44', kalemId: 44, kaynak: 'alim', yon: 'gelis', asama: 'planlandi', siparisNo: 'DENEME-SA-44', tasima: 'firma', is: is(9) }),

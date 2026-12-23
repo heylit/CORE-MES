@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { gizli } from '../gizli.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { fazlaOzeti } from './fazla.ts';
 
 // Gün içi saat "SS:DD"; dakika alanları gün içi dakikadır (0-1440).
 const saat = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Saat SS:DD biçiminde girilir.');
@@ -215,7 +216,9 @@ export const tumIsSatiri = z.object({
   // Gidişin dönüşü ya da dönüşün gidişi (fason ve dönüşlü elle iş).
   bagliAnahtar: z.string().nullable(),
   // 4819: bu kalem yazılırken onaylanmış siparişten fazla sevkler, eskiden yeniye; yoksa alan gelmez.
-  fazlaOnaylari: z.array(z.object({ fazla: ondalikMetinSemasi, siparisAdedi: ondalikMetinSemasi, kisiAd: z.string().nullable(), zaman: zamanSemasi })).optional(),
+  fazlaOnaylari: z.array(z.object({ fazla: ondalikMetinSemasi, siparisAdedi: ondalikMetinSemasi, kisiAd: z.string().nullable(), zaman: zamanSemasi, aciklama: z.string().nullable().optional() })).optional(),
+  // 4827: kalem satış satırının fazlasına sayılıyorsa satırın fazlası ve kimliği; yoksa alanlar gelmez.
+  fazla: fazlaOzeti.optional(), satisSatirId: z.number().int().nullable().optional(),
 });
 export const tumIslerCevabi = z.object({ satirlar: z.array(tumIsSatiri) });
 

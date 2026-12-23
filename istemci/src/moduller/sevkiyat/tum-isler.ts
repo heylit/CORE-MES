@@ -98,6 +98,8 @@ export const OZETLER = [
   { kod: 'havuz', gorunum: 'sevkiyat', ad: 'Havuzda', ton: null, baslik: `Serbest bırakılıp araca verilmemiş kalemler. ${KAPSAM}`, suz: (r: TumIsSatiri) => r.asama === 'havuzda' },
   { kod: 'yolda', gorunum: 'sevkiyat', ad: 'Yolda', ton: null, baslik: `Onaylı planda yola çıkmış kalemler. ${KAPSAM}`, suz: (r: TumIsSatiri) => r.asama === 'yolda' },
   { kod: 'kabul', gorunum: 'sevkiyat', ad: 'Depoda bekleyen', ton: 'uyari', baslik: 'Sevkiyatı bitmiş, depoda son çıkışı ya da kabulü bekleyen kalemler', suz: (r: TumIsSatiri) => r.asama === 'depoda' },
+  // 4827: tamamlanmış sevkte de görünür, hata çoğunlukla ondadır.
+  { kod: 'fazla', gorunum: 'sevkiyat', ad: 'Fazla', ton: 'uyari', baslik: 'Siparişten fazla sevke alınmış, kabul edilmemiş kalemler', suz: (r: TumIsSatiri) => r.fazla?.durum === 'acik' },
 ] as const satisfies readonly { kod: string; gorunum: Gorunum; ad: string; ton: 'uyari' | 'hata' | null; baslik: string; suz: (r: TumIsSatiri, bugun: string) => boolean }[];
 export type Ozet = (typeof OZETLER)[number]['kod'];
 

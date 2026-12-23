@@ -425,6 +425,8 @@ describe('4763 eksikli Logo satış siparişi (gerçek PostgreSQL)', () => {
     assert.equal(tam?.eksik, null);
     assert.equal(hepsi.satirlar.some((s) => s.kaynak === 'logo' && s.logoKayitNo === 590), false);
     assert.equal(hepsi.senkronOncesi, 1);
+    const fazla = await liste('fazla=evet');
+    assert.deepEqual([fazla.satirlar, fazla.kumeler.map((k) => k.sayi)], [[], [0, 0, 0]], 'sipariş olmamış belgenin sevki yoktur, fazla süzgecine girmez');
     const sayfalar: string[] = [];
     for (let s = 1; (s - 1) * 5 < hepsi.toplam!; s += 1) sayfalar.push(...(await liste(`sayfa=${String(s)}&sayfaBoyu=5&sirala=no&yon=artan`)).satirlar.map(noTam));
     assert.deepEqual(sayfalar, hepsi.satirlar.map(noTam));

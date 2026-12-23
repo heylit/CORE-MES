@@ -9,12 +9,14 @@ import {
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
   tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { fazlaAyrintisiCevabi, satisFazlaDogruGovdesi, satisFazlaSorgusu } from '#paylasilan/sozlesme/fazla.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracMaliyetsiz, DEPO_SERBEST_ISLEMI, gunPlaniMaliyetsiz, korunanOranlar, MALIYET_OKUMA, SERBEST_BIRAKMA_ISLEMLERI, tekRotaMaliyetsiz } from './kurallar.ts';
 import { kisiselVeriAnahtari } from './kimlik-sifre.ts';
 import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
+import { satisFazlaAyrintisi, satisFazlaDogru } from './fazla.ts';
 import { hafta } from './hafta.ts';
 import { planaAl } from './plana-al.ts';
 import { fazlaSevkDenetle, kalemlerinSatirlariniKilitle } from './fazla-sevk.ts';
@@ -98,6 +100,16 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({
       yontem: 'GET', yol: '/sevkiyat/tum-isler', yetki: { biri: ['sevkiyat.oku', ...SERBEST_BIRAKMA_ISLEMLERI] }, sorgu: tumIslerSorgusu, cevap: tumIslerCevabi,
       isle: async ({ db, sorgu }) => ({ satirlar: await tumIsler.tumIsler(db, sorgu) }),
+    }),
+    // 4827: satış kaleminden fazla sevke alınanın sevkleri ve "Fazla doğru". Rozet satış siparişinde de durur, siparişi okuyan açar; kabul
+    // etmek kaydederken verilen onayla aynı karardır, yetkisi de odur.
+    uc({
+      yontem: 'GET', yol: '/sevkiyat/fazla', yetki: { biri: ['sevkiyat.oku', 'siparisler.oku'] }, sorgu: satisFazlaSorgusu, cevap: fazlaAyrintisiCevabi,
+      isle: ({ db, sorgu }) => satisFazlaAyrintisi(db, sorgu.satisSatirId),
+    }),
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/fazla/dogru', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, govde: satisFazlaDogruGovdesi, cevap: fazlaAyrintisiCevabi,
+      isle: ({ db, govde, kullanici }) => satisFazlaDogru(db, kullanici.id, govde),
     }),
     // 4316: haftanın yedi günü; istenen günün haftası (pazartesi başlar).
     uc({ yontem: 'GET', yol: '/sevkiyat/hafta', yetki: 'sevkiyat.oku', sorgu: haftaSorgusu, cevap: haftaCevabi, isle: ({ db, sorgu }) => hafta(db, sorgu.baslangic) }),

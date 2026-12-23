@@ -69,7 +69,7 @@ export const PLAN_TASLAGI_GORUNUMU: Record<PlanTaslagiGorunumu, { etiket: string
 };
 
 // 3425 a: arşiv bir durum değildir; arşive kalkan iptal siparişler yalnız kendi sekmesinde görünür.
-export type SiparisSekmesi = SiparisDurumu | 'tumu' | 'arsiv';
+export type SiparisSekmesi = SiparisDurumu | 'tumu' | 'fazla' | 'arsiv';
 // 3419 a: arşiv bir durum değildir; arşivdeki teklifler yalnız kendi sekmesinde görünür.
 export type TeklifSekmesi = TeklifDurumu | 'tumu' | 'arsiv';
 
@@ -79,6 +79,7 @@ export const SIPARIS_SEKMELERI: readonly Sekme<SiparisSekmesi>[] = [
   { anahtar: 'onayli', baslik: SIPARIS_DURUMU.onayli.etiket },
   { anahtar: 'kapandi', baslik: SIPARIS_DURUMU.kapandi.etiket },
   { anahtar: 'iptal', baslik: SIPARIS_DURUMU.iptal.etiket },
+  { anahtar: 'fazla', baslik: 'Fazla olanlar' },
   { anahtar: 'arsiv', baslik: 'Arşiv' },
 ];
 

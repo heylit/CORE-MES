@@ -22,8 +22,8 @@ const asimSatiri = (f: FazlaSevkSatiri): AsimSatiri => ({
 });
 
 // Kaydedilmiş onayların iş ayrıntısındaki gösterimi; eskiden yeniye.
-export const fazlaOnayiSatirlari = (r: Pick<TumIsSatiri, 'fazlaOnaylari' | 'birim'>): { adet: string; siparis: string; kisi: string; zaman: string }[] =>
-  (r.fazlaOnaylari ?? []).map((o) => ({ adet: miktarMetni(o.fazla, r.birim), siparis: sayiMetni(o.siparisAdedi), kisi: o.kisiAd ?? '—', zaman: tarihSaatMetni(o.zaman) }));
+export const fazlaOnayiSatirlari = (r: Pick<TumIsSatiri, 'fazlaOnaylari' | 'birim'>): { adet: string; siparis: string; kisi: string; zaman: string; not: string | null }[] =>
+  (r.fazlaOnaylari ?? []).map((o) => ({ adet: miktarMetni(o.fazla, r.birim), siparis: sayiMetni(o.siparisAdedi), kisi: o.kisiAd ?? '—', zaman: tarihSaatMetni(o.zaman), not: o.aciklama ?? null }));
 
 interface Soru { satirlar: FazlaSevkSatiri[]; cevapla: (onaylandi: boolean) => void }
 

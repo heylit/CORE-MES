@@ -1,5 +1,5 @@
 .tc-fazla { display: inline-flex; align-items: center; min-width: 0; max-inline-size: 100%; }
-.tc-fazla .tc-rozet { max-inline-size: 100%; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+.tc-fazla .tc-rozet { max-inline-size: 100%; white-space: normal; text-wrap: balance; text-align: start; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
 .tc-fazla-dugme { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; max-inline-size: 100%; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; border-radius: var(--yari-tam); }
 .tc-fazla-dugme:hover .tc-rozet { filter: brightness(1.08); }
 .tc-fazla-pencere { display: grid; gap: var(--b-3); min-width: 0; }
@@ -13,5 +13,6 @@
 .tc-fazla-hareketler { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; min-width: 0; }
 .tc-fazla-hareketler > li { display: grid; gap: var(--b-1); min-width: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); }
 .tc-fazla-hareket { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; }
-.tc-fazla-hareket a { margin-inline-start: auto; }
+.tc-fazla-hareket a { margin-inline-start: auto; text-decoration: underline; text-underline-offset: 0.2em; }
+@media (max-width: 767px) { .tc-fazla-hareket a { margin-inline-start: 0; flex-basis: 100%; } }
 @media (max-width: 1279px) { .tc-fazla-dugme, .tc-fazla-hareket a { min-block-size: var(--dokunma); display: inline-flex; align-items: center; } }

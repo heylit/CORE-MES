@@ -32,6 +32,8 @@ export { takvimEmirCozucusuKaydet as takvimEmirCozucusu } from './bagli-emirler.
 export { bekleyenLogoBelgeleriOkuyucuKaydet, siparisLogoEksigiOkuyucuKaydet, type BekleyenLogoBelgeleriOkuyucu } from './servis.ts';
 // 4324 D1: teslim performansının depo çıkışları (sevkiyat, emir satırı ve takvim bağıyla; kablolama.ts).
 export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-performansi.ts';
+// 4827: sipariş listesinin fazla süzgeci; hesabı sevkiyat verir (kablolama).
+export { fazlaliSiparisCozucusu } from './servis.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
 export { rfqToplantiCozucusuKaydet as rfqToplantiCozucusu } from './rfq-toplantilari.ts';
 export type { KalemEmirCozucusu } from './bagli-emirler.ts';

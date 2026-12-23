@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiparisAkisEmri, SiparisAkisKalemi, SiparisAkisiCevabi } from '#paylasilan/sozlesme/akis.ts';
+import { fazlaMetni } from '#paylasilan/fazla-miktari.ts';
+import type { FazlaOzeti } from '#paylasilan/sozlesme/fazla.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { ustKayitAdetMetni } from '#paylasilan/sozlesme/ust-kayit-listesi.ts';
-import { Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { FazlaRozeti, Rozet, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { KARSILAMA_YOLU_ADLARI, SIPARIS_ASAMASI, terminMetni, zamanMetni } from './gorunum.ts';
@@ -52,6 +54,16 @@ function Emirler({ k }: { k: SiparisAkisKalemi }) {
       ))}
     </span>
   );
+}
+
+// 4827: siparişten fazla sevke alınan kalemler tek rozette. Tek kalemde fazlanın kendisi yazar ve penceresi açılır; birden çoksa sayısı.
+export interface FazlaKalem { satirId: number; ad: string; ozet: FazlaOzeti }
+export const KalemFazlasi = ({ f }: { f: FazlaKalem }) => <FazlaRozeti ozet={f.ozet} hedef={{ satisSatirId: f.satirId }} ad={f.ad} />;
+export const fazlaKalemMetni = (l: readonly FazlaKalem[]): string => (l.length === 1 ? fazlaMetni(l[0]!.ozet) : `Fazla: ${String(l.length)} kalem${l.some((f) => f.ozet.durum === 'acik') ? '' : ', kabul edildi'}`);
+export function SiparisFazlasi({ fazlalar }: { fazlalar: readonly FazlaKalem[] }) {
+  const [tek] = fazlalar;
+  if (tek === undefined) return null;
+  return fazlalar.length === 1 ? <KalemFazlasi f={tek} /> : <Rozet ton={fazlalar.some((f) => f.ozet.durum === 'acik') ? 'uyari' : 'pasif'}>{fazlaKalemMetni(fazlalar)}</Rozet>;
 }
 
 const SUTUNLAR: Sutun<SiparisAkisKalemi>[] = [

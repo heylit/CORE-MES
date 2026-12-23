@@ -782,6 +782,11 @@ export interface FazlaOnayi { takvimId: number | null; siparisAdedi: string; faz
 export const fazlaOnayliMi = (f: Pick<ArtanFazla, 'takvimId' | 'siparis' | 'fazla' | 'simdikiler'>, onaylar: readonly FazlaOnayi[]): boolean =>
   onaylar.some((o) => o.takvimId === f.takvimId && Number(o.siparisAdedi) === f.siparis && Number(o.fazla) >= f.fazla && f.simdikiler.every((id) => o.kapsanan.includes(id)));
 
+// 4827: fazlayı yazan sevk kaleminin neden doğrudan düzeltilemediği; işi iptal edilebiliyorsa null.
+export function sevkDuzeltmeEngeli(k: { kaynak: string; depoZamani: string | null; isDurumu: IsDurumu | null }, faturaNolari: readonly string[]): string | null {
+  return isIptalIhlali([k], faturaNolari) ?? (k.isDurumu === null || isDuzenlenebilir(k.isDurumu) ? null : DUZENLENEMEZ_IS);
+}
+
 const fazlaMetni = (x: number): string => x.toLocaleString('tr-TR', { maximumFractionDigits: 4 });
 // Onay penceresini bilmeyen istemci de nedeni okur.
 export const fazlaSevkIletisi = (l: readonly { siparisNo: string; kalemSira: number; teslimSira: number | null; teslimSayisi: number; birim: string | null; siparis: number; fazla: number }[]): string =>

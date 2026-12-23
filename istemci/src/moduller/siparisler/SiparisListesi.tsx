@@ -33,7 +33,7 @@ type Cip = SiparisKumesi | 'gecmis';
 const CIPLER: readonly { deger: Cip; baslik: string }[] = [
   { deger: 'eksik', baslik: 'Eksiği olan' }, { deger: 'oneri', baslik: 'Logo\'da öneri' }, { deger: 'cift-sayim', baslik: 'Çift sayım şüphesi' }, { deger: 'gecmis', baslik: 'Senkron öncesi' },
 ];
-const DURUMLAR = ['tumu', 'taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'] as const;
+const DURUMLAR = ['tumu', 'taslak', 'onayli', 'kapandi', 'iptal', 'fazla', 'arsiv'] as const;
 
 const firmaMi = (d: unknown): d is SecilenFirma => typeof d === 'object' && d !== null && typeof (d as SecilenFirma).id === 'number' && typeof (d as SecilenFirma).ad === 'string';
 
@@ -52,7 +52,7 @@ export function SiparisListesi() {
   const [malzemesiEklenecek, malzemesiEklenecekYaz] = useState<readonly Satir[] | null>(null);
   const liste = useListeDurumu({
     suzgecler: { ara: '', durum: '' as string, kume: '' as Cip | '' },
-    suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
+    suzgecDegerleri: { durum: ['taslak', 'onayli', 'kapandi', 'iptal', 'fazla', 'arsiv'], kume: CIPLER.map((c) => c.deger) },
     siralamaAlanlari: SIRALAMA_ALANLARI,
     sayfaBoyu: SAYFA_BOYLARI[0],
     sayfaBoyuSecenekleri: SAYFA_BOYLARI,
@@ -68,11 +68,12 @@ export function SiparisListesi() {
 
   const sekme: SiparisSekmesi = DURUMLAR.find((d) => d === liste.suzgecler.durum) ?? 'tumu';
   // Firma süzgeci adrese yazılmaz: seçili firmanın adı yalnız bu oturumda bellidir.
-  // 3425 a: arşiv sekmesi durum süzgeci değil, ayrı sorgu alanıdır; öbür sekmeler arşivdekileri göstermez.
+  // 3425 a, 4827: arşiv ve fazla sekmeleri durum süzgeci değil, ayrı sorgu alanıdır; arşivdekileri yalnız kendi sekmesi gösterir.
   const arsivde = sekme === 'arsiv';
+  const fazlada = sekme === 'fazla';
   const kume = liste.suzgecler.kume;
   const gecmiste = kume === 'gecmis';
-  const sorgu = { ...liste.sorgu, ...(gecmiste ? { kume: undefined } : {}), ...(arsivde ? { durum: undefined, arsiv: 'evet' } : { arsiv: 'hayir' }), ...(firma === null ? {} : { firmaId: firma.id }) };
+  const sorgu = { ...liste.sorgu, ...(gecmiste ? { kume: undefined } : {}), ...(arsivde ? { durum: undefined, arsiv: 'evet' } : { arsiv: 'hayir', ...(fazlada ? { durum: undefined, fazla: 'evet' } : {}) }), ...(firma === null ? {} : { firmaId: firma.id }) };
   const suzulu = liste.suzulu || firma !== null;
   const siparisler = useQuery({
     queryKey: anahtarlar.siparisListe(sorgu),
@@ -107,7 +108,7 @@ export function SiparisListesi() {
       .finally(() => { pdfMesgulYaz(null); });
   };
   const pdf = pdfSutunu<Satir>({ etiket: (s) => `${satirNo(s)} sipariş PDF`, ipucu: 'Sipariş formu (PDF)', ac: pdfIndir, mesgul: pdfMesgul });
-  const sutunlar = (bakis: Bakis, l: readonly Satir[]) => sutunlariKur({ bakis, satirlar: l, fiyatGorur, arsivde, eksigiAc: eksigiAcikYaz, pdf });
+  const sutunlar = (bakis: Bakis, l: readonly Satir[]) => sutunlariKur({ bakis, satirlar: l, fiyatGorur, arsivde, fazlada, eksigiAc: eksigiAcikYaz, pdf });
   const ekranSutunlari = sutunlar({ asamalar: asamalar.data, logo: logo.durum, logoHata: logo.hata }, satirlar);
   const izgara = useListeIzgarasi({
     anahtar: 'satis-siparisleri', etiket: 'Satış siparişleri', sutunlar: ekranSutunlari, satirlar,
@@ -203,7 +204,7 @@ export function SiparisListesi() {
             satirTuru={(s) => (kalemSatiriMi(s) ? 'kalem' : undefined)}
             satirSec={(s) => { void gezin(satirAdresi(s)); }}
             mesgul={siparisler.isPending}
-            bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
+            bosMesaj={siparisler.isPending ? 'Yükleniyor' : izgara.suzgecli ? 'Sütun süzgecine uyan sipariş yok.' : arsivde ? 'Arşivde sipariş yok.' : fazlada ? 'Siparişten fazla sevke alınan sipariş yok.' : suzulu ? 'Bu süzgece uyan sipariş yok.' : 'Henüz satış siparişi yok.'}
             bosEylem={siparisler.isPending ? undefined : suzulu || izgara.suzgecli
               ? <Dugme simge="x" onClick={() => { liste.suzgecleriTemizle(); aramaYaz(''); firmaYaz(null); izgara.suzgecTemizle(); }}>Süzgeci temizle</Dugme>
               : yazabilir && <Dugme simge="plus" onClick={yeni.ac}>Yeni sipariş</Dugme>}

@@ -285,6 +285,10 @@ describe('fason dönüşünde fazla adet (4827; gerçek PostgreSQL)', () => {
     const [a, b] = [await giden(), await giden()];
     const satirlar = (onay: boolean) => [satir(12, { isEmriId: a.isEmriId, ...(onay ? { fazlaBildirimi: 2 } : {}) }), satir(11, { isEmriId: b.isEmriId, ...(onay ? { fazlaBildirimi: 1 } : {}) })];
     assert.deepEqual(sorulan(await kabul(satirlar(false))).map((x) => [x.satir, x.is, x.fazla]), [[0, a.isEmriId, 2], [1, b.isEmriId, 1]]);
+    const yari = await kabul([satirlar(true)[0]!, satirlar(false)[1]!]);
+    assert.deepEqual(sorulan(yari).map((x) => [x.is, x.fazla]), [[b.isEmriId, 1]], 'yalnız onaysız iş yeniden sorulur');
+    const firma = (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [b.firmaId]))!.ad;
+    assert.equal(yari.govde.ayrinti!.fasonFazlasi![0]!.firmaAd, firma);
     assert.equal((await kabul(satirlar(true))).durum, 200);
     assert.deepEqual([await bildirimler(a.isEmriId), await bildirimler(b.isEmriId)], [[[10, 12, 2]], [[10, 11, 1]]]);
 
@@ -357,6 +361,28 @@ describe('fason dönüşünde fazla adet (4827; gerçek PostgreSQL)', () => {
     const c = await kabul([satir(10, { isEmriId: e.isEmriId }), satir(2, { isEmriId: e.isEmriId, hasarAdet: 1 })]);
     assert.deepEqual([c.durum >= 400, c.govde.mesaj?.includes(FASON_DONUS_HEPSI_DONDU)], [true, true], JSON.stringify(c.govde));
     assert.deepEqual(await iz(), once);
+  });
+
+  test('T11: önceki satır firmadakini bitirdiyse sevk kalemi taşıyan ikinci satır reddedilir; kalem kapanmış sanılmaz', async () => {
+    const e = await giden();
+    const once = await iz();
+    const c = await kabul([satir(10, { isEmriId: e.isEmriId }), satir(2, { isEmriId: e.isEmriId, fazlaBildirimi: 2 }, undefined, { sevkKalemiId: 1 })]);
+    assert.deepEqual([c.durum, c.govde.mesaj], [400, FASON_DONUS_HEPSI_DONDU], JSON.stringify(c.govde));
+    assert.deepEqual(await iz(), once);
+  });
+
+  test('mal kabul düzeltmesinde eklenen fason dönüşü de fazlasını cevapta döner', async () => {
+    await o().sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) SELECT id, 'stok.geri-al' FROM rol WHERE kod = 'depo' ON CONFLICT DO NOTHING");
+    const e = await giden();
+    const { siparisSatirId } = await hizmetSiparisi(e.firmaId);
+    const hizmet = await say(`SELECT c.malzeme_no AS n FROM satin_alma_siparis_satiri s JOIN satin_alma_talep_kalemi l ON l.talep_id = s.talep_id AND l.id = s.kalem_id
+      JOIN satin_alma_katalog c ON c.id = l.katalog_id WHERE s.id = $1`, siparisSatirId);
+    const duz = { malzemeId: hizmet, miktar: '1', siparisSatirId };
+    const ilk = await kabul([duz]);
+    assert.equal(ilk.durum, 200, JSON.stringify(ilk.govde));
+    const c = await istek<MalKabulCevabi & Red>('depo', 'POST', `/stok/mal-kabuller/${String(ilk.govde.belge.id)}/duzelt`, { satirlar: [duz, satir(12, { isEmriId: e.isEmriId, fazlaBildirimi: 2 })] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([c.govde.fasonFazlalari?.map((x) => [x.satir, x.islenecek, x.fazla]), await bildirimler(e.isEmriId)], [[[1, 10, 2]], [[10, 12, 2]]]);
   });
 
   test('T14: başka engel varken fazla sorulmaz, önce engel söylenir', async () => {
