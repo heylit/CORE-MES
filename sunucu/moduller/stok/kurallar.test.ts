@@ -9,7 +9,7 @@ import {
   binde, bindenMetin, bolmeNo, cikisOnerisi, teslimLotlari, duzeltmeEngeli, dusumKarari, geriAlmaEngeli, gozKodu, ilkGirisBirlesik, kalanAmbalajAdedi, logoAmbari,
   logoEslesmeDurumu, fasonTeslimMiktari, firmaKonumuMu, logoyaGiderMi, malKabulGozOnerisi, malKabulSatirTuru, farkliKartOnayiGerekir, rotaSirala, partiDenetimi, partiGereksinimi, partiSec, rafGozleri, sayimBekliyorMu, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, siparisMalzemeEngeli, stokDurumu, stoklanirMi, tersYon,
   ihtiyacToplami, kalanSarf, stokDegeri, alisFiyatlari, tamamlamaEngeli, depoKoduOner, haritaPlani, istekListeEngeli, adimMiktarEngeli, istekKarsilamalari,
-  adetMiktari, tasinanAdet, birikimliMiktar, kalanAdimAdedi, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
+  adetMiktari, tasinanAdet, birikimliMiktar, isMalzemesiYeterli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, tasimaKaynagi, gelenOrani, oranliAdet, type ZincirAdimi, rezerveSiniri, fasonGonderimiEksikMi, partiEtiketi, koduDegisenler,
   sevkAdediBinde, sevkKaynaklariSec, urunSevkAdimlari, elleSarfMahsubu, kaliteKarariHareketiMi, karantinaEngeli, FASON_DONUS_KARANTINA, fasonDonusKonumuEngeli, GKK_GIRIS_KARANTINA, gkkGirisKonumuEngeli, girisKontroluDuzeltmeEngeli, katalogEtiketiStokKodu, geriDusmeKodlari, siparisBagiEngeli,
   sevkCikisEngeli, istasyondanIstekEngeli, okutarakAlmaEngeli, itirazSonu,
   eksiKaliteEngeli, uretimGirisiEngeli, uretimGirisiDurumEngeli, uretimGirisiHedefi, uretimGirisiKartEngeli, uretimGirisiKesirEngeli, statuKartEngeli, malKabulKonumuEngeli, gozTamSayildiMi, SAYIM_DISI_KONUMLAR, sevkAciklamasi, sevkTeslimIsi, faturaliSevkEngeli,
@@ -1195,12 +1195,11 @@ test('3340 eksik girdi engeli: ilk adımda hammadde, sonra önceki adımın par�
   });
 });
 
-describe('1555 a: iş malzemeleri kalan adedi', () => {
-  test('alt düğümde gereken emir adedi x kök başına adet, sayılan alt parça düşülür; düğümsüzde çarpan 1; sıfırın altına inmez', () => {
-    assert.equal(kalanAdimAdedi(10, null, 3), 7n);
-    assert.equal(kalanAdimAdedi(10, '2.0000', 3), 17n);
-    assert.equal(kalanAdimAdedi(3, '0.5000', 0), 2n, 'kesirli çarpan tam parçaya yukarı');
-    assert.equal(kalanAdimAdedi(10, '2', 25), 0n);
+describe('4772: iş malzemesi istenemez iletisi', () => {
+  test('kalan 0 ile karşılanmış kalan ayrı söylenir; ikisi de hurda için genel isteği gösterir', () => {
+    assert.match(isMalzemesiYeterli(0, false), /^Bu adımda işlenecek parça kalmadı\. Hurda yerine .*Malzeme iste/);
+    assert.match(isMalzemesiYeterli(3, false), /^Kalan iş için istasyonda yeterli var\. Hurda yerine/);
+    assert.match(isMalzemesiYeterli(3, true), /^Kalan işin malzemesi emre verilmiş ya da istasyonda; istek gerekmez\./);
   });
 });
 

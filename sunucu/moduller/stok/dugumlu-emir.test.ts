@@ -434,4 +434,16 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
       isEmirleri: [girdi({ dugum: { ad: '0', malzemeNo: k.urun, kaynakOpNo: 10, birimCarpani: '1' } })],
     })), /düğüm bilgisi/);
   });
+
+  test('4772: alt düğümün kalanı düğüm çarpanıyla bir kez çarpılır; dal çarpanı yazılmamış emirde düğümünkinden, kesirlide yukarı yuvarlanır', async () => {
+    const k = await kur();
+    const operator = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('operator')!)))!;
+    const kalan = async () => (await o().vt.tx((db) => isMalzemeleri(db, operator, k.ist.b))).isler.find((x) => x.uretimEmriId === k.e && x.opNo === 1010)?.kalanAdet;
+    assert.equal(await kalan(), 20);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri_dali SET adet_carpani = NULL WHERE is_emri_id = $1', [k.ie[1010]]);
+    assert.equal(await kalan(), 20);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET birim_carpani = 1.5 WHERE id = $1', [k.ie[1010]]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 3 WHERE id = $1', [k.e]);
+    assert.equal(await kalan(), 5);
+  });
 });
