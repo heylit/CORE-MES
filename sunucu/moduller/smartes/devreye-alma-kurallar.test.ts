@@ -8,6 +8,10 @@ describe('devreye alma: sayım farkı (4760)', () => {
     assert.deepEqual(sayimFarki(g), { fark: 18, engel: null });
     assert.deepEqual(sayimFarki({ ...g, smartes: null }), { fark: null, engel: null }, 'SmartES satırı olmayan adım');
   });
+  test('4851: terminalde sayıldığı için yazılmayan adet fark sayılmaz; SmartES adedi ondan önce okunduysa da uydurulmaz', () => {
+    assert.deepEqual(sayimFarki({ ...g, smartes: 15, core: 10, bekleyen: 0, terminalde: 5 }), { fark: 0, engel: null });
+    assert.deepEqual(sayimFarki({ ...g, smartes: 10, core: 10, bekleyen: 0, terminalde: 5, sonradan: { enAz: 0, enCok: 5 } }), { fark: 0, engel: null });
+  });
   test('4770 K31b: telafi SmartES farkı sayılmaz; azı ve fazlası', () => {
     assert.deepEqual(sayimFarki({ ...g, smartes: 50, core: 45, telafi: -5, bekleyen: 0 }), { fark: 0, engel: null });
     assert.deepEqual(sayimFarki({ ...g, smartes: 50, core: 60, telafi: 10, bekleyen: 0 }), { fark: 0, engel: null });

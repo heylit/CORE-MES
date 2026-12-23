@@ -604,11 +604,16 @@ describe('4851 SmartES işi tezgâhı kilitlemez (gerçek PostgreSQL, sahte Smar
       assert.equal((await karar('reddet', [onay!])).islenen, 0);
       await oku([satir(k, k.smartes.no, id, 5, bas)]);
       assert.deepEqual([await onaylar(id), await saglam(k.smartes), await saglam(k.core)], [['5:reddedildi'], 0, 0]);
-      await sahip().sorgu("UPDATE smartes_is_emri SET uretilen = 5, taban_yazilan = 0, gecmis_sayim_bitti = now(), son_okuma = '2026-01-01' WHERE adim_id = $1", [k.smartes.adim]);
+      const ayna = (uretilen: number, sonOkuma: string) =>
+        sahip().sorgu('UPDATE smartes_is_emri SET uretilen = $2, taban_yazilan = 0, gecmis_sayim_bitti = now(), son_okuma = $3 WHERE adim_id = $1', [k.smartes.adim, uretilen, sonOkuma]);
       const y = await yon();
       const adim = async () => (await vt().tx((db) => devreyeOnizlemesi(db, y, k.smartes.emirId, {}))).adimlar.find((a) => a.isEmriId === k.smartes.adim);
-      const a = await adim();
-      assert.deepEqual([a?.smartes, a?.core, a?.reddedilen, a?.terminalde, a?.fark], [5, 0, 0, 5, 0]);
+      const ozet = async () => { const a = await adim(); return [a?.smartes, a?.core, a?.reddedilen, a?.terminalde, a?.fark]; };
+      await ayna(5, '2099-01-01');
+      assert.deepEqual(await ozet(), [5, 0, 0, 5, 0]);
+      // SmartES'in emir adedi sayımdan önce okunmuşsa da CORE fazla görünmez.
+      await ayna(0, '2026-01-01');
+      assert.deepEqual(await ozet(), [0, 0, 0, 5, 0]);
     });
 
     test('terminal işinden önce biten üretim doğrudan yazılır; bir dakika sonrasına taşan tamamıyla onaya düşer', async () => {

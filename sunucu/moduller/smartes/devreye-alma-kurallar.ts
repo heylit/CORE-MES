@@ -25,8 +25,8 @@ export interface FarkGirdisi {
   // bununla azalmaz. sonradan: SmartES'in adedi okunduktan sonra gelen sayımlardan o adette olmayanların toplamı, en az ve en çok.
   smartes: number | null; core: number; dusen: number; telafi: number; bekleyen: number; terminalde: number; sonradan: { enAz: number; enCok: number }; gecmisBitti: boolean; gecmisHata: string | null; sayimGuncel: boolean;
 }
-// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen eksi terminalde sayıldığı için yazılmayan (4851). Sonradan gelen sayımların kaçının SmartES'in adedinde olduğu
-// bilinmez: fark, mümkün değerlerin sıfıra en yakınıdır; eski okuma yüzünden fark uydurulmaz. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
+// fark: SmartES eksi CORE (telafisiz, düşen geri eklenmiş) eksi bekleyen eksi terminalde sayıldığı için yazılmayan (4851).
+// Sonradan gelen sayımların kaçının SmartES'in adedinde olduğu bilinmez: fark, mümkün değerlerin sıfıra en yakınıdır; eski okuma yüzünden fark uydurulmaz. engel: fark yazılamaz, nedeni. Farkı olmayan adımın engeli yoktur.
 export function sayimFarki(g: FarkGirdisi): { fark: number | null; engel: string | null } {
   if (g.smartes === null) return { fark: null, engel: null };
   const bugun = g.smartes - (g.core + g.dusen - g.telafi) - g.bekleyen - g.terminalde;
