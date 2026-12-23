@@ -121,6 +121,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [wipP]
     @property {any} [sabitYer]
     @property {Record<string, number>} [tekPay]
+    @property {number} [siraKur] 4824: 1 ise elle sıra plana dayatılır (planı kuran, uygulayan ve iyileştiren hesap)
     @property {any} [saGecik]
     @property {any} [ggP]
     @property {any} [ayarsiz]
