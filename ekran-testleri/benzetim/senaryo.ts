@@ -80,3 +80,6 @@ export interface Senaryo {
 }
 
 export const senaryo = (s: Senaryo): Senaryo => s;
+
+// `Promise.all` ile yan yana koşan kolun bağlamı: adımlar aynı kayda düşer, rastgele akış kolun kendisinindir.
+export const kolBaglami = (b: SenaryoBaglami, ad: string): SenaryoBaglami => ({ ...b, rastgele: b.rastgele.kol(ad) });

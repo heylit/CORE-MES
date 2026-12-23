@@ -98,7 +98,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu klasörü yok: robot hiç başlamadı.`);
     process.exitCode = 1;
   } else {
-    const r = klasordenRapor(join(kok, ad));
+    let r: Rapor;
+    try {
+      r = klasordenRapor(join(kok, ad));
+    } catch (hata) {
+      r = { karar: 'tamamlanmadi', metin: `## Test robotu: ${KARAR_ADI.tamamlanmadi}\n\nKoşu ${ad} okunamadı: ${hata instanceof Error ? hata.message : String(hata)}` };
+    }
     console.log(r.metin);
     if (r.karar !== 'gecti') process.exitCode = 1;
   }

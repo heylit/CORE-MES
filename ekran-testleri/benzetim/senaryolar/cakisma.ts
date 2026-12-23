@@ -1,4 +1,4 @@
-import { senaryo } from '../senaryo.ts';
+import { kolBaglami, senaryo } from '../senaryo.ts';
 import type { Rastgele } from '../tohum.ts';
 import type { AdimCiktisi, Cevap, SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
@@ -233,6 +233,6 @@ export default senaryo({
   kopya: 1,
   async kos(b) {
     // İki yarış ayrı emirlerdedir; aynı anda koşar.
-    await Promise.all([planlamaYarisi(b), operatorYarisi(b)]);
+    await Promise.all([planlamaYarisi(kolBaglami(b, 'planlama')), operatorYarisi(kolBaglami(b, 'operator'))]);
   },
 });

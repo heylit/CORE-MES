@@ -76,7 +76,7 @@ describe('cevap okuyucuları', () => {
 
 // Sunucunun davranışını taklit eden sahte istemci: öncelik sürüm denetimli, terminal komutu durum denetimli.
 // `kilitsiz` açıkken sunucu denetimi yapmaz; senaryo iki kez yazmayı bulgu olarak yakalamalı.
-function sahteSunucu(kilitsiz: boolean): { istemci: (h: Hesap) => RolIstemcisi; cagrilar: string[] } {
+function sahteSunucu(kilitsiz: boolean, yutan = false): { istemci: (h: Hesap) => RolIstemcisi; cagrilar: string[] } {
   const ust = { id: 7, durum: 'planli', arsiv: false, urun: { kod: 'ORN-7' }, oncelik: 3, surum: 5 };
   const terminal = { id: 9, durum: 'basladi', parcaNo: 'ORN-9', calisma: 'calisiyor', kayitlar: [{ olay: 'baslat' }] as { olay: string }[] };
   const cagrilar: string[] = [];
@@ -98,7 +98,7 @@ function sahteSunucu(kilitsiz: boolean): { istemci: (h: Hesap) => RolIstemcisi; 
       if (yol === '/api/uretim-emirleri/9/duraklat') {
         if (!kilitsiz && terminal.calisma !== 'calisiyor') return cevap(409, { kod: 'CAKISMA' });
         terminal.calisma = 'durakli';
-        terminal.kayitlar.push({ olay: 'duraklat' });
+        if (!yutan) terminal.kayitlar.push({ olay: 'duraklat' });
         return cevap(200, { emir: terminal });
       }
       if (yol === '/api/arkon/kayitlar/events/ekle') {
@@ -113,12 +113,12 @@ function sahteSunucu(kilitsiz: boolean): { istemci: (h: Hesap) => RolIstemcisi; 
   return { istemci, cagrilar };
 }
 
-async function kos(kosuId: string, kilitsiz: boolean): Promise<{ satirlar: AdimSatiri[]; cagrilar: string[] }> {
+async function kos(kosuId: string, kilitsiz: boolean, yutan = false): Promise<{ satirlar: AdimSatiri[]; cagrilar: string[] }> {
   const kayit = new KosuKaydi({
     kok: gecici, kosuId, taban: null, tohum: 1, gunSayisi: 1, roller: [...cakisma.roller], senaryolar: [cakisma.ad],
     model: { kip: 'kapali', ustSinir: 0 },
   });
-  const s = sahteSunucu(kilitsiz);
+  const s = sahteSunucu(kilitsiz, yutan);
   await gunleriKos({ kayit, senaryolar: [cakisma], istemci: s.istemci, tohum: 1, gunSayisi: 1, esZamanli: 1 });
   const satirlar = readFileSync(join(kayit.klasor, DOSYA.adimlar), 'utf8').split('\n').filter((x) => x !== '')
     .map((x) => adimSatiriOku(x) as AdimSatiri);
@@ -143,6 +143,11 @@ describe('cakisma senaryosu', () => {
     assert.ok(dusen.includes('emir tek kez yazıldı'));
     assert.ok(dusen.includes('iki operatör aynı anda duraklat'));
     assert.ok(dusen.includes('duraklat defterde tek satır'));
+  });
+
+  it('200 dönüp deftere yazmayan sunucuda defter denetimi düşer', async () => {
+    const { satirlar } = await kos('yutan', false, true);
+    assert.deepEqual(satirlar.filter((a) => a.sonuc === 'dustu').map((a) => [a.adim, a.ileti]), [['duraklat defterde tek satır', 'Komut defterde yok.']]);
   });
 
   it('devam iki kez deftere geçerse düşer: terminal ikisini de 200 ile alır, ölçü defterdir', async () => {

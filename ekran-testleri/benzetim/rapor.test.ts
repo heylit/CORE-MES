@@ -1,8 +1,10 @@
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { KosuKaydi } from './kayit.ts';
 import { klasordenRapor, sonKosu } from './rapor.ts';
 import type { Sonuc } from './sozlesme.ts';
@@ -10,7 +12,7 @@ import type { Sonuc } from './sozlesme.ts';
 const gecici = mkdtempSync(join(tmpdir(), 'tmiv2-robot-rapor-'));
 after(() => { rmSync(gecici, { recursive: true, force: true }); });
 
-function kosu(ad: string, sonuclar: Sonuc[], kopya = { biten: 1, beklenen: 1 }, bitir = true): KosuKaydi {
+function kosu(ad: string, sonuclar: Sonuc[], kopya = { biten: 1, beklenen: 1 }, bitir: 'bitti' | 'durdu' | null = 'bitti'): KosuKaydi {
   const k = new KosuKaydi({
     kok: join(gecici, ad), kosuId: ad, taban: 'abc1234', tohum: 7, gunSayisi: 1, roller: ['ornek.depo'], senaryolar: ['s'], model: { kip: 'kapali', ustSinir: 0 },
   });
@@ -19,7 +21,7 @@ function kosu(ad: string, sonuclar: Sonuc[], kopya = { biten: 1, beklenen: 1 }, 
     k.adim({ gun: 1 + (i % 2), rol: 'ornek.depo', senaryo: 's', adim: `adım ${sonuc}`, tur: 'api', sonuc, sureMs: 1, yontem: null, yol: null, beklenen: '5', gelen: '4|6', ileti: null, ek: [] });
   }
   for (let i = 0; i < kopya.biten; i += 1) k.senaryoBitti('s');
-  if (bitir) k.bitir('bitti');
+  if (bitir !== null) k.bitir(bitir);
   return k;
 }
 const karar = (k: KosuKaydi): string => klasordenRapor(k.klasor).karar;
@@ -32,11 +34,28 @@ describe('koşu raporu', () => {
   });
 
   it('yarıda öldürülen koşu tamamlanmadı yazılır, bitmeyen senaryo adıyla görünür', () => {
-    const r = klasordenRapor(kosu('y', ['gecti'], { biten: 1, beklenen: 3 }, false).klasor);
+    const r = klasordenRapor(kosu('y', ['gecti'], { biten: 1, beklenen: 3 }, null).klasor);
     assert.equal(r.karar, 'tamamlanmadi');
     assert.match(r.metin, /- s: 3 kopyadan 1 bitti, kalanı denenmedi/);
     assert.equal(karar(kosu('y2', ['gecti'], { biten: 1, beklenen: 3 })), 'tamamlanmadi');
-    assert.equal(karar(kosu('y3', [], { biten: 0, beklenen: 1 }, false)), 'tamamlanmadi');
+    assert.equal(karar(kosu('y3', [], { biten: 0, beklenen: 1 }, null)), 'tamamlanmadi');
+  });
+
+  it('bütün senaryolar bitse de duran koşu tamamlanmadı yazılır', () => {
+    assert.equal(karar(kosu('dur', ['gecti'], { biten: 1, beklenen: 1 }, 'durdu')), 'tamamlanmadi');
+  });
+
+  it('komut yalnız yeşil koşuda 0 ile çıkar; okunamayan koşu tamamlanmadı yazar', () => {
+    const kos = (ad: string): [number | null, string] => {
+      const c = spawnSync(process.execPath, [fileURLToPath(new URL('./rapor.ts', import.meta.url)), join(gecici, ad)], { encoding: 'utf8' });
+      return [c.status, c.stdout.split('\n')[0] ?? ''];
+    };
+    kosu('c-yesil', ['gecti']);
+    kosu('c-kirmizi', ['dustu']);
+    mkdirSync(join(gecici, 'c-ozetsiz', 'kosu'), { recursive: true });
+    assert.deepEqual(['c-yesil', 'c-kirmizi', 'c-ozetsiz', 'c-yok'].map(kos), [
+      [0, '## Test robotu: GEÇTİ'], [1, '## Test robotu: KALDI'], [1, '## Test robotu: TAMAMLANMADI (koşu yarıda kesildi)'], [1, '## Test robotu: TAMAMLANMADI (koşu yarıda kesildi)'],
+    ]);
   });
 
   it('aynı adım tek satırdır, sayısı ve günü yazar; tablo ayracı bozulmaz; tohum görünür', () => {

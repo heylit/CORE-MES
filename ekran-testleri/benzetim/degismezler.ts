@@ -14,9 +14,11 @@ export const SENARYO_ADI = 'degismez';
 export const AZAMI_KAYIT = 5000;
 const SAYFA_BOYU = 200;
 // Bakiye toplamı malzeme başına, adım denetimi emir başına ayrı okuma ister.
-const AZAMI_AYRINTI = 1000;
+export const AZAMI_AYRINTI = 1000;
 // Yavaş uç eşiği (p95). Ölçüm her gün yazılır; eşiği aşan uç adımı düşürür.
 export const YAVAS_ESIK_MS = 2000;
+// Bundan az çağrıda p95 en yavaş tek çağrıdır (çoğu kez ısınmamış ilk çağrı); orta değere bakılır, sayılar yine yazılır.
+export const P95_EN_AZ_CAGRI = 20;
 const ILETI_SINIRI = 10;
 
 export interface Ihlal {
@@ -228,12 +230,12 @@ export function ucSureleri(adimlar: readonly AdimSatiri[], gun: number): UcSures
 }
 
 export function yavasUcDenetimi(sureler: readonly UcSuresi[], esik = YAVAS_ESIK_MS): DenetimSonucu {
-  const yavas = sureler.filter((s) => s.p95 > esik);
+  const yavas = sureler.filter((s) => (s.sayi < P95_EN_AZ_CAGRI ? s.p50 : s.p95) > esik);
   const satir = (s: UcSuresi): string => `${s.uc}: p50 ${String(s.p50)} ms, p95 ${String(s.p95)} ms (${String(s.sayi)} çağrı)`;
   return {
     ad: 'yavaş uçlar p50/p95',
     sonuc: sureler.length === 0 ? 'denenmedi' : yavas.length === 0 ? 'gecti' : 'dustu',
-    beklenen: `p95 <= ${String(esik)} ms`,
+    beklenen: `p95 <= ${String(esik)} ms (${String(P95_EN_AZ_CAGRI)} çağrıdan azsa p50)`,
     gelen: sureler.length === 0 ? 'ölçülen uç yok' : `${String(yavas.length)} yavaş uç / ${String(sureler.length)}`,
     ileti: sureler.length === 0 ? null : sureler.slice(0, ILETI_SINIRI).map(satir).join('\n'),
   };
