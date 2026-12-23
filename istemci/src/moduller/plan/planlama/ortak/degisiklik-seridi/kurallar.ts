@@ -8,7 +8,7 @@ import type { BekleyenDegisiklik, PlanlamaCalismasi } from '../../tipler.ts';
 export const ALAN_ADLARI: Readonly<Record<KaynakDegisiklikAlani, string>> = {
   tezgahlar: 'Tezgâhlar', personel: 'Personel', vardiyalar: 'Vardiyalar', calismaGunleri: 'Çalışma günleri', tatiller: 'Tatiller',
   urunler: 'Ürün ve rotalar', malzemeler: 'Malzemeler', siparisler: 'Siparişler', fasoncular: 'Fasoncular', opAdet: 'Operasyon adetleri',
-  devamsizlik: 'Devamsızlık', satinalma: 'Satın alma', ariza: 'Makine arızası', receteRotaKaydi: 'Reçete ve Rota kaydı',
+  devamsizlik: 'Devamsızlık', satinalma: 'Satın alma', ariza: 'Makine arızası', ekAdimlar: 'Rework ve ek operasyonlar', receteRotaKaydi: 'Reçete ve Rota kaydı',
 };
 
 export const DIS_ONEK = 'dis-';

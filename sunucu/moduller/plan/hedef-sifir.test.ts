@@ -3,6 +3,9 @@ import { describe, test } from 'node:test';
 import type { CanliyaAlOnizlemesiCevabi, KuyrukYazCevabi, MotorYerlesimiCevabi, PlanCevabi, PlanlanabilirlikCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { CalismaGonderCevabi, CanliFarkiCevabi, DegerlendirmeDurumuCevabi, PlanlamaCalismasiCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
+import { kullaniciYukle } from '../kisiler/disari.ts';
+import { planAni } from './planlama-kurallar.ts';
+import { acikEkAdimlar } from './servis.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 4730: önceki adım sağlam vermeden bitince sonraki adımın hedefi 0'dır; hazırlığı da yoksa süresi 0 dakikadır ve plana yazılamaz. Tek böyle
@@ -188,7 +191,7 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     }
     const acilan = await planla();
     const acik = (await fark())!.isler;
-    assert.deepEqual(acik.map((x) => x.tur), ['yeni', 'yeni', ...(hal === 'doldurulunca' ? ['yeni'] : hal === 'canlıda yer alınca' ? ['sira'] : [])]);
+    assert.deepEqual(acik.map((x) => x.tur), ['yeni', 'yeni', ...(hal === 'doldurulunca' ? ['yeni'] : [])]);
     // Çalışmada karşılığı olmayan ek adım, çalışma kimliği olmadan döner.
     if (hal === 'doldurulunca') assert.equal(acik.find((x) => x.anahtar === `${emirNo}|12`)!.k, null);
     assert.equal((await yayinla(acilan)).atlanan, 0, 'çalışan ek adım yazıma hiç gitmez');
@@ -266,6 +269,65 @@ describe('plan (gerçek PostgreSQL): hedefi 0 olan adım öteki işlerin yayın�
     await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = NULL WHERE id = $1', [rework]));
     assert.deepEqual((await fark())?.isler.map((x) => x.anahtar), [`${(await kimlik(oteki)).emirNo}|10`]);
     for (const x of [op10, op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
+  });
+
+  // Kokpit'in planı rework'ün makinesini ve süresini bilmeseydi: onu bekleyen adım öteki makinenin başına dizilir, oradaki ilgisiz iş rework
+  // bitene kadar bekler, panodaki saatler canlıdan sapardı.
+  test('4744: uzun rework Kokpit planında makinesini kapatır, ardılını bekletir; öteki makinenin işi beklemez, saatler canlıyla aynıdır', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [ikinci] = await isEmirleriAc([yeniAdim({ kaynak: makine(durum().makineA) })], 10) as [number];
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await bitir(op10, 10);
+    await reworkDoldur(rework);
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET ayar_suresi_dk = 300 WHERE id = $1', [rework]));
+    await yayinla(await planla());
+    const { calisma } = await calismaOku();
+    const p = await plan();
+    const saat = (iso: string) => (Date.parse(iso) - Date.parse(planAni((calisma['D'] as { meta: { baslangic: string } }).meta.baslangic, 0))) / 3_600_000;
+    const yeri = (id: number) => { const y = p.yerlesimler.find((x) => x.isEmriId === id)!; return { bas: saat(y.baslangic), bit: saat(y.bitis) }; };
+    const { emirNo } = await kimlik(rework);
+    const ek = (calisma['ekAdimlar'] as { anahtar: string; m: string; from: number; to: number; baslik: string; ardil: string[] }[]).find((x) => x.anahtar === `${emirNo}|12`)!;
+    assert.deepEqual([ek.m, ek.baslik, ek.ardil.length], [String(durum().makineA), `Deneme rework · ${emirNo} OP 12`, 1]);
+    // Kokpit saatleri çeyrek saatlik dilimle kurar; canlı plan şimdiki dakikadan başlar.
+    const yakin = (a: number, b: number, ne: string) => assert.ok(Math.abs(a - b) < 0.3, `${ne}: ${String(a)} / ${String(b)}`);
+    yakin(ek.from, yeri(rework).bas, 'rework başlangıcı');
+    yakin(ek.to - ek.from, 304 / 60, 'rework süresi');
+    const ops = calisma.plan!.ops;
+    yakin(ops[ek.ardil[0]!]!.S, yeri(tekrar).bas, 'ardıl');
+    const panoda = async (id: number) => { const m = (await kimlik(id)).emirId; return Object.entries(ops).find(([k]) => k === `${String(m)}.10`)![1]; };
+    yakin((await panoda(ikinci)).S, yeri(ikinci).bas, 'aynı makinedeki iş');
+    yakin((await panoda(oteki)).S, yeri(oteki).bas, 'öteki makinedeki iş');
+    assert.ok(yeri(ikinci).bas >= yeri(rework).bit - 0.05 && yeri(tekrar).bas >= yeri(rework).bit - 0.05);
+    assert.ok(yeri(oteki).bit < yeri(rework).bit - 3, 'rework bitmeden öteki makinenin işi biter');
+    assert.deepEqual((await fark())?.isler, []);
+    for (const x of [op20, op30, oteki, ikinci, rework, tekrar]) await bitir(x, 0);
+  });
+
+  test('4741, 4744: kolun son adımı olan rework birleşme adımını bekletir; kişinin kapsamı dışındaki makinede ek adım yayına katılmaz', async () => {
+    const { op10, op20, op30, oteki } = await kur();
+    const [rework, tekrar] = await kolAc(op10) as [number, number];
+    await bitir(op10, 10);
+    // Tekrar adımı da ek adımdır: kolun kendi rota adımı kalmaz, birleşme adımı doğrudan onu bekler.
+    await vt().tx((db) => db.sorgu("UPDATE uretim_emirleri_is_emri SET tur = 'rework', ad = 'Deneme son rework', ayar_suresi_dk = 120 WHERE id = $1", [tekrar]));
+    await reworkDoldur(rework);
+    const surum = await planla();
+    const { emirNo } = await kimlik(rework);
+    const ekler = (await calismaOku()).calisma['ekAdimlar'] as { anahtar: string; from: number; to: number; ardil: string[] }[];
+    const [ilk, son] = [ekler.find((x) => x.anahtar === `${emirNo}|12`)!, ekler.find((x) => x.anahtar === `${emirNo}|20`)!];
+    assert.ok(son.from >= ilk.to - 1e-6, 'sonraki ek adım öncekini bekler');
+    assert.equal(son.ardil.length, 1);
+    await yayinla(surum);
+    const p = await plan();
+    const y = (id: number) => p.yerlesimler.find((x) => x.isEmriId === id)!;
+    assert.ok(Date.parse(y(op30).baslangic) >= Date.parse(y(tekrar).bitis) && Date.parse(y(tekrar).baslangic) >= Date.parse(y(rework).bitis));
+
+    const merkez = await tamam<{ id: number }>(c.yonetici, 'POST', '/is-merkezleri', { kod: 'RT-4744', ad: 'Kapsam merkezi', aciklama: null });
+    const planlamaId = (await vt().tx((db) => db.tek<{ id: number }>("SELECT id FROM kisi WHERE ad = 'Deneme planlama'")))!.id;
+    const acik = () => vt().tx(async (db) => (await acikEkAdimlar(db, (await kullaniciYukle(db, planlamaId))!)).map((x) => x.anahtar));
+    assert.deepEqual((await acik()).filter((a) => a.startsWith(emirNo)), [`${emirNo}|12`, `${emirNo}|20`]);
+    await tamam(c.yonetici, 'POST', `/kisi-is-merkezleri/${String(planlamaId)}/belirle`, { isMerkeziIdleri: [merkez.id] });
+    try { assert.deepEqual(await acik(), []); } finally { await tamam(c.yonetici, 'POST', `/kisi-is-merkezleri/${String(planlamaId)}/belirle`, { isMerkeziIdleri: [] }); }
+    for (const x of [op20, op30, oteki, rework, tekrar]) await bitir(x, 0);
   });
 
   // Bölünmüş iş varken yazım kuyrukları motorsuz yoldan geçer; ek adım orada da ardılından önce yerleşir.

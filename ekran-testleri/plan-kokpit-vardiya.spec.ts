@@ -140,6 +140,25 @@ async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unkn
   return { s, gorunum, tasinan: () => tur('tasi'), alinan: () => tur('plana-al') };
 }
 
+// 4744: emre sonradan eklenen adım (rework) rotada yoktur; tezgâh satırında emri ve operasyonuyla dolu blok olarak durur, tezgâh boş görünmez.
+test('Kokpit 4744: rework adımı makinesinin satırında adıyla görünür; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const ad = 'Deneme rework · S1/1 OP 12';
+  await taslakSunucusu(page, (d) => ({ ...calismaKur(d), ekAdimlar: [{ anahtar: 'S1/1|12', m: 'M3', sureDk: 300, from: 9, to: 14, baslik: ad, ardil: [] }] }));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit?duzen=klasik');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  if (bilgi.project.name !== 'g360') {
+    const blok = kokpit.locator('.tc-pyq-durus[data-plan="ek"]');
+    await blok.scrollIntoViewIfNeeded();
+    await expect(blok).toHaveText(ad);
+    await expect(blok).toHaveAttribute('title', new RegExp(`^${ad} · .*09:00 → .*14:00$`));
+  }
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});
 
 test('Kokpit 3601: itme ve elle taşıma vardiya dışı saati ilk açık ana alır; iş vardiya dışında kalmaz; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const t = await taslakSunucusu(page);

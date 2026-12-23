@@ -16,7 +16,7 @@ import {
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { genelGiderOrani, gunlukFaizGetir, kurlar } from '../finans/disari.ts';
 import type { Makine } from '../istasyonlar/disari.ts';
-import type { YazilacakEkAdim } from './planlama-kurallar.ts';
+import type { AcikEkAdim } from './planlama-kurallar.ts';
 import { kisiAdlari, kisileriListele } from '../kisiler/disari.ts';
 import {
   emirAdimKontrolleri, hedef, hedefsizMi, hedefYok, insanliMakine, istasyonKisiVardiyasiz, kontrolleriKur, makineYok, EMIR_BEKLEMEDE, NEDEN_OLCULEMEDI, ROTA_YUVALARI, sureBos, yerlesmemeNedeni as yerlesmeme, yetkinKisiYok,
@@ -799,21 +799,30 @@ function bekleyenAdimlar(
   return yeni;
 }
 
-// 4741: yayının çalışmadaki işlere katacağı ek adımlar. Yazılması bütün yazımı reddettirecek ya da yer alamayacak olan (kaynağı boş, kişi, pasif ya da
-// kapsam dışı, süresi boş, sahada çalışan, emri bekleyen, kilitli, dondurulmuş ya da bölünmüş) katılmaz; nedenini plan listesi söyler. Planda elle seçilmiş
-// kaynağı olan orada kalır.
-export async function yazilacakEkAdimlar(db: Db, k: Kullanici): Promise<YazilacakEkAdim[]> {
+// 4741, 4744: emirdeki açık ek adımlar (rework, tamir, ek), makinesi ve süresi yazılmışsa. Kokpit onları tezgâhın dolu saati olarak görür, yayın da
+// yazar. Planda elle seçilmiş kaynak emirdekinin önündedir. Kaynağı boş, kişi, pasif ya da kapsam dışı olan ve emri bekleyen gelmez: yazılması
+// bütün yazımı reddettirecek ya da yer alamayacaktır, nedenini plan listesi söyler. yazilir false: yayın yerine dokunmaz (sahada çalışan,
+// kilitli, dondurulmuş ya da bölünmüş).
+export async function acikEkAdimlar(db: Db, k: Kullanici): Promise<AcikEkAdim[]> {
   const b = await baglamKur(db, k, null);
   const canli = new Map((await s.yerlesimler(db, null)).map((y) => [y.isEmriId, y]));
   const anahtar = (i: Is) => `${i.emirNo}|${String(i.opNo)}`;
-  const isler = [...b.isler.values()].sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira);
+  const isler = [...b.isler.values()].filter(planlanacak).sort((x, y) => x.uretimEmriId - y.uretimEmriId || x.sira - y.sira);
+  const baglar = partiBaglariOf(b);
+  const onculIdleri = (i: Is) => [...icOnculler(b.isler, i).map((o) => o.is.id), ...(baglar.get(i.id) ?? [])];
   return isler.flatMap((i) => {
+    if ((i.tur ?? 'rota') === 'rota') return [];
     const yer = canli.get(i.id);
     const kaynak = yer?.elleKaynak ? yer.kaynak : i.kaynak;
     const v = kaynak === null ? undefined : b.kaynaklar.get(kaynakAnahtari(kaynak));
-    if ((i.tur ?? 'rota') === 'rota' || i.durum !== 'planli' || kaynak?.tur !== 'makine' || i.sureDk === null || v === undefined || !v.aktif || !izinliMi(b, v)
-      || b.bekleyenEmirler.has(i.uretimEmriId) || yer?.kilitli || yer?.dondurulmus || (yer?.parcalar?.length ?? 0) > 1) return [];
-    return [{ anahtar: anahtar(i), kaynak, sureDk: i.sureDk, ardillar: isler.filter((x) => icOnculler(b.isler, x).some((o) => o.is.id === i.id)).map(anahtar) }];
+    if (kaynak?.tur !== 'makine' || i.sureDk === null || v === undefined || !v.aktif || !izinliMi(b, v) || b.bekleyenEmirler.has(i.uretimEmriId)) return [];
+    const kilitli = yer !== undefined && (yer.kilitli || yer.dondurulmus || (yer.parcalar?.length ?? 0) > 1);
+    const onculler = new Set(onculIdleri(i));
+    return [{
+      anahtar: anahtar(i), baslik: `${i.ad} · ${i.emirNo} OP ${String(i.opNo)}`, kaynak, sureDk: i.sureDk, yazilir: i.durum === 'planli' && !kilitli,
+      onculler: isler.filter((x) => onculler.has(x.id)).map(anahtar), ardillar: isler.filter((x) => onculIdleri(x).includes(i.id)).map(anahtar),
+      yer: yer === undefined ? null : { baslangic: yer.baslangic.toISOString(), bitis: yer.bitis.toISOString(), kilitli },
+    }];
   });
 }
 

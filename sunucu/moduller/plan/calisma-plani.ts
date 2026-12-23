@@ -10,7 +10,7 @@ import { ekAdimlariKat, ekAdimMi, hedefsizCalismaIsi, yazilmayanUyarilari, yazil
 import { saklanmayanKayitDegeri } from './motor-ayari-kurallar.ts';
 import { calismaPlani, type CalismaPlani } from './plan-girdisi.ts';
 import { kilitKaldirmaDenetimi, PLANLAMA_ANAHTARI, planlamaGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
-import { yazilacakEkAdimlar, canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
+import { acikEkAdimlar, canliyaAl, canliyaAlOnizlemesi, motorNumaralariOku, onayaGonder, oncultenBekleyenler, plan as planOku, planlanacakIsler } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import type { YerlesimSatiri } from './sorgular.ts';
 
@@ -42,9 +42,10 @@ const adimAdetleri = (l: readonly { emirNo: string; opNo: number; adet: number; 
 const calisanAdimlar = (l: readonly { emirNo: string; opNo: number; durum: string; adimDurumu?: string }[]): Set<string> =>
   new Set(l.filter((i) => i.durum === 'basladi' && i.adimDurumu === 'calisiyor').map((i) => `${i.emirNo}|${i.opNo}`));
 // 4741: ek adımlar emirden okunur; bağlam okuması pahalı olduğundan yalnız ek adım varsa.
-const ekAdimlarla = async (db: Db, kullanici: Kullanici, acik: readonly { tur?: string }[], yazilacak: CalismaIsi[], baslangic: string, simdi: number): Promise<CalismaIsi[]> =>
+const ekAdimlarla = async (db: Db, kullanici: Kullanici, acik: readonly { tur?: string }[], yazilacak: CalismaIsi[], plan: Pick<CalismaPlani, 'baslangic' | 'ekAdimlar'>, simdi: number): Promise<CalismaIsi[]> =>
   (acik.some((i) => (i.tur ?? 'rota') !== 'rota')
-    ? ekAdimlariKat(yazilacak, (await yazilacakEkAdimlar(db, kullanici)).filter((e) => !yazilacak.some((i) => i.anahtar === e.anahtar)), (simdi - Date.parse(planAni(baslangic, 0))) / 3_600_000)
+    ? ekAdimlariKat(yazilacak, (await acikEkAdimlar(db, kullanici)).filter((e) => e.yazilir && !yazilacak.some((i) => i.anahtar === e.anahtar)),
+      (simdi - Date.parse(planAni(plan.baslangic, 0))) / 3_600_000, new Map(plan.ekAdimlar.map((e) => [e.anahtar, e.S])))
     : yazilacak);
 const tersKimlik = (p: CalismaPlani | null): Map<string, string> => new Map(Object.entries(p?.kimlik ?? {}).map(([k, a]) => [a, k]));
 // Canlıdaki parçalar: bölünmüş işte her parça, değilse satırın kendisi.
@@ -67,7 +68,7 @@ export async function canliFarki(db: Db, kullanici: Kullanici, simdi: number = D
   }
   const adetler = adimAdetleri(acik);
   const { yazilacak, yazilamaz, dokunulmaz } = calismaIsleri(plan.ops, plan.kimlik, new Set(anahtarlar.values()), elleBol, adetler);
-  const tumu = await ekAdimlarla(db, kullanici, acik, yazilacak, plan.baslangic, simdi);
+  const tumu = await ekAdimlarla(db, kullanici, acik, yazilacak, plan, simdi);
   const ters = tersKimlik(plan);
   // Planlamacının durdurup kalanını taşıdığı iş farktır: operatör durdurunca canlıya geçer (3414-7 a).
   const durdurulanlar = new Set(durdurulan.map((id) => plan.kimlik[id]));
@@ -137,7 +138,7 @@ export async function calismaTaslagi(db: Db, kullanici: Kullanici, g: CalismaTas
   uyarilar.push(...durdurmaBekleyenler(durdurulan, plan.kimlik, calisanAdimlar(acik)));
   if (yazilacak.length === 0) throw cakisma('Plana yazılacak iş yok: sunucuda iş emri ve makinesi olan, bitmemiş iş gerekir.');
   const ek = calismaEkMesaisi(plan.baslangic, plan.ekMesai);
-  const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, await ekAdimlarla(db, kullanici, acik, yazilacak, plan.baslangic, simdi), simdi, kilitler, new Set(elleBol.keys()), elleSira);
+  const { kuyruklar, sabitler } = calismaKuyruklari(plan.baslangic, await ekAdimlarla(db, kullanici, acik, yazilacak, plan, simdi), simdi, kilitler, new Set(elleBol.keys()), elleSira);
   const y = await calismaTaslagiYaz(db, kullanici, {
     ad: g.ad, kuyruklar, ...(g.planSurumu === undefined ? {} : { planSurumu: g.planSurumu }), ekMesai: ek.satirlar, sabitler,
   });

@@ -93,6 +93,10 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual(r.toSorted((x, y) => x.S - y.S).map((x) => x.anahtar), ['A|10', 'C|12', 'B|10', 'A|12', 'A|14', 'A|20']);
     assert.deepEqual(r.map((x) => ekAdimMi(x.k)), [false, false, false, true, true, true]);
     assert.equal(r.find((x) => x.anahtar === 'C|12')!.C, 4);
+    // 4744: Kokpit'in gösterdiği başlangıç geçer; plan eskiyse bile ek adım ardılının arkasına düşmez.
+    const y = (S: number) => ekAdimlariKat([is('A|20', 7)], [{ anahtar: 'A|12', kaynak: m, sureDk: 60, ardillar: ['A|20'] }], 3, new Map([['A|12', S]])).at(-1)!.S;
+    assert.equal(y(4), 4);
+    assert.ok(y(9) < 7);
   });
   test('4737: çalışan adım yazılmaz; canlıda da bölünmüşse payları yazılabilir', () => {
     const c = new Set(['A|10']);

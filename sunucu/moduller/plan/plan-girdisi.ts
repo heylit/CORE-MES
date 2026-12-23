@@ -110,6 +110,7 @@ function izle(baglam: object, izci: Izci): void {
     kaynakBirlestir: KaynakBirlestir;
     otoArizaUygula: (S: Record<string, unknown>, ...x: unknown[]) => boolean;
     otoBakimUygula: (S: Record<string, unknown>, ...x: unknown[]) => boolean;
+    ekAdimUygula: (S: Record<string, unknown>, ...x: unknown[]) => boolean;
   };
   const birlestir = g.kaynakBirlestir;
   g.kaynakBirlestir = (D0, kayit, kaynak, bugun) => {
@@ -142,6 +143,13 @@ function izle(baglam: object, izci: Izci): void {
     const once = jsonKopya(S.down);
     const oldu = bakim(S, ...x);
     if (oldu) { izci.artis += 1; izci.alanlar.add('ariza'); farkEkle(izci, once, jsonKopya(S.down), 'ariza'); }
+    return oldu;
+  };
+  // 4744: ek adımın saati her okumada yeniden kurulur; fark yalnız plan eskiyince (yeni ya da süresi, tezgâhı değişen adım) sayılır.
+  const ekAdim = g.ekAdimUygula;
+  g.ekAdimUygula = (S, ...x) => {
+    const oldu = ekAdim(S, ...x);
+    if (oldu) { izci.artis += 1; izci.alanlar.add('ekAdimlar'); }
     return oldu;
   };
 }
@@ -260,6 +268,8 @@ export interface CalismaPlani {
   ops: CalismaIslemi[] | null;
   // Ek vardiyalar (507 2 a): m tezgâh kimliği, gun planın ekseninde gün, vardiya kimliği; ikisi de metin.
   ekMesai: { m: string; gun: number; vardiya: string; personel?: string }[];
+  // Ek adımların (rework, tamir, ek) Kokpit'te gösterilen başlangıcı, planın ekseninde saat (4744).
+  ekAdimlar: { anahtar: string; S: number }[];
 }
 
 // Girdiler kopyalanır, çağıranın nesneleri değişmez. Çalışma yoksa null.

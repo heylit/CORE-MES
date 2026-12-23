@@ -55,11 +55,11 @@ export const planlamaSilGovdesi = z.object({ anahtar: planlamaAnahtari, beklenen
 // gelir; sayfa birleştirmez. Çalışma yoksa (hiç kaydedilmemiş ya da kayıt biçimi eski) null. Sürüm çalışma kaydınındır (yazmada beklenen
 // sürüm); kayıt yoksa null.
 // 1962 / 1963 a: birleşme başka sayfadaki değişikliği bulup planı eskittiyse (veri sürümü arttıysa) neyin değiştiği. Alan motor girdisinin
-// üst alanıdır; ariza makine durumundan kurulan arızadır, receteRotaKaydi Reçete ve Rota'nın ana kaydıdır. Farklar en çok 50 (yol, eski, yeni);
+// üst alanıdır; ariza makine durumundan kurulan arızadır, ekAdimlar emre sonradan eklenen adımlardır (rework, tamir, ek), receteRotaKaydi Reçete ve Rota'nın ana kaydıdır. Farklar en çok 50 (yol, eski, yeni);
 // kesik, sınırda kesildiyse true. Kişi ve zaman yoktur: birleşme yalnız farkı bilir, kimi değişiklik defteri verir (1975).
 export const KAYNAK_DEGISIKLIK_ALANLARI = [
   'tezgahlar', 'personel', 'vardiyalar', 'calismaGunleri', 'tatiller', 'urunler', 'malzemeler', 'siparisler', 'fasoncular', 'opAdet',
-  'devamsizlik', 'satinalma', 'ariza', 'receteRotaKaydi',
+  'devamsizlik', 'satinalma', 'ariza', 'ekAdimlar', 'receteRotaKaydi',
 ] as const;
 export const KAYNAK_FARKI_EN_COK = 50;
 export const kaynakDegisikligi = z.object({

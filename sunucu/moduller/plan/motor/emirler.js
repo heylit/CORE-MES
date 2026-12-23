@@ -26,7 +26,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   const S0 = clone(calisma);
   tmiTabanKur(S0.D, bugun);
   baslangicTazele(S0, Date.parse(istek.simdi));
-  Object.assign(S0, { locks: {}, olaylar: [], gercek: {}, rrSavedAt: -1 });
+  Object.assign(S0, { locks: {}, olaylar: [], gercek: {}, ekAdimlar: [], rrSavedAt: -1 });
   /* 3600: durdurulan (w) planlama ekranının varsayımıdır; terminalde süren iş sunucuda durmadı. İşaretin tamamı boşaltılır: kuyrukta olmayan
      çalışan adım yerinde ve kalan süresiyle sabit kalır, ardılı bitişinden sonraya dizilir (işaret kalsa çalışan kaydı silinir, adım şimdi
      bitmiş sayılır). Öteki durdurulanlarda işaretin etkisi zaten yoktur: kuyruktaki çalışan adımın kaydı motora gitmez, kalan adedi aşağıda
@@ -59,7 +59,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     const o = okunan.get(c.anahtar) || {};
     return { anahtar: c.anahtar, makineId: String(c.makineId), baslangic: c.baslangic, sayimAni: dakikaSonu(c.sayimAni), kalanVerimliDk: c.kalanVerimliDk, saglam: o.saglam, adet: o.adet };
   });
-  const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak ? kaynak.ek : null }, bugun);
+  const g = girdiKur(S0, k, { durum: Object.assign({}, durum, { calisanAdimlar: calisanlar }), ek: kaynak && kaynak.ek ? Object.assign({}, kaynak.ek, { ekAdimlar: null }) : null }, bugun); /* 4744: ek adım burada iştir (ekAdimlariEkle) */
   if (!g) return null;
   const st = g.st, D = g.S.D;
   const simdi = tmiSaat(D, istek.simdi);

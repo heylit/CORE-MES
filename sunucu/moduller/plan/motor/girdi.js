@@ -1060,6 +1060,14 @@ function stKur(S, ek = [], gevset = true) {
   const kapali = new Set([...eskiKapali.filter(k => k !== 'aparat' && k !== 'kalibrasyon'), ...ek]);
   for (const k of kapali) if (GEVSEK[k]) GEVSEK[k](st);
   kaynakKipiUygula(st, gevset ? kaynakKipleri(S, eskiKapali) : null);
+  /* 4744: ek adım bir iştir, arıza değil: arıza kısıtı kapalıyken de tezgâhı tutar ve ardılını bekletir. */
+  for (const e of S.ekAdimlar || []) {
+    st.down.push({ id: 'ek-' + e.anahtar, m: e.m, from: e.from, to: e.to, neden: 'ek adım' });
+    for (const id of e.ardil || []) {
+      const b = st.adimBekle && st.adimBekle[id];
+      if (!(st.gercek[id] && st.gercek[id].S != null) && !(b && +b.kadar >= e.to)) beklemeKoy(st, id, e.to);
+    }
+  }
   /* Soru 159 b: vardiyası olan ayarcı yoksa ayarcı sınırı uygulanmaz (yoksa ayarlı hiçbir adım yerleşmez); motor bunu uyarıyla söyler */
   if (!kapali.has('ayarci') && ayarciYok(D)) { GEVSEK.ayarci(st); st.ayarciYok = true; }
   eskiKisiYerleri(st);
@@ -1130,6 +1138,7 @@ function durumKaydir(x, yeni) {
   for (const s of x.D.siparisler || []) kaydirAlan(s, ['termin', 'serbest'], h);
   for (const s of x.D.satinalma || []) kaydirSayi(s, 'gelis', h);
   if (Array.isArray(x.down)) { for (const d of x.down) kaydirAlan(d, ['from', 'to'], h); x.down = x.down.filter(d => !(typeof d.to === 'number' && d.to <= 0)); }
+  if (Array.isArray(x.ekAdimlar)) for (const e of x.ekAdimlar) kaydirAlan(e, ['from', 'to'], h);
   if (Array.isArray(x.ekMesai)) { for (const e of x.ekMesai) kaydirSayi(e, 'gun', g); x.ekMesai = x.ekMesai.filter(e => !(typeof e.gun === 'number' && e.gun < -1)); }
   for (const l of Object.values(x.locks || {})) kaydirSayi(l, 'S', h);
   for (const e of Object.values((x.w && x.w.adimEk) || {})) kaydirSayi(e, 'bitis0', h);
@@ -1230,6 +1239,43 @@ function otoBakimUygula(S, bakimlar, now, durus) {
   S.down = down.sort((a, b) => a.from - b.from); S.bakimOto = oto;
   return true;
 }
+/* 4744: emre sonradan eklenen adım (rework, tamir, ek; kaynak okumasının ek.ekAdimlar'ı) ürünün rotasında yoktur, motor onu iş olarak bilmez. Yeri
+   S.ekAdimlar'da durur: tezgâhı kapatır, onu bekleyen iş bitişinden önce başlamaz (stKur). Yeri her okumada yeniden kurulur: sahada çalışan
+   başladığı yerde ve sunucunun kalanıyla; canlıda kilitli ya da başlangıcı ileride olan canlıdaki yerinde; öteki, öncülünün planlanan bitişinden ve
+   tezgâhta süren işten sonraki ilk açık saatte. Saatin yürümesi planı eskitmez; yeni eklenen ya da tezgâhı, süresi değişen adım eskitir.
+   ekler null ya da dizi değilse okunmamıştır, dokunulmaz. cx: S.ekAdimlar'sız derleme. Dönen: plan eskidi mi. */
+const ekAdimKimligi = e => [e.anahtar, e.m, e.sureDk].join('|');
+/** @param {any} S @param {any[]} ekler @param {any[] | null} calisanlar @param {Record<string, string>} opOf @param {Derleme} cx @param {number} now @param {any[]} eski */
+function ekAdimUygula(S, ekler, calisanlar, opOf, cx, now, eski) {
+  const satirlar = [], P = (S.plan && S.plan.ops) || {};
+  const calisan = new Map((Array.isArray(calisanlar) ? calisanlar : []).map(c => [c.anahtar, c]));
+  const suren = m => Math.max(now, ...Object.entries(S.gercek || {}).filter(([, a]) => a && String(a.m) === m && a.S != null && a.C == null).map(([id]) => (P[id] ? +P[id].C : now)));
+  const bitisi = a => { const e = satirlar.find(x => x.anahtar === a), r = P[opOf[a]]; return e ? e.to : r && isFinite(+r.C) ? +r.C : now; };
+  const koy = (e, from, to) => { if (isFinite(from) && isFinite(to) && to > from) satirlar.push({ anahtar: e.anahtar, m: e.m, sureDk: e.sureDk, from, to, baslik: e.baslik, ardil: (e.ardillar || []).map(a => opOf[a]).filter(Boolean) }); };
+  const sabit = e => {
+    const c = calisan.get(e.anahtar), M = cx.M[e.m];
+    if (c) { const S0 = tmiSaat(S.D, c.baslangic); return { from: S0 == null ? now : Math.min(S0, now), to: adv(M.sw, now, Math.max(1, +c.kalanVerimliDk || 0) / 60) }; }
+    if (!e.yer) return null;
+    const from = tmiSaat(S.D, e.yer.baslangic), to = tmiSaat(S.D, e.yer.bitis);
+    return from != null && to != null && to > now && (e.yer.kilitli || from >= now) ? { from, to } : null;
+  };
+  const gecerli = ekler.filter(e => e && cx.M[e.m]), sabitler = new Map(gecerli.map(e => [e, sabit(e)]));
+  for (const [e, y] of sabitler) if (y) koy(e, y.from, y.to);
+  for (const e of gecerli) {
+    if (sabitler.get(e)) continue;
+    const W = cx.M[e.m].sw; let t = Math.max(suren(e.m), ...(e.onculler || []).map(bitisi));
+    for (let i = 0; i <= satirlar.length; i++) {
+      const w = W.find(x => x[1] > t + 1e-9); if (!w) break;
+      t = Math.max(t, w[0]);
+      const C = adv(W, t, e.sureDk / 60), engel = satirlar.find(x => x.m === e.m && x.from < C - 1e-9 && x.to > t + 1e-9);
+      if (!engel) { koy(e, t, C); break; }
+      t = engel.to;
+    }
+  }
+  S.ekAdimlar = satirlar.sort((a, b) => a.from - b.from);
+  const bilinen = new Set((Array.isArray(eski) ? eski : []).map(ekAdimKimligi));
+  return satirlar.some(e => !bilinen.has(ekAdimKimligi(e)));
+}
 /* Çalışmanın açılışı, çerçevenin sırasıyla: kayıttan yükleme (zz31 yukle), kayıt çalışmadan sonra değiştiyse yeniden çeviri (zz27 rrCek,
    ilk çizimde), eski kayıtta 1650 kararlarının taşınması (zz-karar-1650, çizimden sonra), kaynak okuması (zz31 kaynakUygula) ve başlamış adımlar (zz31 calisanUygula);
    st sayfanın stOf'uyla aynı yoldan (durum.js stTamKur). calisma: ortak çalışma kaydı (S), kayit: Reçete ve Rota
@@ -1257,6 +1303,10 @@ function girdiKur(calisma, kayit, kaynak, bugun) {
       const cx = compile(stBitenle());
       /* çerçevede tmiCalisanlar sunucunun emirleriyle sarılıdır (zz40 sunucuyla); burada aynı kayıt doğrudan verilir */
       const y = tmiCalisanlar(kn.durum, sunucuKaydi(k, kn.durum, S.D, bugun), S.D, cx.st.now); if (y) calisanBirlestir(S, y, cx);
+    }
+    if (kn.ek && Array.isArray(kn.ek.ekAdimlar)) {
+      const eski = S.ekAdimlar; S.ekAdimlar = [];
+      if (kn.ek.ekAdimlar.length && ekAdimUygula(S, kn.ek.ekAdimlar, kn.durum.calisanAdimlar, tmiIslemler(sunucuKaydi(k, kn.durum, S.D, bugun), S.D), compile(stBitenle()), tmiSaat(S.D, Date.now()), eski)) S.dataVer = (+S.dataVer || 0) + 1;
     }
   }
   return { S, st: stBitenle() };
