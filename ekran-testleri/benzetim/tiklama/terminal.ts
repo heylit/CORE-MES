@@ -57,6 +57,11 @@ export class Terminal {
     };
   }
 
+  // Sayacın yanındaki "/ 7 adet": hatalı ayrılınca iner.
+  async hedef(): Promise<number> {
+    return sayiBul(await (await bekleGorunsun('Hedef', this.sayfa.getByText(/^\/ [\d.]+ adet$/))).innerText(), /([\d.]+)/, 'Hedef');
+  }
+
   async op(): Promise<number> {
     return sayiBul(await (await bekleGorunsun('Operasyon', this.sayfa.getByText(/^Op \d+ · /))).innerText(), /Op (\d+)/, 'Operasyon');
   }
@@ -178,8 +183,12 @@ export class Terminal {
     await tikla('İşler', dugme(this.sayfa, /^İşler/));
     const p = await bekleGorunsun('İşler listesi', this.sayfa.getByRole('dialog'));
     await tikla(`Op ${String(op)} satırı`, p.locator('tbody tr').filter({ hasText: satir }).filter({ hasText: `Op ${String(op)} ` }));
-    if (await this.sayfa.getByText(/zaten ekranda/).filter({ visible: true }).count() > 0) { await pencereleriKapat(this.sayfa); return; }
-    await tikla('Bu işe geç', dugme(this.sayfa, /Bu işe geç/));
+    // Satır seçilince ya düğme açılır ya da iş zaten ekrandadır; ikisi de çizimden sonra görünür.
+    const gec = await bekleGorunsun('Bu işe geç', dugme(this.sayfa, /Bu işe geç/));
+    const zatenEkranda = this.sayfa.getByText(/zaten ekranda/).filter({ visible: true });
+    for (let n = 0; n < 25 && await zatenEkranda.count() === 0 && !await gec.isEnabled(); n += 1) await this.sayfa.waitForTimeout(100);
+    if (await zatenEkranda.count() > 0) { await pencereleriKapat(this.sayfa); return; }
+    await tikla('Bu işe geç', gec);
     await varsaTikla(dugme(this.sayfa, 'Devam etsin, geç'));
     await pencereleriKapat(this.sayfa);
     const son = Date.now() + BULMA_SURESI;

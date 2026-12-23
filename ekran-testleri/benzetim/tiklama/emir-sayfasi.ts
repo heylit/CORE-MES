@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, sec, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
+import type { Locator, Page } from '@playwright/test';
+import { BULMA_SURESI, EskimisSenaryo, bekleGorunsun, dugme, sayfaAc, sec, tikla, varsaTikla, yaz, yazmayiBekle } from './ekran.ts';
 import { alan } from '../senaryolar/uretim.ts';
 
 const kacis = (m: string): string => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -51,23 +51,36 @@ export class EmirSayfasi {
     await this.emirMenusu(/^Adım ekle/);
     await sec('Tür', s.getByLabel('Tür', { exact: true }), { label: 'Ek adım' });
     await sec('Yeri', s.getByLabel('Yeri', { exact: true }), String(sonraOp));
-    const op = await bekleGorunsun('Operasyon', s.getByLabel('Operasyon', { exact: true }));
-    const deger = await op.locator('option').filter({ hasText: new RegExp(`^${tipKodu}\\b`) }).first().getAttribute('value');
-    if (deger === null) throw new EskimisSenaryo(`Operasyon listesinde ${tipKodu} yok`);
-    await sec('Operasyon', op, deger);
+    await this.koduSec('Operasyon', s.getByLabel('Operasyon', { exact: true }), tipKodu);
     await yaz('Hazırlık dk', s.getByLabel('Hazırlık dk', { exact: true }), '10');
     await yaz('Birim dk', s.getByLabel('Birim dk', { exact: true }), '2');
     await yazmayiBekle('Ek operasyonu ekle', s, /\/ek-adim$/, () => tikla('Ek operasyonu ekle', dugme(s, 'Ek operasyonu ekle')));
   }
 
+  private async koduSec(ne: string, l: Locator, kod: string): Promise<void> {
+    await bekleGorunsun(ne, l);
+    const deger = await l.locator('option').filter({ hasText: new RegExp(`^${kacis(kod)}(\\s|$)`) }).first().getAttribute('value', { timeout: BULMA_SURESI }).catch(() => null);
+    if (deger === null) throw new EskimisSenaryo(`"${ne}" listesinde ${kod} yok`);
+    await sec(ne, l, deger);
+  }
+
   async makineSec(opNo: number, makineKod: string): Promise<void> {
     await tikla(`OP ${String(opNo)} düzenle`, this.sayfa.getByRole('button', { name: new RegExp(`^OP ${String(opNo)} .*düzenle$`) }));
     const p = await bekleGorunsun('Adım penceresi', this.sayfa.getByRole('dialog'));
-    const makine = await bekleGorunsun('Ana makine', p.getByLabel('Ana makine'));
-    const deger = await makine.locator('option').filter({ hasText: new RegExp(`^${kacis(makineKod)}\\b`) }).first().getAttribute('value');
-    if (deger === null) throw new EskimisSenaryo(`Ana makine listesinde ${makineKod} yok`);
-    await sec('Ana makine', makine, deger);
+    await this.koduSec('Ana makine', p.getByLabel('Ana makine'), makineKod);
     await yazmayiBekle('Kaydet', this.sayfa, /\/adim-kaynagi$/, () => tikla('Kaydet', dugme(p, 'Kaydet')));
+  }
+
+  // Rework kararı adımı boş açar; planlama operasyonu, makineyi ve süreyi yazar.
+  async reworkAdiminiDoldur(tipKodu: string, makineKod: string): Promise<void> {
+    await tikla('Rework adımını doldur', dugme(this.sayfa, 'Rework adımını doldur'));
+    const p = await bekleGorunsun('Rework adımı penceresi', this.sayfa.getByRole('dialog', { name: /rework adımı$/ }));
+    await yaz('Adımın adı *', p.getByLabel('Adımın adı *'), 'Çapak temizleme');
+    await this.koduSec('Operasyon *', p.getByLabel('Operasyon *'), tipKodu);
+    await this.koduSec('Makine', p.getByLabel('Makine', { exact: true }), makineKod);
+    await yaz('Hazırlık dk', p.getByLabel('Hazırlık dk'), '10');
+    await yaz('Birim dk', p.getByLabel('Birim dk'), '2');
+    await yazmayiBekle('Adımı kaydet, plana gönder', this.sayfa, /\/(adimli-)?(uretim-)?emirler[^/]*\/.+/, () => tikla('Adımı kaydet, plana gönder', dugme(p, 'Adımı kaydet, plana gönder')));
   }
 
   async planaAl(): Promise<void> {
