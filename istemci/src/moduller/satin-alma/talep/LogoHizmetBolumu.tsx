@@ -5,7 +5,7 @@ import { Dugme, Rozet } from '../../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi } from '../../../ortak/veri/api.ts';
 
 // 4540 (3): hizmet kalemi aranırken Logo'daki alınan hizmet kartları da gösterilir; yalnız okur. CORE'da aynı kodlu hizmet kartı varsa
-// o seçilir; yoksa kalem Logo adıyla yazılır ve kart bekler (hizmet kartı Logo'dan CORE'a alınmaz; "Kart iste" yeni kartı Logo adı ve koduyla dolu açar).
+// o seçilir; yoksa kalem Logo adıyla yazılır ve kart bekler (hizmet kartı Logo'dan CORE'a alınmaz; "Yeni kart aç" yeni kartı Logo adı ve koduyla dolu açar).
 export type LogoHizmetKarti = LogoHizmetAramaCevabi['kartlar'][number];
 export const LOGO_HIZMET_ARAMA_EN_AZ = 3;
 const BEKLEME_MS = 800;
@@ -66,7 +66,7 @@ export function LogoHizmetBolumu({ metin, coredakiniSec, adiylaYaz, kartIsteYolu
                 ) : (
                   <>
                     <Dugme aria-label={`${k.kod} adıyla yaz`} onClick={() => adiylaYaz(k.ad ?? k.kod)}>Adıyla yaz</Dugme>
-                    <a className="sa-talep-bag" href={kartIsteYolu(k)} target="_blank" rel="noopener">Kart iste</a>
+                    <a className="sa-talep-bag" href={kartIsteYolu(k)} target="_blank" rel="noopener">Yeni kart aç</a>
                   </>
                 )}
               </span>
