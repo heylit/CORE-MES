@@ -159,3 +159,10 @@ MKK-1..MKK-15'in testleri `katalog-onay-baglama.test.ts`, `katalog-kartlari.test
 
 ## MLZ-EP-1 (4686) kart onayı mailleri, `onay-bildirimi.test.ts`
 - Onay isteği, onay ve ret maili stok kodunu, adı, kaliteyi ve ölçüyü taşır (ilk kayıtta doğrudan onaya giden kartta da); teknik not gitmez.
+
+## Kullanılan kartın stok birimi ve talepte dört göz (4946), `birim-kilidi.test.ts`
+- Birim değişmez: `stok hareketi olan kart: ...`, `değişiklik talebi açılamaz; ...`, `kart kullanılmadan açılmış talep: ...`, `hiçbir modülün saymadığı kayıt ...` (ret); `kullanılmamış kartın birimi değişir; ...`, `birimi boş kullanılan kart ...` (izin)
+- Bağlar okunamazsa ret, yarış: `bağlar okunamazsa ...`, `yarış: ...` (2)
+- Yeni bağ: `kartı tutan her tablo adlıdır: ...` adı ya da muafiyeti yazılmamış yeni tabloda kırılır
+- Dört göz: `dört göz açıkken kendi değişiklik talebi onaylanamaz, ...` (ret ve izin)
+- Ekran: `istemci/src/moduller/malzemeler/yeni/sayfa/birim-kilidi.test.tsx`

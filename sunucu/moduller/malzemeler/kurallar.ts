@@ -1020,7 +1020,7 @@ export function kartKullanimAyrintisiKur(g: {
   return { kullanim, diger: { adet, moduller } };
 }
 
-export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
+const kullanimMetni = (a: KartKullanimAyrintisi): string => {
   const parcalar = a.kullanim.map((k) => {
     if (k.yetkisiz) return `${String(k.adet)} ${k.tur} (yetkiniz dışında)`;
     if (k.ornekler.length === 0) return `${String(k.adet)} ${k.tur}`;
@@ -1031,7 +1031,73 @@ export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
     const nerede = a.diger.moduller.length > 0 ? ` (${a.diger.moduller.join(', ')})` : '';
     parcalar.push(a.diger.adet === null ? `diğer kayıtlar${nerede}` : `${String(a.diger.adet)} diğer kayıt${nerede}`);
   }
-  return `Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: ${parcalar.join(', ')}. Silinemez, pasife alın.`;
+  return parcalar.join(', ');
+};
+
+export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
+  return `Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: ${kullanimMetni(a)}. Silinemez, pasife alın.`;
+}
+
+/* ---- 4946: kullanılan kartın stok birimi değişmez ----
+   Miktarlar birimsiz sayıdır ve yanlarına kartın bugünkü birimi yazılır: birim değişince eski bütün miktarların anlamı değişirdi. */
+
+// Kartı tutan ama miktar taşımayan tablolar. Burada olmayan her bağ kilitler: yeni bağlanan tablo kendiliğinden sayılır.
+export const BIRIM_KILITLEMEYEN_TABLOLAR: readonly string[] = [
+  'degisiklik_yonetimi_emir', 'degisiklik_yonetimi_emir_kalemi', 'degisiklik_yonetimi_konfigurasyon', 'degisiklik_yonetimi_talep_kalemi',
+  'geometri_kalibrasyon_disarida', 'kalite_merkezi_numune_plani', 'kalite_merkezi_resim',
+  'malzeme_alternatif_kosulu', 'malzeme_esdeger_bagi', 'malzeme_katalog_karti', 'malzeme_secili_alternatif',
+  'proses_nc_aparati', 'proses_nc_takimi', 'proses_pfmea', 'recete_rota_statu_karti', 'rota_kopya_istegi',
+  'satin_alma_ihtiyac_izi', 'satin_alma_tedarik_termini', 'toplantilar_ilgili', 'uretim_emirleri_ders',
+];
+
+// Modül okuyucusunun numarasıyla adlandırdığı tablolar; okuyucu cevap verdiyse "diğer kayıtlar"da ikinci kez yazılmaz.
+const OKUYUCU_TABLOLARI: Readonly<Record<string, readonly string[]>> = {
+  'Stok': ['stok_hareketi'],
+  'Üretim emirleri': ['uretim_emri', 'uretim_emirleri_is_emri', 'uretim_emirleri_is_emri_bileseni'],
+  'Reçete-rota': ['recete_rota_adim_bagi', 'recete_rota_giren_statusu'],
+  'Rota': ['rota_tanimi', 'rota_revizyonu', 'rota_op_numarasi', 'rota_patlatma', 'rota_bileseni'],
+  'Satın alma': ['satin_alma_talep_kalemi', 'satin_alma_siparis_kart_kopyasi'],
+  'Siparişler': ['siparisler_siparis_satiri', 'siparisler_teklif_satiri'],
+};
+
+// Kaydın değiştirdiği stok birimi: karta yazılan ya da bu kayıtla açılan (içeriği değişen) talebin önerdiği. Birimi boş kart birimini
+// alabilir: çevrilecek eski birim yoktur. İçeriği değişmeyen bekleyen talep yeniden denetlenmez; onayda karta yazılırken denetlenir.
+export function stokBirimiDegisimi(kayitli: Nesne, yeni: Nesne): { eski: string; yeni: string | null } | null {
+  const eski = kartBirimi(kayitli);
+  if (eski === null) return null;
+  const yazilan = kartBirimi(yeni);
+  if (yazilan !== eski) return { eski, yeni: yazilan };
+  const [t, eskiTalep] = [yeni['talep'], kayitli['talep']];
+  if (!nesneMi(t) || !nesneMi(t['yeni']) || (nesneMi(eskiTalep) && talepGovdesi(eskiTalep) === talepGovdesi(t))) return null;
+  const onerilen = kartBirimi(t['yeni']);
+  return onerilen === eski ? null : { eski, yeni: onerilen };
+}
+
+export function birimKilidiAyrintisi(g: {
+  okumalar: readonly KartKullanimOkumasi[];
+  bagli: readonly { tablo: string; sayi: number; enAz: boolean }[];
+  yerAdi: (tablo: string) => string;
+  islemler: readonly string[];
+}): KartKullanimAyrintisi {
+  const { kullanim } = kartKullanimAyrintisiKur({ okumalar: g.okumalar, izler: [], islemler: g.islemler });
+  const adli = new Set(g.okumalar.filter((o) => o.okuma !== null && o.okuma.kullanim.some((k) => k.adet > 0)).flatMap((o) => OKUYUCU_TABLOLARI[o.modul] ?? []));
+  const kalan = g.bagli.filter((b) => !adli.has(b.tablo));
+  if (kalan.length === 0) return { kullanim, diger: null };
+  return {
+    kullanim,
+    diger: { adet: kalan.some((b) => b.enAz) ? null : kalan.reduce((t, b) => t + b.sayi, 0), moduller: [...new Set(kalan.map((b) => g.yerAdi(b.tablo)))] },
+  };
+}
+
+export const birimKilidiIletisi = (stokKodu: string, d: { eski: string; yeni: string | null }, a: KartKullanimAyrintisi): string =>
+  `${stokKodu} kartının stok birimi "${d.eski}" yerine ${d.yeni === null ? 'boş' : `"${d.yeni}"`} yapılamaz; kart kullanılıyor: ${kullanimMetni(a)}. `
+  + 'Miktarlar çevrilmez, yalnız yanlarındaki birim değişirdi. Doğru birimle yeni kart açın, eldeki stoğu yeni karta geçirin, bu kartı pasife alın.';
+
+// Dört göz açıkken değişiklik talebini gönderen kişi onu onaylayamaz (MKK-4'ün talep karşılığı); geri çekmek ve reddetmek serbesttir.
+export function talepDortGozEngeli(g: { kayitli: Nesne; talepOnaylandi: boolean; kisiId: number; dortGozAcik: boolean; onayAkisiAcik: boolean }): string | null {
+  const talep = g.kayitli['talep'];
+  if (!g.talepOnaylandi || !g.dortGozAcik || !g.onayAkisiAcik || !nesneMi(talep) || talep['by'] !== g.kisiId) return null;
+  return 'Kendi gönderdiğin değişiklik talebini onaylayamazsın.';
 }
 
 // MKK-7: sürüm, okunan sürümle aynı olmalı; değilse başkası yazmıştır.
