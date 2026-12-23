@@ -204,16 +204,19 @@ export function emirIlerler(durum: EmirDurumu, kararlarTamam: boolean, faiTamam:
   return d;
 }
 
+export interface KosulSonucu { durum: KosulHali; ayrinti: string | null }
 export interface KapanisGirdisi {
   kaynakBagli: boolean;
   bekleyenKarar: number;
   bekleyenFai: number;
   // Uygulandı demeyen ECN bölümü sayısı; ECN kaydı olmayan (3832 öncesi ya da yayınlanmamış) emirde null.
   bekleyenEcn: number | null;
+  // Seri ve üretim kanıtı (DY-31, DY-32) kapanis-kurallari.ts'ten.
+  uyumsuzSeri: KosulSonucu;
+  yeniRevizyonlaUretim: KosulSonucu;
 }
 
-// DY-15: kapanış koşulları. Bağlı olmayan kaynak 'bilinmiyor' döner ve kapanışı durdurmaz (Aşama 1, S0 varsayım 5); 'eksik' durdurur.
-// Uyumsuz seri ve yeni revizyonla üretim kanıtı markalama, rota ve üretim emirleri bağlanınca gelir.
+// DY-15: kapanış koşulları. 'eksik' de 'bilinmiyor' da kapanışı durdurur (K16 a); nedeni ayrıntıda yazar.
 export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; durum: KosulHali; ayrinti: string | null }[] {
   const kararDurumu: KosulHali = g.bekleyenKarar > 0 ? 'eksik' : g.kaynakBagli ? 'tamam' : 'bilinmiyor';
   return [
@@ -224,8 +227,8 @@ export function kapanisKosullari(g: KapanisGirdisi): { kosul: KapanisKosulu; dur
       durum: g.bekleyenEcn === null ? 'bilinmiyor' : g.bekleyenEcn > 0 ? 'eksik' : 'tamam',
       ayrinti: g.bekleyenEcn === null ? 'ECN kaydı yok.' : g.bekleyenEcn > 0 ? `${g.bekleyenEcn} bölüm uygulamayı teyit etmedi.` : null,
     },
-    { kosul: 'uyumsuz_seri', durum: 'bilinmiyor', ayrinti: 'Seri kaydı bağlı değil.' },
-    { kosul: 'yeni_revizyonla_uretim', durum: 'bilinmiyor', ayrinti: 'Rota ve üretim kaydı bağlı değil.' },
+    { kosul: 'uyumsuz_seri', ...g.uyumsuzSeri },
+    { kosul: 'yeni_revizyonla_uretim', ...g.yeniRevizyonlaUretim },
   ];
 }
 

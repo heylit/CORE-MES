@@ -326,7 +326,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     // Etki kaynağı bağlı (1644); bu parçanın açık emri ve stoğu yok: karar yok, kararlar koşulu tamam, ilk parça şartları bekler.
     assert.equal(x.durum, 'uygulamada');
     assert.deepEqual(x.gecerlilik?.tur === 'seri' ? [x.gecerlilik.sonUrun.malzemeId, x.gecerlilik.ilkSeri] : null, [mil, 120]);
-    assert.deepEqual(x.fai.map((f) => [f.kalemId, f.tur, f.durum, f.kanitVar]), [[k1.id, 'tam', 'bekliyor', null], [k2.id, 'kismi', 'bekliyor', null]]);
+    assert.deepEqual(x.fai.map((f) => [f.kalemId, f.tur, f.durum, f.kanitVar]), [[k1.id, 'tam', 'bekliyor', false], [k2.id, 'kismi', 'bekliyor', false]]);
     assert.equal(x.kararlar.length, 0);
     assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'kararlar')?.durum, 'tamam');
     assert.equal(x.kapanisKosullari.find((k) => k.kosul === 'fai')?.durum, 'eksik');
@@ -340,8 +340,10 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/fai-onayla`, { faiId: f2.id, surum: x.surum });
     assert.equal(x.durum, 'dogrulama');
     assert.equal(x.fai[1]?.onaylayan?.kisiId, onaylayanId);
-    // K16 a: bağlı olmayan koşul (bilinmiyor) kapanışı engeller; emir doğrulamada kalır, imza atılmaz.
-    assert.ok(x.kapanisKosullari.some((k) => k.durum === 'bilinmiyor'));
+    // K16 a: kanıtı olmayan koşul kapanışı engeller; emir doğrulamada kalır, imza atılmaz.
+    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'uyumsuz_seri'), { kosul: 'uyumsuz_seri', durum: 'tamam', ayrinti: null });
+    assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'yeni_revizyonla_uretim'),
+      { kosul: 'yeni_revizyonla_uretim', durum: 'eksik', ayrinti: '120 ve sonrası seri yeni revizyonla henüz markalanmadı.' });
     await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { aciklama: 'Doğrulandı', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
     x = await tamam(onaylayan, 'GET', `${K}/emirler/${e.id}`);
     assert.equal(x.durum, 'dogrulama');
@@ -351,7 +353,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       'emir_acildi', 'taslak_acildi', 'kalem_kaydedildi', 'kalem_kaydedildi', 'kalem_kaydedildi', 'yayina_gonderildi', 'geri_gonderildi',
       'yayina_gonderildi', 'yayinlandi', 'fai_onaylandi', 'fai_onaylandi', 'fai_tamam',
     ]);
-    // Kapanmış ECO bugün API ile üretilemez; listeler ve raporlar için bağlama sonrasındaki hâl doğrudan yazılır.
+    // Kapanış akışı 4944 testinde; burada listeler ve raporlar için kapanmış hâl doğrudan yazılır.
     await vt().sorgu(`UPDATE degisiklik_yonetimi_emir SET durum = 'kapandi', kapanis = current_date, surum = surum + 1 WHERE id = $1`, [e.id]);
     const olaylar = await tamam<OlayListeCevabi>(acan, 'GET', `${K}/olaylar?ilgili=rota`);
     assert.ok(olaylar.satirlar.some((o) => o.kayitNo === x.no && o.tur === 'revizyon_yayinlandi' && o.alanlar.yeniParcaNo === 'YENI-PARCA-1'));
@@ -393,7 +395,7 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(x.ecn?.teyitler.map((t) => [t.bolum, t.hal, t.okuyan, t.uygulayan]), [['kalite', 'bekliyor', null, null], ['takimhane', 'bekliyor', null, null]]);
     assert.deepEqual(x.kapanisKosullari.find((k) => k.kosul === 'ecn'), { kosul: 'ecn', durum: 'eksik', ayrinti: '2 bölüm uygulamayı teyit etmedi.' });
     assert.match(x.gecmis.find((g) => g.olay === 'yayinlandi')?.ozet ?? '', /ECN-\d+: Kalite, Takımhane$/);
-    // DY-29: yönetici aşması yalnız kalan tek engel ECN iken; bugün bağlı olmayan koşullar da açık, aşılmaz. Gerekçesiz aşma isteği 400.
+    // DY-29: yönetici aşması yalnız kalan tek engel ECN iken; burada üretim kanıtı da yok, aşılmaz. Gerekçesiz aşma isteği 400.
     assert.deepEqual([x.durum, (await tamam<EmirCevabi>(acan, 'GET', `${K}/emirler/${x.id}`)).ecnAsilabilir], ['dogrulama', false]);
     await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, surum: x.surum }, 400, /gerekçe/);
     await kod(acan, `${K}/emirler/${x.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum }, 409, new RegExp(KAPANIS_ENGELI.slice(0, 30)));
@@ -1238,6 +1240,200 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
       markalamaCozucusuKaydet(onceki);
     }
   });
+  // 4944: kapanışın iki koşulu gerçek üretim emri ve seri kaydından; markalama kablolamayla bağlıdır (araclar/kablolama-yukle).
+  async function kapanisParcasi(no: number): Promise<{ parca: number; rota: (harf: string) => Promise<number>; emir: (g: EmirGirdisi) => Promise<{ id: number; no: string }>; seri: (emirId: number, sira: number) => Promise<number> }> {
+    const { sahip } = ortam!;
+    const kimlik = `dyx-${no}`;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('DYX-', 0) ON CONFLICT (onek) DO NOTHING");
+    const parca = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($3, 'mamul', 'DYX-', $4, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: kimlik, com: { ad: 'Deneme kapanış' } }), acanId, kimlik, no]))!.no;
+    const tanim = (await sahip.tek<{ id: number }>(
+      "INSERT INTO markalama_tanimi (malzeme_id, op_no, seri_sablonu, degistiren_kisi_id) VALUES ($1, 10, 'ORN-{SEQ:4}', $2) RETURNING id", [parca, acanId]))!.id;
+    const tip = (await sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1'))!.id;
+    return {
+      parca,
+      rota: async (harf) => (await sahip.tek<{ id: number }>(
+        `INSERT INTO rota_revizyonu (id, malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
+         OVERRIDING SYSTEM VALUE SELECT max(id) + 1, $1, 'mamul', $2, 'iptal', $3, $3, now() FROM rota_revizyonu RETURNING id`, [parca, harf, acanId]))!.id,
+      emir: async (g) => {
+        const e = (await sahip.tek<{ id: number; no: string }>(
+          `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id) VALUES ('P-DYX', 'Deneme', 4, $1, $2, $3)
+           RETURNING id, emir_no AS no`, [acanId, parca, g.rota]))!;
+        await sahip.sorgu(
+          `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, durum, baslama, bitis, saglam_adet)
+           VALUES ($1, 1, 10, $2, 'Deneme', 'tamam', now(), now(), $3)`, [e.id, tip, g.saglam ?? 4]);
+        if (g.bitti !== false) await sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [e.id]);
+        return e;
+      },
+      seri: async (emirId, sira) => (await sahip.tek<{ id: number }>(
+        `INSERT INTO markalama_birimi (seri_no, tanim_id, malzeme_id, uretim_emri_id, sira, durum, kisi_id) VALUES ($1, $2, $3, $4, $5, 'saglam', $6) RETURNING id`,
+        [`ORN-${no}-${sira}`, tanim, parca, emirId, sira, acanId]))!.id,
+    };
+  }
+  interface EmirGirdisi { rota: number | null; saglam?: number; bitti?: boolean }
+  const kosul = (x: EmirCevabi, ad: string) => { const k = x.kapanisKosullari.find((y) => y.kosul === ad); return [k?.durum, k?.ayrinti]; };
+  const ecnUygula = async (x: EmirCevabi): Promise<EmirCevabi> => {
+    let y = x;
+    for (const t of x.ecn?.teyitler ?? []) {
+      for (const adim of ['okudum', 'uyguladim']) y = await tamam(tekIslemli.get(`degisiklik-yonetimi.ecn-teyit-${t.bolum}` as Islem) ?? '', 'POST', `${K}/emirler/${x.id}/ecn-teyit`, { bolum: t.bolum, adim });
+    }
+    return y;
+  };
+
+  test('4944: bütün kararlar ve teyitler tamamken yeni revizyonla biten iş olunca ECO kapanır; eski revizyonlu seri kapanışı tutar', async () => {
+    const p = await kapanisParcasi(1);
+    const [a, b] = [await p.rota('A'), await p.rota('B')];
+    const once = await p.emir({ rota: a });
+    await p.seri(once.id, 1);
+    const e = await yayinaHazir(await emreKadar('P1', [p.parca]), { yeniRotaRevizyonuId: b });
+    assert.deepEqual([kosul(e, 'uyumsuz_seri'), kosul(e, 'yeni_revizyonla_uretim')], [['bilinmiyor', 'Yayından sonra hesaplanır.'], ['bilinmiyor', 'Yayından sonra hesaplanır.']]);
+    let x = await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: e.surum });
+    x = await ecnUygula(x);
+    // Yayından önce eski revizyonla bitmiş emir ve serisi uyumsuz değildir, ama yeni revizyonla üretim kanıtı da değildir.
+    assert.deepEqual([kosul(x, 'uyumsuz_seri'), kosul(x, 'yeni_revizyonla_uretim'), x.fai[0]?.kanitVar], [['tamam', null], ['eksik', 'Yeni revizyonla biten operasyon yok.'], false]);
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/fai-onayla`, { faiId: x.fai[0]?.id, surum: x.surum });
+    assert.equal(x.durum, 'dogrulama');
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409, /Kapanış koşullarının hepsi/);
+
+    // Yayından sonra eski revizyonla açılıp serisi markalanan emir.
+    const eski = await p.emir({ rota: a });
+    const eskiSeri = await p.seri(eski.id, 2);
+    const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    assert.deepEqual(kosul(await oku(), 'uyumsuz_seri'), ['eksik', `Geçerliliğe uymayan seri var: ${eski.no}.`]);
+    // Sağlamsız biten adım kanıt değildir.
+    await p.emir({ rota: b, saglam: 0 });
+    assert.equal(kosul(await oku(), 'yeni_revizyonla_uretim')[0], 'eksik');
+    const yeni = await p.emir({ rota: b, bitti: false });
+    await p.seri(yeni.id, 3);
+    x = await oku();
+    assert.deepEqual([kosul(x, 'yeni_revizyonla_uretim'), x.fai[0]?.kanitVar], [['tamam', null], true]);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409);
+    // Uyumsuz seri hurdaya ayrılınca engel kalkar ve ECO imzayla kapanır.
+    await ortam!.sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [eskiSeri]);
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { aciklama: 'Doğrulandı', surum: x.surum });
+    assert.deepEqual([x.durum, x.kapanis !== null, x.gecmis.at(-1)?.olay, x.gecmis.at(-1)?.imzaAnlami], ['kapandi', true, 'kapandi', IMZA_ANLAMLARI.kapandi]);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409);
+  });
+
+  test('4944: revizyonu yazılmamış emirin serisi bilinmiyor der; kalan tek engel ECN ise yönetici gerekçeyle kapatır, bekleyen teyit kapanır', async () => {
+    await vt().tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
+    const p = await kapanisParcasi(2);
+    const [a, b] = [await p.rota('A'), await p.rota('B')];
+    assert.ok(a < b);
+    const e = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: b });
+    let x = await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tarih', tarih: '2020-01-01' }, surum: e.surum });
+    const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    const rotasiz = await p.emir({ rota: null });
+    const seri = await p.seri(rotasiz.id, 1);
+    x = await oku();
+    assert.deepEqual([kosul(x, 'uyumsuz_seri'), kosul(x, 'yeni_revizyonla_uretim')], [
+      ['bilinmiyor', `Hangi revizyonla yapıldığı bilinmeyen seri var: ${rotasiz.no}.`], ['bilinmiyor', 'Biten işlerin hangi revizyonla yapıldığı kayıtlı değil.']]);
+    assert.equal(x.ecnAsilabilir, false);
+    await ortam!.sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [seri]);
+    await p.emir({ rota: b });
+    x = await oku();
+    assert.equal(x.ecnAsilabilir, true);
+    await kod(onaylayan, `${K}/emirler/${e.id}/kapat`, { surum: x.surum }, 409);
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { ecnAsma: true, aciklama: 'Bölümler toplantıda bilgilendirildi', surum: x.surum });
+    assert.equal(x.durum, 'kapandi');
+    assert.match(x.gecmis.at(-1)?.ozet ?? '', /yönetici kararıyla aşıldı/);
+    const teyitGorevi = (await ortam!.sahip.tek<{ acik: number; toplam: number }>(
+      "SELECT count(*) FILTER (WHERE yapildi IS NULL)::int AS acik, count(*)::int AS toplam FROM bildirim_kaydi WHERE tekil_anahtar = 'degisiklik-yonetimi.ecn-uretim:' || $1", [String(e.id)]))!;
+    assert.deepEqual([teyitGorevi.acik, teyitGorevi.toplam > 0], [0, true], 'aşılan ECN teyidinin görevi de kapanır');
+  });
+
+  test('4944: seri geçerliliğinde sınırdan başlayan seri yeni revizyonla ve emri bitmiş olmalı; sınırın altındaki eski seri uyumludur', async () => {
+    const p = await kapanisParcasi(3);
+    const [a, b] = [await p.rota('A'), await p.rota('B')];
+    const eski = await p.emir({ rota: a });
+    for (const sira of [1, 9]) await p.seri(eski.id, sira);
+    const e = await yayinaHazir(await emreKadar('P2', [p.parca]), { yeniRotaRevizyonuId: b });
+    let x = await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: p.parca, ilkSeri: 10 }, surum: e.surum });
+    x = await ecnUygula(x);
+    assert.deepEqual([kosul(x, 'uyumsuz_seri')[0], kosul(x, 'yeni_revizyonla_uretim')[0]], ['tamam', 'eksik']);
+    const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    const yeni = await p.emir({ rota: b, bitti: false });
+    await p.seri(yeni.id, 10);
+    assert.deepEqual(kosul(await oku(), 'yeni_revizyonla_uretim'), ['eksik', 'Yeni revizyonlu serinin üretim emri bitmedi.']);
+    const tasan = await p.seri(eski.id, 11);
+    assert.deepEqual(kosul(await oku(), 'uyumsuz_seri'), ['eksik', `Geçerliliğe uymayan seri var: ${eski.no}.`]);
+    await ortam!.sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [tasan]);
+    await ortam!.sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 4 WHERE id = $1", [yeni.id]);
+    x = await oku();
+    x = await tamam(onaylayan, 'POST', `${K}/emirler/${e.id}/kapat`, { surum: x.surum });
+    assert.equal(x.durum, 'kapandi');
+  });
+
+  test('4944: bileşen değişikliğinde son ürünün serisi bileşen emrinden okunur; bileşeni stoktan gelen emirde bilinmiyor', async () => {
+    const { sahip } = ortam!;
+    const urun = await kapanisParcasi(4);
+    const bilesen = await kapanisParcasi(5);
+    const urunRotasi = await urun.rota('A');
+    const [a, b] = [await bilesen.rota('A'), await bilesen.rota('B')];
+    const e = await yayinaHazir(await emreKadar('P2', [bilesen.parca]), { yeniRotaRevizyonuId: b });
+    await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'seri', sonUrunMalzemeId: urun.parca, ilkSeri: 1 }, surum: e.surum });
+    const oku = () => tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`);
+    const besle = (alt: number, ust: number) => sahip.sorgu("UPDATE uretim_emri SET besledigi_emir_id = $2, besledigi_dugum = '0.1' WHERE id = $1", [alt, ust]);
+    const stoktan = await urun.emir({ rota: urunRotasi });
+    const seri = await urun.seri(stoktan.id, 1);
+    assert.deepEqual([kosul(await oku(), 'uyumsuz_seri')[0], kosul(await oku(), 'yeni_revizyonla_uretim')[0]], ['bilinmiyor', 'bilinmiyor']);
+    await besle((await bilesen.emir({ rota: a })).id, stoktan.id);
+    assert.deepEqual(kosul(await oku(), 'uyumsuz_seri'), ['eksik', `Geçerliliğe uymayan seri var: ${stoktan.no}.`]);
+    await sahip.sorgu("UPDATE markalama_birimi SET durum = 'hurda' WHERE id = $1", [seri]);
+    const yeni = await urun.emir({ rota: urunRotasi });
+    await urun.seri(yeni.id, 2);
+    await besle((await bilesen.emir({ rota: b })).id, yeni.id);
+    assert.deepEqual([kosul(await oku(), 'uyumsuz_seri'), kosul(await oku(), 'yeni_revizyonla_uretim')], [['tamam', null], ['tamam', null]]);
+  });
+
+  test('4944: çizim değişikliğinde emre sabitlenen çizim revizyonu; taslak çizimle üretim kanıtı olmaz; yeni parça numarasında yeni kartın üretimi', async () => {
+    const { sahip } = ortam!;
+    const p = await kapanisParcasi(6);
+    const belge = (await sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-RES-4944', 'teknik-resim', $1) RETURNING id", [acanId]))!.id;
+    await sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [belge, p.parca, acanId]);
+    const cizim = async (sira: number): Promise<number> => {
+      const ozet = String(sira).repeat(4).padEnd(64, '4');
+      await sahip.sorgu('INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, $2, $3)', [ozet, 'pdf', acanId]);
+      const id = (await sahip.tek<{ id: number }>(
+        `INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, yukleyen_id) VALUES ($1, $2, $3, 'pdf', $4) RETURNING id`, [belge, sira, ozet, acanId]))!.id;
+      await sahip.sorgu('INSERT INTO belge_merkezi_onizleme (revizyon_id, kare, ozet, kisi_id) VALUES ($1, 0, $2, $3)', [id, ozet, acanId]);
+      return id;
+    };
+    const yayinda = (id: number) => sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = now() WHERE id = $1", [id, acanId]);
+    const c1 = await cizim(1);
+    await yayinda(c1);
+    const c2 = await cizim(2);
+    const cizimleAc = async (cizimId: number): Promise<void> => {
+      const { id } = await p.emir({ rota: null });
+      await sahip.sorgu("UPDATE uretim_emri SET parca_cizim_belge_id = $2, parca_cizim_revizyon_id = $3, parca_revizyon_kodu = 'A' WHERE id = $1", [id, belge, cizimId]);
+    };
+    const e = await yayinaHazir(await emreKadar('D2', [p.parca]), { yeniCizimRevizyonuId: c2, yeniRotaRevizyonuId: null });
+    await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${e.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: e.surum });
+    const uretim = async () => kosul(await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${e.id}`), 'yeni_revizyonla_uretim')[0];
+    await cizimleAc(c1);
+    assert.equal(await uretim(), 'eksik', 'yeni çizim taslak');
+    await sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'eski' WHERE id = $1", [c1]);
+    await yayinda(c2);
+    assert.equal(await uretim(), 'eksik', 'biten iş eski çizimle');
+    await cizimleAc(c2);
+    assert.equal(await uretim(), 'tamam');
+
+    const eskiParca = await kapanisParcasi(7);
+    const yAcik = await emreKadar('D2', [eskiParca.parca]);
+    // Yeni kart henüz yok; kodu eskisinin bir sonrası olacak (aynı önek, sıra 7 ve 8).
+    const yeniKod = (yAcik.kalemler[0]?.malzeme.kod ?? '').replace(/7$/, '8');
+    assert.match(yeniKod, /^DYX-.*8$/);
+    const y = await yayinaHazir(yAcik, { yeniRotaRevizyonuId: null, eskiYeniyeUyar: 'hayir', yeniParcaNo: yeniKod });
+    await tamam<EmirCevabi>(onaylayan, 'POST', `${K}/emirler/${y.id}/yayinla`, { gecerlilik: { tur: 'tum' }, surum: y.surum });
+    const yOku = async () => kosul(await tamam<EmirCevabi>(onaylayan, 'GET', `${K}/emirler/${y.id}`), 'yeni_revizyonla_uretim')[0];
+    await eskiParca.emir({ rota: null });
+    assert.equal(await yOku(), 'eksik', 'eski numaranın üretimi kanıt değil');
+    const yeniParca = await kapanisParcasi(8);
+    await yeniParca.emir({ rota: null });
+    assert.equal(await yOku(), 'tamam');
+  });
+
   test('4206 D2b-2b malzemenin değişiklikleri: emir her durumda (kapanan ve son ürün geçerliliği dahil), talep yalnız açıkken; başka malzeme yok; toplam ve liste aynı küme, sınırlı', async () => {
     const burc = (await vt().tx((db) => ornekMalzemeNo(db, 'burc'))) ?? 0;
     const sahip = ortam!.sahip;

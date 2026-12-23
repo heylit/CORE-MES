@@ -63,7 +63,7 @@ export function kosulMetni(kosul: KapanisKosulu, emir: Pick<EmirCevabi, 'gecerli
     case 'yeni_revizyonla_uretim':
       return emir.gecerlilik?.tur === 'seri'
         ? 'Geçerlilik başlangıcından itibaren en az bir seri yeni revizyonla tamamlandı'
-        : 'Yeni rota ile en az bir operasyon tamamlandı';
+        : 'Yeni revizyonla en az bir operasyon tamamlandı';
   }
 }
 

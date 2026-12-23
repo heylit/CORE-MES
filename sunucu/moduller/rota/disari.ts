@@ -38,6 +38,11 @@ export type { KontrolNoktasi, TalimatAdimi } from '#paylasilan/sozlesme/rota.ts'
 export { acikRevizyonSayisi, adimBilesenleri, adimIlkParcaSecimleri, adimEtkinSureleri, adimEtkinSureleriToplu, durumRevizyonlari, emreKopyala, gecerliTalimat, gecerliTalimatlarToplu, revizyonOperasyonKimlikleri, revizyonlarinOperasyonKimlikleri, girdisiEksikRevizyonlar, revizyonGetir, revizyonKunyeleri, revizyonlar, urunAgaci, yururluktekiRevizyon } from './servis.ts';
 // 3755: emrin parça revizyonu uyarısı (rotanın yürürlüğe alındığı andaki çizim); kablolamada uretim-emirleri'ne bağlanır.
 export { emirRotaKunyeleri, revizyonYururlukleri } from './servis.ts';
+// 4944: Değişiklik Yönetimi emrin revizyonunu değişen rotanın revizyonuyla karşılaştırır; revizyon -> rota. Yetki denetlemez.
+export async function revizyonRotalari(db: Db, idler: readonly number[]): Promise<Map<number, number>> {
+  return idler.length === 0 ? new Map() : new Map((await revizyonRotalariOku(db, idler)).map((r) => [r.id, r.rotaId]));
+}
+import { revizyonRotalari as revizyonRotalariOku } from './sorgular.ts';
 // 1476-E: çok katmanlı emirde düğümün patlatmadaki rota revizyonu ve malzemesi; yetki denetlemez.
 export { patlatmaDugumleri, patlatmaRevizyonu } from './servis.ts';
 // 4498 D2: patlatmanın düğüm satırları tüketen düğüm ve adımla; yetki denetlemez.

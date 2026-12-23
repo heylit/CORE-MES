@@ -17,7 +17,7 @@ export function FaiSekmesi({ emir, kapatAc }: { emir: EmirCevabi; kapatAc: () =>
         {emir.fai.length === 0 ? <p className="dy-not">Bu değişiklik için FAI gerekmiyor veya henüz yayınlanmadı.</p> : (
           <div className="tc-tablo-kap">
             <table className="tc-tablo" aria-label="İlk parça kontrolleri">
-              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota</th><th scope="col">Tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th><th scope="col"><span className="tc-gizli-etiket">Eylem</span></th></tr></thead>
+              <thead><tr><th scope="col">Kalem</th><th scope="col">Rota</th><th scope="col">Tip</th><th scope="col">Kanıt</th><th scope="col">Durum</th><th scope="col" aria-label="Eylem" /></tr></thead>
               <tbody>
                 {emir.fai.map((f) => {
                   const kalem = emir.kalemler.find((k) => k.id === f.kalemId);
