@@ -11,6 +11,7 @@ export const anahtarlar = {
   yedekler: ['ayarlar', 'yedekler'] as const,
   temizlikAdaylari: ['ayarlar', 'temizlik-adaylari'] as const,
   temizlikEtkisi: ['ayarlar', 'temizlik-etkisi'] as const,
+  eskiKayitlar: ['ayarlar', 'eski-kayitlar'] as const,
   logoHazirlik: ['ayarlar', 'logo-hazirlik'] as const,
   logoKontrol: ['ayarlar', 'logo-kontrol'] as const,
   smartesHazirlik: ['ayarlar', 'smartes-hazirlik'] as const,

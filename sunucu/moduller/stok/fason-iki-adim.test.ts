@@ -13,6 +13,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KmGirisBekleyenCevabi, KmGirisKayitlariCevabi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { AcilisCevabi, OnTalepleriCevabi, SiparisFasonu, SiparisTakibiCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { AcikSiparisSatirlariCevabi, FasonIsleriCevabi, IslerCevabi, IsMalzemeleriCevabi, IsSatiri, MalKabulCevabi, ParcaHazirlaCevabi, SiparisBagiBekleyenlerCevabi, TeslimCevabi, UretimEmriIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
+import { eskiKayitlarCevabi } from '#paylasilan/sozlesme/stok-eski-kayit.ts';
 import type { DisFirmalarCevabi } from '#paylasilan/sozlesme/stok-dis-firmalar.ts';
 import { sayimGovdesi, type KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -2095,6 +2096,105 @@ describe('stok fason iki adım (gerçek PostgreSQL)', () => {
       // Firmada 2 adet kaldı: 5 yazılsa da 2 döner, siparişe de 2 yazılır.
       await don({ adet: 5, siparisSatirId: adetli });
       assert.deepEqual([await yazilan(adetli), await acikKalan(adetli)], [[[2, 5], [2, 5]], '6'], '10 adetlik siparişte 4 adet döndü');
+    } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
+  test('4839: siparişe stok miktarıyla yazılmış eski fason teslimi listelenir, onaylayınca dönen adede iner; doğrusu bilinmeyen elle bakılır', async () => {
+    const f = await fasonFirmaKur(false);
+    try {
+      const e = await donenliEmir(f.firmaId, 10, false); // adet başına 2,5 kg
+      assert.equal((await fason(e.id, e.op20, 'fason-gidis', { adet: 10 })).durum, 200);
+      const siparis = async (birim: string) => {
+        const { siparisSatirId: id } = await hizmetSiparisi(f.firmaId);
+        await o().sahip.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [f.firmaId]);
+        await o().sahip.sorgu('UPDATE satin_alma_teklif t SET firma_id = $1 FROM satin_alma_siparis_satiri s WHERE s.id = $2 AND t.talep_id = s.talep_id', [f.firmaId, id]);
+        await o().sahip.sorgu('UPDATE satin_alma_siparis_satiri SET birim = $2 WHERE id = $1', [id, birim]);
+        return id;
+      };
+      const don = async (siparisSatirId: number, ...adetler: number[]): Promise<number[]> => {
+        const c = await istek<MalKabulCevabi>('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: adetler.map((adet) => ({ malzemeId: e.hm, miktar: String(adet), fasonIsi: { isEmriId: e.op20 }, siparisSatirId })) });
+        assert.equal(c.durum, 200, JSON.stringify(c.govde));
+        return (await o().sahip.sorgu<{ id: number }>('SELECT id FROM stok_mal_kabul_satiri WHERE mal_kabul_id = $1 ORDER BY sira', [c.govde.belge.id])).map((x) => x.id);
+      };
+      // 4828'den önceki yazım: siparişe dönen adet değil stok miktarı (kg), 60 gün önce. Teslim kaydı değişmez tablodur, eski kayıt tetikleyicisiz kurulur.
+      const eskiKayit = (tablo: 'satin_alma_teslim' | 'stok_mal_kabul', yazim: string, id: number) => o().sahip.tx(async (db) => {
+        await db.sorgu(`ALTER TABLE ${tablo} DISABLE TRIGGER USER`);
+        await db.sorgu(yazim, [id]);
+        await db.sorgu(`ALTER TABLE ${tablo} ENABLE TRIGGER USER`);
+      });
+      const eskiYazim = (satirId: number) => eskiKayit('satin_alma_teslim',
+        "UPDATE satin_alma_teslim SET miktar = stok_miktar, stok_miktar = NULL, zaman = zaman - interval '60 days' WHERE mal_kabul_satiri_id = $1", satirId);
+      const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      cerezler.set('yonetici', String(giris.headers['set-cookie']).split(';')[0] ?? '');
+      const liste = async () => eskiKayitlarCevabi.parse((await istek('yonetici', 'GET', '/stok/eski-kayitlar')).govde).kayitlar.filter((x) => x.tur === 'fason');
+      const satiri = async (id: number) => { const x = (await liste()).find((y) => y.kimlik === id); return x === undefined ? undefined : [x.simdi, x.dogru, x.siparis?.teslim, x.elleNedeni]; };
+      const secim = (...l: [number, string, string][]) => ({ satirlar: l.map(([kimlik, simdi, dogru]) => ({ tur: 'fason', kimlik, simdi, dogru })) });
+      const duzelt = (govde: object, kim = 'yonetici') => istek<{ duzelen?: number; ayrinti?: { degisen: object[] } }>(kim, 'POST', '/stok/eski-kayitlar/duzelt', govde);
+      const teslimler = async (id: number) => (await o().sahip.sorgu<{ m: number; s: number | null; eski: boolean }>(
+        "SELECT miktar::float8 AS m, stok_miktar::float8 AS s, zaman < now() - interval '50 days' AS eski FROM satin_alma_teslim WHERE siparis_satiri_id = $1 ORDER BY id", [id])).map((x) => [x.m, x.s, x.eski]);
+      const acikKalan = async (id: number) => (await istek<AcikSiparisSatirlariCevabi>('depo', 'GET', '/stok/acik-siparis-satirlari')).govde.satirlar.find((x) => x.id === id)?.kalanMiktar;
+
+      // Aynı siparişte iki yanlış (2 ve 1 adet) ve bir doğru (1 adet) dönüş; kg siparişinin 2,5'i doğrudur.
+      const adetli = await siparis('Adet');
+      const [iki, bir] = await don(adetli, 2, 1) as [number, number];
+      const [dogru] = await don(adetli, 1) as [number];
+      const [kilolu] = await don(await siparis('kg'), 1) as [number];
+      await eskiYazim(iki); await eskiYazim(bir);
+      assert.deepEqual([await satiri(iki), await satiri(bir), await satiri(dogru), await satiri(kilolu)], [['5', '2', '8.5', null], ['2.5', '1', '8.5', null], undefined, undefined]);
+      assert.equal(await acikKalan(adetli), '1.5');
+      for (const kim of ['planlama_proje', 'depo']) assert.deepEqual([(await istek(kim, 'GET', '/stok/eski-kayitlar')).durum, (await duzelt(secim([iki, '5', '2']), kim)).durum], [403, 403], kim);
+
+      const hareketler = async () => o().sahip.tek("SELECT count(*)::int AS n, (SELECT sum(miktar)::text FROM stok_bakiye) AS b FROM stok_hareketi");
+      const once = await hareketler();
+      const bayat = await duzelt(secim([iki, '5', '2'], [bir, '2.5', '2']));
+      assert.deepEqual([bayat.durum, bayat.govde.ayrinti?.degisen.length, (await teslimler(adetli)).length], [409, 1, 3], 'biri uyuşmazsa hiçbiri yazılmaz');
+      // İkinci satır yazılırken hata: birincinin ters ve doğru kaydı da kalmaz.
+      await o().sahip.sorgu(`CREATE FUNCTION orn_4839() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.mal_kabul_satiri_id = ${String(bir)} AND NEW.miktar > 0 THEN RAISE 'ORN'; END IF; RETURN NEW; END $$`);
+      await o().sahip.sorgu('CREATE TRIGGER orn_4839 BEFORE INSERT ON satin_alma_teslim FOR EACH ROW EXECUTE FUNCTION orn_4839()');
+      assert.equal((await duzelt(secim([iki, '5', '2'], [bir, '2.5', '1']))).durum, 500);
+      await o().sahip.sorgu('DROP FUNCTION orn_4839 CASCADE');
+      assert.equal((await teslimler(adetli)).length, 3, 'yarım düzeltme yok');
+
+      // Aynı istek ağdan iki kez gelir: bir düzeltme, aynı cevap.
+      const ayniIstek = () => app.inject({ method: 'POST', url: '/api/stok/eski-kayitlar/duzelt', headers: { cookie: cerezler.get('yonetici')!, [ISTEK_KIMLIGI_BASLIGI]: '48390000-0000-4000-8000-000000000001' }, payload: secim([iki, '5', '2'], [bir, '2.5', '1']) });
+      const [r, r2] = [await ayniIstek(), await ayniIstek()].map((c) => ({ durum: c.statusCode, govde: c.json<object>() })) as [Cevap<object>, Cevap<object>];
+      assert.deepEqual(r2, r);
+      assert.deepEqual([r.durum, r.govde], [200, { duzelen: 2 }]);
+      assert.deepEqual(await teslimler(adetli), [[5, null, true], [2.5, null, true], [1, 2.5, false], [-5, null, true], [-2.5, null, true], [2, 5, true], [1, 2.5, true]], 'eski kayıt durur; ters ve doğru kayıt asıl teslimin gününde');
+      assert.deepEqual([await acikKalan(adetli), await hareketler(), await satiri(iki), await satiri(bir)], ['6', once, undefined, undefined], '10 siparişte 4 döndü; stok aynı');
+      assert.equal((await duzelt(secim([iki, '5', '2']))).durum, 409, 'ikinci kez düzeltilmez');
+
+      // Teslim miktarı başka bir kabulün yanlışını gizlemez: doğrusu yazılandan büyük de olabilir. Karşılığı bilinmeyen birim ve eşi bulunamayan dönüş elle.
+      const alanli = await siparis('adet');
+      const [birimsiz, essiz] = [(await don(alanli, 1))[0]!, (await don(alanli, 1))[0]!];
+      await eskiYazim(birimsiz); await eskiYazim(essiz);
+      // Satırı sonradan yazan işlem eşin izini siler; aynı işlemdeki dönüş anından yine bulunur.
+      await o().vt.sorgu("UPDATE stok_mal_kabul_satiri SET logo_durumu = 'fark_var', logo_irsaliye_satir_no = 5, logo_irsaliye_miktari = 9 WHERE id = ANY($1::int[])", [[birimsiz, essiz]]);
+      assert.deepEqual([await satiri(birimsiz), await satiri(essiz)], [['2.5', '1', '5', null], ['2.5', '1', '5', null]]);
+      await o().sahip.sorgu("UPDATE satin_alma_siparis_satiri SET birim = 'm2' WHERE id = $1", [alanli]);
+      assert.deepEqual(await satiri(birimsiz), ['2.5', null, '5', 'Dönen parçanın birimi siparişin birimine çevrilemiyor.']);
+      await o().sahip.sorgu("UPDATE satin_alma_siparis_satiri SET birim = 'adet' WHERE id = $1", [alanli]);
+      await o().sahip.sorgu("UPDATE satin_alma_talep SET durum = 'teslim_alindi' WHERE id = (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = $1)", [alanli]);
+      assert.deepEqual((await satiri(birimsiz))?.[3], 'Siparişin durumu teslim değişikliğine kapalı.');
+      await o().sahip.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = (SELECT talep_id FROM satin_alma_siparis_satiri WHERE id = $1)", [alanli]);
+      const belgeyiKaydir = (saat: number) => eskiKayit('stok_mal_kabul',
+        `UPDATE stok_mal_kabul SET zaman = zaman + interval '${String(saat)} hours' WHERE id = (SELECT mal_kabul_id FROM stok_mal_kabul_satiri WHERE id = $1)`, essiz);
+      await belgeyiKaydir(-1);
+      assert.deepEqual(await satiri(essiz), ['2.5', null, '5', 'Dönen adet bu mal kabulle kesin eşleşmiyor.']);
+      assert.deepEqual((await satiri(birimsiz))?.[3], 'Dönen adet bu mal kabulle kesin eşleşmiyor.', 'sahipsiz dönüş komşu belgeye de yazılmaz');
+      assert.equal((await duzelt(secim([essiz, '2.5', '1']))).durum, 409);
+      await belgeyiKaydir(1);
+
+      // Belgesi düzeltilmiş dönüş listede değildir (düzeltme belgesi doğrudan yazılır: API fason dönüşlü belgeyi düzeltmez).
+      await o().sahip.sorgu("INSERT INTO stok_mal_kabul (no, tur, duzeltilen_id, kisi_id) SELECT 'MK-ORN-4839', 'satin_alma', mal_kabul_id, $2 FROM stok_mal_kabul_satiri WHERE id = $1", [essiz, yoneticiId]);
+      assert.deepEqual([await satiri(essiz), (await satiri(birimsiz))?.[1]], [undefined, '1']);
+
+      // İki yönetici aynı kaydı aynı anda düzeltir: biri yazar.
+      const [x, y] = await Promise.all([duzelt(secim([birimsiz, '2.5', '1'])), duzelt(secim([birimsiz, '2.50', '1']))]);
+      assert.deepEqual([[x.durum, y.durum].sort(), (await teslimler(alanli)).length], [[200, 409], 4]);
     } finally {
       adimStatusuCozucusuKaydet(async () => null);
       adimCiktisiCozucusuKaydet(async () => null);

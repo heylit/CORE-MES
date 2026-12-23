@@ -3351,7 +3351,7 @@ export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: numb
   // 4217 D2b-2 (Risk R1): grubu ayrılan (Logo fişi iptal ediliyor) siparişe teslim yazılmaz.
   const ayrilan = await s.siparisSatirininAyrilanGrubu(db, g.siparisSatirId);
   if (ayrilan !== null) throw gecersiz(SIPARIS_GRUBU_ILETILERI.uyeAyriliyor(ayrilan.no, ayrilan.grupNo));
-  const asilAn = duzeltme?.anlar.get(g.siparisSatirId) ?? null;
+  const asilAn = duzeltme?.satirAnlari.get(teslimAnahtari(g)) ?? duzeltme?.anlar.get(g.siparisSatirId) ?? null;
   if (hedef.kapali && asilAn === null) throw gecersiz(ILETILER.kapaliSipariseTeslim);
   if ((await s.malKabulNetleri(db, g.malKabulSatirId)).length > 0) throw cakisma(ILETILER.teslimTekrar);
   const d = duzeltme ?? yeniTeslimDuzeltmesi();
@@ -3364,12 +3364,14 @@ export async function teslimIsle(db: Db, k: Kullanici, g: { siparisSatirId: numb
 
 // 4853: mal kabul düzeltmesi üç adımdır: eski satırların teslimi geri alınır, doğru satırlar teslimIsle ile yazılır, sonda bitirilir. Karne, ödeme
 // planı, alacak ve değerlendirme görevi yalnız sonda yenilenir: arada teslim sıfır göründüğü için kapalı siparişin otomatik planı kalkar, bir
-// daha kurulmazdı. Mal asıl gününde geldi: doğru kayıt asıl teslimin anını taşır, siparişi değişen satır belgenin son teslim anını.
+// daha kurulmazdı. Mal asıl gününde geldi: doğru kayıt asıl teslimin anını taşır, siparişi değişen satır belgenin son teslim anını. Aynı mal kabul
+// satırına yazılan doğru kayıt kendi anını alır (satirAnlari): birlikte düzeltilen ayrı günlerin teslimleri tek güne toplanmaz (4839).
 // geriAlinan sipariş satırı başına net teslimdir (sipariş biriminde); aşım sorusu düzeltmeyi onunla karşılaştırır (4820).
 export interface TeslimDuzeltmesi {
-  anlar: Map<number, string>; belgeAni: string | null; satirlar: Set<number>; talepler: Map<string, Set<number>>; geriAlinan: { siparisSatirId: number; miktar: string }[];
+  anlar: Map<number, string>; satirAnlari: Map<string, string>; belgeAni: string | null; satirlar: Set<number>; talepler: Map<string, Set<number>>; geriAlinan: { siparisSatirId: number; miktar: string }[];
 }
-const yeniTeslimDuzeltmesi = (): TeslimDuzeltmesi => ({ anlar: new Map(), belgeAni: null, satirlar: new Set(), talepler: new Map(), geriAlinan: [] });
+const yeniTeslimDuzeltmesi = (): TeslimDuzeltmesi => ({ anlar: new Map(), satirAnlari: new Map(), belgeAni: null, satirlar: new Set(), talepler: new Map(), geriAlinan: [] });
+const teslimAnahtari = (t: { malKabulSatirId: number; siparisSatirId: number }): string => `${String(t.malKabulSatirId)}:${String(t.siparisSatirId)}`;
 // Eski satırların teslimi ters kayıtla geri alınır; kayıt silinmez.
 export async function teslimleriGeriAl(db: Db, k: Kullanici, malKabulSatirIdleri: readonly number[]): Promise<TeslimDuzeltmesi> {
   const d = yeniTeslimDuzeltmesi();
@@ -3385,6 +3387,7 @@ export async function teslimleriGeriAl(db: Db, k: Kullanici, malKabulSatirIdleri
       d.satirlar.add(n.siparisSatiriId);
       d.geriAlinan.push({ siparisSatirId: n.siparisSatiriId, miktar: n.net });
       d.anlar.set(n.siparisSatiriId, enSon(d.anlar.get(n.siparisSatiriId) ?? null, n.an));
+      d.satirAnlari.set(teslimAnahtari({ malKabulSatirId, siparisSatirId: n.siparisSatiriId }), n.an);
       d.belgeAni = enSon(d.belgeAni, n.an);
     }
   }
@@ -3401,6 +3404,19 @@ export async function teslimDuzeltmesiniBitir(db: Db, k: Kullanici, d: TeslimDuz
 // 4820: sipariş satırlarının net teslimi (sipariş biriminde); teslimi olmayan satır haritada yok.
 export async function siparisNetTeslimleri(db: Db, siparisSatirIdler: readonly number[]): Promise<Map<number, string>> {
   return new Map((await s.teslimToplamlari(db, siparisSatirIdler)).map((x) => [x.siparisSatiriId, x.toplam]));
+}
+
+// 4839: yanlış birimle yazılmış teslimlerin okunması ve düzeltilmesi (stok, Eski kayıtlar). Neti sıfır olan satır gelmez.
+export async function teslimKayitlari(db: Db, malKabulSatirIdleri: readonly number[]): Promise<s.TeslimKaydi[]> {
+  return malKabulSatirIdleri.length === 0 ? [] : s.teslimKayitlariOku(db, malKabulSatirIdleri);
+}
+export const siparisTeslimleriniKilitle = async (db: Db, siparisSatirIdleri: readonly number[]): Promise<void> => { await s.siparisTalepleriniKilitle(db, siparisSatirIdleri); };
+// Mal kabul düzeltmesinin yolu (4853): ters ve doğru kayıt asıl teslimin anını taşır, bağlı hesaplar sonda bir kez yenilenir.
+export async function teslimleriDuzelt(db: Db, k: Kullanici, satirlar: readonly { malKabulSatirId: number; siparisSatirId: number; miktar: string; stokMiktar: string }[]): Promise<void> {
+  await s.siparisTalepleriniKilitle(db, satirlar.map((x) => x.siparisSatirId));
+  const d = await teslimleriGeriAl(db, k, satirlar.map((x) => x.malKabulSatirId));
+  for (const x of satirlar) await teslimIsle(db, k, x, d);
+  await teslimDuzeltmesiniBitir(db, k, d);
 }
 
 // Kart 1474 (1259 c): sipariş satırının teslimi tedarikçi karnesine olay olarak, aynı işlemde gider; olay satır başına tektir ve

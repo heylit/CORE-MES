@@ -441,6 +441,13 @@ export const geriAlinmamisSevkAdedi = async (db: Db, uretimEmriId: number, acikl
     `SELECT sum(h.miktar)::text AS adet FROM stok_hareketi h
       WHERE h.uretim_emri_id = $1 AND h.aciklama IN ($2, $2 || $3) AND h.tur = 'cikis'
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId, aciklama, ek]))?.adet ?? null;
+// Aynı toplamın birçok sevk için tek okuması: açıklama -> adet; hareketi olmayan sevk gelmez.
+export const geriAlinmamisSevkAdetleri = (db: Db, uretimEmriIdleri: readonly number[], aciklamalar: readonly string[], ek: string): Promise<{ aciklama: string; adet: string }[]> => db.sorgu(
+  `SELECT x.aciklama, sum(h.miktar)::text AS adet
+     FROM unnest($1::int[], $2::text[]) AS x (emir_id, aciklama)
+     JOIN stok_hareketi h ON h.uretim_emri_id = x.emir_id AND h.aciklama IN (x.aciklama, x.aciklama || $3) AND h.tur = 'cikis'
+    WHERE NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+    GROUP BY x.aciklama`, [uretimEmriIdleri, aciklamalar, ek]);
 // Sevkin geri alınmamış hareketleri (en yeniden): iş kimliği hareketin açıklamasındadır (red parçada ekiyle), geri alma bunlardan yazılır.
 export const geriAlinmamisSevkHareketleri = async (db: Db, uretimEmriId: number, aciklama: string, ek: string): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
