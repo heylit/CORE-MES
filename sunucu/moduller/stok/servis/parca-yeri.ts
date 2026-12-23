@@ -8,7 +8,7 @@ import { emirlerinParcaBirimleri, parcaBirimi } from './uretim.ts';
 
 // 4746: emrin parçaları nerede. Depo işlerinin "Nereden"i ile Üretim emri işlerinin "Adetlerin yeri" aynı okumadandır. Birleşmiş kolun
 // parçası ana emrindir.
-async function emirYerleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirParcaYeri[]>> {
+export async function emirYerleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, EmirParcaYeri[]>> {
   const idler = [...new Set(emirIdleri)];
   if (idler.length === 0) return new Map();
   const ust = new Map([...await emirlerinBirlesmisKollari(db, idler)].flatMap(([ana, kollar]) => kollar.map((kol) => [kol, ana] as const)));
