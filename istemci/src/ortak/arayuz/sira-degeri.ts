@@ -56,8 +56,10 @@ function bilesikSure(metin: string): number | null {
 }
 
 const TR_TARIH = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[\s,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
-// Liste zamanı yılsız yazılır ("23.12 14:05"): bugüne en yakın yıl alınır, yoksa yılbaşında 02.01, 28.12'nin önüne geçerdi.
-const YILSIZ = /^(\d{1,2})\.(\d{1,2})\s+(\d{1,2}):(\d{2})$/;
+// Liste zamanı yılsız yazılır ("23.12 14:05"; tarayıcının Türkçe biçimi "23/12 14:05"): bugüne en yakın yıl alınır, yoksa yılbaşında 02.01, 28.12'nin önüne geçerdi.
+const YILSIZ = /^(\d{1,2})[./](\d{1,2})\s+(\d{1,2}):(\d{2})(?::\d{2})?$/;
+// "23/12" saatsiz de yazılır; "3/10" ise ilerlemedir. Yalnız bütün sütun iki haneli gün ve aysa tarih sayılır.
+const GUN_AY = /^(?:0[1-9]|[12]\d|3[01])\/(?:0[1-9]|1[0-2])$/;
 const ISO = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}.*)?$/;
 // "23 Ara 14:30", "23 Aralık 2026": ay adı ilk üç harfinden okunur.
 const AYLAR = ['oca', 'şub', 'mar', 'nis', 'may', 'haz', 'tem', 'ağu', 'eyl', 'eki', 'kas', 'ara'];
@@ -90,13 +92,15 @@ const birimsiz = (deger: number | string): Okunan => ({ birim: '', deger });
 
 // Sütunun metinleri aynı biçimde yazılır: "5.000" tek başına beş bin de olabilir beş de; karar bütün sütuna bakılarak verilir.
 export function sutunOkuyucu(degerler: readonly SiraDegeri[], simdi: number = Date.now()): (d: SiraDegeri) => Okunan | null {
-  const parcalar = degerler.filter((d): d is string => typeof d === 'string' && !bosMu(d)).map((d) => olcu(d.trim())).filter((p) => p !== null);
+  const metinler = degerler.filter((d): d is string => typeof d === 'string' && !bosMu(d)).map((d) => d.trim());
+  const parcalar = metinler.map(olcu).filter((p) => p !== null);
+  const gunAy = metinler.every((m) => GUN_AY.test(m));
   const turkce = parcalar.every((p) => TR_SAYI.test(p.sayi));
   const noktali = !turkce && parcalar.every((p) => NOKTALI_SAYI.test(p.sayi));
   return (d) => {
     if (bosMu(d) || d === null || d === undefined) return null;
     if (typeof d === 'number') return birimsiz(d);
-    const metin = d.trim();
+    const metin = gunAy ? `${d.trim()} 00:00` : d.trim();
     const tarih = tarihOku(metin.replaceAll(' · ', ' '), simdi) ?? tarihOku(basi(metin), simdi);
     if (tarih !== null) return birimsiz(tarih);
     const bilesik = bilesikSure(metin) ?? bilesikSure(basi(metin));

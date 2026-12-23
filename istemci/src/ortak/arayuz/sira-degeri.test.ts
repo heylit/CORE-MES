@@ -46,6 +46,20 @@ describe('4814 sütun değerine göre sıralama', () => {
     expect(oku('2 Oca')?.deger).toBeGreaterThan(Number(oku('31 Ara')?.deger));
   });
 
+  it('tarayıcının yılsız biçimi ("23/12 12:00", "23/12") zamana göre dizilir; "3/10" ilerleme kalır', () => {
+    const anlar = [Date.UTC(2026, 8, 30, 12), Date.UTC(2026, 10, 28, 12), Date.UTC(2026, 11, 1, 12), Date.UTC(2026, 11, 23, 12), Date.UTC(2027, 0, 2, 12)];
+    const saat = { hour: '2-digit', minute: '2-digit' } as const;
+    for (const ek of [saat, { ...saat, second: '2-digit' }, {}] as const) {
+      const bicim = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', timeZone: 'UTC', ...ek });
+      const metinler = anlar.map((t) => bicim.format(t));
+      const oku = sutunOkuyucu(metinler, Date.UTC(2026, 11, 24));
+      const degerler = metinler.map((m) => Number(oku(m)?.deger));
+      expect(degerler, metinler.join(' ')).toEqual([...degerler].sort((a, b) => a - b));
+      expect(new Set(degerler).size).toBe(anlar.length);
+    }
+    expect(dizi(['10/10', '3/10', '7/10'])).toEqual(['3/10', '7/10', '10/10']);
+  });
+
   it('metin Türkçe harf sırasıyla; kod içindeki sayı sayı gibi; büyük küçük harf ayrı küme olmaz', () => {
     expect(dizi(['şube', 'Zemin', 'ığdır', 'çelik', 'cam', 'izmir', 'Sac'])).toEqual(['cam', 'çelik', 'ığdır', 'izmir', 'Sac', 'şube', 'Zemin']);
     expect(dizi(['UE-10', 'UE-9', 'UE-100'])).toEqual(['UE-9', 'UE-10', 'UE-100']);
