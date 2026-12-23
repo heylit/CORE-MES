@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { girisKontroluKabul } from '../ortak-adimlar.ts';
 import { senaryo } from '../senaryo.ts';
-import { alan, arkonKaydi, gunEkle, kartAc, kod, liste, rotaAdimi, sayi, yetkinlikBirlesimi } from './uretim.ts';
+import { alan, arkonKaydi, gunEkle, haftayiKur, kartAc, kod, liste, rotaAdimi, rotaTaslagiAc, sayi, yetkinlikBirlesimi } from './uretim.ts';
 import type { SenaryoBaglami } from '../senaryo.ts';
 import type { Hesap } from '../../hesaplar.ts';
 
-// Canlıda yaşanmış dört stok hatasının (4748, 4756, 4757, 4758) uçlardan yürüyen hâli. Senaryo yalnız işi yapar; stoğun doğru yerde
+// Canlıda yaşanmış dört stok hatasının (4748, 4756, 4757, 4758), hurda ile rework'ün ve geri almanın uçlardan yürüyen hâli. Senaryo yalnız işi yapar; stoğun doğru yerde
 // ve doğru emirde durduğunu gün sonunda denetçi söyler (K1, K6, K7). Denetçinin sınavı da budur: hatalı sürümde kırmızı vermelidir.
 const PLANLAMA: Hesap = 'ornek.planlama';
 const MUDUR: Hesap = 'ornek.mudur';
@@ -40,6 +40,7 @@ async function hazirla(b: SenaryoBaglami): Promise<Hazirlik> {
   const mamul = gerek(await kartAc(b, 'mamul', OPERASYONLAR.map(([no, k, ad]) => ({ no, kod: k, ad }))));
   const hammadde = gerek(await kartAc(b, 'hammadde'));
   const im = sayi(gerek(await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null })), 'id');
+  gerek(await haftayiKur(b, im));
   const istasyonlar: Istasyon[] = [];
   for (const [, , ad] of OPERASYONLAR) istasyonlar.push(await istasyonAc(b, im, ad));
   const oturum = gerek(await b.bekle(OPERATOR, 'operatör oturumu', 'GET', '/api/oturum', 200));
@@ -48,7 +49,7 @@ async function hazirla(b: SenaryoBaglami): Promise<Hazirlik> {
 
   const tipler = liste(gerek(await b.bekle(PLANLAMA, 'rota seçenekleri', 'GET', '/api/rota/secenekler', 200)), 'operasyonTipleri');
   const tip = (k: string): number => sayi(tipler.find((t) => alan(t, 'kod') === k), 'id');
-  const rota = sayi(gerek(await b.bekle(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamul)}/taslak-ac`, 200, { kaynak: { tur: 'kart' } })), 'id');
+  const rota = gerek(await rotaTaslagiAc(b, mamul));
   const yol = `/api/rota/revizyonlar/${String(rota)}`;
   const taslak = gerek(await b.bekle(PLANLAMA, 'rota taslağını oku', 'GET', yol, 200));
   const kayit = gerek(await b.bekle(PLANLAMA, 'rotayı kaydet', 'POST', `${yol}/kaydet`, 200, {
@@ -88,11 +89,8 @@ async function hazirligiYayinla(b: SenaryoBaglami, e: Emir): Promise<void> {
   }
 }
 
-// Emir açılır, hammaddesi giriş kontrolünden geçip birinci istasyona taşınır; OP 10 oradan harcar.
-async function emirAc(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number): Promise<Emir> {
-  const teslim = gunEkle(new Date().toISOString().slice(0, 10), 20);
-  const e = gerek(await b.bekle(PLANLAMA, `${ad} emrini aç`, 'POST', `/api/rota/revizyonlar/${String(h.rota)}/emre-kopyala`, 200,
-    { adet, teslim, emirTuru: 'stok', projeId: null, stoktanRezerve: false }));
+// Hammadde kabul edilir ve giriş kontrolünden geçer; serbest kaldığı lot ve konum döner.
+async function hammaddeAl(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number): Promise<{ partiId: number; konumId: number }> {
   const miktar = String(adet * PARCA_BASI);
   const kabul = gerek(await b.bekle(DEPO, `${ad} hammaddesini kabul et`, 'POST', '/api/stok/mal-kabul', 200, {
     tur: 'diger', irsaliyeNo: kod(b, 'irs').slice(0, 30),
@@ -103,8 +101,16 @@ async function emirAc(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number):
   // Yeni gelen lot serbest, statüsüz ve istasyon dışında duran son lottur.
   const yeni = liste(hm, 'bakiyeler').filter((x) => alan(x, 'statuId') == null && Number(alan(x, 'miktar')) === adet * PARCA_BASI)
     .sort((x, y) => Number(alan(y, 'partiId')) - Number(alan(x, 'partiId')))[0];
-  const parti = sayi(yeni, 'partiId');
-  await teslimEt(b, h, { id: sayi(e, 'uretimEmriId'), surum: 0, isEmirleri: [], parti }, `${ad} hammaddesi`, adet, null, { konumId: sayi(yeni, 'konumId') }, h.istasyonlar[0], { gonderen: DEPO });
+  return { partiId: sayi(yeni, 'partiId'), konumId: sayi(yeni, 'konumId') };
+}
+
+// Emir açılır, hammaddesi birinci istasyona taşınır; OP 10 oradan harcar.
+async function emirAc(b: SenaryoBaglami, h: Hazirlik, ad: string, adet: number): Promise<Emir> {
+  const teslim = gunEkle(new Date().toISOString().slice(0, 10), 20);
+  const e = gerek(await b.bekle(PLANLAMA, `${ad} emrini aç`, 'POST', `/api/rota/revizyonlar/${String(h.rota)}/emre-kopyala`, 200,
+    { adet, teslim, emirTuru: 'stok', projeId: null, stoktanRezerve: false }));
+  const { partiId: parti, konumId } = await hammaddeAl(b, h, ad, adet);
+  await teslimEt(b, h, { id: sayi(e, 'uretimEmriId'), surum: 0, isEmirleri: [], parti }, `${ad} hammaddesi`, adet, null, { konumId }, h.istasyonlar[0], { gonderen: DEPO });
   const emir = await emirOku(b, sayi(e, 'uretimEmriId'), parti);
   await hazirligiYayinla(b, emir);
   return emir;
@@ -243,12 +249,43 @@ async function hurdaVeRework(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
   await say(b, h, ana, 'ana', 30, 9);
 }
 
+// Bakiyenin geri almada eski hâline dönmesi gereken alanları: yer, lot, statü, kalite, miktar ve ayrılan. Sıra ve zaman karşılaştırılmaz.
+const HAL_ALANLARI = { bakiyeler: ['konumId', 'partiId', 'statuId', 'kaliteDurumu', 'miktar'], rezerveler: ['uretimEmriId', 'statuId', 'miktar'] } as const;
+async function stokHali(b: SenaryoBaglami, h: Hazirlik, ad: string): Promise<string> {
+  const m = gerek(await b.bekle(DEPO, `${ad}: stok hâlini oku`, 'GET', `/api/stok/malzemeler/${String(h.hammadde)}`, 200));
+  return Object.entries(HAL_ALANLARI).map(([tablo, alanlar]) => `${tablo} ${liste(m, tablo).map((x) => alanlar.map((a) => String(alan(x, a) ?? '-')).join('/')).sort().join(' ')}`).join('; ');
+}
+const ayniMi = (b: SenaryoBaglami, ad: string, once: string, sonra: string): Promise<boolean> =>
+  b.adim(DEPO, ad, () => Promise.resolve({ beklenen: once, gelen: sonra, ...(once === sonra ? {} : { sonuc: 'dustu' as const }) }));
+
+// T20: elle taşıma geri alınınca stok başladığı hâle döner; terminal sayımının yazdığı hareket (1388 a) elle geri alınmaz ve hiçbir şey değişmez.
+async function yapVeGeriAl(b: SenaryoBaglami, h: Hazirlik): Promise<void> {
+  const emir = await emirAc(b, h, 'A', 4);
+  await say(b, h, emir, 'A', 10, 4);
+  const lot = await hammaddeAl(b, h, 'ikinci lot', 2);
+  const bakiyeler = liste(gerek(await b.bekle(DEPO, 'birinci lotun yerini oku', 'GET', `/api/stok/malzemeler/${String(h.hammadde)}`, 200)), 'bakiyeler');
+  const hareketler = liste(gerek(await b.bekle(DEPO, 'hareketleri oku', 'GET', `/api/stok/hareketler?malzemeId=${String(h.hammadde)}`, 200)), 'satirlar');
+  const akisin = hareketler.find((x) => alan(x, 'uretimEmriId') === emir.id && String(alan(x, 'aciklama')).startsWith('Üretim sayımı'));
+  const once = await stokHali(b, h, 'taşımadan önce');
+  const tasima = gerek(await b.bekle(DEPO, 'ikinci lotu istasyona taşı', 'POST', '/api/stok/tasima', 200,
+    { malzemeId: h.hammadde, kaynakKonumId: lot.konumId, partiId: lot.partiId, hedefKonumId: sayi(bakiyeler.find((x) => alan(x, 'partiId') === emir.parti), 'konumId'), miktar: '5' }));
+  gerek(await b.adim(DEPO, 'taşıma stoğu değiştirdi', async () => {
+    const simdi = await stokHali(b, h, 'taşımadan sonra');
+    return { beklenen: 'farklı', gelen: simdi === once ? 'aynı' : 'farklı', ...(simdi === once ? { sonuc: 'dustu' as const } : {}) };
+  }));
+  gerek(await b.bekle(MUDUR, 'taşımayı geri al', 'POST', `/api/stok/hareketler/${String(sayi(tasima, 'hareketIdler', 0))}/geri-al`, 200, {}));
+  gerek(await ayniMi(b, 'geri alınca stok başladığı hâle döndü', once, await stokHali(b, h, 'geri aldıktan sonra')));
+  gerek(await b.bekle(MUDUR, 'sayımın hareketini elle geri al', 'POST', `/api/stok/hareketler/${String(sayi(akisin, 'id'))}/geri-al`, 409, {}));
+  gerek(await ayniMi(b, 'reddedilen geri alma stoğu değiştirmedi', once, await stokHali(b, h, 'retten sonra')));
+}
+
 const AKISLAR = [
   { son: 'B OP 20 bitir', kos: teslimAlmadanSay },
   { son: 'ana OP 20 bitir', kos: koluAyir },
   { son: 'fasona gönder', kos: birKismiFason },
   { son: 'B tamamı fasonda: gönder', kos: baskaEmrinParcasi },
   { son: 'ana OP 30 bitir', kos: hurdaVeRework },
+  { son: 'reddedilen geri alma stoğu değiştirmedi', kos: yapVeGeriAl },
 ] as const;
 
 export default senaryo({

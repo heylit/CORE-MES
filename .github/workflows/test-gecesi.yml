@@ -89,6 +89,9 @@ jobs:
           psql -X -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_DATABASE" \
             -v denetci_parola="$TMIV2_ROBOT_DENETCI_PAROLASI" -f ekran-testleri/benzetim/denetci/kullanici.sql
       - run: npm run goc
+      # Elle hesaplı veri ve bozmaları: denetçi kendi sınavını geçmeden sonucu okunmaz.
+      - name: Denetçinin sınavı
+        run: node ekran-testleri/benzetim/denetci/sinav.ts
       - run: npm run ekran:hazirla
       - run: npm run derle:istemci
       # Süre dolarsa ya da robot çökerse sonraki adım yarım koşuyu "tamamlanmadı" diye yazar.

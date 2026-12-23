@@ -1,10 +1,10 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { kosuEngeli, robotAyariOku } from './ayar.ts';
 import { gunleriKos, sinirli } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
@@ -41,9 +41,14 @@ describe('ayar', () => {
     for (const ad of ['tmiv2', 'tmi', '', undefined]) assert.throws(() => { kosuEngeli({ ...ORTAM, TMIV2_PG_DATABASE: ad }); }, /tmiv2_<ek>/, String(ad));
   });
   it('yapılandırma yüklenirken durur: sunucu canlı ortamda ya da asıl veritabanında açılmaz', () => {
+    // .env bulunan ağaçta ortamdan verilen değer çelişki sayılır; yapılandırma .env'siz kopyada yüklenir.
+    const asil = fileURLToPath(new URL('../../', import.meta.url));
+    const kok = join(gecici, 'agac');
+    for (const ad of ['araclar', 'sunucu', 'paylasilan', 'ekran-testleri', 'package.json']) cpSync(join(asil, ad), join(kok, ad), { recursive: true });
+    symlinkSync(join(asil, 'node_modules'), join(kok, 'node_modules'), 'junction');
     const yukle = (ek: Record<string, string>): string => {
-      const c = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('./playwright.config.ts', import.meta.url).href)})`],
-        { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8', env: { ...process.env, ...ORTAM, ...ek } });
+      const c = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(join(kok, 'ekran-testleri/benzetim/playwright.config.ts')).href)})`],
+        { cwd: kok, encoding: 'utf8', env: { ...process.env, ...ORTAM, ...ek } });
       return c.status === 0 ? 'açıldı' : c.stderr;
     };
     assert.match(yukle({ TMIV2_ORTAM: 'canli' }), /canlı olmayan/);

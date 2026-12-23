@@ -26,6 +26,25 @@ Ayarlar: `TMIV2_ROBOT_SONUC` (koşu klasörlerinin kökü, depo dışı), `TMIV2
 Sonuçlar: `gecti`, `dustu`, `ara-sira` (yan etkisiz adım ilk denemede düştü, ikincisinde geçti), `denenmedi` (denetlenecek
 kayıt yoktu, kaydın yalnız bir bölümü okundu ya da akış bu adıma varmadan durdu; geçti sayılmaz), `baglanmamis` (Aşama 2'de bağlanacak; hata değil).
 
+## Denetçi (`denetci/`)
+Ekrana ve sunucu cevabına güvenmez: salt okunur kullanıcıyla veritabanından hesaplar. `kurallar/k<no>-<ad>.ts` dosyası bulunur, liste yoktur.
+`an: 'her-adim'` olan kural her an tutar; `'durulunca'` olan yalnız işler bittikten sonra (koşu sonunda) bakılır. Denetlenecek kayıt
+yoksa kural `denenmedi` yazılır; sorgu hata verirse `denetçi koşmadı`dır, ihlal sayılmaz.
+
+`sunucu: true` olan kural çalışan sunucunun söylediği sayıyı (yalnız GET) denetçinin kendi SQL'iyle karşılaştırır; yalnız robot koşar, komut
+satırındaki `kos.ts` onları "koşulmadı" diye yazar. Fark çıkarsa kısa beklemeden sonra bir kez daha okunur, iki okumada da duran fark ihlaldir.
+
+`sinav.ts` ayrıca durum başına `cevap` alır: sunucunun örnek cevabını bozar, sunucu kuralları yalnız o durumlarda koşar.
+
+`node ekran-testleri/benzetim/denetci/sinav.ts` denetçiyi sınar: elle hesaplanmış küçük atölyenin (`ornek-veri.ts`) tek yeri bozulur
+(`sinav-durumlari.ts`); beklenen kural, satır ve sayı aynen çıkmalı, başka kural yanmamalıdır. Göç kullanıcısı ister, geçici tablolarda ve
+geri alınan işlemde koşar; veritabanında iz bırakmaz. Yeni kural en az bir bozma ve bir yanlış alarm durumuyla gelir. Beklenen sayı koşu
+çıktısından değil, karardan ya da elle hesaptan yazılır.
+
+## Neyi denemedik (`kapsama.ts`)
+Rapor, koşuda başarıyla (2xx) çağrılan uçları `npm run harita`nın listesiyle karşılaştırır: modül başına denenen okuma ve yazma ucu sayısı,
+hiç dokunulmayan modüller ve başarıyla çağrılmamış yazma uçları. Koşuyu düşürmez; yeni senaryonun nereye yazılacağını gösterir.
+
 ## Senaryo yazmak
 - `senaryolar/<ad>.ts`, `export default senaryo({ ad, roller, kopya, kos })`. Liste yoktur; dosya bulunur.
 - Uçlar kara kutudur: yol ve gövde `npm run harita -- --modul <ad>` çıktısından okunur. SQL yazılmaz, sunucu kodu ithal edilmez.

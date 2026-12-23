@@ -35,8 +35,8 @@ const liste = (govde: unknown, alan: string): unknown[] => {
   const d = nesne(govde)?.[alan];
   return Array.isArray(d) ? d : [];
 };
-// Robotun ürettiği kayıt BNZ- önekiyle başlar. Örnek veri emri seçilir ki S1'in aynı anda yürüttüğü emre karışılmasın; yoksa herhangi biri.
-const robotunMu = (kod: string): boolean => kod.startsWith('BNZ-');
+// Robotun ürettiği kaydın kodunda BNZ- geçer; sunucu mamul koduna kendi önekini ekler (MM-BNZ-...). Örnek veri emri seçilir ki S1'in aynı anda yürüttüğü emre karışılmasın; yoksa herhangi biri.
+const robotunMu = (kod: string): boolean => kod.includes('BNZ-');
 const oncelikliSec = <T>(adaylar: readonly T[], kod: (a: T) => string, r: Rastgele): T | null => {
   if (adaylar.length === 0) return null;
   const ornek = adaylar.filter((a) => !robotunMu(kod(a)));

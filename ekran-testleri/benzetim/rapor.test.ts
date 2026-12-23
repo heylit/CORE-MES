@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -43,6 +43,12 @@ describe('koşu raporu', () => {
 
   it('bütün senaryolar bitse de duran koşu tamamlanmadı yazılır', () => {
     assert.equal(karar(kosu('dur', ['gecti'], { biten: 1, beklenen: 1 }, 'durdu')), 'tamamlanmadi');
+  });
+
+  it('yalnız başarılı istek, uç başına bir kez kapsamaya yazılır', () => {
+    const k = kosu('kapsama', ['gecti']);
+    for (const [yol, durum] of [['/api/x/1', 200], ['/api/x/2', 201], ['/api/y', 403], ['/api/y', 500]] as const) k.istek('POST', yol, durum);
+    assert.equal(readFileSync(join(k.klasor, 'istekler.txt'), 'utf8'), 'POST /api/x/1\n');
   });
 
   it('komut yalnız yeşil koşuda 0 ile çıkar; okunamayan koşu tamamlanmadı yazar', () => {

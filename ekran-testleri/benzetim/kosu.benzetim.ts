@@ -9,6 +9,7 @@ import { robotAyariOku } from './ayar.ts';
 import { OKUYUCU, gunSonuDenetle } from './degismezler.ts';
 import { denetciAc } from './denetci/denetci.ts';
 import { denetle } from './denetci/robot-adimi.ts';
+import { sunucuOkuru } from './denetci/sunucu.ts';
 import { gunleriKos } from './gun-dongusu.ts';
 import { KosuKaydi } from './kayit.ts';
 import { senaryolariKesfet } from './kesif.ts';
@@ -57,6 +58,7 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
         ...(yontem === 'GET' ? {} : { headers: { 'istek-kimligi': secenek?.kimlik ?? randomUUID() } }),
         failOnStatusCode: false,
       });
+      kayit.istek(yontem, yol, c.status());
       const metin = await c.text();
       let veri: unknown = metin;
       try { veri = JSON.parse(metin); } catch { /* düz metin cevap olduğu gibi kalır */ }
@@ -65,7 +67,7 @@ test('test robotu', async ({ playwright, browser, baseURL }) => {
   });
 
   const kesif = kesifKur({ kayit, model: kesifModeli(ayar.model, kayit), surucu: playwrightSurucusu(browser, baseURL ?? ''), roller, tohum: ayar.tohum });
-  const denetci = await denetciAc(process.env);
+  const denetci = await denetciAc(process.env, undefined, sunucuOkuru(istemci(OKUYUCU)));
   try {
     await gunleriKos({
       kayit, senaryolar, istemci, tohum: ayar.tohum, gunSayisi: ayar.gunSayisi, esZamanli: ayar.esZamanli,

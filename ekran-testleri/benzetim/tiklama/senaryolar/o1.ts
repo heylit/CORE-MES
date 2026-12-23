@@ -94,14 +94,14 @@ export const o1: TiklamaSenaryosu = {
       await depo.sevkEt(emir.no, ADET);
       await s.esit('Sevkten sonra depoda ürün', [], () => yerdekiler(i, parca.mamulNo, DEPO_YERI), 10_000);
       siparis = new Siparis((await s.cihaz('ornek.mudur')).sayfa);
-      const d = await siparis.durum(siparisId);
-      await s.esit('Siparişte sevk edilen ve kalan', [ADET, 0], () => Promise.resolve([d.sevkEdilen, d.kalan]), 0);
+      await siparis.sayfasiniAc(siparisId);
+      await s.esit<(number | null)[]>('Siparişte sevk edilen ve kalan', [ADET, 0], async () => { const d = await siparis.durum(); return [d.sevkEdilen, d.kalan]; });
     });
     await s.adim(FATURA, async () => {
       const toplam = await new Muhasebe((await s.cihaz('ornek.muhasebe')).sayfa).satisFaturasi(firma.ad, ADET * BIRIM_FIYAT);
       await s.esit('Fatura KDV dahil', 1_200, () => Promise.resolve(toplam), 0);
-      const d = await siparis.durum(siparisId);
-      await s.esit('Siparişte tutar ve fatura', [1_200, 'Tamam'], () => Promise.resolve<(number | string)[]>([d.tutar, d.fatura]), 0);
+      await siparis.sayfasiniAc(siparisId);
+      await s.esit<(number | string)[]>('Siparişte tutar ve fatura', [1_200, 'Tamam'], async () => { const d = await siparis.durum(); return [d.tutar, d.fatura]; });
     });
     await s.adim(SON, () => sonDenetim(i, { parca, tesis: s.tesis, bitenler: ['torna', 'freze', 'kontrol'], emirler: [{ sayfa, saglam: { 10: ADET, 20: ADET, 30: ADET } }] }, (...a) => s.esit(...a)));
   },

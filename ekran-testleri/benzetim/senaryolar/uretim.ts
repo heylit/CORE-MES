@@ -12,6 +12,8 @@ const MUDUR: Hesap = 'ornek.mudur';
 const KALITE: Hesap = 'ornek.kalite';
 const OPERATOR: Hesap = 'ornek.operator1';
 const DEPO: Hesap = 'ornek.depo';
+const FINANS: Hesap = 'ornek.muhasebe';
+const FATURA_IADESI = 'gelen bir adedin iade faturasını kes';
 
 type Kayit = Record<string, unknown>;
 
@@ -99,6 +101,35 @@ export function yetkinlikBirlesimi(yetkinlikler: unknown, kisiId: number, yenile
   return [...new Set([...var_, ...yeniler])].sort((x, y) => x - y);
 }
 
+// ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür iş merkezine her gün bir vardiya açar.
+export async function haftayiKur(b: SenaryoBaglami, isMerkeziId: number): Promise<boolean> {
+  const vardiyaAdi = kod(b, 'vardiya');
+  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
+  if (vardiya === null) return false;
+  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
+  for (let gun = 1; gun <= 7; gun += 1) {
+    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId, gun, vardiyaId, acik: true }) === null) return false;
+  }
+  return true;
+}
+
+// Onaylanan kartın ilk taslağını sunucunun dakikalık taraması da açar. O araya girerse açma 409 alır; ekrandaki gibi açık taslakla sürülür.
+// Yalnız bu ret nedeni beklenir ve taslak gerçekten aranır.
+export async function rotaTaslagiAc(b: SenaryoBaglami, urunNo: number): Promise<number | null> {
+  const yol = `/api/rota/urunler/${String(urunNo)}`;
+  const kutu: { id: number | null; acik: boolean } = { id: null, acik: false };
+  await b.adim(PLANLAMA, 'rota taslağı aç', async () => {
+    const c = await b.rol(PLANLAMA).istek('POST', `${yol}/taslak-ac`, { kaynak: { tur: 'kart' } });
+    const ortak = { yontem: 'POST', yol: `${yol}/taslak-ac`, beklenen: '200 ya da açık taslak 409', gelen: String(c.durum) };
+    if (c.durum === 200) { kutu.id = sayi(c.govde, 'id'); return ortak; }
+    kutu.acik = c.durum === 409 && String(alan(c.govde, 'mesaj')).includes('açık bir revizyonu var');
+    return kutu.acik ? { ...ortak, ileti: 'Taslağı sunucunun taraması açtı.' } : { ...ortak, sonuc: 'dustu', ileti: JSON.stringify(c.govde) };
+  });
+  if (!kutu.acik) return kutu.id;
+  const urun = await b.bekle(PLANLAMA, 'açık rota taslağını bul', 'GET', yol, 200);
+  return urun === null ? null : sayi(liste(urun, 'revizyonlar').find((r) => alan(r, 'durum') === 'taslak'), 'id');
+}
+
 async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<RotaMakinesi[][] | null> {
   const im = await b.bekle(MUDUR, 'iş merkezi aç', 'POST', '/api/is-merkezleri', 200, { kod: kod(b, 'im'), ad: kod(b, 'merkez'), aciklama: null });
   if (im === null) return null;
@@ -115,14 +146,7 @@ async function tezgahlariKur(b: SenaryoBaglami, kopyaSayisi: number): Promise<Ro
     }
     ciftler.push(cift);
   }
-  // ADR 0018: plan sunucu motoruyla dizilir; motor vardiyası tanımsız tezgâha yer vermez. Müdür koşunun iş merkezine her gün bir vardiya açar.
-  const vardiyaAdi = kod(b, 'vardiya');
-  const vardiya = await b.bekle(MUDUR, 'vardiya aç', 'POST', '/api/vardiyalar', 200, { ad: vardiyaAdi, baslangic: '08:00', bitis: '18:00', molalar: [], aktif: true });
-  if (vardiya === null) return null;
-  const vardiyaId = sayi(liste(vardiya, 'vardiyalar').find((v) => alan(v, 'ad') === vardiyaAdi), 'id');
-  for (let gun = 1; gun <= 7; gun += 1) {
-    if (await b.bekle(MUDUR, 'iş merkezinin haftasını kur', 'POST', '/api/vardiya-matrisi/degistir', 200, { isMerkeziId: sayi(im, 'id'), gun, vardiyaId, acik: true }) === null) return null;
-  }
+  if (!await haftayiKur(b, sayi(im, 'id'))) return null;
   if (!(await planlamaKaydi(b))) return null;
   const oturum = await b.bekle(OPERATOR, 'operatör oturumu', 'GET', '/api/oturum', 200);
   const yetkinlik = await b.bekle(MUDUR, 'yetkinlikleri oku', 'GET', '/api/kisi-yetkinlikleri', 200);
@@ -242,7 +266,13 @@ async function planiBirKezKur(b: SenaryoBaglami, emirId: number): Promise<PlanSo
   const onayda = await planYaz(b, 'planı onaya gönder', `${yol}/onaya-gonder`, { surum: alan(plan, 'taslak', 'surum') });
   if (onayda.sonuc !== 'tamam') return onayda.sonuc;
   const taslak = liste(onayda.govde, 'senaryolar').find((x) => alan(x, 'id') === taslakId);
-  return (await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true })).sonuc;
+  const alindi = await planYaz(b, 'planı canlıya al', `${yol}/canliya-al`, { surum: sayi(taslak, 'surum'), cakismalariKabul: true });
+  if (alindi.sonuc !== 'tamam') return alindi.sonuc;
+  // Uç 200 dese de sayılmaz: iş herkesin gördüğü canlı planda aranır.
+  const canliPlan = await b.bekle(PLANLAMA, 'canlı planı oku', 'GET', '/api/plan', 200);
+  const canlida = canliPlan === null ? 0 : liste(canliPlan, 'yerlesimler').filter((y) => alan(y, 'uretimEmriId') === emirId).length;
+  return await b.adim(PLANLAMA, 'emrin iki işi canlı planda', () => Promise.resolve(
+    { beklenen: '2', gelen: String(canlida), ...(canlida === 2 ? {} : { sonuc: 'dustu' as const }) })) ? 'tamam' : 'dustu';
 }
 
 // Plan ortaktır: aynı gün öteki kopyalar da kuyruk yazar ve canlıya alır. Planlamacı eski sürüm iletisinde sayfayı yeniler ve yeniden kurar.
@@ -279,9 +309,8 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     return sayi(t, 'id');
   };
 
-  const rev = await b.bekle(PLANLAMA, 'rota taslağı aç', 'POST', `/api/rota/urunler/${String(mamulNo)}/taslak-ac`, 200, { kaynak: { tur: 'kart' } });
-  if (rev === null) return;
-  const revId = sayi(rev, 'id');
+  const revId = await rotaTaslagiAc(b, mamulNo);
+  if (revId === null) return;
   const revOku = await b.bekle(PLANLAMA, 'rota taslağını oku', 'GET', `/api/rota/revizyonlar/${String(revId)}`, 200);
   if (revOku === null) return;
   const kayit = await b.bekle(PLANLAMA, 'rotayı kaydet', 'POST', `/api/rota/revizyonlar/${String(revId)}/kaydet`, 200, {
@@ -412,13 +441,30 @@ export async function uretimAkisi(b: SenaryoBaglami, bugun: string): Promise<voi
     const toplam = Number(alan(c.govde, 'satir', 'toplam'));
     return { yontem: 'GET', yol, beklenen: '0', gelen: String(toplam), ...(toplam === 0 ? {} : { sonuc: 'dustu' as const }) };
   }, { tekrarlanabilir: true });
+  await sevkiFaturala(b, { firmaId, siparisId: sipId, isId: sayi(is, 'is', 'id'), bugun, adet, fiyat });
+}
+
+// Fatura sevkin adediyle kesilir; bir adet geri gelir, onun iade faturası kesilir.
+async function sevkiFaturala(b: SenaryoBaglami, a: { firmaId: number; siparisId: number; isId: number; bugun: string; adet: number; fiyat: string }): Promise<void> {
+  const sevkler = await b.bekle(FINANS, 'faturalanacak sevkleri oku', 'GET', `/api/finans/satis-sevkleri?siparisId=${String(a.siparisId)}`, 200);
+  const siparis = await b.bekle(FINANS, 'siparişin KDV oranını oku', 'GET', `/api/siparisler/${String(a.siparisId)}`, 200);
+  if (sevkler === null || siparis === null) return;
+  if (!liste(sevkler, 'sevkler').some((x) => alan(x, 'id') === a.isId)) throw new Error('Teslim edilen sevk, faturalanacak sevklerde yok');
+  const ortak = { firmaId: a.firmaId, belgeTarihi: a.bugun, vade: a.bugun, kdvOrani: Number(alan(siparis, 'kdvOrani')) };
+  const fatura = await b.bekle(FINANS, 'sevkin faturasını kes', 'POST', '/api/finans/belgeler/ekle', 200, {
+    ...ortak, yon: 'gelir', tur: 'fatura', kategori: 'urun_satisi', siparisId: a.siparisId, sevkiyatIsiId: a.isId, tutar: a.adet * Number(a.fiyat),
+  });
+  if (fatura === null) return;
+  await b.bekle(FINANS, FATURA_IADESI, 'POST', '/api/finans/belgeler/ekle', 200, {
+    ...ortak, yon: 'gider', tur: 'iade', kategori: 'satis_iadesi', iadeBelgeId: sayi(fatura, 'belge', 'id'), tutar: Number(a.fiyat),
+  });
 }
 
 export default senaryo({
   ad: 'uretim',
-  roller: [PLANLAMA, MUDUR, KALITE, OPERATOR, DEPO],
+  roller: [PLANLAMA, MUDUR, KALITE, OPERATOR, DEPO, FINANS],
   kopya: KOPYA,
-  sonAdim: () => 'sevk sonrası stok sıfır',
+  sonAdim: () => FATURA_IADESI,
   async kos(b) {
     await uretimAkisi(b, new Date().toISOString().slice(0, 10));
   },

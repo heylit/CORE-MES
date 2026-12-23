@@ -77,7 +77,7 @@ describe('tedarik yardımcıları', () => {
 });
 
 // Satın alma ve stok uçlarının kara kutu taklidi: senaryonun yolu, sırası ve rolleri doğru mu (sunucu kuralları sunucu testlerinde).
-function sahteSunucu(bozuk: { malKabul?: number } = {}): { istemci: (h: Hesap) => RolIstemcisi; cagrilar: string[] } {
+function sahteSunucu(bozuk: { malKabul?: number } = {}): { istemci: (h: Hesap) => RolIstemcisi; cagrilar: string[]; hareketler: Record<string, unknown>[] } {
   const cagrilar: string[] = [];
   const talepler = new Map<string, Record<string, unknown>>();
   let satirNo = 100;
@@ -137,17 +137,24 @@ function sahteSunucu(bozuk: { malKabul?: number } = {}): { istemci: (h: Hesap) =
       if (yol === '/api/stok/acik-siparis-satirlari') return cevap(200, { satirlar: acik });
       if (yol === '/api/stok/mal-kabul') {
         if (bozuk.malKabul !== undefined) return cevap(bozuk.malKabul, { mesaj: 'bozuk' });
+        const s = (g['satirlar'] as { miktar: string }[])[0]!;
+        hareketler.push({ id: 1, tur: 'giris', girisKaynagi: 'mal_kabul', miktar: `${s.miktar}.000` });
+        return cevap(200, { belge: { id: 1, no: 'MK-0' }, hareketIdler: [1] });
+      }
+      if (yol === '/api/stok/mal-kabuller/1/duzelt') {
         const s = (g['satirlar'] as { siparisSatirId: number; miktar: string }[])[0]!;
         acik.splice(acik.findIndex((a) => a['id'] === s.siparisSatirId), 1);
-        hareketler.push({ id: hareketler.length + 1, tur: 'giris', girisKaynagi: 'mal_kabul', miktar: `${s.miktar}.000` });
-        return cevap(200, { belge: { no: 'MK-1' }, hareketIdler: [hareketler.length] });
+        hareketler.push({ id: 2, tur: 'geri_alma' }, { id: 3, tur: 'giris', girisKaynagi: 'mal_kabul', miktar: `${s.miktar}.000` });
+        return cevap(200, { belge: { id: 2, no: 'MK-1' }, hareketIdler: [2, 3] });
       }
       if (yol.startsWith('/api/stok/hareketler')) return cevap(200, { satirlar: hareketler });
       return cevap(404, { mesaj: yol });
     },
   });
-  return { istemci, cagrilar };
+  return { istemci, cagrilar, hareketler };
 }
+
+const hareketMiktarlari = (l: Record<string, unknown>[]): number[] => l.filter((h) => h['tur'] === 'giris').map((h) => Number(h['miktar']));
 
 const kayitAc = (kosuId: string): KosuKaydi => new KosuKaydi({
   kok: gecici, kosuId, taban: 'abc1234', tohum: 7, gunSayisi: 1, roller: [...tedarik.roller], senaryolar: ['tedarik'],
@@ -163,17 +170,19 @@ describe('tedarik senaryosu', () => {
     await gunleriKos({ kayit: k, senaryolar: [tedarik], istemci: s.istemci, tohum: 3, gunSayisi: 1, esZamanli: 1 });
     const adimlar = satirlar(k);
     assert.deepEqual(adimlar.filter((a) => a.sonuc !== 'gecti').map((a) => `${a.adim}: ${a.ileti ?? ''}`), []);
-    const onay = adimlar.slice(0, 18).map((a) => `${a.rol} ${a.adim}`);
+    const onay = adimlar.slice(0, 19).map((a) => `${a.rol} ${a.adim}`);
     assert.deepEqual(onay, [
       'ornek.depo malzeme kartı seç', 'ornek.depo talep aç', 'ornek.mudur onay bekleyen yeni talebi aç', 'ornek.mudur talebin açılmasını onayla',
       'ornek.satinalma talebi iş kutusunda bul', 'ornek.satinalma tedarikçi firmayı aç', 'ornek.satinalma tedarikçiyi satın almaya kaydet',
       'ornek.satinalma teklif gir', 'ornek.satinalma karar ver, onaya gönder', 'ornek.mudur onay bekleyen talebi aç', 'ornek.mudur talebi onayla',
-      'ornek.satinalma sipariş ver', 'ornek.depo açık sipariş satırını bul', 'ornek.depo mal kabul', 'ornek.kalite giriş kontrol bekleyenleri oku',
+      'ornek.satinalma sipariş ver', 'ornek.depo açık sipariş satırını bul', 'ornek.depo mal kabul: bir eksik sayıldı', 'ornek.mudur mal kabulün miktarını düzelt', 'ornek.kalite giriş kontrol bekleyenleri oku',
       'ornek.kalite giriş kontrolünde kabul et', 'ornek.depo stok hareketini gör', 'ornek.satinalma talep teslim alındı',
     ]);
-    assert.deepEqual(adimlar.slice(18).map((a) => a.adim).slice(-5), [
+    assert.deepEqual(adimlar.slice(19).map((a) => a.adim).slice(-5), [
       'talebi reddet', 'reddedilen talep siparişe geçmez', 'reddedilen talebi iptal et', 'talep eden iptali görür', 'iptal talep mal kabulde yok',
     ]);
+    const girilen = hareketMiktarlari(s.hareketler);
+    assert.equal(girilen[1], (girilen[0] ?? 0) + 1, 'düzeltme eksik sayılanı tamamlar');
     assert.equal(s.cagrilar.filter((c) => c.endsWith('/firmalar/ekle')).length, 1, 'kopyalar tek tedarikçiyi paylaşır');
     assert.equal(s.cagrilar.filter((c) => c.endsWith('/api/stok/mal-kabul')).length, 1);
   });
@@ -183,7 +192,7 @@ describe('tedarik senaryosu', () => {
     const s = sahteSunucu({ malKabul: 500 });
     await gunleriKos({ kayit: k, senaryolar: [{ ...tedarik, kopya: 1 }], istemci: s.istemci, tohum: 3, gunSayisi: 1, esZamanli: 1 });
     const son = satirlar(k).at(-2)!;
-    assert.deepEqual([son.adim, son.sonuc, son.beklenen, son.gelen], ['mal kabul', 'dustu', '200', '500']);
+    assert.deepEqual([son.adim, son.sonuc, son.beklenen, son.gelen], ['mal kabul: bir eksik sayıldı', 'dustu', '200', '500']);
     assert.equal(s.cagrilar.filter((c) => c.endsWith('/api/stok/mal-kabul')).length, 1);
     const kalan = satirlar(k).at(-1)!;
     assert.deepEqual([kalan.adim, kalan.sonuc], ['akışın sonu: talep teslim alındı', 'denenmedi']);
