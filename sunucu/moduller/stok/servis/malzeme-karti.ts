@@ -6,6 +6,7 @@ import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { binde, bindenMetin, ilkAcikAdim, teslimAdimiBul, teslimEtiketAdimlari, type TeslimRotaAdimi } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
 import type { RefakatPartisiHam } from '../sorgular.ts';
+import { lotuEmriyle } from './kol-emri.ts';
 import { emirNoHaritasi } from './ortak.ts';
 import { depoMu, teslimEtiketleri, type TeslimEtiketi } from './teslim-etiketi.ts';
 import { teslimRotasi } from './teslim-rotasi.ts';
@@ -23,7 +24,7 @@ export async function malzemeKartlari(db: Db, idler: readonly number[]): Promise
   const lotlar: RefakatPartisiHam[] = [];
   for (const id of new Set(idler)) {
     const l = await sorgular.refakatPartisiBul(db, id);
-    if (l !== null && l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null) lotlar.push(l);
+    if (l !== null && l.uretimLotNo !== null && l.durum === 'acik' && l.birlestigiRefakatPartisiId === null) lotlar.push(await lotuEmriyle(db, l));
   }
   if (lotlar.length === 0) return [];
   const nolar = await emirNoHaritasi(db, lotlar.map((l) => l.uretimEmriId));

@@ -242,11 +242,11 @@ export const refakatBaslatmaYaz = (db: Db, g: {
      VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7::timestamptz, now()), $8)`,
     [g.uretimEmriId, g.isEmriId, g.refakatPartisiId, g.gerekce, g.kisiId, g.istasyonId, g.an, g.kaynak],
   );
-// 4706: iş emrinin başlatıldığı kartların partileri (kartın mal kabul lotu ve kendi partileri).
+// 4706: iş emrinin başlatıldığı kartların partileri. Numaralı lotta yalnız kendi partileri (4753): ayrıldığı mal kabul lotunun kalanı lotun değildir.
 export const baslatmaPartileri = async (db: Db, isEmriId: number): Promise<number[]> =>
   (await db.sorgu<{ id: number }>(
     `WITH kart AS (SELECT DISTINCT refakat_partisi_id AS id FROM stok_refakat_baslatma WHERE is_emri_id = $1 AND refakat_partisi_id IS NOT NULL)
-     SELECT r.parti_id::int AS id FROM stok_refakat_partisi r JOIN kart ON kart.id = r.id WHERE r.parti_id IS NOT NULL
+     SELECT r.parti_id::int AS id FROM stok_refakat_partisi r JOIN kart ON kart.id = r.id WHERE r.parti_id IS NOT NULL AND r.lot_no IS NULL
      UNION SELECT p.id::int FROM stok_parti p JOIN kart ON kart.id = p.refakat_partisi_id`, [isEmriId])).map((x) => x.id);
 // Kartın kendi partisi (üretim lotunun malzemesi ya da kartla sayılmış parça) bu konumda duran kartlar.
 export const konumdakiPartiliKartlar = async (db: Db, kartIdler: readonly number[], konumId: number): Promise<number[]> =>

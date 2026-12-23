@@ -3324,7 +3324,7 @@ export async function emirlerinMalzemeIhtiyaci(db: Db, emirIdleri: readonly numb
 export interface KartSayimi { sayilan: number; sinir: number | null; dagilim: KartDagilimi | null }
 export type { KartDagilimi };
 export async function refakatKartiSayimlari(
-  db: Db, uretimEmriId: number, istasyonId: number | null, kartlar: readonly { id: number; malzemeNo: number | null; verilen: string | null; adet?: number | null; kolda?: number }[],
+  db: Db, uretimEmriId: number, istasyonId: number | null, kartlar: readonly { id: number; malzemeNo: number | null; verilen: string | null; adet?: number | null; kolda?: number; katildigiOpNo?: number | null }[],
 ): Promise<Map<number, KartSayimi>> {
   const sonuc = new Map<number, KartSayimi>();
   if (kartlar.length === 0) return sonuc;
@@ -3336,6 +3336,12 @@ export async function refakatKartiSayimlari(
   const sayim = (kartId: number, isEmriId: number) => sayimlar.find((x) => x.kartId === kartId && x.isEmriId === isEmriId);
   for (const k of kartlar) {
     const sayilan = sayim(k.id, adim.id)?.toplam ?? 0;
+    // 4753: katılmış kolun lotu, katıldığı adımdan öncekileri kolda geçmiştir.
+    if (k.katildigiOpNo != null && adim.opNo < k.katildigiOpNo) {
+      const adet = k.adet ?? null;
+      sonuc.set(k.id, { sayilan, sinir: 0, dagilim: adet === null ? null : { adet, saglam: adet, hurda: 0, kolda: 0, islemde: 0 } });
+      continue;
+    }
     if (k.adet !== undefined && k.adet !== null) {
       sonuc.set(k.id, { sayilan, ...kartDagilimi(k.adet, adimlar, adim.id, (i) => sayim(k.id, i), k.kolda ?? 0) });
       continue;
