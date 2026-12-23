@@ -55,6 +55,23 @@ describe('Üretim lotları (4620 D1)', () => {
     expect(within(bos).queryByText('0')).toBeNull();
     expect(screen.queryByText(/Üretim lotu akışı kapalı/)).toBeNull();
   });
+  it('4806: elde ve yolda parçası kalmayan lot Bitti yazar, Böl göstermez; yoldaki, stoklu ve hiç stoğu olmamış lotsuz malzemenin lotu Açık kalır', async () => {
+    const son = { opNo: 30, ad: 'ORN Freze' };
+    goster({ akisAcik: true, lotlar: [
+      { ...LOT, id: 21, lotNo: 'UL-21', stok: [], sonAdim: son },
+      { ...LOT, id: 22, lotNo: 'UL-22', stok: [], kaynakLotNo: null, sonAdimBelirsiz: true },
+      { ...LOT, id: 23, lotNo: 'UL-23', stok: [], sonAdim: son, yoldaki: { teslimNo: 'T-ORN-1', hedefKod: 'ORN-IST2' } },
+      { ...LOT, id: 24, lotNo: 'UL-24', sonAdim: son },
+      { ...LOT, id: 25, lotNo: 'UL-25', stok: [], kaynakLotNo: null },
+      { ...LOT, id: 26, lotNo: 'UL-26', stok: [] },
+    ], sinirda: false });
+    const tablo = within(await screen.findByRole('table', { name: 'Üretim lotları' }));
+    for (const [no, rozet, bol] of [['UL-21', 'Bitti', false], ['UL-22', 'Bitti', false], ['UL-23', 'Açık', true], ['UL-24', 'Açık', true], ['UL-25', 'Açık', true], ['UL-26', 'Bitti', false]] as const) {
+      const satir = within((await tablo.findByText(no)).closest('tr')!);
+      expect(satir.queryByText(rozet), `${no} ${rozet}`).toBeTruthy();
+      expect(satir.queryByRole('button', { name: `${no} lotunu böl` }) !== null, `${no} Böl`).toBe(bol);
+    }
+  });
   it('akış kapalıyken söyler; lot yokken boş iletisi', async () => {
     goster({ akisAcik: false, lotlar: [], sinirda: false });
     expect((await screen.findByText(/Üretim lotu akışı kapalı/)).textContent).toContain('Sistem Ayarları > Genel > Üretim lotu akışı');

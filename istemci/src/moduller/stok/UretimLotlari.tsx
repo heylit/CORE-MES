@@ -25,6 +25,10 @@ function ilkVeKalan(degerler: readonly string[]): ReactNode {
 // Lotun kalitesi en ağır satırınındır: bir parçası red ya da kararda olan lot serbest görünmez.
 const KALITE_SIRASI: readonly KaliteDurumu[] = ['red', 'karar_bekliyor', 'sartli', 'serbest'];
 export const lotKalitesi = (stok: LotStogu): KaliteDurumu | null => KALITE_SIRASI.find((k) => stok.some((b) => b.kaliteDurumu === k)) ?? null;
+// Parçası kalmayan lot (tüketildi, sevk edildi, hepsi bölünüp ayrıldı) kayıtta açık durur; parça geri dönerse yine Açık okunur. Lotsuz
+// malzemeyle doğan, henüz sayılmamış lotun stoğu hiç olmamıştır: bitmiş sayılmaz.
+const lotBitti = (l: UretimLotuSatiri): boolean => l.durum === 'acik' && l.kaliteLotu === null && l.stok.length === 0 && l.yoldaki === null
+  && (l.kaynakLotNo !== null || l.sonAdim !== null || l.sonAdimBelirsiz);
 const yerHucresi = (l: UretimLotuSatiri): ReactNode =>
   (l.yoldaki !== null ? `Yolda › ${l.yoldaki.hedefKod ?? YOK}` : ilkVeKalan(l.stok.map((b) => b.konumKod)));
 // Hiç sayılmamış stoklu lot "İşlem görmedi" (kalitenin "Serbest"inden ayrı; Arayüz D7e notu); üstleri farklı adımda birleşen lot
@@ -39,7 +43,7 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
   { anahtar: 'lot', baslik: 'Üretim lotu', mono: true, sabit: 'sol', kirilmaz: true, hucre: (l) => l.lotNo },
   { anahtar: 'durum', baslik: 'Durum', kartta: true, kartRozet: true, kirilmaz: true, hucre: (l) => (l.durum === 'iptal' ? <Rozet ton="pasif">İptal</Rozet>
     : l.durum === 'birlesti' ? <Rozet ton="pasif">{l.devredildigi === null ? 'Birleşti' : `Devredildi (${l.devredildigi})`}</Rozet>
-    : l.kaliteLotu !== null ? <Rozet ton={KALITE_ROZETI[l.kaliteLotu].ton}>{KALITE_ROZETI[l.kaliteLotu].metin}</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
+    : l.kaliteLotu !== null ? <Rozet ton={KALITE_ROZETI[l.kaliteLotu].ton}>{KALITE_ROZETI[l.kaliteLotu].metin}</Rozet> : lotBitti(l) ? <Rozet ton="pasif">Bitti</Rozet> : <Rozet ton="tamam">Açık</Rozet>) },
   { anahtar: 'operasyon', baslik: 'Operasyon', kartta: true, kes: true, hucre: operasyonMetni },
   { anahtar: 'kalite', baslik: 'Kalite', kartta: true, kirilmaz: true, hucre: (l) => {
     const k = lotKalitesi(l.stok);
@@ -58,7 +62,7 @@ const SUTUNLAR: readonly Sutun<UretimLotuSatiri>[] = [
 const KALITE_ROZETI: Record<NonNullable<UretimLotuSatiri['kaliteLotu']>, { ton: RozetTonu; metin: string }> = {
   kalitede: { ton: 'uyari', metin: 'Kalitede' }, kapandi: { ton: 'pasif', metin: 'Kapandı' }, hurda: { ton: 'hata', metin: 'Hurda' }, rework: { ton: 'bilgi', metin: 'Rework' },
 };
-const bolunurMu = (l: UretimLotuSatiri): boolean => l.durum === 'acik' && (l.kaliteLotu === null || l.kaliteLotu === 'rework');
+const bolunurMu = (l: UretimLotuSatiri): boolean => l.durum === 'acik' && (l.kaliteLotu === null || l.kaliteLotu === 'rework') && !lotBitti(l);
 
 export function UretimLotlari() {
   // Birleştirme başarısında tablo yeniden kurulur: birleşen satırlar seçili kalmaz (Arayüz D6 notu 2; seçim tablonun içindedir).
