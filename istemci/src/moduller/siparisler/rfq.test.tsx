@@ -67,6 +67,13 @@ describe('3829 Satış RFQ', () => {
     expect(screen.getByRole('table', { name: 'Satış RFQ' })).toBeTruthy();
   });
 
+  it('4764: yeni RFQ\'da müşteri aramasında "Yalnız CRM\'i olanlar" süzgeci vardır', async () => {
+    sunucuKur(YAZAR);
+    ac('/siparisler/rfq/yeni');
+    fireEvent.focus(await screen.findByRole('combobox', { name: /^Müşteri/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Yalnız CRM\'i olanlar' })).toBeTruthy();
+  });
+
   it('yeni RFQ: eksikte kayıt yok; müşteri, konu, kalem girilince ekle gövdesi doğru gider ve kayda geçilir', async () => {
     const istekler = sunucuKur(YAZAR, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/rfq/ekle' ? json(200, RFQ) : undefined));
     ac('/siparisler/rfq/yeni');

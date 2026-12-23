@@ -6,20 +6,23 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { turBaslasinMi, turBitti, yeniSiklikDurumu } from '#paylasilan/okuma-sikligi.ts';
+import type { LogoCariHazirlikCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { FirmaSecimCevabi, LogoCariAramaCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../../kisiler/disari.ts';
-import { logoCariCozuculeriKaydet, logoCariCrmKaydet } from '../../musteri-tedarikci/disari.ts';
+import { logoCariCozuculeriKaydet } from '../../musteri-tedarikci/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { kopruIstemcisiKur } from '../kopru.ts';
+import type { KopruIstemcisi } from '../kopru.ts';
 import { ESKI_YARDIMCI_OKUMA_ILETISI, LISTE_TAZELEME_MS, YARDIMCIDA_YOK_ILETISI, gunlukSatiri, kapiSonucu, yonetimAkisi } from '../kurallar.ts';
 import { sahteKopruAc } from '../sahte-kopru.ts';
+import { okumaOzeti } from '../sorgular.ts';
 import type { SahteKopru } from '../sahte-kopru.ts';
 import { cariCrmDurumlari, cariHazirligi, listeOkumaTuru, yeniSurecBellegi } from '../servis.ts';
 import type { TurOrtami, TurSonucu } from '../servis.ts';
 import { cariAnahtari, crmKodListesiniAyikla, crmListesiNedeni, topluCrmDurumlari, ucYardimcidaYok } from './kurallar.ts';
-import { logodakiCariCrm, okunanCrmSakla } from './servis.ts';
+import { okunanCrmSakla } from './servis.ts';
 import { durumlariYaz, okumaBaslangici } from './sorgular.ts';
 
 // 4764: teklifte müşteri seçerken Logo CRM durumu. Yardımcı sahte köprüdür; veriler uydurmadır (ORN-).
@@ -103,7 +106,6 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
     const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'ccl-yonetici', parola: PAROLA } });
     assert.equal(c.statusCode, 200, c.body);
     cerez = String(c.headers['set-cookie']).split(';')[0] ?? '';
-    logoCariCrmKaydet(logodakiCariCrm);
     kopru = await sahteKopruAc();
     f.crmli = await firma('ORN Atlas', 'orn-c-1001');
     f.crmsiz = await firma('ORN Bora', 'ORN-C-1002');
@@ -111,7 +113,7 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
     f.yeni = await firma('ORN Deniz', 'ORN-C-1004');
     await ayar('logo.baglanti', true);
   });
-  after(async () => { logoCariCrmKaydet(null); logoCariCozuculeriKaydet(null); await kopru?.kapat(); await app?.close(); await ortam?.kaldir(); });
+  after(async () => { logoCariCozuculeriKaydet(null); await kopru?.kapat(); await app?.close(); await ortam?.kaldir(); });
   beforeEach(async () => {
     simdi += 24 * 3_600_000;
     kopru.istekler.length = 0;
@@ -132,6 +134,7 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
     ]);
     assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), ['GET /api/Arp/list', 'GET /api/Lookup/warehouses', 'GET /api/Arp/crmCodes']);
     assert.deepEqual(await saklanan(), { 'ORN-C-1001': true, 'ORN-C-1002': false });
+    assert.equal((await vt().tx((db) => okumaOzeti(db))).cariAmbar, 3, 'özet cari ve ambar sayar, CRM listesini eklemez');
     // Bir saat sonra: bağ kalkmış, cari listeden düşmüş.
     simdi += LISTE_TAZELEME_MS + 1000;
     kopru.satisMusterileri.clear();
@@ -281,6 +284,9 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
     assert.equal(await gider(), false, 'satış teklifi gönderimi kapalı');
     await ayar('logo.satis-teklifi-gonderimi', true);
     assert.equal(await gider(), true);
+    await ayar('logo.baglanti', false);
+    assert.equal(await gider(), false, 'Logo bağlantısı kapalı');
+    await ayar('logo.baglanti', true);
     const { sahip } = ortam!;
     await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('CC-', 0) ON CONFLICT DO NOTHING");
     const mamul = (await sahip.tek<{ no: number }>(
@@ -296,6 +302,9 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
     })).id;
     const siparis = await siparisAc();
     assert.equal(await gider(siparis), false, 'teklifsiz sipariş');
+    const uctan = async (ek: string) => (await oku<LogoCariHazirlikCevabi>(`/logo/cari-hazirligi?firma=${String(f.crmsiz)}${ek}`)).teklifGider;
+    assert.equal(await uctan(''), true, 'uç: siparişsiz istek');
+    assert.equal(await uctan(`&siparis=${String(siparis)}`), false, 'uç: teklifsiz sipariş');
     await sahip.sorgu("INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, siparis_id) VALUES ('siparis', $1, 1, $2)", [t.id, siparis]);
     const teklifSirasi = (durum: string, kayit: string | null) =>
       sahip.sorgu("UPDATE siparisler_logo_gonderim SET durum = $2, logo_kayit_no = $3, gonderildi = CASE WHEN $3::text IS NULL THEN NULL ELSE now() END WHERE tur = 'teklif' AND teklif_id = $1", [t.id, durum, kayit]);
@@ -327,5 +336,43 @@ describe('Müşteri aramasında Logo CRM durumu (4764, gerçek PostgreSQL ve sah
       d = turBitti(acik, kapiSonucu(sonuc), yonetimAkisi('liste')?.enAzTur ?? 1, new Date(simdi));
     }
     assert.deepEqual(await saklanan(), { 'ORN-C-1001': true, 'ORN-C-1002': false });
+  });
+
+  // Köprü cevabı yoldayken (Logo okunmuş, CORE'a yazılmamış) araya başka bir okuma girer.
+  function yolda(asil: KopruIstemcisi, ucu: 'ekOku' | 'satisMusterisiVarMi', araya: () => Promise<void>): KopruIstemcisi {
+    const bekleterek = async (...a: never[]) => { const r: unknown = await (asil[ucu] as (...x: never[]) => Promise<unknown>)(...a); await araya(); return r; };
+    return { ...asil, [ucu]: bekleterek };
+  }
+
+  test('CCL-16 toplu cevap yoldayken yapılan tek okuma kalır: eski toplu cevap onu ne ezer ne siler', async () => {
+    await turlar();
+    simdi += LISTE_TAZELEME_MS + 1000;
+    const bellek = yeniSurecBellegi();
+    let araya = 0;
+    const kopruYolda = yolda(istemci(), 'ekOku', async () => {
+      araya += 1;
+      // 1002 bağlandı; 1004 Logo'nun cari listesinde henüz yok.
+      kopru.satisMusterileri.add('ORN-C-1002');
+      kopru.satisMusterileri.add('ORN-C-1004');
+      await cariHazirligi(vt(), istemci(), f.crmsiz);
+      await cariHazirligi(vt(), istemci(), f.yeni);
+    });
+    for (let i = 0; i < 4; i += 1) await listeOkumaTuru(vt(), { ...ortami(bellek), kopru: kopruYolda });
+    assert.equal(araya, 1);
+    assert.deepEqual(await saklanan(), { 'ORN-C-1001': true, 'ORN-C-1002': true, 'ORN-C-1004': true });
+  });
+
+  test('CCL-17 tek okumanın cevabı yoldayken biten toplu okuma kalır: eski tek cevap onu ezmez', async () => {
+    const kopruYolda = yolda(istemci(), 'satisMusterisiVarMi', async () => {
+      kopru.satisMusterileri.add('ORN-C-1002');
+      await turlar();
+    });
+    assert.equal((await cariHazirligi(vt(), kopruYolda, f.crmsiz))?.durum, 'yok');
+    assert.deepEqual(await saklanan(), { 'ORN-C-1001': true, 'ORN-C-1002': true });
+    assert.equal((await cariCrmDurumlari(vt(), yolda(istemci(), 'satisMusterisiVarMi', async () => {
+      kopru.satisMusterileri.delete('ORN-C-1002');
+      await cariHazirligi(vt(), istemci(), f.crmsiz);
+    }), [f.crmsiz])).durumlar[0]?.durum, 'var');
+    assert.equal((await saklanan())['ORN-C-1002'], false);
   });
 });
