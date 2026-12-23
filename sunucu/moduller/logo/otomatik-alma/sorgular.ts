@@ -259,8 +259,11 @@ export async function icerikEskidiYaz(db: Db, id: number, neden: string, simdi: 
 }
 
 // 4763 S5: sipariş olmuş belgenin Logo'daki farkları (boş dizi: fark yok).
-export async function farklariYaz(db: Db, id: number, farklar: readonly LogoSiparisFarki[]): Promise<void> {
-  await db.sorgu("UPDATE logo_ayna SET logo_farklari = $2::jsonb WHERE id = $1 AND durum = 'alindi'", [id, JSON.stringify(farklar)]);
+// Okuma anı da ilerler: eski farkı gösteren ekranın "Gördüm"ü yenisini kapatamaz (farkGorulduYaz).
+export async function farklariYaz(db: Db, id: number, farklar: readonly LogoSiparisFarki[], simdi: Date): Promise<void> {
+  await db.sorgu(
+    `UPDATE logo_ayna SET logo_farklari = $2::jsonb, logo_durum_okuma = $3
+      WHERE id = $1 AND durum = 'alindi'`, [id, JSON.stringify(farklar), simdi]);
 }
 // Logo'da kalkan belgenin farkı kalmaz. uyari null: CORE siparişi de iptal oldu, eklenecek satırı da kalmaz.
 export async function logoIptaliYaz(db: Db, id: number, d: { uyari: string | null; silindi: boolean; simdi: Date }): Promise<void> {

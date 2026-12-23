@@ -11,14 +11,14 @@ import * as s from './sorgular.ts';
 
 // Logo'dan yeniden okunan içerik aynaya yazılır; sipariş olmuş belgede önce eskisiyle farkı bulunur. Eksiği kalmamış belgede okunamayan alan
 // (null) eskisini ezmez: sonraki karşılaştırmanın dayanağı kaybolmasın.
-export async function icerigiYenile(db: Db, k: OtomatikAlmaTurKaydi, kayit: s.AynaKaydi, icerik: AynaIcerigi): Promise<void> {
+export async function icerigiYenile(db: Db, k: OtomatikAlmaTurKaydi, kayit: s.AynaKaydi, icerik: AynaIcerigi, simdi: Date): Promise<void> {
   let ek = icerik.ek ?? {};
   if (k.farkBelgesi !== undefined && k.siparisSatirlari !== undefined && kayit.durum === 'alindi' && kayit.coreId !== null) {
     const eski = k.farkBelgesi(kayit.ek);
     const yeni = k.farkBelgesi({ ...kayit.ek, ...ek });
     if (eski !== null && yeni !== null) {
       const sipariste = await k.siparisSatirlari(db, kayit.coreId);
-      await s.farklariYaz(db, kayit.id, farklariBul(kayit.farklar, eski, yeni, { sipariste, yeniSatirYazilir: kayit.eksikSatir === 0 }));
+      await s.farklariYaz(db, kayit.id, farklariBul(kayit.farklar, eski, yeni, { sipariste, yeniSatirYazilir: kayit.eksikSatir === 0 }), simdi);
     }
     if (kayit.eksikSatir === 0) ek = Object.fromEntries(Object.entries(ek).filter(([, v]) => v !== null));
   }
@@ -26,7 +26,7 @@ export async function icerigiYenile(db: Db, k: OtomatikAlmaTurKaydi, kayit: s.Ay
 }
 
 // CORE'da boş kalmış termin Logo'da sonradan girildiyse siparişe yazılır. Yazılamazsa sipariş ve fark olduğu gibi kalır, kişi farkı görür.
-export async function terminleriDoldur(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, kisiId: number): Promise<void> {
+export async function terminleriDoldur(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: number, kisiId: number, simdi: Date): Promise<void> {
   if (k.terminDoldur === undefined) return;
   const doldur = k.terminDoldur;
   try {
@@ -36,7 +36,7 @@ export async function terminleriDoldur(vt: TxAcan, k: OtomatikAlmaTurKaydi, id: 
       const terminler = new Map(kayit.farklar.flatMap((f) => (f.alan === 'termin' && f.eski === null && f.yeni !== null && f.ref !== null ? [[f.ref, f.yeni] as const] : [])));
       if (terminler.size === 0) return;
       const dolan = await doldur(db, { ...kayit, coreId: kayit.coreId }, terminler, kisiId);
-      if (dolan.size > 0) await s.farklariYaz(db, id, terminiDolanlariDus(kayit.farklar, dolan));
+      if (dolan.size > 0) await s.farklariYaz(db, id, terminiDolanlariDus(kayit.farklar, dolan), simdi);
     });
   } catch { /* fark aynada durur */ }
 }

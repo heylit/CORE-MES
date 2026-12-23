@@ -283,6 +283,7 @@ export const CIFT_SAYIM_ILETILERI = {
   supheYok: 'Belgede çift sayım şüphesi yok; liste yenilenmiş olabilir.',
   firmaYok: 'Logo carisi CORE\'da bir firmaya bağlı değil; önce firmayı bağlayın.',
   farkDegisti: 'Belge bu arada Logo\'da yeniden değişti ya da fark kapandı; sayfayı yenileyin.',
+  gonderiliyor: 'Seçilen CORE belgesi şu an Logo\'ya gönderiliyor; sonuç gelince yeniden bakın.',
   musteriNoBos: (no: string, siparis: string) => `Müşteri sipariş no ${no} ${siparis} siparişinde kullanıldığı için boş bırakıldı.`,
 } as const;
 // R1 (4515 Risk): geçmiş fişte aynı firmanın açık CORE kaydında aynı kart ve miktar varsa olası eşleşmedir; kişi o numarayı onaylamadan alınmaz.

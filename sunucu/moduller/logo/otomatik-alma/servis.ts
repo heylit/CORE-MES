@@ -376,12 +376,12 @@ async function logoDurumuGuncelle(
     if (yeni && !kalkti) await s.logoIptalUyarisiniKaldir(db, id);
     const kayit = yeni && icerik !== null ? await s.aynaKaydi(db, id) : null;
     // 4763: satırı eksik belgenin içeriği de yenilenir; eklenecek satır Logo'daki son haliyle girer.
-    if (kayit !== null && icerik !== null && (siparisi || kayit.eksikSatir > 0)) await icerigiYenile(db, k, kayit, { satirlar: icerik.satirlar, ek: icerik.ek ?? {} });
+    if (kayit !== null && icerik !== null && (siparisi || kayit.eksikSatir > 0)) await icerigiYenile(db, k, kayit, { satirlar: icerik.satirlar, ek: icerik.ek ?? {} }, simdi);
     return yeni;
   });
   if (!yazildi || !siparisi) return;
   if (kalkti) await logodaKalkti(vt, k, id, { kisiId, silindi: false, simdi });
-  else await terminleriDoldur(vt, k, id, kisiId);
+  else await terminleriDoldur(vt, k, id, kisiId, simdi);
 }
 
 // 4763: Logo'da değiştiği tur içeriği okunamamış belge. Okunamazsa eski kalır, sonraki tur yeniden dener.
@@ -395,7 +395,7 @@ async function eskiIcerigiYenile(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikA
     await vt.tx(async (db) => {
       const son = await s.aynaKaydi(db, id);
       if (son === null) return;
-      await icerigiYenile(db, k, son, icerik);
+      await icerigiYenile(db, k, son, icerik, simdi);
       const satirlar = k.logoSatirDurumlari?.(icerik.ek ?? {}) ?? null;
       if (satirlar !== null) await s.logoSatirDurumuYaz(db, id, satirlar, simdi);
     });
@@ -404,7 +404,7 @@ async function eskiIcerigiYenile(vt: TxAcan, kopru: KopruIstemcisi, k: OtomatikA
     return;
   }
   if (kalkti) await logodaKalkti(vt, k, id, { kisiId, silindi: false, simdi });
-  else await terminleriDoldur(vt, k, id, kisiId);
+  else await terminleriDoldur(vt, k, id, kisiId, simdi);
 }
 
 // 4515 (soru 1 a): "CORE'a al". Geçmiş fiş (anahtardan önceki tarihli) kişi adına alınır: içerik şimdi okunur, türün değerlendirmesi ve

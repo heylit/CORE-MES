@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
@@ -23,7 +24,7 @@ import { satinAlmaBasliklariniAyikla } from '../satin-alma-siparisi.ts';
 import { DEVIR_BAGI_ILETILERI, devirBagla } from './devir-bagi.ts';
 import * as ls from '../sorgular.ts';
 import { satinAlmaFarkBelgesi } from './fark-kurallari.ts';
-import { LogodaYokHatasi, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, logoDegismesi, SATIR_BEKLIYOR, SATIS_SIPARISI_ILETILERI, satisSiparisiBekler } from './kurallar.ts';
+import { CIFT_SAYIM_ILETILERI, LogodaYokHatasi, LogoOkumaHatasi, OTOMATIK_ALMA_DENETIM_YOLU, OTOMATIK_ALMA_KAYNAGI, degisenImleci, logoDegismesi, SATIR_BEKLIYOR, SATIS_SIPARISI_ILETILERI, satisSiparisiBekler } from './kurallar.ts';
 import type { AynaDegerlendirmesi, AynaIcerigi, DegisenOkunan, OtomatikAlmaTurKaydi, SatirTamamlama, YeniOkunan } from './servis.ts';
 import type { AynaKaydi, LogoBasligi } from './sorgular.ts';
 import * as s from './sorgular.ts';
@@ -258,7 +259,7 @@ async function iptalEt(db: Db, a: AynaKaydi & { coreId: number }, kisiId: number
 async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, siparisId: number, firmaId: number, simdi: Date): Promise<{ siparisNo: string }> {
   const yer = { firma: a.firma, donem: a.donem };
   const r = await logoKaydinaBagla(db, kullanici, siparisId, { firmaId, logoKayitNo: String(a.logoKayitNo), logoNo: a.logoNo, yer });
-  await ls.elleBagYaz(db, 'siparis', siparisId, String(a.logoKayitNo), kullanici.id, simdi, yer);
+  if (!(await ls.suphedenBagYaz(db, 'siparis', siparisId, String(a.logoKayitNo), kullanici.id, simdi, yer))) throw cakisma(CIFT_SAYIM_ILETILERI.gonderiliyor);
   return r;
 }
 

@@ -1208,17 +1208,21 @@ export async function logoKaydinaGidenler(db: Db, belgeTuru: string, kayitNolari
 
 // 3360-2 a: elle bağlama. Satır "zaten-vardi" sonucuyla ve Logo kayıt numarasıyla yazılır; deneme izi kalır, niyet ve bekleme boşalır.
 // 4428: Logo kaydının firma ve dönemi biliniyorsa yazılır; bilinmiyorsa boş kalır (eşleşme bağ anına bakar).
-export async function elleBagYaz(
-  db: Db, belgeTuru: string, no: number, kayitNo: string, kisiId: number, zaman: Date, yer: { firma: number; donem: number | null } | null = null,
-): Promise<void> {
-  await db.sorgu(
-    `INSERT INTO logo_giden AS g (belge_turu, belge_no, islem, son_deneme, son_sonuc, logo_kayit_no, elle_baglandi, elle_baglayan, logo_firma, logo_donem)
-     VALUES ($1, $2, 'gonder', $4, 'zaten-vardi', $3, $4, $5, $6, $7)
-     ON CONFLICT (belge_turu, belge_no, islem) DO UPDATE SET
-       niyet_zamani = NULL, ardisik_hata = 0, son_deneme = $4, son_sonuc = 'zaten-vardi', son_hata = NULL, sonraki_deneme = NULL,
-       logo_kayit_no = $3, elle_baglandi = $4, elle_baglayan = $5, logo_firma = $6, logo_donem = $7`,
-    [belgeTuru, no, kayitNo, zaman, kisiId, yer?.firma ?? null, yer?.donem ?? null],
-  );
+const ELLE_BAG = `INSERT INTO logo_giden AS g (belge_turu, belge_no, islem, son_deneme, son_sonuc, logo_kayit_no, elle_baglandi, elle_baglayan, logo_firma, logo_donem)
+  VALUES ($1, $2, 'gonder', $4, 'zaten-vardi', $3, $4, $5, $6, $7)
+  ON CONFLICT (belge_turu, belge_no, islem) DO UPDATE SET
+    niyet_zamani = NULL, ardisik_hata = 0, son_deneme = $4, son_sonuc = 'zaten-vardi', son_hata = NULL, sonraki_deneme = NULL,
+    logo_kayit_no = $3, elle_baglandi = $4, elle_baglayan = $5, logo_firma = $6, logo_donem = $7`;
+type LogoKaydiYeri = { firma: number; donem: number | null } | null;
+export async function elleBagYaz(db: Db, belgeTuru: string, no: number, kayitNo: string, kisiId: number, zaman: Date, yer: LogoKaydiYeri = null): Promise<void> {
+  await db.sorgu(ELLE_BAG, [belgeTuru, no, kayitNo, zaman, kisiId, yer?.firma ?? null, yer?.donem ?? null]);
+}
+// 4763: çift sayım şüphesindeki kaydı bağlar. Niyeti son denemeden yeni olan gönderim sürüyordur: bağ yazılmaz, false döner. Denemesi
+// bitmiş ama niyeti duran (sonucu bilinmeyen) gönderim şüphenin kendisidir, bağlanır. Koşul yazmanın içindedir: araya giren niyet ezilmez.
+export async function suphedenBagYaz(db: Db, belgeTuru: string, no: number, kayitNo: string, kisiId: number, zaman: Date, yer: LogoKaydiYeri): Promise<boolean> {
+  return (await db.tek(
+    `${ELLE_BAG} WHERE g.niyet_zamani IS NULL OR g.son_deneme >= g.niyet_zamani RETURNING g.belge_no`,
+    [belgeTuru, no, kayitNo, zaman, kisiId, yer?.firma ?? null, yer?.donem ?? null])) !== null;
 }
 
 export function elleBagliNolar(db: Db, belgeTuru: string, nolar: readonly number[]): Promise<{ belgeNo: number; logoKayitNo: string }[]> {

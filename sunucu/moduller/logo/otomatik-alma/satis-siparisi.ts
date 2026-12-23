@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { LogoAynaKalemi } from '#paylasilan/sozlesme/logo.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
@@ -205,7 +206,7 @@ async function iptalEt(db: Db, a: AynaKaydi & { coreId: number }, kisiId: number
 async function varOlanaBagla(db: Db, kullanici: Kullanici, a: AynaKaydi, siparisId: number, firmaId: number, simdi: Date): Promise<{ siparisNo: string }> {
   const yer = { firma: a.firma, donem: a.donem };
   const r = await logoKaydinaBagla(db, siparisId, { firmaId, logoKayitNo: String(a.logoKayitNo), yer });
-  await ls.elleBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, yer);
+  if (!(await ls.suphedenBagYaz(db, GIDEN_TURU, r.siraId, String(a.logoKayitNo), kullanici.id, simdi, yer))) throw cakisma(CIFT_SAYIM_ILETILERI.gonderiliyor);
   return { siparisNo: r.siparisNo };
 }
 
